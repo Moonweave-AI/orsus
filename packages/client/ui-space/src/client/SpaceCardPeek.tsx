@@ -1,9 +1,10 @@
 /** Side-peek body of one database card: its title, fields and trash command. */
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { Button, SidePeekContext } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, Button, SidePeekContext } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PeekOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { SpaceInjected } from './index.ts'
 import { readSpaceCardPeekId, spaceCard } from './card-peek.ts'
+import { resolveSpaceViewer } from './member-directory.ts'
 import { SpacePageTitle } from './SpacePageTitle.tsx'
 import { SpacePageAttributes } from './SpacePageAttributes.tsx'
 import css from './SpacePage.module.css'
@@ -35,10 +36,13 @@ export function SpaceCardPeek({ id, useSpace, actions, t, openPage, closePeek }:
   }), [peek])
   const card = spaceCard(screen, readSpaceCardPeekId(id))
   if (screen.accessStale === true && screen.status !== 'error') return <div className={css.cardPeek} aria-busy="true" />
-  if (card === undefined) return <p className={css.cardUnavailable} role="status">{t('space.cardUnavailable')}</p>
+  if (card === undefined) {
+    return <div role="status">
+      <EmptyState compact illustration="missing" title={t('space.cardUnavailable')} body={t('space.cardUnavailableBody')} />
+    </div>
+  }
   const { snapshot, page } = card
-  const viewer = screen.actorId === null ? 'owner'
-    : snapshot.members.find(member => member.principalId === screen.actorId && member.status === 'active')?.role
+  const { role: viewer } = resolveSpaceViewer(screen)
   const canTrash = (viewer === 'owner' || viewer === 'admin') && snapshot.creatableParentPageIds.includes(page.id)
   return <div className={css.cardPeek} ref={root}>
     {screen.error === null ? null : <p role="alert" className={css.errorBanner}>{screen.error}</p>}
@@ -52,7 +56,7 @@ export function SpaceCardPeek({ id, useSpace, actions, t, openPage, closePeek }:
     <SpacePageAttributes key={page.id} rowEditor page={page} snapshot={snapshot}
       actions={actions} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} />
     {canTrash && <div className={css.cardPeekCommands}>
-      <Button size="sm" variant="outline" className={css.databaseRowTrash}
+      <Button size="sm" variant="secondary" className={css.databaseRowTrash}
         onClick={() => { void actions.trash(page.id).then((trashed) => { if (trashed && shown.current) closePeek() }) }}>
         {t('trash')}
       </Button>

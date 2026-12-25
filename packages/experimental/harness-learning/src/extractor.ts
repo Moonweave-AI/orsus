@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto'
 import { EvalCaseId } from './ids.ts'
+import { compareSourceTraceRefs } from './miner.ts'
 import type {
   EnvironmentSnapshot,
   EvalCase,
@@ -147,12 +148,8 @@ export function extractEvalCasesFromIncidents(
   }
   return [...byId.values()]
     .sort((a, b) => {
-      if (a.sourceRef.sessionId !== b.sourceRef.sessionId) {
-        return a.sourceRef.sessionId < b.sourceRef.sessionId ? -1 : 1
-      }
-      const aSeq = a.sourceRef.eventSeqs[0] ?? Number.MAX_SAFE_INTEGER
-      const bSeq = b.sourceRef.eventSeqs[0] ?? Number.MAX_SAFE_INTEGER
-      if (aSeq !== bSeq) return aSeq - bSeq
+      const byTrace = compareSourceTraceRefs(a.sourceRef, b.sourceRef)
+      if (byTrace !== 0) return byTrace
       return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
     })
     .slice(0, maxEvalCases)

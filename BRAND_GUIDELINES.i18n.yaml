@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write BRAND_GUIDELINES.md
 /orsus-brand-asset-usage-guidelines:
-  en: 465a607b62857851
-  zh: f5f42975db5932a0
+  en: 358fe06336d170e5
+  zh: 5780433d560a67c3

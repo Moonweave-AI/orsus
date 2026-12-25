@@ -232,6 +232,8 @@ it.skipIf(webSnapshotMode() === 'record')('retains the public Expedia release wh
     expect(entry).toMatchObject({ fixedFlows, ephemeralFlows: ['F5'] })
     return entry.id
   })
+  // Each waitFor poll advances the fake clock; the recorded fetch time must not depend on the number of polls.
+  vi.setSystemTime(new Date('2026-01-01T00:00:00.050Z'))
   expect(await ownerRequest(scaffold, 'feeds/readInput', { source, flow: 'F5', input: 'newsroom' })).toEqual(
     expect.objectContaining({ status: 'ok', items: [{ id: 'licensed-release', title: 'Licensed travel bulletin' }] }),
   )

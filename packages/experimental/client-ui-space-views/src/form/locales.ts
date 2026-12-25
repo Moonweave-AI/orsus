@@ -41,6 +41,8 @@ export const zh = {
   'form.rateLimited': '提交过于频繁，请稍后再试',
   'form.interrupted': '未收到提交结果。可用原内容再试一次',
   'form.signIn': '请先以空间成员身份登录',
+  'form.signInTitle': '登录后填写',
+  'form.invalidTitle': '无法打开表单',
   'form.unavailableFields': '{count} 个字段不可用',
   'form.automations': '此表单配置了 {count} 条自动化',
 } satisfies Record<string, string>
@@ -86,6 +88,8 @@ export const en = {
   'form.rateLimited': 'Too many submissions. Try again later.',
   'form.interrupted': 'No submission result arrived. You can retry the same input.',
   'form.signIn': 'Sign in as a space member to respond.',
+  'form.signInTitle': 'Sign in to respond',
+  'form.invalidTitle': 'Form cannot be opened',
   'form.unavailableFields': '{count} fields are unavailable.',
   'form.automations': '{count} automations are configured.',
 } satisfies Record<SpaceFormKey, string>

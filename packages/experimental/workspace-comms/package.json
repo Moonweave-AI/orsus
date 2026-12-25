@@ -61,6 +61,7 @@
     "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
     "@moonweaveai/orsus-experimental-agent-bus": "workspace:*",
     "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-client-ui-session-workbench": "workspace:*",
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-space-chat": "workspace:*",

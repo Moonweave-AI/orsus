@@ -1,8 +1,8 @@
 /** Grouped dense task list: status groups, rows with inline editors, keyboard navigation, selection and bulk actions. */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Bot, ChevronDown, ChevronRight, CopyPlus, Plus, Repeat, ShieldAlert, Tag } from 'lucide-react'
-import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Bot, ChevronDown, ChevronRight, CopyPlus, ListChecks, Plus, Repeat, ShieldAlert, Tag } from 'lucide-react'
+import { kit, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { FieldPop, dueTone, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
 import { LabelPicker } from './Labels.tsx'
 import { Kbd, LabelDot, PrioIcon, projectIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
@@ -83,6 +83,7 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
   const [focus, setFocus] = useState<string | null>(null)
   const [anchor, setAnchor] = useState<string | null>(null)
   const wrap = useRef<HTMLDivElement>(null)
+  const { readOnly } = useWork()
   const flat = useMemo(() => groups.filter(g => !collapsed.has(g.key)).flatMap(g => g.tasks.map(x => x.id)), [groups, collapsed])
   const toggleSel =
     (id: string) => { const next = new Set(sel); if (next.has(id)) next.delete(id); else next.add(id); setSel(next); setAnchor(id) }
@@ -102,12 +103,12 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
     const plain = !e.metaKey && !e.ctrlKey
     if (key === 'j' || key === 'arrowdown') { e.preventDefault(); move(1, e.shiftKey) }
     else if (key === 'k' || key === 'arrowup') { e.preventDefault(); move(-1, e.shiftKey) }
-    else if (key === 'x' && focus !== null) { e.preventDefault(); toggleSel(focus) }
+    else if (key === 'x' && focus !== null && !readOnly) { e.preventDefault(); toggleSel(focus) }
     else if ((key === 'enter' || key === ' ') && focus !== null && (e.target as HTMLElement).closest('[data-cell]') === null) { e.preventDefault(); ops.open(focus) }
     else if (key === 'escape') { if (sel.size > 0) { e.stopPropagation(); setSel(new Set()) } }
-    else if (key === 'a' && !plain) { e.preventDefault(); setSel(new Set(flat)) }
-    else if (key === 'c' && plain) { e.preventDefault(); setComposing(firstKey) }
-    else if (focus !== null && sel.size === 0 && ['s', 'p', 'a', 'd', 'l'].includes(key) && plain) {
+    else if (key === 'a' && !plain && !readOnly) { e.preventDefault(); setSel(new Set(flat)) }
+    else if (key === 'c' && plain && !readOnly) { e.preventDefault(); setComposing(firstKey) }
+    else if (!readOnly && focus !== null && sel.size === 0 && ['s', 'p', 'a', 'd', 'l'].includes(key) && plain) {
       e.preventDefault()
       const cell = { s: 'status', p: 'prio', a: 'assignee', d: 'due', l: 'label' }[key]
       rowEl(focus)?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.click()
@@ -120,7 +121,7 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
   const bulkLabel: Record<string, string> = { status: t('status'), assignee: t('assignee'), prio: t('priority'), due: t('due') }
   return (
     <>
-      <div ref={wrap} className={css['pj-list']} role="list" aria-label={t('taskList')} tabIndex={0} onKeyDown={onKey}
+      <div ref={wrap} className={css['pj-list']} role="listbox" aria-multiselectable="true" data-inline-list aria-label={t('taskList')} tabIndex={0} onKeyDown={onKey}
         onFocus={(e) => { const first = flat[0]; if (e.target === wrap.current && focus === null && first !== undefined) setFocus(first) }}>
         {groups.map((g) => {
           if (g.tasks.length === 0 && composing !== g.key) return null
@@ -132,7 +133,7 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
                   <span className={css['pj-chev']} data-open={!closed}><ChevronRight size={12} /></span>{g.lead}<span className={cx(css['t-ui'], css['c1'])}>{g.label}</span><span className={cx(css['t-ui-reg'], css['c3'], css['tnum'])}>{g.tasks.length}</span>
                 </button>
                 <span className={css['grow']} />
-                <kit.IconButton icon={G.plus} size="xs" label={t('newTaskInGroup')} onClick={() => { setComposing(g.key); if (closed) { const next = new Set(collapsed); next.delete(g.key); setCollapsed(next) } }} />
+                {!readOnly && <kit.IconButton icon={G.plus} size="xs" label={t('newTaskInGroup')} onClick={() => { setComposing(g.key); if (closed) { const next = new Set(collapsed); next.delete(g.key); setCollapsed(next) } }} />}
               </div>
               {!closed && (
                 <div role="presentation">
@@ -154,20 +155,18 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
           )
         })}
         {tasks.length > 0 && composing === null && (
-          <button type="button" className={css['pj-addrow']} onClick={() => { setComposing(firstKey) }}><Plus size={14} />{t('newTask')}<Kbd k="C" style={{ marginLeft: 'auto' }} /></button>
+          <button type="button" className={css['pj-addrow']} disabled={readOnly} onClick={() => { setComposing(firstKey) }}><Plus size={14} />{t('newTask')}<Kbd k="C" style={{ marginLeft: 'auto' }} /></button>
         )}
       </div>
       <div className={css['pj-foot']}>
         <span className={css['tnum']}>{bulk ? t('p1OfP2Selected', { p1: sel.size, p2: tasks.length }) : t('p1Tasks', { p1: tasks.length }) + (tasks.length < total ? t('p1HiddenByFilters', { p1: total - tasks.length }) : '')}</span>
-        <span className={css['grow']} />
-        <span className={css['pj-hints']}><Kbd k="J" /><Kbd k="K" />{t('move')}<Kbd k="X" />{t('select')}<Kbd k="S" /><Kbd k="P" /><Kbd k="A" /><Kbd k="L" />{t('edit')}<span className={css['kbd']}>↵</span>{t('open2')}</span>
       </div>
       {bulk && (
         <div className={css['pj-bulk']} role="toolbar" aria-label={t('bulkActions')}>
           <span className={cx(css['t-ui'], css['c1'], css['tnum'])} style={{ padding: '0 6px 0 8px' }}>{t('p1Selected2', { p1: sel.size })}</span>
           {(['status', 'assignee', 'prio', 'due'] as FieldKind[]).map(kind => (
             <FieldPop key={kind} kind={kind} onPatch={(p) => { ops.patchMany([...sel], p) }} render={({ ref, toggle, open }) => (
-              <button type="button" className={css['pj-plain']} ref={ref} aria-expanded={open} onClick={toggle}>{bulkLabel[kind]}<ChevronDown size={12} /></button>
+              <Button variant="ghost" size="sm" ref={ref} aria-expanded={open} onClick={toggle}>{bulkLabel[kind]}<ChevronDown size={12} /></Button>
             )} />
           ))}
           <span className={css['pj-bsep']} />
@@ -177,16 +176,16 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
               for (const x of selected)
                 ops.patch(x.id, { labels: [...x.labels.filter(y => !remove.includes(y)), ...add.filter(y => !x.labels.includes(y))] })
             }}
-            trigger={({ ref, onClick, open }) => <button type="button" className={css['pj-plain']} ref={ref} aria-expanded={open} onClick={onClick}>{t('labels')}<ChevronDown size={12} /></button>} />
-          <FieldPop kind="project" onPatch={(p) => { ops.patchMany([...sel], p) }} render={({ ref, toggle, open }) => <button type="button" className={css['pj-plain']} ref={ref} aria-expanded={open} onClick={toggle}>{t('project')}<ChevronDown size={12} /></button>} />
-          <kit.Menu align="end" label={t('more')} trigger={({ ref, onClick }) => <kit.IconButton icon={G.more} size="xs" label={t('moreBulkActions')} onClick={onClick} ref={ref} />}
+            trigger={({ ref, onClick, open }) => <Button variant="ghost" size="sm" ref={ref} aria-expanded={open} onClick={onClick}>{t('labels')}<ChevronDown size={12} /></Button>} />
+          <FieldPop kind="project" onPatch={(p) => { ops.patchMany([...sel], p) }} render={({ ref, toggle, open }) => <Button variant="ghost" size="sm" ref={ref} aria-expanded={open} onClick={toggle}>{t('project')}<ChevronDown size={12} /></Button>} />
+          <kit.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <Button variant="ghost" size="sm" ref={ref} icon={<G.more size={16} />} aria-label={t('moreBulkActions')} onClick={onClick} />}
             items={[
               { id: 'merge', label: t('mergeTheseTwo'), icon: G.merge, disabled: sel.size !== 2 || ops.merge === undefined, onSelect: () => { const [a, b] = [...sel] as [string, string]; ops.merge?.(a, b) } },
               { id: 'cancel', label: t('cancelTasks'), icon: G.ban, onSelect: () => { ops.askCancel?.([...sel]) } },
             ]} />
           <span className={css['pj-bsep']} />
           <Button variant="ghost" size="sm" icon={<G.trash size={16} />} onClick={() => { ((ops.askDelete ?? ops.remove) as (ids: string[]) => void)([...sel]); setSel(new Set()) }}>{t('delete')}</Button>
-          <kit.IconButton icon={G.x} size="xs" label={t('clearSelection')} onClick={() => { setSel(new Set()) }} />
+          <kit.IconButton icon={G.x} label={t('clearSelection')} onClick={() => { setSel(new Set()) }} />
         </div>
       )}
       <span className={css['sr']} aria-live="polite">{bulk ? t('p1Selected2', { p1: sel.size }) : ''}</span>
@@ -205,8 +204,7 @@ function NewRow({ lead, onAdd, onClose }: { lead: ReactNode; onAdd: (title: stri
       <span className={css['pj-cell']} style={{ pointerEvents: 'none' }}>{lead}</span>
       <input autoFocus className={css['pj-newin']} value={value} placeholder={t('taskTitleEnterToCreate')} aria-label={t('newTaskTitle')}
         onChange={(e) => { setValue(e.target.value) }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && value.trim() !== '') { onAdd(value.trim()); setValue('') } else if (e.key === 'Escape') { e.stopPropagation(); onClose() } }} />
-      <span className={cx(css['t-caption'], css['c3'], css['pj-newhint'])}><span className={css['kbd']}>↵</span> {t('create')} <Kbd k="Esc" /> {t('cancel')}</span>
+        onKeyDown={(e) => { if (isComposingKey(e)) return; if (e.key === 'Enter' && value.trim() !== '') { onAdd(value.trim()); setValue('') } else if (e.key === 'Escape') { e.stopPropagation(); onClose() } }} />
     </div>
   )
 }
@@ -226,27 +224,39 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
   const labelOf = (id: string) => work.labels.find(label => label.id === id)
   const tone = dueTone(x.due, x.status)
   const stop = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn() }
+  // A viewer reaches no property picker from the keyboard; `[data-ro]` already blocks the pointer.
+  const tab = work.readOnly ? -1 : undefined
   const labelNames = x.labels.map(id => labelOf(id)?.name[0] ?? id).join(', ') || t('none')
+  const hasRunningRun = work.runs.some(run => run.task === x.id && run.status === 'running')
   return (
-    <div className={css['pj-row']} role="listitem" data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
-      <button type="button" className={css['pj-chk']} aria-label={t('selectTask')} aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey) }}><kit.Check on={selected} /></button>
+    <div className={css['pj-row']} role="option" aria-selected={selected} data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
+      <button type="button" className={css['pj-chk']} tabIndex={tab} aria-label={t('selectTask')} aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey) }}><kit.Check on={selected} /></button>
       <FieldPop kind="prio" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={css['pj-cell']} data-cell="prio" aria-label={`${t('priority')}: ${prioLabel(t, x.prio)}`} onClick={stop(toggle)}><PrioIcon prio={x.prio} /></button>
+        <button type="button" ref={ref} className={css['pj-cell']} data-cell="prio" tabIndex={tab} aria-label={`${t('priority')}: ${prioLabel(t, x.prio)}`} onClick={stop(toggle)}><PrioIcon prio={x.prio} /></button>
       )} />
       <span className={cx(css['pj-id'], css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
       <FieldPop kind="status" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={css['pj-cell']} data-cell="status" aria-label={`${t('status')}: ${statusLabel(t, x.status)}`} onClick={stop(toggle)}><StatusIcon status={x.status} /></button>
+        <button type="button" ref={ref} className={css['pj-cell']} data-cell="status" tabIndex={tab} aria-label={`${t('status')}: ${statusLabel(t, x.status)}`} onClick={stop(toggle)}><StatusIcon status={x.status} /></button>
       )} />
       <span className={cx(css['pj-title'], css['t-ui'], css['trunc'])}>{x.title[0]}</span>
+      {x.subs !== undefined && x.subs.length > 0 && (
+        <span
+          className={css['pj-subquiet']}
+          aria-label={t('entity.subtasksProgress', { done: x.subs.filter(s => s.done).length, total: x.subs.length })}
+        >
+          <ListChecks size={12} aria-hidden="true" />
+          {x.subs.filter(s => s.done).length}/{x.subs.length}
+        </span>
+      )}
       <span className={css['pj-flags']}>
-        {x.blocked === true && x.status !== 'done' && x.status !== 'canceled' && <kit.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</kit.Badge>}
-        {x.by !== undefined && creator?.kind === 'agent' && <span className={css['c3']} title={t('createdByP1', { p1: name(creator) })}><Bot size={14} /></span>}
+        {x.blocked === true && x.status !== 'done' && x.status !== 'canceled' && <kit.Badge v="danger"><ShieldAlert size={12} />{t('blocked')}</kit.Badge>}
+        {x.by !== undefined && creator?.kind === 'agent' && <span className={cx(css['c3'], css['pj-by'])} title={t('createdByP1', { p1: name(creator) })}><Bot size={14} /></span>}
         {x.recurring === true && <span className={css['c3']} title={t('repeatsWeekly')}><Repeat size={14} /></span>}
       </span>
       <span className={css['pj-labels']}>
         <LabelPicker value={x.labels} onChange={(v) => { ops.patch(x.id, { labels: v }) }}
           trigger={({ ref, onClick }) => (
-            <button type="button" ref={ref} className={css['pj-labelbtn']} data-cell="label" aria-label={`${t('labels')}: ${labelNames}`} onClick={stop(onClick)}>
+            <button type="button" ref={ref} className={css['pj-labelbtn']} data-cell="label" tabIndex={tab} aria-label={`${t('labels')}: ${labelNames}`} onClick={stop(onClick)}>
               {x.labels.slice(0, 2).map(id => <span key={id} className={css['pj-label']}><LabelDot color={labelOf(id)?.hue ?? 'var(--dsw-text-3)'} />{labelOf(id)?.name[0] ?? id}</span>)}
               {x.labels.length > 2 && <span className={cx(css['pj-label'], css['c3'])}>+{x.labels.length - 2}</span>}
               {x.labels.length === 0 && <span className={cx(css['pj-label'], css['pj-labelempty'])}><Tag size={12} /></span>}
@@ -255,20 +265,22 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
       </span>
       <span className={css['pj-acts']} data-flip={x.assignee !== null} onClick={(e) => { e.stopPropagation() }}>
         <kit.IconButton icon={G.panelRight} size="xs" label={t('openInSidePeek')} onClick={() => { ops.open(x.id) }} />
-        {person?.kind === 'agent' && x.status !== 'done' && x.status !== 'canceled' && <kit.IconButton icon={G.play} size="xs" label={t('startARunWithP1', { p1: name(person) })} onClick={() => { ops.open(x.id, true) }} />}
-        <kit.Menu align="end" label={t('taskActions')} trigger={({ ref, onClick }) => <kit.IconButton icon={G.more} size="xs" label={t('taskActions')} onClick={onClick} ref={ref} />}
+        {!work.readOnly && person?.kind === 'agent' && x.status !== 'done' && x.status !== 'canceled' && !hasRunningRun && <kit.IconButton icon={G.play} size="xs" label={t('startARunWithP1', { p1: name(person) })} onClick={() => { ops.open(x.id, true) }} />}
+        <kit.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <kit.IconButton icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} ref={ref} />}
           items={[
             { id: 'link', label: t('copyLink'), icon: G.copy, onSelect: () => { void navigator.clipboard.writeText(`#/projects/${x.id}`) } },
-            { id: 'dup', label: t('duplicate'), icon: CopyPlus, onSelect: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) } },
-            { type: 'sep' },
-            { id: 'del', label: t('delete2'), icon: G.trash, danger: true, onSelect: () => { ((ops.askDelete ?? ops.remove) as (ids: string[]) => void)([x.id]) } },
+            ...work.readOnly ? [] : [
+              { id: 'dup', label: t('duplicate2'), icon: CopyPlus, onSelect: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) } },
+              { type: 'sep' },
+              { id: 'del', label: t('delete2'), icon: G.trash, danger: true, onSelect: () => { ((ops.askDelete ?? ops.remove) as (ids: string[]) => void)([x.id]) } },
+            ] satisfies kit.MenuEntry[],
           ]} />
       </span>
       <FieldPop kind="due" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={cx(css['pj-due'], css['tnum'])} data-cell="due" data-tone={tone} aria-label={`${t('dueDate')}: ${x.due === null ? t('none') : dueText(x.due)}`} onClick={stop(toggle)}>{x.due === null ? <span className={css['pj-dueempty']}>—</span> : dueText(x.due)}</button>
+        <button type="button" ref={ref} className={cx(css['pj-due'], css['tnum'])} data-cell="due" tabIndex={tab} data-tone={tone} aria-label={`${t('dueDate')}: ${x.due === null ? t('none') : dueText(x.due)}`} onClick={stop(toggle)}>{x.due === null ? <span className={css['pj-dueempty']}>—</span> : dueText(x.due)}</button>
       )} />
       <FieldPop kind="assignee" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={css['pj-cell']} data-cell="assignee" aria-label={`${t('assignee')}: ${person === undefined ? t('unassigned') : name(person)}`} onClick={stop(toggle)}><Who id={x.assignee} size={20} /></button>
+        <button type="button" ref={ref} className={css['pj-cell']} data-cell="assignee" tabIndex={tab} aria-label={`${t('assignee')}: ${person === undefined ? t('unassigned') : name(person)}`} onClick={stop(toggle)}><Who id={x.assignee} size={20} /></button>
       )} />
     </div>
   )

@@ -9,6 +9,7 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { MAX_CLOCK_DELAY_MS, systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type {} from '@moonweaveai/orsus-storage-domain'
+import { readRegisteredSpaces } from '@moonweaveai/orsus-experimental-org'
 import { ObjectivesClosed, ObjectivesNoResolver } from './errors.ts'
 import { objectiveDomainSpec } from './schema.ts'
 import { ObjectivesEngine } from './service.ts'
@@ -153,14 +154,8 @@ function goalPatchRev(engine: ObjectivesEngine, objective: Objective): number {
   )
 }
 
-interface OptionalSpaceRegistryPort {
-  listSpaces?(): readonly { readonly id: string; readonly archived?: boolean }[]
-}
-
 function readDefaultSpaceId(ctx: Context): string | undefined {
-  const raw: unknown = ctx.get('spaceRegistry')
-  if (typeof raw !== 'object' || raw === null) return undefined
-  const spaces = (raw as OptionalSpaceRegistryPort).listSpaces?.()
+  const spaces = readRegisteredSpaces(ctx)
   if (spaces === undefined) return undefined
   const firstActive = spaces.find(space => space.archived !== true)
   return typeof firstActive?.id === 'string' && firstActive.id.trim() !== '' ? firstActive.id : undefined

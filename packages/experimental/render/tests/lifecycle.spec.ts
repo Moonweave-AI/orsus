@@ -23,7 +23,7 @@ const open = (): AbortSignal => new AbortController().signal
 let home: string
 let cleanup: (() => Promise<void>)[] = []
 
-beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'dsh-render-lifecycle-')) })
+beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'orsus-render-lifecycle-')) })
 afterEach(async () => {
   vi.useRealTimers()
   for (const close of cleanup.reverse()) await close()
@@ -33,7 +33,7 @@ afterEach(async () => {
 
 function boot(script: RendererScript, config: Config = {}, attachments: AttachmentConfig = {}) {
   const environment = createEnvironment(script)
-  void new LocalAttachmentStore(environment.ctx, { dshHome: home, ...attachments })
+  void new LocalAttachmentStore(environment.ctx, { orsusHome: home, ...attachments })
   const service = new RenderServiceImpl(environment.ctx, resolveSettings(config))
   service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }) })
   cleanup.push(async () => { await service.dispose(); await environment.ctx.fiber.dispose() })
@@ -54,7 +54,7 @@ async function reject(promise: Promise<RenderResult>): Promise<RenderError> {
 describe('execution world', () => {
   it('never runs on the Host: with no world registered the render is refused before any process starts', async () => {
     const environment = createEnvironment(() => ({}))
-    void new LocalAttachmentStore(environment.ctx, { dshHome: home })
+    void new LocalAttachmentStore(environment.ctx, { orsusHome: home })
     const service = new RenderServiceImpl(environment.ctx, resolveSettings({}))
     cleanup.push(async () => { await service.dispose(); await environment.ctx.fiber.dispose() })
     const error = await reject(service.render(GRAPH, { signal: open() }))
@@ -86,7 +86,7 @@ describe('execution world', () => {
 
   it('passes the caller scope to the provider and resolves relative paths against the workspace the provider names', async () => {
     const environment = createEnvironment(writesPng)
-    void new LocalAttachmentStore(environment.ctx, { dshHome: home })
+    void new LocalAttachmentStore(environment.ctx, { orsusHome: home })
     const service = new RenderServiceImpl(environment.ctx, resolveSettings({ outputDir: 'figs' }))
     const seen: AbortSignal[] = []
     service.registerWorld({ world: (scope) => { seen.push(scope.signal); return Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: '/elsewhere' }) } })
@@ -128,7 +128,7 @@ describe('execution world', () => {
 
   it('runs in the render directory when the world names no workspace', async () => {
     const environment = createEnvironment(writesPng)
-    void new LocalAttachmentStore(environment.ctx, { dshHome: home })
+    void new LocalAttachmentStore(environment.ctx, { orsusHome: home })
     const service = new RenderServiceImpl(environment.ctx, resolveSettings({}))
     service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes }) })
     cleanup.push(async () => { await service.dispose(); await environment.ctx.fiber.dispose() })

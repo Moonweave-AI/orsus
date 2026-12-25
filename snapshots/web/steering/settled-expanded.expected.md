@@ -1,30 +1,30 @@
-- banner:
-  - navigation "Session hierarchy": Use the ask_user_question tool to
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Use the ask_user_question tool to
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Use the ask_user_question tool to ask me exactly one question with id "checkpoint", question "Ready to continue?", header "Checkpoint", and options labeled "Yes" and "No". After I answer, reply with one short sentence acknowledging my answer and stop. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- button "Asked questions" [expanded]
-- button "Ask question 1/1 answered"
-- text: "Interjection: include the word BANANA in your final reply. {{clock}}"
-- button "Copy"
-- paragraph: Great, let's move forward. BANANA!
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "30 tok · Cache hit 0%": 30 tokCache hit 0%
-- button "0% of context used": 0%
+  - text: Use the ask_user_question tool to ask me exactly one question with id "checkpoint", question "Ready to continue?", header "Checkpoint", and options labeled "Yes" and "No". After I answer, reply with one short sentence acknowledging my answer and stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 1 tool {{duration}}" [expanded]
+  - button "Ask question 1/1 answered {{duration}}"
+  - text: "Interjection: include the word BANANA in your final reply. {{clock}}"
+  - button "Copy"
+  - paragraph: Great, let's move forward. BANANA!
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "30 tok · Cache hit 0%": 30 tokCache hit 0%
+  - button "0% of context used": 0%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

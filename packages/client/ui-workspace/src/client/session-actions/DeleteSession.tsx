@@ -91,7 +91,7 @@ function DeleteSessionForm({ request, t, dismissDeleteSession, deleteSession }: 
       description={t('delete.session.description', { title: request.displayTitle || t('session.untitled') })}
       footer={(
         <>
-          <Button variant="outline" disabled={pending} onClick={close}>{t('cancel')}</Button>
+          <Button variant="ghost" disabled={pending} onClick={close}>{t('cancel')}</Button>
           <HoldToConfirm label={t(stopActivity ? 'delete.session.holdStop' : 'delete.session.hold')}
             disabled={pending}
             onConfirm={() => { void confirm() }} />

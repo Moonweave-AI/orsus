@@ -20,7 +20,9 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, recordFixture, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
+import {
+  openGeneralSettings, connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME,
+} from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/turn-tail-actions', import.meta.url))
 const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
@@ -52,6 +54,15 @@ async function expectFocusTooltip(page: Page, button: Locator): Promise<void> {
   await page.keyboard.press('Shift')
   await button.focus()
   await page.getByRole('tooltip', { name: 'Copy', exact: true }).waitFor({ timeout: 10_000 })
+}
+
+/**
+ * The Session title and the usage line reach the page shortly after the Turn ends.
+ * @param page - page showing the settled Session.
+ */
+async function waitForSettledChrome(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Begin your reply' }).waitFor({ timeout: 10_000 })
+  await page.getByRole('button', { name: /^\d+ turns? \d+ steps?/ }).waitFor({ timeout: 10_000 })
 }
 
 describe('web e2e: assistant IconActions wait for the turn to end', () => {
@@ -96,7 +107,7 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     }
     let overridePath: string | undefined
     if (buildOverride !== undefined) {
-      sidecarDir = await mkdtemp(join(tmpdir(), 'dsh-web-e2e-sidecar-'))
+      sidecarDir = await mkdtemp(join(tmpdir(), 'orsus-web-e2e-sidecar-'))
       overridePath = join(sidecarDir, 'replay.override.json')
       await writeFile(overridePath, JSON.stringify(buildOverride(sidecarDir)))
     }
@@ -110,6 +121,8 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
           paceMs,
         },
     )
+    // Completed Turns fold behind a disclosure in Standard; the Detailed default has none.
+    await scaffold.ctx.settings.update('ui-chat', { transcriptView: 'standard' })
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { sessionEvents.push(event) })
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
@@ -162,17 +175,17 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     const runningProcess = page.locator('[data-turn-process]')
     expect(await runningProcess.count()).toBe(0)
     await expect.poll(
-      () => page.getByRole('status').filter({ hasText: 'Thoughts wandering' }).isVisible(),
+      () => page.getByRole('status').filter({ hasText: 'Agent is running' }).isVisible(),
       { timeout: 10_000 },
     ).toBe(true)
     await page.locator('[data-streaming="true"]')
       .getByText('partial', { exact: true })
       .waitFor({ timeout: 10_000 })
-    // Only the user bubble owns a footer (clock + copy; user bubbles carry no
-    // branch action): the narration is not the answer yet.
+    // Only the user bubble owns a footer (clock, copy, branch): the narration
+    // is not the answer yet.
     const copyButtons = page.getByRole('button', { name: 'Copy' })
     await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBe(1)
-    expect(await page.getByRole('button', { name: 'Branch into a new conversation' }).count()).toBe(0)
+    expect(await page.getByRole('button', { name: 'Branch into a new conversation' }).count()).toBe(1)
     await expectFocusTooltip(page, copyButtons.first())
     const running = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(RUNNING_EXPECTED, running, MODE)
@@ -180,14 +193,17 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     // Closing the turn from the park is the state change under test: an
     // aborted turn is durably closed, so its transcript tail (the frozen
     // partial) takes the seat while the mid-turn narration keeps none.
-    await page.getByRole('button', { name: 'Stop generating' }).click()
+    await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await settled
     expect(sessionEvents.filter(e => e.type === 'turn/end').map(e => e.data.reason.kind)).toEqual(['aborted'])
-    await page.locator('[data-turn-process]').waitFor({ timeout: 10_000 })
+    await page.locator('[data-chat-flow-kind="turn-stopped"]').waitFor({ timeout: 10_000 })
+    // An aborted Turn shows its work and where it stopped, so it has nothing to fold.
+    expect(await page.locator('[data-turn-process]').count()).toBe(0)
     await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBe(2)
     await expect.poll(() => page.locator('[data-streaming="true"]').count(), { timeout: 10_000 }).toBe(0)
     // The settled golden records no bubble: this focus follows the Stop click,
     // which leaves the pointer owning the last input.
+    await waitForSettledChrome(page)
     await copyButtons.last().focus()
     const settledAria = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(SETTLED_EXPECTED, settledAria, MODE)
@@ -223,6 +239,7 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     await page.keyboard.press('Escape')
     expect(await page.getByRole('dialog').count()).toBe(0)
 
+    await waitForSettledChrome(page)
     await trigger.click()
 
     const expanded = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
@@ -246,12 +263,13 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     const process = page.locator('[data-turn-process]')
     await expect.poll(() => process.count(), { timeout: 10_000 }).toBe(1)
     expect(await process.getAttribute('aria-expanded')).toBe('false')
-    expect(await process.evaluate(element => getComputedStyle(element).borderBottomWidth)).toBe('1px')
+    expect(await process.evaluate(element => getComputedStyle(element).borderBottomWidth)).toBe('0px')
     const processBottom = await process.evaluate(element =>
       element.closest<HTMLElement>('[data-chat-flow-kind="turn-process"]')?.getBoundingClientRect().bottom)
     const answerTop = await page.getByText('DONE', { exact: true }).evaluate(element =>
       element.closest<HTMLElement>('[data-chat-flow-kind="assistant-step"]')?.getBoundingClientRect().top)
-    expect(answerTop).toBe((processBottom ?? 0) + 16)
+    expect(answerTop).toBe((processBottom ?? 0) + 7)
+    await waitForSettledChrome(page)
     await process.focus()
     const completed = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(COMPLETED_EXPECTED, completed, MODE)
@@ -272,22 +290,23 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     expect(await process.getAttribute('aria-expanded')).toBe('false')
     expect(await tool.isVisible()).toBe(false)
 
-    await openSettings(page, 'en')
-    const dialog = page.getByRole('dialog', { name: 'Settings' })
-    await dialog.getByText('Work details', { exact: true }).locator('../..')
-      .getByRole('button', { name: 'Detailed', exact: true }).click()
-    await page.getByRole('menuitem', { name: label, exact: true }).click()
-    await page.keyboard.press('Escape')
+    const workDetails = async (from: string, to: string) => {
+      const settings = await openGeneralSettings(page, 'en')
+      await settings.getByText('Work details', { exact: true }).locator('../..')
+        .getByRole('button', { name: from, exact: true }).click()
+      await page.getByRole('menuitemradio', { name: to, exact: true }).click()
+      await page.keyboard.press('Escape')
+    }
+    await workDetails('Standard', label)
 
-    expect(await process.count()).toBe(1)
     await expect.poll(async () => readFile(join(scaffold!.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain(`transcriptView: ${mode}`)
 
     const group = page.locator('[data-sample="bash"]').first().locator('xpath=ancestor::*[@data-chat-group-key]')
     const groupControl = group.locator('[data-process-activity]')
     if (mode === 'verbose') {
-      expect(await process.isDisabled()).toBe(true)
-      expect(await process.getAttribute('aria-expanded')).toBe('true')
+      // Nothing folds in Verbose, so the Turn has no disclosure.
+      await expect.poll(() => process.count()).toBe(0)
       expect(await groupControl.isVisible()).toBe(false)
       expect(await tool.isVisible()).toBe(true)
     } else {
@@ -302,12 +321,7 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
       await process.click()
     }
 
-    await openSettings(page, 'en')
-    const restored = page.getByRole('dialog', { name: 'Settings' })
-    await restored.getByText('Work details', { exact: true }).locator('../..')
-      .getByRole('button', { name: label, exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Standard', exact: true }).click()
-    await page.keyboard.press('Escape')
+    await workDetails(label, 'Standard')
     await process.waitFor({ timeout: 10_000 })
     expect(await process.getAttribute('aria-expanded')).toBe('false')
     expect(await tool.isVisible()).toBe(false)
@@ -330,6 +344,7 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     await expect.poll(() => process.count(), { timeout: 10_000 }).toBe(1)
     expect(await process.getAttribute('aria-expanded')).toBe('true')
     expect(await tool.evaluate(element => element.ownerDocument.activeElement === element)).toBe(true)
+    await waitForSettledChrome(page)
     const focused = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(FOCUSED_EXPECTED, focused, MODE)
     expect(tripwire.pageErrors).toEqual([])

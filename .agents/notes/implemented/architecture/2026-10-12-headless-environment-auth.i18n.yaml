@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-12-headless-environment-auth.md
 /agent-note-headless-jobs-omit-the-interactive-credential-store:
-  en: c768db5a7e821bf0
-  zh: 423b3e423d071ddc
+  en: cd4760ac9fb648f2
+  zh: c4c31397c7dc6a81
 /agent-note-headless-jobs-omit-the-interactive-credential-store/problem:
-  en: 829df36d87975148
-  zh: 171d29ef2f2e5079
+  en: f2567124bd584715
+  zh: 4189cfd9b51dbc4a
 /agent-note-headless-jobs-omit-the-interactive-credential-store/decision:
-  en: d48a11e4cb18eece
-  zh: bf04b931ea3e0ca4
+  en: 979290f19783d9d6
+  zh: 8f54501aef97990f
 /agent-note-headless-jobs-omit-the-interactive-credential-store/alternatives-considered:
   en: f6f8dfde4789adc8
   zh: ced62f3d1ec402e6

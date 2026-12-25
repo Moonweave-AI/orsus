@@ -1,7 +1,7 @@
 /**
  * Operation catalog of the `canti_*` tools: the authority kind and autonomy action class of every operation, the
  * classifier that gives them to the autonomy gate, and the audit entry each operation produces.
- * @module dsh-workspace-tools/catalog
+ * @module orsus-workspace-tools/catalog
  */
 
 import type { JsonValue } from '@moonweaveai/orsus-util-values'

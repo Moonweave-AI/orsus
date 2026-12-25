@@ -3,6 +3,7 @@
 import { KeyRound } from 'lucide-react'
 import { createElement, useCallback, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { Button } from '../Button.tsx'
+import { Spin } from './Spin.tsx'
 import { useLabT } from './shared/copy.ts'
 import css from './kit.module.css'
 
@@ -39,6 +40,20 @@ export function deriveSource<Input, Output>(source: LabSource<Input>, project: (
 export interface MemberAccessSnapshot {
   readonly revision: number
   readonly signal: AbortSignal | undefined
+  /** Identifies the local owner's page; present while that page may stay on screen without a live signal. */
+  readonly presentationRevision?: number | undefined
+  /** True while the Host has not yet said who this window acts as. */
+  readonly pending?: boolean | undefined
+}
+
+/**
+ * Whether a protected page may be on screen: a live member signal, or the local owner's page during a lost connection.
+ * @param access - verified member state source.
+ * @returns true while the page may be shown.
+ */
+export function mayPresent(access: LabSource<MemberAccessSnapshot>): boolean {
+  const { signal, presentationRevision } = access.getSnapshot()
+  return (signal !== undefined && !signal.aborted) || presentationRevision !== undefined
 }
 
 /** Props of {@link MemberSignInGate}. */
@@ -79,6 +94,16 @@ export function MemberSignInGate(props: MemberSignInGateProps): ReactNode {
   )
 }
 
+/**
+ * Hold the place of a protected page until the Host says who this window acts as. The ring appears only after a delay,
+ * so an ordinary page load shows no message that is withdrawn a moment later.
+ * @returns the waiting surface.
+ */
+export function MemberPageWait(): ReactNode {
+  const labT = useLabT()
+  return createElement('div', { className: `${css.authGate} ${css.memberWait}`, 'role': 'status', 'aria-busy': true, 'aria-label': labT('pageLoading') }, createElement(Spin))
+}
+
 /** Options for {@link memberPage}. */
 export interface MemberPageOptions {
   /** Optional handler invoked when the user clicks the sign-in CTA. */
@@ -88,7 +113,10 @@ export interface MemberPageOptions {
 }
 
 /**
- * Bind a panel to the shared Space member access generation.
+ * Bind a panel to the shared Space member access. The local owner's panel keeps its instance, with loaded content and
+ * unsaved drafts, through a lost connection and through permission changes; the Host still refuses every request
+ * without a lease. Another member's panel remounts with each access revision, and a withdrawn member sees the sign-in
+ * notice. Until the Host has said who this window acts as, the place of the page stays empty.
  * @param access - verified member state source.
  * @param Page - protected panel.
  * @param signIn - locale-bound sign-in notice.
@@ -103,15 +131,16 @@ export function memberPage<Props extends object>(
 ): (props: Props) => ReactNode {
   return function MemberPage(props: Props): ReactNode {
     const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [])
-    const { revision, signal } = useSyncExternalStore(subscribe, () => access.getSnapshot())
-    if (signal === undefined || signal.aborted) {
+    const { revision, presentationRevision, pending } = useSyncExternalStore(subscribe, () => access.getSnapshot())
+    if (!mayPresent(access)) {
+      if (pending === true) return createElement(MemberPageWait)
       return createElement(MemberSignInGate, {
         message: signIn(),
         ...(options?.desc === undefined ? {} : { desc: options.desc() }),
         ...(options?.onSignIn === undefined ? {} : { onSignIn: options.onSignIn }),
       })
     }
-    return createElement(Page, { ...props, key: revision })
+    return createElement(Page, { ...props, key: presentationRevision === undefined ? `member:${revision}` : `local-owner:${presentationRevision}` })
   }
 }
 
@@ -215,19 +244,20 @@ export function crumbSource<Crumb>(read: () => readonly Crumb[]): CrumbSource<Cr
 }
 
 /**
- * Build the sign-in opener of a member page: the account service when present, otherwise the space members service.
+ * Build the sign-in opener of a member page: the Space members service when present, otherwise the account service.
+ * A member page waits for a Space member identity, which an account sign-in alone does not give.
  * @param get - reads an optional client service by name.
  * @returns a callback that opens the sign-in dialog of the first service that offers one, or does nothing.
  */
 export function signInOpener(get: (name: 'uiSettingsAccount' | 'uiSpaceMembers') => unknown): () => void {
   return () => {
-    const account = get('uiSettingsAccount') as { readonly openSignIn?: () => void } | undefined
-    if (account?.openSignIn !== undefined) {
-      account.openSignIn()
+    const members = get('uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
+    if (members?.openSignIn !== undefined) {
+      members.openSignIn()
       return
     }
-    const members = get('uiSpaceMembers') as { readonly openSignIn?: () => void } | undefined
-    members?.openSignIn?.()
+    const account = get('uiSettingsAccount') as { readonly openSignIn?: () => void } | undefined
+    account?.openSignIn?.()
   }
 }
 

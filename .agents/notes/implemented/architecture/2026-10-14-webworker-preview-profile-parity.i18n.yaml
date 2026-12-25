@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-14-webworker-preview-profile-parity.md
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand:
-  en: f43aec03d4eeb831
-  zh: fb40c3fd679876f3
+  en: 9bba9761cadf84a1
+  zh: f9b89b8991dbb613
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/problem:
-  en: 0dd8324644e69400
-  zh: 19d12f096078d72c
+  en: c87d5f1776b23c64
+  zh: 1e6621b457f604ba
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/decision:
   en: a15c7c13f167e5ac
   zh: 63bcc2ef60c2f344
@@ -30,8 +30,8 @@
   en: 99ee505e82fa9c7c
   zh: 448bc0e160424cbf
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/consequences:
-  en: e0199cf66ed0067d
-  zh: 595c74d8221fb67c
+  en: ef96a5133945e386
+  zh: 66a4bf2965d60fab
 /agent-note-boot-the-preview-worker-from-the-shipped-profile-and-fetch-lazy-chunks-on-demand/testing:
   en: 5d312f970b81cd0a
   zh: b8f68aedae917e51

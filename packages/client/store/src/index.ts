@@ -14,6 +14,9 @@ import { freeze, produce } from 'immer'
 import type {
   ActionsDecl, BakedActions, ObservableSnapshot, StoreHandle, StoreInstance, StoreSpec,
 } from './contract.ts'
+import { requestNextFrame } from './frames.ts'
+
+export { addFrameWindow, requestNextFrame } from './frames.ts'
 
 // Store contract types are ui-slots authority; re-exported beside the engine
 // so store consumers get one import path.
@@ -99,7 +102,7 @@ function rafBatch(notify: () => void): () => void {
   // both preserve the N-changes=1-notification contract within a tick.
   const schedule: (fn: () => void) => void =
     typeof requestAnimationFrame === 'function'
-      ? (fn) => { requestAnimationFrame(() => { fn() }) }
+      ? requestNextFrame
       : (fn) => { queueMicrotask(fn) }
   let scheduled = false
   return () => {
@@ -160,6 +163,39 @@ export function createSnapshotStore<T>(
   }
 }
 
+const STORAGE_NAMESPACE = 'orsus.'
+/** Namespace of the same keys in releases that used the earlier product name. */
+const EARLIER_STORAGE_NAMESPACE = 'dsh.'
+
+/**
+ * Name the key under which an earlier release saved the same value.
+ * @param key - current localStorage key.
+ * @returns the earlier key, or undefined for a key outside the `orsus.` namespace.
+ */
+export function earlierStorageKey(key: string): string | undefined {
+  return key.startsWith(STORAGE_NAMESPACE) ? EARLIER_STORAGE_NAMESPACE + key.slice(STORAGE_NAMESPACE.length) : undefined
+}
+
+/**
+ * Read one localStorage value, falling back to the key an earlier release saved it under.
+ * @param key - current localStorage key.
+ * @returns the saved text, or null when neither key holds a value.
+ */
+export function readStoredValue(key: string): string | null {
+  const earlier = earlierStorageKey(key)
+  return localStorage.getItem(key) ?? (earlier === undefined ? null : localStorage.getItem(earlier))
+}
+
+/**
+ * Remove one localStorage value under both its current and its earlier key.
+ * @param key - current localStorage key.
+ */
+export function removeStoredValue(key: string): void {
+  localStorage.removeItem(key)
+  const earlier = earlierStorageKey(key)
+  if (earlier !== undefined) localStorage.removeItem(earlier)
+}
+
 /**
  * Whole-value JSON persistence to localStorage. Hand-rolled instead of the
  * zustand persist middleware: its write path spreads state into an object
@@ -174,7 +210,7 @@ function attachPersistence<T>(api: StoreApi<T>, name: string): void {
   // the per-store console noise a ReferenceError would produce.
   if (typeof localStorage === 'undefined') return
   try {
-    const raw = localStorage.getItem(name)
+    const raw = readStoredValue(name)
     if (raw !== null) {
       api.setState(devFreeze(JSON.parse(raw) as T), true)
     }
@@ -263,7 +299,7 @@ export function defineStore<T, A extends ActionsDecl<T>>(
         clearPersisted: () => {
           if (persistKey === undefined || typeof localStorage === 'undefined') return
           try {
-            localStorage.removeItem(persistKey)
+            removeStoredValue(persistKey)
           } catch {
             // Storage failures (private mode, quota teardown races) only skip
             // cleanup — the same non-fatal contract as attachPersistence.

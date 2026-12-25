@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/orsus-skill'
+import { bundledSkillFromText, type SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackBuildError } from './errors.ts'
 
 /** Canonical names of the five bundled Agent Skills shipped by `@moonweaveai/orsus-experimental-pack-build`. */
@@ -32,21 +32,11 @@ export function loadBundledBuildSkill(file: URL): SkillRegistration {
   } catch (error: unknown) {
     throw new PackBuildError(`pack-build: bundled skill file cannot be read (${file.pathname}).`, 'PACK_BUILD_CONFIG', { cause: error })
   }
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/u.exec(text)
-  const field = (key: string): string | undefined =>
-    new RegExp(`^${key}:\\s*(.+)$`, 'mu').exec(match?.[1] ?? '')?.[1]?.trim()
-  const name = field('name')
-  const description = field('description')
-  if (match === null || name === undefined || description === undefined || name === '' || description === '') {
+  const skill = bundledSkillFromText(text)
+  if (skill === undefined || skill.name === '' || skill.description === '') {
     throw new PackBuildError(`pack-build: bundled skill file (${file.pathname}) lacks front matter with name and description.`, 'PACK_BUILD_CONFIG')
   }
-  return {
-    name,
-    description,
-    content: (match[2] ?? '').trim(),
-    source: 'bundled',
-    invocation: { modelInvocable: true, userInvocable: true },
-  }
+  return skill
 }
 
 /**

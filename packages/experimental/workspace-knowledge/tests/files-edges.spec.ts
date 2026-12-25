@@ -1,5 +1,5 @@
 /** File kind edge paths: unexpected file-system errors, races between plan and apply, and rows no action writes. */
-import { mkdir, rm, writeFile as writeDisk } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile as writeDisk } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
@@ -111,6 +111,21 @@ describe('file classification and disk errors', () => {
     await expect(act(host, 'writeFile', { id, body: 'again' })).rejects.toThrow('EACCES')
   })
 
+  it('rethrows when the mode of the file to replace cannot be read, and leaves the file', async () => {
+    const host = await fixture()
+    const id = await create(host, 'a.txt', 'before')
+    arm('stat', { code: 'EACCES', match: 'a.txt' })
+    await expect(act(host, 'writeFile', { id, body: 'after' })).rejects.toThrow('EACCES')
+    expect(await readFile(join(host.directory, 'a.txt'), 'utf8')).toBe('before')
+  })
+
+  it('rethrows when an upsert cannot check what is at the destination', async () => {
+    const host = await fixture()
+    arm('lstat', { code: 'EACCES', match: 'u.txt' })
+    await expect(act(host, 'createFile', { name: 'u.txt', body: 'x', upsert: true })).rejects.toThrow('EACCES')
+    await expect(readFile(join(host.directory, 'u.txt'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('rethrows a failed check of the destination and failed creation', async () => {
     const host = await fixture()
     const id = await create(host, 'a.txt')
@@ -141,7 +156,7 @@ describe('restore and purge failures', () => {
     const id = await create(host, 'a.txt')
     expect(await act(host, 'restoreFile', { id })).toMatchObject({ status: 'invalid', reason: { key: 'file.not-trash-root' } })
     ok(await act(host, 'deleteFile', { id }))
-    await rm(join(host.directory, '.dsh-trash'), { recursive: true })
+    await rm(join(host.directory, '.orsus-trash'), { recursive: true })
     expect(await act(host, 'restoreFile', { id })).toMatchObject({ status: 'invalid', reason: { key: 'file.missing' } })
   })
 

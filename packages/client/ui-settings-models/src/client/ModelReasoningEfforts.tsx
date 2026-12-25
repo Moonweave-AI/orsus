@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconPlusOutlineRegular, IconTrashOutlineRegular, Select, Switch, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconPlusOutlineRegular, IconTrashOutlineRegular, Select, Switch, Tooltip, Button, IconButton } from '@moonweaveai/orsus-client-ui-primitives'
 import type { OrsusModelDraft } from './OrsusModelsEditor.tsx'
 import { modelDrafts } from './OrsusModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'
@@ -214,30 +214,27 @@ export function ModelReasoningEfforts({ model, levels, position, disabled, t, on
                   onChange={(event) => { editValue(entries, index, level, event.target.value) }}
                   onBlur={() => { leaveValue(entries, index, level, wire) }}
                 />
-                <button
-                  type="button"
-                  className={`${styles['iconButton']} ${styles['iconButtonDanger']}`}
-                  aria-label={`${t('modelReasoningRemove')} ${level}`}
-                  title={t('modelReasoningRemove')}
+                <IconButton
+                  icon={IconTrashOutlineRegular}
+                  label={`${t('modelReasoningRemove')} ${level}`}
                   disabled={disabled}
                   onClick={() => { write(entries.filter((_entry, at) => at !== index)) }}
-                >
-                  <IconTrashOutlineRegular size={14} />
-                </button>
+                />
               </div>
             ))}
             {refused
               ? <p className={styles['error']}>{t('modelReasoningValueRequired')}</p>
               : missingLevel ? <p className={styles['error']}>{t('modelReasoningNeedsLevel')}</p> : null}
-            <button
-              type="button"
-              className={styles['addModelButton']}
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={disabled || levels.every(level => used.includes(level))}
               onClick={() => { addLevel(entries) }}
+              className={styles['addModelButton']}
+              icon={<IconPlusOutlineRegular size={14} />}
             >
-              <IconPlusOutlineRegular size={14} />
               {t('modelReasoningAdd')}
-            </button>
+            </Button>
           </>
         )}
     </div>

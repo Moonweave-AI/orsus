@@ -1,16 +1,42 @@
-- tree "Work sessions":
-  - treeitem "{{workspace}} Workspace actions for {{workspace}} New session in {{workspace}}" [expanded]:
-    - text: {{workspace}}
-    - button "Workspace actions for {{workspace}}"
-    - button "New session in {{workspace}}"
-  - treeitem "New Session" [selected]
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - treeitem "Untitled 1min"
-  - button "Show 7 more sessions"
+- group "Work sessions":
+  - button "{{workspace}} 16" [expanded]
+  - button "Workspace actions for {{workspace}}"
+  - button "New session · {{workspace}}"
+  - group:
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Idle Untitled":
+      - img "Idle"
+      - text: Untitled
+    - button "Session options · Untitled"
+    - button "Show 7 more sessions"

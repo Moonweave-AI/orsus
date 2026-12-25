@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/process/2026-11-28-experimental-packages-stay-experimental.md
 /agent-note-experimental-packages-stay-experimental-in-the-v7-landing:
-  en: 5a0d10c87bd4d11b
-  zh: 37d407b371f9977c
+  en: 172f69600422bd9e
+  zh: 3c8c2ad1c15d3c39
 /agent-note-experimental-packages-stay-experimental-in-the-v7-landing/problem:
   en: f2ad79098e1dce8e
   zh: 8d37b0d58c259768
 /agent-note-experimental-packages-stay-experimental-in-the-v7-landing/proposal:
-  en: 569f6cacc1efa7ad
-  zh: aa49d5c7db267f5c
+  en: 9e4677469823843f
+  zh: 6fda30c9a40c3023
 /agent-note-experimental-packages-stay-experimental-in-the-v7-landing/alternatives-considered:
   en: 8cc8545b56f53762
   zh: beaf8f12886e8b9e

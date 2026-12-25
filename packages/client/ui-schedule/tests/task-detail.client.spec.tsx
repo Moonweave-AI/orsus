@@ -200,7 +200,7 @@ function clickWeekday(weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7): void {
 /** Choose one Repeat menu entry in the shown rule's Run time card. */
 function clickRepeat(key: 'rule.cron' | 'rule.daily' | 'rule.weekdays' | 'rule.weekly'): void {
   fireEvent.click(repeatButton())
-  fireEvent.click(screen.getByRole('menuitem', { name: en[key] }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: en[key] }))
 }
 
 /**
@@ -251,7 +251,7 @@ function frequencyButton(): HTMLElement {
  */
 function chooseCronShape(key: 'rule.cronLabel' | 'cronForm.daily' | 'cronForm.weekly'): void {
   fireEvent.click(frequencyButton())
-  fireEvent.click(screen.getByRole('menuitem', { name: en[key] }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: en[key] }))
 }
 
 /** The Delivery records tab of the shown detail. */
@@ -576,7 +576,7 @@ describe('TaskDetail rule menus', () => {
     mount([sunday])
     selectTask('Review release')
     fireEvent.click(repeatButton())
-    fireEvent.click(screen.getByRole('menuitem', { name: en['rule.weekly'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['rule.weekly'] }))
     expect(weekdayPressed(weekdayGroup())).toEqual(['false', 'false', 'false', 'false', 'false', 'false', 'true'])
   })
 
@@ -639,7 +639,7 @@ describe('TaskDetail rule menus', () => {
       // The query matches several ids of that row, including the one the rule
       // states, so the row keeps that preferred id, which is what marks the stored
       // choice as the selected row.
-      const row = screen.getByRole('menuitem')
+      const row = screen.getByRole('menuitemradio')
       expect(row.querySelector('svg')).not.toBeNull()
       fireEvent.click(row)
       expect(screen.queryByRole('menu')).toBeNull()
@@ -666,7 +666,7 @@ describe('TaskDetail rule menus', () => {
 
       // The query names exactly one id of that row, so the row adopts that id
       // instead of the alias a bare row would submit.
-      fireEvent.click(screen.getByRole('menuitem'))
+      fireEvent.click(screen.getByRole('menuitemradio'))
       clickSave()
       expect(h.updateTiming).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
         change: { kind: 'daily', daily: { time: '23:00:00.000', time_zone: 'Europe/Athens' } },
@@ -703,7 +703,7 @@ describe('TaskDetail rule menus', () => {
 
       // The query names two ids of that row and not the row's own: the row adopts
       // the first of them rather than a zone the query never matched.
-      fireEvent.click(screen.getByRole('menuitem'))
+      fireEvent.click(screen.getByRole('menuitemradio'))
       clickSave()
       expect(h.updateTiming).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
         change: { kind: 'daily', daily: { time: '23:00:00.000', time_zone: 'Europe/Athens' } },

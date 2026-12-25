@@ -48,6 +48,22 @@ describe('subagent-acp built-in presets and unified ctx.approval forwarding', ()
     })
   })
 
+  it('keeps a launcher for custom ACP harnesses while any ACP plugin stays mounted', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await mountWorkingDirectoryFixture(ctx)
+    await ctx.plugin(LocalSubprocessProvider)
+    await ctx.plugin(HarnessRegistry, { probeDeps: { resolveBinary: () => Promise.resolve(undefined) } })
+    await ctx.plugin(SubagentRuntime)
+    const first = await ctx.plugin(acp, { preset: 'opencode' })
+    const second = await ctx.plugin(acp, { preset: 'gemini-cli' })
+
+    await first.dispose()
+    expect(ctx.harnessRegistry.getDynamicAcpLauncher()).toBeDefined()
+    await second.dispose()
+    expect(ctx.harnessRegistry.getDynamicAcpLauncher()).toBeUndefined()
+  })
+
   it('forwards ACP permissions through ctx.approval (ask allow/reject, never) and streams normalized events', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())

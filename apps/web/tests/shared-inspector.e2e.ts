@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { compareOrRefreshGolden, launchWebScaffold, seedSession, selectedSessionFixture, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { sidebarRows, expandSidebarGroup, openSettings } from './support.ts'
 
 const bundle = fileURLToPath(new URL('../../../packages/experimental/inspector-profile', import.meta.url))
 const fixture = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v4.jsonl', import.meta.url))
@@ -86,18 +87,16 @@ it('toggles bottom DevTools from the page and iframe without a selected Session'
 
 it.each([
   {
-    locale: 'zh-CN', file: 'zh', plugins: '插件', open: '查看 开发者工具', bundle: '开发者工具',
-    description: '查看调试会话原始数据、聊天消息分组数据，以及调试 NodeJS 后端',
+    locale: 'zh-CN', file: 'zh',
     inspector: 'NodeJS 诊断', inspectorDescription: '按 Ctrl/Cmd+Shift+. 在底部面板打开 Chrome DevTools 进行开发调试',
     session: '会话数据诊断', sessionDescription: '在会话侧边栏启用当前会话的原始数据和聊天分组数据分析功能',
-    openSidebar: '打开右侧边栏', sidebarDescription: '在侧边栏分析当前会话原始日志和聊天分组数据',
+    openSidebar: '工具面板', sidebarDescription: '在侧边栏分析当前会话原始日志和聊天分组数据',
   },
   {
-    locale: 'en-US', file: 'en', plugins: 'Plugins', open: 'View Developer Tools', bundle: 'Developer Tools',
-    description: 'Inspect and debug raw session data, grouped chat messages, and the NodeJS backend.',
+    locale: 'en-US', file: 'en',
     inspector: 'NodeJS Inspector', inspectorDescription: 'Press Ctrl/Cmd+Shift+. to open Chrome DevTools in the bottom panel for development and debugging.',
     session: 'Session Log', sessionDescription: "Enable analysis of the current session's raw data and grouped chat messages in the session sidebar.",
-    openSidebar: 'Open right sidebar', sidebarDescription: 'Analyze raw logs and grouped chat messages for the current session in the sidebar.',
+    openSidebar: 'Tool panel', sidebarDescription: 'Analyze raw logs and grouped chat messages for the current session in the sidebar.',
   },
 ])('shows the Inspector bundle and component copy in $locale', async (copy) => {
   const resources: { scaffold?: WebScaffold; browser?: Browser } = {}
@@ -117,26 +116,25 @@ it.each([
   resources.browser = browser
   const page = await browser.newPage({ locale: copy.locale })
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await page.getByRole('button', { name: copy.plugins, exact: true }).click()
-  const panel = page.locator('[data-plugin-panel]')
-  const card = panel.locator('[data-plugin-package="@moonweaveai/orsus-experimental-inspector-profile"]')
-  await card.getByText(copy.description, { exact: true }).waitFor()
+  // The plain Web composition has no plugin page, so the bundle and component copy is read from the Host listing.
+  const listed = (await scaffold.ctx.pluginManager.listBundles())
+    .find(row => row.name === '@moonweaveai/orsus-experimental-inspector-profile')
+  const inLanguage = (value: string | { readonly [locale: string]: string } | undefined): string | undefined =>
+    typeof value === 'string' ? value : value?.[copy.file === 'zh' ? 'zh' : 'en']
   const snapshot = [
-    `- bundle: ${await card.getByText(copy.bundle, { exact: true }).innerText()}`,
-    `  description: ${await card.getByText(copy.description, { exact: true }).innerText()}`,
+    `- bundle: ${inLanguage(listed?.meta?.title)}`,
+    `  description: ${inLanguage(listed?.meta?.description)}`,
   ]
-  await card.getByRole('button', { name: copy.open, exact: true }).click()
   for (const [id, title, description] of [
     ['experimental-inspector', copy.inspector, copy.inspectorDescription],
     ['session-inspector', copy.session, copy.sessionDescription],
   ] as const) {
-    const row = panel.locator('[data-plugin-row]', { hasText: id })
-    await row.getByText(description, { exact: true }).waitFor()
-    snapshot.push(`- component: ${await row.getByText(title, { exact: true }).innerText()}`,
-      `  description: ${await row.getByText(description, { exact: true }).innerText()}`)
+    const meta = listed?.rows.find(row => row.rowId === id)?.meta
+    expect([inLanguage(meta?.title), inLanguage(meta?.description)]).toEqual([title, description])
+    snapshot.push(`- component: ${inLanguage(meta?.title)}`, `  description: ${inLanguage(meta?.description)}`)
   }
-  const workspace = page.getByRole('treeitem').first()
-  if (await workspace.getAttribute('aria-expanded') === 'false') await workspace.click()
+  const workspace = sidebarRows(page).first()
+  if (await workspace.getAttribute('aria-expanded') === 'false') await expandSidebarGroup(workspace)
   await page.locator('[data-row-key="session:inspector-copy"]').click()
   await page.getByRole('button', { name: copy.openSidebar, exact: true }).click()
   const sessionGuide = page.locator('[data-sidebar-right-guide-entry="session-inspector-log"]')
@@ -229,7 +227,7 @@ it('opens bottom DevTools and retains its document and selected panel across Ses
   await page.setViewportSize({ width: 1440, height: 900 })
   const tripwire = watchConsole(page)
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await page.getByRole('treeitem').first().click()
+  await expandSidebarGroup(sidebarRows(page).first())
   await page.locator('[data-row-key="session:shared-a"]').click()
   await page.locator('[data-inspector-panel]').waitFor({ state: 'attached' })
   await page.keyboard.press('ControlOrMeta+Shift+Period')
@@ -241,9 +239,9 @@ it('opens bottom DevTools and retains its document and selected panel across Ses
   expect(await frontend.getByRole('menuitem', { name: /^internal(?:\s|$)/u }).count()).toBe(0)
   const extraPage = await page.context().newPage()
   await extraPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  const extraGroup = extraPage.getByRole('treeitem').first()
+  const extraGroup = sidebarRows(extraPage).first()
   await extraGroup.waitFor()
-  if (await extraGroup.getAttribute('aria-expanded') === 'false') await extraGroup.click()
+  if (await extraGroup.getAttribute('aria-expanded') === 'false') await expandSidebarGroup(extraGroup)
   await extraPage.locator('[data-row-key="session:shared-a"]').click()
   await extraPage.locator('[data-inspector-panel]').waitFor({ state: 'attached' })
   await extraPage.keyboard.press('ControlOrMeta+Shift+Period')
@@ -330,9 +328,12 @@ it('opens bottom DevTools and retains its document and selected panel across Ses
   await page.keyboard.press('ControlOrMeta+Shift+Period')
   await iframe.waitFor({ state: 'visible' })
   expect(await unchanged()).toEqual(identity)
-  await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-  await page.locator('[data-plugin-panel]').waitFor()
-  expect(await iframe.isVisible()).toBe(true)
+  await openSettings(page, 'en')
+  // Settings covers the bottom row without unmounting it; leaving Settings shows the same document again.
+  await iframe.waitFor({ state: 'hidden' })
+  expect(await unchanged()).toEqual(identity)
+  await page.keyboard.press('Escape')
+  await iframe.waitFor({ state: 'visible' })
   expect(await unchanged()).toEqual(identity)
   await page.locator('[data-inspector-panel]').getByRole('button', { name: 'Collapse', exact: true }).click()
   await iframe.waitFor({ state: 'hidden' })

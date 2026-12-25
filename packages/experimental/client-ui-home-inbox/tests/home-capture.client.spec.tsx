@@ -51,12 +51,37 @@ describe('Capture', () => {
   it('warns about a duplicate title once before filing it', async () => {
     const { onCapture, input } = mount()
     fireEvent.change(input, { target: { value: 'send the report' } })
-    expect(screen.getByRole('status').textContent).toBe(t('capture.duplicate', { title: 'Send the report' }))
+    expect(screen.getByRole('status').textContent).toBe(t('capture.duplicate', { title: 'Send the report', key: '' }))
     submit()
     expect(onCapture).not.toHaveBeenCalled()
-    expect(screen.getByRole('status').textContent).toBe(t('capture.duplicateAck', { title: 'Send the report' }))
+    expect(screen.getByRole('status').textContent).toBe(t('capture.duplicateAck', { title: 'Send the report', key: '' }))
     submit()
     await waitFor(() => { expect(onCapture).toHaveBeenCalledOnce() })
+  })
+
+  it('shows that a chat is being opened and does not open a second one meanwhile', async () => {
+    let finish: (opened: boolean) => void = () => {}
+    const onAsk = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve }))
+    const fields = home()
+    render(<Capture t={t} viewer="me" choices={fields.choices} openTitles={[]} now={NOW} onCapture={vi.fn() as never} onAsk={onAsk} />)
+    const input = screen.getByLabelText(en['capture.label'])
+    fireEvent.change(input, { target: { value: 'What is late?' } })
+    const ask = screen.getByRole('button', { name: en['capture.ask'] })
+    fireEvent.click(ask)
+    expect(ask.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(ask)
+    expect(onAsk).toHaveBeenCalledOnce()
+    finish(true)
+    await waitFor(() => { expect(ask.getAttribute('aria-busy')).toBeNull() })
+    expect((input as HTMLInputElement).value).toBe('')
+  })
+
+  it('names the task key in the duplicate warning', () => {
+    render(<Capture t={t} viewer="me" choices={home().choices} openTitles={[{ id: 't1', title: 'Send the report', key: 'CAN-7' }]} now={NOW} onCapture={vi.fn() as never} />)
+    fireEvent.change(screen.getByLabelText(en['capture.label']), { target: { value: 'send the report' } })
+    expect(screen.getByRole('status').textContent).toBe('Possible duplicate: CAN-7 "Send the report"')
+    submit()
+    expect(screen.getByRole('status').textContent).toBe('CAN-7 "Send the report" already exists. Press Enter again to create it anyway.')
   })
 
   it('files under the chosen project, assignee, and due date', async () => {
@@ -170,5 +195,15 @@ describe('Capture', () => {
         assignee: { kind: 'agent', id: 'resident:org:alpha:9' },
       })
     })
+  })
+})
+
+describe('Capture for a viewer', () => {
+  it('takes no text and says why', () => {
+    const fields = home()
+    render(<Capture t={t} viewer="me" locked={en['viewer.reason']} choices={fields.choices} openTitles={fields.openTitles} now={NOW} onCapture={vi.fn()} />)
+    expect(screen.getByLabelText(en['capture.label'])).toHaveProperty('disabled', true)
+    const submit = screen.getByTitle(en['viewer.reason'])
+    expect(submit).toHaveProperty('disabled', true)
   })
 })

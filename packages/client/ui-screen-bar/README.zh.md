@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-浮条随会话状态接收桌面端的语言设置。更改语言时保留语音连接和待审核操作。此双面（Host/Client）客户端包提供 560 px 悬浮全屏控制栏（`ScreenBar`、`ScreenBarApp`）、不超过 360 px 的附着确认卡片（`ReviewCard`）、首次使用权限引导面板（`FirstUseSheet`）及流式语音管线（`ScreenBarVoiceCapture`、`SpeculativeVoiceController`、`ScreenVoiceStreamBridge`）。全部界面文案由中英类型字典（`locales.ts`）管理，样式仅消费规范 `--dsw-*` 主题令牌，并通过二进制 `OAF1` 帧将 16 kHz 20 ms PCM 音频流送至 Host 的 `ctx.speechToText.openStream`。
+浮条随会话状态接收桌面端的语言设置。更改语言时保留语音连接和待审核操作。此双面（Host/Client）客户端包提供 390 px 悬浮全屏控制栏（`ScreenBar`、`ScreenBarApp`）、不超过 360 px 的附着确认卡片（`ReviewCard`）、首次使用权限引导面板（`FirstUseSheet`）及流式语音管线（`ScreenBarVoiceCapture`、`SpeculativeVoiceController`、`ScreenVoiceStreamBridge`）。全部界面文案由中英类型字典（`locales.ts`）管理，样式仅消费规范 `--dsw-*` 主题令牌，并通过二进制 `OAF1` 帧将 16 kHz 20 ms PCM 音频流送至 Host 的 `ctx.speechToText.openStream`。
 
 ## 目录
 
@@ -37,7 +37,9 @@ AudioWorklet 向渲染进程提供 PCM 帧。能直接接收 MessagePort 的音�
 
 智能体工作或暂停时，标题显示任务，输入栏下方两行显示智能体最新的思考与最新的电脑操作。Host 从绑定会话最新的助手消息中取思考内容（优先推理内容，其次回答文本），并保留末尾 `liveTextMaxChars` 个字符（默认 280，范围 40–2000）；操作取自 `cua/activity`。新的回合会清空两者，任务结束、回到就绪或关闭时也会清除。在 macOS 上控制栏是面板窗口，因此会停留在其他应用全屏空间的最前面。打开对话或 Orsus 窗口不会隐藏进行中任务的控制栏。
 
-Host 通过 Session Controller 将智能体绑定到所选显示器。输入文本或语音识别的最终结果可启动或调整任务，稳定的中间转写仅用于预览。控制栏只能对自己创建的会话中仍待确认、且详情与当前请求相符的电脑操作作出决定。其他请求请在对话中查看。停止任务会取消当前轮次。若无法确定发送结果，请先检查对话再重试。
+控制条包含头像拖柄、指令输入框、展开按钮，以及停止、麦克风、暂停或发送、返回 Orsus 按钮。点按拖柄将控制条收为图标，拖动拖柄移动控制条。任务进行中展开按钮打开最新进展，暂停时自动打开；审批时用于收起或查看审批。审批期间与讲解期间没有可暂停的操作，暂停按钮不可用，并在悬停提示中说明原因。
+
+Host 通过 Session Controller 将智能体绑定到所选显示器。输入文本或语音识别的最终结果可启动或调整任务，稳定的中间转写仅用于预览。控制栏只能对自己创建的会话中仍待确认、且详情与当前请求相符的电脑操作作出决定。其他请求请在对话中查看。停止任务会取消当前轮次。Host 无法确认送达时，错误事件带回该指令：控制栏说明情况并把文字放回输入框；任务已结束时先显示该文字，开始新任务后放回输入框。请先检查对话再重试。
 
 -----
 

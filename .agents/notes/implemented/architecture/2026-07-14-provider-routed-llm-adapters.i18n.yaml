@@ -3,32 +3,32 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-07-14-provider-routed-llm-adapters.md
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend:
-  en: e57698907c40f783
-  zh: 47004d8f68af1d7d
+  en: 123cc87836a1614f
+  zh: 2a7d19965f7e04a9
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/problem:
-  en: 2e51f5fa703b0677
-  zh: 385937219b88c447
+  en: 7d30b8affac29090
+  zh: 1a43a9a9f030b9d1
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision:
   en: a15c7c13f167e5ac
   zh: 63bcc2ef60c2f344
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/provider-is-the-adapter-registration-key:
-  en: 41cdb44439da478c
-  zh: f3338eabf5c43fb8
+  en: ec367ea60c0b0555
+  zh: d80bc3ee7cabeb2c
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/explicit-pi-ai-provider-profiles:
-  en: d4183b39920b5bb7
-  zh: aa14761197e82c7e
+  en: cec53e9e0ab449e9
+  zh: 6589c7bc1b84ad66
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/recorded-assistant-route-and-replay-state:
-  en: ed60d078eacc67df
-  zh: a22631faf93deee2
+  en: d6396d7a4ba54451
+  zh: 3724b7c07648e7ea
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/decision/propagate-the-target-through-every-request-producer:
-  en: 8cca6ac28b9e7b4a
-  zh: 9d05c9ff229d93c4
+  en: 80b677bf2d7a0b1f
+  zh: 07e984f842db8090
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/alternatives-considered:
-  en: aef7a74d8c83d7b3
-  zh: fdde11c45d6b4803
+  en: db561c149990bb0c
+  zh: a1a368f39e7dc521
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/consequences:
-  en: a0c98bced8a5e6fb
-  zh: 23caf082a08ba507
+  en: 85702856149312f1
+  zh: 9b769ed52a2541d3
 /agent-note-provider-routed-llm-adapters-and-a-generic-pi-ai-backend/testing:
   en: 5a36121f12701d08
   zh: 90f0f8ed44f7234f

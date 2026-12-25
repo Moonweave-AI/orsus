@@ -1,31 +1,32 @@
-- banner:
-  - navigation "Session hierarchy": Use the ask_user_question tool to
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Use the ask_user_question tool to
+  - text: Waiting for answer Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Use the ask_user_question tool to ask me exactly one question with id "checkpoint", question "Ready to continue?", header "Checkpoint", and options labeled "Yes" and "No". After I answer, reply with one short sentence acknowledging my answer and stop. {{clock}}
-- button "Copy"
-- text: Running
-- button "Ask question waiting"
-- text: "Interjection: include the word BANANA in your final reply."
-- button "Copy"
-- status: Thoughts wandering
-- text: Thoughts wandering for {{duration}} ···
-- region "Ready to continue?":
-  - text: Checkpoint
-  - heading "Ready to continue?" [level=2]
-  - button "Collapse the question card" [expanded]
-  - button "Dismiss all questions"
-  - radiogroup:
-    - radio "Yes": 1 Yes
-    - radio "No": 2 No
-    - textbox "Type your answer"
-  - button "Previous question" [disabled]
-  - text: 1 / 1
-  - button "Next question" [disabled]
-  - status
-  - button "Skip"
-  - button "Submit" [disabled]
+  - text: Use the ask_user_question tool to ask me exactly one question with id "checkpoint", question "Ready to continue?", header "Checkpoint", and options labeled "Yes" and "No". After I answer, reply with one short sentence acknowledging my answer and stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - text: Running
+  - button "Ask question waiting {{duration}}"
+  - text: "Interjection: include the word BANANA in your final reply."
+  - button "Copy"
+  - text: Queued; picked up after this step
+  - status: Agent is running
+  - region "Ready to continue?":
+    - text: Checkpoint
+    - heading "Ready to continue?" [level=2]
+    - button "Collapse the question card" [expanded]
+    - button "Dismiss all questions"
+    - radiogroup:
+      - radio "Yes": 1 Yes
+      - radio "No": 2 No
+      - textbox "Type your answer"
+    - button "Previous question" [disabled]
+    - text: 1 / 1
+    - button "Next question" [disabled]
+    - status
+    - button "Skip"
+    - button "Submit" [disabled]

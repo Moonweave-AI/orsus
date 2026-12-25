@@ -120,6 +120,12 @@ freeze(threadId: ThreadId, reason: string, actor: MemberRef): Promise<BusThread>
 unfreeze(threadId: ThreadId, actor: MemberRef): Promise<BusThread>
 
 /**
+ * Read the deployment's hop limit, past which a send is escalated instead of delivered.
+ * @returns the configured maximum hop.
+ */
+hopLimit(): number
+
+/**
  * Read one thread.
  * @param threadId - thread to read.
  * @returns the thread, or `undefined` when none has that id.
@@ -181,6 +187,14 @@ registerDirectory(directory: BusDirectory): () => void
  * @returns a disposer that removes the source.
  */
 registerTrustSource(source: (session: SessionId) => 'internal' | 'untrusted' | undefined): () => void
+
+/**
+ * Register a source of per-thread hop limits. A thread's limit is the highest of the configured `maxHop` and every
+ * source's answer, so a source can only extend the threads it answers for.
+ * @param source - maps a thread to its chosen limit (see {@link BusHopLimitSource}).
+ * @returns a disposer that removes the source.
+ */
+registerHopLimit(source: BusHopLimitSource): () => void
 
 /**
  * Record one committed session event. The plugin registers this on `session/event`.

@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/goal-execution-ledger.md
 /orsus-goal-execution-ledger:
-  en: 82393de13b439e73
-  zh: 6ed20293161da1fd
+  en: 7bfa429a13c34015
+  zh: ba0d348d0950c837
 /orsus-goal-execution-ledger/phase-1-40-defects-remediation-ledger-40-40-verified:
   en: 460c1a8b2a3020d5
   zh: 5522eb3e1db6d063
 /orsus-goal-execution-ledger/phase-2-9-product-level-core-capabilities-ledger-9-9-verified:
-  en: 123edb1d28d316ac
-  zh: f65790c21c6f5fba
+  en: d9969c7bb2f0a140
+  zh: 7072a9b116d306c0
 /orsus-goal-execution-ledger/phase-3-global-e2e-integration-backtrace-audit-verified:
-  en: 772623ad9dc00dc4
-  zh: 198b4545a9e4aa0b
+  en: 7f987023208dee50
+  zh: 999dc5a9ee4bb05a
 /orsus-goal-execution-ledger/phase-4-wave-2-deep-rebuild-boot-hardening-space-doc-surfaces-zero-lag-verification-verified:
-  en: 1d944912838259d8
-  zh: 9b591978af9fa71e
+  en: a2b13100399e40c1
+  zh: 987bfa56cb2c96e2

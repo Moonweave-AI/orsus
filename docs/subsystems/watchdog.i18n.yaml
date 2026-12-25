@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/watchdog.md
 /watchdog:
-  en: c1c35749d2a5631b
-  zh: e6fd5c6842a6a701
+  en: 0ccd1342d2f3b03a
+  zh: bef33bf633b858d5
 /watchdog/control-interface:
   en: 5b5a15d67fafa27f
   zh: 4ed1a8b6562329b8
@@ -12,5 +12,5 @@
   en: 0755b39e21bb5434
   zh: bf89ce6da18be563
 /watchdog/environment-checks:
-  en: 882fbee9d15c9e47
-  zh: fa17f04b69735d66
+  en: 91a30ae0c21cf396
+  zh: 54c0b0c8359ead2b

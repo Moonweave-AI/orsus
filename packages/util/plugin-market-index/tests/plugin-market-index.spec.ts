@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MarketIndexError, marketInstallTarget, parseMarketIndex } from '../src/index.ts'
 
-const INDEX_URL = 'https://market.example/dsh/index.json'
+const INDEX_URL = 'https://market.example/orsus/index.json'
 const COMMIT = '3f9c2e1d8a4b6c0e7f1a2b3c4d5e6f708192a3b4'
 
 function npmVersion(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -9,7 +9,7 @@ function npmVersion(overrides: Record<string, unknown> = {}): Record<string, unk
 }
 
 function entry(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { name: '@scope/dsh-foo', versions: [npmVersion()], ...overrides }
+  return { name: '@scope/orsus-foo', versions: [npmVersion()], ...overrides }
 }
 
 function document(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -55,8 +55,8 @@ describe('parseMarketIndex', () => {
           description: 'Does foo',
           icon: 'icons/foo.svg',
           author: 'Jane Doe',
-          homepage: 'https://github.com/jane/dsh-foo#readme',
-          repository: { url: 'https://github.com/jane/dsh-plugins', directory: 'packages/foo', type: 'git' },
+          homepage: 'https://github.com/jane/orsus-foo#readme',
+          repository: { url: 'https://github.com/jane/orsus-plugins', directory: 'packages/foo', type: 'git' },
           metadata: { category: 'productivity', keywords: ['review'], labels: ['official', 'ui'], sortKeys: { downloads: 12 }, extra: 1 },
           unknown: 'ignored',
           versions: [
@@ -66,7 +66,7 @@ describe('parseMarketIndex', () => {
           ],
         }),
         {
-          name: 'dsh-bar',
+          name: 'orsus-bar',
           icon: 'data:image/png;base64,iVBORw==',
           versions: [{
             version: '1.0.0-rc.1+build.5', publishTimestamp: 0,
@@ -86,13 +86,13 @@ describe('parseMarketIndex', () => {
       },
       plugins: [
         {
-          name: '@scope/dsh-foo',
+          name: '@scope/orsus-foo',
           title: { en: 'Foo', 'zh-cn': '甲' },
           description: 'Does foo',
-          icon: 'https://market.example/dsh/icons/foo.svg',
+          icon: 'https://market.example/orsus/icons/foo.svg',
           author: 'Jane Doe',
-          homepage: 'https://github.com/jane/dsh-foo#readme',
-          repository: { url: 'https://github.com/jane/dsh-plugins', directory: 'packages/foo' },
+          homepage: 'https://github.com/jane/orsus-foo#readme',
+          repository: { url: 'https://github.com/jane/orsus-plugins', directory: 'packages/foo' },
           metadata: { category: 'productivity', keywords: ['review'], labels: ['official', 'ui'], sortKeys: { downloads: 12 } },
           versions: [
             { version: '1.10.0', publishTimestamp: 2, source: { type: 'npm' }, engines: {} },
@@ -101,7 +101,7 @@ describe('parseMarketIndex', () => {
           ],
         },
         {
-          name: 'dsh-bar',
+          name: 'orsus-bar',
           icon: 'data:image/png;base64,iVBORw==',
           metadata: { keywords: [], labels: [], sortKeys: {} },
           versions: [{
@@ -186,7 +186,7 @@ describe('parseMarketIndex', () => {
     expect(entryRejection({ versions: [] })).toBe('$.plugins[0].versions must be a non-empty array')
     expect(entryRejection({ versions: npmVersion() })).toBe('$.plugins[0].versions must be a non-empty array')
     expect(entryRejection({ versions: [npmVersion(), npmVersion({ publishTimestamp: 5 })] })).toBe('$.plugins[0].versions[1].version duplicates 1.2.3')
-    expect(rejection(document({ plugins: [entry(), entry()] })).message).toBe('$.plugins[1].name duplicates @scope/dsh-foo')
+    expect(rejection(document({ plugins: [entry(), entry()] })).message).toBe('$.plugins[1].name duplicates @scope/orsus-foo')
   })
 
   it('rejects version identity, time, and engine violations', () => {
@@ -268,9 +268,9 @@ describe('parseMarketIndex', () => {
 
 describe('marketInstallTarget', () => {
   it('pins npm versions to their exact version and registry', () => {
-    expect(marketInstallTarget('dsh-foo', { version: '1.2.3', source: { type: 'npm' } })).toEqual({ spec: 'dsh-foo@1.2.3' })
-    expect(marketInstallTarget('@s/dsh-foo', { version: '1.2.3', source: { type: 'npm', registry: 'https://r.example/' } }))
-      .toEqual({ spec: '@s/dsh-foo@1.2.3', registry: 'https://r.example/' })
+    expect(marketInstallTarget('orsus-foo', { version: '1.2.3', source: { type: 'npm' } })).toEqual({ spec: 'orsus-foo@1.2.3' })
+    expect(marketInstallTarget('@s/orsus-foo', { version: '1.2.3', source: { type: 'npm', registry: 'https://r.example/' } }))
+      .toEqual({ spec: '@s/orsus-foo@1.2.3', registry: 'https://r.example/' })
   })
 
   it('pins Git versions to their commit and package directory', () => {
@@ -298,7 +298,7 @@ describe('version record extensions', () => {
     })
   })
 
-  it('accepts an OS list without a DSH range and leaves absent extensions absent', () => {
+  it('accepts an OS list without an Orsus range and leaves absent extensions absent', () => {
     const [version] = parseMarketIndex(document({ plugins: [entry({ versions: [npmVersion({ engines: { os: ['win32'] } })] })] }), INDEX_URL)
       .plugins[0]?.versions ?? []
     expect(version?.engines).toEqual({ os: ['win32'] })

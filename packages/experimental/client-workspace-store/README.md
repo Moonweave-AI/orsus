@@ -63,6 +63,8 @@ ctx.inject(['workspaceStore'], (scope) => {
 
 Optimistic edits are off unless a call passes `optimistic`. Use them only for an action that cannot fail for a reason the member can see; a failed call removes them.
 
+Pages read untyped Host values with `readPluginEntity` (a cached `plugin` entity) and `readDocumentPreview` (a `previewDocAsset` result); both drop fields of an unexpected type.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -78,9 +80,11 @@ Optimistic edits are off unless a call passes `optimistic`. Use them only for an
 
 The store keeps the highest revision it has seen for each entity. A patch applies only when its revision is higher, and a removal leaves that revision behind, so a late older `put` cannot bring an entity back, while the re-created entity of an undo has a higher revision and is accepted. A `put` without an entity is fetched with `workspace.get`. Patches for a kind nobody requested are ignored.
 
-Batches carry an `epoch` and a `seq`. A batch with the seq already seen is skipped. A gap, a new epoch, and a first batch of a stream generation that is not seq 1 mean changes may have been missed, so every requested kind reloads; reloads that overlap are coalesced. A stream generation also reloads on open, which is how a reconnect converges. While a kind reloads, an entity that a patch changed after the load began keeps the patch's version, and an entity with a higher revision than the loaded copy wins.
+The store loads every requested kind when the Host confirms the stream subscription, on initial connection and after reconnect. Batches carry an `epoch` and a `seq`. The store skips sequence numbers it has already seen in the same epoch. A gap, a new epoch, or a first change batch above seq 1 triggers a reload of every requested kind. Overlapping reloads are coalesced. While a kind reloads, an entity that a patch changed after the load began keeps the patch's version, and an entity with a higher revision than the loaded copy wins.
 
-The member lease that `ctx.uiSpaceMemberAccess` publishes scopes the cache. When it ends or another member signs in, the cache is cleared, the stream is replaced, and the requested kinds load for the new member. Entities arrive as the signed-in member may read them, so per-member flags such as Inbox read marks and snoozes never mix. Disposal stops the stream, cancels calls in flight, and makes later calls return `unavailable`.
+The member lease that `ctx.uiSpaceMemberAccess` publishes scopes the cache. When the connection drops while the member's presentation is retained, loaded entities stay readable, the link is `reconnecting`, and writes are refused; the cache is kept after reconnecting only if the same person is signed in. When the lease otherwise ends or another member signs in, the cache is cleared, the stream is replaced, and the requested kinds load for the new member. Entities arrive as the signed-in member may read them, so per-member flags such as Inbox read marks and snoozes never mix. Disposal stops the stream, cancels calls in flight, and makes later calls return `unavailable`.
+
+The Host binds a signed-in member (not the local owner it binds without a sign-in) to single calls only, and refuses that member's change stream with `workspace/unauthenticated`. The store then loads the requested kinds with `workspace.query` and reports `live`. A read-only guest and every other signed-in member therefore see their own actions at once, but not changes made by others until a kind is loaded again. The exceptions are access and roles: on a `space/changed` notice that says an edit request was filed, decided, or withdrawn, that access was granted or revoked, or that a member joined or changed role, the store reads the requested `person`, `file_access`, and `file` kinds again. The local owner, who has a change stream, gets the same read, because such a change leaves file revisions as they are while the `stoppable` mark of a file being written may change.
 
 </details>
 
@@ -104,7 +108,6 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Stream start.** The stream has no ready frame. A change committed between a reload's query and the stream's subscription is seen at the next batch.
 - **Whole kinds.** A requested kind is cached whole as the member may read it; there is no server-side filter or paging in the cache.
 - **Copy.** Reasons are dictionary keys; the pages that show them own the English and Chinese text.
 

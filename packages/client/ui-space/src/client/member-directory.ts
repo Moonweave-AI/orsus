@@ -1,10 +1,74 @@
 /** Current Space's member directory and membership commands, for surfaces that manage people. */
 
-import type { SpaceMemberRights, SpaceMemberRole } from './member-rights.ts'
+import type { SpaceMemberRights, SpaceMemberRole, SpaceMemberViewer } from './member-rights.ts'
 import { canInviteMembers, invitableRoles, spaceMemberRights } from './member-rights.ts'
+import type { SpaceLocalOwnerBinding } from './member-peer.ts'
 import type { SaveMemberDescription } from './SpaceMembers.tsx'
 import type { SpaceScreen } from './store-types.ts'
 import type { SpaceScreenStore } from './store.ts'
+
+/** Minimal Host local-owner lookup used to resolve an unsigned-in Space viewer's principal and role. */
+export interface SpaceViewerOwnerSource {
+  getPrincipalId?(spaceId: string): string | undefined
+  getSnapshot?(spaceId: string): AbortSignal | undefined
+  isAttached?(): boolean
+}
+
+/**
+ * Resolve the effective viewer principal and active Space role for a {@link SpaceScreen}.
+ * An explicit Space sign-in (`screen.actorId`) takes precedence; otherwise an attached Host
+ * local-owner or platform-account binding determines the principal (or `null` when unbound),
+ * and their role is read from `snapshot.members`.
+ * @param screen - current Space screen snapshot.
+ * @param localOwner - optional Host local-owner binding when not already projected onto `screen`.
+ * @returns the resolved principal id (`null` when unbound) and active membership role.
+ */
+export function resolveSpaceViewer(
+  screen: Pick<SpaceScreen, 'actorId' | 'spaceId' | 'snapshot' | 'localOwnerAttached' | 'localOwnerPrincipalId'>,
+  localOwner?: SpaceViewerOwnerSource,
+): SpaceMemberViewer {
+  const snapshot = screen.spaceId !== null && screen.snapshot?.space.id === screen.spaceId ? screen.snapshot : null
+  const active = snapshot?.members.filter(member => member.status === 'active') ?? []
+  if (screen.actorId !== null) {
+    return {
+      id: screen.actorId,
+      role: active.find(member => member.principalId === screen.actorId)?.role,
+    }
+  }
+  const explicitAttached = localOwner !== undefined && (localOwner.isAttached?.() ?? true)
+  if (explicitAttached) {
+    if (typeof localOwner.getPrincipalId === 'function') {
+      const principalId = screen.spaceId === null ? undefined : localOwner.getPrincipalId(screen.spaceId)
+      if (principalId === undefined) return { id: null, role: undefined }
+      return {
+        id: principalId,
+        role: active.find(member => member.principalId === principalId)?.role,
+      }
+    }
+    const live = screen.spaceId !== null && localOwner.getSnapshot?.(screen.spaceId)?.aborted === false
+    if (!live) return { id: null, role: undefined }
+    return {
+      id: 'owner',
+      role: active.find(member => member.principalId === 'owner')?.role ?? 'owner',
+    }
+  }
+  if (screen.localOwnerAttached === true) {
+    const principalId = screen.localOwnerPrincipalId ?? null
+    if (principalId === null) return { id: null, role: undefined }
+    return {
+      id: principalId,
+      role: active.find(member => member.principalId === principalId)?.role
+        ?? (principalId === 'owner' ? 'owner' : undefined),
+    }
+  }
+  const ownerMember = active.find(member => member.principalId === 'owner')
+  if (ownerMember !== undefined) return { id: 'owner', role: ownerMember.role }
+  const hasProvisionedPrincipal = active.some(
+    member => member.principalId.startsWith('local-owner-') || member.principalId.startsWith('account-owner:'),
+  )
+  if (hasProvisionedPrincipal) return { id: null, role: undefined }
+  return { id: 'owner', role: 'owner' }
+}
 
 /** One active Space member with the actions the current viewer is offered. */
 export interface SpaceMemberEntry {
@@ -107,25 +171,21 @@ export interface UiSpaceMembers {
   openSignIn(): void
   /**
    * Take over member management: Space member destinations open `open` instead of the Space member page.
-   * @param open - shows the adopting member page.
+   * @param open - shows the adopting member page; `invite` also asks for its invitation form.
    * @returns restores the Space member page.
    */
-  adoptPage(open: () => void): () => void
+  adoptPage(open: (invite: boolean) => void): () => void
 }
 
-function directoryOf(screen: SpaceScreen): SpaceMemberDirectory {
+function directoryOf(screen: SpaceScreen, viewer: SpaceMemberViewer): SpaceMemberDirectory {
   const snapshot = screen.spaceId !== null && screen.snapshot?.space.id === screen.spaceId ? screen.snapshot : null
   const active = snapshot?.members.filter(member => member.status === 'active') ?? []
-  const viewer = {
-    role: screen.actorId === null ? 'owner' as const : active.find(member => member.principalId === screen.actorId)?.role,
-    id: screen.actorId,
-  }
   const hasOtherOwner = active.filter(member => member.role === 'owner').length > 1
   return {
     status: snapshot !== null ? 'ready' : screen.status === 'loading' ? 'loading' : 'unavailable',
     spaceId: screen.spaceId,
     spaceTitle: screen.spaces.find(space => space.id === screen.spaceId)?.title ?? '',
-    identity: JSON.stringify([screen.spaceId, screen.actorId]),
+    identity: JSON.stringify([screen.spaceId, viewer.id]),
     signedInName: screen.memberName,
     members: active.map((member): SpaceMemberEntry => {
       const principal = snapshot?.principals.find(person => person.id === member.principalId)
@@ -139,7 +199,7 @@ function directoryOf(screen: SpaceScreen): SpaceMemberDirectory {
         roleDescription: member.roleDescription,
         ...(credential?.email === undefined ? {} : { email: credential.email }),
         ...(credential?.pendingInvitation === undefined ? {} : { pendingInvitation: credential.pendingInvitation }),
-        self: (screen.actorId ?? 'owner') === member.principalId,
+        self: viewer.id !== null && viewer.id === member.principalId,
         can: spaceMemberRights(viewer, { principalId: member.principalId, role: member.role, human }, {
           hasOtherOwner, hasCredential: credential !== undefined, canSaveDescription: true,
         }),
@@ -155,20 +215,27 @@ function directoryOf(screen: SpaceScreen): SpaceMemberDirectory {
  * Expose the Space screen store's membership data and commands.
  * @param store - store owning the active Space and its member commands.
  * @param actions - description saving and the sign-in dialog, owned by the plugin.
+ * @param localOwner - names the member the Host binds to a viewer without a sign-in.
  * @returns the member directory service.
  */
 export function createSpaceMemberDirectory(
   store: Pick<SpaceScreenStore,
     'getSnapshot' | 'subscribe' | 'refresh' | 'invite' | 'setRole' | 'setDisplayName' | 'resetPassword' | 'removeMember' | 'adoptMemberPage'>,
   actions: { readonly saveDescription: SaveMemberDescription; readonly openSignIn: () => void },
+  localOwner?: Pick<SpaceLocalOwnerBinding, 'getPrincipalId' | 'getSnapshot' | 'subscribe'> & { readonly isAttached?: () => boolean },
 ): UiSpaceMembers {
   let source: SpaceScreen | undefined
+  let viewerId: string | null | undefined
+  let viewerRole: SpaceMemberRole | undefined
   let current: SpaceMemberDirectory | undefined
   const getSnapshot = (): SpaceMemberDirectory => {
     const screen = store.getSnapshot()
-    if (screen !== source || current === undefined) {
+    const nextViewer = resolveSpaceViewer(screen, localOwner)
+    if (screen !== source || nextViewer.id !== viewerId || nextViewer.role !== viewerRole || current === undefined) {
       source = screen
-      current = directoryOf(screen)
+      viewerId = nextViewer.id
+      viewerRole = nextViewer.role
+      current = directoryOf(screen, nextViewer)
     }
     return current
   }
@@ -176,7 +243,10 @@ export function createSpaceMemberDirectory(
     getSnapshot().members.some(member => member.principalId === principalId && member.can[action])
   return {
     getSnapshot,
-    subscribe: listener => store.subscribe(listener),
+    subscribe: (listener) => {
+      const stops = [store.subscribe(listener), localOwner?.subscribe(listener)]
+      return () => { for (const stop of stops) stop?.() }
+    },
     refresh: () => store.refresh(),
     invite: async (invitation) => {
       const before = getSnapshot()

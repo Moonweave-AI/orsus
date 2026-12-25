@@ -9,10 +9,12 @@
     "src/index.ts",
     "src/organization.ts",
     "src/local-owner.ts",
+    "src/session-guard.ts",
     "src/types.ts",
     "src/protocol.ts",
     "src/public-link-controller.ts",
     "src/public-link-route.ts",
+    "src/public-page-html.ts",
     "src/public-link-types.ts",
     "src/saml-browser.ts",
     "src/saml-trust.ts"

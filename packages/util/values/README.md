@@ -37,6 +37,10 @@ if (!isJsonValue(input)) throw new TypeError('expected lossless JSON')
 const snapshot = snapshotJsonValue(input) as JsonValue
 ```
 
+`canonicalizeJson(value)` writes a JSON value with sorted object keys and `undefined` fields omitted, a `Date` as its ISO string, so equal values hash equally; it throws a `TypeError` for a value without a JSON form.
+
+`unknownKeys(value, allowed)` lists the keys of a plain object that `allowed` does not name, for rejecting unknown configuration. `nonBlankStringFields(value, keys)` reads the trimmed, non-blank string properties of untrusted arguments in the order of `keys`. Both report nothing for a value that is not a plain object.
+
 ### Read streamed arguments
 
 `PartialArguments` reads a JSON object's top-level fields lazily. `append()` retains separate fragments without scanning or concatenating them. Readers index new key/value ranges, skipping unrequested contents; only requested strings are decoded or counted, and only requested complete non-string values are parsed. `complete()` reports a closing delimiter, not validated contents; `invalid` reports errors already discovered by indexing or content reads. It is not a substitute for tool-input validation.
@@ -48,6 +52,12 @@ const snapshot = snapshotJsonValue(input) as JsonValue
 `deepFreeze(value)` freezes an object graph in place and returns the same value. It walks enumerable string-keyed children and deliberately leaves live `AbortSignal` objects mutable. `deepEqualJson(a, b)` compares JSON-compatible arrays and records structurally; callers must validate hostile or unconstrained values before comparison.
 
 `WeakMapWithValues<Key, Value>` combines weak object-key lookup with a strongly retained, insertion-ordered `values` set. Each value belongs to one key. The owner must call `delete(key)` or `clear()` at the corresponding lifecycle boundary; the collection does not perform automatic cleanup.
+
+`sameSet(left, right)` compares two sets by membership.
+
+### Hide credentials in text
+
+`hideTextSecrets(text)` replaces the credentials recognizable in free text, such as an error message, with `HIDDEN_VALUE`: address passwords and tokens, secret query parameters, connection-string and package-registry passwords, `Bearer` and `Basic` values, and published token formats. `hideAuthorizationValues(text)` applies the `Bearer` and `Basic` rule alone. The match is by pattern, so a secret in another form passes through.
 
 ### Close a discriminated union
 
@@ -69,6 +79,7 @@ The JSON validator uses an explicit work stack and tracks only the active ancest
 |---|---|
 | [`src/index.ts`](src/index.ts) | JSON value type, validation and snapshot traversal, structural equality, deep freezing, weak-key/strong-value associations, and exhaustive-union failure |
 | [`src/partial-json.ts`](src/partial-json.ts) | Lazy top-level argument scanning and observed-answer change detection |
+| [`src/secret-text.ts`](src/secret-text.ts) | Pattern-based credential masking in free text |
 
 </details>
 

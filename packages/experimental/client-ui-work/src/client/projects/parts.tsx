@@ -1,50 +1,60 @@
 /** Small shared pieces of the task views: status and priority glyphs, the assignee avatar, and label dots. */
 
 import type { CSSProperties } from 'react'
-import { BookOpen, FolderKanban, Receipt, Rocket, UserPlus, type LucideIcon } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
-import type { Prio, Status } from './model.tsx'
-import { usePersonOf } from './model.tsx'
+import {
+  BookOpen, CreditCard, Diamond, FolderKanban, Gauge, Pencil, Rocket, Server, ShieldCheck, Users, type LucideIcon,
+} from 'lucide-react'
+import { TaskStatusIcon, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { G } from './icons.tsx'
+import type { Prio, Project, Status } from './model.tsx'
+import { usePersonOf, useT } from './model.tsx'
 import css from './projects.module.css'
 
 const PROJECT_ICONS: Readonly<Record<string, LucideIcon>> = {
   launch: Rocket,
-  onboard: UserPlus,
-  finance: Receipt,
+  onboard: Users,
+  finance: CreditCard,
   kb: BookOpen,
 }
 
+const FALLBACK_PROJECT_ICONS: readonly LucideIcon[] = [
+  Rocket,
+  CreditCard,
+  Users,
+  Gauge,
+  ShieldCheck,
+  BookOpen,
+  Server,
+  FolderKanban,
+]
+
 /**
- * Icon component for a project id, falling back to `FolderKanban`.
+ * Icon component for a project id, matching well-known workspace projects and falling back deterministically.
  * @param id - project id.
  * @returns a Lucide icon component.
  */
 export function projectIcon(id: string): LucideIcon {
-  return PROJECT_ICONS[id] ?? FolderKanban
+  const direct = PROJECT_ICONS[id]
+  if (direct !== undefined) return direct
+  const lower = id.toLowerCase()
+  if (lower.includes('launch') || lower.includes('release') || lower.includes('ship')) return Rocket
+  if (lower.includes('finance') || lower.includes('bill') || lower.includes('book')) return CreditCard
+  if (lower.includes('onboard') || lower.includes('customer') || lower.includes('team')) return Users
+  if (lower.includes('build') || lower.includes('perf') || lower.includes('speed')) return Gauge
+  if (lower.includes('sec') || lower.includes('auth') || lower.includes('review')) return ShieldCheck
+  if (lower.includes('doc') || lower.includes('kb') || lower.includes('help')) return BookOpen
+  if (lower.includes('server') || lower.includes('infra') || lower.includes('ops')) return Server
+  if (id.trim() === '') return FolderKanban
+  let hash = 0
+  for (const ch of id) hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
+  return FALLBACK_PROJECT_ICONS[hash % FALLBACK_PROJECT_ICONS.length] ?? FolderKanban
 }
 
 /** Status ids in list order. */
 export const STATUSES: Status[] = ['backlog', 'todo', 'progress', 'review', 'done', 'canceled']
 
-const STATUS_COLOR: Record<Status, string> = {
-  backlog: 'var(--dsw-text-3)', todo: 'var(--dsw-text-2)', progress: 'var(--dsw-accent-text)', review: 'var(--dsw-accent-text)', done: 'var(--dsw-success-fg)', canceled: 'var(--dsw-danger-fg)',
-}
-
-/**
- * Status glyph: dashed ring (backlog), ring (todo), half pie (in progress), three-quarter pie (review), check (done), cross (canceled).
- * @param props.status - task status.
- * @param props.size - edge in px.
- * @returns the glyph.
- */
-export function StatusIcon({ status, size = 16 }: { status: Status; size?: number }) {
-  const common = { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true as const, style: { color: STATUS_COLOR[status] } as CSSProperties }
-  if (status === 'backlog') return <svg {...common}><circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.2 2.2" /></svg>
-  if (status === 'todo') return <svg {...common}><circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" /></svg>
-  if (status === 'progress') return <svg {...common}><circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" /><path d="M8 4.2a3.8 3.8 0 0 1 0 7.6z" fill="currentColor" /></svg>
-  if (status === 'review') return <svg {...common}><circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" /><path d="M8 4.2a3.8 3.8 0 1 1-3.8 3.8H8z" fill="currentColor" /></svg>
-  if (status === 'done') return <svg {...common}><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="M5 8.2l2.1 2.1L11 6.1" stroke="var(--dsw-bg-canvas)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-  return <svg {...common}><circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" /><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
-}
+/** Task status glyph; `status` is the task's status and `size` the edge in px. */
+export const StatusIcon = TaskStatusIcon
 
 /**
  * Priority glyph: three bars; urgent is a filled warning square.
@@ -67,14 +77,21 @@ export function PrioIcon({ prio, size = 16 }: { prio: Prio; size?: number }) {
 }
 
 /**
- * Person or agent avatar; no person renders the empty unassigned ring.
+ * Person or agent avatar; an agent always carries its state dot and a person none; no person renders the empty unassigned ring.
  * @param props.id - person id or null.
  * @param props.size - edge in px.
  * @param props.unassigned - accessible name of the empty ring.
  * @param props.live - whether to request the animated agent avatar renderer.
+ * @param props.activity - fixed activity of an agent, in place of its current one.
  * @returns the avatar.
  */
-export function Who({ id, size = 20, unassigned = '', live }: { id: string | null; size?: number; unassigned?: string; live?: boolean }) {
+export function Who({ id, size = 20, unassigned = '', live, activity }: {
+  id: string | null
+  size?: number
+  unassigned?: string
+  live?: boolean
+  activity?: kit.Activity
+}) {
   const person = usePersonOf()(id)
   if (person === undefined) return <span className={css['pj-unassigned']} style={{ width: size, height: size }} aria-label={unassigned} />
   return (
@@ -83,9 +100,10 @@ export function Who({ id, size = 20, unassigned = '', live }: { id: string | nul
       name={person.name[1]}
       kind={person.kind}
       {...(person.avatar === undefined ? {} : { avatar: person.avatar })}
-      {...(person.online === true ? { online: true } : {})}
+      presence
       size={size}
       {...(live === undefined ? {} : { live })}
+      {...(activity === undefined ? {} : { activity })}
     />
   )
 }
@@ -98,4 +116,41 @@ export function LabelDot({ color }: { color: string }) {
 /** Keyboard key cap shown in hints and buttons. */
 export function Kbd({ k, style }: { k: string; style?: CSSProperties }) {
   return <span className={css['kbd']} style={style}>{k}</span>
+}
+
+/**
+ * Render the trailing More menu cell for a project row in Table and Timeline views.
+ * @param props - target project, row action callbacks, and read-only flag.
+ * @returns the trailing action span element.
+ */
+export function ProjectRowActions({
+  project,
+  onViewTasks,
+  onMilestones,
+  onEdit,
+  ro,
+}: {
+  readonly project: Project
+  readonly onViewTasks: (project: Project) => void
+  readonly onMilestones: (project: Project) => void
+  readonly onEdit: (project: Project) => void
+  readonly ro: boolean
+}) {
+  const t = useT()
+  return (
+    <span className={css['pj-pr-rowacts']} onClick={(event) => { event.stopPropagation() }}>
+      <kit.Menu
+        align="end"
+        label={t('projectActions')}
+        trigger={({ ref, onClick }) => (
+          <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} />
+        )}
+        items={[
+          { id: 'open', label: t('viewTasks'), icon: G.external, onSelect: () => { onViewTasks(project) } },
+          { id: 'ms', label: t('milestones'), icon: Diamond, disabled: ro, onSelect: () => { onMilestones(project) } },
+          { id: 'edit', label: t('editProject'), icon: Pencil, disabled: ro, onSelect: () => { onEdit(project) } },
+        ]}
+      />
+    </span>
+  )
 }

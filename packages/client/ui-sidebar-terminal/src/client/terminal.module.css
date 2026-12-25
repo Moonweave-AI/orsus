@@ -1,11 +1,11 @@
-.root { display: flex; flex: 1; flex-direction: column; box-sizing: border-box; height: 100%; min-height: 0; padding-top: 8px; color: var(--dsw-alias-label-primary); font-size: 13px; }
-.screen { flex: 1; min-height: 0; min-width: 0; overflow: hidden; padding: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }
+.root { display: flex; flex: 1; flex-direction: column; box-sizing: border-box; height: 100%; min-height: 0; color: var(--dsw-alias-label-primary); background: var(--dsw-bg-inset); font-size: var(--dsw-font-size-13); }
+/* The fit addon reads this element's computed height as the room for rows, so its padding must stay outside that height. */
+.screen { box-sizing: content-box; flex: 1; min-height: 0; min-width: 0; overflow: hidden; padding: 12px 16px; color: var(--dsw-text-2); background: var(--dsw-bg-inset); }
 .screen :global(.xterm) { height: 100%; }
-.screen :global(.xterm-viewport) { background: var(--dsw-alias-bg-base); }
-.status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 5px 12px; background: var(--dsw-alias-bg-l2); }
-.error { margin: 0; padding: 10px 12px; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-l2); }
-.empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 0; padding: 24px; overflow: auto; text-align: center; }
-.emptyMessage { max-width: 28ch; margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.screen :global(.xterm-viewport) { background: var(--dsw-bg-inset); }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 16px; background: var(--dsw-bg-raised); }
+.error { margin: 0; padding: 8px 16px; overflow-wrap: anywhere; color: var(--dsw-danger-fg); background: var(--dsw-danger-bg); }
+.status, .error { --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2); --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2); }
 .actionIcon { display: flex; }
 
 /* Cursor colors depend on its cell, so they must not update xterm's shared ANSI theme. */
@@ -17,3 +17,7 @@
 .screen :global(.xterm .xterm-rows .xterm-cursor.xterm-cursor-underline) { border-bottom-color: var(--terminal-cursor); }
 .screen :global(.xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-block.xterm-cursor-blink) { animation: terminal-cursor-blink 1s step-end infinite; }
 @keyframes terminal-cursor-blink { 0% { background-color: var(--terminal-cursor); color: var(--terminal-cursor-accent); } 50% { background-color: var(--terminal-cursor-cell-background); color: var(--terminal-cursor-cell-foreground); } }
+.bar { display: flex; flex: none; align-items: center; gap: 8px; box-sizing: border-box; height: 44px; margin-top: auto; padding: 0 16px; overflow-x: auto; scrollbar-width: thin; border-top: 1px solid var(--dsw-border-subtle); background: var(--dsw-bg-canvas); }
+.chip { flex: none; color: var(--dsw-text-3); }
+.chip[aria-pressed='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
+.chip svg { width: 13px; height: 13px; }

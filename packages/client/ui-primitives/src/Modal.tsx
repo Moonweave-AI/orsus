@@ -2,8 +2,10 @@ import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useSt
 import type { CSSProperties, KeyboardEventHandler, ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import clsx from 'clsx'
+import { Button } from './Button.tsx'
 import { IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import { useModalLayer } from './useModalLayer.ts'
+import { useOverlayDocument } from './overlay-document.ts'
 import { DialogTrailContext } from './DialogTrailContext.ts'
 import { RightPanelContext } from './RightPanelContext.ts'
 import { SidePeekContext } from './SidePeekContext.ts'
@@ -24,6 +26,8 @@ interface ModalBaseProps {
   shortcutModal?: string
   onKeyDownCapture?: KeyboardEventHandler<HTMLDivElement>
   placement?: 'center' | 'end' | 'palette'
+  /** Positioned element that the backdrop covers instead of the window; the dialog is centered in it. */
+  container?: HTMLElement | null | undefined
   /** Whether a headless modal renders the enclosing dialog trail above its children (default false). */
   showTrail?: boolean | undefined
 }
@@ -54,7 +58,7 @@ type ModalProps = ModalBaseProps & (
  * @param props.closeLabel - localized accessible close-button label.
  * @param props.description - optional supporting sentence under the title.
  * @param props.children - dialog body; mark its initial-focus control with
- * data-modal-autofocus instead of React autoFocus to preserve return focus.
+ * data-modal-autofocus, or give it React autoFocus.
  * @param props.footer - action row (Cancel / Create).
  * @param props.contentClassName - optional class for a scrollable content region.
  * @param props.style - inline style for the dialog card, such as a width.
@@ -62,13 +66,14 @@ type ModalProps = ModalBaseProps & (
  * dialogs block application commands unless their owner allows the "other" scope.
  * @param props.headless - render children directly in the card (no default
  * header/close/body chrome); mask, card, Escape, and aria-label remain.
+ * @param props.container - positioned element to cover instead of the window; the rest of the window stays usable.
  * @param props.showTrail - render the dialog trail bar in headless mode (default false).
  * @param props.onKeyDownCapture - handle a nested dialog's keys before the document Escape listeners.
  * @returns null when closed; otherwise the overlay tree.
  */
 export function Modal({
   open, onClose, title, closeLabel, description, children, footer, className, contentClassName, style,
-  onKeyDownCapture, headless = false, shortcutModal, placement = 'center', showTrail = false,
+  onKeyDownCapture, headless = false, shortcutModal, placement = 'center', showTrail = false, container,
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
   const rightPanel = useContext(RightPanelContext)
@@ -90,7 +95,8 @@ export function Modal({
     placement === 'end' && !inline && enclosing === undefined ? rightPanel : undefined,
     open, requestClose, () => { current.current.onClose() },
   )
-  const target = inline ? peek.body : document.body
+  const overlayDocument = useOverlayDocument()
+  const target = inline ? peek.body : container ?? (overlayDocument ?? document).body
   const visible = admitted && target !== null && enclosing?.attached !== false
   useModalLayer(dialog, visible, onClose)
   const [attached, setAttached] = useState(false)
@@ -149,9 +155,7 @@ export function Modal({
               <>
                 <div className={clsx(css.content, contentClassName)}>
                   <div className={css.header}>
-                    <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
-                      <IconChevronLeftOutlineRegular size={14} />
-                    </button>
+                    <Button size="sm" className={css.close} aria-label={closeLabel} onClick={onClose} icon={<IconChevronLeftOutlineRegular size={14} />} />
                     {heading}
                   </div>
                   {detail}
@@ -166,7 +170,7 @@ export function Modal({
   }
 
   const overlay = (
-    <div className={css.root} data-placement={placement} role="presentation" onKeyDownCapture={onKeyDownCapture}>
+    <div className={css.root} data-placement={placement} data-contained={container != null || undefined} role="presentation" onKeyDownCapture={onKeyDownCapture}>
       <div className={css.mask} aria-hidden="true" onClick={onClose} />
       <div
         ref={dialog}
@@ -186,9 +190,7 @@ export function Modal({
                 <div className={clsx(css.content, contentClassName)}>
                   <div className={css.header}>
                     {placement !== 'palette' && trail !== undefined ? trail.renderTrail(id, heading) : heading}
-                    <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
-                      <IconCloseOutlineRegular size={14} />
-                    </button>
+                    <Button size="sm" className={css.close} aria-label={closeLabel} onClick={onClose} icon={<IconCloseOutlineRegular size={14} />} />
                   </div>
                   {detail}
                   {bodyContent}

@@ -38,15 +38,14 @@ kind: "package-reference"
 
 工作功能面的 Remote 方法有 `savePropertyOption`、`mergePropertyOption`、`removePropertyOption`、`setPropertyOptions`、`setTaskKeyPrefix`、`assignMissingTaskKeys`、`findTaskByKey`、`taskActivity`、`taskOutcomeFacts`、`stopTaskAttempt` 和 `bulkTasks`，分别委托给 space 包 README 描述的同名工作空间注册表方法。`stopTaskAttempt` 还会在把尝试记为已停止之前解除目标并取消运行中的 Session 智能体，停止时保存的返工备注是下一次尝试首条消息的第一行。
 
-<a id="agent-conversations"></a>
-
 Data Tree 的 Remote 方法（`dataRoots`、`dataQuery`、`dataResolve`、`dataRead`、`dataHistory`、`dataSnapshot`、`dataApply`）与原生 Agent 工具共用来源无关的数据服务。产品调用要求当前本地所有者身份；Agent 调用从实际 Session 获取实时空间、工作集、执行资源与沙箱限制。派发和提交产物前通过同一服务核验固定版本证据，任务验收仍由原有页面台账决定。
 
 Project Graph 查询实时检查本地调用方和活动空间，不在每次节点权限检查中构造工作空间快照。只有图谱投影及持久化后的新鲜度检查读取工作空间快照；任务验收仍以当前证据为准。
 
+<a id="agent-conversations"></a>
 ### 代理对话
 
-普通根对话获得原生应用工具，同时保留其模型、人格、目录和权限预设。可回放的 Session 投影仅在本地所有者 RPC 提示之后授权操作；远程调用者、转发消息、继承的分叉输入及恢复的子代理不能取得该权限。上下文注入保留已有授权判断。操作按需绑定所选空间，重新检查当前权限与写入策略，并在切换空间后保留之前的工作集修订。既有团队和任务对话继续使用其委派执行提供方。控制器重新加载时会为活动 Agent 重新安装限定作用域的工具。
+普通根对话获得原生应用工具，同时保留其模型、人格、目录和权限预设。可回放的 Session 投影仅在本地所有者 RPC 提示之后授权操作；远程调用者、转发消息、继承的分叉输入及恢复的子代理不能取得该权限。上下文注入保留已有授权判断。操作按需绑定所选空间，重新检查当前权限与写入策略，并在切换空间后保留之前的工作集修订。既有团队和任务对话继续使用其委派执行提供方。控制器重新加载时会为活动 Agent 重新安装限定作用域的工具。运行 `minimal` 预设的 Agent 不会获得这些工具；为 Session 选择其他预设时安装它们，选择 `minimal` 时移除。
 
 `selectConversationContext({ sessionId, spaceId, projectId?, pageId? })` 为普通根对话排队记录明确的逻辑位置，也适用于已恢复的 Session。只有本地产品所有者可以选择位置。选择仅保存标识与元数据，不包含页面正文，不授予原生权限、不替换工作集，也不授予文件系统访问权。未明确指定范围的工具优先使用当前所选且有效的空间，再使用既有对话工作集；工具中的明确引用优先。忙碌对话在下一次请求中使用排队的上下文；AI 成员、任务运行及 subagent Session 保留其委派上下文。 对于已选择的活跃项目，已记录的产品上下文包含精确的 `canti_project_query view: graph` 参数作为导航入口，不预先注入整张图或文档正文。
 
@@ -194,7 +193,7 @@ Office 预览请求的默认超时为 90 秒，可通过配置调整。离开预
 
 外部页面刷新执行真实 HTTP 请求，并使用条件缓存验证、超时及响应大小限制。获取或解析失败会保留原修订。并发编辑会报告修订冲突，不会被覆盖。搜索重建失败会返回给调用方。
 
-`referenceCandidates` 搜索当前获准访问的页面、项目根目录和会话。页面父目标列出可读子页面及固定修订中的块；项目目录列出直接条目。会话父目标列出原始人工消息和助手消息；`nextBeforeSeq` 用于继续读取更早的事件区间。`resolveContentReference` 重新检查当前权限，返回规范链接、精确来源和可选选区文本。页面选区要求保留的修订，项目选区要求文件摘要未变，消息选区要求精确的持久序号。链接既不授权，也不创建页面。已绑定的私密会话对其他空间管理员仍不可见；仅受信任的本地所有者可引用未绑定的本地会话。
+`referenceCandidates` 搜索当前获准访问的页面、项目根目录和会话。尚未开始的会话和子智能体的会话不会列出。页面父目标列出可读子页面及固定修订中的块；项目目录列出直接条目。会话父目标列出原始人工消息和助手消息；`nextBeforeSeq` 用于继续读取更早的事件区间。`resolveContentReference` 重新检查当前权限，返回规范链接、精确来源和可选选区文本。页面选区要求保留的修订，项目选区要求文件摘要未变，消息选区要求精确的持久序号。链接既不授权，也不创建页面。已绑定的私密会话对其他空间管理员仍不可见；仅受信任的本地所有者可引用未绑定的本地会话。
 
 解析后的引用包含可读的位置标签。代理身份和任务约定描述当前元数据，不依附所选修订。获准读取的图片头像包含内联图片链接。项目标题采用条目名或挂载根目录名。会话标题来自标题投影，关联代理身份单独提供。整个会话返回最新轮次投影中的回复或提示预览；投影不可用时返回空文本。消息引用保留精确原文。
 
@@ -204,7 +203,7 @@ Office 预览请求的默认超时为 90 秒，可通过配置调整。离开预
 
 ### 配置与限制
 
-`replyTimeoutMs`、`projectListLimit`、`referenceListLimit`、`previewTimeoutMs`、`leaseDurationMs`、`externalRefreshTimeoutMs`、`projectDownloadMemoryBytes` 和 `maxInlineBytes` 配置主机超时与限制。`trashSweepIntervalMs` 控制自动保留期清理，零表示关闭定时器。启动时执行一次清理，各次清理不会重叠。清理失败会保留过期页面，并在下一次定时尝试之前报告错误。
+`replyTimeoutMs`、`projectListLimit`、`referenceListLimit`、`previewTimeoutMs`、`leaseDurationMs`、`externalRefreshTimeoutMs`、`projectDownloadMemoryBytes` 和 `maxInlineBytes` 配置主机超时与限制。引用发现对会话应用一次 `referenceListLimit`，对页面与文件夹另行应用一次。`trashSweepIntervalMs` 控制自动保留期清理，零表示关闭定时器。启动时执行一次清理，各次清理不会重叠。清理失败会保留过期页面，并在下一次定时尝试之前报告错误。
 
 同一 AI 成员的提及按到达顺序在独立回复会话中执行，并根据作者当前权限读取评论固定的源修订和明确附加的文件修订。已删除评论和已解决的祖先线程不接纳迟到回复。运行时在提交提示前和保存回复前检查作者当前的互动、评论和固定修订读取权限。回复超时或正文不可读时会记录失败；提交提示失败或桥接释放时移除回复观察器。`readCommentAttachment` 要求查看者身份和精确修订；`uploadCommentAttachment` 仅授权在可读且可评论的讨论页面下创建文件子页。
 
@@ -243,6 +242,8 @@ Space 控制器卸载时停止接纳自动回复，结束待处理的尝试，�
 - [工作空间注册表](../../workspace/workspace/README.zh.md)：工作空间连接。
 - [会话控制器](../session-controller/README.zh.md)：会话接纳与生命周期。
 
+<a id="model-experience"></a>
+
 ## 模型体验
 
 ### 原生语义工具
@@ -278,8 +279,6 @@ Names are untrusted product metadata. Logical spaces and projects are independen
 #### KV 缓存影响
 
 选择或尝试状态变化时，当前元数据快照替换前一次请求的上下文贡献。持久位置快照及尝试通知追加到既有历史；缓存处理仍由提供方负责。
-
-<a id="model-experience"></a>
 
 ### 独立评审者上下文
 

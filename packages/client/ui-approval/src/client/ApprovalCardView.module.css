@@ -10,8 +10,7 @@
   overflow: auto;
   padding: 8px 10px;
   border-radius: var(--dsw-radius-8);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  background: var(--dsw-bg-sunken, var(--dsw-bg-raised));
+  background: var(--dsw-bg-sunken);
   box-sizing: border-box;
 }
 
@@ -31,13 +30,8 @@
 
 .compactBadge {
   flex: none;
-  padding: 1px 6px;
-  border-radius: var(--dsw-radius-4);
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-2);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption-strong);
   white-space: nowrap;
 }
 
@@ -50,28 +44,7 @@
   color: var(--dsw-text-2);
   font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
-}
-
-.compactToggle {
-  flex: none;
-  height: 20px;
-  padding: 0 6px;
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-4);
-  background: transparent;
-  color: var(--dsw-text-2);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.compactToggle:hover {
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-1);
+  line-height: var(--dsw-leading-12);
 }
 
 .titleRow {
@@ -86,7 +59,7 @@
   color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-13);
   font-weight: 500;
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-13);
 }
 
 .rows {
@@ -95,7 +68,7 @@
   gap: 2px 12px;
   margin: 0;
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-13);
 }
 
 .pair {
@@ -120,7 +93,7 @@
   list-style: none;
   font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-13);
 }
 
 .line {
@@ -130,12 +103,12 @@
 }
 
 .line[data-sign='+'] {
-  color: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-success-fg);
   background: var(--dsw-alias-code-diff-added);
 }
 
 .line[data-sign='-'] {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
   background: var(--dsw-alias-code-diff-deleted);
 }
 
@@ -154,7 +127,7 @@
   color: var(--dsw-text-1);
   font-family: inherit;
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-13);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

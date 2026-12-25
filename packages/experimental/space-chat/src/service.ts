@@ -22,7 +22,7 @@ import {
 import type { chatChannelDomainSpec, chatLinkDomainSpec, chatMessageDomainSpec, chatPreferenceDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatAttachmentId, ChatMessageId,
-  type ChatAddressing, type ChatChannel, type ChatDelivery, type ChatDirect, type ChatHandoff, type ChatHandoffState,
+  type ChatAddressing, type ChatChannel, type ChatDelivery, type ChatDirect, type ChatHandoff, ChatHandoffGrant, type ChatHandoffState,
   type ChatMessage, type ChatPreference, type ChatRef, type ChatSessionLink,
   type ChatTaskStore, type CreateGroupRequest, type DeletedGroup, type LeaveGroupResult, type RemoveMemberResult, type UpdateGroupRequest,
   type ChatDeliveryMode, type ChatFailurePhase, type ConvertToTaskResult, type CreateChannelRequest, type PostedChat,
@@ -37,12 +37,19 @@ type ReadDomain = Domain<typeof chatReadDomainSpec>
 type PreferenceDomain = Domain<typeof chatPreferenceDomainSpec>
 type LinkDomain = Domain<typeof chatLinkDomainSpec>
 
+/** Stored freeze reasons; a thread's state is read back from them. */
+const HOP_CAP_REASON = 'Hop limit reached in the group'
+const STOPPED_REASON = 'Stopped from the group'
+/** Handoffs one grant adds. */
+const HANDOFF_GRANT = 2
+
 /** Limits validated by the plugin Config and passed to the service. */
 export interface SpaceChatLimits {
   /** Most recipients besides the creator in one group. */
   readonly maxGroupRecipients: number
   /** Agent envelopes in one handoff thread before it is frozen and shown as capped. A group may lower this. */
   readonly maxHandoffHops: number
+  readonly defaultHandoffHops: number
   /** Days a deleted group stays restorable before it is permanently removed. */
   readonly groupRetentionDays: number
 }
@@ -91,7 +98,7 @@ export interface DeliverFloorTurnRequest {
   readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
 }
 
-const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 5, maxHandoffHops: 6, groupRetentionDays: 30 }
+const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 5, maxHandoffHops: 8, defaultHandoffHops: 6, groupRetentionDays: 30 }
 const DAY_MS = 86_400_000
 const MAX_REACTION_EMOJI = 16
 const MAX_REACTIONS_PER_MESSAGE = 8
@@ -107,6 +114,8 @@ const TRAILING_MENTION_PUNCT = /[,，.。!！?？:：;；)）】」』]+$/u
  */
 export class SpaceChat implements SpaceChatService {
   private stopped = false
+  /** Threads whose allowance is being written. */
+  private readonly granting = new Set<string>()
   private readonly converting = new Map<ChatMessageId, Promise<ConvertToTaskResult>>()
   /** One find-or-create in flight per member pair. */
   private readonly opening = new Map<string, Promise<ChatChannel>>()
@@ -144,6 +153,7 @@ export class SpaceChat implements SpaceChatService {
     private readonly linkDomain?: LinkDomain,
     private readonly humanName?: (principal: string) => string | undefined,
     private readonly isOwnerPrincipal?: (principal: string, spaceId?: string) => boolean,
+    private readonly announce?: (message: ChatMessage, channel: ChatChannel) => void,
   ) {}
 
   /**
@@ -172,7 +182,7 @@ export class SpaceChat implements SpaceChatService {
   }
 
   groupLimits(): SpaceChatLimits {
-    return this.limits
+    return { ...this.limits, defaultHandoffHops: this.unchosenHops() }
   }
 
   async createGroup(creator: MemberRef, request: CreateGroupRequest): Promise<ChatChannel> {
@@ -199,7 +209,8 @@ export class SpaceChat implements SpaceChatService {
   async updateGroup(channelId: ChannelId, patch: UpdateGroupRequest, actor: MemberRef): Promise<ChatChannel> {
     this.assertRunning()
     const channel = this.requireGroup(channelId, actor)
-    const { humanLead: heldLead, ...held } = channel.group
+    const { humanLead: heldLead, maxHops: heldHops, ...held } = channel.group
+    const maxHops = patch.maxHops === undefined ? heldHops : patch.maxHops ?? undefined
     const humanLead = patch.humanLead === undefined ? heldLead : patch.humanLead ?? undefined
     const group = this.groupFields({
       ...held,
@@ -208,7 +219,7 @@ export class SpaceChat implements SpaceChatService {
       lead: patch.lead ?? channel.group.lead,
       ...humanLead === undefined ? {} : { humanLead },
       replyMode: patch.replyMode ?? channel.group.replyMode ?? 'lead',
-      ...(patch.maxHops === undefined ? {} : { maxHops: patch.maxHops }),
+      ...(maxHops === undefined ? {} : { maxHops }),
     }, channel.members)
     const next: ChatChannel = { ...channel, group }
     await this.channelDomain.table('channel').put(next.id, next)
@@ -239,11 +250,12 @@ export class SpaceChat implements SpaceChatService {
     this.assertRunning()
     const channel = this.requireGroup(channelId, actor)
     if (!isMember(channel, member)) throw new SpaceChatError('members-invalid', 'The member is not in this group.')
-    if (member.kind === 'agent' && member.resident === channel.group.lead) {
-      throw new SpaceChatError('members-invalid', 'Choose another lead agent before removing the lead.')
-    }
     if (channel.members.length <= 3) throw new SpaceChatError('members-invalid', 'A group keeps at least three members.')
-    return this.detach(channel, member, actor, false)
+    if (member.kind !== 'agent' || member.resident !== channel.group.lead) return this.detach(channel, member, actor, false)
+    // The next agent member takes over, so a group always has a lead.
+    const heir = channel.members.flatMap(item => item.kind === 'agent' && item.resident !== member.resident ? [item.resident] : [])[0]
+    if (heir === undefined) throw new SpaceChatError('members-invalid', 'The last agent in a group cannot be removed.')
+    return this.detach({ ...channel, group: { ...channel.group, lead: heir } }, member, actor, false)
   }
 
   async leaveGroup(channelId: ChannelId, actor: MemberRef): Promise<LeaveGroupResult> {
@@ -315,7 +327,10 @@ export class SpaceChat implements SpaceChatService {
     for (const channel of expired) {
       // Rows keyed by the channel go first: a crash leaves the deleted channel, and the next sweep finishes.
       for (const [id, message] of [...this.messageDomain.table('message').entries()]) {
-        if (message.channelId === channel.id) await this.messageDomain.table('message').delete(id)
+        if (message.channelId !== channel.id) continue
+        // A deleted original goes for good here, so its copies drop the text they were keeping for a restore.
+        if (message.deleted !== undefined) await this.forEachCopy(id, ({ withheld: _withheld, ...copy }) => copy)
+        await this.messageDomain.table('message').delete(id)
       }
       await deleteChannelRows(this.readDomain.table('cursor'), channel.id)
       await deleteChannelRows(this.requirePreferences().table('preference'), channel.id)
@@ -382,16 +397,60 @@ export class SpaceChat implements SpaceChatService {
       for (const thread of this.bus.threads(member)) {
         if (seen.has(thread.id) || !allBelong(thread.participants, channel.members)) continue
         seen.add(thread.id)
-        const handoff = this.handoffOf(thread, member, this.hopCap(channel))
+        const handoff = this.handoffOf(thread, member, channel)
         if (handoff !== undefined) out.push(handoff)
       }
     }
     return out
   }
 
-  /** Agent envelopes one handoff thread of the channel may hold: the group's own cap, never above the configured one. */
+  /** Agent envelopes one handoff thread of the channel may hold: the group's choice, else the configured default. */
   private hopCap(channel: ChatChannel): number {
-    return Math.min(channel.group?.maxHops ?? this.limits.maxHandoffHops, this.limits.maxHandoffHops)
+    const chosen = channel.group?.maxHops
+    return chosen === undefined ? this.unchosenHops() : Math.min(chosen, this.limits.maxHandoffHops)
+  }
+
+  /** The limit in force without a group's choice: the configured default, within the bus's hop limit. */
+  private unchosenHops(): number {
+    return Math.min(this.limits.defaultHandoffHops, this.limits.maxHandoffHops, this.bus.hopLimit())
+  }
+
+  /**
+   * The most agent envelopes allowances may carry a thread of the channel to: the group's chosen limit, or the
+   * configured default within the bus's hop limit.
+   */
+  private handoffCeiling(channel: ChatChannel): number {
+    return Math.max(this.unchosenHops(), Math.min(channel.group?.maxHops ?? 0, this.limits.maxHandoffHops))
+  }
+
+  /**
+   * The hop limit people chose for a thread, for the bus to honour. Only a thread whose every holding group set a
+   * limit has one, and the strictest of those applies.
+   * @param thread - bus thread being sent on.
+   * @returns the chosen limit, or undefined to leave the bus at its own.
+   */
+  chosenHopLimit(thread: BusThread): number | undefined {
+    if (this.stopped) return undefined
+    const holding = this.allChannels().filter(channel => channel.group !== undefined && channel.deletedAt === undefined
+      && allBelong(thread.participants, channel.members))
+    if (holding.length === 0 || holding.some(channel => channel.group?.maxHops === undefined)) return undefined
+    const granted = this.grantedHops(thread.id)
+    return Math.min(...holding.map(channel => this.threadCap(channel, granted)))
+  }
+
+  /** Envelopes members added to one thread, whichever group they allowed them from. */
+  private grantedHops(threadId: string): number {
+    let total = 0
+    for (const [, channel] of this.channelDomain.table('channel').entries()) {
+      for (const grant of channel.handoffGrants ?? []) if (grant.threadId === threadId) total += grant.hops
+    }
+    return total
+  }
+
+  /** The group's cap for one thread; grants never carry it past the deployment's. */
+  private threadCap(channel: ChatChannel, granted: number): number {
+    const cap = this.hopCap(channel)
+    return Math.max(cap, Math.min(cap + granted, this.handoffCeiling(channel)))
   }
 
   /** Freeze the open handoffs `involving` selects, before the change that makes them unreachable is stored. */
@@ -428,7 +487,48 @@ export class SpaceChat implements SpaceChatService {
     if (!this.handoffs(channelId, actor).some(handoff => handoff.threadId === threadId)) {
       throw new SpaceChatError('message-not-found', 'No handoff in this group has that thread.')
     }
-    return this.bus.freeze(threadId as BusThread['id'], 'Stopped from the group', actor)
+    const id = threadId as BusThread['id']
+    const thread = this.bus.thread(id)
+    // Taking over a capped thread replaces the limit's freeze, so the record names the member's stop.
+    if (thread?.state === 'frozen' && thread.frozenReason === HOP_CAP_REASON) await this.bus.unfreeze(id, actor)
+    return this.bus.freeze(id, STOPPED_REASON, actor)
+  }
+
+  async allowHandoffs(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<ChatHandoff> {
+    this.assertRunning()
+    if (actor.kind !== 'human') throw new SpaceChatError('actor-not-human', 'Only a member can allow more handoffs.')
+    this.requireGroup(channelId, actor)
+    const listed = (): ChatHandoff => {
+      const found = this.handoffs(channelId, actor).find(handoff => handoff.threadId === threadId)
+      if (found === undefined) throw new SpaceChatError('message-not-found', 'No handoff in this group has that thread.')
+      return found
+    }
+    // A second call while one is writing would add the same allowance twice.
+    if (this.granting.has(threadId)) throw new SpaceChatError('group-invalid', 'More handoffs are already being allowed.')
+    const handoff = listed()
+    if (handoff.state !== 'capped') throw new SpaceChatError('group-invalid', 'Only a handoff that reached its limit can be continued.')
+    if (handoff.grantable === 0) {
+      throw new SpaceChatError('group-invalid', `No more handoffs can be allowed: the limit is ${handoff.ceiling}.`)
+    }
+    const stored = this.requireStoredChannel(channelId)
+    const grant: ChatHandoffGrant = { threadId, hops: handoff.grantable, by: actor, at: this.clock.now().getTime() }
+    this.granting.add(threadId)
+    try {
+      await this.channelDomain.table('channel').put(stored.id, { ...stored, handoffGrants: [...stored.handoffGrants ?? [], grant] })
+      const id = threadId as BusThread['id']
+      if (this.bus.thread(id)?.state === 'frozen') {
+        try {
+          await this.bus.unfreeze(id, actor)
+        } catch (error) {
+          // The allowance and the open thread are recorded together or not at all.
+          await this.channelDomain.table('channel').put(stored.id, stored)
+          throw error
+        }
+      }
+    } finally {
+      this.granting.delete(threadId)
+    }
+    return listed()
   }
 
   async stopAgents(channelId: ChannelId, actor: MemberRef, resident?: ResidentId): Promise<readonly ResidentId[]> {
@@ -512,12 +612,18 @@ export class SpaceChat implements SpaceChatService {
     const content = attachments?.length || referenceUrls?.length ? request.content : requireText(request.content, 'content-invalid', 'content must not be empty.')
     const refs = this.refsOf(request.refs)
     const route = this.routeOf(channel, request.route)
+    const { forwardedFrom } = request
+    if (forwardedFrom !== undefined && this.messageDomain.table('message').get(forwardedFrom)?.deleted !== undefined) {
+      throw new SpaceChatError('message-deleted', 'The forwarded message was deleted.')
+    }
     const traceSteps = request.traceSteps?.filter(step => step.tool.trim() !== '')
     const message: ChatMessage = {
       id: ChatMessageId(`msg-${this.createId()}`),
       channelId: channel.id,
       author,
       content,
+      ...(request.notice === undefined ? {} : { notice: request.notice }),
+      ...(forwardedFrom === undefined ? {} : { forwardedFrom }),
       refs,
       ...(referenceUrls?.length ? { referenceUrls } : {}),
       ...(attachments?.length ? { attachments } : {}),
@@ -555,6 +661,7 @@ export class SpaceChat implements SpaceChatService {
     const mentionedSet = new Set<ResidentId>(addressed)
     const trigger = this.triggerFor(message, channel, targets)
     await this.messageDomain.table('message').put(message.id, message)
+    this.announce?.(message, channel)
     if (request.deliver === false) {
       return { message: this.requireMessage(message.id), trigger, deliveries: [] }
     }
@@ -581,6 +688,25 @@ export class SpaceChat implements SpaceChatService {
     return { message: this.requireMessage(message.id), trigger, deliveries }
   }
 
+  /** Whether an agent member can receive a turn: known, not archived, and in the channel. */
+  private isDeliverable(channel: ChatChannel, resident: DeliverStepRequest['resident']): boolean {
+    const view = this.residents.get(resident)
+    return view !== undefined && view.state !== 'archived' && isMember(channel, { kind: 'agent', resident })
+  }
+
+  /** Attach the delivered Session to the stored message, once per resident and Session. */
+  private async recordRun(
+    messageId: ChatMessage['id'],
+    resident: DeliverStepRequest['resident'],
+    delivery: Extract<ChatDelivery, { status: 'delivered' }>,
+  ): Promise<void> {
+    const { sessionId, via } = delivery
+    await this.messageDomain.table('message').update(messageId, current =>
+      current.runs?.some(run => run.resident === resident && run.sessionId === sessionId)
+        ? current
+        : { ...current, runs: [...(current.runs ?? []), { resident, sessionId, via }] })
+  }
+
   /**
    * Deliver one isolated collaboration wave slice to a specific active agent member of a channel
    * without duplicating a chat message in the channel timeline.
@@ -590,8 +716,7 @@ export class SpaceChat implements SpaceChatService {
   async deliverStep(request: DeliverStepRequest): Promise<ChatDelivery> {
     this.assertRunning()
     const channel = this.requireChannel(request.channelId)
-    const residentView = this.residents.get(request.resident)
-    if (residentView === undefined || residentView.state === 'archived' || !isMember(channel, { kind: 'agent', resident: request.resident })) {
+    if (!this.isDeliverable(channel, request.resident)) {
       return { status: 'skipped', resident: request.resident, reason: 'unavailable' }
     }
     const stored = request.messageId === undefined ? undefined : this.messageDomain.table('message').get(request.messageId)
@@ -614,11 +739,7 @@ export class SpaceChat implements SpaceChatService {
     }
     const delivery = await this.deliverResident(deliveryMessage, channel, request.resident, true, undefined, waveOptions)
     if (stored !== undefined && delivery.status === 'delivered') {
-      const { sessionId, via } = delivery
-      await this.messageDomain.table('message').update(stored.id, current =>
-        current.runs?.some(run => run.resident === request.resident && run.sessionId === sessionId)
-          ? current
-          : { ...current, runs: [...(current.runs ?? []), { resident: request.resident, sessionId, via }] })
+      await this.recordRun(stored.id, request.resident, delivery)
     }
     return delivery
   }
@@ -632,8 +753,7 @@ export class SpaceChat implements SpaceChatService {
   async deliverFloorTurn(request: DeliverFloorTurnRequest): Promise<ChatDelivery> {
     this.assertRunning()
     const channel = this.requireChannel(request.channelId)
-    const residentView = this.residents.get(request.resident)
-    if (residentView === undefined || residentView.state === 'archived' || !isMember(channel, { kind: 'agent', resident: request.resident })) {
+    if (!this.isDeliverable(channel, request.resident)) {
       return { status: 'skipped', resident: request.resident, reason: 'unavailable' }
     }
     const stored = this.requireMessage(request.messageId)
@@ -646,11 +766,7 @@ export class SpaceChat implements SpaceChatService {
     }
     const delivery = await this.deliverResident(stored, channel, request.resident, true, undefined, waveOptions)
     if (delivery.status === 'delivered') {
-      const { sessionId, via } = delivery
-      await this.messageDomain.table('message').update(stored.id, current =>
-        current.runs?.some(run => run.resident === request.resident && run.sessionId === sessionId)
-          ? current
-          : { ...current, runs: [...(current.runs ?? []), { resident: request.resident, sessionId, via }] })
+      await this.recordRun(stored.id, request.resident, delivery)
     }
     return delivery
   }
@@ -849,6 +965,9 @@ export class SpaceChat implements SpaceChatService {
     if (!isSame(message.author, actor) || message.envelopeId !== undefined) {
       throw new SpaceChatError('message-forbidden', 'Only the author can edit a message, and a bus card cannot be edited.')
     }
+    if (message.originalDeleted === true) throw new SpaceChatError('message-deleted', 'The forwarded message was deleted.')
+    // Readers are served the original's text, so a change to the copy would be stored and never shown.
+    if (message.forwardedFrom !== undefined) throw new SpaceChatError('message-forbidden', 'A forwarded message cannot be edited.')
     if (content.trim().length === 0 && (message.attachments?.length ?? 0) === 0 && (message.referenceUrls?.length ?? 0) === 0) {
       throw new SpaceChatError('content-invalid', 'content must not be empty.')
     }
@@ -865,7 +984,34 @@ export class SpaceChat implements SpaceChatService {
       throw new SpaceChatError('message-forbidden', 'Only the author or the group creator can delete a message, and a bus card cannot be deleted.')
     }
     const at = this.clock.now().getTime()
-    return redactDeleted(await this.messageDomain.table('message').update(messageId, current => ({ ...current, deleted: { by: actor, at } })))
+    const deleted = await this.messageDomain.table('message').update(messageId, current => ({ ...current, deleted: { by: actor, at } }))
+    await this.forEachCopy(messageId, ({ content, attachments, ...copy }) => copy.originalDeleted === true ? undefined : {
+      ...copy, content: '', originalDeleted: true, withheld: { content, ...(attachments === undefined ? {} : { attachments }) },
+    })
+    return redactDeleted(deleted)
+  }
+
+  async withdrawMessage(messageId: ChatMessageId, actor: MemberRef): Promise<void> {
+    this.assertRunning()
+    const table = this.messageDomain.table('message')
+    const message = table.get(messageId)
+    if (message === undefined) return
+    if (!isSame(message.author, actor) || message.envelopeId !== undefined) {
+      throw new SpaceChatError('message-forbidden', 'Only the author can withdraw a message, and a bus card cannot be withdrawn.')
+    }
+    const earlier = [...table.entries()].map(([, row]) => row)
+      .filter(row => row.channelId === message.channelId && compareMessages(row, message) < 0)
+      .sort(compareMessages).at(-1)
+    // A read position on the removed row would count the whole channel as unread again.
+    await this.readDomain.transaction((tx) => {
+      const cursors = tx.table('cursor')
+      for (const [key, position] of [...cursors.entries()]) {
+        if (position !== messageId) continue
+        if (earlier === undefined) cursors.delete(key)
+        else cursors.put(key, earlier.id)
+      }
+    })
+    await table.delete(messageId)
   }
 
   async restoreMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage> {
@@ -877,7 +1023,10 @@ export class SpaceChat implements SpaceChatService {
     if (!(isSame(message.deleted.by, actor) || isCreator(channel, actor))) {
       throw new SpaceChatError('message-forbidden', 'Only who deleted the message or the group creator can restore it.')
     }
-    return this.messageDomain.table('message').update(messageId, ({ deleted: _deleted, ...current }) => current)
+    const restored = await this.messageDomain.table('message').update(messageId, ({ deleted: _deleted, ...current }) => current)
+    await this.forEachCopy(messageId, ({ originalDeleted: _gone, withheld, ...copy }) =>
+      withheld === undefined ? undefined : { ...copy, ...withheld })
+    return redactDeleted(restored)
   }
 
   async toggleReaction(messageId: ChatMessageId, emoji: string, actor: MemberRef): Promise<ChatMessage> {
@@ -887,7 +1036,7 @@ export class SpaceChat implements SpaceChatService {
     if (symbol === '' || Array.from(symbol).length > MAX_REACTION_EMOJI) {
       throw new SpaceChatError('reaction-invalid', `A reaction is 1 to ${MAX_REACTION_EMOJI} characters.`)
     }
-    return this.messageDomain.table('message').update(messageId, (current) => {
+    return redactDeleted(await this.messageDomain.table('message').update(messageId, (current) => {
       const held = current.reactions ?? []
       if (held.some(item => item.emoji === symbol && isSame(item.by, actor))) {
         return { ...current, reactions: held.filter(item => !(item.emoji === symbol && isSame(item.by, actor))) }
@@ -896,15 +1045,15 @@ export class SpaceChat implements SpaceChatService {
         throw new SpaceChatError('reaction-invalid', `A message holds at most ${MAX_REACTIONS_PER_MESSAGE} different reactions.`)
       }
       return { ...current, reactions: [...held, { emoji: symbol, by: actor }] }
-    })
+    }))
   }
 
   async setPinned(messageId: ChatMessageId, pinned: boolean, actor: MemberRef): Promise<ChatMessage> {
     this.assertRunning()
     this.requireOperable(messageId, actor)
     const at = this.clock.now().getTime()
-    return this.messageDomain.table('message').update(messageId, ({ pinned: held, ...current }) =>
-      pinned ? { ...current, pinned: held ?? { by: actor, at } } : current)
+    return redactDeleted(await this.messageDomain.table('message').update(messageId, ({ pinned: held, ...current }) =>
+      pinned ? { ...current, pinned: held ?? { by: actor, at } } : current))
   }
 
   async projectEnvelope(envelope: BusEnvelope): Promise<void> {
@@ -936,15 +1085,16 @@ export class SpaceChat implements SpaceChatService {
     }
   }
 
-  /** Agents that receive a human's group message: named owners, else the reply target's author, else the lead. */
+  /** Agents that receive a human's group message: named owners, else the reply target's author, else those the reply mode names. */
   private groupTargets(
     group: NonNullable<ChatChannel['group']>, mentioned: readonly ResidentId[], refs: readonly ChatRef[] | undefined,
-    known: ReadonlySet<string>, route: readonly ResidentId[],
+    known: ReadonlySet<ResidentId>, route: readonly ResidentId[],
   ): { readonly residents: readonly ResidentId[] } {
     if (route.length > 0) return { residents: route }
     if (mentioned.length > 0) return { residents: mentioned }
     const replied = this.replyTargetOf(refs)
     if (replied !== undefined && known.has(replied)) return { residents: [replied] }
+    if (group.replyMode === 'all') return { residents: [...known] }
     return { residents: group.replyMode !== 'mention' && known.has(group.lead) ? [group.lead] : [] }
   }
 
@@ -1183,7 +1333,7 @@ export class SpaceChat implements SpaceChatService {
     return this.preferenceDomain
   }
 
-  private handoffOf(thread: BusThread, viewer: MemberRef, cap: number): ChatHandoff | undefined {
+  private handoffOf(thread: BusThread, viewer: MemberRef, channel: ChatChannel): ChatHandoff | undefined {
     const envelopes = this.bus.read(thread.id, viewer).envelopes
     const agentEnvelopes = envelopes.filter(envelope => envelope.from.kind === 'agent')
     const first = envelopes[0]
@@ -1192,15 +1342,25 @@ export class SpaceChat implements SpaceChatService {
     const recipient = thread.participants.find(member => member.kind === 'agent' && memberKey(member) !== memberKey(first.from))
     if (recipient?.kind !== 'agent') return undefined
     const hops = agentEnvelopes.length
+    const granted = this.grantedHops(thread.id)
+    const cap = this.threadCap(channel, granted)
     let state: ChatHandoffState
-    if (thread.state === 'frozen') state = hops > cap ? 'capped' : 'stopped'
+    if (thread.state === 'frozen') {
+      state = thread.frozenReason !== STOPPED_REASON && (thread.frozenReason === HOP_CAP_REASON || hops > cap) ? 'capped' : 'stopped'
+    }
     else if (thread.state === 'closed') state = 'done'
     else if (hops > cap) state = 'capped'
     else if (last.act === 'escalate') state = 'needs-you'
     else if (last.act === 'request' || last.act === 'handoff') state = 'asking'
     else if (last.act === 'accept' || last.act === 'bid' || last.act === 'award') state = 'working'
     else state = 'done'
-    return { threadId: thread.id, from: first.from.resident, to: recipient.resident, state, hops }
+    // A thread the bus froze for its budget or a loop stays frozen: more handoffs would not be the cause lifted.
+    const liftable = state === 'capped' && (thread.state !== 'frozen' || thread.frozenReason === HOP_CAP_REASON)
+    const grantable = liftable ? Math.max(0, Math.min(HANDOFF_GRANT, this.handoffCeiling(channel) - cap)) : 0
+    return {
+      threadId: thread.id, from: first.from.resident, to: recipient.resident, state, hops, cap, granted, grantable,
+      ceiling: this.handoffCeiling(channel),
+    }
   }
 
   /** Freeze an agent-to-agent thread inside a group once its agent envelopes pass the configured hop cap. */
@@ -1210,9 +1370,9 @@ export class SpaceChat implements SpaceChatService {
     const human = group?.members.find(member => member.kind === 'human')
     if (group === undefined || human === undefined) return
     const hops = this.bus.read(thread.id, envelope.from).envelopes.filter(item => item.from.kind === 'agent').length
-    if (hops <= this.hopCap(group)) return
+    if (hops <= this.threadCap(group, this.grantedHops(thread.id))) return
     try {
-      await this.bus.freeze(thread.id, 'Hop limit reached in the group', human)
+      await this.bus.freeze(thread.id, HOP_CAP_REASON, human)
     } catch (error: unknown) {
       this.reportFailure(error)
     }
@@ -1300,6 +1460,14 @@ export class SpaceChat implements SpaceChatService {
 
   private assertGroupMember(channel: ChatChannel, actor: MemberRef): void {
     if (!isMember(channel, actor)) throw new SpaceChatError('not-member', 'Only a member of the group can do this.')
+  }
+
+  /** Rewrite the stored forwarded copies of one message; `change` returns undefined to leave a copy as it is. */
+  private async forEachCopy(original: ChatMessageId, change: (copy: ChatMessage) => ChatMessage | undefined): Promise<void> {
+    const table = this.messageDomain.table('message')
+    for (const [id, message] of [...table.entries()]) {
+      if (message.forwardedFrom === original) await table.update(id, current => change(current) ?? current)
+    }
   }
 
   private requireMessage(messageId: ChatMessageId): ChatMessage {
@@ -1623,7 +1791,8 @@ function departedAt(channel: ChatChannel, member: MemberRef): number | undefined
 }
 
 /** A deleted message is read without its content, files, references, or reactions. */
-function redactDeleted(message: ChatMessage): ChatMessage {
+function redactDeleted(stored: ChatMessage): ChatMessage {
+  const { withheld: _withheld, ...message } = stored
   if (message.deleted === undefined) return message
   const { attachments: _files, referenceUrls: _urls, reactions: _reactions, pinned: _pinned, edits: _edits, ...rest } = message
   return { ...rest, content: '', refs: [] }

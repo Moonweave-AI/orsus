@@ -189,7 +189,7 @@ describe('ordered Docker Engine API socket probing', () => {
   const rawServers: { readonly server: Server; readonly sockets: Set<Socket> }[] = []
 
   beforeEach(async () => {
-    tempDir = await mkdtemp('/tmp/dsh-dk4-')
+    tempDir = await mkdtemp('/tmp/orsus-dk4-')
   })
 
   afterEach(async () => {
@@ -666,6 +666,7 @@ describe('ordered Docker Engine API socket probing', () => {
 
     try {
       expect(ctx.containerRuntime.peekLastDetection()).toBeUndefined()
+      expect(() => { ctx.containerRuntime.useRegistryMirror('two words') }).toThrow('not a container registry address')
       const remote = createContainerRuntimeRemote(ctx.containerRuntime)
 
       // Cold concurrent getStatus() calls share one probe and report unavailable with multi-source separation.
@@ -792,6 +793,7 @@ describe('ordered Docker Engine API socket probing', () => {
         }
       },
       listProviders: () => ['host'],
+      useRegistryMirror: () => undefined,
     })
 
     const alreadyAborted = new AbortController()
@@ -826,6 +828,7 @@ describe('ordered Docker Engine API socket probing', () => {
         }
       },
       listProviders: () => ['host'],
+      useRegistryMirror: () => undefined,
     })
     const pendingCold = racingService.getStatus()
     const disposing = racingService.dispose()
@@ -857,6 +860,7 @@ describe('ordered Docker Engine API socket probing', () => {
         probedAt: 3,
       }),
       listProviders: () => ['host', 'docker'],
+      useRegistryMirror: () => undefined,
     })
     await availService.getStatus()
     expect(availService.getOnboarding().platform).toBe('darwin')

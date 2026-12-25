@@ -19,59 +19,12 @@ import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { GROUP_KIND } from './groups.ts'
 import type { GroupFloorQueue } from './types.ts'
+import { isAwaitingApproval, WATCHDOG_PROGRESS_EVENTS } from './approval-wait.ts'
 
 const DUPLICATE_REPLY_WINDOW_MS = 60_000
 const MAX_UNANSWERED_BOT_POSTS = 10
 const MAX_PAIR_EXCHANGES = 3
 const FLOOR_WATCHDOG_MS = 180_000
-const WATCHDOG_PROGRESS_EVENTS: ReadonlySet<string> = new Set([
-  'tool/start',
-  'tool/call',
-  'tool/result',
-  'tool/end',
-  'assistant/delta',
-  'assistant/stream',
-  'assistant/chunk',
-])
-
-interface OptionalApprovalListFace {
-  listPending?(sessionId?: string): readonly unknown[]
-}
-
-function hasOpenApprovalForSession(
-  ctx: Context,
-  c: CommsContext,
-  channelId: string,
-  resident: string,
-  sessionId: string | undefined,
-): boolean {
-  if (c.liveActivities?.(channelId).some(item => item.agentId === resident && item.phase === 'waiting-approval') === true) {
-    return true
-  }
-  if (sessionId === undefined) return false
-  const approval = (ctx as { get?(key: string): OptionalApprovalListFace | undefined }).get?.('approval')
-  if (typeof approval?.listPending === 'function' && approval.listPending(sessionId).length > 0) {
-    return true
-  }
-  const channel = c.chat.channel(ChannelId(channelId), { kind: 'agent', resident: ResidentId(resident) })
-  if (channel !== undefined) {
-    for (const member of channel.members) {
-      if (member.kind !== 'human') continue
-      const openItems = c.inbox.list(member.principal, undefined, {
-        limit: c.limits.inboxWindow,
-        states: ['open'],
-      }).items
-      if (openItems.some(item =>
-        item.state === 'open'
-        && (item.kind === 'approval' || item.kind === 'draft' || item.kind === 'proposal' || item.kind === 'requisition')
-        && (item.toolCall?.sessionId === sessionId || (item.from.kind === 'agent' && item.from.resident === resident)))) {
-        return true
-      }
-    }
-  }
-  return false
-}
-
 const EVERYONE_PATTERN = /(?:^|(?<=[\s(（【「『,，.。!！?？:：;；]))@(?:everyone|all|所有人|全员|全体成员)(?=$|[\s)）】」』,，.。!！?？:：;；])/iu
 const STOP_COMMAND_PATTERN = /^(?:\/?stop|\/?halt|\/?cancel|停止|停|别说了|暂停发言)[!！.。]*$/iu
 const PASS_REPLY_PATTERN = /^\s*(?:\(\s*pass\s*\)|\[\s*pass\s*\]|（\s*pass\s*）|<pass>|NO_REPLY)\s*$/iu
@@ -374,7 +327,7 @@ export function createFloorController(ctx: Context, c: CommsContext): FloorContr
     clearWatchdog(state)
     active.timer = setTimeout(() => {
       if (disposed || state.epoch !== expectedEpoch || state.active !== active) return
-      if (hasOpenApprovalForSession(ctx, c, channelId, active.resident, active.sessionId)) {
+      if (isAwaitingApproval(ctx, c, channelId, active.resident, active.sessionId)) {
         armWatchdog(channelId, state, expectedEpoch, active)
         return
       }

@@ -10,6 +10,7 @@ import { Globe, Plus, Sparkles, Trash2 } from 'lucide-react'
 import {
   Dialog, IconWarningTriangleOutlineRegular, kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { CheckedDialogFooter } from './CheckedDialogFooter.tsx'
 import type { Outcome, UniversalExtensionInstallInput } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import {
@@ -362,6 +363,7 @@ export function AddFromInternetDialog({
 
   return (
     <Dialog
+      soft
       title={t('addFromInternetTitle')}
       description={t('addFromInternetDesc')}
       size="md"
@@ -369,23 +371,17 @@ export function AddFromInternetDialog({
       onClose={onClose}
       onSubmit={submit}
       footer={(
-        <>
-          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="secondary" disabled={source.trim() === '' || inspecting || busy} onClick={runInspect}>
-            {inspecting ? t('inspectingSource') : t('detectSource')}
-          </Button>
-          <Button variant="primary" kbd="⌘↵" aria-label={t('installAndEnable')} disabled={!valid} onClick={submit}>
-            {busy ? t('installingExtension') : t('installAndEnable')}
-          </Button>
-        </>
+        <CheckedDialogFooter t={t} onClose={onClose}
+          check={{ label: inspecting ? t('inspectingSource') : t('detectSource'), disabled: source.trim() === '' || inspecting || busy, run: runInspect }}
+          submit={{ label: busy ? t('installingExtension') : t('installAndEnable'), disabled: !valid, run: submit }} />
       )}
     >
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         {failedOutcome !== null && (
           <div className={css.banner} data-v="danger" role="alert">
             <I icon={IconWarningTriangleOutlineRegular} size={14} />
             <span>{t(failedOutcome.key)}</span>
-            {failedOutcome.draftId !== undefined && <Badge v="outline">{t('pendingDraftRef', { id: failedOutcome.draftId })}</Badge>}
+            {failedOutcome.draftId !== undefined && <Badge>{t('pendingDraftRef', { id: failedOutcome.draftId })}</Badge>}
             {needsApproval && (
               onOpenInbox !== undefined
                 ? <Button size="xs" variant="secondary" onClick={() => { onOpenInbox(failedOutcome.draftId) }}>{t('openInboxAction')}</Button>
@@ -415,20 +411,20 @@ export function AddFromInternetDialog({
         {effectiveTrack !== undefined && (
           <div className={css.previewBox} role="status">
             <div className={css.previewHead}>
-              <Badge v="accent">{t(TRACK_LABEL_KEYS[effectiveTrack])}</Badge>
+              <Badge>{t(TRACK_LABEL_KEYS[effectiveTrack])}</Badge>
               {preview !== null && (
-                <Badge v="outline">{t(DOMAIN_LABEL_KEYS[preview.category])}</Badge>
+                <Badge>{t(DOMAIN_LABEL_KEYS[preview.category])}</Badge>
               )}
               {preview !== null && preview.mcpServers.length > 0 && (
-                <Badge v="outline">{t('detectedSummaryMcp', { n: preview.mcpServers.length })}</Badge>
+                <Badge>{t(preview.mcpServers.length === 1 ? 'detectedSummaryMcpOne' : 'detectedSummaryMcp', { n: preview.mcpServers.length })}</Badge>
               )}
               {preview !== null && preview.skills.length > 0 && (
-                <Badge v="outline">{t('detectedSummarySkills', { n: preview.skills.length })}</Badge>
+                <Badge>{t(preview.skills.length === 1 ? 'detectedSummarySkillsOne' : 'detectedSummarySkills', { n: preview.skills.length })}</Badge>
               )}
             </div>
             {preview !== null && preview.name !== '' && (
               <div className={css.previewTitle}>
-                <Globe size={13} aria-hidden="true" />{' '}
+                <Globe size={14} aria-hidden="true" />{' '}
                 {preview.name}
                 {preview.version !== undefined && preview.version !== '' ? ` · ${preview.version}` : ''}
               </div>
@@ -443,7 +439,7 @@ export function AddFromInternetDialog({
                 ))}
                 {preview.skills.map(sk => (
                   <Badge key={`skill:${sk.slug}`} v="outline">
-                    <Sparkles size={11} aria-hidden="true" />{' '}{sk.slug}
+                    <Sparkles size={12} aria-hidden="true" />{' '}{sk.slug}
                   </Badge>
                 ))}
               </div>
@@ -649,6 +645,7 @@ export function AddMarketplaceDialog({
 
   return (
     <Dialog
+      soft
       title={t('addMarketplaceTitle')}
       description={t('addMarketplaceDesc')}
       size="md"
@@ -658,13 +655,13 @@ export function AddMarketplaceDialog({
       footer={(
         <>
           <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" kbd="⌘↵" aria-label={t('addMarketplaceSubmit')} disabled={!valid} onClick={submit}>
+          <Button variant="primary" kbd="⌘↵" disabled={!valid} onClick={submit}>
             {busy ? t('addingMarketplace') : t('addMarketplaceSubmit')}
           </Button>
         </>
       )}
     >
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         {error !== null && (
           <div className={css.banner} data-v="danger" role="alert">
             <I icon={IconWarningTriangleOutlineRegular} size={14} />
@@ -682,10 +679,10 @@ export function AddMarketplaceDialog({
         {inferred.label !== undefined && (
           <div className={css.previewBox} role="status">
             <div className={css.previewHead}>
-              <Badge v="accent">{t('marketplaceInferredPreview')}</Badge>
-              <Badge v="outline">{inferred.label}</Badge>
-              {inferred.branch !== undefined && <Badge v="outline">{inferred.branch}</Badge>}
-              {inferred.subpath !== undefined && <Badge v="outline">{inferred.subpath}</Badge>}
+              <Badge>{t('marketplaceInferredPreview')}</Badge>
+              <Badge>{inferred.label}</Badge>
+              {inferred.branch !== undefined && <Badge>{inferred.branch}</Badge>}
+              {inferred.subpath !== undefined && <Badge>{inferred.subpath}</Badge>}
             </div>
           </div>
         )}

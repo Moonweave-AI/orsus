@@ -215,6 +215,7 @@ async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
   const injected: ModelsSectionProps = {
     controller,
     useSnapshot: bindSnapshotSelector(controller.store),
+    useCredentialsOnly: select => select(false),
     operations: operationsWith(scripted.face),
     schema: settingsSchema,
     t,
@@ -850,6 +851,7 @@ describe('provider rows', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(scripted.face)}
       schema={settingsSchema}
       t={t}

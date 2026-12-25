@@ -6,7 +6,7 @@
  * list and resets whenever that list changes.
  */
 import { useState } from 'react'
-import { Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { Input, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
 import { normalizeFontFamily, type FontRole } from '../theme-settings.ts'
 import type {} from '@moonweaveai/orsus-client-ui-settings/client'
@@ -75,8 +75,7 @@ export function FontFamilyRow({ t, role, setFontFamily, useStore, fullPage }: Fo
         onBlur={(event) => { commit(event.currentTarget) }}
         maxLength={200}
         onKeyDown={(event) => {
-          // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+          if (isComposingKey(event)) return
           if (event.key === 'Enter') event.currentTarget.blur()
         }}
       />}

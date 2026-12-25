@@ -8,7 +8,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -46,14 +46,14 @@ async function setup(config: Config = {}, internals: LocalSandboxProvider['inter
  * `sandbox-windows-acl/lib/runner.js`.
  */
 function absentRunnerEntry(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-absent-acl-entry-'))
+  const dir = mkdtempSync(join(tmpdir(), 'orsus-absent-acl-entry-'))
   tempDirs.push(dir)
   return join(dir, 'runner.js')
 }
 
 /** Write an executable fake `landlock-run` that answers `--probe` with `report`. */
 function fakeLauncher(report = 'landlock: fully enforced'): string {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-fake-landlock-'))
+  const dir = mkdtempSync(join(tmpdir(), 'orsus-fake-landlock-'))
   tempDirs.push(dir)
   const launcher = join(dir, 'landlock-run')
   writeFileSync(launcher, `#!/bin/sh\nif [ "$1" = "--probe" ]; then echo "${report}"; exit 0; fi\nexit ${LAUNCHER_FAILURE_EXIT}\n`, { mode: 0o755 })
@@ -62,7 +62,7 @@ function fakeLauncher(report = 'landlock: fully enforced'): string {
 
 /** Write an executable fake `sandbox-exec` that exits `status` for any invocation. */
 function fakeSeatbeltExec(status: number): string {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-fake-seatbelt-'))
+  const dir = mkdtempSync(join(tmpdir(), 'orsus-fake-seatbelt-'))
   tempDirs.push(dir)
   const exec = join(dir, 'sandbox-exec')
   writeFileSync(exec, `#!/bin/sh\nexit ${status}\n`, { mode: 0o755 })
@@ -92,6 +92,20 @@ describe('profile dialects', () => {
 
   it('landlock workspace-write: adds the host /tmp and the workspace root', () => {
     expect(landlockProfileArgs(WW)).toEqual(['--ro', '/', '--rw', '/dev/null', '--rw', '/tmp', '--rw', '/ws'])
+  })
+
+  it('grants an added folder in bwrap and Landlock only while it is not a link', () => {
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-added-')))
+    tempDirs.push(base)
+    const folder = join(base, 'folder')
+    mkdirSync(folder)
+    const policy: SandboxPolicy = { ...WW, writableFolders: [folder] }
+    expect(bwrapProfileArgs(policy).slice(-3)).toEqual(['--bind-try', folder, folder])
+    expect(landlockProfileArgs(policy).slice(-2)).toEqual(['--rw', folder])
+    rmSync(folder, { recursive: true })
+    symlinkSync('/ws', folder)
+    expect(bwrapProfileArgs(policy)).toEqual(bwrapProfileArgs(WW))
+    expect(landlockProfileArgs(policy)).toEqual(landlockProfileArgs(WW))
   })
 
   it('seatbelt read-only: allow-default with every file write denied except the /dev/null literal', () => {
@@ -326,7 +340,7 @@ describe('the default landlock probe (launcher CLI contract)', () => {
   })
 
   it('reads a failing launcher as unusable: the chain ends and fails closed', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-fake-landlock-'))
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-fake-landlock-'))
     tempDirs.push(dir)
     const launcher = join(dir, 'landlock-run')
     writeFileSync(launcher, `#!/bin/sh\nexit ${LAUNCHER_FAILURE_EXIT}\n`, { mode: 0o755 })
@@ -348,7 +362,7 @@ describe('probeTimeoutMs config', () => {
     // keep a wide margin from the launcher's 1s runtime so a loaded host (where
     // spawnSync blocks the worker and fork/exec latency inflates wall-clock)
     // cannot flip either verdict; the vitest timeout clears the patient budget.
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-slow-landlock-'))
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-slow-landlock-'))
     tempDirs.push(dir)
     const launcher = join(dir, 'landlock-run')
     writeFileSync(launcher, '#!/bin/sh\nsleep 1\necho "landlock: fully enforced"\nexit 0\n', { mode: 0o755 })
@@ -445,7 +459,7 @@ describe('the windows-acl probe (runner invocation contract)', () => {
   })
 
   it('loads the full source runner independently of cwd and ambient tsconfig', async () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'dsh-acl-source-cwd-'))
+    const cwd = mkdtempSync(join(tmpdir(), 'orsus-acl-source-cwd-'))
     tempDirs.push(cwd)
     writeFileSync(join(cwd, 'tsconfig.json'), '{ invalid workspace configuration')
     const { sandbox } = await setup({}, {
@@ -477,7 +491,7 @@ describe('the windows-acl probe (runner invocation contract)', () => {
   })
 
   it('prefers the built lib/runner.js entry when the resolved file exists', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-fake-acl-entry-'))
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-fake-acl-entry-'))
     tempDirs.push(dir)
     const builtEntry = join(dir, 'runner.js')
     writeFileSync(builtEntry, '')

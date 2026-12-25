@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/skills.md
 /skills:
-  en: ad77015352a17ed6
-  zh: 5c84933161845393
+  en: 391810ceddc797e3
+  zh: 31a74e093270977a
 /skills/provider-registry:
-  en: abe338b6c6d1ebd1
-  zh: c604db2de10a23c4
+  en: aa2a53185fabd8a1
+  zh: 0504722c1e905aa1
 /skills/local-discovery-priority:
-  en: d48f5fdf639b1574
-  zh: 24905ff5f377e366
+  en: d70f63f99bf8c47a
+  zh: c0e524b881038a9d
 /skills/skill-identity:
   en: 61295a9cf1c51588
   zh: 1c4c1582688d2310
@@ -18,14 +18,14 @@
   en: 8819c25fac497a1f
   zh: 5795f0d16f09750e
 /skills/agent-skills-conformance:
-  en: 2a76145869f9ed9b
-  zh: a32e55c34d4e28e9
+  en: 29cc44b6efd21936
+  zh: 701a72c26699ad8b
 /skills/lookup-and-configuration:
-  en: 554b10c28b985b0b
-  zh: 3c24f5b5ea5a2056
+  en: 78b95b2b61f500f3
+  zh: ff3c65fdbf3e3099
 /skills/session-catalog-and-tool-contract:
-  en: 5d5c36b1843a9d7d
-  zh: cd92ab1545e65722
+  en: a1e380b730aa4b3e
+  zh: 3ca784a780ff5d7c
 /skills/browser-session-catalog:
   en: 1209dc6ee65fd476
   zh: af3b7ef836564d05

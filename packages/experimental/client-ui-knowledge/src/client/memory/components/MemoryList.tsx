@@ -4,24 +4,23 @@
  * `<Menu>` row actions, Shift/Cmd multi-select batch bar, and cursor-based pagination.
  */
 
-import { memo, useMemo, useState } from 'react'
-import type { MouseEvent, ReactElement } from 'react'
-import { Menu, type MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
+import { memo, useMemo, useRef, useState } from 'react'
+import type { MouseEvent, ReactElement, ReactNode } from 'react'
+import { Menu, type MenuEntry, Button, IconButton, EmptyState, localDayOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
-  MemoryExplorerBatchAction,
   MemoryExplorerEnvironmentFingerprint,
   MemoryExplorerEpisode,
   MemoryExplorerFact,
   MemoryExplorerGovernanceItem,
-  MemoryExplorerKind,
-  MemoryExplorerLayer,
   MemoryExplorerProceduralSkill,
   MemoryExplorerProcedureReviewDecision,
   MemoryExplorerProcedureValidationStatus,
+  MemoryExplorerResolveGovernanceRequest,
 } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
-import { iconForObjectKind, iconForReferenceKind, MemoryIcon } from '../design/icons.tsx'
+import { kindOf, mapKindMeta } from '../map/graph.ts'
+import { iconForObjectKind, iconForReferenceKind, MemoryIcon, memoryGlyph } from '../design/icons.tsx'
 import {
   extractFactReference,
   type MemoryGraphNode,
@@ -29,10 +28,15 @@ import {
   type MemoryNavSection,
   type MemorySelection,
 } from '../state/model.ts'
+import { conflictChoices, reasonText } from '../conflict-choices.ts'
+import { formatMemoryDate, formatMonthHeading } from '../page/data.ts'
+import { ConflictReplacement } from '../page/ReplaceEditor.tsx'
+import { formatDateTime } from '../state/local-time.ts'
 import css from './MemoryWorkspace.module.css'
+import { KIND_KEYS, LAYER_KEYS, type MemoryFactCommands } from './fact-view.ts'
 
 /** Props for {@link MemoryList}. */
-export interface MemoryListProps {
+export interface MemoryListProps extends MemoryFactCommands {
   readonly t: KnowledgeTranslate
   readonly section: MemoryNavSection
   readonly facts: readonly MemoryExplorerFact[]
@@ -52,45 +56,22 @@ export interface MemoryListProps {
   readonly onSelectNode: (nodeId: string) => void
   readonly onExploreNodeLocal: (nodeId: string) => void
   readonly onClearSelection: () => void
-  readonly onPinFact: (factId: string, pinned: boolean) => void
-  readonly onPauseFact: (factId: string, paused: boolean) => void
-  readonly onVerifyFact: (factId: string) => void
-  readonly onForgetFact: (factId: string) => void
-  readonly onRestoreFact: (factId: string) => void
-  readonly onBatchAction: (factIds: readonly string[], action: MemoryExplorerBatchAction) => void
-  readonly onResolveGovernance: (itemId: string, action: 'approve' | 'keep-existing' | 'reject') => void
+  readonly onResolveGovernance: (
+    itemId: string, action: MemoryExplorerResolveGovernanceRequest['action'], statement?: string,
+    report?: (message: string) => boolean,
+  ) => Promise<boolean>
   readonly onReviewProcedure?: ((
     procedureId: string, decision: MemoryExplorerProcedureReviewDecision, replacementSteps?: readonly string[],
   ) => Promise<boolean>) | undefined
   readonly onLoadMore: () => void
   readonly onClearFilters: () => void
   readonly onOpenCreate: () => void
+  /** Imports what the workspace shares, from the empty lists that it fills. */
+  readonly onSyncWorkspace: () => void
   readonly onForgetSource?: ((episodeId: string) => void) | undefined
   readonly onOpenSession?: ((sessionId: string, seq: number) => void) | undefined
-}
-
-const LAYER_KEYS: Readonly<Record<MemoryExplorerLayer, KnowledgeKey>> = {
-  global: 'memory.layer.global',
-  space: 'memory.layer.space',
-  project: 'memory.layer.project',
-  agent: 'memory.layer.agent',
-  session: 'memory.layer.session',
-}
-
-const KIND_KEYS: Readonly<Record<MemoryExplorerKind, KnowledgeKey>> = {
-  fact: 'memory.kind.fact',
-  preference: 'memory.kind.preference',
-  procedure: 'memory.kind.procedure',
-  episode: 'memory.kind.episode',
-}
-
-const ENTITY_TYPE_KEYS: Readonly<Record<string, KnowledgeKey>> = {
-  person: 'memory.entityType.person',
-  agent: 'memory.entityType.agent',
-  project: 'memory.entityType.project',
-  document: 'memory.entityType.document',
-  technology: 'memory.entityType.technology',
-  concept: 'memory.entityType.concept',
+  /** Content shown after the last row, inside the scrolled area. */
+  readonly end?: ReactNode
 }
 
 const SKILL_STATUS_KEYS: Readonly<Record<MemoryExplorerProcedureValidationStatus, KnowledgeKey>> = {
@@ -119,18 +100,87 @@ function inferSourceChipKey(sourceSessionId: string): KnowledgeKey {
   return 'memory.sourceChip.session'
 }
 
-function formatRelativeTime(iso: string, t: KnowledgeTranslate): string {
-  const ts = Date.parse(iso)
-  if (Number.isNaN(ts)) return iso.slice(0, 10)
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-  if (diffSec < 60) return t('memory.time.justNow')
-  const diffMin = Math.floor(diffSec / 60)
-  if (diffMin < 60) return t('memory.time.minutesAgo', { count: diffMin })
-  const diffHours = Math.floor(diffMin / 60)
-  if (diffHours < 24) return t('memory.time.hoursAgo', { count: diffHours })
-  const diffDays = Math.floor(diffHours / 24)
-  if (diffDays < 30) return t('memory.time.daysAgo', { count: diffDays })
-  return iso.slice(0, 10)
+/** One titled group of facts in the All list. */
+export interface MemoryFactGroup {
+  readonly key: string
+  readonly title: string
+  readonly items: readonly MemoryExplorerFact[]
+}
+
+/**
+ * Group listed facts by date (splitting into calendar months when facts span several months), kind, or scope.
+ * @param facts - sorted facts to group.
+ * @param groupBy - active grouping mode.
+ * @param t - localized translator.
+ * @param nowMs - reference epoch milliseconds for today and week comparisons.
+ * @returns ordered non-empty fact groups.
+ */
+export function groupFactsForList(
+  facts: readonly MemoryExplorerFact[],
+  groupBy: MemoryGroupBy,
+  t: KnowledgeTranslate,
+  nowMs = Date.now(),
+): readonly MemoryFactGroup[] {
+  if (groupBy === 'none') return [{ key: 'all', title: '', items: facts }]
+  const buckets = new Map<string, { title: string; order: string; items: MemoryExplorerFact[] }>()
+
+  if (groupBy === 'type' || groupBy === 'scope') {
+    for (const fact of facts) {
+      const key = groupBy === 'type' ? fact.kind : fact.scopeLayer
+      const title = groupBy === 'type' ? t(KIND_KEYS[fact.kind]) : t(LAYER_KEYS[fact.scopeLayer])
+      const bucket = buckets.get(key)
+      if (bucket !== undefined) bucket.items.push(fact)
+      else buckets.set(key, { title, order: '', items: [fact] })
+    }
+    return [...buckets.entries()].map(([key, bucket]) => ({ key, title: bucket.title, items: bucket.items }))
+  }
+
+  const todayDay = localDayOf(nowMs)
+  const weekStartDay = todayDay - 6
+  const currentYear = new Date(nowMs).getFullYear()
+  const distinctMonths = new Set<string>()
+  for (const fact of facts) {
+    const parsed = new Date(fact.validFrom)
+    if (Number.isFinite(parsed.getTime())) {
+      distinctMonths.add(`${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}`)
+    }
+  }
+  const multiMonth = distinctMonths.size > 1
+
+  for (const fact of facts) {
+    const ms = Date.parse(fact.validFrom)
+    if (!Number.isFinite(ms)) {
+      const bucket = buckets.get('earlier')
+      if (bucket !== undefined) bucket.items.push(fact)
+      else buckets.set('earlier', { title: t('memory.group.earlier'), order: '0000-00', items: [fact] })
+      continue
+    }
+    const day = localDayOf(ms)
+    if (day >= todayDay) {
+      const bucket = buckets.get('today')
+      if (bucket !== undefined) bucket.items.push(fact)
+      else buckets.set('today', { title: t('memory.group.today'), order: '9999-99', items: [fact] })
+    } else if (day >= weekStartDay) {
+      const bucket = buckets.get('week')
+      if (bucket !== undefined) bucket.items.push(fact)
+      else buckets.set('week', { title: t('memory.group.week'), order: '9999-98', items: [fact] })
+    } else if (multiMonth) {
+      const d = new Date(ms)
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      const key = `month:${ym}`
+      const bucket = buckets.get(key)
+      if (bucket !== undefined) bucket.items.push(fact)
+      else buckets.set(key, { title: formatMonthHeading(t, d, currentYear), order: ym, items: [fact] })
+    } else {
+      const bucket = buckets.get('earlier')
+      if (bucket !== undefined) bucket.items.push(fact)
+      else buckets.set('earlier', { title: t('memory.group.earlier'), order: '0000-00', items: [fact] })
+    }
+  }
+
+  return [...buckets.entries()]
+    .sort(([, left], [, right]) => right.order.localeCompare(left.order))
+    .map(([key, bucket]) => ({ key, title: bucket.title, items: bucket.items }))
 }
 
 function renderEnvironmentFingerprintChips(
@@ -160,6 +210,48 @@ function renderEnvironmentFingerprintChips(
           : <span className={`${css.tagPill} ${css.propMono}`}>{fallback}</span>}
       </div>
     </div>
+  )
+}
+
+function ConflictActions({ t, item, busy, onResolve }: {
+  readonly t: KnowledgeTranslate
+  readonly item: MemoryExplorerGovernanceItem
+  readonly busy: boolean
+  readonly onResolve: (...answer: Parameters<MemoryListProps['onResolveGovernance']>) => Promise<boolean>
+}): ReactElement {
+  const [editing, setEditing] = useState(false)
+  return (
+    <>
+      <ConflictReplacement
+        t={t}
+        item={item}
+        open={editing}
+        onClose={() => { setEditing(false) }}
+        onSave={async (statement, stillOpen) => {
+          let failure: string | undefined
+          const saved = await onResolve(item.id, 'approve', statement, (message) => {
+            if (!stillOpen()) return false
+            failure = message
+            return true
+          })
+          return saved ? undefined : failure ?? t('error.generic')
+        }}
+      />
+      <div className={css.reviewActions}>
+        {conflictChoices(item).map(choice => (
+          <Button size="sm" variant="secondary"
+            key={choice.id}
+            disabled={busy}
+            onClick={() => {
+              if (choice.id === 'edit') setEditing(true)
+              else void onResolve(item.id, choice.action)
+            }}
+          >
+            {t(choice.label)}
+          </Button>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -199,13 +291,27 @@ function MemoryListImpl({
   onLoadMore,
   onClearFilters,
   onOpenCreate,
+  onSyncWorkspace,
   onForgetSource,
   onOpenSession,
+  end,
 }: MemoryListProps): ReactElement {
   const [openMenuFactId, setOpenMenuFactId] = useState<string | null>(null)
 
   const [replacement, setReplacement] = useState<{ id: string; text: string } | null>(null)
   const [reviewing, setReviewing] = useState(false)
+  const [resolving, setResolving] = useState(false)
+  // The replacement editor sends without a button of this list, so a second answer is refused here too.
+  const answering = useRef(false)
+  const resolve = (...answer: Parameters<typeof onResolveGovernance>): Promise<boolean> => {
+    if (answering.current) return Promise.resolve(false)
+    answering.current = true
+    setResolving(true)
+    return onResolveGovernance(...answer).finally(() => {
+      answering.current = false
+      setResolving(false)
+    })
+  }
   const steps = replacement?.text.split('\n').map(step => step.trim()).filter(Boolean) ?? []
   const review = async (id: string, decision: MemoryExplorerProcedureReviewDecision): Promise<void> => {
     if (reviewing || onReviewProcedure === undefined) return
@@ -226,34 +332,7 @@ function MemoryListImpl({
 
   const selectedNodeId = selection.kind === 'node' ? selection.id : null
 
-  const groups = useMemo(() => {
-    if (groupBy === 'none') return [{ key: 'all', title: '', items: facts }]
-    const now = Date.now()
-    const dayAgo = now - 86_400_000
-    const weekAgo = now - 7 * 86_400_000
-    const buckets = new Map<string, { title: string; items: MemoryExplorerFact[] }>()
-
-    for (const fact of facts) {
-      let key: string
-      let title: string
-      if (groupBy === 'type') {
-        key = fact.kind
-        title = t(KIND_KEYS[fact.kind])
-      } else if (groupBy === 'scope') {
-        key = fact.scopeLayer
-        title = t(LAYER_KEYS[fact.scopeLayer])
-      } else {
-        const ts = Date.parse(fact.validFrom) || 0
-        if (ts >= dayAgo) { key = 'today'; title = t('memory.group.today') }
-        else if (ts >= weekAgo) { key = 'week'; title = t('memory.group.week') }
-        else { key = 'earlier'; title = t('memory.group.earlier') }
-      }
-      const bucket = buckets.get(key)
-      if (bucket !== undefined) bucket.items.push(fact)
-      else buckets.set(key, { title, items: [fact] })
-    }
-    return [...buckets.entries()].map(([key, bucket]) => ({ key, title: bucket.title, items: bucket.items }))
-  }, [facts, groupBy, t])
+  const groups = useMemo(() => groupFactsForList(facts, groupBy, t), [facts, groupBy, t])
 
   // 1. Review Queue (Contradictions + Protected-fact Governance Proposals)
   if (section === 'review') {
@@ -261,9 +340,7 @@ function MemoryListImpl({
     if (pending.length === 0) {
       return (
         <div className={css.emptyCenter}>
-          <span className={css.emptyIcon}><MemoryIcon name="shield-check" size={28} /></span>
-          <h2 className={css.emptyTitle}>{t('memory.review.emptyTitle')}</h2>
-          <p className={css.emptyBody}>{t('memory.review.emptyBody')}</p>
+          <EmptyState illustration="inbox-zero" title={t('memory.review.emptyTitle')} body={t('memory.review.emptyBody')} />
         </div>
       )
     }
@@ -282,6 +359,8 @@ function MemoryListImpl({
                       ? t('memory.review.deletionRequest')
                       : t('memory.review.protectedUpdate')
               const skill = item.skillContract
+              const conflict = skill === undefined && item.id.startsWith('conflict:')
+              const oneSided = conflict && item.candidateStatement === undefined
               return (
                 <article key={item.id} className={css.reviewItem} data-governance-item={item.id}>
                   <div className={css.reviewHeader}>
@@ -290,7 +369,7 @@ function MemoryListImpl({
                     </h3>
                     <span className={css.rowTime}>{kindLabel}</span>
                   </div>
-                  {item.reason !== undefined && <p className={css.reviewReason}>{item.reason}</p>}
+                  {item.reason !== undefined && <p className={css.reviewReason}>{reasonText(t, item.reason)}</p>}
                   {skill !== undefined ? (
                     <div className={css.skillContractBox} data-skill-contract={skill.procedureId}>
                       <div className={css.settingsCardHead}>
@@ -343,13 +422,15 @@ function MemoryListImpl({
                   ) : (
                     <div className={css.reviewDiff}>
                       <div className={css.reviewCol}>
-                        <span className={css.reviewColLabel}>{t('memory.review.existing')}</span>
+                        <span className={css.reviewColLabel}>{t(oneSided ? 'memory.page.wasKnown' : 'memory.review.existing')}</span>
                         <p className={css.reviewColText}>{item.existingStatement ?? t('memory.graph.tsNone')}</p>
                       </div>
-                      <div className={css.reviewCol}>
-                        <span className={css.reviewColLabel}>{t('memory.review.incoming')}</span>
-                        <p className={css.reviewColText}>{item.candidateStatement ?? t('memory.graph.tsNone')}</p>
-                      </div>
+                      {!oneSided && (
+                        <div className={css.reviewCol}>
+                          <span className={css.reviewColLabel}>{t('memory.review.incoming')}</span>
+                          <p className={css.reviewColText}>{item.candidateStatement ?? t('memory.graph.tsNone')}</p>
+                        </div>
+                      )}
                     </div>
                   )}
                   {item.sourceCitations !== undefined && item.sourceCitations.length > 0 && (
@@ -363,35 +444,37 @@ function MemoryListImpl({
                       ))}
                     </div>
                   )}
-                  <div className={css.reviewActions}>
-                    <button
-                      type="button"
-                      className={`${css.actionBtn} ${css.actionBtnAccent}`}
-                      onClick={() => { onResolveGovernance(item.id, 'approve') }}
-                    >
-                      {skill !== undefined ? t('memory.review.approveSkill') : t('memory.review.approve')}
-                    </button>
-                    {skill === undefined && (
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        onClick={() => { onResolveGovernance(item.id, 'keep-existing') }}
+                  {conflict ? (
+                    <ConflictActions t={t} item={item} busy={resolving} onResolve={resolve} />
+                  ) : (
+                    <div className={css.reviewActions}>
+                      <Button size="sm" variant="secondary"
+                        disabled={resolving}
+                        onClick={() => { void resolve(item.id, 'approve') }}
                       >
-                        {t('memory.review.keepExisting')}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className={css.actionBtn}
-                      onClick={() => { onResolveGovernance(item.id, 'reject') }}
-                    >
-                      {skill !== undefined ? t('memory.review.rejectSkill') : t('memory.review.reject')}
-                    </button>
-                  </div>
+                        {skill !== undefined ? t('memory.review.approveSkill') : t('memory.review.approve')}
+                      </Button>
+                      {skill === undefined && (
+                        <Button size="sm" variant="ghost"
+                          disabled={resolving}
+                          onClick={() => { void resolve(item.id, 'keep-existing') }}
+                        >
+                          {t('memory.review.keepExisting')}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost"
+                        disabled={resolving}
+                        onClick={() => { void resolve(item.id, 'reject') }}
+                      >
+                        {skill !== undefined ? t('memory.review.rejectSkill') : t('memory.review.reject')}
+                      </Button>
+                    </div>
+                  )}
                 </article>
               )
             })}
           </div>
+          {end}
         </div>
       </div>
     )
@@ -402,9 +485,7 @@ function MemoryListImpl({
     if (proceduralSkills.length === 0) {
       return (
         <div className={css.emptyCenter} data-memory-procedures-panel="">
-          <span className={css.emptyIcon}><MemoryIcon name="code" size={28} /></span>
-          <h2 className={css.emptyTitle}>{t('memory.procedures.emptyTitle')}</h2>
-          <p className={css.emptyBody}>{t('memory.procedures.emptyBody')}</p>
+          <EmptyState illustration="computer" title={t('memory.procedures.emptyTitle')} body={t('memory.procedures.emptyBody')} />
         </div>
       )
     }
@@ -498,73 +579,63 @@ function MemoryListImpl({
                       />
                     </label>
                     <div className={css.reviewActions}>
-                      <button
-                        type="button" className={css.actionBtn}
+                      <Button size="sm" variant="secondary"
                         disabled={reviewing || steps.length === 0 || steps.length > 64 || steps.some(step => step.length > 500)}
                         onClick={() => { void review(skill.procedureId, 'supersede') }}
-                      >{t('memory.fact.save')}</button>
-                      <button type="button" className={css.actionBtn} disabled={reviewing} onClick={() => { setReplacement(null) }}>
+                      >{t('memory.fact.save')}</Button>
+                      <Button size="sm" variant="ghost" disabled={reviewing} onClick={() => { setReplacement(null) }}>
                         {t('memory.fact.cancel')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
                   <div className={css.reviewActions}>
                     {skill.validationStatus !== 'in_use' && (
-                      <button
-                        type="button"
-                        className={`${css.actionBtn} ${css.actionBtnAccent}`}
+                      <Button size="sm" variant="secondary"
                         disabled={reviewing}
                         onClick={() => { void review(skill.procedureId, 'approve') }}
                       >
                         {t('memory.procedures.approve')}
-                      </button>
+                      </Button>
                     )}
                     {(skill.validationStatus === 'candidate' || skill.validationStatus === 'sandbox_validated') && (
-                      <button
-                        type="button"
-                        className={css.actionBtn}
+                      <Button size="sm" variant="ghost"
                         disabled={reviewing}
                         onClick={() => { void review(skill.procedureId, 'reject') }}
                       >
                         {t('memory.procedures.reject')}
-                      </button>
+                      </Button>
                     )}
                     {skill.validationStatus === 'in_use' && (
                       <>
-                        <button
-                          type="button"
-                          className={css.actionBtn}
+                        <Button size="sm" variant="ghost"
                           disabled={reviewing}
                           onClick={() => { setReplacement({ id: skill.procedureId, text: skill.steps.join('\n') }) }}
                         >
                           {t('memory.procedures.supersede')}
-                        </button>
-                        <button
-                          type="button"
-                          className={css.actionBtn}
+                        </Button>
+                        <Button size="sm" variant="ghost"
                           disabled={reviewing}
                           onClick={() => { void review(skill.procedureId, 'deprecate') }}
                         >
                           {t('memory.procedures.deprecate')}
-                        </button>
+                        </Button>
                       </>
                     )}
                     {skill.backedByCuaFact === true && (
-                      <button
-                        type="button"
-                        className={`${css.actionBtn} ${css.actionBtnDanger}`}
+                      <Button size="sm" variant="danger"
                         disabled={reviewing}
                         onClick={() => { void review(skill.procedureId, 'delete') }}
                       >
                         {t('memory.procedures.delete')}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 ))}
               </article>
             ))}
           </div>
+          {end}
         </div>
       </div>
     )
@@ -575,9 +646,12 @@ function MemoryListImpl({
     if (episodes.length === 0) {
       return (
         <div className={css.emptyCenter} data-memory-sources-panel="">
-          <span className={css.emptyIcon}><MemoryIcon name="doc" size={28} /></span>
-          <h2 className={css.emptyTitle}>{t('memory.nav.sources')}</h2>
-          <p className={css.emptyBody}>{t('memory.sources.empty')}</p>
+          <EmptyState
+            illustration="messages"
+            title={t('memory.nav.sources')}
+            body={t('memory.sources.empty')}
+            action={<Button size="md" variant="primary" onClick={onSyncWorkspace}>{t('memory.toolbar.syncNow')}</Button>}
+          />
         </div>
       )
     }
@@ -607,34 +681,31 @@ function MemoryListImpl({
                       <MemoryIcon name={iconForReferenceKind(sourceKind)} size={12} className={css.refChipIcon} />
                       <span className={css.refChipText}>{readableTitle}</span>
                     </span>
-                    <span className={css.rowTime}>{formatRelativeTime(episode.recordedAt, t)}</span>
+                    <time className={css.rowTime} dateTime={episode.recordedAt} title={formatDateTime(episode.recordedAt)}>
+                      {formatMemoryDate(t, episode.recordedAt)}
+                    </time>
                   </div>
                   <p className={css.sourceRowSummary}>{episode.summary}</p>
                 </div>
                 <div className={css.actionRow}>
                   {realSession && onOpenSession !== undefined && (
-                    <button
-                      type="button"
-                      className={css.actionBtn}
+                    <Button size="sm" variant="secondary"
                       onClick={() => { onOpenSession(episode.sessionId, episode.fromSeq) }}
                     >
                       {t('memory.sources.openSession')}
-                    </button>
+                    </Button>
                   )}
                   {onForgetSource !== undefined && (
-                    <button
-                      type="button"
-                      className={`${css.actionBtn} ${css.actionBtnDanger}`}
-                      onClick={() => { onForgetSource(episode.id) }}
-                    >
-                      <MemoryIcon name="trash-2" size={13} />
-                      <span>{t('memory.sources.forgetSource')}</span>
-                    </button>
+                    <Button size="sm" variant="danger"
+                      onClick={() => { onForgetSource(episode.id) }} icon={<MemoryIcon name="trash-2" size={13} />}>
+                      {t('memory.sources.forgetSource')}
+                    </Button>
                   )}
                 </div>
               </div>
             )
           })}
+          {end}
         </div>
       </div>
     )
@@ -645,9 +716,16 @@ function MemoryListImpl({
     if (nodes.length === 0) {
       return (
         <div className={css.emptyCenter}>
-          <span className={css.emptyIcon}><MemoryIcon name="network" size={28} /></span>
-          <h2 className={css.emptyTitle}>{t('memory.nav.entities')}</h2>
-          <p className={css.emptyBody}>{t('memory.entities.empty')}</p>
+          <EmptyState
+            illustration="people"
+            title={t('memory.nav.entities')}
+            body={t('memory.entities.empty')}
+            action={(
+              <Button size="md" variant="primary" onClick={onOpenCreate} icon={<MemoryIcon name="plus" size={14} />}>
+                {t('memory.toolbar.new')}
+              </Button>
+            )}
+          />
         </div>
       )
     }
@@ -655,7 +733,7 @@ function MemoryListImpl({
       <div className={css.listScroll}>
         <div className={css.listInner}>
           {nodes.map((node) => {
-            const typeKey = ENTITY_TYPE_KEYS[node.objectType.toLowerCase()] ?? 'memory.entityType.concept'
+            const typeKey = mapKindMeta(kindOf(node.objectType)).one
             const isSel = selectedNodeId === node.id
             return (
               <div
@@ -691,6 +769,7 @@ function MemoryListImpl({
               </div>
             )
           })}
+          {end}
         </div>
       </div>
     )
@@ -698,26 +777,37 @@ function MemoryListImpl({
 
   // 4. Primary Linear-style Memory Fact List
   if (facts.length === 0) {
+    const newMemory = (
+      <Button size="md" variant="primary" onClick={onOpenCreate} icon={<MemoryIcon name="plus" size={14} />}>
+        {t('memory.toolbar.new')}
+      </Button>
+    )
     return (
       <div className={css.emptyCenter}>
-        {loadMoreError !== null && <p role="alert">{loadMoreError}</p>}
-        {hasNextPage && <button type="button" className={css.actionBtn} disabled={loadingMore} onClick={onLoadMore}>{t('memory.loadMore')}</button>}
-        <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={28} /></span>
-        <h2 className={css.emptyTitle}>
-          {filtering ? t('memory.list.emptyFilteredTitle') : t('memory.title')}
-        </h2>
-        <p className={css.emptyBody}>
-          {filtering ? t('memory.list.emptyFilteredBody') : t('memory.fact.empty')}
-        </p>
+        {(loadMoreError !== null || hasNextPage) && (
+          <div className={css.emptyMore}>
+            {loadMoreError !== null && <p role="alert">{loadMoreError}</p>}
+            {hasNextPage && <Button size="sm" variant="secondary" disabled={loadingMore} onClick={onLoadMore}>{t('memory.loadMore')}</Button>}
+          </div>
+        )}
         {filtering ? (
-          <button type="button" className={css.actionBtn} onClick={onClearFilters}>
-            {t('memory.list.clearFilters')}
-          </button>
+          <EmptyState
+            illustration="search-none"
+            title={t('memory.list.emptyFilteredTitle')}
+            body={t('memory.list.emptyFilteredBody')}
+            action={<Button size="md" variant="primary" onClick={onClearFilters}>{t('memory.list.clearFilters')}</Button>}
+          />
+        ) : section === 'pinned' ? (
+          <EmptyState illustration="memory" title={t('memory.fact.pinnedTitle')} body={t('memory.fact.pinnedBody')} />
         ) : (
-          <button type="button" className={`${css.actionBtn} ${css.actionBtnAccent}`} onClick={onOpenCreate}>
-            <MemoryIcon name="plus" size={14} />
-            <span>{t('memory.toolbar.new')}</span>
-          </button>
+          <EmptyState
+            illustration="memory"
+            title={t('memory.fact.emptyTitle')}
+            body={t('memory.fact.empty')}
+            hint={t('memory.fact.emptySync')}
+            action={newMemory}
+            secondary={<Button size="md" variant="ghost" onClick={onSyncWorkspace}>{t('memory.toolbar.syncNow')}</Button>}
+          />
         )}
       </div>
     )
@@ -735,9 +825,9 @@ function MemoryListImpl({
           {loadMoreError !== null && (
             <div className={css.inlineNotice} role="alert">
               <span>{loadMoreError}</span>
-              <button type="button" className={css.actionBtn} onClick={onLoadMore}>
+              <Button size="sm" variant="secondary" onClick={onLoadMore}>
                 {t('retry')}
-              </button>
+              </Button>
             </div>
           )}
 
@@ -824,6 +914,8 @@ function MemoryListImpl({
                         )}
                       </div>
                       <div className={css.rowMetaLine}>
+                        <span>{t(KIND_KEYS[fact.kind])}</span>
+                        <span aria-hidden="true">·</span>
                         <span>{t(LAYER_KEYS[fact.scopeLayer])}</span>
                         <span aria-hidden="true">·</span>
                         {ref.clickableSession && onOpenSession !== undefined ? (
@@ -835,12 +927,12 @@ function MemoryListImpl({
                               onOpenSession(fact.sourceSessionId, fact.sourceSeq)
                             }}
                           >
-                            <MemoryIcon name={refIcon} size={11} className={css.refChipIcon} />
+                            <MemoryIcon name={refIcon} size={12} className={css.refChipIcon} />
                             <span className={css.refChipText}>{sourceLabel}</span>
                           </button>
                         ) : (
                           <span className={css.refChip}>
-                            <MemoryIcon name={refIcon} size={11} className={css.refChipIcon} />
+                            <MemoryIcon name={refIcon} size={12} className={css.refChipIcon} />
                             <span className={css.refChipText}>{sourceLabel}</span>
                           </span>
                         )}
@@ -850,7 +942,9 @@ function MemoryListImpl({
                     </div>
 
                     <div className={css.rowTrail} onClick={(e) => { e.stopPropagation() }}>
-                      <span className={css.rowTime}>{formatRelativeTime(fact.validFrom, t)}</span>
+                      <time className={css.rowTime} dateTime={fact.validFrom} title={formatDateTime(fact.validFrom)}>
+                        {formatMemoryDate(t, fact.validFrom)}
+                      </time>
                       <Menu
                         open={openMenuFactId === fact.id}
                         onClose={() => { setOpenMenuFactId(null) }}
@@ -862,17 +956,15 @@ function MemoryListImpl({
                         }}
                         align="end"
                         anchor={
-                          <button
-                            type="button"
+                          <IconButton
+                            size="xs"
+                            icon={memoryGlyph('more-horizontal')}
+                            label={t('memory.fact.more')}
                             data-memory-menu={fact.id}
-                            className={css.iconBtnSm}
-                            aria-label={t('memory.fact.more')}
                             aria-haspopup="menu"
                             aria-expanded={openMenuFactId === fact.id}
                             onClick={() => { setOpenMenuFactId(cur => (cur === fact.id ? null : fact.id)) }}
-                          >
-                            <MemoryIcon name="more-horizontal" size={15} />
-                          </button>
+                          />
                         }
                       />
                     </div>
@@ -884,44 +976,39 @@ function MemoryListImpl({
 
           {hasNextPage && (
             <div className={css.loadMoreWrap}>
-              <button
-                type="button"
-                className={css.actionBtn}
+              <Button size="sm" variant="secondary"
                 disabled={loadingMore}
                 onClick={onLoadMore}
               >
                 {t('memory.loadMore')}
-              </button>
+              </Button>
             </div>
           )}
+          {end}
         </div>
       </div>
 
       {selection.kind === 'multi-facts' && selection.ids.length > 1 && (
         <div className={css.batchBar} role="region" aria-label={t('memory.batch.selected', { count: selection.ids.length })}>
           <span>{t('memory.batch.selected', { count: selection.ids.length })}</span>
-          <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'pin') }}>
+          <Button size="xs" variant="ghost" onClick={() => { onBatchAction(selection.ids, 'pin') }}>
             {t('memory.batch.pin')}
-          </button>
-          <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'pause') }}>
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => { onBatchAction(selection.ids, 'pause') }}>
             {t('memory.batch.pause')}
-          </button>
-          <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'resume') }}>
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => { onBatchAction(selection.ids, 'resume') }}>
             {t('memory.batch.resume')}
-          </button>
-          <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'verify') }}>
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => { onBatchAction(selection.ids, 'verify') }}>
             {t('memory.batch.verify')}
-          </button>
-          <button
-            type="button"
-            className={`${css.actionBtn} ${css.actionBtnDanger}`}
+          </Button>
+          <Button size="xs" variant="danger"
             onClick={() => { onBatchAction(selection.ids, 'forget') }}
           >
             {t('memory.batch.archive')}
-          </button>
-          <button type="button" className={css.iconBtnSm} aria-label={t('memory.batch.clear')} onClick={onClearSelection}>
-            <MemoryIcon name="x" size={14} />
-          </button>
+          </Button>
+          <IconButton size="xs" icon={memoryGlyph('x')} label={t('memory.batch.clear')} onClick={onClearSelection} />
         </div>
       )}
     </>

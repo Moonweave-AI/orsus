@@ -48,7 +48,7 @@ describe('convergeDevelopmentHome', () => {
   })
 
   it('discovers parent checkout dev home from .worktrees alongside ~/.orsus, ~/.dsh, and ~/.cantilune', () => {
-    const sandbox = makeTempDir('dsh-dev-discover-')
+    const sandbox = makeTempDir('orsus-dev-discover-')
     const mainRepo = join(sandbox, 'repo')
     const worktreeRoot = join(mainRepo, '.worktrees', 's2-integration')
     const mainDevHome = join(mainRepo, 'apps', 'desktop', '.desktop-build', 'development', 'home')
@@ -66,7 +66,7 @@ describe('convergeDevelopmentHome', () => {
   })
 
   it('copies missing sessions, attachments, and storages/*.json and merges missing credentials with backup idempotently', () => {
-    const sandbox = makeTempDir('dsh-dev-converge-')
+    const sandbox = makeTempDir('orsus-dev-converge-')
     const mainRepo = join(sandbox, 'repo')
     const worktreeRoot = join(mainRepo, '.worktrees', 's2-integration')
     const mainDevHome = join(mainRepo, 'apps', 'desktop', '.desktop-build', 'development', 'home')
@@ -107,7 +107,7 @@ describe('convergeDevelopmentHome', () => {
       version: 1,
       records: {
         'orsus-account-platform/default': { token: 'older-token-must-not-overwrite' },
-        'cantilune-account-platform/default': { token: 'recovered-cantilune-token' },
+        'cantilune-account-platform/default': { token: 'recovered-orsus-token' },
       },
       refs: {
         OPENAI_API_KEY: { value: 'older-openai-must-not-overwrite' },
@@ -155,7 +155,7 @@ describe('convergeDevelopmentHome', () => {
       refs: Record<string, { value: string }>
     }
     expect(mergedCreds.records['orsus-account-platform/default']?.token).toBe('keep-existing-token')
-    expect(mergedCreds.records['cantilune-account-platform/default']?.token).toBe('recovered-cantilune-token')
+    expect(mergedCreds.records['cantilune-account-platform/default']?.token).toBe('recovered-orsus-token')
     expect(mergedCreds.refs['OPENAI_API_KEY']?.value).toBe('keep-openai-key')
     expect(mergedCreds.refs['DEEPSEEK_API_KEY']?.value).toBe('recovered-deepseek-key')
     expect(mergedCreds.refs['ANTHROPIC_API_KEY']?.value).toBe('recovered-anthropic-key')

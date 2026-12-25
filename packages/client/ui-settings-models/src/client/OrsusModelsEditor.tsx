@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconPlusOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconPlusOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { en } from './locales.ts'
 import { ModelRow } from './ModelRow.tsx'
 import styles from './ModelsSection.module.css'
@@ -255,14 +255,13 @@ export function OrsusModelsEditor(props: OrsusModelsEditorProps): ReactNode {
         </div>
         {props.overridden
           ? (
-            <button
-              type="button"
-              className={styles['linkButton']}
+            <Button
+              size="sm"
               disabled={props.disabled}
               onClick={reset}
             >
               {props.t('resetModels')}
-            </button>
+            </Button>
           )
           : null}
       </div>
@@ -293,15 +292,16 @@ export function OrsusModelsEditor(props: OrsusModelsEditorProps): ReactNode {
             ))}
           </div>
         )}
-      <button
-        type="button"
-        className={styles['addModelButton']}
+      <Button
+        variant="secondary"
+        size="sm"
         disabled={props.disabled}
         onClick={() => { props.onChange([...props.models.map(model => ({ ...model })), { id: '' }]) }}
+        className={styles['addModelButton']}
+        icon={<IconPlusOutlineRegular size={14} />}
       >
-        <IconPlusOutlineRegular size={14} />
         {props.t('addModel')}
-      </button>
+      </Button>
     </section>
   )
 }

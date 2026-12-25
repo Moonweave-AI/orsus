@@ -78,10 +78,10 @@ let nextStubSession = 1
 // The shared agents root defaults to the developer's real ~/.agents, whose
 // AGENTS.md would otherwise join every discovery result. Tests that exercise
 // that root pin `ORSUS_AGENTS_HOME`; the rest read this absent root.
-const absentAgentsHome = await mkdtemp(join(tmpdir(), 'dsh-absent-agents-'))
+const absentAgentsHome = await mkdtemp(join(tmpdir(), 'orsus-absent-agents-'))
 beforeEach(() => {
   vi.stubEnv('ORSUS_AGENTS_HOME', absentAgentsHome)
-  vi.stubEnv('ORSUS_AGENTS_HOME', absentAgentsHome)
+  vi.stubEnv('DSH_AGENTS_HOME', absentAgentsHome)
 })
 afterAll(async () => {
   await isolatedInboxCtx.fiber.dispose()
@@ -97,7 +97,7 @@ function claimInbox(agent: Agent, target: 'next-turn' | 'next-step'): UserMessag
 const requestTimeoutMs = process.platform === 'win32' ? 5_000 : 1_000
 
 async function tempRepo(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'dsh-workspace-context-'))
+  return mkdtemp(join(tmpdir(), 'orsus-workspace-context-'))
 }
 
 async function write(path: string, content: string): Promise<void> {
@@ -112,13 +112,13 @@ async function write(path: string, content: string): Promise<void> {
  */
 function pinHarnessHome(home: string): void {
   vi.stubEnv('ORSUS_HOME', home)
-  vi.stubEnv('ORSUS_HOME', home)
+  vi.stubEnv('DSH_HOME', home)
 }
 
 /** Pin the shared agents root for the current test; the plugin resolves it from the process environment. */
 function pinAgentsHome(home: string): void {
   vi.stubEnv('ORSUS_AGENTS_HOME', home)
-  vi.stubEnv('ORSUS_AGENTS_HOME', home)
+  vi.stubEnv('DSH_AGENTS_HOME', home)
 }
 
 class RecordingFileSystem extends FileSystem {
@@ -694,11 +694,11 @@ describe('workspace context instruction discovery', () => {
     const root = await tempRepo()
     const emptyHome = await tempRepo()
     // Isolate the default-home fallback: blank ORSUS_HOME is treated as unset, and
-    // the home dirs point at an empty dir so the default ~/.dsh holds no global
+    // the home dirs point at an empty dir so the default ~/.orsus holds no global
     // scope. Windows homedir() reads USERPROFILE (not HOME), so both must be
-    // stubbed or a real ~/.dsh/AGENTS.md would otherwise leak in.
+    // stubbed or a real ~/.orsus/AGENTS.md would otherwise leak in.
     vi.stubEnv('ORSUS_HOME', '')
-    vi.stubEnv('ORSUS_HOME', '')
+    vi.stubEnv('DSH_HOME', '')
     vi.stubEnv('HOME', emptyHome)
     if (process.platform === 'win32') vi.stubEnv('USERPROFILE', emptyHome)
     try {
@@ -727,8 +727,8 @@ describe('workspace context instruction discovery', () => {
       await write(join(envHome, 'AGENTS.md'), 'environment rule')
       pinHarnessHome(envHome)
 
-      const files = await discoverBaselineInstructionFiles({ cwd: root, dshHome: ownerHome })
-      const loaded = await loadBaselineInstructions({ cwd: root, dshHome: ownerHome, maxBytes: 65536 })
+      const files = await discoverBaselineInstructionFiles({ cwd: root, orsusHome: ownerHome })
+      const loaded = await loadBaselineInstructions({ cwd: root, orsusHome: ownerHome, maxBytes: 65536 })
 
       expect(files).toEqual([{ absolutePath: join(ownerHome, 'AGENTS.md'), displayPath: '$ORSUS_HOME/AGENTS.md' }])
       expect(loaded?.text).toContain('owner-resolved rule')
@@ -784,9 +784,7 @@ describe('workspace context instruction discovery', () => {
     expect(scopeForDisplayPath('~/.orsus/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
     expect(scopeForDisplayPath('~/.dsh/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
     expect(scopeForDisplayPath('$ORSUS_HOME/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
-    expect(scopeForDisplayPath('$ORSUS_HOME/AGENTS.md')).toBe(USER_GLOBAL_DIRECTORY)
     expect(scopeForDisplayPath('~/.agents/AGENTS.md')).toBe(AGENTS_GLOBAL_DIRECTORY)
-    expect(scopeForDisplayPath('$ORSUS_AGENTS_HOME/AGENTS.md')).toBe(AGENTS_GLOBAL_DIRECTORY)
     expect(scopeForDisplayPath('$ORSUS_AGENTS_HOME/AGENTS.md')).toBe(AGENTS_GLOBAL_DIRECTORY)
   })
 
@@ -824,9 +822,9 @@ describe('workspace context instruction discovery', () => {
       // A set environment variable would override the homedir default and
       // relabel the root, so both homes must fall back to the stubbed OS home.
       vi.stubEnv('ORSUS_HOME', '')
-      vi.stubEnv('ORSUS_HOME', '')
+      vi.stubEnv('DSH_HOME', '')
       vi.stubEnv('ORSUS_AGENTS_HOME', '')
-      vi.stubEnv('ORSUS_AGENTS_HOME', '')
+      vi.stubEnv('DSH_AGENTS_HOME', '')
       vi.resetModules()
       vi.doMock('node:os', () => ({ homedir: () => home }))
       const isolated = await import('@moonweaveai/orsus-agent-instructions')
@@ -842,21 +840,21 @@ describe('workspace context instruction discovery', () => {
     }
   })
 
-  it('labels the default DSH home as ~/.dsh when HOME points at the configured default', async () => {
+  it('labels the default Orsus home as ~/.orsus when HOME points at the configured default', async () => {
     const root = await tempRepo()
     const home = await tempRepo()
     try {
-      await write(join(home, '.dsh/AGENTS.md'), 'global default rule')
+      await write(join(home, '.orsus/AGENTS.md'), 'global default rule')
 
       // A set ORSUS_HOME would override the homedir default and relabel the home.
       vi.stubEnv('ORSUS_HOME', '')
-      vi.stubEnv('ORSUS_HOME', '')
+      vi.stubEnv('DSH_HOME', '')
       vi.resetModules()
       vi.doMock('node:os', () => ({ homedir: () => home }))
       const isolated = await import('@moonweaveai/orsus-agent-instructions')
       const files = await isolated.discoverBaselineInstructionFiles({ cwd: root })
 
-      expect(files.map(file => file.displayPath)).toEqual(['~/.dsh/AGENTS.md'])
+      expect(files.map(file => file.displayPath)).toEqual(['~/.orsus/AGENTS.md'])
     } finally {
       vi.unstubAllEnvs()
       vi.doUnmock('node:os')
@@ -866,19 +864,19 @@ describe('workspace context instruction discovery', () => {
     }
   })
 
-  it('expands a ~/.dsh ORSUS_HOME to the operating-system home directory', async () => {
+  it('expands a ~/.orsus ORSUS_HOME to the operating-system home directory', async () => {
     const root = await tempRepo()
     const home = await tempRepo()
     try {
-      await write(join(home, '.dsh/AGENTS.md'), 'global tilde rule')
+      await write(join(home, '.orsus/AGENTS.md'), 'global tilde rule')
 
       vi.resetModules()
       vi.doMock('node:os', () => ({ homedir: () => home }))
       const isolated = await import('@moonweaveai/orsus-agent-instructions')
-      pinHarnessHome('~/.dsh')
+      pinHarnessHome('~/.orsus')
       const files = await isolated.discoverBaselineInstructionFiles({ cwd: root })
 
-      expect(files).toEqual([{ absolutePath: join(home, '.dsh/AGENTS.md'), displayPath: '~/.dsh/AGENTS.md' }])
+      expect(files).toEqual([{ absolutePath: join(home, '.orsus/AGENTS.md'), displayPath: '~/.orsus/AGENTS.md' }])
     } finally {
       vi.unstubAllEnvs()
       vi.doUnmock('node:os')
@@ -1223,7 +1221,7 @@ describe('workspace context request injection', () => {
       await write(join(rowHome, 'AGENTS.md'), 'stale row instruction')
       pinHarnessHome(processHome)
       // Schemastery retains unknown row keys, so the actual plugin must ignore them.
-      const rowConfig = { maxBytes: 65536, dshHome: rowHome, agentsHome: rowHome }
+      const rowConfig = { maxBytes: 65536, orsusHome: rowHome, agentsHome: rowHome }
       await mountAgentInstructions(ctx, rowConfig)
       const agent = await stubAgent(root)
 
@@ -3504,7 +3502,7 @@ describe('workspace context request injection', () => {
     }
   })
 
-  it('labels a custom ORSUS_HOME as $ORSUS_HOME instead of pretending it is ~/.dsh', async () => {
+  it('labels a custom ORSUS_HOME as $ORSUS_HOME instead of pretending it is ~/.orsus', async () => {
     const root = await tempRepo()
     const home = await tempRepo()
     try {

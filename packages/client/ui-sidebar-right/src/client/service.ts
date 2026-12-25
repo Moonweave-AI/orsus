@@ -14,8 +14,7 @@
  * command with no Session on screen, or with one whose store the runtime has not
  * minted, has nothing to act on and fails loudly rather than writing into a
  * surface nobody is drawing. The seats never publish which Session they draw:
- * they report only what they render with, the room their docking kit measured
- * and the automatic fullscreen rule of their frame width.
+ * they report only what they render with, the room their docking kit measured.
  *
  * A tab's own actions (`tabActions`) aim at the session the tab is in, not at
  * the on-screen one: they run through that session's adopted store, so a callback
@@ -34,16 +33,16 @@
  * forwards the seats' reports; callers use the service's navigation methods.
  */
 import { sidebarTargetFromElement, type SidebarRightTarget } from './focus.ts'
-import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { FloatRect, PaneId, TabId, TabRecord } from '@moonweaveai/orsus-client-ui-dockkit'
 import { activeDockPaneId, canSplit, findContentTab, findPaneContentTab, dockPaneIds, findTabPane, getPane } from '@moonweaveai/orsus-client-ui-dockkit'
+import type { ShortcutCommand, ShortcutContext } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { BoundActions } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { SidebarRightNavigationParams, SidebarRightResourceParams, SidebarRightTabParamsFor } from './contract/params.ts'
-import { pageAddress } from './contract/seed.ts'
+import { GUIDE_KIND, newPageAddress, pageAddress } from './contract/seed.ts'
 import type { SidebarRightTabClaim, SidebarRightTabRegistry } from './tab-registry.ts'
-import { canCloseTab, type SidebarRightState, type SurfaceState } from './stores.ts'
+import type { SidebarRightState, SurfaceState } from './stores.ts'
 import type { createSidebarRightStore } from './stores.ts'
 import { TabDomain, type PinResource } from './tab-domain.ts'
 import { SidebarTabInventory } from './tab-inventory.ts'
@@ -142,11 +141,6 @@ export function createSidebarRightController(
 /** What the controller needs from the page around it: the viewport rule and focus continuity. */
 export interface SidebarRightHost {
   /**
-   * Whether the viewport is narrow enough that an expanded panel is presented fullscreen.
-   * @returns the rule's verdict for the frame width the seats last rendered at.
-   */
-  readonly autoFullscreen: () => boolean
-  /**
    * Commit a page operation and focus the pane it selects.
    * @param sessionId - the Session whose page is opening.
    * @param open - the synchronous operation; returns the selected pane, or `undefined` when unchanged.
@@ -196,7 +190,7 @@ export interface SidebarRightOpenTabOptions<K extends string = string> extends S
 }
 
 /** The scheme every resource address carries; anything else is not a resource this face opens. */
-const RESOURCE_SCHEME = 'dsh-resource://'
+const RESOURCE_SCHEME = 'orsus-resource://'
 
 /** Synchronous close/replacement hook; resource owners retain any background cleanup. */
 export type SidebarRightCloseHandler = (sessionId: SessionId, tab: TabRecord) => void
@@ -226,10 +220,10 @@ export interface ISidebarRight {
    * Without `options.kind` the registry ranks the types whose globs and
    * `canOpen` accept the address and the best band wins; with it, that kind's
    * type in force opens the address (its `canOpen` still applies). An address
-   * outside `dsh-resource://`, or one no type will open, is a wiring mistake,
+   * outside `orsus-resource://`, or one no type will open, is a wiring mistake,
    * not a user error, so it throws. The column expands in the same step,
    * because content the user cannot see is not opened.
-   * @param address - a `dsh-resource://<type>/…` address.
+   * @param address - an `orsus-resource://<type>/…` address.
    * @param options - placement, the opening type, and navigation parameters.
    */
   openResource(address: string, options?: SidebarRightOpenResourceOptions): void
@@ -248,6 +242,13 @@ export interface ISidebarRight {
    * @param options - placement and navigation parameters.
    */
   openSessionTab<K extends string>(sessionId: SessionId, kind: K, options?: SidebarRightOpenTabOptions<K>): void
+  /**
+   * Whether a tab type is registered for a kind.
+   * @param kind - tab kind.
+   * @returns whether `openTab` can name it.
+   */
+  knows(kind: string): boolean
+
   /**
    * Close one tab of the on-screen Session; the sole docked guide remains open.
    * @param tabId - the tab to close.
@@ -407,7 +408,7 @@ export class SidebarRightController implements ISidebarRight {
 
   /**
    * Open a resource: claim it, place it, reveal the column, record the navigation.
-   * @param address - a `dsh-resource://<type>/…` address.
+   * @param address - an `orsus-resource://<type>/…` address.
    * @param options - placement, the opening type, and navigation parameters.
    */
   openResource(address: string, options: SidebarRightOpenResourceOptions = {}): void {
@@ -430,7 +431,7 @@ export class SidebarRightController implements ISidebarRight {
    * for a session whose store was never adopted or whose adoption was released.
    * Not part of `ISidebarRight`: the Tab domain's path.
    * @param sessionId - the session the acting tab is in.
-   * @param address - a `dsh-resource://<type>/…` address.
+   * @param address - an `orsus-resource://<type>/…` address.
    * @param options - placement, the opening type, and navigation parameters.
    */
   openResourceIn(sessionId: SessionId, address: string, options: SidebarRightOpenResourceOptions = {}): void {
@@ -463,7 +464,7 @@ export class SidebarRightController implements ISidebarRight {
     const surface = this.adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]
     if (actions === undefined || surface === undefined) return
     const tab = surface.layout.tabs[tabId]
-    if (tab === undefined || !canCloseTab(surface, tabId)) return
+    if (tab === undefined) return
     this.removeAfterCleanup(sessionId, tab, () => { actions.closeTab(sessionId, tabId) })
   }
 
@@ -497,8 +498,8 @@ export class SidebarRightController implements ISidebarRight {
     const blank = options.params === undefined && requested.blankPageKind !== undefined
       ? this.tabs.get(requested.blankPageKind) : undefined
     const definition = blank?.priority === 'builtin' ? blank : requested
-    const base = pageAddress(definition.kind)
-    const address = definition.multiple === true ? `${base}/${randomUUID()}` : base
+    if (definition !== requested) definition.onRequest?.(sessionId, kind)
+    const address = newPageAddress(definition)
     this.place(sessionId, actions, {
       kind: definition.kind, contentId: address, title: definition.title(address),
     }, address, options, options.params)
@@ -548,6 +549,15 @@ export class SidebarRightController implements ISidebarRight {
         : placement.revealIfOpened === false ? undefined : findContentTab(layout, claim.contentId, claim.kind)
     if (replaced === undefined || replaced.id === revealed) { commit(); return }
     this.removeAfterCleanup(sessionId, replaced, commit)
+  }
+
+  /**
+   * Whether a tab type is registered for a kind.
+   * @param kind - tab kind.
+   * @returns whether `openTab` can name it.
+   */
+  knows(kind: string): boolean {
+    return this.tabs.get(kind) !== undefined
   }
 
   /**
@@ -635,6 +645,66 @@ export class SidebarRightController implements ISidebarRight {
   }
 
   /**
+   * Open a tool from the add menu or its key. The tool replaces the pane's New tab page when that page is selected.
+   * A split opens the tool in the other pane or a new one, and moves a page the pane already shows there.
+   * @param kind - the page type's kind.
+   * @param split - whether to open beside the pane instead of in it.
+   * @param paneId - the pane the request came from; absent means the active docked pane.
+   */
+  openTool(kind: string, split: boolean, paneId?: PaneId): void {
+    const { sessionId, actions } = this.require()
+    const requested = this.tabs.get(kind)
+    // A kind whose empty request another type answers is announced to that type by the open itself.
+    if (requested?.blankPageKind === undefined) requested?.onRequest?.(sessionId, kind)
+    const layout = this.mountedSurface()?.layout
+    if (layout === undefined) { this.openTab(kind); return }
+    const from = paneId ?? activeDockPaneId(layout)
+    const other = split ? dockPaneIds(layout).find(id => id !== from) : undefined
+    const target = other ?? from
+    const { tabs, activeTabId } = getPane(layout, target)
+    const newPane = split && other === undefined
+    const shown = newPane && tabs.length > 1 && this.hasRoomToSplit(sessionId, layout, target)
+      ? findPaneContentTab(layout, target, pageAddress(kind), kind) : undefined
+    if (shown !== undefined) {
+      actions.dropTab(sessionId, shown, target, 'right')
+      return
+    }
+    const guide = findPaneContentTab(layout, target, pageAddress(GUIDE_KIND), GUIDE_KIND)
+    this.openTab(kind, {
+      paneId: target,
+      ...newPane ? { preferNewPane: true } : {},
+      ...kind !== GUIDE_KIND && !newPane && guide !== undefined && activeTabId === guide ? { replaceTab: guide } : {},
+    })
+  }
+
+  /**
+   * Run {@link openTool} for a keyboard command and move focus into the pane that shows the tool.
+   * @param kind - the page type's kind.
+   * @param split - whether to open beside the active pane.
+   */
+  openToolWithFocus(kind: string, split: boolean): void {
+    this.host.openWithFocus(this.require().sessionId, () => {
+      this.openTool(kind, split)
+      return this.mountedSurface()?.layout.activePaneId
+    })
+  }
+
+  /**
+   * Resolve a shortcut command that opens one page kind in the pane the command targets.
+   * @param kind - registered page kind to open.
+   * @param element - live command input target.
+   * @param blockedReason - localized refusal, read only when no Session surface is on screen.
+   * @returns a handled resolution opening the page, or a blocked one.
+   */
+  resolveTabShortcut(
+    kind: string, element: ShortcutContext['target'], blockedReason: () => string,
+  ): ReturnType<ShortcutCommand['resolve']> {
+    const target = this.commandTarget(element)
+    if (target === undefined) return { status: 'blocked', reason: blockedReason() }
+    return { status: 'handled', run: () => { this.openTabFromTarget(kind, target) } }
+  }
+
+  /**
    * Open from a captured pane using the guide's replacement and floating placement rules.
    * @param kind - registered page kind.
    * @param target - captured live pane and optional page.
@@ -667,21 +737,16 @@ export class SidebarRightController implements ISidebarRight {
   }
 
   /**
-   * Remove a captured page through its resource cleanup handler, or collapse the sole docked guide.
+   * Remove a captured page through its resource cleanup handler; the last docked page closes with the column.
    * Cleanup errors propagate and preserve the page.
    * @param target - page captured while resolving the command.
-   * @returns closed after removal or collapse, unavailable without a page, or stale after identity changes.
+   * @returns closed after removal, unavailable without a page, or stale after identity changes.
    */
   closeTarget(target: SidebarRightTarget): 'closed' | 'unavailable' | 'stale' {
     if (!this.isTargetCurrent(target)) return 'stale'
-    const surface = this.mountedSurface()
-    if (surface === undefined || target.tabId === undefined) return 'unavailable'
+    if (this.mountedSurface() === undefined || target.tabId === undefined) return 'unavailable'
     const tabId = target.tabId
-    const { sessionId, actions } = this.require()
-    this.host.closeWithFocus(sessionId, target.paneId, () => {
-      if (canCloseTab(surface, tabId)) this.close(tabId)
-      else actions.setExpanded(sessionId, false)
-    })
+    this.host.closeWithFocus(this.require().sessionId, target.paneId, () => { this.close(tabId) })
     return 'closed'
   }
 
@@ -726,10 +791,7 @@ export class SidebarRightController implements ISidebarRight {
   toggleFullscreen(target: SidebarRightTarget): void {
     if (!this.isTargetCurrent(target) || target.host === 'float' || !this.isExpanded()) return
     const { sessionId, actions } = this.require()
-    const autoFullscreen = this.host.autoFullscreen()
-    const fullscreen = autoFullscreen || this.mountedSurface()?.layout.mode === 'fullscreen'
-    if (fullscreen && autoFullscreen) actions.setExpanded(sessionId, false)
-    actions.setMode(sessionId, fullscreen ? 'push' : 'fullscreen')
+    actions.setMode(sessionId, this.mountedSurface()?.layout.mode === 'fullscreen' ? 'push' : 'fullscreen')
   }
 
   /**
@@ -744,7 +806,7 @@ export class SidebarRightController implements ISidebarRight {
     const target = paneId ?? activeDockPaneId(layout)
     const node = layout.nodes[target]
     if (node === undefined || node.kind !== 'pane' || node.host !== 'dock') return undefined
-    if (!canSplit(layout) || dockPaneIds(layout).length >= 2 || !this.canSplitPane(sessionId, target)) return undefined
+    if (!this.hasRoomToSplit(sessionId, layout, target)) return undefined
     let created: PaneId | undefined
     this.host.openWithFocus(sessionId, () => {
       actions.splitPane(sessionId, target, (id) => { created = id })
@@ -812,6 +874,11 @@ export class SidebarRightController implements ISidebarRight {
   /** The on-screen Session's surface; see {@link SidebarRightController.screen}. */
   private mountedSurface(): SurfaceState | undefined {
     return this.screen()?.surface
+  }
+
+  /** Whether the pane budget and the measured width both allow one more docked pane. */
+  private hasRoomToSplit(sessionId: SessionId, layout: SurfaceState['layout'], paneId: PaneId): boolean {
+    return canSplit(layout) && dockPaneIds(layout).length < 2 && this.canSplitPane(sessionId, paneId)
   }
 
   /** Whether a Session's docked pane has room for two working halves, as its seat last measured; unmeasured panes do. */

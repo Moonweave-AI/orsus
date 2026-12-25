@@ -1,5 +1,4 @@
 /** Explicitly authorized selected-followed-channel cache reads, independently of Saved Stories and direct channel grants. */
-import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -10,6 +9,7 @@ import { AppleNewsCacheError, AppleNewsCachedChannelAccount, appleNewsChannelId,
   type AppleNewsCachedChannelProvider, type AppleNewsCacheSystem, type AppleNewsChannelId } from './apple-news-cache-provider.ts'
 import type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
 import type { AppleNewsNativeCredentialStore, AppleNewsNativeLimits } from './apple-news-native-provider.ts'
+import { decodeAppleNewsStore } from './apple-news-native-tool.ts'
 import type { ParsedFeedItem } from './types.ts'
 
 /** Same selected-channel operations, with a separate grant and native following-membership checks. */
@@ -93,21 +93,7 @@ export async function decodeAppleNewsFollowingStore(bytes: Uint8Array, limits: A
   signal: AbortSignal): Promise<readonly AppleNewsChannelId[]> {
   if (process.platform !== 'darwin') throw new AppleNewsCacheError('unsupported')
   if (bytes.byteLength > limits.maxBytes) throw new AppleNewsCacheError('invalid-store')
-  return new Promise((resolve, reject) => {
-    let error: unknown
-    let output = ''
-    const child = execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', followingDecoder], {
-      cwd: '/', env: { LANG: 'C' }, maxBuffer: limits.maxBytes, encoding: 'utf8', killSignal: 'SIGKILL',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(limits.timeoutMs)]),
-    }, (caught, stdout) => { error = caught; output = stdout })
-    child.stdin?.on('error', (caught) => { error = caught })
-    child.stdin?.end(bytes)
-    child.once('close', () => {
-      if (error) { reject(new AppleNewsCacheError('invalid-store', { cause: error })); return }
-      try { const value: unknown = JSON.parse(output); resolve(parseAppleNewsFollowingMembership(value)) }
-      catch (caught) { reject(new AppleNewsCacheError('invalid-store', { cause: caught })) }
-    })
-  })
+  return decodeAppleNewsStore(followingDecoder, bytes, limits, signal, parseAppleNewsFollowingMembership)
 }
 
 /** Create fixed-file read-only local subscription operations without opening any user's News files.

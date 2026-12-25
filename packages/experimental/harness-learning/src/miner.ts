@@ -26,6 +26,7 @@ import type {
   MinedToolCallSummary,
   NegativeFeedbackRecord,
   NegativeFeedbackSource,
+  SourceTraceRef,
   WatchdogIncidentSource,
 } from './types.ts'
 
@@ -253,13 +254,25 @@ function incidentFromWatchdog(incident: WatchdogIncident): MinedIncident {
   }
 }
 
-function compareIncidents(a: MinedIncident, b: MinedIncident): number {
-  if (a.sourceRef.sessionId !== b.sourceRef.sessionId) {
-    return a.sourceRef.sessionId < b.sourceRef.sessionId ? -1 : 1
+/**
+ * Order two trace references by Session id, then by their first event sequence number.
+ * @param a - first reference.
+ * @param b - second reference.
+ * @returns a negative number when `a` comes first, a positive number when `b` comes first, and 0 for the same position;
+ *   a reference without events counts as sequence number `Number.MAX_SAFE_INTEGER`.
+ */
+export function compareSourceTraceRefs(a: SourceTraceRef, b: SourceTraceRef): number {
+  if (a.sessionId !== b.sessionId) {
+    return a.sessionId < b.sessionId ? -1 : 1
   }
-  const aSeq = a.sourceRef.eventSeqs[0] ?? Number.MAX_SAFE_INTEGER
-  const bSeq = b.sourceRef.eventSeqs[0] ?? Number.MAX_SAFE_INTEGER
-  if (aSeq !== bSeq) return aSeq - bSeq
+  const aSeq = a.eventSeqs[0] ?? Number.MAX_SAFE_INTEGER
+  const bSeq = b.eventSeqs[0] ?? Number.MAX_SAFE_INTEGER
+  return aSeq - bSeq
+}
+
+function compareIncidents(a: MinedIncident, b: MinedIncident): number {
+  const byTrace = compareSourceTraceRefs(a.sourceRef, b.sourceRef)
+  if (byTrace !== 0) return byTrace
   if (a.category !== b.category) return a.category < b.category ? -1 : 1
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }

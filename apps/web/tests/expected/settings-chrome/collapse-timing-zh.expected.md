@@ -1,3 +1,3 @@
 - menu:
-  - menuitem "回答结束后"
-  - menuitem "下次有新消息时"
+  - menuitemradio "回答结束后" [checked]
+  - menuitemradio "下次有新消息时"

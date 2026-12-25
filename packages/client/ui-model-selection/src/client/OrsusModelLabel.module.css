@@ -2,6 +2,19 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  /* A width-capped trigger truncates the name and keeps the badge whole. */
+  max-width: 100%;
   vertical-align: baseline;
   white-space: nowrap;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  flex: none;
 }

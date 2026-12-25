@@ -5,37 +5,10 @@
  */
 
 import z from '@moonweaveai/schemastery'
-import type { ResolvedScreenBarConfig, ScreenBarConfigInput, SpeechSampleRate } from './types.ts'
+import type { ResolvedScreenBarConfig, ScreenBarConfigInput } from './types.ts'
 
 /** Validated configuration object accepted by Cordis loader entries for this package. */
-export interface ScreenBarPluginConfig {
-  /** Milliseconds an unchanged partial transcript must remain stable before speculative task start. */
-  readonly speculativeStableMs: number
-  /** Minimum character count required before speculative task start triggers. */
-  readonly speculativeMinChars: number
-  /** Maximum RMS audio energy level allowed during the stable partial window before speculative start. */
-  readonly speculativeEnergyCeiling: number
-  /** Target refresh rate in frames per second for the live voice waveform indicator. */
-  readonly waveformFps: number
-  /** Countdown duration in milliseconds before a human-takeover pause automatically resumes. */
-  readonly pauseResumeMs: number
-  /** Window in milliseconds for detecting a double-Escape stop or draft-clear chord. */
-  readonly stopChordMs: number
-  /** Hold threshold in milliseconds distinguishing push-to-talk from toggle on the dictation shortcut. */
-  readonly pushToTalkHoldMs: number
-  /** Duration in milliseconds that a mid-run voice steering echo remains visible in the bar. */
-  readonly heardEchoMs: number
-  /** Polling interval in milliseconds for refreshing OS permission statuses while the first-use sheet is visible. */
-  readonly permissionsPollMs: number
-  /** PCM input sample rate in Hertz encoded into `OAF1` voice frames. */
-  readonly audioSampleRate: SpeechSampleRate
-  /** Duration in milliseconds of each PCM frame sent over the voice channel. */
-  readonly audioFrameMs: number
-  /** Fallback agent display name shown in the floating bar when no active agent name is bound. */
-  readonly defaultAgentName: string
-  /** Most characters of each live task or thought text sent to the bar and the Orsus window. */
-  readonly liveTextMaxChars: number
-}
+export type ScreenBarPluginConfig = ResolvedScreenBarConfig
 
 /** Default configuration values matching design budgets and voice endpointing specs. */
 export const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
@@ -69,6 +42,7 @@ export const Config: z<ScreenBarPluginConfig> = z.object({
   audioFrameMs: z.number().min(10).max(100).default(DEFAULT_SCREEN_BAR_CONFIG.audioFrameMs),
   defaultAgentName: z.string().min(1).default(DEFAULT_SCREEN_BAR_CONFIG.defaultAgentName),
   liveTextMaxChars: z.natural().min(40).max(2000).default(DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars),
+  speechProviderId: z.string().min(1).required(false),
 })
 
 const VALID_SAMPLE_RATES = new Set<number>([16000, 24000, 48000])
@@ -94,6 +68,13 @@ export function resolveScreenBarConfig(input: ScreenBarConfigInput = {}): Resolv
   const defaultAgentName = (input.defaultAgentName ?? DEFAULT_SCREEN_BAR_CONFIG.defaultAgentName).trim()
   if (defaultAgentName.length === 0) {
     throw new Error('client-ui-screen-bar config: defaultAgentName must not be empty')
+  }
+  let speechProviderId: string | undefined
+  if (input.speechProviderId !== undefined) {
+    speechProviderId = input.speechProviderId.trim()
+    if (speechProviderId.length === 0) {
+      throw new Error('client-ui-screen-bar config: speechProviderId must not be empty')
+    }
   }
   return {
     speculativeStableMs: assertRange(
@@ -164,5 +145,6 @@ export function resolveScreenBarConfig(input: ScreenBarConfigInput = {}): Resolv
       2000,
       'liveTextMaxChars',
     )),
+    ...(speechProviderId === undefined ? {} : { speechProviderId }),
   }
 }

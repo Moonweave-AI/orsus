@@ -20,19 +20,21 @@ function bindSnapshot<State>(store: ObservableSnapshot<State>) {
   }
 }
 
-function bench(feedbackAvailable = false, merged = false) {
+function bench(feedbackAvailable = false, merged = false, overlay = false) {
   const controller = new SessionLogDownloadController(async () => new Response('zip'), vi.fn())
   const request = vi.fn((sessionId: SessionId) => controller.download(sessionId))
   const dismiss = vi.fn((sessionId: SessionId) => { controller.dismiss(sessionId) })
   const openFeedback = vi.fn()
   const feedback = createSnapshotStore(feedbackAvailable)
   const mergedInMenu = createSnapshotStore(merged)
+  const overlayMounted = createSnapshotStore(overlay)
   const useSessionLogDownload = bindSnapshot(controller.store)
   const props = {
     sessionId: SID,
     useSessionLogDownload,
     useFeedbackAvailable: bindSnapshot(feedback),
     useMergedInMenu: bindSnapshot(mergedInMenu),
+    useOverlayMounted: bindSnapshot(overlayMounted),
     openFeedback,
     request,
     dismiss,
@@ -101,6 +103,16 @@ describe('Session export Header action', () => {
     expect(b.request).not.toHaveBeenCalled()
   })
 
+  it('leaves the dialog to the application-wide overlay while that is mounted', async () => {
+    const own = bench(false, true)
+    await act(async () => { await own.controller.download(SID) })
+    expect(own.view.getByRole('dialog')).toBeTruthy()
+    own.view.unmount()
+    const shared = bench(false, true, true)
+    await act(async () => { await shared.controller.download(SID) })
+    expect(shared.view.queryByRole('dialog')).toBeNull()
+  })
+
   it('disables the download row while either entry path downloads this Session', async () => {
     const b = bench(true)
     let release!: (response: Response) => void
@@ -112,6 +124,7 @@ describe('Session export Header action', () => {
       useSessionLogDownload,
       useFeedbackAvailable: bindSnapshot(b.feedback),
       useMergedInMenu: bindSnapshot(b.mergedInMenu),
+      useOverlayMounted: bindSnapshot(createSnapshotStore(false)),
       openFeedback: b.openFeedback,
       request: (sessionId: SessionId) => controller.download(sessionId),
       dismiss: (sessionId: SessionId) => { controller.dismiss(sessionId) },

@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings/README.md
 /:
-  en: a68df653048eed14
-  zh: 2b117acaec0165a8
+  en: 3817a1eb07f2f48e
+  zh: 9683e0a74f3f3f59
 /moonweaveai-orsus-client-ui-settings:
-  en: 537a042b9dc1725f
-  zh: ef29c9684a97bc39
+  en: 0c0559d1e48d89e1
+  zh: 5a7c81c3beb9780f
 /moonweaveai-orsus-client-ui-settings/summary:
   en: 0404ff8b4ec867e0
   zh: 9c3f03dfd1306cc9
@@ -18,8 +18,8 @@
   en: 2417d8409aad6ca7
   zh: 449eee623a2f334b
 /moonweaveai-orsus-client-ui-settings/use-this-package/configuration-forms:
-  en: c2b31046779bab9e
-  zh: ce183f67e63114b3
+  en: 3d48516866946422
+  zh: c12d91c35a38133f
 /moonweaveai-orsus-client-ui-settings/use-this-package/following-served-namespaces:
   en: 2edd420502bebce1
   zh: 6624abe01110c012
@@ -42,8 +42,8 @@
   en: 34872bda24dc50c6
   zh: dcccef423906c408
 /moonweaveai-orsus-client-ui-settings/further-exploration:
-  en: 4fc539c1790bdf31
-  zh: 0896edd9963773d7
+  en: be3f54db9724c20d
+  zh: c08be780194f1dc4
 /moonweaveai-orsus-client-ui-settings/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a

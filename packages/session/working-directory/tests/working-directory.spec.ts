@@ -13,7 +13,7 @@ import { renderContextSnapshot, renderPrompt } from '@moonweaveai/orsus-system-p
 import * as WorkingDirectoryTool from '@moonweaveai/orsus-tool-working-directory'
 
 async function fixture(config?: (root: string) => WorkingDirectoryConfig) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-working-directory-')))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orsus-working-directory-')))
   const ctx = new Context()
   try {
     await mountAgentLoopTestDependencies(ctx, { systemPrompt: { includeRuntimeContext: false } })

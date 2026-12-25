@@ -97,6 +97,12 @@ export interface DockerSpec {
   readonly apiVersion: string
   /** Prefix of container, network, and volume names and the `orsus.prefix` label. */
   readonly namePrefix: string
+  /** Private IPv4 range in CIDR notation that the subnets of the internal networks are taken from. */
+  readonly networkSubnetRange: string
+  /** Prefix length of each internal network's subnet, from the range's own to 29. */
+  readonly networkSubnetPrefix: number
+  /** Subnets requested for one network before an Engine that keeps refusing them as overlapping ends the creation. */
+  readonly networkSubnetAttempts: number
   /** How helper data streams reach the Host: Unix sockets in a bind-mounted directory, or not at all. */
   readonly dataStreams: DataStreams
   /** Absolute Host directory holding one owner-only helper socket directory per environment; unused when `dataStreams` is `admin-only`. */
@@ -461,6 +467,12 @@ export interface ContainerRuntimeService {
    * @returns ordered {@link ContainerSizePresetMetadata} list.
    */
   getSizePresets(): readonly ContainerSizePresetMetadata[]
+  /**
+   * Choose the registry that missing images are pulled from. Images stay pinned by digest, so a mirror cannot change their content.
+   * @param mirror - registry host with optional port and path, written with or without `https://`; blank pulls from each image's own registry.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the value is not a registry address.
+   */
+  useRegistryMirror(mirror: string): void
 }
 
 /** Output of a command run inside a container. */

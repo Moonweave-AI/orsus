@@ -8,9 +8,12 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/proactive/AgentPresencePanel
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconGlobeOutlineRegular,
+  IconMonitorOutlineRegular, Tabs, conceptIcons, kit,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeKey } from '../home/locales.ts'
@@ -24,6 +27,7 @@ import type {
   ProactiveSnapshot,
 } from './types.ts'
 import css from './AgentPresencePanel.module.css'
+import { FALLBACK_SNAPSHOT, closing, useTriggerPopover } from './popover.ts'
 
 /** Global symbol key used by Comms 1:1 Agent DM `Details.tsx` to embed the live {@link AgentPresencePanel}. */
 export const AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL: symbol = Symbol.for('orsus.agentPresencePanel')
@@ -42,8 +46,23 @@ export type AgentPresenceBridgeRenderer = (params: AgentPresenceBridgeParams) =>
 /** Launchable surface inside the Agent's Cloud Computer quick-launch app dock. */
 export type AgentComputerSurface = 'browser' | 'desktop' | 'terminal' | 'files'
 
+/** Navigation an agent's row can offer; each is absent when the composition cannot perform it. */
+export interface AgentNavigation {
+  /** Open the Agent's 1:1 DM conversation. */
+  readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
+  /** Start a collaborative group conversation with this Agent. */
+  readonly onStartCollab?: ((agent: ProactiveAgentPresence) => void) | undefined
+  /** Open or focus the Agent's live browser / environment split-pane (Img 45). */
+  readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
+  /** Open a specific Cloud Computer surface (`browser`, `desktop`, `terminal`, `files`, or `snapshot`). */
+  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) =>
+    void | HomeOutcome | Promise<void | HomeOutcome>) | undefined
+  /** Open a deliverable file or Space page. */
+  readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
+}
+
 /** Props of {@link AgentPresencePanel}. */
-export interface AgentPresencePanelProps {
+export interface AgentPresencePanelProps extends AgentNavigation {
   readonly t: HomeTranslate
   readonly snapshot: ProactiveSnapshot
   /** Optional locked agent id (for example when embedded inside Comms 1:1 Agent DM Details). */
@@ -54,19 +73,8 @@ export interface AgentPresencePanelProps {
   readonly dmChannelId?: string | undefined
   /** Run a proactive workspace action (such as `ensureAgentSession`). */
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
-  /** Open the Agent's 1:1 DM conversation. */
-  readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
-  /** Start a collaborative group conversation with this Agent. */
-  readonly onStartCollab?: ((agent: ProactiveAgentPresence) => void) | undefined
-  /** Open or focus the Agent's live browser / environment split-pane (Img 45). */
-  readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
-  /** Open a specific Cloud Computer surface (`browser`, `desktop`, `terminal`, `files`, or `snapshot`). */
-  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) =>
-    void | HomeOutcome | Promise<void | HomeOutcome>) | undefined
   /** Close the containing popover after the current Agent's device opens successfully. */
   readonly onOpened?: (() => void) | undefined
-  /** Open a deliverable file or Space page. */
-  readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
   /** Optional embedded styling mode (removes floating drawer chrome when rendered inside Details). */
   readonly embedded?: boolean | undefined
   /** Optional positioning style for portalled drawer mode. */
@@ -74,14 +82,8 @@ export interface AgentPresencePanelProps {
 }
 
 /** Services injected into the `sidebar.right.chrome.leading` Agent Presence `[⊶]` trigger. */
-export interface AgentPresenceTriggerInjected {
+export interface AgentPresenceTriggerInjected extends AgentNavigation {
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
-  readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onStartCollab?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) =>
-    void | HomeOutcome | Promise<void | HomeOutcome>) | undefined
-  readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
 }
 
 /** Props of {@link AgentPresenceTrigger}. */
@@ -90,44 +92,7 @@ export interface AgentPresenceTriggerProps extends AgentPresenceTriggerInjected 
   readonly useProactive: SnapshotSelectorHook<ProactiveView>
 }
 
-interface PopoverAnchor {
-  readonly top: number
-  readonly right: number
-  readonly maxHeight: number
-}
-
 const DEFAULT_VISIBLE_DELIVERABLES = 4
-
-const FALLBACK_SNAPSHOT: ProactiveSnapshot = {
-  now: 0,
-  phase: 'idle',
-  paused: false,
-  presence: {
-    state: 'unknown',
-    idleSeconds: 0,
-    windowVisible: true,
-    windowFocused: true,
-    typing: false,
-    withinActiveHours: true,
-    environmentBusy: false,
-    busyReasons: [],
-    canInterrupt: true,
-    gateReason: 'ready',
-    idleOnly: false,
-  },
-  silentTickCount: 0,
-  foldedTicks: [],
-  digests: [],
-  thoughts: [],
-  dreamStatus: { dreaming: false, totalCycles: 0, unconsumedNotes: 0 },
-  dreamNotes: [],
-  asyncTasks: [],
-  environments: [],
-  circuitBreakers: [],
-  agents: [],
-  devices: [],
-  deliverables: [],
-}
 
 function relativeTime(t: HomeTranslate, at: number, now: number): string {
   const diffMin = Math.max(0, Math.floor((now - at) / 60_000))
@@ -138,72 +103,17 @@ function relativeTime(t: HomeTranslate, at: number, now: number): string {
   return t('ago.days', { count: Math.floor(diffHours / 24) })
 }
 
-function measureAnchor(trigger: HTMLElement | null): PopoverAnchor {
-  const viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth
-  const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
-  if (trigger === null) {
-    return { top: 48, right: 12, maxHeight: Math.max(260, viewportHeight - 64) }
-  }
-  const rect = trigger.getBoundingClientRect()
-  const top = Math.min(Math.max(12, Math.round(rect.bottom + 8)), Math.max(12, viewportHeight - 180))
-  const right = Math.max(12, Math.round(viewportWidth - rect.right))
-  return { top, right, maxHeight: Math.max(240, viewportHeight - top - 16) }
-}
-
 /** Crisp 16x16 `[⊶]` Agent Presence & Devices chrome glyph. */
 export function AgentPresenceGlyph(): ReactNode {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="4.2" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.4" />
-      <circle cx="11.8" cy="4.2" r="2" stroke="currentColor" strokeWidth="1.4" />
-      <circle cx="11.8" cy="11.8" r="2" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M6.2 7.1L9.9 5.1M6.2 8.9L9.9 10.9" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function GlobeGlyph(): ReactNode {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.35" />
-      <ellipse cx="8" cy="8" rx="2.8" ry="6" stroke="currentColor" strokeWidth="1.25" />
-      <path d="M2.4 8H13.6" stroke="currentColor" strokeWidth="1.25" />
-    </svg>
-  )
-}
-
-function DesktopGlyph(): ReactNode {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="2.6" width="12" height="8.2" rx="1.6" stroke="currentColor" strokeWidth="1.35" />
-      <path d="M5.4 13.4H10.6M8 10.8V13.4" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function TerminalGlyph(): ReactNode {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.35" />
-      <path d="M4.8 6.5L7 8.2L4.8 9.9M8.4 9.9H11.2" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function FolderGlyph(): ReactNode {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M2.2 4.6C2.2 3.8 2.8 3.2 3.6 3.2H6.4L7.7 4.7H12.4C13.2 4.7 13.8 5.3 13.8 6.1V11.4C13.8 12.2 13.2 12.8 12.4 12.8H3.6C2.8 12.8 2.2 12.2 2.2 11.4V4.6Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
-    </svg>
-  )
+  return <conceptIcons.cluster size={16} />
 }
 
 function DockSurfaceGlyph({ surface }: { readonly surface: AgentComputerSurface }): ReactNode {
   switch (surface) {
-    case 'browser': return <GlobeGlyph />
-    case 'desktop': return <DesktopGlyph />
-    case 'terminal': return <TerminalGlyph />
-    case 'files': return <FolderGlyph />
+    case 'browser': return <IconGlobeOutlineRegular size={14} />
+    case 'desktop': return <IconMonitorOutlineRegular size={14} />
+    case 'terminal': return <conceptIcons.terminal size={14} />
+    case 'files': return <conceptIcons.folder size={14} />
   }
 }
 
@@ -212,45 +122,8 @@ function FileGlyph({ kind }: { readonly kind: ProactiveDeliverableEntry['kind'] 
   return <span className={css.fileBadge} data-kind={kind}>{label}</span>
 }
 
-function ChevronRightGlyph(): ReactNode {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M6.2 4.2L10 8L6.2 11.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
 function ChevronDownGlyph({ flipped }: { readonly flipped?: boolean }): ReactNode {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      style={flipped ? { transform: 'rotate(180deg)' } : undefined}
-    >
-      <path d="M4.2 6.2L8 10L11.8 6.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function MessageGlyph(): ReactNode {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M2.6 4.4C2.6 3.5 3.3 2.8 4.2 2.8H11.8C12.7 2.8 13.4 3.5 13.4 4.4V9.8C13.4 10.7 12.7 11.4 11.8 11.4H6.5L3.4 13.6V11.4H4.2C3.3 11.4 2.6 10.7 2.6 9.8V4.4Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function CollabGlyph(): ReactNode {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="4.3" r="1.9" stroke="currentColor" strokeWidth="1.35" />
-      <circle cx="4.2" cy="11.3" r="1.9" stroke="currentColor" strokeWidth="1.35" />
-      <circle cx="11.8" cy="11.3" r="1.9" stroke="currentColor" strokeWidth="1.35" />
-    </svg>
-  )
+  return flipped === true ? <IconChevronUpOutlineRegular size={14} /> : <IconChevronDownOutlineRegular size={14} />
 }
 
 /**
@@ -313,8 +186,7 @@ export function AgentPresencePanel({
 
   const agentDeliverables = useMemo(() => {
     const all = snapshot.deliverables ?? []
-    const matched = all.filter(item => item.agentId === undefined || item.agentId === activeAgent.id)
-    return matched.length > 0 ? matched : all
+    return all.filter(item => item.agentId === undefined || item.agentId === activeAgent.id)
   }, [activeAgent.id, snapshot.deliverables])
   const visibleDeliverables = deliverablesExpanded
     ? agentDeliverables
@@ -328,15 +200,16 @@ export function AgentPresencePanel({
       : t('proactive.agentDrawer.standby')
 
   const containerDevice = devices.find(device => device.kind === 'container')
-  const sshDevice = devices.find(device => device.kind === 'ssh' && device.online)
+  const agentSshDevice = devices.find(device => device.kind === 'ssh' && device.allowedByAgent[activeAgent.id] === true)
   const effectiveContainerState = activeAgent.containerState
     ?? containerDevice?.powerState
     ?? (containerDevice === undefined ? 'unavailable' : containerDevice.online ? 'running' : 'suspended')
-  const executionSurfaceKind: ProactiveDeviceEntry['kind'] = effectiveContainerState !== 'unavailable'
-    ? 'container'
-    : sshDevice !== undefined
-      ? 'ssh'
-      : 'host'
+  const executionSurfaceKind: ProactiveDeviceEntry['kind'] = activeAgent.executionSurface
+    ?? (effectiveContainerState !== 'unavailable'
+      ? 'container'
+      : agentSshDevice !== undefined && agentSshDevice.online
+        ? 'ssh'
+        : 'host')
   const executionSurfaceLabel = executionSurfaceKind === 'container'
     ? t('proactive.agentDrawer.computer.surfaceContainer')
     : executionSurfaceKind === 'ssh'
@@ -348,9 +221,15 @@ export function AgentPresencePanel({
   )
   const activeEnvironment = snapshot.environments.find(env =>
     env.sessionId === activeAgent.residentSessionId || env.sessionId === activeAgent.browserSessionId)
-  const computerStatus: 'running' | 'provisioning' | 'standby' = launching || effectiveContainerState === 'provisioning'
+  const surfaceProvisioning = executionSurfaceKind === 'ssh'
+    ? agentSshDevice?.powerState === 'provisioning'
+    : effectiveContainerState === 'provisioning'
+  const surfaceRunning = executionSurfaceKind === 'ssh'
+    ? agentSshDevice?.online === true
+    : effectiveContainerState === 'running'
+  const computerStatus: 'running' | 'provisioning' | 'standby' = launching || surfaceProvisioning
     ? 'provisioning'
-    : effectiveContainerState === 'running' || activeEnvironment !== undefined
+    : surfaceRunning || activeEnvironment !== undefined
       ? 'running'
       : 'standby'
   const computerSubtitle = activeAgentTasks[0]?.title
@@ -406,21 +285,8 @@ export function AgentPresencePanel({
       style={style}
     >
       {agentId === undefined && agents.length > 1 && (
-        <div className={css.agentSwitcher} role="tablist" aria-label={t('proactive.agentDrawer.title')}>
-          {agents.map(entry => (
-            <button
-              key={entry.id}
-              type="button"
-              role="tab"
-              aria-selected={entry.id === activeAgent.id}
-              className={css.agentTab}
-              data-selected={entry.id === activeAgent.id ? 'true' : undefined}
-              onClick={() => { setSelectedId(entry.id) }}
-            >
-              {entry.name}
-            </button>
-          ))}
-        </div>
+        <Tabs variant="line" className={css.agentSwitcher} ariaLabel={t('proactive.agentDrawer.title')} value={activeAgent.id}
+          onChange={setSelectedId} tabs={agents.map(entry => ({ id: entry.id, label: entry.name }))} />
       )}
 
       <div className={css.scroll}>
@@ -446,28 +312,22 @@ export function AgentPresencePanel({
         </header>
 
         <div className={css.pillRow}>
-          <button
-            type="button"
-            className={css.pillButton}
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => { onOpenDm?.(activeAgent) }}
           >
-            <MessageGlyph />
+            <conceptIcons.message size={14} />
             <span>{t('proactive.agentDrawer.sendMessage')}</span>
-          </button>
-          <button
-            type="button"
-            className={css.pillButton}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => { onStartCollab?.(activeAgent) }}
           >
-            <CollabGlyph />
+            <conceptIcons.team size={14} />
             <span>{t('proactive.agentDrawer.collaborate')}</span>
-          </button>
-          {activeAgent.channels.map(channel => (
-            <span key={channel.id} className={css.channelPill} data-connected={channel.connected ? 'true' : undefined}>
-              <span className={css.channelDot} aria-hidden="true" />
-              <span>{channel.label}</span>
-            </span>
-          ))}
+          </Button>
         </div>
 
         <section
@@ -477,7 +337,7 @@ export function AgentPresencePanel({
         >
           <div className={css.computerHeader}>
             <span className={css.computerTitleRow}>
-              <span className={css.browserIcon}><DesktopGlyph /></span>
+              <span className={css.browserIcon}><IconMonitorOutlineRegular size={14} /></span>
               <span className={css.computerTitle}>
                 {t('proactive.agentDrawer.cloudComputer', { name: activeAgent.name })}
               </span>
@@ -521,7 +381,7 @@ export function AgentPresencePanel({
               <span className={css.pipSubtitle}>{computerSubtitle}</span>
               <span className={css.pipOpenCue}>
                 <span>{primaryCtaLabel}</span>
-                <ChevronRightGlyph />
+                <IconChevronRightOutlineRegular size={14} />
               </span>
             </span>
           </button>
@@ -569,13 +429,14 @@ export function AgentPresencePanel({
               >
                 <FileGlyph kind={item.kind} />
                 <span className={css.outputTitle}>{item.title}</span>
-                <span className={css.rowChevron}><ChevronRightGlyph /></span>
+                <span className={css.rowChevron}><IconChevronRightOutlineRegular size={14} /></span>
               </button>
             ))}
           </div>
           {agentDeliverables.length > DEFAULT_VISIBLE_DELIVERABLES && (
-            <button
-              type="button"
+            <Button
+              size="xs"
+              variant="ghost"
               className={css.expandBtn}
               onClick={() => { setDeliverablesExpanded(prev => !prev) }}
             >
@@ -583,7 +444,7 @@ export function AgentPresencePanel({
               <span>
                 {t(deliverablesExpanded ? 'proactive.agentDrawer.collapseDevices' : 'proactive.agentDrawer.showMore')}
               </span>
-            </button>
+            </Button>
           )}
         </section>
       </div>
@@ -608,41 +469,7 @@ export function AgentPresenceTrigger({
   onOpenDeliverable,
 }: AgentPresenceTriggerProps): ReactNode {
   const view = useProactive(current => current)
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const popoverHostRef = useRef<HTMLDivElement | null>(null)
-  const [anchor, setAnchor] = useState<PopoverAnchor>(() => measureAnchor(null))
-
-  useLayoutEffect(() => {
-    if (!open) return undefined
-    const update = (): void => { setAnchor(measureAnchor(triggerRef.current)) }
-    update()
-    window.addEventListener('resize', update)
-    return () => { window.removeEventListener('resize', update) }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target
-      if (!(target instanceof Node)) return
-      if (triggerRef.current?.contains(target) === true) return
-      if (popoverHostRef.current?.contains(target) === true) return
-      setOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('pointerdown', onPointerDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('pointerdown', onPointerDown)
-    }
-  }, [open])
+  const { open, setOpen, anchor, triggerRef, popoverHostRef } = useTriggerPopover(240)
 
   const snapshot = view.status === 'ready' ? view.snapshot : FALLBACK_SNAPSHOT
 
@@ -654,21 +481,12 @@ export function AgentPresenceTrigger({
           snapshot={snapshot}
           run={run}
           style={{ top: anchor.top, right: anchor.right, maxHeight: anchor.maxHeight }}
-          onOpenDm={onOpenDm === undefined ? undefined : (agent) => {
-            setOpen(false)
-            onOpenDm(agent)
-          }}
-          onStartCollab={onStartCollab === undefined ? undefined : (agent) => {
-            setOpen(false)
-            onStartCollab(agent)
-          }}
+          onOpenDm={closing(() => { setOpen(false) }, onOpenDm)}
+          onStartCollab={closing(() => { setOpen(false) }, onStartCollab)}
           onOpenBrowser={onOpenBrowser}
           onOpenSurface={onOpenSurface}
           onOpened={() => { setOpen(false) }}
-          onOpenDeliverable={onOpenDeliverable === undefined ? undefined : (item) => {
-            setOpen(false)
-            onOpenDeliverable(item)
-          }}
+          onOpenDeliverable={closing(() => { setOpen(false) }, onOpenDeliverable)}
         />
       </div>,
       document.body,
@@ -677,9 +495,10 @@ export function AgentPresenceTrigger({
 
   return (
     <div className={css.triggerWrap}>
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        variant="ghost"
+        size="sm"
         className={css.chromeTrigger}
         data-active={open ? 'true' : undefined}
         data-agent-presence-trigger=""
@@ -689,7 +508,7 @@ export function AgentPresenceTrigger({
         onClick={() => { setOpen(prev => !prev) }}
       >
         <AgentPresenceGlyph />
-      </button>
+      </Button>
       {drawer}
     </div>
   )

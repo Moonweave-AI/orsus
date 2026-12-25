@@ -58,7 +58,7 @@ describe.skipIf(!enabled)('POSIX SSH runtime through the environment binding', (
       const { root: boundRoot, ...boundHello } = await bound.connection.ready
       const { root: directRoot, ...directHello } = await direct.ssh.ready
       expect(boundHello).toEqual(directHello)
-      const rootPrefix = '/tmp/dsh-ssh-'
+      const rootPrefix = '/tmp/orsus-ssh-'
       expect(boundRoot.startsWith(rootPrefix)).toBe(true)
       expect(directRoot.startsWith(rootPrefix)).toBe(true)
       expect(boundRoot).not.toBe(directRoot)

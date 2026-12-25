@@ -29,9 +29,21 @@ function mount(setup: (remote: FakeRemote) => void = () => {}, surface: 'browser
 const desktopOnly = { environment: { provider: 'docker', os: 'linux', surfaces: ['desktop'] }, takeover: null } as const
 
 describe('EnvironmentTab states', () => {
+  it('reads Done in the status row once the computer task finished', async () => {
+    const remote = new FakeRemote()
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    const props = {
+      model, useView: bindSnapshotSelector(model.state), t: makeTranslate(en), sessionId: SESSION,
+      createViewer: () => new Promise<never>(() => {}),
+      finishedTask: { subscribe: () => () => {}, getSnapshot: () => true },
+    } as EnvironmentTabProps
+    const view = render(<EnvironmentTab {...props} />)
+    await waitFor(() => { expect(view.getByText(en['control.done'])).toBeTruthy() })
+  })
+
   it('says it is loading, then shows the empty state for a Session without an environment', async () => {
     const { view } = mount(remote => remote.status.mockResolvedValue(ok({ environment: null, takeover: null })))
-    expect(view.getByRole('status').textContent).toContain(en.loading)
+    expect(view.getByRole('status', { name: en.loading })).toBeTruthy()
     await view.findByText(en['empty.title'])
     expect(view.getByText(en['empty.body'])).toBeTruthy()
     expect(view.queryByRole('button')).toBeNull()
@@ -133,6 +145,24 @@ describe('EnvironmentTab live view', () => {
     fireEvent.click(take)
     await view.findByText(en['control.human'])
     expect(remote.startTakeover).toHaveBeenCalledWith(SESSION, 'browser', VIEW, expect.any(AbortSignal))
+  })
+
+  it('offers Sign in, then the hand-back, when the agent stops at a page sign-in', async () => {
+    const { view, remote } = mount()
+    remote.returnTakeover.mockResolvedValue(ok(undefined))
+    remote.startTakeover.mockImplementation(() => {
+      const claimed = { ...takeoverOf(), signin: true as const }
+      remote.handle.emit({ type: 'takeover', takeover: claimed, controlling: true })
+      return Promise.resolve(ok(claimed))
+    })
+    await view.findByText(en['connection.connecting'])
+    const takeover = { ...takeoverOf(), signin: true as const, claimable: true as const }
+    act(() => { remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover, controlling: false }) })
+    const signIn = await view.findByRole('button', { name: en['signIn.begin'] })
+    expect(view.queryByRole('button', { name: en['action.return'] })).toBeNull()
+    fireEvent.click(signIn)
+    fireEvent.click(await view.findByRole('button', { name: en['signIn.finish'] }))
+    await waitFor(() => { expect(remote.returnTakeover).toHaveBeenCalledOnce() })
   })
 
   it('shows copy for each failed takeover', async () => {
@@ -252,18 +282,34 @@ describe('layout rules', () => {
     expect(css).not.toMatch(/\.toolbar \{[^}]*flex-wrap: wrap/u)
   })
 
-  it('uses accent-text instead of white accent-fg on cursor, badge, and tag surfaces', () => {
+  it('labels the pointer with the accent foreground on the accent fill and keeps tags on accent-text', () => {
     const overlaySource = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-environment-view/src/client/VirtualCursorOverlay.tsx'), 'utf8')
     expect(overlaySource).not.toContain('--dsw-accent-fg')
-    expect(css).toMatch(/\.cursorStatus \{[^}]*--dsw-accent-text/u)
+    expect(css).toMatch(/\.cursorBadge \{[^}]*background: var\(--dsw-accent\); color: var\(--dsw-accent-fg\)/u)
     expect(css).toMatch(/\.recordedStepTag \{[^}]*--dsw-accent-text/u)
-    expect(css).not.toMatch(/\.cursor(?:Highlight|TargetPill|Svg|Ripple|Badge|Status)[^}]*--dsw-accent-fg/u)
+    expect(css).not.toMatch(/\.cursor(?:Highlight|TargetPill|Svg|Ripple|Status)[^}]*--dsw-accent-fg/u)
   })
 
   it('takes every color from the theme tokens, so light and dark need no rules of their own', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/iu)
     expect(css).not.toMatch(/rgba?\(/u)
     expect(css).not.toContain('prefers-color-scheme')
-    expect(css).not.toMatch(/box-shadow: [^i]/u)
+    // A drop shadow is allowed only as a theme token.
+    expect(css).not.toMatch(/box-shadow: (?!inset |initial;|var\(--dsw-)/u)
+  })
+})
+
+describe('EnvironmentTab menu keys', () => {
+  it('keeps the menu open for the Escape that cancels an input-method composition', async () => {
+    const { view } = mount()
+    await view.findByText(en['connection.connecting'])
+    const trigger = view.container.querySelector('[data-environment-menu-trigger]')
+    if (trigger === null) throw new Error('the pane has no menu')
+    fireEvent.click(trigger)
+    fireEvent.keyDown(document, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 })
+    expect(view.container.querySelector('[data-environment-menu]')).not.toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(view.container.querySelector('[data-environment-menu]')).toBeNull()
   })
 })

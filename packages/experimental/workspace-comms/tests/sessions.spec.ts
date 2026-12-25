@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import { setup } from './harness.ts'
+import type { ActionDefinition } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { setup, type Host } from './harness.ts'
+
+/** Snapshot service that captures no file, for tests of the records; `checkpoint-restore.spec.ts` covers the files. */
+function recordOnlySnapshots(host: Host): void {
+  let next = 0
+  host.ctx.provide('sessionSnapshots' as never, {
+    capture: () => Promise.resolve({ ok: true, id: `snapshot-${++next}` }),
+    release: () => Promise.resolve({ ok: true }),
+    restore: () => Promise.resolve({ ok: true, backup: `snapshot-${++next}`, drifted: false }),
+  } as never)
+}
 
 describe('session and checkpoint kinds', () => {
   it('creates, renames, closes and reopens a session with inverses', async () => {
@@ -50,8 +61,9 @@ describe('session and checkpoint kinds', () => {
 
   it('creates, branches, deletes, reverts and reopens checkpoints', async () => {
     const host = await setup()
+    recordOnlySnapshots(host)
     const actor = host.human(host.owner)
-    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'Research' }) as { value: string }).value
+    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'Research', sessionId: 'sess-1' }) as { value: string }).value
     const first = await host.act(actor, 'createCheckpoint', { session, title: 'Before' })
     const cp = (first as { value: string }).value
     expect(host.domain.get('checkpoint', cp as never, actor)).toMatchObject({ session, title: 'Before', kind: 'checkpoint', status: 'open', by: host.owner })
@@ -75,8 +87,9 @@ describe('session and checkpoint kinds', () => {
 
   it('asks before an agent reverts a session', async () => {
     const host = await setup()
+    recordOnlySnapshots(host)
     const actor = host.human(host.owner)
-    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'Research' }) as { value: string }).value
+    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'Research', sessionId: 'sess-1' }) as { value: string }).value
     const cp = (await host.act(actor, 'createCheckpoint', { session }) as { value: string }).value
     const asked = await host.act(host.agent('scout'), 'requestRevert', { checkpoint: cp })
     expect(asked).toMatchObject({ ok: false, status: 'pending' })
@@ -85,6 +98,7 @@ describe('session and checkpoint kinds', () => {
 
   it('projects running status when linked run or product session is active, and discards newer checkpoints with a backup on revert', async () => {
     const host = await setup()
+    recordOnlySnapshots(host)
     const actor = host.human(host.owner)
     const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'Live', sessionId: 'sess-live' }) as { value: string }).value
     expect(host.domain.get('session', session as never, actor)?.['status']).toBe('idle')
@@ -112,7 +126,7 @@ describe('session and checkpoint kinds', () => {
     expect(host.domain.get('checkpoint', cp1 as never, actor)?.['status']).toBe('reverted')
     expect(host.domain.get('checkpoint', cp2 as never, actor)?.['status']).toBe('discarded')
     expect(host.domain.get('checkpoint', value.backup as never, actor)).toMatchObject({
-      kind: 'checkpoint', status: 'open', from: cp1, title: 'Before revert to Step 1',
+      kind: 'checkpoint', status: 'open', from: cp1, title: 'Step 1', replacedBy: 'revert',
     })
 
     await host.domain.undo((reverted as { undo: { id: string } }).undo.id, actor)
@@ -277,5 +291,71 @@ describe('session and checkpoint kinds', () => {
     host.ctx.emit('agent/disposed', { agent: liveAgent as never })
     expect(externalBindings.get(sessionId)).toBeUndefined()
     await agentCtx.fiber.dispose()
+  })
+})
+
+describe('a checkpoint action planned before another one ran', () => {
+  it('restores nothing when the record changed in between', async () => {
+    const definitions = new Map<string, ActionDefinition>()
+    const host = await setup({
+      beforeComms: (ctx) => {
+        const domain = ctx.workspaceDomain
+        const register = domain.registerAction.bind(domain)
+        vi.spyOn(domain, 'registerAction').mockImplementation((name, definition) => {
+          definitions.set(name, definition as ActionDefinition)
+          return register(name, definition)
+        })
+        return Promise.resolve()
+      },
+    })
+    let restores = 0
+    host.ctx.provide('sessionSnapshots' as never, {
+      capture: () => Promise.resolve({ ok: true, id: 'snapshot' }),
+      release: () => Promise.resolve({ ok: true }),
+      restore: () => Promise.resolve({ ok: true, backup: `backup-${++restores}`, drifted: false }),
+    } as never)
+    const actor = host.human(host.owner)
+    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'T', sessionId: 'sess-1' }) as { value: string }).value
+    const checkpoint = (await host.act(actor, 'createCheckpoint', { session }) as { value: string }).value
+
+    const revert = await definitions.get('requestRevert')!.plan({ checkpoint }, actor)
+    const done = await host.act(actor, 'requestRevert', { checkpoint })
+    await expect(revert.apply()).rejects.toMatchObject({ reason: { key: 'checkpoint.not-revertible' } })
+
+    if (!done.ok) throw new Error('the revert was refused')
+    const input = { id: checkpoint, backup: (done.value as { backup: string }).backup }
+    const reopen = await definitions.get('reopenCheckpoint')!.plan(input, actor)
+    expect((await host.act(actor, 'reopenCheckpoint', { id: checkpoint, backup: input.backup })).ok).toBe(true)
+    await expect(reopen.apply()).rejects.toMatchObject({ reason: { key: 'checkpoint.not-reverted' } })
+    expect(restores).toBe(2)
+  })
+})
+
+describe('restores on a Host with a partial service set', () => {
+  it('restores without an agent service', async () => {
+    const host = await setup({ agents: false })
+    recordOnlySnapshots(host)
+    const actor = host.human(host.owner)
+    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'T', sessionId: 'sess-1' }) as { value: string }).value
+    const checkpoint = (await host.act(actor, 'createCheckpoint', { session }) as { value: string }).value
+    expect(await host.act(actor, 'requestRevert', { checkpoint })).toMatchObject({ ok: true })
+    expect(host.domain.get('checkpoint', checkpoint as never, actor)?.['status']).toBe('reverted')
+  })
+
+  it('reports mixed files from a snapshot service that gives no snapshot id', async () => {
+    const host = await setup()
+    host.ctx.provide('sessionSnapshots' as never, {
+      capture: () => Promise.resolve({ ok: true, id: 'snapshot' }),
+      release: () => Promise.resolve({ ok: true }),
+      restore: () => Promise.resolve({ ok: false, code: 'restore-incomplete', detail: '' }),
+    } as never)
+    const warn = vi.spyOn(host.ctx.logger, 'warn')
+    const actor = host.human(host.owner)
+    const session = (await host.act(actor, 'createSession', { agent: 'scout', title: 'T', sessionId: 'sess-1' }) as { value: string }).value
+    const checkpoint = (await host.act(actor, 'createCheckpoint', { session }) as { value: string }).value
+    expect(await host.act(actor, 'requestRevert', { checkpoint }))
+      .toMatchObject({ ok: false, reason: { key: 'checkpoint.restore-incomplete' } })
+    expect(warn.mock.calls.flat().join(' ')).toContain('refs/orsus/checkpoints/')
+    expect(host.domain.get('checkpoint', checkpoint as never, actor)?.['status']).toBe('open')
   })
 })

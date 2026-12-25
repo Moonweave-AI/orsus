@@ -206,7 +206,7 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
       beforePlugin: async (ctx) => {
         await ctx.plugin(SkillRegistry)
         await ctx.plugin(SkillFileSystem, {
-          dshHome: tempHome,
+          orsusHome: tempHome,
           agentsHome: join(tempHome, 'agents'),
           bundledSkillDir: bundledDir,
           watch: false,

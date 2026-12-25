@@ -30,6 +30,12 @@ export interface ExternalAutonomy {
    * @returns the decision.
    */
   decide(request: ExternalAutonomyRequest): ExternalAutonomyDecision | Promise<ExternalAutonomyDecision>
+  /**
+   * Tell whether the policy can decide yet. The engine reads it only for approvals left from before a restart. Omit
+   * when the policy needs no other service.
+   * @returns false while the service behind the policy is missing.
+   */
+  ready?(): boolean
 }
 
 /** Autonomy level a charter can grant. */
@@ -91,21 +97,30 @@ function parseDecision(value: unknown): ExternalAutonomyDecision {
  * Build the policy the plugin installs. It classifies each external automation action from structured fields,
  * resolves the bound authorizer's charter autonomy level (failing closed if lookup throws or cannot resolve
  * a valid `0..4` level so standing approval never falls back to a policy cap), and calls `decideExternal` on
- * `ctx.autonomy`.
+ * `ctx.autonomy`. A person has no charter: the class policy alone bounds a rule they authorized, and their own
+ * approval of the exact action is still required.
  * @param autonomy - reads the current `ctx.autonomy` value.
  * @param residents - reads the current `ctx.residents` value.
+ * @param isPerson - whether a principal is recorded as a person; without it, nobody is.
  * @returns the policy.
  */
-export function createAutomationAutonomy(autonomy: () => unknown, residents: () => unknown): ExternalAutonomy {
+export function createAutomationAutonomy(
+  autonomy: () => unknown, residents: () => unknown, isPerson: (principal: string) => boolean = () => false,
+): ExternalAutonomy {
   return {
+    ready: () => {
+      const service = autonomy()
+      return isRecord(service) && typeof service.decideExternal === 'function'
+    },
     async decide(request) {
       const service = autonomy()
       if (!isRecord(service) || typeof service.decideExternal !== 'function') {
         return { outcome: 'deny', detail: 'ctx.autonomy is not available' }
       }
       const actionClass = actionClassOf(request.action)
-      const resolved = resolveAuthorizerLevel(residents(), request.authorizer, actionClass)
-      if (!resolved.ok) {
+      const person = isPerson(request.authorizer)
+      const resolved = person ? undefined : resolveAuthorizerLevel(residents(), request.authorizer, actionClass)
+      if (resolved?.ok === false) {
         return { outcome: 'deny', detail: resolved.detail }
       }
       const decide = service.decideExternal
@@ -114,7 +129,7 @@ export function createAutomationAutonomy(autonomy: () => unknown, residents: () 
         trust: request.trust,
         standingApproval: request.standingApproval,
         freshApproval: request.freshApproval,
-        authorizerLevel: resolved.level,
+        ...resolved === undefined ? {} : { authorizerLevel: resolved.level },
       })
       return parseDecision(result)
     },

@@ -32,9 +32,9 @@
   height: 64px;
   padding: 0;
   overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: var(--dsw-radius-xl);
-  background: var(--dsw-alias-interactive-bg-hover);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: var(--dsw-radius-16);
+  background: var(--dsw-state-hover);
   cursor: zoom-in;
 }
 
@@ -57,7 +57,6 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  corner-shape: round;
   background: var(--dsw-alias-button-contrast-fill);
   color: var(--dsw-alias-label-primary-inverted);
   cursor: pointer;
@@ -86,24 +85,11 @@
   position: absolute;
   top: 50%;
   z-index: 2;
-  display: grid;
-  place-items: center;
   width: 24px;
-  height: 24px;
   padding: 0;
-  border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-specific-input-major);
-  color: var(--dsw-alias-label-secondary);
+  border-radius: var(--dsw-radius-full);
   box-shadow: var(--dsw-elevation-panel);
-  cursor: pointer;
   transform: translateY(-50%);
-}
-
-.arrow:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
 }
 
 .arrowLeft {

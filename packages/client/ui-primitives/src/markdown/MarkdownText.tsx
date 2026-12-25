@@ -28,12 +28,14 @@ import {
   collectReferenceTargets, createReferenceTargets, renderBlocks, renderFootnoteSection,
   wrapBlockChildren,
 } from './render.tsx'
-import type { MarkdownFileMentions, MarkdownLabels, MarkdownPathImages, MarkdownRenderContext, ReferenceTargets } from './render.tsx'
+import type {
+  MarkdownFenceRenderer, MarkdownFileMentions, MarkdownLabels, MarkdownPathImages, MarkdownRenderContext, ReferenceTargets,
+} from './render.tsx'
 import { analyzeStreamingMarkdown } from './streamdown.ts'
 import 'katex/dist/katex.min.css'
 import css from './MarkdownText.module.css'
 
-export type { MarkdownCodeLabels, MarkdownFileMentions, MarkdownLabels, MarkdownPathImages } from './render.tsx'
+export type { MarkdownCodeLabels, MarkdownFence, MarkdownFenceRenderer, MarkdownFileMentions, MarkdownLabels, MarkdownPathImages } from './render.tsx'
 
 /** One settled full render: parse with math, resolve references, append the footnote section. */
 function renderSettled(
@@ -44,6 +46,7 @@ function renderSettled(
   intelligentUi?: boolean,
   renderInlineText?: (text: string) => ReactNode,
   entitySurface?: EntitySurfaceHost | null,
+  renderFence?: MarkdownFenceRenderer,
 ): ReactNode[] {
   const root = parseGfmWithMath(text)
   const targets = createReferenceTargets()
@@ -59,6 +62,7 @@ function renderSettled(
     ...(intelligentUi === true ? { intelligentUi: true } : {}),
     ...(renderInlineText !== undefined ? { renderInlineText } : {}),
     ...(entitySurface != null ? { entitySurface } : {}),
+    ...(renderFence !== undefined ? { renderFence } : {}),
   }
   const blocks = wrapBlockChildren(
     renderBlocks(root.children.map((node, index) => ({
@@ -108,6 +112,7 @@ export class StreamingRenderer {
    * @param entitySurface - Optional shell EntitySurfaceHost preserved across streaming blocks.
    * @param intelligentUi - Enable incremental Intelligent UI streaming with tail-only Streamdown healing.
    * @param grammar - Optional grammar override (defaults to `parseGfmWithMath` for Intelligent UI, `parseGfm` otherwise).
+   * @param renderFence - Optional owner presentation of fences.
    */
   constructor(
     private readonly labels: MarkdownLabels,
@@ -115,6 +120,7 @@ export class StreamingRenderer {
     private readonly entitySurface?: EntitySurfaceHost | null,
     private readonly intelligentUi = false,
     grammar?: (text: string) => Root,
+    private readonly renderFence?: MarkdownFenceRenderer,
   ) {
     this.parseGrammar = grammar ?? (intelligentUi ? parseGfmWithMath : parseGfm)
     this.parser = new IncrementalMarkdownParser(this.parseGrammar)
@@ -141,7 +147,8 @@ export class StreamingRenderer {
 
     let activeTail: readonly PositionedBlock[] = tail
     let unclosedUiBlockKey: Key | undefined
-    if (this.intelligentUi) {
+    let unclosedFenceBlockKey: Key | undefined
+    if (this.intelligentUi || this.renderFence !== undefined) {
       const tailSource = text.slice(tailStart)
       const analysis = analyzeStreamingMarkdown(tailSource)
       if (analysis.healed !== tailSource && analysis.hasUnclosedFence !== true) {
@@ -152,8 +159,9 @@ export class StreamingRenderer {
         }))
       }
       const lastBlock = activeTail[activeTail.length - 1]
-      if (analysis.hasUnclosedUiFence && lastBlock?.node.type === 'code') {
-        unclosedUiBlockKey = lastBlock.key
+      if (lastBlock?.node.type === 'code') {
+        if (analysis.hasUnclosedUiFence) unclosedUiBlockKey = lastBlock.key
+        if (analysis.hasUnclosedFence === true) unclosedFenceBlockKey = lastBlock.key
       }
     }
 
@@ -179,6 +187,7 @@ export class StreamingRenderer {
         ...(this.intelligentUi ? { intelligentUi: true } : {}),
         ...(this.renderInlineText !== undefined ? { renderInlineText: this.renderInlineText } : {}),
         ...(this.entitySurface != null ? { entitySurface: this.entitySurface } : {}),
+        ...(this.renderFence !== undefined ? { renderFence: this.renderFence } : {}),
       }
       // Separator newlines are cached alongside the elements so the
       // assembled children match the settled pipeline's block wrapping.
@@ -218,6 +227,8 @@ export class StreamingRenderer {
       footnoteCounts: new Map(this.frozenFootnoteCounts),
       ...(this.intelligentUi ? { intelligentUi: true } : {}),
       ...(unclosedUiBlockKey !== undefined ? { unclosedUiBlockKey } : {}),
+      ...(unclosedFenceBlockKey !== undefined ? { unclosedFenceBlockKey } : {}),
+      ...(this.renderFence !== undefined ? { renderFence: this.renderFence } : {}),
       ...(this.renderInlineText !== undefined ? { renderInlineText: this.renderInlineText } : {}),
       ...(this.entitySurface != null ? { entitySurface: this.entitySurface } : {}),
     }
@@ -228,6 +239,7 @@ export class StreamingRenderer {
         let element: ReactNode
         if (block.node.type === 'code') {
           const isUnclosed = unclosedUiBlockKey === block.key
+            || (this.renderFence !== undefined && unclosedFenceBlockKey === block.key)
           const prev = this.tailCodeCache.get(block.key)
           if (
             prev !== undefined
@@ -311,13 +323,15 @@ export interface MarkdownTextProps {
   readonly intelligentUi?: boolean | undefined
   /** Optional inline text segment renderer (such as `@mention` avatar chips) applied outside links and code. */
   readonly renderInlineText?: ((text: string) => ReactNode) | undefined
+  /** Optional owner presentation of code fences; reference-stable. */
+  readonly renderFence?: MarkdownFenceRenderer | undefined
   /** Optional interactive follow-up action handler for rich widget buttons; overrides enclosing delegate when provided. */
   readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
 }
 
 export const MarkdownText = memo(function MarkdownText({
   text, streaming = false, labels, fileMentions, pathImages, variant = 'body', intelligentUi = false,
-  renderInlineText, onActionPrompt,
+  renderInlineText, onActionPrompt, renderFence,
 }: MarkdownTextProps) {
   const entitySurface = useContext(EntitySurfaceContext)
   const outerDelegate = useMarkdownDelegate()
@@ -327,11 +341,14 @@ export const MarkdownText = memo(function MarkdownText({
     renderInlineText: ((text: string) => ReactNode) | undefined
     entitySurface: EntitySurfaceHost | null
     intelligentUi: boolean
-  }>({ labels, renderInlineText, entitySurface, intelligentUi })
+    renderFence: MarkdownFenceRenderer | undefined
+  }>({ labels, renderInlineText, entitySurface, intelligentUi, renderFence })
   const children = useMemo(() => {
     if (!streaming) {
       streamRef.current = null
-      return renderSettled(text, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface)
+      return renderSettled(
+        text, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface, renderFence,
+      )
     }
     if (
       streamRef.current === null
@@ -339,12 +356,13 @@ export const MarkdownText = memo(function MarkdownText({
       || streamDepsRef.current.renderInlineText !== renderInlineText
       || streamDepsRef.current.entitySurface !== entitySurface
       || streamDepsRef.current.intelligentUi !== intelligentUi
+      || streamDepsRef.current.renderFence !== renderFence
     ) {
-      streamRef.current = new StreamingRenderer(labels, renderInlineText, entitySurface, intelligentUi)
-      streamDepsRef.current = { labels, renderInlineText, entitySurface, intelligentUi }
+      streamRef.current = new StreamingRenderer(labels, renderInlineText, entitySurface, intelligentUi, undefined, renderFence)
+      streamDepsRef.current = { labels, renderInlineText, entitySurface, intelligentUi, renderFence }
     }
     return streamRef.current.render(text)
-  }, [text, streaming, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface])
+  }, [text, streaming, labels, fileMentions, pathImages, intelligentUi, renderInlineText, entitySurface, renderFence])
   const content = (
     <div
       className={clsx(css.markdown, variant === 'compact' && css.compact)}
@@ -356,10 +374,7 @@ export const MarkdownText = memo(function MarkdownText({
   if (onActionPrompt === undefined) return content
   return (
     <MarkdownDelegateProvider
-      openExternalLink={outerDelegate.openExternalLink}
-      openInternalLink={outerDelegate.openInternalLink}
-      openFile={outerDelegate.openFile}
-      fileImages={outerDelegate.fileImages}
+      {...outerDelegate}
       onActionPrompt={onActionPrompt}
     >
       {content}

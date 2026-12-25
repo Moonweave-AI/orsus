@@ -71,7 +71,7 @@ export interface RestartOptions {
 
 /** Boot actual native provider rows; cleanup is registered as soon as resources exist. */
 export async function paidFixture(cleanups: Array<() => Promise<void>>, options: FixtureOptions = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-paid-translator-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-paid-translator-'))
   cleanups.push(async () => { await rm(root, { recursive: true, force: true }) })
   const previousHome = process.env.ORSUS_HOME
   process.env.ORSUS_HOME = root

@@ -13,9 +13,9 @@ const catalog: SpeechCatalog = { providers: [], selection: { providerId: 'local'
 function fixture(failure?: unknown) {
   const abort = new AbortController(), release = Promise.withResolvers<undefined>(), accept = vi.fn()
   let options!: RemoteStreamOptions<SpeechCatalog>
-  const follow = vi.fn()
+  const follow = vi.fn(), restart = vi.fn(), opened = vi.fn()
   const stream = {
-    signal: abort.signal,
+    signal: abort.signal, restart,
     async *[Symbol.asyncIterator]() {
       yield { value: catalog, accept }
       await release.promise
@@ -27,10 +27,10 @@ function fixture(failure?: unknown) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   ctx.provide('remote', { speech: { follow },
-    $stream: (value: typeof options) => { options = value; return stream },
+    $stream: (value: typeof options) => { options = value; opened(); return stream },
   })
   const mirror = observeReadiness(ctx)
-  return { mirror, options, follow, accept, release }
+  return { mirror, options, follow, accept, release, restart, opened }
 }
 
 it('accepts a Host snapshot and keeps preparation ownership outside observation disposal', async () => {
@@ -51,6 +51,24 @@ it.each([new Error('invalid snapshot'), 'invalid snapshot'])('reports a terminal
   b.release.resolve(undefined)
   await vi.waitFor(() => { expect(b.mirror.state.getSnapshot()).toMatchObject({ connected: false, error: 'invalid snapshot' }) })
   await b.mirror.dispose()
+})
+
+it('asks a waiting stream again, replaces one that ended for good, and does nothing once disposed', async () => {
+  const b = fixture(new Error('refused'))
+  await vi.waitFor(() => { expect(b.mirror.state.getSnapshot().connected).toBe(true) })
+  b.options.carrierFailed?.(new RemoteStreamCarrierError('connection lost'))
+  b.mirror.retry()
+  expect(b.restart).toHaveBeenCalledOnce()
+  expect(b.opened).toHaveBeenCalledOnce()
+  expect(b.mirror.state.getSnapshot().error).toBeNull()
+  b.release.resolve(undefined)
+  await vi.waitFor(() => { expect(b.mirror.state.getSnapshot().error).toBe('refused') })
+  b.mirror.retry()
+  expect(b.restart).toHaveBeenCalledOnce()
+  expect(b.opened).toHaveBeenCalledTimes(2)
+  await b.mirror.dispose()
+  b.mirror.retry()
+  expect(b.opened).toHaveBeenCalledTimes(2)
 })
 
 it('does not publish a disposal rejection as a Host failure', async () => {

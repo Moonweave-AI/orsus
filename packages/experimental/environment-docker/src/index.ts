@@ -22,6 +22,7 @@ export * from './containers.ts'
 export * from './egress.ts'
 export * from './engine.ts'
 export * from './errors.ts'
+export * from './network-subnets.ts'
 export * from './onboarding.ts'
 export * from './provider.ts'
 export * from './runtime-detection.ts'
@@ -128,6 +129,7 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     host,
     detect: signal => provider.detectRuntime(signal),
     listProviders: () => ctx.environments.listProviders(),
+    useRegistryMirror: (mirror) => { provider.useRegistryMirror(mirror) },
   })
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)

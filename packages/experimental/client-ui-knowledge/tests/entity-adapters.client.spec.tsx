@@ -165,6 +165,11 @@ describe('client-ui-knowledge entity adapters', () => {
     expect(searchResults.filter(item => item.kind === 'evidence' && item.id === 'thread-42')).toHaveLength(1)
     expect(searchResults.filter(item => item.kind === 'knowledge')).toHaveLength(0)
 
+    for (const kind of ['memory', 'evidence']) {
+      expect(await registry.getAdapter(kind)!.search!('', 1)).toHaveLength(1)
+      expect(await registry.getAdapter(kind)!.search!('zebra crossing', 1)).toEqual([])
+    }
+
     // Open routing: evidence opens first page citation; memory opens knowledge palette
     registry.open({ kind: 'evidence', id: 'thread-42' }, 'peek')
     expect(openDestination).toHaveBeenCalledWith({

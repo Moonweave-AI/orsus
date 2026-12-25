@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/scholar.md
 /scholar-service:
-  en: 7f273480aebc9ac5
-  zh: 11508643a7078dc0
+  en: f87d72e1e079c7b3
+  zh: 657816597e8838d3
 /scholar-service/sources-and-operations:
   en: b9706fffe5a452e5
   zh: 6fd0b9a3cdba2fed
@@ -24,11 +24,11 @@
   en: 23818d4fa96740e4
   zh: 7978639a2db549b6
 /scholar-service/mcp-server:
-  en: c66d89cb9a5ded3d
-  zh: fc59a32772a31707
+  en: 47b4cb4362099d90
+  zh: 78e2f4df8167851b
 /scholar-service/zotero-connector:
-  en: 31374b990d4c1905
-  zh: 2082595570243f22
+  en: 107d48b957134406
+  zh: b1cf97d81abb37fa
 /scholar-service/literature-funnel:
   en: ca8ce9bbb0571768
   zh: ddb79bebf8253620

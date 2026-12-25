@@ -25,7 +25,7 @@ export function SpaceDiagram({ block, locked, t, onChange }: {
   const [sourceOpen, setSourceOpen] = useState(block.source === '')
   return <section className={css.root} data-width={block.width}>
     <header className={css.header}>
-      {block.format === 'mermaid' ? <IconCodeOutlineRegular size={18} /> : <IconDataOutlineRegular size={18} />}
+      {block.format === 'mermaid' ? <IconCodeOutlineRegular size={16} /> : <IconDataOutlineRegular size={16} />}
       <span className={css.type}>{t(`editor.block.${block.format}`)}</span>
       {locked ? <span className={css.title}>{block.title}</span> : <input className={css.titleInput} value={block.title}
         aria-label={t('diagram.title')} placeholder={t('diagram.title')} onChange={(event) => { onChange({ ...block, title: event.target.value }) }} />}

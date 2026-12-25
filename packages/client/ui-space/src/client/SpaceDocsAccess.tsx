@@ -1,6 +1,6 @@
 /** Docs surfaces over the Space access-request, template and block-author Remotes. */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, SkeletonRows, Select, Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccessRequestRecord, BlockAuthor, PageRecord } from '@moonweaveai/orsus-space/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceDocsAccess.module.css'
@@ -108,20 +108,25 @@ export function AccessRequests({ port, spaceId, actorId, nameOf, t }: {
       ...(decision === 'approved' ? { level } : {}) }))
     if (done !== undefined) await refresh()
   }
+  // A Session without a title arrives with an empty one; its name is worded here, in the reader's language.
+  const titleOf = (request: DocsAccessRequest): string =>
+    request.kind === 'session' && request.pageTitle === '' ? t('docs.requests.untitledSession') : request.pageTitle
   return <section className={css.requests} aria-label={t('docs.requests.title')}>
     <h2>{t('docs.requests.title')}</h2>
     {load.error === null ? null : <p role="alert" className={css.error}>{load.error}</p>}
     {decide.error === null ? null : <p role="alert" className={css.error}>{decide.error}</p>}
-    {requests === null ? <p role="status">{t('docs.requests.loading')}</p>
+    {requests === null ? <SkeletonRows rows={2} label={t('docs.requests.loading')} />
       : requests.length === 0 ? <p className={css.hint}>{t('docs.requests.none')}</p>
-        : <ul>{requests.map(request => <li key={request.id}>
-          <p>{t('docs.requests.line', { name: nameOf(request.requesterId), page: request.pageTitle, level: t(`docs.level.${request.level}`) })}</p>
+        : <ul>{requests.map(request => request.state === 'approved' ? <li key={request.id}>
+          <p>{t('docs.requests.granted', { name: nameOf(request.requesterId), page: titleOf(request) })}</p>
+          <Button size="sm" variant="ghost" disabled={decide.busy} onClick={() => { void decideOne(request, 'denied') }}>{t('docs.requests.revoke')}</Button>
+        </li> : <li key={request.id}>
+          <p>{t('docs.requests.line', { name: nameOf(request.requesterId), page: titleOf(request), level: t(`docs.level.${request.level}`) })}</p>
           {request.note === '' ? null : <p className={css.note}>{request.note}</p>}
-          <label>{t('docs.requests.grant')}
-            <select value={levels[request.id] ?? request.level} disabled={decide.busy}
-              onChange={(event) => { setLevels(current => ({ ...current, [request.id]: event.target.value as DocsAccessLevel })) }}>
-              {LEVELS.slice(0, LEVELS.indexOf(request.level) + 1).map(level => <option key={level} value={level}>{t(`docs.level.${level}`)}</option>)}
-            </select></label>
+          {request.kind === 'session' || request.kind === 'file' ? null : <label>{t('docs.requests.grant')}
+            <Select ariaLabel={t('docs.requests.grant')} placeholder={t('docs.requests.grant')} value={levels[request.id] ?? request.level} disabled={decide.busy}
+              options={LEVELS.slice(0, LEVELS.indexOf(request.level) + 1).map(level => ({ id: level, label: t(`docs.level.${level}`) }))}
+              onChange={(level) => { setLevels(current => ({ ...current, [request.id]: level as DocsAccessLevel })) }} /></label>}
           <Button size="sm" variant="primary" disabled={decide.busy} onClick={() => { void decideOne(request, 'approved') }}>{t('docs.requests.approve')}</Button>
           <Button size="sm" variant="ghost" disabled={decide.busy} onClick={() => { void decideOne(request, 'denied') }}>{t('docs.requests.deny')}</Button>
         </li>)}</ul>}
@@ -160,12 +165,12 @@ export function RequestAccess({ port, spaceId, pageId, actorId, t }: {
       .then((created) => { if (created !== undefined) setOpen({ id: created.id }) })
   }}>
     <label>{t('docs.request.level')}
-      <select value={level} onChange={(event) => { setLevel(event.target.value as DocsAccessLevel) }}>
-        {LEVELS.map(value => <option key={value} value={value}>{t(`docs.level.${value}`)}</option>)}
-      </select></label>
+      <Select ariaLabel={t('docs.request.level')} placeholder={t('docs.request.level')} value={level}
+        options={LEVELS.map(value => ({ id: value, label: t(`docs.level.${value}`) }))}
+        onChange={(value) => { setLevel(value as DocsAccessLevel) }} /></label>
     <Input value={note} maxLength={500} aria-label={t('docs.request.note')} placeholder={t('docs.request.note')}
       onChange={(event) => { setNote(event.target.value) }} />
-    <Button size="sm" type="submit" disabled={call.busy}>{t('docs.request.send')}</Button>
+    <Button variant="secondary" size="sm" type="submit" disabled={call.busy}>{t('docs.request.send')}</Button>
     {call.error === null ? null : <p role="alert" className={css.error}>{call.error}</p>}
   </form>
 }
@@ -191,10 +196,10 @@ export function BlockAuthors({ port, pageId, actorId, nameOf, t }: {
   }}>
     <summary>{t('docs.authors.title')}</summary>
     {call.error === null ? null : <p role="alert" className={css.error}>{call.error}</p>}
-    {authors === null ? (call.busy ? <p role="status">{t('docs.requests.loading')}</p> : null)
+    {authors === null ? (call.busy ? <SkeletonRows rows={2} label={t('docs.requests.loading')} /> : null)
       : authors.length === 0 ? <p className={css.hint}>{t('docs.authors.none')}</p>
         : <ul>{countAuthors(authors).map(([id, blocks]) => <li key={id ?? ''}>
-          {t('docs.authors.line', { name: id === null ? t('docs.authors.unknown') : nameOf(id), count: blocks })}</li>)}</ul>}
+          {t(blocks === 1 ? 'docs.authors.line.one' : 'docs.authors.line', { name: id === null ? t('docs.authors.unknown') : nameOf(id), count: blocks })}</li>)}</ul>}
   </details>
 }
 
@@ -214,12 +219,14 @@ export function countAuthors(authors: readonly BlockAuthor[]): readonly (readonl
  * @param props - the port, Space, reader, open command and copy.
  * @returns the template list.
  */
-export function TemplateLibrary({ port, spaceId, actorId, onOpen, t }: {
+export function TemplateLibrary({ port, spaceId, actorId, onOpen, t, listedElsewhere = false }: {
   readonly port: SpaceDocsPort
   readonly spaceId: string
   readonly actorId: string
   readonly onOpen: (pageId: string) => void
   readonly t: SpaceTranslate
+  /** Templates are also listed outside the library, so an empty library stays one line. */
+  readonly listedElsewhere?: boolean
 }) {
   const [pages, setPages] = useState<readonly (PageRecord & { id: string })[] | null>(null)
   const call = useCall<readonly (PageRecord & { id: string })[]>()
@@ -230,8 +237,9 @@ export function TemplateLibrary({ port, spaceId, actorId, onOpen, t }: {
   return <section className={css.templates} aria-label={t('docs.templates.title')}>
     <h2>{t('docs.templates.title')}</h2>
     {call.error === null ? null : <p role="alert" className={css.error}>{call.error}</p>}
-    {pages === null ? <p role="status">{t('docs.requests.loading')}</p>
-      : pages.length === 0 ? <p className={css.hint}>{t('docs.templates.none')}</p>
+    {pages === null ? <SkeletonRows rows={2} label={t('docs.requests.loading')} />
+      : pages.length === 0 ? listedElsewhere ? <p className={css.hint}>{t('docs.templates.none')}</p>
+        : <EmptyState illustration="docs" title={t('docs.templates.none')} body={t('docs.templates.emptyBody')} />
         : <ul>{pages.map(page => <li key={page.id}>
           <Button size="sm" variant="ghost" onClick={() => { onOpen(page.id) }}>{page.title}</Button>
           <time dateTime={page.updatedAt}>{new Date(page.updatedAt).toLocaleDateString()}</time>

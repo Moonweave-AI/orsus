@@ -9,7 +9,7 @@ import { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { ResidentId, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import { JobId } from '@moonweaveai/orsus-jobs'
 import { SessionId } from '@moonweaveai/orsus-session'
-import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { defineDomain, domainTable, jsonValueSchema, type Domain, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import {
@@ -44,17 +44,6 @@ const epochMs = z.number().int().nonnegative()
 const nonEmptyString = z.string().min(1)
 const isoDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'must be YYYY-MM-DD')
 
-const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(jsonValueSchema),
-    z.record(z.string(), jsonValueSchema),
-  ]),
-)
-
 const metadataSchema: z.ZodType<Readonly<Record<string, JsonValue>>> = z.record(z.string(), jsonValueSchema)
 
 const evidenceActorSchema = z.object({
@@ -85,6 +74,13 @@ const spaceMirrorSchema: z.ZodType<CampaignSpaceMirrorRefs> = z.object({
   worldModelDocId: nonEmptyString,
   nodesDbDocId: nonEmptyString,
   edgesDbDocId: nonEmptyString,
+  actor: z.object({ kind: z.enum(['human', 'agent']), id: nonEmptyString }).optional(),
+  failures: z.array(z.object({
+    part: z.enum(['space', 'project', 'worldModel', 'nodes', 'edges']),
+    status: z.enum(['pending', 'refused', 'invalid', 'forbidden', 'in-use', 'removed', 'unavailable', 'error']),
+    reason: z.string(),
+    operation: z.string().optional(),
+  })).optional(),
 })
 
 const branchEnvSchema: z.ZodType<ExperimentBranchEnvRecord> = z.object({

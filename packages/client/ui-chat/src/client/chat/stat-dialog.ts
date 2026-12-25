@@ -3,7 +3,7 @@
 // the matching dialog surface skin lives in stat-dialog.module.css.
 
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react'
-import { useAnchoredPosition, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import { isDomNode, useAnchoredPosition, useDismissOnOutsidePointer, useOverlayDocument, windowOf } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Viewport margin the placement clamp keeps (the Menu portal margin). */
 const PANEL_MARGIN = 12
@@ -24,6 +24,8 @@ export interface StatDialogSeat {
   rootRef: MutableRefObject<HTMLSpanElement | null>
   panelRef: MutableRefObject<HTMLDivElement | null>
   pos: CSSProperties | null
+  /** The second window's document that shows the trigger; undefined in the application's own window. */
+  overlayDocument: Document | undefined
 }
 
 /**
@@ -34,6 +36,7 @@ export function useStatDialog(): StatDialogSeat {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
+  const overlayDocument = useOverlayDocument()
 
   // Portal placement: the dialog is fixed above the trigger and clamped inside
   // the viewport, so a trigger near the window edge cannot push it off-screen.
@@ -55,22 +58,27 @@ export function useStatDialog(): StatDialogSeat {
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+      }
     }
     const onClick = (e: MouseEvent): void => {
-      if (e.target instanceof Node
+      if (isDomNode(e.target)
         && rootRef.current?.contains(e.target) !== true
         && panelRef.current?.contains(e.target) !== true) {
         setOpen(false)
       }
     }
-    document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('click', onClick, true)
+    const owner = windowOf(rootRef.current).document
+    owner.addEventListener('keydown', onKeyDown)
+    owner.addEventListener('click', onClick, true)
     return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('click', onClick, true)
+      owner.removeEventListener('keydown', onKeyDown)
+      owner.removeEventListener('click', onClick, true)
     }
   }, [open, setOpen])
 
-  return { open, setOpen, rootRef, panelRef, pos }
+  return { open, setOpen, rootRef, panelRef, pos, overlayDocument }
 }

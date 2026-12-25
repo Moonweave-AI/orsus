@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 /** Browser registration of the Customize and Settings panels, their sidebar entries, and the member gate. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import * as hostEntry from '../src/index.ts'
 import * as clientEntry from '../src/client/index.ts'
 import { AutomationsIcon, CustomizeIcon } from '../src/client/CustomizeIcon.tsx'
 import { en } from '../src/client/locales.ts'
-import { memberPage } from '../src/client/member-page.ts'
+import { MCP_CONNECTOR_TEMPLATES, templateToPluginEntity } from '../src/client/mcp-templates.ts'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+
+// The generated Remote contribution exists only after a build; these specs never mount it on a Host.
+vi.mock('@moonweaveai/orsus-experimental-integrations/remote', () => ({ default: { namespace: 'integrations' } }))
 
 const runtimes: SlotTestRuntime[] = []
 afterEach(async () => {
@@ -54,7 +58,7 @@ describe('Customize browser plugin', () => {
     expect(items.map(entry => entry.component)).toEqual([AutomationsIcon, CustomizeIcon])
     expect(registered).toEqual([clientEntry.PANEL_ID, clientEntry.AUTOMATIONS_PANEL_ID])
     const sections = runtime.slots.entries('settings.section').map((entry) => { const options = entry.options; return [options['id'], 'label' in options && typeof options.label === 'function' ? options.label() : undefined] })
-    expect(sections).toEqual([['workspace', en.spaceAndMembers], ['agents', en.agents]])
+    expect(sections).toEqual([['workspace', en.spaceAndMembers], ['agents', en.agents], ['apps', en['settings.apps']]])
     expect(runtime.slots.entries('settings.models.footer').map(entry => entry.options['id'])).toEqual(['credentials'])
     expect(store.load).toHaveBeenCalledWith('plugin')
     expect(store.load).toHaveBeenCalledWith('credential')
@@ -67,7 +71,7 @@ describe('Customize browser plugin', () => {
     const agentsSection = runtime.renderSlot('settings.section', { close: () => undefined }, { entryKey: 'agents' })
     await agentsSection.view.findByText(en.perAgent)
     const credsFooter = runtime.renderSlot('settings.models.footer', {}, { entryKey: 'credentials' })
-    await credsFooter.view.findByText(en.credentialReferences)
+    await credsFooter.view.findByText(en.noCredentialsYetTheyAre)
     locale.setLocale('zh')
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
@@ -93,7 +97,11 @@ describe('Customize browser plugin', () => {
     expect(await main.view.findByRole('status')).toHaveProperty('textContent', en['error.unauthenticated'])
     const section = runtime.renderSlot('settings.section', { close: () => undefined })
     const statuses = await section.view.findAllByRole('status')
-    expect(statuses.map(node => node.textContent)).toEqual([en['error.unauthenticated'], en['error.unauthenticated']])
+    expect(statuses.map(node => node.textContent)).toEqual([en['error.unauthenticated'], en['error.unauthenticated'], en['error.unauthenticated']])
+    for (const [slot, key] of [['main', clientEntry.AUTOMATIONS_PANEL_ID], ['settings.models.footer', 'credentials']] as const) {
+      const gated = runtime.renderSlot(slot, {}, { entryKey: key })
+      expect((await gated.view.findAllByRole('status')).at(-1)?.textContent).toBe(en['error.unauthenticated'])
+    }
   })
 })
 
@@ -157,6 +165,20 @@ describe('Customize optional remote services', () => {
     const empty = await setup(true, (ctx) => { ctx.provide('remote.pluginMarket', { listIndexes: async () => ({ ok: true, value: [] }), search: vi.fn() } as never) })
     const emptyInjected = empty.runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<unknown[]> } }
     expect(await emptyInjected.market.search('x')).toEqual([])
+
+    const failedList = await setup(true, (ctx) => { ctx.provide('remote.pluginMarket', { listIndexes: async () => ({ ok: false }), search: vi.fn() } as never) })
+    const failedListInjected = failedList.runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<unknown[]> } }
+    await expect(failedListInjected.market.search('')).rejects.toThrow()
+
+    const brokenOnly = await setup(true, (ctx) => { ctx.provide('remote.pluginMarket', { listIndexes: async () => ({ ok: true, value: [{ url: 'broken', error: 'down' }] }), search: vi.fn() } as never) })
+    const brokenInjected = brokenOnly.runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<unknown[]> } }
+    await expect(brokenInjected.market.search('')).rejects.toThrow('down')
+
+    const failedSearch = await setup(true, (ctx) => { ctx.provide('remote.pluginMarket', { listIndexes: async () => ({ ok: true, value: [{ url: 'idx' }] }), search: async () => ({ ok: false }) } as never) })
+    const failedSearchInjected = failedSearch.runtime.slots.entries('main')[0]!.inject!() as { market: { search(query: string): Promise<unknown[]> } }
+    await expect(failedSearchInjected.market.search('')).rejects.toThrow()
+
+    expect(templateToPluginEntity(MCP_CONNECTOR_TEMPLATES[0]!, makeTranslate(en)).tier).toBe('workspace')
   })
 
   it('lists model options from the session catalog, and none when it is unavailable or fails', async () => {
@@ -174,25 +196,5 @@ describe('Customize optional remote services', () => {
     expect(await loadModelsOf(absent.runtime)).toEqual([])
     const failing = await setup(true, (ctx) => { ctx.provide('remote.session', { modelCatalog: async () => { throw new Error('offline') } } as never) })
     expect(await loadModelsOf(failing.runtime)).toEqual([])
-  })
-})
-
-describe('memberPage', () => {
-  const page = () => <p>page</p>
-  const access = (state: { signal?: AbortSignal; revision: number }) => ({ getSnapshot: () => state, subscribe: () => () => undefined })
-  it('shows the sign-in notice until a member is verified, then mounts the page', () => {
-    const Gate = memberPage(access({ revision: 0 }) as never, page, () => en['error.unauthenticated'])
-    render(<Gate />)
-    expect(screen.getByRole('status').textContent).toBe(en['error.unauthenticated'])
-    cleanup()
-    const aborted = new AbortController()
-    aborted.abort()
-    const Closed = memberPage(access({ signal: aborted.signal, revision: 1 }) as never, page, () => 'sign in')
-    render(<Closed />)
-    expect(screen.getByRole('status').textContent).toBe('sign in')
-    cleanup()
-    const Open = memberPage(access({ signal: new AbortController().signal, revision: 2 }) as never, page, () => 'sign in')
-    render(<Open />)
-    expect(screen.getByText('page')).toBeTruthy()
   })
 })

@@ -188,4 +188,40 @@ describe('LocalCredentialProvider principal vault isolation', () => {
     expect(await credentials.resolve(orsusRef)).toBeUndefined()
     expect(await credentials.describe(orsusRef)).toEqual({ configured: false, writable: true })
   })
+  it('keeps the sign-ins of connected apps apart for each account', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cred-principal-apps-'))
+    dirs.push(dir)
+    const file = join(dir, '.credentials.yaml')
+    const key = credentialKey('integrations', 'c-1')
+    const store = (credentials: LocalCredentialProvider, token: string) =>
+      credentials.modifyRecord(key, () => Promise.resolve({ kind: 'grant', payload: { token } }))
+    const { ctx, credentials } = await mount(file)
+    const changed: string[] = []
+    ctx.on('credentials/record-updated', (updated) => { changed.push(updated) })
+
+    credentials.setPrincipalScope('account-ann')
+    await store(credentials, 'ann-token')
+    credentials.setPrincipalScope('account-bob')
+    expect(await credentials.readRecord(key)).toBeUndefined()
+    await store(credentials, 'bob-token')
+    expect(await credentials.readRecord(key)).toEqual({ kind: 'grant', payload: { token: 'bob-token' } })
+    expect((await credentials.listRecords()).map(entry => entry.key)).toEqual([key])
+
+    changed.length = 0
+    credentials.setPrincipalScope('signed-out')
+    expect(changed).toEqual([key])
+    expect(await credentials.readRecord(key)).toBeUndefined()
+    expect(await credentials.describeRecord(key)).toEqual({ configured: false, writable: false })
+    expect(await credentials.listRecords()).toEqual([])
+    await expect(store(credentials, 'nobody')).rejects.toThrow('Sign in required')
+    await expect(credentials.deleteRecord(key)).rejects.toThrow('Sign in required')
+
+    credentials.setPrincipalScope('account-ann')
+    expect(await credentials.readRecord(key)).toEqual({ kind: 'grant', payload: { token: 'ann-token' } })
+    await credentials.deleteRecord(key)
+    expect(await credentials.readRecord(key)).toBeUndefined()
+    credentials.setPrincipalScope('account-bob')
+    expect(await credentials.readRecord(key)).toEqual({ kind: 'grant', payload: { token: 'bob-token' } })
+  })
+
 })

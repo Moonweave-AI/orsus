@@ -1,32 +1,27 @@
 /**
- * One pane: its tab strip (drag source, drop target, split control) and the
- * active tab's body with the dock preview overlay. Presentational; every gesture
- * leaves through `PaneCallbacks`, and the body itself comes from `renderTab`.
+ * The docked surface's one tab strip (drag source, drop target, the surface's
+ * controls) and one pane's body with the dock preview overlay. Presentational;
+ * every gesture leaves through `PaneCallbacks`, and a body comes from `renderTab`.
  *
- * A chip is a capsule carrying one control, its close, shown over its right
- * end while the chip is active, hovered, or focused; the context menu
+ * The strip lists every docked pane's tabs in pane order, as one tablist. A chip
+ * carries its type's icon, a title, and its close control; the context menu
  * (secondary press) carries the same close plus whatever the embedder appends.
- * Both close routes draw only while the embedder's `canCloseTab` allows, and
- * a pane's lone chip whose close is withheld draws quiet — no capsule, no
- * hover fill — since there is nothing to select against and nothing to do to
- * it.
- * Between neighbouring chips sits a slot: a fixed-width box drawing a
- * hairline, blank beside the active chip, and the drop caret when a drag
- * targets that index, so a caret never widens the row; the two end slots
- * exist only while targeted. The chips sit in their own box, the strip's one
- * shrinking part: in a narrow pane their titles fade at the clipped edge down
- * to the chip's floor and then the chips scroll there, keeping the active one
- * in view, so the add control after them (drawn while the embedder's
- * `canAddTab` allows), the pane's split control, and the embedder's chrome keep
- * their width and their place at the strip's end.
+ * The focused docked pane's active tab is the selected chip; while several panes
+ * are shown, each pane's active chip is ringed. Between neighbouring chips sits
+ * a slot, blank until a drag targets that index, when it draws the drop caret,
+ * so a caret never widens the row; the two end slots exist only while targeted.
+ * The chip box is the strip's one shrinking part: what no longer fits scrolls
+ * there, keeping the selected chip in view, and the add control, the split
+ * control and the embedder's chrome after it keep their width.
  */
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
-import { IconCloseFillRegular, IconPlusOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, IconCloseOutlineMedium, IconCompareSplitOutlineRegular, IconPlusOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DockZone, LayoutState, PaneNode, TabId } from '../contract/types.ts'
-import { getTab } from '../engine/tree.ts'
-import type { PaneCallbacks, SplitBlock } from './render.ts'
+import { activeDockPaneId } from '../engine/planner.ts'
+import { dockPaneIds, getPane, getTab } from '../engine/tree.ts'
+import { panelDomId, tabDomId, type PaneCallbacks, type SplitBlock } from './render.ts'
 import { TabMenu } from './TabMenu.tsx'
 import { TabTitle } from './TabTitle.tsx'
 import css from './dockkit.module.css'
@@ -37,16 +32,6 @@ import css from './dockkit.module.css'
  * inside it so they read as siblings of the panel controls beside them.
  */
 const PANEL_FRAME = 'M9.67272 0.522841C10.8339 0.522841 11.76 0.522714 12.4963 0.602493C13.2453 0.683657 13.8789 0.854248 14.4264 1.25197C14.7504 1.48739 15.0355 1.77247 15.2709 2.0965C15.6686 2.64394 15.8392 3.27758 15.9204 4.02655C16.0002 4.7629 16 5.68895 16 6.85014V9.14986C16 10.3111 16.0002 11.2371 15.9204 11.9735C15.8392 12.7224 15.6686 13.3561 15.2709 13.9035C15.0355 14.2275 14.7504 14.5126 14.4264 14.748C13.8789 15.1458 13.2453 15.3163 12.4963 15.3975C11.76 15.4773 10.8339 15.4772 9.67272 15.4772H6.3273C5.16611 15.4772 4.24006 15.4773 3.50371 15.3975C2.75474 15.3163 2.1211 15.1458 1.57366 14.748C1.24963 14.5126 0.964549 14.2275 0.729131 13.9035C0.331407 13.3561 0.160817 12.7224 0.0796529 11.9735C-0.000126137 11.2371 1.25338e-09 10.3111 1.25338e-09 9.14986V6.85014C1.25329e-09 5.68895 -0.000126137 4.7629 0.0796529 4.02655C0.160817 3.27758 0.331407 2.64394 0.729131 2.0965C0.964549 1.77247 1.24963 1.48739 1.57366 1.25197C2.1211 0.854248 2.75474 0.683657 3.50371 0.602493C4.24006 0.522714 5.16611 0.522841 6.3273 0.522841H9.67272ZM4.1828 14.0873L5.54303 14.1118C5.78636 14.1128 6.04709 14.1169 6.3273 14.1169H9.67272C10.8639 14.1169 11.7032 14.1164 12.3493 14.0465C12.9824 13.9779 13.3497 13.8494 13.6268 13.6482C13.8354 13.4966 14.0195 13.3125 14.1711 13.1039C14.3723 12.8268 14.5007 12.4595 14.5693 11.8264C14.6393 11.1803 14.6398 10.341 14.6398 9.14986V6.85014C14.6398 5.65896 14.6393 4.81967 14.5693 4.1736C14.5007 3.54048 14.3723 3.17318 14.1711 2.89609C14.0195 2.68747 13.8354 2.50337 13.6268 2.35179C13.3497 2.1506 12.9824 2.02212 12.3493 1.95353C11.7032 1.88358 10.8639 1.88307 9.67272 1.88307H6.3273C6.04709 1.88307 5.78636 1.8862 5.54303 1.88715L4.1828 1.91166C3.99125 1.9216 3.8148 1.93577 3.65076 1.95353C3.01764 2.02212 2.65034 2.1506 2.37325 2.35179C2.16463 2.50337 1.98052 2.68747 1.82895 2.89609C1.62776 3.17318 1.49928 3.54048 1.43069 4.1736C1.36074 4.81967 1.36023 5.65896 1.36023 6.85014V9.14986C1.36023 10.341 1.36074 11.1803 1.43069 11.8264C1.49928 12.4595 1.62776 12.8268 1.82895 13.1039C1.98052 13.3125 2.16463 13.4966 2.37325 13.6482C2.65034 13.8494 3.01764 13.9779 3.65076 14.0465C3.81478 14.0642 3.99127 14.0774 4.1828 14.0873Z'
-
-/** The split control's glyph from the shared product artwork. */
-function SplitGlyph(): ReactNode {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M13.5 1.5H2.5C1.94772 1.5 1.5 1.94772 1.5 2.5V13.5C1.5 14.0523 1.94772 14.5 2.5 14.5H13.5C14.0523 14.5 14.5 14.0523 14.5 13.5V2.5C14.5 1.94772 14.0523 1.5 13.5 1.5Z" stroke="currentColor" />
-      <path d="M8 1.5V14.5" stroke="currentColor" />
-    </svg>
-  )
-}
 
 /**
  * The drop hint's fill per zone: the half or the whole a release would fill
@@ -93,13 +78,6 @@ function DockHint({ zone, active, labels }: {
   )
 }
 
-/** A pane and the live layout it reads its tabs from. */
-export interface TabPanelProps {
-  readonly state: LayoutState
-  readonly pane: PaneNode
-  readonly callbacks: PaneCallbacks
-}
-
 /**
  * The chip a navigation key moves focus to, in the WAI-ARIA tabs pattern with
  * manual activation: Left and Right step through the strip and wrap, Home and
@@ -123,82 +101,36 @@ function selects(key: string): boolean {
   return key === 'Enter' || key === ' '
 }
 
-/**
- * Which sides of the chip box hold chips scrolled out of view, as the
- * `data-dockkit-strip-scroll` value the stylesheet fades: `undefined` while
- * every chip is in view.
- */
-function hiddenSides(box: HTMLElement): 'start' | 'end' | 'start end' | undefined {
-  // Sub-pixel scroll positions: a side counts as hidden past one whole pixel.
-  const start = box.scrollLeft > 1
-  const end = box.scrollLeft + box.clientWidth < box.scrollWidth - 1
-  if (start && end) return 'start end'
-  if (start) return 'start'
-  if (end) return 'end'
-  return undefined
-}
+/** Room left between the active chip and the edge of the chip box it was scrolled past. */
+const CHIP_MARGIN = 2
 
 /**
- * Keep the chip box's `data-dockkit-strip-scroll` current: read after each
- * commit that can change the chips, on scroll, and on resize. Written to the
- * DOM directly rather than through state because a reading never changes
- * what renders, only how the stylesheet fades it.
- *
- * Known gap: a content-width change that alters neither `tabs` nor the box's
- * outer size — a live `renderTabTitle` growing a chip, or a drop-caret slot
- * mounting mid-drag — keeps the fade at its last reading until the next
- * scroll or resize. The fade is orientation chrome, so a stale edge fades a
- * few frames late rather than hiding anything.
- */
-function useStripScrollFades(box: RefObject<HTMLDivElement | null>, tabs: readonly TabId[]): void {
-  useLayoutEffect(() => {
-    const element = box.current
-    /* v8 ignore next -- the box is rendered unconditionally with the strip. */
-    if (element === null) return undefined
-    const apply = (): void => {
-      const sides = hiddenSides(element)
-      if (sides === undefined) delete element.dataset.dockkitStripScroll
-      else element.dataset.dockkitStripScroll = sides
-    }
-    apply()
-    element.addEventListener('scroll', apply, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(apply)
-    observer?.observe(element)
-    return () => {
-      element.removeEventListener('scroll', apply)
-      observer?.disconnect()
-    }
-  }, [box, tabs])
-}
-
-/**
- * Bring the active chip into the chip box's view whenever the active tab or
- * the row of chips changes: a tab opened or selected past the box's edge, or
- * moved there by a close or a reorder, scrolls the box to it, with the fade
- * band (24px) cleared so the chip is not under it. A chip already in view
- * moves nothing. Direct DOM, like the fades above: the box's scroll position
- * renders nothing.
+ * Keep the selected chip in the chip box's view when the selected tab, the row of
+ * chips, or the box's width changes. A chip already in view moves nothing.
  */
 function useActiveChipInView(
   box: RefObject<HTMLDivElement | null>,
   chips: ReadonlyMap<TabId, HTMLElement>,
-  tabs: readonly TabId[],
+  order: string,
   activeTabId: TabId | undefined,
 ): void {
   useLayoutEffect(() => {
     const element = box.current
     const chip = activeTabId === undefined ? undefined : chips.get(activeTabId)
-    /* v8 ignore next -- the box and the active tab's chip are rendered with the strip. */
-    if (element === null || chip === undefined) return
-    const bounds = element.getBoundingClientRect()
-    const rect = chip.getBoundingClientRect()
-    if (rect.left < bounds.left) element.scrollLeft += rect.left - bounds.left - STRIP_FADE
-    else if (rect.right > bounds.right) element.scrollLeft += rect.right - bounds.right + STRIP_FADE
-  }, [box, chips, tabs, activeTabId])
+    if (element === null || chip === undefined) return undefined
+    const reveal = (): void => {
+      const bounds = element.getBoundingClientRect()
+      const rect = chip.getBoundingClientRect()
+      if (rect.left < bounds.left) element.scrollLeft += rect.left - bounds.left - CHIP_MARGIN
+      else if (rect.right > bounds.right) element.scrollLeft += rect.right - bounds.right + CHIP_MARGIN
+    }
+    reveal()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(reveal)
+    observer.observe(element)
+    return () => { observer.disconnect() }
+  }, [box, chips, order, activeTabId])
 }
-
-/** Width of the chip box's fade at a hidden side; mirrors the stylesheet's 24px. */
-const STRIP_FADE = 24
 
 /** Why the split control cannot act right now. */
 function splitBlockedTitle(labels: PaneCallbacks['labels'], block: SplitBlock): string {
@@ -208,25 +140,75 @@ function splitBlockedTitle(labels: PaneCallbacks['labels'], block: SplitBlock): 
   }
 }
 
-/** @param props - pane state and gestures. @returns its tab strip without a content container. */
-export function TabStrip({ state, pane, callbacks }: TabPanelProps): ReactNode {
+/** What the one strip needs: the live layout, the gestures, and what is shown of the docked panes. */
+export interface TabStripProps {
+  readonly state: LayoutState
+  readonly callbacks: PaneCallbacks
+  /** Whether one docked pane is shown alone, so no chip is ringed. */
+  readonly maximized: boolean
+  /** Whether the embedder's docked area is collapsed or off screen: the strip is inert and invisible. */
+  readonly dormant: boolean
+}
+
+/** A keyboard selection or move whose chip takes the focus back once the layout changed. */
+interface FocusRequest {
+  readonly tabId: TabId
+  readonly origin: Element | null
+  readonly state: LayoutState
+}
+
+/**
+ * The strip over all docked panes. Its add and split controls act on the focused docked pane.
+ * @param props - layout, gestures and presentation.
+ * @returns the strip without a content container.
+ */
+export function TabStrip({ state, callbacks, maximized, dormant }: TabStripProps): ReactNode {
   // The open context menu and the chip that opened it; the menu positions
   // itself against that chip from its portal.
   const [menu, setMenu] = useState<{ readonly tabId: TabId; readonly anchor: HTMLElement } | undefined>(undefined)
   // The mounted chips by tab, for the keys that move focus between them.
   const [chips] = useState(() => new Map<TabId, HTMLElement>())
+  const strip = useRef<HTMLDivElement | null>(null)
   const stripTabs = useRef<HTMLDivElement | null>(null)
-  useStripScrollFades(stripTabs, pane.tabs)
-  useActiveChipInView(stripTabs, chips, pane.tabs, pane.activeTabId)
-  const block = callbacks.splitBlock(pane.id)
+  const focusRequest = useRef<FocusRequest>()
+  const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null)
+  const panes = dockPaneIds(state).map(id => getPane(state, id))
+  const focused = getPane(state, activeDockPaneId(state))
+  const entries = panes.flatMap(pane => pane.tabs.map((tabId, index) => ({ pane, tabId, index })))
+  const tabIds = entries.map(entry => entry.tabId)
+  const selectedTabId = focused.activeTabId
+  const ringed = panes.length > 1 && !maximized
+  useActiveChipInView(stripTabs, chips, tabIds.join(' '), selectedTabId)
+  useLayoutEffect(() => {
+    // The ref targets an unconditional element attached before this effect.
+    const element = strip.current as HTMLDivElement
+    element.inert = dormant
+    const active = document.activeElement
+    if (dormant && active instanceof HTMLElement && element.contains(active)) active.blur()
+  }, [dormant])
+  useLayoutEffect(() => {
+    const request = focusRequest.current
+    if (request === undefined || request.state === state) return
+    focusRequest.current = undefined
+    const active = document.activeElement
+    // Preserve deliberate focus taken by another control or the newly shown body.
+    if (active !== null && active !== document.body && active !== document.documentElement && active !== request.origin) return
+    chips.get(request.tabId)?.focus({ preventScroll: true })
+  }, [state, chips])
+  const block = callbacks.splitBlock(focused.id)
   const target = callbacks.dropTarget
-  const stripIndex = target !== undefined && target.kind === 'strip' && target.paneId === pane.id
-    ? target.index
-    : undefined
+  const caret = target?.kind === 'strip' ? target : undefined
+  const caretAt = (pane: PaneNode, index: number): boolean => caret?.paneId === pane.id && caret.index === index
+  const last = entries.at(-1)
 
-  /** Select a tab from a click or a key, unless it is the active pane's selected tab already: that changes nothing. */
-  const activate = (tabId: TabId): void => {
+  const requestFocus = (tabId: TabId): void => {
+    focusRequest.current = { tabId, origin: document.activeElement, state }
+  }
+
+  /** Select a tab from a click or a key, unless it is the selected tab of the active pane already: that changes nothing. */
+  const activate = (pane: PaneNode, tabId: TabId): void => {
     if (state.activePaneId === pane.id && pane.activeTabId === tabId) return
+    requestFocus(tabId)
     callbacks.onFocusTab(tabId)
   }
 
@@ -238,40 +220,48 @@ export function TabStrip({ state, pane, callbacks }: TabPanelProps): ReactNode {
   }
 
   return (
-    // The window drag claim is withdrawn while any pane floats: a floating pane
-    // renders among this surface's cells in tab-id order, so one sorted before this
-    // row would sit earlier in the document, where this row's drag box overrides the
-    // float's own subtraction and swallows the panel's header and controls.
-    <div className={css.tabStrip} role="tablist" data-dockkit-strip={pane.id}
+    // The window drag claim is withdrawn while any pane floats: a floating panel
+    // earlier in the document than this row (`FloatLayer` mounts anywhere) would
+    // have its own subtraction overridden by the row's drag box.
+    <div ref={strip} className={clsx(css.tabStrip, css.dockStrip)} data-dockkit-strip={focused.id}
+      data-dockkit-pane-of={focused.id}
+      data-dockkit-strip-dormant={dormant || undefined}
       data-window-drag={state.floats.length === 0 ? true : undefined}>
-      <div ref={stripTabs} className={css.stripTabs} role="presentation" data-dockkit-strip-tabs={pane.id}>
-        {pane.tabs.map((tabId, index) => {
+      <div ref={stripTabs} className={css.stripTabs} role="tablist" aria-label={callbacks.labels.tabStrip} data-dockkit-strip-tabs={focused.id}
+        onWheel={(event) => { if (event.deltaX === 0 && !event.ctrlKey) event.currentTarget.scrollLeft += event.deltaY }}>
+        {entries.map(({ pane, tabId, index }, position) => {
           const tab = getTab(state, tabId)
-          const selected = tabId === pane.activeTabId
-          const closable = callbacks.canCloseTab(tabId)
-          // A pane's lone unclosable chip is a label, not a choice: there is
-          // no other tab to select against and nothing to do to it.
-          const quiet = !closable && pane.tabs.length === 1
+          const active = tabId === pane.activeTabId
+          const selected = tabId === selectedTabId
+          // The end of one pane's run and the start of the next are one visual slot.
+          const previous = entries[position - 1]
+          const caretIndex = caretAt(pane, index) ? index
+            : index === 0 && previous !== undefined && caretAt(previous.pane, previous.index + 1) ? previous.index + 1
+              : undefined
           return (
             <Fragment key={tabId}>
-              {(index > 0 || stripIndex === index) && (
+              {(position > 0 || caretIndex !== undefined) && (
                 <div
-                  className={clsx(css.slot, stripIndex === index && css.slotCaret)}
-                  data-dockkit-caret={stripIndex === index ? index : undefined}
+                  className={clsx(css.slot, caretIndex !== undefined && css.slotCaret)}
+                  data-dockkit-caret={caretIndex}
                 />
               )}
               <div
                 role="tab"
+                id={tabDomId(callbacks.idPrefix, tabId)}
                 aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
+                aria-controls={callbacks.panelPerTab ? panelDomId(callbacks.idPrefix, tabId)
+                  : active ? panelDomId(callbacks.idPrefix, pane.id) : undefined}
+                tabIndex={selected || (selectedTabId === undefined && position === 0) ? 0 : -1}
                 className={clsx(
                   css.tab,
+                  ringed && active && css.tabShown,
                   selected && css.tabActive,
-                  quiet && css.tabQuiet,
                   callbacks.draggingTabId === tabId && css.tabDragging,
                 )}
                 data-dockkit-tab={tabId}
-                data-dockkit-tab-quiet={quiet || undefined}
+                data-dockkit-pane-of={pane.id}
+                data-dockkit-tab-shown={ringed && active || undefined}
                 ref={(element) => {
                   if (element === null) chips.delete(tabId)
                   else chips.set(tabId, element)
@@ -286,24 +276,39 @@ export function TabStrip({ state, pane, callbacks }: TabPanelProps): ReactNode {
                   if (event.button === 2) return
                   callbacks.onTabPressed(tabId, event)
                 }}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  activate(tabId)
-                }}
+                onClick={() => { activate(pane, tabId) }}
                 onKeyDown={(event) => {
                   // Keys on the chip's nested close control are that control's.
                   if (event.target !== event.currentTarget) return
+                  if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey
+                    && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+                    event.preventDefault()
+                    requestFocus(tabId)
+                    callbacks.onMoveTab(tabId, event.key === 'ArrowLeft' ? -1 : 1)
+                    return
+                  }
                   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
-                  const next = chipToFocus(event.key, pane.tabs, tabId)
+                  const next = chipToFocus(event.key, tabIds, tabId)
                   if (next !== undefined) {
                     event.preventDefault()
                     focusChip(next)
                     return
                   }
+                  if (event.key === 'Delete') {
+                    event.preventDefault()
+                    callbacks.onCloseTab(tabId)
+                    return
+                  }
                   if (selects(event.key)) {
                     event.preventDefault()
-                    activate(tabId)
+                    activate(pane, tabId)
                   }
+                }}
+                onDoubleClick={() => { callbacks.onTabDoubleClick?.(pane.id) }}
+                onAuxClick={(event) => {
+                  if (event.button !== 1) return
+                  event.preventDefault()
+                  callbacks.onCloseTab(tabId)
                 }}
                 onContextMenu={(event) => {
                   event.preventDefault()
@@ -311,32 +316,33 @@ export function TabStrip({ state, pane, callbacks }: TabPanelProps): ReactNode {
                   setMenu(current => current?.tabId === tabId ? undefined : { tabId, anchor })
                 }}
               >
-                <TabTitle>{callbacks.renderTabTitle?.(tab) ?? tab.title}</TabTitle>
-                {closable && (
-                  <Tooltip disabled={menu !== undefined} label={callbacks.labels.closeTab} shortcutKeys={callbacks.labels.closeTabKeys} side="bottom" delayMs={500}>
-                    <button
-                      type="button"
-                      className={css.tabClose}
-                      aria-label={callbacks.labels.closeTab}
-                      aria-keyshortcuts={callbacks.labels.closeTabShortcut}
-                      data-dockkit-tab-close={tabId}
-                      // A nested control stops its own press: otherwise the press
-                      // starts a drag, captures the pointer, and this click never lands.
-                      onPointerDown={(event) => { event.stopPropagation() }}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        callbacks.onCloseTab(tabId)
-                      }}
-                    >
-                      <IconCloseFillRegular size={14} />
-                    </button>
-                  </Tooltip>
-                )}
+                <TabTitle tab={tab} render={callbacks.renderTabTitle} />
+                <Tooltip disabled={menu !== undefined} label={callbacks.labels.closeTab} shortcutKeys={callbacks.labels.closeTabKeys} side="bottom" delayMs={500}>
+                  <button
+                    type="button"
+                    className={css.tabClose}
+                    tabIndex={-1}
+                    aria-label={callbacks.labels.closeTabNamed?.(tab.title) ?? callbacks.labels.closeTab}
+                    aria-keyshortcuts={callbacks.labels.closeTabShortcut}
+                    data-dockkit-tab-close={tabId}
+                    // A nested control stops its own press: otherwise the press
+                    // starts a drag, captures the pointer, and this click never lands.
+                    onPointerDown={(event) => { event.stopPropagation() }}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      callbacks.onCloseTab(tabId)
+                    }}
+                    // A close that asks first leaves the chip; its second click is not the chip's double-click.
+                    onDoubleClick={(event) => { event.stopPropagation() }}
+                  >
+                    <IconCloseOutlineMedium size={14} />
+                  </button>
+                </Tooltip>
                 {menu?.tabId === tabId && (
                   <TabMenu
                     labels={callbacks.labels}
                     anchor={menu.anchor}
-                    onClose={closable ? () => { setMenu(undefined); callbacks.onCloseTab(tabId) } : undefined}
+                    onClose={() => { setMenu(undefined); callbacks.onCloseTab(tabId) }}
                     onDismiss={() => { setMenu(undefined) }}
                     extras={callbacks.renderTabMenuItems?.(tab, () => { setMenu(undefined) })}
                   />
@@ -345,26 +351,40 @@ export function TabStrip({ state, pane, callbacks }: TabPanelProps): ReactNode {
             </Fragment>
           )
         })}
-        {stripIndex === pane.tabs.length && <div className={clsx(css.slot, css.slotCaret)} data-dockkit-caret={stripIndex} />}
+        {last !== undefined && caretAt(last.pane, last.index + 1) && (
+          <div className={clsx(css.slot, css.slotCaret)} data-dockkit-caret={last.index + 1} />
+        )}
       </div>
-      {callbacks.canAddTab(pane.id) && (
+      {(callbacks.renderAddMenu !== undefined || callbacks.canAddTab(focused.id)) && (
         <Tooltip label={callbacks.labels.addTab} side="bottom" delayMs={500}>
           <button
             type="button"
             className={css.addTab}
             aria-label={callbacks.labels.addTab}
-            data-dockkit-add-tab={pane.id}
+            data-dockkit-add-tab={focused.id}
+            aria-haspopup={callbacks.renderAddMenu === undefined ? undefined : 'menu'}
+            aria-expanded={callbacks.renderAddMenu === undefined ? undefined : addAnchor !== null}
             onClick={(event) => {
-              event.stopPropagation()
-              callbacks.onAddTab(pane.id)
+              if (callbacks.renderAddMenu === undefined) { callbacks.onAddTab(focused.id); return }
+              const anchor = event.currentTarget
+              setAddAnchor(current => current === null ? anchor : null)
             }}
           >
-            <IconPlusOutlineRegular size={14} />
+            <IconPlusOutlineRegular size={16} />
           </button>
         </Tooltip>
       )}
-      <div className={css.stripFill} data-dockkit-strip-fill />
-      {!(callbacks.hideSplitWhenBlocked && block !== undefined) && (
+      {addAnchor !== null && callbacks.renderAddMenu !== undefined && (
+        <TabMenu
+          labels={callbacks.labels}
+          anchor={addAnchor}
+          anchorToggles
+          onClose={undefined}
+          onDismiss={() => { setAddAnchor(null) }}
+          extras={callbacks.renderAddMenu(focused.id, () => { setAddAnchor(null) }, block)}
+        />
+      )}
+      {callbacks.renderAddMenu === undefined && !(callbacks.hideSplitWhenBlocked && block !== undefined) && (
         <Tooltip label={block === undefined ? callbacks.labels.splitPane : splitBlockedTitle(callbacks.labels, block)} shortcutKeys={callbacks.labels.splitPaneKeys} side="bottom" delayMs={500}>
           <span
             tabIndex={block === undefined ? undefined : 0}
@@ -376,30 +396,18 @@ export function TabStrip({ state, pane, callbacks }: TabPanelProps): ReactNode {
               aria-label={callbacks.labels.splitPane}
               aria-keyshortcuts={callbacks.labels.splitPaneShortcut}
               disabled={block !== undefined}
-              data-dockkit-split-button={pane.id}
+              data-dockkit-split-button={focused.id}
               data-dockkit-split-blocked={block}
-              onClick={(event) => {
-                event.stopPropagation()
-                callbacks.onSplitPane(pane.id)
-              }}
+              onClick={() => { callbacks.onSplitPane(focused.id) }}
             >
-              <SplitGlyph />
+              <IconCompareSplitOutlineRegular size={16} />
             </button>
           </span>
         </Tooltip>
       )}
-      {/* The embedder's surface-wide controls, in the top-right pane only: the
-            strip is the surface's top edge, and this pane's end is its corner. */}
-      {pane.id === callbacks.chromePaneId && callbacks.chrome !== undefined && (
-      // The embedder's controls report their own intents; the pane's
-      // click-to-focus must not add a focus entry to each of them.
-        <div
-          className={css.stripChrome}
-          data-dockkit-strip-chrome
-          onClick={(event) => { event.stopPropagation() }}
-        >
-          {callbacks.chrome}
-        </div>
+      {/* The embedder's surface-wide controls, at the surface's corner. */}
+      {callbacks.chrome !== undefined && (
+        <div className={css.stripChrome} data-dockkit-strip-chrome>{callbacks.chrome}</div>
       )}
     </div>
   )
@@ -410,18 +418,27 @@ export function PaneDropHints({ pane, callbacks }: Pick<TabPanelProps, 'pane' | 
   const target = callbacks.dropTarget
   const zone = target?.kind === 'zone' && target.paneId === pane.id ? target.zone : undefined
   if (zone === undefined) return null
+  const drawn = (side: 'left' | 'right'): 'left' | 'right' | 'top' | 'bottom' =>
+    callbacks.stackedDrops ? side === 'left' ? 'top' : 'bottom' : side
   return <>
     <div className={css.dockScrim} data-dockkit-dock-scrim />
     {callbacks.horizontalDrops && zone !== 'center'
       ? <>
-        <DockHint zone="left" active={zone === 'left'} labels={callbacks.labels} />
-        <DockHint zone="right" active={zone === 'right'} labels={callbacks.labels} />
+        <DockHint zone={drawn('left')} active={zone === 'left'} labels={callbacks.labels} />
+        <DockHint zone={drawn('right')} active={zone === 'right'} labels={callbacks.labels} />
       </>
       : <DockHint zone={zone} active labels={callbacks.labels} />}
   </>
 }
 
-/** @param props - pane state and gestures. @returns one pane in the recursive, visibility-mounted layout. */
+/** A pane and the live layout it reads its tabs from. */
+export interface TabPanelProps {
+  readonly state: LayoutState
+  readonly pane: PaneNode
+  readonly callbacks: PaneCallbacks
+}
+
+/** @param props - pane state and gestures. @returns one pane's body in the recursive, visibility-mounted layout. */
 export function TabPanel({ state, pane, callbacks }: TabPanelProps): ReactNode {
   const active = pane.activeTabId === undefined ? undefined : getTab(state, pane.activeTabId)
   return (
@@ -430,14 +447,21 @@ export function TabPanel({ state, pane, callbacks }: TabPanelProps): ReactNode {
       data-dockkit-pane={pane.id}
       tabIndex={-1}
       data-dockkit-pane-active={state.activePaneId === pane.id || undefined}
+      data-dockkit-pane-marked={state.activePaneId === pane.id && dockPaneIds(state).length > 1 || undefined}
       onClick={() => {
         if (state.activePaneId !== pane.id) callbacks.onFocusPane(pane.id)
       }}
     >
-      <TabStrip state={state} pane={pane} callbacks={callbacks} />
-      <div className={css.paneBody}>
+      <div
+        className={css.paneBody}
+        {...active !== undefined && {
+          role: 'tabpanel',
+          id: panelDomId(callbacks.idPrefix, pane.id),
+          'aria-labelledby': tabDomId(callbacks.idPrefix, active.id),
+        }}
+      >
         {active === undefined
-          ? <p className={css.empty}>{callbacks.labels.emptyPane}</p>
+          ? <EmptyState compact illustration="docs" title={callbacks.labels.emptyPane} body={callbacks.labels.emptyPaneBody} />
           : callbacks.renderTab(active)}
         <PaneDropHints pane={pane} callbacks={callbacks} />
       </div>

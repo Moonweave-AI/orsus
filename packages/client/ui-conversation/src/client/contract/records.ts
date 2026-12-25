@@ -33,7 +33,8 @@ export interface AssistantProviderMetadataView {
 /** Assistant content blocks sorted by what a UI target presents. */
 export type AssistantBlock =
   | { kind: 'text'; text: string }
-  | { kind: 'reasoning'; text: string }
+  /** `durationMs` is the recorded time from the block's first to its last streamed fragment. */
+  | { kind: 'reasoning'; text: string; durationMs?: number }
   | { kind: 'image'; attachment: ImageAttachmentRef }
   | { kind: 'tool-call'; callId: string; name: string; argsRaw: string }
   | { kind: 'other'; block: unknown }
@@ -78,7 +79,7 @@ export interface AssistantMessageNode {
   requestConfig?: AssistantRequestConfig
   /** Timing derived from the recorded step/chunk/message event sequence. */
   timing?: AssistantTiming
-  /** Prefix of an aborted turn, rendered with a 已停止 marker. A durable
+  /** Prefix of an aborted turn. A durable
    *  finalized prefix uses its event seq; a chunk-only fallback uses a fractional
    *  seq derived from the closing boundary to keep it ordered inside the flow. */
   interrupted?: true
@@ -108,6 +109,8 @@ export interface ContextMessageNode {
   producer: ContextProducerView
   /** Producer-declared information form supported by the target; null presents as opaque. */
   form: KnownContextForm | null
+  /** Entries of a logged memory recall; absent on every other injection. */
+  recalledMemories?: number
 }
 
 /** Durable notice that a closed failed step is waiting for a model-request retry. */
@@ -125,7 +128,7 @@ export type ModelRetryNode = LlmRetryEventData & {
 
 /**
  * Durable terminal notice for a turn that ended with an error, a sign-out
- * cancellation, or an interruption by a DSH stop; the turn's settled retry
+ * cancellation, or an interruption by an Orsus stop; the turn's settled retry
  * chain renders separately and never replaces this node.
  */
 export interface TurnErrorNode {
@@ -141,7 +144,7 @@ export interface TurnErrorNode {
   /**
    * Stable provider failure code when recorded, or a Client display code:
    * `ACCOUNT_SIGNED_OUT` for a sign-out cancellation, `INTERRUPTED` for a
-   * turn closed after DSH stopped.
+   * turn closed after Orsus stopped.
    */
   code?: string
 }
@@ -155,6 +158,21 @@ export interface TurnMaxTokensNode {
   time: number
   turn: number
   step: number
+}
+
+/** Durable notice for a turn that a cancellation request ended. */
+export interface TurnStoppedNode {
+  kind: 'turn-stopped'
+  /** Seq of the owning turn/end event. */
+  seq: number
+  /** Unix epoch ms from the turn/end event. */
+  time: number
+  turn: number
+  step: number
+  /** Whether a person stopped the turn, rather than a parent agent or a plugin. */
+  byUser: boolean
+  /** Milliseconds from turn/start to turn/end; absent when the start left the loaded window. */
+  elapsedMs?: number
 }
 
 /** A tool result paired (when in-window) with its call head. */
@@ -178,6 +196,8 @@ export interface ToolResultNode {
   isError: boolean
   error?: { name: string; code: string; reason?: string }
   meta?: unknown
+  /** The call was stored for a human decision instead of running; it is not an error. */
+  heldForApproval?: true
   /** Child calls owned by this call, in dispatch order. */
   subCalls: readonly ToolCallBlock[]
 }
@@ -262,6 +282,7 @@ export type ConversationNode =
   | ModelRetryNode
   | TurnErrorNode
   | TurnMaxTokensNode
+  | TurnStoppedNode
   | ToolResultNode
   | CommandNode
   | CompactionSummaryNode
@@ -304,6 +325,8 @@ export interface PreparingToolCall extends ToolCallHead {
 export interface StartedToolCall extends ToolCallHead {
   readonly phase: 'start'
   readonly argsRaw: string
+  /** The turn ended while a human had not answered the approval question about this call. */
+  readonly awaitingApproval?: true
 }
 
 /** A tool still preparing or awaiting its result. */

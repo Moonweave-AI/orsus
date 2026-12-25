@@ -9,6 +9,7 @@ import { TestRemote, stubConfigForm } from '@moonweaveai/orsus-client-test-runti
 import { apply as settingsApply, inject as settingsInject } from '@moonweaveai/orsus-client-ui-settings/client'
 import { apply, inject, SETTINGS_NS, ThemeRuntime } from '@moonweaveai/orsus-client-ui-theme/client'
 import type { AppearanceRowInjected, FontSettingsInjected, ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
+import { normalizeAppearance } from '../src/member-appearance.ts'
 import { THEME_SETTINGS_NAMESPACE, ThemeSettingsSchema, type ThemeSettings } from '../src/theme-settings.ts'
 import { AppearanceRow } from '../src/client/AppearanceRow.tsx'
 import type { createAppearanceRowStore, createFontRowStore } from '../src/client/settings-store.ts'
@@ -154,9 +155,9 @@ describe('ui-theme apply', () => {
 
   it('continues stepping other font roles when one has reached its own limit', async () => {
     const { theme, keyboard, host } = await keyboardTheme()
-    theme.setFontSize('text', 22)
-    theme.setFontSize('code', 10)
-    theme.setFontSize('terminal', 20)
+    void theme.setFontSize('text', 22)
+    void theme.setFontSize('code', 10)
+    void theme.setFontSize('terminal', 20)
     keyboard.press()
     expect(theme.getTheme().fontSizes).toEqual({ text: 22, code: 11, terminal: 20 })
     expect(host.mutate).toHaveBeenCalledExactlyOnceWith([
@@ -170,6 +171,44 @@ describe('ui-theme apply', () => {
       { op: 'set', path: ['fontSize'], value: 20 },
       { op: 'set', path: ['terminalFontSize'], value: 18 },
     ])
+  })
+
+  it('saves the text size with the member, inside the range of the member page, and the other sizes in the Host settings', async () => {
+    const { theme, keyboard, host } = await keyboardTheme()
+    const saveTextSize = vi.fn()
+    theme.applyMember(normalizeAppearance({ typography: { baseSize: 17 } }), [], saveTextSize)
+    keyboard.press()
+    expect(saveTextSize).toHaveBeenCalledExactlyOnceWith(18)
+    expect(theme.getTheme().fontSizes).toEqual({ text: 18, code: 12, terminal: 14 })
+    expect(host.mutate).toHaveBeenCalledExactlyOnceWith([
+      { op: 'set', path: ['codeFontSize'], value: 12 },
+      { op: 'set', path: ['terminalFontSize'], value: 14 },
+    ])
+    for (let step = 0; step < 8; step++) keyboard.press()
+    expect(saveTextSize).toHaveBeenCalledOnce()
+    expect(theme.getTheme().fontSizes).toEqual({ text: 18, code: 16, terminal: 20 })
+    // With the other sizes at their limits, a step that only the text can take writes nothing to the Host.
+    const writes = host.mutate.mock.calls.length
+    theme.applyMember(normalizeAppearance({ typography: { baseSize: 17 } }), [], saveTextSize)
+    keyboard.press()
+    expect(saveTextSize).toHaveBeenCalledTimes(2)
+    expect(host.mutate).toHaveBeenCalledTimes(writes)
+  })
+
+  it('follows the Host code and terminal fonts while a member appearance applies', async () => {
+    const host = stubConfigForm<ThemeSettings>()
+    const section: ThemeSettings = { preference: 'dark', fontSize: 20, codeFontSize: 11, terminalFontSize: 13,
+      textFontFamily: 'Georgia', codeFontFamily: 'Menlo', terminalFontFamily: '' }
+    const { theme, events } = await keyboardTheme(host)
+    theme.applyMember(normalizeAppearance({ mode: 'light', typography: { baseSize: 15, codeFont: 'Fira Code' } }), [])
+    host.publish({ status: 'ready', value: { ...section, codeFontSize: 13, terminalFontFamily: 'Monaco' }, revision: 1, writable: true })
+    const followed = theme.getTheme()
+    expect(followed.fontSizes).toEqual({ text: 15, code: 13, terminal: 13 })
+    expect(followed.fontFamilies).toMatchObject({ code: '"Fira Code"', terminal: '"Monaco"' })
+    expect(followed.preference).toBe('light')
+    const published = events.length
+    host.publish({ value: { ...section, codeFontSize: 13, terminalFontFamily: 'Monaco', fontSize: 21 }, revision: 2 })
+    expect(events).toHaveLength(published)
   })
 
   it('adopts all durable font sizes together after a refused batch settles', async () => {
@@ -259,15 +298,15 @@ describe('ui-theme apply', () => {
     const keyboard = fontKeyboard(b.ctx)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const theme = b.ctx.get('theme') as ThemeRuntime
-    theme.setFontSize('text', 22)
-    theme.setFontSize('code', 16)
-    theme.setFontSize('terminal', 20)
+    void theme.setFontSize('text', 22)
+    void theme.setFontSize('code', 16)
+    void theme.setFontSize('terminal', 20)
     await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(3) })
     expect(keyboard.press()).toHaveBeenCalledOnce()
     expect(keyboard.press({ shift: true })).toHaveBeenCalledOnce()
-    theme.setFontSize('text', 10)
-    theme.setFontSize('code', 10)
-    theme.setFontSize('terminal', 10)
+    void theme.setFontSize('text', 10)
+    void theme.setFontSize('code', 10)
+    void theme.setFontSize('terminal', 10)
     await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(6) })
     expect(keyboard.press({ code: 'Minus' })).toHaveBeenCalledOnce()
     expect(theme.getTheme().fontSizes).toEqual({ text: 10, code: 10, terminal: 10 })
@@ -351,7 +390,7 @@ describe('ui-theme apply', () => {
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const theme = b.ctx.get('theme') as ThemeRuntime
     // An event ahead of any inject hits the unbound-actions arm.
-    theme.setFontSize('text', 16)
+    void theme.setFontSize('text', 16)
 
     const { instance, face } = fontSettingsFaceOf(b.slots)
     // The inject-time re-sync sealed the init window: the mirror is current.
@@ -368,7 +407,7 @@ describe('ui-theme apply', () => {
     declareItems(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const theme = b.ctx.get('theme') as ThemeRuntime
-    theme.setFontFamily('code', 'Iosevka')
+    void theme.setFontFamily('code', 'Iosevka')
 
     const group = fontSettingsFaceOf(b.slots)
     expect(group.instance.getSnapshot().fontFamilies.code).toBe('"Iosevka"')

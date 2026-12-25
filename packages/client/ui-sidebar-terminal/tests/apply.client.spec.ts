@@ -7,6 +7,7 @@ import { cleanup, render, waitFor } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import type { ShortcutCommand } from '@moonweaveai/orsus-client-shortcuts/client'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { WebTerminalId, WebTerminalInfo } from '@moonweaveai/orsus-api-terminal-controller/types'
 import { SidebarRightTabRegistry } from '@moonweaveai/orsus-client-ui-sidebar-right/src/client/tab-registry.ts'
@@ -17,6 +18,7 @@ import { apply as hostApply } from '../src/index.ts'
 import { TerminalGuide, type TerminalGuideInjected } from '../src/client/TerminalGuide.tsx'
 import { LazyTerminalBody } from '../src/client/LazyTerminalBody.tsx'
 import { TerminalTitle } from '../src/client/TerminalTitle.tsx'
+import { TerminalCleanup, type TerminalCleanupInjected } from '../src/client/TerminalCleanup.tsx'
 import type { TerminalBodyInjected } from '../src/client/face.ts'
 import { en, zh } from '../src/client/locales.ts'
 
@@ -53,11 +55,13 @@ async function mountPlugin() {
   const openTabIn = vi.fn()
   const tabsIn = vi.fn(() => [] as { id: string; kind: string }[])
   const openTabs = createSnapshotStore<readonly SidebarRightOpenTab[]>([])
-  const commandTarget = vi.fn(), openTabFromTarget = vi.fn()
+  const focus = vi.fn()
+  const resolveTabShortcut = vi.fn((_kind: string, _element: Element | null, reason: () => string) => ({ status: 'blocked', reason: reason() }))
   const commands: ShortcutCommand[] = []
   ctx.provide('webTerminals', terminals as never)
   ctx.provide('sidebarRight', {
-    tabDomain: { occurrence }, openTabIn, tabsIn, openTabs, commandTarget, openTabFromTarget,
+    tabDomain: { occurrence }, openTabIn, tabsIn, openTabs, resolveTabShortcut,
+    focus,
     registerCloseHandler: (kind: string, handler: SidebarRightCloseHandler) => { expect(kind).toBe('terminal'); closeHandler = handler; return () => { closeHandler = undefined } },
   } as never)
   ctx.provide('slots', {
@@ -77,7 +81,7 @@ async function mountPlugin() {
   const fiber = await ctx.plugin({ inject, apply })
   return {
     tabs, entries, dictionaries, terminals, model, occurrence, openTabIn, tabsIn, openTabs, theme,
-    commandTarget, openTabFromTarget, commands,
+    resolveTabShortcut, commands, focus,
     emitTheme() { ctx.emit('theme/change', theme) },
     get closeHandler() { return closeHandler },
     setParams(next: typeof params) { params = next },
@@ -85,13 +89,13 @@ async function mountPlugin() {
   }
 }
 
-it('registers terminal views without recovery or cleanup slots, then releases contributions on unload', async () => {
+it('registers terminal views and the shell.overlay cleanup failure slot, then releases contributions on unload', async () => {
   expect(hostApply).not.toThrow()
   const h = await mountPlugin()
   try {
     const definition = h.tabs.get('terminal')!
     expect(definition.title('sidebar://terminal')).toBe('title')
-    expect(definition.guide?.map(entry => [entry.order, entry.title(), entry.description?.()])).toEqual([[20, 'new', 'description']])
+    expect(definition.guide?.map(entry => [entry.order, entry.title(), entry.description?.()])).toEqual([[20, 'title', 'description']])
     const Icon = definition.guide?.[0]?.icon
     if (Icon === undefined) throw new Error('Terminal guide icon was not registered')
     expect(renderToStaticMarkup(createElement(Icon, { size: 22 }))).toContain('width="22"')
@@ -102,6 +106,7 @@ it('registers terminal views without recovery or cleanup slots, then releases co
       ['sidebar.right.tab.guide.entry', TerminalGuide, 'sidebarTerminal'],
       ['sidebar.right.pane.tab', LazyTerminalBody, 'sidebarTerminal'],
       ['sidebar.right.pane.tab.title', TerminalTitle, 'sidebarTerminal'],
+      ['shell.overlay', TerminalCleanup, 'sidebarTerminal'],
     ])
     const sessionId = 'session' as SessionId
     const launcher = h.entries[0]!.inject(sessionId) as TerminalGuideInjected
@@ -112,6 +117,8 @@ it('registers terminal views without recovery or cleanup slots, then releases co
     expect(h.terminals.selectShell).toHaveBeenCalledWith('/bin/bash')
     const face = h.entries[1]!.inject(sessionId) as TerminalBodyInjected
     expect(face.hooks.theme.getSnapshot()).toBe(h.theme)
+    face.focusTerminal('other' as TabId)
+    expect(h.focus).toHaveBeenCalledExactlyOnceWith('other')
     const changed = vi.fn()
     const unsubscribe = face.hooks.theme.subscribe(changed)
     h.emitTheme()
@@ -136,8 +143,11 @@ it('registers terminal views without recovery or cleanup slots, then releases co
     h.setParams(undefined)
     h.closeHandler(sessionId, { id: 'new-tab', contentId: 'sidebar://terminal/new' } as Parameters<SidebarRightCloseHandler>[1])
     expect(h.terminals.close).toHaveBeenLastCalledWith(sessionId, 'new-tab', 'sidebar://terminal/new', undefined)
+    const cleanupFace = h.entries[3]!.inject(sessionId) as TerminalCleanupInjected
+    expect(cleanupFace.hooks.closeFailures).toBe(h.terminals.closeFailures)
+    cleanupFace.retryClose('failed-term' as WebTerminalId)
+    expect(h.terminals.retryClose).toHaveBeenCalledExactlyOnceWith('failed-term')
     expect(h.terminals.recover).not.toHaveBeenCalled()
-    expect(h.terminals.retryClose).not.toHaveBeenCalled()
     expect(h.openTabIn).not.toHaveBeenCalled()
   } finally {
     await h.dispose()
@@ -148,18 +158,13 @@ it('registers terminal views without recovery or cleanup slots, then releases co
   expect(h.dictionaries.size).toBe(0)
 })
 
-it('opens a terminal for the command target and refuses without a selected Session', async () => {
+it('offers the terminal page as a shortcut with its own refusal text', async () => {
   const h = await mountPlugin()
   try {
     const command = h.commands[0]!
     const input = { region: 'page', modal: null, target: null } as const
     expect(command.resolve(input)).toEqual({ status: 'blocked', reason: 'shortcut.noSession' })
-    const target = { sessionId: 'terminal-session' }
-    h.commandTarget.mockReturnValue(target)
-    const result = command.resolve(input)
-    if (result.status !== 'handled') throw new Error('Expected terminal command to be available')
-    result.run()
-    expect(h.openTabFromTarget).toHaveBeenCalledWith('terminal', target)
+    expect(h.resolveTabShortcut).toHaveBeenCalledWith('terminal', null, expect.any(Function))
   } finally { await h.dispose() }
   expect(h.commands).toEqual([])
 })

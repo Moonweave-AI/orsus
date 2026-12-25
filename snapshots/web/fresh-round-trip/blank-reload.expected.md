@@ -1,10 +1,24 @@
-- banner:
-  - button "Open right sidebar"
-- text: A new crescent Preview
-- button "Choose workspace": workspace
-- button "Standard mode"
-- textbox "Describe what you want to build, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
+- main:
+  - navigation "Session hierarchy": New session
+  - text: Standard mode
+  - tablist:
+    - tab "Chat" [selected]
+    - tab "Trajectory"
+  - heading "What should we work on?" [level=1]
+  - paragraph: Reads code, edits files and runs commands in workspace, and pauses to ask when it needs you.
+  - button "Choose workspace": workspace
+  - button "Standard mode"
+  - list "Suggestions":
+    - listitem:
+      - 'button "Fix a bug: login times out on slow networks"'
+    - listitem:
+      - button "Add the missing tests to the auth module"
+    - listitem:
+      - button "Read this repo and write an architecture overview"
+  - button "Attach files or run commands"
+  - textbox "Describe your goal or pick a task…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: Default workspace
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

@@ -1,4 +1,4 @@
-/** Persisted Session recovery across two real dsh server processes on the same port. */
+/** Persisted Session recovery across two real orsus server processes on the same port. */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -41,7 +41,7 @@ class RestartableServer {
     this.child = child
     const receive = (data: Buffer): void => {
       this.output += data.toString()
-      const url = /dsh web: (http:\/\/[^\s]+)/u.exec(this.output)?.[1]
+      const url = /orsus web: (http:\/\/[^\s]+)/u.exec(this.output)?.[1]
       if (url !== undefined) ready.resolve(url)
     }
     child.stdout?.on('data', receive)
@@ -85,7 +85,7 @@ class RestartableServer {
 }
 
 it.each([false, true])('keeps the same revision, Session and page across a server restart (delayed startup: %s)', async (holdStartup) => {
-  const world = await mkdtemp(join(tmpdir(), 'dsh-server-restart-'))
+  const world = await mkdtemp(join(tmpdir(), 'orsus-server-restart-'))
   onTestFinished(() => rm(world, { recursive: true, force: true }))
   const model = createServer((request, response) => {
     request.resume()
@@ -173,6 +173,8 @@ it.each([false, true])('keeps the same revision, Session and page across a serve
   await page.locator('[data-slot="root"]').waitFor({ state: 'attached', timeout: 20_000 })
   const notice = page.getByRole('button', { name: 'Continue', exact: true })
   await notice.click({ timeout: 15_000 })
+  // The shipped system opens on Home; the first message goes into a new Session.
+  await page.getByRole('button', { name: /^New session/u }).first().click()
   const composer = page.locator('[data-composer-input][contenteditable="true"]')
   await writeComposerDraft(page, composer, 'Create a completed turn for the server restart test.')
   await composer.press('Enter')

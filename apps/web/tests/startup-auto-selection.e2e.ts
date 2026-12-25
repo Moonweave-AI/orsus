@@ -42,14 +42,14 @@ describe('web e2e: startup auto-selection', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-first-workspace-stable-tree'))
     await page.locator(`${ROOT_PHASE}[data-phase="hero"]`).waitFor({ timeout: 15_000 })
     const headline = page.getByText('What should we work on?', { exact: true })
-    // The headline text sits in its own span inside the title group; the mark
-    // hitbox precedes the group, not the text span.
-    const markHitbox = headline.locator('xpath=../preceding-sibling::span[1]')
-    const mark = markHitbox.locator(':scope > span')
+    // The mark's box is the first child of the column that holds the heading.
+    const markHitbox = headline.locator('xpath=ancestor::div[span][1]/span[1]')
+    const mark = markHitbox.locator(':scope > *')
     expect(await mark.evaluate(node => getComputedStyle(node).color))
       .toBe(await headline.evaluate(node => getComputedStyle(node).color))
     await markHitbox.hover()
-    expect(await mark.evaluate(node => getComputedStyle(node).animationName)).not.toBe('none')
+    // The Orsus mark is static.
+    expect(await mark.evaluate(node => getComputedStyle(node).animationName)).toBe('none')
     await page.evaluate(() => {
       const refs = {
         root: document.querySelector('div[data-phase="hero"]'),
@@ -132,7 +132,7 @@ describe('web e2e: startup auto-selection', () => {
       expect(await page.locator('[data-composer-input]').first().isVisible()).toBe(true)
 
       releaseOpening()
-      await page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Message Orsus, / for commands, @ for files or sessions"]')
+      await page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Describe your goal or pick a task…"]')
         .waitFor({ timeout: 15_000 })
       acknowledgeReloadConnectionLoss(tripwire, warningsBefore)
 

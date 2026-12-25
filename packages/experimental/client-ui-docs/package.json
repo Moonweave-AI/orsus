@@ -28,6 +28,9 @@
   },
   "orsus": {
     "client": {
+      "external": [
+        "@moonweaveai/orsus-experimental-client-workspace-store/client"
+      ],
       "inject": [
         "@moonweaveai/orsus-client-locale",
         "@moonweaveai/orsus-client-ui-entity-surface",
@@ -64,9 +67,12 @@
     "@moonweaveai/orsus-entity-ref": "workspace:*",
     "@moonweaveai/orsus-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-knowledge": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
+    "@types/papaparse": "^5.5.2",
     "lucide-react": "1.76.0",
+    "papaparse": "5.5.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

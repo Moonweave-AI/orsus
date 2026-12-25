@@ -89,6 +89,23 @@ describe('lab label actions', () => {
     }
   })
 
+  it('lists labels in creation order across pages, and a restored label returns to its place', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      for (const [id, name] of [['z', 'First'], ['m', 'Second'], ['a', 'Third']]) await h.domain.act('createLabel', { id, name }, actor)
+      const names = (cursor?: string) => h.domain.query('label', { limit: 2, ...cursor === undefined ? {} : { cursor } }, actor)
+      const page = names()
+      expect(page.items.map(item => item['name'])).toEqual(['First', 'Second'])
+      const removed = await h.domain.act('deleteLabel', { id: 'm' }, actor)
+      expect(names(page.nextCursor ?? undefined).items.map(item => item['name'])).toEqual(['Third'])
+      await h.domain.undo((removed as { undo: { id: string } }).undo.id, actor)
+      expect(h.domain.query('label', {}, actor).items.map(item => item['name'])).toEqual(['First', 'Second', 'Third'])
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
   it('registers attemptForbidden with localized NEVER_REASON for all 10 security invariants', async () => {
     const h = await setup()
     try {
@@ -168,6 +185,44 @@ describe('lab label actions', () => {
       expect(await h.domain.act('label.delete', { id: 'shared-id' }, actorA)).toMatchObject({ ok: true })
       expect(h.domain.get('label', EntityId('shared-id'), actorA)).toBeUndefined()
       expect(h.domain.get('label', EntityId('shared-id'), actorB)).toMatchObject({ name: 'Urgent', color: 'blue' })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+})
+
+describe('labels stored without a creation time', () => {
+  it('lists them first by id, pages across them, and restores them to that place', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      for (const id of ['l-new', 'l-b', 'l-a']) {
+        expect((await h.domain.act('label.create', { id, name: id }, actor)).ok).toBe(true)
+      }
+      const table = h.ctx.storageDomain.get('workspace_domain')!.table('label')
+      const forgetCreation = async () => {
+        for (const [key, row] of [...table.entries()]) {
+          const { createdAt: _createdAt, ...older } = row as { id: string; createdAt?: number }
+          if (older.id !== 'l-new') await table.put(key, older)
+        }
+      }
+      await forgetCreation()
+      const ids: string[] = []
+      for (let cursor: string | null = null, page = 0; page < 3; page++) {
+        const next = h.domain.query('label', { limit: 1, ...cursor === null ? {} : { cursor } }, actor)
+        ids.push(...next.items.map(item => String(item.id)))
+        cursor = next.nextCursor
+      }
+      expect(ids).toEqual(['l-a', 'l-b', 'l-new'])
+
+      for (const [action, input] of [['label.delete', { id: 'l-a' }], ['mergeLabel', { from: 'l-a', into: 'l-b' }]] as const) {
+        await forgetCreation()
+        const done = await h.domain.act(action, input, actor)
+        if (!done.ok) throw new Error(done.reason.key)
+        expect((await h.domain.undo(done.id, actor)).ok).toBe(true)
+        expect(h.domain.get('label', EntityId('l-a'), actor)).toMatchObject({ name: 'l-a' })
+        expect(h.domain.query('label', {}, actor).items.map(item => String(item.id))).toEqual(['l-a', 'l-b', 'l-new'])
+      }
     } finally {
       await h.ctx.fiber.dispose()
     }

@@ -16,14 +16,16 @@ import {
   InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid, InboxItemInvalid, InboxItemNotFound,
   InboxItemNotOpen, InboxQuestionClosed, InboxReopenInvalid, InboxUrgencyRejected,
 } from './errors.ts'
+import { originatingSessionIdOf } from './decision-note.ts'
 import { argumentsHashOf } from './continuation.ts'
 import { appendAuditRecord, assertAuditRecord, pruneAuditRecords, redactAuditRecord, selectAuditRecords } from './audit-stream.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
-import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isPersonalAcknowledgement } from './types.ts'
+import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isPersonalAcknowledgement, needsOneTimeDecision } from './types.ts'
 import type {
   AuditAppendOptions, AuditStreamQuery, AuditStreamRecord, AuditStreamService, ComputerActApprovalPayload, NewAuditStreamRecord,
-  ContinuationQuery, HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
+  ContinuationQuery, HumanInboxService, InboxAction, InboxApprovalOwner, InboxApproverPolicy, InboxAuditAction,
+  InboxAuditActor, InboxAuditEntry,
   InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxItemKind, InboxRisk, HumanInboxItem,
   InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
   MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
@@ -86,7 +88,7 @@ function normalizedSpaceId(spaceId: string | undefined): string | undefined {
 /** The optional structured payload fields of a new item, without the absent ones. */
 function payloadOf(
   item: NewInboxItem,
-): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored' | 'computerAct'>> {
+): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored' | 'computerAct' | 'activity' | 'askedBy' | 'request'>> {
   return {
     ...item.risk === undefined ? {} : { risk: item.risk },
     ...item.draft === undefined ? {} : { draft: item.draft },
@@ -95,6 +97,10 @@ function payloadOf(
     ...item.actions === undefined ? {} : { actions: item.actions },
     ...item.mirrored === undefined ? {} : { mirrored: item.mirrored },
     ...item.computerAct === undefined ? {} : { computerAct: item.computerAct },
+    ...item.activity === undefined ? {} : { activity: item.activity },
+    ...item.askedBy === undefined ? {} : { askedBy: item.askedBy },
+    ...item.request === undefined ? {} : { request: item.request },
+    ...item.wording === undefined ? {} : { wording: item.wording },
   }
 }
 
@@ -137,6 +143,7 @@ export class HumanInboxProvider implements HumanInboxService {
   /** Calls that a tool policy described and is waiting on, keyed by Session and call id. */
   private readonly described = new Map<string, DescribedApproval>()
   private readonly approverPolicies = new Set<InboxApproverPolicy>()
+  private readonly approvalOwners = new Set<InboxApprovalOwner>()
   /** In-process delivery of a question's answer, keyed by item id; used instead of the Host bridge. */
   private readonly questionContinuations = new Map<InboxItemId, (answer: AskUserQuestionAnswer) => boolean>()
   /** Note deliveries still running; `close` waits for them. */
@@ -283,19 +290,22 @@ export class HumanInboxProvider implements HumanInboxService {
       readonly callId?: ToolApprovalDetail['callId'] | undefined
       readonly freshApproval?: boolean | undefined
       readonly computerAct?: ComputerActApprovalPayload | undefined
+      readonly riskTier?: InboxRisk['tier']
     },
   ): Promise<HumanInboxItem> {
     const entry = call.callId === undefined ? undefined : this.described.get(callKey(call.sessionId, call.callId))
     // A second request for a described call cannot borrow its description or satisfy its claim.
     const detail = entry?.itemId === undefined && entry?.posting !== true && entry?.detail.toolName === call.toolName ? entry : undefined
     if (detail !== undefined) detail.posting = true
-    const risk = item.risk ?? this.options.riskOf(call.sessionId)
-    const freshApproval = call.freshApproval === true || detail?.detail.freshApproval === true
+    const rated = item.risk ?? this.options.riskOf(call.sessionId)
+    const risk = rated === undefined || call.riskTier === undefined ? rated : { ...rated, tier: call.riskTier }
+    const freshApproval = call.freshApproval === true || detail?.detail.freshApproval === true || risk?.tier === 3
     const computerAct = item.computerAct ?? call.computerAct
     const stored = await this.post({
       ...item,
       ...risk === undefined ? {} : { risk },
       ...computerAct === undefined ? {} : { computerAct },
+      ...detail?.detail.askedBy === undefined ? {} : { askedBy: detail.detail.askedBy },
       toolCall: {
         sessionId: call.sessionId,
         toolName: call.toolName,
@@ -358,6 +368,7 @@ export class HumanInboxProvider implements HumanInboxService {
         ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
         ...risk === undefined ? {} : { risk },
         ...input.computerAct === undefined ? {} : { computerAct: input.computerAct },
+        ...input.askedBy === undefined ? {} : { askedBy: input.askedBy },
         continuation: {
           activationId,
           argumentsHash,
@@ -386,7 +397,7 @@ export class HumanInboxProvider implements HumanInboxService {
           if (query.toolDigest !== undefined && item.continuation.toolDigest !== query.toolDigest) continue
           const decider = item.decision?.by.kind === 'human' ? item.decision.by.principal : undefined
           if (decider === undefined) continue
-          if (isGovernedApproval(item) && [...this.approverPolicies].some(policy => !policy(structuredClone(item), decider))) continue
+          if (!this.mayDecide(item, decider, 'approved')) continue
           return this.store(tx, { ...item, continuation: { ...item.continuation, consumedAt: now } },
             { kind: 'system', source: 'continuation' }, now, 'the approved call was admitted to run', 'acted')
         }
@@ -462,9 +473,7 @@ export class HumanInboxProvider implements HumanInboxService {
         const item = tx.table('items').get(id)
         if (item === undefined) throw new InboxItemNotFound(id)
         if (decider === undefined || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
-        if (isGovernedApproval(item) && [...this.approverPolicies].some(policy => !policy(structuredClone(item), decider.principal))) {
-          throw new InboxDecisionForbidden(id)
-        }
+        if (!this.mayDecide(item, decider.principal, decision)) throw new InboxDecisionForbidden(id)
         if (item.state !== 'open') throw new InboxItemNotOpen(id, item.state)
         const now = this.options.clock.now().getTime()
         if (item.expiresAt !== undefined && item.expiresAt <= now) {
@@ -472,11 +481,14 @@ export class HumanInboxProvider implements HumanInboxService {
         }
         const isToolDraft = item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: '))
         const grantsScope = decision === 'approved' && (item.kind === 'approval' || isToolDraft)
-        const freshApproval = item.toolCall?.freshApproval === true
+        const freshApproval = needsOneTimeDecision(item)
           || (item.toolCall !== undefined && this.requiresFreshApproval(item.toolCall.sessionId, item.toolCall.callId))
         if (DECISION_KINDS.includes(item.kind) === (decision === 'done') || item.kind === 'question'
           || (item.mirrored === true && item.kind !== 'approval')
           || (scope !== undefined && !grantsScope)
+          // A draft's lasting choice becomes an allowance of its agent, and a `session` one also needs the drafting Session.
+          || (isToolDraft && scope !== undefined && scope !== 'once'
+            && (item.from.kind !== 'agent' || (scope === 'session' && originatingSessionIdOf(item) === undefined)))
           || (freshApproval && scope !== undefined && scope !== 'once')) {
           throw new InboxDecisionInvalid(id, decision)
         }
@@ -623,6 +635,33 @@ export class HumanInboxProvider implements HumanInboxService {
     return () => { this.approverPolicies.delete(policy) }
   }
 
+  /** @inheritDoc */
+  registerApprovalOwner(owner: InboxApprovalOwner): () => void {
+    this.approvalOwners.add(owner)
+    return () => { this.approvalOwners.delete(owner) }
+  }
+
+  /**
+   * Read the one person who may approve an item.
+   * @param item - the item.
+   * @returns the person named by the service that posted it, or undefined when no service names one.
+   */
+  approvalOwner(item: HumanInboxItem): PrincipalId | undefined {
+    for (const owner of this.approvalOwners) {
+      const principal = owner(structuredClone(item))
+      if (principal !== undefined) return principal
+    }
+    return undefined
+  }
+
+  /** Whether the approver rules let a principal decide an item this way; items without approver rules always pass. */
+  private mayDecide(item: HumanInboxItem, principal: PrincipalId, decision: InboxDecision): boolean {
+    if (!isGovernedApproval(item)) return true
+    const owner = this.approvalOwner(item)
+    if (owner !== undefined && owner !== principal && decision !== 'rejected') return false
+    return [...this.approverPolicies].every(policy => policy(structuredClone(item), principal))
+  }
+
   /**
    * Settle an open tool approval item once the Session's inline UI decided it.
    * No-op when the item is already settled or is not an `approval` item.
@@ -630,20 +669,24 @@ export class HumanInboxProvider implements HumanInboxService {
    * @param outcome - decision produced by the inline Session UI.
    * @param decidedBy - human principal who decided in the Session UI, when known.
    * @param note - optional audit note.
-   * @returns after the settlement and audit entry are stored.
+   * @param storedAllowance - true when a stored allowance gave the outcome; `decidedBy` then names who granted it.
+   * @returns the settled item once it and its audit entry are stored; undefined when nothing was open to settle.
    */
   settleToolApproval(
     id: InboxItemId,
     outcome: ApprovalOutcome,
     decidedBy?: PrincipalId,
     note?: string,
-  ): Promise<void> {
+    storedAllowance?: boolean,
+  ): Promise<HumanInboxItem | undefined> {
     const state: InboxItemState = outcome === 'allowed-once' ? 'approved' : outcome === 'rejected' ? 'rejected' : 'expired'
     return this.serial(async () => {
       const settled = await this.domain.transaction((tx) => {
         const item = tx.table('items').get(id)
         if (item?.state !== 'open' || item.kind !== 'approval') return undefined
         const now = this.options.clock.now().getTime()
+        // A stored allowance approves nothing past its expiry; the sweep expires the item.
+        if (storedAllowance === true && item.expiresAt !== undefined && item.expiresAt <= now) return undefined
         const isDecision = state === 'approved' || state === 'rejected'
         const actor: InboxAuditActor = isDecision && decidedBy !== undefined
           ? { kind: 'human', principal: decidedBy }
@@ -653,6 +696,7 @@ export class HumanInboxProvider implements HumanInboxService {
             verdict: state,
             ...(state === 'approved' ? { scope: 'once' as const } : {}),
             by: { kind: 'human' as const, principal: decidedBy },
+            ...(storedAllowance === true ? { storedAllowance } : {}),
             at: now,
           }
           : item.decision
@@ -673,6 +717,7 @@ export class HumanInboxProvider implements HumanInboxService {
         )
       })
       if (settled !== undefined) this.publishSettlement(settled)
+      return settled === undefined ? undefined : structuredClone(settled)
     })
   }
 
@@ -726,21 +771,36 @@ export class HumanInboxProvider implements HumanInboxService {
    * Approve every open `approval` item matching `predicate` when permissions widen, unblocking any parked waiters.
    * @param predicate - selects open approval items now covered by widened permissions.
    * @param note - audit note explaining why the approval was settled automatically.
+   * @param allowance - the stored allowance that covers the items; each is then recorded as approved by it, naming the
+   *   person who granted it. Without it, an addressee of the item is recorded as the decider.
    * @returns number of open approval items settled.
    */
-  async approveOpenMatching(predicate: (item: HumanInboxItem) => boolean, note: string): Promise<number> {
+  async approveOpenMatching(
+    predicate: (item: HumanInboxItem) => boolean,
+    note: string,
+    allowance?: { readonly grantedBy: PrincipalId },
+  ): Promise<number> {
     if (this.closed) return 0
     const open = this.listOpen(item =>
       item.kind === 'approval'
-      && item.toolCall?.freshApproval !== true
+      && !needsOneTimeDecision(item)
       && !(item.toolCall !== undefined && this.requiresFreshApproval(item.toolCall.sessionId, item.toolCall.callId))
       && predicate(item),
     )
     let settledCount = 0
     for (const item of open) {
-      const approver = item.to.find(principal =>
-        [...this.approverPolicies].every(policy => policy(structuredClone(item), principal)),
-      ) ?? item.to[0]
+      if (allowance !== undefined) {
+        try {
+          const settled = await this.settleToolApproval(item.id, 'allowed-once', allowance.grantedBy, note, true)
+          if (settled === undefined) continue
+          settledCount += 1
+          if (settled.from.kind === 'agent') this.deliver(settled, note)
+        } catch (error) {
+          this.ctx.logger.warn(`human-inbox: live-unblocking '${item.id}' failed: ${String(error)}`)
+        }
+        continue
+      }
+      const approver = item.to.find(principal => this.mayDecide(item, principal, 'approved')) ?? item.to[0]
       if (approver === undefined) continue
       try {
         await this.decide(item.id, 'approved', { kind: 'human', principal: approver }, note)
@@ -810,6 +870,7 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   private updateLater(id: InboxItemId, later: boolean | number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    let changed = false
     return this.changeAsRecipient(id, actor, authorize, (tx, current, recipient, now) => {
       if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
       if (current.expiresAt !== undefined && current.expiresAt <= now) throw new InboxItemNotOpen(id, 'expired')
@@ -826,8 +887,9 @@ export class HumanInboxProvider implements HumanInboxService {
       const snoozedFor = snoozes.filter(entry => entry.principal !== recipient.principal)
       if (manual) deferredFor.push(recipient.principal)
       if (until !== undefined) snoozedFor.push({ principal: recipient.principal, until })
+      changed = true
       return this.store(tx, { ...current, deferredFor, snoozedFor }, recipient, now, undefined, later === false ? 'restored' : 'deferred')
-    })
+    }, (item) => { if (changed) this.notify({ type: later === false ? 'restored' : 'deferred', item }) })
   }
 
   /** @inheritDoc */
@@ -1064,6 +1126,7 @@ export class HumanInboxProvider implements HumanInboxService {
     }
     only(item.risk !== undefined, ['approval'], 'its risk note')
     only(item.computerAct !== undefined, ['approval'], 'its computer action payload')
+    only(item.request !== undefined, ['approval'], 'its workspace request')
     only(item.draft !== undefined, ['draft'], 'its draft payload')
     only(item.review !== undefined, ['proposal'], 'its review bridge')
     only(item.actions !== undefined, ['alert'], 'its actions')
@@ -1109,6 +1172,7 @@ export class HumanInboxProvider implements HumanInboxService {
       ...(note === undefined ? {} : { note }),
       ...(restoredCompletion === undefined ? {} : { restoredCompletion }),
       ...(scope === undefined ? {} : { scope }),
+      ...(action === 'approved' && item.decision?.storedAllowance === true ? { storedAllowance: true } : {}),
     }
     const stored = action === 'done' ? { ...item, completion: seq } : item
     audit.put(auditKey(seq), entry)
@@ -1179,6 +1243,7 @@ function approvalRecord(
       ...toolCall === undefined ? {} : { toolName: toolCall.toolName, sessionId: toolCall.sessionId },
       ...toolCall?.pluginId === undefined ? {} : { pluginId: toolCall.pluginId },
       ...scope === undefined ? {} : { scope },
+      ...action === 'approved' && item.decision?.storedAllowance === true ? { storedAllowance: true } : {},
       ...continuation === undefined ? {} : { continuation: true, activationId: continuation.activationId },
     },
   }

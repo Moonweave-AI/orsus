@@ -1,5 +1,5 @@
 /**
- * Profile machinery of `dsh-app-boot`: directory resolution and init,
+ * Profile machinery of `orsus-app-boot`: directory resolution and init,
  * manifest round-trips, two-anchor bundle resolution, patch-layer loading,
  * empty-root composition, and runtime package resolution.
  */
@@ -15,13 +15,15 @@ import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   composeEntries,
   createRuntimeResolution,
-  getDshRuntimeVersion,
+  getOrsusRuntimeVersion,
   initProfile,
   loadProfile,
   loadProfileDirectory,
+  normalizeLegacyPatchNames,
   PROFILE_COMPATIBILITY_FILENAME,
   PROFILE_PATCH_FILENAME,
   PROFILE_TEMPLATES,
+  WORKSPACE_BUNDLES,
   readProfileManifest,
   readProfilePatches,
   removeLinkProjections,
@@ -40,7 +42,7 @@ afterAll(() => {
 })
 
 const tmp = (): string => {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-profile-')))
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-profile-')))
   tempRoots.push(dir)
   return dir
 }
@@ -48,7 +50,7 @@ const tmp = (): string => {
 /** Stage a fake installed app: package.json with deps and a node_modules holding bundles. */
 function stageInstallation(
   bundles: Record<string, { patch?: string; deps?: Record<string, string>; manifest?: { version?: string } }>,
-  appName = 'dsh-app',
+  appName = 'orsus-app',
 ): string {
   const root = tmp()
   const appDir = join(root, 'app')
@@ -65,7 +67,7 @@ function stageInstallation(
       type: 'module',
       main: './index.js',
       dependencies: spec.deps ?? {},
-      ...spec.patch === undefined ? {} : { dsh: { bundle: { patch: './cordis.patch.yml' } } },
+      ...spec.patch === undefined ? {} : { orsus: { bundle: { patch: './cordis.patch.yml' } } },
     }))
     writeFileSync(join(dir, 'index.js'), `export const packageName = ${JSON.stringify(name)}\n`)
     if (spec.patch !== undefined) writeFileSync(join(dir, 'cordis.patch.yml'), spec.patch)
@@ -179,6 +181,10 @@ describe('resolveProfileDir', () => {
       expect(() => resolveProfileDir(bad, home)).toThrow('invalid profile name')
     }
   })
+
+  it('rejects the reserved node_modules name with an Orsus diagnostic', () => {
+    expect(() => resolveProfileDir('node_modules', tmpdir())).toThrow(/^orsus: invalid profile name "node_modules"$/u)
+  })
 })
 
 it('composes current files from profile data and retains launch overlay and telemetry precedence', () => {
@@ -228,8 +234,8 @@ describe('initProfile', () => {
 describe('manifest round-trip', () => {
   it('writes and reads back, and fails loud on a broken manifest', () => {
     const dir = tmp()
-    writeProfileManifest(dir, { name: 'p', dsh: { profile: { bundles: ['a'] } } })
-    expect(readProfileManifest('t', dir).dsh?.profile?.bundles).toEqual(['a'])
+    writeProfileManifest(dir, { name: 'p', orsus: { profile: { bundles: ['a'] } } })
+    expect(readProfileManifest('t', dir).orsus?.profile?.bundles).toEqual(['a'])
     writeFileSync(join(dir, 'package.json'), '[]')
     expect(() => readProfileManifest('t', dir)).toThrow('must hold a JSON object')
     expect(() => readProfileManifest('t', join(dir, 'nope'))).toThrow('failed to read profile manifest')
@@ -262,7 +268,7 @@ describe('resolveBundleDir', () => {
       name: 'sealed-bundle',
       version: '0.0.0',
       exports: { '.': './index.js' },
-      dsh: { bundle: { patch: './cordis.patch.yml' } },
+      orsus: { bundle: { patch: './cordis.patch.yml' } },
     }))
     writeFileSync(join(dir, 'index.js'), '')
     writeFileSync(join(dir, 'cordis.patch.yml'), '[]\n')
@@ -287,14 +293,14 @@ describe('resolveBundleDir', () => {
       name: 'same-bundle',
       version: '1.0.0',
       dependencies: { 'pinned-only-dep': '1.0.0' },
-      dsh: { bundle: { patch: './cordis.patch.yml' } },
+      orsus: { bundle: { patch: './cordis.patch.yml' } },
     }))
     writeFileSync(join(pinnedDir, 'cordis.patch.yml'), '- insert:\n    - id: from-profile\n      name: profile-plugin\n')
     writeFileSync(join(pinnedDep, 'package.json'), JSON.stringify({ name: 'pinned-only-dep', version: '1.0.0' }))
     writeProfileManifest(profileDir, {
-      name: 'dsh-profile-pinned',
+      name: 'orsus-profile-pinned',
       dependencies: { 'same-bundle': `git+https://example.test/acme/same-bundle.git#${commit}` },
-      dsh: { profile: { bundles: ['same-bundle'] } },
+      orsus: { profile: { bundles: ['same-bundle'] } },
     })
     writeFileSync(join(profileDir, 'pnpm-lock.yaml'), [
       'lockfileVersion: \'9.0\'',
@@ -322,9 +328,9 @@ describe('resolveBundleDir', () => {
     // Without a pin (ordinary semver dependency and no lockfile pin), the installation copy still wins.
     rmSync(join(profileDir, 'pnpm-lock.yaml'))
     writeProfileManifest(profileDir, {
-      name: 'dsh-profile-pinned',
+      name: 'orsus-profile-pinned',
       dependencies: { 'same-bundle': '1.0.0' },
-      dsh: { profile: { bundles: ['same-bundle'] } },
+      orsus: { profile: { bundles: ['same-bundle'] } },
     })
     expect(resolveBundleDir('t', 'same-bundle', anchor, profileDir)).toBe(join(anchor, '..', 'node_modules', 'same-bundle'))
   })
@@ -341,7 +347,7 @@ describe('loadProfile', () => {
     expect(profile.layers.map(layer => layer.packageName)).toEqual(['bundle-a'])
   })
 
-  it('resolves each dsh.profile.bundles entry to its patch layer in order, plus the user layer', () => {
+  it('resolves each orsus.profile.bundles entry to its patch layer in order, plus the user layer', () => {
     const anchor = stageInstallation({
       'bundle-a': { patch: '- insert:\n    - id: a\n      name: pkg-a\n' },
       'bundle-b': { patch: '- id: a\n  config:\n    v: 2\n' },
@@ -358,7 +364,7 @@ describe('loadProfile', () => {
       profile.patches,
     ])
     expect(entries).toEqual([{ id: 'a', name: 'pkg-a', config: { v: 3 } }])
-    // A hand-made profile without the user layer file or dsh section: empty layers, no throw.
+    // A hand-made profile without the user layer file or orsus section: empty layers, no throw.
     rmSync(join(dir, PROFILE_PATCH_FILENAME))
     expect(loadProfile('t', 'demo', anchor, home).patches).toEqual([])
     writeProfileManifest(dir, { name: 'bare' })
@@ -366,18 +372,18 @@ describe('loadProfile', () => {
     expect(bare.layers).toEqual([])
   })
 
-  it('applies a dsh.bundle.patch list in order, anchoring inserted paths beside each file', () => {
+  it('applies an orsus.bundle.patch list in order, anchoring inserted paths beside each file', () => {
     const anchor = stageInstallation({ 'multi': { patch: '[]\n' }, 'broken': { patch: '[]\n' } })
     const bundleDir = join(anchor, '..', 'node_modules', 'multi')
     mkdirSync(join(bundleDir, 'layers'), { recursive: true })
     writeFileSync(join(bundleDir, 'package.json'), JSON.stringify({
       name: 'multi', version: '0.0.0', type: 'module', main: './index.js',
-      dsh: { bundle: { patch: ['./first.patch.yml', './layers/second.patch.yml'] } },
+      orsus: { bundle: { patch: ['./first.patch.yml', './layers/second.patch.yml'] } },
     }))
     writeFileSync(join(bundleDir, 'first.patch.yml'), '- insert:\n    - id: a\n      name: ./local.js\n      config: { v: 1 }\n')
     writeFileSync(join(bundleDir, 'layers', 'second.patch.yml'), '- id: a\n  config: { v: 2 }\n- insert:\n    - id: b\n      name: ./local.js\n')
     const brokenManifest = join(anchor, '..', 'node_modules', 'broken', 'package.json')
-    writeFileSync(brokenManifest, JSON.stringify({ name: 'broken', version: '0.0.0', dsh: { bundle: { patch: [1] } } }))
+    writeFileSync(brokenManifest, JSON.stringify({ name: 'broken', version: '0.0.0', orsus: { bundle: { patch: [1] } } }))
     const home = tmp()
     const dir = resolveProfileDir('demo', home)
     initProfile(dir, ['multi', 'broken'])
@@ -393,7 +399,7 @@ describe('loadProfile', () => {
       { id: 'b', name: pathToFileURL(join(bundleDir, 'layers', 'local.js')).href },
     ])
     expect(profile.skippedBundles).toEqual([
-      { packageName: 'broken', reason: 'Error: dsh.bundle.patch must be a file path or a list of file paths' },
+      { packageName: 'broken', reason: 'Error: orsus.bundle.patch must be a file path or a list of file paths' },
     ])
   })
 
@@ -447,6 +453,31 @@ describe('loadProfile', () => {
     ])
   })
 
+  it('gives a stored Web profile the workspace layer it lacks, behind the interface and before added bundles', () => {
+    const [workspace] = WORKSPACE_BUNDLES as [string]
+    const packages = {
+      '@moonweaveai/orsus-base': { patch: '[]\n' },
+      '@moonweaveai/orsus-web-app': { patch: '[]\n' },
+      'custom-bundle': { patch: '[]\n' },
+    }
+    const stored = ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', 'custom-bundle']
+    const load = (installed: Parameters<typeof stageInstallation>[0], name: string, bundles: string[]): string[] | undefined => {
+      const home = tmp()
+      const dir = resolveProfileDir(name, home)
+      initProfile(dir, bundles)
+      loadProfile('t', name, stageInstallation(installed), home)
+      return readProfileManifest('t', dir).orsus?.profile?.bundles
+    }
+    const complete = { ...packages, [workspace]: { patch: '[]\n' } }
+    const expected = ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', workspace, 'custom-bundle']
+    expect(load(complete, 'web', stored)).toEqual(expected)
+    expect(load(complete, 'work', stored)).toEqual(expected)
+    expect(load(complete, 'work', expected)).toEqual(expected)
+    expect(load(complete, 'work', ['@moonweaveai/orsus-base', 'custom-bundle'])).toEqual(['@moonweaveai/orsus-base', 'custom-bundle'])
+    // An installation without the layer keeps the stored list.
+    expect(load(packages, 'work', stored)).toEqual(stored)
+  })
+
   it('removes a retired bundle from an application-owned profile and keeps the rest of the manifest', () => {
     const anchor = stageInstallation({
       '@moonweaveai/orsus-base': { patch: '[]\n' },
@@ -461,6 +492,55 @@ describe('loadProfile', () => {
     expect(readProfileManifest('t', dir)).toMatchObject({
       dependencies: { 'custom-bundle': '^1.0.0' },
       orsus: { profile: { bundles: ['@moonweaveai/orsus-base', 'custom-bundle'] } },
+    })
+  })
+
+  it('drops workspace-covered bundles only when the workspace layer is present and leaves dependencies untouched', () => {
+    const [workspace] = WORKSPACE_BUNDLES as [string]
+    const covered = [
+      '@moonweaveai/orsus-experimental-agent-team-profile',
+      '@moonweaveai/orsus-experimental-auto-review',
+      '@moonweaveai/orsus-experimental-plugin-market-bundle',
+    ]
+    const anchor = stageInstallation({
+      '@moonweaveai/orsus-base': { patch: '[]\n' },
+      '@moonweaveai/orsus-web-app': { patch: '[]\n' },
+      [workspace]: { patch: '[]\n' },
+      'custom-bundle': { patch: '[]\n' },
+      ...Object.fromEntries(covered.map(name => [name, { patch: '[]\n' }])),
+    })
+    const recordedDeps = {
+      'custom-bundle': '^1.0.0',
+      '@moonweaveai/orsus-experimental-agent-team-profile': '^0.2.0',
+    }
+
+    const home = tmp()
+    const webDir = resolveProfileDir('web', home)
+    initProfile(webDir, ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', ...covered, 'custom-bundle'])
+    writeProfileManifest(webDir, { ...readProfileManifest('t', webDir), dependencies: recordedDeps })
+    const webProfile = loadProfile('t', 'web', anchor, home)
+    expect(webProfile.layers.map(layer => layer.packageName)).toEqual([
+      '@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', workspace, 'custom-bundle',
+    ])
+    expect(readProfileManifest('t', webDir)).toMatchObject({
+      dependencies: recordedDeps,
+      orsus: {
+        profile: {
+          bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', workspace, 'custom-bundle'],
+        },
+      },
+    })
+
+    const headlessDir = resolveProfileDir('custom-headless', home)
+    initProfile(headlessDir, ['@moonweaveai/orsus-base', ...covered, 'custom-bundle'])
+    writeProfileManifest(headlessDir, { ...readProfileManifest('t', headlessDir), dependencies: recordedDeps })
+    const headlessProfile = loadProfile('t', 'custom-headless', anchor, home)
+    expect(headlessProfile.layers.map(layer => layer.packageName)).toEqual([
+      '@moonweaveai/orsus-base', ...covered, 'custom-bundle',
+    ])
+    expect(readProfileManifest('t', headlessDir)).toMatchObject({
+      dependencies: recordedDeps,
+      orsus: { profile: { bundles: ['@moonweaveai/orsus-base', ...covered, 'custom-bundle'] } },
     })
   })
 
@@ -484,6 +564,40 @@ describe('loadProfile', () => {
         name: '@moonweaveai/orsus-client-ui-settings-account',
         config: { step: 'done' },
       },
+    ])
+  })
+
+  it('loads a profile and a bundle whose manifests an earlier release wrote under the dsh key', () => {
+    const anchor = stageInstallation({ earlier: { patch: '- insert: [{ id: a, name: pkg-a }]\n' } })
+    const manifestFile = join(dirname(anchor), 'node_modules', 'earlier', 'package.json')
+    const { orsus, ...bundle } = JSON.parse(readFileSync(manifestFile, 'utf8')) as { orsus: unknown }
+    writeFileSync(manifestFile, JSON.stringify({ ...bundle, dsh: orsus }))
+    const dir = join(tmp(), 'earlier-profile')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'earlier-profile', dsh: { profile: { bundles: ['earlier'] } } }))
+    writeFileSync(join(dir, PROFILE_PATCH_FILENAME), '[]\n')
+    const profile = loadProfileDirectory('t', dir, anchor)
+    expect(profile.layers.map(layer => layer.packageName)).toEqual(['earlier'])
+    expect(composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])).toEqual([{ id: 'a', name: 'pkg-a' }])
+  })
+
+  it('renames earlier first-party settings in patches and inserted rows, and leaves other plugins alone', () => {
+    expect(normalizeLegacyPatchNames([
+      { id: 'credentials', config: { dshHome: '/data', path: '/data/keys' } },
+      { id: 'sdk', name: '@moonweaveai/dsh-subagent-orsus-sdk', config: { dshHome: '/old', orsusHome: '/new', dshBin: '/bin/orsus' } },
+      { id: 'other', name: 'their-plugin', config: { dshHome: '/theirs' } },
+      { id: 'off', disabled: true },
+      { insert: [
+        { id: 'group', name: 'group', group: true, config: [{ id: 'env', name: '@moonweaveai/dsh-shell-env', config: { dshHome: '/data' } }] },
+      ] },
+    ])).toEqual([
+      { id: 'credentials', config: { orsusHome: '/data', path: '/data/keys' } },
+      { id: 'sdk', name: '@moonweaveai/orsus-subagent-orsus-sdk', config: { orsusHome: '/new', orsusBin: '/bin/orsus' } },
+      { id: 'other', name: 'their-plugin', config: { dshHome: '/theirs' } },
+      { id: 'off', disabled: true },
+      { insert: [
+        { id: 'group', name: 'group', group: true, config: [{ id: 'env', name: '@moonweaveai/orsus-shell-env', config: { orsusHome: '/data' } }] },
+      ] },
     ])
   })
 
@@ -523,7 +637,7 @@ describe('loadProfile', () => {
       const resolution = await createRuntimeResolution({ installAnchor: anchor, profile, home })
       const unavailable = failure === 'missing package' || failure === 'invalid manifest'
       expect(resolution.entries.map(entry => entry.name))
-        .toEqual(['dsh-app', 'before', ...unavailable ? [] : ['broken'], 'after'])
+        .toEqual(['orsus-app', 'before', ...unavailable ? [] : ['broken'], 'after'])
       mkdirSync(bundleDir, { recursive: true })
       writeFileSync(manifestPath, original)
       writeFileSync(patchPath, '[]\n')
@@ -532,7 +646,7 @@ describe('loadProfile', () => {
     },
   )
 
-  it('skips a bundle whose own dsh peers are incompatible until the profile exempts that exact pair', () => {
+  it('skips a bundle whose own orsus peers are incompatible until the profile exempts that exact pair', () => {
     const anchor = stageInstallation({
       guarded: { patch: '- insert: [{ id: a, name: pkg-a }]\n' },
       kept: { patch: '- insert: [{ id: b, name: pkg-b }]\n' },
@@ -543,13 +657,13 @@ describe('loadProfile', () => {
     }))
     const dir = resolveProfileDir('demo', tmp())
     initProfile(dir, ['guarded', 'kept'])
-    const denied = loadProfileDirectory('dsh', dir, anchor)
+    const denied = loadProfileDirectory('orsus', dir, anchor)
     expect(denied.layers.map(layer => layer.packageName)).toEqual(['kept'])
     expect(denied.skippedBundles).toEqual([{ packageName: 'guarded', reason: expect.stringContaining(
-      `Error: Plugin guarded@0.0.0 is incompatible with orsus ${getDshRuntimeVersion()}`,
+      `Error: Plugin guarded@0.0.0 is incompatible with orsus ${getOrsusRuntimeVersion()}`,
     ) as string }])
-    writeFileSync(join(dir, PROFILE_COMPATIBILITY_FILENAME), JSON.stringify({ 'guarded@0.0.0': [getDshRuntimeVersion()] }))
-    expect(loadProfileDirectory('dsh', dir, anchor).layers.map(layer => layer.packageName)).toEqual(['guarded', 'kept'])
+    writeFileSync(join(dir, PROFILE_COMPATIBILITY_FILENAME), JSON.stringify({ 'guarded@0.0.0': [getOrsusRuntimeVersion()] }))
+    expect(loadProfileDirectory('orsus', dir, anchor).layers.map(layer => layer.packageName)).toEqual(['guarded', 'kept'])
   })
 
   it('still rejects invalid profile manifests and user patches', () => {
@@ -594,7 +708,7 @@ describe('createRuntimeResolution', () => {
     writeFileSync(join(modules, 'dep-of-a', 'package.json'), JSON.stringify({ name: 'dep-of-a', version: '0.0.0' }))
     const home = tmp()
     const resolution = await createRuntimeResolution({ installAnchor: anchor, home })
-    expect(resolution.entries.map(entry => entry.name)).toEqual(['dsh-app', 'bundle-a', 'plain-lib', 'dep-of-a'])
+    expect(resolution.entries.map(entry => entry.name)).toEqual(['orsus-app', 'bundle-a', 'plain-lib', 'dep-of-a'])
     expect(resolution.entries.find(entry => entry.name === 'dep-of-a')?.packageDir).toBe(join(modules, 'dep-of-a'))
     expect(existsSync(join(home, 'profiles', 'node_modules'))).toBe(false)
     await expect(createRuntimeResolution({ installAnchor: anchor, home })).resolves.toEqual(resolution)

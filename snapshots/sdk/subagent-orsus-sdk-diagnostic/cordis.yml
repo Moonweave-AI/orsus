@@ -1,4 +1,4 @@
-# TypeScript SDK snapshot patch for automatic DSH SDK failure notices.
+# TypeScript SDK snapshot patch for automatic Orsus SDK failure notices.
 
 - id: skill-filesystem
   name: '@moonweaveai/orsus-skill-filesystem'
@@ -14,7 +14,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"
 
 - id: session-log-orsus
@@ -30,7 +30,7 @@
         profile: sdk
         patches:
           - !!js process.env.ORSUS_TEST_CHILD_PATCH
-        dshHome: !!js dshHomePath('children/first')
+        orsusHome: !!js orsusHomePath('children/first')
         provider: mock
         model: mock-echo
         env:
@@ -49,7 +49,7 @@
         profile: sdk
         patches:
           - !!js process.env.ORSUS_TEST_CHILD_PATCH
-        dshHome: !!js dshHomePath('children/second')
+        orsusHome: !!js orsusHomePath('children/second')
         provider: mock
         model: mock-echo
         env:

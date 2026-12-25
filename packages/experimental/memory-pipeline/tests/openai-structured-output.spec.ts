@@ -43,6 +43,7 @@ const validExtract = {
     valid_to: null,
     relations: [{ source: 'Mina', relation: 'bought', target: 'seven beads' }],
     unit_indices: [0],
+    change_unit_index: null,
   }],
 }
 

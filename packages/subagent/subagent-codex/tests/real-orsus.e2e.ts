@@ -57,7 +57,7 @@ describe.skipIf(!process.env.ORSUS_API_KEY)(
     it('returns one unique nonce through the production provider and real Codex', async () => {
       const apiKey = process.env.ORSUS_API_KEY
       if (apiKey === undefined) throw new Error('e2e ran without ORSUS_API_KEY')
-      const root = mkdtempSync(join(tmpdir(), 'dsh-codex-orsus-e2e-'))
+      const root = mkdtempSync(join(tmpdir(), 'orsus-codex-orsus-e2e-'))
       roots.push(root)
       const workspace = join(root, 'workspace')
       const codexHome = join(root, 'codex-home')

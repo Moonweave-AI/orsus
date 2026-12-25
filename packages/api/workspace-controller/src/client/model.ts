@@ -33,6 +33,8 @@ export interface WorkspaceSnapshot {
   readonly items: readonly WorkspaceView[]
   /** Complete registry-global archive set in Host order. */
   readonly archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds']
+  /** Archived Sessions the user deleted; absent when there is none. */
+  readonly deletedSessionIds?: WorkspaceArchiveValue['archivedSessionIds']
   /** Complete registry-global pin set, most recently pinned first. */
   readonly pinnedSessionIds: WorkspacePinValue['pinnedSessionIds']
   readonly state: 'idle' | 'loading' | 'error'
@@ -51,7 +53,9 @@ export interface WorkspaceFollowSink {
   /** Replace the Host-confirmed Workspace order. */
   replaceOrder(workspaceIds: readonly WorkspaceId[]): void
   /** Replace the complete archived Session set. */
-  replaceArchived(sessionIds: WorkspaceArchiveValue['archivedSessionIds']): void
+  replaceArchived(
+    sessionIds: WorkspaceArchiveValue['archivedSessionIds'], deletedSessionIds?: WorkspaceArchiveValue['archivedSessionIds'],
+  ): void
   /** Replace the complete pinned Session set. */
   replacePinned(pinnedSessionIds: WorkspacePinValue['pinnedSessionIds']): void
 }
@@ -62,6 +66,7 @@ export interface WorkspaceFollowSink {
 export class ClientWorkspaceModel implements WorkspaceFollowSink {
   private items: readonly WorkspaceView[] = []
   private archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds'] = []
+  private deletedSessionIds: WorkspaceArchiveValue['archivedSessionIds'] = []
   private pinnedSessionIds: WorkspacePinValue['pinnedSessionIds'] = []
   private state: WorkspaceSnapshot['state'] = 'loading'
   private phase: WorkspaceListPhase = 'pending'
@@ -268,6 +273,7 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     this.archiveRequestSeq++
     this.pinRequestSeq++
     this.installViews(baseline.items)
+    this.installDeleted(baseline.deletedSessionIds ?? [])
     this.installArchived(baseline.archivedSessionIds)
     this.installPinned(baseline.pinnedSessionIds)
     this.state = 'idle'
@@ -295,9 +301,14 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
   /**
    * Replace the archived Session set from the current follow generation.
    * @param archivedSessionIds - complete Host-confirmed archive set.
+   * @param deletedSessionIds - the archived Sessions the user deleted.
    */
-  replaceArchived(archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds']): void {
+  replaceArchived(
+    archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds'],
+    deletedSessionIds: WorkspaceArchiveValue['archivedSessionIds'] = [],
+  ): void {
     this.archiveRequestSeq++
+    this.installDeleted(deletedSessionIds)
     this.installArchived(archivedSessionIds)
   }
 
@@ -352,6 +363,7 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
       items: this.items,
       archivedSessionIds: this.archivedSessionIds,
       pinnedSessionIds: this.pinnedSessionIds,
+      ...this.deletedSessionIds.length === 0 ? {} : { deletedSessionIds: this.deletedSessionIds },
       state: this.state,
       phase: this.phase,
       error: this.error,
@@ -362,6 +374,13 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     if (archivedSessionIds.length === this.archivedSessionIds.length
       && archivedSessionIds.every((id, index) => id === this.archivedSessionIds[index])) return
     this.archivedSessionIds = [...archivedSessionIds]
+    this.invalidate()
+  }
+
+  private installDeleted(deletedSessionIds: WorkspaceArchiveValue['archivedSessionIds']): void {
+    if (deletedSessionIds.length === this.deletedSessionIds.length
+      && deletedSessionIds.every((id, index) => id === this.deletedSessionIds[index])) return
+    this.deletedSessionIds = [...deletedSessionIds]
     this.invalidate()
   }
 

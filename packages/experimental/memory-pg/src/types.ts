@@ -1,40 +1,11 @@
 /** Strongly-typed domain records, transaction options, and repository contracts for PostgreSQL memory storage. */
 
+import type { RetainSessionSourceSummary, RetainWindowSourceReceipt } from '@moonweaveai/orsus-experimental-memory-math'
+export type {
+  MentalModelRevisionMatch, MentalModelWriteFence, RetainSessionSourceSummary, RetainSourceDisposition,
+  RetainWindowSourceReceipt,
+} from '@moonweaveai/orsus-experimental-memory-math'
 import type { PgAtomicDiscourseSpan } from './discourse.ts'
-
-/** Structural disposition of one source observation in a completed Retain interval. */
-export interface RetainSourceDisposition {
-  readonly sequence: number
-  /** Source-only means the current writer recorded no claim, evidence contribution, or blocker for this source. */
-  readonly disposition: 'grounded' | 'nonassertion' | 'unsupported' | 'unresolved' | 'source_only'
-  /** Model validation made an unresolved source ineligible for consolidation. */
-  readonly cause?: 'invalid_model_result'
-}
-
-/** Durable authored-source outcomes, keyed by the enclosing scoped Retain window. */
-export interface RetainWindowSourceReceipt {
-  readonly schema_version: 'retain-window-sources.v1' | 'retain-window-sources.v2'
-  readonly seq_start: number
-  readonly seq_end: number
-  readonly source_dispositions: readonly RetainSourceDisposition[]
-}
-
-interface RetainSessionSourceCounts {
-  readonly unknown_prefix: boolean
-  readonly completed_through_sequence: number
-  /** Number of authored sources accounted for by instrumented completions. */
-  readonly expected_source_count: number
-  readonly grounded_source_count: number
-  readonly nonassertion_source_count: number
-  readonly unsupported_source_count: number
-  readonly unresolved_source_count: number
-}
-
-/** Counted dispositions through the last completed interval in the active scope epoch. */
-export type RetainSessionSourceSummary = RetainSessionSourceCounts & (
-  | { readonly schema_version: 'retain-session-sources.v1' }
-  | { readonly schema_version: 'retain-session-sources.v2'; readonly source_only_source_count: number }
-)
 
 /** Scoped Retain cursor. A null passage list means the reserved source interval is incomplete. */
 export interface RetainCheckpoint {
@@ -120,6 +91,16 @@ export type SourceKind =
 
 /** Input modality for an observation (Section 10.1). */
 export type Modality = 'text' | 'image' | 'audio' | 'video' | 'structured' | 'multimodal'
+
+/** Identity of a single-valued claim whose qualifiers also record who wrote it. */
+export interface ClaimApplicability {
+  /** Qualifiers that narrow where the claim applies; with subject and predicate they name its slot. */
+  readonly qualifiers: Readonly<Record<string, unknown>>
+  /** Qualifier names that record the write source, used to match facts stored under slot keys derived from the write source. */
+  readonly sourceQualifiers: readonly string[]
+  /** The writer declared the claim a hypothesis, so it does not compete with the current value. */
+  readonly authoredHypothesis: boolean
+}
 
 /** Fact cardinality determining whether single-value slot exclusion applies (Section 14.3 & 19.4). */
 export type FactCardinality = 'single' | 'multiple'
@@ -468,6 +449,8 @@ export interface NewFactAction {
   readonly qualifiers?: Readonly<Record<string, unknown>>
   /** Authored qualifiers when Retain adds a generated qualifier for physical fact identity. */
   readonly canonicalClaimQualifiers?: Readonly<Record<string, unknown>>
+  /** Present for a single-valued claim whose slot ignores the write source. */
+  readonly claimApplicability?: ClaimApplicability
   readonly polarity?: Polarity
   readonly modality?: string
   readonly category?: string
@@ -516,6 +499,8 @@ export interface UpdateFactAction {
   readonly qualifiers?: Readonly<Record<string, unknown>>
   /** Authored qualifiers when Retain adds a generated qualifier for physical fact identity. */
   readonly canonicalClaimQualifiers?: Readonly<Record<string, unknown>>
+  /** Present for a single-valued claim whose slot ignores the write source. */
+  readonly claimApplicability?: ClaimApplicability
   /** Preserve the predecessor's claim identity when replaying a same-slot legacy update. */
   readonly inheritCanonicalClaimSlot?: true
   readonly polarity?: Polarity
@@ -568,6 +553,8 @@ export interface InvalidateFactAction {
   readonly changeValidAt?: Date | string
   readonly recordedAt?: Date | string
   readonly reason: string
+  /** The statement kept instead, when this withdrawal decides a conflict; the fact stays as `superseded`. */
+  readonly lostTo?: string | undefined
   /** Independent evidence for closing the target revision. */
   readonly closureSourceRefs?: readonly SourceOffsetRef[] | undefined
   readonly evidenceLinks?: readonly FactEvidenceLink[]
@@ -874,22 +861,4 @@ export interface TransactionBarrierHooks {
   readonly afterAdvisoryLock?: () => Promise<void>
   /** Called immediately before COMMIT after all mutations have executed. */
   readonly beforeCommit?: () => Promise<void>
-}
-
-/** A live model revision and its refresh state. */
-export interface MentalModelRevisionMatch {
-  readonly model_id: string
-  readonly version: number
-  readonly dirty: boolean
-}
-
-/** Expected live evidence and target for an atomic Reflect commit. */
-export interface MentalModelWriteFence {
-  readonly scope_epoch: number
-  /** Require the authorizing scope revision for this projection. */
-  readonly scope_acl_version?: number | undefined
-  /** Null expects no active target model for the key. */
-  readonly previous_model: MentalModelRevisionMatch | null
-  readonly source_models: readonly MentalModelRevisionMatch[]
-  readonly source_facts: readonly { readonly fact_id: string; readonly revision: number }[]
 }

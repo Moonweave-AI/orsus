@@ -12,7 +12,7 @@ import type { WelcomeApi } from '../welcome-api.ts'
 
 declare global {
   interface Window {
-    dshWelcome: WelcomeApi
+    orsusWelcome: WelcomeApi
   }
 }
 
@@ -25,5 +25,5 @@ window.addEventListener('pagehide', () => { palette.removeEventListener('change'
 const container = document.getElementById('root')
 if (container === null) throw new Error('desktop welcome: missing React root')
 const root = createRoot(container)
-flushSync(() => { root.render(<Welcome api={window.dshWelcome} />) })
+flushSync(() => { root.render(<Welcome api={window.orsusWelcome} />) })
 window.addEventListener('pagehide', () => { root.unmount() }, { once: true })

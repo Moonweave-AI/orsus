@@ -122,7 +122,7 @@ import {
   IconDatabaseOutlineRegular,
   IconDataOutlineRegular,
   IconPanelLeftOutlineRegular,
-  IconChevronRightOutlineRegular,
+  IconChevronRightOutlineRegular, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { proseBlock } from '@moonweaveai/orsus-space/types'
 import type { SpaceBlock, SpaceDocumentDraft } from './store.ts'
@@ -356,7 +356,7 @@ function Equation({
               setEditing(false)
             }}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+              if (isComposingKey(event) || (event.key !== 'Enter' && event.key !== 'Escape')) return
               if (display && event.key === 'Enter' && !event.metaKey && !event.ctrlKey) return
               event.preventDefault()
               event.stopPropagation()
@@ -1128,7 +1128,7 @@ function EditorSurface({
     )
   }
   useEffect(() => editor.registerCommand(KEY_DOWN_COMMAND, (event) => {
-    if (embeddedLabel !== undefined || event.isComposing || !(event.metaKey || event.ctrlKey)
+    if (embeddedLabel !== undefined || isComposingKey(event) || !(event.metaKey || event.ctrlKey)
       || !event.shiftKey || event.key.toLowerCase() !== 'm') return false
     const selection = $getSelection()
     if (!$isRangeSelection(selection)) return false
@@ -1415,7 +1415,7 @@ function EditorSurface({
                     setUrl(event.target.value)
                   }}
                 />
-                <Button type="submit" size="sm">
+                <Button variant="secondary" type="submit" size="sm">
                   <IconLinkOutlineRegular />
                   {t('editor.link')}
                 </Button>
@@ -1505,7 +1505,7 @@ export function SpaceDocumentInsertMenu({
   const lastTrigger = useRef<string | null>(null)
   const dismissedTrigger = useRef<string | null>(null)
   useEffect(() => editor.registerCommand(KEY_ESCAPE_COMMAND, (event) => {
-    if (event.isComposing || editor.isComposing()) return false
+    if (isComposingKey(event) || editor.isComposing()) return false
     if (lastTrigger.current !== null) dismissedTrigger.current = lastTrigger.current
     return false
   }, COMMAND_PRIORITY_HIGH), [editor])
@@ -1657,7 +1657,7 @@ export function SpaceDocumentInsertMenu({
           {pending === null ? null : renderEmbed(pending.block, (block) => {
             setPending({ ...pending, block })
           })}
-          <Button size="sm"
+          <Button variant="secondary" size="sm"
             disabled={complete === null}
             onClick={complete === null ? undefined : () => {
               editor.update(() => {
@@ -1708,8 +1708,8 @@ export function SpaceDocumentInsertMenu({
               onChange={(event) => { setCreation({ ...creation, title: event.target.value, requestId: randomUUID(), error: false }) }} />
           </label>
           {creation.error ? <p role="alert">{t(creation.createdId === null ? 'editor.createFailed' : 'editor.insertPositionChanged')}</p> : null}
-          <Button type="submit" size="sm" disabled={creating || creation.title.trim() === ''}>
-            <IconPlusOutlineRegular size={15} />{t(creation.createdId === null ? 'create.action' : 'editor.insert')}
+          <Button variant="secondary" type="submit" size="sm" disabled={creating || creation.title.trim() === ''}>
+            <IconPlusOutlineRegular size={16} />{t(creation.createdId === null ? 'create.action' : 'editor.insert')}
           </Button>
         </form>}
       </Menu>
@@ -1865,7 +1865,7 @@ function emptyBlock(
 function DividerShortcutPlugin({ identity }: { readonly identity: Map<string, string> }) {
   const [editor] = useLexicalComposerContext()
   useEffect(() => editor.registerCommand(KEY_ENTER_COMMAND, (event) => {
-    if (editor.isComposing() || event?.isComposing || event?.shiftKey) return false
+    if (editor.isComposing() || (event !== null && isComposingKey(event)) || event?.shiftKey) return false
     const selection = $getSelection()
     if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false
     const paragraph = selection.anchor.getNode().getTopLevelElement()

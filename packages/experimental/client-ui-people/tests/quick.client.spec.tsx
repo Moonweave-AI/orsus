@@ -1,4 +1,3 @@
-/* oxlint-disable @stylistic/max-len -- one-line fixtures */
 // @vitest-environment jsdom
 /* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** New role, New team, and Invite dialogs, and the waiting state of agents on the chart. */
@@ -7,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InviteDialog, QuickDialog } from '../src/client/Dialogs.tsx'
 import { Org } from '../src/client/Org.tsx'
 import type { OrgModel } from '../src/client/controller.ts'
-import { applied, controller, model, people, roles, t, teams, useModelOf } from './support.client.tsx'
+import { applied, controller, model, people, roles, t, teams, detailText, useModelOf, useSignedInNameOf } from './support.client.tsx'
 
 afterEach(cleanup)
 beforeEach(() => {
@@ -20,6 +19,18 @@ beforeEach(() => {
 const active = people.filter(person => person.status === 'active')
 
 describe('QuickDialog', () => {
+  it('names the signed-in person as coordinator once the people load behind the open dialog', async () => {
+    const commands = controller()
+    const self = { ...active[0]!, self: true }
+    const dialog = (known: typeof active) => (
+      <QuickDialog t={t} kind="team" teams={teams} roles={roles} people={known} commands={commands} onClose={vi.fn()} onDone={vi.fn()} />
+    )
+    render(dialog([])).rerender(dialog([self]))
+    fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'Care' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create team/ }))
+    await waitFor(() => { expect(commands.createTeam).toHaveBeenCalledWith({ name: 'Care', owner: self.id }) })
+  })
+
   it('creates a role in the chosen team and closes after a success', async () => {
     const commands = controller()
     const onClose = vi.fn()
@@ -32,7 +43,7 @@ describe('QuickDialog', () => {
     expect(commands.createRole).not.toHaveBeenCalled()
     fireEvent.change(nameInput, { target: { value: ' Scribe ' } })
     fireEvent.change(screen.getByLabelText('Role description', { exact: false }), { target: { value: 'Writes' } })
-    fireEvent.keyDown(nameInput, { key: 'Enter' })
+    fireEvent.keyDown(nameInput, { key: 'Enter', metaKey: true })
     await waitFor(() => { expect(onClose).toHaveBeenCalled() })
     expect(commands.createRole).toHaveBeenCalledWith({ name: 'Scribe', team: 'growth', desc: 'Writes' })
     expect(onDone).toHaveBeenCalledWith(applied, 'Scribe')
@@ -49,6 +60,33 @@ describe('QuickDialog', () => {
     expect(commands.createRole).not.toHaveBeenCalled()
   })
 
+  it('creates the new team first when the role names one', async () => {
+    const commands = controller({ createTeam: vi.fn(async () => ({ ok: true as const, value: 'care' })) })
+    render(<QuickDialog t={t} kind="role" teams={teams} roles={roles} people={active} commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Scribe' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Team' }))
+    fireEvent.click(await screen.findByRole('option', { name: '+ Create team…' }))
+    fireEvent.change(screen.getByLabelText('New team name'), { target: { value: ' Care ' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create role/ }))
+    await waitFor(() => { expect(commands.createRole).toHaveBeenCalledWith({ name: 'Scribe', team: 'care' }) })
+    expect(commands.createTeam).toHaveBeenCalledWith({ name: 'Care' })
+  })
+
+  it('keeps the typed team name when Enter confirms an input-method candidate, then creates on a plain Enter', async () => {
+    const commands = controller()
+    const onClose = vi.fn()
+    render(<QuickDialog t={t} kind="team" teams={teams} roles={roles} people={active} commands={commands} onClose={onClose} onDone={vi.fn()} />)
+    const nameInput = screen.getByLabelText<HTMLInputElement>('Team name')
+    fireEvent.change(nameInput, { target: { value: 'Care' } })
+    fireEvent.keyDown(nameInput, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(nameInput, { key: 'Enter', keyCode: 229 })
+    expect(commands.createTeam).not.toHaveBeenCalled()
+    expect(nameInput.value).toBe('Care')
+    fireEvent.keyDown(nameInput, { key: 'Enter' })
+    await waitFor(() => { expect(onClose).toHaveBeenCalled() })
+    expect(commands.createTeam).toHaveBeenCalledWith(expect.objectContaining({ name: 'Care' }))
+  })
+
   it('creates a team with and without a coordinator and stays open on a refusal', async () => {
     const refuse = vi.fn(async () => ({ ok: false as const, key: 'reason.team.name-taken' as const }))
     const commands = controller({ createTeam: refuse })
@@ -58,7 +96,7 @@ describe('QuickDialog', () => {
     fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'Care' } })
     fireEvent.click(screen.getByRole('button', { name: /^Create team/ }))
     await waitFor(() => { expect(onDone).toHaveBeenCalled() })
-    expect(refuse).toHaveBeenCalledWith({ name: 'Care' })
+    expect(refuse).toHaveBeenCalledWith(active.some(person => person.self === true) ? { name: 'Care', owner: active.find(person => person.self === true)!.id } : { name: 'Care' })
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'product' } })
     fireEvent.click(screen.getByRole('button', { name: /^Create team/ }))
@@ -149,23 +187,28 @@ describe('Org waiting state and New menu', () => {
     ...model,
     people: model.people.map(person => person.id === 'scout' ? { ...person, waiting: [{ id: 'i1', title: 'Deploy the site', at: Date.now() - 5 * 60000 }, { id: 'i2', title: 'Old question', at: Date.now() - 3 * 3600000 }] } : person.id === 'relay' ? { ...person, waiting: [{ id: 'i3', title: 'Which inbox?', at: Date.now() - 2 * 86400000 }] } : person),
   }
-  const page = (commands = controller(), openPeek = vi.fn()) => ({ commands, openPeek, ...render(<Org t={t} useModel={useModelOf(waiting)} commands={commands} openPeek={openPeek} />) })
+  const page = (commands = controller()) => ({ commands, ...render(<Org
+    t={t} useSignedInName={useSignedInNameOf()} useModel={useModelOf(waiting)} commands={commands} />) })
 
-  it('labels agents that wait on a human and lists each waiting item with its answerer', () => {
-    const { openPeek } = page()
+  it('labels agents that wait on a human and lists each waiting item without assigning unassigned agents to unrelated coordinators', () => {
+    page()
     expect(screen.getAllByText('Waiting on you').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('2 waiting')).toBeTruthy()
+    expect(screen.queryByText('3 waiting')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /3 waiting on owners/ }))
     const row = screen.getByText('Scout → Yuki Lin: Deploy the site').closest('button')!
     expect(within(row).getByText('5 min ago')).toBeTruthy()
     expect(screen.getByText('3 h ago')).toBeTruthy()
-    expect(screen.getByText(/Relay.*Which inbox\?/)).toBeTruthy()
+    expect(screen.getByText('Relay: Which inbox?')).toBeTruthy()
+    expect(screen.queryByText(/Relay → Yuki Lin/)).toBeNull()
     expect(screen.getByText('2 d ago')).toBeTruthy()
     fireEvent.click(row)
-    expect(openPeek).toHaveBeenCalledWith('scout')
+    expect(detailText()).toContain('Scout')
   })
 
   it('omits the banner when nothing waits', () => {
-    render(<Org t={t} useModel={useModelOf(model)} commands={controller()} openPeek={vi.fn()} />)
+    render(<Org
+      t={t} useSignedInName={useSignedInNameOf()} useModel={useModelOf(model)} commands={controller()} />)
     expect(screen.queryByText(/waiting on owners/)).toBeNull()
     expect(screen.getAllByText('Idle').length).toBeGreaterThan(0)
   })
@@ -202,5 +245,51 @@ describe('Org waiting state and New menu', () => {
     fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Scribe' } })
     fireEvent.click(screen.getByRole('button', { name: /^Create role/ }))
     await waitFor(() => { expect(commands.createRole).toHaveBeenCalledWith({ name: 'Scribe', team: 'growth' }) })
+  })
+})
+
+describe('InviteDialog with a removed address', () => {
+  const removed = new Map([['kai@acme.co', { id: 'p9', name: 'Kai' }]])
+
+  it('offers to restore the person instead of inviting, then keeps the other addresses', async () => {
+    const restoreMember = vi.fn(async () => ({ ok: true as const, value: 'p9' }))
+    const commands = controller({ restoreMember })
+    const onRestored = vi.fn()
+    render(<InviteDialog t={t} known={new Set()} removed={removed} commands={commands} onClose={vi.fn()} onDone={vi.fn()}
+      onRestored={onRestored} />)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Kai@acme.co, new@acme.co' } })
+    expect(screen.getByRole('button', { name: /^Create invites/ }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Kai' }))
+    await waitFor(() => { expect(onRestored).toHaveBeenCalledWith({ ok: true, value: 'p9' }, 'Kai') })
+    expect(restoreMember).toHaveBeenCalledWith('p9')
+    expect(commands.invite).not.toHaveBeenCalled()
+    expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('new@acme.co')
+  })
+
+  it('says nothing about the address without the list an inviter gets', () => {
+    render(<InviteDialog t={t} known={new Set()} commands={controller()} onClose={vi.fn()} onDone={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'kai@acme.co' } })
+    expect(screen.queryByText(/Kai/)).toBeNull()
+  })
+})
+
+describe('Org invite of a removed address', () => {
+  const invite = async (spaceRole: 'owner' | 'member'): Promise<void> => {
+    const people: OrgModel['people'] = [
+      ...model.people.map(person => person.id === 'yuki' ? { ...person, self: true, spaceRole } : person),
+      { ...model.people[1]!, id: 'kai' as typeof model.people[number]['id'], name: 'Kai', status: 'removed', email: 'kai@acme.co' },
+    ]
+    render(<Org t={t} useSignedInName={useSignedInNameOf()} useModel={useModelOf({ ...model, people })} commands={controller()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Invite people' }))
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'kai@acme.co' } })
+  }
+
+  it('offers the restore to an owner only', async () => {
+    await invite('owner')
+    expect(screen.getByRole('button', { name: 'Restore Kai' })).toBeTruthy()
+    cleanup()
+    await invite('member')
+    expect(screen.queryByRole('button', { name: 'Restore Kai' })).toBeNull()
   })
 })

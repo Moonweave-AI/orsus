@@ -1,37 +1,26 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TeamProjection, TeamSpanId } from '@moonweaveai/orsus-experimental-agent-team/client'
-import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
-import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
-import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import {
   createOrgSnapshotStore,
-  OPEN_SWARM_WAVE_EVENT,
-  swarmWaveFocusStore,
+  createSwarmSpaceScopeStore,
+  sameOrgSnapshot,
   type OrgSnapshot,
 } from '../src/client/org-swarm-store.ts'
 import {
   deriveUnifiedSwarmModel,
   synthesizeCrossSurfaceSwarmData,
 } from '../src/client/swarm-data.ts'
-import { formatWallClockTime } from '../src/client/views/LiveFlowViews.tsx'
-import {
-  SWARM_CONFIRM_HUMAN_GATE_EVENT,
-  SWARM_NAVIGATE_SOURCE_EVENT,
-  SwarmWorkbench,
-} from '../src/client/SwarmWorkbench.tsx'
-import { apply, inject, SWARM_PANEL_ID } from '../src/client/index.ts'
 
 afterEach(() => {
   cleanup()
-  swarmWaveFocusStore.set(null)
   vi.restoreAllMocks()
 })
 
@@ -223,7 +212,7 @@ describe('Cross-surface Swarm Observatory (org-swarm-store + swarm-data)', () =>
       subscribe: () => () => undefined,
       load: (kind: string) => {
         loadCalls.push(kind)
-        if (kind === 'goal') return Promise.reject(new Error('goal kind unavailable on host'))
+        if (kind === 'goal' || kind === 'task' || kind === 'project') return Promise.reject(new Error(`${kind} kind unavailable on host`))
         return Promise.resolve()
       },
     }
@@ -415,241 +404,57 @@ describe('group wave actor status precedence', () => {
   })
 })
 
-describe('SwarmWorkbench + LiveFlowViews + TopologyCrewViews cross-surface UI', () => {
-  const tZh = makeTranslate(zh, commonZh)
-  const tEn = makeTranslate(en, commonEn)
+describe('Org snapshot equality and Space scope', () => {
+  const rows = { connected: true, people: [], teams: [], roles: [], workSessions: [] }
 
-  it('renders localized Source Badges, HumanActor gate lane aligned on wall-clock timeline, and preserves Org governance controls', async () => {
-    const now = Date.now()
-    const org = makeCrossSurfaceOrg(now)
-    const model = deriveUnifiedSwarmModel({
-      team: makeSampleSessionTeam(now),
-      org,
-      liveRunning: new Map([[LEAD, false], [WORKER, false]]),
-      activeRunCount: 0,
-      t: tZh,
-      sourceLabel: '核心架构重构会话',
-    })
-
-    const onNavigateSource = vi.fn()
-    const onConfirmHumanGate = vi.fn().mockResolvedValue(undefined)
-    const onConfigureAgent = vi.fn()
-    const onAdoptAgent = vi.fn().mockResolvedValue(undefined)
-
-    const rendered = render(
-      <SwarmWorkbench
-        model={model}
-        t={tZh}
-        initialView="lanes"
-        onNavigateSource={onNavigateSource}
-        onConfirmHumanGate={onConfirmHumanGate}
-        onConfigureAgent={onConfigureAgent}
-        onAdoptAgent={onAdoptAgent}
-      />,
-    )
-
-    // Cross-surface selector renders localized Source Badges (`消息群聊` / `项目任务` / `工作会话` / `目标`).
-    const selector = rendered.container.querySelector('[data-cross-surface-selector]')
-    expect(selector).not.toBeNull()
-    expect(selector?.textContent).toContain('消息群聊')
-    expect(selector?.textContent).toContain('项目任务')
-    expect(selector?.textContent).toContain('工作会话')
-    expect(selector?.textContent).toContain('目标')
-
-    // Clicking a Source Badge invokes onNavigateSource directly.
-    const taskBadge = selector?.querySelector<HTMLButtonElement>('[data-source-badge="task"][data-source-id="CAN-42"]')
-    expect(taskBadge).not.toBeNull()
-    fireEvent.click(taskBadge!)
-    expect(onNavigateSource).toHaveBeenCalledWith('task', 'CAN-42')
-
-    // Switch to the Messages group wave entry (`发布作战群`).
-    const groupTab = screen.getByRole('tab', { name: /发布作战群/u })
-    fireEvent.click(groupTab)
-
-    // AgentLanesView header shows clickable `消息群聊` Source Badge.
-    const lanesRoot = rendered.container.querySelector('[data-swarm-view="lanes"]')
-    expect(lanesRoot?.getAttribute('data-lanes-aligned-now')).toBe('true')
-    const lanesHeaderBadge = lanesRoot?.querySelector<HTMLButtonElement>('[data-source-badge="group"]')
-    expect(lanesHeaderBadge?.textContent).toBe('消息群聊')
-    fireEvent.click(lanesHeaderBadge!)
-    expect(onNavigateSource).toHaveBeenCalledWith('group', 'grp-release')
-
-    // Real local wall-clock ticks (`HH:mm:ss` + `现在 HH:mm:ss`) and live now-line align AgentActor & HumanActor lanes.
-    const rulerText = rendered.container.querySelector('[data-lanes-ruler]')?.textContent ?? ''
-    expect(rulerText).toContain(formatWallClockTime(now - 40_000))
-    expect(rulerText).toContain('现在 ')
-    expect(rendered.container.querySelector('[data-lane-now-line]')).not.toBeNull()
-
-    // HumanActor lane displays `真人成员` + `等待真人确认` + `立即确认`, and NEVER `专项临时` or `纳管并配权`.
-    const humanRow = rendered.container.querySelector('[data-lane-actor-kind="human"]')
-    expect(humanRow).not.toBeNull()
-    expect(humanRow?.querySelector('[data-actor-kind="human"]')?.textContent).toBe('真人成员')
-    expect(humanRow?.querySelector('[data-agent-ephemeral="true"]')).toBeNull()
-    expect(humanRow?.querySelector('[data-agent-action="adopt"]')).toBeNull()
-    expect(humanRow?.querySelector('[data-agent-action="configure"]')).toBeNull()
-    expect(humanRow?.querySelector('[data-human-gate-pill="true"]')?.textContent).toBe('等待真人确认')
-
-    // Managed Org agent (Nova) preserves `权限与配置`; ephemeral specialist (`临时验收专员`) preserves `专项临时` + `纳管并配权`.
-    const configBtn = screen.getByRole('button', { name: '权限与配置' })
-    const adoptBtn = screen.getByRole('button', { name: '纳管并配权' })
-    expect(rendered.container.querySelector('[data-agent-ephemeral="true"]')?.textContent).toBe('专项临时')
-    fireEvent.click(configBtn)
-    expect(onConfigureAgent).toHaveBeenCalledWith(expect.objectContaining({ residentId: 'nova' }))
-    await act(async () => {
-      fireEvent.click(adoptBtn)
-      await Promise.resolve()
-    })
-    expect(onAdoptAgent).toHaveBeenCalledWith(expect.objectContaining({ displayName: '临时验收专员' }))
-
-    // Clicking 1-click `立即确认` invokes onConfirmHumanGate(waveId, stepId).
-    const confirmBtn = humanRow?.querySelector<HTMLButtonElement>('[data-human-gate-confirm="true"]')
-    expect(confirmBtn?.textContent).toBe('立即确认')
-    await act(async () => {
-      fireEvent.click(confirmBtn!)
-      await Promise.resolve()
-    })
-    expect(onConfirmHumanGate).toHaveBeenCalledWith('wave-release-7', 'step-human-signoff')
-
-    // Topology Crew view also renders `真人成员` + `等待真人确认` + `立即确认` without ephemeral/adopt controls on human card.
-    fireEvent.click(screen.getByRole('tab', { name: zh['group.topologyCrew'] }))
-    const crewRoot = rendered.container.querySelector('[data-swarm-view="crew"]')
-    expect(crewRoot).not.toBeNull()
-    expect(crewRoot?.querySelector('[data-actor-kind="human"]')?.textContent).toBe('真人成员')
-    expect(crewRoot?.querySelector('[data-human-gate-pill="true"]')?.textContent).toContain('等待真人确认')
-    const crewConfirmBtn = crewRoot?.querySelector<HTMLButtonElement>('[data-human-gate-confirm="true"]')
-    expect(crewConfirmBtn?.textContent).toBe('立即确认')
-
-    rendered.unmount()
-
-    // English dictionary check for Source Badges & HumanActor gate copy.
-    const groupOnly = synthesizeCrossSurfaceSwarmData(org).find(entry => entry.sourceId === 'grp-release')!
-    const enRendered = render(<SwarmWorkbench model={groupOnly.model} t={tEn} initialView="lanes" />)
-    expect(enRendered.container.querySelector('[data-source-badge="group"]')?.textContent).toBe('Group Chat')
-    expect(enRendered.container.querySelector('[data-actor-kind="human"]')?.textContent).toBe('Human')
-    expect(enRendered.container.querySelector('[data-human-gate-pill="true"]')?.textContent).toBe('Awaiting human confirmation')
-    expect(enRendered.container.querySelector('[data-human-gate-confirm="true"]')?.textContent).toBe('Confirm now')
-    enRendered.unmount()
+  it('compares snapshots that omit the optional kinds by their content', () => {
+    const shared = { ...rows, groups: [], runs: [], goals: [], tasks: [], projects: [] }
+    expect(sameOrgSnapshot(shared, { ...shared })).toBe(true)
+    expect(sameOrgSnapshot(rows, { ...rows })).toBe(true)
+    const { projects: _projects, ...noProjects } = shared
+    expect(sameOrgSnapshot(noProjects, { ...noProjects })).toBe(true)
+    expect(sameOrgSnapshot(rows, { ...rows, tasks: [{ id: 't', title: 'Ship', status: 'todo' }] })).toBe(false)
   })
-})
 
-describe('mount.ts cross-surface navigation, reverse jump, and human gate confirmation', () => {
-  const tZh = makeTranslate(zh, commonZh)
-
-  it('wires Source Badge navigation, dsh:open-swarm-wave focus jump, and respondCollabStep human gate confirmation', async () => {
+  it('carries the Space name, following it when the name service can be observed', async () => {
     const ctx = new Context()
-    const selectPanel = vi.fn()
-    const openSession = vi.fn()
-    const actWorkspace = vi.fn().mockResolvedValue({ ok: true })
-    const loadWorkspace = vi.fn().mockResolvedValue(undefined)
-    const now = Date.now()
-    const org = makeCrossSurfaceOrg(now)
-
-    ctx.provide('layout' as never, { selectPanel } as never)
-    ctx.provide('sessions', {
-      binding: () => undefined,
-      create: vi.fn().mockResolvedValue(LEAD),
-      retainInfo: () => ({
-        getSnapshot: () => ({ referenceCount: 1, retainedBy: { mainView: 1 } }),
-        subscribe: () => () => {},
-      }),
-    })
-    ctx.provide('uiWorkspace', { openSession } as never)
-    ctx.provide('locale', new LocaleRuntime(ctx))
-    ctx.provide('workspaceStore' as never, {
-      getSnapshot: () => ({
-        link: 'live',
-        kinds: {
-          person: { items: org.people },
-          team: { items: org.teams },
-          role: { items: org.roles },
-          session: { items: [] },
-          group: { items: org.groups },
-          run: { items: org.runs },
-          goal: { items: org.goals },
-        },
-      }),
-      subscribe: () => () => undefined,
-      load: loadWorkspace,
-      act: actWorkspace,
+    let name = 'Home'
+    const listeners = new Set<() => void>()
+    ctx.provide('uiSpaceName' as never, {
+      getSnapshot: () => name,
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     } as never)
+    const store = createSwarmSpaceScopeStore(ctx)
+    await ctx.plugin(() => {}).await()
+    expect(store.getSnapshot().name).toBe('Home')
+    name = 'Team Space'
+    for (const listener of listeners) listener()
+    expect(store.getSnapshot().name).toBe('Team Space')
 
-    await ctx.plugin(SlotRegistry).await()
-    ctx.slots.register({
-      name: 'root',
-      children: {
-        main: { kind: 'keyed', scope: 'root' },
-        'sidebar.panellist': { kind: 'list', scope: 'root' },
-        'conversation.session.header.actions': { kind: 'list', scope: 'session' },
-        'conversation.input.left': { kind: 'list', scope: 'session' },
-      },
-    } as never, () => null)
+    const still = new Context()
+    still.provide('uiSpaceName' as never, { getSnapshot: () => 'Fixed' } as never)
+    const fixed = createSwarmSpaceScopeStore(still)
+    await still.plugin(() => {}).await()
+    expect(fixed.getSnapshot().name).toBe('Fixed')
+  })
 
-    const fiber = ctx.plugin({ inject: [...inject], apply })
-    await fiber.await()
-
-    // 1. Source Badge navigation across all 4 surface kinds.
-    window.dispatchEvent(new CustomEvent(SWARM_NAVIGATE_SOURCE_EVENT, {
-      detail: { sourceKind: 'group', sourceId: 'grp-release' },
-    }))
-    expect(selectPanel).toHaveBeenCalledWith('comms-messages')
-
-    window.dispatchEvent(new CustomEvent(SWARM_NAVIGATE_SOURCE_EVENT, {
-      detail: { sourceKind: 'task', sourceId: 'CAN-42' },
-    }))
-    expect(selectPanel).toHaveBeenCalledWith('projects')
-
-    window.dispatchEvent(new CustomEvent(SWARM_NAVIGATE_SOURCE_EVENT, {
-      detail: { sourceKind: 'goal', sourceId: 'goal-reliability' },
-    }))
-    expect(selectPanel).toHaveBeenCalledWith('goals')
-
-    window.dispatchEvent(new CustomEvent(SWARM_NAVIGATE_SOURCE_EVENT, {
-      detail: { sourceKind: 'session', sourceId: LEAD },
-    }))
-    expect(selectPanel).toHaveBeenCalledWith(null)
-    expect(openSession).toHaveBeenCalledWith(LEAD)
-
-    // 2. Reverse jump from Messages (`dsh:open-swarm-wave`) opens Swarm panel and focuses the matching wave in SwarmWorkbench.
-    window.dispatchEvent(new CustomEvent(OPEN_SWARM_WAVE_EVENT, {
-      detail: { waveId: 'wave-release-7', groupId: 'grp-release' },
-    }))
-    expect(selectPanel).toHaveBeenCalledWith(SWARM_PANEL_ID)
-
+  it('shows one tile per capability at its highest access, with unknown plugins last', () => {
     const model = deriveUnifiedSwarmModel({
-      team: makeSampleSessionTeam(now),
-      org,
-      liveRunning: new Map([[LEAD, false], [WORKER, false]]),
+      org: {
+        ...rows,
+        people: [{
+          id: 'nova', kind: 'agent', name: 'Nova', status: 'active',
+          perms: {
+            'z-plugin': 'read', '@moonweaveai/orsus-tool-bash': 'write', '@moonweaveai/orsus-tool-pwsh': 'read', 'a-plugin': 'ask',
+          },
+        }],
+      },
+      liveRunning: new Map(),
       activeRunCount: 0,
-      t: tZh,
-      sourceLabel: '核心架构重构会话',
+      t: makeTranslate(en, commonEn),
     })
-    const workbench = render(<SwarmWorkbench model={model} t={tZh} initialView="org" />)
-    expect(workbench.container.querySelector('[data-swarm-workbench]')?.getAttribute('data-active-source-kind')).toBe('group')
-    expect(workbench.container.querySelector('[data-swarm-view="lanes"]')).not.toBeNull()
-    expect(workbench.container.querySelector('[data-actor-kind="human"]')?.textContent).toBe('真人成员')
-    workbench.unmount()
-
-    // 3. Human gate 1-click confirm calls workspaceStore.act('respondCollabStep', { waveId, stepId, verdict: 'confirm' }).
-    await act(async () => {
-      let done!: () => void
-      const settled = new Promise<void>((resolve) => { done = resolve })
-      window.dispatchEvent(new CustomEvent(SWARM_CONFIRM_HUMAN_GATE_EVENT, {
-        detail: {
-          waveId: 'wave-release-7',
-          stepId: 'step-human-signoff',
-          claim: () => ({ resolve: done, reject: () => { done() } }),
-        },
-      }))
-      await settled
-    })
-    expect(actWorkspace).toHaveBeenCalledWith('respondCollabStep', {
-      waveId: 'wave-release-7',
-      stepId: 'step-human-signoff',
-      verdict: 'confirm',
-    })
-    expect(loadWorkspace).toHaveBeenCalledWith('group')
-
-    await fiber.dispose()
-    expect(swarmWaveFocusStore.getSnapshot()).toBeNull()
+    const tools = model.agents[0]!.tools
+    expect(tools.map(tool => tool.label)).toEqual(['terminal', 'Z plugin', 'A plugin'])
+    expect(tools[0]!.access).toBe('write')
   })
 })

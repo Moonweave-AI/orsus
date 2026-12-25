@@ -1,6 +1,6 @@
-/** Interactive avatar picker featuring the 40 original anime portraits and 10 classic geometric bot presets. */
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, Shuffle } from 'lucide-react'
+/** Interactive avatar picker featuring the 40 character illustrations and 10 classic geometric bot presets. */
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, ChevronRight, Shuffle } from 'lucide-react'
 import {
   ANIME_AVATAR_ATTRIBUTION,
   ANIME_AVATAR_LICENSE,
@@ -24,6 +24,7 @@ import {
 import { ACTIVITIES, ACTIVITY, AgentAvatar, AgentPresence, useReducedMotion, type Activity } from './Agent.tsx'
 import { useLabT, type LabCopyKey } from '../kit/shared/copy.ts'
 import css from '../kit/kit.module.css'
+import { isComposingKey } from '../keyboard-composition.ts'
 
 const SHAPE_LABEL_KEY: Record<BotShapeId, LabCopyKey> = {
   controller: 'avatarShapeController',
@@ -54,9 +55,7 @@ const COLOR_LABEL_KEY: Record<BotColorId, LabCopyKey> = {
 type PickerTab = 'anime' | 'classic'
 
 function initialTab(value: string, animeSeat: AnimeAvatarDef | undefined): PickerTab {
-  const trimmed = value.trim()
-  if (trimmed === '' || animeSeat !== undefined) return 'anime'
-  if (trimmed.startsWith('v1:')) return 'anime'
+  if (animeSeat !== undefined || value.trim().startsWith('v1:')) return 'anime'
   return 'classic'
 }
 
@@ -75,10 +74,10 @@ export interface AgentAvatarPickerProps {
 }
 
 /**
- * Tactile visual picker letting users select among 40 first-party original anime portraits
+ * Tactile visual picker letting users select among 40 named character illustrations
  * (filterable by 9 ensemble series and searchable by name/series/ID/trait) or 10 classic geometric bots.
  * @param props - agent name, optional id, current avatar ref/spec, change callback, and density mode.
- * @returns the live preview card, roster/shape tabs, tint swatches, license badge, and 12-state motion preview.
+ * @returns the current avatar, searchable roster, geometric presets, tints and status preview.
  */
 export function AgentAvatarPicker({ name, agentId, value, onChange, compact = false }: AgentAvatarPickerProps): ReactNode {
   const t = useLabT()
@@ -87,13 +86,17 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
   const reduced = useReducedMotion()
   const seedName = name.trim() === '' ? 'Agent' : name.trim()
   const isAuto = value.trim() === ''
-  const resolved = botLook(seedName, theme, isAuto ? undefined : value)
+  const resolved = botLook(seedName, theme, isAuto ? undefined : value, agentId)
+  // Before an agent exists its automatic look follows the name, so the preview shows that look explicitly.
+  const previewAvatar = isAuto ? (agentId === undefined ? encodeBotAvatar(resolved.shapeId, resolved.colorId) : undefined) : value
   const [tab, setTab] = useState<PickerTab>(() => initialTab(value, resolved.animeSeat))
   const [seriesFilter, setSeriesFilter] = useState<string>('all')
   const [rosterQuery, setRosterQuery] = useState('')
   const [previewActivity, setPreviewActivity] = useState<Activity>('idle')
   const [previewLive, setPreviewLive] = useState(true)
   const [stateQuery, setStateQuery] = useState('')
+  const [statesOpen, setStatesOpen] = useState(false)
+  const statesId = useId()
   const seatButtonRefs = useRef<Partial<Record<string, HTMLButtonElement | null>>>({})
   const stateButtonRefs = useRef<Partial<Record<Activity, HTMLButtonElement | null>>>({})
 
@@ -111,7 +114,7 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
       || (seriesMeta?.labelEn.toLowerCase().includes(rosterNeedle) ?? false)
       || seat.traits.some(trait => trait.toLowerCase().includes(rosterNeedle))
   })
-  const selectedSeatId = resolved.animeSeat?.assetId
+  const selectedSeatId = resolved.animeSeat?.kind === 'character' ? resolved.animeSeat.assetId : undefined
   const selectedInFilter = selectedSeatId !== undefined && filteredSeats.some(seat => seat.assetId === selectedSeatId)
 
   const stateNeedle = stateQuery.trim().toLowerCase()
@@ -120,7 +123,9 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
     return act.includes(stateNeedle) || t(ACTIVITY[act].labelKey).toLowerCase().includes(stateNeedle)
   })
   const activeInFilter = filteredActivities.includes(previewActivity)
+  const isPortrait = resolved.animeSeat?.kind === 'character'
   const effectiveLive = previewLive && !reduced
+  const [hoveredSeat, setHoveredSeat] = useState<string>()
 
   const emitAnimeSeat = (seat: AnimeAvatarDef, tintOverride?: BotColorId): void => {
     const tint = tintOverride ?? (seat.fallbackTint as BotColorId)
@@ -206,10 +211,8 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
 
   const shuffle = (): void => {
     if (tab === 'anime') {
-      const pool = filteredSeats.length > 1 ? filteredSeats : ANIME_AVATAR_ROSTER
-      const curIdx = pool.findIndex(item => item.assetId === selectedSeatId)
-      const offset = Math.max(0, curIdx) + 1 + Math.floor(Math.random() * (pool.length - 1))
-      const nextSeat = pool[offset % pool.length]
+      const pool = filteredSeats.filter(item => item.assetId !== selectedSeatId)
+      const nextSeat = pool[Math.floor(Math.random() * pool.length)]
       if (nextSeat !== undefined) emitAnimeSeat(nextSeat)
       return
     }
@@ -224,7 +227,7 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
   }
 
   const clearOnEscape = (event: KeyboardEvent<HTMLInputElement>, query: string, setQuery: (next: string) => void): void => {
-    if (event.key === 'Escape' && query !== '') {
+    if (event.key === 'Escape' && !isComposingKey(event) && query !== '') {
       event.preventDefault()
       event.stopPropagation()
       event.nativeEvent.stopPropagation()
@@ -233,11 +236,6 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
   }
 
   const activeSeat = resolved.animeSeat
-  const seriesCounts = new Map<string, number>()
-  for (const seat of ANIME_AVATAR_ROSTER) {
-    seriesCounts.set(seat.series, (seriesCounts.get(seat.series) ?? 0) + 1)
-  }
-
   return (
     <div
       className={css.avPicker}
@@ -253,9 +251,9 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
           activity={previewActivity}
           agentId={agentId ?? 'avatar-picker-preview'}
           name={seedName}
-          avatar={isAuto ? undefined : value}
-          size={compact ? 54 : 68}
-          presence
+          avatar={previewAvatar}
+          size={compact ? 40 : 48}
+          presence={previewActivity !== 'idle'}
         />
         <div className={css.avPickerMeta}>
           <span className={css.avPickerTitle}>{t('avatarTitle')}</span>
@@ -278,6 +276,7 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
           <button
             type="button"
             className={css.avPickerChip}
+            disabled={tab === 'anime' && filteredSeats.every(seat => seat.assetId === selectedSeatId)}
             onClick={shuffle}
             aria-label={t('avatarShuffle')}
           >
@@ -287,108 +286,110 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
         </div>
       </div>
 
-      <div className={css.avModeTabs} role="tablist" aria-label={t('avatarShape')}>
-        <button
-          type="button"
-          role="tab"
-          className={css.avModeTab}
-          aria-selected={tab === 'anime'}
-          onClick={() => { setTab('anime') }}
-        >
-          {t('avatarTabAnime')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={css.avModeTab}
-          aria-selected={tab === 'classic'}
-          onClick={() => { setTab('classic') }}
-        >
-          {t('avatarTabClassic')}
-        </button>
-      </div>
-
-      {tab === 'anime' ? (
-        <div className={css.avPickerSection}>
-          <div className={css.avSeriesRow} role="group" aria-label={t('avatarSeriesFilterLabel')}>
+      <div className={css.avPickerSection}>
+        <div className={css.avPickerLabelRow}>
+          <span className={css.avPickerLabel}>{t('avatarShape')}</span>
+          <div className={css.avModeTabs} role="tablist" aria-label={t('avatarShape')}>
             <button
               type="button"
-              className={css.avSeriesChip}
-              aria-pressed={seriesFilter === 'all'}
-              onClick={() => { setSeriesFilter('all') }}
+              role="tab"
+              className={css.avModeTab}
+              aria-selected={tab === 'anime'}
+              onClick={() => { setTab('anime') }}
             >
-              {`${t('avatarAllSeries')} ${String(ANIME_AVATAR_ROSTER.length)}`}
+              {t('avatarTabAnime')}
             </button>
-            {ANIME_SERIES.map((item) => {
-              const label = useZh ? item.labelZh : item.labelEn
-              const count = seriesCounts.get(item.key) ?? 0
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={css.avSeriesChip}
-                  data-series-chip={item.key}
-                  aria-pressed={seriesFilter === item.key}
-                  onClick={() => { setSeriesFilter(item.key) }}
-                >
-                  {`${label} ${String(count)}`}
-                </button>
-              )
-            })}
+            <button
+              type="button"
+              role="tab"
+              className={css.avModeTab}
+              aria-selected={tab === 'classic'}
+              onClick={() => { setTab('classic') }}
+            >
+              {t('avatarTabClassic')}
+            </button>
           </div>
-          <input
-            type="search"
-            className={css.avStateSearch}
-            value={rosterQuery}
-            aria-label={t('avatarSearchRoster')}
-            placeholder={t('avatarSearchRoster')}
-            onChange={(event) => { setRosterQuery(event.target.value) }}
-            onKeyDown={(event) => { clearOnEscape(event, rosterQuery, setRosterQuery) }}
-          />
-          {filteredSeats.length === 0 ? (
-            <p className={css.avStateEmpty} role="status">{t('avatarNoSeats')}</p>
-          ) : (
-            <div className={css.avAnimeGrid} role="radiogroup" aria-label={t('avatarRosterLabel')}>
-              {filteredSeats.map((seat, index) => {
-                const selected = selectedSeatId === seat.assetId
-                const tabStop = selectedInFilter ? selected : index === 0
-                const seriesMeta = getAnimeSeriesByKey(seat.series)
-                const displayName = useZh ? seat.nameZh : seat.nameEn
-                const seriesName = useZh ? (seriesMeta?.labelZh ?? seat.series) : (seriesMeta?.labelEn ?? seat.series)
-                const label = `${seat.seatId} ${displayName} (${seriesName})`
+        </div>
+        {tab === 'anime' ? (
+          <>
+            <div className={css.avSeriesRow} role="group" aria-label={t('avatarSeriesFilterLabel')}>
+              <button
+                type="button"
+                className={css.avSeriesChip}
+                aria-pressed={seriesFilter === 'all'}
+                onClick={() => { setSeriesFilter('all') }}
+              >
+                {`${t('avatarAllSeries')} ${String(ANIME_AVATAR_ROSTER.length)}`}
+              </button>
+              {ANIME_SERIES.map((item) => {
+                const label = useZh ? item.labelZh : item.labelEn
+                const count = ANIME_AVATAR_ROSTER.filter(seat => seat.series === item.key).length
                 return (
                   <button
-                    key={seat.assetId}
-                    ref={(node) => { seatButtonRefs.current[seat.assetId] = node }}
+                    key={item.key}
                     type="button"
-                    role="radio"
-                    className={css.avAnimeBtn}
-                    data-anime-option={seat.assetId}
-                    data-seat-id={seat.seatId}
-                    aria-checked={selected}
-                    aria-label={label}
-                    tabIndex={tabStop ? 0 : -1}
-                    title={label}
-                    onClick={() => { emitAnimeSeat(seat) }}
-                    onKeyDown={(event) => { moveSeatSelection(event, index) }}
+                    className={css.avSeriesChip}
+                    data-series-chip={item.key}
+                    aria-pressed={seriesFilter === item.key}
+                    onClick={() => { setSeriesFilter(item.key) }}
                   >
-                    <AnimeAvatar
-                      seat={seat}
-                      size={compact ? 46 : 54}
-                      theme={theme}
-                      activity="idle"
-                      live={false}
-                      still
-                    />
+                    {`${label} ${String(count)}`}
                   </button>
                 )
               })}
             </div>
-          )}
-        </div>
-      ) : (
-        <div className={css.avPickerSection}>
-          <span className={css.avPickerLabel}>{t('avatarShape')}</span>
+            <input
+              type="search"
+              className={css.avStateSearch}
+              value={rosterQuery}
+              aria-label={t('avatarSearchRoster')}
+              placeholder={t('avatarSearchRoster')}
+              onChange={(event) => { setRosterQuery(event.target.value) }}
+              onKeyDown={(event) => { clearOnEscape(event, rosterQuery, setRosterQuery) }}
+            />
+            {filteredSeats.length === 0 ? (
+              <p className={css.avStateEmpty} role="status">{t('avatarNoSeats')}</p>
+            ) : (
+              <div className={css.avAnimeGrid} role="radiogroup" aria-label={t('avatarRosterLabel')}>
+                {filteredSeats.map((seat, index) => {
+                  const selected = selectedSeatId === seat.assetId
+                  const tabStop = selectedInFilter ? selected : index === 0
+                  const displayName = useZh ? seat.nameZh : `${seat.nameEn} · ${seat.nameZh}`
+                  const seriesName = ANIME_SERIES.filter(item => item.key === seat.series).map(item => useZh ? item.labelZh : item.labelEn).join('')
+                  const label = `${seat.seatId} ${displayName} (${seriesName})`
+                  return (
+                    <button
+                      key={seat.assetId}
+                      ref={(node) => { seatButtonRefs.current[seat.assetId] = node }}
+                      type="button"
+                      role="radio"
+                      className={css.avAnimeBtn}
+                      data-anime-option={seat.assetId}
+                      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHoveredSeat(seat.assetId) }}
+                      onPointerLeave={() => { setHoveredSeat(undefined) }}
+                      data-seat-id={seat.seatId}
+                      aria-checked={selected}
+                      aria-label={label}
+                      tabIndex={tabStop ? 0 : -1}
+                      title={label}
+                      onClick={() => { emitAnimeSeat(seat) }}
+                      onKeyDown={(event) => { moveSeatSelection(event, index) }}
+                    >
+                      <AnimeAvatar
+                        seat={seat}
+                        size={compact ? 46 : 54}
+                        theme={theme}
+                        activity={selected ? previewActivity : 'idle'}
+                        live={effectiveLive && (selected || hoveredSeat === seat.assetId)}
+                      />
+                      <span className={css.avCharacterName} lang="ja">{seat.nameZh}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </>
+        ) : (
           <div className={css.avShapeGrid} role="group" aria-label={t('avatarShape')}>
             {BOT_PRESETS.map((preset) => {
               const active = resolved.animeSeat === undefined && resolved.shapeId === preset.id
@@ -414,11 +415,23 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
               )
             })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className={css.avPickerSection}>
-        <span className={css.avPickerLabel}>{t('avatarColor')}</span>
+        <div className={css.avPickerLabelRow}>
+          <span className={css.avPickerLabel}>{t('avatarColor')}</span>
+          <button
+            type="button"
+            className={css.avDisclosure}
+            aria-expanded={statesOpen}
+            aria-controls={statesOpen ? statesId : undefined}
+            onClick={() => { setStatesOpen(open => !open) }}
+          >
+            {t('avatarPreviewStates')}
+            <ChevronRight size={12} aria-hidden="true" />
+          </button>
+        </div>
         <div className={css.avColorRow} role="group" aria-label={t('avatarColor')}>
           {BOT_COLOR_PRESETS.map((preset) => {
             const active = resolved.colorId === preset.id
@@ -443,69 +456,74 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
         </div>
       </div>
 
-      <div className={css.avPickerSection}>
-        <div className={css.avStateHead}>
-          <span className={css.avPickerLabel}>{t('avatarPreviewStates')}</span>
-          {reduced && <span className={css.avReducedBadge}>{t('avatarReducedMotion')}</span>}
-          <button
-            type="button"
-            className={css.avPickerChip}
-            data-active={effectiveLive ? 'true' : undefined}
-            aria-pressed={effectiveLive}
-            disabled={reduced}
-            onClick={() => { setPreviewLive(prev => !prev) }}
-          >
-            {t('avatarLiveMotion')}
-          </button>
-        </div>
-        <input
-          type="search"
-          className={css.avStateSearch}
-          value={stateQuery}
-          aria-label={t('avatarSearchStates')}
-          placeholder={t('avatarSearchStates')}
-          onChange={(event) => { setStateQuery(event.target.value) }}
-          onKeyDown={(event) => { clearOnEscape(event, stateQuery, setStateQuery) }}
-        />
-        {filteredActivities.length === 0 ? (
-          <p className={css.avStateEmpty} role="status">{t('avatarNoStates')}</p>
-        ) : (
-          <div className={css.avStateGrid} role="radiogroup" aria-label={t('avatarPreviewStates')}>
-            {filteredActivities.map((act, index) => {
-              const selected = previewActivity === act
-              const label = t(ACTIVITY[act].labelKey)
-              const tabStop = activeInFilter ? selected : index === 0
-              return (
-                <button
-                  key={act}
-                  ref={(node) => { stateButtonRefs.current[act] = node }}
-                  type="button"
-                  role="radio"
-                  className={css.avStateBtn}
-                  data-state-option={act}
-                  aria-checked={selected}
-                  tabIndex={tabStop ? 0 : -1}
-                  title={label}
-                  onClick={() => { setPreviewActivity(act) }}
-                  onKeyDown={(event) => { moveStateSelection(event, index) }}
-                >
-                  <AgentPresence activity={act} animated={false} decorative size={8} />
-                  <span className={css.avStateBtnText}>{label}</span>
-                </button>
-              )
-            })}
+      {statesOpen && (
+        <div id={statesId} className={css.avPickerSection}>
+          <div className={css.avStateHead}>
+            <span className={css.avPickerLabel}>{t('avatarPreviewStates')}</span>
+            {reduced && <span className={css.avReducedBadge}>{t('avatarReducedMotion')}</span>}
+            <button
+              type="button"
+              className={css.avPickerChip}
+              data-active={effectiveLive ? 'true' : undefined}
+              aria-pressed={effectiveLive}
+              disabled={reduced}
+              onClick={() => { setPreviewLive(prev => !prev) }}
+            >
+              {t('avatarLiveMotion')}
+            </button>
           </div>
-        )}
-      </div>
+          <input
+            type="search"
+            className={css.avStateSearch}
+            value={stateQuery}
+            aria-label={t('avatarSearchStates')}
+            placeholder={t('avatarSearchStates')}
+            onChange={(event) => { setStateQuery(event.target.value) }}
+            onKeyDown={(event) => { clearOnEscape(event, stateQuery, setStateQuery) }}
+          />
+          {filteredActivities.length === 0 ? (
+            <p className={css.avStateEmpty} role="status">{t('avatarNoStates')}</p>
+          ) : (
+            <div className={css.avStateGrid} role="radiogroup" aria-label={t('avatarPreviewStates')}>
+              {filteredActivities.map((act, index) => {
+                const selected = previewActivity === act
+                const label = t(ACTIVITY[act].labelKey)
+                const tabStop = activeInFilter ? selected : index === 0
+                return (
+                  <button
+                    key={act}
+                    ref={(node) => { stateButtonRefs.current[act] = node }}
+                    type="button"
+                    role="radio"
+                    className={css.avStateBtn}
+                    data-state-option={act}
+                    aria-checked={selected}
+                    tabIndex={tabStop ? 0 : -1}
+                    title={label}
+                    onClick={() => { setPreviewActivity(act) }}
+                    onKeyDown={(event) => { moveStateSelection(event, index) }}
+                  >
+                    <AgentPresence activity={act} animated={false} decorative size={8} />
+                    <span className={css.avStateBtnText}>{label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
-      <div className={css.avLicenseRow} data-avatar-license={ANIME_AVATAR_LICENSE}>
-        <span title={ANIME_AVATAR_ATTRIBUTION}>{t('avatarLicenseBadge', { license: ANIME_AVATAR_LICENSE })}</span>
-        {activeSeat !== undefined && (
-          <span className={css.avDigestBadge} data-avatar-sha256={activeSeat.sha256} title={activeSeat.sha256}>
-            {t('avatarDigestBadge', { id: activeSeat.assetId, digest: activeSeat.sha256.slice(0, 8) })}
-          </span>
-        )}
-      </div>
+      {activeSeat !== undefined && (
+        <div
+          className={css.avLicenseRow}
+          data-avatar-license={isPortrait ? ANIME_AVATAR_LICENSE : 'MIT'}
+          data-avatar-sha256={activeSeat.sha256}
+        >
+          {isPortrait
+            ? <span title={ANIME_AVATAR_ATTRIBUTION}>{t('avatarCharacterCredit')}</span>
+            : <span>{t('avatarLicenseBadge', { license: 'MIT' })}</span>}
+        </div>
+      )}
     </div>
   )
 }

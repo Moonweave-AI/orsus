@@ -1,50 +1,52 @@
-- banner:
-  - navigation "Session hierarchy": Markdown image policy
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Markdown image policy
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Show the Markdown image policy. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- heading "Markdown images" [level=2]
-- paragraph:
-  - 'button "View full image: Remote test image"':
-    - img "Remote test image"
-- paragraph:
-  - 'button "View full image: Local test image"':
-    - img "Local test image"
-- paragraph:
-  - 'button "View full image: Workspace test image"':
-    - img "Workspace test image"
-- paragraph:
-  - button "View comparison"
-- paragraph:
-  - 'button "View full image: Space path"':
-    - img "Space path"
-- paragraph:
-  - 'button "View full image: Encoded path"':
-    - img "Encoded path"
-- paragraph:
-  - 'button "View full image: Encoded filename"':
-    - img "Encoded filename"
-- paragraph: Image preview unavailable · Oversized image
-- paragraph:
-  - 'button "View full image: Outside workspace image"':
-    - img "Outside workspace image"
-- paragraph: Image preview unavailable · Missing image
-- paragraph: Image preview unavailable · {{cwd}}/corrupt.png
-- paragraph: REMOTE_IMAGE_DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps"
+  - text: Show the Markdown image policy. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - heading "Markdown images" [level=2]
+  - paragraph:
+    - 'button "View full image: Remote test image"':
+      - img "Remote test image"
+  - paragraph:
+    - 'button "View full image: Local test image"':
+      - img "Local test image"
+  - paragraph:
+    - 'button "View full image: Workspace test image"':
+      - img "Workspace test image"
+  - paragraph:
+    - button "View comparison"
+  - paragraph:
+    - 'button "View full image: Space path"':
+      - img "Space path"
+  - paragraph:
+    - 'button "View full image: Encoded path"':
+      - img "Encoded path"
+  - paragraph:
+    - 'button "View full image: Encoded filename"':
+      - img "Encoded filename"
+  - paragraph: Image preview unavailable · Oversized image
+  - paragraph:
+    - 'button "View full image: Outside workspace image"':
+      - img "Outside workspace image"
+  - paragraph: Image preview unavailable · Missing image
+  - paragraph: Image preview unavailable · {{cwd}}/corrupt.png
+  - paragraph: REMOTE_IMAGE_DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 1 step"
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

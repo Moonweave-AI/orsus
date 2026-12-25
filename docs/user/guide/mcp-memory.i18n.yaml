@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/mcp-memory.md
 /connect-a-third-party-memory-mcp-server:
-  en: 4051c5ce97445e18
-  zh: a9198bf4a16103ce
-/connect-a-third-party-memory-mcp-server/what-dsh-does:
-  en: 7ce1246b2771b5c6
-  zh: 75575f2585a1207a
+  en: 2211fd8eca358c8b
+  zh: d0c7319a1bd82ee8
+/connect-a-third-party-memory-mcp-server/what-orsus-does:
+  en: 98d4a828dc5b39e4
+  zh: bf9e5a54a53b8f5e
 /connect-a-third-party-memory-mcp-server/choose-one:
   en: 257a536ce62bc959
   zh: 600ed7ccf29085e4
 /connect-a-third-party-memory-mcp-server/enable-one:
-  en: bbdd6c4bf5c9f99e
-  zh: b154aff96b96fd47
+  en: e07d487afb6c239d
+  zh: 9d0e4cc9b3db462d
 /connect-a-third-party-memory-mcp-server/provider-setup:
   en: ea88b3912a142edc
   zh: aaccbb2fb9a851a4
 /connect-a-third-party-memory-mcp-server/provider-setup/memorix:
-  en: 59991df2616ac49c
-  zh: f1f99103e19b21a3
+  en: d2a701d2b412c73d
+  zh: 4bcfdd63788e375f
 /connect-a-third-party-memory-mcp-server/provider-setup/mcp-reference-memory:
-  en: 74653857786286ea
-  zh: 00df52de24d231a8
+  en: 6fd9baf14914b427
+  zh: 18832db1b6db0a59
 /connect-a-third-party-memory-mcp-server/provider-setup/engram:
-  en: f45eb35678140a98
-  zh: 192c7887fb6462e4
+  en: 4e6f70cdfad35dd8
+  zh: 1b22df41a8f18a88
 /connect-a-third-party-memory-mcp-server/optional-shared-model-instruction:
-  en: 9ab6aa5481f8dc72
-  zh: e1e196bf2704c259
+  en: 894fb9a7f9f0a98f
+  zh: 10b0f95d95ee6aef
 /connect-a-third-party-memory-mcp-server/verify-write-fresh-session-recall-and-use:
-  en: e869c2a95eff307a
-  zh: bfb26f6719c61c62
+  en: cea7d79dbb99cfa6
+  zh: 44c66dce67822e5a
 /connect-a-third-party-memory-mcp-server/bring-another-mcp-server:
   en: a64eb09726e63a83
   zh: 83838d5f27f51d22

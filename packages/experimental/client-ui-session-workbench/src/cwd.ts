@@ -6,6 +6,7 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/orsus-experimental-worktree'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-persistence'
@@ -44,12 +45,24 @@ function isWithinRoot(realRoot: string, candidate: string): boolean {
 }
 
 /**
- * Resolve a Session's workspace `cwd` from live Sessions, persisted headers, or sandbox fallback.
+ * The directory whose files a Session works on: the worktree a member opened for it, else its project directory.
  * @param ctx - Host Cordis context.
  * @param sessionId - Session identifier received from the client.
- * @returns absolute workspace directory path, or `undefined` when unavailable.
+ * @returns absolute workspace directory path, or `undefined` when no header names one.
  */
-export async function resolveSessionCwd(ctx: Context, sessionId: string): Promise<string | undefined> {
+export async function resolveRecordedSessionCwd(ctx: Context, sessionId: string): Promise<string | undefined> {
+  const project = await resolveProjectSessionCwd(ctx, sessionId)
+  if (project === undefined) return undefined
+  return await ctx.get('worktrees')?.sessionDirectory(project, sessionId) ?? project
+}
+
+/**
+ * Read the `cwd` that a Session's live or persisted header records.
+ * @param ctx - Host Cordis context.
+ * @param sessionId - Session identifier received from the client.
+ * @returns the project directory, or `undefined` when no header names one.
+ */
+export async function resolveProjectSessionCwd(ctx: Context, sessionId: string): Promise<string | undefined> {
   if (sessionId.length === 0 || sessionId.includes('\0')) return undefined
   const id = sessionId as SessionId
   const live = ctx.get('sessions')?.get(id)?.header.cwd
@@ -61,9 +74,22 @@ export async function resolveSessionCwd(ctx: Context, sessionId: string): Promis
       const persistedCwd = stored?.header.cwd
       if (persistedCwd !== undefined && persistedCwd.length > 0) return persistedCwd
     } catch (_missingHeader) {
-      // Missing or unreadable session header falls through to sandbox fallback.
+      // A missing or unreadable session header records no directory.
     }
   }
+  return undefined
+}
+
+/**
+ * Resolve a Session's workspace `cwd` from live Sessions, persisted headers, or sandbox fallback.
+ * @param ctx - Host Cordis context.
+ * @param sessionId - Session identifier received from the client.
+ * @returns absolute workspace directory path, or `undefined` when unavailable.
+ */
+export async function resolveSessionCwd(ctx: Context, sessionId: string): Promise<string | undefined> {
+  if (sessionId.length === 0 || sessionId.includes('\0')) return undefined
+  const recorded = await resolveRecordedSessionCwd(ctx, sessionId)
+  if (recorded !== undefined) return recorded
   const fallback = ctx.get('sandboxPolicy')?.workspaceRoot
   return fallback !== undefined && fallback.length > 0 ? fallback : undefined
 }

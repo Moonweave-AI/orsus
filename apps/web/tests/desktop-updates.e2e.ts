@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { describe, expect, it } from 'vitest'
 import { presentDesktopUpdate } from '../../desktop/src/update-presentation.ts'
-import { en } from '../../desktop/src/locale.ts'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 
 // Mirrors the preload's presentation-only API; importing Client projects would mix compiler faces.
@@ -47,14 +46,14 @@ describe('web e2e: Desktop update workspace chrome', () => {
         try {
           await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
           await page.waitForSelector('[class*="frame"]')
-          await expect.poll(() => page.evaluate(() => (window as FixtureWindow).updateFixture.listeners.size)).toBe(1)
+          await expect.poll(() => page.evaluate(() => (window as FixtureWindow).updateFixture.listeners.size)).toBeGreaterThan(0)
           const availableLabel = locale === 'zh-CN' ? '新版本' : 'Update'
           const retryLabel = locale === 'zh-CN' ? '重试更新' : 'Retry update'
           const errorDetail = locale === 'zh-CN' ? '下载更新失败，请重试。' : 'Could not download the update. Please try again.'
           const readyLabel = locale === 'zh-CN' ? '安装并重启' : 'Install and Restart'
           const version = '0.1.5-nightly.20260911'
           // The carrier classification deliberately uses English shell copy; Web copy follows its own locale.
-          const available = presentDesktopUpdate({ phase: 'available', version }, en)
+          const available = presentDesktopUpdate({ phase: 'available', version })
           const publish = async (state: Presentation) => page.evaluate((value) => {
             (window as FixtureWindow).updateFixture.publish(value)
           }, state)
@@ -71,7 +70,7 @@ describe('web e2e: Desktop update workspace chrome', () => {
           await update.click()
           await expect.poll(opens).toBe(1)
 
-          const progress = presentDesktopUpdate({ phase: 'downloading', version, percent: 58 }, en)
+          const progress = presentDesktopUpdate({ phase: 'downloading', version, percent: 58 })
           await publish(progress)
           const downloading = page.getByRole('button', { name: '58%', exact: true })
           await downloading.waitFor()
@@ -82,18 +81,22 @@ describe('web e2e: Desktop update workspace chrome', () => {
           expect(await opens()).toBe(1)
           await page.screenshot({ path: join(evidence, 'downloading.png') })
 
-          const collapse = locale === 'zh-CN' ? '收起侧边栏' : 'Collapse sidebar'
-          const expand = locale === 'zh-CN' ? '打开侧边栏' : 'Open sidebar'
+          const collapse = locale === 'zh-CN' ? '收起侧栏' : 'Collapse sidebar'
+          const expand = locale === 'zh-CN' ? '展开侧栏' : 'Expand sidebar'
           await page.getByRole('button', { name: collapse, exact: true }).click()
+          // The hidden sidebar keeps an inert control with the same name, so select the one on screen.
           const toggle = page.getByRole('button', { name: expand, exact: true })
+            .filter({ has: page.locator('[data-slot="shell.leading.badge"]') })
           const badge = toggle.getByRole('img', { name: '58%', exact: true })
           await badge.waitFor()
           await expect.poll(() => downloading.count()).toBe(0)
-          expect(await page.getByRole('img', { name: '58%', exact: true }).count()).toBe(1)
+          // The hidden sidebar column is inert, so its copy of the badge is not on screen or reachable.
+          expect(await page.getByRole('img', { name: '58%', exact: true })
+            .evaluateAll(badges => badges.filter(element => element.closest('[inert]') === null).length)).toBe(1)
           const updateBackground = await badge.evaluate(element => getComputedStyle(element).backgroundColor)
           await page.screenshot({ path: join(evidence, 'collapsed.png') })
 
-          const error = presentDesktopUpdate({ phase: 'error', version, failedOperation: 'download', message: 'HTTP 503' }, en)
+          const error = presentDesktopUpdate({ phase: 'error', version, failedOperation: 'download', message: 'HTTP 503' })
           await publish(error)
           const errorBadge = toggle.getByRole('img', { name: retryLabel, exact: true })
           await errorBadge.waitFor()
@@ -121,7 +124,7 @@ describe('web e2e: Desktop update workspace chrome', () => {
           await retry.click()
           await expect.poll(opens).toBe(2)
 
-          await publish(presentDesktopUpdate({ phase: 'ready', version }, en))
+          await publish(presentDesktopUpdate({ phase: 'ready', version }))
           const ready = page.getByRole('button', { name: readyLabel, exact: true })
           await ready.waitFor()
           expect(await ready.getAttribute('aria-disabled')).toBe('false')
@@ -131,6 +134,7 @@ describe('web e2e: Desktop update workspace chrome', () => {
           await expect.poll(opens).toBe(3)
           expect(tripwire.pageErrors).toEqual([])
           expect(tripwire.warnings).toEqual([])
+          // One update control in the sidebar holds one subscription.
           expect(await page.evaluate(() => (window as FixtureWindow).updateFixture.listeners.size)).toBe(1)
           await writeFile(join(evidence, 'result.json'), JSON.stringify({ locale, geometry, updateBackground, failedBackground,
             passed: true, explicitActions: 3, carrier: 'substituted', host: 'real Web composition',

@@ -9,7 +9,7 @@ import { extractHelper } from '../verify-ssh-helper-artifact.ts'
 import { prepareSshRelease } from './release.ts'
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-helper-archive-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-helper-archive-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const payload = join(root, 'dsh-ssh-helper')
   await mkdir(join(payload, 'native/system'), { recursive: true })

@@ -62,7 +62,7 @@ PostgreSQL 和内嵌 SQLite 按写入时间对事实分页，时间相同时按�
 
 写入在调用模型前保存会话序号区间及其段落限制。重启后恢复该区间，并复用已保存的计划和已提交的操作回执。V9 流水线（`pipeline.v9`）保存区间检查点，并在完成时按作用域保存 `retain-window-sources.v2` 回执；不再写入 `retain-plan.v7`。独立断言与分别观察到的事件可以保留各自的标识。删除会清除受影响的计划和回执。
 
-Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每条来源的处理结果。每次观察到的断言都可由一组精确片段共同支持。等价的独立断言可以提供其他支持组。修订要求至少有一组的所有成员仍然有效。更替或撤回的终止证据单独保存。响应无法读取时，该区间记为未解决。拒绝模型输出后，受影响的观察记录可以标记为未解决，并附加 `cause: "invalid_model_result"`。持久回执保存序号、处理结果和可选原因。较早的区间缺少这类记录时仍为未知。
+Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每条来源的处理结果。每次观察到的断言都可由一组精确片段共同支持。等价的独立断言可以提供其他支持组。修订要求至少有一组的所有成员仍然有效。更替或撤回的终止证据单独保存。响应无法读取或模型拒绝回答时，该区间记为未解决，后续窗口照常处理。拒绝模型输出后，受影响的观察记录可以标记为未解决，并附加 `cause: "invalid_model_result"`。持久回执保存序号、处理结果和可选原因。较早的区间缺少这类记录时仍为未知。
 
 `runtime.writer_diagnostic_max_rows` 接受正安全整数，默认值为 64。它限制解析时为单个诊断追踪采样的写入拒绝条目数。样本记录字段路径、原因代码和响应中的序号。计数器涵盖全部拒绝，包括未采样的条目。
 
@@ -70,7 +70,7 @@ Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每�
 
 要求有效区间长度为正的写入若提供结束日期，结束时间必须可以解析且晚于有效起点。写入诊断 `invalid_validity_interval` 标记遭拒的区间。Retain 延期该条目及显式依赖其暂存结果的条目，保留对应原文，并可提交有独立依据且相容的条目。向核对器提供确切重复项时，Retain 核对同一作用域内的主体、谓词、限定词以及其余断言和来源字段。SQLite 与 PostgreSQL 的槽键编码可以不同，旧编码的历史记录也适用。已存储的事实标识和键保持不变。
 
-普通追加在同一事务中提交观察记录、可搜索的原文及持久派生任务。宿主仅在维护服务获授权的作用域领取任务。独立服务器为内置默认租户和默认作用域提供授权。其他租户、额外作用域或自定义身份验证需要配置 `retainWorkerPrincipals`。新写入的 HTTP 回执包含 `derivation_scheduling` 和任务 ID。`worker_unavailable` 表示原文已可搜索，该作用域仍需后台维护授权或有权限的手动批处理。原生 Resident 工作使用从当前有效 Resident 记录解析的授权。普通对话回合经 `retainConversationTurn` 写入调用方指定的作用域，由会话关闭或空闲时的刷新派生事实。
+普通追加在同一事务中提交观察记录、可搜索的原文及持久派生任务。宿主仅在维护服务获授权的作用域领取任务。独立服务器为内置默认租户和默认作用域提供授权。其他租户、额外作用域或自定义身份验证需要配置 `retainWorkerPrincipals`。新写入的 HTTP 回执包含 `derivation_scheduling` 和任务 ID。`worker_unavailable` 表示原文已可搜索，该作用域仍需后台维护授权或有权限的手动批处理。原生 resident 工作使用从当前活跃 resident 记录解析的授权。`retainConversationTurn` 将原文写入调用方指定的作用域。私有 agent 作用域内的来源归该作用域对应的 resident 所有，助手回复也归于该 resident。会话关闭或空闲时的刷新从对话来源派生事实。模型无法访问、未在 `runtime.llm_deadline_ms` 内完成，或其凭据、额度、所选模型需要更正时，刷新让该会话保持待处理状态，报告 `MODEL_UNAVAILABLE`，并在 `retain.worker_retry_ms` 之后重试；每次再失败，等待时间加倍。进程结束后不再重试，该会话的下一轮对话会补上待处理的区间。
 
 后台服务重启后恢复符合条件的任务，并按会话序号推进 Retain。派生事实延迟时，独立的编码任务仍可完成。分段任务完成对应事实区间和该来源的场景归属后才会结算。后台服务使用 `retain.worker_observation_page_size` 限制每个新写入窗口，并通过 `retain.worker_poll_ms`、`retain.worker_lease_ms` 和 `retain.worker_retry_ms` 控制轮询、租约和重试间隔。模型失败保留在任务状态中。会话等待派生时，原文仍可搜索。`retain.session_hint_capacity` 控制进程内已完成区间的回放缓存。
 
@@ -85,7 +85,7 @@ Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客�
 
 `backfillWorkspaceMemory` 仅接收用户主动触发且通过授权的宿主来源流，在 v9 原始记录中按版本去重，先检查遗忘与撤回状态，再交给后台 Retain 处理。立即入库只处理获准访问的待办会话及其原始作用域。
 
-事实修改和批量操作限定在调用方获准访问的作用域。单值属性的争议保留候选项供审核。恢复和确认沿用原始来源。当前详情在授权范围内追溯替换前后的版本，指定时点只返回当时可见的内容。手工实体资料保存在附带来源的实体摘要中。合并别名只改变当前空间的显示名称，遗忘空间时同时删除这些别名。
+事实修改和批量操作限定在调用方获准访问的作用域。同时给出 `entity` 和 `predicate` 的主张是单值的：其槽位由租户、命名空间、主体和谓词决定，主体和谓词忽略大小写与首尾空白，来源、信任级别、标签和来源名称不会划分槽位。不同的值以 `disputed` 状态与当前值并存供审核，与两者的信任级别无关。相同的值会把自身来源追加到现有事实上并返回其 ID。`verified` 主张重述一个信任级别较低的受支持事实时，会确认该事实并返回确认后版本的 ID；有争议的事实保持原信任级别。受支持的主张与同一槽位中的假设相同时，会以原 ID 将该事实提升为受支持；若已有另一当前值，则提升为有争议。没有当前值时彼此矛盾的未确认主张列为冲突。同一槽位中的两条当前陈述构成一个待决冲突，并附带日期和来源列出。只有人能裁决：保留某个值会使其成为当前值，另一条以 `superseded` 撤回，召回时不再出现，`restoreFact` 可将其恢复并形成新冲突；两条都保留则将二者标记为 `multiple`。在保留值仍为当前值期间，与已撤回值相同的主张不再存储，也不再询问。冲突待决时，召回文本末尾附有 `Open memory conflicts` 区块，列出两条陈述。写入模型给出的 `UPDATE` 会把新陈述以 `disputed` 状态与旧陈述并存，而不是关闭旧陈述；本人亲自说明的变化除外。当 `user` 消息用自己的话说明某事已改变时，新陈述成为当前值并继承置顶状态，旧陈述以 `superseded` 关闭，与旧陈述有关的待决冲突一并关闭，`restoreFact` 会再次询问。以下情况仍询问本人：这些话是引用内容，或来自助手、工具、文档或群聊中较早的消息；变化发生在将来或带有结束时间；旧值由另一个人陈述；在该消息之后又有人陈述了旧值。若 Host 指明某位聊天作者就是其本地所有者，则该作者与本机使用者视为同一人。编辑或取代有争议的事实后它仍有争议，除非新值与当前值相同，此时有争议的事实关闭，其来源追加到当前事实上。智能体裁决有争议的矛盾会收到 `MEMORY_FORBIDDEN` 拒绝。新主张也会加入槽位键包含来源信息的早期事实所在槽位，已存储的行不改写。恢复和确认沿用原始来源。当前详情在授权范围内追溯替换前后的版本，指定时点只返回当时可见的内容。手工实体资料保存在附带来源的实体摘要中。合并别名只改变当前空间的显示名称，遗忘空间时同时删除这些别名。冲突区块计入召回的 token 预算；冲突待决期间，引用了争议陈述的生成摘要不进入召回结果。
 
 在 `cordis.yml` 中挂载 `OrsusMemoryEnginePlugin`（`memory-pipeline`）。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-memory-pipeline)是 Cordis 插件字段的权威 Schema 参考：
 
@@ -95,6 +95,7 @@ Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客�
 | `path` | `<ORSUS_HOME>/memory/agent-memory.sqlite` | 内嵌 SQLite 数据库路径。 |
 | `angularSearch` | 存储默认值 | 内嵌稠密角度检索参数（`probesPerSide`：1–128，`candidateLimit`：1–4096）。 |
 | `legacySqlitePath` | 使用 `memory/agent-memory.sqlite` 时自动查找 | 引擎在同一 profile 主目录下先查找 `memory/memory.sqlite`，缺失时再查找 `memory.sqlite`。每次仅导入一个数据库。若要选择其他来源或导入自定义数据库，请显式指定路径。导入失败时可查看数据库健康报告，重启后会重试。 |
+| `storageChoice` | `'configured'` | 在记忆设置中选择的后端；`'configured'` 表示沿用 `storageMode`。 |
 | `postgresUrl` | — | 非超级用户且无 `BYPASSRLS` 的 PostgreSQL 连接 URL；`storageMode` 为 `'postgres'` 时必填。 |
 | `postgresDenseSearch` | 存储默认值 | PostgreSQL 稠密检索上限（`efSearch`、`maxScanTuples`、`maxCandidates`、`candidateMultiplier`、`maxTopK`）。 |
 | `tenantId` | `'default'` | 作用域存储与回执使用的租户标识。 |
@@ -156,12 +157,12 @@ Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客�
 
 Desktop 记忆插件启动时使用词法召回。已安装并正在运行的 Eco 模型包增加本地稠密召回。正在运行的 Balanced 模型包还可使用其已安装的交叉编码器。每次操作在通过作用域授权后固定当前嵌入空间及来源编码格式。稠密来源检索只使用同时匹配两者的向量，模型切换期间也执行此检查。编码器不可用或新索引尚在建立时，词法检索仍可找到原文。
 
-- **生命周期（`stages/stage8-lifecycle.ts`）**包括受预算限制的重放调度、安全归档和递归删除闭包 `D_closure`。它清除依赖已删除证据的记录，包括受影响的观察日志段落和 `scope_timeline`。有独立证据支持的事实经重新验证后可以保留。
+- **生命周期（`stages/stage8-lifecycle.ts`）**包括受预算限制的重放调度、安全归档和递归删除闭包 `D_closure`。它清除依赖已删除证据的记录，包括受影响的观察日志段落和 `scope_timeline`。有独立证据支持的事实经重新验证后可以保留。曾败给被遗忘事实的事实不再重复其陈述。
 - **多 Agent、API、遥测和插件（`multi-agent.ts`、`api/server.ts`、`telemetry.ts`、`cordis-bridge.ts`）**提供交接产物和流程接口、REST 端点、限制标签基数的跨度和指标，以及默认以内嵌 `node:sqlite` 为后端的 `ctx.memory` 和 `ctx.memoryEngine` Cordis 插件。
 
 会话工作状态根据用户观察记录中的 `metadata.goal` 保存目标，根据 `metadata.question` 保存未解决的问题。字符串提供显式问题，`true` 表示采用观察记录正文。近期观察记录使用已提交的序号。撤销来源会移除其对工作状态的贡献。
 
-记忆设置中的存储和模型选择只对当前进程生效。重启会重新读取启动配置，已下载的文件保留。PostgreSQL 连接测试与在线切换均读取相同的 URL 参数，包括 `pool_max`（1–128）和 [memory-pg](../memory-pg/README.zh.md) 说明的 `sslmode`。就绪检查失败时会继续使用当前后端。
+记忆设置会把模型选择写入配置项 `llmRoleOverrides`，重启后仍然有效；没有设置服务时，只在当前进程内有效。在那里选择的存储后端会保存为 `storageChoice`，优先于 `storageMode`；PostgreSQL URL 可能包含密码，因此以 `ORSUS_MEMORY_POSTGRES_URL` 存入凭据存储，不会写入配置文件。没有设置服务或凭据服务时，该选择只在当前进程内有效，页面会说明这一点。已保存 PostgreSQL 选择但找不到 URL 时，记忆保持不可用并给出提示，不会改用其他存储。已下载的文件会保留。PostgreSQL 连接测试与在线切换均读取相同的 URL 参数，包括 `pool_max`（1–128）和 [memory-pg](../memory-pg/README.zh.md) 说明的 `sslmode`。就绪检查失败时会继续使用当前后端。
 
 切换本地向量空间会加速已授权 Resident 的现有来源索引任务，进度按已完成的 Resident 数量统计。取消后允许当前页处理完毕，常规后台维护继续运行。可轮询 `getLocalModelStatus()` 读取下载、运行时和索引进度，任务结束后调用 `getEngineStatus()` 刷新模型清单、用量和诊断信息。运行时和模型下载共用同一取消流程，等待写入结束后才允许再次安装。
 
@@ -178,7 +179,7 @@ Desktop 记忆插件启动时使用词法召回。已安装并正在运行的 Ec
 
 已呈现的断言组通过 `presented_source_groups[].assertion` 提供 `fact_version_id`、`derivation_group_id` 以及 `members[{ref,start,end}]` 中实际显示的精确来源区间。`ref` 指向包中已显示的原文。组装只有在预算内能够呈现一整组原始证据时才接纳此组。引用核验会重新读取该确切分组。独立满足条件的原文仍可单独呈现。
 
-事实提案要求提供完整的 `ProposedKnowledgeAction`，并显式传入必填的可空字段。批量请求中有字段格式错误时，返回 `422 VALIDATION_FAILED`，并在 `details.field` 中提供出错字段的路径。证据引用使用 Unicode 码点偏移量，并将写入回执中的 `content_sha256` 填入 `source_content_hash`。日期和带时区的时间戳以 UTC 时间保存。延后处理的操作会出现在结果中，不提交事实。纠正操作默认使用 `corrects`。实际状态发生更替时，传入 `change_type: "supersedes"` 和生效日期。任务查询要求对任务所属命名空间拥有读取权限，任务不存在或不可访问时返回 `404 NOT_FOUND`。详见 [REST 升级指南](../../../docs/upgrade-guide/v0.1.0-beta.1/memory-rest-protocol/guide.zh.md)。
+事实提案要求提供完整的 `ProposedKnowledgeAction`，并显式传入必填的可空字段。可选的 `applicability_qualifiers` 指明哪些限定条件缩小单值主张的适用范围：此时槽位由主体、谓词和这些限定条件决定。省略该字段时，所有限定条件都参与决定槽位。批量请求中有字段格式错误时，返回 `422 VALIDATION_FAILED`，并在 `details.field` 中提供出错字段的路径。证据引用使用 Unicode 码点偏移量，并将写入回执中的 `content_sha256` 填入 `source_content_hash`。日期和带时区的时间戳以 UTC 时间保存。延后处理的操作会出现在结果中，不提交事实。纠正操作默认使用 `corrects`。实际状态发生更替时，传入 `change_type: "supersedes"` 和生效日期。任务查询要求对任务所属命名空间拥有读取权限，任务不存在或不可访问时返回 `404 NOT_FOUND`。详见 [REST 升级指南](../../../docs/upgrade-guide/v0.1.0-beta.1/memory-rest-protocol/guide.zh.md)。
 
 反馈请求要求读取方身份一致、能读取上下文包涉及的全部范围，并能写入其主命名空间。条目 ID 和呈现标记必须与已保存的回执一致。已提交的反馈修订会在原子操作中去重，反馈 ID 继续绑定到最初的租户、查询和上下文包。引用验证同样要求读取整个上下文包的范围权限。读取方失去部分权限后，可从其余可读范围生成新包。
 
@@ -231,6 +232,8 @@ Keep distinct events and corrections separate. A report of a plan, suggestion, o
 
 - 删除一条观察记录会清除引用它的每个日志段落，包括把它作为上下文读入的后续段落。历史时间线记录仍受相同的删除和访问权限规则约束。
 - 段落按固定 token 限制切分，当前不识别主题边界。
+- 被追加来源的事实保留首个写入方的限定条件，因此标签、元数据以及按会话和客户端的筛选只反映该写入方。
+- 假设不是当前值：之后出现的不同的受支持主张不会相对于它标记为 `disputed`，两者也不会列为冲突。
 - 每次反思只处理规定页内的有效事实、已记录段落和来源链接。后续调用会循环扫描各页，仅记录模型输入中实际包含的来源。重启后重新从第一页扫描，既有模型的来源覆盖记录仍然有效。原始段落可独立搜索。
 - 近似检索返回的有效来源段落可能少于请求数量。上下文包在权限、来源和预算检查后可以呈现更少的候选项。
 

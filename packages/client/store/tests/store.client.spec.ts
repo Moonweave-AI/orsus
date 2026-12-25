@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSnapshotStore, defineStore, shallowEqual } from '../src/index.ts'
+import {
+  createSnapshotStore, defineStore, earlierStorageKey, readStoredValue, removeStoredValue, shallowEqual,
+} from '../src/index.ts'
 
 interface State {
   a: { n: number }
@@ -148,6 +150,27 @@ describe('createSnapshotStore', () => {
     expect(backing.has('spec-store')).toBe(true)
     const revived = createSnapshotStore(init(), { persist: { name: 'spec-store' } })
     expect(revived.getSnapshot().a.n).toBe(42)
+  })
+
+  it('reads a value an earlier release saved under the dsh. namespace, prefers the current key, and clears both', () => {
+    const backing = new Map<string, string>([['dsh.spec.draft', '"earlier"']])
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => { backing.set(k, v) },
+      removeItem: (k: string) => { backing.delete(k) },
+    })
+    const store = createSnapshotStore<string>('', { persist: { name: 'orsus.spec.draft' } })
+    expect(store.getSnapshot()).toBe('earlier')
+    store.set('current')
+    expect(backing).toEqual(new Map([['dsh.spec.draft', '"earlier"'], ['orsus.spec.draft', '"current"']]))
+    expect(readStoredValue('orsus.spec.draft')).toBe('"current"')
+    removeStoredValue('orsus.spec.draft')
+    expect(backing.size).toBe(0)
+    expect(earlierStorageKey('spec.draft')).toBeUndefined()
+    expect(readStoredValue('spec.draft')).toBeNull()
+    backing.set('spec.draft', 'x')
+    removeStoredValue('spec.draft')
+    expect(backing.size).toBe(0)
   })
 
   it('reports rehydration failures without preventing store creation', () => {

@@ -1,30 +1,30 @@
-- banner:
-  - navigation "Session hierarchy": Read the attached file with
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Read the attached file with
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: poem.txt TXT 16B
-- button "reference-1.png, click to view original":
-  - img "reference-1.png"
-- text: Read the attached file with the read tool, reply with exactly the single word it contains, and stop. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}"
-- paragraph: UPLOAD_ROUND_OK
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- button "Usage 17.3K tok"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash-Vision-Exp, reasoning effort high": Orsus-V4-Flash-Vision-Exp high
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "17.3K tok · Cache hit 51%": 17.3K tokCache hit 51%
-- button "1% of context used": 1%
+  - text: poem.txt TXT 16B
+  - button "reference-1.png, click to view original":
+    - img "reference-1.png"
+  - text: Read the attached file with the read tool, reply with exactly the single word it contains, and stop. {{clock}}
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Used 1 tool {{duration}}"
+  - paragraph: UPLOAD_ROUND_OK
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - button "Usage 17.3K tok"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "17.3K tok · Cache hit 51%": 17.3K tokCache hit 51%
+  - button "1% of context used": 1%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash-Vision-Exp, reasoning effort High": Orsus-V4-Flash-Vision-Exp High

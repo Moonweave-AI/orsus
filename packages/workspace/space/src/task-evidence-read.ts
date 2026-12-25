@@ -1,5 +1,5 @@
 /** Immutable successful tool-read metadata, separate from retained bytes and approval.
- * @module dsh-space/task-evidence-read
+ * @module orsus-space/task-evidence-read
  */
 import { z } from 'zod'
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'

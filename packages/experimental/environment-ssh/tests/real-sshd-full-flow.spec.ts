@@ -123,7 +123,7 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
   let sshConfigPath = ''
   let sshdProcess: ChildProcess | undefined
   let sshdLog = ''
-  const keyPassphrase = 'cantilune-real-sshd-passphrase-42'
+  const keyPassphrase = 'orsus-real-sshd-passphrase-42'
 
   beforeAll(async () => {
     const rawTmp = await mkdtemp(join(tmpdir(), 'orsus-real-sshd-'))
@@ -241,7 +241,8 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       links: {
         open: () => Promise.reject(new Error('Static links should not be invoked for dynamic SSH profiles')),
       },
-      profileLinks: createProfileSshLinkFactory({ hostCtx: ctx }),
+      // This flow runs no PTC code, and the built PTC worker is absent from a clean checkout.
+      profileLinks: createProfileSshLinkFactory({ hostCtx: ctx, ptcBootstrap: async () => 'export {}' }),
     })
 
     const store = new SshProfileStore({ jsonPath: join(rootDir, 'profiles.json') })

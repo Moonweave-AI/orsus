@@ -42,7 +42,7 @@ import * as LlmOrsus from '@moonweaveai/orsus-llm-orsus-api-key'
 
 let home: string
 beforeAll(() => {
-  home = mkdtempSync(join(tmpdir(), 'dsh-orsus-egress-'))
+  home = mkdtempSync(join(tmpdir(), 'orsus-orsus-egress-'))
   vi.stubEnv('ORSUS_HOME', home)
   vi.stubEnv('ORSUS_API_KEY', 'probe-key')
 })

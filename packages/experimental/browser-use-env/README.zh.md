@@ -88,7 +88,7 @@ const { contextId } = await browser.ready()
 
 #### 模型看到什么
 
-开启 `registerTools` 后，`browser_navigate`、`browser_snapshot`、`browser_click` 和 `browser_type` 返回页面地址、标题和可见文本。地址省略查询参数和片段。导航等待文档提交和 DOM 加载。输入工具拒绝敏感字段，在内置标签页请求用户登录。人工接管期间，智能体须等待用户交还控制权。交还摘要记录在 `computer/takeover` 的 `returned` 记录中。
+开启 `registerTools` 后，`browser_navigate`、`browser_snapshot`、`browser_click` 和 `browser_type` 返回页面地址、标题和可见文本。地址省略查询参数和片段。导航等待文档提交和 DOM 加载。输入工具拒绝敏感字段，在内置标签页请求用户登录。人工接管期间，智能体须等待用户交还控制权。交还摘要记录在 `computer/takeover` 的 `returned` 记录中。挂载了环境视图且浏览器不是桌面端 Agent 标签页时，`browser_navigate` 打开带可见密码框的页面，或 `browser_type` 指向敏感字段，会发起 `signin` 接管：用户在视图中登录并交还浏览器，之后 `browser_navigate` 返回登录后的页面。等待中的 `browser_click` 或 `browser_type` 会以 `cua/activity` 发布目标位置，视图在调用等待审批期间标出它。
 
 #### Token 影响
 

@@ -1,7 +1,7 @@
 /** Space identity, folder connections, and lifecycle actions. */
 import { useId, useState, type ReactNode } from 'react'
 import { Button, IconFolderOpenOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
-  Input, Modal, SegmentedTabs, Switch, Toast } from '@moonweaveai/orsus-client-ui-primitives'
+  Input, Modal, SegmentedTabs, Switch, Toast, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
@@ -34,7 +34,7 @@ export function SpaceIdentityTile({ icon, accent = 'indigo', size = 18 }: {
  * @param props - current Space, its management commands and directory panel.
  * @returns the active settings tab or the unavailable state.
  */
-export function SpaceSettings({ space, actions, t, canManage, folders, folderCount, initialTab = 'general', onExit, onOpenMembers, onBrowseFiles }: {
+export function SpaceSettings({ space, actions, t, canManage, folders, folderCount, initialTab = 'general', onExit, onLifecycleStart, onOpenMembers, onBrowseFiles }: {
   readonly space: Space | undefined
   readonly actions: SpaceActions
   readonly t: SpaceTranslate
@@ -43,6 +43,8 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   readonly initialTab?: Tab
   readonly folderCount?: number
   readonly onExit: (undo: () => Promise<boolean>, message: string) => void
+  /** An archive, restore or delete started by the person; an earlier Undo offer no longer applies. */
+  readonly onLifecycleStart?: (() => void) | undefined
   /** Open the Space member directory, where invitations, roles and sign-in are managed. */
   readonly onOpenMembers: () => void
   /** Open the linked project files. */
@@ -62,9 +64,12 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   // Sign-in stays reachable while no authorized Space data is loaded.
   const members = <section className={settingsCss.lifecycle} aria-label={t('space.membersEntry')}>
     <div><h2>{t('space.membersEntry')}</h2><p>{t('space.membersEntryHelp')}</p></div>
-    <Button size="sm" variant="outline" onClick={onOpenMembers}>{t('space.membersEntryAction')}</Button>
+    <Button size="sm" variant="secondary" onClick={onOpenMembers}>{t('space.membersEntryAction')}</Button>
   </section>
-  if (space === undefined) return <><p>{t('space.empty')}</p>{members}</>
+  if (space === undefined) return <>
+    <EmptyState compact illustration="locked" title={t('space.unavailableTitle')} body={t('space.unavailableBody')} />
+    {members}
+  </>
   const settings = space.settings
   const name = nameDraft ?? space.title
   const savedIcon = settings.icon ?? null
@@ -109,6 +114,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
     }
   }
   const changeLifecycle = async (next: Intent): Promise<void> => {
+    onLifecycleStart?.()
     setBusy(true)
     setLifecycleFailed(false)
     const reportFailure = (): void => { if (intent === undefined) setOutcome('failure'); else setLifecycleFailed(true) }
@@ -159,14 +165,14 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
             <div className={settingsCss.actions}>
               <Button type="submit" size="sm" variant="primary"
                 disabled={disabled || name.trim() === '' || !(nameChanged || appearanceChanged)}>{t('space.save')}</Button>
-              {(nameChanged || appearanceChanged) && <Button size="sm" disabled={disabled} onClick={clearDraft}>{t('space.discard')}</Button>}
+              {(nameChanged || appearanceChanged) && <Button size="sm" variant="ghost" disabled={disabled} onClick={clearDraft}>{t('space.discard')}</Button>}
             </div>
           </form>
         </section>
         {members}
         <section className={settingsCss.lifecycle} aria-label={t('space.archiveHeading')}>
           <div><h2>{t('space.archiveHeading')}</h2><p>{t('space.archiveBody')}</p></div>
-          <Button size="sm" variant="outline" disabled={disabled} onClick={() => {
+          <Button size="sm" variant="secondary" disabled={disabled} onClick={() => {
             if (space.archived) void changeLifecycle('archive')
             else setIntent('archive')
           }}>{t(space.archived ? 'space.restoreAction' : 'space.archiveAction')}</Button>
@@ -195,12 +201,12 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
       {tab === 'folders' && <div className={settingsCss.stack}><section className={settingsCss.card} aria-label={t('space.linkedFolders')}>
         <h2>{t('space.linkedFolders')}</h2><p className={settingsCss.cardDesc}>{t('space.linkedFoldersHelp')}</p>{folders}
         {(folderCount ?? 0) === 0 ? null
-          : <Button size="sm" variant="ghost" icon={<IconFolderOpenOutlineRegular size={15} />} onClick={onBrowseFiles}>{t('space.browseFiles')}</Button>}
+          : <Button size="sm" variant="ghost" icon={<IconFolderOpenOutlineRegular size={16} />} onClick={onBrowseFiles}>{t('space.browseFiles')}</Button>}
       </section></div>}
       {tab === 'danger' && <section className={settingsCss.dangerZone} aria-label={t('space.deleteHeading')}>
         <h2>{t('space.deleteHeading')}</h2>
         <div className={settingsCss.dangerRow}><p>{t('space.deleteBody')}</p>
-          <Button className={settingsCss.dangerAction} icon={<IconTrashOutlineRegular size={16} />} disabled={disabled}
+          <Button size="sm" variant="danger" icon={<IconTrashOutlineRegular size={16} />} disabled={disabled}
             onClick={() => { setIntent('delete') }}>{t('space.deleteAction')}</Button>
         </div>
       </section>}
@@ -208,7 +214,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
     {intent !== undefined && <Modal open onClose={close} title={t(intent === 'delete' ? 'space.deleteConfirm' : 'space.archiveConfirm', { name: space.title })}
       closeLabel={t('confirm.cancel')} description={t(intent === 'delete' ? 'space.deleteConfirmBody' : 'space.archiveBody')}
       footer={<><Button variant="ghost" disabled={busy} onClick={close}>{t('confirm.cancel')}</Button>
-        <Button variant={intent === 'delete' ? 'ghost' : 'primary'} className={intent === 'delete' ? settingsCss.dangerAction : undefined}
+        <Button variant={intent === 'delete' ? 'danger-solid' : 'primary'}
           type="submit" form={`${id}-confirm`} disabled={disabled || intent === 'delete' && typed !== space.title}>
           {t(intent === 'delete' ? 'space.deleteAction' : 'space.archiveAction')}</Button></>}>
       <form id={`${id}-confirm`} className={css.spaceSettingForm} onSubmit={(event) => {

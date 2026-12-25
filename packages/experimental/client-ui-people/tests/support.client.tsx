@@ -1,5 +1,6 @@
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
 /** Shared fixtures of the People component tests: a model, a scripted controller, and an English translator. */
+import { screen } from '@testing-library/react'
 import { vi } from 'vitest'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -48,6 +49,15 @@ export const t: PeopleT = (key: PeopleKey, params) => ((en as Record<string, str
 
 export const applied: Outcome = { ok: true, value: null }
 
+/**
+ * Heading text of the page's detail panel.
+ * @returns the panel's text content.
+ */
+export const detailText = (): string => screen.getByRole('complementary', { name: en['title'] }).textContent ?? ''
+
+/** `useSignedInName` of the renderer for a viewer without an explicit sign-in, unless a name is given. */
+export const useSignedInNameOf = (name: string | null = null) => <T,>(select: (state: string | null) => T): T => select(name)
+
 /** Controller whose commands resolve `applied` unless a test replaces them. */
 export function controller(overrides: Partial<Record<keyof OrgController, unknown>> = {}) {
   const read: ActivityRead = { ok: true, items: [], nextCursor: null }
@@ -56,7 +66,7 @@ export function controller(overrides: Partial<Record<keyof OrgController, unknow
     purge: vi.fn(async () => applied), setAutonomy: vi.fn(async () => applied), setAccess: vi.fn(async () => applied), updateAgent: vi.fn(async () => applied), renameAgent: vi.fn(async () => applied), saveAgentProfile: vi.fn(async () => applied), setAgentEnvironment: vi.fn(async () => applied),
     revokeAllowance: vi.fn(async () => applied), createRole: vi.fn(async () => applied), updateRole: vi.fn(async () => applied), deleteRole: vi.fn(async () => applied),
     createTeam: vi.fn(async () => applied), renameTeam: vi.fn(async () => applied), setTeamOwner: vi.fn(async () => applied), deleteTeam: vi.fn(async () => applied),
-    invite: vi.fn(async () => ({ ok: true, value: { id: 'x', tempPassword: 'pw-1' } })), activity: vi.fn(async () => read), reload: vi.fn(),
+    invite: vi.fn(async () => ({ ok: true, value: { id: 'x', tempPassword: 'pw-1' } })), activity: vi.fn(async () => read), reload: vi.fn(), onPersonAction: vi.fn(() => () => {}),
     ...overrides,
   }
   return fake as never as OrgController & typeof fake

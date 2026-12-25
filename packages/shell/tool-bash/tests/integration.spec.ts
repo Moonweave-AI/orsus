@@ -24,7 +24,7 @@ import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent
  * (tool/call + tool/result session events, the generic `ctx.jobs` runtime,
  * agent.inject completion notices).
  */
-async function harness(adapter: MockAdapter, sessionRoot?: string, dshHome?: string) {
+async function harness(adapter: MockAdapter, sessionRoot?: string, orsusHome?: string) {
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
   if (sessionRoot !== undefined) {
@@ -34,7 +34,7 @@ async function harness(adapter: MockAdapter, sessionRoot?: string, dshHome?: str
   await ctx.plugin(LocalJobRegistry)
   await ctx.plugin(ToolJobs)
   await ctx.plugin(LocalSubprocessRuntime)
-  await ctx.plugin(BashEnvPlugin, dshHome === undefined ? {} : { dshHome })
+  await ctx.plugin(BashEnvPlugin, orsusHome === undefined ? {} : { orsusHome })
   await ctx.plugin(LocalBashExecutor, { timeoutMs: 10_000 })
   await ctx.plugin(ToolBash)
   ctx.llm.registerAdapter(['mock'], adapter)
@@ -95,7 +95,7 @@ async function pollUntil(predicate: () => boolean, timeoutMs = 5_000): Promise<v
 
 describe('bash tool through the agent loop', () => {
   it('logs the real nested shell launch directory after the Session changes directories again', async () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-nested-bash-cwd-')))
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'orsus-nested-bash-cwd-')))
     dirs.push(root)
     const selected = join(root, 'selected')
     mkdirSync(selected)
@@ -136,9 +136,9 @@ describe('bash tool through the agent loop', () => {
   })
 
   it('first-turn bash receives session identity in a scrubbed ORSUS_* namespace', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-bash-session-env-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-bash-session-env-'))
     dirs.push(root)
-    const dshHome = join(root, 'dsh-home')
+    const orsusHome = join(root, 'orsus-home')
     vi.stubEnv('ORSUS_STALE_PARENT', 'stale')
     const adapter = new MockAdapter([
       toolCallResponse('call-1', 'bash', {
@@ -147,7 +147,7 @@ describe('bash tool through the agent loop', () => {
       }),
       textResponse('Session environment inspected.'),
     ])
-    const ctx = await harness(adapter, root, dshHome)
+    const ctx = await harness(adapter, root, orsusHome)
     const handle = await ctx.agents.create({
       sessionId: SessionId('session-env-id'),
       agentOptions: { provider: 'mock', model: 'mock' },
@@ -158,7 +158,7 @@ describe('bash tool through the agent loop', () => {
     await waitForIdle(ctx, agent)
 
     const result = findEvent(events(agent), 'tool/result')
-    expect(resultText(result)).toBe(`${dshHome}\n1\nsession-env-id\nunset\n`)
+    expect(resultText(result)).toBe(`${orsusHome}\n1\nsession-env-id\nunset\n`)
     await handle.dispose()
   })
 
@@ -215,7 +215,7 @@ describe('bash tool through the agent loop', () => {
     // claim, which folds the notice into a turn whose scripted reply is final:
     // the turn then closes with an empty next-step inbox and the collection
     // entries are never reached.
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-bg-'))
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-bg-'))
     dirs.push(dir)
     const sentinel = join(dir, 'release')
     // The next model call reads the id from the prior tool result.

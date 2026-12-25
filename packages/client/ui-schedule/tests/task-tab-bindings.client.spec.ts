@@ -186,3 +186,12 @@ it('keeps this window working when storage is absent or rejects writes', () => {
   bindings.clear()
   expect(bindings.read(session, page('tab2'))).toBeUndefined()
 })
+
+it('recovers a task tab an earlier release saved and removes it under both names', () => {
+  const entry = { kind: 'scheduleTask', contentId: 'sidebar://scheduleTask', ...target('task-1') }
+  localStorage.setItem(`dsh.schedule.task-tab.v1.${session}`, JSON.stringify({ tab1: entry }))
+  const bindings = new TaskTabBindings()
+  expect(bindings.read(session, page('tab1'))).toEqual(target('task-1'))
+  bindings.forget(session, page('tab1'))
+  expect(localStorage.length).toBe(0)
+})

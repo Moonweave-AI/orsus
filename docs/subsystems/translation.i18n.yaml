@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/translation.md
 /text-translation:
-  en: fe10b0616f7bc164
-  zh: 84a392a62efdaab9
+  en: bac43f4f6f830aa9
+  zh: 20c189acfc89afea
 /text-translation/requests-and-results:
   en: ac27da849ddae5af
   zh: 55ade0e092020792
@@ -15,5 +15,5 @@
   en: 40d175fbe66fd4cd
   zh: bff18511a8d386e9
 /text-translation/reasoning-display:
-  en: aaf7d361b682fe4a
-  zh: 485e89bdb063665e
+  en: 506f4c30c45ce4f5
+  zh: 9a0b5659ac25e78e

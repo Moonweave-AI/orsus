@@ -7,7 +7,7 @@ import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold,
   seedSession, watchConsole, webSnapshotMode,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage } from './support.ts'
+import { expandOwningTurnProcess, newEnglishPage, sidebarRows, expandSidebarGroup } from './support.ts'
 import { expectFirstLineTerminalState, expectWrappedCommandText } from './terminal-command-browser.ts'
 
 const COMMAND = 'node ./scripts/start-worker.mjs --workspace=/tmp/diagnostics/long-workspace-name-for-background-command-details --log-level=debug --trace-tag=background-shell-full-command-selection --include=worker,lifecycle,transport,subscriptions --output=/tmp/diagnostics/background-worker.log'
@@ -75,10 +75,10 @@ it.each([
       const tripwire = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl)
       await page.locator('[class*="frame"]').waitFor()
-      const group = page.getByRole('treeitem').first()
+      const group = sidebarRows(page).first()
       await group.waitFor()
-      await group.click()
-      await page.getByRole('treeitem').nth(1).click()
+      await expandSidebarGroup(group)
+      await sidebarRows(page).nth(1).click()
       const row = page.locator('[data-sample="bash"]').first()
       await expandOwningTurnProcess(page, row)
       await row.waitFor()
@@ -122,6 +122,15 @@ it.each([
             await page.keyboard.press('End')
             await expect.poll(() => inputSection.evaluate(element =>
               element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true)
+            // Chromium drops a Home pressed during the last frames of the End scroll.
+            await inputSection.evaluate(async (element) => {
+              let previous = -1
+              for (let still = 0; still < 10;) {
+                await new Promise((resolve) => { requestAnimationFrame(resolve) })
+                still = element.scrollTop === previous ? still + 1 : 0
+                previous = element.scrollTop
+              }
+            })
             await page.keyboard.press('Home')
             await expect.poll(() => inputSection.evaluate(element => element.scrollTop)).toBe(0)
           }
@@ -156,8 +165,8 @@ it.each([
       const page = await newEnglishPage(browser)
       const tripwire = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl)
-      await page.getByRole('treeitem').first().click()
-      await page.getByRole('treeitem').nth(1).click()
+      await expandSidebarGroup(sidebarRows(page).first())
+      await sidebarRows(page).nth(1).click()
       await page.locator('[data-sample="bash"]').waitFor({ state: 'attached' })
       const resolved = await scaffold.ctx.sessionController.resolveAgent(id)
       if ('error' in resolved) throw resolved.error

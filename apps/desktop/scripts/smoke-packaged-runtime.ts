@@ -39,13 +39,13 @@ const application = windows
 const resources = join(application, darwin ? 'Resources' : 'resources')
 const executable = windows ? join(application, 'Orsus.exe') : darwin ? join(application, 'MacOS', 'Orsus') : join(application, 'orsus')
 const archivePath = join(resources, 'app.asar')
-const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
+const descriptor = await verifyDesktopRuntime(paths.orsus, readDesktopRuntime(paths.orsus).release.version,
   resolveDesktopPackageTarget(target))
 if (windows && !values.unsigned) await verifyWindowsCode(application)
 if (darwin) await verifyMessageRuntime(join(resources, 'runtime', 'messages'), arch,
   values.unsigned ? undefined : resolveMacOSSigningEnvironment(process.env))
 const archive = await readAsar(archivePath)
-const messagesProfile = join('dsh', 'node_modules', '@moonweaveai', 'orsus-experimental-messages-profile', 'cordis.patch.yml')
+const messagesProfile = join('orsus', 'node_modules', '@moonweaveai', 'orsus-experimental-messages-profile', 'cordis.patch.yml')
 if ((await archive.readFile(messagesProfile)).length === 0) {
   throw new Error('desktop messages: empty optional profile patch')
 }
@@ -53,8 +53,8 @@ if (darwin) {
   const preparation = join('node_modules', '@moonweaveai', 'orsus-experimental-messages', 'native', 'qq')
   for (const file of ['prepare_macos.py', 'entry.cjs']) {
     const path = join(preparation, file)
-    const bytes = await readFile(join(`${archivePath}.unpacked`, 'dsh', path))
-    if (bytes.length === 0 || !bytes.equals(await readFile(join(paths.dsh, path)))) {
+    const bytes = await readFile(join(`${archivePath}.unpacked`, 'orsus', path))
+    if (bytes.length === 0 || !bytes.equals(await readFile(join(paths.orsus, path)))) {
       throw new Error(`desktop messages: QQ preparation file changed during packaging: ${file}`)
     }
   }
@@ -162,4 +162,4 @@ try {
   else process.env.ORSUS_DESKTOP_SEARXNG = previousSearxngToggle
   await rm(searxngScratch, { recursive: true, force: true })
 }
-await smokePreparedRuntime(join(archivePath, 'dsh'), executable, join(resources, 'runtime'), descriptor, { fast: values['fast-smoke'] })
+await smokePreparedRuntime(join(archivePath, 'orsus'), executable, join(resources, 'runtime'), descriptor, { fast: values['fast-smoke'] })

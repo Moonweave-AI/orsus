@@ -83,7 +83,7 @@ export interface LinuxPortalProbe {
   probe(sessionType: LinuxSessionType): Promise<LinuxPortalAvailability> | LinuxPortalAvailability
 }
 
-/** Options for locating the compiled `dsh-cua-native` macOS helper binary. */
+/** Options for locating the compiled `orsus-cua-native` macOS helper binary. */
 export interface ResolveMacOSNativeHelperOptions {
   /** Target CPU architecture; defaults to `process.arch`. */
   readonly arch?: string
@@ -225,7 +225,7 @@ async function isExecutableFile(candidate: string): Promise<boolean> {
 }
 
 /**
- * Locate the compiled macOS `dsh-cua-native` helper binary across environment override,
+ * Locate the compiled macOS `orsus-cua-native` helper binary across environment override,
  * packaged Electron resources, and local workspace checkout paths.
  * @param options - Optional architecture, env, resourcesPath, and executability checker.
  * @returns Absolute executable path when present, or `undefined` when absent.
@@ -244,18 +244,18 @@ export async function resolveMacOSNativeHelperPath(
   }
   const resourcesPath = options.resourcesPath ?? (process as NodeJS.Process & { readonly resourcesPath?: string }).resourcesPath
   if (typeof resourcesPath === 'string' && resourcesPath.length > 0) {
-    candidates.push(join(resourcesPath, 'cua-macos', 'native', 'bin', `darwin-${arch}`, 'dsh-cua-native'))
+    candidates.push(join(resourcesPath, 'cua-macos', 'native', 'bin', `darwin-${arch}`, 'orsus-cua-native'))
     candidates.push(join(
       resourcesPath,
       'app.asar.unpacked',
-      'dsh',
+      'orsus',
       'node_modules',
       '@moonweaveai',
       'orsus-experimental-cua-macos',
       'native',
       'bin',
       `darwin-${arch}`,
-      'dsh-cua-native',
+      'orsus-cua-native',
     ))
     candidates.push(join(
       resourcesPath,
@@ -266,7 +266,7 @@ export async function resolveMacOSNativeHelperPath(
       'native',
       'bin',
       `darwin-${arch}`,
-      'dsh-cua-native',
+      'orsus-cua-native',
     ))
   }
   const moduleDir = fileURLToPath(new URL('.', import.meta.url))
@@ -274,7 +274,7 @@ export async function resolveMacOSNativeHelperPath(
     moduleDir,
     '../../../packages/experimental/cua-macos/native/bin',
     `darwin-${arch}`,
-    'dsh-cua-native',
+    'orsus-cua-native',
   ))
   for (const candidate of candidates) {
     if (await check(candidate)) return candidate
@@ -305,7 +305,7 @@ function parseNativePermissionsResult(raw: unknown): MacOSNativePermissionsSnaps
 /**
  * Invoke one bounded `checkScreenPermissions` JSONL request against the macOS native helper.
  * Terminates the child proxy cleanly once the matching reply arrives or when `timeoutMs` elapses.
- * @param helperPath - Absolute path to the executable `dsh-cua-native` helper.
+ * @param helperPath - Absolute path to the executable `orsus-cua-native` helper.
  * @param options - Optional timeout and injectable spawner for unit tests.
  * @returns Validated live macOS permission flags from the native helper.
  */
@@ -421,7 +421,7 @@ export function invokeMacOSNativePermissionCheck(
 }
 
 /**
- * Create a live macOS native helper permission probe that resolves `dsh-cua-native` and runs
+ * Create a live macOS native helper permission probe that resolves `orsus-cua-native` and runs
  * `checkScreenPermissions`, gracefully returning `undefined` whenever the helper binary is absent.
  * @param options - Optional helper path, candidate discovery options, and timeout overrides.
  * @returns Reusable {@link MacOSNativeHelperProbe} safe for repeated live polling.

@@ -80,6 +80,8 @@ const ANCHOR_GAP = 4
 /** Distance the list keeps from each viewport edge. */
 const VIEWPORT_MARGIN = 12
 
+const MENU_ITEM_SELECTOR = 'button[role="menuitem"], button[role="menuitemradio"]'
+
 /**
  * Whether an entry is a group hairline.
  * @param entry - one menu entry.
@@ -224,9 +226,9 @@ export function TaskMenu({ open, anchor, items = [], selectedId, onSelect, onClo
         // focused control that is not a row (the header search box) and a list
         // with no enabled row keep the browser's traversal instead.
         if (insideList) {
-          if (focused instanceof Element && focused.getAttribute('role') === 'menuitem') {
+          if (focused instanceof HTMLElement && focused.matches(MENU_ITEM_SELECTOR)) {
             e.preventDefault()
-            ;(focused as HTMLElement).click()
+            focused.click()
           }
           return
         }
@@ -288,12 +290,14 @@ export function TaskMenu({ open, anchor, items = [], selectedId, onSelect, onClo
       return <div key={entry.id} className={css.label} role="presentation">{entry.text}</div>
     }
     /* jscpd:ignore-end */
-    const selected = entry.id === selectedId
+    const checkable = selectedId !== undefined
+    const selected = checkable && entry.id === selectedId
     return (
       <div key={entry.id} className={css.itemWrap}>
         <button
           type="button"
-          role="menuitem"
+          role={checkable ? 'menuitemradio' : 'menuitem'}
+          aria-checked={checkable ? selected : undefined}
           className={clsx(css.item, selected && css.selected, entry.danger === true && css.danger)}
           disabled={entry.disabled}
           onClick={() => { onSelect(entry.id) }}
@@ -326,7 +330,7 @@ export function TaskMenu({ open, anchor, items = [], selectedId, onSelect, onClo
       onClick={(e) => {
         e.stopPropagation()
         /* v8 ignore next -- React dispatches a click from an element target. */
-        const row = e.target instanceof Element ? e.target.closest('button[role="menuitem"]') : null
+        const row = e.target instanceof Element ? e.target.closest(MENU_ITEM_SELECTOR) : null
         if (row !== null) refocusAfterSelection()
       }}
     >

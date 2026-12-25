@@ -483,7 +483,7 @@ describe('CalendarView agenda fallback', () => {
     expect(screen.getByRole('status').textContent).toBe('November 2026: 7 rows')
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
     expect(screen.getByRole('heading', { name: 'December 2026' })).toBeTruthy()
-    expect(screen.getByText('Nothing is scheduled in this period.')).toBeTruthy()
+    expect(screen.getByText('Nothing is scheduled in this period')).toBeTruthy()
     act(() => { resize(900) })
     expect(screen.getByRole('grid', { name: 'December 2026' })).toBeTruthy()
   })

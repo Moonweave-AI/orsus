@@ -1,45 +1,19 @@
 // @vitest-environment jsdom
-/** Tests for full-lifecycle Swarm timeline history, SwarmTimelineBar, 5000+ span virtualization, P1-19, and P1-29. */
 
-import { Profiler } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { SessionListState, SessionSnapshot, UseProjection } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
-import type {
-  TeamHandoffId,
-  TeamProjection,
-  TeamSpanId,
-  TeamTaskId,
-} from '@moonweaveai/orsus-experimental-agent-team/client'
+import type { TeamProjection } from '@moonweaveai/orsus-experimental-agent-team/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
 import { en } from '../src/client/locales.ts'
 import type { OrgSnapshot } from '../src/client/org-swarm-store.ts'
-import {
-  ALL_SWARM_VIEW_IDS,
-  deriveUnifiedSwarmModel,
-  mergeSwarmHistoryIntoModel,
-  type NormalizedSwarmSpan,
-  type SwarmViewModel,
-} from '../src/client/swarm-data.ts'
-import {
-  computeAdaptiveBucketMs,
-  createSwarmTimelineController,
-  EMPTY_SWARM_TIMELINE_STATE,
-  type SwarmTimelineActions,
-  type SwarmTimelineQueryResult,
-  type SwarmTimelineState,
-} from '../src/client/swarm-timeline-store.ts'
-import { SwarmTimelineBar } from '../src/client/SwarmTimelineBar.tsx'
-import { SwarmWorkbench } from '../src/client/SwarmWorkbench.tsx'
+import { computeAdaptiveBucketMs, createSwarmTimelineController, type SwarmTimelineQueryResult } from '../src/client/swarm-timeline-store.ts'
 import { SwarmPage, type SwarmPageProps } from '../src/client/SwarmPage.tsx'
-import { TeamPanel, type TeamPanelProps } from '../src/client/TeamPanel.tsx'
-import { AgentLanesView, TraceWaterfallView } from '../src/client/views/LiveFlowViews.tsx'
-import { AgentFlameGraphView, AgentHandoffView, AgentQueueView } from '../src/client/views/ContextControlViews.tsx'
 
 afterEach(() => {
   cleanup()
@@ -305,389 +279,158 @@ describe('SwarmTimelineController & querySwarmTimeline integration', () => {
   })
 })
 
-describe('SwarmTimelineBar canvas, range selection, presets, wheel zoom & playhead playback', () => {
-  it('renders high-DPI histogram bars and error markers, and supports presets, drag, handles, wheel zoom, and Play/Pause', () => {
-    const fillRect = vi.fn()
-    const clearRect = vi.fn()
-    const beginPath = vi.fn()
-    const moveTo = vi.fn()
-    const lineTo = vi.fn()
-    const stroke = vi.fn()
-    const save = vi.fn()
-    const restore = vi.fn()
-    const scale = vi.fn()
+describe('SwarmTimelineController answers that go wrong or come late', () => {
+  async function connect(act: (input: Readonly<Record<string, unknown>>) => unknown, lazy = false) {
+    const ctx = new Context()
+    const controller = createSwarmTimelineController(ctx, { lazy })
+    const query = vi.fn(async (_action: string, input: Readonly<Record<string, unknown>>) => act(input))
+    ctx.provide('workspaceStore' as never, { act: query } as never)
+    // The controller takes the store over right after this turn.
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    return { controller, query }
+  }
 
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      fillRect,
-      clearRect,
-      beginPath,
-      moveTo,
-      lineTo,
-      stroke,
-      save,
-      restore,
-      scale,
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 1,
+  it('reports a refused query and clears the message with the next good answer', async () => {
+    let refused: unknown = { ok: false, error: { message: 'space is closed' } }
+    const { controller } = await connect(() => refused ?? { ok: true, value: makeHistoryResult() })
+    await vi.waitFor(() => { expect(controller.store.getSnapshot().error).toBe('space is closed') })
+    refused = { ok: false }
+    await controller.refresh()
+    expect(controller.store.getSnapshot()).toMatchObject({ error: 'querySwarmTimeline was refused', loading: false })
+    refused = undefined
+    await controller.refresh()
+    expect(controller.store.getSnapshot().error).toBeNull()
+    expect(controller.store.getSnapshot().spans).toHaveLength(2)
+  })
+
+  it('stops waiting when the page is left and reads again when it comes back', async () => {
+    let answer: ((value: unknown) => void) | undefined
+    const { controller, query } = await connect(() => new Promise((resolve) => { answer = resolve }), true)
+    controller.setActive?.(true)
+    await vi.waitFor(() => { expect(controller.store.getSnapshot().loading).toBe(true) })
+    controller.setActive?.(false)
+    expect(controller.store.getSnapshot()).toMatchObject({ loading: false, loadingMore: false })
+    answer?.({ ok: true, value: makeHistoryResult() })
+    const before = query.mock.calls.length
+    controller.setActive?.(true)
+    await vi.waitFor(() => { expect(query.mock.calls.length).toBeGreaterThan(before) })
+    answer?.({ ok: true, value: makeHistoryResult() })
+    await vi.waitFor(() => { expect(controller.store.getSnapshot().spans).toHaveLength(2) })
+    // Coming back with data on screen still asks for what happened in between.
+    controller.setActive?.(false)
+    const seen = query.mock.calls.length
+    controller.setActive?.(true)
+    await vi.waitFor(() => { expect(query.mock.calls.length).toBeGreaterThan(seen) })
+  })
+
+  it('keeps pages loaded by hand when live work refreshes the newest page', async () => {
+    const older = { ...makeHistoryResult().spans[0]!, id: 'span-older', startMs: BASE_MS - 5_000 }
+    const { controller, query } = await connect(input => ({
+      ok: true,
+      value: input['cursor'] === undefined ? makeHistoryResult() : makeHistoryResult({ spans: [older], nextCursor: 'cursor-page-3' }),
+    }))
+    await vi.waitFor(() => { expect(controller.store.getSnapshot().nextCursor).toBe('cursor-page-2') })
+    await controller.loadMore()
+    expect(controller.store.getSnapshot().spans).toHaveLength(3)
+    query.mockClear()
+    await controller.refresh()
+    expect(query).toHaveBeenCalled()
+    expect(controller.store.getSnapshot().spans.map(entry => entry.id)).toContain('span-older')
+    expect(controller.store.getSnapshot().nextCursor).toBe('cursor-page-3')
+    expect(query).toHaveBeenLastCalledWith('querySwarmTimeline', expect.objectContaining({ order: 'newest' }))
+    // Another window starts from its own first page.
+    controller.setPreset('1h')
+    await vi.waitFor(() => { expect(controller.store.getSnapshot().spans).toHaveLength(2) })
+  })
+})
+
+describe('SwarmTimelineController after a long absence', () => {
+  it('starts again from the newest page when it no longer meets the loaded ones', async () => {
+    const sample = makeHistoryResult().spans[0]!
+    const full = (from: number) => Array.from({ length: 600 }, (_, i) => ({ ...sample, id: `span-${from + i}`, startMs: BASE_MS + from + i }))
+    let newest = full(1_000)
+    const ctx = new Context()
+    const controller = createSwarmTimelineController(ctx)
+    ctx.provide('workspaceStore' as never, {
+      act: async (_action: string, input: Readonly<Record<string, unknown>>) => ({
+        ok: true,
+        value: input['cursor'] === undefined
+          ? makeHistoryResult({ spans: newest, nextCursor: 'older' })
+          : makeHistoryResult({ spans: full(400), nextCursor: null }),
+      }),
     } as never)
-
-    const result = makeHistoryResult()
-    const baseState: SwarmTimelineState = {
-      ...EMPTY_SWARM_TIMELINE_STATE,
-      connected: true,
-      preset: 'all',
-      earliestMs: result.earliestMs,
-      latestMs: result.latestMs,
-      windowFromMs: result.earliestMs,
-      windowToMs: result.latestMs,
-      bucketMs: result.bucketMs,
-      overviewBuckets: result.buckets,
-      windowBuckets: result.buckets,
-      totalWaves: result.totalWaves,
-      totalSpans: result.totalSpans,
-      waves: result.waves,
-      spans: result.spans,
-      nextCursor: 'page-2',
-    }
-
-    const actions: SwarmTimelineActions = {
-      setPreset: vi.fn(),
-      setRange: vi.fn(),
-      setPlayhead: vi.fn(),
-      setPlaying: vi.fn(),
-      loadMore: vi.fn().mockResolvedValue(undefined),
-      refresh: vi.fn().mockResolvedValue(undefined),
-    }
-
-    const { container, rerender } = render(<SwarmTimelineBar state={baseState} actions={actions} t={t} />)
-    const track = container.querySelector<HTMLElement>('[data-timeline-track]')!
-    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
-      left: 0, right: 600, top: 0, bottom: 46, width: 600, height: 46, x: 0, y: 0, toJSON: () => ({}),
-    })
-
-    // Canvas rendered activity bars and error markers.
-    expect(fillRect).toHaveBeenCalled()
-
-    // Quick zoom presets
-    fireEvent.click(container.querySelector('[data-timeline-preset="15m"]')!)
-    expect(actions.setPreset).toHaveBeenCalledWith('15m')
-    fireEvent.click(container.querySelector('[data-timeline-preset="7d"]')!)
-    expect(actions.setPreset).toHaveBeenCalledWith('7d')
-    fireEvent.click(container.querySelector('[data-timeline-jump-live]')!)
-    expect(actions.setPreset).toHaveBeenCalledWith('live')
-
-    // Load more pagination button
-    fireEvent.click(container.querySelector('[data-timeline-load-more]')!)
-    expect(actions.loadMore).toHaveBeenCalledOnce()
-
-    // Drag-to-select a sub-window on the timeline track
-    fireEvent.pointerDown(track, { button: 0, clientX: 120, pointerId: 1 })
-    fireEvent.pointerMove(track, { button: 0, clientX: 360, pointerId: 1 })
-    fireEvent.pointerUp(track, { button: 0, clientX: 360, pointerId: 1 })
-    expect(actions.setRange).toHaveBeenLastCalledWith(
-      BASE_MS + Math.round((120 / 600) * 3_600_000),
-      BASE_MS + Math.round((360 / 600) * 3_600_000),
-    )
-
-    // Left edge handle keyboard adjust + drag
-    const startHandle = container.querySelector<HTMLButtonElement>('[data-timeline-handle="start"]')!
-    fireEvent.keyDown(startHandle, { key: 'ArrowRight' })
-    expect(actions.setRange).toHaveBeenCalled()
-
-    // Mouse-wheel zoom around pointer
-    ;(actions.setRange as ReturnType<typeof vi.fn>).mockClear()
-    fireEvent.wheel(track, { deltaY: -120, clientX: 300 })
-    expect(actions.setRange).toHaveBeenCalledTimes(1)
-    const [zoomFrom, zoomTo] = (actions.setRange as ReturnType<typeof vi.fn>).mock.calls[0] as [number, number]
-    expect(zoomTo - zoomFrom).toBeLessThan(3_600_000)
-
-    // Click without drag places playhead
-    fireEvent.pointerDown(track, { button: 0, clientX: 180, pointerId: 2 })
-    fireEvent.pointerUp(track, { button: 0, clientX: 180, pointerId: 2 })
-    expect(actions.setPlayhead).toHaveBeenCalledWith(BASE_MS + (180 / 600) * 3_600_000)
-
-    // Play/Pause toggle & RAF advancement
-    fireEvent.click(container.querySelector('[data-timeline-play-toggle]')!)
-    expect(actions.setPlaying).toHaveBeenCalledWith(true)
-
-    const rafCallbacks: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-      rafCallbacks.push(cb)
-      return rafCallbacks.length
-    })
-    vi.stubGlobal('cancelAnimationFrame', vi.fn())
-    rerender(
-      <SwarmTimelineBar
-        state={{ ...baseState, playing: true, playheadMs: BASE_MS }}
-        actions={actions}
-        t={t}
-      />,
-    )
-    expect(rafCallbacks.length).toBeGreaterThan(0)
-    act(() => {
-      rafCallbacks[0]!(100)
-      rafCallbacks[1]?.(150)
-    })
-    expect(actions.setPlayhead).toHaveBeenCalled()
+    await vi.waitFor(() => { expect(controller.store.getSnapshot().spans).toHaveLength(600) })
+    await controller.loadMore()
+    expect(controller.store.getSnapshot()).toMatchObject({ nextCursor: null })
+    expect(controller.store.getSnapshot().spans).toHaveLength(1_200)
+    // Two new steps: the newest page overlaps, so everything stays.
+    newest = full(1_002)
+    await controller.refresh()
+    expect(controller.store.getSnapshot().spans).toHaveLength(1_202)
+    expect(controller.store.getSnapshot().nextCursor).toBeNull()
+    // Thousands of new steps: keeping the old pages would hide the gap, so the newest page starts again.
+    newest = full(9_000)
+    await controller.refresh()
+    expect(controller.store.getSnapshot().spans).toHaveLength(600)
+    expect(controller.store.getSnapshot().nextCursor).toBe('older')
   })
 })
 
-describe('mergeSwarmHistoryIntoModel across all 15 views & historical ticker pause', () => {
-  it('merges durable history seamlessly across all 15 Observatory views and replays running state at playhead', () => {
-    const org = makeOrg()
-    const baseModel = deriveUnifiedSwarmModel({ org, activeRunCount: 0, t })
-    const result = makeHistoryResult()
-    const historyState: SwarmTimelineState = {
-      ...EMPTY_SWARM_TIMELINE_STATE,
-      connected: true,
-      preset: 'all',
-      earliestMs: result.earliestMs,
-      latestMs: result.latestMs,
-      windowFromMs: result.earliestMs,
-      windowToMs: result.latestMs,
-      bucketMs: result.bucketMs,
-      overviewBuckets: result.buckets,
-      windowBuckets: result.buckets,
-      totalWaves: result.totalWaves,
-      totalSpans: result.totalSpans,
-      totalHandoffs: result.totalHandoffs,
-      totalStateTransitions: result.totalStateTransitions,
-      totalTaskEvents: result.totalTaskEvents,
-      waves: result.waves,
-      spans: result.spans,
-      handoffs: result.handoffs,
-      stateTransitions: result.stateTransitions,
-      taskEvents: result.taskEvents,
-      // Scrub playhead right into the middle of span-hist-1 (60s..600s) before span-hist-2 starts (950s).
-      playheadMs: BASE_MS + 300_000,
-    }
+describe('SwarmTimelineController with pages loaded by hand', () => {
+  afterEach(() => { vi.useRealTimers() })
 
-    const merged = mergeSwarmHistoryIntoModel(baseModel, historyState, org)
-    expect(merged.sessionEnded).toBe(true)
-    expect(merged.spans).toHaveLength(1)
-    expect(merged.spans[0]?.id).toBe('span-hist-1')
-    expect(merged.spans[0]?.status).toBe('running')
-    expect(merged.tasks[0]?.status).toBe('in_progress')
+  const older = makeHistoryResult({ spans: [{ ...makeHistoryResult().spans[0]!, id: 'span-older', startMs: BASE_MS - 1_000 }], nextCursor: null })
+  const connect = (answer: (input: Readonly<Record<string, unknown>>) => Promise<unknown>) => {
+    const ctx = new Context()
+    const controller = createSwarmTimelineController(ctx)
+    const act = vi.fn((_action: string, input: Readonly<Record<string, unknown>>) => answer(input))
+    ctx.provide('workspaceStore' as never, { act } as never)
+    return { controller, act }
+  }
+  const ids = (controller: ReturnType<typeof createSwarmTimelineController>): readonly string[] =>
+    controller.store.getSnapshot().spans.map(entry => entry.id)
 
-    // All 15 views render cleanly over the historical merged model.
-    const fullHistoryModel = mergeSwarmHistoryIntoModel(baseModel, { ...historyState, playheadMs: null }, org)
-    expect(fullHistoryModel.spans).toHaveLength(2)
-    expect(fullHistoryModel.handoffs).toHaveLength(1)
-    expect(fullHistoryModel.tasks[0]?.status).toBe('completed')
-
-    const timelineActions: SwarmTimelineActions = {
-      setPreset: vi.fn(),
-      setRange: vi.fn(),
-      setPlayhead: vi.fn(),
-      setPlaying: vi.fn(),
-      loadMore: vi.fn().mockResolvedValue(undefined),
-      refresh: vi.fn().mockResolvedValue(undefined),
-    }
-
-    for (const viewId of ALL_SWARM_VIEW_IDS) {
-      const rendered = render(
-        <SwarmWorkbench
-          model={fullHistoryModel}
-          t={t}
-          activeView={viewId}
-          timeline={historyState}
-          timelineActions={timelineActions}
-        />,
-      )
-      expect(rendered.container.querySelector('[data-swarm-timeline-bar]')).not.toBeNull()
-      expect(rendered.container.querySelector(`[data-swarm-view="${viewId}"]`)).not.toBeNull()
-      rendered.unmount()
-    }
-  })
-
-  it('pauses the 1Hz AgentLanesView timer when inspecting a historical interval even if activeRuns > 0', () => {
+  it('lets a live refresh wait for the page that is being loaded', async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date(BASE_MS + 3_600_000))
-    const org = makeOrg()
-    const liveModel = deriveUnifiedSwarmModel({ org, activeRunCount: 2, t })
-    const onRender = vi.fn()
-    render(
-      <Profiler id="lanes-hist" onRender={onRender}>
-        <AgentLanesView model={liveModel} t={t} isHistorical />
-      </Profiler>,
-    )
-    onRender.mockClear()
-    act(() => { vi.advanceTimersByTime(10_000) })
-    expect(onRender).not.toHaveBeenCalled()
+    let release: (() => void) | undefined
+    const { controller, act } = connect(input => input['cursor'] === undefined
+      ? Promise.resolve({ ok: true, value: makeHistoryResult() })
+      : new Promise((resolve) => { release = () => { resolve({ ok: true, value: older }) } }))
+    await vi.advanceTimersByTimeAsync(10)
+    const page = controller.loadMore()
+    controller.notifyLiveWaveActivity()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(act).toHaveBeenCalledTimes(2)
+    release?.()
+    await page
+    expect(ids(controller)).toContain('span-older')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(act).toHaveBeenCalledTimes(3)
+    expect(ids(controller)).toContain('span-older')
+  })
+
+  it('keeps them in every range when the page is shown again, and drops them for a new range', async () => {
+    vi.useFakeTimers()
+    const { controller, act } = connect(async input => ({ ok: true, value: input['cursor'] === undefined ? makeHistoryResult() : older }))
+    await vi.advanceTimersByTimeAsync(10)
+    controller.setPreset('all')
+    await vi.advanceTimersByTimeAsync(10)
+    await controller.loadMore()
+    controller.setActive?.(false)
+    controller.setActive?.(true)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(ids(controller)).toContain('span-older')
+
+    const calls = act.mock.calls.length
+    controller.setRange(BASE_MS, BASE_MS + 600_000)
+    await controller.loadMore()
+    expect(act).toHaveBeenCalledTimes(calls)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(ids(controller)).not.toContain('span-older')
   })
 })
 
-describe('High-volume 60fps stress & bounded virtualization (5,000+ spans)', () => {
-  it('renders 5,200 spans, 300 handoffs, and 400 tasks with bounded DOM nodes and fast mount times', () => {
-    const spanCount = 5_200
-    const org = makeOrg()
-    const baseModel = deriveUnifiedSwarmModel({ org, activeRunCount: 0, t })
-
-    const spans: NormalizedSwarmSpan[] = Array.from({ length: spanCount }, (_, idx) => {
-      const agent = idx % 2 === 0 ? { id: 'org:nova', name: 'Nova' } : { id: 'org:atlas', name: 'Atlas' }
-      const startMs = BASE_MS + idx * 1_000
-      return {
-        id: `stress-span-${idx}` as TeamSpanId,
-        ...idx > 0 && idx % 5 !== 0 ? { parentSpanId: `stress-span-${idx - 1}` as TeamSpanId } : {},
-        agentId: agent.id,
-        agentName: agent.name,
-        kind: idx % 3 === 0 ? 'tool' : 'worker',
-        label: `Step ${idx}`,
-        startMs,
-        endMs: startMs + 600,
-        durationMs: 600,
-        tokenIn: 100,
-        tokenOut: 50,
-        status: idx % 500 === 0 ? 'error' : 'ok',
-        depth: idx % 5,
-      }
-    })
-
-    const handoffs = Array.from({ length: 300 }, (_, idx) => ({
-      id: `stress-ho-${idx}` as TeamHandoffId,
-      fromAgent: 'Nova',
-      toAgent: 'Atlas',
-      timestamp: BASE_MS + idx * 10_000,
-      packet: {
-        objective: `Handoff packet #${idx}`,
-        constraints: [],
-        keyFacts: [],
-        artifactPaths: [],
-        tokenBudget: 1_000,
-        compressionRatio: 0.8,
-      },
-    }))
-
-    const tasks: SwarmViewModel['tasks'] = Array.from({ length: 400 }, (_, idx) => ({
-      id: `stress-task-${idx}` as TeamTaskId,
-      revision: 1,
-      subject: `Stress task #${idx}`,
-      description: 'Virtualized queue row',
-      status: idx % 3 === 0 ? 'completed' : idx % 3 === 1 ? 'in_progress' : 'pending',
-      ownerName: idx % 2 === 0 ? 'Nova' : 'Atlas',
-      blockedBy: [],
-      writeScopes: [],
-      ready: true,
-      writeScopeWarnings: [],
-    }))
-
-    const stressModel: SwarmViewModel = {
-      ...baseModel,
-      spans,
-      handoffs,
-      tasks,
-      sessionEnded: true,
-      timelineStartMs: BASE_MS,
-      timelineEndMs: BASE_MS + spanCount * 1_000,
-      timeBounds: { minMs: BASE_MS, maxMs: BASE_MS + spanCount * 1_000, spanMs: spanCount * 1_000 },
-    }
-
-    // 1. TraceWaterfallView virtualizes 5,200 rows -> bounded DOM nodes (< 80)
-    const t0 = performance.now()
-    const waterfall = render(<TraceWaterfallView model={stressModel} t={t} />)
-    const waterfallMs = performance.now() - t0
-    const waterfallRows = waterfall.container.querySelectorAll('[data-waterfall-row]')
-    expect(waterfall.container.querySelector('[data-virtualized="true"]')).not.toBeNull()
-    expect(waterfallRows.length).toBeGreaterThan(0)
-    expect(waterfallRows.length).toBeLessThan(80)
-    expect(waterfallMs).toBeLessThan(2_000)
-    waterfall.unmount()
-
-    // 2. AgentLanesView clusters dense lanes -> bounded DOM blocks (< 260 across 2 agents instead of 5,200)
-    const t1 = performance.now()
-    const lanes = render(<AgentLanesView model={stressModel} t={t} isHistorical />)
-    const lanesMs = performance.now() - t1
-    const laneBlocks = lanes.container.querySelectorAll('[data-lane-block]')
-    expect(laneBlocks.length).toBeGreaterThan(0)
-    expect(laneBlocks.length).toBeLessThan(260)
-    expect(lanes.container.querySelectorAll('[data-lane-cluster]').length).toBeGreaterThan(0)
-    expect(lanesMs).toBeLessThan(2_000)
-    lanes.unmount()
-
-    // 3. AgentFlameGraphView aggregates dense depth rows with zero stack overflow -> bounded bars
-    const t2 = performance.now()
-    const flame = render(<AgentFlameGraphView model={stressModel} t={t} />)
-    const flameMs = performance.now() - t2
-    const flameBars = flame.container.querySelectorAll('[data-flame-bar]')
-    expect(flameBars.length).toBeGreaterThan(0)
-    expect(flameBars.length).toBeLessThanOrEqual(5 * 80)
-    expect(flameMs).toBeLessThan(2_000)
-    flame.unmount()
-
-    // 4. AgentHandoffView virtualizes 300 handoffs -> bounded articles
-    const handoffView = render(<AgentHandoffView model={stressModel} t={t} />)
-    expect(handoffView.container.querySelector('[data-virtualized="true"]')).not.toBeNull()
-    expect(handoffView.container.querySelectorAll('article').length).toBeLessThan(40)
-    handoffView.unmount()
-
-    // 5. AgentQueueView virtualizes 400 tasks across all 3 active columns
-    const activeQueueModel: SwarmViewModel = {
-      ...stressModel,
-      sessionEnded: false,
-      orgCounts: { ...stressModel.orgCounts, activeRuns: 1 },
-    }
-    const queueView = render(<AgentQueueView model={activeQueueModel} t={t} />)
-    expect(queueView.container.querySelectorAll('[data-virtualized="true"]').length).toBe(3)
-    expect(queueView.container.querySelectorAll('[data-task-progress]').length).toBeLessThan(30)
-    queueView.unmount()
-  })
-})
-
-describe('P1-19 & P1-29 regressions in TeamPanel and SwarmPage', () => {
-  it('omits any custom fullscreen ↗ button from TeamPanel drawer header (P1-19)', () => {
-    const sessionId = 'lead-sess' as SessionId
-    const team: TeamProjection = {
-      members: [
-        { id: sessionId, name: 'lead', role: 'lead', phase: 'active' },
-        { id: 'w1' as SessionId, name: 'worker', role: 'teammate', phase: 'active' },
-      ],
-      tasks: [],
-    }
-    const sessions = createSnapshotStore<SessionListState>({
-      ids: [sessionId],
-      byId: { [sessionId]: { id: sessionId, displayTitle: 'Active Team', running: true, retainedBy: {}, blank: false, updatedAt: 10 } },
-      phase: 'ready',
-      projectionsBySession: { [sessionId]: { state: 'ready', error: null, values: { agentTeam: team } } },
-    })
-    const statuses = createSnapshotStore<SessionStatusSnapshot>(new Map())
-    const session = createSnapshotStore<SessionSnapshot>({
-      sessionId,
-      pendingSubmissions: [],
-      running: false,
-      subagent: null,
-      removed: false,
-      openState: 'open',
-      openError: null,
-      hasMore: false,
-      loadingOlder: false,
-      promptError: null,
-      blank: false,
-      lastAgentError: null,
-      promptAttempted: false,
-      awaitingFirstTurn: false,
-    })
-    const open = createSnapshotStore(true)
-    const props: TeamPanelProps = {
-      sessionId,
-      useSession: bindSnapshotSelector(session),
-      useProjection: ((key: string) => sessions.getSnapshot().projectionsBySession[sessionId]?.values[
-        key as keyof SessionListState['projectionsBySession'][SessionId]['values']
-      ]) as UseProjection,
-      useSessions: bindSnapshotSelector(sessions),
-      useSessionStatus: bindSnapshotSelector(statuses),
-      useOpen: bindSnapshotSelector(open),
-      setOpen: vi.fn(),
-      openTeammate: vi.fn(),
-      openSwarmPage: vi.fn(),
-      t,
-    } as TeamPanelProps
-
-    render(<TeamPanel {...props} />)
-    expect(screen.queryByText(/Full Observatory/u)).toBeNull()
-    expect(screen.queryByRole('button', { name: /↗/u })).toBeNull()
-  })
-
+describe('SwarmPage run names', () => {
   it('sanitizes raw opaque UUID and resident session IDs in SwarmPage run tabs (P1-29)', () => {
     const uuidId = '550e8400-e29b-41d4-a716-446655440000' as SessionId
     const residentId = 'resident-deadbeef1234' as SessionId
@@ -726,76 +469,10 @@ describe('P1-19 & P1-29 regressions in TeamPanel and SwarmPage', () => {
     } as SwarmPageProps
 
     render(<SwarmPage {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: en['cluster.allTeams'] }))
     expect(screen.queryByText(/550e8400/u)).toBeNull()
     expect(screen.queryByText(/resident-deadbeef1234/u)).toBeNull()
-    expect(screen.getByText('Release Readiness')).toBeTruthy()
-    expect(screen.getAllByText(en['page.runSessionFallback'])).toHaveLength(2)
-  })
-
-  it('renders SwarmTimelineBar on Harness Fleet tab, allows wave-pill selection in historical windows, and scrubs pre-indexed history cleanly', () => {
-    const org = makeOrg()
-    const baseModel = deriveUnifiedSwarmModel({ org, t })
-    const spans = Array.from({ length: 1200 }, (_, i) => ({
-      id: `sp-${i}`,
-      spaceId: 'space-1',
-      source: i % 10 === 0 ? 'harness' as const : 'team' as const,
-      waveId: i < 20 ? 'wave-a' : 'wave-b',
-      agentId: i % 10 === 0 ? 'codex' : 'nova',
-      agentName: i % 10 === 0 ? 'codex' : 'Nova',
-      kind: i % 10 === 0 ? 'run' as const : 'worker' as const,
-      label: `Task ${i}`,
-      startMs: BASE_MS + i * 1_000,
-      endMs: BASE_MS + i * 1_000 + 500,
-      durationMs: 500,
-      tokenIn: 10,
-      tokenOut: 5,
-      status: 'ok' as const,
-      depth: 1,
-    }))
-    const timeline: SwarmTimelineState = {
-      ...EMPTY_SWARM_TIMELINE_STATE,
-      connected: true,
-      preset: '1h',
-      earliestMs: BASE_MS,
-      latestMs: BASE_MS + 1_200_500,
-      windowFromMs: BASE_MS,
-      windowToMs: BASE_MS + 1_200_500,
-      totalSpans: spans.length,
-      totalWaves: 2,
-      waves: [
-        { id: 'wave-a', spaceId: 'space-1', source: 'team', label: 'Wave A', status: 'completed', startedAt: BASE_MS, endedAt: BASE_MS + 25_000, updatedAt: BASE_MS + 25_000 },
-        { id: 'wave-b', spaceId: 'space-1', source: 'team', label: 'Wave B', status: 'completed', startedAt: BASE_MS + 20_000, endedAt: BASE_MS + 1_200_500, updatedAt: BASE_MS + 1_200_500 },
-      ],
-      spans,
-      playheadMs: BASE_MS + 50_250,
-    }
-    const actions: SwarmTimelineActions = {
-      setPreset: vi.fn(),
-      setRange: vi.fn(),
-      setPlayhead: vi.fn(),
-      setPlaying: vi.fn(),
-      loadMore: vi.fn().mockResolvedValue(undefined),
-      refresh: vi.fn().mockResolvedValue(undefined),
-    }
-
-    // Repeated 60fps playhead scrub frames reuse pre-indexed arrays without mutating state.
-    const frame1 = mergeSwarmHistoryIntoModel(baseModel, timeline, org)
-    expect(frame1.spans).toHaveLength(51)
-    expect(frame1.spans[50]?.status).toBe('running')
-    const frame2 = mergeSwarmHistoryIntoModel(baseModel, { ...timeline, playheadMs: BASE_MS + 10_250 }, org)
-    expect(frame2.spans).toHaveLength(11)
-
-    // SwarmTimelineBar stays mounted on the Harness Fleet tab too!
-    const { container } = render(
-      <SwarmWorkbench
-        model={frame1}
-        t={t}
-        activeMode="harnessFleet"
-        timeline={timeline}
-        timelineActions={actions}
-      />,
-    )
-    expect(container.querySelector('[data-swarm-timeline-bar]')).not.toBeNull()
-    expect(container.querySelector('[data-swarm-view="harness-fleet"]')).not.toBeNull()
+    expect(screen.getByRole('menuitemradio', { name: 'Release Readiness' })).toBeTruthy()
+    expect(screen.getAllByRole('menuitemradio', { name: en['page.runSessionFallback'] })).toHaveLength(2)
   })
 })

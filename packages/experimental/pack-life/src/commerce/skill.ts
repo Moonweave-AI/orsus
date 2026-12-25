@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/orsus-skill'
+import { bundledSkillFromText, type SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackLifeError } from '../errors.ts'
 
 /** Name of the commerce staging skill. */
@@ -23,14 +23,9 @@ export function loadBundledSkill(file: URL): SkillRegistration {
   } catch (error: unknown) {
     throw new PackLifeError('A bundled pack skill file cannot be read.', 'PACK_LIFE_CONFIG', { cause: error })
   }
-  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(text)
-  const field = (key: string): string | undefined => new RegExp(`^${key}:\\s*(.+)$`, 'mu').exec(match?.[1] ?? '')?.[1]?.trim()
-  const name = field('name')
-  const description = field('description')
-  if (match === null || name === undefined || description === undefined) {
+  const skill = bundledSkillFromText(text)
+  if (skill === undefined) {
     throw new PackLifeError('A bundled pack skill file lacks front matter with a name and a description.', 'PACK_LIFE_CONFIG')
   }
-  // Group 2 always participates when the front matter matched.
-  /* v8 ignore next */
-  return { name, description, content: (match[2] ?? '').trim(), source: 'bundled', invocation: { modelInvocable: true, userInvocable: true } }
+  return skill
 }

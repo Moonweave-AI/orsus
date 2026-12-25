@@ -35,7 +35,7 @@ describe('Multi-User x Multi-Space tenant isolation matrix', () => {
 
     await ctx.plugin(LocalCredentialProvider, {
       path: join(dir, '.credentials.yaml'),
-      dshHome: dir,
+      orsusHome: dir,
       watch: false,
       debounceMs: 0,
       storage: 'file',

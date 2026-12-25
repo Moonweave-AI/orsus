@@ -15,6 +15,7 @@ import {
   resolveDateBounds,
   resolveLimit,
 } from '../pit.ts'
+import { asRecord, parsePayloadObject, stringOf } from '../payload.ts'
 import type {
   SecCompanyFilingsRequest,
   SecCompanyFilingsResult,
@@ -26,19 +27,8 @@ import type {
   SecXbrlFactsResult,
 } from '../types.ts'
 
-const DECODER = new TextDecoder()
-
 function parseJsonObject(bytes: Uint8Array, label: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(DECODER.decode(bytes))
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      throw new PackFinanceError(`SEC EDGAR ${label} response must be a JSON object`, 'FINANCE_HTTP')
-    }
-    return parsed as Record<string, unknown>
-  } catch (error: unknown) {
-    if (error instanceof PackFinanceError) throw error
-    throw new PackFinanceError(`SEC EDGAR ${label} returned malformed JSON`, 'FINANCE_HTTP', { cause: error })
-  }
+  return parsePayloadObject(bytes, `SEC EDGAR ${label}`)
 }
 
 /**
@@ -53,16 +43,6 @@ export function normalizeSecCik(rawCik: string): string {
     throw new PackFinanceError(`SEC CIK "${rawCik}" must consist of 1 to 10 digits`, 'FINANCE_INPUT_INVALID')
   }
   return digits.padStart(10, '0')
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-}
-
-function stringOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 }
 
 function firstString(value: unknown): string | undefined {

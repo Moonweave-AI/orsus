@@ -8,7 +8,7 @@ import type { ClaimId, EvidenceService } from '@moonweaveai/orsus-experimental-e
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ResearchLoopSettings } from '../config.ts'
-import type { CampaignSnapshot, ReleasePackageArtifact, ReleasePackagerPort } from '../types.ts'
+import type { CampaignSnapshot, ReleasePackageArtifact, ReleasePackagerPort, ReleasePackageRequest } from '../types.ts'
 import {
   buildArxivPackage,
   sha256Hex,
@@ -213,18 +213,7 @@ export class DefaultReleasePackager implements ReleasePackagerPort {
    * @param request - campaign snapshot, included claim ids, optional target, and cutoff disclosure.
    * @returns summary and lossless JSON manifest.
    */
-  async buildPackage(request: {
-    readonly snapshot: CampaignSnapshot
-    readonly includedClaimIds: readonly ClaimId[]
-    readonly excludedRetractedClaimIds?: readonly ClaimId[] | undefined
-    readonly title?: string | undefined
-    readonly target?: string | undefined
-    readonly cutoffDisclosure?: string | undefined
-    readonly arxiv?: BuildArxivPackageInput | undefined
-    readonly repro?: BuildReproRepoInput | undefined
-    readonly license?: ReleaseRoCrateLicense | undefined
-    readonly signal?: AbortSignal | undefined
-  }): Promise<ReleasePackageArtifact> {
+  async buildPackage(request: ReleasePackageRequest): Promise<ReleasePackageArtifact> {
     const bundle = await this.buildReleaseBundle({
       snapshot: request.snapshot,
       includedClaimIds: request.includedClaimIds,

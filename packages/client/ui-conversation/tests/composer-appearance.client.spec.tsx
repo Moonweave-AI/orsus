@@ -70,11 +70,14 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
         useInput: () => undefined,
         inputActions: undefined,
         useComposerBlock: bindSnapshotSelector(blockStore),
+        useUnfiledSession: selector => selector({}),
+        useSessionUnavailable: selector => selector(false),
         useHeroLocale: bindSnapshotSelector(localeStore),
         renderSlot: () => null,
         renderSlotChain: (_name, _props, options) => options?.fallback ?? null,
         renderFactorySlot: () => null,
         selectWorkspace: async () => {},
+        restoreSession: async () => {},
         openWorkspace: async () => {},
         openRecent: () => {},
         t: (key: string) => key,
@@ -108,21 +111,19 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
     expect(css).toContain(":global(body[data-message-display='compact']) .composerStack")
   })
 
-  it('wraps Session header decks and control groups without clipping at narrow widths', () => {
+  it('keeps the Session header on one row at every width and pads its start by the frame clearance', () => {
     const css = readFileSync(
       join(import.meta.dirname, '../src/client/skeleton/ConversationRoot.module.css'),
       'utf8',
     )
-    expect(css).toMatch(/\.titleRow\s*\{[^}]*flex-wrap:\s*wrap;/s)
+    expect(css).toMatch(/\.titleRow\s*\{[^}]*flex-wrap:\s*nowrap;/s)
+    expect(css).not.toMatch(/\.titleRow\s*\{[^}]*flex-wrap:\s*wrap;/s)
+    expect(css).not.toContain('@container (width < 860px)')
+    expect(css).toMatch(/\.header\s*\{[^}]*padding:[^;}]*max\(20px, var\(--dsw-frame-leading-clearance, 0px\)\)/s)
+    expect(css).toMatch(/\.headerLeading:has\(button, a\)\s*\{[^}]*padding-inline-end:\s*4px;/s)
     expect(css).not.toMatch(/\.titleDeck\s*\{[^}]*overflow:\s*hidden;/s)
     expect(css).not.toMatch(/\.deckTop\s*\{[^}]*overflow:\s*hidden;/s)
     expect(css).toMatch(/\.crumbs\s*\{[^}]*min-width:\s*48px;[^}]*overflow:\s*hidden;/s)
-    expect(css).toContain('@container (width < 860px)')
-    const narrow = css.slice(css.indexOf('@container (width < 860px)'))
-    expect(narrow).not.toMatch(/\.titleRow\s*\{/)
-    expect(narrow).toMatch(/\.titleCluster\s*\{[^}]*flex:\s*1 1 100%;/s)
-    expect(narrow).toMatch(/\.titleDeck\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s)
-    expect(narrow).toMatch(/\.deckTop\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s)
-    expect(narrow).toMatch(/\.deckMeta\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s)
+    expect(css).toMatch(/\.deckMeta\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow:\s*hidden;/s)
   })
 })

@@ -1,3 +1,3 @@
 - menu:
-  - menuitem "bash"
-  - menuitem "sh"
+  - menuitemradio "bash" [checked]
+  - menuitemradio "sh"

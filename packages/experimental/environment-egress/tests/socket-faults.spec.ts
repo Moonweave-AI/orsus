@@ -38,7 +38,7 @@ describe('socket listener faults', () => {
   })
 
   async function tempDirectory(): Promise<string> {
-    const directory = await mkdtemp(join(tmpdir(), 'dsh-sf-'))
+    const directory = await mkdtemp(join(tmpdir(), 'orsus-sf-'))
     cleanups.push(() => rm(directory, { recursive: true, force: true }))
     return directory
   }

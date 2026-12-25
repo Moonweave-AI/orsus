@@ -334,7 +334,8 @@ export function gatesForMode(selected: Mode): Gate[] {
         pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
         pnpmScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
         pnpmScript('client-domain-graph', 'verify-client-domain-graph', { label: 'client domain graph' }),
-        pnpmScript('test', 'test'),
+        // The full unit inventory writes Oxlint probes under TypeScript project roots.
+        pnpmScript('test', 'test', { after: ['build', 'doc-typecheck'] }),
         pnpmScript('approval-policy', 'test:approval-policy', { label: 'Weighted approval policy' }),
         pnpmScript('issue-management', 'test:issue-management', { label: 'Issue management policy' }),
         pnpmScript('duplication', 'duplication'),
@@ -373,7 +374,7 @@ function sharedPolicyGates(): Gate[] {
     pnpmScript('application-entrypoints', 'verify-application-entrypoints', { label: 'application entrypoints' }),
     pnpmScript('constraints', 'constraints'),
     pnpmScript('package-dependencies', 'verify-package-dependencies', { label: 'package dependencies' }),
-    pnpmScript('orsus-package-licenses', 'verify-orsus-package-licenses', { label: 'DSH package licenses' }),
+    pnpmScript('orsus-package-licenses', 'verify-orsus-package-licenses', { label: 'Orsus package licenses' }),
   ]
 }
 
@@ -386,6 +387,9 @@ function ciSharedStaticGates(): Gate[] {
     ...sharedHygieneGates(),
     pnpmScript('approval-policy', 'test:approval-policy', { label: 'Weighted approval policy' }),
     pnpmScript('issue-management', 'test:issue-management', { label: 'Issue management policy' }),
+    pnpmScript('approval-policy-python', 'test:approval-policy:python', { label: 'Weighted approval blame parser' }),
+    pnpmScript('feed-auth', 'test:feed-auth', { label: 'Feed auth service' }),
+    pnpmScript('python-sdk', 'test:python-sdk', { label: 'Python SDK' }),
   ]
 }
 
@@ -414,7 +418,8 @@ function ciPrimaryGates(): Gate[] {
     pnpmScript('typecheck', 'typecheck:contracts-ready', { needs: ['typert-contracts'] }),
     lintGate({ needs: ['typert-contracts'] }),
     pnpmScript('duplication', 'duplication'),
-    ...coverageGates(),
+    // The exempt Oxlint spec adds and removes files that tsc and lint enumerate.
+    ...coverageGates(process.platform, ['typecheck', 'lint', 'doc-typecheck', 'build']),
     ...nodeCompatSmokeGates(),
     snapshotGate(),
     ...docSyncLeafGates({
@@ -703,7 +708,7 @@ function coverageWorkerArgs(): { instrumented: string[]; exempt: string[] } {
   }
 }
 
-function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
+function coverageGates(platform: NodeJS.Platform = process.platform, probeAfter: string[] = []): Gate[] {
   const electron = platform === 'win32' ? [electronInstallGate()] : []
   const workers = coverageWorkerArgs()
   const partitions = parseCoveragePartitionCount(process.env[COVERAGE_PARTITIONS_ENV])
@@ -735,6 +740,7 @@ function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
     ], {
       label: 'test:coverage-exempt-heavy',
       needs: ['native-system'],
+      after: probeAfter,
     }),
     // Reads the instrumented gate's json report (scripts/verify-changed-coverage.ts).
     pnpmScript('coverage-changed', 'verify-changed-coverage', { needs: ['coverage'] }),

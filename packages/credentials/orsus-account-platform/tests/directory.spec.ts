@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { CredentialKey, CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { AccountDirectory, DirectoryError, type DirectoryStore } from '../src/directory.ts'
 
@@ -188,4 +188,35 @@ it('rotates a password with a single-use mailed code and suppresses repeated iss
   await expect(directory.login(email, 'old-password')).rejects.toMatchObject({ code: 'rejected' })
   await expect(directory.login(email, 'new-password')).resolves.toMatchObject({ email })
   await expect(directory.resetPassword(code, 'other-password')).rejects.toMatchObject({ code: 'rejected' })
+})
+
+it('writes the record only when something changed, because every write announces itself', async () => {
+  const store = memoryStore()
+  const writes = vi.fn()
+  const directory = new AccountDirectory({
+    readRecord: key => store.readRecord(key),
+    modifyRecord: (key, mutate) => store.modifyRecord(key, async (current) => {
+      const next = await mutate(current)
+      if (next !== undefined) writes()
+      return next
+    }),
+  })
+  await expect(directory.visibleSessions(['s1'])).resolves.toEqual(new Set(['s1']))
+  expect(writes).not.toHaveBeenCalled()
+
+  const person = await directory.register('person@example.com', 'correct-horse')
+  await directory.activate(person.id)
+  await directory.noteSession('s1')
+  await directory.visibleWorkspaces(['w1'])
+  const settled = writes.mock.calls.length
+  for (let i = 0; i < 3; i += 1) {
+    await expect(directory.visibleSessions(['s1'])).resolves.toEqual(new Set(['s1']))
+    await expect(directory.visibleWorkspaces(['w1'])).resolves.toEqual(new Set(['w1']))
+    await directory.noteSession('s1')
+    await directory.activate(person.id)
+  }
+  expect(writes).toHaveBeenCalledTimes(settled)
+
+  await directory.noteSession('s2')
+  expect(writes).toHaveBeenCalledTimes(settled + 1)
 })

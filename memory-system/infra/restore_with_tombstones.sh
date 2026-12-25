@@ -42,7 +42,8 @@ SELECT format('CREATE DATABASE %I', '${TARGET_DB}')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '${TARGET_DB}') \gexec
 SQL
 
-docker exec -i "${CONTAINER_NAME}" psql -U "${PG_USER}" -d "${TARGET_DB}" -v ON_ERROR_STOP=1 \
+# The init script rewrites cluster-wide role settings; concurrent runs fail with "tuple concurrently updated".
+docker exec -i "${CONTAINER_NAME}" flock /tmp/orsus-memory-init.lock psql -U "${PG_USER}" -d "${TARGET_DB}" -v ON_ERROR_STOP=1 \
   < "$(cd "$(dirname "$0")" && pwd)/init/01-extensions-and-roles.sql"
 
 echo "[restore] Restoring schema 'memory' into '${TARGET_DB}' from '${DUMP_FILE}'..."

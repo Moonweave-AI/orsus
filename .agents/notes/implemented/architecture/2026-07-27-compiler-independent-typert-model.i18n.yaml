@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-07-27-compiler-independent-typert-model.md
 /agent-note-compiler-independent-typert-type-model:
-  en: 6943b47c9de69922
-  zh: 2fb08c1de4e6ea63
+  en: 4dd8b4b659b67f91
+  zh: 71294b205f1590ca
 /agent-note-compiler-independent-typert-type-model/problem:
   en: 77713a6c0d15207e
   zh: 2dc30d4c0182d8ba
 /agent-note-compiler-independent-typert-type-model/decision:
-  en: b4ca98bfcc21d08b
-  zh: 0a735d5f56a5296a
+  en: adb5acf491971c17
+  zh: a969ed2007683945
 /agent-note-compiler-independent-typert-type-model/verification-contract:
-  en: c02d3f09e54f9a32
-  zh: c14c15ffb7316b07
+  en: e0d31f0912989c68
+  zh: 3bb4b2742bac0a39
 /agent-note-compiler-independent-typert-type-model/alternatives-considered:
-  en: fa503dcfaa6f438f
-  zh: 26052212a124e133
+  en: a251d82c4e74261e
+  zh: 2a6606f266710e1b
 /agent-note-compiler-independent-typert-type-model/consequences:
-  en: e1022cf9523fb28e
-  zh: 01dfb764fb98de0d
+  en: aed41891a4b8c82f
+  zh: 022ac3ff8266c917

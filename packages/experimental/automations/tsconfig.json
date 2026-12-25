@@ -9,6 +9,15 @@
   ],
   "references": [
     {
+      "path": "../integrations"
+    },
+    {
+      "path": "../taint"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
       "path": "../resident"
     },
     {
@@ -55,6 +64,9 @@
     },
     {
       "path": "../../schedule/schedule"
+    },
+    {
+      "path": "../../storage/storage"
     }
   ]
 }

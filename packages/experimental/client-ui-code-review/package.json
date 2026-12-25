@@ -1,0 +1,80 @@
+{
+  "name": "@moonweaveai/orsus-experimental-client-ui-code-review",
+  "description": "Web Code review page: pull requests of connected code servers and local branches",
+  "version": "0.2.0-beta.3",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/experimental/client-ui-code-review"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "orsus": {
+    "client": {
+      "inject": [
+        "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-layout",
+        "@moonweaveai/orsus-client-ui-primitives",
+        "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-ui-sidebar",
+        "@moonweaveai/orsus-client-ui-space",
+        "@moonweaveai/orsus-experimental-client-workspace-store"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-test-runtime": "workspace:*",
+    "@moonweaveai/orsus-client-ui-layout": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
+    "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-client-ui-space": "workspace:*",
+    "@moonweaveai/orsus-experimental-client-workspace-store": "workspace:*",
+    "@moonweaveai/orsus-experimental-code-review": "workspace:*",
+    "@moonweaveai/orsus-experimental-integrations": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "lucide-react": "1.76.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/types/**/*.d.ts"
+  ]
+}

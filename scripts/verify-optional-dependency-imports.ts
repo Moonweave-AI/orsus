@@ -15,14 +15,12 @@
  * absence — it is a last resort, not the default answer, and reaching for it is
  * a sign the dependency is not optional.
  *
- * Value-vs-type is decided against a bound Program rather than the import
- * syntax, because `verbatimModuleSyntax` is off: a named import used only in
- * type positions is elided and does not load anything. The decision is
- * deliberately conservative in one direction — a value binding the compiler
- * would elide because nothing references it in a value position is still
- * reported, and the fix it asks for (`import type`, or dropping the binding) is
- * what the published package wants regardless. Both compiler faces are scanned,
- * and only files that ship — a published package's `src` — are subject.
+ * Named bindings without a type modifier are checked against their resolved
+ * symbols because `verbatimModuleSyntax` is off. The compiler face is scanned
+ * before binding, and only files with those bindings need semantic analysis.
+ * The check also reports unused value bindings because a later value reference
+ * would turn them into loads. Both compiler faces are scanned, and the check
+ * applies to source files under a published package's `src` directory.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -81,16 +79,18 @@ function optionalDependencies(manifest: Record<string, unknown>): Map<string, Op
   return optional
 }
 
-/** One package directory's optional dependencies, resolved once per directory. */
-const optionalByDirectory = new Map<string, Map<string, OptionalKind>>()
-
 /**
  * The optional dependencies of the package owning a source file.
  * @param projectRoot - root the relative path is resolved against.
  * @param relativePath - repository-relative path of a source file.
+ * @param optionalByDirectory - manifest cache for the current scan.
  * @returns That package's optional dependencies, empty when it declares none.
  */
-function optionalFor(projectRoot: string, relativePath: string): Map<string, OptionalKind> {
+function optionalFor(
+  projectRoot: string,
+  relativePath: string,
+  optionalByDirectory: Map<string, Map<string, OptionalKind>>,
+): Map<string, OptionalKind> {
   const directory = resolve(projectRoot, relativePath.slice(0, relativePath.indexOf('/src/')))
   const cached = optionalByDirectory.get(directory)
   if (cached !== undefined) return cached
@@ -119,70 +119,82 @@ function bindsValue(name: ts.Identifier | ts.StringLiteral, checker: ts.TypeChec
 }
 
 /**
- * Whether an import declaration loads its module at run time.
+ * Identify an unconditional module load or the import bindings that need resolution.
  * @param declaration - the import declaration.
- * @param checker - the program's checker.
- * @returns True when the emitted module keeps the import.
+ * @returns True for an unconditional load, otherwise the named bindings to check.
  */
-function importLoadsModule(declaration: ts.ImportDeclaration, checker: ts.TypeChecker): boolean {
+function importBindings(declaration: ts.ImportDeclaration): true | readonly ts.ImportSpecifier[] {
   const clause = declaration.importClause
   // A bare `import 'x'` is kept for its side effects.
   if (clause === undefined) return true
   // Only the type phase erases the import. `import defer` still resolves and
   // links the module, deferring evaluation alone, so an absent package fails
   // exactly as it would without the modifier.
-  if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return false
+  if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return []
   if (clause.name !== undefined) return true
   const bindings = clause.namedBindings
   if (bindings === undefined || ts.isNamespaceImport(bindings)) return true
-  return bindings.elements.some(element => !element.isTypeOnly && bindsValue(element.name, checker))
+  return bindings.elements.filter(element => !element.isTypeOnly)
 }
 
 /**
- * Whether a re-export loads its module at run time.
+ * Identify an unconditional module load or the re-export bindings that need resolution.
  * @param declaration - the export declaration, which carries a module specifier.
- * @param checker - the program's checker.
- * @returns True when the emitted module keeps the re-export.
+ * @returns True for an unconditional load, otherwise the named bindings to check.
  */
-function exportLoadsModule(declaration: ts.ExportDeclaration, checker: ts.TypeChecker): boolean {
-  if (declaration.isTypeOnly) return false
+function exportBindings(declaration: ts.ExportDeclaration): true | readonly ts.ExportSpecifier[] {
+  if (declaration.isTypeOnly) return []
   const clause = declaration.exportClause
   // `export * from 'x'` re-exports whatever values the module has.
   if (clause === undefined || ts.isNamespaceExport(clause)) return true
-  return clause.elements.some(element => !element.isTypeOnly && bindsValue(element.name, checker))
+  return clause.elements.filter(element => !element.isTypeOnly)
+}
+
+function* optionalLoads(sourceFile: ts.SourceFile, relativePath: string, optional: Map<string, OptionalKind>) {
+  for (const statement of sourceFile.statements) {
+    const isImport = ts.isImportDeclaration(statement)
+    if (!isImport && !ts.isExportDeclaration(statement)) continue
+    const specifierNode = statement.moduleSpecifier
+    if (specifierNode === undefined || !ts.isStringLiteral(specifierNode)) continue
+    const kind = optional.get(packageOf(specifierNode.text))
+    if (kind === undefined) continue
+    const bindings = isImport ? importBindings(statement) : exportBindings(statement)
+    if (bindings !== true && bindings.length === 0) continue
+    const { line } = sourceFile.getLineAndCharacterOfPosition(statement.getStart(sourceFile))
+    const message = `${relativePath}:${String(line + 1)} loads ${specifierNode.text} at module scope,`
+      + ` declared optional in ${kind}; import it as a type, or restructure so module scope does not need it`
+    yield { bindings, message }
+  }
 }
 
 /**
  * Collect every static value import of an optional dependency in one face.
- * @param project - a bound repository project.
+ * @param projectRoot - repository root containing the face config and manifests.
+ * @param face - compiler face to scan.
  * @returns One message per violation, sorted by location.
  */
-export function collectOptionalImportViolations(project: TypeScriptProject): string[] {
-  const checker = project.checker
+export function collectOptionalImportViolations(projectRoot: string, face: CompilerFace = 'host'): string[] {
+  const manifests = new Map<string, Map<string, OptionalKind>>()
   const violations: string[] = []
-  for (const sourceFile of project.sourceFiles()) {
-    if (sourceFile.isDeclarationFile) continue
-    const relativePath = project.relativePath(sourceFile)
-    if (!PUBLISHED_SOURCE.test(relativePath)) continue
-    const optional = optionalFor(project.projectRoot, relativePath)
-    if (optional.size === 0) continue
-
-    for (const statement of sourceFile.statements) {
-      const isImport = ts.isImportDeclaration(statement)
-      if (!isImport && !ts.isExportDeclaration(statement)) continue
-      const specifierNode = statement.moduleSpecifier
-      if (specifierNode === undefined || !ts.isStringLiteral(specifierNode)) continue
-      const kind = optional.get(packageOf(specifierNode.text))
-      if (kind === undefined) continue
-      const loads = isImport
-        ? importLoadsModule(statement, checker)
-        : exportLoadsModule(statement, checker)
-      if (!loads) continue
-      const { line } = sourceFile.getLineAndCharacterOfPosition(statement.getStart(sourceFile))
-      violations.push(
-        `${relativePath}:${String(line + 1)} loads ${specifierNode.text} at module scope,`
-        + ` declared optional in ${kind}; import it as a type, or restructure so module scope does not need it`,
-      )
+  const project = new TypeScriptProject(projectRoot, face, (file, relativePath) => {
+    if (file.isDeclarationFile || !PUBLISHED_SOURCE.test(relativePath)) return false
+    const optional = optionalFor(projectRoot, relativePath, manifests)
+    if (optional.size === 0) return false
+    let needsChecker = false
+    for (const { bindings, message } of optionalLoads(file, relativePath, optional)) {
+      if (bindings === true) violations.push(message)
+      else needsChecker = true
+    }
+    return needsChecker
+  })
+  for (const file of project.sourceFiles()) {
+    const checker = project.checker
+    const relativePath = project.relativePath(file)
+    const optional = optionalFor(projectRoot, relativePath, manifests)
+    for (const { bindings, message } of optionalLoads(file, relativePath, optional)) {
+      if (bindings !== true && bindings.some(binding => bindsValue(binding.name, checker))) {
+        violations.push(message)
+      }
     }
   }
   return violations.sort((left, right) => left.localeCompare(right))
@@ -193,7 +205,7 @@ function main(): void {
   const faces: readonly CompilerFace[] = ['host', 'client']
   const violations = new Set<string>()
   for (const face of faces) {
-    for (const violation of collectOptionalImportViolations(new TypeScriptProject(root, face))) {
+    for (const violation of collectOptionalImportViolations(root, face)) {
       violations.add(violation)
     }
   }

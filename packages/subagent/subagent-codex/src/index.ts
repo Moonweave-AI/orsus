@@ -10,6 +10,7 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import {
+  harnessHandleOf,
   assertPositiveFinite,
   forwardHarnessApproval,
   NO_START_CAPABILITIES,
@@ -203,25 +204,7 @@ export function apply(ctx: Context, config: Config): void {
             )
           },
         })
-        return {
-          result: handle.result.then((res) => {
-            const text = res.output
-              .filter((block): block is { readonly type: 'text'; readonly text: string } => block.type === 'text')
-              .map(block => block.text)
-              .join('')
-            return {
-              output: text,
-              stopReason: res.stopReason,
-              ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
-              telemetry: handle.telemetry(),
-            }
-          }),
-          steer: message => handle.steer(message),
-          pause: () => handle.pause(),
-          resume: () => handle.resume(),
-          interrupt: () => { handle.interrupt() },
-          dispose: () => handle.dispose(),
-        }
+        return harnessHandleOf(handle)
       },
     }
     scope.harnessRegistry.registerAdapter(adapter)

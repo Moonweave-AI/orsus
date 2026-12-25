@@ -11,7 +11,7 @@ export interface OrsusMarkProps extends IconProps {
 
 /**
  * Render the Orsus Lunar mark: a continuous eccentric arc with a single diagonal opening.
- * Light and dark fills follow the document theme.
+ * The mark takes the surrounding text color.
  * @param props - size, optional class name, and optional accessible label.
  * @returns the mark svg.
  */

@@ -56,7 +56,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 - **A loader tool.** The model calls `skill` with the exact skill name and receives the full instruction body plus resource guidance in a canonical `<skill_content>` block; the result is retained as ordinary tool history.
 - **Explicit user invocation.** A `/name` token in direct user input that names a user-invocable skill injects that skill's instructions into the step, without the model having to load it.
 - **Live catalog updates.** Later membership, description, or visibility changes append a complete replacement catalog; removing every skill appends an empty catalog that retires older names.
-- **An optional script tool.** With `scripts.enabled`, `skill_script` runs `scripts/<file>` of a skill through `ctx.mcpPlacement`, in the environment bound to the calling Agent; a third-party skill never runs in the Host world, and an owner-installed skill runs there only for a Host-bound Agent. A Host run follows the Session's sandbox policy and escalation approval exactly as `bash` does. Mount `dsh-experimental-mcp-environment` for environment placement.
+- **An optional script tool.** With `scripts.enabled`, `skill_script` runs `scripts/<file>` of a skill through `ctx.mcpPlacement`, in the environment bound to the calling Agent; a third-party skill never runs in the Host world, and an owner-installed skill runs there only for a Host-bound Agent. A Host run follows the Session's sandbox policy and escalation approval exactly as `bash` does. Mount `orsus-experimental-mcp-environment` for environment placement.
 
 ### Observable success and failures
 
@@ -74,7 +74,7 @@ This section explains how the catalog and the invocation boundary are built; the
 
 ### Design concept
 
-The package is built on two ideas. First, the catalog is a durable projection, diffed by a digest over the published entries rather than the rendered prose, so the `<system-reminder>` framing can never force a republish and consumers never re-parse the `<available_skills>` block. Second, one canonical rendering serves both load paths — the tool result and the user-explicit injection — through `renderSkillContent` shared from `dsh-skill`, so the model sees the same `<skill_content>` shape regardless of who initiated the load.
+The package is built on two ideas. First, the catalog is a durable projection, diffed by a digest over the published entries rather than the rendered prose, so the `<system-reminder>` framing can never force a republish and consumers never re-parse the `<available_skills>` block. Second, one canonical rendering serves both load paths — the tool result and the user-explicit injection — through `renderSkillContent` shared from `orsus-skill`, so the model sees the same `<skill_content>` shape regardless of who initiated the load.
 
 ### Source map
 

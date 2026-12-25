@@ -9,6 +9,7 @@ import type { ResidentRoleTitleSource, ResidentService } from '@moonweaveai/orsu
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { SkillRegistration, SkillRegistry } from '@moonweaveai/orsus-skill'
 import * as PackBuild from '../src/index.ts'
+import { loadBundledBuildSkill } from '../src/skills.ts'
 
 const DOOR_IFC = `ISO-10303-21;
 HEADER;
@@ -194,5 +195,11 @@ describe('pack-build Cordis plugin', () => {
       .toThrow(expect.objectContaining({ code: 'PACK_BUILD_CONFIG' }))
     expect(() => { PackBuild.apply(ctx, Object.assign({}, base, { bogusKey: 1 })) })
       .toThrow(expect.objectContaining({ code: 'PACK_BUILD_CONFIG' }))
+  })
+})
+
+describe('a bundled skill file without front matter', () => {
+  it('stops the load', () => {
+    expect(() => loadBundledBuildSkill(new URL(import.meta.url))).toThrow(/front matter|name, description/)
   })
 })

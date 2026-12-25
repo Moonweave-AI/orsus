@@ -1,7 +1,7 @@
 /** Edit the action and actor filters stored with an Activity view. */
 
 import { useState } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Select, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityViewConfig, TeamMember } from '@moonweaveai/orsus-space/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { teamActivityActionGroups } from './team-presentation.ts'
@@ -51,23 +51,20 @@ export function SpaceActivityFilters({ filters, members, t, save }: {
       <fieldset disabled={pending} className={css.filterFields}>
         <label className={css.filterActor}>
           <span>{t('activity.filters.actors')}</span>
-          <select value={actors.kind} onChange={(event) => {
-            switch (event.target.value) {
-              case 'all':
-              case 'humans':
-              case 'agents':
-                setActors({ kind: event.target.value })
-                break
-              case 'selected':
-                setActors({ kind: 'selected', memberIds: [] })
-                break
-            }
-          }}>
-            <option value="all">{t('activity.filters.all')}</option>
-            <option value="humans">{t('activity.filters.humans')}</option>
-            <option value="agents">{t('activity.filters.agents')}</option>
-            <option value="selected">{t('activity.filters.selected')}</option>
-          </select>
+          <Select ariaLabel={t('activity.filters.actors')} placeholder={t('activity.filters.actors')} value={actors.kind} disabled={pending}
+            options={(['all', 'humans', 'agents', 'selected'] as const).map(id => ({ id, label: t(`activity.filters.${id}`) }))}
+            onChange={(kind) => {
+              switch (kind) {
+                case 'all':
+                case 'humans':
+                case 'agents':
+                  setActors({ kind })
+                  break
+                case 'selected':
+                  setActors({ kind: 'selected', memberIds: [] })
+                  break
+              }
+            }} />
         </label>
         {actors.kind !== 'selected' ? null : <fieldset className={css.filterOptions}>
           <legend>{t('activity.filters.selected')}</legend>
@@ -102,7 +99,7 @@ export function SpaceActivityFilters({ filters, members, t, save }: {
       </fieldset>
       {failed ? <p role="alert">{t('activity.filters.saveFailed')}</p> : null}
       <div className={css.filterButtons}>
-        <Button type="submit" size="sm" disabled={draft === null || pending}>{pending ? t('editor.saving') : t('teams.save')}</Button>
+        <Button variant="secondary" type="submit" size="sm" disabled={draft === null || pending}>{pending ? t('editor.saving') : t('teams.save')}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={draft === null || pending}
           onClick={() => { setDraft(null); setFailed(false) }}>{t('activity.filters.discard')}</Button>
       </div>

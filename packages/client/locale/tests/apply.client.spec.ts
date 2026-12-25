@@ -182,7 +182,7 @@ describe('locale apply', () => {
     })
     await languagePack.await()
     expect(instance.getSnapshot().options).toEqual([
-      { id: 'zh', label: '中文' },
+      { id: 'zh', label: '简体中文' },
       { id: 'en', label: 'English' },
       { id: 'ja', label: '日本語' },
     ])

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Polymorphic entity adapters (`task`, `project`, `milestone`, `run`, `block`, `schedule`, `automation`) and WORK_TASK_PEEK. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import {
@@ -13,7 +13,10 @@ import { WorkTaskPeekContainer } from '../src/client/containers.tsx'
 import { registerWorkEntityAdapters } from '../src/client/entity-adapters.tsx'
 import { block, containerProps, milestone, project, stateOf, t, task, TODAY } from './support.client.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+})
 
 function createTestEntitySurface() {
   const registry = new EntityRegistryService()
@@ -109,7 +112,7 @@ describe('work polymorphic entity adapters and WORK_TASK_PEEK', () => {
       load: vi.fn(async () => {}),
       refetch: vi.fn(async () => {}),
       act: vi.fn(async () => ({ ok: true })),
-      activity: vi.fn(async () => ({ ok: true, items: [] })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })),
       undo: vi.fn(async () => ({ ok: true })),
     }
 
@@ -245,13 +248,58 @@ describe('work polymorphic entity adapters and WORK_TASK_PEEK', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     const labels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
     expect(labels.some(text => text.includes('Duplicate'))).toBe(true)
-    expect(labels.some(text => text.includes('Copy link'))).toBe(false)
+    expect(labels.some(text => text.includes('Copy link'))).toBe(true)
     expect(labels.some(text => text.includes('Start agent run'))).toBe(false)
     expect(labels.some(text => text.includes('Open details'))).toBe(false)
     expect(labels.some(text => text.includes('Status'))).toBe(false)
 
     rerender(<WorkTaskPeekContainer {...props} id={'CAN-999' as PeekId} />)
     expect(screen.getByText('This task could not be found or was removed.')).toBeTruthy()
+  })
+
+  it('opens Projects or closes the peek from the missing-task view', () => {
+    const props = containerProps({
+      task: { status: 'ready', items: [] },
+      project: { status: 'ready', items: [] },
+      label: { status: 'ready', items: [] },
+      milestone: { status: 'ready', items: [] },
+      person: { status: 'ready', items: [] },
+    })
+    const openProjects = vi.fn()
+    const closePeek = vi.fn()
+    render(<WorkTaskPeekContainer {...props} openProjects={openProjects} closePeek={closePeek} id={'CAN-999' as PeekId} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open projects' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(openProjects).toHaveBeenCalledTimes(1)
+    expect(closePeek).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers a retry when the task could not be loaded', () => {
+    const props = containerProps({ task: { status: 'error', items: [] } })
+    render(<WorkTaskPeekContainer {...props} id={'CAN-1' as PeekId} />)
+    expect(screen.getByRole('alert').textContent).toContain('Could not load this task')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(props.refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('steps to neighbouring tasks and applies a label from the side peek', async () => {
+    const openTaskPeek = vi.fn()
+    const props = containerProps({
+      task: { status: 'ready', items: [task({ id: 'CAN-1' as never, labels: [] }), task({ id: 'CAN-2' as never }), task({ id: 'CAN-3' as never })] },
+      project: { status: 'ready', items: [project()] },
+      label: { status: 'ready', items: [{ id: 'bug', rev: 1, name: 'Bug', color: 'var(--dsw-cat-rose)' }] },
+      milestone: { status: 'ready', items: [] },
+      person: { status: 'ready', items: [] },
+    } as never)
+    props.act.mockResolvedValue({ ok: true, value: {}, id: 'a', patches: [] })
+    render(<WorkTaskPeekContainer {...props} openTaskPeek={openTaskPeek} id={'CAN-1' as PeekId} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(openTaskPeek.mock.calls.map((call: unknown[]) => call[0])).toEqual(['CAN-3', 'CAN-2'])
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Labels/ }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Bug/ }))
+    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateTask', { id: 'CAN-1', patch: { labels: ['bug'] } }, undefined) })
   })
 
   it('renders orsus:// links via non-interactive EntityRichText in hover and embed excerpts and excludes canceled tasks from project totals', () => {
@@ -304,5 +352,35 @@ describe('work polymorphic entity adapters and WORK_TASK_PEEK', () => {
     rerender(<>{projAdapter.renderEmbed?.({ ref: { kind: 'project', id: 'proj-alpha' }, snapshot: projSnap, open: vi.fn() })}</>)
     expect(container.textContent).toContain('Roadmap')
     expect(container.textContent).not.toContain('orsus://doc/')
+  })
+
+  it('answers a batch after loading, and calls an unknown row missing only for a loaded kind or a batch', async () => {
+    const snapshot = stateOf({ task: { status: 'idle', items: [task({ id: 'CAN-1' as never, title: 'Write copy' })] } })
+    const load = vi.fn(async () => undefined)
+    const localRegistry = new EntityRegistryService()
+    registerWorkEntityAdapters({
+      store: { getSnapshot: () => snapshot, load } as never,
+      entityRegistry: localRegistry,
+      t,
+      getLocale: () => 'en',
+      openTaskPeek: () => false,
+      focusTask: () => {},
+      focusProject: () => {},
+      openProjects: () => {},
+      openCalendar: () => {},
+      openAutomations: () => {},
+      openSession: () => {},
+    })
+    const adapter = localRegistry.getAdapter('task')!
+    expect(typeof adapter.subscribe).toBe('undefined')
+    expect(adapter.peek!('CAN-9')).toBeUndefined()
+    const batch = await adapter.fetchBatch!(['CAN-1', 'CAN-9'])
+    expect(load.mock.calls).toEqual([['task'], ['project'], ['person']])
+    expect(batch.get('CAN-1')).toMatchObject({ status: 'ready', title: 'Write copy' })
+    expect(batch.get('CAN-9')).toMatchObject({ status: 'missing', title: t('entity.task') })
+    for (const kind of ['project', 'milestone', 'run', 'block', 'automation'] as const) {
+      const rows = await localRegistry.getAdapter(kind)!.fetchBatch!(['gone'])
+      expect(rows.get('gone')).toMatchObject({ status: 'missing', kind, title: t(`entity.${kind}`) })
+    }
   })
 })

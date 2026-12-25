@@ -122,14 +122,14 @@ describe('openSessionWithPrompt', () => {
 
   it('dispatches through the remote prompt, then the remote sendMessage, and reports refusals as failed dispatch', async () => {
     const remotePrompt = vi.fn(async () => ({ ok: true }))
-    await kit.openSessionWithPrompt(request({ sessionController: { createSession: async () => 'r1' }, remote: { session: { prompt: remotePrompt } } }))
+    await kit.openSessionWithPrompt(request({ sessionController: { createSession: async () => 'r1' }, 'remote.session': { prompt: remotePrompt } }))
     const uuid: unknown = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     expect(remotePrompt).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'r1', mode: 'queue', requestId: uuid }))
     const sendMessage = vi.fn(async () => ({ ok: false }))
     const setDraft = vi.fn()
     await kit.openSessionWithPrompt(request({
       sessionController: { createSession: async () => 'r2' },
-      remote: { session: { sendMessage, rename: async () => { throw new Error('x') } } },
+      'remote.session': { sendMessage, rename: async () => { throw new Error('x') } },
       conversation: { input: { shell: () => ({ setDraft }) } },
     }))
     expect(sendMessage).toHaveBeenCalledWith({ sessionId: 'r2', content: 'Do it' })
@@ -141,7 +141,7 @@ describe('openSessionWithPrompt', () => {
     const remotePrompt = vi.fn(async () => undefined)
     await kit.openSessionWithPrompt(request({
       sessionController: { createSession: async () => 'r3' },
-      remote: { session: { prompt: remotePrompt, rename: remoteRename } },
+      'remote.session': { prompt: remotePrompt, rename: remoteRename },
     }))
     expect(remoteRename).toHaveBeenCalledWith({ sessionId: 'r3', title: 'Goal: ship' })
     expect(remotePrompt).toHaveBeenCalled()
@@ -177,14 +177,14 @@ describe('crumbSource, signInOpener and icons', () => {
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
-  it('opens sign-in through the account service, else the members service, else nothing', () => {
+  it('opens sign-in through the members service, else the account service, else nothing', () => {
     const account = vi.fn()
     const members = vi.fn()
     kit.signInOpener(name => (name === 'uiSettingsAccount' ? { openSignIn: account } : { openSignIn: members }))()
-    expect(account).toHaveBeenCalled()
-    expect(members).not.toHaveBeenCalled()
-    kit.signInOpener(name => (name === 'uiSpaceMembers' ? { openSignIn: members } : undefined))()
     expect(members).toHaveBeenCalled()
+    expect(account).not.toHaveBeenCalled()
+    kit.signInOpener(name => (name === 'uiSettingsAccount' ? { openSignIn: account } : undefined))()
+    expect(account).toHaveBeenCalled()
     expect(() => { kit.signInOpener(() => undefined)() }).not.toThrow()
   })
 

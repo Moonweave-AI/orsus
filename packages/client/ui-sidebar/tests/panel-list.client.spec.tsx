@@ -13,6 +13,8 @@ import type { ILayout, MainPanelId } from '@moonweaveai/orsus-client-ui-layout/c
 import type { PropsRenderSlots, PropsRuntime, SlotLabel } from '@moonweaveai/orsus-client-ui-slots'
 import { apply, inject } from '../src/client/index.ts'
 
+const noSessionTarget = createSnapshotStore(undefined)
+
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     'sidebar-panel-test': 'alpha'
@@ -50,7 +52,7 @@ async function bench(collapsed = false) {
     apply(ctx: Context) {
       ctx.provide('shortcuts', { catalog: createSnapshotStore([]), registerFixed: () => () => {}, observeFixedInput: () => () => {} } as never)
       ctx.provide('layout', layout)
-      ctx.provide('uiWorkspace', { startSession: vi.fn() } as never)
+      ctx.provide('uiWorkspace', { startSession: vi.fn(), newSessionTarget: noSessionTarget, searchEntry: noSessionTarget, searchRequested: { getSnapshot: () => false, subscribe: () => () => {} }, openSearch: vi.fn() } as never)
       ctx.provide('locale', locale)
       ctx.effect(() => locale.register('common', { zh: commonZh, en: commonEn }), 'panel test: common locale')
       ctx.effect(() => locale.register('sidebar-panel-test', {

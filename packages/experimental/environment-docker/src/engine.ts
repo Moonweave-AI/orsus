@@ -76,6 +76,9 @@ const waitSchema = z.object({
 const execInspectSchema = z.object({ Running: z.boolean(), ExitCode: z.number().nullable() })
 const volumeListSchema = z.object({ Volumes: z.array(z.object({ Name: z.string() })).nullable() })
 const networkListSchema = z.array(z.object({ Name: z.string() }))
+const networkSubnetsSchema = z.array(z.object({
+  IPAM: z.object({ Config: z.array(z.object({ Subnet: z.string().optional() })).nullable().optional() }).nullable().optional(),
+}))
 const containerListSchema = z.array(z.object({ Names: z.array(z.string()) }))
 const pullLineSchema = z.object({ error: z.string().optional() })
 
@@ -251,13 +254,35 @@ export class EngineClient {
    * Create an internal bridge network: containers on it have no route to the Host network or the internet.
    * @param name - network name.
    * @param labels - labels to set.
+   * @param subnet - IPv4 subnet of the network in CIDR notation.
    * @param signal - cancels the request.
    */
-  async createInternalNetwork(name: string, labels: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<void> {
+  async createInternalNetwork(name: string, labels: Readonly<Record<string, string>>, subnet: string, signal?: AbortSignal): Promise<void> {
     await this.call('create network', 'POST', '/networks/create', {
-      body: { Name: name, Driver: 'bridge', Internal: true, Attachable: false, EnableIPv6: false, CheckDuplicate: true, Labels: labels },
+      body: {
+        Name: name,
+        Driver: 'bridge',
+        Internal: true,
+        Attachable: false,
+        EnableIPv6: false,
+        CheckDuplicate: true,
+        IPAM: { Config: [{ Subnet: subnet }] },
+        Labels: labels,
+      },
       signal,
     })
+  }
+
+  /**
+   * List the subnets of every network on the Engine, whoever created it.
+   * @param signal - cancels the request.
+   * @returns subnets as the Engine writes them, IPv4 and IPv6 alike.
+   */
+  async listNetworkSubnets(signal?: AbortSignal): Promise<readonly string[]> {
+    const response = await this.call('list networks', 'GET', '/networks', { signal })
+    return this.parse('list networks', response, networkSubnetsSchema)
+      .flatMap(network => network.IPAM?.Config ?? [])
+      .flatMap(entry => entry.Subnet ?? [])
   }
 
   /**

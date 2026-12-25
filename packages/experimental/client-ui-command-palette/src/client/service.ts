@@ -48,7 +48,7 @@ export class CommandPaletteService extends Service {
   private readonly captureNotices = createSnapshotStore<string | null>(null)
   /** Latest confirmed Inbox capture until the shell notice expires. */
   readonly captureNotice: CommandPaletteInjected['hooks']['captureNotice'] = this.captureNotices
-  private readonly recents = createSnapshotStore<readonly string[]>([], { persist: { name: 'dsh.command-palette.recents' } })
+  private readonly recents = createSnapshotStore<readonly string[]>([], { persist: { name: 'orsus.command-palette.recents' } })
   private search = new AbortController()
   private presentation = 0
   private captureAttempt: { readonly title: string; readonly requestId: string } | undefined
@@ -232,6 +232,8 @@ export class CommandPaletteService extends Service {
     const matches = [...sessions, ...state.searchResults].filter(item => item.available?.() !== false)
     const rows = filterItems([...pool.values()], matches, state.filter, state.query)
       .map((item): PaletteRow => ({ ...item, keys: item.shortcutId === undefined ? [] : this.host.shortcutKeys?.(item.shortcutId) ?? [] }))
+    // Enter runs what the text names; keeping it as a task comes after every match.
+    if (text !== '' && filter === 'all') return [...rows].sort((a, b) => Number(a.id === 'create:capture-task') - Number(b.id === 'create:capture-task'))
     if (text !== '' || filter !== 'all') return rows
     // Recently run items lead an unfiltered list, newest first; they leave their own section.
     const recent = this.recentIds().flatMap((id) => {

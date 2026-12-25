@@ -124,6 +124,11 @@ export interface MemoryFact {
   readonly invalidAt?: Date | undefined
   /** Instant when this fact version was recorded in knowledge storage. */
   readonly recordedFrom?: Date | undefined
+  /**
+   * Instant when this fact was first recorded, before a later revision gave it an end or confirmed it. Set by
+   * {@link MemoryService.getFactHistory} of engines that keep revisions.
+   */
+  readonly firstRecordedFrom?: Date | undefined
   /** Instant when knowledge of this version was superseded or retracted; absent while current. */
   readonly recordedTo?: Date | undefined
   /** Epistemic status tracked by bitemporal engines (`supported`, `disputed`, `superseded`, `invalidated`). */
@@ -247,6 +252,8 @@ export interface MemoryExtractionSource {
   readonly role: 'user' | 'assistant'
   readonly at: Date
   readonly text: string
+  /** Code point at which the speaker's own words begin, when `text` also carries what others wrote before them. */
+  readonly ownTextStart?: number | undefined
 }
 
 /** A source event independently authorized for the owning Resident's original work Session. */
@@ -740,9 +747,6 @@ export interface TurnExtractionInput {
 /** Explicit Mem0 / OpenMemory reconciliation decision emitted when recording a candidate fact. */
 export type MemoryReconciliationOperation = 'ADD' | 'UPDATE' | 'DELETE' | 'NOOP'
 
-/** Full lifecycle operation set recorded in `memory_lifecycle_events`. */
-export type MemoryLifecycleOperation = MemoryReconciliationOperation | 'PAUSE' | 'RESUME' | 'RECALL'
-
 /** Outcome of running deterministic `ADD | UPDATE | DELETE | NOOP` reconciliation on a candidate fact. */
 export interface MemoryReconciliationOutcome {
   readonly operation: MemoryReconciliationOperation
@@ -750,43 +754,6 @@ export interface MemoryReconciliationOutcome {
   readonly supersededFactId?: FactId | undefined
   readonly governanceProposalId?: string | undefined
   readonly reason?: string | undefined
-}
-
-/** Persisted lifecycle audit event tracking memory mutations, pauses, and per-client recalls. */
-export interface MemoryLifecycleEvent {
-  readonly id: string
-  readonly spaceId?: string | undefined
-  readonly scopeLayer?: MemoryScopeLayer | undefined
-  readonly scopeId?: string | undefined
-  readonly factId?: FactId | undefined
-  readonly operation: MemoryLifecycleOperation
-  readonly clientId: string
-  readonly previousStatement?: string | undefined
-  readonly newStatement?: string | undefined
-  readonly reason?: string | undefined
-  readonly recordedAt: string
-}
-
-/** Filter parameters for listing persisted lifecycle audit events. */
-export interface MemoryLifecycleQuery {
-  readonly scopes?: readonly MemoryScope[] | undefined
-  readonly spaceId?: string | undefined
-  readonly clientId?: string | undefined
-  readonly operation?: MemoryLifecycleOperation | undefined
-  readonly limit: number
-}
-
-/** Per-client / harness access and mutation rollup computed from `memory_lifecycle_events`. */
-export interface MemoryClientAnalytics {
-  readonly clientId: string
-  readonly totalEvents: number
-  readonly adds: number
-  readonly updates: number
-  readonly deletes: number
-  readonly noops: number
-  readonly pauses: number
-  readonly recalls: number
-  readonly lastActivityAt: string
 }
 
 /** Category of pending human-in-the-loop governance proposal. */
@@ -952,8 +919,6 @@ export interface MemoryFactHistory {
   readonly versions: readonly MemoryFact[]
   /** Authorized observations cited by the visible versions, when the provider can supply them. */
   readonly sourceObservations?: readonly EngineSourceObservation[] | undefined
-  /** Lifecycle audit events recorded against any version in this lineage. */
-  readonly lifecycleEvents: readonly MemoryLifecycleEvent[]
 }
 
 /** Supported bulk lifecycle actions over a set of fact ids. */

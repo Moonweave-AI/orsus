@@ -1,34 +1,33 @@
 /**
  * Profile discovery, initialization, and patch-layer composition for the
- * `dsh --profile` launcher family.
+ * `orsus --profile` launcher family.
  *
  * A profile is a directory under `$ORSUS_HOME/profiles/<name>` holding a
  * `package.json` (out-of-tree plugin dependencies plus the profile manifest
- * `dsh.profile` with its ordered `bundles` list) and a `cordis.patch.yml`
+ * `orsus.profile` with its ordered `bundles` list) and a `cordis.patch.yml`
  * (the user's own patch layer, applied after every bundle layer). Bundles are
  * npm packages whose manifest declares
- * `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }` (one file, or an
+ * `"orsus": { "bundle": { "patch": "./cordis.patch.yml" } }` (one file, or an
  * ordered list of files); the tree is composed by applying each bundle's patch
- * lists in `dsh.profile.bundles` order over an empty entry list, then the
+ * lists in `orsus.profile.bundles` order over an empty entry list, then the
  * profile's own patches, then any launcher layers (`--patch` files and
  * flag-derived patches).
  *
  * Module resolution is two-anchor by construction: a bundle name resolves
- * first from the dsh installation (the launcher's own package), then from the
+ * first from the orsus installation (the launcher's own package), then from the
  * profile directory. Pnpm-managed entries in the profile's `node_modules`
  * resolve first. The runtime resolution supplies packages carried by the
  * installation and selected bundles to Node's ESM and CommonJS resolvers.
  * @module @moonweaveai/orsus-app-boot/profile
  */
 
-import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { load as parseYaml } from 'js-yaml'
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import { applyEntryPatches, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
-import type { DshBundleManifest, DshPackageManifest } from '@moonweaveai/orsus-package-manifest'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
+import type { OrsusBundleManifest, OrsusPackageManifest } from '@moonweaveai/orsus-package-manifest'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileVersionExemptions } from './profile-compatibility.ts'
 import { loadOverlayPatches } from './index.ts'
@@ -47,7 +46,7 @@ export interface ProfileTemplate {
 }
 
 /** Package metadata accepted by the profile reader; local profiles need no published identity. */
-export type ProfileManifest = Partial<DshPackageManifest> & {
+export type ProfileManifest = Partial<OrsusPackageManifest> & {
   /** Optional dependencies that participate in installation resolution when materialized. */
   optionalDependencies?: Record<string, string>
 }
@@ -55,14 +54,14 @@ export type ProfileManifest = Partial<DshPackageManifest> & {
 /**
  * The patch files a bundle declares, as written: one file for a string
  * `patch`, the listed files in order for an array.
- * @param bundle - the bundle's `dsh.bundle` declaration, as read from package.json.
+ * @param bundle - the bundle's `orsus.bundle` declaration, as read from package.json.
  * @returns the package-relative patch file paths in application order.
  * @throws {Error} when `patch` is neither a string nor a list of strings.
  */
-export function bundlePatchFiles(bundle: DshBundleManifest): string[] {
+export function bundlePatchFiles(bundle: OrsusBundleManifest): string[] {
   const declared = typeof bundle.patch === 'string' ? [bundle.patch] : bundle.patch
   if (!Array.isArray(declared) || !declared.every(file => typeof file === 'string')) {
-    throw new Error('dsh.bundle.patch must be a file path or a list of file paths')
+    throw new Error('orsus.bundle.patch must be a file path or a list of file paths')
   }
   return declared
 }
@@ -70,17 +69,17 @@ export function bundlePatchFiles(bundle: DshBundleManifest): string[] {
 /**
  * Resolve a bundle declaration to its ordered absolute patch files.
  * @param packageDir - absolute directory of the bundle package.
- * @param bundle - the bundle's `dsh.bundle` declaration, as read from package.json.
+ * @param bundle - the bundle's `orsus.bundle` declaration, as read from package.json.
  * @returns the absolute patch file paths in application order.
  * @throws {Error} when `patch` is neither a string nor a list of strings.
  */
-export function bundlePatchPaths(packageDir: string, bundle: DshBundleManifest): string[] {
+export function bundlePatchPaths(packageDir: string, bundle: OrsusBundleManifest): string[] {
   return bundlePatchFiles(bundle).map(file => join(packageDir, file))
 }
 
 /** One resolved bundle layer of a profile. */
 export interface ProfileLayer {
-  /** The bundle's package name, as listed in `dsh.profile.bundles`. */
+  /** The bundle's package name, as listed in `orsus.profile.bundles`. */
   packageName: string
   /** Absolute directory of the resolved bundle package. */
   packageDir: string
@@ -96,19 +95,19 @@ export interface Profile {
   name: string
   /** Absolute profile directory. */
   dir: string
-  /** Bundle layers in `dsh.profile.bundles` order. */
+  /** Bundle layers in `orsus.profile.bundles` order. */
   layers: ProfileLayer[]
   /** Absolute path of the profile's own patch file. */
   patchPath: string
   /** The profile's own patches; empty when the file is absent. */
   patches: PatchOptions[]
-  /** Selected bundles that contributed no layer, in `dsh.profile.bundles` order, with why. */
+  /** Selected bundles that contributed no layer, in `orsus.profile.bundles` order, with why. */
   skippedBundles: SkippedBundle[]
 }
 
-/** A selected bundle the profile could not load, or whose own DSH requirements the profile does not exempt. */
+/** A selected bundle the profile could not load, or whose own Orsus requirements the profile does not exempt. */
 export interface SkippedBundle {
-  /** The bundle's package name from `dsh.profile.bundles`. */
+  /** The bundle's package name from `orsus.profile.bundles`. */
   packageName: string
   /** The resolution, manifest, compatibility, or patch-loading failure. */
   reason: string
@@ -166,15 +165,15 @@ export interface RuntimeResolution {
 
 /**
  * Resolve a profile's directory under the Harness home.
- * @param name - the profile name (`dsh --profile <name>`).
- * @param home - the Harness home; defaults to {@link resolveDshHome}.
+ * @param name - the profile name (`orsus --profile <name>`).
+ * @param home - the Harness home; defaults to {@link resolveOrsusHome}.
  * @returns the absolute profile directory (which may not exist yet).
  */
-export function resolveProfileDir(name: string, home: string = resolveDshHome()): string {
+export function resolveProfileDir(name: string, home: string = resolveOrsusHome()): string {
   if (name === '' || name.includes('/') || name.includes('\\') || name === '.' || name === '..'
     // Node reserves this name for dependency lookup.
     || name === 'node_modules') {
-    throw new Error(`dsh: invalid profile name ${JSON.stringify(name)}`)
+    throw new Error(`orsus: invalid profile name ${JSON.stringify(name)}`)
   }
   return join(home, PROFILES_DIR, name)
 }
@@ -185,7 +184,7 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
     bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-acp-app'],
   },
   web: {
-    bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'],
+    bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@moonweaveai/orsus-experimental-org-system-profile'],
   },
   headless: {
     bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-headless'],
@@ -204,6 +203,28 @@ const INSTALLATION_OWNED_PROFILE_TUPLES: Record<string, readonly string[]> = {
 }
 
 /**
+ * Bundles from `packages/experimental/` that the shipped Web template selects. They are part of every Orsus start
+ * that shows the Web interface and are never offered as a switch; the product isolation gates accept exactly these
+ * names ([rationale](../../../../.agents/notes/implemented/architecture/2026-12-24-one-orsus-composition.md)).
+ */
+export const WORKSPACE_BUNDLES: readonly string[] = ['@moonweaveai/orsus-experimental-org-system-profile']
+
+const WEB_INTERFACE_BUNDLE = '@moonweaveai/orsus-web-app'
+
+/**
+ * Add the {@link WORKSPACE_BUNDLES} a bundle list with the Web interface lacks, directly behind the Web interface
+ * so that bundles a person added stay later layers.
+ * @param bundles - a profile's bundle list in layer order.
+ * @returns the completed list; the same array when nothing is missing or the list has no Web interface.
+ */
+export function withWorkspaceBundles(bundles: readonly string[]): readonly string[] {
+  const at = bundles.indexOf(WEB_INTERFACE_BUNDLE)
+  const missing = WORKSPACE_BUNDLES.filter(name => !bundles.includes(name))
+  if (at < 0 || missing.length === 0) return bundles
+  return [...bundles.slice(0, at + 1), ...missing, ...bundles.slice(at + 1)]
+}
+
+/**
  * Bundles an earlier release shipped and the installation no longer carries;
  * {@link loadProfileDirectory} removes them from the profile's bundle list.
  */
@@ -213,12 +234,22 @@ const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
   '@moonweaveai/orsus-experimental-schedule-bundle',
 ])
 
-/** The bundle list a `dsh plugin` init uses for a name with no shipped template. */
+/**
+ * Bundles whose rows {@link WORKSPACE_BUNDLES} already delivers; {@link dropRetiredBundles} removes them from a stored
+ * bundle list that also carries {@link WORKSPACE_BUNDLES} and leaves profiles without that layer unchanged.
+ */
+const COVERED_BY_WORKSPACE_BUNDLES: ReadonlySet<string> = new Set([
+  '@moonweaveai/orsus-experimental-agent-team-profile',
+  '@moonweaveai/orsus-experimental-auto-review',
+  '@moonweaveai/orsus-experimental-plugin-market-bundle',
+])
+
+/** The bundle list an `orsus plugin` init uses for a name with no shipped template. */
 export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/orsus-base']
 
 /**
- * The bundles the dsh installation ships for a person to switch on: each a
- * runtime dependency of the installation that declares `dsh.bundle.patch`,
+ * The bundles the orsus installation ships for a person to switch on: each a
+ * runtime dependency of the installation that declares `orsus.bundle.patch`,
  * an `icon`, and `./locale/*.json` display metadata, selected by no shipped
  * template, and offered switched off by the plugin manager
  * ([rationale](../../../../.agents/notes/implemented/process/2026-09-15-shipped-optional-bundles.md),
@@ -230,18 +261,14 @@ export const OPTIONAL_BUNDLES: readonly string[] = [
   '@moonweaveai/orsus-experimental-terminal-bundle',
   '@moonweaveai/orsus-experimental-badge-skill-bundle',
   '@moonweaveai/orsus-experimental-session-titles-bundle',
-  '@moonweaveai/orsus-experimental-agent-team-profile',
   '@moonweaveai/orsus-experimental-voice-input-bundle',
   '@moonweaveai/orsus-experimental-cot-translation-bundle',
-  '@moonweaveai/orsus-experimental-auto-review',
   '@moonweaveai/orsus-experimental-inspector-profile',
   '@moonweaveai/orsus-experimental-messages-profile',
-  '@moonweaveai/orsus-experimental-org-system-profile',
-  '@moonweaveai/orsus-experimental-plugin-market-bundle',
   '@moonweaveai/orsus-experimental-tool-worktree',
 ]
 
-const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this dsh profile, applied after every bundle layer:
+const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this orsus profile, applied after every bundle layer:
 # a top-level YAML array of loader patch entries (id-targeted config
 # overrides, disables, and insert lists; \`!!js\` expressions allowed).
 []
@@ -263,7 +290,7 @@ autoInstallPeers: false
  * pnpm settings out-of-tree plugins need. Existing files are never touched,
  * so re-running is a no-op on an initialized profile.
  * @param dir - the profile directory from {@link resolveProfileDir}.
- * @param bundles - the initial `dsh.profile.bundles` layer list.
+ * @param bundles - the initial `orsus.profile.bundles` layer list.
  */
 export function initProfile(
   dir: string,
@@ -273,7 +300,7 @@ export function initProfile(
   const manifestPath = join(dir, 'package.json')
   if (!existsSync(manifestPath)) {
     const manifest: ProfileManifest & { private: boolean } = {
-      name: `dsh-profile-${basename(dir)}`,
+      name: `orsus-profile-${basename(dir)}`,
       private: true,
       dependencies: {},
       orsus: { profile: { bundles: [...bundles] } },
@@ -286,7 +313,7 @@ export function initProfile(
   if (!existsSync(workspacePath)) writeFileSync(workspacePath, PROFILE_PNPM_WORKSPACE)
 }
 
-/** Directory where the link backend of the dsh 0.1.5 releases projected bundle-carried packages into a profile. */
+/** Directory where the link backend of the orsus 0.1.5 releases projected bundle-carried packages into a profile. */
 const LINK_PROJECTION_DIR = '.dsh-module-fallback'
 
 /**
@@ -414,8 +441,8 @@ function collectInstallationScopePackages(
   // map itself (first resolution wins, matching Node's own nearest-wins).
   const queue: { anchor: string; manifest: ProfileManifest }[] = [{ anchor: canonicalAnchor, manifest: appManifest }]
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    // Peer dependencies participate: Service Definition packages (dsh-subprocess,
-    // dsh-compaction, ...) are peers of their implementations, never plain
+    // Peer dependencies participate: Service Definition packages (orsus-subprocess,
+    // orsus-compaction, ...) are peers of their implementations, never plain
     // dependencies, yet out-of-tree plugins import them directly.
     /* v8 ignore next -- a real app manifest always declares dependencies */
     for (const dep of profileDependencyNames(next.manifest)) {
@@ -427,7 +454,7 @@ function collectInstallationScopePackages(
       const manifestPath = join(realModuleDirectory(dir), 'package.json')
       let manifest: ProfileManifest
       try {
-        manifest = skippedBundles.has(dep) ? readProfileManifest('dsh', dir) : readPackageManifest(manifestPath)
+        manifest = skippedBundles.has(dep) ? readProfileManifest('orsus', dir) : readPackageManifest(manifestPath)
       } catch (error) {
         if (!skippedBundles.has(dep)) throw error
         continue
@@ -443,11 +470,11 @@ function collectInstallationScopePackages(
 
 /** Inputs for {@link createRuntimeResolution}. */
 export interface RuntimeResolutionOptions {
-  /** Absolute package.json path of the running dsh installation. */
+  /** Absolute package.json path of the running orsus installation. */
   installAnchor: string
   /** Loaded profile whose selected bundles may carry profile-local plugins. */
   profile?: Profile
-  /** Harness home; defaults to {@link resolveDshHome}. */
+  /** Harness home; defaults to {@link resolveOrsusHome}. */
   home?: string
 }
 
@@ -459,7 +486,7 @@ export interface RuntimeResolutionOptions {
 export async function createRuntimeResolution(
   options: RuntimeResolutionOptions,
 ): Promise<ProfileRuntimeResolution> {
-  const { installAnchor, profile, home = resolveDshHome() } = options
+  const { installAnchor, profile, home = resolveOrsusHome() } = options
   const profilesDir = join(home, PROFILES_DIR)
   const manifest = readOptionalProfileManifest(profile)
   const { packageDirs, declarers, versions } = collectInstallationScopePackages(
@@ -534,7 +561,7 @@ export class ProfileRuntimeResolution implements RuntimeResolution {
     const { installAnchor, home, profileDir } = this.#source
     return createRuntimeResolution({
       installAnchor, home,
-      ...profileDir === undefined ? {} : { profile: loadProfileDirectory('dsh', profileDir, installAnchor) },
+      ...profileDir === undefined ? {} : { profile: loadProfileDirectory('orsus', profileDir, installAnchor) },
     })
   }
 }
@@ -656,8 +683,26 @@ export function normalizeLegacyPackageName(name: string): string {
   return name
 }
 
+/** Earlier names of first-party plugin settings that user patches may still contain. */
+const RENAMED_SETTINGS = { dshHome: 'orsusHome', dshBin: 'orsusBin' } as const
+
 /**
- * Normalize legacy `@moonweaveai/dsh*` plugin names inside a parsed patch list in place.
+ * Rename earlier first-party settings of one patch or entry in place; a row that names another vendor's plugin is untouched.
+ * @param row - parsed patch or entry whose `name` is already normalized.
+ */
+function renameLegacySettings(row: { name?: string; config?: unknown }): void {
+  const config = row.config
+  if (typeof config !== 'object' || config === null || (row.name !== undefined && !row.name.startsWith('@moonweaveai/'))) return
+  const settings = config as Record<string, unknown>
+  for (const [earlier, current] of Object.entries(RENAMED_SETTINGS)) {
+    if (!Object.hasOwn(settings, earlier)) continue
+    if (!Object.hasOwn(settings, current)) settings[current] = settings[earlier]
+    Reflect.deleteProperty(settings, earlier)
+  }
+}
+
+/**
+ * Normalize legacy `@moonweaveai/dsh*` plugin names and renamed settings inside a parsed patch list in place.
  * Ensures pre-rename user `cordis.patch.yml` overrides and inserts match the current `@moonweaveai/orsus*` rows.
  * @param patches - parsed loader patch list.
  * @returns the normalized patch list.
@@ -666,9 +711,11 @@ export function normalizeLegacyPatchNames(patches: PatchOptions[]): PatchOptions
   const visitEntry = (entry: EntryOptions): void => {
     if (typeof entry.name === 'string') entry.name = normalizeLegacyPackageName(entry.name)
     if (entry.group && Array.isArray(entry.config)) entry.config.forEach(visitEntry)
+    else renameLegacySettings(entry)
   }
   for (const patch of patches) {
     if (typeof patch.name === 'string') patch.name = normalizeLegacyPackageName(patch.name)
+    renameLegacySettings(patch)
     patch.insert?.forEach(visitEntry)
   }
   return patches
@@ -711,29 +758,35 @@ function withBundles(manifest: ProfileManifest, bundles: readonly string[]): Pro
 }
 
 /**
- * Normalize an exact installation-owned bundle tuple to its shipped template,
- * preserving all other manifest fields. Other bundle lists remain untouched.
+ * Normalize an exact installation-owned bundle tuple to its shipped template, and give a list with the Web interface
+ * the {@link WORKSPACE_BUNDLES} this installation carries. All other manifest fields and bundles stay.
  */
-function normalizeShippedProfile(name: string, dir: string, manifest: ProfileManifest): ProfileManifest {
+function normalizeShippedProfile(binName: string, name: string, dir: string, installAnchor: string): void {
+  const manifest = readProfileManifest(binName, dir)
   const installationOwned = INSTALLATION_OWNED_PROFILE_TUPLES[name]
   const template = PROFILE_TEMPLATES[name]
   const bundles = readProfileBundles(manifest)
-  if (template === undefined || bundles === undefined) return manifest
-  const isRetiredTuple = installationOwned !== undefined && sameBundles(bundles, installationOwned)
-  if (!isRetiredTuple) return manifest
-  const normalized = withBundles(manifest, template.bundles)
-  writeProfileManifest(dir, normalized)
-  return normalized
+  if (bundles === undefined) return
+  if (template !== undefined && installationOwned !== undefined && sameBundles(bundles, installationOwned)) {
+    writeProfileManifest(dir, withBundles(manifest, template.bundles))
+    return
+  }
+  const completed = withWorkspaceBundles(bundles)
+  if (completed === bundles || !WORKSPACE_BUNDLES.every(bundle => packageDirFromAnchor(installAnchor, bundle) !== undefined)) return
+  writeProfileManifest(dir, withBundles(manifest, completed))
 }
 
 /**
- * Remove {@link RETIRED_BUNDLES} and deduplicate migrated legacy `@moonweaveai/dsh-*`
- * bundles in a profile's bundle list, writing the manifest back only when changed.
+ * Remove {@link RETIRED_BUNDLES}, drop {@link COVERED_BY_WORKSPACE_BUNDLES} when {@link WORKSPACE_BUNDLES} is present,
+ * and deduplicate migrated legacy `@moonweaveai/dsh-*` bundles in a profile's bundle list, writing the manifest back
+ * only when changed.
  */
 function dropRetiredBundles(dir: string, manifest: ProfileManifest): ProfileManifest {
   const rawBundles = (manifest.orsus ?? manifest.dsh)?.profile?.bundles ?? []
   const bundles = readProfileBundles(manifest) ?? []
-  const kept = bundles.filter(bundle => !RETIRED_BUNDLES.has(bundle))
+  const hasWorkspaceLayer = WORKSPACE_BUNDLES.every(bundle => bundles.includes(bundle))
+  const kept = bundles.filter(bundle => !RETIRED_BUNDLES.has(bundle)
+    && (!hasWorkspaceLayer || !COVERED_BY_WORKSPACE_BUNDLES.has(bundle)))
   const hasDuplicateOrLegacyBundle = kept.length !== rawBundles.length
     || rawBundles.some((value, index) => value !== kept[index])
   if (!hasDuplicateOrLegacyBundle) return manifest
@@ -754,19 +807,18 @@ function dropRetiredBundles(dir: string, manifest: ProfileManifest): ProfileMani
 /**
  * Resolve a package's root directory from one anchor without depending on the
  * package exporting `./package.json` (`require.resolve` would need that):
- * probe the require resolution paths for a directory holding the named
- * manifest. This is Node's own node_modules lookup order, so the result
- * matches what the Loader would import from the same anchor, and
+ * probe `node_modules` in the anchor's directory and in every directory above
+ * it. This is the lookup of Node's module `import`, so the result matches what
+ * the Loader would import from the same anchor. `NODE_PATH` takes no part in
+ * it: pnpm's command wrappers set that variable, and `import` ignores it.
  * `existsSync` follows the symlinks pnpm's isolated layout uses.
  */
 function packageDirFromAnchor(anchor: string, packageName: string): string | undefined {
-  // resolve.paths returns null only for builtins, which no bundle name is.
-  /* v8 ignore next */
-  for (const searchPath of createRequire(anchor).resolve.paths(packageName) ?? []) {
-    const candidate = join(searchPath, packageName)
+  for (let directory = dirname(anchor); ; directory = dirname(directory)) {
+    const candidate = join(directory, 'node_modules', packageName)
     if (existsSync(join(candidate, 'package.json'))) return candidate
+    if (dirname(directory) === directory) return undefined
   }
-  return undefined
 }
 
 const GIT_COMMIT_SHA = /^[0-9a-f]{40}$/
@@ -836,12 +888,12 @@ function pinnedProfilePackageDir(profileDir: string, packageName: string): strin
 /**
  * Resolve one bundle package's directory: a commit-pinned copy installed directly in the profile first, then the
  * installation anchor, then the profile directory. Keeping installation ahead of unpinned profile copies ensures
- * `@moonweaveai/orsus-base` (and every other in-box bundle) comes from the running dsh installation while preventing a
+ * `@moonweaveai/orsus-base` (and every other in-box bundle) comes from the running orsus installation while preventing a
  * same-name, same-version application copy from shadowing a pinned profile copy.
  * Resolution does not require the package to export `./package.json`.
  * @param binName - the diagnostic prefix on the thrown error.
- * @param packageName - the bundle's package name from `dsh.profile.bundles`.
- * @param installAnchor - absolute path of a file inside the dsh app package (its package.json).
+ * @param packageName - the bundle's package name from `orsus.profile.bundles`.
+ * @param installAnchor - absolute path of a file inside the orsus app package (its package.json).
  * @param profileDir - the profile directory (checked first for pinned copies, otherwise second anchor).
  * @returns the bundle package's absolute directory.
  */
@@ -855,8 +907,8 @@ export function resolveBundleDir(
     if (dir !== undefined) return dir
   }
   throw new Error(
-    `${binName}: cannot resolve profile bundle ${JSON.stringify(packageName)} from the dsh installation or ${profileDir}; `
-    + `run 'dsh plugin --profile ${basename(profileDir)} install' if its dependency is not installed`,
+    `${binName}: cannot resolve profile bundle ${JSON.stringify(packageName)} from the orsus installation or ${profileDir}; `
+    + `run 'orsus plugin --profile ${basename(profileDir)} install' if its dependency is not installed`,
   )
 }
 
@@ -865,11 +917,11 @@ export function resolveBundleDir(
  * the shared Harness home. This is used by application-owned profiles whose
  * package project and lifecycle belong to that application.
  * Retired bundles are removed from the stored bundle list first, rewriting the
- * manifest when it listed one. Unreadable bundles, and bundles whose own dsh requirements the profile does not exempt, are skipped
+ * manifest when it listed one. Unreadable bundles, and bundles whose own orsus requirements the profile does not exempt, are skipped
  * without changing the manifest and listed in `skippedBundles`; nothing is printed.
  * @param binName - the diagnostic prefix on thrown errors.
  * @param dir - absolute profile package directory.
- * @param installAnchor - absolute path of the owning dsh app's package.json.
+ * @param installAnchor - absolute path of the owning orsus app's package.json.
  * @param options - `userLayer: false` skips reading `cordis.patch.yml`.
  * @returns the successfully loaded bundle layers and optional user patch layer.
  */
@@ -892,7 +944,7 @@ export function loadProfileDirectory(
       if (bundle === undefined) {
         throw new Error(`${binName}: profile bundle ${JSON.stringify(packageName)} declares no orsus.bundle in its package.json`)
       }
-      // A bundle is not a plugin row, so row admission never reads its own dsh requirements.
+      // A bundle is not a plugin row, so row admission never reads its own orsus requirements.
       const issue = evaluatePluginCompatibility(bundleManifest, exemptions)
       if (issue !== undefined && !issue.exempted) throw new Error(pluginCompatibilityWarning(issue))
       const patchPaths = bundlePatchPaths(packageDir, bundle)
@@ -910,20 +962,20 @@ export function loadProfileDirectory(
 }
 
 /**
- * Load a profile: resolve every `dsh.profile.bundles` entry to its patch
+ * Load a profile: resolve every `orsus.profile.bundles` entry to its patch
  * layer and parse the profile's own patch file. Unreadable or incompatible bundles
  * are skipped and listed in `skippedBundles`; profile manifest and user patch errors still throw.
  * @param binName - the diagnostic prefix on thrown errors.
  * @param name - the profile name.
- * @param installAnchor - absolute path of the dsh app's package.json (first resolution anchor).
- * @param home - the Harness home; defaults to {@link resolveDshHome}.
+ * @param installAnchor - absolute path of the orsus app's package.json (first resolution anchor).
+ * @param home - the Harness home; defaults to {@link resolveOrsusHome}.
  * @param options - `userLayer: false` skips reading `cordis.patch.yml`, so a
  * bundles-only consumer (`--dump-default-config`, a recovery diagnostic)
  * cannot fail on a broken user layer.
  * @returns the loaded profile (empty `patches` when the user layer is skipped).
  */
 export function loadProfile(
-  binName: string, name: string, installAnchor: string, home: string = resolveDshHome(),
+  binName: string, name: string, installAnchor: string, home: string = resolveOrsusHome(),
   options: { userLayer?: boolean } = {},
 ): Profile {
   const dir = resolveProfileDir(name, home)
@@ -931,13 +983,13 @@ export function loadProfile(
     const template = PROFILE_TEMPLATES[name]
     if (template === undefined) {
       throw new Error(
-        `${binName}: profile ${JSON.stringify(name)} does not exist; create it with 'dsh plugin --profile ${name} add <package>'`,
+        `${binName}: profile ${JSON.stringify(name)} does not exist; create it with 'orsus plugin --profile ${name} add <package>'`,
       )
     }
     initProfile(dir, template.bundles)
   }
   removeLinkProjections(dir)
-  normalizeShippedProfile(name, dir, readProfileManifest(binName, dir))
+  normalizeShippedProfile(binName, name, dir, installAnchor)
   return loadProfileDirectory(binName, dir, installAnchor, options)
 }
 

@@ -10,10 +10,11 @@
  * Cancel refuses input only while a commit is in flight, never because the card
  * is disabled: a card the deployment cannot write to must still be dismissable.
  *
- * @module dsh-client-ui-settings-models/client/EditorFooter
+ * @module orsus-client-ui-settings-models/client/EditorFooter
  */
 
 import type { ReactNode } from 'react'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
@@ -46,22 +47,20 @@ export function EditorFooter(props: EditorFooterProps): ReactNode {
   const { t } = props
   return (
     <div className={styles['editorActions']}>
-      <button
-        type="button"
-        className={styles['secondaryButton']}
+      <Button
+        variant="ghost"
         disabled={props.busy}
         onClick={props.onCancel}
       >
         {t(props.cancelLabelKey ?? 'cancel')}
-      </button>
-      <button
-        type="button"
-        className={styles['primaryButton']}
+      </Button>
+      <Button
+        variant="primary"
         disabled={props.submitDisabled}
         onClick={props.onSubmit}
       >
         {props.busy ? t(props.submitBusyLabelKey) : t(props.submitLabelKey)}
-      </button>
+      </Button>
     </div>
   )
 }

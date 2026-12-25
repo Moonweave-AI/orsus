@@ -14,6 +14,25 @@ function field(source: Record<string, unknown>, key: string): string {
 }
 
 /**
+ * Read what a due reminder says out of its recorded message, which also carries fields for the model.
+ * @param node - durable context of the waking message.
+ * @returns the reminder's own text, or null for another source or an unreadable record.
+ */
+export function reminderText(node: ContextMessageNode): string | null {
+  if (field(record(node.source), 'kind') !== 'schedule' || !Array.isArray(node.content)) return null
+  const text = node.content.map(block => field(record(block), 'text')).join('\n')
+  const recorded = /^reminder_prompt_json: (.+)$/m.exec(text)?.[1]
+  if (recorded === undefined) return null
+  try {
+    const prompt: unknown = JSON.parse(recorded)
+    return typeof prompt === 'string' && prompt.trim() !== '' ? prompt : null
+  } catch (_malformed: unknown) {
+    // A record this client cannot read is shown whole instead.
+    return null
+  }
+}
+
+/**
  * Describe a waking message using its recorded source.
  * @param node - durable context, including the original notification body.
  * @returns localized title key and source-family icon.

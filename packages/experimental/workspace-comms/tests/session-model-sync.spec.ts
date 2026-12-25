@@ -391,6 +391,16 @@ describe('workspace-comms session model sync', () => {
     await host.settle()
     expect(setAutonomyCalls).toEqual([])
 
+    // The values a session starts with are not a person's choice.
+    const announce = host.ctx.on('session/created', (created) => {
+      host.ctx.emit('session/event', created, { seq: 0, time: 0, type: 'permission/preset', data: { preset: 'danger-full-access' } } as never)
+      host.ctx.emit('session/event', created, { seq: 1, time: 0, type: 'sandbox/mode', data: { mode: 'danger-full-access' } } as never)
+    })
+    host.ctx.emit('session/created', session)
+    announce()
+    await host.settle()
+    expect(setAutonomyCalls).toEqual([])
+
     // Direction A: Work Session switches to danger-full-access -> syncs setAutonomy('full') without echo.
     currentPreset = 'danger-full-access'
     host.ctx.emit('session/event', session, {

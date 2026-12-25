@@ -1,5 +1,6 @@
 /** Stage 8 Deletion Closure (`D_closure`), read barrier serialization, survivor revalidation, and tombstone replay. */
 
+import { LOST_TO_QUALIFIER } from '@moonweaveai/orsus-experimental-memory-math'
 import type { PoolClient } from 'pg'
 import {
   appendNamespaceChangeLog,
@@ -256,6 +257,12 @@ async function propagateClosureInTx(
     [tenantId, [...scopeIds], [...closureFact]],
   )
   const groupedIdentities = new Set(grouped.rows.map(row => row.fact_id))
+  // Read before the first purge blanks them; the last step removes copies of the statements that are gone afterwards.
+  const affectedStatements = (await client.query<{ statement: string }>(
+    `SELECT DISTINCT statement FROM memory.fact_versions
+     WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND fact_id = ANY($3::text[]) AND retention_status <> 'purged'`,
+    [tenantId, [...scopeIds], [...new Set([...closureFact, ...directTombstonedFacts])]],
+  )).rows.map(row => row.statement)
   const prunedGrouped = await client.query<{ fact_id: string; revision: string }>(
     'SELECT fact_id, revision::text AS revision FROM memory.prune_grouped_fact_assertions_returning($1, $2::text[])',
     [tenantId, [...scopeIds]],
@@ -873,6 +880,19 @@ async function propagateClosureInTx(
     })
     revalidatedFactIds.push(survivor.factId)
   }
+
+  // A fact that lost to a purged one repeats its statement. The empty mark stays, so restoring the fact still brings its
+  // sources back.
+  await client.query(
+    `UPDATE memory.fact_versions f
+     SET qualifiers = CASE WHEN f.retention_status = 'purged' THEN '{}'::jsonb ELSE jsonb_set(f.qualifiers, ARRAY[$4::text], '""'::jsonb) END
+     WHERE f.tenant_id = $1 AND f.namespace = ANY($2::text[]) AND f.qualifiers <> '{}'::jsonb
+       AND (f.retention_status = 'purged' OR (f.qualifiers->>$4::text = ANY($3::text[]) AND NOT EXISTS (
+         SELECT 1 FROM memory.fact_versions kept
+         WHERE kept.tenant_id = f.tenant_id AND kept.namespace = f.namespace AND kept.retention_status <> 'purged'
+           AND kept.statement = f.qualifiers->>$4::text)))`,
+    [tenantId, [...scopeIds], affectedStatements, LOST_TO_QUALIFIER],
+  )
 
   return {
     purgedCounts,

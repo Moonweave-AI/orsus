@@ -16,29 +16,28 @@
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  padding: 4px 10px;
-  border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-surface-container-low, var(--dsw-alias-surface-l1));
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
   color: var(--dsw-text-2);
   font-family: inherit;
   font-size: var(--dsw-font-size-12);
   font-weight: 500;
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 @media (hover: hover) {
   .toggle:hover {
-    background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+    background: var(--dsw-state-hover);
     color: var(--dsw-text-1);
   }
 }
 
-.toggle:focus-visible,
-.liveButton:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+.toggle:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: 2px;
 }
 
@@ -68,35 +67,9 @@
   transform: rotate(90deg);
 }
 
-.liveButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  corner-shape: round;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-surface-l0, transparent);
-  color: var(--dsw-text-2);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-@media (hover: hover) {
-  .liveButton:hover {
-    background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
-    color: var(--dsw-text-1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .toggle,
-  .chevron,
-  .liveButton {
+  .chevron {
     transition: none;
   }
 }
@@ -106,5 +79,5 @@
   flex-direction: column;
   gap: 8px;
   padding-left: 14px;
-  border-left: 1px solid var(--dsw-alias-border-l2);
+  border-left: 1px solid var(--dsw-border-subtle);
 }

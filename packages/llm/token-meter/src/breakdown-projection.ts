@@ -6,12 +6,14 @@
  * message count.
  */
 
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { canonicalHeader, deriveEventMessage, isSurfaceEvent, SessionSeq } from '@moonweaveai/orsus-session'
 import type { SurfaceEvent } from '@moonweaveai/orsus-session'
 import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
 // Type-only: the `compaction/*` SessionEventMap merges (shadow-price events).
 import type {} from '@moonweaveai/orsus-compaction'
+import { attributeMessage, attributeTools } from './context-sources.ts'
 import { estimateMessage, estimateToolsTokens } from './estimate.ts'
 // Import for the `contextBreakdown` SessionProjectionStateMap key merge.
 import type {} from './projection.ts'
@@ -25,11 +27,36 @@ declare module '@moonweaveai/orsus-session-projection/types' {
 const tokenCount = z.number().int().nonnegative()
 const sessionSeq = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).transform(SessionSeq)
 
+const entrySchema = z.object({ name: z.string(), tokens: tokenCount }).strict()
+
+const detailSchema = z.object({
+  mcpTools: z.array(entrySchema),
+  deferredMcpTools: z.array(entrySchema),
+  deferredSystemTokens: tokenCount,
+  skills: z.array(entrySchema),
+  memory: z.array(entrySchema),
+  skillsTokens: tokenCount,
+  memoryTokens: tokenCount,
+  compactedAt: z.number().nullable(),
+  compactAt: z.number().int().positive().nullable(),
+}).strict()
+
+/** One surviving skill or instruction-file message and what it names. */
+const sourceNodeSchema = z.object({
+  seq: sessionSeq,
+  kind: z.enum(['skills', 'memory']),
+  tokens: tokenCount,
+  entries: z.array(entrySchema),
+}).strict()
+type SourceNode = z.infer<typeof sourceNodeSchema>
+
 const breakdownSchema = z.object({
   systemTokens: tokenCount,
   toolsTokens: tokenCount,
   messageTokens: tokenCount,
   filesTokens: tokenCount,
+  /** Absent while nothing has been attributed, compacted, or chosen. */
+  detail: detailSchema.optional(),
 }).strict()
 
 /** One surviving `system/message` node and its heuristic price. */
@@ -48,6 +75,7 @@ const claimSchema = z.object({
   end: sessionSeq,
   tokens: tokenCount,
   systemSeqs: z.array(sessionSeq),
+  sourceSeqs: z.array(sessionSeq),
 }).strict()
 
 /** Plain-JSON checkpoint: surviving system prompts in surface order, the surface total, and an armed claim. */
@@ -56,6 +84,7 @@ const contextBreakdownStateSchema = z.object({
   surfaceTokens: tokenCount,
   fileTokens: tokenCount,
   claim: claimSchema.optional(),
+  sources: z.array(sourceNodeSchema),
   breakdown: breakdownSchema,
 }).strict()
 type ContextBreakdownState = z.infer<typeof contextBreakdownStateSchema>
@@ -132,6 +161,62 @@ function placeSurfaceEvent(
   }
 }
 
+type Detail = z.infer<typeof detailSchema>
+
+const NO_DETAIL: Detail = {
+  mcpTools: [], deferredMcpTools: [], deferredSystemTokens: 0, skills: [], memory: [],
+  skillsTokens: 0, memoryTokens: 0, compactedAt: null, compactAt: null,
+}
+
+/** Replace some detail figures, keeping the other figures. */
+function withDetail(
+  breakdown: ContextBreakdownState['breakdown'],
+  changed: Partial<Detail>,
+): ContextBreakdownState['breakdown'] {
+  const { detail: previous = NO_DETAIL, ...totals } = breakdown
+  const detail = { ...previous, ...changed }
+  return isDeepStrictEqual(detail, NO_DETAIL) ? totals : { ...totals, detail }
+}
+
+/** Drop the source messages one surface event replaced, then add its own. */
+function placeSource(
+  sources: SourceNode[],
+  claim: BreakdownClaim | undefined,
+  event: SurfaceEvent,
+  node: SourceNode | undefined,
+): SourceNode[] {
+  const op = event.surfaceOp
+  const removed = new Set<number>(op === 'append' ? [] : claim?.sourceSeqs ?? [op.startSeq])
+  const kept = sources.some(source => removed.has(source.seq))
+    ? sources.filter(source => !removed.has(source.seq))
+    : sources
+  return node === undefined ? kept : [...kept, node]
+}
+
+/** Publish the per-source shares of the surviving source messages. */
+function withSources(state: ContextBreakdownState, sources: SourceNode[]): ContextBreakdownState {
+  if (sources === state.sources) return state
+  const share = (kind: SourceNode['kind']): { tokens: number; entries: SourceNode['entries'] } => {
+    const byName = new Map<string, number>()
+    let tokens = 0
+    for (const source of sources) {
+      if (source.kind !== kind) continue
+      tokens += source.tokens
+      for (const entry of source.entries) byName.set(entry.name, (byName.get(entry.name) ?? 0) + entry.tokens)
+    }
+    return { tokens, entries: [...byName].map(([name, entryTokens]) => ({ name, tokens: entryTokens })) }
+  }
+  const skills = share('skills')
+  const memory = share('memory')
+  return {
+    ...state,
+    sources,
+    breakdown: withDetail(state.breakdown, {
+      skills: skills.entries, skillsTokens: skills.tokens, memory: memory.entries, memoryTokens: memory.tokens,
+    }),
+  }
+}
+
 /** Publish totals, keeping the previous breakdown object when its figures are unchanged. */
 function withTotals(state: ContextBreakdownState, totals: SurfaceTotals): ContextBreakdownState {
   const surfaceTokens = Math.max(0, totals.surfaceTokens)
@@ -141,7 +226,7 @@ function withTotals(state: ContextBreakdownState, totals: SurfaceTotals): Contex
   const breakdown = systemTokens === state.breakdown.systemTokens && messageTokens === state.breakdown.messageTokens
     && filesTokens === state.breakdown.filesTokens
     ? state.breakdown
-    : { systemTokens, toolsTokens: state.breakdown.toolsTokens, messageTokens, filesTokens }
+    : { ...state.breakdown, systemTokens, messageTokens, filesTokens }
   return { ...state, systems: totals.systems, surfaceTokens, fileTokens: totals.fileTokens, breakdown }
 }
 
@@ -165,12 +250,13 @@ function withoutClaim(state: ContextBreakdownState): ContextBreakdownState {
  */
 export const contextBreakdownProjectionDefinition = {
   key: 'contextBreakdown',
-  stateVersion: 7,
+  stateVersion: 8,
   stateSchema: contextBreakdownStateSchema,
   init: (): ContextBreakdownState => ({
     systems: [],
     surfaceTokens: 0,
     fileTokens: 0,
+    sources: [],
     breakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 0, filesTokens: 0 },
   }),
   apply: (state, event) => {
@@ -178,26 +264,47 @@ export const contextBreakdownProjectionDefinition = {
       const shadowed = new Set<number>(event.data.shadowedSeqs)
       return {
         ...state,
+        ...event.type === 'compaction/summary'
+          ? { breakdown: withDetail(state.breakdown, { compactedAt: event.time }) }
+          : {},
         claim: {
           start: SessionSeq(event.data.shadowedRange.start),
           end: SessionSeq(event.data.shadowedRange.end),
           tokens: event.data.shadowedTokenCount,
           systemSeqs: state.systems.filter(system => shadowed.has(system.seq)).map(system => system.seq),
+          sourceSeqs: state.sources.filter(source => shadowed.has(source.seq)).map(source => source.seq),
         },
       }
     }
     // A claim prices only the event immediately after its metering event.
     const unclaimed = withoutClaim(state)
+    if (event.type === 'compaction/threshold') {
+      return { ...unclaimed, breakdown: withDetail(unclaimed.breakdown, { compactAt: event.data.tokens }) }
+    }
     if (event.type === 'request/header') {
-      const toolsTokens = estimateToolsTokens(canonicalHeader(event.data.header))
-      return toolsTokens === unclaimed.breakdown.toolsTokens
+      const header = canonicalHeader(event.data.header)
+      const toolsTokens = estimateToolsTokens(header)
+      const tools = attributeTools(header)
+      const detail = unclaimed.breakdown.detail ?? NO_DETAIL
+      const unchanged = toolsTokens === unclaimed.breakdown.toolsTokens
+        && isDeepStrictEqual(tools, {
+          mcpTools: detail.mcpTools,
+          deferredMcpTools: detail.deferredMcpTools,
+          deferredSystemTokens: detail.deferredSystemTokens,
+        })
+      return unchanged
         ? unclaimed
-        : { ...unclaimed, breakdown: { ...unclaimed.breakdown, toolsTokens } }
+        : { ...unclaimed, breakdown: { ...withDetail(unclaimed.breakdown, tools), toolsTokens } }
     }
     if (!isSurfaceEvent(event)) return unclaimed
     const message = deriveEventMessage(event)
     const tokens = message === null ? 0 : estimateMessage(message)
-    return withTotals(unclaimed, placeSurfaceEvent(unclaimed, state.claim, event, tokens))
+    const placed = withTotals(unclaimed, placeSurfaceEvent(unclaimed, state.claim, event, tokens))
+    const attributed = message === null ? undefined : attributeMessage(message)
+    return withSources(placed, placeSource(
+      placed.sources, state.claim, event,
+      attributed === undefined ? undefined : { seq: event.seq, tokens, ...attributed },
+    ))
   },
   wire: {
     viewSchema: breakdownSchema,

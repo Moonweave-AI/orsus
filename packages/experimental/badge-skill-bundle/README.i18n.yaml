@@ -3,29 +3,29 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/badge-skill-bundle/README.md
 /:
-  en: fc73b6a11f583014
-  zh: 9b2a3ee017befdd8
+  en: 96a50e6c061dba76
+  zh: afcc9c51ef709215
 /moonweaveai-orsus-experimental-badge-skill-bundle:
-  en: bb12d51a58082022
-  zh: 3ebf54c25beeae8d
+  en: 8e79ad15757c830f
+  zh: 3035f0fad1c51b59
 /moonweaveai-orsus-experimental-badge-skill-bundle/summary:
-  en: 98328e636b0f758a
-  zh: 0d8cf62176fb5e10
+  en: 1c304b05a1efd32e
+  zh: 4f32eca774548986
 /moonweaveai-orsus-experimental-badge-skill-bundle/table-of-contents:
   en: d152484eb41ac6b4
   zh: 988e839059414d27
 /moonweaveai-orsus-experimental-badge-skill-bundle/use-this-package:
-  en: 21fc43b87f896a26
-  zh: 84c71fa133f0d9a0
+  en: 9cc761695dad262f
+  zh: 9cd042a162ea2458
 /moonweaveai-orsus-experimental-badge-skill-bundle/understand-the-implementation:
-  en: e1ce6533996f4fe6
-  zh: 5bf2931419881347
+  en: cb387b729c7dbb5e
+  zh: da3a4991d4137519
 /moonweaveai-orsus-experimental-badge-skill-bundle/further-exploration:
-  en: 20bf055137af811e
-  zh: c1d8ca9c25928650
+  en: 71c3dbbe0cfb5469
+  zh: b6d34ba4ae13057c
 /moonweaveai-orsus-experimental-badge-skill-bundle/model-experience:
-  en: 456435472409223d
-  zh: c76499dcbad46745
+  en: 4e7d87ef95920ca7
+  zh: c27d749585f9be41
 /moonweaveai-orsus-experimental-badge-skill-bundle/model-experience/kv-cache-effect:
   en: 1b2209bbbf869b1a
   zh: 5b9de62271343e4e

@@ -9,6 +9,7 @@ import css from '../kit.module.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileText, Folder, Globe, GitCompare, GripVertical, ListChecks, Maximize2, MessageSquare, Minus, Package, Plus, SquareTerminal, X, type LucideIcon } from 'lucide-react'
 import { Popover } from './Popover.tsx'
+import { keyHint } from '../../ShortcutKeys.tsx'
 
 /** Tools a Session right panel can host. Plan and Output are not here: they are floating panels (see FloatingPanel). */
 export type ToolKind = 'files' | 'browser' | 'terminal' | 'changes' | 'sidechat' | 'artifacts' | 'tasks'
@@ -104,7 +105,7 @@ export function RightPanelHost({ panel, render, onCollapse, titleFor }: { panel:
         <Popover anchor={launchRef} open={launch} onClose={() =>{  setLaunch(false) }} align="end" width={232} label={t('addTool')}>
           {TOOLS.map(d => (
             <button key={d.kind} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { open(d.kind); setLaunch(false) }}>
-              <I icon={d.icon} size={14} />{t(d.labelKey)}<span className={css.sc}><kbd className={css.kbd}>⌘⌥{d.hint}</kbd></span>
+              <I icon={d.icon} size={14} />{t(d.labelKey)}<span className={css.sc}><kbd className={css.kbd}>{keyHint(`⌘⌥${d.hint}`)}</kbd></span>
             </button>
           ))}
         </Popover>

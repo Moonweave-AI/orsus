@@ -20,7 +20,7 @@ function storage() {
 }
 
 const sessionId = 'first' as SessionId
-const seed = () => ({ kind: 'guide', title: 'Start' })
+const seed = () => ({ kind: 'guide', title: 'Start', contentId: 'sidebar://guide' })
 
 it('restores current layout independently by Session with a fresh undo history', () => {
   storage()
@@ -59,12 +59,11 @@ it('pins restored records during adoption before the first render or store mutat
   storage()
   const first = createSidebarRightStore(seed).create(sessionId)
   let file!: TabId
-  const address = 'dsh-resource://file/session/first/a.txt'
+  const address = 'orsus-resource://file/session/first/a.txt'
   first.actions.openContent(sessionId, { kind: 'text', contentId: address, title: 'a' }, (id) => { file = id })
   const ctx = new Context()
   const pin = vi.fn()
   const { controller, adopt } = createSidebarRightController(new SidebarRightTabRegistry(ctx), pin, {
-    autoFullscreen: () => false,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
     resolveOrCreateSession: () => Promise.resolve('s1' as SessionId),
@@ -95,4 +94,16 @@ it('starts from an empty layout when stored JSON is corrupt and keeps working wh
   vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Storage full') })
   instance.actions.setExpanded(sessionId, true)
   expect(instance.getSnapshot().bySession[sessionId]!.layout.expanded).toBe(true)
+})
+
+it('restores a layout saved by an earlier release with its tab contents on current addresses', () => {
+  const values = storage()
+  const first = createSidebarRightStore(seed).create(sessionId)
+  first.actions.openContent(sessionId, { kind: 'text', contentId: 'orsus-resource://file/session/first/a.txt', title: 'a' }, () => {})
+  const layout = first.getSnapshot().bySession[sessionId]!.layout
+  const key = `orsus.sidebar-right.v1.${sessionId}`
+  const saved = values.get(key)!
+  values.clear()
+  values.set(`dsh.sidebar-right.v1.${sessionId}`, saved.replaceAll('orsus-resource://', 'dsh-resource://'))
+  expect(createSidebarRightStore(seed).create(sessionId).getSnapshot().bySession[sessionId]!.layout).toEqual(layout)
 })

@@ -4,7 +4,7 @@
  * base image for one shipped profile, write its lazy chunk archives beside it,
  * then write each named fixture overlay and their manifest.
  *
- * Usage: dsh-pack-vfs-image --out <file> [--profile web] [--root /dsh]
+ * Usage: orsus-pack-vfs-image --out <file> [--profile web] [--root /orsus]
  *        node --import tsx/esm src/bin.ts --out ../../apps/web/dist/preview/vfs-image.tar.gz
  * @module @moonweaveai/orsus-experimental-webworker-packer/src/bin
  */
@@ -31,11 +31,11 @@ function flag(name: string, fallback?: string): string {
   const index = process.argv.indexOf(`--${name}`)
   if (index === -1) {
     if (fallback !== undefined) return fallback
-    throw new Error(`dsh-pack-vfs-image: --${name} is required`)
+    throw new Error(`orsus-pack-vfs-image: --${name} is required`)
   }
   const value = process.argv[index + 1]
   if (value === undefined || value.startsWith('--')) {
-    throw new Error(`dsh-pack-vfs-image: --${name} needs a value`)
+    throw new Error(`orsus-pack-vfs-image: --${name} needs a value`)
   }
   return value
 }
@@ -45,7 +45,7 @@ const profile = flag('profile', 'web')
 const out = flag('out')
 const outputFile = isAbsolute(out) ? out : resolve(process.cwd(), out)
 
-const result = packRepositoryImage(repoRoot, profile, flag('root', '/dsh'))
+const result = packRepositoryImage(repoRoot, profile, flag('root', '/orsus'))
 
 if (result.missing.length > 0) {
   throw new Error(`vfs image: ${String(result.missing.length)} dependencies did not resolve; the image would be incomplete`)

@@ -6,14 +6,13 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { isRuntimePermissionItem } from '@moonweaveai/orsus-client-ui-approval'
-import { InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { INBOX_ACTIVITY_VERBS, InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type { MemberPreferences } from '@moonweaveai/orsus-member-preferences'
 import { pageMutationRevision, SpaceStateError, type SpaceSnapshot } from '@moonweaveai/orsus-space'
 import {
-  EntityId, WorkspaceActionInvalid, type ActionDefinition, type ActionPlan, type ApplyOutcome, type EntityFilter, type EntityPage,
+  EntityId, WorkspaceActionInvalid, type ActionPlan, type ApplyOutcome, type EntityFilter, type EntityPage,
   type EntitySummary, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
@@ -21,11 +20,15 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { HomeChecklistDomain } from './storage.ts'
 import type {} from '../proactive/domain.ts'
+import { AggregateAnnouncer, AggregateRevisions } from '../member-aggregate.ts'
 import {
-  CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_SECTION_IDS, REMIND_LATER_MS,
-  type HomeAgendaRow, type HomeAwayRow, type HomeChoices, type HomeFields, type HomeNeed, type HomeRisk,
-  type HomeSectionName, type HomeStep, type HomeWho,
+  CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_HIDDEN_DEFAULT, HOME_SECTION_IDS, REMIND_LATER_MS,
+  type HomeAgendaRow, type HomeAwayRow, type HomeChoices, type HomeFields, type HomeNeed, type HomeNeedQuestion, type HomeNeedRequest,
+  type HomeNeedText, type HomeNeedActivity, type HomeNeedWording,
+  type HomeRisk, type HomeSectionName, type HomeStep, type HomeWho,
 } from './entity.ts'
+import { isListed, requestOf, tabOf } from '../inbox/priority.ts'
+import { memberActions, memberReads } from '../member-domain.ts'
 
 /** Tunables of the Home aggregate and the capture target. */
 export interface HomeDomainConfig {
@@ -59,8 +62,7 @@ declare module '@moonweaveai/cordis' {
 const DAY_MS = 86_400_000
 const PAGE_SIZE = 100
 const WORKSPACE_SCAN_LIMIT = 1000
-const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person', 'proactive'])
-const AGENT_APPROVAL_SECTION = 'resident-lifecycle'
+const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person', 'proactive', 'connection'])
 const COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh', 'exec_command', 'write_stdin', 'run_code'])
 const MEDIUM_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'apply_patch', 'web_fetch', 'web_search'])
 
@@ -86,9 +88,16 @@ function asPersonMap(rows: readonly WorkspaceEntity[] | undefined): ReadonlyMap<
 /** Projected `inbox` workspace entity fields read by Home. */
 export interface HomeInboxEntity {
   readonly id: string
+  readonly activity?: HomeNeedActivity | undefined
+  readonly request?: HomeNeedRequest | undefined
+  readonly wording?: HomeNeedWording | undefined
   readonly kind: string
   readonly agent: string
   readonly title: string
+  readonly consequence?: string | undefined
+  readonly body?: string | undefined
+  readonly repeatable?: boolean | undefined
+  readonly questions?: HomeNeedQuestion[] | undefined
   readonly status: string
   readonly at: number
   readonly later?: boolean | undefined
@@ -111,32 +120,81 @@ export interface HomeInboxEntity {
   readonly targetHref?: string | undefined
 }
 
-function isDomainInboxItem(item: HomeInboxEntity): boolean {
-  if (
-    item.category !== undefined
-    || item.task !== undefined
-    || item.project !== undefined
-    || item.calendar !== undefined
-    || item.goal !== undefined
-  ) {
-    return true
+/** Longest text shown on Home for one request. */
+const NEED_TEXT_CHARS = 280
+
+/** Read one stored sentence key with its values; `max` shortens long values. */
+function asText(part: unknown, max?: number): HomeNeedText | undefined {
+  if (part === null || typeof part !== 'object' || !('key' in part) || typeof part.key !== 'string') return undefined
+  if (!('params' in part) || part.params === null || typeof part.params !== 'object') return { key: part.key }
+  const params: Record<string, string | number | boolean> = {}
+  for (const [name, value] of Object.entries(part.params) as [string, unknown][]) {
+    if (typeof value === 'string') params[name] = max === undefined ? value : value.slice(0, max)
+    else if (typeof value === 'number' || typeof value === 'boolean') params[name] = value
   }
-  const basis = item.basis
-  if (basis === undefined) return false
-  return basis.startsWith('task:')
-    || basis.startsWith('project:')
-    || basis.startsWith('milestone:')
-    || basis.startsWith('calendar:')
-    || basis.startsWith('block:')
-    || basis.startsWith('schedule:')
-    || basis.startsWith('goal:')
-    || basis.startsWith('kr:')
+  return { key: part.key, params }
+}
+
+/** Read the workspace request from an inbox entity field. */
+function asRequest(value: unknown): HomeNeedRequest | undefined {
+  if (value === null || typeof value !== 'object' || !('action' in value) || typeof value.action !== 'string') return undefined
+  const text = asText('text' in value ? value.text : undefined)
+  if (text === undefined) return undefined
+  const consequence = asText('consequence' in value ? value.consequence : undefined)
+  return { action: value.action, text, ...consequence === undefined ? {} : { consequence } }
+}
+
+/** Read the title and body that Orsus wrote; the plain approval of a tool call has them in its text only. */
+function asWording(value: unknown, title: string, body: unknown, tool: string | undefined): HomeNeedWording | undefined {
+  if (tool !== undefined && title === `Approve ${tool}`) {
+    const params = { tool }
+    return {
+      title: { key: 'tool.approve', params },
+      ...body === `Tool '${tool}' needs approval.` ? { body: { key: 'tool.approve.body', params } } : {},
+    }
+  }
+  if (value === null || typeof value !== 'object') return undefined
+  const named = asText('title' in value ? value.title : undefined, NEED_TEXT_CHARS)
+  if (named === undefined) return undefined
+  const text = asText('body' in value ? value.body : undefined, NEED_TEXT_CHARS)
+  return { title: named, ...text === undefined ? {} : { body: text } }
+}
+
+/** Read the structured content of a host notice from an inbox entity field. */
+function asActivity(value: unknown): HomeNeedActivity | undefined {
+  if (value === null || typeof value !== 'object' || !('verb' in value) || !('actor' in value) || !('title' in value)) return undefined
+  const verb = INBOX_ACTIVITY_VERBS.find(known => known === value.verb)
+  const { actor, title } = value
+  if (verb === undefined || typeof actor !== 'string' || typeof title !== 'string') return undefined
+  return { verb, actor, title }
+}
+
+function asQuestions(value: unknown): HomeNeedQuestion[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  const out: HomeNeedQuestion[] = []
+  for (const raw of value) {
+    if (raw === null || typeof raw !== 'object') continue
+    const { id, question, options, multiSelect } = raw as { id?: unknown; question?: unknown; options?: unknown; multiSelect?: unknown }
+    if (typeof id !== 'string' || typeof question !== 'string') continue
+    const parsedOptions: { readonly label: string }[] = []
+    if (Array.isArray(options)) {
+      for (const opt of options as readonly unknown[]) {
+        if (opt !== null && typeof opt === 'object' && 'label' in opt) {
+          const label = (opt as { readonly label?: unknown }).label
+          if (typeof label === 'string' && label.trim() !== '') parsedOptions.push({ label: label.trim() })
+        }
+      }
+    }
+    out.push({ id, question, options: parsedOptions, ...multiSelect === true ? { multiSelect } : {} })
+  }
+  return out.length === 0 ? undefined : out
 }
 
 function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
   const {
     id, kind, agent, title, status, at, later, snoozedUntil, risk, toolCall,
     channelId, section, dismissed, category, basis, task, project, calendar, goal, targetHref,
+    consequence, body, repeatable,
   } = row
   if (typeof id !== 'string' || typeof kind !== 'string' || typeof agent !== 'string'
     || typeof title !== 'string' || typeof status !== 'string' || typeof at !== 'number') return undefined
@@ -161,8 +219,22 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
   const parsedCategory = typeof category === 'string' && category.trim() !== '' ? category.trim() : undefined
   const parsedBasis = typeof basis === 'string' && basis.trim() !== '' ? basis.trim() : undefined
   const parsedTargetHref = typeof targetHref === 'string' && targetHref.trim() !== '' ? targetHref.trim() : undefined
+  const activity = asActivity(row['activity'])
+  const request: HomeNeedRequest | undefined = asRequest(row['request'])
+    ?? (requestOf(title, undefined) === undefined ? undefined : { action: '', text: { key: '' } })
+  const wording = asWording(row['wording'], title, body, toolName)
+  const parsedConsequence = typeof consequence === 'string' && consequence.trim() !== '' ? consequence.trim() : undefined
+  const parsedBody = typeof body === 'string' && body.trim() !== '' ? body.trim().slice(0, NEED_TEXT_CHARS) : undefined
+  const questions = asQuestions(row['questions'])
   return {
     id, kind, agent, title, status, at,
+    ...(parsedConsequence === undefined ? {} : { consequence: parsedConsequence }),
+    ...(parsedBody === undefined ? {} : { body: parsedBody }),
+    ...(typeof repeatable === 'boolean' ? { repeatable } : {}),
+    ...(questions === undefined ? {} : { questions }),
+    ...(request === undefined ? {} : { request }),
+    ...(wording === undefined ? {} : { wording }),
+    ...(activity === undefined ? {} : { activity }),
     ...(typeof later === 'boolean' ? { later } : {}),
     ...(typeof snoozedUntil === 'number' ? { snoozedUntil } : {}),
     ...(parsedRisk === undefined ? {} : { risk: parsedRisk }),
@@ -247,54 +319,52 @@ function invalid(key: string, params?: Record<string, string | number>): Workspa
 }
 
 /**
- * Open requests that wait for a member under the Option A count rule: every open, undismissed `inbox` entity
- * outside `resident-lifecycle` and runtime tool-permission items, excluding non-domain `info` rows.
+ * The requests that wait for a member: the Inbox page's Priority list, newest first.
  * @param items - `inbox` entities of one member.
  * @param now - epoch milliseconds.
- * @returns the counted items and the subset the member can act on now: not `mention`, not deferred/snoozed.
+ * @returns the open, unsnoozed items that need more than an acknowledgement.
  */
-export function waitingItems(
-  items: readonly HomeInboxEntity[], now: number,
-): { counted: HomeInboxEntity[]; listed: HomeInboxEntity[] } {
-  const counted = items.filter(item =>
-    item.status === 'open'
-    && item.dismissed !== true
-    && item.section !== AGENT_APPROVAL_SECTION
-    && !isRuntimePermissionItem(item)
-    && (item.kind !== 'info' || isDomainInboxItem(item)))
-  const listed = counted.filter(item => item.kind !== 'mention'
-    && item.later !== true
-    && (item.snoozedUntil === undefined || item.snoozedUntil <= now))
-  return { counted, listed: listed.toSorted((left, right) => right.at - left.at) }
+export function waitingItems(items: readonly HomeInboxEntity[], now: number): HomeInboxEntity[] {
+  return items.filter(item => isListed(item) && tabOf(item, now) === 'prio').toSorted((left, right) => right.at - left.at)
 }
 
-/** Strictly increasing revisions of the aggregate, derived from content. */
-class HomeRevisions {
-  private readonly seen = new Map<string, { readonly rev: number; readonly print: string }>()
+/** Whether a calendar entry stands on a day, following its weekly or working-day repetition. */
+function standsOn({ day, repeat }: { readonly day: number; readonly repeat: unknown }, today: number): boolean {
+  if (day === today) return true
+  if (day > today) return false
+  if (repeat === 'weekly') return (today - day) % 7 === 0
+  const weekday = new Date(today * DAY_MS).getUTCDay()
+  return repeat === 'weekdays' && weekday >= 1 && weekday <= 5
+}
 
-  stamp(key: string, print: string): number {
-    const known = this.seen.get(key)
-    if (known?.print === print) return known.rev
-    const rev = Math.max(Date.now(), (known?.rev ?? 0) + 1)
-    this.seen.set(key, { rev, print })
-    return rev
-  }
+/** Calendar day of an instant in the Host's time zone, as the day number that stored dates use. */
+function localDayOf(ms: number): number {
+  const date = new Date(ms)
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
+}
+
+/** Calendar day a due value names: a plain date names that date, an instant names the local day it falls on. */
+function dueDayOf(due: string): number {
+  return /^\d{4}-\d{2}-\d{2}$/u.test(due) ? Date.parse(due) / DAY_MS : localDayOf(Date.parse(due))
 }
 
 /** The `home` kind owner. Mount one per Host. */
 export class HomeDomain {
   static readonly inject = homeDomainInject
-  private readonly revisions = new HomeRevisions()
+  private readonly revisions = new AggregateRevisions()
+  private readonly announcer: AggregateAnnouncer
 
   /**
    * @param ctx - Host context with the services in {@link homeDomainInject}.
    * @param config - tunables and the planner block storage.
    */
   constructor(private readonly ctx: Context, private readonly config: HomeDomainConfig & { readonly checklists: HomeChecklistDomain }) {
+    this.announcer = new AggregateAnnouncer(ctx, HOME_KIND, actor => this.entity(actor).rev)
     ctx.effect(() => this.register(), 'home: workspace kind')
   }
 
   private register(): () => void {
+    const reads = memberReads(this.ctx, actor => this.entity(actor))
     const disposers = [
       this.ctx.workspaceDomain.registerKind(HOME_KIND, {
         descriptor: {
@@ -302,36 +372,17 @@ export class HomeDomain {
           searchableFields: ['viewerName'],
           summarize: summarizeHome,
         },
-        list: (_filter: EntityFilter, actor) => this.list(actor),
-        get: (home, actor) => this.read(home, actor),
+        list: (_filter: EntityFilter, actor) => reads.list(actor),
+        get: (home, actor) => reads.read(home, actor),
       }),
       ...this.actions(),
       this.ctx.workspaceDomain.watch((change) => {
-        if (!change.patches.some(patch => WATCHED_KINDS.has(patch.kind))) return
-        const members = this.ctx.spaceRegistry.listMembers(change.spaceId).filter(row => row.status === 'active')
-        const patches = members.map((row) => {
-          const actor: WorkspaceActor = { kind: 'human', id: row.principalId, spaceId: change.spaceId }
-          const { rev } = this.entity(actor)
-          return { kind: HOME_KIND, id: EntityId(row.principalId), rev, op: 'put' as const }
-        })
-        if (patches.length > 0) this.ctx.workspaceDomain.announce(change.spaceId, patches)
+        if (change.patches.some(patch => WATCHED_KINDS.has(patch.kind))) this.announcer.mark(change.spaceId)
       }),
+      () => { this.announcer.dispose() },
       this.ctx.provide('homeDomain', this),
     ]
     return () => { for (const dispose of disposers.toReversed()) dispose() }
-  }
-
-  private serves(actor: WorkspaceActor): boolean {
-    return actor.kind === 'human'
-      && this.ctx.spaceRegistry.listMembers(actor.spaceId).some(row => row.principalId === actor.id && row.status === 'active')
-  }
-
-  private list(actor: WorkspaceActor): EntityPage {
-    return { items: this.serves(actor) ? [this.entity(actor)] : [], nextCursor: null }
-  }
-
-  private read(home: string, actor: WorkspaceActor): WorkspaceEntity | undefined {
-    return home === actor.id && this.serves(actor) ? this.entity(actor) : undefined
   }
 
   private entity(actor: WorkspaceActor): WorkspaceEntity {
@@ -341,21 +392,22 @@ export class HomeDomain {
     const workTasks = this.queryAll('task', actor)
     const workProjects = this.queryAll('project', actor)
     const workRuns = this.queryAll('run', actor)
-    const workSessions = this.queryAll('session', actor)
     const people = asPersonMap(this.queryAll('person', actor))
     const snapshot = registry.snapshot(actor.spaceId, actor.id)
-    const { counted, listed } = waitingItems(items, now)
+    const waiting = waitingItems(items, now)
     const preferences = this.ctx.get('memberPreferences')?.get(actor.id).home
     const agenda = this.agenda(snapshot, actor, now, workTasks, workRuns, people)
-    const away = preferences?.lastVisitAt === undefined ? undefined : this.away(snapshot, actor, preferences.lastVisitAt, workRuns)
-    const running = this.runningCount(snapshot, workRuns, workSessions)
+    const away = preferences?.lastVisitAt === undefined ? undefined : this.away(snapshot, actor, preferences.lastVisitAt, workRuns, people)
+    const running = agenda.today.filter(row => row.type === 'task' && row.running && !row.done).length
     const proactive = this.ctx.get('proactive')?.summaryForHome(actor)
+    const connections = this.queryAll('connection', actor)
+    const connectedAppsCount = connections?.filter(row => row['status'] !== 'disconnected').length
     const fields: HomeFields = {
       viewerName: people?.get(actor.id)?.name ?? registry.getPrincipal(actor.id)?.displayName ?? actor.id,
       now: 0,
-      needsCount: counted.length,
+      needsCount: waiting.length,
       running,
-      needs: listed.slice(0, this.config.awaitingLimit).map(item => this.need(item, people)),
+      needs: waiting.slice(0, this.config.awaitingLimit).map(item => this.need(item, people)),
       today: agenda.today,
       later: agenda.later,
       ...away === undefined ? {} : { away },
@@ -366,9 +418,10 @@ export class HomeDomain {
         steps: this.steps(snapshot, actor, workTasks, workProjects, people),
       },
       choices: this.choices(snapshot, actor, workProjects, people),
+      ...(connectedAppsCount === undefined ? {} : { connectedAppsCount }),
       ...(proactive === undefined ? {} : { proactive }),
     }
-    const rev = this.revisions.stamp(actor.id, JSON.stringify(fields))
+    const rev = this.revisions.stamp(actor, JSON.stringify(fields))
     return { id: EntityId(actor.id), rev, ...fields, now }
   }
 
@@ -391,20 +444,6 @@ export class HomeDomain {
       cursor = page.nextCursor
     }
     return kept
-  }
-
-  private runningCount(
-    snapshot: SpaceSnapshot,
-    workRuns: readonly WorkspaceEntity[] | undefined,
-    workSessions: readonly WorkspaceEntity[] | undefined,
-  ): number {
-    if (workRuns !== undefined || workSessions !== undefined) {
-      const runningRuns = (workRuns ?? []).filter(run => run['status'] === 'running')
-      const runSessions = new Set(runningRuns.map(run => run['session']).filter((id): id is string => typeof id === 'string'))
-      const extraSessions = (workSessions ?? []).filter(session => session['status'] === 'running' && !runSessions.has(session.id))
-      return runningRuns.length + extraSessions.length
-    }
-    return snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active' && page.status === 'running').length
   }
 
   private openItems(actor: WorkspaceActor): HomeInboxEntity[] {
@@ -438,7 +477,8 @@ export class HomeDomain {
     if (resident !== undefined) return { id, name: resident.name, kind: 'agent' }
     const principal = this.ctx.spaceRegistry.getPrincipal(id)
     if (principal !== undefined) return { id, name: principal.displayName, kind: 'human' }
-    return { id, name: id, kind: 'human' }
+    // Items mirrored from a Work Session carry the author `session`; the client names it in the reader's language.
+    return { id, name: id, kind: id === 'session' ? 'agent' : 'human' }
   }
 
   private need(item: HomeInboxEntity, people?: ReadonlyMap<string, ParsedPerson>): HomeNeed {
@@ -454,6 +494,13 @@ export class HomeDomain {
     )
     return {
       id: item.id, title: item.title, kind: item.kind, from: this.who(item.agent, people), at: item.at,
+      ...item.consequence === undefined ? {} : { consequence: item.consequence },
+      ...item.body === undefined ? {} : { body: item.body },
+      ...item.repeatable === undefined ? {} : { repeatable: item.repeatable },
+      ...item.questions === undefined ? {} : { questions: item.questions },
+      ...item.activity === undefined ? {} : { activity: item.activity },
+      ...item.request === undefined ? {} : { request: item.request },
+      ...item.wording === undefined ? {} : { wording: item.wording },
       ...risk === undefined ? {} : { risk },
       ...channelId === undefined ? {} : { channelId },
       ...sessionId === undefined ? {} : { sessionId },
@@ -472,25 +519,28 @@ export class HomeDomain {
   ): {
     readonly today: HomeAgendaRow[]
     readonly later: HomeAgendaRow[]
-    readonly titles: { id: string; title: string }[]
+    readonly titles: { id: string; title: string; key?: string }[]
   } {
     const dayStart = new Date(now)
     dayStart.setHours(0, 0, 0, 0)
-    const dayEnd = dayStart.getTime() + DAY_MS
+    // The local day after, which is 23 or 25 hours away when the clocks change.
+    const dayEnd = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1).getTime()
     const blocks: (HomeAgendaRow & { readonly startsAt: number })[] = []
-    const todayDay = Math.floor(now / DAY_MS)
+    const todayDay = localDayOf(now)
     try {
       const page = this.ctx.workspaceDomain.query('block', { limit: 100 }, actor)
       for (const row of page.items) {
-        const { id: blockId, title, day, from, to, who, state } = row
+        const { id: blockId, title, day, from, to, who, state, repeat } = row
         if (typeof blockId !== 'string' || typeof title !== 'string' || typeof day !== 'number'
-          || typeof from !== 'number' || typeof to !== 'number' || day !== todayDay || state === 'canceled') continue
+          || typeof from !== 'number' || typeof to !== 'number' || state === 'canceled'
+          || !standsOn({ day, repeat }, todayDay)
+          || page.items.some(run => run['plan'] === blockId && run['day'] === todayDay)) continue
         const startsAt = dayStart.getTime() + Math.round(from * 3_600_000)
         const endsAt = dayStart.getTime() + Math.round(to * 3_600_000)
         const ownerId = typeof who === 'string' ? who : actor.id
         blocks.push({
           id: blockId, type: 'block', title, startsAt, endsAt, who: this.who(ownerId, people),
-          running: state === 'running' || (startsAt <= now && now < endsAt), done: state === 'done' || endsAt <= now,
+          running: state === 'running', done: state === 'done',
         })
       }
     } catch (_error: unknown) {
@@ -498,7 +548,7 @@ export class HomeDomain {
     }
     const today: HomeAgendaRow[] = []
     const later: (HomeAgendaRow & { readonly dueAt: number })[] = []
-    const titles: { id: string; title: string }[] = []
+    const titles: { id: string; title: string; key?: string }[] = []
     if (workTasks !== undefined) {
       const activeRunTasks = new Set(
         (workRuns ?? [])
@@ -511,14 +561,15 @@ export class HomeDomain {
         const status = task['status']
         if (typeof title !== 'string' || typeof status !== 'string' || task['trashed'] === true || task['archived'] === true || status === 'canceled') continue
         const open = status !== 'done'
-        if (open) titles.push({ id: task.id, title })
+        if (open) titles.push({ id: task.id, title, key: task.id })
         const dueDay = typeof task['due'] === 'number' ? task['due'] : undefined
-        const dueAt = dueDay === undefined ? undefined : dueDay * DAY_MS
         const running = status === 'progress' || activeRunTasks.has(task.id)
         const owner = typeof task['assignee'] === 'string' ? this.who(task['assignee'], people) : undefined
+        const by = typeof task['by'] === 'string' && task['by'] !== task['assignee'] ? this.who(task['by'], people) : undefined
         const row: HomeAgendaRow = {
           id: task.id, type: 'task', title, key: task.id, running, done: !open,
-          ...(dueAt === undefined ? {} : { dueAt }),
+          ...(by?.kind === 'agent' ? { createdBy: by } : {}),
+          ...(dueDay === undefined ? {} : { dueDay, dueAt: dueDay * DAY_MS }),
           ...(owner === undefined ? {} : { who: owner }),
         }
         const dueToday = dueDay !== undefined && (dueDay === todayDay || (dueDay < todayDay && open))
@@ -532,7 +583,7 @@ export class HomeDomain {
       for (const page of snapshot.pages) {
         if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || page.status === 'cancelled' || verification.has(page.id)) continue
         const open = page.status !== 'done'
-        if (open) titles.push({ id: page.id, title: page.title })
+        if (open) titles.push({ id: page.id, title: page.title, ...page.taskKey === undefined ? {} : { key: page.taskKey } })
         const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
         const dueAt = page.dueAt === null ? undefined : Date.parse(page.dueAt)
         const running = page.status === 'running'
@@ -561,6 +612,7 @@ export class HomeDomain {
     actor: WorkspaceActor,
     since: number,
     workRuns?: readonly WorkspaceEntity[],
+    people?: ReadonlyMap<string, ParsedPerson>,
   ): HomeAwayRow[] {
     if (workRuns !== undefined) {
       const activityAt = new Map<string, number>()
@@ -579,7 +631,8 @@ export class HomeDomain {
         if (typeof title !== 'string' || (status !== 'done' && status !== 'stopped') || typeof startedAt !== 'number') continue
         const endedAt = activityAt.get(run.id) ?? startedAt
         if (!(endedAt > since)) continue
-        ended.push({ id: run.id, title, outcome: status === 'stopped' ? 'failed' : 'finished', endedAt })
+        const who = typeof run['agent'] === 'string' ? this.who(run['agent'], people) : undefined
+        ended.push({ id: run.id, title, outcome: status === 'stopped' ? 'failed' : 'finished', endedAt, ...who === undefined ? {} : { who } })
       }
       return ended.toSorted((left, right) => right.endedAt - left.endedAt).slice(0, this.config.awayRunLimit)
     }
@@ -674,25 +727,6 @@ export class HomeDomain {
     return { value: { id: actor.id }, patches: [{ kind: HOME_KIND, id: EntityId(actor.id), rev, op: 'put' }] }
   }
 
-  private define<I, R>(
-    name: string,
-    summary: string,
-    kind: string,
-    input: ActionDefinition<I, R>['input'],
-    plan: (input: I, actor: WorkspaceActor) => ActionPlan<R>,
-  ): () => void {
-    return this.ctx.workspaceDomain.registerAction(name, {
-      authority: 'routine',
-      area: 'home',
-      kind,
-      summary,
-      input,
-      plan: (value, actor) => {
-        if (!this.serves(actor)) throw invalid('home.not-a-member')
-        return plan(value, actor)
-      },
-    })
-  }
 
   private target(actor: WorkspaceActor): ActionPlan['target'] {
     return { kind: HOME_KIND, id: EntityId(actor.id) }
@@ -703,6 +737,7 @@ export class HomeDomain {
   }
 
   private actions(): (() => void)[] {
+    const define = memberActions(this.ctx)
     const registry = this.ctx.spaceRegistry
     const sk = this.ctx.workspaceDomain.schemaKit
     const sectionField = sk.enum(HOME_SECTION_IDS)
@@ -743,7 +778,7 @@ export class HomeDomain {
     })
     const prefs = () => this.requirePreferences()
     return [
-      this.define('capture', 'Quick-capture a task or project from Home.', 'task', captureInput, (input, actor) => {
+      define('capture', 'Quick-capture a task or project from Home.', 'task', captureInput, (input, actor) => {
         const requestId = `home-capture:${randomUUID()}`
         if (input.kind === 'project') {
           return {
@@ -806,7 +841,7 @@ export class HomeDomain {
           },
         }
       }),
-      this.define('trashCapture', 'Trash a task captured directly into the Space registry.', 'task', trashInput, (input, actor) => {
+      define('trashCapture', 'Trash a task captured directly into the Space registry.', 'task', trashInput, (input, actor) => {
         const page = registry.getPage(input.id)
         if (page?.spaceId !== actor.spaceId || page.kind !== 'task') throw invalid('home.task-not-found')
         return {
@@ -824,7 +859,7 @@ export class HomeDomain {
           },
         }
       }),
-      this.define('remindLater', 'Snooze a waiting inbox item from Home.', 'inbox', inboxIdInput, (input, actor) => {
+      define('remindLater', 'Snooze a waiting inbox item from Home.', 'inbox', inboxIdInput, (input, actor) => {
         const item = this.requireItem(input.id, actor)
         const until = Date.now() + REMIND_LATER_MS
         return {
@@ -837,7 +872,7 @@ export class HomeDomain {
           inverse: () => ({ action: 'wakeInbox', input: { id: item.id } }),
         }
       }),
-      this.define('wakeInbox', 'Clear the snoozed or deferred state on an inbox item.', 'inbox', inboxIdInput, (input, actor) => {
+      define('wakeInbox', 'Clear the snoozed or deferred state on an inbox item.', 'inbox', inboxIdInput, (input, actor) => {
         const item = this.requireItem(input.id, actor)
         return {
           target: { kind: 'inbox', id: EntityId(item.id), label: item.title },
@@ -848,7 +883,7 @@ export class HomeDomain {
           },
         }
       }),
-      this.define('setHomeLayout', 'Save the member Home section order and hidden sections.', HOME_KIND, layoutInput, (input, actor) => {
+      define('setHomeLayout', 'Save the member Home section order and hidden sections.', HOME_KIND, layoutInput, (input, actor) => {
         const before = layoutOf(prefs().get(actor.id).home)
         return {
           target: this.target(actor),
@@ -860,7 +895,7 @@ export class HomeDomain {
           inverse: () => ({ action: 'setHomeLayout', input: { order: [...before.order], hidden: [...before.hidden] } }),
         }
       }),
-      this.define('dismissOnboarding', 'Dismiss or restore the Home getting-started onboarding checklist.', HOME_KIND, dismissInput, (input, actor) => {
+      define('dismissOnboarding', 'Dismiss or restore the Home getting-started onboarding checklist.', HOME_KIND, dismissInput, (input, actor) => {
         const key = checklistKey(actor)
         const before = this.config.checklists.table('home_checklists').get(key) === true
         return {
@@ -877,7 +912,7 @@ export class HomeDomain {
           inverse: () => ({ action: 'dismissOnboarding', input: { dismissed: before } }),
         }
       }),
-      this.define('markAwaySeen', 'Update the member last-visit timestamp for the Home away summary.', HOME_KIND, awayInput, (input, actor) => {
+      define('markAwaySeen', 'Update the member last-visit timestamp for the Home away summary.', HOME_KIND, awayInput, (input, actor) => {
         const before = prefs().get(actor.id).home.lastVisitAt
         return {
           target: this.target(actor),
@@ -899,9 +934,12 @@ export class HomeDomain {
   }
 
   private async storeLayout(actor: WorkspaceActor, order: readonly HomeSectionName[], hidden: readonly HomeSectionName[]): Promise<void> {
-    // An empty list restores the default, so a layout equal to the default is stored as empty lists.
+    // A layout equal to the default is stored as empty lists; any other keeps its whole order.
     const isDefault = order.every((section, index) => section === HOME_SECTION_IDS[index])
-    await this.requirePreferences().update(actor.id, { home: { sectionOrder: isDefault ? [] : order, hiddenSections: [...hidden] } })
+      && hidden.length === HOME_HIDDEN_DEFAULT.length && HOME_HIDDEN_DEFAULT.every(name => hidden.includes(name))
+    await this.requirePreferences().update(actor.id, {
+      home: { sectionOrder: isDefault ? [] : order, hiddenSections: isDefault ? [] : [...hidden] },
+    })
   }
 
   private requireItem(item: string, actor: WorkspaceActor): HumanInboxItem {
@@ -934,7 +972,7 @@ export class HomeDomain {
       title: input.title,
       project: targetProjectId,
       ...(input.assignee === undefined ? {} : { assignee: input.assignee.id }),
-      ...(input.due === undefined ? {} : { due: Math.floor(Date.parse(input.due) / DAY_MS) }),
+      ...(input.due === undefined ? {} : { due: dueDayOf(input.due) }),
     }, actor)
     if (!created.ok) {
       if (created.status === 'invalid' && created.reason.key === 'act.unknown-action') return undefined
@@ -997,9 +1035,18 @@ function checklistKey(actor: WorkspaceActor): string {
 function layoutOf(stored: { readonly sectionOrder: readonly string[]; readonly hiddenSections: readonly string[] } | undefined): HomeFields['layout'] {
   const known = (name: string): name is HomeSectionName => (HOME_SECTION_IDS as readonly string[]).includes(name)
   const ordered = (stored?.sectionOrder ?? []).filter(known)
+  const order = [...ordered]
+  // A section added after the layout was saved stands behind the section it follows by default.
+  HOME_SECTION_IDS.forEach((name, index) => {
+    if (order.includes(name)) return
+    const before = index === 0 ? -1 : order.indexOf(HOME_SECTION_IDS[index - 1] ?? name)
+    order.splice(before === -1 ? order.length : before + 1, 0, name)
+  })
+  const hidden = (stored?.hiddenSections ?? []).filter(known)
+  // A layout saved without a section that starts hidden keeps it hidden.
   return {
-    order: [...ordered, ...HOME_SECTION_IDS.filter(name => !ordered.includes(name))],
-    hidden: (stored?.hiddenSections ?? []).filter(known),
+    order,
+    hidden: [...hidden, ...HOME_HIDDEN_DEFAULT.filter(name => !ordered.includes(name) && !hidden.includes(name))],
   }
 }
 

@@ -6,7 +6,7 @@
 
 import { memo, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconDatabaseOutlineRegular, IconGaugeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { UseProjection } from '@moonweaveai/orsus-api-session-controller/client'
 import type { InjectFace, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 // Type-only: merges the sessionStats key into SessionProjectionMap for useProjection.
@@ -192,11 +192,10 @@ function DialogPill({ stat, icon, label, ariaLabel, title, titleValue, children 
   titleValue?: string
   children: ReactNode
 }) {
-  const { open, setOpen, rootRef, panelRef, pos } = useStatDialog()
+  const { open, setOpen, rootRef, panelRef, pos, overlayDocument } = useStatDialog()
   return (
     <span ref={rootRef} className={css.anchor} data-composer-stat={stat}>
-      <button
-        type="button"
+      <Button variant="ghost" size="xs"
         className={css.pill}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -205,7 +204,7 @@ function DialogPill({ stat, icon, label, ariaLabel, title, titleValue, children 
       >
         {icon}
         <span className={css.label}>{label}</span>
-      </button>
+      </Button>
       {open && createPortal(
         <div
           ref={panelRef}
@@ -224,7 +223,7 @@ function DialogPill({ stat, icon, label, ariaLabel, title, titleValue, children 
           <div className={dialogCss.titleRule} aria-hidden />
           {children}
         </div>,
-        document.body,
+        (overlayDocument ?? document).body,
       )}
     </span>
   )

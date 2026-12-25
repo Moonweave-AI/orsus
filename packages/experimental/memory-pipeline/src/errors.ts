@@ -4,6 +4,8 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/errors
  */
 
+import { EmbeddedMemoryError, type EmbeddedMemoryErrorCode } from '@moonweaveai/orsus-experimental-memory-embedded'
+
 /** Exhaustive machine-readable failure codes mapped to HTTP statuses in Section 20.2. */
 export type MemoryPipelineErrorCode =
   | 'INVALID_REQUEST'
@@ -88,6 +90,20 @@ const DEFAULT_RETRYABLE_BY_CODE: Readonly<Record<MemoryPipelineErrorCode, boolea
   NEGATIVE_ACTIVATION_BASE: false,
   HIGH_CARDINALITY_LABEL: false,
   INTERNAL_INVARIANT: false,
+}
+
+/** Local-store failures answer with the same codes as the PostgreSQL store. */
+const PIPELINE_CODE_BY_EMBEDDED_CODE: Readonly<Record<EmbeddedMemoryErrorCode, MemoryPipelineErrorCode>> = {
+  IDEMPOTENCY_CONTENT_CONFLICT: 'IDEMPOTENCY_CONTENT_CONFLICT',
+  SOURCE_REVOKED: 'SOURCE_REVOKED',
+  SLOT_CONFLICT: 'SLOT_CONFLICT',
+  VERSION_CONFLICT: 'VERSION_CONFLICT',
+  STALE_LEASE: 'LEASE_EXPIRED',
+  EMBEDDING_SPACE_ERROR: 'VALIDATION_FAILED',
+  READ_BARRIER_ACTIVE: 'DEPENDENCY_UNAVAILABLE',
+  VALIDATION_FAILED: 'VALIDATION_FAILED',
+  FORBIDDEN: 'FORBIDDEN_SCOPE',
+  NOT_FOUND: 'NOT_FOUND',
 }
 
 /** Serialized error envelope returned over the HTTP REST API. */
@@ -189,6 +205,11 @@ export class FactReconciliationError extends MemoryPipelineError {
  */
 export function toPipelineError(error: unknown): MemoryPipelineError {
   if (error instanceof MemoryPipelineError) return error
+  if (error instanceof EmbeddedMemoryError) {
+    return new MemoryPipelineError({
+      code: PIPELINE_CODE_BY_EMBEDDED_CODE[error.code], message: error.message, details: error.details, cause: error,
+    })
+  }
   const message = error instanceof Error ? error.message : String(error)
   return new MemoryPipelineError({
     code: 'INTERNAL_INVARIANT',

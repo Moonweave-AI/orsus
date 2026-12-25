@@ -1,4 +1,4 @@
-/** Public dsh commands using the immutable runtime carried by the Desktop installation. */
+/** Public orsus commands using the immutable runtime carried by the Desktop installation. */
 
 import { delimiter, join, resolve } from 'node:path'
 import { runCli } from '@moonweaveai/orsus/lib/bin.js'
@@ -7,7 +7,7 @@ import { desktopSupportDir } from './runtime-layout.ts'
 
 /**
  * Run the ordinary CLI with Desktop's bundled package manager and reserved-profile plugin access.
- * @param runtimeDir - Prepared or ASAR-contained production DSH package tree.
+ * @param runtimeDir - Prepared or ASAR-contained production Orsus package tree.
  * @param supportDir - Physical Desktop runtime directory containing the primary-runtime payload and Node launchers.
  * @returns Completion of the selected CLI command; profile plugins own their process lifetime.
  */

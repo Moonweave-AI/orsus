@@ -13,6 +13,9 @@
     "src/home/entity.ts",
     "src/home/storage.ts",
     "src/home/types.ts",
+    "src/inbox/priority.ts",
+    "src/member-aggregate.ts",
+    "src/member-domain.ts",
     "src/proactive/domain.ts",
     "src/proactive/types.ts"
   ],

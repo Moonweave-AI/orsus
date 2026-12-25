@@ -1,6 +1,6 @@
 /** Real PostgreSQL test environment helpers and deterministic async Promise-latch barriers. */
 
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { promisify } from 'node:util'
 import { createPgMemoryEngine } from '../../src/engine.ts'
@@ -51,17 +51,88 @@ export function createTestTenant(prefix: string, scopeSet?: readonly string[]): 
   return scopeSet !== undefined ? { tenantId, scopeSet } : { tenantId }
 }
 
+/** Docker label that `scripts/memory-pg-test-server.ts` puts on a disposable test server. */
+export const MEMORY_PG_TEST_LABEL = { key: 'orsus.memory-pg.purpose', value: 'test' } as const
+
+/** Disposable PostgreSQL test server named by the environment and verified through Docker. */
+export interface TestPgServer {
+  readonly host: string
+  readonly port: number
+  readonly container: string
+}
+
+/** Labels and published ports of a container, as `docker inspect` reports them. */
+export interface TestPgContainerFacts {
+  readonly labels: Readonly<Record<string, string>> | null
+  readonly ports: Readonly<Record<string, ReadonlyArray<{ readonly HostIp: string; readonly HostPort: string }> | null>> | null
+}
+
+const inspectContainer = (container: string): TestPgContainerFacts => {
+  const stdout = execFileSync('docker', ['inspect', '--format', '{{json .Config.Labels}}\t{{json .NetworkSettings.Ports}}', container], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const [labels = 'null', ports = 'null'] = stdout.trim().split('\t')
+  return { labels: JSON.parse(labels) as TestPgContainerFacts['labels'], ports: JSON.parse(ports) as TestPgContainerFacts['ports'] }
+}
+
 /**
- * Read connection settings pointing to the real ParadeDB PG17 container started by `memory-system/infra`.
+ * Resolve the test server from `MEMORY_PG_HOST`, `MEMORY_PG_PORT` and `MEMORY_PG_CONTAINER`. There is no default server:
+ * the container must carry {@link MEMORY_PG_TEST_LABEL} and publish port 5432 at exactly the configured address, so the
+ * suites' connections and the `docker exec` commands of their child processes reach the same disposable server.
+ * @param env - Environment to read.
+ * @param inspect - Reads the container's labels and published ports.
+ * @returns The verified server.
+ */
+export function resolveTestPgServer(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  inspect: (container: string) => TestPgContainerFacts = inspectContainer,
+): TestPgServer {
+  const host = env.MEMORY_PG_HOST ?? '127.0.0.1'
+  const port = env.MEMORY_PG_PORT ?? ''
+  const container = env.MEMORY_PG_CONTAINER ?? ''
+  if (port === '' || container === '') {
+    throw new Error(
+      'Memory PostgreSQL suites need a disposable test server: run `pnpm run memory-pg:test-server start` and export the '
+      + 'MEMORY_PG_HOST, MEMORY_PG_PORT and MEMORY_PG_CONTAINER it prints. The suites have no default server.',
+    )
+  }
+  let facts: TestPgContainerFacts
+  try {
+    facts = inspect(container)
+  } catch (error: unknown) {
+    throw new Error(`docker inspect ${container} failed; MEMORY_PG_CONTAINER must name a running test server`, { cause: error })
+  }
+  if (facts.labels?.[MEMORY_PG_TEST_LABEL.key] !== MEMORY_PG_TEST_LABEL.value) {
+    throw new Error(`${container} lacks the label ${MEMORY_PG_TEST_LABEL.key}=${MEMORY_PG_TEST_LABEL.value}; refusing to use a server that is not a disposable test server`)
+  }
+  const bindings = facts.ports?.['5432/tcp'] ?? []
+  if (!bindings.some(binding => binding.HostPort === port && [host, '0.0.0.0', ''].includes(binding.HostIp))) {
+    throw new Error(`${container} does not publish 5432 at ${host}:${port}; MEMORY_PG_HOST and MEMORY_PG_PORT must name that container's port`)
+  }
+  return { host, port: Number(port), container }
+}
+
+let verifiedServer: { readonly key: string; readonly server: TestPgServer } | undefined
+
+function verifiedTestPgServer(): TestPgServer {
+  const key = [process.env.MEMORY_PG_HOST, process.env.MEMORY_PG_PORT, process.env.MEMORY_PG_CONTAINER].join('|')
+  if (verifiedServer?.key !== key) verifiedServer = { key, server: resolveTestPgServer() }
+  return verifiedServer.server
+}
+
+/**
+ * Read connection settings for the verified disposable test server (see {@link resolveTestPgServer}).
  * @param overrides - Optional connection overrides (e.g. `database` for backup restore verification).
  * @returns PostgreSQL connection configuration.
  */
 export function getTestPgConfig(
   overrides: Partial<PgConnectionConfig> = {},
 ): PgConnectionConfig {
+  const server = verifiedTestPgServer()
   return {
-    host: process.env.MEMORY_PG_HOST ?? '127.0.0.1',
-    port: Number(process.env.MEMORY_PG_PORT ?? '5439'),
+    host: server.host,
+    port: server.port,
     database: process.env.POSTGRES_DB ?? 'agent_memory',
     appUser: process.env.MEMORY_PG_APP_USER ?? 'memory_app',
     appPassword: process.env.MEMORY_PG_APP_PASSWORD ?? 'memory_app_dev',
@@ -74,19 +145,11 @@ export function getTestPgConfig(
 }
 
 /**
- * Resolve the Docker server used by the test connection before invoking backup commands.
- * @returns Explicit container name or the single container publishing the configured test port.
+ * Name the Docker container of the verified test server for backup and restore commands.
+ * @returns The container named by `MEMORY_PG_CONTAINER`, after {@link resolveTestPgServer} verified it.
  */
-export async function getTestPgContainer(): Promise<string> {
-  const explicit = process.env.MEMORY_PG_CONTAINER
-  if (explicit) return explicit
-  const { port } = getTestPgConfig()
-  const { stdout } = await promisify(execFile)('docker', ['ps', '--filter', `publish=${port}`, '--format', '{{.Names}}'])
-  const [container, ...others] = stdout.trim().split('\n').filter(Boolean)
-  if (container === undefined || others.length > 0) {
-    throw new Error(`Set MEMORY_PG_CONTAINER for the PostgreSQL test server on port ${port}`)
-  }
-  return container
+export function getTestPgContainer(): string {
+  return verifiedTestPgServer().container
 }
 
 /**
@@ -100,6 +163,20 @@ export async function createMigratedTestEngine(
   const engine = createPgMemoryEngine(getTestPgConfig(overrides))
   await engine.migrate()
   return engine
+}
+
+/**
+ * Run the server init script (extensions, roles, grants and RLS helpers) in one database of the test server. The script
+ * rewrites cluster-wide role settings, and concurrent runs fail with `tuple concurrently updated`, so every run holds
+ * the lock file `/tmp/orsus-memory-init.lock` inside the server's container (as `restore_with_tombstones.sh` does).
+ * @param container - Container of the verified test server.
+ * @param database - Database to initialize.
+ */
+export async function initializeTestDatabase(container: string, database: string): Promise<void> {
+  await promisify(execFile)('docker', [
+    'exec', container, 'flock', '/tmp/orsus-memory-init.lock',
+    'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-f', '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql',
+  ])
 }
 
 /** Isolated throwaway PostgreSQL database and migrated engine scoped to a single backup/restore test. */
@@ -122,23 +199,11 @@ export async function createIsolatedTestDatabase(
   overrides: Partial<PgConnectionConfig> = {},
 ): Promise<IsolatedTestDatabase> {
   const execFileAsync = promisify(execFile)
-  const container = await getTestPgContainer()
+  const container = getTestPgContainer()
   const database = `memory_test_${prefix}_${randomBytes(4).toString('hex')}`
   await execFileAsync('docker', ['exec', container, 'createdb', '-U', 'postgres', database])
   try {
-    await execFileAsync('docker', [
-      'exec',
-      container,
-      'psql',
-      '-U',
-      'postgres',
-      '-d',
-      database,
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-f',
-      '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql',
-    ])
+    await initializeTestDatabase(container, database)
     const engine = await createMigratedTestEngine({ ...overrides, database })
     let cleaned = false
     return {

@@ -40,21 +40,21 @@ function native(
     currentSelection: () => ({ provider: 'default', model: 'selected', reasoningEffort: 'low' }),
   })
   ctx.provide('llm', {
-    async prepareCall(config: Route) {
+    async prepareCall(
+      config: Route, _signal: AbortSignal,
+      configure: (controls: object, model: { readonly defaultMaxTokens: number }) => { readonly maxTokens: number },
+    ) {
       const completion = completions[calls.length]
       if (completion === undefined) throw new Error('Unexpected extra call')
       calls.push(config)
       return {
-        config: { ...config, temperature: providerTemperature ?? undefined, maxTokens: 300 },
+        config: { ...config, temperature: providerTemperature ?? undefined, ...configure({}, { defaultMaxTokens: 300 }) },
         ...(supportsJsonSchemaOutput ? { supportsJsonSchemaOutput: true } : {}),
         async *stream(input: (typeof requests)[number]) {
           requests.push(input)
           yield { type: 'text-delta', text: JSON.stringify(completion.content) }
-          yield {
-            type: 'finish',
-            reason: { kind: completion.finish ?? 'stop' },
-            usage: { inputTokens: 10, cacheReadTokens: 3, cacheWriteTokens: 2, outputTokens: 5 },
-          }
+          yield { type: 'usage', usage: { inputTokens: 10, cacheReadTokens: 3, cacheWriteTokens: 2, outputTokens: 5 } }
+          yield { type: 'finish', reason: { kind: completion.finish ?? 'stop' } }
         },
       }
     },

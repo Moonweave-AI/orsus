@@ -40,7 +40,7 @@ function expectNoSecretInArgs(seen: readonly KeychainCommand[]): void {
 
 describe('assertKeychainService', () => {
   it('accepts names that need no quoting and refuses the rest', () => {
-    expect(assertKeychainService('moonweaveai-dsh.v1_x')).toBe('moonweaveai-dsh.v1_x')
+    expect(assertKeychainService('moonweaveai-orsus.v1_x')).toBe('moonweaveai-orsus.v1_x')
     expect(() => assertKeychainService('has space')).toThrow(TypeError)
     expect(() => assertKeychainService('')).toThrow(TypeError)
   })
@@ -267,6 +267,6 @@ describe('runKeychainCommand', () => {
   })
 
   it('rejects when the executable cannot start', async () => {
-    await expect(runKeychainCommand({ file: 'dsh-no-such-keychain-tool', args: [] })).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(runKeychainCommand({ file: 'orsus-no-such-keychain-tool', args: [] })).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })

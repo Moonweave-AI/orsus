@@ -40,6 +40,16 @@ describe('notify decisions', () => {
     expect(kept.outcome).toBe('digest')
   })
 
+  it('drops rather than queues a capped message that has too little signal or cannot wait for the digest', async () => {
+    const rig = await createRig({ config: { hourlyInterruptions: 1, digestMinSignal: 0.8, sentCost: 0 } })
+    expect((await rig.service.notify(strong)).outcome).toBe('delivered')
+    expect(await rig.service.notify(strong)).toMatchObject({ outcome: 'dropped', reason: 'low-signal' })
+    const patient = await createRig({ config: { hourlyInterruptions: 1, sentCost: 0 } })
+    expect((await patient.service.notify(strong)).outcome).toBe('delivered')
+    const deadline = patient.clock.now().getTime() + HOUR
+    expect(await patient.service.notify({ ...strong, deadline })).toMatchObject({ outcome: 'dropped', reason: 'deadline-before-digest' })
+  })
+
   it('spends the daily budget per human and restores it the next local day', async () => {
     const rig = await createRig({ config: { dailyInterruptions: 2, sentCost: 0 } })
     expect((await rig.service.notify(strong)).outcome).toBe('delivered')

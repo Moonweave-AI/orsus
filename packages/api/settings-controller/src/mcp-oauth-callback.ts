@@ -14,7 +14,7 @@ import type {} from '@moonweaveai/orsus-client-connection'
 export const MCP_OAUTH_CALLBACK_PATH = '/api/mcp.oauth-callback'
 
 /** Same-origin broadcast channel the Connectors tab listens on. */
-export const MCP_OAUTH_CHANNEL = 'dsh-mcp-oauth'
+export const MCP_OAUTH_CHANNEL = 'orsus-mcp-oauth'
 
 const PAGE_SCRIPT = `const d=document.body.dataset;try{const c=new BroadcastChannel('${MCP_OAUTH_CHANNEL}');c.postMessage({server:d.server,ok:d.ok==='1'});c.close()}catch(e){}`
 const SCRIPT_HASH = createHash('sha256').update(PAGE_SCRIPT).digest('base64')

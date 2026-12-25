@@ -14,6 +14,7 @@ import {
   resolveDateBounds,
   resolveLimit,
 } from '../pit.ts'
+import { asRecord, numberOf, parsePayloadObject, stringOf } from '../payload.ts'
 import type {
   CnHkBar,
   CnHkBarsRequest,
@@ -24,40 +25,26 @@ import type {
   CnHkProvider,
 } from '../types.ts'
 
-const DECODER = new TextDecoder()
 const SYMBOL_PATTERN = /^[A-Za-z0-9._-]{1,24}$/u
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-}
-
-function parseJson(bytes: Uint8Array, label: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(DECODER.decode(bytes))
-    const obj = asRecord(parsed)
-    if (obj === undefined) {
-      throw new PackFinanceError(`akshare-baostock ${label} response must be a JSON object`, 'FINANCE_HTTP')
-    }
-    return obj
-  } catch (error: unknown) {
-    if (error instanceof PackFinanceError) throw error
-    throw new PackFinanceError(`akshare-baostock ${label} returned malformed JSON`, 'FINANCE_HTTP', { cause: error })
+/**
+ * Validate the symbol and choose the provider of a CN/HK request.
+ * @param request - symbol, market, and optional provider of the request.
+ * @returns the trimmed symbol and the provider: the requested one, otherwise `akshare` for `hk` and `baostock` for `cn-a`.
+ * @throws PackFinanceError `FINANCE_INPUT_INVALID` when the symbol is invalid or `baostock` is requested for `hk`.
+ */
+function resolveCnHkTarget(
+  request: Pick<CnHkBarsRequest | CnHkFinancialsRequest, 'symbol' | 'market' | 'provider'>,
+): { readonly symbol: string; readonly provider: CnHkProvider } {
+  const symbol = request.symbol.trim()
+  if (!SYMBOL_PATTERN.test(symbol)) {
+    throw new PackFinanceError(`CN/HK symbol "${request.symbol}" is invalid`, 'FINANCE_INPUT_INVALID')
   }
-}
-
-function numberOf(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value)
-    if (Number.isFinite(parsed)) return parsed
+  const provider: CnHkProvider = request.provider ?? (request.market === 'hk' ? 'akshare' : 'baostock')
+  if (request.market === 'hk' && provider === 'baostock') {
+    throw new PackFinanceError('baostock supports China A-shares only; use provider "akshare" for Hong Kong equities', 'FINANCE_INPUT_INVALID')
   }
-  return undefined
-}
-
-function stringOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+  return { symbol, provider }
 }
 
 /**
@@ -72,14 +59,7 @@ export async function queryCnHkDailyBars(
   spec: FinanceSpec,
   request: CnHkBarsRequest,
 ): Promise<CnHkBarsResult> {
-  const symbol = request.symbol.trim()
-  if (!SYMBOL_PATTERN.test(symbol)) {
-    throw new PackFinanceError(`CN/HK symbol "${request.symbol}" is invalid`, 'FINANCE_INPUT_INVALID')
-  }
-  const provider: CnHkProvider = request.provider ?? (request.market === 'hk' ? 'akshare' : 'baostock')
-  if (request.market === 'hk' && provider === 'baostock') {
-    throw new PackFinanceError('baostock supports China A-shares only; use provider "akshare" for Hong Kong equities', 'FINANCE_INPUT_INVALID')
-  }
+  const { symbol, provider } = resolveCnHkTarget(request)
   const asOf = resolveAsOf(request.asOf, spec, 'cn_hk_daily_bars')
   const bounds = resolveDateBounds(asOf, request.startDate, request.endDate, 'cn_hk_daily_bars')
   const limit = resolveLimit(request.limit, spec)
@@ -97,7 +77,7 @@ export async function queryCnHkDailyBars(
     url: url.href,
     signal: request.signal,
   })
-  const payload = parseJson(response.body, 'bars')
+  const payload = parsePayloadObject(response.body, 'akshare-baostock bars')
   const rawBars = Array.isArray(payload['bars'])
     ? payload['bars']
     : Array.isArray(payload['rows']) ? payload['rows'] : []
@@ -169,14 +149,7 @@ export async function queryCnHkFinancialReports(
   spec: FinanceSpec,
   request: CnHkFinancialsRequest,
 ): Promise<CnHkFinancialsResult> {
-  const symbol = request.symbol.trim()
-  if (!SYMBOL_PATTERN.test(symbol)) {
-    throw new PackFinanceError(`CN/HK symbol "${request.symbol}" is invalid`, 'FINANCE_INPUT_INVALID')
-  }
-  const provider: CnHkProvider = request.provider ?? (request.market === 'hk' ? 'akshare' : 'baostock')
-  if (request.market === 'hk' && provider === 'baostock') {
-    throw new PackFinanceError('baostock supports China A-shares only; use provider "akshare" for Hong Kong equities', 'FINANCE_INPUT_INVALID')
-  }
+  const { symbol, provider } = resolveCnHkTarget(request)
   const asOf = resolveAsOf(request.asOf, spec, 'cn_hk_financial_reports')
   const limit = resolveLimit(request.limit, spec)
 
@@ -190,7 +163,7 @@ export async function queryCnHkFinancialReports(
     url: url.href,
     signal: request.signal,
   })
-  const payload = parseJson(response.body, 'financials')
+  const payload = parsePayloadObject(response.body, 'akshare-baostock financials')
   const rawRecords = Array.isArray(payload['records'])
     ? payload['records']
     : Array.isArray(payload['rows']) ? payload['rows'] : []

@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-experimental-automations/errors
  */
 
-import type { AutomationId } from './types.ts'
+import type { AutomationId, ExternalAction } from './types.ts'
 
 /** Base of every failure the automation service raises. Switch on `code`. */
 export abstract class AutomationError extends Error {
@@ -89,6 +89,19 @@ export class AutomationNoExecutor extends AutomationError {
   /** @param actionKind - the external action kind without an executor. */
   constructor(readonly actionKind: string) {
     super(`No executor is registered for '${actionKind}' actions.`)
+  }
+}
+
+/** An external executor's required service is unavailable. The action was not sent. */
+export class AutomationServiceUnavailable extends AutomationError {
+  readonly code = 'service-unavailable'
+
+  /**
+   * @param actionKind - the action that needs the service.
+   * @param service - the missing Cordis service key.
+   */
+  constructor(readonly actionKind: ExternalAction['kind'], readonly service: string) {
+    super(`ctx.${service} is not available for '${actionKind}' actions.`)
   }
 }
 

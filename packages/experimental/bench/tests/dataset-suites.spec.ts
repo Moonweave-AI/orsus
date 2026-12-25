@@ -20,7 +20,7 @@ afterEach(async () => {
 })
 
 async function datasetWith(file: string, text: string): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-bench-dataset-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-bench-dataset-'))
   created.push(directory)
   await writeFile(join(directory, file), text)
   return directory

@@ -25,7 +25,7 @@ let stubDir = ''
 let stubPython = ''
 
 beforeAll(() => {
-  stubDir = mkdtempSync(join(tmpdir(), 'dsh-boot-write-py-'))
+  stubDir = mkdtempSync(join(tmpdir(), 'orsus-boot-write-py-'))
   stubPython = join(stubDir, 'python3.12')
   writeFileSync(stubPython, '#!/bin/sh\necho "cpython 3 12 0"\n', { mode: 0o755 })
 })

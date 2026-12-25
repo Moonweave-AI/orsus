@@ -1,5 +1,5 @@
-- textbox "Describe what you want to build, / commands, @ files or sessions":
+- textbox "Describe your goal or pick a task…":
   - paragraph: Draft
 - button "Cancel activity"
 - button "Insert result"
-- button "Send message"
+- button "Send"

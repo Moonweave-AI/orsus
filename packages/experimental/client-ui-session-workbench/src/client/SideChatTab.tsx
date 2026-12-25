@@ -1,12 +1,14 @@
 /**
  * Parallel Side Question tab (`kind: 'side-chat'`, `multiple: true`, `keepMounted: true`).
- * Spawns and retains a real parallel DSH Session in the same workspace, renders its embedded
+ * Opens one real parallel Session per tab in the same workspace, renders its embedded
  * Conversation via `<SessionProvider>`, and offers one-click promotion to the main view.
  * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/SideChatTab
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink, MessageSquarePlus } from 'lucide-react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { ExternalLink, MessageSquare, SendHorizontal, Square } from 'lucide-react'
+import { Button, ErrorState, IconButton, isComposingKey, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
 import type { ConversationViewsProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {
@@ -22,10 +24,17 @@ import css from './Workbench.module.css'
 
 /** Services injected into {@link SideChatTab}. */
 export interface SideChatInjected {
-  /** Create and retain a parallel Session in the parent Session's workspace. */
-  readonly openParallelSession: (parentSessionId: SessionId, signal: AbortSignal) => Promise<SessionReference>
+  /**
+   * Open the tab's parallel Session in the parent Session's workspace. The first call creates it; later calls for the
+   * same tab return the same reference, which the owner releases when the tab closes. A failed creation can be retried.
+   */
+  readonly openParallelSession: (parentSessionId: SessionId, tabSignal: AbortSignal) => Promise<SessionReference>
   /** Promote the parallel Session into the primary Conversation view. */
   readonly openInMainView: (childSessionId: SessionId) => void
+  /** Text of the latest message sent in the parallel Session; undefined when its window is not loaded. */
+  readonly latestQuestion: (childSessionId: SessionId) => ObservableSnapshot<string | undefined> | undefined
+  /** Put text into the composer of the parent Session without sending it. */
+  readonly moveToMain: (parentSessionId: SessionId, text: string) => void
 }
 
 /** Full props received by {@link SideChatTab}. */
@@ -35,10 +44,25 @@ export type SideChatTabProps =
   & PropsLocale<typeof NS>
   & InjectFace<SideChatInjected>
 
+/** Values the tab passes to its embedded Conversation. */
+export interface SideChatConversationOwnerProps {
+  /** Move the latest question to the parent Session's composer; undefined before the first question. */
+  readonly move: (() => void) | undefined
+}
+
+/** Services injected into {@link SideChatConversationPanel}. */
+export interface SideChatConversationInjected {
+  /** Stop the running turn of the parallel Session. */
+  readonly stop: () => void
+}
+
 /** Full props received by {@link SideChatConversationPanel}. */
 export type SideChatConversationPanelProps =
   & PropsRuntime<'workbench.sidechat.conversation'>
+  & PropsRenderSlots<'conversation.side.permission'>
   & PropsRenderFactories
+  & PropsLocale<typeof NS>
+  & InjectFace<SideChatConversationInjected>
 
 /**
  * Fixed chat view slot used inside the embedded Side Question Conversation.
@@ -52,99 +76,116 @@ export function FixedSideChatView(props: ConversationViewsProps): ReactNode {
 /**
  * Render the embedded Conversation content for the parallel Side Question Session.
  * @param props - Session-scoped slot props inside `<SessionProvider>`.
- * @returns embedded Conversation transcript and composer.
+ * @returns embedded Conversation transcript over a one-line question field.
  */
 export function SideChatConversationPanel(props: SideChatConversationPanelProps): ReactNode {
-  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot } = props
+  const { sessionId, useSession, useSessions, useInput, inputActions, renderFactorySlot, renderSlot, move, stop, t } = props
   const session = useSession(value => value)
-  const conversation = useConversation(value => value)
   const summaryBlank = useSessions(state => state.byId[sessionId]?.blank)
-  const active = conversation.activeTargets.size > 0
-    || (!session.blank && !session.awaitingFirstTurn)
-    || session.running
-  const shellPhase = active ? 'active' : session.promptAttempted ? 'engaging' : 'blank'
-  const settling = shellPhase === 'blank' && session.openState === 'loading' && summaryBlank !== true
-  const hero = shellPhase === 'blank' && (session.openState === 'open' || summaryBlank === true)
-  const phase = settling ? 'settling' : hero ? 'hero' : 'active'
+  // A side question has no landing page: an unused Session shows the empty transcript over the docked composer.
+  const settling = session.blank && !session.promptAttempted && session.openState === 'loading' && summaryBlank !== true
+  const phase = settling ? 'settling' : 'active'
+  const draft = useInput(state => state.draft)
+  const busy = useInput(state => state.phase === 'adjudicating' || state.phase === 'submitting')
+  const empty = draft.trim() === ''
+  const stops = session.running && empty
 
-  return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero }, {
+  const composerFallback = (
+    <>
+      {move !== undefined && (
+        <Button size="xs" className={css.sideChatMove} onClick={move} data-workbench-sidechat-move="">{t('sideChat.move')}</Button>
+      )}
+      <div className={css.sideChatFoot}>
+        <div className={css.sideChatField}>
+          <input
+            value={draft}
+            readOnly={busy}
+            placeholder={t('sideChat.placeholder')}
+            aria-label={t('tab.sideChat')}
+            onChange={(event) => { inputActions.setDraft(event.target.value) }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || isComposingKey(event)) return
+              event.preventDefault()
+              if (!empty && !busy) inputActions.submit()
+            }}
+          />
+          {renderSlot('conversation.side.permission', { locked: busy })}
+          {stops
+            ? <IconButton icon={Square} label={t('sideChat.stop')} size="xs" onClick={stop} />
+            : <IconButton icon={SendHorizontal} label={t('sideChat.send')} size="xs" disabled={empty || busy}
+              onClick={() => { inputActions.submit() }} />}
+        </div>
+      </div>
+    </>
+  )
+
+  return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero: false, composerFallback }, {
     slots: { views: FixedSideChatView },
   })
 }
 
 /**
- * Render a parallel DSH Session inside a right-sidebar Side Question tab.
+ * Render a parallel Orsus Session inside a right-sidebar Side Question tab.
  * @param props - parent Session scope, tab metadata, and parallel-session lifecycle callbacks.
- * @returns header with Open-in-main-view action and embedded Conversation body.
+ * @returns context line and embedded Conversation.
  */
 export function SideChatTab(props: SideChatTabProps): ReactNode {
-  const { sessionId, SessionProvider, renderSlot, openParallelSession, openInMainView, t } = props
+  const { sessionId, useTabInfo, SessionProvider, renderSlot, openParallelSession, openInMainView, latestQuestion, moveToMain, t } = props
+  const { signal } = useTabInfo().tab
   const [reference, setReference] = useState<SessionReference | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    const controller = new AbortController()
-    let activeRef: SessionReference | undefined
+    let current = true
     setFailed(false)
-    void openParallelSession(sessionId, controller.signal)
-      .then((ref) => {
-        if (controller.signal.aborted) {
-          ref.release()
-          return
-        }
-        activeRef = ref
-        setReference(ref)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
-      })
+    void openParallelSession(sessionId, signal).then(
+      (opened) => { if (current) setReference(opened) },
+      () => { if (current) setFailed(true) },
+    )
     return () => {
-      controller.abort()
-      activeRef?.release()
+      current = false
       setReference(null)
     }
-  }, [sessionId, openParallelSession, attempt])
+  }, [sessionId, openParallelSession, signal, attempt])
+
+  const childId = reference?.sessionId
+  const subscribe = useCallback((listener: () => void) =>
+    (childId === undefined ? undefined : latestQuestion(childId)?.subscribe(listener)) ?? (() => undefined), [childId, latestQuestion])
+  const question = useSyncExternalStore(subscribe, () => childId === undefined ? undefined : latestQuestion(childId)?.getSnapshot())
 
   return (
     <div className={css.tabShell} data-workbench-sidechat="">
-      <div className={css.toolbar}>
-        <div className={css.toolbarGroup}>
-          <MessageSquarePlus size={14} aria-hidden="true" />
-          <span className={css.launcherTitle}>{t('sideChat.title')}</span>
-        </div>
+      <div className={css.sideChatContext}>
+        <p>{t('sideChat.context')}</p>
         {reference !== null && (
-          <button
-            type="button"
-            className={css.toolbarBtn}
+          <Button
+            size="xs"
+            className={css.promote}
+            title={t('sideChat.openMain')}
+            aria-label={t('sideChat.openMain')}
+            icon={<ExternalLink size={14} aria-hidden="true" />}
             onClick={() => { openInMainView(reference.sessionId) }}
             data-workbench-sidechat-promote=""
-          >
-            <ExternalLink size={12} aria-hidden="true" />
-            <span>{t('sideChat.openMain')}</span>
-          </button>
+          />
         )}
       </div>
 
       <div className={css.sideChatBody}>
         {failed
           ? (
-            <div className={css.emptyState}>
-              <span>{t('sideChat.error')}</span>
-              <button
-                type="button"
-                className={css.toolbarBtn}
-                onClick={() => { setAttempt(count => count + 1) }}
-              >
-                {t('sideChat.retry')}
-              </button>
-            </div>
+            <ErrorState
+              compact illustration="messages" title={t('sideChat.errorTitle')} desc={t('sideChat.error')}
+              retryLabel={t('sideChat.retry')} onRetry={() => { setAttempt(count => count + 1) }}
+            />
           )
           : reference === null
-            ? <div className={css.emptyState}>{t('sideChat.creating')}</div>
+            ? <SkeletonRows label={t('sideChat.creating')} />
             : (
               <SessionProvider session={reference}>
-                {renderSlot('workbench.sidechat.conversation', {})}
+                {renderSlot('workbench.sidechat.conversation', {
+                  move: question === undefined ? undefined : () => { moveToMain(sessionId, question) },
+                })}
               </SessionProvider>
             )}
       </div>
@@ -159,5 +200,5 @@ export function SideChatTab(props: SideChatTabProps): ReactNode {
  */
 export function SideChatTitle(props: PropsRuntime<'sidebar.right.pane.tab.title'> & PropsLocale<typeof NS>): ReactNode {
   const { t } = props
-  return <><MessageSquarePlus size={14} aria-hidden="true" /><span>{t('tab.sideChat')}</span></>
+  return <><MessageSquare size={16} aria-hidden="true" /><span>{t('tab.sideChat')}</span></>
 }

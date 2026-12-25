@@ -5,9 +5,9 @@ import { ComputerUseProviderName } from '../src/brand.ts'
 
 const MCP = ComputerUseProviderName('cua-driver-mcp')
 const NATIVE = ComputerUseProviderName('cua-driver-native')
-const HOST_MACOS = ComputerUseProviderName('dsh-cua')
-const ISOLATED_ENV = ComputerUseProviderName('dsh-computer-use-env')
-const HOST_FALLBACK = ComputerUseProviderName('dsh-host-fallback')
+const HOST_MACOS = ComputerUseProviderName('orsus-cua')
+const ISOLATED_ENV = ComputerUseProviderName('orsus-computer-use-env')
+const HOST_FALLBACK = ComputerUseProviderName('orsus-host-fallback')
 
 describe('computer-use provider registration', () => {
   it('rejects a second provider and permits registration after disposal', async () => {
@@ -133,8 +133,8 @@ describe('computer-use provider registration', () => {
     const ctx = new Context()
     try {
       await ctx.plugin(ComputerUseRegistry)
-      const winHost = ComputerUseProviderName('dsh-cua-windows')
-      const linuxHost = ComputerUseProviderName('dsh-cua-linux')
+      const winHost = ComputerUseProviderName('orsus-cua-windows')
+      const linuxHost = ComputerUseProviderName('orsus-cua-linux')
       const disposeContainer = ctx.computerUse.register(ISOLATED_ENV, { scope: 'isolated', priority: 5 })
       const disposeWin = ctx.computerUse.register(winHost, { scope: 'host', priority: 10 })
       const disposeLinux = ctx.computerUse.register(linuxHost, { scope: 'host', priority: 20 })

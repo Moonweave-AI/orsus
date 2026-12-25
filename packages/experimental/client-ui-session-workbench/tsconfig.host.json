@@ -9,11 +9,14 @@
     "src/index.ts",
     "src/paths.ts",
     "src/types.ts",
+    "src/config.ts",
     "src/cwd.ts",
     "src/environment.ts",
     "src/files.ts",
     "src/git.ts",
-    "src/proxy.ts"
+    "src/proxy.ts",
+    "src/snapshots.ts",
+    "src/worktree.ts"
   ],
   "references": [
     { "path": "../../session/session-projection" },
@@ -23,6 +26,9 @@
     { "path": "../../client/connection/tsconfig.host.json" },
     { "path": "../../core/agent" },
     { "path": "../environment" },
+    { "path": "../worktree" },
+    { "path": "../../session/working-directory" },
+    { "path": "../../api/session-controller/tsconfig.host.json" },
     { "path": "../../ssh/remote-helper" },
     { "path": "../../core/session" },
     { "path": "../../sandbox/sandbox-policy" },

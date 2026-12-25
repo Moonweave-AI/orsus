@@ -8,7 +8,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
 import { ResidentId, SKILL_PLUGIN_ID, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
@@ -24,8 +23,9 @@ import {
 } from './plugins.ts'
 import {
   PERSON_KIND, SKILL_KIND, bump, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, revOf,
-  withInFlightPerson, type PeopleDomain, type PeopleEnv,
+  withInFlightPerson, approverPrincipalFor, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
+import { resolveExtensionHomeDir, writeSkillFileAtomic } from '@moonweaveai/orsus-plugin-manager/extension-source'
 
 /** The registry provider label and source of workspace skills. */
 const PROVIDER = 'workspace-people'
@@ -394,15 +394,7 @@ export interface SkillRegistrarHandle {
  * @returns resolved absolute home directory path.
  */
 export function resolveOrsusHomeDir(configured?: string): string {
-  const explicit = configured?.trim() || process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
-  if (explicit !== undefined && explicit !== '') {
-    if (explicit === '~') return homedir()
-    if (explicit.startsWith('~/') || explicit.startsWith('~\\')) return resolve(join(homedir(), explicit.slice(2)))
-    return resolve(explicit)
-  }
-  const primary = join(homedir(), '.orsus')
-  const legacy = join(homedir(), '.dsh')
-  return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
+  return resolveExtensionHomeDir(configured)
 }
 
 /**
@@ -741,25 +733,6 @@ export function parseCanonicalSkillFile(filePath: string): CanonicalSkillDiskRec
 }
 
 /**
- * Atomically replace `filePath` via a sibling temporary file and rename, removing the temp file on error.
- * @param filePath - destination file path whose parent directory exists.
- * @param content - UTF-8 file contents to persist.
- * @returns resolves once `rename` commits the new file.
- */
-export async function writeFileAtomic(filePath: string, content: string): Promise<void> {
-  const tmpPath = join(dirname(filePath), `.skill-tmp-${randomUUID()}.md`)
-  try {
-    await writeFile(tmpPath, content, 'utf8')
-    await rename(tmpPath, filePath)
-  } catch (error: unknown) {
-    await rm(tmpPath, { force: true }).catch((_rmErr: unknown) => {
-      // Preserve the primary write/rename error while best-effort cleaning the unpublished temp file.
-    })
-    throw error
-  }
-}
-
-/**
  * Write a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` file to disk atomically via temp file + rename.
  * @param input - canonical skill attributes and body.
  * @param orsusHome - optional explicit home directory override.
@@ -775,7 +748,7 @@ export async function writeCanonicalSkillFile(
   const dir = canonicalSkillDir(input.slug, orsusHome)
   const path = join(dir, 'SKILL.md')
   await mkdir(dir, { recursive: true })
-  await writeFileAtomic(path, markdown)
+  await writeSkillFileAtomic(path, markdown)
   onCommitted?.()
   return { path, digest, markdown }
 }
@@ -819,7 +792,7 @@ export async function rollbackWrittenSkillFile(
     if (currentHash !== expectedWrittenHash) return
   }
   if (priorSkillText !== undefined) {
-    await writeFileAtomic(skillFile, priorSkillText)
+    await writeSkillFileAtomic(skillFile, priorSkillText)
     return
   }
   await rm(skillFile, { force: true })
@@ -970,14 +943,6 @@ function need(domain: PeopleDomain, actor: WorkspaceActor, id: string): SkillRec
   return row
 }
 
-function approverIdFor(env: PeopleEnv, actor: WorkspaceActor): string | undefined {
-  if (actor.kind === 'human') return actor.id
-  const members = env.ctx.spaceRegistry.listMembers(actor.spaceId).filter(member => member.status === 'active')
-  const owner = members.find(member => member.role === 'owner')
-  if (owner !== undefined) return owner.principalId
-  return members.find(member => member.role === 'admin')?.principalId
-}
-
 /**
  * Synchronize one skill assignment or unassignment onto a target Resident's charter (`charter.capabilities.skills`),
  * ensuring `@moonweaveai/orsus-tool-skill` is enabled when assigning.
@@ -999,7 +964,7 @@ export async function syncSkillToResidentCharter(
 ): Promise<boolean> {
   const { ctx, domain, inFlightPersons } = env
   if (typeof ctx.residents.amendCharter !== 'function') return false
-  const approverId = approverIdFor(env, actor)
+  const approverId = approverPrincipalFor(env, actor)
   if (approverId === undefined) return false
   let amended = false
   await withInFlightPerson(inFlightPersons, actor.spaceId, agentId, async () => {

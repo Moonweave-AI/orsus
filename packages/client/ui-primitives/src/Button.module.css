@@ -1,8 +1,7 @@
-/* v4 Button: heights sm 28 / md 32 / lg 40 follow density (--dsw-control-h-*). Primary = ink with an inner top highlight,
- * secondary = raised white + ring + sh-xs, ghost = overlay. Press dips 0.5px; focus = 1px accent ring + 3px halo.
- * Each variant sets --dsw-btn-sh (its resting shadow) so the focus ring can stack on top without losing it. */
+/* Pill buttons. Heights xs 24 / sm 28 / md 32 / lg 36 follow density (--dsw-control-h-*). Primary is the flat accent,
+ * secondary a quiet neutral fill, ghost has a fill on hover only, danger is quiet red text.
+ * No variant draws an edge: the fill alone gives the shape. */
 .button {
-  --dsw-btn-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
   box-sizing: border-box;
   position: relative;
   display: inline-flex;
@@ -11,14 +10,13 @@
   justify-content: center;
   gap: 6px;
   border: 0;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-control);
   cursor: pointer;
   font: var(--dsw-type-label);
   letter-spacing: 0;
   white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   background: transparent;
-  box-shadow: var(--dsw-btn-sh);
   padding: 0 12px;
   text-decoration: none;
   user-select: none;
@@ -26,7 +24,6 @@
   transition:
     background-color var(--dsw-dur-color) var(--dsw-ease-standard),
     color var(--dsw-dur-color) var(--dsw-ease-standard),
-    box-shadow var(--dsw-dur-color) var(--dsw-ease-standard),
     transform var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
@@ -37,33 +34,24 @@
 
 .button:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  color: var(--dsw-text-disabled);
 }
 
+.button:disabled:is(.primary, .accent, .secondary, .outline, .danger-solid, .toolbar) {
+  background: var(--dsw-state-hover);
+}
+
+/* A busy button keeps its own colors: it is working, not unavailable. */
+.button[aria-busy='true']:is(.primary, .accent) { background: var(--dsw-accent); color: var(--dsw-accent-fg); }
+
 .md {
-  height: var(--dsw-control-h-md, 32px);
+  height: var(--dsw-control-h-md);
 }
 
 .lg {
-  height: var(--dsw-control-h-lg, 36px);
+  height: var(--dsw-control-h-lg);
   padding-inline: 16px;
-  gap: 8px;
-  font-size: 14px;
-}
-
-.accent {
-  box-shadow: none;
-  color: var(--dsw-accent-fg);
-  background: var(--dsw-accent);
-}
-
-.accent:hover:not(:disabled) {
-  background: var(--dsw-accent-hover);
-}
-
-.accent:active:not(:disabled) {
-  background: var(--dsw-accent-hover);
-  transform: scale(var(--dsw-press-scale, 0.97));
+  font-size: var(--dsw-font-size-14);
 }
 
 .hold {
@@ -87,15 +75,15 @@
 }
 
 .xs {
-  height: var(--dsw-control-h-xs, 24px);
-  padding: 0 var(--dsw-space-2, 8px);
-  gap: var(--dsw-space-1, 4px);
-  font-size: var(--dsw-font-size-12, 12px);
-  line-height: var(--dsw-leading-12, 16px);
-  font-weight: var(--dsw-font-weight-medium, 500);
-  border-radius: var(--dsw-radius-6);
+  height: var(--dsw-control-h-xs);
+  padding: 0 var(--dsw-space-2);
+  gap: var(--dsw-space-1);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  font-weight: var(--dsw-font-weight-medium);
 }
 
+/* Icons are 16px, and 14px in the smallest size. */
 .xs .icon,
 .xs .icon svg {
   width: 14px;
@@ -103,49 +91,48 @@
 }
 
 .sm {
-  height: var(--dsw-control-h-sm, 28px);
+  height: var(--dsw-control-h-sm);
   padding: 0 10px;
   gap: 6px;
-  font-size: var(--dsw-font-size-13, 13px);
-  line-height: var(--dsw-leading-13, 20px);
-  font-weight: var(--dsw-font-weight-medium, 500);
-  border-radius: var(--dsw-radius-6);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  font-weight: var(--dsw-font-weight-medium);
 }
 
-/* Primary (v7 accent). */
-.primary {
-  box-shadow: none;
+/* Primary: the flat accent. `accent` is the same look under its older name. */
+.primary,
+.accent {
   background: var(--dsw-accent);
   color: var(--dsw-accent-fg);
 }
 
-.primary:hover:not(:disabled) {
+.primary:hover:not(:disabled),
+.accent:hover:not(:disabled) {
   background: var(--dsw-accent-hover);
 }
 
-.primary:active:not(:disabled) {
+.primary:active:not(:disabled),
+.accent:active:not(:disabled) {
   background: var(--dsw-accent-hover);
-  transform: scale(var(--dsw-press-scale, 0.97));
+  transform: scale(var(--dsw-press-scale));
 }
 
-/* Secondary (v7 raised surface + crisp 1px inset border). */
+/* Secondary: a quiet neutral fill. */
 .secondary,
 .outline {
-  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-border-default);
-  background: var(--dsw-bg-raised);
+  background: var(--dsw-control-fill);
   color: var(--dsw-text-1);
 }
 
 .secondary:hover:not(:disabled),
 .outline:hover:not(:disabled) {
-  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-border-strong);
-  background: var(--dsw-state-hover);
+  background: var(--dsw-control-fill-hover);
 }
 
 .secondary:active:not(:disabled),
 .outline:active:not(:disabled) {
-  background: var(--dsw-state-selected);
-  transform: scale(var(--dsw-press-scale, 0.97));
+  background: var(--dsw-control-fill-pressed);
+  transform: scale(var(--dsw-press-scale));
 }
 
 .ghost {
@@ -159,12 +146,12 @@
 
 .ghost:active:not(:disabled) {
   background: var(--dsw-state-selected);
-  transform: scale(var(--dsw-press-scale, 0.97));
+  transform: scale(var(--dsw-press-scale));
 }
 
 .toolbar {
   background: var(--dsw-alias-button-tool-bar-fill);
-  color: #ffffff;
+  color: var(--dsw-accent-fg);
 }
 
 .toolbar:hover:not(:disabled) {
@@ -172,54 +159,51 @@
 }
 
 .kbd {
+  box-sizing: border-box;
   display: inline-grid;
   place-items: center;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border-radius: var(--dsw-radius-4, 4px);
-  font-size: 11px;
-  font-weight: var(--dsw-font-weight-medium, 500);
+  border-radius: var(--dsw-radius-4);
+  font-size: var(--dsw-font-size-11);
+  font-weight: var(--dsw-font-weight-medium);
   line-height: 1;
   color: var(--dsw-text-3);
-  background: var(--dsw-state-hover);
-  box-shadow: inset 0 0 0 1px var(--dsw-border-subtle);
+  background: var(--dsw-control-fill);
 }
 
 .primary .kbd,
 .accent .kbd {
-  background: color-mix(in srgb, black 22%, transparent);
+  background: color-mix(in srgb, var(--dsw-accent-fg) 18%, transparent);
   color: var(--dsw-accent-fg);
   box-shadow: none;
 }
 
-/* Solid danger confirm: only ConfirmDialog places it. Danger text is the quiet danger-zone action. */
-.danger {
-  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-danger-border);
-  background: var(--dsw-danger-bg);
-  color: var(--dsw-danger-fg);
+/* An unavailable button has no accent fill, so its shortcut takes the label color. */
+.button:disabled:not([aria-busy='true']) .kbd {
+  background: var(--dsw-control-fill);
+  color: inherit;
 }
 
-.danger:hover:not(:disabled) {
-  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-danger-fg);
-}
-
-.danger-solid {
-  --dsw-btn-sh: var(--dsw-elevation-xs);
-  background: var(--dsw-alias-state-error-secondary);
-  color: #ffffff;
-}
-
-.danger-solid:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-state-error-secondary) 88%, black);
-}
-
+/* Quiet destructive action. The solid form is only for the confirming button of a destructive dialog. */
+.danger,
 .danger-text {
   color: var(--dsw-danger-fg);
 }
 
+.danger:hover:not(:disabled),
 .danger-text:hover:not(:disabled) {
   background: var(--dsw-danger-bg);
+}
+
+.danger-solid {
+  background: var(--dsw-danger-solid);
+  color: var(--dsw-danger-solid-fg);
+}
+
+.danger-solid:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-danger-solid) 88%, var(--dsw-gray-1000));
 }
 
 .icon {
@@ -259,7 +243,6 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  corner-shape: round;
   border: 1.5px solid currentcolor;
   border-right-color: transparent;
   animation: dsw-btn-spin 0.7s linear infinite;

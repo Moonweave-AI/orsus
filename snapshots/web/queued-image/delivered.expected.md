@@ -1,52 +1,54 @@
-- banner:
-  - navigation "Session hierarchy": Reply with a one-sentence description
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Reply with a one-sentence description
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- navigation "Turn navigation":
-  - button "Jump to turn 1"
-  - button "Jump to turn 2"
-  - button "Jump to turn 3"
-- text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
-- button "Copy"
-- status: Stopped
-- button "Stopped" [disabled]
-- paragraph: partial
-- text: Stopped
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- button "queued.png, click to view original":
-  - img "queued.png"
-- text: Compare with this screenshot {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}"
-- paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}} Continue with the queued comparison {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}"
-- paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "3 turns 3 steps · {{throughput}} tok/s": 3 turns 3 steps{{throughput}} tok/s
-- button "15.7K tok · Cache hit 99%": 15.7K tokCache hit 99%
-- button "6% of context used": 6%
+  - navigation "Turn navigation":
+    - button "Jump to turn 1"
+    - button "Jump to turn 2"
+    - button "Jump to turn 3"
+  - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - paragraph: partial
+  - status:
+    - strong: You stopped the agent at {{duration}}
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "queued.png, click to view original":
+    - img "queued.png"
+  - text: Compare with this screenshot {{clock}}
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Think"
+  - paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}} Continue with the queued comparison {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Think"
+  - paragraph: Event sourcing is a pattern where all changes to an application's state are stored as an immutable, append-only sequence of events, rather than persisting only the current state, enabling full auditability, temporal queries, and event-driven architectures.
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "3 turns 3 steps · {{throughput}} tok/s": 3 turns 3 steps{{throughput}} tok/s
+  - button "15.7K tok · Cache hit 99%": 15.7K tokCache hit 99%
+  - button "6% of context used": 6%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

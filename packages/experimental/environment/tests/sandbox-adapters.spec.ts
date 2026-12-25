@@ -149,3 +149,58 @@ describe('Layer 4 SandboxRuntimeAdapter', () => {
     expect(registry.list()).toHaveLength(0)
   })
 })
+
+describe('command-line adapter failures', () => {
+  const scripted = (): { runner: AdapterCommandRunner; fail: (stderr: string) => void; calls: (readonly string[])[] } => {
+    let failure: { exitCode: number; stdout: string; stderr: string } | undefined
+    const calls: (readonly string[])[] = []
+    return {
+      calls,
+      fail: (stderr) => { failure = { exitCode: 3, stdout: '', stderr } },
+      runner: async (_command, args) => {
+        calls.push(args)
+        return failure ?? { exitCode: 0, stdout: 'ok\n', stderr: '' }
+      },
+    }
+  }
+
+  it.each([
+    ['Remote SSH Docker command failed (ssh://build-box)', 'Remote SSH Docker', (runner: AdapterCommandRunner) =>
+      new RemoteSshDockerSandboxAdapter({ sshDockerHost: 'ssh://build-box', runner })],
+    ['Kubernetes Pod adapter command failed', 'Kubernetes', (runner: AdapterCommandRunner) =>
+      new KubernetesPodSandboxAdapter({ kubeContext: 'staging', runner })],
+    ['MicroVM (kata) command failed', 'MicroVM', (runner: AdapterCommandRunner) =>
+      new MicroVmSandboxAdapter({ hypervisor: 'kata', binary: 'vmctl', runner })],
+  ])('reports "%s" with the command error and names unknown environments', async (prefix, runtime, make) => {
+    const { runner, fail, calls } = scripted()
+    const adapter = make(runner)
+    const { record } = await adapter.createEnv({ owner: OWNER })
+    await adapter.startEnv(record.id)
+    expect((await adapter.executeAction(record.id, { kind: 'shell', script: 'id' })).ok).toBe(true)
+    expect(calls.at(-1)).toContain(record.providerInstanceId)
+    expect((await adapter.getEnvStats(record.id)).running).toBe(true)
+
+    fail('daemon unreachable\n')
+    await expect(adapter.getEnvStats(record.id)).rejects.toMatchObject({
+      message: `${prefix}: daemon unreachable`, code: 'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+    })
+    fail('  ')
+    await expect(adapter.startEnv(record.id)).rejects.toThrow(`${prefix}: exit 3`)
+
+    await expect(adapter.startEnv(EnvironmentId('missing'))).rejects.toMatchObject({
+      message: `${runtime} environment 'missing' not found.`, code: 'ENVIRONMENT_NOT_FOUND',
+    })
+  })
+
+  it.each([
+    ['remote-ssh-docker', (runner: AdapterCommandRunner) =>
+      new RemoteSshDockerSandboxAdapter({ sshDockerHost: 'ssh://build-box', runner })],
+    ['micro-vm', (runner: AdapterCommandRunner) =>
+      new MicroVmSandboxAdapter({ hypervisor: 'kata', binary: 'vmctl', runner })],
+  ])('leaves a %s environment stopped when autoStart is off', async (_kind, make) => {
+    const { runner, calls } = scripted()
+    const { record } = await make(runner).createEnv({ owner: OWNER, autoStart: false })
+    expect(record.state).toBe('stopped')
+    expect(calls.map(args => args[0])).toEqual(['create'])
+  })
+})

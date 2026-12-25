@@ -12,8 +12,9 @@ import type { ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import type {} from '@moonweaveai/orsus-experimental-resident'
 import { pluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-tools'
-import { resolveMemoryCaller } from './caller.ts'
+import { resolveConversationCaller } from './caller.ts'
 import { ConversationMemory } from './conversation.ts'
+import { MemoryToolError } from './errors.ts'
 import { assertConsistentLimits } from './limits.ts'
 import { createCallSources, createMemoryTools } from './tools.ts'
 
@@ -81,7 +82,9 @@ export const Config: z<ConfigInput, Config> = z.object({
 
 /**
  * Register the four memory tools for model and PTC callers across both Work Sessions and Residents, and attach
- * every-turn memory (turn publication and per-prompt recall) to ordinary top-level Work Sessions.
+ * every-turn memory to ordinary top-level Work Sessions, including those externally bound to a resident.
+ * Requested retention without provider support logs `MEMORY_TOOL_RETENTION_UNAVAILABLE` at activation and
+ * leaves recall and explicit memory tools available.
  * @param ctx - tool registry and memory service (with optional `residentMemory`, `autonomy`, and `taint`).
  * @param config - validated limits.
  * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when `defaultRecallLimit` exceeds `maxRecallLimit` or `defaultTokenBudget`
@@ -89,16 +92,24 @@ export const Config: z<ConfigInput, Config> = z.object({
  */
 export function apply(ctx: Context, config: Config): void {
   assertConsistentLimits(config)
+  const memory = ctx.memory
+  const retainTurn = config.retainConversationTurns ? memory.retainConversationTurn?.bind(memory) : undefined
+  if (config.retainConversationTurns && retainTurn === undefined) {
+    ctx.logger.warn('Conversation memory retention is disabled.', new MemoryToolError(
+      'Mount a memory provider that implements retainConversationTurn, or set retainConversationTurns to false.',
+      'MEMORY_TOOL_RETENTION_UNAVAILABLE',
+    ))
+  }
   const sources = createCallSources()
   ctx.on('session/event', (session, event) => { sources.observe(session, event) })
   const conversation = new ConversationMemory({
-    retain: config.retainConversationTurns,
+    retainTurn,
     recall: config.recallIntoPrompt,
     recallLimit: config.defaultRecallLimit,
     recallTokenBudget: config.defaultTokenBudget,
   }, {
     memory: () => ctx.memory,
-    resolveCaller: session => resolveMemoryCaller(ctx, ctx.get('residentMemory'), session),
+    resolveCaller: session => resolveConversationCaller(ctx, ctx.get('residentMemory'), session),
     warn: (message, error) => { ctx.logger.warn(message, error) },
   })
   ctx.on('session/event', (session, event) => { conversation.observe(session, event) })

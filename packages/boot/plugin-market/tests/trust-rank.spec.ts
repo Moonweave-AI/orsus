@@ -135,16 +135,16 @@ it('binds publisher signatures to the install source and git digest and rejects 
 
 it('ranks plugins by charter terms and names the agents and terms behind each score', async () => {
   const market = await mount([
-    plugin('dsh-github', { keywords: [], title: 'GitHub issues', description: 'Triage pull requests' }),
-    plugin('dsh-weather', { description: 'Forecast for travel' }),
-    plugin('dsh-notes', { metadata: { keywords: ['meeting', 'notes'] } }),
+    plugin('orsus-github', { keywords: [], title: 'GitHub issues', description: 'Triage pull requests' }),
+    plugin('orsus-weather', { description: 'Forecast for travel' }),
+    plugin('orsus-notes', { metadata: { keywords: ['meeting', 'notes'] } }),
   ])
   const ranking = await market.rank(URL_A, [
     { agentId: 'a1', text: 'Triage every pull request and file GitHub issues.' },
     { agentId: 'a2', text: 'Write up meeting notes.' },
     { agentId: 'a3', text: 'Say hi' },
   ], 10)
-  expect(ranking.map(item => item.name)).toEqual(['dsh-github', 'dsh-notes'])
+  expect(ranking.map(item => item.name)).toEqual(['orsus-github', 'orsus-notes'])
   expect(ranking[0]).toMatchObject({ agentIds: ['a1'], matched: expect.arrayContaining(['github', 'issues', 'triage']) as string[] })
   expect(ranking[1]).toMatchObject({ agentIds: ['a2'], score: 4, matched: ['meeting', 'notes'] })
   expect(await market.rank(URL_A, [], 10)).toEqual([])

@@ -1,11 +1,11 @@
 /**
  * Product icons. Each `Icon<Glyph>{Regular,Medium}` pair renders one Lucide glyph; the public
  * names and `IconProps` are stable so callers keep their imports. Lucide glyphs share one
- * 24-unit stroke family, drawn with `nonScalingStroke` so the rendered line is 1.5px
- * (Regular) or 2px (Medium) at every size; 16px is the control size and 20px the toolbar size.
+ * 24-unit stroke family. The theme draws every line `--dsw-icon-stroke` wide at every size, so icons of
+ * different sizes match; without the theme a glyph falls back to its own 1.5 or 2 units.
+ * Sizes in use are 12, 14, 16 (controls) and 20 (tiles and page heads).
  * The glyph-to-Lucide mapping is tabulated in the package README.
  */
-import { createElement } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
   AlarmClock,
@@ -14,62 +14,93 @@ import {
   Archive,
   ArchiveRestore,
   ArchiveX,
+  ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   Atom,
+  AtSign,
+  Ban,
+  Bell,
+  BookOpen,
   BookOpenText,
   Bot,
-  ChartColumn,
+  Brain,
+  Bug,
   CalendarDays,
+  ChartColumn,
   Check,
   CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   ChevronsUpDown,
+  ChevronUp,
   CircleAlert,
   CircleCheck,
   CircleHelp,
   CircleX,
   ClipboardList,
   Clock,
+  Cloud,
   Code,
   Columns2,
   Copy,
+  Cpu,
   Database,
   Download,
   Ellipsis,
+  Eye,
+  EyeOff,
   Fan,
   FileInput,
   FileOutput,
+  FileSearch,
+  FileText,
   Filter,
-  FoldVertical,
   Folder,
+  FolderGit2,
   FolderKanban,
   FolderOpen,
   FolderPlus,
+  FoldVertical,
   Gauge,
   GitBranch,
+  GitCompare,
+  GitPullRequest,
   Globe,
+  History,
   House,
   Inbox,
   Info,
+  Keyboard,
+  Languages,
+  Laptop,
   Link,
   List,
   ListChecks,
+  ListFilter,
   ListOrdered,
   ListTree,
   LoaderCircle,
+  Lock,
   Maximize,
+  Maximize2,
+  MessageCircleQuestion,
   MessagesSquare,
   Mic,
+  Minimize2,
+  Minus,
   Monitor,
   Moon,
   Network,
   NotebookPen,
   PackageCheck,
+  Palette,
   PanelLeft,
+  PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
   Paperclip,
   Pause,
   Pencil,
@@ -78,6 +109,7 @@ import {
   Plus,
   Puzzle,
   RefreshCw,
+  Scale,
   ScanSearch,
   Search,
   Send,
@@ -87,12 +119,15 @@ import {
   Share2,
   Shield,
   ShieldCheck,
+  ShieldX,
   SlidersHorizontal,
   Sparkles,
   Square,
   SquarePen,
+  SquareTerminal,
   Sun,
   Target,
+  TestTube,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -100,9 +135,13 @@ import {
   User,
   Users,
   WandSparkles,
+  Waypoints,
   Webhook,
+  WifiOff,
   WrapText,
+  Wrench,
   X,
+  Zap,
 } from 'lucide-react'
 import type { IconProps } from './props.ts'
 
@@ -117,10 +156,10 @@ export const ICON_REGULAR_STROKE = 1
 /** Stroke width (px) of the legacy 16-unit hand-drawn artwork, Medium weight. */
 export const ICON_MEDIUM_STROKE = 1.3
 
-/** Rendered stroke width in px of Regular Lucide-backed icons at any size (non-scaling stroke). */
+/** Stroke width of Regular Lucide-backed icons, in units of the 24-unit glyph. */
 export const ICON_LUCIDE_REGULAR_STROKE = 1.5
 
-/** Rendered stroke width in px of Medium Lucide-backed icons at any size. */
+/** Stroke width of Medium Lucide-backed icons, in units of the 24-unit glyph. */
 export const ICON_LUCIDE_MEDIUM_STROKE = 2
 
 /** Shared shield contour used by composite icons outside this module. */
@@ -130,18 +169,14 @@ export const SHIELD_OUTLINE_PATH = 'M6.80132 2.14853C7.70663 1.80917 8.70422 1.8
  * Build one icon component from a Lucide glyph.
  * @param Glyph - Lucide component to render.
  * @param defaultSize - Edge in px used when the caller omits `size`; preserved per glyph from the former set.
- * @param strokeWidth - Rendered stroke width in px, constant across sizes.
+ * @param strokeWidth - Stroke width in units of the 24-unit glyph.
  * @param filled - Fill the glyph with `currentColor` (active or solid-state glyphs).
  * @returns An icon component taking `size` and `className`.
  */
 function lucideIcon(Glyph: LucideIcon, defaultSize: number, strokeWidth: number, filled: boolean) {
-  return ({ size = defaultSize, className }: IconProps) => createElement(Glyph, {
-    size,
-    className,
-    strokeWidth,
-    nonScalingStroke: true,
-    ...filled ? { fill: 'currentColor' } : {},
-  })
+  return ({ size = defaultSize, className }: IconProps) => (
+    <Glyph data-icon="" size={size} className={className} strokeWidth={strokeWidth} {...filled ? { fill: 'currentColor' } : {}} />
+  )
 }
 
 /** Regular IconNewChatOutline: Lucide `SquarePen`. */
@@ -162,17 +197,65 @@ export const IconGlobeOutlineRegular = lucideIcon(Globe, 14, ICON_LUCIDE_REGULAR
 /** Medium IconGlobeOutline: Lucide `Globe`. */
 export const IconGlobeOutlineMedium = lucideIcon(Globe, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
 
+/** Regular IconMonitorOutline: Lucide `Monitor`. */
+export const IconMonitorOutlineRegular = lucideIcon(Monitor, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconMonitorOutline: Lucide `Monitor`. */
+export const IconMonitorOutlineMedium = lucideIcon(Monitor, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconLaptopOutline: Lucide `Laptop`. */
+export const IconLaptopOutlineRegular = lucideIcon(Laptop, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconLaptopOutline: Lucide `Laptop`. */
+export const IconLaptopOutlineMedium = lucideIcon(Laptop, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconCloudOutline: Lucide `Cloud`. */
+export const IconCloudOutlineRegular = lucideIcon(Cloud, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconCloudOutline: Lucide `Cloud`. */
+export const IconCloudOutlineMedium = lucideIcon(Cloud, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
 /** Regular IconSettingsOutline: Lucide `Settings`. */
 export const IconSettingsOutlineRegular = lucideIcon(Settings, 16, ICON_LUCIDE_REGULAR_STROKE, false)
 
 /** Medium IconSettingsOutline: Lucide `Settings`. */
 export const IconSettingsOutlineMedium = lucideIcon(Settings, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
+/** Regular IconPanelRightOutline: Lucide `PanelRight`. */
+export const IconPanelRightOutlineRegular = lucideIcon(PanelRight, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconPanelRightOutline: Lucide `PanelRight`. */
+export const IconPanelRightOutlineMedium = lucideIcon(PanelRight, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconMaximizeOutline: Lucide `Maximize2`. */
+export const IconMaximizeOutlineRegular = lucideIcon(Maximize2, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconMaximizeOutline: Lucide `Maximize2`. */
+export const IconMaximizeOutlineMedium = lucideIcon(Maximize2, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconMinimizeOutline: Lucide `Minimize2`. */
+export const IconMinimizeOutlineRegular = lucideIcon(Minimize2, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconMinimizeOutline: Lucide `Minimize2`. */
+export const IconMinimizeOutlineMedium = lucideIcon(Minimize2, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
 /** Regular IconPanelLeftOutline: Lucide `PanelLeft`. */
 export const IconPanelLeftOutlineRegular = lucideIcon(PanelLeft, 16, ICON_LUCIDE_REGULAR_STROKE, false)
 
 /** Medium IconPanelLeftOutline: Lucide `PanelLeft`. */
 export const IconPanelLeftOutlineMedium = lucideIcon(PanelLeft, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconPanelRightCloseOutline: Lucide `PanelRightClose`. */
+export const IconPanelRightCloseOutlineRegular = lucideIcon(PanelRightClose, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconPanelRightCloseOutline: Lucide `PanelRightClose`. */
+export const IconPanelRightCloseOutlineMedium = lucideIcon(PanelRightClose, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconPanelRightOpenOutline: Lucide `PanelRightOpen`. */
+export const IconPanelRightOpenOutlineRegular = lucideIcon(PanelRightOpen, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconPanelRightOpenOutline: Lucide `PanelRightOpen`. */
+export const IconPanelRightOpenOutlineMedium = lucideIcon(PanelRightOpen, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
 /** Regular IconEllipsisOutline: Lucide `Ellipsis`. */
 export const IconEllipsisOutlineRegular = lucideIcon(Ellipsis, 16, ICON_LUCIDE_REGULAR_STROKE, false)
@@ -188,6 +271,18 @@ export const IconShieldCheckOutlineRegular = lucideIcon(ShieldCheck, 16, ICON_LU
 
 /** Medium IconShieldCheckOutline: Lucide `ShieldCheck`. */
 export const IconShieldCheckOutlineMedium = lucideIcon(ShieldCheck, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconListFilterOutline: Lucide `ListFilter`. */
+export const IconListFilterOutlineRegular = lucideIcon(ListFilter, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconListFilterOutline: Lucide `ListFilter`. */
+export const IconListFilterOutlineMedium = lucideIcon(ListFilter, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconBookOpenOutline: Lucide `BookOpen`. */
+export const IconBookOpenOutlineRegular = lucideIcon(BookOpen, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconBookOpenOutline: Lucide `BookOpen`. */
+export const IconBookOpenOutlineMedium = lucideIcon(BookOpen, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
 /** Regular IconFilterOutline: Lucide `Filter`. */
 export const IconFilterOutlineRegular = lucideIcon(Filter, 16, ICON_LUCIDE_REGULAR_STROKE, false)
@@ -221,6 +316,12 @@ export const IconChevronDownOutlineRegular = lucideIcon(ChevronDown, 14, ICON_LU
 
 /** Medium IconChevronDownOutline: Lucide `ChevronDown`. */
 export const IconChevronDownOutlineMedium = lucideIcon(ChevronDown, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconArrowLeftOutline: Lucide `ArrowLeft`. */
+export const IconArrowLeftOutlineRegular = lucideIcon(ArrowLeft, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconArrowLeftOutline: Lucide `ArrowLeft`. */
+export const IconArrowLeftOutlineMedium = lucideIcon(ArrowLeft, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
 /** Regular IconChevronLeftOutline: Lucide `ChevronLeft`. */
 export const IconChevronLeftOutlineRegular = lucideIcon(ChevronLeft, 14, ICON_LUCIDE_REGULAR_STROKE, false)
@@ -462,6 +563,24 @@ export const IconCordisPluginOutlineRegular = lucideIcon(Puzzle, 14, ICON_LUCIDE
 /** Medium IconCordisPluginOutline: Lucide `Puzzle`. */
 export const IconCordisPluginOutlineMedium = lucideIcon(Puzzle, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
 
+/** Regular IconWifiOffOutline: Lucide `WifiOff`. */
+export const IconWifiOffOutlineRegular = lucideIcon(WifiOff, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconWifiOffOutline: Lucide `WifiOff`. */
+export const IconWifiOffOutlineMedium = lucideIcon(WifiOff, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconFileSearchOutline: Lucide `FileSearch`. */
+export const IconFileSearchOutlineRegular = lucideIcon(FileSearch, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconFileSearchOutline: Lucide `FileSearch`. */
+export const IconFileSearchOutlineMedium = lucideIcon(FileSearch, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconTerminalOutline: Lucide `SquareTerminal`. */
+export const IconTerminalOutlineRegular = lucideIcon(SquareTerminal, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconTerminalOutline: Lucide `SquareTerminal`. */
+export const IconTerminalOutlineMedium = lucideIcon(SquareTerminal, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
 /** Regular IconApiOutline: Lucide `Webhook`. */
 export const IconApiOutlineRegular = lucideIcon(Webhook, 14, ICON_LUCIDE_REGULAR_STROKE, false)
 
@@ -554,6 +673,12 @@ export const IconClockOutlineRegular = lucideIcon(Clock, 16, ICON_LUCIDE_REGULAR
 /** Medium IconClockOutline: Lucide `Clock`. */
 export const IconClockOutlineMedium = lucideIcon(Clock, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
+/** Regular IconHistoryOutline: Lucide `History`. */
+export const IconHistoryOutlineRegular = lucideIcon(History, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconHistoryOutline: Lucide `History`. */
+export const IconHistoryOutlineMedium = lucideIcon(History, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
 /** Regular IconGaugeOutline: Lucide `Gauge`. */
 export const IconGaugeOutlineRegular = lucideIcon(Gauge, 16, ICON_LUCIDE_REGULAR_STROKE, false)
 
@@ -619,6 +744,108 @@ export const IconListPenOutlineRegular = lucideIcon(NotebookPen, 16, ICON_LUCIDE
 
 /** Medium IconListPenOutline: Lucide `NotebookPen`. */
 export const IconListPenOutlineMedium = lucideIcon(NotebookPen, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconMemoryOutline: Lucide `Brain`. */
+export const IconMemoryOutlineRegular = lucideIcon(Brain, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconMemoryOutline: Lucide `Brain`. */
+export const IconMemoryOutlineMedium = lucideIcon(Brain, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconModelOutline: Lucide `Cpu`. */
+export const IconModelOutlineRegular = lucideIcon(Cpu, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconModelOutline: Lucide `Cpu`. */
+export const IconModelOutlineMedium = lucideIcon(Cpu, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconClusterOutline: Lucide `Waypoints`. */
+export const IconClusterOutlineRegular = lucideIcon(Waypoints, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconClusterOutline: Lucide `Waypoints`. */
+export const IconClusterOutlineMedium = lucideIcon(Waypoints, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconAutomationOutline: Lucide `Zap`. */
+export const IconAutomationOutlineRegular = lucideIcon(Zap, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconAutomationOutline: Lucide `Zap`. */
+export const IconAutomationOutlineMedium = lucideIcon(Zap, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconAppearanceOutline: Lucide `Palette`. */
+export const IconAppearanceOutlineRegular = lucideIcon(Palette, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconAppearanceOutline: Lucide `Palette`. */
+export const IconAppearanceOutlineMedium = lucideIcon(Palette, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconLanguageOutline: Lucide `Languages`. */
+export const IconLanguageOutlineRegular = lucideIcon(Languages, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconLanguageOutline: Lucide `Languages`. */
+export const IconLanguageOutlineMedium = lucideIcon(Languages, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconNotificationOutline: Lucide `Bell`. */
+export const IconNotificationOutlineRegular = lucideIcon(Bell, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconNotificationOutline: Lucide `Bell`. */
+export const IconNotificationOutlineMedium = lucideIcon(Bell, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconKeyboardOutline: Lucide `Keyboard`. */
+export const IconKeyboardOutlineRegular = lucideIcon(Keyboard, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconKeyboardOutline: Lucide `Keyboard`. */
+export const IconKeyboardOutlineMedium = lucideIcon(Keyboard, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconMinusOutline: Lucide `Minus`. */
+export const IconMinusOutlineRegular = lucideIcon(Minus, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconMinusOutline: Lucide `Minus`. */
+export const IconMinusOutlineMedium = lucideIcon(Minus, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconEyeOutline: Lucide `Eye`. */
+export const IconEyeOutlineRegular = lucideIcon(Eye, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconEyeOutline: Lucide `Eye`. */
+export const IconEyeOutlineMedium = lucideIcon(Eye, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconEyeOffOutline: Lucide `EyeOff`. */
+export const IconEyeOffOutlineRegular = lucideIcon(EyeOff, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconEyeOffOutline: Lucide `EyeOff`. */
+export const IconEyeOffOutlineMedium = lucideIcon(EyeOff, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconCrossCircleOutline: Lucide `CircleX`. */
+export const IconCrossCircleOutlineRegular = lucideIcon(CircleX, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconCrossCircleOutline: Lucide `CircleX`. */
+export const IconCrossCircleOutlineMedium = lucideIcon(CircleX, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconShieldCrossOutline: Lucide `ShieldX`. */
+export const IconShieldCrossOutlineRegular = lucideIcon(ShieldX, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconShieldCrossOutline: Lucide `ShieldX`. */
+export const IconShieldCrossOutlineMedium = lucideIcon(ShieldX, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconArrowUpOutline: Lucide `ArrowUp`. */
+export const IconArrowUpOutlineRegular = lucideIcon(ArrowUp, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconArrowUpOutline: Lucide `ArrowUp`. */
+export const IconArrowUpOutlineMedium = lucideIcon(ArrowUp, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconWrenchOutline: Lucide `Wrench`. */
+export const IconWrenchOutlineRegular = lucideIcon(Wrench, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconWrenchOutline: Lucide `Wrench`. */
+export const IconWrenchOutlineMedium = lucideIcon(Wrench, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconBugOutline: Lucide `Bug`. */
+export const IconBugOutlineRegular = lucideIcon(Bug, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconBugOutline: Lucide `Bug`. */
+export const IconBugOutlineMedium = lucideIcon(Bug, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconTestTubeOutline: Lucide `TestTube`. */
+export const IconTestTubeOutlineRegular = lucideIcon(TestTube, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconTestTubeOutline: Lucide `TestTube`. */
+export const IconTestTubeOutlineMedium = lucideIcon(TestTube, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
 /** Regular IconGoalOutline: Lucide `Target`. */
 export const IconGoalOutlineRegular = lucideIcon(Target, 16, ICON_LUCIDE_REGULAR_STROKE, false)
@@ -710,6 +937,24 @@ export const IconCompactOutlineRegular = lucideIcon(FoldVertical, 16, ICON_LUCID
 /** Medium IconCompactOutline: Lucide `FoldVertical`. */
 export const IconCompactOutlineMedium = lucideIcon(FoldVertical, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
 
+/** Regular IconLockOutline: Lucide `Lock`. */
+export const IconLockOutlineRegular = lucideIcon(Lock, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconLockOutline: Lucide `Lock`. */
+export const IconLockOutlineMedium = lucideIcon(Lock, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconFolderGitOutline: Lucide `FolderGit2`. */
+export const IconFolderGitOutlineRegular = lucideIcon(FolderGit2, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconFolderGitOutline: Lucide `FolderGit2`. */
+export const IconFolderGitOutlineMedium = lucideIcon(FolderGit2, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconGitCompareOutline: Lucide `GitCompare`. */
+export const IconGitCompareOutlineRegular = lucideIcon(GitCompare, 16, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconGitCompareOutline: Lucide `GitCompare`. */
+export const IconGitCompareOutlineMedium = lucideIcon(GitCompare, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
 /** Regular IconShieldOutline: Lucide `Shield`. */
 export const IconShieldOutlineRegular = lucideIcon(Shield, 16, ICON_LUCIDE_REGULAR_STROKE, false)
 
@@ -781,3 +1026,39 @@ export const IconMicrophoneOutlineRegular = lucideIcon(Mic, 16, ICON_LUCIDE_REGU
 
 /** Medium IconMicrophoneOutline: Lucide `Mic`. */
 export const IconMicrophoneOutlineMedium = lucideIcon(Mic, 16, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconMentionOutline: Lucide `AtSign`. */
+export const IconMentionOutlineRegular = lucideIcon(AtSign, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconMentionOutline: Lucide `AtSign`. */
+export const IconMentionOutlineMedium = lucideIcon(AtSign, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconDocumentOutline: Lucide `FileText`. */
+export const IconDocumentOutlineRegular = lucideIcon(FileText, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconDocumentOutline: Lucide `FileText`. */
+export const IconDocumentOutlineMedium = lucideIcon(FileText, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconPullRequestOutline: Lucide `GitPullRequest`. */
+export const IconPullRequestOutlineRegular = lucideIcon(GitPullRequest, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconPullRequestOutline: Lucide `GitPullRequest`. */
+export const IconPullRequestOutlineMedium = lucideIcon(GitPullRequest, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconAgentQuestionOutline: Lucide `MessageCircleQuestion`. */
+export const IconAgentQuestionOutlineRegular = lucideIcon(MessageCircleQuestion, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconAgentQuestionOutline: Lucide `MessageCircleQuestion`. */
+export const IconAgentQuestionOutlineMedium = lucideIcon(MessageCircleQuestion, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconBanOutline: Lucide `Ban`. */
+export const IconBanOutlineRegular = lucideIcon(Ban, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconBanOutline: Lucide `Ban`. */
+export const IconBanOutlineMedium = lucideIcon(Ban, 14, ICON_LUCIDE_MEDIUM_STROKE, false)
+
+/** Regular IconDecisionOutline: Lucide `Scale`. */
+export const IconDecisionOutlineRegular = lucideIcon(Scale, 14, ICON_LUCIDE_REGULAR_STROKE, false)
+
+/** Medium IconDecisionOutline: Lucide `Scale`. */
+export const IconDecisionOutlineMedium = lucideIcon(Scale, 14, ICON_LUCIDE_MEDIUM_STROKE, false)

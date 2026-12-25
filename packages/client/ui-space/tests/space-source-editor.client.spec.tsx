@@ -13,6 +13,10 @@ import {
   SELECT_ALL_COMMAND,
   DELETE_CHARACTER_COMMAND,
   CONTROLLED_TEXT_INSERTION_COMMAND,
+  KEY_ARROW_DOWN_COMMAND,
+  KEY_ENTER_COMMAND,
+  KEY_ESCAPE_COMMAND,
+  KEY_TAB_COMMAND,
 } from 'lexical'
 import { SpaceSourceEditor } from '../src/client/SpaceSourceEditor.tsx'
 import type { SpaceSourceEditorProps } from '../src/client/SpaceSourceEditor.tsx'
@@ -341,14 +345,18 @@ describe('workbench source files', () => {
     expect(value()).toBe('a  ')
 
     await act(async () => { caretAtEnd() })
-    await act(async () => { press('Escape'); press('x') })
+    // Escape that leaves a candidate list does not release Tab.
+    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox', { name: title }), { key: 'Escape', keyCode: 229 }) })
     await act(async () => { press('Tab') })
     await waitFor(() => { expect(value()).toBe('a    ') })
+    await act(async () => { press('Escape'); press('x') })
+    await act(async () => { press('Tab') })
+    await waitFor(() => { expect(value()).toBe('a      ') })
     await act(async () => { allowed = press('Tab', true) })
     expect(allowed).toBe(true)
     await act(async () => { editor().update(() => { $setSelection(null) }, { discrete: true }) })
     await act(async () => { press('Tab') })
-    expect(value()).toBe('a    ')
+    expect(value()).toBe('a      ')
     view.unmount()
   })
 
@@ -368,4 +376,44 @@ describe('workbench source files', () => {
     expect(screen.getByRole('status').textContent).toBe(en['editor.saving'])
     expect(screen.queryByRole('button', { name: en['execution.command'] })).toBeNull()
   })
+})
+
+it('leaves the reference list to the input method while composing, then moves, dismisses and opens it by key', async () => {
+  const rangeRect = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, 120, 20) })
+  try {
+    render(<SpaceSourceEditor {...props([])} text="" loadContentReferences={async (_query, parent) => ({ truncated: false,
+      candidates: parent === undefined ? [{ label: 'First', url: 'first:', kind: 'page' }, { label: 'Second', url: 'second:', kind: 'page' }] : [] })} />)
+    const press = async (command: typeof KEY_ENTER_COMMAND | typeof KEY_ESCAPE_COMMAND, init: KeyboardEventInit) => {
+      await act(async () => { editor().dispatchCommand(command, new KeyboardEvent('keydown', init)) })
+    }
+    const selected = () => screen.getAllByRole('option').map(option => option.getAttribute('aria-selected'))
+    await act(async () => { replace('see @') })
+    await screen.findByRole('option', { name: 'First' })
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      await press(KEY_ARROW_DOWN_COMMAND, { key: 'ArrowDown', ...composing })
+      await press(KEY_ESCAPE_COMMAND, { key: 'Escape', ...composing })
+    }
+    expect(selected()).toEqual(['true', 'false'])
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      await press(KEY_ENTER_COMMAND, { key: 'Enter', ...composing })
+      await press(KEY_TAB_COMMAND, { key: 'Tab', ...composing })
+    }
+    expect(screen.queryByRole('menuitem', { name: en['reference.choose'] })).toBeNull()
+    await act(async () => { replace('again @') })
+    await screen.findByRole('option', { name: 'First' })
+    await press(KEY_ARROW_DOWN_COMMAND, { key: 'ArrowDown' })
+    expect(selected()).toEqual(['false', 'true'])
+    await press(KEY_ESCAPE_COMMAND, { key: 'Escape' })
+    expect(screen.queryByRole('option')).toBeNull()
+    await act(async () => { replace('look @') })
+    await screen.findByRole('option', { name: 'First' })
+    await press(KEY_ENTER_COMMAND, { key: 'Enter' })
+    expect(screen.queryByRole('option')).toBeNull()
+    expect(await screen.findByRole('menuitem', { name: en['reference.choose'] })).toBeTruthy()
+  } finally {
+    cleanup()
+    if (rangeRect === undefined) Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    else Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeRect)
+  }
 })

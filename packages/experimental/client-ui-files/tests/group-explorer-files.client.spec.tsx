@@ -58,6 +58,24 @@ describe('EditorGroup', () => {
     return { b, spies }
   }
 
+  it('keeps the active tab in view when a neighbouring group narrows the strip', () => {
+    setup({ file: baseFiles })
+    const widths: ResizeObserverCallback[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) { widths.push(cb) }
+      observe() { /* reported by the test */ }
+      unobserve() { /* nothing observed */ }
+      disconnect() { /* nothing to release */ }
+    })
+    const g = { id: 'g1', tabs: [tabOf('file', 'login'), tabOf('file', 'readme')], active: 'f:readme', w: 1 }
+    const { b } = makeBench({ ...EMPTY_WB, groups: [g] })
+    render(<FilesProvider t={t}><EditorGroup g={g} b={b} focused isNew={false} /></FilesProvider>)
+    const reveal = vi.fn()
+    Element.prototype.scrollIntoView = reveal
+    for (const report of widths) report([], {} as ResizeObserver)
+    expect(reveal.mock.contexts).toContain(screen.getAllByRole('tab').find(tab => tab.dataset['key'] === 'f:readme'))
+  })
+
   it('handles tabs, context menus, breadcrumbs, drag/drop and body states', () => {
     setup({ file: baseFiles })
     setDraft('readme', 'edited')
@@ -66,7 +84,7 @@ describe('EditorGroup', () => {
       ...baseState,
       fs: baseState.fs.map(({ body: _b, ...f }) => (f.id === 'big' ? f : { ...f, body: `body of ${f.id}` })),
       loaded: new Set(['login', 'readme', 'pic', 'big']),
-      agent: { id: 'ag1', name: 'Scout', file: 'login' },
+      agent: { id: 'ag1', name: 'Scout', file: 'login', stoppable: true },
       disk: { readme: 'disk version' },
       diskBy: { readme: { id: 'ag2', name: 'Other' } },
       offline: true,
@@ -202,6 +220,11 @@ describe('EditorGroup', () => {
     fireEvent.click(screen.getByRole('button', { name: t('copyPath') }))
     expect(spies.stopAgent).toHaveBeenCalledOnce()
 
+    // A member the Host does not let stop the turn sees who writes, without a Stop button.
+    const unstoppable = { ...b, s: { ...loadedState, agent: { ...loadedState.agent, stoppable: false } } }
+    rerender(<FilesProvider t={t}><EditorGroup g={gAgent} b={unstoppable} focused isNew={false} /></FilesProvider>)
+    expect(screen.queryByRole('button', { name: t('stop') })).toBeNull()
+
     // Dir tab (root & nested) + breadcrumbs + FolderView callbacks
     const gDirRoot = { id: 'g1', tabs: [tabOf('dir', ''), tabOf('dir', 'sub')], active: 'd:root', w: 1 }
     rerender(<FilesProvider t={t}><EditorGroup g={gDirRoot} b={b} focused isNew={false} /></FilesProvider>)
@@ -227,7 +250,7 @@ describe('EditorGroup', () => {
     rerender(<FilesProvider t={t}><EditorGroup g={{ ...gPv, active: null }} b={b} focused isNew={false} /></FilesProvider>)
   })
 
-  it('renders breadcrumbs for root-level files', () => {
+  it('leaves out the breadcrumb for a root file, which its tab already names', () => {
     const rootFile = file('rootmd', { name: 'NOTES.md', kind: 'md', parent: null })
     setup({ file: [rootFile, ...baseFiles] })
     const baseState = getFs()
@@ -239,8 +262,7 @@ describe('EditorGroup', () => {
     const wb = openTab(EMPTY_WB, tabOf('file', 'rootmd'))
     const { b } = makeBench(wb, { s: loadedState })
     render(<FilesProvider t={t}><EditorGroup g={wb.groups[0]!} b={b} focused isNew={false} /></FilesProvider>)
-    const nav = screen.getByRole('navigation', { name: t('breadcrumb') })
-    expect(within(nav).getByRole('button', { name: 'NOTES.md' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: t('breadcrumb') })).toBeNull()
   })
 })
 
@@ -273,33 +295,36 @@ describe('FilesExplorer and FilesDialogs', () => {
     expect(getFs().dlg).toEqual({ kind: 'delete', id: 'login' })
     act(() => { setFsState({ dlg: null }) })
 
-    // Chevron click + New file inside closed folder (expands folder) opens CreateNodeDialog
+    // Chevron click + New file inside closed folder expands it and names the file inline
     const subRow = screen.getByText('sub').closest<HTMLElement>('[role=treeitem]')!
     fireEvent.contextMenu(subRow)
     fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
-    const nfSub = screen.getByLabelText(t('fileName'))
+    const nfSub = screen.getByPlaceholderText(t('fileName'))
+    // A blank name cancels the row
     fireEvent.change(nfSub, { target: { value: '   ' } })
     fireEvent.keyDown(nfSub, { key: 'Enter' })
-    expect(screen.getByRole('alert')).toBeTruthy()
-    fireEvent.change(nfSub, { target: { value: 'ok.md' } })
-    fireEvent.keyDown(nfSub, { key: 'Enter' })
+    expect(screen.queryByPlaceholderText(t('fileName'))).toBeNull()
+    fireEvent.contextMenu(subRow)
+    fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
+    fireEvent.change(screen.getByPlaceholderText(t('fileName')), { target: { value: 'ok.md' } })
+    fireEvent.keyDown(screen.getByPlaceholderText(t('fileName')), { key: 'Enter' })
     await settle()
     fireEvent.click(srcRow.querySelector('span')!)
     fireEvent.click(srcRow.querySelector('span')!)
 
-    // Context menu on empty tree -> New folder via CreateNodeDialog -> Cancel, then New file with invalid name
+    // Context menu on empty tree -> New folder names it inline, then New file with invalid name
     const tree = screen.getByRole('tree', { name: t('files') })
     fireEvent.contextMenu(tree)
     fireEvent.click(screen.getByRole('menuitem', { name: t('newFolder') }))
-    expect(screen.getByLabelText(t('folderName'))).toBeTruthy()
-    act(() => { setFsState({ dlg: null }) })
+    fireEvent.keyDown(screen.getByPlaceholderText(t('folderName')), { key: 'Escape' })
+    expect(screen.queryByPlaceholderText(t('folderName'))).toBeNull()
     fireEvent.contextMenu(tree)
     fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
-    const badInput = screen.getByLabelText(t('fileName'))
+    const badInput = screen.getByPlaceholderText(t('fileName'))
     fireEvent.change(badInput, { target: { value: 'a/b' } })
     fireEvent.keyDown(badInput, { key: 'Enter' })
     expect(screen.getByRole('alert')).toBeTruthy()
-    act(() => { setFsState({ dlg: null }) })
+    act(() => { setFsState({ edit: null }) })
 
     // Context menu on folder & file (including Move to, Delete, refused Duplicate)
     fireEvent.contextMenu(srcRow)
@@ -408,7 +433,7 @@ describe('FilesExplorer and FilesDialogs', () => {
     // Cancel resets held and closes
     fireEvent.click(screen.getByRole('button', { name: t('cancel') }))
     act(() => { setFsState({ dlg: { kind: 'delete', id: 'bigdir' } }) })
-    const undoFn = vi.fn(() => Promise.resolve(null))
+    const undoFn = vi.fn(() => Promise.resolve(applied(null)))
     b.ws.act.mockResolvedValueOnce(applied(null, undoFn))
     fireEvent.click(screen.getByRole('button', { name: t('moveToTrash') }))
     await settle()
@@ -573,12 +598,16 @@ describe('Files workbench', () => {
     const mountLocalFolder = vi.fn(async () => ({ id: 'ws1', title: 'Repo', path: '/work/repo' }))
     Object.assign(b.runtime, { mountLocalFolder })
     fireEvent.click(screen.getByRole('button', { name: /New file/i }))
-    expect(screen.getByRole('dialog', { name: t('newFile') })).toBeTruthy()
-    fireEvent.click(within(screen.getByRole('dialog', { name: t('newFile') })).getByRole('button', { name: t('cancel') }))
-    fireEvent.click(screen.getByRole('button', { name: /New folder/i }))
-    expect(screen.getByRole('dialog', { name: t('newFolder') })).toBeTruthy()
-    fireEvent.click(within(screen.getByRole('dialog', { name: t('newFolder') })).getByRole('button', { name: t('cancel') }))
+    // No sidebar tree is mounted here, so the folder view holds the name field.
+    expect(getFs().edit).toEqual({ kind: 'new', type: 'file', parent: null, in: 'folder' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('textbox', { name: t('fileName') })).toBeTruthy()
+    act(() => { setFsState({ edit: null }) })
+    setWbState({ ...EMPTY_WB, recent: ['readme'] })
     fireEvent.click(screen.getByRole('button', { name: /Recently deleted/i }))
+    // The page hosts the dialog when the sidebar tree is not mounted.
+    expect(screen.getByRole('dialog', { name: t('recentlyDeleted') })).toBeTruthy()
+    act(() => { setFsState({ dlg: null }) })
     fireEvent.click(screen.getByRole('button', { name: /Search in files/i }))
     fireEvent.keyDown(screen.getByRole('dialog', { name: t('searchInFiles') }), { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: /Open file/i }))
@@ -651,5 +680,31 @@ describe('Files workbench', () => {
     fireEvent.keyDown(window, { key: 'w', metaKey: true })
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${t('save')}`) }))
     await settle()
+  })
+
+  it('renders ErrorState instead of TooLarge and omits Saved in the status bar when readBody fails, then recovers on Retry', async () => {
+    const b = setup({ file: [file('readme', { name: 'README.md', kind: 'md', size: 42 })] })
+    let shouldFail = true
+    Object.assign(b.runtime, {
+      readBody: vi.fn(async () => {
+        if (shouldFail) throw new Error('Host file read failed')
+        return '# Loaded'
+      }),
+    })
+    setWbState(openTab(EMPTY_WB, tabOf('file', 'readme')))
+    render(<FilesProvider t={t}><Files /><FilesToasts /></FilesProvider>)
+    await settle()
+
+    expect(screen.getByText(t('cannotRead', { name: 'README.md' }))).toBeTruthy()
+    expect(screen.getByText('Host file read failed')).toBeTruthy()
+    expect(screen.queryByText(t('isTooLargeToEdit', { name: 'README.md' }))).toBeNull()
+    const statusBar = screen.getByRole('status', { name: t('statusBar') })
+    expect(statusBar.textContent).not.toContain(t('saved2'))
+
+    shouldFail = false
+    fireEvent.click(screen.getByRole('button', { name: t('retry') }))
+    await settle()
+    expect(screen.getByDisplayValue('# Loaded')).toBeTruthy()
+    expect(statusBar.textContent).toContain(t('saved2'))
   })
 })

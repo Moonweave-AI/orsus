@@ -37,7 +37,7 @@ function makeModel(): WorkModel {
     view: ready([]),
     person: ready(PEOPLE),
   })
-  return buildModel(state, TODAY, vi.fn(async () => okRes()) as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
+  return buildModel(state, TODAY, vi.fn(async () => okRes()) as never, t, 'en', { activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })) as never, undo: vi.fn() as never })
 }
 
 describe('ListView', () => {
@@ -54,7 +54,7 @@ describe('ListView', () => {
     )
     expect(screen.getByText(/hidden by filters/i)).toBeTruthy()
     // First focus on a fresh list sets focus to flat[0] (when focus === null), then test j/Shift+j with focus===null on a second mount
-    const list = screen.getByRole('list', { name: 'Task list' })
+    const list = screen.getByRole('listbox', { name: 'Task list' })
     expect(document.querySelector(modalSelector)).toBeNull()
     fireEvent.focus(list)
     fireEvent.keyDown(list, { key: 'Escape' })
@@ -72,7 +72,7 @@ describe('ListView', () => {
     expect(setComposing).toHaveBeenCalledWith('todo')
     // Also test Shift+j when focus === null on a fresh key
     view.rerender(<WorkProvider model={model}><ListView key="unfocused" tasks={model.tasks} by="status" ops={ops} peekId={null} sel={new Set()} setSel={setSel} composing={null} setComposing={setComposing} total={3} /></WorkProvider>)
-    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'j', shiftKey: true })
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'j', shiftKey: true })
     // Collapse group with throwing localStorage.setItem, then expand it again, then click + on expanded & collapsed
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
     fireEvent.click(screen.getAllByRole('button', { name: /Todo/ })[0] as HTMLElement)
@@ -114,7 +114,7 @@ describe('ListView', () => {
     }
     const emptyProjModel = { ...model, projects: [] }
     view.rerender(<WorkProvider model={emptyProjModel}><ListView key="empty-p" tasks={[]} by="project" ops={ops} peekId={null} sel={new Set()} setSel={setSel} composing={null} setComposing={setComposing} total={0} /></WorkProvider>)
-    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'j' })
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'j' })
     // Empty tasks with status grouping (groups[0].key fallback)
     view.rerender(
       <WorkProvider model={model}>
@@ -135,7 +135,7 @@ describe('ListView', () => {
       </WorkProvider>,
     )
     // Escape clears non-empty selection
-    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'Escape' })
     expect(setSel).toHaveBeenCalledWith(new Set())
     // Row actions: open in side peek, start run, More menu (copy link, duplicate, delete fallback to ops.remove)
     fireEvent.click(screen.getAllByLabelText('Open in side peek')[0] as HTMLElement)
@@ -241,9 +241,9 @@ describe('ProjectsPage flows', () => {
     fireEvent.blur(screen.getByLabelText(/Search tasks/))
     // Views menu: group by priority, apply saved view (board), 'c' shortcut, modify -> Update/Reset/Leave
     fireEvent.click(screen.getByRole('button', { name: /Views/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /Group by Priority/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Group by Priority/ }))
     fireEvent.click(screen.getByRole('button', { name: /Views/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'SavedBoard' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'SavedBoard' }))
     // Board view global 'c' shortcut
     fireEvent.keyDown(document.body, { key: 'c' })
     expect(screen.getByLabelText('New task title')).toBeTruthy()
@@ -282,19 +282,19 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     // Apply SavedTL (timeline layout) and SavedList (default list layout)
     fireEvent.click(screen.getByRole('button', { name: /Views/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'SavedTL' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'SavedTL' }))
     fireEvent.click(screen.getByRole('button', { name: /SavedTL/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'SavedList' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'SavedList' }))
     fireEvent.click(screen.getByRole('button', { name: /SavedList/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Leave view/ }))
     // Context menu on CAN-1 -> Status submenu (patch) and Labels submenu -> Manage labels…
     fireEvent.contextMenu(document.querySelector('[data-row="CAN-1"]') as HTMLElement)
     const statusSub = await screen.findByRole('menuitem', { name: 'Status' })
-    fireEvent.mouseEnter(statusSub)
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'In progress' }))
+    fireEvent.click(statusSub)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'In progress' }))
     fireEvent.contextMenu(document.querySelector('[data-row="CAN-1"]') as HTMLElement)
     const labelsSub = await screen.findByRole('menuitem', { name: 'Labels' })
-    fireEvent.mouseEnter(labelsSub)
+    fireEvent.click(labelsSub)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Manage labels…' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     // Search blur when q !== '' (keeps search open)
@@ -309,10 +309,10 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByText('Add labels').closest('button') as HTMLElement)
     fireEvent.click(screen.getByRole('button', { name: 'Manage labels…' }))
     // ManageLabelsDialog onShow -> filters by label
-    fireEvent.click(screen.getByRole('button', { name: '1 tasks' }))
+    fireEvent.click(screen.getByRole('button', { name: '1 task' }))
     fireEvent.click(screen.getByLabelText('Remove Labels filter'))
     // Peek -> New milestone
-    fireEvent.click(screen.getByRole('button', { name: 'none' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Milestone/ }))
     fireEvent.click(screen.getByRole('option', { name: /New milestone/ }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
     // Close Peek via Escape
@@ -342,12 +342,14 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByRole('button', { name: /Views/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Manage views…' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
-    // Projects tab: card click (onOpen) and Milestones menu item (onMilestones), plus failed createProject
+    // Projects tab: row click (onOpen -> full Project page) and Milestones menu item (onMilestones), plus failed createProject
     fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
     fireEvent.click(screen.getByLabelText('Project actions'))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Milestones' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Launch' }).at(-1) as HTMLElement)
+    fireEvent.click(screen.getByRole('button', { name: 'Launch' }))
+    expect(screen.getByRole('region', { name: 'Launch' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }))
     // Failed createProject
     props.act.mockResolvedValueOnce({ ok: false, status: 'refused' })
     createCb?.('project')
@@ -374,7 +376,7 @@ describe('ProjectsPage flows', () => {
       </WorkProvider>,
     )
     const row = document.querySelector('[data-row="CAN-1"]') as HTMLElement
-    const moreBtn = within(row).getByRole('button', { name: 'Task actions' })
+    const moreBtn = within(row).getByRole('button', { name: 'More' })
     fireEvent.click(moreBtn)
     expect(ops.open).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }))
@@ -385,5 +387,248 @@ describe('ProjectsPage flows', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }))
     expect(ops.askDelete).toHaveBeenCalledWith(['CAN-1'])
     expect(ops.open).not.toHaveBeenCalled()
+  })
+})
+
+describe('Projects page as a viewer and from its menus', () => {
+  const viewer = [{ ...PEOPLE[0]!, spaceRole: 'guest' }, PEOPLE[1]!]
+  const data = (person: readonly object[]) => containerProps({
+    project: ready([project()]),
+    task: ready([task({ id: id('CAN-1'), title: 'Alpha', status: 'todo', assignee: 'atlas', labels: [] })]),
+    label: ready(LABELS), milestone: ready([]), view: ready([]), person: ready(person as never),
+  })
+  const row = (): HTMLElement => document.querySelector('[data-row="CAN-1"]') as HTMLElement
+
+  it('lets a viewer open and link a task but change nothing', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const props = data(viewer)
+    render(<ProjectsContainer {...props} />)
+    fireEvent.contextMenu(row())
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Open details', 'Copy link'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }))
+    expect(writeText).toHaveBeenCalledWith('#/projects/CAN-1')
+    fireEvent.contextMenu(row())
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open details' }))
+    const drawer = screen.getByRole('complementary', { name: 'Task details' })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Detail options' }))
+    expect(screen.queryByRole('menuitem', { name: /Delete/ })).toBeNull()
+    fireEvent.keyDown(screen.getAllByRole('menuitem')[0]!, { key: 'Escape' })
+    await waitFor(() => { expect(screen.queryByRole('menuitem')).toBeNull() })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }))
+    await waitFor(() => { expect(screen.queryByRole('complementary', { name: 'Task details' })).toBeNull() })
+    // Away from a row there is nothing to offer.
+    fireEvent.contextMenu(screen.getByRole('listbox', { name: 'Task list' }))
+    expect(screen.queryByRole('menuitem')).toBeNull()
+    // List shortcuts that would change the task do nothing.
+    const list = screen.getByRole('listbox', { name: 'Task list' })
+    fireEvent.focus(list)
+    for (const key of ['x', 'Delete', 'Backspace']) fireEvent.keyDown(list, { key })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(props.act).not.toHaveBeenCalled()
+  })
+
+  it('opens the task dialog from C when there is no list to add the row to', () => {
+    const nothing = { project: ready([]), task: ready([]), label: ready([]), milestone: ready([]), view: ready([]), person: ready(PEOPLE) }
+    render(<ProjectsContainer {...containerProps(nothing)} />)
+    fireEvent.keyDown(document.body, { key: 'c' })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('changes a task from its row menu and opens the label manager there', async () => {
+    const props = data(PEOPLE)
+    props.act.mockResolvedValue(okRes())
+    render(<ProjectsContainer {...props} />)
+    fireEvent.contextMenu(row())
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Priority/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Urgent/ }))
+    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateTask', expect.objectContaining({ patch: { prio: 1 } }), undefined) })
+    fireEvent.contextMenu(row())
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Labels/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Manage labels/ }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('closes a task drawer and returns from the full project page via breadcrumb', async () => {
+    const props = data(PEOPLE)
+    render(<ProjectsContainer {...props} />)
+    fireEvent.click(row())
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Task details' })).getByRole('button', { name: 'Close' }))
+    await waitFor(() => { expect(screen.queryByRole('complementary', { name: 'Task details' })).toBeNull() })
+    fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Launch' }))
+    expect(screen.getByRole('region', { name: 'Launch' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }))
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Launch' })).toBeNull() })
+  })
+
+  it('saves a changed goal of a project, offering only goals that are not archived', async () => {
+    const props = containerProps({
+      project: ready([project({ goalId: 'g-old' })]), task: ready([]), label: ready([]), milestone: ready([]), view: ready([]),
+      person: ready(PEOPLE),
+      goal: ready([
+        { id: 'g-old', rev: 1, title: 'Old goal', archived: true, projects: [] },
+        { id: 'g-gone', rev: 1, title: 'Dropped goal', archived: true, projects: [] },
+        { id: 'g-new', rev: 1, title: 'New goal', projects: [] },
+      ]) as never,
+    } as never)
+    props.act.mockResolvedValue(okRes())
+    render(<ProjectsContainer {...props} />)
+    fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Project actions' })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Linked goal' }))
+    expect(screen.queryByRole('option', { name: 'Dropped goal' })).toBeNull()
+    expect(screen.getByRole('option', { name: 'Old goal' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('option', { name: 'New goal' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save/ }))
+    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateProject', { id: 'launch', patch: { goalId: 'g-new' } }, undefined) })
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Project actions' })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }))
+    const again = screen.getByRole('dialog')
+    fireEvent.click(within(again).getByRole('button', { name: 'Linked goal' }))
+    fireEvent.click(screen.getByRole('option', { name: 'No goal' }))
+    fireEvent.click(within(again).getByRole('button', { name: /^Save/ }))
+    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateProject', { id: 'launch', patch: { goalId: null } }, undefined) })
+  })
+})
+
+describe('Projects page guards and drawer entries', () => {
+  const rows = [
+    task({ id: id('CAN-1'), title: 'Alpha', status: 'todo', labels: ['l1'] }),
+    task({ id: id('CAN-2'), title: 'Beta', status: 'todo', labels: [] }),
+  ]
+  const data = (person: readonly object[], projects: readonly object[] = [project()]) => ({ ...containerProps({
+    project: ready(projects as never), task: ready(rows), label: ready(LABELS), milestone: ready([]), view: ready([]),
+    person: ready(person as never),
+  }), openAgentSettings: vi.fn() })
+
+  it('sends nothing for a viewer, also through controls that only styling hides', () => {
+    const props = data([{ ...PEOPLE[0]!, spaceRole: 'guest' }, PEOPLE[1]!])
+    render(<ProjectsContainer {...props} />)
+    for (const check of screen.getAllByRole('button', { name: 'Select task' })) fireEvent.click(check)
+    const bulk = within(screen.getByRole('toolbar', { name: 'Bulk actions' }))
+    fireEvent.click(bulk.getByRole('button', { name: 'Delete' }))
+    for (const check of screen.getAllByRole('button', { name: 'Select task' })) fireEvent.click(check)
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Bulk actions' })).getByRole('button', { name: /More/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Merge/ }))
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Bulk actions' })).getByRole('button', { name: /More/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Cancel/ }))
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Bulk actions' })).getByRole('button', { name: /Priority/ }))
+    fireEvent.click(screen.getByRole('option', { name: /High/ }))
+    fireEvent.click(document.querySelector('[data-row="CAN-1"] [data-cell="prio"]') as HTMLElement)
+    fireEvent.click(screen.getByRole('option', { name: /High/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(props.act).not.toHaveBeenCalled()
+  })
+
+  it('removes a label and opens label management from the task drawer', async () => {
+    const props = data(PEOPLE)
+    props.act.mockResolvedValue(okRes())
+    render(<ProjectsContainer {...props} />)
+    fireEvent.click(document.querySelector('[data-row="CAN-1"]') as HTMLElement)
+    const drawer = screen.getByRole('complementary', { name: 'Task details' })
+    const openLabels = () => {
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Detail options' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Labels/ }))
+    }
+    openLabels()
+    fireEvent.click(screen.getByText('Bug', { selector: '[role^=menuitem] *' }))
+    await waitFor(() => { expect(props.act.mock.calls).toEqual([['updateTask', { id: 'CAN-1', patch: { labels: [] } }, undefined]]) })
+    openLabels()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Manage labels/ }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('closes the task drawer and the full project page with Escape', async () => {
+    render(<ProjectsContainer {...data(PEOPLE)} />)
+    fireEvent.click(document.querySelector('[data-row="CAN-1"]') as HTMLElement)
+    fireEvent.keyDown(screen.getByRole('complementary', { name: 'Task details' }), { key: 'Escape' })
+    await waitFor(() => { expect(screen.queryByRole('complementary', { name: 'Task details' })).toBeNull() })
+    fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Launch' }))
+    expect(screen.getByRole('region', { name: 'Launch' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Launch' })).toBeNull() })
+  })
+
+  it('opens milestones with no active project to choose', () => {
+    render(<ProjectsContainer {...data(PEOPLE, [])} />)
+    fireEvent.click(within(screen.getByRole('tablist').closest('[class*="pj-frame"]') as HTMLElement).getAllByRole('button', { name: 'More' })[0]!)
+    fireEvent.click(screen.getByRole('menuitem', { name: /Milestones/ }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('starts a real agent run from both the task row Play button and the task context-menu Start agent run item', async () => {
+    const agentRows = [
+      task({ id: id('CAN-1'), title: 'Investigate bug', status: 'todo', assignee: 'atlas', project: 'launch' }),
+      task({ id: id('CAN-2'), title: 'Draft changelog', status: 'todo', assignee: 'atlas', project: 'launch' }),
+    ]
+    const openTaskSession = vi.fn()
+    const props = {
+      ...containerProps({
+        project: ready([project()]),
+        task: ready(agentRows),
+        label: ready(LABELS),
+        milestone: ready([]),
+        view: ready([]),
+        person: ready(PEOPLE),
+      }),
+      openTaskSession,
+    }
+    props.act.mockImplementation(async (action: string) => (
+      action === 'startRun'
+        ? okRes({ id: 'run-42', session: 'ses-42' })
+        : okRes()
+    ))
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <ProjectsContainer {...props} />
+      </kit.LabToastContext.Provider>,
+    )
+
+    // 1. Row Play button invokes startRun, patches status to progress, and opens task session.
+    const row1 = document.querySelector('[data-row="CAN-1"]') as HTMLElement
+    fireEvent.click(within(row1).getByRole('button', { name: 'Start a run with Atlas' }))
+    await waitFor(() => {
+      expect(props.act).toHaveBeenCalledWith('startRun', {
+        agent: 'atlas',
+        task: 'CAN-1',
+        project: 'launch',
+        title: 'CAN-1: Investigate bug',
+      }, undefined)
+    })
+    expect(props.act).toHaveBeenCalledWith('updateTask', { id: 'CAN-1', patch: { status: 'progress' } }, undefined)
+    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
+      agent: 'atlas',
+      task: 'CAN-1',
+      runId: 'run-42',
+      sessionId: 'ses-42',
+      createIfMissing: true,
+    }))
+
+    // 2. Context-menu "Start agent run" on CAN-2 also invokes startRun.
+    props.act.mockClear()
+    openTaskSession.mockClear()
+    const row2 = document.querySelector('[data-row="CAN-2"]') as HTMLElement
+    fireEvent.contextMenu(row2, { clientX: 40, clientY: 40 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Start agent run' }))
+    await waitFor(() => {
+      expect(props.act).toHaveBeenCalledWith('startRun', {
+        agent: 'atlas',
+        task: 'CAN-2',
+        project: 'launch',
+        title: 'CAN-2: Draft changelog',
+      }, undefined)
+    })
+    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
+      agent: 'atlas',
+      task: 'CAN-2',
+      runId: 'run-42',
+      sessionId: 'ses-42',
+      createIfMissing: true,
+    }))
   })
 })

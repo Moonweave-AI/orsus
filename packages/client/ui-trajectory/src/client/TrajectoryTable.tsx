@@ -4,23 +4,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { CSSProperties, ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
-  CodeBlock,
-  FileTypeIcon,
-  fileExtension,
-  fileSizeText,
-  IconCheckOutlineRegular,
-  IconChevronRightOutlineRegular,
-  IconCodeOutlineRegular,
-  IconWrapLinesOutlineRegular,
-  IconCopyOutlineRegular,
-  IconSettingsOutlineRegular,
-  IconSparkleRegular,
-  IconUserOutlineRegular,
-  JsonTree,
-  MarkdownText,
-  StateDot,
-  Tooltip,
-  writeClipboard,
+  CodeBlock, FileTypeIcon, fileExtension, fileSizeText, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
+  IconCodeOutlineRegular, IconInfoOutlineRegular, IconCompactOutlineRegular, IconWrapLinesOutlineRegular,
+  IconCopyOutlineRegular, IconSettingsOutlineRegular, IconSparkleRegular, IconUserOutlineRegular, JsonTree,
+  MarkdownText, StateDot, Tooltip, writeClipboard, Button, IconCloseOutlineRegular, IconWrenchOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonTreeLabels, JsonTreeProps, MarkdownLabels } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
@@ -68,72 +55,23 @@ const KIND_LABEL_KEY: Record<TrajectoryCellKind, TrajectoryKey> = {
 }
 
 function ToolWrenchIcon(): ReactNode {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      data-role-icon="wrench"
-      aria-hidden="true"
-    >
-      <path d="M14 3.3a3.8 3.8 0 0 1-4.8 4.8l-5.1 5.1a1.6 1.6 0 1 1-2.3-2.3l5.1-5.1A3.8 3.8 0 0 1 11.7 1l-2.3 2.3 2.3 2.3L14 3.3Z" />
-    </svg>
-  )
+  return <span data-role-icon="wrench" style={{ display: 'contents' }}><IconWrenchOutlineRegular size={14} /></span>
 }
 
 function InformationIcon(): ReactNode {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      data-role-icon="information"
-      aria-hidden="true"
-    >
-      <circle cx="8" cy="8" r="6.7" />
-      <circle cx="8" cy="5.5" r=".85" fill="currentColor" stroke="none" />
-      <path d="M8 7.75v3.4" strokeWidth="1.8" />
-    </svg>
-  )
+  return <span data-role-icon="information" style={{ display: 'contents' }}><IconInfoOutlineRegular size={14} /></span>
 }
 
 function CompactedIcon(): ReactNode {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      data-role-icon="compacted"
-      aria-hidden="true"
-    >
-      <path d="m2.5 2.5 3.75 3.75M3 6.25h3.25V3" />
-      <path d="m13.5 2.5-3.75 3.75M13 6.25H9.75V3" />
-      <path d="m2.5 13.5 3.75-3.75M3 9.75h3.25V13" />
-      <path d="m13.5 13.5-3.75-3.75M13 9.75H9.75V13" />
-    </svg>
-  )
+  return <span data-role-icon="compacted" style={{ display: 'contents' }}><IconCompactOutlineRegular size={14} /></span>
 }
 
 const KIND_ICON: Record<TrajectoryCellKind, ReactNode> = {
-  system: <IconSettingsOutlineRegular size={13} />,
-  user: <IconUserOutlineRegular size={13} />,
+  system: <IconSettingsOutlineRegular size={14} />,
+  user: <IconUserOutlineRegular size={14} />,
   context: <InformationIcon />,
   compacted: <CompactedIcon />,
-  message: <IconSparkleRegular size={13} />,
+  message: <IconSparkleRegular size={14} />,
   tool: <ToolWrenchIcon />,
   subtool: <ToolWrenchIcon />,
 }
@@ -1328,22 +1266,7 @@ function AssistantToolCalls({
               if (call.callId !== undefined) onOpenCall(call.callId)
             }}
           >
-            <svg
-              className={css.assistantToolCallIcon}
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <IconWrenchOutlineRegular className={css.assistantToolCallIcon} size={12} />
             <span className={css.assistantToolCallText}>
               <span className={css.assistantToolCallName}>
                 {call.toolName ?? t('details.toolCall')}
@@ -1360,24 +1283,7 @@ function AssistantToolCalls({
 }
 
 function ToolGlyph() {
-  return (
-    <svg
-      className={css.toolCatalogIcon}
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <IconWrenchOutlineRegular className={css.toolCatalogIcon} size={12} />
 }
 
 function ToolCatalog({
@@ -1972,11 +1878,7 @@ function ProgramInput({ program, initialWrapped, stringWrapping, onOpen, t }: {
           aria-controls={contentsId}
           onClick={() => { setShowJson(value => !value) }}
         >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none"
-            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M6 2H5a2 2 0 0 0-2 2v2a2 2 0 0 1-2 2 2 2 0 0 1 2 2v2a2 2 0 0 0 2 2h1" />
-            <path d="M10 2h1a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2 2 2 0 0 0-2 2v2a2 2 0 0 1-2 2h-1" />
-          </svg>
+          <IconCodeOutlineRegular size={12} />
         </button>
       )}
       <InspectorCopyButton
@@ -3136,14 +3038,13 @@ export function TrajectoryTable({
                     </>
                   )}
             </div>
-            <button
-              type="button"
+            <Button
+              size="sm"
               className={css.close}
               aria-label={t('details.close')}
               onClick={clearInspectorSelection}
-            >
-              <span aria-hidden="true">×</span>
-            </button>
+              icon={<IconCloseOutlineRegular size={14} />}
+            />
           </div>
           <div className={css.detailTabs} role="tablist" aria-label={t('details.event')}>
             {selectedTabs.map(tab => (
@@ -3268,7 +3169,7 @@ export function TrajectoryTable({
                           </span>
                           <IconChevronRightOutlineRegular
                             className={css.overviewHierarchyJumpIconTight}
-                            size={11}
+                            size={12}
                           />
                         </button>
                       </dd>
@@ -3403,7 +3304,7 @@ export function TrajectoryTable({
                           <span>{messageSourceLabel(selected.cell.messageSource, t)}</span>
                           <IconChevronRightOutlineRegular
                             className={css.overviewHierarchyJumpIconTight}
-                            size={11}
+                            size={12}
                           />
                         </button>
                       </dd>
@@ -3428,7 +3329,7 @@ export function TrajectoryTable({
                             <span>{t('request.label', { request: selectedAssistantRequest ?? '—' })}</span>
                             <IconChevronRightOutlineRegular
                               className={css.overviewHierarchyJumpIconTight}
-                              size={11}
+                              size={12}
                             />
                           </button>
                         )}
@@ -3441,7 +3342,7 @@ export function TrajectoryTable({
                             <span>{t('details.assistantMessage')}</span>
                             <IconChevronRightOutlineRegular
                               className={css.overviewHierarchyJumpIconTight}
-                              size={11}
+                              size={12}
                             />
                           </button>
                         )}
@@ -3454,7 +3355,7 @@ export function TrajectoryTable({
                             <span>{t('details.toolCall')}</span>
                             <IconChevronRightOutlineRegular
                               className={css.overviewHierarchyJumpIconTight}
-                              size={11}
+                              size={12}
                             />
                           </button>
                         )}

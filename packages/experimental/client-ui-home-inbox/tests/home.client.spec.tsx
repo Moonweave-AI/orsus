@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The Home page: greeting, capture, waiting requests, today's timeline, away summary, and the layout dialog. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { Home } from '../src/home/Home.tsx'
 import { AgendaItem, NeedRow } from '../src/home/Rows.tsx'
@@ -14,7 +14,8 @@ afterEach(() => { cleanup() })
 function mount(view: HomeView, over: Partial<React.ComponentProps<typeof Home>> = {}) {
   const run = runner()
   const props = {
-    t, useView: useViewOf(view), useLocale, run, reload: vi.fn(), openItem: vi.fn(), openInbox: vi.fn(), openCalendar: vi.fn(), ...over,
+    t, useView: useViewOf(view), useLocale, run, reload: vi.fn(), openItem: vi.fn(),
+    activityTitle: () => 'Notice', requestTitle: () => 'Request', openInbox: vi.fn(), openCalendar: vi.fn(), ...over,
   }
   return { ...render(<Home {...props} />), props }
 }
@@ -35,16 +36,16 @@ describe('Home page states', () => {
     expect(screen.getByText(en['today.error'])).toBeTruthy()
   })
 
-  it('greets by name with the count that needs the member', () => {
-    mount(ready())
+  it('greets by name with the written summary linking entities and inbox overflow', () => {
+    const { props } = mount(ready())
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Mira')
-    fireEvent.click(screen.getByRole('button', { name: text('needYou', { count: 2 }) }))
-    expect(screen.getByText(text('running', { count: 1 }))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: text('summary.needMany.link', { count: 1 }) }))
+    expect(props.openInbox).toHaveBeenCalledOnce()
+    expect(screen.getAllByText('Launch').length).toBeGreaterThan(0)
   })
 
   it('says nothing needs the member and shows the clear state', () => {
     mount(ready({ needsCount: 0, needs: [], running: 0, today: [], later: [] }))
-    expect(screen.getByText(en.nothingNeedsYou)).toBeTruthy()
     expect(screen.getByText(en['needs.clear'])).toBeTruthy()
     expect(screen.getByText(en['today.empty'])).toBeTruthy()
   })
@@ -69,13 +70,13 @@ describe('Waiting on you and Today', () => {
     await waitFor(() => { expect(props.run).toHaveBeenCalledWith('remindLater', { id: 'n2' }) })
   })
 
-  it('links to the full inbox when more than four wait, using listed count', () => {
+  it('links to the full inbox when more than five wait, using total waiting count', () => {
     const needs = Array.from({ length: 6 }, (_, index) => ({
       id: `m${index}`, title: `Request ${index}`, kind: 'unknown-kind', from: { id: 'a1', name: 'Ada', kind: 'agent' as const }, at: NOW, snoozable: false,
     }))
     const { props } = mount(ready({ needs, needsCount: 8 }))
     expect(screen.queryByText('Request 5')).toBeNull()
-    fireEvent.click(screen.getByText(text('needs.more', { count: 2 })))
+    fireEvent.click(screen.getByText(text('needs.more', { count: 3 })))
     expect(props.openInbox).toHaveBeenCalledOnce()
   })
 
@@ -101,6 +102,15 @@ describe('Waiting on you and Today', () => {
     fireEvent.click(screen.getByText(en['today.later']))
     expect(screen.getByText('Plan the launch')).toBeTruthy()
   })
+
+  it('counts one and several later tasks', () => {
+    const first = mount(ready())
+    expect(screen.getByText('1 task')).toBeTruthy()
+    first.unmount()
+    const plan = { id: 't3', type: 'task', title: 'Plan the launch', dueAt: NOW + 3 * 86_400_000, running: false, done: false } as const
+    mount(ready({ later: [plan, { ...plan, id: 't4', title: 'Review the launch' }] }))
+    expect(screen.getByText('2 tasks')).toBeTruthy()
+  })
 })
 
 describe('Away summary', () => {
@@ -120,6 +130,14 @@ describe('Away summary', () => {
   it('stays out of the page when nothing ended', () => {
     mount(ready({ away: [] }))
     expect(screen.queryByText(en['away.label'])).toBeNull()
+  })
+
+  it('counts one and several ended runs and the requests that need the member', () => {
+    const first = mount(ready({ away: away.slice(0, 1), needsCount: 1 }))
+    expect(screen.getByText('1 run · 1 needs you')).toBeTruthy()
+    first.unmount()
+    mount(ready({ away, needsCount: 2 }))
+    expect(screen.getByText('2 runs · 2 need you')).toBeTruthy()
   })
 })
 
@@ -183,11 +201,26 @@ describe('Customize Home', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: en['customize.down'] })[0]!)
-    await waitFor(() => { expect(props.run).toHaveBeenCalledWith('setHomeLayout', { order: ['today', 'needs', 'away'], hidden: [] }) })
+    await waitFor(() => {
+      expect(props.run).toHaveBeenCalledWith('setHomeLayout', {
+        order: ['working', 'needs', 'week', 'today', 'projects', 'recent', 'away'],
+        hidden: [],
+      })
+    })
     fireEvent.click(screen.getAllByRole('button', { name: en['customize.hide'] })[0]!)
-    await waitFor(() => { expect(props.run).toHaveBeenCalledWith('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: ['needs'] }) })
+    await waitFor(() => {
+      expect(props.run).toHaveBeenCalledWith('setHomeLayout', {
+        order: ['needs', 'working', 'week', 'today', 'projects', 'recent', 'away'],
+        hidden: ['needs'],
+      })
+    })
     fireEvent.click(screen.getByRole('button', { name: en['customize.reset'] }))
-    await waitFor(() => { expect(props.run).toHaveBeenLastCalledWith('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }) })
+    await waitFor(() => {
+      expect(props.run).toHaveBeenLastCalledWith('setHomeLayout', {
+        order: ['needs', 'working', 'week', 'today', 'projects', 'recent', 'away'],
+        hidden: [],
+      })
+    })
     fireEvent.click(screen.getByRole('button', { name: en['customize.done'] }))
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
@@ -207,7 +240,24 @@ describe('Customize Home', () => {
     const { props } = mount(ready({ layout: { order: ['needs', 'today', 'away'], hidden: ['needs', 'today', 'away'] } }))
     expect(screen.getByText(en['hidden.title'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['hidden.showAll'] }))
-    await waitFor(() => { expect(props.run).toHaveBeenCalledWith('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }) })
+    await waitFor(() => {
+      expect(props.run).toHaveBeenCalledWith('setHomeLayout', {
+        order: ['needs', 'working', 'week', 'today', 'projects', 'recent', 'away'],
+        hidden: [],
+      })
+    })
+  })
+
+  it('keeps the draft typed while the previous capture was still filing', async () => {
+    const { props } = mount(ready())
+    let filed: (value: Awaited<ReturnType<typeof props.run>>) => void = () => {}
+    vi.mocked(props.run).mockImplementationOnce(() => new Promise((resolve) => { filed = resolve }))
+    const input = screen.getByLabelText<HTMLInputElement>(en['capture.label'])
+    fireEvent.change(input, { target: { value: 'Buy milk' } })
+    fireEvent.submit(input.closest('form')!)
+    fireEvent.change(input, { target: { value: 'Buy bread' } })
+    await act(async () => { filed(okOutcome()) })
+    expect(input.value).toBe('Buy bread')
   })
 
   it('files a capture through the page action and renders AgendaItem with empty or populated context menus', async () => {
@@ -219,32 +269,32 @@ describe('Customize Home', () => {
     cleanup()
     const row = { id: 't1', type: 'task' as const, title: 'Review PR', running: false, done: false }
     const { rerender } = render(<AgendaItem t={t} row={row} now={NOW} menu={[]} />)
-    expect(screen.queryByRole('button', { name: 'Review PR' })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['task.more'] })).toBeNull()
     rerender(<AgendaItem t={t} row={row} now={NOW} menu={[{ id: 'done', label: 'Mark done', onSelect: vi.fn() }]} />)
-    expect(screen.getByRole('button', { name: 'Review PR' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['task.more'] })).toBeTruthy()
   })
 
   it('toggles task completion via checkbox and runs task menu actions', async () => {
-    const openProjects = vi.fn()
-    const { props } = mount(ready(), { openProjects })
+    const openTask = vi.fn()
+    const { props } = mount(ready(), { openTask })
     const checkbox = screen.getByRole('checkbox', { name: en['task.reopen'] })
     fireEvent.click(checkbox)
     await waitFor(() => {
       expect(props.run).toHaveBeenCalledWith('updateTask', { id: 't2', patch: { status: 'todo' } })
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Old chore' }))
+    fireEvent.click(within(screen.getByText('Old chore').closest('[role="listitem"]') as HTMLElement).getByRole('button', { name: en['task.more'] }))
     fireEvent.click(await screen.findByRole('menuitem', { name: en['task.openProjects'] }))
-    expect(openProjects).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: 'Old chore' }))
+    expect(openTask).toHaveBeenCalledExactlyOnceWith('t2')
+    fireEvent.click(within(screen.getByText('Old chore').closest('[role="listitem"]') as HTMLElement).getByRole('button', { name: en['task.more'] }))
     fireEvent.click(await screen.findByRole('menuitem', { name: en['task.delete'] }))
     await waitFor(() => {
       expect(props.run).toHaveBeenCalledWith('deleteTask', { id: 't2' })
     })
   })
 
-  it('does not render a Recently opened section on Home', () => {
+  it('renders Pick up again on Home by default', () => {
     mount(ready())
-    expect(document.querySelector('#home-recent')).toBeNull()
+    expect(document.querySelector('#hm-recent')).not.toBeNull()
   })
 
   it('renders NeedRow and AgendaItem agent avatars through canonical PersonAvatar honoring persisted looks', () => {
@@ -261,6 +311,7 @@ describe('Customize Home', () => {
             at: NOW,
             snoozable: true,
           }}
+          title="Approve spec"
           now={NOW}
           onOpen={vi.fn()}
           onLater={vi.fn()}
@@ -280,5 +331,139 @@ describe('Customize Home', () => {
       </>,
     )
     expect(container.querySelectorAll('[data-tinted="true"]').length).toBe(2)
+  })
+
+  it('names the agent that ran an ended run beside its portrait', () => {
+    mount(ready({ away: [{ id: 'r1', title: 'Weekly digest', outcome: 'finished', endedAt: NOW, who: { id: 'a1', name: 'Ada', kind: 'agent' } }] }))
+    fireEvent.click(screen.getByText(en['away.label']))
+    expect(screen.getByText('Weekly digest').closest('button')?.textContent).toContain('Ada Weekly digest')
+  })
+})
+
+describe('Pick up again', () => {
+  const pages = Array.from({ length: 7 }, (_, index) => ({ to: `#/docs/${String(index)}`, label: `Page ${String(index)}` }))
+  const view = () => ready({ layout: { order: ['recent', 'needs'], hidden: [] } })
+
+  it('shows up to four cards, opens one, clears tracked pages and brings them back with Undo', () => {
+    const setRecents = vi.fn()
+    const openRecent = vi.fn()
+    mount(view(), { useRecents: ((pick: (value: unknown) => unknown) => pick({ me: pages })) as never, setRecents, openRecent })
+    expect(screen.queryByRole('button', { name: /Page 4/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Page 2/ }))
+    expect(openRecent).toHaveBeenCalledWith('#/docs/2')
+    fireEvent.click(screen.getByRole('button', { name: en['recent.clear'] }))
+    expect(setRecents).toHaveBeenLastCalledWith('me', [])
+    fireEvent.click(screen.getByRole('button', { name: en['recent.undo'] }))
+    expect(setRecents).toHaveBeenLastCalledWith('me', pages)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says nothing was opened yet, and drops the cleared notice after a while', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      mount(view(), { useRecents: ((pick: (value: unknown) => unknown) => pick({})) as never, setRecents: vi.fn(), openRecent: vi.fn() })
+      expect(screen.getByText(en['pickup.empty'])).toBeTruthy()
+      expect(screen.queryByRole('button', { name: en['recent.clear'] })).toBeNull()
+      cleanup()
+      mount(view(), {
+        useRecents: ((pick: (value: unknown) => unknown) => pick({ me: pages })) as never,
+        setRecents: vi.fn(), openRecent: vi.fn(),
+      })
+      fireEvent.click(screen.getByRole('button', { name: en['recent.clear'] }))
+      act(() => { vi.advanceTimersByTime(4_000) })
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the empty invitation when no recents or sessions exist yet', () => {
+    mount(view())
+    expect(screen.getByRole('heading', { name: en['pickup.title'] })).toBeTruthy()
+    expect(screen.getByText(en['pickup.empty'])).toBeTruthy()
+  })
+})
+
+describe('a request a Work Session asks', () => {
+  it('shows the request with the agent mark and never the author id', () => {
+    const { container } = mount(ready({ needs: [{
+      id: 'n', title: 'Approve it', kind: 'approval', from: { id: 'session', name: 'session', kind: 'agent' }, at: NOW, snoozable: false,
+    }], needsCount: 1 }))
+    const region = screen.getByRole('region', { name: en['needs.title'] })
+    expect(region.textContent).toContain('Approve it')
+    expect(region.textContent).toContain(en.workSession)
+    expect(container.textContent).not.toContain('session is waiting')
+    expect(region.querySelector('[data-k="agent"]')).not.toBeNull()
+  })
+})
+
+describe('what a waiting request is called, and what a viewer may do', () => {
+  const from = { id: 'a1', name: 'Ada', kind: 'agent' as const }
+  const base = { from, at: NOW, snoozable: true, title: 'stored title' }
+
+  it('words notices and requests in the reader language and keeps other stored titles', () => {
+    mount(ready({ needsCount: 3, needs: [
+      { id: 'a', kind: 'review', ...base, activity: { verb: 'taskCreated', actor: 'Ada', title: 'Ship' } },
+      { id: 'b', kind: 'approval', ...base, request: { action: 'x', text: { key: 'k' } } },
+      { id: 'c', kind: 'question', ...base },
+    ] }))
+    const region = screen.getByRole('region', { name: en['needs.title'] })
+    expect(region.textContent).toContain('Notice')
+    expect(region.textContent).toContain('Request')
+    expect(region.textContent).toContain('stored title')
+  })
+
+  it('answers one question here and leaves several to the Inbox form', () => {
+    const question = (id: string) => ({ id, question: `${id}?`, options: [{ label: `Yes ${id}` }] })
+    const shown = (questions: ReturnType<typeof question>[]): string => {
+      mount(ready({ needs: [{ id: 'c', kind: 'question', ...base, questions }], needsCount: 1 }))
+      const { textContent } = screen.getByRole('region', { name: en['needs.title'] })
+      cleanup()
+      return textContent ?? ''
+    }
+    expect(shown([question('a')])).toContain('Yes a')
+    expect(shown([question('a'), question('b')])).not.toMatch(/Yes [ab]/u)
+  })
+
+  it('lets a viewer read a request without setting a reminder', () => {
+    mount(ready({ needs: [{ id: 'c', kind: 'question', ...base }], needsCount: 1 }), { useViewer: ((pick: (value: unknown) => unknown) => pick(true)) as never })
+    expect(screen.queryByRole('button', { name: en['needs.later'] })).toBeNull()
+  })
+})
+
+describe('Home Undo and the next action', () => {
+  it('takes the earlier notice away before the next action is answered', async () => {
+    const undo = vi.fn((): Promise<HomeOutcome> => Promise.resolve(okOutcome()))
+    const run = vi.fn((): Promise<HomeOutcome> => Promise.resolve(okOutcome(undo)))
+    mount(ready(), { run })
+    fireEvent.click(screen.getByRole('button', { name: en['needs.later'] }))
+    await screen.findByRole('button', { name: en.undo })
+    run.mockImplementationOnce(() => new Promise<HomeOutcome>(() => undefined))
+    fireEvent.click(screen.getByRole('button', { name: en['needs.later'] }))
+    expect(screen.queryByRole('button', { name: en.undo })).toBeNull()
+  })
+
+  it('takes the notice away when its Undo is pressed and still says why the Undo failed', async () => {
+    let answer: (outcome: HomeOutcome) => void = () => undefined
+    const undo = vi.fn((): Promise<HomeOutcome> => new Promise((resolve) => { answer = resolve }))
+    mount(ready(), { run: vi.fn((): Promise<HomeOutcome> => Promise.resolve(okOutcome(undo))) })
+    fireEvent.click(screen.getByRole('button', { name: en['needs.later'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en.undo }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => { answer({ ok: false, key: 'reason.generic' }) })
+    expect(screen.getByRole('alert').textContent).toContain(en['reason.generic'])
+  })
+
+  it('takes the earlier notice away while a new project is being created', async () => {
+    const run = vi.fn((): Promise<HomeOutcome> => Promise.resolve(okOutcome(() => Promise.resolve(okOutcome()))))
+    mount(ready(), { run })
+    fireEvent.click(screen.getByRole('button', { name: en['needs.later'] }))
+    await screen.findByRole('button', { name: en.undo })
+    run.mockImplementationOnce(() => new Promise<HomeOutcome>(() => undefined))
+    fireEvent.click(screen.getByRole('button', { name: en['capture.project'] }))
+    fireEvent.change(await screen.findByPlaceholderText(en['capture.projectSearch']), { target: { value: 'Alpha' } })
+    fireEvent.click(await screen.findByRole('option', { name: text('capture.createProject', { name: 'Alpha' }) }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('createProject', { name: 'Alpha' }) })
+    expect(screen.queryByRole('button', { name: en.undo })).toBeNull()
   })
 })

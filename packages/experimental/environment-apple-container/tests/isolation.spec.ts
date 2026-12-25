@@ -114,7 +114,7 @@ describe('Apple container mount isolation and probes', () => {
     expect(first.mounts[0]!.hostPath).not.toBe(second.mounts[0]!.hostPath)
 
     // Planting a symlink where a volume directory should live fails loudly.
-    const decoyTarget = await mkdtemp(join('/tmp', 'dsh-ac-decoy-'))
+    const decoyTarget = await mkdtemp(join('/tmp', 'orsus-ac-decoy-'))
     cleanups.push(() => rm(decoyTarget, { recursive: true, force: true }))
     const thirdName = containerNameOf(EnvironmentId('env_c'))
     await mkdir(join(volumesDir, thirdName), { recursive: true })

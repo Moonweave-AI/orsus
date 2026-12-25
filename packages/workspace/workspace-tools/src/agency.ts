@@ -1,4 +1,4 @@
-/** Native attempt dispatch, observation, control, and candidate artifacts. @module dsh-workspace-tools/agency */
+/** Native attempt dispatch, observation, control, and candidate artifacts. @module orsus-workspace-tools/agency */
 
 import SpaceRegistry, { SpaceStateError, pageMutationRevision, type TaskEvidenceInputBinding, type VerificationAttemptId } from '@moonweaveai/orsus-space'
 import type { AgentRecord, PageRecord, RunRecord, WorkSetRecord, RunExecutionResource,

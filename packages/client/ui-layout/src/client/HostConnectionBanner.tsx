@@ -1,6 +1,6 @@
 /** Host connection feedback that stays visible while panels retain their last loaded content. */
 import type { ConnectionState } from '@moonweaveai/orsus-client-connection/client'
-import { IconRefreshOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconRefreshOutlineRegular, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { ContextTrailBarProps } from './ContextTrailBar.tsx'
 import css from './HostConnectionBanner.module.css'
@@ -26,7 +26,7 @@ HostConnectionBannerProps & Pick<ContextTrailBarProps, 'trailText'>) {
         <IconRefreshOutlineRegular size={14} />
         {trailText(connection === 'disconnected' ? 'connection.offline' : 'connection.reconnecting')}
       </div>
-      <button className={css.retry} type="button" onClick={reconnectHost}>{trailText('connection.retry')}</button>
+      <Button className={css.retry} variant="secondary" size="xs" onClick={reconnectHost}>{trailText('connection.retry')}</Button>
     </div>
   )
 }

@@ -132,6 +132,7 @@ flowchart LR
   svc_memberPreferences["ctx.memberPreferences<br/>Per-member preference service"]
   svc_memberPreferencesController["ctx.memberPreferencesController<br/>Host member-preference Remote controller"]
   svc_pluginConfigController["ctx.pluginConfigController<br/>Host plugin-configuration Remote controller"]
+  svc_skillFoldersController["ctx.skillFoldersController<br/>Host project-skill trust Remote controller"]
   svc_mcpController["ctx.mcpController<br/>Host MCP server Remote controller"]
   pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
   svc_agentLifecycle["ctx.agentLifecycle<br/>Agent lifecycle service"]
@@ -475,6 +476,12 @@ flowchart LR
   svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   pkg_experimental_automations["experimental-automations"]
   svc_automations["ctx.automations<br/>Automation engine"]
+  pkg_experimental_integrations["experimental-integrations"]
+  svc_integrations["ctx.integrations<br/>Connected apps"]
+  pkg_experimental_code_review["experimental-code-review"]
+  svc_codeReview["ctx.codeReview<br/>Code review sources"]
+  svc_codeReviewController["ctx.codeReviewController<br/>Code review Remote controller"]
+  pkg_client_ui_code_review["client-ui-code-review"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
@@ -497,6 +504,8 @@ flowchart LR
   pkg_entity_ref["entity-ref"]
   svc_entityRefs["ctx.entityRefs<br/>Entity reference URI registry"]
   svc_executionEnvelope["ctx.executionEnvelope<br/>Execution envelope resolver"]
+  pkg_experimental_client_ui_session_workbench["experimental-client-ui-session-workbench"]
+  svc_sessionSnapshots["ctx.sessionSnapshots<br/>Session workspace snapshots"]
   pkg_agent --> svc_agents
   pkg_agent_default_model --> svc_agentDefaultModel
   pkg_agent_loop --> svc_agentLoop
@@ -512,6 +521,7 @@ flowchart LR
   pkg_api_settings_controller --> svc_memberPreferencesController
   pkg_api_settings_controller --> svc_pluginConfigController
   pkg_api_settings_controller --> svc_settingsController
+  pkg_api_settings_controller --> svc_skillFoldersController
   pkg_api_space_controller --> svc_nativeProjectRuns
   pkg_api_space_controller --> svc_nativeReviews
   pkg_api_space_controller --> svc_spaceController
@@ -589,6 +599,9 @@ flowchart LR
   pkg_experimental_claude_code_mods --> svc_claudeCodeMods
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_client_ui_knowledge --> svc_knowledgePage
+  pkg_experimental_client_ui_session_workbench --> svc_sessionSnapshots
+  pkg_experimental_code_review --> svc_codeReview
+  pkg_experimental_code_review --> svc_codeReviewController
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_computer_use_env --> svc_computerEnvironmentThumbnails
@@ -599,6 +612,7 @@ flowchart LR
   pkg_experimental_environment_ssh --> svc_sshProfiles
   pkg_experimental_evidence --> svc_claimReports
   pkg_experimental_human_inbox --> svc_humanInbox
+  pkg_experimental_integrations --> svc_integrations
   pkg_experimental_memory --> svc_memory
   pkg_experimental_memory --> svc_memoryExtractionEvidence
   pkg_experimental_memory_embedded --> svc_memory
@@ -804,6 +818,7 @@ flowchart LR
   svc_browserUse --> pkg_experimental_browser_use_stagehand_native
   svc_claimReports --> pkg_tool_present
   svc_clientModules --> pkg_client_hmr
+  svc_codeReviewController --> pkg_client_ui_code_review
   svc_compaction --> pkg_compaction_basic
   svc_computerUse --> pkg_experimental_computer_use_cua_driver_mcp
   svc_computerUse --> pkg_experimental_computer_use_cua_driver_native
@@ -897,6 +912,7 @@ flowchart LR
   svc_sessionProjections --> pkg_tool_todo
   svc_sessionQuery --> pkg_session_reference
   svc_sessionQuery --> pkg_tool_session_query
+  svc_sessionSnapshots --> pkg_experimental_workspace_comms
   svc_sessions --> pkg_agent
   svc_sessions --> pkg_agent_loop
   svc_sessions --> pkg_message_feedback
@@ -1010,7 +1026,7 @@ flowchart LR
 | `ctx.pluginRegistryProbe` | `core` | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | 在 Host 上并发比较公共安装源响应；初始安装源推荐由 Client 负责。 |
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | 与 CLI 共享 profile 包操作，并向 Web 和 Agent 调用方分别报告持久状态与运行状态。 |
 | `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`plugin-market`](../packages/boot/plugin-market) | - | 获取并校验用户配置的索引源；安装通过插件管理器完成。 |
-| `ctx.profileContext` | `core` | [`app-boot`](../packages/boot/app-boot) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | dsh launcher 提供纯数据形式的 profile 位置与组合输入；重载调度由 dsh-hmr 负责。 |
+| `ctx.profileContext` | `core` | [`app-boot`](../packages/boot/app-boot) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | orsus launcher 提供纯数据形式的 profile 位置与组合输入；重载调度由 orsus-hmr 负责。 |
 | `ctx.connection` | `core` | [`client-connection`](../packages/client/connection) | - | [`api-gateway`](../packages/api/gateway), [`host-frontend-static`](../packages/host/frontend-static) | - | 负责浏览器认证与共享 HTTP 请求分发；API 适配器注册端点和流。 |
 | `ctx.worktrees` | `seam` | [`experimental-worktree`](../packages/experimental/worktree) | [`experimental-worktree`](../packages/experimental/worktree) | [`experimental-tool-worktree`](../packages/experimental/tool-worktree) | - | 显式实验组合从固定的本地提交创建工作树。检出目录与共享 Git 元数据受现有写权限约束；工作目录服务拥有创建后的 Session 目录。 |
 | `ctx.workingDirectory` | `seam` | [`working-directory`](../packages/session/working-directory) | [`working-directory`](../packages/session/working-directory) | [`tool-working-directory`](../packages/session/tool-working-directory), [`tool-fs`](../packages/fs/tool-fs), [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`subagent`](../packages/subagent/subagent), [`sdk-jsonrpc-server`](../packages/sdk/server) | - | 一个 Session 投影拥有有效执行目录。文件系统验证变更，用户上下文报告目录信息，原始元数据与写入授权保持不变。 |
@@ -1037,6 +1053,7 @@ flowchart LR
 | `ctx.memberPreferences` | `core` | [`member-preferences`](../packages/settings/member-preferences) | - | - | - | 存储每位成员一条带版本号校验的偏好记录，保存在独立的存储域中，每次写入提交后发出 member-preferences/changed。 |
 | `ctx.memberPreferencesController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 把成员偏好服务投影到生成的 Remote namespace，并把版本冲突映射为拒绝。 |
 | `ctx.pluginConfigController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 通过生成的 Remote namespace 为配置页读写插件配置行。 |
+| `ctx.skillFoldersController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 列出受信任的项目文件夹和等待信任的 Workspace 文件夹，并且只允许所有者授予或撤回信任。 |
 | `ctx.mcpController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 通过生成的 Remote namespace 列出已配置的 MCP 服务器、报告连接状态，并发起登录与重连。 |
 | `ctx.agentLifecycle` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | 在调用者的授权范围内创建、配置、退役和恢复 resident agent；每个 agent 都是 resident，Space 的 agent 记录由它投影而来。 |
 | `ctx.agentManagement` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | 为指定的管理成员运行智能体创建、更新、归档和恢复，采用与常驻档案 Remote 相同的权限检查。 |
@@ -1051,7 +1068,7 @@ flowchart LR
 | `ctx.nativeReviews` | `core` | [`api-space-controller`](../packages/api/space-controller) | - | [`api-space-controller`](../packages/api/space-controller) | - | 准入独立的评审 Session，验证固定证据及当前授权，并保留决策和有界的继续执行回执。 |
 | `ctx.teamController` | `core` | [`api-space-controller`](../packages/api/space-controller) | - | [`client-ui-space`](../packages/client/ui-space) | - | 投影获授权的成员、任务与活动；派发已提交的成员消息，并记录人工任务提交及独立验收。 |
 | `ctx.directoryPickerController` | `core` | [`api-workspace-controller`](../packages/api/workspace-controller) | - | - | - | 把选目录 seam 送上线：能力门禁、取消传播，以及浏览器目录流程用于分支判断的 seam 错误码。 |
-| `ctx.typert` | `core` | [`typert-registry`](../packages/typert/registry) | - | [`typert-loader`](../packages/typert/loader), [`api-gateway`](../packages/api/gateway) | - | 插件直接或通过 dsh-typert-loader 注册实时 zod 贡献；API 网关消费调用描述符和提供方，其他运行时消费方则在各自边界查询 schema 与反射元数据。 |
+| `ctx.typert` | `core` | [`typert-registry`](../packages/typert/registry) | - | [`typert-loader`](../packages/typert/loader), [`api-gateway`](../packages/api/gateway) | - | 插件直接或通过 orsus-typert-loader 注册实时 zod 贡献；API 网关消费调用描述符和提供方，其他运行时消费方则在各自边界查询 schema 与反射元数据。 |
 | `ctx.typertGateway` | `core` | [`api-gateway`](../packages/api/gateway) | - | - | - | 将生成的 Remote 描述符与实时 Cordis 服务关联，解析已注册的身份，并通过共享的 Connection RPC 载体提供一元调用。 |
 | `ctx.remoteAccess` | `core` | [`api-remote-access`](../packages/api/remote-access) | - | [`api-gateway`](../packages/api/gateway), [`api-session-controller`](../packages/api/session-controller), [`api-workspace-controller`](../packages/api/workspace-controller) | - | 通过业务方注册的基于 role 的 policy 判定非 owner Peer 可调用哪些 Remote 方法，过滤列表结果，并为每个 Peer 推送访问快照。 |
 | `ctx.sessionPersistence` | `seam` | [`session-persistence`](../packages/session/session-persistence) | [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl) | [`agent-loop`](../packages/core/agent-loop), [`tool-bash`](../packages/shell/tool-bash), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`session-query`](../packages/session-query/session-query), [`session-query-sqlite`](../packages/session-query/session-query-sqlite), [`message-feedback`](../packages/feedback/message-feedback) | - | JSONL backend 把 SessionEvent 词汇持久化为每个 Session 一份产物。 |
@@ -1089,7 +1106,7 @@ flowchart LR
 | `ctx.skills` | `seam` | [`skill`](../packages/skill/skill) | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl), [`skill-badge`](../packages/experimental/skill-badge), [`skill-filesystem`](../packages/skill/skill-filesystem), [`skill-office`](../packages/skill/skill-office) | [`tool-skill`](../packages/skill/tool-skill) | - | 合并提供方的 skill（技能）目录；tool-skill 渲染会话前缀目录，并加载完整的 skill 正文。 |
 | `ctx.agents` | `core` | [`agent`](../packages/core/agent) | - | [`agent-loop`](../packages/core/agent-loop), [`acp`](../packages/acp/acp), [`subagent`](../packages/subagent/subagent) | - | 拥有实时 Agent 句柄、创建／恢复工厂 seam，以及进程本地的发起方传播。 |
 | `ctx.agentDefaultModel` | `core` | [`agent-default-model`](../packages/core/agent-default-model) | - | [`api-session-controller`](../packages/api/session-controller), [`headless`](../packages/bundle/headless) | - | Reads the default ModelSelection from volatile Config and saves selections through the profile editor. |
-| `ctx.agentLoop` | `bundle` | [`agent-loop`](../packages/core/agent-loop) | - | [`base`](../packages/bundle/base), [`sdk-minimal`](../packages/bundle/sdk-minimal) | - | 唯一的具体循环插件；扩展包依赖 dsh-agent 的事件和服务，而不依赖此包。 |
+| `ctx.agentLoop` | `bundle` | [`agent-loop`](../packages/core/agent-loop) | - | [`base`](../packages/bundle/base), [`sdk-minimal`](../packages/bundle/sdk-minimal) | - | 唯一的具体循环插件；扩展包依赖 orsus-agent 的事件和服务，而不依赖此包。 |
 | `ctx.schedule` | `core` | [`schedule`](../packages/schedule/schedule) | - | - | - | 独立于 Session 的加载状态存储任务，并将到期消息排入原 Session。 |
 | `ctx.scheduleDispatch` | `core` | [`schedule`](../packages/schedule/schedule) | - | [`experimental-duty`](../packages/experimental/duty) | - | 为受信任的本地消费者装载周期规则，并在消费者接受每次触发后确认该次触发。 |
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | 从会话日志折叠带修订版本的目标状态，并将实时延续激活保留在进程本地。 |
@@ -1160,7 +1177,7 @@ flowchart LR
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | 带判别标记的交互能力：原生后端在 Host 显示设备上打开一个操作系统选择器，浏览后端为应用内浏览器提供列表与创建原语；双端后端通过其浏览器侧填充 ui-workspace 目录流程的 slot（不通过协议发布）。 |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | 普通的 node:http 载体：具名路由注册表、索引转换 tap，以及静态 dist 回退；Web 传输插件注册自己的路由。 |
 | `ctx.webApp` | `core` | [`web-app`](../packages/bundle/web-app) | - | [`harness-dev-context`](../packages/context/harness-dev-context) | - | web-runtime 行为其 Web GUI 公告一个 URL：配置了 publicUrl 时用它，否则用监听器 origin；ORSUS_WEB_URL、启动 URL 与 harness-dev-context 读取同一个值。 |
-| `ctx.clientModules` | `core` | [`client-modules`](../packages/client/modules) | - | [`client-hmr`](../packages/client/hmr) | - | 通过增量 `dsh.client` 扫描组合 __ORSUS_BOOT__ 入口图，提供插件组合包，并通知重建／图变更订阅方。 |
+| `ctx.clientModules` | `core` | [`client-modules`](../packages/client/modules) | - | [`client-hmr`](../packages/client/hmr) | - | 通过增量 `orsus.client` 扫描组合 __ORSUS_BOOT__ 入口图，提供插件组合包，并通知重建／图变更订阅方。 |
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-ptc`](../packages/workflow/workflow-ptc) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/experimental/tool-ralph) | - | 每个上下文使用一个引擎，与 bash 相同，且没有具名提供方注册表；通用工作流与固定 Ralph 消费方启动运行，其中的 agent() 调用通过 ctx.subagents 扇出。 |
 | `ctx.webhookRuntime` | `core` | [`webhook`](../packages/experimental/webhook) | - | [`webhook-github`](../packages/experimental/webhook-github) | - | 提供方适配器分派已认证交付；可信插件注册独立的进程本地规则，runtime 把非 null 结果转换为普通的 Workspace-backed Session，不保留交付或完成状态。 |
 | `ctx.residentCharters` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-tool-resident`](../packages/experimental/tool-resident) | - | 读取与调用 Session 绑定的常驻 Agent 的生效章程，并记录待人工审核的修订草案。 |
@@ -1185,6 +1202,9 @@ flowchart LR
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按常驻成员记录凭证名称的台账，凭证服务据此放行；离职会撤销这些行。 |
 | `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 封锁、排空并撤销常驻成员的各类访问权限，并在重启后重新封锁未完成的移除。 |
 | `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | 保存自动化规则和运行记录，在每个动作之前重新检查授权人，在外部分派之前评估 ctx.autonomy，并在批准后把 a2a-call 的常驻成员作为 A2A 客户端的 actor 传入。 |
+| `ctx.integrations` | `core` | [`experimental-integrations`](../packages/experimental/integrations) | - | - | - | 管理应用注册、已存储的连接及其登录、权限级别、带预览的预备调用、回执以及已连接应用的变更事件。 |
+| `ctx.codeReview` | `core` | [`experimental-code-review`](../packages/experimental/code-review) | - | - | - | 合并已连接代码服务器与本地分支的审查，并把评论、结论和合并保存在其来源处。 |
+| `ctx.codeReviewController` | `core` | [`experimental-code-review`](../packages/experimental/code-review) | - | `client-ui-code-review` | - | 为已验证成员应答代码审查页面，并启动关于某项审查的会话。 |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | 保存目标与关键结果，并通过已注册的解析器刷新已绑定的关键结果。 |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | 在当前一元连接上已验证的成员权限内搜索当前可读的 Space 页面，并返回页面标识。 |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 保存经所有者确认的自治上限，只会降低常驻 Agent 的等级，直到所有者解除。 |
@@ -1198,5 +1218,6 @@ flowchart LR
 | `ctx.spaceRoot` | `core` | [`space`](../packages/workspace/space) | - | [`experimental-workspace-knowledge`](../packages/experimental/workspace-knowledge), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | 串行按需创建并挂载 Space 根目录、以防抖方式监听文件系统变更并广播 space-fs/touched 事件。 |
 | `ctx.entityRefs` | `core` | [`entity-ref`](../packages/context/entity-ref) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | 在 Markdown、双向链接与工具输出中解析、格式化、扫描并解析规范的 `orsus://<kind>/<id>` 实体链接。 |
 | `ctx.executionEnvelope` | `core` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | 从父会话向委派子智能体传播 Space、actor、根目录与权限上下文，并规范化本地 Space 作用域。 |
+| `ctx.sessionSnapshots` | `core` | [`experimental-client-ui-session-workbench`](../packages/experimental/client-ui-session-workbench) | - | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | - | 通过独立的 Git 对象库采集、比较并还原会话工作区文件树，不触动工作区自身的 Git 历史。 |
 
 维护模式：混合模式。服务从 Cordis 声明中发现；接口、实现和消费方角色在 `scripts/gen-doc-graphs.ts` 中分类，并设有完整性守卫。

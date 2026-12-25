@@ -127,7 +127,7 @@ export const BOT_COLOR_PRESETS: readonly BotColorPreset[] = [
   { id: 'teal', dark: '#00bebf', light: '#007778' },
   { id: 'amber', dark: '#caa66a', light: '#846630' },
   { id: 'lavender', dark: '#b3a3d6', light: '#716392' },
-  { id: 'slate', dark: '#646b78', light: '#6a7080' },
+  { id: 'slate', dark: '#a4abba', light: '#646b78' },
   { id: 'emerald', dark: '#6fc79a', light: '#2c7a56' },
   { id: 'coral', dark: '#ff8b7b', light: '#c84b39' },
   { id: 'rose', dark: '#f490b8', light: '#be3b70' },
@@ -290,9 +290,15 @@ export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?:
         fallback: true,
       }
     }
-    const animeSeat = getAnimeAvatarById(ref.assetId)
-    if (animeSeat !== undefined) {
-      if (ref.sha256 !== animeSeat.sha256 && ref.sha256 !== animeSeat.previousSha256) {
+    const seat = getAnimeAvatarById(ref.assetId)
+    if (seat !== undefined) {
+      const original = seat.savedOriginal
+      const animeSeat = ref.sha256 === seat.sha256
+        ? seat
+        : original !== undefined && (ref.sha256 === original.sha256 || ref.sha256 === original.previousSha256)
+          ? original
+          : undefined
+      if (animeSeat === undefined) {
         return {
           def: FALLBACK_SHAPE.def,
           color: FALLBACK_COLOR[theme],
@@ -528,12 +534,6 @@ export interface BotProps {
   still?: boolean | undefined
 }
 
-/**
- * Render an agent face. `live` mounts the animated renderer (honoring reduced motion);
- * the default static path renders sanitized declarative React SVG elements without raw HTML injection.
- * @param props - agent identity, optional avatar spec/ref, state, size and live mode.
- * @returns the decorative face element.
- */
 function stateToAnimeActivity(state: BotState): AnimeActivity {
   switch (state) {
     case 'thinking': return 'thinking'
@@ -545,6 +545,12 @@ function stateToAnimeActivity(state: BotState): AnimeActivity {
   }
 }
 
+/**
+ * Render an agent face. `live` mounts the animated renderer (honoring reduced motion);
+ * the default static path renders sanitized declarative React SVG elements without raw HTML injection.
+ * @param props - agent identity, optional avatar spec/ref, state, size and live mode.
+ * @returns the decorative face element.
+ */
 export function Bot({ name, seedId, avatar, state = 'idle', activity, size, live, mood = 'neutral', lookAt = null, still }: BotProps) {
   const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const theme = useLabTheme()

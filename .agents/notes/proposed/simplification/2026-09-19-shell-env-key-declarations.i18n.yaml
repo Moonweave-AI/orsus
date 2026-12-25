@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/simplification/2026-09-19-shell-env-key-declarations.md
 /agent-note-keep-shell-environment-declarations-focused-on-key-ownership:
-  en: 45ac68010d497bfd
-  zh: 388e4f51893c4615
+  en: 6e6c8d2e7cb39888
+  zh: 88f0f9f3a387801e
 /agent-note-keep-shell-environment-declarations-focused-on-key-ownership/problem:
-  en: bfb43177ac43b7a2
-  zh: eeab1230876b6368
+  en: fc75566006e32633
+  zh: 0a3242e0b8015d2f
 /agent-note-keep-shell-environment-declarations-focused-on-key-ownership/proposal:
-  en: 38511c6da912406d
-  zh: 2ee9dcf7a611c57f
+  en: bfa8eafe8db78196
+  zh: 0705c5b67566f70d
 /agent-note-keep-shell-environment-declarations-focused-on-key-ownership/alternatives-considered:
   en: 476de18c44f2ad86
   zh: a0a15da6c5e7fbf7

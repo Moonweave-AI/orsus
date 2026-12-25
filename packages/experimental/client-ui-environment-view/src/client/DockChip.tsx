@@ -4,7 +4,8 @@
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/DockChip
  */
 
-import type { ReactNode } from 'react'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { useEffect, type ReactNode } from 'react'
 import { Monitor } from 'lucide-react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { DeskItem, DeskSignInState, DeskThumbnailFrame } from '../types.ts'
@@ -47,8 +48,9 @@ export function DockChip(props: DockChipProps): ReactNode {
       : activeDesk.agentName ? t('strip.agentComputer', { agent: activeDesk.agentName }) : activeDesk.label
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="sm"
       className={css.dockChip}
       aria-label={t('dockSize.chipAria')}
       data-computer-dock-chip=""
@@ -65,13 +67,13 @@ export function DockChip(props: DockChipProps): ReactNode {
           aria-hidden="true"
         />
       ) : (
-        <Monitor size={13} aria-hidden="true" />
+        <Monitor size={14} aria-hidden="true" />
       )}
       <span className={css.dockChipLabel}>{label}</span>
       <span className={css.dockChipStatus} data-status={needsSignIn ? 'signin' : activeDesk?.runState ?? 'idle'}>
         {t(statusKey)}
       </span>
-    </button>
+    </Button>
   )
 }
 
@@ -82,7 +84,15 @@ export interface ComputerDockHeaderChipInjected {
   /** Opens and restores the docked Computer Dock in the right sidebar. */
   readonly onOpenDock: () => void
   /** Reactive view state hook. */
-  readonly hooks: { readonly view: HostObservable<EnvironmentViewState> }
+  /** Show the Dock the first time a Session that operates a computer is in view. */
+  readonly onComputerSession: (surface: 'browser' | 'desktop') => void
+  readonly hooks: {
+    readonly view: HostObservable<EnvironmentViewState>
+    /** Whether the latest computer operation drove the Agent's browser tab. */
+    readonly operatesTab: HostObservable<boolean>
+    /** Whether the latest computer operation drove a desktop. */
+    readonly operatesDesktop: HostObservable<boolean>
+  }
 }
 
 /** Props of {@link ComputerDockHeaderChip}. */
@@ -97,8 +107,14 @@ export type ComputerDockHeaderChipProps =
  * @returns Compact {@link DockChip} in the header bar, or `null` while expanded/docked or inactive.
  */
 export function ComputerDockHeaderChip(props: ComputerDockHeaderChipProps): ReactNode {
-  const { onOpenDock, t } = props
+  const { onOpenDock, onComputerSession, t } = props
   const state = props.useView(value => value)
+  const inTab = props.useOperatesTab(value => value)
+  const onDesktop = props.useOperatesDesktop(value => value)
+  useEffect(() => {
+    if (inTab) onComputerSession('browser')
+    else if (onDesktop) onComputerSession('desktop')
+  }, [inTab, onDesktop, onComputerSession])
   if (state.dockSize !== 'chip') return null
   if (state.desks === undefined && state.signIn?.active !== true) return null
   const activeDeskId = state.activeDeskId ?? state.desks?.activeDeskId

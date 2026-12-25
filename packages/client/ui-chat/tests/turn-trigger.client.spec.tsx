@@ -59,6 +59,28 @@ describe('Turn trigger notices', () => {
     expect(view.container.querySelector('[data-context-text]')?.textContent).toContain('Team message from reviewer-2:')
   })
 
+  it('shows what a due reminder says instead of the fields recorded for the model', () => {
+    const node = trigger({ kind: 'schedule' })
+    const recorded = (line: string) => [{
+      type: 'text' as const, text: `[SCHEDULE REMINDER]\nThis is a scheduled message from the user\nschedule_id_json: "s-1"\n${line}`,
+    }]
+    node.data.content = recorded('reminder_prompt_json: "Look at \\"main\\".\\nThen report."')
+    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
+    expect(view.getByRole('button').textContent).toContain('Look at "main".')
+    fireEvent.click(view.getByRole('button'))
+    expect(view.container.querySelector('section > div')?.textContent).toContain('Then report.')
+    expect(view.container.textContent).not.toContain('schedule_id_json')
+    view.unmount()
+
+    for (const line of ['reminder_prompt_json: "broken', 'reminder_prompt_json: ""', 'occurrence_at: now']) {
+      node.data.content = recorded(line)
+      const whole = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
+      fireEvent.click(whole.getByRole('button'))
+      expect(whole.container.textContent).toContain('schedule_id_json')
+      whole.unmount()
+    }
+  })
+
   it.each([
     { locale: en, title: 'Automation task' },
     { locale: zh, title: '自动化任务' },

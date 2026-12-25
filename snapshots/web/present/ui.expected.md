@@ -1,59 +1,65 @@
-- banner:
-  - navigation "Session hierarchy": Use one run_code program to
-  - text: PTC mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Use one run_code program to
+  - text: Idle PTC mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: "Use one run_code program to do the following in order. Call present for missing.txt and catch its error without creating that file. Use bash to run exactly `printf \"DELIVERED_REPORT\\n\" > report.txt; printf \"DELIVERED_NOTE\\n\" > 说明.txt`. Call present for report.txt and 说明.txt. After present succeeds, deliberately throw the string \"AFTER_PRESENT\" (not an Error object) from that same run_code program. Do not retry the program or create any other files. Finish by mentioning `report.txt` and `说明.txt` in inline code, and put PRESENT_DONE in a separate paragraph. {{clock}}"
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
-- button "Think The user wants one run_code program that:"
-- text: Failed
-- 'button "Code Error: code run failed (exception): AFTER_PRESENT"'
-- button "Present files Delivery failed missing.txt"
-- button "Bash Write DELIVERED_REPORT and DELIVERED_NOTE to files"
-- button "Present files Delivered report.txt, 说明.txt"
-- button "Think The program ran as intended:"
-- paragraph:
-  - text: "The single program ran exactly as ordered:"
-  - code: present
-  - text: for
-  - code: missing.txt
-  - text: failed and was caught (no file created), bash ran the exact command successfully, then
-  - code: present
-  - text: succeeded for
-  - code:
-    - button "Open {{cwd}}/workspace/report.txt in sidebar": report.txt
-  - text: and
-  - code:
-    - button "Open {{cwd}}/workspace/说明.txt in sidebar": 说明.txt
-  - text: ", after which the program deliberately threw the string"
-  - code: AFTER_PRESENT
-  - text: — no retries, no extra files.
-- paragraph: PRESENT_DONE
-- button "Preview {{cwd}}/workspace/report.txt in sidebar"
-- text: report.txt delivered report
-- button "Open in Test Editor"
-- button "More ways to open"
-- button "Preview {{cwd}}/workspace/说明.txt in sidebar"
-- text: 说明.txt delivered note
-- button "Open in Test Editor"
-- button "More ways to open"
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- button "Usage 19K tok"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "19K tok · Cache hit 94%": 19K tokCache hit 94%
-- button "8% of context used": 8%
+  - text: "Use one run_code program to do the following in order. Call present for missing.txt and catch its error without creating that file. Use bash to run exactly `printf \"DELIVERED_REPORT\\n\" > report.txt; printf \"DELIVERED_NOTE\\n\" > 说明.txt`. Call present for report.txt and 说明.txt. After present succeeds, deliberately throw the string \"AFTER_PRESENT\" (not an Error object) from that same run_code program. Do not retry the program or create any other files. Finish by mentioning `report.txt` and `说明.txt` in inline code, and put PRESENT_DONE in a separate paragraph. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 4 tools · 2 failed {{duration}}" [expanded]
+  - button "Think"
+  - text: Failed
+  - 'button "Code Error: code run failed (exception): AFTER_PRESENT Failed {{duration}}" [expanded]'
+  - text: typescript
+  - button "Wrap lines" [pressed]
+  - button "Copy"
+  - code: "// Step 1: present for missing.txt — must fail, catch the error, don't create the file try { await tools.present({ files: [{ path: \"missing.txt\", description: \"must not exist\" }] }); console.log(\"UNEXPECTED: present succeeded for missing.txt\"); } catch (err) { console.log(\"Caught present error for missing.txt:\", typeof err, String(err).slice(0, 200)); } // Step 2: run the exact bash command to create the two report files const res = await tools.bash({ command: 'printf \"DELIVERED_REPORT\\n\" > report.txt; printf \"DELIVERED_NOTE\\n\" > 说明.txt', description: \"Write DELIVERED_REPORT and DELIVERED_NOTE to files\", }); console.log(\"bash exit:\", res.exitCode); // Step 3: present for report.txt and 说明.txt (must succeed) const p2 = await tools.present({ files: [ { path: \"report.txt\", description: \"delivered report\" }, { path: \"说明.txt\", description: \"delivered note\" }, ], }); console.log(\"present ok, files:\", p2.files.map((f) => f.path).join(\", \")); // Step 4: deliberately throw a plain string AFTER_PRESENT (not an Error) throw \"AFTER_PRESENT\";"
+  - text: "OUT Error: code run failed (exception): AFTER_PRESENT Captured output: Caught present error for missing.txt: object ToolCallError: Cannot present missing.txt: file not found. Check the path, create the file if needed, and retry. bash exit: 0 present ok, files: {{cwd}}/workspace/report.txt, {{cwd}}/workspace/说明.txt File sandbox: workspace-write; enforcement: full."
+  - button "Inspect"
+  - button "Present files Delivery failed missing.txt"
+  - button "Bash Write DELIVERED_REPORT and DELIVERED_NOTE to files {{duration}}"
+  - button "Present files Delivered report.txt, 说明.txt"
+  - button "Think"
+  - paragraph:
+    - text: "The single program ran exactly as ordered:"
+    - code: present
+    - text: for
+    - code: missing.txt
+    - text: failed and was caught (no file created), bash ran the exact command successfully, then
+    - code: present
+    - text: succeeded for
+    - code:
+      - button "Open {{cwd}}/workspace/report.txt in sidebar": report.txt
+    - text: and
+    - code:
+      - button "Open {{cwd}}/workspace/说明.txt in sidebar": 说明.txt
+    - text: ", after which the program deliberately threw the string"
+    - code: AFTER_PRESENT
+    - text: — no retries, no extra files.
+  - paragraph: PRESENT_DONE
+  - button "Preview {{cwd}}/workspace/report.txt in sidebar"
+  - text: report.txt delivered report
+  - button "Open in Test Editor"
+  - button "More ways to open"
+  - button "Preview {{cwd}}/workspace/说明.txt in sidebar"
+  - text: 说明.txt delivered note
+  - button "Open in Test Editor"
+  - button "More ways to open"
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - button "Usage 19K tok"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "19K tok · Cache hit 94%": 19K tokCache hit 94%
+  - button "8% of context used": 8%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

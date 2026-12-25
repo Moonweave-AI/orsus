@@ -1,6 +1,7 @@
 /** DOM and keymap bindings installed by the InputBar's existing effects. */
 import type { MouseEvent, MutableRefObject, RefObject } from 'react'
 import type { LexicalEditor } from 'lexical'
+import { isHtmlElement, windowOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ComposerKeyboard } from '../../contract/draft-editor.ts'
 import type { ComposerBarProps } from '../../contract/slots.ts'
 import type { BusyEnterBehavior } from '../../contract/composer-submission.ts'
@@ -28,7 +29,7 @@ interface DraftViewGate {
 export function revealDraftSelection(scrollRef: RefObject<HTMLDivElement>): void {
   const scrollEl = scrollRef.current
   if (scrollEl === null || scrollEl.scrollHeight <= scrollEl.clientHeight) return
-  const selection = window.getSelection()
+  const selection = windowOf(scrollEl).getSelection()
   if (selection === null || selection.rangeCount === 0) return
   const range = selection.getRangeAt(0)
   let rect = range.getBoundingClientRect()
@@ -36,7 +37,7 @@ export function revealDraftSelection(scrollRef: RefObject<HTMLDivElement>): void
     // A collapsed caret at an empty line reports a zero rect in some
     // engines; the anchor's element box is the line the caret sits on.
     const anchor = selection.anchorNode
-    const el = anchor instanceof HTMLElement ? anchor : anchor?.parentElement
+    const el = isHtmlElement(anchor) ? anchor : anchor?.parentElement
     if (el === undefined || el === null) return
     rect = el.getBoundingClientRect()
   }
@@ -67,7 +68,7 @@ export function installDraftWheel(scrollRef: RefObject<HTMLDivElement>): (() => 
   if (el === null) return
   const onWheel = (e: WheelEvent): void => {
     const host = el.closest('[data-conversation-scroll]')
-    if (!(host instanceof HTMLElement) || e.deltaY === 0) return
+    if (!isHtmlElement(host) || e.deltaY === 0) return
     const atTop = el.scrollTop <= 0
     const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 1
     if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atEnd)) return

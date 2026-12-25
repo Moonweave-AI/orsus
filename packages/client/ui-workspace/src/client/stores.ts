@@ -49,10 +49,6 @@ type WorkspaceViewActions = {
   ) => void
   setGroupExpanded: (draft: WorkspaceViewState, key: string, expanded: boolean) => void
   retainAccountKeys: (draft: WorkspaceViewState, workspaceKeys: readonly string[]) => void
-  syncSessionOrders: (
-    draft: WorkspaceViewState,
-    orders: Readonly<Record<string, readonly string[]>>,
-  ) => void
   setSessionOrder: (
     draft: WorkspaceViewState,
     accountKey: string,
@@ -66,6 +62,19 @@ type WorkspaceViewActions = {
     source: SessionOrderSource,
   ) => void
   setArchivedFilter: (draft: WorkspaceViewState, filter: ArchivedFilter) => void
+}
+
+/**
+ * Whether the list on screen follows a manual order.
+ * @param view - arrangement, order mode, and saved orders.
+ * @returns false for the flat list until the person arranges it, because it lists recent activity.
+ */
+export function followsManualOrder(view: {
+  readonly groupBy: SessionGroupBy
+  readonly orderBy: SessionOrderBy
+  readonly sessionOrderByAccount: Readonly<Record<string, unknown>>
+}): boolean {
+  return view.orderBy === 'manual' && (view.groupBy !== 'flat' || view.sessionOrderByAccount[FLAT_SESSION_ORDER_KEY] !== undefined)
 }
 
 /** Copy read-only projections into the persisted mutable store representation. */
@@ -88,12 +97,21 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
       sessionOrderByAccount: {},
       archivedFilter: 'default',
     }),
-    persist: 'dsh.workspace.view.v5',
+    persist: 'orsus.workspace.view.v5',
     actions: {
-      setGroupBy: (d, mode: SessionGroupBy) => { d.groupBy = mode },
+      setGroupBy: (d, mode: SessionGroupBy) => {
+        d.groupBy = mode
+        // Choosing recent activity sorts the flat list by recency again. The order of each Workspace stays.
+        if (mode !== 'flat') return
+        d.sessionOrderByAccount = Object.fromEntries(
+          Object.entries(d.sessionOrderByAccount).filter(([key]) => key !== FLAT_SESSION_ORDER_KEY),
+        )
+      },
       setOrderBy: (d, mode: SessionOrderBy, initialOrders) => {
-        if (mode === d.orderBy) return
-        d.sessionOrderByAccount = mode === 'manual' ? copySessionOrders(initialOrders) : {}
+        if (mode === 'manual' ? followsManualOrder(d) : d.orderBy === 'updated') return
+        // With Manual on already, only the flat list is still unarranged; the saved Workspace orders stay.
+        const saved = d.orderBy === 'manual' ? d.sessionOrderByAccount : {}
+        d.sessionOrderByAccount = mode === 'manual' ? { ...copySessionOrders(initialOrders), ...saved } : {}
         d.orderBy = mode
       },
       setGroupExpanded: (d, key: string, expanded: boolean) => { d.groupExpansion[key] = expanded },
@@ -107,10 +125,6 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
         )
         delete (d as WorkspaceViewState & { sessionUpdatedAtByAccount?: unknown }).sessionUpdatedAtByAccount
       },
-      syncSessionOrders: (d, orders) => {
-        if (d.orderBy !== 'manual') return
-        Object.assign(d.sessionOrderByAccount, copySessionOrders(orders))
-      },
       setSessionOrder: (d, accountKey, order, initialOrders) => {
         if (d.orderBy === 'updated') d.sessionOrderByAccount = copySessionOrders(initialOrders)
         else Object.assign(d.sessionOrderByAccount, copySessionOrders(initialOrders))
@@ -119,7 +133,10 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
       },
       pinSessionOrder: (d, sessionId, accountKeys, source) => {
         const selected = new Set(accountKeys)
-        d.sessionOrderByAccount = Object.fromEntries(Object.entries(source.members).map(([key, members]) => {
+        // A pin must not freeze a flat list that follows recent activity.
+        const frozen = d.orderBy === 'updated' || followsManualOrder(d)
+        const accounts = Object.entries(source.members).filter(([key]) => frozen || key !== FLAT_SESSION_ORDER_KEY)
+        d.sessionOrderByAccount = Object.fromEntries(accounts.map(([key, members]) => {
           const order = reconcileManualOrder(members, d.sessionOrderByAccount[key], source.summaries, source.rowState)
           return [key, selected.has(key) ? [sessionId, ...order.filter(id => id !== sessionId)] : order]
         }))

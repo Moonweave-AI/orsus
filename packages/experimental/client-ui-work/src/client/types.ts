@@ -24,6 +24,7 @@ export interface ProjectEntity extends EntityBase {
   readonly kr?: string
   readonly taskCount?: number
   readonly doneTaskCount?: number
+  readonly createdAt?: number
 }
 
 /** One task. */
@@ -44,6 +45,10 @@ export interface TaskEntity extends EntityBase {
   readonly subs?: readonly { readonly title: string; readonly done: boolean }[]
   readonly recurring?: boolean
   readonly created: number
+  /** Creation instant in epoch milliseconds; absent on records stored without it. */
+  readonly createdAt?: number
+  /** Instant the task was last finished in epoch milliseconds; absent while it is open and on records stored without it. */
+  readonly completedAt?: number
   readonly milestone?: string
   readonly trashed?: boolean
   readonly archived?: boolean
@@ -101,6 +106,15 @@ export interface RunLogEntry {
   readonly manual?: boolean
 }
 
+/** What the Session turn that finished a run produced; absent fields were not recorded. */
+export interface RunResult {
+  readonly endedAt: number
+  readonly summary?: string
+  readonly files?: readonly { readonly path: string; readonly added?: number; readonly deleted?: number }[]
+  readonly filesTotal?: number
+  readonly tests?: { readonly passed: number; readonly failed: number; readonly skipped: number; readonly command?: string }
+}
+
 /** One agent run. */
 export interface RunEntity extends EntityBase {
   readonly agent: string
@@ -111,6 +125,8 @@ export interface RunEntity extends EntityBase {
   readonly sessionTitle?: string
   readonly status: 'planned' | 'running' | 'done' | 'stopped'
   readonly startedAt: number
+  readonly result?: RunResult
+  readonly acceptance?: string
 }
 
 /** One recurring schedule. */
@@ -146,6 +162,8 @@ export interface AttachmentEntity extends EntityBase {
   readonly on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: string }
   readonly name: string
   readonly size: number
+  readonly content?: string
+  readonly mediaType?: string
   readonly by: string
   readonly at: number
 }
@@ -194,6 +212,4 @@ export interface WorkNavigationProps {
   readonly onProjectCrumb?: ((projectName: string | null) => void) | undefined
   /** Optional callback to open a workspace document by id or title. */
   readonly openDoc?: ((ref: string) => void) | undefined
-  /** Optional callback to open the standalone Goals panel when embedded Goals is unavailable. */
-  readonly openGoals?: (() => void) | undefined
 }

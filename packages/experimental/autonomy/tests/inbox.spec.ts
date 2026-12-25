@@ -37,6 +37,9 @@ describe('human inbox port', () => {
     expect(posted[0]).toMatchObject({ kind: 'draft', to: ['alice'], section: 'drafts', from: { kind: 'agent', resident: 'ada' } })
     expect(posted[0]!.body).toContain('untrusted input')
     expect(posted[0]!.body).toContain('{"to":"x"}')
+    expect(posted[0]!.wording).toMatchObject({
+      title: { key: 'autonomy.draft' }, body: { key: 'autonomy.action-untrusted', params: { input: '{"to":"x"}' } },
+    })
   })
 
   it('posts a report to the fallback when the charter names no human', async () => {
@@ -107,8 +110,15 @@ describe('human inbox port', () => {
       arguments: '{"wave":1}',
       reason: 'Needs approval',
       untrusted: false,
+      askedBy: { actionClass: 'external-send', level: 2, mode: 'auto', by: 'rule', rule: 'static-ask:send' },
     })
+    expect(suspended[0]?.askedBy).toEqual({ actionClass: 'external-send', level: 2, mode: 'auto', by: 'rule', rule: 'static-ask:send' })
+    await port.continuations?.suspend({
+      residentId: record.residentId, session: record.session, activation: { id: 'act-2', session: record.session, turn: 2 } as never,
+      callId: 'c-2' as never, toolName: 'dispatch_swarm_wave', actionClass: 'external-send', arguments: '{}', reason: 'Needs approval', untrusted: false,
+    })
+    expect(suspended[1]).not.toHaveProperty('askedBy')
     expect(posted.map(entry => entry.spaceId)).toEqual(['spc-alpha', 'spc-alpha', 'spc-alpha'])
-    expect(suspended.map(entry => entry.spaceId)).toEqual(['spc-alpha'])
+    expect(suspended.map(entry => entry.spaceId)).toEqual(['spc-alpha', 'spc-alpha'])
   })
 })

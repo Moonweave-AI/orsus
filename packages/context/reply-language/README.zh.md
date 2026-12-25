@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-reply-language` 在成员选择了回复语言时，向系统提示词加入一个 `reply-language` 段落。该段落属于已记录的系统消息，因此模型可见文本可由 Session 还原。
+`orsus-reply-language` 在成员选择了回复语言时，向系统提示词加入一个 `reply-language` 段落。该段落属于已记录的系统消息，因此模型可见文本可由 Session 还原。
 
 ## 目录
 

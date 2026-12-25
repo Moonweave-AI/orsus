@@ -6,7 +6,8 @@
  */
 
 import {
-  DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement,
+  DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, needsOneTimeDecision,
+  originatingSessionIdOf,
   type HumanInboxItem, type InboxDecisionScope, type InboxItemState,
 } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-session'
@@ -46,6 +47,52 @@ function kindOf(item: HumanInboxItem): InboxKind {
     case 'assignment': return 'info'
     default: return 'info'
   }
+}
+
+/** What a member may send as the answer of a question item. */
+interface QuestionReply {
+  readonly text?: string | undefined
+  readonly choice?: string | undefined
+  readonly answers?: readonly QuestionPartReply[] | undefined
+}
+
+interface QuestionPartReply {
+  readonly id: string
+  readonly selected?: readonly string[] | undefined
+  readonly text?: string | undefined
+}
+
+interface AskedQuestion {
+  readonly id: string
+  readonly options?: readonly { readonly label: string }[] | undefined
+  readonly multiSelect?: boolean | undefined
+}
+
+/**
+ * One answer per question. `text` and `choice` answer an item with a single question; several questions need `answers`,
+ * so that no question gets an answer the member did not give to it.
+ */
+function questionAnswers(
+  questions: readonly AskedQuestion[],
+  input: QuestionReply,
+): { id: string; selected: string[]; custom?: string }[] {
+  const [only] = questions
+  const single = (question: AskedQuestion): readonly QuestionPartReply[] => {
+    const picked = question.options?.find(option => option.label === input.choice)
+    return [{ id: question.id, selected: picked === undefined ? [] : [picked.label], text: input.text }]
+  }
+  const given = input.answers
+    ?? (questions.length === 1 && only !== undefined ? single(only) : refuse('inbox.answer-incomplete'))
+  if (given.length !== questions.length) refuse('inbox.answer-incomplete')
+  return questions.map((question) => {
+    const own = given.find(entry => entry.id === question.id) ?? refuse('inbox.answer-incomplete')
+    const selected = [...own.selected ?? []]
+    const custom = own.text?.trim() ?? ''
+    const offered = selected.every(label => (question.options ?? []).some(option => option.label === label))
+    if (!offered || (selected.length > 1 && question.multiSelect !== true)) refuse('inbox.answer-unknown-option')
+    if (selected.length === 0 && custom === '') refuse(questions.length === 1 ? 'inbox.answer-empty' : 'inbox.answer-incomplete')
+    return { id: question.id, selected, ...(custom === '' ? {} : { custom }) }
+  })
 }
 
 function answerOf(item: HumanInboxItem): { text: string; choice?: string } | undefined {
@@ -240,6 +287,50 @@ function domainRefsOf(item: HumanInboxItem): {
   }
 }
 
+/** Rule of a failed-run alert: its incident id is the rule id followed by revision, window, cause, and generation. */
+function failedRuleOf(item: HumanInboxItem): string | undefined {
+  const incident = prefixed(item.id, 'system-alert:automations:')
+  return incident === undefined ? undefined : incident.split(':').slice(0, -4).join(':')
+}
+
+/** Whether the Host accepts only `once` for the item: it demands a fresh decision, or it is a draft no agent wrote. */
+function onceOnly(item: HumanInboxItem): boolean {
+  return needsOneTimeDecision(item) || (item.kind === 'draft' && item.from.kind !== 'agent')
+}
+
+/** Whether the item is a draft that names no Session, so no `session` allowance can cover it. */
+function sessionless(item: HumanInboxItem): boolean {
+  return item.kind === 'draft' && originatingSessionIdOf(item) === undefined
+}
+
+/**
+ * Tools whose approval text Orsus writes itself: its first line names the action, and the lines up to `Operation:` say
+ * what is sent. The text of any other tool can hold words of the agent, so it never becomes the title of a request.
+ */
+const SELF_DESCRIBING_TOOLS: ReadonlySet<string> = new Set(['connector_call', 'review_comment', 'review_submit', 'review_merge'])
+
+/** Longest action text shown beside the title; the whole text stays in the body. */
+const ACTION_TEXT_CHARS = 280
+
+/** Title and one-paragraph explanation of an item; a call to a connected app is named by what it does, not by its tool. */
+function wordsOf(item: HumanInboxItem): { readonly title: string; readonly consequence: string | undefined } {
+  const tool = item.toolCall?.toolName
+  const stored = { title: item.title, consequence: item.risk?.note }
+  if (tool === undefined || !SELF_DESCRIBING_TOOLS.has(tool) || item.title !== `Approve ${tool}`) return stored
+  const [first = '', ...rest] = item.body.split('\n')
+  const title = first.replace(/ at https?:\/\/\S+\.$/u, '').replace(/\.$/u, '').trim()
+  if (title === '') return stored
+  // The sent content may hold such a line too, so the last one counts; the exact input after it is JSON without empty lines.
+  const operation = rest.findLastIndex(line => line.startsWith('Operation: '))
+  const added = operation === -1 ? -1 : rest.indexOf('', operation)
+  const lines = operation === -1 ? rest : [...added === -1 ? [] : rest.slice(added), ...rest.slice(0, operation)]
+  const action = lines.filter(line => line.trim() !== '').join('\n')
+  return {
+    title,
+    consequence: action === '' ? stored.consequence : action.length > ACTION_TEXT_CHARS ? `${action.slice(0, ACTION_TEXT_CHARS - 1)}…` : action,
+  }
+}
+
 function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, spaceId?: string): WorkspaceEntity {
   const now = c.now()
   const acknowledged = isPersonalAcknowledgement(item, principal, now)
@@ -252,27 +343,36 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
     : item.toolCall?.sessionId !== undefined
       ? `orsus://session/${item.toolCall.sessionId}#approval=${item.id}`
       : `orsus://inbox/${item.id}`
-  const freshApproval = item.toolCall?.freshApproval === true
+  const freshApproval = needsOneTimeDecision(item)
   const refs = domainRefsOf(item)
+  const words = wordsOf(item)
   return entityOf(c, INBOX_KIND, item.id, {
     kind: kindOf(item),
     agent,
-    title: item.title,
-    consequence: item.risk?.note,
+    title: words.title,
+    consequence: words.consequence,
     body: item.body,
+    activity: item.activity === undefined ? undefined : plain(item.activity),
+    askedBy: item.askedBy === undefined ? undefined : plain(item.askedBy),
+    request: item.request === undefined ? undefined : plain(item.request),
+    wording: item.wording === undefined ? undefined : plain(item.wording),
     status: STATUS[item.state],
     at: item.createdAt,
     unread: item.readBy?.includes(principal) !== true,
     snoozedUntil: inboxSnoozedUntil(item, principal, now),
     later: isInboxDeferred(item, principal, now),
-    repeatable: !freshApproval && (
+    repeatable: !onceOnly(item) && (
       (item.kind === 'approval' && item.toolCall !== undefined)
       || (item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: ')))
     ),
+    onceOnly: onceOnly(item) ? true : undefined,
+    sessionless: sessionless(item) ? true : undefined,
     capability: item.toolCall?.toolName,
     decidedBy: decision === undefined ? undefined : idOf(decision.by),
     decidedAt: decision?.at,
     scope: decision?.scope,
+    storedAllowance: decision?.storedAllowance,
+    allowanceNotStored: c.domain.table('allowance_unstored').get(item.id),
     dismissed: acknowledged,
     completion: acknowledged ? item.completion : undefined,
     questions: plain((item.question?.questions ?? []).map(question => ({
@@ -281,7 +381,9 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
       multiSelect: question.multiSelect === true,
     }))),
     answer: answerOf(item),
-    risk: item.risk === undefined ? undefined : { level: item.risk.level, note: item.risk.note },
+    risk: item.risk === undefined
+      ? undefined
+      : { level: item.risk.level, note: item.risk.note, ...item.risk.tier === undefined ? {} : { tier: item.risk.tier } },
     toolCall: item.toolCall === undefined ? undefined : plain({
       toolName: item.toolCall.toolName,
       arguments: item.toolCall.arguments,
@@ -296,6 +398,7 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
     basis: isRuntimeTrigger(trigger) ? trigger : (item.basis.triage ?? trigger),
     op: opOf(item, agent),
     plugin: freshApproval ? undefined : (item.toolCall?.pluginId ?? prefixed(trigger, 'connector:')),
+    automation: failedRuleOf(item),
     category: refs.category,
     task: refs.task,
     project: refs.project,
@@ -406,6 +509,11 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
     id: inboxIdField,
     text: sk.optional(sk.string({ aliases: ['answer', 'reply', 'body'] })),
     choice: sk.optional(sk.string({ aliases: ['option'] })),
+    answers: sk.optional(sk.array(sk.struct({
+      id: sk.string({ description: 'Id of the question this answers.' }),
+      selected: sk.optional(sk.array(sk.string())),
+      text: sk.optional(sk.string()),
+    }))),
   })
   const readInput = sk.object({
     id: inboxIdField,
@@ -431,11 +539,10 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       plan(input, actor) {
         const item = openItem(c, input.id, actor)
         const scope = input.scope ?? 'once'
-        const freshApproval = item.toolCall?.freshApproval === true
-        if (freshApproval && scope !== 'once') {
+        if ((onceOnly(item) && scope !== 'once') || (sessionless(item) && scope === 'session')) {
           refuse('inbox.scope-not-offered')
         }
-        const supportsScopedAllowance = !freshApproval && (
+        const supportsScopedAllowance = !onceOnly(item) && (
           (item.kind === 'approval' && item.toolCall !== undefined)
           || (item.kind === 'draft' && (item.toolCall !== undefined || item.title.startsWith('Draft: ')))
         )
@@ -483,7 +590,9 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
         const asks = item.kind === 'question' || DECISION_KINDS.includes(item.kind)
         if (!asks) refuse('inbox.takes-no-answer')
         const text = input.text?.trim() ?? ''
-        if (text === '' && input.choice === undefined) refuse('inbox.answer-empty')
+        const questions = item.question?.questions
+        if (text === '' && input.choice === undefined && (questions === undefined || input.answers === undefined)) refuse('inbox.answer-empty')
+        const answers = questions === undefined ? [] : questionAnswers(questions, input)
         return {
           target: target(item),
           text: { key: 'inbox.answered', params: { title: item.title } },
@@ -492,10 +601,6 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
               const verdict = input.choice === 'rejected' ? 'rejected' : 'approved'
               await guard(() => c.inbox.decide(item.id, verdict, refOf(actor), text === '' ? input.choice : text))
             } else {
-              const answers = item.question.questions.map((question) => {
-                const picked = input.choice !== undefined && (question.options ?? []).some(option => option.label === input.choice)
-                return { id: question.id, selected: picked ? [input.choice as string] : [], ...(text === '' ? {} : { custom: text }) }
-              })
               await guard(() => c.inbox.answerQuestion(item.id, { answers }, refOf(actor), (call, answer) => c.deliverAnswer(call, answer)))
             }
             return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }

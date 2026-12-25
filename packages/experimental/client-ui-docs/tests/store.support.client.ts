@@ -15,20 +15,27 @@ type Result = { ok: true; value: unknown; id: string; patches: never[]; undo?: U
 export function fakeStore(docs: readonly DocEntity[], comments: readonly CommentEntity[] = []) {
   const listeners = new Set<() => void>()
   const state = {
-    link: 'live' as 'live' | 'reconnecting',
+    link: 'live' as 'live' | 'reconnecting' | 'connecting',
     doc: { status: 'ready' as string, items: docs, byId: new Map(docs.map(doc => [doc.id as string, doc])) },
     comment: { status: 'ready' as string, items: comments, byId: new Map(comments.map(comment => [comment.id as string, comment])) },
   }
+  /** Views of other kinds a page reads, such as projects and goals. */
+  const others = new Map<string, { status: 'ready'; items: readonly object[] }>()
   const emit = (): void => { for (const listener of listeners) listener() }
   const store = {
     getSnapshot: () => ({ link: state.link }),
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-    view: (kind: 'doc' | 'comment') => state[kind],
+    view: (kind: 'doc' | 'comment') => state[kind] ?? others.get(kind),
     find: (kind: 'doc' | 'comment', id: string) => state[kind].byId.get(id),
     load: vi.fn(async () => undefined),
     refetch: vi.fn(async () => undefined),
     act: vi.fn(async (_action?: string, _args?: unknown): Promise<Result> => ({ ok: true, value: null, id: 'a1', patches: [] })),
-    read: vi.fn(async (_kind: string, id: string) => ({ ok: true as const, value: state.doc.byId.get(id) ?? null })),
+    // The member of the specs is a Space owner, who may share every page.
+    read: vi.fn(async (_kind: string, id: string) => {
+      const found = state.doc.byId.get(id)
+      return { ok: true as const, value: found === undefined ? null : { ...found, mayShare: true as const } }
+    }),
+    activity: vi.fn(async () => ({ ok: true as const, value: { items: [] } })),
   }
   return {
     store,
@@ -37,7 +44,8 @@ export function fakeStore(docs: readonly DocEntity[], comments: readonly Comment
       state[kind] = { status, items: items as never, byId: new Map(items.map(item => [item.id as string, item])) as never }
       emit()
     },
-    link: (next: 'live' | 'reconnecting'): void => { state.link = next; emit() },
+    offer: (kind: string, items: readonly object[]): void => { others.set(kind, { status: 'ready', items }); emit() },
+    link: (next: 'live' | 'reconnecting' | 'connecting'): void => { state.link = next; emit() },
   }
 }
 

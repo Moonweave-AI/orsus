@@ -62,6 +62,18 @@ const KNOWN_ICON_KINDS = new Set<ReferenceIconKind>([
 ])
 
 /**
+ * Test whether any searchable text of an entity contains a typed query, ignoring letter case.
+ * @param query - typed text; surrounding whitespace is ignored and a blank query matches every entity.
+ * @param fields - searchable texts of the entity; `undefined` for an absent one.
+ * @returns whether the entity matches.
+ */
+export function matchesEntityQuery(query: string, fields: readonly (string | undefined)[]): boolean {
+  const needle = query.trim().toLowerCase()
+  if (needle === '') return true
+  return fields.some(field => field !== undefined && field.toLowerCase().includes(needle))
+}
+
+/**
  * Normalize an arbitrary entity kind string to a known {@link ReferenceIconKind}.
  * @param kind - entity kind name.
  * @returns matching icon kind or `'entity'`.
@@ -251,6 +263,15 @@ export function EntityEmbedShell({
 }
 
 /**
+ * The chip props a scanned text reference carries.
+ * @param ref - reference found in text.
+ * @returns the reference identity and label.
+ */
+export function chipRef(ref: EntitySurfaceRef): EntitySurfaceRef {
+  return { kind: ref.kind, id: ref.id, spaceId: ref.spaceId, anchor: ref.anchor, label: ref.label }
+}
+
+/**
  * Polymorphic inline entity chip (`Tier 1` + `Tier 2` hover preview).
  * Delegates to the shell-provided `EntitySurfaceContext` when mounted in the app; renders a clean fallback pill
  * in isolated environments.
@@ -318,11 +339,7 @@ export function EntityRichText({
     parts.push(
       <EntityChip
         key={`e-${idx}-${match.ref.kind}-${match.ref.id}`}
-        kind={match.ref.kind}
-        id={match.ref.id}
-        spaceId={match.ref.spaceId}
-        anchor={match.ref.anchor}
-        label={match.ref.label}
+        {...chipRef(match.ref)}
         size={size}
         interactive={interactive}
       />,

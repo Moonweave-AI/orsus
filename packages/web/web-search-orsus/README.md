@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-With `dsh-web-search-orsus`, the harness searches the web through Orsus's native search using the Orsus account sign-in or an existing `ORSUS_API_KEY`. Choose it when a deployment wants Orsus native search and accepts that one search costs a full model turn in latency and tokens; the Orsus Search and Fetch APIs in [dsh-web-orsus-api](../web-orsus-api/README.md) retrieve without one. Results come from the structured search blocks Orsus returns, never from scraping text out of a reply. A missing credential fails the call with a structured error; a response without a search-result block fails loudly rather than degrading. The model-facing `web_search` tool lives in `dsh-tool-web`.
+With `orsus-web-search-orsus`, the harness searches the web through Orsus's native search using the Orsus account sign-in or an existing `ORSUS_API_KEY`. Choose it when a deployment wants Orsus native search and accepts that one search costs a full model turn in latency and tokens; the Orsus Search and Fetch APIs in [orsus-web-orsus-api](../web-orsus-api/README.md) retrieve without one. Results come from the structured search blocks Orsus returns, never from scraping text out of a reply. A missing credential fails the call with a structured error; a response without a search-result block fails loudly rather than degrading. The model-facing `web_search` tool lives in `orsus-tool-web`.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ Mount the provider in a composition that already loads the web service; it regis
 
 ### When to choose it
 
-Choose this backend when a deployment wants Orsus's native server-side web search and its users either sign in to a Orsus account or hold a `ORSUS_API_KEY` — the provider reuses those credentials as [Authentication](#authentication) describes. One search is heavier than a dedicated retrieval endpoint: Orsus runs the search inside a full model turn, so expect one Messages call's latency and generated tokens per search, with up to `maxUses` server-side searches per request. Avoid it when per-search cost or latency dominates.
+Choose this backend when a deployment wants Orsus's native server-side web search and its users either sign in to an Orsus account or hold an `ORSUS_API_KEY` — the provider reuses those credentials as [Authentication](#authentication) describes. One search is heavier than a dedicated retrieval endpoint: Orsus runs the search inside a full model turn, so expect one Messages call's latency and generated tokens per search, with up to `maxUses` server-side searches per request. Avoid it when per-search cost or latency dominates.
 
 ### Minimal configuration
 
@@ -112,8 +112,8 @@ Read these pages when the package-level contract is not enough. They move from t
 
 - [Web subsystem](../../../docs/subsystems/web.md) — the exhaustive search request/result vocabulary and error codes.
 - [Web package map](../README.md) — the seven-package family and each role.
-- [dsh-web](../web/README.md) — the web service this provider registers into.
-- [dsh-tool-web](../tool-web/README.md) — the model-facing `web_search` tool that renders this provider's sources.
+- [orsus-web](../web/README.md) — the web service this provider registers into.
+- [orsus-tool-web](../tool-web/README.md) — the model-facing `web_search` tool that renders this provider's sources.
 - [Generated configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-web-search-orsus) — every accepted config field and its source declaration.
 - [Web capability seam decision](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.md) — why search and fetch share one provider-selection service.
 
@@ -140,7 +140,7 @@ Independent of the conversation request cache. The auxiliary instruction and nat
 
 #### What the model sees
 
-Through `dsh-tool-web`, the conversation model sees deduplicated URLs, titles, dates, and citation snippets from structured search blocks; provider prose is not trusted as an answer. This provider's exact failures include the actionable missing-credential message, which also names Orsus Account sign-in, `Orsus search credential resolution failed: <error>`, and `Orsus search aborted`. An HTTP 401 to an account-authenticated search appends an instruction to guide the user to sign in to Orsus again. Other request, HTTP, native-search, and response-body failures append the resolved endpoint and the conditional configuration instruction described above. The consumer owns the error wrapper.
+Through `orsus-tool-web`, the conversation model sees deduplicated URLs, titles, dates, and citation snippets from structured search blocks; provider prose is not trusted as an answer. This provider's exact failures include the actionable missing-credential message, which also names Orsus Account sign-in, `Orsus search credential resolution failed: <error>`, and `Orsus search aborted`. An HTTP 401 to an account-authenticated search appends an instruction to guide the user to sign in to Orsus again. Other request, HTTP, native-search, and response-body failures append the resolved endpoint and the conditional configuration instruction described above. The consumer owns the error wrapper.
 
 #### Token effect
 
@@ -157,7 +157,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 
 These limits define when the provider is expensive or incomplete. They are current package constraints.
 
-- **One search costs a full Messages model turn** — latency plus generated tokens, with up to `maxUses` server-side searches; [dsh-web-orsus-api](../web-orsus-api/README.md) uses the dedicated Search API instead.
+- **One search costs a full Messages model turn** — latency plus generated tokens, with up to `maxUses` server-side searches; [orsus-web-orsus-api](../web-orsus-api/README.md) uses the dedicated Search API instead.
 - **Dynamic credential availability resolves inside the operation** — the synchronous availability check can establish that a resolver exists but cannot query an asynchronous credential store, so a selected keyless provider fails the search with `WEB_PROVIDER_CREDENTIAL_MISSING`; the stable `web_search` schema stays registered.
 - **Over-returned sources still cost tokens** — with no result-count knob on the wire, `maxResults` is enforced only post-hoc by service truncation.
 - **Sources usually carry no `snippet`** — a source gains one only when a text-block citation (`cited_text`) matches its URL, and Orsus's Anthropic-compatible endpoint returns text blocks without `citations`.
@@ -172,6 +172,6 @@ This Dev Note is working context for maintainers: open questions and undecided d
 
 #### Dedicated retrieval endpoint
 
-Orsus's Search and Fetch APIs, which avoid the full model turn, live in [dsh-web-orsus-api](../web-orsus-api/README.md) and are selected by the Web search settings switch; this provider stays the default until the Search API launch is announced.
+Orsus's Search and Fetch APIs, which avoid the full model turn, live in [orsus-web-orsus-api](../web-orsus-api/README.md) and are selected by the Web search settings switch; this provider stays the default until the Search API launch is announced.
 
 </details>

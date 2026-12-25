@@ -75,15 +75,15 @@ describe('desktop legacy memory-sqlite exclusion', () => {
       assertNoExcludedDesktopPackages(['@moonweaveai/orsus', LEGACY_MEMORY_PACKAGE])
     }).toThrow(/excluded legacy package.*orsus-experimental-memory-sqlite/u)
 
-    const dsh = makeRecord('@moonweaveai/orsus', 'orsus.tgz', 'orsus')
+    const orsus = makeRecord('@moonweaveai/orsus', 'orsus.tgz', 'orsus')
     const host = makeRecord(DESKTOP_HOST_PACKAGE, 'host.tgz', 'host')
     const legacy = makeRecord(LEGACY_MEMORY_PACKAGE, 'memory-sqlite.tgz', 'legacy')
     expect(() => parseDesktopCorePackageSet({
       schemaVersion: 1,
-      packages: [dsh, host, legacy].sort((a, b) => a.name.localeCompare(b.name)),
+      packages: [orsus, host, legacy].sort((a, b) => a.name.localeCompare(b.name)),
     }, '1.2.3')).toThrow(/excluded legacy package.*orsus-experimental-memory-sqlite/u)
 
-    const cleanSet = parseDesktopCorePackageSet({ schemaVersion: 1, packages: [dsh, host] }, '1.2.3')
+    const cleanSet = parseDesktopCorePackageSet({ schemaVersion: 1, packages: [orsus, host] }, '1.2.3')
     expect(() => {
       verifyDesktopCoreLockfile(
         "packages:\n  '@moonweaveai/orsus-experimental-memory-sqlite@1.2.3':\n    resolution: {}\n",

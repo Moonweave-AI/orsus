@@ -99,19 +99,19 @@ describe('orsus-entity-ref URI codec', () => {
 })
 
 describe('orsus-entity-ref lossless scanner', () => {
-  it('scans canonical orsus:// and legacy orsus:// links, wikilinks, bare URIs, and shorthands while skipping code and escapes', () => {
+  it('scans canonical orsus:// and legacy dsh:// links, wikilinks, bare URIs, and shorthands while skipping code and escapes', () => {
     const sample = [
-      'Check [Auth Spec](orsus://doc/doc-9?space=sp-1#overview), [Legacy](orsus://doc/doc-legacy), and CAN-42 plus [[goal:g-7|Ship v2]] and [[orsus://file/f-1|Old File]] and [[orsus://file/f-2|New File]].',
+      'Check [Auth Spec](orsus://doc/doc-9?space=sp-1#overview), [Legacy](dsh://doc/doc-legacy), and CAN-42 plus [[goal:g-7|Ship v2]] and [[dsh://file/f-1|Old File]] and [[orsus://file/f-2|New File]].',
       '',
       'orsus://db/db-1',
       '',
-      'orsus://db/db-legacy',
+      'dsh://db/db-legacy',
       '',
       'Inline code `CAN-99` and `orsus://task/CAN-100` and `orsus://task/CAN-100` and escaped \\[nope](orsus://doc/ignored) must not match.',
       '```ts',
       'const fake = "orsus://task/CAN-101 and orsus://task/CAN-101 and CAN-102 and [[doc:bad]]"',
       '```',
-      'Trailing bare refs orsus://project/prj-3. And legacy orsus://project/prj-old!',
+      'Trailing bare refs orsus://project/prj-3. And legacy dsh://project/prj-old!',
     ].join('\n')
 
     const matches = scanEntityRefs(sample)
@@ -132,8 +132,8 @@ describe('orsus-entity-ref lossless scanner', () => {
     expect(replaced).toBe('See <task:CAN-42> and `CAN-42`.')
   })
 
-  it('deduplicates extracted references across canonical orsus:// and legacy orsus:// while preserving first-seen order', () => {
-    const refs = extractEntityRefs('CAN-7 relates to orsus://task/CAN-7 and orsus://task/CAN-7 and [[doc:d-1]] and CAN-7.')
+  it('deduplicates extracted references across canonical orsus:// and legacy dsh:// while preserving first-seen order', () => {
+    const refs = extractEntityRefs('CAN-7 relates to orsus://task/CAN-7 and dsh://task/CAN-7 and [[doc:d-1]] and CAN-7.')
     expect(refs.map(r => `${r.kind}:${r.id}`)).toEqual(['task:CAN-7', 'doc:d-1'])
   })
 

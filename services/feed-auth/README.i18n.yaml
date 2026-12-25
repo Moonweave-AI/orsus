@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write services/feed-auth/README.md
 /feed-authorization-broker:
-  en: c78e3f33738ffc8f
-  zh: e1395ac1b299c6b5
+  en: e767dee4dfbd5132
+  zh: 5d4db305911a1070

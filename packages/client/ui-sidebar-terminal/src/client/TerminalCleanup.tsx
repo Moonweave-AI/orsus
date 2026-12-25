@@ -1,4 +1,5 @@
 /** Failed background cleanup remains actionable after the originating tab disappears. */
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ReactNode } from 'react'
 import type { TerminalCloseFailure } from '@moonweaveai/orsus-api-terminal-controller/client'
 import type { WebTerminalId } from '@moonweaveai/orsus-api-terminal-controller/types'
@@ -24,6 +25,6 @@ export function TerminalCleanup({ useCloseFailures, retryClose, t }: PropsRuntim
   if (failures.length === 0) return null
   return <div className={css.stack}>{failures.map(failure => <div key={failure.id} className={css.notice} role="alert">
     <span>{t('cleanupFailed', { title: failure.title, message: failure.message })}</span>
-    <button type="button" onClick={() => { retryClose(failure.id) }}>{t('retry')}</button>
+    <Button variant="secondary" size="xs" onClick={() => { retryClose(failure.id) }}>{t('retry')}</Button>
   </div>)}</div>
 }

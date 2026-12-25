@@ -73,8 +73,7 @@ describe('Polymorphic entity cards and chips in ThreadBody', () => {
           messages={[msg]}
           all={[msg]}
           editing={undefined}
-          needsDm={undefined}
-          onOpenConv={vi.fn()}
+          needing={[]} onOpenNeed={vi.fn()}
           onReact={vi.fn()}
           onPin={vi.fn()}
           onEdit={vi.fn()}
@@ -82,6 +81,7 @@ describe('Polymorphic entity cards and chips in ThreadBody', () => {
           onCancelEdit={vi.fn()}
           onDelete={vi.fn()}
           onRestore={vi.fn()}
+          onQuote={vi.fn()}
           onThread={vi.fn()}
         />
       </EntitySurfaceContext.Provider>,

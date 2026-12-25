@@ -13,8 +13,7 @@
           - id: persona
             name: '@moonweaveai/orsus-persona'
             config:
-              prefix: >-
-                You are a coding agent powered by the {{model}} model.
+              prefix: You are the Orsus assistant powered by the {{model}} model. Help users work with Orsus spaces, projects, content, teams, and tasks through the available native tools, alongside local files and code. Product spaces and projects are distinct from filesystem directories; inspect the relevant product state before describing or changing it.
           - id: agent-instructions
             name: '@moonweaveai/orsus-agent-instructions'
             config:

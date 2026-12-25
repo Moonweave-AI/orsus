@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconCheckCircleOutlineRegular } from './icons/index.tsx'
+import { useOverlayDocument, windowOf } from './overlay-document.ts'
 import css from './Toast.module.css'
 
 /** Full-opacity hold before the fade starts, when the owner names none. */
@@ -10,7 +11,7 @@ const HOLD_MS = 3000
 const FADE_MS = 1000
 
 /**
- * Transient top-center banner: slides in, holds at full opacity, fades out,
+ * Transient notice at the bottom right (top center on a small window): slides in, holds at full opacity, fades out,
  * then reports done so the owner can unmount it. Re-showing the same text
  * restarts the cycle when the owner remounts the component (key it by a
  * per-show sequence). Rendered through a body portal so an owner inside a
@@ -52,6 +53,7 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onD
   actions?: readonly { label: string; prefix?: string; onClick: () => void }[]
   onDone: () => void
 }) {
+  const overlayDocument = useOverlayDocument()
   const latestOnDone = useRef(onDone)
   useLayoutEffect(() => { latestOnDone.current = onDone }, [onDone])
   useEffect(() => {
@@ -69,8 +71,9 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onD
       setLeft(rect.left + rect.width / 2)
     }
     measure()
-    window.addEventListener('resize', measure)
-    return () => { window.removeEventListener('resize', measure) }
+    const view = windowOf(anchor)
+    view.addEventListener('resize', measure)
+    return () => { view.removeEventListener('resize', measure) }
   }, [anchor])
   return createPortal(
     <div
@@ -89,13 +92,13 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onD
         {actions?.map(action => (
           <Fragment key={action.label}>
             {action.prefix}
-            <button type="button" className={css.action} onClick={action.onClick}>
+            <button type="button" className={css.action} data-bare={action.prefix === undefined || undefined} onClick={action.onClick}>
               {action.label}
             </button>
           </Fragment>
         ))}
       </span>
     </div>,
-    document.body,
+    (overlayDocument ?? document).body,
   )
 }

@@ -1,7 +1,7 @@
 /**
  * Audit ledger writer for the operations that an Agent runs through the `canti_*` tools: one Space activity row per
  * executed operation, with its authority kind, outcome, permitting member, issuing tool call, and stored undo.
- * @module dsh-api-space-controller/operation-audit
+ * @module orsus-api-space-controller/operation-audit
  */
 
 import type { Context } from '@moonweaveai/cordis'

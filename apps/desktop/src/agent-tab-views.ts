@@ -78,7 +78,7 @@ function effectivePort(url: URL): string {
 
 /**
  * Derive the isolated persistent Electron session partition name for one agent partition key.
- * Strictly disjoint from Sidebar guest partitions (`dsh-sidebar-browser-*`) and the default session.
+ * Strictly disjoint from Sidebar guest partitions (`orsus-sidebar-browser-*`) and the default session.
  * @param partitionKey - Non-empty stable agent or resident isolation key.
  * @returns Partition string beginning with {@link AGENT_TAB_PARTITION_PREFIX}.
  */

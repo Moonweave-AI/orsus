@@ -37,8 +37,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
-  IconPlusOutlineRegular, Modal,
+  EmptyState, Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular,
+  IconFolderCloseRegular, IconFolderOpenRegular, IconPlusOutlineRegular, Modal,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DirectoryEntry, DirectoryListing } from '@moonweaveai/orsus-api-remotes/client'
 import type { Translate } from '@moonweaveai/orsus-client-locale/client'
@@ -218,7 +218,7 @@ function visibleEntries(
 }
 
 /** One column of folder rows (the Miller view renders one or two of these). */
-function LevelColumn({ entries, selectedPath, busy, onPick, showHidden, filterPrefix, pathEditing }: {
+function LevelColumn({ entries, selectedPath, busy, onPick, showHidden, filterPrefix, pathEditing, t }: {
   entries: readonly DirectoryEntry[]
   selectedPath: string | null
   busy: boolean
@@ -226,8 +226,18 @@ function LevelColumn({ entries, selectedPath, busy, onPick, showHidden, filterPr
   showHidden: boolean
   filterPrefix: string | null
   pathEditing: boolean
+  t: Translate
 }) {
   const visible = visibleEntries(entries, selectedPath, showHidden, filterPrefix)
+  if (visible.length === 0) {
+    return (
+      <div className={css.column} role="list">
+        {filterPrefix === null || filterPrefix === ''
+          ? <EmptyState compact illustration="folder" title={t('browser.empty')} body={t('browser.emptyBody')} />
+          : <EmptyState compact illustration="search-none" title={t('browser.noMatches')} body={t('browser.noMatchesBody')} />}
+      </div>
+    )
+  }
   return (
     <div className={css.column} role="list">
       {visible.map((entry) => {
@@ -934,6 +944,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
                 showHidden={showHidden}
                 filterPrefix={child === null ? typedPrefix : null}
                 pathEditing={draftPending}
+                t={t}
               />
             )}
             {twoPane && <span className={css.divider} />}
@@ -946,6 +957,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
                 showHidden={showHidden}
                 filterPrefix={typedPrefix}
                 pathEditing={draftPending}
+                t={t}
               />
             )}
           </div>
@@ -963,7 +975,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
         </div>
         <div className={css.footerBar}>
           <Button
-            variant="outline"
+            variant="secondary"
             icon={<IconPlusOutlineRegular size={14} />}
             disabled={parent === null || loading || parentInert || draftPending}
             onClick={() => {
@@ -973,8 +985,8 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
           >
             {t('browser.newFolder')}
           </Button>
-          <button
-            type="button"
+          <Button
+            size="sm"
             className={clsx(css.showHiddenToggle, showHidden && css.showHiddenToggleActive)}
             aria-pressed={showHidden}
             disabled={parentInert}
@@ -989,9 +1001,9 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
             {/* Trailing check (Menu's selected vocabulary): the label never
               * shifts when the pressed state toggles. */}
             {showHidden && <IconCheckOutlineRegular size={14} />}
-          </button>
+          </Button>
           <span className={css.footerGap} />
-          <Button variant="outline" className={clsx(css.footerAction)} disabled={parentInert} onClick={onClose}>{t('browser.cancel')}</Button>
+          <Button variant="ghost" className={clsx(css.footerAction)} disabled={parentInert} onClick={onClose}>{t('browser.cancel')}</Button>
           <Button
             variant="primary"
             className={clsx(css.footerAction)}
@@ -1036,7 +1048,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
           />
           {createError !== null && <div className={css.error} role="alert">{createError}</div>}
           <div className={css.createActions}>
-            <Button variant="outline" disabled={creatingFolder} onClick={() => { setFolderDraft(null) }}>{t('browser.cancel')}</Button>
+            <Button variant="ghost" disabled={creatingFolder} onClick={() => { setFolderDraft(null) }}>{t('browser.cancel')}</Button>
             <Button
               variant="primary"
               disabled={creatingFolder || folderDraft === null || folderDraft.trim() === ''}

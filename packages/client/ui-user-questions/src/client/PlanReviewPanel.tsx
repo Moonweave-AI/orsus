@@ -1,7 +1,7 @@
 import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   Button, extractMarkdownPlainText, IconCheckOutlineRegular, IconChecklistOutlineRegular,
-  IconCloseOutlineRegular, MarkdownText,
+  IconCloseOutlineRegular, MarkdownText, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PendingQuestion, PlanReview, QuestionComposerProps } from './contract/slots.ts'
 import css from './PlanReviewPanel.module.css'
@@ -71,8 +71,7 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
     setEditing(false)
   }
   const noteKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-    // oxlint-disable-next-line typescript/no-deprecated -- Safari reports an IME-composing keydown only through keyCode 229.
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || busy) return
+    if (isComposingKey(event) || busy) return
     if (event.key === 'Escape') {
       event.stopPropagation()
       cancelFeedback()
@@ -114,13 +113,13 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
           <div className={css.actions}>
             {editing
               ? <>
-                <Button variant="ghost" disabled={busy} onClick={cancelFeedback}>{t('plan.cancelFeedback')}</Button>
-                <Button variant="accent" disabled={busy} onClick={revise}>{t('plan.sendFeedback')}</Button>
+                <Button variant="ghost" size="sm" disabled={busy} onClick={cancelFeedback}>{t('plan.cancelFeedback')}</Button>
+                <Button variant="primary" size="sm" disabled={busy} onClick={revise}>{t('plan.sendFeedback')}</Button>
               </>
               : <>
-                <Button ref={requestChanges} variant="outline" icon={<IconCloseOutlineRegular size={14} />}
+                <Button ref={requestChanges} variant="ghost" size="sm" icon={<IconCloseOutlineRegular size={14} />}
                   disabled={busy} onClick={() => { setEditing(true) }}>{t('plan.discuss')}</Button>
-                <Button variant="accent" icon={<IconCheckOutlineRegular size={14} />} {...tooltip(review.approve.description)}
+                <Button variant="primary" size="sm" icon={<IconCheckOutlineRegular size={14} />} {...tooltip(review.approve.description)}
                   disabled={busy} onClick={approve}>{t('plan.approve')}</Button>
               </>}
           </div>

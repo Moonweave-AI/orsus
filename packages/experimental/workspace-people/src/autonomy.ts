@@ -12,12 +12,12 @@ import {
   DEFAULT_AUTONOMY_KEY, agentEnvironmentField, alignCharter, amendCharterEnvironment, charterEnvironmentToJson,
   defaultAutonomy, overrideOf, type Autonomy,
 } from './charterAutonomy.ts'
-import { personEntity } from './people.ts'
+import { bumpedPersonResult, personEntity } from './people.ts'
 import type { Catalog } from './plugins.ts'
 import { spaceEntity } from './spaces.ts'
 import {
   PERSON_KIND, SPACE_KIND, autonomyField, bump, forbidden, invalid, putPatch, putPatches, requireManager, translate,
-  withInFlightPerson, type PeopleContext, type PeopleDomain,
+  storeProfileRow, withInFlightPerson, type PeopleContext, type PeopleDomain,
 } from './support.ts'
 
 function autonomyToPermissionPreset(autonomy: Autonomy): string {
@@ -95,8 +95,7 @@ function registerAutonomyActions(
                 const current = liveAgent(ctx, actor, before.id)
                 await amendCharterEnvironment(ctx, current, input.environment, actor)
               })
-              await bump(domain, actor.spaceId, PERSON_KIND, before.id)
-              return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId, catalog)]) }
+              return await bumpedPersonResult(ctx, domain, actor.spaceId, before.id, catalog)
             })
           },
           inverse: () => ({
@@ -132,13 +131,10 @@ function registerAutonomyActions(
                   const row = { ...profiles.get(before.id), spaceId: actor.spaceId }
                   if (input.autonomy === null) delete row.autonomy
                   else row.autonomy = input.autonomy
-                  const hasFields = Object.keys(row).some(key => key !== 'spaceId')
-                  if (!hasFields) profiles.delete(before.id)
-                  else profiles.put(before.id, row)
+                  storeProfileRow(profiles, before.id, row)
                 })
               })
-              await bump(domain, actor.spaceId, PERSON_KIND, before.id)
-              return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId, catalog)]) }
+              return await bumpedPersonResult(ctx, domain, actor.spaceId, before.id, catalog)
             })
           },
           inverse: () => ({ action: 'setAutonomy', input: { agent: before.id, autonomy: prior } }),

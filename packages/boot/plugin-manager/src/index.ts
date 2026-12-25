@@ -1,4 +1,4 @@
-/** Current-profile plugin and bundle management over shared dsh plugin operations. */
+/** Current-profile plugin and bundle management over shared orsus plugin operations. */
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { readFile, realpath, rm } from 'node:fs/promises'
@@ -16,7 +16,7 @@ import {
   readProfilePatches, OPTIONAL_BUNDLES, bundlePatchPaths,
   evaluatePluginCompatibility, readProfileCompatibility, readProfileVersionExemptions,
   setProfileVersionExemption, PROFILE_COMPATIBILITY_FILENAME,
-  OFFICIAL_ON_DEMAND_CATALOG, getDshRuntimeVersion, ResolutionRestartRequired,
+  OFFICIAL_ON_DEMAND_CATALOG, getOrsusRuntimeVersion, ResolutionRestartRequired,
 } from '@moonweaveai/orsus-app-boot'
 import type {} from '@moonweaveai/orsus-hmr'
 import type { ProfileContext, ProfileManifest } from '@moonweaveai/orsus-app-boot'
@@ -28,7 +28,7 @@ import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, type ParsedI
 import { attributeFailure, normalizeRegistry, NPMMIRROR_REGISTRY, registryPlan } from './registry.ts'
 import { flatten, profilePatchRowIds, writePluginEnabled } from './patch.ts'
 import { diffPermissions, parsePermissions } from '@moonweaveai/orsus-package-manifest'
-import type { DshPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
+import type { OrsusPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
 import { incompatiblePlugin, ManagementFailure } from './failure.ts'
 import { approveBuilds, recordPendingBuilds } from './build-approval.ts'
 import { checkGithubConnection } from './github-connection.ts'
@@ -95,7 +95,7 @@ export {
 
 /** The pnpm executable, registries, and limits for diagnostics, lookups and connection checks. */
 export interface Config {
-  /** The pnpm executable name or path; resolved through `PATH` like the `dsh plugin` command. */
+  /** The pnpm executable name or path; resolved through `PATH` like the `orsus plugin` command. */
   pnpmCommand?: string
   /** Maximum retained package-operation diagnostic bytes. */
   outputBytes?: number
@@ -172,7 +172,7 @@ function stringField(manifest: object, field: string): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-/** The fields of the dsh installation's own manifest the manager reads. */
+/** The fields of the orsus installation's own manifest the manager reads. */
 interface InstallationManifest {
   dependencies?: Record<string, string>
 }
@@ -198,7 +198,7 @@ function inspectionOf(kind: 'registry' | 'path', manifest: object, registry: Reg
 }
 
 /** The valid permissions a manifest declares, or why the declaration is unreadable; no declaration is neither. */
-function permissionsOf(value: unknown): { permissions?: DshPermissionsManifest; problem?: string } {
+function permissionsOf(value: unknown): { permissions?: OrsusPermissionsManifest; problem?: string } {
   if (value === undefined) return {}
   try {
     return { permissions: parsePermissions(value) }
@@ -361,7 +361,7 @@ export class PluginManager extends TypertRemoteService {
 
   /** Grant or revoke one exact plugin/runtime exemption and reevaluate live plugins.
    * @param packageVersion Exact manifest package name followed by @ and its version; never an installation spec or alias.
-   * @param runtimeVersion Exact current DSH version for grants; revocation may name a previous runtime.
+   * @param runtimeVersion Exact current Orsus version for grants; revocation may name a previous runtime.
    * @param enabled Whether to grant rather than revoke the exemption.
    * @param acceptRisk Required true for grants after the user accepts possible crashes and data loss.
    * @returns Saved and runtime outcomes. Startup-only profiles require restart.
@@ -432,7 +432,7 @@ export class PluginManager extends TypertRemoteService {
     const profileOverrideSet = new Set((loadOptionalPatches('orsus', this.profile.patchPath) ?? [])
       .flatMap(item => item.insert === undefined && typeof item.id === 'string' ? [item.id] : []))
     const bundles: BundleInfo[] = []
-    const runtimeVersion = getDshRuntimeVersion()
+    const runtimeVersion = getOrsusRuntimeVersion()
     for (const name of names) {
       const installed = dependencies.includes(name)
       const optional = OPTIONAL_BUNDLES.includes(name)
@@ -609,7 +609,7 @@ export class PluginManager extends TypertRemoteService {
         const inspection = inspectionOf('path', read, registry)
         if (inspection.name === undefined) return refused('not-a-package', 'the package.json names no package')
         if (known.has(inspection.name) && options?.update !== true) return refused('already-installed', `${inspection.name} is already installed`)
-        if (!inspection.bundle) return refused('not-a-bundle', `${inspection.name} declares no dsh.bundle`)
+        if (!inspection.bundle) return refused('not-a-bundle', `${inspection.name} declares no orsus.bundle`)
         return inspection
       }
       case 'registry': {
@@ -647,7 +647,7 @@ export class PluginManager extends TypertRemoteService {
           if (hasInvalidSignature(latest, this.publishers)) return refusedBy('invalid-signature', 'the declared permissions do not match the publisher signature')
           const inspection = inspectionOf('registry', latest, current)
           const named = inspection.name === undefined ? { ...inspection, name: parsed.name } : inspection
-          if (!named.bundle) return refusedBy('not-a-bundle', `${named.name} declares no dsh.bundle`)
+          if (!named.bundle) return refusedBy('not-a-bundle', `${named.name} declares no orsus.bundle`)
           return named
         }
         /* v8 ignore next -- the plan is never empty: every attempt returns or continues to the next */
@@ -688,7 +688,7 @@ export class PluginManager extends TypertRemoteService {
   }
 
   /**
-   * Install a package using the same pnpm implementation as dsh plugin. GitHub
+   * Install a package using the same pnpm implementation as orsus plugin. GitHub
    * repositories get a connection check bounded by githubConnectionTimeoutMs before pnpm starts;
    * only network failures or timeouts stop installation, while pnpm owns authentication and transport fallback. A run
    * that fails, is cancelled, or adds a package without a bundle patch restores
@@ -855,7 +855,7 @@ export class PluginManager extends TypertRemoteService {
     return { status: 'cancelled' }
   }
 
-  /** Unload and remove a profile-owned bundle dependency through dsh plugin's pnpm path; a selected name no
+  /** Unload and remove a profile-owned bundle dependency through orsus plugin's pnpm path; a selected name no
    * dependency holds is only deselected.
    * @param name Installed dependency or selected bundle name.
    * @returns Removal diagnostics and the remaining profile state.

@@ -28,7 +28,7 @@ const { validateConfiguration } = require('app-builder-lib/out/util/config/confi
 }
 
 async function fixture<T>(body: (manifest: string, source: string) => Promise<T>): Promise<T> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-update-builder-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-update-builder-'))
   try {
     const run = await createInstalledUpdateRun(root, versions, { version: '0.1.5-rc.2', commit: 'a'.repeat(40), dirtyFiles: [] })
     const manifest = join(run.root, 'run.json')
@@ -42,9 +42,9 @@ async function fixture<T>(body: (manifest: string, source: string) => Promise<T>
     await writeFile(join(source, 'renderer', 'index.html'), '<p>fixture</p>')
     await writeFile(join(source, '.env.windows'), 'must-not-copy')
     for (const version of versions) {
-      const dsh = join(run.root, version, 'dsh')
-      const runtime = runtimeFixture(dsh, version)
-      writeDesktopRuntime(dsh, runtime.release, runtime.sharedPackages.map(entry => entry.name), { platform: 'win32', arch: 'x64' })
+      const orsus = join(run.root, version, 'orsus')
+      const runtime = runtimeFixture(orsus, version)
+      writeDesktopRuntime(orsus, runtime.release, runtime.sharedPackages.map(entry => entry.name), { platform: 'win32', arch: 'x64' })
     }
     return await body(manifest, source)
   } finally { await rm(root, { recursive: true, force: true }) }
@@ -87,9 +87,9 @@ describe('installed-update application inputs and builder configuration', () => 
         expect(config.extraMetadata.version).toBe(versions[index])
         expect(config.extraMetadata.main).toBe('qualification-bootstrap.mjs')
         expect(config.directories.output).toBe(join(manifest, '..', versions[index]!, 'installer'))
-        const dsh = join(manifest, '..', versions[index]!, 'dsh')
-        expect(config.files.at(-2)).toMatchObject({ from: dsh, to: 'dsh' })
-        expect(config.files.at(-1)).toMatchObject({ from: join(dsh, 'node_modules'), to: 'dsh/node_modules' })
+        const orsus = join(manifest, '..', versions[index]!, 'orsus')
+        expect(config.files.at(-2)).toMatchObject({ from: orsus, to: 'orsus' })
+        expect(config.files.at(-1)).toMatchObject({ from: join(orsus, 'node_modules'), to: 'orsus/node_modules' })
         expect(config.files).toContain('!node_modules/**/*.{js,cjs,mjs,ts,cts,mts,css}.map')
         expect(config.files).toContain('!node_modules/**/*.tsbuildinfo')
         expect(config.win.forceCodeSigning).toBe(true)

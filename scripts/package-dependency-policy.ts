@@ -1,9 +1,9 @@
 /** Explicit exceptions and Host packages for the published dependency policy. */
 
-/** Packages treated as Client/Host packages without declaring `dsh.client`. */
+/** Packages treated as Client/Host packages without declaring `orsus.client`. */
 const CLIENT_FACE_INCLUDE: readonly string[] = []
 
-/** Packages exempted from automatic Client/Host treatment despite declaring `dsh.client`. */
+/** Packages exempted from automatic Client/Host treatment despite declaring `orsus.client`. */
 const CLIENT_FACE_EXCLUDE: readonly string[] = [
   '@moonweaveai/orsus-api-session-controller',
   '@moonweaveai/orsus-api-workspace-controller',
@@ -65,15 +65,13 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
  * so the whole provider edge stays on one installed copy.
  */
 const PEER_REQUIRED_HOST_EXPORTS = {
-  // Reuse the single runtime-permission classifier across Host Home and Client Inbox/approval surfaces.
-  '@moonweaveai/orsus-client-ui-approval': ['isRuntimePermissionItem'],
   // `instanceof` checks need automations' own class instance.
   '@moonweaveai/orsus-experimental-automations': [
     'AutomationError', 'AutomationId',
   ],
-  // Reuse the single canonical SSH config parser from the installed environment-ssh peer.
-  '@moonweaveai/orsus-experimental-environment-ssh': ['parseSshConfig'],
-  '@moonweaveai/orsus-experimental-human-inbox': ['InboxItemId'],
+  // Reuse the single canonical SSH config parser and image-reference reader from the installed environment-ssh peer.
+  '@moonweaveai/orsus-experimental-environment-ssh': ['parseSshConfig', 'sshAliasOfImage'],
+  '@moonweaveai/orsus-experimental-human-inbox': ['INBOX_ACTIVITY_VERBS', 'InboxItemId'],
   '@moonweaveai/orsus-experimental-human-inbox/types': [
     'DECISION_KINDS', 'isInboxDeferred',
   ],
@@ -97,6 +95,7 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/orsus-llm/brand': ['ToolCallId'],
   // The tunnel speaks the relay protocol of the installed mcp-client peer.
   '@moonweaveai/orsus-mcp-client': ['RelayTunnel'],
+  '@moonweaveai/orsus-native-command': ['parentIpcChannel'],
   // `instanceof` checks need the helper's own RemoteOperationError instance, and its schemas validate that provider's wire values.
   '@moonweaveai/orsus-remote-helper': [
     'RemoteOperationError', 'entriesSchema', 'infoSchema', 'targetSchema', 'writeResultSchema',
@@ -107,8 +106,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/orsus-session-query': ['SessionQueryError'],
   // `instanceof` checks need Space's own class instance.
   '@moonweaveai/orsus-space': [
-    'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'accountOwnerPrincipalId', 'pageMutationRevision',
-    'resolvePeerLogin', 'spacePublicDocuments',
+    'NativeCommandError', 'PublicDocumentLinkError', 'SpaceStateError', 'accountOwnerPrincipalId', 'mayActInSession',
+    'mayRestoreSession', 'pageMutationRevision', 'resolvePeerLogin', 'spacePublicDocuments',
   ],
   '@moonweaveai/orsus-space/references': ['contentReferenceLink'],
   '@moonweaveai/orsus-storage-domain': ['defineDomain', 'domainTable'],
@@ -149,6 +148,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Whether a package manifest declares a dynamically loaded Client entry. */
-export function hasClientDeclaration(dshField: unknown): boolean {
-  return isRecord(dshField) && Object.hasOwn(dshField, 'client')
+export function hasClientDeclaration(orsusField: unknown): boolean {
+  return isRecord(orsusField) && Object.hasOwn(orsusField, 'client')
 }

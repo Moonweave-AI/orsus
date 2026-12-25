@@ -7,30 +7,19 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { BenchTask, Grade, GradeInput, PackEvalManifest, PackSuite } from '@moonweaveai/orsus-experimental-bench'
+import {
+  packEvalManifestSchema,
+  packSuiteFromManifest,
+  type BenchTask,
+  type Grade,
+  type GradeInput,
+  type PackEvalManifest,
+  type PackSuite,
+} from '@moonweaveai/orsus-experimental-bench'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { AlgorithmsPackError } from './errors.ts'
 import { validateSolverModel, verifyDimacsModel, type SolverModelFormat } from './solvers.ts'
-
-const manifestSchema = z.strictObject({
-  suite: z.string().min(1),
-  version: z.string().min(1),
-  image: z.string().min(1),
-  setup: z.string(),
-  preset: z.strictObject({
-    id: z.string().min(1),
-    model: z.string().min(1),
-    packVersion: z.string().min(1),
-    patches: z.array(z.string().min(1)),
-  }),
-  tasks: z.string().min(1),
-  thresholds: z.strictObject({
-    minPassRate: z.number().min(0).max(1),
-    maxCostUsd: z.number().min(0),
-  }),
-  costPerTaskUsd: z.number().min(0),
-})
 
 const taskSchema = z.strictObject({
   id: z.string().min(1),
@@ -263,7 +252,7 @@ export function gradeAlgorithmsTask(input: {
 export function loadAlgorithmsSuiteSync(
   manifestUrl: URL = new URL('../eval/manifest.json', import.meta.url),
 ): PackSuite {
-  const parsed = manifestSchema.safeParse(readJsonSync(manifestUrl, 'eval manifest'))
+  const parsed = packEvalManifestSchema.safeParse(readJsonSync(manifestUrl, 'eval manifest'))
   if (!parsed.success) {
     const where = parsed.error.issues.slice(0, 1).map(issue => issue.path.map(String).join('.')).join('')
     failEval(`manifest field "${where}" is missing or invalid`)
@@ -274,13 +263,7 @@ export function loadAlgorithmsSuiteSync(
     failEval('tasks must name a file inside the manifest directory')
   }
 
-  return {
-    id: manifest.suite,
-    version: manifest.version,
-    image: manifest.image,
-    setup: manifest.setup,
-    preset: manifest.preset,
-    thresholds: manifest.thresholds,
+  return packSuiteFromManifest(manifest, {
     loadTasks: ({ limit }): Promise<readonly BenchTask[]> => {
       const rawTasks = readJsonSync(tasksUrl, 'tasks file')
       const validated = z.array(taskSchema).safeParse(rawTasks)
@@ -289,8 +272,7 @@ export function loadAlgorithmsSuiteSync(
       return Promise.resolve(limit === undefined ? tasks : tasks.slice(0, limit))
     },
     grade: gradeAlgorithmsTask,
-    estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
-  }
+  })
 }
 
 /** Default synchronous export loaded by `@moonweaveai/orsus-experimental-bench` without top-level `await`. */

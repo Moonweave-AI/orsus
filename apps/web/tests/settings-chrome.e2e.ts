@@ -1,9 +1,8 @@
-// Web e2e scenarios: the settings surface — the modal shell (trigger, nav,
-// section switching, both close paths), the Appearance preference row (the
-// real theme gesture — click 深色 and the whole cascade runs: ThemeRuntime preference -> Host settings
-// -> theme/change -> ui-layout's presenter -> body attribute -> alias token +
-// browser theme-color metadata)
-// the Language row and busy-state Enter preference (both Host-backed), plus
+// Web e2e scenarios: the settings page (trigger, grouped nav, section
+// switching, leaving it), the member Appearance page (the real theme gesture:
+// choose 深色 and the cascade runs from member preferences through ThemeRuntime
+// to the body attribute, alias token, and browser theme-color metadata), the
+// Language page and busy-state Enter preference (both Host-backed), plus
 // Permission as the persisted default for subsequently created sessions.
 // Zero model calls: everything is pure client + persistence state on a blank
 // frame, so there is no fixture and a stray stream would fail loud on the
@@ -14,20 +13,19 @@ import type { Browser, Locator, Page, Request } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { basename, join } from 'node:path'
+import { readPluginInventory } from '@moonweaveai/orsus-host-plugin-inventory'
 import { SessionId } from '@moonweaveai/orsus-session'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
+import { ensurePersonalSpace, openCustomize, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { openSettings, ZH_BROWSER_LOCALE, saveFailureShot } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/settings-chrome', import.meta.url))
 const DIALOG_EXPECTED = join(SNAPSHOT_DIR, 'dialog.expected.md')
-const PLUGINS_EXPECTED = join(SNAPSHOT_DIR, 'plugins.expected.md')
-const PLUGIN_INSTANCES_EXPECTED = join(SNAPSHOT_DIR, 'plugin-instances.expected.md')
 // The English fallback surface: a browser naming no shipped language.
 const DIALOG_EN_EXPECTED = join(SNAPSHOT_DIR, 'dialog-en.expected.md')
-const PLUGIN_ROW_SELECTOR = '[data-plugin-scope="preset"] [data-plugin-entry="tool-subagent"]'
 const MODE = webSnapshotMode()
 const SCREENSHOTS = 'screenshots/collapse-timing-settings'
 const SCREENSHOT_DIR = fileURLToPath(new URL(`../../../.artifacts/${SCREENSHOTS}`, import.meta.url))
@@ -40,7 +38,83 @@ async function saveSettingsFailureShot(page: Page, name: string): Promise<void> 
   await saveFailureShot(page, `${SCREENSHOTS}/${basename(directory)}/failure`)
 }
 
-describe('web e2e: settings modal and General preferences', () => {
+/** Computed font-family lists: body text, code, and the two built-in stacks. */
+async function readFontFamilies(page: Page): Promise<Record<'text' | 'code' | 'textStack' | 'codeStack', string>> {
+  return await page.evaluate(() => {
+    const probe = (family: string): string => {
+      const element = document.createElement('code')
+      element.style.fontFamily = family
+      document.body.appendChild(element)
+      const value = getComputedStyle(element).fontFamily
+      element.remove()
+      return value
+    }
+    return {
+      text: getComputedStyle(document.body).fontFamily,
+      code: probe('var(--dsw-font-family-code)'),
+      textStack: probe('var(--dsw-font-family-text-default)'),
+      codeStack: probe('var(--dsw-font-family-code-default)'),
+    }
+  })
+}
+
+/** The settings page, a main-column region named by its title. */
+function settingsRegion(page: Page, name = '设置'): Locator {
+  return page.getByRole('region', { name, exact: true })
+}
+
+/** Choose one section in the settings navigation. */
+async function openSection(page: Page, label: string, name = '设置'): Promise<Locator> {
+  const settings = settingsRegion(page, name)
+  const button = settings.getByRole('navigation').getByRole('button', { name: label, exact: true })
+  await button.click({ timeout: 10_000 })
+  await expect.poll(() => button.getAttribute('aria-current'), { timeout: 5_000 }).toBe('page')
+  return settings
+}
+
+/** Open General and expand the collapsed group that holds the less common rows. */
+async function openAdvanced(page: Page, locale: 'zh' | 'en' = 'zh'): Promise<Locator> {
+  const settings = await openSection(page, locale === 'zh' ? '通用设置' : 'General', locale === 'zh' ? '设置' : 'Settings')
+  const summary = settings.locator('summary').filter({ hasText: locale === 'zh' ? '更多通用设置' : 'More general settings' })
+  await summary.waitFor({ timeout: 10_000 })
+  if (!await summary.evaluate(element => (element.parentElement as HTMLDetailsElement).open)) await summary.click()
+  return settings
+}
+
+/** Leave the settings page, which has no close button, with Escape. */
+async function leaveSettings(page: Page, name = '设置'): Promise<void> {
+  await page.keyboard.press('Escape')
+  await settingsRegion(page, name).waitFor({ state: 'hidden' })
+}
+
+/** Run one gesture and wait for the Host to accept the member preference write it causes. */
+async function memberWrite(page: Page, gesture: () => Promise<unknown>): Promise<void> {
+  const [response] = await Promise.all([
+    page.waitForResponse(reply => reply.request().method() === 'POST'
+      && new URL(reply.url()).pathname.startsWith('/api/memberPreferences/'), { timeout: 5_000 }),
+    gesture(),
+  ])
+  expect(response.ok()).toBe(true)
+  const outcome: unknown = await response.json()
+  expect(outcome, JSON.stringify(outcome)).toMatchObject({ result: { ok: true } })
+}
+
+/** The default permission row on the Notifications page, named by its title and current preset. */
+function permissionRow(page: Page, preset: '请求批准' | '帮我批准' | '完全访问权限'): Locator {
+  return settingsRegion(page).getByRole('button', { name: `默认权限 · ${preset}`, exact: true })
+}
+
+/** The English tab of the Language page, present only while it is the selected language. */
+function englishTab(settings: Locator): Locator {
+  return settings.getByRole('tab', { name: 'English', exact: true, selected: true })
+}
+
+/** One color-mode tab on the Appearance page. */
+function modeTab(page: Page, label: '浅色' | '深色' | '跟随系统'): Locator {
+  return settingsRegion(page).getByRole('tablist', { name: '颜色模式', exact: true }).getByRole('tab', { name: label, exact: true })
+}
+
+describe('web e2e: settings page and preferences', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -68,12 +142,10 @@ describe('web e2e: settings modal and General preferences', () => {
     }
   })
 
-  it('opens the settings dialog, switches sections, and closes by every path', async () => {
+  it('opens the settings page, switches sections, and leaves by every path', async () => {
     onTestFailed(() => saveSettingsFailureShot(page, 'settings-shell'))
     onTestFinished(async () => {
-      const dialog = page.getByRole('dialog', { name: '设置' })
-      if (await dialog.isVisible()) await page.keyboard.press('Escape')
-      await dialog.waitFor({ state: 'hidden' })
+      if (await settingsRegion(page).isVisible()) await leaveSettings(page)
     })
     const trigger = page.getByRole('button', { name: '账号菜单', exact: true })
     expect(await trigger.getAttribute('aria-haspopup')).toBe('menu')
@@ -81,19 +153,28 @@ describe('web e2e: settings modal and General preferences', () => {
     await trigger.click()
     expect(await trigger.getAttribute('aria-expanded')).toBe('true')
     await page.getByRole('menuitem', { name: '设置', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: '设置' })
+    const dialog = settingsRegion(page)
     await dialog.waitFor({ timeout: 10_000 })
     expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-    // General is active by default; Permission, Language and Appearance are functional.
-    expect(await dialog.getByRole('button', { name: '通用设置' }).getAttribute('aria-current')).toBe('true')
-    await dialog.getByRole('button', { name: '自动接受编辑' }).waitFor({ timeout: 10_000 })
-    await expect.poll(() => dialog.getByText('语言', { exact: true }).count(), { timeout: 5_000 }).toBe(1)
-    await expect.poll(() => dialog.getByText('外观', { exact: true }).count(), { timeout: 5_000 }).toBe(1)
+    // Account is the default section, and focus lands on its nav entry.
+    const account = dialog.getByRole('navigation').getByRole('button', { name: '账号与用量统计', exact: true })
+    expect(await account.getAttribute('aria-current')).toBe('page')
+    await expect.poll(() => account.evaluate(element => element === document.activeElement), { timeout: 5_000 }).toBe(true)
+    // Permission, Language and Appearance are functional, each on its own page.
+    await openSection(page, '通知')
+    await permissionRow(page, '帮我批准').waitFor({ timeout: 10_000 })
+    await openSection(page, '语言与地区')
+    await expect.poll(() => dialog.getByRole('tablist', { name: '界面语言', exact: true }).count(), { timeout: 5_000 }).toBe(1)
+    expect(await dialog.getByRole('navigation').getByRole('button', { name: '外观', exact: true }).count()).toBe(1)
+    await openSection(page, '外观')
+    await expect.poll(() => dialog.getByRole('tablist', { name: '颜色模式', exact: true }).count(), { timeout: 5_000 }).toBe(1)
+    await openAdvanced(page)
     await dialog.getByText('工作步骤展示', { exact: true }).locator('../..')
       .getByRole('button', { name: '详细', exact: true }).waitFor({ timeout: 10_000 })
     expect(await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'))
       .not.toContain('transcriptView:')
-    const openDocument = dialog.getByRole('button', { name: '打开配置文件' })
+    const openDocument = dialog.getByText('打开设置文件', { exact: true }).locator('../..')
+      .getByRole('button', { name: '打开', exact: true })
     await openDocument.waitFor({ timeout: 10_000 })
     let openRequests = 0
     await page.route('**/api/settings/openSettingsDocument', async (route) => {
@@ -120,100 +201,57 @@ describe('web e2e: settings modal and General preferences', () => {
     } finally {
       await page.unrouteAll({ behavior: 'wait' })
     }
-    await dialog.getByText(`当前版本：${version}`, { exact: true }).waitFor()
-    // Golden of the freshly opened dialog (default zh, General active).
-    const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd, versionCapture)
+    await dialog.getByText('当前版本', { exact: true }).waitFor()
+    await dialog.getByText(version, { exact: true }).waitFor()
+    // Golden of the settings page (default zh, General active).
+    const snapshot = await captureStableAria(page, '[role="region"][data-section]', scaffold.workspaceCwd, versionCapture)
     await compareOrRefreshGolden(DIALOG_EXPECTED, snapshot, MODE)
     // Section switch: aria-current moves (the Models page itself has its own scenario file).
-    await dialog.getByRole('button', { name: '模型', exact: true }).click()
-    await expect.poll(() => dialog.getByRole('button', { name: '模型', exact: true }).getAttribute('aria-current'), { timeout: 5_000 }).toBe('true')
+    await openSection(page, '模型')
     expect(await dialog.getByRole('button', { name: '通用设置' }).getAttribute('aria-current')).toBeNull()
-    // Built-in plugins: the read-only Plugin list, a projection of the same
-    // assembled Loader tree, shown as the section's one page; management and
-    // configuration live on the sidebar's Plugins panel (its own scenario files
-    // drive that page over a profile runtime). Capture one stable shipped row
-    // rather than the whole inventory so adding an unrelated plugin does not
-    // rewrite this surface's golden.
-    await dialog.getByRole('button', { name: '内置插件', exact: true }).click()
-    await dialog.getByRole('heading', { name: '内置插件', exact: true }).waitFor({ timeout: 10_000 })
-    // The preset group starts open under its display-only switcher; the global group starts folded.
-    const presetSwitcher = dialog.getByRole('button', { name: '选择要查看的 Agent 预设' })
-    await presetSwitcher.waitFor({ timeout: 10_000 })
-    // The shipped default's zh display name comes from the zh dictionaries.
-    expect(await presetSwitcher.textContent()).toBe('标准模式（默认）')
-    const presetToggle = dialog.getByRole('button', { name: '会话插件', exact: true })
-    expect(await presetToggle.getAttribute('aria-expanded')).toBe('true')
-    expect(await dialog.locator('[data-plugin-scope="preset"] [data-plugin-entry]').count()).toBeGreaterThan(0)
-    const globalToggle = dialog.getByRole('button', { name: /^全局/ })
-    expect(await globalToggle.getAttribute('aria-expanded')).toBe('false')
-    await globalToggle.click()
-    const pluginRow = dialog.locator(PLUGIN_ROW_SELECTOR)
-    await pluginRow.waitFor({ timeout: 10_000 })
-    const expectedPluginCount = [...scaffold.ctx.loader.entries()]
-      .filter(entry => !entry.options.group)
-      .length
-    const pluginSearch = dialog.getByRole('searchbox', { name: '搜索插件' })
-    expect(await pluginSearch.count()).toBe(1)
-    // Every Loader entry appears exactly once in the global group — rows the
-    // presets took over included, preset compositions excluded.
-    expect(await dialog.locator('[data-plugin-scope="global"] [data-plugin-entry]').count())
-      .toBe(expectedPluginCount)
-    // A plainly enabled row states its status only in its accessible name: it
-    // carries no tag, and an active fiber draws no dot, so no global row shows
-    // either. Guard the assertions against matching nothing because no row is enabled.
-    const enabledRows = dialog.locator('[data-plugin-scope="global"] [data-plugin-entry] button[aria-label$="已启用"]')
-    expect(await enabledRows.count()).toBeGreaterThan(0)
-    expect(await enabledRows.getByText('已启用', { exact: true }).count()).toBe(0)
-    expect(await dialog.locator('[data-plugin-scope="global"] [role="img"][aria-label="运行中"]').count()).toBe(0)
-    expect(await dialog.getByText('由 Agent 预设按会话组成', { exact: true }).count()).toBe(1)
-    expect(await dialog.getByText('系统与所有会话共用', { exact: true }).count()).toBe(1)
-    expect(await dialog.getByRole('button', { name: '内置插件', exact: true }).getAttribute('aria-current')).toBe('true')
-    // One contribution shows as the page itself, without a tab row.
-    expect(await dialog.getByRole('tab').count()).toBe(0)
-    expect(await dialog.getByRole('button', { name: '模型', exact: true }).getAttribute('aria-current')).toBeNull()
-    const pluginsSnapshot = await captureStableAria(
-      page,
-      PLUGIN_ROW_SELECTOR,
-      scaffold.workspaceCwd,
-    )
-    await compareOrRefreshGolden(PLUGINS_EXPECTED, pluginsSnapshot, MODE)
-    await pluginSearch.fill('tool-subagent')
-    const instanceRows = [
-      ['tool-subagent', '已启用'],
-      ['tool-subagent-fork', '已启用'],
-    ] as const
-    for (const [entryId, status] of instanceRows) {
-      const row = dialog.locator(`[data-plugin-scope="preset"] [data-plugin-entry="${entryId}"]`)
-      const name = `子智能体委派工具, ${entryId}, ${status}`
-      const trigger = row.getByRole('button', { name, exact: true })
-      await trigger.waitFor({ timeout: 10_000 })
-      expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-      const identity = row.locator('code')
-      expect(await identity.textContent()).toBe(entryId)
-      expect(await identity.getAttribute('title')).toBe(entryId)
-    }
-    expect(await dialog.locator('[data-plugin-entry="tool-subagent-codex"], [data-plugin-entry="tool-subagent-claude-code"]').count()).toBe(0)
-    const instancesSnapshot = await captureStableAria(
-      page,
-      '[data-plugin-scope="preset"] ul',
-      scaffold.workspaceCwd,
-    )
-    await compareOrRefreshGolden(PLUGIN_INSTANCES_EXPECTED, instancesSnapshot, MODE)
-    await dialog.getByRole('button', {
-      name: '子智能体委派工具, tool-subagent-fork, 已启用',
-      exact: true,
-    }).click()
-    expect(await dialog.locator('[data-plugin-entry="tool-subagent-fork"] button')
-      .getAttribute('aria-expanded')).toBe('true')
-    await pluginSearch.fill('')
-    // Close path 1: Escape.
+    // Leave path 1: Escape.
     await page.keyboard.press('Escape')
-    await expect.poll(() => page.getByRole('dialog', { name: '设置' }).count(), { timeout: 5_000 }).toBe(0)
+    await expect.poll(() => settingsRegion(page).count(), { timeout: 5_000 }).toBe(0)
     expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-    // Close path 2: the header close button (focus lands there on open).
+    // Leave path 2: another destination in the sidebar replaces the page.
     await openSettings(page, 'zh')
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '关闭' }).click()
-    await expect.poll(() => page.getByRole('dialog', { name: '设置' }).count(), { timeout: 5_000 }).toBe(0)
+    await settingsRegion(page).waitFor()
+    await page.getByRole('button', { name: '新建会话', exact: true }).click()
+    await expect.poll(() => settingsRegion(page).count(), { timeout: 5_000 }).toBe(0)
+    expect(tripwire.pageErrors).toEqual([])
+  }, 60_000)
+
+  // No page lists the Loader's global rows, so those are read from the Host inventory; preset rows are read on Session presets.
+  it('reports the built-in plugins as global and preset rows, and shows the preset composition', async () => {
+    onTestFailed(() => saveSettingsFailureShot(page, 'settings-plugin-inventory'))
+    onTestFinished(async () => {
+      if (await settingsRegion(page).isVisible()) await leaveSettings(page)
+    })
+    const inventory = await readPluginInventory(scaffold.ctx)
+    // Every Loader entry appears exactly once among the global rows.
+    expect(inventory.entries.map(entry => String(entry.entryId)))
+      .toEqual([...scaffold.ctx.loader.entries()].filter(entry => !entry.options.group).map(entry => entry.id))
+    expect(inventory.entries.filter(entry => entry.enabled).length).toBeGreaterThan(0)
+    const standard = inventory.agentPresets?.find(preset => preset.isDefault)
+    expect(standard?.id).toBe('standard')
+    for (const entryId of ['tool-subagent', 'tool-subagent-fork']) {
+      expect(standard?.rows.find(row => row.entryId === entryId)?.enabled).toBe(true)
+    }
+    expect(standard?.rows.filter(row => row.entryId === 'tool-subagent-codex' || row.entryId === 'tool-subagent-claude-code'))
+      .toEqual([])
+    await openSettings(page, 'zh')
+    await openSection(page, '会话预设')
+    const card = settingsRegion(page).locator('[data-agent-preset-id="standard"]')
+    await card.getByRole('button', { name: '标准模式的操作', exact: true }).click({ timeout: 10_000 })
+    await page.getByRole('menuitem', { name: '查看配置', exact: true }).click()
+    const viewer = page.getByRole('dialog', { name: '查看配置 · 标准模式', exact: true })
+    const composition = await viewer.locator('pre').textContent({ timeout: 10_000 })
+    expect(composition).toContain('id: tool-subagent\n')
+    expect(composition).toContain('id: tool-subagent-fork\n')
+    expect(composition).not.toContain('tool-subagent-codex')
+    expect(composition).not.toContain('tool-subagent-claude-code')
+    await viewer.getByRole('button', { name: '关闭', exact: true }).last().click()
+    await viewer.waitFor({ state: 'hidden' })
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
@@ -224,11 +262,12 @@ describe('web e2e: settings modal and General preferences', () => {
     const console = watchConsole(overflowPage)
     await overflowPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(overflowPage, 'zh')
-    const dialog = overflowPage.getByRole('dialog', { name: '设置', exact: true })
+    const dialog = settingsRegion(overflowPage)
     const navigation = dialog.getByRole('navigation')
+    // The grouped section list inside the navigation column scrolls; the section title heads the content.
     const list = navigation.locator('[class*="_navList"]')
-    const title = navigation.getByText('设置', { exact: true })
-    const options = dialog.locator('[class*="_options"]')
+    const title = dialog.getByRole('heading', { name: '账号与用量统计', exact: true }).first()
+    const options = dialog.locator('[class*="_pageScroll"]')
     const last = navigation.getByRole('button').last()
     await last.waitFor()
     expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(false)
@@ -255,7 +294,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(await list.evaluate(el => el.scrollTop)).toBe(navScroll)
     expect(await title.boundingBox()).toEqual(titleBefore)
     await last.click()
-    await expect.poll(() => last.getAttribute('aria-current')).toBe('true')
+    await expect.poll(() => last.getAttribute('aria-current')).toBe('page')
     await expect.poll(() => options.innerText()).not.toBe(contentBefore)
     expect(console.pageErrors).toEqual([])
     expect(console.warnings).toEqual([])
@@ -268,14 +307,13 @@ describe('web e2e: settings modal and General preferences', () => {
       .toEqual({ preset: 'workspace-write' })
 
     await openSettings(page, 'zh')
-    const dialog = page.getByRole('dialog', { name: '设置' })
-    await dialog.waitFor({ timeout: 10_000 })
-    const selector = dialog.getByRole('button', { name: '自动接受编辑' })
+    await openSection(page, '通知')
+    const selector = permissionRow(page, '帮我批准')
     await selector.waitFor({ timeout: 10_000 })
     await expect.poll(() => selector.isEnabled(), { timeout: 5_000 }).toBe(true)
     await selector.click()
-    await page.getByRole('menuitem', { name: '先询问' }).click()
-    await dialog.getByRole('button', { name: '先询问' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('menuitemradio', { name: /^请求批准/ }).click()
+    await permissionRow(page, '请求批准').waitFor({ timeout: 10_000 })
 
     const document = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     expect(document).toContain('id: permission')
@@ -290,14 +328,14 @@ describe('web e2e: settings modal and General preferences', () => {
       ['approval/policy', { policy: 'ask' }],
     ])
 
-    await dialog.getByRole('button', { name: '先询问' }).click()
-    await page.getByRole('menuitem', { name: '完全访问' }).click()
-    const confirmation = page.getByRole('dialog', { name: '确认启用完全访问？' })
-    const enable = confirmation.getByRole('button', { name: '启用完全访问' })
+    await permissionRow(page, '请求批准').click()
+    await page.getByRole('menuitemradio', { name: /^完全访问权限/ }).click()
+    const confirmation = page.getByRole('dialog', { name: '确认启用完全访问权限？' })
+    const enable = confirmation.getByRole('button', { name: '启用完全访问权限' })
     expect(await enable.isDisabled()).toBe(true)
     await confirmation.getByRole('checkbox').click()
     await enable.click()
-    await dialog.getByRole('button', { name: '完全访问' }).waitFor({ timeout: 10_000 })
+    await permissionRow(page, '完全访问权限').waitFor({ timeout: 10_000 })
     const confirmedDocument = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     expect(confirmedDocument).toContain('defaultPreset: danger-full-access')
     const confirmed = scaffold.ctx.sessions.create(SessionId('settings-permission-confirmed'))
@@ -310,38 +348,15 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  async function selectTheme(cube: Locator, preference: 'light' | 'dark' | 'system'): Promise<void> {
-    // Optimistic UI and a file value from an earlier gesture do not prove this write finished.
-    const [response] = await Promise.all([
-      page.waitForResponse((candidate) => {
-        if (candidate.request().method() !== 'POST'
-          || new URL(candidate.url()).pathname !== '/api/settings/mutate') return false
-        const { payload: { args } } = candidate.request().postDataJSON() as {
-          payload: { args: { ns: string; ops: { op: string; path: string[]; value?: unknown }[] } }
-        }
-        return args.ns === 'ui-theme' && args.ops.some(op => op.op === 'set'
-          && op.path.length === 1 && op.path[0] === 'preference' && op.value === preference)
-      }, { timeout: 5_000 }),
-      cube.click(),
-    ])
-    expect(response.ok()).toBe(true)
-    const outcome: unknown = await response.json()
-    expect(outcome, JSON.stringify(outcome)).toMatchObject({
-      result: { ok: true, value: { ns: 'ui-theme', value: { preference } } },
-    })
-  }
-
   it('uses the persisted dark preference while plugins are still loading', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-boot-theme'))
     await page.emulateMedia({ colorScheme: 'light' })
     await openSettings(page, 'zh')
-    const initialDialog = page.getByRole('dialog', { name: '设置' })
-    const darkCube = initialDialog.getByRole('button', { name: '深色' })
-    await selectTheme(darkCube, 'dark')
-    await expect.poll(() => darkCube.getAttribute('aria-pressed'), { timeout: 5_000 }).toBe('true')
-    await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
-      .toContain('preference: dark')
-    await page.keyboard.press('Escape')
+    await openSection(page, '外观')
+    const darkTab = modeTab(page, '深色')
+    await memberWrite(page, () => darkTab.click())
+    await expect.poll(() => darkTab.getAttribute('aria-selected'), { timeout: 5_000 }).toBe('true')
+    await leaveSettings(page)
 
     // Hold the real application batch so the shell-owned loading page remains observable.
     const pluginPattern = /\/plugins\/\?\?.+\/client\.js,.+\/client\.js&rev=[a-f\d]{12}$/
@@ -369,7 +384,7 @@ describe('web e2e: settings modal and General preferences', () => {
       })
       expect(state).toEqual({
         attr: true,
-        background: 'rgb(21, 21, 23)',
+        background: 'rgb(11, 11, 13)',
         colorScheme: 'dark',
       })
     } finally {
@@ -381,21 +396,20 @@ describe('web e2e: settings modal and General preferences', () => {
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     await openSettings(page, 'zh')
-    const restoredDialog = page.getByRole('dialog', { name: '设置' })
-    const systemCube = restoredDialog.getByRole('button', { name: '跟随系统' })
-    // The boot palette precedes the settings mirror's saved preference.
-    const restoredDarkCube = restoredDialog.getByRole('button', { name: '深色' })
-    await expect.poll(() => restoredDarkCube.getAttribute('aria-pressed'), { timeout: 5_000 }).toBe('true')
-    await selectTheme(systemCube, 'system')
-    await expect.poll(() => systemCube.getAttribute('aria-pressed'), { timeout: 5_000 }).toBe('true')
+    await openSection(page, '外观')
+    // The boot palette precedes the member preference read.
+    await expect.poll(() => modeTab(page, '深色').getAttribute('aria-selected'), { timeout: 5_000 }).toBe('true')
+    const systemTab = modeTab(page, '跟随系统')
+    await memberWrite(page, () => systemTab.click())
+    await expect.poll(() => systemTab.getAttribute('aria-selected'), { timeout: 5_000 }).toBe('true')
     await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme')), {
       timeout: 5_000,
     }).toBe(false)
-    await page.keyboard.press('Escape')
+    await leaveSettings(page)
     expect(tripwire.pageErrors).toEqual([])
   }, 90_000)
 
-  it('flips the theme through the Appearance cubes and persists across reload and a distinct port', async () => {
+  it('flips the theme through the Appearance color mode and persists across reload and a distinct port', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-appearance'))
     interface ThemeState {
       attr: boolean
@@ -435,25 +449,22 @@ describe('web e2e: settings modal and General preferences', () => {
     expectThemeColorSynchronized(light)
 
     await openSettings(page, 'zh')
-    const dialog = page.getByRole('dialog', { name: '设置' })
-    await dialog.waitFor({ timeout: 10_000 })
-    const darkCube = dialog.getByRole('button', { name: '深色' })
-    expect(await darkCube.getAttribute('aria-pressed')).toBe('false')
-    await selectTheme(darkCube, 'dark')
-    // The full cascade: pressed state, Host-backed preference, body attribute,
+    await openSection(page, '外观')
+    const darkTab = modeTab(page, '深色')
+    expect(await darkTab.getAttribute('aria-selected')).toBe('false')
+    await memberWrite(page, () => darkTab.click())
+    // The full cascade: pressed state, member preference, body attribute,
     // alias token flip — all from one real user gesture.
-    await expect.poll(() => darkCube.getAttribute('aria-pressed'), { timeout: 5_000 }).toBe('true')
+    await expect.poll(() => darkTab.getAttribute('aria-selected'), { timeout: 5_000 }).toBe('true')
     const dark = await readState()
     expect(dark.attr).toBe(true)
     expect(dark.faviconPaths).toEqual(['/favicon.svg'])
     expect(dark.legacy).toBeNull()
     expect(dark.token).not.toBe(light.token)
     expectThemeColorSynchronized(dark)
-    await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
-      .toContain('preference: dark')
-    await page.keyboard.press('Escape')
+    await leaveSettings(page)
 
-    // Reload: the preference survives the background Host read + presenter update.
+    // Reload: the preference survives the member preference read + presenter update.
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
@@ -466,9 +477,11 @@ describe('web e2e: settings modal and General preferences', () => {
     expectThemeColorSynchronized(reloaded)
 
     // A second live Host binds another ephemeral port but shares the same
-    // user-settings home. Its fresh origin has no theme localStorage and still
+    // user-settings home and preference storage. Its fresh origin has no theme localStorage and still
     // converges to dark before the settings dialog opens.
-    const second = await launchWebScaffold({ developerTools: false, harnessHome: scaffold.harnessHome })
+    const second = await launchWebScaffold({
+      developerTools: false, harnessHome: scaffold.harnessHome, storageRoot: join(scaffold.workspaceCwd, '.orsus-storages'),
+    })
     const secondPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     const secondTripwire = watchConsole(secondPage)
     try {
@@ -489,9 +502,10 @@ describe('web e2e: settings modal and General preferences', () => {
 
     // `system` follows the emulated OS scheme (dark stays dark, light clears).
     await openSettings(page, 'zh')
-    const systemCube = page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '跟随系统' })
-    await selectTheme(systemCube, 'system')
-    await expect.poll(() => systemCube.getAttribute('aria-pressed'), { timeout: 5_000 }).toBe('true')
+    await openSection(page, '外观')
+    const systemTab = modeTab(page, '跟随系统')
+    await memberWrite(page, () => systemTab.click())
+    await expect.poll(() => systemTab.getAttribute('aria-selected'), { timeout: 5_000 }).toBe('true')
     await expect.poll(async () => (await readState()).attr, { timeout: 5_000 }).toBe(false)
     expectThemeColorSynchronized(await readState())
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -500,21 +514,20 @@ describe('web e2e: settings modal and General preferences', () => {
     expectThemeColorSynchronized(await readState())
     // Restore for the specs that follow: light preference beats the emulated
     // dark OS scheme, leaving the shared page in the light default.
-    await selectTheme(page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '浅色' }), 'light')
+    await memberWrite(page, () => modeTab(page, '浅色').click())
     await expect.poll(async () => (await readState()).attr, { timeout: 5_000 }).toBe(false)
     expect((await readState()).faviconPaths).toEqual(['/favicon-dark.svg'])
     await page.emulateMedia({ colorScheme: 'light' })
     await expect.poll(async () => (await readState()).faviconPaths).toEqual(['/favicon.svg'])
     expectThemeColorSynchronized(await readState())
-    await page.keyboard.press('Escape')
+    await leaveSettings(page)
     expect(tripwire.pageErrors).toEqual([])
   }, 90_000)
 
   it('steps the content font size, applies it to body, and persists across reload', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-font-size'))
     onTestFinished(async () => {
-      await page.keyboard.press('Escape')
-      await page.getByRole('dialog', { name: '设置', exact: true }).waitFor({ state: 'hidden' })
+      if (await settingsRegion(page).isVisible()) await leaveSettings(page)
     })
     const readFontSize = async (target: Page = page): Promise<string> => await target.evaluate(
       () => document.body.style.getPropertyValue('--dsw-content-font-size'),
@@ -531,42 +544,26 @@ describe('web e2e: settings modal and General preferences', () => {
       return size
     })
     // The displayed value is optimistic; wait for the write before the next step.
-    const stepFontSize = async (button: Locator, px: number): Promise<void> => {
-      const [response] = await Promise.all([
-        page.waitForResponse((reply) => {
-          if (new URL(reply.url()).pathname !== '/api/settings/mutate' || reply.request().method() !== 'POST') return false
-          const request = reply.request().postDataJSON() as { payload: { args: { ns: string } } }
-          return request.payload.args.ns === 'ui-theme'
-        }),
-        button.click(),
-      ])
-      expect(await response.finished()).toBeNull()
-      const envelope = await response.json() as { result: { ok: boolean } }
-      expect(envelope.result.ok).toBe(true)
-      await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
-        .toContain(`fontSize: ${px}`)
-      await page.getByRole('dialog', { name: '设置' }).getByText(String(px), { exact: true }).waitFor({ timeout: 5_000 })
+    const stepFontSize = async (key: 'ArrowRight' | 'ArrowLeft', px: number): Promise<void> => {
+      const slider = settingsRegion(page).getByRole('slider', { name: '基础字号', exact: true })
+      await memberWrite(page, () => slider.press(key))
+      await settingsRegion(page).getByText(`${px} px`, { exact: true }).waitFor({ timeout: 5_000 })
       await expect.poll(readFontSize, { timeout: 5_000 }).toBe(`${px}px`)
     }
     expect(await readFontSize()).toBe('14px')
     expect(await readSecondaryFontSize()).toBe('13px')
     await openSettings(page, 'zh')
-    const dialog = page.getByRole('dialog', { name: '设置' })
-    await dialog.waitFor({ timeout: 10_000 })
-    // The stepper reveals its arrows on hover; the up arrow steps 14 → 15 → 16.
-    await dialog.getByText('14', { exact: true }).hover()
-    const increase = dialog.getByRole('button', { name: '增大字号' })
-    await stepFontSize(increase, 15)
+    await openSection(page, '外观')
+    // The slider steps 14 → 15 → 16 from the keyboard.
+    await stepFontSize('ArrowRight', 15)
     // 15 is the piecewise boundary: the secondary tier holds at 13px (−2)
     // where the ≤14 branch would have given 14px (−1).
     await expect.poll(readSecondaryFontSize, { timeout: 5_000 }).toBe('13px')
-    await stepFontSize(increase, 16)
+    await stepFontSize('ArrowRight', 16)
     await expect.poll(readSecondaryFontSize, { timeout: 5_000 }).toBe('14px')
-    await page.keyboard.press('Escape')
+    await leaveSettings(page)
 
-    // Reload: the boot script embeds the durable size and ThemeRuntime seeds
-    // its initial snapshot from the boot-written body variable, so activation
-    // never flashes the default while the settings read is in flight.
+    // Reload: the size comes back from the member's preferences.
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
@@ -574,65 +571,62 @@ describe('web e2e: settings modal and General preferences', () => {
     await expect.poll(readFontSize, { timeout: 5_000 }).toBe('16px')
     expect(await readSecondaryFontSize()).toBe('14px')
 
-    // Restore the default for the specs that follow (and the dialog golden).
+    // Restore the default for the specs that follow (and the page golden).
     await openSettings(page, 'zh')
-    const restored = page.getByRole('dialog', { name: '设置' })
-    await restored.waitFor({ timeout: 10_000 })
-    await restored.getByText('16', { exact: true }).hover()
-    const decrease = restored.getByRole('button', { name: '减小字号' })
-    await stepFontSize(decrease, 15)
-    await stepFontSize(decrease, 14)
-    await page.keyboard.press('Escape')
+    await openSection(page, '外观')
+    await stepFontSize('ArrowLeft', 15)
+    await stepFontSize('ArrowLeft', 14)
+    await leaveSettings(page)
     expect(tripwire.pageErrors).toEqual([])
   }, 90_000)
 
-  it('sets text and code fonts and the code size independently, applies them, and persists across reload', async () => {
+  it('sets the code font, applies it, and persists across reload', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-font-family'))
     onTestFinished(async () => {
-      await page.keyboard.press('Escape')
-      await page.getByRole('dialog', { name: '设置', exact: true }).waitFor({ state: 'hidden' })
+      if (await settingsRegion(page).isVisible()) await leaveSettings(page)
     })
-    // Computed font-family lists: body text, code, and the two built-in stacks.
-    const readFonts = async (): Promise<Record<'text' | 'code' | 'textStack' | 'codeStack', string>> => await page.evaluate(() => {
-      const probe = (family: string): string => {
-        const element = document.createElement('code')
-        element.style.fontFamily = family
-        document.body.appendChild(element)
-        const value = getComputedStyle(element).fontFamily
-        element.remove()
-        return value
-      }
-      return {
-        text: getComputedStyle(document.body).fontFamily,
-        code: probe('var(--dsw-font-family-code)'),
-        textStack: probe('var(--dsw-font-family-text-default)'),
-        codeStack: probe('var(--dsw-font-family-code-default)'),
-      }
-    })
-    const patchFile = join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml')
-    const commit = async (name: string, value: string): Promise<void> => {
-      const field = page.getByRole('dialog', { name: '设置' }).getByRole('textbox', { name, exact: true })
+    const readFonts = (): ReturnType<typeof readFontFamilies> => readFontFamilies(page)
+
+    // The field commits when the keyboard leaves it.
+    const commit = async (value: string): Promise<void> => {
+      const field = settingsRegion(page).getByRole('textbox', { name: '代码字体', exact: true })
       await field.fill(value)
-      await field.press('Enter')
+      await memberWrite(page, () => field.press('Tab'))
     }
     const defaults = await readFonts()
     const { textStack, codeStack } = defaults
     expect(defaults.text.startsWith(textStack)).toBe(true)
-    // The font rows expand from the font-size row and start collapsed on every settings open.
-    const expandFonts = async (): Promise<void> => {
-      const dialog = page.getByRole('dialog', { name: '设置' })
-      await dialog.waitFor({ timeout: 10_000 })
-      const toggle = dialog.getByRole('button', { name: '更多字体设置', exact: true })
-      expect(await toggle.getAttribute('aria-expanded')).toBe('false')
-      expect(await dialog.getByRole('textbox', { name: '代码字体', exact: true }).count()).toBe(0)
-      await toggle.click()
-      await dialog.getByRole('textbox', { name: '代码字体', exact: true }).waitFor()
-    }
     await openSettings(page, 'zh')
-    await expandFonts()
-    await commit('代码字体', 'Courier New, monospace')
-    await expect.poll(async () => readFile(patchFile, 'utf8'), { timeout: 5_000 }).toContain('codeFontFamily')
+    await openSection(page, '外观')
+    await commit('Courier New, monospace')
     await expect.poll(readFonts, { timeout: 5_000 }).toEqual({ ...defaults, code: `"Courier New", monospace, ${codeStack}` })
+    await leaveSettings(page)
+
+    const warningStart = tripwire.warnings.length
+    await page.reload({ waitUntil: 'load' })
+    acknowledgeReloadConnectionLoss(tripwire, warningStart)
+    await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
+    await expect.poll(readFonts, { timeout: 5_000 }).toEqual({ ...defaults, code: `"Courier New", monospace, ${codeStack}` })
+
+    // Clearing the field restores the built-in stacks for the specs that follow.
+    await openSettings(page, 'zh')
+    const reloaded = await openSection(page, '外观')
+    // The page keeps the list as the member typed it.
+    expect(await reloaded.getByRole('textbox', { name: '代码字体', exact: true }).inputValue()).toBe('Courier New, monospace')
+    await commit('')
+    await expect.poll(readFonts, { timeout: 5_000 }).toEqual(defaults)
+    await leaveSettings(page)
+    expect(tripwire.pageErrors).toEqual([])
+  }, 90_000)
+
+  // The member chooses one of three interface fonts; the code size is a Host setting and has no control on the page.
+  it('applies the interface font and the Host code size independently and persists them', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-text-font'))
+    onTestFinished(async () => {
+      if (await settingsRegion(page).isVisible()) await leaveSettings(page)
+    })
+    const readFonts = (): ReturnType<typeof readFontFamilies> => readFontFamilies(page)
+
     // The code size moves the code-block token independently of the content size.
     const readCodeSize = async (): Promise<string> => await page.evaluate(() => {
       const element = document.createElement('code')
@@ -642,37 +636,38 @@ describe('web e2e: settings modal and General preferences', () => {
       element.remove()
       return size
     })
+    const chooseFont = async (settings: Locator, name: string): Promise<void> => {
+      const fonts = settings.getByRole('tablist', { name: '界面字体', exact: true })
+      await memberWrite(page, () => fonts.getByRole('tab', { name, exact: true }).click())
+    }
+    const defaults = await readFonts()
     expect(await readCodeSize()).toBe('11px')
-    const codeSize = page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '增大代码字号', exact: true })
-    await codeSize.click()
+    await scaffold.ctx.settings.update('ui-theme', { codeFontSize: 12 })
     await expect.poll(readCodeSize, { timeout: 5_000 }).toBe('12px')
-    await expect.poll(async () => readFile(patchFile, 'utf8'), { timeout: 5_000 }).toContain('codeFontSize: 12')
-    await commit('正文字体', 'Georgia')
-    await expect.poll(readFonts, { timeout: 5_000 }).toEqual({ ...defaults, text: `Georgia, ${textStack}`, code: `"Courier New", monospace, ${codeStack}` })
-    // The snapshot updates optimistically; reload only after the Host has persisted both lists.
-    await expect.poll(async () => readFile(patchFile, 'utf8'), { timeout: 5_000 }).toContain('Georgia')
-    await page.keyboard.press('Escape')
+    expect(await readFonts()).toEqual(defaults)
+
+    await openSettings(page, 'zh')
+    await chooseFont(await openSection(page, '外观'), '衬线')
+    await expect.poll(async () => (await readFonts()).text, { timeout: 5_000 }).toMatch(/serif/)
+    const chosen = await readFonts()
+    expect(chosen.text).not.toBe(defaults.text)
+    expect(chosen.code).toBe(defaults.code)
+    expect(await readCodeSize()).toBe('12px')
+    await leaveSettings(page)
 
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    expect(await readFonts()).toEqual({ ...defaults, text: `Georgia, ${textStack}`, code: `"Courier New", monospace, ${codeStack}` })
+    await expect.poll(readFonts, { timeout: 5_000 }).toEqual(chosen)
     expect(await readCodeSize()).toBe('12px')
 
-    // Clearing each field restores the built-in stacks for the specs that follow.
     await openSettings(page, 'zh')
-    const reloaded = page.getByRole('dialog', { name: '设置' })
-    await expandFonts()
-    expect(await reloaded.getByRole('textbox', { name: '代码字体', exact: true }).inputValue()).toBe('"Courier New", monospace')
-    await commit('正文字体', '')
-    await commit('代码字体', '')
-    await reloaded.getByRole('button', { name: '减小代码字号', exact: true }).click()
+    await chooseFont(await openSection(page, '外观'), '无衬线')
     await expect.poll(readFonts, { timeout: 5_000 }).toEqual(defaults)
+    await scaffold.ctx.settings.update('ui-theme', { codeFontSize: 11 })
     await expect.poll(readCodeSize, { timeout: 5_000 }).toBe('11px')
-    await expect.poll(async () => readFile(patchFile, 'utf8'), { timeout: 5_000 }).toContain('codeFontSize: 11')
-    await expect.poll(async () => readFile(patchFile, 'utf8'), { timeout: 5_000 }).not.toContain('Courier New')
-    await page.keyboard.press('Escape')
+    await leaveSettings(page)
     expect(tripwire.pageErrors).toEqual([])
   }, 90_000)
 
@@ -681,12 +676,11 @@ describe('web e2e: settings modal and General preferences', () => {
   ] as const)('persists the %s work-details mode across reload', async (mode, label) => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-transcript-view'))
     await openSettings(page, 'zh')
-    const dialog = page.getByRole('dialog', { name: '设置' })
-    await dialog.waitFor({ timeout: 10_000 })
+    const dialog = await openAdvanced(page)
     await dialog.getByText('工作步骤展示', { exact: true }).waitFor({ timeout: 10_000 })
     const details = dialog.getByText('工作步骤展示', { exact: true }).locator('../..')
     await details.getByRole('button', { name: '详细', exact: true }).click()
-    await page.getByRole('menuitem', { name: label, exact: true }).click()
+    await page.getByRole('menuitemradio', { name: label, exact: true }).click()
     await details.getByRole('button', { name: label, exact: true }).waitFor({ timeout: 10_000 })
     await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain(`transcriptView: ${mode}`)
@@ -697,12 +691,12 @@ describe('web e2e: settings modal and General preferences', () => {
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     await openSettings(page, 'zh')
-    const reloaded = page.getByRole('dialog', { name: '设置' })
+    const reloaded = await openAdvanced(page)
     const restoredDetails = reloaded.getByText('工作步骤展示', { exact: true }).locator('../..')
     await restoredDetails.getByRole('button', { name: label, exact: true }).waitFor({ timeout: 10_000 })
 
     await restoredDetails.getByRole('button', { name: label, exact: true }).click()
-    await page.getByRole('menuitem', { name: '详细', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: '详细', exact: true }).click()
     await restoredDetails.getByRole('button', { name: '详细', exact: true }).waitFor({ timeout: 10_000 })
     await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain('transcriptView: detailed')
@@ -713,12 +707,11 @@ describe('web e2e: settings modal and General preferences', () => {
   it('persists the busy-state Enter behavior across reload and a distinct port', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-enter-behavior'))
     await openSettings(page, 'zh')
-    const dialog = page.getByRole('dialog', { name: '设置' })
-    await dialog.waitFor({ timeout: 10_000 })
+    const dialog = await openAdvanced(page)
     await dialog.getByRole('button', { name: '排队发送' }).click()
-    await page.getByRole('menuitem', { name: '插话发送' }).click()
+    await page.getByRole('menuitemradio', { name: '插话发送' }).click()
     await dialog.getByRole('button', { name: '插话发送' }).waitFor({ timeout: 10_000 })
-    expect(await page.evaluate(() => localStorage.getItem('dsh.conversation.busyEnter'))).toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('orsus.conversation.busyEnter'))).toBeNull()
     await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain('busyEnter: steer')
     await page.keyboard.press('Escape')
@@ -728,7 +721,7 @@ describe('web e2e: settings modal and General preferences', () => {
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     await openSettings(page, 'zh')
-    const reloaded = page.getByRole('dialog', { name: '设置' })
+    const reloaded = await openAdvanced(page)
     await reloaded.getByRole('button', { name: '插话发送' }).waitFor({ timeout: 10_000 })
 
     const second = await launchWebScaffold({ developerTools: false, harnessHome: scaffold.harnessHome })
@@ -739,9 +732,9 @@ describe('web e2e: settings modal and General preferences', () => {
       await secondPage.goto(second.authenticatedUrl, { waitUntil: 'load' })
       await secondPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       await openSettings(secondPage, 'zh')
-      await secondPage.getByRole('dialog', { name: '设置' })
-        .getByRole('button', { name: '插话发送' }).waitFor({ timeout: 10_000 })
-      expect(await secondPage.evaluate(() => localStorage.getItem('dsh.conversation.busyEnter'))).toBeNull()
+      const secondSettings = await openAdvanced(secondPage)
+      await secondSettings.getByRole('button', { name: '插话发送' }).waitFor({ timeout: 10_000 })
+      expect(await secondPage.evaluate(() => localStorage.getItem('orsus.conversation.busyEnter'))).toBeNull()
       expect(secondTripwire.pageErrors).toEqual([])
       expect(secondTripwire.warnings).toEqual([])
     } finally {
@@ -750,9 +743,9 @@ describe('web e2e: settings modal and General preferences', () => {
     }
 
     await reloaded.getByRole('button', { name: '插话发送' }).click()
-    await page.getByRole('menuitem', { name: '排队发送' }).click()
+    await page.getByRole('menuitemradio', { name: '排队发送' }).click()
     await reloaded.getByRole('button', { name: '排队发送' }).waitFor({ timeout: 10_000 })
-    expect(await page.evaluate(() => localStorage.getItem('dsh.conversation.busyEnter'))).toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('orsus.conversation.busyEnter'))).toBeNull()
     await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain('busyEnter: queue')
     await page.keyboard.press('Escape')
@@ -762,29 +755,29 @@ describe('web e2e: settings modal and General preferences', () => {
   it('persists the settings language across reload and a distinct port', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-language'))
     await openSettings(page, 'zh')
-    const zhDialog = page.getByRole('dialog', { name: '设置' })
-    await zhDialog.waitFor({ timeout: 10_000 })
+    const zhDialog = await openSection(page, '语言与地区')
     // The document language follows the active locale in the assembled app, not
     // only on a directly-mounted plugin. This is a zh browser, so the served
     // markup's `en` must already have been replaced — asserting it here (rather
     // than only in an English scenario) is what makes the check discriminating.
     expect(await page.evaluate(() => document.documentElement.lang)).toBe('zh-CN')
-    // The Language selector pill shows the active locale's own name.
-    const selector = zhDialog.getByRole('button', { name: '中文' })
-    expect(await selector.getAttribute('aria-haspopup')).toBe('menu')
-    await selector.click()
-    await page.getByRole('menuitem', { name: 'English' }).click()
+    // Each language tab is named in its own language, and the active one is selected.
+    const languages = zhDialog.getByRole('tablist', { name: '界面语言', exact: true })
+    expect(await languages.getByRole('tab', { name: '简体中文' }).getAttribute('aria-selected')).toBe('true')
+    await languages.getByRole('tab', { name: 'English' }).click()
     // The settings-owned copy re-registers localized: dialog title, nav,
     // Appearance labels. (Only the settings namespaces are localized —
     // the rest of the app's copy is intentionally out of this row's scope.)
-    const enDialog = page.getByRole('dialog', { name: 'Settings' })
+    const enDialog = settingsRegion(page, 'Settings')
     await enDialog.waitFor({ timeout: 10_000 })
     // ...and the attribute follows that switch, in the assembled app.
     await expect.poll(() => page.evaluate(() => document.documentElement.lang), { timeout: 5_000 }).toBe('en')
-    expect(await enDialog.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('true')
-    await enDialog.getByText(`Current version: ${version}`, { exact: true }).waitFor()
-    await expect.poll(() => enDialog.getByText('Appearance', { exact: true }).count(), { timeout: 5_000 }).toBe(1)
-    expect(await page.evaluate(() => localStorage.getItem('dsh.locale'))).toBeNull()
+    expect(await enDialog.getByRole('button', { name: 'Language & region' }).getAttribute('aria-current')).toBe('page')
+    await openSection(page, 'General', 'Settings')
+    await enDialog.getByText('Current version', { exact: true }).waitFor()
+    await enDialog.getByText(version, { exact: true }).waitFor()
+    await expect.poll(() => enDialog.getByRole('button', { name: 'Appearance', exact: true }).count(), { timeout: 5_000 }).toBe(1)
+    expect(await page.evaluate(() => localStorage.getItem('orsus.locale'))).toBeNull()
     await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain('preference: en')
     // Reload keeps English; then restore zh so shared page state (and the
@@ -806,9 +799,9 @@ describe('web e2e: settings modal and General preferences', () => {
       await secondPage.goto(second.authenticatedUrl, { waitUntil: 'load' })
       await secondPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       await openSettings(secondPage, 'en')
-      await secondPage.getByRole('dialog', { name: 'Settings' })
-        .getByRole('button', { name: 'English' }).waitFor({ timeout: 10_000 })
-      expect(await secondPage.evaluate(() => localStorage.getItem('dsh.locale'))).toBeNull()
+      const secondSettings = await openSection(secondPage, 'Language & region', 'Settings')
+      await englishTab(secondSettings).waitFor({ timeout: 10_000 })
+      expect(await secondPage.evaluate(() => localStorage.getItem('orsus.locale'))).toBeNull()
       expect(secondTripwire.pageErrors).toEqual([])
       expect(secondTripwire.warnings).toEqual([])
     } finally {
@@ -817,10 +810,10 @@ describe('web e2e: settings modal and General preferences', () => {
     }
 
     await openSettings(page, 'en')
-    await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'English' }).click()
-    await page.getByRole('menuitem', { name: '中文' }).click()
-    await page.getByRole('dialog', { name: '设置' }).waitFor({ timeout: 10_000 })
-    expect(await page.evaluate(() => localStorage.getItem('dsh.locale'))).toBeNull()
+    const restored = await openSection(page, 'Language & region', 'Settings')
+    await restored.getByRole('tab', { name: '简体中文' }).click()
+    await settingsRegion(page).waitFor({ timeout: 10_000 })
+    expect(await page.evaluate(() => localStorage.getItem('orsus.locale'))).toBeNull()
     await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain('preference: zh')
     await page.keyboard.press('Escape')
@@ -839,24 +832,15 @@ describe('web e2e: settings modal and General preferences', () => {
     try {
       await enPage.goto(fresh.authenticatedUrl, { waitUntil: 'load' })
       await enPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-      expect(await enPage.evaluate(() => localStorage.getItem('dsh.locale'))).toBeNull()
+      expect(await enPage.evaluate(() => localStorage.getItem('orsus.locale'))).toBeNull()
       await openSettings(enPage, 'en')
-      const dialog = enPage.getByRole('dialog', { name: 'Settings' })
-      await dialog.waitFor({ timeout: 10_000 })
-      await dialog.getByRole('button', { name: 'English' }).waitFor({ timeout: 10_000 })
-      // The plugin list resolves shipped preset names through the en
+      const dialog = await openSection(enPage, 'Language & region', 'Settings')
+      await englishTab(dialog).waitFor({ timeout: 10_000 })
+      // The preset list resolves shipped preset names through the en
       // dictionaries instead of echoing the preset declarations' Chinese metadata.
-      await dialog.getByRole('button', { name: 'Built-in plugins', exact: true }).click()
-      const presetSwitcher = dialog.getByRole('button', { name: 'Choose the agent preset to inspect' })
-      await presetSwitcher.waitFor({ timeout: 10_000 })
-      expect(await presetSwitcher.textContent()).toBe('Standard mode (default)')
-      // The plugin manager speaks the en dictionary too: its sidebar entry
-      // and the unavailable notice a scaffold without a profile runtime shows.
-      await enPage.keyboard.press('Escape')
-      await expect.poll(() => enPage.getByRole('dialog', { name: 'Settings' }).count(), { timeout: 5_000 }).toBe(0)
-      await enPage.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-      await enPage.getByRole('button', { name: 'Install from source', exact: true })
-        .waitFor({ timeout: 10_000 })
+      await openSection(enPage, 'Session presets', 'Settings')
+      await expect.poll(() => dialog.locator('[data-agent-preset-id="standard"]').innerText(), { timeout: 10_000 })
+        .toContain('Standard mode')
       // This page has no closing inventory spec to sweep its console, so the
       // scenario clears both tripwire channels itself.
       expect(enTripwire.pageErrors).toEqual([])
@@ -866,6 +850,36 @@ describe('web e2e: settings modal and General preferences', () => {
       await fresh.close()
     }
   }, 90_000)
+
+  it('names the shipped preset in English on Session presets', async () => {
+    const fresh = await launchWebScaffold({ developerTools: false })
+    onTestFinished(() => fresh.close())
+    const enPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US' })
+    onTestFinished(() => enPage.close())
+    onTestFailed(() => saveSettingsFailureShot(enPage, 'settings-preset-name-en'))
+    await enPage.goto(fresh.authenticatedUrl, { waitUntil: 'load' })
+    await openSettings(enPage, 'en')
+    const dialog = await openSection(enPage, 'Session presets', 'Settings')
+    const card = dialog.locator('[data-agent-preset-id="standard"]')
+    await card.getByRole('button', { name: 'New task default: Standard mode', exact: true }).waitFor({ timeout: 10_000 })
+  }, 90_000)
+
+  it('names the Customize page in English for an English browser', async () => {
+    // Only the organization profile mounts Customize, the page that manages plugins.
+    const fresh = await launchWebScaffold({ developerTools: false, ...ORGANIZATION_PROFILE })
+    onTestFinished(() => fresh.close())
+    await ensurePersonalSpace(fresh)
+    const enPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US' })
+    onTestFinished(() => enPage.close())
+    onTestFailed(() => saveSettingsFailureShot(enPage, 'settings-customize-language'))
+    const enTripwire = watchConsole(enPage)
+    await enPage.goto(fresh.authenticatedUrl, { waitUntil: 'load' })
+    await enPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
+    const customize = await openCustomize(enPage)
+    await customize.getByRole('button', { name: 'Add', exact: true }).waitFor({ timeout: 10_000 })
+    expect(enTripwire.pageErrors).toEqual([])
+    expect(enTripwire.warnings).toEqual([])
+  }, 120_000)
 
   it('opens a browser asking for no shipped language in English', async () => {
     // The product default for "no usable signal": a French browser ships
@@ -878,13 +892,12 @@ describe('web e2e: settings modal and General preferences', () => {
     try {
       await frPage.goto(fresh.authenticatedUrl, { waitUntil: 'load' })
       await frPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-      expect(await frPage.evaluate(() => localStorage.getItem('dsh.locale'))).toBeNull()
+      expect(await frPage.evaluate(() => localStorage.getItem('orsus.locale'))).toBeNull()
       await openSettings(frPage, 'en')
-      const dialog = frPage.getByRole('dialog', { name: 'Settings' })
-      await dialog.waitFor({ timeout: 10_000 })
-      await dialog.getByRole('button', { name: 'English' }).waitFor({ timeout: 10_000 })
+      const dialog = await openSection(frPage, 'Language & region', 'Settings')
+      await englishTab(dialog).waitFor({ timeout: 10_000 })
       // A locale-owned nav label proves the dictionaries resolved to en.
-      await dialog.getByRole('button', { name: 'Agent presets' }).waitFor({ timeout: 10_000 })
+      await dialog.getByRole('button', { name: 'Session presets' }).waitFor({ timeout: 10_000 })
       // The markup already ships `en`, so this alone cannot prove the sync ran
       // — the zh scenario above is the discriminating half. Asserted here too
       // so a future change that resolves en but writes the wrong tag is caught.
@@ -892,8 +905,10 @@ describe('web e2e: settings modal and General preferences', () => {
       // Golden of the English fallback dialog — the visible output this change
       // produces. The zh golden above covers the detected-locale surface, so
       // the pair pins both directions of the resolution.
-      await dialog.getByText(`Current version: ${version}`, { exact: true }).waitFor()
-      const snapshot = await captureStableAria(frPage, '[role="dialog"]', fresh.workspaceCwd, versionCapture)
+      await openSection(frPage, 'General', 'Settings')
+      await dialog.getByText('Current version', { exact: true }).waitFor()
+      await dialog.getByText(version, { exact: true }).waitFor()
+      const snapshot = await captureStableAria(frPage, '[role="region"][data-section]', fresh.workspaceCwd, versionCapture)
       await compareOrRefreshGolden(DIALOG_EN_EXPECTED, snapshot, MODE)
       expect(frTripwire.pageErrors).toEqual([])
       expect(frTripwire.warnings).toEqual([])
@@ -915,11 +930,11 @@ describe('web e2e: settings modal and General preferences', () => {
     const browserConsole = watchConsole(withoutBrowser)
     await withoutBrowser.goto(fresh.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(withoutBrowser, 'en')
-    const dialog = withoutBrowser.getByRole('dialog', { name: 'Settings' })
+    const dialog = await openAdvanced(withoutBrowser, 'en')
     await dialog.getByText('Work details', { exact: true }).locator('../..')
       .getByRole('button', { name: 'Detailed', exact: true }).waitFor()
     expect(await dialog.getByText('Open chat links in', { exact: true }).count()).toBe(0)
-    const snapshot = await captureStableAria(withoutBrowser, '[role="dialog"]', fresh.workspaceCwd, versionCapture)
+    const snapshot = await captureStableAria(withoutBrowser, '[role="region"][data-section]', fresh.workspaceCwd, versionCapture)
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'dialog-no-browser.expected.md'), snapshot, MODE)
     expect(browserConsole.pageErrors).toEqual([])
     expect(browserConsole.warnings).toEqual([])
@@ -960,13 +975,13 @@ describe('web e2e: Host-backed collapse timing preference', () => {
   it.each([
     {
       locale: 'zh', browserLocale: ZH_BROWSER_LOCALE, theme: 'dark',
-      settings: '设置', close: '关闭', details: '工作步骤展示', compact: '简洁', detailed: '详细',
+      settings: '设置', details: '工作步骤展示', compact: '简洁', detailed: '详细',
       title: '工作步骤收起时机', completion: '回答结束后', nextInput: '下次有新消息时',
       description: '选择何时自动收起工作步骤',
     },
     {
       locale: 'en', browserLocale: 'en-US', theme: 'light',
-      settings: 'Settings', close: 'Close', details: 'Work details', compact: 'Compact', detailed: 'Detailed',
+      settings: 'Settings', details: 'Work details', compact: 'Compact', detailed: 'Detailed',
       title: 'When to Collapse Work Details', completion: 'On completion', nextInput: 'On next message',
       description: 'Choose when to automatically collapse work details',
     },
@@ -983,16 +998,16 @@ describe('web e2e: Host-backed collapse timing preference', () => {
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(page, copy.locale)
-    const dialog = page.getByRole('dialog', { name: copy.settings, exact: true })
+    const dialog = await openAdvanced(page, copy.locale)
     const details = dialog.getByText(copy.details, { exact: true }).locator('../..')
     await details.getByRole('button').click()
-    expect(await page.getByRole('menuitem').count()).toBe(4)
+    expect(await page.getByRole('menuitemradio').count()).toBe(4)
     // The persistence checks require an explicit saved mode, not the client's default.
-    await page.getByRole('menuitem', { name: copy.compact, exact: true }).click()
+    await page.getByRole('menuitemradio', { name: copy.compact, exact: true }).click()
     await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value, uiWait)
       .toMatchObject({ transcriptView: 'compact' })
     await details.getByRole('button', { name: copy.compact, exact: true }).click()
-    await page.getByRole('menuitem', { name: copy.detailed, exact: true }).click()
+    await page.getByRole('menuitemradio', { name: copy.detailed, exact: true }).click()
     await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value, uiWait)
       .toMatchObject({ transcriptView: 'detailed' })
     await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme')), uiWait)
@@ -1029,8 +1044,8 @@ describe('web e2e: Host-backed collapse timing preference', () => {
     }
     context.on('request', recordSettingsWrite)
     await timing.getByRole('button', { name: copy.completion, exact: true }).click()
-    await page.getByRole('menuitem', { name: copy.nextInput, exact: true }).waitFor()
-    expect(await page.getByRole('menuitem').allTextContents()).toEqual([copy.completion, copy.nextInput])
+    await page.getByRole('menuitemradio', { name: copy.nextInput, exact: true }).waitFor()
+    expect(await page.getByRole('menuitemradio').allTextContents()).toEqual([copy.completion, copy.nextInput])
     await compareOrRefreshGolden(
       join(SNAPSHOT_DIR, `collapse-timing-${copy.locale}.expected.md`),
       await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd),
@@ -1060,7 +1075,7 @@ describe('web e2e: Host-backed collapse timing preference', () => {
         fits: rect.width > 0 && rect.height > 0
           && rect.left > 0 && rect.top > 0
           && rect.right < window.innerWidth && rect.bottom < window.innerHeight,
-        uncovered: [...element.querySelectorAll('[role="menuitem"]')].every((item) => {
+        uncovered: [...element.querySelectorAll('[role="menuitemradio"]')].every((item) => {
           const bounds = item.getBoundingClientRect()
           return item.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2))
         }),
@@ -1069,7 +1084,7 @@ describe('web e2e: Host-backed collapse timing preference', () => {
     if (screenshotDir !== undefined) {
       await page.screenshot({ path: join(screenshotDir, 'menu-compact.png'), fullPage: true })
     }
-    await page.getByRole('menuitem', { name: copy.nextInput, exact: true }).click()
+    await page.getByRole('menuitemradio', { name: copy.nextInput, exact: true }).click()
     await menu.waitFor({ state: 'hidden' })
     await page.setViewportSize({ width: 1680, height: 1000 })
     await timing.getByRole('button', { name: copy.nextInput, exact: true }).waitFor()
@@ -1078,15 +1093,17 @@ describe('web e2e: Host-backed collapse timing preference', () => {
     const saved = await readPersistence()
     expect(saved.host).not.toBe(before.host)
     expect(saved.storage).toEqual(before.storage)
-    await dialog.getByRole('button', { name: copy.close, exact: true }).click()
+    await leaveSettings(page, copy.settings)
     await openSettings(page, copy.locale)
+    await openAdvanced(page, copy.locale)
     await timing.getByRole('button', { name: copy.nextInput, exact: true }).waitFor()
     expect(await readPersistence()).toEqual(saved)
-    await dialog.getByRole('button', { name: copy.close, exact: true }).click()
+    await leaveSettings(page, copy.settings)
 
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
     await openSettings(page, copy.locale)
+    await openAdvanced(page, copy.locale)
     await timing.getByRole('button', { name: copy.nextInput, exact: true }).waitFor()
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     expect(await readPersistence()).toEqual(saved)
@@ -1099,7 +1116,8 @@ describe('web e2e: Host-backed collapse timing preference', () => {
     const sharedTripwire = watchConsole(sharedPage)
     await sharedPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(sharedPage, copy.locale)
-    const sharedTiming = sharedPage.getByRole('dialog', { name: copy.settings, exact: true })
+    const sharedSettings = await openAdvanced(sharedPage, copy.locale)
+    const sharedTiming = sharedSettings
       .getByText(copy.title, { exact: true }).locator('../..')
     await sharedTiming.getByRole('button', { name: copy.nextInput, exact: true }).waitFor()
     const sharedPersistence = await readPersistence(sharedPage)
@@ -1118,7 +1136,8 @@ describe('web e2e: Host-backed collapse timing preference', () => {
     const isolatedTripwire = watchConsole(isolatedPage)
     await isolatedPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(isolatedPage, copy.locale)
-    const isolatedTiming = isolatedPage.getByRole('dialog', { name: copy.settings, exact: true })
+    const isolatedSettings = await openAdvanced(isolatedPage, copy.locale)
+    const isolatedTiming = isolatedSettings
       .getByText(copy.title, { exact: true }).locator('../..')
     await isolatedTiming.getByRole('button', { name: copy.nextInput, exact: true }).waitFor()
     const isolatedPersistence = await readPersistence(isolatedPage)
@@ -1130,7 +1149,7 @@ describe('web e2e: Host-backed collapse timing preference', () => {
 
     expect(await readPersistence()).toEqual(saved)
     await timing.getByRole('button', { name: copy.nextInput, exact: true }).click()
-    await page.getByRole('menuitem', { name: copy.completion, exact: true }).click()
+    await page.getByRole('menuitemradio', { name: copy.completion, exact: true }).click()
     await timing.getByRole('button', { name: copy.completion, exact: true }).waitFor()
     await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value, uiWait)
       .toMatchObject({ transcriptView: 'detailed', collapseTiming: 'completion' })

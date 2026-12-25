@@ -1,9 +1,9 @@
 .root {
   margin: 4px 0 4px 4px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-alias-markdown-code-block);
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
   font: var(--dsw-font-xs-13);
   overflow: hidden;
 }
@@ -23,7 +23,7 @@
 }
 
 .item + .item {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .root[data-inspect]:not([data-caption]) > .list > .item,
@@ -34,8 +34,8 @@
 
 .caption {
   padding: 10px 14px 6px;
-  color: var(--dsw-alias-label-caption);
-  font-size: 12px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
 }
 
 .heading {
@@ -60,7 +60,7 @@
   justify-content: center;
   width: 14px;
   height: 18px;
-  font-size: 16px;
+  font-size: var(--dsw-font-size-16);
   line-height: 18px;
 }
 
@@ -68,7 +68,7 @@
   box-sizing: border-box;
   width: 10px;
   height: 10px;
-  border: 1px solid var(--dsw-alias-label-tertiary);
+  border: 1px solid var(--dsw-text-3);
   border-radius: 2px;
 }
 
@@ -78,31 +78,31 @@
 
 .statusText {
   margin-inline-start: auto;
-  color: var(--dsw-alias-label-caption);
-  font-size: 12px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
   white-space: nowrap;
 }
 
 .previous,
 .unchanged {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .item[data-change='added'] .status {
-  color: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-success-fg);
 }
 
 .item[data-change='removed'] .status {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 .item[data-change='removed'] .text {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   text-decoration: line-through;
 }
 
 .unchanged {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .unchanged summary {
@@ -141,7 +141,7 @@
 }
 
 .field dt {
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 .field dd {
@@ -155,8 +155,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--dsw-alias-label-caption);
-  font-size: 12px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
 }
 
 .badge::before {
@@ -164,25 +164,24 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  corner-shape: round;
   background: currentColor;
 }
 
-.badge[data-tone='info'] { color: var(--dsw-alias-state-business-primary); }
-.badge[data-tone='success'] { color: var(--dsw-alias-state-success-primary); }
+.badge[data-tone='info'] { color: var(--dsw-accent); }
+.badge[data-tone='success'] { color: var(--dsw-success-fg); }
 .badge[data-tone='warning'] { color: var(--dsw-alias-state-warn-primary); }
-.badge[data-tone='error'] { color: var(--dsw-alias-state-error-primary); }
+.badge[data-tone='error'] { color: var(--dsw-danger-fg); }
 
 .subtitle {
   margin-top: 3px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
   overflow-wrap: anywhere;
 }
 
 .description {
   margin: 6px 0;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -198,7 +197,7 @@
 
 .group {
   margin-top: 8px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .group > summary {
@@ -206,7 +205,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 0 0;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
   list-style: none;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -221,7 +220,7 @@
 .prose,
 .code {
   max-width: 100%;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .prose { margin-top: 8px; }
@@ -253,4 +252,4 @@
 }
 
 .path:hover { text-decoration: underline; }
-.path:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 3px; }
+.path:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }

@@ -4,6 +4,7 @@
  */
 import { useEffect } from 'react'
 import type { RefObject } from 'react'
+import { isDomNode, windowOf } from './overlay-document.ts'
 
 /**
  * Close an open popover when a pointerdown lands outside its root element.
@@ -22,13 +23,14 @@ export function useDismissOnOutsidePointer(
   useEffect(() => {
     if (!open) return
     const closeOutside = (event: PointerEvent): void => {
-      if (event.target instanceof Node
+      if (isDomNode(event.target)
         && root.current?.contains(event.target) !== true
         && portal?.current?.contains(event.target) !== true) {
         setOpen(false)
       }
     }
-    document.addEventListener('pointerdown', closeOutside)
-    return () => { document.removeEventListener('pointerdown', closeOutside) }
+    const owner = windowOf(root.current).document
+    owner.addEventListener('pointerdown', closeOutside)
+    return () => { owner.removeEventListener('pointerdown', closeOutside) }
   }, [root, open, setOpen, portal])
 }

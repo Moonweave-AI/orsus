@@ -4,7 +4,8 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { isInboxDeferred, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
+import { AGENT_APPROVAL_SECTION } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { RoleId, type MemberRef } from '@moonweaveai/orsus-experimental-org'
 import {
   prioritizeProviders, resolvePluginPermissions, resolveResidentModel, resolveResidentModelAsync,
@@ -33,7 +34,8 @@ import { syncSkillToResidentCharter } from './skills.ts'
 import {
   PERSON_KIND, ROLE_KIND, SKILL_KIND, TEAM_KIND, autonomyField, bump, emailField, entityHref, extractHarnessDirective,
   forbidden, harnessIdField, humanTitle, invalid, memberRef, orderedPageOf, putPatch, putPatches, requireManager,
-  resolveFromEntities, revOf, translate, withInFlightPerson, type PeopleContext, type PeopleDomain, type PeopleSettings,
+  resolveFromEntities, revOf, translate, withInFlightPerson,
+  configuredResidentPresetId, storeProfileRow, type PeopleContext, type PeopleDomain, type PeopleSettings,
 } from './support.ts'
 
 const HUMAN_PRINCIPALS = new Set(['local-user', 'account'])
@@ -103,17 +105,6 @@ function heldRole(ctx: PeopleContext, member: MemberRef, spaceId: string): strin
   return undefined
 }
 
-/**
- * Inbox-visible item kinds that wait for a human answer.
- * Runtime `approval`/`question`/`toolCall` items live in inline conversation bars rather than the domain Inbox.
- */
-const AWAITED_KINDS: ReadonlySet<string> = new Set(['draft', 'requisition', 'proposal'])
-
-/** Internal or inline-runtime sections excluded from the domain Inbox. */
-const HIDDEN_INBOX_SECTIONS: ReadonlySet<string> = new Set([
-  'resident-lifecycle', 'approvals', 'autonomy', 'workspace-action',
-])
-
 function validInboxSpaceId(value: string | undefined): string | undefined {
   const trimmed = value?.trim()
   return trimmed !== undefined && trimmed !== '' && trimmed !== '$local' ? trimmed : undefined
@@ -140,37 +131,26 @@ function inboxItemSpaceId(ctx: PeopleContext, item: HumanInboxItem): string | un
   return undefined
 }
 
-function isHiddenFromInbox(item: HumanInboxItem): boolean {
-  if (item.kind === 'approval' || item.kind === 'question') return true
-  if (item.toolCall !== undefined || item.mirrored === true) return true
-  if (HIDDEN_INBOX_SECTIONS.has(item.section)) return true
-  if (item.kind === 'draft' && item.title.startsWith('Draft: ')) return true
-  const trigger = item.basis.trigger
-  if (trigger !== undefined && (
-    trigger.startsWith('session-approval:')
-    || trigger.startsWith('autonomy:')
-    || trigger.startsWith('workspace-action:')
-  )) return true
-  return false
+/** The organization page's waiting items are open approvals. A recorded agent-management decision is not one. */
+function waitsForPerson(item: HumanInboxItem): boolean {
+  return item.kind === 'approval' && item.section !== AGENT_APPROVAL_SECTION
 }
 
 /**
- * Open, Inbox-visible, non-deferred Inbox items an agent posted in its own Space that wait for a human.
+ * Open approvals an agent asked for in its own Space, including those a person set aside for later.
  * @param ctx - Host services.
  * @param resident - the agent.
  * @returns id, title, and creation time of each item, oldest first.
  */
 function waitingOf(ctx: PeopleContext, resident: ResidentView): { id: string; title: string; at: number }[] {
   const spaceId = resident.charter.personaPage.spaceId
-  const now = Date.now()
   const seen = new Map<string, { id: string; title: string; at: number }>()
   for (const member of ctx.spaceRegistry.listMembers(spaceId)) {
     for (const item of ctx.humanInbox.list(member.principalId, undefined, { limit: 200, states: ['open'] }).items) {
       const itemAgentId = inboxItemAgentId(item)
       if (itemAgentId !== resident.id) continue
-      if (!AWAITED_KINDS.has(item.kind) || isHiddenFromInbox(item)) continue
+      if (!waitsForPerson(item)) continue
       if (inboxItemSpaceId(ctx, item) !== spaceId) continue
-      if (isInboxDeferred(item, member.principalId, now)) continue
       seen.set(item.id, { id: item.id, title: item.title, at: item.createdAt })
     }
   }
@@ -223,6 +203,20 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
   }
 }
 
+/**
+ * Finish an action that changed one person: advance its revision and serve the new row.
+ * @param ctx - Host services.
+ * @param domain - people storage domain.
+ * @param spaceId - Space of the person.
+ * @param id - person id.
+ * @param catalog - live plugin catalog used to project the row.
+ * @returns the action result with the person patch.
+ */
+export async function bumpedPersonResult(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, id: string, catalog?: Catalog) {
+  await bump(domain, spaceId, PERSON_KIND, id)
+  return { value: id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, id, spaceId, catalog)]) }
+}
+
 function removedHumanEntity(domain: PeopleDomain, spaceId: string, principalId: string): WorkspaceEntity | undefined {
   const removed = scopedTable(domain.table('removed'), spaceId).get(principalId)
   if (removed === undefined) return undefined
@@ -265,10 +259,17 @@ function humanEntity(ctx: PeopleContext, domain: PeopleDomain, spaceId: string, 
   }
 }
 
-function withSelf(entity: WorkspaceEntity, actor: WorkspaceActor): WorkspaceEntity {
+/** Stamp `self`, and give a signed-in viewer the Sessions an approved edit request lets them act in. */
+function withSelf(ctx: PeopleContext, entity: WorkspaceEntity, actor: WorkspaceActor): WorkspaceEntity {
   const isSelf = entity.id === actor.id
     && (actor.kind === 'human' ? entity['kind'] === 'human' && entity['status'] !== 'removed' : entity['kind'] === 'agent')
-  return { ...entity, self: isSelf }
+  if (!isSelf || entity['spaceRole'] !== 'guest') return { ...entity, self: isSelf }
+  const grantedSessions = ctx.spaceRegistry.accessRequests(actor.spaceId)
+    .filter(row => row.kind === 'session' && row.requesterId === actor.id
+      && ctx.spaceRegistry.hasAccessGrant(actor.spaceId, 'session', row.pageId, actor.id))
+    .map(row => row.pageId)
+    .sort()
+  return { ...entity, self: isSelf, grantedSessions }
 }
 
 /**
@@ -290,7 +291,7 @@ export function personEntity(
     ? (resident.charter.personaPage.spaceId === spaceId ? agentEntity(ctx, domain, resident, catalog) : undefined)
     : humanEntity(ctx, domain, spaceId, id)
   if (projected === undefined) return undefined
-  return viewer === undefined ? projected : withSelf(projected, viewer)
+  return viewer === undefined ? projected : withSelf(ctx, projected, viewer)
 }
 
 function listPeople(ctx: PeopleContext, domain: PeopleDomain, filter: EntityFilter, actor: WorkspaceActor, catalog?: Catalog): EntityPage {
@@ -390,9 +391,6 @@ function actorPluginRank(ctx: PeopleContext, domain: PeopleDomain, actor: Worksp
   return ACCESS_RANK[level]
 }
 
-const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/orsus-experimental-resident-profile-controller'
-const DEFAULT_RESIDENT_PRESET_ID = 'resident'
-
 interface HostAgentPresetsFace {
   compositionInventory?: () => Promise<readonly { readonly id?: unknown; readonly broken?: unknown }[]>
   acquireScope?: (id?: string) => Promise<{ readonly key: unknown } & AsyncDisposable>
@@ -402,31 +400,6 @@ interface HostToolsFace {
   schemas?: (scopeKey?: unknown) => readonly { readonly name?: unknown }[]
   get?: (name: string, scopeKey?: unknown) => unknown
   attestedEffect?: (definition: unknown) => unknown
-}
-
-interface HostLoaderFace {
-  entries?: () => Iterable<{
-    readonly disabled?: unknown
-    readonly options?: { readonly name?: unknown; readonly config?: unknown }
-  }>
-}
-
-function configuredResidentPresetId(ctx: PeopleContext): string {
-  const rawLoader: unknown = ctx.get('loader' as string)
-  if (typeof rawLoader !== 'object' || rawLoader === null || !('entries' in rawLoader)) return DEFAULT_RESIDENT_PRESET_ID
-  const loader = rawLoader as HostLoaderFace
-  if (typeof loader.entries !== 'function') return DEFAULT_RESIDENT_PRESET_ID
-  for (const entry of loader.entries()) {
-    if (entry.disabled === true || entry.options?.name !== RESIDENT_PROFILE_CONTROLLER_MODULE) continue
-    const config: unknown = entry.options.config
-    if (typeof config !== 'object' || config === null || !('agentDefaults' in config)) continue
-    const defaults: unknown = config.agentDefaults
-    if (typeof defaults !== 'object' || defaults === null || !('presetId' in defaults)) continue
-    if (typeof defaults.presetId === 'string' && defaults.presetId.trim() !== '') {
-      return defaults.presetId.trim()
-    }
-  }
-  return DEFAULT_RESIDENT_PRESET_ID
 }
 
 /**
@@ -843,6 +816,7 @@ function registerAgentActions(
   }
   return [
     workspace.registerAction('createAgent', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Create a resident AI agent in the Space with model, prompt, permissions, and optional role.',
       input: createAgentInput,
@@ -915,6 +889,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('renameAgent', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Rename an active resident AI agent.',
       input: renameAgentInput,
@@ -936,6 +911,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('updateAgent', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Update an agent profile, model, system prompt, role, or paused status.',
       input: updateAgentInput,
@@ -1009,6 +985,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('saveAgentProfile', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Atomically save an agent profile including name, avatar, role, reportsTo, skills, prompt, duties, autonomy, and environment.',
       input: saveAgentProfileInput,
@@ -1160,9 +1137,7 @@ function registerAgentActions(
                     if (effectiveHarnessId === null) delete row.harnessId
                     else row.harnessId = effectiveHarnessId
                   }
-                  const hasFields = Object.keys(row).some(key => key !== 'spaceId')
-                  if (!hasFields) profiles.delete(before.id)
-                  else profiles.put(before.id, row)
+                  storeProfileRow(profiles, before.id, row)
                 })
               })
               await bump(domain, actor.spaceId, PERSON_KIND, before.id)
@@ -1215,12 +1190,9 @@ function registerAgentActions(
                 const row = { ...profiles.get(before.id), spaceId: actor.spaceId }
                 if (nextHarnessId === null) delete row.harnessId
                 else row.harnessId = nextHarnessId
-                const hasFields = Object.keys(row).some(key => key !== 'spaceId')
-                if (!hasFields) profiles.delete(before.id)
-                else profiles.put(before.id, row)
+                storeProfileRow(profiles, before.id, row)
               })
-              await bump(domain, actor.spaceId, PERSON_KIND, before.id)
-              return { value: before.id, patches: putPatches(PERSON_KIND, [personEntity(ctx, domain, before.id, actor.spaceId, catalog)]) }
+              return await bumpedPersonResult(ctx, domain, actor.spaceId, before.id, catalog)
             })
           },
           inverse: () => ({
@@ -1231,6 +1203,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('setAccess', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Set an agent permission level (off, read, ask, or write) for a plugin or capability.',
       input: setAccessInput,
@@ -1313,6 +1286,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('copyAgent', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Clone an active agent configuration into a new identity without copying credentials, scopes, private memory, sessions, allowances, or role seats.',
       input: copyAgentInput,
@@ -1382,6 +1356,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('retireAgent', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Retire an active resident agent and optionally reassign its holdings.',
       input: departInput,
@@ -1409,6 +1384,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('restoreAgent', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Restore a retired resident agent back to active status.',
       input: agentRefInput,
@@ -1429,6 +1405,7 @@ function registerAgentActions(
       },
     }),
     workspace.registerAction('handoff', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Transfer roles, team ownership, and objectives from one person to another.',
       input: handoffInput,
@@ -1525,6 +1502,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
   }
   return [
     workspace.registerAction('inviteMember', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Invite a human member by email to join the Space.',
       input: inviteInput,
@@ -1575,6 +1553,8 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
         return {
           target: { kind: PERSON_KIND, id: EntityId(input.id), label: label(before) },
           text: { key: 'people.invite-accepted', params: { name: label(before) } },
+          // A guest joins like everyone else: their own invitation, after they replaced the temporary password.
+          viewerGrant: actor.id === input.id && ctx.spaceRegistry.hasAcceptedInvitation(actor.spaceId, actor.id),
           apply: () => apply(ctx, domain, input.id, actor, () => domain.transaction((tx) => {
             scopedTxTable(tx.table('invitation'), actor.spaceId).put(input.id, { ...row, spaceId: actor.spaceId, state: 'accepted', acceptedAt: Date.now() })
           })),
@@ -1600,6 +1580,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
       },
     }),
     workspace.registerAction('removeMember', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Remove a human member from the Space and optionally reassign their holdings.',
       input: departMemberInput,
@@ -1641,6 +1622,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
       },
     }),
     workspace.registerAction('restoreMember', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Restore a previously removed human member back to the Space.',
       input: acceptInviteInput,
@@ -1664,6 +1646,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
       },
     }),
     workspace.registerAction('updateMember', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Update a human member profile, display name, Space role, or organization role.',
       input: updateMemberInput,
@@ -1767,7 +1750,7 @@ export function registerPeople(
       },
       list: (filter, actor) => {
         const page = listPeople(ctx, domain, filter, actor, catalog)
-        return { ...page, items: page.items.map(entity => withSelf(entity, actor)) }
+        return { ...page, items: page.items.map(entity => withSelf(ctx, entity, actor)) }
       },
       get: (id, actor) => personEntity(ctx, domain, id, actor.spaceId, catalog, actor),
     }),

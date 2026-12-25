@@ -6,10 +6,3 @@
   border: none;
   background: var(--dsw-alias-bg-base);
 }
-
-.status {
-  margin: 0;
-  padding: 10px;
-  color: var(--dsw-alias-label-secondary);
-  white-space: normal;
-}

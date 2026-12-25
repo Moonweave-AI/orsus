@@ -398,9 +398,9 @@ describe('dismissal and nested content', () => {
   it('closes the callout icon menu and the button settings menu without a choice', async () => {
     mount({ id: 'c', type: 'callout', tone: 'info', text: '', icon: null })
     await click(screen.getByRole('button', { name: en['page.icon'] }))
-    expect(screen.queryByRole('button', { name: en['page.removeIcon'] })).not.toBeNull()
+    expect(screen.queryByRole('searchbox', { name: en['icon.searchIcons'] })).not.toBeNull()
     await dismiss()
-    await waitFor(() => { expect(screen.queryByRole('button', { name: en['page.removeIcon'] })).toBeNull() })
+    await waitFor(() => { expect(screen.queryByRole('searchbox', { name: en['icon.searchIcons'] })).toBeNull() })
     cleanup()
     mount({ id: 'b', type: 'button', label: 'Go', action: null })
     await click(screen.getByRole('button', { name: en['block.action'] }))

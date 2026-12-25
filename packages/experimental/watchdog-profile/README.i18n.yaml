@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/watchdog-profile/README.md
 /:
-  en: a0e62ce417d3ae06
-  zh: 3dcec33d8d723036
+  en: bebdc65eb51c395b
+  zh: 0efe9594b5542fea
 /moonweaveai-orsus-experimental-watchdog-profile:
-  en: 3875bc2ca79c5298
-  zh: 465ad7096cbf7745
+  en: 632c76cd8f29c55c
+  zh: 8b5e918f267c2ea1
 /moonweaveai-orsus-experimental-watchdog-profile/summary:
-  en: c8e1d8b2549a0506
-  zh: 83d9581dcc0a39e3
+  en: 3124d3bf799b1a46
+  zh: f183e82231bf30f6
 /moonweaveai-orsus-experimental-watchdog-profile/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -18,17 +18,17 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-orsus-experimental-watchdog-profile/use-this-package/launch-the-monitor:
-  en: 033b36c1a29afbbf
-  zh: f67e5aea72ce1fed
+  en: 1ecda579f8d09e34
+  zh: eeb68580134c52f6
 /moonweaveai-orsus-experimental-watchdog-profile/use-this-package/configuration:
-  en: 0cb1566e53995412
-  zh: e8811ea37f1d42ac
+  en: f4b80b5339c2e936
+  zh: a06c7d7d1d4cdfa4
 /moonweaveai-orsus-experimental-watchdog-profile/understand-the-implementation:
-  en: 94b52682041cb63b
-  zh: 356547d164872124
+  en: 549a8122922532ab
+  zh: 13f3f1864dfc7e7e
 /moonweaveai-orsus-experimental-watchdog-profile/further-exploration:
-  en: 5655da9a1811dee3
-  zh: b2278e29ae03e9d3
+  en: 32892ef20089b8d6
+  zh: 03fdad61c306f6a6
 /moonweaveai-orsus-experimental-watchdog-profile/model-experience:
   en: 0b4e8f05961abfb2
   zh: 320e68e4a0dc3af7

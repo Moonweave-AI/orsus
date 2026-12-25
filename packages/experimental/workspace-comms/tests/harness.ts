@@ -12,7 +12,7 @@ import {
 } from '@moonweaveai/orsus-experimental-human-inbox'
 import { AutonomyError, AllowanceId, type AllowanceRecord, type GrantAllowanceRequest } from '@moonweaveai/orsus-experimental-autonomy'
 import { ResidentId, type Charter, type MemberRef, type ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
-import { Config as ChatConfig, createSpaceChatPlugin } from '@moonweaveai/orsus-experimental-space-chat'
+import { Config as ChatConfig, createSpaceChatPlugin, type SpaceChatService } from '@moonweaveai/orsus-experimental-space-chat'
 import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { WorkspaceActor, WorkspaceChange } from '@moonweaveai/orsus-experimental-workspace-domain'
 import SpaceRegistry from '@moonweaveai/orsus-space'
@@ -54,6 +54,10 @@ export class CommsInbox {
 
   private emit(type: InboxChange['type'], item: HumanInboxItem): void {
     for (const listener of this.listeners) listener({ type, item })
+  }
+
+  registerApproverPolicy(): () => void {
+    return () => undefined
   }
 
   onChange(listener: InboxChangeListener): () => void {
@@ -191,7 +195,16 @@ function charter(id: ResidentId, spaceId: string, level: number): Charter {
 }
 
 /** Host plus the people and agents most tests need. */
-export async function setup(options: { historyWindow?: number; beforeComms?: (ctx: Context) => Promise<void> } = {}) {
+export async function setup(
+  options: {
+    historyWindow?: number
+    config?: Parameters<typeof plugin.Config>[0]
+    agents?: boolean
+    beforeComms?: (ctx: Context) => Promise<void>
+    /** Chat provider the plugin under test sees in place of space-chat. */
+    chat?: (chat: SpaceChatService) => SpaceChatService
+  } = {},
+) {
   const ctx = new Context()
   const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
   await mountMemoryStorageDomain(ctx)
@@ -244,8 +257,14 @@ export async function setup(options: { historyWindow?: number; beforeComms?: (ct
   const answers: { call: unknown; answer: unknown }[] = []
   const questionsOpen = { value: true }
   const runningSessions = new Set<string>()
-  ctx.provide('agents', {
-    get: (id: string) => questionsOpen.value ? { id, status: runningSessions.has(id) ? 'running' : 'idle' } : undefined,
+  const liveAgents = new Map<string, unknown>()
+  const initiator: { current?: unknown } = {}
+  if (options.agents !== false) ctx.provide('agents', {
+    get: (id: string) => liveAgents.get(id)
+      ?? (questionsOpen.value ? { id, status: runningSessions.has(id) ? 'running' : 'idle', runMaintenance: <T>(task: () => Promise<T>) => task() } : undefined),
+    list: () => [...liveAgents.values()],
+    isOwnedBy: (id: string, owner: unknown) => (liveAgents.get(id) as { owner?: unknown } | undefined)?.owner === owner,
+    currentInitiator: () => initiator.current,
   } as never)
   ctx.provide('userQuestions', { answer: (_agent: unknown, callId: string, answer: unknown) => { answers.push({ call: callId, answer }); return true } } as never)
   let next = 0
@@ -254,7 +273,15 @@ export async function setup(options: { historyWindow?: number; beforeComms?: (ct
   await ctx.plugin(createSpaceChatPlugin({ clock, createId }), ChatConfig({}))
   await ctx.plugin(domainPlugin, domainPlugin.Config({}))
   if (options.beforeComms !== undefined) await options.beforeComms(ctx)
-  await ctx.plugin(plugin, plugin.Config({ ...options.historyWindow === undefined ? {} : { historyWindow: options.historyWindow } }))
+  let comms = ctx
+  if (options.chat !== undefined) {
+    const chat = options.chat(ctx.spaceChat)
+    comms = ctx.isolate('spaceChat')
+    comms.provide('spaceChat', chat)
+  }
+  await comms.plugin(plugin, plugin.Config({
+    ...options.config, ...options.historyWindow === undefined ? {} : { historyWindow: options.historyWindow },
+  }))
   const domain = ctx.workspaceDomain
   const changes: WorkspaceChange[] = []
   domain.watch(change => changes.push(change))
@@ -268,7 +295,7 @@ export async function setup(options: { historyWindow?: number; beforeComms?: (ct
   const ref = (principal: string): MemberRef => ({ kind: 'human', principal })
   return {
     ctx, registry, space, owner, member, third, other, stranger, resident, residents, inbox, allowances, domain, changes,
-    human, agent, act, settle, ref, clock, delivered, answers, questionsOpen, runningSessions, emitResidentChange,
+    human, agent, act, settle, ref, clock, delivered, answers, questionsOpen, runningSessions, liveAgents, initiator, emitResidentChange,
   }
 }
 

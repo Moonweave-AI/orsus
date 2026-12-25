@@ -35,8 +35,26 @@ export interface MemoryCaller {
  * @returns the owner and the canonical scopes.
  */
 export async function resolveMemoryCaller(ctx: Context, link: ResidentMemoryLink | undefined, session: Session): Promise<MemoryCaller> {
+  return callerForSession(ctx, session, await link?.residentOf(session.id))
+}
+
+/**
+ * Resolve automatic memory for a Work Session with no binding or an admitted external resident binding.
+ * @param ctx - context providing the optional `spaceRoot` and `residents` services.
+ * @param link - resident memory link. Without it, resolve the Session as unbound.
+ * @param session - the Session.
+ * @returns the owner and scopes, or `undefined` when the resident binding excludes automatic conversation memory.
+ */
+export async function resolveConversationCaller(
+  ctx: Context, link: ResidentMemoryLink | undefined, session: Session,
+): Promise<MemoryCaller | undefined> {
+  const binding = await link?.conversationBindingOf(session.id)
+  if (binding?.kind === 'excluded') return undefined
+  return callerForSession(ctx, session, binding?.kind === 'external' ? binding.resident : undefined)
+}
+
+function callerForSession(ctx: Context, session: Session, resident: ResidentId | undefined): MemoryCaller {
   const sessionId = String(session.id)
-  const resident = link === undefined ? undefined : await link.residentOf(session.id)
   const spaceRoot: { spaceOfSession(id: string): string | undefined } | undefined = ctx.get('spaceRoot')
   const spaceId = spaceRoot?.spaceOfSession(sessionId)
     ?? (resident === undefined ? undefined : ctx.get('residents')?.get(resident)?.charter.personaPage.spaceId)

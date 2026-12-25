@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Tests for SessionAgentSeat: reactive workspace agent picker, hero heading/brand mark, header agent, and bindSessionAgent persistence. */
 
+import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act as reactAct, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
@@ -12,7 +13,8 @@ import type { PersonEntity, SessionEntity } from '../src/kinds.ts'
 import { en } from '../src/session/locales.ts'
 import {
   BUILTIN_SESSION_AGENT_ID, createSessionAgentSelectionStore, resolveSessionAgent,
-  runWithActionErrorToast, SessionAssistantIdentity, SessionHeaderAgent, SessionHeroBrandMark, SessionHeroHeading, WorkspaceAgentChip,
+  runWithActionErrorToast, SessionAssistantIdentity, SessionSystemMark, SessionHeaderAgent,
+  SessionHeroHeading, WorkspaceAgentChip,
 } from '../src/session/SessionAgentSeat.tsx'
 import { SessionChrome, type SessionChromeProps } from '../src/session/SessionChrome.tsx'
 import type { SessionTranslate } from '../src/session/translate.ts'
@@ -35,7 +37,7 @@ const people: readonly PersonEntity[] = [
 ]
 
 describe('SessionAgentSeat', () => {
-  it('switches workspace agents reactively across hero chip, heading, brand mark, and header and persists bindSessionAgent', () => {
+  it('switches workspace agents reactively across hero chip, heading, and header and persists bindSessionAgent', () => {
     const act = vi.fn(async () => ({ ok: true as const, value: 'ses_1' }))
     const storeStub = { act } as never as WorkspaceStore
     const selection = createSessionAgentSelectionStore(storeStub)
@@ -46,8 +48,6 @@ describe('SessionAgentSeat', () => {
 
     render(
       <div>
-        <SessionHeroBrandMark size={48} sessionId={sessionId} useWorkSessions={useWorkSessions}
-          usePeople={usePeople} selection={selection} t={t} />
         <SessionHeroHeading sessionId={sessionId} workspace="acme/web" useWorkSessions={useWorkSessions}
           usePeople={usePeople} selection={selection} t={t} />
         <WorkspaceAgentChip sessionId={sessionId} useWorkSessions={useWorkSessions} usePeople={usePeople}
@@ -61,6 +61,10 @@ describe('SessionAgentSeat', () => {
     expect(screen.getByText(/Atlas reads code, edits files and runs commands in acme\/web/)).toBeTruthy()
 
     const triggers = screen.getAllByRole('button', { name: 'Choose agent' })
+    expect(triggers).toHaveLength(1)
+    expect(triggers[0]?.querySelector('[data-bot-live]')).toBeNull()
+    expect(document.querySelector('[data-header-agent]')?.textContent).toBe('Atlas')
+    expect(document.querySelector('[data-header-agent] button')).toBeNull()
     fireEvent.click(triggers[0] as HTMLElement)
     expect(screen.queryByRole('menuitemradio', { name: /Gone/ })).toBeNull()
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Scout/ }))
@@ -68,6 +72,35 @@ describe('SessionAgentSeat', () => {
     expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'prod-1', agent: 'scout' })
     expect(screen.getByRole('heading', { name: 'What should Scout work on?' })).toBeTruthy()
     expect(screen.getByText(/Scout reads code, edits files and runs commands in acme\/web/)).toBeTruthy()
+    expect(document.querySelector('[data-header-agent]')?.textContent).toBe('Scout')
+    expect(document.querySelector('[data-header-agent]')?.getAttribute('data-header-agent')).toBe('scout')
+  })
+
+  it('syncs the Session model on init for blank headers and again when the resident changes its model, from the label and the chip', () => {
+    const selection = createSessionAgentSelectionStore({ act: vi.fn() } as never as WorkspaceStore)
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
+    const sessionId = 'sync-1' as SessionId
+    let current: readonly PersonEntity[] = people.map(p => p.id === 'atlas' ? { ...p, model: 'm/one' } : p)
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(current)
+    const sync = vi.fn(() => Promise.resolve(true))
+    const tree = () => (
+      <div>
+        <SessionHeaderAgent sessionId={sessionId} isBlank useWorkSessions={useEmpty} usePeople={usePeople}
+          selection={selection} onSyncSessionModel={sync} t={t} />
+        <WorkspaceAgentChip sessionId={sessionId} useWorkSessions={useEmpty} usePeople={usePeople}
+          selection={selection} onSyncSessionModel={sync} t={t} />
+      </div>
+    )
+    const { rerender } = render(tree())
+    expect(sync).toHaveBeenCalledTimes(2)
+    expect(sync).toHaveBeenNthCalledWith(1, sessionId, 'm/one', { reason: 'init' })
+    rerender(tree())
+    expect(sync).toHaveBeenCalledTimes(2)
+    current = people.map(p => p.id === 'atlas' ? { ...p, rev: 2, model: 'm/two' } : p)
+    rerender(tree())
+    expect(sync).toHaveBeenCalledTimes(4)
+    expect(sync).toHaveBeenLastCalledWith(sessionId, 'm/two', { reason: 'resident-changed' })
   })
 
   it('does not misleadingly display an unbound default agent in SessionHeaderAgent for non-blank sessions', () => {
@@ -102,7 +135,7 @@ describe('SessionAgentSeat', () => {
     expect(screen.getByText('Scout')).toBeTruthy()
   })
 
-  it('falls back to live animated Atlas in a 0-agent Space, offers Create workspace agent, and avoids binding the builtin id', () => {
+  it('falls back to live animated Orsus in a 0-agent Space, offers Create workspace agent, and avoids binding the builtin id', () => {
     const act = vi.fn(async () => ({ ok: true as const, value: 'ses_3' }))
     const onOpenPeople = vi.fn()
     const storeStub = { act } as never as WorkspaceStore
@@ -114,8 +147,6 @@ describe('SessionAgentSeat', () => {
 
     const { container } = render(
       <div>
-        <SessionHeroBrandMark size={48} sessionId={sessionId} useWorkSessions={useEmpty}
-          usePeople={useOnlyHuman} selection={selection} onOpenPeople={onOpenPeople} t={t} />
         <SessionHeroHeading sessionId={sessionId} workspace="Default workspace" useWorkSessions={useEmpty}
           usePeople={useOnlyHuman} selection={selection} t={t} />
         <WorkspaceAgentChip sessionId={sessionId} useWorkSessions={useEmpty} usePeople={useOnlyHuman}
@@ -125,18 +156,30 @@ describe('SessionAgentSeat', () => {
       </div>,
     )
 
-    expect(container.querySelector('[data-hero-agent="__builtin_atlas__"] [data-bot-live="true"]')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'What should Atlas work on?' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'What should Orsus work on?' })).toBeTruthy()
     const triggers = screen.getAllByRole('button', { name: 'Choose agent' })
-    expect(triggers.length).toBe(2)
+    expect(triggers.length).toBe(1)
+    expect(container.querySelector('[data-header-agent="__builtin_atlas__"]')?.textContent).toBe('Orsus')
 
     fireEvent.click(triggers[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Atlas/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Orsus/ }))
     expect(act).not.toHaveBeenCalled()
 
-    fireEvent.click(triggers[1] as HTMLElement)
+    fireEvent.click(triggers[0] as HTMLElement)
     fireEvent.click(screen.getByRole('menuitem', { name: /Create workspace agent/ }))
     expect(onOpenPeople).toHaveBeenCalledOnce()
+  })
+
+  it('marks a transcript system line with the Session agent\'s avatar', () => {
+    const NO_OVERRIDES = new Map<string, string>()
+    const props = {
+      sessionId: 's1',
+      useWorkSessions: (select: (view: { items: never[] }) => unknown) => select({ items: [] }),
+      usePeople: (select: (items: never[]) => unknown) => select([]),
+      selection: { get: () => undefined, subscribe: () => () => {}, getSnapshot: () => NO_OVERRIDES },
+    } as never as ComponentProps<typeof SessionSystemMark>
+    const { container } = render(<SessionSystemMark {...props} />)
+    expect(container.firstElementChild).not.toBeNull()
   })
 
   it('renders SessionAssistantIdentity once per assistant run and reflects live tool/thinking activity from SessionChrome', () => {
@@ -183,7 +226,7 @@ describe('SessionAgentSeat', () => {
       </div>,
     )
 
-    expect(screen.getAllByText('Atlas')).toHaveLength(1)
+    expect(screen.getAllByText('Orsus')).toHaveLength(1)
     expect(screen.getByText('Using a tool')).toBeTruthy()
 
     rerender(
@@ -206,7 +249,26 @@ describe('SessionAgentSeat', () => {
     reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
   })
 
-  it('renders 2-column headers on every distinct turn while isolating historical turns as static SVGs', () => {
+  it('shows the agent of a stopped Session paused, without a status label, until it runs again', () => {
+    const storeStub = { act: vi.fn() } as never as WorkspaceStore
+    const selection = createSessionAgentSelectionStore(storeStub)
+    const sessionId = 'stopped-session' as SessionId
+    const empty: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(empty)
+    const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
+    const identity = (stopped: boolean) => (
+      <SessionAssistantIdentity sessionId={sessionId} seq={1} turn={1} isCurrentActiveTurn={false} sessionStopped={stopped}
+        useWorkSessions={useEmpty} usePeople={usePeople} selection={selection} t={t} />
+    )
+    const { container, rerender } = render(identity(true))
+    const avatar = (): HTMLElement | null => container.querySelector('[data-k="agent"]')
+    expect([avatar()?.dataset['act'], avatar()?.dataset['dim']]).toEqual(['paused', 'pause'])
+    expect(screen.queryByText('Paused')).toBeNull()
+    rerender(identity(false))
+    expect(avatar()?.dataset['act']).toBe('idle')
+  })
+
+  it('renders 2-column headers on every distinct turn with still avatars and live activity only on the active turn', () => {
     const act = vi.fn(async () => ({ ok: true as const, value: 'ses_5' }))
     const storeStub = { act } as never as WorkspaceStore
     const selection = createSessionAgentSelectionStore(storeStub)
@@ -274,9 +336,9 @@ describe('SessionAgentSeat', () => {
     expect(turn1.querySelector('svg')).toBeTruthy()
     expect(within(turn1).queryByText('Thinking')).toBeNull()
 
-    // Active Turn 2 animates live and reflects global agent events.
+    // Active Turn 2 keeps a still avatar and reflects global agent events.
     expect(turn2.querySelector('[data-active-turn="true"]')).toBeTruthy()
-    expect(turn2.querySelector('[data-bot-live="true"]')).toBeTruthy()
+    expect(turn2.querySelector('[data-bot-live="true"]')).toBeNull()
     expect(within(turn2).getByText('Thinking')).toBeTruthy()
 
     reactAct(() => { kit.emitAgentEvent('atlas', 'tool-start', { kind: 'run' }) })
@@ -308,7 +370,6 @@ describe('SessionAgentSeat', () => {
       useProjection: () => undefined,
       useConversation: (() => undefined) as SessionChromeProps['useConversation'],
       useWorkSessions: useEmpty,
-      useCheckpoints: select => select([]),
       useAllowances: select => select([]),
       usePeople,
       act: vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] })),
@@ -341,7 +402,7 @@ describe('SessionAgentSeat', () => {
     expect(screen.queryByText('deepseek-flash')).toBeNull()
   })
 
-  it('hides builtin Atlas from picker menus while preserving Atlas identity on unbound historical sessions', () => {
+  it('hides builtin Orsus from picker menus while preserving Orsus identity on unbound historical sessions', () => {
     const act = vi.fn(async () => ({ ok: true as const, value: 'ses_real' }))
     const storeStub = { act } as never as WorkspaceStore
     const selection = createSessionAgentSelectionStore(storeStub)
@@ -355,15 +416,15 @@ describe('SessionAgentSeat', () => {
     ]
     const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(customPeople)
 
-    // Explicit builtin Atlas selection and unbound historical sessions stay Atlas even after real Org agents are created.
+    // Explicit builtin Orsus selection and unbound historical sessions stay Orsus even after real Org agents are created.
     const builtinMap = new Map<string, string>([
       [sessionId, BUILTIN_SESSION_AGENT_ID],
       ['__default__', BUILTIN_SESSION_AGENT_ID],
     ])
-    expect(resolveSessionAgent(builtinMap, sessionId, [], customPeople)?.name).toBe('Atlas')
+    expect(resolveSessionAgent(builtinMap, sessionId, [], customPeople)?.name).toBe('Orsus')
     expect(
       resolveSessionAgent(new Map(), sessionId, [], customPeople, { fallbackToFirst: false, includeBuiltinFallback: true })?.name,
-    ).toBe('Atlas')
+    ).toBe('Orsus')
     // Blank sessions without a prior override still default to the first real Org agent.
     expect(resolveSessionAgent(new Map(), sessionId, [], customPeople)?.name).toBe('子智')
 
@@ -379,7 +440,30 @@ describe('SessionAgentSeat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }))
     expect(screen.getByRole('menuitemradio', { name: /子智/u })).toBeTruthy()
     expect(screen.getByRole('menuitemradio', { name: /星语/u })).toBeTruthy()
-    expect(screen.queryByRole('menuitemradio', { name: /Atlas/u })).toBeNull()
+    expect(screen.queryByRole('menuitemradio', { name: /Orsus/u })).toBeNull()
+  })
+})
+
+describe('agent picker keyboard dismissal', () => {
+  it('closes on Escape, but not on another key or an Escape that cancels an input-method candidate', () => {
+    const selection = createSessionAgentSelectionStore({ act: vi.fn() } as never as WorkspaceStore)
+    const emptySessions: KindView<SessionEntity> = { status: 'ready', refreshing: false, items: [], byId: new Map() }
+    render(
+      <WorkspaceAgentChip
+        sessionId={'prod-esc' as SessionId}
+        useWorkSessions={select => select(emptySessions)}
+        usePeople={select => select(people)}
+        selection={selection}
+        t={t}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Choose agent' }))
+    fireEvent.keyDown(document, { key: 'a' })
+    fireEvent.keyDown(document, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('menu', { name: 'Choose agent' })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })
 
@@ -445,5 +529,41 @@ describe('runWithActionErrorToast', () => {
     runWithActionErrorToast(Promise.reject(new Error('offline')), push, 'Fallback')
     await flush()
     expect(push).toHaveBeenCalledWith({ v: 'error', title: 'Fallback' })
+  })
+})
+
+describe('assistant turn identity facts', () => {
+  const seat = (patch: { work?: readonly Partial<SessionEntity>[]; selection?: unknown; models?: boolean; model?: string }) => {
+    const selection = createSessionAgentSelectionStore({ act: vi.fn() } as never as WorkspaceStore)
+    const groups = [{ models: [{ id: 'm1', name: '' }] }, { models: [{ id: 'm1', name: 'Model One' }] }]
+    return render(
+      <SessionAssistantIdentity
+        sessionId={'s-1' as SessionId}
+        seq={1}
+        isCurrentActiveTurn={false}
+        {...patch.model === undefined ? {} : { model: patch.model }}
+        useProjection={(() => patch.selection)}
+        {...patch.models === true ? { modelCatalogOf: () => ({ subscribe: () => () => {}, getSnapshot: () => groups as never }) } : {}}
+        useWorkSessions={select => select({ items: patch.work ?? [] } as never)}
+        usePeople={select => select(people)}
+        selection={selection}
+        t={t}
+      />,
+    )
+  }
+
+  it('shows the catalog name of the chosen model, or the id no provider names', () => {
+    expect(seat({ models: true, selection: { next: { model: 'm1' } } }).container.textContent).toContain('Model One')
+    cleanup()
+    expect(seat({ models: true, selection: { lastUsed: { model: 'm2' } } }).container.textContent).toContain('m2')
+  })
+
+  it.each([
+    [[{ status: 'waiting', sessionId: 's-1' }]],
+    [[{ status: 'waiting', id: 's-1' }]],
+  ])('shows a turn of a waiting Session as waiting %#', (work) => {
+    expect(seat({ work: work as never }).container.querySelector('[data-act="approval"]')).toBeTruthy()
+    cleanup()
+    expect(seat({ work: [{ status: 'idle', sessionId: 's-1' }] as never }).container.querySelector('[data-act="approval"]')).toBeNull()
   })
 })

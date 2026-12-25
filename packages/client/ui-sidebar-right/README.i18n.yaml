@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sidebar-right/README.md
 /:
-  en: 0960aa113255a3a8
-  zh: 48e5173172a55a91
+  en: 055fb01f2d187ddf
+  zh: a9e1bcc8e1736d39
 /moonweaveai-orsus-client-ui-sidebar-right:
-  en: 5da0d3d2ce1fd6d9
-  zh: c35f6ffc27e78409
+  en: 1ac692c114db84a4
+  zh: b690b9160ee7949b
 /moonweaveai-orsus-client-ui-sidebar-right/summary:
   en: 8aafe5400014fdac
   zh: b2d7d0e8dc4f1291
@@ -15,29 +15,29 @@
   en: ff17f27d8c5557d1
   zh: 6efe4b3d4902a441
 /moonweaveai-orsus-client-ui-sidebar-right/what-lives-here-and-what-does-not:
-  en: 0c2fc6d019520751
-  zh: bb96b89e178067fe
+  en: 882e9a6d095dad3f
+  zh: 145f9270491cdfac
 /moonweaveai-orsus-client-ui-sidebar-right/presentations:
-  en: 2da474433b62040f
-  zh: c121fcdd766a4e64
-/moonweaveai-orsus-client-ui-sidebar-right/the-expand-button:
-  en: 9bb198b3fddb2216
-  zh: ec3c618856f68c80
+  en: afc0ef4b1ed9a121
+  zh: dcbf0cf864f8dd1d
+/moonweaveai-orsus-client-ui-sidebar-right/the-window-corner-controls:
+  en: 28a63e6a96b6b872
+  zh: 225866cf150ef7cf
 /moonweaveai-orsus-client-ui-sidebar-right/state:
-  en: 2b15cdf5f1383291
-  zh: 57018036d77363ba
+  en: 637381c4104b6df1
+  zh: c3c0720b2007e96f
 /moonweaveai-orsus-client-ui-sidebar-right/extension-seats:
-  en: 5f5c95bb75735362
-  zh: 1d888e6dd1eb5eb3
+  en: 018c3dbb27950915
+  zh: 3e5362b7703af306
 /moonweaveai-orsus-client-ui-sidebar-right/ctx-sidebarright:
-  en: 89d4ace204daa9a3
-  zh: 5653417706854d71
+  en: 6b346816645ca695
+  zh: 7cfc848b071144f9
 /moonweaveai-orsus-client-ui-sidebar-right/the-tab-domain:
-  en: 717b86e05b44ebdd
-  zh: 0f4f694d0ea1d7f8
+  en: 628c1f6aa2ba4d89
+  zh: 1c5d1bca0773f3f9
 /moonweaveai-orsus-client-ui-sidebar-right/the-guide:
-  en: 601f9f6635babc4d
-  zh: e345004fe30a65b9
+  en: f91a8f385d55978f
+  zh: 6dc7935e60a5030b
 /moonweaveai-orsus-client-ui-sidebar-right/copy:
   en: 4315a1c03ca5fef3
   zh: c09a09f1d9b99107

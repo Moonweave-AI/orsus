@@ -1,5 +1,5 @@
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Message to Orsus"
 - button "Cancel"
 - status "Recording was interrupted. Please try again."
 - button "Record again"
-- button "Send message" [disabled]
+- button "Send" [disabled]

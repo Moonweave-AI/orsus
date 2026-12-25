@@ -299,8 +299,15 @@ describe('direct-message route', () => {
 
   it('counts concurrent work threads', async () => {
     const h = await boot({ maxConcurrentThreads: 1 })
-    h.threads.push({ residentId: ada, topicKey: 'chat:other' as TopicKey, kind: 'work', state: 'open' } as ResidentThreadRecord)
+    const other = SessionId('other')
+    h.threads.push({ residentId: ada, topicKey: 'chat:other' as TopicKey, sessionId: other, kind: 'work', state: 'open' } as ResidentThreadRecord)
+    const agents = h.ctx.agents
+    const live = agents.get.bind(agents)
+    let status: Agent['status'] = 'running'
+    vi.spyOn(agents, 'get').mockImplementation(id => id === other ? { status } as Agent : live(id))
     await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ reason: 'concurrency-limit' })
+    status = 'idle'
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ decision: 'activated' })
   })
 
   it('reports quiet hours to the caller and never redelivers on its own', async () => {

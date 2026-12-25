@@ -36,6 +36,8 @@ Mount the package after [workspace-domain](../workspace-domain/README.md), with 
 
 `historyWindow` is the number of recent messages of one conversation that `query` lists. `inboxWindow` is the number of Inbox items `query` lists for one member.
 
+Before a Session's first turn (a fork's first turn included, a subagent excluded) the package saves the workspace files as an automatic checkpoint; a tool call waits for the save. `startCheckpointTimeoutMs` (30000), `startCheckpointMaxFiles` (100000), and `startCheckpointMaxBytes` (1 GiB) bound one save, and a save over a limit, outside a Git work tree, without a folder, or in an isolated environment records the reason on the checkpoint instead. Automatic checkpoints are removed with their refs beyond the newest `startCheckpointKeep` (200) or older than `startCheckpointKeepDays` (30); checkpoints that a member saved and reverted ones are kept.
+
 ### Kinds
 
 | Kind | Backed by | Per-viewer fields |
@@ -51,11 +53,13 @@ Mount the package after [workspace-domain](../workspace-domain/README.md), with 
 
 ### Actions
 
-- Groups: `createGroup`, `createDM`, `inviteToGroup`, `leaveGroup`, `renameGroup`, `setGroupLead`, `deleteGroup`, `restoreGroup`.
-- Messages: `sendMessage`, `replyMessage`, `editMessage`, `deleteMessage`, `restoreMessage`, `toggleReaction`, `pinMessage`.
+- Groups: `createGroup`, `createDM`, `inviteToGroup`, `leaveGroup`, `renameGroup`, `updateGroup` (name, goal, who replies, handoff limit; `{ id, name }` renames as it did when the name was an alias of `renameGroup`), `setGroupLead`, `deleteGroup`, `restoreGroup`. `allowHandoffs` lets a person continue a capped handoff thread and refuses agents without asking for approval; it has no undo. Undoing `updateGroup` writes back only the settings that change wrote. `forwardMessage` posts a copy that quotes the original: it follows edits while its author can read the original, keeps its stored text once they cannot, and shows as deleted, with no stored text readable, while the original is deleted. Activity rows about a deleted message, or one the viewer cannot read, carry no excerpt; restoring the message brings it back. Rows recorded before a sent message's id was stored name no message, cannot be matched to one, and keep their excerpt. An agent may change a group's name and goal through `updateGroup`; `maxHops` and `replyMode` are refused. Undoing the removal of a lead makes that agent the lead again. The sender must still be a member of every target of `forwardMessage`, and when one copy fails the copies already posted are withdrawn; agents that already received one keep it in their Session.
+- Messages: `sendMessage`, `replyMessage`, `editMessage`, `deleteMessage`, `restoreMessage`, `toggleReaction`, `pinMessage`, `readAttachment`. `readAttachment` takes a message id and an attachment id and returns that one file's name, media type, and base64 data. It takes the same access as reading the message, refuses a deleted message or a copy whose original is deleted, writes no activity row, and also serves a member who may only read the Space.
 - Sessions: `createSession`, `renameSession`, `closeSession`, `reopenSession`, `createCheckpoint`, `deleteCheckpoint`, `requestRevert`, `reopenCheckpoint`.
-- Inbox: `allowRequest`, `denyRequest`, `answerInbox`, `markInboxRead`, `snoozeInbox`, `dismissInbox`, `restoreInboxItem`.
+- Inbox: `allowRequest`, `denyRequest`, `answerInbox`, `markInboxRead`, `snoozeInbox`, `dismissInbox`, `restoreInboxItem`. `answerInbox` takes `text` or `choice` for one question, and `answers` with one entry per question for several.
 - Allowances: `grantAllowance`, `revokeAllowance`, `useCapability`.
+
+`createCheckpoint` saves the workspace files of the bound product Session through `ctx.sessionSnapshots` and keeps the snapshot id in the record's `snapshot` field; `branch: true` only records where a branch starts. `requestRevert` restores those files and keeps the replaced ones as a backup checkpoint; `reopenCheckpoint` restores the backup, and when files changed after the revert it keeps them as another checkpoint. It reopens only checkpoints of the same Session that a revert discarded, and removes only the backup made by the revert it undoes, whatever other ids a call names. Checkpoint actions refuse Sessions belonging to another Space with `session.not-found`, and refuse unspaced Sessions for non-managers with `checkpoint.managers-only`. `deleteCheckpoint` of a record with saved files takes the same right as a restore, and an agent needs to be running in that Session; undoing a creation is always open to its creator. An owner's revert first cancels the Session's running turn and keeps its queued input; an agent's call is refused while the turn runs. When another live Session shares the same workspace folder, a restore is refused with `checkpoint.folder-busy` unless that shared folder is idle and the caller opts in. A refusal or a failed restore writes no record and answers with a `checkpoint.*` key. After either restore, the Session's agent and every other live Session sharing that workspace folder receive a `checkpoint-restored` notice in their log unless they made the call themselves; the notice starts no turn. A checkpoint that kept replaced files carries `replacedBy`, and its `title` names the checkpoint restored; for the automatic start checkpoint, `ofStart` is set instead.
 
 `restoreGroup`, `restoreMessage`, `reopenSession`, `deleteCheckpoint`, and `reopenCheckpoint` are the inverses of their counterparts and callable on their own. A request problem comes back as an `invalid` result whose key is the dictionary entry (`group.*`, `message.*`, `inbox.*`) or the owner service's error code (`chat.*`, `inbox.*`, `autonomy.*`).
 
@@ -66,11 +70,11 @@ space-chat, human-inbox, and autonomy keep no revision and publish no entity pat
 
 Any member of a group, human or agent, may delete or restore it, and any member may lead it. With a human lead the group's reply mode still decides which agent answers. An agent that invites a human is treated as sensitive; the same invite of an agent is routine. An agent cannot create a group, grant an allowance, or decide an Inbox item: those calls are `forbidden` and logged. Only members the Inbox approver policy accepts decide approvals, and a decided approval has no undo.
 
-`allowRequest` takes the scopes `once`, `session`, `hour`, and `always`; an approval of a high-risk call offers only `once` and `always`. `useCapability` is sensitive and names its capability. An agent's call runs at once under a stored allowance (`preapproval` calls `allowances.use`), and a call that waits for approval grants the session or hour allowance the member chose when the approval settles. Closing a session revokes its session-scoped allowances.
+`allowRequest` takes the scopes `once`, `session`, `hour`, and `always`; a high-risk call and a draft no agent wrote take only `once`, and a draft that names no Session takes no `session`. The entity reports these as `onceOnly` and `sessionless`, and a decision given by a stored allowance as `storedAllowance`. When a `session` approval of a requested action finds no open Session of the agent, the action runs, no allowance is stored, and the entity carries `allowanceNotStored`. `useCapability` is sensitive and names its capability. An agent's call runs at once under a stored allowance (`preapproval` calls `allowances.use`), and a call that waits for approval grants the session or hour allowance the member chose when the approval settles. Closing a session revokes its session-scoped allowances.
 
-Read marks and snoozes belong to the member. `group.unread` comes from the chat read position of the viewer, and a `needs` group has an open Inbox item from its agent.
+Read marks and snoozes belong to the member. `group.unread` comes from the chat read position of the viewer, and a `needs` group has an open Inbox item from its agent. An approval for a connected app or a code review takes its title and explanation from the text those packages write; every other tool approval keeps the title that names the tool, because its text can hold words of the agent.
 
-Storage is the `workspace_comms` domain (version 1) with `rev`, `session`, and `checkpoint` tables.
+Storage is the `workspace_comms` domain (version 1) with `rev`, `session`, `checkpoint`, and `allowance_unstored` tables.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -83,19 +87,20 @@ Storage is the `workspace_comms` domain (version 1) with `rev`, `session`, and `
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through space-chat, human-inbox, and autonomy, which log their own model-visible changes; the package adds no model input.
+Indirectly, through space-chat, human-inbox, and autonomy, which log their own model-visible changes; the package itself adds only the notice after a checkpoint restore.
 
 #### KV Cache effect
 
-Independent; the package contributes nothing to a model request, so it cannot change prefix reuse.
+Only the notice after a checkpoint restore enters a model request. It is appended at the end of the conversation, so the cached prefix stays valid.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Agent-created groups.** space-chat creates a group only for a human creator, so an agent's `createGroup` is refused.
-- **Session status.** `running` is not derived; a session is `idle`, `waiting`, or `closed`. A checkpoint records a name and a point in time and does not restore a product Session.
+- **Checkpoint content.** A revert restores workspace files only, not the conversation of the product Session, and needs the Session workbench and a Git work tree. Records without a saved state cannot be reverted to.
 - **Older messages.** `message` lists only the latest `historyWindow` messages of a conversation.
+- **Pre-`messageId` approval excerpts.** Approval items recorded before `messageId` was stored retain their stored excerpt after the referenced message is deleted.
 - **Always.** An approval with scope `always` is passed to human-inbox; the package does not change a charter for a pended capability call.
 
 <a id="dev-note"></a>

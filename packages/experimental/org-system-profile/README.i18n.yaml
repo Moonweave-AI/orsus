@@ -3,38 +3,38 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/org-system-profile/README.md
 /:
-  en: bebbbe583ba4b80a
-  zh: b7f21abcc09a58d6
+  en: e877c12f75b8514d
+  zh: eaf497585114036c
 /moonweaveai-orsus-experimental-org-system-profile:
-  en: f0357743f2342550
-  zh: 16a2d02b0b45fd5d
+  en: d992018e7c2ff57f
+  zh: 42749446142ea95f
 /moonweaveai-orsus-experimental-org-system-profile/summary:
-  en: ec6f55b6342d7c2a
-  zh: 677eca07b44c04af
+  en: adf9c94b968a0c3a
+  zh: 365a43288de5943c
 /moonweaveai-orsus-experimental-org-system-profile/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
 /moonweaveai-orsus-experimental-org-system-profile/use-this-package:
-  en: 0984187eabe200a9
-  zh: 0eac9757495e7865
+  en: 0123cb3468da0f1d
+  zh: af5cc4804bfb2359
 /moonweaveai-orsus-experimental-org-system-profile/use-this-package/install-into-a-profile:
-  en: adcd45f2a54cc448
-  zh: 81cfd57e0833bef3
+  en: 6fb095d2eb343597
+  zh: e92564d81880256c
 /moonweaveai-orsus-experimental-org-system-profile/use-this-package/environment-settings:
-  en: c2538bebc735c534
-  zh: 2e5db94fb867d903
+  en: 3e7b02012b92115a
+  zh: bf8cc53416ce48cc
 /moonweaveai-orsus-experimental-org-system-profile/use-this-package/what-you-get:
-  en: 9c7fa2f73bb57443
-  zh: 775697fbb6c268f4
+  en: 887bc9b7a9dc6459
+  zh: e817d9e9cae2562f
 /moonweaveai-orsus-experimental-org-system-profile/use-this-package/web-pages:
-  en: 28b8386d239a27a8
-  zh: ee44d898340c514f
+  en: 1c0f0c9831ae631e
+  zh: 1d1f613d44a3c8cf
 /moonweaveai-orsus-experimental-org-system-profile/understand-the-implementation:
-  en: 52f7bb711db05ee2
-  zh: 4ef44d8f25e55113
+  en: 4c307c3ea352d70b
+  zh: 4c507ecc276e1fd8
 /moonweaveai-orsus-experimental-org-system-profile/further-exploration:
-  en: eca7f8de8d1807a1
-  zh: bd44805ca624fea7
+  en: 23ec961b5eca9e2b
+  zh: 34c278cb52c85cd8
 /moonweaveai-orsus-experimental-org-system-profile/model-experience:
   en: f27a43f1c30d30f5
   zh: 54a423b5d9d2f075
@@ -42,8 +42,8 @@
   en: c224172db7336921
   zh: c78e46a189896b23
 /moonweaveai-orsus-experimental-org-system-profile/known-limitations-and-deferred-work:
-  en: 559340fe448962e6
-  zh: 3bef12d76cb35a8e
+  en: 4761ec20122ad030
+  zh: 53ab17aa0dc34f2c
 /moonweaveai-orsus-experimental-org-system-profile/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

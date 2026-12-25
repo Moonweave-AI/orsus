@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import { TopicKey, type ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import type { McpTaskInputClaim, McpTaskInputRequest, McpTaskInputResponse } from '@moonweaveai/orsus-mcp-client'
 import { scopeTarget } from '@moonweaveai/orsus-scope'
-import { SessionId } from '@moonweaveai/orsus-session'
+import { SessionId, SessionSeq } from '@moonweaveai/orsus-session'
 import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
 import ApprovalService from '@moonweaveai/orsus-user-approval'
 import UserQuestions from '@moonweaveai/orsus-user-questions'
@@ -41,6 +41,7 @@ function organization(ctx: Context, members: Record<string, 'owner' | 'admin' | 
   ctx.provide('organizationPagesSpace', 'org')
   ctx.provide('spaceRegistry', {
     listSpaces: () => [],
+    getAccountScope: () => ({ mode: 'unrestricted' }),
     listMembers: () => Object.entries(current).map(([principalId, role]) => ({ principalId, role, status: 'active' })),
   } as never)
   return (next) => { current = next }
@@ -85,6 +86,20 @@ it('stores structured payloads only on their item kinds', async () => {
   await expect(post({ kind: 'draft', question: { questions: [question] } })).rejects.toBeInstanceOf(InboxItemInvalid)
   await expect(post({ kind: 'question' })).rejects.toBeInstanceOf(InboxItemInvalid)
   await expect(post({ kind: 'question', question: { questions: [question], answer: answerOf } })).rejects.toBeInstanceOf(InboxItemInvalid)
+})
+
+it('announces a snooze, a Later move, and a return, once per change', async () => {
+  const { ctx, clock, post } = await boot()
+  const changes: string[] = []
+  ctx.humanInbox.onChange((change) => { changes.push(change.type) })
+  const item = await post()
+  const until = clock.now().getTime() + 60_000
+  await ctx.humanInbox.snooze(item.id, until, alice)
+  await ctx.humanInbox.snooze(item.id, until, alice)
+  await ctx.humanInbox.setLater(item.id, true, alice)
+  await ctx.humanInbox.setLater(item.id, false, alice)
+  await ctx.humanInbox.setLater(item.id, false, alice)
+  expect(changes).toEqual(['posted', 'deferred', 'deferred', 'restored'])
 })
 
 it('tracks read flags per principal and marks all read', async () => {
@@ -353,6 +368,95 @@ it('skips freshApproval items in approveOpenMatching when permissions widen', as
   claim.release()
 })
 
+it('answers an open request of an agent only when an amendment gives the missing right', async () => {
+  const { ctx, author, resident } = await boot()
+  const ask = (callId: string): Promise<HumanInboxItem> => ctx.humanInbox.post({
+    kind: 'approval', to: ['alice'], from: author, title: 'Run the tests', body: 'pnpm test',
+    toolCall: { sessionId: SessionId('amended'), toolName: 'bash', callId: ToolCallId(callId) },
+  })
+  const amend = async (patch: Parameters<typeof ctx.residents.amendCharter>[1]): Promise<void> => {
+    const current = ctx.residents.get(resident.id)
+    if (current === undefined) throw new Error('the resident is gone')
+    await ctx.residents.amendCharter(resident.id, patch, current.charterRevision, approval)
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+  }
+  const { autonomy } = resident.charter
+  const waiting = await ask('before')
+  await amend({ purpose: 'Another purpose' })
+  expect(ctx.humanInbox.get(waiting.id)?.state).toBe('open')
+  await amend({ autonomy: { ...autonomy, 'write-domain': 4, 'message-human': 4, workforce: 3 } })
+  expect(ctx.humanInbox.get(waiting.id)?.state).toBe('approved')
+
+  // The agent has the right already, so a change of something else answers nothing.
+  const later = await ask('after')
+  await amend({ purpose: 'A third purpose' })
+  expect(ctx.humanInbox.get(later.id)?.state).toBe('open')
+})
+
+it('refuses a lasting choice on a tool draft that no allowance could hold', async () => {
+  const { ctx, post } = await boot()
+  const sessionless = await post({ title: 'Draft: mail' })
+  await expect(ctx.humanInbox.decide(sessionless.id, 'approved', alice, undefined, undefined, 'session'))
+    .rejects.toBeInstanceOf(InboxDecisionInvalid)
+  expect(ctx.humanInbox.get(sessionless.id)?.state).toBe('open')
+  expect((await ctx.humanInbox.decide(sessionless.id, 'approved', alice, undefined, undefined, 'hour')).decision?.scope).toBe('hour')
+  const drafted = await post({ title: 'Draft: mail', basis: { trigger: 'session s1' } })
+  expect((await ctx.humanInbox.decide(drafted.id, 'approved', alice, undefined, undefined, 'session')).decision?.scope).toBe('session')
+  const byPerson = await post({ title: 'Draft: mail', from: bob, to: ['alice'] })
+  await expect(ctx.humanInbox.decide(byPerson.id, 'approved', alice, undefined, undefined, 'always'))
+    .rejects.toBeInstanceOf(InboxDecisionInvalid)
+  expect((await ctx.humanInbox.decide(byPerson.id, 'approved', alice, undefined, undefined, 'once')).decision?.scope).toBe('once')
+})
+
+it('records who granted the stored allowance that approved an item, on the item, both audits, and the Session', async () => {
+  const { ctx, resident } = await boot()
+  const provider = ctx.humanInbox as HumanInboxProvider
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('stored'))
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = new Promise<HumanInboxItem>((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+  const outcome = ctx.approval.request({ agent, toolName: 'web_fetch', callId: ToolCallId('stored-1'), reason: 'fetch' })
+  const item = await posted
+
+  await expect(provider.approveOpenMatching(open => open.id === item.id, 'covered', { grantedBy: 'bob' })).resolves.toBe(1)
+
+  await expect(outcome).resolves.toBe('allowed-once')
+  expect(ctx.humanInbox.get(item.id)?.decision).toMatchObject({ by: bob, storedAllowance: true })
+  expect(ctx.humanInbox.audit(item.id).at(-1)).toMatchObject({ action: 'approved', actor: bob, storedAllowance: true })
+  expect(provider.auditStream.read({ subject: item.id }).at(-1)).toMatchObject({ actor: bob, detail: { storedAllowance: true } })
+  const decided = [...Array(agent.session.seq).keys()]
+    .map(seq => agent.session.eventAt(SessionSeq(seq)))
+    .find(event => event?.type === 'approval/decided')
+  expect(decided?.data).toMatchObject({ by: 'bob', source: 'allowance' })
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})
+
+it('approves no item past its expiry from a stored allowance, also before the sweep has run', async () => {
+  const { ctx, clock, post } = await boot()
+  const provider = ctx.humanInbox as HumanInboxProvider
+  const expiresAt = clock.now().getTime() + 1_000
+  const stale = await post({ kind: 'approval', title: 'Approve save', expiresAt })
+  vi.spyOn(clock, 'now').mockReturnValue(new Date(expiresAt))
+  await expect(provider.approveOpenMatching(open => open.id === stale.id, 'covered', { grantedBy: 'bob' })).resolves.toBe(0)
+  expect(ctx.humanInbox.get(stale.id)?.state).toBe('open')
+})
+
+it('counts no item that settled first or could not be stored as approved by an allowance', async () => {
+  const { ctx, post } = await boot()
+  const provider = ctx.humanInbox as HumanInboxProvider
+  const raced = await post({ kind: 'approval', title: 'Approve save' })
+  const first = ctx.humanInbox.decide(raced.id, 'rejected', alice)
+  await expect(provider.approveOpenMatching(open => open.id === raced.id, 'covered', { grantedBy: 'bob' })).resolves.toBe(0)
+  await first
+  const failing = await post({ kind: 'approval', title: 'Approve save', from: bob, to: ['alice'] })
+  const warn = vi.spyOn(ctx.logger, 'warn')
+  vi.spyOn(provider, 'settleToolApproval').mockRejectedValueOnce(new Error('disk full'))
+  await expect(provider.approveOpenMatching(open => open.id === failing.id, 'covered', { grantedBy: 'bob' })).resolves.toBe(0)
+  expect(warn.mock.calls.flat().join(' ')).toContain('disk full')
+  await expect(provider.approveOpenMatching(open => open.id === failing.id, 'covered', { grantedBy: 'bob' })).resolves.toBe(1)
+})
+
 it('persists freshApproval when the resident approval answerer receives freshApproval directly on the request', async () => {
   const { ctx, resident } = await boot()
   const agent = await ctx.residents.openThread(resident.id, TopicKey('fresh-req'))
@@ -423,7 +527,7 @@ it('mirrors an ordinary Session approval and resolves bi-directionally between S
   const posted = new Promise<HumanInboxItem>((resolve) => {
     const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
   })
-  const pending = ctx.approval.request({ agent, toolName: 'bash', callId: ToolCallId('c1'), reason: 'run tests' })
+  const pending = ctx.approval.request({ agent, toolName: 'bash', callId: ToolCallId('c1'), reason: 'run tests', riskTier: 2 })
   const item = await posted
   expect(item).toMatchObject({
     kind: 'approval', mirrored: true, to: ['alice'], toolCall: { sessionId: 'ordinary', callId: 'c1', toolName: 'bash' },
@@ -561,6 +665,44 @@ it('mirrors a user question to its Session principal only, settles it without th
   expect(bridge).not.toHaveBeenCalled()
   await ctx.humanInbox.answerQuestion(open[0]!.id, answerOf, alice, bridge)
   expect(bridge).toHaveBeenCalledTimes(1)
+})
+
+it('keeps a question no window could answer open, delivers an Inbox answer to the waiting call, and ends with it', async () => {
+  const { ctx } = await boot()
+  organization(ctx, { alice: 'owner' })
+  await ctx.plugin(UserQuestions)
+  const agent = await ctx.agentLoop.create(SessionId('closed-window'), { provider: 'mock', model: 'mock' })
+  const open = () => ctx.humanInbox.list('alice', 'questions', { limit: 5, states: ['open'] }).items
+
+  const waiting = ctx.userQuestions.ask({ questions: [question], agent, wait: { callId: ToolCallId('call-1') } })
+  await vi.waitFor(() => { expect(open()).toHaveLength(1) })
+  const bridge = vi.fn(() => false)
+  await vi.waitFor(async () => { await ctx.humanInbox.answerQuestion(open()[0]!.id, answerOf, alice, bridge) })
+  await expect(waiting).resolves.toEqual(answerOf)
+  expect(bridge).not.toHaveBeenCalled()
+
+  const controller = new AbortController()
+  const cancelled = ctx.userQuestions.ask({
+    questions: [question], agent, signal: controller.signal, wait: { callId: ToolCallId('call-2') },
+  })
+  await vi.waitFor(() => { expect(open()).toHaveLength(1) })
+  controller.abort()
+  await expect(cancelled).rejects.toThrow()
+  await vi.waitFor(() => { expect(open()).toHaveLength(0) })
+
+  // A window still holds the question: the Inbox answer withdraws its request.
+  let shown: AbortSignal | undefined
+  ctx.on('user-questions/request', (request) => {
+    shown = request.signal
+    return new Promise<never>((_resolve, reject) => {
+      request.signal?.addEventListener('abort', () => { reject(new Error('withdrawn')) }, { once: true })
+    })
+  })
+  const held = ctx.userQuestions.ask({ questions: [question], agent, wait: { callId: ToolCallId('call-3') } })
+  await vi.waitFor(() => { expect(open()).toHaveLength(1) })
+  await ctx.humanInbox.answerQuestion(open()[0]!.id, answerOf, alice, bridge)
+  await expect(held).resolves.toEqual(answerOf)
+  expect(shown?.aborted).toBe(true)
 })
 
 it('does not mirror an ordinary Session without exactly one active organization owner', async () => {
@@ -1045,6 +1187,7 @@ describe('spaceId tagging', () => {
     ctx.provide('spaceRegistry', {
       listSpaces: () => [{ id: 'spc-active-1', lifecycle: 'active', archived: false, deleted: false }],
       listMembers: () => [],
+      getAccountScope: () => ({ mode: 'unrestricted' }),
     } as never)
     const getSpy = vi.spyOn(ctx.residents, 'get').mockReturnValue({
       ...resident,
@@ -1080,4 +1223,30 @@ describe('spaceId tagging', () => {
     const [mirrored1] = ctx.humanInbox.list('alice', 'approvals', { limit: 5 }).items
     expect(mirrored1?.spaceId).toBe('spc-from-root')
   })
+})
+
+it('keeps the typed notice and the policy that asked on a stored item', async () => {
+  const { ctx, resident, author, post } = await boot()
+  const activity = { verb: 'waveGate', actor: 'Mira', title: 'ship', slices: [{ who: 'Ada', summary: '', state: 'failed' }] } as const
+  const askedBy = { actionClass: 'external-send', level: 2, mode: 'auto', by: 'level' } as const
+  const noticed = await post({ kind: 'mention', activity, askedBy })
+  expect(ctx.humanInbox.get(noticed.id)).toMatchObject({ activity, askedBy })
+  const request = { action: 'deleteTask', text: { key: 'task.delete-ask', params: { id: 'CAN-12' } } }
+  expect(ctx.humanInbox.get((await post({ kind: 'approval', request })).id)).toMatchObject({ request })
+  await expect(post({ kind: 'mention', request })).rejects.toThrow('its workspace request belongs to approval items')
+
+  const agent = await ctx.residents.openThread(resident.id, TopicKey('asked-by'))
+  const claim = ctx.humanInbox.describeToolApproval({ sessionId: agent.session.id, callId: ToolCallId('ab1'), toolName: 'send_mail', arguments: '{}', askedBy })
+  const described = await (ctx.humanInbox as HumanInboxProvider).postToolApproval(
+    { kind: 'approval', to: ['alice'], from: author, title: 'Approve send_mail', body: 'Send' },
+    { sessionId: agent.session.id, callId: ToolCallId('ab1'), toolName: 'send_mail' },
+  )
+  expect(described.askedBy).toEqual(askedBy)
+  claim.release()
+  const held = await (ctx.humanInbox as HumanInboxProvider).suspendToolCall({
+    item: { kind: 'approval', to: ['alice'], from: author, title: 'Approve send_mail', body: 'Send', askedBy },
+    activationId: 'activation-1' as never,
+    call: { sessionId: agent.session.id, toolName: 'send_mail', arguments: '{"to":"x"}' },
+  })
+  expect(held.askedBy).toEqual(askedBy)
 })

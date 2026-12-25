@@ -301,9 +301,30 @@ describe('Intelligent UI declarative JSON widgets', () => {
     const { container } = render(<IntelligentMarkdown text={chartMd} labels={enLabels} />)
     expect(container.querySelector('[data-intelligent-widget="stat-grid"]')).toBeTruthy()
     expect(screen.getByText('99.4%')).toBeTruthy()
-    expect(container.querySelector('svg rect')).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Benchmark Results v1 210 ms, v2 128 ms' })).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'Pass Rate' }).getAttribute('aria-valuenow')).toBe('99')
     // Second invalid fence falls back to a standard CodeBlock.
     expect(container.querySelector('.md-code-block')).toBeTruthy()
+  })
+})
+
+describe('Charts in answers', () => {
+  const chart = (kind: string, count: number, extra: object = {}): string => ['```ui', JSON.stringify({
+    type: 'stat-grid',
+    chart: { kind, unit: 'ms', ...extra, series: Array.from({ length: count }, (_, at) => ({ label: `d${at}`, value: at + 1 })) },
+  }), '```'].join('\n')
+
+  it('reads a line chart with the arrow keys and keeps the unit after the number', () => {
+    render(<IntelligentMarkdown text={chart('line', 5)} labels={enLabels} />)
+    const plot = screen.getByRole('img', { name: /d0 1 ms, d1 2 ms/ })
+    fireEvent.keyDown(plot, { key: 'End' })
+    expect(plot.getAttribute('aria-label')).toBe('d4: 5 ms')
+  })
+
+  it('draws many columns as one small picture and limited rows as progress', () => {
+    render(<IntelligentMarkdown text={`${chart('bar', 20)}\n\n${chart('progress', 2, { max: 1 })}`} labels={enLabels} />)
+    expect(screen.getByRole('figure', { name: /d19 20 ms/ })).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'd1' }).getAttribute('aria-valuenow')).toBe('100')
   })
 })
 
@@ -350,8 +371,14 @@ describe('Mermaid, SVG, and HTML artifact previews with Preview / Code toggle', 
     ].join('\n')
 
     const { container } = render(<IntelligentMarkdown text={md} labels={enLabels} />)
-    expect(container.querySelector('[data-artifact-preview="svg"] svg circle')).toBeTruthy()
-    expect(container.querySelector('[data-artifact-preview="svg"] script')).toBeNull()
+    const svgImg = container.querySelector('[data-artifact-preview="svg"] img') as HTMLImageElement | null
+    expect(svgImg).toBeTruthy()
+    expect(container.querySelector('[data-artifact-preview="svg"] svg')).toBeNull()
+    const svgSrc = svgImg?.getAttribute('src') ?? ''
+    expect(svgSrc.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true)
+    const decodedSvg = decodeURIComponent(svgSrc.slice('data:image/svg+xml;charset=utf-8,'.length))
+    expect(decodedSvg).toContain('<circle')
+    expect(decodedSvg).not.toContain('<script')
 
     const iframe = container.querySelector('[data-artifact-preview="html"] iframe') as HTMLIFrameElement | null
     expect(iframe).toBeTruthy()
@@ -397,6 +424,20 @@ describe('Automatic research/media list auto-cards, inline citation pills, and d
     const lists = container.querySelectorAll('ul')
     expect(lists.length).toBe(1)
     expect(lists[0]?.textContent).toContain('Apple')
+  })
+
+  it('keeps a list whose items hold more than cards can show', () => {
+    const entry = (name: string) => `- [${name}](https://github.com/a/${name}) - A tool.`
+    const draw = (...lines: string[]) => {
+      const { container } = render(<IntelligentMarkdown text={lines.join('\n')} labels={enLabels} />)
+      return container
+    }
+    expect(draw(entry('x'), entry('y'), entry('z')).querySelectorAll('[data-research-card]')).toHaveLength(3)
+    for (const more of ['- Two of them need Node 24.', `${entry('w')} See [the guide](https://example.com/guide).`, `${entry('w')}\n\n  \`\`\`sh\n  npm i\n  \`\`\``]) {
+      const list = draw(entry('x'), entry('y'), entry('z'), more)
+      expect(list.querySelector('[data-research-card]')).toBeNull()
+      expect(list.querySelectorAll('li')).toHaveLength(4)
+    }
   })
 
   it('keeps default MarkdownText unchanged without intelligentUi opt-in', () => {

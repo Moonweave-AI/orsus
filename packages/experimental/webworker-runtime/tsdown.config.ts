@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,7 +26,7 @@ const SHELL_PARSER_ENTRY = join(dirname(resolveFrom.resolve('@yarnpkg/parsers/pa
 
 /** Redirects the parsers root specifier onto {@link SHELL_PARSER_ENTRY}. */
 const shellParserOnlyPlugin = {
-  name: 'dsh-shell-parser-only',
+  name: 'orsus-shell-parser-only',
   resolveId(source: string): string | null {
     return source === '@yarnpkg/parsers' ? SHELL_PARSER_ENTRY : null
   },
@@ -38,7 +39,7 @@ const shellParserOnlyPlugin = {
  * loads with `new Worker(url, { type: 'module' })`.
  */
 const moduleProxyPlugin = {
-  name: 'dsh-module-proxies',
+  name: 'orsus-module-proxies',
   resolveId(source: string): string | null {
     const exact = MODULE_PROXIES[source]
     if (exact !== undefined) return here(`./src/${exact.replace('./', '')}`)
@@ -46,6 +47,17 @@ const moduleProxyPlugin = {
       if (source.startsWith(prefix)) return here(`./src/${replacement.replace('./', '')}`)
     }
     return null
+  },
+}
+
+/** The SQLite build the worker fetches from beside itself, and the licence that travels with it. */
+const sqliteAssetsPlugin = {
+  name: 'orsus-sqlite-assets',
+  generateBundle(this: { emitFile(file: { type: 'asset'; fileName: string; source: Uint8Array }): void }): void {
+    const directory = dirname(resolveFrom.resolve('@sqlite.org/sqlite-wasm/sqlite3.wasm'))
+    for (const [fileName, source] of [['sqlite3.wasm', 'sqlite3.wasm'], ['sqlite-wasm.LICENSE.md', 'LICENSE.md']] as const) {
+      this.emitFile({ type: 'asset', fileName, source: readFileSync(join(directory, source)) })
+    }
   },
 }
 
@@ -77,11 +89,11 @@ export default defineConfig([{
   dts: false,
   clean: false,
   noExternal: [/.*/],
-  plugins: [moduleProxyPlugin, shellParserOnlyPlugin],
+  plugins: [moduleProxyPlugin, shellParserOnlyPlugin, sqliteAssetsPlugin],
   outputOptions: { inlineDynamicImports: true },
 }, {
   // Page half: an ordinary browser ES module the deployment's page imports. It
-  // is not a `dsh.client` graph row — it installs the module loader the graph is
+  // is not an `orsus.client` graph row — it installs the module loader the graph is
   // loaded through, so it cannot be loaded by it. Workspace peers stay external
   // so the page keeps one instance of each.
   entry: ['src/client/index.ts'],

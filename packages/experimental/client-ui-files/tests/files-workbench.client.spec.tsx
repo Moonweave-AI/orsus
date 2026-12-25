@@ -89,6 +89,9 @@ describe('Files workbench coverage', () => {
 
     // Watermark dragOver/drop (non-file and file), Open folder view, Recent click
     const wm = container.querySelector('[class*="fl-wm"]')!
+    // jsdom is not an Apple device, so the key hints name Ctrl.
+    expect(wm.textContent).toContain('Ctrl+P')
+    expect(wm.textContent).not.toContain('⌘')
     fireEvent.dragOver(wm, { dataTransfer: makeDataTransfer({}, [], ['text/plain']) })
     fireEvent.drop(wm, { dataTransfer: makeDataTransfer({}, [], ['text/plain']) })
     fireEvent.dragOver(wm, { dataTransfer: makeDataTransfer({ 'application/x-fl-file': 'login' }) })
@@ -106,6 +109,20 @@ describe('Files workbench coverage', () => {
     fireEvent.drop(wm2, { dataTransfer: makeDataTransfer({ 'application/x-fl-file': 'login' }) })
     await settle()
     expect(screen.getByRole('region', { name: 'login.ts' })).toBeTruthy()
+  })
+
+  it('names the Mac keys on an Apple device in the empty editor', async () => {
+    document.documentElement.dataset.platform = 'darwin'
+    try {
+      setup({ file: files })
+      setWbState(EMPTY_WB)
+      const { container } = render(<FilesProvider t={t}><Files /></FilesProvider>)
+      await settle()
+      expect(container.querySelector('[class*="fl-wm"]')!.textContent).toContain('⌘P')
+      expect(screen.getByRole('heading', { name: t('start.title') })).toBeTruthy()
+    } finally {
+      delete document.documentElement.dataset.platform
+    }
   })
 
   it('covers bench callbacks, reveal, copyPath, save, review/upload/search/compare dialogs, leaving timer and multi-dirty close', async () => {
@@ -210,7 +227,7 @@ describe('Files workbench coverage', () => {
     await settle()
 
     // Agent editing + stop, ReviewBar -> ReviewDialog -> Done
-    act(() => { setFsState({ agent: { id: 'ag1', name: 'Scout', file: 'readme' }, review: { id: 'ag1', name: 'Scout', file: 'readme', lines: 1 }, base: { readme: 'old' } }) })
+    act(() => { setFsState({ agent: { id: 'ag1', name: 'Scout', file: 'readme', stoppable: true }, review: { id: 'ag1', name: 'Scout', file: 'readme', lines: 1 }, base: { readme: 'old' } }) })
     fireEvent.click(container.querySelector('[role=tab][data-key="f:readme"]')!)
     fireEvent.click(screen.getByRole('button', { name: t('stop') }))
     fireEvent.click(screen.getByRole('button', { name: t('review') }))
@@ -314,7 +331,7 @@ describe('Files workbench coverage', () => {
     expect(screen.getByText('Atlas wants to delete archive')).toBeTruthy()
   })
 
-  it('keeps status bar always visible, splits on Cmd/Ctrl+\\, previews in QuickOpen and jumps to matched line from SearchFiles', async () => {
+  it('keeps status bar always visible, splits on Cmd/Ctrl+Alt+\\, previews in QuickOpen and jumps to matched line from SearchFiles', async () => {
     const b = setup({ file: files })
     b.bodies.set('login', 'first\nsecond\nconst targetNeedle = 42\nfourth')
     render(<FilesProvider t={t}><Files /><FilesToasts /></FilesProvider>)
@@ -322,8 +339,8 @@ describe('Files workbench coverage', () => {
 
     // Status bar is visible even on empty watermark state
     const statusBar = screen.getByRole('status', { name: t('statusBar') })
-    expect(within(statusBar).getByText(t('spacesIndent', { count: 2 }))).toBeTruthy()
-    expect(within(statusBar).getByText(t('encodingUtf8'))).toBeTruthy()
+    expect(within(statusBar).getByText(t('files'))).toBeTruthy()
+    expect(within(statusBar).queryByText('UTF-8')).toBeNull()
 
     // QuickOpen single Enter opens as preview tab (data-tmp="true")
     fireEvent.keyDown(window, { key: 'p', metaKey: true })
@@ -341,10 +358,10 @@ describe('Files workbench coverage', () => {
     expect(document.querySelector<HTMLElement>('[role=tab][data-key="f:readme"]')!.hasAttribute('data-tmp')).toBe(false)
 
     // Cmd+\ and Ctrl+\ split editor right
-    fireEvent.keyDown(window, { code: 'Backslash', metaKey: true })
+    fireEvent.keyDown(window, { code: 'Backslash', metaKey: true, altKey: true })
     await settle()
     expect(screen.getAllByRole('tablist')).toHaveLength(2)
-    fireEvent.keyDown(window, { key: '\\', ctrlKey: true })
+    fireEvent.keyDown(window, { code: 'Backslash', ctrlKey: true, altKey: true })
     await settle()
     expect(screen.getAllByRole('tablist')).toHaveLength(3)
 

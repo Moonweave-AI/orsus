@@ -13,21 +13,16 @@ import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import {
-  consumeSwarmWaveFocus,
   createOrgSnapshotStore,
   createSwarmModeRegistry,
   createSwarmSpaceScopeStore,
   DEFAULT_OBSERVATORY_SCOPE,
-  handledOpenSwarmWaveEvents,
   LAUNCH_ORG_SWARM_EVENT,
   OPEN_SWARM_WAVE_EVENT,
-  requestSwarmWaveFocus,
   resolveBoundLeadResidentId,
-  swarmWaveFocusStore,
   type LaunchOrgSwarmDetail,
   type OpenSwarmWaveDetail,
   type SwarmObservatoryScope,
-  type SwarmWaveFocusRequest,
 } from './org-swarm-store.ts'
 import {
   createSwarmTimelineController,
@@ -37,6 +32,7 @@ import {
   createHarnessFleetMonitor,
   type HarnessFleetReadActions,
 } from './harness-fleet-store.ts'
+import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 import type { SwarmSourceKind } from './swarm-data.ts'
 import { SwarmComposerChip, type SwarmComposerChipInjected } from './SwarmComposerChip.tsx'
 import { SwarmComposerTrack, type SwarmComposerTrackInjected } from './SwarmComposerTrack.tsx'
@@ -46,19 +42,11 @@ import {
   type SwarmObservatoryUiState,
   type SwarmPageInjected,
 } from './SwarmPage.tsx'
-import {
-  SWARM_ADOPT_AGENT_EVENT,
-  SWARM_CONFIGURE_AGENT_EVENT,
-  SWARM_CONFIRM_HUMAN_GATE_EVENT,
-  SWARM_NAVIGATE_SOURCE_EVENT,
-  type SwarmAdoptAgentDetail,
-  type SwarmConfigureAgentDetail,
-  type SwarmConfirmHumanGateDetail,
-  type SwarmNavigateSourceDetail,
-} from './SwarmWorkbench.tsx'
-import { TeamPanel, type TeamDrawerMode, type TeamPanelInjected } from './TeamPanel.tsx'
+import { isRefused, refusedActionText } from './cluster-actions.ts'
+import { createClusterPageController } from './cluster-store.ts'
+import { TeamPanel, type TeamPanelInjected } from './TeamPanel.tsx'
+import type { ClusterAgentItem } from './cluster-types.ts'
 import { en, NS, zh, type TeamKey } from './locales.ts'
-import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -69,8 +57,6 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
 
 /** First-class primary sidebar panel identity for the Swarm Observatory. */
 export const SWARM_PANEL_ID = 'swarm' as MainPanelId
-
-export { consumeSwarmWaveFocus, requestSwarmWaveFocus, type SwarmWaveFocusRequest }
 
 /** Target panel identity for `组织与智能体`. */
 const ORG_PANEL_ID = 'org-chart' as MainPanelId
@@ -157,11 +143,11 @@ function capSpecialistPermsForAdopt(
 }
 
 /** Required browser services for navigation, slots, and localized copy. */
-export const inject = ['sessions', 'uiWorkspace', 'slots', 'locale']
+export const inject = ['sessions', 'uiWorkspace', 'slots', 'locale', 'remote']
 
 /**
  * Register the Team locale dictionaries, Composer `[☍ Swarm]` toggle pill, Session Header
- * Docked Right Split-Pane Drawer, unified Org + Swarm Observatory page, `dsh:launch-org-swarm`
+ * team panel, unified Org + Swarm Observatory page, `orsus:launch-org-swarm`
  * launcher listener, breadcrumbs, and command palette entries.
  * @param ctx - Client Context carrying the injected navigation, locale, slot, and Session services.
  */
@@ -170,27 +156,21 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const sessions = ctx.sessions
 
-  const orgStore = createOrgSnapshotStore(ctx)
-  const timeline = createSwarmTimelineController(ctx)
+  const orgStore = createOrgSnapshotStore(ctx, { deferPageKinds: true })
+  const timeline = createSwarmTimelineController(ctx, { lazy: true })
   const harnessFleet = createHarnessFleetMonitor(ctx)
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const observatoryUi = createSnapshotStore<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
+  const clusterResetRef: { current?: () => void } = {}
   const spaceScopeStore = createSwarmSpaceScopeStore(ctx, () => {
-    observatoryUi.set({ activeView: 'org', activeEntryId: null, selectedRunId: null })
+    observatoryUi.set({ selectedRunId: null })
     observatoryScope.set(DEFAULT_OBSERVATORY_SCOPE)
-    swarmWaveFocusStore.set(null)
     timeline.resetForSpaceSwitch()
+    clusterResetRef.current?.()
   })
 
-  ctx.effect(() => orgStore.subscribe(() => {
-    const snap = orgStore.getSnapshot()
-    const hasActiveWaves = (snap.groups ?? []).some(group => group.activeWave !== undefined)
-      || (snap.runs?.length ?? 0) > 0
-    if (hasActiveWaves) timeline.notifyLiveWaveActivity()
-  }), 'client-ui-agent-team: incremental live timeline refresh')
   const open = createSnapshotStore(false)
-  const drawerMode = createSnapshotStore<TeamDrawerMode>('summary')
 
   const leadSessionId = (sessionId: SessionId): SessionId => {
     const address = sessions.binding(sessionId)?.session.getSnapshot().subagent?.address
@@ -233,27 +213,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     }
   }
 
-  const confirmHumanGate = async (detail: SwarmConfirmHumanGateDetail): Promise<void> => {
-    const wsStore = (ctx as { get?: (name: string) => DuckWorkspaceStoreActions | undefined }).get?.('workspaceStore')
-    if (typeof wsStore?.act !== 'function') {
-      ctx.get('layout')?.selectPanel(MESSAGES_PANEL_ID)
-      return
-    }
-    try {
-      await wsStore.act('respondCollabStep', {
-        waveId: detail.waveId,
-        stepId: detail.stepId,
-        verdict: 'confirm',
-      })
-    } catch (_unsupportedAction) {
-      // Fall back to opening the Messages surface when the host does not support `respondCollabStep`.
-      ctx.get('layout')?.selectPanel(MESSAGES_PANEL_ID)
-      return
-    }
-    await wsStore.load?.('group').catch(() => undefined)
-  }
-
-  const adoptSpecialistIntoOrg = async (detail: SwarmAdoptAgentDetail): Promise<void> => {
+  const adoptSpecialistIntoOrg = async (detail: ClusterAgentItem): Promise<void> => {
     const orgSnapshot = orgStore.getSnapshot()
     const trimmedName = detail.name.trim().slice(0, 40).trimEnd() || 'Specialist'
     const existing = orgSnapshot.people.find(
@@ -270,13 +230,10 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       openOrgPage()
       return
     }
-    const leadAgent = (detail.leadResidentId === undefined
-      ? undefined
-      : orgSnapshot.people.find(person => person.kind === 'agent' && person.id === detail.leadResidentId))
-      ?? orgSnapshot.people.find(person => person.kind === 'agent' && person.status !== 'retired')
+    const leadAgent = orgSnapshot.people.find(person => person.kind === 'agent' && person.status !== 'retired')
     const model = detail.model?.trim() || leadAgent?.model
     const perms = capSpecialistPermsForAdopt(leadAgent?.perms)
-    const prompt = detail.prompt?.trim() || detail.roleTitle?.trim() || trimmedName
+    const prompt = detail.roleTitle?.trim() || trimmedName
     const about = `[team-specialist] ${detail.roleTitle?.trim() || trimmedName}`.slice(0, 2_000)
     const rawResult = await wsStore.act('createAgent', {
       name: trimmedName,
@@ -286,6 +243,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       ...model === undefined ? {} : { model },
       perms,
     })
+    if (isRefused(rawResult)) throw new Error(refusedActionText(rawResult, t))
     await wsStore.load?.('person').catch(() => undefined)
     const resultRecord = typeof rawResult === 'object' && rawResult !== null
       ? rawResult as { readonly ok?: unknown; readonly value?: unknown }
@@ -319,7 +277,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   const createSwarmSession = async (options?: {
     readonly teamId?: string
     readonly agentIds?: readonly string[]
-  }): Promise<void> => {
+  }): Promise<SessionId> => {
     const workspaceId = resolveActiveWorkspaceId()
     const createdId = await sessions.create(
       workspaceId === undefined ? {} : { workspaceId: workspaceId as never },
@@ -341,11 +299,59 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     }
     ctx.get('layout')?.selectPanel(null)
     ctx.uiWorkspace.openSession(createdId)
+    return createdId
   }
+
+  const openPageSession = (leadId: SessionId, memberId?: SessionId): void => {
+    ctx.get('layout')?.selectPanel(null)
+    if (memberId === undefined || memberId === leadId) {
+      ctx.uiWorkspace.openSession(leadId)
+      return
+    }
+    ctx.uiWorkspace.openSession({
+      parentSessionId: leadId,
+      childSessionId: memberId,
+      mode: 'continuable',
+    })
+  }
+
+  const cluster = createClusterPageController(ctx, {
+    orgStore,
+    spaceScopeStore,
+    timeline,
+    createSwarmSession,
+    openSession: openPageSession,
+    refusedText: result => refusedActionText(result, t),
+    openOrgPage,
+    navigateSource,
+    configureAgent: openOrgAgentProfile,
+    adoptAgent: adoptSpecialistIntoOrg,
+  })
+  clusterResetRef.current = cluster.resetForSpaceSwitch
+
+  ctx.effect(() => orgStore.subscribe(() => {
+    if (cluster.store.getSnapshot().loading) return
+    const snap = orgStore.getSnapshot()
+    const hasActiveWaves = (snap.groups ?? []).some(group => group.activeWave !== undefined)
+      || (snap.runs?.length ?? 0) > 0
+    if (hasActiveWaves) timeline.notifyLiveWaveActivity()
+  }), 'client-ui-agent-team: incremental live timeline refresh')
 
   // Sync Swarm Mode preferences onto the Host work-session row before ordinary prompt admission so
   // the Lead receives Swarm instructions via its system prompt without altering the user's message.
   const syncedSwarmSessions = new Set<SessionId>()
+  // The Host keeps Swarm Mode across a reload, so the chip must show it and turning it off must reach the Host.
+  ctx.effect(() => {
+    const adoptStored = (): void => {
+      for (const row of orgStore.getSnapshot().workSessions) {
+        if (row.status === 'closed' || row.sessionId === undefined || row.swarmMode === undefined) continue
+        const sessionId = row.sessionId as SessionId
+        if (swarmModes.adopt(sessionId, row.swarmMode)) syncedSwarmSessions.add(sessionId)
+      }
+    }
+    adoptStored()
+    return orgStore.subscribe(adoptStored)
+  }, 'client-ui-agent-team: stored Swarm Mode')
   ctx.effect(() => ctx.on('conversation/before-send', async (sessionId, next) => {
     const mode = swarmModes.get(sessionId)
     const resolved = mode.enabled ? { sessionId, mode } : swarmModes.resolveForSend(sessionId)
@@ -368,7 +374,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         }).catch(() => undefined)
       }
       syncedSwarmSessions.add(sessionId)
-      drawerMode.set('workbench')
       open.set(true)
     } else if (syncedSwarmSessions.delete(sessionId) && typeof wsStore?.act === 'function') {
       await wsStore.act('setSessionSwarmMode', { sessionId, enabled: false }).catch(() => undefined)
@@ -376,7 +381,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     return next()
   }), 'client-ui-agent-team: swarm before-send sync')
 
-  // Listen for `dsh:launch-org-swarm` dispatched from `组织与智能体` (`Org.tsx` / `PersonPeek`).
+  // Listen for `orsus:launch-org-swarm` dispatched from `组织与智能体` (`Org.tsx` / `PersonPeek`).
   ctx.effect(() => {
     if (typeof window === 'undefined') return () => undefined
     const onLaunch = (event: Event): void => {
@@ -386,85 +391,51 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         void createSwarmSession({
           ...detail.teamId === undefined ? {} : { teamId: detail.teamId },
           ...detail.agentIds === undefined ? {} : { agentIds: detail.agentIds },
+        }).catch((error: unknown) => {
+          openSwarmPage()
+          cluster.showFailure(error instanceof Error ? error.message : String(error))
         })
         return
       }
-      observatoryScope.set({
+      const nextScope: SwarmObservatoryScope = {
         kind: detail.teamId !== undefined ? 'team' : 'org',
         ...detail.teamId === undefined ? {} : { teamId: detail.teamId },
         ...detail.agentIds === undefined ? {} : { agentIds: detail.agentIds },
-      })
+      }
+      observatoryScope.set(nextScope)
+      cluster.actions.setScope(nextScope)
       openSwarmPage()
     }
     window.addEventListener(LAUNCH_ORG_SWARM_EVENT, onLaunch)
     return () => { window.removeEventListener(LAUNCH_ORG_SWARM_EVENT, onLaunch) }
   }, 'client-ui-agent-team: org swarm launcher event')
 
-  // Listen for `dsh:open-swarm-wave` dispatched from Messages or other surfaces to focus a wave/group/run.
+  // Listen for `orsus:open-swarm-wave` dispatched from Messages or other surfaces to focus a wave/group/run.
   ctx.effect(() => {
     if (typeof window === 'undefined') return () => undefined
     const onOpenWave = (event: Event): void => {
       const detail = (event as CustomEvent<OpenSwarmWaveDetail | undefined>).detail
       if (detail === undefined) return
-      handledOpenSwarmWaveEvents.add(event)
-      observatoryScope.set({
+      const waveScope: SwarmObservatoryScope = {
         kind: 'org',
         ...detail.waveId === undefined ? {} : { waveId: detail.waveId },
         ...detail.groupId === undefined ? {} : { groupId: detail.groupId },
         ...detail.runId === undefined ? {} : { runId: detail.runId },
-      })
-      requestSwarmWaveFocus(detail)
+      }
+      observatoryScope.set(waveScope)
+      cluster.actions.setScope(waveScope)
+      // A team wave is one mission of the map.
+      if (detail.waveId !== undefined) cluster.actions.selectMission(`wave:${detail.waveId}`)
+      cluster.actions.setTab(detail.waveId === undefined ? 'live' : 'map')
+      const currentUi = observatoryUi.getSnapshot()
+      if (currentUi.tab !== 'detail') observatoryUi.set({ ...currentUi, tab: 'detail' })
       openSwarmPage()
     }
     window.addEventListener(OPEN_SWARM_WAVE_EVENT, onOpenWave)
     return () => {
       window.removeEventListener(OPEN_SWARM_WAVE_EVENT, onOpenWave)
-      swarmWaveFocusStore.set(null)
     }
   }, 'client-ui-agent-team: open swarm wave event')
-
-  // Listen for inline Swarm governance & cross-surface actions (`权限与配置` / `纳管并配权` / Source Badge / Human gate).
-  ctx.effect(() => {
-    if (typeof window === 'undefined') return () => undefined
-    const onConfigure = (event: Event): void => {
-      const detail = (event as CustomEvent<SwarmConfigureAgentDetail | undefined>).detail
-      if (detail === undefined || detail.residentId.length === 0) return
-      openOrgAgentProfile(detail.residentId)
-    }
-    const onAdopt = (event: Event): void => {
-      const detail = (event as CustomEvent<SwarmAdoptAgentDetail | undefined>).detail
-      if (detail === undefined) return
-      const settled = detail.claim?.()
-      void adoptSpecialistIntoOrg(detail).then(
-        () => { settled?.resolve() },
-        (reason: unknown) => { settled?.reject(reason) },
-      )
-    }
-    const onNavigateSource = (event: Event): void => {
-      const detail = (event as CustomEvent<SwarmNavigateSourceDetail | undefined>).detail
-      if (detail === undefined) return
-      navigateSource(detail.sourceKind, detail.sourceId)
-    }
-    const onConfirmHumanGate = (event: Event): void => {
-      const detail = (event as CustomEvent<SwarmConfirmHumanGateDetail | undefined>).detail
-      if (detail === undefined || detail.waveId.length === 0 || detail.stepId.length === 0) return
-      const settled = detail.claim?.()
-      void confirmHumanGate(detail).then(
-        () => { settled?.resolve() },
-        (reason: unknown) => { settled?.reject(reason) },
-      )
-    }
-    window.addEventListener(SWARM_CONFIGURE_AGENT_EVENT, onConfigure)
-    window.addEventListener(SWARM_ADOPT_AGENT_EVENT, onAdopt)
-    window.addEventListener(SWARM_NAVIGATE_SOURCE_EVENT, onNavigateSource)
-    window.addEventListener(SWARM_CONFIRM_HUMAN_GATE_EVENT, onConfirmHumanGate)
-    return () => {
-      window.removeEventListener(SWARM_CONFIGURE_AGENT_EVENT, onConfigure)
-      window.removeEventListener(SWARM_ADOPT_AGENT_EVENT, onAdopt)
-      window.removeEventListener(SWARM_NAVIGATE_SOURCE_EVENT, onNavigateSource)
-      window.removeEventListener(SWARM_CONFIRM_HUMAN_GATE_EVENT, onConfirmHumanGate)
-    }
-  }, 'client-ui-agent-team: specialist governance bridge')
 
   const composerActions: SwarmComposerChipInjected = {
     hooks: {
@@ -475,28 +446,24 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     setSwarmCrew: (sessionId, agentIds, teamId) => { swarmModes.setCrew(sessionId, agentIds, teamId) },
     toggleSwarmAgent: (sessionId, agentId) => { swarmModes.toggleAgent(sessionId, agentId) },
     openSplitPane: () => {
-      drawerMode.set('workbench')
       open.set(true)
     },
     openOrgPage,
   }
 
-  const decideApproval = async (waitingId: string, decision: 'approved' | 'denied'): Promise<void> => {
-    const wsStore = (ctx as { get?: (name: string) => DuckWorkspaceStoreActions | undefined }).get?.('workspaceStore')
-    if (typeof wsStore?.act !== 'function') return
-    if (decision === 'approved') {
-      await wsStore.act('allowRequest', { id: waitingId, scope: 'once' })
-    } else {
-      await wsStore.act('denyRequest', { id: waitingId })
-    }
-  }
-
   const actions: TeamPanelInjected = {
-    hooks: { open, drawerMode, org: orgStore },
+    hooks: { open, cluster: cluster.store },
     setOpen: (value) => { open.set(value) },
-    setDrawerMode: (mode) => { drawerMode.set(mode) },
-    openSwarmPage,
-    decideApproval,
+    clusterActions: cluster.actions,
+    openClusterPage(leadId, tab) {
+      open.set(false)
+      const scope: SwarmObservatoryScope = { kind: 'session', sessionId: leadId }
+      observatoryScope.set(scope)
+      cluster.actions.setScope(scope)
+      cluster.actions.selectMission(null)
+      cluster.actions.setTab(tab)
+      openSwarmPage()
+    },
     openTeammate(sessionId: SessionId, childSessionId: SessionId): void {
       const parentSessionId = leadSessionId(sessionId)
       if ((sessions.retainInfo(sessionId).getSnapshot().retainedBy.mainView ?? 0) === 0) return
@@ -545,12 +512,14 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     openFleet(): void {
       const current = observatoryUi.getSnapshot()
       observatoryUi.set({ ...current, activeMode: 'harnessFleet' })
+      cluster.actions.setDetailsSection('engines')
       openSwarmPage()
     },
   }
 
   const pageActions: SwarmPageInjected = {
     hooks: {
+      cluster: cluster.store,
       org: orgStore,
       scope: observatoryScope,
       ui: observatoryUi,
@@ -558,38 +527,29 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       timeline: timeline.store,
       harnessFleet: harnessFleet.store,
     },
+    clusterActions: cluster.actions,
     timelineActions,
     harnessFleetActions: readOnlyFleetActions,
     openOrgPage,
-    setScope: (next) => { observatoryScope.set(next) },
-    setActiveView: (view) => {
+    setScope: (next) => {
+      observatoryScope.set(next)
+      cluster.actions.setScope(next)
+    },
+    setTab: (tab) => {
       const current = observatoryUi.getSnapshot()
-      if (current.activeView !== view) observatoryUi.set({ ...current, activeView: view })
+      if (current.tab !== tab) observatoryUi.set({ ...current, tab })
+      cluster.actions.setTab(tab)
     },
     setActiveMode: (mode) => {
       const current = observatoryUi.getSnapshot()
       if (current.activeMode !== mode) observatoryUi.set({ ...current, activeMode: mode })
-    },
-    setActiveEntryId: (entryId) => {
-      const current = observatoryUi.getSnapshot()
-      if (current.activeEntryId !== entryId) observatoryUi.set({ ...current, activeEntryId: entryId })
+      if (mode === 'harnessFleet') cluster.actions.setDetailsSection('engines')
     },
     setSelectedRunId: (runId) => {
       const current = observatoryUi.getSnapshot()
       if (current.selectedRunId !== runId) observatoryUi.set({ ...current, selectedRunId: runId })
     },
-    openSession(leadId: SessionId, memberId?: SessionId): void {
-      ctx.get('layout')?.selectPanel(null)
-      if (memberId === undefined || memberId === leadId) {
-        ctx.uiWorkspace.openSession(leadId)
-        return
-      }
-      ctx.uiWorkspace.openSession({
-        parentSessionId: leadId,
-        childSessionId: memberId,
-        mode: 'continuable',
-      })
-    },
+    openSession: openPageSession,
   }
   Object.freeze(pageActions)
 
@@ -667,10 +627,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         title: t('trigger'),
         section: 'commands',
         keywords: ['team', 'agents', 'teammates', 'swarm'],
-        onSelect: () => {
-          drawerMode.set('workbench')
-          open.set(true)
-        },
+        onSelect: () => { open.set(true) },
       },
       {
         id: 'command:swarm-observatory',
@@ -687,6 +644,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         onSelect: () => {
           const current = observatoryUi.getSnapshot()
           observatoryUi.set({ ...current, activeMode: 'harnessFleet' })
+          cluster.actions.setDetailsSection('engines')
           openSwarmPage()
         },
       },

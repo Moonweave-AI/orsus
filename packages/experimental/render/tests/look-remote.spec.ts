@@ -34,7 +34,7 @@ let cleanup: (() => Promise<void>)[] = []
 const AGENT = { id: SessionId('agent-1') } satisfies Partial<Agent> as Agent
 const READY = {} as BrowserReady
 
-beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'dsh-look-remote-')) })
+beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'orsus-look-remote-')) })
 afterEach(async () => {
   vi.useRealTimers()
   for (const close of cleanup.reverse()) await close()
@@ -50,7 +50,7 @@ async function boot(config: Config = {}) {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
-  void new LocalAttachmentStore(ctx, { dshHome: home })
+  void new LocalAttachmentStore(ctx, { orsusHome: home })
   const service = new RenderServiceImpl(ctx, resolveSettings({ look: { settleMs: 1, ...config.look }, graceMs: config.graceMs }))
   service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }) })
   cleanup.push(async () => { await service.dispose(); await ctx.fiber.dispose() })
@@ -293,7 +293,7 @@ describe('window targets', () => {
   type Reply = 'image' | 'text' | 'error'
 
   /** Mount a computer-use provider whose `cua` tool answers every call the way `reply` says. */
-  async function withDesktop(reply: Reply = 'image', mounted = true, provider = 'dsh-computer-use-env', bound = true) {
+  async function withDesktop(reply: Reply = 'image', mounted = true, provider = 'orsus-computer-use-env', bound = true) {
     const fixture = await boot()
     const { ctx } = fixture
     const shot = await ctx.attachments.saveImage({ data: await solid(60, 30), mediaType: 'image/png', name: 'window.png' })
@@ -335,13 +335,13 @@ describe('window targets', () => {
   })
 
   it('refuses the Host desktop provider for an isolated Agent without dispatching a capture', async () => {
-    const { calls, failure } = await withDesktop('image', true, 'dsh-cua')
+    const { calls, failure } = await withDesktop('image', true, 'orsus-cua')
     expect((await failure({ target: 'window:app-7#3' }, { execution: EXECUTION })).code).toBe('LOOK_SERVICE_UNAVAILABLE')
     expect(calls).toEqual([])
   })
 
   it('refuses to dispatch an environment desktop capture with no live binding', async () => {
-    const { calls, failure } = await withDesktop('image', true, 'dsh-computer-use-env', false)
+    const { calls, failure } = await withDesktop('image', true, 'orsus-computer-use-env', false)
     expect((await failure({ target: 'window:app-7#3' }, { execution: EXECUTION })).code).toBe('LOOK_SERVICE_UNAVAILABLE')
     expect(calls).toEqual([])
   })
@@ -358,7 +358,7 @@ describe('window targets', () => {
     const { failure, ctx } = await withDesktop('image', false)
     await ctx.plugin(ComputerUseRegistry)
     expect((await failure({ target: 'window:app-7#3' }, { execution: EXECUTION })).code).toBe('LOOK_SERVICE_UNAVAILABLE')
-    ctx.computerUse.register(ComputerUseProviderName('dsh-computer-use-env'))
+    ctx.computerUse.register(ComputerUseProviderName('orsus-computer-use-env'))
     expect((await failure({ target: 'window:app-7#3' }, { execution: EXECUTION })).code).toBe('LOOK_SERVICE_UNAVAILABLE')
   })
 

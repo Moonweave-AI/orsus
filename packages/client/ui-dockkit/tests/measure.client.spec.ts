@@ -15,31 +15,23 @@ function lay(element: HTMLElement, rect: Rect): void {
   })
 }
 
-/** A pane element with the parts the measurement reads; `width` is the pane's, `fixed` the strip's controls. */
-function pane(id: string, width: number, fixed = 104): HTMLElement {
+/** A bare pane element. */
+function pane(id: string, width: number): HTMLElement {
   const element = document.createElement('section')
   element.dataset.dockkitPane = id
   lay(element, { x: 0, y: 0, width, height: 600 })
-  const strip = document.createElement('div')
-  strip.dataset.dockkitStrip = id
-  lay(strip, { x: 1, y: 1, width: width - 2, height: 36 })
-  const chips = document.createElement('div')
-  chips.dataset.dockkitStripTabs = id
-  lay(chips, { x: 1, y: 1, width: 60, height: 34 })
-  const fill = document.createElement('div')
-  fill.dataset.dockkitStripFill = ''
-  lay(fill, { x: 61, y: 1, width: Math.max(0, width - 2 - 60 - fixed), height: 34 })
-  strip.append(chips, fill)
-  element.append(strip)
   return element
 }
 
-/** A chip with the given inline box styles, appended to `strip`'s chip box. */
-function chip(host: HTMLElement, style: Partial<CSSStyleDeclaration>): HTMLElement {
+/** The surface's one strip, `fixed` px of controls beside its 60px chip box. */
+function strip(fixed = 104): HTMLElement {
   const element = document.createElement('div')
-  element.dataset.dockkitTab = 't'
-  Object.assign(element.style, style)
-  host.querySelector('[data-dockkit-strip-tabs]')?.append(element)
+  element.dataset.dockkitStrip = 'p'
+  lay(element, { x: 0, y: 0, width: fixed + 60, height: 54 })
+  const chips = document.createElement('div')
+  chips.dataset.dockkitStripTabs = 'p'
+  lay(chips, { x: 0, y: 0, width: 60, height: 34 })
+  element.append(chips)
   return element
 }
 
@@ -57,46 +49,35 @@ describe('measurePaneFits', () => {
     const root = surface()
     const bare = document.createElement('section')
     bare.dataset.dockkitPane = 'bare'
-    root.append(pane('wide', 520), bare)
+    root.append(strip(), pane('wide', 520), bare)
     expect(paneElements(root).map(([id]) => id)).toEqual(['wide', 'bare'])
     const fits = measurePaneFits(root)
     expect(fits.get(asPane('wide'))).toEqual({ row: true, column: true })
     expect(fits.get(asPane('bare'))).toEqual({ row: true, column: true })
   })
 
-  // 308px: halves of 152px inside the borders, against 104px of controls plus one chip.
-  it('reads the chip minimum from a rendered chip\'s computed style, padding included for a content box', () => {
+  it('holds every pane to the one strip above them', () => {
     const root = surface()
-    const narrow = pane('p', 308)
-    root.append(narrow)
-    // No chip rendered: the stylesheet's 100px, so 204 > 152.
-    expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(false)
-    // 44px of content plus 4px + 4px of padding is 52: 156 > 152.
-    const rendered = chip(narrow, { minWidth: '44px', paddingLeft: '4px', paddingRight: '4px', boxSizing: 'content-box' })
-    expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(false)
-    // The same declaration as a border box is the whole footprint: 148 fits.
-    rendered.style.boxSizing = 'border-box'
-    expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(true)
-    // Unstyled or zero minimum: back to the stylesheet's figure.
-    rendered.style.minWidth = '0px'
-    expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(false)
-    rendered.style.minWidth = ''
-    expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(false)
+    root.append(strip(), pane('wide', 520), pane('narrow', 308))
+    const fits = measurePaneFits(root)
+    // 104px of controls plus one 98px chip: halves of 260 fit, halves of 154 do not.
+    expect(fits.get(asPane('wide'))?.row).toBe(true)
+    expect(fits.get(asPane('narrow'))?.row).toBe(false)
   })
 
-  // 416px: halves of 204px against 204 with the stylesheet's zero divider, 202 with an 8px one.
-  it('reads the divider\'s thickness from a rendered divider, and the stylesheet\'s before one exists', () => {
+  it('leaves a shown split control and its gap out of the fixed part when blocked controls hide', () => {
     const root = surface()
-    root.append(pane('p', 416))
-    expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(true)
-    const divider = document.createElement('div')
-    divider.dataset.dockkitDivider = 's:0'
-    root.append(divider)
-    lay(divider, { x: 0, y: 0, width: 8, height: 600 })
+    const shared = strip()
+    shared.style.columnGap = '4px'
+    const control = document.createElement('button')
+    control.dataset.dockkitSplitButton = 'p'
+    shared.append(control)
+    root.append(shared, pane('p', 340))
+    lay(control, { x: 0, y: 0, width: 28, height: 28 })
     expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(false)
-    // A divider without layout yet falls back too.
-    lay(divider, { x: 0, y: 0, width: 0, height: 0 })
-    expect(measurePaneFits(root).get(asPane('p'))?.row).toBe(true)
+    expect(measurePaneFits(root, true).get(asPane('p'))?.row).toBe(true)
+    lay(control, { x: 0, y: 0, width: 0, height: 0 })
+    expect(measurePaneFits(root, true).get(asPane('p'))?.row).toBe(false)
   })
 })
 

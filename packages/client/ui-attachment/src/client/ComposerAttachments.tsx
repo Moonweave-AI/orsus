@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ComposerAttachment, ComposerAttachmentsProps, ComposerImageAttachment,
 } from '@moonweaveai/orsus-client-ui-conversation/client'
-import { IconCloseFillRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCloseFillRegular, useOverlayDocument } from '@moonweaveai/orsus-client-ui-primitives'
 import { AttachmentRail } from '../AttachmentRail.tsx'
 import type { AttachmentRailItem } from '../AttachmentRail.tsx'
 import { DropOverlay } from '../DropOverlay.tsx'
@@ -24,14 +24,15 @@ export function ComposerAttachments({
   const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
+  const overlayDocument = useOverlayDocument()
   const closePreview = useCallback(() => { setPreview(null) }, [])
   useEffect(() => {
     if (preview !== null && !attachments.some(attachment => attachment.id === preview.id)) setPreview(null)
   }, [attachments, preview])
 
   useEffect(() => {
-    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive)
-  }, [canAcceptDrop, onAddFiles])
+    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive, overlayDocument ?? document)
+  }, [canAcceptDrop, onAddFiles, overlayDocument])
 
   const railItems = useMemo<ComposerRailItem[]>(() => attachments.map(attachment => ({
     id: attachment.id,
@@ -81,14 +82,13 @@ export function ComposerAttachments({
                   >
                     <img src={attachment.previewUrl} alt={attachment.file.name || t('image.pending')} />
                   </button>
-                  <button
-                    type="button"
+                  <Button variant="secondary" size="xs"
                     className={css.remove}
                     aria-label={t('image.remove', { name: attachment.file.name })}
                     onClick={() => { onRemoveAttachment(attachment.id) }}
                   >
                     <IconCloseFillRegular size={12} />
-                  </button>
+                  </Button>
                 </div>
               )
             }}

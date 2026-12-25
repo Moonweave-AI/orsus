@@ -35,7 +35,10 @@ describe.skipIf(MODE === 'record')('web e2e: first-run Orsus credential setup', 
   const browserConsole: string[] = []
 
   beforeAll(async () => {
-    scaffold = await launchWebScaffold({ orsusMissingCredential: true, welcomeNoticePending: true })
+    scaffold = await launchWebScaffold({
+      orsusMissingCredential: true, welcomeNoticePending: true,
+      extraOverlayPath: fileURLToPath(new URL('./onboarding-orsus-config.overlay.yml', import.meta.url)),
+    })
     browser = await chromium.launch()
     // The scenario asserts the shipped Chinese copy, so the browser asks for it.
     page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: ZH_BROWSER_LOCALE })
@@ -86,7 +89,7 @@ describe.skipIf(MODE === 'record')('web e2e: first-run Orsus credential setup', 
     const initial = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(MISSING_EXPECTED, initial, MODE)
 
-    const secret = `dsh_onboarding_${randomBytes(12).toString('hex')}`
+    const secret = `orsus_onboarding_${randomBytes(12).toString('hex')}`
     await keyInput.fill(secret)
     await credentialStep.getByRole('button', { name: '保存并继续' }).click()
     await credentialStep.waitFor({ state: 'detached', timeout: 15_000 })
@@ -104,13 +107,15 @@ describe.skipIf(MODE === 'record')('web e2e: first-run Orsus credential setup', 
     // The ordinary Models surface reuses the refreshed join and exposes the
     // configured write-only placeholder without a reload.
     await openSettings(page, 'zh')
-    const settings = page.getByRole('dialog', { name: '设置' })
+    const settings = page.getByRole('region', { name: '设置', exact: true })
     await settings.waitFor({ timeout: 10_000 })
     await settings.getByRole('button', { name: '模型', exact: true }).click()
-    const orsusRow = settings.getByText('Orsus', { exact: true }).first()
+    const orsusRow = settings.getByText('Messages API', { exact: true }).first()
     await orsusRow.waitFor({ timeout: 10_000 })
     await orsusRow.locator('xpath=ancestor::li').getByRole('button', { name: '编辑' }).click()
-    const configuredInput = settings.getByLabel('API 密钥', { exact: true })
+    // The provider editor is a drawer beside the Settings page.
+    const drawer = page.getByRole('dialog', { name: /^编辑 / })
+    const configuredInput = drawer.getByLabel('API 密钥', { exact: true })
     await configuredInput.waitFor({ timeout: 10_000 })
     await expect.poll(
       () => configuredInput.getAttribute('placeholder'),
@@ -205,28 +210,30 @@ describe.skipIf(MODE === 'record')('web e2e: first-run Orsus credential setup', 
     // Opened here rather than inherited: the credential test reloads the page
     // after configuring the key, so nothing carries an open dialog across.
     await openSettings(page, 'zh')
-    const settings = page.getByRole('dialog', { name: '设置' })
+    const settings = page.getByRole('region', { name: '设置', exact: true })
     await settings.waitFor({ timeout: 10_000 })
     await settings.getByRole('button', { name: '模型', exact: true }).click()
-    const orsus = settings.getByText('Orsus', { exact: true }).first()
+    const editor = page.getByRole('dialog', { name: /^编辑 / })
+    const orsus = settings.getByText('Messages API', { exact: true }).first()
     await orsus.waitFor({ timeout: 10_000 })
     await orsus.locator('xpath=ancestor::li').getByRole('button', { name: '编辑' }).click()
-    await settings.getByText('自定义设置').click()
-    expect(await settings.getByLabel('模型 ID 1').inputValue()).toBe('deepseek-flash')
-    expect(await settings.getByLabel('显示名称 1').inputValue()).toBe('DeepSeek-V4.1-Flash')
-    expect(await settings.getByLabel('模型 ID 2').inputValue()).toBe('deepseek-v4-pro')
-    expect(await settings.getByRole('button', { name: /删除模型/ }).count()).toBe(2)
-    await settings.getByRole('button', { name: '模型选项 1' }).click()
-    expect(await settings.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(true)
-    await assertModelInputLayout(page, settings)
+    // A provider with a connection test opens with its custom settings shown.
+    await editor.getByRole('button', { name: '测试连接', exact: true }).waitFor()
+    expect(await editor.getByLabel('模型 ID 1').inputValue()).toBe('deepseek-flash')
+    expect(await editor.getByLabel('显示名称 1').inputValue()).toBe('DeepSeek-V4.1-Flash')
+    expect(await editor.getByLabel('模型 ID 2').inputValue()).toBe('deepseek-v4-pro')
+    expect(await editor.getByRole('button', { name: /删除模型/ }).count()).toBe(2)
+    await editor.getByRole('button', { name: '模型选项 1' }).click()
+    expect(await editor.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(true)
+    await assertModelInputLayout(page, editor)
     const defaultModels = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(DEFAULT_MODELS_EXPECTED, defaultModels, MODE)
-    await settings.getByLabel('显示名称 1').fill('Configured Flash')
-    await settings.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).uncheck()
-    await settings.getByRole('button', { name: '保存', exact: true }).click()
-    await settings.getByLabel('模型 ID 1').waitFor({ state: 'detached', timeout: 15_000 })
+    await editor.getByLabel('显示名称 1').fill('Configured Flash')
+    await editor.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).uncheck()
+    await editor.getByRole('button', { name: '保存', exact: true }).click()
+    await editor.getByLabel('模型 ID 1').waitFor({ state: 'detached', timeout: 15_000 })
     // The save notice settles the directory refresh before Edit clears it for the next draft.
-    await settings.getByText('已保存 Orsus (orsus-official)。', { exact: true }).waitFor({ timeout: 15_000 })
+    await settings.getByText('已保存 Messages API (orsus-official)。', { exact: true }).waitFor({ timeout: 15_000 })
     const savedDefaults = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     expect(savedDefaults).toContain('id: deepseek-flash')
     expect(savedDefaults).toContain('inputModalities:')
@@ -239,29 +246,30 @@ describe.skipIf(MODE === 'record')('web e2e: first-run Orsus credential setup', 
       name: 'DeepSeek-V4-Pro', inputModalities: ['text'],
     })
     await orsus.locator('xpath=ancestor::li').getByRole('button', { name: '编辑' }).click()
-    await settings.getByText('自定义设置').click()
+    // A provider with a connection test opens with its custom settings shown.
+    await editor.getByRole('button', { name: '测试连接', exact: true }).waitFor()
     for (let index = 0; index < 2; index++) {
-      await settings.getByRole('button', { name: /删除模型/ }).first().click()
+      await editor.getByRole('button', { name: /删除模型/ }).first().click()
     }
-    await settings.getByRole('button', { name: '添加模型', exact: true }).click()
-    const customModelId = settings.getByLabel('模型 ID 1')
+    await editor.getByRole('button', { name: '添加模型', exact: true }).click()
+    const customModelId = editor.getByLabel('模型 ID 1')
     await customModelId.fill('private-preview')
-    await settings.getByLabel('显示名称 1').fill('Private Preview')
-    await settings.getByRole('button', { name: '模型选项 1' }).click()
-    await settings.getByLabel('上下文窗口 1').fill('131072')
-    await settings.getByLabel('最大输出 token 数 1').fill('64K')
-    expect(await settings.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(false)
-    await settings.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).check()
+    await editor.getByLabel('显示名称 1').fill('Private Preview')
+    await editor.getByRole('button', { name: '模型选项 1' }).click()
+    await editor.getByLabel('上下文窗口 1').fill('131072')
+    await editor.getByLabel('最大输出 token 数 1').fill('64K')
+    expect(await editor.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(false)
+    await editor.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).check()
 
     await expect.poll(
-      () => settings.getByLabel('API 密钥', { exact: true }).getAttribute('placeholder'),
+      () => editor.getByLabel('API 密钥', { exact: true }).getAttribute('placeholder'),
       { timeout: 10_000 },
     ).toBe('留空使用已保存凭据')
     const modelEditor = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(MODELS_EXPECTED, modelEditor, MODE)
-    await settings.getByRole('button', { name: '保存', exact: true }).click()
+    await editor.getByRole('button', { name: '保存', exact: true }).click()
     await customModelId.waitFor({ state: 'detached', timeout: 15_000 })
-    await settings.getByText('已保存 Orsus (orsus-official)。', { exact: true }).waitFor({ timeout: 15_000 })
+    await settings.getByText('已保存 Messages API (orsus-official)。', { exact: true }).waitFor({ timeout: 15_000 })
 
     const document = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     expect(document).toContain('id: private-preview')
@@ -273,28 +281,34 @@ describe.skipIf(MODE === 'record')('web e2e: first-run Orsus credential setup', 
       inputModalities: ['text', 'image'],
     })
     await orsus.locator('xpath=ancestor::li').getByRole('button', { name: '编辑' }).click()
-    await settings.getByText('自定义设置').click()
-    await settings.getByRole('button', { name: '模型选项 1' }).click()
-    expect(await settings.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(true)
-    await settings.getByRole('button', { name: '取消', exact: true }).click()
+    // A provider with a connection test opens with its custom settings shown.
+    await editor.getByRole('button', { name: '测试连接', exact: true }).waitFor()
+    await editor.getByRole('button', { name: '模型选项 1' }).click()
+    expect(await editor.getByRole('group', { name: '输入类型 1' }).getByRole('checkbox', { name: '图片' }).isChecked()).toBe(true)
+    await editor.getByRole('button', { name: '取消', exact: true }).click()
 
     await page.keyboard.press('Escape')
     // A connected Workspace is what puts a live composer — and its model
     // trigger — on the page; the scaffold boots without one.
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd, 'model-fallback-e2e', false)
 
-    const modelTrigger = page.getByRole('button', { name: '请选择模型', exact: true })
+    // A Session whose default model was removed opens with the first configured one.
+    const modelTrigger = page.getByRole('button', { name: /^选择模型，当前 Private Preview/u })
     await modelTrigger.waitFor({ timeout: 10_000 })
     await modelTrigger.click()
-    expect(await page.getByText('Configured Flash', { exact: true }).count()).toBe(0)
+    await page.getByRole('menuitem', { name: /^模型/u }).click()
     await page.getByRole('menuitemradio', { name: 'Private Preview' }).waitFor({ timeout: 10_000 })
+    expect(await page.getByText('Configured Flash', { exact: true }).count()).toBe(0)
     expect(tripwire.warnings).toEqual([])
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
   it('shows an empty model list after removing the API key without replacing the saved default', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-model-catalog-empty'))
+    // The first Escape returns from the model list to the menu's root, the second closes the menu.
     await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await page.getByRole('group', { name: '模型与推理等级' }).waitFor({ state: 'hidden' })
     const selection = scaffold.ctx.agentDefaultModel.currentSelection()
     await scaffold.ctx.credentials.unset(credentialRef('ORSUS_API_KEY'))
     const seat = page.getByRole('button', { name: '请选择模型', exact: true })

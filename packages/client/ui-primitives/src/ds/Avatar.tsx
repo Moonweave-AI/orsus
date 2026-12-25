@@ -3,7 +3,10 @@ import type { CSSProperties, ReactNode } from 'react'
 import clsx from 'clsx'
 import { AgentAvatar, useAgentLook, type Activity } from '../avatar/Agent.tsx'
 import { Bot } from '../avatar/Bot.tsx'
+import { hueAngleOf } from '../avatar/hue.ts'
 import css from './Avatar.module.css'
+
+export { hueAngleOf } from '../avatar/hue.ts'
 
 /** Supported avatar sizes in px. */
 export type AvatarSize = 20 | 24 | 28 | 32 | 40 | 56 | 72
@@ -51,25 +54,19 @@ export interface AvatarProps {
 }
 
 const CJK = /[\u3400-\u9FFF\uF900-\uFAFF]/
-const OKLCH_HUES = [300, 250, 172, 25, 330, 85, 200, 280] as const
 
 /**
  * Compute deterministic initials for a human or agent display name.
- * Unified across ds and kit: first CJK character for CJK names, or up to two leading Latin letters.
  * @param name - Display name to abbreviate.
- * @returns First CJK character, up to two uppercase Latin letters, or `'?'` when blank.
+ * @returns First CJK character, the uppercase first letters of the first and last word, or `'?'` when blank.
  */
 export function initialsOf(name: string): string {
   const trimmed = name.trim()
   if (trimmed === '') return '?'
   if (CJK.test(trimmed)) return Array.from(trimmed)[0] ?? '?'
   const words = trimmed.split(/\s+/)
-  const firstWord = words[0] ?? ''
-  const lastWord = words.at(-1) ?? ''
-  const letters = words.length === 1
-    ? Array.from(firstWord).slice(0, 2)
-    : [Array.from(firstWord)[0] ?? '', Array.from(lastWord)[0] ?? '']
-  return letters.join('').toUpperCase()
+  const last = words.length === 1 ? '' : Array.from(words.at(-1) as string)[0]
+  return `${Array.from(words[0] as string)[0]}${last}`.toUpperCase()
 }
 
 /**
@@ -78,33 +75,6 @@ export function initialsOf(name: string): string {
  * @returns Unified uppercase initials.
  */
 export const initials = initialsOf
-
-/** The ten categorical hues in palette order; human avatars pick one by stable seed hash. */
-export const avatarHues = ['indigo', 'violet', 'sky', 'teal', 'emerald', 'amber', 'orange', 'rose', 'fuchsia', 'slate'] as const
-
-function hashSeed(seed: string): number {
-  let h = 0
-  for (const ch of seed) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0
-  return h
-}
-
-/**
- * Compute a deterministic palette hue index (0-9) for a seed string.
- * @param seed - Display name or immutable id to hash.
- * @returns Index into {@link avatarHues}.
- */
-export function hueOf(seed: string): number {
-  return hashSeed(seed) % avatarHues.length
-}
-
-/**
- * Compute a deterministic OKLCH hue angle in degrees for a seed string.
- * @param seed - Display name or immutable id to hash.
- * @returns OKLCH hue angle.
- */
-export function hueAngleOf(seed: string): number {
-  return OKLCH_HUES[hashSeed(seed) % OKLCH_HUES.length] as number
-}
 
 /**
  * Render an avatar for a human (circle) or agent (rounded square with state ring).
@@ -115,14 +85,13 @@ export function hueAngleOf(seed: string): number {
 export function Avatar({ kind = 'human', agentId, avatar, name, src, size = 28, status, state, stateLabel, ring, artwork, live = false, className }: AvatarProps) {
   const storedAvatar = useAgentLook(kind === 'agent' && avatar === undefined ? (agentId ?? '') : '')
   const effectiveAvatar = avatar !== undefined ? (avatar.trim() === '' ? undefined : avatar) : storedAvatar
-  const seed = agentId !== undefined && agentId.trim() !== '' ? agentId : name
-  const hue = avatarHues[hueOf(seed)] ?? 'indigo'
+  const dot = status ?? (kind === 'human' && state === 'online' ? 'online' : undefined)
   const botState = state === undefined || state === 'online' || state === 'none' ? 'idle' : state
-  const style = {
+  const style: CSSProperties & Record<`--dsw-${string}`, string | number> = {
     '--dsw-avatar': `${size}px`,
-    ...(kind === 'human' ? { '--dsw-av-bg': `var(--dsw-avatar-${hue})`, '--dsw-av-fg': `var(--dsw-avatar-${hue}-text)` } : {}),
-    ...(ring === undefined ? {} : { '--dsw-ring': ring }),
-  } as CSSProperties
+    ...(kind === 'human' ? { '--dsw-av-hue': hueAngleOf(name) } : {}),
+    ...(ring === undefined ? {} : { '--dsw-av-ring': ring }),
+  }
   return (
     <span
       className={clsx(css.avatar, kind === 'agent' ? css.agent : css.human, className)}
@@ -142,7 +111,7 @@ export function Avatar({ kind = 'human', agentId, avatar, name, src, size = 28, 
           : kind === 'agent'
             ? <span className={css.artwork} aria-hidden="true"><Bot name={name} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={botState} live={live} /></span>
             : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
-      {status !== undefined && <span className={clsx(css.status, status === 'running' && css.pulse)} data-status={status} aria-hidden="true" />}
+      {dot !== undefined && <span className={clsx(css.status, dot === 'running' && css.pulse)} data-status={dot} aria-hidden="true" />}
     </span>
   )
 }
@@ -161,6 +130,8 @@ export interface PersonAvatarProps {
   readonly size?: number | undefined
   /** Whether to show an online presence dot (default `false`). */
   readonly online?: boolean | undefined
+  /** Agents only: show the state dot while idle too (default: only with `online` or `activity`). */
+  readonly presence?: boolean | undefined
   /** Optional explicit agent activity state forwarded to {@link AgentAvatar}. */
   readonly activity?: Activity | undefined
   /** Mount the animated agent renderer when active (default `false` for dense lists). */
@@ -185,6 +156,7 @@ export function PersonAvatar({
   size = 24,
   online = false,
   activity,
+  presence = online || activity !== undefined,
   live = false,
   ring,
   stateLabel,
@@ -197,7 +169,7 @@ export function PersonAvatar({
         {...(avatar === undefined ? {} : { avatar })}
         size={size}
         live={live}
-        presence={online || activity !== undefined}
+        presence={presence}
         {...(online ? { online: true } : {})}
         {...(activity === undefined ? {} : { activity })}
       />
@@ -234,13 +206,15 @@ export interface AvatarStackPerson {
 
 /**
  * Render overlapping human and agent avatars with a "+N" overflow chip.
- * @param props - People list, max visible count, avatar size, and class name.
+ * With `presence`, agents stand beside the overlapping people with their state dot in view.
+ * @param props - People list, max visible count, avatar size, presence flag, and class name.
  * @returns Avatar stack group.
  */
-export function AvatarStack({ people, max = 4, size = 24, className }: {
+export function AvatarStack({ people, max = 4, size = 24, presence = false, className }: {
   people: readonly AvatarStackPerson[]
   max?: number | undefined
   size?: number | undefined
+  presence?: boolean | undefined
   className?: string | undefined
 }) {
   const shown = people.slice(0, max)
@@ -252,7 +226,16 @@ export function AvatarStack({ people, max = 4, size = 24, className }: {
       aria-label={people.map(p => p.name).join(', ')}
       style={{ '--dsw-avatar': `${size}px` } as CSSProperties}
     >
-      {shown.map((person, index) => (
+      {shown.map((person, index) => presence && person.kind === 'agent' ? (
+        <AgentAvatar
+          key={person.id ?? `${person.name}-${String(index)}`}
+          agentId={person.id ?? ''}
+          name={person.name}
+          avatar={person.avatar}
+          online={person.online}
+          size={size}
+        />
+      ) : (
         <Avatar
           key={person.id ?? `${person.name}-${String(index)}`}
           agentId={person.id}

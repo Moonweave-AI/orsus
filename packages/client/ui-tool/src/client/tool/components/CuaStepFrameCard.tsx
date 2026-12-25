@@ -1,8 +1,9 @@
 /** Compact Computer Use step frame card derived purely from persisted Session events and CuaResultMeta. */
 
 import { useEffect, useState, type MouseEvent } from 'react'
-import {
+import { Button,
   IconFollowsystemOutlineRegular, IconGlobeOutlineRegular, IconPlayOutlineRegular, IconRightUpOutlineRegular,
+  clockTime, Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MessageImageLoader } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
@@ -74,10 +75,7 @@ function localizedIntentLabel(intent: NonNullable<CuaStepFrameModel['intent']>, 
 function formatStepTime(timestamp: number): string {
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return ''
-  const hh = String(date.getHours()).padStart(2, '0')
-  const mm = String(date.getMinutes()).padStart(2, '0')
-  const ss = String(date.getSeconds()).padStart(2, '0')
-  return `${hh}:${mm}:${ss}`
+  return clockTime(date)
 }
 
 function dispatchWindowEvent(name: string, detail: unknown): void {
@@ -219,9 +217,13 @@ export function CuaStepFrameCard({
               }}
             />
           ) : (
-            <span className={css.previewFallback}>
-              {frameState === 'loading' ? tc('step.frameLoading') : tc('step.frameUnavailable')}
-            </span>
+            frameState === 'loading'
+              ? (
+                <span role="status" aria-label={tc('step.frameLoading')}>
+                  <Skeleton width={160} height={90} />
+                </span>
+              )
+              : <span className={css.previewFallback}>{tc('step.frameUnavailable')}</span>
           )}
         </div>
       )}
@@ -241,25 +243,19 @@ export function CuaStepFrameCard({
       )}
 
       <div className={css.actions}>
-        <button
-          type="button"
-          className={css.actionButton}
+        <Button variant="secondary" size="xs" icon={<IconRightUpOutlineRegular size={14} aria-hidden="true" />}
           data-cua-view-in-panel
           data-active={isFocused ? 'true' : 'false'}
           onClick={handleFocusInPanel}
         >
-          <IconRightUpOutlineRegular size={12} aria-hidden="true" />
           <span>{isFocused ? tc('step.viewingInPanel') : tc('step.viewInSidePanel')}</span>
-        </button>
-        <button
-          type="button"
-          className={css.secondaryButton}
+        </Button>
+        <Button variant="ghost" size="xs" icon={<IconPlayOutlineRegular size={14} aria-hidden="true" />}
           data-cua-back-to-live
           onClick={handleBackToLive}
         >
-          <IconPlayOutlineRegular size={12} aria-hidden="true" />
           <span>{tc('step.backToLive')}</span>
-        </button>
+        </Button>
       </div>
     </article>
   )

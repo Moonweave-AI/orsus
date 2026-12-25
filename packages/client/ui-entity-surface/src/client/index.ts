@@ -15,7 +15,7 @@ import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-slots'
 import { formatEntityMarkdownLink, formatEntityUri, parseEntityUri, scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
-import { EntityChip, entityIconKindOf } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityChip, entityIconKindOf, keyHint } from '@moonweaveai/orsus-client-ui-primitives'
 import { en, NS, zh } from './locales.ts'
 export type { EntitySurfaceKey } from './locales.ts'
 import { EntityChipSlot, EntityEmbedSlot, type EntitySurfaceLabels } from './EntitySlots.tsx'
@@ -83,7 +83,7 @@ export function apply(ctx: ClientContext): void {
   const getLabels = (): EntitySurfaceLabels => ({
     deleted: t('deleted'),
     missing: t('missing'),
-    clickToPeek: t('clickToPeek'),
+    clickToPeek: t('clickToPeek', { click: keyHint(t('modifierClick')) }),
     open: t('open'),
     peek: t('peek'),
   })
@@ -115,7 +115,7 @@ export function apply(ctx: ClientContext): void {
   })
 
   ctx.inject(['inputTriggers'], (scope) => {
-    const makeSource = (trigger: '[[' | '@', name: string, order: number): InputTriggerSource => ({
+    const makeSource = (trigger: '[[' | '@', name: string, order: number, offers: (kind: string) => boolean): InputTriggerSource => ({
       trigger,
       name,
       order,
@@ -124,11 +124,10 @@ export function apply(ctx: ClientContext): void {
         if (isAborted()) return []
         const items = await registry.search(req.query, 18)
         if (isAborted()) return []
-        return items.map((item) => {
+        return items.filter(item => offers(item.kind)).map((item) => {
           const uri = formatEntityUri({ kind: item.kind, id: item.id, spaceId: item.spaceId })
           return {
-            name: `${item.kind}:${item.id}`,
-            label: item.title,
+            name: item.title,
             ...(item.subtitle === undefined ? {} : { description: item.subtitle }),
             ...(item.badge === undefined ? {} : { hint: item.badge }),
             icon: toTriggerIcon(item.icon ?? item.kind),
@@ -141,22 +140,22 @@ export function apply(ctx: ClientContext): void {
         if (uri === undefined) return undefined
         const parsed = parseEntityUri(uri)
         if (parsed === undefined) return undefined
-        const label = pick.candidate.label ?? pick.candidate.name
         return {
           text: `${formatEntityMarkdownLink({
             kind: parsed.kind,
             id: parsed.id,
             spaceId: parsed.spaceId,
             anchor: parsed.anchor,
-            label,
+            label: pick.candidate.name,
           })} `,
         }
       },
     })
 
     scope.effect(function* () {
-      yield scope.inputTriggers.registerSource(makeSource('[[', t('triggerWikilink'), 1))
-      yield scope.inputTriggers.registerSource(makeSource('@', t('triggerEntities'), 25))
+      yield scope.inputTriggers.registerSource(makeSource('[[', t('triggerWikilink'), 1, () => true))
+      // The `@` menu already lists Sessions through the reference source, whose picks attach the conversation.
+      yield scope.inputTriggers.registerSource(makeSource('@', t('triggerEntities'), 25, kind => kind !== 'session'))
     }, 'entity-surface: triggers')
   })
 

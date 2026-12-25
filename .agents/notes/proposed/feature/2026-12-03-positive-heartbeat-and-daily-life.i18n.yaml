@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-positive-heartbeat-and-daily-life.md
 /agent-note-positive-heartbeat-and-daily-life:
-  en: 0947d0429000c755
-  zh: 2a808b9b1db54925
+  en: e1b86113f606dddf
+  zh: 9133e92d48fa6204
 /agent-note-positive-heartbeat-and-daily-life/problem:
   en: d17ad98088cd7e79
   zh: dc39400d17d69104

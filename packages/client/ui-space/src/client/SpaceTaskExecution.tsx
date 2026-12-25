@@ -28,15 +28,15 @@ Pick<SpaceInjected, 'actions' | 't'> & { readonly screen: SpaceScreen }) {
       {confirmation?.pending ? <p className={css.pending} role="status"><StateDot state="ongoing" />{t('confirm.working')}</p> : null}
       {confirmation === null ? null : <p className={css.description}>{t(`confirm.${confirmation.kind}`)}</p>}
       {review === undefined ? null : <>
-        <div className={css.task}><IconDeliverDocRegular size={18} /><h3>{review.title}</h3></div>
+        <div className={css.task}><IconDeliverDocRegular size={16} /><h3>{review.title}</h3></div>
         <dl className={css.facts}>
           <div><dt>{t('task.assignee')}</dt><dd className={css.identity}>
             <Avatar avatar={agent?.avatar ?? { kind: 'monogram' }} name={review.agentName}
               src={agent?.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined} />
             <span>{review.agentName}</span></dd></div>
-          {review.pageAccess !== undefined ? null : <div><dt><IconFolderOpenOutlineRegular size={15} />{t('execution.root')}</dt>
+          {review.pageAccess !== undefined ? null : <div><dt><IconFolderOpenOutlineRegular size={16} />{t('execution.root')}</dt>
             <dd>{review.executionRoot?.title ?? t('execution.rootTask')}</dd></div>}
-          <div><dt><IconNewChatOutlineRegular size={15} />{t('execution.session')}</dt>
+          <div><dt><IconNewChatOutlineRegular size={16} />{t('execution.session')}</dt>
             <dd>{t(review.sessionId === null ? 'execution.newSession' : 'execution.continueSession')}</dd></div>
         </dl>
         <section className={css.section} aria-label={t('execution.instruction')}>
@@ -49,7 +49,7 @@ Pick<SpaceInjected, 'actions' | 't'> & { readonly screen: SpaceScreen }) {
             <h4>{t(kind === 'readable' ? 'execution.agentReads' : 'execution.agentWrites')}
               <span className={css.count}>{review.pageAccess?.[kind].length}</span></h4>
             <ul className={css.inputs}>{review.pageAccess?.[kind].map(item => <li key={item.pageId}>
-              <IconDeliverDocRegular size={18} /><span>{item.title}</span></li>)}</ul>
+              <IconDeliverDocRegular size={16} /><span>{item.title}</span></li>)}</ul>
           </section>)}
         </>}
         {review.command === null ? null : <section className={css.section} aria-label={t('execution.command')}>
@@ -64,7 +64,7 @@ Pick<SpaceInjected, 'actions' | 't'> & { readonly screen: SpaceScreen }) {
               const file = revision?.fileName != null || page?.bodyKind === 'file' || page?.bodyKind === 'mount-file'
               return <li key={input.pageId}>
                 {file ? <FileTypeIcon path={revision?.fileName ?? input.title} size={20} />
-                  : page?.bodyKind === 'external' ? <IconBrowseOutlineRegular size={18} /> : <IconDeliverDocRegular size={18} />}
+                  : page?.bodyKind === 'external' ? <IconBrowseOutlineRegular size={16} /> : <IconDeliverDocRegular size={16} />}
                 <span>{input.title}</span></li>
             })}
           </ul>}

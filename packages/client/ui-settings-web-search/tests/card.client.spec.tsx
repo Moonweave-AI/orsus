@@ -55,6 +55,12 @@ describe('WebSearchCard', () => {
     expect(screen.getByLabelText(en.baseUrl)).toHaveProperty('disabled', true)
   })
 
+  it('explains itself in place of the field while the Host serves no section', () => {
+    renderWebSearch({ available: false })
+    expect(screen.getByRole('heading', { name: en.unavailableTitle })).toBeTruthy()
+    expect(screen.queryByLabelText(en.baseUrl)).toBeNull()
+  })
+
   it('offers no reset before an override', () => {
     renderWebSearch()
     expect(screen.getByLabelText(en.baseUrl)).toHaveProperty('value', '')

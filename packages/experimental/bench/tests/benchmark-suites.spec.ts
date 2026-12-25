@@ -38,7 +38,7 @@ afterEach(async () => {
 })
 
 async function datasetWith(file: string, rows: readonly object[]): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-bench-suite-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-bench-suite-'))
   created.push(directory)
   await writeFile(join(directory, file), `${rows.map(row => JSON.stringify(row)).join('\n')}\n`)
   return directory

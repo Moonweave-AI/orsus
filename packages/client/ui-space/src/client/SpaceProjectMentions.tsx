@@ -6,8 +6,22 @@ import type { RangeSelection, TextNode } from 'lexical'
 import { $createLinkNode } from '@lexical/link'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { LexicalTypeaheadMenuPlugin, MenuOption, useBasicTypeaheadTriggerMatch } from '@lexical/react/LexicalTypeaheadMenuPlugin'
-import { Menu, MenuItemButton, Input, FileTypeIcon, IconFolderOpenOutlineRegular, IconChevronLeftOutlineRegular,
-  IconChevronRightOutlineRegular, IconLinkOutlineRegular, IconRefreshOutlineRegular, IconDeliverDocRegular, IconNewChatOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { SkeletonRows,
+  Menu,
+  MenuItemButton,
+  Input,
+  FileTypeIcon,
+  IconFolderOpenOutlineRegular,
+  IconChevronLeftOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconLinkOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconDeliverDocRegular,
+  IconNewChatOutlineRegular,
+  isComposingKey,
+  Button,
+  IconButton,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import type { SpaceReferenceCandidate } from '@moonweaveai/orsus-api-space-controller/types'
 import { parseProjectLink, projectLink, projectTabKey, type ProjectDirectoryState, type ProjectEntry } from './project.ts'
@@ -166,14 +180,14 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
               {options.map((option, index) => <button key={option.key} ref={(element) => { option.setRefElement(element) }} type="button" role="option"
                 aria-selected={selectedIndex === index} className={editorCss.command} onMouseDown={(event) => { event.preventDefault() }}
                 onMouseEnter={() => { setHighlightedIndex(index) }} onClick={() => { selectOptionAndCleanUp(option) }}>
-                {option.kind === 'project' ? <IconFolderOpenOutlineRegular size={18} /> : option.kind === 'page'
-                  ? <IconDeliverDocRegular size={18} /> : <IconNewChatOutlineRegular size={18} />}
+                {option.kind === 'project' ? <IconFolderOpenOutlineRegular size={16} /> : option.kind === 'page'
+                  ? <IconDeliverDocRegular size={16} /> : <IconNewChatOutlineRegular size={16} />}
                 <span className={editorCss.commandLabel}>{option.label}
                   {option.description === undefined ? null : <small>{option.description}</small>}</span>
                 {option.kind !== 'project' || onBrowseProject === undefined ? null : <IconChevronRightOutlineRegular size={14} />}
               </button>)}
               {lookupError === null ? null : <div role="alert" className={css.notice}>{lookupError}
-                <button type="button" onClick={() => { setLookupAttempt(value => value + 1) }}>{t('editor.retry')}</button></div>}
+                <Button size="xs" variant="secondary" onClick={() => { setLookupAttempt(value => value + 1) }}>{t('editor.retry')}</Button></div>}
             </div>
           </Menu>} />
     {contentBrowsing === null || loadContentReferences === undefined ? null : <SpaceReferenceBrowser
@@ -220,7 +234,7 @@ function ProjectReferenceBrowser({ browsing, directories, onBrowse, onInsert, on
   const browser = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const cancel = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.isComposing || !browser.current?.contains(document.activeElement)) return
+      if (event.key !== 'Escape' || isComposingKey(event) || !browser.current?.contains(document.activeElement)) return
       event.preventDefault(); event.stopPropagation(); onCancel()
     }
     // Restore the editor selection before the shared menu handles Escape at document capture.
@@ -253,23 +267,22 @@ function ProjectReferenceBrowser({ browsing, directories, onBrowse, onInsert, on
   const name = path.split('/').at(-1) || browsing.label
   return <Menu portal open compact dense listClassName={css.menu} anchor={<span />} getAnchorRect={() => browsing.rect} onClose={onClose}>
     <div className={css.browser} ref={browser}>
-      <div className={css.heading}><button type="button" aria-label={t('project.mentionBack')}
-        onClick={() => { if (path === browsing.root.path) onCancel(); else { setPath(path.split('/').slice(0, -1).join('/')); setSearch(''); input.current?.focus() } }}>
-        <IconChevronLeftOutlineRegular size={15} /></button><span>{browsing.label}{path === '' ? '' : ` / ${path}`}</span></div>
+      <div className={css.heading}><IconButton size="xs" icon={IconChevronLeftOutlineRegular} label={t('project.mentionBack')}
+        onClick={() => { if (path === browsing.root.path) onCancel(); else { setPath(path.split('/').slice(0, -1).join('/')); setSearch(''); input.current?.focus() } }} /><span>{browsing.label}{path === '' ? '' : ` / ${path}`}</span></div>
       <Input ref={input} className={css.search ?? ''} autoFocus value={search} aria-label={t('project.mentionSearch')} placeholder={t('project.mentionSearch')}
         onChange={(event) => { setSearch(event.target.value) }} onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
+          if (isComposingKey(event)) return
           if (event.key === 'Escape') { event.stopPropagation(); onCancel() }
           if (event.key === 'Enter') { event.preventDefault(); const first = entries.find(entry => entry.kind !== 'other'); if (first !== undefined) choose(first) }
         }} />
       <MenuItemButton disabled={directory === undefined || directory.loading || directory.error !== null}
-        icon={<IconLinkOutlineRegular size={15} />} onSelect={() => { onInsert({ ...root, path, kind: 'directory' }, name) }}>
+        icon={<IconLinkOutlineRegular size={16} />} onSelect={() => { onInsert({ ...root, path, kind: 'directory' }, name) }}>
         {t('project.mentionSelectFolder')}
       </MenuItemButton>
       {error ? <p role="alert" className={css.notice}>{t('project.mentionChanged')}</p> : null}
-      {directory?.loading ? <p role="status" className={css.notice}>{t('project.loading')}</p> : null}
+      {directory?.loading ? <SkeletonRows rows={2} label={t('project.loading')} /> : null}
       {directory?.error == null ? null : <div className={css.notice}><p role="alert">{directory.error}</p>
-        <button type="button" onClick={() => { void onBrowse(root.mountId, path) }}><IconRefreshOutlineRegular size={14} />{t('editor.retry')}</button></div>}
+        <Button size="xs" variant="secondary" onClick={() => { void onBrowse(root.mountId, path) }}><IconRefreshOutlineRegular size={14} />{t('editor.retry')}</Button></div>}
       <div className={css.entries}>
         {entries.map(entry => <MenuItemButton key={entry.relativePath} disabled={entry.kind === 'other'}
           icon={entry.kind === 'directory' ? <IconFolderOpenOutlineRegular size={16} /> : <FileTypeIcon path={entry.name} size={16} />}

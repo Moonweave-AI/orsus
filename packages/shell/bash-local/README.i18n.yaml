@@ -6,11 +6,11 @@
   en: f70a1e0bb1e0d56d
   zh: 927e75bc75573410
 /moonweaveai-orsus-bash-local:
-  en: bf8ba28038e6e854
-  zh: 3d34ba5a46275f89
+  en: 3bc4651f738be48a
+  zh: 18d5d186dac884f4
 /moonweaveai-orsus-bash-local/summary:
-  en: 518e199306e5cc7d
-  zh: ccfb150038dc4afa
+  en: b3851b827e059b12
+  zh: 57d681990effcbc6
 /moonweaveai-orsus-bash-local/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,8 +18,8 @@
   en: 95ae7843275778ca
   zh: 43b5069075a99625
 /moonweaveai-orsus-bash-local/use-this-package/minimal-configuration:
-  en: 429d4fc3a9e7b76e
-  zh: b12fc4014697e511
+  en: d76c59fc72cdee89
+  zh: 113229f1556f4e1d
 /moonweaveai-orsus-bash-local/use-this-package/running-commands:
   en: a27f24e1c9908612
   zh: 4183e0c89aebb96c
@@ -42,20 +42,20 @@
   en: 723bbaedc34e58f3
   zh: d0239dcfdd8a53c6
 /moonweaveai-orsus-bash-local/understand-the-implementation/invariants-and-ownership:
-  en: 1a07176b905cb579
-  zh: df57ef5e40554767
+  en: a8d809e3d65f5a1c
+  zh: 4fbbf7e196c265d4
 /moonweaveai-orsus-bash-local/further-exploration:
-  en: 02adacff32fe6aaa
-  zh: 985d507298f0d113
+  en: e71c4399075c8640
+  zh: 5961820a6b5e49de
 /moonweaveai-orsus-bash-local/model-experience:
-  en: 6f1b2f8c867cac58
-  zh: 36ce16f256972e88
+  en: 8af3302c3c9fafd1
+  zh: 0c76d0df24ae0ddf
 /moonweaveai-orsus-bash-local/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: 788a4799b1d65a8b
 /moonweaveai-orsus-bash-local/known-limitations-and-deferred-work:
-  en: f1f98b9ebab7e6d2
-  zh: 803cc5e021de530f
+  en: f515f58916acbeec
+  zh: 138b92249818156f
 /moonweaveai-orsus-bash-local/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -5,7 +5,7 @@ import { inject as mountInject, registerFiles } from './mount.tsx'
 
 export type { FilesKey } from './locales.ts'
 export type { FileEntity, NoticeEntity, TabEntity } from './kinds.ts'
-export { FILES_PANEL_ID } from './mount.tsx'
+export { FILES_PANEL_ID } from '@moonweaveai/orsus-client-ui-slots'
 
 /** Services used to register the page. */
 export const inject = ['slots', 'locale']

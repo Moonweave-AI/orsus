@@ -12,7 +12,7 @@ import { setPublishedFiles, writeTypertWorkspace } from './typert-workspace.fixt
 const compiler = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
 
 function fixture(): { root: string; leaf: string } {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-referenced-projects-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-referenced-projects-'))
   onTestFinished(() => { removeFixtureSafely(root) })
   const leaf = join(root, 'leaf package')
   mkdirSync(join(leaf, 'src'), { recursive: true })
@@ -142,7 +142,7 @@ describe('internal artifact build order', () => {
 
 describe('bundle-free Host contracts', { timeout: 60_000 }, () => {
   function typertWorkspace(source?: string): { pkg: string; run: () => Promise<void>; outputs: () => string[] } {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-host-contracts-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-host-contracts-'))
     onTestFinished(() => { removeFixtureSafely(root) })
     const pkg = writeTypertWorkspace(root, source)
     const commands = recordedCommands(root)

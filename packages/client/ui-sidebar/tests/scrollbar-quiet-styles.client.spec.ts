@@ -25,10 +25,11 @@ describe('SidebarRoot.module.css quiet column', () => {
     ].sort())
   })
 
-  it('reserves space on the shared navigation scrollport even while its thumb is hidden', () => {
+  it('keeps the navigation scrollport as wide as the controls around it', () => {
     const region = /^\.body\s*\{([^{}]*)\}/m.exec(declarationText)
+    // The bar is always reserved and stands in the column inset, so the rows neither narrow nor run under it.
     expect(region?.[1]).toMatch(/scrollbar-gutter:\s*stable/)
-    const quiet = /\.root\.quietBars\s*\{([^{}]*)\}/.exec(declarationText)
-    expect(quiet?.[1]).not.toMatch(/scrollbar-gutter/)
+    expect(region?.[1]).toMatch(/margin-right:\s*calc\(0px - var\(--dsw-scrollbar-width\)\)/)
+    expect(region?.[1]).not.toMatch(/scrollbar-width\s*:/)
   })
 })

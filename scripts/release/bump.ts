@@ -3,7 +3,7 @@
  * readable from the repository rather than derived inside CI
  * ([rationale](../../.agents/notes/implemented/process/2026-08-10-npm-release-sequences.md)).
  *
- * The dsh family shares one version across its publishable members, private
+ * The orsus family shares one version across its publishable members, private
  * package manifests, and the workspace root:
  * `major`, `minor`, `patch`, or an explicit `x.y.z` (including a prerelease such
  * as `0.0.1-rc.1`). The vendored family has one version line per package, but
@@ -11,8 +11,8 @@
  * never reuses an unchanged member's existing version from a different
  * repository state.
  *
- * The version lands in the manifests, the lockfile follows, and a human creates
- * the tag after the commit merges. CI never writes to the repository.
+ * The version lands in the manifests and in {@link VERSIONED_TEXT}, the lockfile
+ * follows, and a human creates the tag after the commit merges. CI never writes to the repository.
  */
 
 import { globSync, readFileSync, writeFileSync } from 'node:fs'
@@ -32,10 +32,22 @@ const ALWAYS_PUBLISHED = ['package.json', 'README*', 'LICENSE*', 'LICENCE*'] as 
  */
 const BUILD_INPUTS = ['src/**', 'tsconfig*.json', 'tsdown.config.*', 'build.config.*'] as const
 
-/** Release types the dsh family accepts besides an explicit version. */
+/** Files other than manifests that name the orsus version; a check compares each with the manifests or the running product. */
+export const VERSIONED_TEXT = [
+  'README.md',
+  'README.zh.md',
+  'apps/web/tests/expected/messages-local-qq.expected.md',
+  'apps/web/tests/expected/messages-settings.expected.md',
+  'packages/experimental/plugin-market-bundle/market/stage2-catalog.json',
+] as const
+
+/** The recorded pair of the two READMEs in {@link VERSIONED_TEXT}. */
+const README_RECORD = 'README.i18n.yaml'
+
+/** Release types the orsus family accepts besides an explicit version. */
 const RELEASE_TYPES = ['major', 'minor', 'patch'] as const
 
-/** The workspace root manifest, which carries the dsh family's version. */
+/** The workspace root manifest, which carries the orsus family's version. */
 const ROOT_MANIFEST = 'package.json'
 
 /** One manifest the bump rewrites, and the tag its new version will carry. */
@@ -48,8 +60,8 @@ interface PlannedVersion {
   readonly tag: string | undefined
 }
 
-/** One private dsh workspace whose version follows the publishable family. */
-interface PrivateDshVersion {
+/** One private orsus workspace whose version follows the publishable family. */
+interface PrivateOrsusVersion {
   /** Repository-relative manifest path. */
   readonly manifestPath: string
   /** Package directory used in bump output. */
@@ -131,7 +143,7 @@ export function compareVersions(left: string, right: string): number {
 }
 
 /**
- * The next dsh version.
+ * The next orsus version.
  * @param current - the family's current shared version.
  * @param request - `major`, `minor`, `patch`, or an explicit version.
  * @returns The target version.
@@ -139,7 +151,7 @@ export function compareVersions(left: string, right: string): number {
 function nextSharedVersion(current: string, request: string): string {
   if (!RELEASE_TYPES.includes(request as typeof RELEASE_TYPES[number])) {
     if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(request)) {
-      throw new Error(`usage: release:dsh <major|minor|patch|x.y.z>, got ${request}`)
+      throw new Error(`usage: release:orsus <major|minor|patch|x.y.z>, got ${request}`)
     }
     return request
   }
@@ -233,6 +245,42 @@ function writeVersion(root: string, manifestPath: string, from: string, to: stri
 }
 
 /**
+ * Replace the orsus version in text, also as a badge address spells it.
+ * @param text - file content.
+ * @param from - the version the text names.
+ * @param to - the target version.
+ * @returns The content naming the target version.
+ * @throws when the text does not name `from`, so a stale file cannot stay behind.
+ */
+export function replaceVersion(text: string, from: string, to: string): string {
+  let replaced = text
+  for (const dash of ['-', '--']) {
+    const old = from.replaceAll('-', dash).replaceAll('.', '\\.')
+    replaced = replaced.replace(new RegExp(`(?<![\\d.])${old}(?!\\d)`, 'gu'), to.replaceAll('-', dash))
+  }
+  if (replaced === text) throw new Error(`cannot locate version ${from}`)
+  return replaced
+}
+
+/**
+ * Write the shared version into {@link VERSIONED_TEXT} and record the README pair again.
+ * @param root - repository root.
+ * @param from - the version the files name.
+ * @param to - the target version.
+ */
+function writeVersionedText(root: string, from: string, to: string): void {
+  for (const file of VERSIONED_TEXT) {
+    const path = join(root, file)
+    try {
+      writeFileSync(path, replaceVersion(readFileSync(path, 'utf8'), from, to))
+    } catch (cause) {
+      throw new Error(`${file}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
+    }
+  }
+  capture(process.execPath, ['--import', 'tsx/esm', 'scripts/verify-translation-pairing.ts', '--write', 'README.md'])
+}
+
+/**
  * Read the workspace root version.
  * @param root - repository root.
  * @returns The root manifest version.
@@ -245,12 +293,12 @@ function rootVersion(root: string): string {
 }
 
 /**
- * Discover private package and application manifests that share the dsh version
+ * Discover private package and application manifests that share the orsus version
  * without joining its publish set.
  * @param root - repository root.
  * @returns Private workspace manifests sorted by path.
  */
-function privateDshVersions(root: string): PrivateDshVersion[] {
+function privateOrsusVersions(root: string): PrivateOrsusVersion[] {
   return globSync(['apps/*/package.json', 'packages/*/*/package.json'], { cwd: root })
     .map(path => path.replaceAll('\\', '/'))
     .sort()
@@ -273,9 +321,9 @@ function privateDshVersions(root: string): PrivateDshVersion[] {
 }
 
 /**
- * Plan the dsh family's rewrite: one version for every publishable member,
+ * Plan the orsus family's rewrite: one version for every publishable member,
  * private package, and the root.
- * @param family - the dsh family.
+ * @param family - the orsus family.
  * @param root - repository root.
  * @param members - the family's members.
  * @param request - `major`, `minor`, `patch`, or an explicit version.
@@ -305,7 +353,7 @@ export function planShared(
     })
   }
   const publishableManifests = new Set(members.map(member => `${member.directory}/package.json`))
-  for (const entry of privateDshVersions(root)) {
+  for (const entry of privateOrsusVersions(root)) {
     if (publishableManifests.has(entry.manifestPath)) continue
     planned.push({
       manifestPath: entry.manifestPath,
@@ -370,8 +418,9 @@ function main(): void {
   let planned: PlannedVersion[]
   let sharedVersion: string | undefined
   if (family.id === 'orsus') {
-    const request = positionals[0]
-    if (request === undefined) throw new Error('usage: release:orsus <major|minor|patch|x.y.z>')
+    // `pnpm run release:orsus -- <version> --dry-run` hands every word over as a positional; an ignored one would commit.
+    const [request, ...extra] = positionals
+    if (request === undefined || extra.length > 0) throw new Error('usage: release:orsus <major|minor|patch|x.y.z> [--dry-run]')
     if (values.prerelease !== undefined) {
       throw new Error('release:orsus takes the prerelease in its version argument, as in 0.3.0-beta.1')
     }
@@ -393,6 +442,7 @@ function main(): void {
 
   const dryRun = values['dry-run']
   if (!dryRun) {
+    if (sharedVersion !== undefined) writeVersionedText(root, rootVersion(root), sharedVersion)
     for (const entry of planned) writeVersion(root, entry.manifestPath, entry.from, entry.to)
     const [pnpm, ...pnpmArgs] = pnpmCommand()
     capture(pnpm, [...pnpmArgs, 'install', '--lockfile-only'])
@@ -402,12 +452,14 @@ function main(): void {
     ?? planned.map(entry => `${entry.label.replace('vendor/', '')} ${entry.to}`).join(', ')
   console.log(`release bump: family ${family.id} -> ${summary}`)
   for (const entry of planned) console.log(`  ${entry.label}: ${entry.from} -> ${entry.to}`)
+  if (sharedVersion !== undefined) for (const path of VERSIONED_TEXT) console.log(`  ${path}`)
 
   if (dryRun) {
     console.log('release bump: dry run, nothing written')
     return
   }
-  capture('git', ['add', 'pnpm-lock.yaml', ...planned.map(entry => entry.manifestPath)])
+  const texts = sharedVersion === undefined ? [] : [...VERSIONED_TEXT, README_RECORD]
+  capture('git', ['add', 'pnpm-lock.yaml', ...texts, ...planned.map(entry => entry.manifestPath)])
   capture('git', ['commit', '-m', `release(${family.id}): ${summary}`])
   console.log('release bump: committed. After this merges to master, tag it:')
   for (const tag of [...new Set(planned.map(entry => entry.tag).filter(tag => tag !== undefined))]) {

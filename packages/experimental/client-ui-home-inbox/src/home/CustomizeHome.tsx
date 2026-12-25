@@ -36,9 +36,9 @@ export function CustomizeHome({ t, layout, onClose, onChange }: CustomizeHomePro
     <SettingsDialog title={t('customize')} description={t('customize.hint')} onClose={onClose} closeLabel={t('customize.close')} size="md"
       footer={(
         <>
-          <Button icon={<IconRotateCcw size={16} />} variant="ghost" onClick={() => { void onChange({ order: [...HOME_SECTION_IDS], hidden: [...HOME_HIDDEN_DEFAULT] }) }}>{t('customize.reset')}</Button>
+          <Button size="md" icon={<IconRotateCcw size={16} />} variant="ghost" onClick={() => { void onChange({ order: [...HOME_SECTION_IDS], hidden: [...HOME_HIDDEN_DEFAULT] }) }}>{t('customize.reset')}</Button>
           <span style={{ flex: 1 }} />
-          <Button variant="primary" onClick={onClose}>{t('customize.done')}</Button>
+          <Button size="md" variant="primary" onClick={onClose}>{t('customize.done')}</Button>
         </>
       )}>
       {order.map((id) => {

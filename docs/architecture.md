@@ -6,47 +6,47 @@ Before changing `packages/`, read this page and familiarize yourself with Cordis
 
 ## Cordis
 
-[Cordis](cordis-primer.md) plugins contribute services, typed events, and reversible effects to a shared context. Configuration can replace any plugin, including the model adapter, tool registry, Session log, and agent loop. Extend dsh by mounting plugins whose registrations unwind on unload.
+[Cordis](cordis-primer.md) plugins contribute services, typed events, and reversible effects to a shared context. Configuration can replace any plugin, including the model adapter, tool registry, Session log, and agent loop. Extend orsus by mounting plugins whose registrations unwind on unload.
 
 ## Profiles and bundles
 
-`dsh` composes a plugin tree at boot from ordered layers.
+`orsus` composes a plugin tree at boot from ordered layers.
 
 A **profile** is a named composition stored in the Harness home. It lists the bundles it stacks, holds any out-of-tree plugins it installs, and keeps the user's own `cordis.patch.yml`. `web`, `headless`, `sdk`, `sdk-minimal`, and `acp` ship as templates.
 
 A **bundle** distributes Cordis config rows and mounted code. Later layers can patch its rows.
 
-Each declares itself in its own `package.json` under a `dsh` field: `dsh.profile` lists a profile's bundles, and `dsh.bundle` points at a bundle's patch file.
+Each declares itself in its own `package.json` under an `orsus` field: `orsus.profile` lists a profile's bundles, and `orsus.bundle` points at a bundle's patch file.
 
-[`dsh-base`](../packages/bundle/base/README.md) is the shared first layer of the `web`, `headless`, `sdk`, and `acp` profiles: model adapters, tools, persistence, sandbox and approval policy, settings, credentials, telemetry. [`dsh-web-app`](../packages/bundle/web-app/README.md) adds the browser application, [`dsh-headless`](../packages/bundle/headless/README.md) adds a one-shot runner with no server, [`dsh-sdk-app`](../packages/bundle/sdk-app/README.md) adds the SDK JSON-RPC server, and [`dsh-acp-app`](../packages/bundle/acp-app/README.md) adds the automation-only ACP server. [`dsh-sdk-minimal`](../packages/bundle/sdk-minimal/README.md) is the deliberate exception: one bundle owns its complete explicit SDK tree and does not apply `dsh-base`.
+[`orsus-base`](../packages/bundle/base/README.md) is the shared first layer of the `web`, `headless`, `sdk`, and `acp` profiles: model adapters, tools, persistence, sandbox and approval policy, settings, credentials, telemetry. [`orsus-web-app`](../packages/bundle/web-app/README.md) adds the browser application and [`orsus-experimental-org-system-profile`](../packages/experimental/org-system-profile/README.md) (`WORKSPACE_BUNDLES`) adds the workspace and organization layer for every Web and Desktop start; [`orsus-headless`](../packages/bundle/headless/README.md) adds a one-shot runner with no server, [`orsus-sdk-app`](../packages/bundle/sdk-app/README.md) adds the SDK JSON-RPC server, and [`orsus-acp-app`](../packages/bundle/acp-app/README.md) adds the automation-only ACP server. [`orsus-sdk-minimal`](../packages/bundle/sdk-minimal/README.md) is the deliberate exception: one bundle owns its complete explicit SDK tree and does not apply `orsus-base`.
 
 Layers apply to an empty entry list: the profile's ordered bundles, its `cordis.patch.yml`, the home patch, then `--patch` overlays. A patch targets a row by id and replaces its whole config, or inserts new rows. A `preset` patch applies these operations inside that declaration’s `config.plugins`, with the same layer precedence.
 
-YAML controls HMR: base enables config-only `dsh-hmr`; headless, SDK and ACP disable it; `sdk-minimal` omits it. Profile patches override these defaults. HMR coordinates watching and reloads; the launcher provides profile data and readiness.
+YAML controls HMR: base enables config-only `orsus-hmr`; headless, SDK and ACP disable it; `sdk-minimal` omits it. Profile patches override these defaults. HMR coordinates watching and reloads; the launcher provides profile data and readiness.
 
 Base includes [Plugin Manager](../packages/boot/plugin-manager/README.md) for Web and agents.
 
 Inspect the configured tree before applying your own patches.
 
 ```sh
-dsh --profile web --dump-config
+orsus --profile web --dump-config
 ```
 
 Composition mechanics are in [app-boot](../packages/boot/app-boot/README.md#profiles); config fields are in the generated [config catalog](config-catalog.md).
 
 ## Application launch
 
-Supported Node applications launch through named `dsh` profiles. The shipped profiles are `web`, `headless`, `sdk`, `sdk-minimal`, and `acp`, selected with `dsh --profile <name>` or `dsh <name>`. `plugin` names the management command; a profile with that name requires `--profile plugin`. The TypeScript SDK resolves its same-version `dsh` dependency and selects `sdk`; custom plugin composition remains a profile plus ordered patch files, not another executable or inline application tree. `sdk-minimal` is a repository-owned standalone bundle behind the same launcher, not a caller-supplied Cordis tree.
+Supported Node applications launch through named `orsus` profiles. The shipped profiles are `web`, `headless`, `sdk`, `sdk-minimal`, and `acp`, selected with `orsus --profile <name>` or `orsus <name>`. `plugin` names the management command; a profile with that name requires `--profile plugin`. The TypeScript SDK resolves its same-version `orsus` dependency and selects `sdk`; custom plugin composition remains a profile plus ordered patch files, not another executable or inline application tree. `sdk-minimal` is a repository-owned standalone bundle behind the same launcher, not a caller-supplied Cordis tree.
 
-Vendored CLIs, build-only and test-only executables, direct in-process plugin mounting, and the private browser WebWorker preview are not Harness application launchers. [`verify-application-entrypoints`](../scripts/verify-application-entrypoints.ts) keeps every package bin, executable source, root demo, and the root `start:web` and `dev:web` scripts in an explicit class and rejects a Node application path that bypasses `dsh`.
+Vendored CLIs, build-only and test-only executables, direct in-process plugin mounting, and the private browser WebWorker preview are not Harness application launchers. [`verify-application-entrypoints`](../scripts/verify-application-entrypoints.ts) keeps every package bin, executable source, root demo, and the root `start:web` and `dev:web` scripts in an explicit class and rejects a Node application path that bypasses `orsus`.
 
-The experimental [watchdog monitor](../packages/experimental/watchdog-profile/README.md) is a separate process launched as `dsh --profile sdk-minimal` plus its patch; it has no bin.
+The experimental [watchdog monitor](../packages/experimental/watchdog-profile/README.md) is a separate process launched as `orsus --profile sdk-minimal` plus its patch; it has no bin.
 
-The Python SDK follows the same application architecture. Its runtime wheel packages the normal `dsh` CLI as `orsus-sdk-runtime-<platform>-<arch>`, and the client launches `dsh --profile sdk` with an explicit Harness home by default. The minimal example selects the shipped `sdk-minimal` profile. Python exposes profile selection and ordered patch files rather than a complete Cordis tree; persistent external plugins are installed through `dsh plugin`.
+The Python SDK follows the same application architecture. Its runtime wheel packages the normal `orsus` CLI as `orsus-sdk-runtime-<platform>-<arch>`, and the client launches `orsus --profile sdk` with an explicit Harness home by default. The minimal example selects the shipped `sdk-minimal` profile. Python exposes profile selection and ordered patch files rather than a complete Cordis tree; persistent external plugins are installed through `orsus plugin`.
 
 ## Desktop application
 
-The [Electron desktop application](../apps/desktop/README.md) ships its exact dsh production runtime in signed resources and owns the reserved `$ORSUS_HOME/profiles/desktop`. Shared helpers initialize profile files, reconcile bundles, and resolve installation and bundle dependencies without replacing pnpm-owned packages. Desktop and npm CLI share product data but keep packages, activation, and lockfiles separate. Desktop’s bundled CLI manages its initialized plugins.
+The [Electron desktop application](../apps/desktop/README.md) ships its exact orsus production runtime in signed resources and owns the reserved `$ORSUS_HOME/profiles/desktop`. Shared helpers initialize profile files, reconcile bundles, and resolve installation and bundle dependencies without replacing pnpm-owned packages. Desktop and npm CLI share product data but keep packages, activation, and lockfiles separate. Desktop’s bundled CLI manages its initialized plugins.
 
 Electron starts the private Desktop Host in Electron Node mode. The Host invokes the shared CLI profile runner and complete Web application. The window immediately loads packaged Web assets and waits for boot injections before activating client plugins in the same document. Web owns RPC and streams; the desktop carrier connects the local page to the authenticated Host. Node IPC carries boot injections, readiness, fatal errors, and shutdown. Desktop listens on an OS-assigned port by default; profile configuration can override it. Shell-owned UI runs plugin transactions through bundled pnpm with normal user and profile configuration.
 
@@ -123,7 +123,7 @@ Session consumers know only the current logical format. Header-only `stat` and `
 
 **Model-visible means logged.** Every model request must be reconstructable from the log. New model-visible inputs require session events. Plugins changing existing message content register [pure message projections](subsystems/session.md#plugin-owned-message-projections); detached readers supply the same definitions explicitly. Tool changes are capability-independent; [Session tool history](../packages/core/session/README.md) supplies provider declarations.
 
-**Projection seam.** `dsh-session-projection` owns `ctx.sessionProjections`: registered units fold committed events incrementally, host consumers read one typed state with `stateOf()`, and carriers batch cropped client views with `snapshot()`. A host reader either requires this service during activation or fails explicitly when the registry or required key is absent. Contributors may retain `ctx.inject(['sessionProjections'], ...)` registration without silently defaulting a missing host value. The agent loop registers shared `turnBoundary` state for its readers ([decision](../.agents/notes/implemented/architecture/2026-08-19-session-projection-mandatory-seam.md)).
+**Projection seam.** `orsus-session-projection` owns `ctx.sessionProjections`: registered units fold committed events incrementally, host consumers read one typed state with `stateOf()`, and carriers batch cropped client views with `snapshot()`. A host reader either requires this service during activation or fails explicitly when the registry or required key is absent. Contributors may retain `ctx.inject(['sessionProjections'], ...)` registration without silently defaulting a missing host value. The agent loop registers shared `turnBoundary` state for its readers ([decision](../.agents/notes/implemented/architecture/2026-08-19-session-projection-mandatory-seam.md)).
 
 [Working directories](subsystems/working-directory.md) supply user context and execution paths without changing original project identity, sandbox write roots, or existing process directories.
 
@@ -133,9 +133,9 @@ A **seam** makes a capability swappable. Design all three roles together. The **
 
 Filesystem and subprocess providers share an execution environment. Pointing them at a remote sandbox moves Bash, PTY, and LSP together without provider forks. [Subagent providers](subsystems/subagent.md) share one interface for fresh child agents and delegated turns in other products.
 
-[Experimental Agent Teams](subsystems/agent-team.md) exposes opt-in `ctx.agentTeams` coordination with durable roster and task state plus direct inbox messaging over continuable subagents.
+[Experimental Agent Teams](subsystems/agent-team.md) provides `ctx.agentTeams` coordination with durable roster and task state plus direct inbox messaging over continuable subagents; Web and Desktop mount it through `org-system-profile`, and other profiles can add `agent-team-profile` explicitly.
 
-Experimental organization plugins are opt-in. They compose durable [residents](subsystems/resident.md), [duty admission](subsystems/duty.md), [agent messaging](subsystems/agent-bus.md), [workforce lifecycle](subsystems/workforce.md), [organization records](subsystems/org.md), and [Space automations](subsystems/space-platform.md).
+Experimental organization plugins mount by default in Web and Desktop through `org-system-profile` (and stay absent from `headless`, `sdk`, `sdk-minimal`, and `acp`). They compose durable [residents](subsystems/resident.md), [duty admission](subsystems/duty.md), [agent messaging](subsystems/agent-bus.md), [workforce lifecycle](subsystems/workforce.md), [organization records](subsystems/org.md), and [Space automations](subsystems/space-platform.md).
 
 Experimental Stage 2 capability seams extend the same runtime without adding product pages or changing tool schemas. [Environments](subsystems/environments.md) bind an Agent or resident to an isolated execution world (Docker, Apple `container`, SSH, or host) over the shared [remote-helper](subsystems/ssh.md) transport and Host credential/SNI egress gateway, moving filesystem, subprocess, sandbox, terminal, LSP, PTC, [browser](subsystems/browser-use.md), [desktop](subsystems/computer-use.md), and MCP placement together. Opt-in atoms add [media](subsystems/media.md), [render and visual inspection](subsystems/render.md), [capability discovery and approval-gated installs](subsystems/capabilities.md), MCP Apps, [evidence ledgers](subsystems/evidence.md), [scholarly search](subsystems/scholar.md), [user models](subsystems/user-model.md), [heartbeat](subsystems/heartbeat.md), [intervention](subsystems/intervention.md), [channels](subsystems/channels.md), [daily-life packs](subsystems/life.md), [verifiers and evolution](subsystems/verify.md), [taint governance](subsystems/autonomy.md), and [benchmarks and declarative domain packs](subsystems/bench.md).
 
@@ -149,7 +149,7 @@ New behavior attaches to a documented extension point. Changing the loop itself 
 | Add a model-facing capability | register on `ctx.tools`; its schema joins prompt assembly |
 | Give one session a different capability set | compose an agent preset; a service row there needs an `isolate` realm |
 | Add shell execution | register a `ctx.shell` backend; the local one spawns through `ctx.subprocess` |
-| Add persistent terminal execution | register a `ctx.terminals` backend plus `dsh-tool-terminal` |
+| Add persistent terminal execution | register a `ctx.terminals` backend plus `orsus-tool-terminal` |
 | Add a human command | register on `ctx.commands`; it dispatches without a model turn |
 | Manage background jobs | register on `ctx.jobs`; `job_*` tools read or stop jobs |
 | Start a Session from an external webhook | register a trusted rule on `ctx.webhookRuntime` and mount a provider adapter |

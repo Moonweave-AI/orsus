@@ -3,6 +3,7 @@
 import { mountLocalOrganizationSpace } from './organization.ts'
 import { SpacePublicLinksController } from './public-link-controller.ts'
 import { mountSpaceSaml } from './saml-browser.ts'
+import { guardSessionCalls } from './session-guard.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Branded } from '@moonweaveai/orsus-brand'
@@ -193,6 +194,7 @@ function unauthorized(): Response {
 interface OrsusAccountHost {
   getActiveIdentity(): Promise<AccountSpaceOwnerIdentity | null>
   hasRegisteredAccounts(): Promise<boolean>
+  sessionVisibleIds?(ids: readonly string[]): Promise<ReadonlySet<string>>
 }
 
 type AccountBindingState =
@@ -215,7 +217,7 @@ function readOrsusAccount(ctx: Context): OrsusAccountHost | undefined {
  * @returns once the load-time local owner provisioning, when it applies, has finished or failed with a logged error.
  */
 export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
-  const { localOwner: owner, saml } = resolveConfig(input)
+  const { localOwner: owner, saml, publicComments } = resolveConfig(input)
   await mountSpaceSaml(ctx, saml)
   let provisioning: Promise<void> = Promise.resolve()
   let accountState: AccountBindingState = { mode: 'unrestricted' }
@@ -348,8 +350,24 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     }
   }
   ctx.provide('verifiedSpaceMember', verifiedSpaceMember)
+  guardSessionCalls(ctx, {
+    caller: ({ peer }) => {
+      if (isLocalOwnerPeer(peer, peer.ctx.root === ctx.root)) {
+        if (accountState.mode === 'account') return { kind: 'person', principalId: accountState.principalId, local: true }
+        const owner = verifiedSpaceMember(peer)
+        return owner === undefined ? { kind: 'host' } : { kind: 'host', principalId: owner.principalId }
+      }
+      const member = verifiedSpaceMember(peer)
+      return member === undefined ? { kind: 'unknown' } : { kind: 'person', principalId: member.principalId, local: false }
+    },
+    ownsSession: async (sessionId) => {
+      const account = readOrsusAccount(ctx)
+      if (account?.sessionVisibleIds === undefined) return true
+      return (await account.sessionVisibleIds([sessionId])).has(sessionId)
+    },
+  })
   ctx.plugin(SpaceMemberSearchController)
-  ctx.plugin(SpacePublicLinksController)
+  ctx.plugin(SpacePublicLinksController, publicComments)
   const bindings = new Map<string, Binding>()
   const remove = (key: string): Promise<void> => {
     const binding = bindings.get(key)

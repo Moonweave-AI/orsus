@@ -17,6 +17,7 @@ import { MemoryStorageBackend } from '../../../storage/storage-domain/tests/help
 import {
   mountAgentLoopTestDependencies, mountAgentLoopTestHarness,
 } from '../../../test-support/agent-loop-testkit/src/index.ts'
+import type {} from '../../../preset/agent-preset-registry/src/session.ts'
 import FeedController from '../src/index.ts'
 import { installFeedTools, listFeedCatalog } from '../src/model-tools.ts'
 import type { FeedSearchResult } from '../src/types.ts'
@@ -546,6 +547,33 @@ it('exposes feed_sources across all 485 catalog sources, feed_subscribe write to
   } finally {
     await ctx.fiber.dispose()
   }
+})
+
+it('hides the feed tools from an Agent for as long as it runs the minimal preset', async () => {
+  const ctx = new Context()
+  try {
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    let composed: string | undefined
+    ctx.provide('agentPresets' as never, { composedPreset: () => composed } as never)
+    installFeedTools(ctx, { search: vi.fn(), read: vi.fn(), access: async () => ({ protected: false, fence: 'public' }) })
+    const harness = await mountAgentLoopTestHarness(ctx)
+    const agent = await harness.create(SessionId('feed-preset'), { provider: 'mock', model: 'fixture' })
+    const feedTools = () => ctx.tools.schemas(agent).filter(tool => tool.name.includes('feed_')).length
+    const all = feedTools()
+    expect(all).toBeGreaterThan(0)
+    const select = (preset: string, session = agent.session): void => {
+      composed = preset
+      session.append('agent-preset/selected', { agentPreset: preset })
+    }
+    select('minimal', ctx.sessions.create(SessionId('without-agent')))
+    expect(feedTools()).toBe(all)
+    select('minimal')
+    select('minimal')
+    expect(feedTools()).toBe(0)
+    select('standard')
+    expect(feedTools()).toBe(all)
+  } finally { await ctx.fiber.dispose() }
 })
 
 it('lists feed sources through the controller catalog for the feed_sources tool', async () => {

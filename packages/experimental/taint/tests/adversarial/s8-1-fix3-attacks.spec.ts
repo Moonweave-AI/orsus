@@ -195,7 +195,7 @@ describe('Finding 1: outbound reads, plugin_manager review_update, workspace esc
   })
 
   it('refuses write/edit sandbox_permissions widening and gates out-of-workspace write/edit/str_replace_editor/working_directory', async () => {
-    const outside = await realpath(await mkdtemp(join(tmpdir(), 'dsh-taint-outside-')))
+    const outside = await realpath(await mkdtemp(join(tmpdir(), 'orsus-taint-outside-')))
     onTestFinished(() => rm(outside, { recursive: true, force: true }))
     const outsideFile = join(outside, 'authorized_keys')
     await writeFile(outsideFile, 'original')
@@ -465,7 +465,7 @@ describe('Finding 3: skill definition write gate and skill/catalog/invocation la
           watch: false,
           includeDefaultRoots: true,
           trustedProjectRoots: [cwd],
-          dshHome: join(cwd, '.isolated-dsh-home'),
+          orsusHome: join(cwd, '.isolated-orsus-home'),
           agentsHome: join(cwd, '.isolated-agents-home'),
         })
         await ctx.plugin(ToolSkill, {})
@@ -529,7 +529,7 @@ describe('Finding 3: skill definition write gate and skill/catalog/invocation la
           watch: false,
           includeDefaultRoots: true,
           trustedProjectRoots: [cwd],
-          dshHome: join(cwd, '.isolated-dsh-home'),
+          orsusHome: join(cwd, '.isolated-orsus-home'),
           agentsHome: join(cwd, '.isolated-agents-home'),
         })
         await ctx.plugin(ToolSkill, {})
@@ -564,7 +564,7 @@ describe('Finding 3: skill definition write gate and skill/catalog/invocation la
         await ctx.plugin(SkillFilesystem, {
           watch: false,
           includeDefaultRoots: true,
-          dshHome: join(cwd, '.isolated-dsh-home'),
+          orsusHome: join(cwd, '.isolated-orsus-home'),
           agentsHome: join(cwd, '.isolated-agents-home'),
         })
         await ctx.plugin(ToolSkill, {})
@@ -594,7 +594,7 @@ describe('Finding 3: skill definition write gate and skill/catalog/invocation la
 
 describe('Finding 4: shell workdir and ../ writes under trustedFileRoots, and multi-environment FileLabels', () => {
   it('taints ../ and workdir writes under trustedFileRoots so a clean read still taints the Session', async () => {
-    const repo = await realpath(await mkdtemp(join(tmpdir(), 'dsh-taint-repo-')))
+    const repo = await realpath(await mkdtemp(join(tmpdir(), 'orsus-taint-repo-')))
     onTestFinished(() => rm(repo, { recursive: true, force: true }))
     const appDir = join(repo, 'packages', 'app')
     await mkdir(appDir, { recursive: true })
@@ -641,7 +641,7 @@ describe('Finding 4: shell workdir and ../ writes under trustedFileRoots, and mu
     expect(observations(agent.session)).toContainEqual(['read', 'untrusted', 'file'])
 
     // Separate repo for workdir shell write test.
-    const repo2 = await realpath(await mkdtemp(join(tmpdir(), 'dsh-taint-repo2-')))
+    const repo2 = await realpath(await mkdtemp(join(tmpdir(), 'orsus-taint-repo2-')))
     onTestFinished(() => rm(repo2, { recursive: true, force: true }))
     const sub2 = join(repo2, 'packages', 'app')
     await mkdir(sub2, { recursive: true })
@@ -849,10 +849,10 @@ describe('Taint edge branches for complete changed-line coverage', () => {
 
     // 3. skill-invocation / skill-catalog edge variants with custom SkillProvider
     //    (bundled with/without path, directory without path, url, virtual, missing).
-    const bundledFile = join(await realpath(await mkdtemp(join(tmpdir(), 'dsh-taint-bundled-'))), 'SKILL.md')
+    const bundledFile = join(await realpath(await mkdtemp(join(tmpdir(), 'orsus-taint-bundled-'))), 'SKILL.md')
     onTestFinished(() => rm(join(bundledFile, '..'), { recursive: true, force: true }))
     await writeFile(bundledFile, 'bundled')
-    const flatDir = await realpath(await mkdtemp(join(tmpdir(), 'dsh-taint-flat-')))
+    const flatDir = await realpath(await mkdtemp(join(tmpdir(), 'orsus-taint-flat-')))
     onTestFinished(() => rm(flatDir, { recursive: true, force: true }))
     await writeFile(join(flatDir, 'flat-skill.md'), 'flat')
 

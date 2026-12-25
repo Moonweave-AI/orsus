@@ -1,5 +1,5 @@
 .block {
-  --dsl-search-radius: var(--dsw-radius-lg);
+  --dsl-search-radius: var(--dsw-radius-8);
   --dsl-search-line-height: 22px;
 
   position: relative;
@@ -29,15 +29,8 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.copyButton {
+.header .copyButton {
   flex: none;
-  background-color: transparent;
-  border: none;
-  padding: 0;
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  font: var(--dsw-font-xs-13);
 }
 
 .body {
@@ -99,9 +92,11 @@
   cursor: pointer;
   font: inherit;
   text-align: left;
+  border-radius: var(--dsw-radius-6);
 }
 
 .expand:hover {
+  background-color: var(--dsw-state-hover);
   color: var(--dsw-alias-label-secondary);
 }
 

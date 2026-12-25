@@ -20,7 +20,8 @@ export function peekId(value: string): PeekId {
 
 /** Localized names of a page's navigation group and the page itself. */
 export interface PageLabels {
-  readonly group: string
+  /** Absent for a page that stands alone, whose own name then titles the bar. */
+  readonly group?: string
   readonly panel: string
 }
 
@@ -48,7 +49,7 @@ export function registerPagePath(ctx: Context, panelId: MainPanelId, labels: () 
     const copy = labels()
     const detail = open
     return [
-      { id: `${panelId}:group`, label: copy.group },
+      ...(copy.group === undefined ? [] : [{ id: `${panelId}:group`, label: copy.group }]),
       { id: panelId, label: copy.panel, ...(detail === undefined ? {} : { select: detail.close }) },
       ...(detail === undefined ? [] : [{ id: `${panelId}:${detail.id}`, label: detail.label }]),
     ]
@@ -95,7 +96,7 @@ export function peekPaths(ctx: Context, labels: () => PageLabels, fallback: () =
   const derive = (id: PeekId, title: string | undefined): readonly Crumb[] => {
     const copy = labels()
     return [
-      { id: 'group', label: copy.group },
+      ...(copy.group === undefined ? [] : [{ id: 'group', label: copy.group }]),
       { id: 'panel', label: copy.panel },
       { id: `entity:${id}`, label: title ?? fallback() },
     ]

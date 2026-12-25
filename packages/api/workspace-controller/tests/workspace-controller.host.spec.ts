@@ -52,7 +52,7 @@ function deferred<T>(): Deferred<T> {
 }
 
 async function harness(options: { systemDocuments?: boolean } = {}) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-workspace-controller-')))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-workspace-controller-')))
   tempDirs.push(root)
   const ctx = new Context()
   roots.push(ctx)
@@ -420,6 +420,17 @@ describe('WorkspaceController follow', () => {
       type: 'archived', archivedSessionIds: [session.id],
     })
     // Unarchive rides the same complete-set increment: no new frame type.
+    await controller.unarchiveSession({ sessionId: session.id })
+    await expect(nextFrame(iterator)).resolves.toEqual({
+      type: 'archived', archivedSessionIds: [],
+    })
+    await controller.deleteSession({ sessionId: session.id })
+    await expect(nextFrame(iterator)).resolves.toEqual({
+      type: 'archived', archivedSessionIds: [session.id], deletedSessionIds: [session.id],
+    })
+    const late = controller.follow(abort.signal)[Symbol.asyncIterator]()
+    await expect(nextFrame(late)).resolves.toMatchObject({ type: 'baseline', value: { deletedSessionIds: [session.id] } })
+    await late.return?.()
     await controller.unarchiveSession({ sessionId: session.id })
     await expect(nextFrame(iterator)).resolves.toEqual({
       type: 'archived', archivedSessionIds: [],

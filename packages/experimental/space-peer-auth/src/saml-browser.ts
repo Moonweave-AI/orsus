@@ -335,7 +335,7 @@ function readSpaceId(form: URLSearchParams): SpaceId | undefined {
 }
 
 function cookieName(state: State): string {
-  return `__Host-dsh-saml-${state}`
+  return `__Host-orsus-saml-${state}`
 }
 
 function cookie(state: State, value: string, maxAge: number): string {

@@ -32,7 +32,7 @@ describe.skipIf(target?.ready !== true)(`probation spawner on a real Docker Engi
 
   beforeAll(async () => {
     const socketPath = target?.socketPath as string
-    root = await mkdtemp(join(process.env.ORSUS_ENV_SOCKET_ROOT ?? '/tmp', 'dsh-probation-e2e-'))
+    root = await mkdtemp(join(process.env.ORSUS_ENV_SOCKET_ROOT ?? '/tmp', 'orsus-probation-e2e-'))
     engine = new EngineClient({ socketPath, apiVersion: '1.41', requestTimeoutMs: 30_000 })
     ctx = new Context()
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })

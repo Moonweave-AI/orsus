@@ -3,8 +3,14 @@
 .dialog[role='dialog'] {
   display: flex;
   width: min(var(--dialog-width, 440px), calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
-  border-radius: 14px;
+  flex: none;
+  /* Under native window controls the centered card keeps their clearance on both sides. */
+  max-height: calc(100vh - max(64px, 2 * var(--dsw-frame-overlay-top, 0px)));
+  border-radius: var(--dsw-radius-dialog);
+}
+
+.dialog.asking {
+  max-width: min(440px, calc(100vw - 32px));
 }
 
 .dialog[data-static] {
@@ -17,6 +23,19 @@
   animation: none;
 }
 
+/* Dialogs of the settings, customization and organization pages: a lighter backdrop, no shadow, softer status tones and icon lines of constant width. */
+.soft {
+  --dsw-dialog-body-end: 20px;
+}
+
+.soft[role='dialog'] {
+  box-shadow: none;
+}
+
+:has(> .soft) {
+  --dsw-modal-scrim: var(--dsw-scrim-soft);
+}
+
 .card {
   flex: 1;
   position: relative;
@@ -26,12 +45,21 @@
   width: 100%;
 }
 
+/* Lets the dialog parts lay out in the card, and hides them together while the discard question is open. */
+.content {
+  display: contents;
+}
+
+.content[hidden] {
+  display: none;
+}
+
 .header {
   display: flex;
   flex: none;
   align-items: flex-start;
   gap: 12px;
-  padding: 16px 16px 12px 20px;
+  padding: 20px var(--dsw-inset-dialog) 12px;
   box-shadow: 0 1px 0 transparent;
   transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard);
 }
@@ -45,57 +73,41 @@
   flex: 1;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   padding-top: 2px;
 }
 
 .title {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--dsw-font-size-16, 16px);
-  line-height: 24px;
-  font-weight: var(--dsw-font-weight-semibold, 600);
-  letter-spacing: -0.008em;
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-semibold);
   color: var(--dsw-text-1, var(--dsw-alias-label-primary));
 }
 
 .description {
   margin: 0;
-  font-size: var(--dsw-font-size-13, 13px);
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-text-3, var(--dsw-alias-label-tertiary));
 }
 
-.close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
+button.close {
+  width: var(--dsw-control-h-sm);
+  padding: 0;
 }
 
-.close:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
 
-.close:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-}
 
 .body {
   display: flex;
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  gap: var(--dsw-space-4, 16px);
-  padding: 4px 20px 20px;
+  gap: 12px;
+  outline: none;
+  padding: 4px var(--dsw-inset-dialog) var(--dsw-dialog-body-end, 20px);
   overflow-y: auto;
   overscroll-behavior: contain;
   container: pmain / inline-size;
@@ -108,7 +120,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 20px;
+  padding: 12px var(--dsw-inset-dialog) 20px;
   box-shadow: 0 -1px 0 transparent;
   transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard);
 }
@@ -122,10 +134,11 @@
   flex: none;
   gap: 16px;
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 var(--dsw-inset-dialog) 8px;
   list-style: none;
-  font: var(--dsw-type-caption);
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-3);
 }
 
 .steps li {
@@ -135,8 +148,7 @@
 }
 
 .steps li[data-state='current'] {
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
+  color: var(--dsw-text-1);
 }
 
 .stepNumber {
@@ -145,14 +157,13 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-field);
-  font-size: 11px;
+  background: var(--dsw-state-selected);
+  font-size: var(--dsw-font-size-11);
 }
 
 .steps li[data-state='current'] .stepNumber {
-  background: var(--dsw-alias-state-business-primary);
-  color: #ffffff;
+  background: var(--dsw-accent);
+  color: var(--dsw-accent-fg);
 }
 
 .steps li[data-state='done'] .stepNumber {
@@ -162,7 +173,14 @@
 
 .tabs {
   flex: none;
-  padding: 0 20px;
+  padding: 0 var(--dsw-inset-dialog);
+}
+
+.footer > button {
+  box-sizing: border-box;
+  min-height: var(--dsw-control-h-md);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
 }
 
 .confirm .header {
@@ -170,13 +188,32 @@
 }
 
 .confirm .body {
-  padding-bottom: 8px;
+  padding-bottom: 12px;
 }
 
 .consequence {
-  font-size: 13px;
-  line-height: 20px;
+  overflow-wrap: anywhere;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-alias-label-secondary);
+}
+
+.consequence :is(ul, ol) {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 16px;
+}
+
+.consequence li::marker {
+  color: var(--dsw-text-3);
+}
+
+.question {
+  padding: 4px var(--dsw-inset-dialog) 8px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-2);
 }
 
 .drop {
@@ -184,17 +221,18 @@
   inset: 8px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, var(--dsw-bg-elevated));
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent);
+  border-radius: var(--dsw-radius-8);
+  background: color-mix(in oklch, var(--dsw-accent) 10%, var(--dsw-bg-elevated));
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--dsw-accent) 55%, transparent);
   color: var(--dsw-alias-accent-text);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   font-weight: 500;
   pointer-events: none;
 }
 
 /* Fixed-height two-column settings dialog (left nav rail + right content pane). */
 .splitDialog[role='dialog'] {
+  flex: 0 1 auto;
   width: min(820px, calc(100vw - 48px));
   height: min(580px, 82dvh);
   max-height: min(580px, 82dvh);
@@ -209,6 +247,10 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+}
+
+.splitLayout[hidden] {
+  display: none;
 }
 
 .splitRail {
@@ -311,14 +353,18 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: var(--dsw-font-size-16, 16px);
-  line-height: 24px;
-  font-weight: var(--dsw-font-weight-semibold, 600);
-  letter-spacing: -0.008em;
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-semibold);
+  letter-spacing: var(--dsw-track-section);
   color: var(--dsw-text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.splitTitle:lang(zh) {
+  letter-spacing: 0;
 }
 
 .splitHeaderExtra {
@@ -345,4 +391,29 @@
   gap: var(--dsw-space-2);
   padding: var(--dsw-space-3) var(--dsw-space-6);
   border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+
+.splitHeader, .splitBody, .splitFooter { padding-inline: var(--dsw-inset-dialog); }
+
+/* Narrow windows stack the rail above the pane; the rail's tabs name the pane, so its title is dropped. */
+@media (max-width: 725px) {
+  .splitDialog[role='dialog'] {
+    --dsw-control-h-sm: var(--dsw-control-h-touch);
+    --dsw-control-h-md: var(--dsw-control-h-touch);
+    --dsw-control-h-lg: var(--dsw-control-h-touch);
+    width: calc(100vw - 48px);
+    height: min(740px, calc(100dvh - max(24px, 2 * var(--dsw-frame-overlay-top, 0px))));
+    max-height: none;
+  }
+
+  .splitLayout { position: relative; flex-direction: column; }
+  .splitRail { width: 100%; padding: 12px; gap: 10px; overflow: visible; border-right: 0; }
+  .splitIdentity { margin-inline-end: 32px; }
+  .splitNav { flex-direction: row; flex-wrap: wrap; }
+  .splitTab { flex: 1 1 auto; width: auto; min-height: 30px; justify-content: center; white-space: nowrap; }
+  .splitLayout .splitHeader { min-height: 0; padding: 0; border: 0; }
+  .splitTitle { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .splitHeader > button { position: absolute; top: 14px; right: 10px; }
+  .splitBody, .splitFooter { padding-inline: 14px; }
+  .splitBody { padding-block-start: 8px; }
 }

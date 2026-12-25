@@ -7,7 +7,7 @@ import type {
 import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session/types'
 import { WeakMapWithValues } from '@moonweaveai/orsus-util-values'
 import {
-  createSnapshotStore, type ObservableSnapshot, type SnapshotStore,
+  createSnapshotStore, requestNextFrame, type ObservableSnapshot, type SnapshotStore,
 } from '@moonweaveai/orsus-client-store'
 import type {
   ConversationPublication, ConversationViewSnapshotMap,
@@ -58,7 +58,7 @@ class BoundConversation implements ConversationBinding {
   private readonly viewStore: ConversationViewSnapshotStore
   private readonly targetSources = new Map<string, ObservableSnapshot<unknown>>()
   private revision = -1
-  private frame: number | undefined
+  private cancelPending: (() => void) | undefined
   private disposeFeed: () => void = () => {}
 
   constructor(
@@ -142,12 +142,12 @@ class BoundConversation implements ConversationBinding {
   private publish(publication: ConversationPublication): void {
     if (publication === 'none') return
     if (publication === 'animation-frame' && typeof requestAnimationFrame === 'function') {
-      if (this.frame !== undefined) return
+      if (this.cancelPending !== undefined) return
       // Cross three paint opportunities before publishing high-frequency stream updates.
-      this.frame = requestAnimationFrame(() => {
-        this.frame = requestAnimationFrame(() => {
-          this.frame = requestAnimationFrame(() => {
-            this.frame = undefined
+      this.cancelPending = requestNextFrame(() => {
+        this.cancelPending = requestNextFrame(() => {
+          this.cancelPending = requestNextFrame(() => {
+            this.cancelPending = undefined
             this.flush()
           })
         })
@@ -159,10 +159,8 @@ class BoundConversation implements ConversationBinding {
   }
 
   private cancelFrame(): void {
-    if (this.frame !== undefined && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(this.frame)
-    }
-    this.frame = undefined
+    this.cancelPending?.()
+    this.cancelPending = undefined
   }
 
   private flush(): void {

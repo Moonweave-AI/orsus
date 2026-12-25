@@ -36,6 +36,8 @@ Mount the service alongside `workingDirectory`, `fs`, `subprocess`, `sandbox`, a
 
 The default checkout directory is `<current checkout root>/.agents/worktrees/<name>`. The returned `repositoryRoot` is the top-level directory of the caller’s current checkout; when it is a linked checkout, the pool is nested inside it. Omitted names use `worktree-` plus a UUID. The service writes a `.gitignore` containing `*` and a trailing newline only when its allocation creates the pool; existing files and ignore rules are preserved. Relative `directory`, generated `namePrefix`, executable choices, and process limits are configurable in the [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-worktree).
 
+`sessionState`, `openForSession`, `leaveSession`, and `removeForSession` give one Session a worktree for a new or existing branch, with the pool below the project folder, and `sessionDirectory` reads where it works; the bindings are stored in `.sessions.json` in the pool. Git validates branch names. Removal never forces: it refuses uncommitted changes, commits held only by a detached HEAD, and a worktree another Session uses, asks for confirmation for unpushed commits and ignored files, and keeps the branch.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -82,7 +84,7 @@ This package contributes no prompt text. Its consumers own the appended tool res
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Retained artifacts** — leaving a worktree keeps its branch and files. Setup failures can also retain partial artifacts; removal, pruning, and branch deletion belong to the user or another consumer.
+- **Retained artifacts** — leaving a worktree keeps its branch and files. Setup failures can also retain partial artifacts; pruning and branch deletion belong to the user. Git refuses to remove a worktree that contains initialized submodules.
 - **Local revisions only** — creation does not fetch commits or missing partial-clone objects, initialize submodules, install dependencies, or copy uncommitted files. On Git that meets the execution requirements, missing local objects cause creation to fail.
 - **Filtered representations** — creation also disables hooks named in configuration. Checkout skips configured filters to avoid executing repository-configured programs or triggering implicit downloads. Git LFS pointers and encrypted blobs stay in their stored representation; hydration or decryption is a separate user-controlled operation.
 - **Execution requirements** — the subprocess provider must offer Git and Node in the same execution world as the filesystem provider. Git must honor `GIT_NO_LAZY_FETCH`, which Git 2.45 and the 2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, and 2.44.1 maintenance releases do; older releases ignore it and proceed instead of failing, so creation can fetch missing partial-clone objects from a promisor remote. The `git --no-lazy-fetch` option would reject these releases, but it exists only in Git 2.45 and later and also rejects the patched maintenance releases. The existing sandbox must permit all checkout and shared Git metadata writes.

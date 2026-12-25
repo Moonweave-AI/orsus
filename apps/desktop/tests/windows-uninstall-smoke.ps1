@@ -80,7 +80,7 @@ try {
         }
         Wait-Exit
         $retained = $mode -in @('upgrade', 'replaced')
-        # A ORSUS_HOME inside the Electron directory protects that directory (and its scope) but not the other roots.
+        # An ORSUS_HOME inside the Electron directory protects that directory (and its scope) but not the other roots.
         $userDataRetained = $retained -or $mode -eq 'home-inside'
         if ([IO.File]::ReadAllText((Join-Path $externalPath 'keep.txt')) -ne 'outside data root') { throw 'Cleanup followed a junction into a project' }
         if (-not (Test-Path (Join-Path $homePath 'session.txt'))) { throw "Harness home retention failed: $mode" }

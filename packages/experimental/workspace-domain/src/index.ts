@@ -36,6 +36,8 @@ export * from './schema-kit.ts'
 export * from './mutex.ts'
 export * from './receipts.ts'
 export * from './backlinks.ts'
+export * from './ref-resolution.ts'
+export * from './cursor-page.ts'
 export * from './batch.ts'
 export * from './controller.ts'
 export { WorkspaceDomain, FULL_AUTONOMY_LEVEL, WORKSPACE_ACTION_SECTION, WORKSPACE_INVERSE_OPERATION } from './service.ts'
@@ -124,6 +126,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       }).get?.('sandboxPolicy')
       return sandboxPolicy?.resolve?.({ session }).mode === 'danger-full-access'
     },
+    turnPrompter: (sessionId, spaceId) => {
+      const session = ctx.get('sessions')?.get(sessionId as SessionId)
+      if (session === undefined || ctx.get('autonomy')?.promptedByOwner(session) !== true) return undefined
+      const account = ctx.spaceRegistry.getAccountScope()
+      if (account.mode === 'account') return account.principalId
+      if (account.mode === 'signed-out') return undefined
+      const [owner, ...others] = ctx.spaceRegistry.listMembers(spaceId)
+        .filter(member => member.status === 'active' && member.role === 'owner')
+      return others.length === 0 ? owner?.principalId : undefined
+    },
     publish: (change) => { ctx.emit('workspace/changed', change) },
     subscribe: listener => ctx.on('workspace/changed', listener),
     now: () => systemClock.now().getTime(),
@@ -148,6 +160,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield ctx.provide('executionEnvelope', envelope)
     yield ctx.spaceRegistry.registerUndoOperation(WORKSPACE_INVERSE_OPERATION, service.undoHandler())
     yield ctx.spaceRegistry.registerUndoOperation(WORKSPACE_BATCH_INVERSE_OPERATION, service.batchUndoHandler())
+    yield ctx.spaceRegistry.registerActivityQuoteRule(service.quoteRule())
+    yield ctx.humanInbox.registerApproverPolicy((item, principal) => service.mayDecide(item, principal))
     yield ctx.humanInbox.onChange((change) => { service.observeInbox(change) })
     yield registerLabels(service, domain)
     yield registerForbidden(service)

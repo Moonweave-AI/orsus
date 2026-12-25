@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-24-session-inspector.md
 /agent-note-session-inspector-data-ownership-and-navigation:
-  en: bf781f92c7d025d3
-  zh: bff723de610cadfb
+  en: fa0757090a5f2192
+  zh: 0a3ab6f14875a88b
 /agent-note-session-inspector-data-ownership-and-navigation/problem:
   en: 701a51da8516dda5
   zh: 5c816c6d0123e332
 /agent-note-session-inspector-data-ownership-and-navigation/decision:
-  en: 3cce35b9d81d0639
-  zh: cffb09878c9a50b4
+  en: 016c0453507af118
+  zh: 03b02c1dff26355a
 /agent-note-session-inspector-data-ownership-and-navigation/runtime-diagnostics:
-  en: 3a31de3a4ec96a1d
-  zh: d231917978c34ef6
+  en: 08672f44fe554260
+  zh: 0fcc2867b881e5f6
 /agent-note-session-inspector-data-ownership-and-navigation/alternatives-considered:
   en: 64658e4c356224cb
   zh: ceabef316dca2457
 /agent-note-session-inspector-data-ownership-and-navigation/consequences:
-  en: a19bcffa41bcbf4d
-  zh: e6eb665efc5e838b
+  en: 8e1edb85cf4742de
+  zh: baddb13c7b1e8010
 /agent-note-session-inspector-data-ownership-and-navigation/testing:
   en: ff09aac1983cef78
   zh: c3b5669826b5777b

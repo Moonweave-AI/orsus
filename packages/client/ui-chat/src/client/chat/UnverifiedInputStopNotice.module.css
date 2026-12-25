@@ -9,12 +9,11 @@
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
-  border-radius: var(--dsw-radius-lg);
-  border: 1px solid var(--dsw-alias-state-warn-border, var(--dsw-alias-border-l2));
-  background: var(--dsw-alias-state-warn-bg, var(--dsw-alias-surface-container-low));
-  color: var(--dsw-text-1);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
 }
 
 .lead {
@@ -31,7 +30,7 @@
   justify-content: center;
   flex: none;
   margin-top: 1px;
-  color: var(--dsw-alias-state-warn-fg, var(--dsw-text-1));
+  color: var(--dsw-warn-fg);
 }
 
 .copy {
@@ -43,18 +42,18 @@
 
 .title {
   font-weight: 500;
-  color: var(--dsw-text-1);
+  color: var(--dsw-warn-fg);
 }
 
 .body {
-  color: var(--dsw-text-2);
+  color: var(--dsw-warn-fg);
   overflow-wrap: anywhere;
 }
 
 .detail {
-  color: var(--dsw-text-3);
+  color: var(--dsw-warn-fg);
   font-family: var(--dsw-font-family-code);
-  font-size: 11px;
+  font-size: var(--dsw-font-size-11);
   overflow-wrap: anywhere;
 }
 
@@ -64,67 +63,4 @@
   flex-wrap: wrap;
   gap: 6px;
   flex: none;
-}
-
-.actionButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
-  background: var(--dsw-alias-surface-l1, transparent);
-  color: var(--dsw-text-1);
-  font: inherit;
-  font-size: var(--dsw-font-size-12);
-  font-weight: 500;
-  line-height: 16px;
-  cursor: pointer;
-  transition: background-color 120ms ease;
-}
-
-.secondaryButton {
-  composes: actionButton;
-  background: transparent;
-  color: var(--dsw-text-2);
-  font-weight: 400;
-}
-
-.dismissButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border-radius: var(--dsw-radius-md);
-  border: none;
-  background: transparent;
-  color: var(--dsw-text-3);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-@media (hover: hover) {
-  .actionButton:hover,
-  .secondaryButton:hover,
-  .dismissButton:hover {
-    background: var(--dsw-state-hover);
-    color: var(--dsw-text-1);
-  }
-}
-
-.actionButton:focus-visible,
-.secondaryButton:focus-visible,
-.dismissButton:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 1px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .actionButton,
-  .secondaryButton,
-  .dismissButton {
-    transition: none;
-  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-web-app",
-  "description": "The dsh browser-surface bundle: the web patch layer over dsh-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line)",
+  "description": "The orsus browser-surface bundle: the web patch layer over orsus-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line)",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
@@ -114,6 +114,7 @@
     "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar-browser": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar-documentpreview": "workspace:*",
+    "@moonweaveai/orsus-client-ui-sidebar-files": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar-right": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar-terminal": "workspace:*",
     "@moonweaveai/orsus-client-ui-skill": "workspace:*",

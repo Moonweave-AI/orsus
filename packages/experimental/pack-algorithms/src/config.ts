@@ -44,24 +44,26 @@ export interface Config {
 export type ConfigInput = Partial<Config>
 
 const commandSchema = (...argv: string[]): z<string[]> => z.array(z.string().min(1)).min(1).default(argv)
+const integerFrom = (least: number, value: number): z<number> => z.number().step(1).min(least).default(value)
+const spreadRatio = (value: number): z<number> => z.number().min(0.0001).max(1).default(value)
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
   perfCommand: commandSchema('perf', 'stat', '-x,', '-e', 'instructions'),
   cgroupMemoryPeakPath: z.string().default('/sys/fs/cgroup/memory.peak'),
   timeCommand: commandSchema('/usr/bin/time', '-v'),
-  defaultRepetitions: z.number().step(1).min(2).default(3),
-  instructionToleranceRatio: z.number().min(0.0001).max(1).default(0.02),
-  rssToleranceRatio: z.number().min(0.0001).max(1).default(0.05),
+  defaultRepetitions: integerFrom(2, 3),
+  instructionToleranceRatio: spreadRatio(0.02),
+  rssToleranceRatio: spreadRatio(0.05),
   instructionWeight: z.number().min(0.0001).default(1),
   rssWeight: z.number().min(0).default(0.25),
   wallClockWeight: z.number().min(0).default(0),
-  defaultTimeoutMs: z.number().step(1).min(1).default(120_000),
-  defaultOracleSeed: z.number().step(1).min(0).default(20261205),
-  defaultOracleCases: z.number().step(1).min(1).default(500),
-  defaultPlotWidth: z.number().step(1).min(120).default(720),
-  defaultPlotHeight: z.number().step(1).min(120).default(420),
-  maxSolverInputBytes: z.number().step(1).min(1024).default(4_194_304),
+  defaultTimeoutMs: integerFrom(1, 120_000),
+  defaultOracleSeed: integerFrom(0, 20261205),
+  defaultOracleCases: integerFrom(1, 500),
+  defaultPlotWidth: integerFrom(120, 720),
+  defaultPlotHeight: integerFrom(120, 420),
+  maxSolverInputBytes: integerFrom(1024, 4_194_304),
 })
 
 /** Resolved, immutable plugin settings produced once at load. */

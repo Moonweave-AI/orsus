@@ -101,13 +101,13 @@ let service: RenderServiceImpl
 function setup(script: Parameters<typeof createEnvironment>[0]): void {
   fixture = createEnvironment(script)
   const ctx: Context = fixture.ctx
-  void new LocalAttachmentStore(ctx, { dshHome: home })
+  void new LocalAttachmentStore(ctx, { orsusHome: home })
   service = new RenderServiceImpl(ctx, resolveSettings({}))
   service.registerWorld({ world: () => Promise.resolve({ fs: fixture.fs, subprocess: fixture.processes, workspace: WORKSPACE }) })
 }
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'dsh-render-kinds-'))
+  home = await mkdtemp(join(tmpdir(), 'orsus-render-kinds-'))
 })
 
 afterEach(async () => {

@@ -12,6 +12,10 @@ export const webWorkerOutput: Rollup.OutputOptions = {
       ? 'assets/feed-prelude/[name]-[hash].js'
       : 'preview/[name]-[hash].js'
   },
+  // The preview worker's SQLite build stays beside it, outside the published package.
+  assetFileNames: asset => asset.names.some(name => name.endsWith('.wasm'))
+    ? 'preview/[name]-[hash][extname]'
+    : 'assets/[name]-[hash][extname]',
 }
 
 /**
@@ -21,7 +25,7 @@ export const webWorkerOutput: Rollup.OutputOptions = {
  */
 export function preludeAssets(packageManifest: URL): Plugin {
   return {
-    name: 'dsh-prelude-assets',
+    name: 'orsus-prelude-assets',
     async buildStart() {
       const frontend = createRequire(packageManifest)
       const signals = frontend.resolve('@prelude.so/js-sdk/signals')

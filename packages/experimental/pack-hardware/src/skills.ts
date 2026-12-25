@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/orsus-skill'
+import { bundledSkillFromText, type SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackHardwareError } from './errors.ts'
 import { HARDWARE_SKILL_NAMES, type HardwareSkillName } from './templates.ts'
 
@@ -21,21 +21,11 @@ export function loadBundledSkill(file: URL): SkillRegistration {
   } catch (error: unknown) {
     throw new PackHardwareError(`Bundled hardware skill file cannot be read: ${file.href}`, 'PACK_HARDWARE_CONFIG', { cause: error })
   }
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/u.exec(text)
-  const frontMatter = match?.[1] ?? ''
-  const field = (key: string): string | undefined => new RegExp(`^${key}:\\s*(.+)$`, 'mu').exec(frontMatter)?.[1]?.trim()
-  const name = field('name')
-  const description = field('description')
-  if (match === null || name === undefined || description === undefined) {
+  const skill = bundledSkillFromText(text)
+  if (skill === undefined) {
     throw new PackHardwareError(`Bundled hardware skill file lacks required front matter (name, description): ${file.href}`, 'PACK_HARDWARE_CONFIG')
   }
-  return {
-    name,
-    description,
-    content: (match[2] ?? '').trim(),
-    source: 'bundled',
-    invocation: { modelInvocable: true, userInvocable: true },
-  }
+  return skill
 }
 
 /**

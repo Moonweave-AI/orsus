@@ -94,11 +94,23 @@ describe('reanchorComments', () => {
     expect(domain.get('comment', id, human(owner))).toMatchObject({ detached: true })
   })
 
-  it('keeps the nearest occurrence and leaves an empty quote in place', () => {
+  it('finds a quote again in the blocks around its own after a block was added above', () => {
+    const anchor = { block: 'b1', from: 4, to: 7, quote: '90%' }
+    const row = { id: 'c', anchor, detached: false }
+    expect(resolveAnchors([row], [{ id: 'b0', text: 'Goal' }, { id: 'b1', text: 'New' }, { id: 'b2', text: 'The 90%' }]))
+      .toEqual([{ id: 'c', anchor: { ...anchor, block: 'b2' }, detached: false }])
+    expect(resolveAnchors([{ ...row, anchor: { ...anchor, block: 'gone' } }], [{ id: 'b0', text: '90%' }]))
+      .toEqual([{ id: 'c', anchor: { block: 'b0', from: 0, to: 3, quote: '90%' }, detached: false }])
+  })
+
+  it('keeps the nearest occurrence, leaves an empty selection in place and detaches a range without its quote', () => {
     const anchor = { block: 'b', from: 10, to: 11, quote: 'a' }
     expect(resolveAnchors([{ id: 'c', anchor, detached: false }], [{ id: 'b', text: 'a....a.......a' }]))
       .toEqual([{ id: 'c', anchor: { ...anchor, from: 13, to: 14 }, detached: false }])
     expect(resolveAnchors([{ id: 'c', anchor: { ...anchor, quote: '' }, detached: false }], [{ id: 'b', text: 'abc' }])).toEqual([])
+    const unquoted = { block: 'b', from: 0, to: 2, quote: '' }
+    expect(resolveAnchors([{ id: 'c', anchor: unquoted, detached: false }], [{ id: 'b', text: 'abc' }]))
+      .toEqual([{ id: 'c', anchor: unquoted, detached: true }])
   })
 })
 

@@ -71,7 +71,7 @@
         "properties": {
           "description": {
             "type": "string",
-            "description": "Clear, concise description of what this command does in active voice, 5-10 words (shown in the UI). Examples: \"ls\" \u2192 \"List files in current directory\"; \"git status\" \u2192 \"Show working tree status\"; \"npm install\" \u2192 \"Install package dependencies\"."
+            "description": "Clear, concise description of what this command does in active voice, 5-10 words (shown in the UI). Examples: \"ls\" → \"List files in current directory\"; \"git status\" → \"Show working tree status\"; \"npm install\" → \"Install package dependencies\"."
           },
           "command": {
             "type": "string",
@@ -99,7 +99,7 @@
           },
           "justification": {
             "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user\u2019s current request."
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [
@@ -1360,7 +1360,7 @@
           },
           "maxChars": {
             "type": "integer",
-            "description": "Graph only: complete JSON result character budget, 1024\u201350000; default 12000. limit bounds nodes plus edges per page."
+            "description": "Graph only: complete JSON result character budget, 1024–50000; default 12000. limit bounds nodes plus edges per page."
           },
           "filters": {
             "type": "object",
@@ -2933,7 +2933,7 @@
           },
           "justification": {
             "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user\u2019s current request."
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [
@@ -2945,7 +2945,7 @@
     },
     {
       "name": "exit_plan_mode",
-      "description": "Use only in plan mode. Present your plan for the user's review and, on approval, leave plan mode. The user may approve (carry out the plan from your next step) or keep planning \u2014 their feedback comes back in the tool result; revise and present again.",
+      "description": "Use only in plan mode. Present your plan for the user's review and, on approval, leave plan mode. The user may approve (carry out the plan from your next step) or keep planning — their feedback comes back in the tool result; revise and present again.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -3059,7 +3059,7 @@
     },
     {
       "name": "feed_search",
-      "description": "Search feeds freely across all 485 catalog sources, subscribed snapshots, live adapters, and public discovery (Hacker News, GitHub, arXiv, web). The source parameter is optional\u2014pass just query to search everywhere, or pass any source name/ID to search collected and live results for that source.",
+      "description": "Search feeds freely across all 485 catalog sources, subscribed snapshots, live adapters, and public discovery (Hacker News, GitHub, arXiv, web). The source parameter is optional—pass just query to search everywhere, or pass any source name/ID to search collected and live results for that source.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -3426,7 +3426,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum combined records, 1\u2013100."
+            "description": "Maximum combined records, 1–100."
           },
           "maxBytes": {
             "type": "integer",
@@ -4644,7 +4644,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum combined records, 1\u2013100."
+            "description": "Maximum combined records, 1–100."
           },
           "maxBytes": {
             "type": "integer",
@@ -4681,7 +4681,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum combined records, 1\u2013100."
+            "description": "Maximum combined records, 1–100."
           },
           "maxBytes": {
             "type": "integer",
@@ -4722,7 +4722,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum combined records, 1\u2013100."
+            "description": "Maximum combined records, 1–100."
           },
           "maxBytes": {
             "type": "integer",
@@ -4815,7 +4815,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum combined records, 1\u2013100."
+            "description": "Maximum combined records, 1–100."
           },
           "maxBytes": {
             "type": "integer",
@@ -4856,7 +4856,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum combined records, 1\u2013100."
+            "description": "Maximum combined records, 1–100."
           },
           "maxBytes": {
             "type": "integer",
@@ -4946,7 +4946,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum combined records, 1\u2013100."
+            "description": "Maximum combined records, 1–100."
           },
           "maxBytes": {
             "type": "integer",
@@ -5391,7 +5391,7 @@
     },
     {
       "name": "subagent",
-      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work \u2014 research, a scoped implementation, an analysis \u2014 so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -5416,7 +5416,7 @@
     },
     {
       "name": "subagent_fork",
-      "description": "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context \u2014 a follow-up analysis, a review, a continuation \u2014 without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "description": "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context — a follow-up analysis, a review, a continuation — without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -5454,7 +5454,7 @@
               "properties": {
                 "content": {
                   "type": "string",
-                  "description": "What the task is \u2014 a short imperative line."
+                  "description": "What the task is — a short imperative line."
                 },
                 "status": {
                   "type": "string",
@@ -5547,7 +5547,7 @@
         "properties": {
           "queries": {
             "type": "array",
-            "description": "1\u20134 search queries; their results are merged.",
+            "description": "1–4 search queries; their results are merged.",
             "items": {
               "type": "string"
             }
@@ -5560,7 +5560,7 @@
     },
     {
       "name": "workflow",
-      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces \u2014 an audit over many files, a migration, multi-angle research, adversarial verification of findings \u2014 where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` \u2014 run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` \u2014 run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` \u2014 run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` \u2014 start a progress phase; `log(message)` \u2014 narrate progress; `args` \u2014 the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
+      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` — run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` — start a progress phase; `log(message)` — narrate progress; `args` — the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -5673,7 +5673,7 @@
           },
           "justification": {
             "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user\u2019s current request."
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [

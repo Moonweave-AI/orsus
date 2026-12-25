@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/environment-network-subnets/guide.md
+/:
+  en: cf1ed7731994955f
+  zh: 11392f53721fa081
+/agent-computer-networks-use-their-own-subnet-range:
+  en: cdb8a6034ffd0416
+  zh: 2c6bae4ed145ef5d
+/agent-computer-networks-use-their-own-subnet-range/change:
+  en: c946b9b22a408d4d
+  zh: b8f93279850caccf
+/agent-computer-networks-use-their-own-subnet-range/migration:
+  en: 4b656c6a49c202d4
+  zh: 459877430f08346b

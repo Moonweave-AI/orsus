@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Compose this service with [`fs-remote-helper`](../fs-remote-helper/README.md), [`subprocess-remote-helper`](../subprocess-remote-helper/README.md) and [`sandbox-remote-helper`](../sandbox-remote-helper/README.md) in a custom `dsh` profile. The host runs the Harness, model transport and Session storage; the remote machine supplies the files and processes. Headless profiles support this arrangement.
+Compose this service with [`fs-remote-helper`](../fs-remote-helper/README.md), [`subprocess-remote-helper`](../subprocess-remote-helper/README.md) and [`sandbox-remote-helper`](../sandbox-remote-helper/README.md) in a custom `orsus` profile. The host runs the Harness, model transport and Session storage; the remote machine supplies the files and processes. Headless profiles support this arrangement.
 
 ### Deployment prerequisites
 
@@ -45,7 +45,7 @@ Install an [SSH helper executable archive](../ssh-helper-runtime/README.md), or 
 | `maxPending` | `128` | Ordinary outstanding requests; heartbeat and bounded cleanup requests have reserved capacity |
 | `leaseMs` | `30000` | Helper heartbeat lease, from 3000 to 600000 ms |
 
-Pass the verified `ctx.ssh.ptcLaunch` as the `launch` configuration of [`NodePtcRuntime`](../../ptc-runtime/ptc-runtime-node/README.md). Executable deployments include their worker. Script deployments require both bootstrap fields for PTC; filesystem and Bash use may omit them. The getter refuses an unconfigured script bootstrap. The client rejects mismatched protocol versions, runtime kinds and helper digests before readiness.
+Pass the verified `ctx.ssh.ptcLaunch` as the `launch` configuration of [`NodePtcRuntime`](../../ptc-runtime/ptc-runtime-node/README.md). Executable deployments include their worker. Script deployments require both bootstrap fields for PTC; filesystem and Bash use may omit them. The getter refuses an unconfigured script bootstrap. `bootstrapRemoteHelper` fills both fields when the caller supplies `ptcBootstrap`: it uploads the worker source beside the helper in `~/.cache/orsus`, and the handshake verifies its digest. The client rejects mismatched protocol versions, runtime kinds and helper digests before readiness.
 
 -----
 
@@ -93,7 +93,7 @@ This provider contributes no request-prefix content. Its consumers own model-vis
 <a id="known-limitations-and-deferred-work"></a>
 
 - In-flight irreversible operations are never auto-replayed across reconnects; callers must reconcile unknown outcomes explicitly.
-- Helper bootstrap targets POSIX (`linux`/`darwin`) remote hosts only.
+- Helper bootstrap targets POSIX (`linux`/`darwin`) remote hosts only. A host with neither Node nor an installed helper gets a fallback that serves file operations only; commands, terminals, and PTC fail there.
 - Web workspace UI paths still assume host filesystem access; use headless or a custom composition whose consumers honor provider paths.
 - TLS stream keys do not protect against remote OS process-memory inspection or debugging. File-effect policy retains the selected sandbox backend’s limits.
 

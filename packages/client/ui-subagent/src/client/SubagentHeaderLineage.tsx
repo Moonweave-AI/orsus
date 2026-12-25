@@ -7,7 +7,8 @@ import {
 import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
-  IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
+  Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, SkeletonRows,
+  StateDot, Tooltip, IconChevronsUpDownOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { NS } from './locales.ts'
@@ -164,32 +165,9 @@ function formatExactDuration(ms: number, t: TranslateNS<typeof NS>): string {
     })
 }
 
-function SubagentSwitcherIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 20 20"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M5.99951 12.7L8.95546 14.9478C9.40011 15.2859 9.62244 15.455 9.87526 15.488C9.95774 15.4988 10.0413 15.4988 10.1238 15.488C10.3766 15.455 10.5989 15.2859 11.0436 14.9478L13.9995 12.7"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      />
-      <path
-        d="M13.9995 7.7417L11.0436 5.49387C10.5989 5.15574 10.3766 4.98668 10.1238 4.95362C10.0413 4.94283 9.95775 4.94283 9.87527 4.95362C9.62245 4.98668 9.40012 5.15574 8.95547 5.49387L5.99952 7.7417"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      />
-    </svg>
-  )
-}
-
 /** Render catalog loading without inventing child membership. */
 function CatalogLoadingRows({ t }: { t: TranslateNS<typeof NS> }) {
-  return <div className={css.notice}>{t('loading.label')}</div>
+  return <SkeletonRows rows={2} label={t('loading.label')} />
 }
 
 /** A child becomes a known leaf only after its own authoritative catalog loads empty. */
@@ -222,14 +200,12 @@ function CatalogRows({
       {catalog.state === 'error' && (
         <div className={css.error}>
           <span>{catalog.error?.message ?? t('load.error')}</span>
-          <button
-            type="button"
+          <Button variant="ghost" size="xs" icon={<IconRefreshOutlineRegular size={14} />}
             className={css.refresh}
             onClick={() => { refreshProjection(parentSessionId) }}
           >
-            <IconRefreshOutlineRegular size={14} />
             {t('retry')}
-          </button>
+          </Button>
         </div>
       )}
       {catalog.entries.map((entry) => {
@@ -355,8 +331,7 @@ function CatalogRows({
                 )}
                 {!isCurrent && !external && (
                   <Tooltip label={t('open.sidebar')} side="bottom" align="end">
-                    <button
-                      type="button"
+                    <Button variant="ghost" size="xs"
                       className={css.sidebarButton}
                       aria-label={t('open.sidebar.aria', { label })}
                       onClick={(event) => {
@@ -368,7 +343,7 @@ function CatalogRows({
                       onKeyDown={(event) => { event.stopPropagation() }}
                     >
                       <IconChevronRightOutlineRegular />
-                    </button>
+                    </Button>
                   </Tooltip>
                 )}
               </div>
@@ -587,8 +562,18 @@ function CatalogDropdown({
         changeOpen(false)
       }
     }
+    // A hover-opened menu leaves focus where it was, so Escape reaches the document and not the menu.
+    const closeOnEscape = (event: globalThis.KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      changeOpen(false)
+    }
     document.addEventListener('pointerdown', closeOutside)
-    return () => { document.removeEventListener('pointerdown', closeOutside) }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
   }, [open])
 
   useEffect(() => {
@@ -664,10 +649,11 @@ function CatalogDropdown({
       onKeyDown={navigate}
       onMouseLeave={scheduleHoverClose}
     >
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
         ref={triggerRef}
         onMouseEnter={scheduleHoverOpen}
-        type="button"
         className={variant === 'switcher'
           ? `${css.switcherTrigger} ${ancestorSwitcher ? css.ancestorSwitcherTrigger : ''}`
           : css.trigger}
@@ -711,9 +697,9 @@ function CatalogDropdown({
             </>
           )}
         {variant === 'switcher'
-          ? <SubagentSwitcherIcon />
+          ? <IconChevronsUpDownOutlineRegular size={16} />
           : <IconChevronDownOutlineRegular className={open ? css.triggerOpen : undefined} />}
-      </button>
+      </Button>
       {open && createPortal((
         <div
           ref={menuRef}

@@ -3,14 +3,16 @@ import type { ReactNode } from 'react'
 import type { PendingSubmission } from '@moonweaveai/orsus-api-session-controller/client'
 import type { PropsRenderFactories } from '@moonweaveai/orsus-client-ui-slots'
 import type { UserTextFacts } from '@moonweaveai/orsus-client-ui-conversation/client'
-import { JsonBlock, StateDot, TextShimmer } from '@moonweaveai/orsus-client-ui-primitives'
+import { JsonBlock, TextShimmer } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'
-import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
+import type { ModelRetryNode, UserMessageNode } from '../contract/snapshot.ts'
 import { CompactionItem } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
+import { failureMessage } from './failure-message.ts'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { EditTurn } from './EditTurn.tsx'
 import css from './MessageItem.module.css'
 
 const EMPTY_TEXT_FACTS: Readonly<Partial<UserTextFacts>> = {}
@@ -46,18 +48,6 @@ function retrySeconds(milliseconds: number): number {
 interface RetryCountdown {
   deadline: number
   seconds: number
-}
-
-function failureMessage(
-  message: string,
-  code: unknown,
-  t: ChatViewSlotProps['t'],
-): string {
-  if (code === 'ACCOUNT_SIGNED_OUT') return t('message.failure.accountSignedOut')
-  if (code === 'INTERRUPTED') return t('message.failure.interrupted')
-  if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
-  if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
-  return code === 'AUTH' ? t('message.failure.auth') : message
 }
 
 function ModelRetryItem({ node, active, t }: {
@@ -125,38 +115,6 @@ function ModelRetryItem({ node, active, t }: {
         </div>
       </div>
     </details>
-  )
-}
-
-/** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, t }: {
-  node: TurnErrorNode
-  t: ChatViewSlotProps['t']
-}) {
-  return (
-    <div className={css.turnErrorRow} role="status">
-      <StateDot state="error" className={css.turnErrorDot} />
-      <div className={css.turnErrorCopy}>
-        <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
-        <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
-      </div>
-      {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
-    </div>
-  )
-}
-
-/** Persistent, turn-positioned notice for a turn ended at the output-token cap. */
-function TurnMaxTokensItem({ t }: {
-  t: ChatViewSlotProps['t']
-}) {
-  return (
-    <div className={css.turnErrorRow} role="status">
-      <StateDot state="warning" className={css.turnErrorDot} />
-      <div className={css.turnErrorCopy}>
-        <span className={css.maxTokensTitle}>{t('message.maxTokens')}</span>
-        <span className={css.turnErrorMessage}>{t('message.maxTokens.hint')}</span>
-      </div>
-    </div>
   )
 }
 
@@ -296,9 +254,28 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
 
 /** User and admitted-steering keyed Chat renderer. */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, t,
+  node, renderFactorySlot, loadImage, forkAt, editMessage, archived = false, useAccess, t,
 }: ChatNodeViewProps<'user' | 'steering'>) {
   const data = node.data
+  const forkAllowed = useAccess('session/fork')
+  // A steering message lands inside a running Turn and is not a place to branch from.
+  const branch = data.kind === 'user' && forkAllowed && !archived ? () => { forkAt(data.seq) } : undefined
+  const promptAllowed = useAccess('session/prompt')
+  const [editing, setEditing] = useState(false)
+  // Resending sends text only, so a message with files, references or other blocks is not editable.
+  const sentText = data.content.flatMap(block => block.type === 'text' ? [block.text] : [])
+  const editable = branch !== undefined && promptAllowed && editMessage !== undefined
+    && sentText.length === data.content.length && data.referenceLabels === undefined
+  if (editing && editable) {
+    return (
+      <EditTurn
+        text={sentText.join('')}
+        onCancel={() => { setEditing(false) }}
+        onResend={value => editMessage(data.seq, value)}
+        t={t}
+      />
+    )
+  }
   return (
     <UserStyleBubble
       content={data.content}
@@ -312,6 +289,8 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
           text={text}
           time={data.time}
           clock="start"
+          onBranch={branch}
+          onEdit={editable ? () => { setEditing(true) } : undefined}
           className={css.actions}
           t={t}
         />
@@ -323,6 +302,8 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
 /** Injected-context keyed Chat renderer. */
 export const ContextMessageNodeView = memo(function ContextMessageNodeView({ node, t }: ChatNodeViewProps<'context'>) {
   const data = node.data
+  // A counted memory recall is shown once, as the Turn's recall chip.
+  if (data.recalledMemories !== undefined) return null
   return (
     <ContextInjectionRow
       content={data.content}
@@ -343,16 +324,6 @@ export const CompactionNodeView = memo(function CompactionNodeView({ node, t }: 
 export const RetryNodeView = memo(function RetryNodeView({ node, t }: ChatNodeViewProps<'model-retry'>) {
   const data = node.data
   return <ModelRetryItem node={data.current} active={data.current.retryState === 'scheduled'} t={t} />
-})
-
-/** Terminal turn-error keyed Chat renderer. */
-export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t }: ChatNodeViewProps<'turn-error'>) {
-  return <TurnErrorItem node={node.data} t={t} />
-})
-
-/** Max-tokens turn-end notice keyed Chat renderer. */
-export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView({ t }: ChatNodeViewProps<'turn-max-tokens'>) {
-  return <TurnMaxTokensItem t={t} />
 })
 
 /** Explicit unknown-surface keyed Chat renderer. */

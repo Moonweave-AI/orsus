@@ -1,9 +1,9 @@
 # Ledger
 
-- row "USER, Images ×1 · Files ×1 · Read the attached file with the read tool, reply with exactly the single word it contains, and stop.":
-  - cell "Turn 1 {{clock}} USER":
+- row "User, Images ×1 · Files ×1 · Read the attached file with the read tool, reply with exactly the single word it contains, and stop.":
+  - cell "Turn 1 {{clock}} User":
     - time: {{clock}}
-    - text: USER
+    - text: User
   - cell "Images ×1 · Files ×1 · Read the attached file with the read tool, reply with exactly the single word it contains, and stop."
 
 # Summary attachments

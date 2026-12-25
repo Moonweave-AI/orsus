@@ -2,16 +2,18 @@
 /* oxlint-disable @stylistic/max-len -- Single-expression ledger calls and entity projections stay on one line for readability. */
 /**
  * The `file` kind: files and folders of a Space's mounted directory with identities that survive rename and move, a
- * restorable DSH trash, and the file actions. The directory on disk is the owner of the bytes; the `file` table owns identity,
+ * restorable Orsus trash, and the file actions. The directory on disk is the owner of the bytes; the `file` table owns identity,
  * trash state, and the agent that wrote last.
  * @module @moonweaveai/orsus-experimental-workspace-knowledge/files
  */
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { link, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
-import { lstatSync, readFileSync } from 'node:fs'
+import { isUtf8 } from 'node:buffer'
+import { chmod, link, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
+import { mayStopSession } from '@moonweaveai/orsus-space'
 import {
   EntityId, WorkspaceActionInvalid,
   type ActionDefinition, type Binding, type EntityFilter, type EntityPage, type EntityPatch,
@@ -19,8 +21,10 @@ import {
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { DOC_KIND, fileReferencesOf, isDoc } from './docs.ts'
-import type { KnowledgePorts } from './ports.ts'
+import { EARLIER_TRASH_DIRECTORY, type KnowledgePorts } from './ports.ts'
+import { textOfWrite, type AgentWrites } from './agent-writes.ts'
 import { FILE_KINDS, type FileRecord, type NoticeRow, type TabRecord } from './schema.ts'
+import { pageById } from './paging.ts'
 
 /** Kind name of the file entity. */
 export const FILE_KIND = 'file'
@@ -28,6 +32,8 @@ export const FILE_KIND = 'file'
 export const TAB_KIND = 'tab'
 /** Kind name of the notice entity. */
 export const NOTICE_KIND = 'notice'
+/** Kind name of a member's own file access, one entry per viewer of a Space. */
+export const FILE_ACCESS_KIND = 'file_access'
 
 type FileKind = (typeof FILE_KINDS)[number]
 
@@ -49,8 +55,14 @@ const canonicalNameKey = (name: string): string => name.normalize('NFC').toLower
 
 async function writeFileAtomic(path: string, body: string): Promise<void> {
   const tmpPath = join(dirname(path), `.tmp-${process.pid}-${randomUUID()}`)
+  let mode: number | undefined
+  try { mode = (await stat(path)).mode } catch (error) {
+    if (errorCode(error) !== 'ENOENT') throw error
+  }
   try {
     await writeFile(tmpPath, body)
+    // The replacement keeps who may read, write, and run the file it replaces.
+    if (mode !== undefined) await chmod(tmpPath, mode & 0o7777)
     await rename(tmpPath, path)
   } catch (error) {
     await rm(tmpPath, { force: true })
@@ -91,6 +103,8 @@ export interface FilesRegistration {
   readonly dispose: () => void
   /** Reconcile a Space's mounted directory on disk (or drop stale rows when detached) and announce any patches. */
   readonly syncSpace: (spaceId: string) => Promise<void>
+  /** Announce a new revision of the tracked files at these paths below the Space directory. */
+  readonly touch: (spaceId: string, paths: readonly string[]) => Promise<void>
 }
 
 /**
@@ -108,9 +122,10 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
  * Register the file kinds and actions and return a handle that also triggers serialized background disk reconciliation.
  * @param workspace - the domain to register with.
  * @param ports - Host services.
+ * @param writes - agent writes shown on the file entities and stopped by `stopFileWriter`.
  * @returns disposer and background `syncSpace` helper.
  */
-export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePorts): FilesRegistration {
+export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePorts, writes?: AgentWrites): FilesRegistration {
   const queue = new Queue()
   let disposed = false
   const isDisposed = (): boolean => disposed
@@ -141,12 +156,17 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     }
     return out
   }
+  /** Folder of one trash slot; files trashed by an earlier release stay under {@link EARLIER_TRASH_DIRECTORY}. */
+  const trashSlot = (root: string, slot: string): string => {
+    const earlier = join(root, EARLIER_TRASH_DIRECTORY, slot)
+    return existsSync(earlier) ? earlier : join(root, ports.limits.trashDirectory, slot)
+  }
   /** Absolute location of a row: its place in the directory, or, for the root of a trashed subtree, its place under the trash slot. */
   const locate = (root: string, row: FileRecord): string => {
     const names = chain(row)
     if (row.trashed === undefined) return join(root, ...names.map(item => item.name))
     const start = names.findIndex(item => item.id === row.trashed!.with)
-    return join(root, ports.limits.trashDirectory, files().get(row.trashed.with)!.trashed!.slot!, ...names.slice(start).map(item => item.name))
+    return join(trashSlot(root, files().get(row.trashed.with)!.trashed!.slot!), ...names.slice(start).map(item => item.name))
   }
   const subtree = (spaceId: string, rootId: string): FileRecord[] => {
     const rows = rowsOf(spaceId)
@@ -161,7 +181,8 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   }
   const assertName = (name: string): void => {
     if (name.trim() === '' || name === '.' || name === '..' || ILLEGAL_NAME.test(name)
-      || Buffer.byteLength(name, 'utf8') > MAX_NAME_BYTES || name === '.git' || name === ports.limits.trashDirectory) {
+      || Buffer.byteLength(name, 'utf8') > MAX_NAME_BYTES || name === '.git' || name === ports.limits.trashDirectory
+      || name === EARLIER_TRASH_DIRECTORY) {
       throw invalid('file.bad-name')
     }
   }
@@ -171,15 +192,25 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     if (row.kind !== 'folder' || row.spaceId !== spaceId) throw invalid('file.not-a-folder')
   }
   const bodyBytes = (body: string): number => Buffer.byteLength(body, 'utf8')
-  const entity = (row: FileRecord, root: string | undefined, withBody: boolean): WorkspaceEntity => {
+  /** Whether this person may stop the turn writing a file, by the rule of the Session's own stop action. */
+  const mayStopWriter = (row: FileRecord, actor: WorkspaceActor): boolean => {
+    const sessionIds = writes?.writers(row.spaceId, relativePathOf(row))
+    return actor.kind === 'human' && sessionIds !== undefined && sessionIds.every(sessionId =>
+      mayStopSession(ports.space, ports.spaceOfSession?.(sessionId), sessionId, actor.id)
+      && ports.sessionClosed?.(sessionId) !== true)
+  }
+  const entity = (row: FileRecord, root: string | undefined, withBody: boolean, actor: WorkspaceActor): WorkspaceEntity => {
     let body: string | undefined
     if (withBody && root !== undefined && row.trashed === undefined && TEXT_KINDS.has(row.kind) && row.size <= ports.limits.maxInlineBytes) {
       const targetPath = locate(root, row)
       try {
-        if (!lstatSync(targetPath).isSymbolicLink()) body = readFileSync(targetPath, 'utf8')
+        if (lstatSync(targetPath).isFile()) body = readFileSync(targetPath, 'utf8')
       } catch (error) { if (errorCode(error) !== 'ENOENT') throw error }
     }
+    const write = root === undefined || row.trashed !== undefined ? undefined
+      : writes?.of(row.spaceId, relativePathOf(row), () => textOfWrite(locate(root, row), ports.limits.maxInlineBytes))
     return {
+      ...write === undefined ? {} : write.writing ? { writing: write.by, ...mayStopWriter(row, actor) ? { stoppable: true } : {} } : { written: write.before === undefined ? { by: write.by } : { by: write.by, before: write.before } },
       id: EntityId(row.id),
       rev: row.rev,
       name: row.name,
@@ -188,6 +219,8 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       size: body === undefined ? row.size : bodyBytes(body),
       mod: row.mod,
       ...row.by === undefined ? {} : { by: row.by },
+      // A tool write reaches the file without an action, so its finished write names the last writer.
+      ...write === undefined || write.writing ? {} : { by: write.by },
       ...row.trashed === undefined ? {} : { trashed: true, trashedWith: row.trashed.with, trashedAt: row.trashed.at, trashedBy: row.trashed.by },
       ...body === undefined ? {} : { body },
     }
@@ -218,6 +251,9 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       href: `orsus://${FILE_KIND}/${row.id}`,
     }
   }
+
+  /** Someone other than a running agent turn changed this file or folder. */
+  const forgetWrite = (row: FileRecord): void => { writes?.forget(row.spaceId, relativePathOf(row)) }
 
   const fileAdapter: KindAdapter = {
     descriptor: {
@@ -267,17 +303,33 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       },
     },
     list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
-      const rows = rowsOf(actor.spaceId).toSorted((a, b) => a.id.localeCompare(b.id))
-      const after = filter.cursor
-      const rest = after === undefined ? rows : rows.filter(row => row.id > after)
-      const page = rest.slice(0, filter.limit ?? rest.length)
-      const last = page.at(-1)
-      return { items: page.map(row => entity(row, undefined, false)), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
+      return pageById(rowsOf(actor.spaceId), filter, row => entity(row, ports.rootOf(actor.spaceId), false, actor))
     },
     get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
       const row = files().get(id)
-      return row === undefined || row.spaceId !== actor.spaceId ? undefined : entity(row, ports.rootOf(actor.spaceId), true)
+      return row === undefined || row.spaceId !== actor.spaceId ? undefined : entity(row, ports.rootOf(actor.spaceId), true, actor)
     },
+  }
+
+  const accessEntity = (actor: WorkspaceActor): WorkspaceEntity | undefined => {
+    const member = ports.space.listMembers(actor.spaceId).find(row => row.principalId === actor.id && row.status === 'active')
+    if (member === undefined) return undefined
+    if (member.role !== 'guest') return { id: EntityId(actor.id), rev: ports.now(), role: 'owner' }
+    const mine = ports.space.accessRequests(actor.spaceId).filter(row => row.kind === 'file' && row.requesterId === actor.id)
+    const ids = (state: 'open' | 'approved'): string[] => mine.filter(row => row.state === state).map(row => row.pageId)
+    return { id: EntityId(actor.id), rev: ports.now(), role: 'viewer', writable: ids('approved'), requested: ids('open') }
+  }
+  const accessAdapter: KindAdapter = {
+    descriptor: {
+      summary: 'Whether the calling member may change files in the Space.',
+      searchableFields: ['role'],
+      summarize: (item: WorkspaceEntity): EntitySummary => ({ title: 'File access', icon: 'file', href: `orsus://${FILE_ACCESS_KIND}/${String(item.id)}` }),
+    },
+    list: (_filter: EntityFilter, actor: WorkspaceActor): EntityPage => {
+      const own = accessEntity(actor)
+      return { items: own === undefined ? [] : [own], nextCursor: null }
+    },
+    get: (id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined => id === actor.id ? accessEntity(actor) : undefined,
   }
 
   let lastTabOpenedAt = 0
@@ -383,6 +435,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     }
     const at = ports.now()
     const tabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => ids.has(tab.fileId))
+    forgetWrite(root)
     const next = rows.map((row): FileRecord => ({
       ...row, rev: row.rev + 1,
       trashed: { with: root.id, at, by: actor.id, ...row.id === root.id ? { slot } : {} },
@@ -406,7 +459,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   }
 
   const reconcileDirectory = async (spaceId: string, directory: string): Promise<EntityPatch[]> => {
-    const skip = new Set(['.git', 'node_modules', ports.limits.trashDirectory])
+    const skip = new Set(['.git', 'node_modules', ports.limits.trashDirectory, EARLIER_TRASH_DIRECTORY])
     const rows = rowsOf(spaceId)
     const seen = new Set<string>()
     const upserts: FileRecord[] = []
@@ -441,6 +494,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     if (disposed) return []
     const gone = scanned >= ports.limits.fileScanLimit ? [] : rows.filter(row => row.trashed === undefined && !seen.has(row.id))
     const goneTabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => gone.some(row => row.id === tab.fileId))
+    for (const row of gone) forgetWrite(row)
     await ports.domain.transaction((tx) => {
       for (const row of upserts) tx.table('file').put(row.id, row)
       for (const row of gone) tx.table('file').delete(row.id)
@@ -481,6 +535,52 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     }),
   )
 
+  const touch = (spaceId: string, paths: readonly string[]): Promise<void> => workspace.withEntityLock(
+    `space_files:${spaceId}`,
+    () => queue.run(async () => {
+      if (disposed) return
+      const rows = rowsOf(spaceId).filter(row => row.trashed === undefined && paths.includes(relativePathOf(row)))
+      if (rows.length === 0) return
+      const next = rows.map(row => ({ ...row, rev: row.rev + 1 }))
+      await ports.domain.transaction((tx) => { for (const row of next) tx.table('file').put(row.id, row) })
+      workspace.announce(spaceId, next.map(putFile))
+    }),
+  )
+
+  /** Text of a file about to be overwritten; refused when its bytes are not UTF-8, because no Undo could write them back. */
+  const keptText = async (path: string): Promise<string> => {
+    const bytes = await readFile(path)
+    if (!isUtf8(bytes)) throw invalid('file.not-utf8')
+    return bytes.toString('utf8')
+  }
+  /** Refuse when the file on disk no longer holds `expected`, and show every viewer what it holds now. */
+  const assertUnchanged = async (path: string, row: FileRecord, expected: string): Promise<void> => {
+    const bytes = Buffer.from(expected, 'utf8')
+    const info = await lstat(path)
+    // Decoding replaces an invalid byte with a longer character, so a text this file decodes to is never shorter than a third of it.
+    if (info.isFile() && info.size <= bytes.length * 3 && await readFile(path, 'utf8') === bytes.toString('utf8')) return
+    const next: FileRecord = { ...row, size: info.size, mod: Math.floor(info.mtimeMs), rev: row.rev + 1 }
+    await ports.domain.transaction((tx) => { tx.table('file').put(next.id, next) })
+    forgetWrite(row)
+    workspace.announce(row.spaceId, [putFile(next)])
+    throw invalid('file.changed-outside')
+  }
+  /** Refuse when a folder holds anything on disk, apart from the entry the macOS Finder adds by itself. */
+  const assertEmptyFolder = async (path: string): Promise<void> => {
+    if ((await readdir(path)).some(name => name !== '.DS_Store')) throw invalid('file.folder-not-empty')
+  }
+  /** Text of a file on disk that has no row yet; a file whose text cannot be kept for Undo is refused. */
+  const untrackedText = async (path: string, name: string): Promise<string | undefined> => {
+    let info
+    try { info = await lstat(path) } catch (error) {
+      if (errorCode(error) === 'ENOENT') return undefined
+      throw error
+    }
+    if (info.isSymbolicLink()) throw invalid('file.bad-name')
+    if (info.isDirectory()) throw invalid('file.is-folder')
+    if (!TEXT_KINDS.has(kindOfName(name)) || info.size > ports.limits.maxInlineBytes) throw invalid('file.exists')
+    return keptText(path)
+  }
   const bindingsOf = (spaceId: string, rootId: string): Binding[] => {
     const ids = new Set(subtree(spaceId, rootId).map(row => row.id))
     const tabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => tab.spaceId === spaceId && ids.has(tab.fileId))
@@ -491,7 +591,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   }
   const textOf = async (root: string, row: FileRecord): Promise<string | undefined> => {
     if (!TEXT_KINDS.has(row.kind) || row.size > ports.limits.maxInlineBytes) return undefined
-    try { return await readFile(locate(root, row), 'utf8') } catch (error) {
+    try { return await keptText(locate(root, row)) } catch (error) {
       if (errorCode(error) === 'ENOENT') return undefined
       throw error
     }
@@ -572,6 +672,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     id: fileIdRef,
     body: sk.prose({ aliases: ['content', 'text'], description: 'New file content.' }),
     expectedRev: sk.optional(sk.number({ description: 'Optional expected file revision; refuses with file.version-conflict on mismatch.' })),
+    expectedBody: sk.optional(sk.string({ description: 'Optional text the file must still hold on disk; refuses with file.changed-outside on mismatch.' })),
   }
   const writeInput = sk.object(writeFields, { description: 'Write text content to an existing file.' })
   type WriteInput = InferObject<typeof writeFields>
@@ -579,6 +680,14 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   const idFields = { id: fileIdRef }
   const idInput = sk.object(idFields, { description: 'Identify a file or folder by id.' })
   type IdInput = InferObject<typeof idFields>
+
+  const uncreateFields = {
+    id: fileIdRef,
+    expectedBody: sk.optional(sk.string({ description: 'Optional text the file must still hold on disk.' })),
+    expectedEmpty: sk.optional(sk.boolean({ description: 'Refuse when the folder holds anything on disk.' })),
+  }
+  const uncreateInput = sk.object(uncreateFields, { description: 'Take back the creation of a file or folder.' })
+  type UncreateInput = InferObject<typeof uncreateFields>
 
   const noticeIdFields = { id: sk.entityRef(NOTICE_KIND, { aliases: ['noticeId'], description: 'Notice id.' }) }
   const noticeIdInput = sk.object(noticeIdFields, { description: 'Identify a notice by id.' })
@@ -596,6 +705,31 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     workspace.registerKind(FILE_KIND, fileAdapter),
     workspace.registerKind(TAB_KIND, tabAdapter),
     workspace.registerKind(NOTICE_KIND, noticeAdapter),
+    workspace.registerKind(FILE_ACCESS_KIND, accessAdapter),
+    workspace.registerAction('stopFileWriter', {
+      authority: 'routine',
+      area: 'knowledge',
+      kind: FILE_KIND,
+      summary: 'Stop the agent turn that is writing a file.',
+      input: idInput,
+      plan(input, actor) {
+        const row = live(input.id, actor)
+        const writing = writes?.writers(row.spaceId, relativePathOf(row)) !== undefined
+        const allowed = mayStopWriter(row, actor)
+        return {
+          target: target(row),
+          text: { key: 'file.writer-stopped', params: { name: row.name } },
+          // A viewer with an approved request for the writing Session may stop it here as in the Session.
+          viewerGrant: allowed,
+          ...actor.kind === 'agent' || (writing && !allowed) ? { forbid: { key: 'file.stop-forbidden' } } : {},
+          apply: () => new Promise((resolve) => {
+            // `allowed` is false without a writer, so a turn that starts after this plan is not cancelled unchecked.
+            if (!allowed || writes?.cancel(row.spaceId, relativePathOf(row)) !== true) throw invalid('file.no-writer')
+            resolve({ value: null, patches: [] })
+          }),
+        }
+      },
+    } satisfies ActionDefinition<IdInput, null>),
     workspace.registerAction('createFile', {
       authority: 'routine',
       area: 'knowledge',
@@ -688,6 +822,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
               await assertPlain(existingPath)
               const priorBody = await textOf(directory, existingLeaf)
               await writeFileAtomic(existingPath, body)
+              forgetWrite(existingLeaf)
               const next: FileRecord = {
                 ...existingLeaf,
                 size: bodyBytes(body),
@@ -713,6 +848,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
             }
 
             const leafPath = join(curDir, leafName)
+            let adopted: string | undefined
             try {
               if (input.folder === true) {
                 try {
@@ -726,13 +862,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
                   }
                 }
               } else if (input.upsert === true) {
-                try {
-                  const info = await lstat(leafPath)
-                  if (info.isSymbolicLink()) throw invalid('file.bad-name')
-                  if (info.isDirectory()) throw invalid('file.is-folder')
-                } catch (error) {
-                  if (errorCode(error) !== 'ENOENT') throw error
-                }
+                adopted = await untrackedText(leafPath, leafName)
                 await writeFileAtomic(leafPath, body)
               } else {
                 await writeNewFileAtomic(leafPath, body)
@@ -756,6 +886,8 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
               tx.table('file').put(row.id, row)
               if (tab !== undefined) tx.table('tab').put(tab.id, tab)
             })
+            forgetWrite(row)
+            if (adopted !== undefined) upsertedExisting = { id: row.id, priorBody: adopted, folder: false }
             return {
               value: { id: row.id },
               patches: [...createdFolders.map(putFile), putFile(row)],
@@ -765,9 +897,10 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           inverse: (outcome) => {
             if (upsertedExisting !== undefined) {
               if (upsertedExisting.folder || upsertedExisting.priorBody === undefined) return undefined
-              return { action: 'writeFile', input: { id: upsertedExisting.id, body: upsertedExisting.priorBody } }
+              return { action: 'writeFile', input: { id: upsertedExisting.id, body: upsertedExisting.priorBody, expectedBody: body } }
             }
-            return { action: 'uncreateFile', input: { id: outcome.value.id } }
+            const left = input.folder === true ? { expectedEmpty: true } : { expectedBody: body }
+            return { action: 'uncreateFile', input: { id: outcome.value.id, ...left } }
           },
         }
       },
@@ -795,6 +928,8 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
             const next: FileRecord = { ...current, name: input.name, rev: current.rev + 1, kind: current.kind === 'folder' ? 'folder' : kindOfName(input.name) }
             await assertFree(locate(directory, next))
             await rename(from, locate(directory, next))
+            forgetWrite(current)
+            forgetWrite(next)
             const tabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => tab.fileId === current.id)
               .map((tab): TabRecord => ({ ...tab, rev: tab.rev + 1 }))
             await ports.domain.transaction((tx) => {
@@ -833,6 +968,8 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
             const next: FileRecord = { ...current, parentId: input.parent, rev: current.rev + 1 }
             await assertFree(locate(directory, next))
             await rename(from, locate(directory, next))
+            forgetWrite(current)
+            forgetWrite(next)
             await ports.domain.transaction((tx) => { tx.table('file').put(next.id, next) })
             return { value: null, patches: [putFile(next)] }
           }),
@@ -848,7 +985,9 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       summary: 'Write text content to an existing file.',
       lockKeys: spaceFilesLockKey,
       input: writeInput,
-      plan(input, actor) {
+      plan(input, actor, context) {
+        // A stored inverse without the text its action left cannot tell an outside edit from that text.
+        if (context?.isUndo === true && input.expectedBody === undefined) throw invalid('file.undo-unverifiable')
         const before = live(input.id, actor)
         if (before.kind === 'folder') throw invalid('file.is-folder')
         if (input.expectedRev !== undefined && before.rev !== input.expectedRev) throw invalid('file.version-conflict')
@@ -858,20 +997,24 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         return {
           target: target(before),
           text: { key: 'file.written', params: { name: before.name } },
+          // Only a viewer's plan reads this: an approved edit request covers this one file.
+          viewerGrant: actor.kind === 'human' && ports.space.hasAccessGrant(actor.spaceId, 'file', before.id, actor.id),
           apply: () => queue.run(async () => {
             const current = live(input.id, actor)
             if (input.expectedRev !== undefined && current.rev !== input.expectedRev) throw invalid('file.version-conflict')
             const path = locate(directory, current)
             await assertPlain(path)
+            if (input.expectedBody !== undefined) await assertUnchanged(path, current, input.expectedBody)
             prior = await textOf(directory, current)
             await writeFileAtomic(path, input.body)
+            forgetWrite(current)
             const next: FileRecord = {
               ...current, size: bodyBytes(input.body), mod: ports.now(), rev: current.rev + 1, ...actor.kind === 'agent' ? { by: actor.id } : {},
             }
             await ports.domain.transaction((tx) => { tx.table('file').put(next.id, next) })
             return { value: null, patches: [putFile(next)] }
           }),
-          inverse: () => prior === undefined ? undefined : { action: 'writeFile', input: { id: before.id, body: prior } },
+          inverse: () => prior === undefined ? undefined : { action: 'writeFile', input: { id: before.id, body: prior, expectedBody: input.body } },
         }
       },
     } satisfies ActionDefinition<WriteInput, null>),
@@ -880,7 +1023,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       aliases: ['removeFile', 'trashFile'],
       area: 'knowledge',
       kind: FILE_KIND,
-      summary: 'Move a file or folder into the DSH trash.',
+      summary: 'Move a file or folder into the Orsus trash.',
       lockKeys: spaceFilesLockKey,
       input: idInput,
       plan(input, actor) {
@@ -900,25 +1043,34 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       authority: 'routine',
       area: 'knowledge',
       kind: FILE_KIND,
-      summary: 'Undo a file creation by moving it into the DSH trash without notifications.',
+      summary: 'Undo a file creation by moving it into the Orsus trash without notifications.',
       lockKeys: spaceFilesLockKey,
-      input: idInput,
+      input: uncreateInput,
       plan(input, actor) {
         const before = live(input.id, actor)
-        rootOf(actor)
+        const directory = rootOf(actor)
         return {
           target: target(before),
           text: { key: 'file.uncreated', params: { name: before.name } },
-          apply: () => queue.run(async () => ({ value: null, ...await trashTree(actor, live(input.id, actor), false) })),
+          apply: () => queue.run(async () => {
+            const current = live(input.id, actor)
+            if (input.expectedBody !== undefined || input.expectedEmpty === true) {
+              const path = locate(directory, current)
+              await assertPlain(path)
+              if (input.expectedBody !== undefined) await assertUnchanged(path, current, input.expectedBody)
+              if (input.expectedEmpty === true) await assertEmptyFolder(path)
+            }
+            return { value: null, ...await trashTree(actor, current, false) }
+          }),
           inverse: () => ({ action: 'restoreFile', input: { id: before.id } }),
         }
       },
-    } satisfies ActionDefinition<IdInput, null>),
+    } satisfies ActionDefinition<UncreateInput, null>),
     workspace.registerAction('restoreFile', {
       authority: 'routine',
       area: 'knowledge',
       kind: FILE_KIND,
-      summary: 'Restore a trashed file or folder from the DSH trash.',
+      summary: 'Restore a trashed file or folder from the Orsus trash.',
       lockKeys: spaceFilesLockKey,
       input: idInput,
       plan(input, actor) {
@@ -944,10 +1096,11 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
               if (errorCode(error) === 'ENOENT') throw invalid('file.missing')
               throw error
             }
-            await rmdir(join(directory, ports.limits.trashDirectory, current.trashed!.slot!)).catch((error: unknown) => {
+            await rmdir(trashSlot(directory, current.trashed!.slot!)).catch((error: unknown) => {
               if (errorCode(error) !== 'ENOENT' && errorCode(error) !== 'ENOTEMPTY') throw error
             })
             await ports.domain.transaction((tx) => { for (const row of next) tx.table('file').put(row.id, row) })
+            forgetWrite(restored)
             return { value: null, patches: next.map(putFile) }
           }),
           inverse: () => ({ action: 'deleteFile', input: { id: root.id } }),
@@ -972,7 +1125,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           apply: () => queue.run(async () => {
             const current = byId(input.id, actor)
             const rows = subtree(actor.spaceId, current.id).filter(row => row.trashed?.with === current.id)
-            await rm(join(directory, ports.limits.trashDirectory, current.trashed!.slot!), { recursive: true, force: true })
+            await rm(trashSlot(directory, current.trashed!.slot!), { recursive: true, force: true })
             await ports.domain.transaction((tx) => { for (const row of rows) tx.table('file').delete(row.id) })
             return { value: null, patches: rows.map((row): EntityPatch => ({ kind: FILE_KIND, id: EntityId(row.id), rev: row.rev + 1, op: 'drop' })) }
           }),
@@ -1067,5 +1220,6 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       for (const dispose of disposers) dispose()
     },
     syncSpace,
+    touch,
   }
 }

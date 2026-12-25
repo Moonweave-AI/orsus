@@ -58,8 +58,11 @@ export function applySessionListMetadata(
   state: SessionListMetadata,
   event: SessionEvent,
 ): SessionListMetadata {
-  const blank = state.blank && event.type !== 'turn/start'
-  const lastPromptAt = event.type === 'user/message' && event.data.source.kind === 'user'
+  // A member's accepted message ends blankness while it still waits for its Turn: the Session holds their text.
+  const accepted = state.blank && event.type === 'agent/inbox/spliced'
+    && event.data.inserted.some(message => message.source.kind === 'user')
+  const blank = state.blank && !accepted && event.type !== 'turn/start'
+  const lastPromptAt = accepted || (event.type === 'user/message' && event.data.source.kind === 'user')
     ? event.time
     : state.lastPromptAt
   return blank === state.blank && lastPromptAt === state.lastPromptAt
@@ -99,7 +102,7 @@ export class ApiSessionList {
       init: () => ({ blank: true, lastPromptAt: null }),
       apply: applySessionListMetadata,
       wire: { viewSchema: sessionListMetadataSchema, view: state => state },
-      stateVersion: 1,
+      stateVersion: 2,
     })
     ctx.inject(['attachments'], (attachmentCtx) => {
       ctx.sessionProjections.register<'imageLimits', null>({
@@ -214,7 +217,8 @@ export class ApiSessionList {
         agentAvailable: false,
         ...(formatStatus === undefined ? {} : { formatStatus }),
         running: false,
-        blank: titleInputCount === 0 ? true : metadata.blank,
+        // A pending prompt has no title input yet; its prompt time keeps the row from reading as blank.
+        blank: titleInputCount === 0 && metadata.lastPromptAt === null ? true : metadata.blank,
         ...listFields(header),
         ...(projections === undefined ? {} : { projections }),
       }
@@ -491,6 +495,9 @@ export class ApiSessionList {
       signal.throwIfAborted()
       if (error instanceof SessionQueryError && error.code === 'SESSION_QUERY_ABORTED') {
         throw new RemoteError('gateway/cancelled', 'session search was aborted', {})
+      }
+      if (error instanceof SessionQueryError && error.code === 'SESSION_QUERY_SEARCH_DISABLED') {
+        throw new RemoteError('session/search-disabled', error.message, {})
       }
       throw new RemoteError('gateway/internal', `session search failed: ${String(error)}`, {})
     }

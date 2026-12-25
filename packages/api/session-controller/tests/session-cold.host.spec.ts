@@ -181,6 +181,8 @@ describe('sessions.list cold merge', () => {
     await ctx.plugin(SessionStore)
     const metas: SessionHeader[] = [
       header('cached-blank', 100),
+      header('cached-pending', 150),
+      header('cached-untouched', 160),
       header('cached-conversation', 200),
       header('uncached-empty', 250),
       header('resident-550e8400-e29b-41d4-a716-446655440000', 260),
@@ -200,6 +202,12 @@ describe('sessions.list cold merge', () => {
     ctx.provide('sessionProjectionCache', {
       cachedSnapshot: (meta: SessionHeader) => {
         cacheCalls.push(String(meta.id))
+        if (meta.id === sid('cached-pending')) {
+          return { asOfSeq: 0, values: { titleInput: { count: 0 }, sessionListMetadata: { blank: false, lastPromptAt: 900 } } }
+        }
+        if (meta.id === sid('cached-untouched')) {
+          return { asOfSeq: 0, values: { titleInput: { count: 0 }, sessionListMetadata: { blank: false, lastPromptAt: null } } }
+        }
         if (meta.id === sid('cached-blank')) {
           return { asOfSeq: 0, values: { sessionListMetadata: { blank: true, lastPromptAt: null } } }
         }
@@ -222,6 +230,8 @@ describe('sessions.list cold merge', () => {
     expect(response.ok).toBe(true)
     if (!response.ok) throw new Error('unreachable')
     const byId = Object.fromEntries(response.value.items.map(item => [item.sessionId, item]))
+    expect(byId['cached-pending']).toMatchObject({ blank: false, updatedAt: 900 })
+    expect(byId['cached-untouched']).toMatchObject({ blank: true, updatedAt: 160 })
     expect(byId['cached-blank']).toMatchObject({ blank: true, updatedAt: 100, running: false })
     expect(byId['cached-conversation']).toMatchObject({ blank: false, updatedAt: 1000 })
     expect(byId['uncached-empty']).toMatchObject({ blank: true, updatedAt: 250 })
@@ -253,7 +263,7 @@ describe('sessions.list cold merge', () => {
     const ctx = new Context()
     try {
       await ctx.plugin(SessionStore)
-      const regularMeta = header('cold-regular', 100, { cwd: '/Users/me/Documents/cantilune/default-workspace' })
+      const regularMeta = header('cold-regular', 100, { cwd: '/Users/me/Documents/orsus/default-workspace' })
       const bigResidentMeta = header('resident-big-1', 200, { cwd: '/repo/.worktrees/other/home/workspaces/216658e0-c827-4e30-9127-1fb19eb4bc84' })
       const emptyResidentMeta = header('resident-empty-1', 250, { cwd: '/home/workspaces/default' })
       const metas = [regularMeta, bigResidentMeta, emptyResidentMeta]

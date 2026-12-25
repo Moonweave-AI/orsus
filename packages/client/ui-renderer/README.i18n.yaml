@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-renderer/README.md
 /:
-  en: 06bd9d926c743736
-  zh: 39acdcb577fd8c6d
+  en: dff584dd02a37853
+  zh: 80bea7eb85f04b17
 /moonweaveai-orsus-client-ui-renderer:
-  en: bc27560ba15bb840
-  zh: edbc23a7cbb028b7
+  en: b064b0bda77362e8
+  zh: 28f630af3d978fbb
 /moonweaveai-orsus-client-ui-renderer/summary:
-  en: 1ba1a4112d222f62
-  zh: c1b7601dfe949711
+  en: d957c622708e3d89
+  zh: 2bb0629ff98937bb
 /moonweaveai-orsus-client-ui-renderer/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-ui-renderer/use-this-package:
-  en: 39d5f36f7cb7d680
-  zh: a61f0aa8b339e06f
+  en: f1be22393f53c229
+  zh: d3a55e02114227d8
 /moonweaveai-orsus-client-ui-renderer/use-this-package/what-mounting-does:
   en: 924c2117ed9d9187
   zh: 89b1356cd8254efc
@@ -27,8 +27,8 @@
   en: 0de0a8ad857b93f6
   zh: 98a0fae2d6606a7d
 /moonweaveai-orsus-client-ui-renderer/understand-the-implementation/activation-and-mount:
-  en: c3dfd0fef319e536
-  zh: b7c1df7fd7e35cd3
+  en: 725bda90436684fb
+  zh: 5c5fb893af5ba6ed
 /moonweaveai-orsus-client-ui-renderer/understand-the-implementation/slot-bindings:
   en: 6ab26cf5744a23d4
   zh: 84a531322a724a84
@@ -36,8 +36,8 @@
   en: 2a349d500ead79cb
   zh: ac49c8b1d73dcd6c
 /moonweaveai-orsus-client-ui-renderer/further-exploration:
-  en: 9c13fe9139ad4add
-  zh: 137924a6c57edfd4
+  en: 15884082c783a88a
+  zh: f7ec9c98dc1d935b
 /moonweaveai-orsus-client-ui-renderer/model-experience:
   en: ca4e29db08d34e6d
   zh: de6ec680414b1d54

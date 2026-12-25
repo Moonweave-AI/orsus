@@ -16,6 +16,7 @@ import { EXTRACT_WINDOW_V9_SCHEMA } from './adapters/structured-task.ts'
 import { partitionDiscourseUnits } from './discourse.ts'
 import { embedInSelectedSpace, type EmbeddingDependencies } from './embedding-selection.ts'
 import { isRecoverableStructuredOutputError, MemoryPipelineError } from './errors.ts'
+import { awaitTaskStorage, runRetainModelTask } from './model-task.ts'
 import type { CompleteMemoryStoragePort } from './ports.ts'
 import { buildExtractWindowPrompt, PROMPT_VERSIONS } from './prompts.ts'
 import type { MemoryTelemetry } from './telemetry.ts'
@@ -27,10 +28,9 @@ import type {
 } from './types.ts'
 import {
   estimateTokensConservative,
-  isLlmNotConfiguredError,
-  withTransientRetry,
+  isPlainRecord,
 } from './utils.ts'
-import { WRITER_REJECTED_TRACE, type WriterDiagnostic } from './writer-diagnostics.ts'
+import { traceWriterRejections, type WriterDiagnostic } from './writer-diagnostics.ts'
 
 /** One atomic discourse unit (`L0`) prepared for Phase 1 extraction. */
 export interface ExtractionDiscourseUnit {
@@ -73,6 +73,8 @@ export interface ExtractedV9Assertion {
   readonly relations: readonly V9RelationTriple[]
   readonly source_refs: readonly SourceRef[]
   readonly cited_sequences: readonly number[]
+  /** Cited passage in which, according to the writer model, a person states that this value changed. */
+  readonly change_ref?: SourceRef | undefined
   readonly embedding_vector?: readonly number[] | undefined
 }
 
@@ -104,7 +106,6 @@ export type ExtractedWindowOutcome =
     readonly status: 'failed'
     readonly window: ExtractionWindowSlice
     readonly error: unknown
-    readonly is_not_configured: boolean
     readonly model_run_ids: readonly string[]
   }
 
@@ -113,10 +114,6 @@ export interface ExtractDeps extends EmbeddingDependencies {
   readonly storage: CompleteMemoryStoragePort
   readonly telemetry: MemoryTelemetry
   readonly now?: (() => Date) | undefined
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function normalizeIsoOrNull(raw: unknown): { readonly ok: boolean; readonly value: string | null } {
@@ -532,6 +529,8 @@ function parseExtractWindowResponse(
           }
         }
       }
+      const changeIndex = item['change_unit_index']
+      const changeUnit = typeof changeIndex === 'number' && seenIndices.has(changeIndex) ? units[changeIndex] : undefined
       assertions.push({
         fact_id: `fact_${randomUUID()}`,
         statement,
@@ -540,6 +539,7 @@ function parseExtractWindowResponse(
         relations,
         source_refs: citedUnits.map(sourceRefFromUnit),
         cited_sequences: [...new Set(citedUnits.map(u => u.sequence))],
+        ...(changeUnit === undefined ? {} : { change_ref: sourceRefFromUnit(changeUnit) }),
       })
     }
   } else if (rawAssertions !== undefined) {
@@ -547,6 +547,14 @@ function parseExtractWindowResponse(
   }
 
   return { episodes, assertions, diagnostics }
+}
+
+/** Episodes, assertions, model runs, and rejected-row count from extracting a run of discourse units. */
+interface ExtractedUnits {
+  readonly episodes: ExtractedV9Episode[]
+  readonly assertions: ExtractedV9Assertion[]
+  readonly modelRunIds: string[]
+  readonly rejectedRows: number
 }
 
 async function extractUnitsRecursive(
@@ -558,12 +566,7 @@ async function extractUnitsRecursive(
   recentContext: readonly ExtractionDiscourseUnit[],
   units: readonly ExtractionDiscourseUnit[],
   depth: number,
-): Promise<{
-  readonly episodes: ExtractedV9Episode[]
-  readonly assertions: ExtractedV9Assertion[]
-  readonly modelRunIds: string[]
-  readonly rejectedRows: number
-}> {
+): Promise<ExtractedUnits> {
   if (units.length === 0) {
     return { episodes: [], assertions: [], modelRunIds: [], rejectedRows: 0 }
   }
@@ -605,7 +608,7 @@ async function extractUnitsRecursive(
     if (contextUnits.length === 0) return contextUnits
     const contextSourceIds = [...new Set(contextUnits.map(u => u.observation_id))]
     const [cancelledCtx, liveCtxRows] = await Promise.all([
-      deps.storage.listCancelledRetainObservationIds(tenantId, namespace, contextSourceIds),
+      awaitTaskStorage(deps.storage.listCancelledRetainObservationIds(tenantId, namespace, contextSourceIds)),
       deps.storage.getObservationsByIds(tenantId, contextSourceIds, [namespace]),
     ])
     const liveCtxIds = new Set(liveCtxRows.map(obs => obs.observation_id))
@@ -615,6 +618,24 @@ async function extractUnitsRecursive(
   let activeSummary = rollingSummary
   let activeContext = await filterLiveContextUnits(recentContext)
   let prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
+
+  // Extract each half concurrently with the current optional context; the right half also reads the left half's units.
+  const extractHalves = async (): Promise<ExtractedUnits> => {
+    const mid = Math.floor(units.length / 2)
+    const leftUnits = units.slice(0, mid)
+    const rightUnits = units.slice(mid)
+    const rightContext = [...activeContext, ...leftUnits].slice(-deps.config.retain.recent_context_units)
+    const [left, right] = await Promise.all([
+      extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
+      extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
+    ])
+    return {
+      episodes: [...left.episodes, ...right.episodes],
+      assertions: [...left.assertions, ...right.assertions],
+      modelRunIds: [...left.modelRunIds, ...right.modelRunIds],
+      rejectedRows: left.rejectedRows + right.rejectedRows,
+    }
+  }
 
   // Negotiate live input token budget against the bound model without double-charging schema tokens.
   if (deps.models.planStructuredRequest !== undefined) {
@@ -629,22 +650,7 @@ async function extractUnitsRecursive(
       max_output_tokens: deps.config.runtime.retain_max_output_tokens,
     })
     if (!plan.within_budget) {
-      if (units.length > 1 && depth < 12) {
-        const mid = Math.floor(units.length / 2)
-        const leftUnits = units.slice(0, mid)
-        const rightUnits = units.slice(mid)
-        const rightContext = [...activeContext, ...leftUnits].slice(-deps.config.retain.recent_context_units)
-        const [left, right] = await Promise.all([
-          extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
-          extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
-        ])
-        return {
-          episodes: [...left.episodes, ...right.episodes],
-          assertions: [...left.assertions, ...right.assertions],
-          modelRunIds: [...left.modelRunIds, ...right.modelRunIds],
-          rejectedRows: left.rejectedRows + right.rejectedRows,
-        }
-      }
+      if (units.length > 1 && depth < 12) return extractHalves()
       // Singleton unit overflow: drop optional read-only context before dispatching.
       activeSummary = ''
       activeContext = []
@@ -653,59 +659,40 @@ async function extractUnitsRecursive(
   }
 
   try {
-    const generated = await withTransientRetry(
-      async () => {
-        const cancelledBeforeInference = await deps.storage.listCancelledRetainObservationIds(
-          tenantId,
-          namespace,
-          inputSourceIds,
-        )
-        if (cancelledBeforeInference.size > 0) {
-          throw new MemoryPipelineError({
-            code: 'SOURCE_REVOKED',
-            message: 'Retain job was cancelled before model inference',
-          })
-        }
-        if (activeContext.length > 0) {
-          const filteredContext = await filterLiveContextUnits(activeContext)
-          if (filteredContext.length !== activeContext.length) {
-            activeContext = filteredContext
-            prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
-          }
-        }
-        return deps.models.generateJson({
-          role: 'writer_llm',
-          task_type: 'extract_window',
-          prompt_version: PROMPT_VERSIONS.extract_window,
-          schema_version: 'extract_window.v9',
-          response_schema: EXTRACT_WINDOW_V9_SCHEMA,
-          system: prompt.system,
-          user: prompt.user,
-          input_source_ids: inputSourceIds,
-          max_output_tokens: deps.config.runtime.retain_max_output_tokens,
-          deadline_ms: deps.config.runtime.llm_deadline_ms,
+    const generated = await runRetainModelTask(deps, tenantId, inputSourceIds, async () => {
+      const cancelledBeforeInference = await awaitTaskStorage(
+        deps.storage.listCancelledRetainObservationIds(tenantId, namespace, inputSourceIds),
+      )
+      if (cancelledBeforeInference.size > 0) {
+        throw new MemoryPipelineError({
+          code: 'SOURCE_REVOKED',
+          message: 'Retain job was cancelled before model inference',
         })
-      },
-      {
-        maxRetries: deps.config.runtime.transient_retry_attempts,
-        baseMs: deps.config.runtime.transient_retry_base_ms,
-      },
-    )
-    await deps.storage.recordModelRun({ ...generated.model_run, tenant_id: tenantId })
+      }
+      if (activeContext.length > 0) {
+        const filteredContext = await filterLiveContextUnits(activeContext)
+        if (filteredContext.length !== activeContext.length) {
+          activeContext = filteredContext
+          prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
+        }
+      }
+      return {
+        role: 'writer_llm',
+        task_type: 'extract_window',
+        prompt_version: PROMPT_VERSIONS.extract_window,
+        schema_version: 'extract_window.v9',
+        response_schema: EXTRACT_WINDOW_V9_SCHEMA,
+        system: prompt.system,
+        user: prompt.user,
+      }
+    })
     const parsed = parseExtractWindowResponse(
       generated.data,
       units,
       sessionId,
       deps.config.runtime.writer_diagnostic_max_rows,
     )
-    if (parsed.diagnostics.length > 0) {
-      deps.telemetry.trace(WRITER_REJECTED_TRACE, {
-        count: parsed.diagnostics.length,
-        paths: parsed.diagnostics.map(d => d.path).join(','),
-      }, () => Promise.resolve()).catch(() => {
-        // Telemetry span failure must never fail extraction.
-      })
-    }
+    traceWriterRejections(deps.telemetry, parsed.diagnostics)
     return {
       episodes: parsed.episodes,
       assertions: parsed.assertions,
@@ -713,22 +700,7 @@ async function extractUnitsRecursive(
       rejectedRows: parsed.diagnostics.length,
     }
   } catch (error: unknown) {
-    if (isRecoverableStructuredOutputError(error) && units.length > 1 && depth < 12) {
-      const mid = Math.floor(units.length / 2)
-      const leftUnits = units.slice(0, mid)
-      const rightUnits = units.slice(mid)
-      const rightContext = [...activeContext, ...leftUnits].slice(-deps.config.retain.recent_context_units)
-      const [left, right] = await Promise.all([
-        extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
-        extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
-      ])
-      return {
-        episodes: [...left.episodes, ...right.episodes],
-        assertions: [...left.assertions, ...right.assertions],
-        modelRunIds: [...left.modelRunIds, ...right.modelRunIds],
-        rejectedRows: left.rejectedRows + right.rejectedRows,
-      }
-    }
+    if (isRecoverableStructuredOutputError(error) && units.length > 1 && depth < 12) return extractHalves()
     throw error
   }
 }
@@ -842,7 +814,6 @@ export async function runParallelWindowExtraction(
           status: 'failed',
           window,
           error,
-          is_not_configured: isLlmNotConfiguredError(error),
           model_run_ids: [],
         }
       }

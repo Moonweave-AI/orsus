@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-05-canonical-feedback-log.md
 /agent-note-canonical-feedback-log-and-request-delivery:
-  en: 7dd56e2d495370cf
-  zh: 0977ed8b2f45dbe5
+  en: 920e83b0e4a43499
+  zh: f2a9681dc9d425af
 /agent-note-canonical-feedback-log-and-request-delivery/problem:
   en: 702e5973c264ec35
   zh: 71b095565593629c
 /agent-note-canonical-feedback-log-and-request-delivery/decision:
-  en: 753245e6e1ebfe50
-  zh: 5cf625c0c75059e0
+  en: d9841630b19f400d
+  zh: 21f09157d7f5a674
 /agent-note-canonical-feedback-log-and-request-delivery/alternatives-considered:
   en: 9ddfc84ac3a25f3b
   zh: f185250a0ec512ba

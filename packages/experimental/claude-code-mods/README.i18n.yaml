@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/claude-code-mods/README.md
 /:
-  en: 2330eeb4e52d6577
-  zh: bcd3e315c445acb6
+  en: 56902231c1e26b3c
+  zh: 0919ee423e9720a7
 /moonweaveai-orsus-experimental-claude-code-mods:
-  en: 451020aa89aeeb5e
-  zh: f9e8ab0dc08b19bd
+  en: 55bfffb5c82d3e4a
+  zh: ecefeaacef83aa24
 /moonweaveai-orsus-experimental-claude-code-mods/summary:
-  en: 4ddb71e280b6b328
-  zh: e4775593fd7f232c
+  en: dba6cb375901b37a
+  zh: b59b2a1efd8438ba
 /moonweaveai-orsus-experimental-claude-code-mods/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-experimental-claude-code-mods/use-this-package:
-  en: e777539a11763443
-  zh: 001c945102c8e6ef
+  en: d8d752e09c78cef0
+  zh: 858102194702ee3a
 /moonweaveai-orsus-experimental-claude-code-mods/use-this-package/which-events-your-mod-receives:
   en: d2d735b07524c08a
   zh: 6b90dc578d61ab22
@@ -45,8 +45,8 @@
   en: a141066b146cef7c
   zh: fe91851f05c008c4
 /moonweaveai-orsus-experimental-claude-code-mods/further-exploration:
-  en: bf439c5f325ef30a
-  zh: e089b043d9701180
+  en: 166f30f05a869a6e
+  zh: 5c5ae5be648f0d7b
 /moonweaveai-orsus-experimental-claude-code-mods/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -54,8 +54,8 @@
   en: 2e9d6b50a26a5e10
   zh: d884e62e639cad69
 /moonweaveai-orsus-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/what-the-model-sees:
-  en: 9659d1c61a8182bb
-  zh: ce6ce077e666ec0b
+  en: 1fb9e3c76bed4b4b
+  zh: a77fd500faad871d
 /moonweaveai-orsus-experimental-claude-code-mods/model-experience/prompt-context-and-submitted-prompts/what-the-model-sees/framing-of-a-prompt-a-mod-submits:
   en: f521d5aba5ab7027
   zh: 5aa721441103f9a7
@@ -78,8 +78,8 @@
   en: ca31263f47f654d9
   zh: 17d55e6641705627
 /moonweaveai-orsus-experimental-claude-code-mods/known-limitations-and-deferred-work:
-  en: 70d2c0eb8c5f55be
-  zh: 8dac8de4ce273f83
+  en: 41c384bca2109423
+  zh: d088040d661c835e
 /moonweaveai-orsus-experimental-claude-code-mods/known-limitations-and-deferred-work/dev-note:
   en: 4d1e26f4cc9c3c1c
   zh: d80209b56c56b11c

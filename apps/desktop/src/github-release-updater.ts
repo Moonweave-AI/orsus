@@ -7,7 +7,7 @@ import { access, chmod, copyFile, mkdir, rename, rm, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gt, prerelease, valid } from 'semver'
-import { dshCachePath } from '@moonweaveai/orsus-home-paths'
+import { orsusCachePath } from '@moonweaveai/orsus-home-paths'
 
 /** Default GitHub repository hosting Orsus Desktop releases. */
 export const DEFAULT_GITHUB_RELEASE_REPO = 'Moonweave-AI/orsus'
@@ -241,7 +241,7 @@ export function resolveGitHubReleaseUpdaterConfig(
   return {
     repository: resolveGitHubReleaseRepo(rawRepo),
     apiBaseUrl: parsedBase.href.replace(/\/+$/u, ''),
-    downloadDir: overrides.downloadDir ?? dshCachePath('updates'),
+    downloadDir: overrides.downloadDir ?? orsusCachePath('updates'),
     platform: overrides.platform ?? process.platform,
     arch: overrides.arch ?? process.arch,
     requestTimeoutMs: overrides.requestTimeoutMs ?? 30_000,

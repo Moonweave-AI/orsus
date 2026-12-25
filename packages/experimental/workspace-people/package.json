@@ -18,10 +18,15 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./extension-types": {
+      "types": "./lib/types/extension-types.d.ts",
+      "default": "./lib/types/extension-types.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
@@ -57,9 +62,6 @@
       "optional": true
     },
     "@moonweaveai/orsus-mcp-resources": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-plugin-manager": {
       "optional": true
     },
     "@moonweaveai/orsus-skill": {

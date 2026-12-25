@@ -56,25 +56,24 @@ const DisplayUnderPointerSchema = z.object({
   reconfigurationCount: z.number().nonnegative().optional(),
 })
 
-const CaptureDisplaySchema = z.object({
+const encodedImageFields = {
   displayId: z.string().min(1),
   mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
   data: z.string().min(1),
   pixelWidth: z.number().int().positive(),
   pixelHeight: z.number().int().positive(),
   scaleFactor: z.number().positive(),
+}
+
+const CaptureDisplaySchema = z.object({
+  ...encodedImageFields,
   bounds: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }),
   excludedWindowCount: z.number().int().nonnegative(),
   capturedAt: z.number(),
 })
 
 const CropLastFrameSchema = z.object({
-  displayId: z.string().min(1),
-  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
-  data: z.string().min(1),
-  pixelWidth: z.number().int().positive(),
-  pixelHeight: z.number().int().positive(),
-  scaleFactor: z.number().positive(),
+  ...encodedImageFields,
   cropRect: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
 })
 

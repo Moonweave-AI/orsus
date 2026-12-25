@@ -44,6 +44,8 @@ const workspaceSpec = defineDomain({
 })
 ```
 
+A record field that holds arbitrary JSON uses `jsonValueSchema`, which accepts a JSON value of any depth.
+
 ### Opening and using a domain
 
 A consumer opens the declared domain through `ctx.storageDomain` and keeps the returned handle; reads are synchronous, writes are durable:
@@ -101,6 +103,7 @@ The domain layer is a single implementation, not an abstracted seam: consumers d
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: `DomainFacility`, routing, `Config`, form mounting |
 | [`src/spec.ts`](src/spec.ts) | Domain declarations: `defineDomain`, `domainTable`, descriptor projection |
+| [`src/json-schema.ts`](src/json-schema.ts) | `jsonValueSchema` for record fields that hold arbitrary JSON |
 | [`src/domain.ts`](src/domain.ts) | Open-domain runtime: write chain, table and global handles, close |
 | [`src/scoped.ts`](src/scoped.ts) | Tenant-partitioned wrappers: `scopedKey`, `unscopeKey`, `scopedTable`, `scopedTxTable` |
 | [`src/authority.ts`](src/authority.ts) | Branded 17-field execution context, non-authorizing claim guards, delegation intersection, revocations, pre-execute checks, canonical digests, and structured receipts |

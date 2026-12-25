@@ -1,6 +1,6 @@
 /** Owner-driven activation, discovery and authorization for bundled local WeChat collection. */
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WechatSetupCandidateId, WechatSetupState, WechatSetupUnavailableReason } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedKey } from './locales.ts'
@@ -73,27 +73,24 @@ export function WechatFeedConnect({ discover, enable, connect, onChanged, t }: P
     <p>{t('wechatSetupHelp')}</p>
     {connected && <p role="status">{t(failure ? 'wechatSetupPrevious' : 'wechatSetupConnected')} {connected.label}</p>}
     <div className={css.actions}>
-      <Button disabled={busy} onClick={() => { run(discover) }}>{t('wechatSetupDiscover')}</Button>
-      {failure === 'provider-disabled' && <Button disabled={busy} variant="outline" onClick={() => { run(enable) }}>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => { run(discover) }}>{t('wechatSetupDiscover')}</Button>
+      {failure === 'provider-disabled' && <Button size="sm" disabled={busy} variant="secondary" onClick={() => { run(enable) }}>
         {t('wechatSetupEnable')}
       </Button>}
     </div>
     {ready && ready.candidates.length > 0 && <div className={css.form}>
-      <label className={css.field}>{t('wechatSetupAccount')}
-        <select disabled={busy} value={selected ?? ''} onChange={(event) => {
-          const candidate = ready.candidates.find(value => value.id === event.currentTarget.value)
-          setSelected(candidate?.id)
-        }}>
-          {ready.candidates.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}
-        </select>
-      </label>
-      <Button disabled={busy || !selected || failure === 'cancelled'} variant="outline" onClick={() => {
+      <div className={css.field}>{t('wechatSetupAccount')}
+        <kit.SelectMenu ariaLabel={t('wechatSetupAccount')} value={selected} disabled={busy}
+          options={ready.candidates.map(candidate => ({ id: candidate.id, label: candidate.label }))}
+          onChange={(next) => { setSelected(ready.candidates.find(value => value.id === next)?.id) }} />
+      </div>
+      <Button size="sm" disabled={busy || !selected || failure === 'cancelled'} variant="secondary" onClick={() => {
         if (selected) run(signal => connect(selected, signal))
       }}>{t('wechatSetupAuthorize')}</Button>
     </div>}
     {busy && <div className={css.actions}>
       <p role="status">{t('wechatSetupPending')}</p>
-      <Button onClick={() => {
+      <Button size="sm" variant="ghost" onClick={() => {
         generation.current++; active.current?.abort(); active.current = undefined; request.current = false
         setBusy(false); setFailure('cancelled'); recheckConnection()
       }}>{t('closeAuthorization')}</Button>

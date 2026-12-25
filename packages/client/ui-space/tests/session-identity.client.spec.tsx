@@ -11,6 +11,7 @@ import { SessionId } from '@moonweaveai/orsus-session'
 import * as Persistence from '@moonweaveai/orsus-session-persistence-jsonl'
 import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { HoverCardGroup } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ChatNode } from '@moonweaveai/orsus-client-ui-chat/client'
 import { ChatSnapshotBuilder } from '@moonweaveai/orsus-client-ui-chat/src/client/conversation-nodes/chat-snapshot-builder.ts'
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
@@ -23,6 +24,7 @@ import type { SpaceTranslate } from '../src/client/SpacePage.tsx'
 import { SidebarAgentIdentity, TurnIdentity } from '../src/client/SpaceConversationIdentity.tsx'
 import { SpaceAgentWorkspace } from '../src/client/SpaceAgentWorkspace.tsx'
 import { zh } from '../src/client/locales.ts'
+import { rowControls } from '../../ui-workspace/tests/row-controls.ts'
 
 afterEach(cleanup)
 const t: SpaceTranslate = key => zh[key]
@@ -121,19 +123,25 @@ it('shows persisted sidebar identities and reports an unavailable conversation c
       const useSpace: Parameters<typeof SidebarAgentIdentity>[0]['useSpace'] = selector => selector(useSyncExternalStore(
         listener => store.subscribe(listener), () => store.getSnapshot()))
       const state = useSpace(value => value)
-      return <>{state.bindings.map((binding, index) => <SessionNodeItem key={binding.sessionId}
-        node={{ id: SessionId(binding.sessionId), title: binding.sessionId, blank: false, running: index === 1,
+      return <HoverCardGroup>{state.bindings.map((binding, index) => <SessionNodeItem key={binding.sessionId}
+        node={{ id: SessionId(binding.sessionId), title: binding.sessionId, running: index === 1,
           runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: index === 2 }}
         currentId={undefined} now={0} onOpen={(id) => { opened = id }} onRenameRequest={() => { throw new Error('No rename requested') }}
         t={makeTranslate(workspaceZh, commonZh)} renderSlot={(name: string) => name === 'sidebar.session.row.identity'
-          ? <SidebarAgentIdentity sessionId={SessionId(binding.sessionId)} useSpace={useSpace} /> : null} />)}</>
+          ? <SidebarAgentIdentity sessionId={SessionId(binding.sessionId)} useSpace={useSpace} /> : null} />)}</HoverCardGroup>
     }
     const rows = render(<Rows />)
-    for (const row of screen.getAllByRole('treeitem')) {
-      expect(within(row).getAllByLabelText(agent.name).length).toBeGreaterThan(0)
-      expect(row.querySelector('img')?.src).toMatch(/^data:image\/png;base64,/)
+    expect(rowControls()).toHaveLength(3)
+    /** Open one row's hover card, check whose portrait it shows, and close it again. */
+    const expectIdentity = async (row: HTMLElement, name: string) => {
+      expect(screen.queryByLabelText(name)).toBeNull()
+      fireEvent.pointerEnter(row)
+      const portrait = (await screen.findAllByLabelText(name, undefined, { timeout: 2000 }))[0]!
+      expect((portrait.matches('img') ? portrait : portrait.querySelector('img'))?.getAttribute('src')).toMatch(/^data:image\/png;base64,/)
+      fireEvent.pointerLeave(row)
+      await waitFor(() => { expect(screen.queryByLabelText(name)).toBeNull() })
     }
-    expect(screen.getAllByRole('treeitem')).toHaveLength(3)
+    for (const row of rowControls()) await expectIdentity(row, agent.name)
     fireEvent.click(screen.getByText('discussion-topic'))
     expect(opened).toBe('discussion-topic')
     fireEvent.click(screen.getByText('task-topic'))
@@ -143,7 +151,7 @@ it('shows persisted sidebar identities and reports an unavailable conversation c
       fireEvent.focus(window)
       await store.refresh()
     })
-    expect(screen.getAllByLabelText('Renamed partner')).toHaveLength(6)
+    await expectIdentity(rowControls()[0]!, 'Renamed partner')
     rows.unmount()
     await store.selectSpace(space.id)
     function Workspace() {

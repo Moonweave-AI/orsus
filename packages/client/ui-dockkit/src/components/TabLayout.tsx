@@ -1,14 +1,17 @@
 /** Stable tab siblings in one horizontal Grid, including viewport-positioned floats. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { MutableRefObject, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import type { DockIntents } from '../contract/adapter.ts'
-import type { LayoutState, PaneNode, TabId, TabRecord } from '../contract/types.ts'
+import type { LayoutState, PaneId, PaneNode, SplitNode, TabRecord } from '../contract/types.ts'
+import { clampSizes, MIN_PANE_FRACTION } from '../engine/constraints.ts'
+import { dividerSizes } from '../engine/geometry.ts'
 import { findTabPane, floatRect, getNode, getPane } from '../engine/tree.ts'
+import { rectOf } from './measure.ts'
 import type { SizePreview } from './PaneTree.tsx'
-import type { PaneCallbacks } from './render.ts'
+import { panelDomId, tabDomId, type PaneCallbacks } from './render.ts'
 import { FloatHeader, useFloatGestures } from './FloatLayer.tsx'
-import { PaneDropHints, TabPanel, TabStrip } from './TabPanel.tsx'
+import { PaneDropHints, TabPanel } from './TabPanel.tsx'
 import css from './dockkit.module.css'
 
 /** Host policy for lazily retaining a tab body without reparenting it. */
@@ -20,26 +23,42 @@ export interface TabRetention {
 }
 
 interface LayoutProps extends TabRetention {
+  readonly maximizedPane?: PaneId | undefined
+  /** Whether the two panes are drawn one above the other. */
+  readonly stacked?: boolean
+  /** Smallest share a keyboard resize may leave a pane. */
+  readonly minPaneFraction?: number
   readonly state: LayoutState
   readonly callbacks: PaneCallbacks
   readonly preview: SizePreview | undefined
   readonly intents: DockIntents
 }
 
+/** Pointer travel one arrow key stands for. */
+const KEY_STEP = 16
+
 interface TabHostProps extends LayoutProps {
   readonly tab: TabRecord
   readonly pane: PaneNode
   readonly column: number
   readonly floats: ReturnType<typeof useFloatGestures>
-  readonly focusRequest: MutableRefObject<{ readonly tabId: TabId; readonly origin: Element | null } | undefined>
+  /** Whether this tab's pane is the focused one of several shown panes. */
+  readonly marked: boolean
+  /** Whether the other docked pane is maximized over this one. */
+  readonly covered: boolean
+}
+
+/** Grid cell of a docked column's pane. */
+function cellOf(column: number, stacked: boolean): { gridColumn: number; gridRow: number } {
+  return stacked ? { gridColumn: 1, gridRow: column * 2 + 1 } : { gridColumn: column * 2 + 1, gridRow: 1 }
 }
 
 /** A tab's ancestors stay identical across selection, pane moves and floating. */
-function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRequest, keepMounted,
-  active = true }: TabHostProps): ReactNode {
+function TabHost({ state, callbacks, intents, tab, pane, column, floats, marked, keepMounted,
+  active = true, covered, stacked = false }: TabHostProps): ReactNode {
   const floating = pane.host === 'float'
   const selected = floating || pane.activeTabId === tab.id
-  const visible = active && selected && (floating || state.expanded)
+  const visible = active && selected && !covered && (floating || state.expanded)
   const retained = keepMounted?.(tab) ?? false
   const [visited, setVisited] = useState(visible)
   if (visible && !visited) setVisited(true)
@@ -51,16 +70,7 @@ function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRe
     section.inert = !visible
     const focused = document.activeElement
     if (!visible && focused instanceof HTMLElement && section.contains(focused)) focused.blur()
-    const request = focusRequest.current
-    if (!visible || request?.tabId !== tab.id) return
-    focusRequest.current = undefined
-    // Preserve deliberate focus taken by another control or the newly shown body.
-    if (focused !== null && focused !== document.body && focused !== document.documentElement && focused !== request.origin) return
-    const strip = section.querySelector('[data-dockkit-strip]')
-    const chip = [...strip?.querySelectorAll<HTMLElement>('[data-dockkit-tab]') ?? []]
-      .find(element => element.dataset.dockkitTab === tab.id)
-    chip?.focus({ preventScroll: true })
-  }, [visible, tab.id, focusRequest])
+  }, [visible])
   // Electron emits a non-bubbling focus event on the webview element.
   useEffect(() => {
     const element = body.current as HTMLDivElement
@@ -76,9 +86,9 @@ function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRe
   const rect = floating ? lifted ?? floatRect(pane) : undefined
   const depth = lifted === undefined ? state.floats.indexOf(pane.id) + 1 : state.floats.length + 1
   return (
-    <div className={clsx(css.tabCell, floating && css.floatingCell)} hidden={!selected}
+    <div className={clsx(css.tabCell, floating && css.floatingCell)} hidden={!selected || covered}
       data-dockkit-host={floating ? 'float' : 'dock'} data-dockkit-column={floating ? undefined : column}
-      style={{ gridColumn: floating ? 1 : column * 2 + 1, gridRow: 1, order: floating ? depth : 0 }}>
+      style={{ ...cellOf(floating ? 0 : column, stacked), order: floating ? depth : 0 }}>
       <section ref={host} tabIndex={-1} className={clsx(css.tabHost, floating ? css.float : css.pane)}
         aria-hidden={!visible || undefined}
         data-dockkit-content={tab.id}
@@ -87,18 +97,24 @@ function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRe
         data-dockkit-float={floating ? pane.id : undefined}
         data-dockkit-float-active={floating && state.activePaneId === pane.id || undefined}
         data-dockkit-column={!floating ? column : undefined}
+        data-dockkit-pane-marked={marked || undefined}
         style={rect === undefined ? undefined : {
           left: rect.x, top: `max(var(--dsw-dockkit-float-top, 0px), ${rect.y}px)`, width: rect.width, height: rect.height,
         }}
         onPointerDown={() => { if (floating) floats.raise(pane.id) }}
         onClick={() => { if (!floating && state.activePaneId !== pane.id) callbacks.onFocusPane(pane.id) }}>
-        <div className={css.tabHostHeader}>
-          {selected && (floating
-            ? <FloatHeader paneId={pane.id} tab={tab} labels={callbacks.labels} intents={intents}
-              renderTabTitle={callbacks.renderTabTitle} canCloseTab={callbacks.canCloseTab} drag={floats.drag} />
-            : <TabStrip state={state} pane={pane} callbacks={callbacks} />)}
-        </div>
-        <div ref={body} className={clsx(css.tabHostBody, floating ? css.floatBody : css.paneBody)}>
+        {floating && (
+          <div className={css.tabHostHeader}>
+            <FloatHeader paneId={pane.id} tab={tab} labels={callbacks.labels} intents={intents}
+              renderTabTitle={callbacks.renderTabTitle} drag={floats.drag} />
+          </div>
+        )}
+        <div ref={body} className={clsx(css.tabHostBody, floating ? css.floatBody : css.paneBody)}
+          {...!floating && {
+            role: 'tabpanel',
+            id: panelDomId(callbacks.idPrefix, tab.id),
+            'aria-labelledby': tabDomId(callbacks.idPrefix, tab.id),
+          }}>
           {visited && (retained || (active && selected)) ? callbacks.renderTab(tab) : null}
           {!floating && <PaneDropHints pane={pane} callbacks={callbacks} />}
         </div>
@@ -109,24 +125,17 @@ function TabHost({ state, callbacks, intents, tab, pane, column, floats, focusRe
   )
 }
 
+/** Least height of one of two stacked panes, in CSS pixels. */
+const STACKED_PANE_MIN = 155
+
 /**
- * One or two horizontal panes; CSS resolves content sizes from track fractions.
+ * One or two panes, side by side or stacked; CSS resolves content sizes from track fractions.
  * @param props - committed layout, gesture preview and body retention policy.
  * @returns stable tab containers, including floating tabs.
  * @throws if the docked tree is not one pane or two horizontal panes.
  */
 export function TabLayout(props: LayoutProps): ReactNode {
-  const { state, callbacks, preview } = props
-  const focusRequest = useRef<{ readonly tabId: TabId; readonly origin: Element | null }>()
-  const tabCallbacks: PaneCallbacks = {
-    ...callbacks,
-    onFocusTab: (tabId) => {
-      // Only changing the selected body replaces its strip; pane-only focus does not.
-      focusRequest.current = findTabPane(state, tabId).activeTabId === tabId
-        ? undefined : { tabId, origin: document.activeElement }
-      callbacks.onFocusTab(tabId)
-    },
-  }
+  const { state, callbacks, preview, stacked = false, minPaneFraction = MIN_PANE_FRACTION } = props
   const root = getNode(state, state.rootId)
   if (root.kind === 'split' && (root.axis !== 'row' || root.children.length !== 2)) {
     throw new Error('DockLayout requires one pane or two horizontally split panes')
@@ -134,23 +143,47 @@ export function TabLayout(props: LayoutProps): ReactNode {
   const panes = root.kind === 'pane' ? [root] : root.children.map(id => getPane(state, id))
   const sizes = root.kind === 'split' ? preview?.splitId === root.id ? preview.sizes : root.sizes : [1]
   const floats = useFloatGestures(state, props.intents)
-  const columns = sizes.map(size => `minmax(0, ${size}fr)`).join(' 0px ')
+  const maximized = panes.length === 2 && panes.some(pane => pane.id === props.maximizedPane) ? props.maximizedPane : undefined
+  const marked = panes.length > 1 && maximized === undefined ? state.activePaneId : undefined
+  // Stacked halves keep a usable height; a shorter surface scrolls them instead.
+  const floor = stacked && maximized === undefined && panes.length > 1 ? `${STACKED_PANE_MIN}px` : '0'
+  const tracks = sizes.map((size, index) =>
+    `minmax(${floor}, ${maximized === undefined ? size : panes[index]?.id === maximized ? 1 : 0}fr)`).join(' 0px ')
+  /** Share of the surface in front of the divider. */
+  const leading = sizes.slice(0, 1).reduce((total, size) => total + size, 0)
+  const onDividerKey = (split: SplitNode, event: KeyboardEvent<HTMLDivElement>): void => {
+    const box = rectOf(event.currentTarget.parentElement)
+    const extent = stacked ? box.height : box.width
+    const step = event.key === (stacked ? 'ArrowUp' : 'ArrowLeft') ? -1
+      : event.key === (stacked ? 'ArrowDown' : 'ArrowRight') ? 1 : 0
+    if (event.key === 'Enter') props.intents.resizeSplit(split.id, [0.5, 0.5])
+    else if (step !== 0 && extent > 0) {
+      props.intents.resizeSplit(split.id, clampSizes(dividerSizes(split.sizes, 0, step * KEY_STEP / extent), minPaneFraction))
+    } else return
+    event.preventDefault()
+  }
   return (
     <div className={css.tabLayout} data-dockkit-split={root.kind === 'split' ? root.id : undefined}
-      style={{ gridTemplateColumns: columns }}>
+      data-dockkit-stacked={stacked || undefined}
+      style={stacked ? { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: tracks } : { gridTemplateColumns: tracks }}>
       {/* Logical order changes must not make React move a connected webview's ancestor. */}
       {Object.values(state.tabs).sort((a, b) => a.id.localeCompare(b.id)).map((tab) => {
         const pane = findTabPane(state, tab.id)
-        return <TabHost key={tab.id} {...props} callbacks={tabCallbacks} tab={tab} pane={pane}
-          column={panes.findIndex(candidate => candidate.id === pane.id)} floats={floats} focusRequest={focusRequest} />
+        return <TabHost key={tab.id} {...props} tab={tab} pane={pane} marked={pane.id === marked && pane.activeTabId === tab.id}
+          column={panes.findIndex(candidate => candidate.id === pane.id)} floats={floats}
+          covered={maximized !== undefined && pane.host === 'dock' && pane.id !== maximized} />
       })}
       {panes.filter(pane => pane.tabs.length === 0).map(pane => (
-        <div key={pane.id} className={css.emptyTabHost} data-dockkit-empty style={{ gridColumn: panes.indexOf(pane) * 2 + 1, gridRow: 1 }}>
+        <div key={pane.id} className={css.emptyTabHost} data-dockkit-empty style={cellOf(panes.indexOf(pane), stacked)}>
           <TabPanel state={state} pane={pane} callbacks={callbacks} />
         </div>
       ))}
-      {root.kind === 'split' && <div className={clsx(css.divider, css.tabLayoutDivider)}
-        data-dockkit-divider={`${root.id}:0`} style={{ gridColumn: 2, gridRow: 1 }}
+      {root.kind === 'split' && maximized === undefined && <div className={clsx(css.divider, css.tabLayoutDivider)}
+        data-dockkit-divider={`${root.id}:0`} style={stacked ? { gridColumn: 1, gridRow: 2 } : { gridColumn: 2, gridRow: 1 }}
+        role="separator" tabIndex={0} aria-label={callbacks.labels.resizeSplit}
+        aria-orientation={stacked ? 'horizontal' : 'vertical'} aria-valuenow={Math.round(leading * 100)}
+        aria-valuemin={Math.round(minPaneFraction * 100)} aria-valuemax={Math.round((1 - minPaneFraction) * 100)}
+        onKeyDown={(event) => { onDividerKey(root, event) }} onDoubleClick={() => { props.intents.resizeSplit(root.id, [0.5, 0.5]) }}
         onPointerDown={(event) => { callbacks.onDividerPressed(root.id, 0, event) }} />}
     </div>
   )

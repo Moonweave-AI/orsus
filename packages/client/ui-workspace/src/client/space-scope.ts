@@ -317,6 +317,16 @@ function longestMatchingRootLength(candidatePath: string, roots: readonly string
   return best
 }
 
+/**
+ * Whether a Session without a Workspace stays visible in this scope: unscoped, or the primary Space,
+ * which is the only Space that lists unbound Sessions.
+ * @param scope - active Space isolation scope.
+ * @returns true when starting such a Session can be offered.
+ */
+export function canStartUnfiled(scope: WorkspaceSpaceScope): boolean {
+  return scope.activeSpaceId === null || scope.activeSpaceId === scope.primarySpaceId
+}
+
 function classifySessionForSpace(
   sessionId: SessionId,
   list: SessionListState,

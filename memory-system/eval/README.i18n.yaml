@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write memory-system/eval/README.md
 /orsus-memory-evaluation:
-  en: a90a624dfe8879f4
-  zh: 3864d3042acadbce
+  en: 5e29d7c3887aa601
+  zh: fc9fbf44ff3912b9
 /orsus-memory-evaluation/summary:
   en: 18eeb07b47398f8a
   zh: 44c89319eb5e9463

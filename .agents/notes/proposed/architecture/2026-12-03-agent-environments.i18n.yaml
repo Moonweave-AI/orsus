@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-03-agent-environments.md
 /agent-note-agent-environments:
-  en: eca2db15fd6fc619
-  zh: e077c920f58f443b
+  en: a9f64fee2ac64845
+  zh: e50d2048738dee80
 /agent-note-agent-environments/problem:
   en: 756eeebe83c3d20c
   zh: 5f4a40fa692eb49b
@@ -12,11 +12,11 @@
   en: 38afb3248d0ef837
   zh: 5f30486ff0999278
 /agent-note-agent-environments/proposal/service:
-  en: 57533e4c659c3de2
-  zh: f22c49504e8cfe9f
+  en: 7031174728ecd49f
+  zh: 7488e12c0a70d4cf
 /agent-note-agent-environments/proposal/remote-helper-transports:
-  en: da9fde1819677a17
-  zh: 160c1a576ea4c749
+  en: 7de044d002a5138a
+  zh: 6aaa92cff5168950
 /agent-note-agent-environments/proposal/providers-and-selection:
   en: d28d3a5cf114fb80
   zh: fc5ed7db815cd698

@@ -7,7 +7,6 @@ import { applyCommittedWal, decryptSqlite, deriveEncKey, encryptSqlite, PAGE_SIZ
 import { captureCapabilities } from '../src/capabilities.ts'
 import { MessageError, storeFailure } from '../src/errors.ts'
 import { encodeFrame, FrameDecoder, runFrames } from '../src/framing.ts'
-import { pullAndAck } from '../src/inbox.ts'
 import { isServiceEntrypoint, main } from '../src/cli.ts'
 import { MessageRuntime } from '../src/runtime.ts'
 import { executeQuery, openService, apply, Config as validateConfig, pollMessagesToAutomations } from '../src/index.ts'
@@ -266,11 +265,6 @@ describe('journal', () => {
         consumerName: 'inbox', sourceIds: ['source-1'], kinds: ['message.created', 'media.available'], start: 'earliest',
       },
     }) as { consumerId: string }
-    const directory = mkdtempSync(join(tmpdir(), 'messages-inbox-'))
-    const inbox = join(directory, 'inbox.jsonl')
-    const first = pullAndAck(opened, inbox, consumer.consumerId)
-    expect(first.length).toBeGreaterThan(0)
-    expect(pullAndAck(opened, inbox, consumer.consumerId)).toEqual([])
     const lagging = opened.call({
       method: 'open_consumer', role: 'control', params: {
         consumerName: 'lagging', sourceIds: ['source-1'], kinds: ['message.created'], start: 'earliest',

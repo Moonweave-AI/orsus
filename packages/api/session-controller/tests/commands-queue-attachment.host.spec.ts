@@ -26,6 +26,7 @@ declare module '@moonweaveai/orsus-llm' {
 
 async function commandHarness(
   childMode?: 'continuable' | 'seeded-continuable' | 'seed-only' | 'one-shot' | 'unknown' | 'corrupt',
+  archivedSessionIds?: SessionId[],
 ): Promise<{
   ctx: Context
   controller: SessionCommandController
@@ -91,7 +92,11 @@ async function commandHarness(
     cancel,
   } as unknown as Agent
   await ctx.agents.register(agent)
-  ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [] } as never)
+  ctx.provide('workspaceRegistry', {
+    get: () => undefined,
+    list: () => [],
+    ...(archivedSessionIds === undefined ? {} : { get archivedSessionIds() { return archivedSessionIds } }),
+  } as never)
   ctx.provide('agentDefaultModel', {
     currentSelection: () => ({ provider: 'fixture', model: 'fixture-model' }),
     saveSelection: () => Promise.resolve(),
@@ -542,6 +547,37 @@ describe('Session attachment authorization', () => {
       }), thrown instanceof AttachmentError ? 'session/attachment-invalid' : 'gateway/internal')
       await fixture.ctx.fiber.dispose()
     }
+  })
+
+  it('rejects prompt, selectModel, and updateQueue when the Session is archived', async () => {
+    const archived: SessionId[] = [SessionId('commands-session')]
+    const h = await commandHarness(undefined, archived)
+    const queued = createUserMessage({
+      source: { kind: 'user' },
+      content: [{ type: 'text', text: 'queued' }],
+    })
+    h.inbox.append('next-turn', queued)
+
+    await expect(h.controller.prompt({
+      sessionId: h.agent.id,
+      requestId: 'req-arch' as never,
+      mode: 'queue',
+      content: [{ type: 'text', text: 'Resume' }],
+    }, { kind: 'user' })).rejects.toMatchObject({ code: 'session/agent-busy', details: { reason: 'archived' } })
+
+    await expect(h.controller.selectModel({
+      sessionId: h.agent.id,
+      provider: 'fixture',
+      model: 'fixture-model',
+    })).rejects.toMatchObject({ code: 'session/agent-busy', details: { reason: 'archived' } })
+
+    await expect(h.controller.updateQueue({
+      sessionId: h.agent.id,
+      itemId: queued.id,
+      action: { kind: 'remove' },
+    })).rejects.toMatchObject({ code: 'session/agent-busy', details: { reason: 'archived' } })
+
+    await h.ctx.fiber.dispose()
   })
 
   it('maps a cold observation failure to an internal authorization error', async () => {

@@ -1,6 +1,6 @@
 /** In-place stop notice shown above the composer when computer input verification fails. */
 
-import {
+import { IconButton, Button,
   IconCloseOutlineRegular, IconRefreshOutlineRegular, IconUserOutlineRegular,
   IconWarningTriangleOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -94,33 +94,24 @@ export function UnverifiedInputStopNotice({
       </div>
 
       <div className={css.actions}>
-        <button
-          type="button"
-          className={css.actionButton}
+        <Button variant="secondary" size="sm" icon={<IconUserOutlineRegular size={14} aria-hidden="true" />}
           data-unverified-take-over
           onClick={takeOver}
         >
-          <IconUserOutlineRegular size={12} aria-hidden="true" />
           <span>{t('unverifiedStop.action.takeOver')}</span>
-        </button>
-        <button
-          type="button"
-          className={css.secondaryButton}
+        </Button>
+        <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={14} aria-hidden="true" />}
           data-unverified-retry
           onClick={retry}
         >
-          <IconRefreshOutlineRegular size={12} aria-hidden="true" />
           <span>{t('unverifiedStop.action.retry')}</span>
-        </button>
-        <button
-          type="button"
-          className={css.dismissButton}
-          aria-label={t('unverifiedStop.action.dismiss')}
+        </Button>
+        <IconButton
+          icon={IconCloseOutlineRegular}
+          label={t('unverifiedStop.action.dismiss')}
           data-unverified-dismiss
           onClick={dismiss}
-        >
-          <IconCloseOutlineRegular size={14} aria-hidden="true" />
-        </button>
+        />
       </div>
     </div>
   )

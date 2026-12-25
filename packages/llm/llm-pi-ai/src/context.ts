@@ -1,7 +1,7 @@
 /**
  * Harness request-history conversion into pi-ai's Context vocabulary.
  *
- * @module dsh-llm-pi-ai/context
+ * @module orsus-llm-pi-ai/context
  */
 
 import { brandString } from '@moonweaveai/orsus-brand'

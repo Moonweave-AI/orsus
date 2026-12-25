@@ -401,7 +401,7 @@ export interface BenchRunFilter {
 /** JSON export for dashboards. */
 export interface BenchExport {
   /** Constant format marker. */
-  readonly format: 'dsh-bench-export'
+  readonly format: 'orsus-bench-export'
   /** Export format version. */
   readonly version: 1
   /** Epoch milliseconds when the export was made. */

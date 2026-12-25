@@ -10,9 +10,9 @@ import { execa } from 'execa'
 import { describe, expect, it } from 'vitest'
 
 const repoRoot = fileURLToPath(new URL('../../../../../../', import.meta.url))
-const dshBin = join(repoRoot, 'apps/cli/lib/bin.js')
+const orsusBin = join(repoRoot, 'apps/cli/lib/bin.js')
 const frontendIndex = join(repoRoot, 'apps/web/dist/index.html')
-const builtArtifactsExist = existsSync(dshBin) && existsSync(frontendIndex)
+const builtArtifactsExist = existsSync(orsusBin) && existsSync(frontendIndex)
 
 interface Fixture {
   root: string
@@ -23,7 +23,7 @@ interface Fixture {
 }
 
 function createFixture(): Fixture {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-web-best-effort-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-web-best-effort-'))
   const home = join(root, 'home')
   const events = join(root, 'events.log')
   const stop = join(root, 'stop')
@@ -110,7 +110,7 @@ async function waitForStartup(
   }
   stdout.on('data', (chunk: string) => {
     stdoutText += chunk
-    url ??= /dsh web: (http:\/\/[^\s]+)/u.exec(stdoutText)?.[1]
+    url ??= /orsus web: (http:\/\/[^\s]+)/u.exec(stdoutText)?.[1]
     finish()
   })
   stderr.on('data', (chunk: string) => {
@@ -131,11 +131,11 @@ async function waitForStartup(
   return ready.promise
 }
 
-describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () => {
+describe.skipIf(!builtArtifactsExist)('orsus Web profile best-effort startup', () => {
   it('serves the full Web app while unrelated entries fail to start', async () => {
     const fixture = createFixture()
     const child = execa(process.execPath, [
-      dshBin,
+      orsusBin,
       '--profile', 'web',
       '--patch', fixture.patch,
       '--no-open',
@@ -214,7 +214,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
     writeFileSync(fixture.patch, `${readFileSync(fixture.patch, 'utf8')}- id: ${id}\n  ${patch}\n`)
     try {
       const result = await execa(process.execPath, [
-        dshBin,
+        orsusBin,
         '--profile', 'web',
         '--patch', fixture.patch,
         '--no-open',
@@ -237,7 +237,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
       expect(result.timedOut).toBe(false)
       expect(result.signal).toBeUndefined()
       expect(result.exitCode).toBe(1)
-      expect(result.stdout).not.toContain('dsh web: http://')
+      expect(result.stdout).not.toContain('orsus web: http://')
       expect(result.stderr).toContain('startup failed:')
       expect(result.stderr).toContain(`${id} (required)`)
       expect(result.stderr).toContain(diagnostic)
@@ -248,7 +248,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
   })
 
   it.each([false, true])('fails the full Web profile when its required HTTP server cannot bind (logs blocked: %s)', async (logsBlocked) => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-web-required-bind-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-web-required-bind-'))
     const home = join(root, 'home')
     mkdirSync(home)
     if (logsBlocked) writeFileSync(join(home, 'logs'), 'blocked')
@@ -268,7 +268,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
 
     try {
       const result = await execa(process.execPath, [
-        dshBin,
+        orsusBin,
         '--profile', 'web',
         '--no-open',
         '--port', String(address.port),
@@ -290,7 +290,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
       expect(result.timedOut).toBe(false)
       expect(result.signal).toBeUndefined()
       expect(result.exitCode).toBe(1)
-      expect(result.stdout).not.toContain('dsh web: http://')
+      expect(result.stdout).not.toContain('orsus web: http://')
       expect(result.stderr).toContain('startup failed:')
       expect(result.stderr).toContain('orsus: startup failed: 2 required plugins did not activate')
       expect(result.stderr).toContain('Failed plugins (1):')
@@ -315,7 +315,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
       }
       expect(report).toContain("profile: 'web'")
       expect(report).toContain('nodeVersion:')
-      expect(report).toContain('dshVersion:')
+      expect(report).toContain('orsusVersion:')
       expect(report).toContain('configurationPath:')
       expect(report).toContain("code: 'EADDRINUSE'")
       expect(report).toContain(`port: ${String(address.port)}`)
@@ -348,7 +348,7 @@ describe.skipIf(!builtArtifactsExist)('dsh Web profile best-effort startup', () 
     ].join('\n'))
     try {
       const result = await execa(process.execPath, [
-        dshBin,
+        orsusBin,
         '--profile', 'web',
         '--patch', fixture.patch,
         '--no-open',

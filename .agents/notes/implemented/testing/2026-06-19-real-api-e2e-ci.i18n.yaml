@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-06-19-real-api-e2e-ci.md
 /agent-note-real-api-e2e-in-ci-against-the-external-deepseek-api:
-  en: 705c6fd43858bdac
-  zh: 2bbc6491368fb4c0
+  en: c2d0f4e829bd3cab
+  zh: cee797db24a37c6c
 /agent-note-real-api-e2e-in-ci-against-the-external-deepseek-api/problem:
-  en: a8ff1116398ee53e
-  zh: b611c204f2ea4ba5
+  en: ad23099256decf2b
+  zh: d8849293cd097cd4
 /agent-note-real-api-e2e-in-ci-against-the-external-deepseek-api/decision:
   en: 8e0d32cb1188e848
   zh: 54d654576bccfff5
@@ -15,8 +15,8 @@
   en: e4745c43611b96bb
   zh: 8fb980401b0c5e9b
 /agent-note-real-api-e2e-in-ci-against-the-external-deepseek-api/decision/cost-is-not-the-constraint-reliability-is:
-  en: 88b945361b1d4804
-  zh: 0887a653945f4dda
+  en: 5df8756b942946bb
+  zh: 0bf28bb4f1c39407
 /agent-note-real-api-e2e-in-ci-against-the-external-deepseek-api/decision/triggers-trusted-events-only:
   en: 42a2fb15f00aec3a
   zh: c4775447c863d209

@@ -195,7 +195,7 @@ export function createAiResearchPackPlugin(options: AiResearchPackPluginOptions)
     inject,
     Config,
     apply(ctx, config) {
-      start(ctx, config, options)
+      mountAiResearchPack(ctx, resolveAiResearchConfig(config), options)
     },
   }
 }
@@ -209,11 +209,10 @@ export function createAiResearchPackPlugin(options: AiResearchPackPluginOptions)
  * @throws PackAiResearchError `PACK_AI_RESEARCH_CONFIG` before any service or effect registers.
  */
 export function apply(ctx: Context, config: ConfigInput = {}): void {
-  start(ctx, config, {})
+  mountAiResearchPack(ctx, resolveAiResearchConfig(config), {})
 }
 
-function start(ctx: Context, config: ConfigInput, options: AiResearchPackPluginOptions): void {
-  const spec = resolveAiResearchConfig(config)
+function mountAiResearchPack(ctx: Context, spec: AiResearchSpec, options: AiResearchPackPluginOptions): void {
   const bundledSkills = loadAiResearchSkills(options.skillsRoot)
   const safetyOptions = {
     ownedRepositories: spec.ownedRepositories,

@@ -23,7 +23,7 @@ import ToolRuntime from '@moonweaveai/orsus-tools'
 import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 import * as toolFsSearch from '@moonweaveai/orsus-tool-fs-search'
 
-describe('dsh-tool-fs-search real-load-path guard', () => {
+describe('orsus-tool-fs-search real-load-path guard', () => {
   it('has no default export and keeps name/inject/Config through unwrapExports', () => {
     expect('default' in toolFsSearch).toBe(false)
 

@@ -1,10 +1,61 @@
-// UI-only geometry for the Automation tasks page; no model calls or task mutations.
+// UI-only geometry for the Automations page header; no model calls or task mutations.
+//
+// The page shows a visible title with its New button, under the frame's
+// breadcrumb bar that names the page. From 768px New stands beside the title;
+// below that the title row's actions take their own line under the title.
 import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright'
+import { chromium, type Locator } from 'playwright'
 import { expect, it } from 'vitest'
 import { compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 
-it('keeps the automation title intact before moving New to another line', async () => {
+/** Widest viewport at which the page header puts its actions on their own line (PageHeader.module.css). */
+const STACKED_MAX = 767
+
+/**
+ * Measure the title row and the breadcrumb bar above it.
+ * @param header - the page header that holds the title and New.
+ * @returns where New stands and whether every part is whole, apart and focused.
+ */
+function headerGeometry(header: Locator) {
+  return header.evaluate((element) => {
+    const title = element.querySelector('h1')!
+    const button = element.querySelector('button')!
+    const subtitle = title.nextElementSibling!
+    const crumbs = document.querySelector('nav [aria-current="page"]:not(button)')!
+    const bar = crumbs.closest('nav')!
+    const page = element.closest('[data-testid="task-manager-page"]')!.getBoundingClientRect()
+    const lines = (node: Element) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size
+    }
+    const apart = (a: DOMRect, b: DOMRect) =>
+      a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1
+    const inside = (rect: DOMRect) => rect.left >= page.left - 1 && rect.right <= page.right + 1
+      && rect.left >= -1 && rect.right <= window.innerWidth + 1
+    const titleRect = title.getBoundingClientRect()
+    const buttonRect = button.getBoundingClientRect()
+    return {
+      titleShown: titleRect.width > 1 && titleRect.height > 1 && lines(title) === 1,
+      crumbShown: crumbs.getBoundingClientRect().width > 1 && lines(crumbs) === 1 && inside(crumbs.getBoundingClientRect()),
+      // The button has a fixed height, so a wrapped label shows as overflow or as two text lines.
+      buttonSingleLine: button.scrollHeight <= button.clientHeight
+        && Array.from(button.childNodes).filter(node => node.nodeType === Node.TEXT_NODE).every((node) => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          return range.getClientRects().length === 1
+        }),
+      placement: buttonRect.left >= titleRect.right - 1
+        ? 'beside' as const
+        : buttonRect.top >= subtitle.getBoundingClientRect().bottom - 1 ? 'below' as const : 'overlapping' as const,
+      apart: [title, subtitle, bar].every(node => apart(buttonRect, node.getBoundingClientRect())),
+      contained: inside(titleRect) && inside(buttonRect),
+      focused: document.activeElement === button,
+    }
+  })
+}
+
+it('keeps the automation title and New whole, apart and focused across widths', async () => {
   const scaffold = await launchWebScaffold()
   try {
     const browser = await chromium.launch()
@@ -23,60 +74,36 @@ it('keeps the automation title intact before moving New to another line', async 
           const title = language === 'en' ? 'Automations' : '自动化'
           await page.getByRole('button', { name: title, exact: true }).click()
           const panel = page.getByTestId('task-manager-page')
-          const heading = panel.getByRole('heading', { name: title, exact: true })
+          const heading = panel.getByRole('heading', { level: 1, name: title, exact: true })
           await heading.waitFor()
-          const header = heading.locator('..')
+          const header = heading.locator('xpath=ancestor::header')
           const create = header.getByRole('button', { name: language === 'en' ? 'New' : '新建', exact: true })
+          const crumb = page.getByRole('navigation', { name: language === 'en' ? 'Breadcrumb' : '层级路径', exact: true })
+            .getByRole('listitem')
+          // The subtitle counts the loaded tasks, so it appears once the catalog has settled.
+          await header.getByText(language === 'en' ? /automations are enabled/ : /个已开启/).waitFor()
           await page.evaluate(() => document.fonts.ready)
           await create.focus()
           for (const width of [1680, 800, 520, 440, 390, 430, 1024]) {
             await page.setViewportSize({ width, height: 1000 })
-            // The title keeps its natural width at every viewport width, so New
-            // stays beside it here; the squeeze case below is what moves it down.
-            await expect.poll(() => header.evaluate((element) => {
-              const title = element.querySelector('h1')!
-              const button = element.querySelector('button')!
-              const titleRect = title.getBoundingClientRect()
-              const buttonRect = button.getBoundingClientRect()
-              const headerRect = element.getBoundingClientRect()
-              const range = document.createRange()
-              range.selectNodeContents(title)
-              const titleLines = Array.from(range.getClientRects())
-              return {
-                titleSingleLine: titleLines.length === 1,
-                buttonSingleLine: button.scrollHeight <= button.clientHeight,
-                placement: buttonRect.left >= titleRect.right - 1
-                  ? 'beside' as const
-                  : buttonRect.top >= titleRect.bottom - 1 ? 'below' as const : 'overlapping' as const,
-                contained: titleRect.left >= headerRect.left - 1 && titleRect.right <= headerRect.right + 1
-                  && buttonRect.left >= headerRect.left - 1 && buttonRect.right <= headerRect.right + 1,
-                focused: document.activeElement === button,
-              }
-            })).toEqual({
-              titleSingleLine: true, buttonSingleLine: true, placement: 'beside', contained: true, focused: true,
+            const placement = width > STACKED_MAX ? 'beside' as const : 'below' as const
+            await expect.poll(() => headerGeometry(header), { timeout: 10_000 }).toEqual({
+              titleShown: true, crumbShown: true, buttonSingleLine: true, placement,
+              apart: true, contained: true, focused: true,
             })
-            facts.push(`${language} ${width}px: title and New single-line, New beside the title; contained; New retains focus`)
+            expect(await crumb.allInnerTexts()).toEqual([title])
+            expect(await crumb.getAttribute('aria-current')).toBe('page')
+            facts.push(`${language} ${width}px: breadcrumb names the page; title and New single-line, New ${placement} the title; apart and contained; New retains focus`)
           }
           if (language === 'en') {
-            // 477px collapses the left sidebar to its rail; expanding it leaves the
-            // page column narrow enough to exercise the wrapped layout.
+            // At 477px the sidebar opens as a drawer over the page, which keeps its stacked header.
             await page.setViewportSize({ width: 477, height: 1000 })
-            await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click()
-            await expect.poll(() => header.evaluate((element) => {
-              const title = element.querySelector('h1')!
-              const button = element.querySelector('button')!
-              const titleRect = title.getBoundingClientRect()
-              const buttonRect = button.getBoundingClientRect()
-              const range = document.createRange()
-              range.selectNodeContents(title)
-              return {
-                titleSingleLine: range.getClientRects().length === 1,
-                placement: buttonRect.left >= titleRect.right - 1
-                  ? 'beside' as const
-                  : buttonRect.top >= titleRect.bottom - 1 ? 'below' as const : 'overlapping' as const,
-              }
-            })).toEqual({ titleSingleLine: true, placement: 'below' })
-            facts.push('en 477px with sidebar expanded: title single-line; New moves below the title')
+            await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
+            await page.getByRole('dialog', { name: 'Navigation', exact: true }).waitFor()
+            await expect.poll(() => headerGeometry(header), { timeout: 10_000 }).toMatchObject({
+              titleShown: true, buttonSingleLine: true, placement: 'below', apart: true, contained: true,
+            })
+            facts.push('en 477px with sidebar drawer open: title and New single-line, New below the title; apart and contained')
           }
           expect(consoleWatch.pageErrors).toEqual([])
         } finally {

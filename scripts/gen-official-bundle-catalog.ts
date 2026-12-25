@@ -42,15 +42,15 @@ export function generateOfficialBundleCatalog(root: string, names: readonly stri
   const checkInstallation = (name: string): void => {
     if (visited.has(name)) return
     visited.add(name)
-    if (names.includes(name)) throw new Error(`${name}: on-demand providers must not be installed by the DSH distribution`)
+    if (names.includes(name)) throw new Error(`${name}: on-demand providers must not be installed by the Orsus distribution`)
     for (const dependency of manifests.get(name)?.runtime ?? []) checkInstallation(dependency)
   }
-  if (!manifests.has('@moonweaveai/orsus')) throw new Error('Official catalog requires the DSH installation manifest')
+  if (!manifests.has('@moonweaveai/orsus')) throw new Error('Official catalog requires the Orsus installation manifest')
   checkInstallation('@moonweaveai/orsus')
   return names.map((packageName) => {
     const entry = manifests.get(packageName)
     if (entry === undefined || !entry.path.startsWith('packages/') || !packageName.startsWith('@moonweaveai/orsus-') || entry.private || !entry.bundle) {
-      throw new Error(`${packageName}: Official catalog entries must be public DSH bundle packages`)
+      throw new Error(`${packageName}: Official catalog entries must be public Orsus bundle packages`)
     }
     const parentURL = pathToFileURL(resolve(root, entry.path)).href
     for (const language of ['en', 'zh']) {

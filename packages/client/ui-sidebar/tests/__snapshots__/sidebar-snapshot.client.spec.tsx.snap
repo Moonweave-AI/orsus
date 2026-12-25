@@ -16,13 +16,15 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     >
       <button
         aria-label="Expand sidebar"
-        class="iconButton toggle"
+        class="button ghost sm iconButton toggle"
+        data-sidebar-toggle="true"
         type="button"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
+          data-content="1bd2ace7"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
@@ -55,13 +57,14 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
         <svg
           aria-hidden="true"
           class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
-          data-content="a9412634"
+          data-content="72b609e2"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
-          stroke-width="1.5"
+          stroke-width="2"
           viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
@@ -103,12 +106,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     <div
       class="onboardingArea"
       data-sidebar-section="onboarding"
-    >
-      <div
-        data-slot="sidebar.onboarding"
-        style="display: contents;"
-      />
-    </div>
+    />
     <div
       class="footArea"
     >
@@ -132,6 +130,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
             style="display: contents;"
           />
         </div>
+        <div
+          data-slot="sidebar.onboarding"
+          style="display: contents;"
+        />
         <div
           data-slot="sidebar.account.action"
           style="display: contents;"
@@ -158,13 +160,15 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     >
       <button
         aria-label="Collapse sidebar"
-        class="iconButton toggle"
+        class="button ghost sm iconButton toggle"
+        data-sidebar-toggle="true"
         type="button"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
+          data-content="1bd2ace7"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
@@ -246,13 +250,14 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
         <svg
           aria-hidden="true"
           class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
-          data-content="a9412634"
+          data-content="72b609e2"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
-          stroke-width="1.5"
+          stroke-width="2"
           viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
@@ -299,12 +304,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     <div
       class="onboardingArea"
       data-sidebar-section="onboarding"
-    >
-      <div
-        data-slot="sidebar.onboarding"
-        style="display: contents;"
-      />
-    </div>
+    />
     <div
       class="footArea"
     >
@@ -328,6 +328,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
             style="display: contents;"
           />
         </div>
+        <div
+          data-slot="sidebar.onboarding"
+          style="display: contents;"
+        />
         <div
           data-slot="sidebar.account.action"
           style="display: contents;"
@@ -354,13 +358,15 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
     >
       <button
         aria-label="Expand sidebar"
-        class="iconButton toggle"
+        class="button ghost sm iconButton toggle"
+        data-sidebar-toggle="true"
         type="button"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
+          data-content="1bd2ace7"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
@@ -393,13 +399,14 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
         <svg
           aria-hidden="true"
           class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
-          data-content="a9412634"
+          data-content="72b609e2"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
-          stroke-width="1.5"
+          stroke-width="2"
           viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
@@ -441,12 +448,7 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
     <div
       class="onboardingArea"
       data-sidebar-section="onboarding"
-    >
-      <div
-        data-slot="sidebar.onboarding"
-        style="display: contents;"
-      />
-    </div>
+    />
     <div
       class="footArea"
     >
@@ -470,6 +472,10 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
             style="display: contents;"
           />
         </div>
+        <div
+          data-slot="sidebar.onboarding"
+          style="display: contents;"
+        />
         <div
           data-slot="sidebar.account.action"
           style="display: contents;"
@@ -496,13 +502,15 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
     >
       <button
         aria-label="Collapse sidebar"
-        class="iconButton toggle"
+        class="button ghost sm iconButton toggle"
+        data-sidebar-toggle="true"
         type="button"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
+          data-content="1bd2ace7"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
@@ -584,13 +592,14 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
         <svg
           aria-hidden="true"
           class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
-          data-content="a9412634"
+          data-content="72b609e2"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
-          stroke-width="1.5"
+          stroke-width="2"
           viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
@@ -637,12 +646,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
     <div
       class="onboardingArea"
       data-sidebar-section="onboarding"
-    >
-      <div
-        data-slot="sidebar.onboarding"
-        style="display: contents;"
-      />
-    </div>
+    />
     <div
       class="footArea"
     >
@@ -666,6 +670,10 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
             style="display: contents;"
           />
         </div>
+        <div
+          data-slot="sidebar.onboarding"
+          style="display: contents;"
+        />
         <div
           data-slot="sidebar.account.action"
           style="display: contents;"
@@ -691,14 +699,16 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       data-window-drag="true"
     >
       <button
-        aria-label="收起侧边栏"
-        class="iconButton toggle"
+        aria-label="收起侧栏"
+        class="button ghost sm iconButton toggle"
+        data-sidebar-toggle="true"
         type="button"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-panel-left lucide-sidebar"
-          data-content="977a02c9"
+          data-content="1bd2ace7"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
@@ -780,13 +790,14 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
         <svg
           aria-hidden="true"
           class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square"
-          data-content="a9412634"
+          data-content="72b609e2"
+          data-icon=""
           fill="none"
           height="16"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
-          stroke-width="1.5"
+          stroke-width="2"
           viewBox="0 0 24 24"
           width="16"
           xmlns="http://www.w3.org/2000/svg"
@@ -833,12 +844,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
     <div
       class="onboardingArea"
       data-sidebar-section="onboarding"
-    >
-      <div
-        data-slot="sidebar.onboarding"
-        style="display: contents;"
-      />
-    </div>
+    />
     <div
       class="footArea"
     >
@@ -862,6 +868,10 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
             style="display: contents;"
           />
         </div>
+        <div
+          data-slot="sidebar.onboarding"
+          style="display: contents;"
+        />
         <div
           data-slot="sidebar.account.action"
           style="display: contents;"

@@ -51,7 +51,7 @@
   min-height: 38px;
   padding: 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   color: inherit;
   font: var(--dsw-type-label-regular);
@@ -94,7 +94,7 @@ button.sourceRow:hover {
   max-width: 85%;
   margin: 0;
   padding: 10px 16px;
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-bg-sunken);
   font: var(--dsw-type-label-regular);
   white-space: pre-wrap;
@@ -142,9 +142,9 @@ button.sourceRow:hover {
   height: 16px;
   padding: 0 3px;
   border: 0;
-  border-radius: 4px;
-  color: var(--dsw-accent-text);
-  background: var(--dsw-accent-soft);
+  border-radius: var(--dsw-radius-4);
+  color: var(--dsw-text-2);
+  background: var(--dsw-state-hover);
   font: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
   vertical-align: 1px;
 }
@@ -219,7 +219,7 @@ button.sourceRow:hover {
 
 .sheen i {
   height: 12px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-full);
   background: var(--dsw-bg-sunken);
 }
 

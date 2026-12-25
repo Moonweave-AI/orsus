@@ -18,10 +18,10 @@ lines.on('line', (line) => {
     return
   }
   let result
+  if (request.method === 'server/discover') record('discover')
+  if (mode === 'fail') process.exit(1)
   switch (request.method) {
     case 'server/discover':
-      record('discover')
-      if (mode === 'fail') process.exit(1)
       result = {
         resultType: 'complete',
         supportedVersions: ['2026-07-28'],

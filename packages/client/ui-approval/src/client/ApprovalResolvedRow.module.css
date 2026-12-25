@@ -8,7 +8,7 @@
   border-radius: var(--dsw-radius-8);
   color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-20);
+  line-height: var(--dsw-leading-13);
 }
 
 .icon {
@@ -30,21 +30,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.dismiss {
-  display: inline-flex;
-  flex: none;
-  padding: var(--dsw-space-1);
-  border: 0;
-  border-radius: var(--dsw-radius-4);
-  background: none;
-  color: var(--dsw-text-3);
-  cursor: pointer;
-}
-
-.dismiss:hover,
-.dismiss:focus-visible {
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-1);
 }

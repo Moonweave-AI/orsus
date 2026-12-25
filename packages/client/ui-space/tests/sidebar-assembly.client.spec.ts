@@ -48,7 +48,7 @@ async function openSpaceTree(web: BoundFunctions<typeof queries>): Promise<HTMLE
 type Queries = BoundFunctions<typeof queries>
 
 async function openLanding(_sidebar: Queries, web: Queries): Promise<Queries> {
-  fireEvent.click(web.getByRole('button', { name: en['space.switcher'] }))
+  fireEvent.click(web.getByRole('button', { name: /^Switch space · / }))
   fireEvent.click(await within(document.body).findByRole('menuitem', { name: en['settings.heading'] }, { timeout: 5000 }))
   const breadcrumbs = await web.findByRole('navigation', { name: 'Breadcrumb' }, { timeout: 5000 })
   fireEvent.click(await within(within(breadcrumbs).getByRole('list')).findByRole('button', {}, { timeout: 5000 }))
@@ -246,7 +246,9 @@ test('filters Space inbox notices, opens their page, and archives the retained n
     expect(inbox.getByRole('button', commentNotice)).toBeDefined()
     expect(inbox.getByRole('button', updateNotice)).toBeDefined()
     fireEvent.click(inbox.getByRole('button', { name: en['inbox.assignment'] }))
-    expect(inbox.getByText(en['inbox.empty'])).toBeDefined()
+    expect(inbox.getByText(en['inbox.emptyKind'])).toBeDefined()
+    fireEvent.click(inbox.getByRole('button', { name: en['inbox.showAll'] }))
+    expect(inbox.getByRole('button', commentNotice)).toBeDefined()
     fireEvent.click(inbox.getByRole('button', { name: en['inbox.comment'] }))
     expect(inbox.queryByRole('button', updateNotice)).toBeNull()
     fireEvent.click(inbox.getByRole('button', commentNotice))
@@ -1263,7 +1265,7 @@ function installRangeGeometry(): void {
 
 test('opens a new Workspace conversation through the Space panel action', async ({ mock, start }) => {
   await evidenceLibrary(mock)
-  const selectionKey = 'dsh.sessions.current'
+  const selectionKey = 'orsus.sessions.current'
   const previousSelection = localStorage.getItem(selectionKey)
   onTestFinished(() => {
     if (previousSelection === null) localStorage.removeItem(selectionKey)
@@ -1355,7 +1357,7 @@ test('sends an ordinary Work prompt and opens its assistant without a Space', as
   const input = client.ctx.conversation.input.for(binding.ctx)
   installRangeGeometry()
   await act(async () => { input.setDraft(message) })
-  fireEvent.click(await web.findByRole('button', { name: 'Send message' }, { timeout: 5000 }))
+  fireEvent.click(await web.findByRole('button', { name: 'Send' }, { timeout: 5000 }))
   await expect.poll(() => prompt.mock.calls, { timeout: 5000 }).toEqual([[expect.objectContaining({
     sessionId, mode: 'queue', content: [{ type: 'text', text: message }],
   })]])

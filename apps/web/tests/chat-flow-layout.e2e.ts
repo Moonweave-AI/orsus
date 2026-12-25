@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, selectedSessionFixture, watchConsole } from './scaffold.ts'
-import { newEnglishPage } from './support.ts'
+import { newEnglishPage, expandSidebarGroup } from './support.ts'
 
 it.each(['turn-tail-actions', 'goal-multi-turn-actions', 'present'] as const)(
   'preserves process and answer spacing in cold %s history', async (scenario) => {
     const scaffold = await launchWebScaffold({})
     onTestFinished(() => scaffold.close())
+    // Completed Turns fold behind a disclosure in Standard; the Detailed default has none.
+    await scaffold.ctx.settings.update('ui-chat', { transcriptView: 'standard' })
     if (scenario === 'present') {
       await writeFile(join(scaffold.workspaceCwd, 'report.txt'), 'DELIVERED_REPORT\n')
       await writeFile(join(scaffold.workspaceCwd, '说明.txt'), 'DELIVERED_NOTE\n')
@@ -24,8 +26,8 @@ it.each(['turn-tail-actions', 'goal-multi-turn-actions', 'present'] as const)(
     const page = await newEnglishPage(browser)
     const console = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.locator('[role="treeitem"]').first().click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     const controls = page.locator('[data-turn-process]')
     await expect.poll(() => controls.count()).toBe(scenario === 'goal-multi-turn-actions' ? 2 : 1)
     const process = controls.first()
@@ -35,15 +37,16 @@ it.each(['turn-tail-actions', 'goal-multi-turn-actions', 'present'] as const)(
     if (scenario === 'goal-multi-turn-actions') {
       const trigger = page.locator('[data-turn-trigger]').first()
       await process.click()
-      for (const fontSize of [10, 14, 22]) {
+      // The smallest, default and largest text sizes a member can choose.
+      for (const fontSize of [12, 14, 18]) {
         await scaffold.ctx.settings.update('ui-theme', { fontSize })
         await expect.poll(() => page.evaluate(() => document.body.style.getPropertyValue('--dsw-content-font-size')))
           .toBe(`${String(fontSize)}px`)
         const group = page.locator('[data-process-activity]:visible').first()
         expect(await process.evaluate(element => element.getBoundingClientRect().top))
-          .toBe(await trigger.evaluate(element => element.getBoundingClientRect().bottom) + 16)
+          .toBe(await trigger.evaluate(element => element.getBoundingClientRect().bottom) + 18)
         expect(await group.evaluate(element => element.getBoundingClientRect().top))
-          .toBe(await process.evaluate(element => element.getBoundingClientRect().bottom) + 16)
+          .toBe(await process.evaluate(element => element.getBoundingClientRect().bottom) + 7)
       }
     } else {
       const answer = page.getByText(scenario === 'present' ? 'PRESENT_DONE' : 'DONE', { exact: true })
@@ -54,7 +57,8 @@ it.each(['turn-tail-actions', 'goal-multi-turn-actions', 'present'] as const)(
         const { top, bottom } = seat.getBoundingClientRect()
         return { top, bottom }
       })
-      expect(answerBounds.top).toBe(await process.evaluate(element => element.getBoundingClientRect().bottom) + 16)
+      // Rows of one Turn sit 7px apart.
+      expect(answerBounds.top).toBe(await process.evaluate(element => element.getBoundingClientRect().bottom) + 7)
       if (scenario === 'present') {
         const geometry = await page.locator('[data-presented-files-row]').evaluate((grid) => {
           const root = grid.parentElement
@@ -64,8 +68,9 @@ it.each(['turn-tail-actions', 'goal-multi-turn-actions', 'present'] as const)(
           return { top: root.getBoundingClientRect().top, bottom: root.getBoundingClientRect().bottom,
             actionsTop: actions.getBoundingClientRect().top }
         })
-        expect(geometry.top - answerBounds.bottom).toBeCloseTo(16, 1)
-        expect(geometry.actionsTop - geometry.bottom).toBeCloseTo(20, 1)
+        // The 7px row gap plus the files section's 4px top margin; the action row's -4px top margin overlaps the 7px gap.
+        expect(geometry.top - answerBounds.bottom).toBeCloseTo(11, 1)
+        expect(geometry.actionsTop - geometry.bottom).toBeCloseTo(3, 1)
       }
     }
     expect(console.pageErrors).toEqual([])

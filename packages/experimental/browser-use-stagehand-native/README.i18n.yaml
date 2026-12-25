@@ -6,8 +6,8 @@
   en: 3f9127c3981e9453
   zh: b4fcc1468319b9b2
 /moonweaveai-orsus-experimental-browser-use-stagehand-native:
-  en: 856992dc69d13ebe
-  zh: e8dba614a0b75486
+  en: d813a52fea6c2990
+  zh: a20cda255ca3fffa
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/summary:
   en: 05c2fd0d2d2856a0
   zh: fd90ef7fce885498
@@ -24,11 +24,11 @@
   en: 902afafeec7d423e
   zh: c504bb71bbe3d59f
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/understand-the-implementation:
-  en: 123351a7c3d46f3e
-  zh: bf1cc2628edeb8d7
+  en: 5d379c0820c75ef8
+  zh: 62e0d686bca6a8ec
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/further-exploration:
-  en: eff8f4541eb26ca7
-  zh: 76a61fe9bd48df2a
+  en: f609f84a193a266f
+  zh: 72d2b3c08e4f69d2
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -51,17 +51,17 @@
   en: 0295a32030d24cd0
   zh: 65ef3d8920d811c2
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/model-experience/native-browser-tools-and-results/what-the-model-sees:
-  en: 10390a0af2dd2f27
-  zh: aecba1f07922d513
+  en: d46c19384538cd4c
+  zh: 681f88281d80b04c
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/model-experience/native-browser-tools-and-results/token-effect:
-  en: 8c75c58031e659c8
-  zh: b40294201e358ce3
+  en: 2fed3998617e334a
+  zh: f0bf2bfe1f43b29d
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/model-experience/native-browser-tools-and-results/kv-cache-effect:
   en: 2bd36c8da753a1e5
   zh: 172e2151f7c7b0cd
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/known-limitations-and-deferred-work:
-  en: 27754d9785e555ae
-  zh: 89fef432cebabef6
+  en: 23b743e0b71c4a78
+  zh: 720433fe8a469896
 /moonweaveai-orsus-experimental-browser-use-stagehand-native/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

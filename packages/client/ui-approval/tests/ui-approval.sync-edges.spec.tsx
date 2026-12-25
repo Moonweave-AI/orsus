@@ -19,6 +19,7 @@ afterEach(() => {
 function panelProps(pending: PendingApproval, extra: Partial<ApprovalComposerProps>): ApprovalComposerProps {
   return {
     matched: pending,
+    usePendingApprovals: (select: (list: readonly PendingApproval[]) => unknown) => select([pending]),
     renderSlot: vi.fn(() => null),
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
     t: (key: string) => key,

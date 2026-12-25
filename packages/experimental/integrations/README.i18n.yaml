@@ -1,0 +1,64 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/integrations/README.md
+/:
+  en: 0083189bc268c051
+  zh: 46a38431b08079dd
+/moonweaveai-orsus-experimental-integrations:
+  en: c60aa28548471aae
+  zh: 5d88301305227c36
+/moonweaveai-orsus-experimental-integrations/summary:
+  en: 78fac8a5285d6c38
+  zh: 9fed970a1ba0a840
+/moonweaveai-orsus-experimental-integrations/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 762ac2d89989b648
+/moonweaveai-orsus-experimental-integrations/use-this-package:
+  en: bbff250eba0f1b89
+  zh: b20a47f82d8ab6e0
+/moonweaveai-orsus-experimental-integrations/use-this-package/when-to-choose-it:
+  en: b121bd20704c90df
+  zh: 85c7b815e551f9ef
+/moonweaveai-orsus-experimental-integrations/use-this-package/minimal-configuration:
+  en: 974087241ded3425
+  zh: 53b1e8641230eaae
+/moonweaveai-orsus-experimental-integrations/use-this-package/who-may-use-what:
+  en: b8a661df97589389
+  zh: 19c19bb4c7ed7b98
+/moonweaveai-orsus-experimental-integrations/understand-the-implementation:
+  en: ce004d6f9cf3cccd
+  zh: 343e53a19663087b
+/moonweaveai-orsus-experimental-integrations/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-integrations/model-experience/lookup-tool:
+  en: edff0f64b8e0353e
+  zh: 653f7674e27ebd10
+/moonweaveai-orsus-experimental-integrations/model-experience/lookup-tool/what-the-model-sees:
+  en: fda68d4898b59621
+  zh: cd37a197beb9a59a
+/moonweaveai-orsus-experimental-integrations/model-experience/lookup-tool/token-effect:
+  en: 4b8b37d8ccb71ac8
+  zh: e6fff4f81f0a28d6
+/moonweaveai-orsus-experimental-integrations/model-experience/lookup-tool/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 3e06974d0f8a1508
+/moonweaveai-orsus-experimental-integrations/model-experience/call-tool:
+  en: 8c81677246ed525d
+  zh: c0edfd736ee39d86
+/moonweaveai-orsus-experimental-integrations/model-experience/call-tool/what-the-model-sees:
+  en: 9bb40c8caa0c17df
+  zh: 3d1003e53855ee74
+/moonweaveai-orsus-experimental-integrations/model-experience/call-tool/token-effect:
+  en: 987c282166084773
+  zh: 4962d91a53847f2c
+/moonweaveai-orsus-experimental-integrations/model-experience/call-tool/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 3e06974d0f8a1508
+/moonweaveai-orsus-experimental-integrations/known-limitations-and-deferred-work:
+  en: d8ab820698740997
+  zh: 567b5061ee8dc1fa
+/moonweaveai-orsus-experimental-integrations/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 6acef3b2d1929a55

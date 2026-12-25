@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-24-one-orsus-composition.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-24-one-orsus-composition.md
+/agent-note-one-web-composition-for-orsus:
+  en: 75e2be3a59980ac6
+  zh: c9cd4d29f98cc7bd
+/agent-note-one-web-composition-for-orsus/problem:
+  en: cccbc2fadec7e9be
+  zh: bc5261bd3f5b6a79
+/agent-note-one-web-composition-for-orsus/decision:
+  en: 8720e20aaec22640
+  zh: 3c043794282525f3
+/agent-note-one-web-composition-for-orsus/alternatives-considered:
+  en: 9694fd0e2f763f89
+  zh: c6c72d4c83c159a7
+/agent-note-one-web-composition-for-orsus/consequences:
+  en: fd98e8a613174e4f
+  zh: 381f0cf266ad7686

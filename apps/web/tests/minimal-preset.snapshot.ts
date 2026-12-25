@@ -21,7 +21,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/minimal-preset', import.meta.url))
 const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
@@ -149,10 +149,10 @@ describe('minimal agent preset', () => {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
 
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     await page.getByText('MINIMAL_PRESET_REQUEST_OK', { exact: true }).waitFor({ timeout: 15_000 })
@@ -295,8 +295,8 @@ describe('minimal manual compaction', () => {
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    await page.locator('[role="treeitem"]').first().click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     await page.getByText('MINIMAL_COMPACT_OK', { exact: true }).waitFor()
     const card = page.getByRole('button', { name: /^compact Compacted / })
     await card.click()
@@ -369,8 +369,8 @@ describe('minimal image reading', () => {
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    await page.locator('[role="treeitem"]').first().click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     await page.getByText('MINIMAL_IMAGE_OK', { exact: true }).waitFor()
     await page.locator('[data-turn-process]').click()
     const group = page.locator('[data-chat-group-key]').first()

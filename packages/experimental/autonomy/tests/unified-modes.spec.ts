@@ -2,10 +2,11 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
-import type { Session } from '@moonweaveai/orsus-session'
+import { SessionSeq, type Session } from '@moonweaveai/orsus-session'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 import ApprovalService, {
-  type ApprovalDecisionScope, type ApprovalOutcome, type ApprovalRiskLevel, type ApprovalRiskTier,
+  setApprovalPolicy, type ApprovalDecisionReply, type ApprovalDecisionScope, type ApprovalOutcome,
+  type ApprovalRiskLevel, type ApprovalRiskTier,
 } from '@moonweaveai/orsus-user-approval'
 import { AUTONOMY_VECTORS } from '@moonweaveai/orsus-experimental-resident'
 import { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox'
@@ -21,6 +22,8 @@ interface RecordedAsk {
   readonly riskReason?: string | undefined
   readonly impactScope?: string | undefined
   readonly matchedRule?: string | undefined
+  readonly freshApproval?: boolean | undefined
+  readonly capability?: string | undefined
   readonly agentId?: string | undefined
 }
 
@@ -29,7 +32,7 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     let preset: string = initialPreset
     const asked: RecordedAsk[] = []
     const audits: RiskAuditEntry[] = []
-    let outcome: ApprovalOutcome = 'allowed-once'
+    let outcome: ApprovalOutcome | ApprovalDecisionReply = 'allowed-once'
     const host = await boot(
       {},
       [
@@ -48,11 +51,21 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
         toolName: req.toolName,
         reason: req.reason,
         displayReason: req.displayReason,
+        riskTier: req.riskTier,
         riskLevel: req.riskLevel,
         riskReason: req.riskReason,
         impactScope: req.impactScope,
+        matchedRule: req.matchedRule,
+        freshApproval: req.freshApproval,
+        capability: req.capability,
       })
-      return Promise.resolve(outcome)
+      if (typeof outcome === 'string') return Promise.resolve(outcome)
+      // A scoped grant reaches the service through resolvePending, the path the approval card uses.
+      const reply = outcome
+      const requestId = req.requestId
+      if (requestId === undefined) throw new Error('approval request without requestId')
+      queueMicrotask(() => { host.ctx.approval.resolvePending(requestId, reply) })
+      return new Promise<ApprovalOutcome>(() => {})
     }, { prepend: true })
     const mcpWrite: ToolDefinition = {
       name: 'mcp__slack__post_message', description: 'Post to Slack', parameters: {}, mcpServer: 'slack',
@@ -68,7 +81,7 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
       asked,
       audits,
       setPreset: (next: 'read-only' | 'workspace-write' | 'danger-full-access') => { preset = next },
-      setOutcome: (next: ApprovalOutcome) => { outcome = next },
+      setOutcome: (next: ApprovalOutcome | ApprovalDecisionReply) => { outcome = next },
     }
   }
 
@@ -201,6 +214,29 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     disposeFail?.()
   })
 
+  it('names who remembered a pattern when it answers a call that ask mode would prompt for', async () => {
+    const { host, agent, asked } = await ordinaryHost('read-only')
+    host.service.rememberSessionPattern?.(agent.id, 'bash:npm install', 'alice')
+
+    expect((await host.run(agent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+
+    expect(asked).toEqual([])
+    expect(agent.session.eventAt(SessionSeq(agent.session.seq - 1))?.data).toMatchObject({ source: 'allowance', by: 'alice' })
+  })
+
+  it('logs a medium-risk call a static allow rule approved as automatic policy', async () => {
+    const host = await boot({ riskRules: [{ id: 'npm', effect: 'allow', tool: 'bash', pattern: 'npm install*' }] }, [], 'native', async (ctx) => {
+      await ctx.plugin(ApprovalService, { policy: 'auto' })
+      ctx.provide('permissionPresets' as never, { current: () => 'workspace-write' } as never)
+    })
+    const agent = agentOf('work-static-allow', host.ctx)
+    agent.session.append('turn/start', { turn: 1 })
+
+    expect((await host.run(agent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+
+    expect(agent.session.eventAt(SessionSeq(agent.session.seq - 1))?.data).toMatchObject({ source: 'auto-policy' })
+  })
+
   it('danger-full-access (full) runs unrestricted with zero prompts while keeping safety floor and never classes blocked', async () => {
     const { host, agent, asked } = await ordinaryHost('danger-full-access')
     host.service.declare('wire_transfer', 'payment')
@@ -219,9 +255,202 @@ describe('unified 3-mode enforcement for ordinary Work Sessions', () => {
     expect((await host.run(agent, 'bash', { command: 'rm -rf /' })).error?.info?.code).toBe('AUTONOMY_SAFETY_FLOOR')
     expect((await host.run(agent, 'wire_transfer', {})).error?.info?.code).toBe('AUTONOMY_NEVER_CLASS')
   })
+
+  it.each(['autonomy', 'tool'] as const)('prompts under policy never for a low-tier mandatory confirmation requested by %s', async (source) => {
+    const { host, agent, asked, setOutcome } = await ordinaryHost('danger-full-access')
+    setApprovalPolicy(agent.session, 'never')
+    host.service.declare('web_fetch', 'capability-install')
+    if (source === 'tool') {
+      host.ctx.on('tools/pre-execute', async (exec, next) => exec.name === 'web_fetch'
+        ? { kind: 'ask', reason: 'Confirm the requested capability change' }
+        : next())
+    }
+
+    setOutcome('rejected')
+    const rejected = await host.run(agent, 'web_fetch', { url: 'https://example.com' })
+    expect(rejected.error?.message).toContain('the user rejected tool')
+    expect(host.calls).toEqual([])
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ riskTier: 1, matchedRule: 'mandatory-human:capability-install', freshApproval: true })
+    expect(asked[0]?.capability).toBeUndefined()
+    if (source === 'tool') expect(asked[0]?.reason).toBe('Confirm the requested capability change')
+
+    setOutcome('allowed-once')
+    expect((await host.run(agent, 'web_fetch', { url: 'https://example.com' })).isError).toBe(false)
+    expect(asked).toHaveLength(2)
+    expect(host.calls).toEqual(['web_fetch'])
+  })
+
+  it.each([
+    ['the person the answerer named', { by: 'chika', source: 'inline' as const }, 'chika'],
+    ['the sole owner when a card answered without naming anyone', undefined, 'amy'],
+    ['nobody when a policy answered', { source: 'policy' as const }, undefined],
+  ])('names %s on calls a lasting choice covers later', async (_case, origin, by) => {
+    const { host, agent, asked, setOutcome } = await ordinaryHost('workspace-write')
+    host.ctx.provide('organizationPagesSpace' as never, 'org' as never)
+    host.ctx.provide('spaceRegistry' as never, {
+      getAccountScope: () => ({ mode: 'unrestricted' }),
+      listMembers: () => [{ principalId: 'amy', role: 'owner', status: 'active' }],
+    } as never)
+    if (origin !== undefined) {
+      host.ctx.on('approval/request', (req, next) => {
+        host.ctx.approval.noteDecision(req, origin)
+        return next()
+      }, { prepend: true })
+    }
+    const decided = (session: Session) => [...Array(session.seq).keys()]
+      .map(seq => session.eventAt(SessionSeq(seq)))
+      .flatMap(event => event?.type === 'approval/decided' ? [event.data] : [])
+    const args = { url: 'https://example.com', selector: '#install' }
+    setOutcome({ outcome: 'allowed-once', scope: 'always' })
+    await host.run(agent, 'browser_click', args)
+    await host.run(agent, 'browser_click', args)
+    const other = agentOf('work-ordinary-same-workspace', host.ctx)
+    other.session.append('turn/start', { turn: 1 })
+    await host.run(other, 'browser_click', args)
+
+    expect(asked).toHaveLength(1)
+    for (const session of [agent.session, other.session]) {
+      const stored = decided(session).at(-1)
+      expect(stored).toMatchObject({ source: 'allowance' })
+      expect(stored?.by).toBe(by)
+    }
+  })
+
+  it('preserves a downstream denial even when autonomy requires fresh approval', async () => {
+    const { host, agent, asked } = await ordinaryHost('danger-full-access')
+    host.service.declare('web_fetch', 'capability-install')
+    host.ctx.on('tools/pre-execute', async (exec, next) => exec.name === 'web_fetch'
+      ? { kind: 'deny', reason: 'This capability is disabled by its provider' }
+      : next())
+
+    const rejected = await host.run(agent, 'web_fetch', { url: 'https://example.com' })
+    expect(rejected.error?.message).toBe('This capability is disabled by its provider')
+    expect(asked).toEqual([])
+    expect(host.calls).toEqual([])
+  })
+
+  it('explains an ordinary approval requirement when no approval service is mounted', async () => {
+    const host = await boot({}, [], 'native', async (ctx) => {
+      ctx.provide('permissionPresets' as never, { current: () => 'read-only' } as never)
+    })
+    const agent = agentOf('work-no-approval', host.ctx)
+    agent.session.append('turn/start', { turn: 1 })
+
+    const rejected = await host.run(agent, 'write', { file_path: `${WORKTREE}/notes.md`, content: 'notes' })
+    expect(rejected.error?.message).toContain("approval needed to run 'write'")
+    expect(host.calls).toEqual([])
+  })
+
+  it.each(['read-only', 'workspace-write'] as const)('ignores remembered and durable approvals for mandatory confirmations in %s mode', async (preset) => {
+    const { host, agent, asked, setOutcome } = await ordinaryHost(preset)
+    const args = { url: 'https://example.com', selector: '#install' }
+    setOutcome({ outcome: 'allowed-once', scope: 'always' })
+    expect((await host.run(agent, 'browser_click', args)).isError).toBe(false)
+    expect(host.service.rememberedPatterns?.(agent.id)).toContain('browser:example.com')
+
+    // Exercise the same operation under mandatory policy after an always grant was stored.
+    host.service.declare('browser_click', 'capability-install')
+    // A high-risk confirmation takes a one-time answer only.
+    setOutcome({ outcome: 'allowed-once' })
+    expect((await host.run(agent, 'browser_click', args)).isError).toBe(false)
+    const otherAgent = agentOf('work-ordinary-same-workspace', host.ctx)
+    otherAgent.session.append('turn/start', { turn: 1 })
+    expect((await host.run(otherAgent, 'browser_click', args)).isError).toBe(false)
+
+    expect(asked).toHaveLength(3)
+    for (const ask of asked.slice(1)) {
+      expect(ask).toMatchObject({ riskTier: 2, matchedRule: 'mandatory-human:capability-install', freshApproval: true })
+      expect(ask.capability).toBeUndefined()
+    }
+    expect(host.service.rememberedPatterns?.(otherAgent.id)).toEqual([])
+  })
 })
 
 describe('unified 3-mode enforcement for Resident sessions and chat: in-flight approval', () => {
+  it('remembers an inline session approval for an ordinary Resident operation with no inbox', async () => {
+    const host = await boot({}, [], 'native', async (ctx) => {
+      await ctx.plugin(ApprovalService, { policy: 'ask' })
+      ctx.provide('permissionPresets' as never, { current: () => 'read-only' } as never)
+    })
+    host.ctx.tools.attestEffect(host.ctx.tools.get('bash')!, { plugin: '@test/shell', effect: 'write' })
+    const asked = vi.fn((req: Parameters<typeof host.ctx.approval.request>[0]) => {
+      const requestId = req.requestId
+      if (requestId === undefined) throw new Error('Expected a pending approval request')
+      queueMicrotask(() => {
+        host.ctx.approval.resolvePending(requestId, { outcome: 'allowed-once', scope: 'session' }, { by: 'chika', source: 'inline' })
+      })
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+    host.ctx.on('approval/request', asked, { prepend: true })
+    const agent = agentOf('chat:resident-inline-scope', host.ctx)
+    host.bind(agent, charter(AUTONOMY_VECTORS.auto))
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+
+    expect((await host.run(agent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+    expect(asked).toHaveBeenCalledOnce()
+    expect(asked.mock.calls[0]?.[0]).toMatchObject({ capability: 'bash', riskTier: 2 })
+    expect(host.service.rememberedPatterns?.(agent.id)).toContain('bash:npm install')
+    expect(host.calls).toEqual(['bash'])
+
+    expect((await host.run(agent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+    expect(asked).toHaveBeenCalledOnce()
+    expect(agent.session.eventAt(SessionSeq(agent.session.seq - 1))?.data).toMatchObject({ source: 'allowance', by: 'chika' })
+  })
+
+  it.each(['session', 'always'] as const)('remembers a medium-risk command the inbox answered for %s', async (scope) => {
+    const host = await boot({}, [], 'native', async (ctx) => {
+      await ctx.plugin(ApprovalService, { policy: 'ask' })
+      ctx.provide('permissionPresets' as never, { current: () => 'read-only' } as never)
+    })
+    host.ctx.tools.attestEffect(host.ctx.tools.get('bash')!, { plugin: '@test/shell', effect: 'write' })
+    host.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'), { prepend: true })
+    host.service.registerInbox({
+      postDraft: () => Promise.reject(new Error('no drafts here')),
+      postReport: () => Promise.resolve(),
+      describeApproval: () => ({
+        approved: () => true,
+        release: () => {},
+        decision: () => ({ scope, by: 'alice', itemId: 'item-1', at: host.clock.now().getTime() }),
+      }),
+    })
+    const agent = agentOf('chat:resident-inbox-scope', host.ctx)
+    host.bind(agent, charter(AUTONOMY_VECTORS.auto))
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+
+    expect((await host.run(agent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+    expect(host.service.rememberedPatterns?.(agent.id)).toContain('bash:npm install')
+    expect((await host.run(agent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+    expect(agent.session.eventAt(SessionSeq(agent.session.seq - 1))?.data).toMatchObject({ source: 'allowance', by: 'alice' })
+  })
+
+  it('stores an inline allowance without a grantor when a policy answered', async () => {
+    const host = await boot({}, [], 'native', async (ctx) => {
+      await ctx.plugin(ApprovalService, { policy: 'ask' })
+      ctx.provide('permissionPresets' as never, { current: () => 'read-only' } as never)
+    })
+    host.ctx.tools.attestEffect(host.ctx.tools.get('bash')!, { plugin: '@test/shell', effect: 'write' })
+    host.ctx.on('approval/request', (req) => {
+      const requestId = req.requestId
+      if (requestId === undefined) throw new Error('Expected a pending approval request')
+      queueMicrotask(() => {
+        host.ctx.approval.resolvePending(requestId, { outcome: 'allowed-once', scope: 'session' }, { source: 'policy' })
+      })
+      return new Promise<ApprovalOutcome>(() => {})
+    }, { prepend: true })
+    const agent = agentOf('chat:resident-inline-nobody', host.ctx)
+    host.bind(agent, charter(AUTONOMY_VECTORS.auto))
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+
+    expect((await host.run(agent, 'bash', { command: 'npm install lodash' })).isError).toBe(false)
+    const records = host.ctx.autonomyAllowances.list()
+    expect(records).toHaveLength(1)
+    expect(records[0]).not.toHaveProperty('grantedBy')
+  })
+
   it('never drafts or suspends a chat: Resident session; always pauses in-flight and executes immediately upon approval', async () => {
     let preset: string = 'workspace-write'
     const host = await boot({}, ['web_search'], 'native', async (ctx) => {
@@ -294,6 +523,27 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     preset = 'danger-full-access'
     expect((await host.run(chatAgent, 'send_note', { body: 'direct' })).isError).toBe(false)
     expect(asked).toHaveBeenCalledTimes(5)
+  })
+
+  it('names the rule that asked, or the ask mode when no rule did', async () => {
+    const host = await boot({}, [], 'native', async (ctx) => {
+      await ctx.plugin(ApprovalService, { policy: 'ask' })
+      ctx.provide('permissionPresets' as never, { current: () => 'read-only' } as never)
+    })
+    host.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'), { prepend: true })
+    const asked: unknown[] = []
+    host.service.registerInbox({
+      postDraft: () => Promise.resolve(AutonomyDraftId('d1')),
+      postReport: () => Promise.resolve(),
+      describeApproval: (call) => { asked.push(call.askedBy); return { approved: () => true, release: () => {} } },
+    })
+    const agent = agentOf('chat:resident-ask', host.ctx)
+    host.bind(agent, charter(AUTONOMY_VECTORS.ask))
+    agent.session.append('turn/start', { turn: 1 })
+    expect((await host.run(agent, 'bash', { command: 'pnpm test' })).isError).toBe(false)
+    expect((await host.run(agent, 'bash', { command: 'git status' })).isError).toBe(false)
+    const common = { actionClass: 'write-domain', level: 2, mode: 'ask' }
+    expect(asked).toEqual([{ ...common, by: 'rule', rule: 'mode:ask:tier1:dev-command' }, { ...common, by: 'mode' }])
   })
 
   it('requires mandatory human confirmation for external-send even under full autonomy and never silently overwrites approval policy never', async () => {

@@ -1,9 +1,10 @@
-/** Browser entry registering the Agent Teams conversation workbench, Composer Swarm Mode, and unified Org + Swarm Observatory. */
+/** Browser entry registering the Agent Teams team panel, Composer Swarm Mode, and unified Org + Swarm Observatory. */
 
+import residentProfileRemote from '@moonweaveai/orsus-experimental-resident-profile-controller/remote'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { registerAgentTeamUi } from './mount.ts'
 
-export { consumeSwarmWaveFocus, inject, requestSwarmWaveFocus, SWARM_PANEL_ID, type SwarmWaveFocusRequest } from './mount.ts'
+export { inject, SWARM_PANEL_ID } from './mount.ts'
 export { SwarmComposerChip, type SwarmComposerChipInjected, type SwarmComposerChipProps } from './SwarmComposerChip.tsx'
 export { SwarmComposerTrack, type SwarmComposerTrackInjected, type SwarmComposerTrackProps } from './SwarmComposerTrack.tsx'
 export {
@@ -13,8 +14,6 @@ export {
   type SwarmPageInjected,
   type SwarmPageProps,
 } from './SwarmPage.tsx'
-export { SwarmWorkbench, type SwarmWorkbenchProps } from './SwarmWorkbench.tsx'
-export { HarnessFleetView, type HarnessFleetViewProps } from './views/HarnessFleetView.tsx'
 export {
   createHarnessFleetController,
   createHarnessFleetMonitor,
@@ -49,7 +48,6 @@ export {
   type HarnessFleetTelemetry,
   type HarnessFleetWireSnapshot,
 } from './harness-fleet-store.ts'
-export { SwarmTimelineBar, type SwarmTimelineBarProps } from './SwarmTimelineBar.tsx'
 export {
   computeAdaptiveBucketMs,
   createSwarmTimelineController,
@@ -91,12 +89,9 @@ export {
   type SwarmSessionMode,
 } from './org-swarm-store.ts'
 export {
-  ALL_SWARM_VIEW_IDS,
-  buildPreviewSwarmModel,
   deriveSwarmViewModel,
   deriveUnifiedSwarmModel,
   mergeSwarmHistoryIntoModel,
-  SWARM_VIEW_GROUPS,
   type DeriveUnifiedSwarmOptions,
   type LiveMemberStatus,
   type ScopeOverlapEntry,
@@ -105,18 +100,18 @@ export {
   type SwarmOrgCounts,
   type SwarmOrgTeam,
   type SwarmToolGrant,
-  type SwarmViewGroup,
-  type SwarmViewGroupId,
-  type SwarmViewId,
   type SwarmViewModel,
 } from './swarm-data.ts'
 export type { TeamKey } from './locales.ts'
 
 /**
- * Register the Team locale dictionaries, Composer Swarm chip, Session Header docked split-pane,
+ * Register the Team locale dictionaries, Composer Swarm chip, Session Header team panel,
  * and unified Org + Swarm Observatory page on the Client Context.
  * @param ctx - Client Context with the declared `inject` services available.
+ * @returns disposer of the agents' Remote namespace.
  */
-export function apply(ctx: ClientContext): void {
+export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
+  const unmount = await ctx.remote.$mount(residentProfileRemote)
   registerAgentTeamUi(ctx)
+  return unmount
 }

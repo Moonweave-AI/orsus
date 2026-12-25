@@ -7,11 +7,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { OrgModel } from '../src/client/controller.ts'
 import { QuickDialog } from '../src/client/Dialogs.tsx'
 import { Org, type ProfileOpenRequest, type ProfileOpenTrigger } from '../src/client/Org.tsx'
 import { PersonPeek } from '../src/client/Peek.tsx'
 import { AgentProfile } from '../src/client/Profile.tsx'
-import { applied, controller, model, t, useModelOf } from './support.client.tsx'
+import { applied, controller, model, t, useModelOf, useSignedInNameOf } from './support.client.tsx'
+
+/** A button name with or without the keyboard hint the Button appends to it. */
+const hinted = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*Ctrl\\+Enter|\\s*N)?$`)
 
 afterEach(() => {
   cleanup()
@@ -24,28 +28,28 @@ describe('S2 client-ui-people fixes', () => {
   it('folds unassigned members into the default team, omits unassigned subtitle, and wires Trash to delete confirmation', async () => {
     const deleteTeam = vi.fn(async () => applied)
     const commands = controller({ deleteTeam })
-    const withDefault = {
+    const withDefault: OrgModel = {
       ...model,
       teams: [
-        { rev: 1, id: eid('team-default'), name: '默认', purpose: '', isDefault: true },
+        { rev: 1, id: eid('team-default'), name: '默认', purpose: '', isDefault: true, nameKey: 'team.default' },
         ...model.teams,
       ],
     }
     const openMessages = vi.fn()
-    render(<Org t={t} useModel={useModelOf(withDefault)} commands={commands} openPeek={vi.fn()} openMessages={openMessages} />)
+    render(<Org
+      t={t} useSignedInName={useSignedInNameOf()} useModel={useModelOf(withDefault)} commands={commands} openMessages={openMessages} />)
 
-    // No separate Unassigned column when default team exists, and Relay is folded into 默认
     expect(screen.queryByLabelText('Unassigned')).toBeNull()
-    const defaultCol = screen.getByLabelText('默认')
+    const defaultCol = screen.getByLabelText('Default')
     expect(defaultCol.textContent).toContain('Relay')
     // Header subtitle omits "unassigned" count when folded into default team
     expect(screen.queryByText(/unassigned/i)).toBeNull()
 
     // Switch to Teams tab and click Trash button -> opens Delete confirmation calling deleteTeam
-    fireEvent.click(screen.getByRole('button', { name: 'Teams' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Teams' }))
     const deleteButtons = screen.getAllByRole('button', { name: 'Delete team' })
     fireEvent.click(deleteButtons[0]!)
-    expect(await screen.findByText(/Delete team “默认”/)).toBeTruthy()
+    expect(await screen.findByText(/Delete team “Default”/)).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete team' }).at(-1)!)
     await waitFor(() => {
       expect(deleteTeam).toHaveBeenCalledWith('team-default', undefined)
@@ -66,7 +70,8 @@ describe('S2 client-ui-people fixes', () => {
         { rev: 1, id: eid('al-hour'), agent: 'scout', capability: 'web.fetch', scope: 'hour', status: 'active' as const, createdAt: 1, uses: 1 },
       ],
     }
-    render(<Org t={t} useModel={useModelOf(richModel)} commands={commands} openPeek={vi.fn()} profileTrigger={profileTrigger} />)
+    render(<Org
+      t={t} useSignedInName={useSignedInNameOf()} useModel={useModelOf(richModel)} commands={commands} profileTrigger={profileTrigger} />)
     act(() => {
       listeners.forEach((fn) => { fn({ agentId: 'scout', tab: 'permissions' }) })
     })
@@ -76,7 +81,7 @@ describe('S2 client-ui-people fixes', () => {
 
     // Select Local host environment and save atomically
     fireEvent.click(screen.getByText('Local host'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Save changes') }))
     await waitFor(() => {
       expect(saveAgentProfile).toHaveBeenCalledWith({
         id: 'scout',

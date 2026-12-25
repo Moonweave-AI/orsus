@@ -1,37 +1,39 @@
-- banner:
-  - navigation "Session hierarchy": "Using ONE run_code program: run"
-  - text: PTC mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": "Using ONE run_code program: run"
+  - text: Idle PTC mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: "Using ONE run_code program: run bash `echo CODE_ROUND_OK`, then read the file missing.txt catching its error in the program. Return an object with both outcomes. Then reply DONE and stop. {{clock}}"
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Ran code, ran commands, read files" [expanded]
-- 'button "Think The user wants me to write a single `run_code` program that:"'
-- button "Code Run bash echo and catch missing file read"
-- button "Bash Echo CODE_ROUND_OK" [expanded]
-- text: Done workspace echo CODE_ROUND_OK
-- button "Copy"
-- text: CODE_ROUND_OK
-- button "Inspect"
-- text: Failed
-- 'button "Read Error: cannot read \"{{cwd}}/workspace/missing.txt\": not found"'
-- button "Think The program ran successfully. Let me now reply DONE as instructed."
-- paragraph: DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "17.5K tok · Cache hit 52%": 17.5K tokCache hit 52%
-- button "7% of context used": 7%
+  - text: "Using ONE run_code program: run bash `echo CODE_ROUND_OK`, then read the file missing.txt catching its error in the program. Return an object with both outcomes. Then reply DONE and stop. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 3 tools · 1 failed {{duration}}" [expanded]
+  - button "Thought for {{duration}}"
+  - button "Code Run bash echo and catch missing file read {{duration}}"
+  - button "Bash Echo CODE_ROUND_OK {{duration}}" [expanded]
+  - text: Done workspace echo CODE_ROUND_OK
+  - button "Copy"
+  - text: CODE_ROUND_OK
+  - button "Inspect"
+  - text: Failed
+  - 'button "Read Error: cannot read \"{{cwd}}/workspace/missing.txt\": not found Failed {{duration}}" [expanded]'
+  - text: "OUT Error: cannot read \"{{cwd}}/workspace/missing.txt\": not found"
+  - button "Inspect"
+  - button "Think"
+  - paragraph: DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "17.5K tok · Cache hit 52%": 17.5K tokCache hit 52%
+  - button "7% of context used": 7%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

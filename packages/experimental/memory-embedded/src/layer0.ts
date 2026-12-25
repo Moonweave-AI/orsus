@@ -15,10 +15,8 @@ import {
   buildCodeIdentifierIndexText,
   buildSafeFts5MatchQuery,
   cosineSimilarityBlob,
-  encodeVectorFloat32Blob,
   passageScopeToken,
   passageTimeSql,
-  sha256Hex,
   validateAndNormVector,
 } from './lexical.ts'
 import {
@@ -33,6 +31,7 @@ import {
   queryAllRows,
   queryOneRow,
 } from './row-parsers.ts'
+import { admitModelVector, assertRegisteredSpaceDimension, type ModelVectorWrite } from './vector-admission.ts'
 import type {
   CommitRawPassagesInput,
   CommitRawPassagesResult,
@@ -132,48 +131,15 @@ function upsertTrajectoryFtsInTx(
   ).run(record.trajectory_id, record.tenant_id, record.namespace, cjk, code)
 }
 
-function assertRegisteredSpaceDimension(
-  db: DatabaseSync,
-  tenantId: string,
-  embeddingSpaceId: string,
-  actualDim: number,
-): void {
-  const spaceRow = queryOneRow(
-    db,
-    'SELECT dimensions FROM embedding_spaces WHERE tenant_id = ? AND embedding_space_id = ?',
-    tenantId,
-    embeddingSpaceId,
-  )
-  if (spaceRow !== undefined) {
-    const expectedDim = colNumber(spaceRow['dimensions'], -1)
-    if (expectedDim !== actualDim) {
-      throw new EmbeddedMemoryError(
-        'EMBEDDING_SPACE_ERROR',
-        `Embedding dimension mismatch for space "${embeddingSpaceId}": expected ${String(expectedDim)}, got ${String(actualDim)}`,
-        { embeddingSpaceId, expectedDim, actualDim },
-      )
-    }
-  }
-}
-
 function insertPassageEmbeddingInTx(
   db: DatabaseSync,
   spec: ResolvedEmbeddedMemorySpec,
-  input: {
-    readonly tenantId: string
+  input: ModelVectorWrite & {
     readonly passageId: string
-    readonly namespace: QualifiedNamespace
     readonly observationId: string
-    readonly embeddingSpaceId: string
-    readonly modelFingerprint: string
-    readonly vector: readonly number[]
-    readonly nowIso: string
   },
 ): void {
-  const norm = validateAndNormVector(input.vector, input.embeddingSpaceId, spec.vectorGuard)
-  assertRegisteredSpaceDimension(db, input.tenantId, input.embeddingSpaceId, input.vector.length)
-  const blob = encodeVectorFloat32Blob(input.vector)
-  const digest = sha256Hex(`${input.embeddingSpaceId}:${input.modelFingerprint}:${input.vector.join(',')}`)
+  const { norm, blob, digest } = admitModelVector(db, spec, input)
   db.prepare(
     `INSERT INTO passage_embeddings (
        tenant_id, passage_id, embedding_space_id, namespace, observation_id,

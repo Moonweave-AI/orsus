@@ -18,7 +18,7 @@ describe('environment socket directory', () => {
   })
 
   async function tempRoot(): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-sd-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-sd-'))
     cleanups.push(() => rm(root, { recursive: true, force: true }))
     return root
   }

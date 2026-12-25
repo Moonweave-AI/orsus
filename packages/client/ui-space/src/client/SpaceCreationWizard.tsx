@@ -110,7 +110,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
         </label>
         <div className={css.suggestions} aria-label={t('space.wizardSuggested')}>
           <span>{t('space.wizardSuggested')}</span>
-          {suggestions.map(value => <Button key={value} size="sm" onClick={() => {
+          {suggestions.map(value => <Button variant="secondary" key={value} size="sm" onClick={() => {
             setPurpose(t(`space.wizardPurpose.${value}`))
           }}>{t(`space.wizardSuggestion.${value}`)}</Button>)}
         </div>
@@ -120,7 +120,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
           <div><dt>{t('space.name')}</dt><dd><SpaceIdentityTile icon={icon} accent={accent} /><strong>{name.trim()}</strong></dd></div>
           <div><dt>{t('space.accent')}</dt><dd>{t(`space.accent.${accent}`)}</dd></div>
           <div><dt>{t('space.purpose')}</dt><dd>{purpose.trim() || t('space.noPurpose')}</dd></div>
-          <div><dt>{t('space.wizardYou')}</dt><dd><IconUsersOutlineRegular size={15} />{t('role.owner')}</dd></div>
+          <div><dt>{t('space.wizardYou')}</dt><dd><IconUsersOutlineRegular size={16} />{t('role.owner')}</dd></div>
         </dl>
         <p className={css.notice}><IconInfoOutlineRegular aria-hidden="true" size={16} /><span>{t('space.wizardConfirmNote')}</span></p>
       </>}
@@ -139,7 +139,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
           onClick={() => { setFailed(false); setStep(step - 1) }}>{t('create.wizard.back')}</Button>}
         {step === 0 && onCancel !== undefined && <Button variant="ghost" onClick={onCancel}>{t('confirm.cancel')}</Button>}
       </div>
-      <Button type="submit" variant={step < 2 ? 'primary' : 'accent'} disabled={busy}>
+      <Button type="submit" variant="primary" disabled={busy}>
         {t(step < 2 ? 'create.wizard.next' : step === 2 ? 'create.title' : 'create.wizard.finish')}
       </Button>
     </footer>

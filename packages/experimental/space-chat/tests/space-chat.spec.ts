@@ -19,7 +19,7 @@ import { JsonStorageBackend } from '@moonweaveai/orsus-storage-json'
 import {
   apply, assertSpaceChatConfig, ChannelId, ChatMessageId, chatChannelDomainSpec, chatChannelSchema,
   chatMessageDomainSpec, chatMessageMigration, chatReadDomainSpec, chatMessageSchema, chatSource,
-  Config, createSpaceChatPlugin, escalateTarget,
+  Config, createSpaceChatPlugin, escalateTarget, resolveHandoffHops,
   frameChatMessage, SPACE_CHAT_ERROR_CODES, SpaceChat, SpaceChatError, spaceRegistryTaskStore, watchProjection,
 } from '../src/index.ts'
 import { respondDuty, setup, view } from './harness.ts'
@@ -78,7 +78,7 @@ describe('space-chat', () => {
 
   it('opens version 1 chat messages unchanged after the version 2 migration', async () => {
     const ctx = new Context()
-    const root = await mkdtemp(join(tmpdir(), 'dsh-chat-migration-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-chat-migration-'))
     const backend = new JsonStorageBackend(root)
     try {
       await ctx.plugin(Storage)
@@ -103,7 +103,10 @@ describe('space-chat', () => {
   })
 
   it('accepts empty config at load', () => {
-    expect(Config({})).toEqual({ maxGroupRecipients: 5, maxHandoffHops: 6, groupRetentionDays: 30 })
+    expect(Config({})).toEqual({ maxGroupRecipients: 5, groupRetentionDays: 30 })
+    expect(resolveHandoffHops(Config({}))).toEqual({ maxHandoffHops: 8, defaultHandoffHops: 6 })
+    expect(resolveHandoffHops(Config({ maxHandoffHops: 4 }))).toEqual({ maxHandoffHops: 4, defaultHandoffHops: 4 })
+    expect(resolveHandoffHops(Config({ maxHandoffHops: 10, defaultHandoffHops: 3 }))).toEqual({ maxHandoffHops: 10, defaultHandoffHops: 3 })
     expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 5, maxHandoffHops: 6, groupRetentionDays: 30 }) }).not.toThrow()
     expect(SPACE_CHAT_ERROR_CODES).toContain('task-owner-seam')
     expect(escalateTarget(

@@ -99,23 +99,23 @@ describe('environment metrics', () => {
     await booted.clock.advance(1)
     expect(MemoryOTel.metricBatches).toHaveLength(1)
     const first = points(MemoryOTel.metricBatches[0])
-    const env = (id: string) => ({ 'dsh.environment.id': id, 'dsh.environment.owner.kind': 'resident', 'dsh.environment.provider': 'docker' })
+    const env = (id: string) => ({ 'orsus.environment.id': id, 'orsus.environment.owner.kind': 'resident', 'orsus.environment.provider': 'docker' })
     expect(first).toEqual(expect.arrayContaining([
-      { name: 'dsh.environment.cpu.time', value: 12.5, attributes: env('env-a') },
-      { name: 'dsh.environment.memory.usage', value: 512 * 1048576, attributes: env('env-a') },
-      { name: 'dsh.environment.disk.usage', value: 100 * 1048576, attributes: env('env-a') },
-      { name: 'dsh.environment.cpu.time', value: 3, attributes: env('env-b') },
-      { name: 'dsh.environment.memory.usage', value: 64 * 1048576, attributes: env('env-b') },
-      { name: 'dsh.environment.egress.decisions', value: 1, attributes: { 'dsh.environment.id': 'env-1', 'dsh.egress.decision': 'deny', 'dsh.egress.component': 'dns', 'dsh.egress.posture': 'strict' } },
-      { name: 'dsh.environment.egress.decisions', value: 1, attributes: { 'dsh.environment.id': 'env-1', 'dsh.egress.decision': 'allow', 'dsh.egress.component': 'forward-proxy', 'dsh.egress.posture': 'balanced' } },
+      { name: 'orsus.environment.cpu.time', value: 12.5, attributes: env('env-a') },
+      { name: 'orsus.environment.memory.usage', value: 512 * 1048576, attributes: env('env-a') },
+      { name: 'orsus.environment.disk.usage', value: 100 * 1048576, attributes: env('env-a') },
+      { name: 'orsus.environment.cpu.time', value: 3, attributes: env('env-b') },
+      { name: 'orsus.environment.memory.usage', value: 64 * 1048576, attributes: env('env-b') },
+      { name: 'orsus.environment.egress.decisions', value: 1, attributes: { 'orsus.environment.id': 'env-1', 'orsus.egress.decision': 'deny', 'orsus.egress.component': 'dns', 'orsus.egress.posture': 'strict' } },
+      { name: 'orsus.environment.egress.decisions', value: 1, attributes: { 'orsus.environment.id': 'env-1', 'orsus.egress.decision': 'allow', 'orsus.egress.component': 'forward-proxy', 'orsus.egress.posture': 'balanced' } },
     ]))
-    expect(first.filter(point => point.name === 'dsh.environment.disk.usage')).toHaveLength(1)
+    expect(first.filter(point => point.name === 'orsus.environment.disk.usage')).toHaveLength(1)
     expect(JSON.stringify(first)).not.toContain('owner-secret-id')
 
     environments.stats.set('env-a', { memoryMiB: 600, cpuSeconds: 20, diskMiB: 100, running: true })
     await booted.clock.advance(60_000)
     expect(MemoryOTel.metricBatches).toHaveLength(2)
-    expect(points(MemoryOTel.metricBatches[1])).toContainEqual({ name: 'dsh.environment.cpu.time', value: 7.5, attributes: env('env-a') })
+    expect(points(MemoryOTel.metricBatches[1])).toContainEqual({ name: 'orsus.environment.cpu.time', value: 7.5, attributes: env('env-a') })
   })
 
   it('reports a failed statistics read or export and keeps collecting', async () => {
@@ -127,7 +127,7 @@ describe('environment metrics', () => {
     booted.ctx.provide('environments', environments.service)
     await booted.clock.advance(60_000)
     expect(warn).toHaveBeenCalledWith("Could not read statistics of environment 'env-a'.", expect.objectContaining({ message: 'provider unreachable' }))
-    expect(points(MemoryOTel.metricBatches[0]).filter(point => point.name === 'dsh.environment.memory.usage')).toHaveLength(1)
+    expect(points(MemoryOTel.metricBatches[0]).filter(point => point.name === 'orsus.environment.memory.usage')).toHaveLength(1)
 
     MemoryOTel.failMetricExport = true
     await booted.clock.advance(60_000)
@@ -143,11 +143,11 @@ describe('environment metrics', () => {
     const provided = booted.ctx.plugin({ name: 'fake-environments', apply: (scope) => { scope.provide('environments', environments.service) } })
     await new Promise(resolve => setImmediate(resolve))
     await booted.clock.advance(60_000)
-    expect(points(MemoryOTel.metricBatches[0]).some(point => point.name === 'dsh.environment.cpu.time')).toBe(true)
+    expect(points(MemoryOTel.metricBatches[0]).some(point => point.name === 'orsus.environment.cpu.time')).toBe(true)
     await provided.dispose()
     await new Promise(resolve => setImmediate(resolve))
     await booted.clock.advance(60_000)
-    expect(points(MemoryOTel.metricBatches[1]).some(point => point.name === 'dsh.environment.cpu.time')).toBe(false)
+    expect(points(MemoryOTel.metricBatches[1]).some(point => point.name === 'orsus.environment.cpu.time')).toBe(false)
     const { clock } = booted
     await booted.dispose()
     booted = undefined

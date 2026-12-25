@@ -85,6 +85,7 @@ describe('comms polymorphic entity adapters', () => {
       load: vi.fn(async () => {}),
       refetch: vi.fn(async () => {}),
       act: vi.fn(async () => ({ ok: true as const })),
+      select: vi.fn(() => ({ getSnapshot: () => false, subscribe: () => () => undefined })),
       selectKind: vi.fn((kind: string) => ({
         getSnapshot: () => ({ status: 'ready' as const, refreshing: false, items: storeData[kind] ?? [], byId: new Map() }),
         subscribe: () => () => undefined,
@@ -246,5 +247,52 @@ describe('comms polymorphic entity adapters', () => {
     expect(groupMatches.some(item => item.kind === 'group' && item.id === 'g-eng')).toBe(true)
     const msgMatches = await registry.search('staging')
     expect(msgMatches.some(item => item.kind === 'message' && item.id === 'm-1')).toBe(true)
+
+    storeData['group'] = [{ ...groupsData[0]!, id: EntityId('g-old'), name: 'Old team', trashed: true }, ...groupsData]
+    storeData['message'] = [
+      { ...messagesData[0]!, id: EntityId('m-gone'), deleted: true },
+      { ...messagesData[0]!, id: EntityId('m-blank'), from: 'nobody', text: '   ' },
+      ...messagesData,
+    ]
+    const groups = registry.getAdapter('group')!
+    const listed = await groups.search!('', 10)
+    expect(listed.map(item => item.id)).toEqual(['g-eng', 'dm-nova'])
+    expect(listed[1]).toMatchObject({ badge: 'Direct', subtitle: '2 members' })
+    expect(await groups.search!('', 1)).toHaveLength(1)
+    const messages = await registry.getAdapter('message')!.search!('', 10)
+    expect(messages.map(item => item.id)).not.toContain('m-gone')
+    expect(messages[0]).toMatchObject({
+      id: 'm-blank', title: translate(messagesEn)('entity.messageFallback'), subtitle: translate(messagesEn)('member'),
+    })
+
+    // The branch seat of a Session reads and changes its worktree through the Host route.
+    const answered: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      answered.push(`${init?.method ?? ''} ${input}`)
+      return Response.json(init?.method === 'POST' ? { ok: true } : { ok: true, branches: [] })
+    }))
+    try {
+      const faceOf = (id: string): unknown => slotRegisters.find(item => (item as { id?: string }).id === id)!.inject!()
+      type States = { getSnapshot(): ReadonlyMap<string, unknown> }
+      const header = faceOf('comms-session-worktree') as { hooks: { worktrees: States }; refreshWorktree(id: string): void }
+      const seat = faceOf('comms-session') as {
+        hooks: { plugins: { getSnapshot(): readonly object[] } }
+        runWorktree(id: string, action: { action: 'leave' }): Promise<unknown>
+      }
+      header.refreshWorktree('s1')
+      await vi.waitFor(() => { expect(header.hooks.worktrees.getSnapshot().get('s1')).toEqual({ ok: true, branches: [] }) })
+      expect(await seat.runWorktree('s1', { action: 'leave' })).toEqual({ ok: true })
+      expect(answered).toContain('POST api/workbench.worktree')
+
+      expect(seat.hooks.plugins.getSnapshot()).toEqual([])
+      storeData['plugin'] = [{ id: 'p1', rev: 1, name: 'Git', group: 'Code' }, { id: 'p2', rev: 1, name: 'Mail' }]
+      const plugins = seat.hooks.plugins.getSnapshot()
+      expect(plugins[0]).toMatchObject({ group: 'Code' })
+      expect(plugins[1]).not.toHaveProperty('group')
+      delete storeData['plugin']
+      expect(seat.hooks.plugins.getSnapshot()).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

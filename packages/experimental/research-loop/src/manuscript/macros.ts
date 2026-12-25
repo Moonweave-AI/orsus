@@ -6,6 +6,7 @@
  */
 
 import { RunId, type ClaimId, type EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
+import { isCleanRelativePath } from '../config.ts'
 import { ResearchLoopError } from '../errors.ts'
 import type { CampaignId } from '../ids.ts'
 
@@ -148,14 +149,7 @@ function compareCodePoints(a: string, b: string): number {
 
 function assertCleanRelativePath(value: string, field: string): string {
   const trimmed = value.trim()
-  const segments = trimmed.split('/')
-  if (
-    trimmed.length === 0
-    || trimmed.startsWith('/')
-    || trimmed.includes('\\')
-    || trimmed.includes('\0')
-    || segments.some(segment => segment === '' || segment === '.' || segment === '..')
-  ) {
+  if (!isCleanRelativePath(trimmed)) {
     throw new ResearchLoopError(`${field} must be a clean workspace-relative path`, 'RESEARCH_LOOP_INPUT_INVALID')
   }
   return trimmed

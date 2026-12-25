@@ -131,10 +131,23 @@ export function registerApprovalAnswerer(
         callId: req.callId,
         ...(req.freshApproval === true ? { freshApproval: true } : {}),
         ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
+        ...(req.riskTier === undefined ? {} : { riskTier: req.riskTier }),
       })
 
       if (req.signal?.aborted) {
         return await inbox.awaitOutcome(item.id, req.signal)
+      }
+
+      /** Report the person who decided the item as the one who decided this request. */
+      const noteInboxDecision = (): void => {
+        const decided = inbox.get(item.id)?.decision
+        if (decided === undefined || decided.by.kind !== 'human') return
+        const approvalScope = toApprovalDecisionScope(decided.scope)
+        ctx.get('approval')?.noteDecision(req, {
+          by: decided.by.principal,
+          source: decided.storedAllowance === true ? 'allowance' : 'inbox',
+          ...(approvalScope === undefined ? {} : { scope: approvalScope }),
+        })
       }
 
       const inboxPromise = inbox.awaitOutcome(item.id, req.signal).then(
@@ -154,15 +167,7 @@ export function registerApprovalAnswerer(
       const first = await Promise.race([uiPromise, inboxPromise])
       if (first.winner === 'inbox') {
         void uiPromise.catch(() => undefined)
-        const decided = inbox.get(item.id)?.decision
-        if (decided !== undefined && decided.by.kind === 'human') {
-          const approvalScope = toApprovalDecisionScope(decided.scope)
-          ctx.get('approval')?.noteDecision(req, {
-            by: decided.by.principal,
-            source: 'inbox',
-            ...(approvalScope === undefined ? {} : { scope: approvalScope }),
-          })
-        }
+        noteInboxDecision()
         if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
           return 'unavailable'
         }
@@ -181,15 +186,7 @@ export function registerApprovalAnswerer(
       if (first.outcome === 'unavailable') {
         // No inline Conversation UI answered: stay parked on the Inbox decision (or abort cleanup).
         const fallback = await inboxPromise
-        const decided = inbox.get(item.id)?.decision
-        if (decided !== undefined && decided.by.kind === 'human') {
-          const approvalScope = toApprovalDecisionScope(decided.scope)
-          ctx.get('approval')?.noteDecision(req, {
-            by: decided.by.principal,
-            source: 'inbox',
-            ...(approvalScope === undefined ? {} : { scope: approvalScope }),
-          })
-        }
+        noteInboxDecision()
         if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
           return 'unavailable'
         }
@@ -209,7 +206,8 @@ export function registerApprovalAnswerer(
         return first.outcome
       }
 
-      const inlineOwner = sessionOwner(ctx)
+      // The Host names the person whose connection answered; without that, the Session belongs to the person at this computer.
+      const inlineOwner = ctx.get('approval')?.originOf(req)?.by ?? sessionOwner(ctx)
       const settleBy = inlineOwner ?? to[0]
       await inbox.settleToolApproval(item.id, first.outcome, settleBy)
       if (first.outcome === 'allowed-once' || first.outcome === 'rejected') {

@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import {
-  activate, closeTabs, closeStoreTab, createNode, deleteNode, discardDraft, dismissNotice, duplicateNode, EMPTY_WB, focusGroup,
+  activate, closeTabs, closeStoreTab, createNode, deleteNode, discardDraft, dismissNotice, duplicateNode, editText, EMPTY_WB, focusGroup,
   freeCopyName, getFs, isDirty, keepMine, moveNode, moveTab, nameProblem, openFileOp, openRight, openStoreTab, openTab, pinTab, previewSide,
   prune, purgeNode, reloadFromDisk, renameNode, reorderTab, resizeGroups, restoreNode, saveFile, setDraft, setFsState, splitRight, tabOf,
-  textOf, undoDelete, useFs, useSidebarOpen, useTrash, writeNode, type WB,
+  textOf, undoDelete, useFs, useTrash, writeNode, type WB,
 } from '../src/client/store.ts'
 import { resetFsState } from '../src/client/store.ts'
 import type { FNode } from '../src/client/data.ts'
@@ -43,7 +43,7 @@ describe('file actions', () => {
   })
 
   it('forces a delete on request and undoes the latest delete once', async () => {
-    const undo = vi.fn(() => Promise.resolve(null))
+    const undo = vi.fn(() => Promise.resolve(applied(null)))
     const b = setup({}, { deleteFile: () => applied(null, undo) })
     await deleteNode('a', true)
     expect(b.calls[0]!.options).toEqual({ force: true })
@@ -101,6 +101,88 @@ describe('drafts', () => {
     expect(getFs().drafts).toEqual({})
   })
 
+  it.each([
+    ['a\r\nb', 'a\nc\nd', 'a\r\nc\r\nd'],
+    ['a\r\nb\nc', 'a\nc', 'a\nc'],
+    ['a\nb', 'a\nc', 'a\nc'],
+  ])('saves %j edited to %j with the line endings of the file', async (held, typed, written) => {
+    const b = setup({ file: [file('a', { name: 'a.md', kind: 'md' })] })
+    act(() => { setFsState({ drafts: { a: typed }, bases: { a: held } }) })
+    await act(async () => { await saveFile('a') })
+    expect(b.ws.act).toHaveBeenCalledWith('writeFile', { id: 'a', body: written, expectedBody: held })
+  })
+
+  /** A bench with a draft on `a` whose first write is answered by hand. */
+  const held = () => {
+    const b = setup({ file: [file('a', { name: 'a.md', kind: 'md' })] })
+    let answer: (result: unknown) => void = () => undefined
+    b.ws.act.mockImplementationOnce((name: string, input: Record<string, unknown>) => {
+      b.calls.push({ name, input })
+      return new Promise((resolve) => { answer = resolve })
+    })
+    setFsState({ drafts: { a: 'one' }, bases: { a: 'zero' } })
+    return { b, answer: (result: unknown) => { answer(result) } }
+  }
+
+  it('writes once for two saves of the same text', async () => {
+    const { b, answer } = held()
+    const saves = [saveFile('a'), saveFile('a'), saveFile('a')]
+    answer(applied(null))
+    expect(await Promise.all(saves)).toEqual([true, true, true])
+    expect(b.calls).toHaveLength(1)
+    expect(getFs().drafts).toEqual({})
+    expect(toasts()).toEqual([])
+  })
+
+  it('saves text typed during a save next, against what the first save wrote', async () => {
+    const { b, answer } = held()
+    const first = saveFile('a')
+    setDraft('a', 'two')
+    const second = saveFile('a')
+    answer(applied(null))
+    expect(await Promise.all([first, second])).toEqual([true, true])
+    expect(b.calls.map(c => c.input)).toEqual([
+      { id: 'a', body: 'one', expectedBody: 'zero' },
+      { id: 'a', body: 'two', expectedBody: 'one' },
+    ])
+    expect(getFs().drafts).toEqual({})
+  })
+
+  it('keeps text typed back to the old body during a save as a draft', async () => {
+    const { answer } = held()
+    const first = saveFile('a')
+    editText('a', 'zero', 'zero')
+    answer(applied(null))
+    expect(await first).toBe(true)
+    expect(getFs().drafts).toEqual({ a: 'zero' })
+    expect(getFs().bases).toEqual({ a: 'one' })
+    editText('a', 'one', 'one')
+    expect(getFs().drafts).toEqual({})
+  })
+
+  it('does not bring back a draft dropped during a save', async () => {
+    const { b, answer } = held()
+    const saves = [saveFile('a'), saveFile('a')]
+    discardDraft('a')
+    answer(applied(null))
+    expect(await Promise.all(saves)).toEqual([true, true])
+    expect(b.calls).toHaveLength(1)
+    expect(getFs().bases).toEqual({})
+  })
+
+  it('does not attempt the waiting save when the first is refused', async () => {
+    const { b, answer } = held()
+    const first = saveFile('a')
+    setDraft('a', 'two')
+    const second = saveFile('a')
+    answer(failure('refused'))
+    expect(await Promise.all([first, second])).toEqual([false, false])
+    expect(b.calls).toHaveLength(1)
+    expect(getFs().drafts).toEqual({ a: 'two' })
+    expect(getFs().bases).toEqual({ a: 'zero' })
+    expect(await saveFile('a')).toBe(true)
+  })
+
   it('shows another writer as a disk conflict while a draft exists', async () => {
     const b = setup({ file: [file('a', { name: 'a.md', kind: 'md', by: 'scout' })] })
     const { result } = renderHook(() => useFs(['a']))
@@ -113,9 +195,29 @@ describe('drafts', () => {
     expect(result.current.diskBy['a']).toEqual({ id: 'scout', name: 'scout' })
   })
 
-  it('marks a reconnecting link offline', () => {
+  it('does not take the text of a running save for another writer', async () => {
+    const { b, answer } = held()
+    const { result } = renderHook(() => useFs(['a']))
+    await act(async () => { await Promise.resolve() })
+    let saved: Promise<boolean> | undefined
+    act(() => { saved = saveFile('a'); setDraft('a', 'two') })
+    // The list and the body show the write before the Host answers it.
+    b.bodies.set('a', 'one')
+    act(() => { b.set('file', [file('a', { name: 'a.md', kind: 'md', rev: 2 })]) })
+    await act(async () => { await Promise.resolve() })
+    expect(result.current.fs[0]?.body).toBe('one')
+    expect(result.current.disk).toEqual({})
+    await act(async () => { answer(applied(null)); await saved })
+    expect(result.current.disk).toEqual({})
+    expect(getFs().drafts).toEqual({ a: 'two' })
+  })
+
+  it('marks a reconnecting link offline and treats the first connection as online', () => {
     setup({}, {}, 'reconnecting')
     expect(getFs().offline).toBe(true)
+    unbind?.()
+    setup({}, {}, 'connecting')
+    expect(getFs().offline).toBe(false)
   })
 })
 
@@ -198,15 +300,11 @@ describe('workbench reducers', () => {
 })
 
 describe('hooks', () => {
-  it('lists trashed subtrees and remembers the sidebar state', () => {
+  it('lists trashed subtrees', () => {
     setup({ file: [file('d', { kind: 'folder', trashed: true, trashedWith: 'd' }), file('x', { parent: 'd', trashed: true, trashedWith: 'd' }), file('live')] })
     const { result } = renderHook(() => useTrash())
     expect(result.current.roots.map(r => r.id)).toEqual(['d'])
     expect(result.current.inside('d')).toBe(1)
-    const side = renderHook(() => useSidebarOpen())
-    expect(side.result.current[0]).toBe(true)
-    act(() => { side.result.current[1](false) })
-    expect(side.result.current[0]).toBe(false)
   })
 
   it('covers store edge branches and runtime lifecycle', async () => {

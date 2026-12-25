@@ -12,7 +12,7 @@ import { ENV_ID } from './support/fixtures.ts'
 const CAPABILITY = '0'.repeat(64)
 
 async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-sockdir-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-sockdir-'))
   onTestFinished(async () => { await rm(root, { recursive: true, force: true }) })
   return join(root, 'sockets')
 }
@@ -115,7 +115,7 @@ describe('socket directory naming and length', () => {
 
 describe.skipIf(process.platform === 'win32')('default socket root', () => {
   it('creates the root and its missing parents as owner-only directories', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'dsh-home-'))
+    const home = await mkdtemp(join(tmpdir(), 'orsus-home-'))
     onTestFinished(async () => { await rm(home, { recursive: true, force: true }) })
     const root = join(home, '.orsus', 'environment-sockets')
     createDefaultSocketRoot(root)
@@ -126,7 +126,7 @@ describe.skipIf(process.platform === 'win32')('default socket root', () => {
   })
 
   it('names `socketRoot` when a directory cannot be created', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'dsh-home-'))
+    const home = await mkdtemp(join(tmpdir(), 'orsus-home-'))
     onTestFinished(async () => { await rm(home, { recursive: true, force: true }) })
     await writeFile(join(home, 'file'), '')
     expect(() => { createDefaultSocketRoot(join(home, 'file', 'sockets')) }).toThrow('`socketRoot` is not usable')

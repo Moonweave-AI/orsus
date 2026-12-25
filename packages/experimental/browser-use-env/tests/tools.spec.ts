@@ -1,15 +1,17 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import { ToolRuntime } from '@moonweaveai/orsus-tools'
+import { ToolRuntime, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { WebSocketServer } from 'ws'
 import type { BrowserEnvironmentService } from '../src/index.ts'
-import { BROWSER_ENV_PLUGIN, registerBrowserTools } from '../src/tools.ts'
+import { pageSignIn } from '../src/signin.ts'
+import { BROWSER_ENV_PLUGIN, markBrowserTargets, registerBrowserTools } from '../src/tools.ts'
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
   return members as T
@@ -67,11 +69,15 @@ async function startFakeGateway(): Promise<{
           if (typeof nextUrl === 'string') currentUrl = nextUrl
           ws.send(JSON.stringify({ id: msg.id, result: { frameId: 'f1' } }))
         } else if (msg.method === 'Runtime.evaluate') {
+          const expression = String(msg.params?.['expression'])
           ws.send(JSON.stringify({
             id: msg.id,
             result: {
               result: {
-                value: JSON.stringify({ url: currentUrl, title: 'Example Page', text: 'Hello live browser' }),
+                value: expression.includes('#missing') ? null : expression.includes('#forged') ? ['10', 20, 40, 8, 1280, 900]
+                  : expression.includes('getBoundingClientRect') ? [10, 20, 40, 8, 1280, 900]
+                    : expression.includes('input[type=password]') ? currentUrl.endsWith('/login')
+                      : JSON.stringify({ url: currentUrl, title: 'Example Page', text: 'Hello live browser' }),
               },
             },
           }))
@@ -246,5 +252,97 @@ describe('registerBrowserTools', () => {
     const before401 = recoveries
     await expect(snapDef.execute({}, execCtx)).rejects.toThrow(/CDP HTTP 401.*unauthorized/u)
     expect(recoveries).toBe(before401)
+  })
+
+  it('hands a password page to the person, marks its field, and reads the page after control returns', async () => {
+    const gateway = await startFakeGateway()
+    cleanups.push(gateway.close)
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+    const agent = { id: brandString<SessionId>('s-browser-signin') } as Agent
+    const marks: unknown[] = []
+    const bus = ctx as Context & { on(name: string, listener: (payload: unknown) => void): () => void }
+    bus.on('cua/activity', payload => marks.push(payload))
+    const returned = Promise.withResolvers<undefined>()
+    const start = vi.fn()
+    const services = ctx as Context & { provide(name: string, value: object): void }
+    services.provide('environmentTakeover', { start, waitForReturn: () => returned.promise })
+    const endpoint = {
+      endpoint: gateway.endpoint, bearerSecret: gateway.bearerSecret,
+      ready: async () => ({ environmentId: brandString<EnvironmentId>('env-1'), contextId: 'ctx-1' }),
+    }
+    registerBrowserTools(ctx, { open: async () => endpoint, run: async (_agent, signal, operation) => operation(endpoint, signal) })
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getSectionOrder: () => 50, section: () => () => {}, tools: () => () => {},
+    }))
+    await ctx.plugin(ToolRuntime)
+    const navigate = ctx.tools.get('browser_navigate')
+    if (navigate === undefined) throw new Error('expected browser_navigate')
+    let settled = false
+    const result = navigate.execute({ url: 'https://example.com/login' }, fakeOf<ToolRunContext>({
+      agent, signal: new AbortController().signal,
+    })).finally(() => { settled = true })
+    await vi.waitFor(() => { expect(start).toHaveBeenCalledWith(agent, 'browser', undefined, { reason: 'signin' }) })
+    expect(settled).toBe(false)
+    expect(marks).toMatchObject([{ sessionId: agent.id, x: 30, y: 24, viewportWidth: 1280, retain: true }])
+    returned.resolve(undefined)
+    expect(JSON.stringify(await result)).toContain('has returned control')
+  })
+
+  it('refuses a takeover service that cannot start and await a takeover', async () => {
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+    const agent = { id: brandString<SessionId>('s-browser-seam') } as Agent
+    expect(pageSignIn(ctx, agent)).toBeUndefined()
+    ctx.provide('environmentTakeover', fakeOf<Context['environmentTakeover']>({}))
+    expect(() => pageSignIn(ctx, agent)).toThrow(expect.objectContaining({ code: 'BROWSER_ENV_UNSUPPORTED' }) as Error)
+  })
+
+  it('marks the element of a recorded click or typing, and nothing it cannot place', async () => {
+    const gateway = await startFakeGateway()
+    cleanups.push(gateway.close)
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+    const agent = { id: brandString<SessionId>('s-browser-marks') } as Agent
+    ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => id === agent.id ? agent : undefined }))
+    const debug = vi.spyOn(ctx.logger, 'debug').mockImplementation(() => {})
+    const marks: unknown[] = []
+    const bus = ctx as Context & { on(name: string, listener: (payload: unknown) => void): () => void }
+    bus.on('cua/activity', payload => marks.push(payload))
+    const endpoint = {
+      endpoint: gateway.endpoint, bearerSecret: gateway.bearerSecret,
+      ready: async () => ({ environmentId: brandString<EnvironmentId>('env-1'), contextId: 'ctx-1' }),
+    }
+    let reachable = true
+    const runs: Promise<unknown>[] = []
+    markBrowserTargets(ctx, {
+      open: async () => endpoint,
+      run: (_agent, signal, operation) => {
+        const run = reachable ? operation(endpoint, signal) : Promise.reject(new Error('browser closed'))
+        runs.push(run)
+        return run
+      },
+    })
+    const record = (name: string, args: string, id = agent.id): void => {
+      ctx.emit('session/event', fakeOf<Session>({ id }), fakeOf<SessionEvent>({ type: 'tool/call', data: { name, arguments: args } }))
+    }
+    record('browser_navigate', '{"selector":"#save"}')
+    record('browser_click', '{"selector":"#sa')
+    record('browser_click', '{"selector":" "}')
+    record('browser_click', '{"selector":"#save"}', brandString<SessionId>('s-closed'))
+    expect(runs).toEqual([])
+
+    record('browser_click', '{"selector":"#missing"}')
+    record('browser_click', '{"selector":"#forged"}')
+    await Promise.all(runs)
+    record('browser_click', '{"selector":"#save"}')
+    record('browser_type', '{"selector":"#name","text":"Ada"}')
+    await vi.waitFor(() => { expect(marks).toHaveLength(2) })
+    expect(marks[0]).toMatchObject({ sessionId: agent.id, x: 30, y: 24, targetBounds: { x: 10, y: 20, width: 40, height: 8 } })
+
+    reachable = false
+    record('browser_click', '{"selector":"#save"}')
+    await vi.waitFor(() => { expect(debug).toHaveBeenCalledWith('The browser target could not be located.', expect.anything()) })
+    expect(marks).toHaveLength(2)
   })
 })

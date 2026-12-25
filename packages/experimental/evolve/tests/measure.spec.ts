@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { SubprocessExecutableNotFoundError } from '@moonweaveai/orsus-subprocess'
 import {
   checkStability,
   computeCompositeScore,
   parseCgroupMemoryPeak,
   parsePeakRssOutput,
   parsePerfStatOutput,
+  processPortOver,
   summarizeMetric,
 } from '../src/index.ts'
 import { bootEvolve, okProcess, rejectedCode, type BootedEvolve } from './support/harness.ts'
@@ -226,5 +228,22 @@ describe('repeated measurement stability and deterministic ranking', () => {
     )
     expect(unstable.stable).toBe(false)
     expect(unstable.findings).toHaveLength(1)
+  })
+})
+
+describe('the process port over ctx.subprocess', () => {
+  it('names a missing program and an aborted evolution with evolve error codes', async () => {
+    const port = processPortOver({
+      resolveExecutable: program => Promise.reject(new SubprocessExecutableNotFoundError(program)),
+      spawn: () => { throw new Error('nothing to spawn') },
+    }, { graceMs: 10, maxOutputBytes: 10 })
+    const run = (signal: AbortSignal) => port.run({ argv: ['/opt/bin/perf'], cwd: '/tmp', timeoutMs: 10, signal })
+    expect(await rejectedCode(run(new AbortController().signal))).toBe('EVOLVE_TOOL_UNAVAILABLE')
+    const found = processPortOver({
+      resolveExecutable: program => Promise.resolve(program),
+      spawn: () => { throw new Error('nothing to spawn') },
+    }, { graceMs: 10, maxOutputBytes: 10 })
+    expect(await rejectedCode(found.run({ argv: ['perf'], cwd: '/tmp', timeoutMs: 10, signal: AbortSignal.abort() })))
+      .toBe('EVOLVE_ABORTED')
   })
 })

@@ -136,6 +136,8 @@ export type WorkspaceRestoreRefusal =
   | 'busy'
   /** The authority names no allowed, unused approval of this restore point. */
   | 'unapproved'
+  /** The point takes an earlier restore back, and files were edited after that restore. */
+  | 'changed'
 
 /** The outcome of one restore request. */
 export type WorkspaceRestoreResult =

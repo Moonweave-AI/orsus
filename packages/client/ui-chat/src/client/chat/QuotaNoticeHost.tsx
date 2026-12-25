@@ -20,7 +20,7 @@ export function QuotaNoticeHost({ useNotice, dismissNotice, keepNoticeOpen, rend
   return (
     <Fragment key={`quota-notice-${String(notice.seq)}`}>
       {renderSlotChain('shell.quota-notice', owner, {
-        fallback: <Toast text={owner.message} icon={<IconWarningOutlineRegular size={18} />} onDone={dismissNotice} />,
+        fallback: <Toast text={owner.message} icon={<IconWarningOutlineRegular size={16} />} onDone={dismissNotice} />,
       })}
     </Fragment>
   )

@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/client
  */
 
-import type { EntityBase, KindView, StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { DocumentPreviewView, EntityBase, KindView, StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 
 /** Supported database view layouts. */
 export type DbViewKind =
@@ -123,6 +123,8 @@ export interface DocRevision {
   readonly authorId: string
   readonly createdAt: number
   readonly current: boolean
+  /** Name a member gave this version. */
+  readonly name?: string
 }
 
 /** A doc: a page, a database, or a legacy folder of the Space ledger. */
@@ -154,6 +156,52 @@ export interface DocEntity extends EntityBase {
   readonly excerpt?: string
   /** Markdown text; present in a `get` and in action patches, absent in a list. */
   readonly body?: string
+  /** Whether the page keeps its own access list: only its `shares` and the Space owners read it. */
+  readonly restricted?: true
+  /** The page above that keeps its own access list and so also decides who reads this one. */
+  readonly restrictedBy?: string
+  /** What a reader who may not write can do; present only in that reader's `get`. */
+  readonly access?: 'comment' | 'view'
+  /** Whether the reader may change who has access; present only in that reader's `get`. */
+  readonly mayShare?: true
+  /** The newest run of agent revisions; present only in a `get` whose head an agent wrote. */
+  readonly agentChange?: AgentChange
+}
+
+/** An agent's latest revisions of a page with the text they replaced. */
+export interface AgentChange {
+  readonly by: string
+  readonly revisionId: string
+  readonly at: number
+  readonly before: string
+}
+
+/** A page template the Space shares. */
+export interface DocTemplateEntity extends EntityBase {
+  readonly title: string
+  readonly body: string
+  readonly isDefault: boolean
+  readonly used: number
+  readonly createdBy: string
+  readonly updated: number
+  readonly meta?: TemplateMeta
+  readonly db?: TemplateDb
+}
+
+/** Page properties a page made from a template starts with. */
+export interface TemplateMeta {
+  readonly status?: string
+  readonly project?: string
+  readonly goal?: string
+  readonly owner?: string
+  readonly cover?: string
+  readonly icon?: string
+}
+
+/** Views and property columns of a database template. */
+export interface TemplateDb {
+  readonly views: readonly DbViewEntity[]
+  readonly schema: readonly DbPropertyEntity[]
 }
 
 /** One text range a comment is anchored to. */
@@ -175,6 +223,10 @@ export interface CommentEntity extends EntityBase {
   readonly anchor?: CommentAnchor
   readonly detached?: boolean
   readonly parent?: string
+  /** Set on a comment left through the public link by someone without an account. */
+  readonly publicVisitor?: boolean
+  /** Name the visitor typed; anyone can type any name. */
+  readonly visitorName?: string
 }
 
 /** Cross-page synced block entity projected from `workspace-knowledge`. */
@@ -186,15 +238,8 @@ export interface SyncedBlockEntity extends EntityBase {
   readonly updatedAt: number
 }
 
-/** Structured inline preview extracted from Office, CSV, Markdown, JSON, or plain-text document assets. */
-export interface DocumentAssetPreview {
-  readonly format: 'docx' | 'xlsx' | 'pptx' | 'csv' | 'markdown' | 'json' | 'text' | 'unsupported'
-  readonly html?: string
-  readonly text?: string
-  readonly sheets?: readonly { readonly name: string; readonly rows: readonly (readonly string[])[] }[]
-  readonly slides?: readonly { readonly index: number; readonly lines: readonly string[] }[]
-  readonly truncated?: boolean
-}
+/** Inline preview of an uploaded Office, table, or text asset. */
+export type DocumentAssetPreview = DocumentPreviewView
 
 /** Uploaded binary media asset metadata returned by `uploadDocAsset` / `getDocAsset`. */
 export interface DocAssetPayload {
@@ -231,6 +276,8 @@ declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
     comment: CommentEntity
     /** Cross-page synced content blocks. */
     synced_block: SyncedBlockEntity
+    /** Page templates shared with the Space. */
+    doc_template: DocTemplateEntity
   }
 }
 
@@ -252,6 +299,21 @@ export interface DocRefTask {
   readonly id: string
   readonly title: string
   readonly status?: string
+  readonly assignee?: string | null
+  readonly trashed?: boolean
+}
+
+/** Project a page can belong to. */
+export interface DocRefProject {
+  readonly id: string
+  readonly name: string
+  readonly status?: string
+}
+
+/** Goal a page can serve. */
+export interface DocRefGoal {
+  readonly id: string
+  readonly title: string
   readonly trashed?: boolean
 }
 

@@ -3,32 +3,32 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/plugin-market.md
 /plugin-markets:
-  en: 09b2a6328dcae63c
-  zh: ac7bce767e4f5011
+  en: caba89ef3aa74f2d
+  zh: da995c1b3d8a3bd5
 /plugin-markets/summary:
-  en: 2716b194b8a12aa7
-  zh: b90773d095851969
+  en: 2060afa047570d2d
+  zh: d3a8d5c44a9b4b59
 /plugin-markets/table-of-contents:
   en: a8d1e6785c3c3c30
   zh: 7ea1eaa8204a5a1e
 /plugin-markets/turn-on-discover:
-  en: 96b2fd994f8f3e7e
-  zh: 203e8460ec6aed7a
+  en: 88b5e08af2bf71ab
+  zh: 4e1193319f5fcc4f
 /plugin-markets/browse-and-install:
-  en: cf616bba26958533
-  zh: 1e32df16a6f4bba7
+  en: ef16ab6bcd67e779
+  zh: 86341322243ceed3
 /plugin-markets/publish-an-index:
-  en: b85b82b22c1e14b8
-  zh: 920c0d6f20956c07
+  en: 686e877fd33e7109
+  zh: de4ae901f100762d
 /plugin-markets/generate-an-index-with-the-reference-generator:
-  en: 57a48912c00e1c85
-  zh: 69f2934eed0fbadf
+  en: 4ec3da799928978b
+  zh: a5578abbef6689aa
 /plugin-markets/index-format-reference:
-  en: 9c0f193873ddecdc
-  zh: 846d3a8d66ef7425
+  en: d396771a57549d9f
+  zh: bf0faf6339d14a0e
 /plugin-markets/further-exploration:
-  en: 445e658d60869868
-  zh: 598ee4e4b2b81b13
+  en: 6057d6b4e8de29fb
+  zh: 5d47135de5284b42
 /plugin-markets/dev-note:
   en: b75c8458928b72b9
   zh: 003ba4e17b4b5269

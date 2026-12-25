@@ -1,10 +1,10 @@
-# DSH unified corner-radius standard
+# Orsus unified corner-radius standard
 
 English | [中文](ui-radius.zh.md)
 
 ## Summary
 
-Choose consistent corner radii by component role and size, and align nested regions, hover fills, backgrounds, and strokes. This standard covers buttons, cells, cards, menus, dialogs, and avatars in DSH Web and Desktop.
+Choose consistent corner radii by component role and size, and align nested regions, hover fills, backgrounds, and strokes. This standard covers buttons, rows, cards, menus, dialogs, and avatars in Orsus Web and Desktop.
 
 ## Table of Contents
 
@@ -18,40 +18,41 @@ Choose consistent corner radii by component role and size, and align nested regi
 <a id="scope"></a>
 ## Scope and authority
 
-This reference defines the DSH Web and Desktop radius scale and its component rules. A local visual adjustment stays scoped to the named component or family and does not automatically change the global scale.
+This reference defines the Orsus Web and Desktop radius scale and its component rules. A local visual adjustment stays scoped to the named component or family and does not automatically change the global scale.
 
-The [Web UI style reference](web-styling.md) defines general styling ownership. Shared values live in [`base.css`](../packages/client/ui-theme/src/styles/base.css), and curve behavior lives in [`corner-shape.css`](../packages/client/ui-theme/src/styles/corner-shape.css). Update the theme implementation and both language versions of this standard together when changing a rule.
+The [Web UI style reference](web-styling.md) defines general styling ownership. Shared values live in [`tokens.css`](../packages/client/ui-theme/src/styles/tokens.css). Update the theme implementation and both language versions of this standard together when changing a rule.
 
 <a id="radius-scale"></a>
 ## Select the radius
 
-H means designed outer height in CSS pixels, including borders. R means CSS `border-radius`, before the browser clamps overlapping corners. Choose the component role first, then its size variant; width, label length, incidental wrapping, and content expansion do not independently select a larger radius.
+H means designed outer height in CSS pixels, including borders. R means CSS `border-radius`, before the browser clamps overlapping corners. Width, label length, incidental wrapping, and content expansion do not select a larger radius.
 
-| Role | Typical dimensions or examples | Radius | Shared token |
+| Role | Typical examples | Radius | Shared token |
 |---|---|---|---|
-| Small detail | Below H20; keycaps, inline code, tiny controls | R6 | `--dsw-radius-xs` |
-| Compact control | H20–28; small buttons, compact icon buttons, compact menu items | R8 | `--dsw-radius-sm` |
-| Standard control or single-line cell | H32–40; buttons, inputs, selects, navigation rows | R10 | `--dsw-radius-md` |
-| Large control or grouped content | Large buttons, deliberately multiline cells, nested form groups | R12 | `--dsw-radius-lg` |
-| Independent content card | Settings cards, message bubbles, guide entry cards | R16 | `--dsw-radius-xl` |
-| Main enclosing surface | Composer, dialogs, main or floating panels | R16 | `--dsw-radius-panel` |
+| Pressable control | Buttons, icon buttons, tabs, segmented controls, chips, tags, property pills | Full | `--dsw-radius-control` |
+| Small detail | Checkboxes, keycaps, inline code | R4 | `--dsw-radius-4` |
+| Row | List rows, navigation rows, menu items, table cells | R6 | `--dsw-radius-6` |
+| Field, tile, or card | Inputs, selects, content cards, settings cards, images | R8 | `--dsw-radius-8` |
+| Enclosing surface | Panels, menus, popovers, message bubbles | R12 | `--dsw-radius-12` |
+| Dialog or composer | Dialogs, approval requests, the composer | R16 | `--dsw-radius-16` |
+| Circle | Avatars, status dots, unread counts | Full | `--dsw-radius-full` |
 
-Choose a control radius by its role. Use the same radius when a label wraps or a card expands. At default density, small buttons use H28/R8, medium buttons H32/R10, and large buttons H40/R10. Guide entry cards and their enclosing panels use R16. Composer statistics and the context-occupancy trigger use R8 throughout their interactive states.
+Choose a radius by the component's role. Keep the same radius when a label wraps or a card expands. At default density, `xs` buttons are H24, `sm` buttons H28, `md` buttons H32, and `lg` buttons H36, all with the control radius. A member's shape preference rebinds `--dsw-radius-control` alone, so every pressable control changes together and surfaces keep their corners.
 
-Code blocks, diffs, and preview cards use the large radius token: changed-file entry cards, delivered-file cards, submitted-plan cards, created-task cards, generic file attachment cards before and after sending, and hover preview panels. The 40px icon tiles inside changed-file, delivery, submitted-plan, and created-task cards use R10 on all four corners as a component-specific exception and share the same neutral tile fill and border in both themes. Their hover fills keep the same contour.
+The role-named tokens in `base.css` (`--dsw-radius-xs` through `-panel`, `-chrome`, `-dialog`, `-composer`, and `-bar`) forward to these values for existing consumers. New styles read the tokens in the table.
 
 <a id="shapes"></a>
 ## Reuse tokens and preserve deliberate shapes
 
 Reuse `ui-primitives` controls before adding feature-owned geometry. Use `box-sizing: border-box` for fixed outer dimensions. Filled, outline, ghost, loading, and disabled variants keep the same size and radius; hover, pressed, selected, and focus states do not change the radius.
 
-Consume the named tokens instead of introducing local values such as 10px, 14px, 18px, or 24px for ordinary controls and cards. Schedule controls, Desktop onboarding, account notices, and shortcut controls retain their package-owned geometry; the [radius exception record](../packages/client/ui-theme/tests/expected/radius-exceptions.expected.json) pins each permitted file, selector, and declaration rather than exempting whole packages. A family-specific property may refer to a shared token, as `--dsl-guide-entry-radius` does. Geometry derived from a real inset may use `calc()`; it is not an additional scale tier.
+Consume the tokens instead of introducing local pixel values. The [radius exception record](../packages/client/ui-theme/tests/expected/radius-exceptions.expected.json) pins each permitted file, selector, and declaration rather than exempting whole packages. A family-specific property may refer to a shared token, as `--dsl-guide-entry-radius` does. Geometry derived from a real inset may use `calc()`; it is not an additional scale step.
 
-Ordinary rounded surfaces use the theme's `superellipse(1.5)` curve where supported. `corner-shape` is not inherited: the theme applies it to elements and their `::before`/`::after`. Unsupported engines retain ordinary circular corners. Do not introduce component-specific smoothing that makes a fill and its outline curve differently.
+Every rounded surface uses the browser's circular arc. Do not set `corner-shape`: a smoothed fill and a circular outline would curve differently, and a smoothed clipping container renders its text through a mask.
 
-Preserve intentional circles and capsules: avatars and status dots use `50%`; explicit pills and full-round tracks may use `999px`. Pair every such full-round declaration with `corner-shape: round` in the same rule. Do not turn every button into a capsule just because its height is small. Tiny drawing details, such as glyph marks or miniature tracks, may retain their established local geometry; they do not justify arbitrary radii on surrounding controls.
+Avatars and status dots are circles, and full-round tracks use `--dsw-radius-full`. A surface that holds several controls, such as a toolbar card, is an enclosing surface and does not become a capsule. Tiny drawing details, such as glyph marks or miniature tracks, may keep their own geometry; they do not justify arbitrary radii on surrounding controls.
 
-Both the avatar container and its `img` must remain circular; an image that inherits only `border-radius` still needs an explicit `corner-shape: round` or must inherit the curve from its circular container. Keep equal width and height on both. See [Account settings](../packages/client/ui-settings-account/README.md#use-this-package) for account avatar sizes.
+Both the avatar container and its `img` must remain circular. Keep equal width and height on both. See [Account settings](../packages/client/ui-settings-account/README.md#use-this-package) for account avatar sizes.
 
 Edge-to-edge docked surfaces and adjoining cells may use R0 on shared edges. A header, footer, or image flush with a card rounds only its exposed outer corners; preserve square internal joins rather than rounding every child on all four sides.
 
@@ -62,13 +63,11 @@ Distinguish these three arrangements before changing a child radius:
 
 | Arrangement | Rule | Example |
 |---|---|---|
-| Circular concentric inset | Inner R = max(0, outer R − inset); both arcs share a center and use `round` | Outer R16, inset 4, inner R12 |
+| Circular concentric inset | Inner R = max(0, outer R − inset); both arcs share a center | Menu R12, padding 4, item R6 to R8 |
 | Fill flush against an enclosing edge | The enclosure owns the visible corner; clip the fill or inherit the matching corner | A split-button card with two independent hover regions |
-| Separate card or form group inside another surface | Choose the child's semantic tier; do not subtract all parent padding mechanically | R12 editor within an R16 settings card |
+| Separate card or form group inside another surface | Choose the child's role; do not subtract all parent padding mechanically | R8 field within an R12 panel |
 
-Standard menus use outer R16, 4px padding, and R12 items, including command selection, task menus, and the exposed highlights in subagent and background-job menus. Tree disclosure gutters retain their indentation; controls inside a filled job row keep their own compact geometry. Compact menus use outer R12, 4px padding, and R8 items. Shared `SegmentedControl` uses outer R12, 4px inset, and R8 segments/indicator; `SegmentedTabs` uses outer R16, 4px inset, and R12 segments/indicator. Keep indicator offsets, width calculations, submenu alignment, and pointer bridges consistent when changing padding.
-
-The radius subtraction is also the nominal sizing rule for nested superellipses. Equal exponents do not make them exact offset curves, so their diagonal gap may differ from the side inset. Keep the shared superellipse menu and segmented-control treatments; use circular arcs when strict equal radial spacing is required.
+Standard menus use outer R12, 4px padding, and R6 items, including command selection, task menus, and the exposed highlights in subagent and background-job menus. Tree disclosure gutters retain their indentation. Compact menus use outer R8 and 3px padding. `SegmentedControl` and `SegmentedTabs` are full-round tracks with a full-round indicator inset by 2px. Keep indicator offsets, width calculations, submenu alignment, and pointer bridges consistent when changing padding.
 
 A single clickable surface paints hover on itself. A flush pseudo-element or overlay uses the same radius and curve as the visible enclosure. Avoid a separately rounded fill that leaves a crescent between the background and the border.
 
@@ -86,7 +85,7 @@ For a split guide card, put the shared radius and clipping on the outer card; gi
 }
 ```
 
-The enclosing guide sets `--dsl-guide-entry-radius: var(--dsw-radius-xl)`. Do not give the inner buttons their own R28 ends while the outer card is R20.
+The enclosing guide sets `--dsl-guide-entry-radius: var(--dsw-radius-12)`. Do not give the inner buttons their own rounded ends.
 
 <a id="settings-cards"></a>
 ## Settings card materials
@@ -95,15 +94,15 @@ Account profile, balance, model-provider, preset, and plugin cards share this de
 
 ```css
 .card {
-  border-radius: var(--dsw-radius-xl);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-8);
+  border: var(--dsw-border-width) solid var(--dsw-alias-settings-card-stroke);
   background: var(--dsw-alias-settings-card-fill);
 }
 ```
 
-The theme resolves the card fill to `--dsw-alias-bg-layer-2` and the stroke to `--dsw-alias-border-l4` on `body`, where palette aliases exist. Feature styles consume these aliases in both palettes. Nested editors use R16 and the existing module fill. Account usage/top-up links follow H36/R12 Button geometry; authorization buttons use the shared Button.
+The theme resolves the card fill to `--dsw-alias-bg-layer-2` and the stroke to `--dsw-alias-border-l4` on `body`, where palette aliases exist. Feature styles consume these aliases in both palettes. Nested editors use the raised fill. Account links and authorization actions use the shared Button.
 
-Flat neutral borders use the shared 0.5px hairline. Elevated menus, popovers, dialogs, and panels use `border: 0` with the existing `--dsw-elevation-*` material, whose shadow includes the hairline. Do not add a second neutral border over that stroke or add a shadow to an ordinary settings card merely to distinguish its tab. Preserve semantic state-colored borders and the existing translucent-menu backdrop behavior.
+Flat neutral borders are `--dsw-border-width` (1px) wide; hierarchy comes from color, not width. Elevated menus, popovers, dialogs, and panels use `border: 0` with the existing `--dsw-elevation-*` material, whose shadow includes the line. Do not add a second neutral border over that stroke or add a shadow to an ordinary settings card merely to distinguish its tab. Preserve semantic state-colored borders and the existing translucent-menu backdrop behavior.
 
 <a id="verification"></a>
 ## Apply and verify
@@ -111,5 +110,5 @@ Flat neutral borders use the shared 0.5px hairline. Elevated menus, popovers, di
 1. Inspect the requested components together with their shared primitives, overlays, pseudo-elements, and sibling variants. Classify roles before replacing values; do not map every occurrence of one old radius to the same new token.
 2. Change the shared owner where appropriate, then align dependent fills, child corners, clipping, and state styles. Keep independent child cards on their own tier.
 3. Compare actual rendered outer size, radius, curve, fill, and stroke in light and dark themes. Inspect normal, hover, pressed/selected, disabled, and keyboard-focus states where applicable; for split buttons, hover both halves. Check a narrow layout and longer labels when they can affect the component.
-4. Use the existing radius, corner-shape, and elevation stylesheet guards and the smallest relevant browser scenario. The radius guard rejects off-scale literals and unknown tokens; it cannot determine whether a valid token is appropriate for a component or whether two rendered contours align. Confirm those visually.
+4. Use the existing radius and elevation stylesheet guards and the smallest relevant browser scenario. The radius guard rejects off-scale literals and unknown tokens; it cannot determine whether a valid token is appropriate for a component or whether two rendered contours align. Confirm those visually.
 5. Follow repository validation and documentation requirements for the actual diff. Update affected expectations only after confirming the intended appearance. Report the resulting rule, tested surfaces, and any unverified states; do not add tests that merely repeat CSS values for a trivial local adjustment.

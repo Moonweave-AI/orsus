@@ -106,15 +106,6 @@ export const menuOpenStateFactory: SlotHookFactory<'sidebar.workspaces.session.m
   (_standard, state) => () => state
 
 /**
- * Bind the Conversation header menu's render occurrence into its entries' `useMenuOpenState` hook.
- * @param _standard - framework standard props (unused).
- * @param state - the header menu's open-state pair from the render occurrence.
- * @returns the hook the entry calls.
- */
-export const headerMenuOpenStateFactory: SlotHookFactory<'conversation.session.header.menu.item', UseMenuOpenState> =
-  (_standard, state) => () => state
-
-/**
  * Session address shared by row decorations and identity contributions.
  * Reading an occupant's data does not activate or retain the Session.
  */
@@ -249,6 +240,8 @@ export type WorkspaceBrowserInjected = {
   retrySessionHierarchy: () => void
   /** Open the browser search and focus its input. */
   requestSearch: () => void
+  /** Acknowledge a search request once the browser opens its search field. */
+  searchOpened: () => void
   /** Request the existing directory picker. */
   requestAddWorkspace: () => void
   /** Consume the directory-picker opening request. */
@@ -261,6 +254,8 @@ export type WorkspaceBrowserInjected = {
    * then the recent Workspace, or clear into the New Session view.
    */
   startSession: (workspaceId?: WorkspaceId, options?: StartSessionOptions) => void
+  /** Open a new Session without a Workspace; the ungrouped header's action. */
+  startUnfiledSession: () => void
   /** Open a real Session. */
   open: (sessionId: SessionId) => void
   /** Open the Session management page. */
@@ -277,8 +272,6 @@ export type WorkspaceBrowserInjected = {
   searchResultLimit: number
   /** Open the Session rename dialog (a row title double-click); the rename action entry raises the same request. */
   requestSessionRename: (sessionId: SessionId, currentTitle: string) => void
-  /** Tell the user an archived row cannot be opened (a click on it). */
-  notifyArchivedNotOpenable: () => void
   /** Rename a Host Workspace (rejects on name conflict; resolves on durability). */
   renameWorkspace: (workspaceId: WorkspaceId, title: string) => Promise<void>
   /** Delete only a Host Workspace registration; directory and Session logs remain. */
@@ -323,7 +316,6 @@ export type RowToast =
   | { kind: 'sessionIdCopyFailed' }
   | { kind: 'pinFailed' }
   | { kind: 'unpinFailed' }
-  | { kind: 'archivedNotOpenable' }
   | { kind: 'defaultWorkspaceFailed' }
   | { kind: 'forkRequiresOpen'; sessionId: SessionId }
   | { kind: 'shortcutForkFailed'; reason: 'unavailable' | 'failed' }
@@ -532,4 +524,16 @@ export type WorkspacePickerProps =
   & PropsRenderSlots<'conversation.hero.workspace.directoryFlow'>
   & Omit<WorkspacePickerInjected, 'hooks'>
   & PropsHooks<WorkspacePickerInjected['hooks']>
+  & PropsLocale<'workspace'>
+
+/** Commands the unavailable-Session notice receives. */
+export interface UnavailableSessionInjected {
+  /** Open a new Session in the default Workspace. */
+  readonly startSession: () => void
+}
+
+/** Full props of the unavailable-Session notice. */
+export type UnavailableSessionProps =
+  PropsRuntime<'conversation.unavailable'>
+  & UnavailableSessionInjected
   & PropsLocale<'workspace'>

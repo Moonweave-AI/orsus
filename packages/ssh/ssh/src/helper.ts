@@ -64,7 +64,7 @@ export interface SshHelperIo {
 }
 
 async function createSocketRoot(socketRoot?: string): Promise<string> {
-  if (socketRoot === undefined) return mkdtemp('/tmp/dsh-ssh-')
+  if (socketRoot === undefined) return mkdtemp('/tmp/orsus-ssh-')
   const trimmed = socketRoot.replace(/\/+$/u, '')
   if (!trimmed.startsWith('/') || trimmed.length === 0 || trimmed.includes('\0')) {
     throw new Error('SSH helper socketRoot must be an absolute POSIX directory other than "/"')

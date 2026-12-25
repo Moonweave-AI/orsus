@@ -20,7 +20,7 @@ function Glyph({ status }: { status: StatusChipStatus }) {
     viewBox: '0 0 16 16',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 1.6,
+    'data-icon': '',
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     'aria-hidden': true as const,

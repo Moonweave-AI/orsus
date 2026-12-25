@@ -19,6 +19,24 @@ describe('ComposerBlockRegistry', () => {
     expect(opened.getSnapshot()).toBeUndefined()
   })
 
+  it('leaves an excepted Session usable while a shared block covers the others', () => {
+    const registry = new ComposerBlockRegistry()
+    const other = 'other-session' as SessionId
+    const granted = registry.storeFor(SESSION)
+    const locked = registry.storeFor(other)
+    const local = { reason: 'select a model first' }
+    registry.set(SESSION, local)
+    const release = registry.guard({ reason: 'viewer', exceptSessions: [SESSION] })
+    expect(granted.getSnapshot()).toBe(local)
+    expect(locked.getSnapshot()?.reason).toBe('viewer')
+    // A shared block without the exception still covers the excepted Session.
+    const offline = registry.guard({ reason: 'sign in again' })
+    expect(granted.getSnapshot()?.reason).toBe('sign in again')
+    offline()
+    release()
+    expect(locked.getSnapshot()).toBeUndefined()
+  })
+
   it('republishes only when the copy changes', () => {
     const registry = new ComposerBlockRegistry()
     const listener = vi.fn()

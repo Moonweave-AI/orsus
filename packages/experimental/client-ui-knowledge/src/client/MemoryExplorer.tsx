@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { Toast } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Dialog, Toast, isComposingKey, ErrorState, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerBatchAction,
   MemoryExplorerCreateRequest,
@@ -15,6 +15,7 @@ import type {
   MemoryExplorerProcedureReviewDecision,
   MemoryExplorerSnapshot,
   MemoryExplorerTraceResult,
+  MemoryExplorerResolveGovernanceRequest,
 } from '../types.ts'
 import { failureKey } from './failure.ts'
 import type { KnowledgeKey } from './locales.ts'
@@ -22,23 +23,17 @@ import type { KnowledgePort } from './port.ts'
 import type { KnowledgeTranslate } from './QuestionMode.tsx'
 import { MemoryIcon } from './memory/design/icons.tsx'
 import {
-  DEFAULT_GRAPH_APPEARANCE,
-  DEFAULT_GRAPH_PHYSICS,
   deriveWorkspaceView,
   hasActiveWorkspaceFilters,
   normalizeEntityKey,
   projectMemoryModel,
-  type GraphAppearancePrefs,
-  type GraphPhysicsPrefs,
-  type GraphScopeMode,
   type MemoryNavSection,
   type MemorySelection,
-  type MemoryViewMode,
   type MemoryWorkspaceFilters,
 } from './memory/state/model.ts'
-import { formatDateTime, toLocalDateTimeInput } from './memory/state/local-time.ts'
-import { MemoryTopNav } from './memory/components/MemoryTopNav.tsx'
-import { MemoryStaticGraphView } from './memory/components/MemoryStaticGraphView.tsx'
+import { pendingClaimIds, versionChains } from './memory/page/data.ts'
+import { formatDateTime } from './memory/state/local-time.ts'
+import { MemorySidebar } from './memory/components/MemorySidebar.tsx'
 import { MemoryToolbar } from './memory/components/MemoryToolbar.tsx'
 import { MemoryList } from './memory/components/MemoryList.tsx'
 import { MemoryMentalModelsView } from './memory/components/MemoryMentalModelsView.tsx'
@@ -48,9 +43,28 @@ import { MemoryCreateDialog } from './memory/components/MemoryCreateDialog.tsx'
 import { MemorySettingsDialog } from './memory/components/MemorySettingsDialog.tsx'
 import { downloadMemoryExport, useMemoryEngineSettings } from './memory/state/engine-settings.ts'
 import css from './memory/components/MemoryWorkspace.module.css'
+import pageCss from './memory/page/MemoryPage.module.css'
+import { HistoryView } from './memory/page/HistoryTab.tsx'
+import { MemoryHeader } from './memory/page/MemoryHeader.tsx'
+import { SummaryTab } from './memory/page/SummaryTab.tsx'
+import summaryCss from './memory/page/Summary.module.css'
+import type { MemoryRoute, UnifiedMemoryTab } from './memory/page/data.ts'
+import { buildMapGraph } from './memory/map/graph.ts'
+import { MapLoading } from './memory/map/MapLoading.tsx'
+import { MemoryMap } from './memory/map/MemoryMap.tsx'
+
+/** What the open question about forgetting names. */
+type Forgetting =
+  | { readonly kind: 'fact'; readonly id: string }
+  | { readonly kind: 'facts'; readonly ids: readonly string[] }
+  | { readonly kind: 'source'; readonly id: string }
+  | { readonly kind: 'procedure'; readonly id: string }
+
+const FORGET_TITLE = {
+  fact: 'memory.forget.one', source: 'memory.forget.source', procedure: 'memory.forget.procedure',
+} as const
 
 /** Primary workspace view mode exported for callers. */
-export type MemoryExplorerView = MemoryViewMode
 
 /** Legacy scope alias retained for public type stability. */
 export type MemoryScopeFilter = 'all' | 'personal' | 'workspace' | 'agent'
@@ -135,6 +149,10 @@ export interface MemoryExplorerProps {
   readonly recalledFactIds?: readonly string[] | undefined
   /** Optional handler to jump from a session source card into its source session. */
   readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
+  /** Optional handler opening the Remembered, Needs review, and History page. */
+  readonly route?: MemoryRoute | null | undefined
+  /** Tab shown without an address; the workspace list when absent. */
+  readonly initialTab?: UnifiedMemoryTab | undefined
   /** Optional handler navigating directly to Orsus's global Settings -> Models section. */
   readonly onOpenOrsusModelSettings?: (() => void) | undefined
   /** Optional callback invoked after navigating away from an embedded palette view. */
@@ -149,11 +167,16 @@ const LAYER_TITLE_KEYS: Readonly<Record<MemoryExplorerLayer, KnowledgeKey>> = {
   session: 'memory.layer.session',
 }
 
-const DOCTOR_STATUS_KEYS = {
-  ready: 'memory.settings.doctorStatus.ready',
-  degraded: 'memory.settings.doctorStatus.degraded',
-  not_ready: 'memory.settings.doctorStatus.not_ready',
-} as const satisfies Readonly<Record<'ready' | 'degraded' | 'not_ready', KnowledgeKey>>
+/** Number of memories one list request returns. */
+const LIST_PAGE_SIZE = 150
+
+/** How often an open list checks for memories that conversations added or changed. */
+const LIST_CHECK_MS = 20_000
+
+/** Identify the listed memory versions, so that an unchanged list is not drawn again. */
+function listedVersions(facts: readonly MemoryExplorerFact[]): string {
+  return facts.map(fact => `${fact.id}:${String(fact.revision)}:${String(fact.epistemicStatus)}:${String(fact.validTo)}`).join('\n')
+}
 
 interface ToastNotice {
   readonly seq: number
@@ -162,8 +185,8 @@ interface ToastNotice {
 }
 
 /**
- * Render the full-featured Memory Workspace with List, Force-Directed Graph (Global & Local),
- * Review Queue, Entities, Sources, Resizable Contextual Inspector, ⌘K Ask Memory, and Settings.
+ * Render the Memory page: Summary, All with review queue, names and sources, the Map, details of a selection,
+ * questions to memory, and settings.
  * @param props - Remote port, member lease, translator, and optional session navigation hooks.
  * @returns memory workspace region element.
  */
@@ -176,6 +199,8 @@ export function MemoryExplorer({
   recalledFactIds,
   onOpenSession,
   onOpenOrsusModelSettings,
+  route,
+  initialTab,
   onClose,
 }: MemoryExplorerProps): ReactElement {
   // Server data & pagination state
@@ -187,7 +212,10 @@ export function MemoryExplorer({
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
 
   // Instance-scoped UI state (zero module-level singletons)
-  const [view, setView] = useState<MemoryViewMode>('list')
+  const routeTab = route === undefined ? undefined : route === null ? 'summary' : route.unifiedTab
+  const [page, setPage] = useState<UnifiedMemoryTab>(focusFactId === undefined ? routeTab ?? initialTab ?? 'all' : 'all')
+  const [historyOpen, setHistoryOpen] = useState(route?.tab === 'history')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [inspectorWidth, setInspectorWidth] = useState(320)
   const [selection, setSelection] = useState<MemorySelection>({ kind: 'none' })
@@ -204,13 +232,8 @@ export function MemoryExplorer({
     groupBy: 'date',
   })
 
-  // Graph state (Global | Local, hops, appearance, physics)
-  const [graphScope, setGraphScope] = useState<GraphScopeMode>('global')
-  const [localFocusId, setLocalFocusId] = useState<string | null>(null)
-  const [localHops] = useState<1 | 2 | 3>(1)
-  const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(() => new Set())
-  const [appearance, setAppearance] = useState<GraphAppearancePrefs>(DEFAULT_GRAPH_APPEARANCE)
-  const [physics, setPhysics] = useState<GraphPhysicsPrefs>(DEFAULT_GRAPH_PHYSICS)
+  const [mapAnswer, setMapAnswer] = useState<ReadonlySet<string>>()
+  const [mapTarget, setMapTarget] = useState<{ readonly id: string; readonly seq: number }>()
 
   // Dialogs, Ask Memory, Engine Status & Fact History
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -241,6 +264,7 @@ export function MemoryExplorer({
   const [modelsRevision, setModelsRevision] = useState(0)
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [readingModels, setReadingModels] = useState(false)
+  const [modelsSettled, setModelsSettled] = useState(false)
   const [historyRevision, setHistoryRevision] = useState(0)
   const loadedQuery = useRef<MemoryExplorerListRequest | null>(null)
   const askController = useRef<AbortController | null>(null)
@@ -248,6 +272,18 @@ export function MemoryExplorer({
   const showToast = useCallback((text: string, tone?: 'success'): void => {
     toastSeqRef.current += 1
     setNotice({ seq: toastSeqRef.current, text, ...(tone === undefined ? {} : { tone }) })
+  }, [])
+
+  // Auto-collapse sidebar on narrow screens (< 1080px)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 1080px)')
+    const sync = (): void => {
+      if (mq.matches) setSidebarCollapsed(true)
+    }
+    sync()
+    mq.addEventListener('change', sync)
+    return () => { mq.removeEventListener('change', sync) }
   }, [])
 
   // Workspace keyboard shortcuts: ⌘K (Palette), ] (Inspector)
@@ -260,9 +296,9 @@ export function MemoryExplorer({
         setPaletteOpen(open => !open)
         return
       }
-      const tag = (document.activeElement?.tagName ?? '').toLowerCase()
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-      if (e.key === ']') {
+      if (isComposingKey(e) || document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])') === true) return
+      // Cmd/Ctrl with a bracket is the browser's; some layouts type "]" with Alt or AltGr.
+      if (e.key === ']' && !e.metaKey && (!e.ctrlKey || e.altKey)) {
         e.preventDefault()
         setInspectorOpen(open => !open)
       }
@@ -294,7 +330,7 @@ export function MemoryExplorer({
     ...(filters.search.trim().length > 0 ? { search: filters.search.trim() } : {}),
     ...(filters.asOf !== undefined && filters.asOf.length > 0 ? { asOf: filters.asOf, recordedBy: filters.asOf } : {}),
     includeArchived: filters.status === 'active' ? false : filters.includeArchived,
-    limit: 150,
+    limit: LIST_PAGE_SIZE,
   }), [
     pinnedOnly, sectionLayer, filters.layers, filters.kinds, filters.trust,
     filters.status, filters.search, filters.asOf, filters.includeArchived,
@@ -304,7 +340,7 @@ export function MemoryExplorer({
     search: query, layer: 'all', includeArchived: filters.includeArchived, limit: 8, lite: true,
   }, AbortSignal.any([lease, signal])), [port, lease, filters.includeArchived])
 
-  const needsDetails = view === 'graph' || settingsOpen || filters.section === 'review'
+  const needsDetails = page === 'map' || settingsOpen || filters.section === 'review'
     || filters.section === 'procedures' || filters.section === 'entities' || filters.section === 'sources'
     || filters.section.startsWith('comm:') || inspectorOpen
   const lite = !needsDetails && expandedFor !== serverQuery
@@ -318,6 +354,11 @@ export function MemoryExplorer({
     setLoadError(null)
     setLoadMoreError(null)
     setLoadingMore(false)
+    if (opts?.silent !== true) {
+      setDetails(null)
+      setDetailsFailed(false)
+      setDetailsError(null)
+    }
     const signal = AbortSignal.any([lease, controller.signal])
     try {
       const result = await port.listMemories({ ...serverQuery, lite }, signal)
@@ -468,7 +509,6 @@ export function MemoryExplorer({
   useEffect(() => {
     if (pendingFocusFactId === null) return
     const targetId = pendingFocusFactId
-    setView('list')
     setFilters(prev => (prev.section === 'all' ? prev : { ...prev, section: 'all' }))
     setSelection({ kind: 'fact', id: targetId })
     setInspectorOpen(true)
@@ -498,7 +538,7 @@ export function MemoryExplorer({
   const { status: engineStatus, refresh: fetchEngineStatus } = engine
 
   useEffect(() => {
-    if (filters.section !== 'models') return
+    if (filters.section !== 'models' && page !== 'summary') return
     const controller = new AbortController()
     const signal = AbortSignal.any([lease, controller.signal])
     setReadingModels(true)
@@ -510,10 +550,12 @@ export function MemoryExplorer({
     }).catch(() => {
       if (!signal.aborted) setModelsError(t('memory.loadError'))
     }).finally(() => {
-      if (!signal.aborted) setReadingModels(false)
+      if (signal.aborted) return
+      setReadingModels(false)
+      setModelsSettled(true)
     })
     return () => { controller.abort() }
-  }, [filters.section, port, lease, modelsRevision, t])
+  }, [filters.section, page, port, lease, modelsRevision, t])
 
   const handleTriggerReflect = useCallback(async (): Promise<void> => {
     const signal = lease
@@ -523,7 +565,13 @@ export function MemoryExplorer({
     try {
       const res = await port.triggerReflect({ force: true }, signal)
       if (!res.ok) {
-        const msg = res.error.message.length > 0 ? res.error.message : t(failureKey(res.error))
+        const msg = t(failureKey(res.error))
+        setReflectError(msg)
+        showToast(msg)
+        return
+      }
+      if (res.value.unusableAnswer === true) {
+        const msg = t('memory.models.unusableAnswer')
         setReflectError(msg)
         showToast(msg)
         return
@@ -549,35 +597,107 @@ export function MemoryExplorer({
   }, [lease, refreshingModels, port, showToast, t, fetchEngineStatus])
 
   // Project live model & derived filtered views
+  // A list loads without its details; the sidebar counts and pending claims come from one later read.
+  const [details, setDetails] = useState<MemoryExplorerSnapshot | null>(null)
+  const [detailsFailed, setDetailsFailed] = useState(false)
+  const [detailsError, setDetailsError] = useState<string | null>(null)
+  const [detailsRetrySeq, setDetailsRetrySeq] = useState(0)
+  const retryDetails = useCallback((): void => {
+    setDetailsFailed(false)
+    setDetailsError(null)
+    setDetailsRetrySeq(n => n + 1)
+  }, [])
+  useEffect(() => {
+    if (snapshot === null || !lite) return
+    setDetailsFailed(false)
+    setDetailsError(null)
+    const controller = new AbortController()
+    const signal = AbortSignal.any([lease, controller.signal])
+    void port.listMemories({ ...serverQuery, lite: false }, signal).then((result) => {
+      if (signal.aborted) return
+      if (result.ok) {
+        setDetails(result.value)
+        setDetailsFailed(false)
+        setDetailsError(null)
+      } else {
+        setDetailsFailed(true)
+        setDetailsError(t(result.error.code === 'knowledge/unavailable' ? 'memory.loadError' : failureKey(result.error)))
+      }
+    }, (_readError: unknown) => {
+      if (!signal.aborted) {
+        setDetailsFailed(true)
+        setDetailsError(t('memory.loadError'))
+      }
+    })
+    return () => { controller.abort() }
+  }, [snapshot, lite, port, lease, serverQuery, detailsRetrySeq, t])
+  // Conversations change memories while the list is open. A list with further pages keeps the reader's place instead.
+  const editing = inspectorOpen && selection.kind === 'fact' && selection.id === editingFactId
+  const listIdle = !editing && !loading && !loadingMore && loadError === null
+  const watchedFacts = listIdle ? snapshot?.facts : undefined
+  useEffect(() => {
+    if (watchedFacts === undefined || watchedFacts.length > LIST_PAGE_SIZE) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([lease, controller.signal])
+    const shown = listedVersions(watchedFacts)
+    const check = async (): Promise<void> => {
+      if (document.visibilityState !== 'visible') return
+      const quick = await port.listMemories({ ...serverQuery, lite: true }, signal)
+      if (signal.aborted || !quick.ok || listedVersions(quick.value.facts) === shown) return
+      // The full read carries the review queue, which decides whether a disputed fact belongs in the list.
+      const full = await port.listMemories({ ...serverQuery, lite: false }, signal)
+      signal.throwIfAborted()
+      if (!full.ok) return
+      setDetails(full.value)
+      setDetailsFailed(false)
+      setDetailsError(null)
+      setSnapshot(full.value)
+      setHistoryRevision(n => n + 1)
+    }
+    const timer = setInterval(() => {
+      void check().catch((_readError: unknown) => {
+        // The page closed, or the list stays as last read and the next check asks again.
+      })
+    }, LIST_CHECK_MS)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+    }
+  }, [watchedFacts, lease, port, serverQuery])
+  const detailed = lite ? details : (loadError === null ? snapshot : null)
   const selectedSearchFact = (factHistory?.factId === inspectedFactId
     ? factHistory.versions.find(fact => fact.id === inspectedFactId)
     : undefined) ?? (searchSelection?.port === port && inspectedFactId === searchSelection.fact.id ? searchSelection.fact : undefined)
   const model = useMemo(
     () => {
-      const selectedSnapshot = snapshot !== null && selectedSearchFact !== undefined
-        && !snapshot.facts.some(item => item.id === selectedSearchFact.id)
-        ? { ...snapshot, facts: [...snapshot.facts, selectedSearchFact] }
-        : snapshot
+      // An unaccepted claim is listed in review, not among the memories. The quick first read carries no review
+      // queue, so a disputed fact waits for the detailed read before it can be listed as remembered.
+      const claims = pendingClaimIds(detailed?.governanceQueue)
+      const remembered = snapshot === null
+        ? snapshot
+        : { ...snapshot, facts: snapshot.facts.filter(fact => !(fact.epistemicStatus === 'disputed' && (detailed === null || claims.has(fact.id)))) }
+      const selectedSnapshot = remembered !== null && selectedSearchFact !== undefined
+        && !remembered.facts.some(item => item.id === selectedSearchFact.id)
+        ? { ...remembered, facts: [...remembered.facts, selectedSearchFact] }
+        : remembered
       return projectMemoryModel(selectedSnapshot, null, false)
     },
-    [snapshot, selectedSearchFact],
+    [snapshot, detailed, selectedSearchFact],
+  )
+  const counted = useMemo(
+    () => detailed !== null ? projectMemoryModel(detailed, null, false) : null,
+    [detailed],
   )
 
-  const highlightedEntities = useMemo(() => askResult?.seedEntities ?? [], [askResult])
-  const highlightedPaths = useMemo(() => askResult?.pprPaths ?? [], [askResult])
+  // The summary waits for all its parts, so that no section pushes another one down after it is shown.
+  const summaryReady = snapshot !== null && modelsSettled && (!lite || details !== null || detailsFailed)
 
   const derived = useMemo(
     () => deriveWorkspaceView(
       model,
       filters,
-      graphScope,
-      localFocusId,
-      localHops,
-      expandedNodeIds,
-      highlightedEntities,
-      highlightedPaths,
     ),
-    [model, filters, graphScope, localFocusId, localHops, expandedNodeIds, highlightedEntities, highlightedPaths],
+    [model, filters],
   )
 
   // Mutation helpers
@@ -585,12 +705,14 @@ export function MemoryExplorer({
     work: () => Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: { readonly code: string } }>,
     onSuccess: (value: T) => void,
     refreshAfter = true,
+    report?: (message: string) => boolean,
   ): Promise<boolean> => {
+    const fail = (message: string): void => { if (report?.(message) !== true) showToast(message) }
     try {
       const res = await work()
       if (lease.aborted) return false
       if (!res.ok) {
-        showToast(t(failureKey(res.error)))
+        fail(t(failureKey(res.error)))
         return false
       }
       onSuccess(res.value)
@@ -605,7 +727,7 @@ export function MemoryExplorer({
       }
       return true
     } catch (_err: unknown) {
-      showToast(t('error.generic'))
+      fail(t('error.generic'))
       return false
     }
   }, [lease, showToast, t])
@@ -615,6 +737,25 @@ export function MemoryExplorer({
       () => port.createMemory(req, lease),
       () => { showToast(t('memory.create.created'), 'success') },
     ), [port, lease, runMutation, showToast, t])
+
+  const handleTellCreate = useCallback(async (request: MemoryExplorerCreateRequest, pause: boolean): Promise<boolean> => {
+    let created: string | undefined
+    const stored = await runMutation(
+      async () => {
+        const result = await port.createMemory(request, lease)
+        if (result.ok) created = result.value.factId
+        return result
+      },
+      () => { showToast(t('memory.create.created'), 'success') },
+    )
+    if (stored && pause && created !== undefined) {
+      const factId = created
+      await runMutation(() => port.pauseMemory({ factId, paused: true }, lease), () => {
+        showToast(t('memory.fact.pausedSuccess'), 'success')
+      })
+    }
+    return stored
+  }, [port, lease, runMutation, showToast, t])
 
   const handleUpdateFact = useCallback((factId: string, statement: string, tags: readonly string[]): Promise<boolean> => {
     return runMutation(
@@ -653,44 +794,40 @@ export function MemoryExplorer({
     )
   }, [port, lease, runMutation, selection, showToast, t])
 
+  const reportDeletion = useCallback((
+    receipt: MemoryExplorerDeletionReceipt | undefined, withoutReceipt: KnowledgeKey,
+  ): void => {
+    if (receipt === undefined) {
+      showToast(t(withoutReceipt), 'success')
+      return
+    }
+    setLastDeletionReceipt(receipt)
+    showToast(t('memory.toast.deletedClosure', {
+      facts: receipt.purgedFactsCount,
+      edges: receipt.purgedEdgesCount,
+      chunks: receipt.purgedChunksCount,
+      revalidated: receipt.revalidatedSurvivorsCount,
+    }), 'success')
+  }, [showToast, t])
+
   const handleForgetFact = useCallback((factId: string): void => {
     void runMutation(
       () => port.forgetMemory({ factId }, lease),
       (val) => {
         if (selection.kind === 'fact' && selection.id === factId) setSelection({ kind: 'none' })
-        if (val.deletionReceipt !== undefined) {
-          setLastDeletionReceipt(val.deletionReceipt)
-          showToast(t('memory.toast.deletedClosure', {
-            facts: val.deletionReceipt.purgedFactsCount,
-            edges: val.deletionReceipt.purgedEdgesCount,
-            chunks: val.deletionReceipt.purgedChunksCount,
-            revalidated: val.deletionReceipt.revalidatedSurvivorsCount,
-          }), 'success')
-        } else {
-          showToast(t('memory.toast.archived'), 'success')
-        }
+        reportDeletion(val.deletionReceipt, 'memory.toast.archived')
       },
     )
-  }, [port, lease, runMutation, selection, showToast, t])
+  }, [port, lease, runMutation, selection, reportDeletion])
 
   const handleForgetSource = useCallback((episodeId: string): void => {
     void runMutation(
       () => port.forgetSource({ episodeId }, lease),
       (val) => {
-        if (val.deletionReceipt !== undefined) {
-          setLastDeletionReceipt(val.deletionReceipt)
-          showToast(t('memory.toast.deletedClosure', {
-            facts: val.deletionReceipt.purgedFactsCount,
-            edges: val.deletionReceipt.purgedEdgesCount,
-            chunks: val.deletionReceipt.purgedChunksCount,
-            revalidated: val.deletionReceipt.revalidatedSurvivorsCount,
-          }), 'success')
-        } else {
-          showToast(t('memory.toast.archived'), 'success')
-        }
+        reportDeletion(val.deletionReceipt, 'memory.toast.archived')
       },
     )
-  }, [port, lease, runMutation, showToast, t])
+  }, [port, lease, runMutation, reportDeletion])
 
   const handleRestoreFact = useCallback((factId: string): void => {
     void runMutation(
@@ -718,33 +855,48 @@ export function MemoryExplorer({
     )
   }, [port, lease, runMutation, showToast, t])
 
-  const handleResolveGovernance = useCallback((itemId: string, action: 'approve' | 'keep-existing' | 'reject'): void => {
-    void runMutation(
-      () => port.resolveGovernance({ itemId, action }, lease),
+  const sendProcedureReview = useCallback((
+    procedureId: string, decision: MemoryExplorerProcedureReviewDecision, replacementSteps?: readonly string[],
+  ): Promise<boolean> => runMutation(
+    () => port.reviewProcedure({ procedureId, decision, replacementSteps }, lease),
+    (val) => { reportDeletion(val.deletionReceipt, 'memory.toast.procedureUpdated') },
+  ), [port, lease, runMutation, reportDeletion])
+
+  // Forgetting deletes for good, so every place that offers it opens the same question first; the map asks on its own card.
+  const [forgetting, setForgetting] = useState<Forgetting | null>(null)
+  const askForgetFact = useCallback((id: string): void => { setForgetting({ kind: 'fact', id }) }, [])
+  const askForgetSource = useCallback((id: string): void => { setForgetting({ kind: 'source', id }) }, [])
+  const askBatchAction = useCallback((ids: readonly string[], action: MemoryExplorerBatchAction): void => {
+    if (action === 'forget' && ids.length > 0) setForgetting({ kind: 'facts', ids })
+    else handleBatchAction(ids, action)
+  }, [handleBatchAction])
+  const forget = (asked: Forgetting): void => {
+    setForgetting(null)
+    if (asked.kind === 'fact') handleForgetFact(asked.id)
+    else if (asked.kind === 'source') handleForgetSource(asked.id)
+    else if (asked.kind === 'procedure') void sendProcedureReview(asked.id, 'delete')
+    else handleBatchAction(asked.ids, 'forget')
+  }
+
+  const handleResolveGovernance = useCallback((
+    itemId: string, action: MemoryExplorerResolveGovernanceRequest['action'], statement?: string,
+    report?: (message: string) => boolean,
+  ): Promise<boolean> => {
+    return runMutation(
+      () => port.resolveGovernance({ itemId, action, ...(statement === undefined ? {} : { statement }) }, lease),
       () => { showToast(t('memory.toast.resolved'), 'success') },
+      true,
+      report,
     )
   }, [port, lease, runMutation, showToast, t])
 
   const handleReviewProcedure = useCallback((
     procedureId: string, decision: MemoryExplorerProcedureReviewDecision, replacementSteps?: readonly string[],
   ): Promise<boolean> => {
-    return runMutation(
-      () => port.reviewProcedure({ procedureId, decision, replacementSteps }, lease),
-      (val) => {
-        if (val.deletionReceipt !== undefined) {
-          setLastDeletionReceipt(val.deletionReceipt)
-          showToast(t('memory.toast.deletedClosure', {
-            facts: val.deletionReceipt.purgedFactsCount,
-            edges: val.deletionReceipt.purgedEdgesCount,
-            chunks: val.deletionReceipt.purgedChunksCount,
-            revalidated: val.deletionReceipt.revalidatedSurvivorsCount,
-          }), 'success')
-        } else {
-          showToast(t('memory.toast.procedureUpdated'), 'success')
-        }
-      },
-    )
-  }, [port, lease, runMutation, showToast, t])
+    if (decision !== 'delete') return sendProcedureReview(procedureId, decision, replacementSteps)
+    setForgetting({ kind: 'procedure', id: procedureId })
+    return Promise.resolve(false)
+  }, [sendProcedureReview])
 
   const handleFlushSession = useCallback((): void => {
     if (flushingSession) return
@@ -945,34 +1097,45 @@ export function MemoryExplorer({
     setCreateOpen(true)
   }, [])
 
-  const isSpecialListSection = filters.section === 'review'
-    || filters.section === 'procedures'
-    || filters.section === 'sources'
-    || filters.section === 'models'
+  const openMap = (nodeId?: string): void => {
+    setPage('map')
+    setHistoryOpen(false)
+    resetFilters()
+    setInspectorOpen(false)
+    setSelection({ kind: 'none' })
+    setMapAnswer(undefined)
+    setMapTarget(current => nodeId === undefined ? undefined : { id: nodeId, seq: (current?.seq ?? 0) + 1 })
+    if (route !== undefined) window.history.replaceState(null, '', '#/memory/map')
+  }
+  const openNameOnMap = (name: string): void => {
+    const id = model.nodeById.has(name) ? name : `ent:${normalizeEntityKey(name)}`
+    if (model.nodeById.has(id)) openMap(id)
+  }
 
-  const openGraph = useCallback((): void => {
-    setView('graph')
-    if (isSpecialListSection) setFilters(prev => ({ ...prev, section: 'all' }))
-  }, [isSpecialListSection])
-
-  const handleExploreNodeLocal = useCallback((nodeId: string): void => {
-    const targetId = model.nodeById.has(nodeId)
-      ? nodeId
-      : `ent:${normalizeEntityKey(nodeId)}`
-    if (!model.nodeById.has(targetId)) return
-    openGraph()
-    setGraphScope('local')
-    setLocalFocusId(targetId)
-    setExpandedNodeIds(new Set())
-    setSelection({ kind: 'node', id: targetId })
-    setInspectorOpen(true)
-  }, [model.nodeById, openGraph])
-
-  // Top nav & Toolbar derived metadata
+  // Sidebar & Toolbar derived metadata
   const pendingReviewCount = useMemo(
-    () => model.governanceQueue.filter(item => item.status === 'pending').length,
-    [model.governanceQueue],
+    () => counted?.governanceQueue.filter(item => item.status === 'pending').length,
+    [counted],
   )
+
+  const doctorStatus = engineStatus?.doctor.status
+  const degraded = doctorStatus !== undefined && doctorStatus !== 'ready'
+  // Memoized so the memory list does not re-render for an unchanged line.
+  const healthLine = useMemo((): ReactElement | undefined => doctorStatus === undefined ? undefined : (
+    <div
+      className={pageCss.health}
+      data-state={doctorStatus === 'ready' ? 'ready' : 'degraded'}
+      role={doctorStatus === 'ready' ? undefined : 'status'}
+      data-memory-health-line=""
+      data-health-status={doctorStatus}
+    >
+      <span className={pageCss.dot} data-tone={doctorStatus === 'ready' ? 'success' : 'warning'} />
+      <span className={pageCss.caption}>{t(doctorStatus === 'ready' ? 'memory.page.ready' : 'memory.page.degradedTitle')}</span>
+      <span className={pageCss.spacer} />
+      <Button size="xs" variant="ghost" onClick={() => { setSettingsOpen(true) }}>{t('memory.page.healthDetails')}</Button>
+    </div>
+  ), [doctorStatus, t])
+  const listEnd = degraded ? undefined : healthLine
 
   const toolbarTitle = useMemo((): string => {
     const sec = filters.section
@@ -993,25 +1156,20 @@ export function MemoryExplorer({
     return t('memory.nav.all')
   }, [filters.section, sectionLayer, model.communityById, t])
 
-  const toolbarCount = filters.section === 'models'
-    ? mentalModels.length
-    : filters.section === 'review'
-      ? pendingReviewCount
-      : filters.section === 'procedures'
-        ? model.proceduralSkills.length
-        : filters.section === 'sources'
-          ? model.episodes.length
-          : filters.section === 'entities' || view === 'graph'
-            ? derived.graphNodes.length
-            : derived.listFacts.length
+  const toolbarCount: number | undefined = loadError !== null || counted === null
+    ? undefined
+    : filters.section === 'models'
+      ? mentalModels.length
+      : filters.section === 'review'
+        ? pendingReviewCount
+        : filters.section === 'procedures'
+          ? counted.proceduralSkills.length
+          : filters.section === 'sources'
+            ? counted.episodes.length
+            : filters.section === 'entities'
+              ? derived.nodes.length
+              : derived.listFacts.length
 
-  const selectedNodeIds = useMemo(() => {
-    if (selection.kind === 'node') return new Set([selection.id])
-    if (selection.kind === 'multi-nodes') return new Set(selection.ids)
-    return new Set<string>()
-  }, [selection])
-
-  const selectedEdgeId = selection.kind === 'edge' ? selection.id : null
   const resetFilters = useCallback((): void => {
     setFilters(prev => ({
       ...prev,
@@ -1025,393 +1183,501 @@ export function MemoryExplorer({
     }))
   }, [])
 
-  return (
-    <section
-      role="region"
-      aria-label={t('memory.aria.explorer')}
-      aria-busy={loading}
-      data-memory-explorer=""
-      data-memory-calm="true"
-      data-memory-ia="three-tab"
-      data-memory-layout="single-column"
-      className={css.workspace}
-    >
-      <div className={css.main}>
-        <div className={css.singleCol}>
-          <MemoryTopNav
-            t={t}
-            section={filters.section}
-            allCount={derived.allCount}
-            modelCount={mentalModels.length}
-            recentCount={derived.recentCount}
-            pinnedCount={derived.pinnedCount}
-            reviewCount={pendingReviewCount}
-            procedureCount={model.proceduralSkills.length}
-            entityCount={model.nodes.length}
-            sourceCount={model.episodes.length}
-            layerCounts={derived.layerCounts}
-            communities={derived.communities}
-            onSelectSection={(nextSection: MemoryNavSection) => {
-              if (filters.section === nextSection) return
-              setSearchSelection(null)
-              setFilters(prev => ({ ...prev, section: nextSection, ...(nextSection.startsWith('layer:') ? { layers: [] } : {}) }))
-              setInspectorOpen(false)
-              setSelection({ kind: 'none' })
-              setEditingFactId(null)
-              setGraphScope('global')
-              setLocalFocusId(null)
-              setExpandedNodeIds(new Set())
-              if (nextSection === 'review' || nextSection === 'procedures' || nextSection === 'sources' || nextSection === 'models') {
-                setView('list')
-              }
-            }}
-            onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
-            onOpenSettings={() => { setSettingsOpen(true) }}
-          />
-          {filters.section === 'sources' && (
-            <div className={css.historyBar} data-memory-history-bar="">
-              <label className={css.filterLabel} htmlFor="memory-history-asof">
-                {t('memory.history.asOfLabel')}
-              </label>
-              <input
-                id="memory-history-asof"
-                type="datetime-local"
-                className={css.historyBarInput}
-                data-memory-history-asof=""
-                value={filters.asOf === undefined ? '' : toLocalDateTimeInput(filters.asOf)}
-                onChange={(e) => {
-                  const val = e.target.value
-                  const parsed = val.length === 0 ? undefined : new Date(val)
-                  setFilters(prev => ({
-                    ...prev,
-                    asOf: parsed !== undefined && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : undefined,
-                  }))
-                }}
-              />
-              {filters.asOf !== undefined && filters.asOf.length > 0 && (
-                <button
-                  type="button"
-                  className={css.popoverLinkBtn}
-                  onClick={() => { setFilters(prev => ({ ...prev, asOf: undefined })) }}
-                >
-                  {t('memory.inspector.asOfReset')}
-                </button>
-              )}
-            </div>
-          )}
-          <MemoryToolbar
-            t={t}
-            title={toolbarTitle}
-            itemCount={toolbarCount}
-            view={view}
-            filters={filters}
-            inspectorOpen={inspectorOpen}
-            kindCounts={derived.kindCounts}
-            layerCounts={derived.layerCounts}
-            onSetView={setView}
-            onUpdateFilters={(patch) => { setFilters(prev => ({ ...prev, ...patch })) }}
-            onResetFilters={resetFilters}
-            onToggleInspector={() => { setInspectorOpen(o => !o) }}
-            onOpenCreate={() => { setCreateOpen(true) }}
-            onOpenPalette={() => { setPaletteInitialTab('ask'); setPaletteOpen(true) }}
-            onOpenSettings={() => { setSettingsOpen(true) }}
-            onSyncWorkspace={() => { handleSyncWorkspace(false) }}
-            onFlushSession={handleFlushSession}
-            flushingSession={flushingSession}
-            onConsolidate={handleConsolidate}
-            onExport={handleExport}
-          />
+  // An address names the tab; a fact in it opens in the list with its details.
+  useEffect(() => {
+    if (route === undefined) return
+    setPage(route === null ? 'summary' : route.unifiedTab)
+    setHistoryOpen(route?.tab === 'history')
+    if (route?.health === true) setSettingsOpen(true)
+    if (route?.factId !== undefined && route.tab === 'remembered') {
+      setPage('all')
+      setPendingFocusFactId(route.factId)
+    }
+  }, [route?.unifiedTab, route?.tab, route?.factId, route?.health, route === null])
+  // Summary and Map show everything remembered, so they read the remaining pages.
+  const more = snapshot?.next !== undefined
+  useEffect(() => {
+    if (page !== 'all' && more && !loading && !loadingMore && loadMoreError === null) void handleLoadMore()
+  }, [page, more, loading, loadingMore, loadMoreError, handleLoadMore])
 
-          <div className={css.stage}>
-            {highlightedRecalledIds.size > 0 && (
-              <div className={css.asOfBanner} role="status" data-recalled-banner="">
-                <span className={css.asOfBannerLead}>
-                  <MemoryIcon name="sparkles" size={14} />
-                  <span>{t('memory.focus.recalledBanner', { count: highlightedRecalledIds.size })}</span>
-                </span>
-                <button
-                  type="button"
-                  className={css.popoverLinkBtn}
-                  onClick={() => { setHighlightedRecalledIds(new Set()) }}
-                >
-                  {t('memory.focus.clearRecalled')}
-                </button>
-              </div>
-            )}
-            {lastDeletionReceipt !== null && (
-              <div className={css.receiptBanner} role="status" data-deletion-receipt="">
-                <div className={css.receiptBannerHead}>
-                  <div className={css.receiptBannerMeta}>
-                    <span className={css.inspSectionTitle}>{t('memory.receipt.heading')}</span>
-                    {lastDeletionReceipt.deletionReceiptId !== undefined && (
-                      <span className={`${css.statusBadge} ${css.propMono}`}>
-                        {t('memory.receipt.id', { id: lastDeletionReceipt.deletionReceiptId })}
-                      </span>
-                    )}
-                    {lastDeletionReceipt.deletionEpoch !== undefined && (
-                      <span className={`${css.statusBadge} ${css.propMono}`}>
-                        {t('memory.receipt.epoch', { epoch: lastDeletionReceipt.deletionEpoch })}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className={css.popoverLinkBtn}
-                    onClick={() => { setLastDeletionReceipt(null) }}
-                  >
-                    {t('memory.receipt.dismiss')}
-                  </button>
-                </div>
-                <span className={css.inspSub}>
-                  {t('memory.receipt.counts', {
-                    facts: lastDeletionReceipt.purgedFactsCount,
-                    edges: lastDeletionReceipt.purgedEdgesCount,
-                    chunks: lastDeletionReceipt.purgedChunksCount,
-                    episodes: lastDeletionReceipt.purgedEpisodesCount,
-                    observations: lastDeletionReceipt.purgedObservationsCount,
-                    revalidated: lastDeletionReceipt.revalidatedSurvivorsCount,
-                  })}
-                </span>
-                {lastDeletionReceipt.purgedProjections.length > 0 && (
-                  <span className={css.inspSub}>
-                    {t('memory.receipt.projections', {
-                      projections: lastDeletionReceipt.purgedProjections.join(', '),
-                    })}
-                  </span>
-                )}
-                {lastDeletionReceipt.backupRetentionNotice !== undefined && (
-                  <span className={css.inspSub}>{lastDeletionReceipt.backupRetentionNotice}</span>
-                )}
-              </div>
-            )}
-            {filters.asOf !== undefined && filters.asOf.length > 0 && (
-              <div className={css.asOfBanner} role="status" data-asof-banner="">
-                <span className={css.asOfBannerLead}>
-                  <MemoryIcon name="history" size={14} />
-                  <span>{t('memory.filter.asOfBanner', { time: formatDateTime(filters.asOf) })}</span>
-                </span>
-                <button
-                  type="button"
-                  className={css.popoverLinkBtn}
-                  onClick={() => { setFilters(prev => ({ ...prev, asOf: undefined })) }}
-                >
-                  {t('memory.inspector.asOfReset')}
-                </button>
-              </div>
-            )}
-            {filters.section === 'models' && modelsError !== null ? (
-              <div className={css.emptyCenter} role="alert">
-                <p className={css.emptyTitle}>{modelsError}</p>
-                <button type="button" className={css.actionBtn} onClick={() => { setModelsRevision(n => n + 1) }}>
-                  {t('retry')}
-                </button>
-              </div>
-            ) : (loading && snapshot === null) || (filters.section === 'models' && readingModels && mentalModels.length === 0) ? (
-              <div className={css.emptyCenter} role="status">
-                <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={24} /></span>
-                <p className={css.emptyBody}>{t('memory.loading')}</p>
-              </div>
-            ) : loadError !== null ? (
-              <div className={css.emptyCenter} role="alert">
-                <p className={css.emptyTitle}>{loadError}</p>
-                <button type="button" className={css.actionBtn} onClick={() => { void fetchSnapshot() }}>
-                  {t('retry')}
-                </button>
-              </div>
-            ) : filters.section === 'models' ? (
-              <MemoryMentalModelsView
+  const selectPage = (next: UnifiedMemoryTab): void => {
+    setPage(next)
+    setHistoryOpen(false)
+    if (next !== 'all') {
+      resetFilters()
+      setInspectorOpen(false)
+      setSelection({ kind: 'none' })
+    }
+    if (route !== undefined) window.history.replaceState(null, '', `#/memory/${next}`)
+  }
+  const openInList = (factId: string): void => {
+    setHistoryOpen(false)
+    setPage('all')
+    handleSelectFact(factId, false)
+  }
+  const openNameInList = (nodeId: string): void => {
+    setHistoryOpen(false)
+    setPage('all')
+    handleSelectNode(nodeId, false)
+  }
+  const openSectionFromSummary = (nextSection: MemoryNavSection): void => {
+    setHistoryOpen(false)
+    setPage('all')
+    setFilters(prev => ({ ...prev, section: nextSection }))
+    setInspectorOpen(false)
+    setSelection({ kind: 'none' })
+  }
+  const openHistory = (): void => {
+    setPage('all')
+    setHistoryOpen(true)
+  }
+  const openSource = onOpenSession === undefined ? undefined : handleOpenSession
+  const current = model.facts.filter(fact => fact.invalidAt === undefined && fact.archivedAt === undefined)
+  const everything = lite && detailed !== null ? detailed : snapshot
+  // The first answer holds the memories only; without their names and relations the map would say that there are none.
+  const mapWaits = lite && detailed === null && !detailsFailed
+  const mapGraph = useMemo(() => {
+    if (page !== 'map' || everything === null || mapWaits) return undefined
+    const kept = model.facts.filter(fact => fact.invalidAt === undefined && fact.archivedAt === undefined)
+    return buildMapGraph(projectMemoryModel({ ...everything, facts: model.facts }, null, true), kept)
+  }, [page, everything, model.facts, mapWaits])
+  const replacedBy = useMemo(() => {
+    const chainOf = versionChains([...model.facts, ...model.archivedHistory])
+    return (fact: MemoryExplorerFact): string | undefined => {
+      const chain = chainOf(fact)
+      const earlier = chain[chain.findIndex(entry => entry.id === fact.id) + 1]
+      return earlier === undefined || earlier.statement === fact.statement ? undefined : earlier.statement
+    }
+  }, [model])
+
+  const receiptBanner = lastDeletionReceipt === null ? null : (
+
+    <div className={css.receiptBanner} role="status" data-deletion-receipt="">
+      <div className={css.receiptBannerHead}>
+        <div className={css.receiptBannerMeta}>
+          <span className={css.inspSectionTitle}>{t('memory.receipt.heading')}</span>
+        </div>
+        <Button size="xs" variant="ghost"
+          onClick={() => { setLastDeletionReceipt(null) }}
+        >
+          {t('memory.receipt.dismiss')}
+        </Button>
+      </div>
+      <span className={css.inspSub}>
+        {t('memory.receipt.counts', {
+          facts: lastDeletionReceipt.purgedFactsCount,
+          edges: lastDeletionReceipt.purgedEdgesCount,
+          chunks: lastDeletionReceipt.purgedChunksCount,
+          episodes: lastDeletionReceipt.purgedEpisodesCount,
+          observations: lastDeletionReceipt.purgedObservationsCount,
+          revalidated: lastDeletionReceipt.revalidatedSurvivorsCount,
+        })}
+      </span>
+      {lastDeletionReceipt.deletionReceiptId !== undefined && (
+        <span className={css.inspSub}>{t('memory.receipt.id', { id: lastDeletionReceipt.deletionReceiptId })}</span>
+      )}
+      {lastDeletionReceipt.backupRetentionNotice !== undefined && (
+        <span className={css.inspSub}>{lastDeletionReceipt.backupRetentionNotice}</span>
+      )}
+    </div>
+  )
+
+  const detailsErrorBanner = lite && detailsFailed ? (
+    <div className={pageCss.inlineAlert} role="alert" data-details-error="">
+      <span>{detailsError ?? t('memory.loadError')}</span>
+      <Button size="xs" variant="secondary" onClick={retryDetails}>{t('retry')}</Button>
+    </div>
+  ) : null
+
+  return (
+    <div className={css.frame}>
+      <section
+        role="region"
+        aria-label={t('memory.aria.explorer')}
+        aria-busy={loading}
+        data-memory-explorer=""
+        data-memory-calm="true"
+        className={css.workspace}
+      >
+        <div className={summaryCss.page}>
+          <MemoryHeader
+            t={t}
+            tab={page}
+            onSelectTab={selectPage}
+            actions={{
+              onAdd: () => { setCreateOpen(true) },
+              onSettings: () => { setSettingsOpen(true) },
+              onSearch: () => { setPaletteInitialTab('ask'); setPaletteOpen(true) },
+              onHistory: openHistory,
+              onSync: () => { handleSyncWorkspace(false) },
+              onConsolidate: handleConsolidate,
+              onExport: handleExport,
+              onFlushSession: handleFlushSession,
+              flushingSession,
+            }}
+          />
+          {page !== 'all' && loadError !== null && (
+            <ErrorState
+              title={t('memory.page.errorTitle')}
+              desc={loadError}
+              retryLabel={t('retry')}
+              onRetry={() => { void fetchSnapshot() }}
+            />
+          )}
+          {page !== 'all' && loadError === null && ((loading && snapshot === null) || (snapshot !== null && (page === 'summary' ? !summaryReady : mapWaits))) && (
+            page === 'map' ? <MapLoading label={t('memory.loading')} />
+              : <div className={css.loadingRows}><SkeletonRows rows={6} label={t('memory.loading')} /></div>
+          )}
+          <div className={summaryCss.body}>
+            {page === 'summary' && summaryReady && loadError === null && (
+              <SummaryTab
+                port={port}
+                lease={lease}
                 t={t}
+                facts={current}
+                history={[...model.facts.filter(fact => fact.invalidAt !== undefined), ...(snapshot.archivedHistory ?? [])]}
+                episodes={counted?.episodes ?? model.episodes}
+                receipts={snapshot.deletionReceipts}
+                items={(counted?.governanceQueue ?? []).filter(item => item.status === 'pending' && item.kind !== 'skill-contract')}
+                procedures={counted?.proceduralSkills ?? []}
+                detailsReady={!detailsFailed}
                 models={mentalModels}
-                refreshing={refreshingModels}
-                refreshError={reflectError}
-                llmConfigured={engineStatus?.llm.configured ?? true}
-                onRefresh={() => { void handleTriggerReflect() }}
-                onOpenOrsusModelSettings={onOpenOrsusModelSettings}
+                modelsView={{
+                  refreshing: refreshingModels,
+                  refreshError: modelsError ?? reflectError,
+                  llmConfigured: engineStatus?.llm.configured ?? true,
+                  onRefresh: () => { void handleTriggerReflect() },
+                  onOpenOrsusModelSettings,
+                  onOpenAdd: () => { setCreateOpen(true) },
+                  onOpenFactSource: (fact) => { openInList(fact.id) },
+                }}
+                scopeNames={snapshot.scopeNames}
+                check={{
+                  onResolveGovernance: handleResolveGovernance,
+                  onReviewProcedure: handleReviewProcedure,
+                  onVerifyFact: handleVerifyFact,
+                  onCorrectFact: handleUpdateFact,
+                  onForgetFact: askForgetFact,
+                }}
+                onCreate={handleTellCreate}
+                onCorrect={handleUpdateFact}
+                onOpenFact={openInList}
+                onOpenSection={openSectionFromSummary}
+                onOpenReceipt={setLastDeletionReceipt}
+                onOpenSource={openSource}
+                limited={degraded}
+                banner={<>{degraded && healthLine}{detailsErrorBanner}{receiptBanner}</>}
               />
-            ) : isSpecialListSection || view === 'list' ? (
-              <MemoryList
+            )}
+            {mapGraph !== undefined && loadError === null && (
+              <MemoryMap
                 t={t}
+                graph={mapGraph}
+                factById={new Map(current.map(fact => [fact.id, fact]))}
+                replacedBy={replacedBy}
+                target={mapTarget}
+                answer={mapAnswer}
+                onClearAnswer={() => { setMapAnswer(undefined) }}
+                onCorrect={handleUpdateFact}
+                onForget={handleForgetFact}
+                onEndRelation={handleInvalidateEdge}
+                onAsk={(question) => { setPaletteInitialTab('ask'); setPaletteOpen(true); void handleAskMemory(question) }}
+                onOpenFact={openInList}
+                onOpenName={openNameInList}
+                onOpenSource={openSource}
+                onAdd={() => { setCreateOpen(true) }}
+              />
+            )}
+            {page === 'all' && (<>
+              <MemorySidebar
+                t={t}
+                collapsed={sidebarCollapsed}
                 section={filters.section}
-                facts={derived.listFacts}
-                nodes={derived.graphNodes}
-                episodes={model.episodes}
-                governanceQueue={model.governanceQueue}
-                proceduralSkills={model.proceduralSkills}
-                recalledFactIds={highlightedRecalledIds}
-                groupBy={filters.groupBy}
+                allCount={derived.allCount}
+                modelCount={mentalModels.length}
+                recentCount={derived.recentCount}
+                pinnedCount={derived.pinnedCount}
+                reviewCount={pendingReviewCount}
+                procedureCount={counted?.proceduralSkills.length}
+                entityCount={counted?.nodes.length}
+                sourceCount={counted?.episodes.length}
+                layerCounts={derived.layerCounts}
+                communities={derived.communities}
+                onToggleCollapsed={() => { setSidebarCollapsed(c => !c) }}
+                onSelectSection={(nextSection: MemoryNavSection) => {
+                  setHistoryOpen(false)
+                  if (filters.section === nextSection) return
+                  setSearchSelection(null)
+                  setFilters(prev => ({ ...prev, section: nextSection, ...(nextSection.startsWith('layer:') ? { layers: [] } : {}) }))
+                  setInspectorOpen(false)
+                  setSelection({ kind: 'none' })
+                  setEditingFactId(null)
+                }}
+                onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
+                onOpenSettings={() => { setSettingsOpen(true) }}
+              />
+
+              <div className={css.main}>
+                <MemoryToolbar
+                  t={t}
+                  title={toolbarTitle}
+                  itemCount={toolbarCount}
+                  filters={filters}
+                  inspectorOpen={inspectorOpen}
+                  kindCounts={derived.kindCounts}
+                  layerCounts={derived.layerCounts}
+                  onUpdateFilters={(patch) => { setFilters(prev => ({ ...prev, ...patch })) }}
+                  onResetFilters={resetFilters}
+                  onToggleInspector={() => { setInspectorOpen(o => !o) }}
+                />
+
+                {degraded && <div className={css.healthTop}>{healthLine}</div>}
+                {detailsErrorBanner !== null && <div className={css.healthTop}>{detailsErrorBanner}</div>}
+                <div className={css.stage}>
+                  {highlightedRecalledIds.size > 0 && (
+                    <div className={css.asOfBanner} role="status" data-recalled-banner="">
+                      <span className={css.asOfBannerLead}>
+                        <MemoryIcon name="sparkles" size={14} />
+                        <span>{t('memory.focus.recalledBanner', { count: highlightedRecalledIds.size })}</span>
+                      </span>
+                      <Button size="xs" variant="ghost"
+                        onClick={() => { setHighlightedRecalledIds(new Set()) }}
+                      >
+                        {t('memory.focus.clearRecalled')}
+                      </Button>
+                    </div>
+                  )}
+                  {receiptBanner}
+                  {filters.asOf !== undefined && filters.asOf.length > 0 && (
+                    <div className={css.asOfBanner} role="status" data-asof-banner="">
+                      <span className={css.asOfBannerLead}>
+                        <MemoryIcon name="history" size={14} />
+                        <span>{t('memory.filter.asOfBanner', { time: formatDateTime(filters.asOf) })}</span>
+                      </span>
+                      <Button size="xs" variant="ghost"
+                        onClick={() => { setFilters(prev => ({ ...prev, asOf: undefined })) }}
+                      >
+                        {t('memory.inspector.asOfReset')}
+                      </Button>
+                    </div>
+                  )}
+                  {historyOpen ? (
+                    <HistoryView
+                      port={port}
+                      lease={lease}
+                      t={t}
+                      facts={model.facts}
+                      scopeNames={snapshot?.scopeNames}
+                      revision={historyRevision}
+                      initialFactId={route?.tab === 'history' ? route.factId : undefined}
+                      onOpenFact={openInList}
+                    />
+                  ) : filters.section === 'models' && modelsError !== null ? (
+                    <div className={css.emptyCenter}>
+                      <ErrorState
+                        title={t('memory.models.loadErrorTitle')}
+                        desc={modelsError}
+                        retryLabel={t('retry')}
+                        onRetry={() => { setModelsRevision(n => n + 1) }}
+                      />
+                    </div>
+                  ) : (loading && snapshot === null) || (filters.section === 'models' && readingModels && mentalModels.length === 0) ? (
+                    <div className={css.loadingRows}>
+                      <SkeletonRows rows={6} label={t('memory.loading')} />
+                    </div>
+                  ) : loadError !== null ? (
+                    <div className={css.emptyCenter}>
+                      <ErrorState
+                        title={t('memory.page.errorTitle')}
+                        desc={loadError}
+                        retryLabel={t('retry')}
+                        onRetry={() => { void fetchSnapshot() }}
+                      />
+                    </div>
+                  ) : filters.section === 'models' ? (
+                    <MemoryMentalModelsView
+                      t={t}
+                      models={mentalModels}
+                      refreshing={refreshingModels}
+                      refreshError={reflectError}
+                      llmConfigured={engineStatus?.llm.configured ?? true}
+                      onRefresh={() => { void handleTriggerReflect() }}
+                      onOpenOrsusModelSettings={onOpenOrsusModelSettings}
+                      facts={current}
+                      detailed
+                      onOpenFactSource={(fact) => { openInList(fact.id) }}
+                      end={listEnd}
+                    />
+                  ) : (
+                    <MemoryList
+                      t={t}
+                      section={filters.section}
+                      facts={derived.listFacts}
+                      nodes={derived.nodes}
+                      episodes={model.episodes}
+                      governanceQueue={model.governanceQueue}
+                      proceduralSkills={model.proceduralSkills}
+                      recalledFactIds={highlightedRecalledIds}
+                      groupBy={filters.groupBy}
+                      selection={selection}
+                      filtering={hasActiveWorkspaceFilters(filters)}
+                      hasNextPage={snapshot?.next !== undefined}
+                      loadingMore={loadingMore || loading}
+                      loadMoreError={loadMoreError}
+                      onSelectFact={handleSelectFact}
+                      onEditFact={handleEditFact}
+                      onSelectNode={handleSelectSingleNode}
+                      onExploreNodeLocal={openNameOnMap}
+                      onClearSelection={handleClearSelection}
+                      onPinFact={handlePinFact}
+                      onPauseFact={handlePauseFact}
+                      onVerifyFact={handleVerifyFact}
+                      onForgetFact={askForgetFact}
+                      onRestoreFact={handleRestoreFact}
+                      onBatchAction={askBatchAction}
+                      onResolveGovernance={handleResolveGovernance}
+                      onReviewProcedure={handleReviewProcedure}
+                      onLoadMore={handleTriggerLoadMore}
+                      onClearFilters={resetFilters}
+                      onOpenCreate={handleOpenCreate}
+                      onSyncWorkspace={() => { handleSyncWorkspace(false) }}
+                      onForgetSource={askForgetSource}
+                      onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
+                      end={listEnd}
+                    />
+                  )}
+                </div>
+              </div>
+
+              <MemoryInspector
+                t={t}
+                open={inspectorOpen}
+                width={inspectorWidth}
                 selection={selection}
-                filtering={hasActiveWorkspaceFilters(filters)}
-                hasNextPage={snapshot?.next !== undefined}
-                loadingMore={loadingMore || loading}
-                loadMoreError={loadMoreError}
-                onSelectFact={handleSelectFact}
-                onEditFact={handleEditFact}
-                onSelectNode={handleSelectSingleNode}
-                onExploreNodeLocal={handleExploreNodeLocal}
-                onClearSelection={handleClearSelection}
+                editingFactId={editingFactId}
+                model={model}
+                visibleNodeCount={derived.nodes.length}
+                visibleEdgeCount={derived.edgeCount}
+                factHistory={factHistory}
+                factHistoryLoading={factHistoryLoading}
+                bitemporalEnabled={true}
+                inspectAsOf={inspectAsOf}
+                onChangeInspectAsOf={setInspectAsOf}
+                onClose={() => { setInspectorOpen(false); setEditingFactId(null); setSearchSelection(null) }}
+                onResize={setInspectorWidth}
+                onSelectFact={(id) => { handleSelectFact(id, false) }}
+                onSelectNode={(id) => { handleSelectNode(id, false) }}
+                onSelectEdge={(id) => { setSelection({ kind: 'edge', id }); setInspectorOpen(true) }}
+                onSelectCommunity={(id) => { setSelection({ kind: 'community', id }); setInspectorOpen(true) }}
+                onExploreNodeLocal={openNameOnMap}
+                onFocusCommunity={(commId) => {
+                  setFilters(prev => ({ ...prev, section: `comm:${commId}` }))
+                }}
+                onStartEditFact={setEditingFactId}
+                onUpdateFact={handleUpdateFact}
                 onPinFact={handlePinFact}
                 onPauseFact={handlePauseFact}
                 onVerifyFact={handleVerifyFact}
-                onForgetFact={handleForgetFact}
+                onForgetFact={askForgetFact}
                 onRestoreFact={handleRestoreFact}
-                onBatchAction={handleBatchAction}
-                onResolveGovernance={handleResolveGovernance}
-                onReviewProcedure={handleReviewProcedure}
-                onLoadMore={handleTriggerLoadMore}
-                onClearFilters={resetFilters}
-                onOpenCreate={handleOpenCreate}
-                onForgetSource={handleForgetSource}
+                onBatchAction={askBatchAction}
+                onUpdateEntityProfile={handleUpdateEntityProfile}
+                onMergeEntities={handleMergeEntities}
+                onCreateEdge={handleCreateEdge}
+                onInvalidateEdge={handleInvalidateEdge}
                 onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
               />
-            ) : (
-              <MemoryStaticGraphView
-                t={t}
-                nodes={derived.graphNodes}
-                edges={derived.graphEdges}
-                selectedNodeIds={selectedNodeIds}
-                selectedEdgeId={selectedEdgeId}
-                matchedNodeIds={derived.matchedNodeIds}
-                highlightedEdgeIds={derived.highlightedEdgeIds}
-                onSelectNode={(id) => { handleSelectNode(id, false) }}
-                onSelectEdge={(edgeId) => {
-                  setSelection({ kind: 'edge', id: edgeId })
-                  setInspectorOpen(true)
-                }}
-                onClearSelection={() => { setSelection({ kind: 'none' }) }}
-              />
-            )}
+            </>)}
           </div>
         </div>
-        {engineStatus !== null && (
-          <button
-            type="button"
-            className={css.healthFooter}
-            data-memory-health-line=""
-            data-health-status={engineStatus.doctor.status}
-            data-degraded={engineStatus.doctor.status !== 'ready' || undefined}
-            aria-label={t('memory.settings.doctorHeading')}
-            onClick={() => { setSettingsOpen(true) }}
-          >
-            <span className={css.healthFooterLead}>
-              <span className={css.healthFooterDot} aria-hidden="true" />
-              <span>{t('memory.settings.doctorHeading')}</span>
-            </span>
-            <span className={css.healthFooterStatus}>
-              {t(DOCTOR_STATUS_KEYS[engineStatus.doctor.status])}
-            </span>
-          </button>
-        )}
-      </div>
 
-      <MemoryInspector
-        t={t}
-        open={inspectorOpen}
-        width={inspectorWidth}
-        selection={selection}
-        editingFactId={editingFactId}
-        model={model}
-        visibleNodeCount={derived.graphNodes.length}
-        visibleEdgeCount={derived.graphEdges.length}
-        factHistory={factHistory}
-        factHistoryLoading={factHistoryLoading}
-        bitemporalEnabled={true}
-        inspectAsOf={inspectAsOf}
-        onChangeInspectAsOf={setInspectAsOf}
-        onClose={() => { setInspectorOpen(false); setEditingFactId(null); setSearchSelection(null) }}
-        onResize={setInspectorWidth}
-        onSelectFact={(id) => { handleSelectFact(id, false) }}
-        onSelectNode={(id) => { handleSelectNode(id, false) }}
-        onSelectEdge={(id) => { setSelection({ kind: 'edge', id }); setInspectorOpen(true) }}
-        onSelectCommunity={(id) => { setSelection({ kind: 'community', id }); setInspectorOpen(true) }}
-        onExploreNodeLocal={handleExploreNodeLocal}
-        onFocusCommunity={(commId) => {
-          setFilters(prev => ({ ...prev, section: `comm:${commId}` }))
-          setView('graph')
-          setGraphScope('global')
-        }}
-        onStartEditFact={setEditingFactId}
-        onUpdateFact={handleUpdateFact}
-        onPinFact={handlePinFact}
-        onPauseFact={handlePauseFact}
-        onVerifyFact={handleVerifyFact}
-        onForgetFact={handleForgetFact}
-        onRestoreFact={handleRestoreFact}
-        onBatchAction={handleBatchAction}
-        onUpdateEntityProfile={handleUpdateEntityProfile}
-        onMergeEntities={handleMergeEntities}
-        onCreateEdge={handleCreateEdge}
-        onInvalidateEdge={handleInvalidateEdge}
-        onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
-      />
-
-      <MemoryCommandPalette
-        t={t}
-        open={paletteOpen}
-        initialTab={paletteInitialTab}
-        model={model}
-        askResult={askResult}
-        asking={asking}
-        onClose={() => { setPaletteOpen(false); askController.current?.abort(); setAsking(false) }}
-        onSearch={searchMemories}
-        onJumpFact={(factId, fact) => {
-          if (fact !== undefined) setSearchSelection({ port, fact })
-          setView('list')
-          setFilters(prev => ({ ...prev, section: 'all' }))
-          setSelection({ kind: 'fact', id: factId })
-          setInspectorOpen(true)
-        }}
-        onJumpNode={(nodeId) => {
-          openGraph()
-          setSelection({ kind: 'node', id: nodeId })
-          setInspectorOpen(true)
-        }}
-        onJumpCommunity={(commId) => {
-          setFilters(prev => ({ ...prev, section: `comm:${commId}` }))
-          setSelection({ kind: 'community', id: commId })
-          setInspectorOpen(true)
-        }}
-        onAskMemory={handleAskMemory}
-        onClearAsk={() => { askController.current?.abort(); setAsking(false); setAskResult(null) }}
-        onIlluminateInGraph={() => {
-          openGraph()
-          setGraphScope('global')
-        }}
-      />
-
-      <MemoryCreateDialog
-        t={t}
-        open={createOpen}
-        onClose={() => { setCreateOpen(false) }}
-        onSubmit={handleCreate}
-      />
-
-      <MemorySettingsDialog
-        t={t}
-        open={settingsOpen}
-        appearance={appearance}
-        physics={physics}
-        clientAcls={model.clientAcls}
-        clientAnalytics={model.clientAnalytics}
-        engine={engine}
-        onClose={() => { setSettingsOpen(false) }}
-        onUpdateAppearance={(patch) => { setAppearance(prev => ({ ...prev, ...patch })) }}
-        onUpdatePhysics={(patch) => { setPhysics(prev => ({ ...prev, ...patch })) }}
-        onReheatGraph={() => {}}
-        onSyncWorkspace={handleSyncWorkspace}
-        onConsolidate={handleConsolidate}
-        onExport={handleExport}
-        onSetClientAcl={handleSetClientAcl}
-        onOpenOrsusModelSettings={onOpenOrsusModelSettings}
-      />
-
-      {notice !== null && (
-        <Toast
-          key={notice.seq}
-          text={notice.text}
-          {...(notice.tone === undefined ? {} : { tone: notice.tone })}
-          onDone={() => { setNotice(null) }}
+        <MemoryCommandPalette
+          t={t}
+          open={paletteOpen}
+          initialTab={paletteInitialTab}
+          model={model}
+          askResult={askResult}
+          asking={asking}
+          onClose={() => { setPaletteOpen(false); askController.current?.abort(); setAsking(false) }}
+          onSearch={searchMemories}
+          onJumpFact={(factId, fact) => {
+            if (fact !== undefined) setSearchSelection({ port, fact })
+            setHistoryOpen(false)
+            setPage('all')
+            setFilters(prev => ({ ...prev, section: 'all' }))
+            setSelection({ kind: 'fact', id: factId })
+            setInspectorOpen(true)
+          }}
+          onJumpNode={(nodeId) => {
+            openMap(nodeId)
+          }}
+          onJumpCommunity={(commId) => {
+            setHistoryOpen(false)
+            setPage('all')
+            setFilters(prev => ({ ...prev, section: `comm:${commId}` }))
+            setSelection({ kind: 'community', id: commId })
+            setInspectorOpen(true)
+          }}
+          onAskMemory={handleAskMemory}
+          onClearAsk={() => { askController.current?.abort(); setAsking(false); setAskResult(null) }}
+          onIlluminateInGraph={() => {
+            const names = [...askResult?.seedEntities ?? [], ...(askResult?.pprPaths ?? []).flatMap(path => path.entities)]
+            openMap()
+            setMapAnswer(new Set(names.map(name => `ent:${normalizeEntityKey(name)}`)))
+          }}
         />
-      )}
-    </section>
+
+        {forgetting !== null && (
+          <Dialog
+            soft
+            size="sm"
+            title={forgetting.kind === 'facts' ? t('memory.forget.many', { count: forgetting.ids.length })
+              : t(FORGET_TITLE[forgetting.kind])}
+            closeLabel={t('memory.page.cancel')}
+            onClose={() => { setForgetting(null) }}
+            footer={(
+              <>
+                <Button variant="ghost" onClick={() => { setForgetting(null) }}>{t('memory.page.cancel')}</Button>
+                <Button variant="danger-solid" onClick={() => { forget(forgetting) }}>{t('memory.map.confirmForget')}</Button>
+              </>
+            )}
+          >
+            {forgetting.kind === 'fact' && <p>{model.facts.find(fact => fact.id === forgetting.id)?.statement}</p>}
+            {forgetting.kind === 'procedure'
+              && <p>{model.proceduralSkills.find(skill => skill.procedureId === forgetting.id)?.goalType}</p>}
+            <p>{t('memory.forget.forGood')}</p>
+          </Dialog>
+        )}
+
+        <MemoryCreateDialog
+          t={t}
+          open={createOpen}
+          onClose={() => { setCreateOpen(false) }}
+          onSubmit={handleCreate}
+        />
+
+        <MemorySettingsDialog
+          t={t}
+          open={settingsOpen}
+          clientAcls={model.clientAcls}
+          engine={engine}
+          onClose={() => { setSettingsOpen(false) }}
+          onSyncWorkspace={handleSyncWorkspace}
+          onConsolidate={handleConsolidate}
+          onExport={handleExport}
+          onSetClientAcl={handleSetClientAcl}
+          onOpenOrsusModelSettings={onOpenOrsusModelSettings}
+        />
+
+        {notice !== null && (
+          <Toast
+            key={notice.seq}
+            text={notice.text}
+            {...(notice.tone === undefined ? {} : { tone: notice.tone })}
+            onDone={() => { setNotice(null) }}
+          />
+        )}
+      </section>
+    </div>
   )
 }

@@ -6,27 +6,38 @@
  * @module @moonweaveai/orsus-tool-subagent/harness-tools
  */
 
-import type { Context } from '@moonweaveai/cordis'
+import { symbols, type Context } from '@moonweaveai/cordis'
+import { scopeOf } from '@moonweaveai/orsus-scope'
 import { defineTool } from '@moonweaveai/orsus-tools'
 import type {
   HarnessRunPriority,
 } from '@moonweaveai/orsus-subagent'
 import { HARNESS_CAPABILITY_KEYS } from '@moonweaveai/orsus-subagent'
 
-const mountedRegistries = new WeakSet<object>()
+/** Agent scopes, or registries for tools registered outside a scope, that already carry the tools. */
+const mounted = new WeakSet<object>()
+
+/** @returns the Agent scope of a context, or the registry itself; `ctx.tools` answers a new wrapper on every read. */
+function mountKey(ctx: Context): object {
+  const scope = scopeOf(ctx)
+  if (scope !== undefined) return scope
+  const registry: unknown = Reflect.get(ctx.tools, symbols.original)
+  return typeof registry === 'object' && registry !== null ? registry : ctx.tools
+}
 
 const PRIORITY_VALUES: readonly HarnessRunPriority[] = ['urgent', 'high', 'normal', 'low']
 
 /**
  * Register `list_harnesses`, `dispatch_harness`, and `fan_out_harnesses` once per
- * tool registry when `ctx.harnessRegistry` and `ctx.harnessScheduler` are mounted.
+ * Agent scope when `ctx.harnessRegistry` and `ctx.harnessScheduler` are mounted; a preset
+ * mounts one delegation plugin per provider. The tools leave with the plugin that registered them.
  * All registrations are effect-scoped for clean HMR disposal.
  * @param ctx - Cordis context carrying `tools`, `harnessRegistry`, and `harnessScheduler`.
  */
 export function registerHarnessTools(ctx: Context): void {
   ctx.inject(['tools', 'harnessRegistry', 'harnessScheduler'], (scope: Context) => {
-    if (mountedRegistries.has(scope.tools)) return
-    mountedRegistries.add(scope.tools)
+    const key = mountKey(scope)
+    if (mounted.has(key)) return
 
     const listHarnessesTool = defineTool({
       name: 'list_harnesses',
@@ -256,6 +267,7 @@ export function registerHarnessTools(ctx: Context): void {
     })
 
     scope.effect(() => {
+      mounted.add(key)
       const disposeList = scope.tools.register(listHarnessesTool)
       const revokeList = scope.tools.attestEffect(listHarnessesTool, {
         plugin: '@moonweaveai/orsus-tool-subagent',
@@ -272,7 +284,7 @@ export function registerHarnessTools(ctx: Context): void {
         effect: 'write',
       })
       return () => {
-        mountedRegistries.delete(scope.tools)
+        mounted.delete(key)
         revokeFanOut()
         disposeFanOut()
         revokeDispatch()

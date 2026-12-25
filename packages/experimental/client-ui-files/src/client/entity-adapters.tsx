@@ -18,10 +18,11 @@ import type {
   EntitySnapshot,
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import { Button, Skeleton } from './kit.ts'
 import { k } from './cx.ts'
 import { fmtSize, fuzzy, pathStr, type FNode } from './data.ts'
 import type { Translate } from './runtime.tsx'
-import { cachedBodyOf, ensureBody, requestOpenEntity, subscribeFs } from './store.ts'
+import { cachedBodyOf, ensureBody, getFs, requestOpenEntity, subscribeFs } from './store.ts'
 
 const HOVER_PREVIEW_LINES = 6
 const EMBED_PREVIEW_LINES = 10
@@ -163,25 +164,47 @@ function buildFolderSnapshot(items: FNode[], node: FNode, t: Translate): EntityS
   }
 }
 
-function LazyFileBody({ node, body, maxLines, emptyLabel }: {
+function LazyFileBody({ node, body, maxLines, emptyLabel, embed = false }: {
   readonly node: FNode | undefined
   readonly body: string | undefined
   readonly maxLines: number
   readonly emptyLabel: string
+  readonly embed?: boolean
 }): ReactNode {
+  const canLoadText = node !== undefined && node.kind !== 'folder' && node.kind !== 'image' && node.size > 0
   useEffect(() => {
-    if (node === undefined || body !== undefined || node.kind === 'folder' || node.kind === 'image') return
+    if (!canLoadText || body !== undefined) return
     try {
       ensureBody(node.id, node.rev)
     } catch (_runtimeErr: unknown) {
       // Isolated entity preview tests may render without a bound Files runtime.
     }
-  }, [node, body])
-  const snippet = bodySnippet(body, maxLines)
-  if (snippet === undefined) {
-    return <span className={k('entityEmptyHint')}>{emptyLabel}</span>
+  }, [canLoadText, node, body])
+  let loadingBody = false
+  if (canLoadText && body === undefined && node.trashed !== true) {
+    try {
+      const fs = getFs()
+      loadingBody = !fs.loaded.has(node.id) && fs.readErrors[node.id] === undefined
+    } catch (_err: unknown) {
+      loadingBody = false
+    }
   }
-  return <pre className={k('entityCodePreview')}>{snippet}</pre>
+  const snippet = bodySnippet(body, maxLines)
+  return (
+    <div className={k('entityPreviewBox')} data-embed={embed || undefined}>
+      {loadingBody ? (
+        <div className={k('entityPreviewSkel')} aria-busy="true">
+          <Skeleton width="78%" height={11} delayMs={0} />
+          <Skeleton width="54%" height={11} delayMs={0} />
+          <Skeleton width="66%" height={11} delayMs={0} />
+        </div>
+      ) : snippet === undefined ? (
+        <span className={k('entityEmptyHint')}>{emptyLabel}</span>
+      ) : (
+        <pre className={k('entityCodePreview')}>{snippet}</pre>
+      )}
+    </div>
+  )
 }
 
 function renderFileChip(props: EntityRenderProps, t: Translate): ReactNode {
@@ -193,7 +216,7 @@ function renderFileChip(props: EntityRenderProps, t: Translate): ReactNode {
       title={snapshot.title}
       badge={isDeleted ? t('entity.trashed') : snapshot.badge}
       deleted={isDeleted}
-      leading={<FileTypeIcon path={snapshot.title} size={13} />}
+      leading={<FileTypeIcon path={snapshot.title} size={14} />}
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -235,31 +258,42 @@ function renderFileEmbed(props: EntityRenderProps, t: Translate): ReactNode {
       subtitle={data?.path ?? snapshot.subtitle}
       badge={isDeleted ? t('entity.trashed') : snapshot.badge}
       deleted={isDeleted}
-      actions={isDeleted ? undefined : (
-        <button
-          type="button"
-          className={k('entityOpenBtn')}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            open('main')
-          }}
-        >
-          {t('open')}
-        </button>
-      )}
-      onOpen={(event) => {
-        event.preventDefault()
-        open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
-      }}
+      {...embedOpening(open, isDeleted, t)}
     >
       <LazyFileBody
         node={data?.node}
         body={data?.body}
         maxLines={EMBED_PREVIEW_LINES}
         emptyLabel={t('entity.emptyPreview')}
+        embed
       />
     </EntityEmbedShell>
+  )
+}
+
+/** The Open button of an embedded file or folder opens the main view; the row peeks unless a modifier key is held. */
+function embedOpening(open: EntityRenderProps['open'], isDeleted: boolean, t: Translate) {
+  return {
+    actions: isDeleted ? undefined : (
+      <Button variant="secondary" size="xs" className={k('entityOpenBtn')} onClick={(event) => { event.preventDefault(); event.stopPropagation(); open('main') }}>
+        {t('open')}
+      </Button>
+    ),
+    onOpen: (event: { preventDefault(): void; metaKey: boolean; ctrlKey: boolean }): void => {
+      event.preventDefault()
+      open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
+    },
+  }
+}
+
+/** The first names inside a folder, or the empty-folder sentence. */
+function folderEntries(childNames: readonly string[], t: Translate): ReactNode {
+  return childNames.length > 0 ? (
+    <div className={k('entityFolderList')}>
+      {childNames.map(name => <span key={name} className={k('entityFolderItem')}>{name}</span>)}
+    </div>
+  ) : (
+    <span className={k('entityEmptyHint')}>{t('thisFolderIsEmpty')}</span>
   )
 }
 
@@ -275,13 +309,7 @@ function renderFolderHover(props: EntityRenderProps, t: Translate): ReactNode {
       subtitle={data?.path ?? snapshot.subtitle}
       badge={isDeleted ? t('entity.trashed') : snapshot.badge}
     >
-      {childNames.length > 0 ? (
-        <div className={k('entityFolderList')}>
-          {childNames.map(name => <span key={name} className={k('entityFolderItem')}>{name}</span>)}
-        </div>
-      ) : (
-        <span className={k('entityEmptyHint')}>{t('thisFolderIsEmpty')}</span>
-      )}
+      {folderEntries(childNames, t)}
     </EntityHoverFrame>
   )
 }
@@ -298,31 +326,9 @@ function renderFolderEmbed(props: EntityRenderProps, t: Translate): ReactNode {
       subtitle={data?.path ?? snapshot.subtitle}
       badge={isDeleted ? t('entity.trashed') : snapshot.badge}
       deleted={isDeleted}
-      actions={isDeleted ? undefined : (
-        <button
-          type="button"
-          className={k('entityOpenBtn')}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            open('main')
-          }}
-        >
-          {t('open')}
-        </button>
-      )}
-      onOpen={(event) => {
-        event.preventDefault()
-        open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
-      }}
+      {...embedOpening(open, isDeleted, t)}
     >
-      {childNames.length > 0 ? (
-        <div className={k('entityFolderList')}>
-          {childNames.map(name => <span key={name} className={k('entityFolderItem')}>{name}</span>)}
-        </div>
-      ) : (
-        <span className={k('entityEmptyHint')}>{t('thisFolderIsEmpty')}</span>
-      )}
+      {folderEntries(childNames, t)}
     </EntityEmbedShell>
   )
 }

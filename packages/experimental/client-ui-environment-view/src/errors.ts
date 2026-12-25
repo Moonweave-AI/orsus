@@ -16,6 +16,8 @@ export type EnvironmentViewErrorCode =
   | 'HOST_SCREEN_PERMISSION_REQUIRED'
   | 'ENVIRONMENT_PROVIDER_UNAVAILABLE'
   | 'AGENT_TAB_UNAVAILABLE'
+  | 'ENVIRONMENT_NOT_IN_CHARTER'
+  | 'ENVIRONMENT_STILL_IN_CHARTER'
 
 /** A view or takeover request that cannot be served. */
 export class EnvironmentViewError extends Error {

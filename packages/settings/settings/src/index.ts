@@ -464,10 +464,7 @@ export class SettingsForms extends Service {
     for (const { entry, override } of this.ownerContext.configEditor.configuration()) {
       const ns = entry.options.id
       if (!USER_SCOPED_NAMESPACES.has(ns)) continue
-      const schema = this.schema(entry)
-      if (schema === undefined || entry.fiber === undefined
-        || entry.fiber.runtime === null || entry.fiber.state !== FiberState.ACTIVE) continue
-      const form = volatileForm(schema)
+      const form = this.liveForm(entry)
       if (form === undefined) continue
       const user = projectForm(form, override)
       if (isPlainObject(user) && Object.keys(user).length > 0) {
@@ -482,10 +479,7 @@ export class SettingsForms extends Service {
     for (const entry of this.ownerContext.configEditor.entries()) {
       const ns = entry.options.id
       if (!USER_SCOPED_NAMESPACES.has(ns)) continue
-      const schema = this.schema(entry)
-      if (schema === undefined || entry.fiber === undefined
-        || entry.fiber.runtime === null || entry.fiber.state !== FiberState.ACTIVE) continue
-      if (volatileForm(schema) !== undefined) namespaces.push(ns)
+      if (this.liveForm(entry) !== undefined) namespaces.push(ns)
     }
     return namespaces
   }
@@ -592,6 +586,14 @@ export class SettingsForms extends Service {
       const vault = this.snapshotUserScopedOverrides()
       await writePrincipalVault(principalVaultPath(this.ownerContext.profileContext.home, this.currentPrincipalScope), vault)
     }
+  }
+
+  /** The volatile form of an entry whose plugin is running, the only kind a principal can hold values in. */
+  private liveForm(entry: Entry): ReturnType<typeof volatileForm> {
+    const schema = this.schema(entry)
+    if (schema === undefined || entry.fiber === undefined
+      || entry.fiber.runtime === null || entry.fiber.state !== FiberState.ACTIVE) return undefined
+    return volatileForm(schema)
   }
 
   private schema(entry: Entry): z | undefined {

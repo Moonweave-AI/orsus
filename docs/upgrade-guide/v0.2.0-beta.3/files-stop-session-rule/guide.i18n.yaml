@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/files-stop-session-rule/guide.md
+/:
+  en: 234a010e3a17fd9f
+  zh: 6134484739832323
+/stopping-an-agent-from-files-follows-the-session-rule:
+  en: fd73e757dc0857a2
+  zh: 1d2876db9360ac44
+/stopping-an-agent-from-files-follows-the-session-rule/change:
+  en: e2dc2fd704f7fa16
+  zh: 584c4a4ccc3b2191
+/stopping-an-agent-from-files-follows-the-session-rule/migration:
+  en: 201b7f7f5d2ebc79
+  zh: 6b51556920d21187

@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-09-15-shipped-optional-bundles.md
 /agent-note-ship-optional-bundles-with-the-installation:
-  en: a35c5daebeaa4b1e
-  zh: a74f44bb23f0571c
+  en: 71c62a4f838fad7d
+  zh: 4bda2d3cd27e40b6
 /agent-note-ship-optional-bundles-with-the-installation/problem:
-  en: dc43ba84345e1405
-  zh: dbc03572ab7710d2
+  en: 1cbf17c3858cf552
+  zh: f954a4319b2b8615
 /agent-note-ship-optional-bundles-with-the-installation/decision:
-  en: 119473d5e66e871a
-  zh: 4a5bd29dfb861dea
+  en: 9ca6af7742aed524
+  zh: 5e3e64c8f2e044ff
 /agent-note-ship-optional-bundles-with-the-installation/alternatives-considered:
-  en: 95b48b61757f1f13
-  zh: e9fb2d6ea492a4bc
+  en: 43dde5a16bebf721
+  zh: 55050ebe95c7ab58
 /agent-note-ship-optional-bundles-with-the-installation/consequences:
   en: 4a9d3a049a605150
   zh: 67b50bbc9f7f4bb0

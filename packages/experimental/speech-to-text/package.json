@@ -43,6 +43,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {

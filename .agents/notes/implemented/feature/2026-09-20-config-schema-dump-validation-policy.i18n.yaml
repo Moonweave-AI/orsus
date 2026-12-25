@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-20-config-schema-dump-validation-policy.md
 /agent-note-config-schema-dump-validation-policy:
-  en: 3934f170891561da
-  zh: 3f54f8a830b766ee
+  en: bef3f8e28fdf4294
+  zh: 372dbe5bcfb57375
 /agent-note-config-schema-dump-validation-policy/problem:
-  en: c0baf581702ed4e8
-  zh: eb9ab134045c2e18
+  en: e21e7ffb74f362b9
+  zh: 2e24427aa14f4435
 /agent-note-config-schema-dump-validation-policy/decision:
-  en: 047d67040b39f999
-  zh: f7eccdb59e9e72bd
+  en: 0bd976a244808009
+  zh: e1609829c56cc705
 /agent-note-config-schema-dump-validation-policy/alternatives-considered:
   en: be0e67675b0a6bf3
   zh: 361c7fd4eb482f3a

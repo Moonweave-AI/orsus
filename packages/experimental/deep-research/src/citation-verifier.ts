@@ -8,6 +8,8 @@
 import { ClaimId, SourceId, type EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
 import type { Finding, Verdict, Verifier } from '@moonweaveai/orsus-experimental-verify'
 import { z } from 'zod'
+import { stemToken } from './extractor.ts'
+import { ANTONYM_PAIRS, FUNCTION_WORDS, NEGATION_WORDS } from './lexicon.ts'
 import type { CitationJudgePort } from './ports.ts'
 import type { CitationCheckSummary } from './types.ts'
 
@@ -72,13 +74,7 @@ export interface ExcerptSupportEvaluation {
 }
 
 const STOPWORDS: ReadonlySet<string> = new Set([
-  'the', 'and', 'for', 'that', 'with', 'from', 'this', 'these', 'those', 'are', 'was', 'were',
-  'been', 'being', 'have', 'has', 'had', 'does', 'did', 'will', 'would', 'could', 'should',
-  'may', 'might', 'can', 'into', 'onto', 'over', 'under', 'about', 'above', 'below', 'between',
-  'through', 'during', 'before', 'after', 'while', 'where', 'when', 'which', 'what', 'whose',
-  'than', 'then', 'also', 'such', 'more', 'most', 'very', 'only', 'some', 'many', 'each',
-  'both', 'their', 'there', 'they', 'them', 'its', 'our', 'your', 'his', 'her', 'she', 'him',
-  'who', 'whom', 'how', 'why', 'all', 'any', 'but', 'per', 'via', 'using', 'used', 'based',
+  ...FUNCTION_WORDS,
   'according', 'report', 'reports', 'reported', 'study', 'studies', 'paper', 'source', 'sources',
   'shows', 'showed', 'shown', 'found', 'finds', 'indicate', 'indicates', 'indicated', 'suggest',
   'suggests', 'claim', 'claims', 'state', 'states', 'stated', 'noted', 'notes', 'evidence',
@@ -86,46 +82,8 @@ const STOPWORDS: ReadonlySet<string> = new Set([
   'disagrees', 'disagreement', 'however', 'whereas', 'although', 'contrast', 'contested',
 ])
 
-const NEGATION_WORDS = [
-  'no', 'not', 'never', 'none', 'neither', 'nor', 'cannot', "can't", "won't",
-  "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't",
-  "hasn't", "haven't", "hadn't", "wouldn't", "couldn't", "shouldn't",
-  'without', 'lack', 'lacks', 'lacking', 'failed', 'fails', 'refute', 'refutes', 'refuted',
-  'false', 'incorrect', 'unsupported', 'absent', 'disprove', 'disproves', 'disproved',
-  'contrary', 'unlike',
-]
 const NEGATION_PATTERN = new RegExp(`\\b(?:${NEGATION_WORDS.join('|')})\\b`, 'i')
 
-const ANTONYM_PAIRS: readonly (readonly [string, string])[] = [
-  ['increase', 'decrease'],
-  ['increased', 'decreased'],
-  ['increases', 'decreases'],
-  ['higher', 'lower'],
-  ['faster', 'slower'],
-  ['larger', 'smaller'],
-  ['greater', 'less'],
-  ['improved', 'degraded'],
-  ['improves', 'degrades'],
-  ['enable', 'disable'],
-  ['enabled', 'disabled'],
-  ['supported', 'unsupported'],
-  ['accepted', 'rejected'],
-  ['allow', 'forbid'],
-  ['allowed', 'forbidden'],
-  ['include', 'exclude'],
-  ['included', 'excluded'],
-  ['present', 'absent'],
-  ['true', 'false'],
-  ['pass', 'fail'],
-  ['passed', 'failed'],
-  ['passes', 'fails'],
-  ['outperform', 'underperform'],
-  ['outperforms', 'underperforms'],
-  ['outperformed', 'underperformed'],
-  ['gain', 'loss'],
-  ['rise', 'fall'],
-  ['rose', 'fell'],
-]
 
 function collapseWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
@@ -139,15 +97,6 @@ function stripCitationMarkers(text: string): string {
     .replace(/\b(?:claim|source)-[0-9a-f]{8,}\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-function stemToken(token: string): string {
-  if (token.length > 4 && token.endsWith('ies')) return `${token.slice(0, -3)}y`
-  if (token.length > 5 && token.endsWith('ing')) return token.slice(0, -3)
-  if (token.length > 4 && token.endsWith('ed')) return token.slice(0, -2)
-  if (token.length > 4 && token.endsWith('es')) return token.slice(0, -2)
-  if (token.length > 3 && token.endsWith('s') && !token.endsWith('ss')) return token.slice(0, -1)
-  return token
 }
 
 function tokenizeContent(text: string, minKeywordLength: number): string[] {

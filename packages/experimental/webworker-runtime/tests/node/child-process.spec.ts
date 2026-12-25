@@ -29,9 +29,9 @@ import { spawnSubprocess } from '@moonweaveai/orsus-subprocess-local/src/spawn.t
 vi.mock('node:child_process', async () =>
   await import('@moonweaveai/orsus-experimental-webworker-runtime/src/node/builtin_modules/implemented/child_process.ts'))
 
-const WORKSPACE = '/dsh/workspace'
-const HOME = '/dsh/home'
-const TMP = '/dsh/tmp'
+const WORKSPACE = '/orsus/workspace'
+const HOME = '/orsus/home'
+const TMP = '/orsus/tmp'
 
 let vfs: MemoryVfs
 
@@ -128,10 +128,10 @@ it('keeps the native Landlock package API and CLI failure contract', async () =>
     stderr: 'landlock-run: usage error: --rw requires a path\n',
     code: 125,
   })
-  const missingGrant = spawn(launcherPath(), ['--rw', '/dsh/missing', '--', 'touch', `${WORKSPACE}/never`], { cwd: WORKSPACE })
+  const missingGrant = spawn(launcherPath(), ['--rw', '/orsus/missing', '--', 'touch', `${WORKSPACE}/never`], { cwd: WORKSPACE })
   expect(await collect(missingGrant)).toEqual({
     stdout: '',
-    stderr: 'landlock-run: cannot open rule path: /dsh/missing: No such file or directory\n',
+    stderr: 'landlock-run: cannot open rule path: /orsus/missing: No such file or directory\n',
     code: 125,
   })
   expect(vfs.existsSync(`${WORKSPACE}/never`)).toBe(false)

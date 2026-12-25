@@ -1,5 +1,5 @@
 /** Docs lifecycle: new block types, trash retention, Space names, templates, block authors and access requests. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/orsus-storage'
 import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
@@ -236,5 +236,43 @@ describe('mounted path rename', () => {
     expect(space.getPage(foreign.page.id)?.mountRelativePath).toBe('guides/a.md')
     expect(space.getPage(prose.page.id)?.mountRelativePath).toBeNull()
     expect(await space.renameMountedPaths('other', mount.id, 'notes', 'x')).toBe(0)
+  })
+})
+
+describe('Session and file access requests', () => {
+  it('asks, grants exactly the one target, takes it back, and refuses members and unknown targets', async () => {
+    const { space, spaceId } = await boot()
+    const dispose = space.registerAccessTarget('file', (space_, id) => space_ === spaceId && id !== 'gone' ? `${id}.md` : undefined)
+    vi.spyOn(space, 'sessionBindings').mockImplementation(() => [{ sessionId: 's1', spaceId, name: 'Atlas' } as never])
+    for (const [kind, id, title] of [['file', 'notes', 'notes.md'], ['session', 's1', 'Atlas']] as const) {
+      const request = await space.requestPageAccess({ spaceId, kind, pageId: id, requesterId: 'dave', level: 'write' })
+      expect((await space.requestPageAccess({ spaceId, kind, pageId: id, requesterId: 'dave', level: 'write' })).id).toBe(request.id)
+      expect(space.accessState(spaceId, kind, id, 'dave')).toEqual({ viewOnly: true, pending: true })
+      expect(space.listAccessRequests(spaceId, 'bob')).toEqual([])
+      expect(space.listAccessRequests(spaceId, 'carol')).toMatchObject([{ kind, pageTitle: title, state: 'open' }])
+      await expect(space.decideAccessRequest({ requestId: request.id, actorId: 'dave', decision: 'approved' }))
+        .rejects.toMatchObject({ code: 'access-request/forbidden' })
+      await expect(space.decideAccessRequest({ requestId: request.id, actorId: 'alice', decision: 'approved', level: 'read' }))
+        .rejects.toMatchObject({ code: 'access-request/forbidden' })
+      await space.decideAccessRequest({ requestId: request.id, actorId: 'alice', decision: 'approved' })
+      expect(space.hasAccessGrant(spaceId, kind, id, 'dave')).toBe(true)
+      expect(space.hasAccessGrant(spaceId, kind, 'other', 'dave')).toBe(false)
+      expect(space.accessState(spaceId, kind, id, 'dave')).toEqual({ viewOnly: false, pending: false })
+      await expect(space.requestPageAccess({ spaceId, kind, pageId: id, requesterId: 'dave', level: 'write' }))
+        .rejects.toMatchObject({ code: 'access-request/already-readable' })
+      expect(space.listAccessRequests(spaceId, 'alice')).toMatchObject([{ state: 'approved' }])
+      expect(await space.decideAccessRequest({ requestId: request.id, actorId: 'alice', decision: 'denied' }))
+        .toMatchObject({ state: 'withdrawn', grantedLevel: null })
+      expect(space.hasAccessGrant(spaceId, kind, id, 'dave')).toBe(false)
+    }
+    await expect(space.requestPageAccess({ spaceId, kind: 'file', pageId: 'gone', requesterId: 'dave', level: 'write' }))
+      .rejects.toMatchObject({ code: 'access-request/not-found' })
+    await expect(space.requestPageAccess({ spaceId, kind: 'file', pageId: 'notes', requesterId: 'bob', level: 'write' }))
+      .rejects.toMatchObject({ code: 'access-request/already-readable' })
+    await expect(space.requestPageAccess({ spaceId, kind: 'file', pageId: 'notes', requesterId: 'dave', level: 'read' }))
+      .rejects.toMatchObject({ code: 'access-request/forbidden' })
+    dispose()
+    await expect(space.requestPageAccess({ spaceId, kind: 'file', pageId: 'notes', requesterId: 'dave', level: 'write' }))
+      .rejects.toMatchObject({ code: 'access-request/not-found' })
   })
 })

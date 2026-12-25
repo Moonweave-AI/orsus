@@ -65,12 +65,12 @@ async function ensureSeedOpen(page: Page): Promise<void> {
   }
   const chat = page.getByRole('tab', { name: 'Chat', exact: true })
   // Search is a collapsed header action; expand it so the input is actionable.
-  const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+  const searchButton = page.getByRole('button', { name: 'Find sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByPlaceholder('Search work session names', { exact: false })
+  const search = page.getByPlaceholder('Session, workspace or agent', { exact: false })
   if (await chat.count() === 0) {
     await search.fill('WATERFALL')
-    const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+    const result = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
     await expect.poll(() => result.count(), { timeout: 15_000 }).toBe(1)
     await result.click()
     await chat.waitFor({ timeout: 15_000 })
@@ -191,21 +191,21 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // editing search (the compact layout dropped group session counts).
     await page.getByText('Ungrouped', { exact: true }).waitFor({ timeout: 30_000 })
     // Search is a collapsed header action; expand it so the input is actionable.
-    const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+    const searchButton = page.getByRole('button', { name: 'Find sessions' })
     if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-    const search = page.getByPlaceholder('Search work session names', { exact: false })
+    const search = page.getByPlaceholder('Session, workspace or agent', { exact: false })
     // The cold row has not been opened, so only the persisted log can satisfy
     // this query. First search lazily reconciles the SQLite content index.
     await search.fill('zzzqx-no-such-session')
     await page.getByText('No matching work sessions').waitFor({ timeout: 30_000 })
     await expect.poll(
-      () => page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem').count(),
+      () => page.getByRole('group', { name: 'Search results' }).locator('[role="button"]').count(),
       { timeout: 10_000 },
     ).toBe(0)
 
     await search.fill('WATERFALL')
-    const resultTree = page.getByRole('tree', { name: 'Search results' })
-    const result = resultTree.getByRole('treeitem')
+    const resultTree = page.getByRole('group', { name: 'Search results' })
+    const result = resultTree.locator('[role="button"]')
     await expect.poll(() => result.count(), { timeout: 30_000 }).toBe(1)
     await expect.poll(() => result.getByText('WATERFALL', { exact: false }).count(), {
       timeout: 10_000,
@@ -217,7 +217,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await result.click()
     // Search navigation returns to the browser with the opened Session row exposed.
     await expect.poll(() => search.inputValue(), { timeout: 5_000 }).toBe('')
-    const selectedRow = page.locator('[role="tree"][aria-label="Work sessions"] [role="treeitem"][aria-selected="true"]')
+    const selectedRow = page.locator('[role="group"][aria-label="Work sessions"] [data-row-key] > [role="button"][aria-current="page"]')
     await expect.poll(() => selectedRow.count(), { timeout: 10_000 }).toBe(1)
     await expect.poll(() => page.getByText('FIRST_DONE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
     await expect.poll(() => page.getByRole('heading', { name: 'Navigation Summary' }).count(), { timeout: 15_000 }).toBe(1)
@@ -330,30 +330,28 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   it.skipIf(MODE === 'record')('downloads through the Session Header and /export with one dialog', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-export'))
     await ensureSeedOpen(page)
-    const exportButton = page.getByRole('button', { name: 'More actions' })
-    expect(await exportButton.isDisabled()).toBe(false)
-    const header = exportButton.locator('xpath=ancestor::header[1]')
-    // The right Sidebar's expand button holds the header's corner; the export
-    // control sits immediately to its left.
-    const sidebarButton = page.getByRole('button', { name: 'Open right sidebar' })
-    const [buttonBox, sidebarBox, headerBox] = await Promise.all([
-      exportButton.boundingBox(), sidebarButton.boundingBox(), header.boundingBox(),
-    ])
-    if (buttonBox === null || sidebarBox === null || headerBox === null) {
-      throw new Error('Session Header export geometry is unavailable')
-    }
+    // With a sidebar, the Session row menu hosts the download and the Header has no menu of its own.
+    expect(await page.getByRole('button', { name: 'More actions', exact: true }).count()).toBe(0)
+    const sidebarButton = page.getByRole('button', { name: 'Tool panel' })
+    // The toggle holds the conversation column's top right corner.
+    const header = page.locator('[class*="centerCol"]').first()
+    const [sidebarBox, headerBox] = await Promise.all([sidebarButton.boundingBox(), header.boundingBox()])
+    if (sidebarBox === null || headerBox === null) throw new Error('Session Header geometry is unavailable')
     expect(headerBox.x + headerBox.width - (sidebarBox.x + sidebarBox.width)).toBeLessThanOrEqual(32)
-    expect(sidebarBox.x - (buttonBox.x + buttonBox.width)).toBeLessThanOrEqual(32)
+    const selectedRow = page.locator('[data-row-key] > [role="button"][aria-current="page"]')
+    await selectedRow.hover()
+    await selectedRow.locator('..').getByRole('button', { name: /^Session options · / }).click()
+    const downloadItem = page.getByRole('menuitem', { name: 'Download session log' })
+    expect(await downloadItem.isDisabled()).toBe(false)
     const responsePromise = page.waitForResponse(response =>
       response.request().method() === 'HEAD'
       && new URL(response.url()).pathname === '/api/session.export', { timeout: 30_000 })
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 })
-    await exportButton.click()
-    await page.getByRole('menuitem', { name: 'Download session log' }).click()
+    await downloadItem.click()
     const response = await responsePromise
     expect(response.status()).toBe(200)
     const download = await downloadPromise
-    expect(download.suggestedFilename()).toMatch(/^dsh-session-.+\.zip$/)
+    expect(download.suggestedFilename()).toMatch(/^orsus-session-.+\.zip$/)
     const dialog = page.getByRole('dialog', { name: 'Session download started' })
     await dialog.waitFor({ timeout: 30_000 })
     // The real host streamed the ZIP; its root entry is the persisted log
@@ -472,7 +470,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     const column = page.locator('[data-rightbar-col]')
     await expect.poll(() => column.locator('[data-dockkit-tab-title]').allTextContents(), { timeout: 5_000 }).toEqual(['nav-a.md'])
     // Put the column back so later cases start from the default frame.
-    await column.locator('[data-sidebar-right-toggle]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
     await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
   }, 60_000)
 

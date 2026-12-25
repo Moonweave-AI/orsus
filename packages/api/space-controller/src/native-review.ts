@@ -1,4 +1,4 @@
-/** Durable independent review instances over exact native submissions. @module dsh-api-space-controller/native-review */
+/** Durable independent review instances over exact native submissions. @module orsus-api-space-controller/native-review */
 
 import { createHash, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'

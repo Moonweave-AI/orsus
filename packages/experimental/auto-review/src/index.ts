@@ -808,16 +808,8 @@ function snapshotContextualReview(
   })
 }
 
-/** Review one frozen pending action with the fixed policy and current LLM route. */
-async function classifyRisk(
-  ctx: Context,
-  agent: Agent,
-  exec: ToolExecution,
-  signal: AbortSignal,
-): Promise<AutoReviewDecision> {
-  const cwd = await ctx.workingDirectory.ensure(agent, signal)
-  const snapshot = snapshotAutoReview(agent, exec, cwd)
-  // This review prompt is sent only through ctx.llm.stream and never enters a Session log.
+/** Ask the review model about one snapshot; the prompt is sent only through `ctx.llm.stream` and never enters a Session log. */
+function reviewSnapshot(ctx: Context, snapshot: ReviewSnapshot, signal: AbortSignal) {
   const options: GenerateOptions = deepFreeze({
     provider: snapshot.provider,
     model: snapshot.model,
@@ -830,6 +822,18 @@ async function classifyRisk(
     signal,
   })
   return readDecision(ctx.llm.stream(options))
+}
+
+/** Review one frozen pending action with the fixed policy and current LLM route. */
+async function classifyRisk(
+  ctx: Context,
+  agent: Agent,
+  exec: ToolExecution,
+  signal: AbortSignal,
+): Promise<AutoReviewDecision> {
+  const cwd = await ctx.workingDirectory.ensure(agent, signal)
+  const snapshot = snapshotAutoReview(agent, exec, cwd)
+  return reviewSnapshot(ctx, snapshot, signal)
 }
 
 /** Run fail-safe contextual LLM review for one Tier 2 action under smart auto-approval. */
@@ -863,18 +867,7 @@ async function reviewContextualWithLlm(
     }
   }
   try {
-    const options: GenerateOptions = deepFreeze({
-      provider: snapshot.provider,
-      model: snapshot.model,
-      system: REVIEW_POLICY,
-      messages: [{
-        role: 'user',
-        content: [{ type: 'text', text: reviewUserText(snapshot) }],
-      }],
-      temperature: 0,
-      signal,
-    })
-    const decision = await readDecision(ctx.llm.stream(options))
+    const decision = await reviewSnapshot(ctx, snapshot, signal)
     if (decision.decision === 'allow') {
       return { decision: 'allow', risk: decision.risk }
     }
@@ -1015,7 +1008,12 @@ export function apply(ctx: Context, config: Config = Config({})): void {
         if (config.registerAutoPreset) {
           for (const session of ctx.sessions.list()) {
             if (permissionPresets.current(session) !== AUTO_PRESET) continue
-            permissionPresets.set(session, 'read-only')
+            try {
+              permissionPresets.set(session, 'read-only')
+            } catch (error: unknown) {
+              // An open terminal refuses the sandbox change; the Session keeps its sandbox mode and asks before each action.
+              ctx.logger.warn(`auto-review: Session "${session.id}" keeps its sandbox mode: ${error instanceof Error ? error.message : String(error)}`)
+            }
           }
         }
       } finally {

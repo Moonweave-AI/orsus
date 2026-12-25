@@ -9,6 +9,26 @@ import { defineTool, type ToolDefinition, type ToolExecution } from '@moonweavea
 import { IAC_REVIEW_TOOL, TRACE_ANALYZE_TOOL } from './safety/classifier.ts'
 import type { SystemsPackService } from './service.ts'
 
+/**
+ * Output properties closing both systems reports: the finding list, whose fields are all required strings, and the
+ * ids of evidence claims recorded from it.
+ * @param fields - finding field names, in schema order.
+ * @returns the `findings` and `recordedClaimIds` properties for `defineTool` output.
+ */
+function findingOutputProperties<const K extends string>(fields: readonly K[]) {
+  const properties = Object.fromEntries(fields.map(field => [field, { type: 'string', required: true }])) as {
+    readonly [P in K]: { readonly type: 'string'; readonly required: true }
+  }
+  return {
+    findings: {
+      type: 'array' as const,
+      required: true as const,
+      items: { type: 'object' as const, additionalProperties: false as const, properties },
+    },
+    recordedClaimIds: { type: 'array' as const, items: { type: 'string' as const }, required: true as const },
+  }
+}
+
 async function maybeRecordEvidence(
   ctx: Context,
   service: SystemsPackService,
@@ -76,25 +96,7 @@ export function createIacPlanReviewTool(ctx: Context, service: SystemsPackServic
           low: { type: 'integer', required: true },
           truncated: { type: 'boolean', required: true },
           findingCount: { type: 'integer', required: true },
-          findings: {
-            type: 'array',
-            required: true,
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                id: { type: 'string', required: true },
-                rule: { type: 'string', required: true },
-                severity: { type: 'string', required: true },
-                address: { type: 'string', required: true },
-                resourceType: { type: 'string', required: true },
-                summary: { type: 'string', required: true },
-                detail: { type: 'string', required: true },
-                remediation: { type: 'string', required: true },
-              },
-            },
-          },
-          recordedClaimIds: { type: 'array', items: { type: 'string' }, required: true },
+          ...findingOutputProperties(['id', 'rule', 'severity', 'address', 'resourceType', 'summary', 'detail', 'remediation']),
         },
       },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -205,26 +207,7 @@ export function createTraceAnalyzeTool(ctx: Context, service: SystemsPackService
             },
           },
           truncated: { type: 'boolean', required: true },
-          findings: {
-            type: 'array',
-            required: true,
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                id: { type: 'string', required: true },
-                rule: { type: 'string', required: true },
-                severity: { type: 'string', required: true },
-                traceId: { type: 'string', required: true },
-                spanId: { type: 'string', required: true },
-                service: { type: 'string', required: true },
-                operation: { type: 'string', required: true },
-                summary: { type: 'string', required: true },
-                detail: { type: 'string', required: true },
-              },
-            },
-          },
-          recordedClaimIds: { type: 'array', items: { type: 'string' }, required: true },
+          ...findingOutputProperties(['id', 'rule', 'severity', 'traceId', 'spanId', 'service', 'operation', 'summary', 'detail']),
         },
       },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],

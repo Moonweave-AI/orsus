@@ -190,7 +190,7 @@ export function FirstUseSheet({
           <div className={css.introHeadingRow}>
             <h2 className={css.introTitle}>{t('intro.title')}</h2>
             <button type="button" className={css.iconButton} aria-label={t('bar.closeFinished')} onClick={onNotNow}>
-              <X size={15} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
           <p className={css.introSubtitle}>{t('intro.subtitle', { agent: agentName })}</p>
@@ -204,7 +204,7 @@ export function FirstUseSheet({
             data-variant="ghost"
             onClick={onRefreshPermissions}
           >
-            <RefreshCw size={12} strokeWidth={1.75} aria-hidden="true" />
+            <RefreshCw size={12} aria-hidden="true" />
             <span>{t('intro.action.recheck')}</span>
           </button>
         </div>
@@ -223,7 +223,7 @@ export function FirstUseSheet({
                 </div>
                 {satisfied ? (
                   <span className={css.permStatus} data-ok="true">
-                    <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <Check size={14} aria-hidden="true" />
                     <span>{t(STATUS_KEYS[entry.status])}</span>
                   </span>
                 ) : (
@@ -242,7 +242,7 @@ export function FirstUseSheet({
                         }
                       }}
                     >
-                      {!usesNativePrompt && <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />}
+                      {!usesNativePrompt && <ExternalLink size={12} aria-hidden="true" />}
                       <span>{usesNativePrompt ? t('intro.action.allow') : t('intro.action.openSettings')}</span>
                     </button>
                   </div>
@@ -288,19 +288,19 @@ export function FirstUseSheet({
 
         <ul className={css.tipsList}>
           <li className={css.tipItem}>
-            <Mic size={15} strokeWidth={1.6} className={css.tipIcon} aria-hidden="true" />
+            <Mic size={16} className={css.tipIcon} aria-hidden="true" />
             <span>{t('intro.tip.voice')}</span>
           </li>
           <li className={css.tipItem}>
-            <MousePointer2 size={15} strokeWidth={1.6} className={css.tipIcon} aria-hidden="true" />
+            <MousePointer2 size={16} className={css.tipIcon} aria-hidden="true" />
             <span>{t('intro.tip.takeover')}</span>
           </li>
           <li className={css.tipItem}>
-            <ShieldCheck size={15} strokeWidth={1.6} className={css.tipIcon} aria-hidden="true" />
+            <ShieldCheck size={16} className={css.tipIcon} aria-hidden="true" />
             <span>{t('intro.tip.review')}</span>
           </li>
           <li className={css.tipItem}>
-            <Keyboard size={15} strokeWidth={1.6} className={css.tipIcon} aria-hidden="true" />
+            <Keyboard size={16} className={css.tipIcon} aria-hidden="true" />
             <span>{t('intro.tip.keys')}</span>
           </li>
         </ul>

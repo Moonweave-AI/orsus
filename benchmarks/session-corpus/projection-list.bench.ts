@@ -28,7 +28,7 @@ function median(values: readonly number[]): number {
 }
 
 async function run(workload: ProjectionListReport['workload']): Promise<ProjectionListReport> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-projection-list-bench-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-projection-list-bench-'))
   try {
     const outcome = await runBuiltBenchmarkWorker<ProjectionListReport>({
       worker: WORKER, args: [root, workload], timeoutMs: WORKER_TIMEOUT_MS, exposeGc: true,

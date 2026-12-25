@@ -3,7 +3,7 @@ import type {} from '@moonweaveai/orsus-client-product-analytics/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type { ReactNode } from 'react'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import { CUSTOMIZE_PANEL_ID, resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@moonweaveai/orsus-client-locale/client'
@@ -68,7 +68,7 @@ import { arrangeNavigation } from './navigation.ts'
 import { en, zh, type SidebarKey } from './locales.ts'
 
 export type {
-  SidebarBrandMarkOwnerProps, SidebarBrandNameOwnerProps, SidebarFooterActionOwnerProps,
+  SidebarBrandMarkOwnerProps, SidebarBrandNameOwnerProps, SidebarFooterActionOwnerProps, SidebarOnboardingOwnerProps,
   SidebarPanelIconOwnerProps, SidebarPanelMetadata, SidebarPlacesInjected,
   SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
 } from './contract/slots.ts'
@@ -142,6 +142,10 @@ const NS = 'sidebar'
 
 interface WorkspaceNavigation {
   startSession(workspaceId?: Parameters<SidebarRootInjected['startSession']>[0]): void
+  readonly newSessionTarget: SidebarRootInjected['hooks']['sessionTarget']
+  readonly searchEntry: SidebarRootInjected['hooks']['searchEntry']
+  readonly searchRequested: SidebarRootInjected['hooks']['searchRequested']
+  openSearch(): void
 }
 
 /** Services required by the sidebar plugin. */
@@ -192,7 +196,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
 
   const selectPanel: SidebarRootInjected['selectPanel'] = (id) => {
-    if (id === 'customize') ctx.get('productAnalytics')?.track('sidebar_menu_click', { menu_name: 'plugin' })
+    if (id === CUSTOMIZE_PANEL_ID) ctx.get('productAnalytics')?.track('sidebar_menu_click', { menu_name: 'plugin' })
     // Panels without a breadcrumb source still record a history trail; a destination
     // chosen here starts that history over.
     if (ctx.layout.panelInfo.getSnapshot().activePanelId !== id) ctx.get('navigationTrail')?.clear()
@@ -207,12 +211,14 @@ export function apply(ctx: ClientContext): void {
   const injectProps = (): SidebarRootInjected => ({
     startSession: (workspaceId) => { workspaceNavigation.startSession(workspaceId) },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
+    openSearch: () => { workspaceNavigation.openSearch() },
     selectPanel,
     attachIconRenderer: (render) => {
       icons = render
       return () => { if (icons === render) icons = undefined }
     },
-    hooks: { panels, shortcuts: ctx.shortcuts.catalog, navIds },
+    hooks: { panels, shortcuts: ctx.shortcuts.catalog, navIds, sessionTarget: workspaceNavigation.newSessionTarget,
+      searchEntry: workspaceNavigation.searchEntry, searchRequested: workspaceNavigation.searchRequested },
   })
   const remote = ctx.get('remote')
   const memberPlaces: PlacesPort | undefined = remote === undefined ? undefined : {
@@ -256,24 +262,23 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: 'favorites', order: 5, locale: NS, inject: placesProps,
   }, FavoritesSection))
-  const desktopBridge = readDesktopUpdateBridge()
-  const hostUpdateStatusEnabled = hasHostUpdateStatusCapability()
-  const updateSource = new ShellUpdateSource({
-    ...(desktopBridge === undefined ? {} : { bridge: desktopBridge }),
-    ...(remote === undefined || !hostUpdateStatusEnabled ? {} : {
+  // Desktop updates belong to the account-row control and its collapsed-sidebar badge; this pill reports Host releases.
+  if (readDesktopUpdateBridge() === undefined) {
+    const hostUpdateStatusEnabled = hasHostUpdateStatusCapability()
+    const updateSource = new ShellUpdateSource(remote === undefined || !hostUpdateStatusEnabled ? {} : {
       hostStatusEndpoint: '/api/updates/status',
       hostCheckEndpoint: '/api/updates/check',
-    }),
-  })
-  ctx.effect(() => () => { updateSource.dispose() }, 'ui-sidebar: shell updates')
-  const updateProps = (): SidebarUpdateInjected => ({
-    triggerUpdate: () => { updateSource.triggerUpdate() },
-    checkForUpdates: () => { updateSource.checkForUpdates() },
-    hooks: { shellUpdate: updateSource.store },
-  })
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action', id: 'shell-update', order: 0, locale: NS, inject: updateProps,
-  }, SidebarUpdatePill))
+    })
+    ctx.effect(() => () => { updateSource.dispose() }, 'ui-sidebar: shell updates')
+    const updateProps = (): SidebarUpdateInjected => ({
+      triggerUpdate: () => { updateSource.triggerUpdate() },
+      checkForUpdates: () => { updateSource.checkForUpdates() },
+      hooks: { shellUpdate: updateSource.store },
+    })
+    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+      name: 'sidebar.footer.action', id: 'shell-update', order: 0, locale: NS, inject: updateProps,
+    }, SidebarUpdatePill))
+  }
   const desktopScreen = readDesktopScreenCarrier()
   const readScreenService = (scope: ClientContext): ScreenSessionEntryService | undefined => {
     const candidate = (scope as { get(name: string): unknown }).get('screenSessionEntry')
@@ -340,6 +345,7 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('shell.leading', () => ctx.slots.register({
     name: 'shell.leading',
     locale: NS,
+    children: { 'shell.leading.badge': { kind: 'single', scope: 'root' } },
     inject: injectProps,
   }, HeaderLeadingControls))
   syncPanels()

@@ -8,35 +8,16 @@ import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
 import type { AllowanceEntity } from '@moonweaveai/orsus-experimental-client-ui-people/client'
 import type { AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity } from '@moonweaveai/orsus-experimental-client-ui-work/client'
 import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import {
+  EXTENSION_CATEGORIES, EXTENSION_DOMAIN_CATEGORIES,
+  type ExtensionCategory, type ExtensionDomainCategory, type PluginCategory, type PluginGroup,
+} from '@moonweaveai/orsus-experimental-workspace-people/extension-types'
 
 export type { AllowanceEntity, AutomationEntity, ProjectEntity, RunLogEntry, ScheduleEntity }
 export type { ConfigPageForm, PluginActivationOwnerProps, PluginConfigViewProps } from '@moonweaveai/orsus-client-ui-plugin-manager/client'
 
-/** Canonical semantic domain categories shared across Plugins, MCP Servers, and Skills. */
-export const EXTENSION_DOMAIN_CATEGORIES = [
-  'development',
-  'research',
-  'docs',
-  'browser-desktop',
-  'data-ops',
-  'communication',
-  'custom',
-] as const
-
-/** Domain categories including the `'all'` filter sentinel. */
-export const EXTENSION_CATEGORIES = ['all', ...EXTENSION_DOMAIN_CATEGORIES] as const
-
-/** Concrete semantic domain assigned to one plugin, MCP connector, or skill. */
-export type ExtensionDomainCategory = (typeof EXTENSION_DOMAIN_CATEGORIES)[number]
-
-/** Unified filter taxonomy across Plugins, MCP Servers, and Skills. */
-export type ExtensionCategory = (typeof EXTENSION_CATEGORIES)[number]
-
-/** Semantic display category of a capability, bundle, connector, or skill. */
-export type PluginCategory = ExtensionDomainCategory
-
-/** Logical catalog grouping of a plugin or connector row. */
-export type PluginGroup = 'bundle' | 'capability' | 'runtime' | 'connector'
+export { EXTENSION_CATEGORIES, EXTENSION_DOMAIN_CATEGORIES }
+export type { ExtensionCategory, ExtensionDomainCategory, PluginCategory, PluginGroup }
 
 /** Kind classification carried by remote marketplace entries. */
 export type MarketExtensionKind = 'plugin' | 'mcp' | 'skill'
@@ -256,6 +237,8 @@ export interface PluginEntity extends EntityBase {
   readonly cwd?: string
   readonly envKeys?: readonly string[]
   readonly headerKeys?: readonly string[]
+  /** MCP specification revision a connected server negotiated. */
+  readonly mcpRevision?: string
   readonly name: string
   readonly desc: string
   readonly titleLocalized?: LocalizedPair
@@ -273,7 +256,10 @@ export interface PluginEntity extends EntityBase {
   readonly pkg?: string
   readonly entryId?: string
   readonly readOnly?: boolean
+  /** Refusal code of a plugin that failed to load. */
   readonly error?: string
+  /** What the Host or the plugin reported with {@link error}. */
+  readonly errorDetail?: string
   readonly rows?: readonly PluginRowMeta[]
   readonly tools?: readonly PluginToolEntry[]
   readonly perms?: readonly string[]

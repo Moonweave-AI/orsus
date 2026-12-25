@@ -3,23 +3,10 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/profile
  */
 
-import { z } from 'zod'
 import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { dutySchema, type DutyRecord } from './schema.ts'
+import type { DutyRecord } from './schema.ts'
 import type { PeopleDomain } from './support.ts'
-
-/** Input fields every action that sets a profile accepts. An empty string or list clears the field. */
-export const profileInputShape = {
-  about: z.string().max(2000).optional(),
-  avatar: z.string().max(32).optional(),
-  title: z.string().max(80).optional(),
-  duties: z.array(dutySchema).max(50).optional(),
-  harnessId: z.string().max(48).optional(),
-}
-
-/** Same as {@link profileInputShape} plus the email, which only a member profile edits. */
-export const memberProfileInputShape = { ...profileInputShape, email: z.email().or(z.literal('')).optional() }
 
 /** Profile fields an action sets; an absent field is unchanged and an empty one is cleared. */
 export interface ProfilePatch {

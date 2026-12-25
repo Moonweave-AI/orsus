@@ -68,7 +68,8 @@
     "@moonweaveai/orsus-client-ui-workspace": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
-    "react": "^18.2.0"
+    "react": "^18.2.0",
+    "@moonweaveai/orsus-settings": "workspace:*"
   },
   "files": [
     "locale/*.json",
@@ -76,5 +77,7 @@
     "lib/client.js",
     "lib/types/**/*.d.ts"
   ],
-  "dependencies": {}
+  "dependencies": {
+    "@moonweaveai/schemastery": "workspace:~"
+  }
 }

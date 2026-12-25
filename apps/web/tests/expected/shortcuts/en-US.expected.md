@@ -13,11 +13,14 @@
         - button "Edit shortcut for New Session"
         - text: New Session Ctrl + Alt + N
       - listitem:
-        - button "Edit shortcut for Toggle left sidebar"
-        - text: Toggle left sidebar Ctrl + Alt + B
+        - button "Edit shortcut for Toggle sidebar"
+        - text: Toggle sidebar Ctrl + \
       - listitem:
-        - button "Edit shortcut for Search work sessions"
-        - text: Search work sessions Ctrl + Alt + K
+        - button "Edit shortcut for Find sessions"
+        - text: Find sessions Ctrl + K
+      - listitem:
+        - button "Edit shortcut for Toggle assistant"
+        - text: Toggle assistant Ctrl + J
       - listitem:
         - button "Edit shortcut for Add workspace"
         - text: Add workspace Ctrl + Alt + O
@@ -44,35 +47,67 @@
         - text: "New terminal Ctrl + `"
       - listitem:
         - button "Edit shortcut for Split"
-        - text: Split Ctrl + \
+        - text: Split Ctrl + Shift + \
       - listitem:
-        - button "Edit shortcut for Toggle panel fullscreen"
-        - text: Toggle panel fullscreen Ctrl + Alt + Enter
+        - button "Edit shortcut for Expand or restore sidebar"
+        - text: Expand or restore sidebar Ctrl + Alt + Enter
       - listitem:
         - button "Edit shortcut for Refresh current page"
         - text: Refresh current page Ctrl + Alt + R
       - listitem:
         - button "Edit shortcut for Close current page or window"
         - text: Close current page or window Ctrl + Alt + W
+      - listitem:
+        - button "Edit shortcut for Open Artifacts"
+        - text: Open Artifacts Ctrl + Alt + 6
+      - listitem:
+        - button "Edit shortcut for Open Browser"
+        - text: Open Browser Ctrl + Alt + 2
+      - listitem:
+        - button "Edit shortcut for Open Files"
+        - text: Open Files Ctrl + Alt + 3
+      - listitem:
+        - button "Edit shortcut for Open Side chat"
+        - text: Open Side chat Ctrl + Alt + 5
+      - listitem:
+        - button "Edit shortcut for Open Terminal"
+        - text: Open Terminal Ctrl + Alt + 4
+      - listitem:
+        - button "Edit shortcut for Open Artifacts in split"
+        - text: Open Artifacts in split Ctrl + Alt + Shift + 6
+      - listitem:
+        - button "Edit shortcut for Open Browser in split"
+        - text: Open Browser in split Ctrl + Alt + Shift + 2
+      - listitem:
+        - button "Edit shortcut for Open Files in split"
+        - text: Open Files in split Ctrl + Alt + Shift + 3
+      - listitem:
+        - button "Edit shortcut for Open Side chat in split"
+        - text: Open Side chat in split Ctrl + Alt + Shift + 5
+      - listitem:
+        - button "Edit shortcut for Open Terminal in split"
+        - text: Open Terminal in split Ctrl + Alt + Shift + 4
+      - listitem: Open settings G ,
+      - listitem: Customize G U
   - region "Message input":
-    - heading "Message input" [level=3]
+    - heading "Message input" [level=2]
     - list:
+      - listitem: New line Shift + Enter
+      - listitem: Send Enter
+      - listitem: Stop Esc Esc
       - listitem: Use the complementary Queue / Steer action Ctrl + Enter
       - listitem: Open reference menu @
-      - listitem: New line Shift + Enter
-      - listitem: Send message Enter
       - listitem: Open command menu /
-      - listitem: Stop generating Esc Esc
   - region "Menus and dialogs":
-    - heading "Menus and dialogs" [level=3]
+    - heading "Menus and dialogs" [level=2]
     - list:
       - listitem: Close menu or top dialog Esc
       - listitem: Move menu selection ↑ ↓
       - listitem: Select menu item Enter
   - region "Approval area":
-    - heading "Approval area" [level=3]
+    - heading "Approval area" [level=2]
     - list:
-      - listitem: Allow once Enter
-      - listitem: Reject Esc
+      - listitem: Allow once Ctrl + Enter
+      - listitem: Reject D
   - contentinfo:
     - button "Restore all defaults" [disabled]

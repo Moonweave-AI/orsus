@@ -1,5 +1,5 @@
 .create [data-dialog-part='body'] {
-  gap: var(--dsw-space-4, 16px);
+  gap: 8px;
   padding-top: 8px;
   padding-bottom: 20px;
 }
@@ -19,7 +19,7 @@
   flex: 1;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .create [data-dialog-part='footer'] {
@@ -33,16 +33,16 @@
   border: 0;
   outline: 0;
   background: none;
-  color: var(--dsw-text-1, var(--dsw-alias-label-primary));
+  color: var(--dsw-text-1);
   font: inherit;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 500;
-  letter-spacing: -0.012em;
+  font-size: var(--dsw-font-size-20);
+  line-height: var(--dsw-leading-20);
+  font-weight: 600;
+  letter-spacing: var(--dsw-track-title);
 }
 
 .titleInput::placeholder {
-  color: var(--dsw-text-3, var(--dsw-alias-label-tertiary));
+  color: var(--dsw-text-disabled);
   opacity: 1;
   font-weight: 500;
 }
@@ -53,15 +53,14 @@
 
 .error {
   margin: 0;
-  font-size: var(--dsw-font-size-13, 13px);
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
   color: var(--dsw-danger-fg);
 }
 
 .pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin-top: 8px;
 }
 
@@ -69,7 +68,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   color: var(--dsw-alias-label-tertiary);
   cursor: default;
 }
@@ -79,6 +78,7 @@
 }
 
 .settings [data-dialog-part='header'] {
+  gap: 16px;
   align-items: center;
   padding-bottom: 8px;
 }
@@ -104,15 +104,15 @@
   margin-left: -8px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-6);
   outline: 0;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-16);
   font-weight: 600;
-  letter-spacing: -0.008em;
+  letter-spacing: var(--dsw-track-section);
 }
 
 .nameInput:hover,
@@ -121,14 +121,14 @@
 }
 
 .nameInput:focus {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent);
+  box-shadow: inset 0 0 0 1px var(--dsw-border-strong);
 }
 
 .description {
   margin: 0;
-  font-size: var(--dsw-font-size-13, 13px);
-  line-height: 20px;
-  color: var(--dsw-text-3, var(--dsw-alias-label-tertiary));
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-3);
 }
 
 .rows {

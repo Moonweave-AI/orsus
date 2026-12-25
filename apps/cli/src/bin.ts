@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Command-line entry for dsh.
+ * Command-line entry for orsus.
  * @module @moonweaveai/orsus/bin
  */
 
 /* v8 ignore file -- built-bin acceptance exercises this self-executing dispatch. */
 
-import { getDshRuntimeVersion, StartupError } from '@moonweaveai/orsus-app-boot'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
-import { parseDshArgs } from './args.ts'
+import { DotenvBootstrapError, getOrsusRuntimeVersion, StartupError } from '@moonweaveai/orsus-app-boot'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
+import { parseOrsusArgs } from './args.ts'
 import { reportStartupFailure } from './startup-diagnostics.ts'
 import type { RunProfileOptions } from './profile-boot.ts'
 
@@ -19,14 +19,14 @@ export type RunCliOptions = Pick<RunProfileOptions, 'packageManager'> & {
 }
 
 /**
- * Run the public dsh command-line interface.
+ * Run the public orsus command-line interface.
  * @param options - Package runtime and Desktop profile access supplied by the installation.
  * @returns a promise that settles when the selected command mode finishes.
  */
 export async function runCli(options: RunCliOptions = {}): Promise<void> {
-  const version = getDshRuntimeVersion()
+  const version = getOrsusRuntimeVersion()
   const { manageDesktopProfile, ...profileOptions } = options
-  const invocation = parseDshArgs(process.argv.slice(2), version, manageDesktopProfile)
+  const invocation = parseOrsusArgs(process.argv.slice(2), version, manageDesktopProfile)
 
   switch (invocation.mode) {
     case 'profile': {
@@ -41,8 +41,13 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
           ...profileOptions,
         })
       } catch (error) {
+        // A refused `.env` name is the person's to fix; a stack trace would hide the message that says how.
+        if (error instanceof DotenvBootstrapError) {
+          process.stderr.write(`${error.message}\n`)
+          process.exit(1)
+        }
         if (!(error instanceof StartupError)) throw error
-        await reportStartupFailure(error, { home: resolveDshHome(), version, profile: invocation.profile })
+        await reportStartupFailure(error, { home: resolveOrsusHome(), version, profile: invocation.profile })
         process.exit(1)
       }
       break

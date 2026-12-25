@@ -9,7 +9,7 @@ import {
 import type { ChatNodeViewProps } from '../contract/slots.ts'
 import { formatMessageClock } from './message-chrome.ts'
 import { NoticeBody } from './ContextBody.tsx'
-import { turnTriggerDetails, type TurnTriggerIcon } from './turn-trigger.ts'
+import { reminderText, turnTriggerDetails, type TurnTriggerIcon } from './turn-trigger.ts'
 import css from './TurnTriggerNodeView.module.css'
 
 const TRIGGER_ICONS: Record<TurnTriggerIcon, ComponentType<IconProps>> = {
@@ -30,6 +30,7 @@ export function TurnTriggerNodeView({ node, t }: Pick<ChatNodeViewProps<'turn-tr
   const [open, setOpen] = useState(false)
   const bodyId = useId()
   const details = turnTriggerDetails(node.data)
+  const reminder = reminderText(node.data)
   const TriggerIcon = TRIGGER_ICONS[details.icon]
   const date = new Date(node.data.time)
   const time = formatMessageClock(node.data.time, t)
@@ -38,12 +39,15 @@ export function TurnTriggerNodeView({ node, t }: Pick<ChatNodeViewProps<'turn-tr
       <button className={css.header} type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => { setOpen(!open) }}>
         <span className={css.icon} aria-hidden><TriggerIcon size={14} /></span>
         <span className={css.title}>{t(details.title)}</span>
+        {reminder !== null && <span className={css.preview}>{reminder}</span>}
         <time className={css.time} dateTime={date.toISOString()}>{time}</time>
         <IconChevronDownOutlineRegular size={12} className={open ? css.openChevron : css.chevron} />
       </button>
       {open && <div id={bodyId} className={css.body}>
         <p className={css.explanation}>{t('message.trigger.explanation')}</p>
-        <div className={css.content}><NoticeBody content={node.data.content} source={node.data.source} t={t} /></div>
+        <div className={css.content}>
+          {reminder ?? <NoticeBody content={node.data.content} source={node.data.source} t={t} />}
+        </div>
       </div>}
     </section>
   )

@@ -6,8 +6,8 @@
   en: abf71058974a6f37
   zh: 45c76c1d645a0e67
 /moonweaveai-orsus-sandbox-policy:
-  en: e7780289b9f2303c
-  zh: 9864ab5db37190be
+  en: f33c6f1d50d6eb99
+  zh: d261e3f182a1bd8b
 /moonweaveai-orsus-sandbox-policy/summary:
   en: 62e1a0a017d6bc07
   zh: 1d9f86eb54f51b8e
@@ -21,14 +21,17 @@
   en: 6704447e52ec295b
   zh: 9ed812d9e29d5533
 /moonweaveai-orsus-sandbox-policy/use-this-package/minimal-configuration:
-  en: d7fdf7d869d477cd
-  zh: a4d987b419b8eb61
+  en: 0fd693701f06c0f9
+  zh: bf1976066c320faf
 /moonweaveai-orsus-sandbox-policy/use-this-package/switching-a-session-s-mode:
   en: 957d72691e470e5c
   zh: c22a3a750af0e4a3
+/moonweaveai-orsus-sandbox-policy/use-this-package/adding-a-folder-outside-the-workspace:
+  en: d15c00232d9a2b34
+  zh: 3c45276830940f14
 /moonweaveai-orsus-sandbox-policy/use-this-package/failures-and-recovery:
-  en: 9cef5f64a050f468
-  zh: 5dc42c148b2c902d
+  en: eef2c446a65da2f8
+  zh: ef35a90f57253b9e
 /moonweaveai-orsus-sandbox-policy/understand-the-implementation:
   en: 2d560aa6681fcfb8
   zh: e1c6361a6fa40c63
@@ -39,14 +42,14 @@
   en: d13dabff02f2acfd
   zh: f593888b4ffddf36
 /moonweaveai-orsus-sandbox-policy/understand-the-implementation/model-visible-text:
-  en: 4f86fe5dabbc7f48
-  zh: 7e5f97a1b21be041
+  en: 81bafe8470421887
+  zh: d734bb67c2cf5141
 /moonweaveai-orsus-sandbox-policy/understand-the-implementation/source-map:
   en: cc7dd675c9915f7d
   zh: d719c4f9de39873a
 /moonweaveai-orsus-sandbox-policy/further-exploration:
-  en: 7b110e18967f2754
-  zh: 823c261edeae750a
+  en: 8db94eb4556c4ab5
+  zh: 65a24957f491279c
 /moonweaveai-orsus-sandbox-policy/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -54,8 +57,8 @@
   en: 593b59dbbb02bc8c
   zh: 38fa746346e9bc06
 /moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees:
-  en: 7d3a3cf68b264803
-  zh: bdee2852bb175ee6
+  en: 2a7bea60f7674d60
+  zh: 1f682221be0bc981
 /moonweaveai-orsus-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/read-only:
   en: 36f15579c9444eb9
   zh: 289f3c4ce040bfe9

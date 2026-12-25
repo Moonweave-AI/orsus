@@ -1,4 +1,4 @@
-# The snapshot harness supplies scenario-local .dsh and .agents roots.
+# The snapshot harness supplies scenario-local .orsus and .agents roots.
 - id: agent-default-model
   name: '@moonweaveai/orsus-agent-default-model'
   config:
@@ -8,7 +8,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: none
 
 - id: agent-instructions
@@ -16,7 +16,7 @@
   config:
     maxBytes: 65536
     projectRootMarkers:
-      - .dsh-project
+      - .orsus-project
 
 - id: system-prompt
   name: '@moonweaveai/orsus-system-prompt'

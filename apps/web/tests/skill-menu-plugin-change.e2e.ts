@@ -1,4 +1,4 @@
-// Web e2e scenario: switching a plugin on the Plugins page updates the `/`
+// Web e2e scenario: switching a plugin on the Customize page updates the `/`
 // menu of a Session that is already open. One chromium page holds a blank
 // Session while a second page switches the official badge skill bundle; a
 // global skill seeded in the harness home stays listed throughout. No model
@@ -8,12 +8,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
+import { ensurePersonalSpace, openCustomize, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot, writeComposerDraft } from './support.ts'
 
 const BUNDLE_DIR = fileURLToPath(new URL('../../../packages/experimental/badge-skill-bundle', import.meta.url))
-const BUNDLE = '@moonweaveai/orsus-experimental-badge-skill-bundle'
-const GLOBAL_SKILL = 'dsh-global-skill'
+const GLOBAL_SKILL = 'orsus-global-skill'
 
 describe('web e2e: the slash menu follows plugin switches', () => {
   let scaffold: WebScaffold
@@ -24,9 +24,10 @@ describe('web e2e: the slash menu follows plugin switches', () => {
   let tripwire: ReturnType<typeof watchConsole>
 
   beforeAll(async () => {
-    scaffold = await launchWebScaffold({ profile: { packages: [{ dir: BUNDLE_DIR }] } })
+    scaffold = await launchWebScaffold({ ...ORGANIZATION_PROFILE, profile: { packages: [{ dir: BUNDLE_DIR }] } })
+    await ensurePersonalSpace(scaffold)
     // The scaffold pins the skill-filesystem harness home inside its temporary world.
-    const directory = join(scaffold.workspaceCwd, '.dsh-home', 'skills', GLOBAL_SKILL)
+    const directory = join(scaffold.workspaceCwd, '.orsus-home', 'skills', GLOBAL_SKILL)
     await mkdir(directory, { recursive: true })
     await writeFile(join(directory, 'SKILL.md'), [
       '---',
@@ -45,10 +46,7 @@ describe('web e2e: the slash menu follows plugin switches', () => {
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
     await plugins.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await plugins.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-    const panel = plugins.locator('[data-plugin-panel]')
-    await panel.getByRole('button', { name: 'More', exact: true }).click()
-    toggle = panel.locator(`[data-plugin-package="${BUNDLE}"]`).getByRole('switch')
+    toggle = (await openCustomize(plugins)).getByRole('switch', { name: 'Enable Orsus badge skill', exact: true })
     await toggle.waitFor({ timeout: 10_000 })
   }, 120_000)
 
@@ -62,7 +60,7 @@ describe('web e2e: the slash menu follows plugin switches', () => {
    * @returns whether the menu lists `orsus-badge` beside the global skill.
    */
   async function badgeListed(): Promise<boolean> {
-    await writeComposerDraft(page, page.locator('[data-composer-input]').first(), '/dsh-')
+    await writeComposerDraft(page, page.locator('[data-composer-input]').first(), '/orsus-')
     const menu = page.getByRole('listbox', { name: 'Trigger suggestions' })
     // The skill source answers with one list, so the global entry marks a settled skill group.
     await menu.getByRole('option', { name: new RegExp(`^${GLOBAL_SKILL} `) }).waitFor({ timeout: 10_000 })

@@ -38,14 +38,12 @@ export function registerMcpTaskInput(
   bindings: ResidentBindingService,
   options: SessionMirrorOptions,
 ): void {
-  const { owner, recipients } = sessionRecipients(ctx, residents, bindings, options)
+  const { addressees } = sessionRecipients(ctx, residents, bindings, options)
   ctx.effect(function* () {
     yield ctx.on('mcp/task-input', async (request, next) => {
-      const session = request.agent?.session
-      if (session === undefined) return next()
-      const resident = owner(session)
-      const to = recipients(resident)
-      if (to.length === 0) return next()
+      const asking = addressees(request.agent?.session)
+      if (asking === undefined) return next()
+      const { resident, to } = asking
       const body = request.questions.map(entry => entry.question).join('\n')
       let itemId: InboxItemId
       try {

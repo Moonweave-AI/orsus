@@ -30,7 +30,7 @@ export type FakeTimerCallback = ClockCallback
 
 /**
  * Machine-readable failure classes of {@link FakeClockError}. A timer delay
- * above the maximum throws `ClockError` from `dsh-util-time` instead.
+ * above the maximum throws `ClockError` from `orsus-util-time` instead.
  */
 export type FakeClockErrorCode = 'invalid-duration' | 'invalid-time' | 'reentrant' | 'idle-limit'
 
@@ -87,7 +87,7 @@ export interface FakeClock extends Clock {
    * @param callback - runs once when time reaches the due instant.
    * @param delayMs - milliseconds after `now()`, at most {@link MAX_FAKE_TIMER_DELAY_MS}.
    * @returns the handle for {@link clearTimeout}.
-   * @throws `ClockError` from `dsh-util-time` with `invalid-duration` when the delay exceeds the maximum.
+   * @throws `ClockError` from `orsus-util-time` with `invalid-duration` when the delay exceeds the maximum.
    */
   setTimeout(callback: FakeTimerCallback, delayMs: number): FakeTimerHandle
   /**
@@ -101,7 +101,7 @@ export interface FakeClock extends Clock {
    * @param callback - runs every `delayMs` of fake time.
    * @param delayMs - period; below 1 ms or not a number counts as 1 ms; at most {@link MAX_FAKE_TIMER_DELAY_MS}.
    * @returns the handle for {@link clearInterval}.
-   * @throws `ClockError` from `dsh-util-time` with `invalid-duration` when the period exceeds the maximum.
+   * @throws `ClockError` from `orsus-util-time` with `invalid-duration` when the period exceeds the maximum.
    */
   setInterval(callback: FakeTimerCallback, delayMs: number): FakeTimerHandle
   /**

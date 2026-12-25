@@ -1,35 +1,32 @@
 - main:
-  - navigation "Breadcrumb":
-    - list:
-      - listitem
-      - listitem: Work sessions
   - navigation "Session hierarchy":
-    - button "Use the bash tool to"
-  - text: {{workspace}}
+    - button "Rename session": Use the bash tool to
+  - text: Idle Minimal mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "0% of context used": 0%
-  - button "Session actions for Use the bash tool to"
   - text: "Use the bash tool to run exactly: printf 'MINIMAL_BASH_CARD_OK\\n'. Then reply exactly MINIMAL_PRESET_REQUEST_OK and stop. {{clock}}"
   - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
   - status: Completed
-  - button "Used 1 tool · 1 s" [expanded]
-  - button "Ran commands 1 call {{duration}}" [expanded]
+  - button "Used 1 tool · {{duration}}" [expanded]
+  - button "Used 1 tool {{duration}}" [expanded]
   - button "Bash printf 'MINIMAL_BASH_CARD_OK\\n' {{duration}}" [expanded]
   - text: "IN { \"command\": \"printf 'MINIMAL_BASH_CARD_OK\\\\n'\" } OUT MINIMAL_BASH_CARD_OK [Command finished with exit code 0]"
   - button "Inspect"
   - paragraph: MINIMAL_PRESET_REQUEST_OK
   - button "Copy"
+  - button "Branch into a new conversation"
   - button "Good response"
   - button "Bad response"
-  - button "Branch into a new conversation"
   - text: {{clock}}
-  - textbox "Message or run a task, / commands, @ files or sessions"
   - button "Attach files or run commands"
-  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-  - 'button "Access mode, current: Approve for me (Session override)"': Approve for me
+  - textbox "Message the agent…"
   - button "Turn on plan mode": Plan
-  - button "Send message" [disabled]
-  - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
   - button "28 tok · Cache hit 0%": 28 tokCache hit 0%
+  - button "0% of context used": 0%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

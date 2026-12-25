@@ -1,5 +1,5 @@
-/** File kind: disk reconciliation, every file action, the DSH trash, bindings, tabs, notices, and undo. */
-import { mkdir, readFile, readdir, stat, symlink, writeFile as writeDisk, rm } from 'node:fs/promises'
+/** File kind: disk reconciliation, every file action, the Orsus trash, bindings, tabs, notices, and undo. */
+import { mkdir, readFile, readdir, rename, stat, symlink, writeFile as writeDisk, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
@@ -68,6 +68,29 @@ describe('disk reconciliation', () => {
 })
 
 describe('create, rename, move, write', () => {
+  it('writes a new file with upsert, and refuses upsert over a link or folder that is on disk but not listed', async () => {
+    const { domain, owner, human, directory } = await fixture()
+    ok(await domain.act('createFile', { name: 'fresh.md', body: 'new', upsert: true }, human(owner)))
+    expect(await readFile(join(directory, 'fresh.md'), 'utf8')).toBe('new')
+    await symlink(join(directory, 'fresh.md'), join(directory, 'link.md'))
+    await mkdir(join(directory, 'made-outside'))
+    expect(await domain.act('createFile', { name: 'link.md', body: 'x', upsert: true }, human(owner)))
+      .toMatchObject({ status: 'invalid', reason: { key: 'file.bad-name' } })
+    expect(await domain.act('createFile', { name: 'made-outside', body: 'x', upsert: true }, human(owner)))
+      .toMatchObject({ status: 'invalid', reason: { key: 'file.is-folder' } })
+    expect(await readFile(join(directory, 'fresh.md'), 'utf8')).toBe('new')
+  })
+
+  it('takes back a creation without comparing content when the caller states no expected content', async () => {
+    const host = await fixture()
+    const { domain, owner, human, directory } = host
+    const made = ok<{ id: string }>(await domain.act('createFile', { name: 'a.txt', body: 'one' }, human(owner)))
+    await writeDisk(join(directory, 'a.txt'), 'changed outside')
+    ok(await domain.act('uncreateFile', { id: made.value.id }, human(owner)))
+    expect(await exists(join(directory, 'a.txt'))).toBe(false)
+    expect(files(host)).toMatchObject([{ name: 'a.txt', trashed: true }])
+  })
+
   it('creates files and folders with the name rules, and undoes a create', async () => {
     const host = await fixture()
     const { domain, owner, human, directory, agent } = host
@@ -77,7 +100,7 @@ describe('create, rename, move, write', () => {
     expect(domain.get('file', EntityId(made.value.id), human(owner))).toMatchObject({ name: 'a.md', kind: 'md', parent: dir.value.id, size: 2, body: 'hi' })
     expect(domain.query('tab', {}, human(owner)).items).toMatchObject([{ fileId: made.value.id, title: 'a.md', owner }])
     expect(await domain.act('createFile', { name: 'A.MD', parent: dir.value.id }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'file.exists' } })
-    for (const name of ['', 'a/b', '..', '.git', '.dsh-trash', 'x*y']) {
+    for (const name of ['', 'a/b', '..', '.git', '.orsus-trash', 'x*y']) {
       expect(await domain.act('createFile', { name }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'file.bad-name' } })
     }
     expect(await domain.act('createFile', { name: 'x.txt', parent: made.value.id }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'file.not-a-folder' } })
@@ -171,7 +194,7 @@ describe('trash, bindings, and notices', () => {
     expect(blocked).toMatchObject({ ok: false, status: 'in-use', bindings: [{ kind: 'tab', why: 'tab', label: 'a.txt' }, { kind: 'tab' }] })
     const deleted = ok(await domain.act('deleteFile', { id: dir }, human(owner), { force: true }))
     expect(await exists(join(directory, 'dir'))).toBe(false)
-    expect((await readdir(join(directory, '.dsh-trash'))).length).toBe(1)
+    expect((await readdir(join(directory, '.orsus-trash'))).length).toBe(1)
     expect(domain.get('file', EntityId(a), human(owner))).toMatchObject({ trashed: true, trashedWith: dir, trashedBy: owner })
     expect(domain.get('file', EntityId(a), human(owner))).not.toHaveProperty('body')
     expect(domain.query('tab', {}, human(owner)).items).toEqual([])
@@ -184,7 +207,7 @@ describe('trash, bindings, and notices', () => {
     ok(await domain.undo(deleted.undo!.id, human(owner)))
     expect(await readFile(join(directory, 'dir', 'a.txt'), 'utf8')).toBe('x')
     expect(domain.get('file', EntityId(a), human(owner))).not.toHaveProperty('trashed')
-    expect(await readdir(join(directory, '.dsh-trash'))).toEqual([])
+    expect(await readdir(join(directory, '.orsus-trash'))).toEqual([])
   })
 
   it('treats a delete by an agent with bindings as sensitive, and asks the owner', async () => {
@@ -226,7 +249,7 @@ describe('trash, bindings, and notices', () => {
     expect(await domain.act('restoreFile', { id: a }, human(owner))).toMatchObject({ status: 'invalid' })
     const b = ok<{ id: string }>(await domain.act('createFile', { name: 'b.txt' }, human(owner))).value.id
     ok(await domain.act('deleteFile', { id: b }, human(owner)))
-    await rm(join(directory, '.dsh-trash'), { recursive: true })
+    await rm(join(directory, '.orsus-trash'), { recursive: true })
     expect(await domain.act('restoreFile', { id: b }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'file.missing' } })
     const c = ok<{ id: string }>(await domain.act('createFile', { name: 'c.txt' }, human(owner))).value.id
     ok(await domain.act('deleteFile', { id: c }, human(owner)))
@@ -255,7 +278,23 @@ describe('trash, bindings, and notices', () => {
     expect(purged.undo).toBeUndefined()
     expect(purged.patches.map(patch => patch.op)).toEqual(['drop', 'drop'])
     expect(domain.get('file', EntityId(a), human(owner))).toBeUndefined()
+    expect(await readdir(join(directory, '.orsus-trash'))).toEqual([])
+  })
+
+  it('restores and purges what an earlier release moved to its own trash folder, and never lists that folder', async () => {
+    const host = await fixture()
+    const { domain, owner, human, directory } = host
+    const kept = ok<{ id: string }>(await domain.act('createFile', { name: 'kept.txt', body: 'x' }, human(owner))).value.id
+    const gone = ok<{ id: string }>(await domain.act('createFile', { name: 'gone.txt', body: 'y' }, human(owner))).value.id
+    const deleted = ok(await domain.act('deleteFile', { id: kept }, human(owner)))
+    ok(await domain.act('deleteFile', { id: gone }, human(owner)))
+    await rename(join(directory, '.orsus-trash'), join(directory, '.dsh-trash'))
+    expect(await domain.act('createFile', { name: '.dsh-trash', folder: true }, human(owner))).toMatchObject({ ok: false })
+    ok(await domain.undo(deleted.undo!.id, human(owner)))
+    expect(await readFile(join(directory, 'kept.txt'), 'utf8')).toBe('x')
+    ok(await domain.act('purgeFile', { id: gone }, human(owner)))
     expect(await readdir(join(directory, '.dsh-trash'))).toEqual([])
+    expect(domain.query('file', {}, human(owner)).items.map(item => 'name' in item && item.name)).toEqual(['kept.txt'])
   })
 })
 
@@ -335,8 +374,8 @@ describe('tabs and read access', () => {
     const domainPlugin = await import('@moonweaveai/orsus-experimental-workspace-domain')
     const knowledgePlugin = await import('../src/index.ts')
 
-    const bootDir = await mkdtemp(join(tmpdir(), 'dsh-boot-sync-'))
-    const attachDir = await mkdtemp(join(tmpdir(), 'dsh-attach-sync-'))
+    const bootDir = await mkdtemp(join(tmpdir(), 'orsus-boot-sync-'))
+    const attachDir = await mkdtemp(join(tmpdir(), 'orsus-attach-sync-'))
     const ctx = new Context()
     try {
       await writeDisk(join(bootDir, 'README.md'), '# Hello')
@@ -348,13 +387,13 @@ describe('tabs and read access', () => {
       const bare = await registry.createSpace('Bare')
       const owner = (await registry.inviteMember(mounted.id, null, 'Ada', 'owner', 'password-ada')).principalId
       const bareOwner = (await registry.inviteMember(bare.id, null, 'Bea', 'owner', 'password-bea')).principalId
-      ctx.provide('humanInbox', { post: async () => ({}), onChange: () => () => undefined } as never)
+      ctx.provide('humanInbox', { post: async () => ({}), onChange: () => () => undefined, registerApproverPolicy: () => () => undefined } as never)
       ctx.provide('residents', { get: () => undefined } as never)
       ctx.provide('workspaceRegistry', {
         get: (id: string) => id === 'ws-boot' ? { path: bootDir } : id === 'ws-attach' ? { path: attachDir } : undefined,
       } as never)
       await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
-      await ctx.plugin(knowledgePlugin, knowledgePlugin.Config({ maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' }))
+      await ctx.plugin(knowledgePlugin, knowledgePlugin.Config({ maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' }))
 
       // Startup background sync discovers pre-existing files without any manual syncFiles call
       await vi.waitFor(() => {

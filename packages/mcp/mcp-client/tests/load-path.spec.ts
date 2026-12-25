@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import * as mcpClient from '@moonweaveai/orsus-mcp-client'
 
-describe('dsh-mcp-client real-load-path guard', () => {
+describe('orsus-mcp-client real-load-path guard', () => {
   it('has no default export and keeps name/inject/Config through unwrapExports', () => {
     expect('default' in mcpClient).toBe(false)
 

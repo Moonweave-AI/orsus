@@ -13,9 +13,10 @@ import {
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
-  entityHref, entityOf, guard, humanTitle, looksLikeOpaqueId, nameOf, pageOf, putPatch, refuse, whereText,
+  bumpPatch, entityHref, entityOf, guard, humanTitle, looksLikeOpaqueId, nameOf, pageOf, putPatch, refuse, whereText,
   type CommsContext,
 } from './core.ts'
+import { INBOX_KIND } from './inbox.ts'
 import type { AllowanceStatus } from './types.ts'
 
 /** Kind name. */
@@ -79,7 +80,8 @@ function openSessionOf(c: CommsContext, agent: string, hint: string | undefined)
 
 /**
  * Store the allowance a member chose when approving a pended capability call for a session or an hour.
- * A `once` approval stores nothing: the replayed call is the one use.
+ * A `once` approval stores nothing: the replayed call is the one use. A `session` approval of an agent with no open
+ * Session stores no allowance either, and is recorded so that the inbox item says so.
  * @param c - communication context.
  * @param settled - the settled approval.
  * @returns the granted allowance, or undefined when the approval grants none.
@@ -88,7 +90,13 @@ export async function grantSettled(c: CommsContext, settled: SettledApproval): P
   const scope = settled.scope
   if (!settled.approved || settled.capability === undefined || settled.decidedBy === undefined || (scope !== 'session' && scope !== 'hour' && scope !== 'always')) return undefined
   const sessionId = scope === 'session' ? openSessionOf(c, settled.actor.id, undefined) : undefined
-  if (scope === 'session' && sessionId === undefined) return undefined
+  if (scope === 'session' && sessionId === undefined) {
+    await c.domain.table('allowance_unstored').put(settled.itemId, true)
+    // The decision was already announced; without a new revision a client that read the item then keeps that copy.
+    const { spaceId } = settled.actor
+    c.workspace.announce(spaceId, [bumpPatch(c, INBOX_KIND, settled.itemId, 'put', spaceId)])
+    return undefined
+  }
   return c.allowances.grant({
     scope, residentId: ResidentId(settled.actor.id), toolName: settled.capability, grantedBy: settled.decidedBy,
     approvalRef: settled.itemId, ...(sessionId === undefined ? {} : { sessionId: sessionIdOf(sessionId) }),

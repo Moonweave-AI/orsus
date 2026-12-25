@@ -7,7 +7,10 @@
 
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
-import type { EntityBase, EntityOf, KindName, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import {
+  readPluginEntity, type EntityBase, type EntityOf, type KindName, type KindView, type PluginEntityView, type Source,
+  type StoreResult, type WorkspaceStore,
+} from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { ActivityEntry, ActivityId, EntityId, I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -23,17 +26,18 @@ export interface ModelOption {
   readonly provider: string
 }
 
-/** One catalog plugin or connector row projected for the Agent permissions matrix. */
-export interface OrgPluginOption {
-  readonly id: string
-  readonly name: string
-  readonly titleLocalized?: { readonly en?: string; readonly zh?: string }
-  readonly kind?: 'plugin' | 'connector'
-  readonly installed?: boolean
-  readonly on?: boolean
-  readonly grantable?: boolean
-  readonly grantLevels?: readonly ('read' | 'ask' | 'write')[]
+/**
+ * The catalog name of a stored model route. A route the catalog does not offer is shown as stored.
+ * @param options - the catalog models.
+ * @param route - the stored route, `provider/model`.
+ * @returns the name to show.
+ */
+export function modelName(options: readonly ModelOption[] | undefined, route: string): string {
+  return options?.find(option => option.id === route)?.label ?? route
 }
+
+/** One catalog plugin or connector row projected for the Agent permissions matrix. */
+export type OrgPluginOption = PluginEntityView
 
 /** Loads the Host model catalog when the session remote is connected. */
 export type ModelCatalogLoader = () => Promise<{ readonly ok: true; readonly value: ModelCatalog } | { readonly ok: false }>
@@ -63,6 +67,16 @@ export interface OrgModel {
   readonly defaultAutonomy?: 'ask' | 'auto' | 'full' | undefined
   /** Live grantable plugin and connector catalog entries from the Host. */
   readonly plugins?: readonly OrgPluginOption[]
+  /** Recorded workspace runs, when loaded. */
+  readonly runs?: readonly Record<string, unknown>[]
+  /** Recorded workspace tasks, when loaded. */
+  readonly tasks?: readonly Record<string, unknown>[]
+  /** Recorded workspace inbox items, when loaded. */
+  readonly inbox?: readonly Record<string, unknown>[]
+  /** Recorded workspace files, when loaded. */
+  readonly files?: readonly Record<string, unknown>[]
+  /** Recorded workspace documents, when loaded. */
+  readonly docs?: readonly Record<string, unknown>[]
   /** False while the change stream is down; the page shows its offline notice. */
   readonly online: boolean
 }
@@ -95,9 +109,14 @@ const REASONS = new Set<string>([
   'agent.model-required', 'agent.name-taken', 'error.agent-profile/invalid-agent',
   'error.resident-profile/invalid-agent', 'error.resident-profile/agent-limit', 'error.resident-profile/agent-unavailable',
   'undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked',
+  'file.changed-outside', 'file.folder-not-empty', 'file.not-utf8', 'file.undo-unverifiable', 'file.exists',
+  'file.missing', 'file.not-found',
+  'file.not-trash-root', 'file.parent-trashed',
 ])
 
-const LOADED_KINDS = ['person', 'team', 'role', 'allowance', 'space', 'inbox', 'plugin', 'skill'] as const
+const LOADED_KINDS = [
+  'person', 'team', 'role', 'allowance', 'space', 'inbox', 'plugin', 'skill', 'run', 'task', 'file', 'doc',
+] as const
 
 function isAutonomyMode(value: unknown): value is 'ask' | 'auto' | 'full' {
   return value === 'ask' || value === 'auto' || value === 'full'
@@ -168,53 +187,56 @@ export function outcomeErrorText(outcome: Extract<Outcome, { readonly ok: false 
 type Views = readonly [EntityView<'person'>, EntityView<'team'>, EntityView<'role'>, EntityView<'allowance'>]
 
 function readPluginOptions(items: readonly EntityBase[] | undefined): readonly OrgPluginOption[] {
-  if (items === undefined || items.length === 0) return []
-  const out: OrgPluginOption[] = []
-  for (const raw of items) {
-    const rec = raw as EntityBase & {
-      readonly name?: unknown
-      readonly titleLocalized?: unknown
-      readonly kind?: unknown
-      readonly installed?: unknown
-      readonly on?: unknown
-      readonly grantable?: unknown
-      readonly grantLevels?: unknown
-    }
-    const name = typeof rec.name === 'string' && rec.name.trim() !== '' ? rec.name : String(rec.id)
-    const rawTitle = rec.titleLocalized
-    const titleLocalized = typeof rawTitle === 'object' && rawTitle !== null
-      ? {
-        ...('en' in rawTitle && typeof rawTitle.en === 'string' ? { en: rawTitle.en } : {}),
-        ...('zh' in rawTitle && typeof rawTitle.zh === 'string' ? { zh: rawTitle.zh } : {}),
-      }
-      : undefined
-    const grantLevels = Array.isArray(rec.grantLevels)
-      ? rec.grantLevels.filter((lvl): lvl is 'read' | 'ask' | 'write' => lvl === 'read' || lvl === 'ask' || lvl === 'write')
-      : undefined
-    out.push({
-      id: String(rec.id),
-      name,
-      ...(titleLocalized !== undefined && (titleLocalized.en !== undefined || titleLocalized.zh !== undefined) ? { titleLocalized } : {}),
-      ...(rec.kind === 'plugin' || rec.kind === 'connector' ? { kind: rec.kind } : {}),
-      ...(typeof rec.installed === 'boolean' ? { installed: rec.installed } : {}),
-      ...(typeof rec.on === 'boolean' ? { on: rec.on } : {}),
-      ...(typeof rec.grantable === 'boolean' ? { grantable: rec.grantable } : {}),
-      ...(grantLevels !== undefined && grantLevels.length > 0 ? { grantLevels } : {}),
-    })
-  }
-  return out
+  return (items ?? []).map(readPluginEntity)
+}
+
+function readRecordItems(view: unknown): readonly Record<string, unknown>[] {
+  return view !== undefined && typeof view === 'object' && view !== null && 'items' in view && Array.isArray(view.items)
+    ? view.items as readonly Record<string, unknown>[]
+    : []
 }
 
 /** Commands and state of the organization page over one workspace store. */
 export class OrgController {
-  private last: { readonly views: Views; readonly spaceView: unknown; readonly activeSpaceId: string | undefined; readonly inboxView: unknown; readonly pluginView: unknown; readonly online: boolean; readonly modelOptions: readonly ModelOption[]; readonly defaultModel: string | undefined; readonly value: OrgModel } | undefined
+  private last: {
+    readonly views: Views
+    readonly extraViews: readonly unknown[]
+    readonly activeSpaceId: string | undefined
+    readonly online: boolean
+    readonly modelOptions: readonly ModelOption[]
+    readonly defaultModel: string | undefined
+    readonly value: OrgModel
+  } | undefined
   private modelOptions: readonly ModelOption[] = []
   private defaultModel: string | undefined = undefined
   private modelRefreshSeq = 0
   private readonly listeners = new Set<() => void>()
   private readonly agentChains = new Map<string, Promise<unknown>>()
 
+  private readonly personListeners = new Set<() => void>()
+
+  /**
+   * Listen for the start of each change a person makes; every command that stores something is one.
+   * @param listener - called before the Host answers.
+   * @returns a function that stops listening.
+   */
+  onPersonAction(listener: () => void): () => void {
+    this.personListeners.add(listener)
+    return () => { this.personListeners.delete(listener) }
+  }
+
+  private announceAction(): void {
+    for (const listener of this.personListeners) listener()
+  }
+
+  private act(...args: Parameters<WorkspaceStore['act']>): ReturnType<WorkspaceStore['act']> {
+    this.announceAction()
+    return this.store.act(...args)
+  }
+
   private serializeAgent<T>(agentId: string, run: () => Promise<T>): Promise<T> {
+    // An agent's changes wait their turn, so the earlier notice is also withdrawn when one is requested.
+    this.announceAction()
     const prev = this.agentChains.get(agentId) ?? Promise.resolve()
     const next = prev.catch(() => undefined).then(run)
     const settled = next.then(() => undefined, () => undefined)
@@ -256,19 +278,38 @@ export class OrgController {
   private read(): OrgModel {
     const views: Views = [this.store.view('person'), this.store.view('team'), this.store.view('role'), this.store.view('allowance')]
     const snapshot = this.store.getSnapshot()
-    const online = snapshot.link === 'live'
+    // The first connection is not an outage: only a lost or closed stream is offline.
+    const online = snapshot.link !== 'reconnecting' && snapshot.link !== 'closed'
     const activeSpaceId = this.getActiveSpaceId?.() ?? undefined
     const kindsObj = (snapshot as { readonly kinds?: typeof snapshot.kinds }).kinds
-    const spaceView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'space')?.[1]
-    const inboxView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'inbox')?.[1]
-    const pluginView = kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === 'plugin')?.[1]
+    const viewOfKind = (name: string): unknown =>
+      kindsObj === undefined ? undefined : Object.entries(kindsObj).find(([key]) => key === name)?.[1]
+    const spaceView = viewOfKind('space')
+    const inboxView = viewOfKind('inbox')
+    const pluginView = viewOfKind('plugin')
+    const runView = viewOfKind('run')
+    const taskView = viewOfKind('task')
+    const fileView = viewOfKind('file')
+    const docView = viewOfKind('doc')
+    const extraViews = [spaceView, inboxView, pluginView, runView, taskView, fileView, docView] as const
     const last = this.last
-    if (last !== undefined && last.online === online && last.spaceView === spaceView && last.activeSpaceId === activeSpaceId && last.inboxView === inboxView && last.pluginView === pluginView && last.modelOptions === this.modelOptions && last.defaultModel === this.defaultModel && last.views.every((view, index) => view === views[index])) return last.value
-    const inboxReady = inboxView !== undefined && 'status' in inboxView && inboxView.status === 'ready'
-    const rawInbox: readonly Record<string, unknown>[] = inboxView !== undefined && 'items' in inboxView && Array.isArray(inboxView.items)
-      ? inboxView.items as readonly Record<string, unknown>[]
-      : []
-    const rawPlugins: readonly EntityBase[] | undefined = pluginView !== undefined && 'items' in pluginView && Array.isArray(pluginView.items)
+    if (
+      last !== undefined
+      && last.online === online
+      && last.activeSpaceId === activeSpaceId
+      && last.modelOptions === this.modelOptions
+      && last.defaultModel === this.defaultModel
+      && last.views.every((view, index) => view === views[index])
+      && last.extraViews.every((view, index) => view === extraViews[index])
+    ) {
+      return last.value
+    }
+    const inboxReady = inboxView !== undefined && typeof inboxView === 'object' && inboxView !== null
+      && 'status' in inboxView && inboxView.status === 'ready'
+    const rawInbox = readRecordItems(inboxView)
+    const rawPlugins: readonly EntityBase[] | undefined = (
+      typeof pluginView === 'object' && pluginView !== null && 'items' in pluginView && Array.isArray(pluginView.items)
+    )
       ? pluginView.items as readonly EntityBase[]
       : undefined
     const [people, teams, roles, allowances] = views
@@ -308,9 +349,18 @@ export class OrgController {
       status, people: syncedPeople, teams: teams.items, roles: roles.items, allowances: allowances.items, approvals,
       modelOptions: this.modelOptions, defaultModel: this.defaultModel,
       ...(defaultAutonomy === undefined ? {} : { defaultAutonomy }),
-      plugins, online,
+      plugins,
+      runs: readRecordItems(runView),
+      tasks: readRecordItems(taskView),
+      inbox: rawInbox,
+      files: readRecordItems(fileView),
+      docs: readRecordItems(docView),
+      online,
     }
-    this.last = { views, spaceView, activeSpaceId, inboxView, pluginView, online, modelOptions: this.modelOptions, defaultModel: this.defaultModel, value }
+    this.last = {
+      views, extraViews, activeSpaceId, online,
+      modelOptions: this.modelOptions, defaultModel: this.defaultModel, value,
+    }
     return value
   }
 
@@ -323,12 +373,15 @@ export class OrgController {
       if (!result.ok || seq !== this.modelRefreshSeq) return
       const options: ModelOption[] = []
       const seen = new Set<string>()
+      const names = result.value.groups.flatMap(group => group.models.map(model => model.name))
       for (const group of result.value.groups) {
         for (const model of group.models) {
           const id = `${group.id}/${model.id}`
           if (seen.has(id)) continue
           seen.add(id)
-          options.push({ id, label: id, provider: group.id })
+          // Two providers may offer one name; the provider then tells them apart.
+          const label = names.filter(name => name === model.name).length > 1 ? `${model.name} · ${group.name}` : model.name
+          options.push({ id, label, provider: group.id })
         }
       }
       const def = result.value.default
@@ -358,7 +411,7 @@ export class OrgController {
    * @returns the outcome with an undo when the Host recorded one.
    */
   async assign(role: string, holder: string | null): Promise<Outcome> {
-    return outcomeOf(await this.store.act('assignRole', { role, holder }))
+    return outcomeOf(await this.act('assignRole', { role, holder }))
   }
 
   /**
@@ -374,7 +427,7 @@ export class OrgController {
       ...agent.roleId === undefined ? {} : { roleId: agent.roleId }, ...agent.autonomy === undefined ? {} : { autonomy: agent.autonomy },
       ...agent.duties.length === 0 ? {} : { duties: agent.duties.map(duty => ({ ...duty })) },
     }
-    return outcomeOf(await this.store.act('createAgent', input))
+    return outcomeOf(await this.act('createAgent', input))
   }
 
   /**
@@ -388,7 +441,7 @@ export class OrgController {
     readonly desc?: string
     readonly holder?: string | undefined
   }): Promise<Outcome> {
-    return outcomeOf(await this.store.act('createRole', {
+    return outcomeOf(await this.act('createRole', {
       name: role.name,
       ...role.team === undefined || role.team === '' ? {} : { team: role.team },
       ...role.desc === undefined ? {} : { desc: role.desc },
@@ -402,7 +455,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async createTeam(team: { readonly name: string; readonly owner?: string }): Promise<Outcome> {
-    return outcomeOf(await this.store.act('createTeam', { name: team.name, ...team.owner === undefined ? {} : { owner: team.owner } }))
+    return outcomeOf(await this.act('createTeam', { name: team.name, ...team.owner === undefined ? {} : { owner: team.owner } }))
   }
 
   /**
@@ -411,7 +464,16 @@ export class OrgController {
    * @returns the outcome; the value carries the member id and the one-time `tempPassword`.
    */
   async invite(email: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('inviteMember', { email }))
+    return outcomeOf(await this.act('inviteMember', { email }))
+  }
+
+  /**
+   * Bring a removed member back with their former role; they sign in with the password they had.
+   * @param id - member id.
+   * @returns the outcome.
+   */
+  async restoreMember(id: string): Promise<Outcome> {
+    return outcomeOf(await this.act('restoreMember', { id }))
   }
 
   /**
@@ -422,7 +484,7 @@ export class OrgController {
    * @returns the outcome; an `in-use` refusal lists what the agent still holds.
    */
   async retire(id: string, reassignTo: string | null, force = false): Promise<Outcome> {
-    return outcomeOf(await this.store.act('retireAgent', { id, reassignTo }, { force }))
+    return outcomeOf(await this.act('retireAgent', { id, reassignTo }, { force }))
   }
 
   /**
@@ -431,7 +493,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async restore(id: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('restoreAgent', { id }))
+    return outcomeOf(await this.act('restoreAgent', { id }))
   }
 
   /**
@@ -441,7 +503,7 @@ export class OrgController {
    * @returns the outcome; it has no undo.
    */
   async purge(id: string, force = false): Promise<Outcome> {
-    return outcomeOf(await this.store.act('purge', { kind: 'person', id }, { force }))
+    return outcomeOf(await this.act('purge', { kind: 'person', id }, { force }))
   }
 
   /**
@@ -451,7 +513,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async setAutonomy(agent: string, autonomy: 'ask' | 'auto' | 'full' | null): Promise<Outcome> {
-    return await this.serializeAgent(agent, async () => outcomeOf(await this.store.act('setAutonomy', { agent, autonomy })))
+    return await this.serializeAgent(agent, async () => outcomeOf(await this.act('setAutonomy', { agent, autonomy })))
   }
 
   /**
@@ -462,7 +524,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async setAccess(agent: string, plugin: string, level: 'off' | 'read' | 'ask' | 'write'): Promise<Outcome> {
-    return await this.serializeAgent(agent, async () => outcomeOf(await this.store.act('setAccess', { agent, plugin, level })))
+    return await this.serializeAgent(agent, async () => outcomeOf(await this.act('setAccess', { agent, plugin, level })))
   }
 
   /**
@@ -472,7 +534,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async setAgentEnvironment(agent: string, environment: AgentEnvironment | null): Promise<Outcome> {
-    return await this.serializeAgent(agent, async () => outcomeOf(await this.store.act('setAgentEnvironment', {
+    return await this.serializeAgent(agent, async () => outcomeOf(await this.act('setAgentEnvironment', {
       agent,
       environment: environment === null ? null : { ...environment },
     })))
@@ -500,7 +562,7 @@ export class OrgController {
     readonly paused?: boolean
   }): Promise<Outcome> {
     const { duties, skills, environment, ...rest } = input
-    return await this.serializeAgent(input.id, async () => outcomeOf(await this.store.act('saveAgentProfile', {
+    return await this.serializeAgent(input.id, async () => outcomeOf(await this.act('saveAgentProfile', {
       ...rest,
       ...(duties === undefined ? {} : { duties: duties.map(duty => ({ ...duty })) }),
       ...(skills === undefined ? {} : { skills: [...skills] }),
@@ -525,7 +587,7 @@ export class OrgController {
     readonly duties?: readonly Duty[]
   }): Promise<Outcome> {
     const { duties, ...rest } = patch
-    return await this.serializeAgent(id, async () => outcomeOf(await this.store.act('updateAgent', {
+    return await this.serializeAgent(id, async () => outcomeOf(await this.act('updateAgent', {
       id,
       patch: { ...rest, ...duties === undefined ? {} : { duties: duties.map(duty => ({ ...duty })) } },
     })))
@@ -538,7 +600,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async renameAgent(id: string, name: string): Promise<Outcome> {
-    return await this.serializeAgent(id, async () => outcomeOf(await this.store.act('renameAgent', { id, name })))
+    return await this.serializeAgent(id, async () => outcomeOf(await this.act('renameAgent', { id, name })))
   }
 
   /**
@@ -548,7 +610,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async updateRole(id: string, patch: { readonly name?: string; readonly team?: string; readonly desc?: string }): Promise<Outcome> {
-    return outcomeOf(await this.store.act('updateRole', { id, patch }))
+    return outcomeOf(await this.act('updateRole', { id, patch }))
   }
 
   /**
@@ -557,7 +619,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async deleteRole(id: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('deleteRole', { id }))
+    return outcomeOf(await this.act('deleteRole', { id }))
   }
 
   /**
@@ -567,7 +629,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async renameTeam(id: string, name: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('renameTeam', { id, name }))
+    return outcomeOf(await this.act('renameTeam', { id, name }))
   }
 
   /**
@@ -577,7 +639,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async setTeamOwner(id: string, owner: string | null): Promise<Outcome> {
-    return outcomeOf(await this.store.act('setTeamOwner', { id, owner }))
+    return outcomeOf(await this.act('setTeamOwner', { id, owner }))
   }
 
   /**
@@ -587,7 +649,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async deleteTeam(id: string, mergeInto?: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('deleteTeam', {
+    return outcomeOf(await this.act('deleteTeam', {
       id,
       ...mergeInto === undefined || mergeInto === '' ? {} : { mergeInto },
     }))
@@ -599,6 +661,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async undo(id: ActivityId): Promise<Outcome> {
+    this.announceAction()
     return outcomeOf(await this.store.undo(id))
   }
 
@@ -608,7 +671,7 @@ export class OrgController {
    * @returns the outcome.
    */
   async revokeAllowance(id: string): Promise<Outcome> {
-    return outcomeOf(await this.store.act('revokeAllowance', { id }))
+    return outcomeOf(await this.act('revokeAllowance', { id }))
   }
 
   /**

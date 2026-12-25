@@ -24,6 +24,7 @@ const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/permission-po
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/permission-policy-context/session.v3.jsonl', import.meta.url))
 const MODE = webSnapshotMode()
 
+/** The recorded questions, word for word: replay matches them against the recorded Session. */
 const PROMPTS = [
   'Can you create or edit a normal file right now under the current policy? Answer directly in one sentence. Do not call a tool just to discover the policy.',
   'Does the DSH file sandbox currently restrict file operations? Answer directly in one sentence. Do not call tools.',
@@ -31,7 +32,7 @@ const PROMPTS = [
   'Create the relative path policy-neutral.txt in the current workspace containing exactly POLICY_NEUTRAL_OK, verify its contents, then report completion.',
 ] as const
 
-const PRESET_LABELS = ['Ask first', 'Full access', 'Auto-accept edits'] as const
+const PRESET_LABELS = ['Ask for approval', 'Full access', 'Approve for me'] as const
 
 function systemPrompts(events: readonly SessionEvent[]): string[] {
   return events.flatMap((event) => {
@@ -78,7 +79,7 @@ describe('web e2e: current sandbox policy reaches the model before tools', () =>
         extraOverlayPath: fileURLToPath(new URL('./fixtures/sidebar-terminal.patch.yml', import.meta.url)),
       },
     })
-    outsideWorkspace = await mkdtemp(join(tmpdir(), 'dsh-user-terminal-'))
+    outsideWorkspace = await mkdtemp(join(tmpdir(), 'orsus-user-terminal-'))
     disposeApproval = scaffold.ctx.on('approval/request', () => Promise.resolve('allowed-once'), { prepend: true })
     scaffold.ctx.on('session/event', (session, event: SessionEvent) => {
       sessionWorkspace = session.header.cwd
@@ -105,9 +106,9 @@ describe('web e2e: current sandbox policy reaches the model before tools', () =>
     // The pinned interactive Bash profile is POSIX-only; Windows still replays every Agent policy assertion.
     if (process.platform === 'win32') return
     if (terminalId === undefined) {
-      const expand = page.locator('[data-sidebar-right-expand]')
-      if (await expand.isVisible()) await expand.click()
-      await page.locator('[data-sidebar-right-guide-entry="terminal"]').getByRole('button', { name: /^New terminal/u }).click()
+      const expand = page.locator('[data-sidebar-right-toggle][aria-expanded="false"]')
+      await expand.click()
+      await page.locator('[data-sidebar-right-guide-entry="terminal"]').getByRole('button', { name: /^Terminal/u }).click()
       await expect.poll(() => page.locator('.xterm-rows:visible').innerText()).toContain('bash-')
     }
     const agent = scaffold.ctx.agents.list()[0]
@@ -146,7 +147,8 @@ describe('web e2e: current sandbox policy reaches the model before tools', () =>
     for (const [index, preset] of ['read-only', 'danger-full-access', 'workspace-write'].entries()) {
       await writeComposerDraft(page, input, `/permission ${preset}`)
       await input.press('Enter')
-      await page.getByRole('button', { name: `Access mode, current: ${PRESET_LABELS[index]}` })
+      // A Session's own choice is named as an override beside the preset.
+      await page.getByRole('button', { name: `Access mode, current: ${PRESET_LABELS[index]} (Session override)`, exact: true })
         .waitFor({ timeout: 10_000 })
 
       const settled = scaffold.whenTurnSettled()
@@ -159,7 +161,7 @@ describe('web e2e: current sandbox policy reaches the model before tools', () =>
 
     await writeComposerDraft(page, input, '/permission read-only')
     await input.press('Enter')
-    await page.getByRole('button', { name: 'Access mode, current: Ask first' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: `Access mode, current: ${PRESET_LABELS[0]} (Session override)`, exact: true }).waitFor({ timeout: 10_000 })
     await verifyUserTerminal('read-only')
     const settled = scaffold.whenTurnSettled()
     await writeComposerDraft(page, input, PROMPTS[3])
@@ -175,23 +177,23 @@ describe('web e2e: current sandbox policy reaches the model before tools', () =>
   it.skipIf(MODE === 'record')('records cache-safe current policy before the corresponding model behavior', async () => {
     const systems = systemPrompts(sessionEvents)
     expect(systems).toHaveLength(1)
-    expect(systems[0]).not.toContain('Current DSH file policy:')
+    expect(systems[0]).not.toContain('Current Orsus file policy:')
     expect(systems[0]).not.toContain('Approval policy:')
     expect(systems[0]).not.toContain('Approval prompts are disabled in this session')
 
     const contexts = runtimeContexts(sessionEvents)
     expect(contexts).toHaveLength(4)
-    expect(contexts[0]).toContain('Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode.')
+    expect(contexts[0]).toContain('Current Orsus file policy: read-only. Any available operation enforced by the Orsus file sandbox cannot modify files in the standing mode.')
     expect(contexts[0]).toContain('Do not refuse a required modification from this policy alone')
     expect(contexts[0]).toContain('Approval policy: ask.')
-    expect(contexts[1]).toContain('Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.')
+    expect(contexts[1]).toContain('Current Orsus file policy: danger-full-access. The Orsus file sandbox does not restrict file modifications by available operations.')
     expect(contexts[1]).toContain('Approval prompts are disabled in this session')
 
     if (sessionWorkspace === undefined) throw new Error('permission-policy scenario observed no session workspace')
-    expect(contexts[2]).toContain(`Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(canonicalPath(sessionWorkspace))}. Some platform temporary areas may also be writable.`)
+    expect(contexts[2]).toContain(`Current Orsus file policy: workspace-write. Any available operation enforced by the Orsus file sandbox may modify files under the session workspace: ${JSON.stringify(canonicalPath(sessionWorkspace))}. Some platform temporary areas may also be writable.`)
     expect(contexts[2]).toContain('Approval policy: ask.')
     expect(contexts[2]).not.toContain('Approval prompts are disabled in this session')
-    expect(contexts[3]).toContain('Current DSH file policy: read-only.')
+    expect(contexts[3]).toContain('Current Orsus file policy: read-only.')
 
     const answers = assistantTexts(sessionEvents)
     expect(answers.length).toBeGreaterThanOrEqual(4)

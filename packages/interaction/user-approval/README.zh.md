@@ -49,13 +49,15 @@ kind: "package-reference"
 
 ### 请求决定
 
-`request(req)` 指名 agent、工具、原因、可选的调用 id，以及一个中止信号。可选的 `displayReason` 提供本地化展示文案，不改写日志中的原因。可选的 `freshApproval: true`（或生效中的 `requireFreshApproval(sessionId, callId)` 注册）会将请求标为需要新的人工决定，使其不受策略放宽解除阻塞（`danger-full-access` 或 `setPolicy('never')`）影响，并通知界面与应答者不提供或持久化常驻授权。它要求当前处于尚未结束的轮次中：空闲或在轮次之间调用会在审计前抛出异常。中止会撤回问题——请求以 `cancelled` 结算，迟到的回答被丢弃。若任一审计事件在提交前失败，请求会被拒绝，而不会返回一项未记录的决定。
+`request(req)` 指名 agent、工具、原因、可选的调用 id，以及一个中止信号。可选的 `displayReason` 提供本地化展示文案，不改写日志中的原因。可选的 `freshApproval: true`（或生效中的 `requireFreshApproval(sessionId, callId)` 注册）会将请求标为需要新的人工决定，使其不受策略放宽解除阻塞（`danger-full-access` 或 `setPolicy('never')`）影响，并通知界面与应答者不提供或持久化常驻授权。它要求当前处于尚未结束的轮次中：空闲或在轮次之间调用会在审计前抛出异常。中止会撤回问题——请求以 `cancelled` 结算，迟到的回答被丢弃。若任一审计事件在提交前失败，请求会被拒绝，而不会返回一项未记录的决定。`originOf(req)` 返回回答方为该请求报告的决定者与来源，使保存持久选择的调用方能写明是谁做的选择。
 
 ### 模型与用户看到什么
 
 模型只会看到发起请求的消费方最终给出的工具结果——允许、拒绝、取消或不可用——以及运行时上下文快照中的当前策略；审计事件与面向人类的权限 UI 不属于模型上下文。`never` 切换会以一条带来源的用户消息告知模型，两种策略都会把各自的完整当前含义贡献给快照。
 
 -----
+
+高风险请求（风险第 3 级，或风险等级为 `high`、`critical`）只能批准一次。Host 分发时带上 `freshApproval`；对 `session`、`hour` 或 `always` 答复，`resolvePending` 返回 false 并让请求继续等待；回答方若授予这些范围，请求按 `unavailable` 结束。未自行要求重新决定的高风险请求仍受 `never` 策略拒绝。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

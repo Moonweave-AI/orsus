@@ -118,6 +118,8 @@ function createMemoryAutomations(): AutomationsServicePort {
       for (const listener of runListeners) listener({ runId: run.id, ruleId: id })
       return Promise.resolve(run)
     },
+    dryRun: () => Promise.resolve({ actions: [] }),
+    webhookSecret: () => Promise.resolve(undefined),
     test(id, event) {
       const rule = requireRule(id)
       return {
@@ -148,10 +150,25 @@ class FakeInbox {
     return Promise.resolve(stored)
   }
 
+  registerApproverPolicy(): () => void {
+    return () => {}
+  }
+
   onChange(listener: InboxChangeListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
+}
+
+/**
+ * Read the engine a test host mounted.
+ * @param ctx - the test host.
+ * @returns the engine.
+ */
+export function automationsOf(ctx: Context): AutomationsServicePort {
+  const engine = ctx.get('automations' as string) as AutomationsServicePort | undefined
+  if (engine === undefined) throw new Error('no automations engine is mounted')
+  return engine
 }
 
 /** Host, one Space with an owner, a member, and a guest, and a second Space. */

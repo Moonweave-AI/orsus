@@ -1,0 +1,18 @@
+.hfComposerTrack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-sunken); font-size: var(--dsw-font-size-12); }
+.hfTrackToggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border: 0; border-radius: var(--dsw-radius-full); background: transparent; color: var(--dsw-text-1); font: inherit; font-weight: var(--dsw-font-weight-medium); cursor: pointer; }
+.hfTrackPills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.hfTrackPill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-full); background: var(--dsw-bg-raised); color: var(--dsw-text-1); font: inherit; cursor: pointer; }
+.hfTrackPillName { font-weight: var(--dsw-font-weight-medium); }
+.muted { color: var(--dsw-text-3); }
+.mono { font-family: var(--dsw-font-family-code); }
+.hfDiffAdd { color: var(--dsw-success-fg); }
+.hfDiffDel { color: var(--dsw-danger-fg); }
+.statusDot { width: 6px; height: 6px; border-radius: var(--dsw-radius-full); flex: none; background: var(--dsw-text-3); }
+.statusDotRunning { background: var(--dsw-info-dot); }
+.statusDotDone { background: var(--dsw-success-dot); }
+.statusDotWaiting { background: var(--dsw-warn-dot); }
+.statusDotError { background: var(--dsw-danger-dot); }
+
+@media (hover: hover) {
+  .hfTrackToggle:hover, .hfTrackPill:hover { background: var(--dsw-state-hover); }
+}

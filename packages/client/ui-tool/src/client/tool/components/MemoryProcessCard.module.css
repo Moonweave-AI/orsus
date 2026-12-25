@@ -3,12 +3,12 @@
   flex-direction: column;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: var(--dsw-radius-lg);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-surface-container-low, var(--dsw-alias-surface-l1));
+  border-radius: var(--dsw-radius-12);
+  border: 1px solid var(--dsw-border-subtle);
+  background: var(--dsw-bg-raised);
   color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
 }
 
 .section {
@@ -18,11 +18,9 @@
 }
 
 .sectionLabel {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--dsw-font-size-11);
+  font-weight: 500;
   color: var(--dsw-text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
 
 .pillRow {
@@ -36,19 +34,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+  padding: 1px 8px;
+  border-radius: var(--dsw-radius-control);
+  background: var(--dsw-state-hover);
   color: var(--dsw-text-2);
-  font-family: var(--dsw-font-family-code);
-  font-size: 11px;
+  font-size: var(--dsw-font-size-11);
 }
 
 .layerPill {
   composes: pill;
   color: var(--dsw-text-1);
-  border: 1px solid var(--dsw-alias-border-l2);
 }
 
 .metricPill {
@@ -61,24 +56,8 @@
   justify-content: space-between;
   gap: 8px;
   font-family: var(--dsw-font-family-code);
-  font-size: 11px;
+  font-size: var(--dsw-font-size-11);
   color: var(--dsw-text-2);
-}
-
-.budgetTrack {
-  width: 100%;
-  height: 5px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
-  overflow: hidden;
-}
-
-.budgetFill {
-  height: 100%;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-state-info-fg, var(--dsw-text-1));
 }
 
 .scoreList {
@@ -93,11 +72,9 @@
 .scoreItem {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
-  border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-surface-l0, transparent);
+  gap: 4px;
+  padding: 8px 0;
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .scoreItemHeader {
@@ -117,7 +94,7 @@
 .totalBadge {
   composes: pill;
   flex: none;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--dsw-text-1);
 }
 
@@ -137,25 +114,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: var(--dsw-font-size-11);
   color: var(--dsw-text-3);
   font-family: var(--dsw-font-family-code);
-}
-
-.stageBar {
-  width: 100%;
-  height: 4px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
-  overflow: hidden;
-}
-
-.stageFill {
-  height: 100%;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-state-success-fg, var(--dsw-text-2));
 }
 
 .alertBox {
@@ -163,16 +124,15 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px 10px;
-  border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-state-warn-border, var(--dsw-alias-border-l2));
-  background: var(--dsw-alias-state-warn-bg, transparent);
-  color: var(--dsw-text-1);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
 }
 
 .alertTitle {
-  font-weight: 600;
-  font-size: 11px;
-  color: var(--dsw-alias-state-warn-fg, var(--dsw-text-1));
+  font-weight: 500;
+  font-size: var(--dsw-font-size-11);
+  color: var(--dsw-warn-fg);
 }
 
 .relationChip {

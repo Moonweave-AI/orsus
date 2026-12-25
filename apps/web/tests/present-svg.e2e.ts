@@ -32,7 +32,7 @@ describe('web e2e: requested SVG is explicitly delivered', () => {
   beforeAll(async () => {
     let replayOverride: string | undefined
     if (MODE !== 'record') {
-      replayRoot = await mkdtemp(join(tmpdir(), 'dsh-present-svg-replay-'))
+      replayRoot = await mkdtemp(join(tmpdir(), 'orsus-present-svg-replay-'))
       replayOverride = join(replayRoot, 'replay.override.json')
       const script = deriveReplayScript(parseSessionLog(await readFile(FIXTURE, 'utf8')))
       // Recorded absolute paths must follow each isolated Session's working directory.
@@ -122,36 +122,29 @@ describe('web e2e: requested SVG is explicitly delivered', () => {
     expect(await page.getByText('产物', { exact: true }).count()).toBe(0)
     // The scaffold workspace is not a git repository; the write call supplies its single changed file.
     const changes = page.locator('[data-changed-files]')
-    // Changed-file cards wait for a separate summary request after the presentation events arrive.
+    // The change link waits for a separate summary request after the presentation events arrive.
     await changes.waitFor({ state: 'visible' })
     expect(await changes.count()).toBe(1)
-    expect(await changes.getByText(`已编辑 ${FILE}`, { exact: true }).count()).toBe(1)
-    expect(await changes.getByRole('list').count()).toBe(0)
-    expect(await changes.locator('svg').evaluate(icon => icon.innerHTML))
-      .toBe(await card.locator('svg').evaluate(icon => icon.innerHTML))
-    expect(await changes.evaluate(element => element.getBoundingClientRect().height)).toBe(62)
-    const appearance = await page.evaluate(() => {
+    expect(await changes.getByText('查看变更', { exact: true }).count()).toBe(1)
+    const fills = await page.evaluate(() => {
       const previous = document.body.getAttribute('data-ds-dark-theme')
       try {
         return [false, true].map((dark) => {
           document.body.toggleAttribute('data-ds-dark-theme', dark)
-          const cards = ['[data-presented-file]', '[data-changed-files]'].map((selector) => {
-            const card = document.querySelector(selector)!
-            const tile = card.querySelector('svg')!.parentElement!
-            return { fill: getComputedStyle(tile).backgroundColor, tileBorder: getComputedStyle(tile).border,
-              cardBorder: getComputedStyle(card).border }
-          })
-          return { fills: cards.map(card => card.fill), matchingTiles: cards[0]!.tileBorder === cards[1]!.tileBorder,
-            matchingCards: cards[0]!.cardBorder === cards[1]!.cardBorder }
+          const card = document.querySelector('[data-presented-file]')!
+          const tile = card.querySelector('svg')!.parentElement!
+          return { fill: getComputedStyle(tile).backgroundColor,
+            tileBorder: getComputedStyle(tile).borderStyle,
+            cardBorder: getComputedStyle(card).borderStyle }
         })
       } finally {
         if (previous === null) document.body.removeAttribute('data-ds-dark-theme')
         else document.body.setAttribute('data-ds-dark-theme', previous)
       }
     })
-    expect(appearance).toEqual([
-      { fills: ['color(srgb 1 1 1 / 0.5)', 'color(srgb 1 1 1 / 0.5)'], matchingTiles: true, matchingCards: true },
-      { fills: ['color(srgb 1 1 1 / 0.05)', 'color(srgb 1 1 1 / 0.05)'], matchingTiles: true, matchingCards: true },
+    expect(fills).toEqual([
+      { fill: 'color(srgb 0.133333 0.133333 0.152941 / 0.07)', tileBorder: 'none', cardBorder: 'solid' },
+      { fill: 'color(srgb 0.94902 0.94902 0.964706 / 0.07)', tileBorder: 'none', cardBorder: 'solid' },
     ])
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings, connectionDiagnostics.join('\n')).toEqual([])
@@ -162,11 +155,12 @@ describe('web e2e: requested SVG is explicitly delivered', () => {
     expect(await page.locator('[data-presented-file] [data-open-target]').count()).toBe(0)
     // Delivery owns the transcript; navigation and composer chrome have separate scenarios.
     const aria = await captureExpandedTurnProcessAria(page, '[data-chat-flow]', scaffold.workspaceCwd)
-    await compareOrRefreshGolden(join(DIR, 'ui.expected.md'), aria, MODE)
+    // A tool row's wall-clock time in Chinese is measured anew by every run.
+    await compareOrRefreshGolden(join(DIR, 'ui.expected.md'), aria.replace(/\d+ 毫秒/g, '{{duration}}'), MODE)
   })
 
-  it('opens the single edited file from its compact card', async () => {
-    await page.locator('[data-changed-files]').getByRole('button', { name: `查看 ${FILE} 的改动` }).click()
+  it('opens the single edited file from the change link', async () => {
+    await page.locator('[data-changed-files]').click()
     const review = page.locator('[data-changes-review]')
     await review.waitFor({ state: 'visible' })
     expect(await review.getByRole('button', { name: '选择要查看的文件' }).innerText()).toContain(FILE)

@@ -35,6 +35,8 @@ export interface GoalActivationSnapshot {
   readonly revision?: number
   /** Process-local continuation state; absent while no matching edge is known. */
   readonly activation?: GoalActivation
+  /** Read failure for this goal revision, cleared when a live read or activation event succeeds. */
+  readonly error?: string
 }
 
 /** Registrant-private observable source bound by the slot renderer. */

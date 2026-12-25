@@ -2,9 +2,22 @@
 import { appLocale } from './format-locale.ts'
 import { useState, type ReactNode } from 'react'
 import {
-  Button, Input, Menu, IconChecklistOutlineRegular, IconChevronRightOutlineRegular, IconDatabaseOutlineRegular,
-  IconDeliverDocRegular, IconEllipsisOutlineRegular, IconNewChatOutlineRegular, IconPlusOutlineRegular,
-  IconSearchOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, type MenuEntry,
+  Button,
+  Menu,
+  IconChecklistOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconDatabaseOutlineRegular,
+  IconDeliverDocRegular,
+  IconEllipsisOutlineRegular,
+  IconNewChatOutlineRegular,
+  IconPlusOutlineRegular,
+  IconSettingsOutlineRegular,
+  IconTrashOutlineRegular,
+  type MenuEntry,
+  relativeTimeFormat,
+  EmptyState,
+  SearchField,
+  Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions } from './store.ts'
@@ -46,7 +59,7 @@ export function SpaceLandingHeading({ title, mark, subtitle, actions }: {
 
 function RecordIcon({ page }: { readonly page: SpaceDirectoryPage }): ReactNode {
   if (page.icon !== null) return <SpaceIconValue value={page.icon} size={18} />
-  return page.organizationRole === 'database' ? <IconDatabaseOutlineRegular size={18} /> : <IconDeliverDocRegular size={18} />
+  return page.organizationRole === 'database' ? <IconDatabaseOutlineRegular size={16} /> : <IconDeliverDocRegular size={16} />
 }
 
 function date(value: string): string {
@@ -54,11 +67,20 @@ function date(value: string): string {
   if (Number.isNaN(instant)) return value
   const elapsedHours = Math.round((instant - Date.now()) / 3_600_000)
   const hours = Math.abs(elapsedHours)
-  const format = new Intl.RelativeTimeFormat(appLocale(), { numeric: 'auto' })
-  if (hours < 24) return format.format(elapsedHours, 'hour')
-  if (hours < 168) return format.format(Math.round(elapsedHours / 24), 'day')
-  if (hours < 672) return format.format(Math.round(elapsedHours / 168), 'week')
+  const format = relativeTimeFormat(appLocale())
+  if (hours < 24) return format(elapsedHours, 'hour')
+  if (hours < 168) return format(Math.round(elapsedHours / 24), 'day')
+  if (hours < 672) return format(Math.round(elapsedHours / 168), 'week')
   return new Intl.DateTimeFormat(appLocale(), { dateStyle: 'medium' }).format(instant)
+}
+
+/** The first line of prose, without the marks of headings, lists, quotes, links and emphasis; block markers are left out. */
+function snippetOf(text: string | null | undefined): string | undefined {
+  return text?.split(/\r?\n/u)
+    .filter(line => !/^\s*(?::::|```|>\s*\[!|\[!|\||!\[|---+\s*$)/u.test(line))
+    .map(line => line.replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/u, '').replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1')
+      .replace(/[*~`]+/gu, '').trim())
+    .find(line => line !== '')
 }
 
 function PageTile({ page, snapshot, onOpen, t }: {
@@ -68,7 +90,7 @@ function PageTile({ page, snapshot, onOpen, t }: {
   readonly t: SpaceTranslate
 }): ReactNode {
   const head = snapshot.revisions.find(revision => revision.id === page.headRevisionId)
-  const snippet = head?.text?.split(/\r?\n/u).map(line => line.replace(/^#+\s*/u, '').trim()).find(line => line !== '')
+  const snippet = snippetOf(head?.text)
   const audience = snapshot.pageMeta.find(item => item.pageId === page.id)?.audience ?? 'space'
   return <button type="button" className={css.tile} onClick={() => { onOpen(page.id) }}>
     <span className={css.tileIcon}><RecordIcon page={page} /></span>
@@ -98,8 +120,8 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onBrowseFiles, o
   const [defining, setDefining] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   if (snapshot === null) return <section className={css.wide} role="status" aria-busy="true" aria-label={t('space.loading')}>
-    <div className={css.skeletonRow}>{[0, 1, 2, 3].map(index => <span key={index} className={css.skeleton} />)}</div>
-    <span className={css.skeleton} data-tall />
+    <div className={css.skeletonRow}>{[0, 1, 2, 3].map(index => <Skeleton key={index} height={64} />)}</div>
+    <Skeleton height={240} />
   </section>
   const { pages, documents, databases } = spaceDirectory(snapshot)
   const needle = query.trim().toLocaleLowerCase()
@@ -109,10 +131,10 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onBrowseFiles, o
   const trashed = snapshot.pages.filter(page => page.lifecycle === 'trashed').length
   const canCreate = snapshot.canCreateRoot
   const quick = [
-    { kind: 'page', title: 'space.blankPage', hint: 'space.blankHint', icon: <IconDeliverDocRegular size={18} /> },
-    { kind: 'meeting', title: 'space.meetingPage', hint: 'space.meetingHint', icon: <IconNewChatOutlineRegular size={18} /> },
-    { kind: 'plan', title: 'space.planPage', hint: 'space.planHint', icon: <IconChecklistOutlineRegular size={18} /> },
-    { kind: 'database', title: 'space.homeDatabases', hint: 'space.databaseHint', icon: <IconDatabaseOutlineRegular size={18} /> },
+    { kind: 'page', title: 'space.blankPage', hint: 'space.blankHint', icon: <IconDeliverDocRegular size={16} /> },
+    { kind: 'meeting', title: 'space.meetingPage', hint: 'space.meetingHint', icon: <IconNewChatOutlineRegular size={16} /> },
+    { kind: 'plan', title: 'space.planPage', hint: 'space.planHint', icon: <IconChecklistOutlineRegular size={16} /> },
+    { kind: 'database', title: 'space.homeDatabases', hint: 'space.databaseHint', icon: <IconDatabaseOutlineRegular size={16} /> },
   ] as const
   const moreItems: MenuEntry[] = MORE.map(id => ({ id, label: t(moreLabels[id]) }))
   return <section className={css.wide}>
@@ -120,7 +142,7 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onBrowseFiles, o
       mark={<SpaceIdentityTile icon={snapshot.space.settings.icon} accent={snapshot.space.settings.accent} size={20} />}
       subtitle={snapshot.space.settings.purpose || t('space.noPurpose')}
       actions={<>
-        {trashed > 0 && <Button size="sm" variant="ghost" icon={<IconTrashOutlineRegular size={15} />}
+        {trashed > 0 && <Button size="sm" variant="ghost" icon={<IconTrashOutlineRegular size={16} />}
           onClick={() => { onNavigate('trash') }}>{t('space.homeTrash', { count: trashed })}</Button>}
         <Button size="sm" variant="ghost" aria-label={t('settings.heading')} icon={<IconSettingsOutlineRegular size={16} />}
           onClick={() => { onNavigate('settings') }} />
@@ -135,8 +157,8 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onBrowseFiles, o
           }}
           anchor={<Button size="sm" variant="ghost" aria-label={t('space.more')} aria-haspopup="menu" aria-expanded={moreOpen}
             icon={<IconEllipsisOutlineRegular size={16} />} onClick={() => { setMoreOpen(open => !open) }} />} />
-        {canCreate && <Button size="sm" onClick={() => { setDefining(true) }}>{t('database.new')}</Button>}
-        {canCreate && <Button size="sm" variant="accent" icon={<IconPlusOutlineRegular size={16} />}
+        {canCreate && <Button variant="secondary" size="sm" onClick={() => { setDefining(true) }}>{t('database.new')}</Button>}
+        {canCreate && <Button size="sm" variant="primary" icon={<IconPlusOutlineRegular size={16} />}
           onClick={() => { void onCreate('page') }}>{t('space.newPage')}</Button>}
       </>} />
     <section className={css.quickRow} aria-label={t('space.homeQuick')}>
@@ -146,28 +168,27 @@ export function SpaceLanding({ snapshot, t, onOpen, onNavigate, onBrowseFiles, o
         <span className={css.tileText}><strong>{t(item.title)}</strong><span className={css.muted}>{t(item.hint)}</span></span>
       </button>)}
     </section>
-    <div className={css.search}>
-      <Input type="search" value={query} onChange={(event) => { setQuery(event.target.value) }}
-        aria-label={t('space.searchAll')} placeholder={t('space.searchAll')} icon={<IconSearchOutlineRegular size={16} />} />
-    </div>
-    {visiblePages.length === 0 && visibleDatabases.length === 0 ? <div className={css.empty}>
-      <h2>{t(needle === '' ? 'space.noPages' : 'space.noMatches')}</h2>
-      {needle === '' && canCreate && <Button size="sm" variant="accent" onClick={() => { void onCreate('page') }}>{t('space.newPage')}</Button>}
-    </div> : <div className={css.results}>
-      {visiblePages.length > 0 && <div className={css.pageGrid}>
-        {visiblePages.map(page => <PageTile key={page.id} page={page} snapshot={snapshot} t={t} onOpen={onOpen} />)}
+    <SearchField className={css.search} value={query} onChange={setQuery} ariaLabel={t('space.searchAll')} clearLabel={t('space.clearSearch')} />
+    {visiblePages.length === 0 && visibleDatabases.length === 0 ? needle === ''
+      ? <EmptyState illustration="docs" title={t('space.noPages')} body={t('space.noPagesBody')}
+        {...canCreate ? { action: <Button size="md" variant="primary" onClick={() => { void onCreate('page') }}>{t('space.newPage')}</Button> } : {}} />
+      : <EmptyState illustration="search-none" title={t('space.noMatches')} body={t('space.noMatchesBody')}
+        action={<Button size="md" variant="secondary" onClick={() => { setQuery('') }}>{t('space.clearSearch')}</Button>} />
+      : <div className={css.results}>
+        {visiblePages.length > 0 && <div className={css.pageGrid}>
+          {visiblePages.map(page => <PageTile key={page.id} page={page} snapshot={snapshot} t={t} onOpen={onOpen} />)}
+        </div>}
+        {visibleDatabases.length > 0 && <div className={css.databaseRows}>
+          {visibleDatabases.map(page => <button key={page.id} type="button" className={css.record} onClick={() => { onOpen(page.id) }}>
+            <span className={css.tileIcon}><RecordIcon page={page} /></span>
+            <span className={css.tileText}><strong>{page.title}</strong>
+              <span className={css.muted}>{databaseCounts(t, pages.filter(row => row.parentId === page.id).length,
+                snapshot.views.filter(view => view.databasePageId === page.id).length)}</span>
+            </span>
+            <IconChevronRightOutlineRegular size={14} />
+          </button>)}
+        </div>}
       </div>}
-      {visibleDatabases.length > 0 && <div className={css.databaseRows}>
-        {visibleDatabases.map(page => <button key={page.id} type="button" className={css.record} onClick={() => { onOpen(page.id) }}>
-          <span className={css.tileIcon}><RecordIcon page={page} /></span>
-          <span className={css.tileText}><strong>{page.title}</strong>
-            <span className={css.muted}>{databaseCounts(t, pages.filter(row => row.parentId === page.id).length,
-              snapshot.views.filter(view => view.databasePageId === page.id).length)}</span>
-          </span>
-          <IconChevronRightOutlineRegular size={14} />
-        </button>)}
-      </div>}
-    </div>}
     {defining && <SpaceDatabaseDefine t={t} create={async (...input) => {
       const created = await onCreateDatabase(...input)
       if (created) setDefining(false)

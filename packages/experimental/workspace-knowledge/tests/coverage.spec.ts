@@ -2,10 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
+import SpaceRegistry, { DocsStateError, SpaceStateError } from '@moonweaveai/orsus-space'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { fileReferencesOf, isDoc } from '../src/docs.ts'
 import * as plugin from '../src/index.ts'
+import { bridgeAccessRequests } from '../src/access-inbox.ts'
+import { decodeNumericReferences } from '../src/character-references.ts'
+import { extractDocumentPreview } from '../src/office-preview.ts'
 import { guard } from '../src/ports.ts'
 import { ok, setup, type Host } from './harness.ts'
 
@@ -166,5 +169,163 @@ describe('doc, comment, and guard edge branches', () => {
     const realGetPage = registry.getPage.bind(registry)
     vi.spyOn(registry, 'getPage').mockImplementation(id => id === a ? undefined : realGetPage(id))
     ok(await domain.act('editComment', { id: anchored, text: 'edited' }, human(owner)))
+  })
+})
+
+describe('text previews and markup references', () => {
+  it('previews Markdown, JSON, and plain text up to the preview limit, and nothing for other files', () => {
+    const preview = (name: string, type: string, body: string) => extractDocumentPreview(name, type, Buffer.from(body))
+    const long = 'x'.repeat(120_001)
+    expect(preview('a.md', '', '# A')).toEqual({ format: 'markdown', kind: 'markdown', text: '# A', truncated: false })
+    expect(preview('a', 'text/markdown', long)).toMatchObject({ text: long.slice(0, 120_000), truncated: true })
+    expect(preview('a.json', '', '{"a":1}')).toMatchObject({ kind: 'json', text: '{\n  "a": 1\n}', truncated: false })
+    expect(preview('a.log', '', '<b>')).toMatchObject({ format: 'text', html: '<pre>&lt;b&gt;</pre>', truncated: false })
+    expect(preview('a', 'text/x-notes', long)).toMatchObject({ text: long.slice(0, 120_000), truncated: true })
+    expect(preview('a.bin', 'application/octet-stream', 'x')).toEqual({ format: 'unsupported', kind: 'unsupported', truncated: false })
+  })
+
+  it('reads numeric character references and drops a code point outside Unicode', () => {
+    expect(decodeNumericReferences('&#65;&#x42;&amp;&#0;&#x110000;&#99999999999;')).toBe('AB&amp;')
+  })
+
+  it('lists synced blocks and uploaded assets of the Space, none before any is made', async () => {
+    const { domain, owner, human } = await mk()
+    expect(domain.query('synced_block', {}, human(owner)).items).toEqual([])
+    expect(domain.query('doc_asset', {}, human(owner)).items).toEqual([])
+  })
+
+  it('offers an access request only for a file a viewer could open', async () => {
+    const { domain, registry, space, owner, guest, human } = await mk()
+    const folder = ok<{ id: string }>(await domain.act('createFile', { name: 'dir', folder: true }, human(owner))).value.id
+    await expect(registry.requestPageAccess({ spaceId: space.id, kind: 'file', pageId: folder, requesterId: guest, level: 'write' }))
+      .rejects.toThrow()
+  })
+})
+
+describe('mirroring access requests into the Inbox', () => {
+  interface Row { id: string; state: string; requesterId: string; kind?: string; note?: string; decidedBy?: string | null; pageId?: string }
+  const KINDS: Record<string, string> = { olive: 'account', adam: 'local-user', rita: 'account', nora: 'account', bot: 'agent' }
+
+  async function bridge(rows: Row[], items: { section: string; state?: string; trigger?: string }[] = [], alone = false) {
+    const ctx = new Context()
+    const posted: { title: string; body: string; to: string[] }[] = []
+    let listener: (event: { item: unknown }) => void = () => undefined
+    const space = {
+      getPrincipal: (id: string) => KINDS[id] === undefined ? undefined
+        : { kind: KINDS[id], ...id === 'nora' ? {} : { displayName: id.toUpperCase() } },
+      listSpaces: () => [{ id: 's', deleted: false }, { id: 'gone', deleted: true }],
+      listMembers: () => alone ? [{ principalId: 'olive', role: 'owner', status: 'active' }] : [
+        { principalId: 'olive', role: 'owner', status: 'active' }, { principalId: 'adam', role: 'admin', status: 'active' },
+        { principalId: 'bot', role: 'admin', status: 'active' }, { principalId: 'rita', role: 'member', status: 'active' },
+        { principalId: 'left', role: 'owner', status: 'removed' },
+      ],
+      accessRequests: vi.fn(() => rows.map(row => ({ spaceId: 's', kind: 'file', note: '', decidedBy: null, pageId: row.id, ...row }))),
+      accessTargetTitle: (_space: string, _kind: string, pageId: string, reader: string) =>
+        pageId.startsWith('gone') ? undefined : `${pageId} for ${reader}`,
+      decideAccessRequest: vi.fn(async (_input: unknown) => undefined),
+    }
+    const inbox = {
+      list: (_recipient: string, section: string) => ({ items: items.filter(item => item.section === section)
+        .map(item => ({ state: item.state ?? 'open', basis: item.trigger === undefined ? {} : { trigger: item.trigger } })) }),
+      post: vi.fn(async (item: typeof posted[number]) => { posted.push(item) }),
+      expireRetiredRequests: vi.fn(async () => undefined),
+      onChange: (next: typeof listener) => { listener = next; return () => undefined },
+    }
+    bridgeAccessRequests(ctx, space as never, inbox as never)
+    const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+    return { ctx, space, inbox, posted, settle, decide: (item: unknown) => { listener({ item }) } }
+  }
+
+  it('asks the deciding people once about each open request a person made', async () => {
+    const host = await bridge([
+      { id: 'plan', state: 'open', requesterId: 'rita', note: 'Please' },
+      { id: 'talk', state: 'open', requesterId: 'nora', kind: 'session' },
+      { id: 'seen', state: 'open', requesterId: 'rita' },
+      { id: 'agent', state: 'open', requesterId: 'bot' },
+      { id: 'gone', state: 'open', requesterId: 'rita' },
+    ], [{ section: 'access-requests', trigger: 'access-request:seen' }, { section: 'access-requests' }])
+    await host.settle()
+    expect(host.posted.map(({ title, body, to }) => ({ title, body, to }))).toEqual([
+      { title: 'RITA asks for access to plan for olive', body: 'Please', to: ['olive', 'adam'] },
+      { title: 'nora asks for access to talk for nora', body: 'nora asks for access to talk for nora.', to: ['olive', 'adam'] },
+    ])
+    await host.ctx.fiber.dispose()
+  })
+
+  it('posts nothing when the only person who could decide is the one asking', async () => {
+    const host = await bridge([{ id: 'own', state: 'open', requesterId: 'olive' }], [], true)
+    await host.settle()
+    expect(host.posted).toEqual([])
+    await host.ctx.fiber.dispose()
+  })
+
+  it('closes the Inbox copy of a decided request and tells the person who asked, once', async () => {
+    const mirrored = ['approved', 'denied', 'undecided', 'withdrawn', 'machine', 'told', 'gone']
+      .map(id => ({ section: 'access-requests', trigger: `access-request:${id}`, state: id === 'denied' ? 'expired' : 'open' }))
+    const host = await bridge([
+      { id: 'unmirrored', state: 'approved', requesterId: 'rita', decidedBy: 'olive' },
+      { id: 'approved', state: 'approved', requesterId: 'rita', decidedBy: 'olive' },
+      { id: 'denied', state: 'denied', requesterId: 'rita', decidedBy: 'adam' },
+      { id: 'undecided', state: 'approved', requesterId: 'rita' },
+      { id: 'withdrawn', state: 'withdrawn', requesterId: 'rita', decidedBy: 'olive' },
+      { id: 'machine', state: 'denied', requesterId: 'bot', decidedBy: 'olive' },
+      { id: 'told', state: 'approved', requesterId: 'rita', decidedBy: 'olive' },
+      { id: 'gone', state: 'approved', requesterId: 'rita', decidedBy: 'olive' },
+    ], [...mirrored, { section: 'access-outcomes', trigger: 'access-outcome:told' }])
+    await host.settle()
+    expect(host.posted.map(item => item.title)).toEqual([
+      'OLIVE approved your request for access to approved for olive',
+      'ADAM declined your request for access to denied for adam',
+    ])
+    expect(host.inbox.expireRetiredRequests).toHaveBeenCalledTimes(6)
+    await host.ctx.fiber.dispose()
+  })
+
+  it('records only a person deciding a mirrored item, and keeps a refusal of the ledger quiet', async () => {
+    const host = await bridge([])
+    const warn = vi.spyOn(host.ctx.logger, 'warn')
+    await host.settle()
+    const by = { kind: 'human', principal: 'olive' }
+    const item = (state: string, trigger?: string, decider: unknown = by) =>
+      ({ state, basis: trigger === undefined ? {} : { trigger }, ...decider === null ? {} : { decision: { by: decider } } })
+    for (const ignored of [
+      item('approved'), item('approved', 'other:1'), item('approved', 'access-request:1', null),
+      item('approved', 'access-request:1', { kind: 'agent' }), item('expired', 'access-request:1'),
+    ]) host.decide(ignored)
+    host.decide(item('approved', 'access-request:1'))
+    host.decide(item('rejected', 'access-request:2'))
+    await host.settle()
+    expect(host.space.decideAccessRequest.mock.calls.map(([input]) => input)).toEqual([
+      { requestId: '1', actorId: 'olive', decision: 'approved' }, { requestId: '2', actorId: 'olive', decision: 'denied' },
+    ])
+    host.space.decideAccessRequest.mockRejectedValueOnce(new DocsStateError('access-request/closed', 'closed'))
+    host.decide(item('approved', 'access-request:3'))
+    await host.settle()
+    expect(warn).not.toHaveBeenCalled()
+    host.space.decideAccessRequest.mockRejectedValueOnce(new Error('disk full'))
+    host.decide(item('approved', 'access-request:4'))
+    await host.settle()
+    expect(warn).toHaveBeenCalledWith('an access request was not mirrored to the Inbox: %o', expect.any(Error))
+    await host.ctx.fiber.dispose()
+  })
+
+  it('drops a change that was still waiting when it stopped, and ignores changes about other things', async () => {
+    const host = await bridge([])
+    await host.settle()
+    host.space.accessRequests.mockClear()
+    host.ctx.emit('space/changed', { spaceId: 's', reason: 'page-changed' } as never)
+    await host.settle()
+    expect(host.space.accessRequests).not.toHaveBeenCalled()
+    const posting = Promise.withResolvers<undefined>()
+    host.inbox.post.mockImplementationOnce(() => posting.promise)
+    host.space.accessRequests.mockReturnValueOnce(
+      [{ id: 'plan', spaceId: 's', kind: 'file', note: '', decidedBy: null, pageId: 'plan', state: 'open', requesterId: 'rita' }])
+    host.ctx.emit('space/changed', { spaceId: 's', reason: 'access-requested' } as never)
+    host.ctx.emit('space/changed', { spaceId: 's', reason: 'access-decided' } as never)
+    await host.settle()
+    await host.ctx.fiber.dispose()
+    posting.resolve(undefined)
+    await host.settle()
+    expect(host.space.accessRequests).toHaveBeenCalledOnce()
   })
 })

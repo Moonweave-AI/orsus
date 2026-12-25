@@ -5,12 +5,16 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 export interface ComposerBlock {
   /** Localized placeholder owned by the plugin that raised the block. */
   readonly reason: string
+  /** The member may not stop a running turn either: every stop control and the stop shortcut are off. */
+  readonly lockStop?: boolean
+  /** Sessions a shared block leaves usable. A per-Session block ignores this. */
+  readonly exceptSessions?: readonly string[]
 }
 
 /** The registry face other plugins reach through `ctx.conversation.blocks`. */
 export interface ComposerBlocks {
   /**
-   * Disable every composer until a shared prerequisite is restored.
+   * Disable every composer the block does not except, until a shared prerequisite is restored.
    * @param block - Localized reason for the disabled composers.
    * @returns Disposer for this block.
    */

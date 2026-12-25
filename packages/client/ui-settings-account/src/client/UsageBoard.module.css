@@ -1,181 +1,63 @@
 .board {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px 16px;
-  border: var(--dsw-border-width) solid var(--dsw-border-default);
-  border-radius: var(--dsw-radius-12);
-  background: var(--dsw-bg-surface);
-}
-
-.head, .controls, .legend, .rankMeta, .axis {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: var(--dsw-space-4);
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .head {
+  display: flex;
+  align-items: flex-end;
   justify-content: space-between;
+  gap: var(--dsw-space-3);
+  flex-wrap: wrap;
+}
+
+.copy {
+  min-width: 0;
 }
 
 .title {
   margin: 0;
-  font-size: var(--dsw-font-size-14);
-  font-weight: var(--dsw-font-weight-medium);
+  font: var(--dsw-type-body-strong);
+  color: var(--dsw-text-1);
 }
 
-.note, .empty, .status {
+.note, .empty {
   margin: 0;
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
 }
 
-.legend button {
-  border: 0;
-  background: transparent;
-  color: var(--dsw-text-2);
-  font: inherit;
-  font-size: var(--dsw-font-size-13);
-  cursor: pointer;
-}
-
-.chart {
+.controls {
   display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  height: 140px;
-}
-
-.column {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  height: 100%;
-  min-width: 0;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.column[data-muted='true'] { opacity: 0.4; }
-
-.stack {
-  display: flex;
-  flex-direction: column-reverse;
-  width: 100%;
-  border-radius: var(--dsw-radius-4) var(--dsw-radius-4) 0 0;
-  overflow: hidden;
-}
-
-.segment { width: 100%; min-height: 2px; }
-
-.legend { gap: 16px; }
-
-.choice {
-  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--dsw-radius-8);
-  background: var(--dsw-bg-sunken);
-  color: var(--dsw-text-1);
-  font: inherit;
+  gap: var(--dsw-space-1);
+}
+
+.range {
+  min-width: 112px;
+  text-align: center;
+  color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-13);
   line-height: var(--dsw-leading-13);
-  cursor: pointer;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.choice:hover { background: var(--dsw-state-hover); }
-
-.chevron { flex: none; }
-
-.total {
-  margin: 0;
-  font-size: var(--dsw-font-size-14);
-  font-weight: var(--dsw-font-weight-medium);
+.controls > :last-child {
+  margin-left: var(--dsw-space-2);
 }
 
-.axis {
-  justify-content: space-between;
-  color: var(--dsw-text-3);
-  font-size: var(--dsw-font-size-12);
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dsw-space-4);
 }
 
-.tick, .date {
-  fill: var(--dsw-text-3);
-  font-size: var(--dsw-font-size-12);
+@container (max-width: 560px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
 }
-
-.tick { text-anchor: end; }
-
-.date { text-anchor: middle; }
-
-.swatch, .dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  flex: none;
-}
-
-.swatch { border-radius: var(--dsw-radius-4); }
-
-.dot { border-radius: var(--dsw-radius-full); corner-shape: round; }
-
-.legendItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  color: var(--dsw-text-2);
-}
-
-.legendItem[aria-pressed='false'] { color: var(--dsw-text-3); }
-
-.legendItem[aria-pressed='false'] .dot { opacity: 0.35; }
-
-.legendReset {
-  padding: 0 4px;
-  color: var(--dsw-accent-text);
-  font-weight: var(--dsw-font-weight-medium);
-}
-
-.percent { font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
-
-.lines { width: 100%; height: 168px; }
-
-.rank .rank { margin-inline-start: 16px; }
-
-.rank {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  padding-top: 8px;
-}
-
-.rank button {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.rankMeta { color: var(--dsw-text-3); }

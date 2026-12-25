@@ -1,5 +1,5 @@
 # Experimental organization system, composed for the Web and Desktop profiles. Apply it after
-# dsh-base and dsh-web-app.
+# orsus-base and orsus-web-app.
 #
 # A loopback-only Host binds organization data to its first authorized Space. Multi-user
 # deployments select the Space and its owner explicitly.
@@ -30,8 +30,8 @@
       name: '@moonweaveai/orsus-experimental-memory-pipeline'
       config:
         storageMode: embedded
-        path: !!js dshHomePath('memory', 'agent-memory.sqlite')
-        localModelDir: !!js dshHomePath('models', 'memory')
+        path: !!js orsusHomePath('memory', 'agent-memory.sqlite')
+        localModelDir: !!js orsusHomePath('models', 'memory')
 
     - id: tool-memory
       name: '@moonweaveai/orsus-experimental-tool-memory'
@@ -60,6 +60,8 @@
       name: '@moonweaveai/orsus-agent-preset'
       config:
         id: resident
+        # Residents start on this preset directly; Settings and the picker do not offer it.
+        listed: false
         plugins:
           - id: agent-instructions
             name: '@moonweaveai/orsus-agent-instructions'
@@ -148,7 +150,7 @@
     - id: storage-sqlite
       name: '@moonweaveai/orsus-storage-sqlite'
       config:
-        path: !!js dshHomePath('storages', 'orsus.sqlite')
+        path: !!js orsusHomePath('storages', 'orsus.sqlite')
 
     - id: plugin-market
       name: '@moonweaveai/orsus-plugin-market'
@@ -290,10 +292,12 @@
     - id: speech-to-text-stream
       name: '@moonweaveai/orsus-experimental-speech-to-text-stream'
       config:
-        dataRoot: !!js dshHomePath('models', 'speech')
+        dataRoot: !!js orsusHomePath('models', 'speech')
 
     - id: client-ui-screen-bar
       name: '@moonweaveai/orsus-client-ui-screen-bar'
+      config:
+        speechProviderId: sherpa-streaming-local
 
     - id: mcp-environment
       name: '@moonweaveai/orsus-experimental-mcp-environment'
@@ -348,6 +352,20 @@
 
     - id: connectors
       name: '@moonweaveai/orsus-experimental-connectors'
+
+    # Connected apps: accounts, rules, calls, receipts, and change events, then the app definitions.
+    - id: integrations
+      name: '@moonweaveai/orsus-experimental-integrations'
+
+    - id: integration-apps
+      name: '@moonweaveai/orsus-experimental-integration-apps'
+
+    - id: code-review
+      name: '@moonweaveai/orsus-experimental-code-review'
+
+    # Answers with live interface parts: one prompt section and its renderer.
+    - id: openui
+      name: '@moonweaveai/orsus-experimental-openui'
 
     - id: capability-catalog
       name: '@moonweaveai/orsus-experimental-capability-catalog'
@@ -436,6 +454,9 @@
     - id: client-ui-customize
       name: '@moonweaveai/orsus-experimental-client-ui-customize'
 
+    - id: client-ui-code-review
+      name: '@moonweaveai/orsus-experimental-client-ui-code-review'
+
     - id: client-ui-files
       name: '@moonweaveai/orsus-experimental-client-ui-files'
 
@@ -513,7 +534,8 @@
 # Unified Stage-2 base system prompt inherited by Work Sessions (`preset-standard`) and Residents (`preset-resident`).
 - id: system-prompt
   config:
-    includeRichLayoutGuidance: true
+    # The `openui` plugin teaches live answers; the older layout guidance would teach a second form.
+    includeRichLayoutGuidance: false
     personaPrefix: |-
       You are the Orsus assistant powered by the {{model}} model, operating across the user's Space (Goals, Projects, Milestones, Tasks, Calendar, Docs, Messages, Schedules, Org Agents) and local workspace files.
 
@@ -693,19 +715,23 @@
         description: Full workspace access within hard limits, mandatory human confirmations, and OS permissions
 - id: ui-sidebar-browser
   disabled: false
+# Settings lists the presets; the session's agent identity stands in the conversation instead of a preset chip or label.
 - id: ui-agent-preset
-  disabled: true
+  config:
+    showInConversation: false
 - id: ui-permission
   disabled: true
-- id: ui-trajectory
-  disabled: true
-- id: ui-open-in-app
+# The Session summary lists background jobs, with their output and stop command.
+- id: ui-jobs
   disabled: true
 - id: ui-schedule
   disabled: true
-- id: ui-plan
-  disabled: true
-- id: session-log-download
+# client-ui-customize owns the plugin page and shows this package's settings forms on it.
+- id: ui-plugin-manager
+  config:
+    page: false
+# client-ui-files owns this page in this profile.
+- id: ui-sidebar-files
   disabled: true
 - id: tool-subagent-control
   disabled: true

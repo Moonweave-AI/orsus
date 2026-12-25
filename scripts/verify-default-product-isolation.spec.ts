@@ -23,7 +23,7 @@ function manifest(root: string, path: string, fields: Record<string, unknown>): 
 }
 
 function fixture(): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh.default-isolation-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus.default-isolation-'))
   roots.push(root)
   write(root, 'apps/cli/package.json', { name: '@moonweaveai/orsus', dependencies: { [core]: 'workspace:^' } })
   write(root, 'apps/cli/src/bin.ts', 'export {}\n')

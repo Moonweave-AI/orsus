@@ -104,10 +104,10 @@ describe('configuration validation and explicit resolution', () => {
     expect(resolved.workspace).toBe('/workspace')
     expect(resolved.readOnlyRootfs).toBe(true)
     expect(resolved.volumesDirectory).toBe('/Users/owner/.orsus/environments/apple-container/volumes')
-    expect(resolved.socketDirectory).toBe('/tmp/dsh-ac-501')
+    expect(resolved.socketDirectory).toBe('/tmp/orsus-ac-501')
 
     const noUid = resolveAppleContainerConfig(Config({}), { ...MACOS26_HOST, uid: undefined })
-    expect(noUid.socketDirectory).toBe('/tmp/dsh-ac-u')
+    expect(noUid.socketDirectory).toBe('/tmp/orsus-ac-u')
     expect(readHostInfo().platform).toBe(process.platform)
   })
 
@@ -716,7 +716,7 @@ describe('NodeAppleContainerCliRunner over process.execPath', () => {
     expect(timedOut.exitCode).toBeNull()
 
     // SIGTERM -> SIGKILL escalation once the child has definitely installed its SIGTERM handler.
-    const readyDir = await createShortTempDir('dsh-ac-sig-')
+    const readyDir = await createShortTempDir('orsus-ac-sig-')
     try {
       const readyPath = join(readyDir.dir, 'ready')
       const escalateAbort = new AbortController()

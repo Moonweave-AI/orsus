@@ -14,6 +14,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import SessionStore from '@moonweaveai/orsus-session'
 import type { Session } from '@moonweaveai/orsus-session'
 import { CommandId } from '@moonweaveai/orsus-commands/brand'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 // Side-effect type imports: the configuration-event SessionEventMap merges.
 import type {} from '@moonweaveai/orsus-permission-presets'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
@@ -61,6 +62,22 @@ describe('summary blank = conversation not started', () => {
     expect(await listBlank(remote, session.id)).toBe(true)
     appendStandalone(session)
     expect(await listBlank(remote, session.id)).toBe(true)
+  })
+
+  it('a member\'s accepted message clears blank while it waits for its turn', async () => {
+    const { ctx, remote, attach } = await harness()
+    const session = ctx.sessions.create()
+    await attach(session)
+    const pending = (kind: 'user' | 'plugin') => createUserMessage({
+      content: [{ type: 'text', text: kind }],
+      source: kind === 'user' ? { kind } : { kind, pluginId: 'fixture' } as never,
+    })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [pending('plugin')] })
+    expect(await listBlank(remote, session.id)).toBe(true)
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 1, inserted: [pending('user')] })
+    expect(await listBlank(remote, session.id)).toBe(false)
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 2, inserted: [] })
+    expect(await listBlank(remote, session.id)).toBe(false)
   })
 
   it('the first turn clears blank', async () => {

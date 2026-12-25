@@ -1,6 +1,6 @@
 /** Project links and prerequisite relations of Work tasks. */
 import { useState } from 'react'
-import { Button, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
+import { Select, Button, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { teamTasks } from '@moonweaveai/orsus-space/types'
 import type { TeamTask } from '@moonweaveai/orsus-space/types'
@@ -44,8 +44,11 @@ export function TaskAssociations({ task, snapshot, actions, t }: Pick<SpaceInjec
             : projectIds.filter(id => id !== project.projectId)
           save({ projectIds: ids, ...(relations?.primaryProjectId === project.projectId && !event.target.checked
             ? { primaryProjectId: null } : {}) }) }} />{project.title}</label>)}</fieldset>
-      <label>{t('workbench.primaryProject')}<select value={relations?.primaryProjectId ?? ''} disabled={!editable || pending} onChange={(event) => { save({ primaryProjectId: event.target.value || null }) }}>
-        <option value="">{t('workbench.noPrimary')}</option>{snapshot.projects.filter(project => projectIds.includes(project.projectId)).map(project => <option key={project.projectId} value={project.projectId}>{project.title}</option>)}</select>
+      <label>{t('workbench.primaryProject')}<Select ariaLabel={t('workbench.primaryProject')} placeholder={t('workbench.primaryProject')} value={relations?.primaryProjectId ?? ''} disabled={!editable || pending}
+        options={[{ id: '', label: t('workbench.noPrimary') },
+          ...snapshot.projects.filter(project => projectIds.includes(project.projectId))
+            .map(project => ({ id: project.projectId, label: project.title }))]}
+        onChange={(primaryProjectId) => { save({ primaryProjectId: primaryProjectId || null }) }} />
       </label>
       <fieldset disabled={!editable || pending}>
         <legend>{t('workbench.dependencies')}</legend>{snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active' && page.id !== task.id).map(page =>

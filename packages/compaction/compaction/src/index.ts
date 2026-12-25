@@ -85,6 +85,25 @@ export interface ManualCompactAgentContext extends CompactionAgentContext {
   runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>
 }
 
+declare module '@moonweaveai/orsus-session/types' {
+  interface SessionEventMap {
+    /**
+     * The Session's own automatic compaction threshold in tokens; null returns
+     * to the backend policy. Log-only and safe to omit: without it the backend
+     * policy applies.
+     */
+    'compaction/threshold': { tokens: number | null }
+  }
+}
+
+/** The thresholds a backend offers for one agent's routed model. */
+export interface CompactionBudget {
+  /** Threshold tokens the backend policy applies when the Session chooses none. */
+  readonly auto: number
+  /** Lower or higher thresholds the Session may choose, largest first. */
+  readonly choices: readonly number[]
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     compaction: CompactionEngine
@@ -119,6 +138,21 @@ declare module '@moonweaveai/cordis' {
 export abstract class CompactionEngine extends Service {
   constructor(ctx: Context) {
     super(ctx, 'compaction')
+  }
+
+  /**
+   * Describe the automatic thresholds available for an agent's routed model.
+   * @param _agent - agent whose latest routed request selects the capacity.
+   * @param _next - route of the next request; absent uses the latest routed request.
+   * @param _signal - cancellation forwarded to model-information lookups.
+   * @returns the budget, or null when this backend has no token threshold for the agent.
+   */
+  budget(
+    _agent: CompactionAgentContext,
+    _next?: { readonly provider: string; readonly model: string },
+    _signal?: AbortSignal,
+  ): Promise<CompactionBudget | null> {
+    return Promise.resolve(null)
   }
 
   /**

@@ -1,4 +1,4 @@
-/** Teams Remote over the space ledger and native task execution. @module dsh-api-space-controller/team */
+/** Teams Remote over the space ledger and native task execution. @module orsus-api-space-controller/team */
 
 import { Context } from '@moonweaveai/cordis'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/orsus-typert-protocol'

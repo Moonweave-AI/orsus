@@ -13,7 +13,7 @@ import { extractEvalCasesFromIncidents } from './extractor.ts'
 import { evaluateProposalGate } from './gate.ts'
 import { assertProposalEditAllowed, validateProposalDraft } from './guard.ts'
 import { LearningCycleId, LearningProposalId } from './ids.ts'
-import { mineIncidents } from './miner.ts'
+import { mineIncidents, type MinerRuntime } from './miner.ts'
 import type { HarnessLearningSettings } from './settings.ts'
 import type {
   ApprovalPort,
@@ -22,6 +22,7 @@ import type {
   EvaluationPort,
   ExtractEvalCasesOptions,
   HarnessLearningService,
+  HumanApprovalDecision,
   LearnerPort,
   LearningCycleRequest,
   LearningCycleResult,
@@ -92,16 +93,7 @@ export class HarnessLearningServiceImpl implements HarnessLearningService {
   }
 
   mine(request: MineRequest): Promise<readonly MinedIncident[]> {
-    return this.track(request.signal, signal => mineIncidents(request, {
-      traceSource: this.options.traceSource?.(),
-      gradeSources: this.options.gradeSources?.(),
-      feedbackSource: this.options.feedbackSource?.(),
-      watchdogSource: this.options.watchdogSource?.(),
-      traceThresholds: this.options.settings.traceThresholds,
-      maxMinedIncidents: this.options.settings.maxMinedIncidents,
-      feedbackLookupLimit: this.options.settings.feedbackLookupLimit,
-      signal,
-    }))
+    return this.track(request.signal, signal => mineIncidents(request, this.minerRuntime(signal)))
   }
 
   extractEvalCases(incidents: readonly MinedIncident[], options: ExtractEvalCasesOptions = {}): readonly EvalCase[] {
@@ -191,17 +183,7 @@ export class HarnessLearningServiceImpl implements HarnessLearningService {
       if (approval.verdict !== 'approved') {
         return { status: 'rejected-by-human', proposal, gate, approval }
       }
-      const published: PublishedVersion[] = []
-      for (const edit of proposal.edits) {
-        const version = await this.options.publisher.publish({
-          proposalId: proposal.id,
-          approval,
-          edit,
-          signal,
-        })
-        published.push(version)
-        this.options.onPublished?.(version)
-      }
+      const published = await this.publishEdits(proposal, approval, signal)
       return { status: 'published', proposal, gate, approval, published }
     })
   }
@@ -209,16 +191,7 @@ export class HarnessLearningServiceImpl implements HarnessLearningService {
   runCycle(request: LearningCycleRequest): Promise<LearningCycleResult> {
     return this.track(request.signal, async (signal) => {
       const cycleId = LearningCycleId(`cycle-${randomUUID()}`)
-      const incidents = await mineIncidents(request.mine, {
-        traceSource: this.options.traceSource?.(),
-        gradeSources: this.options.gradeSources?.(),
-        feedbackSource: this.options.feedbackSource?.(),
-        watchdogSource: this.options.watchdogSource?.(),
-        traceThresholds: this.options.settings.traceThresholds,
-        maxMinedIncidents: this.options.settings.maxMinedIncidents,
-        feedbackLookupLimit: this.options.settings.feedbackLookupLimit,
-        signal,
-      })
+      const incidents = await mineIncidents(request.mine, this.minerRuntime(signal))
       const evalCases = extractEvalCasesFromIncidents(incidents, request.extract ?? {}, this.options.settings.maxEvalCases)
       if (evalCases.length === 0) {
         return { cycleId, incidents, evalCases, outcomes: [] }
@@ -270,17 +243,7 @@ export class HarnessLearningServiceImpl implements HarnessLearningService {
           outcomes.push({ status: 'rejected-by-human', proposal, gate, approval })
           continue
         }
-        const published: PublishedVersion[] = []
-        for (const edit of proposal.edits) {
-          const version = await this.options.publisher.publish({
-            proposalId: proposal.id,
-            approval,
-            edit,
-            signal,
-          })
-          published.push(version)
-          this.options.onPublished?.(version)
-        }
+        const published = await this.publishEdits(proposal, approval, signal)
         outcomes.push({ status: 'published', proposal, gate, approval, published })
       }
       return { cycleId, incidents, evalCases, outcomes }
@@ -305,6 +268,50 @@ export class HarnessLearningServiceImpl implements HarnessLearningService {
     this.disposal.abort()
     await Promise.allSettled([...this.inFlight])
     this.options.onDispose?.()
+  }
+
+  /**
+   * Bind the miner to the current trace, grade, feedback, and watchdog sources and the mining settings.
+   * @param signal - cancellation signal of the calling operation.
+   * @returns the miner runtime; each source getter runs once per call.
+   */
+  private minerRuntime(signal: AbortSignal): MinerRuntime {
+    return {
+      traceSource: this.options.traceSource?.(),
+      gradeSources: this.options.gradeSources?.(),
+      feedbackSource: this.options.feedbackSource?.(),
+      watchdogSource: this.options.watchdogSource?.(),
+      traceThresholds: this.options.settings.traceThresholds,
+      maxMinedIncidents: this.options.settings.maxMinedIncidents,
+      feedbackLookupLimit: this.options.settings.feedbackLookupLimit,
+      signal,
+    }
+  }
+
+  /**
+   * Publish every edit of an approved proposal in order, notifying `onPublished` after each version.
+   * @param proposal - the approved proposal.
+   * @param approval - the human approval of the proposal.
+   * @param signal - cancellation signal of the calling operation.
+   * @returns the published versions in edit order; a failed publish rejects and leaves earlier versions published.
+   */
+  private async publishEdits(
+    proposal: LearningProposal,
+    approval: HumanApprovalDecision,
+    signal: AbortSignal,
+  ): Promise<PublishedVersion[]> {
+    const published: PublishedVersion[] = []
+    for (const edit of proposal.edits) {
+      const version = await this.options.publisher.publish({
+        proposalId: proposal.id,
+        approval,
+        edit,
+        signal,
+      })
+      published.push(version)
+      this.options.onPublished?.(version)
+    }
+    return published
   }
 
   private assertOpen(): void {

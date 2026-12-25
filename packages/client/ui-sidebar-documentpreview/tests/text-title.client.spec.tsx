@@ -15,7 +15,7 @@ describe('TextTitle', () => {
   it('draws the type sheet before the title text, sized to the chip line', () => {
     const { container } = render(<TextTitle {...props('README.md')} />)
     const svg = container.querySelector('svg')
-    expect(svg?.getAttribute('width')).toBe('16')
+    expect(svg?.getAttribute('width')).toBe('15')
     expect(svg?.getAttribute('aria-hidden')).toBe('true')
     expect(container.textContent).toBe('README.md')
   })

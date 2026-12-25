@@ -54,7 +54,7 @@ it.each([
 ] as const)('discards %s without affecting another Session', (_name, invalid) => {
   localStorage.setItem(key, JSON.stringify({ bySession: { [session]: invalid } }))
   writeSidebarLayout('other', empty)
-  expect(createSidebarRightStore(() => ({ kind: 'guide', title: 'Start' })).create(session).getSnapshot()).toEqual({ bySession: {} })
+  expect(createSidebarRightStore(() => ({ kind: 'guide', title: 'Start', contentId: 'sidebar://guide' })).create(session).getSnapshot()).toEqual({ bySession: {} })
   expect(localStorage.getItem(key)).toBeNull()
   expect(readSidebarLayout('other')).toEqual(empty)
   expect(new SidebarTabInventory().source.getSnapshot()).toEqual([])
@@ -71,7 +71,7 @@ it('discards structurally invalid JSON envelopes and keeps an empty saved Sessio
 })
 
 it('keeps persisted bytes independent of focus history and preserves undo only in the live store', () => {
-  const seed = () => ({ kind: 'guide', title: 'Start' })
+  const seed = () => ({ kind: 'guide', title: 'Start', contentId: 'sidebar://guide' })
   const current = createSidebarRightStore(seed).create(session)
   let a = tab.id as Parameters<typeof current.actions.focusTab>[1]
   let b = a
@@ -104,7 +104,7 @@ it('contains inaccessible storage and failed removal while keeping memory state 
 })
 
 it('does not persist a scope until the live store has a surface for it', () => {
-  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start' })).create(session)
+  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start', contentId: 'sidebar://guide' })).create(session)
   instance.store.set({ bySession: {} })
   expect(localStorage.getItem(key)).toBeNull()
   instance.actions.setExpanded(session, true)

@@ -6,11 +6,17 @@
  * @module @moonweaveai/orsus-experimental-pack-hardware/suite
  */
 
-import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/orsus-experimental-bench'
-import { z } from 'zod'
+import {
+  BenchError,
+  loadBundledPackSuite,
+  packTaskAnswer,
+  parseAnswerJsonObject,
+  type Grade,
+  type PackAnswerInput,
+  type PackSuite,
+} from '@moonweaveai/orsus-experimental-bench'
 import { Config, resolveConfig } from './config.ts'
 import { generateRegisterHeader } from './datasheet/header.ts'
 import { parseDatasheetMarkdown } from './datasheet/parse.ts'
@@ -19,41 +25,6 @@ import { measureSetupHold } from './waveform/analysis.ts'
 import { parseVcd } from './waveform/vcd.ts'
 
 const MANIFEST_URL = new URL('../eval/manifest.json', import.meta.url)
-
-const manifestSchema = z.strictObject({
-  suite: z.string().min(1),
-  version: z.string().min(1),
-  image: z.string().min(1),
-  setup: z.string(),
-  preset: z.strictObject({
-    id: z.string().min(1),
-    model: z.string().min(1),
-    packVersion: z.string().min(1),
-    patches: z.array(z.string().min(1)),
-  }),
-  tasks: z.string().min(1),
-  thresholds: z.strictObject({
-    minPassRate: z.number().min(0).max(1),
-    maxCostUsd: z.number().min(0),
-  }),
-  costPerTaskUsd: z.number().min(0),
-})
-
-function extractJsonObject(answer: string): Record<string, unknown> | undefined {
-  const trimmed = answer.trim()
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/iu.exec(trimmed)
-  const candidate = fenced?.[1]?.trim() ?? trimmed
-  try {
-    const parsed: unknown = JSON.parse(candidate)
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined
-  } catch (error: unknown) {
-    // Non-JSON answers simply fail the JSON task grader rather than throwing.
-    void error
-    return undefined
-  }
-}
 
 function readFixtureText(relativePath: string): Promise<string> {
   const fixtureUrl = new URL(relativePath, MANIFEST_URL)
@@ -80,13 +51,9 @@ function normalizedText(text: string): string {
  * @param input - task context and model transcript answer.
  * @returns pass/fail grade with fractional score in `[0, 1]` and diagnostic details.
  */
-export async function hardwarePackGrade(input: {
-  readonly context: { readonly task: Pick<BenchTask, 'id' | 'data'> }
-  readonly transcript: Pick<GradeInput['transcript'], 'answer'>
-}): Promise<Grade> {
-  const data = input.context.task.data ?? {}
+export async function hardwarePackGrade(input: PackAnswerInput): Promise<Grade> {
+  const { data, answer } = packTaskAnswer(input)
   const kind = data['kind']
-  const answer = input.transcript.answer
   const settings = resolveConfig(Config({}))
 
   if (kind === 'verilogeval' || kind === 'embedgym') {
@@ -104,7 +71,7 @@ export async function hardwarePackGrade(input: {
     const erc = parseKicadErcReport(await readFixtureText(ercFixture), settings.maxReportBytes)
     const drc = parseKicadDrcReport(await readFixtureText(drcFixture), settings.maxReportBytes)
     const clearance = drc.findings.find(finding => finding.rule === 'clearance')
-    const parsed = extractJsonObject(answer)
+    const parsed = parseAnswerJsonObject(answer)
     if (parsed === undefined || clearance === undefined) {
       return { passed: false, score: 0 }
     }
@@ -137,7 +104,7 @@ export async function hardwarePackGrade(input: {
       requiredHoldPs,
     })
     const firstViolation = expected.violations[0]
-    const parsed = extractJsonObject(answer)
+    const parsed = parseAnswerJsonObject(answer)
     if (parsed === undefined || firstViolation === undefined) {
       return { passed: false, score: 0 }
     }
@@ -174,43 +141,11 @@ export async function hardwarePackGrade(input: {
   return { passed, score: passed ? 1 : 0 }
 }
 
-function loadHardwareSuiteSync(): PackSuite {
-  let rawManifest: unknown
-  try {
-    rawManifest = JSON.parse(readFileSync(fileURLToPath(MANIFEST_URL), 'utf8'))
-  } catch (error: unknown) {
-    throw new BenchError('Pack hardware eval/manifest.json could not be read or parsed.', 'BENCH_SUITE_INVALID', { cause: error })
-  }
-  const parsed = manifestSchema.safeParse(rawManifest)
-  if (!parsed.success) {
-    throw new BenchError('Pack hardware eval/manifest.json failed schema validation.', 'BENCH_SUITE_INVALID')
-  }
-  const manifest = parsed.data
-  const tasksUrl = new URL(manifest.tasks, MANIFEST_URL)
-  if (!tasksUrl.href.startsWith(new URL('.', MANIFEST_URL).href)) {
-    throw new BenchError('Pack hardware tasks path escapes eval directory.', 'BENCH_SUITE_INVALID')
-  }
-  return {
-    id: manifest.suite,
-    version: manifest.version,
-    image: manifest.image,
-    setup: manifest.setup,
-    preset: manifest.preset,
-    thresholds: manifest.thresholds,
-    loadTasks: async ({ limit }): Promise<readonly BenchTask[]> => {
-      const rawTasks: unknown = JSON.parse(await readFile(fileURLToPath(tasksUrl), 'utf8'))
-      if (!Array.isArray(rawTasks)) {
-        throw new BenchError('Pack hardware eval/tasks.json must contain a JSON array.', 'BENCH_SUITE_INVALID')
-      }
-      const tasks = rawTasks as BenchTask[]
-      return limit === undefined ? tasks : tasks.slice(0, limit)
-    },
-    grade: hardwarePackGrade,
-    estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
-  }
-}
-
 /** The hardware pack evaluation suite, ready for `ctx.bench` registration. */
-const hardwarePackSuite: PackSuite = loadHardwareSuiteSync()
+const hardwarePackSuite: PackSuite = loadBundledPackSuite({
+  pack: 'hardware',
+  manifest: MANIFEST_URL,
+  grade: hardwarePackGrade,
+})
 
 export default hardwarePackSuite

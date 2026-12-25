@@ -4,16 +4,16 @@
   gap: 4px;
   min-width: 0;
   max-width: 220px;
-  height: 24px;
-  padding: 0 6px;
+  height: var(--dsw-control-h-xs);
+  padding: 0 8px;
   border: none;
   /* Rounded chip chrome, matching the sibling model trigger. */
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   font-weight: 500;
   cursor: pointer;
 }
@@ -23,11 +23,16 @@
 }
 
 .trigger:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
+}
+
+/* This trigger draws its own ring, so the shared button outline stays off. */
+.trigger.trigger:focus-visible {
+  outline: none;
 }
 
 .trigger:focus-visible {
-  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color);
 }
 
 .trigger:disabled {
@@ -78,19 +83,18 @@
 }
 
 .optionDescription {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 15px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   white-space: normal;
 }
 
 .badge {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 8px;
-  line-height: 10px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   font-weight: 500;
-  letter-spacing: 0.2px;
 }
 
 .chevron {

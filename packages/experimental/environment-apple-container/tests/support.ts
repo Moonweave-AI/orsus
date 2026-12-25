@@ -491,7 +491,7 @@ export function createFakeCliRunner(): FakeCliController {
 }
 
 /** Create a short temporary directory under `/tmp` so Unix sockets never exceed macOS's sun_path limit. */
-export async function createShortTempDir(prefix = 'dsh-ac-t-'): Promise<{ dir: string; cleanup: () => Promise<void> }> {
+export async function createShortTempDir(prefix = 'orsus-ac-t-'): Promise<{ dir: string; cleanup: () => Promise<void> }> {
   const dir = await mkdtemp(join('/tmp', prefix))
   return {
     dir,

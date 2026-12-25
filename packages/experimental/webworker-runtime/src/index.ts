@@ -30,6 +30,7 @@ export {
   API_PREFIX, SYNTHETIC_HOST, TunnelServer,
   type TunnelPort, type TunnelSeams, type TunnelServerOptions,
 } from './transport/tunnel.ts'
+export { SqliteEngineError, type SqliteConnection, type SqliteCursor, type SqliteEngine, type SqliteValue } from './sqlite/engine.ts'
 export { installProcessGlobal, type ProcessShim, type ProcessShimOptions } from './node/globals/process.ts'
 export {
   createWorkerHost, type WorkerHost, type WorkerHostOptions,

@@ -68,7 +68,7 @@ kind: "package-reference"
 <a id="further-exploration"></a>
 ## 进一步探索
 
-[LLM streaming](../../../docs/subsystems/llm-streaming.zh.md) · [Messages](../llm-orsus/README.zh.md) · [账号目录决策](../../../.agents/notes/implemented/architecture/2026-09-24-cantilune-account-remote-model-catalog.zh.md)
+[LLM streaming](../../../docs/subsystems/llm-streaming.zh.md) · [Messages](../llm-orsus/README.zh.md) · [账号目录决策](../../../.agents/notes/implemented/architecture/2026-09-24-orsus-account-remote-model-catalog.zh.md)
 
 <a id="model-experience"></a>
 ## 模型体验

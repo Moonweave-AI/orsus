@@ -1,20 +1,12 @@
 /**
- * `Settings › Computer use` section (`CU-11`, `BT-3`, `DK-7`), registered via `settings.section` slot
- * (`id: 'computer-use'`, `order: 25`) with three calm subsections matching Design Lab `ComputerUse.tsx`:
- * Browser, Full screen, and Agents' computers.
+ * `Settings › Computer use` section, registered in the `settings.section` slot (`id: 'computer-use'`, `order: 25`),
+ * with three subsections: Browser, Full screen, and Agents' computers.
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/ComputerUseSettings
  */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  Button,
-  ConfirmDialog,
-  Input,
-  QuietArea,
-  SettingCard,
-  SettingItem,
-  SettingSection,
-  Switch,
+  Button, EmptyState, ErrorState, ConfirmDialog, Input, QuietArea, SettingCard, SettingItem, SettingSection, Switch, Select,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -32,6 +24,7 @@ import type {
   ScreenPermissionItem,
   VoiceStreamingModeSetting,
 } from '../types.ts'
+import { deskSizeOptions, deskSourceOptions } from './DeskOptions.tsx'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import type { EnvironmentViewRemote } from './model.ts'
 import css from './environment-view.module.css'
@@ -47,7 +40,7 @@ export interface ComputerUseSettingsInjected {
   /** Optional OS System Settings opener (Electron desktop bridge or test hook). */
   readonly onOpenSystemSettings?: ((permission: ScreenPermissionItem['id']) => void) | undefined
   /** Optional callback launching a live full-screen session (`"Try it"` / `"Show again"`). */
-  readonly onTryFullScreen?: (() => void) | undefined
+  readonly onTryFullScreen?: (() => void | Promise<void>) | undefined
 }
 
 /** Props of {@link ComputerUseSettingsSection}. */
@@ -114,6 +107,16 @@ function permissionLabelKey(id: ScreenPermissionItem['id']): EnvironmentViewKey 
   }
 }
 
+function resolvePermissionStatus(
+  perm: ScreenPermissionItem,
+  microphone: PermissionState | undefined,
+): 'granted' | 'missing' | 'unknown' {
+  if (perm.id === 'microphone') {
+    return microphone === undefined ? 'unknown' : microphone === 'granted' ? 'granted' : 'missing'
+  }
+  return perm.status ?? (perm.granted ? 'granted' : 'missing')
+}
+
 // Must exceed environment-docker's DEFAULT_PROBE_TIMEOUT_MS (2000ms) and cold session creation.
 const SETTINGS_LOAD_TIMEOUT_MS = 10_000
 
@@ -161,7 +164,7 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
   if (remote.getComputerUseSettings === undefined) {
     return (
       <section className={css.settingsRoot} aria-label={t('settings.sectionTitle')} data-testid="settings-computer-use-section">
-        <p role="status" className={css.settingsStatus}>{t('settings.unavailable')}</p>
+        <EmptyState illustration="computer" title={t('settings.unavailableTitle')} body={t('settings.unavailable')} />
       </section>
     )
   }
@@ -170,12 +173,10 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
     return (
       <section className={css.settingsRoot} aria-label={t('settings.sectionTitle')} data-testid="settings-computer-use-section">
         {target?.remote === remote && target.id === null ? (
-          <>
-            <p role="alert" className={css.settingsError}>{t('settings.loadFailed')}</p>
-            <Button className={css.settingsRetry} size="sm" variant="ghost" onClick={() => { setTarget(undefined); setAttempt(value => value + 1) }}>
-              {t('settings.retry')}
-            </Button>
-          </>
+          <ErrorState
+            illustration="computer" title={t('settings.loadFailedTitle')} desc={t('settings.loadFailed')} retryLabel={t('settings.retry')}
+            onRetry={() => { setTarget(undefined); setAttempt(value => value + 1) }}
+          />
         ) : <p role="status" className={css.settingsStatus}>{t('settings.loading')}</p>}
       </section>
     )
@@ -197,6 +198,8 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
   const [saving, setSaving] = useState(false)
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
   const [errorNotice, setErrorNotice] = useState<string | null>(null)
+  /** The switch the Host always keeps on that the person last clicked; its row says why. */
+  const [alwaysOn, setAlwaysOn] = useState<'profile' | 'files' | null>(null)
   const [allowedDraft, setAllowedDraft] = useState('')
   const [blockedDraft, setBlockedDraft] = useState('')
   const [prefsDraft, setPrefsDraft] = useState<string>()
@@ -214,7 +217,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     setSnapshot(next)
     setAllowedDraft(next.browser.allowedOrigins.join(', '))
     setBlockedDraft(next.browser.blockedOrigins.join(', '))
-    setMirrorDraft(next.agentsComputers.registryMirror ?? '')
+    setMirrorDraft(next.agentsComputers.registryMirror)
   }, [])
 
   const reading = useRef<AbortController | null>(null)
@@ -322,8 +325,18 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     }
   }
 
+  const handleTryFullScreen = async (): Promise<void> => {
+    if (onTryFullScreen === undefined) return
+    setErrorNotice(null)
+    try {
+      await onTryFullScreen()
+    } catch (error) {
+      setErrorNotice(error instanceof Error && error.message !== '' ? error.message : t('dockSize.fullScreenUnavailable'))
+    }
+  }
+
   const handleResetFirstUse = async (): Promise<void> => {
-    if (remote.resetFirstUseSheet === undefined) return
+    if (remote.resetFirstUseSheet === undefined || onTryFullScreen === undefined) return
     setErrorNotice(null)
     setSavedNotice(null)
     try {
@@ -331,12 +344,12 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
       const res = await remote.resetFirstUseSheet(sessionId, new AbortController().signal)
       if (res.ok) {
         setSavedNotice(t('settings.fullScreen.showAgainDone'))
-        onTryFullScreen?.()
+        await onTryFullScreen()
       } else {
         setErrorNotice(t('settings.saveFailed'))
       }
-    } catch {
-      setErrorNotice(t('settings.saveFailed'))
+    } catch (error) {
+      setErrorNotice(error instanceof Error && error.message !== '' ? error.message : t('settings.saveFailed'))
     }
   }
 
@@ -376,8 +389,9 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
         await load()
         setSavedNotice(t('settings.saved'))
       }
-    } catch {
-      setErrorNotice(t('settings.saveFailed'))
+    } catch (error) {
+      // A member's refused charter change arrives here with its reason.
+      setErrorNotice(error instanceof Error ? error.message : t('settings.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -394,10 +408,10 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
   if (loadFailed || snapshot === null) {
     return (
       <section className={css.settingsRoot} aria-label={t('settings.sectionTitle')} data-testid="settings-computer-use-section">
-        <p role="alert" className={css.settingsError}>{t('settings.loadFailed')}</p>
-        <Button className={css.settingsRetry} size="sm" variant="ghost" onClick={() => { void load() }}>
-          {t('settings.retry')}
-        </Button>
+        <ErrorState
+          illustration="computer" title={t('settings.loadFailedTitle')} desc={t('settings.loadFailed')} retryLabel={t('settings.retry')}
+          onRetry={() => { void load() }}
+        />
       </section>
     )
   }
@@ -408,7 +422,9 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     { id: 'microphone', required: false, granted: microphone === 'granted' },
   ]
   const runtime = agentsComputers.containerRuntime
-  const missingScreenRecording = fullScreen.permissions.some(perm => perm.id === 'screen-recording' && !perm.granted)
+  const missingScreenRecording = fullScreen.permissions.some(
+    perm => perm.id === 'screen-recording' && resolvePermissionStatus(perm, microphone) === 'missing',
+  )
   const voiceStatusKeys = {
     ready: 'settings.fullScreen.voiceModelReady',
     selected: 'settings.fullScreen.voiceModelSelected',
@@ -429,47 +445,52 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
       {missingScreenRecording && (
         <div className={css.settingsPermBanner} role="status" data-cu-perm-banner="">
           <span className={css.settingsPermBannerCopy}>{t('settings.fullScreen.permBannerMissing')}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            data-cu-perm-banner-open=""
-            onClick={() => { onOpenSystemSettings?.('screen-recording') }}
-          >
-            {t('settings.fullScreen.openSystemSettings')}
-          </Button>
+          {onOpenSystemSettings !== undefined && (
+            <Button
+              size="sm"
+              variant="ghost"
+              data-cu-perm-banner-open=""
+              onClick={() => { onOpenSystemSettings('screen-recording') }}
+            >
+              {t('settings.fullScreen.openSystemSettings')}
+            </Button>
+          )}
         </div>
       )}
       {/* 1. Browser (BT-3) */}
       <SettingSection title={t('settings.browser.title')} description={t('settings.browser.desc')}>
-        <SettingCard>
+        <SettingCard className={css.flat}>
           <SettingItem
             label={t('settings.browser.modeLabel')}
             description={t('settings.browser.modeDesc')}
             control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.browser.modeLabel')}
-                value={browser.mode}
-                disabled={saving}
-                data-cu-browser-mode=""
-                onChange={(event) => {
-                  void patchSettings({ browser: { mode: event.target.value as BrowserModeSetting } })
-                }}
-              >
-                <option value="builtin-tab">{t('settings.browser.mode.builtin')}</option>
-                <option value="external-browser">{t('settings.browser.mode.external')}</option>
-              </select>
+              <span className={css.settingsSelect} data-cu-browser-mode="">
+                <Select
+                  ariaLabel={t('settings.browser.modeLabel')}
+                  placeholder={t('settings.browser.modeLabel')}
+                  value={browser.mode}
+                  disabled={saving || browser.modes.length === 0}
+                  options={[
+                    { id: 'builtin-tab', label: t('settings.browser.mode.builtin'), disabled: !browser.modes.includes('builtin-tab') },
+                    { id: 'external-browser', label: t('settings.browser.mode.external'), disabled: !browser.modes.includes('external-browser') },
+                  ]}
+                  onChange={(value) => {
+                    void patchSettings({ browser: { mode: value as BrowserModeSetting } })
+                  }}
+                />
+              </span>
             )}
           />
           <SettingItem
             label={t('settings.browser.profileLabel')}
             description={t('settings.browser.profileDesc')}
+            hint={alwaysOn === 'profile' ? <span role="status">{t('settings.browser.profileAlways')}</span> : undefined}
             control={(
               <Switch
-                checked={browser.separateProfile}
+                checked
                 label={t('settings.browser.profileLabel')}
                 disabled={saving}
-                onChange={(checked) => { void patchSettings({ browser: { separateProfile: checked } }) }}
+                onChange={() => { setAlwaysOn('profile') }}
               />
             )}
           />
@@ -477,20 +498,22 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             label={t('settings.browser.sitePolicyLabel')}
             description={t('settings.browser.sitePolicyDesc')}
             control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.browser.sitePolicyLabel')}
-                value={browser.sitePolicyMode}
-                disabled={saving}
-                data-cu-site-policy=""
-                onChange={(event) => {
-                  void patchSettings({ browser: { sitePolicyMode: event.target.value as BrowserSitePolicyModeSetting } })
-                }}
-              >
-                <option value="any">{t('settings.browser.sitePolicy.any')}</option>
-                <option value="ask-new">{t('settings.browser.sitePolicy.askNew')}</option>
-                <option value="listed-only">{t('settings.browser.sitePolicy.listedOnly')}</option>
-              </select>
+              <span className={css.settingsSelect} data-cu-site-policy="">
+                <Select
+                  ariaLabel={t('settings.browser.sitePolicyLabel')}
+                  placeholder={t('settings.browser.sitePolicyLabel')}
+                  value={browser.sitePolicyMode}
+                  disabled={saving}
+                  options={[
+                    { id: 'any', label: t('settings.browser.sitePolicy.any') },
+                    { id: 'ask-new', label: t('settings.browser.sitePolicy.askNew') },
+                    { id: 'listed-only', label: t('settings.browser.sitePolicy.listedOnly') },
+                  ]}
+                  onChange={(value) => {
+                    void patchSettings({ browser: { sitePolicyMode: value as BrowserSitePolicyModeSetting } })
+                  }}
+                />
+              </span>
             )}
           />
           <div className={css.settingsStackedRow}>
@@ -538,26 +561,28 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             description={t('settings.browser.downloadsDesc')}
             control={<code className={css.settingsPath} data-cu-downloads-folder="">{browser.downloadFolder}</code>}
           />
-          <div className={css.settingsStackedRow}>
-            <span className={css.giveFieldLabel}>{t('settings.browser.partitionsLabel')}</span>
-            <p className={css.settingsHint}>{t('settings.browser.partitionsDesc')}</p>
-            <div className={css.settingsPartitionList}>
-              {browser.partitions.map(partition => (
-                <div key={partition.partitionKey} className={css.settingsPartitionRow}>
-                  <span className={css.settingsPartitionName}>{partition.name}</span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={clearingKey !== null}
-                    data-cu-clear-partition={partition.partitionKey}
-                    onClick={() => { void handleClearPartition(partition.partitionKey, partition.name) }}
-                  >
-                    {t(clearingKey === partition.partitionKey ? 'settings.browser.clearingPartition' : 'settings.browser.clearPartition')}
-                  </Button>
-                </div>
-              ))}
+          {browser.partitions.length > 0 && (
+            <div className={css.settingsStackedRow}>
+              <span className={css.giveFieldLabel}>{t('settings.browser.partitionsLabel')}</span>
+              <p className={css.settingsHint}>{t('settings.browser.partitionsDesc')}</p>
+              <div className={css.settingsPartitionList}>
+                {browser.partitions.map(partition => (
+                  <div key={partition.partitionKey} className={css.settingsPartitionRow}>
+                    <span className={css.settingsPartitionName}>{partition.name}</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={clearingKey !== null}
+                      data-cu-clear-partition={partition.partitionKey}
+                      onClick={() => { void handleClearPartition(partition.partitionKey, partition.name) }}
+                    >
+                      {t(clearingKey === partition.partitionKey ? 'settings.browser.clearingPartition' : 'settings.browser.clearPartition')}
+                    </Button>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </SettingCard>
       </SettingSection>
 
@@ -565,19 +590,19 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
       <SettingSection
         title={t('settings.fullScreen.title')}
         description={t('settings.fullScreen.desc')}
-        action={(
+        action={onTryFullScreen === undefined ? undefined : (
           <Button
             size="sm"
             variant="ghost"
             disabled={saving || !fullScreen.enabled}
             data-cu-try-it=""
-            onClick={() => { onTryFullScreen?.() }}
+            onClick={() => { void handleTryFullScreen() }}
           >
             {t('settings.fullScreen.tryIt')}
           </Button>
         )}
       >
-        <SettingCard>
+        <SettingCard className={css.flat}>
           <SettingItem
             label={t('settings.fullScreen.enableLabel')}
             description={t('settings.fullScreen.enableDesc')}
@@ -597,9 +622,9 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             control={(
               <div className={css.settingsShortcutRow}>
                 <code className={css.settingsShortcutKey} data-cu-shortcut-value="">{fullScreen.shortcut}</code>
-                <button
-                  type="button"
-                  className={css.settingsShortcutBtn}
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={saving}
                   data-cu-shortcut-record=""
                   onClick={() => { setRecordingShortcut(prev => !prev) }}
@@ -618,7 +643,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
                   }}
                 >
                   {t(recordingShortcut ? 'settings.fullScreen.shortcutRecording' : 'settings.fullScreen.shortcutRecord')}
-                </button>
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -634,63 +659,70 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             <span className={css.giveFieldLabel}>{t('settings.fullScreen.permissionsLabel')}</span>
             <p className={css.settingsHint}>{t('settings.fullScreen.permissionsDesc')}</p>
             <div className={css.settingsPermList} data-cu-permissions="">
-              {permissions.map(perm => (
-                <div key={perm.id} className={css.settingsPermRow} data-perm-id={perm.id} data-granted={perm.granted ? '' : undefined}>
-                  <span className={css.settingsPermName}>{t(permissionLabelKey(perm.id))}</span>
-                  <div className={css.settingsPermRight}>
-                    <span className={css.settingsPermBadge} data-granted={perm.granted ? '' : undefined}>
-                      {t(perm.id === 'microphone' && microphone === undefined
-                        ? 'settings.fullScreen.perm.unknown'
-                        : perm.granted ? 'settings.fullScreen.perm.granted' : 'settings.fullScreen.perm.missing')}
-                    </span>
-                    {!perm.granted && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        data-open-system-settings={perm.id}
-                        onClick={() => { onOpenSystemSettings?.(perm.id) }}
-                      >
-                        {t('settings.fullScreen.openSystemSettings')}
-                      </Button>
-                    )}
+              {permissions.map((perm) => {
+                const status = resolvePermissionStatus(perm, microphone)
+                return (
+                  <div key={perm.id} className={css.settingsPermRow} data-perm-id={perm.id} data-granted={status === 'granted' ? '' : undefined}>
+                    <span className={css.settingsPermName}>{t(permissionLabelKey(perm.id))}</span>
+                    <div className={css.settingsPermRight}>
+                      <span className={css.settingsPermBadge} data-granted={status === 'granted' ? '' : undefined}>
+                        {t(status === 'unknown'
+                          ? 'settings.fullScreen.perm.unknown'
+                          : status === 'granted' ? 'settings.fullScreen.perm.granted' : 'settings.fullScreen.perm.missing')}
+                      </span>
+                      {status === 'missing' && onOpenSystemSettings !== undefined && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          data-open-system-settings={perm.id}
+                          onClick={() => { onOpenSystemSettings(perm.id) }}
+                        >
+                          {t('settings.fullScreen.openSystemSettings')}
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
-          <SettingItem
-            label={t('settings.fullScreen.showAgainLabel')}
-            description={t('settings.fullScreen.showAgainDesc')}
-            control={(
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={saving}
-                data-cu-show-again=""
-                onClick={() => { void handleResetFirstUse() }}
-              >
-                {t('settings.fullScreen.showAgain')}
-              </Button>
-            )}
-          />
+          {onTryFullScreen !== undefined && (
+            <SettingItem
+              label={t('settings.fullScreen.showAgainLabel')}
+              description={t('settings.fullScreen.showAgainDesc')}
+              control={(
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={saving}
+                  data-cu-show-again=""
+                  onClick={() => { void handleResetFirstUse() }}
+                >
+                  {t('settings.fullScreen.showAgain')}
+                </Button>
+              )}
+            />
+          )}
           <SettingItem
             label={t('settings.fullScreen.speedLabel')}
             description={t('settings.fullScreen.speedDesc')}
             control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.fullScreen.speedLabel')}
-                value={fullScreen.speed}
-                disabled={saving}
-                data-cu-speed=""
-                onChange={(event) => {
-                  void patchSettings({ fullScreen: { speed: event.target.value as FullScreenSpeedSetting } })
-                }}
-              >
-                <option value="deliberate">{t('settings.fullScreen.speed.deliberate')}</option>
-                <option value="balanced">{t('settings.fullScreen.speed.balanced')}</option>
-                <option value="fast">{t('settings.fullScreen.speed.fast')}</option>
-              </select>
+              <span className={css.settingsSelect} data-cu-speed="">
+                <Select
+                  ariaLabel={t('settings.fullScreen.speedLabel')}
+                  placeholder={t('settings.fullScreen.speedLabel')}
+                  value={fullScreen.speed}
+                  disabled={saving}
+                  options={[
+                    { id: 'deliberate', label: t('settings.fullScreen.speed.deliberate') },
+                    { id: 'balanced', label: t('settings.fullScreen.speed.balanced') },
+                    { id: 'fast', label: t('settings.fullScreen.speed.fast') },
+                  ]}
+                  onChange={(value) => {
+                    void patchSettings({ fullScreen: { speed: value as FullScreenSpeedSetting } })
+                  }}
+                />
+              </span>
             )}
           />
           <div className={css.settingsStackedRow}>
@@ -734,26 +766,21 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
               status: t(voiceStatusKeys[fullScreen.voiceModelStatus]),
             })}
             control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.fullScreen.voiceLabel')}
-                value={fullScreen.voiceModelLabel === '' ? '' : fullScreen.voiceMode}
-                disabled={saving || fullScreen.voiceModes.length === 0}
-                data-cu-voice-mode=""
-                onChange={(event) => {
-                  void patchSettings({ fullScreen: { voiceMode: event.target.value as VoiceStreamingModeSetting } })
-                }}
-              >
-                {fullScreen.voiceModelLabel === '' && (
-                  <option disabled value="">{t('settings.fullScreen.voiceChoose')}</option>
-                )}
-                <option value="local" disabled={!fullScreen.voiceModes.includes('local')}>
-                  {t('settings.fullScreen.voice.local')}
-                </option>
-                <option value="cloud" disabled={!fullScreen.voiceModes.includes('cloud')}>
-                  {t('settings.fullScreen.voice.cloud')}
-                </option>
-              </select>
+              <span className={css.settingsSelect} data-cu-voice-mode="">
+                <Select
+                  ariaLabel={t('settings.fullScreen.voiceLabel')}
+                  placeholder={t('settings.fullScreen.voiceChoose')}
+                  value={fullScreen.voiceModelLabel === '' ? null : fullScreen.voiceMode}
+                  disabled={saving || fullScreen.voiceModes.length === 0}
+                  options={[
+                    { id: 'local', label: t('settings.fullScreen.voice.local'), disabled: !fullScreen.voiceModes.includes('local') },
+                    { id: 'cloud', label: t('settings.fullScreen.voice.cloud'), disabled: !fullScreen.voiceModes.includes('cloud') },
+                  ]}
+                  onChange={(value) => {
+                    void patchSettings({ fullScreen: { voiceMode: value as VoiceStreamingModeSetting } })
+                  }}
+                />
+              </span>
             )}
           />
           <p className={css.settingsPrivacyNotice} data-cu-privacy-notice="">
@@ -764,7 +791,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
 
       {/* 3. Agents' computers (DK-7) */}
       <SettingSection title={t('settings.computers.title')} description={t('settings.computers.desc')}>
-        <SettingCard>
+        <SettingCard className={css.flat}>
           <SettingItem
             label={t('settings.computers.runtimeLabel')}
             description={runtime.message}
@@ -820,7 +847,6 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
                             residentId: agentRow.residentId,
                             sizePreset: agentsComputers.defaultSizePreset,
                             source: agentsComputers.defaultSource,
-                            ...(agentsComputers.registryMirror === undefined ? {} : { registryMirror: agentsComputers.registryMirror }),
                           })
                         } else if (agentRow.environmentId !== undefined) {
                           setPendingRemoveAgent({
@@ -840,40 +866,36 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             label={t('settings.computers.defaultSizeLabel')}
             description={t('settings.computers.defaultSizeDesc')}
             control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.computers.defaultSizeLabel')}
-                value={agentsComputers.defaultSizePreset}
-                disabled={saving}
-                data-cu-default-size=""
-                onChange={(event) => {
-                  void patchSettings({ agentsComputers: { defaultSizePreset: event.target.value as DeskSizePreset } })
-                }}
-              >
-                <option value="small">{t('lifecycle.size.small')}</option>
-                <option value="medium">{t('lifecycle.size.medium')}</option>
-                <option value="large">{t('lifecycle.size.large')}</option>
-              </select>
+              <span className={css.settingsSelect} data-cu-default-size="">
+                <Select
+                  ariaLabel={t('settings.computers.defaultSizeLabel')}
+                  placeholder={t('settings.computers.defaultSizeLabel')}
+                  value={agentsComputers.defaultSizePreset}
+                  disabled={saving}
+                  options={deskSizeOptions(t)}
+                  onChange={(value) => {
+                    void patchSettings({ agentsComputers: { defaultSizePreset: value as DeskSizePreset } })
+                  }}
+                />
+              </span>
             )}
           />
           <SettingItem
             label={t('settings.computers.defaultSourceLabel')}
             description={t('settings.computers.defaultSourceDesc')}
             control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.computers.defaultSourceLabel')}
-                value={agentsComputers.defaultSource}
-                disabled={saving}
-                data-cu-default-source=""
-                onChange={(event) => {
-                  void patchSettings({ agentsComputers: { defaultSource: event.target.value as DeskProviderSource } })
-                }}
-              >
-                <option value="local-docker">{t('lifecycle.source.localDocker')}</option>
-                <option value="remote-ssh">{t('lifecycle.source.remoteSsh')}</option>
-                <option value="cloud">{t('lifecycle.source.cloud')}</option>
-              </select>
+              <span className={css.settingsSelect} data-cu-default-source="">
+                <Select
+                  ariaLabel={t('settings.computers.defaultSourceLabel')}
+                  placeholder={t('settings.computers.defaultSourceLabel')}
+                  value={agentsComputers.defaultSource}
+                  disabled={saving}
+                  options={deskSourceOptions(t)}
+                  onChange={(value) => {
+                    void patchSettings({ agentsComputers: { defaultSource: value as DeskProviderSource } })
+                  }}
+                />
+              </span>
             )}
           />
           <SettingItem
@@ -889,9 +911,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
                   onChange={(event) => { setMirrorDraft(event.target.value) }}
                   onBlur={() => {
                     const trimmed = mirrorDraft.trim()
-                    if (trimmed !== (agentsComputers.registryMirror ?? '')) {
-                      void patchSettings({ agentsComputers: { registryMirror: trimmed === '' ? undefined : trimmed } })
-                    }
+                    if (trimmed !== agentsComputers.registryMirror) void patchSettings({ agentsComputers: { registryMirror: trimmed } })
                   }}
                 />
               </div>
@@ -901,32 +921,35 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             label={t('settings.computers.idleSleepLabel')}
             description={t('settings.computers.idleSleepDesc')}
             control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.computers.idleSleepLabel')}
-                value={agentsComputers.idleSleep}
-                disabled={saving}
-                data-cu-idle-sleep=""
-                onChange={(event) => {
-                  void patchSettings({ agentsComputers: { idleSleep: event.target.value as IdleSleepTimeoutSetting } })
-                }}
-              >
-                <option value="5m">{t('settings.computers.idleSleep.5m')}</option>
-                <option value="15m">{t('settings.computers.idleSleep.15m')}</option>
-                <option value="1h">{t('settings.computers.idleSleep.1h')}</option>
-                <option value="never">{t('settings.computers.idleSleep.never')}</option>
-              </select>
+              <span className={css.settingsSelect} data-cu-idle-sleep="">
+                <Select
+                  ariaLabel={t('settings.computers.idleSleepLabel')}
+                  placeholder={t('settings.computers.idleSleepLabel')}
+                  value={agentsComputers.idleSleep}
+                  disabled={saving}
+                  options={[
+                    { id: '5m', label: t('settings.computers.idleSleep.5m') },
+                    { id: '15m', label: t('settings.computers.idleSleep.15m') },
+                    { id: '1h', label: t('settings.computers.idleSleep.1h') },
+                    { id: 'never', label: t('settings.computers.idleSleep.never') },
+                  ]}
+                  onChange={(value) => {
+                    void patchSettings({ agentsComputers: { idleSleep: value as IdleSleepTimeoutSetting } })
+                  }}
+                />
+              </span>
             )}
           />
           <SettingItem
             label={t('settings.computers.keepFilesLabel')}
             description={t('settings.computers.keepFilesDesc')}
+            hint={alwaysOn === 'files' ? <span role="status">{t('settings.computers.keepFilesAlways')}</span> : undefined}
             control={(
               <Switch
-                checked={agentsComputers.keepFilesAndSignIns}
+                checked
                 label={t('settings.computers.keepFilesLabel')}
                 disabled={saving}
-                onChange={(checked) => { void patchSettings({ agentsComputers: { keepFilesAndSignIns: checked } }) }}
+                onChange={() => { setAlwaysOn('files') }}
               />
             )}
           />
@@ -938,6 +961,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
 
       {pendingRemoveAgent !== null && (
         <ConfirmDialog
+          soft
           title={t('settings.computers.removeAgentTitle', { name: pendingRemoveAgent.name })}
           confirmLabel={t('settings.computers.removeAgentConfirm')}
           cancelLabel={t('lifecycle.cancel')}

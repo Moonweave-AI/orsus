@@ -6,8 +6,8 @@
   en: 65283627208ef4c9
   zh: aa3f833ec24bb65a
 /moonweaveai-orsus-plugin-manager:
-  en: 510ce9c95601ea0d
-  zh: 748bc9218ee9d283
+  en: 67c90d359758ec8a
+  zh: f857d70a0c74ee29
 /moonweaveai-orsus-plugin-manager/summary:
   en: d6afcaa1594efcdb
   zh: 459cb6ac0dcb2d46
@@ -15,20 +15,20 @@
   en: 87679c51aa3693f5
   zh: 11684a48a5806afb
 /moonweaveai-orsus-plugin-manager/use-this-package:
-  en: 6a3e23d4f539655b
-  zh: 1e876e698253f239
+  en: 12f54a22bbcb81ab
+  zh: 40a6a6d4568f678d
 /moonweaveai-orsus-plugin-manager/use-this-package/version-compatibility-and-exemptions:
-  en: e9a9ae7731be9f1e
-  zh: 1b0b146e5f9135d5
+  en: 7a589ace7c661259
+  zh: 96cda50d5cb64d61
 /moonweaveai-orsus-plugin-manager/use-this-package/configuration:
-  en: e3fa3cbaad2f6d77
-  zh: e83abd67e2c0cb96
+  en: 2f11ddebc5635d34
+  zh: ce49589de41c1fcd
 /moonweaveai-orsus-plugin-manager/understand-the-implementation:
-  en: 495dadf79c48c43c
-  zh: 9884dd04a5bb49dc
+  en: 1e06d9dc744d9327
+  zh: 5612a98b0f87e0ec
 /moonweaveai-orsus-plugin-manager/further-exploration:
-  en: 04799da142b0ac83
-  zh: 03c4a0c2bea8706c
+  en: 5ba2f6b6afd9a4dd
+  zh: e0837c7b8994297a
 /moonweaveai-orsus-plugin-manager/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -36,8 +36,8 @@
   en: 1815ec6ce56c80d4
   zh: 2d7ac75d3b25eb6b
 /moonweaveai-orsus-plugin-manager/model-experience/management-tool/what-the-model-sees:
-  en: 6d82a9b70de9e85c
-  zh: 494cdbcca9b014d1
+  en: 4f6d32b188243c32
+  zh: 211373f4d2998756
 /moonweaveai-orsus-plugin-manager/model-experience/management-tool/token-effect:
   en: bc70208bd361dbcd
   zh: bb651d6066066c6c
@@ -45,11 +45,11 @@
   en: c29f60be7f3edc1a
   zh: d9b9388b96ef95cc
 /moonweaveai-orsus-plugin-manager/known-limitations-and-deferred-work:
-  en: c9b0d1c54025a01c
-  zh: 73372bd5669bfa80
+  en: 9b7b1c1ff6601c0a
+  zh: d7220963e07f5139
 /moonweaveai-orsus-plugin-manager/known-limitations-and-deferred-work/failure-behavior:
-  en: c670eb2330b441e8
-  zh: 2c8223e03e1e3ef0
+  en: 3b0dfe31494fc382
+  zh: bd191ad7e6def6b2
 /moonweaveai-orsus-plugin-manager/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

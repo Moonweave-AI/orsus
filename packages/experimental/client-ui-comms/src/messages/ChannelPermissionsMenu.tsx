@@ -7,22 +7,15 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { KeyRound } from 'lucide-react'
+import { Button, Tabs, kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
+import { FullAccessConfirmation, raisesToFullAccess } from '../session/FullAccessConfirmation.tsx'
 import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import type { SessionTranslate } from '../session/translate.ts'
 import type { ActFn, MessagesT } from './types.ts'
 import css from './Messages.module.css'
-
-function KeyGlyph({ size = 14 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
-      <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
-    </svg>
-  )
-}
 
 /** Enriched person shape carrying optional autonomy and plugin permissions projected by `workspace-people`. */
 interface EnrichedChannelPerson extends PersonEntity {
@@ -130,6 +123,7 @@ export function ChannelPermissionsMenu({
   )
   const [open, setOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const [pendingFullAccess, setPendingFullAccess] = useState<{ readonly agent: PersonEntity } | 'all' | null>(null)
   const [coords, setCoords] = useState<{ readonly top: number; readonly left: number; readonly width: number } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -165,7 +159,7 @@ export function ChannelPermissionsMenu({
       if (!insideRoot && !insidePop) closeMenu(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') closeMenu(true)
+      if (event.key === 'Escape' && !isComposingKey(event)) closeMenu(true)
     }
     const onViewportChange = (): void => { updatePosition() }
     document.addEventListener('pointerdown', onPointerDown)
@@ -214,22 +208,41 @@ export function ChannelPermissionsMenu({
     })
   }
 
+  const selectMode = (mode: UnifiedPermissionMode): void => {
+    closeMenu(true)
+    if (mode === targetMode) return
+    if (raisesToFullAccess([targetMode], mode)) setPendingFullAccess({ agent: targetAgent })
+    else runAction('setAutonomy', { agent: targetAgent.id, autonomy: mode })
+  }
+
+  const selectModeForAll = (): void => {
+    closeMenu(true)
+    const current = activeAgents.map(agent => readAutonomy(agent, defaultAutonomy))
+    if (raisesToFullAccess(current, targetMode)) setPendingFullAccess('all')
+    else applyModeToAll(targetMode)
+  }
+
+  const confirmFullAccess = (pending: NonNullable<typeof pendingFullAccess>): void => {
+    setPendingFullAccess(null)
+    if (pending === 'all') applyModeToAll('full')
+    else runAction('setAutonomy', { agent: pending.agent.id, autonomy: 'full' })
+  }
+
   return (
     <div className={css.permWrap} ref={rootRef}>
-      <button
+      <Button size="sm" variant="ghost"
         ref={triggerRef}
-        type="button"
         className={css.permChip}
         aria-label={t('perm.buttonAria')}
         aria-expanded={open}
         data-channel-perm-chip
         onClick={() => { setOpen(prev => !prev) }}
       >
-        <KeyGlyph size={13} />
+        <KeyRound size={14} aria-hidden="true" />
         <span className={css.permModeBadge} data-mode={headerMode}>
           {allSameMode ? modeBadgeLabel(headerMode, sessionT) : t('perm.mixed')}
         </span>
-      </button>
+      </Button>
 
       {open && typeof document !== 'undefined' && createPortal(
         <div
@@ -240,28 +253,11 @@ export function ChannelPermissionsMenu({
         >
           {activeAgents.length > 1 && (
             <div className={css.permGroupBar}>
-              <div className={css.permGroupTargets} role="tablist" aria-label={t('perm.selectMember')}>
-                {activeAgents.map(agent => (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={agent.id === targetAgent.id}
-                    className={css.permAgentTab}
-                    data-active={agent.id === targetAgent.id ? 'true' : undefined}
-                    onClick={() => { setSelectedId(agent.id) }}
-                  >
-                    {agent.name}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className={css.permApplyAll}
-                onClick={() => { applyModeToAll(targetMode) }}
-              >
+              <Tabs className={css.permGroupTargets} ariaLabel={t('perm.selectMember')} value={targetAgent.id}
+                onChange={(id) => { setSelectedId(id) }} tabs={activeAgents.map(agent => ({ id: agent.id, label: agent.name }))} />
+              <Button size="xs" variant="ghost" onClick={selectModeForAll}>
                 {t('perm.applyAll', { mode: modeBadgeLabel(targetMode, sessionT) })}
-              </button>
+              </Button>
             </div>
           )}
           <GrantsPopover
@@ -271,9 +267,7 @@ export function ChannelPermissionsMenu({
             viewer={false}
             t={sessionT}
             permissionMode={targetMode}
-            onSelectMode={(mode) => {
-              runAction('setAutonomy', { agent: targetAgent.id, autonomy: mode })
-            }}
+            onSelectMode={selectMode}
             onOpenAgentProfile={onOpenAgentPermissions === undefined ? undefined : () => {
               closeMenu(false)
               onOpenAgentPermissions(targetAgent.id)
@@ -288,6 +282,14 @@ export function ChannelPermissionsMenu({
           />
         </div>,
         document.body,
+      )}
+      {pendingFullAccess !== null && (
+        <FullAccessConfirmation
+          scope={pendingFullAccess === 'all' ? { kind: 'channel' } : { kind: 'agent', agentName: pendingFullAccess.agent.name, session: false }}
+          t={sessionT}
+          onCancel={() => { setPendingFullAccess(null) }}
+          onConfirm={() => { confirmFullAccess(pendingFullAccess) }}
+        />
       )}
     </div>
   )

@@ -20,14 +20,14 @@
   max-width: 100%;
   padding: 10px 16px;
   overflow-wrap: anywhere;
-  border-radius: var(--dsw-radius-xl);
-  background: var(--dsw-specific-bubble);
-  color: var(--dsw-alias-label-primary);
+  border-radius: var(--dsw-radius-16);
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-1);
   /* The command echo is a user message: it inherits the body face like the
      user bubble and rides the same Settings font-size axis (14/22 at the
      default); the `/goal` command chip, set in the code face by the shared
      projection, is what marks the line as a command. */
   font-size: var(--dsw-content-font-size, 14px);
-  line-height: calc(22px + var(--dsw-content-font-delta, 0px));
+  line-height: calc(22px + var(--dsw-content-font-delta));
   white-space: pre-wrap;
 }

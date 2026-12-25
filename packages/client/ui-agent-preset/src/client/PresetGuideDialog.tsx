@@ -2,7 +2,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, IconCloseOutlineRegular, IconListPenOutlineRegular, MarkdownText, Modal, SegmentedTabs, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCloseOutlineRegular, IconListPenOutlineRegular, MarkdownText, IconButton, Modal, SegmentedTabs, Tag } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentPresetSettingsKey } from './locales.ts'
 import css from './PresetGuideDialog.module.css'
 
@@ -114,9 +114,7 @@ export function PresetGuideDialog({ guide, initialPage, t, onClose }: {
         <div className={css.guideHeader}>
           <div className={css.guideTitleRow}>
             <h2 className={css.guideTitle}>{t(guide.name)}</h2>
-            <Button variant="ghost" className={css.guideClose} aria-label={t('close')} onClick={onClose}>
-              <IconCloseOutlineRegular size={18} />
-            </Button>
+            <IconButton icon={IconCloseOutlineRegular} label={t('close')} onClick={onClose} />
           </div>
           <p className={css.guideIntro}>{t(guide.intro)}</p>
         </div>

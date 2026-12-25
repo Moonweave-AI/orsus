@@ -1,6 +1,6 @@
 /** Recoverable and permanent page removal in the current Space. */
 import { useState } from 'react'
-import { Button, HoldToConfirm, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, HoldToConfirm, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import { SpaceLandingHeading } from './SpaceLanding.tsx'
@@ -37,19 +37,15 @@ export function SpaceTrash({ pages, actions, t, canPurge, onBack }: {
   }
   return <section className={landingCss.content}>
     <SpaceLandingHeading title={t('space.pageTrash')} subtitle={t('space.trashInfo')}
-      actions={canPurge && <Button size="sm" variant="outline" className={css.trashSweep} disabled={busy || trashed.length === 0}
-        icon={<IconTrashOutlineRegular size={15} />} onClick={() => { setSweep(true) }}>{t('space.trashSweep')}</Button>} />
-    {trashed.length === 0 && <div className={css.trashEmpty}>
-      <span className={css.trashEmptyIcon} aria-hidden="true"><IconTrashOutlineRegular size={22} /></span>
-      <h2>{t('space.trashEmpty')}</h2>
-      <p>{t('space.trashEmptyBody')}</p>
-      <Button size="sm" variant="ghost" onClick={onBack}>{t('space.returnHome')}</Button>
-    </div>}
+      actions={canPurge && <Button size="sm" variant="danger" disabled={busy || trashed.length === 0}
+        icon={<IconTrashOutlineRegular size={16} />} onClick={() => { setSweep(true) }}>{t('space.trashSweep')}</Button>} />
+    {trashed.length === 0 && <EmptyState illustration="trash" title={t('space.trashEmpty')} body={t('space.trashEmptyBody')}
+      action={<Button size="md" variant="secondary" onClick={onBack}>{t('space.returnHome')}</Button>} />}
     {failed && !sweep && <p className={css.error} role="alert">{t('space.actionError')}</p>}
     {trashed.map(page => <div key={page.id} className={css.trashRow}>
       <span><IconDeliverDocRegular size={16} />{page.title}</span>
       <div className={css.spaceRowActions}>
-        <Button size="sm" disabled={busy} aria-label={`${t('restore')} ${page.title}`} onClick={() => { void run(() => actions.untrash(page.id)) }}>{t('restore')}</Button>
+        <Button variant="secondary" size="sm" disabled={busy} aria-label={`${t('restore')} ${page.title}`} onClick={() => { void run(() => actions.untrash(page.id)) }}>{t('restore')}</Button>
         {canPurge && <HoldToConfirm label={t('space.trashPurge', { name: page.title })} disabled={busy}
           onConfirm={() => { void run(() => actions.purgePage(page.id)) }} />}
       </div>

@@ -18,10 +18,15 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./db-columns": {
+      "types": "./lib/types/db-columns.d.ts",
+      "default": "./lib/types/db-columns.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
@@ -35,9 +40,13 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-workspace": "workspace:*"
   },
   "devDependencies": {
@@ -47,8 +56,14 @@
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-fs": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-storage-json": "workspace:*",
+    "@moonweaveai/orsus-storage-sqlite": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-workspace": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

@@ -28,25 +28,16 @@
 
 .guideTitle {
   margin: 0;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
+  font-size: var(--dsw-font-size-20);
+  line-height: var(--dsw-leading-20);
+  font-weight: var(--dsw-font-weight-semibold);
 }
 
 .guideIntro {
   margin: 8px 0 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.guideClose {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-radius: var(--dsw-radius-md);
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-2);
 }
 
 .guideTabs {
@@ -63,21 +54,22 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: 0 24px 24px 28px;
-  font-size: 16px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
   overflow-wrap: anywhere;
 }
 
 .guidePanel:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
 .guidePanel h3 {
   margin: 28px 0 10px;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-semibold);
 }
 
 .guidePanel h3:first-child {
@@ -86,30 +78,30 @@
 
 .guidePanel p {
   margin: 0 0 16px;
-  font-size: 16px;
-  line-height: 1.625;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
 .guidePanel blockquote {
   margin: 10px 0 14px;
   padding: 14px 16px;
   border: 0;
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-module-platform);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-sunken);
 }
 
 .guidePanel blockquote p {
   margin: 0;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 /* Usage pages emphasize the example input, with expected results as supporting copy. */
 .guidePanel[data-guide-page='usage'] p {
   margin-bottom: 12px;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-2);
 }
 
 .guidePanel[data-guide-page='usage'] h3 {
@@ -140,7 +132,7 @@
 
 .guidePanel[data-guide-page='usage'] blockquote p {
   margin: 0;
-  font-size: 16px;
-  line-height: 26px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }

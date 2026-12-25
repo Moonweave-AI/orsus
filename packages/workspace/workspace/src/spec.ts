@@ -60,6 +60,8 @@ export const workspaceDomainState = z.object({
   defaultWorkspaceId: workspaceId.optional(),
   workspaceIds: z.array(workspaceId),
   archivedSessionIds: z.array(sessionId).default([]),
+  /** Archived Sessions the user deleted rather than archived; absent until one is deleted. */
+  deletedSessionIds: z.array(sessionId).optional(),
   pinnedSessionIds: z.array(sessionId).default([]),
   pendingMutation: workspacePendingMutation.optional(),
 })

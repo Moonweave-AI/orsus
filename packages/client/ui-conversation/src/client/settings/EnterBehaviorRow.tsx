@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { IconChevronDownOutlineRegular, Menu } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, Menu } from '@moonweaveai/orsus-client-ui-primitives'
 import type { BusyEnterBehavior } from '../contract/composer-submission.ts'
 import type { ConversationKey } from '../locales.ts'
 import css from './EnterBehaviorRow.module.css'
@@ -59,16 +59,16 @@ export function EnterBehaviorRow({ useBusyEnter, setBusyEnter, t }: EnterBehavio
         align="end"
         portal
         anchor={(
-          <button
-            type="button"
-            className={css.selector}
+          <Button
+            variant="secondary"
+            size="sm"
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => { setOpen(value => !value) }}
           >
             {t(selectedLabel)}
             <IconChevronDownOutlineRegular className={css.chevron} />
-          </button>
+          </Button>
         )}
       />
     </div>

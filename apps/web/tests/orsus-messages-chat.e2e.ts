@@ -73,6 +73,9 @@ for (const recording of recordings) {
       expect(session.requestHeader()?.config.provider).toBe(recording.provider)
       expect(session.requestHeader()?.config.model).toBe(recording.model)
       await page.getByText('MESSAGES_WEB_READY', { exact: true }).waitFor()
+      // The Session title and the usage line reach the page after the Turn has ended.
+      await page.getByRole('button', { name: '重命名会话' }).filter({ hasText: '只回复' }).waitFor()
+      await page.getByRole('button', { name: /缓存命中/ }).waitFor()
       await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'ui.expected.md'),
         await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd), MODE)
       expect(tripwire.pageErrors).toEqual([])

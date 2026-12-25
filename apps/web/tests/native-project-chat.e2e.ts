@@ -2,13 +2,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { chromium, type Page } from 'playwright'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import { LlmAdapter, ToolCallId, type GenerateOptions, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
 import { SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-api-space-controller'
-import { compareOrRefreshGolden, launchWebScaffold, readPersistedEvents, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { newEnglishPage, REPO_ROOT, saveFailureShot } from './support.ts'
+import { compareOrRefreshGolden, launchWebScaffold, readPersistedEvents, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { REPO_ROOT } from './support.ts'
 
 const PROVIDER = 'native-project-semantic'
 const MODEL = 'script'
@@ -18,10 +17,12 @@ const RESEARCH = 'Compare diffusion training objectives'
 const WRITING = 'Draft the evidence synthesis'
 const FINISHED = 'The project, active plan, assigned tasks, and native research attempt are recorded.'
 const FOLLOWED_UP = 'The native research attempt submitted its evidence and awaits independent review.'
-const EXPECTED_TOOLS = ['space_query', 'space_apply', 'project_query', 'project_apply', 'project_plan',
+const WORKER_DONE = 'DIFFUSION_RESEARCH_READY_FOR_REVIEW'
+const CLOSED = 'The research agent has stopped working.'
+const EXPECTED_TOOLS = ['space_query', 'space_apply', 'project_query', 'project_apply', 'project_plan', 'project_run',
   'content_find', 'content_read', 'content_edit', 'content_organize', 'team_query', 'team_apply', 'task_query',
-  'task_apply', 'task_plan', 'task_transition', 'review_decide', 'agent_dispatch', 'agent_observe', 'agent_control',
-  'artifact_submit'].map(name => `canti_${name}`).sort()
+  'task_apply', 'task_plan', 'task_transition', 'review_request', 'review_decide', 'agent_dispatch', 'agent_observe',
+  'agent_control', 'artifact_submit', 'feed_search', 'feed_read', 'activity_undo'].map(name => `canti_${name}`).sort()
 
 function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('expected a JSON object')
@@ -174,6 +175,11 @@ class NativeProjectAdapter extends LlmAdapter {
       case 13:
         result(options)
         return textChunks(FOLLOWED_UP)
+      case 14:
+        // The submitted attempt and the end of the worker's Session are announced separately.
+        if (!JSON.stringify(options.messages.findLast(message => message.role === 'user' && message.source?.kind === 'subagent-settled'))
+          ?.includes(WORKER_DONE)) throw new Error('the last continuation lacks the closing message of the worker')
+        return textChunks(CLOSED)
       default: throw new Error('the ordinary conversation requested an unexpected extra model step')
     }
   }
@@ -195,7 +201,7 @@ class NativeProjectAdapter extends LlmAdapter {
         return this.call('canti_task_transition', { taskId: state.taskId, transition: 'request_review',
           expectedRevision: number(result(options).revision), reason: 'Evidence comparison is ready for independent review.',
           requestId: 'worker-request-review' })
-      case 3: result(options); return textChunks('DIFFUSION_RESEARCH_READY_FOR_REVIEW')
+      case 3: result(options); return textChunks(WORKER_DONE)
       default: throw new Error('the submitted worker requested an unexpected extra model step')
     }
   }
@@ -215,98 +221,70 @@ async function prompt(target: WebScaffold, sessionId: SessionId): Promise<void> 
 it('offers native tools on the first ordinary chat request and persists its project, plan, assigned tasks, and execution Session', async () => {
   const scaffold = await launchWebScaffold({})
   onTestFinished(() => scaffold.close())
-  const browser = await chromium.launch()
-  onTestFinished(() => browser.close())
-  let page: Page | undefined
-  try {
-    const adapter = new NativeProjectAdapter()
-    scaffold.ctx.effect(() => scaffold.ctx.llm.registerAdapter([PROVIDER], adapter), 'native project semantic model')
-    await scaffold.ctx.agentDefaultModel.saveSelection({ provider: PROVIDER, model: MODEL })
-    const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
-    const { space } = await scaffold.ctx.spaceController.createSpace({ title: SPACE })
-    for (const name of ['Diffusion researcher', 'Evidence writer']) {
-      await scaffold.ctx.spaceController.upsertAgent({ spaceId: space.id, actorId: 'owner', name, duty: name,
-        instructions: 'Check primary sources and submit for independent review.', modelId: `${PROVIDER}/${MODEL}`,
-        toolPreset: scaffold.ctx.permissionPresets.catalog().defaultPreset, mayOwnTasks: true, avatar: { kind: 'monogram' } })
-    }
-    const created = await scaffold.ctx.sessionController.create({ workspaceId: workspace.id })
-    adapter.parentId = created.sessionId
-    const parent = scaffold.ctx.agents.get(created.sessionId)
-    if (parent === undefined) throw new Error('ordinary chat Session was not created')
-    const completed = Promise.withResolvers<undefined>()
-    scaffold.ctx.effect(() => scaffold.ctx.on('session/event', (session, event) => {
-      if (session.id === created.sessionId && event.type === 'turn/end') completed.resolve(undefined)
-    }), 'native project ordinary turn completion')
-    await prompt(scaffold, created.sessionId)
-    await completed.promise
-    await parent.whenIdle()
-    expect(adapter.firstNativeSchemas).toEqual(EXPECTED_TOOLS)
-    expect(JSON.stringify(adapter.firstRequest?.messages)).toContain('Orsus projects, plans, tasks, and personnel')
-    expect(adapter.failure, JSON.stringify({ events: parent.session.snapshotEvents().filter(event => event.type === 'tool/call'
-      || event.type === 'tool/result').slice(-4), runs: scaffold.ctx.spaceRegistry.snapshot(space.id).runs }, null, 2)).toBeNull()
-    expect(adapter.executionSessionId).not.toBe(created.sessionId)
-    const worker = scaffold.ctx.agents.get(SessionId(adapter.executionSessionId))
-    if (worker === undefined) throw new Error('dispatch did not publish a real worker Session')
-    expect(await Promise.race([worker.whenIdle().then(() => null), adapter.whenFailed])).toBeNull()
-    await expect.poll(() => parent.session.snapshotEvents().some(event => event.type === 'assistant/message'
-      && JSON.stringify(event.data).includes(FOLLOWED_UP))).toBe(true)
-    await parent.whenIdle()
-    expect(adapter.failure).toBeNull()
-    const snapshot = scaffold.ctx.spaceRegistry.snapshot(space.id)
-    const project = snapshot.projects.find(item => item.projectId === adapter.projectId)
-    const plan = snapshot.structuredPlans.find(item => item.ownerPageId === adapter.projectId)
-    const tasks = snapshot.pages.filter(item => adapter.taskIds.includes(item.id))
-    const run = snapshot.runs.find(item => item.id === adapter.attemptId)
-    expect(project?.title).toBe(PROJECT)
-    expect(project?.taskIds).toEqual(expect.arrayContaining(adapter.taskIds))
-    expect(plan).toMatchObject({ activeVersion: 1, draftVersion: null })
-    expect(tasks).toHaveLength(2)
-    expect(tasks.map(task => task.assigneeAgentId)).toEqual(expect.arrayContaining(adapter.assignees))
-    expect(snapshot.taskRelations.find(item => item.taskPageId === adapter.taskIds[1])?.dependencyTaskIds).toEqual([adapter.taskIds[0]])
-    expect(run).toMatchObject({ taskPageId: adapter.taskIds[0], ownerPrincipalId: adapter.assignees[0],
-      sessionId: adapter.executionSessionId, phase: 'submitted' })
-    expect(snapshot.acceptances).toEqual([])
-    const events = await readPersistedEvents(scaffold, created.sessionId)
-    const authored = events.find(event => event.type === 'user/message' && event.data.source.kind === 'user'
-      && 'rpcId' in event.data.source && event.data.source.rpcId === 'ordinary-diffusion-request')
-    expect(authored?.type === 'user/message' ? authored.data.source : null).toMatchObject({ kind: 'user', rpcId: 'ordinary-diffusion-request' })
-    expect(authored?.type === 'user/message' ? authored.data.source : null).not.toHaveProperty('principal')
-    expect(events.some(event => event.type === 'assistant/message' && JSON.stringify(event.data).includes(FINISHED))).toBe(true)
-    const nativeCalls = events.filter(event => event.type === 'tool/call').map(event => event.data.name)
-    expect(nativeCalls).toContain('canti_agent_dispatch')
-    expect(events.some(event => event.type === 'user/message' && event.data.source.kind === 'native-attempt'
-      && event.data.source.stage === 'changed')).toBe(true)
-    await mkdir(join(REPO_ROOT, 'apps/web/tests/expected/native-project-chat'), { recursive: true })
-    await compareOrRefreshGolden(join(REPO_ROOT, 'apps/web/tests/expected/native-project-chat/outcomes.expected.md'),
-      `${adapter.firstNativeSchemas.join('\n')}\n\nproject: ${project?.title}\nactive plan version: ${plan?.activeVersion}\ntasks: ${tasks.map(task => task.title).sort().join('; ')}\nassigned team profiles: 2\nexecution Session: real\nrun phase: ${run?.phase}\nindependent acceptances: ${snapshot.acceptances.length}`, webSnapshotMode())
-    expect(scaffold.ctx.spaceRegistry.sessionCatalog('owner').managedSessionIds).not.toContain(created.sessionId)
-    page = await newEnglishPage(browser)
-    await page.addInitScript((id) => { localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: id })) }, created.sessionId)
-    const tripwire = watchConsole(page)
-    await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-    const workbench = page.locator('[data-team-workbench]')
-    await workbench.getByRole('tab', { name: 'Projects', exact: true }).click()
-    await workbench.getByRole('button', { name: new RegExp(`^${PROJECT}`, 'u') }).click()
-    await expect.poll(() => workbench.getByRole('textbox', { name: 'Project name', exact: true }).inputValue()).toBe(PROJECT)
-    await workbench.getByText('Comparison reviewed').waitFor()
-    await workbench.getByText(RESEARCH, { exact: true }).first().waitFor()
-    const selection = vi.spyOn(scaffold.ctx.spaceController, 'selectConversationContext')
-    onTestFinished(() => { selection.mockRestore() })
-    await workbench.getByRole('button', { name: 'More', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Project settings', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: 'Project settings', exact: true })
-    await settings.getByRole('button', { name: 'Open AI collaboration', exact: true }).click()
-    await settings.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await expect.poll(() => selection.mock.calls.map(call => call[0])).toContainEqual({
-      sessionId: created.sessionId, spaceId: space.id, projectId: adapter.projectId, pageId: adapter.projectId })
-    await expect.poll(() => scaffold.ctx.sessionProjections.stateOf(parent.session, 'nativeConversationAuthorization'))
-      .toMatchObject({ spaceId: space.id, projectId: adapter.projectId, pageId: adapter.projectId })
-    await mkdir(join(REPO_ROOT, '.artifacts/native-project-chat'), { recursive: true })
-    await page.screenshot({ path: join(REPO_ROOT, '.artifacts/native-project-chat/project-from-ordinary-chat.png'), fullPage: true })
-    expect(tripwire.pageErrors).toEqual([])
-  } catch (error) {
-    if (page !== undefined) await saveFailureShot(page, 'native-project-chat')
-    throw error
+  const adapter = new NativeProjectAdapter()
+  scaffold.ctx.effect(() => scaffold.ctx.llm.registerAdapter([PROVIDER], adapter), 'native project semantic model')
+  await scaffold.ctx.agentDefaultModel.saveSelection({ provider: PROVIDER, model: MODEL })
+  const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
+  const { space } = await scaffold.ctx.spaceController.createSpace({ title: SPACE })
+  for (const name of ['Diffusion researcher', 'Evidence writer']) {
+    await scaffold.ctx.spaceController.upsertAgent({ spaceId: space.id, actorId: 'owner', name, duty: name,
+      instructions: 'Check primary sources and submit for independent review.', modelId: `${PROVIDER}/${MODEL}`,
+      toolPreset: scaffold.ctx.permissionPresets.catalog().defaultPreset, mayOwnTasks: true, avatar: { kind: 'monogram' } })
   }
+  const created = await scaffold.ctx.sessionController.create({ workspaceId: workspace.id })
+  adapter.parentId = created.sessionId
+  const parent = scaffold.ctx.agents.get(created.sessionId)
+  if (parent === undefined) throw new Error('ordinary chat Session was not created')
+  const completed = Promise.withResolvers<undefined>()
+  scaffold.ctx.effect(() => scaffold.ctx.on('session/event', (session, event) => {
+    if (session.id === created.sessionId && event.type === 'turn/end') completed.resolve(undefined)
+  }), 'native project ordinary turn completion')
+  await prompt(scaffold, created.sessionId)
+  await completed.promise
+  await parent.whenIdle()
+  expect(adapter.firstNativeSchemas).toEqual(EXPECTED_TOOLS)
+  expect(JSON.stringify(adapter.firstRequest?.messages)).toContain('Orsus projects, plans, tasks, and personnel')
+  expect(adapter.failure, JSON.stringify({ events: parent.session.snapshotEvents().filter(event => event.type === 'tool/call'
+    || event.type === 'tool/result').slice(-4), runs: scaffold.ctx.spaceRegistry.snapshot(space.id).runs }, null, 2)).toBeNull()
+  expect(adapter.executionSessionId).not.toBe(created.sessionId)
+  const worker = scaffold.ctx.agents.get(SessionId(adapter.executionSessionId))
+  if (worker === undefined) throw new Error('dispatch did not publish a real worker Session')
+  expect(await Promise.race([worker.whenIdle().then(() => null), adapter.whenFailed])).toBeNull()
+  for (const answer of [FOLLOWED_UP, CLOSED]) {
+    await expect.poll(() => parent.session.snapshotEvents().some(event => event.type === 'assistant/message'
+      && JSON.stringify(event.data).includes(answer))).toBe(true)
+  }
+  await parent.whenIdle()
+  expect(adapter.failure).toBeNull()
+  const snapshot = scaffold.ctx.spaceRegistry.snapshot(space.id)
+  const project = snapshot.projects.find(item => item.projectId === adapter.projectId)
+  const plan = snapshot.structuredPlans.find(item => item.ownerPageId === adapter.projectId)
+  const tasks = snapshot.pages.filter(item => adapter.taskIds.includes(item.id))
+  const run = snapshot.runs.find(item => item.id === adapter.attemptId)
+  expect(project?.title).toBe(PROJECT)
+  expect(project?.taskIds).toEqual(expect.arrayContaining(adapter.taskIds))
+  expect(plan).toMatchObject({ activeVersion: 1, draftVersion: null })
+  expect(tasks).toHaveLength(2)
+  expect(tasks.map(task => task.assigneeAgentId)).toEqual(expect.arrayContaining(adapter.assignees))
+  expect(snapshot.taskRelations.find(item => item.taskPageId === adapter.taskIds[1])?.dependencyTaskIds).toEqual([adapter.taskIds[0]])
+  expect(run).toMatchObject({ taskPageId: adapter.taskIds[0], ownerPrincipalId: adapter.assignees[0],
+    sessionId: adapter.executionSessionId, phase: 'submitted' })
+  expect(snapshot.acceptances).toEqual([])
+  const events = await readPersistedEvents(scaffold, created.sessionId)
+  const authored = events.find(event => event.type === 'user/message' && event.data.source.kind === 'user'
+    && 'rpcId' in event.data.source && event.data.source.rpcId === 'ordinary-diffusion-request')
+  expect(authored?.type === 'user/message' ? authored.data.source : null).toMatchObject({ kind: 'user', rpcId: 'ordinary-diffusion-request' })
+  expect(authored?.type === 'user/message' ? authored.data.source : null).not.toHaveProperty('principal')
+  expect(events.some(event => event.type === 'assistant/message' && JSON.stringify(event.data).includes(FINISHED))).toBe(true)
+  const nativeCalls = events.filter(event => event.type === 'tool/call').map(event => event.data.name)
+  expect(nativeCalls).toContain('canti_agent_dispatch')
+  expect(events.some(event => event.type === 'user/message' && event.data.source.kind === 'native-attempt'
+    && event.data.source.stage === 'changed')).toBe(true)
+  await mkdir(join(REPO_ROOT, 'apps/web/tests/expected/native-project-chat'), { recursive: true })
+  await compareOrRefreshGolden(join(REPO_ROOT, 'apps/web/tests/expected/native-project-chat/outcomes.expected.md'),
+    `${adapter.firstNativeSchemas.join('\n')}\n\nproject: ${project?.title}\nactive plan version: ${plan?.activeVersion}\ntasks: ${tasks.map(task => task.title).sort().join('; ')}\nassigned team profiles: 2\nexecution Session: real\nrun phase: ${run?.phase}\nindependent acceptances: ${snapshot.acceptances.length}`, webSnapshotMode())
+  expect(scaffold.ctx.spaceRegistry.sessionCatalog('owner').managedSessionIds).not.toContain(created.sessionId)
 })
+
+// The plain Web profile has no Projects page, and the organization profile's Projects pages show no formal plan.
+it.skip('opens the project made in chat and binds the conversation to it through Open AI collaboration', () => {})

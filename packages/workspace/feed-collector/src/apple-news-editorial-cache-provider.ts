@@ -1,5 +1,4 @@
 /** Explicit local consent for native cached editorial Top Stories and configured Trending lists; no active-region claim. */
-import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import { lstat, open, opendir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -10,6 +9,7 @@ import { AppleNewsCacheConsent, AppleNewsConsentAccount, currentAppleNewsUser, t
 import { AppleNewsCacheError, type AppleNewsCacheAccountKey, type AppleNewsCacheFailureConnection,
   type AppleNewsEditorialCacheConnection } from './apple-news-cache-types.ts'
 import type { AppleNewsArticleId, AppleNewsNativeCredentialStore, AppleNewsNativeLimits } from './apple-news-native-provider.ts'
+import { decodeAppleNewsStore } from './apple-news-native-tool.ts'
 import { appleNewsShareMetadata } from './apple-news-share-metadata.ts'
 import { boundedFetch } from './bounded-fetch.ts'
 import type { ParsedFeedItem } from './types.ts'
@@ -139,20 +139,7 @@ export async function decodeAppleNewsEditorialStores(config: Uint8Array, list: U
   if (config.byteLength + (list?.byteLength ?? 0) > limits.maxBytes) throw new AppleNewsCacheError('invalid-store')
   const input = JSON.stringify({ config: Buffer.from(config).toString('base64'), list: list ? Buffer.from(list).toString('base64') : null })
   if (Buffer.byteLength(input) > limits.maxBytes) throw new AppleNewsCacheError('invalid-store')
-  return new Promise((resolve, reject) => {
-    let error: unknown
-    let output = ''
-    const child = execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', decoder], {
-      cwd: '/', env: { LANG: 'C' }, maxBuffer: limits.maxBytes, encoding: 'utf8', killSignal: 'SIGKILL',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(limits.timeoutMs)]),
-    }, (caught, stdout) => { error = caught; output = stdout })
-    child.stdin?.on('error', (caught) => { error = caught }); child.stdin?.end(input)
-    child.once('close', () => {
-      if (error) { reject(new AppleNewsCacheError('invalid-store', { cause: error })); return }
-      try { const parsed: unknown = JSON.parse(output); resolve(parsed) }
-      catch (caught) { reject(new AppleNewsCacheError('invalid-store', { cause: caught })) }
-    })
-  })
+  return decodeAppleNewsStore(decoder, input, limits, signal, parsed => parsed)
 }
 
 /** Create bounded discovery and read-only snapshots of exact native record-source files, without opening any user store now.

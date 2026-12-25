@@ -123,16 +123,43 @@ describe('saving', () => {
     await controller.flush()
   })
 
-  it('shows a conflict for a stale head and drops other failures to idle', async () => {
+  it('shows a conflict for a stale head, sets error on other failures, and retries the failed write', async () => {
     const { controller, store } = make(doc('a'))
+    controller.select('a')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
     store.act.mockResolvedValueOnce({ ok: false, status: 'refused', reason: { key: 'knowledge.changed' } })
-    controller.edit('a', [])
+    controller.edit('a', [{ id: 'b0', type: 'p', text: 'stale' }])
     await controller.flush()
     expect(controller.ui.getSnapshot().save).toBe('conflict')
     store.act.mockResolvedValueOnce({ ok: false, status: 'invalid', reason: { key: 'other' } })
-    controller.edit('a', [])
+    controller.edit('a', [{ id: 'b0', type: 'p', text: 'draft' }])
     await controller.flush()
-    expect(controller.ui.getSnapshot().save).toBe('idle')
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'error', saveError: 'save.failed' })
+    store.act.mockResolvedValueOnce({ ok: true, value: { id: 'a', headRevisionId: 'a-r2' }, id: 'w', patches: [] })
+    await controller.retrySave()
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'saved', saveError: undefined })
+  })
+
+  it('keeps the last edit of a doc whose write still runs when another doc is edited', async () => {
+    vi.useFakeTimers()
+    const { controller, store } = make(doc('a'), doc('b'))
+    controller.select('a')
+    await vi.advanceTimersByTimeAsync(0)
+    let finish = (): void => undefined
+    store.act.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finish = resolve })
+      return { ok: true, value: { id: 'a', headRevisionId: 'a-r2' }, id: 'w', patches: [] }
+    })
+    controller.edit('a', [{ id: 'b0', type: 'p', text: 'first' }])
+    const first = controller.flush()
+    controller.edit('a', [{ id: 'b0', type: 'p', text: 'last' }])
+    controller.select('b')
+    controller.edit('b', [{ id: 'b0', type: 'p', text: 'other page' }])
+    finish()
+    await first
+    await vi.advanceTimersByTimeAsync(1000)
+    const written = store.act.mock.calls.map(([, args]) => args as { id: string; text: string }).map(({ id, text }) => [id, text])
+    expect(written).toEqual([['a', 'first\n'], ['a', 'last\n'], ['b', 'other page\n']])
   })
 
   it('keeps saving when another edit arrived during a write, and writes on selecting another doc', async () => {
@@ -174,8 +201,8 @@ describe('commands', () => {
     expect(store.act).toHaveBeenLastCalledWith('reanchorComments', { doc: 'a', blocks: [{ id: 'b0', text: 'x' }] }, {})
   })
 
-  it('duplicates a page with its text and a database without it', async () => {
-    const { controller, store } = make(doc('a'), doc('d', { kind: 'db' }))
+  it('duplicates a page and a database with their text', async () => {
+    const { controller, store } = make(doc('a'), ...['d', 'db-full', 'db-views'].map(id => doc(id, { kind: 'db' })))
     controller.select('a')
     await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
     store.act.mockResolvedValueOnce({ ok: true, value: { id: 'n' }, id: 'c', patches: [] })
@@ -186,6 +213,7 @@ describe('commands', () => {
     expect(await controller.duplicate(doc('a'), 'a copy')).toMatchObject({ ok: false })
     store.act.mockResolvedValueOnce({ ok: true, value: { id: 'm' }, id: 'c', patches: [] })
     expect(await controller.duplicate(doc('d', { kind: 'db' }), 'd copy')).toMatchObject({ ok: true })
+    expect(store.act).toHaveBeenLastCalledWith('writeDoc', { id: 'm', text: '# d\n\nHello\n' }, {})
     const fullDb = doc('db-full', {
       kind: 'db',
       db: {
@@ -234,7 +262,7 @@ describe('body without text', () => {
   it('opens a doc the Host holds without a body as an empty page', async () => {
     const { controller, store } = make(doc('a'))
     const { body: _body, ...bare } = doc('a')
-    store.read.mockResolvedValueOnce({ ok: true, value: bare })
+    store.read.mockResolvedValueOnce({ ok: true, value: { ...bare, mayShare: true } })
     controller.select('a')
     await vi.waitFor(() => { expect(controller.ui.getSnapshot().body).toMatchObject({ status: 'ready', text: '' }) })
   })
@@ -262,5 +290,284 @@ describe('body without text', () => {
     await flushing
     expect(controller.ui.getSnapshot().body!.epoch).toBe(epochBefore)
     expect(controller.ui.getSnapshot().body!.text).toBe('Typing @Nova\n')
+  })
+})
+
+describe('reads and queued work', () => {
+  it('answers with nothing when the Host cannot read a page or its activity, and cannot ask for access', async () => {
+    const { controller, store } = make(doc('a'))
+    store.read.mockResolvedValueOnce({ ok: false } as never)
+    expect(await controller.readBody('a')).toBeNull()
+    store.read.mockResolvedValueOnce({ ok: true, value: { headRevisionId: 'h' } } as never)
+    expect(await controller.readBody('a')).toEqual({ text: '', headRevisionId: 'h' })
+    expect(await controller.readBody('a')).toEqual({ text: '# a\n\nHello\n', headRevisionId: 'a-r1' })
+    store.activity.mockResolvedValueOnce({ ok: false } as never)
+    expect(await controller.activity('a')).toEqual([])
+    expect(controller.canRequestEdit).toBe(false)
+    expect(await controller.requestEditAccess('a')).toBe(false)
+  })
+
+  it('takes back a recorded action', async () => {
+    const { controller, store } = make(doc('a'))
+    const undo = vi.fn(async () => ({ ok: true as const, value: null, id: 'u', patches: [] }))
+    Object.assign(store, { undo })
+    expect(await controller.undoActivity('entry' as never)).toMatchObject({ ok: true })
+    expect(undo).toHaveBeenCalledWith('entry')
+  })
+
+  it('keeps a routed row for the page it names, queued or open', () => {
+    const { controller } = make(doc('a', { title: 'Tracker' }))
+    controller.openOrQueue('later', 'r1')
+    expect(controller.ui.getSnapshot()).toMatchObject({ pendingDocId: 'later', pendingRow: { docId: 'later', rowId: 'r1' } })
+    controller.select('a')
+    expect(controller.ui.getSnapshot().pendingRow).toEqual({ docId: 'a', rowId: 'r1' })
+    controller.openOrQueue('later')
+    expect(controller.ui.getSnapshot().pendingRow).toBeNull()
+    controller.openOrQueue('Tracker', 'r2')
+    expect(controller.ui.getSnapshot().pendingRow).toEqual({ docId: 'a', rowId: 'r2' })
+  })
+
+  it('writes an edit queued behind a running write once that write ends, and keeps it through a reload', async () => {
+    vi.useFakeTimers()
+    const { controller, store } = make(doc('a'), doc('b'))
+    controller.select('a')
+    await vi.advanceTimersByTimeAsync(0)
+    let finish = (): void => undefined
+    store.act.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finish = resolve })
+      return { ok: true, value: null, id: 'w', patches: [] }
+    })
+    controller.editRaw('a', 'first')
+    const first = controller.flush()
+    controller.editRaw('a', 'second')
+    await controller.flush()
+    expect(store.act).toHaveBeenCalledTimes(1)
+    finish()
+    await first
+    await vi.advanceTimersByTimeAsync(100)
+    expect(store.act).toHaveBeenLastCalledWith('writeDoc', expect.objectContaining({ text: 'second' }), {})
+    controller.editRaw('b', 'other page')
+    controller.reloadBody()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(store.act).toHaveBeenLastCalledWith('writeDoc', { id: 'b', text: 'other page' }, {})
+  })
+})
+
+describe('synced blocks', () => {
+  const applied = (value: unknown) => ({ ok: true as const, value, id: 'x', patches: [] })
+
+  it('reads the Host answer and drops what is not a synced block', async () => {
+    const { controller, store } = make()
+    store.act.mockResolvedValue(applied({ id: 's1', content: 'shared', referencedBy: ['a', 7, 'b'] }))
+    expect(await controller.getSyncedBlock('s1')).toEqual({ id: 's1', content: 'shared', rev: 1, referencedBy: ['a', 'b'] })
+    store.act.mockResolvedValue(applied({ id: 's1', content: 'shared', rev: 3 }))
+    expect(await controller.getSyncedBlock('s1')).toEqual({ id: 's1', content: 'shared', rev: 3 })
+    for (const answer of [null, 'text', ['s1'], { content: 'no id' }, { id: 's1' }]) {
+      store.act.mockResolvedValue(applied(answer))
+      expect(await controller.getSyncedBlock('s1')).toBeNull()
+    }
+  })
+})
+
+describe('document asset previews', () => {
+  const applied = (value: unknown) => ({ ok: true as const, value, id: 'x', patches: [] })
+
+  it('returns the preview the action answers with and keeps it with the loaded asset', async () => {
+    const { controller, store } = make()
+    const preview = { format: 'xlsx', sheets: [{ name: 'Summary', rows: [['Name'], ['Alice']] }], text: 'Name', truncated: true }
+    store.act.mockResolvedValue(applied({ kind: 'table', html: '<table></table>', ...preview }))
+    expect(await controller.previewDocAsset('')).toBeNull()
+    expect(await controller.previewDocAsset('orsus://doc_asset/a1')).toEqual({ ...preview, html: '<table></table>' })
+    store.act.mockResolvedValue(applied({ id: 'a1', name: 'book.xlsx' }))
+    await controller.getDocAsset('a1', false)
+    store.act.mockResolvedValue(applied({ kind: 'table', ...preview }))
+    expect(await controller.previewDocAsset('a1')).toEqual(preview)
+    const calls = store.act.mock.calls.length
+    expect(await controller.previewDocAsset('a1')).toEqual(preview)
+    expect(store.act.mock.calls.length).toBe(calls)
+  })
+
+  it('returns null when the action is refused or names no known format', async () => {
+    const { controller, store } = make()
+    store.act.mockResolvedValue(applied({ kind: 'html', text: 'Design Spec' }))
+    expect(await controller.previewDocAsset('a1')).toBeNull()
+    store.act.mockResolvedValue({ ok: false, status: 'refused', reason: { key: 'knowledge.changed' } })
+    expect(await controller.previewDocAsset('a1')).toBeNull()
+  })
+})
+
+describe('actions a person starts', () => {
+  it('announces them and stays quiet for background writes', async () => {
+    const { controller } = make(doc('a'))
+    const listener = vi.fn()
+    const stop = controller.onPersonAction(listener)
+    await controller.run('reanchorComments', { id: 'a' })
+    expect(listener).not.toHaveBeenCalled()
+    await controller.run('toggleDocFav', { id: 'a', fav: true })
+    expect(listener).toHaveBeenCalledTimes(1)
+    stop()
+    await controller.run('toggleDocFav', { id: 'a', fav: false })
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('typed text and the page it belongs to', () => {
+  const stale = { ok: false as const, status: 'refused', reason: { key: 'knowledge.changed' } }
+  const down = { ok: false as const, status: 'invalid', reason: { key: 'other' } }
+  const written = (head: string) => ({ ok: true as const, value: { headRevisionId: head }, id: 'w', patches: [] })
+  const open = async (controller: DocsController, id: string): Promise<void> => {
+    controller.select(id)
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+  }
+  const writes = (store: ReturnType<typeof fakeStore>['store']) =>
+    store.act.mock.calls.filter(([action]) => action === 'writeDoc').map(([, args]) => args)
+
+  it('duplicates a page that is not open with its stored or unconfirmed text, and creates nothing when it cannot be read', async () => {
+    const { controller, store } = make(doc('a'), doc('b'))
+    await open(controller, 'a')
+    store.act.mockResolvedValueOnce({ ok: true, value: { id: 'n' }, id: 'c', patches: [] })
+    await controller.duplicate(doc('b'), 'b copy')
+    expect(store.act).toHaveBeenLastCalledWith('writeDoc', { id: 'n', text: '# b\n\nHello\n' }, {})
+    store.act.mockResolvedValueOnce(down)
+    controller.editRaw('a', 'unsaved')
+    await controller.flush()
+    await open(controller, 'b')
+    store.act.mockResolvedValueOnce({ ok: true, value: { id: 'm' }, id: 'c', patches: [] })
+    await controller.duplicate(doc('a'), 'a copy')
+    expect(store.act).toHaveBeenLastCalledWith('writeDoc', { id: 'm', text: 'unsaved' }, {})
+    const actions = store.act.mock.calls.length
+    store.read.mockResolvedValueOnce({ ok: false } as never)
+    expect(await controller.duplicate(doc('c'), 'c copy')).toEqual({ ok: false, key: 'reason.unavailable' })
+    expect(store.act).toHaveBeenCalledTimes(actions)
+  })
+
+  it('names the pages with unsaved text until it is saved, given up, or its page is deleted for good', async () => {
+    const { controller, store } = make(doc('a'), doc('b'))
+    const unsaved = () => controller.ui.getSnapshot().unsavedIds
+    await open(controller, 'a')
+    controller.editRaw('a', 'lost')
+    store.act.mockResolvedValueOnce(down)
+    controller.select('b')
+    await vi.waitFor(() => { expect(unsaved()).toEqual(['a']) })
+    expect(controller.hasUnsavedChanges()).toBe(true)
+    await open(controller, 'a')
+    store.act.mockResolvedValueOnce(written('h2'))
+    await controller.retrySave()
+    expect(unsaved()).toBeUndefined()
+    controller.editRaw('a', 'again')
+    store.act.mockResolvedValueOnce(down)
+    await controller.flush()
+    expect(unsaved()).toEqual(['a'])
+    await controller.run('purgeDoc', { id: 'a' })
+    expect(unsaved()).toBeUndefined()
+    expect(controller.hasUnsavedChanges()).toBe(false)
+  })
+
+  it('keeps refused and failed text with its own page across page changes', async () => {
+    const { controller, store } = make(doc('a'), doc('b'))
+    await open(controller, 'a')
+    let refuse = (): void => undefined
+    store.act.mockImplementationOnce(() => new Promise((resolve) => { refuse = () => { resolve(stale) } }))
+    controller.editRaw('a', 'mine')
+    const running = controller.flush()
+    await open(controller, 'b')
+    refuse()
+    await running
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'idle', body: { id: 'b' } })
+    expect(controller.hasUnsavedChanges()).toBe(true)
+
+    await open(controller, 'a')
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'conflict', body: { text: 'mine', headRevisionId: 'a-r1' } })
+    store.act.mockResolvedValueOnce(stale)
+    controller.editRaw('a', 'mine and more')
+    expect(controller.ui.getSnapshot().save).toBe('conflict')
+    await controller.flush()
+    await open(controller, 'b')
+    await open(controller, 'a')
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'conflict', body: { text: 'mine and more' } })
+
+    await open(controller, 'b')
+    store.act.mockResolvedValueOnce(down)
+    controller.editRaw('b', 'other')
+    await controller.flush()
+    await open(controller, 'a')
+    controller.reloadBody()
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body).toMatchObject({ status: 'ready', text: '# a\n\nHello\n' }) })
+    expect(controller.ui.getSnapshot().save).toBe('idle')
+    await open(controller, 'b')
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'error', saveError: 'save.failed', body: { text: 'other' } })
+    store.act.mockResolvedValueOnce(written('b-r2'))
+    await controller.retrySave()
+    expect(store.act).toHaveBeenLastCalledWith('writeDoc', { id: 'b', text: 'other', expectedHeadId: 'b-r1' }, {})
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'saved', body: { headRevisionId: 'b-r2' } })
+    expect(controller.hasUnsavedChanges()).toBe(false)
+  })
+
+  it('does not install a reread revision under text typed meanwhile', async () => {
+    const { controller, store } = make(doc('a'))
+    await open(controller, 'a')
+    let answer = (): void => undefined
+    store.read.mockImplementationOnce(() => new Promise((resolve) => {
+      answer = () => { resolve({ ok: true, value: { ...doc('a', { rev: 2, headRevisionId: 'theirs', body: 'theirs' }), mayShare: true } }) }
+    }))
+    controller.sync('a', 2)
+    controller.editRaw('a', 'mine')
+    answer()
+    await settle()
+    expect(controller.ui.getSnapshot().body).toMatchObject({ text: 'mine', headRevisionId: 'a-r1' })
+    await controller.flush()
+    expect(writes(store)).toEqual([{ id: 'a', text: 'mine', expectedHeadId: 'a-r1' }])
+  })
+
+  it('guards a queued write of a page that is no longer open with the revision it was typed on', async () => {
+    vi.useFakeTimers()
+    const { controller, store } = make(doc('a'), doc('b'))
+    controller.select('a')
+    await vi.advanceTimersByTimeAsync(0)
+    let finish = (): void => undefined
+    store.act.mockImplementationOnce(() => new Promise((resolve) => { finish = () => { resolve(written('a-r2')) } }))
+    controller.editRaw('a', 'first')
+    const first = controller.flush()
+    controller.editRaw('a', 'second')
+    controller.select('b')
+    finish()
+    await first
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes(store)).toEqual([
+      { id: 'a', text: 'first', expectedHeadId: 'a-r1' }, { id: 'a', text: 'second', expectedHeadId: 'a-r2' },
+    ])
+    // A late keystroke from a closed editor still names the revision this client last had.
+    controller.editRaw('a', 'late')
+    await controller.flush()
+    expect(writes(store).at(-1)).toHaveProperty('expectedHeadId')
+  })
+
+  it('shows the running text when its page is opened again, and ignores a write given up by Reload', async () => {
+    const { controller, store } = make(doc('a'), doc('b'))
+    await open(controller, 'a')
+    let refuse = (): void => undefined
+    store.act.mockImplementationOnce(() => new Promise((resolve) => { refuse = () => { resolve(stale) } }))
+    controller.editRaw('a', 'running')
+    const running = controller.flush()
+    await open(controller, 'b')
+    await open(controller, 'a')
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'saving', body: { text: 'running' } })
+    controller.reloadBody()
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body).toMatchObject({ status: 'ready', text: '# a\n\nHello\n' }) })
+    refuse()
+    await running
+    expect(controller.ui.getSnapshot().save).toBe('idle')
+    expect(controller.hasUnsavedChanges()).toBe(false)
+  })
+
+  it('keeps refused text through a reread after another write of the page', async () => {
+    const { controller, store } = make(doc('a'))
+    await open(controller, 'a')
+    store.act.mockResolvedValueOnce(stale)
+    controller.editRaw('a', 'mine')
+    await controller.flush()
+    controller.refreshBody()
+    await settle()
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'conflict', body: { text: 'mine', headRevisionId: 'a-r1' } })
   })
 })

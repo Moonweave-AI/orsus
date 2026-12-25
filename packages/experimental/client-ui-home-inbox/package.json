@@ -32,6 +32,7 @@
   "orsus": {
     "client": {
       "external": [
+        "@moonweaveai/orsus-experimental-client-workspace-store/client",
         "@moonweaveai/orsus-client-ui-approval/client"
       ],
       "inject": [
@@ -59,7 +60,6 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/orsus-client-ui-approval": "workspace:*",
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
@@ -74,6 +74,7 @@
     "@moonweaveai/orsus-api-remotes": "workspace:*",
     "@moonweaveai/orsus-brand": "workspace:*",
     "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-shortcuts": "workspace:*",
     "@moonweaveai/orsus-client-store": "workspace:*",
     "@moonweaveai/orsus-client-test-runtime": "workspace:*",
     "@moonweaveai/orsus-client-ui-approval": "workspace:*",
@@ -85,8 +86,8 @@
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-client-ui-space": "workspace:*",
     "@moonweaveai/orsus-entity-ref": "workspace:*",
-    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
     "@moonweaveai/orsus-experimental-automations": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
     "@moonweaveai/orsus-experimental-budget": "workspace:*",
     "@moonweaveai/orsus-experimental-client-workspace-store": "workspace:*",
     "@moonweaveai/orsus-experimental-duty": "workspace:*",
@@ -102,6 +103,7 @@
     "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/orsus-user-questions": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",

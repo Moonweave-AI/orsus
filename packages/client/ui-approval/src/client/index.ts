@@ -11,6 +11,7 @@ import type { TypertClientEventListener } from '@moonweaveai/orsus-typert-protoc
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { ApprovalDecisionCard, ApprovalPanel } from './ApprovalPanel.tsx'
+import { ActiveCards, type ActiveCard } from './active-cards.ts'
 import { ApprovalResolvedRow } from './ApprovalResolvedRow.tsx'
 import { ComputerActReviewCard, type ComputerActReviewCardProps } from './ComputerActReviewCard.tsx'
 import { ResolvedApprovals } from './resolved-approvals.ts'
@@ -32,19 +33,20 @@ export type {
   ComputerActApprovalPayload,
   ComputerActDeclaredIntent,
   ComputerActTakeControlDetail,
-  PendingApproval,
   SettledApprovalDecision,
 } from './contract/slots.ts'
-export { ApprovalDecisionCard } from './ApprovalPanel.tsx'
+export { PendingApproval } from './contract/slots.ts'
+export { ApprovalDecisionCard, ApprovalRequestCard } from './ApprovalPanel.tsx'
+export type { ApprovalRequestCardProps } from './ApprovalPanel.tsx'
 export { ApprovalCardView } from './ApprovalCardView.tsx'
 export type { ApprovalCardTranslate, ApprovalCardViewProps } from './ApprovalCardView.tsx'
 export { ComputerActReviewCard }
 export type { ComputerActReviewCardProps }
-export { approvalCardOf } from './approval-card.ts'
+export { approvalCardOf, compactSummaryOf } from './approval-card.ts'
 export type {
   ApprovalCard, ApprovalCardKind, ApprovalCardLabel, ApprovalCardLine, ApprovalCardRow,
 } from './approval-card.ts'
-export { classifyApproval, resolveApprovalRisk } from './risk.ts'
+export { classifyApproval, discardingCommand, resolveApprovalRisk } from './risk.ts'
 export type { ApprovalAction, ApprovalRisk, ApprovalRiskTier } from './risk.ts'
 export { isRuntimePermissionItem, scopesOf } from './runtime-permission.ts'
 export type { AllowScope, ApprovalScopeCandidate, RuntimePermissionCandidate } from './runtime-permission.ts'
@@ -236,12 +238,6 @@ function requestIdentity(
   return `tool:${sessionId}:${request.toolName}`
 }
 
-interface ActiveCard {
-  readonly pending: PendingApproval
-  readonly remove: () => void
-  readonly source: 'waterfall' | 'recovered'
-}
-
 /* jscpd:ignore-start -- Approval and Question intentionally mirror one Remote waterfall lifecycle. */
 /** Present one request until the user answers or its lifetime ends. */
 async function answerApproval(
@@ -251,7 +247,7 @@ async function answerApproval(
   next: ClientApprovalNext,
   registerPendingInteraction: PendingInteractionPublisher<PendingApproval>,
   resolved: ResolvedApprovals,
-  activeCards: Map<string, ActiveCard>,
+  activeCards: ActiveCards,
 ): Promise<ClientApprovalOutcome> {
   const sessionId = ctx.sessions.scopeOf(owner)
   if (sessionId === undefined) return next()
@@ -322,7 +318,7 @@ function syncPendingApprovals(
   ctx: ClientContext,
   registerPendingInteraction: PendingInteractionPublisher<PendingApproval>,
   resolved: ResolvedApprovals,
-  activeCards: Map<string, ActiveCard>,
+  activeCards: ActiveCards,
 ): () => void {
   const sessions = ctx.sessions
   const list = sessions.list as { readonly subscribe?: typeof sessions.list.subscribe } | undefined
@@ -333,7 +329,7 @@ function syncPendingApprovals(
   const isDisposed = (): boolean => disposed
 
   const dismissSessionCards = (sessionId: SessionId, onlyRecovered: boolean): void => {
-    for (const [identity, card] of [...activeCards.entries()]) {
+    for (const [identity, card] of activeCards.entries()) {
       if (card.pending.sessionId !== sessionId) continue
       if (onlyRecovered && card.source !== 'recovered') continue
       activeCards.delete(identity)
@@ -355,7 +351,7 @@ function syncPendingApprovals(
         const displaySessionId = item.rootSessionId === sessionId ? sessionId : item.sessionId
         const identity = requestIdentity(displaySessionId, item)
         liveIds.add(identity)
-        if (activeCards.has(identity)) continue
+        if (activeCards.get(identity) !== undefined) continue
         const pending = new PendingApproval(displaySessionId, {
           requestId: item.requestId,
           toolName: item.toolName,
@@ -397,7 +393,7 @@ function syncPendingApprovals(
           remove()
         })
       }
-      for (const [identity, card] of [...activeCards.entries()]) {
+      for (const [identity, card] of activeCards.entries()) {
         if (card.source === 'recovered' && card.pending.sessionId === sessionId && !liveIds.has(identity)) {
           activeCards.delete(identity)
           card.remove()
@@ -455,7 +451,7 @@ function syncPendingApprovals(
     stopList()
     for (const stop of stopProjections.values()) stop()
     stopProjections.clear()
-    for (const [identity, card] of [...activeCards.entries()]) {
+    for (const [identity, card] of activeCards.entries()) {
       if (card.source !== 'recovered') continue
       activeCards.delete(identity)
       card.remove()
@@ -486,7 +482,7 @@ export function apply(ctx: ClientContext): void {
     () => 0,
   )
   const resolved = new ResolvedApprovals()
-  const activeCards = new Map<string, ActiveCard>()
+  const activeCards = new ActiveCards()
   ctx.slots.inject('conversation.composer', () => ctx.slots.register({
     name: 'conversation.composer',
     priority: 1,
@@ -498,13 +494,7 @@ export function apply(ctx: ClientContext): void {
       applyScopeGrant: (pending: PendingApproval, scope: 'session' | 'always') => persistApprovalScopeGrant(ctx, pending, scope),
       loadCropImage: (sessionId: SessionId, attachmentId: string) => resolveComputerActCropUrl(ctx, sessionId, attachmentId),
       onTakeControl: (pending: PendingApproval) => dispatchTakeControl(ctx, pending),
-      pendingCount: (sessionId: SessionId) => {
-        let count = 0
-        for (const card of activeCards.values()) {
-          if (card.pending.sessionId === sessionId) count += 1
-        }
-        return count
-      },
+      hooks: { pendingApprovals: activeCards },
     }),
     children: {
       'conversation.approval.detail': { kind: 'single', scope: 'session' },

@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 interface WorkflowStep {
   name?: string
+  if?: string
+  'continue-on-error'?: boolean | string
   uses?: string
   run?: string
   shell?: string
@@ -14,6 +16,7 @@ interface WorkflowStep {
 
 interface WorkflowJob {
   name?: string
+  if?: string
   'runs-on': string | string[]
   steps: WorkflowStep[]
 }
@@ -52,7 +55,7 @@ describe('CI workflow', () => {
     const raw = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
     expect(raw).not.toContain('secrets.')
     expect(raw).not.toContain('self-hosted')
-    expect(Object.keys(ci.jobs)).toEqual(['static', 'build-and-pack', 'unit-linux', 'windows-smoke'])
+    expect(Object.keys(ci.jobs)).toEqual(['static', 'build-and-pack', 'unit-linux', 'python-and-services', 'windows-smoke'])
     for (const [name, job] of Object.entries(ci.jobs)) {
       const runner = job['runs-on']
       expect(typeof runner, name).toBe('string')
@@ -78,6 +81,42 @@ describe('CI workflow', () => {
 
     const unitRuns = ci.jobs['unit-linux']!.steps.map(step => step.run ?? '')
     expect(unitRuns).toContain('pnpm run test')
+  })
+
+  it('gives the unit job a disposable memory PostgreSQL server before the tests, never a default database', () => {
+    const unitRuns = ci.jobs['unit-linux']!.steps.map(step => step.run ?? '')
+    const server = unitRuns.indexOf('pnpm run memory-pg:test-server start --github-env')
+    expect(server).toBeGreaterThan(unitRuns.indexOf('pnpm install --frozen-lockfile'))
+    expect(server).toBeLessThan(unitRuns.indexOf('pnpm run test'))
+    expect(JSON.stringify(ci)).not.toContain('MEMORY_PG_PORT')
+  })
+
+  it('runs the policy, feed auth, and Python SDK suites in one blocking job after the workspace install', () => {
+    const steps = ci.jobs['python-and-services']!.steps
+    const runs = steps.map(step => step.run ?? '')
+    const install = runs.indexOf('pnpm install --frozen-lockfile')
+    const python = steps.findIndex(step => step.uses === 'actions/setup-python@v6.3.0' && step.with?.['python-version'] === '3.10')
+    const uv = runs.indexOf('python -m pip install uv==0.11.23')
+    expect(python).toBeGreaterThanOrEqual(0)
+    expect(uv).toBeGreaterThan(python)
+    const suites = [
+      'pnpm run test:issue-management', 'pnpm run test:approval-policy', 'pnpm run test:approval-policy:python',
+      'pnpm run test:feed-auth', 'pnpm run test:python-sdk',
+    ]
+    for (const suite of suites) {
+      const index = runs.findIndex(run => run.split('\n').some(line => line.trim() === suite))
+      expect(index, suite).toBeGreaterThan(Math.max(install, uv))
+    }
+    expect(ci.jobs['python-and-services']!.if).toBeUndefined()
+    for (const step of steps) {
+      expect(step.if, step.name).toBeUndefined()
+      expect(step['continue-on-error'], step.name).toBeUndefined()
+      if ((step.run ?? '').includes('\n')) expect(step.run, step.name).toContain('set -euo pipefail')
+    }
+    const scripts = (JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts
+    expect(scripts['test:feed-auth']).toBe('pnpm --dir services/feed-auth run test')
+    expect(scripts['test:python-sdk']).toContain('--project python/sdk pytest')
+    expect(scripts['test:approval-policy:python']).toContain("-p 'test_*.py'")
   })
 
   it('runs every Windows step under native pwsh', () => {

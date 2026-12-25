@@ -318,7 +318,7 @@ describe('desktop feed browser', () => {
     await feeds.open(document, source.id)
     const visible = state.windows[1]!
     expect(visible.webContents.getURL()).toBe('https://universe.roboflow.com/')
-    const anonymous = state.sessions.get(`dsh-feed-anonymous-${source.id}`)!
+    const anonymous = state.sessions.get(`orsus-feed-anonymous-${source.id}`)!
     const saved = state.sessions.get(`persist:dsh-feed-${source.id}`)!
     expect(visible.options.webPreferences.session).toBe(anonymous)
     expect(visible.options.webPreferences.session).not.toBe(saved)
@@ -367,7 +367,7 @@ describe('desktop feed browser', () => {
       const reading = invoke(DESKTOP_IPC.feedRead, source.id, 'F4')
       await vi.waitFor(() => { expect(state.workers).toHaveLength(1) })
       const saved = state.sessions.get(`persist:dsh-feed-${source.id}`)!
-      const guest = state.sessions.get(`dsh-feed-anonymous-${source.id}`)!
+      const guest = state.sessions.get(`orsus-feed-anonymous-${source.id}`)!
       expect(state.windows[0]?.options.webPreferences.session).toBe(guest)
       expect(saved.cookies.get).not.toHaveBeenCalled()
       state.workers[0]?.emit('message', { status: 'verification-required' })
@@ -433,7 +433,7 @@ describe('desktop feed browser', () => {
     const visible = state.windows[1]!
     expect(visible.webContents.getURL()).toBe(selected)
     const saved = state.sessions.get(`persist:dsh-feed-${source.id}`)!
-    expect(visible.options.webPreferences.session).toBe(state.sessions.get(`dsh-feed-anonymous-${source.id}`))
+    expect(visible.options.webPreferences.session).toBe(state.sessions.get(`orsus-feed-anonymous-${source.id}`))
     expect(visible.options.webPreferences.session).not.toBe(saved)
     const allows = (event: string, url: string) => {
       const preventDefault = vi.fn()
@@ -646,7 +646,7 @@ describe('desktop feed browser', () => {
       expect(available?.autoFlows).toEqual(expect.arrayContaining(['F4']))
       const pending = feeds.read(document, source.id, 'F4')
       await vi.waitFor(() => { expect(state.workers).toHaveLength(1) })
-      const guest = state.sessions.get(`dsh-feed-anonymous-${source.id}`)
+      const guest = state.sessions.get(`orsus-feed-anonymous-${source.id}`)
       const saved = state.sessions.get(`persist:dsh-feed-${source.id}`)
       expect(guest).toBeDefined()
       expect(saved).toBeDefined()
@@ -1509,7 +1509,7 @@ describe('desktop feed browser', () => {
     const item = { id: '123', url: 'https://blog.csdn.net/example/article/details/123' }
     const reading = feeds.readDetailForHost(source.id, 'F2', item, new AbortController().signal)
     await vi.waitFor(() => { expect(state.workers).toHaveLength(1) })
-    expect([...state.sessions.keys()]).toEqual([`persist:dsh-feed-${source.id}`, `dsh-feed-anonymous-${source.id}`])
+    expect([...state.sessions.keys()]).toEqual([`persist:dsh-feed-${source.id}`, `orsus-feed-anonymous-${source.id}`])
     expect(state.windows[0]!.options.webPreferences.session).not.toBe(state.windows[1]!.options.webPreferences.session)
     state.workers[0]!.emit('message', [{ ...item, title: 'Article', content: { text: 'Body', format: 'text' } }])
     expect(await reading).toMatchObject({ status: 'ok', items: [{ id: '123' }] })

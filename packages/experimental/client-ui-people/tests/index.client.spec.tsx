@@ -6,7 +6,6 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply as applyHost } from '../src/index.ts'
 import { apply, inject, PANEL_ID, PEOPLE_PEEK } from '../src/client/index.ts'
-import { memberPage } from '../src/client/member-page.ts'
 
 afterEach(cleanup)
 
@@ -24,7 +23,7 @@ function fakeContext(signal: AbortSignal | undefined | null = new AbortControlle
   const store = { load: vi.fn(async () => undefined), view: (kind: string) => views[kind], getSnapshot: () => ({ link: 'live' }), subscribe: () => () => undefined }
   const labels: string[] = []
   const selectPanel = vi.fn()
-  const adopted: Array<() => void> = []
+  const adopted: Array<(invite: boolean) => void> = []
   const modelCatalog = vi.fn(async () => ({
     ok: true as const,
     value: {
@@ -38,9 +37,10 @@ function fakeContext(signal: AbortSignal | undefined | null = new AbortControlle
     effect: (fn: () => unknown) => { const result = fn(); effects.push(result); return result },
     get: (service: string) => {
       if (service === 'remote.session') return { modelCatalog }
-      if (service === 'uiSpaceMembers') return { adoptPage: (open: () => void) => { adopted.push(open); return () => undefined }, openSignIn: vi.fn() }
+      if (service === 'uiSpaceMembers') return { adoptPage: (open: (invite: boolean) => void) => { adopted.push(open); return () => undefined }, openSignIn: vi.fn() }
       return undefined
     },
+    inject: vi.fn(),
     layout: { selectPanel },
     locale: { register: vi.fn(() => () => undefined), bind: () => (key: string) => key, subscribe: (fn: () => void) => { labels.push('s'); fn(); return () => undefined } },
     workspaceStore: store,
@@ -72,9 +72,14 @@ describe('client entry', () => {
     injected.openInbox()
     const onInvite = vi.fn()
     injected.inviteTrigger.subscribe(onInvite)
-    adopted[0]!()
+    adopted[0]!(true)
     expect(selectPanel).toHaveBeenCalledWith('comms-messages')
     expect(selectPanel).toHaveBeenCalledWith('comms-inbox')
+    expect(selectPanel).toHaveBeenCalledWith(PANEL_ID)
+    expect(onInvite).toHaveBeenCalledTimes(1)
+    // Opening the Space members page without asking to invite shows the page only.
+    selectPanel.mockClear()
+    adopted[0]!(false)
     expect(selectPanel).toHaveBeenCalledWith(PANEL_ID)
     expect(onInvite).toHaveBeenCalledTimes(1)
     expect(modelCatalog).toHaveBeenCalled()
@@ -91,6 +96,18 @@ describe('client entry', () => {
     render(<Icon size={16} />)
     for (const dispose of effects) if (typeof dispose === 'function') (dispose as () => void)()
     applyHost()
+  })
+
+  it('announces a cluster requested on the page as a window event with the chosen team', () => {
+    const base = fakeContext()
+    apply(base.ctx as never)
+    const launched = vi.fn()
+    const listener = (event: Event) => { launched((event as CustomEvent).detail) }
+    window.addEventListener('orsus:launch-org-swarm', listener)
+    ;(base.registered[1]!.inject!() as { launchSwarm: (detail: { mode: 'session'; teamId: string }) => void })
+      .launchSwarm({ mode: 'session', teamId: 't1' })
+    window.removeEventListener('orsus:launch-org-swarm', listener)
+    expect(launched).toHaveBeenCalledExactlyOnceWith({ mode: 'session', teamId: 't1' })
   })
 
   it('delegates openMessages(personId) to uiCommsOpenDm when available and closes sidePeek', () => {
@@ -149,6 +166,37 @@ describe('client entry', () => {
     expect(() => { fireEvent.click(screen.getByRole('button')) }).not.toThrow()
   })
 
+  it('binds the signed-in member and the sign-in dialog of the members service to the page', () => {
+    const base = fakeContext()
+    const openSignIn = vi.fn()
+    const stop = vi.fn()
+    const directory = {
+      adoptPage: () => () => undefined, openSignIn,
+      getSnapshot: () => ({ signedInName: 'Ming' }), subscribe: () => stop,
+    }
+    apply({ ...base.ctx, get: (service: string) => service === 'uiSpaceMembers' ? directory : base.ctx.get(service) } as never)
+    const face = base.registered[1]!.inject!() as {
+      openMemberSignIn: () => void
+      hooks: { signedInName: { getSnapshot: () => string | null; subscribe: (listener: () => void) => () => void } }
+    }
+    face.openMemberSignIn()
+    expect(openSignIn).toHaveBeenCalledOnce()
+    expect(face.hooks.signedInName.getSnapshot()).toBe('Ming')
+    expect(face.hooks.signedInName.subscribe(() => undefined)).toBe(stop)
+  })
+
+  it('offers no member sign-in without a members service', () => {
+    const { ctx, registered } = fakeContext()
+    apply({ ...ctx, get: undefined } as never)
+    const face = registered[1]!.inject!() as {
+      openMemberSignIn?: () => void
+      hooks: { signedInName: { getSnapshot: () => string | null; subscribe: (listener: () => void) => () => void } }
+    }
+    expect(face.openMemberSignIn).toBeUndefined()
+    expect(face.hooks.signedInName.getSnapshot()).toBeNull()
+    expect(() => { face.hooks.signedInName.subscribe(() => undefined)() }).not.toThrow()
+  })
+
   it('shows the localized unauthenticated notice on the panel and peek before verification', () => {
     const { ctx, registered } = fakeContext(null)
     apply(ctx as never)
@@ -159,25 +207,5 @@ describe('client entry', () => {
     cleanup()
     render(<PageGate />)
     expect(screen.getByRole('status').textContent).toBe('error.unauthenticated')
-  })
-})
-
-describe('memberPage', () => {
-  const Page = ({ text }: { text: string }): ReactNode => <p>{text}</p>
-  const access = (snapshot: { revision: number; signal: AbortSignal | undefined }) => ({ subscribe: () => () => undefined, getSnapshot: () => snapshot }) as never
-  it('shows the sign-in notice until the member is verified and the page afterwards', () => {
-    const Out = memberPage(access({ revision: 0, signal: undefined }), Page, () => 'Sign in')
-    render(<Out text="page" />)
-    expect(screen.getByRole('status').textContent).toBe('Sign in')
-    cleanup()
-    const aborted = new AbortController()
-    aborted.abort()
-    const Gone = memberPage(access({ revision: 1, signal: aborted.signal }), Page, () => 'Sign in')
-    render(<Gone text="page" />)
-    expect(screen.getByRole('status')).toBeTruthy()
-    cleanup()
-    const In = memberPage(access({ revision: 1, signal: new AbortController().signal }), Page, () => 'Sign in')
-    render(<In text="page" />)
-    expect(screen.getByText('page')).toBeTruthy()
   })
 })

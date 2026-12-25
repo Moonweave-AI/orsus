@@ -41,11 +41,11 @@ export function mimeOf(file: FNode): string {
 /**
  * Trigger a real browser Blob download for one file.
  * @param name - downloaded filename.
- * @param content - UTF-8 text payload.
+ * @param content - UTF-8 text or a prepared Blob.
  * @param mime - content MIME type.
  * @returns true when the browser download anchor was dispatched.
  */
-export function downloadBlob(name: string, content: string, mime = 'text/plain;charset=utf-8'): boolean {
+export function downloadBlob(name: string, content: string | Blob, mime = 'text/plain;charset=utf-8'): boolean {
   if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
     return false
   }

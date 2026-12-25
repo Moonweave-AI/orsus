@@ -66,10 +66,10 @@
   position: relative;
   text-decoration: none;
   /* Transparent hit-area padding; literal zero-alpha only (no painted color). */
-  border-left: 3px solid rgb(255 255 255 / 0);
-  border-right: 3px solid rgb(255 255 255 / 0);
-  border-top: 2px solid rgb(255 255 255 / 0);
-  border-bottom: 2px solid rgb(255 255 255 / 0);
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
   margin-left: -3px;
   margin-right: -3px;
 }
@@ -161,16 +161,11 @@
 }
 
 .markdown :not(pre) > code {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  font: var(--dsw-font-markdown-code);
   font-family: var(--dsw-font-family-code);
-  font-size: 0.875em !important;
+  font-size: calc(13px + var(--dsw-code-font-delta));
   background-color: var(--dsw-alias-markdown-inline-code);
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-  padding: 0 5px;
+  border-radius: var(--dsw-radius-4);
+  padding: 1px 5px;
 }
 
 .markdown :where(h1, h2, h3, h4, h5, h6) code {
@@ -207,7 +202,7 @@
    already the hover that re-enables scrolling. */
 .tableScroll:global(.md-table-wide) {
   overflow-x: hidden;
-  padding-bottom: var(--dsw-scrollbar-width, 5px);
+  padding-bottom: var(--dsw-scrollbar-width);
 }
 
 .tableScroll:global(.md-table-wide):hover,
@@ -244,7 +239,7 @@
 .tableScroll th {
   text-align: start;
   padding: 10px 16px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
   border-top: none;
   font: var(--dsw-font-markdown-table-head);
   max-width: 320px;
@@ -254,7 +249,7 @@
 
 .tableScroll td {
   padding: 10px 16px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
   font: var(--dsw-font-markdown-table);
   max-width: 320px;
   max-width: min(30vw, 320px);
@@ -271,7 +266,7 @@
 }
 
 .tableScroll table code {
-  font-size: 11px;
+  font-size: var(--dsw-font-size-11);
 }
 
 .markdown > *:first-child,
@@ -330,8 +325,8 @@
 
 .compact {
   max-width: 100%;
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--dsw-content-font-delta-secondary, 0px));
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(20px + var(--dsw-content-font-delta-secondary));
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -462,6 +457,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
+.heldImage { padding: 4px 8px; border: var(--dsw-border-width) dashed var(--dsw-border-default); border-radius: var(--dsw-radius-6); background: none; color: var(--dsw-accent-text); font: inherit; cursor: pointer; }

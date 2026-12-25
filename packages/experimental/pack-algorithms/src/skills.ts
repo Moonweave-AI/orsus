@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/orsus-skill'
+import { bundledSkillFromText, type SkillRegistration } from '@moonweaveai/orsus-skill'
 import { AlgorithmsPackError } from './errors.ts'
 
 /** Canonical skill names shipped by the algorithms pack. */
@@ -31,23 +31,11 @@ export function loadBundledSkill(file: URL): SkillRegistration {
   } catch (error: unknown) {
     throw new AlgorithmsPackError('A bundled algorithms pack skill file could not be read.', 'ALGORITHMS_SKILL_INVALID', { cause: error })
   }
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/u.exec(text)
-  const frontMatter = match?.[1] ?? ''
-  const field = (key: string): string | undefined => new RegExp(`^${key}:\\s*(.+)$`, 'mu').exec(frontMatter)?.[1]?.trim()
-  const name = field('name')
-  const description = field('description')
-  const body = match?.[2]?.trim() ?? ''
-  const missingField = name === undefined || name.length === 0 || description === undefined || description.length === 0
-  if (match === null || missingField || body.length === 0) {
+  const skill = bundledSkillFromText(text)
+  if (skill === undefined || skill.name === '' || skill.description === '' || skill.content === '') {
     throw new AlgorithmsPackError('A bundled algorithms pack skill file lacks valid name, description, or body.', 'ALGORITHMS_SKILL_INVALID')
   }
-  return {
-    name,
-    description,
-    content: body,
-    source: 'bundled',
-    invocation: { modelInvocable: true, userInvocable: true },
-  }
+  return skill
 }
 
 /**

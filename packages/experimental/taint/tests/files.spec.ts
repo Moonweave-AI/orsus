@@ -19,7 +19,7 @@ async function openDomain() {
 const settle = () => new Promise(resolve => setTimeout(resolve, 10))
 
 function scratch() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-taint-files-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orsus-taint-files-')))
   onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
   return dir
 }

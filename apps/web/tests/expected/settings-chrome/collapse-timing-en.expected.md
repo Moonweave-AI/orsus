@@ -1,3 +1,3 @@
 - menu:
-  - menuitem "On completion"
-  - menuitem "On next message"
+  - menuitemradio "On completion" [checked]
+  - menuitemradio "On next message"

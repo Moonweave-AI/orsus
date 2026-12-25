@@ -1,23 +1,20 @@
-- tablist:
-  - tab "Files Close":
+- tablist "Open tools":
+  - tab "Files Close tab · Files" [selected]:
     - text: Files
-    - button "Close"
-  - tab "bash Close" [selected]:
+    - button "Close tab · Files"
+  - tab "Files Close tab · Files":
+    - text: Files
+    - button "Close tab · Files"
+  - tab "bash Close tab · Terminal":
     - text: bash
-    - button "Close"
-  - button "New tab"
-  - button "Split" [disabled]
-  - button "Fullscreen"
-  - button "Collapse right sidebar"
-- textbox "Terminal"
-- tablist:
-  - tab "Files Close" [selected]:
-    - text: Files
-    - button "Close"
-  - button "New tab"
-  - button "Split" [disabled]
-- text: {{cwd}}/workspace
-- button "Reload"
-- list:
-  - listitem:
-    - button "t6-refresh.txt"
+    - button "Close tab · Terminal"
+- button "Add tool"
+- button "Expand sidebar"
+- tabpanel "Files Close tab · Files":
+  - searchbox "Search files"
+  - button "t6-refresh.txt"
+- tabpanel "bash Close tab · Terminal":
+  - textbox "Terminal"
+  - group "Terminals in this session":
+    - button "bash · workspace" [pressed]
+- separator "Resize panes"

@@ -258,6 +258,29 @@ it('shows a wiki index and a mounted Markdown file, and links an external page w
   await act(async () => { await store.selectPage(markdown.page.id) })
   await screen.findByRole('heading', { name: 'Mounted' })
   await act(async () => { await store.selectPage(external.page.id) })
-  await screen.findByText(en['external.source'])
+  expect(await screen.findByText(en['external.source'])).toBeTruthy()
   view.unmount()
+})
+
+it('reports readBody failures as a page error alert and does not mount an editable empty editor on organization pages', async () => {
+  const { host, store, spaceId, mount } = await fixture()
+  const orgPage = await host.space.createPage({
+    spaceId,
+    title: 'Handbook',
+    kind: 'organization',
+    organizationRole: 'wiki',
+    bodyKind: 'prose',
+    mediaType: 'text/plain',
+    text: 'Stored prose',
+  })
+  const readSpy = vi.spyOn(host.api, 'readBody').mockResolvedValue({
+    ok: false,
+    error: { code: 'gateway/internal', message: 'Storage read failed', details: {} },
+  } as never)
+  await act(async () => { await store.selectPage(orgPage.page.id); store.show('page') })
+  expect(store.getSnapshot()).toMatchObject({ status: 'error', error: 'Storage read failed', body: null })
+  mount()
+  expect(screen.getByRole('alert').textContent).toBe('Storage read failed')
+  expect(screen.queryByRole('button', { name: 'doc-change' })).toBeNull()
+  readSpy.mockRestore()
 })

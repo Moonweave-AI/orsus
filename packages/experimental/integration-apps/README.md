@@ -1,0 +1,158 @@
+---
+description: "Shipped app definitions for @moonweaveai/orsus-experimental-integrations: 35 self-hosted and own-account apps covering code, tasks, files, research, search, design, data, monitoring, AI, feeds, messages, office, and pages."
+kind: "package-reference"
+---
+
+# @moonweaveai/orsus-experimental-integration-apps
+
+English | [中文](README.zh.md)
+
+## Summary
+
+Connect 35 self-hosted and own-account products spanning code servers, task boards, files, research, search, design, data, monitoring, AI, feeds, chat, mail, calendars, contacts, documents, and wikis so members can view live account content and agents can read, change, or watch them through Orsus. Every change previews its exact content for approval and leaves a receipt, while secrets stay in the credential store. Load this package with `@moonweaveai/orsus-experimental-integrations`; without it, none of the shipped apps can be connected.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+### When to load it
+
+Load this package alongside [@moonweaveai/orsus-experimental-integrations](../integrations/README.md) whenever members and agents should connect accounts for the shipped products rather than only browsing the catalogue or mounting custom app plugins. Omit it when a deployment registers only its own app definitions.
+
+### Minimal configuration
+
+The plugin requires the `integrations` service and takes no configuration fields of its own. Mount both plugins in `cordis.yml` (the `org-system-profile` bundle mounts both together):
+
+```yaml
+- name: '@moonweaveai/orsus-experimental-integrations'
+- name: '@moonweaveai/orsus-experimental-integration-apps'
+```
+
+### Registered apps
+
+All 35 definitions exported by [src/apps.ts](src/apps.ts) register into `ctx.integrations`. Operations that change state carry an effect tag (`write`, `send`, or `delete`) and require approval by default unless the member changes the rule on the connection; read-only apps perform no writes. Every registered app supplies one to three live views, and apps marked with a scope let members limit agents to chosen parts of an account. A chosen folder includes what lies below it, reached by naming that folder and a path inside it. While schemas are chosen, `query.select` is refused.
+
+| App | What a person can do | How to sign in | Operations that change something | Changes that start automations | Live content |
+|---|---|---|---|---|---|
+| Forgejo (`forgejo`) | Search repos and issues; read issues, PRs, and files; open, comment on, or close issues; merge PRs | Access token (`token`) | `issues.create` (send), `issues.comment` (send), `issues.set-state` (write), `pull-requests.merge` (write) | Poll + webhook: `issue.opened`, `pull-request.opened`, `comment.added` (webhook only) | Yes: Pull requests, Issues, Repositories (scope: Repositories) |
+| Gitea (`gitea`) | Search repos and issues; read issues, PRs, and files; open, comment on, or close issues; merge PRs | Access token (`token`) | `issues.create` (send), `issues.comment` (send), `issues.set-state` (write), `pull-requests.merge` (write) | Poll + webhook: `issue.opened`, `pull-request.opened`, `comment.added` (webhook only) | Yes: Pull requests, Issues, Repositories (scope: Repositories) |
+| GitHub (`github`) | Search repos and code; read issues, PRs, and files; open, comment on, or close issues; merge PRs | Access token (`token`); defaults to `https://api.github.com` (editable) | `issues.create` (send), `issues.comment` (send), `issues.set-state` (write), `pull-requests.merge` (write) | Poll + webhook: `issue.opened`, `pull-request.opened`, `comment.added` (webhook only) | Yes: Pull requests, Issues, Repositories (scope: Repositories) |
+| GitLab (`gitlab`) | Search projects; read issues, MRs, and files; open, comment on, or close issues; comment on or merge MRs | Access token (`token`) | `issues.create` (send), `issues.comment` (send), `issues.set-state` (write), `merge-requests.comment` (send), `merge-requests.merge` (write) | Poll + webhook: `issue.opened`, `merge-request.opened`, `comment.added` (webhook only) | Yes: Merge requests, Assigned issues, Projects (scope: Projects) |
+| OpenProject (`openproject`) | List projects and statuses; list, read, create, update, comment on, and delete work packages | API token (`token`) | `work-packages.create` (write), `work-packages.update` (write), `work-packages.comment` (send), `work-packages.delete` (delete) | Poll: `work-package.created`, `work-package.updated` | Yes: Open work packages, Closed, Projects (scope: Projects) |
+| Plane (`plane`) | List projects and states; list, search, read, create, update, comment on, and delete work items | Workspace slug and access token (`workspace`, `token`) | `work-items.create` (write), `work-items.update` (write), `work-items.comment` (send), `work-items.delete` (delete) | Webhook only: `work-item.created`, `work-item.updated`, `comment.created` | Yes: Work items, Urgent, Projects (scope: Projects) |
+| Vikunja (`vikunja`) | List and create projects; list labels; list, read, create, update, comment on, and delete tasks | Access token (`token`) | `projects.create` (write), `tasks.create` (write), `tasks.update` (write), `tasks.comment` (send), `tasks.delete` (write) | Poll + webhook: `task.created`, `task.updated` (webhook only), `task.comment.created` (webhook only) | Yes: Open tasks, Upcoming (row action `tasks.update`), Projects (scope: Projects) |
+| Nextcloud (`nextcloud`) | Browse, inspect, read, write, move, and delete WebDAV files and folders; list shares and activity | User name and app password (`user`, `password`) | `files.write` (write), `folders.create` (write), `files.move` (write), `files.delete` (delete) | Poll: `activity.recorded` | Yes: Files, Shared, Activity (scope: Folders) |
+| S3 Storage (`s3`) | List buckets and objects; inspect, read, write, and delete objects on S3-compatible storage | Access key ID, secret access key, optional region (`accessKeyId`, `secretAccessKey`, `region`) | `objects.write` (write), `objects.delete` (delete) | None | Yes: Buckets (scope: Buckets) |
+| WebDAV (`webdav`) | Browse, inspect, read, write, create folders, move, and delete files on any RFC 4918 WebDAV server | Password (`user`, `password`), access token (`token`), or no sign-in (`none`) | `files.write` (write), `folders.create` (write), `files.move` (write), `files.delete` (delete) | None | Yes: Files, Folders (scope: Folders) |
+| GROBID (`grobid`) | Check service status; parse scholarly citations, dates, affiliations, and author names into TEI or BibTeX | No sign-in (`none`) | None (read-only) | None | Yes: Service status |
+| Zotero (`zotero`) | List and read items, child items, collections, tags, and saved searches in a local Zotero library | No sign-in (`none`) | None (read-only) | Poll: `item.changed` | Yes: New papers, Collections, Notes (scope: Collections) |
+| SearXNG (`searxng`) | Run web, news, and image searches; fetch suggestions; read instance config and health | No sign-in (`none`) or password (`user`, `password`) | None (read-only) | None | Yes: Engines, Health |
+| Kroki (`kroki`) | Check server health; render Mermaid, PlantUML, GraphViz, D2, and other plain-text diagrams | No sign-in (`none`) | None (read-only) | None | Yes: Engines |
+| Penpot (`penpot`) | List teams and projects; list, search, read, create, rename, and delete design files; reply to comments | Access token (`token`) | `files.create` (write), `files.rename` (write), `files.delete` (delete), `comments.reply` (send) | None | Yes: Projects, Teams (scope: Projects) |
+| Metabase (`metabase`) | Search items; list databases and collections; read dashboards and questions; run queries; manage collections and cards | Access token (`token`) | `collections.create` (write), `dataset.query` (write), `cards.create` (write), `cards.delete` (delete) | None | Yes: Dashboards, Questions, Databases |
+| PostgreSQL (`postgresql`) | List schemas and tables; describe columns, constraints, and indexes; sample rows; run read-only `SELECT` SQL | Database credentials (`host`, optional `port`, `database`, `user`, `password`, optional `tls`) | None (read-only) | None | Yes: Tables, Schemas (scope: Schemas) |
+| Grafana (`grafana`) | Search and read dashboards; list data sources, annotations, alerts, and silences; create or delete annotations and silences | Access token (`token`) | `annotations.create` (write), `annotations.delete` (delete), `silences.create` (write), `silences.delete` (delete) | Poll + webhook: `alert.firing`, `alert.resolved` (webhook only) | Yes: Alerts, Dashboards, Silences (scope: Dashboards) |
+| Prometheus (`prometheus`) | Run instant and range PromQL queries; find series; list labels and values; read alerts, rules, and targets; reload config | Password (`user`, `password`), access token (`token`), or no sign-in (`none`) | `config.reload` (write) | Poll: `alert.firing` | Yes: Alerts, Targets, Rules |
+| Uptime Kuma (`uptime-kuma`) | Read monitors, TLS certificates, status pages, and heartbeats; send push heartbeats | API key (`apiKey`), password (`user`, `password`), or no sign-in (`none`) | `push.send` (write) | Poll: `monitor.down`, `monitor.up` | Yes: Monitors, Down, Certificates |
+| MLflow (`mlflow`) | Search and read experiments, runs, models, and versions; create experiments and runs; log metrics and parameters | No sign-in (`none`), access token (`token`), or password (`user`, `password`) | `experiments.create` (write), `runs.create` (write), `runs.log-metric` (write), `runs.log-parameter` (write) | Poll: `model-version.created` | Yes: Experiments, Models, Model versions |
+| Ollama (`ollama`) | List installed and running models; inspect models; run chat and embeddings; pull or delete models | No sign-in (`none`) or access token (`token`) | `models.pull` (write), `models.delete` (delete) | None | Yes: Installed models, Running |
+| OpenAI-compatible server (`openai-compatible`) | List and inspect models; run chat completions, text completions, and embeddings on a local server | No sign-in (`none`) or access token (`token`) | None (read-only) | None | Yes: Models |
+| FreshRSS (`freshrss`) | List subscriptions, unread counts, and entries; update entry state; mark streams read; add or remove subscriptions | User name and API password (`user`, `apiPassword`) | `entries.set-state` (write), `stream.mark-read` (write), `subscriptions.add` (write), `subscriptions.remove` (delete) | Poll: `entry.published` | Yes: Unread (row action `entries.set-state`), Starred, Feeds |
+| Miniflux (`miniflux`) | List feeds, categories, and entries; read entries; set status; toggle bookmarks; add, refresh, or delete feeds | Access token (`token`) or password (`user`, `password`) | `entries.set-status` (write), `entries.toggle-bookmark` (write), `feeds.create` (write), `feeds.refresh` (write), `feeds.delete` (delete) | Poll + webhook: `entry.created`, `entry.saved` (webhook only) | Yes: Unread, Starred, Feeds (scope: Feeds) |
+| Matrix (`matrix`) | List and read rooms; read recent and historical messages; send or redact messages; create, join, or leave rooms | Access token (`token`) | `messages.send` (send), `messages.redact` (delete), `rooms.create` (write), `rooms.join` (write), `rooms.leave` (write) | Poll: `message.received` | Yes: Recent messages, Rooms (scope: Rooms) |
+| Mattermost (`mattermost`) | List teams and channels; read and search posts and threads; send, edit, or delete posts; add reactions | Access token (`token`) | `posts.send` (send), `posts.edit` (send), `posts.delete` (delete), `reactions.add` (send) | Poll + webhook: `post.created` | Yes: Recent messages, Channels, Teams (scope: Channels) |
+| ntfy (`ntfy`) | Poll topic messages; check server health and account quota; publish, clear, or delete notifications | Access token (`token`), password (`user`, `password`), or no sign-in (`none`) | `messages.publish` (send), `messages.clear` (write), `messages.delete` (delete) | None | Yes: Account, Server health |
+| Zulip (`zulip`) | List channels, topics, and messages; send channel or direct messages; edit or delete messages; add reactions | Email and API key (`email`, `apiKey`) | `messages.send-channel` (send), `messages.send-direct` (send), `messages.edit` (send), `messages.delete` (delete), `reactions.add` (send) | Poll + webhook: `message.received` | Yes: Unread, Mentions, Channels (scope: Channels) |
+| Calendar (CalDAV) (`calendar`) | List calendars; list upcoming or range events; read, create, update, and delete events | User name and password (`user`, `password`) | `events.create` (write), `events.update` (write), `events.delete` (delete) | Poll: `event.changed`, `event.removed` | Yes: Today, Upcoming, Calendars (scope: Calendars) |
+| Contacts (CardDAV) (`contacts`) | List address books; search, read, create, update, and delete contacts | User name and password (`user`, `password`) | `contacts.create` (write), `contacts.update` (write), `contacts.delete` (delete) | None | Yes: Contacts, Address books (scope: Address books) |
+| Mail (IMAP / SMTP) (`mail`) | List mailboxes; search and read messages over IMAP; create drafts; send email over SMTP | IMAP and SMTP hosts, optional ports and TLS flag, user name, app password (`imapHost`, `imapPort`, `smtpHost`, `smtpPort`, `user`, `password`, `tls`) | `drafts.create` (write), `messages.send` (send) | Poll: `message.received` | Yes: Unread, Inbox, Folders (scope: Folders) |
+| Paperless-ngx (`paperless`) | Search and read OCR documents; list tags and correspondents; update documents; add notes; delete documents; create tags | Access token (`token`) | `documents.update` (write), `documents.note` (write), `documents.delete` (delete), `tags.create` (write) | Poll: `document.added` | Yes: Recent documents, Correspondents, Tags |
+| BookStack (`bookstack`) | List and read books and pages; search wiki content; create, update, and delete pages | API token ID and secret (`tokenId`, `tokenSecret`) | `pages.create` (write), `pages.update` (write), `pages.delete` (delete) | None | Yes: Recent pages, Books (scope: Books) |
+| Joplin (`joplin`) | List notebooks, notes, and tags; search and read notes; create, update, or delete notes; create notebooks | Authorization token (`token`) | `notes.create` (write), `notes.update` (write), `folders.create` (write), `notes.delete` (delete) | Poll: `note.changed` | Yes: Notes, To-dos (row action `notes.update`), Notebooks (scope: Notebooks) |
+
+### Addresses, secrets, limits, and paid use
+
+[@moonweaveai/orsus-experimental-integrations](../integrations/README.md) owns server address enforcement, secret storage, operational limits, and paid-use controls for every app registered by this package.
+
+**Addresses.** For `self-hosted` and `fixed` apps, the integrations service requires `http:` or `https:`, strips embedded credentials, queries, fragments, and trailing slashes, keeps every `AppHttp` call under the connection's base URL, and rejects malformed hosts, cloud metadata hostnames, and link-local or cloud-metadata IP ranges before and after DNS lookup. For `fields` apps (`mail` and `postgresql`), the app formats a password-free display address, does not use `context.http`, checks typed hosts with `assertServerHost`, and allows disabling TLS only for localhost.
+
+**Secrets.** Values of fields marked `kind: 'secret'` stay in `ctx.credentials` under `integrations/<connection>` and never appear in connection rows or logs. HTTP apps inject credentials immediately before each request via `AuthMethod.authorize`; `s3`, `mail`, and `postgresql` read stored values for one call via `context.secret(key)`. Returned data, URLs, errors, previews, and receipts are scrubbed by the integrations service.
+
+**Limits.** Request timeouts, response size limits, read retries, `maxItems` caps, result and approval character bounds, receipt retention, and delivery de-duplication all come from the integrations service configuration ([details](../integrations/README.md#use-this-package)). Direct-protocol apps also bound their own sockets and queries: `mail` caps connect, socket, and operation timeouts and limits message reads to 4 MiB; `postgresql` executes every query inside a `READ ONLY` transaction with `statement_timeout` (10 s default, 30 s ceiling) and a wrapping row cap.
+
+**Edits and listings.** `events.update` and `contacts.update` rewrite only the named properties of the stored iCalendar or vCard text, so recurrence, alarms, time zones, attendee replies, photos, and addresses stay. A time change of a recurring event applies to the whole series and is refused when it would break excluded dates, changed occurrences, or the repeat rule. Event listings carry one row per occurrence, with `recurrence: 'not-computed'` when the server does not expand a rule this package cannot compute, and `status` when an event or a single occurrence is `cancelled` or `tentative`. The GitLab poll reads new issues and merge requests of all authors in up to 20 member projects per round, the longest unchecked first.
+
+**Paid use.** The integrations service blocks any app with `cost: 'metered'` while its `freeOnly` setting is enabled (default `true`). In this package, 34 apps declare `cost: 'free'`, GitHub declares `cost: 'own-account'` (the member's own account and plan apply), and none declares `cost: 'metered'`.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+**Registration.** [src/index.ts](src/index.ts) declares `inject = ['integrations']` and registers every entry in [src/apps.ts](src/apps.ts) through `ctx.effect(() => ctx.integrations.registerApp(app), ...)` so disposing the plugin unregisters every app while leaving stored connections intact.
+
+**Shared protocol modules.** Shared logic lives outside individual app files: [src/apps/gitea-family.ts](src/apps/gitea-family.ts) backs Forgejo and Gitea, [src/protocols/webdav.ts](src/protocols/webdav.ts) backs WebDAV and Nextcloud, [src/protocols/dav.ts](src/protocols/dav.ts) and [src/protocols/ical.ts](src/protocols/ical.ts) back Calendar and Contacts, and [src/locales.ts](src/locales.ts) holds bilingual app error messages.
+
+**Adding an app.** Each app adds four pieces:
+
+1. **Definition file** — create `src/apps/<id>.ts` using `defineApp` and `operation` from `@moonweaveai/orsus-experimental-integrations/define` with `id`, `name`, bilingual `summary` and `examples`, `family`, `cost`, `server`, `auth`, `operations` (Zod `input`, explicit `effect`, and `preview` on every non-read operation), optional `events` (`triggers`, `poll`, and/or `webhook`), `tested`, and read-only `check`; then append it to `apps` in [src/apps.ts](src/apps.ts).
+2. **Presentation** — add `presentation` on the definition with a `#rrggbb` `accent`, one to three live `views` backed by read operations that accept fixed default input (with optional `write` row actions), a `results` form for every `read` operation, a `drafts` form for every `send` operation, and an optional `scope` read operation and input parameter name.
+3. **Tests** — add `tests/<id>.spec.ts` exercising sign-in, refusals, reads, writes and previews, pagination, error mapping, presentation rows, and polling or webhooks against a local protocol test server (`tests/support/app-server.ts` or `tests/support/mail-server.ts`); [tests/definitions.spec.ts](tests/definitions.spec.ts) automatically validates every entry in `apps`, and optional live-server checks go under `tests/real/`.
+4. **Catalogue entry** — add or update the matching product record in [catalogue.json](../integrations/catalogue.json) with `"app": "<id>"` so the Plugins page links the reviewed catalogue entry to the registered app.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### Registered operations and inputs
+
+#### What the model sees
+
+This package registers no tools or system prompt text of its own; when a model calls `connector_find`, `@moonweaveai/orsus-experimental-integrations` returns matching operation ids, English `description` text, JSON input descriptions derived from each operation's Zod `input`, and approval requirements from the definitions registered here for accounts the Session may use.
+
+#### Token effect
+
+Loading this package adds zero tokens to the base request prefix; each `connector_find` response includes only matched operations up to `findOperations` and `resultChars` in `@moonweaveai/orsus-experimental-integrations`.
+
+#### KV Cache effect
+
+Appending `connector_find` results after earlier turns preserves the request prefix; loading this package does not change tool definitions or invalidate prior prompt prefixes.
+
+### Operation outputs and approval previews
+
+#### What the model sees
+
+When a model calls `connector_call`, the selected app's `run` function returns compact JSON `data`, an optional `url`, and an optional `more` flag (clipped inside the app and bounded by `resultChars` in `@moonweaveai/orsus-experimental-integrations`), all labelled untrusted; each non-read operation also produces a plain-text `preview` shown to the approving member rather than injected into a system prompt.
+
+#### Token effect
+
+Each `connector_call` appends its arguments and one result whose size depends on returned rows and per-app text clipping, bounded by `resultChars` in `@moonweaveai/orsus-experimental-integrations`.
+
+#### KV Cache effect
+
+Each `connector_call` appends after earlier conversation history without modifying tool descriptions or invalidating earlier cached prefixes.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Real-server verification coverage** — 15 apps were verified against a real server of their own (`Forgejo`, `Vikunja`, `Gitea`, `Grafana`, `Matrix` against Conduit, `ntfy`, `Prometheus`, `SearXNG`, `S3 Storage` against VersityGW, `Calendar` and `Contacts` against Radicale, `FreshRSS` for sign-in, read, non-feed write, and empty-poll paths, `Miniflux`, `Mail` against GreenMail, and `PostgreSQL`). The remaining 20 apps (`GitHub`, `GitLab`, `OpenProject`, `Plane`, `Nextcloud`, `WebDAV`, `GROBID`, `Zotero`, `Kroki`, `Penpot`, `Metabase`, `Uptime Kuma`, `MLflow`, `Ollama`, `OpenAI-compatible server`, `Mattermost`, `Zulip`, `Paperless-ngx`, `BookStack`, and `Joplin`) were checked only against recorded or simulated protocol answers in unit tests, and no vendor account was used for any check.
+- **Unchecked live callback and transport paths** — inbound webhooks (`events.webhook`) were checked only against recorded payloads in unit tests; `mail` and `postgresql` live checks ran over plaintext local connections while TLS verification and non-localhost refusal were checked in unit tests; `freshrss` live feed subscription and article polling were blocked by FreshRSS's SSRF guard on the local test server.
+- **No OAuth 2 sign-in flows yet** — none of the 35 shipped apps currently defines an `oauth2` auth method; all use form fields or open local access (`none`).
+- **Contacts catalogue link** — `contacts` is registered and usable, while [catalogue.json](../integrations/catalogue.json) links its Radicale entry only to `calendar` and has no separate catalogue entry linked to `contacts`.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

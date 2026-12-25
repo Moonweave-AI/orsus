@@ -6,6 +6,9 @@
  * @module @moonweaveai/orsus-client-ui-theme/member-appearance
  */
 
+/** Browser storage entry with the appearance last applied for a member, read before the Host answers. */
+export const MEMBER_APPEARANCE_CACHE_KEY = 'orsus.member-appearance.v1'
+
 /** Color mode choices. */
 export const APPEARANCE_MODES = ['light', 'dark', 'system'] as const
 
@@ -135,10 +138,10 @@ export interface AppearancePresentation {
   attributes: Record<string, string>
 }
 
-const RADII: Record<AppearancePrefs['shape'], readonly [number, number, number, number]> = {
-  sharp: [2, 3, 4, 6],
-  default: [4, 6, 8, 12],
-  round: [6, 9, 12, 18],
+/** Values of the `--dsw-radius-{4,6,8,12,16,control}` steps by corner choice; the default choice keeps the stylesheet's. */
+const RADII: Record<Exclude<AppearancePrefs['shape'], 'default'>, Readonly<Record<'4' | '6' | '8' | '12' | '16' | 'control', string>>> = {
+  sharp: { 4: '2px', 6: '3px', 8: '4px', 12: '6px', 16: '8px', control: '6px' },
+  round: { 4: '6px', 6: '9px', 8: '12px', 12: '18px', 16: '22px', control: '9999px' },
 }
 
 const UI_FONT_STACKS: Record<AppearancePrefs['typography']['uiFont'], string> = {
@@ -147,7 +150,7 @@ const UI_FONT_STACKS: Record<AppearancePrefs['typography']['uiFont'], string> = 
   serif: 'ui-serif, Georgia, "Times New Roman", serif',
 }
 
-const LEADINGS: readonly [string, number][] = [['12', 16], ['13', 20], ['14', 22], ['16', 24], ['20', 28]]
+const LEADINGS: readonly [string, number][] = [['12', 18], ['13', 20], ['14', 22], ['15', 24], ['16', 24], ['20', 28]]
 
 /**
  * Resolve the typography, density, message display, shape, and motion preferences to tokens and attributes.
@@ -157,12 +160,8 @@ const LEADINGS: readonly [string, number][] = [['12', 16], ['13', 20], ['14', 22
  */
 export function appearancePresentation(prefs: AppearancePrefs, systemReducesMotion: boolean): AppearancePresentation {
   const tokens: Record<string, string> = {}
-  const [r4, r6, r8, r12] = RADII[prefs.shape]
   if (prefs.shape !== 'default') {
-    tokens['--dsw-radius-4'] = `${r4}px`
-    tokens['--dsw-radius-6'] = `${r6}px`
-    tokens['--dsw-radius-8'] = `${r8}px`
-    tokens['--dsw-radius-12'] = `${r12}px`
+    for (const [step, value] of Object.entries(RADII[prefs.shape])) tokens[`--dsw-radius-${step}`] = value
   }
   tokens['--dsw-content-font-size'] = `${prefs.typography.baseSize}px`
   if (prefs.typography.baseSize !== DEFAULT_APPEARANCE.typography.baseSize) {

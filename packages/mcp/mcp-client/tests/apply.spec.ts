@@ -35,6 +35,7 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
     getServerCapabilities = () => ({ tools: {} })
     setRequestHandler = vi.fn()
     getProtocolEra = () => 'legacy'
+    getNegotiatedProtocolVersion = () => '2025-11-25'
     getInstructions(): string | undefined { return undefined }
   }
   return { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotificationHandler, MockClient }
@@ -42,6 +43,8 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
 
 vi.mock('@modelcontextprotocol/client', () => ({
   Client: MockClient,
+  SdkError: class extends Error {},
+  SdkErrorCode: {},
   StreamableHTTPClientTransport: vi.fn(function () { return { send: () => Promise.resolve() } }),
 }))
 

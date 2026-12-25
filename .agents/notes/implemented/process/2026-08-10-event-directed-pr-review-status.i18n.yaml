@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-10-event-directed-pr-review-status.md
 /agent-note-event-directed-pr-review-status-commands:
-  en: 936b85c184551acf
-  zh: faf32b3209539114
+  en: 41f9dfb28ec85e57
+  zh: 2df5fa448357acfa
 /agent-note-event-directed-pr-review-status-commands/problem:
   en: 3e00a9cb6c0e53ec
   zh: 1bd27ceea8a424ce
 /agent-note-event-directed-pr-review-status-commands/decision:
-  en: 0929c660e2533e91
-  zh: 50d95b966912a557
+  en: aac1ba24cc09465b
+  zh: 9c185f907ce37a38
 /agent-note-event-directed-pr-review-status-commands/verification:
   en: 46301d11d2f1c8df
   zh: daa44a617912c315

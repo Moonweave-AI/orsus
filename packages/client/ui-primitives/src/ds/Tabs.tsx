@@ -1,7 +1,8 @@
-/** Page-level tabs with one line style; keyboard, focus, and ARIA behavior come from react-aria-components. */
+/** Pill tabs for pages and views, and line tabs for pickers; keyboard, focus, and ARIA behavior come from react-aria-components. */
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components'
+import { useIndicator } from '../kit/motion.ts'
 import css from './Tabs.module.css'
 
 /** One tab and, optionally, the panel it controls. */
@@ -30,20 +31,23 @@ export interface TabsProps {
   onChange: (id: string) => void
   /** Caller-localized accessible name of the tab list. */
   ariaLabel: string
+  /** `pill` (default) for pages and views; `line` for tabs inside a popover or picker. */
+  variant?: 'pill' | 'line' | undefined
   /** Extra class on the root. */
   className?: string | undefined
 }
 
 /**
- * Render a controlled, underlined tab strip. Arrow keys, Home, and End move focus and
+ * Render a controlled tab strip. Arrow keys, Home, and End move focus and
  * selection; panels are rendered only for tabs that supply `panel`.
- * @param props - Tabs, selected id, change callback, accessible name, and class name.
+ * @param props - Tabs, selected id, change callback, accessible name, look, and class name.
  * @returns The tab list followed by the selected panel, if any.
  */
-export function Tabs({ tabs, value, onChange, ariaLabel, className }: TabsProps) {
+export function Tabs({ tabs, value, onChange, ariaLabel, variant = 'pill', className }: TabsProps) {
+  const list = useIndicator<HTMLDivElement>('[aria-selected="true"]', value)
   return (
     <AriaTabs className={clsx(css.root, className)} selectedKey={value} onSelectionChange={(key) => { onChange(String(key)) }}>
-      <TabList className={clsx(css.list)} aria-label={ariaLabel}>
+      <TabList ref={list} className={clsx(css.list)} aria-label={ariaLabel} data-variant={variant}>
         {tabs.map(tab => (
           <Tab key={tab.id} id={tab.id} isDisabled={tab.disabled === true} className={clsx(css.tab)}>
             {tab.icon !== undefined && <span className={css.icon} aria-hidden="true">{tab.icon}</span>}

@@ -158,7 +158,7 @@ export function apply(ctx: Context): void {
     await ctx.get('agentPresets')!.register({
       id: preset, plugins: [{ name: '@moonweaveai/orsus-experimental-tool-memory' }],
     })
-    const path = join(process.cwd(), '.dsh', 'resident-source-context.sqlite')
+    const path = join(process.cwd(), '.orsus', 'resident-source-context.sqlite')
     await ctx.plugin(FixtureMemory, { path })
     await ctx.plugin({ inject: ['storageDomain'], apply: resident }, Config({}))
 

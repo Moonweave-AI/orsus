@@ -1,0 +1,59 @@
+/* Same place and surface as the shared Toast, but it stays until it is resolved or closed. */
+.notice {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-elevated);
+  color: var(--dsw-text-1);
+  font: var(--dsw-type-label);
+  box-shadow: var(--dsw-shadow-toast);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  align-self: stretch;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.list {
+  align-self: stretch;
+  max-height: 160px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+  color: var(--dsw-text-2);
+  font: var(--dsw-type-caption);
+  overflow-wrap: anywhere;
+}
+
+.list li + li {
+  margin-top: 4px;
+}
+
+/* On a small window the notice stands at the top, clear of the composer and of the bars at the bottom edge. */
+@media (max-width: 720px), (max-height: 540px) {
+  .notice {
+    top: calc(var(--dsw-windows-titlebar-height, 0px) + 8px);
+    bottom: auto;
+    inset-inline: 0;
+    margin-inline: auto;
+    width: min(340px, calc(100vw - 32px));
+  }
+}

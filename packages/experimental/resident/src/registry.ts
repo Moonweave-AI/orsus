@@ -228,7 +228,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
       const amendment = name === undefined ? patch : { name, ...patch }
       await this.validator.checkAmendment(base, next, approval, amendment)
     }
-    const view = await this.domain.transaction((tx) => {
+    const { view, previous } = await this.domain.transaction((tx) => {
       const now = Date.now()
       const residents = tx.table('residents')
       const revisions = tx.table('charter_revisions')
@@ -253,9 +253,9 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
       })
       revisions.put(charterRevisionKey(id, next), revision)
       residents.put(id, updated)
-      return toView(updated, revision.charter)
+      return { view: toView(updated, revision.charter), previous: base.charter }
     })
-    this.notify({ kind: 'charter-amended', resident: view })
+    this.notify({ kind: 'charter-amended', resident: view, previous })
     return view
   }
 

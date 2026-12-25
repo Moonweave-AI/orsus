@@ -37,13 +37,23 @@ export interface TurnOutlineState {
   readonly draft: string
 }
 
+/** How the last turn ended. */
+export interface TurnEndingState {
+  /** Whether a cancellation ended the last turn and no turn started since. */
+  readonly stopped: boolean
+}
+
 declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Whole-log turn outline fold state (entries plus the open turn's response draft). */
     turnOutline: TurnOutlineState
+    /** Fold state of how the last turn ended. */
+    turnEnding: TurnEndingState
   }
   interface SessionProjectionMap {
     /** Every started turn with its `turn/start` seq and bounded previews, strictly increasing by turn; see {@link TurnOutlineEntry}. */
     turnOutline: readonly TurnOutlineEntry[]
+    /** Whether a cancellation ended the last turn and no turn started since. */
+    turnEnding: boolean
   }
 }

@@ -12,8 +12,9 @@ export interface TabHookContext {
   readonly shortcuts: readonly ShortcutCatalogEntry[]
   readonly tabId: TabId
   readonly title: boolean
-  readonly fullscreen: boolean
   readonly active: boolean
+  /** Whether the body is shown in its own window, independent of the panel and of the selected Session. */
+  readonly detached?: boolean
   readonly signal: AbortSignal
   readonly actions: SidebarRightTabActions
   readonly useStore: PropsStore<ReturnType<typeof createSidebarRightStore>>['useStore']
@@ -28,7 +29,7 @@ export interface TabHookContext {
  */
 export const tabInfoFactory: SlotHookFactory<'sidebar.right.pane.tab', UseSidebarRightTabInfo> = (standard, context) => {
   const { sessionId } = standard
-  const { tabId, title, fullscreen, active, signal, actions, useStore, useTabNavigation, shortcuts } = context
+  const { tabId, title, active, detached = false, signal, actions, useStore, useTabNavigation, shortcuts } = context
   return function useTabInfo() {
     const layout = useStore(state => state.bySession[sessionId]?.layout)
     const navigation = useTabNavigation(tabId)
@@ -39,18 +40,19 @@ export const tabInfoFactory: SlotHookFactory<'sidebar.right.pane.tab', UseSideba
       }
       const pane = findTabPane(layout, tabId)
       return {
-        sidebar: { expanded: layout.expanded, fullscreen },
+        sidebar: { expanded: layout.expanded },
         panel: { id: pane.id },
         tab: {
           ...tab,
-          visible: active && (pane.host === 'float' || (layout.expanded && (title || pane.activeTabId === tabId))),
+          detached,
+          visible: detached || active && (pane.host === 'float' || (layout.expanded && (title || pane.activeTabId === tabId))),
           navigation,
           signal,
           actions,
           refreshShortcut: shortcuts.find(row => row.id === 'page.refresh'),
         },
       }
-    }, [layout, navigation, tabId, title, fullscreen, active, signal, actions, shortcuts])
+    }, [layout, navigation, tabId, title, active, detached, signal, actions, shortcuts])
   }
 }
 

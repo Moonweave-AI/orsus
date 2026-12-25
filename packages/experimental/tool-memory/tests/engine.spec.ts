@@ -15,7 +15,7 @@ import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import {
   createFakeClock, MemoryStorageMedia, mountAgentLoopTestDependencies, mountMemoryStorageDomain,
 } from '@moonweaveai/orsus-agent-loop-testkit'
-import { FactId, ResidentId } from '@moonweaveai/orsus-experimental-memory'
+import { FactId, ResidentId, type MemoryScope } from '@moonweaveai/orsus-experimental-memory'
 import type {
   ActionClass, AutonomyInboxPort, AutonomyService, AutonomyTurnToken, InboxItemId, InputTrust, MemoryConfirmationHandler,
 } from '@moonweaveai/orsus-experimental-autonomy'
@@ -526,6 +526,33 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
       observationId: parsed.retainReceipt?.observationId,
       statement: 'Staging deploys happen every Tuesday at 14:00 UTC.',
       retainReceipt: parsed.retainReceipt,
+    })
+  })
+
+  it('tells the agent that a claim a person decided against was not stored', async () => {
+    const { ctx, agent } = await setupEngine()
+    const remember = async (statement: string) => {
+      const result = await call(ctx, agent, 'memory_remember', {
+        statement, entities: ['Office'], entity: 'Office', predicate: 'city', validFrom: '2026-11-01T14:00:00.000Z',
+      })
+      expect(result.isError, textOf(result)).toBe(false)
+      return JSON.parse(textOf(result)) as {
+        readonly id: string
+        readonly operation?: string
+        readonly keptInstead?: string
+        readonly retainReceipt?: { readonly scope: MemoryScope }
+      }
+    }
+    const kept = await remember('The office is in Lisbon.')
+    const rejected = await remember('The office is in Porto.')
+    expect(rejected.keptInstead).toBeUndefined()
+    const scope = kept.retainReceipt?.scope
+    if (ctx.memoryEngine === undefined || scope === undefined) throw new Error('Missing the engine or the scope of the fact')
+    await ctx.memoryEngine.resolveConflict(ResidentId('operator'), {
+      targetFactId: FactId(kept.id), resolution: 'keep_fact', scope,
+    })
+    expect(await remember('The office is in Porto.')).toMatchObject({
+      id: rejected.id, operation: 'NOOP', keptInstead: 'The office is in Lisbon.',
     })
   })
 

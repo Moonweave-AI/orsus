@@ -9,7 +9,7 @@ kind: "package-library"
 
 ## 概述
 
-使用 `dsh-agent-loop-testkit` 可以为 AgentLoop 测试准备标准先决条件和生产 loop 驱动，避免重复设置。harness 可以创建真实 Agent，并公开 Inbox 输入认领能力，以测试持久事件、恢复、通知和认领行为。只需编辑队列的消费方测试应选择进程内 Inbox 桩；待处理输入绝不应被访问时，应选择快速失败的 Inbox。时间驱动与依赖存储的行为测试还可使用伪时钟、伪触发源和内存存储域。测试仍然负责适配器、可选插件、加载顺序和上下文释放，本包不会添加模型可见行为。
+使用 `orsus-agent-loop-testkit` 可以为 AgentLoop 测试准备标准先决条件和生产 loop 驱动，避免重复设置。harness 可以创建真实 Agent，并公开 Inbox 输入认领能力，以测试持久事件、恢复、通知和认领行为。只需编辑队列的消费方测试应选择进程内 Inbox 桩；待处理输入绝不应被访问时，应选择快速失败的 Inbox。时间驱动与依赖存储的行为测试还可使用伪时钟、伪触发源和内存存储域。测试仍然负责适配器、可选插件、加载顺序和上下文释放，本包不会添加模型可见行为。
 
 ## 目录
 
@@ -137,7 +137,7 @@ try {
 
 ### 脚本化分诊与抽取响应
 
-需要固定模型输出的测试把本包与 `dsh-llm-mock-server` 搭配使用；后者的命名响应脚本按 `x-orsus-test-script` 请求头选择，返回结构化的分诊、摘要和抽取输出。mock 服务器的 README 展示了测试路由如何通过 `resolveAuth` 添加该请求头。
+需要固定模型输出的测试把本包与 `orsus-llm-mock-server` 搭配使用；后者的命名响应脚本按 `x-orsus-test-script` 请求头选择，返回结构化的分诊、摘要和抽取输出。mock 服务器的 README 展示了测试路由如何通过 `resolveAuth` 添加该请求头。
 
 ### 何时使用
 
@@ -196,7 +196,7 @@ harness 不会挂载任何 LLM（大语言模型）适配器。若测试发送�
 - **只共享必需的先决主干**——适配器、可选插件、场景特定的加载顺序与上下文清理仍由调用方负责。
 - **生产 harness 没有适配器默认值**——启动 loop 的测试必须注册其实际使用的路由。
 - **可变 Inbox 桩仅存在于进程内**——只要持久事件、投影恢复或校验、实时通知或认领策略属于测试对象，就应使用 harness 创建的 Agent。
-- **伪时钟只作用于接收时钟的代码**——消费方接收 `dsh-util-time` 的 `clock: Clock` 选项；全局定时器和 `Date.now()` 不会被修改。与 `systemClock` 不同，伪时钟会等待异步回调，并以其失败拒绝 `advance`。
+- **伪时钟只作用于接收时钟的代码**——消费方接收 `orsus-util-time` 的 `clock: Clock` 选项；全局定时器和 `Date.now()` 不会被修改。与 `systemClock` 不同，伪时钟会等待异步回调，并以其失败拒绝 `advance`。
 - **触发类型是结构副本**——在 `duty` 与 `resident` 包接管之前，`TriggerEvent`、`TriggerSource` 和 `ResidentId` 镜像常驻 Note；`duty` 在自己的测试中断言 `createFakeTriggerSource('x') satisfies TriggerSource`。
 - **内存后端不提供 `migrate`**——版本变化的域会以 `migration-unsupported` 被拒绝；迁移请用真实后端测试。
 - **不支持操作的 Inbox 不接受变更**——只要待处理输入属于测试对象，就应使用可变桩或 harness 创建的 Agent。

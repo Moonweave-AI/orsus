@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-05-shared-agents-root-instructions.md
 /agent-note-shared-agents-root-joins-the-user-global-instruction-chain:
-  en: d29282678b243512
-  zh: f81e134f59df5491
+  en: 80d7a24eb72a99a8
+  zh: 9f80bb07ce5c4e5d
 /agent-note-shared-agents-root-joins-the-user-global-instruction-chain/problem:
-  en: 8130c6ecb4462995
-  zh: 44c51fe6f3862c8d
+  en: bb0011ccb9db2d1b
+  zh: c40bf9d575690dc8
 /agent-note-shared-agents-root-joins-the-user-global-instruction-chain/decision:
-  en: ed9cfb632341ec90
-  zh: 79dc6e6f70a0b110
+  en: 2f5b343713c1f359
+  zh: 7f827f99b3723678
 /agent-note-shared-agents-root-joins-the-user-global-instruction-chain/alternatives-considered:
-  en: 8250430d5726e51a
-  zh: 1845735233e28d9d
+  en: e7acb46b98699b65
+  zh: b44572b28786dbfe
 /agent-note-shared-agents-root-joins-the-user-global-instruction-chain/consequences:
-  en: aee3296439419f82
-  zh: 7e480d6c3da070ef
+  en: b3ad2c61f2898ec9
+  zh: 339e9aa5f9dad55e

@@ -365,7 +365,7 @@ describe('git remotes through the credential gateway', () => {
     }
 
     it('clones and pushes https://<host>/<repository> through the gateway using only the attachment environment', async () => {
-      const root = await mkdtemp(join(tmpdir(), 'dsh-eg-git-'))
+      const root = await mkdtemp(join(tmpdir(), 'orsus-eg-git-'))
       cleanups.push(() => rm(root, { recursive: true, force: true }))
       const bare = join(root, 'repo.git')
       const seed = join(root, 'seed')

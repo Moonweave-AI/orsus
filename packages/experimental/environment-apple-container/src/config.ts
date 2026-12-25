@@ -166,7 +166,7 @@ export function resolveAppleContainerConfig(
   const helperLaunch = normalizeLaunch(data.helperLaunch)
   const defaultVolumesDir = join(host.homeDir, '.orsus', 'environments', 'apple-container', 'volumes')
   const uidSegment = host.uid === undefined ? 'u' : String(host.uid)
-  const defaultSocketDir = `/tmp/dsh-ac-${uidSegment}`
+  const defaultSocketDir = `/tmp/orsus-ac-${uidSegment}`
 
   const volumesDirectory = resolveHostDir(data.volumesDirectory, defaultVolumesDir, 'volumesDirectory', host.homeDir)
   const socketDirectory = resolveHostDir(data.socketDirectory, defaultSocketDir, 'socketDirectory', host.homeDir)

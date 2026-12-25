@@ -82,7 +82,7 @@ export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, current
     return (
       <section className={css.proposal} aria-label={t('proposal.schedule')} data-tool="schedule_create">
         <div className={css.proposalHeader}>
-          <span className={css.leading}><IconClockOutlineRegular size={18} /></span>
+          <span className={css.leading}><IconClockOutlineRegular size={16} /></span>
           <div><span className={css.frequency}>{t('proposal.schedule')}</span><h3>{title}</h3></div>
           <Tag>{t(deleted ? 'card.deleted' : pending ? 'proposal.draft' : 'proposal.reviewed')}</Tag>
         </div>
@@ -96,9 +96,9 @@ export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, current
           {pending && decideProposal !== undefined ? <>
             <Button size="sm" disabled={busy || currentTask === undefined}
               onClick={() => { void resolve('discard') }}>{t('proposal.discard')}</Button>
-            <Button size="sm" variant="accent" disabled={busy || currentTask === undefined}
+            <Button size="sm" variant="primary" disabled={busy || currentTask === undefined}
               onClick={() => { void resolve('enable') }}>{t('proposal.enable')}</Button>
-          </> : <Button size="sm" variant="outline" onClick={() => { openTaskDetail(task.id) }}>{t('card.open')}</Button>}
+          </> : <Button size="sm" variant="secondary" onClick={() => { openTaskDetail(task.id) }}>{t('card.open')}</Button>}
         </div>}
       </section>
     )
@@ -116,7 +116,7 @@ export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, current
         )
         : null}
       <div className={css.row}>
-        <span className={css.leading}><IconClockOutlineRegular size={18} /></span>
+        <span className={css.leading}><IconClockOutlineRegular size={16} /></span>
         <span className={css.body}>
           <span className={css.title}>{title}</span>
           {task !== undefined
@@ -126,7 +126,7 @@ export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, current
         {openable
           ? (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               className={css.openButton}
               onClick={() => { openTaskDetail(task.id) }}

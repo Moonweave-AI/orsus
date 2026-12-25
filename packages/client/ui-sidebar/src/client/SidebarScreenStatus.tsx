@@ -1,6 +1,6 @@
 /** Sidebar footer status of a running full-screen session: latest operation and thought, back-to-bar, and stop. */
 
-import { IconFollowsystemOutlineRegular, IconStopFillRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconButton, IconFollowsystemOutlineRegular, IconStopFillRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SidebarScreenRunning, SidebarScreenView } from './screen-source.ts'
 import css from './SidebarScreenStatus.module.css'
@@ -50,7 +50,7 @@ export function SidebarScreenStatus({ wide, showScreen, stopScreen, useSidebarSc
   const running = useSidebarScreen(view => view.running)
   if (running === undefined || !wide) return null
   const operation = describeSidebarScreenOperation(running.operation, t)
-  const thought = running.thought ?? t('screen.status.thinking')
+  const thought = running.thought !== undefined && running.thought.trim() !== '' ? running.thought : undefined
   return (
     <section
       className={css.container}
@@ -71,24 +71,23 @@ export function SidebarScreenStatus({ wide, showScreen, stopScreen, useSidebarSc
           </span>
           <span className={css.title}>{t(`screen.status.${running.phase}`)}</span>
         </button>
-        <Tooltip label={t('screen.status.stop')} side="top" portal>
-          <button
-            type="button"
-            className={css.stopButton}
-            aria-label={t('screen.status.stop')}
-            data-screen-status-stop
-            onClick={stopScreen}
-          >
-            <IconStopFillRegular size={12} />
-          </button>
-        </Tooltip>
+        <IconButton
+          icon={IconStopFillRegular}
+          label={t('screen.status.stop')}
+          size="xs"
+          side="top"
+          data-screen-status-stop
+          onClick={stopScreen}
+        />
       </div>
       <p className={css.line} title={operation} data-screen-status-line="operation">
         {t('screen.status.operation', { text: operation })}
       </p>
-      <p className={css.line} title={thought} data-screen-status-line="thought">
-        {t('screen.status.thought', { text: thought })}
-      </p>
+      {thought !== undefined && (
+        <p className={css.line} title={thought} data-screen-status-line="thought">
+          {t('screen.status.thought', { text: thought })}
+        </p>
+      )}
     </section>
   )
 }

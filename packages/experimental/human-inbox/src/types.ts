@@ -63,27 +63,7 @@ export type AgentOperation = 'create' | 'update' | 'archive' | 'restore'
 /** Lowercase SHA-256 hex digest bound onto a lifecycle update approval trigger. */
 const AMENDMENT_DIGEST_RE = /^[0-9a-f]{64}$/
 
-/**
- * Serialize a JSON-compatible value deterministically with sorted object keys and `undefined` object fields omitted.
- * @param value - JSON-compatible value (including `Date`, which serializes as its ISO string).
- * @returns canonical JSON text suitable for stable content hashing across processes and browsers.
- */
-export function canonicalizeJson(value: unknown): string {
-  if (value instanceof Date) return JSON.stringify(value.toISOString())
-  if (value === null || typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') {
-    return JSON.stringify(value)
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map(item => (item === undefined ? 'null' : canonicalizeJson(item))).join(',')}]`
-  }
-  if (typeof value === 'object') {
-    const entries = Object.entries(value)
-      .filter(([, entryValue]) => entryValue !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right))
-    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalizeJson(entryValue)}`).join(',')}}`
-  }
-  throw new TypeError(`Cannot canonicalize value of type ${typeof value}`)
-}
+export { canonicalizeJson } from '@moonweaveai/orsus-util-values'
 
 /**
  * Build the Inbox trigger of one direct agent management decision.
@@ -116,6 +96,21 @@ export function agentApprovalTrigger(
  */
 export function isGovernedApproval(item: { readonly kind: InboxItemKind; readonly section?: string | undefined }): boolean {
   return item.kind === 'approval' || item.section === MEMORY_CONFIRMATION_SECTION
+}
+
+/**
+ * Whether an approval item can only be decided for its one call: the call demanded its own decision, or the Host's
+ * risk policy rated it at the highest tier. No standing scope is accepted for such an item.
+ * @param item - the call and risk note of the item.
+ * @param item.toolCall - the call the item decides, when it has one.
+ * @param item.risk - risk note of the item, when it has one.
+ * @returns true when only `once` may approve it.
+ */
+export function needsOneTimeDecision(item: {
+  readonly toolCall?: { readonly freshApproval?: boolean | undefined } | undefined
+  readonly risk?: { readonly tier?: 0 | 1 | 2 | 3 | undefined } | undefined
+}): boolean {
+  return item.toolCall?.freshApproval === true || item.risk?.tier === 3
 }
 
 /** Every item state. */
@@ -151,13 +146,15 @@ export interface InboxDecisionRecord {
    * `InboxDecision.scope` in the design vocabulary.
    */
   readonly scope?: InboxDecisionScope | undefined
-  /** The deciding human. */
+  /** The deciding human; the person who granted the allowance when `storedAllowance` is true. */
   readonly by: MemberRef
+  /** True when a stored allowance gave the verdict, so no person decided this item itself. */
+  readonly storedAllowance?: boolean | undefined
   /** Epoch milliseconds. */
   readonly at: number
 }
 
-/** Sandbox mode names the risk note is derived from; mirrors the `dsh-sandbox` modes. */
+/** Sandbox mode names the risk note is derived from; mirrors the `orsus-sandbox` modes. */
 export const INBOX_RISK_MODES = ['read-only', 'workspace-write', 'danger-full-access'] as const
 
 /** One sandbox mode name. */
@@ -172,6 +169,8 @@ export const INBOX_RISK_LEVELS = ['low', 'medium', 'high'] as const
  */
 export interface InboxRisk {
   readonly level: (typeof INBOX_RISK_LEVELS)[number]
+  /** Tier the Host's risk policy gave the call; absent when no policy rated it. */
+  readonly tier?: 0 | 1 | 2 | 3 | undefined
   /** Sandbox mode of the call's Session when the approval was posted. */
   readonly sandboxMode: InboxRiskMode
   /** One English sentence for clients without their own wording. */
@@ -252,6 +251,8 @@ export interface InboxBasis {
 
 /** What the calling policy knows about a tool call beyond its approval request. */
 export interface ToolApprovalDetail {
+  /** What made the requesting policy ask, kept on the approval item. */
+  readonly askedBy?: ApprovalSource | undefined
   readonly sessionId: SessionId
   readonly callId: ToolCallId
   readonly toolName: string
@@ -261,6 +262,20 @@ export interface ToolApprovalDetail {
   readonly arguments: string
   /** When true, no standing allowance answers the approval and its decision stores none: the call needs a human decision of its own. */
   readonly freshApproval?: boolean
+}
+
+/** What made the requesting policy ask for a human decision, recorded when it asked. */
+export type ApprovalSource = {
+  /** Action class of the call. */
+  readonly actionClass: string
+  /** Effective autonomy level of that class for the call. */
+  readonly level: number
+  /** Permission mode of the agent. */
+  readonly mode: 'ask' | 'auto' | 'full'
+  /** Which part of the policy asked: the level, the ask mode, a sensitive class, an input safety check, or a named rule. */
+  readonly by: 'level' | 'mode' | 'sensitive-class' | 'sink' | 'rule'
+  /** Policy rule identifier when a rule decided the call. */
+  readonly rule?: string | undefined
 }
 
 /**
@@ -333,7 +348,10 @@ export interface InboxToolCall {
   readonly toolName: string
   /** Absent when the requesting policy did not describe the call. */
   readonly pluginId?: string | undefined
-  /** Complete JSON text of the call's arguments; absent when the requesting policy did not describe the call. */
+  /**
+   * JSON text of the call's arguments; absent when the requesting policy did not describe the call. A draft without
+   * `freshApproval` may hold only the beginning of a long text.
+   */
   readonly arguments?: string | undefined
   /** True when the call needed a decision of its own: its approval stores no allowance or charter grant, even when decided late. */
   readonly freshApproval?: boolean | undefined
@@ -363,6 +381,73 @@ export interface ToolApprovalClaim {
   decision(): ToolApprovalDecision | undefined
   /** Drop the description. */
   release(): void
+}
+
+/** What a host notice reports, one value per sentence a reader renders. */
+export const INBOX_ACTIVITY_VERBS = [
+  'taskCreated', 'taskCompleted', 'taskBlocked', 'taskReview', 'taskUpdated',
+  'projectCreated', 'projectAtRisk', 'projectCompleted', 'projectUpdated', 'milestoneCreated', 'milestoneUpdated',
+  'eventAdded', 'eventUpdated', 'scheduleCreated', 'scheduleUpdated',
+  'goalCreated', 'goalUpdated', 'keyResultUpdated', 'goalCheckIn', 'agentChange',
+  'waveGate', 'waveReview', 'waveRequest',
+  'accessRequested', 'accessApproved', 'accessDeclined',
+] as const
+
+/** Verb of an {@link InboxActivity}. */
+export type InboxActivityVerb = typeof INBOX_ACTIVITY_VERBS[number]
+
+/**
+ * Structured content of a host notice, so each reader renders it in their own language. `title` and `body` of the
+ * item stay the English text of the same facts.
+ */
+export type InboxActivity = {
+  readonly verb: InboxActivityVerb
+  /** Display name of who acted, when the notice was written. */
+  readonly actor: string
+  /** Title of the changed record; empty for a Session without one. */
+  readonly title: string
+  /** Stored values of the changed record, unlocalized. */
+  readonly meta?: {
+    readonly status?: string | undefined
+    readonly priority?: string | undefined
+    readonly health?: string | undefined
+    readonly summary?: string | undefined
+  } | undefined
+  /** Results a planned wave's request waited for. */
+  readonly slices?: readonly {
+    readonly who: string
+    /** Result text; empty when a failed or stopped step left none. */
+    readonly summary: string
+    readonly state?: 'failed' | 'stopped' | undefined
+  }[] | undefined
+}
+
+/** Text as a dictionary key and parameters, so each reader renders it in their own language. */
+export type InboxText = {
+  readonly key: string
+  readonly params?: Readonly<Record<string, string | number | boolean>> | undefined
+}
+
+/**
+ * What an agent asks a person to allow. `title` and `body` of the item keep the same keys and values as plain text.
+ */
+export type InboxRequest = {
+  /** Registered name of the workspace action that runs after an approval. */
+  readonly action: string
+  /** The request itself. */
+  readonly text: InboxText
+  /** What the action takes with it. */
+  readonly consequence?: InboxText | undefined
+}
+
+/**
+ * Title and body of an item as keys with values, so that a page can show them in the reader's language. The item's
+ * `title` and `body` say the same in English for readers without the keys.
+ */
+export type InboxWording = {
+  readonly title: InboxText
+  /** Absent when the body is content that is the same in every language. */
+  readonly body?: InboxText | undefined
 }
 
 /** One stored inbox item. */
@@ -417,6 +502,14 @@ export interface HumanInboxItem {
   readonly continuation?: InboxContinuation | undefined
   /** Computer-action crop and "what goes out" metadata of a CUA `approval` item, shared with the floating review bar. */
   readonly computerAct?: ComputerActApprovalPayload | undefined
+  /** What made the requesting policy ask; present on approvals a policy described. */
+  readonly askedBy?: ApprovalSource | undefined
+  /** Present on a host notice about a changed record. */
+  readonly activity?: InboxActivity | undefined
+  /** Present on an `approval` item of a workspace action an agent asked for. */
+  readonly request?: InboxRequest | undefined
+  /** Present when Orsus itself wrote the title. */
+  readonly wording?: InboxWording | undefined
 }
 
 /**
@@ -485,6 +578,14 @@ export interface NewInboxItem {
   readonly mirrored?: boolean | undefined
   /** Computer-action crop and "what goes out" metadata of a CUA `approval` item. */
   readonly computerAct?: ComputerActApprovalPayload | undefined
+  /** What made the requesting policy ask; present on approvals a policy described. */
+  readonly askedBy?: ApprovalSource | undefined
+  /** Present on a host notice about a changed record. */
+  readonly activity?: InboxActivity | undefined
+  /** Present on an `approval` item of a workspace action an agent asked for. */
+  readonly request?: InboxRequest | undefined
+  /** Present when Orsus itself wrote the title. */
+  readonly wording?: InboxWording | undefined
 }
 
 /**
@@ -516,6 +617,8 @@ export interface InboxAuditEntry {
   readonly restoredCompletion?: number | undefined
   /** Reach of the approval this entry records. */
   readonly scope?: InboxDecisionScope | undefined
+  /** True when a stored allowance approved the item; `actor` is then the person who granted it. */
+  readonly storedAllowance?: boolean | undefined
 }
 
 /** Fields of a system alert; the inbox assigns the item id from `source` and `incidentId`. */
@@ -567,8 +670,9 @@ export interface InboxChange {
   /**
    * `rerouted` means recipients were added to an open decision; its state did not change. `read` means a read flag
    * changed. `answered` is a question answered by a human. `acted` is a retry or re-authentication started from an alert.
+   * `deferred` means a recipient moved the item to Later or snoozed it; `restored` means that recipient brought it back.
    */
-  readonly type: 'posted' | 'decided' | 'expired' | 'reopened' | 'rerouted' | 'read' | 'answered' | 'acted'
+  readonly type: 'posted' | 'decided' | 'expired' | 'reopened' | 'rerouted' | 'read' | 'answered' | 'acted' | 'deferred' | 'restored'
   /** The item after the change. */
   readonly item: HumanInboxItem
   /** The recipients a `rerouted` change added. */
@@ -583,6 +687,12 @@ export type InboxRecipientRouter = (item: HumanInboxItem) => readonly PrincipalI
 
 /** Tells whether a principal may decide one `approval` item. */
 export type InboxApproverPolicy = (item: HumanInboxItem, principal: PrincipalId) => boolean
+
+/**
+ * Names the one person whose approval the service that posted an item accepts, such as the member who authorized an
+ * automation. Returns undefined for an item of another service.
+ */
+export type InboxApprovalOwner = (item: HumanInboxItem) => PrincipalId | undefined
 
 /** Receives each committed inbox change. */
 export type InboxChangeListener = (change: InboxChange) => void
@@ -756,6 +866,14 @@ export interface HumanInboxService {
    * @returns disposer that removes the policy.
    */
   registerApproverPolicy(policy: InboxApproverPolicy): () => void
+
+  /**
+   * Add a source that names the one person who may approve an item. That person decides the item like an approver.
+   * Everybody else, approvers included, may only reject it and is refused with `InboxDecisionForbidden` otherwise.
+   * @param owner - returns the person, or undefined when the item is not its own.
+   * @returns disposer that removes the source.
+   */
+  registerApprovalOwner(owner: InboxApprovalOwner): () => void
 
   /**
    * Move an open item into or out of one human recipient's Later queue.

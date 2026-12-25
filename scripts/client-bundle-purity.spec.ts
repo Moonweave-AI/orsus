@@ -82,7 +82,7 @@ function fixtureModuleSystem(rev: string, scripts: ReadonlyMap<string, string>, 
 
 describe('client bundle build faces', () => {
   it('names both configs and the loader registration after the package directory manifest', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-client-manifest-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-client-manifest-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@moonweaveai/orsus-client-fixture' }))
     const configs = clientBundle(root, ['lib/types/index.js'])({ env: { ORSUS_BUILD_FACE: 'client' } })
@@ -99,7 +99,7 @@ describe('client bundle build faces', () => {
   })
 
   it('rejects a package directory without a named manifest', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-client-manifest-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-client-manifest-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     expect(() => clientBundle(root, ['lib/types/index.js']))
       .toThrow(/cannot read .*package\.json; pass the package directory/)
@@ -154,7 +154,7 @@ function dynamicImportFixture(prefix: string): string {
 
 describe('client bundle dynamic imports', () => {
   it.each(['browser', 'dual-browser', 'node'] as const)('keeps %s readers valid through failed and successful rebuilds', async (face) => {
-    const root = dynamicImportFixture('dsh-client-publication-')
+    const root = dynamicImportFixture('orsus-client-publication-')
     const node = face === 'node'
     const dualClient = face !== 'browser'
     const preserved = ['lib/index.js', 'lib/index.js.map', 'lib/types/client/index.js',
@@ -207,12 +207,12 @@ describe('client bundle dynamic imports', () => {
     expect(mapSources(`${prefix}.js`)).toContain(join(root, 'lib/types/client/index.js'))
     expect(mapSources(newChunk)).toContain(join(root, 'lib/types/client/terminal.js'))
     expect(mapSources(oldChunk)).toContain(join(root, 'lib/types/client/terminal.js'))
-    expect(readdirSync(join(root, 'lib')).some(file => file.startsWith('.dsh-client-stage-'))).toBe(false)
+    expect(readdirSync(join(root, 'lib')).some(file => file.startsWith('.orsus-client-stage-'))).toBe(false)
     for (const file of preserved) expect(existsSync(join(root, file))).toBe(true)
   })
 
   it('publishes both watched Client faces beside their maps without removing a prior lazy chunk', async () => {
-    const root = dynamicImportFixture('dsh-client-watch-publication-')
+    const root = dynamicImportFixture('orsus-client-watch-publication-')
     const source = join(root, 'src/client')
     mkdirSync(source, { recursive: true })
     writeFileSync(join(source, 'index.ts'), 'export const load = () => import("./terminal.ts")\n')
@@ -235,7 +235,7 @@ describe('client bundle dynamic imports', () => {
       writeFileSync(join(source, 'terminal.ts'), 'export const marker = "watched rebuild"\n')
       await vi.waitFor(() => {
         for (const [index, file] of entries.entries()) expect(readFileSync(join(lib, file), 'utf8')).not.toBe(previous[index])
-        expect(readdirSync(lib).some(file => file.startsWith('.dsh-client-stage-'))).toBe(false)
+        expect(readdirSync(lib).some(file => file.startsWith('.orsus-client-stage-'))).toBe(false)
       }, { timeout: 5_000 })
       for (const old of oldChunks) expect(readFileSync(join(lib, old), 'utf8')).toContain('"terminal"')
       for (const file of entries) expect(existsSync(join(lib, `${file}.map`))).toBe(true)
@@ -245,7 +245,7 @@ describe('client bundle dynamic imports', () => {
   }, 15_000)
 
   it('resolves browser conditions for CommonJS factory output and keeps lazy YAML free of Node imports', async () => {
-    const root = dynamicImportFixture('dsh-client-browser-conditions-')
+    const root = dynamicImportFixture('orsus-client-browser-conditions-')
     const dependency = join(root, 'node_modules/browser-conditional')
     mkdirSync(dependency, { recursive: true })
     writeFileSync(join(dependency, 'package.json'), JSON.stringify({ name: 'browser-conditional', type: 'module',
@@ -271,7 +271,7 @@ describe('client bundle dynamic imports', () => {
   })
 
   it('keeps optimized self imports and lazy CommonJS namespace conversion loadable', async () => {
-    const root = dynamicImportFixture('dsh-client-interop-chunk-')
+    const root = dynamicImportFixture('orsus-client-interop-chunk-')
     const sources = join(root, 'lib/types/client')
     writeFileSync(join(sources, 'shared.js'), 'export const marker = "shared";\n')
     writeFileSync(join(sources, 'legacy.cjs'), 'module.exports = { marker: "legacy" };\n')
@@ -311,7 +311,7 @@ describe('client bundle dynamic imports', () => {
   })
 
   it.each([false, true])('loads compiled shared chunks with circular grouping %s, lazy identity, reload, and missing-chunk retry', async (cyclic) => {
-    const root = dynamicImportFixture('dsh-client-shared-chunk-')
+    const root = dynamicImportFixture('orsus-client-shared-chunk-')
     const sources = join(root, 'lib/types/client')
     writeFileSync(join(sources, 'shared.js'),
       'import { read } from "./reader.js"; export const state = { count: 0 }; export const increment = () => ++state.count; export const readThrough = () => read();\n')
@@ -381,7 +381,7 @@ describe('client bundle dynamic imports', () => {
   })
 
   it('loads colliding dependency basenames through declared asynchronous chunks', async () => {
-    const root = dynamicImportFixture('dsh-client-colliding-chunks-')
+    const root = dynamicImportFixture('orsus-client-colliding-chunks-')
     const sources = join(root, 'lib/types/client')
     for (const name of ['diagram', 'parser', 'sanitizer']) {
       mkdirSync(join(sources, name))
@@ -408,7 +408,7 @@ describe('client bundle dynamic imports', () => {
   })
 
   it('keeps a dual Client browser chunk disjoint from its Node output', async () => {
-    const root = dynamicImportFixture('dsh-dual-client-chunk-')
+    const root = dynamicImportFixture('orsus-dual-client-chunk-')
     const configs = clientBundle(root, ['lib/types/index.js'], { dualClient: true })(
       { env: { ORSUS_BUILD_FACE: 'client' } },
     )
@@ -430,7 +430,7 @@ describe('client bundle dynamic imports', () => {
   })
 
   it('compiles import() to the module loader asynchronous operation', async () => {
-    const root = dynamicImportFixture('dsh-client-dynamic-import-')
+    const root = dynamicImportFixture('orsus-client-dynamic-import-')
     const config = clientConfigs()[0]
     if (config === undefined) throw new Error('client config missing')
 
@@ -457,7 +457,7 @@ function clientSourceMapPath(packagePath: string): string {
 function purityResolveId(dir = REQUESTING_PACKAGE_DIR): ResolveId {
   const configs = clientConfigs(dir)
   const plugins = (configs[0] as { plugins: { name: string; resolveId?: unknown }[] }).plugins
-  const gate = plugins.find(p => p.name === 'dsh-client-bundle-purity')
+  const gate = plugins.find(p => p.name === 'orsus-client-bundle-purity')
   if (gate?.resolveId === undefined) throw new Error('purity plugin missing from client config')
   return gate.resolveId as ResolveId
 }
@@ -465,7 +465,7 @@ function purityResolveId(dir = REQUESTING_PACKAGE_DIR): ResolveId {
 function cssModulePlugin(): CssModulePlugin {
   const configs = clientConfigs()
   const plugins = (configs[0] as { plugins: CssModulePlugin[] }).plugins
-  const plugin = plugins.find(candidate => candidate.name === 'dsh-css-modules-inline')
+  const plugin = plugins.find(candidate => candidate.name === 'orsus-css-modules-inline')
   if (plugin?.resolveId === undefined || plugin.load === undefined) {
     throw new Error('CSS Modules plugin missing from client config')
   }
@@ -475,7 +475,7 @@ function cssModulePlugin(): CssModulePlugin {
 function sourceMapPlugin(): SourceMapPlugin {
   const configs = clientConfigs()
   const plugins = (configs[0] as { plugins: SourceMapPlugin[] }).plugins
-  const plugin = plugins.find(candidate => candidate.name === 'dsh-tsc-sourcemap')
+  const plugin = plugins.find(candidate => candidate.name === 'orsus-tsc-sourcemap')
   if (plugin?.load === undefined) throw new Error('tsc sourcemap plugin missing from client config')
   return plugin
 }
@@ -513,6 +513,8 @@ describe('client bundle purity gate', () => {
     expect(() => resolveId('@moonweaveai/orsus-plugin-manager/registry/internal')).toThrow(/purity/)
     expect(resolveId('@moonweaveai/orsus-experimental-automations/types')).toBeNull()
     expect(() => resolveId('@moonweaveai/orsus-experimental-automations')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-experimental-environment-ssh/types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-experimental-environment-ssh')).toThrow(/purity/)
   })
 
   it('inlines the browser-safe space validator without admitting its ledger service', () => {
@@ -579,7 +581,7 @@ describe('client bundle experimental input isolation', () => {
   const experimentalDir = packageDir('experimental/client-ui-agent-team')
 
   function fixture() {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-client-inputs-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-client-inputs-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     const owner = join(root, 'client')
     const entry = join(owner, 'lib/types/client/index.js')
@@ -619,7 +621,7 @@ describe('client bundle experimental input isolation', () => {
 
   function checkCompilerModule(module: string, imports?: string[]): void {
     const plugins = config('dynamic').plugins as InputIsolationPlugin[]
-    const plugin = plugins.find(plugin => plugin.name === 'dsh-client-input-isolation')
+    const plugin = plugins.find(plugin => plugin.name === 'orsus-client-input-isolation')
     if (plugin === undefined) throw new Error('client input isolation plugin missing')
     plugin.generateBundle.call({
       getModuleInfo: () => imports === undefined ? null : { importedIds: imports, dynamicallyImportedIds: [] },
@@ -669,7 +671,7 @@ describe('client bundle experimental input isolation', () => {
     const plugins = guarded.plugins as Array<{ name: string }>
     const unguarded: UserConfig = {
       ...guarded,
-      plugins: plugins.filter(plugin => plugin.name !== 'dsh-client-input-isolation'),
+      plugins: plugins.filter(plugin => plugin.name !== 'orsus-client-input-isolation'),
       outputOptions: { sourcemapExcludeSources: false },
     }
 
@@ -770,7 +772,7 @@ describe('client bundle module requests', () => {
 
   it('rejects a malformed declaration instead of reading past it', () => {
     expect(() => requestedExternals('@moonweaveai/orsus-client-fixture', { external: 'react' }))
-      .toThrow(/dsh\.client\.external must be a string array/)
+      .toThrow(/orsus\.client\.external must be a string array/)
   })
 })
 
@@ -782,7 +784,7 @@ describe('client bundle debug artifacts', () => {
   })
 
   it('chains emitted tsc maps when the production Client build consumes lib/types', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-client-sourcemap-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-client-sourcemap-'))
     try {
       const entry = join(root, 'lib', 'types', 'client', 'index.js')
       const source = join(root, 'src', 'client', 'index.ts')
@@ -811,7 +813,7 @@ describe('client bundle debug artifacts', () => {
 
     const source = transform('../src/client/GoalBar.tsx', clientSourceMapPath('client/ui-goal'))
     expect(source).toBe('../../../packages/client/ui-goal/src/client/GoalBar.tsx')
-    const resolved = new URL(source, 'https://dsh.test/plugins/@moonweaveai/orsus-client-ui-goal/client.js.map')
+    const resolved = new URL(source, 'https://orsus.test/plugins/@moonweaveai/orsus-client-ui-goal/client.js.map')
     expect(resolved.pathname).toBe('/packages/client/ui-goal/src/client/GoalBar.tsx')
   })
 
@@ -836,7 +838,7 @@ describe('client bundle debug artifacts', () => {
     const sourceMapPath = clientSourceMapPath('client/connection')
     const workspaceSource = transform('../src/rpc.ts', sourceMapPath)
     expect(workspaceSource).toBe('../../../packages/client/connection/src/rpc.ts')
-    const resolved = new URL(workspaceSource, 'https://dsh.test/plugins/@moonweaveai/orsus-client-connection/client.js.map')
+    const resolved = new URL(workspaceSource, 'https://orsus.test/plugins/@moonweaveai/orsus-client-connection/client.js.map')
     expect(resolved.pathname).toBe('/packages/client/connection/src/rpc.ts')
 
     const dependencySource = '../../../../node_modules/.pnpm/zod@4.4.3/node_modules/zod/index.js'

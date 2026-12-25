@@ -2,7 +2,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, type Browser, type Page, type Locator } from 'playwright'
 import { afterEach, beforeEach, describe, expect, it, onTestFailed, vi } from 'vitest'
 import { createMessage, createUserMessage } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-api-terminal-controller'
@@ -14,12 +14,19 @@ import { openSettings, connectFreshWorkspace, saveFailureShot } from './support.
 const expected = fileURLToPath(new URL('./expected/sidebar-terminal/running.expected.md', import.meta.url))
 const shots = fileURLToPath(new URL('../../../.artifacts/screenshots/sidebar-terminal/', import.meta.url))
 
+/** Open a New tab page through the strip's add menu. */
+async function openNewTab(page: Page, add: Locator): Promise<void> {
+  await add.click()
+  await page.locator('[data-sidebar-right-add="guide"]').click()
+}
+
 async function openTerminal(page: Page, waitForShell = true): Promise<void> {
-  const expand = page.locator('[data-sidebar-right-expand]')
-  if (await expand.isVisible()) await expand.click()
+  const expand = page.locator('[data-sidebar-right-toggle][aria-expanded="false"]')
   const entry = page.locator('[data-sidebar-right-guide-entry="terminal"]')
-  if (!await entry.isVisible()) await page.locator('[data-dockkit-add-tab]').click()
-  await entry.getByRole('button', { name: /^New terminal/u }).click()
+  // An empty panel opens on the guide, where Terminal is one of several tools.
+  if (await expand.isVisible()) await expand.click()
+  else if (!await entry.isVisible()) await openNewTab(page, page.locator('[data-dockkit-add-tab]'))
+  await entry.getByRole('button', { name: /^Terminal/u }).click()
   if (waitForShell) await expect.poll(async () => await page.locator('.xterm-rows:visible').innerText()).toContain('bash-')
 }
 
@@ -49,15 +56,18 @@ async function controlTransport(page: Page) {
 
 async function selectTerminalTheme(page: Page, name: string): Promise<void> {
   await openSettings(page, 'en')
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const settings = page.getByRole('region', { name: 'Settings', exact: true })
+  await settings.getByRole('navigation').getByRole('button', { name: 'Appearance', exact: true }).click()
   const [response] = await Promise.all([
-    page.waitForResponse(candidate => new URL(candidate.url()).pathname === '/api/settings/mutate' && candidate.request().method() === 'POST'),
-    dialog.getByRole('button', { name, exact: true }).click(),
+    page.waitForResponse(candidate => new URL(candidate.url()).pathname === '/api/memberPreferences/update' && candidate.request().method() === 'POST'),
+    settings.getByRole('tablist', { name: 'Color mode', exact: true }).getByRole('tab', { name, exact: true }).click(),
   ])
   expect(response.ok()).toBe(true)
   await page.keyboard.press('Escape')
-  await dialog.waitFor({ state: 'hidden' })
+  await settings.waitFor({ state: 'hidden' })
 }
+
+const guideCase = 'chooses a shell from the guide menu, opens it directly, and remembers it after reload'
 
 describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
   let scaffold: WebScaffold
@@ -75,8 +85,11 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     return identity
   }
 
-  beforeEach(async () => {
-    scaffold = await launchWebScaffold({ extraOverlayPath: fileURLToPath(new URL('./fixtures/sidebar-terminal.patch.yml', import.meta.url)) })
+  beforeEach(async ({ task }) => {
+    const overlays = [fileURLToPath(new URL('./fixtures/sidebar-terminal.patch.yml', import.meta.url))]
+    // With one tool the panel opens it at once; a second tool keeps it on the guide, whose shell menu this case drives.
+    if (task.name === guideCase) overlays.push(fileURLToPath(new URL('./sidebar-browser.overlay.yml', import.meta.url)))
+    scaffold = await launchWebScaffold({ extraOverlayPath: overlays })
     browser = await chromium.launch()
     const context = await browser.newContext({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', timezoneId: 'Asia/Shanghai' })
     // These snapshots use the Linux Web shortcut defaults.
@@ -105,6 +118,8 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     await scaffold.ctx.sessions.flush(agent.session)
     await page.getByText('Ready for terminal input.').waitFor()
+    // The first message gives the Session its own address; a window opened at the earlier one starts a new Session.
+    await expect.poll(() => page.url(), { timeout: 15_000 }).toContain('/session/open/')
     await mkdir(shots, { recursive: true })
   }, 180_000)
 
@@ -114,7 +129,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     }
   })
 
-  it('preserves program palettes and keeps ANSI text and cursors readable across DSH themes', async () => {
+  it('preserves program palettes and keeps ANSI text and cursors readable across Orsus themes', async () => {
     onTestFailed(() => saveFailureShot(page, 'terminal-colors'))
     await page.emulateMedia({ colorScheme: 'light' })
     await openTerminal(page)
@@ -130,13 +145,13 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     }
     const lightText = await colorOf('BRIGHT_WHITE')
     // Compare the rendered glyph with its real surface; the raw ANSI palette remains untouched.
-    expect(contrastRatio(lightText.foreground, 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(lightText.foreground, 'rgb(240, 241, 242)')).toBeGreaterThanOrEqual(4.5)
     await command(page, "printf '\\033]4;1;#009900;255;#990099\\007\\033[31mANSI_CUSTOM\\033[38;5;255mEXTENDED_CUSTOM\\033[0m\\n'")
     const customLight = { ansi: await colorOf('ANSI_CUSTOM'), extended: await colorOf('EXTENDED_CUSTOM') }
     await selectTerminalTheme(page, 'Dark')
-    await expect.poll(() => screen.evaluate(element => getComputedStyle(element).color)).toBe('rgb(249, 250, 251)')
+    await expect.poll(() => screen.evaluate(element => getComputedStyle(element).color)).toBe('rgb(185, 185, 189)')
     await selectTerminalTheme(page, 'Light')
-    await expect.poll(() => screen.evaluate(element => getComputedStyle(element).color)).toBe('rgb(15, 17, 21)')
+    await expect.poll(() => screen.evaluate(element => getComputedStyle(element).color)).toBe('rgb(71, 72, 77)')
     expect({ ansi: await colorOf('ANSI_CUSTOM'), extended: await colorOf('EXTENDED_CUSTOM') }).toEqual(customLight)
     await command(page, "printf '\\033]104;1;255\\007'")
     await expect.poll(async () => (await colorOf('ANSI_CUSTOM')).foreground).not.toBe(customLight.ansi.foreground)
@@ -151,12 +166,12 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await expect.poll(defaults).toEqual(applicationDefaults)
     await selectTerminalTheme(page, 'Dark')
     await expect.poll(() => terminal.evaluate(root => getComputedStyle(root.querySelector('.xterm')!.parentElement!).backgroundColor))
-      .toBe('rgb(21, 21, 23)')
+      .toBe('rgb(14, 14, 17)')
     expect(await defaults()).toEqual(applicationDefaults)
     await command(page, "printf '\\033]110\\007\\033]111\\007\\033]112\\007'")
-    await expect.poll(defaults).toEqual({ foreground: 'rgb(249, 250, 251)', background: 'rgb(21, 21, 23)' })
+    await expect.poll(defaults).toEqual({ foreground: 'rgb(185, 185, 189)', background: 'rgb(14, 14, 17)' })
     await selectTerminalTheme(page, 'Light')
-    await expect.poll(defaults).toEqual({ foreground: 'rgb(15, 17, 21)', background: 'rgb(255, 255, 255)' })
+    await expect.poll(defaults).toEqual({ foreground: 'rgb(71, 72, 77)', background: 'rgb(240, 241, 242)' })
 
     const cursorColors = () => screen.locator('.xterm-cursor').evaluate((cursor) => {
       const style = getComputedStyle(cursor)
@@ -177,7 +192,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await terminal.screenshot({ path: `${shots}/ron-light.png`, animations: 'disabled' })
     await selectTerminalTheme(page, 'Dark')
     await page.locator('.xterm-helper-textarea:visible').click()
-    await expect.poll(async () => (await cursorColors()).background).toBe('rgb(249, 250, 251)')
+    await expect.poll(async () => (await cursorColors()).background).toBe('rgb(185, 185, 189)')
     await paintCursor('38;2;0;0;0;48;2;255;255;255')
     await expect.poll(async () => (await cursorColors()).background).toBe('rgb(0, 0, 0)')
     const whiteInDark = await cursorColors()
@@ -185,7 +200,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await expect.poll(async () => (await cursorColors()).background).toBe('rgb(0, 0, 0)')
     for (const shape of [4, 6]) {
       await paintCursor('38;5;51;48;5;16', shape)
-      await expect.poll(async () => shape === 4 ? (await cursorColors()).border : (await cursorColors()).shadow).toContain('rgb(249, 250, 251)')
+      await expect.poll(async () => shape === 4 ? (await cursorColors()).border : (await cursorColors()).shadow).toContain('rgb(185, 185, 189)')
     }
     await paintCursor('38;2;0;0;0;48;2;255;255;255', 1)
     await page.addStyleTag({ content: '.xterm-cursor { animation-delay: -0.1s !important; animation-play-state: paused !important; }' })
@@ -304,9 +319,9 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     const pid = Number((await screen.innerText()).match(/ORSUS_PID:(\d+)/u)?.[1])
     const firstProcess = processIdentity(0)
     expect(alive(firstProcess)).toBe(true)
-    await command(page, 'dsh_terminal_completion_probe(){ printf "completed_from_shell\\n"; }')
+    await command(page, 'orsus_terminal_completion_probe(){ printf "completed_from_shell\\n"; }')
     await page.keyboard.press('Control+l')
-    await page.keyboard.insertText('dsh_terminal_completion_pro')
+    await page.keyboard.insertText('orsus_terminal_completion_pro')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect.poll(async () => await screen.innerText()).toContain('completed_from_shell')
@@ -326,16 +341,16 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await page.locator('[data-dockkit-tab]').filter({ hasText: 'Development' }).click()
     await expect.poll(async () => await screen.innerText()).toContain('PERSIST:xterm-256color')
     expect(alive(secondProcess)).toBe(true)
-    await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
+    await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
     expect(alive(firstProcess)).toBe(true)
-    await page.locator('[data-sidebar-right-expand]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
     const terminals = () => scaffold.ctx.terminalController.list(scaffold.ctx.agents.list()[0]!.id)
     const dockedCols = terminals()[0]!.cols
-    await page.getByRole('button', { name: 'Fullscreen', exact: true }).click()
+    await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
     await expect.poll(() => terminals()[0]!.cols).toBeGreaterThan(dockedCols)
     await command(page, "printf 'SIZE:'; stty size")
     await expect.poll(async () => await screen.innerText()).toContain(`SIZE:${terminals()[0]!.rows} ${terminals()[0]!.cols}`)
-    await page.screenshot({ path: `${shots}/fullscreen.png`, fullPage: true })
+    await page.screenshot({ path: `${shots}/expanded.png`, fullPage: true })
     const tabIds = await page.locator('[data-dockkit-tab]').evaluateAll(tabs => tabs.map(tab => tab.getAttribute('data-dockkit-tab')))
     expect(listRequests).toHaveLength(0)
     await page.reload({ waitUntil: 'load' })
@@ -346,14 +361,14 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     expect(alive(secondProcess)).toBe(true)
     expect(await page.locator('[data-dockkit-tab]').evaluateAll(tabs => tabs.map(tab => tab.getAttribute('data-dockkit-tab')))).toEqual(tabIds)
     await expect.poll(async () => await screen.innerText()).toContain('PERSIST:xterm-256color')
-    await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Restore sidebar', exact: true }).waitFor()
     expect(listRequests).toHaveLength(1)
-    await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
+    await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
     await page.reload({ waitUntil: 'load' })
-    await page.locator('[data-sidebar-right-expand]').waitFor()
+    await page.locator('[data-sidebar-right-toggle][aria-expanded="false"]').waitFor()
     expect(await page.locator('[data-sidebar-terminal]:visible').count()).toBe(0)
     expect(terminals()).toHaveLength(2)
-    await page.locator('[data-sidebar-right-expand]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
     await expect.poll(async () => await screen.innerText()).toContain('PERSIST:xterm-256color')
     const secondTab = page.locator('[data-dockkit-tab]').filter({ hasText: 'bash' })
     await secondTab.click()
@@ -383,19 +398,19 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     expect(tripwire.pageErrors).toEqual([])
   })
 
-  it('chooses a shell from the guide menu, opens it directly, and remembers it after reload', async () => {
+  it(guideCase, async () => {
     onTestFailed(() => saveFailureShot(page, 'sidebar-terminal-shell-choice'))
-    await page.locator('[data-sidebar-right-expand]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
     const entry = page.locator('[data-sidebar-right-guide-entry="terminal"]')
     await page.locator('[data-sidebar-right-guide]').screenshot({ path: `${shots}/terminal-guide.png`, animations: 'disabled' })
     const selector = entry.getByRole('button', { name: 'Choose shell', exact: true })
-    const titleBox = (await entry.getByText('New terminal', { exact: true }).boundingBox())!
+    const titleBox = (await entry.getByText('Terminal', { exact: true }).boundingBox())!
     const triggerBox = (await selector.boundingBox())!
     expect(triggerBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width)
-    expect(triggerBox.x - titleBox.x - titleBox.width).toBeLessThan(8)
+    expect(triggerBox.x - titleBox.x - titleBox.width).toBe(8)
     await page.emulateMedia({ colorScheme: 'dark' })
     await selector.click()
-    await page.getByRole('menuitem', { name: 'bash', exact: true }).waitFor()
+    await page.getByRole('menuitemradio', { name: 'bash', exact: true }).waitFor()
     expect(handles).toHaveLength(0)
     await compareOrRefreshGolden(fileURLToPath(new URL('./expected/sidebar-terminal/guide.expected.md', import.meta.url)),
       await entry.ariaSnapshot(), webSnapshotMode())
@@ -405,8 +420,8 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await page.keyboard.press('Escape')
     expect(handles).toHaveLength(0)
     await selector.click()
-    await page.getByRole('menuitem', { name: 'sh', exact: true }).click()
-    expect(await page.evaluate(() => localStorage.getItem('dsh.terminal.shell'))).toBe('/bin/sh')
+    await page.getByRole('menuitemradio', { name: 'sh', exact: true }).click()
+    expect(await page.evaluate(() => localStorage.getItem('orsus.terminal.shell'))).toBe('/bin/sh')
     await page.locator('.xterm-helper-textarea:visible').waitFor()
     await command(page, "printf 'CHOSEN_SHELL:%s\\n' \"$0\"")
     const screen = page.locator('.xterm-rows:visible')
@@ -415,12 +430,12 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await page.reload({ waitUntil: 'load' })
     await page.locator('.xterm-helper-textarea:visible').waitFor()
     expect(alive(retained)).toBe(true)
-    await page.locator('[data-dockkit-add-tab]').click()
+    await openNewTab(page, page.locator('[data-dockkit-add-tab]'))
     await selector.click()
-    await page.getByRole('menuitem', { name: 'sh', exact: true }).waitFor()
-    expect(await page.getByRole('menuitem', { name: 'sh', exact: true }).locator('svg').count()).toBe(1)
+    await page.getByRole('menuitemradio', { name: 'sh', exact: true }).waitFor()
+    expect(await page.getByRole('menuitemradio', { name: 'sh', exact: true }).locator('svg').count()).toBe(1)
     await page.keyboard.press('Escape')
-    await entry.getByRole('button', { name: /^New terminal/u }).click()
+    await entry.getByRole('button', { name: /^Terminal/u }).click()
     await expect.poll(() => handles.length).toBe(2)
     expect(scaffold.ctx.terminalController.list(scaffold.ctx.agents.list()[0]!.id).map(info => info.shell.path)).toEqual(['/bin/sh', '/bin/sh'])
     expect(tripwire.pageErrors).toEqual([])
@@ -475,7 +490,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     expect(await second.locator('.xterm-rows:visible').innerText()).not.toContain('WINDOW_A')
     expect(await page.locator('.xterm-rows:visible').innerText()).not.toContain('WINDOW_B')
     const bindings = () => page.evaluate(() => Object.keys(localStorage)
-      .filter(key => key.startsWith('dsh.terminal.binding.v1.')).map(key => localStorage.getItem(key)))
+      .filter(key => key.startsWith('orsus.terminal.binding.v1.')).map(key => localStorage.getItem(key)))
     const saved = await bindings()
     expect(saved).toHaveLength(2)
     const selected = second.locator('[data-dockkit-tab][aria-selected="true"]')
@@ -503,11 +518,11 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     const sessionId = scaffold.ctx.agents.list()[0]!.id
     // Shell activity is exercised with real PTYs in the provider tests; this scenario isolates window ownership.
     vi.spyOn(handles[0]!, 'inspectActivity').mockResolvedValue({ state: 'idle', revision: 1 })
-    await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
+    await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
     const second = await page.context().newPage()
     const transport = await controlTransport(second)
     await second.goto(page.url(), { waitUntil: 'load' })
-    await second.locator('[data-sidebar-right-expand]').waitFor()
+    await second.locator('[data-sidebar-right-toggle][aria-expanded="false"]').waitFor()
     await expect.poll(() => retains.mock.calls.filter(call => !call[2].aborted).length).toBe(2)
     await page.close()
     page = second
@@ -533,7 +548,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     const terminal = page.locator('[data-sidebar-terminal]')
     try {
       await page.reload({ waitUntil: 'load' })
-      await page.locator('[data-sidebar-right-expand]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       // The title starts discovery before the lazy body mounts; keep that request pending through mounting.
       await terminal.getByRole('status').getByText('Reading terminal environment…', { exact: true }).waitFor()
     } finally {
@@ -675,7 +690,8 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await page.reload({ waitUntil: 'load' })
     await expect.poll(() => page.locator('.xterm-rows:visible').innerText()).toContain('RECONNECT_READY')
     await transport.disconnect()
-    const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true })
+    // The terminal list offers a second Reconnect; this is the one over the terminal itself.
+    const reconnect = page.locator('[data-sidebar-terminal]').getByRole('button', { name: 'Reconnect', exact: true })
     await reconnect.waitFor()
     expect(await page.getByRole('alert').count()).toBe(0)
     expect(alive(original)).toBe(true)

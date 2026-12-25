@@ -1,4 +1,8 @@
-- text: Waiting for approval
-- group "Approval details": "Allow this operation with workspace-write permissions: Create the file requested by the user"
-- button "Reject"
-- button "Allow once"
+- alertdialog "Tool run_code requests approval":
+  - text: Agent
+  - heading "Tool run_code requests approval" [level=3]
+  - text: High risk
+  - button "Details"
+  - paragraph: "Allow this operation with workspace-write permissions: Create the file requested by the user"
+  - button "Reject"
+  - button "Allow once"

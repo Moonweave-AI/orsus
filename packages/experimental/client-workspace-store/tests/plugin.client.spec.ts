@@ -4,9 +4,10 @@ import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import { connected } from './dropped-connection.client.ts'
 import { FakeRemote, label } from './fake-remote.client.ts'
 
-const contribution = { namespace: 'workspace' }
+const contribution = vi.hoisted(() => ({ namespace: 'workspace' }))
 vi.mock('@moonweaveai/orsus-experimental-workspace-domain/remote', () => ({ default: contribution }))
 
 const { apply, inject } = await import('../src/client/index.ts')
@@ -94,6 +95,97 @@ describe('workspace store plugin', () => {
     accessWithIdentity.set({ signal: undefined })
     await vi.waitFor(() => { expect(store.all('label')).toHaveLength(0) })
     await fiber.dispose()
+  })
+
+  it('keeps loaded entities through a lost connection, refuses writes, and reloads for the same member only', async () => {
+    const link = await connected({ label: [label('a', 1)] })
+    await link.store.load('label')
+
+    link.drop()
+    await vi.waitFor(() => { expect(link.store.getSnapshot().link).toBe('reconnecting') })
+    expect(link.store.all('label')).toHaveLength(1)
+    const refused = await link.store.act('createLabel', {})
+    expect(refused.ok).toBe(false)
+    expect(link.fake.acts).toHaveLength(0)
+
+    link.fake.lists.set('label', [label('a', 1), label('b', 1)])
+    link.restore()
+    await vi.waitFor(() => { expect(link.store.all('label')).toHaveLength(2) })
+    expect(link.store.getSnapshot().link).toBe('live')
+
+    link.drop()
+    link.fake.lists.set('person', [{ id: 'other', rev: 1, self: true } as never])
+    link.fake.lists.set('label', [])
+    link.restore()
+    await vi.waitFor(() => { expect(link.store.all('label')).toHaveLength(0) })
+    await link.dispose()
+  })
+
+  it.each([
+    ['another Space is chosen', { signal: undefined, spaceId: 'space-2' }],
+    ['the Host binds no owner any more', { signal: undefined, spaceId: 'space-1', unbound: true }],
+  ])('clears the held entities when %s during a lost connection', async (_case, state) => {
+    const link = await connected({ label: [label('a', 1)] })
+    await link.store.load('label')
+    link.drop()
+    await vi.waitFor(() => { expect(link.store.getSnapshot().link).toBe('reconnecting') })
+    // A new connection withdraws the presentation before the Host has answered who is signed in.
+    link.access.set({ signal: undefined, spaceId: 'space-1' })
+    await Promise.resolve()
+    expect(link.store.all('label')).toHaveLength(1)
+    link.access.set(state)
+    await vi.waitFor(() => { expect(link.store.all('label')).toHaveLength(0) })
+    expect(link.store.getSnapshot().link).toBe('idle')
+    await link.dispose()
+  })
+
+  it('reads the access kinds again when an edit request is decided or a role changes, and only those already requested', async () => {
+    const { fake, access } = boot()
+    const viewer = (grantedSessions: string[]) => ({ id: EntityId('gus'), rev: 1, self: true, spaceRole: 'guest', grantedSessions })
+    const files = (writable: string[]) => ({ id: EntityId('gus'), rev: 1, role: 'viewer', writable })
+    fake.lists.set('person', [viewer([])])
+    fake.lists.set('file_access', [files([])])
+    const lease = new AbortController()
+    access.set({ signal: lease.signal })
+    const fiber = ctx!.plugin({ inject, apply })
+    await fiber.await()
+    const store = (ctx as Context & { workspaceStore: {
+      load(kind: 'file_access' | 'file'): Promise<void>
+      all(kind: 'person' | 'file_access' | 'file'): unknown[]
+    } }).workspaceStore
+    await vi.waitFor(() => { expect(store.all('person')).toHaveLength(1) })
+
+    fake.lists.set('person', [viewer(['s1'])])
+    fake.queries.length = 0
+    fake.spaceChanged('page')
+    expect(fake.queries).toEqual([])
+    fake.spaceChanged('access-decided')
+    await vi.waitFor(() => { expect(store.all('person')).toEqual([viewer(['s1'])]) })
+    // A kind nobody asked for is not read.
+    expect(fake.queries.map(query => query.kind)).toEqual(['person'])
+
+    await store.load('file_access')
+    fake.lists.set('file_access', [files(['f1'])])
+    fake.spaceChanged('access-decided')
+    await vi.waitFor(() => { expect(store.all('file_access')).toEqual([files(['f1'])]) })
+
+    fake.lists.set('person', [viewer([])])
+    fake.spaceChanged('access-decided')
+    await vi.waitFor(() => { expect(store.all('person')).toEqual([viewer([])]) })
+
+    // A role change keeps a file's revision, and whether its writer may be stopped follows the role.
+    const written = { id: EntityId('f1'), rev: 1, writing: 'scout' }
+    fake.lists.set('file', [written])
+    await store.load('file')
+    fake.lists.set('file', [{ ...written, stoppable: true }])
+    fake.spaceChanged('member-role')
+    await vi.waitFor(() => { expect(store.all('file')).toEqual([{ ...written, stoppable: true }]) })
+
+    await fiber.dispose()
+    fake.queries.length = 0
+    fake.spaceChanged('access-decided')
+    expect(fake.queries).toEqual([])
+    lease.abort()
   })
 
   it('preloads person entities on sign-in so persisted agent avatars sync globally across all pages', async () => {

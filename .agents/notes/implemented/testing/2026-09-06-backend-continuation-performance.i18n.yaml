@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-09-06-backend-continuation-performance.md
 /agent-note-performance-baselines-for-tool-heavy-backend-continuation:
-  en: 542fea07db8861a3
-  zh: 3a9d381c2366f5ec
+  en: 8f13b313375f1b82
+  zh: 00e1d055e1d89941
 /agent-note-performance-baselines-for-tool-heavy-backend-continuation/problem:
-  en: c6a89dac7dea293a
-  zh: b10610932d55996c
+  en: 28eab31a27259bfc
+  zh: 6967b88d4a81c95f
 /agent-note-performance-baselines-for-tool-heavy-backend-continuation/decision:
-  en: a6dca710f2f43b03
-  zh: 49b507d106c5ec81
+  en: 619414a5fe8853cc
+  zh: 416c44421050ae2b
 /agent-note-performance-baselines-for-tool-heavy-backend-continuation/calibration-evidence:
   en: b1bdf65b8b017b68
   zh: 7e8ed6c18bc6aad1

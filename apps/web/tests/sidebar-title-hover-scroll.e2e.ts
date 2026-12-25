@@ -14,7 +14,7 @@ import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole, type WebScaffold } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot, sidebarRows } from './support.ts'
 
 const SEED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
 /** Wider than the sidebar cell, under the 80-byte title limit, with a far-edge suffix the marquee must reach. */
@@ -46,7 +46,7 @@ describe('web e2e: hovering a clipped session title marquees it to its far edge'
 
   it('crawls the clipped title under the pointer and restores its start after', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-title-hover-scroll'))
-    const row = page.getByRole('treeitem').filter({ has: page.getByText(TITLE, { exact: true }) })
+    const row = sidebarRows(page).filter({ has: page.getByText(TITLE, { exact: true }) })
     await row.waitFor({ timeout: 20_000 })
     const title = row.getByText(TITLE, { exact: true })
 

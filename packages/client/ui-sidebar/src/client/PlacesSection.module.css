@@ -22,9 +22,8 @@
   background: transparent;
   color: var(--dsw-text-3);
   font: inherit;
-  font-size: var(--dsw-font-size-12, 12px);
+  font-size: var(--dsw-font-size-12);
   font-weight: var(--dsw-font-weight-medium);
-  letter-spacing: 0.02em;
   text-align: left;
   cursor: pointer;
 }
@@ -38,33 +37,13 @@
   transform: rotate(90deg);
 }
 
-.action,
-.remove {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: var(--dsw-radius-6);
-  background: transparent;
-  color: var(--dsw-text-3);
-  cursor: pointer;
-}
-
-.action:hover,
-.remove:hover {
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-1);
-}
-
 .rows {
   display: flex;
   flex-direction: column;
 }
 
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   border-radius: var(--dsw-radius-6);
@@ -80,14 +59,15 @@
   gap: 6px;
   flex: 1;
   min-width: 0;
-  min-height: 28px;
+  min-height: var(--dsw-control-h-sm);
   padding: 0 var(--dsw-space-2);
   border: 0;
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   color: var(--dsw-text-2);
   font: inherit;
   font-size: var(--dsw-font-size-13);
-  font-weight: var(--dsw-font-weight-regular, 400);
+  font-weight: var(--dsw-font-weight-regular);
   text-align: left;
   cursor: pointer;
 }
@@ -107,11 +87,30 @@
   white-space: nowrap;
 }
 
+/* The remove button lies over the row end, so it takes no width until it shows. */
 .remove {
+  position: absolute;
+  inset-inline-end: var(--dsw-space-1);
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-specific-sidebar-fill);
   opacity: 0;
 }
 
 .row:hover .remove,
-.remove:focus-visible {
+.remove:focus-within {
   opacity: 1;
+}
+
+.row:has(.remove):is(:hover, :focus-within) .go {
+  padding-inline-end: calc(var(--dsw-control-h-xs) + var(--dsw-space-2));
+}
+
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+
+  .row:has(.remove) .go {
+    padding-inline-end: calc(var(--dsw-control-h-xs) + var(--dsw-space-2));
+  }
 }

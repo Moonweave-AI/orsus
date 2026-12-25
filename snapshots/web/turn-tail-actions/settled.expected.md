@@ -1,30 +1,32 @@
-- banner:
-  - navigation "Session hierarchy": Begin your reply with the
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Begin your reply with the
+  - text: Stopped Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Begin your reply with the plain sentence "Reading the workspace now." as text, and in that same message call the bash tool with the command "echo alpha". After the tool result, reply with the single word DONE and stop. {{clock}}
-- button "Copy"
-- status: Stopped
-- button "Stopped" [disabled] [expanded]
-- button "Analysis completed"
-- paragraph: Reading the workspace now.
-- button "Ran commands"
-- paragraph: partial
-- text: Stopped
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "7.9K tok · Cache hit 0%": 7.9K tokCache hit 0%
-- button "6% of context used": 6%
+  - text: Begin your reply with the plain sentence "Reading the workspace now." as text, and in that same message call the bash tool with the command "echo alpha". After the tool result, reply with the single word DONE and stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Think The user wants me to begin with \"Reading the workspace now.\" and call bash with \"echo alpha\" in the same message. Then after the tool result, reply with the single word DONE and stop."
+  - paragraph: Reading the workspace now.
+  - button "Used 1 tool {{duration}}"
+  - paragraph: partial
+  - status:
+    - strong: You stopped the agent at {{duration}}
+    - button "Resume"
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "7.9K tok · Cache hit 0%": 7.9K tokCache hit 0%
+  - button "6% of context used": 6%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

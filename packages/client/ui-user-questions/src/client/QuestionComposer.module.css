@@ -18,18 +18,12 @@
      hidden): cap the card against the viewport and scroll the option list
      so header and footer actions stay reachable on long batches. */
   max-height: min(60vh, 520px);
-  padding: 0 0 10px;
-  border: 1px solid var(--dsw-alias-accent-fill);
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: var(--dsw-radius-xl);
-  background: var(--dsw-specific-input-major);
-  color: var(--dsw-alias-label-primary);
+  padding: 0 0 12px;
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-16);
+  background: var(--dsw-bg-raised);
+  color: var(--dsw-text-1);
   overflow: hidden;
-  /* Elevated surface in dark, same as the menus: the body inside scrolls
-     once the card hits the cap above, so the thumb takes the l2 pair. Declared
-     on the card because the elevation belongs to the surface, and the custom
-     properties inherit down to `.body` (see ui-theme styles/scrollbar.css
-     for the rebinding contract). */
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
@@ -61,14 +55,9 @@
   flex-shrink: 0;
 }
 
-.waitButton {
-  white-space: nowrap;
-}
-
 .waitStatus {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 24px;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
   white-space: nowrap;
 }
 
@@ -79,18 +68,16 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-  padding: 16px 16px 0;
+  padding: 16px 20px 0;
 }
 
 .tile {
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-accent-soft);
-  color: var(--dsw-alias-accent-text);
+  width: 20px;
+  height: 20px;
+  color: var(--dsw-text-3);
 }
 
 .headingBlock {
@@ -99,23 +86,18 @@
 }
 
 .eyebrow {
-  /* Eyebrow-to-title gap widened from the figma 2px (user-tuned). */
-  color: var(--dsw-alias-accent-text);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 500;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption-strong);
 }
 
 .title {
   margin: 0;
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 500;
+  font: var(--dsw-type-heading);
   overflow-wrap: anywhere;
 }
 
 .detail {
-  margin: 0 2px 8px;
+  margin: 0 20px 8px;
 }
 
 .footerActions {
@@ -134,37 +116,11 @@
 
 .progress {
   padding: 0 4px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 24px;
-  font-weight: 500;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-label);
   white-space: nowrap;
   /* Narrow the plain spaces around the slash without touching glyph tracking. */
   word-spacing: -2px;
-}
-
-.iconButton {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  corner-shape: round;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-}
-
-.iconButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.iconButton:disabled {
-  color: var(--dsw-alias-label-dimmed);
-  cursor: default;
 }
 
 .body {
@@ -179,17 +135,16 @@
 .options {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   margin: 8px 0 0;
-  padding: 4px 12px;
+  padding: 4px 8px;
 }
 
 .option {
   display: flex;
   /* flex-start, not center: with a wrapped description the indicator must
      stay on the FIRST line (centering drifts it down the taller copy block).
-     The 8px padding makes a single-line row 40px exactly, so nothing reads
-     as top-heavy; .number/.checkbox re-center against the first line box. */
+     .number/.checkbox re-center against the first line box. */
   align-items: flex-start;
   gap: 8px;
   width: 100%;
@@ -199,27 +154,35 @@
      intrinsic height, and centered content then paints outside the row box —
      over the title and the next row. Overflow belongs to .options. */
   flex-shrink: 0;
-  padding: 8px 12px 8px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--dsw-radius-md);
+  padding: 12px;
+  border: 0;
+  border-radius: var(--dsw-radius-8);
   background: transparent;
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease;
 }
 
-.option:hover:not(:disabled),
-.optionSelected {
-  background: var(--dsw-alias-interactive-bg-hover);
+.option:hover:not(:disabled) {
+  background: var(--dsw-state-hover);
 }
 
-.optionSelected {
-  border-color: var(--dsw-alias-border-l2);
+.optionSelected,
+.option.optionSelected:hover:not(:disabled) {
+  background: var(--dsw-state-selected);
 }
 
 .option:disabled {
   cursor: default;
+}
+
+/* Trailing mark of the chosen single-select option. */
+.chosen {
+  display: inline-flex;
+  flex: none;
+  margin-top: 4px;
+  color: var(--dsw-text-1);
 }
 
 /* Leading indicator (20×20): single-select shows the option
@@ -234,12 +197,12 @@
   /* (24px first-line box − 20px indicator) / 2: centers the indicator against
      the first text line under the row's flex-start alignment. */
   margin-top: 2px;
-  border-radius: var(--dsw-radius-xs);
-  background: var(--dsw-alias-bg-overlay);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  border-radius: var(--dsw-radius-4);
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
   font-weight: 500;
-  line-height: 18px;
+  line-height: var(--dsw-leading-12);
 }
 
 /* Multi-select box (figma 1055:41594, user-tuned down to 14×14): a radius-4
@@ -260,8 +223,8 @@
   grid-area: 1 / 1;
   width: 14px;
   height: 14px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-xs);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-4);
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
@@ -269,15 +232,14 @@
   grid-area: 1 / 1;
 }
 
-/* Checked: label-primary fill with a primary-foreground check — the pair
-   inverts with the theme (dark fill in light mode, light fill in dark mode). */
+/* Checked: accent fill with its paired check colour. */
 .checkboxChecked {
-  color: var(--dsw-alias-label-primary-foreground);
+  color: var(--dsw-accent-fg);
 }
 
 .checkboxChecked::before {
-  border-color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-accent);
+  background: var(--dsw-accent);
 }
 
 .optionCopy {
@@ -293,26 +255,17 @@
 }
 
 .optionLabel {
-  font-size: 14px;
-  line-height: 24px;
-  font-weight: 500;
+  font: var(--dsw-type-body-strong);
 }
 
 .badge {
-  padding: 0 4px;
-  border-radius: var(--dsw-radius-xs);
-  background: var(--dsw-specific-sidebar-nav-item-active-accent);
-  color: var(--dsw-alias-button-info-fill);
-  font-size: 11px;
-  line-height: 18px;
-  font-weight: 600;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption-strong);
 }
 
 .description {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
-  line-height: 24px;
-  font-weight: 400;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-body);
 }
 
 /* Read-only note standing in for a question the user skipped: it takes the
@@ -320,9 +273,9 @@
 .reviewNote {
   margin: 0;
   padding: 8px 12px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
-  line-height: 24px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
 }
 
 /* Custom answer row (figma 973:36427): an option-shaped row whose copy is an
@@ -340,22 +293,16 @@
   /* Same reason as .option: the custom row is scroll content, and shrinking
      it pushes the inline input past the footer. */
   flex-shrink: 0;
-  padding: 8px 12px 8px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-overlay);
-  transition: background-color 120ms ease, border-color 120ms ease;
+  padding: 12px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-sunken);
+  transition: background-color 120ms ease;
 }
 
 .customRow:hover,
 .customRow:focus-within:not(.customRowYielded),
 .customRowActive {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.customRow:focus-within:not(.customRowYielded),
-.customRowActive {
-  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-state-hover);
 }
 
 /* Auto-growing free-text answer (see AnswerField): mirror and textarea share
@@ -373,8 +320,8 @@
   min-width: 0;
   padding: var(--dsw-answer-field-padding);
   font: inherit;
-  font-size: 14px;
-  line-height: 24px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -391,7 +338,7 @@
    track, not from this box-sizing. */
 .fieldMirror {
   box-sizing: content-box;
-  max-height: 144px;
+  max-height: calc(6 * var(--dsw-leading-14));
   overflow: hidden;
   visibility: hidden;
 }
@@ -404,12 +351,12 @@
   border: none;
   outline: none;
   background: transparent;
-  color: var(--dsw-alias-label-primary);
-  caret-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-text-1);
+  caret-color: var(--dsw-focus-ring-color);
 }
 
 .fieldInput::placeholder {
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 /* Inline variant: the custom row's copy column, borrowing the row's chrome. */
@@ -418,21 +365,21 @@
 }
 
 /* Optionless question: the free-form answer is the whole body, so it carries
-   its own frame. The 12px side margins add to the .options 12px padding so both
-   edges align with the title's 24px inset; two lines are reserved before the
+   its own frame. The 12px side margins add to the .options 8px padding so both
+   edges align with the title's 20px inset; two lines are reserved before the
    answer starts growing. */
 .customBlock {
   min-height: 64px;
   flex-shrink: 0;
   margin: 0 12px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-module-platform);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-sunken);
   --dsw-answer-field-padding: 8px 12px;
 }
 
 .customBlock:focus-within {
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-border-strong);
 }
 
 .footer {
@@ -442,25 +389,25 @@
   gap: 12px;
   flex-shrink: 0;
   margin-top: 12px;
-  padding: 0 10px 0 18px;
+  padding: 0 12px 0 20px;
 }
 
 .feedback {
   flex: 1;
   min-height: 16px;
-  color: var(--dsw-alias-state-error-primary);
-  font-size: 11px;
-  line-height: 16px;
+  color: var(--dsw-danger-fg);
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   text-align: right;
 }
 
 @media (max-width: 720px) {
   .card {
-    border-radius: var(--dsw-radius-xl);
+    border-radius: var(--dsw-radius-16);
   }
 
   .header {
-    padding: 10px 12px 0 18px;
+    padding: 12px 16px 0;
     flex-wrap: wrap;
   }
 
@@ -469,22 +416,12 @@
   }
 
   .options {
-    padding: 4px 8px;
-  }
-
-  .title {
-    font-size: 15px;
-    line-height: 21px;
-  }
-
-  .option,
-  .customRow {
-    padding: 8px 6px;
+    padding: 4px;
   }
 
   .footer {
     align-items: flex-end;
-    padding: 0 10px;
+    padding: 0 12px 0 16px;
   }
 
   .footerActions {

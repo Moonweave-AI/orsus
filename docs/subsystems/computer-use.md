@@ -313,6 +313,14 @@ Service Definition mounted at `ctx.screenSession`. Owns full-screen session reso
 
 ```ts cordis-catalog
 /**
+ * Replace a person's standing choices for full-screen sessions; absent fields keep their value.
+ * Switching sessions off stops the open ones.
+ * @param choices - fields to replace.
+ * @returns after every session stopped by the change has settled.
+ */
+configure(choices: Partial<ScreenSessionChoices>): Promise<void>
+
+/**
  * Register a {@link ScreenDisplayProvider} until the returned disposer runs.
  * @param provider - display provider to make active for `resolve()` and display actions.
  * @returns idempotent disposer withdrawing this exact registration.

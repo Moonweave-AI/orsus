@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/control-sizes-and-shortcut-names/guide.md
+/:
+  en: a8317cf2dfeb52b9
+  zh: 708a834af67246eb
+/declared-sizes-include-padding-and-control-names-include-hints-and-values:
+  en: e92fd244d0ca5487
+  zh: 1f9716284370428b
+/declared-sizes-include-padding-and-control-names-include-hints-and-values/change:
+  en: fe648ab11c1b3ab1
+  zh: 2b8f743eebc431d6
+/declared-sizes-include-padding-and-control-names-include-hints-and-values/migration:
+  en: 0196404a213e7f36
+  zh: e4fd793162ba18a2

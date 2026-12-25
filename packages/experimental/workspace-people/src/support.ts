@@ -11,7 +11,7 @@ import { OrgError, type MemberRef } from '@moonweaveai/orsus-experimental-org'
 import { ResidentId, normalizeAutonomyMode, type AutonomyMode } from '@moonweaveai/orsus-experimental-resident'
 import { DocsStateError, SpaceStateError } from '@moonweaveai/orsus-space'
 import {
-  EntityId, WorkspaceActionForbidden, WorkspaceActionInvalid,
+  EntityId, WorkspaceActionForbidden, WorkspaceActionInvalid, resolveEntityRefAmong,
   type EntityFilter, type EntityPage, type EntityPatch, type EntityRef, type EntityRefResolution, type EntitySummary,
   type I18nParam, type KindAdapter, type KindDescriptor, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
@@ -171,11 +171,23 @@ export async function translate<T>(work: () => Promise<T>): Promise<T> {
     if (error instanceof SpaceStateError || error instanceof DocsStateError) throw invalid(`error.space.${error.code}`, { detail: error.message })
     if (error instanceof MemberPreferencesError) throw invalid(`error.preferences.${error.code}`, { detail: error.message })
     if (error instanceof OrgError) throw invalid(`error.org.${error.code}`, { detail: error.message })
-    if (typeof error === 'object' && error !== null && 'isDSHRemoteError' in error && 'code' in error && typeof error.code === 'string') {
+    if (typeof error === 'object' && error !== null && 'isOrsusRemoteError' in error && 'code' in error && typeof error.code === 'string') {
       throw invalid(`error.${error.code}`, { detail: error instanceof Error ? error.message : error.code })
     }
     throw error
   }
+}
+
+/**
+ * Whether a person is the owner or an admin of the Space they act in. An agent is never one.
+ * @param ctx - Host services.
+ * @param actor - viewer or actor.
+ * @returns true for a member with the `owner` or `admin` role.
+ */
+export function managesSpace(ctx: PeopleContext, actor: WorkspaceActor): boolean {
+  if (actor.kind === 'agent') return false
+  const role = ctx.spaceRegistry.listMembers(actor.spaceId).find(row => row.principalId === actor.id)?.role
+  return role === 'owner' || role === 'admin'
 }
 
 /**
@@ -186,9 +198,7 @@ export async function translate<T>(work: () => Promise<T>): Promise<T> {
  * @throws WorkspaceActionInvalid `people.manager-only` for any other member.
  */
 export function requireManager(ctx: PeopleContext, actor: WorkspaceActor): void {
-  if (actor.kind === 'agent') return
-  const role = ctx.spaceRegistry.listMembers(actor.spaceId).find(row => row.principalId === actor.id)?.role
-  if (role !== 'owner' && role !== 'admin') throw invalid('people.manager-only')
+  if (actor.kind !== 'agent' && !managesSpace(ctx, actor)) throw invalid('people.manager-only')
 }
 
 /**
@@ -324,7 +334,7 @@ export function humanTitle(candidate: unknown, entityId: string, fallback: strin
 }
 
 /**
- * Resolve a reference query against visible entities by exact id, `orsus://` (or legacy `orsus://`) URI, extra keys, or title match.
+ * Resolve a reference query against visible entities by exact id, `orsus://` (or legacy `dsh://`) URI, extra keys, or title match.
  * @param kind - entity kind name.
  * @param entities - visible entities of that kind.
  * @param summarize - summary projector for matching entities.
@@ -343,54 +353,7 @@ export function resolveFromEntities(
     readonly extraKeys?: (entity: WorkspaceEntity) => readonly string[]
   },
 ): EntityRefResolution {
-  const trimmed = query.trim()
-  if (trimmed === '') return { status: 'none' }
-  const kinds = [kind, ...(options?.altKinds ?? [])]
-  const prefixes = kinds.flatMap(k => [`orsus://${k}/`, `cantilune://${k}/`, `dsh://${k}/`])
-  let normalized = trimmed
-  for (const prefix of prefixes) {
-    if (trimmed.startsWith(prefix)) {
-      const rawId = trimmed.slice(prefix.length)
-      try {
-        normalized = decodeURIComponent(rawId)
-      } catch (_err: unknown) {
-        // Keep raw suffix when URI percent-encoding is malformed.
-        normalized = rawId
-      }
-      break
-    }
-  }
-  if (options?.stripAt === true && normalized.startsWith('@')) {
-    normalized = normalized.slice(1).trim()
-  }
-  const byId = entities.find(entity =>
-    String(entity.id) === normalized
-    || String(entity.id) === trimmed
-    || (options?.extraKeys?.(entity).some(key => key === normalized || key === trimmed) ?? false))
-  if (byId !== undefined) {
-    return { status: 'exact', id: byId.id, summary: summarize(byId) }
-  }
-  const lower = normalized.toLowerCase()
-  const projected = entities.map(entity => ({ entity, summary: summarize(entity) }))
-  const exact = projected.filter(item =>
-    item.summary.title.toLowerCase() === lower
-    || (options?.extraKeys?.(item.entity).some(key => key.toLowerCase() === lower) ?? false))
-  if (exact.length === 1 && exact[0] !== undefined) {
-    return { status: 'exact', id: exact[0].entity.id, summary: exact[0].summary }
-  }
-  if (exact.length > 1) {
-    return { status: 'ambiguous', candidates: exact.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
-  }
-  const partial = projected.filter(item =>
-    item.summary.title.toLowerCase().includes(lower)
-    || (options?.extraKeys?.(item.entity).some(key => key.toLowerCase().includes(lower)) ?? false))
-  if (partial.length === 1 && partial[0] !== undefined) {
-    return { status: 'exact', id: partial[0].entity.id, summary: partial[0].summary }
-  }
-  if (partial.length > 1) {
-    return { status: 'ambiguous', candidates: partial.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
-  }
-  return { status: 'none' }
+  return resolveEntityRefAmong(kind, entities, summarize, query, { ...options, partialExtraKeys: true })
 }
 
 /**
@@ -470,4 +433,61 @@ export function harnessIdField(
       return { ok: true, value: normalized }
     },
   }
+}
+
+const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/orsus-experimental-resident-profile-controller'
+const DEFAULT_RESIDENT_PRESET_ID = 'resident'
+
+/**
+ * Preset id new Residents get, read from the mounted resident profile controller's configuration.
+ * @param ctx - Host services.
+ * @returns the configured preset id, or the built-in one when the loader or the setting is absent.
+ */
+export function configuredResidentPresetId(ctx: PeopleContext): string {
+  const rawLoader: unknown = ctx.get('loader' as string)
+  if (typeof rawLoader !== 'object' || rawLoader === null || !('entries' in rawLoader)) return DEFAULT_RESIDENT_PRESET_ID
+  const entriesFn = rawLoader.entries
+  if (typeof entriesFn !== 'function') return DEFAULT_RESIDENT_PRESET_ID
+  const entries = Reflect.apply(entriesFn, rawLoader, []) as Iterable<{
+    readonly disabled?: unknown
+    readonly options?: { readonly name?: unknown; readonly config?: unknown }
+  }>
+  for (const entry of entries) {
+    if (entry.disabled === true || entry.options?.name !== RESIDENT_PROFILE_CONTROLLER_MODULE) continue
+    const config: unknown = entry.options.config
+    if (typeof config !== 'object' || config === null || !('agentDefaults' in config)) continue
+    const defaults: unknown = config.agentDefaults
+    if (typeof defaults !== 'object' || defaults === null || !('presetId' in defaults)) continue
+    if (typeof defaults.presetId === 'string' && defaults.presetId.trim() !== '') {
+      return defaults.presetId.trim()
+    }
+  }
+  return DEFAULT_RESIDENT_PRESET_ID
+}
+
+/**
+ * The person whose approval an actor's charter change is recorded under.
+ * @param env - Host services.
+ * @param actor - acting member or agent.
+ * @returns the acting member; for an agent the Space owner, else an admin, else undefined.
+ */
+export function approverPrincipalFor(env: PeopleEnv, actor: WorkspaceActor): string | undefined {
+  if (actor.kind === 'human') return actor.id
+  const members = env.ctx.spaceRegistry.listMembers(actor.spaceId).filter(member => member.status === 'active')
+  const owner = members.find(member => member.role === 'owner')
+  if (owner !== undefined) return owner.principalId
+  return members.find(member => member.role === 'admin')?.principalId
+}
+
+/**
+ * Store a person's profile row, removing it once it holds nothing besides its Space.
+ * @param profiles - Space-scoped profile table of the open transaction.
+ * @param id - person id.
+ * @param row - the row after the change.
+ */
+export function storeProfileRow<R extends { readonly spaceId: string }>(
+  profiles: { delete(id: string): unknown; put(id: string, row: R): unknown }, id: string, row: R,
+): void {
+  if (Object.keys(row).every(key => key === 'spaceId')) profiles.delete(id)
+  else profiles.put(id, row)
 }

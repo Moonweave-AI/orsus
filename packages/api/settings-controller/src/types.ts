@@ -43,7 +43,19 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'plugin-config/rejected': { readonly id: string }
     /** Plugin configuration is edited from the owner session only. */
     'plugin-config/forbidden': Record<string, never>
+    /** A folder was not offered for trust, or the list of trusted folders could not be read or written. */
+    'skill-folders/rejected': Record<string, never>
+    /** Folders are trusted from the owner session only. */
+    'skill-folders/forbidden': Record<string, never>
   }
+}
+
+/** Which project folders may load their skills. */
+export interface SkillFoldersView {
+  /** Real paths a person trusted, with the names of the project skills found in each; none when the folder is gone. */
+  readonly trusted: readonly { readonly folder: string; readonly skills: readonly string[] }[]
+  /** Workspace project folders whose skills are not loaded, with the names found in them. */
+  readonly untrusted: readonly { readonly folder: string; readonly skills: readonly string[] }[]
 }
 
 /** Confirmation that the settings document was handed to the native editor. */
@@ -59,6 +71,7 @@ export interface McpConnectionView {
   readonly maxAttempts: number
   readonly lastError?: string
   readonly connectedAt?: number
+  readonly protocolVersion?: string
 }
 
 /** One configured MCP server as the Connectors page lists it. */
@@ -80,6 +93,7 @@ export type McpTestView =
     readonly ok: true
     readonly tools: readonly { readonly name: string; readonly description?: string | undefined }[]
     readonly protocolEra: string
+    readonly protocolVersion?: string | undefined
     readonly durationMs: number
   }
   | { readonly ok: false; readonly error: string; readonly durationMs: number }

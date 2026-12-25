@@ -20,20 +20,20 @@ export async function createInstalledUpdateBuilderConfig(manifest: string, versi
     throw new Error('installed update: signed ordinary-update qualification requires matching test deployment settings')
   }
   const application = await verifyInstalledUpdateApplication(run.root)
-  const dsh = join(run.root, version, 'dsh')
-  await verifyDesktopRuntime(dsh, version, { platform: 'win32', arch: 'x64' })
+  const orsus = join(run.root, version, 'orsus')
+  await verifyDesktopRuntime(orsus, version, { platform: 'win32', arch: 'x64' })
   const config = createElectronBuilderConfig({ ...environment, ORSUS_DESKTOP_APP_ID: run.appId,
-    ORSUS_DESKTOP_TARGET_PLATFORM: 'win32', ORSUS_DESKTOP_TARGET_ARCH: 'x64', ORSUS_DESKTOP_UNSIGNED: '0' }, 'win32', 'x64', dsh, version)
+    ORSUS_DESKTOP_TARGET_PLATFORM: 'win32', ORSUS_DESKTOP_TARGET_ARCH: 'x64', ORSUS_DESKTOP_UNSIGNED: '0' }, 'win32', 'x64', orsus, version)
   return { ...config,
     productName: run.productName,
     directories: { ...config.directories, output: join(run.root, version, 'installer') },
-    extraMetadata: { ...config.extraMetadata, name: `dsh-update-test-${run.id}`, version, main: 'qualification-bootstrap.mjs' },
+    extraMetadata: { ...config.extraMetadata, name: `orsus-update-test-${run.id}`, version, main: 'qualification-bootstrap.mjs' },
     files: [
       { from: application, to: '.', filter: ['lib/*.js', 'lib/*.cjs', 'renderer/**/*', 'qualification-bootstrap.mjs', 'installed-update-identity.mjs'] },
       'package.json',
       ...config.files.filter((file): file is string => typeof file === 'string' && file.startsWith('!')),
-      { from: dsh, to: 'dsh', filter: ['**/*'] },
-      { from: join(dsh, 'node_modules'), to: 'dsh/node_modules', filter: ['**/*'] },
+      { from: orsus, to: 'orsus', filter: ['**/*'] },
+      { from: join(orsus, 'node_modules'), to: 'orsus/node_modules', filter: ['**/*'] },
     ],
     publish: [{ provider: 'generic' as const, url: `${run.origin}/${run.feedKey.slice(0, -'nightly.yml'.length)}`, channel: 'nightly' }],
   }

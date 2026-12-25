@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-client-ui-settings-web-search",
-  "description": "Settings page of the SearXNG web-search provider on the dsh web client's Plugins page: its instance address",
+  "description": "Settings page of the SearXNG web-search provider on the orsus web client's Plugins page: its instance address",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"

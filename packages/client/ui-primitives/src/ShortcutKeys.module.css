@@ -6,7 +6,7 @@
   align-items: center;
   gap: 3px;
   color: var(--dsw-alias-label-tertiary);
-  font: var(--dsw-type-caption);
+  font: 500 var(--dsw-font-size-11)/1 var(--dsw-font-family);
   white-space: nowrap;
 }
 
@@ -19,8 +19,7 @@
   height: 18px;
   padding: 0 4px;
   border-radius: var(--dsw-radius-xs);
-  background: var(--dsw-bg-raised);
-  box-shadow: inset 0 0 0 1px var(--dsw-border-default), 0 1px 0 var(--dsw-border-default);
+  background: var(--dsw-state-hover);
   font: inherit;
   font-feature-settings: var(--dsw-font-features-num);
 }

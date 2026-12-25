@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-experimental-pack-science/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
+import { defineTool, jsonTextOutput, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { ScienceConnectorsService } from './types.ts'
 
 /** Registered tool name for NCBI Entrez search. */
@@ -26,17 +26,6 @@ export const SCIENCE_TOOL_NAMES = [
   SCIENCE_CLINICAL_TRIALS_SEARCH_TOOL,
 ] as const
 
-const JSON_OUTPUT = {
-  schema: {
-    type: 'object' as const,
-    additionalProperties: false,
-    properties: {
-      json: { type: 'string' as const, required: true as const },
-    },
-  },
-  render: (_args: Record<string, unknown>, value: { json: string }) => [{ type: 'text' as const, text: value.json }],
-}
-
 /**
  * Create the attested read-only scientific connector model tools backed by `ctx.scienceConnectors`.
  * @param service - mounted science connectors service.
@@ -51,7 +40,7 @@ export function createScienceTools(service: ScienceConnectorsService): readonly 
       term: { type: 'string', required: true, description: 'Entrez search term.' },
       limit: { type: 'integer', description: 'Maximum matching UIDs to return.' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.ncbiSearch({
@@ -70,7 +59,7 @@ export function createScienceTools(service: ScienceConnectorsService): readonly 
     parameters: {
       accession: { type: 'string', required: true, description: 'UniProtKB accession (for example P69905).' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.uniprotEntry({ accession: args.accession, signal: exec.signal })
@@ -84,7 +73,7 @@ export function createScienceTools(service: ScienceConnectorsService): readonly 
     parameters: {
       pdbId: { type: 'string', required: true, description: 'RCSB PDB identifier (for example 1CRN).' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.pdbEntry({ pdbId: args.pdbId, signal: exec.signal })
@@ -99,7 +88,7 @@ export function createScienceTools(service: ScienceConnectorsService): readonly 
       query: { type: 'string', required: true, description: 'Condition, intervention, or study search query.' },
       limit: { type: 'integer', description: 'Maximum studies to return.' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.clinicalTrialsSearch({

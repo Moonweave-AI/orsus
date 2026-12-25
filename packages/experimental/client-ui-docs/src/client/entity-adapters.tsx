@@ -6,7 +6,7 @@
 
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ExternalLink, FileText } from 'lucide-react'
-import {
+import { EmptyState, Button,
   EntityEmbedShell,
   EntityHoverFrame,
   EntityRichText,
@@ -25,7 +25,7 @@ import type {
   EntitySnapshot,
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { PeekOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
-import type { Source, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import { readDocumentPreview, type Source, type WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { extractDocAssetId } from './controller.ts'
 import { EmbeddedDocumentViewer } from './EmbeddedDocumentViewer.tsx'
@@ -356,29 +356,36 @@ function renderDocEmbed(props: EntityRenderProps, t: DocsT): ReactNode {
       badge={snapshot.badge}
       statusTone={isDeleted ? undefined : snapshot.statusTone}
       deleted={isDeleted}
-      actions={isDeleted ? undefined : (
-        <button
-          type="button"
-          className={css.entityOpenBtn}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
-          }}
-        >
-          {t('embed.openDoc')}
-        </button>
-      )}
-      onOpen={(event) => {
-        event.preventDefault()
-        open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
-      }}
+      {...embedOpening(open, isDeleted, t)}
     >
       {snapshot.excerpt !== undefined && snapshot.excerpt !== ''
         ? <p className={css.entityExcerpt}><EntityRichText text={snapshot.excerpt} interactive={false} /></p>
         : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
     </EntityEmbedShell>
   )
+}
+
+/** Follow the entity store and the people it names, for adapters whose snapshots show both. */
+function subscribeWithPeople(store: WorkspaceStore, peopleSource: Source<readonly Person[]>, listener: () => void): () => void {
+  const stopStore = store.subscribe(listener)
+  const stopPeople = peopleSource.subscribe(listener)
+  return () => { stopStore(); stopPeople() }
+}
+
+/** The Open button and row activation of an embedded page or database; a modifier key opens the main view. */
+function embedOpening(open: EntityRenderProps['open'], isDeleted: boolean, t: DocsT) {
+  const go = (event: { preventDefault(): void; metaKey: boolean; ctrlKey: boolean }): void => {
+    event.preventDefault()
+    open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
+  }
+  return {
+    actions: isDeleted ? undefined : (
+      <Button variant="secondary" size="xs" className={css.entityOpenBtn} onClick={(event) => { event.stopPropagation(); go(event) }}>
+        {t('embed.openDoc')}
+      </Button>
+    ),
+    onOpen: go,
+  }
 }
 
 function renderDbHover(props: EntityRenderProps, t: DocsT): ReactNode {
@@ -453,23 +460,7 @@ function renderDbEmbed(
       title={snapshot.title}
       badge={t('db.rowCount', { count: rows.length })}
       deleted={isDeleted}
-      actions={isDeleted ? undefined : (
-        <button
-          type="button"
-          className={css.entityOpenBtn}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
-          }}
-        >
-          {t('embed.openDoc')}
-        </button>
-      )}
-      onOpen={(event) => {
-        event.preventDefault()
-        open(event.metaKey || event.ctrlKey ? 'main' : 'peek')
-      }}
+      {...embedOpening(open, isDeleted, t)}
     >
       {shown.length === 0 ? (
         <span className={css.entityMuted}>{t('db.noRowsTitle')}</span>
@@ -559,11 +550,7 @@ export function registerDocsEntityAdapters({
       }))
       return result
     },
-    subscribe(listener) {
-      const stopStore = store.subscribe(listener)
-      const stopPeople = peopleSource.subscribe(listener)
-      return () => { stopStore(); stopPeople() }
-    },
+    subscribe: listener => subscribeWithPeople(store, peopleSource, listener),
     search(query, limit): readonly EntitySearchCandidate[] {
       const needle = query.trim().toLowerCase()
       const docs = listDocs(store)
@@ -646,11 +633,7 @@ export function registerDocsEntityAdapters({
       if (found === undefined) return undefined
       return buildDbRowSnapshot(found.dbDoc, found.row, peopleSource.getSnapshot(), id, t)
     },
-    subscribe(listener) {
-      const stopStore = store.subscribe(listener)
-      const stopPeople = peopleSource.subscribe(listener)
-      return () => { stopStore(); stopPeople() }
-    },
+    subscribe: listener => subscribeWithPeople(store, peopleSource, listener),
     search(query, limit): readonly EntitySearchCandidate[] {
       const needle = query.trim().toLowerCase()
       const out: EntitySearchCandidate[] = []
@@ -850,43 +833,6 @@ function PeekImageBlock({ store, payload, t }: {
   )
 }
 
-function parsePreviewValue(raw: JsonValue | undefined): DocumentAssetPreview | null {
-  const rec = asJsonRecord(raw)
-  if (rec === null || typeof rec['format'] !== 'string') return null
-  const valid = new Set(['docx', 'xlsx', 'pptx', 'csv', 'markdown', 'json', 'text', 'unsupported'])
-  if (!valid.has(rec['format'])) return null
-  const sheets = Array.isArray(rec['sheets'])
-    ? rec['sheets'].flatMap((entry) => {
-      const sheet = asJsonRecord(entry)
-      if (sheet === null || typeof sheet['name'] !== 'string' || !Array.isArray(sheet['rows'])) return []
-      const rows = sheet['rows']
-        .filter((row): row is JsonValue[] => Array.isArray(row))
-        .map(row => row.map((cell) => {
-          if (typeof cell === 'string') return cell
-          if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell)
-          if (cell === null) return ''
-          return JSON.stringify(cell)
-        }))
-      return [{ name: sheet['name'], rows }]
-    })
-    : undefined
-  const slides = Array.isArray(rec['slides'])
-    ? rec['slides'].flatMap((entry) => {
-      const slide = asJsonRecord(entry)
-      if (slide === null || typeof slide['index'] !== 'number' || !Array.isArray(slide['lines'])) return []
-      return [{ index: slide['index'], lines: slide['lines'].filter((line): line is string => typeof line === 'string') }]
-    })
-    : undefined
-  return {
-    format: rec['format'] as DocumentAssetPreview['format'],
-    ...(typeof rec['html'] === 'string' ? { html: rec['html'] } : {}),
-    ...(typeof rec['text'] === 'string' ? { text: rec['text'] } : {}),
-    ...(sheets !== undefined && sheets.length > 0 ? { sheets } : {}),
-    ...(slides !== undefined && slides.length > 0 ? { slides } : {}),
-    ...(rec['truncated'] === true ? { truncated: true } : {}),
-  }
-}
-
 function PeekFileBlock({ store, payload, t }: {
   readonly store: WorkspaceStore
   readonly payload: Record<string, JsonValue>
@@ -904,7 +850,7 @@ function PeekFileBlock({ store, payload, t }: {
       const assetId = extractDocAssetId(idOrUri)
       if (assetId === '') return null
       const outcome = await store.act('previewDocAsset', { id: assetId })
-      return outcome.ok ? parsePreviewValue(outcome.value) : null
+      return outcome.ok ? readDocumentPreview(outcome.value) ?? null : null
     },
   }), [store])
 
@@ -917,14 +863,13 @@ function PeekFileBlock({ store, payload, t }: {
       : undefined
   if (workspaceFileId !== undefined && workspaceFileId !== '') {
     return (
-      <button
-        type="button"
+      <Button variant="secondary" size="sm"
         className={css.entityPeekFileChip}
         onClick={() => { entitySurface?.open?.({ kind: 'file', id: workspaceFileId, label: name }, 'peek') }}
       >
         <FileText size={14} aria-hidden="true" />
         <span>{name}</span>
-      </button>
+      </Button>
     )
   }
 
@@ -1106,7 +1051,11 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
   }, [doc, store])
 
   if (doc === undefined) {
-    return <div className={css.entityPeekBody}><span className={css.entityMuted}>{t('reason.doc.not-found')}</span></div>
+    return (
+      <div className={css.entityPeekBody}>
+        <EmptyState compact illustration="missing" title={t('error.notFound.title')} body={t('error.notFound.desc')} />
+      </div>
+    )
   }
   const title = doc.title.trim() || t('title.untitled')
   const ownerPerson = resolvePerson(people, doc.owner ?? doc.by)
@@ -1130,17 +1079,16 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
       )}
       <div className={css.entityPeekHeader}>
         <h2 className={css.entityPeekTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          {doc.icon !== undefined && <span aria-hidden="true">{docIcon(doc, 22)}</span>}
+          {doc.icon !== undefined && <span aria-hidden="true">{docIcon(doc, 20)}</span>}
           <span>{title}</span>
         </h2>
-        <button
-          type="button"
+        <Button variant="secondary" size="sm"
           className={css.entityPeekOpenBtn}
           onClick={() => { openFullPage(doc.id) }}
         >
-          <ExternalLink size={13} aria-hidden="true" />
+          <ExternalLink size={14} aria-hidden="true" />
           <span>{t('peek.openInSpace')}</span>
-        </button>
+        </Button>
       </div>
       <div className={css.entityPeekMeta}>
         {statusLabel !== undefined && <span className={css.entityColPill}>{statusLabel}</span>}
@@ -1152,6 +1100,7 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
               kind={ownerPerson.kind}
               avatar={ownerPerson.avatar}
               size={18}
+              presence
             />
             <span>{ownerPerson.name}</span>
           </span>

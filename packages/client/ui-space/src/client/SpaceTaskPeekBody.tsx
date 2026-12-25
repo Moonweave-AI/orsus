@@ -1,6 +1,6 @@
 /** Side-peek body of one task: the shared task detail for the Space and viewer that opened it. */
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { SidePeekContext } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, SidePeekContext } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PeekOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceInjected } from './index.ts'
@@ -39,7 +39,11 @@ export function SpaceTaskPeekBody(props: SpaceTaskPeekBodyProps): ReactNode {
   }), [peek])
   if (screen.accessStale === true && screen.status !== 'error') return <div className={css.peekHost} aria-busy="true" />
   const record = spaceTask(screen, target)
-  if (record === undefined) return <p className={css.unavailable} role="status">{t('work.task.unavailable')}</p>
+  if (record === undefined) {
+    return <div role="status">
+      <EmptyState compact illustration="missing" title={t('work.task.unavailable')} body={t('work.task.unavailableBody')} />
+    </div>
+  }
   return <div className={css.peekHost} ref={root}>
     <SpaceTaskDetail key={id} {...props} screen={screen} snapshot={record.snapshot} taskId={target.taskId}
       initialTab={target.tab} onClose={closePeek}

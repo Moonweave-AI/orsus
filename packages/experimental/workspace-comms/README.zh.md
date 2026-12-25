@@ -36,6 +36,8 @@ kind: "package-reference"
 
 `historyWindow` 是 `query` 列出的单个会话的最近消息数。`inboxWindow` 是 `query` 为单个成员列出的收件箱条目数。
 
+在会话的第一个回合之前（分叉会话的第一个回合也算，子代理除外），本包把工作区文件保存为一个自动检查点；工具调用会等待保存完成。`startCheckpointTimeoutMs`（30000）、`startCheckpointMaxFiles`（100000）和 `startCheckpointMaxBytes`（1 GiB）限定一次保存；超过限制、不在 Git 工作目录中、没有文件夹或处于隔离环境时，检查点改为记录原因。超出最新 `startCheckpointKeep`（200）个或早于 `startCheckpointKeepDays`（30）天的自动检查点连同引用一起删除；成员保存的检查点和已回退的检查点会保留。
+
 ### 类型
 
 | 类型 | 后端 | 按查看者的字段 |
@@ -51,11 +53,13 @@ kind: "package-reference"
 
 ### 动作
 
-- 群组：`createGroup`、`createDM`、`inviteToGroup`、`leaveGroup`、`renameGroup`、`setGroupLead`、`deleteGroup`、`restoreGroup`。
-- 消息：`sendMessage`、`replyMessage`、`editMessage`、`deleteMessage`、`restoreMessage`、`toggleReaction`、`pinMessage`。
+- 群组：`createGroup`、`createDM`、`inviteToGroup`、`leaveGroup`、`renameGroup`、`setGroupLead`、`deleteGroup`、`restoreGroup`、`updateGroup`（名称、目标、谁来回复、交接上限；`{ id, name }` 仍按原别名的行为改名）。`forwardMessage` 发送引用原消息的副本：副本作者能读到原消息时随其编辑更新，读不到后保留转发时存下的文字；原消息删除期间副本显示为已删除，存下的文字也无法读取。`allowHandoffs` 让人继续一个到达上限的交接线程，智能体直接被拒绝而不进入审批；它没有撤销。撤销 `updateGroup` 只写回该次修改过的设置。关于已删除消息或查看者无权读取的消息的活动行不带摘录；恢复消息后摘录随之恢复。在记录所发消息的 id 之前写入的活动行不指向任何消息，无法对应，仍保留摘录。智能体可以用 `updateGroup` 修改群组名称和目标；`maxHops` 和 `replyMode` 会被拒绝。撤销移出牵头智能体后，该智能体重新担任牵头。 `forwardMessage` 要求发送者仍是每个目标对话的成员；任一副本失败时，已发出的副本会被撤回，已经收到副本的智能体仍在其会话中保留它。
+- 消息：`sendMessage`、`replyMessage`、`editMessage`、`deleteMessage`、`restoreMessage`、`toggleReaction`、`pinMessage`、`readAttachment`。`readAttachment` 接收消息 id 和附件 id，返回这一个文件的名称、媒体类型和 base64 数据。它要求与读取该消息相同的访问权限，拒绝已删除的消息或原消息已删除的副本，不写活动记录，也服务于对空间只读的成员。
 - 会话：`createSession`、`renameSession`、`closeSession`、`reopenSession`、`createCheckpoint`、`deleteCheckpoint`、`requestRevert`、`reopenCheckpoint`。
-- 收件箱：`allowRequest`、`denyRequest`、`answerInbox`、`markInboxRead`、`snoozeInbox`、`dismissInbox`、`restoreInboxItem`。
+- 收件箱：`allowRequest`、`denyRequest`、`answerInbox`、`markInboxRead`、`snoozeInbox`、`dismissInbox`、`restoreInboxItem`。`answerInbox` 对单个问题接受 `text` 或 `choice`；对多个问题接受 `answers`，每个问题一项。
 - 许可：`grantAllowance`、`revokeAllowance`、`useCapability`。
+
+`createCheckpoint` 通过 `ctx.sessionSnapshots` 保存所绑定产品 Session 的工作区文件，并把快照标识存入记录的 `snapshot` 字段；`branch: true` 只记录分支的起点。`requestRevert` 恢复这些文件，并把被替换的文件保存为备份检查点；`reopenCheckpoint` 恢复备份，若回退之后文件又有改动，则把它们保存为另一个检查点。无论调用给出什么标识，它只重新打开同一 Session 中被回退丢弃的检查点，也只删除所撤销那次回退产生的备份。检查点动作对属于其他空间的 Session 返回 `session.not-found`，对非管理者操作未归属空间的 Session 返回 `checkpoint.managers-only`。对带有已保存文件的记录执行 `deleteCheckpoint` 需要与恢复相同的权限，智能体还必须正在该会话中运行；撤销创建操作始终对创建者开放。所有者回退时先取消该 Session 正在运行的轮次并保留其排队输入；轮次运行中智能体的调用会被拒绝。当同一工作区目录上还有其他存活 Session 时，除非共享目录处于空闲且调用方显式允许，否则恢复以 `checkpoint.folder-busy` 被拒绝。被拒绝或恢复失败时不写任何记录，并以 `checkpoint.*` 键应答。两种恢复之后，该 Session 的智能体以及共享同一工作区目录的其他存活 Session 都会在日志中收到一条 `checkpoint-restored` 通知，由它自己发起的调用除外；通知不会启动轮次。保存被替换文件的检查点带有 `replacedBy`，其 `title` 是所恢复检查点的名称；若恢复的是自动保存的起始检查点，则改为设置 `ofStart`。
 
 `restoreGroup`、`restoreMessage`、`reopenSession`、`deleteCheckpoint` 和 `reopenCheckpoint` 是对应动作的逆操作，也可单独调用。请求问题以 `invalid` 结果返回，其键为字典条目（`group.*`、`message.*`、`inbox.*`）或所属服务的错误码（`chat.*`、`inbox.*`、`autonomy.*`）。
 
@@ -66,11 +70,11 @@ space-chat、human-inbox 和 autonomy 不保存修订号，也不发布实体补
 
 群组的任何成员（人类或智能体）都可以删除或恢复它，任何成员都可以担任组长。有人类组长时，仍由群组的回复模式决定哪个智能体回答。邀请人类的智能体按 sensitive 处理；邀请智能体则是 routine。智能体不能创建群组、授予许可或决定收件箱条目：这些调用为 `forbidden` 并被记录。只有收件箱审批者策略接受的成员才能决定审批，已决定的审批不能撤销。
 
-`allowRequest` 接受范围 `once`、`session`、`hour` 和 `always`；高风险调用的审批只提供 `once` 和 `always`。`useCapability` 是 sensitive 的并指明其能力。智能体的调用在已存许可下立即执行（`preapproval` 调用 `allowances.use`）；等待审批的调用在审批结清时授予成员所选的会话或一小时许可。结束会话会撤销其会话范围的许可。
+`allowRequest` 接受范围 `once`、`session`、`hour` 和 `always`；高风险调用和非智能体撰写的草稿只接受 `once`，未指明 Session 的草稿不接受 `session`。实体以 `onceOnly` 和 `sessionless` 报告这两点，以 `storedAllowance` 报告由已存许可给出的决定。当所请求操作的 `session` 审批找不到该智能体的打开会话时，操作照常执行，不存储许可，实体带有 `allowanceNotStored`。`useCapability` 是 sensitive 的并指明其能力。智能体的调用在已存许可下立即执行（`preapproval` 调用 `allowances.use`）；等待审批的调用在审批结清时授予成员所选的会话或一小时许可。结束会话会撤销其会话范围的许可。
 
-已读标记和稍后处理属于成员。`group.unread` 来自查看者的聊天已读位置，`needs` 群组有来自其智能体的未处理收件箱条目。
+已读标记和稍后处理属于成员。`group.unread` 来自查看者的聊天已读位置，`needs` 群组有来自其智能体的未处理收件箱条目。连接应用和代码评审的批准请求使用这些包写出的文字作为标题和说明；其他工具的批准请求保留写明工具名称的标题，因为其文字可能包含智能体的话。
 
-存储是 `workspace_comms` 存储域（版本 1），含 `rev`、`session` 和 `checkpoint` 表。
+存储是 `workspace_comms` 存储域（版本 1），含 `rev`、`session`、`checkpoint` 和 `allowance_unstored` 表。
 
 <a id="further-exploration"></a>
 ## 进一步探索
@@ -83,19 +87,20 @@ space-chat、human-inbox 和 autonomy 不保存修订号，也不发布实体补
 <a id="model-experience"></a>
 ## 模型体验
 
-间接通过 space-chat、human-inbox 和 autonomy，它们记录自己对模型可见的变更；本包不增加任何模型输入。
+间接通过 space-chat、human-inbox 和 autonomy，它们记录自己对模型可见的变更；本包只增加恢复检查点后的通知。
 
 #### KV 缓存影响
 
-独立；本包不向模型请求贡献内容，因此不会改变前缀复用。
+只有恢复检查点后的通知会进入模型请求。它追加在对话末尾，因此已缓存的前缀仍然有效。
 
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **智能体创建群组。** space-chat 只为人类创建者创建群组，因此智能体的 `createGroup` 会被拒绝。
-- **会话状态。** 不推导 `running`；会话为 `idle`、`waiting` 或 `closed`。检查点只记录名称和时间点，不恢复产品会话。
+- **检查点内容。** 回退只恢复工作区文件，不恢复产品 Session 的对话，并且需要 Session 工作台和 Git 工作树。没有已保存状态的记录无法回退到。
 - **较早的消息。** `message` 只列出会话最近的 `historyWindow` 条消息。
+- **早于 `messageId` 的审批摘录。** 在保存 `messageId` 之前记录的审批条目在对应消息删除后仍保留当时存下的摘录。
 - **Always。** 范围为 `always` 的审批交给 human-inbox；本包不会为挂起的能力调用修改章程。
 
 <a id="dev-note"></a>

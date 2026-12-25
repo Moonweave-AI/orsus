@@ -25,6 +25,8 @@ Choose session presets and the new-task default in Web, read what each mode does
 <a id="use-this-package"></a>
 ## Use this package
 
+A composition that gives the conversation its own session identity sets `showInConversation: false` on the `ui-agent-preset` row (default `true`). The new-session chip and the session-header label are then not offered; the Settings section stays.
+
 The main Settings pane lists presets with name badges, marks the active default, and offers each preset’s view or help actions.
 
 Settings groups built-in and custom presets and highlights the default. **New session preset** saves its name, description, literal system instructions, and selected file read, edit, and search tools in the current writable profile. Sessions use their normal model and permission settings. Form-owned presets can be edited, duplicated or removed from the picker. Removal requires confirmation, excludes the current default, and retains the saved definition for Sessions that already use it.

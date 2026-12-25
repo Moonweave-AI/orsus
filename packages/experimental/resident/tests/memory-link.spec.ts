@@ -152,9 +152,11 @@ it('resolves externally bound Work Sessions in residentOf and requestForget whil
   const fact = await write()
   const workSession = SessionId('work-memory-session')
   await expect(ctx.residentMemory.residentOf(workSession)).resolves.toBeUndefined()
+  await expect(ctx.residentMemory.conversationBindingOf(workSession)).resolves.toEqual({ kind: 'unbound' })
 
   const release = ctx.residentBindings.registerSessionBinding!(workSession, resident)
   await expect(ctx.residentMemory.residentOf(workSession)).resolves.toBe(resident)
+  await expect(ctx.residentMemory.conversationBindingOf(workSession)).resolves.toEqual({ kind: 'external', resident })
   await expect(ctx.residentMemory.requestForget({
     resident, fact, source: { session: workSession, seq: 1 }, reason: 'withdraw from work session',
   })).resolves.toMatchObject({ status: 'pending' })
@@ -162,10 +164,12 @@ it('resolves externally bound Work Sessions in residentOf and requestForget whil
   // Durable resident_thread bindings take precedence over external bindings.
   const releaseOverride = ctx.residentBindings.registerSessionBinding!(session, other)
   await expect(ctx.residentMemory.residentOf(session)).resolves.toBe(resident)
+  await expect(ctx.residentMemory.conversationBindingOf(session)).resolves.toEqual({ kind: 'excluded' })
   releaseOverride()
 
   // Archived residents still resolve to undefined even with an external binding.
   await ctx.residents.archive(resident, approval)
   await expect(ctx.residentMemory.residentOf(workSession)).resolves.toBeUndefined()
+  await expect(ctx.residentMemory.conversationBindingOf(workSession)).resolves.toEqual({ kind: 'excluded' })
   release()
 })

@@ -60,7 +60,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `defaultSpeed` | `'balanced'` | 请求省略 `speed` 时由 `resolve()` 补全的速度预设。 |
+| `defaultSpeed` | `'balanced'` | 请求省略 `speed` 且未通过 `configure()` 选择速度时，由 `resolve()` 补全的速度预设。 |
 | `speedProfiles.deliberate` | `{ interStepDelayMs: 600, verifyCadence: 'every-step' }` | `deliberate` 预设的步间延迟与校验频率。 |
 | `speedProfiles.balanced` | `{ interStepDelayMs: 250, verifyCadence: 'commit-and-every-third' }` | `balanced` 预设的步间延迟与校验频率。 |
 | `speedProfiles.fast` | `{ interStepDelayMs: 0, verifyCadence: 'change-or-commit' }` | `fast` 预设的步间延迟与校验频率。 |

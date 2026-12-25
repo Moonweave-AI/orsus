@@ -1,2 +1,5 @@
-- tree "Search results":
-  - 'treeitem "Untitled {{workspace}} ## Navigation Summary - alpha nav - beta nav ``` echo WATERFALL ```"'
+- group "Search results":
+  - 'button "Idle Untitled {{workspace}} ## Navigation Summary - alpha nav - beta nav ``` echo WATERFALL ```"':
+    - img "Idle"
+    - text: "Untitled {{workspace}} ## Navigation Summary - alpha nav - beta nav ``` echo WATERFALL ```"
+  - button "Session options · Untitled"

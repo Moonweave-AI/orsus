@@ -6,7 +6,7 @@
  */
 
 /** Default virtual root; the runtime mounts the image here unless told otherwise. */
-export const DEFAULT_ROOT = '/dsh'
+export const DEFAULT_ROOT = '/orsus'
 
 /**
  * Leaf name of the packed base image: one gzip member holding the ustar archive.
@@ -51,7 +51,7 @@ export const IMAGE_OVERLAY_DIRECTORIES: readonly string[] = ['home', 'workspace'
  * would otherwise run against newer wrapper semantics. Bump on any change to
  * emitted code or to {@link WRAPPER_PARAMS}.
  */
-export const LOWERING_VERSION = 'dsh-worker-transform/1'
+export const LOWERING_VERSION = 'orsus-worker-transform/2'
 
 /**
  * Free variables a lowered body expects from its wrapper, in order.
@@ -61,5 +61,5 @@ export const LOWERING_VERSION = 'dsh-worker-transform/1'
  * worker binds them, with no compiler in the worker bundle to agree with.
  */
 export const WRAPPER_PARAMS = [
-  'exports', 'require', 'module', '__filename', '__dirname', '__dsh$meta', '__als',
+  'exports', 'require', 'module', '__filename', '__dirname', '__orsus$meta', '__als',
 ] as const

@@ -1,6 +1,7 @@
 /** Servers placed in an environment: stdio through the environment's runtime, HTTP through the relay. */
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import SystemPrompt from '@moonweaveai/orsus-system-prompt'
@@ -49,6 +50,47 @@ async function callWhere(ctx: Context): Promise<{ pid: number }> {
 }
 
 describe('environment placement', () => {
+  const exitsAtProbe = fileURLToPath(new URL('./fixtures/exits-at-probe-server.mjs', import.meta.url))
+
+  it('starts a server that ends at the revision probe once more with the initialize handshake', async () => {
+    const provider = await fakeProvider()
+    onTestFinished(() => provider.dispose())
+    const ctx = await host(provider)
+    const { fiber } = await mount(ctx, stdioConfig({ args: [exitsAtProbe] }))
+    await fiber
+    expect(provider.opened).toBe(2)
+    expect(ctx.tools.get('mcp__placed__ping', owner)).toBeDefined()
+  })
+
+  it('reports the error of a server that ends again, without a further start in that attempt', async () => {
+    const provider = await fakeProvider()
+    onTestFinished(() => provider.dispose())
+    const ctx = await host(provider)
+    const { fiber } = await mount(ctx, stdioConfig({ args: [exitsAtProbe, 'broken'], reconnect: { enabled: false } }))
+    await expect(Promise.resolve(fiber)).rejects.toMatchObject({
+      message: 'mcp-client(placed): initial connection or tool synchronization failed',
+      cause: expect.objectContaining({ message: expect.stringMatching(/closed/iu) as string }) as Error,
+    })
+    expect(provider.opened).toBe(2)
+    expect(provider.closedCount()).toBe(2)
+  })
+
+  it('does not start a server that ended at the probe again while its target cannot be released', async () => {
+    const provider = await fakeProvider()
+    onTestFinished(() => provider.dispose())
+    const open = provider.open.bind(provider)
+    Object.assign(provider, {
+      open: async (...args: Parameters<typeof open>) => ({ ...await open(...args), close: () => Promise.reject(new Error('target busy')) }),
+    })
+    const ctx = await host(provider)
+    const { fiber } = await mount(ctx, stdioConfig({ args: [exitsAtProbe] }))
+    await expect(Promise.resolve(fiber)).rejects.toMatchObject({
+      message: 'mcp-client(placed): initial connection or tool synchronization failed',
+    })
+    expect(provider.opened).toBe(1)
+    expect(ctx.tools.get('mcp__placed__ping', owner)).toBeUndefined()
+  })
+
   it('runs a stdio server through the provider and releases the target on disposal', async () => {
     const provider = await fakeProvider()
     onTestFinished(() => provider.dispose())

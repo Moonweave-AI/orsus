@@ -138,7 +138,7 @@ export function AssistantSessionPicker({ sessionId, choices, pending, failed, on
     <Menu open={open} portal onClose={close} listClassName={css.sessionMenu ?? ''} anchor={
       <Button size="sm" variant="ghost" aria-label={t('assistant.choose')} aria-haspopup="menu" aria-expanded={open}
         disabled={selecting} onClick={() => { setOpen(value => !value) }}>
-        <IconNewChatOutlineRegular size={15} /><span>{triggerLabel}</span>
+        <IconNewChatOutlineRegular size={16} /><span>{triggerLabel}</span>
         <IconChevronRightOutlineRegular size={12} />
       </Button>
     }>
@@ -155,7 +155,7 @@ export function AssistantSessionPicker({ sessionId, choices, pending, failed, on
           ? ({ '--choice-depth': String(Math.min(depth, 4)) } as CSSProperties)
           : undefined
         return <MenuItemButton key={item.id}
-          icon={item.id === sessionId ? <IconCheckOutlineRegular size={15} /> : <IconNewChatOutlineRegular size={15} />}
+          icon={item.id === sessionId ? <IconCheckOutlineRegular size={16} /> : <IconNewChatOutlineRegular size={16} />}
           onSelect={() => {
             close(); setSelecting(true)
             void onSelect(item.id).finally(() => { setSelecting(false) })

@@ -1,14 +1,17 @@
 // An enclosing `[data-conversation-scroll]` owns scrolling when present;
 // otherwise this view owns it. Each row subscribes to one stable node key.
 
+import { BranchDialog } from './BranchDialog.tsx'
+import { branchPoints } from './branch-points.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { requestNextFrame } from '@moonweaveai/orsus-client-store'
 import type {
   NodeKey, RenderEntry,
 } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { InboxState } from '@moonweaveai/orsus-agent/types'
 import type { PendingSubmission } from '@moonweaveai/orsus-api-session-controller/client'
 import {
-  Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
+  EmptyState, Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { isAtOrOutside } from '../contract/group-tree.ts'
 import type { ChatFlowHookContext, ChatScrollPosition, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
@@ -21,6 +24,7 @@ import { mergeTurnRailItems } from './turn-rail-items.ts'
 import { useChatScroll } from './use-chat-scroll.ts'
 import { selectChatOrigin } from './chat-origin.ts'
 import { fileMediaUrl, resolveWorkspacePath } from '@moonweaveai/orsus-util-workspace-path'
+import a11yCss from './accessibility.module.css'
 import css from './ChatView.module.css'
 
 /** Host/OS refusal text for the file-open dialog; empty throws keep a locale fallback. */
@@ -53,6 +57,18 @@ function observedInputs(
 }
 
 type PendingInput = PendingSubmission | InboxState['next-step'][number]
+
+/** Whether the last row that belongs to a Turn belongs to an open one; the Turn's own header precedes its input and does not count. */
+function openTurnShown(nodes: ChatSnapshot['nodes'], order: readonly string[]): boolean {
+  for (let index = order.length - 1; index >= 0; index--) {
+    const key = order[index]
+    const node = key === undefined ? undefined : nodes.get(key)
+    if (node === undefined || node.kind === 'turn-process') continue
+    const { location } = node
+    if (location.kind === 'turn' || location.kind === 'step') return location.turn.status === 'open'
+  }
+  return false
+}
 
 /** How long fold transitions stay enabled after a Turn stops running. */
 const MOTION_TAIL_MS = 800
@@ -113,10 +129,15 @@ function findDeepLinkNode(
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, openExternalLink, openInternalLink, onActionPrompt,
-  loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, fileMentions,
+  loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, openBranch, sessionTitle, editMessage,
+  useArchived, useAgentName, fileMentions,
   usePresentation, useProjection, useMessageNavigation, useDeepLinkAnchor,
   acknowledgeNavigation, acknowledgeDeepLink, actions, t, chatOrigin,
 }: ChatViewSlotProps) {
+  const archived = useArchived(value => value)
+  const [branchFrom, setBranchFrom] = useState<number>()
+  const branching = useChat(snapshot => branchFrom === undefined ? undefined : snapshot)
+  const agentName = useAgentName(value => value)
   const scoped = chatOrigin !== undefined
   const destination = useMessageNavigation(value => scoped ? null : value)
   const rawDeepLink = useDeepLinkAnchor(value => scoped ? null : value)
@@ -264,12 +285,25 @@ export function ChatView({
     })
     return [...pending, ...local.values()]
   }, [inboxSteering, pendingSubmissions, scoped, visibleSubmissions])
+  // The Inbox still lists the message that starts a Turn for a moment after its row is shown.
+  const queuedForTurn = useMemo(() => {
+    const waiting = scoped ? [] : inbox?.['next-turn'].filter(message => message.source.kind === 'user') ?? []
+    if (waiting.length === 0) return false
+    const { rpcIds } = observedInputs(order, nodeStore)
+    return waiting.some(({ source }) => source.kind !== 'user' || !('rpcId' in source) || !rpcIds.has(source.rpcId))
+  }, [inbox, nodeStore, order, scoped])
+  const lastKey = order.at(-1) ?? null
+  // Until the running Turn shows its first row, the waiting message is the one that starts it.
+  const turnShown = openTurnShown(nodeStore, order)
+  // A running agent takes steering input after its current step and queued input after its Turn.
+  const queuedAfter = !running || scoped || !turnShown ? undefined
+    : pendingInputs.some(item => 'source' in item || item.placement === 'steering') ? 'step'
+      : queuedForTurn ? 'turn' : undefined
   const deferCollapse = deferCompletedTurns
     && !pendingInputs.some(item => 'requestId' in item && item.placement === 'transcript')
 
   const firstKey = order[0]
   const firstSeq = firstKey === undefined ? null : nodeStore.get(firstKey)?.anchorSeq ?? null
-  const lastKey = order.at(-1) ?? null
   const latestSteering = pendingInputs.findLast(item => 'source' in item)
   const steeringId = latestSteering?.source.kind === 'user' && 'rpcId' in latestSteering.source
     ? latestSteering.source.rpcId : latestSteering?.id ?? null
@@ -328,11 +362,10 @@ export function ChatView({
     }
     const process = nodeStore.processSource(node.key).getSnapshot()
     if (process !== undefined) actions.setTurnProcessOpen(process.spec.turn, process.spec.answerStep ?? 0, true)
-    const frame = requestAnimationFrame(() => {
+    return requestNextFrame(() => {
       if (!scroll.navigateToMessage(node.key)) setNavigationError(t('navigation.unavailable'))
       acknowledgeNavigation(destination)
     })
-    return () => { cancelAnimationFrame(frame) }
   }, [destination, loadedDestination, scroll.initialized, scroll.navigateToMessage, nodeStore, order, actions, acknowledgeNavigation, t])
 
   useLayoutEffect(() => {
@@ -344,7 +377,7 @@ export function ChatView({
     }
     const process = nodeStore.processSource(node.key).getSnapshot()
     if (process !== undefined) actions.setTurnProcessOpen(process.spec.turn, process.spec.answerStep ?? 0, true)
-    const frame = requestAnimationFrame(() => {
+    return requestNextFrame(() => {
       scroll.navigateToMessage(node.key)
       const rootEl = scroll.columnRef.current
       if (rootEl !== null) {
@@ -369,7 +402,6 @@ export function ChatView({
       }
       acknowledgeDeepLink?.(deepLink)
     })
-    return () => { cancelAnimationFrame(frame) }
   }, [
     deepLink, loadedDeepLink, scroll.initialized, scroll.navigateToMessage,
     scroll.columnRef, nodeStore, order, actions, acknowledgeDeepLink,
@@ -394,29 +426,38 @@ export function ChatView({
             data-chat-motion={deferCompletedTurns && scroll.initialized
               && (running || motionTail || pendingInputs.length > 0) ? '' : undefined}>
             {openState === 'loading' && <div className={css.hint}>{t('chat.loadingHistory')}</div>}
-            {openState === 'error' && openError !== null && (
-              <div className={css.openError}>
+            {openState === 'error' && openError !== null && (entries.length === 0
+              ? <div role="alert">
+                <EmptyState illustration="error" title={t('chat.loadErrorTitle')}
+                  body={t('chat.loadError', { message: openError.message, code: openError.code })} />
+              </div>
+              : <div className={css.openError}>
                 {t('chat.loadError', { message: openError.message, code: openError.code })}
               </div>
             )}
             {hasMore && (!scoped || entries.length === 0) && (
               <div className={css.older}>
-                <button type="button" disabled={loadingOlder} onClick={scroll.loadEarlier}>
+                <Button variant="secondary" size="sm" disabled={loadingOlder} onClick={scroll.loadEarlier}>
                   {loadingOlder ? t('loading') : t('chat.loadOlder')}
-                </button>
+                </Button>
               </div>
             )}
             {scoped && openState === 'open' && !hasMore && entries.length === 0 && (
-              <div className={css.hint}>{t('chat.originUnavailable')}</div>
+              <EmptyState illustration="messages" title={t('chat.originUnavailableTitle')} body={t('chat.originUnavailable')} />
             )}
             <MarkdownDelegateProvider openFile={requestOpenFile} openExternalLink={openExternalLink}
               openInternalLink={openInternalLink} onActionPrompt={onActionPrompt} fileImages={fileImages}>
               {renderSlot('conversation.chat.flow', {
                 entries, pendingInputs, lastInputTurn, deferCollapse,
-                cwd, openFile: requestOpenFile, inspectCall, forkAt, loadImage, fileMentions,
-                ...scoped ? { showRunningStatus: false } : {},
+                cwd, openFile: requestOpenFile, inspectCall, forkAt: setBranchFrom, editMessage, archived, loadImage, fileMentions,
               }, { hookContext: flowContext })}
             </MarkdownDelegateProvider>
+            {queuedAfter !== undefined && (
+              <div className={css.queued} data-chat-queued="">
+                <span className={css.queuedDot} aria-hidden="true" />
+                {agentName === undefined ? t(`queued.${queuedAfter}Unnamed`) : t(`queued.${queuedAfter}`, { agent: agentName })}
+              </div>
+            )}
             {/* No pending placeholders: questions (ui-user-questions) and approvals
                 (ApprovalPanel) both take over the composer, so a flow card would
                 double-render the same wait. */}
@@ -425,16 +466,19 @@ export function ChatView({
           <div className={css.turnSpacer} data-chat-turn-spacer aria-hidden="true" />
         </div>
       </div>
+      {running && (
+        <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true"
+          data-chat-running="">{t('chat.running')}</span>
+      )}
       {!scoped && !scroll.followingTail && (
         <div className={css.toBottomSlot} data-chat-to-bottom="">
-          <button
-            type="button"
+          <Button variant="secondary"
             className={css.toBottom}
             aria-label={t('chat.toBottom')}
             onClick={scroll.returnToBottom}
           >
             <IconChevronDownOutlineRegular />
-          </button>
+          </Button>
         </div>
       )}
       {fileOpenError !== null && (
@@ -446,8 +490,25 @@ export function ChatView({
           t={t}
         />
       )}
+      {branching !== undefined && branchFrom !== undefined && (
+        <BranchDialog
+          key={branchFrom}
+          points={branchPoints(branching, branchFrom)}
+          from={branchFrom}
+          defaultName={proposedBranchName(sessionTitle(), t)}
+          forkAt={forkAt}
+          openBranch={openBranch}
+          workspaceRow={owner => renderSlot('conversation.chat.branch.workspace', owner)}
+          onClose={() => { setBranchFrom(undefined) }}
+          t={t}
+        />
+      )}
     </div>
   )
+}
+
+function proposedBranchName(title: string | undefined, t: ChatViewSlotProps['t']): string {
+  return title === undefined || title === '' ? t('branch.untitled') : t('branch.defaultName', { title })
 }
 
 /** In-page Host open-path refusal: the wire reason plus a retry of the same path. */
@@ -469,7 +530,7 @@ function FileOpenErrorDialog({
       description={message}
       footer={(
         <>
-          <Button variant="outline" className={css.modalAction} onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="ghost" className={css.modalAction} onClick={onClose}>{t('cancel')}</Button>
           <Button variant="primary" className={css.modalAction} disabled={busy} onClick={onRetry}>{t('retry')}</Button>
         </>
       )}

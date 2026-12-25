@@ -1,5 +1,6 @@
 /** Decoding, JSON parsing, and format validation of a fetched index body; the parse Worker runs it. */
 import { MarketIndexError, parseMarketIndex, type MarketIndex, type MarketPlugin } from '@moonweaveai/orsus-plugin-market-index'
+import { hasUnsafePathChars } from '@moonweaveai/orsus-plugin-manager/extension-source'
 
 /** A validated index, or the JSON path, rule, and diagnostic of the first violation; `$` covers UTF-8 and JSON errors. */
 export type IndexParseResult =
@@ -19,25 +20,9 @@ export interface IndexParseRequest {
 
 const RAW_GITHUB_URL_RE = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.*)$/i
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
-const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
-const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c)/i
-
-function hasTraversalOrUnsafeChars(raw: string): boolean {
-  if (CONTROL_CHAR_RE.test(raw) || raw.includes('\\') || ENCODED_TRAVERSAL_RE.test(raw)) return true
-  if (raw.includes('%')) {
-    try {
-      const decoded = decodeURIComponent(raw)
-      if (CONTROL_CHAR_RE.test(decoded) || decoded.includes('\\') || decoded.split('/').includes('..')) return true
-    } catch {
-      // Malformed percent-encoding cannot be safely normalized.
-      return true
-    }
-  }
-  return false
-}
 
 function sanitizeSafeRelativePath(raw: string): string | undefined {
-  if (hasTraversalOrUnsafeChars(raw)) return undefined
+  if (hasUnsafePathChars(raw)) return undefined
   const stripped = raw.replace(/^\.\//, '').replace(/^\/+|\/+$/g, '')
   if (stripped === '') return ''
   const segments = stripped.split('/')
@@ -46,7 +31,7 @@ function sanitizeSafeRelativePath(raw: string): string | undefined {
 }
 
 function isSafeExternalUrl(raw: string): boolean {
-  if (hasTraversalOrUnsafeChars(raw)) return false
+  if (hasUnsafePathChars(raw)) return false
   let parsed: URL
   try {
     parsed = new URL(raw)
@@ -56,12 +41,11 @@ function isSafeExternalUrl(raw: string): boolean {
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
   if (parsed.username !== '' || parsed.password !== '') return false
-  if (hasTraversalOrUnsafeChars(parsed.pathname)) return false
-  return !parsed.pathname.split('/').includes('..')
+  return !hasUnsafePathChars(parsed.pathname) && !parsed.pathname.split('/').includes('..')
 }
 
 function isSafeGitRef(ref: string): boolean {
-  if (ref === '' || hasTraversalOrUnsafeChars(ref) || ref.includes('?') || ref.includes('#')) return false
+  if (ref === '' || hasUnsafePathChars(ref) || ref.includes('?') || ref.includes('#')) return false
   if (ref.startsWith('/') || ref.endsWith('/')) return false
   return !ref.split('/').some(seg => seg === '' || seg === '.' || seg === '..')
 }

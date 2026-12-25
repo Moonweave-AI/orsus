@@ -1,5 +1,7 @@
 /** Stage 4 transactional fact commit, concurrent NEW serialization, bitemporal history, and as-of queries. */
 
+import { LOST_TO_QUALIFIER } from '@moonweaveai/orsus-experimental-memory-math'
+import type { FactListingSelectors } from '@moonweaveai/orsus-experimental-memory-math'
 import type { PoolClient } from 'pg'
 import {
   appendNamespaceChangeLog,
@@ -19,6 +21,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../errors.ts'
+import { retireDecidedPassagesInTx, reviveDecidedPassagesInTx } from './decided-passages.ts'
 import { canonicalJson, computePropositionKey, computeSlotKey, mintId, sha256Hex } from '../hashing.ts'
 import type {
   AppliedFactActionResult,
@@ -42,23 +45,8 @@ import type {
 } from '../types.ts'
 import { lockAndAssertJobLeaseInTx, markJobSucceededInTx } from './jobs.ts'
 
-interface FactListing {
-  readonly after?: { readonly valid_from: string; readonly fact_id: string } | undefined
-  readonly include_archived?: boolean | undefined
-  readonly pinned_only?: boolean | undefined
-  readonly exclude_pinned?: boolean | undefined
-  readonly source_session?: string | undefined
-  readonly client_id?: string | undefined
-  readonly paused?: boolean | undefined
-  readonly search?: string | undefined
-  readonly entity?: string | undefined
-  readonly tags?: readonly string[] | undefined
-  readonly kinds?: readonly string[] | undefined
-  readonly trust?: string | undefined
-}
-
 function appendFactListingSelectors(
-  listing: FactListing, clauses: string[], bind: (value: unknown) => string,
+  listing: FactListingSelectors, clauses: string[], bind: (value: unknown) => string,
 ): void {
   if (!listing.include_archived) clauses.push("f.retention_status = 'active'")
   if (listing.after !== undefined) {
@@ -269,8 +257,70 @@ function claimSlotKey(tenantId: string, action: NewFactAction | UpdateFactAction
     tenantId, namespace: action.namespace,
     subjectId: action.subjectId.trim().toLowerCase(),
     predicate: action.predicate.trim().toLowerCase(),
-    qualifiers: action.canonicalClaimQualifiers ?? action.qualifiers ?? {},
+    qualifiers: action.canonicalClaimQualifiers ?? action.claimApplicability?.qualifiers ?? action.qualifiers ?? {},
   })
+}
+
+/** Slot key of the row an action writes, before any join with an earlier fact. */
+function factSlotKey(tenantId: string, action: NewFactAction | UpdateFactAction): string {
+  const applicability = action.claimApplicability
+  return computeSlotKey({
+    tenantId,
+    namespace: action.namespace,
+    subjectId: applicability === undefined ? action.subjectId : action.subjectId.trim().toLowerCase(),
+    predicate: applicability === undefined ? action.predicate : action.predicate.trim().toLowerCase(),
+    qualifiers: applicability?.qualifiers ?? action.qualifiers ?? {},
+  })
+}
+
+function sharesClaimApplicability(
+  stored: Readonly<Record<string, unknown>>, applicability: NonNullable<NewFactAction['claimApplicability']>,
+): boolean {
+  const { qualifiers, sourceQualifiers } = applicability
+  return Object.keys(stored).every(name => sourceQualifiers.includes(name) || Object.hasOwn(qualifiers, name))
+    && Object.entries(qualifiers).every(([name, value]) =>
+      Object.hasOwn(stored, name) && canonicalJson(stored[name]) === canonicalJson(value))
+}
+
+/**
+ * Current facts about the same claim as a new single-valued action, under any slot key, best slot first: a supported
+ * value, then a disputed one, preferring the claim's own slot, an equal value and the latest recording.
+ */
+async function findClaimFacts(client: PoolClient, tenantId: string, action: NewFactAction): Promise<readonly FactVersionRow[]> {
+  const applicability = action.claimApplicability
+  if (applicability === undefined) return []
+  const ownSlot = factSlotKey(tenantId, action)
+  const validFrom = toUtcDate(action.validFrom, 'validFrom')
+  const validTo = action.validTo == null ? null : toUtcDate(action.validTo, 'validTo')
+  const { rows } = await client.query<FactVersionRow>(
+    `SELECT * FROM memory.fact_versions
+     WHERE tenant_id = $1 AND namespace = $2 AND legacy_claim_subject_key = $3 AND legacy_claim_predicate_key = $4
+       AND cardinality = 'single' AND recorded_to IS NULL AND retention_status IN ('active', 'archived')
+       AND epistemic_status IN ('supported', 'disputed', 'deferred', 'hypothesis')`,
+    [tenantId, action.namespace, action.subjectId.trim().toLowerCase(), action.predicate.trim().toLowerCase()],
+  )
+  const rank = (row: FactVersionRow): number =>
+    row.epistemic_status === 'supported' ? 0 : row.epistemic_status === 'disputed' ? 1 : 2
+  return rows
+    .filter(row => validIntervalsOverlap(validFrom, validTo, row.valid_from, row.valid_to)
+      && (row.slot_key === ownSlot || sharesClaimApplicability(row.qualifiers, applicability)))
+    .toSorted((a, b) => rank(a) - rank(b)
+      || Number(b.slot_key === ownSlot) - Number(a.slot_key === ownSlot)
+      || Number(sameClaimValue(b, action)) - Number(sameClaimValue(a, action))
+      || b.recorded_from.getTime() - a.recorded_from.getTime())
+}
+
+/** Keep the first writer's qualifiers and take the new claim's trust when it ranks higher. */
+function raisedTrustQualifiers(
+  stored: Readonly<Record<string, unknown>>, claimed: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const rank = (trust: unknown): number => trust === 'verified' ? 2 : trust === 'internal' ? 1 : 0
+  return rank(claimed['trust']) > rank(stored['trust']) ? { ...stored, trust: claimed['trust'] } : stored
+}
+
+function sameClaimValue(row: FactVersionRow, action: NewFactAction): boolean {
+  return row.polarity === (action.polarity ?? 'positive') && row.modality === (action.modality ?? 'asserted')
+    && canonicalJson(row.value) === canonicalJson(action.value)
 }
 
 async function findRetainFallbackDeferral(
@@ -353,6 +403,84 @@ function parseRetainActionReceipt(value: unknown): ConsolidationCommitResult {
     results, outboxEventIds, namespaceLogPositions: positions,
     ...(fallbackDeferral === undefined ? {} : { fallbackDeferral }),
   }
+}
+
+/** Standing a later revision gives a fact in place of the one it had. */
+export interface FactStanding {
+  readonly status: EpistemicStatus
+  readonly kind: string
+  readonly qualifiers: Readonly<Record<string, unknown>>
+}
+
+/** A fact revision to be followed by one that differs only in its evidence and, optionally, its standing. */
+export interface FactEvidenceRevision {
+  readonly tenantId: string
+  readonly namespace: string
+  readonly factId: string
+  readonly priorRevision: number
+  readonly recordedAt: Date
+  readonly statement: string
+  readonly retentionStatus: FactVersionRow['retention_status']
+  readonly isLatest: boolean
+  /** JSON of the new revision's source references. */
+  readonly sourceRefs: string
+  readonly modelRunId: string | null
+  readonly raised?: FactStanding | undefined
+}
+
+/**
+ * Close a current fact revision and record revision `priorRevision + 1` with its evidence edges.
+ * @param client - connection inside the caller's transaction, holding the fact's lock.
+ * @param next - the revision to close and what its successor changes.
+ */
+export async function insertFactEvidenceRevisionInTx(client: PoolClient, next: FactEvidenceRevision): Promise<void> {
+  const { tenantId, namespace, factId, priorRevision, recordedAt, raised } = next
+  const revision = priorRevision + 1
+  await client.query(
+    `UPDATE memory.fact_versions SET recorded_to = $5, is_latest = false
+     WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
+    [tenantId, namespace, factId, priorRevision, recordedAt],
+  )
+  await registerMemoryObjectVersion(client, {
+    tenantId, objectType: 'fact', objectId: factId, objectRevision: revision,
+    scopeId: namespace, contentHash: sha256Hex(next.statement), retentionStatus: next.retentionStatus,
+  })
+  await client.query(
+    `INSERT INTO memory.fact_versions (
+       tenant_id, namespace, fact_id, revision, slot_key, proposition_key,
+       cardinality, subject_id, predicate, value, qualifiers, polarity, modality,
+       category, epistemic_kind, epistemic_status, retention_status, statement,
+       valid_from, valid_to, time_precision, time_basis, recorded_from, recorded_to,
+       source_refs, confidence, confidence_kind, judge_confidence,
+       supersedes_fact_id, supersedes_revision, relation_to_prior,
+       mandatory_constraint, model_run_id, fsrs_state, fsrs_version, is_latest, source_memcell_id,
+       memory_kind, relation_kind, closure_source_refs, closure_dependency_ids, canonical_claim_slot_key,
+       supersedes_fact_ids, extends_fact_ids
+     )
+     SELECT tenant_id, namespace, fact_id, $5, slot_key, proposition_key,
+            cardinality, subject_id, predicate, value, COALESCE($10::jsonb, qualifiers), polarity, modality,
+            category, COALESCE($11, epistemic_kind), COALESCE($12, epistemic_status), retention_status, statement,
+            valid_from, valid_to, time_precision, time_basis, $6, NULL,
+            $7::jsonb, confidence, confidence_kind, judge_confidence,
+            supersedes_fact_id, supersedes_revision, relation_to_prior,
+            mandatory_constraint, $8, fsrs_state, fsrs_version, $9, source_memcell_id,
+            memory_kind, relation_kind, closure_source_refs, closure_dependency_ids, canonical_claim_slot_key,
+            supersedes_fact_ids, extends_fact_ids
+     FROM memory.fact_versions WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
+    [tenantId, namespace, factId, priorRevision, revision, recordedAt, next.sourceRefs, next.modelRunId, next.isLatest,
+      raised === undefined ? null : JSON.stringify(raised.qualifiers), raised?.kind ?? null, raised?.status ?? null],
+  )
+  await client.query(
+    `INSERT INTO memory.evidence_edges (
+       tenant_id, edge_id, scope_id, parent_type, parent_id, parent_revision,
+       child_type, child_id, child_revision, relation, original_source_id, evidence_family_id, source_offsets, weight, created_at
+     )
+     SELECT tenant_id, 'edge_' || replace(gen_random_uuid()::text, '-', ''), scope_id, parent_type, parent_id, parent_revision,
+            child_type, child_id, $5, relation, original_source_id, evidence_family_id, source_offsets, weight, created_at
+     FROM memory.evidence_edges
+     WHERE tenant_id = $1 AND scope_id = $2 AND child_type = 'fact' AND child_id = $3 AND child_revision = $4`,
+    [tenantId, namespace, factId, priorRevision, revision],
+  )
 }
 
 async function addIndependentEvidenceEdgesInTx(
@@ -723,6 +851,9 @@ export class FactRepository {
               }),
             )
           }
+          if (action.kind === 'new') {
+            for (const row of await findClaimFacts(client, ctx.tenantId, action)) slotKeys.add(row.slot_key)
+          }
           if (action.kind === 'update' || action.kind === 'reinforce' || action.kind === 'invalidate') {
             targetFactIds.add(action.targetFactId)
           }
@@ -1012,13 +1143,10 @@ export class FactRepository {
     const qualifiers = action.qualifiers ?? {}
     const polarity: Polarity = action.polarity ?? 'positive'
     const modality = action.modality ?? 'asserted'
-    const slotKey = computeSlotKey({
-      tenantId,
-      namespace: action.namespace,
-      subjectId: action.subjectId,
-      predicate: action.predicate,
-      qualifiers,
-    })
+    const [joined] = guardedFallback ? [] : await findClaimFacts(client, tenantId, action)
+    const slotKey = joined?.slot_key ?? factSlotKey(tenantId, action)
+    // A claim that names its applicability competes with the current value whatever its trust.
+    const competes = action.claimApplicability?.authoredHypothesis === false
     const propositionKey = computePropositionKey({
       slotKey,
       value: action.value,
@@ -1063,7 +1191,16 @@ export class FactRepository {
             && validIntervalsOverlap(validFrom, validTo, r.valid_from, r.valid_to),
         )
 
-    const equivalent = desiredStatus === 'supported'
+    const reinforce = (
+      target: { readonly fact_id: string; readonly revision: string | number },
+      raised?: { readonly status: EpistemicStatus; readonly kind: string; readonly qualifiers: Readonly<Record<string, unknown>> },
+    ): Promise<AppliedFactActionResult> => this.#applyReinforceInTx(client, tenantId, {
+      kind: 'reinforce', namespace: action.namespace, targetFactId: target.fact_id,
+      expectedRevision: parsePgInt(target.revision), evidenceLinks: action.evidenceLinks,
+      ...(action.recordedAt === undefined ? {} : { recordedAt: action.recordedAt }),
+      ...(action.modelRunId === undefined ? {} : { modelRunId: action.modelRunId }),
+    }, raised)
+    const equivalent = desiredStatus === 'supported' || competes
       ? (findEquivalent('supported') ?? findEquivalent('disputed'))
       : undefined
     if (equivalent !== undefined) {
@@ -1074,19 +1211,28 @@ export class FactRepository {
           existingRevision: parsePgInt(equivalent.revision),
         })
       }
-      const applied = await this.#applyReinforceInTx(client, tenantId, {
-        kind: 'reinforce', namespace: action.namespace, targetFactId: equivalent.fact_id,
-        expectedRevision: parsePgInt(equivalent.revision), evidenceLinks: action.evidenceLinks,
-        ...(action.recordedAt === undefined ? {} : { recordedAt: action.recordedAt }),
-        ...(action.modelRunId === undefined ? {} : { modelRunId: action.modelRunId }),
-      })
+      const applied = await reinforce(equivalent)
       return { ...applied, requestedKind: 'new' }
     }
 
     // Conflicting value overlapping in a single-value slot -> reject or store disputed candidate.
+    // A supported claim equal to a hypothesis of its slot raises that row instead of adding a second one.
+    if (desiredStatus === 'supported' && action.cardinality === 'single' && action.onEquivalentExists === undefined) {
+      const guess = findEquivalent('deferred')
+      const contested = overlappingSupported.length > 0
+      if (guess !== undefined && (!contested || action.onConflictValue === 'record_disputed')) {
+        const applied = await reinforce(guess, {
+          status: contested ? 'disputed' : 'supported',
+          kind: action.epistemicKind,
+          qualifiers: raisedTrustQualifiers(guess.qualifiers, qualifiers),
+        })
+        return { ...applied, requestedKind: 'new' }
+      }
+    }
+
     if (
       action.cardinality === 'single'
-      && desiredStatus === 'supported'
+      && (desiredStatus === 'supported' || (competes && action.onConflictValue === 'record_disputed'))
       && overlappingSupported.length > 0
     ) {
       if (action.onConflictValue === 'record_disputed') {
@@ -1112,12 +1258,7 @@ export class FactRepository {
             existingRevision: parsePgInt(nonSupportedEquivalent.revision),
           })
         }
-        const applied = await this.#applyReinforceInTx(client, tenantId, {
-          kind: 'reinforce', namespace: action.namespace, targetFactId: nonSupportedEquivalent.fact_id,
-          expectedRevision: parsePgInt(nonSupportedEquivalent.revision), evidenceLinks: action.evidenceLinks,
-          ...(action.recordedAt === undefined ? {} : { recordedAt: action.recordedAt }),
-          ...(action.modelRunId === undefined ? {} : { modelRunId: action.modelRunId }),
-        })
+        const applied = await reinforce(nonSupportedEquivalent)
         return { ...applied, requestedKind: 'new' }
       }
     }
@@ -1324,13 +1465,13 @@ export class FactRepository {
     const qualifiers = action.qualifiers ?? {}
     const polarity: Polarity = action.polarity ?? 'positive'
     const modality = action.modality ?? 'asserted'
-    const slotKey = computeSlotKey({
-      tenantId,
-      namespace: action.namespace,
-      subjectId: action.subjectId,
-      predicate: action.predicate,
-      qualifiers,
-    })
+    const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+    // A successor about the same claim stays in its target's slot, so the facts competing there stay together.
+    const slotKey = action.inheritCanonicalClaimSlot === true
+      || (action.claimApplicability !== undefined && prior.cardinality === 'single'
+        && sameName(prior.subject_id, action.subjectId) && sameName(prior.predicate, action.predicate)
+        && sharesClaimApplicability(prior.qualifiers, action.claimApplicability))
+      ? prior.slot_key : factSlotKey(tenantId, action)
     const propositionKey = computePropositionKey({
       slotKey,
       value: action.value,
@@ -1436,6 +1577,11 @@ export class FactRepository {
       action.evidenceLinks,
     )
 
+    // Restoring a decided-against fact brings its sources back with it.
+    if (prior.qualifiers[LOST_TO_QUALIFIER] !== undefined && qualifiers[LOST_TO_QUALIFIER] === undefined) {
+      await reviveDecidedPassagesInTx(client, tenantId, action.namespace, prior.source_refs)
+    }
+
     return {
       requestedKind: 'update',
       appliedKind: 'update',
@@ -1451,6 +1597,7 @@ export class FactRepository {
     client: PoolClient,
     tenantId: string,
     action: Extract<ConsolidationFactAction, { kind: 'reinforce' }>,
+    raised?: { readonly status: EpistemicStatus; readonly kind: string; readonly qualifiers: Readonly<Record<string, unknown>> },
   ): Promise<AppliedFactActionResult> {
     const row = await lockConsolidationTarget(client, tenantId, action)
     const priorRevision = parsePgInt(row.revision)
@@ -1487,59 +1634,21 @@ export class FactRepository {
       parentType: link.parent_type, parentId: link.parent_id, parentRevision: parsePgInt(link.parent_revision), relation: link.relation,
     })))
     const newLinks = links.filter(link => !membership.has(reinforcementEdgeKey(link)))
-    if (newLinks.length === 0 && !refsChanged) {
+    if (raised === undefined && newLinks.length === 0 && !refsChanged) {
       return {
         requestedKind: 'reinforce', appliedKind: 'reinforce', factId: row.fact_id,
         revision: priorRevision, independentEvidenceAdded: 0,
       }
     }
 
-    const recordedAt = new Date(Math.max(row.recorded_from.getTime() + 1,
-      action.recordedAt === undefined ? Date.now() : toUtcDate(action.recordedAt, 'recordedAt').getTime()))
     const revision = priorRevision + 1
-    await client.query(
-      `UPDATE memory.fact_versions SET recorded_to = $5, is_latest = false
-       WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
-      [tenantId, action.namespace, row.fact_id, priorRevision, recordedAt],
-    )
-    await registerMemoryObjectVersion(client, {
-      tenantId, objectType: 'fact', objectId: row.fact_id, objectRevision: revision,
-      scopeId: row.namespace, contentHash: sha256Hex(row.statement), retentionStatus: row.retention_status,
+    await insertFactEvidenceRevisionInTx(client, {
+      tenantId, namespace: action.namespace, factId: row.fact_id, priorRevision,
+      recordedAt: new Date(Math.max(row.recorded_from.getTime() + 1,
+        action.recordedAt === undefined ? Date.now() : toUtcDate(action.recordedAt, 'recordedAt').getTime())),
+      statement: row.statement, retentionStatus: row.retention_status, isLatest: row.is_latest !== false,
+      sourceRefs: JSON.stringify([...refs.values()]), modelRunId: action.modelRunId ?? row.model_run_id, raised,
     })
-    await client.query(
-      `INSERT INTO memory.fact_versions (
-         tenant_id, namespace, fact_id, revision, slot_key, proposition_key,
-         cardinality, subject_id, predicate, value, qualifiers, polarity, modality,
-         category, epistemic_kind, epistemic_status, retention_status, statement,
-         valid_from, valid_to, time_precision, time_basis, recorded_from, recorded_to,
-         source_refs, confidence, confidence_kind, judge_confidence,
-         supersedes_fact_id, supersedes_revision, relation_to_prior,
-         mandatory_constraint, model_run_id, fsrs_state, fsrs_version, is_latest, source_memcell_id,
-         memory_kind, relation_kind, closure_source_refs, closure_dependency_ids, canonical_claim_slot_key
-       )
-       SELECT tenant_id, namespace, fact_id, $5, slot_key, proposition_key,
-              cardinality, subject_id, predicate, value, qualifiers, polarity, modality,
-              category, epistemic_kind, epistemic_status, retention_status, statement,
-              valid_from, valid_to, time_precision, time_basis, $6, NULL,
-              $7::jsonb, confidence, confidence_kind, judge_confidence,
-              supersedes_fact_id, supersedes_revision, relation_to_prior,
-              mandatory_constraint, $8, fsrs_state, fsrs_version, $9, source_memcell_id,
-              memory_kind, relation_kind, closure_source_refs, closure_dependency_ids, canonical_claim_slot_key
-       FROM memory.fact_versions WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
-      [tenantId, action.namespace, row.fact_id, priorRevision, revision, recordedAt,
-        JSON.stringify([...refs.values()]), action.modelRunId ?? row.model_run_id, row.is_latest ?? true],
-    )
-    await client.query(
-      `INSERT INTO memory.evidence_edges (
-         tenant_id, edge_id, scope_id, parent_type, parent_id, parent_revision,
-         child_type, child_id, child_revision, relation, original_source_id, evidence_family_id, source_offsets, weight, created_at
-       )
-       SELECT tenant_id, 'edge_' || replace(gen_random_uuid()::text, '-', ''), scope_id, parent_type, parent_id, parent_revision,
-              child_type, child_id, $5, relation, original_source_id, evidence_family_id, source_offsets, weight, created_at
-       FROM memory.evidence_edges
-       WHERE tenant_id = $1 AND scope_id = $2 AND child_type = 'fact' AND child_id = $3 AND child_revision = $4`,
-      [tenantId, action.namespace, row.fact_id, priorRevision, revision],
-    )
     const added = await addIndependentEvidenceEdgesInTx(client, tenantId, action.namespace, row.fact_id, revision, newLinks, true)
     return {
       requestedKind: 'reinforce',
@@ -1627,12 +1736,12 @@ export class FactRepository {
         prior.subject_id,
         prior.predicate,
         JSON.stringify(prior.value),
-        JSON.stringify(prior.qualifiers),
+        JSON.stringify(action.lostTo === undefined ? prior.qualifiers : { ...prior.qualifiers, [LOST_TO_QUALIFIER]: action.lostTo }),
         prior.polarity,
         prior.modality,
         prior.category,
         prior.epistemic_kind,
-        revisedPrior.epistemicStatus,
+        action.lostTo === undefined ? revisedPrior.epistemicStatus : 'superseded',
         prior.retention_status,
         prior.statement,
         prior.valid_from,
@@ -1659,6 +1768,11 @@ export class FactRepository {
         prior.canonical_claim_slot_key,
       ],
     )
+
+    if (action.lostTo !== undefined) {
+      await retireDecidedPassagesInTx(client, tenantId, prior.namespace, prior.source_refs, prior.fact_id,
+        new Date(revisedPrior.validTo ?? recordedAt).toISOString())
+    }
 
     const added = await addIndependentEvidenceEdgesInTx(
       client,
@@ -1764,7 +1878,7 @@ export class FactRepository {
     readonly lineageOf?: string | undefined
     readonly subjectId?: string | undefined
     readonly predicate?: string | undefined
-    readonly listing?: FactListing | undefined
+    readonly listing?: FactListingSelectors | undefined
     readonly slotKey?: string | undefined
     readonly factId?: string | undefined
     readonly limit: number | null
@@ -1804,12 +1918,19 @@ export class FactRepository {
       )`)
     }
     if (query.conflictCandidates === true) {
-      clauses.push("f.cardinality = 'single'", `(f.epistemic_status = 'disputed' OR (f.epistemic_status = 'supported'
-        AND EXISTS (SELECT 1 FROM memory.fact_versions peer
+      const peer = `SELECT 1 FROM memory.fact_versions peer
           WHERE peer.tenant_id = f.tenant_id AND peer.namespace = f.namespace AND peer.slot_key = f.slot_key
             AND peer.fact_id <> f.fact_id AND peer.cardinality = 'single' AND peer.recorded_to IS NULL
-            AND peer.valid_to IS NULL AND peer.retention_status = 'active'
-            AND peer.epistemic_status IN ('supported', 'disputed'))))`)
+            AND peer.valid_to IS NULL AND peer.retention_status = 'active'`
+      // Values a person kept together are `multiple`; they are candidates again only beside a disputed claim.
+      clauses.push(`((f.cardinality = 'single' AND f.epistemic_status = 'disputed')
+        OR (f.cardinality = 'single' AND f.epistemic_status = 'supported'
+          AND EXISTS (${peer} AND peer.epistemic_status IN ('supported', 'disputed')))
+        OR (f.cardinality = 'multiple' AND f.epistemic_status = 'supported' AND EXISTS (${peer} AND peer.epistemic_status = 'disputed'))
+        OR (f.cardinality = 'single' AND f.epistemic_status IN ('hypothesis', 'deferred')
+          AND NOT EXISTS (${peer} AND peer.epistemic_status IN ('supported', 'disputed'))
+          AND EXISTS (${peer} AND peer.epistemic_status IN ('hypothesis', 'deferred')
+            AND peer.proposition_key <> f.proposition_key)))`)
     }
     if (query.activeOnly === true) {
       clauses.push("f.retention_status = 'active'", 'f.recorded_to IS NULL', 'f.valid_to IS NULL', 'f.is_latest = true',

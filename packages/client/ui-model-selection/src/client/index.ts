@@ -11,6 +11,9 @@
  * history outside the direct-parent continuation path.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { TranscriptModelName } from './TranscriptModelName.tsx'
+import type { TranscriptModelNameInjected } from './TranscriptModelName.tsx'
 import type { ModelSelection } from '@moonweaveai/orsus-api-session-controller/types'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
@@ -197,6 +200,16 @@ export function apply(ctx: ClientContext): void {
         }
       },
     }, ModelSelect))
+    scope.slots.inject('conversation.chat.model-name', () => scope.slots.register({
+      name: 'conversation.chat.model-name',
+      inject: (sessionId: SessionId): TranscriptModelNameInjected => {
+        const directory = models.directoryFor(sessionId)
+        return {
+          hooks: { directory: directory.store },
+          load: () => { directory.load().catch(() => { /* surfaced on the store */ }) },
+        }
+      },
+    }, TranscriptModelName))
     scope.slots.inject('conversation.input.model.label', () => scope.slots.register({
       name: 'conversation.input.model.label',
       locale: NS,

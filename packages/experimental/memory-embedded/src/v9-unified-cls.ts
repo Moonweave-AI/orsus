@@ -6,9 +6,11 @@
  * @module @moonweaveai/orsus-experimental-memory-embedded/src/v9-unified-cls
  */
 
+import { CONTRADICTS_QUALIFIER, LOST_TO_QUALIFIER } from '@moonweaveai/orsus-experimental-memory-math'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { groupAssertionSourceRefs, mergeAssertionSourceRefs, selectSufficientAssertionRefs } from './assertion-source-groups.ts'
 import type { ResolvedEmbeddedMemorySpec } from './config.ts'
+import { retireDecidedPassagesInTx } from './decided-passages.ts'
 import { EmbeddedMemoryError } from './errors.ts'
 import {
   buildCjkLexicalIndexText,
@@ -246,6 +248,14 @@ export function migrateUnifiedClsV9InTx(db: DatabaseSync): void {
 
 function sqlPlaceholders(count: number): string {
   return Array.from({ length: count }, () => '?').join(', ')
+}
+
+/** Deletion epoch and ACL version of a `scope_state` row; a scope without a row is at epoch 0 and ACL version 1. */
+function scopeFenceOf(scopeRow: ReturnType<typeof queryOneRow>): { readonly currentEpoch: number; readonly currentAcl: number } {
+  return {
+    currentEpoch: scopeRow === undefined ? 0 : colNumber(scopeRow['deletion_epoch'], 0),
+    currentAcl: scopeRow === undefined ? 1 : colNumber(scopeRow['acl_version'], 1),
+  }
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -575,6 +585,87 @@ function insertFactEmbeddingInTx(
   )
 }
 
+/**
+ * Close a current fact revision at the time its successor is recorded.
+ * @param db - database inside the caller's transaction.
+ * @param row - the current revision.
+ * @param recordedAt - recorded time of the successor.
+ */
+export function closeFactRevisionInTx(db: DatabaseSync, row: FactVersionRecord, recordedAt: string): void {
+  const closed: FactVersionRecord = { ...row, recorded_to: recordedAt, is_latest: false }
+  db.prepare(
+    `UPDATE fact_versions
+     SET recorded_to = ?, is_latest = 0, record_json = ?
+     WHERE tenant_id = ? AND fact_id = ? AND revision = ?`,
+  ).run(recordedAt, JSON.stringify(closed), row.tenant_id, row.fact_id, row.revision)
+}
+
+/**
+ * Give a new fact revision the stored vectors of an earlier one.
+ * @param db - database inside the caller's transaction.
+ * @param row - the new revision; vectors it already has are kept.
+ * @param priorRevision - revision the vectors are read from.
+ */
+export function copyFactVectorsInTx(db: DatabaseSync, row: FactVersionRecord, priorRevision: number): void {
+  db.prepare(
+    `INSERT INTO embedding_records (
+       tenant_id, object_kind, object_id, revision, chunk_index, chunk_start, chunk_end,
+       embedding_space_id, namespace, dimensions, vector_blob, l2_norm, vector_sha256, created_at
+     )
+     SELECT tenant_id, object_kind, object_id, ?, chunk_index, chunk_start, chunk_end,
+            embedding_space_id, namespace, dimensions, vector_blob, l2_norm, vector_sha256, ?
+     FROM embedding_records
+     WHERE tenant_id = ? AND namespace = ? AND object_kind = 'fact' AND object_id = ? AND revision = ?
+     ON CONFLICT (tenant_id, object_kind, object_id, revision, chunk_index, embedding_space_id) DO NOTHING`,
+  ).run(row.revision, row.recorded_from, row.tenant_id, row.namespace, row.fact_id, priorRevision)
+}
+
+/** Replace a current fact revision with `next`, which differs only in its evidence, and carry its projections over. */
+function reviseFactEvidenceInTx(
+  db: DatabaseSync, spec: ResolvedEmbeddedMemorySpec, prior: FactVersionRecord, next: FactVersionRecord,
+): void {
+  const recordedAt = next.recorded_from
+  const key = [prior.tenant_id, prior.namespace, prior.fact_id, prior.revision] as const
+  db.prepare(
+    `INSERT INTO fact_versions (
+       tenant_id, fact_id, revision, namespace, slot_key, proposition_key, cardinality,
+       subject_id, predicate, epistemic_kind, epistemic_status, retention_status, statement,
+       valid_from, valid_to, recorded_from, recorded_to, supersedes_fact_id,
+       supersedes_fact_ids_json, extends_fact_ids_json, mandatory_constraint,
+       embedding_space_id, needs_revalidation, is_latest, relation_kind, polarity, record_json,
+       canonical_claim_slot_key
+     )
+     SELECT tenant_id, fact_id, ?, namespace, slot_key, proposition_key, cardinality,
+       subject_id, predicate, epistemic_kind, epistemic_status, retention_status, statement,
+       valid_from, valid_to, ?, NULL, supersedes_fact_id,
+       supersedes_fact_ids_json, extends_fact_ids_json, mandatory_constraint,
+       embedding_space_id, needs_revalidation, is_latest, relation_kind, polarity, ?,
+       canonical_claim_slot_key
+     FROM fact_versions WHERE tenant_id = ? AND namespace = ? AND fact_id = ? AND revision = ?`,
+  ).run(next.revision, recordedAt, canonicalJson(next), ...key)
+  // Closed after the copy, which takes `is_latest` from the row as it was.
+  closeFactRevisionInTx(db, prior, recordedAt)
+  upsertFactSearchIndexInTx(db, spec, next)
+  copyFactVectorsInTx(db, next, prior.revision)
+  db.prepare(
+    `INSERT INTO memory_entity_incidences (
+       tenant_id, namespace, entity_norm, entity_display, fact_version_id, fact_id, revision,
+       relation_label, endpoint_role, valid_from, valid_to, recorded_from, recorded_to, retention_status
+     )
+     SELECT tenant_id, namespace, entity_norm, entity_display, ?, fact_id, ?,
+       relation_label, endpoint_role, valid_from, valid_to, ?, NULL, retention_status
+     FROM memory_entity_incidences WHERE tenant_id = ? AND namespace = ? AND fact_id = ? AND revision = ?`,
+  ).run(`F:${next.fact_id}:v${String(next.revision)}`, next.revision, recordedAt, ...key)
+  db.prepare(
+    'UPDATE memory_entity_incidences SET recorded_to = ? WHERE tenant_id = ? AND namespace = ? AND fact_id = ? AND revision = ?',
+  ).run(recordedAt, ...key)
+  db.prepare(
+    `INSERT INTO fact_closure_witnesses (tenant_id, namespace, source_type, source_id, fact_id, revision)
+     SELECT tenant_id, namespace, source_type, source_id, fact_id, ?
+     FROM fact_closure_witnesses WHERE tenant_id = ? AND namespace = ? AND fact_id = ? AND revision = ?`,
+  ).run(next.revision, ...key)
+}
+
 function insertIncidencesForFactInTx(
   db: DatabaseSync,
   fact: FactVersionRecord,
@@ -640,6 +731,17 @@ function incrementPassageRefsInTx(
   }
 }
 
+/**
+ * Release the passages a withdrawn claim cited, marking superseded those no other active claim uses.
+ * @param db - database inside the caller's transaction.
+ * @param tenantId - tenant.
+ * @param namespace - scope of the claim.
+ * @param oldRefs - source references of the withdrawn claim.
+ * @param retainedPassageIds - passages the successor still cites.
+ * @param effectiveAt - time the claim ended.
+ * @param supersededByFactId - fact recorded as superseding the passages.
+ * @returns the number of passages marked superseded.
+ */
 function decrementAndMaybeSupersedePassagesInTx(
   db: DatabaseSync,
   tenantId: string,
@@ -736,8 +838,7 @@ export function commitV9ExtractionAndReconciliationInTx(
     input.tenant_id,
     input.namespace,
   )
-  const currentEpoch = scopeRow === undefined ? 0 : colNumber(scopeRow['deletion_epoch'], 0)
-  const currentAcl = scopeRow === undefined ? 1 : colNumber(scopeRow['acl_version'], 1)
+  const { currentEpoch, currentAcl } = scopeFenceOf(scopeRow)
   if (currentEpoch !== input.expected_scope_epoch) {
     throw new EmbeddedMemoryError(
       'VERSION_CONFLICT',
@@ -898,6 +999,14 @@ export function commitV9ExtractionAndReconciliationInTx(
     return row === undefined ? undefined : parseJsonGuarded(row['record_json'], 'fact_versions.record_json', isFactVersionRecord)
   }
 
+  const isPinned = (fact: FactVersionRecord): boolean => {
+    const control = queryOneRow(
+      db, 'SELECT pinned FROM fact_controls WHERE tenant_id = ? AND namespace = ? AND fact_id = ?',
+      input.tenant_id, input.namespace, fact.fact_id,
+    )
+    return (control?.['pinned'] ?? Number(fact.mandatory_constraint)) === 1
+  }
+
   const insertNewFact = (params: {
     readonly factId: string
     readonly statement: string
@@ -907,6 +1016,11 @@ export function commitV9ExtractionAndReconciliationInTx(
     readonly sourceRefs: readonly SourceRef[]
     readonly supersedesIds: readonly string[]
     readonly extendsIds: readonly string[]
+    /** Slot of the facts this one disagrees with or replaces. */
+    readonly targetSlot?: string | undefined
+    /** Current facts this one was recorded as contradicting; it is then stored as disputed until a person decides. */
+    readonly contradicts?: readonly string[]
+    readonly pinned?: boolean
     readonly embeddingVector?: readonly number[] | undefined
   }): FactVersionRecord => {
     const validFromMs = Date.parse(params.validFrom)
@@ -926,7 +1040,10 @@ export function commitV9ExtractionAndReconciliationInTx(
       ? primaryTriple.relation.trim()
       : 'asserts'
     const propKey = sha256Hex(`${input.namespace}:${params.statement.trim()}:${params.validFrom}`)
-    const slotKey = sha256Hex(`${input.namespace}:${normalizeV9EntityKey(subjectId)}:${normalizeV9EntityKey(predicate)}:${params.factId}`)
+    const slotKey = params.targetSlot
+      ?? sha256Hex(`${input.namespace}:${normalizeV9EntityKey(subjectId)}:${normalizeV9EntityKey(predicate)}:${params.factId}`)
+    const cardinality = params.targetSlot === undefined ? 'multiple' : 'single'
+    const epistemicStatus = params.targetSlot === undefined || params.contradicts === undefined ? 'supported' : 'disputed'
     const families = [...new Set(groupedRefs.map(ref => ref.evidence_family_id ?? ref.observation_id))]
     const fact: FactVersionRecord = {
       fact_id: params.factId,
@@ -935,16 +1052,16 @@ export function commitV9ExtractionAndReconciliationInTx(
       namespace: input.namespace,
       slot_key: slotKey,
       proposition_key: propKey,
-      cardinality: 'multiple',
+      cardinality,
       subject_id: subjectId,
       predicate,
       value: params.statement,
-      qualifiers: {},
+      qualifiers: params.contradicts === undefined ? {} : { [CONTRADICTS_QUALIFIER]: params.contradicts },
       polarity: 'neutral',
       modality: 'asserted',
       category: 'assertion',
       epistemic_kind: 'reported_fact',
-      epistemic_status: 'supported',
+      epistemic_status: epistemicStatus,
       retention_status: 'active',
       statement: params.statement,
       valid_from: params.validFrom,
@@ -964,7 +1081,7 @@ export function commitV9ExtractionAndReconciliationInTx(
       ...(params.extendsIds.length > 0 ? { relation_kind: 'extends' as const } : {}),
       is_latest: true,
       memory_kind: 'fact',
-      mandatory_constraint: false,
+      mandatory_constraint: params.pinned === true,
       model_run_id: input.model_run_id ?? null,
       embedding_space_id: spaceId,
     }
@@ -975,15 +1092,17 @@ export function commitV9ExtractionAndReconciliationInTx(
          valid_from, valid_to, recorded_from, recorded_to, supersedes_fact_id,
          supersedes_fact_ids_json, extends_fact_ids_json, mandatory_constraint,
          embedding_space_id, needs_revalidation, is_latest, relation_kind, polarity, record_json
-       ) VALUES (?, ?, 1, ?, ?, ?, 'multiple', ?, ?, 'reported_fact', 'supported', 'active', ?, ?, ?, ?, NULL, ?, ?, ?, 0, ?, 0, 1, ?, 'neutral', ?)`,
+       ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, 'reported_fact', ?, 'active', ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0, 1, ?, 'neutral', ?)`,
     ).run(
       fact.tenant_id,
       fact.fact_id,
       fact.namespace,
       fact.slot_key,
       fact.proposition_key,
+      fact.cardinality,
       fact.subject_id,
       fact.predicate,
+      fact.epistemic_status,
       fact.statement,
       fact.valid_from,
       fact.valid_to,
@@ -991,6 +1110,7 @@ export function commitV9ExtractionAndReconciliationInTx(
       fact.supersedes_fact_id,
       canonicalJson(params.supersedesIds),
       canonicalJson(params.extendsIds),
+      fact.mandatory_constraint ? 1 : 0,
       spaceId,
       fact.relation_kind ?? null,
       canonicalJson(fact),
@@ -1028,7 +1148,8 @@ export function commitV9ExtractionAndReconciliationInTx(
     effectiveBasisIso: string,
     retainedPassageIds: ReadonlySet<string>,
     supersededById: string,
-    epistemicStatus: 'superseded' | 'invalidated',
+    epistemicStatus: 'invalidated' | 'superseded',
+    lostTo?: string,
   ): { readonly closedIds: readonly string[]; readonly effectiveAt: string } => {
     const targets: FactVersionRecord[] = []
     for (const id of targetFactIds) {
@@ -1049,6 +1170,7 @@ export function commitV9ExtractionAndReconciliationInTx(
         valid_to: effectiveAt,
         epistemic_status: epistemicStatus,
         is_latest: false,
+        ...(lostTo === undefined ? {} : { qualifiers: { ...old.qualifiers, [LOST_TO_QUALIFIER]: lostTo } }),
       }
       db.prepare(
         `UPDATE fact_versions
@@ -1095,24 +1217,51 @@ export function commitV9ExtractionAndReconciliationInTx(
         break
       }
       case 'UPDATE': {
-        const retained = new Set(action.source_refs.flatMap(ref => (ref.passage_id === undefined ? [] : [ref.passage_id])))
-        const { closedIds, effectiveAt } = closeTargets(
-          action.target_fact_ids,
-          action.valid_from,
-          retained,
-          action.fact_id,
-          'superseded',
-        )
-        updatedFacts.push(insertNewFact({
+        const targets = action.target_fact_ids.flatMap(id => loadActiveFact(id) ?? [])
+        // A target that ended in the meantime, such as one a person decided about, is not replaced: they are asked.
+        const replaces = action.replaces_targets === true && targets.every(target => target.valid_to === null
+          && target.epistemic_status !== 'superseded' && target.epistemic_status !== 'invalidated')
+        const slot = targets[0]?.slot_key
+        for (const target of targets.slice(1)) {
+          if (target.slot_key === slot) continue
+          // A value from another slot does not compete with the first target, only with the new claim.
+          const cardinality = !replaces && target.epistemic_status === 'supported' ? 'multiple' : target.cardinality
+          db.prepare(
+            `UPDATE fact_versions SET slot_key = ?, cardinality = ?, record_json = ?
+             WHERE tenant_id = ? AND namespace = ? AND fact_id = ? AND revision = ?`,
+          ).run(String(slot), cardinality, canonicalJson({ ...target, slot_key: String(slot), cardinality }),
+            input.tenant_id, input.namespace, target.fact_id, target.revision)
+        }
+        const claim = {
           factId: action.fact_id,
           statement: action.statement,
-          validFrom: effectiveAt,
           validTo: action.valid_to,
           relations: action.relations,
           sourceRefs: action.source_refs,
-          supersedesIds: closedIds,
           extendsIds: [],
           embeddingVector: action.embedding_vector,
+          targetSlot: slot,
+        }
+        if (replaces) {
+          const pinned = targets.some(target => isPinned(target))
+          const { closedIds, effectiveAt } = closeTargets(
+            targets.map(target => target.fact_id),
+            action.valid_from,
+            new Set(action.source_refs.flatMap(ref => ref.passage_id ?? [])),
+            action.fact_id,
+            'superseded',
+            action.statement,
+          )
+          updatedFacts.push(insertNewFact({ ...claim, validFrom: effectiveAt, supersedesIds: closedIds, pinned }))
+          for (const target of targets) {
+            retireDecidedPassagesInTx(
+              db, input.tenant_id, input.namespace, target.source_refs, target.fact_id, effectiveAt)
+          }
+          break
+        }
+        // The new claim disagrees with its targets. Both stay, in one slot, until a person decides.
+        updatedFacts.push(insertNewFact({
+          ...claim, validFrom: action.valid_from, supersedesIds: [], contradicts: targets.map(target => target.fact_id),
         }))
         break
       }
@@ -1153,14 +1302,17 @@ export function commitV9ExtractionAndReconciliationInTx(
             ...addedGrouped.map(r => r.evidence_family_id ?? r.observation_id),
           ]),
         ]
-        const updatedTarget: FactVersionRecord = {
+        noopFactIds.push(target.fact_id)
+        // A repeated claim whose sources add nothing leaves the fact as it is.
+        if (canonicalJson(merged) === canonicalJson(target.source_refs)) break
+        // A later revision, because a revision cannot cite a source received after it was recorded.
+        reviseFactEvidenceInTx(db, spec, target, {
           ...target,
+          revision: target.revision + 1,
+          recorded_from: new Date(Math.max(Date.parse(input.now_iso), Date.parse(target.recorded_from) + 1)).toISOString(),
           source_refs: merged,
           independent_evidence_families: families,
-        }
-        db.prepare(
-          'UPDATE fact_versions SET record_json = ? WHERE tenant_id = ? AND namespace = ? AND fact_id = ? AND revision = ?',
-        ).run(canonicalJson(updatedTarget), input.tenant_id, input.namespace, target.fact_id, target.revision)
+        })
         const newlyAddedRefs = addedGrouped.filter(r => r.passage_id !== undefined && !existingPassages.has(r.passage_id))
         incrementPassageRefsInTx(db, input.tenant_id, input.namespace, newlyAddedRefs)
         for (const ref of addedGrouped) {
@@ -1180,7 +1332,6 @@ export function commitV9ExtractionAndReconciliationInTx(
             input.now_iso,
           )
         }
-        noopFactIds.push(target.fact_id)
         break
       }
     }
@@ -1434,6 +1585,116 @@ function isObjectTombstonedInTx(db: DatabaseSync, tenantId: string, namespace: s
   ) !== undefined
 }
 
+/** Tenant and requested times that decide whether a stored row is visible. */
+type V9RowWindow = Pick<V9UnifiedTemporalSearchInput, 'tenant_id' | 'temporal_window' | 'recorded_time_cutoff'>
+
+/** Valid-from of a passage that is neither tombstoned nor outside the window, else `undefined`. */
+function visiblePassageValidFromInTx(
+  db: DatabaseSync,
+  window: V9RowWindow,
+  row: Record<string, unknown>,
+  namespace: string,
+  passageId: string,
+): string | undefined {
+  if (isObjectTombstonedInTx(db, window.tenant_id, namespace, [colString(row['observation_id']), passageId])) return undefined
+  const validFrom = colNullableString(row['event_time']) ?? colString(row['recorded_at'])
+  const validTo = colNullableString(row['superseded_at'])
+  return isV9BitemporallyEligible(validFrom, validTo, colString(row['recorded_at']), null, window.temporal_window, window.recorded_time_cutoff)
+    ? validFrom
+    : undefined
+}
+
+/** Whether a bitemporal version row is neither tombstoned (itself or any of `ids`) nor outside the window. */
+function isVersionRowVisibleInTx(
+  db: DatabaseSync,
+  window: V9RowWindow,
+  row: Record<string, unknown>,
+  namespace: string,
+  ids: readonly string[],
+): boolean {
+  if (isObjectTombstonedInTx(db, window.tenant_id, namespace, ids)) return false
+  return isV9BitemporallyEligible(
+    colString(row['valid_from']),
+    colNullableString(row['valid_to']),
+    colString(row['recorded_from']),
+    colNullableString(row['recorded_to']),
+    window.temporal_window,
+    window.recorded_time_cutoff,
+  )
+}
+
+/** Whether an episode or synthesis row records no support groups or still has a live one. */
+function hasLiveSupportInTx(
+  db: DatabaseSync,
+  tenantId: string,
+  namespace: QualifiedNamespace,
+  row: Record<string, unknown>,
+): boolean {
+  const groups = parseSupportGroups(row['support_groups_json'])
+  return groups.length === 0 || isSupportGroupAliveInTx(db, tenantId, namespace, groups).alive
+}
+
+/** {@link isVersionRowVisibleInTx} plus live support, for episode and synthesis rows. */
+function isSupportedRowVisibleInTx(
+  db: DatabaseSync,
+  window: V9RowWindow,
+  row: Record<string, unknown>,
+  namespace: QualifiedNamespace,
+): boolean {
+  return isVersionRowVisibleInTx(db, window, row, namespace, [])
+    && hasLiveSupportInTx(db, window.tenant_id, namespace, row)
+}
+
+/** Whether a search may return this `v9_episodes` row. */
+function isEpisodeCandidateInTx(
+  db: DatabaseSync,
+  window: V9RowWindow,
+  excluded: ReadonlySet<string>,
+  row: Record<string, unknown>,
+): boolean {
+  if (excluded.has(`L1:${colString(row['episode_id'])}:v1`)) return false
+  return isSupportedRowVisibleInTx(db, window, row, parseQualifiedNamespace(colString(row['namespace'])))
+}
+
+/** Whether a search may return this `v9_syntheses` row. */
+function isSynthesisCandidateInTx(
+  db: DatabaseSync,
+  window: V9RowWindow,
+  excluded: ReadonlySet<string>,
+  row: Record<string, unknown>,
+): boolean {
+  if (excluded.has(`L3:${colString(row['synthesis_id'])}:v${String(colNumber(row['revision'], 1))}`)) return false
+  return isSupportedRowVisibleInTx(db, window, row, parseQualifiedNamespace(colString(row['namespace'])))
+}
+
+/** Whether a search may return this `fact_versions` row. */
+function isAssertionCandidateInTx(
+  db: DatabaseSync,
+  window: V9RowWindow,
+  excluded: ReadonlySet<string>,
+  row: Record<string, unknown>,
+): boolean {
+  const factId = colString(row['fact_id'])
+  if (excluded.has(`F:${factId}:v${String(colNumber(row['revision'], 1))}`)) return false
+  return isVersionRowVisibleInTx(db, window, row, colString(row['namespace']), [factId])
+}
+
+/** Cosine score and decoded vector of a row's `vector_blob`, or `undefined` when it cannot be scored. */
+function scoreVectorRow(
+  spec: ResolvedEmbeddedMemorySpec,
+  queryVector: readonly number[],
+  queryNorm: number,
+  row: Record<string, unknown>,
+) {
+  const blob = colUint8Array(row['vector_blob'])
+  // A vector with a non-finite component would score NaN and leave the ranking order undefined.
+  const vec = blob && decodeVectorFloat32Blob(blob)
+  if (!blob || !vec) return undefined
+  const score = cosineSimilarityBlob(blob, queryVector, queryNorm, spec.vectorGuard)
+  if (score === null) return undefined
+  return { score, vec }
+}
+
 function finalizeRankedHits(hits: V9UnifiedStorageHit[], limit: number): readonly V9UnifiedStorageHit[] {
   hits.sort((a, b) => (b.raw_score - a.raw_score) || (a.node_id < b.node_id ? -1 : a.node_id > b.node_id ? 1 : 0))
   return hits.slice(0, limit).map((hit, idx) => ({ ...hit, rank: idx + 1 }))
@@ -1479,17 +1740,10 @@ export function searchUnifiedDenseInTx(
       const nodeId = `L0:${passageId}:v1`
       if (excluded.has(nodeId)) continue
       const ns = colString(row['namespace'])
-      const obsId = colString(row['observation_id'])
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [obsId, passageId])) continue
-      const validFrom = colNullableString(row['event_time']) ?? colString(row['recorded_at'])
-      const validTo = colNullableString(row['superseded_at'])
-      if (!isV9BitemporallyEligible(validFrom, validTo, colString(row['recorded_at']), null, input.temporal_window, input.recorded_time_cutoff)) continue
-      const blob = colUint8Array(row['vector_blob'])
-      if (blob === null) continue
-      const score = cosineSimilarityBlob(blob, input.query_vector, qNorm, spec.vectorGuard)
-      if (score === null) continue
-      const vec = decodeVectorFloat32Blob(blob) ?? undefined
-      const hit = buildL0Hit(db, row, score, input.embedding_space_id, vec)
+      if (visiblePassageValidFromInTx(db, input, row, ns, passageId) === undefined) continue
+      const scored = scoreVectorRow(spec, input.query_vector, qNorm, row)
+      if (scored === undefined) continue
+      const hit = buildL0Hit(db, row, scored.score, input.embedding_space_id, scored.vec)
       if (hit !== undefined) hits.push(hit)
     }
   }
@@ -1509,26 +1763,10 @@ export function searchUnifiedDenseInTx(
       input.query_vector.length,
     )
     for (const row of rows) {
-      const episodeId = colString(row['episode_id'])
-      if (excluded.has(`L1:${episodeId}:v1`)) continue
-      const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']),
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
-      const blob = colUint8Array(row['vector_blob'])
-      if (blob === null) continue
-      const score = cosineSimilarityBlob(blob, input.query_vector, qNorm, spec.vectorGuard)
-      if (score === null) continue
-      const vec = decodeVectorFloat32Blob(blob) ?? undefined
-      hits.push(buildL1Hit(db, row, score, input.embedding_space_id, vec))
+      if (!isEpisodeCandidateInTx(db, input, excluded, row)) continue
+      const scored = scoreVectorRow(spec, input.query_vector, qNorm, row)
+      if (scored === undefined) continue
+      hits.push(buildL1Hit(db, row, scored.score, input.embedding_space_id, scored.vec))
     }
   }
 
@@ -1548,25 +1786,10 @@ export function searchUnifiedDenseInTx(
       input.query_vector.length,
     )
     for (const row of rows) {
-      const factId = colString(row['fact_id'])
-      const rev = colNumber(row['revision'], 1)
-      if (excluded.has(`F:${factId}:v${String(rev)}`)) continue
-      const ns = colString(row['namespace'])
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [factId])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']),
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
-      const blob = colUint8Array(row['vector_blob'])
-      if (blob === null) continue
-      const score = cosineSimilarityBlob(blob, input.query_vector, qNorm, spec.vectorGuard)
-      if (score === null) continue
-      const vec = decodeVectorFloat32Blob(blob) ?? undefined
-      const hit = buildL2Hit(db, row, score, input.embedding_space_id, vec)
+      if (!isAssertionCandidateInTx(db, input, excluded, row)) continue
+      const scored = scoreVectorRow(spec, input.query_vector, qNorm, row)
+      if (scored === undefined) continue
+      const hit = buildL2Hit(db, row, scored.score, input.embedding_space_id, scored.vec)
       if (hit !== undefined) hits.push(hit)
     }
   }
@@ -1586,27 +1809,10 @@ export function searchUnifiedDenseInTx(
       input.query_vector.length,
     )
     for (const row of rows) {
-      const synthesisId = colString(row['synthesis_id'])
-      const rev = colNumber(row['revision'], 1)
-      if (excluded.has(`L3:${synthesisId}:v${String(rev)}`)) continue
-      const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']),
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
-      const blob = colUint8Array(row['vector_blob'])
-      if (blob === null) continue
-      const score = cosineSimilarityBlob(blob, input.query_vector, qNorm, spec.vectorGuard)
-      if (score === null) continue
-      const vec = decodeVectorFloat32Blob(blob) ?? undefined
-      hits.push(buildL3Hit(db, row, score, input.embedding_space_id, vec))
+      if (!isSynthesisCandidateInTx(db, input, excluded, row)) continue
+      const scored = scoreVectorRow(spec, input.query_vector, qNorm, row)
+      if (scored === undefined) continue
+      hits.push(buildL3Hit(db, row, scored.score, input.embedding_space_id, scored.vec))
     }
   }
 
@@ -1657,11 +1863,7 @@ export function searchUnifiedBm25InTx(
       const passageId = colString(row['passage_id'])
       if (excluded.has(`L0:${passageId}:v1`)) continue
       const ns = colString(row['namespace'])
-      const obsId = colString(row['observation_id'])
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [obsId, passageId])) continue
-      const validFrom = colNullableString(row['event_time']) ?? colString(row['recorded_at'])
-      const validTo = colNullableString(row['superseded_at'])
-      if (!isV9BitemporallyEligible(validFrom, validTo, colString(row['recorded_at']), null, input.temporal_window, input.recorded_time_cutoff)) continue
+      if (visiblePassageValidFromInTx(db, input, row, ns, passageId) === undefined) continue
       const hit = buildL0Hit(db, row, Math.max(0.0001, colNumber(row['score'], 0)), input.embedding_space_id)
       if (hit !== undefined) hits.push(hit)
     }
@@ -1685,20 +1887,7 @@ export function searchUnifiedBm25InTx(
       perScaleLimit,
     )
     for (const row of rows) {
-      const episodeId = colString(row['episode_id'])
-      if (excluded.has(`L1:${episodeId}:v1`)) continue
-      const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']),
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
+      if (!isEpisodeCandidateInTx(db, input, excluded, row)) continue
       hits.push(buildL1Hit(db, row, Math.max(0.0001, colNumber(row['score'], 0)), input.embedding_space_id))
     }
   }
@@ -1723,19 +1912,7 @@ export function searchUnifiedBm25InTx(
       perScaleLimit,
     )
     for (const row of rows) {
-      const factId = colString(row['fact_id'])
-      const rev = colNumber(row['revision'], 1)
-      if (excluded.has(`F:${factId}:v${String(rev)}`)) continue
-      const ns = colString(row['namespace'])
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [factId])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']),
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
+      if (!isAssertionCandidateInTx(db, input, excluded, row)) continue
       const hit = buildL2Hit(db, row, Math.max(0.0001, colNumber(row['score'], 0)), input.embedding_space_id)
       if (hit !== undefined) hits.push(hit)
     }
@@ -1760,21 +1937,7 @@ export function searchUnifiedBm25InTx(
       perScaleLimit,
     )
     for (const row of rows) {
-      const synthesisId = colString(row['synthesis_id'])
-      const rev = colNumber(row['revision'], 1)
-      if (excluded.has(`L3:${synthesisId}:v${String(rev)}`)) continue
-      const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']),
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
+      if (!isSynthesisCandidateInTx(db, input, excluded, row)) continue
       hits.push(buildL3Hit(db, row, Math.max(0.0001, colNumber(row['score'], 0)), input.embedding_space_id))
     }
   }
@@ -1818,11 +1981,8 @@ export function searchUnifiedTemporalInTx(
       const passageId = colString(row['passage_id'])
       if (excluded.has(`L0:${passageId}:v1`)) continue
       const ns = colString(row['namespace'])
-      const obsId = colString(row['observation_id'])
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [obsId, passageId])) continue
-      const validFrom = colNullableString(row['event_time']) ?? colString(row['recorded_at'])
-      const validTo = colNullableString(row['superseded_at'])
-      if (!isV9BitemporallyEligible(validFrom, validTo, colString(row['recorded_at']), null, input.temporal_window, input.recorded_time_cutoff)) continue
+      const validFrom = visiblePassageValidFromInTx(db, input, row, ns, passageId)
+      if (validFrom === undefined) continue
       const hit = buildL0Hit(db, row, temporalScore(validFrom), input.embedding_space_id)
       if (hit !== undefined) hits.push(hit)
     }
@@ -1838,21 +1998,8 @@ export function searchUnifiedTemporalInTx(
       ...input.namespaces,
     )
     for (const row of rows) {
-      const episodeId = colString(row['episode_id'])
-      if (excluded.has(`L1:${episodeId}:v1`)) continue
-      const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
+      if (!isEpisodeCandidateInTx(db, input, excluded, row)) continue
       const validFrom = colString(row['valid_from'])
-      if (!isV9BitemporallyEligible(
-        validFrom,
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
       hits.push(buildL1Hit(db, row, temporalScore(validFrom), input.embedding_space_id))
     }
   }
@@ -1868,20 +2015,8 @@ export function searchUnifiedTemporalInTx(
       ...input.namespaces,
     )
     for (const row of rows) {
-      const factId = colString(row['fact_id'])
-      const rev = colNumber(row['revision'], 1)
-      if (excluded.has(`F:${factId}:v${String(rev)}`)) continue
-      const ns = colString(row['namespace'])
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [factId])) continue
+      if (!isAssertionCandidateInTx(db, input, excluded, row)) continue
       const validFrom = colString(row['valid_from'])
-      if (!isV9BitemporallyEligible(
-        validFrom,
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
       const hit = buildL2Hit(db, row, temporalScore(validFrom), input.embedding_space_id)
       if (hit !== undefined) hits.push(hit)
     }
@@ -1897,22 +2032,8 @@ export function searchUnifiedTemporalInTx(
       ...input.namespaces,
     )
     for (const row of rows) {
-      const synthesisId = colString(row['synthesis_id'])
-      const rev = colNumber(row['revision'], 1)
-      if (excluded.has(`L3:${synthesisId}:v${String(rev)}`)) continue
-      const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
+      if (!isSynthesisCandidateInTx(db, input, excluded, row)) continue
       const validFrom = colString(row['valid_from'])
-      if (!isV9BitemporallyEligible(
-        validFrom,
-        colNullableString(row['valid_to']),
-        colString(row['recorded_from']),
-        colNullableString(row['recorded_to']),
-        input.temporal_window,
-        input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
       hits.push(buildL3Hit(db, row, temporalScore(validFrom), input.embedding_space_id))
     }
   }
@@ -2227,8 +2348,7 @@ export function upsertV9SynthesisInTx(
     input.tenant_id,
     input.namespace,
   )
-  const currentEpoch = scopeRow === undefined ? 0 : colNumber(scopeRow['deletion_epoch'], 0)
-  const currentAcl = scopeRow === undefined ? 1 : colNumber(scopeRow['acl_version'], 1)
+  const { currentEpoch, currentAcl } = scopeFenceOf(scopeRow)
   if (currentEpoch !== input.expected_scope_epoch) {
     throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Scope deletion epoch changed during L3 synthesis commit')
   }
@@ -2394,10 +2514,7 @@ export function getV9NodesByIdsInTx(
       )
       if (row === undefined) continue
       const ns = colString(row['namespace'])
-      if (!nsSet.has(ns) || isObjectTombstonedInTx(db, input.tenant_id, ns, [colString(row['observation_id']), objId])) continue
-      const validFrom = colNullableString(row['event_time']) ?? colString(row['recorded_at'])
-      const validTo = colNullableString(row['superseded_at'])
-      if (!isV9BitemporallyEligible(validFrom, validTo, colString(row['recorded_at']), null, input.temporal_window, input.recorded_time_cutoff)) continue
+      if (!nsSet.has(ns) || visiblePassageValidFromInTx(db, input, row, ns, objId) === undefined) continue
       const hit = buildL0Hit(db, row, 1, input.embedding_space_id)
       if (hit !== undefined) out.set(nodeId, hit)
     } else if (prefix === 'L1') {
@@ -2411,14 +2528,7 @@ export function getV9NodesByIdsInTx(
       )
       if (row === undefined) continue
       const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (!nsSet.has(ns) || isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']), colNullableString(row['valid_to']),
-        colString(row['recorded_from']), colNullableString(row['recorded_to']),
-        input.temporal_window, input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
+      if (!nsSet.has(ns) || !isSupportedRowVisibleInTx(db, input, row, ns)) continue
       out.set(nodeId, buildL1Hit(db, row, 1, input.embedding_space_id))
     } else if (prefix === 'L2' || prefix === 'F') {
       const row = queryOneRow(
@@ -2433,12 +2543,7 @@ export function getV9NodesByIdsInTx(
       )
       if (row === undefined) continue
       const ns = colString(row['namespace'])
-      if (!nsSet.has(ns) || isObjectTombstonedInTx(db, input.tenant_id, ns, [objId])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']), colNullableString(row['valid_to']),
-        colString(row['recorded_from']), colNullableString(row['recorded_to']),
-        input.temporal_window, input.recorded_time_cutoff,
-      )) continue
+      if (!nsSet.has(ns) || !isVersionRowVisibleInTx(db, input, row, ns, [objId])) continue
       const hit = buildL2Hit(db, row, 1, input.embedding_space_id)
       if (hit !== undefined) out.set(nodeId, hit)
     } else {
@@ -2452,18 +2557,36 @@ export function getV9NodesByIdsInTx(
       )
       if (row === undefined) continue
       const ns = parseQualifiedNamespace(colString(row['namespace']))
-      if (!nsSet.has(ns) || isObjectTombstonedInTx(db, input.tenant_id, ns, [])) continue
-      if (!isV9BitemporallyEligible(
-        colString(row['valid_from']), colNullableString(row['valid_to']),
-        colString(row['recorded_from']), colNullableString(row['recorded_to']),
-        input.temporal_window, input.recorded_time_cutoff,
-      )) continue
-      const groups = parseSupportGroups(row['support_groups_json'])
-      if (groups.length > 0 && !isSupportGroupAliveInTx(db, input.tenant_id, ns, groups).alive) continue
+      if (!nsSet.has(ns) || !isSupportedRowVisibleInTx(db, input, row, ns)) continue
       out.set(nodeId, buildL3Hit(db, row, 1, input.embedding_space_id))
     }
   }
   return out
+}
+
+/** The row's namespace when the read may see it, else `undefined`. */
+function readableRowNamespace(
+  row: Record<string, unknown>,
+  authorizedNamespaces: ReadonlySet<string>,
+  expectedNamespace: QualifiedNamespace | undefined,
+): QualifiedNamespace | undefined {
+  const ns = parseQualifiedNamespace(colString(row['namespace']))
+  if (!authorizedNamespaces.has(ns) || (expectedNamespace !== undefined && expectedNamespace !== ns)) return undefined
+  return ns
+}
+
+/** Read-gate verdict for an episode or synthesis row. */
+function isSupportedVersionLiveInTx(
+  db: DatabaseSync,
+  tenantId: string,
+  authorizedNamespaces: ReadonlySet<string>,
+  expectedNamespace: QualifiedNamespace | undefined,
+  row: Record<string, unknown> | undefined,
+): boolean {
+  if (row === undefined) return false
+  const ns = readableRowNamespace(row, authorizedNamespaces, expectedNamespace)
+  if (ns === undefined || isObjectTombstonedInTx(db, tenantId, ns, [])) return false
+  return hasLiveSupportInTx(db, tenantId, ns, row)
 }
 
 /**
@@ -2498,12 +2621,7 @@ export function checkV9ReadVersionLiveInTx(
       tenantId,
       objId,
     )
-    if (row === undefined) return false
-    const ns = parseQualifiedNamespace(colString(row['namespace']))
-    if (!authorizedNamespaces.has(ns) || (expectedNamespace !== undefined && expectedNamespace !== ns)) return false
-    if (isObjectTombstonedInTx(db, tenantId, ns, [])) return false
-    const groups = parseSupportGroups(row['support_groups_json'])
-    return groups.length === 0 || isSupportGroupAliveInTx(db, tenantId, ns, groups).alive
+    return isSupportedVersionLiveInTx(db, tenantId, authorizedNamespaces, expectedNamespace, row)
   }
 
   if (prefix === 'L2' || prefix === 'F') {
@@ -2516,9 +2634,8 @@ export function checkV9ReadVersionLiveInTx(
       rev,
     )
     if (row === undefined) return false
-    const ns = parseQualifiedNamespace(colString(row['namespace']))
-    if (!authorizedNamespaces.has(ns) || (expectedNamespace !== undefined && expectedNamespace !== ns)) return false
-    if (isObjectTombstonedInTx(db, tenantId, ns, [objId])) return false
+    const ns = readableRowNamespace(row, authorizedNamespaces, expectedNamespace)
+    if (ns === undefined || isObjectTombstonedInTx(db, tenantId, ns, [objId])) return false
     const fact = parseJsonGuarded(row['record_json'], 'fact_versions.record_json', isFactVersionRecord)
     const selection = selectSufficientAssertionRefs(fact.source_refs, (ref) => {
       if (isObjectTombstonedInTx(db, tenantId, ns, [ref.observation_id, ref.original_source_id ?? ref.observation_id])) return true
@@ -2542,12 +2659,18 @@ export function checkV9ReadVersionLiveInTx(
     objId,
     rev,
   )
-  if (row === undefined) return false
-  const ns = parseQualifiedNamespace(colString(row['namespace']))
-  if (!authorizedNamespaces.has(ns) || (expectedNamespace !== undefined && expectedNamespace !== ns)) return false
-  if (isObjectTombstonedInTx(db, tenantId, ns, [])) return false
-  const groups = parseSupportGroups(row['support_groups_json'])
-  return groups.length === 0 || isSupportGroupAliveInTx(db, tenantId, ns, groups).alive
+  return isSupportedVersionLiveInTx(db, tenantId, authorizedNamespaces, expectedNamespace, row)
+}
+
+/** Support left to an episode or synthesis by a deletion; a row without support groups survives unless its scope goes. */
+function closureSupportStatusInTx(
+  db: DatabaseSync,
+  scope: { readonly tenant_id: string; readonly namespace: QualifiedNamespace; readonly delete_entire_namespace: boolean },
+  groups: readonly (readonly SourceRef[])[],
+): ReturnType<typeof isSupportGroupAliveInTx> {
+  if (scope.delete_entire_namespace) return { alive: false, survivingGroups: [], changed: true }
+  if (groups.length === 0) return { alive: true, survivingGroups: groups, changed: false }
+  return isSupportGroupAliveInTx(db, scope.tenant_id, scope.namespace, groups)
 }
 
 /**
@@ -2620,15 +2743,10 @@ export function purgeV9ClosureInTx(
     input.tenant_id,
     input.namespace,
   )
-  const emptySupportGroups: readonly (readonly SourceRef[])[] = []
   for (const row of epRows) {
     const episodeId = colString(row['episode_id'])
     const groups = parseSupportGroups(row['support_groups_json'])
-    const status = input.delete_entire_namespace
-      ? { alive: false, survivingGroups: emptySupportGroups, changed: true }
-      : (groups.length === 0
-        ? { alive: true, survivingGroups: groups, changed: false }
-        : isSupportGroupAliveInTx(db, input.tenant_id, input.namespace, groups))
+    const status = closureSupportStatusInTx(db, input, groups)
     if (!status.alive) {
       db.prepare(
         `INSERT OR IGNORE INTO v9_tombstones (tenant_id, tombstone_id, namespace, target_type, target_id, deletion_epoch, deleted_at)
@@ -2664,11 +2782,7 @@ export function purgeV9ClosureInTx(
     const synthesisId = colString(row['synthesis_id'])
     const rev = colNumber(row['revision'], 1)
     const groups = parseSupportGroups(row['support_groups_json'])
-    const status = input.delete_entire_namespace
-      ? { alive: false, survivingGroups: emptySupportGroups, changed: true }
-      : (groups.length === 0
-        ? { alive: true, survivingGroups: groups, changed: false }
-        : isSupportGroupAliveInTx(db, input.tenant_id, input.namespace, groups))
+    const status = closureSupportStatusInTx(db, input, groups)
     if (!status.alive) {
       db.prepare(
         `INSERT OR IGNORE INTO v9_tombstones (tenant_id, tombstone_id, namespace, target_type, target_id, target_revision, deletion_epoch, deleted_at)

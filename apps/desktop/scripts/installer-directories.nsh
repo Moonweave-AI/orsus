@@ -1,20 +1,20 @@
 !include "LogicLib.nsh"
 
-Var dshFinalDirectory
-Var dshNewDirectory
-Var dshOldDirectory
-Var dshOldMoved
-Var dshNewMoved
-Var dshDirectoryError
-Var dshDirectorySource
-Var dshDirectoryDestination
-Var dshRestoreError
-Var dshDirectoryLogDirectory
-Var dshRecoveryStopped
+Var orsusFinalDirectory
+Var orsusNewDirectory
+Var orsusOldDirectory
+Var orsusOldMoved
+Var orsusNewMoved
+Var orsusDirectoryError
+Var orsusDirectorySource
+Var orsusDirectoryDestination
+Var orsusRestoreError
+Var orsusDirectoryLogDirectory
+Var orsusRecoveryStopped
 
 ; MoveFileEx preserves the destination and exposes the Windows error before rollback changes it.
 ; Open files inside a directory can make its rename return access denied (5).
-!macro dshDirectoryOperation SOURCE DESTINATION RESULT PHASE
+!macro orsusDirectoryOperation SOURCE DESTINATION RESULT PHASE
   Push $0
   Push $1
   Push $2
@@ -60,28 +60,28 @@ Var dshRecoveryStopped
   Pop $0
 !macroend
 
-!macro dshReportDirectoryFailure
-  ${If} $dshRestoreError != 0
-    StrCpy $dshRecoveryStopped "1"
+!macro orsusReportDirectoryFailure
+  ${If} $orsusRestoreError != 0
+    StrCpy $orsusRecoveryStopped "1"
   ${EndIf}
   !ifmacrodef customInstallerDirectoryFailed
     !insertmacro customInstallerDirectoryFailed
   !else
-    DetailPrint "Directory operation failed ($dshDirectoryError): $dshDirectorySource -> $dshDirectoryDestination; restore error: $dshRestoreError"
+    DetailPrint "Directory operation failed ($orsusDirectoryError): $orsusDirectorySource -> $orsusDirectoryDestination; restore error: $orsusRestoreError"
   !endif
 !macroend
 
-!macro dshExtractPayload FILE
+!macro orsusExtractPayload FILE
   !ifmacrodef customInstallerExtract
     !insertmacro customInstallerExtract "${FILE}"
   !else
-    nsExec::ExecToStack '"$PLUGINSDIR\dsh-7za.exe" x -y -bd -bb0 "-o$INSTDIR" "${FILE}"'
+    nsExec::ExecToStack '"$PLUGINSDIR\orsus-7za.exe" x -y -bd -bb0 "-o$INSTDIR" "${FILE}"'
     Pop $R0
     Pop $R1
   !endif
   ${If} $R0 != 0
     DetailPrint $R1
-    Call dshRollbackDirectories
+    Call orsusRollbackDirectories
     !ifmacrodef customInstallerExtractFailed
       !insertmacro customInstallerExtractFailed "${FILE}"
     !else
@@ -92,32 +92,32 @@ Var dshRecoveryStopped
   ${EndIf}
 !macroend
 
-!macro dshStageApplication
+!macro orsusStageApplication
   !ifdef ORSUS_INSTALLER_LOG_DIR
     ; electron-builder defines the cache name after including our function bodies, before this section expands.
-    StrCpy $dshDirectoryLogDirectory "${ORSUS_INSTALLER_LOG_DIR}"
+    StrCpy $orsusDirectoryLogDirectory "${ORSUS_INSTALLER_LOG_DIR}"
   !endif
-  StrCpy $dshFinalDirectory $INSTDIR
+  StrCpy $orsusFinalDirectory $INSTDIR
   System::Call 'ole32::CoCreateGuid(g .r0) i .r1'
   ${If} $1 != 0
     SetErrorLevel 2
     Quit
   ${EndIf}
-  StrCpy $dshNewDirectory "$INSTDIR.new-$0"
-  StrCpy $dshOldDirectory "$INSTDIR.old-$0"
-  StrCpy $dshOldMoved ""
-  StrCpy $dshNewMoved ""
-  StrCpy $dshDirectoryError 0
-  StrCpy $dshRestoreError 0
-  StrCpy $dshRecoveryStopped ""
+  StrCpy $orsusNewDirectory "$INSTDIR.new-$0"
+  StrCpy $orsusOldDirectory "$INSTDIR.old-$0"
+  StrCpy $orsusOldMoved ""
+  StrCpy $orsusNewMoved ""
+  StrCpy $orsusDirectoryError 0
+  StrCpy $orsusRestoreError 0
+  StrCpy $orsusRecoveryStopped ""
   ClearErrors
-  CreateDirectory $dshNewDirectory
+  CreateDirectory $orsusNewDirectory
   ${If} ${Errors}
     SetErrorLevel 2
     Quit
   ${EndIf}
-  File /oname=$PLUGINSDIR\dsh-7za.exe "${ORSUS_SEVENZIP_PATH}"
-  StrCpy $INSTDIR $dshNewDirectory
+  File /oname=$PLUGINSDIR\orsus-7za.exe "${ORSUS_SEVENZIP_PATH}"
+  StrCpy $INSTDIR $orsusNewDirectory
   SetOutPath $INSTDIR
   !insertmacro installApplicationFiles
   !ifdef ORSUS_SEVENZIP_LICENSE_DIR
@@ -127,98 +127,98 @@ Var dshRecoveryStopped
   !ifdef UNINSTALLER_ICON
     File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"
   !endif
-  StrCpy $INSTDIR $dshFinalDirectory
+  StrCpy $INSTDIR $orsusFinalDirectory
   SetOutPath $PLUGINSDIR
 !macroend
 
 Function .onGUIEnd
-  Call dshCleanupDirectories
+  Call orsusCleanupDirectories
 FunctionEnd
 
-Function dshCleanupDirectories
-  ${If} $dshRecoveryStopped == "1"
+Function orsusCleanupDirectories
+  ${If} $orsusRecoveryStopped == "1"
     Return
   ${EndIf}
-  ${If} $dshFinalDirectory != ""
-    Call dshRollbackDirectories
+  ${If} $orsusFinalDirectory != ""
+    Call orsusRollbackDirectories
   ${EndIf}
 FunctionEnd
 
 ; Only directories created or renamed by this installer are removed during rollback.
-Function dshRollbackDirectories
+Function orsusRollbackDirectories
   SetOutPath $PLUGINSDIR
-  ${If} $dshNewMoved == "1"
-    RMDir /r "\\?\$dshFinalDirectory"
-    StrCpy $dshNewMoved ""
+  ${If} $orsusNewMoved == "1"
+    RMDir /r "\\?\$orsusFinalDirectory"
+    StrCpy $orsusNewMoved ""
   ${EndIf}
-  ${If} $dshOldMoved == "1"
-    !insertmacro dshDirectoryOperation "$dshOldDirectory" "$dshFinalDirectory" $dshRestoreError "restore"
-    ${If} $dshRestoreError != 0
+  ${If} $orsusOldMoved == "1"
+    !insertmacro orsusDirectoryOperation "$orsusOldDirectory" "$orsusFinalDirectory" $orsusRestoreError "restore"
+    ${If} $orsusRestoreError != 0
       ; Leave the complete backup in place if another process prevents restoration.
-      DetailPrint $dshOldDirectory
-      RMDir /r "\\?\$dshNewDirectory"
+      DetailPrint $orsusOldDirectory
+      RMDir /r "\\?\$orsusNewDirectory"
       Return
     ${EndIf}
-    StrCpy $dshOldMoved ""
+    StrCpy $orsusOldMoved ""
   ${EndIf}
-  ${If} $dshNewDirectory != ""
-    RMDir /r "\\?\$dshNewDirectory"
+  ${If} $orsusNewDirectory != ""
+    RMDir /r "\\?\$orsusNewDirectory"
   ${EndIf}
-  StrCpy $INSTDIR $dshFinalDirectory
+  StrCpy $INSTDIR $orsusFinalDirectory
 FunctionEnd
 
-Function dshPromoteDirectories
+Function orsusPromoteDirectories
   !ifmacrodef InstallerPublishStage
     !insertmacro InstallerPublishStage 2
   !endif
   ; SetOutPath opens a directory handle; release it before either rename.
   SetOutPath $PLUGINSDIR
   ClearErrors
-  ${If} ${FileExists} "$dshFinalDirectory\*.*"
-    StrCpy $dshDirectorySource $dshFinalDirectory
-    StrCpy $dshDirectoryDestination $dshOldDirectory
-    !insertmacro dshDirectoryOperation "$dshDirectorySource" "$dshDirectoryDestination" $dshDirectoryError "backup"
-    ${If} $dshDirectoryError != 0
-      Call dshRollbackDirectories
-      !insertmacro dshReportDirectoryFailure
+  ${If} ${FileExists} "$orsusFinalDirectory\*.*"
+    StrCpy $orsusDirectorySource $orsusFinalDirectory
+    StrCpy $orsusDirectoryDestination $orsusOldDirectory
+    !insertmacro orsusDirectoryOperation "$orsusDirectorySource" "$orsusDirectoryDestination" $orsusDirectoryError "backup"
+    ${If} $orsusDirectoryError != 0
+      Call orsusRollbackDirectories
+      !insertmacro orsusReportDirectoryFailure
       SetErrors
       Return
     ${EndIf}
-    StrCpy $dshOldMoved "1"
+    StrCpy $orsusOldMoved "1"
   ${Else}
     ; NSIS can create the destination before the install section starts.
-    StrCpy $dshDirectorySource $dshFinalDirectory
-    StrCpy $dshDirectoryDestination ""
-    !insertmacro dshDirectoryOperation "$dshDirectorySource" "" $dshDirectoryError "remove-empty"
-    ${If} $dshDirectoryError != 0
-      Call dshRollbackDirectories
-      !insertmacro dshReportDirectoryFailure
+    StrCpy $orsusDirectorySource $orsusFinalDirectory
+    StrCpy $orsusDirectoryDestination ""
+    !insertmacro orsusDirectoryOperation "$orsusDirectorySource" "" $orsusDirectoryError "remove-empty"
+    ${If} $orsusDirectoryError != 0
+      Call orsusRollbackDirectories
+      !insertmacro orsusReportDirectoryFailure
       SetErrors
       Return
     ${EndIf}
   ${EndIf}
   ClearErrors
-  StrCpy $dshDirectorySource $dshNewDirectory
-  StrCpy $dshDirectoryDestination $dshFinalDirectory
-  !insertmacro dshDirectoryOperation "$dshDirectorySource" "$dshDirectoryDestination" $dshDirectoryError "promote"
-  ${If} $dshDirectoryError != 0
-    Call dshRollbackDirectories
-    !insertmacro dshReportDirectoryFailure
+  StrCpy $orsusDirectorySource $orsusNewDirectory
+  StrCpy $orsusDirectoryDestination $orsusFinalDirectory
+  !insertmacro orsusDirectoryOperation "$orsusDirectorySource" "$orsusDirectoryDestination" $orsusDirectoryError "promote"
+  ${If} $orsusDirectoryError != 0
+    Call orsusRollbackDirectories
+    !insertmacro orsusReportDirectoryFailure
     SetErrors
     Return
   ${EndIf}
-  StrCpy $dshNewMoved "1"
-  SetOutPath $dshFinalDirectory
+  StrCpy $orsusNewMoved "1"
+  SetOutPath $orsusFinalDirectory
   !ifmacrodef InstallerPublishStage
     !insertmacro InstallerPublishStage 3
   !endif
   ClearErrors
 FunctionEnd
 
-!macro dshFinishDirectories
-  StrCpy $dshNewMoved ""
-  ${If} $dshOldMoved == "1"
-    RMDir /r "\\?\$dshOldDirectory"
-    StrCpy $dshOldMoved ""
+!macro orsusFinishDirectories
+  StrCpy $orsusNewMoved ""
+  ${If} $orsusOldMoved == "1"
+    RMDir /r "\\?\$orsusOldDirectory"
+    StrCpy $orsusOldMoved ""
   ${EndIf}
 !macroend

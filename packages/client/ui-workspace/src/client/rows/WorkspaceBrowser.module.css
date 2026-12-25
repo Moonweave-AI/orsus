@@ -1,7 +1,4 @@
 .root {
-  --dsw-session-list-edge-inset: var(--dsw-sidebar-inline-padding);
-  --dsw-session-list-scrollbar-width: 5px;
-  --dsw-session-list-scrollbar-offset: 2px;
   flex: none;
   min-height: 0;
   min-width: 0;
@@ -10,11 +7,6 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding-right: var(--dsw-session-list-edge-inset);
-}
-
-.root.rail {
-  padding-right: 0;
 }
 
 .iconButton {
@@ -22,14 +14,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--dsw-control-h-xs);
+  height: var(--dsw-control-h-xs);
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   padding: 0;
   background: transparent;
   cursor: pointer;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-3);
 }
 
 /* The action cluster animates its width and the search pill rounds its corners,
@@ -41,88 +33,61 @@
   outline-offset: -2px;
 }
 
-.iconButton[data-filtering] {
-  color: var(--dsw-accent-text);
-  background: var(--dsw-accent-soft);
-}
-
 .iconButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
-/* View-options dropdown card: labels are short, so a content-sized card reads
-   cramped and its width shifts with the locale — hold a stable floor. */
-.viewOptionsMenu {
-  min-width: 200px;
-}
+.arrangeMenu { min-width: 195px; }
+.filterMenu { min-width: 178px; }
 
 /* Section header: title, an inline search control, and the two trailing
    actions. Expanding search collapses the action cluster and takes its room. */
+/* The header stays above the scrolling list. */
 .sectionHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--dsw-specific-sidebar-fill);
   flex: none;
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: 3px;
   width: 100%;
   min-width: 0;
-  height: 26px;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  height: 39px;
   padding: 0 4px 0 8px;
-  margin-bottom: 4px;
   box-sizing: border-box;
-  border-radius: var(--dsw-radius-md);
   overflow: hidden;
   color: var(--dsw-text-3);
-}
-
-.root:not(.rail) .sectionHeader {
-  margin-top: 2px;
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
 }
 
 .sectionLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 26px;
+  margin-inline-start: -5px;
+  padding: 0 5px;
   border: 0;
-  border-radius: var(--dsw-radius-xs);
-  padding: 0;
+  border-radius: var(--dsw-radius-6);
   background: none;
-  color: inherit;
+  color: var(--dsw-text-3);
   font: inherit;
-  cursor: pointer;
-  flex: 0 1 auto;
-  max-width: none;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: left;
-  min-height: 24px;
-  line-height: 20px;
-  opacity: 1;
-  transition:
-    max-width 180ms var(--dsw-ease-standard),
-    margin-right 180ms var(--dsw-ease-standard),
-    opacity 120ms var(--dsw-ease-standard),
-    transform 180ms var(--dsw-ease-standard),
-    visibility 0s linear;
+  cursor: pointer;
 }
 
-.sectionLabel:hover { color: var(--dsw-accent-text); }
+.sectionLabel:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .sectionLabel:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); }
 
-.sectionLabelHidden {
-  max-width: 0;
-  margin-right: -6px;
-  opacity: 0;
-  transform: translateX(-4px);
-  visibility: hidden;
-  transition-delay: 0s, 0s, 0s, 0s, 180ms;
-}
-
 .searchSlot {
-  flex: 1 0 28px;
-  max-width: 28px;
+  flex: 1 0 var(--dsw-control-h-xs);
+  max-width: var(--dsw-control-h-xs);
   min-width: 0;
   display: flex;
   align-items: center;
@@ -146,7 +111,7 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   max-width: 60px;
   opacity: 1;
   overflow: hidden;
@@ -160,7 +125,7 @@
 
 .headerActionsHidden {
   max-width: 0;
-  margin-left: -6px;
+  margin-left: -3px;
   opacity: 0;
   transform: translateX(4px);
   visibility: hidden;
@@ -198,10 +163,10 @@
   height: 30px;
   margin-inline: -2px;
   padding: 0 4px 0 0;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-md);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
   background: transparent;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 .searchButton {
@@ -209,14 +174,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--dsw-control-h-xs);
+  height: var(--dsw-control-h-xs);
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   padding: 0;
   background: transparent;
   cursor: pointer;
-  color: inherit;
+  color: var(--dsw-text-3);
 }
 
 .searchExpanded .searchButton {
@@ -225,7 +190,8 @@
 }
 
 .searchButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 .searchExpanded .searchButton:hover {
@@ -241,8 +207,8 @@
   background: transparent;
   opacity: 0;
   pointer-events: none;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-alias-label-primary);
   transition: opacity 120ms var(--dsw-ease-standard);
 }
@@ -265,15 +231,15 @@
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   padding: 0;
   background: transparent;
   cursor: pointer;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-3);
 }
 
 .clearButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 /* Rail variant (own .rail class from the wide owner prop — the region never
@@ -320,7 +286,7 @@
 }
 
 .rail .searchButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 /* List seat: always mounted so the shell foot never moves. */
@@ -379,16 +345,41 @@
   padding-bottom: 12px;
 }
 
-.flatList > * + *,
-.searchTree > [role='treeitem'] + [role='treeitem'],
-.groupSection > * + * {
-  margin-top: 2px;
+/* A group's rows hang from a line under its folder glyph. */
+.branch {
+  margin-inline-start: 11px;
+  border-inline-start: 1px solid var(--dsw-border-subtle);
+  padding-inline-start: 8px;
+}
+
+.branchAction {
+  display: flex;
+  align-items: center;
+  border: none;
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font: inherit;
+  cursor: pointer;
+  gap: 8px;
+  width: 100%;
+  height: var(--dsw-control-h-sm);
+  padding: 0 4px 0 9px;
+  font-size: var(--dsw-font-size-13);
+}
+
+.branchAction > svg { color: var(--dsw-text-3); }
+.branchAction:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+
+.filterChip {
+  align-self: flex-start;
+  margin: 0 8px 6px;
 }
 
 .searchStatus {
   padding: 10px 12px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -411,7 +402,6 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  corner-shape: round;
 }
 
 .skeletonBars {
@@ -453,8 +443,8 @@
   box-sizing: border-box;
 }
 
-.groupSection + .groupSection {
-  margin-top: 4px;
+.groupSection {
+  margin-bottom: 4px;
 }
 
 .listTopDropIndicator,
@@ -490,7 +480,7 @@
 .listTopDropIndicator {
   top: -8px;
   left: 0;
-  right: var(--dsw-session-list-edge-inset);
+  right: 0;
 }
 
 .listTopDropActive > .workspaceDropBefore:first-child::before {
@@ -512,73 +502,53 @@
   box-sizing: border-box;
   height: 28px;
   border: none;
-  border-radius: var(--dsw-radius-sm);
-  padding: 0 12px 0 calc(28px + var(--dsw-workspace-indent, 0px));
+  border-radius: var(--dsw-radius-6);
+  padding: 0 12px 0 29px;
   background: transparent;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   color: var(--dsw-alias-label-tertiary);
 }
 
-.groupSection > .sessionOverflowButton {
-  margin-top: 0;
-}
-
 .sessionOverflowButton:hover {
-  background: transparent;
+  background: var(--dsw-state-hover);
   color: var(--dsw-alias-label-secondary);
 }
 
 .empty {
   padding: 16px 12px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .emptyState {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  margin-top: 12px;
-  padding: 0 12px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.emptyState > svg {
-  margin-bottom: 4px;
-  color: var(--dsw-alias-label-caption);
-}
-
-.emptyAction {
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-link);
+  padding: 8px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
 }
 
 /* Rename dialog form (same figma dialog family as the create modals). */
 .renameInput {
   box-sizing: border-box;
   width: 100%;
-  height: 44px;
-  padding: 7px 14px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-lg);
+  height: var(--dsw-control-h-md);
+  padding: 0 10px;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
   outline: none;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   font-weight: 400;
-  line-height: 22px;
+  line-height: var(--dsw-leading-14);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -588,18 +558,14 @@
 
 .renameError {
   margin-top: 8px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.deleteAction:not(:disabled) {
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-alias-state-error-primary);
 }
 
 .deleteStatus {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -607,8 +573,8 @@
 .archiveActivity {
   margin: 0 0 8px;
   padding-left: 18px;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -643,6 +609,12 @@
   gap: 8px;
   padding: 16px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   overflow-wrap: anywhere;
+}
+
+.iconButton.iconButton,
+.searchButton.searchButton,
+.clearButton.clearButton {
+  padding: 0;
 }

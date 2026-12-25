@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-research-engines-evidence-and-domain-packs.md
 /agent-note-research-engines-evidence-and-domain-packs:
-  en: 77d86163fd06dec3
-  zh: b8296cbbd0208360
+  en: e950e4a465c4298f
+  zh: 67ca0694bb531572
 /agent-note-research-engines-evidence-and-domain-packs/problem:
   en: 072206d0f2d9f710
   zh: aa90eefbb4ba9039
@@ -24,14 +24,14 @@
   en: 01ab1651b23b4617
   zh: b8b16b0e74cb0738
 /agent-note-research-engines-evidence-and-domain-packs/proposal/domain-packs:
-  en: ce5ffb98f8699113
-  zh: b10618135ea14694
+  en: 686ff9d6d602a917
+  zh: 15c84543b96a8dfb
 /agent-note-research-engines-evidence-and-domain-packs/proposal/measurement-bench:
   en: a63458b9d2da06ed
   zh: b906c96a12bfb459
 /agent-note-research-engines-evidence-and-domain-packs/alternatives-considered:
-  en: 298708ff1e067108
-  zh: 4df42d2f62688ce1
+  en: a8290b8f52ff5d99
+  zh: 9dd11c6d15ec4733
 /agent-note-research-engines-evidence-and-domain-packs/acceptance-criteria:
   en: ea373ab570e9ac6f
   zh: 655918de77bd5553

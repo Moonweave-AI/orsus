@@ -57,6 +57,7 @@ function useObservedThinkingMs(running: boolean): number | null {
  * when a paragraph's first line completes. Mode changes toggle CSS display without unmounting
  * collapsed summaries.
  * @param props.text - complete or streaming reasoning text.
+ * @param props.durationMs - recorded thinking time; absent while streaming, when this client measures it.
  * @param props.running - whether this block is the streaming tail.
  * @param props.usePresentation - live display-policy selector for this reasoning row.
  * @param props.useDisclosure - independent open state with enclosing-Turn resets.
@@ -64,22 +65,25 @@ function useObservedThinkingMs(running: boolean): number | null {
  * @param props.t - conversation locale seat for the disclosure and running status.
  * @returns the reasoning disclosure.
  */
-export const ReasoningRow = memo(function ReasoningRow({ text, running, usePresentation, useDisclosure, renderSlot, t }: {
+export const ReasoningRow = memo(function ReasoningRow({
+  text, durationMs, running, usePresentation, useDisclosure, renderSlot, t,
+}: {
   text: string
+  durationMs?: number | undefined
   running: boolean
   useDisclosure: UseDisclosure
   usePresentation: UsePresentation
   t: ChatViewSlotProps['t']
 } & Pick<PropsRenderSlots<'conversation.chat.reasoning.body'>, 'renderSlot'>) {
   const { expanded, toggle } = useDisclosure()
-  const thoughtMs = useObservedThinkingMs(running)
+  const observedMs = useObservedThinkingMs(running)
+  const thoughtMs = durationMs ?? observedMs
   const seconds = thoughtMs === null ? 0 : Math.round(thoughtMs / 1000)
   const title = thoughtMs === null || thoughtMs < THOUGHT_MIN_MS ? t('message.think')
-    : t('message.thoughtFor', {
-      duration: seconds < 60
-        ? t('duration.compactSeconds', { seconds })
-        : t('duration.compactMinutes', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 }),
-    })
+    : seconds < 60 ? t('message.thoughtForSeconds', { seconds })
+      : t('message.thoughtFor', {
+        duration: t('duration.compactMinutes', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 }),
+      })
   const summaryText = running ? latestCompletedParagraphFirstLine(text) : firstLine(text)
   const summary = useMemo(() => summaryText.replaceAll('**', ''), [summaryText])
   const preview = usePresentation(policy => !expanded && summary !== ''

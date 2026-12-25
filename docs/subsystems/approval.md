@@ -2,7 +2,7 @@
 
 English | [中文](approval.zh.md)
 
-The user-approval seam of [dsh-user-approval](../../packages/interaction/user-approval) answers one question: may this specific action proceed? It owns the shared request/outcome vocabulary, the `ctx.approval` dispatch service, the `approval/request` answerer waterfall, the log-only audit pair, and the per-session `ask`/`never` policy. UI channels may provide human answerers; the [ACP automation bridge](../../packages/acp/acp) provides one-shot machine decisions for its own agents. Callers such as [dsh-tools](../../packages/core/tools) and [dsh-tool-bash](../../packages/shell/tool-bash) consume the closed outcome and fail closed unless it is `allowed-once`.
+The user-approval seam of [orsus-user-approval](../../packages/interaction/user-approval) answers one question: may this specific action proceed? It owns the shared request/outcome vocabulary, the `ctx.approval` dispatch service, the `approval/request` answerer waterfall, the log-only audit pair, and the per-session `ask`/`never` policy. UI channels may provide human answerers; the [ACP automation bridge](../../packages/acp/acp) provides one-shot machine decisions for its own agents. Callers such as [orsus-tools](../../packages/core/tools) and [orsus-tool-bash](../../packages/shell/tool-bash) consume the closed outcome and fail closed unless it is `allowed-once`.
 
 Source: [`packages/interaction/user-approval/src/index.ts`](../../packages/interaction/user-approval/src/index.ts)
 
@@ -194,6 +194,22 @@ async requestWithDecision( req: ApprovalRequest, ): Promise<{ readonly outcome: 
  * @returns `'once'`, `'session'`, or `'always'`, or `undefined` when no scope was reported.
  */
 decisionScopeOf(req: ApprovalRequestEvent): ApprovalDecisionScope | undefined
+
+/**
+ * Read who or what an answerer reported as deciding `req`, for a caller that stores a lasting choice made on it.
+ * @param req - the request object passed to {@link request} or received by an answerer.
+ * @returns the reported origin, or `undefined` when no answerer reported one.
+ */
+originOf(req: ApprovalRequestEvent): ApprovalDecisionOrigin | undefined
+
+/**
+ * Report which person answers a pending request in the conversation. The Host calls this when it admits the answer,
+ * because only the connection knows who is calling; the answer itself settles the request afterwards.
+ * @param requestId - identifier of the pending request.
+ * @param by - principal id of the answering person.
+ * @returns false when no such request is pending.
+ */
+noteAnsweringPerson(requestId: ApprovalRequestId, by: string): boolean
 
 /**
  * Report who or what decided a pending request. An answerer calls this with the request it received, before it
@@ -394,6 +410,14 @@ markAllRead(principal: PrincipalId, section?: string): Promise<number>
  * @returns disposer that removes the policy.
  */
 registerApproverPolicy(policy: InboxApproverPolicy): () => void
+
+/**
+ * Add a source that names the one person who may approve an item. That person decides the item like an approver.
+ * Everybody else, approvers included, may only reject it and is refused with `InboxDecisionForbidden` otherwise.
+ * @param owner - returns the person, or undefined when the item is not its own.
+ * @returns disposer that removes the source.
+ */
+registerApprovalOwner(owner: InboxApprovalOwner): () => void
 
 /**
  * Move an open item into or out of one human recipient's Later queue.

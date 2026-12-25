@@ -294,7 +294,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Launcher-owned profile data',
     mode: 'core',
     consumers: ['plugin-manager'],
-    note: 'The dsh launcher supplies data-only profile locations and composition inputs; reload scheduling belongs to dsh-hmr.',
+    note: 'The orsus launcher supplies data-only profile locations and composition inputs; reload scheduling belongs to orsus-hmr.',
   },
   {
     key: 'connection',
@@ -498,6 +498,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Reads and writes plugin configuration rows over the generated Remote namespace for the configuration page.',
   },
   {
+    key: 'skillFoldersController',
+    pkg: 'api-settings-controller',
+    title: 'Host project-skill trust Remote controller',
+    mode: 'core',
+    note: 'Lists trusted project folders and the Workspace folders awaiting trust, and grants or withdraws trust for the owner only.',
+  },
+  {
     key: 'mcpController',
     pkg: 'api-settings-controller',
     title: 'Host MCP server Remote controller',
@@ -605,7 +612,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Runtime type registry',
     mode: 'core',
     consumers: ['typert-loader', 'api-gateway'],
-    note: 'Plugins register live zod contributions directly or through dsh-typert-loader; the API gateway consumes invocation descriptors and providers, while other runtime consumers query schemas and reflection metadata at their own edges.',
+    note: 'Plugins register live zod contributions directly or through orsus-typert-loader; the API gateway consumes invocation descriptors and providers, while other runtime consumers query schemas and reflection metadata at their own edges.',
   },
   {
     key: 'typertGateway',
@@ -905,7 +912,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Concrete loop driver',
     mode: 'bundle',
     consumers: ['base', 'sdk-minimal'],
-    note: 'The one concrete loop plugin; extension packages depend on dsh-agent events and services, not on this package.',
+    note: 'The one concrete loop plugin; extension packages depend on orsus-agent events and services, not on this package.',
   },
   {
     key: 'schedule',
@@ -1453,7 +1460,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Client plugin graph host',
     mode: 'core',
     consumers: ['client-hmr'],
-    note: 'Composes the __ORSUS_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers.',
+    note: 'Composes the __ORSUS_BOOT__ entry graph from an incremental orsus.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers.',
   },
   {
     key: 'workflowEngine',
@@ -1638,6 +1645,28 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores automation rules and runs, rechecks the authorizer before each action, evaluates ctx.autonomy before external dispatch, and passes an a2a-call resident as the A2A client actor after approval.',
   },
   {
+    key: 'integrations',
+    pkg: 'experimental-integrations',
+    title: 'Connected apps',
+    mode: 'core',
+    note: 'Owns the app registry, the stored connections and their sign-in, permission levels, prepared calls with a preview, receipts, and change events of connected apps.',
+  },
+  {
+    key: 'codeReview',
+    pkg: 'experimental-code-review',
+    title: 'Code review sources',
+    mode: 'core',
+    note: 'Merges reviews of connected code servers and local branches, and stores comments, verdicts, and merges at their source.',
+  },
+  {
+    key: 'codeReviewController',
+    pkg: 'experimental-code-review',
+    title: 'Code review Remote controller',
+    mode: 'core',
+    consumers: ['client-ui-code-review'],
+    note: 'Answers the Code review page for the verified member and starts a Session about a review.',
+  },
+  {
     key: 'objectives',
     pkg: 'experimental-objectives',
     title: 'Objective tree service',
@@ -1737,6 +1766,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['experimental-workspace-domain', 'experimental-workspace-work'],
     note: 'Propagates Space, actor, root, and authority context from parent sessions to delegated subagents and normalizes local Space scope.',
+  },
+  {
+    key: 'sessionSnapshots',
+    pkg: 'experimental-client-ui-session-workbench',
+    title: 'Session workspace snapshots',
+    mode: 'core',
+    consumers: ['experimental-workspace-comms'],
+    note: 'Captures, compares, and restores Session workspace file trees through an isolated Git object store without touching the workspace Git history.',
   },
 ]
 
@@ -1874,12 +1911,12 @@ function stripYamlScalar(value: string): string {
 
 const APP_EXAMPLES = [
   {
-    id: 'dsh_base',
+    id: 'orsus_base',
     rel: 'apps/cli/composition.md',
-    title: 'DSH Base Composition',
+    title: 'Orsus Base Composition',
     label: 'packages/bundle/base/cordis.patch.yml',
     config: 'packages/bundle/base/cordis.patch.yml',
-    summary: 'The dsh-base bundle patch shared by the web, headless, sdk, and acp profiles; their mode bundles and user layers patch over it, while sdk-minimal owns a separate standalone tree.',
+    summary: 'The orsus-base bundle patch shared by the web, headless, sdk, and acp profiles; their mode bundles and user layers patch over it, while sdk-minimal owns a separate standalone tree.',
   },
 ]
 
@@ -1923,6 +1960,9 @@ type CallSiteIndex = Map<ts.SignatureDeclaration | ts.JSDocSignature, ts.CallExp
  * so a branch for an unlisted name is silently dead.
  */
 const EVENT_API_METHODS = new Set(['on', 'once', 'emit', 'parallel', 'serial', 'waterfall', 'dispatch'])
+const CONTEXT_SOURCE = 'vendor/cordis/src/context.ts'
+const EVENTS_SERVICE_SOURCE = 'vendor/cordis/src/events.ts'
+const AGENT_DISPATCH_SOURCE = 'packages/core/agent/src/dispatch.ts'
 
 /**
  * Collect event dispatch/listener relations from real cross-file receiver types.
@@ -1948,9 +1988,9 @@ export class EventRelationCollector {
     private readonly project: TypeScriptProject,
     private readonly sources: readonly PackageSource[],
   ) {
-    this.contextType = this.declaredType('vendor/cordis/src/context.ts', 'Context')
-    this.agentDispatchType = this.declaredType('packages/core/agent/src/dispatch.ts', 'AgentEventDispatch')
-    this.eventsServiceType = this.declaredType('vendor/cordis/src/events.ts', 'EventsService')
+    this.contextType = this.declaredType(CONTEXT_SOURCE, 'Context')
+    this.agentDispatchType = this.declaredType(AGENT_DISPATCH_SOURCE, 'AgentEventDispatch')
+    this.eventsServiceType = this.declaredType(EVENTS_SERVICE_SOURCE, 'EventsService')
     this.packageSourceFiles = new Set(sources.map(source => source.sourceFile))
   }
 
@@ -2103,7 +2143,7 @@ export class EventRelationCollector {
     return declarations.some((declaration) => {
       return ts.isFunctionDeclaration(declaration)
         && declaration.name?.text === 'emitAgentEvent'
-        && this.project.relativePath(declaration.getSourceFile()) === 'packages/core/agent/src/dispatch.ts'
+        && this.project.relativePath(declaration.getSourceFile()) === AGENT_DISPATCH_SOURCE
     })
   }
 
@@ -2293,6 +2333,8 @@ function unionSets<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): Set<T> {
   return out
 }
 
+const EVENT_PACKAGE_SOURCE = /^packages\/[^/]+\/([^/]+)\/src\/.+\.ts$/
+
 /**
  * Select the package source files of one project in deterministic order.
  * @param project - the loaded repository TypeScript project.
@@ -2301,13 +2343,23 @@ function unionSets<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): Set<T> {
 export function collectPackageSources(project: TypeScriptProject): PackageSource[] {
   return project.sourceFiles().flatMap((sourceFile): PackageSource[] => {
     const rel = project.relativePath(sourceFile)
-    const match = /^packages\/[^/]+\/([^/]+)\/src\/.+\.ts$/.exec(rel)
+    const match = EVENT_PACKAGE_SOURCE.exec(rel)
     return match?.[1] ? [{ rel, pkg: match[1], sourceFile }] : []
   }).sort((left, right) => left.rel.localeCompare(right.rel))
 }
 
+/**
+ * Load the Host package sources and the Cordis declarations used to classify receivers.
+ * @param projectRoot - repository root containing the Host face config.
+ * @returns The project used to collect event relations.
+ */
+export function createEventRelationProject(projectRoot: string): TypeScriptProject {
+  return new TypeScriptProject(projectRoot, 'host', (_file, rel) =>
+    EVENT_PACKAGE_SOURCE.test(rel) || rel === CONTEXT_SOURCE || rel === EVENTS_SERVICE_SOURCE)
+}
+
 function collectEventRelations(): Map<string, EventRelation> {
-  const project = new TypeScriptProject(root)
+  const project = createEventRelationProject(root)
   return new EventRelationCollector(project, collectPackageSources(project)).collect()
 }
 
@@ -2466,7 +2518,7 @@ function renderLifecycle(): string {
     '',
     'The `assistant/message` event records every successful provider call, including content-less and `max-tokens` finishes, and embeds the exact compact timed stream. Empty content stays out of derived history. A failed, retried, cancelled, or stream-error attempt that reaches settlement without a surface message records its stream as `assistant/attempt`. Live `agent/assistant-stream` chunk frames are transient; replay reads either durable settlement, and a hard process loss before settlement leaves no durable attempt stream.',
     '',
-    '`dsh-compaction-basic` uses `agent/pre-step` for pressure before request derivation and `agent/request-error` only for canonical context overflow. Once either trigger qualifies, optional tool-result pruning runs before summary selection. Recovery runs within the open step and retries only when pruning or summarization advances the surface replacement generation; otherwise the original request error remains authoritative. Each retry prepares its call and reconciles the retained rendered assembly before request derivation, without repeating assembly, pre-step, or user admission.',
+    '`orsus-compaction-basic` uses `agent/pre-step` for pressure before request derivation and `agent/request-error` only for canonical context overflow. Once either trigger qualifies, optional tool-result pruning runs before summary selection. Recovery runs within the open step and retries only when pruning or summarization advances the surface replacement generation; otherwise the original request error remains authoritative. Each retry prepares its call and reconciles the retained rendered assembly before request derivation, without repeating assembly, pre-step, or user admission.',
     '',
     'The returned `agent/pre-step` decision is authoritative; listeners wrapping `next()` preserve downstream messages and `startsRequestSeries` unless replacement is intentional. Steering and injected context pass through the same waterfall after a later claim operation takes their next-step batch.',
     '',
@@ -2582,7 +2634,7 @@ function spliceChineseRegions(doc: GraphDoc): GraphDoc {
 function renderIndex(docs: GraphDoc[]): string {
   const labels: Record<string, string> = {
     'docs/capability-seams.md': 'capability seams and core services',
-    'apps/cli/composition.md': 'dsh shared base composition',
+    'apps/cli/composition.md': 'orsus shared base composition',
     'docs/event-producer-consumer.md': 'event producer/consumer matrix',
     'docs/agent-lifecycle.md': 'agent turn and step lifecycle',
     'docs/tool-execution-pipeline.md': 'tool execution pipeline',

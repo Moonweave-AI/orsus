@@ -46,7 +46,7 @@ afterEach(async () => {
 })
 
 async function tempDir(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-bench-convert-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-bench-convert-'))
   created.push(directory)
   return directory
 }

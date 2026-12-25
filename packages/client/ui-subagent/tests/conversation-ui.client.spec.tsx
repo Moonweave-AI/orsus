@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { allowAllAccess, makeTranslate, RemoteError, sessionSnapshot } from '@moonweaveai/orsus-client-test-runtime'
 import type {
   SessionListState, SessionSummary, SessionSnapshot,
@@ -411,6 +411,25 @@ describe('SubagentHeaderLineage', () => {
     expect(screen.queryByRole('tree')).toBeNull()
   })
 
+  it('closes a hover-opened catalog on Escape while focus stays elsewhere', async () => {
+    vi.useFakeTimers()
+    render(<><input aria-label="draft" /><HeaderCatalog {...props(catalog())} /></>)
+    const draft = screen.getByRole('textbox', { name: 'draft' })
+    draft.focus()
+    fireEvent.mouseEnter(screen.getByRole('button', { name: /1 个子智能体，正在运行/ }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(150) })
+    screen.getByRole('tree')
+    fireEvent.keyDown(draft, { key: 'a' })
+    screen.getByRole('tree')
+    const handled = createEvent.keyDown(draft, { key: 'Escape' })
+    handled.preventDefault()
+    fireEvent(draft, handled)
+    screen.getByRole('tree')
+    fireEvent.keyDown(draft, { key: 'Escape' })
+    expect(screen.queryByRole('tree')).toBeNull()
+    expect(document.activeElement).toBe(draft)
+  })
+
   it('keeps the hover catalog open when the pointer returns directly to its trigger', async () => {
     vi.useFakeTimers()
     render(<HeaderCatalog {...props(catalog())} />)
@@ -709,7 +728,7 @@ describe('SubagentHeaderLineage', () => {
 
     expect(deferred.refreshProjection).toHaveBeenCalledWith(CHILD)
     expect(screen.getByRole('group').getAttribute('aria-busy')).toBe('true')
-    expect(screen.getByText('正在加载子智能体…')).toBeTruthy()
+    expect(screen.getByRole('status', { name: '正在加载子智能体…' })).toBeTruthy()
     expect(screen.queryByRole('treeitem', { name: '正在加载子智能体' })).toBeNull()
     expect(screen.queryByRole('treeitem', { name: /grandchild/ })).toBeNull()
     expect(screen.queryByText(/模式未知/)).toBeNull()
@@ -722,7 +741,7 @@ describe('SubagentHeaderLineage', () => {
       },
     }
     view.rerender(<HeaderCatalog {...current} />)
-    expect(screen.getByText('正在加载子智能体…')).toBeTruthy()
+    expect(screen.getByRole('status', { name: '正在加载子智能体…' })).toBeTruthy()
     expect(screen.queryByRole('treeitem', { name: /grandchild/ })).toBeNull()
     expect(screen.queryByText(/模式未知/)).toBeNull()
 
@@ -745,7 +764,7 @@ describe('SubagentHeaderLineage', () => {
     expect(screen.getByRole('group').getAttribute('aria-busy')).toBeNull()
     expect(screen.getByRole('treeitem', { name: /indexer/ }).querySelector('[data-state="idle"]')).not.toBeNull()
     expect(screen.getByRole('treeitem', { name: /critic/ }).querySelector('[data-state="ongoing"]')).not.toBeNull()
-    expect(screen.queryByText('正在加载子智能体…')).toBeNull()
+    expect(screen.queryByRole('status', { name: '正在加载子智能体…' })).toBeNull()
     expect(screen.queryByText(/模式未知/)).toBeNull()
     expect(deferred.refreshProjection).toHaveBeenCalledExactlyOnceWith(CHILD)
     expect(deferred.openChild).not.toHaveBeenCalled()
@@ -822,7 +841,7 @@ describe('SubagentHeaderLineage', () => {
     expect(child.hasAttribute('aria-expanded')).toBe(false)
     expect(within(child).queryByRole('button', { name: /下级子智能体/ })).toBeNull()
     expect(screen.queryByRole('group')).toBeNull()
-    expect(screen.queryByText('正在加载子智能体…')).toBeNull()
+    expect(screen.queryByRole('status', { name: '正在加载子智能体…' })).toBeNull()
     fireEvent.keyDown(child, { key: 'ArrowRight' })
     expect(input.refreshProjection).toHaveBeenCalledExactlyOnceWith(CHILD)
     expect(input.openChild).not.toHaveBeenCalled()
@@ -881,7 +900,7 @@ describe('SubagentHeaderLineage', () => {
     expect(child.hasAttribute('aria-expanded')).toBe(false)
     expect(within(child).queryByRole('button', { name: /下级子智能体/ })).toBeNull()
     expect(screen.queryByRole('treeitem', { name: /grandchild/ })).toBeNull()
-    expect(screen.queryByText('正在加载子智能体…')).toBeNull()
+    expect(screen.queryByRole('status', { name: '正在加载子智能体…' })).toBeNull()
     expect(screen.queryByRole('group')).toBeNull()
     expect(input.openChild).not.toHaveBeenCalled()
     fireEvent.keyDown(child, { key: 'Enter' })
@@ -1105,7 +1124,7 @@ describe('SubagentHeaderLineage', () => {
 
     const switcher = screen.getByRole('button', { name: '切换子智能体：worker' })
     hoverCatalog(switcher)
-    expect(screen.getByText('正在加载子智能体…')).toBeTruthy()
+    expect(screen.getByRole('status', { name: '正在加载子智能体…' })).toBeTruthy()
     expect(screen.queryAllByRole('treeitem')).toEqual([])
     expect(input.refreshProjection).not.toHaveBeenCalled()
   })
@@ -1182,7 +1201,7 @@ describe('SubagentHeaderLineage', () => {
     const switcher = screen.getByRole('button', { name: '切换子智能体：正在扫描项目文件' })
     expect(input.refreshProjection).not.toHaveBeenCalled()
     hoverCatalog(switcher)
-    expect(screen.getByText('正在加载子智能体…')).toBeTruthy()
+    expect(screen.getByRole('status', { name: '正在加载子智能体…' })).toBeTruthy()
     expect(screen.queryAllByRole('treeitem')).toEqual([])
     expect(input.refreshProjection).not.toHaveBeenCalled()
   })

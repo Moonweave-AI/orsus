@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-09-08-desktop-mandatory-update-api.md
 /agent-note-desktop-mandatory-update-api:
-  en: c0ea3f7826d8e253
-  zh: 89feec8209a54f26
+  en: 61afe00e290ce66f
+  zh: 986da34087879e31
 /agent-note-desktop-mandatory-update-api/problem:
   en: cc14e499c0f87586
   zh: 4cf849710b782d4b
 /agent-note-desktop-mandatory-update-api/proposal:
-  en: 264c54ffe91f3193
-  zh: 005512e1c498ccc1
+  en: 8a33b4ee834d8973
+  zh: dcc59b4da7d79f20
 /agent-note-desktop-mandatory-update-api/proposal/endpoint-and-access:
-  en: c9f53773a42e779e
-  zh: a50a6e98eb92c479
+  en: 1e5bda00c2e52a1c
+  zh: ac5737d9afb48390
 /agent-note-desktop-mandatory-update-api/proposal/request:
-  en: cc6bb32457afcb79
-  zh: a8b661c58f120524
+  en: 96d3ffb945002424
+  zh: d89ac99be49d93fe
 /agent-note-desktop-mandatory-update-api/proposal/no-mandatory-update:
   en: 4814b1bd7002d6ed
   zh: 3f0d77beb046e2fc
@@ -24,8 +24,8 @@
   en: d3ae240665143695
   zh: 486115cd2fdf35ed
 /agent-note-desktop-mandatory-update-api/proposal/errors-and-policy-matching:
-  en: ce7ab9adf3cbc840
-  zh: d6f9734ab54b8f33
+  en: 23427282420da436
+  zh: 3112c4bb2b47873a
 /agent-note-desktop-mandatory-update-api/proposal/policy-publication-and-current-decisions:
   en: d4d70e1541b2c2d1
   zh: a1b6e62a05b239be
@@ -33,11 +33,11 @@
   en: d176fc8d0eb355db
   zh: b9f60de3e4f0a3fc
 /agent-note-desktop-mandatory-update-api/alternatives-considered:
-  en: 1b69fd084869fb38
-  zh: 90efcd2484f5a175
+  en: af3f03567c23257f
+  zh: 260a928d44e93a43
 /agent-note-desktop-mandatory-update-api/acceptance-criteria:
-  en: 6708b52f0c474ca7
-  zh: 0ce9c9d3aa2e82c7
+  en: 29b793863f198861
+  zh: 732d18f3996af21e
 /agent-note-desktop-mandatory-update-api/risks:
   en: a5689674032b188e
   zh: 06b83a878fba55b3

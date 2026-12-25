@@ -27,12 +27,12 @@ export function DecisionCard({ items, onResolve, onUndo, title }: { items: Decis
     <div className={css.dec} tabIndex={0} onKeyDown={key} aria-label={t('decisions')}>
       <div className={css.decH}><I icon={ShieldAlert} />{title ? title(pending.length) : pending.length ? t('needYourInput', { length: pending.length }) : t('allCaughtUp')}<span className={css.grow} /><span className={cx(css.tCaption, css.c3)}>{t('kbdNav')}</span></div>
       {items.map(r => done[r.id] ? (
-        <div key={r.id} className={cx(css.decRow, css.decFold)}><Check size={14} style={{ color: 'var(--dsw-success-fg)' }} /><span className={cx(css.tUiReg, css.c3, css.grow, css.trunc)}>{r.question} · {done[r.id]}</span><Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { setDone(({ [r.id]: _x, ...rest }) => rest); onUndo?.(r.id) }}>{t('undo')}</Button></div>
+        <div key={r.id} className={cx(css.decRow, css.decFold)}><Check size={14} style={{ color: 'var(--dsw-success-fg)' }} /><span className={cx(css.tUiReg, css.c3, css.grow, css.trunc)}>{r.question} · {done[r.id]}</span><Button size="xs" variant="ghost" icon={<Undo2 size={14} strokeWidth={1.5} />} onClick={() => { setDone(({ [r.id]: _x, ...rest }) => rest); onUndo?.(r.id) }}>{t('undo')}</Button></div>
       ) : (
         <div key={r.id} className={css.decRow} data-active={act?.id === r.id}>
           <div className={cx(css.row, css.gap2)}><Avatar kind="agent" name={r.agent} size={20} /><span className={cx(css.tCaption, css.c3)}>{r.agent}</span></div>
           <div className={css.col}><span className={cx(css.tUi, css.c1)} style={{ fontSize: 14, lineHeight: '22px' }}>{r.question}</span>{r.detail && <span className={cx(css.tUiReg, css.c3)}>{r.detail}</span>}</div>
-          <div className={css.opts}>{r.options.map((o, k) => <button key={o.id} className={css.opt} data-rec={o.recommended} onClick={() =>{  answer(r.id, o.label) }}><span className={css.n}>{k + 1}</span>{o.label}</button>)}</div>
+          <div className={css.opts}>{r.options.map((o, k) => <Button key={o.id} size="sm" variant={o.recommended ? 'primary' : 'secondary'} className={css.opt} data-rec={o.recommended} onClick={() =>{  answer(r.id, o.label) }}><span className={css.n}>{k + 1}</span>{o.label}</Button>)}</div>
         </div>
       ))}
     </div>

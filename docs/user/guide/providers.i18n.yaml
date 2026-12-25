@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/providers.md
 /configure-models:
-  en: b1631dcf25e805a1
-  zh: 8ded02e2ae87f00b
+  en: dcbd701394a7b4be
+  zh: 32ad179ed519fd9f
 /configure-models/add-deepseek:
   en: 11f953572c4e22fc
   zh: efd814b04450fd66
 /configure-models/add-a-model-provider:
-  en: f5451e95e3f1eb59
-  zh: f0764f6e899f4d1e
+  en: 7010953abeffad5a
+  zh: ac48d4b33a6a122e
 /configure-models/add-a-custom-model-api:
   en: 17867305a3e1b52a
   zh: 876fedf1f6f563e4
@@ -21,20 +21,20 @@
   en: 6a94264c99535caf
   zh: f97bb0dc6a40c0d3
 /configure-models/advanced-configuration:
-  en: 6b8aa3d2c02829c5
-  zh: 650488733d248528
+  en: bb58c0fda289594d
+  zh: c106a4aac9f28a9d
 /configure-models/advanced-configuration/image-input:
   en: aaed2f44b32caf19
   zh: cdadefa177d34aa7
 /configure-models/advanced-configuration/orsus-account-models:
-  en: b297f240081a6a51
-  zh: f26eab4a9935967a
+  en: c1dafa790a905e7f
+  zh: d0ac77f0051ab2fd
 /configure-models/advanced-configuration/reasoning-effort:
   en: 31e746bbc829dfd8
   zh: 1fb94cee84695574
 /configure-models/advanced-configuration/request-compatibility:
-  en: 49a34a28968b8596
-  zh: 28ed027f1e21d4ab
+  en: 73c9cd1bb80ff008
+  zh: ced48a076c116f34
 /configure-models/troubleshooting:
-  en: 3bf1625d37682486
+  en: 62f67ca04e31af74
   zh: 12553e7e05f3bfd2

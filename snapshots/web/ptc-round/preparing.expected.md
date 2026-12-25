@@ -1,2 +1,2 @@
-- 'button "Think The user wants me to write a single `run_code` program that:"'
+- button "Thought for 1s"
 - text: Preparing tool call Code

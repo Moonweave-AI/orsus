@@ -53,7 +53,7 @@ function ActiveChallenge({ state, sdkKey, disabled, onVerified, onFailure, t }: 
     {active && <iframe ref={frame} hidden sandbox="allow-scripts allow-same-origin" title={t('beRealWidget')}
       src={`${ORIGIN}/challenge?state=${encodeURIComponent(state)}`} onError={() => { accepted.current = true; setActive(false); callbacks.current.onFailure() }} />}
     {(ready || active) && <p role="status">{t(ready ? 'beRealSignalsReady' : 'beRealPreparing')}</p>}
-    {ready && <Button disabled={disabled || sending} onClick={() => {
+    {ready && <Button size="sm" variant="secondary" disabled={disabled || sending} onClick={() => {
       if (!validation.current || submitted.current) return
       submitted.current = true
       setSending(true)

@@ -16,6 +16,7 @@ import {
   packName,
   resolveConfig,
 } from '../src/index.ts'
+import { loadBundledSkill } from '../src/skills.ts'
 
 let ctx: Context | undefined
 
@@ -108,5 +109,11 @@ describe('pack-algorithms Cordis plugin', () => {
     expect(() => resolveConfig(Object.assign({}, Config({}), { cgroupMemoryPeakPath: 'relative/path' }))).toThrow(AlgorithmsPackError)
     const withUnknown = Object.assign({}, Config({}), { bogusKey: 123 })
     expect(() => resolveConfig(withUnknown)).toThrow(/unknown configuration key/)
+  })
+})
+
+describe('a bundled skill file without front matter', () => {
+  it('stops the load', () => {
+    expect(() => loadBundledSkill(new URL(import.meta.url))).toThrow(/front matter|name, description/)
   })
 })

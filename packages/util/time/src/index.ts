@@ -2,12 +2,26 @@
  * Time vocabulary shared across packages: the clock port for time-driven code
  * and zone validation for the wire boundaries that accept a caller's zone.
  * Zone validation canonicalizes only and owns no failure vocabulary — each
- * boundary declares and throws its own refusal. This library formats no time.
+ * boundary declares and throws its own refusal. It also names the calendar day of an instant. This library formats no time.
  * @module @moonweaveai/orsus-util-time
  */
 
 export { ClockError, MAX_CLOCK_DELAY_MS, normalizeTimerDelay, systemClock } from './clock.ts'
 export type { Clock, ClockCallback, ClockErrorCode, TimerHandle } from './clock.ts'
+
+const DAY_MS = 86_400_000
+
+/**
+ * Calendar day of an instant in the zone of the running process or browser, as the day number that stored dates use.
+ * Dividing the instant by the length of a day names the UTC day instead, which is a different day for part of every day
+ * outside UTC.
+ * @param ms - epoch milliseconds of the instant.
+ * @returns days from 1970-01-01 to the local calendar date.
+ */
+export function localDayOf(ms: number): number {
+  const date = new Date(ms)
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
+}
 
 /** Strict browser-zone profile: UTC or an IANA Area/Location-style identifier. */
 const IANA_TIME_ZONE = /^[A-Za-z][A-Za-z0-9_+.-]*(?:\/[A-Za-z0-9_+.-]+)+$/

@@ -31,17 +31,21 @@ interface BuiltInTheme {
   readonly density: Density
 }
 
+/** The presets of the Appearance page (`THEME_PRESETS` in ui-theme), so every id an action stores resolves there. */
 const BUILT_IN_THEMES: readonly BuiltInTheme[] = [
-  { id: 'light', name: 'Light', base: 'light', accent: 1, density: 'comfortable' },
-  { id: 'dark', name: 'Dark', base: 'dark', accent: 1, density: 'comfortable' },
-  { id: 'orsus-light', name: 'Orsus Light', base: 'light', accent: 1, density: 'comfortable' },
-  { id: 'orsus-dark', name: 'Orsus Dark', base: 'dark', accent: 1, density: 'comfortable' },
-  { id: 'paper', name: 'Paper', base: 'light', accent: 1, density: 'comfortable' },
-  { id: 'warm', name: 'Warm', base: 'light', accent: 3, density: 'comfortable' },
-  { id: 'nord-light', name: 'Nord Light', base: 'light', accent: 6, density: 'comfortable' },
-  { id: 'ink', name: 'Ink', base: 'dark', accent: 1, density: 'comfortable' },
-  { id: 'oled', name: 'OLED', base: 'dark', accent: 5, density: 'compact' },
-  { id: 'nord-dark', name: 'Nord Dark', base: 'dark', accent: 6, density: 'comfortable' },
+  { id: 'light', name: 'Orsus light', base: 'light', accent: 5, density: 'comfortable' },
+  { id: 'dark', name: 'Orsus dark', base: 'dark', accent: 5, density: 'comfortable' },
+  { id: 'paper', name: 'Paper', base: 'light', accent: 5, density: 'comfortable' },
+  { id: 'graphite', name: 'Graphite', base: 'dark', accent: 5, density: 'comfortable' },
+  { id: 'midnight', name: 'Midnight', base: 'dark', accent: 1, density: 'comfortable' },
+  { id: 'onyx', name: 'Onyx', base: 'dark', accent: 5, density: 'comfortable' },
+  { id: 'dusk', name: 'Dusk', base: 'dark', accent: 4, density: 'comfortable' },
+  { id: 'forest', name: 'Forest', base: 'dark', accent: 2, density: 'comfortable' },
+  { id: 'tide', name: 'Tide', base: 'light', accent: 6, density: 'comfortable' },
+  { id: 'ember', name: 'Ember', base: 'dark', accent: 3, density: 'comfortable' },
+  { id: 'sepia', name: 'Sepia', base: 'light', accent: 7, density: 'comfortable' },
+  { id: 'contrast-light', name: 'High contrast light', base: 'light', accent: 1, density: 'compact' },
+  { id: 'contrast-dark', name: 'High contrast dark', base: 'dark', accent: 1, density: 'compact' },
 ]
 
 const BUILT_IN_IDS: ReadonlySet<string> = new Set(BUILT_IN_THEMES.map(theme => theme.id))

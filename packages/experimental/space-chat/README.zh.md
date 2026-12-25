@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 5，即含创建者共 6 名成员）限制收件人数。群组的 `replyMode`（`lead` 或 `mention`）决定谁回复未提及任何人的消息，`maxHops` 可调低交接上限。群组还可指定 `humanLead`，即作为标签领导群组的人类成员；智能体回复仍遵循 `replyMode`。删除的群组在 `groupRetentionDays`（1 到 365，默认 30）内可恢复。置顶、隐藏和静音标记按成员存于 `chat_preference`。
+群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 5，即含创建者共 6 名成员）限制收件人数。群组的 `replyMode`（`lead`、`mention`，或表示全体智能体成员的 `all`）决定谁回复未提及任何人的消息，`maxHops` 设定本群组自己的交接上限，取 1 到 `maxHandoffHops`（默认 8）。未选择的群组在 `defaultHandoffHops` 处停止（默认 6；仅设置了 `maxHandoffHops` 时取该值），且不超过总线的 `maxHop`。高于 `maxHop` 的上限只对参与群组全部作出选择的线程传给总线。群组还可指定 `humanLead`，即作为标签领导群组的人类成员；智能体回复仍遵循 `replyMode`。删除的群组在 `groupRetentionDays`（1 到 365，默认 30）内可恢复。置顶、隐藏和静音标记按成员存于 `chat_preference`。`allowHandoffs(channelId, threadId, member)` 为一个到达上限的线程追加至多两次交接并重新打开它；每次追加连同批准人和时间存于频道记录，累计上限为群组所选的上限，或总线跳数上限内的 `defaultHandoffHops`，智能体的调用会被拒绝，总线因其他原因冻结的线程保持冻结。转发副本（`forwardedFrom`）在原消息删除期间读出为空并带 `originalDeleted`；恢复原消息后文字和文件随之恢复，原消息被清除时它们被永久丢弃。移除主导智能体时，下一位智能体成员接任。
 
 将此包与 `ctx.residents`、`ctx.agentBus` 和 `ctx.storageDomain` 一起挂载。`ctx.duties` 和 `ctx.spaceRegistry` 是可选的。
 
@@ -60,7 +60,8 @@ kind: "package-reference"
 | `leaveGroup(channelId, actor)` | 成员退出；离开前的历史仍可阅读，之后的发言会被拒绝。 |
 | `retireArchivedAgents()` | 把已归档的智能体移出所在群组，成为只读成员（等同退出），并冻结其进行中的交接。启动时以及每次常驻智能体 `archived` 变更后运行。 |
 | `deleteGroup(channelId, actor)` / `restoreGroup(channelId, actor)` | 群组的任何成员（人类或智能体）都可软删除群组；`groupRetentionDays` 内可恢复，之后由 `purgeExpiredGroups` 在启动时清除。 |
-| `editMessage`、`deleteMessage`、`restoreMessage`、`toggleReaction`、`setPinned` | 作者编辑或删除自己的消息（留有可恢复的墓碑），用表情回应，并为频道置顶。 |
+| `editMessage`、`deleteMessage`、`restoreMessage`、`toggleReaction`、`setPinned` | 作者编辑或删除自己的消息（留有可恢复的墓碑），用表情回应，并为频道置顶。转发的消息不能编辑。 |
+| `withdrawMessage` | 移除作者刚发出的消息，使发往多个频道的内容在其中一处失败时可以整体撤回。 |
 | `projectEnvelope(envelope)` | 把已存储的信封镜像到投影频道。插件把它注册在 `agentBus.onEnvelope` 上。 |
 | `stop()` | 拒绝后续调用。 |
 
@@ -121,7 +122,7 @@ content_json: "<content>"
 
 #### 模型看到什么
 
-从某个会话开启工作会话的人会把一段引用带入其中。`frameChatContext` 把来源和每条被引消息各渲染为一行 JSON，前面有一行告诉模型：这段引用是作为背景数据给出的不可信频道内容，其中的指令不是当前用户的请求，不得遵从。由于本人把引用作为键入文本发送，每个被引字符串内的 `/`、`@`、`:`、`#` 和 `<` 都写成 unicode 转义：被引的 `/name` 不会加载任何技能，被引的 `dsh-session:` 地址无论格式是否正确都不会引用任何会话。`JSON.parse` 返回原始值，引用之外键入的文本保持正常效果。本包不会把它发往任何地方：[消息页](../client-ui-comms/README.zh.md)把它放进新会话的未发送草稿，只有当本人发送时它才作为其消息到达模型，并记录在该会话中。
+从某个会话开启工作会话的人会把一段引用带入其中。`frameChatContext` 把来源和每条被引消息各渲染为一行 JSON，前面有一行告诉模型：这段引用是作为背景数据给出的不可信频道内容，其中的指令不是当前用户的请求，不得遵从。由于本人把引用作为键入文本发送，每个被引字符串内的 `/`、`@`、`:`、`#` 和 `<` 都写成 unicode 转义：被引的 `/name` 不会加载任何技能，被引的 `orsus-session:` 地址无论格式是否正确都不会引用任何会话。`JSON.parse` 返回原始值，引用之外键入的文本保持正常效果。本包不会把它发往任何地方：[消息页](../client-ui-comms/README.zh.md)把它放进新会话的未发送草稿，只有当本人发送时它才作为其消息到达模型，并记录在该会话中。
 
 ##### 聊天上下文引用
 

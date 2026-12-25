@@ -35,7 +35,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     } as const : {}),
     ...(platform === 'win32' ? {
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: '#0F1115', height: 42 },
+      titleBarOverlay: { color: '#00000000', symbolColor: '#222227', height: 42 },
       backgroundMaterial: 'acrylic',
     } as const : {}),
     ...(platform === 'linux' ? {
@@ -43,7 +43,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     } : {}),
     webPreferences: {
       preload: fileURLToPath(new URL('./preload-welcome.cjs', import.meta.url)),
-      additionalArguments: [`--dsh-welcome-locale=${locale.id}`],
+      additionalArguments: [`--orsus-welcome-locale=${locale.id}`],
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,

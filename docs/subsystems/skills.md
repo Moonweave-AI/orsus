@@ -2,7 +2,7 @@
 
 English | [中文](skills.zh.md)
 
-The [skill capability family](../../packages/skill) includes the Service Definition ([dsh-skill](../../packages/skill/skill), `ctx.skills`), the local Service Provider ([dsh-skill-filesystem](../../packages/skill/skill-filesystem)), optional packaged providers ([dsh-skill-badge](../../packages/experimental/skill-badge), [dsh-skill-office](../../packages/skill/skill-office), and the Windows ACL diagnosis provider in [dsh-sandbox-windows-acl](../../packages/sandbox/sandbox-windows-acl)), and the Consumer ([dsh-tool-skill](../../packages/skill/tool-skill)). The registry merges provider catalogs across its host and per-scope layers; providers contribute local or packaged skills; the Consumer owns the initial and replacement catalogs plus the model-facing `skill` tool. Skills are optional instructions, not session events, so their vocabulary lives here rather than in [core.md](core.md).
+The [skill capability family](../../packages/skill) includes the Service Definition ([orsus-skill](../../packages/skill/skill), `ctx.skills`), the local Service Provider ([orsus-skill-filesystem](../../packages/skill/skill-filesystem)), optional packaged providers ([orsus-skill-badge](../../packages/experimental/skill-badge), [orsus-skill-office](../../packages/skill/skill-office), and the Windows ACL diagnosis provider in [orsus-sandbox-windows-acl](../../packages/sandbox/sandbox-windows-acl)), and the Consumer ([orsus-tool-skill](../../packages/skill/tool-skill)). The registry merges provider catalogs across its host and per-scope layers; providers contribute local or packaged skills; the Consumer owns the initial and replacement catalogs plus the model-facing `skill` tool. Skills are optional instructions, not session events, so their vocabulary lives here rather than in [core.md](core.md).
 
 Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/index.ts), [`packages/skill/skill-filesystem/src/index.ts`](../../packages/skill/skill-filesystem/src/index.ts), [`packages/experimental/skill-badge/src/index.ts`](../../packages/experimental/skill-badge/src/index.ts), [`packages/skill/skill-office/src/index.ts`](../../packages/skill/skill-office/src/index.ts), [`packages/sandbox/sandbox-windows-acl/src/acl-skill.ts`](../../packages/sandbox/sandbox-windows-acl/src/acl-skill.ts), and [`packages/skill/tool-skill/src/index.ts`](../../packages/skill/tool-skill/src/index.ts).
 
@@ -10,7 +10,7 @@ Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/ind
 
 `ctx.skills` combines local, embedded, remote, or other providers. Registration is synchronous; remote initialization and discovery belong in awaited `list()`. Provider objects, options, and candidates are borrowed readonly, while semantic fields are validated.
 
-The registry is host+per-scope layered, the shape the [tools registry](tools.md) established over [dsh-scope](../../packages/core/scope): a registration files into the layer of its calling context's scope, so host rows and repository plugins land in the global layer while a plugin mounted by an agent preset's standing composition lands in that preset's layer, and provider names are unique per layer rather than process-wide. A read merges the global layer with the viewing scope's chain — the nearest layer's entry wins a duplicate skill name outright, and the rank order below decides duplicates only within one layer. Discovery caches are keyed by the resolved scope chain, so re-parenting a scope (a blank-session recompose) is visible to the next read without a registry mutation.
+The registry is host+per-scope layered, the shape the [tools registry](tools.md) established over [orsus-scope](../../packages/core/scope): a registration files into the layer of its calling context's scope, so host rows and repository plugins land in the global layer while a plugin mounted by an agent preset's standing composition lands in that preset's layer, and provider names are unique per layer rather than process-wide. A read merges the global layer with the viewing scope's chain — the nearest layer's entry wins a duplicate skill name outright, and the rank order below decides duplicates only within one layer. Discovery caches are keyed by the resolved scope chain, so re-parenting a scope (a blank-session recompose) is visible to the next read without a registry mutation.
 
 Within one layer, duplicate names resolve by rank, provider order, then local order; summaries sort by name. A rejected `list()` is logged and omitted from an incomplete observation, while an explicit incomplete observation contributes usable candidates without making the result cacheable; malformed candidates fail fast. Each provider factory receives a registration-scoped control whose `invalidate()` clears completed catalogs only while that exact registration remains active and whose signal aborts on failed registration or disposal. An in-flight discovery retries once when its provider generation changes; a second change returns the latest candidates incomplete and uncached. Provider and runtime mutations emit the unfiltered `skills/change` invalidation event; it carries no diff, so consumers refetch `snapshot()` with their own lookup options.
 
@@ -99,17 +99,18 @@ The shipped local provider scans roots in rank order:
 
 | Rank | Source | Root |
 |---|---|---|
+| 50 | `project-orsus` | `<projectRoot>/.orsus/skills` |
 | 100 | `project-dsh` | `<projectRoot>/.dsh/skills` |
 | 200 | `project-agents` | `<projectRoot>/.agents/skills` |
 | 300 | `custom` | `Config.customSkillDirs` |
-| 400 | `user-dsh` | `<dshHome>/skills` |
+| 400 | `user-orsus` | `<orsusHome>/skills` |
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 600 | `bundled` | `Config.bundledSkillDir` when configured |
 | 700 | `third-party` | `Config.thirdPartySkillDirs`; withheld until a human review approves the digest |
 
-The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. When `ctx.fs` is available, the git-root walk probes `.git` through the filesystem service so remote or sandboxed workspaces do not fall back to the host filesystem boundary. The user DSH root skips its `.system` child. The local provider does not synthesize built-in system skills; deployments supply packaged skills through configured bundled roots or dedicated providers.
+The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. When `ctx.fs` is available, the git-root walk probes `.git` through the filesystem service so remote or sandboxed workspaces do not fall back to the host filesystem boundary. The user Orsus root skips its `.system` child. The local provider does not synthesize built-in system skills; deployments supply packaged skills through configured bundled roots or dedicated providers.
 
-`dsh-skill-badge` registers one immutable `bundled` candidate at `BUNDLED_SKILL_RANK` and exposes its packaged asset directory through `resourceBase`. The shipped CLI declares the plugin disabled, so enabling its composition row is an explicit opt-in.
+`orsus-skill-badge` registers one immutable `bundled` candidate at `BUNDLED_SKILL_RANK` and exposes its packaged asset directory through `resourceBase`. The shipped CLI declares the plugin disabled, so enabling its composition row is an explicit opt-in.
 
 Chokidar watches existing roots for direct bundle/flat-entry additions and removals plus direct skill-entry changes. A missing root is followed one absent path segment at a time from its nearest existing ancestor until Chokidar can attach. Resource files below a bundle are not catalog changes. Model-facing `write` and `edit` observations synchronously invalidate the provider when their target is catalog-relevant, while the host watcher covers IDE, Git, shell, and external-process mutations. Watcher failures make the current observation incomplete without hiding readable candidates from direct loads; project-scoped watchers use a configured bounded LRU.
 
@@ -124,7 +125,7 @@ type SkillSource =
   | 'project-dsh'
   | 'project-agents'
   | 'runtime'
-  | 'user-dsh'
+  | 'user-orsus'
   | 'user-agents'
   | 'custom'
   | 'bundled'
@@ -241,9 +242,9 @@ The loader reads the [Agent Skills](https://agentskills.io/specification) frontm
 
 Loading is progressive. `list()` returns metadata only. `get()` reads the body on use. `readResource()` reads one bundled file (a reference, script, or asset) on demand, confined to the skill directory, including through symbolic links.
 
-A third-party skill lives under `Config.thirdPartySkillDirs`, declares `metadata.publisher` and `metadata.version`, and gets a `sha256` digest over every file of its directory. It stays invisible to `list()`, `get()`, and `readResource()` until a human submits `/skill-review approve <name> <digest>` with that exact digest. `ctx.skills.review()` records only a decision that a registered `SkillReviewAuthority` confirms a human submitted; `dsh-skill-filesystem` registers the authority behind its command, and the record names the Session and the logged `command/run` that carried the decision. The decision is appended to the review ledger, whose lines are authenticated with a key outside the workspace, then logged and emitted as `skills/reviewed`. A change to any file withholds the skill again. The check repeats at use time on one read of the directory: the digest covers the bytes the skill is served from, and discovery reuses a digest while file metadata is unchanged. No model tool reaches `review()`.
+A third-party skill lives under `Config.thirdPartySkillDirs`, declares `metadata.publisher` and `metadata.version`, and gets a `sha256` digest over every file of its directory. It stays invisible to `list()`, `get()`, and `readResource()` until a human submits `/skill-review approve <name> <digest>` with that exact digest. `ctx.skills.review()` records only a decision that a registered `SkillReviewAuthority` confirms a human submitted; `orsus-skill-filesystem` registers the authority behind its command, and the record names the Session and the logged `command/run` that carried the decision. The decision is appended to the review ledger, whose lines are authenticated with a key outside the workspace, then logged and emitted as `skills/reviewed`. A change to any file withholds the skill again. The check repeats at use time on one read of the directory: the digest covers the bytes the skill is served from, and discovery reuses a digest while file metadata is unchanged. No model tool reaches `review()`.
 
-The optional `skill_script` tool of `dsh-tool-skill` runs a bundled script through `ctx.mcpPlacement`, in the execution world of the calling Agent's bound environment. The placement target states its world (`host` or `environment`). A third-party skill never runs in the Host world; an owner-installed skill runs there only when the Agent is Host-bound, under the Session's sandbox policy and escalation approval exactly as `bash` applies them.
+The optional `skill_script` tool of `orsus-tool-skill` runs a bundled script through `ctx.mcpPlacement`, in the execution world of the calling Agent's bound environment. The placement target states its world (`host` or `environment`). A third-party skill never runs in the Host world; an owner-installed skill runs there only when the Agent is Host-bound, under the Session's sandbox policy and escalation approval exactly as `bash` applies them.
 
 ## Lookup and configuration
 
@@ -274,7 +275,7 @@ interface SkillViewOptions extends SkillLookupOptions {
 }
 ```
 
-The registry owns only its discovery-cache bound. The local provider owns filesystem roots (`dshHome`, `agentsHome`, `customSkillDirs`, and optional `bundledSkillDir`/`ORSUS_BUNDLED_SKILL_DIR`) plus watcher enablement, polling, stability, symlink, and project-capacity controls. The consumer owns its catalog description bound. Exact defaults and validation are in the generated [config catalog](../config-catalog.md).
+The registry owns only its discovery-cache bound. The local provider owns filesystem roots (`orsusHome`, `agentsHome`, `customSkillDirs`, and optional `bundledSkillDir`/`ORSUS_BUNDLED_SKILL_DIR`) plus watcher enablement, polling, stability, symlink, and project-capacity controls. The consumer owns its catalog description bound. Exact defaults and validation are in the generated [config catalog](../config-catalog.md).
 
 ```ts type-equiv
 /** Skill registry configuration. */
@@ -286,7 +287,7 @@ interface Config {
 
 ## Session catalog and tool contract
 
-`dsh-tool-skill` injects the initial durable user-role `<system-reminder>` at the first `agent/pre-step` of a live session that observes a non-empty complete view. The catalog contains sorted skill `name` and normalized, XML-escaped `description` only; it omits bodies, paths, sources, providers, and routing hints. Discovery forwards the step's abort signal through `SkillLookupOptions`. `catalogDescriptionMaxLength` is the consumer config for the description bound, with default `500` and integer minimum `3`.
+`orsus-tool-skill` injects the initial durable user-role `<system-reminder>` at the first `agent/pre-step` of a live session that observes a non-empty complete view. The catalog contains sorted skill `name` and normalized, XML-escaped `description` only; it omits bodies, paths, sources, providers, and routing hints. Discovery forwards the step's abort signal through `SkillLookupOptions`. `catalogDescriptionMaxLength` is the consumer config for the description bound, with default `500` and integer minimum `3`.
 
 Before each later model step, the consumer applies exact tool visibility and digests the exact rendered entries between the `<available_skills>` tags from a complete snapshot. It derives the comparison baseline from the same entries in the newest recognizable visible catalog message sourced by the plugin. A changed digest appends a durable full replacement through `agent.inject()`; deleting every skill appends an explicit empty replacement. Incomplete snapshots preserve the last-good model view. If compaction hides every historical catalog message, the next complete snapshot re-establishes the current catalog; an empty view with no prior catalog emits nothing. These catalog messages are session history, not World State.
 
@@ -322,6 +323,39 @@ Host service backing `ctx.remote.skills` without activating a cold Agent.
 ```
 
 Source: [`packages/api/session-controller/src/skill-catalog.ts`](../../packages/api/session-controller/src/skill-catalog.ts)
+
+<a id="ctxskillfolderscontroller--skillfolderscontroller"></a>
+
+### `ctx.skillFoldersController` — `SkillFoldersController`
+
+Host service backing the generated `ctx.remote.skillFolders` namespace.
+
+```ts cordis-catalog
+/**
+ * Read the trusted folders and the Workspace folders whose project skills are not loaded.
+ * @returns both lists; a Workspace inside a repository appears as its project root.
+ * @throws RemoteError when the caller is not the owner or the trust list is unreadable.
+ */
+@Remote async list(): Promise<SkillFoldersView>
+
+/**
+ * Allow one listed folder to load its project skills.
+ * @param folder - an `untrusted` folder as {@link list} returned it.
+ * @returns the lists after the change.
+ * @throws RemoteError when the caller is not the owner, the folder is not offered, or it cannot be stored.
+ */
+@Remote async trust(folder: string): Promise<SkillFoldersView>
+
+/**
+ * Stop loading the skills of a trusted folder.
+ * @param folder - a `trusted` folder as {@link list} returned it.
+ * @returns the lists after the change.
+ * @throws RemoteError when the caller is not the owner or the list cannot be stored.
+ */
+@Remote async withdraw(folder: string): Promise<SkillFoldersView>
+```
+
+Source: [`packages/api/settings-controller/src/skill-folders.ts`](../../packages/api/settings-controller/src/skill-folders.ts)
 
 <a id="ctxskills--skillregistry"></a>
 

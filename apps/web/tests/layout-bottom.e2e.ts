@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Page } from 'playwright'
 import { expect, it } from 'vitest'
 import { compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
+import { openSettings } from './support.ts'
 
 async function geometry(page: Page) {
   return page.evaluate(() => {
@@ -41,11 +42,18 @@ it('reserves bottom content height without remounting it on main-panel navigatio
         const result = await geometry(page)
         const viewportHeight = page.viewportSize()!.height
         expect(result.bottom).toEqual({ top: viewportHeight - height, height, bottom: viewportHeight })
-        expect(result.main).toEqual({ top: caption, height: viewportHeight - caption - height, bottom: viewportHeight - height })
-        expect(result.sidebar).toEqual(result.main)
-        expect(result.rightbar).toEqual(result.main)
+        const row = { top: caption, height: viewportHeight - caption - height, bottom: viewportHeight - height }
+        expect(result.rightbar).toEqual(row)
+        // In a narrow window the sidebar is a drawer over the whole window.
+        const drawer = { ...row, height: viewportHeight - caption, bottom: viewportHeight }
+        expect(result.sidebar).toEqual(page.viewportSize()!.width < 600 ? drawer : row)
+        // The main sheet stands inside the row, at most 8px from its edges.
+        for (const inset of [result.main.top - row.top, row.bottom - result.main.bottom]) {
+          expect(inset).toBeGreaterThanOrEqual(0)
+          expect(inset).toBeLessThanOrEqual(8)
+        }
         expect(result.overlay).toEqual({ top: 0, height: viewportHeight, bottom: viewportHeight })
-        for (const handle of result.handles) expect(handle).toEqual(result.main)
+        for (const handle of result.handles) expect(handle).toEqual(row)
         expect(result.pageHeight).toBe(viewportHeight)
         return result
       }
@@ -57,8 +65,12 @@ it('reserves bottom content height without remounting it on main-panel navigatio
       expected.push(`open: ${JSON.stringify(await check(240))}`)
       await page.getByRole('button', { name: 'Grow bottom', exact: true }).click()
       expected.push(`grown: ${JSON.stringify(await check(360))}`)
-      await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-      await page.locator('[data-plugin-panel]').waitFor()
+      // Settings covers the bottom row without unmounting it.
+      await openSettings(page, 'en')
+      const covered = page.locator('[data-bottom-fixture] input')
+      await expect.poll(() => covered.isVisible()).toBe(false)
+      expect(await covered.evaluate((element, previous) => element === previous, original)).toBe(true)
+      await page.keyboard.press('Escape')
       expect(await input.inputValue()).toBe('Retained across main panels')
       expect(await input.evaluate((element, previous) => element === previous, original)).toBe(true)
       await original?.dispose()

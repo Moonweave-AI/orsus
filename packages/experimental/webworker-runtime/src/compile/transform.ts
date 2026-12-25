@@ -18,11 +18,13 @@
 import { parse } from 'acorn'
 
 const HELPER_SOURCE: Record<string, string> = {
-  def: 'const __dsh$def=(t,k,get)=>Object.defineProperty(t,k,{enumerable:true,configurable:true,get});',
-  default: 'const __dsh$default=(m)=>(m&&m.__esModule?m.default:m);',
-  ns: 'const __dsh$ns=(m)=>(m&&m.__esModule?m:Object.assign({},m,{default:m}));',
-  exportAll: 'const __dsh$exportAll=(t,m)=>{for(const k of Object.keys(m))if(k!=="default"&&!(k in t))__dsh$def(t,k,()=>m[k]);};',
-  dynImport: 'const __dsh$dynImport=(s)=>Promise.resolve().then(()=>__dsh$ns(require(s)));',
+  // A module still loading in an import cycle has not published every binding yet; the loader repeats `set` when it has.
+  bind: 'const __orsus$bind=(m,set)=>{if(!__orsus$meta?.whenLoaded?.(m,set))set();};',
+  def: 'const __orsus$def=(t,k,get)=>Object.defineProperty(t,k,{enumerable:true,configurable:true,get});',
+  default: 'const __orsus$default=(m)=>(m&&m.__esModule?m.default:m);',
+  ns: 'const __orsus$ns=(m)=>(m&&m.__esModule?m:Object.assign({},m,{default:m}));',
+  exportAll: 'const __orsus$exportAll=(t,m)=>{for(const k of Object.keys(m))if(k!=="default"&&!(k in t))__orsus$def(t,k,()=>m[k]);};',
+  dynImport: 'const __orsus$dynImport=(s)=>Promise.resolve().then(()=>__orsus$ns(require(s)));',
 }
 
 const HELPER_DEPENDENCIES: Record<string, readonly string[]> = {
@@ -86,12 +88,12 @@ class Transformer {
   private helper(name: string): string {
     for (const dependency of HELPER_DEPENDENCIES[name] ?? []) this.helper(dependency)
     this.helpers.add(name)
-    return `__dsh$${name}`
+    return `__orsus$${name}`
   }
 
   private moduleTemp(): string {
     this.modules += 1
-    return `__dsh$m${this.modules}`
+    return `__orsus$m${this.modules}`
   }
 
   private alsTemp(): string {
@@ -152,9 +154,13 @@ class Transformer {
 
   private importDeclaration(node: Node): void {
     this.moduleSyntax = true
-    if (Array.isArray(node.attributes) && node.attributes.length > 0) {
-      this.fail('import attributes are not supported', node.start)
-    }
+    // The loader parses every `.json` path as JSON, so `type: 'json'` is already satisfied.
+    const attributes = Array.isArray(node.attributes) ? node.attributes as Node[] : []
+    const json = attributes.every((attribute) => {
+      const key = attribute.key as Node
+      return (key.name ?? key.value) === 'type' && (attribute.value as Node).value === 'json'
+    })
+    if (!json) this.fail('import attributes other than `type: json` are not supported', node.start)
     const source = node.source as Node
     const request = `require(${this.literal(source)})`
     const specifiers = node.specifiers as Node[]
@@ -164,10 +170,13 @@ class Transformer {
     }
     const held = this.moduleTemp()
     const lines = [`const ${held}=${request};`]
+    const bind = (local: string, value: string): void => {
+      lines.push(`let ${local};${this.helper('bind')}(${held},()=>{${local}=${value};});`)
+    }
     for (const specifier of specifiers) {
       const local = (specifier.local as Node).name as string
       if (specifier.type === 'ImportDefaultSpecifier') {
-        lines.push(`const ${local}=${this.helper('default')}(${held});`)
+        bind(local, `${this.helper('default')}(${held})`)
         continue
       }
       if (specifier.type === 'ImportNamespaceSpecifier') {
@@ -176,7 +185,7 @@ class Transformer {
       }
       const imported = specifier.imported as Node
       const name = imported.type === 'Identifier' ? imported.name as string : imported.value as string
-      lines.push(`const ${local}=${held}[${JSON.stringify(name)}];`)
+      bind(local, `${held}[${JSON.stringify(name)}]`)
     }
     this.replace(node.start, node.end, lines.join(''))
   }
@@ -217,6 +226,13 @@ class Transformer {
   private exportDefault(node: Node): void {
     this.moduleSyntax = true
     const declaration = node.declaration as Node
+    const name = (declaration.id as Node | null | undefined)?.name
+    if (typeof name === 'string' && (declaration.type === 'FunctionDeclaration' || declaration.type === 'ClassDeclaration')) {
+      // The rest of the module may use the declared name, such as `Name.prototype.method = …`.
+      this.replace(node.start, declaration.start, '')
+      this.bindings.push({ exported: 'default', local: name })
+      return
+    }
     this.replace(node.start, declaration.start, 'exports.default = ')
   }
 
@@ -375,7 +391,7 @@ class Transformer {
         const meta = record.meta as Node
         if (meta.name === 'import') {
           this.moduleSyntax = true
-          this.replace(record.start, record.end, '__dsh$meta')
+          this.replace(record.start, record.end, '__orsus$meta')
         }
         break
       }
@@ -490,7 +506,7 @@ class Transformer {
       if (this.helpers.has(name)) prologue.push(source)
     }
     for (const { exported, local } of this.bindings) {
-      prologue.push(`__dsh$def(exports,${JSON.stringify(exported)},()=>${local});`)
+      prologue.push(`__orsus$def(exports,${JSON.stringify(exported)},()=>${local});`)
     }
 
     const sorted = [...this.edits].sort((left, right) => left.start - right.start || left.end - right.end)

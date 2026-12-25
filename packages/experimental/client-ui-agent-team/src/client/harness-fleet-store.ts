@@ -8,84 +8,67 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type {
+  CustomHarnessSpec,
+  HarnessApprovalDecision,
+  HarnessAuthStatus,
+  HarnessBudgetSummary,
+  HarnessCapabilities,
+  HarnessCapabilityKey,
+  HarnessCollaborationMode,
+  HarnessDescriptor,
+  HarnessDiffFile,
+  HarnessDiffSummary,
+  HarnessFamily,
+  HarnessFanOutGroup,
+  HarnessFleetSnapshot,
+  HarnessHealthState,
+  HarnessPendingApproval,
+  HarnessPermissionMode,
+  HarnessRunPriority,
+  HarnessRunRecord,
+  HarnessRunStatus,
+  HarnessRunToolCallRecord,
+  HarnessRunWorktreeActionResult,
+  HarnessTelemetry,
+  HarnessWorkspaceOption,
+} from '@moonweaveai/orsus-subagent/harness-types'
 
-/** Canonical harness family id mirrored from `@moonweaveai/orsus-subagent`. */
-export type HarnessFleetFamily =
-  | 'orsus'
-  | 'claude-code'
-  | 'codex'
-  | 'opencode'
-  | 'antigravity'
-  | 'gemini-cli'
-  | 'acp-custom'
+/** Canonical harness family id. */
+export type HarnessFleetFamily = HarnessFamily
 
 /** Live probe health classification. */
-export type HarnessFleetHealth = 'ready' | 'unauthenticated' | 'missing' | 'degraded'
+export type HarnessFleetHealth = HarnessHealthState
 
 /** Harness capability keys displayed as matrix badges. */
-export type HarnessFleetCapabilityKey =
-  | 'streaming'
-  | 'worktree'
-  | 'steer'
-  | 'approvalForwarding'
-  | 'mcp'
-  | 'structuredDiff'
+export type HarnessFleetCapabilityKey = HarnessCapabilityKey
 
 /** Queue scheduling priority. */
-export type HarnessFleetPriority = 'urgent' | 'high' | 'normal' | 'low'
+export type HarnessFleetPriority = HarnessRunPriority
 
 /** High-level collaboration intent for Paradev/Paseo-style orchestration. */
-export type HarnessFleetCollaborationMode = 'auto' | 'compare' | 'advisor'
+export type HarnessFleetCollaborationMode = HarnessCollaborationMode
 
 /** Permission mode governing tool approvals for Fleet runs. */
-export type HarnessFleetPermissionMode = 'ask' | 'auto' | 'full'
+export type HarnessFleetPermissionMode = HarnessPermissionMode
 
 /** Operator decision resolving one pending interactive Fleet approval. */
-export type HarnessFleetApprovalDecision = 'allow' | 'deny'
+export type HarnessFleetApprovalDecision = HarnessApprovalDecision
 
 /** Lifecycle state of a scheduled harness run. */
-export type HarnessFleetRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
+export type HarnessFleetRunStatus = HarnessRunStatus
 
 /** Pending interactive Fleet approval prompt surfaced in the Console UI. */
-export interface HarnessFleetPendingApproval {
-  readonly approvalId: string
-  readonly runId: string
-  readonly harnessId: string
-  readonly toolName: string
-  readonly kind?: string | undefined
-  readonly riskLevel: 'low' | 'medium' | 'high'
-  readonly reason: string
-  readonly createdAt: number
-}
+export type HarnessFleetPendingApproval = HarnessPendingApproval
 
 /** Recorded tool call telemetry item attached to one harness run. */
-export interface HarnessFleetToolCall {
-  readonly toolName: string
-  readonly callId?: string | undefined
-  readonly status: 'started' | 'completed' | 'denied' | 'failed'
-  readonly summary?: string | undefined
-  readonly timestamp: number
-}
+export type HarnessFleetToolCall = HarnessRunToolCallRecord
 
 /** Selectable workspace/repository directory surfaced in the Fleet Console. */
-export interface HarnessFleetWorkspaceOption {
-  readonly id: string
-  readonly label: string
-  readonly cwd: string
-  readonly isGitRepo?: boolean | undefined
-  readonly defaultBranch?: string | undefined
-}
+export type HarnessFleetWorkspaceOption = HarnessWorkspaceOption
 
 /** Worktree accept/discard result for a single isolated-worktree run. */
-export interface HarnessFleetWorktreeActionResult {
-  readonly runId: string
-  readonly action: 'accepted' | 'discarded' | 'blocked'
-  readonly mergedBranch?: string | undefined
-  readonly retainedBranch?: string | undefined
-  readonly blockedReason?: string | undefined
-  readonly disposedWorktree?: string | undefined
-  readonly diff?: HarnessFleetDiffSummary | undefined
-}
+export type HarnessFleetWorktreeActionResult = HarnessRunWorktreeActionResult
 
 /** Live stream frame delivered over `harnessFleet/watchFleet`. */
 export type HarnessFleetStreamEvent =
@@ -108,154 +91,40 @@ export type HarnessFleetStreamEvent =
   | { readonly kind: 'approvals'; readonly pendingApprovals: readonly HarnessFleetPendingApproval[] }
 
 /** Capability matrix attached to a harness descriptor. */
-export interface HarnessFleetCapabilities {
-  readonly streaming: boolean
-  readonly worktree: boolean
-  readonly steer: boolean
-  readonly approvalForwarding: boolean
-  readonly mcp: boolean
-  readonly structuredDiff: boolean
-}
+export type HarnessFleetCapabilities = HarnessCapabilities
 
 /** Redacted auth status attached to a harness descriptor. */
-export interface HarnessFleetAuthStatus {
-  readonly ready: boolean
-  readonly method: 'native' | 'env' | 'cli-session' | 'none'
-  readonly detail?: string | undefined
-}
+export type HarnessFleetAuthStatus = HarnessAuthStatus
 
 /** Browser view of one discovered or custom harness. */
-export interface HarnessFleetDescriptor {
-  readonly id: string
-  readonly family: HarnessFleetFamily
-  readonly displayName: string
-  readonly description: string
-  readonly protocol: 'native' | 'claude-sdk' | 'codex-app-server' | 'acp' | 'cli'
-  readonly command: string
-  readonly args: readonly string[]
-  readonly providerName: string
-  readonly custom: boolean
-  readonly capabilities: HarnessFleetCapabilities
-  readonly health: HarnessFleetHealth
-  readonly installed: boolean
-  readonly resolvedBinary?: string | undefined
-  readonly version?: string | undefined
-  readonly auth: HarnessFleetAuthStatus
-  readonly latencyMs?: number | undefined
-  readonly diagnostic?: string | undefined
-  readonly lastProbedAt?: number | undefined
-  readonly activeSlots: number
-  readonly maxSlots: number
-}
+export type HarnessFleetDescriptor = HarnessDescriptor
 
 /** User-submitted custom ACP/CLI harness definition. */
-export interface HarnessFleetCustomSpec {
-  readonly id: string
-  readonly displayName: string
-  readonly description?: string | undefined
-  readonly protocol?: 'acp' | 'cli' | undefined
-  readonly command: string
-  readonly args?: readonly string[] | undefined
-  readonly authEnvVars?: readonly string[] | undefined
-  readonly maxConcurrent?: number | undefined
-}
+export type HarnessFleetCustomSpec = Pick<
+  CustomHarnessSpec,
+  'id' | 'displayName' | 'description' | 'protocol' | 'command' | 'args' | 'authEnvVars' | 'maxConcurrent'
+>
 
 /** Token and USD telemetry for one run or harness. */
-export interface HarnessFleetTelemetry {
-  readonly inputTokens: number
-  readonly outputTokens: number
-  readonly totalTokens: number
-  readonly costUsd: number
-  readonly durationMs?: number | undefined
-}
+export type HarnessFleetTelemetry = HarnessTelemetry
 
 /** Per-file diff entry captured from a worktree. */
-export interface HarnessFleetDiffFile {
-  readonly path: string
-  readonly insertions: number
-  readonly deletions: number
-  readonly status: 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked'
-}
+export type HarnessFleetDiffFile = HarnessDiffFile
 
 /** Structured Git diff summary and unified patch for a run. */
-export interface HarnessFleetDiffSummary {
-  readonly filesChanged: number
-  readonly insertions: number
-  readonly deletions: number
-  readonly files: readonly HarnessFleetDiffFile[]
-  readonly patch: string
-  readonly branch?: string | undefined
-  readonly baseCommit?: string | undefined
-  readonly worktreePath?: string | undefined
-}
+export type HarnessFleetDiffSummary = HarnessDiffSummary
 
 /** Scheduled harness run snapshot displayed in the Fleet Monitor. */
-export interface HarnessFleetRunRecord {
-  readonly runId: string
-  readonly fanOutId?: string | undefined
-  readonly harnessId: string
-  readonly family: HarnessFleetFamily
-  readonly providerName: string
-  readonly label: string
-  readonly prompt: string
-  readonly priority: HarnessFleetPriority
-  readonly status: HarnessFleetRunStatus
-  readonly createdAt: number
-  readonly startedAt?: number | undefined
-  readonly endedAt?: number | undefined
-  readonly cwd: string
-  readonly worktreePath?: string | undefined
-  readonly worktreeBranch?: string | undefined
-  readonly baseCommit?: string | undefined
-  readonly repositoryRoot?: string | undefined
-  readonly outputPreview: string
-  readonly output: string
-  readonly telemetry: HarnessFleetTelemetry
-  readonly diff?: HarnessFleetDiffSummary | undefined
-  readonly diagnostic?: string | undefined
-  readonly failoverFrom?: string | undefined
-  readonly steeredCount: number
-  readonly paused: boolean
-  readonly permissionMode?: HarnessFleetPermissionMode | undefined
-  readonly toolCalls?: readonly HarnessFleetToolCall[] | undefined
-  readonly worktreeResolution?: 'accepted' | 'discarded' | undefined
-  readonly sessionId?: string | undefined
-  readonly mode?: HarnessFleetCollaborationMode | undefined
-  readonly workspaceLabel?: string | undefined
-}
+export type HarnessFleetRunRecord = HarnessRunRecord
 
 /** Multi-harness fan-out comparison group snapshot. */
-export interface HarnessFleetFanOutGroup {
-  readonly fanOutId: string
-  readonly prompt: string
-  readonly label: string
-  readonly createdAt: number
-  readonly isolateWorktree: boolean
-  readonly runIds: readonly string[]
-  readonly winnerRunId?: string | undefined
-  readonly mergedAt?: number | undefined
-  readonly status: 'running' | 'ready-for-review' | 'accepted' | 'cancelled'
-}
+export type HarnessFleetFanOutGroup = HarnessFanOutGroup
 
 /** Cross-harness aggregated token and USD budget totals. */
-export interface HarnessFleetBudgetSummary {
-  readonly totalInputTokens: number
-  readonly totalOutputTokens: number
-  readonly totalTokens: number
-  readonly totalCostUsd: number
-  readonly byHarness: Readonly<Record<string, HarnessFleetTelemetry>>
-}
+export type HarnessFleetBudgetSummary = HarnessBudgetSummary
 
 /** Wire snapshot returned by `harnessFleet/listRuns`. */
-export interface HarnessFleetWireSnapshot {
-  readonly harnesses: readonly HarnessFleetDescriptor[]
-  readonly runs: readonly HarnessFleetRunRecord[]
-  readonly fanOuts: readonly HarnessFleetFanOutGroup[]
-  readonly budget: HarnessFleetBudgetSummary
-  readonly pendingApprovals?: readonly HarnessFleetPendingApproval[] | undefined
-  readonly defaultCwd?: string | undefined
-  readonly workspaces?: readonly HarnessFleetWorkspaceOption[] | undefined
-}
+export type HarnessFleetWireSnapshot = HarnessFleetSnapshot
 
 /** Single-run dispatch parameters. */
 export interface HarnessFleetDispatchInput {
@@ -369,7 +238,7 @@ export interface HarnessFleetRemoteClient extends HarnessFleetReadRemoteClient {
   ): Promise<RemoteEnvelope<{ readonly resolved: boolean }>>
 }
 
-/** Reactive client state consumed by {@link HarnessFleetView}. */
+/** Reactive client state consumed by the Agent cluster page. */
 export interface HarnessFleetState {
   readonly connected: boolean
   readonly loading: boolean
@@ -449,154 +318,6 @@ export function toReadOnlyFleetActions(actions: HarnessFleetReadActions): Harnes
   })
 }
 
-const DEFAULT_FALLBACK_HARNESSES: readonly HarnessFleetDescriptor[] = [
-  {
-    id: 'orsus',
-    family: 'orsus',
-    displayName: 'Orsus Native',
-    description: 'Built-in Orsus in-process and managed native agent harness',
-    protocol: 'native',
-    command: 'orsus',
-    args: [],
-    providerName: 'spawn',
-    custom: false,
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-    health: 'ready',
-    installed: true,
-    version: '0.1.0-beta.1',
-    auth: { ready: true, method: 'native', detail: 'Orsus built-in runtime' },
-    activeSlots: 0,
-    maxSlots: 2,
-  },
-  {
-    id: 'claude-code',
-    family: 'claude-code',
-    displayName: 'Claude Code',
-    description: 'Anthropic Claude Code CLI and official Agent SDK harness',
-    protocol: 'claude-sdk',
-    command: 'claude',
-    args: [],
-    providerName: 'claude-code',
-    custom: false,
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-    health: 'missing',
-    installed: false,
-    auth: { ready: false, method: 'none' },
-    activeSlots: 0,
-    maxSlots: 2,
-  },
-  {
-    id: 'codex',
-    family: 'codex',
-    displayName: 'Codex CLI',
-    description: 'OpenAI Codex CLI over the official app-server protocol',
-    protocol: 'codex-app-server',
-    command: 'codex',
-    args: ['app-server', '--stdio'],
-    providerName: 'codex',
-    custom: false,
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-    health: 'missing',
-    installed: false,
-    auth: { ready: false, method: 'none' },
-    activeSlots: 0,
-    maxSlots: 2,
-  },
-  {
-    id: 'opencode',
-    family: 'opencode',
-    displayName: 'OpenCode',
-    description: 'OpenCode CLI coding agent over Agent Client Protocol (ACP)',
-    protocol: 'acp',
-    command: 'opencode',
-    args: ['acp'],
-    providerName: 'opencode',
-    custom: false,
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-    health: 'missing',
-    installed: false,
-    auth: { ready: false, method: 'none' },
-    activeSlots: 0,
-    maxSlots: 2,
-  },
-  {
-    id: 'antigravity',
-    family: 'antigravity',
-    displayName: 'Antigravity',
-    description: 'Antigravity CLI (agy) over Agent Client Protocol (ACP)',
-    protocol: 'acp',
-    command: 'agy',
-    args: ['acp'],
-    providerName: 'antigravity',
-    custom: false,
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-    health: 'missing',
-    installed: false,
-    auth: { ready: false, method: 'none' },
-    activeSlots: 0,
-    maxSlots: 2,
-  },
-  {
-    id: 'gemini-cli',
-    family: 'gemini-cli',
-    displayName: 'Gemini CLI',
-    description: 'Google Gemini CLI coding agent over Agent Client Protocol (ACP)',
-    protocol: 'acp',
-    command: 'gemini',
-    args: ['--experimental-acp'],
-    providerName: 'gemini-cli',
-    custom: false,
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-    health: 'missing',
-    installed: false,
-    auth: { ready: false, method: 'none' },
-    activeSlots: 0,
-    maxSlots: 2,
-  },
-]
-
 /** Initial baseline Harness Fleet state before Host RPC attaches. */
 export const EMPTY_HARNESS_FLEET_STATE: HarnessFleetState = Object.freeze({
   connected: false,
@@ -604,7 +325,7 @@ export const EMPTY_HARNESS_FLEET_STATE: HarnessFleetState = Object.freeze({
   probing: false,
   dispatching: false,
   error: null,
-  harnesses: DEFAULT_FALLBACK_HARNESSES,
+  harnesses: [],
   runs: [],
   fanOuts: [],
   budget: {
@@ -624,6 +345,52 @@ export const EMPTY_HARNESS_FLEET_STATE: HarnessFleetState = Object.freeze({
 })
 
 const LIVE_POLL_INTERVAL_MS = 2_500
+/** Longest wait before the next try while the fleet stream brings nothing. */
+const STREAM_RETRY_MAX_MS = 60_000
+
+/**
+ * Read the fleet stream and open it again whenever it ends, until the signal aborts.
+ * Every new stream starts with a full snapshot, so nothing missed in between stays missing.
+ * @param open - opens one stream, or returns undefined when the Host offers none.
+ * @param signal - ends the reading.
+ * @param on - receives every frame, and a call each time a stream ended.
+ */
+export async function followFleetStream(
+  open: () => AsyncIterable<HarnessFleetStreamEvent | { readonly ok: boolean; readonly value: HarnessFleetStreamEvent }> | undefined,
+  signal: AbortSignal,
+  on: { readonly frame: (frame: HarnessFleetStreamEvent) => void; readonly ended?: () => void },
+): Promise<void> {
+  const stopped = (): boolean => signal.aborted
+  let waitMs = LIVE_POLL_INTERVAL_MS
+  while (!stopped()) {
+    try {
+      const stream = open()
+      if (stream === undefined) {
+        on.ended?.()
+        return
+      }
+      for await (const raw of stream) {
+        if (stopped()) return
+        waitMs = LIVE_POLL_INTERVAL_MS
+        on.frame('ok' in raw ? raw.value : raw)
+      }
+    } catch (_streamEnded: unknown) {
+      // The connection dropped; the loop opens the stream again.
+    }
+    if (stopped()) return
+    on.ended?.()
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(done, waitMs)
+      function done(): void {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', done)
+        resolve()
+      }
+      signal.addEventListener('abort', done)
+    })
+    waitMs = Math.min(waitMs * 2, STREAM_RETRY_MAX_MS)
+  }
+}
 
 function unwrapRemote<T>(raw: RemoteEnvelope<T>): T {
   if (typeof raw === 'object' && raw !== null && 'ok' in raw) {
@@ -711,68 +478,64 @@ function createHarnessFleetReadCore<TClient extends HarnessFleetReadRemoteClient
     streamAbort = controller
     streamActive = true
     stopPolling()
-    void (async () => {
-      try {
-        const iterable = client.watchFleet?.(controller.signal)
-        if (iterable === undefined) {
-          streamActive = false
-          return
-        }
-        for await (const rawFrame of iterable) {
-          if (controller.signal.aborted) break
-          const frame: HarnessFleetStreamEvent = 'ok' in rawFrame ? rawFrame.value : rawFrame
-          if (frame.kind === 'snapshot') {
-            applySnapshot(frame.snapshot)
-          } else if (frame.kind === 'approvals') {
-            store.set({ ...store.getSnapshot(), pendingApprovals: frame.pendingApprovals })
-          } else {
-            const ev = frame.event
-            const prev = store.getSnapshot()
-            const runs = prev.runs.map((run) => {
-              if (run.runId !== ev.runId) return run
-              if (ev.kind === 'output-chunk' && typeof ev.text === 'string') {
-                const nextOut = run.output + ev.text
-                return {
-                  ...run,
-                  output: nextOut,
-                  outputPreview: nextOut.length > 360 ? `…${nextOut.slice(nextOut.length - 360)}` : nextOut,
-                }
-              }
-              if (ev.kind === 'tool-call' && typeof ev.toolName === 'string') {
-                const status: HarnessFleetToolCall['status'] = ev.status === 'completed' || ev.status === 'denied' || ev.status === 'failed'
-                  ? ev.status
-                  : 'started'
-                return {
-                  ...run,
-                  toolCalls: [
-                    ...(run.toolCalls ?? []),
-                    {
-                      toolName: ev.toolName,
-                      ...(ev.callId === undefined ? {} : { callId: ev.callId }),
-                      status,
-                      ...(ev.summary === undefined ? {} : { summary: ev.summary }),
-                      timestamp: ev.timestamp,
-                    },
-                  ],
-                }
-              }
-              return run
-            })
-            const diffsByRunId = ev.kind === 'diff' && ev.diff !== undefined
-              ? { ...prev.diffsByRunId, [ev.runId]: ev.diff }
-              : prev.diffsByRunId
-            store.set({ ...prev, runs, diffsByRunId })
-          }
-        }
-      } catch {
-        // Fall back to polling if live stream ends unexpectedly.
-      } finally {
-        if (streamAbort === controller) {
-          streamActive = false
-          syncPolling(store.getSnapshot().runs)
+    void followFleetStream(() => client.watchFleet?.(controller.signal), controller.signal, {
+      frame: (frame) => {
+        streamActive = true
+        stopPolling()
+        applyFrame(frame)
+      },
+      ended: () => {
+        streamActive = false
+        syncPolling(store.getSnapshot().runs)
+      },
+    })
+  }
+
+  const applyFrame = (frame: HarnessFleetStreamEvent): void => {
+    if (frame.kind === 'snapshot') {
+      applySnapshot(frame.snapshot)
+      return
+    }
+    if (frame.kind === 'approvals') {
+      store.set({ ...store.getSnapshot(), pendingApprovals: frame.pendingApprovals })
+      return
+    }
+    const ev = frame.event
+    const prev = store.getSnapshot()
+    const runs = prev.runs.map((run) => {
+      if (run.runId !== ev.runId) return run
+      if (ev.kind === 'output-chunk' && typeof ev.text === 'string') {
+        const nextOut = run.output + ev.text
+        return {
+          ...run,
+          output: nextOut,
+          outputPreview: nextOut.length > 360 ? `…${nextOut.slice(nextOut.length - 360)}` : nextOut,
         }
       }
-    })()
+      if (ev.kind === 'tool-call' && typeof ev.toolName === 'string') {
+        const status: HarnessFleetToolCall['status'] = ev.status === 'completed' || ev.status === 'denied' || ev.status === 'failed'
+          ? ev.status
+          : 'started'
+        return {
+          ...run,
+          toolCalls: [
+            ...(run.toolCalls ?? []),
+            {
+              toolName: ev.toolName,
+              ...(ev.callId === undefined ? {} : { callId: ev.callId }),
+              status,
+              ...(ev.summary === undefined ? {} : { summary: ev.summary }),
+              timestamp: ev.timestamp,
+            },
+          ],
+        }
+      }
+      return run
+    })
+    const diffsByRunId = ev.kind === 'diff' && ev.diff !== undefined
+      ? { ...prev.diffsByRunId, [ev.runId]: ev.diff }
+      : prev.diffsByRunId
+    store.set({ ...prev, runs, diffsByRunId })
   }
 
   const syncPolling = (runs: readonly HarnessFleetRunRecord[]): void => {

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/automation-webhooks-and-approvals/guide.md
+/:
+  en: 1dc96437305c34d5
+  zh: d25b3c8c088c9e1a
+/automation-webhooks-need-a-space-secret-and-members-approve-outside-actions:
+  en: 726343f9dc2d158e
+  zh: a4b77abeee2b67f7
+/automation-webhooks-need-a-space-secret-and-members-approve-outside-actions/change:
+  en: 541c9265acc66fcc
+  zh: f9a6e3e6e603b538
+/automation-webhooks-need-a-space-secret-and-members-approve-outside-actions/migration:
+  en: 71fdb732f5c90c66
+  zh: 4d9016e571764e1a

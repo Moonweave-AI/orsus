@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-31-explicit-agent-runtime-identity.md
 /agent-note-explicit-agent-identity-at-runtime-boundaries:
-  en: f5e76516df025fc5
-  zh: 462fe05b46e6c1ea
+  en: a594778e52b06b8c
+  zh: c9339b42eaf80b3a
 /agent-note-explicit-agent-identity-at-runtime-boundaries/problem:
   en: 98b49b900b8d2f84
   zh: 557faac2976592be
 /agent-note-explicit-agent-identity-at-runtime-boundaries/decision:
-  en: 1c628cf9c743c639
-  zh: d969b2475fe4a155
+  en: a82a8b0a2231b9f1
+  zh: bb1adad02e20a3b2
 /agent-note-explicit-agent-identity-at-runtime-boundaries/verification:
   en: 85130faaa171036b
   zh: 06e5e9fab32dbfb4

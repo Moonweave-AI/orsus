@@ -3,10 +3,11 @@
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
-import SpaceRegistry, { SpaceRootService, type SpaceFsTouchedEvent } from '../src/index.ts'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import SpaceRegistry, { mayActInSession, mayRestoreSession, mayStopSession, SpaceRootService, type SpaceFsTouchedEvent } from '../src/index.ts'
+import type { MemberRole } from '../src/public-types.ts'
 
 const disposers: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -15,14 +16,14 @@ afterEach(async () => {
 
 describe('SpaceRootService', () => {
   it('auto-provisions and mounts one canonical directory under ORSUS_HOME/workspaces and deduplicates concurrent ensure()', async () => {
-    const tempHome = await mkdtemp(join(tmpdir(), 'dsh-space-root-home-'))
-    const prevDshHome = process.env['ORSUS_HOME']
+    const tempHome = await mkdtemp(join(tmpdir(), 'orsus-space-root-home-'))
+    const prevOrsusHome = process.env['ORSUS_HOME']
     process.env['ORSUS_HOME'] = tempHome
     const ctx = new Context()
     disposers.push(async () => {
       await ctx.fiber.dispose()
-      if (prevDshHome === undefined) delete process.env['ORSUS_HOME']
-      else process.env['ORSUS_HOME'] = prevDshHome
+      if (prevOrsusHome === undefined) delete process.env['ORSUS_HOME']
+      else process.env['ORSUS_HOME'] = prevOrsusHome
       await rm(tempHome, { recursive: true, force: true })
     })
 
@@ -61,7 +62,7 @@ describe('SpaceRootService', () => {
   })
 
   it('locates absolute paths and emits debounced space-fs/touched on fs/observed and bash tools/result', async () => {
-    const tempDir = await mkdtemp(join(tmpdir(), 'dsh-space-root-dir-'))
+    const tempDir = await mkdtemp(join(tmpdir(), 'orsus-space-root-dir-'))
     const ctx = new Context()
     disposers.push(async () => {
       await ctx.fiber.dispose()
@@ -114,8 +115,8 @@ describe('SpaceRootService', () => {
   })
 
   it('persists session-to-Space bindings, auto-binds on session/created and agent/created, and inherits parent Space', async () => {
-    const dirA = await mkdtemp(join(tmpdir(), 'dsh-space-root-a-'))
-    const dirB = await mkdtemp(join(tmpdir(), 'dsh-space-root-b-'))
+    const dirA = await mkdtemp(join(tmpdir(), 'orsus-space-root-a-'))
+    const dirB = await mkdtemp(join(tmpdir(), 'orsus-space-root-b-'))
     const ctx = new Context()
     disposers.push(async () => {
       await ctx.fiber.dispose()
@@ -188,5 +189,73 @@ describe('SpaceRootService', () => {
     expect(service.spaceOfSession('sess-1')).toBe('space-test')
     expect(service.sessionsOfSpace('space-test')).toEqual(['sess-1'])
     expect(service.allSessionSpaces()).toEqual({ 'space-test': ['sess-1'] })
+  })
+})
+
+describe('Session rights', () => {
+  it('lets members act, keeps guests and strangers out, and limits restore to managers or the owner of the Session', () => {
+    expect(['owner', 'admin', 'member'].every(role => mayActInSession(role as MemberRole))).toBe(true)
+    expect(mayActInSession('guest')).toBe(false)
+    expect(mayActInSession(undefined)).toBe(false)
+    expect(mayRestoreSession('admin', 'a', 'b')).toBe(true)
+    expect(mayRestoreSession('member', 'a', 'a')).toBe(true)
+    expect(mayRestoreSession('member', 'a', 'b')).toBe(false)
+    expect(mayRestoreSession('member', 'a', undefined)).toBe(false)
+    expect(mayRestoreSession('guest', 'a', 'a')).toBe(false)
+  })
+
+  it('lets anyone stop a Session outside every Space while no Space is active, and nobody unknown inside one', () => {
+    const none = { listSpaces: () => [], listMembers: () => [], hasAccessGrant: () => false }
+    expect(mayStopSession(none, undefined, 'sess', 'a')).toBe(true)
+    expect(mayStopSession(none, 'space', 'sess', 'a')).toBe(false)
+  })
+})
+
+describe('the person at this computer while signed in', () => {
+  it('holds the rights of the signed-in account, not those of the Space owner', async () => {
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    await mountMemoryStorageDomain(ctx)
+    await ctx.plugin(SpaceRegistry)
+    const space = await ctx.spaceRegistry.createSpace('Shared')
+    await ctx.spaceRegistry.setMember(space.id, 'account-viewer', 'guest')
+    expect(() => { ctx.spaceRegistry.requireEditor(space.id, 'owner') }).not.toThrow()
+
+    ctx.spaceRegistry.setAccountScope({ mode: 'account', principalId: 'account-viewer' })
+    expect(() => { ctx.spaceRegistry.requireEditor(space.id, 'owner') }).toThrow('a guest cannot change this space')
+    expect(() => { ctx.spaceRegistry.requireEditor(space.id, null) }).toThrow('a guest cannot change this space')
+    ctx.spaceRegistry.setAccountScope({ mode: 'account', principalId: 'account-stranger' })
+    expect(() => { ctx.spaceRegistry.requireEditor(space.id, 'owner') }).toThrow('is not a member')
+    ctx.spaceRegistry.setAccountScope({ mode: 'unrestricted' })
+  })
+})
+
+describe('who started a Session', () => {
+  it('keeps the first record, hands it to child Sessions, and reads it back after a restart', async () => {
+    const media = new MemoryStorageMedia()
+    const boot = async () => {
+      const ctx = new Context()
+      disposers.push(() => ctx.fiber.dispose())
+      await mountMemoryStorageDomain(ctx, { media })
+      await ctx.plugin(SpaceRegistry)
+      return ctx
+    }
+    const first = await boot()
+    const space = await first.spaceRegistry.createSpace('Starters')
+    await first.spaceRoot.noteSessionStarter(space.id, 'ses-a', 'ada')
+    await first.spaceRoot.noteSessionStarter(space.id, 'ses-a', 'bo')
+    expect(first.spaceRoot.starterOfSession('ses-a')).toBe('ada')
+    await first.spaceRoot.bindSession(space.id, 'ses-unclaimed')
+    await first.spaceRoot.bindSession(space.id, 'ses-b')
+    await first.spaceRoot.noteSessionStarter(space.id, 'ses-b', 'bo')
+    ;(first as { emit(event: string, ...args: unknown[]): void }).emit('session/created', { id: 'ses-child', header: { parentSession: 'ses-a' } })
+    expect(first.spaceRoot.starterOfSession('ses-child')).toBe('ada')
+    await first.fiber.dispose()
+
+    const second = await boot()
+    await vi.waitFor(() => { expect(second.spaceRoot.starterOfSession('ses-a')).toBe('ada') })
+    expect(second.spaceRoot.starterOfSession('ses-b')).toBe('bo')
+    expect(second.spaceRoot.starterOfSession('ses-unclaimed')).toBeUndefined()
+    expect(second.spaceRoot.spaceOfSession('ses-unclaimed')).toBe(space.id)
   })
 })

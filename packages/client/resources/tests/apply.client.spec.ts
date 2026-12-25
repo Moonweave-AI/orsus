@@ -25,7 +25,7 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
   }
 }
 
-const A = 'dsh-resource://feed/one'
+const A = 'orsus-resource://feed/one'
 let runtime: SlotTestRuntime | undefined
 
 afterEach(async () => {

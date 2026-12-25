@@ -15,7 +15,7 @@ import {
   type WebScaffold,
 } from './scaffold.ts'
 import {
-  connectFreshWorkspace, expandOwningTurnProcess, expandTurnProcesses, newEnglishPage, REPO_ROOT, saveFailureShot,
+  connectFreshWorkspace, expandOwningTurnProcess, expandTurnProcesses, newEnglishPage, REPO_ROOT, saveFailureShot, sidebarRows,
 } from './support.ts'
 
 const MODE = webSnapshotMode()
@@ -174,8 +174,8 @@ describe.skipIf(MODE === 'record')('web e2e: durable workflow run in Chat', () =
     await member.click()
     await page.getByText(CHILD_PROMPT, { exact: true }).waitFor({ timeout: 15_000 })
 
-    const sessions = page.getByRole('tree', { name: 'Work sessions' })
-    await sessions.getByRole('treeitem', { name: /Use the workflow tool exactly/ }).click()
+    const sessions = page.getByRole('group', { name: 'Work sessions' })
+    await sidebarRows(sessions, { name: /Use the workflow tool exactly/ }).click()
     releaseChild.resolve(undefined)
     await settled
     await expandTurnProcesses(page)

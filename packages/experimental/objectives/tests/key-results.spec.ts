@@ -3,7 +3,7 @@ import {
   BindingSourceId, KeyResultBound, KeyResultId, KeyResultNotFound, ObjectiveNotFound, ObjectivesAuthorityDenied, ObjectivesInvalid,
   ObjectivesLimitExceeded, type KeyResultBinding, type KeyResultTarget, type ObjectiveId,
 } from '../src/index.ts'
-import { ada, alice, boot, contexts, keyResult, objective } from './harness.ts'
+import { ada, alice, boot, contexts, keyResult, objective, PERIOD } from './harness.ts'
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -20,8 +20,30 @@ it('stores a note at the same value and rechecks the current objective before wr
   await expect(h.objectives.recordValue(result.id, result.current, ada, { authorize() { throw new Error('Permission changed') } }))
     .rejects.toThrow('Permission changed')
   expect(h.objectives.keyResult(result.id)?.history).toEqual([])
-  const saved = await h.objectives.recordValue(result.id, result.current, ada, { note: 'Verified the count' })
+  await h.clock.advance(50)
+  const saved = await h.objectives.recordValue(result.id, result.current, ada, { note: '  Verified the count  ' })
   expect(saved.history).toMatchObject([{ value: result.current, note: 'Verified the count' }])
+  expect(h.objectives.objective(objectiveRow.id)?.updatedAt).toBe(h.clock.now().getTime())
+})
+
+describe('creating an objective with its key results', () => {
+  const input = { title: 'Grow', owner: ada, period: PERIOD, createdBy: ada }
+  const result = (title: string) => ({ title, target: { kind: 'number' as const, start: 0, goal: 10 } })
+
+  it('stores them in the order given, whatever their ids are', async () => {
+    const ids = ['o', 'c', 'b', 'a']
+    const h = await boot({ ids: () => ids.shift() ?? 'spare' })
+    const o = await h.objectives.createObjective({ ...input, keyResults: ['First', 'Second', 'Third'].map(result) })
+    expect(h.objectives.keyResults(o.id).map(row => [row.title, row.setBy])).toEqual([['First', ada], ['Second', ada], ['Third', ada]])
+  })
+
+  it('stores nothing when a key result is refused', async () => {
+    const h = await boot({ config: { maxKeyResultsPerObjective: 1 } })
+    await expect(h.objectives.createObjective({ ...input, keyResults: [result('A'), result('B')] })).rejects.toBeInstanceOf(ObjectivesLimitExceeded)
+    await expect(h.objectives.createObjective({ ...input, keyResults: [result(' ')] })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    await expect(h.objectives.createObjective({ ...input, createdBy: undefined, keyResults: [result('A')] })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    expect(h.objectives.objectives()).toEqual([])
+  })
 })
 
 describe('creating key results', () => {
@@ -34,7 +56,8 @@ describe('creating key results', () => {
     expect(h.objectives.keyResult(KeyResultId('x'))).toBeUndefined()
     expect(await keyResult(h, o.id, { target: { kind: 'boolean' } })).toMatchObject({ current: 0 })
     expect(await keyResult(h, o.id, { target: { kind: 'task-rate' } })).toMatchObject({ current: 0 })
-    expect(await keyResult(h, o.id, { current: 40 })).toMatchObject({ current: 40, progress: 0.4 })
+    const seeded = await keyResult(h, o.id, { current: 40 })
+    expect(seeded).toMatchObject({ current: 40, progress: 0.4, history: [{ value: 40, by: ada }] })
   })
 
   it('starts a bound key result without data', async () => {

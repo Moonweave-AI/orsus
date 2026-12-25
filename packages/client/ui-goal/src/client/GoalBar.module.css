@@ -4,62 +4,54 @@
 
 .dock {
   box-sizing: border-box;
-  width: calc(100% - 64px);
+  width: calc(
+    100% -
+    var(--dsw-composer-side-clearance) -
+    var(--dsw-composer-side-clearance) -
+    4 * var(--dsw-composer-dock-inset)
+  );
+  /* The cap can be a percentage of the conversation column, so it belongs to the box that measures against the column. */
+  max-width: calc(var(--dsw-composer-card-max-width) - 4 * var(--dsw-composer-dock-inset));
   margin: 0 auto;
 }
 
 .bar {
   position: relative;
-  isolation: isolate;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 920px;
   height: 36px;
-  margin: 0 auto;
   padding: 4px 5px 4px 12px;
-  border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  box-shadow: var(--dsw-elevation-panel);
-}
-
-.bar::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--dsw-specific-menu);
-  backdrop-filter: var(--dsw-menu-backdrop-filter);
-  content: '';
-  pointer-events: none;
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-raised);
 }
 
 .goalGlyph {
   display: inline-flex;
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 /* Matches the Todo/Queue panel titles (13/24 medium, primary) so the three
    composer-stack cards read as one family. */
 .label {
   flex: none;
-  font-size: 13px;
-  line-height: 24px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: 500;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .objective {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary-dimmed);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -68,9 +60,9 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--dsw-alias-state-error-primary);
-  font-size: 12px;
-  line-height: 20px;
+  color: var(--dsw-danger-fg);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -97,28 +89,8 @@
 }
 
 .iconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--dsw-control-h-sm);
   padding: 0;
-  border: none;
-  border-radius: 999px;
-  corner-shape: round;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-}
-
-.iconBtn:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.iconBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .continueBtn {
@@ -127,13 +99,12 @@
   white-space: nowrap;
 }
 
-.removeBtn { color: var(--dsw-alias-state-error-primary); }
 .removeObjective { overflow-wrap: anywhere; }
 
-.rounds { display: flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 11px; white-space: nowrap; }
-.rounds progress { width: clamp(24px, 4vw, 64px); height: 4px; accent-color: var(--dsw-alias-brand-accent); }
+.rounds { display: flex; align-items: center; gap: 6px; color: var(--dsw-text-2); font-size: var(--dsw-font-size-11); white-space: nowrap; }
+.rounds .track { flex: none; width: clamp(24px, 4vw, 64px); }
 @media (max-width: 560px) {
-  .rounds progress { width: 20px; }
+  .rounds .track { width: 20px; }
   .rounds span { display: none; }
 }
 
@@ -180,7 +151,7 @@
 }
 
 .main .rounds .label {
-  color: var(--dsw-agent-fg);
+  color: var(--dsw-text-3);
   font: var(--dsw-type-caption);
 }
 
@@ -189,15 +160,10 @@
 }
 
 .bar[data-state='complete'] .rounds .label {
-  color: var(--dsw-success-fg);
-}
-
-.main progress {
-  width: clamp(24px, 8vw, 120px);
+  color: var(--dsw-text-2);
 }
 
 @media (max-width: 560px) {
   .main .rounds span { display: inline; }
-  .main progress { width: 32px; }
   .actions { gap: 2px; }
 }

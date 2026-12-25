@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports implement `HelperTransport`: `ssh` in `@moonweaveai/orsus-ssh`, and `exec-stdio` and `vsock` in this package, while `@moonweaveai/orsus-fs-remote-helper`, `@moonweaveai/orsus-subprocess-remote-helper`, and `@moonweaveai/orsus-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
+`orsus-remote-helper` owns the shared remote-helper wire protocol, Zod schemas, TLS-PSK stream authentication, artifact verification, lease expiry, `HelperTransport` seam, and the `ctx.remoteHelper` transport and connection registry. Concrete transports implement `HelperTransport`: `ssh` in `@moonweaveai/orsus-ssh`, and `exec-stdio` and `vsock` in this package, while `@moonweaveai/orsus-fs-remote-helper`, `@moonweaveai/orsus-subprocess-remote-helper`, and `@moonweaveai/orsus-sandbox-remote-helper` consume any named `RemoteHelperConnection`.
 
 ## Table of Contents
 

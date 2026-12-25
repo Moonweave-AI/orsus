@@ -166,7 +166,8 @@ it('offers the retry of a failed first load and keeps the title of a missing ref
   const refresh = vi.spyOn(actions, 'refresh').mockResolvedValue(undefined)
   void store
   mount()
-  expect(screen.getByRole('alert').textContent).toBe('Could not load')
+  expect(screen.getByRole('heading', { name: en['space.loadFailed'] })).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toContain('Could not load')
   await click(byName(en['editor.retry']))
   expect(refresh).toHaveBeenCalled()
 })

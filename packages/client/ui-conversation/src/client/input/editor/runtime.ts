@@ -59,7 +59,7 @@ export class DraftEditorRuntime {
   /** @param deps - model callbacks used by editor listeners and transforms. */
   constructor(private readonly deps: DraftEditorRuntimeDeps) {
     this.editor = createEditor({
-      namespace: 'dsh-composer',
+      namespace: 'orsus-composer',
       nodes: [ReferenceChipNode, CommandChipNode, TextRefNode],
       onError: (error) => { throw error },
     })

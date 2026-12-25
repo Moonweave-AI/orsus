@@ -19,6 +19,7 @@ import {
   type LatexClaimsArtifact,
   type LatexLogArtifact,
   type VerdictStatus,
+  type Verifier,
   type VerifierRuntime,
   type VerifierService,
 } from '@moonweaveai/orsus-experimental-verify'
@@ -599,8 +600,24 @@ function buildDirectVerifierRuntime(
   }
 }
 
-async function runLatexLogCheck(
-  artifact: LatexLogArtifact,
+/**
+ * Run one LaTeX verifier through `ctx.verifiers` when mounted, so the verdict is recorded as a claim, otherwise directly
+ * against `ctx.evidence`.
+ * @param kind - registered verifier kind.
+ * @param verifier - the built-in verifier of `kind`, used when `ctx.verifiers` is not mounted.
+ * @param artifact - verifier input.
+ * @param claimText - claim the verdict answers.
+ * @param deps - pipeline service getters.
+ * @param input - loop input carrying the actor, Session, sequence number, and working directory.
+ * @param overfullBoundPt - overfull box bound of the direct verifier settings.
+ * @param signal - cancellation signal.
+ * @returns the verdict, with the recorded claim id when `ctx.verifiers` ran it.
+ * @throws ResearchLoopError `RESEARCH_LOOP_MANUSCRIPT_ERROR` when neither `ctx.verifiers` nor `ctx.evidence` is mounted.
+ */
+async function runLatexCheck<A>(
+  kind: 'latex-compile-log' | 'latex-claim-consistency',
+  verifier: Verifier<A>,
+  artifact: A,
   claimText: string,
   deps: ManuscriptPipelineDeps,
   input: RunManuscriptPolishLoopInput,
@@ -614,7 +631,7 @@ async function runLatexLogCheck(
 }> {
   const verifiers = deps.getVerifiers()
   if (verifiers !== undefined) {
-    const result = await verifiers.verifyDetailed('latex-compile-log', artifact, {
+    const result = await verifiers.verifyDetailed(kind, artifact, {
       claim: claimText,
       claimKind: 'fact',
       createdBy: input.actor,
@@ -633,7 +650,7 @@ async function runLatexLogCheck(
   const evidence = deps.getEvidence()
   if (evidence === undefined) {
     throw new ResearchLoopError(
-      'latex-compile-log verification requires ctx.verifiers or ctx.evidence',
+      `${kind} verification requires ctx.verifiers or ctx.evidence`,
       'RESEARCH_LOOP_MANUSCRIPT_ERROR',
     )
   }
@@ -645,61 +662,7 @@ async function runLatexLogCheck(
     cwd: input.cwd,
     signal,
   })
-  const verdict = await latexLogVerifier.run(artifact, runtime)
-  return {
-    status: verdict.status,
-    confidence: verdict.confidence,
-    findings: verdict.findings,
-  }
-}
-
-async function runLatexClaimsCheck(
-  artifact: LatexClaimsArtifact,
-  claimText: string,
-  deps: ManuscriptPipelineDeps,
-  input: RunManuscriptPolishLoopInput,
-  overfullBoundPt: number,
-  signal: AbortSignal,
-): Promise<{
-  readonly claimId?: ClaimId | undefined
-  readonly status: VerdictStatus
-  readonly confidence: number
-  readonly findings: readonly Finding[]
-}> {
-  const verifiers = deps.getVerifiers()
-  if (verifiers !== undefined) {
-    const result = await verifiers.verifyDetailed('latex-claim-consistency', artifact, {
-      claim: claimText,
-      claimKind: 'fact',
-      createdBy: input.actor,
-      session: input.session,
-      seq: input.seq,
-      cwd: input.cwd,
-      signal,
-    })
-    return {
-      claimId: result.claimId,
-      status: result.status,
-      confidence: result.confidence,
-      findings: result.findings,
-    }
-  }
-  const evidence = deps.getEvidence()
-  if (evidence === undefined) {
-    throw new ResearchLoopError(
-      'latex-claim-consistency verification requires ctx.verifiers or ctx.evidence',
-      'RESEARCH_LOOP_MANUSCRIPT_ERROR',
-    )
-  }
-  const runtime = buildDirectVerifierRuntime(evidence, overfullBoundPt, {
-    claim: claimText,
-    createdBy: input.actor,
-    session: input.session,
-    seq: input.seq,
-    cwd: input.cwd,
-    signal,
-  })
-  const verdict = await latexClaimsVerifier.run(artifact, runtime)
+  const verdict = await verifier.run(artifact, runtime)
   return {
     status: verdict.status,
     confidence: verdict.confidence,
@@ -919,7 +882,9 @@ export async function executeManuscriptPolishLoop(
           requiredStyleFiles,
           overfullBoundPt,
         }
-        const logVerdict = await runLatexLogCheck(
+        const logVerdict = await runLatexCheck(
+          'latex-compile-log',
+          latexLogVerifier,
           logArtifact,
           `Manuscript "${input.title}" round ${round} passes latex-compile-log`,
           deps,
@@ -972,7 +937,9 @@ export async function executeManuscriptPolishLoop(
         generated: generatedSources.map(source => ({ text: source.text, label: source.label })),
         claims: { ...claimsMap },
       }
-      const claimsVerdict = await runLatexClaimsCheck(
+      const claimsVerdict = await runLatexCheck(
+        'latex-claim-consistency',
+        latexClaimsVerifier,
         claimsArtifact,
         `Manuscript "${input.title}" round ${round} passes latex-claim-consistency`,
         deps,

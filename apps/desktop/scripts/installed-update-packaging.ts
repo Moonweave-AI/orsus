@@ -52,7 +52,7 @@ export function installedUpdatePackagingEnvironment(environment: NodeJS.ProcessE
 
 async function inputHashes(manifest: string, version: string, environment: NodeJS.ProcessEnv): Promise<object> {
   const run = await readInstalledUpdateRun(manifest)
-  const paths = [manifest, join(run.root, 'application/result.json'), join(run.root, version, 'dsh/desktop-runtime.json'),
+  const paths = [manifest, join(run.root, 'application/result.json'), join(run.root, version, 'orsus/desktop-runtime.json'),
     join(REPOSITORY, 'pnpm-lock.yaml'), join(APP_ROOT, 'package.json'),
     ...['electron-builder-config.mjs', 'installed-update-builder.ts', 'build-installed-update-worker.mjs',
       'windows-sign.mjs', 'windows-sign.cmd', 'windows-signing-state.mjs', 'windows-timestamp.mjs', 'windows-directory-installer.mjs',

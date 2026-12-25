@@ -41,26 +41,26 @@ export interface OrsusThemeSnapshot {
 }
 
 const BRIDGED_TOKEN_DEFAULTS_LIGHT: Readonly<Record<string, string>> = {
-  '--dsw-bg-canvas': '#f4f4f6',
+  '--dsw-bg-canvas': '#ffffff',
   '--dsw-bg-surface': '#ffffff',
-  '--dsw-bg-elevated': '#f8f8fa',
-  '--dsw-bg-sunken': '#f4f4f6',
-  '--dsw-bg-subtle': '#f4f4f6',
-  '--dsw-text-1': '#09090b',
-  '--dsw-text-2': '#3f3f46',
-  '--dsw-text-3': '#52525b',
-  '--dsw-border-subtle': 'rgba(9, 9, 11, 0.08)',
-  '--dsw-border-default': 'rgba(9, 9, 11, 0.14)',
-  '--dsw-border-strong': 'rgba(9, 9, 11, 0.24)',
-  '--dsw-accent': '#9157d4',
+  '--dsw-bg-elevated': '#ffffff',
+  '--dsw-bg-sunken': '#f7f7f9',
+  '--dsw-bg-subtle': '#f7f7f9',
+  '--dsw-text-1': '#222227',
+  '--dsw-text-2': '#47484d',
+  '--dsw-text-3': '#5c5d62',
+  '--dsw-border-subtle': 'rgb(34 34 39 / 9%)',
+  '--dsw-border-default': 'rgb(34 34 39 / 14%)',
+  '--dsw-border-strong': 'rgb(34 34 39 / 24%)',
+  '--dsw-accent': '#5b66d6',
   '--dsw-accent-fg': '#ffffff',
-  '--dsw-accent-text': '#7a3fbb',
-  '--dsw-success-fg': '#067647',
-  '--dsw-success-bg': 'rgba(6, 118, 71, 0.1)',
-  '--dsw-warn-fg': '#92400e',
-  '--dsw-warn-bg': 'rgba(146, 64, 14, 0.1)',
-  '--dsw-danger-fg': '#b42318',
-  '--dsw-danger-bg': 'rgba(180, 35, 24, 0.1)',
+  '--dsw-accent-text': '#4a53ae',
+  '--dsw-success-fg': '#09693b',
+  '--dsw-success-bg': '#e0f2e5',
+  '--dsw-warn-fg': '#7d5400',
+  '--dsw-warn-bg': '#f9ecda',
+  '--dsw-danger-fg': '#a33635',
+  '--dsw-danger-bg': '#fdeae8',
   '--dsw-radius-6': '6px',
   '--dsw-radius-8': '8px',
   '--dsw-radius-12': '12px',
@@ -68,26 +68,26 @@ const BRIDGED_TOKEN_DEFAULTS_LIGHT: Readonly<Record<string, string>> = {
 }
 
 const BRIDGED_TOKEN_DEFAULTS_DARK: Readonly<Record<string, string>> = {
-  '--dsw-bg-canvas': '#09090b',
-  '--dsw-bg-surface': '#0e0e11',
-  '--dsw-bg-elevated': '#1e1e24',
-  '--dsw-bg-sunken': '#0b0b0e',
-  '--dsw-bg-subtle': '#141418',
-  '--dsw-text-1': '#ffffff',
-  '--dsw-text-2': '#d4d4d8',
-  '--dsw-text-3': '#a1a1aa',
-  '--dsw-border-subtle': 'rgba(255, 255, 255, 0.08)',
-  '--dsw-border-default': 'rgba(255, 255, 255, 0.14)',
-  '--dsw-border-strong': 'rgba(255, 255, 255, 0.24)',
-  '--dsw-accent': '#a974e6',
+  '--dsw-bg-canvas': '#131316',
+  '--dsw-bg-surface': '#131316',
+  '--dsw-bg-elevated': '#232327',
+  '--dsw-bg-sunken': '#19191c',
+  '--dsw-bg-subtle': '#19191c',
+  '--dsw-text-1': '#f2f2f6',
+  '--dsw-text-2': '#b9b9bd',
+  '--dsw-text-3': '#9c9da1',
+  '--dsw-border-subtle': 'rgb(242 242 246 / 8%)',
+  '--dsw-border-default': 'rgb(242 242 246 / 13%)',
+  '--dsw-border-strong': 'rgb(242 242 246 / 22%)',
+  '--dsw-accent': '#5b66d6',
   '--dsw-accent-fg': '#ffffff',
-  '--dsw-accent-text': '#c49cf2',
-  '--dsw-success-fg': '#4ade80',
-  '--dsw-success-bg': 'rgba(74, 222, 128, 0.14)',
-  '--dsw-warn-fg': '#fbbf24',
-  '--dsw-warn-bg': 'rgba(251, 191, 36, 0.14)',
-  '--dsw-danger-fg': '#f87171',
-  '--dsw-danger-bg': 'rgba(248, 113, 113, 0.14)',
+  '--dsw-accent-text': '#94a4f8',
+  '--dsw-success-fg': '#68ba86',
+  '--dsw-success-bg': '#183422',
+  '--dsw-warn-fg': '#d5a04c',
+  '--dsw-warn-bg': '#3d2b0e',
+  '--dsw-danger-fg': '#fc867e',
+  '--dsw-danger-bg': '#4a2220',
   '--dsw-radius-6': '6px',
   '--dsw-radius-8': '8px',
   '--dsw-radius-12': '12px',
@@ -142,6 +142,36 @@ function buildThemeCss(theme: OrsusThemeSnapshot): string {
     'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}',
     '*,*::before,*::after{box-sizing:border-box;}',
   ].join('')
+}
+
+/** Width in px below which a drawing that names no size is enlarged. */
+const SVG_MIN_WIDTH = 240
+
+/**
+ * Give a sanitized drawing the colors and typeface of the interface. An image is its own document, so
+ * `currentColor`, theme variables, and unset typefaces would otherwise fall back to black and the system default.
+ * @param markup - sanitized `<svg>` markup.
+ * @param theme - current Orsus theme snapshot.
+ * @returns markup whose first child is the theme's style sheet; attributes on the root element keep precedence,
+ *   and a missing size follows the `viewBox`.
+ */
+export function themeSvgMarkup(markup: string, theme: OrsusThemeSnapshot): string {
+  const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+  const root = doc.documentElement
+  const variables = Object.entries(theme.vars).map(([key, value]) => `${key}:${safeCssValue(value)};`).join('')
+  const color = root.hasAttribute('color') ? '' : 'color:var(--dsw-text-1);'
+  const family = root.hasAttribute('font-family') ? '' : 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;'
+  const style = doc.createElementNS('http://www.w3.org/2000/svg', 'style')
+  style.textContent = `:root{color-scheme:${theme.colorScheme};${variables}${color}${family}}`
+  root.insertBefore(style, root.firstChild)
+  // An image without its own size would fall back to 300 px; the coordinate system gives the intended one.
+  const [, , width = 0, height = 0] = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
+  if (!root.hasAttribute('width') && !root.hasAttribute('height') && width > 0 && height > 0) {
+    const scale = Math.max(1, SVG_MIN_WIDTH / width)
+    root.setAttribute('width', String(width * scale))
+    root.setAttribute('height', String(height * scale))
+  }
+  return new XMLSerializer().serializeToString(root)
 }
 
 function buildBridgeScript(token: string): string {
@@ -199,31 +229,68 @@ function buildBridgeScript(token: string): string {
  */
 export function buildHardenedHtmlSrcdoc(source: string, token: string, theme: OrsusThemeSnapshot): string {
   const trimmed = source.trim()
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(trimmed, 'text/html')
+    for (const base of [...doc.querySelectorAll('base')]) base.remove()
+    for (const meta of [...doc.querySelectorAll('meta')]) {
+      const equiv = meta.getAttribute('http-equiv')?.trim().toLowerCase()
+      if (equiv === 'content-security-policy' || equiv === 'refresh') meta.remove()
+    }
+    const head = doc.head
+    if (doc.documentElement.firstChild !== head) {
+      doc.documentElement.insertBefore(head, doc.documentElement.firstChild)
+    }
+
+    const cspMeta = doc.createElement('meta')
+    cspMeta.setAttribute('http-equiv', 'Content-Security-Policy')
+    cspMeta.setAttribute('content', HTML_ARTIFACT_CSP)
+
+    const prepended: Element[] = [cspMeta]
+    if (head.querySelector('meta[charset]') === null) {
+      const charsetMeta = doc.createElement('meta')
+      charsetMeta.setAttribute('charset', 'utf-8')
+      prepended.push(charsetMeta)
+    }
+    if (head.querySelector('meta[name="viewport"]') === null) {
+      const viewportMeta = doc.createElement('meta')
+      viewportMeta.setAttribute('name', 'viewport')
+      viewportMeta.setAttribute('content', 'width=device-width,initial-scale=1')
+      prepended.push(viewportMeta)
+    }
+    const themeStyle = doc.createElement('style')
+    themeStyle.setAttribute('data-orsus-theme', 'true')
+    themeStyle.textContent = buildThemeCss(theme)
+    prepended.push(themeStyle)
+
+    const bridgeScript = doc.createElement('script')
+    bridgeScript.setAttribute('data-orsus-bridge', 'true')
+    bridgeScript.textContent = buildBridgeScript(token)
+    prepended.push(bridgeScript)
+
+    const firstExisting = head.firstChild
+    for (const node of prepended) {
+      head.insertBefore(node, firstExisting)
+    }
+    return `<!doctype html>${doc.documentElement.outerHTML}`
+  }
+
+  /* v8 ignore start -- Browser and jsdom runtimes always provide DOMParser; fallback strips comments in bare Node. */
   const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${HTML_ARTIFACT_CSP}">`
   const themeStyle = `<style data-orsus-theme="true">${buildThemeCss(theme)}</style>`
   const bridgeScript = `<script data-orsus-bridge="true">${buildBridgeScript(token)}</script>`
-  const injectedHead = `${cspMeta}<meta name="viewport" content="width=device-width,initial-scale=1">${themeStyle}${bridgeScript}`
-
-  if (/<!doctype|<html\b/i.test(trimmed)) {
-    // Strip any author-supplied <meta http-equiv="Content-Security-Policy"> or <base> tags before injecting ours.
-    const sanitized = trimmed
-      .replace(/<meta[^>]+http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, '')
-      .replace(/<base\b[^>]*>/gi, '')
-    if (/<head\b[^>]*>/i.test(sanitized)) {
-      return sanitized.replace(/<head\b[^>]*>/i, match => `${match}${injectedHead}`)
-    }
-    if (/<html\b[^>]*>/i.test(sanitized)) {
-      return sanitized.replace(/<html\b[^>]*>/i, match => `${match}<head>${injectedHead}</head>`)
-    }
-    return `<!doctype html><html><head>${injectedHead}</head><body>${sanitized}</body></html>`
+  const injectedHead = `${cspMeta}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${themeStyle}${bridgeScript}`
+  const withoutComments = trimmed
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<meta[^>]+http-equiv\s*=\s*["']?(?:content-security-policy|refresh)["']?[^>]*>/gi, '')
+    .replace(/<base\b[^>]*>/gi, '')
+  if (/<head\b[^>]*>/i.test(withoutComments)) {
+    return withoutComments.replace(/<head\b[^>]*>/i, match => `${match}${injectedHead}`)
   }
-
-  return [
-    '<!doctype html>',
-    `<html><head><meta charset="utf-8">${injectedHead}</head><body>`,
-    trimmed,
-    '</body></html>',
-  ].join('')
+  if (/<html\b[^>]*>/i.test(withoutComments)) {
+    return withoutComments.replace(/<html\b[^>]*>/i, match => `${match}<head>${injectedHead}</head>`)
+  }
+  return `<!doctype html><html><head>${injectedHead}</head><body>${withoutComments}</body></html>`
+  /* v8 ignore stop */
 }
 
 /**

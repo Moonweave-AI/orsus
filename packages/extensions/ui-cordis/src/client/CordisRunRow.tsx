@@ -1,9 +1,7 @@
 /** `cordis_run` card and the host seat for Package-owned interactive UI. */
 
 import { useEffect } from 'react'
-import {
-  IconCodeOutlineRegular, IconInspectOutlineRegular,
-} from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCodeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import { cordisRunCard } from './card-model.ts'
@@ -11,6 +9,7 @@ import { cordisToolViewKey } from './run-card-index.ts'
 import type { CordisRunCardFace } from './slots.ts'
 import { cordisVisibleStatus, type CordisVisibleStatus } from './status.ts'
 import type { CordisKey } from './locales.ts'
+import { CordisInspectButton } from './CordisInspectButton.tsx'
 import css from './CordisRunRow.module.css'
 import { CordisPreparingRow } from './CordisPreparingRow.tsx'
 
@@ -105,11 +104,7 @@ function StartedCordisRunRow({
         <span className={css.separator} aria-hidden />
         <span className={card.errorSummary === null ? css.summary : css.error}>{summary}</span>
         <span className={css.status}>{status}</span>
-        {inspect !== undefined && (
-          <button type="button" className={css.inspect} aria-label={t('action.inspect')} onClick={inspect}>
-            <IconInspectOutlineRegular />
-          </button>
-        )}
+        <CordisInspectButton inspect={inspect} t={t} />
       </div>
       {reading === 'removed' && <div className={css.message}>{t('run.removed')}</div>}
       {reading === 'superseded' && <div className={css.message}>{t('run.superseded')}</div>}

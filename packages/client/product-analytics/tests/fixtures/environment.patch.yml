@@ -9,7 +9,7 @@
       name: '@moonweaveai/orsus-host-product-telemetry-otel'
       config:
         endpoint: !!js process.env.ORSUS_PRODUCT_TELEMETRY_TEST_ENDPOINT
-        serviceName: dsh-environment-test
+        serviceName: orsus-environment-test
         serviceVersion: synthetic-release
         compression: none
     - id: product-analytics

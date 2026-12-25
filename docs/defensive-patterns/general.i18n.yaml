@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/defensive-patterns/general.md
 /defensive-patterns:
-  en: 324de84cf5239e89
-  zh: b3bdfb17d01e5a6c
+  en: 330bd06382f7a0c3
+  zh: 141be85b0e13f536
 /defensive-patterns/report-orthogonal-outcomes-independently:
   en: c16f636f8f522db4
   zh: 94c523b536df786d
@@ -21,8 +21,8 @@
   en: 243e275fee74f54e
   zh: a58e04b6e3ac0e7a
 /defensive-patterns/one-value-states-one-fact:
-  en: 598d9041ccfaba7c
-  zh: 2ac9f98c97015f66
+  en: 598e60741f1e4b5b
+  zh: 43a3dc336a98f9a6
 /defensive-patterns/a-new-active-current-singleton-is-refused:
   en: 8bf36acf96fa4c33
   zh: bb6db31a63bcf383
@@ -42,8 +42,8 @@
   en: d487ad57fdb16472
   zh: eb5efe8b079b9521
 /defensive-patterns/contain-callback-exceptions-in-the-dispatcher:
-  en: ae2332afa54cb253
-  zh: db51fedb070d9a83
+  en: 28b04942a76e608d
+  zh: 3981239a70599ee5
 /defensive-patterns/never-hand-untrusted-output-the-ambient-environment-or-predictable-paths:
   en: 6fb7938f5197f520
   zh: 01eb670a852f24e6

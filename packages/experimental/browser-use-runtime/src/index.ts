@@ -7,6 +7,8 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 
+export { CDP_INTERNAL_ID_BASE, parseCdpMessage, targetInfoOf, type CdpMessage } from './cdp.ts'
+
 /** One provider-owned browser or connection and its quiescent cleanup. */
 export interface OwnedSessionResource<T> {
   /** Provider-private handle exposed to operations. */

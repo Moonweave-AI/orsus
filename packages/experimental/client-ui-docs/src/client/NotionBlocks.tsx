@@ -15,20 +15,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AlertOctagon, AlertTriangle, AlignCenter, AlignLeft, AlignRight, ArrowRight, Bookmark, Check, ChevronDown,
-  ChevronRight, Code2, Columns2, Copy, Database, Download, ExternalLink, Eye, File as FileIcon, FilePlus2, FileText,
-  Film, GitBranch, GitPullRequest, Globe, Heading1, Heading2, Heading3, Image as ImageIcon, Info, Lightbulb, Link2,
-  List, ListChecks, ListOrdered, Loader2, Minus, Music, Pencil, Play, Plus, Quote, RefreshCw, RotateCcw, Search,
-  Settings2, Sigma, Sparkles, Square, Trash2, Type, Upload, WrapText, X, ZoomIn,
+  AlertOctagon, TriangleAlert, AlignCenter, AlignLeft, AlignRight, ArrowRight, Bookmark, Check, ChevronDown,
+  ChevronRight, Code2, Columns2, Copy, Database, Download, ExternalLink, Eye, File as FileIcon, FilePlus2,
+  FileText, Film, GitBranch, GitPullRequest, Globe, Heading1, Heading2, Heading3, Image as ImageIcon, Info,
+  Lightbulb, Link2, List, ListChecks, ListOrdered, Loader2, Minus, Music, Pencil, Play, Plus, Quote, RefreshCw,
+  RotateCcw, Search, SlidersHorizontal, Sigma, Sparkles, Square, Trash2, Type, Upload, WrapText, X, ZoomIn,
+  type LucideIcon,
 } from 'lucide-react'
 import {
   CodeBlock, FileTypeIcon, IntelligentArtifactBlock, MarkdownText, defaultIntelligentMarkdownLabels,
-  intelligentUiEn, intelligentUiZh, kit, renderTexToReact, resolveIntelligentUiLabels, writeClipboard, Button,
+  intelligentUiEn, intelligentUiZh, kit, renderTexToReact, resolveIntelligentUiLabels, writeClipboard, Button, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AiBlockPreset } from './ai-runner.ts'
 import { extractDocAssetId, type DocsController } from './controller.ts'
 import { DatabaseSurface, type DbViewConfig } from './DatabaseSurface.tsx'
-import { getCustomTemplates, templateBody, type BuiltinTemplateId } from './Dialogs.tsx'
+import { templateBody, type BuiltinTemplateId } from './Dialogs.tsx'
+import { allTemplates, getCustomTemplates } from './templates.ts'
 import { EmbeddedDocumentViewer } from './EmbeddedDocumentViewer.tsx'
 import { normalizeEmbedUrl, type EmbedProviderId } from './embed-providers.ts'
 import type { DocsKey, DocsT } from './locales.ts'
@@ -38,7 +40,7 @@ import { buildTree, docIcon, flatten } from './tree.ts'
 import type { DbViewKind, DocAssetPayload, DocEntity, Person, SyncedBlockEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, BlockEditor, IconButton, searchEmojiCatalog } = kit
+const { Badge, BlockEditor, IconButton, SelectMenu, searchEmojiCatalog } = kit
 
 /* ---------- Shared reactive store for Synced Blocks across pages ---------- */
 const syncedMap = new Map<string, string>()
@@ -47,6 +49,24 @@ const syncedListeners = new Set<() => void>()
 function subscribeSynced(listener: () => void): () => void {
   syncedListeners.add(listener)
   return () => { syncedListeners.delete(listener) }
+}
+
+/** Synced ids with typed text that is not saved yet. */
+const syncedUnsaved = new Set<string>()
+/** Texts saved from this window per synced id, oldest first; the Host echoes them back late. */
+const syncedSent = new Map<string, string[]>()
+
+/** Apply a stored record unless it is older than what was typed here. */
+function applySyncedRecord(syncId: string, content: string): void {
+  const sent = syncedSent.get(syncId) ?? []
+  const echo = sent.indexOf(content)
+  if (echo >= 0) {
+    sent.splice(0, echo)
+    if (sent.length > 1) return
+  }
+  if (syncedUnsaved.has(syncId)) return
+  syncedSent.delete(syncId)
+  setSyncedBlockText(syncId, content)
 }
 
 /**
@@ -188,6 +208,13 @@ function safeHref(raw: string): string | null {
   return null
 }
 
+/** A stored URL as a link target; script and HTML data URLs give none. */
+function linkHref(raw: string): string | undefined {
+  // Browsers drop whitespace and control characters inside a scheme.
+  const scheme = raw.replace(/[\u0000-\u0020]/g, '').toLowerCase()
+  return /^(?:javascript:|vbscript:|data:text\/html)/.test(scheme) ? undefined : raw
+}
+
 function domainOf(raw: string): string {
   try {
     return new URL(safeHref(raw) ?? raw).hostname
@@ -203,21 +230,63 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function readFileAsDataUrl(file: File): Promise<{ readonly dataUrl: string; readonly base64: string }> {
+function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result !== 'string') {
-        reject(new Error('non-string file read'))
-        return
-      }
-      const comma = reader.result.indexOf(',')
-      const base64 = comma >= 0 ? reader.result.slice(comma + 1) : reader.result
-      resolve({ dataUrl: reader.result, base64 })
+      // `readAsDataURL` always loads a string.
+      const result = reader.result as string
+      resolve(result.slice(result.indexOf(',') + 1))
     }
     reader.onerror = () => { reject(new Error('file read failed')) }
     reader.readAsDataURL(file)
   })
+}
+
+/** Drop area of an empty media block: uploads the chosen file to the Host, and says so when that did not work. */
+function UploadDropzone({ commands, docId, t, accept, mediaType, onUploaded }: {
+  readonly commands: DocsController
+  readonly docId: string
+  readonly t: DocsT
+  readonly accept?: string
+  /** Media type of a file that names none. */
+  readonly mediaType: string
+  readonly onUploaded: (asset: DocAssetPayload, file: File) => void
+}): ReactNode {
+  const [state, setState] = useState<'idle' | 'uploading' | 'failed'>('idle')
+  const upload = async (file: File | undefined): Promise<void> => {
+    if (file === undefined) return
+    setState('uploading')
+    let asset: DocAssetPayload | null = null
+    try {
+      asset = await commands.uploadDocAsset({ docId, name: file.name, mediaType: file.type || mediaType, dataBase64: await readFileAsBase64(file) })
+    } catch (unreadable) {
+      void unreadable // An unreadable file and a refused upload look the same to the person.
+    }
+    setState(asset === null ? 'failed' : 'idle')
+    if (asset !== null) onUploaded(asset, file)
+  }
+  return (
+    <>
+      <label
+        className={css.nbDropzoneArea}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          e.currentTarget.querySelector('input')?.click()
+        }}
+        onDragOver={(e) => { e.preventDefault() }}
+        onDrop={(e) => { e.preventDefault(); void upload(e.dataTransfer.files[0]) }}
+      >
+        {state === 'uploading' ? <Loader2 size={16} className={css.spin} /> : <Upload size={16} />}
+        <span>{t('block.media.dropHint')}</span>
+        <input type="file" accept={accept} style={{ display: 'none' }} onChange={(e) => { void upload(e.target.files?.[0]) }} />
+      </label>
+      {state === 'failed' && <p className={css.nbUploadFailed} role="alert">{t('block.media.uploadFailed')}</p>}
+    </>
+  )
 }
 
 type FilePreviewKind = 'pdf' | 'image' | 'video' | 'audio' | 'markdown' | 'code' | 'none'
@@ -338,6 +407,18 @@ function providerLabelKey(provider: EmbedProviderId): DocsKey {
 
 /* ---------- Recursive Nested Block Editor Container ---------- */
 
+/** Block fields the nested editor carries along without showing them. */
+type Unshown = Pick<Block, 'icon' | 'agent' | 'body' | 'open'>
+
+function unshown({ icon, agent, body, open }: Partial<Unshown>): Partial<Unshown> {
+  return {
+    ...(icon === undefined ? {} : { icon }),
+    ...(agent === undefined ? {} : { agent }),
+    ...(body === undefined ? {} : { body }),
+    ...(open === undefined ? {} : { open }),
+  }
+}
+
 function toNestedBlocks(markdown: string, children?: readonly Block[]): kit.Block[] {
   if (children !== undefined && children.length > 0) {
     return children.map(b => ({
@@ -346,13 +427,14 @@ function toNestedBlocks(markdown: string, children?: readonly Block[]): kit.Bloc
       text: b.text,
       ...(b.checked === undefined ? {} : { checked: b.checked }),
       ...(b.indent === undefined ? {} : { indent: b.indent }),
+      ...unshown(b),
     }))
   }
   const parsed = parseBlocks(markdown)
   return parsed.length > 0 ? parsed : [{ id: newBlockId(), type: 'p', text: '' }]
 }
 
-function toMarkdownBlock(b: kit.Block): Block {
+function toMarkdownBlock(b: kit.Block & Partial<Unshown>): Block {
   return {
     id: b.id,
     type: b.type as Block['type'],
@@ -361,6 +443,7 @@ function toMarkdownBlock(b: kit.Block): Block {
     ...(b.lang === undefined ? {} : { lang: b.lang }),
     ...(b.tone === undefined ? {} : { tone: b.tone }),
     ...(b.indent === undefined ? {} : { indent: b.indent }),
+    ...unshown(b),
   }
 }
 
@@ -369,6 +452,7 @@ function toMarkdownBlock(b: kit.Block): Block {
  * `@` mentions, `[[` wikilinks, and full backward compatibility with string Markdown payloads.
  */
 function NestedBlockEditor({
+  readOnly,
   value,
   childrenBlocks,
   people,
@@ -381,6 +465,7 @@ function NestedBlockEditor({
   onOpenFile,
   onOpenTask,
 }: {
+  readonly readOnly: boolean
   readonly value: string
   readonly childrenBlocks?: readonly Block[]
   readonly people: readonly Person[]
@@ -438,8 +523,10 @@ function NestedBlockEditor({
     >
       <BlockEditor
         key={syncEpoch}
+        readOnly={readOnly}
         value={blocks}
         onChange={(next) => {
+          if (readOnly) return
           const normalized = next.length > 0 ? next : [{ id: newBlockId(), type: 'p', text: '' }]
           setBlocks(normalized)
           const asBlocks = normalized.map(toMarkdownBlock)
@@ -465,6 +552,8 @@ function NestedBlockEditor({
 
 /** Props passed to {@link NotionSpecialBlock}. */
 export interface NotionSpecialBlockProps {
+  /** The member may not write the page: blocks keep their reading actions only. */
+  readonly readOnly?: boolean
   readonly block: Block
   readonly blocks: readonly Block[]
   readonly doc: DocEntity
@@ -491,35 +580,57 @@ export interface NotionSpecialBlockProps {
 
 /* ---------- Basic Rich Blocks: Toggle, Shiki Code, Callout ---------- */
 
-function ToggleBlockCard({
-  block, people, docs, t, onOpen, onOpenFile, onOpenTask, onPatch,
-}: {
-  readonly block: Block
+/** What a block that holds text of its own receives from the page. */
+interface BlockContext {
+  readonly readOnly: boolean
   readonly people: readonly Person[]
   readonly docs: readonly DocEntity[]
   readonly t: DocsT
   readonly onOpen: (id: string) => void
   readonly onOpenFile?: (id: string) => void
   readonly onOpenTask?: (id: string) => void
+}
+
+/** The body under an open toggle or toggle heading. */
+function ToggleBody({ value, onChange, readOnly, people, docs, t, onOpen, onOpenFile, onOpenTask }: BlockContext & {
+  readonly value: string
+  readonly onChange: (next: string) => void
+}): ReactNode {
+  return (
+    <div className={css.nbRichToggleBodyWrap}>
+      <NestedBlockEditor
+        readOnly={readOnly}
+        value={value}
+        people={people}
+        docs={docs}
+        t={t}
+        placeholder={t('block.toggle.bodyPh')}
+        ariaLabel={t('block.toggle.bodyPh')}
+        onOpen={onOpen}
+        {...(onOpenFile === undefined ? {} : { onOpenFile })}
+        {...(onOpenTask === undefined ? {} : { onOpenTask })}
+        onChange={onChange}
+      />
+    </div>
+  )
+}
+
+function ToggleBlockCard({
+  readOnly, block, people, docs, t, onOpen, onOpenFile, onOpenTask, onPatch,
+}: BlockContext & {
+  readonly block: Block
   readonly onPatch: (patch: Partial<Block>) => void
 }): ReactNode {
-  const isOpen = block.open !== false
+  const [openHere, setOpenHere] = useState<boolean | null>(null)
+  const isOpen = openHere ?? block.open !== false
   const body = block.body ?? ''
   const [editingTitle, setEditingTitle] = useState(block.text === '')
 
   return (
     <div className={css.nbRichToggle} data-open={isOpen || undefined}>
       <div className={css.nbRichToggleHead}>
-        <button
-          type="button"
-          className={css.nbToggleBtn}
-          aria-expanded={isOpen}
-          aria-label={t('block.toggle.expand')}
-          onClick={() => { onPatch({ open: !isOpen }) }}
-        >
-          {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-        </button>
-        {editingTitle || block.text === '' ? (
+        <IconButton size="xs" icon={isOpen ? ChevronDown : ChevronRight} label={t('block.toggle.expand')} aria-expanded={isOpen} onClick={() => { if (readOnly) setOpenHere(!isOpen); else onPatch({ open: !isOpen }) }} />
+        {!readOnly && (editingTitle || block.text === '') ? (
           <input
             type="text"
             className={css.nbRichToggleTitleInput}
@@ -527,16 +638,23 @@ function ToggleBlockCard({
             placeholder={t('block.toggle.summaryPh')}
             aria-label={t('block.toggle.summaryPh')}
             autoFocus={editingTitle && block.text !== ''}
+            onFocus={() => { setEditingTitle(true) }}
             onChange={(e) => { onPatch({ text: e.target.value }) }}
             onBlur={() => { if (block.text.trim() !== '') setEditingTitle(false) }}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setEditingTitle(false); onPatch({ open: true }) } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) { e.preventDefault(); setEditingTitle(false); onPatch({ open: true }) } }}
           />
         ) : (
           <div
             className={css.nbRichToggleTitle}
+            tabIndex={readOnly ? undefined : 0}
+            onKeyDown={(e) => {
+              if (readOnly || e.key !== 'Enter' || e.target !== e.currentTarget) return
+              e.preventDefault()
+              setEditingTitle(true)
+            }}
             onClick={(e) => {
               if ((e.target as HTMLElement | null)?.closest('a, button, [data-entity-chip]') !== null) return
-              setEditingTitle(true)
+              if (!readOnly) setEditingTitle(true)
             }}
           >
             {renderInline(block.text, people, docs, onOpen, onOpenFile, onOpenTask)}
@@ -544,35 +662,26 @@ function ToggleBlockCard({
         )}
       </div>
       {isOpen && (
-        <div className={css.nbRichToggleBodyWrap}>
-          <NestedBlockEditor
-            value={body}
-            people={people}
-            docs={docs}
-            t={t}
-            placeholder={t('block.toggle.bodyPh')}
-            ariaLabel={t('block.toggle.bodyPh')}
-            onOpen={onOpen}
-            {...(onOpenFile === undefined ? {} : { onOpenFile })}
-            {...(onOpenTask === undefined ? {} : { onOpenTask })}
-            onChange={(nextMd) => { onPatch({ body: nextMd }) }}
-          />
-        </div>
+        <ToggleBody readOnly={readOnly} people={people} docs={docs} t={t} onOpen={onOpen}
+          {...(onOpenFile === undefined ? {} : { onOpenFile })} {...(onOpenTask === undefined ? {} : { onOpenTask })}
+          value={body} onChange={(body) => { onPatch({ body }) }} />
       )}
     </div>
   )
 }
 
 function CodeBlockCard({
-  block, lang, t, onPatch,
+  readOnly, block, lang, t, onPatch,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly lang: string
   readonly t: DocsT
   readonly onPatch: (patch: Partial<Block>) => void
 }): ReactNode {
   const codeLang = normalizeCodeLang(block.lang)
-  const [editing, setEditing] = useState(block.text.trim() === '')
+  const [editingHere, setEditing] = useState(block.text.trim() === '')
+  const editing = !readOnly && editingHere
   const [wrapped, setWrapped] = useState(false)
   const [copied, setCopied] = useState(false)
   const [mermaidPreview, setMermaidPreview] = useState(false)
@@ -588,34 +697,27 @@ function CodeBlockCard({
   return (
     <div className={css.nbCodeCard} data-code-lang={codeLang}>
       <div className={css.nbCodeHead}>
-        <Code2 size={13} className={css.dim} />
-        <select
-          className={css.nbCodeLangSelect}
-          aria-label={t('block.code.language')}
+        <Code2 size={14} className={css.dim} />
+        {readOnly ? <span className={css.caption}>{codeLang}</span> : <SelectMenu size="sm" triggerWidth="sm" matchWidth={false} searchable
+          ariaLabel={t('block.code.language')}
           value={CODE_BLOCK_LANGUAGES.includes(codeLang as (typeof CODE_BLOCK_LANGUAGES)[number]) ? codeLang : 'plaintext'}
-          onChange={(e) => {
-            const next = e.target.value
+          options={CODE_BLOCK_LANGUAGES.map(l => ({ id: l, label: l }))}
+          onChange={(next) => {
             onPatch({ lang: next === 'plaintext' ? undefined : next })
             if (next !== 'mermaid') setMermaidPreview(false)
           }}
-        >
-          {CODE_BLOCK_LANGUAGES.map(l => (
-            <option key={l} value={l}>{l}</option>
-          ))}
-        </select>
+        />}
         <span className={css.grow} />
         {codeLang === 'mermaid' && (
           <Button
             variant="ghost"
-            size="xs"
             icon={mermaidPreview ? <Code2 size={14} /> : <Eye size={14} />}
             onClick={() => { setMermaidPreview(v => !v); setEditing(false) }}
           >
             {mermaidPreview ? t('block.mermaid.code') : t('block.mermaid.preview')}
           </Button>
         )}
-        <button
-          type="button"
+        <Button variant="ghost"
           className={css.nbCodeToolBtn}
           aria-label={t('block.code.wrap')}
           aria-pressed={wrapped}
@@ -624,25 +726,23 @@ function CodeBlockCard({
         >
           <WrapText size={12} />
           <span>{t('block.code.wrap')}</span>
-        </button>
-        <button
-          type="button"
+        </Button>
+        {!readOnly && <Button variant="ghost"
           className={css.nbCodeToolBtn}
           aria-label={editing ? t('done') : t('block.code.edit')}
           onClick={() => { setEditing(v => !v); setMermaidPreview(false) }}
         >
           <Pencil size={12} />
           <span>{editing ? t('done') : t('block.code.edit')}</span>
-        </button>
-        <button
-          type="button"
+        </Button>}
+        <Button variant="ghost"
           className={css.nbCodeToolBtn}
           aria-label={copied ? t('copied') : t('copy')}
           onClick={handleCopy}
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
           <span>{copied ? t('copied') : t('copy')}</span>
-        </button>
+        </Button>
       </div>
       {editing ? (
         <div className={css.nbCodeLiveWrap} data-wrap={wrapped || undefined}>
@@ -666,6 +766,7 @@ function CodeBlockCard({
             spellCheck={false}
             onChange={(e) => { onPatch({ text: e.target.value }) }}
             onKeyDown={(e) => {
+              if (isComposingKey(e)) return
               if (e.key === 'Tab') {
                 e.preventDefault()
                 const target = e.currentTarget
@@ -714,26 +815,20 @@ function CodeBlockCard({
 
 function defaultCalloutGlyph(tone: string): ReactNode {
   switch (tone) {
-    case 'tip': return <Lightbulb size={15} />
-    case 'warning': return <AlertTriangle size={15} />
-    case 'danger': return <AlertOctagon size={15} />
-    case 'neutral': return <Bookmark size={15} />
+    case 'tip': return <Lightbulb size={16} />
+    case 'warning': return <TriangleAlert size={16} />
+    case 'danger': return <AlertOctagon size={16} />
+    case 'neutral': return <Bookmark size={16} />
     case 'info':
     case 'note':
-    default: return <Info size={15} />
+    default: return <Info size={16} />
   }
 }
 
 function CalloutBlockCard({
-  block, people, docs, t, onOpen, onOpenFile, onOpenTask, onPatch,
-}: {
+  readOnly, block, people, docs, t, onOpen, onOpenFile, onOpenTask, onPatch,
+}: BlockContext & {
   readonly block: Block
-  readonly people: readonly Person[]
-  readonly docs: readonly DocEntity[]
-  readonly t: DocsT
-  readonly onOpen: (id: string) => void
-  readonly onOpenFile?: (id: string) => void
-  readonly onOpenTask?: (id: string) => void
   readonly onPatch: (patch: Partial<Block>) => void
 }): ReactNode {
   const tone = CALLOUT_TONES.includes((block.tone ?? 'note') as (typeof CALLOUT_TONES)[number])
@@ -751,7 +846,9 @@ function CalloutBlockCard({
   return (
     <div className={css.nbCallout} data-callout-tone={tone}>
       <div className={css.nbCalloutIconWrap}>
-        <button
+        {readOnly ? <span className={css.nbCalloutIconBtn} aria-hidden="true">
+          {block.icon !== undefined && block.icon !== '' ? <span className={css.nbCalloutEmoji}>{block.icon}</span> : defaultCalloutGlyph(tone)}
+        </span> : <button
           type="button"
           className={css.nbCalloutIconBtn}
           aria-label={t('block.callout.style')}
@@ -761,14 +858,13 @@ function CalloutBlockCard({
           {block.icon !== undefined && block.icon !== ''
             ? <span className={css.nbCalloutEmoji}>{block.icon}</span>
             : defaultCalloutGlyph(tone)}
-        </button>
+        </button>}
         {pickerOpen && (
           <div className={css.nbCalloutPop} role="dialog" aria-label={t('block.callout.style')}>
             <div className={css.nbCalloutToneRow}>
               {CALLOUT_TONES.map(toneKey => (
-                <button
+                <Button variant="ghost" size="xs"
                   key={toneKey}
-                  type="button"
                   className={css.nbCalloutToneBtn}
                   data-tone={toneKey}
                   data-on={tone === toneKey || undefined}
@@ -776,7 +872,7 @@ function CalloutBlockCard({
                   onClick={() => { onPatch({ tone: toneKey === 'note' ? undefined : toneKey }) }}
                 >
                   {t(`block.callout.tone.${toneKey}`)}
-                </button>
+                </Button>
               ))}
             </div>
             <input
@@ -801,13 +897,12 @@ function CalloutBlockCard({
                 </button>
               ))}
               {block.icon !== undefined && block.icon !== '' && (
-                <button
-                  type="button"
+                <Button variant="ghost" size="xs"
                   className={css.nbCalloutToneBtn}
                   onClick={() => { onPatch({ icon: undefined }); setPickerOpen(false) }}
                 >
                   {t('icon.remove')}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -815,6 +910,7 @@ function CalloutBlockCard({
       </div>
       <div className={css.nbCalloutContent}>
         <NestedBlockEditor
+          readOnly={readOnly}
           value={block.text}
           people={people}
           docs={docs}
@@ -834,8 +930,9 @@ function CalloutBlockCard({
 /* ---------- Host-Persisted Cross-Page Synced Block ---------- */
 
 function SyncedBlockCard({
-  block, doc, docs, people, syncedBlocks, commands, t, onOpen, onOpenFile, onOpenTask, onUpdate,
+  readOnly, block, doc, docs, people, syncedBlocks, commands, t, onOpen, onOpenFile, onOpenTask, onUpdate,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly doc: DocEntity
   readonly docs: readonly DocEntity[]
@@ -855,12 +952,14 @@ function SyncedBlockCard({
   const [linkDraft, setLinkDraft] = useState(payload.syncId)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout>>()
 
-  // Hydrate shared store from Host synced_block record or initial payload.
+  const recordContent = storeRecord?.content
   useEffect(() => {
-    if (storeRecord !== undefined) {
-      setSyncedBlockText(payload.syncId, storeRecord.content)
-      return
-    }
+    if (recordContent !== undefined) applySyncedRecord(payload.syncId, recordContent)
+  }, [payload.syncId, recordContent])
+
+  // Without a Host record, seed the shared text from the block and ask the Host.
+  useEffect(() => {
+    if (storeRecord !== undefined) return undefined
     if (getSyncedBlockText(payload.syncId) === undefined && payload.text !== '') {
       setSyncedBlockText(payload.syncId, payload.text)
     }
@@ -868,14 +967,19 @@ function SyncedBlockCard({
       let cancelled = false
       void commands.getSyncedBlock(payload.syncId).then((remote) => {
         if (cancelled || remote === null) return
-        setSyncedBlockText(payload.syncId, remote.content)
+        applySyncedRecord(payload.syncId, remote.content)
       })
       return () => { cancelled = true }
     }
     return undefined
   }, [payload.syncId, payload.text, storeRecord, commands])
 
-  useEffect(() => () => { clearTimeout(saveTimerRef.current) }, [])
+  const flushRef = useRef<(() => void) | null>(null)
+  // Text typed just before the block goes away is still saved.
+  useEffect(() => () => {
+    clearTimeout(saveTimerRef.current)
+    flushRef.current?.()
+  }, [])
 
   const liveText = useSyncExternalStore(
     subscribeSynced,
@@ -895,7 +999,7 @@ function SyncedBlockCard({
   }, [commands, doc.id, storeRecord?.referencedBy, storeRecord?.sourceDocId])
 
   const handleCopyAndSync = (): void => {
-    persistRemote(payload.syncId, liveText)
+    if (!readOnly) persistRemote(payload.syncId, liveText)
     const snippet = `:::synced ${JSON.stringify({ syncId: payload.syncId, text: liveText })}`
     void writeClipboard(snippet).then(() => {
       setCopiedSync(true)
@@ -913,24 +1017,22 @@ function SyncedBlockCard({
         <Badge>{payload.syncId}</Badge>
         <span className={css.caption}>{t('block.synced.pages', { count: refCount })}</span>
         <span className={css.grow} />
-        <button
-          type="button"
+        <Button variant="ghost" size="xs"
           className={css.nbCodeToolBtn}
           aria-label={t('block.synced.copyAndSync')}
           onClick={handleCopyAndSync}
         >
           {copiedSync ? <Check size={12} /> : <Copy size={12} />}
           <span>{copiedSync ? t('block.synced.copied') : t('block.synced.copyAndSync')}</span>
-        </button>
-        <button
-          type="button"
+        </Button>
+        {!readOnly && <Button variant="ghost" size="xs"
           className={css.nbCodeToolBtn}
           aria-label={t('block.synced.linkExisting')}
           onClick={() => { setLinkDraft(payload.syncId); setLinking(v => !v) }}
         >
           <Link2 size={12} />
           <span>{t('block.synced.linkExisting')}</span>
-        </button>
+        </Button>}
       </div>
       {linking && (
         <div className={css.nbSyncedLinkRow}>
@@ -959,6 +1061,7 @@ function SyncedBlockCard({
         </div>
       )}
       <NestedBlockEditor
+        readOnly={readOnly}
         value={liveText}
         people={people}
         docs={docs}
@@ -972,7 +1075,15 @@ function SyncedBlockCard({
           setSyncedBlockText(payload.syncId, val)
           onUpdate(JSON.stringify({ syncId: payload.syncId, text: val }))
           clearTimeout(saveTimerRef.current)
-          saveTimerRef.current = setTimeout(() => { persistRemote(payload.syncId, val) }, 280)
+          const syncId = payload.syncId
+          syncedUnsaved.add(syncId)
+          flushRef.current = () => {
+            flushRef.current = null
+            syncedUnsaved.delete(syncId)
+            syncedSent.set(syncId, [...(syncedSent.get(syncId) ?? []), val])
+            persistRemote(syncId, val)
+          }
+          saveTimerRef.current = setTimeout(() => { flushRef.current?.() }, 280)
         }}
       />
     </div>
@@ -982,6 +1093,7 @@ function SyncedBlockCard({
 /* ---------- Media & Links: Image, Video, Audio, 4-Mode File, 4-Mode Bookmark, Embed ---------- */
 
 interface MediaBlockCardProps {
+  readonly readOnly: boolean
   readonly block: Block
   readonly doc: DocEntity
   readonly commands: DocsController
@@ -989,7 +1101,110 @@ interface MediaBlockCardProps {
   readonly onUpdate: (nextText: string) => void
 }
 
-function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardProps): ReactNode {
+/** The saved display mode of a link block, or the block's own default. */
+function linkDisplayMode(saved: LinkDisplayMode | undefined, fallback: LinkDisplayMode): LinkDisplayMode {
+  return saved !== undefined && LINK_DISPLAY_MODES.includes(saved) ? saved : fallback
+}
+
+/** The asset id a media block saves: the patched one, else the current one; an empty patch removes it. */
+function assetField(patched: string | undefined, current: string | undefined): { assetId?: string } {
+  const assetId = patched ?? current
+  return assetId === undefined || assetId === '' ? {} : { assetId }
+}
+
+/** The source tabs of a media block that has no content yet. */
+function MediaTabs<T extends 'link' | 'upload' | 'stock'>({ tabs, tab, onTab, t }: {
+  readonly tabs: readonly T[]
+  readonly tab: T
+  readonly onTab: (next: T) => void
+  readonly t: DocsT
+}): ReactNode {
+  const labels = { link: 'block.media.tabLink', upload: 'block.media.tabUpload', stock: 'block.media.tabStock' } as const
+  return (
+    <div className={css.nbDropzoneTabs} role="tablist">
+      {tabs.map(id => <Button variant="ghost" size="xs" key={id} role="tab" aria-selected={tab === id} className={css.nbModeBtn} data-on={tab === id || undefined} onClick={() => { onTab(id) }}>{t(labels[id])}</Button>)}
+    </div>
+  )
+}
+
+/** The address field of a media block, applied by Enter or the button. */
+function MediaUrlRow({ icon: Icon, placeholder, draft, onDraft, onApply, t }: {
+  readonly icon: LucideIcon
+  readonly placeholder: string
+  readonly draft: string
+  readonly onDraft: (next: string) => void
+  readonly onApply: (url: string) => void
+  readonly t: DocsT
+}): ReactNode {
+  return (
+    <div className={css.nbDropzoneRow}>
+      <Icon size={16} className={css.dim} />
+      <input
+        type="url"
+        className={css.nbInput}
+        value={draft}
+        onChange={(e) => { onDraft(e.target.value) }}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) { e.preventDefault(); onApply(draft.trim()) } }}
+      />
+      <Button variant="primary" size="xs" onClick={() => { onApply(draft.trim()) }}>{t('block.apply')}</Button>
+    </div>
+  )
+}
+
+/** The three ways a link block can show its address. */
+function LinkModeButtons({ mode, onMode, t }: {
+  readonly mode: LinkDisplayMode
+  readonly onMode: (next: LinkDisplayMode) => void
+  readonly t: DocsT
+}): ReactNode {
+  return (['preview', 'mention', 'url'] as const).map(id => (
+    <Button variant="ghost" size="xs" key={id} className={css.nbModeBtn} data-on={mode === id || undefined} onClick={() => { onMode(id) }}>
+      {t(`block.link.mode.${id}`)}
+    </Button>
+  ))
+}
+
+/** A video or audio link shown as a mention pill or as its address. */
+function LinkAsText({ mode, url, label, icon: Icon }: {
+  readonly mode: 'mention' | 'url'
+  readonly url: string
+  readonly label: string
+  readonly icon: LucideIcon
+}): ReactNode {
+  return mode === 'mention' ? (
+    <div className={css.nbMentionMode}>
+      <a href={linkHref(url)} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
+        <Icon size={14} />
+        <span>{label || domainOf(url)}</span>
+      </a>
+    </div>
+  ) : (
+    <div className={css.nbUrlMode}>
+      <a href={linkHref(url)} target="_blank" rel="noreferrer noopener" className={css.link}>{url}</a>
+    </div>
+  )
+}
+
+/** The caption of a picture or video: text for a reader, a field for a writer. */
+function MediaCaption({ readOnly, value, label, onChange }: {
+  readonly readOnly: boolean
+  readonly value: string
+  readonly label: string
+  readonly onChange: (next: string) => void
+}): ReactNode {
+  return readOnly ? <span className={css.caption}>{value}</span> : <input
+    type="text"
+    className={css.nbCaptionInput}
+    value={value}
+    placeholder={label}
+    aria-label={label}
+    onChange={(e) => { onChange(e.target.value) }}
+  />
+}
+
+function ImageBlockCard({ readOnly, block, doc, commands, t, onUpdate }: MediaBlockCardProps): ReactNode {
   const payload = parseBlockPayload<{
     url: string
     caption: string
@@ -1000,7 +1215,6 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
   const [urlDraft, setUrlDraft] = useState(payload.url)
   const [tab, setTab] = useState<'link' | 'upload' | 'stock'>('link')
   const [stockQuery, setStockQuery] = useState('')
-  const [uploading, setUploading] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [liveWidthPct, setLiveWidthPct] = useState<number>(payload.widthPct ?? 100)
   const figRef = useRef<HTMLElement>(null)
@@ -1008,7 +1222,7 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
   const resolved = useResolvedDocAsset(payload.url, payload.assetId, commands)
 
   useEffect(() => {
-    if (payload.widthPct !== undefined) setLiveWidthPct(payload.widthPct)
+    setLiveWidthPct(payload.widthPct ?? 100)
   }, [payload.widthPct])
 
   const align = payload.align ?? 'center'
@@ -1016,30 +1230,6 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
     const merged = { ...payload, ...patch }
     if (!merged.assetId) delete merged.assetId
     onUpdate(JSON.stringify(merged))
-  }
-
-  const handleUpload = async (file: File): Promise<void> => {
-    setUploading(true)
-    try {
-      const { dataUrl, base64 } = await readFileAsDataUrl(file)
-      if (typeof commands.uploadDocAsset === 'function') {
-        const uploaded = await commands.uploadDocAsset({
-          docId: doc.id,
-          name: file.name,
-          mediaType: file.type || 'image/png',
-          dataBase64: base64,
-        })
-        if (uploaded !== null) {
-          commit({ url: uploaded.uri, caption: payload.caption || file.name, assetId: uploaded.id })
-          return
-        }
-      }
-      commit({ url: dataUrl, caption: payload.caption || file.name })
-    } catch (err) {
-      void err
-    } finally {
-      setUploading(false)
-    }
   }
 
   const startResizeWidth = (e: React.PointerEvent): void => {
@@ -1071,53 +1261,25 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
   }, [stockQuery, t])
 
   const imgSrc = resolved.src || payload.url
+  if (readOnly && payload.url === '') return null
 
   return (
     <div className={css.nbHoverHost} data-image-align={align}>
       {payload.url === '' ? (
         <div className={css.nbDropzoneCard}>
-          <div className={css.nbDropzoneTabs} role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'link'} className={css.nbModeBtn} data-on={tab === 'link' || undefined} onClick={() => { setTab('link') }}>{t('block.media.tabLink')}</button>
-            <button type="button" role="tab" aria-selected={tab === 'upload'} className={css.nbModeBtn} data-on={tab === 'upload' || undefined} onClick={() => { setTab('upload') }}>{t('block.media.tabUpload')}</button>
-            <button type="button" role="tab" aria-selected={tab === 'stock'} className={css.nbModeBtn} data-on={tab === 'stock' || undefined} onClick={() => { setTab('stock') }}>{t('block.media.tabStock')}</button>
-          </div>
+          <MediaTabs tabs={['link', 'upload', 'stock']} tab={tab} onTab={setTab} t={t} />
           {tab === 'link' && (
-            <div className={css.nbDropzoneRow}>
-              <ImageIcon size={16} className={css.dim} />
-              <input
-                type="url"
-                className={css.nbInput}
-                value={urlDraft}
-                onChange={(e) => { setUrlDraft(e.target.value) }}
-                placeholder={t('block.image.urlPh')}
-                aria-label={t('block.image.urlPh')}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit({ url: urlDraft.trim() }) } }}
-              />
-              <Button variant="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
-            </div>
+            <MediaUrlRow icon={ImageIcon} placeholder={t('block.image.urlPh')} draft={urlDraft} onDraft={setUrlDraft} onApply={(url) => { commit({ url }) }} t={t} />
           )}
           {tab === 'upload' && (
-            <label
-              className={css.nbDropzoneArea}
-              onDragOver={(e) => { e.preventDefault() }}
-              onDrop={(e) => {
-                e.preventDefault()
-                const file = e.dataTransfer.files[0]
-                if (file) void handleUpload(file)
-              }}
-            >
-              {uploading ? <Loader2 size={18} className={css.spin} /> : <Upload size={18} />}
-              <span>{t('block.media.dropHint')}</span>
-              <input
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) void handleUpload(file)
-                }}
-              />
-            </label>
+            <UploadDropzone
+              commands={commands}
+              docId={doc.id}
+              t={t}
+              accept="image/*"
+              mediaType="image/png"
+              onUploaded={(asset, file) => { commit({ url: asset.uri, caption: payload.caption || file.name, assetId: asset.id }) }}
+            />
           )}
           {tab === 'stock' && (
             <div className={css.nbStockPane}>
@@ -1161,12 +1323,12 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
             marginRight: align === 'left' ? 'auto' : align === 'center' ? 'auto' : 0,
           }}
         >
-          <div className={css.nbHoverToolbar} data-hover-toolbar="">
-            <button type="button" className={css.nbHoverToolBtn} data-on={align === 'left' || undefined} aria-label={t('block.media.alignLeft')} onClick={() => { commit({ align: 'left' }) }}><AlignLeft size={13} /></button>
-            <button type="button" className={css.nbHoverToolBtn} data-on={align === 'center' || undefined} aria-label={t('block.media.alignCenter')} onClick={() => { commit({ align: 'center' }) }}><AlignCenter size={13} /></button>
-            <button type="button" className={css.nbHoverToolBtn} data-on={align === 'right' || undefined} aria-label={t('block.media.alignRight')} onClick={() => { commit({ align: 'right' }) }}><AlignRight size={13} /></button>
-            <button type="button" className={css.nbHoverToolBtn} aria-label={t('block.clear')} onClick={() => { setUrlDraft(''); commit({ url: '', caption: '', assetId: '' }) }}><X size={13} /></button>
-          </div>
+          {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="">
+            <IconButton size="xs" icon={AlignLeft} label={t('block.media.alignLeft')} pressed={align === 'left'} onClick={() => { commit({ align: 'left' }) }} />
+            <IconButton size="xs" icon={AlignCenter} label={t('block.media.alignCenter')} pressed={align === 'center'} onClick={() => { commit({ align: 'center' }) }} />
+            <IconButton size="xs" icon={AlignRight} label={t('block.media.alignRight')} pressed={align === 'right'} onClick={() => { commit({ align: 'right' }) }} />
+            <IconButton size="xs" icon={X} label={t('block.clear')} onClick={() => { setUrlDraft(''); commit({ url: '', caption: '', assetId: '' }) }} />
+          </div>}
           <div className={css.nbImgWrap} onClick={() => { if (imgSrc !== '') setLightboxOpen(true) }}>
             {resolved.loading ? (
               <div className={css.nbMediaLoading}><Loader2 size={16} className={css.spin} /><span>{t('loading')}</span></div>
@@ -1174,32 +1336,25 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
               <img src={imgSrc} alt={payload.caption || t('block.image.alt')} className={css.nbImg} />
             )}
             <span className={css.nbImgZoom}><ZoomIn size={14} /></span>
-            <div
+            {!readOnly && <div
               role="separator"
               aria-orientation="vertical"
               aria-label={t('block.viewer.resizeWidth')}
               className={css.nbResizeHandleW}
               onClick={(e) => { e.stopPropagation() }}
               onPointerDown={startResizeWidth}
-            />
+            />}
           </div>
           <div className={css.nbCaptionRow}>
-            <input
-              type="text"
-              className={css.nbCaptionInput}
-              value={payload.caption}
-              placeholder={t('block.captionPh')}
-              aria-label={t('block.captionPh')}
-              onChange={(e) => { commit({ caption: e.target.value }) }}
-            />
+            <MediaCaption readOnly={readOnly} value={payload.caption} label={t('block.captionPh')} onChange={(caption) => { commit({ caption }) }} />
           </div>
         </figure>
       )}
       {lightboxOpen && portalRoot !== null && createPortal(
         <div className={css.nbLightbox} role="dialog" aria-label={payload.caption || t('block.image.alt')} onClick={() => { setLightboxOpen(false) }}>
-          <button type="button" className={css.nbLightboxClose} aria-label={t('close')} onClick={() => { setLightboxOpen(false) }}>
-            <X size={20} />
-          </button>
+          <span className={css.nbLightboxClose}>
+            <IconButton size="md" icon={X} label={t('close')} onClick={() => { setLightboxOpen(false) }} />
+          </span>
           <img src={imgSrc} alt={payload.caption || t('block.image.alt')} className={css.nbLightboxImg} onClick={(e) => { e.stopPropagation() }} />
           {payload.caption && <span className={css.nbLightboxCap}>{payload.caption}</span>}
         </div>,
@@ -1209,7 +1364,7 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
   )
 }
 
-function VideoBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardProps): ReactNode {
+function VideoBlockCard({ readOnly, block, doc, commands, t, onUpdate }: MediaBlockCardProps): ReactNode {
   const payload = parseBlockPayload<{ url: string; caption: string; assetId?: string; displayMode?: LinkDisplayMode }>(
     block.text,
     { url: '', caption: '', displayMode: 'preview' },
@@ -1218,103 +1373,50 @@ function VideoBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
   const [tab, setTab] = useState<'link' | 'upload'>('link')
   const resolved = useResolvedDocAsset(payload.url, payload.assetId, commands)
   const embed = parseVideoEmbed(resolved.src || payload.url)
-  const displayMode: LinkDisplayMode = LINK_DISPLAY_MODES.includes(payload.displayMode as LinkDisplayMode)
-    ? (payload.displayMode as LinkDisplayMode)
-    : 'preview'
+  const displayMode = linkDisplayMode(payload.displayMode, 'preview')
 
   const commit = (patch: Partial<typeof payload>): void => {
     const merged: Record<string, string | undefined> = {
       url: patch.url ?? payload.url,
       caption: patch.caption ?? payload.caption,
-      ...(patch.assetId !== undefined ? (patch.assetId ? { assetId: patch.assetId } : {}) : payload.assetId ? { assetId: payload.assetId } : {}),
+      ...assetField(patch.assetId, payload.assetId),
     }
     const nextMode = patch.displayMode ?? payload.displayMode
     if (nextMode !== undefined && nextMode !== 'preview') merged['displayMode'] = nextMode
     onUpdate(JSON.stringify(merged))
   }
 
-  const handleVideoFile = (file: File): void => {
-    void readFileAsDataUrl(file).then(async ({ dataUrl, base64 }) => {
-      if (typeof commands.uploadDocAsset === 'function') {
-        const uploaded = await commands.uploadDocAsset({
-          docId: doc.id,
-          name: file.name,
-          mediaType: file.type || 'video/mp4',
-          dataBase64: base64,
-        })
-        if (uploaded !== null) {
-          commit({ url: uploaded.uri, caption: payload.caption || file.name, assetId: uploaded.id })
-          return
-        }
-      }
-      commit({ url: dataUrl, caption: payload.caption || file.name })
-    })
+  if (readOnly && embed === null) {
+    const href = safeHref(payload.url)
+    return href === null ? null : <a href={href} target="_blank" rel="noreferrer noopener" className={css.link}>{payload.caption || payload.url}</a>
   }
 
   return (
     <div className={css.nbHoverHost} data-link-mode={displayMode}>
       {embed === null ? (
         <div className={css.nbDropzoneCard}>
-          <div className={css.nbDropzoneTabs} role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'link'} className={css.nbModeBtn} data-on={tab === 'link' || undefined} onClick={() => { setTab('link') }}>{t('block.media.tabLink')}</button>
-            <button type="button" role="tab" aria-selected={tab === 'upload'} className={css.nbModeBtn} data-on={tab === 'upload' || undefined} onClick={() => { setTab('upload') }}>{t('block.media.tabUpload')}</button>
-          </div>
+          <MediaTabs tabs={['link', 'upload']} tab={tab} onTab={setTab} t={t} />
           {tab === 'link' ? (
-            <div className={css.nbDropzoneRow}>
-              <Film size={16} className={css.dim} />
-              <input
-                type="url"
-                className={css.nbInput}
-                value={urlDraft}
-                onChange={(e) => { setUrlDraft(e.target.value) }}
-                placeholder={t('block.video.urlPh')}
-                aria-label={t('block.video.urlPh')}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit({ url: urlDraft.trim() }) } }}
-              />
-              <Button variant="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
-            </div>
+            <MediaUrlRow icon={Film} placeholder={t('block.video.urlPh')} draft={urlDraft} onDraft={setUrlDraft} onApply={(url) => { commit({ url }) }} t={t} />
           ) : (
-            <label className={css.nbDropzoneArea}>
-              <Upload size={18} />
-              <span>{t('block.media.dropHint')}</span>
-              <input
-                type="file"
-                accept="video/*"
-                style={{ display: 'none' }}
-                onChange={(e) => { const file = e.target.files?.[0]; if (file) handleVideoFile(file) }}
-              />
-            </label>
+            <UploadDropzone
+              commands={commands}
+              docId={doc.id}
+              t={t}
+              accept="video/*"
+              mediaType="video/mp4"
+              onUploaded={(asset, file) => { commit({ url: asset.uri, caption: payload.caption || file.name, assetId: asset.id }) }}
+            />
           )}
         </div>
       ) : (
         <div className={css.nbFigure}>
-          <div className={css.nbHoverToolbar} data-hover-toolbar="">
-            {(['preview', 'mention', 'url'] as const).map(mode => (
-              <button
-                key={mode}
-                type="button"
-                className={css.nbModeBtn}
-                data-on={displayMode === mode || undefined}
-                onClick={() => { commit({ displayMode: mode }) }}
-              >
-                {t(`block.link.mode.${mode}`)}
-              </button>
-            ))}
-            <button type="button" className={css.nbHoverToolBtn} aria-label={t('block.clear')} onClick={() => { setUrlDraft(''); commit({ url: '', caption: '', assetId: '' }) }}>
-              <X size={13} />
-            </button>
-          </div>
-          {displayMode === 'mention' ? (
-            <div className={css.nbMentionMode}>
-              <a href={payload.url} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
-                <Film size={13} />
-                <span>{payload.caption || domainOf(payload.url)}</span>
-              </a>
-            </div>
-          ) : displayMode === 'url' ? (
-            <div className={css.nbUrlMode}>
-              <a href={payload.url} target="_blank" rel="noreferrer noopener" className={css.link}>{payload.url}</a>
-            </div>
+          {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="">
+            <LinkModeButtons mode={displayMode} onMode={(mode) => { commit({ displayMode: mode }) }} t={t} />
+            <IconButton size="xs" icon={X} label={t('block.clear')} onClick={() => { setUrlDraft(''); commit({ url: '', caption: '', assetId: '' }) }} />
+          </div>}
+          {displayMode === 'mention' || displayMode === 'url' ? (
+            <LinkAsText mode={displayMode} url={payload.url} label={payload.caption} icon={Film} />
           ) : (
             <>
               {embed.kind === 'iframe' ? (
@@ -1329,14 +1431,7 @@ function VideoBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
                 <video src={embed.src} controls className={css.nbVideoEl} />
               )}
               <div className={css.nbCaptionRow}>
-                <input
-                  type="text"
-                  className={css.nbCaptionInput}
-                  value={payload.caption}
-                  placeholder={t('block.captionPh')}
-                  aria-label={t('block.captionPh')}
-                  onChange={(e) => { commit({ caption: e.target.value }) }}
-                />
+                <MediaCaption readOnly={readOnly} value={payload.caption} label={t('block.captionPh')} onChange={(caption) => { commit({ caption }) }} />
               </div>
             </>
           )}
@@ -1346,7 +1441,7 @@ function VideoBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
   )
 }
 
-function AudioBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardProps): ReactNode {
+function AudioBlockCard({ readOnly, block, doc, commands, t, onUpdate }: MediaBlockCardProps): ReactNode {
   const payload = parseBlockPayload<{ url: string; title: string; assetId?: string; displayMode?: LinkDisplayMode }>(
     block.text,
     { url: '', title: '', displayMode: 'preview' },
@@ -1359,97 +1454,47 @@ function AudioBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
     const norm = normalizeEmbedUrl(payload.url)
     return norm !== null && (norm.provider === 'spotify' || norm.provider === 'soundcloud') ? norm : null
   }, [payload.url])
-  const displayMode: LinkDisplayMode = LINK_DISPLAY_MODES.includes(payload.displayMode as LinkDisplayMode)
-    ? (payload.displayMode as LinkDisplayMode)
-    : 'preview'
+  const displayMode = linkDisplayMode(payload.displayMode, 'preview')
 
   const commit = (patch: Partial<typeof payload>): void => {
     const merged: Record<string, string | undefined> = {
       url: patch.url ?? payload.url,
       title: patch.title ?? payload.title,
-      ...(patch.assetId !== undefined ? (patch.assetId ? { assetId: patch.assetId } : {}) : payload.assetId ? { assetId: payload.assetId } : {}),
+      ...assetField(patch.assetId, payload.assetId),
     }
     const nextMode = patch.displayMode ?? payload.displayMode
     if (nextMode !== undefined && nextMode !== 'preview') merged['displayMode'] = nextMode
     onUpdate(JSON.stringify(merged))
   }
 
+  if (readOnly && payload.url === '') return null
+
   return (
     <div className={css.nbHoverHost} data-link-mode={displayMode}>
       {payload.url === '' ? (
         <div className={css.nbDropzoneCard}>
-          <div className={css.nbDropzoneTabs} role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'link'} className={css.nbModeBtn} data-on={tab === 'link' || undefined} onClick={() => { setTab('link') }}>{t('block.media.tabLink')}</button>
-            <button type="button" role="tab" aria-selected={tab === 'upload'} className={css.nbModeBtn} data-on={tab === 'upload' || undefined} onClick={() => { setTab('upload') }}>{t('block.media.tabUpload')}</button>
-          </div>
+          <MediaTabs tabs={['link', 'upload']} tab={tab} onTab={setTab} t={t} />
           {tab === 'link' ? (
-            <div className={css.nbDropzoneRow}>
-              <Music size={16} className={css.dim} />
-              <input
-                type="url"
-                className={css.nbInput}
-                value={urlDraft}
-                onChange={(e) => { setUrlDraft(e.target.value) }}
-                placeholder={t('block.audio.urlPh')}
-                aria-label={t('block.audio.urlPh')}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit({ url: urlDraft.trim() }) } }}
-              />
-              <Button variant="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
-            </div>
+            <MediaUrlRow icon={Music} placeholder={t('block.audio.urlPh')} draft={urlDraft} onDraft={setUrlDraft} onApply={(url) => { commit({ url }) }} t={t} />
           ) : (
-            <label className={css.nbDropzoneArea}>
-              <Upload size={18} />
-              <span>{t('block.media.dropHint')}</span>
-              <input
-                type="file"
-                accept="audio/*"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (!file) return
-                  void readFileAsDataUrl(file).then(async ({ dataUrl, base64 }) => {
-                    if (typeof commands.uploadDocAsset === 'function') {
-                      const uploaded = await commands.uploadDocAsset({
-                        docId: doc.id,
-                        name: file.name,
-                        mediaType: file.type || 'audio/mpeg',
-                        dataBase64: base64,
-                      })
-                      if (uploaded !== null) {
-                        commit({ url: uploaded.uri, title: payload.title || file.name, assetId: uploaded.id })
-                        return
-                      }
-                    }
-                    commit({ url: dataUrl, title: payload.title || file.name })
-                  })
-                }}
-              />
-            </label>
+            <UploadDropzone
+              commands={commands}
+              docId={doc.id}
+              t={t}
+              accept="audio/*"
+              mediaType="audio/mpeg"
+              onUploaded={(asset, file) => { commit({ url: asset.uri, title: payload.title || file.name, assetId: asset.id }) }}
+            />
           )}
         </div>
       ) : (
         <div className={css.nbAudioWrap}>
-          <div className={css.nbHoverToolbar} data-hover-toolbar="">
-            {(['preview', 'mention', 'url'] as const).map(mode => (
-              <button key={mode} type="button" className={css.nbModeBtn} data-on={displayMode === mode || undefined} onClick={() => { commit({ displayMode: mode }) }}>
-                {t(`block.link.mode.${mode}`)}
-              </button>
-            ))}
-            <button type="button" className={css.nbHoverToolBtn} aria-label={t('block.clear')} onClick={() => { setUrlDraft(''); commit({ url: '', title: '', assetId: '' }) }}>
-              <X size={13} />
-            </button>
-          </div>
-          {displayMode === 'mention' ? (
-            <div className={css.nbMentionMode}>
-              <a href={payload.url} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
-                <Music size={13} />
-                <span>{payload.title || domainOf(payload.url)}</span>
-              </a>
-            </div>
-          ) : displayMode === 'url' ? (
-            <div className={css.nbUrlMode}>
-              <a href={payload.url} target="_blank" rel="noreferrer noopener" className={css.link}>{payload.url}</a>
-            </div>
+          {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="">
+            <LinkModeButtons mode={displayMode} onMode={(mode) => { commit({ displayMode: mode }) }} t={t} />
+            <IconButton size="xs" icon={X} label={t('block.clear')} onClick={() => { setUrlDraft(''); commit({ url: '', title: '', assetId: '' }) }} />
+          </div>}
+          {displayMode === 'mention' || displayMode === 'url' ? (
+            <LinkAsText mode={displayMode} url={payload.url} label={payload.title} icon={Music} />
           ) : embedAudio !== null ? (
             <iframe
               src={embedAudio.embedUrl}
@@ -1462,15 +1507,15 @@ function AudioBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
           ) : (
             <div className={css.nbCard}>
               <div className={css.nbAudioHead}>
-                <Music size={15} />
-                <input
+                <Music size={16} />
+                {readOnly ? <span className={css.name}>{payload.title}</span> : <input
                   type="text"
                   className={css.nbCaptionInput}
                   value={payload.title}
                   placeholder={t('block.audio.titlePh')}
                   aria-label={t('block.audio.titlePh')}
                   onChange={(e) => { commit({ title: e.target.value }) }}
-                />
+                />}
               </div>
               <audio controls src={audioSrc} className={css.nbAudioEl} />
             </div>
@@ -1482,7 +1527,7 @@ function AudioBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
 }
 
 function FileBlockCard({
-  block, doc, commands, t, onUpdate,
+  readOnly, block, doc, commands, t, onUpdate,
 }: MediaBlockCardProps): ReactNode {
   const payload = parseBlockPayload<{
     name: string
@@ -1496,63 +1541,32 @@ function FileBlockCard({
   }>(block.text, { name: '', url: '', size: '', mime: '', displayMode: 'card' })
   const [urlDraft, setUrlDraft] = useState(payload.url)
   const [tab, setTab] = useState<'link' | 'upload'>('link')
-  const [uploading, setUploading] = useState(false)
   const resolved = useResolvedDocAsset(payload.url, payload.assetId, commands)
   const displayMode: FileDisplayMode = FILE_DISPLAY_MODES.includes(payload.displayMode as FileDisplayMode)
     ? (payload.displayMode as FileDisplayMode)
     : 'card'
 
   const save = (next: typeof payload): void => { onUpdate(JSON.stringify(next)) }
-
-  const handleUpload = async (file: File): Promise<void> => {
-    setUploading(true)
-    try {
-      const { dataUrl, base64 } = await readFileAsDataUrl(file)
-      const size = formatBytes(file.size)
-      const mime = file.type || file.name.split('.').pop()?.toUpperCase() || 'FILE'
-      if (typeof commands.uploadDocAsset === 'function') {
-        const uploaded = await commands.uploadDocAsset({
-          docId: doc.id,
-          name: file.name,
-          mediaType: file.type || 'application/octet-stream',
-          dataBase64: base64,
-        })
-        if (uploaded !== null) {
-          save({
-            name: file.name,
-            url: uploaded.uri,
-            assetId: uploaded.id,
-            size,
-            mime,
-            displayMode,
-          })
-          return
-        }
-      }
-      save({ name: file.name, url: dataUrl, size, mime, displayMode })
-    } catch (err) {
-      void err
-    } finally {
-      setUploading(false)
-    }
+  const saveLink = (): void => {
+    const url = urlDraft.trim()
+    if (url !== '') save({ name: url.split('/').pop() || t('block.file.linked'), url, size: '', mime: 'LINK', displayMode: 'card' })
   }
 
-  const downloadHref = resolved.src || payload.url
+  const downloadHref = linkHref(resolved.src || payload.url) ?? ''
   const preview = classifyFilePreview(payload.name, payload.mime)
 
-  const modeToolbar = (
+  const modeToolbar = readOnly ? null : (
     <div className={css.nbModeSwitcher} role="group" aria-label={t('block.file.displayMode')}>
       {FILE_DISPLAY_MODES.map(mode => (
-        <button
+        <Button variant="ghost" size="xs"
           key={mode}
-          type="button"
           className={css.nbModeBtn}
           aria-pressed={displayMode === mode}
           data-on={displayMode === mode || undefined}
           onClick={() => { save({ ...payload, displayMode: mode }) }}
         >
           {t(`block.file.mode.${mode}`)}
-        </button>
+        </Button>
       ))}
       <IconButton
         icon={X}
@@ -1564,11 +1578,12 @@ function FileBlockCard({
   )
 
   if (payload.url === '' && payload.name === '') {
+    if (readOnly) return null
     return (
       <div className={css.nbDropzoneCard}>
         <div className={css.nbDropzoneTabs} role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'link'} className={css.nbModeBtn} data-on={tab === 'link' || undefined} onClick={() => { setTab('link') }}>{t('block.media.tabLink')}</button>
-          <button type="button" role="tab" aria-selected={tab === 'upload'} className={css.nbModeBtn} data-on={tab === 'upload' || undefined} onClick={() => { setTab('upload') }}>{t('block.media.tabUpload')}</button>
+          <Button variant="ghost" size="xs" role="tab" aria-selected={tab === 'link'} className={css.nbModeBtn} data-on={tab === 'link' || undefined} onClick={() => { setTab('link') }}>{t('block.media.tabLink')}</Button>
+          <Button variant="ghost" size="xs" role="tab" aria-selected={tab === 'upload'} className={css.nbModeBtn} data-on={tab === 'upload' || undefined} onClick={() => { setTab('upload') }}>{t('block.media.tabUpload')}</Button>
         </div>
         {tab === 'link' ? (
           <div className={css.nbDropzoneRow}>
@@ -1581,47 +1596,37 @@ function FileBlockCard({
               placeholder={t('block.file.urlPh')}
               aria-label={t('block.file.urlPh')}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' && !isComposingKey(e)) {
                   e.preventDefault()
-                  const u = urlDraft.trim()
-                  if (u !== '') save({ name: u.split('/').pop() || 'attachment', url: u, size: '', mime: 'LINK', displayMode: 'card' })
+                  saveLink()
                 }
               }}
             />
             <Button
               variant="primary"
               size="xs"
-              onClick={() => {
-                const u = urlDraft.trim()
-                if (u === '') return
-                const name = u.split('/').pop() || 'attachment'
-                save({ name, url: u, size: '', mime: 'LINK', displayMode: 'card' })
-              }}
+              onClick={saveLink}
             >
               {t('block.apply')}
             </Button>
           </div>
         ) : (
-          <label
-            className={css.nbDropzoneArea}
-            onDragOver={(e) => { e.preventDefault() }}
-            onDrop={(e) => {
-              e.preventDefault()
-              const file = e.dataTransfer.files[0]
-              if (file) void handleUpload(file)
+          <UploadDropzone
+            commands={commands}
+            docId={doc.id}
+            t={t}
+            mediaType="application/octet-stream"
+            onUploaded={(asset, file) => {
+              save({
+                name: file.name,
+                url: asset.uri,
+                assetId: asset.id,
+                size: formatBytes(file.size),
+                mime: file.type || file.name.slice(file.name.lastIndexOf('.') + 1).toUpperCase(),
+                displayMode,
+              })
             }}
-          >
-            {uploading ? <Loader2 size={18} className={css.spin} /> : <Upload size={18} />}
-            <span>{t('block.media.dropHint')}</span>
-            <input
-              type="file"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void handleUpload(file)
-              }}
-            />
-          </label>
+          />
         )}
       </div>
     )
@@ -1629,7 +1634,7 @@ function FileBlockCard({
 
   return (
     <div className={css.nbHoverHost} data-file-mode={displayMode}>
-      {displayMode !== 'embed' && (
+      {displayMode !== 'embed' && !readOnly && (
         <div className={css.nbHoverToolbar} data-hover-toolbar="">
           {modeToolbar}
         </div>
@@ -1638,7 +1643,7 @@ function FileBlockCard({
       {displayMode === 'url' && (
         <div className={css.nbUrlMode}>
           <a href={downloadHref || '#'} download={payload.name} target="_blank" rel="noreferrer noopener" className={css.link}>
-            <Link2 size={13} />
+            <Link2 size={14} />
             <span>{payload.url || payload.name}</span>
           </a>
         </div>
@@ -1660,7 +1665,7 @@ function FileBlockCard({
             <FileTypeIcon path={payload.name || 'file'} size={20} />
             <div className={css.grow}>
               <div className={css.name}>{payload.name || t('slash.fileBlock')}</div>
-              <div className={css.caption}>{[payload.mime, payload.size].filter(Boolean).join(' · ')}</div>
+              <div className={css.caption}>{[payload.mime === 'LINK' ? t('block.file.linked') : payload.mime, payload.size].filter(Boolean).join(' · ')}</div>
             </div>
             {downloadHref && (
               <a href={downloadHref} download={payload.name} target="_blank" rel="noreferrer noopener" className={css.nbFileLink}>
@@ -1678,22 +1683,22 @@ function FileBlockCard({
           </div>
         ) : preview.kind === 'image' && downloadHref !== '' ? (
           <div className={css.nbCard}>
-            <div className={css.nbHoverToolbar} data-hover-toolbar="">{modeToolbar}</div>
+            {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="">{modeToolbar}</div>}
             <img src={downloadHref} alt={payload.name} className={css.nbImg} />
           </div>
         ) : preview.kind === 'video' && downloadHref !== '' ? (
           <div className={css.nbCard}>
-            <div className={css.nbHoverToolbar} data-hover-toolbar="">{modeToolbar}</div>
+            {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="">{modeToolbar}</div>}
             <video src={downloadHref} controls className={css.nbVideoEl} />
           </div>
         ) : preview.kind === 'audio' && downloadHref !== '' ? (
           <div className={css.nbCard}>
-            <div className={css.nbHoverToolbar} data-hover-toolbar="">{modeToolbar}</div>
+            {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="">{modeToolbar}</div>}
             <audio src={downloadHref} controls className={css.nbAudioEl} />
           </div>
         ) : (
           <EmbeddedDocumentViewer
-            url={payload.url}
+            url={linkHref(payload.url) ?? ''}
             resolvedUrl={downloadHref}
             name={payload.name || t('slash.fileBlock')}
             mime={payload.mime}
@@ -1702,7 +1707,7 @@ function FileBlockCard({
             commands={commands}
             t={t}
             toolbarExtra={modeToolbar}
-            onResize={(dims) => { save({ ...payload, ...dims }) }}
+            {...readOnly ? {} : { onResize: (dims: { readonly height?: number; readonly widthPct?: number }) => { save({ ...payload, ...dims }) } }}
           />
         )
       )}
@@ -1711,8 +1716,9 @@ function FileBlockCard({
 }
 
 function BookmarkBlockCard({
-  block, commands, t, onUpdate,
+  readOnly, block, commands, t, onUpdate,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly commands: DocsController
   readonly t: DocsT
@@ -1732,17 +1738,24 @@ function BookmarkBlockCard({
   const [urlDraft, setUrlDraft] = useState(payload.url)
   const [unfurling, setUnfurling] = useState(false)
   const href = safeHref(payload.url)
-  const displayMode: LinkDisplayMode = LINK_DISPLAY_MODES.includes(payload.displayMode as LinkDisplayMode)
-    ? (payload.displayMode as LinkDisplayMode)
-    : 'bookmark'
+  const displayMode = linkDisplayMode(payload.displayMode, 'bookmark')
+
+  const latestRef = useRef(payload)
+  latestRef.current = payload
+  const unfurlRun = useRef(0)
 
   const runUnfurl = async (rawUrl: string, mode: LinkDisplayMode): Promise<void> => {
     const targetHref = safeHref(rawUrl)
     if (targetHref === null || typeof commands.unfurlUrl !== 'function') return
+    const run = ++unfurlRun.current
+    const startUrl = latestRef.current.url
     setUnfurling(true)
     try {
       const meta = await commands.unfurlUrl(targetHref)
-      if (meta === null) return
+      if (meta === null || run !== unfurlRun.current) return
+      const latest = latestRef.current
+      const applied = safeHref(latest.url) === targetHref
+      if (!applied && latest.url !== startUrl) return
       onUpdate(JSON.stringify({
         url: targetHref,
         title: meta.title || domainOf(targetHref),
@@ -1750,10 +1763,10 @@ function BookmarkBlockCard({
         ...(meta.image ? { image: meta.image } : {}),
         ...(meta.favicon ? { favicon: meta.favicon } : {}),
         ...(meta.siteName ? { siteName: meta.siteName } : {}),
-        displayMode: mode,
+        displayMode: applied ? latest.displayMode ?? mode : mode,
       }))
     } finally {
-      setUnfurling(false)
+      if (run === unfurlRun.current) setUnfurling(false)
     }
   }
 
@@ -1773,7 +1786,8 @@ function BookmarkBlockCard({
     void runUnfurl(normalized, displayMode)
   }
 
-  if (editing || payload.url === '') {
+  if (readOnly && payload.url === '') return null
+  if (!readOnly && (editing || payload.url === '')) {
     return (
       <div className={css.nbDropzoneCard}>
         <div className={css.nbDropzoneRow}>
@@ -1785,7 +1799,7 @@ function BookmarkBlockCard({
             onChange={(e) => { setUrlDraft(e.target.value) }}
             placeholder={t('block.bookmark.urlPh')}
             aria-label={t('block.bookmark.urlPh')}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyUrl() } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) { e.preventDefault(); applyUrl() } }}
           />
           <Button variant="primary" size="xs" onClick={applyUrl}>{t('block.apply')}</Button>
           {payload.url !== '' && (
@@ -1804,18 +1818,17 @@ function BookmarkBlockCard({
 
   return (
     <div className={css.nbHoverHost} data-link-mode={displayMode}>
-      <div className={css.nbHoverToolbar} data-hover-toolbar="" role="group" aria-label={t('block.link.displayMode')}>
+      {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="" role="group" aria-label={t('block.link.displayMode')}>
         {LINK_DISPLAY_MODES.map(mode => (
-          <button
+          <Button variant="ghost" size="xs"
             key={mode}
-            type="button"
             className={css.nbModeBtn}
             aria-pressed={displayMode === mode}
             data-on={displayMode === mode || undefined}
             onClick={() => { onUpdate(JSON.stringify({ ...payload, displayMode: mode })) }}
           >
             {t(`block.link.mode.${mode}`)}
-          </button>
+          </Button>
         ))}
         {unfurling ? <Loader2 size={12} className={css.spin} /> : (
           <IconButton
@@ -1826,7 +1839,7 @@ function BookmarkBlockCard({
           />
         )}
         <IconButton
-          icon={Settings2}
+          icon={SlidersHorizontal}
           size="xs"
           label={t('block.configure')}
           onClick={() => {
@@ -1834,11 +1847,11 @@ function BookmarkBlockCard({
             setEditing(true)
           }}
         />
-      </div>
+      </div>}
 
       {displayMode === 'url' && (
         <div className={css.nbUrlMode}>
-          <a href={href ?? payload.url} target="_blank" rel="noreferrer noopener" className={css.link}>
+          <a href={href ?? linkHref(payload.url)} target="_blank" rel="noreferrer noopener" className={css.link}>
             <ExternalLink size={12} />
             <span>{payload.url}</span>
           </a>
@@ -1847,7 +1860,7 @@ function BookmarkBlockCard({
 
       {displayMode === 'mention' && (
         <div className={css.nbMentionMode}>
-          <a href={href ?? payload.url} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
+          <a href={href ?? linkHref(payload.url)} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
             {faviconEl}
             <span>{titleText}</span>
             <span className={css.caption}>{domain}</span>
@@ -1856,20 +1869,20 @@ function BookmarkBlockCard({
       )}
 
       {displayMode === 'preview' && (
-        <a href={href ?? payload.url} target="_blank" rel="noreferrer noopener" className={css.nbPreviewMinimalCard}>
+        <a href={href ?? linkHref(payload.url)} target="_blank" rel="noreferrer noopener" className={css.nbPreviewMinimalCard}>
           <span className={css.nbPreviewMinimalIcon}>{faviconEl}</span>
           <div className={css.nbBookmarkBody}>
             <div className={`${css.name} ${css.trunc}`}>{titleText}</div>
             {payload.description && <div className={`${css.caption} ${css.trunc}`}>{payload.description}</div>}
           </div>
           <span className={css.caption}>{domain}</span>
-          <ExternalLink size={13} className={css.dim} />
+          <ExternalLink size={14} className={css.dim} />
         </a>
       )}
 
       {displayMode === 'bookmark' && (
         <div className={css.nbBookmark}>
-          <a href={href ?? payload.url} target="_blank" rel="noreferrer noopener" className={css.nbBookmarkLinkFlush}>
+          <a href={href ?? linkHref(payload.url)} target="_blank" rel="noreferrer noopener" className={css.nbBookmarkLinkFlush}>
             <div className={css.nbBookmarkBodyFlush}>
               <div className={css.name}>{titleText}</div>
               {payload.description && <div className={`${css.caption} ${css.nbBookmarkDesc}`}>{payload.description}</div>}
@@ -1880,7 +1893,7 @@ function BookmarkBlockCard({
                 <img src={payload.image} alt="" />
               </span>
             ) : (
-              <span className={css.nbBookmarkThumb}><Bookmark size={18} /></span>
+              <span className={css.nbBookmarkThumb}><Bookmark size={16} /></span>
             )}
           </a>
         </div>
@@ -1892,8 +1905,9 @@ function BookmarkBlockCard({
 /* ---------- Third-Party Embed Block (25+ providers + Generic HTTPS + Resize) ---------- */
 
 function EmbedBlockCard({
-  block, commands, t, onUpdate,
+  readOnly, block, commands, t, onUpdate,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly commands: DocsController
   readonly t: DocsT
@@ -1913,9 +1927,7 @@ function EmbedBlockCard({
     undefined,
     commands,
   )
-  const displayMode: LinkDisplayMode = LINK_DISPLAY_MODES.includes(payload.displayMode as LinkDisplayMode)
-    ? (payload.displayMode as LinkDisplayMode)
-    : 'preview'
+  const displayMode = linkDisplayMode(payload.displayMode, 'preview')
 
   useEffect(() => { setLiveHeight(payload.height) }, [payload.height])
 
@@ -1951,7 +1963,11 @@ function EmbedBlockCard({
     window.addEventListener('pointerup', onUp)
   }
 
-  if (editing || normalized === null) {
+  if (readOnly && normalized === null) {
+    const href = safeHref(payload.url)
+    return href === null ? null : <a href={href} target="_blank" rel="noreferrer noopener" className={css.link}>{payload.url}</a>
+  }
+  if (normalized === null || (!readOnly && editing)) {
     return (
       <div className={css.nbDropzoneCard}>
         <div className={css.nbDropzoneRow}>
@@ -1963,7 +1979,7 @@ function EmbedBlockCard({
             onChange={(e) => { setUrlDraft(e.target.value); setErrorMsg(null) }}
             placeholder={t('block.embed.urlPh')}
             aria-label={t('block.embed.urlPh')}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyUrl() } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) { e.preventDefault(); applyUrl() } }}
           />
           <Button variant="primary" size="xs" onClick={applyUrl}>{t('block.apply')}</Button>
           {payload.url !== '' && (
@@ -1981,40 +1997,25 @@ function EmbedBlockCard({
     : normalized.embedUrl
   const providerLabel = t(providerLabelKey(normalized.provider))
 
-  if (displayMode === 'mention') {
+  if (displayMode === 'mention' || displayMode === 'url') {
     return (
       <div className={css.nbHoverHost} data-embed-provider={normalized.provider}>
         <div className={css.nbHoverToolbar} data-hover-toolbar="">
-          {(['preview', 'mention', 'url'] as const).map(mode => (
-            <button key={mode} type="button" className={css.nbModeBtn} data-on={displayMode === mode || undefined} onClick={() => { onUpdate(JSON.stringify({ ...payload, displayMode: mode })) }}>
-              {t(`block.link.mode.${mode}`)}
-            </button>
-          ))}
+          {!readOnly && <LinkModeButtons mode={displayMode} onMode={(mode) => { onUpdate(JSON.stringify({ ...payload, displayMode: mode })) }} t={t} />}
         </div>
-        <div className={css.nbMentionMode}>
-          <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
-            <Globe size={13} />
-            <span>{providerLabel}</span>
-            <span className={css.caption}>{domainOf(normalized.originalUrl)}</span>
-          </a>
-        </div>
-      </div>
-    )
-  }
-
-  if (displayMode === 'url') {
-    return (
-      <div className={css.nbHoverHost} data-embed-provider={normalized.provider}>
-        <div className={css.nbHoverToolbar} data-hover-toolbar="">
-          {(['preview', 'mention', 'url'] as const).map(mode => (
-            <button key={mode} type="button" className={css.nbModeBtn} data-on={displayMode === mode || undefined} onClick={() => { onUpdate(JSON.stringify({ ...payload, displayMode: mode })) }}>
-              {t(`block.link.mode.${mode}`)}
-            </button>
-          ))}
-        </div>
-        <div className={css.nbUrlMode}>
-          <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.link}>{normalized.originalUrl}</a>
-        </div>
+        {displayMode === 'mention' ? (
+          <div className={css.nbMentionMode}>
+            <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
+              <Globe size={14} />
+              <span>{providerLabel}</span>
+              <span className={css.caption}>{domainOf(normalized.originalUrl)}</span>
+            </a>
+          </div>
+        ) : (
+          <div className={css.nbUrlMode}>
+            <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.link}>{normalized.originalUrl}</a>
+          </div>
+        )}
       </div>
     )
   }
@@ -2022,21 +2023,17 @@ function EmbedBlockCard({
   return (
     <div className={`${css.nbEmbedCard} ${css.nbHoverHost}`} data-embed-provider={normalized.provider}>
       <div className={css.nbHoverToolbar} data-hover-toolbar="">
-        {(['preview', 'mention', 'url'] as const).map(mode => (
-          <button key={mode} type="button" className={css.nbModeBtn} data-on={displayMode === mode || undefined} onClick={() => { onUpdate(JSON.stringify({ ...payload, displayMode: mode })) }}>
-            {t(`block.link.mode.${mode}`)}
-          </button>
-        ))}
+        {!readOnly && <LinkModeButtons mode={displayMode} onMode={(mode) => { onUpdate(JSON.stringify({ ...payload, displayMode: mode })) }} t={t} />}
         <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbHoverToolBtn} title={t('block.embed.openOriginal')} aria-label={t('block.embed.openOriginal')}>
           <ExternalLink size={12} />
         </a>
-        <IconButton icon={Settings2} size="xs" label={t('block.configure')} onClick={() => { setUrlDraft(payload.url); setEditing(true) }} />
-        <IconButton icon={X} size="xs" label={t('block.clear')} onClick={() => { setUrlDraft(''); onUpdate(JSON.stringify({ url: '', caption: '' })) }} />
+        {!readOnly && <IconButton icon={SlidersHorizontal} size="xs" label={t('block.configure')} onClick={() => { setUrlDraft(payload.url); setEditing(true) }} />}
+        {!readOnly && <IconButton icon={X} size="xs" label={t('block.clear')} onClick={() => { setUrlDraft(''); onUpdate(JSON.stringify({ url: '', caption: '' })) }} />}
       </div>
 
       {normalized.renderMode === 'github-card' ? (
         <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbGithubCard}>
-          {normalized.githubMeta?.kind === 'pr' ? <GitPullRequest size={18} /> : <GitBranch size={18} />}
+          {normalized.githubMeta?.kind === 'pr' ? <GitPullRequest size={16} /> : <GitBranch size={16} />}
           <div className={css.grow}>
             <div className={css.row}>
               <Badge>{providerLabel}</Badge>
@@ -2078,13 +2075,13 @@ function EmbedBlockCard({
               />
             )}
           </div>
-          <div
+          {!readOnly && <div
             role="separator"
             aria-orientation="horizontal"
             aria-label={t('block.viewer.resizeHeight')}
             className={css.nbResizeHandleH}
             onPointerDown={startResizeHeight}
-          />
+          />}
         </>
       )}
     </div>
@@ -2094,8 +2091,9 @@ function EmbedBlockCard({
 /* ---------- Real KaTeX Block Equation ---------- */
 
 function MathBlockCard({
-  block, t, onUpdate,
+  readOnly, block, t, onUpdate,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly t: DocsT
   readonly onUpdate: (nextText: string) => void
@@ -2104,10 +2102,12 @@ function MathBlockCard({
   const [editing, setEditing] = useState(payload.tex.trim() === '')
   const trimmed = payload.tex.trim()
 
+  if (readOnly && trimmed === '') return null
+
   return (
     <div className={css.nbMath} data-katex-block="">
-      <div className={css.nbMathDisplay} onClick={() => { setEditing(v => !v) }}>
-        <Sigma size={15} className={css.dim} />
+      <div className={css.nbMathDisplay} onClick={() => { if (!readOnly) setEditing(v => !v) }}>
+        <Sigma size={16} className={css.dim} />
         <div className={css.nbMathFormula}>
           {trimmed === '' ? (
             <span className={css.dim}>{t('block.math.placeholder')}</span>
@@ -2116,7 +2116,7 @@ function MathBlockCard({
           )}
         </div>
       </div>
-      {editing && (
+      {editing && !readOnly && (
         <div className={css.nbMathEditor}>
           <textarea
             autoFocus
@@ -2127,6 +2127,7 @@ function MathBlockCard({
             aria-label={t('slash.math')}
             onChange={(e) => { onUpdate(JSON.stringify({ tex: e.target.value })) }}
             onKeyDown={(e) => {
+              if (isComposingKey(e)) return
               if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
                 e.preventDefault()
                 setEditing(false)
@@ -2145,8 +2146,9 @@ function MathBlockCard({
 const DEFAULT_MERMAID = 'graph TD\n  A[Start] --> B[Design]\n  B --> C[Build]\n  C --> D[Ship]'
 
 function MermaidBlockCard({
-  block, lang, t, onUpdate,
+  readOnly, block, lang, t, onUpdate,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly lang: string
   readonly t: DocsT
@@ -2156,7 +2158,8 @@ function MermaidBlockCard({
     block.text,
     { code: DEFAULT_MERMAID, mode: 'preview' },
   )
-  const mode = payload.mode === 'code' || payload.mode === 'split' ? payload.mode : 'preview'
+  const [modeHere, setModeHere] = useState<'preview' | 'code' | 'split' | null>(null)
+  const mode = modeHere ?? (payload.mode === 'code' || payload.mode === 'split' ? payload.mode : 'preview')
   const artifactLabels = useMemo(
     () => resolveIntelligentUiLabels(lang.startsWith('zh') ? intelligentUiZh : intelligentUiEn),
     [lang],
@@ -2169,21 +2172,20 @@ function MermaidBlockCard({
   return (
     <div className={css.nbMermaidCard} data-mermaid-mode={mode}>
       <div className={css.nbCodeHead}>
-        <GitBranch size={13} className={css.dim} />
+        <GitBranch size={14} className={css.dim} />
         <span className={css.name}>{t('slash.mermaid')}</span>
         <span className={css.grow} />
         <div className={css.nbModeSwitcher} role="group" aria-label={t('slash.mermaid')}>
           {(['preview', 'code', 'split'] as const).map(m => (
-            <button
+            <Button variant="ghost" size="xs"
               key={m}
-              type="button"
               className={css.nbModeBtn}
               aria-pressed={mode === m}
               data-on={mode === m || undefined}
-              onClick={() => { save({ mode: m }) }}
+              onClick={() => { if (readOnly) setModeHere(m); else save({ mode: m }) }}
             >
               {t(`block.mermaid.${m}`)}
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -2195,6 +2197,7 @@ function MermaidBlockCard({
             value={payload.code}
             rows={Math.max(5, payload.code.split('\n').length + 1)}
             spellCheck={false}
+            readOnly={readOnly}
             onChange={(e) => { save({ code: e.target.value }) }}
           />
         )}
@@ -2218,15 +2221,9 @@ function MermaidBlockCard({
 /* ---------- Tabs, Resizable 2-5 Columns, Toggle Headings ---------- */
 
 function TabsBlockCard({
-  block, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate,
-}: {
+  readOnly, block, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate,
+}: BlockContext & {
   readonly block: Block
-  readonly people: readonly Person[]
-  readonly docs: readonly DocEntity[]
-  readonly t: DocsT
-  readonly onOpen: (id: string) => void
-  readonly onOpenFile?: (id: string) => void
-  readonly onOpenTask?: (id: string) => void
   readonly onUpdate: (nextText: string) => void
 }): ReactNode {
   type TabItem = { readonly id: string; readonly title: string; readonly body: string }
@@ -2238,7 +2235,8 @@ function TabsBlockCard({
     ],
   })
   const tabs = payload.tabs.length > 0 ? payload.tabs : [{ id: 't1', title: `${t('block.tabs.tab')} 1`, body: '' }]
-  const activeIdx = Math.min(Math.max(0, payload.active), tabs.length - 1)
+  const [activeHere, setActiveHere] = useState<number | null>(null)
+  const activeIdx = Math.min(Math.max(0, activeHere ?? payload.active), tabs.length - 1)
   const activeTab = tabs[activeIdx] ?? { id: 't1', title: `${t('block.tabs.tab')} 1`, body: '' }
 
   const save = (nextTabs: TabItem[], nextActive = activeIdx): void => {
@@ -2250,40 +2248,28 @@ function TabsBlockCard({
       <div className={css.nbTabBar} role="tablist">
         {tabs.map((tab, idx) => (
           <div key={tab.id} className={css.nbTabItem} data-active={idx === activeIdx || undefined}>
-            <input
+            {readOnly ? <Button variant="ghost" size="xs" role="tab" aria-selected={idx === activeIdx} className={css.nbTabTitle} onClick={() => { setActiveHere(idx) }}>{tab.title}</Button> : <input
               type="text"
               className={css.nbTabTitle}
               value={tab.title}
               aria-label={tab.title}
               onClick={() => { save(tabs, idx) }}
               onChange={(e) => { save(tabs.map((it, i) => i === idx ? { ...it, title: e.target.value } : it), idx) }}
-            />
-            {tabs.length > 1 && (
-              <button
-                type="button"
-                className={css.nbTabDel}
-                aria-label={t('block.tabs.remove')}
-                onClick={() => { save(tabs.filter((_, i) => i !== idx), Math.max(0, activeIdx - 1)) }}
-              >
-                <X size={11} />
-              </button>
+              onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) { e.preventDefault(); save(tabs, idx) } }}
+            />}
+            {!readOnly && tabs.length > 1 && (
+              <IconButton size="xs" icon={X} label={t('block.tabs.remove')} onClick={() => { save(tabs.filter((_, i) => i !== idx), idx < activeIdx ? activeIdx - 1 : activeIdx) }} />
             )}
           </div>
         ))}
-        <button
-          type="button"
-          className={css.nbTabAdd}
-          aria-label={t('block.tabs.add')}
-          onClick={() => {
-            const next = [...tabs, { id: `t${Date.now()}`, title: `${t('block.tabs.tab')} ${tabs.length + 1}`, body: '' }]
-            save(next, next.length - 1)
-          }}
-        >
-          <Plus size={13} />
-        </button>
+        {!readOnly && <IconButton size="xs" icon={Plus} label={t('block.tabs.add')} onClick={() => {
+          const next = [...tabs, { id: `t${Date.now()}`, title: `${t('block.tabs.tab')} ${tabs.length + 1}`, body: '' }]
+          save(next, next.length - 1)
+        }} />}
       </div>
       <NestedBlockEditor
         key={activeTab.id}
+        readOnly={readOnly}
         value={activeTab.body}
         people={people}
         docs={docs}
@@ -2300,15 +2286,9 @@ function TabsBlockCard({
 }
 
 function ColumnsBlockCard({
-  block, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate,
-}: {
+  readOnly, block, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate,
+}: BlockContext & {
   readonly block: Block
-  readonly people: readonly Person[]
-  readonly docs: readonly DocEntity[]
-  readonly t: DocsT
-  readonly onOpen: (id: string) => void
-  readonly onOpenFile?: (id: string) => void
-  readonly onOpenTask?: (id: string) => void
   readonly onUpdate: (nextText: string) => void
 }): ReactNode {
   const payload = parseBlockPayload<{ cols: string[]; widths?: number[] }>(block.text, { cols: ['', ''] })
@@ -2321,6 +2301,12 @@ function ColumnsBlockCard({
   const save = (nextCols: string[], nextWidths?: number[]): void => {
     const normalized = nextWidths !== undefined ? normalizeColumnWidths(nextCols.length, nextWidths) : undefined
     onUpdate(JSON.stringify(normalized !== undefined ? { cols: nextCols, widths: normalized } : { cols: nextCols }))
+  }
+
+  const removeLastColumn = (): void => {
+    const kept = cols.slice(0, -1)
+    // The text of the removed column continues in the one before it.
+    save([...kept.slice(0, -1), [kept.at(-1), cols.at(-1)].filter(text => text !== undefined && text.trim() !== '').join('\n')])
   }
 
   const startResize = (dividerIndex: number, startX: number): void => {
@@ -2368,14 +2354,14 @@ function ColumnsBlockCard({
   return (
     <div className={css.nbColsWrap} data-column-count={cols.length}>
       <div className={css.nbColsHead}>
-        <Columns2 size={13} />
+        <Columns2 size={14} />
         <span className={css.caption}>{t('block.columns.count', { count: cols.length })}</span>
         <span className={css.grow} />
-        {cols.length < MAX_COLUMNS && (
+        {!readOnly && cols.length < MAX_COLUMNS && (
           <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { save([...cols, '']) }}>{t('block.columns.add')}</Button>
         )}
-        {cols.length > MIN_COLUMNS && (
-          <Button variant="ghost" size="xs" icon={<Trash2 size={14} />} onClick={() => { save(cols.slice(0, -1)) }}>{t('block.columns.remove')}</Button>
+        {!readOnly && cols.length > MIN_COLUMNS && (
+          <Button variant="ghost" size="xs" icon={<Trash2 size={14} />} onClick={removeLastColumn}>{t('block.columns.remove')}</Button>
         )}
       </div>
       <div ref={containerRef} className={css.nbColsFlex}>
@@ -2384,6 +2370,7 @@ function ColumnsBlockCard({
             <div className={css.nbColInner}>
               <div className={css.nbColRich}>
                 <NestedBlockEditor
+                  readOnly={readOnly}
                   value={colText}
                   people={people}
                   docs={docs}
@@ -2397,7 +2384,7 @@ function ColumnsBlockCard({
                 />
               </div>
             </div>
-            {idx < cols.length - 1 && (
+            {!readOnly && idx < cols.length - 1 && (
               <div
                 role="separator"
                 tabIndex={0}
@@ -2420,16 +2407,10 @@ function ColumnsBlockCard({
 }
 
 function ToggleHeadingCard({
-  block, level, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate, onConvert,
-}: {
+  readOnly, block, level, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate, onConvert,
+}: BlockContext & {
   readonly block: Block
   readonly level: 1 | 2 | 3
-  readonly people: readonly Person[]
-  readonly docs: readonly DocEntity[]
-  readonly t: DocsT
-  readonly onOpen: (id: string) => void
-  readonly onOpenFile?: (id: string) => void
-  readonly onOpenTask?: (id: string) => void
   readonly onUpdate: (nextText: string) => void
   readonly onConvert?: (nextBlock: Block) => void
 }): ReactNode {
@@ -2442,19 +2423,14 @@ function ToggleHeadingCard({
     onUpdate(JSON.stringify({ ...payload, ...patch }))
   }
 
+  const [openHere, setOpenHere] = useState<boolean | null>(null)
+  const open = openHere ?? payload.open
+
   return (
     <div className={css.nbToggleH} data-level={level}>
       <div className={css.nbToggleHHead}>
-        <button
-          type="button"
-          className={css.nbToggleBtn}
-          aria-expanded={payload.open}
-          aria-label={t('block.toggle.expand')}
-          onClick={() => { save({ open: !payload.open }) }}
-        >
-          {payload.open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-        </button>
-        <input
+        <IconButton size="xs" icon={open ? ChevronDown : ChevronRight} label={t('block.toggle.expand')} aria-expanded={open} onClick={() => { if (readOnly) setOpenHere(!open); else save({ open: !open }) }} />
+        {readOnly ? <span className={css.nbToggleHInput} data-level={level}>{payload.title}</span> : <input
           type="text"
           className={css.nbToggleHInput}
           data-level={level}
@@ -2462,34 +2438,22 @@ function ToggleHeadingCard({
           placeholder={t(`slash.toggle_h${level}`)}
           aria-label={t(`slash.toggle_h${level}`)}
           onChange={(e) => { save({ title: e.target.value }) }}
-        />
-        {onConvert !== undefined && (
-          <button
-            type="button"
+        />}
+        {!readOnly && onConvert !== undefined && (
+          <Button variant="ghost" size="xs"
             className={css.nbToggleConvertBtn}
             title={t('block.toggle.turnIntoHeading')}
             aria-label={t('block.toggle.turnIntoHeading')}
             onClick={() => { onConvert({ id: block.id, type: `h${level}`, text: payload.title }) }}
           >
             {t('block.toggle.turnIntoHeading')}
-          </button>
+          </Button>
         )}
       </div>
-      {payload.open && (
-        <div className={css.nbRichToggleBodyWrap}>
-          <NestedBlockEditor
-            value={payload.body}
-            people={people}
-            docs={docs}
-            t={t}
-            placeholder={t('block.toggle.bodyPh')}
-            ariaLabel={t('block.toggle.bodyPh')}
-            onOpen={onOpen}
-            {...(onOpenFile === undefined ? {} : { onOpenFile })}
-            {...(onOpenTask === undefined ? {} : { onOpenTask })}
-            onChange={(nextMd) => { save({ body: nextMd }) }}
-          />
-        </div>
+      {open && (
+        <ToggleBody readOnly={readOnly} people={people} docs={docs} t={t} onOpen={onOpen}
+          {...(onOpenFile === undefined ? {} : { onOpenFile })} {...(onOpenTask === undefined ? {} : { onOpenTask })}
+          value={payload.body} onChange={(body) => { save({ body }) }} />
       )}
     </div>
   )
@@ -2507,8 +2471,9 @@ interface ButtonStep {
 }
 
 function ActionButtonCard({
-  block, docs, commands, t, onOpen, onUpdate, onInsertAfter,
+  readOnly, block, docs, commands, t, onOpen, onUpdate, onInsertAfter,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly docs: readonly DocEntity[]
   readonly commands: DocsController
@@ -2538,12 +2503,14 @@ function ActionButtonCard({
     }]
   const [configuring, setConfiguring] = useState(false)
   const [ran, setRan] = useState(false)
+  const [errorKey, setErrorKey] = useState<DocsKey | null>(null)
 
   const liveDocs = docs.filter(d => d.trashed !== true)
   const dbDocs = liveDocs.filter(d => d.kind === 'db')
-  const customTemplates = useMemo(() => getCustomTemplates(), [configuring])
+  const customTemplates = useMemo(() => allTemplates(commands.source.getSnapshot().templates, getCustomTemplates()), [commands, configuring])
 
   const saveSteps = (nextLabel: string, nextSteps: readonly ButtonStep[]): void => {
+    setErrorKey(null)
     const first = nextSteps[0] ?? { action: 'add_block' as const, payload: '', targetId: '' }
     onUpdate(JSON.stringify({
       label: nextLabel,
@@ -2555,25 +2522,63 @@ function ActionButtonCard({
   }
 
   const execute = async (): Promise<void> => {
+    setErrorKey(null)
+    setRan(false)
+    if (steps.length === 0) {
+      setErrorKey('block.button.missingTarget')
+      return
+    }
     const insertedAll: Block[] = []
+    let openTarget = ''
     for (const step of steps) {
       if (step.action === 'add_block') {
         insertedAll.push({ id: newBlockId(), type: 'todo', text: step.payload || t('block.button.newItem'), checked: false })
-      } else if (step.action === 'add_db_row' && step.targetId !== '') {
-        await commands.run('createDbRow', { docId: step.targetId, title: step.payload || t('block.button.newItem'), status: 'todo' })
-      } else if (step.action === 'update_db_prop' && step.targetId !== '') {
+      } else if (step.action === 'add_db_row') {
+        if (step.targetId.trim() === '') {
+          setErrorKey('block.button.missingTarget')
+          if (!readOnly) setConfiguring(true)
+          return
+        }
+        const outcome = await commands.run('createDbRow', { docId: step.targetId, title: step.payload || t('block.button.newItem'), status: 'todo' })
+        if (!outcome.ok) {
+          setErrorKey(outcome.key)
+          return
+        }
+      } else if (step.action === 'update_db_prop') {
+        if (step.targetId.trim() === '') {
+          setErrorKey('block.button.missingTarget')
+          if (!readOnly) setConfiguring(true)
+          return
+        }
         const targetDb = dbDocs.find(d => d.id === step.targetId)
+        if (targetDb === undefined) {
+          setErrorKey('reason.doc.not-found')
+          return
+        }
         const propKey = step.propKey?.trim() || 'status'
         const propVal = step.payload.trim() || 'done'
-        for (const row of targetDb?.db?.rows ?? []) {
+        for (const row of targetDb.db?.rows ?? []) {
           const patch = propKey === 'status' || propKey === 'risk' || propKey === 'owner' || propKey === 'date'
             ? { [propKey]: propVal }
             : { values: { [propKey]: propVal } }
-          await commands.run('updateDbRow', { docId: step.targetId, rowId: row.id, patch })
+          const outcome = await commands.run('updateDbRow', { docId: step.targetId, rowId: row.id, patch })
+          if (!outcome.ok) {
+            setErrorKey(outcome.key)
+            return
+          }
         }
-      } else if (step.action === 'open_page' && step.targetId !== '') {
-        onOpen(step.targetId)
-      } else if (step.action === 'insert_template') {
+      } else if (step.action === 'open_page') {
+        if (step.targetId.trim() === '') {
+          setErrorKey('block.button.missingTarget')
+          if (!readOnly) setConfiguring(true)
+          return
+        }
+        if (liveDocs.length > 0 && !liveDocs.some(d => d.id === step.targetId)) {
+          setErrorKey('reason.doc.not-found')
+          return
+        }
+        openTarget = step.targetId
+      } else {
         const target = step.targetId || 'meeting'
         let markdown = ''
         if (BUILTIN_TEMPLATE_IDS.includes(target as BuiltinTemplateId)) {
@@ -2582,10 +2587,15 @@ function ActionButtonCard({
           const custom = customTemplates.find(tpl => tpl.id === target)
           markdown = custom?.body ?? ''
         }
+        if (markdown.trim() === '') {
+          setErrorKey('block.button.missingTarget')
+          return
+        }
         insertedAll.push(...parseBlocks(markdown).map(b => ({ ...b, id: newBlockId() })))
       }
     }
     if (insertedAll.length > 0) onInsertAfter(insertedAll)
+    if (openTarget !== '') onOpen(openTarget)
     setRan(true)
     setTimeout(() => { setRan(false) }, 1600)
   }
@@ -2593,14 +2603,15 @@ function ActionButtonCard({
   return (
     <div className={css.nbButtonWrap}>
       <div className={css.row}>
-        <Button variant="secondary" size="sm" icon={<Play size={16} />} onClick={() => { void execute() }}>
+        <Button variant="secondary" size="sm" icon={<Play size={16} />} disabled={readOnly && steps.some(step => step.action !== 'open_page')} onClick={() => { void execute() }}>
           {payload.label || t('block.button.defaultLabel')}
         </Button>
         {steps.length > 1 && <Badge>{`${steps.length}`}</Badge>}
         {ran && <span className={css.caption}>{t('done')}</span>}
-        <IconButton icon={Settings2} size="xs" label={t('block.configure')} onClick={() => { setConfiguring(v => !v) }} />
+        {errorKey !== null && <span className={css.nbError} role="alert">{t(errorKey)}</span>}
+        {!readOnly && <IconButton icon={SlidersHorizontal} size="xs" label={t('block.configure')} onClick={() => { setConfiguring(v => !v) }} />}
       </div>
-      {configuring && (
+      {configuring && !readOnly && (
         <div className={css.nbButtonConfig}>
           <input
             type="text"
@@ -2612,21 +2623,22 @@ function ActionButtonCard({
           />
           {steps.map((step, idx) => (
             <div key={idx} className={css.nbButtonStepRow}>
-              <select
-                className={css.nbInput}
+              <SelectMenu<ButtonStepAction>
+                size="sm"
                 value={step.action}
-                aria-label={t('block.button.action')}
-                onChange={(e) => {
-                  const next = steps.map((s, i) => i === idx ? { ...s, action: e.target.value as ButtonStepAction } : s)
+                ariaLabel={t('block.button.action')}
+                options={[
+                  { id: 'add_block', label: t('block.button.actAddBlock') },
+                  { id: 'add_db_row', label: t('block.button.actAddRow') },
+                  { id: 'update_db_prop', label: t('block.button.actUpdateDbProp') },
+                  { id: 'open_page', label: t('block.button.actOpenPage') },
+                  { id: 'insert_template', label: t('block.button.actInsertTemplate') },
+                ]}
+                onChange={(action) => {
+                  const next = steps.map((s, i) => i === idx ? { ...s, action } : s)
                   saveSteps(payload.label, next)
                 }}
-              >
-                <option value="add_block">{t('block.button.actAddBlock')}</option>
-                <option value="add_db_row">{t('block.button.actAddRow')}</option>
-                <option value="update_db_prop">{t('block.button.actUpdateDbProp')}</option>
-                <option value="open_page">{t('block.button.actOpenPage')}</option>
-                <option value="insert_template">{t('block.button.actInsertTemplate')}</option>
-              </select>
+              />
               {(step.action === 'add_block' || step.action === 'add_db_row' || step.action === 'update_db_prop') && (
                 <input
                   type="text"
@@ -2653,37 +2665,35 @@ function ActionButtonCard({
                 />
               )}
               {(step.action === 'add_db_row' || step.action === 'update_db_prop' || step.action === 'open_page') && (
-                <select
-                  className={css.nbInput}
+                <SelectMenu
+                  size="sm"
                   value={step.targetId}
-                  onChange={(e) => {
-                    const next = steps.map((s, i) => i === idx ? { ...s, targetId: e.target.value } : s)
+                  ariaLabel={t('block.selectTarget')}
+                  placeholder={t('block.selectTarget')}
+                  options={[
+                    { id: '', label: t('block.selectTarget') },
+                    ...(step.action === 'open_page' ? liveDocs : dbDocs).map(d => ({ id: d.id as string, label: d.title })),
+                  ]}
+                  onChange={(targetId) => {
+                    const next = steps.map((s, i) => i === idx ? { ...s, targetId } : s)
                     saveSteps(payload.label, next)
                   }}
-                >
-                  <option value="">{t('block.selectTarget')}</option>
-                  {(step.action === 'open_page' ? liveDocs : dbDocs).map(d => (
-                    <option key={d.id} value={d.id}>{d.title}</option>
-                  ))}
-                </select>
+                />
               )}
               {step.action === 'insert_template' && (
-                <select
-                  className={css.nbInput}
+                <SelectMenu
+                  size="sm"
                   value={step.targetId || 'meeting'}
-                  aria-label={t('block.button.templateTarget')}
-                  onChange={(e) => {
-                    const next = steps.map((s, i) => i === idx ? { ...s, targetId: e.target.value } : s)
+                  ariaLabel={t('block.button.templateTarget')}
+                  options={[
+                    ...BUILTIN_TEMPLATE_IDS.map(id => ({ id: id as string, label: t(`starter.${id}`) })),
+                    ...customTemplates.map(tpl => ({ id: tpl.id, label: tpl.title })),
+                  ]}
+                  onChange={(targetId) => {
+                    const next = steps.map((s, i) => i === idx ? { ...s, targetId } : s)
                     saveSteps(payload.label, next)
                   }}
-                >
-                  {BUILTIN_TEMPLATE_IDS.map(id => (
-                    <option key={id} value={id}>{t(`starter.${id}`)}</option>
-                  ))}
-                  {customTemplates.map(tpl => (
-                    <option key={tpl.id} value={tpl.id}>{tpl.title}</option>
-                  ))}
-                </select>
+                />
               )}
               {steps.length > 1 && (
                 <IconButton
@@ -2714,8 +2724,9 @@ function ActionButtonCard({
 /* ---------- Real Host-Backed AI Block (4 Presets, Streaming, Zero Mock!) ---------- */
 
 function AiAssistCard({
-  block, doc, blocks, lang, commands, t, onUpdate, onInsertAfter, onReplaceBlock,
+  readOnly, block, doc, blocks, lang, commands, t, onUpdate, onInsertAfter, onReplaceBlock,
 }: {
+  readonly readOnly: boolean
   readonly block: Block
   readonly doc: DocEntity
   readonly blocks: readonly Block[]
@@ -2770,6 +2781,7 @@ function AiAssistCard({
         lang,
         signal: controller.signal,
         onChunk: (accumulated) => {
+          if (controller.signal.aborted) return
           setLiveOutput(accumulated)
         },
       })
@@ -2783,8 +2795,10 @@ function AiAssistCard({
         setErrorMsg(result.detail ? `${t('block.ai.failed')}: ${result.detail}` : t('block.ai.failed'))
       }
     } finally {
-      if (abortRef.current === controller) abortRef.current = null
-      setStreaming(false)
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        setStreaming(false)
+      }
     }
   }
 
@@ -2796,17 +2810,18 @@ function AiAssistCard({
 
   const displayedOutput = streaming ? liveOutput : payload.output
 
+  if (readOnly && displayedOutput === '') return null
+
   return (
     <div className={css.nbAi} data-ai-preset={preset}>
       <div className={css.nbAiHead}>
         <Sparkles size={14} />
         <span className={css.name}>{t('slash.ai_block')}</span>
       </div>
-      <div className={css.nbAiPresets} role="group" aria-label={t('block.ai.presets')}>
+      {!readOnly && <div className={css.nbAiPresets} role="group" aria-label={t('block.ai.presets')}>
         {AI_PRESETS.map(item => (
-          <button
+          <Button variant="ghost" size="xs"
             key={item}
-            type="button"
             className={css.nbModeBtn}
             aria-pressed={preset === item}
             data-on={preset === item || undefined}
@@ -2814,10 +2829,10 @@ function AiAssistCard({
             onClick={() => { save({ preset: item }) }}
           >
             {t(`block.ai.preset.${item}`)}
-          </button>
+          </Button>
         ))}
-      </div>
-      <div className={css.nbAiRow}>
+      </div>}
+      {!readOnly && <div className={css.nbAiRow}>
         <input
           type="text"
           className={css.nbInput}
@@ -2826,18 +2841,18 @@ function AiAssistCard({
           placeholder={t(`block.ai.promptPh.${preset}`)}
           aria-label={t('block.ai.promptPh')}
           onChange={(e) => { save({ prompt: e.target.value }) }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !streaming) { e.preventDefault(); void runAi() } }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !streaming && !isComposingKey(e)) { e.preventDefault(); void runAi() } }}
         />
         {streaming ? (
           <Button variant="secondary" size="xs" icon={<Square size={14} />} onClick={stopAi}>{t('block.ai.stop')}</Button>
         ) : (
           <Button variant="primary" size="xs" icon={<Sparkles size={14} />} onClick={() => { void runAi() }}>{t('block.ai.generate')}</Button>
         )}
-      </div>
+      </div>}
 
       {streaming && (
         <div className={css.nbAiStreaming} role="status" aria-busy="true">
-          <Loader2 size={13} className={css.spin} />
+          <Loader2 size={14} className={css.spin} />
           <span>{t('block.ai.generating')}</span>
         </div>
       )}
@@ -2853,7 +2868,7 @@ function AiAssistCard({
           <div className={css.nbAiMarkdown}>
             <MarkdownText text={displayedOutput} streaming={streaming} labels={defaultIntelligentMarkdownLabels} variant="compact" />
           </div>
-          {!streaming && (
+          {!streaming && !readOnly && (
             <div className={css.nbAiActions}>
               <Button
                 variant="primary"
@@ -2895,51 +2910,57 @@ function AiAssistCard({
  */
 export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
   const {
-    block, blocks, doc, docs, people, syncedBlocks = [], t, lang, now, commands,
+    readOnly = false, block, blocks, doc, docs, people, syncedBlocks = [], t, lang, now, commands,
     onOpen, onOpenFile, onOpenTask, onUpdateBlock, onUpdateBlockFields, onConvertBlock, onInsertAfter, onReplaceBlock,
   } = props
   const [search, setSearch] = useState('')
+  const [blockError, setBlockError] = useState<DocsKey | null>(null)
   const liveDocs = useMemo(() => docs.filter(d => d.trashed !== true), [docs])
   const dbDocs = useMemo(() => liveDocs.filter(d => d.kind === 'db'), [liveDocs])
-  const update = (nextText: string): void => { onUpdateBlock(block.id, nextText) }
+  // An upload or preview may finish after the page changed; its writers would then target the wrong page.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const update = (nextText: string): void => { if (mounted.current) onUpdateBlock(block.id, nextText) }
   const patchFields = (patch: Partial<Block>): void => {
     if (onUpdateBlockFields !== undefined) onUpdateBlockFields(block.id, patch)
     else if (patch.text !== undefined) onUpdateBlock(block.id, patch.text)
   }
-  const insertAfter = (inserted: readonly Block[]): void => { onInsertAfter(block.id, inserted) }
+  const insertAfter = (inserted: readonly Block[]): void => { if (mounted.current) onInsertAfter(block.id, inserted) }
+  /** Persist the view an embedded database shows; without it the choice stays in this window. */
+  const viewWriters = (payload: { dbId: string; viewKind: DbViewKind; viewConfig?: DbViewConfig }) => ({
+    onViewKindChange: (nextKind: DbViewKind) => { update(JSON.stringify({ ...payload, viewKind: nextKind })) },
+    onViewConfigChange: (nextConfig: DbViewConfig) => { update(JSON.stringify({ ...payload, viewConfig: nextConfig })) },
+  })
   const replaceSelf = onReplaceBlock === undefined ? undefined : (inserted: readonly Block[]): void => { onReplaceBlock(block.id, inserted) }
+
+  const context: BlockContext = {
+    readOnly, people, docs, t, onOpen,
+    ...(onOpenFile === undefined ? {} : { onOpenFile }),
+    ...(onOpenTask === undefined ? {} : { onOpenTask }),
+  }
 
   switch (block.type as string) {
     case 'rich_toggle':
     case 'toggle':
       return (
-        <ToggleBlockCard
+        <ToggleBlockCard {...context}
           block={block}
-          people={people}
-          docs={docs}
-          t={t}
-          onOpen={onOpen}
-          {...(onOpenFile === undefined ? {} : { onOpenFile })}
-          {...(onOpenTask === undefined ? {} : { onOpenTask })}
           onPatch={patchFields}
         />
       )
 
     case 'rich_code':
     case 'code':
-      return <CodeBlockCard block={block} lang={lang} t={t} onPatch={patchFields} />
+      return <CodeBlockCard readOnly={readOnly} block={block} lang={lang} t={t} onPatch={patchFields} />
 
     case 'rich_callout':
     case 'callout':
       return (
-        <CalloutBlockCard
+        <CalloutBlockCard {...context}
           block={block}
-          people={people}
-          docs={docs}
-          t={t}
-          onOpen={onOpen}
-          {...(onOpenFile === undefined ? {} : { onOpenFile })}
-          {...(onOpenTask === undefined ? {} : { onOpenTask })}
           onPatch={patchFields}
         />
       )
@@ -2947,7 +2968,9 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
     case 'subpage': {
       const payload = parseBlockPayload<{ pageId: string; title: string }>(block.text, { pageId: '', title: t('title.untitled') })
       const child = liveDocs.find(d => d.id === payload.pageId)
+      if (readOnly && payload.pageId === '') return null
       const createChild = async (): Promise<void> => {
+        setBlockError(null)
         const res = await commands.run('createDoc', { title: payload.title || t('title.untitled'), parent: doc.id, kind: 'page' })
         if (res.ok) {
           const newId = (res.value as { readonly id?: string } | null)?.id
@@ -2955,21 +2978,26 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
             update(JSON.stringify({ pageId: newId, title: payload.title || t('title.untitled') }))
             onOpen(newId)
           }
+        } else if (mounted.current) {
+          setBlockError(res.key)
         }
       }
       return (
-        <button
-          type="button"
-          className={css.nbSubpage}
-          onClick={() => {
-            if (payload.pageId !== '') onOpen(payload.pageId)
-            else void createChild()
-          }}
-        >
-          {child ? docIcon(child, 16) : <FilePlus2 size={16} />}
-          <span className={`${css.name} ${css.grow}`}>{child?.title ?? payload.title}</span>
-          <ArrowRight size={14} className={css.dim} />
-        </button>
+        <div>
+          <button
+            type="button"
+            className={css.nbSubpage}
+            onClick={() => {
+              if (payload.pageId !== '') onOpen(payload.pageId)
+              else void createChild()
+            }}
+          >
+            {child ? docIcon(child, 16) : <FilePlus2 size={16} />}
+            <span className={`${css.name} ${css.grow}`}>{child?.title ?? payload.title}</span>
+            <ArrowRight size={14} className={css.dim} />
+          </button>
+          {blockError !== null && <p className={css.nbError} role="alert">{t(blockError)}</p>}
+        </div>
       )
     }
 
@@ -2983,11 +3011,11 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
         const mode = payload.displayMode === 'mention' ? 'mention' : 'card'
         return (
           <div className={css.nbHoverHost} data-link-mode={mode}>
-            <div className={css.nbHoverToolbar} data-hover-toolbar="">
-              <button type="button" className={css.nbModeBtn} data-on={mode === 'card' || undefined} onClick={() => { update(JSON.stringify({ ...payload, displayMode: 'card' })) }}>{t('block.file.mode.card')}</button>
-              <button type="button" className={css.nbModeBtn} data-on={mode === 'mention' || undefined} onClick={() => { update(JSON.stringify({ ...payload, displayMode: 'mention' })) }}>{t('block.link.mode.mention')}</button>
+            {!readOnly && <div className={css.nbHoverToolbar} data-hover-toolbar="">
+              <Button variant="ghost" size="xs" className={css.nbModeBtn} data-on={mode === 'card' || undefined} onClick={() => { update(JSON.stringify({ ...payload, displayMode: 'card' })) }}>{t('block.file.mode.card')}</Button>
+              <Button variant="ghost" size="xs" className={css.nbModeBtn} data-on={mode === 'mention' || undefined} onClick={() => { update(JSON.stringify({ ...payload, displayMode: 'mention' })) }}>{t('block.link.mode.mention')}</Button>
               <IconButton icon={X} size="xs" label={t('block.clear')} onClick={() => { update(JSON.stringify({ pageId: '', title: '' })) }} />
-            </div>
+            </div>}
             {mode === 'mention' ? (
               <div className={css.nbMentionMode}>
                 <button type="button" className={css.nbMentionPill} onClick={() => { onOpen(target.id) }}>
@@ -3000,13 +3028,14 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
                 <button type="button" className={css.nbSubpage} onClick={() => { onOpen(target.id) }}>
                   {docIcon(target, 16)}
                   <span className={`${css.name} ${css.grow}`}>{target.title}</span>
-                  <ExternalLink size={13} className={css.dim} />
+                  <ExternalLink size={14} className={css.dim} />
                 </button>
               </div>
             )}
           </div>
         )
       }
+      if (readOnly) return null
       const q = search.trim().toLowerCase()
       const matches = liveDocs.filter(d => d.id !== doc.id && (q === '' || d.title.toLowerCase().includes(q))).slice(0, 8)
       return (
@@ -3041,13 +3070,13 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
       )
     }
 
-    case 'image': return <ImageBlockCard block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
-    case 'video': return <VideoBlockCard block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
-    case 'audio': return <AudioBlockCard block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
-    case 'file': return <FileBlockCard block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
-    case 'bookmark': return <BookmarkBlockCard block={block} commands={commands} t={t} onUpdate={update} />
-    case 'embed': return <EmbedBlockCard block={block} commands={commands} t={t} onUpdate={update} />
-    case 'mermaid': return <MermaidBlockCard block={block} lang={lang} t={t} onUpdate={update} />
+    case 'image': return <ImageBlockCard readOnly={readOnly} block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
+    case 'video': return <VideoBlockCard readOnly={readOnly} block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
+    case 'audio': return <AudioBlockCard readOnly={readOnly} block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
+    case 'file': return <FileBlockCard readOnly={readOnly} block={block} doc={doc} commands={commands} t={t} onUpdate={update} />
+    case 'bookmark': return <BookmarkBlockCard readOnly={readOnly} block={block} commands={commands} t={t} onUpdate={update} />
+    case 'embed': return <EmbedBlockCard readOnly={readOnly} block={block} commands={commands} t={t} onUpdate={update} />
+    case 'mermaid': return <MermaidBlockCard readOnly={readOnly} block={block} lang={lang} t={t} onUpdate={update} />
 
     case 'inline_db': {
       const payload = parseBlockPayload<{ dbId: string; viewKind: DbViewKind; viewConfig?: DbViewConfig }>(
@@ -3056,6 +3085,7 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
       )
       const targetDb = dbDocs.find(d => d.id === payload.dbId)
       if (!targetDb) {
+        if (readOnly) return null
         return (
           <div className={css.nbPickerCard}>
             <div className={css.row}>
@@ -3067,10 +3097,13 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
                 size="xs"
                 icon={<Plus size={14} />}
                 onClick={() => {
+                  setBlockError(null)
                   void commands.run('createDoc', { title: `${doc.title} · ${t('starter.db')}`, parent: doc.id, kind: 'db' }).then((res) => {
                     if (res.ok) {
                       const id = (res.value as { readonly id?: string } | null)?.id
                       if (id) update(JSON.stringify({ dbId: id, viewKind: 'table' }))
+                    } else if (mounted.current) {
+                      setBlockError(res.key)
                     }
                   })
                 }}
@@ -3078,6 +3111,7 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
                 {t('block.db.createInline')}
               </Button>
             </div>
+            {blockError !== null && <p className={css.nbError} role="alert">{t(blockError)}</p>}
           </div>
         )
       }
@@ -3094,8 +3128,7 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
           embedded
           initialViewKind={payload.viewKind}
           {...(payload.viewConfig === undefined ? {} : { viewConfig: payload.viewConfig })}
-          onViewKindChange={(nextKind) => { update(JSON.stringify({ ...payload, viewKind: nextKind })) }}
-          onViewConfigChange={(nextConfig) => { update(JSON.stringify({ ...payload, viewConfig: nextConfig })) }}
+          {...readOnly ? {} : viewWriters(payload)}
         />
       )
     }
@@ -3113,14 +3146,7 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
               <Link2 size={12} />
               <span>{t('block.db.linkedLabel')}</span>
               <span className={css.grow} />
-              <button
-                type="button"
-                className={css.nbTabDel}
-                aria-label={t('block.clear')}
-                onClick={() => { update(JSON.stringify({ dbId: '', viewKind: payload.viewKind })) }}
-              >
-                <X size={12} />
-              </button>
+              {!readOnly && <IconButton size="xs" icon={X} label={t('block.clear')} onClick={() => { update(JSON.stringify({ dbId: '', viewKind: payload.viewKind })) }} />}
             </div>
             <DatabaseSurface
               t={t}
@@ -3134,12 +3160,12 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
               embedded
               initialViewKind={payload.viewKind}
               {...(payload.viewConfig === undefined ? {} : { viewConfig: payload.viewConfig })}
-              onViewKindChange={(nextKind) => { update(JSON.stringify({ ...payload, viewKind: nextKind })) }}
-              onViewConfigChange={(nextConfig) => { update(JSON.stringify({ ...payload, viewConfig: nextConfig })) }}
+              {...readOnly ? {} : viewWriters(payload)}
             />
           </div>
         )
       }
+      if (readOnly) return null
       const q = search.trim().toLowerCase()
       const matches = dbDocs.filter(d => q === '' || d.title.toLowerCase().includes(q))
       return (
@@ -3210,11 +3236,11 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
       )
     }
 
-    case 'math': return <MathBlockCard block={block} t={t} onUpdate={update} />
+    case 'math': return <MathBlockCard readOnly={readOnly} block={block} t={t} onUpdate={update} />
 
     case 'button':
       return (
-        <ActionButtonCard
+        <ActionButtonCard readOnly={readOnly}
           block={block}
           docs={docs}
           commands={commands}
@@ -3234,15 +3260,14 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
           {chain.map((item, idx) => (
             <span key={item.id} className={css.row}>
               {idx > 0 && <ChevronRight size={12} className={css.dim} />}
-              <button
-                type="button"
+              <Button variant="ghost" size="xs"
                 className={css.nbCrumbBtn}
                 disabled={item.id === doc.id}
                 onClick={() => { onOpen(item.id) }}
               >
-                {docIcon(item, 13)}
+                {docIcon(item, 14)}
                 <span>{item.title}</span>
-              </button>
+              </Button>
             </span>
           ))}
         </nav>
@@ -3251,31 +3276,19 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
 
     case 'tabs':
       return (
-        <TabsBlockCard
+        <TabsBlockCard {...context}
           block={block}
-          people={people}
-          docs={docs}
-          t={t}
-          onOpen={onOpen}
-          {...(onOpenFile === undefined ? {} : { onOpenFile })}
-          {...(onOpenTask === undefined ? {} : { onOpenTask })}
           onUpdate={update}
         />
       )
 
     case 'synced':
       return (
-        <SyncedBlockCard
+        <SyncedBlockCard {...context}
           block={block}
           doc={doc}
-          docs={docs}
-          people={people}
           syncedBlocks={syncedBlocks}
           commands={commands}
-          t={t}
-          onOpen={onOpen}
-          {...(onOpenFile === undefined ? {} : { onOpenFile })}
-          {...(onOpenTask === undefined ? {} : { onOpenTask })}
           onUpdate={update}
         />
       )
@@ -3285,15 +3298,9 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
     case 'toggle_h3': {
       const level = Number(block.type.slice(-1)) as 1 | 2 | 3
       return (
-        <ToggleHeadingCard
+        <ToggleHeadingCard {...context}
           block={block}
           level={level}
-          people={people}
-          docs={docs}
-          t={t}
-          onOpen={onOpen}
-          {...(onOpenFile === undefined ? {} : { onOpenFile })}
-          {...(onOpenTask === undefined ? {} : { onOpenTask })}
           onUpdate={update}
           {...(onConvertBlock === undefined ? {} : { onConvert: (next) => { onConvertBlock(block.id, next) } })}
         />
@@ -3302,21 +3309,15 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
 
     case 'columns':
       return (
-        <ColumnsBlockCard
+        <ColumnsBlockCard {...context}
           block={block}
-          people={people}
-          docs={docs}
-          t={t}
-          onOpen={onOpen}
-          {...(onOpenFile === undefined ? {} : { onOpenFile })}
-          {...(onOpenTask === undefined ? {} : { onOpenTask })}
           onUpdate={update}
         />
       )
 
     case 'ai_block':
       return (
-        <AiAssistCard
+        <AiAssistCard readOnly={readOnly}
           block={block}
           doc={doc}
           blocks={blocks}

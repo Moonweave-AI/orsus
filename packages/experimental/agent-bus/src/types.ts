@@ -157,6 +157,13 @@ export type BusEnvelopeTrust = 'internal' | 'untrusted'
  */
 export type BusTrustSource = (session: SessionId) => BusEnvelopeTrust | undefined
 
+/**
+ * Names a higher hop limit a person chose for one thread.
+ * @param thread - the thread being sent on.
+ * @returns the limit, or undefined when this source holds no choice for the thread.
+ */
+export type BusHopLimitSource = (thread: BusThread) => number | undefined
+
 /** One stored envelope, including delivery. */
 export interface BusEnvelope {
   readonly id: EnvelopeId
@@ -364,6 +371,12 @@ export interface AgentBusService {
   unfreeze(threadId: ThreadId, actor: MemberRef): Promise<BusThread>
 
   /**
+   * Read the deployment's hop limit, past which a send is escalated instead of delivered.
+   * @returns the configured maximum hop.
+   */
+  hopLimit(): number
+
+  /**
    * Read one thread.
    * @param threadId - thread to read.
    * @returns the thread, or `undefined` when none has that id.
@@ -425,6 +438,14 @@ export interface AgentBusService {
    * @returns a disposer that removes the source.
    */
   registerTrustSource(source: (session: SessionId) => 'internal' | 'untrusted' | undefined): () => void
+
+  /**
+   * Register a source of per-thread hop limits. A thread's limit is the highest of the configured `maxHop` and every
+   * source's answer, so a source can only extend the threads it answers for.
+   * @param source - maps a thread to its chosen limit (see {@link BusHopLimitSource}).
+   * @returns a disposer that removes the source.
+   */
+  registerHopLimit(source: BusHopLimitSource): () => void
 
   /**
    * Record one committed session event. The plugin registers this on `session/event`.

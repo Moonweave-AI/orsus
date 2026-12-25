@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Globe, Laptop, Monitor, Plus, RefreshCw } from 'lucide-react'
-import { Button, Dialog, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Dialog, Input, Select } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ComputerDockSize,
   DeskItem,
@@ -17,7 +17,9 @@ import type {
   DeskSizePreset,
   DeskThumbnailFrame,
 } from '../types.ts'
+import { newComputerSource } from '../computer-charter.ts'
 import { DeskLifecycleMenu } from './DeskLifecycleMenu.tsx'
+import { deskSizeOptions, deskSourceOptions } from './DeskOptions.tsx'
 import type { EnvironmentViewKey } from './locales.ts'
 import type { EnvironmentTranslate } from './SshProfileModal.tsx'
 import css from './environment-view.module.css'
@@ -107,12 +109,10 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
 
   const [giveOpen, setGiveOpen] = useState(false)
   const [selectedResidentId, setSelectedResidentId] = useState('')
-  const [sizePreset, setSizePreset] = useState<DeskSizePreset>(snapshot.containerRuntime.defaultSizePreset)
-  const [source, setSource] = useState<DeskProviderSource>(
-    snapshot.containerRuntime.canProvisionLocalContainer ? 'local-docker' : 'remote-ssh',
-  )
+  const [sizePreset, setSizePreset] = useState<DeskSizePreset>(snapshot.newComputer.sizePreset)
+  const [source, setSource] = useState<DeskProviderSource>(() => newComputerSource(snapshot))
   const [sshProfileId, setSshProfileId] = useState('')
-  const [registryMirror, setRegistryMirror] = useState('')
+  const [registryMirror, setRegistryMirror] = useState(snapshot.newComputer.registryMirror)
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const pollRef = useRef(onPollThumbnails)
   pollRef.current = onPollThumbnails
@@ -209,6 +209,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
     && snapshot.agentsWithoutComputer.length > 0
     && selectedResidentId !== ''
     && !localDockerBlocked
+    && (source !== 'remote-ssh' || sshProfileId.trim() !== '')
 
   const handleGiveSubmit = async (): Promise<void> => {
     if (!canSubmitGive) return
@@ -218,7 +219,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
       sizePreset,
       source,
       ...(source === 'remote-ssh' && sshProfileId.trim() !== '' ? { sshProfileId: sshProfileId.trim() } : {}),
-      ...(registryMirror.trim() !== '' ? { registryMirror: registryMirror.trim() } : {}),
+      ...(registryMirror.trim() !== snapshot.newComputer.registryMirror ? { registryMirror: registryMirror.trim() } : {}),
     })
     if (ok) setGiveOpen(false)
   }
@@ -350,50 +351,51 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
             {snapshot.agentsWithoutComputer.length === 0 ? (
               <p className={css.giveEmpty}>{t('lifecycle.noAgentsAvailable')}</p>
             ) : (
-              <label className={css.giveField}>
+              <div className={css.giveField}>
                 <span className={css.giveFieldLabel}>{t('lifecycle.selectAgent')}</span>
-                <select
-                  className={css.giveSelect}
-                  value={selectedResidentId}
-                  data-give-agent-select=""
-                  onChange={(event) => { setSelectedResidentId(event.target.value) }}
-                >
-                  {snapshot.agentsWithoutComputer.map(agent => (
-                    <option key={agent.residentId} value={agent.residentId}>
-                      {agent.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <span className={css.giveSelect} data-give-agent-select="">
+                  <Select
+                    ariaLabel={t('lifecycle.selectAgent')}
+                    placeholder={t('lifecycle.selectAgent')}
+                    value={selectedResidentId}
+                    options={snapshot.agentsWithoutComputer.map(agent => ({ id: agent.residentId, label: agent.name }))}
+                    onChange={(value) => {
+                      setSelectedResidentId(value)
+                    }}
+                  />
+                </span>
+              </div>
             )}
 
-            <label className={css.giveField}>
+            <div className={css.giveField}>
               <span className={css.giveFieldLabel}>{t('lifecycle.sizeLabel')}</span>
-              <select
-                className={css.giveSelect}
-                value={sizePreset}
-                data-give-size-select=""
-                onChange={(event) => { setSizePreset(event.target.value as DeskSizePreset) }}
-              >
-                <option value="small">{t('lifecycle.size.small')}</option>
-                <option value="medium">{t('lifecycle.size.medium')}</option>
-                <option value="large">{t('lifecycle.size.large')}</option>
-              </select>
-            </label>
+              <span className={css.giveSelect} data-give-size-select="">
+                <Select
+                  ariaLabel={t('lifecycle.sizeLabel')}
+                  placeholder={t('lifecycle.sizeLabel')}
+                  value={sizePreset}
+                  options={deskSizeOptions(t)}
+                  onChange={(value) => {
+                    setSizePreset(value as DeskSizePreset)
+                  }}
+                />
+              </span>
+            </div>
 
-            <label className={css.giveField}>
+            <div className={css.giveField}>
               <span className={css.giveFieldLabel}>{t('lifecycle.sourceLabel')}</span>
-              <select
-                className={css.giveSelect}
-                value={source}
-                data-give-source-select=""
-                onChange={(event) => { setSource(event.target.value as DeskProviderSource) }}
-              >
-                <option value="local-docker">{t('lifecycle.source.localDocker')}</option>
-                <option value="remote-ssh">{t('lifecycle.source.remoteSsh')}</option>
-                <option value="cloud">{t('lifecycle.source.cloud')}</option>
-              </select>
-            </label>
+              <span className={css.giveSelect} data-give-source-select="">
+                <Select
+                  ariaLabel={t('lifecycle.sourceLabel')}
+                  placeholder={t('lifecycle.sourceLabel')}
+                  value={source}
+                  options={deskSourceOptions(t)}
+                  onChange={(value) => {
+                    setSource(value as DeskProviderSource)
+                  }}
+                />
+              </span>
+            </div>
 
             {source === 'local-docker' && !runtime.canProvisionLocalContainer && (
               <div className={css.runtimeOnboarding} role="status" data-runtime-onboarding="">

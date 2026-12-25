@@ -45,8 +45,7 @@
     "@moonweaveai/orsus-experimental-evolve": "workspace:*",
     "@moonweaveai/orsus-experimental-render": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
-    "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3"
+    "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -78,9 +77,6 @@
       "optional": true
     },
     "@moonweaveai/orsus-experimental-resident": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-skill": {
       "optional": true
     }
   },

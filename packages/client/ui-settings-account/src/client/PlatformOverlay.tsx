@@ -1,7 +1,7 @@
 /** Desktop Platform viewport; the native child owns remote content and credentials. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, IconChevronLeftOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, ErrorState, IconChevronLeftOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PlatformPage } from './platform-pages.ts'
 import css from './PlatformOverlay.module.css'
 import { acquireOverlayInert } from './overlay-inert.ts'
@@ -17,11 +17,12 @@ export interface PlatformBridge {
 }
 
 /** @param props - native commands, localized copy, and return action. @returns full-window Platform container. */
-export function PlatformOverlay({ bridge, page, backLabel, loadingLabel, failureLabel, retryLabel, onClose }: {
+export function PlatformOverlay({ bridge, page, backLabel, loadingLabel, failureTitle, failureLabel, retryLabel, onClose }: {
   bridge: PlatformBridge
   page: PlatformPage
   backLabel: string
   loadingLabel: string
+  failureTitle: string
   failureLabel: string
   retryLabel: string
   onClose: () => void
@@ -70,17 +71,23 @@ export function PlatformOverlay({ bridge, page, backLabel, loadingLabel, failure
     <header className={css.header} data-window-drag>
       <div className={css.controls}>
         <span className={css.trafficLights} aria-hidden="true" />
-        <button ref={back} className={css.back} onClick={onClose}>
-          <IconChevronLeftOutlineRegular size={16} />{backLabel}
-        </button>
+        <Button ref={back} size="sm" className={css.back} icon={<IconChevronLeftOutlineRegular size={16} />} onClick={onClose}>
+          {backLabel}
+        </Button>
       </div>
     </header>
     <div ref={viewport} className={css.viewport}>
-      {status !== 'loaded' && <div className={css.status} role="status" aria-label={status === 'loading' ? loadingLabel : undefined}>
-        {status === 'failed' ? <>
-          <span className={css.failure}>{failureLabel}</span>
-          <Button variant="outline" className={css.retry} onClick={() => { setAttempt(value => value + 1) }}>{retryLabel}</Button>
-        </> : <span className={css.spinner} aria-hidden="true" />}
+      {status === 'loading' && <div className={css.status} role="status" aria-label={loadingLabel}>
+        <span className={css.spinner} aria-hidden="true" />
+      </div>}
+      {status === 'failed' && <div className={css.status}>
+        <ErrorState
+          illustration="offline"
+          title={failureTitle}
+          desc={failureLabel}
+          retryLabel={retryLabel}
+          onRetry={() => { setAttempt(value => value + 1) }}
+        />
       </div>}
     </div>
   </div>, document.body)

@@ -7,16 +7,17 @@ import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { TestRemote, stubConfigForm } from '@moonweaveai/orsus-client-test-runtime'
 import { apply, inject, ThemeRuntime, type ThemeSettings } from '@moonweaveai/orsus-client-ui-theme/client'
 import { AppearanceRow } from '../src/client/AppearanceRow.tsx'
-import { AppearanceSection, type AppearanceEffects } from '../src/client/AppearanceSection.tsx'
+import { AppearanceSection, type AppearanceEffects, type HostAppearance } from '../src/client/AppearanceSection.tsx'
 import type { createAppearanceRowStore } from '../src/client/settings-store.ts'
 import type { MemberAppearanceService } from '../src/client/member-service.ts'
-import { DEFAULT_APPEARANCE } from '../src/member-appearance.ts'
-import { DEFAULT_THEME_SPEC } from '../src/theme-spec.ts'
+import { DEFAULT_APPEARANCE, MEMBER_APPEARANCE_CACHE_KEY } from '../src/member-appearance.ts'
+import { contrastRatio, DEFAULT_THEME_SPEC, type HexColor } from '../src/theme-spec.ts'
 
 afterEach(() => {
   for (const name of [...document.body.getAttributeNames()]) document.body.removeAttribute(name)
   document.body.removeAttribute('data-ds-boot-accent')
   delete document.documentElement.dataset.dsThemeSource
+  localStorage.clear()
   vi.restoreAllMocks()
 })
 
@@ -58,12 +59,17 @@ async function mount(options: MountOptions = {}) {
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
   const section = () => slots.entries('settings.section').find(entry => entry.component === AppearanceSection)!
-  const face = () => (section().inject as never as () => { service: MemberAppearanceService; effects: AppearanceEffects })()
+  const face = () => (section().inject as never as () => {
+    service: MemberAppearanceService
+    effects: AppearanceEffects
+    host: HostAppearance
+  })()
   return { ctx, slots, remote, memberPreferences, fiber, host, theme: ctx.get('theme') as ThemeRuntime, section, face }
 }
 
 describe('member Appearance install', () => {
   it('applies the loaded preferences to the theme service and retires the Host rows once', async () => {
+    const apply = vi.spyOn(ThemeRuntime.prototype, 'applyMember')
     const m = await mount({ get: async () => good(wireView(1, { themes: [
       { id: 'custom:ok', name: 'Fine', spec: DEFAULT_THEME_SPEC }, { id: 'custom:old', name: 'Old', spec: { v: 9 } },
     ] })) })
@@ -77,6 +83,26 @@ describe('member Appearance install', () => {
     m.memberPreferences.update.mockResolvedValueOnce(good(wireView(2, { appearance: { ...DEFAULT_APPEARANCE, mode: 'dark', density: 'compact' } })))
     await m.face().service.update({ density: 'compact' })
     expect(m.theme.getTheme().appearance?.density).toBe('compact')
+    apply.mock.lastCall?.[2]?.(16)
+    await vi.waitFor(() => {
+      expect(m.memberPreferences.update).toHaveBeenLastCalledWith({ appearance: { typography: { baseSize: 16 } } }, 2)
+    })
+  })
+
+  it('reads again when the Host-wide appearance changes, only for a member who has stored nothing', async () => {
+    const host = stubConfigForm<ThemeSettings>()
+    const m = await mount({ host, get: async () => good(wireView(0)) })
+    await vi.waitFor(() => { expect(m.theme.getTheme().preference).toBe('dark') })
+    m.memberPreferences.get.mockResolvedValue(good(wireView(0, { appearance: { ...DEFAULT_APPEARANCE, mode: 'light' } })))
+    host.publish({ status: 'ready', value: { ...SECTION, preference: 'light' } })
+    await vi.waitFor(() => { expect(m.theme.getTheme().preference).toBe('light') })
+    m.memberPreferences.get.mockResolvedValue(good(wireView(1)))
+    m.remote.emit('member-preferences/changed', [{ revision: 1 }])
+    await vi.waitFor(() => { expect(m.theme.getTheme().preference).toBe('dark') })
+    const reads = m.memberPreferences.get.mock.calls.length
+    host.publish({ status: 'ready', value: { ...SECTION, preference: 'system' } })
+    expect(m.memberPreferences.get).toHaveBeenCalledTimes(reads)
+    expect(m.theme.getTheme().preference).toBe('dark')
   })
 
   it('reloads on a change from another window and returns to Host settings on dispose', async () => {
@@ -86,6 +112,35 @@ describe('member Appearance install', () => {
     await vi.waitFor(() => { expect(m.memberPreferences.get).toHaveBeenCalledTimes(2) })
     await m.fiber.dispose()
     expect(m.theme.getTheme().preference).toBe('system')
+  })
+
+  it('starts with the appearance of the last visit, then follows the Host answer and keeps it for the next start', async () => {
+    localStorage.setItem(MEMBER_APPEARANCE_CACHE_KEY, JSON.stringify({
+      appearance: { ...DEFAULT_APPEARANCE, mode: 'dark', density: 'compact' },
+      themes: [{ id: 'custom:ok', name: 'Fine', spec: DEFAULT_THEME_SPEC }],
+    }))
+    const answer = Promise.withResolvers<Answer>()
+    const m = await mount({ get: () => answer.promise })
+    expect(m.theme.getTheme()).toMatchObject({ preference: 'dark', appearance: { density: 'compact' } })
+    expect(m.theme.getTheme().themes.map(entry => entry.id)).toContain('custom:ok')
+    answer.resolve(good(wireView(1, { appearance: { ...DEFAULT_APPEARANCE, mode: 'light' } })))
+    await vi.waitFor(() => { expect(m.theme.getTheme().preference).toBe('light') })
+    expect(JSON.parse(localStorage.getItem(MEMBER_APPEARANCE_CACHE_KEY)!)).toMatchObject({ appearance: { mode: 'light' }, themes: [] })
+  })
+
+  it('returns to the Host settings and forgets the last visit when the Host serves no preferences', async () => {
+    localStorage.setItem(MEMBER_APPEARANCE_CACHE_KEY, JSON.stringify({ appearance: { ...DEFAULT_APPEARANCE, mode: 'dark' } }))
+    const m = await mount({ get: async () => ({ ok: false, error: { code: 'gateway/internal', message: 'down' } }) })
+    await vi.waitFor(() => { expect(m.theme.getTheme().preference).toBe('system') })
+    expect(localStorage.getItem(MEMBER_APPEARANCE_CACHE_KEY)).toBeNull()
+  })
+
+  it('starts with the Host settings when browser storage is damaged or blocked', async () => {
+    localStorage.setItem(MEMBER_APPEARANCE_CACHE_KEY, '{')
+    expect((await mount({ get: () => new Promise(() => {}) })).theme.getTheme().preference).toBe('system')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    const m = await mount()
+    await vi.waitFor(() => { expect(m.theme.getTheme().preference).toBe('dark') })
   })
 
   it('keeps the Host rows while the preferences are unavailable', async () => {
@@ -191,7 +246,7 @@ describe('ThemeRuntime member edges', () => {
     host.set.mockRejectedValue(new Error('offline'))
     const theme = new ThemeRuntime(new Context(), host.scope)
     theme.setDensity('compact')
-    theme.setAccent('teal')
+    void theme.setAccent('teal')
     await vi.waitFor(() => { expect(host.set).toHaveBeenCalledTimes(2) })
     expect(theme.getTheme().appearance).toBeDefined()
   })
@@ -201,6 +256,29 @@ describe('ThemeRuntime member edges', () => {
     const theme = new ThemeRuntime(new Context(), stubConfigForm<ThemeSettings>().scope)
     theme.applyMember({ ...DEFAULT_APPEARANCE, mode: 'system', darkThemeId: 'onyx' }, [])
     expect(theme.getTheme().active.id).toBe('onyx')
+    vi.unstubAllGlobals()
+  })
+
+  it('follows the system for a member on system mode although the Host preference is fixed', () => {
+    let dark = false
+    let flip = (): void => {}
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() { return query.includes('color-scheme') && dark },
+      addEventListener: (_name: string, listener: () => void) => { if (query.includes('color-scheme')) flip = listener },
+      removeEventListener: () => {},
+    }))
+    const host = stubConfigForm<ThemeSettings>()
+    host.publish({ status: 'ready', value: { ...SECTION, preference: 'light' }, writable: true, revision: 1 })
+    const theme = new ThemeRuntime(new Context(), host.scope)
+    dark = true
+    flip()
+    expect(theme.getTheme().active.id).toBe('light')
+    dark = false
+    theme.applyMember({ ...DEFAULT_APPEARANCE, mode: 'system' }, [])
+    expect(theme.getTheme().active.colorScheme).toBe('light')
+    dark = true
+    flip()
+    expect(theme.getTheme().active.colorScheme).toBe('dark')
     vi.unstubAllGlobals()
   })
 
@@ -218,5 +296,79 @@ describe('ThemeRuntime member edges', () => {
     theme.applyMember({ ...DEFAULT_APPEARANCE, motion: 'system' }, [])
     expect(document.body.getAttribute('data-reduce-motion')).toBe('true')
     vi.unstubAllGlobals()
+  })
+})
+
+describe('member Appearance with Host-stored fields', () => {
+  const ready = async (writable = true) => {
+    const host = stubConfigForm<ThemeSettings>()
+    const m = await mount({ host })
+    await vi.waitFor(() => { expect(m.theme.getTheme().preference).toBe('dark') })
+    host.publish({ status: 'ready', value: SECTION, writable, revision: 1 })
+    return { ...m, fields: m.face().host }
+  }
+
+  it('adopts accent and fonts from the Host beside the member preferences', async () => {
+    const m = await ready()
+    const seen = vi.fn()
+    const stop = m.fields.subscribe(seen)
+    expect(m.fields.access()).toBe('writable')
+    m.host.publish({ value: { ...SECTION, accent: 'teal', textFontFamily: 'Iosevka', terminalFontFamily: 'Menlo', codeFontSize: 15 } })
+    expect(seen).toHaveBeenCalled()
+    expect(m.fields.getSnapshot()).toMatchObject({
+      appearance: { accent: 'teal', writable: true }, fontSizes: { code: 15 }, fontFamilies: { text: '"Iosevka"', terminal: '"Menlo"' },
+    })
+    expect(m.fields.textFontList()).toBe('"Iosevka"')
+    stop()
+  })
+
+  it('refits the accent to a generated theme and leaves it to the stylesheet on the built-in themes', async () => {
+    const m = await ready()
+    m.theme.applyMember({ ...DEFAULT_APPEARANCE, mode: 'light', lightThemeId: 'paper' }, [])
+    const own = m.theme.getTheme().active.tokens['--dsw-accent']
+    await m.fields.setAccent('rose')
+    m.host.publish({ value: { ...SECTION, accent: 'rose' } })
+    const tokens = m.theme.getTheme().active.tokens
+    expect(tokens['--dsw-accent']).not.toBe(own)
+    expect(contrastRatio(tokens['--dsw-accent-text'] as HexColor, tokens['--dsw-bg-canvas'] as HexColor)).toBeGreaterThanOrEqual(4.5)
+    m.theme.applyMember({ ...DEFAULT_APPEARANCE, mode: 'light' }, [])
+    expect(m.theme.getTheme().active.tokens['--dsw-accent']).toBeUndefined()
+  })
+
+  it('lets a text font list precede the interface font and falls back to it when emptied', async () => {
+    const m = await ready()
+    m.theme.applyMember({ ...DEFAULT_APPEARANCE, typography: { ...DEFAULT_APPEARANCE.typography, uiFont: 'serif' } }, [])
+    const serif = m.theme.getTheme().fontFamilies.text
+    expect(serif).toContain('serif')
+    await m.fields.setFontFamily('text', 'Iosevka')
+    expect(m.host.set).toHaveBeenLastCalledWith('textFontFamily', '"Iosevka"')
+    expect(m.fields.textFontList()).toBe('')
+    m.host.publish({ value: { ...SECTION, textFontFamily: 'Iosevka' } })
+    expect(m.theme.getTheme().fontFamilies.text).toBe('"Iosevka"')
+    m.host.publish({ value: SECTION })
+    expect(m.theme.getTheme().fontFamilies.text).toBe(serif)
+  })
+
+  it('restores every Host field in one write', async () => {
+    const m = await ready()
+    await expect(m.fields.reset()).resolves.toBe(true)
+    expect(m.host.mutate).toHaveBeenLastCalledWith([
+      { op: 'set', path: ['accent'], value: 'indigo' },
+      { op: 'set', path: ['codeFontSize'], value: 11 },
+      { op: 'set', path: ['terminalFontSize'], value: 13 },
+      { op: 'set', path: ['textFontFamily'], value: '' },
+      { op: 'set', path: ['terminalFontFamily'], value: '' },
+    ])
+  })
+
+  it('refuses accent and reset on a read-only Host and reports a failed write', async () => {
+    const m = await ready(false)
+    expect(m.fields.access()).toBe('readonly')
+    await expect(m.fields.setAccent('teal')).resolves.toBe(false)
+    await expect(m.fields.reset()).resolves.toBe(false)
+    expect(m.host.set).not.toHaveBeenCalled()
+    expect(m.host.mutate).not.toHaveBeenCalled()
+    m.host.set.mockRejectedValueOnce(new Error('down'))
+    await expect(m.fields.setFontSize('code', 16)).resolves.toBe(false)
   })
 })

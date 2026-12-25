@@ -1,6 +1,6 @@
 // Web e2e scenario: fresh round trip. A real chromium types a prompt into the
 // real composer; the wire, Remote gateway, agent loop, and the REAL bash tool (echo
-// in the temp workspace) all run; the model adapter is dsh-llm-replay (keyless)
+// in the temp workspace) all run; the model adapter is orsus-llm-replay (keyless)
 // or the live adapter (record). Drive steps run in every mode and wait only
 // on generic completion (whenTurnSettled — never model-content selectors, so
 // record cannot hang on a live model answering differently); assertion steps
@@ -47,6 +47,9 @@ const MODE = webSnapshotMode()
 // committed fixture recorded exactly it, so drive script and fixture cannot
 // drift apart.
 const PROMPT = 'Use the bash tool to run exactly: echo WEB_E2E_OK. Then reply with the single word DONE and stop.'
+
+/** Session that only the rewritten reconnect list response contains. */
+const REFRESH_MARKER = SessionId('reconnect-refresh-marker')
 
 type SessionListResponse = { result: RemoteResult<SessionListValue> }
 
@@ -97,13 +100,13 @@ describe('web e2e: fresh round trip through the real assembly', () => {
       // Drift guard: the committed fixture must carry exactly the drive prompt.
       expect(fixtureUserPrompts(await readFile(FIXTURE, 'utf8'))).toEqual([PROMPT])
     }
-    const beforeReload = await page.evaluate(() => localStorage.getItem('dsh.sessions.current'))
+    const beforeReload = await page.evaluate(() => localStorage.getItem('orsus.sessions.current'))
     expect(beforeReload).not.toBeNull()
     await page.reload({ waitUntil: 'load' })
     await page.locator('[data-composer-input]').first().waitFor({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Standard mode', exact: true }).waitFor({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Select model, current Orsus-V4-Flash' }).waitFor({ timeout: 15_000 })
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('dsh.sessions.current'))).toBe(beforeReload)
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('orsus.sessions.current'))).toBe(beforeReload)
     if (MODE !== 'record') {
       await compareOrRefreshGolden(BLANK_EXPECTED,
         await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd), MODE)
@@ -111,7 +114,7 @@ describe('web e2e: fresh round trip through the real assembly', () => {
     const input = page.locator('[data-composer-input]').first()
     await input.waitFor({ timeout: 10_000 })
     const sessionId = await page.evaluate(() => {
-      const selected = JSON.parse(localStorage.getItem('dsh.sessions.current')!) as { sessionId: string }
+      const selected = JSON.parse(localStorage.getItem('orsus.sessions.current')!) as { sessionId: string }
       return selected.sessionId
     }) as SessionId
     const agent = scaffold.ctx.agents.get(sessionId)
@@ -144,16 +147,16 @@ describe('web e2e: fresh round trip through the real assembly', () => {
       expect(await response.json()).toMatchObject({ result: { ok: true, value: { accepted: true } } })
       accepted = true
       await compareOrRefreshGolden(ECHO_EXPECTED, echoSnapshot, MODE)
-      const row = page.getByRole('tree', { name: 'Work sessions', exact: true })
-        .locator('[role="treeitem"][aria-selected="true"]')
+      const row = page.getByRole('group', { name: 'Work sessions', exact: true })
+        .locator('[data-row-key]').filter({ has: page.locator('[role="button"][aria-current="page"]') })
       await expect.poll(() => row.getAttribute('draggable'), { timeout: 5_000 }).toBe('true')
       expect(sessionEvents.some(event => event.type === 'turn/start')).toBe(false)
 
       const disconnected = remoteSocket
       if (disconnected === undefined) throw new Error('the Web Remote socket never connected')
       const warningStart = tripwire.warnings.length
-      // Only this list response carries the 2d timestamp. Its rendered label
-      // confirms the refresh reached the row, without altering blank/running.
+      // Only this list response carries the marker Session. Its row confirms that the
+      // refresh reached the sidebar, without altering the accepted Session.
       const listUrl = new URL('/api/session/list', scaffold.baseUrl).href
       const markListResponse = async (route: Route): Promise<void> => {
         const response = await route.fetch()
@@ -162,9 +165,9 @@ describe('web e2e: fresh round trip through the real assembly', () => {
           if (body.result.ok) {
             body.result = { ...body.result, value: {
               ...body.result.value,
-              items: body.result.value.items.map(item => item.sessionId === sessionId
-                ? { ...item, updatedAt: browserNow - 2 * 86_400_000 }
-                : item),
+              items: body.result.value.items.flatMap(item => item.sessionId === sessionId
+                ? [item, { ...item, sessionId: REFRESH_MARKER, blank: false }]
+                : [item]),
             } }
           }
           await route.fulfill({ response, json: body })
@@ -182,14 +185,15 @@ describe('web e2e: fresh round trip through the real assembly', () => {
         expect(baseline.result.ok).toBe(true)
         if (!baseline.result.ok) throw new Error('the reconnect list request failed')
         const hostSummary = baseline.result.value.items.find(item => item.sessionId === sessionId)
-        expect(hostSummary).toMatchObject({ blank: true, running: false })
-        await row.getByText('2d', { exact: true }).waitFor()
+        // The accepted message ends blankness before its Turn starts.
+        expect(hostSummary).toMatchObject({ blank: false, running: false })
+        await page.locator(`[data-row-key*="${REFRESH_MARKER}"]`).waitFor()
         expect(await row.getAttribute('draggable')).toBe('true')
-        expect(await row.getByText('New Session', { exact: true }).count()).toBe(0)
+        expect(await row.getByText('New session', { exact: true }).count()).toBe(0)
         expect(sessionEvents.some(event => event.type === 'turn/start')).toBe(false)
         const checkpoint = [
           `selected sidebar rows: ${await row.count()}`,
-          `new-session labels: ${await row.getByText('New Session', { exact: true }).count()}`,
+          `new-session labels: ${await row.getByText('New session', { exact: true }).count()}`,
           `row draggable: ${await row.getAttribute('draggable')}`,
           `host history blank: ${hostSummary?.blank}`,
           `composer: ${JSON.stringify(await input.textContent())}`,
@@ -220,10 +224,8 @@ describe('web e2e: fresh round trip through the real assembly', () => {
     const system = systemPromptText(agent.session)
     if (system === undefined) throw new Error('the settled Web request has no system prompt')
     const paragraphs = system.split('\n\n')
-    expect(paragraphs.slice(0, 2)).toEqual([
-      'You are an AI agent powered by Orsus.',
-      'You are a coding agent powered by the orsus-v4-flash model.',
-    ])
+    expect(paragraphs[0]).toBe('You are an AI agent powered by Orsus.')
+    expect(paragraphs[1]).toMatch(/^You are the Orsus assistant powered by the orsus-v4-flash model\. /)
     const cwd = agent.session.header.cwd
     if (cwd === undefined) throw new Error('the Web session has no working directory')
     expect(system).not.toContain(cwd)

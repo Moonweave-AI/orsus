@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write python/README.md
 /orsus-python-sdk:
-  en: f68a56e517d84011
-  zh: cc0fce15c9e2328f
+  en: 2ff2cb71820c06fa
+  zh: 6ed6862b6d9f6b13
 /orsus-python-sdk/packages:
-  en: 9a8abe140a113cc5
-  zh: fc7e2e9a9e265150
+  en: c625f4211e82dcb8
+  zh: 7939a1f9c00ab711
 /orsus-python-sdk/behavior:
-  en: ccb264c8850ae568
-  zh: 2580e6d587193bb0
+  en: 494ee9f4a0d32e2a
+  zh: da104a023d788e05
 /orsus-python-sdk/contributor-workflows:
-  en: 292b8aab762f515a
-  zh: 93da3d5c6af97d70
+  en: ba8fbd0ec0622a99
+  zh: 442e6d6f84d58ebe

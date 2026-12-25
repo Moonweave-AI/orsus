@@ -37,7 +37,8 @@
     "@moonweaveai/orsus-sandbox": "workspace:*",
     "@moonweaveai/orsus-sandbox-policy": "workspace:*",
     "@moonweaveai/orsus-subprocess": "workspace:*",
-    "@moonweaveai/orsus-working-directory": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-subagent": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -53,6 +54,7 @@
     "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-subprocess-local": "workspace:*",
     "@moonweaveai/orsus-system-prompt": "workspace:*",
-    "@moonweaveai/orsus-working-directory": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-subagent": "workspace:*"
   }
 }

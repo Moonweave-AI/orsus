@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-26-ban-ambiguous-origin-label.md
 /agent-note-ban-an-ambiguous-origin-label:
-  en: 98843ceb0ee72c06
-  zh: e4963bfe0e1b1314
+  en: 187f2c972956b21e
+  zh: 3870ac718dded0b0
 /agent-note-ban-an-ambiguous-origin-label/problem:
-  en: 1b3ff74fd7669a39
-  zh: f38776a677da81f8
+  en: a3a9bb3388e753e9
+  zh: c899107a8a43ba35
 /agent-note-ban-an-ambiguous-origin-label/decision:
-  en: bb8507460f159ad1
-  zh: 357b5e6065cf389c
+  en: 54a6d44cd26b52c0
+  zh: 587582f8a6478a61
 /agent-note-ban-an-ambiguous-origin-label/alternatives-considered:
   en: 50421d71ea80fef9
   zh: 512625bd4dac0734

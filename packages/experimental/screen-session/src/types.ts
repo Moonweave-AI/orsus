@@ -347,6 +347,14 @@ export interface InFlightInputInfo {
   readonly dispatchedAt: number
 }
 
+/** A person's standing choices for full-screen sessions, applied until the service is replaced. */
+export interface ScreenSessionChoices {
+  /** Whether full-screen sessions may open. */
+  readonly enabled: boolean
+  /** Speed preset of a request that names none. */
+  readonly speed: SpeedPreset
+}
+
 /** Optional behavior flags when resolving an active review approval. */
 export interface ReviewResolutionOptions {
   /**
@@ -628,6 +636,13 @@ export interface ScreenDisplayProvider {
  * timers, double-Escape stop chords, review routing, orb visibility, and display providers.
  */
 export interface ScreenSessionService {
+  /**
+   * Replace a person's standing choices for full-screen sessions; absent fields keep their value.
+   * Switching sessions off stops the open ones.
+   * @param choices - fields to replace.
+   * @returns after every session stopped by the change has settled.
+   */
+  configure(choices: Partial<ScreenSessionChoices>): Promise<void>
   /**
    * Register a {@link ScreenDisplayProvider} until the returned disposer runs.
    * @param provider - display provider to make active for `resolve()` and display actions.

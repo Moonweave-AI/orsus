@@ -2,7 +2,7 @@
  * Per-Session read denial: Host paths that confined processes and in-process
  * file readers must not read. Enforcement without OS support fails closed.
  *
- * @module dsh-sandbox/read-deny
+ * @module orsus-sandbox/read-deny
  */
 
 import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync, statfsSync } from 'node:fs'

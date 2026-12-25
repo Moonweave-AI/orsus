@@ -22,13 +22,16 @@ import { focusWithoutRing, modalSelector, observeComposition } from '@moonweavea
 import type { DockLabels } from '../contract/adapter.ts'
 import css from './dockkit.module.css'
 
-/** Gap between the opening control and the menu, and the viewport margin kept clear. */
+/** Gap between the opening control and the menu. */
 const MENU_GAP = 4
+
+/** Distance kept between the menu and each viewport edge. */
+const MENU_MARGIN = 8
 
 /** What the menu offers, where it anchors, and how it closes. */
 export interface TabMenuProps {
   readonly labels: DockLabels
-  /** The control that opened the menu; the menu hangs below its left edge. */
+  /** The control that opened the menu. */
   readonly anchor: HTMLElement
   /** Close the tab; `undefined` removes the kit's item, leaving the extras only. */
   readonly onClose: (() => void) | undefined
@@ -36,31 +39,36 @@ export interface TabMenuProps {
   readonly onDismiss: () => void
   /** Embedder items, rendered after the kit's own; absent means none. */
   readonly extras: ReactNode
+  /** The anchor is a strip control, not a tab: its own click closes the menu again, and the menu ends at its right edge. */
+  readonly anchorToggles?: boolean
 }
 
-/** Where the menu sits, or `undefined` before the first measurement. */
-function placeMenu(anchor: HTMLElement, menu: HTMLElement): CSSProperties {
+/**
+ * Coordinates of the menu: below the control, or above it when only that side has room, always inside the viewport.
+ * A tab's menu starts at the tab's left edge; the menu of a control in the strip ends at the control's right edge.
+ */
+function placeMenu(anchor: HTMLElement, menu: HTMLElement, atEnd: boolean): CSSProperties {
   const rect = anchor.getBoundingClientRect()
-  const width = menu.offsetWidth
-  // Below the control, aligned to its left edge; flipped to its right edge when
-  // that would run off the viewport, as it does for the last tab in a column
-  // against the window's right side.
-  const left = rect.left + width + MENU_GAP > window.innerWidth
-    ? Math.max(MENU_GAP, rect.right - width)
-    : rect.left
-  return { top: rect.bottom + MENU_GAP, left }
+  const { offsetWidth: width, offsetHeight: height } = menu
+  const left = atEnd ? rect.right - width : rect.left
+  const above = rect.bottom + MENU_GAP + height > window.innerHeight - MENU_MARGIN && rect.top > window.innerHeight - rect.bottom
+  const top = above ? rect.top - MENU_GAP - height : rect.bottom + MENU_GAP
+  return {
+    top: Math.max(MENU_MARGIN, Math.min(top, window.innerHeight - height - MENU_MARGIN)),
+    left: Math.max(MENU_MARGIN, Math.min(left, window.innerWidth - width - MENU_MARGIN)),
+  }
 }
 
 /** The actions menu body, anchored to the control that opened it. */
-export function TabMenu({ labels, anchor, onClose, onDismiss, extras }: TabMenuProps): ReactNode {
+export function TabMenu({ labels, anchor, onClose, onDismiss, extras, anchorToggles = false }: TabMenuProps): ReactNode {
   const self = useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = useState<CSSProperties | undefined>(undefined)
   const hasItems = onClose !== undefined || Children.toArray(extras).some(item => item !== '')
 
   useLayoutEffect(() => {
     if (self.current === null) return
-    setPosition(placeMenu(anchor, self.current))
-  }, [anchor, hasItems])
+    setPosition(placeMenu(anchor, self.current, anchorToggles))
+  }, [anchor, hasItems, anchorToggles])
 
   useEffect(() => {
     const menu = self.current
@@ -83,7 +91,7 @@ export function TabMenu({ labels, anchor, onClose, onDismiss, extras }: TabMenuP
     // A press anywhere but inside the menu dismisses it; one with no element
     // target (dispatched to the window itself) counts as outside.
     const onPointerDown = (event: PointerEvent): void => {
-      if (event.target instanceof Node && menu.contains(event.target)) return
+      if (event.target instanceof Node && (menu.contains(event.target) || (anchorToggles && anchor.contains(event.target)))) return
       onDismiss()
     }
     // Capture phase: a press on a tab chip starts a drag on its own handler,
@@ -94,7 +102,7 @@ export function TabMenu({ labels, anchor, onClose, onDismiss, extras }: TabMenuP
       document.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('pointerdown', onPointerDown, true)
     }
-  }, [anchor, onDismiss, hasItems])
+  }, [anchor, onDismiss, hasItems, anchorToggles])
 
   if (!hasItems) return null
   return createPortal(

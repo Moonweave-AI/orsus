@@ -1,26 +1,31 @@
-- banner:
-  - navigation "Session hierarchy": Use the read tool twice
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Use the read tool twice
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
-- button "Copy"
-- status: Stopped
-- button "Stopped" [disabled] [expanded]
-- button "Read files"
-- paragraph: DONE
-- status: Task stoppedThe DSH process exited before this turn finished (for example, it was killed, crashed, or timed out while shutting down), so the turn was closed when DSH restarted. Unfinished tool calls have unknown outcomes.
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation" [disabled]
-- text: Available only on the last message of a completed turn {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "16K tok · Cache hit 98%": 16K tokCache hit 98%
+  - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 2 tools {{duration}}"
+  - paragraph: DONE
+  - alert:
+    - strong: Task stopped
+    - text: The Orsus process exited before this turn finished (for example, it was killed, crashed, or timed out while shutting down), so the turn was closed when Orsus restarted. Unfinished tool calls have unknown outcomes.
+    - button "Resume"
+  - button "Copy"
+  - button "Branch into a new conversation" [disabled]
+  - text: Available only on the last message of a completed turn
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "16K tok · Cache hit 98%": 16K tokCache hit 98%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model"

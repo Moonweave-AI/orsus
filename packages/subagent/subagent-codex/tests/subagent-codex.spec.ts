@@ -366,9 +366,8 @@ describe('task admission and package contracts', () => {
       dependencies?: Record<string, string>
       files?: string[]
       orsus?: { bundle?: { patch?: string } }
-      dsh?: { bundle?: { patch?: string } }
     }
-    expect((manifest.orsus ?? manifest.dsh)?.bundle?.patch).toBe('./cordis.patch.yml')
+    expect(manifest.orsus?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(manifest.files).toContain('cordis.patch.yml')
     expect(manifest.dependencies).toHaveProperty(
       '@moonweaveai/orsus-sdk-protocol',
@@ -398,7 +397,7 @@ describe('task admission and package contracts', () => {
       '--stdio',
     ])
 
-    const pathCodexDir = mkdtempSync(join(tmpdir(), 'dsh-codex-path-pref-'))
+    const pathCodexDir = mkdtempSync(join(tmpdir(), 'orsus-codex-path-pref-'))
     const pathCodexBin = join(pathCodexDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
     writeFileSync(pathCodexBin, '#!/bin/sh\necho ok\n')
     chmodSync(pathCodexBin, 0o755)
@@ -421,7 +420,7 @@ describe('task admission and package contracts', () => {
       )
     }
 
-    const patchPath = (manifest.orsus ?? manifest.dsh)?.bundle?.patch ?? ''
+    const patchPath = manifest.orsus?.bundle?.patch ?? ''
     const parsed = yaml.load(readFileSync(resolve(root, patchPath), 'utf8'))
     expect(parsed).toEqual([{ insert: [
       { id: 'subagent-codex', name: '@moonweaveai/orsus-subagent-codex' },

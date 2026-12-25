@@ -2,24 +2,24 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/network-proxy.md
-/run-dsh-behind-a-network-proxy:
-  en: 7659888fbb3e2e0d
-  zh: 96c019583f5bf7ab
-/run-dsh-behind-a-network-proxy/export-the-variables:
-  en: 7f0a98705dec194e
-  zh: 078314f6e185ed63
-/run-dsh-behind-a-network-proxy/why-your-browser-is-proxied-but-your-terminal-is-not:
-  en: d565b202923482a1
-  zh: 7eb5a36a3d7504d7
-/run-dsh-behind-a-network-proxy/choose-what-stays-direct:
-  en: 307f5b01e6e09661
-  zh: 39eccb0287afc128
-/run-dsh-behind-a-network-proxy/limits-worth-knowing:
-  en: d0defd7e52100d1f
-  zh: 50f38176e16f55e4
-/run-dsh-behind-a-network-proxy/what-stays-direct:
-  en: 45d05ffc9b72952b
-  zh: 77679568a348adc8
-/run-dsh-behind-a-network-proxy/check-that-it-worked:
-  en: d7455972489f79a8
-  zh: 1e7295e10a211769
+/run-orsus-behind-a-network-proxy:
+  en: 7a36a0bab85462ea
+  zh: f5d6d4bb4c36ee7d
+/run-orsus-behind-a-network-proxy/export-the-variables:
+  en: d78fe489f364822c
+  zh: 17a4afaa2bc184b0
+/run-orsus-behind-a-network-proxy/why-your-browser-is-proxied-but-your-terminal-is-not:
+  en: d38279a6d5408baf
+  zh: bbffb00052b76ef5
+/run-orsus-behind-a-network-proxy/choose-what-stays-direct:
+  en: 38666c715d3128e0
+  zh: a449f36b7bc10f19
+/run-orsus-behind-a-network-proxy/limits-worth-knowing:
+  en: 9b497d88a122f922
+  zh: 90378a2d62194a9f
+/run-orsus-behind-a-network-proxy/what-stays-direct:
+  en: 0d0b595f6fa6d47d
+  zh: db091e3203926e5b
+/run-orsus-behind-a-network-proxy/check-that-it-worked:
+  en: ceee68197aa99979
+  zh: 0c48d0e89f94b02a

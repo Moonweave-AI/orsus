@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write memory-system/oracles/README.md
 /independent-mathematical-oracle-verification:
-  en: ab599d0759a75261
-  zh: 0080edc06d34a206
+  en: 5eb119bb03d47c5b
+  zh: 59a3f9648476910f
 /independent-mathematical-oracle-verification/pinned-upstream-references:
   en: cdad84af9a8c6bc9
   zh: 18cf52c4c8ac08ed

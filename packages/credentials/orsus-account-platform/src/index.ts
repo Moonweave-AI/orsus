@@ -1648,15 +1648,21 @@ export class PlatformAccount extends OrsusAccount {
     await this.emitIdentityChanged()
   }
 
+  /** Point credential reads at the signed-in account, at `signed-out`, or at no scope before any account exists. */
+  private async applyPrincipalScope() {
+    const identity = await this.getActiveIdentity()
+    const next = identity !== null
+      ? `account-${identity.userId}`
+      : (await this.users.hasUsers()) ? 'signed-out' : null
+    this.currentPrincipalScope = next
+    this.ctx.credentials.setPrincipalScope(next)
+    return identity
+  }
+
   private async syncPrincipalScope(): Promise<void> {
     if (this.closed) return
     try {
-      const identity = await this.getActiveIdentity()
-      const next = identity !== null
-        ? `account-${identity.userId}`
-        : (await this.users.hasUsers()) ? 'signed-out' : null
-      this.currentPrincipalScope = next
-      this.ctx.credentials.setPrincipalScope(next)
+      await this.applyPrincipalScope()
     } catch {
       // Directory read failure during shutdown does not interrupt state cleanup.
     }
@@ -1665,12 +1671,7 @@ export class PlatformAccount extends OrsusAccount {
   private async emitIdentityChanged(): Promise<void> {
     if (this.closed) return
     try {
-      const identity = await this.getActiveIdentity()
-      const next = identity !== null
-        ? `account-${identity.userId}`
-        : (await this.users.hasUsers()) ? 'signed-out' : null
-      this.currentPrincipalScope = next
-      this.ctx.credentials.setPrincipalScope(next)
+      const identity = await this.applyPrincipalScope()
       this.ctx.emit('orsus-account/identity-changed', identity)
     } catch {
       // Directory read failure during shutdown does not interrupt state cleanup.
@@ -1945,22 +1946,22 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Page chrome shared by the loopback sign-in form and result pages: the design lab's palette in both color schemes,
- * a centered card, 13px type, 32px controls, and accent-filled primary buttons.
+ * Page chrome shared by the loopback sign-in form and result pages: the theme token palette in both color schemes,
+ * a centered card, 13px type, 32px pill controls, and accent-filled primary buttons.
  */
 const LOCAL_PAGE_STYLE = `
-    :root { color-scheme: light dark; --bg: #fafaff; --card: #ffffff; --ink: #171b27; --ink-2: #3f465c; --ink-3: #575e74; --line: #d5dcf7; --line-soft: #e2e7ff;
-      --accent: #9157d4; --accent-hover: #8147c3; --on-accent: #fffbff; --danger: #a80710; --danger-bg: #ffedea; --ok: #005f39; --ok-bg: #c1ffd5;
-      --field: color-mix(in srgb, var(--ink) 6%, transparent); --field-hover: color-mix(in srgb, var(--ink) 9%, transparent); }
-    @media (prefers-color-scheme: dark) { :root { --bg: #131723; --card: #191d29; --ink: #eef0ff; --ink-2: #bfc6e0; --ink-3: #99a0b9; --line: #3f465c; --line-soft: #293044;
-      --accent-hover: #a167e5; --danger: #ffb4ab; --danger-bg: #690005; --ok: #77daa1; --ok-bg: #003920; } }
+    :root { color-scheme: light dark; --bg: #f6f6f8; --card: #ffffff; --raised: #f9fafc; --ink: #222227; --ink-2: #47484d; --ink-3: #5c5d62; --line: rgb(34 34 39 / 9%);
+      --accent: #5b66d6; --accent-hover: #5059c8; --on-accent: #ffffff; --danger: #a33635; --danger-bg: #fdeae8; --ok: #09693b; --ok-bg: #e0f2e5;
+      --hover: rgb(34 34 39 / 5%); --field: #f7f7f9; --field-hover: #f0f1f2; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0d; --card: #131316; --raised: #222227; --ink: #f2f2f6; --ink-2: #b9b9bd; --ink-3: #9c9da1; --line: rgb(242 242 246 / 8%);
+      --danger: #fc867e; --danger-bg: #4a2220; --ok: #68ba86; --ok-bg: #183422; --hover: rgb(242 242 246 / 6%); --field: #19191c; --field-hover: #232327; } }
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink);
       font: 13px/20px "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
-    main { width: min(100%, 380px); padding: 32px 28px 28px; border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line-soft), 0 24px 48px -16px rgb(0 0 0 / 0.18); }
-    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -0.005em; }
+    main { width: min(100%, 380px); padding: 32px 28px 28px; border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 24px 48px -16px rgb(0 0 0 / 0.18); }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 15px; line-height: 24px; font-weight: 600; }
     .mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
-    h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; }
+    h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.014em; }
     p { margin: 8px 0 0; color: var(--ink-2); font-size: 14px; line-height: 22px; }
     p.problem { padding: 8px 12px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); font-size: 13px; line-height: 20px; }
     form { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
@@ -1968,12 +1969,12 @@ const LOCAL_PAGE_STYLE = `
     input { height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400; }
     input:hover { background: var(--field-hover); }
     input:focus { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
-    button, .action { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent);
-      font: inherit; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18); }
+    button, .action { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+      font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; }
     button:hover, .action:hover { background: var(--accent-hover); }
     button:focus-visible, .action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    button.secondary, .action.secondary { background: transparent; color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
-    button.secondary:hover, .action.secondary:hover { background: var(--field); }
+    button.secondary, .action.secondary { background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+    button.secondary:hover, .action.secondary:hover { background: var(--hover); }
     @media (prefers-reduced-motion: no-preference) { input, button { transition: background 100ms, box-shadow 100ms; } }`
 
 /** Brand row shared by the loopback pages. */

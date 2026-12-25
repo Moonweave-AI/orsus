@@ -91,7 +91,7 @@ export const en = {
   welcomePreviewAgent: 'Draft release notes',
   welcomePreviewWork: 'Work alongside your agents',
   welcomeSignInChoice: 'Use your Orsus account to access credit and sync your profile.',
-  welcomeRegisterChoice: 'Create a Orsus account to get started.',
+  welcomeRegisterChoice: 'Create an Orsus account to get started.',
   welcomeKeyChoice: 'Connect a provider with a key you already have.',
   welcomeSignInTitle: 'Sign in to Orsus',
   welcomeSignInDescription: 'Welcome back. Pick up where you left off.',

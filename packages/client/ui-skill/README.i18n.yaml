@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-skill/README.md
 /:
-  en: 490d60d7bec05d21
-  zh: 72a1300893d68f31
+  en: f98a498c69c7f56f
+  zh: 5707e042600598ba
 /moonweaveai-orsus-client-ui-skill:
-  en: 2d7f611f235bf5e7
-  zh: d7c9421d701422aa
+  en: f6a1a81be2bd25c8
+  zh: b4da2b43a9f7e8b8
 /moonweaveai-orsus-client-ui-skill/summary:
-  en: fad7bff8d3371dfc
-  zh: c546189c87d6fbf2
+  en: d84ecde6a48cc932
+  zh: 1ddc45b3131db532
 /moonweaveai-orsus-client-ui-skill/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-ui-skill/use-this-package:
-  en: 2f17d0875048ef3c
-  zh: 6878ee4c75f2b2cf
+  en: f94e9f3af95d1119
+  zh: 20ab00875ae57271
 /moonweaveai-orsus-client-ui-skill/use-this-package/what-the-source-offers:
   en: 2ba1a6158c85b46e
   zh: 9ab58ceef8743849
@@ -30,11 +30,11 @@
   en: e8921ef18728794c
   zh: dabc89ee5186d8c6
 /moonweaveai-orsus-client-ui-skill/understand-the-implementation/registration:
-  en: 4b06a66c56d19ff9
-  zh: d9c8d118f73d89bb
+  en: 0c032a62e6f90dc5
+  zh: b9d8495585206e8f
 /moonweaveai-orsus-client-ui-skill/further-exploration:
-  en: 54198f095d0cc569
-  zh: 4eba4413e159967b
+  en: 905de23dcc017b8f
+  zh: f888fdd623923edb
 /moonweaveai-orsus-client-ui-skill/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -42,8 +42,8 @@
   en: ae1928252b0ea55c
   zh: 6c78cb51c6805a2d
 /moonweaveai-orsus-client-ui-skill/model-experience/user-explicit-skill-invocation/what-the-model-sees:
-  en: 02313760445799a2
-  zh: 46007ed9e9f35b44
+  en: 882f3e7bf0bdca29
+  zh: 7e14d5f263561a63
 /moonweaveai-orsus-client-ui-skill/model-experience/user-explicit-skill-invocation/token-effect:
   en: cb759321f8c62a96
   zh: 6d479501856d9cd6

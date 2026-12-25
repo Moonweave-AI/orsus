@@ -30,7 +30,7 @@ export class OrsusHarness implements AsyncDisposable {
   private initialized: Promise<void> | undefined
   private closed = false
 
-  /** @param options - dsh launch configuration plus the session route, effort, and output cap. */
+  /** @param options - orsus launch configuration plus the session route, effort, and output cap. */
   constructor(options?: OrsusHarnessOptions)
   constructor(options: OrsusHarnessOptions = {}, clientFactory?: () => HarnessClient) {
     this.createClient = clientFactory ?? (() => new HarnessClient(options))

@@ -101,6 +101,24 @@ it('runs inverse operations that producers register, and rejects a second handle
   await expect(registry.undoActivity(request(again, 'undo-9'))).rejects.toMatchObject({ code: 'activity/not-undoable' })
 })
 
+it('keeps a restated inverse input on a row whose handler then fails, and runs the next undo from it', async () => {
+  const { registry, space, owner, request, rows } = await fixture()
+  const seen: unknown[] = []
+  registry.registerUndoOperation('put.back', { check: () => {}, run: async (command, restate) => {
+    seen.push(command.input)
+    if (seen.length > 1) return
+    await restate({ rev: 3 })
+    throw new Error('refused and put back')
+  } })
+  const activityId = await registry.recordActivity({ spaceId: space.id, actorId: owner, action: 'x', pageId: null, detail: 'x',
+    inverse: { operation: 'put.back', input: { rev: 1 } } })
+  await expect(registry.undoActivity(request(activityId))).rejects.toMatchObject({ code: 'command/outcome-unknown' })
+  expect(rows().find(row => row.id === activityId)).toMatchObject({ undoable: true, result: 'applied' })
+  await registry.undoActivity(request(activityId, 'undo-2'))
+  expect(seen).toEqual([{ rev: 1 }, { rev: 3 }])
+  expect(rows().find(row => row.id === activityId)).toMatchObject({ undoable: false, result: 'undone' })
+})
+
 it('passes other handler failures through unchanged', async () => {
   const { registry, space, owner, request } = await fixture()
   registry.registerUndoOperation('always.fails', { check: () => {}, run: () => Promise.reject(new Error('inverse failed')) })

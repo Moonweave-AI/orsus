@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { Agent, AgentHandle, ModelSelection as AgentModelSelection } from '@moonweaveai/orsus-agent'
+import { assembleContextFor } from '@moonweaveai/orsus-agent'
 import { AttachmentError } from '@moonweaveai/orsus-attachment'
 import type {
   AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef,
@@ -15,6 +16,9 @@ import {
   ReasoningEffortId, assistantStreamChunks, createUserMessage, freezeMessage,
 } from '@moonweaveai/orsus-llm'
 import type { MessageSource } from '@moonweaveai/orsus-llm'
+import type { CompactionEngine } from '@moonweaveai/orsus-compaction'
+import { WritableFolderError, type WritableFolderRefusal } from '@moonweaveai/orsus-sandbox-policy'
+import type {} from '@moonweaveai/orsus-system-prompt'
 import { buildForkSeed } from '@moonweaveai/orsus-session/fork'
 import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/orsus-session'
 import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/orsus-session'
@@ -35,6 +39,7 @@ import {
   inspectApiSession,
   type ApiSessionCreated,
 } from './agent.ts'
+import { underArchivedSession } from './archived-session-gate.ts'
 import type {
   SessionAttachmentRequest,
   SessionAttachmentValue,
@@ -48,7 +53,12 @@ import type {
   SessionPromptValue,
   SessionRenameRequest,
   SessionRenameValue,
+  SessionAllowFolderRequest,
+  SessionAllowFolderValue,
+  SessionContextBudgetRequest,
+  SessionContextBudgetValue,
   SessionSelectModelRequest,
+  SessionSetCompactionThresholdRequest,
   SessionSelectModelValue,
   SessionUpdateQueueRequest,
   SessionUpdateQueueValue,
@@ -178,6 +188,7 @@ export class SessionCommandController {
     const liveCandidate = this.ctx.agents.get(request.sessionId)
     const isLiveSubagent = liveCandidate !== undefined && hasApiSessionSubagentOwner(this.ctx, liveCandidate.session, liveCandidate)
     const agent = isLiveSubagent ? liveCandidate : await this.resolveAgent(request.sessionId)
+    this.assertUnarchived(agent)
     return this.agents.serializeImageAdmission(agent, async () => {
       try {
         await this.requireModel(request)
@@ -196,6 +207,7 @@ export class SessionCommandController {
             : { reasoningEffort: resolved.reasoningEffort }),
         }
         if (!isLiveSubagent) this.assertOrdinaryUse(agent.id)
+        this.assertUnarchived(agent)
         this.agents.selectForNextRequest(agent, selected)
         if (!isLiveSubagent && !this.agents.isScopedSession(agent)) {
           void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
@@ -214,6 +226,73 @@ export class SessionCommandController {
         )
       }
     })
+  }
+
+  /**
+   * Read the compaction thresholds and server instructions of one Session's next request.
+   * @param request - Session identity.
+   * @returns the offered thresholds and the instruction estimate.
+   */
+  async contextBudget(request: SessionContextBudgetRequest): Promise<SessionContextBudgetValue> {
+    const agent = await this.resolveAgent(request.sessionId)
+    const budget = await this.compactionOf(agent)?.budget(agent, this.agents.selectionFor(agent).current)
+    const prompt = agent.ctx.get('systemPrompt')
+    const assembly = await prompt?.assemble(assembleContextFor(agent))
+    const characters = (assembly?.sections ?? [])
+      .filter(section => section.name.startsWith('mcp:'))
+      .reduce((total, section) => total + section.text.length, 0)
+    return {
+      auto: budget?.auto ?? null,
+      choices: [...budget?.choices ?? []],
+      serverInstructionTokens: Math.ceil(characters / 4),
+    }
+  }
+
+  /**
+   * Record the Session's own automatic compaction threshold.
+   * @param request - Session identity and an offered choice, or null for the backend policy.
+   */
+  async setCompactionThreshold(request: SessionSetCompactionThresholdRequest): Promise<void> {
+    const agent = await this.resolveAgent(request.sessionId)
+    this.assertUnarchived(agent)
+    this.assertOrdinaryUse(agent.id)
+    if (request.tokens !== null) {
+      const budget = await this.compactionOf(agent)?.budget(agent, this.agents.selectionFor(agent).current)
+      if (budget?.choices.includes(request.tokens) !== true) {
+        throw new RemoteError('session/compaction-threshold-invalid',
+          `session "${agent.id}" is not offered a compaction threshold of ${request.tokens} tokens`,
+          { sessionId: request.sessionId, tokens: request.tokens })
+      }
+    }
+    agent.session.append('compaction/threshold', { tokens: request.tokens }, { ignorable: true })
+  }
+
+  /**
+   * Add one folder to the Session's writable folders on a person's request.
+   * @param request - Session identity and the folder.
+   * @returns the canonical folder recorded in the Session log.
+   */
+  async allowFolder(request: SessionAllowFolderRequest): Promise<SessionAllowFolderValue> {
+    const agent = await this.resolveAgent(request.sessionId)
+    this.assertUnarchived(agent)
+    this.assertOrdinaryUse(agent.id)
+    const policy = this.ctx.get('agentPresets')?.serviceFor(agent, 'sandboxPolicy') ?? agent.ctx.get('sandboxPolicy')
+    const refused = (reason: WritableFolderRefusal): RemoteError =>
+      new RemoteError('session/writable-folder-refused',
+        `session "${agent.id}" cannot add "${request.path}" to its writable folders: ${reason}`,
+        { sessionId: request.sessionId, path: request.path, reason })
+    if (policy === undefined) throw refused('unavailable')
+    try {
+      return { path: await policy.allowWritableFolder(agent.session, request.path) }
+    } catch (error) {
+      if (error instanceof WritableFolderError) throw refused(error.refusal)
+      throw error
+    }
+  }
+
+  /** The compaction backend composed for one Agent. */
+  private compactionOf(agent: Agent): CompactionEngine | undefined {
+    return this.ctx.get('agentPresets')?.serviceFor(agent, 'compaction') ?? agent.ctx.get('compaction')
   }
 
   /**
@@ -357,6 +436,7 @@ export class SessionCommandController {
   async prompt(request: SessionPromptRequest, source: MessageSource): Promise<SessionPromptValue> {
     const agent = await this.resolveAgent(request.sessionId)
     this.assertOrdinaryUse(agent.id)
+    this.assertUnarchived(agent)
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }
     const hasImage = request.content.some(part => part.type === 'image')
     const admit = async (): Promise<SessionPromptValue> => {
@@ -386,6 +466,7 @@ export class SessionCommandController {
           )
         }
         this.assertOrdinaryUse(agent.id)
+        this.assertUnarchived(agent)
         using binding = this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, request.requestId)
         if (request.mode === 'steer') agent.steer(message)
         else agent.followup(message)
@@ -485,6 +566,7 @@ export class SessionCommandController {
       agent = found.agent
     }
     this.assertOrdinaryUse(agent.id)
+    this.assertUnarchived(agent)
     if (hasApiSessionSubagentOwner(this.ctx, agent.session, agent)) {
       const identity = this.ctx.sessionProjections
         .snapshot(agent.session, ['subagent'])
@@ -558,6 +640,13 @@ export class SessionCommandController {
   private assertOrdinaryUse(sessionId: SessionId): void {
     const denied = this.ctx.sessions.checkUse(sessionId, 'open')
     if (denied !== undefined) throw apiSessionUseError(denied)
+  }
+
+  private assertUnarchived(agent: Agent): void {
+    const registry = this.ctx.get('workspaceRegistry')
+    if (registry !== undefined && Array.isArray(registry.archivedSessionIds) && underArchivedSession(this.ctx, agent)) {
+      throw new RemoteError('session/agent-busy', `session "${agent.id}" is archived`, { reason: 'archived' })
+    }
   }
 
   private async resolveAgent(sessionId: SessionId): Promise<Agent> {

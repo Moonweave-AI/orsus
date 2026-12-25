@@ -14,6 +14,7 @@ import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-theme/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { resolveSlotLabel, type HostObservable, type SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { MainPanelId, PanelInfo } from './service.ts'
 import type {
@@ -31,6 +32,9 @@ import { attachHashRouting } from './hash-routing.ts'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { en, zh } from './shortcut-locales.ts'
 import { ThemePresenter } from './theme-presenter.ts'
+
+/** How long a withdrawn page may take to be offered again, as when its plugin reloads, before the Conversation shows. */
+const PAGE_RELOAD_GRACE_MS = 600
 
 // Contract exports only (export-convergence rule: cross-package consumers
 // keep a symbol exported; test-only/package-internal symbols live off /src).
@@ -102,14 +106,11 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     'main': { kind: 'keyed'; scope: 'root' }
     /**
      * The right column: a track the centre makes room for, or nothing. OCCUPIED
-     * by the right Sidebar, which uses the resolved column width in normal
-     * mode and covers the viewport in fullscreen, retaining the wide-screen
-     * column reservation underneath.
+     * by the right Sidebar at the resolved column width.
      *
-     * Whether the panel is shown, and whether it takes a track, is the
-     * occupant's own recorded business — it reports the composition of its
-     * expanded and presentation state through `ctx.layout`, and the frame sizes
-     * the track and places the resize handle from that. The expand control is
+     * Whether the panel is shown or expanded is the occupant's own recorded
+     * business: it reports both through `ctx.layout`, and the frame sizes the
+     * track and places the resize handle from that. The expand control is
      * not this column's: it is a button in the conversation header. The root
      * occupant decides when to render its Session-bound content.
      */
@@ -158,10 +159,12 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
      */
     'shell.ambient': { kind: 'list'; scope: 'root' }
     /**
-     * Window-chrome seat at the frame's top-left, over every main panel.
-     * Mounted only while the sidebar column is fully hidden (macOS desktop
-     * collapse; other platforms keep the rail), so the occupant can assume the
-     * frame edge is the window edge and the macOS traffic lights sit before it.
+     * Seat at the frame's top-left, over every main panel. Mounted only while
+     * the sidebar column is out of view: a closed narrow-window drawer on every
+     * platform, and the macOS desktop collapse (other wide collapses keep the
+     * rail). The occupant can assume the frame edge is the window edge; on
+     * macOS the traffic lights sit before the seat, elsewhere the seat takes
+     * the page header's leading position.
      * OCCUPIED by ui-sidebar's reopen/New Session controls.
      *
      * While the seat is mounted the frame publishes
@@ -191,30 +194,19 @@ export interface SidebarOwnerProps {
   width: number
   /** Dismiss the drawer after a navigation action, when opened. */
   onNavigate?: () => void
-  /** Physical navigation seat outside the dismissible drawer. */
-  responsiveNavigation?: {
-    /** The frame's mounted navigation outlet. */
-    element: HTMLElement | null
-    /** True for bottom tabs, false for the narrow header. */
-    mobile: boolean
-    /** True while the sidebar drawer is open. */
-    open: boolean
-    /** Open the drawer. */
-    openDrawer: () => void
-  }
+  /** True while the sidebar renders as the narrow window's dismissible drawer. */
+  drawer?: boolean
 }
 
 /** Right column owner share: resolved normal geometry and opening eligibility. */
 export interface RightbarOwnerProps {
-  /** Resolved normal panel width in px, not the saved preference; zero if it cannot fit. */
-  width: number
-  /** Current frame width in px. */
-  viewportWidth: number
   /**
-   * Whether a normal right panel can retain 300px beside a 400px center.
+   * Resolved panel width in px, not the saved preference; zero when it cannot fit beside the Conversation.
    * Before a narrow opening, includes the space from collapsing the left sidebar.
    */
-  canShow: boolean
+  width: number
+  /** Whether the Session column is too narrow for a side panel, so the panel takes a row under the Conversation. */
+  below: boolean
 }
 
 /** Required services (cordis fiber inject — the loader passes all module exports as an object plugin). */
@@ -241,12 +233,20 @@ export function apply(ctx: ClientContext): void {
     const handle = createLayoutStore({ onSelectPanel: () => { sidePeek.navigated() } })
     const instance = handle.create()
     const store: typeof handle = { ...handle, create: () => instance }
-    const hashHooks: { applyPending?: () => void } = {}
+    const hashHooks: { applyPending?: () => void; write?: (hash: string, mode: 'push' | 'replace') => void } = {}
+    let leaving: ReturnType<typeof setTimeout> | undefined
     const retainMainPanels = (): void => {
       const keys = ctx.slots.entries('main').flatMap(entry => entry.options.key === undefined ? [] : [entry.options.key])
       const active = instance.getSnapshot().panelInfo.activePanelId
-      if (active !== null && !keys.includes(active)) trail.clear()
-      instance.actions.retainMainPanels(keys)
+      clearTimeout(leaving)
+      if (active !== null && !keys.includes(active)) {
+        // A plugin that reloads withdraws its page and offers it again at once; only a page that stays away is left.
+        leaving = setTimeout(() => {
+          const offered = ctx.slots.entries('main').flatMap(entry => entry.options.key === undefined ? [] : [entry.options.key])
+          if (!offered.includes(active)) trail.clear()
+          instance.actions.retainMainPanels(offered)
+        }, PAGE_RELOAD_GRACE_MS)
+      }
       hashHooks.applyPending?.()
     }
     let lastPanelInfo: PanelInfo | undefined
@@ -269,8 +269,11 @@ export function apply(ctx: ClientContext): void {
       },
       subscribe: listener => instance.subscribe(listener),
     }
+    // attachHashRouting publishes the current fragment when it attaches below.
+    const hash = createSnapshotStore('')
     const layout = new LayoutController(instance.actions, id =>
-      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, () => { sidePeek.navigated() })
+      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, () => { sidePeek.navigated() }, hash,
+    (value, mode) => { hashHooks.write?.(value, mode) })
     const breadcrumbs = new BreadcrumbRegistry(panelInfo)
     const disposeBreadcrumbs = ctx.reflect.provide('breadcrumbs', breadcrumbs)
     const disposeRightPanel = ctx.reflect.provide('rightPanel', rightPanel)
@@ -348,8 +351,8 @@ export function apply(ctx: ClientContext): void {
         'desktop:macos': { code: 'Backslash', modifiers: ['primary'] },
         'desktop:windows': { code: 'Backslash', modifiers: ['primary'] },
         'desktop:linux': { code: 'Backslash', modifiers: ['primary'] },
-        'web:macos': { code: 'Backslash', modifiers: ['primary', 'alt'] },
-        'web:windows': { code: 'Backslash', modifiers: ['primary', 'alt'] },
+        'web:macos': { code: 'Backslash', modifiers: ['primary'] },
+        'web:windows': { code: 'Backslash', modifiers: ['primary'] },
       },
       regions: ['page', 'editable'], modals: ['sidebar-drawer'],
       resolve: () => ({ status: 'handled', run: () => { layout.toggleSidebar() } }),
@@ -362,10 +365,14 @@ export function apply(ctx: ClientContext): void {
       hasPanel: id => ctx.slots.entries('main').some(entry => entry.options.key === id),
       subscribePanel: listener => panelInfo.subscribe(listener),
       getActivePanel: () => panelInfo.getSnapshot().activePanelId,
+      onHashChange: (value) => { hash.set(value) },
     })
     hashHooks.applyPending = hashRouting.applyPending
+    hashHooks.write = hashRouting.write
     return () => {
       delete hashHooks.applyPending
+      delete hashHooks.write
+      clearTimeout(leaving)
       hashRouting.dispose()
       stopReset()
       disposePeekBodies()

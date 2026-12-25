@@ -2,7 +2,7 @@
 /** Media-distinct cards (Video, Image + Lightbox, Article + Reader Drawer), free cross-source search, and zero raw F1-F6 codes. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FeedItemRef, FeedItemResult, FeedSearchResult, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
@@ -122,6 +122,86 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     expect(readItem).toHaveBeenCalledWith(ref)
   })
 
+  it('omits Ask AI without an agent service, opens an agent session when provided, and reports failures inline', async () => {
+    const item = {
+      id: 'ask-1', title: 'Release notes', mediaType: 'article' as const, author: 'Ada', sourceName: 'Lobsters',
+      url: 'https://example.org/notes', excerpt: 'A short summary.',
+    }
+    const { rerender } = render(<FeedItem item={item} t={makeTranslate(en)} />)
+    expect(screen.queryByRole('button', { name: en.askAgent })).toBeNull()
+
+    const askAgent = vi.fn()
+    rerender(<FeedItem item={item} askAgent={askAgent} t={makeTranslate(en)} />)
+    fireEvent.click(screen.getByRole('button', { name: en.askAgent }))
+    await vi.waitFor(() => {
+      expect(askAgent).toHaveBeenCalledExactlyOnceWith(
+        ['Analyze this article item from Lobsters:', 'Title: Release notes', 'Author: Ada',
+          'URL: https://example.org/notes', 'Summary: A short summary.'].join('\n'),
+      )
+    })
+
+    const askPlain = vi.fn()
+    rerender(<FeedItem item={{ ...item, excerpt: '<p></p>' }} askAgent={askPlain} t={makeTranslate(en)} />)
+    fireEvent.click(screen.getByRole('button', { name: en.askAgent }))
+    await vi.waitFor(() => { expect(askPlain).toHaveBeenCalledOnce() })
+    expect(askPlain.mock.calls[0]?.[0]).not.toContain('Summary:')
+
+    const failingAsk = vi.fn(async () => { throw new Error('Open a workspace first to ask AI.') })
+    rerender(<FeedItem item={item} askAgent={failingAsk} t={makeTranslate(en)} />)
+    fireEvent.click(screen.getByRole('button', { name: en.askAgent }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Open a workspace first to ask AI.')
+  })
+
+  it('refuses quick RSS and preset subscriptions when reading fails or subscription storage is absent', async () => {
+    const upsertSubscription = vi.fn(async () => {})
+    const readInput = vi.fn(async () => ({ status: 'failed' as const }))
+    const read = vi.fn(async () => ({ status: 'unavailable' as const }))
+    const catalog = async () => [
+      { id: 'rss' as FeedSourceId, name: 'RSS / Atom 任意网站', category: 'Media', flows: ['F2' as const], available: ['F2' as const] },
+      { id: 'hn' as FeedSourceId, name: 'Hacker News', category: 'Development', flows: ['F4' as const], available: ['F4' as const] },
+    ]
+
+    const { rerender } = render(
+      <FeedPage
+        {...auth}
+        t={makeTranslate(en)}
+        catalog={catalog}
+        read={read}
+        readInput={readInput}
+        upsertSubscription={upsertSubscription}
+      />,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: en.quickRssToggle }))
+    const urlInput = screen.getByRole<HTMLInputElement>('textbox', { name: en.quickRssHeading })
+    fireEvent.change(urlInput, { target: { value: 'https://example.org/broken.xml' } })
+    fireEvent.click(screen.getByRole('button', { name: en.quickRssSubmit }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en.failed)
+    expect(urlInput.value).toBe('https://example.org/broken.xml')
+    expect(upsertSubscription).not.toHaveBeenCalled()
+    expect(screen.queryByText(en.quickRssSubscribed)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Hacker News' }))
+    await vi.waitFor(() => { expect(read).toHaveBeenCalledWith('hn', 'F4') })
+    expect((await screen.findByRole('alert')).textContent).toBe(en.failed)
+    expect(upsertSubscription).not.toHaveBeenCalled()
+    expect(screen.queryByText(en.quickRssSubscribed)).toBeNull()
+
+    // Without upsertSubscription, quick subscribe fails in place instead of claiming subscription succeeded.
+    rerender(
+      <FeedPage
+        {...auth}
+        t={makeTranslate(en)}
+        catalog={catalog}
+        read={async () => ({ status: 'ok', items: [], fetchedAt: '2026-12-01T00:00:00Z' })}
+        readInput={async () => ({ status: 'ok', items: [], fetchedAt: '2026-12-01T00:00:00Z' })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: en.quickRssSubmit }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en.subscriptionError)
+    expect(urlInput.value).toBe('https://example.org/broken.xml')
+    expect(screen.queryByText(en.quickRssSubscribed)).toBeNull()
+  })
+
   it('supports free cross-source search, media filters, Customize sync, and shows no F1-F6 codes or Source center banner', async () => {
     const vidRef = 'b'.repeat(64) as FeedItemRef
     const artRef = 'c'.repeat(64) as FeedItemRef
@@ -182,7 +262,7 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     expect(container.textContent).not.toMatch(/\bF[1-6]\b/)
 
     // Trigger free cross-source search via Customize sync event (Enter submit).
-    fireEvent(window, new CustomEvent('dsh:feed-query-sync', { detail: { query: 'typescript', submit: true } }))
+    fireEvent(window, new CustomEvent('orsus:feed-query-sync', { detail: { query: 'typescript', submit: true } }))
     expect(await screen.findByText('TypeScript 6 Keynote')).toBeTruthy()
     expect(screen.getByText('TypeScript Compiler Speedups')).toBeTruthy()
     expect(searchItems).toHaveBeenCalledWith(expect.objectContaining({
@@ -198,8 +278,8 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     expect(screen.queryByText('TypeScript Compiler Speedups')).toBeNull()
 
     // Pick a specific source in FeedDiscoveryBar -> triggers source-scoped live search.
-    const sourceSelect = screen.getByRole('combobox', { name: en.sourceFilterLabel })
-    fireEvent.change(sourceSelect, { target: { value: 'yt' } })
+    fireEvent.click(screen.getByRole('button', { name: en.sourceFilterLabel }))
+    fireEvent.click(screen.getByRole('option', { name: 'YouTube' }))
     expect(searchItems).toHaveBeenLastCalledWith(expect.objectContaining({
       query: 'typescript',
       mode: 'all',
@@ -208,7 +288,7 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     }))
 
     // Clear Customize query sync, open a source detail view, and confirm its flow cards contain zero F1-F6 codes.
-    fireEvent(window, new CustomEvent('dsh:feed-query-sync', { detail: { query: '', submit: false } }))
+    fireEvent(window, new CustomEvent('orsus:feed-query-sync', { detail: { query: '', submit: false } }))
     fireEvent.click(await screen.findByRole('button', { name: 'YouTube' }))
     expect(screen.getByRole('button', { name: /Trending/ })).toBeTruthy()
     expect(container.textContent).not.toMatch(/\bF[1-6]\b/)
@@ -333,7 +413,7 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     }))
   })
 
-  it('uses strict equal-height multi-column Bento card grids on Feeds, Customize, and Automations stylesheets', () => {
+  it('uses equal-height card grids on Feeds and aligned list rows on Customize and Automations stylesheets', () => {
     const feedCss = readFileSync(resolve(process.cwd(), 'packages/client/ui-feed/src/client/FeedPage.module.css'), 'utf8')
     const customizeCss = readFileSync(
       resolve(process.cwd(), 'packages/experimental/client-ui-customize/src/client/Customize.module.css'),
@@ -352,16 +432,41 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     expect(feedCss).toContain("data-drawer='true'")
     expect(feedCss).toMatch(/\.itemFooter\s*\{[^}]*margin-top:\s*auto/)
     expect(feedCss).toMatch(/\.videoBanner\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9/)
-    expect(customizeCss).toMatch(
-      /\.shelfGrid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(320px,\s*100%\),\s*1fr\)\)/,
-    )
-    expect(automationsCss).toMatch(
-      /\.autoGrid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(320px,\s*100%\),\s*1fr\)\)/,
-    )
-    expect(customizeCss).toMatch(/\.shelfCard\s*\{[^}]*height:\s*100%/)
-    expect(automationsCss).toMatch(/\.autoCard\s*\{[^}]*height:\s*100%/)
-    expect(automationsCss).toMatch(/\.autoCardTop\s*\{[^}]*flex:\s*1/)
+    // Customize shelves are one-column list rows with fixed meta and action columns, so row edges line up.
+    expect(customizeCss).toMatch(/\.shelfGrid\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/)
+    expect(customizeCss).toMatch(/\.shelfPills\s*\{[^}]*width:\s*clamp\(/)
+    expect(customizeCss).toMatch(/\.shelfAct\s*\{[^}]*width:\s*104px/)
+    // Automations are one table: the heading and every row share the same columns.
+    expect(automationsCss).toMatch(/\.headRow, \.row\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*var\(--rule-columns\)/)
+    expect(customizeCss).toMatch(/\.shelfCard\s*\{[^}]*align-items:\s*center;[^}]*min-height:\s*52px/)
     expect(customizeCss).toMatch(/\.shelfPills\s*\{[^}]*flex-wrap:\s*nowrap/)
+  })
+
+  it('drops the answer to a cleared search and repeats a running or failed one for another kind', async () => {
+    const answers: ((result: FeedSearchResult) => void)[] = []
+    const searchItems = vi.fn(() => new Promise<FeedSearchResult>((resolve) => { answers.push(resolve) }))
+    render(
+      <FeedPage {...auth} t={makeTranslate(en)} catalog={async () => []}
+        read={async () => ({ status: 'unavailable' })} readInput={async () => ({ status: 'unavailable' })} searchItems={searchItems} />,
+    )
+    const box = await screen.findByRole('searchbox', { name: en.crossSearchLabel })
+    const search = async () => {
+      fireEvent.change(box, { target: { value: 'coffee' } })
+      fireEvent.submit(box.closest('form') as HTMLFormElement)
+      await waitFor(() => { expect(answers.length).toBeGreaterThan(0) })
+    }
+    await search()
+    fireEvent.change(box, { target: { value: '' } })
+    await act(async () => { answers.pop()?.({ status: 'failed' }) })
+    expect(screen.queryByText(en.searchFailed)).toBeNull()
+
+    await search()
+    const kinds = within(screen.getByRole('group', { name: en.mediaFilterGroup })).getAllByRole('button')
+    fireEvent.click(kinds[1] as HTMLElement)
+    expect(searchItems).toHaveBeenCalledTimes(3)
+    await act(async () => { answers.pop()?.({ status: 'failed' }) })
+    fireEvent.click(kinds[0] as HTMLElement)
+    expect(searchItems).toHaveBeenCalledTimes(4)
   })
 
   it('renders strictly one searchbox per Feed surface and offers an inline Desktop sign-in button when signed out', async () => {

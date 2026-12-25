@@ -23,21 +23,19 @@ export interface SegmentedProps<T extends string> {
   onChange?: (value: T) => void
   /** Hide labels (icon only) when the content panel is narrower than 760px. Items need icons. */
   collapse?: boolean
-  /** `light`: no track fill, hairline outline, raised selected pill (dialogs and settings, at most three items). */
-  variant?: 'light'
   /** Accessible name of the group. */
   'aria-label'?: string
 }
 
 /**
  * Render a segmented control.
- * @param props - options, selection, collapse mode, variant and accessible name.
+ * @param props - options, selection, collapse mode and accessible name.
  * @returns the button group.
  */
-export function Segmented<T extends string>({ items, value, onChange, collapse, variant, 'aria-label': ariaLabel }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ items, value, onChange, collapse, 'aria-label': ariaLabel }: SegmentedProps<T>) {
   const ref = useIndicator<HTMLDivElement>('[aria-pressed="true"]', value)
   return (
-    <div ref={ref} className={css.seg} role="group" aria-label={ariaLabel} data-collapse={collapse} data-v={variant}>
+    <div ref={ref} className={css.seg} role="group" aria-label={ariaLabel} data-collapse={collapse}>
       {items.map(item => (
         <button key={item.id} type="button" aria-pressed={value === item.id}
           title={collapse && item.icon !== undefined ? item.label : undefined}

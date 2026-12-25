@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Check, Plus, Search, Tags, TriangleAlert } from 'lucide-react'
-import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { actions, useDo, useT, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'
@@ -55,7 +55,7 @@ export function LabelPicker({ value, onChange, trigger, onManage, readOnly }: {
           <Search size={14} />
           <input autoFocus value={q} aria-label={t('searchOrCreateALabel')} placeholder={t('searchOrCreateALabel2')} onChange={(e) => { setQ(e.target.value); setErr('') }}
             onKeyDown={(e) => {
-              if (e.key !== 'Enter') return
+              if (e.key !== 'Enter' || isComposingKey(e)) return
               e.preventDefault()
               const only = list.length === 1 ? list[0] : undefined
               if (showCreate && !tooLong && list.length === 0) void create()

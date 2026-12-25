@@ -1,4 +1,4 @@
-/** Unified JSON-value schema DSL, inference, compilation, and typed tool helper. @module dsh-tools/schema */
+/** Unified JSON-value schema DSL, inference, compilation, and typed tool helper. @module orsus-tools/schema */
 
 import { HarnessError } from '@moonweaveai/orsus-llm'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
@@ -629,4 +629,19 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
     }
   }
   return tool
+}
+
+/**
+ * Output declaration for a tool whose canonical value is one JSON string, shown to the model as that text.
+ * Bodies return `{ json: JSON.stringify(result) }`.
+ */
+export const jsonTextOutput = {
+  schema: {
+    type: 'object' as const,
+    additionalProperties: false,
+    properties: {
+      json: { type: 'string' as const, required: true as const },
+    },
+  },
+  render: (_args: Record<string, unknown>, value: { json: string }): ContentBlock[] => [{ type: 'text' as const, text: value.json }],
 }

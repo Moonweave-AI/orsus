@@ -19,8 +19,8 @@ interface ConnectedProps extends PropsLocale<'feed'> {
 export function ConnectedAccountActions({ account, busy, reconnect, onReconnect, onDisconnect, t }: ConnectedProps) {
   return <div className={css.actions}>
     <p>{t('connected')} {account}</p>
-    <Button disabled={busy} onClick={onReconnect}>{t(reconnect ? 'cancelReconnect' : 'reconnect')}</Button>
-    <Button disabled={busy} onClick={onDisconnect}>{t('disconnect')}</Button>
+    <Button size="sm" variant="secondary" disabled={busy} onClick={onReconnect}>{t(reconnect ? 'cancelReconnect' : 'reconnect')}</Button>
+    <Button size="sm" variant="ghost" disabled={busy} onClick={onDisconnect}>{t('disconnect')}</Button>
   </div>
 }
 
@@ -65,6 +65,6 @@ export function SmsCodeForm({ code, onCodeChange, pattern, busy, variant, onSubm
     <label className={css.field}>{t('maimaiSmsCode')}
       <Input autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(event) => { onCodeChange(event.currentTarget.value) }} />
     </label>
-    <Button type="submit" {...(variant === undefined ? {} : { variant })} disabled={busy || !pattern.test(code.trim())}>{t('maimaiVerifyCode')}</Button>
+    <Button size="sm" variant="secondary" type="submit" {...(variant === undefined ? {} : { variant })} disabled={busy || !pattern.test(code.trim())}>{t('maimaiVerifyCode')}</Button>
   </form>
 }

@@ -89,7 +89,7 @@ interface Booted {
 }
 
 async function boot(options: { email: boolean; telegram: boolean; defaultModule?: boolean }): Promise<Booted> {
-  root = await mkdtemp(join(tmpdir(), 'dsh-channels-loader-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-channels-loader-'))
   const configPath = join(root, 'cordis.yml')
   api = await fakeTelegramApi()
   const lines = [

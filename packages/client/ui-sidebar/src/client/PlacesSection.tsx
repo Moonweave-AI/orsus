@@ -1,7 +1,7 @@
 /** Favorites and Recent sections of the sidebar navigation: pinned and recently opened global panels. */
 import { useState, type ReactNode } from 'react'
 import {
-  IconChevronRightOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular, IconPinOutlineRegular, Tooltip,
+  IconButton, IconChevronRightOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular, IconPinOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
@@ -58,11 +58,9 @@ function Row({ place, icon, open, remove }: {
         <span className={css.label}>{place.label}</span>
       </button>
       {remove !== undefined && (
-        <Tooltip label={remove.label} delayMs={500} portal>
-          <button type="button" className={css.remove} aria-label={remove.label} onClick={remove.run}>
-            <IconCloseOutlineRegular size={12} />
-          </button>
-        </Tooltip>
+        <span className={css.remove}>
+          <IconButton icon={IconCloseOutlineRegular} label={remove.label} size="xs" onClick={remove.run} />
+        </span>
       )}
     </div>
   )
@@ -89,7 +87,7 @@ export function FavoritesSection({
         <Row
           key={place.panel}
           place={place}
-          icon={<IconPinOutlineRegular size={13} />}
+          icon={<IconPinOutlineRegular size={14} />}
           open={openPlace}
           remove={{ label: t('favorites.unpin'), run: () => { unpin(place.panel) } }}
         />
@@ -114,15 +112,11 @@ export function RecentSection({ wide, usePlaces, usePanels, openPlace, clearRece
       collapsedLabel={t('recent.toggle')}
       defaultOpen={false}
       action={(
-        <Tooltip label={t('recent.clear')} delayMs={500} portal>
-          <button type="button" className={css.action} aria-label={t('recent.clear')} onClick={clearRecent}>
-            <IconCloseOutlineRegular size={14} />
-          </button>
-        </Tooltip>
+        <IconButton icon={IconCloseOutlineRegular} label={t('recent.clear')} size="xs" onClick={clearRecent} />
       )}
     >
       {recent.map(place => (
-        <Row key={place.panel} place={place} icon={<IconClockOutlineRegular size={13} />} open={openPlace} />
+        <Row key={place.panel} place={place} icon={<IconClockOutlineRegular size={14} />} open={openPlace} />
       ))}
     </Section>
   )

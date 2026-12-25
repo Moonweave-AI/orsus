@@ -65,6 +65,7 @@ it('preserves news result order and excludes other kinds and external articles',
     article,
     { ...article, contId: '34000003', isOutForward: '1', link: 'https://example.test' },
     { ...article, contId: '34000004', contType: 8 },
+    { ...article, contId: '34000005', name: '<font> </font>' },
     { ...article, contId: '34000001' },
   ] } }
   expect(paper.parse(JSON.stringify(body), query)).toEqual([
@@ -76,6 +77,9 @@ it('preserves news result order and excludes other kinds and external articles',
   expect(huxiu.resolve('长于十个字符的精确关键词').searchParams.get('s')).toBe('长于十个字符的精确关')
   expect(huxiu.parse(JSON.stringify({ success: true, data: { s: '长于十个字符的精确关', datalist: [] } }), '长于十个字符的精确关键词')).toEqual([])
   expect(() => huxiu.parse(JSON.stringify({ success: true, data: { s: '火车', datalist: [] } }), query)).toThrow('Invalid Huxiu')
+  for (const source of ['界面新闻', '雷峰网']) {
+    expect(() => chinesePublisherSearch.find(route => route.sourceName === source)!.parse('<p>busy</p>', query)).toThrow('article search response')
+  }
 })
 
 it('requires the Jiqizhixin article UUID even when another response has the same title', () => {

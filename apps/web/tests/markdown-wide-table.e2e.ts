@@ -38,7 +38,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/markdown-wide-table', import.meta.url))
 const GEOMETRY_EXPECTED = fileURLToPath(
@@ -216,8 +216,9 @@ async function awaitTableLayout(target: Page): Promise<void> {
     if (element === null) return false
     const tracks = getComputedStyle(element).gridTemplateColumns.split(' ').map(Number.parseFloat)
     const root = element.querySelector<HTMLElement>('div[data-phase]')
-    // Mirrored from ui-layout's SIDEBAR_COLLAPSED; these tests use the Host compiler face.
-    return tracks[0] === 56 && tracks.at(-1) === 0
+    // Mirrored from ui-layout's SIDEBAR_COLLAPSED, RAIL_MIN and SIDEBAR_AUTO_COLLAPSE; these tests use the Host compiler face.
+    const rail = window.innerWidth >= 860 && window.innerWidth < 1024
+    return tracks[0] === (rail ? 56 : 0) && tracks.at(-1) === 0
       && element.getAnimations().every(animation =>
         animation.playState === 'finished' || animation.playState === 'idle')
       && root !== null
@@ -271,10 +272,10 @@ describe('web e2e: markdown tables fill the column, wide ones break out and scro
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     await page.getByText(TAIL_MARKER, { exact: true }).waitFor({ timeout: 15_000 })
@@ -496,10 +497,10 @@ describe('web e2e: markdown tables fill the column, wide ones break out and scro
       onTestFailed(() => saveFailureShot(hidpiPage, 'web-e2e-markdown-wide-table-hidpi'))
       await hidpiPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await hidpiPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-      const groupRow = hidpiPage.locator('[role="treeitem"]').first()
+      const groupRow = hidpiPage.locator('[data-row-key] > [role="button"]').first()
       await groupRow.waitFor({ timeout: 15_000 })
-      await groupRow.click()
-      const sessionRow = hidpiPage.locator('[role="treeitem"]').nth(1)
+      await expandSidebarGroup(groupRow)
+      const sessionRow = hidpiPage.locator('[data-row-key] > [role="button"]').nth(1)
       await sessionRow.waitFor({ timeout: 10_000 })
       await sessionRow.click()
       await hidpiPage.getByText(TAIL_MARKER, { exact: true }).waitFor({ timeout: 15_000 })

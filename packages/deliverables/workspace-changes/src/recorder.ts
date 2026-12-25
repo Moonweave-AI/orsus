@@ -111,6 +111,12 @@ interface RestorePointRecord {
    * point, which takes the earliest capture of each path from its own turn and every later one.
    */
   captures: ReadonlyMap<string, Capture> | undefined
+  /**
+   * For a `before-restore` point, the state its restore left behind. Restoring the point takes that restore back, so it
+   * is refused once the workspace holds something else. Absent for a turn-start point, for an interrupted restore,
+   * and for a restore whose end state could not be recorded.
+   */
+  left?: { readonly tree: string; readonly captures: ReadonlyMap<string, Capture> }
 }
 
 /** A listed file with the sources of its two sides. */
@@ -369,7 +375,7 @@ export class TurnRecorder {
 
   /** This Session's temporary directory, created on first use. */
   private scratchDir(): Promise<string> {
-    this.scratch ??= mkdtemp(join(this.env.tempRoot, 'dsh-workspace-changes-'))
+    this.scratch ??= mkdtemp(join(this.env.tempRoot, 'orsus-workspace-changes-'))
     return this.scratch
   }
 
@@ -454,6 +460,20 @@ export class TurnRecorder {
     state.recordedAfterSeq = event.seq
   }
 
+  /** Whether the workspace holds something else than a restore left. A file too large to capture is not compared. */
+  private async changedSince(
+    { git, workspace }: Baseline, left: NonNullable<RestorePointRecord['left']>, currentTree: string, directory: string,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    if ((await changedPaths(git, workspace, left.tree, currentTree, signal)).length > 0) return true
+    for (const [absolute, after] of left.captures) {
+      if (after.kind === 'oversized') continue
+      const now = await captureFile(absolute, directory, this.env.maxFileBytes) ?? { kind: 'absent' }
+      if (!sameCapture(after, now)) return true
+    }
+    return false
+  }
+
   /**
    * The captured paths that snapshots do not cover and so are served from their copies: ignored workspace
    * files, and files outside the workspace unless they sit under a temporary root. Without a snapshot every
@@ -533,6 +553,9 @@ export class TurnRecorder {
     const directory = join(await this.scratchDir(), 'captures')
     const saved = new Map<string, Capture>()
     for (const absolute of uncovered) saved.set(absolute, await captureFile(absolute, directory, this.env.maxFileBytes) ?? { kind: 'absent' })
+    if (target.left !== undefined && await this.changedSince(target.baseline, target.left, currentTree, directory, signal)) {
+      return { kind: 'refused', reason: 'changed' }
+    }
     const savedSeq = this.announce(this.state.turn, 'before-restore', { git, workspace, tree: currentTree }, saved, this.session.seq - 1)
 
     let files = 0
@@ -556,6 +579,17 @@ export class TurnRecorder {
         await copyFile(earlier.file, absolute)
       }
       files++
+    }
+    // The files are rewritten, so neither a cancelled request nor a failure here may keep the restore out of the log.
+    try {
+      const left = new Map<string, Capture>()
+      for (const absolute of uncovered) {
+        left.set(absolute, await captureFile(absolute, directory, this.env.maxFileBytes) ?? { kind: 'absent' })
+      }
+      const record = this.points.get(savedSeq) as RestorePointRecord
+      record.left = { tree: await snapshotTree(git, workspace, this.lifetime.signal), captures: left }
+    } catch (error: unknown) {
+      this.env.warn(`workspace-changes: restore result was not recorded: ${String(error)}`)
     }
     const event = this.session.append('workspace/restored', {
       point: target.point.seq, saved: savedSeq, files, unrestorable,

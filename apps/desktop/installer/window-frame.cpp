@@ -166,7 +166,7 @@ static LRESULT CALLBACK ProgressProc(HWND window, UINT message, WPARAM wparam, L
             Bitmap buffer(MulDiv(600, page->dpi, 96), MulDiv(600, page->dpi, 96), PixelFormat32bppPARGB);
             Graphics graphics(&buffer);
             graphics.ScaleTransform(page->dpi / 96.0f, page->dpi / 96.0f);
-            graphics.Clear(page->dark ? Color(255, 21, 21, 23) : Color(255, 255, 255, 255));
+            graphics.Clear(page->dark ? Color(255, 18, 18, 19) : Color(255, 255, 255, 255));
             graphics.SetSmoothingMode(SmoothingModeAntiAlias);
             graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
             graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
@@ -175,10 +175,11 @@ static LRESULT CALLBACK ProgressProc(HWND window, UINT message, WPARAM wparam, L
             const double fraction = reinterpret_cast<UINT_PTR>(GetPropW(GetParent(window), L"HarnessInstaller.ExtractProgress")) / 100.0;
             page->progress.Advance(stage, fraction, GetTickCount64());
             const int percent = static_cast<int>(page->progress.value);
-            SolidBrush track(page->dark ? Color(255, 97, 102, 107) : Color(255, 233, 236, 242));
-            SolidBrush ink(page->dark ? Color(255, 255, 255, 255) : Color(255, 15, 17, 21));
+            SolidBrush track(page->dark ? Color(255, 40, 40, 44) : Color(255, 236, 236, 238));
+            SolidBrush ink(page->dark ? Color(255, 236, 236, 238) : Color(255, 27, 27, 30));
+            SolidBrush accent(Color(255, 91, 102, 214));
             FillProgress(graphics, track, 472.0f);
-            FillProgress(graphics, ink, 472.0f * static_cast<REAL>(page->progress.value) / 100);
+            FillProgress(graphics, accent, 472.0f * static_cast<REAL>(page->progress.value) / 100);
             FontFamily family(L"Microsoft YaHei UI");
             Font font(&family, 14, FontStyleRegular, UnitPixel);
             StringFormat centered;

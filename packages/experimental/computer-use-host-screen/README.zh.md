@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`@moonweaveai/orsus-experimental-computer-use-host-screen` 提供本机宿主电脑上的全屏计算机操作能力（`fullDisplay: true`）。它在 `ctx.computerUse` 中注册高优先级的 `scope: 'host'` 提供方，向 `ctx.screenSession` 挂载 `ScreenDisplayProvider`，并暴露 `ctx.hostScreen`（`HostScreenService`）用于免重新截屏的局部放大裁剪、派发前辅助功能目标检测、按住按键释放、显示器重配置追踪以及过滤合成事件后的人类输入监听。在 macOS 上，它通过扩展后的 `dsh-cua-native` Swift 助手执行 `ScreenCaptureKit` PID 树窗口排除与只听模式的 `CGEventTap`。
+`@moonweaveai/orsus-experimental-computer-use-host-screen` 提供本机宿主电脑上的全屏计算机操作能力（`fullDisplay: true`）。它在 `ctx.computerUse` 中注册高优先级的 `scope: 'host'` 提供方，向 `ctx.screenSession` 挂载 `ScreenDisplayProvider`，并暴露 `ctx.hostScreen`（`HostScreenService`）用于免重新截屏的局部放大裁剪、派发前辅助功能目标检测、按住按键释放、显示器重配置追踪以及过滤合成事件后的人类输入监听。在 macOS 上，它通过扩展后的 `orsus-cua-native` Swift 助手执行 `ScreenCaptureKit` PID 树窗口排除与只听模式的 `CGEventTap`。
 
 ## 目录
 
@@ -47,7 +47,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `priority` | `10` | 在 `ctx.computerUse` 的 `scope: 'host'` 中的选择优先级（高于 `dsh-cua` 默认优先级 `0`）。 |
+| `priority` | `10` | 在 `ctx.computerUse` 的 `scope: 'host'` 中的选择优先级（高于 `orsus-cua` 默认优先级 `0`）。 |
 | `syntheticEventTag` | `'0x4f525355535f4355'` | 写入第 3 层 HID 事件 `kCGEventSourceUserData` 并由人类输入监听器忽略的 64 位十六进制标签。 |
 | `personInputPolicy` | `'takeover-on-input'` | `'coexist'` 允许后台工作。人工接管会中断正在派发的输入，手动暂停和停止始终生效。 |
 | `monitorPollIntervalMs` | `20` | macOS 和 Windows 活跃任务的人工输入检查间隔。 |
@@ -93,13 +93,13 @@ macOS 在首次主动操作时才准备 Swift 助手，优先使用指定路径�
 
 隔离环境缺少可执行的提供方时，工具返回 `COMPUTER_ENV_UNSUPPORTED`，不会操作主机。屏幕会话处于工作或暂停状态时才监听人工输入。无坐标输入会在审查前读取驱动可提供的焦点信息。采集或审查期间的显示变化会使原坐标失效，需要重新截图。
 
-**宿主作用域优先级与应用级共存。** `computer-use-host-screen` 以 `scope: 'host'` 和默认 `priority: 10` 注册到 `ctx.computerUse`，即使 `dsh-cua`（优先级 `0`）先占用工具槽位，宿主智能体的 `cua` 调用仍会路由到本包。显示器级操作（`screenshot`、`click`、`drag`、`scroll`、`hover`、`typeText`、`pressKey`、`annotate`、`getCapabilities`）直接由 `HostScreenDriver` 处理，而应用级操作（`getApp`、`getState` 或携带 `appHandle` 的调用）会委托给同作用域中优先级较低的宿主提供方（如 `dsh-cua`）。
+**宿主作用域优先级与应用级共存。** `computer-use-host-screen` 以 `scope: 'host'` 和默认 `priority: 10` 注册到 `ctx.computerUse`，即使 `orsus-cua`（优先级 `0`）先占用工具槽位，宿主智能体的 `cua` 调用仍会路由到本包。显示器级操作（`screenshot`、`click`、`drag`、`scroll`、`hover`、`typeText`、`pressKey`、`annotate`、`getCapabilities`）直接由 `HostScreenDriver` 处理，而应用级操作（`getApp`、`getState` 或携带 `appHandle` 的调用）会委托给同作用域中优先级较低的宿主提供方（如 `orsus-cua`）。
 
 **macOS 截屏排除、安全闸门与三层派发。** 全屏截屏对 `owningApplication.processID` 属于 Orsus Electron 进程树的每个窗口应用 `SCContentFilter(display:excludingWindows:)`，绝不仅依赖窗口共享属性。每次显示器输入派发前，提供方先检测目标元数据，携带目标的 `app`、`role`、`title`、`bounds` 与 `isSecureField` 执行 `cua/before-action` 瀑布流，并在目标为 `AXSecureTextField` 时以 `SECURE_FIELD_REFUSED` 拒绝 `typeText` 与 `setValue`。输入按第 1 层（辅助功能）、第 2 层（按进程 `PIDEventPoster`）与第 3 层（带标签 HID `CGEventPost`）依次路由，同时发送 `cua/activity` 并持久化 `CuaResultMeta`。
 
 **崩溃恢复与显示器变更。** 原生助手崩溃时，所有活跃 `working` 屏幕会话会立即暂停，缓存帧与显示坐标映射会清空，助手最多按 `helperRestartLimit` 重启。任何在途未校验输入绝不重放。若崩溃次数超过 `helperRestartLimit`，活跃屏幕会话将以 `helper-crashed` 停止。显示器插拔或分辨率变化时，缓存几何信息会失效，活跃 `working` 会话会暂停等待人类查看或恢复。
 
-**审批与信任策略。** 无论哪个 provider 持有工具槽，本 provider 都会挂载 `cua` 审批策略。`tools/pre-execute` 监听器（以 `prepend` 注册）用 `cua` 操作 schema 校验参数，在 autonomy 或 taint 门控询问任何人之前，拒绝未知方法或不接受的参数，并说明有效方法或参数。存在 `ctx.taint` 时，`metadata` 方法的结果与失败调用标为 `verified`（其余 `cua` 结果仍为不可信），按效果对调用分类，并在审批问题中写明动作（例如 `Clicking in the agent's desktop (application app-1, window 2)`）。受污染时，`observe` 调用直接通过；隔离桌面上的 `focus` 与 `pointer-move` 调用直接通过；`input`、`launch` 以及 Host 电脑上除 `observe` 与 `metadata` 之外的所有调用都会询问。用户在隔离桌面上允许一次 `input` 或 `launch` 调用后，同一 Session、同一轮次、同一环境中的后续同类调用不再询问，并记录为 `allowance` 决定。这类调用的审批问题会说明：批准后本轮剩余时间里也允许在智能体桌面上点击、输入、打开应用并浏览网页。用户在收件箱中作出决定时，该批准还会通过可选的 `egress` 服务（`openWebBrowsing`，由该 Session 持有）为该环境开放网页浏览，直到覆盖结束；存储的允许规则或自动决定不会开放浏览。声明 `intent` 为 `send`、`submit`、`delete`、`publish` 或 `pay` 的调用、新一轮次、用户接管、环境变化或被拒绝的审批会结束该覆盖并关闭浏览；`computer-use-guard` 仍会对敏感动作询问。
+**审批与信任策略。** 无论哪个 provider 持有工具槽，本 provider 都会挂载 `cua` 审批策略。`tools/pre-execute` 监听器（以 `prepend` 注册）用 `cua` 操作 schema 校验参数，在 autonomy 或 taint 门控询问任何人之前，拒绝未知方法或不接受的参数，并说明有效方法或参数。存在 `ctx.taint` 时，`metadata` 方法的结果与失败调用标为 `verified`（其余 `cua` 结果仍为不可信），按效果对调用分类，并在审批问题中写明动作（例如 `Clicking in the agent's desktop (application app-1, window 2)`）。受污染时，`observe` 调用直接通过；隔离桌面上的 `focus` 与 `pointer-move` 调用直接通过；`input`、`launch` 以及 Host 电脑上除 `observe` 与 `metadata` 之外的所有调用都会询问。用户在隔离桌面上允许一次 `input` 或 `launch` 调用后，同一 Session、同一轮次、同一环境中的后续同类调用不再询问，并记录为 `allowance` 决定，批准指明了人时一并记录此人。这类调用的审批问题会说明：批准后本轮剩余时间里也允许在智能体桌面上点击、输入、打开应用并浏览网页。用户在收件箱中作出决定时，该批准还会通过可选的 `egress` 服务（`openWebBrowsing`，由该 Session 持有）为该环境开放网页浏览，直到覆盖结束；存储的允许规则或自动决定不会开放浏览。声明 `intent` 为 `send`、`submit`、`delete`、`publish` 或 `pay` 的调用、新一轮次、用户接管、环境变化或被拒绝的审批会结束该覆盖并关闭浏览；`computer-use-guard` 仍会对敏感动作询问。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

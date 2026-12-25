@@ -5,12 +5,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccessRequests, BlockAuthors, countAuthors, RequestAccess, TemplateLibrary, type SpaceDocsPort } from '../src/client/SpaceDocsAccess.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
+if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+
+/** Open the listbox select whose accessible name ends with `name` and pick `option`. */
+function choose(name: string, option: string): void {
+  fireEvent.click(screen.getByRole('button', { name: label => label.endsWith(name) }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
+}
+
 afterEach(cleanup)
 
 const t = (key: SpaceKey, values?: Record<string, string | number>): string =>
   Object.entries(values ?? {}).reduce<string>((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), en[key])
 
-const base = { spaceId: 's', requesterId: 'bo', level: 'write' as const, note: '', state: 'open' as const, decidedBy: null,
+const base = { spaceId: 's', kind: 'page' as const, requesterId: 'bo', level: 'write' as const, note: '', state: 'open' as const, decidedBy: null,
   grantedLevel: null, decidedAt: null, createdAt: '2026-01-01T00:00:00Z' }
 
 function port(patch: Partial<SpaceDocsPort> = {}): { [K in keyof SpaceDocsPort]: ReturnType<typeof vi.fn> } {
@@ -28,13 +36,35 @@ function port(patch: Partial<SpaceDocsPort> = {}): { [K in keyof SpaceDocsPort]:
 const nameOf = (id: string): string => id.toUpperCase()
 
 describe('AccessRequests', () => {
+  it('takes back the access of an approved Session request, and grants a Session request at write without a choice', async () => {
+    const p = port({ listAccessRequests: vi.fn(async () => [
+      { ...base, id: 'r-on', kind: 'session' as const, pageId: 'x', state: 'approved' as const, pageTitle: 'Triage' },
+      { ...base, id: 'r-ask', kind: 'file' as const, pageId: 'f', pageTitle: 'notes.md' },
+    ]) })
+    render(<AccessRequests port={p as never} spaceId="s" actorId="ada" nameOf={nameOf} t={t} />)
+    expect(await screen.findByText(t('docs.requests.granted', { name: 'BO', page: 'Triage' }))).toBeTruthy()
+    expect(screen.queryByRole('button', { name: label => label.endsWith(en['docs.requests.grant']) })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['docs.requests.revoke'] }))
+    await waitFor(() => { expect(p.decideAccessRequest).toHaveBeenCalledWith({ requestId: 'r-on', actorId: 'ada', decision: 'denied' }) })
+  })
+
+  it('names a Session without a title in the reader’s language, in open and approved requests', async () => {
+    const p = port({ listAccessRequests: vi.fn(async () => [
+      { ...base, id: 'r-on', kind: 'session' as const, pageId: 'x', state: 'approved' as const, pageTitle: '' },
+      { ...base, id: 'r-ask', kind: 'session' as const, pageId: 'y', pageTitle: '' },
+    ]) })
+    render(<AccessRequests port={p as never} spaceId="s" actorId="ada" nameOf={nameOf} t={t} />)
+    expect(await screen.findByText(/BO can edit "untitled Session"/u)).toBeTruthy()
+    expect(screen.getByText(/BO asks to .* "untitled Session"/u)).toBeTruthy()
+  })
+
   it('lists open requests and approves one at a lower level, then reloads', async () => {
     const open = { ...base, pageId: 'p', id: 'req-1', pageTitle: 'Plan', note: 'please' }
     const host = port({ listAccessRequests: vi.fn().mockResolvedValueOnce([open]).mockResolvedValue([]) })
     render(<AccessRequests port={host as never} spaceId="s" actorId="owner" nameOf={nameOf} t={t} />)
     expect(await screen.findByText('BO asks to edit "Plan"')).toBeTruthy()
     expect(screen.getByText('please')).toBeTruthy()
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'comment' } })
+    choose(en['docs.requests.grant'], en['docs.level.comment'])
     fireEvent.click(screen.getByRole('button', { name: en['docs.requests.approve'] }))
     await waitFor(() => { expect(host.decideAccessRequest).toHaveBeenCalledWith({ requestId: 'req-1', actorId: 'owner', decision: 'approved', level: 'comment' }) })
     expect(await screen.findByText(en['docs.requests.none'])).toBeTruthy()
@@ -56,7 +86,7 @@ describe('AccessRequests', () => {
     const host = port({ listAccessRequests: vi.fn(async () => { throw new Error('offline') }) })
     render(<AccessRequests port={host as never} spaceId="s" actorId="owner" nameOf={nameOf} t={t} />)
     expect((await screen.findByRole('alert')).textContent).toBe('offline')
-    expect(screen.getByText(en['docs.requests.loading'])).toBeTruthy()
+    expect(screen.getByRole('status', { name: en['docs.requests.loading'] })).toBeTruthy()
   })
 })
 
@@ -64,7 +94,7 @@ describe('RequestAccess', () => {
   it('sends the chosen level and note, then offers to withdraw', async () => {
     const host = port()
     render(<RequestAccess port={host as never} spaceId="s" pageId="p" actorId="bo" t={t} />)
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'comment' } })
+    choose(en['docs.request.level'], en['docs.level.comment'])
     fireEvent.change(screen.getByRole('textbox'), { target: { value: ' need it ' } })
     fireEvent.click(screen.getByRole('button', { name: en['docs.request.send'] }))
     expect(await screen.findByText(en['docs.request.pending'], { exact: false })).toBeTruthy()
@@ -100,7 +130,7 @@ describe('BlockAuthors', () => {
     details.open = true
     fireEvent(details, new Event('toggle'))
     expect(await screen.findByText('BO: 2 blocks')).toBeTruthy()
-    expect(screen.getByText(`${en['docs.authors.unknown']}: 1 blocks`)).toBeTruthy()
+    expect(screen.getByText(`${en['docs.authors.unknown']}: 1 block`)).toBeTruthy()
     fireEvent(details, new Event('toggle'))
     expect(host.blockAuthors).toHaveBeenCalledTimes(1)
     expect(countAuthors([{ blockId: 'x', authorId: null, revisionId: 'r' }, { blockId: 'y', authorId: 'a', revisionId: 'r' }])).toEqual([['a', 1], [null, 1]])

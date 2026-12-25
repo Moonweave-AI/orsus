@@ -47,6 +47,18 @@ export const checkpointRecordSchema = z.object({
   from: z.string().min(1).optional(),
   /** Person id of the creator. */
   by: z.string().min(1),
+  /** Workspace snapshot taken with the record; a record without one cannot be reverted to. */
+  snapshot: z.string().min(1).optional(),
+  /** Set on a checkpoint that kept the files a revert, or the undo of a revert, replaced; `title` then names the checkpoint restored. */
+  replacedBy: z.enum(['revert', 'undo']).optional(),
+  /** Set on the checkpoint saved automatically when a Session starts. */
+  auto: z.literal(true).optional(),
+  /** Set with `replacedBy` when the checkpoint restored was the one saved at the start of its Session. */
+  ofStart: z.literal(true).optional(),
+  /** Set when the record belongs to a product Session that had no work session; `session` and `spaceId` are then derived on read. */
+  productSession: z.string().min(1).optional(),
+  /** Why a start checkpoint holds no files. */
+  failure: z.object({ code: z.string().min(1), detail: z.string() }).optional(),
 })
 
 /** Stored value of {@link checkpointRecordSchema}. */
@@ -61,5 +73,9 @@ export const workspaceCommsSpec = defineDomain({
     session: domainTable<string, SessionRecord>(sessionRecordSchema),
     checkpoint: domainTable<string, CheckpointRecord>(checkpointRecordSchema),
     allowance_label: domainTable<string, string>(z.string()),
+    /** Inbox item ids whose chosen `session` allowance was not stored because the agent had no open Session. */
+    allowance_unstored: domainTable<string, true>(z.literal(true)),
+    /** Message id of a forwarded copy to the message id it quotes. */
+    forward: domainTable<string, string>(z.string().min(1)),
   },
 })

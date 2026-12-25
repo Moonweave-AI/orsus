@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
+import { FILES_PANEL_ID, type GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -8,6 +8,7 @@ import { allowAllAccess, makeTranslate } from '@moonweaveai/orsus-client-test-ru
 import type { ReactNode } from 'react'
 import type {
   SidebarFooterActionOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarSectionOwnerProps,
+  SidebarOnboardingOwnerProps,
   SidebarSettingsOwnerProps,
 } from '../src/client/contract/slots.ts'
 import { HeaderLeadingControls, type HeaderLeadingControlsProps } from '../src/client/HeaderLeadingControls.tsx'
@@ -23,6 +24,7 @@ const t: SidebarRootComponentProps['t'] = makeTranslate({ ...commonEn, ...en })
 
 afterEach(() => {
   cleanup()
+  window.sessionStorage.clear()
   delete document.documentElement.dataset.platform
   vi.unstubAllEnvs()
   vi.useRealTimers()
@@ -35,12 +37,14 @@ type AttentionSnapshot = Parameters<Parameters<SidebarRootComponentProps['useSes
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: SidebarRootComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mountShell({ collapsed = false, width = 300, shortcuts = [], responsiveNavigation, onNavigate }: {
+function mountShell({ collapsed = false, width = 300, shortcuts = [], drawer, onNavigate, sessionTarget, openSearch = () => {} }: {
   collapsed?: boolean
   width?: number
   shortcuts?: readonly ShortcutCatalogEntry[]
-  responsiveNavigation?: SidebarRootComponentProps['responsiveNavigation']
+  drawer?: boolean
   onNavigate?: () => void
+  sessionTarget?: { readonly label: string; readonly path: string }
+  openSearch?: () => void
 } = {}) {
   const startSession = vi.fn()
   const toggleSidebar = vi.fn()
@@ -48,28 +52,35 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
   let navigationOwner: SidebarSectionOwnerProps | undefined
   let settingsOwner: SidebarSettingsOwnerProps | undefined
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
+  let onboardingOwner: SidebarOnboardingOwnerProps | undefined
   const brandMark = <span data-testid="custom-brand-mark">M</span>
   const brandName = <span data-testid="custom-brand-name">Custom Brand</span>
-  let current = { collapsed, width, responsiveNavigation }
+  let current = { collapsed, width, drawer }
   const root = () => (
     <SidebarRoot
 
       collapsed={current.collapsed} width={current.width}
-      {...(current.responsiveNavigation === undefined ? {} : { responsiveNavigation: current.responsiveNavigation })}
+      {...(current.drawer === undefined ? {} : { drawer: current.drawer })}
       {...(onNavigate === undefined ? {} : { onNavigate })}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useShortcuts={selector => selector(shortcuts)}
+      useNavIds={selector => selector([])} useSessionTarget={select => select(sessionTarget)}
+      useSearchEntry={select => select({ label: () => 'Find sessions', tooltip: () => 'Search' })}
+      useSearchRequested={select => select(false)} openSearch={openSearch} useShortcuts={selector => selector(shortcuts)}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={startSession} toggleSidebar={toggleSidebar} t={t}
       renderSlot={((
         key: string,
-        owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSettingsOwnerProps,
+        owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSettingsOwnerProps | SidebarOnboardingOwnerProps,
         options?: { fallback?: ReactNode },
       ) => {
         if (key === 'sidebar.command' || key === 'sidebar.space.switcher') return options?.fallback ?? null
-        if (key === 'sidebar.actions' || key === 'sidebar.onboarding') return null
+        if (key === 'sidebar.onboarding') {
+          onboardingOwner = owner as SidebarOnboardingOwnerProps
+          return <button type="button" data-testid="onboarding-entry" />
+        }
+        if (key === 'sidebar.actions') return null
         if (key === 'sidebar.brand.mark') return brandMark
         if (key === 'sidebar.brand.name') return brandName
         if (key === 'sidebar.toggle.badge') return null
@@ -107,6 +118,10 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
       if (settingsOwner === undefined) throw new Error('settings owner not rendered')
       return settingsOwner
     },
+    onboardingOwner: () => {
+      if (onboardingOwner === undefined) throw new Error('onboarding owner not rendered')
+      return onboardingOwner
+    },
     footerActionOwner: () => {
       if (footerActionOwner === undefined) throw new Error('footer action owner not rendered')
       return footerActionOwner
@@ -119,35 +134,18 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
 }
 
 describe('SidebarRoot shell', () => {
-  it('puts the phone menu in the frame seat outside the sidebar column', () => {
-    const element = document.createElement('div')
-    document.body.append(element)
-    const openDrawer = vi.fn()
-    try {
-      mountShell({ responsiveNavigation: { element, mobile: true, open: false, openDrawer } })
-      const menu = within(element).getByRole('button', { name: 'Open navigation' })
-      expect(menu).toHaveProperty('textContent', 'More')
-      expect(menu.getAttribute('aria-expanded')).toBe('false')
-      fireEvent.click(menu)
-      expect(openDrawer).toHaveBeenCalledOnce()
-    } finally {
-      element.remove()
-    }
+  it('marks the sidebar column as the drawer only while it renders as the drawer', () => {
+    const shell = mountShell({ drawer: true })
+    const column = () => document.querySelector('[data-nav]')!
+    expect(column().hasAttribute('data-drawer')).toBe(true)
+    shell.rerender({ drawer: false })
+    expect(column().hasAttribute('data-drawer')).toBe(false)
   })
 
-  it('keeps the drawer opener focused when the phone tabs move to the tablet header', () => {
-    const element = document.createElement('div')
-    document.body.append(element)
-    const navigation = { element, mobile: true, open: false, openDrawer: vi.fn() }
-    try {
-      const shell = mountShell({ responsiveNavigation: navigation })
-      const menu = within(element).getByRole('button', { name: 'Open navigation' })
-      menu.focus()
-      shell.rerender({ responsiveNavigation: { ...navigation, mobile: false } })
-      expect(document.activeElement).toBe(within(element).getByRole('button', { name: 'Open navigation' }))
-    } finally {
-      element.remove()
-    }
+  it('renders no tablet bar or phone tabs for the drawer', () => {
+    mountShell({ drawer: true })
+    expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull()
+    expect(screen.queryByRole('tablist')).toBeNull()
   })
 
   it('lets a navigation section dismiss the drawer without changing panels', () => {
@@ -168,12 +166,16 @@ describe('SidebarRoot shell', () => {
     fireEvent.focus(quickAction)
     expect(Array.from(screen.getByRole('tooltip').querySelectorAll('kbd'), key => key.textContent)).toEqual(['Ctrl', 'N'])
     cleanup()
+    document.documentElement.dataset.platform = 'darwin'
     render(<HeaderLeadingControls toggleSidebar={vi.fn()} startSession={vi.fn()} selectPanel={vi.fn()} t={t}
-
+      renderSlot={() => null}
       usePanelInfo={neverHook} useSessions={neverHook} useSessionStatus={neverHook}
       useSessionRetainInfo={neverHook} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
-      usePanels={select => select([])} useNavIds={select => select([])} useShortcuts={select => select([shortcut])} />)
+      usePanels={select => select([])}
+      useNavIds={select => select([])} useSessionTarget={select => select(undefined)}
+      useSearchEntry={select => select(undefined)}
+      useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={select => select([shortcut])} />)
     const button = screen.getByRole('button', { name: 'New session' })
     expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+N')
     fireEvent.focus(button)
@@ -192,6 +194,25 @@ describe('SidebarRoot shell', () => {
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
   })
 
+  it('names the workspace a new session starts in, and only in the wide column', () => {
+    mountShell({ sessionTarget: { label: 'billing', path: '/projects/billing' } })
+    const action = document.querySelector('[data-sidebar-actions]')!.firstElementChild!
+    expect(within(action as HTMLElement).getByText('billing').getAttribute('title')).toBe('/projects/billing')
+    expect(action.getAttribute('aria-label')).toBe('New session')
+    cleanup()
+    mountShell({ collapsed: true, width: 56, sessionTarget: { label: 'billing', path: '/projects/billing' } })
+    expect(screen.queryByText('billing')).toBeNull()
+  })
+
+  it('seats the getting-started entry in the account row and its checklist above the footer', () => {
+    const { onboardingOwner } = mountShell()
+    const account = document.querySelector('[data-sidebar-section="account"]')!
+    expect(account.contains(screen.getByTestId('onboarding-entry'))).toBe(true)
+    const host = onboardingOwner().checklistHost
+    expect(host?.getAttribute('data-sidebar-section')).toBe('onboarding')
+    expect(host!.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('renders generic brand fallbacks when no package fills the slots', () => {
     vi.stubEnv('ORSUS_CLIENT_COMMIT_HASH', '0123456')
     vi.stubEnv('ORSUS_CLIENT_GIT_DIRTY', 'true')
@@ -200,7 +221,9 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
+      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useSearchEntry={select => select(undefined)}
+      useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -222,7 +245,9 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
+      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useSearchEntry={select => select(undefined)}
+      useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -239,7 +264,9 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
+      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useSearchEntry={select => select(undefined)}
+      useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -292,7 +319,9 @@ describe('SidebarRoot shell', () => {
       collapsed width={56}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
+      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useSearchEntry={select => select(undefined)}
+      useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -328,16 +357,57 @@ it('keeps the macOS sidebar toggle in its top strip', () => {
   expect(screen.getByTestId('custom-brand-mark')).toBeTruthy()
 })
 
-it('wires the shell.leading controls to the shared sidebar actions', () => {
+const searchEntry = { label: () => 'Search or jump to', tooltip: () => 'Search or jump to' }
+
+it('wires the macOS shell.leading controls to the shared sidebar actions', () => {
+  document.documentElement.dataset.platform = 'darwin'
   const toggleSidebar = vi.fn()
   const startSession = vi.fn()
   // This occupant only consumes its two actions and locale, not Session hooks.
-  const props = { toggleSidebar, startSession, t, useShortcuts: select => select([{ id: 'sidebar.left.toggle' as ShortcutCommandId, label: 'Toggle sidebar', aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys: ['⌘', 'B'], aria: 'Meta+B' }]) } as HeaderLeadingControlsProps
+  const renderSlot = ((key: string) => <span data-testid={key} />) as HeaderLeadingControlsProps['renderSlot']
+  const openSearch = vi.fn()
+  const props = { toggleSidebar, startSession, openSearch, renderSlot, t, useSearchEntry: select => select(searchEntry), useShortcuts: select => select([{ id: 'session.search' as ShortcutCommandId, label: 'Search', aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys: ['⌘', 'K'], aria: 'Meta+K' }, { id: 'sidebar.left.toggle' as ShortcutCommandId, label: 'Toggle sidebar', aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys: ['⌘', 'B'], aria: 'Meta+B' }]) } as HeaderLeadingControlsProps
   render(<HeaderLeadingControls {...props} />)
   fireEvent.click(screen.getByRole('button', { name: en['toggle.open'] }))
   fireEvent.click(screen.getByRole('button', { name: en['session.new.label'] }))
+  expect(screen.getByRole('button', { name: en['toggle.open'] }).contains(screen.getByTestId('shell.leading.badge'))).toBe(true)
   expect(toggleSidebar).toHaveBeenCalledOnce()
   expect(startSession).toHaveBeenCalledOnce()
+  const search = screen.getByRole('button', { name: 'Search or jump to' })
+  expect(search.getAttribute('aria-keyshortcuts')).toBe('Meta+K')
+  fireEvent.focus(search)
+  expect(screen.getByRole('tooltip').textContent).toContain('Search or jump to')
+  expect(Array.from(screen.getByRole('tooltip').querySelectorAll('kbd'), key => key.textContent)).toEqual(['⌘', 'K'])
+  fireEvent.click(search)
+  expect(openSearch).toHaveBeenCalledOnce()
+})
+
+it('offers only the sidebar-open control in the shell.leading seat off macOS', () => {
+  const toggleSidebar = vi.fn()
+  const startSession = vi.fn()
+  const renderSlot = (() => null) as HeaderLeadingControlsProps['renderSlot']
+  const props = { toggleSidebar, startSession, renderSlot, t, useSearchEntry: select => select(undefined),
+    useShortcuts: select => select([]) } as HeaderLeadingControlsProps
+  render(<HeaderLeadingControls {...props} />)
+  fireEvent.click(screen.getByRole('button', { name: en['toggle.open'] }))
+  expect(screen.getAllByRole('button')).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: en['session.new.label'] })).toBeNull()
+  expect(toggleSidebar).toHaveBeenCalledOnce()
+  expect(startSession).not.toHaveBeenCalled()
+})
+
+describe('Windows caption search', () => {
+  afterEach(() => { document.documentElement.removeAttribute('data-windows-titlebar') })
+
+  it('offers the search button only while the caption row holds a collapsed sidebar', () => {
+    document.documentElement.setAttribute('data-windows-titlebar', '')
+    const openSearch = vi.fn()
+    const shell = mountShell({ collapsed: true, openSearch })
+    fireEvent.click(screen.getByRole('button', { name: 'Find sessions' }))
+    expect(openSearch).toHaveBeenCalledOnce()
+    shell.rerender({ collapsed: false })
+    expect(screen.queryByRole('button', { name: 'Find sessions' })).toBeNull()
+  })
 })
 
 describe('Windows caption tooltips', () => {
@@ -385,7 +455,7 @@ it('uses the same effective sidebar binding for hover/focus hints and ARIA', () 
 })
 
 describe('Design Lab v7 sidebar structure', () => {
-  it('places New session before sidebar.command, splits nav 4+More with stay-open level 2 and Escape, and switches Sessions/Pages/Files', () => {
+  it('places New session before sidebar.command, splits nav 4+More, keeps pins in the list, closes More on a pick and on Escape, and switches Sessions/Pages/Files', () => {
     const selectPanel = vi.fn()
     const panelId = (id: string): SidebarPanelMetadata['id'] => id as SidebarPanelMetadata['id']
     const panels: readonly SidebarPanelMetadata[] = [
@@ -402,7 +472,8 @@ describe('Design Lab v7 sidebar structure', () => {
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={selectPanel}
       usePanels={selector => selector(panels)}
-      useNavIds={selector => selector(['favorites', 'docs-spaces', 'spaces', 'space-files'])}
+      useNavIds={selector => selector(['favorites', 'docs-spaces', 'spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+      useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
       useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
@@ -433,15 +504,26 @@ describe('Design Lab v7 sidebar structure', () => {
     expect(screen.getByTestId('nav-space-files')).toBeTruthy()
 
     const more = within(nav).getByRole('button', { name: 'More' })
+    // Pins stand in the list itself; More holds only the pages without a row.
+    fireEvent.click(within(switcher).getByRole('button', { name: 'Sessions' }))
+    expect(screen.getByTestId('nav-favorites')).toBeTruthy()
     fireEvent.click(more)
     expect(document.querySelector('[data-sidebar-view="more"]')).not.toBeNull()
-    expect(screen.getByTestId('nav-favorites')).toBeTruthy()
+    expect(screen.queryByTestId('nav-favorites')).toBeNull()
     const org = screen.getByRole('button', { name: 'Org' })
-    fireEvent.click(org)
-    expect(selectPanel).toHaveBeenCalledWith('org-chart')
-    expect(document.querySelector('[data-sidebar-view="more"]')).not.toBeNull()
-
+    // An open menu or dialog takes Escape before the sidebar goes back.
+    const popup = document.createElement('div')
+    popup.setAttribute('role', 'dialog')
+    document.body.append(popup)
     fireEvent.keyDown(org, { key: 'Escape' })
+    expect(document.querySelector('[data-sidebar-view="more"]')).not.toBeNull()
+    popup.remove()
+    fireEvent.keyDown(org, { key: 'Escape' })
+    expect(document.querySelector('[data-sidebar-view="more"]')).toBeNull()
+
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole('button', { name: 'Org' }))
+    expect(selectPanel).toHaveBeenCalledWith('org-chart')
     expect(document.querySelector('[data-sidebar-view="more"]')).toBeNull()
     expect(renderedSlots).toContain('sidebar.navigation:favorites')
   })
@@ -462,7 +544,8 @@ describe('Design Lab v7 sidebar structure', () => {
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={selector => selector({ activePanelId })} selectPanel={selectPanel}
         usePanels={selector => selector(panels)}
-        useNavIds={selector => selector([])}
+        useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+        useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
         useShortcuts={selector => selector([])}
         useResource={useResource} useWorkspaces={neverHook}
         {...allowAllAccess}
@@ -479,6 +562,7 @@ describe('Design Lab v7 sidebar structure', () => {
     )
     const view = render(renderTree(false))
     const messagesBtn = screen.getByRole('button', { name: 'Messages' })
+    fireEvent.scroll(view.container.querySelector('[data-sidebar-body]')!, { target: { scrollTop: 120 } })
     fireEvent.click(messagesBtn)
     expect(selectPanel).not.toHaveBeenCalled()
     expect(onNavigate).not.toHaveBeenCalled()
@@ -487,6 +571,8 @@ describe('Design Lab v7 sidebar structure', () => {
     // Escape returns to level 1.
     fireEvent.keyDown(screen.getByRole('button', { name: en['nav.back'] }), { key: 'Escape' })
     expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
+    // The list stands where the person left it.
+    expect(view.container.querySelector('[data-sidebar-body]')!.scrollTop).toBe(120)
 
     // Deep link onto comms-messages auto-opens level-2 view; Back suppresses reopen until leaving.
     activePanelId = panelId('comms-messages')
@@ -530,5 +616,373 @@ describe('Design Lab v7 sidebar structure', () => {
     act(() => { vi.advanceTimersByTime(200) })
     fireEvent.click(screen.getByRole('button', { name: 'Messages' }))
     expect(toggleSidebar).toHaveBeenCalledOnce()
+
+    // Collapsed rail also expands when entering the More secondary-panels view.
+    const morePanels: readonly SidebarPanelMetadata[] = [
+      ...panels,
+      { id: panelId('org-chart'), order: 30, label: 'Org' },
+    ]
+    const moreToggle = vi.fn()
+    cleanup()
+    render(
+      <SidebarRoot
+        collapsed width={284} onNavigate={onNavigate}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={selector => selector({ activePanelId: panelId('home') })} selectPanel={selectPanel}
+        usePanels={selector => selector(morePanels)}
+        useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+        useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
+        useShortcuts={selector => selector([])}
+        useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={moreToggle} t={t}
+        renderSlot={(() => null) as SidebarRootComponentProps['renderSlot']}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: en['nav.more'] }))
+    expect(moreToggle).toHaveBeenCalledOnce()
+  })
+})
+
+describe('collapsed rail sections', () => {
+  it('offers one button per section that expands the sidebar on it', () => {
+    const toggleSidebar = vi.fn()
+    const openSearch = vi.fn()
+    const root = (collapsed: boolean) => (
+      <SidebarRoot
+        collapsed={collapsed} width={collapsed ? 56 : 284}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+        useNavIds={selector => selector(['docs-spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+        useSearchEntry={select => select(searchEntry)} useSearchRequested={select => select(false)} openSearch={openSearch}
+        useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={toggleSidebar} t={t}
+        renderSlot={((key: string, _owner: unknown, options?: { only?: string; fallback?: ReactNode }) => (
+          key === 'sidebar.navigation' ? <div data-testid={`nav-${options?.only ?? 'all'}`} /> : options?.fallback ?? null
+        )) as SidebarRootComponentProps['renderSlot']}
+      />
+    )
+    vi.useFakeTimers()
+    const view = render(root(true))
+    // The rail hides the Session list, so its own button is there on Sessions too.
+    expect(screen.getAllByRole('button', { name: 'Search or jump to' })).toHaveLength(1)
+    const rail = view.container.querySelector<HTMLElement>('[data-sidebar-sections]')!
+    expect(within(rail).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Sessions', 'Pages', 'Files'])
+    fireEvent.click(within(rail).getByRole('button', { name: 'Files' }))
+    expect(toggleSidebar).toHaveBeenCalledOnce()
+    view.rerender(root(false))
+    expect(screen.getByTestId('nav-space-files')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Search or jump to' })).toBeNull()
+    view.rerender(root(true))
+    act(() => { vi.advanceTimersByTime(1000) })
+    fireEvent.click(screen.getByRole('button', { name: 'Search or jump to' }))
+    expect(openSearch).toHaveBeenCalledOnce()
+  })
+
+  it('follows the open panel to its section and leaves out a page tree nobody provides', () => {
+    let activePanelId: SidebarPanelMetadata['id'] | null = null
+    let searchRequested = false
+    const root = () => (
+      <SidebarRoot
+        collapsed={false} width={284}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={selector => selector({ activePanelId })} selectPanel={() => {}} usePanels={selector => selector([])}
+        useNavIds={selector => selector(['space-files'])} useSessionTarget={select => select(undefined)}
+        useSearchEntry={select => select(undefined)} useSearchRequested={select => select(searchRequested)} openSearch={() => {}}
+        useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+        renderSlot={((key: string, _owner: unknown, options?: { only?: string }) => (
+          key === 'sidebar.navigation' ? <div data-testid={`nav-${options?.only ?? 'all'}`} /> : null
+        )) as SidebarRootComponentProps['renderSlot']}
+      />
+    )
+    const view = render(root())
+    const switcher = screen.getByRole('group', { name: 'Sidebar content' })
+    expect(within(switcher).getAllByRole('button').map(button => button.textContent)).toEqual(['Sessions', 'Files'])
+    expect(screen.queryByTestId('nav-space-files')).toBeNull()
+    activePanelId = FILES_PANEL_ID
+    view.rerender(root())
+    expect(screen.getByTestId('nav-space-files')).toBeTruthy()
+    // Only the Session list can open a requested search, so the request brings that list back.
+    searchRequested = true
+    view.rerender(root())
+    expect(screen.queryByTestId('nav-space-files')).toBeNull()
+    expect(view.container.querySelector('[data-sidebar-section="workspaces"]')).not.toBeNull()
+  })
+})
+
+describe('sidebar scroll persistence and restoration', () => {
+  const panelId = (id: string): SidebarPanelMetadata['id'] => id as SidebarPanelMetadata['id']
+
+  function installScrollMetrics(el: HTMLElement, getMetrics: () => { clientHeight: number; scrollHeight: number }): void {
+    let top = el.scrollTop
+    Object.defineProperties(el, {
+      clientHeight: { configurable: true, get: () => getMetrics().clientHeight },
+      scrollHeight: { configurable: true, get: () => getMetrics().scrollHeight },
+      scrollTop: {
+        configurable: true,
+        get: () => top,
+        set: (next: number) => {
+          const { clientHeight, scrollHeight } = getMetrics()
+          const max = Math.max(0, scrollHeight - clientHeight)
+          top = clientHeight > 0 || scrollHeight > 0 ? Math.max(0, Math.min(next, max)) : next
+        },
+      },
+    })
+  }
+
+  it('keeps scroll position across closing and opening the sidebar', () => {
+    vi.useFakeTimers()
+    let collapsed = false
+    let metrics = { clientHeight: 240, scrollHeight: 640 }
+    const tree = () => (
+      <SidebarRoot
+        collapsed={collapsed} width={collapsed ? 56 : 284}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+        useNavIds={selector => selector(['docs-spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+        useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
+        useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+        renderSlot={((key: string) => key === 'sidebar.workspaces' ? <div data-testid="rows" /> : null) as
+          SidebarRootComponentProps['renderSlot']}
+      />
+    )
+    const view = render(tree())
+    const body = () => view.container.querySelector<HTMLElement>('[data-sidebar-scroll]')!
+    installScrollMetrics(body(), () => metrics)
+
+    body().scrollTop = 140
+    fireEvent.scroll(body())
+    expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('140')
+
+    collapsed = true
+    view.rerender(tree())
+    // Clamping while collapsing or after .collapsed hides .regionArea must not overwrite storage.
+    metrics = { clientHeight: 240, scrollHeight: 240 }
+    body().scrollTop = 0
+    fireEvent.scroll(body())
+    act(() => { vi.advanceTimersByTime(200) })
+    fireEvent.scroll(body())
+    expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('140')
+
+    metrics = { clientHeight: 240, scrollHeight: 640 }
+    collapsed = false
+    view.rerender(tree())
+    expect(body().scrollTop).toBe(140)
+    fireEvent.scroll(body())
+    expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('140')
+  })
+
+  it('stores and restores independent scroll positions for Sessions, Pages, and Files', () => {
+    let activePanelId: SidebarPanelMetadata['id'] | null = null
+    const heights = { sessions: 700, pages: 500, files: 800 }
+    let currentSection: 'sessions' | 'pages' | 'files' = 'sessions'
+    const tree = () => (
+      <SidebarRoot
+        collapsed={false} width={284}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={selector => selector({ activePanelId })} selectPanel={() => {}} usePanels={selector => selector([])}
+        useNavIds={selector => selector(['docs-spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+        useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
+        useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+        renderSlot={((key: string, _owner: unknown, options?: { only?: string }) => {
+          if (key === 'sidebar.workspaces') {
+            currentSection = 'sessions'
+            return <div data-testid="sessions-list" />
+          }
+          if (key === 'sidebar.navigation' && options?.only === 'docs-spaces') {
+            currentSection = 'pages'
+            return <div data-testid="pages-list" />
+          }
+          if (key === 'sidebar.navigation' && options?.only === FILES_PANEL_ID) {
+            currentSection = 'files'
+            return <div data-testid="files-list" />
+          }
+          return null
+        }) as SidebarRootComponentProps['renderSlot']}
+      />
+    )
+    const view = render(tree())
+    const body = () => view.container.querySelector<HTMLElement>('[data-sidebar-scroll]')!
+    const attachAndScroll = (target: number): void => {
+      const section = currentSection
+      installScrollMetrics(body(), () => ({ clientHeight: 200, scrollHeight: heights[section] }))
+      body().scrollTop = target
+      fireEvent.scroll(body())
+    }
+
+    attachAndScroll(95)
+
+    const switcher = screen.getByRole('group', { name: 'Sidebar content' })
+    fireEvent.click(within(switcher).getByRole('button', { name: 'Pages' }))
+    expect(body().scrollTop).toBe(0)
+    attachAndScroll(55)
+
+    activePanelId = FILES_PANEL_ID
+    view.rerender(tree())
+    expect(body().scrollTop).toBe(0)
+    attachAndScroll(210)
+
+    const protoSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    const heightSpy = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => heights[currentSection])
+    try {
+      activePanelId = null
+      view.rerender(tree())
+      expect(body().scrollTop).toBe(95)
+
+      activePanelId = panelId('docs-spaces')
+      view.rerender(tree())
+      expect(body().scrollTop).toBe(55)
+
+      activePanelId = FILES_PANEL_ID
+      view.rerender(tree())
+      expect(body().scrollTop).toBe(210)
+    } finally {
+      protoSpy.mockRestore()
+      heightSpy.mockRestore()
+    }
+  })
+
+  it('ignores scroll events caused by the list being hidden, emptied, or not yet filled', () => {
+    let items = ['a', 'b', 'c']
+    let metrics = { clientHeight: 200, scrollHeight: 600 }
+    const tree = () => (
+      <SidebarRoot
+        collapsed={false} width={284}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+        useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+        useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
+        useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+        renderSlot={((key: string) => key === 'sidebar.workspaces' && items.length > 0
+          ? <div>{items.map(id => <div key={id}>{id}</div>)}</div>
+          : null) as SidebarRootComponentProps['renderSlot']}
+      />
+    )
+    const view = render(tree())
+    const body = view.container.querySelector<HTMLElement>('[data-sidebar-scroll]')!
+    const region = body.firstElementChild as HTMLElement
+    installScrollMetrics(body, () => metrics)
+
+    body.scrollTop = 160
+    fireEvent.scroll(body)
+    expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('160')
+
+    // Hidden scrollport or region clamps to 0 without overwriting stored scrollTop.
+    region.style.display = 'none'
+    body.scrollTop = 0
+    fireEvent.scroll(body)
+    expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('160')
+    region.style.display = ''
+
+    // Clamped downward because the list has not filled back to 160 yet (maxScroll = 40 < 160).
+    body.scrollTop = 160
+    fireEvent.scroll(body)
+    metrics = { clientHeight: 200, scrollHeight: 240 }
+    body.scrollTop = 40
+    fireEvent.scroll(body)
+    expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('160')
+
+    // Emptied list clamps to 0 without overwriting stored scrollTop.
+    items = []
+    metrics = { clientHeight: 200, scrollHeight: 200 }
+    view.rerender(tree())
+    body.scrollTop = 0
+    fireEvent.scroll(body)
+    expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('160')
+  })
+
+  it('restores a saved scroll position once a late-filling list becomes long enough', async () => {
+    window.sessionStorage.setItem('orsus.sidebar.scrollTop.v1:sessions', '180')
+    let count = 0
+    const clientSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 200 + count * 40)
+    try {
+      const tree = () => (
+        <SidebarRoot
+          collapsed={false} width={284}
+          useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+          usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+          useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+          useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
+          useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+          {...allowAllAccess}
+          startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+          renderSlot={((key: string) => key === 'sidebar.workspaces' && count > 0
+            ? <div>{Array.from({ length: count }, (_, idx) => <div key={idx}>{idx}</div>)}</div>
+            : null) as SidebarRootComponentProps['renderSlot']}
+        />
+      )
+      const view = render(tree())
+      const body = view.container.querySelector<HTMLElement>('[data-sidebar-scroll]')!
+      expect(body.scrollTop).toBe(0)
+      fireEvent.scroll(body)
+      expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('180')
+
+      // Partial fill (maxScroll = 80 < 180) is not yet long enough.
+      count = 2
+      view.rerender(tree())
+      await act(async () => { await Promise.resolve() })
+      expect(body.scrollTop).toBe(0)
+
+      // Full fill (maxScroll = 240 >= 180) restores the saved position.
+      count = 6
+      view.rerender(tree())
+      await act(async () => { await Promise.resolve() })
+      expect(body.scrollTop).toBe(180)
+    } finally {
+      clientSpy.mockRestore()
+      scrollSpy.mockRestore()
+    }
+  })
+
+  it('does not overwrite a scroll the person made while waiting for the list to finish filling', async () => {
+    window.sessionStorage.setItem('orsus.sidebar.scrollTop.v1:sessions', '180')
+    let count = 2
+    const clientSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 200 + count * 40)
+    try {
+      const tree = () => (
+        <SidebarRoot
+          collapsed={false} width={284}
+          useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+          usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+          useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+          useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
+          useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+          {...allowAllAccess}
+          startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+          renderSlot={((key: string) => key === 'sidebar.workspaces'
+            ? <div>{Array.from({ length: count }, (_, idx) => <div key={idx}>{idx}</div>)}</div>
+            : null) as SidebarRootComponentProps['renderSlot']}
+        />
+      )
+      const view = render(tree())
+      const body = view.container.querySelector<HTMLElement>('[data-sidebar-scroll]')!
+      expect(body.scrollTop).toBe(0)
+
+      // Person scrolls to 50 while maxScroll is 80 (< 180).
+      body.scrollTop = 50
+      fireEvent.scroll(body)
+      expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('50')
+
+      // Remaining items arrive (maxScroll = 280 >= 180); person's position stays at 50.
+      count = 7
+      view.rerender(tree())
+      await act(async () => { await Promise.resolve() })
+      expect(body.scrollTop).toBe(50)
+      expect(window.sessionStorage.getItem('orsus.sidebar.scrollTop.v1:sessions')).toBe('50')
+    } finally {
+      clientSpy.mockRestore()
+      scrollSpy.mockRestore()
+    }
   })
 })

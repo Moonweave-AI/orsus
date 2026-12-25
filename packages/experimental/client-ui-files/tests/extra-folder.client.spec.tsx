@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { AgentReviewBar, FilesTrash, ReviewDialog, SearchFiles, TooLarge, UploadDialog, useProblemText } from '../src/client/Extra.tsx'
+import { AgentReviewBar, FilesTrash, FileVersionsDialog, ReviewDialog, SearchFiles, TooLarge, UploadDialog, useProblemText } from '../src/client/Extra.tsx'
 import { FolderView } from '../src/client/FolderView.tsx'
 import { FilesToasts } from '../src/client/FilesToasts.tsx'
 import { FilesProvider } from '../src/client/runtime.tsx'
-import { getFs, resetFsState, setDraft, setFsState } from '../src/client/store.ts'
+import { getFs, resetFsState, setDraft, setFsState, useFs } from '../src/client/store.ts'
 import type { FNode } from '../src/client/data.ts'
 import { applied, bench, failure, file, makeDataTransfer, stubDomGlobals, t } from './harness.client.ts'
 
@@ -186,12 +186,13 @@ describe('Extra components', () => {
     )
     const okFile = mkFile('fresh.md', 'hello')
     const dupFile = mkFile('dup.md', 'updated')
-    const bigFile = mkFile('huge.md', 'x', 26 * 1048576)
+    const bigFile = mkFile('huge.md', 'x', 2_000_000)
     const badFile = mkFile('app.exe', 'bin')
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
     fireEvent.change(input, { target: { files: [okFile, dupFile, bigFile, badFile] } })
     expect(screen.getByText(/fresh\.md/)).toBeTruthy()
     expect(screen.getByText(/huge\.md/)).toBeTruthy()
+    expect(screen.getByText(/over 1\.5 MB/)).toBeTruthy()
     expect(screen.getByText(/app\.exe/)).toBeTruthy()
 
     // Change dup choice to replace
@@ -202,7 +203,7 @@ describe('Extra components', () => {
     // Also drop a second duplicate file to test keep-both + freeName
     const dup2 = mkFile('dup2.md', 'body2')
     const dlg = screen.getByRole('dialog', { name: t('uploadFiles') })
-    fireEvent.drop(dlg, { dataTransfer: makeDataTransfer({}, [dup2], ['Files']) })
+    fireEvent.drop(dlg.querySelector('[data-dialog-part="body"]')!, { dataTransfer: makeDataTransfer({}, [dup2], ['Files']) })
 
     fireEvent.click(screen.getByRole('button', { name: t('upload', { length: 3 }) }))
     await settle()
@@ -223,9 +224,10 @@ describe('Extra components', () => {
     expect(b.calls.some(c => c.input['name'] === 'dup (2).md')).toBe(true)
     expect(b.calls.some(c => c.input['name'] === '.md (2)')).toBe(true)
 
-    // Refused writeNode (replace) and refused createNode (ok)
+    // Refused writeNode (replace) and refused createNode (ok): must NOT toast "Uploaded 0 files" or close
     cleanup()
-    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir="docs" onClose={onClose} /></FilesProvider>)
+    onClose.mockClear()
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir="docs" onClose={onClose} /><FilesToasts /></FilesProvider>)
     const input3 = document.querySelector<HTMLInputElement>('input[type="file"]')!
     fireEvent.change(input3, { target: { files: [mkFile('dup.md', 'v3'), mkFile('new.md', 'v4')] } })
     fireEvent.click(screen.getByRole('button', { name: t('nameConflict') }))
@@ -233,13 +235,16 @@ describe('Extra components', () => {
     b.ws.act.mockResolvedValueOnce(failure('refused')).mockResolvedValueOnce(failure('refused'))
     fireEvent.click(screen.getByRole('button', { name: t('upload', { length: 2 }) }))
     await settle()
+    expect(screen.queryByText(t('uploadedFiles', { length: 0 }))).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('renders empty and populated FilesTrash and restores or purges items', async () => {
+  it('renders empty and populated FilesTrash without unbacked 30-day claims and restores or purges items', async () => {
     const b = setup({ file: [] })
     const onClose = vi.fn()
     const { rerender } = render(<FilesProvider t={t}><FilesTrash onClose={onClose} /><FilesToasts /></FilesProvider>)
     expect(screen.getByText(t('nothingRecentlyDeleted'))).toBeTruthy()
+    expect(screen.getByRole('dialog').textContent).not.toContain('30 days')
 
     act(() => {
       b.set('file', [
@@ -263,9 +268,125 @@ describe('Extra components', () => {
     await settle()
     expect(b.ws.act.mock.calls.map(c => c[0])).toEqual(['restoreFile', 'restoreFile', 'purgeFile', 'purgeFile'])
   })
+
+  it('shows trash origin path, recorded actor, and inline error, and reverts FileVersionsDialog entries via Host undo', async () => {
+    const now = Date.now()
+    const b = setup({
+      file: [
+        file('docs', { name: 'docs', kind: 'folder' }),
+        file('tr', {
+          name: 'draft.md',
+          kind: 'md',
+          parent: 'docs',
+          size: 420,
+          trashed: true,
+          trashedWith: 'tr',
+          trashedAt: now - 86_400_000,
+          trashedBy: 'agent-scout',
+        }),
+        file('note', {
+          name: 'spec.md',
+          kind: 'md',
+          rev: 3,
+          size: 640,
+          mod: now - 120_000,
+          by: 'agent-scout',
+          written: { by: 'agent-scout', before: '# Earlier\n' },
+        }),
+      ],
+    })
+    b.bodies.set('note', '# Updated\n')
+    const activity = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        items: [{
+          id: 'act-1',
+          at: now - 60_000,
+          op: 'writeFile',
+          result: 'applied' as const,
+          actor: { id: 'agent-scout', kind: 'agent' as const },
+          text: { key: 'saved2' },
+        }],
+      },
+    }))
+    const undo = vi.fn()
+      .mockResolvedValueOnce(failure('refused', { reason: { key: 'undo.changed-since' } }))
+      .mockResolvedValueOnce(applied(null))
+    Object.assign(b.ws, { activity, undo })
+
+    const onClose = vi.fn()
+    const trashView = render(<FilesProvider t={t}><FilesTrash onClose={onClose} /><FilesToasts /></FilesProvider>)
+    expect(screen.getByRole('dialog').textContent).toContain(t('trashedFrom', { path: 'docs' }))
+    expect(screen.getByRole('dialog').textContent).toContain('Scout')
+    b.ws.act.mockResolvedValueOnce(failure('refused', { reason: { key: 'file.parent-trashed' } }))
+    fireEvent.click(screen.getByRole('button', { name: t('restore') }))
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(t('file.parent-trashed'))
+    trashView.unmount()
+
+    render(<FilesProvider t={t}><FileVersionsDialog fileId="note" onClose={onClose} /><FilesToasts /></FilesProvider>)
+    await settle()
+    expect(activity).toHaveBeenCalledWith({ entityKind: 'file', entityId: 'note', limit: 50 })
+    expect(screen.getByText(t('versionsCurrent', { rev: 3 }))).toBeTruthy()
+    expect(screen.getByText(t('versionsAgentBefore', { name: 'Scout' }))).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: t('versionsRevert') }))
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(t('undo.changed-since'))
+
+    fireEvent.click(screen.getByRole('button', { name: t('versionsRevert') }))
+    await settle()
+    expect(undo).toHaveBeenCalledTimes(2)
+
+    fireEvent.click(screen.getByRole('button', { name: t('versionsRestoreBefore') }))
+    await settle()
+    expect(b.calls.some(c => c.name === 'writeFile' && c.input['body'] === '# Earlier\n')).toBe(true)
+  })
 })
 
 describe('FolderView', () => {
+  it('shows one 16px icon size, name, size, change date, and recorded owner in both list and grid views', () => {
+    const now = Date.now()
+    setup({
+      file: [
+        file('owned', { name: 'roadmap.md', kind: 'md', size: 2048, mod: now, by: 'agent-scout' }),
+        file('plain', { name: 'notes.txt', kind: 'text', size: 512, mod: now - 86_400_000 * 2 }),
+      ],
+    })
+    render(
+      <FilesProvider t={t}>
+        <FolderView s={getFs()} dir={null} phase="ok" onOpenFile={vi.fn()} onEnter={vi.fn()} onRetry={vi.fn()} />
+      </FilesProvider>,
+    )
+
+    // List view shows Owner header, recorded Scout owner, size, modified date, and 16px file icons
+    expect(screen.getByText(t('owner'))).toBeTruthy()
+    const listRows = screen.getAllByRole('listitem')
+    expect(listRows).toHaveLength(2)
+    const ownedRow = listRows.find(el => el.textContent?.includes('roadmap.md'))!
+    const plainRow = listRows.find(el => el.textContent?.includes('notes.txt'))!
+    expect(ownedRow.textContent).toContain('Scout')
+    expect(ownedRow.textContent).toContain('2.0 KB')
+    expect(ownedRow.textContent).toContain(t('today'))
+    expect(plainRow.textContent).not.toContain('Scout')
+    expect(ownedRow.querySelector('[class*="fl-ic"] svg')?.getAttribute('width')).toBe('16')
+
+    // Switch to Grid view: exact same 16px icon size, name, size, change date, and recorded owner
+    fireEvent.click(screen.getByRole('button', { name: t('grid') }))
+    const cards = screen.getAllByRole('listitem')
+    const ownedCard = cards.find(el => el.textContent?.includes('roadmap.md'))!
+    const plainCard = cards.find(el => el.textContent?.includes('notes.txt'))!
+    expect(ownedCard.textContent).toContain('Scout')
+    expect(ownedCard.textContent).toContain('2.0 KB')
+    expect(ownedCard.textContent).toContain(t('today'))
+    expect(plainCard.textContent).not.toContain('Scout')
+    expect(ownedCard.querySelector('[class*="fl-ic"] svg')?.getAttribute('width')).toBe('16')
+
+    // Sort by Owner orders owned files ahead of unrecorded-owner files
+    fireEvent.click(screen.getByRole('button', { name: t('sort') }))
+    fireEvent.click(screen.getByRole('option', { name: t('sortOwner') }))
+    expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('roadmap.md')
+  })
   it('handles loading, error, empty, filtering, sorting, list/grid, rename, menus, bulk actions and pagination', async () => {
     const now = Date.now()
     const rows = [
@@ -309,22 +430,44 @@ describe('FolderView', () => {
     b.bodies.set('a', '# Alpha')
     b.bodies.set('c', '# Inside')
 
-    // Empty folder phase: distinct New file, New folder, and Mount folder buttons
+    // Empty folder phase: New file and New folder buttons; mounting stays in the right-click menu the hint names
     rerender(
       <FilesProvider t={t}>
         <FolderView s={getFs()} dir="empty-dir" phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
         <FilesToasts />
       </FilesProvider>,
     )
-    expect(screen.getAllByRole('button', { name: t('newFile') }).length).toBe(2)
-    expect(screen.getAllByRole('button', { name: t('newFolder') }).length).toBe(2)
-    expect(screen.getAllByRole('button', { name: t('mountFolder') }).length).toBe(2)
-    fireEvent.click(screen.getAllByRole('button', { name: t('mountFolder') })[0]!)
+    expect(screen.getByRole('button', { name: t('new') })).toBeTruthy()
+    expect(screen.getByRole('button', { name: t('newFolder') })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: t('mountFolder') })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
+    rerender(
+      <FilesProvider t={t}>
+        <FolderView s={getFs()} dir="empty-dir" phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
+        <FilesToasts />
+      </FilesProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: t('cancel') }))
+    rerender(
+      <FilesProvider t={t}>
+        <FolderView s={getFs()} dir="empty-dir" phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
+        <FilesToasts />
+      </FilesProvider>,
+    )
+    fireEvent.contextMenu(screen.getByRole('heading', { name: t('thisFolderIsEmpty') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('mountFolder') }))
     await settle()
     expect(mountLocalFolder).toHaveBeenCalledOnce()
 
-    // Create a new folder cleanly through CreateNodeDialog
-    fireEvent.click(screen.getAllByRole('button', { name: t('newFolder') })[0]!)
+    // The draft row names a new folder in place; the view follows the shared edit state
+    const emptyView = () => (
+      <FilesProvider t={t}>
+        <FolderView s={getFs()} dir="empty-dir" phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
+        <FilesToasts />
+      </FilesProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: t('newFolder') }))
+    rerender(emptyView())
     const folderNameInput = screen.getByLabelText(t('folderName'))
     fireEvent.change(folderNameInput, { target: { value: 'specs' } })
     fireEvent.keyDown(folderNameInput, { key: 'Enter' })
@@ -351,18 +494,34 @@ describe('FolderView', () => {
     fireEvent.click(screen.getByRole('button', { name: t('sort') }))
     fireEvent.click(screen.getByRole('option', { name: t('sortSize') }))
 
-    // Toolbar buttons: trash, upload, distinct New file (opens CreateNodeDialog)
+    // Toolbar buttons: trash, upload, New (drafts a file name in the list head)
     fireEvent.click(screen.getByRole('button', { name: t('recentlyDeleted') }))
     expect(getFs().dlg).toEqual({ kind: 'trash', id: '' })
     fireEvent.click(screen.getByRole('button', { name: t('upload2') }))
     expect(onUpload).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
-    const fileNameInput = screen.getByLabelText(t('fileName'))
+    fireEvent.click(screen.getByRole('button', { name: t('new') }))
+    rerender(
+      <FilesProvider t={t}>
+        <FolderView s={getFs()} dir={null} phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
+        <FilesToasts />
+      </FilesProvider>,
+    )
+    const fileNameInput = screen.getByLabelText(t('fileName')) as HTMLInputElement
+    expect(fileNameInput.value).toBe('untitled 2.md')
+    fireEvent.change(fileNameInput, { target: { value: 'untitled.md' } })
+    fireEvent.click(screen.getByRole('button', { name: t('confirmCreation') }))
+    expect(screen.getByRole('alert').textContent).toBe(t('somethingWithThatNameAlready'))
     fireEvent.change(fileNameInput, { target: { value: 'fresh-note.md' } })
     fireEvent.keyDown(fileNameInput, { key: 'Enter' })
     await settle()
     expect(b.calls.some(c => c.name === 'createFile' && c.input['name'] === 'fresh-note.md' && c.input['folder'] === false)).toBe(true)
-    expect(onOpenFile).toHaveBeenCalled()
+    expect(onOpenFile).not.toHaveBeenCalled()
+    rerender(
+      <FilesProvider t={t}>
+        <FolderView s={getFs()} dir={null} phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
+        <FilesToasts />
+      </FilesProvider>,
+    )
 
     // Row click, double click, Enter key, non-Enter key
     const items = screen.getAllByRole('listitem')
@@ -374,7 +533,7 @@ describe('FolderView', () => {
     expect(onOpenFile).toHaveBeenCalled()
 
     // Checkbox select, unselect, bulk delete + undo, clear selection
-    const checks = screen.getAllByRole('button', { name: t('select') })
+    const checks = screen.getAllByRole('button', { name: new RegExp(`^${t('selectNamed', { name: '' })}`) })
     fireEvent.click(checks[1]!)
     fireEvent.click(checks[1]!)
     fireEvent.click(checks[1]!)
@@ -382,8 +541,8 @@ describe('FolderView', () => {
     fireEvent.click(checks[1]!)
     fireEvent.click(screen.getByRole('button', { name: t('moveToTrash') }))
     await settle()
-    fireEvent.click(screen.getByRole('button', { name: t('undo') }))
-    await settle()
+    expect(getFs().dlg).toMatchObject({ kind: 'delete' })
+    setFsState({ dlg: null })
 
     // Row menu actions: open, dup, rename (invalid -> valid -> escape), move, copy (ok + fail), delete
     const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no'))
@@ -437,8 +596,7 @@ describe('FolderView', () => {
 
     // Grid view
     fireEvent.click(screen.getByRole('button', { name: t('grid') }))
-    const cards = document.querySelectorAll('button')
-    const card = [...cards].find(c => c.textContent?.includes('beta.txt'))!
+    const card = screen.getAllByRole('listitem').find(c => c.textContent?.includes('beta.txt'))!
     fireEvent.click(card)
     fireEvent.doubleClick(card)
     fireEvent.keyDown(card, { key: 'Enter' })
@@ -453,11 +611,130 @@ describe('FolderView', () => {
       </FilesProvider>,
     )
     fireEvent.click(screen.getByRole('button', { name: t('list') }))
-    const bulkCheckbox = screen.getAllByRole('button', { name: t('select') })[0]!
+    const bulkCheckbox = screen.getAllByRole('button', { name: new RegExp(`^${t('selectNamed', { name: '' })}`) })[0]!
     fireEvent.click(bulkCheckbox)
-    fireEvent.click(screen.getByRole('button', { name: t('download') }))
+    fireEvent.click(screen.getByRole('button', { name: t('downloadZip') }))
     fireEvent.click(screen.getByRole('button', { name: t('clearSelection') }))
     fireEvent.click(within(document.body).getByText(t('showMoreTotal', { p1: 5, length: 205 })))
     setFsState({ role: 'viewer' })
+  })
+})
+
+describe('FolderView actions', () => {
+  interface FolderProps { dir?: string | null; onEnter?: (id: string) => void; onOpenFile?: (id: string) => void }
+  function Folder({ dir = null, onEnter = () => undefined, onOpenFile = () => undefined }: FolderProps) {
+    return <FolderView s={useFs()} dir={dir} phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={() => undefined} onUpload={() => undefined} />
+  }
+  const view = (props: FolderProps = {}) => render(<FilesProvider t={t}><Folder {...props} /><FilesToasts /></FilesProvider>)
+  const openBackgroundMenu = () => { fireEvent.contextMenu(screen.getByLabelText(t('filterFiles'))) }
+
+  it('starts a file, a folder or a mount from the right-click menu and from the empty folder', async () => {
+    const b = setup({ file: [] })
+    const mountLocalFolder = vi.fn(async () => null)
+    view()
+    openBackgroundMenu()
+    expect(screen.queryByRole('menuitem', { name: t('mountFolder') })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
+    expect(screen.getByRole('textbox', { name: t('fileName') })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('cancel') }))
+    Object.assign(b.runtime, { mountLocalFolder })
+    act(() => { b.set('file', []) })
+    openBackgroundMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: t('newFolder') }))
+    expect(screen.getByRole('textbox', { name: t('folderName') })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('cancel') }))
+    openBackgroundMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: t('mountFolder') }))
+    await settle()
+    expect(mountLocalFolder).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
+    expect(screen.getByRole('textbox', { name: t('fileName') })).toBeTruthy()
+  })
+
+  it('keeps one draft field, saves it once, and clears a filter that would hide the new file', async () => {
+    let finish = (): void => {}
+    const b = setup({ file: [file('a', { name: 'a.md', kind: 'md' })] }, {
+      createFile: () => new Promise((resolve) => { finish = () => { resolve(applied({ id: 'made' })) } }),
+    })
+    view()
+    const filter = screen.getByRole<HTMLInputElement>('searchbox', { name: t('filterFiles') })
+    fireEvent.change(filter, { target: { value: 'a' } })
+    fireEvent.click(screen.getByRole('button', { name: t('new') }))
+    const field = screen.getByRole('textbox', { name: t('fileName') })
+    filter.focus()
+    fireEvent.click(screen.getByRole('button', { name: t('new') }))
+    expect(document.activeElement).toBe(field)
+    fireEvent.change(field, { target: { value: 'notes.txt' } })
+    // Enter that only ends an input-method composition saves nothing.
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    expect(b.calls).toHaveLength(0)
+    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    finish()
+    await settle()
+    expect(b.calls.map(call => call.input['name'])).toEqual(['notes.txt'])
+    expect(filter.value).toBe('')
+  })
+
+  it('keeps the rename field with the error when the Host has the name', async () => {
+    const b = setup({ file: [file('a', { name: 'a.md', kind: 'md' })] }, { renameFile: () => failure('invalid') })
+    view()
+    fireEvent.click(screen.getByRole('button', { name: t('more2') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('rename') }))
+    const field = screen.getByRole('textbox', { name: t('newName') })
+    fireEvent.change(field, { target: { value: 'late.md' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(t('somethingWithThatNameAlready'))
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: t('newName') }).value).toBe('late.md')
+    expect(b.calls.map(call => call.name)).toEqual(['renameFile'])
+  })
+
+  it('does not open a folder from its checkbox or menu', () => {
+    setup({ file: [file('sub', { name: 'sub', kind: 'folder' })] })
+    const onEnter = vi.fn()
+    view({ onEnter })
+    fireEvent.doubleClick(screen.getByRole('button', { name: t('selectNamed', { name: 'sub' }) }))
+    const more = screen.getByRole('button', { name: t('more2') })
+    fireEvent.click(more)
+    fireEvent.doubleClick(more)
+    fireEvent.keyDown(more, { key: 'Enter' })
+    // The open menu is a portal, so its events still reach the row through React.
+    const entry = screen.getByRole('menuitem', { name: t('copyPath') })
+    fireEvent.keyDown(entry, { key: 'Enter' })
+    fireEvent.doubleClick(entry)
+    fireEvent.click(entry)
+    const row = more.closest('[role="listitem"]') as HTMLElement
+    fireEvent.click(more.closest('[class*="fl-menu-slot"]') as HTMLElement)
+    expect(row.getAttribute('data-sel')).toBeNull()
+    expect(onEnter).not.toHaveBeenCalled()
+  })
+
+  it('reports each way a ZIP download can fail and releases the image it read', async () => {
+    const b = setup({ file: [file('pic', { name: 'pic.png', kind: 'image' })] })
+    const revoke = vi.fn()
+    view()
+    fireEvent.click(screen.getByRole('button', { name: t('selectNamed', { name: 'pic.png' }) }))
+    const download = async () => {
+      fireEvent.click(screen.getByRole('button', { name: t('downloadZip') }))
+      await settle()
+    }
+    // No binary reader, so the image cannot be packed.
+    await download()
+    expect(screen.getByText(t('archiveMissing'))).toBeTruthy()
+    Object.assign(b.runtime, { readBinary: async () => ({ url: 'blob:pic', revoke }) })
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('gone') }))
+    await download()
+    expect(screen.getByText(t('archiveFailed'))).toBeTruthy()
+    expect(revoke).toHaveBeenCalledOnce()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))))
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: undefined }))
+    await download()
+    expect(screen.getByText(t('downloadUnavailable'))).toBeTruthy()
+    expect(revoke).toHaveBeenCalledTimes(2)
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:zip', revokeObjectURL: () => undefined }))
+    await download()
+    expect(screen.getByText(t('downloadedFiles', { length: 1 }))).toBeTruthy()
+    vi.unstubAllGlobals()
   })
 })

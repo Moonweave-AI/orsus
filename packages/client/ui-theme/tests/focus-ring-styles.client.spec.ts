@@ -7,11 +7,12 @@ import { packageStylesheets, parseRules, varReferences } from './stylesheet-scan
 const ACCENT = '--dsw-alias-state-business-primary'
 const COLOR = '--dsw-focus-ring-color'
 const WIDTH = '--dsw-focus-ring-width'
+const FIELD_LINE = '--dsw-border-strong'
 const FALLBACK = `var(${COLOR}, var(${ACCENT}))`
 const css = readFileSync(new URL('../src/styles/focus.css', import.meta.url), 'utf8')
 const rules = parseRules(css)
 const properties = new Set(['outline', 'outline-color', 'box-shadow'])
-const allowedTokens = new Set([ACCENT, COLOR, WIDTH])
+const allowedTokens = new Set([ACCENT, COLOR, WIDTH, FIELD_LINE, '--dsw-danger-fg'])
 
 function ringColorViolations(source: string): string[] {
   const violations: string[] = []
@@ -20,7 +21,7 @@ function ringColorViolations(source: string): string[] {
     for (const [property, value] of rule.declarations) {
       if (!properties.has(property)) continue
       const tokens = varReferences(value)
-      const hasColor = tokens.includes(ACCENT) || tokens.includes(COLOR)
+      const hasColor = [ACCENT, COLOR, FIELD_LINE, '--dsw-danger-fg'].some(token => tokens.includes(token))
       const colorless = /^(none|transparent|currentcolor|inherit)$/i.test(value)
       if (tokens.some(token => !allowedTokens.has(token)) || (!hasColor && !colorless)) {
         violations.push(`${rule.selectors.join(', ')} { ${property}: ${value} }`)
@@ -45,14 +46,17 @@ describe('focus styles', () => {
     expect(rules.flatMap(rule => rule.declarations).map(([property]) => property)).not.toContain('outline')
   })
 
-  it('pairs pointer suppression with the modality publisher and leaves editable controls alone', () => {
-    const selector = `html[${INPUT_MODALITY_ATTRIBUTE}='${INPUT_MODALITY.pointer}'] body :focus-visible:not(:read-write)`
-    expect(rules.find(rule => rule.selectors.includes(selector))?.declarations)
-      .toEqual([[COLOR, 'transparent'], ['outline-color', 'transparent']])
+  it('paints rings only under the published keyboard modality and gives text fields a neutral line', () => {
+    const silent = `html:not([${INPUT_MODALITY_ATTRIBUTE}='${INPUT_MODALITY.keyboard}']) body`
+    for (const selector of [silent, `${silent} :focus-visible`]) {
+      expect(rules.find(rule => rule.selectors.includes(selector))?.declarations).toEqual([[COLOR, 'transparent']])
+    }
+    expect(rules.find(rule => rule.selectors.includes('html body :read-write:focus-visible'))?.declarations)
+      .toEqual([[COLOR, `var(${FIELD_LINE})`]])
     expect(rules.flatMap(rule => rule.declarations).some(([property]) => property === 'box-shadow')).toBe(false)
   })
 
-  it('rejects a non-blue ring and a keyboard ring that bypasses pointer suppression', () => {
+  it('rejects an unlisted ring color and a ring that bypasses the shared color', () => {
     expect(ringColorViolations('.a:focus-visible { outline: 2px solid red; }')).toHaveLength(1)
     expect(ringColorViolations('.a:focus { box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary); }'))
       .toHaveLength(1)

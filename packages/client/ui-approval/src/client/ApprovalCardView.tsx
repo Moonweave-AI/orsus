@@ -1,7 +1,7 @@
 /** Native card of one gated call: the exact change, message, package or purchase a human is asked to approve. */
 import { useState } from 'react'
 import { Button } from '@moonweaveai/orsus-client-ui-primitives'
-import { MAX_CARD_LINES, MAX_CARD_TEXT, type ApprovalCard, type ApprovalCardLine } from './approval-card.ts'
+import { compactSummaryOf, MAX_CARD_LINES, MAX_CARD_TEXT, type ApprovalCard, type ApprovalCardLine } from './approval-card.ts'
 import type { ApprovalKey } from './locales.ts'
 import css from './ApprovalCardView.module.css'
 
@@ -68,17 +68,6 @@ function CardLines({ lines, t }: { readonly lines: readonly ApprovalCardLine[]; 
   )
 }
 
-function compactSummaryOf(card: ApprovalCard): string | undefined {
-  const firstRow = card.rows[0]
-  if (firstRow !== undefined) return firstRow.value.replace(/\s+/gu, ' ').trim()
-  const firstLine = card.lines[0]
-  if (firstLine !== undefined) return `${firstLine.sign} ${firstLine.text}`.replace(/\s+/gu, ' ').trim()
-  if (card.text !== undefined) return card.text.replace(/\s+/gu, ' ').trim()
-  const firstExtra = card.extras[0]
-  if (firstExtra !== undefined) return `${firstExtra.name}: ${firstExtra.value}`.replace(/\s+/gu, ' ').trim()
-  return undefined
-}
-
 /**
  * Render the card of a gated call. Every value is shown as text; nothing from the call is interpreted as markup.
  * Long values and lines expand in place, argument fields that no row shows follow the rows, and the exact arguments
@@ -96,17 +85,12 @@ export function ApprovalCardView({ card, t, onOpenTakeover, compact = false }: A
         <div className={css.compactRow}>
           <span className={css.compactBadge}>{t(`card.${card.kind}`)}</span>
           {summary !== undefined && <span className={css.compactPreview} title={summary}>{summary}</span>}
-          <button
-            type="button"
-            className={css.compactToggle}
-            aria-expanded={false}
-            onClick={() => { setExpanded(true) }}
-          >
+          <Button size="xs" variant="ghost" aria-expanded={false} onClick={() => { setExpanded(true) }}>
             {t('details')}
-          </button>
+          </Button>
         </div>
         {card.takeover && onOpenTakeover !== undefined && (
-          <Button variant="outline" size="sm" className={css.takeover} onClick={onOpenTakeover}>{t('card.takeover')}</Button>
+          <Button variant="secondary" size="sm" className={css.takeover} onClick={onOpenTakeover}>{t('card.takeover')}</Button>
         )}
       </div>
     )
@@ -117,14 +101,9 @@ export function ApprovalCardView({ card, t, onOpenTakeover, compact = false }: A
       <div className={css.titleRow}>
         <h4 className={css.title}>{t(`card.${card.kind}`)}</h4>
         {compact && (
-          <button
-            type="button"
-            className={css.compactToggle}
-            aria-expanded={true}
-            onClick={() => { setExpanded(false) }}
-          >
+          <Button size="xs" variant="ghost" aria-expanded={true} onClick={() => { setExpanded(false) }}>
             {t('hideDetails')}
-          </button>
+          </Button>
         )}
       </div>
       {card.rows.length > 0 && (
@@ -155,7 +134,7 @@ export function ApprovalCardView({ card, t, onOpenTakeover, compact = false }: A
         <pre className={css.rawText}>{card.raw}</pre>
       </details>
       {card.takeover && onOpenTakeover !== undefined && (
-        <Button variant="outline" className={css.takeover} onClick={onOpenTakeover}>{t('card.takeover')}</Button>
+        <Button variant="secondary" size="sm" className={css.takeover} onClick={onOpenTakeover}>{t('card.takeover')}</Button>
       )}
     </div>
   )

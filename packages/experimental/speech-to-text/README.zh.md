@@ -43,6 +43,8 @@ kind: "package-reference"
 
 `./wave` 辅助函数为 Remote 消费者与原生识别进程校验规范的 16 kHz 单声道 PCM16 WAV。`./fake-stream` 入口（同时由包根入口重导出）提供 `FakeSpeechStreamProvider`，用于无密钥测试中确定性地编排或交互控制流式语音事件。
 
+需要下载并加载本地资源的提供方共用包根入口的三项导出。`SpeechPreparationProgress` 保存准备状态，按每次发布的阶段推进步骤，并限制同一未完成下载的进度通知频率。`orderSourceUrls()` 将首个响应 HEAD 探测的镜像排到最前，其余镜像保留作回退。`classifyDownloadFailure()` 将传输或文件系统错误归纳为原因与可识别的错误码，不带错误消息。
+
 </details>
 
 -----

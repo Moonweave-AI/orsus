@@ -59,7 +59,7 @@ function within(parent: string, path: string): boolean {
 }
 
 it.skipIf(!process.env.ORSUS_API_KEY || !runtime).each(cases)('$format $kind $intent visual intent', async ({ format, kind, task, seed, verify, intent, suffix }) => {
-  const controlRoot = await mkdtemp(join(tmpdir(), 'dsh-office-control-test-'))
+  const controlRoot = await mkdtemp(join(tmpdir(), 'orsus-office-control-test-'))
   try {
     const previewRoot = join(controlRoot, 'tmp')
     await mkdir(previewRoot)
@@ -68,7 +68,7 @@ it.skipIf(!process.env.ORSUS_API_KEY || !runtime).each(cases)('$format $kind $in
     // The model can remove its entire preview directory during cleanup.
     const callLogPath = join(controlRoot, 'cli-calls.jsonl')
     await runLoaderSmoke({
-      label: `Office ${format} ${kind} ${intent} visual intent`, tempDirPrefix: `dsh-office-${format}-${kind}-${intent}-`,
+      label: `Office ${format} ${kind} ${intent} visual intent`, tempDirPrefix: `orsus-office-${format}-${kind}-${intent}-`,
       binScript: join(repo, 'apps/cli/src/bin.ts'), sourceImport: 'tsx/esm', tsconfigPath: join(repo, 'tsconfig.base.json'),
       configPath, processTimeoutMs: 110_000,
       binArgs: ['--profile', 'headless', '--patch', configPath,

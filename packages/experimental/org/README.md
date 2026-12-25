@@ -63,6 +63,8 @@ An objection round is unresolved when one entry is not marked `resolved: true`. 
 
 `resolve('accepted')` requires a zero count. `resolve('rejected')` is refused once the count is already two.
 
+`readRegisteredSpaces(ctx)` lists the Spaces of the optional `spaceRegistry` service, or returns `undefined` without one; plugins use it to choose where rows stored without a Space go.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

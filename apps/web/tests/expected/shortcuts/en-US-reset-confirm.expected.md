@@ -1,5 +1,12 @@
 - dialog "Restore all default shortcuts?":
-  - heading "Restore all default shortcuts?" [level=2]
+  - navigation "Navigation path":
+    - button "Back"
+    - list:
+      - listitem:
+        - button "Conversation"
+      - listitem:
+        - button "Keyboard shortcuts"
+    - heading "Restore all default shortcuts?" [level=2]
   - button "Close confirmation"
   - paragraph: Restore the default shortcuts for this platform. All modified or removed shortcuts will be restored. Other platforms are unaffected.
   - button "Cancel"

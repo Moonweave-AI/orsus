@@ -16,7 +16,7 @@
   font: inherit;
   color: inherit;
   background: var(--dsw-bg-raised);
-  border: 0.5px solid var(--dsw-alias-border-secondary);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
 }
 .editor textarea { resize: vertical; }

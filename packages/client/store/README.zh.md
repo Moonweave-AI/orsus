@@ -8,7 +8,7 @@ kind: "package-library"
 
 ## 概述
 
-供 Client 控制器与 renderer 适配器共用的不依赖 React 的 observable 和快照存储基础原语。本包负责同步与 animation-frame 发布、基于 Immer 的更新、浅比较和可选的浏览器持久化；React 钩子的构造仍属于 `@moonweaveai/orsus-client-ui-renderer`。当 Client 状态必须在不依赖 React 的情况下发布稳定快照时，请使用它。
+供 Client 控制器与 renderer 适配器共用的不依赖 React 的 observable 和快照存储基础原语。本包负责同步与 animation-frame 发布、基于 Immer 的更新、浅比较和可选的浏览器持久化。`requestNextFrame` 在任一以 `addFrameWindow` 注册的窗口的下一帧执行工作，因此应用窗口隐藏时，第二个窗口中的内容仍会更新；React 钩子的构造仍属于 `@moonweaveai/orsus-client-ui-renderer`。当 Client 状态必须在不依赖 React 的情况下发布稳定快照时，请使用它。
 
 ## 目录
 

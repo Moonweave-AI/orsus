@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-02-plugin-market-index-format.md
 /agent-note-plugin-market-index-format:
-  en: ee3515adb22d4af6
-  zh: 5dfd687255f64e95
+  en: eeede35eaef565b9
+  zh: faf4430d43951e51
 /agent-note-plugin-market-index-format/problem:
-  en: ce5e4a362f558af6
-  zh: 29d93e0655b99217
+  en: 0a4351263c3ca93e
+  zh: 0dcada22fe2f4999
 /agent-note-plugin-market-index-format/decision:
-  en: 906ac925fc53dd87
-  zh: affcc405e186b0d7
+  en: 512d434d910f2413
+  zh: e402e7679a6a5584
 /agent-note-plugin-market-index-format/decision/example:
   en: 1e7c8c4f8f863286
   zh: 1e5d41f23a8374ba
@@ -21,26 +21,26 @@
   en: b79abd05a957948b
   zh: b6f0c203ea8e4838
 /agent-note-plugin-market-index-format/decision/version-fields:
-  en: d6c0fa99e1cbb068
-  zh: 3d2a7b85299c679a
+  en: 632f18ef310f9c68
+  zh: 513d1055d2cf659d
 /agent-note-plugin-market-index-format/decision/install-arguments:
-  en: c748cdc4d8ce349a
-  zh: 5740fa0d6106e637
-/agent-note-plugin-market-index-format/decision/dsh-compatibility:
-  en: 00fe507b9b5dfea7
-  zh: 55de6aaeb3865e84
+  en: 7dd8eafcd764ba2c
+  zh: a208d77ba54bd37d
+/agent-note-plugin-market-index-format/decision/orsus-compatibility:
+  en: 98d1524969c8221d
+  zh: 69216f56cad5b4cf
 /agent-note-plugin-market-index-format/decision/generator-obligations:
-  en: 923849223cb1e70e
-  zh: f3daf398bc06c81a
+  en: 714678cb2967f80a
+  zh: 2e099198cce0dfed
 /agent-note-plugin-market-index-format/decision/reader-rules:
-  en: 92903cbe87d9c0ca
-  zh: 54af6cb33e9da252
+  en: e85679f754fcb7e2
+  zh: 9a3eb9d351b6a727
 /agent-note-plugin-market-index-format/alternatives-considered:
-  en: 908407ed974101d2
-  zh: b4b7391c513bda60
+  en: 1bd9166b1c17d3d5
+  zh: 3ea31d59ae7766dc
 /agent-note-plugin-market-index-format/consequences:
-  en: 4aee5ff31901049a
-  zh: 8187b6216bb8b06b
+  en: 1b7a294e7a296e99
+  zh: b49743111ebea910
 /agent-note-plugin-market-index-format/risks:
-  en: 66dbc73efddad25e
-  zh: 4a6f722269abed5e
+  en: 2cbb9a9b06ec3d5b
+  zh: ab79cf5a5299bc66

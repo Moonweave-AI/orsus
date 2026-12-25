@@ -1,6 +1,6 @@
 /** PDF page presentation; binary content and tab information come from the document owner. */
 import { useCallback, useEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, ErrorState, Button, windowOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
 import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { DocumentPreviewProps } from '../document/contract.ts'
@@ -106,13 +106,15 @@ export function PdfContent({ data, signal: ownerSignal, view, pageVisible, setPr
       void session.dispose()
     }
   }, [data, ownerSignal, attempt])
-  if (data === undefined) return <p className={css.status} role="alert">{t('unsupported')}</p>
+  if (data === undefined) {
+    return <div role="alert">
+      <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('unsupported')} />
+    </div>
+  }
   if (load?.data !== data) return loading
   if (load.kind === 'failed') {
-    return <div className={css.status} role="alert">
-      <span>{failureText(load.error, t)}</span>
-      <Button size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</Button>
-    </div>
+    return <ErrorState compact illustration="docs" title={t('failedTitle')} desc={failureText(load.error, t)}
+      retryLabel={t('retry')} onRetry={() => { setAttempt(value => value + 1) }} />
   }
   const pageCount = load.document.numPages
   const selectedPage = Math.min(view.page, pageCount)
@@ -206,7 +208,8 @@ function PdfPage({ document, page, requested: initiallyRequested, onVisible, sig
       renderSignal.throwIfAborted()
       const buffer = node.ownerDocument.createElement('canvas')
       try {
-        const size = await renderPdfPage(document, page, buffer, renderSignal, window.devicePixelRatio * zoom,
+        const size = await renderPdfPage(document, page, buffer, renderSignal,
+          windowOf(node).devicePixelRatio * zoom,
           textTask.current === undefined ? (pdfPage, viewport) => {
             newText = pdfTextRenderer(text.current as HTMLDivElement)(pdfPage, viewport)
             return newText

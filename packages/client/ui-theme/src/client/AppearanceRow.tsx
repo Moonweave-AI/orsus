@@ -6,11 +6,9 @@
  * active theme.
  */
 import clsx from 'clsx'
-import type { CSSProperties } from 'react'
-import { IconCheckOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
-import { DEFAULT_ACCENT, THEME_ACCENTS, THEME_DENSITIES, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
-import { accentSwatch } from '../appearance-tokens.ts'
+import { THEME_DENSITIES, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
+import { AccentPicker } from './AccentPicker.tsx'
 import type {} from '@moonweaveai/orsus-client-ui-settings/client'
 import type { createAppearanceRowStore } from './settings-store.ts'
 import css from './AppearanceRow.module.css'
@@ -67,20 +65,7 @@ export function AppearanceRow({ t, setTheme, setDensity, setAccent, useStore, fu
             <div className={css.title}>{t('accent.title')}</div>
             <div className={css.description}>{t('accent.description')}</div>
           </div>
-          <div className={css.accentControls}>
-            <div className={css.swatches} role="group" aria-label={t('accent.title')}>
-              {THEME_ACCENTS.map(accent => (
-                <button key={accent} type="button" className={css.swatch} style={{ '--swatch-fill': accentSwatch(accent) } as CSSProperties}
-                  aria-label={t(`accent.${accent}`)} title={t(`accent.${accent}`)} aria-pressed={appearance.accent === accent}
-                  disabled={!appearance.writable} onClick={() => { setAccent(accent) }}>
-                  {appearance.accent === accent && <IconCheckOutlineRegular size={12} aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-            {(!fullPage || appearance.accent !== DEFAULT_ACCENT) &&
-              <button type="button" className={css.reset} disabled={!appearance.writable || appearance.accent === DEFAULT_ACCENT}
-                onClick={() => { setAccent(DEFAULT_ACCENT) }}>{t('accent.reset')}</button>}
-          </div>
+          <AccentPicker t={t} accent={appearance.accent} disabled={!appearance.writable} onChange={setAccent} />
         </div>
         <div className={css.group} data-full-page={fullPage || undefined}>
           <div className={css.rowText}>

@@ -18,7 +18,7 @@ import { deliverToAgent } from '@moonweaveai/orsus-experimental-agent-bus'
 import type { InboxChange, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 import {
-  ChannelId, SpaceChat,
+  ChannelId, SpaceChat, type ChatNotice,
   type ChatDelivery, type ChatFloorState, type ChatMessageId, type ChatMissionDirective, type ChatRef,
 } from '@moonweaveai/orsus-experimental-space-chat'
 import {
@@ -38,14 +38,15 @@ import { planDynamicWorkSlices } from './dynamic-planner.ts'
 import { GROUP_KIND } from './groups.ts'
 import { invokeCoordinatorJson, resolveCoordinatorModel } from './llm-json.ts'
 import type { SwarmTimelineQuery, SwarmTimelineResult } from './swarm-history.ts'
-import { filterCuratedTurns, type RecentRoomTurn, type RoomAgentProfile } from './turn-router.ts'
+import { findRosterNames, filterCuratedTurns, type RecentRoomTurn, type RoomAgentProfile } from './turn-router.ts'
 import type { GroupActiveWave, GroupFloorQueue, GroupWaveStepView } from './types.ts'
 import {
   COLLAB_INBOX_TRIGGER_PREFIX, MAX_FANOUT_AGENTS, MAX_STEP_SUMMARY_CHARS, MAX_STORED_WAVES,
   actorRawId, computeWaveStatus, isSettledStepStatus, isTerminalWaveStatus, planCollabWave,
-  snapshotOf, stepPlanFields, toGroupActiveWave, toMemberRef, truncateText, validateWaveDag,
+  snapshotOf, stepPlanFields, toGroupActiveWave, toMemberRef, truncateText, validateWaveDag, waveRequestActivity,
   type InternalStepState, type InternalWaveRecord, type SessionStepBinding,
 } from './wave-planner.ts'
+import { isAwaitingApproval, WATCHDOG_PROGRESS_EVENTS } from './approval-wait.ts'
 
 /** Ground-truth delta obligation required from one dispatched mission turn. */
 export type MissionExpectedDelta = 'chat-reply' | 'tool-grounded-findings' | 'space-artifact'
@@ -70,6 +71,10 @@ export interface BlackboardFinding {
   readonly toolCallsCount: number
   readonly claimedUrls: readonly string[]
   readonly artifactIds: readonly string[]
+  /** When the reported turn began; absent when the agent never ran. */
+  readonly startedAt?: number | undefined
+  /** When the reported turn ended. */
+  readonly endedAt?: number | undefined
 }
 
 /** Role stance of one room agent within an active mission. */
@@ -102,6 +107,8 @@ export interface MissionBlackboard {
   readonly deletedDocIds?: Set<string> | undefined
   spaceSynthesized?: boolean | undefined
   leadClosedOut?: boolean | undefined
+  /** When the mission began. */
+  readonly startedAt?: number | undefined
   readonly dispatchedCounts: Map<string, number>
   tickCount: number
   status: 'running' | 'completed' | 'stopped'
@@ -161,6 +168,20 @@ export interface CollabDispatchOptions {
   readonly sourceMessageId?: ChatMessageId | undefined
 }
 
+/** One work run that ended, as {@link CollabCoordinatorHandle.endRunWaves} reads it. */
+export interface EndedWorkRun {
+  readonly spaceId: string
+  /** Task the run worked on, or the run's own id. */
+  readonly sourceId: string
+  /** Session the run worked in, or `sourceId` without one. */
+  readonly threadId: string
+  readonly status: 'done' | 'stopped'
+  readonly startedAt: number
+  /** Absent when the end was not recorded. */
+  readonly endedAt?: number | undefined
+  readonly summary?: string | undefined
+}
+
 /** Live collaboration wave handle served by the unified coordinator returned by {@link createMissionScheduler}. */
 export interface CollabCoordinatorHandle extends CollabCoordinatorService {
   /**
@@ -190,6 +211,18 @@ export interface CollabCoordinatorHandle extends CollabCoordinatorService {
    * @returns true when an active wave was stopped.
    */
   abortThreadWave(threadId: string, reason?: string): boolean
+  /**
+   * End the waves a work run started, once the run itself has ended.
+   * @param run - the ended run.
+   */
+  endRunWaves(run: EndedWorkRun): void
+  /**
+   * Stop the stored waves an earlier process left unfinished; nothing continues them.
+   * A wave ends as its run did when `runs` names that run, and otherwise when it was last recorded.
+   * @param spaceId - Space whose stored waves are read.
+   * @param runs - ended work runs of the Space.
+   */
+  endInterruptedWaves(spaceId: string, runs: readonly EndedWorkRun[]): void
   /**
    * Query the durable Swarm timeline for one Space when `swarmHistory` is mounted.
    * @param query - time-window and pagination options.
@@ -259,54 +292,6 @@ const MAX_MISSION_TICKS = 8
 const MAX_SELF_HEAL_RETRIES = 2
 const MISSION_WATCHDOG_MS = 180_000
 const SCHEDULER_LLM_TIMEOUT_MS = 12_000
-const MISSION_PROGRESS_EVENTS: ReadonlySet<string> = new Set([
-  'tool/start',
-  'tool/call',
-  'tool/result',
-  'tool/end',
-  'assistant/delta',
-  'assistant/stream',
-  'assistant/chunk',
-])
-
-interface OptionalMissionApprovalFace {
-  listPending?(sessionId?: string): readonly unknown[]
-}
-
-function isTickWaitingApproval(
-  ctx: Context,
-  c: CommsContext,
-  channelId: string,
-  resident: string,
-  sessionId: string | undefined,
-): boolean {
-  if (c.liveActivities?.(channelId).some(item => item.agentId === resident && item.phase === 'waiting-approval') === true) {
-    return true
-  }
-  if (sessionId === undefined) return false
-  const approval = (ctx as { get?(key: string): OptionalMissionApprovalFace | undefined }).get?.('approval')
-  if (typeof approval?.listPending === 'function' && approval.listPending(sessionId).length > 0) {
-    return true
-  }
-  const channel = c.chat.channel(ChannelId(channelId), { kind: 'agent', resident: ResidentId(resident) })
-  if (channel !== undefined) {
-    for (const member of channel.members) {
-      if (member.kind !== 'human') continue
-      const openItems = c.inbox.list(member.principal, undefined, {
-        limit: c.limits.inboxWindow,
-        states: ['open'],
-      }).items
-      if (openItems.some(item =>
-        item.state === 'open'
-        && (item.kind === 'approval' || item.kind === 'draft' || item.kind === 'proposal' || item.kind === 'requisition')
-        && (item.toolCall?.sessionId === sessionId || (item.from.kind === 'agent' && item.from.resident === resident)))) {
-        return true
-      }
-    }
-  }
-  return false
-}
-
 const SPACE_ARTIFACT_PATTERN = new RegExp(
   '(?:(?:放在|放到|写入|写进|存到|存入|保存到|建在|合并到|汇总到|更新到|整理到).{0,24}(?:空间|文档|页面)|'
   + '(?:空间|本地空间|已有文档|现有文档|本地文档).{0,24}(?:写入|写进|更新|合并|整理|保存|新建|创建|生成|去重|清除|删除)|'
@@ -385,25 +370,8 @@ export function matchNamedRosterAgents(
   text: string,
   roster: readonly RoomAgentProfile[],
 ): { readonly id: string; readonly index: number; readonly end: number }[] {
-  const hits: { readonly id: string; readonly index: number; readonly end: number }[] = []
-  const seen = new Set<string>()
-  const sorted = [...roster]
-    .filter(agent => agent.name.trim().length > 0)
-    .sort((left, right) => right.name.length - left.name.length)
-
-  for (const agent of sorted) {
-    const trimmed = agent.name.trim()
-    const escaped = escapeRegExp(trimmed)
-    const isAscii = /^[A-Za-z0-9._\-\s]+$/u.test(trimmed)
-    const pattern = isAscii
-      ? new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'iu')
-      : new RegExp(escaped, 'iu')
-    const match = pattern.exec(text)
-    if (match !== null && !seen.has(agent.resident)) {
-      seen.add(agent.resident)
-      hits.push({ id: agent.resident, index: match.index, end: match.index + match[0].length })
-    }
-  }
+  const hits = findRosterNames(text, roster, 1)
+  const seen = new Set(hits.map(hit => hit.id))
 
   // If at least one member of a shared-prefix naming family (e.g. "test role C") was named,
   // also resolve unique trailing tokens (e.g. "B", "A" in "test role C 和 B、A").
@@ -997,6 +965,7 @@ interface ActiveMissionTick {
   readonly roleLabel: string
   readonly microDirective: string
   readonly fencingToken: FencingToken
+  readonly startedAt: number
   sessionId?: string | undefined
   retries: number
   readonly turnArtifacts: VerifiedArtifact[]
@@ -1148,7 +1117,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     clearTimer(state)
     tick.timer = setTimeout(() => {
       if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) return
-      if (isTickWaitingApproval(ctx, c, channelId, tick.resident, tick.sessionId)) {
+      if (isAwaitingApproval(ctx, c, channelId, tick.resident, tick.sessionId)) {
         armTickWatchdog(channelId, state, expectedEpoch, expectedToken, tick)
         return
       }
@@ -1161,6 +1130,8 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         toolCallsCount: 0,
         claimedUrls: [],
         artifactIds: [],
+        startedAt: tick.startedAt,
+        endedAt: c.now(),
       })
       announceChannel(channelId, state.blackboard.spaceId)
       void pumpNextTick(channelId, expectedEpoch, expectedToken)
@@ -1273,6 +1244,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         roleLabel: command.roleLabel,
         microDirective: command.microDirective,
         fencingToken: expectedToken,
+        startedAt: c.now(),
         retries: 0,
         turnArtifacts: [],
       }
@@ -1417,6 +1389,40 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     return stoppedAny
   }
 
+  const startedByRun = (wave: LiveWaveRecord | CollabWaveSnapshot, run: EndedWorkRun): boolean =>
+    wave.sourceKind === 'task' && wave.spaceId === run.spaceId && wave.sourceId === run.sourceId && wave.threadId === run.threadId
+    && wave.createdAt >= run.startedAt && (run.endedAt === undefined || wave.createdAt <= run.endedAt)
+
+  const endRunWaves = (run: EndedWorkRun): void => {
+    for (const wave of waves.values()) {
+      if (isTerminalWaveStatus(wave.status) || !startedByRun(wave, run)) continue
+      for (const step of wave.steps) {
+        if (step.sessionId !== undefined) unbindSession(step.sessionId, wave.waveId, step.stepId)
+        if (isSettledStepStatus(step.status)) continue
+        step.status = step.status === 'running' ? run.status : 'stopped'
+        step.endedAt = run.endedAt ?? c.now()
+        if (run.summary !== undefined) step.resultSummary = truncateText(run.summary, MAX_STEP_SUMMARY_CHARS)
+      }
+      emitWave(wave)
+    }
+  }
+
+  const endInterruptedWaves = (spaceId: string, runs: readonly EndedWorkRun[]): void => {
+    for (const stored of c.swarmHistory?.listCollabWaves(spaceId) ?? []) {
+      if (waves.has(stored.waveId) || isTerminalWaveStatus(stored.status)) continue
+      const run = runs.filter(candidate => startedByRun(stored, candidate)).toSorted((a, b) => b.startedAt - a.startedAt)[0]
+      const endedAt = run?.endedAt ?? stored.updatedAt
+      c.swarmHistory?.recordCollabWave({
+        ...stored,
+        status: run?.status ?? 'stopped',
+        updatedAt: Math.max(endedAt, stored.updatedAt),
+        steps: stored.steps.map(step => isSettledStepStatus(step.status)
+          ? step
+          : { ...step, status: step.status === 'running' ? run?.status ?? 'stopped' : 'stopped', endedAt }),
+      })
+    }
+  }
+
   const resolveActorName = (actor: ActorRef): string => nameOf(c, actorRawId(actor))
 
   const roleHintOf = (residentId: string): string | undefined => {
@@ -1536,23 +1542,24 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     const humanName = step.assigneeName ?? resolveActorName(step.assignee)
     const upstreamSummaries = step.dependsOn
       .map(depId => wave.steps.find(candidate => candidate.stepId === depId))
-      .filter((dep): dep is InternalStepState => dep !== undefined && (
-        (dep.resultSummary !== undefined && dep.resultSummary.trim() !== '')
-        || dep.status === 'failed'
-        || dep.status === 'stopped'
-      ))
-      .map((dep) => {
+      .filter((dep): dep is InternalStepState => dep !== undefined)
+      .flatMap<NonNullable<ChatNotice['slices']>[number]>((dep) => {
         const who = dep.assigneeName ?? resolveActorName(dep.assignee)
         if (dep.status === 'failed' || dep.status === 'stopped') {
-          return `- ${who} (${dep.status}): ${dep.resultSummary?.trim() || dep.status}`
+          return [{ who, summary: dep.resultSummary?.trim() ?? '', state: dep.status }]
         }
-        return `- ${who}: ${dep.resultSummary}`
+        const summary = dep.resultSummary
+        return summary === undefined || summary.trim() === '' ? [] : [{ who, summary }]
       })
 
     const promptBody = [
       `@${humanName} ${step.humanPrompt ?? step.objective}`,
-      ...(upstreamSummaries.length === 0 ? [] : ['', 'Completed slices:', ...upstreamSummaries]),
+      ...(upstreamSummaries.length === 0 ? [] : ['', 'Completed slices:', ...upstreamSummaries.map(slice => 'state' in slice
+        ? `- ${slice.who} (${slice.state}): ${slice.summary || slice.state}`
+        : `- ${slice.who}: ${slice.summary}`)]),
     ].join('\n')
+
+    const activity = waveRequestActivity(step.title, step.humanPrompt ?? step.objective, humanName, upstreamSummaries)
 
     const posterRef: MemberRef = wave.coordinatorAgentId !== ''
       ? { kind: 'agent', resident: ResidentId(wave.coordinatorAgentId) }
@@ -1574,6 +1581,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
             channelId,
             content: promptBody,
             refs: [elicitationRef],
+            ...(activity === undefined ? {} : { notice: activity }),
             deliver: false,
           })
         } else {
@@ -1581,6 +1589,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
             channelId,
             content: promptBody,
             refs: [elicitationRef],
+            ...(activity === undefined ? {} : { notice: activity }),
           })
         }
         const patch = bumpPatch(c, GROUP_KIND, wave.threadId)
@@ -1600,6 +1609,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         from: posterRef,
         title: step.title,
         body: promptBody,
+        ...(activity === undefined ? {} : { activity }),
         section: 'collab-wave',
         basis: { trigger: `${COLLAB_INBOX_TRIGGER_PREFIX}${wave.waveId}:${step.stepId}` },
       })
@@ -2172,7 +2182,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
   const stops: Array<() => void> = [
     ctx.on('session/event', (session: Session, event: SessionEvent) => {
       if (disposed) return
-      if (MISSION_PROGRESS_EVENTS.has(event.type)) {
+      if (WATCHDOG_PROGRESS_EVENTS.has(event.type)) {
         for (const [channelId, state] of channels.entries()) {
           if (
             state.activeTick !== undefined
@@ -2265,6 +2275,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         dispatchedCounts: new Map(),
         tickCount: 0,
         status: 'running',
+        startedAt: c.now(),
         updatedAt: c.now(),
       }
       const state: ChannelMissionState = {
@@ -2430,6 +2441,8 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
           toolCallsCount: metrics.toolCallsCount,
           claimedUrls: [],
           artifactIds: [],
+          startedAt: tick.startedAt,
+          endedAt: c.now(),
         })
         state.blackboard.updatedAt = c.now()
         announceChannel(channelId, state.blackboard.spaceId)
@@ -2462,6 +2475,8 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         toolCallsCount: metrics.toolCallsCount,
         claimedUrls: extractUrls(cleanText),
         artifactIds: pageRefs.map(ref => ref.id),
+        startedAt: tick.startedAt,
+        endedAt: c.now(),
       })
       state.blackboard.updatedAt = c.now()
       announceChannel(channelId, state.blackboard.spaceId)
@@ -2497,6 +2512,8 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         toolCallsCount: 0,
         claimedUrls: [],
         artifactIds: [],
+        startedAt: tick.startedAt,
+        endedAt: c.now(),
       })
       state.blackboard.updatedAt = c.now()
       announceChannel(channelId, state.blackboard.spaceId)
@@ -2525,6 +2542,9 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         const steps: GroupWaveStepView[] = blackboard.roster.map((member, index) => {
           const isRunning = activeTick?.resident === member.id
           const isDone = !isRunning && spokenIds.has(member.id)
+          const turn = blackboard.findings.findLast(item => item.agentId === member.id && item.startedAt !== undefined)
+          const startedAt = isRunning ? activeTick.startedAt : turn?.startedAt
+          const endedAt = isRunning ? undefined : turn?.endedAt
           return {
             stepId: `mission-step-${index + 1}`,
             title: member.stance === 'standby' ? `${member.name} (handoff)` : member.name,
@@ -2534,6 +2554,8 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
             objective: isRunning ? activeTick.microDirective : (member.clause ?? blackboard.userGoal.slice(0, 120)),
             status: isRunning ? 'running' : isDone ? 'done' : 'todo',
             dependsOn: [],
+            ...(startedAt === undefined ? {} : { startedAt }),
+            ...(endedAt === undefined ? {} : { endedAt }),
           }
         })
         const artifactBadge = blackboard.verifiedArtifacts.length > 0
@@ -2545,6 +2567,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
           summary: `${blackboard.userGoal.slice(0, 80)}${artifactBadge}`,
           status: 'running',
           steps,
+          ...(blackboard.startedAt === undefined ? {} : { startedAt: blackboard.startedAt }),
           updatedAt: blackboard.updatedAt,
         }
       }
@@ -2626,6 +2649,8 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
       }
     },
     abortThreadWave,
+    endRunWaves,
+    endInterruptedWaves,
 
     dispose(): void {
       disposed = true

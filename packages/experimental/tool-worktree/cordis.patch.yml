@@ -1,5 +1,3 @@
 - insert:
-    - id: worktree
-      name: '@moonweaveai/orsus-experimental-worktree'
     - id: tool-worktree
       name: '@moonweaveai/orsus-experimental-tool-worktree'

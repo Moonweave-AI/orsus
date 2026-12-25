@@ -287,7 +287,7 @@ export class BenchServiceImpl implements BenchService {
 
   export(filter?: BenchRunFilter): BenchExport {
     return {
-      format: 'dsh-bench-export',
+      format: 'orsus-bench-export',
       version: 1,
       exportedAt: this.options.clock.now().getTime(),
       runs: this.listRuns(filter).map(run => ({ run, results: this.results(run.id) })),

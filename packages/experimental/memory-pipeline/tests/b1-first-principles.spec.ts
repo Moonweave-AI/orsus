@@ -107,6 +107,12 @@ function makeMockModels(onSynth?: (user: string) => Record<string, unknown>): Me
   }
 }
 
+// Other suites create and drop their own databases on the shared test server at the same time, so the leak check
+// covers only databases with this suite's prefix.
+function ownDatabases(psqlOutput: string): string[] {
+  return psqlOutput.trim().split('\n').filter(name => name.startsWith('memory_test_b1_'))
+}
+
 describe('Slice B1 First-Principles Regressions', () => {
   let iso: IsolatedTestDatabase
   let dbsBefore: string[] = []
@@ -122,7 +128,7 @@ describe('Slice B1 First-Principles Regressions', () => {
       '-Atc',
       'SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname',
     ])
-    dbsBefore = out.stdout.trim().split('\n').filter(Boolean)
+    dbsBefore = ownDatabases(out.stdout)
   })
 
   afterAll(async () => {
@@ -136,8 +142,7 @@ describe('Slice B1 First-Principles Regressions', () => {
       '-Atc',
       'SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname',
     ])
-    const dbsAfter = out.stdout.trim().split('\n').filter(Boolean)
-    expect(dbsAfter).toEqual(dbsBefore.filter(name => name !== iso.database))
+    expect(ownDatabases(out.stdout)).toEqual(dbsBefore.filter(name => name !== iso.database))
   })
 
   async function openStorage(kind: 'sqlite' | 'pg', tenantId: string, ns: QualifiedNamespace): Promise<CompleteMemoryStoragePort> {

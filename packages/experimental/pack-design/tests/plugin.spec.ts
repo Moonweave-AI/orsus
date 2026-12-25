@@ -19,6 +19,7 @@ import {
   productDesignerCharter,
   resolveConfig,
 } from '../src/index.ts'
+import { loadBundledDesignSkill } from '../src/skills.ts'
 
 describe('design pack plugin, autonomy classifier, skills, and role/duty templates', () => {
   it('validates configuration and rejects invalid limits, prefixes, APCA bounds, and regexes', () => {
@@ -137,5 +138,11 @@ describe('design pack plugin, autonomy classifier, skills, and role/duty templat
     expect(designer.duties).toHaveLength(1)
     expect(steward.duties).toHaveLength(2)
     expect(steward.duties[0]?.triggers[0]?.config['timeZone']).toBe('America/Los_Angeles')
+  })
+})
+
+describe('a bundled skill file without front matter', () => {
+  it('stops the load', () => {
+    expect(() => loadBundledDesignSkill(new URL(import.meta.url))).toThrow(/front matter|name, description/)
   })
 })

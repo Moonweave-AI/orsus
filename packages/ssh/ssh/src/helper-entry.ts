@@ -1,5 +1,4 @@
 /** Private OpenSSH process entry; the helper module owns request and cleanup behavior. */
-/* v8 ignore file -- launched through plain Node in SSH acceptance; helper behavior is exercised through its explicit streams. */
 import { fileURLToPath } from 'node:url'
 import { isSea } from 'node:sea'
 import { parseBridgeArguments, runStreamBridge } from '@moonweaveai/orsus-remote-helper'
@@ -32,7 +31,7 @@ async function main(): Promise<void> {
       kind: packaged ? 'executable' : 'node-script', signal: controller.signal,
     })
   } catch (error) {
-    process.stderr.write(`dsh-ssh-sandbox: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`orsus-ssh-sandbox: ${error instanceof Error ? error.message : String(error)}\n`)
     process.exitCode = 127
   } finally {
     for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.off(signal, stop)

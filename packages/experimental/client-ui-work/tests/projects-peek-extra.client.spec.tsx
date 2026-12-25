@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Deep coverage for Peek, PeekParts (Subtasks, RelationsEditor, TaskRunCard, TaskComments, TaskAttachments), and TimelineView. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { NewProjectDialog } from '../src/client/projects/Flows.tsx'
@@ -9,6 +9,7 @@ import { RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard }
 import { TimelineView } from '../src/client/projects/TimelineView.tsx'
 import { WorkProvider, buildModel, type WorkModel } from '../src/client/projects/model.tsx'
 import { milestone, project, stateOf, t, task, TODAY } from './support.client.ts'
+import type { Task } from '../src/client/projects/model.tsx'
 
 afterEach(cleanup)
 
@@ -16,7 +17,10 @@ const ready = <T,>(items: readonly T[]) => ({ items, status: 'ready' as const })
 const id = (value: string): never => value as never
 const okRes = (value: unknown = 'CAN-99') => ({ ok: true as const, value, id: 'a1', patches: [] })
 
-function makeModel(extraKinds: Record<string, { items: readonly unknown[]; status: 'ready' }> = {}, run = vi.fn(async () => okRes())): { model: WorkModel; run: typeof run } {
+function makeModel<R = Mock<() => Promise<ReturnType<typeof okRes>>>>(
+  extraKinds: Record<string, { items: readonly unknown[]; status: 'ready' }> = {},
+  run: R = vi.fn(async () => okRes()) as R,
+): { model: WorkModel; run: R } {
   const state = stateOf({
     project: ready([project(), project({ id: id('empty'), name: 'Empty' })]),
     task: ready([
@@ -36,7 +40,7 @@ function makeModel(extraKinds: Record<string, { items: readonly unknown[]; statu
     ]),
     ...extraKinds,
   })
-  const model = buildModel(state, TODAY, run as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
+  const model = buildModel(state, TODAY, run as never, t, 'en', { activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })) as never, undo: vi.fn() as never })
   return { model, run }
 }
 
@@ -50,7 +54,7 @@ describe('Peek & PeekParts', () => {
       <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={model.tasks[0]!} all={[...model.tasks]} onPatch={onPatch} onClose={onClose} onNav={onNav} onOpen={onOpen}
-            onManageLabels={vi.fn()} onMilestones={onMilestones} menu={[{ id: 'm', label: 'Act', onSelect: vi.fn() }]} />
+            onManageLabels={vi.fn()} onMilestones={onMilestones} />
         </WorkProvider>
       </kit.LabToastContext.Provider>,
     )
@@ -60,10 +64,11 @@ describe('Peek & PeekParts', () => {
     fireEvent.click(screen.getByLabelText(/Next/i))
     expect(onNav).toHaveBeenCalledWith(-1)
     expect(onNav).toHaveBeenCalledWith(1)
-    fireEvent.click(screen.getByLabelText(/Copy link/i))
+    fireEvent.click(screen.getByRole('button', { name: 'Detail options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }))
     expect(writeText).toHaveBeenCalledWith('#/projects/CAN-1')
     // Labels picker trigger
-    fireEvent.click(screen.getByText('Bug').closest('button') as HTMLElement)
+    fireEvent.click(screen.getAllByText('Bug').map(node => node.closest('button')).find(node => node !== null) as HTMLElement)
     fireEvent.click(screen.getByRole('option', { name: /Bug/ }))
     expect(onPatch).toHaveBeenCalledWith({ labels: [] })
     // Milestone select -> New milestone, pick Later (m2), and No milestone
@@ -160,6 +165,31 @@ describe('Peek & PeekParts', () => {
     fireEvent.click(screen.getAllByLabelText('Sub-task actions')[0] as HTMLElement)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete sub-task' }))
     toasts.at(-1)?.onAction?.()
+  })
+
+  it('stores a title typed into a sub-task whose row moves or goes away in the newest list', () => {
+    const { model } = makeModel()
+    const sub = (title: string) => ({ title: [title, title] as [string, string], done: false })
+    const onPatch = vi.fn()
+    const page = (subs: ReturnType<typeof sub>[]) => (
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}><Subtasks task={{ ...model.tasks[0]!, subs }} onPatch={onPatch} /></WorkProvider>
+      </kit.LabToastContext.Provider>
+    )
+    const typeInSecond = (): void => {
+      const field = screen.getAllByRole('textbox', { name: 'Sub-task title' })[1]!
+      field.textContent = 'Typed'
+      fireEvent.input(field)
+    }
+    const view = render(page([sub('First'), sub('Second')]))
+    typeInSecond()
+    view.rerender(page([sub('Second')]))
+    expect(onPatch).toHaveBeenCalledExactlyOnceWith({ subs: [sub('Typed')] })
+    onPatch.mockClear()
+    view.rerender(page([sub('First'), sub('Second')]))
+    typeInSecond()
+    view.rerender(page([sub('First')]))
+    expect(onPatch).not.toHaveBeenCalled()
   })
 
   it('covers RelationsEditor cycle check, relates add/remove, missing link, and onOpen', async () => {
@@ -269,11 +299,11 @@ describe('Peek & PeekParts', () => {
     await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'createComment' }), false) })
     // Attachments: remove, add link Escape, add valid link
     fireEvent.click(screen.getByLabelText('Remove attachment doc.pdf'))
-    fireEvent.click(screen.getByLabelText('Add attachment'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Add link…' }))
     const linkInput = screen.getByLabelText('Link')
     fireEvent.keyDown(linkInput, { key: 'Escape' })
-    fireEvent.click(screen.getByLabelText('Add attachment'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Add link…' }))
     const linkInput2 = screen.getByLabelText('Link')
     fireEvent.change(linkInput2, { target: { value: 'https://example.com/plan.md' } })
@@ -320,12 +350,14 @@ describe('Peek & PeekParts', () => {
       </kit.LabToastContext.Provider>,
     )
     expect(screen.getByText('CAN-1: Active session')).toBeTruthy()
-    expect(screen.getByText(/CAN-2: Review session/)).toBeTruthy()
+    expect(screen.getByText('Scout finished and is waiting for your review')).toBeTruthy()
     expect(screen.getByText('CAN-3: Stopped session')).toBeTruthy()
     expect(screen.getByText('CAN-4: Done session')).toBeTruthy()
     const buttons = screen.getAllByRole('button', { name: 'Open session' })
-    expect(buttons).toHaveLength(4)
-    for (const button of buttons) fireEvent.click(button)
+    expect(buttons).toHaveLength(3)
+    fireEvent.click(buttons[0]!)
+    fireEvent.click(screen.getByRole('button', { name: 'View session' }))
+    for (const button of buttons.slice(1)) fireEvent.click(button)
     expect(openTaskSession).toHaveBeenNthCalledWith(1, expect.objectContaining({ task: 'CAN-1', sessionId: 'ses-run' }))
     expect(openTaskSession).toHaveBeenNthCalledWith(2, expect.objectContaining({ task: 'CAN-2', sessionId: 'ses-rev' }))
     expect(openTaskSession).toHaveBeenNthCalledWith(3, expect.objectContaining({ task: 'CAN-3', sessionId: 'ses-stop' }))
@@ -373,13 +405,61 @@ describe('TimelineView', () => {
     expect(projBtn.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(projBtn)
     expect(projBtn.getAttribute('aria-expanded')).toBe('true')
-    // Month zoom + empty tasks
+    // Month zoom + undated tasks empty state action + empty tasks
+    const onShowList = vi.fn()
     view.rerender(<WorkProvider model={model}><TimelineView tasks={model.tasks} ops={ops} peekId={null} zoom="month" /></WorkProvider>)
+    view.rerender(
+      <WorkProvider model={model}>
+        <TimelineView tasks={[model.tasks[2]!]} ops={ops} peekId={null} zoom="month" onShowList={onShowList} />
+      </WorkProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Show list' }))
+    expect(onShowList).toHaveBeenCalledTimes(1)
     view.rerender(<WorkProvider model={model}><TimelineView tasks={[]} ops={ops} peekId={null} zoom="month" /></WorkProvider>)
+  })
+
+  it('names why the timeline is empty: undated tasks, dated tasks outside active projects, or no tasks', () => {
+    const { model } = makeModel()
+    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
+    const draw = (tasks: typeof model.tasks) => <WorkProvider model={model}><TimelineView tasks={tasks} ops={ops} peekId={null} zoom="month" /></WorkProvider>
+    const undated = model.tasks[2]!
+    const view = render(draw([undated]))
+    expect(screen.getByRole('heading', { name: '1 task has no dates and is not on the timeline' })).toBeTruthy()
+    view.rerender(draw([undated, { ...undated, id: id('CAN-8') }]))
+    expect(screen.getByRole('heading', { name: /^2 tasks have no dates/ })).toBeTruthy()
+    view.rerender(draw([{ ...model.tasks[0]!, project: id('nowhere') }]))
+    expect(screen.getByRole('heading', { name: 'No dated tasks in an active project' })).toBeTruthy()
+    view.rerender(draw([]))
+    expect(screen.getByRole('heading', { name: 'No tasks yet' })).toBeTruthy()
   })
 })
 
 describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
+  it('lists the applied changes of the task under Activity and leaves comment entries to the comments', async () => {
+    const entry = (id: string, op: string, result: 'applied' | 'refused', key: string) => ({
+      id, op, result, at: Date.UTC(2026, 11, 2), actor: { kind: 'agent', id: 'atlas' }, kind: 'agents',
+      target: { kind: 'task', id: 'CAN-1' }, undoable: false, text: { key },
+    })
+    const activity = vi.fn(async () => ({ ok: true, value: { nextCursor: null, items: [
+      entry('a', 'task.write', 'applied', 'change.applied'),
+      entry('b', 'comment.write', 'applied', 'change.comment'),
+      entry('c', 'task.write', 'refused', 'change.refused'),
+    ] } }))
+    const { model: baseModel } = makeModel()
+    const model: WorkModel = { ...baseModel, activity: activity as never }
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <Peek task={model.tasks[0]!} all={[model.tasks[0]!]} onPatch={vi.fn()} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    expect(await screen.findByText('change.applied', { exact: false })).not.toBeNull()
+    expect(screen.queryByText('change.comment', { exact: false })).toBeNull()
+    expect(screen.queryByText('change.refused', { exact: false })).toBeNull()
+    expect(activity).toHaveBeenCalledWith({ entityKind: 'task', entityId: 'CAN-1', limit: 20 })
+  })
+
   it('suppresses false self-edit conflict alerts and only shows genuine newest foreign edits', async () => {
     const activity = vi.fn(async () => ({
       ok: true as const,
@@ -391,6 +471,7 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
             actor: { kind: 'human' as const, id: 'alice' },
             target: { kind: 'task', id: 'CAN-1' },
             action: 'updateTask',
+            op: 'task.write',
             result: 'applied' as const,
             undoable: true,
             text: { key: 'task.updated', params: { title: 'Task One' } },
@@ -401,6 +482,7 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
             actor: { kind: 'agent' as const, id: 'atlas' },
             target: { kind: 'task', id: 'CAN-1' },
             action: 'updateTask',
+            op: 'task.write',
             result: 'applied' as const,
             undoable: true,
             text: { key: 'task.updated', params: { title: 'Task One' } },
@@ -441,7 +523,8 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
       </kit.LabToastContext.Provider>,
     )
     expect(screen.queryByRole('status')).toBeNull()
-    expect(activity).not.toHaveBeenCalled()
+    // The change notice reads the log only for a foreign edit; the Activity list reads it when the panel opens.
+    expect(activity).not.toHaveBeenCalledWith(expect.objectContaining({ limit: 10 }))
 
     // 2. Even if rev bumps to 3 with lastBy='atlas' but items[0] is self, must NEVER skip items[0] to blame historical items[1].
     const taskV3StaleLog = { ...taskV2Self, rev: 3, lastBy: 'atlas' }
@@ -452,7 +535,7 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
         </WorkProvider>
       </kit.LabToastContext.Provider>,
     )
-    await waitFor(() => { expect(activity).toHaveBeenCalled() })
+    await waitFor(() => { expect(activity).toHaveBeenCalledWith(expect.objectContaining({ limit: 10 })) })
     expect(screen.queryByRole('status')).toBeNull()
 
     // 3. Genuine newest applied edit by Atlas at rev 4 DOES show ChangeNotice and dismisses cleanly.
@@ -466,6 +549,7 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
             actor: { kind: 'agent' as const, id: 'atlas' },
             target: { kind: 'task', id: 'CAN-1' },
             action: 'updateTask',
+            op: 'task.write',
             result: 'applied' as const,
             undoable: true,
             text: { key: 'task.updated', params: { title: 'Task One' } },
@@ -507,5 +591,397 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
     expect(screen.getByText('Architecture')).toBeTruthy()
     expect(screen.getByText('Release Plan')).toBeTruthy()
     expect(screen.getByText('Design Spec')).toBeTruthy()
+  })
+})
+
+describe('run outcome', () => {
+  const result = {
+    endedAt: 252_000, summary: 'Matched the invoices.', filesTotal: 2,
+    files: [{ path: 'a.csv', added: 3, deleted: 1 }, { path: 'b.md' }],
+    tests: { passed: 4, failed: 0, skipped: 0 },
+  }
+  const reviewed = { id: 'r-1', agent: 'scout', title: ['Run', 'Run'] as [string, string], task: 'CAN-1', session: 'ses-1', status: 'done' as const, startedAt: 0, result }
+
+  it('shows what the run recorded, asks for a rework note, and records the acceptance basis', async () => {
+    const run = vi.fn(async () => okRes())
+    const onPatch = vi.fn()
+    const { model } = makeModel({}, run)
+    const base = { ...model, runs: [reviewed] }
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={base}>
+          <TaskRunCard task={{ ...model.tasks[0]!, status: 'review', assignee: 'scout' }} onPatch={onPatch} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    expect(screen.getByText('Took 4:12')).toBeTruthy()
+    expect(screen.getByText('Matched the invoices.')).toBeTruthy()
+    expect(screen.getByText('a.csv')).toBeTruthy()
+    expect(screen.getByText('Tests 4/4 passed')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Request rework' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send and rerun' }))
+    expect(screen.getByRole('alert').textContent).toBe('Say what should change.')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Totals checked' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
+    const accepted: unknown = expect.objectContaining({ action: 'updateRun', input: { id: 'r-1', acceptance: 'Totals checked' } })
+    await waitFor(() => {
+      expect(run).toHaveBeenCalledWith(accepted, false)
+      expect(onPatch).toHaveBeenCalledWith({ status: 'done' })
+    })
+  })
+
+  it('offers Undo on an accepted outcome', () => {
+    const onPatch = vi.fn()
+    const { model } = makeModel()
+    render(
+      <WorkProvider model={{ ...model, runs: [reviewed] }}>
+        <TaskRunCard task={{ ...model.tasks[0]!, status: 'done', assignee: 'scout' }} onPatch={onPatch} />
+      </WorkProvider>,
+    )
+    expect(screen.getByText('Accepted. Task marked done')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(onPatch).toHaveBeenCalledWith({ status: 'review' })
+  })
+})
+
+describe('a run that waits for a person', () => {
+  const running = { id: 'r-2', agent: 'scout', title: ['Run', 'Run'] as [string, string], task: 'CAN-1', session: 'ses-2', status: 'running' as const, startedAt: 0 }
+  const inbox = ready([
+    { id: 'q-1', kind: 'question', status: 'open', agent: 'scout', title: 'Which quarter?', toolCall: { toolName: 'ask_user_question', sessionId: 'ses-2' } },
+    { id: 'q-0', kind: 'approval', status: 'allowed', agent: 'scout', title: 'Done', toolCall: { toolName: 'bash', sessionId: 'ses-9' } },
+  ])
+
+  it('shows the approval card and opens the request in the Inbox', () => {
+    const openInboxItem = vi.fn()
+    const { model } = makeModel({ inbox })
+    expect([...model.waitingSessions]).toEqual([['ses-2', 'q-1']])
+    render(
+      <WorkProvider model={{ ...model, runs: [running], openInboxItem }}>
+        <TaskRunCard task={{ ...model.tasks[0]!, status: 'progress', assignee: 'scout' }} />
+      </WorkProvider>,
+    )
+    expect(screen.getByText(/needs approval/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Review request' }))
+    expect(openInboxItem).toHaveBeenCalledWith('q-1')
+  })
+
+  it('keeps the approval card when the run that asked was stopped', () => {
+    const { model } = makeModel({ inbox })
+    render(
+      <WorkProvider model={{ ...model, runs: [{ ...running, status: 'stopped' }], openInboxItem: vi.fn() }}>
+        <TaskRunCard task={{ ...model.tasks[0]!, status: 'progress', assignee: 'scout' }} />
+      </WorkProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Review request' })).toBeTruthy()
+  })
+
+  it('opens the Session when the Host has no Inbox to open', () => {
+    const openTaskSession = vi.fn()
+    const { model } = makeModel({ inbox })
+    render(
+      <WorkProvider model={{ ...model, runs: [running], openTaskSession }}>
+        <TaskRunCard task={{ ...model.tasks[0]!, status: 'progress', assignee: 'scout' }} />
+      </WorkProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Review request' }))
+    const request: unknown = expect.objectContaining({ sessionId: 'ses-2', createIfMissing: false })
+    expect(openTaskSession).toHaveBeenCalledWith(request)
+  })
+
+  it('records the accepted basis and reports failed checks', async () => {
+    const run = vi.fn(async () => okRes())
+    const { model } = makeModel({}, run)
+    const openTaskSession = vi.fn()
+    const finished = { ...running, status: 'done' as const, result: { endedAt: 1000, files: [{ path: 'report.md' }], tests: { command: 'pnpm test', passed: 1, failed: 1, skipped: 0 } } }
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={{ ...model, runs: [finished], openTaskSession }}>
+          <TaskRunCard task={{ ...model.tasks[0]!, status: 'review', assignee: 'scout' }} onPatch={vi.fn()} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /session/i }))
+    expect(openTaskSession).toHaveBeenCalled()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Totals match' } })
+    fireEvent.click(screen.getByRole('button', { name: /Accept/ }))
+    const recorded: unknown = expect.objectContaining({ action: 'updateRun', input: { id: 'r-2', acceptance: 'Totals match' } })
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(recorded, false) })
+  })
+
+  it('keeps the note and the task in review, and claims no acceptance, when the Host refuses', async () => {
+    const run = vi.fn(async () => ({ ok: false as const, status: 'invalid' as const, reason: { key: 'run.note-undelivered' } }))
+    const onPatch = vi.fn(async () => ({ ok: false as const, status: 'unavailable' as const }))
+    const toasts: string[] = []
+    const { model } = makeModel({}, run as never)
+    const finished = { ...running, status: 'done' as const, result: { endedAt: 1000 } }
+    render(
+      <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast.title) }}>
+        <WorkProvider model={{ ...model, runs: [finished] }}>
+          <TaskRunCard task={{ ...model.tasks[0]!, status: 'review', assignee: 'scout' }} onPatch={onPatch as never} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Totals match' } })
+    fireEvent.click(screen.getByRole('button', { name: /Accept/ }))
+    await waitFor(() => { expect(onPatch).toHaveBeenCalledWith({ status: 'done' }) })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(run).not.toHaveBeenCalled()
+    expect(toasts.join()).not.toMatch(/Accepted/)
+    onPatch.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Request rework' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Use October' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send and rerun' }))
+    await waitFor(() => { expect(toasts.join()).toContain('could not be delivered') })
+    expect(onPatch).not.toHaveBeenCalled()
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('Use October')
+  })
+
+  it('starts the rework in the same Session with the note', async () => {
+    const run = vi.fn(async () => okRes())
+    const onPatch = vi.fn()
+    const { model } = makeModel({}, run)
+    const stopped = { ...running, status: 'done' as const, result: { endedAt: 1000 } }
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={{ ...model, runs: [stopped] }}>
+          <TaskRunCard task={{ ...model.tasks[0]!, status: 'review', assignee: 'scout' }} onPatch={onPatch} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Request rework' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: ' Use October ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send and rerun' }))
+    const input: unknown = expect.objectContaining({ note: 'Use October', session: 'ses-2' })
+    const started: unknown = expect.objectContaining({ action: 'startRun', input })
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(started, false) })
+    await waitFor(() => { expect(onPatch).toHaveBeenCalledWith({ status: 'progress' }) })
+  })
+
+  it('does not toast accepted when updateRun fails and clears acceptance on Undo', async () => {
+    const push = vi.fn()
+    const failedRun = vi.fn(async () => ({ ok: false as const, status: 'refused' as const, reason: { key: 'act.never' } }))
+    const onPatch = vi.fn()
+    const { model } = makeModel({}, failedRun as never)
+    const finished = { ...running, status: 'done' as const, result: { endedAt: 1000 } }
+    const { rerender } = render(
+      <kit.LabToastContext.Provider value={push}>
+        <WorkProvider model={{ ...model, runs: [finished] }}>
+          <TaskRunCard task={{ ...model.tasks[0]!, status: 'review', assignee: 'scout' }} onPatch={onPatch} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Checked' } })
+    fireEvent.click(screen.getByRole('button', { name: /Accept/ }))
+    await waitFor(() => { expect(failedRun).toHaveBeenCalled() })
+    expect(onPatch).toHaveBeenCalledWith({ status: 'done' })
+    expect(push.mock.calls.some(call => (call[0] as { v?: string })?.v === 'success')).toBe(false)
+
+    const okRun = vi.fn(async () => okRes())
+    const { model: doneModel } = makeModel({}, okRun)
+    const acceptedRun = { ...finished, acceptance: 'Checked' }
+    rerender(
+      <kit.LabToastContext.Provider value={push}>
+        <WorkProvider model={{ ...doneModel, runs: [acceptedRun] }}>
+          <TaskRunCard task={{ ...doneModel.tasks[0]!, status: 'done', assignee: 'scout' }} onPatch={onPatch} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Undo/i }))
+    await waitFor(() => {
+      expect(onPatch).toHaveBeenCalledWith({ status: 'review' })
+      expect(okRun).toHaveBeenCalledWith(expect.objectContaining({ action: 'updateRun', input: { id: 'r-2', acceptance: null } }), false)
+    })
+  })
+})
+
+describe('run card states without a full run record', () => {
+  const card = (patch: Partial<Task>, runs: readonly object[], onPatch = vi.fn(), run = vi.fn(async () => okRes())) => {
+    const { model } = makeModel({}, run)
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={{ ...model, runs: runs as never }}>
+          <TaskRunCard task={{ ...model.tasks[0]!, ...patch }} onPatch={onPatch as never} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    return { run, onPatch }
+  }
+  const finished = { id: 'r-9', title: ['Sweep', 'Sweep'] as [string, string], task: 'CAN-1', status: 'done' as const, startedAt: 0, result: { endedAt: 1000 } }
+
+  it('reviews a task no run has reported on, with nothing to record or open', async () => {
+    const { run, onPatch } = card({ status: 'review', assignee: 'atlas' }, [])
+    expect(screen.queryByRole('button', { name: 'View session' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
+    await waitFor(() => { expect(onPatch).toHaveBeenCalledWith({ status: 'done' }) })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('sends rework for a run whose agent left the directory, with no Session to continue', async () => {
+    for (const [agent, expected] of [['departed', 'departed'], [undefined, undefined]] as const) {
+      const { run } = card({ status: 'review', assignee: null }, [{ ...finished, ...agent === undefined ? {} : { agent } }])
+      fireEvent.click(screen.getByRole('button', { name: 'Request rework' }))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Again' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send and rerun' }))
+      await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'startRun' }), false) })
+      const sent = (run.mock.calls[0] as never as [{ input: Record<string, unknown> }])[0].input
+      expect(sent['agent']).toBe(expected)
+      expect(sent).not.toHaveProperty('session')
+      cleanup()
+    }
+  })
+
+  it('leaves the recorded acceptance when the task cannot go back to review', async () => {
+    const onPatch = vi.fn(async () => ({ ok: false }))
+    const { run } = card({ status: 'done', assignee: 'atlas' }, [{ ...finished, agent: 'atlas', acceptance: 'Checked' }], onPatch)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => { expect(onPatch).toHaveBeenCalled() })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('names the agent for a closed task whose Session no run records', () => {
+    card({ status: 'done', assignee: 'atlas', sessionId: 'ses-7' }, [])
+    const region = screen.getByRole('region', { name: 'Agent run' })
+    expect(region.textContent).toContain('Atlas')
+    expect(screen.getByRole('button', { name: 'Open session' })).toBeTruthy()
+  })
+})
+
+describe('agent access from the run card', () => {
+  const card = (patch: Partial<Task>, extra: Partial<WorkModel>, run = vi.fn(async () => okRes())) => {
+    const { model } = makeModel({}, run)
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={{ ...model, runs: [], ...extra }}>
+          <TaskRunCard task={{ ...model.tasks[0]!, ...patch }} onPatch={vi.fn() as never} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    return run
+  }
+
+  it('narrows the pages the agent can edit to view', async () => {
+    const run = card({ status: 'progress', assignee: 'atlas', sessionId: 'ses-7' }, {
+      docs: [{ id: 'doc-1', title: 'Spec', shares: [{ person: 'atlas', role: 'edit' }] }] as never,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Narrow access' }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'shareDoc', input: { doc: 'doc-1', who: 'atlas', role: 'view' } }), false) })
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Narrow access' })).toBeNull() })
+  })
+
+  it('names the agent for an approval asked by a Session no run records', () => {
+    card({ status: 'progress', assignee: 'atlas', sessionId: 'ses-7' }, {
+      waitingSessions: new Map([['ses-7', { id: 'ap-1' }]]) as never,
+    })
+    expect(screen.getByRole('region', { name: 'Agent run' }).textContent).toContain('Atlas')
+    expect(screen.getByRole('region', { name: 'Agent run' }).getAttribute('data-state')).toBe('approval')
+  })
+})
+
+describe('TaskAttachments binary storage and reload download', () => {
+  it('enforces the 15 MB limit, uploads file bytes via uploadDocAsset + addAttachment, and downloads stored files after reload', async () => {
+    const uploadedPayloads: Record<string, { name: string; mediaType: string; dataBase64: string }> = {}
+    const run = vi.fn(async (call: { action: string; input: Record<string, unknown> }) => {
+      if (call.action === 'uploadDocAsset') {
+        const assetId = 'ast-pdf-1'
+        uploadedPayloads[`orsus://doc_asset/${assetId}`] = {
+          name: String(call.input['name']),
+          mediaType: String(call.input['mediaType']),
+          dataBase64: String(call.input['dataBase64']),
+        }
+        return okRes({ id: assetId, uri: `orsus://doc_asset/${assetId}` })
+      }
+      if (call.action === 'getDocAsset') {
+        const hit = uploadedPayloads[String(call.input['id'])]
+        return okRes(hit === undefined ? null : { id: 'ast-pdf-1', ...hit })
+      }
+      return okRes('att-1')
+    })
+    const { model } = makeModel({}, run)
+    const task = model.tasks[2]!
+    const view = render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={{ ...model, attachments: [] }}>
+          <TaskAttachments task={task} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    expect(screen.getByText(/Up to 15 MB each\./)).toBeTruthy()
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const oversized = { name: 'huge.bin', size: 16 * 1024 * 1024, type: 'application/octet-stream' } as File
+    fireEvent.change(input, { target: { files: [oversized] } })
+    expect(screen.getByRole('alert').textContent).toContain('Over the 15 MB limit.')
+    expect(run).not.toHaveBeenCalled()
+
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37])
+    const pdfFile = new File([bytes], 'spec.pdf', { type: 'application/pdf' })
+    fireEvent.change(input, { target: { files: [pdfFile] } })
+
+    await waitFor(() => {
+      expect(run.mock.calls.some(([call]) => call.action === 'uploadDocAsset' && call.input['name'] === 'spec.pdf' && call.input['mediaType'] === 'application/pdf')).toBe(true)
+      expect(run).toHaveBeenCalledWith({
+        action: 'addAttachment',
+        input: {
+          on: { kind: 'task', id: task.id },
+          name: 'spec.pdf',
+          size: bytes.byteLength,
+          content: 'orsus://doc_asset/ast-pdf-1',
+          mediaType: 'application/pdf',
+        },
+      }, false)
+    })
+
+    // Simulate page reload projecting stored attachment metadata (content URI + mediaType).
+    const downloadedBlobs: Blob[] = []
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj: Blob | MediaSource) => {
+      if (obj instanceof Blob) downloadedBlobs.push(obj)
+      return 'blob:spec-pdf'
+    })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    try {
+      const reloadedModel = {
+        ...model,
+        attachments: [{
+          id: 'att-1',
+          on: { kind: 'task' as const, id: task.id },
+          name: 'spec.pdf',
+          size: bytes.byteLength,
+          content: 'orsus://doc_asset/ast-pdf-1',
+          mediaType: 'application/pdf',
+          by: 'alice',
+          at: 100,
+        }],
+      }
+      view.rerender(
+        <kit.LabToastContext.Provider value={() => undefined}>
+          <WorkProvider model={reloadedModel}>
+            <TaskAttachments task={task} />
+          </WorkProvider>
+        </kit.LabToastContext.Provider>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Download attachment spec.pdf' }))
+      await waitFor(() => {
+        expect(run).toHaveBeenCalledWith(expect.objectContaining({
+          action: 'getDocAsset',
+          input: { id: 'orsus://doc_asset/ast-pdf-1' },
+        }), false)
+        expect(downloadedBlobs).toHaveLength(1)
+      })
+      expect(downloadedBlobs[0]?.size).toBe(bytes.byteLength)
+      expect(downloadedBlobs[0]?.type).toBe('application/pdf')
+
+      // Failed getDocAsset surfaces an in-place alert right on the attachments section.
+      run.mockResolvedValueOnce({ ok: false, status: 'unavailable', reason: { key: 'workspace.unavailable' }, error: { code: 'x', message: 'down' } } as never)
+      fireEvent.click(screen.getByRole('button', { name: 'Download attachment spec.pdf' }))
+      await waitFor(() => {
+        expect(screen.getByRole('alert').textContent).toContain('spec.pdf')
+      })
+    } finally {
+      createObjectURL.mockRestore()
+      clickSpy.mockRestore()
+    }
   })
 })

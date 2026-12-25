@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-resident/src/threads-types
  */
 
-import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ResidentId, TopicKey } from './types.ts'
 
 /** Every thread kind. */

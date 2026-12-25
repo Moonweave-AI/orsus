@@ -80,13 +80,10 @@ it('reports cold and warm panel navigation and image-bearing directory refresh',
   expect(seeded.pages.filter(row => row.title.startsWith('Measurement document'))).toHaveLength(25)
   const pageCount = seeded.pages.filter(row => row.lifecycle === 'active' && row.kind !== 'task' && row.organizationRole !== 'folder').length
   const memberCount = seeded.members.filter(row => row.status === 'active').length
-  const facts = (count: number): string => `${count} pages · ${memberCount} members`
+  const facts = (count: number): string => `${count} pages · ${memberCount} ${memberCount === 1 ? 'member' : 'members'}`
   const browser = await chromium.launch()
   onTestFinished(() => browser.close())
   const page = await newEnglishPage(browser)
-  // This workload measures returning users; onboarding is not part of its completion condition.
-  // Mirrored from client-ui-home-inbox/src/home/tour.ts: TOUR_SEEN_PREFIX.
-  await page.addInitScript((id) => { localStorage.setItem(`orsus.guidedTour.seen.${id}`, '1') }, space.id)
   const tripwire = watchConsole(page)
   const requests: string[] = []
   page.on('request', (request) => {
@@ -94,17 +91,16 @@ it('reports cold and warm panel navigation and image-bearing directory refresh',
     if (path.startsWith('/api/')) requests.push(path)
   })
   await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
-  await page.getByRole('button', { name: 'Close guided tour', exact: true }).click()
-  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
+  await page.getByRole('button', { name: /^Switch space · / }).click()
   const initialRequests = requests.length
   const initialStarted = nodePerformance.now()
-  await page.getByRole('menuitem', { name: space.title, exact: true }).click()
+  await page.getByRole('menuitemradio', { name: space.title, exact: true }).click()
   const directory = page.locator('[data-sidebar-section="navigation"]')
   await directory.getByText('Measurement document 25', { exact: true }).waitFor()
   const directoryMs = nodePerformance.now() - initialStarted
-  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
+  await page.getByRole('button', { name: /^Switch space · / }).click()
   // The Space switcher owns the shared snapshot. The separate document tree can be ready before portraits finish.
-  await page.getByRole('menuitem').filter({ hasText: space.title }).getByText(facts(pageCount), { exact: true }).waitFor()
+  await page.getByRole('menuitemradio').filter({ hasText: space.title }).getByText(facts(pageCount), { exact: true }).waitFor()
   const directoryOpen = { directoryMs, snapshotReadyMs: nodePerformance.now() - initialStarted, requests: requests.slice(initialRequests) }
   await page.keyboard.press('Escape')
   const navigation = page.getByRole('navigation', { name: 'Global panels', exact: true })
@@ -118,13 +114,14 @@ it('reports cold and warm panel navigation and image-bearing directory refresh',
     }
   }
   const refreshes: object[] = []
-  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
+  await page.getByRole('button', { name: /^Switch space · / }).click()
   for (let index = 0; index < 3; index += 1) {
     const title = `Refresh measurement ${index}`
     const before = requests.length
     const started = nodePerformance.now()
     await createDocument(title)
-    await page.getByRole('menuitem').filter({ hasText: space.title }).getByText(facts(pageCount + index + 1), { exact: true }).waitFor()
+    await page.getByRole('menuitemradio').filter({ hasText: space.title })
+      .getByText(facts(pageCount + index + 1), { exact: true }).waitFor()
     refreshes.push({ wallMs: nodePerformance.now() - started, requests: requests.slice(before) })
   }
   console.log('WINDOW_NAVIGATION', JSON.stringify({ pages: 25, portraits: 12, directoryOpen, samples: results, refreshes }))
@@ -142,7 +139,6 @@ it('inspects the remaining visible global panels and document entry', async () =
   const browser = await chromium.launch()
   onTestFinished(() => browser.close())
   const page = await newEnglishPage(browser)
-  await page.addInitScript((id) => { localStorage.setItem(`orsus.guidedTour.seen.${id}`, '1') }, space.id)
   const tripwire = watchConsole(page)
   const requests: string[] = []
   page.on('request', (request) => {

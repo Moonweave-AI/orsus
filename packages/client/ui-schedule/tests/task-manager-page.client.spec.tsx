@@ -216,11 +216,11 @@ function detailViewLabels(dictionary: typeof en | typeof zh) {
   return dictionary === en
     ? {
       tablist: 'Task detail views', rules: 'Rules', records: 'Records',
-      empty: 'No delivery record available',
+      empty: 'No runs recorded yet',
     }
     : {
       tablist: '任务详情视图', rules: '规则', records: '任务运行记录',
-      empty: '暂无任务运行记录',
+      empty: '还没有运行记录',
     }
 }
 
@@ -341,7 +341,7 @@ function openMore(dictionary: typeof en | typeof zh = en): HTMLElement {
 function chooseRepeat(label: string, dictionary: typeof en | typeof zh = en): void {
   fireEvent.click(within(screen.getByRole('region', { name: dictionary['rule.title'] }))
     .getByRole('button', { name: new RegExp(`^${dictionary['rule.repeat']}`) }))
-  fireEvent.click(screen.getByRole('menuitem', { name: label }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: label }))
 }
 
 /** The Frequency selector of the cron builder's rows. */
@@ -353,7 +353,7 @@ function cronFrequencyButton(dictionary: typeof en | typeof zh = en): HTMLElemen
 /** Open the cron builder's Frequency menu and choose one shape. */
 function chooseCronShape(label: string, dictionary: typeof en | typeof zh = en): void {
   fireEvent.click(cronFrequencyButton(dictionary))
-  fireEvent.click(screen.getByRole('menuitem', { name: label }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: label }))
 }
 
 /** The Repeat selector of the shown rule's Run time card. */
@@ -379,7 +379,7 @@ function chooseZone(zone: string, dictionary: typeof en | typeof zh = en): void 
   fireEvent.change(screen.getByRole('searchbox', { name: dictionary['timing.zoneSearch'] }), {
     target: { value: zone },
   })
-  fireEvent.click(screen.getByRole('menuitem'))
+  fireEvent.click(screen.getByRole('menuitemradio'))
 }
 
 /** The Weekday toggle group of the shown rule's Run time card. */
@@ -636,11 +636,13 @@ describe('Task manager catalog', () => {
     // Without a rule provider there are no type tabs; status is one select.
     expect(within(page.querySelector<HTMLElement>(`.${css.filters!}`)!).queryByRole('group')).toBeNull()
     expect(screen.getByRole('combobox', { name: en['statusFilter.label'] })).toBeTruthy()
-    // Four plain metrics; approvals are unknown without a rule source.
-    expect([...page.querySelectorAll('dl dt')].map(term => term.textContent)).toEqual([
-      en['catalog.success'], en['catalog.recentRuns'], en['catalog.active'], en['catalog.approvals'],
-    ])
-    expect(page.querySelector('dl progress')).toBeNull()
+    // Recorded metrics render as StatCards; unrecorded success rate and approvals are omitted.
+    const metrics = within(page).getByRole('group', { name: en['title'] })
+    expect(within(metrics).getByRole('region', { name: en['catalog.recentRuns'] })).toBeTruthy()
+    expect(within(metrics).getByRole('region', { name: en['catalog.active'] })).toBeTruthy()
+    expect(within(metrics).queryByRole('region', { name: en['catalog.success'] })).toBeNull()
+    expect(within(metrics).queryByRole('region', { name: en['catalog.approvals'] })).toBeNull()
+    expect(metrics.querySelector('progress')).toBeNull()
     // The mock's `.searchbox`: the same field carries the leading glyph, the
     // placeholder, and — once a value exists — the inline clear control.
     const field = page.querySelector<HTMLElement>(`.${css.searchField!}`)!
@@ -828,6 +830,12 @@ describe('Task manager catalog', () => {
     expect(taskNames()).toEqual(['Review release'])
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
     expect(taskNames()).toEqual(['Send summary', 'Review release', 'Check metrics'])
+    chooseStatus('inactive')
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'release' } })
+    fireEvent.click(screen.getByRole('button', { name: en['list.clearFilters'] }))
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('')
+    expect(statuses.value).toBe('all')
+    expect(taskNames()).toEqual(['Send summary', 'Review release', 'Check metrics'])
   })
 
   it.each([en, zh])('combines all, active, and inactive status filters with search', (dictionary) => {
@@ -892,7 +900,7 @@ describe('Task manager catalog', () => {
     expect(screen.queryByText(en['list.empty'])).toBeNull()
     expect(screen.getByRole('list').getAttribute('aria-busy')).toBe('true')
     h.update({ status: 'error' })
-    expect(screen.getByRole('alert').textContent).toBe(en['list.error'])
+    expect(screen.getByRole('alert').textContent).toContain(en['list.errorTitle'])
     expect(screen.queryByText(en['list.empty'])).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en['list.retry'] }))
     expect(h.props.onRetry).toHaveBeenCalledOnce()
@@ -1035,7 +1043,7 @@ describe.each([['English', en], ['Chinese', zh]] as const)('task detail views in
     expect(within(panel).getByRole('status', { name: dictionary['delivery.loading'] }).textContent).toBe('')
     // The detail already shows the selected task, so a catalog load adds no
     // indicator of its own there.
-    expect(within(detail).queryByText(dictionary['list.loading'])).toBeNull()
+    expect(within(detail).queryByRole('status', { name: dictionary['list.loading'] })).toBeNull()
     h.update({ status: 'error' })
     expect(visibleText(detail, labels.empty)).toHaveLength(0)
     expect(within(detail).getByRole('alert').textContent).toBe(dictionary['list.error'])
@@ -2006,7 +2014,7 @@ describe('Task detail rule header and run-time card', () => {
     expect(selector.textContent).toContain(systemLabel)
     fireEvent.click(selector)
     const menu = screen.getByRole('menu')
-    const names = within(menu).getAllByRole('menuitem').map(item => item.textContent)
+    const names = within(menu).getAllByRole('menuitemradio').map(item => item.textContent)
     expect(names[0]).toBe(systemLabel)
     for (const zone of FALLBACK_ZONES) {
       expect(names.some(name => name?.includes(displayedZone(zone, dictionary)))).toBe(true)
@@ -2015,8 +2023,8 @@ describe('Task detail rule header and run-time card', () => {
     expect(names).toContain(displayedZone('Africa/Lagos', dictionary))
     expect(names).toContain(displayedZone('Pacific/Auckland', dictionary))
     expect(names.length).toBeGreaterThan(9)
-    expect(within(menu).getAllByRole('menuitem')[0]?.querySelector('svg')).not.toBeNull()
-    expect(within(menu).getAllByRole('menuitem')
+    expect(within(menu).getAllByRole('menuitemradio')[0]?.querySelector('svg')).not.toBeNull()
+    expect(within(menu).getAllByRole('menuitemradio')
       .find(item => item.textContent === displayedZone('Asia/Tokyo', dictionary))?.querySelector('svg')).toBeNull()
   })
 
@@ -2025,7 +2033,7 @@ describe('Task detail rule header and run-time card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Daily weather' }))
     fireEvent.click(zoneButton())
     let menu = screen.getByRole('menu')
-    let entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')]
+    let entries = [...menu.querySelectorAll('[role="menuitemradio"], [role="separator"]')]
     expect(entries.slice(0, 3).map(entry => entry.textContent)).toEqual([
       `${displayedZone('Asia/Shanghai')}${en['rule.zone.system']}`,
       displayedZone('UTC'),
@@ -2036,10 +2044,10 @@ describe('Task detail rule header and run-time card', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: en['timing.zoneSearch'] }), {
       target: { value: 'Europe/Berlin' },
     })
-    fireEvent.click(screen.getByRole('menuitem'))
+    fireEvent.click(screen.getByRole('menuitemradio'))
     fireEvent.click(zoneButton())
     menu = screen.getByRole('menu')
-    entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')]
+    entries = [...menu.querySelectorAll('[role="menuitemradio"], [role="separator"]')]
     expect(entries[0]?.textContent).toBe(displayedZone('Europe/Berlin'))
     expect(entries[1]?.textContent).toBe(`${displayedZone('Asia/Shanghai')}${en['rule.zone.system']}`)
     expect(entries[2]?.textContent).toBe(displayedZone('UTC'))
@@ -2054,7 +2062,7 @@ describe('Task detail rule header and run-time card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Daily weather' }))
     fireEvent.click(zoneButton())
     const menu = screen.getByRole('menu')
-    expect([...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual([
+    expect([...menu.querySelectorAll('[role="menuitemradio"]')].map(item => item.textContent)).toEqual([
       `${displayedZone('Asia/Shanghai')}${en['rule.zone.system']}`,
       displayedZone('UTC'),
     ])
@@ -2068,13 +2076,13 @@ describe('Task detail rule header and run-time card', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: en['timing.zoneSearch'] }), {
       target: { value: 'Asia/Tokyo' },
     })
-    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
     // The trigger closes the open menu; its query must not survive into the next opening.
     fireEvent.click(zoneButton())
     expect(screen.queryByRole('menu')).toBeNull()
     fireEvent.click(zoneButton())
     expect(screen.getByRole<HTMLInputElement>('searchbox', { name: en['timing.zoneSearch'] }).value).toBe('')
-    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(1)
+    expect(screen.getAllByRole('menuitemradio').length).toBeGreaterThan(1)
   })
 
   it.each([en, zh])('filters zones by hidden IANA id, localized ICU name, and UTC offset', (dictionary) => {
@@ -2084,15 +2092,15 @@ describe('Task detail rule header and run-time card', () => {
     const search = screen.getByRole('searchbox', { name: dictionary['timing.zoneSearch'] })
 
     fireEvent.change(search, { target: { value: 'Asia/Tokyo' } })
-    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
-    expect(screen.getByRole('menuitem').textContent).toBe(displayedZone('Asia/Tokyo', dictionary))
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
+    expect(screen.getByRole('menuitemradio').textContent).toBe(displayedZone('Asia/Tokyo', dictionary))
 
     const localized = displayedZone('Asia/Tokyo', dictionary).split(' · ')[1] ?? ''
     fireEvent.change(search, { target: { value: localized } })
-    expect(screen.getAllByRole('menuitem').some(item => item.textContent === displayedZone('Asia/Tokyo', dictionary))).toBe(true)
+    expect(screen.getAllByRole('menuitemradio').some(item => item.textContent === displayedZone('Asia/Tokyo', dictionary))).toBe(true)
 
     fireEvent.change(search, { target: { value: 'UTC+05:30' } })
-    expect(screen.getAllByRole('menuitem').every(item => item.textContent?.startsWith('UTC+05:30'))).toBe(true)
+    expect(screen.getAllByRole('menuitemradio').every(item => item.textContent?.startsWith('UTC+05:30'))).toBe(true)
   })
 
   it('collapses identical ICU labels while retaining every hidden IANA search alias', () => {
@@ -2105,12 +2113,12 @@ describe('Task detail rule header and run-time card', () => {
     fireEvent.click(zoneButton(zh))
     const alaska = displayedZone('America/Anchorage', zh)
     expect(displayedZone('America/Juneau', zh)).toBe(alaska)
-    expect(screen.getAllByRole('menuitem').filter(item => item.textContent === alaska)).toHaveLength(1)
+    expect(screen.getAllByRole('menuitemradio').filter(item => item.textContent === alaska)).toHaveLength(1)
 
     fireEvent.change(screen.getByRole('searchbox', { name: zh['timing.zoneSearch'] }), {
       target: { value: 'America/Juneau' },
     })
-    const result = screen.getByRole('menuitem')
+    const result = screen.getByRole('menuitemradio')
     expect(result.textContent).toBe(alaska)
     // The grouped row retains the exact stored id, so merely opening or
     // selecting it does not canonicalize an existing schedule behind the user.
@@ -2122,7 +2130,7 @@ describe('Task detail rule header and run-time card', () => {
     mount({ records: [daily] })
     fireEvent.click(screen.getByRole('button', { name: 'Daily weather' }))
     fireEvent.click(zoneButton())
-    expect(within(screen.getByRole('menu')).getAllByRole('menuitem')[0]?.textContent)
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitemradio')[0]?.textContent)
       .toBe(`${displayedZone('Europe/Berlin')}${en['rule.zone.system']}`)
   })
 
@@ -2134,7 +2142,7 @@ describe('Task detail rule header and run-time card', () => {
     expect(zoneButton(zh).textContent).toContain(displayedZone('Asia/Shanghai', zh))
     expect(zoneButton(zh).textContent).not.toContain(zh['rule.zone.system'])
     fireEvent.click(zoneButton(zh))
-    const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitemradio')
     expect(items[0]?.textContent)
       .toBe(`${displayedZone('Asia/Tokyo', zh)}${zh['rule.zone.system']}`)
     // No later inventory entry picks the suffix up.
@@ -2146,7 +2154,7 @@ describe('Task detail rule header and run-time card', () => {
     mount({ records: [daily] })
     fireEvent.click(screen.getByRole('button', { name: 'Daily weather' }))
     fireEvent.click(zoneButton())
-    const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitemradio')
     expect(items[0]?.textContent).toBe(`${displayedZone('Europe/Paris')}${en['rule.zone.system']}`)
     expect(items.filter(item => item.textContent?.includes(en['rule.zone.system']))).toHaveLength(1)
   })
@@ -2160,7 +2168,7 @@ describe('Task detail rule header and run-time card', () => {
     expect(selector.textContent).not.toContain(dictionary['rule.zone.system'])
     fireEvent.click(selector)
     const menu = screen.getByRole('menu')
-    const items = within(menu).getAllByRole('menuitem')
+    const items = within(menu).getAllByRole('menuitemradio')
     const paris = items.filter(item => item.textContent === displayedZone('Europe/Paris', dictionary))
     expect(paris.length).toBeGreaterThan(0)
     expect(items[0]?.textContent)
@@ -2176,7 +2184,7 @@ describe('Task detail rule header and run-time card', () => {
     expect(zoneButton().textContent).toContain(displayedZone('US/Pacific'))
     fireEvent.click(zoneButton())
     const menu = screen.getByRole('menu')
-    const storedItem = within(menu).getAllByRole('menuitem')
+    const storedItem = within(menu).getAllByRole('menuitemradio')
       .filter(item => item.textContent === displayedZone('US/Pacific'))
     expect(storedItem.length).toBeGreaterThan(0)
     expect(storedItem.filter(item => item.querySelector('svg') !== null)).toHaveLength(1)
@@ -2202,7 +2210,7 @@ describe('Task detail rule header and run-time card', () => {
     const menu = screen.getByRole('menu')
     // The card caps and scrolls a menu with no submenu rows.
     expect(menu.className).toContain(taskMenuCss.scrollable)
-    const items = within(menu).getAllByRole('menuitem')
+    const items = within(menu).getAllByRole('menuitemradio')
     expect(items.length).toBeGreaterThan(100)
     fireEvent.keyDown(menu, { key: 'End' })
     expect(document.activeElement).toBe(items.at(-1))
@@ -2271,8 +2279,8 @@ describe('Task detail rule header and run-time card', () => {
     fireEvent.click(zoneButton())
     const search = screen.getByRole('searchbox', { name: en['timing.zoneSearch'] })
     fireEvent.change(search, { target: { value: 'Europe/Berlin' } })
-    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
-    expect(screen.getByRole('menuitem').textContent).toBe(displayedZone('Europe/Berlin'))
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
+    expect(screen.getByRole('menuitemradio').textContent).toBe(displayedZone('Europe/Berlin'))
   })
 
   it('states the one-shot target that saved no zone, and stays quiet when the rule stores one', () => {
@@ -2509,8 +2517,8 @@ describe('Task detail rule header and run-time card', () => {
     const card = screen.getByRole('region', { name: en['rule.title'] })
     fireEvent.click(within(card).getByRole('button', { name: new RegExp(`^${en['rule.repeat']}`) }))
     const menu = screen.getByRole('menu')
-    expect(within(menu).getAllByRole('menuitem')).toHaveLength(8)
-    fireEvent.click(within(menu).getByRole('menuitem', { name: en['rule.daily'] }))
+    expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(8)
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: en['rule.daily'] }))
     expect(h.updateTiming).not.toHaveBeenCalled()
     // The Repeat row shows the staged choice before any save.
     expect(repeatButton().textContent).toContain(en['rule.daily'])
@@ -2526,7 +2534,7 @@ describe('Task detail rule header and run-time card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Daily weather' }))
     fireEvent.click(repeatButton(dictionary))
     const menu = screen.getByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+    expect(within(menu).getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
       dictionary['rule.weekly'], dictionary['rule.weekdays'], dictionary['rule.daily'],
       dictionary['rule.everyHours'], dictionary['rule.everyMinutes'], dictionary['rule.everySeconds'],
       dictionary['rule.once'], dictionary['rule.cron'],
@@ -2557,7 +2565,7 @@ describe('Task detail rule header and run-time card', () => {
     const card = screen.getByRole('region', { name: en['rule.title'] })
     expect(within(card).queryByRole('group', { name: en['rule.weekday'] })).toBeNull()
     fireEvent.click(repeatButton())
-    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: en['rule.weekdays'] }).querySelector('svg')).not.toBeNull()
+    expect(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: en['rule.weekdays'] }).querySelector('svg')).not.toBeNull()
   })
 
   it('keeps a stored Monday-to-Friday set when the Repeat menu switches to Weekly', () => {
@@ -3162,7 +3170,7 @@ describe('Task detail rule header and run-time card', () => {
     const repeat = within(screen.getByRole('region', { name: en['rule.title'] }))
       .getByRole('button', { name: new RegExp(`^${en['rule.repeat']}`) })
     fireEvent.click(repeat)
-    fireEvent.click(screen.getByRole('menuitem', { name: en['rule.daily'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['rule.daily'] }))
     expect(h.updateTiming).not.toHaveBeenCalled()
     expect(repeat.hasAttribute('disabled')).toBe(false)
     clickSave()
@@ -3634,9 +3642,7 @@ describe('Task detail name and instruction edits', () => {
     const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/client/TaskManagerPage.module.css'), 'utf8')
     expect(stylesheet).toMatch(/\.editName\s*\{[^}]*font-size:\s*var\(--dsw-font-size-20\);[^}]*font-weight:\s*500;/)
     expect(stylesheet).toMatch(/\.editName:hover\s*\{[^}]*box-shadow:\s*0 1px var\(--dsw-alias-border-l3\);/)
-    expect(stylesheet).toMatch(
-      /\.editName:focus\s*\{[^}]*box-shadow:\s*0 1px var\(--dsw-focus-ring-color, var\(--dsw-alias-state-business-primary\)\);/,
-    )
+    expect(stylesheet).toMatch(/\.editName:focus\s*\{[^}]*box-shadow:\s*0 1px var\(--dsw-border-strong\);/)
     // The bar keeps the mock's 44px in the Tasks page's own detail column; the
     // right-panel placement states the cross size that lands its rule on the
     // conversation header's rule, and the actions keep the mock's -8px inset.
@@ -3656,7 +3662,7 @@ describe('Task detail name and instruction edits', () => {
     const nextRun = /\.nextRun\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(nextRun).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
     expect(nextRun).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
-    expect(nextRun).toMatch(/line-height:\s*20px;/)
+    expect(nextRun).toMatch(/line-height:\s*var\(--dsw-leading-13\);/)
     const instruction = /\.instruction\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(instruction).toMatch(/min-height:\s*112px;/)
     // The box grows with its content from the resting height to the 160px cap.
@@ -3665,11 +3671,11 @@ describe('Task detail name and instruction edits', () => {
     expect(instruction).toMatch(/padding:\s*12px;/)
     expect(instruction).toMatch(/border:\s*var\(--dsw-border-width\) solid var\(--dsw-alias-border-l3\);/)
     expect(instruction).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
-    // The mock inherits the instruction's 14px text and pins its own 24px leading.
+    // The instruction is 14px text on the scale's matching leading.
     expect(instruction).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
-    expect(instruction).toMatch(/line-height:\s*24px;/)
+    expect(instruction).toMatch(/line-height:\s*var\(--dsw-leading-14\);/)
     expect(stylesheet).toMatch(/\.instruction:hover\s*\{[^}]*border-color:\s*var\(--dsw-alias-border-l2\);/)
-    expect(stylesheet).toMatch(/\.instruction:focus\s*\{[^}]*border-color:\s*var\(--dsw-alias-state-business-primary\);/)
+    expect(stylesheet).toMatch(/\.instruction:focus\s*\{[^}]*border-color:\s*var\(--dsw-border-strong\);/)
     expect(stylesheet).toMatch(/\.ruleRows\s*\{[^}]*border-radius:\s*var\(--dsw-radius-12\);/)
   })
 })
@@ -3682,11 +3688,11 @@ describe('Mock detail metrics shared with the task list', () => {
     new RegExp(`^\\.${selector}\\s*\\{([^}]*)\\}`, 'm').exec(stylesheet)?.[1] ?? ''
 
   it('states the mock notice step on the catalog notices', () => {
-    // The mock's `.notice` is 12px/20px; without a stated size the text inherits
+    // The notice is 12px text on the scale's matching leading; without a stated size the text inherits
     // the host's 16px inside the detail pane.
     const notice = rule('notice')
     expect([/font-size:\s*var\(--dsw-font-size-12\);/.test(notice)]).toEqual([true])
-    expect([/line-height:\s*20px;/.test(notice)]).toEqual([true])
+    expect([/line-height:\s*var\(--dsw-leading-12\);/.test(notice)]).toEqual([true])
     // The mock's notice box: its own 12px/14px padding, 9px gap, top
     // alignment, surface fill, 10px radius, and 20px below.
     expect(notice).toMatch(/padding:\s*12px 14px;/)
@@ -3701,29 +3707,15 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(stylesheet).not.toMatch(/^\.error\s*\{/m)
   })
 
-  it('states the mock empty state and its h3 heading step', () => {
-    // The deleted-task state is retired with the detail that now closes on
-    // deletion, so its centered rule and the quieter caption step are gone.
+  it('centers a panel failure as one muted line with its retry', () => {
+    // Whole-list empty states render the shared EmptyState, so the page styles only failures and muted lines.
     expect(stylesheet).not.toMatch(/\.detailEmpty/)
     expect(stylesheet).not.toMatch(/\.emptyCaption/)
     expect(stylesheet).not.toMatch(/\.detailDeletedNotice/)
-    const empty = rule('empty')
-    expect(empty).toMatch(/padding:\s*48px 20px;/)
-    expect(empty).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    expect(empty).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
-    // The mock spaces the empty state through its children's margins, so the
-    // container states no gap that would double them.
-    expect(empty).not.toMatch(/gap:/)
-    // Every centered state's heading rides one declaration group on the body's
-    // own 14px/400 tertiary step, so no centered state reads bolder than another.
-    const heading = /\.empty h2,\s*\.empty h3,\s*\.empty \.emptyTitle\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
-    expect(heading).toMatch(/margin-bottom:\s*8px;/)
-    expect(heading).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    expect(heading).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
-    expect(heading).toMatch(/font-weight:\s*400;/)
-    expect(rule('emptyGlyph')).toMatch(/margin-bottom:\s*12px;/)
-    // The mock's `.empty h3 + .btn`.
-    expect(rule('emptyAction')).toMatch(/margin-top:\s*16px;/)
+    const failure = rule('failure')
+    expect(failure).toMatch(/padding:\s*48px 20px;/)
+    expect(failure).toMatch(/color:\s*var\(--dsw-text-3\);/)
+    expect(failure).toMatch(/gap:\s*12px;/)
   })
 
   it('keeps the standalone task catalog column, title, search, and row metrics', () => {
@@ -3734,32 +3726,18 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(rule('pageContent')).toMatch(/container-type:\s*inline-size;/)
     expect(rule('pageContent')).not.toMatch(/(?:max-width|margin|padding):/)
     expect(stylesheet).not.toMatch(/\.pageHeading/)
-    // The Plugins toolbar's Add-plugin capsule, repeated by the creation action.
+    // The creation and type filter controls are shared Buttons, so the page states only their spacing.
     expect(rule('creationActions')).toMatch(/gap:\s*16px;/)
-    const newButton = rule('newButton')
-    expect(newButton).toMatch(/height:\s*32px;/)
-    expect(newButton).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
-    expect(newButton).toMatch(/padding:\s*0 12px;/)
-    expect(newButton).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
-    // The mock's `.list-tools` and `.tab`.
     expect(rule('filters')).toMatch(/gap:\s*8px 12px;/)
     expect(rule('filters')).toMatch(/margin-bottom:\s*14px;/)
-    const tab = rule('filterTab')
-    expect(tab).toMatch(/height:\s*28px;/)
-    expect(tab).toMatch(/padding:\s*0 10px;/)
-    expect(tab).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
-    expect(tab).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
-    // The selected chip keeps the chip's own weight; only the fill marks it.
-    expect(rule('filterTabActive')).not.toMatch(/font-weight/)
     // The mock's `.searchbox` keeps its hairline at the repository's 0.5px.
     const field = rule('searchField')
-    expect(field).toMatch(/height:\s*36px;/)
+    expect(field).toMatch(/height:\s*var\(--dsw-control-h-sm\);/)
     expect(field).toMatch(/padding:\s*0 10px;/)
-    expect(field).toMatch(/border:\s*var\(--dsw-border-width\) solid var\(--dsw-alias-border-l3\);/)
-    expect(field).toMatch(/border-radius:\s*var\(--dsw-radius-12\);/)
-    expect(stylesheet).toMatch(/\.searchField:hover\s*\{[^}]*border-color:\s*var\(--dsw-alias-border-l2\);/)
-    expect(stylesheet)
-      .toMatch(/\.searchField:focus-within\s*\{[^}]*border-color:\s*var\(--dsw-alias-state-business-primary\);/)
+    expect(field).toMatch(/border:\s*var\(--dsw-border-width\) solid var\(--dsw-border-default\);/)
+    expect(field).toMatch(/border-radius:\s*var\(--dsw-radius-8\);/)
+    expect(stylesheet).toMatch(/\.searchField:hover\s*\{[^}]*border-color:\s*var\(--dsw-border-strong\);/)
+    expect(stylesheet).toMatch(/\.searchField:focus-within\s*\{[^}]*border-color:\s*var\(--dsw-border-strong\);/)
     expect(stylesheet).toMatch(/\.searchField > :first-child svg\s*\{[^}]*width:\s*14px;/)
     expect(stylesheet).toMatch(/\.searchField input::placeholder\s*\{[^}]*color:\s*var\(--dsw-alias-label-caption\);/)
     expect(stylesheet).toMatch(/\.searchField input::-webkit-search-cancel-button\s*\{[^}]*display:\s*none;/)
@@ -3780,7 +3758,7 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(stylesheet)
       .toMatch(/\.row:hover\s*\{[^}]*background:\s*var\(--dsw-alias-interactive-bg-hover\);/)
     expect(rule('selectedRow')).toMatch(/background:\s*var\(--dsw-alias-interactive-bg-hover\);/)
-    // The inline glyph on the title line, sized to the 20px leading.
+    // The inline glyph on the title line.
     const glyph = rule('rowGlyph')
     expect(glyph).toMatch(/width:\s*16px;/)
     expect(glyph).toMatch(/height:\s*20px;/)
@@ -3792,13 +3770,13 @@ describe('Mock detail metrics shared with the task list', () => {
     const summary = rule('rowSummary')
     expect(summary).toMatch(/margin-top:\s*2px;/)
     expect(summary).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
-    expect(summary).toMatch(/line-height:\s*21px;/)
+    expect(summary).toMatch(/line-height:\s*var\(--dsw-leading-13\);/)
     expect(summary).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
   })
 
   it('states the mock run-time card heading and the l4 panel edge', () => {
     expect(rule('ruleCard h3')).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    expect(rule('ruleCard h3')).toMatch(/line-height:\s*20px;/)
+    expect(rule('ruleCard h3')).toMatch(/line-height:\s*var\(--dsw-leading-13\);/)
     expect(rule('ruleCard h3')).toMatch(/font-weight:\s*400;/)
     expect(rule('detail')).toMatch(/border-left:\s*var\(--dsw-border-width\) solid var\(--dsw-alias-border-l4\);/)
   })
@@ -3864,7 +3842,7 @@ describe('Task manager deletion', () => {
     // that holds it, and the scrolling content must sit inside that cap instead
     // of pinning a number that a wrong layer padding could not contradict.
     installStyles({ confirmDialog: css.confirmDialog, confirmContent: css.confirmContent })
-    expect(getComputedStyle(dialog).maxHeight).toBe(`calc(100dvh - ${MODAL_LAYER_PADDING * 2}px)`)
+    expect(getComputedStyle(dialog).maxHeight).toBe(`calc(100dvh - max(${MODAL_LAYER_PADDING * 2}px, 2 * var(--dsw-frame-overlay-top, 0px)))`)
     expect(getComputedStyle(content).overflowY).toBe('auto')
     const footer = dialog.lastElementChild as HTMLElement
     expect(getComputedStyle(footer).flexShrink).toBe('0')
@@ -3911,7 +3889,7 @@ describe('Task manager deletion', () => {
     h.updateTiming.mockReturnValue(pending.promise)
     fireEvent.click(within(screen.getByRole('region', { name: en['rule.title'] }))
       .getByRole('button', { name: new RegExp(`^${en['rule.repeat']}`) }))
-    fireEvent.click(screen.getByRole('menuitem', { name: en['rule.daily'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['rule.daily'] }))
     clickSave()
     expect(h.updateTiming).toHaveBeenCalledOnce()
     h.update({ records: [every] })

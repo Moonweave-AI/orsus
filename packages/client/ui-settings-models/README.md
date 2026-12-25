@@ -1,5 +1,5 @@
 ---
-description: "Models settings and product-onboarding plugin for the dsh web client: provider rows, API-key management, model lists, and the Orsus first-run dialogs."
+description: "Models settings and product-onboarding plugin for the orsus web client: provider rows, API-key management, model lists, and the Orsus first-run dialogs."
 kind: "package-reference"
 ---
 
@@ -11,7 +11,7 @@ Desktop product events use the optional [product analytics service](../product-a
 
 ## Summary
 
-`dsh-client-ui-settings-models` is the Models settings page of the dsh web client: users configure API keys (stored write-only under the profile's credential reference), edit each provider's model list, and hand-declare custom pi-ai routes, with provider rows and one editor card at a time. The page joins the provider directory, the settings document, and the credential descriptions into one shared snapshot, so a row's state stays consistent across all three. It also walks first-run users through two ordered dialogs — a versioned preview notice and the conditional official-Orsus credential step.
+`orsus-client-ui-settings-models` is the Models settings page of the orsus web client: users configure API keys (stored write-only under the profile's credential reference), edit each provider's model list, and hand-declare custom pi-ai routes, with provider rows and one editor card at a time. The page joins the provider directory, the settings document, and the credential descriptions into one shared snapshot, so a row's state stays consistent across all three. It also walks first-run users through two ordered dialogs — a versioned preview notice and the conditional official-Orsus credential step.
 
 ## Table of Contents
 
@@ -31,7 +31,7 @@ In the main Settings pane, the provider heading has an **Add model provider** ac
 
 Saving credentials or a custom provider preserves the selected model. The user can select an available model from the composer.
 
-Orsus Account appears first and Orsus second in the provider list; third-party providers retain their directory order.
+Orsus Account appears first and Orsus second in the provider list; third-party providers retain their directory order. Where `llm-pi-ai` offers a direct DeepSeek route, **Add model provider** does not list the Orsus official route: configure it through its credential reference (`ORSUS_API_KEY` by default) or `cordis.patch.yml`, and it then appears as a row.
 
 Open the Models page from the Settings navigation to see every configured provider as a row. A whole-section provider whose key is not configured anywhere renders as its open setup card instead, but only in the first-run posture and only until the user closes that card. Each card kind owns its own open state, so closing one never discards a draft in another.
 
@@ -73,7 +73,7 @@ Each provider row has **Check connection**, which asks the Host to reach the pro
 
 ### First-run dialogs
 
-After the versioned notice step completes, the Orsus step projects first-run readiness from the same joined snapshot. ANY provider the user can already reach ends it without rendering; only a user with none is asked for the official Orsus key. Configure later completes only this coordinator pass, and an absent adapter, inactive route, failed join, read-only deployment, or unusable capability completes the step without rendering — Models remains the diagnostic surface.
+After the versioned notice step completes, the Orsus step projects first-run readiness from the same joined snapshot. ANY provider the user can already reach ends it without rendering; only a user with none is asked for the official Orsus key, and only where the composition offers no direct DeepSeek route through `llm-pi-ai`: with that route the provider picker on Models is the first step, and the page leaves the official route out of **Add model provider**. Configure later completes only this coordinator pass, and an absent adapter, inactive route, failed join, read-only deployment, or unusable capability completes the step without rendering — Models remains the diagnostic surface.
 
 ### Extension slots
 

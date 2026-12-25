@@ -102,6 +102,23 @@ actionClassPolicy(actionClass: AutonomyActionClass): ActionClassPolicy
 activationOf(session: Session): AutonomyActivation | undefined
 
 /**
+ * Whether a ceiling below Full access binds the current turn: a trigger or duty limit, a persistent resident cap, a
+ * spent trigger budget, or unreadable turn state. Full access never lifts such a ceiling.
+ * @param session - Session of the resident.
+ * @param resident - the resident.
+ * @returns whether the matrix and its ceilings must be applied even at Full access.
+ */
+limitsFullAccess(session: Session, resident: ResidentId): boolean
+
+/**
+ * Whether the open turn of a Session works only on prompts the person at this Host typed.
+ * @param session - exact live Session.
+ * @returns false once a member, room, schedule, trigger, or other agent asked for work in the turn, and for no open
+ * turn or unreadable turn state.
+ */
+promptedByOwner(session: Session): boolean
+
+/**
  * Add a dynamic classifier; the latest registration is asked first.
  * @param classifier - the classifier.
  * @returns an idempotent disposer for this registration.
@@ -308,8 +325,9 @@ addRiskRule?(rule: RiskRule): () => void
  * Remember an approved Tier 2 pattern for one session so repeated safe calls do not re-prompt.
  * @param sessionId - Session id.
  * @param pattern - canonical pattern key or glob pattern.
+ * @param grantedBy - person whose lasting choice this is, when known; named on the approvals the pattern answers.
  */
-rememberSessionPattern?(sessionId: SessionId, pattern: string): void
+rememberSessionPattern?(sessionId: SessionId, pattern: string, grantedBy?: PrincipalId): void
 
 /**
  * List remembered Tier 2 patterns for one session.
@@ -333,7 +351,7 @@ riskAuditLog?(sessionId: SessionId): readonly RiskAuditEntry[]
 allRiskAuditLog?(filter?: { readonly sessionId?: SessionId | undefined readonly residentId?: ResidentId | undefined readonly limit?: number | undefined }): readonly RiskAuditEntry[]
 ```
 
-Types: [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [ResidentId](resident.md) · [Session](session.md) · [SessionId](core.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md) · [ToolExecution](tools.md)
+Types: [Agent](core.md) · [Charter](resident.md) · [InboxItemId](approval.md) · [PrincipalId](resident.md) · [ResidentId](resident.md) · [Session](session.md) · [SessionId](core.md) · [ToolDefinition](tools.md) · [ToolEffect](tools.md) · [ToolExecution](tools.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 

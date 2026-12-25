@@ -31,8 +31,8 @@ describe('FileTypeIcon.module.css', () => {
     },
   )
 
-  it('keeps one caller override and the supplied violet in named variables', () => {
+  it('keeps one caller override and takes violet from the theme', () => {
     expect(css).toContain('color: var(--dsw-file-type-icon-color, var(--dsw-file-type-default-color))')
-    expect(css).toContain('--dsw-file-type-violet: rgb(139, 118, 246)')
+    expect(css).toContain('--dsw-file-type-violet: var(--dsw-cat-violet)')
   })
 })

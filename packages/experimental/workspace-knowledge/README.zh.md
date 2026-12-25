@@ -32,7 +32,7 @@ kind: "package-reference"
   config:
     maxInlineBytes: 1500000
     fileScanLimit: 5000
-    trashDirectory: .dsh-trash
+    trashDirectory: .orsus-trash
 ```
 
 `maxInlineBytes` 是 `get` 提供、`writeFile` 和 `createFile` 接受的最大文本文件。`fileScanLimit` 是一次 `syncFiles` 最多纳入的条目数。`trashDirectory` 是挂载目录内存放已删除文件的隐藏目录；它必须是以点开头的单个名称。
@@ -56,7 +56,7 @@ kind: "package-reference"
 |---|---|---|
 | `createDoc`、`renameDoc`、`moveDoc`、`setDocIcon`、`writeDoc`、`unshareDoc` | routine | `writeDoc` 带上它读到的头部修订，并拒绝过期的修订 |
 | `deleteDoc`、`restoreDoc` | routine | 子树一起进入回收站，也一起恢复 |
-| `shareDoc`、`purgeDoc` | sensitive | 不是 Full 的智能体需要询问空间所有者和管理员 |
+| `shareDoc`、`setDocAccess`、`purgeDoc` | sensitive | 不是 Full 的智能体需要询问空间所有者和管理员。`setDocAccess` 让页面只对名单上的人开放，或重新跟随上级页面和空间；上级页面受限时拒绝。撤销限制时一并还原它新增或扩大的共享名单条目 |
 | `createFile`、`renameFile`、`moveFile`、`writeFile`、`restoreFile`、`uncreateFile` | routine | `uncreateFile` 是 `createFile` 的撤销 |
 | `deleteFile` | routine | 打开的标签页是绑定；`force` 会关闭它们并通知其所有者 |
 | `purgeFile` | sensitive | 永久删除回收站中子树的字节；没有撤销 |
@@ -64,16 +64,22 @@ kind: "package-reference"
 | `createComment`、`editComment`、`resolveComment`、`deleteComment`、`addAttachment`、`deleteAttachment` | routine | 删除的评论无法恢复，因此 `deleteComment` 没有撤销 |
 | `reanchorComments` | routine，silent | 把文档评论的锚点移到引文现在所在的位置，或标记为 `detached`；没有变化时以 `comment.no-change` 失败 |
 
+浏览器安全的入口 `@moonweaveai/orsus-experimental-workspace-knowledge/db-columns` 导出 `DEFAULT_DB_SCHEMA`，即未自行存储列定义的数据库所用的列。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-文档和评论的数据归账本所有，因此动作调用 `createPage`、`updatePage`、`movePage`、`trashPage`、`untrashPage`、`share`、`revoke`、`appendRevision` 和评论相关调用。文档的修订号是页面 `updatedAt` 的毫秒值，所以账本的每次变更（包括本包之外的变更）都会推动它。`deleteDoc` 把页面及其下所有活动文档放入回收站，并在 `doc_trash` 表中记录子树根和删除者；`restoreDoc` 恢复名指该根的页面。在别处进入回收站的页面单独恢复。
+文档和评论的数据归账本所有，因此动作调用 `createPage`、`updatePage`、`movePage`、`trashPage`、`untrashPage`、`share`、`revoke`、`appendRevision` 和评论相关调用。在空间目录中没有条目的智能体按空间所有者校验页面访问权限，其修订和评论仍记录该智能体本身；它只能编辑和删除自己的评论。文档的修订号是页面 `updatedAt` 的毫秒值，所以账本的每次变更（包括本包之外的变更）都会推动它。`deleteDoc` 把页面及其下所有活动文档放入回收站，并在 `doc_trash` 表中记录子树根和删除者；`restoreDoc` 恢复名指该根的页面。在别处进入回收站的页面单独恢复。
 
-文件保存在 `workspace_knowledge` 存储域（版本 1）中。`file` 行含稳定 id、父 id 和名称；路径由父链推导，因此重命名文件夹只改一行。`syncFiles` 遍历挂载目录，为新条目分配新 id，更新大小和修改时间，并删除条目已消失的行及其标签页。它跳过 `.git`、`node_modules`、回收站目录、符号链接，以及含实验室拒绝字符的名称。文件动作在每个 Host 上逐个执行。重命名或移动会拒绝磁盘上已存在但未被跟踪的目标，每次写入都会拒绝已变成符号链接的路径。
+文件保存在 `workspace_knowledge` 存储域（版本 1；`doc_template` 表保存 Space 共享的页面模板，`doc_revision_name` 表保存成员给页面版本起的名称；没有这两张表的存储可直接打开，记录不变）中。`file` 行含稳定 id、父 id 和名称；路径由父链推导，因此重命名文件夹只改一行。`syncFiles` 遍历挂载目录，为新条目分配新 id，更新大小和修改时间，并删除条目已消失的行及其标签页。它跳过 `.git`、`node_modules`、回收站目录、符号链接，以及含实验室拒绝字符的名称。文件动作在每个 Host 上逐个执行。重命名或移动会拒绝磁盘上已存在但未被跟踪的目标，每次写入都会拒绝已变成符号链接的路径。
+
+Space 中的智能体通过文件系统写入或编辑文件时，该文件带有 `writing` 标记直到该轮结束，之后带有 `written` 标记和写入前的文本；`writing` 只保存在 Host 内存中；每次写入落盘后还会存入 `agent_write` 表，因此重启后 `written` 仍然存在，已结束的写入在 `by` 中记录其智能体。当文件内容与智能体留下的内容不同，或他人写入、创建、重命名、移动或删除它时，该标记随即去除。`stopFileWriter` 取消正在写入的那一轮，并按 Session 自身停止操作的规则判断（`@moonweaveai/orsus-space` 的 `mayStopSession`；子代理还须在其父 Session 中通过；Session 所有者拒绝打开时不能停止）；智能体一律被拒绝。正在写入的文件仅对通过该规则的成员带有 `stoppable`。调用成员的 Space 角色为访客时，`file_access` 报告 `viewer`，工作区领域以 `act.viewer` 拒绝其操作。删除 Space 模板后记录会隐藏保留，`restoreDocTemplate` 原样恢复。撤销模板改动时一并移除它添加的页面属性和数据库视图，并把默认模板交还给原来的那个。
+
+访客只有在编辑申请获批后才能写入该文件。装载收件箱时，页面、会话和文件的编辑申请以收件箱条目送达所有者和管理员，申请人也在那里收到结果。公开链接的访客评论以带 `publicVisitor: true` 的 `comment` 实体出现，任何人都不能编辑或解决；智能体读到的正文前有一行标明它是不可信的外部内容，且不能删除它们。
 
 `deleteFile` 把子树移入 `<trashDirectory>/<slot>/<name>` 并标记其行。更早进入回收站的后代保留自己的 slot。`restoreFile` 把根移回原处，并在父级已进入回收站、名称被占用或字节已丢失时拒绝。标签页和提示是删除的副作用，所以动作把它们作为 `effects` 返回：它们会被发布，但撤销不检查它们，之后关闭提示也不会让撤销过期。
 
-撤销使用工作区领域的逆动作。`createDoc` 的逆动作是 `deleteDoc`，`createFile` 的是 `uncreateFile`，扩大了授权的共享的逆动作是先前的共享。涉及的实体已变化时，撤销以 `undo.changed-since` 拒绝。
+撤销使用工作区领域的逆动作。`createDoc` 的逆动作是 `deleteDoc`，`createFile` 的是 `uncreateFile`，扩大了授权的共享的逆动作是先前的共享。涉及的实体已变化时，撤销以 `undo.changed-since` 拒绝。 撤销写入或创建前会比较磁盘内容与该操作留下的内容，不一致时以 `file.changed-outside` 拒绝；传入 `expectedBody` 的 `writeFile`（编辑器会传）同样如此。撤销新建文件夹时，如果其中已有内容（无论在 Orsus 内还是外添加），以 `file.folder-not-empty` 拒绝。字节不是 UTF-8 的文件从不被覆盖（`file.not-utf8`），被替换的文件保留其权限位，没有记录可覆盖哪段文本的写入撤销记录会被拒绝（`file.undo-unverifiable`）。
 
 <a id="further-exploration"></a>
 ## 进一步探索

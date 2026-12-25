@@ -1,9 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf } from '@moonweaveai/orsus-client-ui-approval/client'
-import { EntityRichText, kit, IconChevronDownOutlineRegular, IconShieldOutlineRegular, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
-import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
+import { approvalRisk, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
 import type { ApprovalCards } from './approval-cards.ts'
+import { requestValues } from './request.ts'
 import css from './Inbox.module.css'
 
 /** Props of {@link ApprovalCard}. */
@@ -12,9 +13,9 @@ export interface ApprovalCardProps {
   readonly item: InboxEntity
   /** The agent that asked, when the person is cached. */
   readonly agent: PersonEntity | undefined
+  /** Name of the member who decides. */
+  readonly approver: string
   readonly t: InboxTranslate
-  /** True while a decision is in flight; buttons are inert. */
-  readonly busy: boolean
   /** Whether this card binds document-level Cmd/Ctrl+Enter and D shortcuts (default true). */
   readonly globalKeys?: boolean | undefined
   /** Allow with the chosen scope. */
@@ -23,125 +24,70 @@ export interface ApprovalCardProps {
   readonly onDeny: () => void
   /** Cards of sensitive calls, each with its complete arguments; absent, the raw arguments show. */
   readonly cards?: ApprovalCards | undefined
+  /** Why this member cannot decide; replaces the allow and deny actions. */
+  readonly lock?: { readonly title: string; readonly body: string } | undefined
 }
 
-/** Whether a key event comes from a field the member is typing in. */
-function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select,[contenteditable]') !== null)
+/** Longest argument text shown as a row. */
+const INLINE_ARGUMENTS = 60
+
+/** The recorded reason the policy asked, in the reader's language. */
+function sourceText(source: NonNullable<InboxEntity['askedBy']>, agent: string, t: ApprovalCardProps['t']): string {
+  const values = { agent, actionClass: source.actionClass, level: source.level, rule: source.rule ?? '' }
+  return t(`decisionSource.${source.by}`, values)
 }
 
 /**
- * The approval card: who asks, what it causes, the tool call, and 1-click decision actions:
- * Allow (this session) (with scope menu for repeatable calls), Always allow, and Deny.
+ * The approval card: who asks, what it causes, the complete tool call, and the allow and deny actions.
  * @param props - item, agent, state, and decision callbacks.
  * @returns the card.
  */
-export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow, onDeny, cards }: ApprovalCardProps) {
-  const defaultScope: AllowScope = item.repeatable ? 'session' : 'once'
-  const risk = riskOf(item)
-  const live = useRef({ defaultScope, busy, globalKeys, onAllow, onDeny })
-  live.current = { defaultScope, busy, globalKeys, onAllow, onDeny }
-  useEffect(() => {
-    if (!globalKeys) return
-    const onKey = (event: KeyboardEvent): void => {
-      if (live.current.busy || isTyping(event.target)) return
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-        event.preventDefault()
-        live.current.onAllow(live.current.defaultScope)
-      } else if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'd') {
-        event.preventDefault()
-        live.current.onDeny()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey) }
-  }, [globalKeys])
-  const rows: [string, ReactNode][] = []
-  if (item.capability !== undefined) rows.push([t('capability'), <span key="cap" className={css.mono}>{item.capability}</span>])
-  if (item.toolCall !== undefined) rows.push([t('tool'), <span key="tool" className={css.mono}>{item.toolCall.toolName}</span>])
-  if (item.risk?.note !== undefined && item.risk.note !== '') rows.push([t('riskNote'), item.risk.note])
-  const scopes = scopesOf(item)
-  const call = item.toolCall
+export function ApprovalCard({ item, agent, approver, t, globalKeys = true, onAllow, onDeny, cards, lock }: ApprovalCardProps) {
+  const askedBy = item.askedBy
+  const asker = agent?.name ?? t(item.agent === 'session' ? 'workSession' : 'unknownMember')
+  const call = item.request === undefined ? item.toolCall : undefined
+  // The headline of a workspace request sums up the action; its values follow, such as the new instructions of an agent.
+  const values = item.request === undefined ? undefined : requestValues(item.toolCall?.arguments)
+  // A capability the call's own arguments spell out (`git push` in the command) needs no row of its own.
+  const spelledOut = item.capability !== undefined && call?.arguments?.includes(item.capability) === true
+  const rows: [string, ReactNode][] = [
+    ...askedBy === undefined ? [] : [[t('decisionSource'), sourceText(askedBy, asker, t)] satisfies [string, ReactNode]],
+    ...item.capability === undefined || spelledOut
+      ? []
+      : [[t('capability'), <span key="cap" className={css.mono}>{item.capability}</span>] satisfies [string, ReactNode]],
+  ]
   const card = cards === undefined || call === undefined
     ? undefined
     : approvalCardOf(call.toolName, call.arguments, { generic: call.freshApproval === true })
   const takeover = cards?.onOpenTakeover
+  // A short call with no dedicated card reads as one more row; longer arguments take the block below the rows.
+  const inline = card === undefined && call?.arguments !== undefined && call.arguments.length <= INLINE_ARGUMENTS && !call.arguments.includes('\n')
+  if (inline) rows.push([t('arguments'), <span key="args" className={css.mono}>{call.arguments}</span>])
+  const preview = cards !== undefined && card !== undefined
+    ? <ApprovalCardView card={card} t={cards.t} onOpenTakeover={takeover === undefined ? undefined : () => { takeover(item) }} />
+    : values !== undefined
+      ? <pre className={css.pre}>{values}</pre>
+      : call?.arguments === undefined || inline ? undefined : <pre className={css.pre}>{call.arguments}</pre>
   return (
-    <div className={css.apv} data-risk={risk === 'low' ? undefined : risk} role="group" aria-label={item.title}>
-      <div className={css.apvHead}>
-        <span className={css.tile}>
-          {agent === undefined ? <IconShieldOutlineRegular size={16} /> : <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} size={24} />}
-        </span>
-        <div className={css.apvTitle}>
-          <span className={css.strong}>{item.title}</span>
-          {item.consequence !== undefined && <span className={css.caption}><EntityRichText text={item.consequence} /></span>}
-        </div>
-        {risk !== undefined && <kit.Badge v={RISK_TONE[risk]}>{riskLabel(risk, t)}</kit.Badge>}
-      </div>
-      {rows.length > 0 && (
-        <dl className={css.apvKv}>
-          {rows.map(([key, value]) => <div key={key} className={css.apvRow}><dt>{key}</dt><dd>{value}</dd></div>)}
-        </dl>
-      )}
-      {cards !== undefined && card !== undefined && (
-        <div className={css.apvPre}>
-          <ApprovalCardView card={card} t={cards.t}
-            onOpenTakeover={takeover === undefined ? undefined : () => { takeover(item) }} />
-        </div>
-      )}
-      {card === undefined && item.toolCall?.arguments !== undefined && (
-        <div className={css.apvPre}><kit.CommandPreview>{item.toolCall.arguments}</kit.CommandPreview></div>
-      )}
-      <div className={css.apvFoot}>
-        <span className={css.apvSplit}>
-          <Button size="sm" variant="primary" kbd="⌘↵" disabled={busy}
-            onClick={() => { onAllow(defaultScope) }}>
-            {item.repeatable ? t('allowSession') : t('allow')}
-          </Button>
-          {item.repeatable && (
-            <kit.Dropdown
-              align="start"
-              width={212}
-              label={t('howLong')}
-              trigger={p => (
-                <Button
-                  ref={p.ref}
-                  size="sm"
-                  variant="primary"
-                  aria-label={t('howLong')}
-                  aria-haspopup="menu"
-                  aria-expanded={p['aria-expanded']}
-                  disabled={busy}
-                  onClick={p.onClick}
-                >
-                  <IconChevronDownOutlineRegular size={14} />
-                </Button>
-              )}
-            >
-              {close => scopes.map(sc => (
-                <button
-                  key={sc}
-                  type="button"
-                  role="menuitem"
-                  className={css.menuItem}
-                  onClick={() => { close(); onAllow(sc) }}
-                >
-                  {scopeLabel(sc, t)}
-                </button>
-              ))}
-            </kit.Dropdown>
-          )}
-        </span>
-        {item.repeatable && (
-          <Button size="sm" variant="secondary" disabled={busy}
-            onClick={() => { onAllow('always') }}>
-            {t('alwaysAllow')}
-          </Button>
-        )}
-        <span className={css.grow} />
-        <Button size="sm" variant="ghost" kbd="D" disabled={busy}
-          onClick={onDeny}>{t('deny')}</Button>
-      </div>
-    </div>
+    <kit.AgentApproval
+      fold={false}
+      globalKeys={globalKeys}
+      lock={lock === undefined ? undefined : { ...lock }}
+      actor={{
+        name: asker,
+        kind: agent?.kind,
+        avatar: agent === undefined
+          ? <IconShieldOutlineRegular size={16} />
+          : <kit.PersonAvatar id={agent.id} kind={agent.kind} name={agent.name} size={24} />,
+      }}
+      approver={approver}
+      title={item.title}
+      consequence={item.consequence}
+      risk={approvalRisk(item)}
+      repeatable={item.repeatable}
+      scopes={scopesOf(item)}
+      rows={rows}
+      preview={preview}
+      onDecide={(choice) => { if (choice.decision === 'allow') onAllow(choice.scope); else onDeny() }} />
   )
 }

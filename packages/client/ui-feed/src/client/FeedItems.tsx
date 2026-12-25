@@ -1,6 +1,6 @@
 /** Media-distinct feed item cards (Video, Image with Lightbox, Article with Reader Drawer) and localized timestamp formatting. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconPlayOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { FeedItemRef, FeedItemResult, FeedMediaType, ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './FeedPage.module.css'
@@ -130,26 +130,19 @@ function estimateReadingMinutes(item: ParsedFeedItem): number | undefined {
   return mins
 }
 
-function sendItemToAgent(item: ParsedFeedItem, sourceLabel: string | undefined, onDone: () => void): void {
-  const prompt = [
+function buildFeedAgentPrompt(item: ParsedFeedItem, sourceLabel: string | undefined): string {
+  const summary = cleanExcerptText(item)
+  return [
     `Analyze this ${resolveFeedMediaType(item)} item from ${sourceLabel ?? item.sourceName ?? 'Feeds'}:`,
     `Title: ${item.title}`,
     ...(item.author ? [`Author: ${item.author}`] : []),
     ...(item.url ? [`URL: ${item.url}`] : []),
-    ...(item.excerpt ?? item.summary ? [`Summary: ${cleanExcerptText(item)}`] : []),
+    ...(summary === undefined ? [] : [`Summary: ${summary}`]),
   ].join('\n')
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('dsh:feed-ask-agent', {
-      detail: { title: item.title, url: item.url, prompt, source: sourceLabel ?? item.sourceName },
-    }))
-  }
-  const clip = typeof navigator !== 'undefined' ? (navigator as { readonly clipboard?: Clipboard }).clipboard : undefined
-  if (clip !== undefined) {
-    void clip.writeText(prompt).then(onDone, onDone)
-  } else {
-    onDone()
-  }
 }
+
+/** Open a conversation with an item prompt prepared for the agent. */
+export type AskFeedAgent = (prompt: string) => void | Promise<void>
 
 /** Look up text for a reference supplied by the Feed service. */
 export type ReadFeedItem = (ref: FeedItemRef) => Promise<FeedItemResult>
@@ -159,14 +152,11 @@ type ItemProps = PropsLocale<'feed'> & {
   itemRef?: FeedItemRef | undefined
   origin?: string | undefined
   readItem?: ReadFeedItem | undefined
+  askAgent?: AskFeedAgent | undefined
 }
 
 function PlayIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11.14-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14Z" />
-    </svg>
-  )
+  return <IconPlayOutlineRegular size={20} />
 }
 
 function FilmWaveIcon() {
@@ -186,14 +176,15 @@ function FilmWaveIcon() {
  * @param props - item metadata, content lookup, optional origin attribution, and localized labels.
  * @returns styled media card article.
  */
-export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: ItemProps) {
+export function FeedItem({ item, itemRef = item.ref, origin, readItem, askAgent, t }: ItemProps) {
   const titleId = useId()
   const [detail, setDetail] = useState<{ ref?: FeedItemRef; open: boolean; value: FeedItemResult | 'loading' | 'failed' | 'local' }>()
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const [coverFailed, setCoverFailed] = useState(false)
-  const [askedAi, setAskedAi] = useState(false)
+  const [askError, setAskError] = useState<string>()
   const generation = useRef(0)
   useEffect(() => () => { generation.current++ }, [itemRef, readItem])
+  useEffect(() => { setAskError(undefined) }, [item.id, itemRef])
 
   const mediaType = resolveFeedMediaType(item)
   const href = webLink(item.url)
@@ -265,33 +256,42 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: Item
   )
 
   const renderFooter = () => (
-    <div className={css.itemFooter}>
-      {canOpenReader && (
-        <Button
-          size="sm"
-          variant="outline"
-          className={css.itemReadButton}
-          aria-expanded={Boolean(active)}
-          aria-describedby={titleId}
-          onClick={toggleReader}
-        >
-          {readButtonLabel}
-        </Button>
-      )}
-      {href && (
-        <a className={css.itemActionLink} href={href} target="_blank" rel="noreferrer">
-          {mediaType === 'video' ? t('watchVideo') : t('openOriginal')}
-        </a>
-      )}
-      <Button
-        size="sm"
-        variant="ghost"
-        className={css.itemAskButton}
-        onClick={() => { sendItemToAgent(item, sourceLabel, () => { setAskedAi(true) }) }}
-      >
-        {askedAi ? t('askAgentCopied') : t('askAgent')}
-      </Button>
-    </div>
+    <>
+      <div className={css.itemFooter}>
+        {canOpenReader && (
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-expanded={Boolean(active)}
+            aria-describedby={titleId}
+            onClick={toggleReader}
+          >
+            {readButtonLabel}
+          </Button>
+        )}
+        {href && (
+          <a className={css.itemActionLink} href={href} target="_blank" rel="noreferrer">
+            {mediaType === 'video' ? t('watchVideo') : t('openOriginal')}
+          </a>
+        )}
+        {askAgent && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setAskError(undefined)
+              const prompt = buildFeedAgentPrompt(item, sourceLabel)
+              void Promise.resolve().then(() => askAgent(prompt)).catch((error: unknown) => {
+                setAskError(error instanceof Error && error.message ? error.message : t('askAgentFailed'))
+              })
+            }}
+          >
+            {t('askAgent')}
+          </Button>
+        )}
+      </div>
+      {askError && <p role="alert" className={css.itemError}>{askError}</p>}
+    </>
   )
 
   const renderReaderDrawer = () => {
@@ -302,7 +302,7 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: Item
       <div className={css.detail} data-drawer="true" role="dialog" aria-label={mediaType === 'video' ? t('videoDrawerTitle') : t('readerDrawerTitle')}>
         <div className={css.drawerHead}>
           <span className={css.drawerKicker}>{mediaType === 'video' ? t('videoDrawerTitle') : t('readerDrawerTitle')}</span>
-          <Button size="sm" variant="ghost" className={css.drawerClose} onClick={() => { setDetail(undefined) }}>
+          <Button size="sm" variant="ghost" onClick={() => { setDetail(undefined) }}>
             {t('closeDrawer')}
           </Button>
         </div>
@@ -391,7 +391,7 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: Item
             {mediaImages.length > 1 && (
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 aria-label={t('lightboxPrev')}
                 onClick={() => { setLightboxIndex((lightboxIndex - 1 + mediaImages.length) % mediaImages.length) }}
               >‹</Button>
@@ -400,7 +400,7 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, t }: Item
             {mediaImages.length > 1 && (
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 aria-label={t('lightboxNext')}
                 onClick={() => { setLightboxIndex((lightboxIndex + 1) % mediaImages.length) }}
               >›</Button>

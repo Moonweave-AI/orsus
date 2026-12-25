@@ -56,7 +56,7 @@ async function childLaunch(failure = false): Promise<{
   childHome: string
   env: Record<string, string>
 }> {
-  const childHome = await mkdtemp(join(tmpdir(), 'dsh-sdk-subagent-home-'))
+  const childHome = await mkdtemp(join(tmpdir(), 'orsus-sdk-subagent-home-'))
   const childPatch = join(childHome, 'child.patch.yml')
   await writeFile(childPatch, (await readFile(childConfigPath, 'utf8'))
     .replace("'./child-mock-llm.ts'", JSON.stringify(pathToFileURL(childMockPath).href)))
@@ -79,8 +79,8 @@ describe('SDK subagent routing and diagnostics through the production profile', 
     let workspace = ''
     try {
       const { stderr } = await runLoaderSmoke({
-        label: 'dsh-sdk-subagent cwd composition smoke',
-        tempDirPrefix: 'dsh-sdk-subagent-cwd-e2e-',
+        label: 'orsus-sdk-subagent cwd composition smoke',
+        tempDirPrefix: 'orsus-sdk-subagent-cwd-e2e-',
         binScript: driver,
         libBinScript: driver,
         configPath,
@@ -142,8 +142,8 @@ describe('SDK subagent routing and diagnostics through the production profile', 
     let events: SessionEvent[] = []
     try {
       const { stderr } = await runLoaderSmoke({
-        label: 'dsh-sdk-subagent diagnostic composition smoke',
-        tempDirPrefix: 'dsh-sdk-subagent-diagnostic-e2e-',
+        label: 'orsus-sdk-subagent diagnostic composition smoke',
+        tempDirPrefix: 'orsus-sdk-subagent-diagnostic-e2e-',
         binScript: driver,
         libBinScript: driver,
         configPath,
@@ -160,7 +160,7 @@ describe('SDK subagent routing and diagnostics through the production profile', 
       expect(settlementText(events)).toEqual([
         'Its closing message:',
         'partial child loader answer',
-        'Subagent failure (provider: DSH SDK; stage: session-run; category: child-error)',
+        'Subagent failure (provider: Orsus SDK; stage: session-run; category: child-error)',
       ])
     } finally {
       await rm(child.childHome, { recursive: true, force: true })

@@ -313,6 +313,19 @@ describe('ctx.screenSession service', () => {
     expect(handle.snapshot()?.state.kind).toBe('ready')
   })
 
+  it('refuses and stops screen sessions while a person has switched them off, and takes their speed as the default', async () => {
+    const service = ctx.screenSession
+    await service.configure({ speed: 'fast' })
+    const spec = service.resolve({})
+    expect(spec.speed).toEqual(service.resolve({ speed: 'fast' }).speed)
+    const handle = await service.open(spec, HUMAN_ACTOR)
+    await service.configure({ enabled: false })
+    expect(handle.signal.aborted).toBe(true)
+    await expect(service.open(service.resolve({}), HUMAN_ACTOR)).rejects.toMatchObject({ code: 'SCREEN_SESSION_DISABLED' })
+    await service.configure({ enabled: true })
+    await expect(service.open(service.resolve({}), HUMAN_ACTOR)).resolves.toBeDefined()
+  })
+
   it('binds to a newly created or existing work Session, logs screen/opened & screen/closed, and emits screen/state', async () => {
     const newSpec = ctx.screenSession.resolve({ speed: 'fast' })
     expect(ctx.sessions.get(newSpec.session)).toBeUndefined()

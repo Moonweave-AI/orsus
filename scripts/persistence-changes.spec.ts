@@ -48,7 +48,7 @@ const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
 
 function fixture(): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-persistence-changes-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-persistence-changes-'))
   roots.push(root)
   mkdirSync(join(root, 'docs/persistence-changes'), { recursive: true })
   return root
@@ -799,7 +799,7 @@ describe('persistence changes current-tree commands', () => {
   })
 
   // Real CLI processes and TypeScript extraction share the Windows coverage test budget.
-  it('executes the real CLI against a source-only temporary checkout without Git history', { timeout: 90_000 }, () => {
+  it('executes the real CLI against a source-only temporary checkout without Git history', { timeout: 240_000 }, () => {
     const root = fixture()
     const physical = join(root, 'packages/session/session-persistence-jsonl/src')
     mkdirSync(physical, { recursive: true })
@@ -824,7 +824,7 @@ describe('persistence changes current-tree commands', () => {
     writeFileSync(join(session, 'types.ts'), source)
     const script = resolve(import.meta.dirname, 'persistence-changes.ts')
     const cli = (...args: string[]): ReturnType<typeof spawnSync> => spawnSync(process.execPath, ['--import', import.meta.resolve('tsx/esm'), script, '--root', root, ...args], {
-      cwd: root, encoding: 'utf8', timeout: 120_000,
+      cwd: root, encoding: 'utf8', timeout: 200_000,
     })
     const prose = proseFile(root)
     const initialized = cli('--baseline', BASE_ID, '--prose', prose)

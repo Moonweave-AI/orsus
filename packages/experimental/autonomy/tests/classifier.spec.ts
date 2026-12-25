@@ -37,6 +37,10 @@ describe('built-in classification', () => {
     expect(classOf(c, 'todo_write')).toEqual({ kind: 'class', actionClass: 'task' })
   })
 
+  it('classifies asking the user as a read, so it needs no approval', () => {
+    expect(classOf(classifier(), 'ask_user_question')).toEqual({ kind: 'class', actionClass: 'read' })
+  })
+
   it('maps writes inside the roots to write-domain and outside to a scope violation', () => {
     const c = classifier()
     expect(classOf(c, 'write', { file_path: 'a.txt' })).toEqual({ kind: 'class', actionClass: 'write-domain' })

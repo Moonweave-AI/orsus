@@ -1,5 +1,5 @@
 ---
-description: "Sidebar shell plugin for the dsh web client: brand row, New Session action, collapse control, scroll-aware region seat, and bottom-pinned Settings seat."
+description: "Sidebar shell plugin for the orsus web client: brand row, New Session action, collapse control, scroll-aware region seat, and bottom-pinned Settings seat."
 kind: "package-reference"
 ---
 
@@ -27,9 +27,9 @@ Use the sidebar to switch Spaces, search or start a Session, and browse pages, f
 <a id="use-this-package"></a>
 ## Use this package
 
-The optional `sidebar.space.switcher` slot displays the active Space and its switch menu. The command palette fills `sidebar.command` with **Search or jump to…**. The adjacent plus starts a new Session. The `sidebar.actions` slot places global utilities after navigation.
+The optional `sidebar.space.switcher` slot displays the active Space and its switch menu. The command palette fills `sidebar.command` with **Search or jump to**. The adjacent plus starts a new Session. The `sidebar.actions` slot places global utilities after navigation. While the sidebar is hidden, a search button beside the sidebar toggle opens the same search as `Cmd/Ctrl+K`, with the same label and shortcut hint; `uiWorkspace.searchEntry` supplies them. A search asked for while the sidebar shows pages or files brings the Session list back, which opens it (`uiWorkspace.searchRequested`).
 
-Space, Files, and Sessions follow the panel navigation in that order. The space and file sections fill `sidebar.navigation`, the session browser fills `sidebar.workspaces`, and the account menu fills `sidebar.settings`. Recent fills the single `sidebar.recent` seat after the session browser, and the Getting started pill fills the single `sidebar.onboarding` seat above the account footer. Favorites also fills `sidebar.navigation`: Favorites pins the current panel and lists pinned panels, and Recent lists the last opened panels with a clear action. Both lists belong to the member and are stored as member preferences, so every device shows the same ones; browser storage keeps a copy for the first paint and for a Host without member preferences, and the first load sends a browser-only list to a Host that holds none. The panel navigation stays pinned to the top while these sections scroll, and the Inbox is the only notification surface.
+Space, Files, and Sessions follow the panel navigation in that order. In the collapsed rail the section switcher is one button per section, which expands the sidebar on that section. The space and file sections fill `sidebar.navigation`, the session browser fills `sidebar.workspaces`, and the account menu fills `sidebar.settings`. Recent fills the single `sidebar.recent` seat after the session browser, and the Getting started pill fills the single `sidebar.onboarding` seat above the account footer. Favorites also fills `sidebar.navigation`: Favorites pins the current panel and lists pinned panels, and Recent lists the last opened panels with a clear action. Both lists belong to the member and are stored as member preferences, so every device shows the same ones; browser storage keeps a copy for the first paint and for a Host without member preferences, and the first load sends a browser-only list to a Host that holds none. The panel navigation stays pinned to the top while these sections scroll, and the Inbox is the only notification surface.
 
 ### Space identity and New Session
 
@@ -43,19 +43,19 @@ A page that registers a breadcrumb path shows its hierarchy. Opening a different
 
 ### Flat navigation
 
-The shell lists registered panels in one flat list: `home`, `inbox`, `space-chat` (Messages), `teams` (Projects & tasks), `calendar`, `goals`, `org-chart` (Org & agents). The `customize` panel has no row; the account menu opens it, as does `g l`. The `planner` panel has no row; it stays reachable from the command palette. Other registered panels follow in registration order. Rows are dimmed so content leads, and the Space tree and Workspace sessions sit below in bounded blocks that disappear while empty. The 56px Web rail shows every row icon.
+The sidebar keeps Home, Inbox, Messages, and Projects & tasks visible when their panels are registered. **More** lists Org & agents, Automations, Customize, and other registered panels. Goals and Calendar have tabs in Projects & tasks. Their standalone panels remain available through the command palette, keyboard shortcuts, and URL hashes.
 
-Narrow windows show a navigation drawer. Use the header button below 1024px and More in the tab bar at 760px or narrower. Escape closes the drawer and restores focus to the opener. The opener retains focus when it moves between the header and tab bar.
+Narrow windows show the sidebar as a navigation drawer: below 860px on Web and below 1024px on desktop. While it is closed, the sidebar button in the frame's `shell.leading` seat opens it. Escape, the scrim, or choosing a panel closes the drawer and restores focus to the opener.
 
 ### Collapse behavior
 
 The sidebar and conversation-header toggles show the effective shortcut from the command catalog in their hover and keyboard-focus tooltips and `aria-keyshortcuts`. An unbound command shows only the action label.
 
-The top expand button hosts the optional, non-interactive `sidebar.toggle.badge` slot while collapsed. Its occupant supplies status and tooltip content without adding another action or changing the button's navigation behavior.
+The top expand button hosts the optional, non-interactive `sidebar.toggle.badge` slot while collapsed. Its occupant supplies status and tooltip content without adding another action or changing the button's navigation behavior. The frame's `shell.leading` button that reopens a hidden sidebar hosts the `shell.leading.badge` slot on the same terms.
 
 During a live collapse, the expanded content fades out at its current width, the upper controls share one fade and leftward translation into the 56px rail, and the layout's column slide ends the motion. A page that starts collapsed renders the rail statically, and reduced-motion mode disables both transitions. The bottom-pinned `sidebar.settings` control shares the fade timing but has no horizontal translation.
 
-On Windows Electron, `html[data-windows-titlebar]` fixes the sidebar toggle in the caption's top-left corner in both states, aligned with New Session's left edge only when expanded. The expanded brand sits below the caption and above New Session, beside search. Collapsing hides the brand and sidebar content and places New Session between the sidebar toggle and the Desktop-owned menus. The sidebar sets the root `--dsw-windows-menu-start` to 84px when collapsed; the Desktop preload uses it to position its menu after New Session and defaults to 48px when expanded. Caption icon buttons use centered 16px glyphs in 28px controls with the compact control radius and exclude themselves from the window drag region. The sidebar toggle and New Session bubbles open below the caption, where the Desktop-owned menu text cannot cover them; an occupying `sidebar.toggle.badge` chooses its own bubble side.
+On Windows Electron, `html[data-windows-titlebar]` fixes the sidebar toggle in the caption's top-left corner in both states, aligned with New Session's left edge only when expanded. The expanded brand sits below the caption and above New Session, beside search. Collapsing hides the brand and sidebar content and places New Session between the sidebar toggle and the Desktop-owned menus. The sidebar sets the root `--dsw-windows-menu-start` to 84px when collapsed; the Desktop preload uses it to position its menu after New Session and defaults to 48px when expanded. Caption icon buttons use centered 16px glyphs in 28px controls with the compact control radius and exclude themselves from the window drag region. The sidebar toggle and New Session bubbles open below the caption, where the Desktop-owned menu text cannot cover them; an occupying `sidebar.toggle.badge` chooses its own bubble side. A collapsed sidebar also places a search button at the caption, which moves the menu start to 116px.
 
 ### macOS desktop
 

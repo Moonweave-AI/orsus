@@ -59,7 +59,7 @@ describe('published document preview licenses', () => {
     const pdfPath = `lib/${pdfSpecifier.slice(2)}`
     const excelPath = `lib/${excelSpecifier.slice(2)}`
     for (const path of [frontmatterPath, pdfPath, excelPath]) expect(existsSync(join(packageRoot, path))).toBe(true)
-    const output = mkdtempSync(join(tmpdir(), 'dsh-document-preview-pack-'))
+    const output = mkdtempSync(join(tmpdir(), 'orsus-document-preview-pack-'))
     try {
       const packed = JSON.parse(runPnpm([
         'pack', '--json', '--pack-destination', output,

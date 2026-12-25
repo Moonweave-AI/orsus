@@ -15,8 +15,8 @@
 
 .title {
   margin: 0;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: var(--dsw-font-size-20);
+  line-height: var(--dsw-leading-20);
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
   outline: none;

@@ -1,14 +1,17 @@
 /** Browser registration of the Files page: main panel, sidebar tree, toast stack, and the workspace file bridge. */
 
+import { useSyncExternalStore } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import { createDerivedStore, createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
+import type { Crumb, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
-import type {} from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import { FILES_PANEL_ID } from '@moonweaveai/orsus-client-ui-slots'
+import { readDocumentPreview } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type {} from '@moonweaveai/orsus-experimental-workspace-domain/remote'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { en, NS, zh, type FilesKey } from './locales.ts'
@@ -40,6 +43,13 @@ interface DuckSpaceSnapshot {
 }
 
 interface DuckSpaceRemote {
+  readonly requestPageAccess?: (request: {
+    readonly spaceId: string
+    readonly kind: 'file'
+    readonly pageId: string
+    readonly actorId: string
+    readonly level: 'write'
+  }) => Promise<{ readonly ok: boolean }>
   readonly snapshot?: (
     req: { readonly spaceId: string },
   ) => Promise<{ readonly ok: true; readonly value: DuckSpaceSnapshot } | { readonly ok: false }>
@@ -105,46 +115,6 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(chunks.join(''))
 }
 
-function parseOfficePreview(raw: unknown): FileOfficePreview | null {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const rec = raw as Record<string, unknown>
-  const format = rec['format']
-  const valid = new Set(['docx', 'xlsx', 'pptx', 'csv', 'markdown', 'json', 'text', 'unsupported'])
-  if (typeof format !== 'string' || !valid.has(format)) return null
-  const sheets = Array.isArray(rec['sheets'])
-    ? rec['sheets'].flatMap((entry) => {
-      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return []
-      const s = entry as Record<string, unknown>
-      if (typeof s['name'] !== 'string' || !Array.isArray(s['rows'])) return []
-      const rows = s['rows']
-        .filter((row): row is unknown[] => Array.isArray(row))
-        .map(row => row.map((cell) => {
-          if (typeof cell === 'string') return cell
-          if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell)
-          if (cell == null) return ''
-          return JSON.stringify(cell)
-        }))
-      return [{ name: s['name'], rows }]
-    })
-    : undefined
-  const slides = Array.isArray(rec['slides'])
-    ? rec['slides'].flatMap((entry) => {
-      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return []
-      const s = entry as Record<string, unknown>
-      if (typeof s['index'] !== 'number' || !Array.isArray(s['lines'])) return []
-      return [{ index: s['index'], lines: s['lines'].filter((line): line is string => typeof line === 'string') }]
-    })
-    : undefined
-  return {
-    format: format as FileOfficePreview['format'],
-    ...(typeof rec['text'] === 'string' ? { text: rec['text'] } : {}),
-    ...(typeof rec['html'] === 'string' ? { html: rec['html'] } : {}),
-    ...(sheets !== undefined && sheets.length > 0 ? { sheets } : {}),
-    ...(slides !== undefined && slides.length > 0 ? { slides } : {}),
-    ...(rec['truncated'] === true ? { truncated: true } : {}),
-  }
-}
-
 const FILE_PEEK_KIND = 'file' as PeekKind
 
 function folderBaseName(dirPath: string): string {
@@ -162,11 +132,8 @@ function joinMountedPath(rootPath: string, relativePath: string): string {
   return `${trimmedRoot}${sep}${normalizedRel}`
 }
 
-/** Main panel id of the Files page; kept from the page it replaces so remembered places still resolve. */
-export const FILES_PANEL_ID = 'space-files' as MainPanelId
-
 /** Browser services the page requires. */
-export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'remote', 'remote.workspace']
+export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'remote', 'remote.workspace', 'uiSpaceMemberAccess']
 
 /**
  * Register the dictionaries, the Files panel, its sidebar section, and the toast stack, and bind the runtime they read.
@@ -328,10 +295,20 @@ export function registerFiles(ctx: Context): void {
     if (typeof ctx.workspaceStore.act !== 'function') return null
     try {
       const res = await ctx.workspaceStore.act('previewDocAsset', { name, mediaType: mime, dataBase64 })
-      return res.ok ? parseOfficePreview(res.value) : null
+      return res.ok ? readDocumentPreview(res.value) ?? null : null
     } catch (_previewErr: unknown) {
       return null
     }
+  }
+
+  const requestEditAccess = async (fileId: string): Promise<boolean> => {
+    const directory = ctx.get('uiSpaceMembers')?.getSnapshot()
+    const actorId = directory?.members.find(member => member.self)?.principalId
+    const space = kit.optionalService(ctx, 'remote.space') as DuckSpaceRemote | undefined
+    if (directory === undefined || directory.spaceId === null || actorId === undefined) return false
+    if (space?.requestPageAccess === undefined) return false
+    const result = await space.requestPageAccess({ spaceId: directory.spaceId, kind: 'file', pageId: fileId, actorId, level: 'write' })
+    return result.ok
   }
 
   ctx.effect(() => {
@@ -339,13 +316,19 @@ export function registerFiles(ctx: Context): void {
       ws: ctx.workspaceStore,
       readBody: async (id) => {
         const result = await ctx.remote.workspace.get({ kind: 'file', id: id as EntityId })
-        const body = result.ok ? result.value?.body : undefined
+        if (!result.ok) {
+          const message = (result as { readonly error?: { readonly message?: string } }).error?.message
+          throw new Error(typeof message === 'string' && message.trim() !== '' ? message : t('theFileServiceDidNot2'))
+        }
+        if (result.value === null) throw new Error(t('file.not-found'))
+        const body = result.value.body
         return typeof body === 'string' ? body : undefined
       },
       readBinary,
       previewOffice,
       openFilesPage: () => { ctx.layout.selectPanel(FILES_PANEL_ID) },
       openFolderSettings,
+      requestEditAccess,
       mountLocalFolder,
       revealInSystem: relativePath => openMountedPath(relativePath, 'reveal'),
       openWithSystemApp: relativePath => openMountedPath(relativePath, 'open'),
@@ -370,10 +353,18 @@ export function registerFiles(ctx: Context): void {
   const crumbs = createSnapshotStore([{ id: FILES_PANEL_ID, label: t('files') }])
   ctx.effect(() => ctx.locale.subscribe(() => { crumbs.set([{ id: FILES_PANEL_ID, label: t('files') }]) }), 'client-ui-files: heading')
   ctx.effect(() => ctx.breadcrumbs.register(FILES_PANEL_ID, crumbs), 'client-ui-files: crumbs')
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: FILES_PANEL_ID, locale: NS, inject: () => ({}) }, FilesPage))
+  // Without a Space member identity the Host refuses every read, so the page asks for the sign-in instead of listing nothing.
+  const openSignIn = kit.signInOpener(name => kit.optionalService(ctx, name))
+  const access = ctx.uiSpaceMemberAccess
+  const Authorized = kit.memberPage(access, FilesPage, () => t('signInFirst'), { onSignIn: openSignIn })
+  const signedIn = () => kit.mayPresent(access)
+  const MemberSidebar = (props: Parameters<typeof FilesSidebar>[0]) => (
+    <FilesSidebar {...props} signedIn={useSyncExternalStore(listener => access.subscribe(listener), signedIn)} />
+  )
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: FILES_PANEL_ID, locale: NS, inject: () => ({}) }, Authorized))
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: FILES_PANEL_ID, order: 20, locale: NS, inject: () => ({}),
-  }, FilesSidebar))
+  }, MemberSidebar))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'files.toasts', locale: NS, inject: () => ({}) }, FilesToasts))
 
   const openFullFile = (fileId: string): void => {

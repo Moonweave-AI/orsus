@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Tests for CU-16 desktop sidebar footer "Use my screen" control and active session indicator dot. */
+/** Tests for CU-16 desktop sidebar footer computer use control and active session indicator dot. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, waitFor } from '@testing-library/react'
@@ -19,6 +19,8 @@ import {
   type ScreenSessionEntryService,
   type SidebarScreenOpenDetail,
 } from '../src/client/index.ts'
+
+const noSessionTarget = createSnapshotStore(undefined)
 
 usePinnedBrowserLanguages('en-US')
 
@@ -46,7 +48,7 @@ async function mountSidebar(options: {
     observeFixedInput: () => () => {},
   } as never)
   runtime.ctx.provide('layout', { toggleSidebar: vi.fn(), panelInfo: runtime.panelInfo })
-  runtime.ctx.provide('uiWorkspace', { startSession: vi.fn() } as never)
+  runtime.ctx.provide('uiWorkspace', { startSession: vi.fn(), newSessionTarget: noSessionTarget, searchEntry: noSessionTarget, searchRequested: { getSnapshot: () => false, subscribe: () => () => {} }, openSearch: vi.fn() } as never)
   if (options.service !== undefined) {
     runtime.ctx.provide('screenSessionEntry' as never, options.service as never)
   }
@@ -68,7 +70,7 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
     await runtime.dispose()
   })
 
-  it('renders subtle "Use my screen" button on desktop, reflects active dot, and opens screen session', async () => {
+  it('renders the computer use button on desktop, reflects active dot, and opens screen session', async () => {
     const open = vi.fn()
     const activeStore = createSnapshotStore(false)
     const runtime = await mountSidebar({
@@ -88,7 +90,7 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
       expect(btn).not.toBeNull()
       expect(btn?.closest('[data-sidebar-section="account"]')).not.toBeNull()
       expect(btn?.textContent).toBe('')
-      expect(btn?.getAttribute('aria-label')).toContain('Use my screen')
+      expect(btn?.getAttribute('aria-label')).toBe('Computer use')
       expect(btn?.getAttribute('data-screen-active')).toBe('false')
       expect(view.container.querySelector('[data-screen-active-dot]')).toBeNull()
 
@@ -125,7 +127,7 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
     })
 
     const view = runtime.renderSlot('sidebar', { collapsed: false, width: 280 })
-    expect(view.container.querySelector('[data-sidebar-screen-button]')?.getAttribute('aria-label')).toContain('使用我的屏幕')
+    expect(view.container.querySelector('[data-sidebar-screen-button]')?.getAttribute('aria-label')).toBe('电脑操作')
 
     view.update({ collapsed: true, width: 64 })
     const railBtn = view.container.querySelector('[data-sidebar-screen-button]')
@@ -201,11 +203,12 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
     fireEvent.click(status.querySelector('[data-screen-status-stop]')!)
     expect(bridgeStop).toHaveBeenCalledOnce()
 
-    // The collapsed rail keeps only the active dot on "Use my screen".
+    // The collapsed rail keeps only the active dot on the computer use button.
     view.update({ collapsed: true, width: 64 })
     await waitFor(() => {
       expect(view.container.querySelector('[data-sidebar-screen-status]')).toBeNull()
     })
+    expect(view.container.querySelector('[data-screen-active-dot]')?.getAttribute('data-phase')).toBe('working')
     view.update({ collapsed: false, width: 280 })
 
     act(() => {
@@ -216,6 +219,7 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
     })
     await waitFor(() => {
       expect(view.container.querySelector('[data-screen-status-line="operation"]')?.textContent).toBe('操作：查看屏幕')
+      expect(view.container.querySelector('[data-screen-status-line="thought"]')).toBeNull()
     })
 
     act(() => {
@@ -225,7 +229,7 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
       const paused = view.container.querySelector('[data-sidebar-screen-status]')
       expect(paused?.textContent).toContain('已暂停')
       expect(paused?.querySelector('[data-screen-status-line="operation"]')?.textContent).toBe('操作：还没有操作')
-      expect(paused?.querySelector('[data-screen-status-line="thought"]')?.textContent).toBe('思考：正在思考…')
+      expect(paused?.querySelector('[data-screen-status-line="thought"]')).toBeNull()
     })
 
     act(() => { bridgeListener?.({ active: false, status: { active: false, running: false, phase: 'idle', barExpanded: false } }) })

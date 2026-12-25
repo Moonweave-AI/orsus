@@ -42,10 +42,10 @@ function mount(description: string | undefined = en.description, shortcut?: Guid
   const props: TerminalGuideProps = {
     ...standard,
     useShortcuts: <T,>(selector: (entries: readonly ShortcutCatalogEntry[]) => T): T => selector(shortcuts),
-    entryId: 'new', kind: 'terminal', title: en.new, description, t: makeTranslate(en),
-    useTabInfo: () => ({ sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane-guide' as PaneId },
+    entryId: 'new', kind: 'terminal', title: en.title, description, t: makeTranslate(en),
+    useTabInfo: () => ({ sidebar: { expanded: true }, panel: { id: 'pane-guide' as PaneId },
       tab: { id: 'tab-guide' as TabId, kind: 'guide', contentId: 'sidebar://guide', title: 'Start',
-        visible: true, signal: new AbortController().signal,
+        visible: true, detached: false, signal: new AbortController().signal,
         navigation: { address: 'sidebar://guide', params: undefined, revision: 0 },
         actions: { openTab, bindCommands: vi.fn(() => vi.fn()), openResource: vi.fn(), close: vi.fn() } } }),
     loadShells, selectShell,
@@ -61,7 +61,7 @@ function mount(description: string | undefined = en.description, shortcut?: Guid
 
 it('opens the default shell from the main button without querying a menu', () => {
   const h = mount()
-  fireEvent.click(h.view.getByRole('button', { name: /^New terminal/u }))
+  fireEvent.click(h.view.getByRole('button', { name: /^Terminal/u }))
   expect(h.openTab).toHaveBeenCalledExactlyOnceWith('terminal', { replaceTab: true })
   expect(h.loadShells).not.toHaveBeenCalled()
   expect(h.view.container.querySelector('button button')).toBeNull()
@@ -69,7 +69,7 @@ it('opens the default shell from the main button without querying a menu', () =>
 
 it.each(['hover', 'focus'] as const)('keeps the terminal shortcut inline without a tooltip on %s after rebinding', (trigger) => {
   const h = mount(en.description, { keys: ['Ctrl', '`'], aria: 'Control+`' })
-  const button = h.view.getByRole('button', { name: /^New terminal/u })
+  const button = h.view.getByRole('button', { name: /^Terminal/u })
   if (trigger === 'hover') fireEvent.mouseEnter(button)
   else fireEvent.focus(button)
   expect(h.view.queryByRole('tooltip')).toBeNull()
@@ -92,16 +92,16 @@ it.each(['hover', 'focus'] as const)('keeps the terminal shortcut inline without
 it('loads on demand, remembers a selected shell before opening, and cancels on menu dismissal', async () => {
   const h = mount()
   h.open()
-  await h.view.findByRole('menuitem', { name: 'zsh' })
+  await h.view.findByRole('menuitemradio', { name: 'zsh' })
   expect(h.openTab).not.toHaveBeenCalled()
   const signal = h.loadShells.mock.calls[0]![0]
   h.selectShell.mockImplementation(() => { expect(h.openTab).not.toHaveBeenCalled() })
-  fireEvent.click(h.view.getByRole('menuitem', { name: 'bash' }))
+  fireEvent.click(h.view.getByRole('menuitemradio', { name: 'bash' }))
   expect(h.selectShell).toHaveBeenCalledExactlyOnceWith('/bin/bash')
   expect(h.openTab).toHaveBeenCalledExactlyOnceWith('terminal', { replaceTab: true, params: { shellPath: '/bin/bash' } })
   expect(signal.aborted).toBe(true)
   h.open()
-  await h.view.findByRole('menuitem', { name: 'bash' })
+  await h.view.findByRole('menuitemradio', { name: 'bash' })
   fireEvent.keyDown(h.view.getByRole('menu'), { key: 'Escape' })
   expect(h.view.queryByRole('menu')).toBeNull()
   expect(h.loadShells.mock.calls[1]![0].aborted).toBe(true)
@@ -113,7 +113,7 @@ it.each([new Error('offline'), 'offline'])('offers an in-place retry after disco
   h.open()
   await h.view.findByText('Terminal error: offline')
   fireEvent.click(h.view.getByRole('menuitem', { name: en.retry }))
-  await h.view.findByRole('menuitem', { name: 'bash' })
+  await h.view.findByRole('menuitemradio', { name: 'bash' })
   expect(h.loadShells).toHaveBeenCalledTimes(2)
   expect(h.openTab).not.toHaveBeenCalled()
 })

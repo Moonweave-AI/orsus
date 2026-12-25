@@ -9,7 +9,7 @@ import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold,
   watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const SESSION_ID = SessionId('cold-inbox-web-e2e')
 const PENDING_TEXT = 'Accepted before the Host restarted'
@@ -52,12 +52,20 @@ describe('web e2e: cold Inbox recovery', () => {
     await scaffold?.close()
   })
 
+  it('lists the Session that holds an accepted message', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-cold-inbox-listing'))
+    const group = page.locator('[data-row-key] > [role="button"]').first()
+    await group.waitFor({ timeout: 15_000 })
+    await expandSidebarGroup(group)
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
+    await page.locator('[data-queue-dock]').getByText(PENDING_TEXT, { exact: true }).waitFor({ timeout: 15_000 })
+  })
+
   it('restores a pending row on opening and reload, then edits and removes it', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-cold-inbox'))
-    const group = page.locator('[role="treeitem"]').first()
-    await group.waitFor({ timeout: 15_000 })
-    await group.click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    // Open by the saved selection, so this case does not depend on the sidebar row.
+    await page.evaluate((id) => { localStorage.setItem('orsus.sessions.current', JSON.stringify({ sessionId: id })) }, SESSION_ID)
+    await page.reload({ waitUntil: 'load' })
     const dock = page.locator('[data-queue-dock]')
     await dock.getByText(PENDING_TEXT, { exact: true }).waitFor({ timeout: 15_000 })
     await compareOrRefreshGolden(EXPECTED,

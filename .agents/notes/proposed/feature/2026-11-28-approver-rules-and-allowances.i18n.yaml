@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-11-28-approver-rules-and-allowances.md
 /agent-note-approver-rules-permanent-decisions-and-allowances:
-  en: 4a44a230a6ee6977
-  zh: c09229eb44fca700
+  en: 1adff5583451ab1f
+  zh: 4e7e94193c6186ba
 /agent-note-approver-rules-permanent-decisions-and-allowances/problem:
   en: b6d42bcce53b79cc
   zh: f8a45bb2c4462112

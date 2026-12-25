@@ -322,7 +322,7 @@ it('bootstraps the current language and updates an open view without reloading',
   expect(manager.bootstrap({ sender, senderFrame: sender.mainFrame }).locale).toBe('zh_CN')
   locale = 'en_US'
   manager.notifyLocaleChanged()
-  expect(sender.send).toHaveBeenCalledWith('dsh-platform:locale-changed', 'en_US')
+  expect(sender.send).toHaveBeenCalledWith('orsus-platform:locale-changed', 'en_US')
   expect(sender.loadURL).toHaveBeenCalledOnce()
   manager.close()
   sender.send.mockClear()

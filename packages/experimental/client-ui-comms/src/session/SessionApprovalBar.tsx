@@ -8,13 +8,18 @@ import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { KindView, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import { isRuntimePermissionItem } from '@moonweaveai/orsus-client-ui-approval/client'
+import {
+  ApprovalCardView, ApprovalRequestCard, approvalCardOf, discardingCommand, PendingApproval, scopesOf,
+  type ApprovalDecision, type ApprovalGrantScope,
+} from '@moonweaveai/orsus-client-ui-approval/client'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
-import { InlineApprovalBar, stripApprovalTitlePrefix } from '../shared/InlineApprovalBar.tsx'
-import css from '../messages/ChannelApprovalBar.module.css'
+import { cleanSummaryText, extractTargetPreview, stripApprovalTitlePrefix } from '../shared/InlineApprovalBar.tsx'
 import { resolveSessionAgent, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
-import type { SessionTranslate } from './translate.ts'
+import { storedApprovalSession } from './stored-approvals.ts'
+import css from './SessionApprovalBar.module.css'
+import { isSpaceViewer } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 
 /** Action runner invoked by {@link SessionApprovalBar}. */
 export type SessionApprovalAct = WorkspaceStore['act']
@@ -25,6 +30,8 @@ export interface SessionApprovalBarProps {
   readonly sessionId: SessionId
   /** Optional standard Session status hook used to avoid duplicating live `ui-approval` cards. */
   readonly useSessionStatus?: PropsRuntime<'conversation.input.dock'>['useSessionStatus'] | undefined
+  /** Standard workspace hook; an archived Session is read-only and offers no decision. */
+  readonly useWorkspaces?: PropsRuntime<'conversation.input.dock'>['useWorkspaces'] | undefined
   /** Bound selector hook for `session` entities. */
   readonly useWorkSessions: <T>(select: (view: KindView<SessionEntity>) => T) => T
   /** Bound selector hook for `person` entities. */
@@ -35,46 +42,85 @@ export interface SessionApprovalBarProps {
   readonly selection: SessionAgentSelectionStore
   /** Workspace action runner (`allowRequest`, `denyRequest`). */
   readonly act: SessionApprovalAct
-  /** Translator for the `comms-session` namespace. */
-  readonly t: SessionTranslate
-  /** Exact-change cards of sensitive calls. */
-  readonly cards?: ApprovalCards | undefined
+  /** Copy of the approval card and the takeover action of sensitive calls. */
+  readonly cards: ApprovalCards
+  /** Why a viewer of the Space cannot decide; absent keeps the card's own locked line. */
+  readonly lockReason?: (() => string) | undefined
 }
 
-function matchesSessionWindow(
-  item: InboxEntity,
-  sessionId: string,
-): boolean {
-  if (item.status !== 'open' || !isRuntimePermissionItem(item)) return false
-  // Messages-channel approvals render inside their own Messages window (`ChannelApprovalBar`).
-  if (item.channelId !== undefined) return false
-  const itemSessionId = item.toolCall?.sessionId
-  if (itemSessionId === undefined) return false
-  // Render runtime tool approvals and drafts belonging to this Session inline whenever `ui-approval` is not already displaying a live card.
-  return itemSessionId === sessionId
+export { isSpaceViewer }
+
+/** Approval stored in the workspace: a decision runs the matching workspace action, and a refused action leaves it open. */
+class StoredApproval extends PendingApproval {
+  constructor(
+    sessionId: SessionId, private readonly item: InboxEntity, agentName: string,
+    private readonly act: SessionApprovalAct, words: ApprovalCards['words'], lockReason: string | undefined,
+  ) {
+    const asked = item.request === undefined ? undefined : words(item.request)
+    const summary = asked === undefined ? cleanSummaryText(item.consequence?.trim() || item.body.trim()) : asked.detail ?? ''
+    const reason = asked?.title ?? stripApprovalTitlePrefix(item.title)
+    const { toolCall } = item
+    const toolName = toolCall?.toolName ?? item.capability ?? ''
+    const pluginId = toolCall?.pluginId ?? item.plugin
+    super(sessionId, {
+      requestId: item.id,
+      toolName,
+      reason,
+      actorName: agentName,
+      agentId: item.agent,
+      ...lockReason === undefined ? {} : { lockReason },
+      freshApproval: toolCall?.freshApproval === true,
+      ...pluginId === undefined || toolCall?.freshApproval === true ? {} : { pluginId },
+      ...item.risk === undefined ? {} : { riskLevel: item.risk.level, riskTier: item.risk.tier },
+      ...summary === '' || summary === reason || summary === toolName ? {} : { impactScope: summary },
+    })
+  }
+
+  override async answer(outcome: ApprovalDecision, scope: ApprovalGrantScope = 'once'): Promise<void> {
+    const result = outcome === 'rejected'
+      ? await this.act('denyRequest', { id: this.item.id })
+      : await this.act('allowRequest', { id: this.item.id, scope })
+    if (!result.ok) throw new Error(`the decision was not stored: ${result.status}`)
+    await super.answer(outcome, scope)
+  }
 }
 
 /**
- * Render an inline permission approval bar directly above the Work Session composer for tool drafts
+ * Whether a stored permission request belongs to a Work Session and awaits a decision there.
+ * @param item - inbox entity.
+ * @param sessionId - Work Session id.
+ * @returns true for an open runtime permission item of this Session outside a Messages channel.
+ */
+export function matchesSessionWindow(
+  item: InboxEntity,
+  sessionId: string,
+): boolean {
+  return storedApprovalSession(item) === sessionId
+}
+
+/**
+ * Render the approval cards directly above the Work Session composer for tool drafts
  * and background-thread requests owned by the active Session or its bound Main Agent.
- * @param props - active Session id, workspace hooks, agent selection store, action runner, and translator.
- * @returns the approval bar, or `null` when no matching permission requests are open.
+ * @param props - active Session id, workspace hooks, agent selection store, action runner, and approval copy.
+ * @returns one card per open request, oldest first with the keys on the first, or `null` when none is open.
  */
 export function SessionApprovalBar({
   sessionId,
   useSessionStatus,
+  useWorkspaces,
   useWorkSessions,
   usePeople,
   useItems,
   selection,
   act,
-  t,
   cards,
+  lockReason,
 }: SessionApprovalBarProps): ReactNode {
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(all => all)
   const items = useItems(all => all)
   const livePending = useSessionStatus?.(map => map.get(sessionId)?.pendingInteraction)
+  const archived = useWorkspaces?.(state => state.archivedSessionIds.includes(sessionId)) === true
   const overrides = useSyncExternalStore(selection.subscribe, selection.getSnapshot, selection.getSnapshot)
 
   const sid = String(sessionId)
@@ -92,37 +138,81 @@ export function SessionApprovalBar({
   // Avoid rendering two stacked approval cards when `ui-approval` already displays a live approval on this Session.
   const hasLiveApprovalPanel = livePending !== undefined
     && (livePending as { readonly kind?: string }).kind === 'approval'
-  if (hasLiveApprovalPanel) return null
+  if (archived || hasLiveApprovalPanel) return null
 
-  const current = pending[0]
-  if (current === undefined) return null
+  if (pending.length === 0) return null
 
-  const agentName = people.find(person => person.id === current.agent)?.name ?? boundAgent?.name ?? current.agent
-  const cleanTitle = stripApprovalTitlePrefix(current.title)
   return (
-    <div className={css.sessionDockWrap}>
-      <div className={css.sessionDockInner}>
-        <InlineApprovalBar
-          current={current}
-          agentName={agentName}
-          pendingCount={pending.length}
-          dataAttr="data-session-approval"
+    <div className={css.stack}>
+      {pending.map((item, index) => (
+        <StoredApprovalCard
+          // The stored item keeps one card across republications, so an in-flight decision stays locked.
+          key={item.id}
+          sessionId={sessionId}
+          item={item}
+          agentName={people.find(person => person.id === item.agent)?.name ?? boundAgent?.name ?? item.agent}
+          // A review card sits beside the request the agent is blocked on, so both answer to their own keys.
+          shortcuts={pending.slice(0, index).every(earlier => reviewOf(earlier) !== undefined)}
           act={act}
           cards={cards}
-          labels={{
-            barAria: t('approvalBarAria'),
-            needsPermission: t('approvalNeedsPermission', { agent: agentName, title: cleanTitle }),
-            moreCount: pending.length > 1 ? t('approvalMoreCount', { count: pending.length - 1 }) : undefined,
-            allowOnce: t('approvalAllowOnce'),
-            allowSession: t('approvalAllowSession'),
-            allowAlways: t('approvalAllowAlways'),
-            reject: t('approvalReject'),
-            failed: t('approvalFailed'),
-            details: t('approvalDetails'),
-            hideDetails: t('approvalHideDetails'),
-          }}
+          viewer={isSpaceViewer(people)}
+          lockReason={lockReason?.()}
         />
-      </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Restoring a checkpoint, asked by an agent, and a command that discards uncommitted work are reviewed in full.
+ * @returns what the review card shows, or `undefined` for every other request.
+ */
+function reviewOf(item: InboxEntity): { readonly why: string | undefined; readonly command?: string } | undefined {
+  const why = item.risk?.note
+  if (item.request?.action === 'requestRevert') return { why }
+  const command = discardingCommand(item.toolCall?.toolName ?? '', item.toolCall?.arguments)
+  return command === undefined ? undefined : { why, command }
+}
+
+/** One stored request as an approval card. */
+function StoredApprovalCard({ sessionId, item, agentName, shortcuts, act, cards, viewer, lockReason }: {
+  readonly viewer: boolean
+  readonly lockReason: string | undefined
+  readonly sessionId: SessionId
+  readonly item: InboxEntity
+  readonly agentName: string
+  readonly shortcuts: boolean
+  readonly act: SessionApprovalAct
+  readonly cards: ApprovalCards
+}): ReactNode {
+  const request = useMemo(
+    () => new StoredApproval(sessionId, item, agentName, act, cards.words, viewer ? lockReason : undefined),
+    [sessionId, item, agentName, act, cards.words, viewer, lockReason],
+  )
+  const card = approvalCardOf(request.toolName, item.toolCall?.arguments, { generic: request.freshApproval })
+  const takeover = cards.onOpenTakeover === undefined ? undefined : () => { cards.onOpenTakeover?.(item) }
+  const preview = item.request === undefined ? extractTargetPreview(item.toolCall?.arguments, card) : undefined
+  const rawArguments = item.toolCall?.arguments?.trim() ?? ''
+  const shown = item.request === undefined ? rawArguments : cards.values(item.toolCall?.arguments) ?? ''
+  const detail = card !== undefined
+    ? <ApprovalCardView card={card} t={cards.t} onOpenTakeover={takeover} />
+    : shown === '' ? null : shown
+  return (
+    <div data-session-approval={item.id}>
+      <ApprovalRequestCard
+        pending={request}
+        reason={request.reason}
+        detail={detail}
+        preview={item.request === undefined ? preview ?? null : detail}
+        review={reviewOf(item)}
+        shortcuts={shortcuts}
+        grants={scopesOf(item).filter(scope => scope === 'session' || scope === 'always')}
+        locked={viewer}
+        t={cards.t}
+        action={card?.takeover === true && takeover !== undefined
+          ? <Button size="sm" variant="outline" onClick={takeover}>{cards.t('card.takeover')}</Button>
+          : undefined}
+      />
     </div>
   )
 }

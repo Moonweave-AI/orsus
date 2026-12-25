@@ -2,7 +2,7 @@
 import { flushSync } from 'react-dom'
 import type { PaneId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import { visibleSidebarPane } from '../focus.ts'
+import { sidebarPaneOwner, visibleSidebarPane } from '../focus.ts'
 
 /**
  * Focus the page selected by an open or split after its DOM has committed.
@@ -26,9 +26,7 @@ export function openWithPaneFocus(document: Document, sessionId: SessionId, open
 export function closeWithPaneFocus(document: Document, sessionId: SessionId, paneId: PaneId, close: () => void): void {
   const before = document.activeElement
   const owner = before?.closest<HTMLElement>('[data-sidebar-right-session]')
-  const source = before?.closest<HTMLElement>('[data-dockkit-pane], [data-dockkit-float]')
-  const retain = owner?.dataset.sidebarRightSession === sessionId
-    && (source?.dataset.dockkitPane ?? source?.dataset.dockkitFloat) === paneId
+  const retain = owner?.dataset.sidebarRightSession === sessionId && sidebarPaneOwner(before)?.paneId === paneId
   flushSync(close)
   if (!retain || (document.activeElement !== document.body && document.activeElement !== before)) return
   visibleSidebarPane(document, sessionId, paneId)?.focus({ preventScroll: true })

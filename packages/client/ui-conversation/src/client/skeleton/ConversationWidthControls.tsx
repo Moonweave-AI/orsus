@@ -7,7 +7,8 @@ const WIDTH_PREF_KEY = 'orsus.conversation.contentWidth'
 const LEGACY_WIDTH_PREF_KEY = 'dsh.conversation.contentWidth'
 /** Floor for a dragged content width; matches the layout center-column minimum. */
 const CONTENT_MIN = 640
-const DEFAULT_CONTENT_WIDTH = 688
+/** Undragged transcript measure, inside the column's side padding. */
+const DEFAULT_CONTENT_WIDTH = 760
 /** Horizontal room reserved for both handles and their safe edge zones. */
 const CONTENT_EDGE_BUDGET = 176
 const WHEEL_DELTA_LINE = 1
@@ -22,10 +23,18 @@ function readWidthPreference(): number | null {
   return Number.isFinite(value) && value > 0 ? value : null
 }
 
+/** Both side paddings of a column: 24px each, 16px up to 720px and 14px up to 600px, as in ConversationRoot.module.css. */
+function columnPadding(columnWidth: number): number {
+  if (columnWidth <= 600) return 28
+  return columnWidth <= 720 ? 32 : 48
+}
+
 /** Resolve the width displayed for one measured Conversation column. */
 function resolveContentWidth(columnWidth: number, preference: number | null): number {
+  const padded = Math.max(0, columnWidth - columnPadding(columnWidth))
+  if (preference === null) return Math.min(DEFAULT_CONTENT_WIDTH, padded)
   const max = Math.max(CONTENT_MIN, columnWidth - CONTENT_EDGE_BUDGET)
-  return Math.min(Math.max(preference ?? DEFAULT_CONTENT_WIDTH, CONTENT_MIN), max)
+  return Math.min(Math.max(preference, CONTENT_MIN), max, padded)
 }
 
 /** Convert a wheel event's vertical delta to scrollport pixels. */

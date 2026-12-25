@@ -2,19 +2,16 @@
 
 import clsx from 'clsx'
 import { useRef } from 'react'
-import { StateDot } from '@moonweaveai/orsus-client-ui-primitives'
-import {
-  formatReadableSessionTitle, formatReadableWorkspaceName,
-} from '@moonweaveai/orsus-api-session-controller/readable-names'
+import { Button, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
+import type {} from '@moonweaveai/orsus-session-turn-outline/client'
+import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
 import type { SessionListState, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
-  ConversationSessionHeaderSlotProps, ConversationSessionSlotProps, ConversationSpaceTitleScope,
+  ConversationSessionHeaderSlotProps, ConversationSessionSlotProps,
 } from '../contract/slots.ts'
 import { resolveActiveView } from '../view-selection.ts'
-import { ContextMeter } from './ContextMeter.tsx'
 import { DefaultConversationViews } from './DefaultConversationViews.tsx'
-import { FolderGitIcon } from './FolderGitIcon.tsx'
 import css from './ConversationRoot.module.css'
 
 /** Full props composed from the strict session body contract. */
@@ -49,33 +46,6 @@ function deriveAncestry(list: SessionListState, id: SessionId): readonly Breadcr
   return chain
 }
 
-const SPACE_PATH_ID_RE = /(?:^|[/\\])(?:workspaces|spaces)[/\\]([^/\\]+)(?:[/\\]|$)/iu
-const OPAQUE_PATH_SEGMENT_RE = new RegExp(
-  '(?:^|[/\\\\])(?:'
-  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-  + '|[0-9a-f]{32}|default-workspace|default|workspace'
-  + ')(?:[/\\\\]|$)',
-  'iu',
-)
-
-/** Human-readable workspace name for the session header, mapping Space paths to Space display titles. */
-function workspaceName(cwd: string, defaultName: string, scope?: ConversationSpaceTitleScope): string {
-  const spaceMatch = SPACE_PATH_ID_RE.exec(cwd)
-  const matchedId = spaceMatch?.[1]
-  const matchedTitle = matchedId === undefined
-    ? undefined
-    : scope?.spaceTitlesById?.[matchedId]
-      ?? (scope?.activeSpaceId != null && matchedId.toLowerCase() === scope.activeSpaceId.toLowerCase()
-        ? (scope.activeSpaceTitle ?? undefined)
-        : undefined)
-  const spaceTitle = matchedTitle ?? scope?.activeSpaceTitle ?? undefined
-  return formatReadableWorkspaceName(cwd, { spaceTitle, fallback: defaultName })
-}
-
-function workspaceHoverTitle(cwd: string, readableLabel: string): string {
-  return OPAQUE_PATH_SEGMENT_RE.test(cwd) ? readableLabel : cwd
-}
-
 function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrumb[]): boolean {
   return left.length === right.length
     && left.every((item, index) => {
@@ -84,24 +54,33 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
     })
 }
 
+/** Copy for the request a Session waits on; every kind that is not named here asks for an approval. */
+function pendingLabel(kind: string): 'session.needsYou' | 'session.planReview' | 'session.needsAnswer' {
+  switch (kind) {
+    case 'question': return 'session.needsAnswer'
+    case 'plan-review': return 'session.planReview'
+    default: return 'session.needsYou'
+  }
+}
+
 /**
  * Renders Session header chrome above the resident conversation scrollport.
  * @param props - Strict Session store, view ledger, navigation, render, and locale shares.
  * @returns Session navigation controls, with title and tabs after conversation starts.
  */
 export function ConversationSessionHeader({
-  sessionId, hideChrome, useSessions, useSessionStatus, useConversationViews, useSpaceScope, useStore, useProjection,
-  renderSlot, open, selectView, t,
+  sessionId, hideChrome, useSessions, useSessionStatus, useConversationViews, useStore, useProjection,
+  renderSlot, open, selectView, t, useSession,
 }: ConversationSessionHeaderProps) {
   const tabs = useConversationViews(value => value)
-  const spaceScope = useSpaceScope(value => value)
   const selectedId = useStore(s => s.view)
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
   const status = useSessionStatus(snapshot => snapshot.get(sessionId))
   const summary = useSessions(list => list.byId[sessionId])
-  const cwd = summary?.cwd
+  const stopped = useProjection('turnEnding') === true
   const isBlank = summary?.blank === true
+  const idle = useSession(session => session.openState) === 'open' && summary !== undefined && !isBlank
   const chatTab = useRef<HTMLButtonElement>(null)
   const showTabs = !hideChrome && tabs.length > 1
   const headerAgent = renderSlot('conversation.session.header.agent', { isBlank }, { fallback: null })
@@ -155,7 +134,7 @@ export function ConversationSessionHeader({
                               )
                               : (
                                 <>
-                                  {renderSlot('conversation.session.header.title', {
+                                  {isBlank && last ? title : renderSlot('conversation.session.header.title', {
                                     displayTitle: label,
                                   }, { fallback: title })}
                                   {renderSlot(
@@ -177,49 +156,31 @@ export function ConversationSessionHeader({
                   </nav>
                   {active?.id === 'trajectory' && tabs.some(tab => tab.id === 'chat')
                     && status?.pendingInteraction !== undefined ? (
-                      <button type="button" className={clsx(css.sessionState, css.needsAttention)}
+                      <Button size="xs" variant="ghost" className={clsx(css.sessionState, css.needsAttention)}
                         aria-label={t('session.reviewPending')}
                         onClick={() => {
                           selectView('chat')
                           chatTab.current?.focus()
                         }}>
-                        <StateDot state="warning" size={6} />{t('session.needsYou')}
-                      </button>
+                        <StateDot state="warning" size={10} />{t(pendingLabel(status.pendingInteraction.kind))}
+                      </Button>
                     ) : status?.pendingInteraction !== undefined ? (
                       <span className={clsx(css.sessionState, css.needsAttention)}>
-                        <StateDot state="warning" size={6} />{t('session.needsYou')}
+                        <StateDot state="warning" size={10} />{t(pendingLabel(status.pendingInteraction.kind))}
                       </span>
                     ) : status?.running === true ? (
-                      <span className={clsx(css.sessionState, css.runningState)}><StateDot state="ongoing" size={6} />{t('hero.running')}</span>
-                    ) : isBlank ? (
-                      <span className={css.sessionState}><StateDot state="idle" size={6} />{t('session.notStarted')}</span>
+                      <span className={clsx(css.sessionState, css.runningState)}><StateDot state="ongoing" size={10} />{t('hero.running')}</span>
+                    ) : stopped ? (
+                      <span className={clsx(css.sessionState, css.stoppedState)}><StateDot state="error" size={10} />{t('session.stopped')}</span>
+                    ) : idle ? (
+                      <span className={clsx(css.sessionState, css.idleState)}><StateDot state="idle" size={10} />{t('session.idle')}</span>
                     ) : null}
+                  {renderSlot('conversation.session.header.status', {})}
                   <div className={css.headerActions}>
                     {renderSlot('conversation.session.header.actions', {})}
                   </div>
                 </div>
-                {((cwd !== undefined && cwd !== '') || headerAgent !== null) && (
-                  <div className={css.deckMeta}>
-                    {cwd !== undefined && cwd !== '' && (() => {
-                      const label = workspaceName(cwd, t('workspace.defaultName'), spaceScope)
-                      return (
-                        <>
-                          <span className={css.metaSep} aria-hidden="true" />
-                          <span className={css.metaWs} data-session-workspace="">
-                            <FolderGitIcon size={13} style={{ flexShrink: 0 }} />
-                            <span className={css.workspaceLabel} title={workspaceHoverTitle(cwd, label)}>{label}</span>
-                          </span>
-                        </>
-                      )
-                    })()}
-                    {headerAgent !== null && (
-                      <>
-                        <span className={css.metaSep} aria-hidden="true" />
-                        <span className={css.metaAgent}>{headerAgent}</span>
-                      </>
-                    )}
-                  </div>
-                )}
+                {headerAgent !== null && <div className={css.deckMeta}>{headerAgent}</div>}
               </div>
             </div>
             {showTabs && (
@@ -239,7 +200,6 @@ export function ConversationSessionHeader({
                 ))}
               </div>
             )}
-            {!isBlank && <ContextMeter useProjection={useProjection} t={t} />}
             <div className={css.headerUtilities}>
               {renderSlot('conversation.session.header.utilities', {})}
             </div>

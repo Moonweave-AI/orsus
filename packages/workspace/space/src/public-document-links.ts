@@ -1,7 +1,8 @@
 /** The Space-owned publication ledger and its narrow anonymous document projection. */
 
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { Domain, DomainTransaction } from '@moonweaveai/orsus-storage-domain'
+import type { PublicCommentRecord, PublicDocumentLinkRecord } from './public-document-link-record.ts'
 import type { PageRecord, RevisionRecord, spaceDomainSpec } from './spec.ts'
 
 /** Host-only access to the publication ledger. */
@@ -20,6 +21,10 @@ export interface PublicDocumentStatus {
   readonly available: boolean
   readonly enabled: boolean
   readonly revisionId?: string
+  /** Epoch milliseconds after which the bearer opens nothing; absent when it does not expire. */
+  readonly expiresAt?: number
+  /** Whether the open link lets visitors comment; false while no link is open. */
+  readonly comments: boolean
 }
 
 /** One publication result. This is the only return of a new bearer. */
@@ -32,7 +37,15 @@ export interface PublishedDocument {
 export interface AnonymousDocument {
   readonly title: string
   readonly text: string
+  /** Public comments, oldest first; present only while the link allows comments. */
+  readonly comments?: readonly PublicCommentRecord[]
 }
+
+/** A stored public comment with its id. */
+export type PublicComment = PublicCommentRecord & { readonly id: string }
+
+/** What adding a public comment did: `unavailable` covers a withdrawn, expired, or comment-free link. */
+export type PublicCommentOutcome = 'added' | 'unavailable' | 'full'
 
 /** The owner or document is no longer eligible to publish. */
 export class PublicDocumentLinkError extends Error {
@@ -49,8 +62,14 @@ const MAX_TEXT_BYTES = 1_000_000
 
 /** Stores page publications in the Space transaction that owns visibility. */
 export class PublicDocumentLinks {
-  /** @param domain - The open authoritative Space domain. */
-  constructor(private readonly domain: Domain<typeof spaceDomainSpec>) {}
+  /**
+   * @param domain - The open authoritative Space domain.
+   * @param changed - announces that a Space's public comments changed.
+   */
+  constructor(
+    private readonly domain: Domain<typeof spaceDomainSpec>,
+    private readonly changed: (spaceId: string) => void,
+  ) {}
 
   /**
    * Read publication status for the verified owner.
@@ -63,8 +82,9 @@ export class PublicDocumentLinks {
     const available = documentRevision(this.domain, pageId) !== undefined
     const digest = this.domain.table('public_document_links_by_page').get(pageId)
     const link = digest === undefined ? undefined : this.domain.table('public_document_links').get(digest)
-    const enabled = link !== undefined && documentRevision(this.domain, pageId, link.revisionId) !== undefined
-    return { available, enabled, ...(enabled ? { revisionId: link.revisionId } : {}) }
+    const enabled = link !== undefined && isOpen(link) && documentRevision(this.domain, pageId, link.revisionId) !== undefined
+    return { available, enabled, comments: enabled && link.comments, ...(enabled ? { revisionId: link.revisionId } : {}),
+      ...(enabled && link.expiresAt !== undefined ? { expiresAt: link.expiresAt } : {}) }
   }
 
   /**
@@ -74,10 +94,13 @@ export class PublicDocumentLinks {
    * @param expectedTitle - saved title the owner confirmed, when supplied.
    * @param owner - active owner identity.
    * @param authorize - live peer check inside mutation admission.
+   * @param expiresAt - epoch milliseconds after which the bearer opens nothing; omitted for a link that stays until revoked.
+   * @param comments - whether visitors may comment; false when omitted.
    * @returns one new bearer and the exact revision it opens.
    */
   async publish(
     pageId: string, expectedRevisionId: string, expectedTitle: string | undefined, owner: PublicDocumentOwner, authorize: () => void,
+    expiresAt?: number, comments?: boolean,
   ): Promise<PublishedDocument> {
     const token = randomBytes(32).toString('base64url')
     const digest = digestOf(token)
@@ -91,7 +114,7 @@ export class PublicDocumentLinks {
       }
       revokeDocumentLink(tx, pageId)
       tx.table('public_document_links').put(digest, { pageId, spaceId: doc.page.spaceId, revisionId: doc.revisionId,
-        title: doc.page.title, publishedAt: Date.now() })
+        title: doc.page.title, publishedAt: Date.now(), comments: comments === true, ...(expiresAt === undefined ? {} : { expiresAt }) })
       tx.table('public_document_links_by_page').put(pageId, digest)
       return doc.revisionId
     })
@@ -114,17 +137,75 @@ export class PublicDocumentLinks {
   }
 
   /**
+   * Turn public comments on or off for the current bearer, keeping its address.
+   * @param pageId - published document.
+   * @param comments - whether visitors may comment.
+   * @param owner - active owner identity.
+   * @param authorize - live peer check inside mutation admission.
+   * @returns whether an open link was changed.
+   */
+  setComments(pageId: string, comments: boolean, owner: PublicDocumentOwner, authorize: () => void): Promise<boolean> {
+    return this.domain.transaction((tx) => {
+      authorize()
+      this.assertOwner(tx, pageId, owner)
+      const digest = tx.table('public_document_links_by_page').get(pageId)
+      const link = digest === undefined ? undefined : tx.table('public_document_links').get(digest)
+      if (digest === undefined || link === undefined || !isOpen(link)) return false
+      tx.table('public_document_links').put(digest, { ...link, comments })
+      return true
+    })
+  }
+
+  /**
+   * Store one visitor's comment if the bearer still opens a document that accepts comments.
+   * @param token - bearer parsed from the route.
+   * @param input - already bounded plain text.
+   * @param maxPerPage - most comments one page keeps.
+   * @returns what happened.
+   */
+  async addComment(
+    token: string, input: { readonly name?: string; readonly text: string }, maxPerPage: number,
+  ): Promise<PublicCommentOutcome> {
+    if (!tokenPattern.test(token)) return 'unavailable'
+    let spaceId = ''
+    const outcome = await this.domain.transaction((tx): PublicCommentOutcome => {
+      const link = openLink(tx, digestOf(token))?.link
+      if (link === undefined || !link.comments) return 'unavailable'
+      let count = 0
+      for (const [, row] of tx.table('public_comments').entries()) if (row.pageId === link.pageId) count += 1
+      if (count >= maxPerPage) return 'full'
+      spaceId = link.spaceId
+      tx.table('public_comments').put(randomUUID(), { pageId: link.pageId, spaceId: link.spaceId,
+        ...(input.name === undefined ? {} : { name: input.name }), text: input.text, createdAt: Date.now() })
+      return 'added'
+    })
+    if (outcome === 'added') this.changed(spaceId)
+    return outcome
+  }
+
+  /**
+   * List the public comments of a page for a caller that already checked the reader may read it.
+   * @param pageId - commented page.
+   * @returns comments, oldest first.
+   */
+  commentsOf(pageId: string): readonly PublicComment[] {
+    return [...this.domain.table('public_comments').entries()]
+      .filter(([, row]) => row.pageId === pageId)
+      .map(([id, row]) => ({ id, ...row }))
+      .toSorted((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id))
+  }
+
+  /**
    * Resolve an exact bearer into the only document fields allowed on the anonymous route.
    * @param token - bearer parsed from the route.
    * @returns the fixed visible revision, or undefined for every unavailable case.
    */
   read(token: string): AnonymousDocument | undefined {
     if (!tokenPattern.test(token)) return undefined
-    const digest = digestOf(token)
-    const link = this.domain.table('public_document_links').get(digest)
-    if (link === undefined || this.domain.table('public_document_links_by_page').get(link.pageId) !== digest) return undefined
-    const doc = documentRevision(this.domain, link.pageId, link.revisionId)
-    return doc === undefined || doc.page.spaceId !== link.spaceId ? undefined : { title: link.title, text: doc.text }
+    const open = openLink(this.domain, digestOf(token))
+    if (open === undefined) return undefined
+    const { link, doc } = open
+    return { title: link.title, text: doc.text, ...(link.comments ? { comments: this.commentsOf(link.pageId) } : {}) }
   }
 
   private assertOwner(store: Store, pageId: string, owner: PublicDocumentOwner): void {
@@ -159,6 +240,15 @@ export function revokeSpaceDocumentLinks(tx: DomainTransaction<typeof spaceDomai
   for (const [, link] of tx.table('public_document_links').entries()) {
     if (link.spaceId === spaceId) revokeDocumentLink(tx, link.pageId)
   }
+}
+
+/**
+ * Delete a page's public comments in the transaction that removes its content.
+ * @param tx - Space write transaction.
+ * @param pageId - removed page.
+ */
+export function deletePublicComments(tx: DomainTransaction<typeof spaceDomainSpec>, pageId: string): void {
+  for (const [id, row] of tx.table('public_comments').entries()) if (row.pageId === pageId) tx.table('public_comments').delete(id)
 }
 
 function revokeDocumentLink(tx: DomainTransaction<typeof spaceDomainSpec>, pageId: string): boolean {
@@ -206,6 +296,18 @@ function publishableText(revision: RevisionRecord | undefined, pageId: string): 
   return revision !== undefined && revision.pageId === pageId && revision.text !== null && revision.blobId === null
     && (revision.mediaType === 'text/plain' || revision.mediaType === 'text/markdown')
     && Buffer.byteLength(revision.text, 'utf8') <= MAX_TEXT_BYTES
+}
+
+/** The link of a digest that is current, unexpired, and still names a publishable document of its Space, with that document. */
+function openLink(store: Store, digest: string) {
+  const link = store.table('public_document_links').get(digest)
+  if (link === undefined || !isOpen(link) || store.table('public_document_links_by_page').get(link.pageId) !== digest) return undefined
+  const doc = documentRevision(store, link.pageId, link.revisionId)
+  return doc?.page.spaceId === link.spaceId ? { link, doc } : undefined
+}
+
+function isOpen(link: PublicDocumentLinkRecord): boolean {
+  return link.expiresAt === undefined || Date.now() < link.expiresAt
 }
 
 function digestOf(token: string): string {

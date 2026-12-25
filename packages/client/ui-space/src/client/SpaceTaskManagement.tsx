@@ -46,11 +46,11 @@ export function PlanEditor({
   return (
     <section className={css.managementSection} aria-label={t('plan.add')}>
       <div className={css.managementFields}>
-        <ManagementField label={t('plan.add')} icon={<IconChecklistOutlineRegular size={15} />}>
+        <ManagementField label={t('plan.add')} icon={<IconChecklistOutlineRegular size={16} />}>
           <input className={css.agentInlineInput} aria-label={t('plan.add')} value={title}
             onChange={(event) => { setTitle(event.target.value) }} />
         </ManagementField>
-        <ManagementField label={t('plan.weight')} icon={<IconChecklistOutlineRegular size={15} />}>
+        <ManagementField label={t('plan.weight')} icon={<IconChecklistOutlineRegular size={16} />}>
           <div className={css.weightControl}>
             <input className={css.agentInlineInput} aria-label={t('plan.weight')} type="number" min={0} step={1} value={weight}
               onChange={(event) => { setWeight(Number(event.target.value)) }} />
@@ -61,7 +61,7 @@ export function PlanEditor({
               onClick={() => { setWeight(weight - 1) }}><IconChevronDownOutlineRegular size={14} /></Button>
           </div>
         </ManagementField>
-        <ManagementField label={t('plan.parent')} icon={<IconChecklistOutlineRegular size={15} />}>
+        <ManagementField label={t('plan.parent')} icon={<IconChecklistOutlineRegular size={16} />}>
           <SpaceValuePicker label={t('plan.parent')} value={parentId} locked={false} t={t}
             options={[{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> },
               ...items.filter(item => item.planRevision === current && item.state !== 'dropped').map(item => ({
@@ -72,13 +72,13 @@ export function PlanEditor({
       <div className={css.managementActions}>
         <Button size="sm" variant="ghost" disabled={title.trim() === '' || !Number.isInteger(weight) || weight < 0}
           onClick={() => { onAdd(title, weight, parentId === '' ? null : parentId); setTitle('') }}>
-          <IconChecklistOutlineRegular size={15} />{t('plan.add')}
+          <IconChecklistOutlineRegular size={16} />{t('plan.add')}
         </Button>
       </div>
       {items.filter(item => item.planRevision === current).map(item => (
         <div key={item.id} className={css.planItem}>
-          <div className={css.planItemTitle}><IconChecklistOutlineRegular size={15} /><span>{item.title}</span>
-            <small>{item.weight} · {item.state === 'accepted' ? t('plan.accepted') : item.state === 'dropped' ? t('plan.dropped') : t('plan.pending')}</small>{item.state === 'accepted' ? <IconCheckOutlineRegular size={15} /> : null}</div>
+          <div className={css.planItemTitle}><IconChecklistOutlineRegular size={16} /><span>{item.title}</span>
+            <small>{item.weight} · {item.state === 'accepted' ? t('plan.accepted') : item.state === 'dropped' ? t('plan.dropped') : t('plan.pending')}</small>{item.state === 'accepted' ? <IconCheckOutlineRegular size={16} /> : null}</div>
           <div className={css.managementActions}>
             <Button size="sm" variant="ghost" aria-label={`${t('plan.accept')} ${item.id.slice(0, 8)}`}
               onClick={() => { onAccept(item.id) }}>{t('plan.accept')}</Button>
@@ -88,7 +88,7 @@ export function PlanEditor({
         </div>
       ))}
       {older.map(item => <p className={css.note} key={item.id}>{item.planRevision} {item.title}</p>)}
-      <ManagementField label={t('task.cancel')} icon={<IconRefreshOutlineRegular size={15} />}>
+      <ManagementField label={t('task.cancel')} icon={<IconRefreshOutlineRegular size={16} />}>
         <input className={css.agentInlineInput} aria-label={t('task.cancelAction')} value={reason}
           onChange={(event) => { setReason(event.target.value) }} />
       </ManagementField>

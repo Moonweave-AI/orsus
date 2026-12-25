@@ -53,9 +53,9 @@
 
 .sourceLink {
   color: var(--dsw-alias-link);
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   font-weight: 500;
-  line-height: 20px;
+  line-height: var(--dsw-leading-14);
   word-break: break-word;
   text-decoration: none;
 }
@@ -78,8 +78,8 @@
 .snippet {
   margin-top: 2px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   word-break: break-word;
 }
 
@@ -110,9 +110,9 @@
 .fetchUrl {
   color: var(--dsw-alias-link);
   font-family: var(--dsw-font-family-code);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   font-weight: 500;
-  line-height: 19px;
+  line-height: var(--dsw-leading-13);
   word-break: break-all;
   text-decoration: none;
 }

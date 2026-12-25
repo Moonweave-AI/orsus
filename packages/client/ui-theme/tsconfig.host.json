@@ -9,6 +9,7 @@
     "src/appearance-tokens.ts",
     "src/boot-theme.ts",
     "src/index.ts",
+    "src/member-appearance.ts",
     "src/theme-settings.ts"
   ],
   "references": [
@@ -20,6 +21,9 @@
     },
     {
       "path": "../../host/webserver"
+    },
+    {
+      "path": "../../settings/member-preferences"
     },
     {
       "path": "../../settings/settings"

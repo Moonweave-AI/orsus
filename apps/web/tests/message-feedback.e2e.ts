@@ -11,7 +11,7 @@ import {
   acknowledgeReloadConnectionLoss, launchWebScaffold,
   seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot, scrollIntoView } from './support.ts'
+import { newEnglishPage, saveFailureShot, scrollIntoView, expandSidebarGroup } from './support.ts'
 
 // Borrowed read-only: this scenario needs any settled assistant message to
 // address, not a new recording (message-actions / sidebar-scrollbar pattern).
@@ -49,10 +49,10 @@ describe('web e2e: durable per-message feedback', () => {
    * and hide the session row.
    */
   async function openSeededSession(): Promise<void> {
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    if (await groupRow.getAttribute('aria-expanded') !== 'true') await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    if (await groupRow.getAttribute('aria-expanded') !== 'true') await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 15_000 })
     await sessionRow.click()
   }
@@ -144,8 +144,8 @@ describe('web e2e: durable per-message feedback', () => {
     expect(tripwire.warnings).toEqual([])
   })
 
-  it.skipIf(MODE === 'record')('opens the shared dialog from the header and records Session feedback only on submit', async () => {
-    onTestFailed(() => saveFailureShot(page, 'web-e2e-header-feedback'))
+  it.skipIf(MODE === 'record')('opens the shared dialog from the Session menu and records Session feedback only on submit', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-session-menu-feedback'))
     await openSeededSession()
     await page.getByText('DONE', { exact: true }).waitFor({ timeout: 30_000 })
     const agent = scaffold.ctx.agents.get(SessionId(SEED_ID))
@@ -154,7 +154,13 @@ describe('web e2e: durable per-message feedback', () => {
     const before = feedbackEvents().length
     const dialog = page.getByRole('dialog', { name: 'Submit feedback' })
 
-    await page.getByRole('button', { name: 'More actions', exact: true }).click()
+    // Session-wide actions are rows of the Session's own sidebar menu.
+    const openSessionMenu = async (): Promise<void> => {
+      const row = page.locator('[data-row-key]').filter({ has: page.locator('[aria-current="page"]') })
+      await row.hover()
+      await row.getByRole('button', { name: /^Session options · / }).click()
+    }
+    await openSessionMenu()
     await page.getByRole('menuitem', { name: 'Download session log' }).waitFor()
     await page.getByRole('menuitem', { name: 'Feedback', exact: true }).click()
     await dialog.waitFor()
@@ -164,7 +170,7 @@ describe('web e2e: durable per-message feedback', () => {
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     expect(feedbackEvents()).toHaveLength(before)
 
-    await page.getByRole('button', { name: 'More actions', exact: true }).click()
+    await openSessionMenu()
     await page.getByRole('menuitem', { name: 'Feedback', exact: true }).click()
     await dialog.waitFor()
     expect(await dialog.getByRole('textbox', { name: 'Feedback details' }).inputValue()).toBe('')

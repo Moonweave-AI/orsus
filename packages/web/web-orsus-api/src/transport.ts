@@ -2,9 +2,9 @@
  * Authentication and redirect-rejecting transport shared by the Search and
  * Fetch API providers in this package. Credential resolution, the dispatch
  * call, and the cancellation helpers deliberately repeat
- * `dsh-web-search-orsus`, so neither plugin depends on the other; the
+ * `orsus-web-search-orsus`, so neither plugin depends on the other; the
  * `jscpd:ignore` regions mark those repeats
- * ([rationale](../../../../.agents/notes/implemented/feature/2026-10-15-cantilune-search-fetch-api.md)).
+ * ([rationale](../../../../.agents/notes/implemented/feature/2026-10-15-orsus-search-fetch-api.md)).
  * @module @moonweaveai/orsus-web-orsus-api/transport
  */
 import type { Context } from '@moonweaveai/cordis'
@@ -120,7 +120,7 @@ export function invalidResponse(): WebError {
 
 /** Authentication headers for one operation, tagged by the credential that produced them. */
 interface SearchAuth {
-  /** `account` for a Orsus account token, `api-key` for an API key. */
+  /** `account` for an Orsus account token, `api-key` for an API key. */
   readonly kind: 'account' | 'api-key'
   /** Headers carrying the credential. */
   readonly headers: Readonly<Record<string, string>>
@@ -276,7 +276,7 @@ async function resolveApiKey(options: OrsusWebAuth, plugin: string, signal?: Abo
   throw new WebError(
     `Orsus web access has no API key for "${ref}"; store it through the credentials service`
       + ' (the web Models page writes it), export it in the launching environment, or set a literal'
-      + ` "apiKey" in the ${plugin} config; a conversation using a Orsus Account model`
+      + ` "apiKey" in the ${plugin} config; a conversation using an Orsus Account model`
       + ' searches with the account sign-in instead',
     'WEB_PROVIDER_CREDENTIAL_MISSING',
   )

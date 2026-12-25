@@ -141,7 +141,7 @@ export class CommentReplyBridge {
         runId: null,
         sessionId,
         purpose: 'mention',
-        authorizedBy: payload.comment.authorId,
+        authorizedBy: payload.comment.accessPrincipalId ?? payload.comment.authorId,
         aiMemberId: payload.agent.id,
         readablePageIds: [payload.page.id],
         writablePageIds: [],
@@ -214,9 +214,10 @@ export class CommentReplyBridge {
   }
 
   private assertMentionAccess(payload: CommentMentioned): void {
-    this.spaces.assertCommentReplyAgent(payload.page.spaceId, payload.agent.id, payload.comment.authorId)
-    this.spaces.assertPageAction(payload.page.id, payload.comment.authorId, 'comment')
-    this.spaces.assertPageAction(payload.page.id, payload.comment.authorId, 'read', payload.comment.revisionId)
+    const accessId = payload.comment.accessPrincipalId ?? payload.comment.authorId
+    this.spaces.assertCommentReplyAgent(payload.page.spaceId, payload.agent.id, accessId)
+    this.spaces.assertPageAction(payload.page.id, accessId, 'comment')
+    this.spaces.assertPageAction(payload.page.id, accessId, 'read', payload.comment.revisionId)
   }
 
   private discussionOpen(payload: CommentMentioned): boolean {

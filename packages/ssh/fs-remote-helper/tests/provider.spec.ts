@@ -124,7 +124,7 @@ describe('SSH filesystem provider', () => {
     dispatch.mockResolvedValueOnce({ operation: 'create', version: 'v1', before: null, after: 'new' })
     const policy: SandboxExecutionPolicy = { mode: 'workspace-write', workspaceRoot: '/remote/work' }
     await fs.writeText(target, 'new', { kind: 'createIfAbsent' }, undefined,
-      { ...policy, hostSecretProtection: { roots: ['/host/.dsh'], files: [], allow: [] } })
+      { ...policy, hostSecretProtection: { roots: ['/host/.orsus'], files: [], allow: [] } })
     expect(dispatch).toHaveBeenLastCalledWith('fs.write', { target, content: 'new', expected: { kind: 'createIfAbsent' }, policy }, undefined)
   })
 

@@ -8,6 +8,7 @@ import { isAbsolute, join, parse, resolve } from 'node:path'
 import { volumeMountPathProblem } from '@moonweaveai/orsus-experimental-environment'
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/orsus-remote-helper'
 import z from '@moonweaveai/schemastery'
+import { formatIpv4Block, parseIpv4Block } from './network-subnets.ts'
 import { socketRootLengthProblem } from './socket-directory.ts'
 import { FRAME_MAX_PAYLOAD_BYTES } from './tunnel-frames.ts'
 import type {
@@ -69,6 +70,12 @@ export const DEFAULT_SIZE_PRESETS: ContainerSizePresetsConfig = Object.freeze({
   large: Object.freeze({ cpus: 8, memoryMiB: 16384, diskGiB: 80 }),
 })
 
+/** Private IPv4 blocks a subnet range must lie in. */
+const PRIVATE_RANGES: readonly string[] = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+
+/** Longest subnet prefix: a `/29` holds the bridge gateway and the environment's container. */
+const MAX_SUBNET_PREFIX = 29
+
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
 export interface Config {
   /**
@@ -96,6 +103,15 @@ export interface Config {
   apiVersion: string
   /** Prefix of container, network, and volume names. */
   namePrefix: string
+  /**
+   * Private IPv4 range in CIDR notation that the subnets of the per-environment internal networks are taken from. The
+   * default lies outside the Docker default address pools.
+   */
+  networkSubnetRange: string
+  /** Prefix length of each internal network's subnet, from the range's own to 29; the default range holds 4096 `/28` subnets. */
+  networkSubnetPrefix: number
+  /** Subnets requested for one network before an Engine that keeps refusing them as overlapping ends the creation. */
+  networkSubnetAttempts: number
   /**
    * How helper data streams reach the Host. `sockets` bind-mounts an owner-only Host directory and dials Unix
    * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` mounts no Host directory:
@@ -239,6 +255,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   fallbackBridgeNetwork: z.string().default(''),
   apiVersion: z.string().default(''),
   namePrefix: z.string().default('orsus'),
+  networkSubnetRange: z.string().default('10.213.0.0/16'),
+  networkSubnetPrefix: z.number().step(1).default(28),
+  networkSubnetAttempts: z.number().step(1).default(16),
   dataStreams: z.union([z.const(''), z.const('sockets'), z.const('admin-only')]).default(''),
   socketRoot: z.string().default(''),
   relayCommand: z.array(z.string()).default(['node', '/opt/orsus/egress-relay.mjs']),
@@ -283,6 +302,9 @@ export const CONFIG_KEYS: readonly string[] = [
   'fallbackBridgeNetwork',
   'apiVersion',
   'namePrefix',
+  'networkSubnetRange',
+  'networkSubnetPrefix',
+  'networkSubnetAttempts',
   'dataStreams',
   'socketRoot',
   'relayCommand',
@@ -467,6 +489,20 @@ function resolveGpuCapabilities(value: readonly string[]): readonly string[] {
   return Object.freeze([...value])
 }
 
+function resolveSubnetRange(value: string): { readonly range: string; readonly prefix: number } {
+  const block = parseIpv4Block(value)
+  if (block === undefined || formatIpv4Block(block) !== value) {
+    fail('`networkSubnetRange` must be an IPv4 CIDR block starting at its own network address, such as 10.213.0.0/16')
+  }
+  const isPrivate = PRIVATE_RANGES.some((text) => {
+    const outer = parseIpv4Block(text)
+    return outer !== undefined && block.first >= outer.first && block.last <= outer.last
+  })
+  if (!isPrivate) fail(`\`networkSubnetRange\` must lie inside ${PRIVATE_RANGES.join(', ')}`)
+  if (block.prefix > MAX_SUBNET_PREFIX) fail(`\`networkSubnetRange\` must be /${MAX_SUBNET_PREFIX} or wider`)
+  return { range: value, prefix: block.prefix }
+}
+
 function resolveUser(value: string): string {
   if (!USER.test(value)) fail('`user` must be a numeric id or name with an optional `:group`')
   const first = value.split(':')[0]
@@ -508,6 +544,7 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   const customSockets = resolveCustomSockets(config.customSockets, probeOrder)
   const sizePresets = resolveSizePresets(config.sizePresets)
   const defaultSizePreset = resolveDefaultSizePreset(config.defaultSizePreset)
+  const subnetRange = resolveSubnetRange(config.networkSubnetRange)
   return {
     socketPath: resolvedSocket.socketPath,
     socketPathSource: resolvedSocket.source,
@@ -519,6 +556,9 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     fallbackBridgeNetwork: config.fallbackBridgeNetwork,
     apiVersion: config.apiVersion,
     namePrefix: config.namePrefix,
+    networkSubnetRange: subnetRange.range,
+    networkSubnetPrefix: integer('networkSubnetPrefix', config.networkSubnetPrefix, subnetRange.prefix, MAX_SUBNET_PREFIX),
+    networkSubnetAttempts: integer('networkSubnetAttempts', config.networkSubnetAttempts, 1, 1000),
     dataStreams,
     socketRoot,
     socketRootIsDefault: config.socketRoot === '',

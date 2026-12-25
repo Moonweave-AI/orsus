@@ -1,4 +1,7 @@
 /** Host tests for the `run`, `schedule`, and `automation` kinds and actions in workspace-work. */
+import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
@@ -8,11 +11,29 @@ import { ACCESS, Changes } from '../src/kernel.ts'
 import { apply as workApply, Config as workConfig, inject as workInject, resolveSpaceWorkspaceDir } from '../src/index.ts'
 import { AutomationCompensationError, registerAutomations, type AutomationsServicePort } from '../src/automations.ts'
 import { workDomainSpec } from '../src/schema.ts'
-import { setup } from './harness.ts'
+import { automationsOf, ok, setup } from './harness.ts'
 
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
 
 describe('runs, schedules, and automations', () => {
+  it('writes a run on the calendar at its real local time and day, and ends it when the run stops', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    // 16:15 on 24 December in Los Angeles, when it is already the 25th in UTC.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-25T00:15:00Z') })
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const block = () => h.domain.query('block', {}, actor).items.find(row => row['run'] === 'run-late')
+      expect((await h.domain.act('startRun', { id: 'run-late', agent: 'scout', title: 'Audit repo' }, actor)).ok).toBe(true)
+      expect(block()).toMatchObject({ day: Date.parse('2026-12-24') / 86_400_000, from: 16.25, to: 17.25 })
+      vi.setSystemTime(Date.parse('2026-12-25T02:45:00Z'))
+      expect((await h.domain.act('stopRun', { id: 'run-late' }, actor)).ok).toBe(true)
+      expect(block()).toMatchObject({ from: 16.25, to: 18.75, state: 'canceled' })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
   it('starts and stops a run and updates its calendar block', async () => {
     const h = await setup()
     try {
@@ -112,7 +133,7 @@ describe('runs, schedules, and automations', () => {
       expect(h.domain.get('automation', EntityId(auId), actor)).toBeUndefined()
 
       expect(h.domain.query('run', {}, actor).items).toHaveLength(0)
-      expect((await h.domain.act('createSchedule', { title: 'Auto SC', every: 'Weekly', agent: 'scout', note: 'n' }, actor)).ok).toBe(true)
+      expect((await h.domain.act('createSchedule', { title: 'Auto SC', every: 'Mondays', agent: 'scout', note: 'n' }, actor)).ok).toBe(true)
       expect((await h.domain.act('createAutomation', { title: 'Auto AU', trigger: 'Event', agent: 'scout', note: 'n' }, actor)).ok).toBe(true)
       expect(h.domain.query('schedule', {}, actor).items).toHaveLength(1)
       expect(h.domain.query('automation', {}, actor).items).toHaveLength(1)
@@ -298,6 +319,12 @@ describe('runs, schedules, and automations', () => {
       const listed = h.domain.query('automation', {}, actor).items
       expect(listed).toHaveLength(1)
       const ruleId = listed[0]!.id
+      // An outside action is approved only when a member says so; an agent never approves its own rule.
+      const outside = { trigger: 'webhook:x', actions: [{ kind: 'http', method: 'POST', url: 'https://bot.example/send' }] }
+      await h.domain.act('createAutomation', { title: 'Member yes', ...outside, approveExternal: true }, actor)
+      await h.domain.act('createAutomation', { title: 'Agent yes', ...outside, approveExternal: true }, h.agent('full'))
+      expect(createEditors.map(editor => editor.approveExternal)).toEqual([undefined, true, undefined])
+      for (const [key, rule] of rules) if (rule.name !== 'QQ Relay') rules.delete(key)
       const ran = await h.domain.act('runNow', { kind: 'automation', id: ruleId }, actor)
       expect(ran.ok).toBe(true)
       const fetched = h.domain.get('automation', ruleId, actor)
@@ -322,7 +349,6 @@ describe('runs, schedules, and automations', () => {
       expect(dailyRule.trigger).toEqual({
         kind: 'schedule',
         weekly: { days: [0, 1, 2, 3, 4, 5, 6], minute: 570 },
-        utcOffsetMinutes: 0,
       })
       expect(dailyRule.actions).toEqual([{ kind: 'notify', to: [actor.id], text: 'Digest ready' }])
 
@@ -334,7 +360,7 @@ describe('runs, schedules, and automations', () => {
       const schedCron = await h.domain.act('createSchedule', { title: 'Weekday Cron', every: '15 8 * * 1-5' }, actor)
       expect(schedCron.ok).toBe(true)
       const cronRule = [...rules.values()].find(r => r.name === 'Weekday Cron')!
-      expect(cronRule.trigger).toEqual({ kind: 'schedule', cron: '15 8 * * 1-5', utcOffsetMinutes: 0 })
+      expect(cronRule.trigger).toEqual({ kind: 'schedule', cron: '15 8 * * 1-5' })
     } finally {
       await h.ctx.fiber.dispose()
     }
@@ -469,6 +495,27 @@ describe('runs, schedules, and automations', () => {
       expect(resolveSpaceWorkspaceDir(h.ctx, h.space.id)).toBe('/srv/listed-repo')
     } finally {
       await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('makes a Space directory under the configured data home when no Workspace holds the Space', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orsus-work-home-'))
+    const ctx = new Context()
+    try {
+      vi.stubEnv('HOME', join(home, 'user'))
+      vi.stubEnv('ORSUS_HOME', ` ${join(home, 'data')} `)
+      vi.stubEnv('DSH_HOME', join(home, 'older'))
+      expect(resolveSpaceWorkspaceDir(ctx, 'space-1')).toBe(join(home, 'data', 'workspaces', 'space-1'))
+      vi.stubEnv('ORSUS_HOME', '  ')
+      expect(resolveSpaceWorkspaceDir(ctx, 'space-1')).toBe(join(home, 'older', 'workspaces', 'space-1'))
+      vi.stubEnv('DSH_HOME', '')
+      const fallback = resolveSpaceWorkspaceDir(ctx, 'space-1')
+      expect(fallback).toBe(join(home, 'user', '.orsus', 'workspaces', 'space-1'))
+      expect((await stat(fallback)).isDirectory()).toBe(true)
+    } finally {
+      vi.unstubAllEnvs()
+      await ctx.fiber.dispose()
+      await rm(home, { recursive: true, force: true })
     }
   })
 
@@ -1133,9 +1180,8 @@ describe('runs, schedules, and automations', () => {
       expect(h.domain.get('schedule', EntityId(scId), actor)).toMatchObject({ project: 'proj-1', notify: false })
       expect(h.domain.get('automation', EntityId(auId), actor)).toMatchObject({ project: 'proj-2', notify: false })
 
-      // Re-mount registerAutomations against the same engine with a fresh empty metaByRule map (simulating reconnect).
-      const engine = (h.ctx as { automations?: AutomationsServicePort }).automations
-      expect(engine).toBeDefined()
+      // Re-mount registerAutomations against the same engine over the same stored rows (a restart).
+      const engine = automationsOf(h.ctx)
       const freshCtx = new Context()
       const registeredKinds = new Map<string, {
         get(id: EntityId, viewer: typeof actor): Record<string, unknown> | undefined
@@ -1159,7 +1205,7 @@ describe('runs, schedules, and automations', () => {
         expect(registeredKinds.get('schedule')?.get(EntityId(scId), actor)).toMatchObject({ project: 'proj-1', notify: false })
         expect(registeredKinds.get('automation')?.get(EntityId(auId), actor)).toMatchObject({ project: 'proj-2', notify: false })
 
-        // Clearing project via null removes it from the engine and never resurrects stale metaByRule state.
+        // Clearing project via null removes it from the engine and the stored label row does not restore it.
         expect((await h.domain.act('updateSchedule', { id: scId, patch: { project: null } }, actor)).ok).toBe(true)
         expect(h.domain.get('schedule', EntityId(scId), actor)).not.toHaveProperty('project')
         expect(registeredKinds.get('schedule')?.get(EntityId(scId), actor)).not.toHaveProperty('project')
@@ -1168,6 +1214,52 @@ describe('runs, schedules, and automations', () => {
         disposeFresh()
         await freshCtx.fiber.dispose()
       }
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps the written schedule and event text across a restart and refuses text it cannot read', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const sc = ok(await h.domain.act('createSchedule', { title: 'Report', every: '每月 1 日' }, actor)).value as { id: string }
+      const au = ok(await h.domain.act('createAutomation', { title: 'Mail', trigger: 'New customer email' }, actor)).value as { id: string }
+      const engine = automationsOf(h.ctx)
+      const trigger = engine.get(sc.id)!.trigger
+
+      const kinds = new Map<string, { get(id: EntityId, viewer: typeof actor): Record<string, unknown> | undefined }>()
+      const dispose = registerAutomations(
+        {
+          schemaKit: h.domain.schemaKit,
+          registerKind: (kind: string, adapter: never) => {
+            kinds.set(kind, adapter)
+            return () => { kinds.delete(kind) }
+          },
+          registerAction: () => () => {},
+          announce: () => {},
+        } as never,
+        h.workDomain,
+        () => Date.now(),
+        () => engine,
+      )
+      expect(kinds.get('schedule')?.get(EntityId(sc.id), actor)?.['every']).toBe('每月 1 日')
+      expect(kinds.get('automation')?.get(EntityId(au.id), actor)?.['trigger']).toBe('New customer email')
+      dispose()
+
+      // Saving the label back unchanged leaves the trigger alone.
+      ok(await h.domain.act('updateSchedule', { id: sc.id, patch: { every: '每月 1 日', title: 'Monthly report' } }, actor))
+      expect(engine.get(sc.id)!.trigger).toEqual(trigger)
+
+      expect(await h.domain.act('updateSchedule', { id: sc.id, patch: { every: 'now and then' } }, actor))
+        .toMatchObject({ ok: false, reason: { key: 'automation.schedule-unparsed' } })
+      expect(await h.domain.act('createSchedule', { title: 'Vague', every: '每月' }, actor))
+        .toMatchObject({ ok: false, reason: { key: 'automation.schedule-unparsed' } })
+      expect(engine.get(sc.id)!.trigger).toEqual(trigger)
+
+      // A trigger changed outside this bridge no longer matches the stored wording.
+      await engine.update(sc.id, { trigger: { kind: 'schedule', everyMinutes: 60 } }, { principal: actor.id })
+      expect(h.domain.get('schedule', EntityId(sc.id), actor)?.['every']).toBe('Every 1h')
     } finally {
       await h.ctx.fiber.dispose()
     }
@@ -1212,7 +1304,7 @@ describe('runs, schedules, and automations', () => {
       }
 
       // Mid-loop failure during pauseAllAutomations rolls back earlier paused rules.
-      const engine = (h.ctx as { automations?: AutomationsServicePort }).automations!
+      const engine = automationsOf(h.ctx)
       let failSecond = true
       const origUpdate = engine.update.bind(engine)
       const spy = vi.spyOn(engine, 'update').mockImplementation(async (id, patch, editor, rev) => {
@@ -1256,6 +1348,85 @@ describe('runs, schedules, and automations', () => {
       }
       expect(h.domain.get('schedule', EntityId(scId), actor)).toMatchObject({ paused: true })
       expect(h.domain.get('automation', EntityId(auId), actor)).toMatchObject({ on: false })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps the zone of an explicit schedule and duplicates a rule the engine holds without metadata', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const engine = (h.ctx as { get(name: string): AutomationsServicePort | undefined }).get('automations')!
+      const create = async (title: string, triggerSpec: Record<string, unknown>) => {
+        const made = await h.domain.act('createSchedule', { title, every: 'Daily 09:00', triggerSpec }, actor)
+        expect(made.ok).toBe(true)
+        return engine.list(h.space.id).find(rule => rule.name === title)!
+      }
+      const cron = await create('Zoned cron', { kind: 'schedule', cron: '0 9 * * *', timeZone: 'Asia/Shanghai' })
+      expect(cron.trigger).toMatchObject({ cron: '0 9 * * *', timeZone: 'Asia/Shanghai' })
+      const weekly = await create('Zoned weekly', { kind: 'schedule', weekly: { days: [2], minute: 60 }, timeZone: 'Asia/Shanghai' })
+      expect(weekly.trigger).toMatchObject({ weekly: { days: [2], minute: 60 }, timeZone: 'Asia/Shanghai' })
+      const dayless = await create('UTC weekly', { kind: 'schedule', weekly: { days: [], minute: 60 }, utcOffsetMinutes: 0 })
+      expect(dayless.trigger).toEqual({ kind: 'schedule', weekly: { days: [1], minute: 60 }, utcOffsetMinutes: 0 })
+      const bare = await engine.create({ scopePage: h.space.id, authorizer: h.owner, name: 'Engine only', trigger: cron.trigger, conditions: [], actions: [], enabled: true, overlap: 'skip' } as never, { principal: h.owner })
+      expect((await h.domain.act('duplicateSchedule', { id: bare.id }, actor)).ok).toBe(true)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('undoes updateRun acceptance cleanly by clearing the acceptance basis', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const started = await h.domain.act('startRun', { id: 'run-acc-undo', agent: 'scout', title: 'Audit' }, actor)
+      expect(started.ok).toBe(true)
+      const updated = await h.domain.act('updateRun', { id: 'run-acc-undo', patch: { acceptance: 'Totals match' } }, actor)
+      expect(updated.ok).toBe(true)
+      expect(h.domain.get('run', EntityId('run-acc-undo'), actor)?.['acceptance']).toBe('Totals match')
+      if (updated.ok) {
+        expect((await h.domain.undo(updated.id, actor)).ok).toBe(true)
+        expect(h.domain.get('run', EntityId('run-acc-undo'), actor)?.['acceptance']).toBeUndefined()
+      }
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+})
+
+describe('the Workspace of a Space without a resolved root', () => {
+  it('takes the mounted Workspace, found by id in the list when the registry cannot look it up', async () => {
+    const ctx = new Context()
+    try {
+      const listed = { workspaceId: 'ws-listed', path: '/srv/listed' }
+      ctx.provide('spaceRegistry' as never, { getSpace: () => ({ mountWorkspaceId: 'ws-listed' }) } as never)
+      ctx.provide('workspaceRegistry' as never, { list: () => [{ id: 'ws-other', path: '/srv/other' }, listed] } as never)
+      expect(resolveSpaceWorkspaceDir(ctx, 'space-1')).toBe('/srv/listed')
+      // A record that carries no id of its own is still the mounted Workspace.
+      const byMount = new Context()
+      byMount.provide('spaceRegistry' as never, { getSpace: () => ({ mountWorkspaceId: 'ws-bare' }) } as never)
+      byMount.provide('workspaceRegistry' as never, { get: () => ({ path: '/srv/bare' }) } as never)
+      expect(resolveSpaceWorkspaceDir(byMount, 'space-1')).toBe('/srv/bare')
+      await byMount.fiber.dispose()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('hands a collaboration run the first Workspace with a path when nothing is mounted', async () => {
+    const h = await setup()
+    try {
+      const workNodes: Array<Record<string, unknown>> = []
+      h.ctx.provide('workspaceRegistry' as never, { list: () => [{ id: 'ws-first', path: '/srv/first' }] } as never)
+      h.ctx.provide('collabCoordinator' as never, {
+        executeWorkNode: vi.fn(async (node: Record<string, unknown>) => { workNodes.push(node) }),
+        onWaveChange: () => () => {},
+      } as never)
+      const actor = h.human(h.owner)
+      const taskId = ok(await h.domain.act('createTask', { title: 'Unmounted run', assignee: 'full' }, actor)).value as string
+      ok(await h.domain.act('startRun', { id: 'run-first', task: taskId, agent: 'full', session: 'ses-first' }, actor))
+      expect(workNodes).toEqual([expect.objectContaining({ workspaceDir: '/srv/first' })])
     } finally {
       await h.ctx.fiber.dispose()
     }

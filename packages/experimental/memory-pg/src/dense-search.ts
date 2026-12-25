@@ -2,6 +2,7 @@
 
 import type { PoolClient } from 'pg'
 import { EmbeddingSpaceError, ValidationError } from './errors.ts'
+import { formatPgVectorLiteral } from './hashing.ts'
 import type { EmbeddingStorageType, PgDenseSearchConfig } from './types.ts'
 
 const MAX_VECTOR_DIMENSIONS = 16_000
@@ -84,6 +85,27 @@ export function inferDenseStorageType(dimensions: number): EmbeddingStorageType 
   if (dimensions === 1024) return 'vector_1024'
   if (dimensions === 2048) return 'halfvec_2048'
   return 'vector_generic'
+}
+
+/**
+ * Format a vector for the column that matches its embedding space's codec.
+ * @param client - Tenant-bound PostgreSQL client.
+ * @param tenantId - Authenticated tenant.
+ * @param spaceId - Embedding space identifier.
+ * @param vector - Vector to store.
+ * @returns The vector literal, and that literal in exactly one of the three physical columns with null in the others.
+ */
+export async function resolveDenseVectorColumns(
+  client: PoolClient, tenantId: string, spaceId: string, vector: readonly number[],
+): Promise<{ readonly lit: string; readonly v1024: string | null; readonly hv2048: string | null; readonly vRaw: string | null }> {
+  const lit = formatPgVectorLiteral(vector)
+  const codec = await resolveDenseSearchSpace(client, tenantId, spaceId, vector.length) ?? inferDenseStorageType(vector.length)
+  return {
+    lit,
+    v1024: codec === 'vector_1024' ? lit : null,
+    hv2048: codec === 'halfvec_2048' ? lit : null,
+    vRaw: codec === 'vector_generic' ? lit : null,
+  }
 }
 
 /**

@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
-import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { ResidentId, type PrincipalId } from '@moonweaveai/orsus-experimental-resident/types'
 import { allowanceMatcherSchema } from './allowance-schema.ts'
 import type { AllowanceMatcher } from './allowance-types.ts'
 import { allowanceToolMatches, matcherCovers } from './allowances.ts'
@@ -39,6 +39,8 @@ export interface WorkAllowanceRecord {
   readonly pattern?: string | undefined
   /** Argument matcher restricting which invocations are covered. */
   readonly matcher: AllowanceMatcher
+  /** Person who granted it; absent when none was known, and on records stored without one. */
+  readonly grantedBy?: PrincipalId | undefined
   /** Epoch milliseconds when granted. */
   readonly createdAt: number
 }
@@ -67,6 +69,7 @@ const workAllowanceRecordSchema: z.ZodType<WorkAllowanceRecord> = z.object({
   toolName: z.string().min(1),
   pattern: z.string().min(1).optional(),
   matcher: allowanceMatcherSchema,
+  grantedBy: z.string().min(1).optional(),
   createdAt: z.number().int().nonnegative(),
 })
 
@@ -199,6 +202,20 @@ export class WorkAllowanceStore {
     private readonly now: () => number,
   ) {}
 
+  private newRecord(input: Omit<WorkAllowanceRecord, 'id' | 'createdAt'>): WorkAllowanceRecord {
+    return {
+      id: randomUUID(),
+      scopeKey: input.scopeKey,
+      scope: input.scope,
+      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+      toolName: input.toolName,
+      ...(input.pattern === undefined ? {} : { pattern: input.pattern }),
+      matcher: input.matcher,
+      ...(input.grantedBy === undefined ? {} : { grantedBy: input.grantedBy }),
+      createdAt: this.now(),
+    }
+  }
+
   /**
    * Record an in-memory session-scoped allowance for one ordinary Work Session.
    * @param input - scope key, session id, tool name, optional pattern, and argument matcher.
@@ -210,17 +227,9 @@ export class WorkAllowanceStore {
     readonly toolName: string
     readonly pattern?: string | undefined
     readonly matcher: AllowanceMatcher
+    readonly grantedBy?: PrincipalId | undefined
   }): WorkAllowanceRecord {
-    const record: WorkAllowanceRecord = {
-      id: randomUUID(),
-      scopeKey: input.scopeKey,
-      scope: 'session',
-      sessionId: input.sessionId,
-      toolName: input.toolName,
-      ...(input.pattern === undefined ? {} : { pattern: input.pattern }),
-      matcher: input.matcher,
-      createdAt: this.now(),
-    }
+    const record = this.newRecord({ ...input, scope: 'session' })
     const list = this.sessionRecords.get(input.sessionId) ?? []
     list.push(record)
     this.sessionRecords.set(input.sessionId, list)
@@ -237,17 +246,10 @@ export class WorkAllowanceStore {
     readonly toolName: string
     readonly pattern?: string | undefined
     readonly matcher: AllowanceMatcher
+    readonly grantedBy?: PrincipalId | undefined
   }): Promise<WorkAllowanceRecord> {
     const run = this.chain.then(async () => {
-      const record: WorkAllowanceRecord = {
-        id: randomUUID(),
-        scopeKey: input.scopeKey,
-        scope: 'always',
-        toolName: input.toolName,
-        ...(input.pattern === undefined ? {} : { pattern: input.pattern }),
-        matcher: input.matcher,
-        createdAt: this.now(),
-      }
+      const record = this.newRecord({ ...input, scope: 'always' })
       if (!this.closed) {
         await this.domain.table('work_allowances').put(record.id, record)
       }

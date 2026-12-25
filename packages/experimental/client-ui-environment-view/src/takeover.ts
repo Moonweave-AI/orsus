@@ -132,7 +132,15 @@ interface ActiveTakeover {
  * @returns its id, surface, and start time.
  */
 export function takeoverView(record: TakeoverRecord): TakeoverView {
-  return { id: record.id, surface: record.surface, startedAt: record.startedAt }
+  return {
+    id: record.id, surface: record.surface, startedAt: record.startedAt,
+    ...(isPageSignIn(record) ? { signin: true as const } : {}),
+  }
+}
+
+/** A sign-in the person completes through the view, unlike a Desktop tab handoff that reparents the native tab. */
+function isPageSignIn(record: TakeoverRecord): boolean {
+  return record.reason === 'signin' && record.target !== 'tab'
 }
 
 /** The cancellation as an Error that keeps the abort reason as its cause. */
@@ -252,7 +260,9 @@ export class EnvironmentTakeover extends Service {
     if (entry === undefined) return null
     return {
       ...takeoverView(entry.record),
-      ...(entry.viewId === undefined && entry.record.reason !== 'signin' && !entry.revoked ? { claimable: true } : {}),
+      ...(entry.viewId === undefined && (entry.record.reason !== 'signin' || isPageSignIn(entry.record)) && !entry.revoked
+        ? { claimable: true }
+        : {}),
     }
   }
 
@@ -318,7 +328,7 @@ export class EnvironmentTakeover extends Service {
       : undefined
     const active = this.active.get(agent.id)
     if (active !== undefined && active.agent === agent && active.record.environmentId === environmentId
-      && active.record.reason !== 'signin' && active.record.tabId === options?.tabId
+      && (active.record.reason !== 'signin' || isPageSignIn(active.record)) && active.record.tabId === options?.tabId
       && active.record.surface === surface && !active.revoked && active.viewId === undefined && viewId !== undefined) {
       active.viewId = viewId
       if (active.ready) this.notifyInput(agent.id, 'environment/takeover-input-ready')

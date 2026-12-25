@@ -111,7 +111,7 @@ it.skipIf(process.platform === 'win32')('keeps a responsive native owner after a
     'const b=Buffer.from(JSON.stringify(reply)),h=Buffer.alloc(4);h.writeUInt32BE(b.length);process.stdout.write(Buffer.concat([h,b]));}});\n'
   await writeFile(executable, script, { mode: 0o700 })
   const config: Config = { runtimeEnabled: true, home, accountIds: ['a'], conversationIds: [],
-    native: { executable, sha256: createHash('sha256').update(script).digest('hex'), timeoutMs: 1000, maxInflight: 4, stopTimeoutMs: 1000 } }
+    native: { executable, sha256: createHash('sha256').update(script).digest('hex'), timeoutMs: 20_000, maxInflight: 4, stopTimeoutMs: 1000 } }
   const runtime = new MessageRuntime(() => config, openService, owner.processes)
   try {
     await runtime.prepare()

@@ -90,7 +90,7 @@ The page must supply the figures as props, because the database page passes none
 |---|---|
 | Rows | People and agents are separate lists, ordered by use (highest first), then name and id. Rows without a limit follow. A limit of zero with use above zero ranks first and counts as over; zero use against a zero limit counts as within. An agent's use is the higher of its budget and concurrency ratios. |
 | Meters | Each ratio is a `meter` with a name, a value text, and a visible percentage. The bar stops at 100% and the text keeps the real percentage. Over 100% adds the words "Over capacity" and an error-colored fill, so color is never the only signal. Against a zero limit the view shows the real figures and the words without a percentage. |
-| States | An unreadable configuration, loading, error, and empty lists each show text in the view. |
+| States | An unreadable configuration, loading, error, and a view with no figures each show an in-place view. An empty group beside a filled one shows one line. |
 | Layout | Rows are cards in a grid that wraps to one column at 390 px. There is no horizontal scroll. |
 
 ### Calendar view
@@ -114,7 +114,7 @@ The page must supply the data as props, because the database page passes none of
 | Today | The cell shows the word "Today" and `aria-current="date"`. |
 | Caps | At most 20,000 rows are processed; a notice reports the number dropped; rows without a valid date are counted as undated, not dropped. A day lists at most 100 items and a notice gives the total. Only the visible range is bucketed. |
 | Narrow containers | Below 520 px the grid is replaced by an agenda list of the days that have items, so a 390 px viewport needs no horizontal scroll. |
-| States | An unreadable configuration, missing date property, unknown zone, invalid week start, loading, error, and an empty calendar each show text in the view. |
+| States | An unreadable configuration, missing date property, unknown zone, invalid week start, error, and an empty agenda each show an in-place view; loading and an empty grid show text. |
 
 ### Activity view
 
@@ -159,7 +159,7 @@ The `form` renderer registers under the key `form` with the `space-form` diction
 
 ### Install notice
 
-A saved view routed to the slot whose kind has no registered renderer shows a notice in place of the view. The notice says that the view is unavailable and asks the user to install or enable a plugin that shows it from the Plugins page. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
+A saved view routed to the slot whose kind has no registered renderer shows a notice in place of the view. The notice says that the view is unavailable and asks the user to install or enable a plugin that shows it from the Plugins page, with a button that opens that page. The notice never edits the saved view, and the Space ledger refuses writes to a view whose kind has no registered validator.
 
 -----
 
@@ -246,7 +246,7 @@ None.
 - **Project-graph blockers** — the database page does not yet pass `blockedBy`, so a Gantt whose `config.dependencies` is `project-graph` draws bars and the today marker only: no dependency arrows, critical path, or dependency warnings until the host supplies `blockedBy`. A Gantt whose `config.dependencies` names a property reads blockers from stored cell text and draws bars, the today marker, arrows, the critical path, and dependency warnings.
 - **Reschedule writes** — the database page does not yet pass `onCell` to the Gantt either. Dragging a bar or pressing an arrow key calls optional `onCell`; without it the move shows the dependency warning or a read-only notice and does not change stored dates. Wiring `blockedBy` and `onCell` into the page is follow-up work outside this package.
 - **List data from the page** — the slot owner props carry no member list or cell-saving callback yet, so `members` and `onCell` are optional: until the database page supplies them, people cells show stored ids and status cells are read-only.
-- **Workload data from the page** — the slot owner props carry no hours, budget, or concurrency figures yet, so `people` and `agents` are optional props: until the database page supplies them, a workload view shows empty lists. `capacityHours` for a `property` source is read by the host, because the view config names no hours property.
+- **Workload data from the page** — the slot owner props carry no hours, budget, or concurrency figures yet, so `people` and `agents` are optional props: until the database page supplies them, a workload view shows only its empty notice. `capacityHours` for a `property` source is read by the host, because the view config names no hours property.
 - **Calendar data from the page** — the slot owner props carry no time zone or week start yet, so `timeZone` and `weekStart` are optional props: until the database page supplies them a calendar uses the viewer's browser zone, with weeks starting on Monday.
 - **Calendar range and drag** — the month or week choice is not saved to the view, and a row cannot be rescheduled from the calendar.
 - **Formulas** — a formula cell shows its stored expression, not its evaluated result.

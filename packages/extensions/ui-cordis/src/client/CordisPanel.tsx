@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import {
+import { Select, Button,
   IconCheckOutlineRegular, IconCloseOutlineRegular, IconCordisPluginOutlineRegular, IconPlayOutlineRegular,
   IconStopFillRegular, IconTrashOutlineRegular, StateDot, Tooltip, useDismissOnOutsidePointer,
   type StateDotState,
@@ -98,9 +98,9 @@ function RowAction({ label, children, ...props }: {
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <Tooltip label={label} side="bottom" delayMs={500}>
-      <button type="button" className={css.actionButton} aria-label={label} {...props}>
+      <Button variant="ghost" size="sm" className={css.actionButton} aria-label={label} {...props}>
         {children}
-      </button>
+      </Button>
     </Tooltip>
   )
 }
@@ -265,23 +265,22 @@ export function CordisPanel({
           </span>
         </div>
         {listed !== undefined && listed.packages.length > 1 && selectedPackageId !== undefined && (
-          <label className={css.versionPicker}>
+          <div className={css.versionPicker}>
             <span>{t('panel.version')}</span>
-            <select
+            <Select
+              ariaLabel={t('panel.version')}
+              placeholder={t('panel.version')}
               value={selectedPackageId}
               disabled={busy}
-              onChange={(event) => {
+              options={listed.packages.map(pkg => ({ id: pkg.packageId, label: `${pkg.name} · ${pkg.packageId}` }))}
+              onChange={(id) => {
                 setSelected(currentSelected => ({
                   ...currentSelected,
-                  [pluginId]: event.target.value as CordisDynamicPackageId,
+                  [pluginId]: id as CordisDynamicPackageId,
                 }))
               }}
-            >
-              {listed.packages.map(pkg => (
-                <option key={pkg.packageId} value={pkg.packageId}>{`${pkg.name} · ${pkg.packageId}`}</option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
         )}
         <div className={css.rowDetail}>
           <span className={css.rowPurpose}>{purpose}</span>
@@ -401,8 +400,9 @@ export function CordisPanel({
             <span>{currentPackageId === undefined ? '' : t('panel.current', { packageId: currentPackageId })}</span>
             <span>{t('panel.next', { packageId: nextPackageId })}</span>
             <div className={css.transitionActions}>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="xs"
                 disabled={busy}
                 onClick={() => { void runAction(pluginId, () => onRun({
                   agentId: listed.agentId,
@@ -411,10 +411,11 @@ export function CordisPanel({
                   mode: currentPackageId === undefined ? 'run' : 'update',
                   hasClientHalf: packageOf(listed, nextPackageId)?.hasClientHalf === true,
                 })) }}
-              >{t('action.retry')}</button>
+              >{t('action.retry')}</Button>
               {currentPackageId !== undefined && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="xs"
                   disabled={busy}
                   onClick={() => { void runAction(pluginId, () => onRun({
                     agentId: listed.agentId,
@@ -423,7 +424,7 @@ export function CordisPanel({
                     mode: 'run',
                     hasClientHalf: packageOf(listed, currentPackageId)?.hasClientHalf === true,
                   })) }}
-                >{t('action.rollback')}</button>
+                >{t('action.rollback')}</Button>
               )}
             </div>
           </div>

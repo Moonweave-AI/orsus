@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-01-parent-owned-subagent-catalog.md
 /agent-note-parent-owned-subagent-catalog-events:
-  en: 3fc04c5406fdcf8a
-  zh: a103082ae858dff3
+  en: c3e78a1521764d89
+  zh: 899cca229aac767a
 /agent-note-parent-owned-subagent-catalog-events/problem:
   en: 5a991fec31578cea
   zh: 13b75aa36eb22907
 /agent-note-parent-owned-subagent-catalog-events/decision:
-  en: 4319c502038ab34d
-  zh: b11825ff9d744822
+  en: 87c67ef76d43550f
+  zh: 0ae2bd181a07598b
 /agent-note-parent-owned-subagent-catalog-events/alternatives-considered:
   en: 7a3d4b9f69c243d8
   zh: 82b03d16ccc94dd2
 /agent-note-parent-owned-subagent-catalog-events/consequences:
-  en: 6ce20d3b92041805
-  zh: 53e35b50c5e8d62a
+  en: a1c37c462f846556
+  zh: 1ca56f1ec874ebb4

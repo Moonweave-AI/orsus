@@ -17,7 +17,7 @@ export const en = {
   translation: 'View translation', original: 'View original', retry: 'Retry', failed: 'Translation failed. Showing the original.',
   translating: 'Translating reasoning', invalidProvider: 'Choose a translation service.', invalidLanguage: 'Enter auto or a language code, such as zh, en, or ja.',
   overridden: 'Overridden', reset: 'Reset to default',
-  unavailable: 'Translation preferences are unavailable.', readOnly: 'This deployment stores settings read-only.',
+  unavailableTitle: 'These settings are not available', unavailable: 'Translation is not loaded, so it cannot be configured right now.', readOnly: 'This deployment stores settings read-only.',
   saveFailed: 'The deployment did not accept these values; they were left for you to correct.', save: 'Save', saving: 'Saving…',
   copy: 'Copy', copied: 'Copied', codeTitle: 'Code block', wrap: 'Wrap lines', unwrap: 'Unwrap lines', footnotes: 'Footnotes',
 }
@@ -38,7 +38,7 @@ export const zh: Record<CotTranslationKey, string> = {
   translation: '查看译文', original: '查看原文', retry: '重试', failed: '翻译暂不可用，已显示原文',
   translating: '正在翻译思考内容', invalidProvider: '请选择翻译服务', invalidLanguage: '请填写 auto 或语言代码，例如 zh、en、ja',
   overridden: '已覆盖', reset: '恢复默认',
-  unavailable: '翻译设置暂不可用', readOnly: '本部署的设置为只读',
+  unavailableTitle: '这些设置暂时不可用', unavailable: '翻译功能当前未加载，暂时无法配置。', readOnly: '本部署的设置为只读',
   saveFailed: '本部署没有接受这些值，已保留供你修改', save: '保存', saving: '保存中…',
   copy: '复制', copied: '已复制', codeTitle: '代码块', wrap: '自动换行', unwrap: '不换行', footnotes: '脚注',
 }
@@ -49,5 +49,5 @@ export const zh: Record<CotTranslationKey, string> = {
  * @returns localized form labels.
  */
 export function formLabels(t: (key: CotTranslationKey) => string): SettingsFormLabels {
-  return { unavailable: t('unavailable'), readOnly: t('readOnly'), saveFailed: t('saveFailed'), save: t('save'), saving: t('saving') }
+  return { unavailableTitle: t('unavailableTitle'), unavailable: t('unavailable'), readOnly: t('readOnly'), saveFailed: t('saveFailed'), save: t('save'), saving: t('saving') }
 }

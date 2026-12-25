@@ -80,9 +80,10 @@ it('revises a weighted task plan and retains its progress when the task reopens'
       })
     }
     const progress = (done: number, total: number): void => {
-      const bar = detail.getByRole('progressbar', { name: translate('plan.progress', { ratio: Math.round(done / total * 100) }) })
-      expect(bar).toHaveProperty('value', done)
-      expect(bar).toHaveProperty('max', total)
+      const ratio = Math.round((done / total) * 100)
+      const bar = detail.getByRole('progressbar', { name: translate('plan.progress', { ratio }) })
+      expect(bar.getAttribute('aria-valuenow')).toBe(String(ratio))
+      expect(bar.getAttribute('aria-valuetext')).toBe(translate('plan.count', { done, total }))
     }
 
     progress(2, 3)

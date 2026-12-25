@@ -532,7 +532,7 @@ export function TaskDetail({
       () => { setManual({ taskId: task.id, state: 'unconfirmed' }) })
   }
   const runControls = onRunNow === undefined ? null : <>
-    {task.status === 'inactive' ? null : <Button size="sm" variant="outline" disabled={status !== 'ready' || sessionLink !== 'available' || !authoritative
+    {task.status === 'inactive' ? null : <Button size="sm" variant="secondary" disabled={status !== 'ready' || sessionLink !== 'available' || !authoritative
       || manualState === 'pending' || runUnconfirmed} onClick={runNow}>{t('catalog.runNow')}</Button>}
     {runUnconfirmed ? <p role="alert">{t('catalog.runUnconfirmed')}</p> :
       manualState === 'delivered' ? <p role="status">{t('catalog.runDelivered')}</p> :
@@ -919,7 +919,7 @@ export function TaskDetail({
                 <p className={editorCss.value}>{t('editor.sendToSession')}</p>
               </ScheduleEditorSection>
               <ScheduleEditorSection number={4} title={t('editor.who')}>
-                <Button variant="outline" aria-label={linkedAction} disabled={sessionLink !== 'available'}
+                <Button variant="secondary" size="sm" aria-label={linkedAction} disabled={sessionLink !== 'available'}
                   onClick={() => { onOpenSession(task.sessionId) }}>{linkedSession.text}</Button>
                 <p>{t('editor.sessionHelp')}</p>
               </ScheduleEditorSection>
@@ -962,8 +962,8 @@ export function TaskDetail({
             onClick={() => { onConfirm(task.id) }}><IconTrashOutlineRegular /></Button>
         </Tooltip>}
         {dirty && <span className={css.saveNotice}>{t('rule.unsaved')}</span>}
-        <Button disabled={pending} onClick={onCancelEditor ?? cancelDraft}>{t('rule.cancel')}</Button>
-        {task.status === 'inactive' ? null : <Button variant="primary" disabled={pending || busy || !dirty} onClick={() => { void saveDraft() }}>
+        <Button size="sm" disabled={pending} onClick={onCancelEditor ?? cancelDraft}>{t('rule.cancel')}</Button>
+        {task.status === 'inactive' ? null : <Button variant="primary" size="sm" disabled={pending || busy || !dirty} onClick={() => { void saveDraft() }}>
           {t(pending ? 'rule.saving' : 'rule.save')}
         </Button>}
       </footer>}
@@ -977,8 +977,8 @@ export function TaskDetail({
       closeLabel={t('delete.close')}
       onClose={closeConfirmation}
       footer={confirming && <div ref={footerRef} className={css.confirmActions}>
-        <Button variant="outline" onClick={closeConfirmation}>{t('delete.cancel')}</Button>
-        <Button className={css.deleteButton} disabled={busy} onClick={confirmDelete}>
+        <Button onClick={closeConfirmation}>{t('delete.cancel')}</Button>
+        <Button variant="danger-solid" disabled={busy} onClick={confirmDelete}>
           {t('delete.confirm')}
         </Button>
       </div>}
@@ -1760,7 +1760,7 @@ function RuleCard({
                 disabled={disabled}
                 onClick={() => { stepInterval(1) }}
               >
-                <IconChevronUpOutlineRegular size={9} />
+                <IconChevronUpOutlineRegular size={12} />
               </button>
               <button
                 type="button"
@@ -1769,7 +1769,7 @@ function RuleCard({
                 disabled={disabled || (intervalValue !== undefined && intervalValue <= intervalMin)}
                 onClick={() => { stepInterval(-1) }}
               >
-                <IconChevronDownOutlineRegular size={9} />
+                <IconChevronDownOutlineRegular size={12} />
               </button>
             </span>
           </span>
@@ -2284,7 +2284,7 @@ function CronStepper({ id, min, max, value, disabled, increaseLabel, decreaseLab
         disabled={disabled || value >= max}
         onClick={() => { onChange(clamp(value + 1)) }}
       >
-        <IconChevronUpOutlineRegular size={9} />
+        <IconChevronUpOutlineRegular size={12} />
       </button>
       <button
         type="button"
@@ -2293,7 +2293,7 @@ function CronStepper({ id, min, max, value, disabled, increaseLabel, decreaseLab
         disabled={disabled || value <= min}
         onClick={() => { onChange(clamp(value - 1)) }}
       >
-        <IconChevronDownOutlineRegular size={9} />
+        <IconChevronDownOutlineRegular size={12} />
       </button>
     </span>
   </span>

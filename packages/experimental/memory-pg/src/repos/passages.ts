@@ -13,30 +13,20 @@ import {
   resolveDenseSearchPolicy,
   resolveDenseSearchSpace,
 } from '../dense-search.ts'
-import { AuthorizationError, ConflictError, DeletionEpochConflictError, EmbeddingSpaceError, ValidationError } from '../errors.ts'
+import { AuthorizationError, ConflictError, DeletionEpochConflictError, EmbeddingSpaceError } from '../errors.ts'
 import { computeVectorL2Norm, formatPgVectorLiteral, sha256Hex } from '../hashing.ts'
 import { indexTrajectoryPreconditions, trajectoryPrecondition, trajectoryPreconditionPostings } from '../trajectory-preconditions.ts'
 import type { PgDenseSearchConfig, RetentionStatus, TenantContext } from '../types.ts'
+import {
+  resolveBm25Search, resolveRetrievalTuning, toUtcTimeBounds,
+  type PgScopedSearchWindow, type ResolvedRetrievalTuningSpec, type RetrievalTuningConfig,
+} from './retrieval-tuning.ts'
 
 /** Validated configuration for {@link PassageAndTrajectoryRepository}. */
-export interface PassageRepositoryConfig {
-  /** Minimum accepted Euclidean L2 norm for passage vectors (default `1e-6`, Section 9.6.2). */
-  readonly minVectorL2Norm?: number
-  /** Over-fetch multiplier applied before post-BM25 temporal filtering (default `4`). */
-  readonly bm25OverfetchMultiplier?: number
-  /** Minimum raw BM25 candidate fetch size (default `64`). */
-  readonly bm25OverfetchFloor?: number
-  /** Default HNSW `ef_search` for pgvector passage dense queries (default `64`). */
-  readonly defaultHnswEfSearch?: number
-}
+export type PassageRepositoryConfig = RetrievalTuningConfig
 
 /** Resolved immutable specification for {@link PassageAndTrajectoryRepository}. */
-export interface ResolvedPassageRepositorySpec {
-  readonly minVectorL2Norm: number
-  readonly bm25OverfetchMultiplier: number
-  readonly bm25OverfetchFloor: number
-  readonly defaultHnswEfSearch: number
-}
+export type ResolvedPassageRepositorySpec = ResolvedRetrievalTuningSpec
 
 /**
  * Resolve and validate {@link PassageRepositoryConfig}.
@@ -46,23 +36,7 @@ export interface ResolvedPassageRepositorySpec {
 export function resolvePassageRepositoryConfig(
   config: PassageRepositoryConfig = {},
 ): ResolvedPassageRepositorySpec {
-  const minVectorL2Norm = config.minVectorL2Norm ?? 1e-6
-  if (!Number.isFinite(minVectorL2Norm) || minVectorL2Norm <= 0) {
-    throw new ValidationError('minVectorL2Norm must be finite and > 0', { minVectorL2Norm })
-  }
-  const bm25OverfetchMultiplier = config.bm25OverfetchMultiplier ?? 4
-  if (!Number.isSafeInteger(bm25OverfetchMultiplier) || bm25OverfetchMultiplier < 1) {
-    throw new ValidationError('bm25OverfetchMultiplier must be a positive integer')
-  }
-  const bm25OverfetchFloor = config.bm25OverfetchFloor ?? 64
-  if (!Number.isSafeInteger(bm25OverfetchFloor) || bm25OverfetchFloor < 1) {
-    throw new ValidationError('bm25OverfetchFloor must be a positive integer')
-  }
-  const defaultHnswEfSearch = config.defaultHnswEfSearch ?? 64
-  if (!Number.isSafeInteger(defaultHnswEfSearch) || defaultHnswEfSearch < 1 || defaultHnswEfSearch > 1_000) {
-    throw new ValidationError('defaultHnswEfSearch must be an integer from 1 to 1000')
-  }
-  return { minVectorL2Norm, bm25OverfetchMultiplier, bm25OverfetchFloor, defaultHnswEfSearch }
+  return resolveRetrievalTuning(config)
 }
 
 /** Persisted Layer 0 raw passage row in PostgreSQL. */
@@ -151,25 +125,7 @@ export interface PgTrajectoryRow {
 }
 
 /** Input for saving a structured trajectory idempotently by `contentHash`. */
-export interface PgSaveTrajectoryInput {
-  readonly trajectoryId: string
-  readonly namespace: string
-  readonly observationId: string
-  readonly episodeId: string | null
-  readonly sessionId: string
-  readonly sequence: number
-  readonly environmentId: string
-  readonly domain: string
-  readonly goal: string
-  readonly stateBefore: string
-  readonly actionTaken: string
-  readonly stateAfter: string
-  readonly outcome: 'succeeded' | 'failed' | 'partial' | 'unknown'
-  readonly pitfallOrConstraint: string | null
-  readonly preconditions: readonly string[]
-  readonly sourceRefs: readonly unknown[]
-  readonly contentHash: string
-  readonly retentionStatus: RetentionStatus
+export interface PgSaveTrajectoryInput extends Omit<PgTrajectoryRow, 'tenantId' | 'eventTime' | 'recordedAt'> {
   readonly eventTime: Date | string | null
   readonly recordedAt: Date | string
 }
@@ -675,24 +631,14 @@ export class PassageAndTrajectoryRepository {
    */
   async searchPassagesBm25(
     ctx: TenantContext,
-    input: {
+    input: PgScopedSearchWindow & {
       readonly query: string
-      readonly scopeIds: readonly string[]
-      readonly sessionId?: string
-      readonly recordedAt?: Date | string
-      readonly earliestEventAt?: Date | string | undefined
-      readonly latestEventAt?: Date | string | undefined
-      readonly topK: number
       readonly sourceAtomsOnly?: true | undefined
     },
   ): Promise<readonly { readonly passage: PgRawPassageRow; readonly score: number; readonly rank: number }[]> {
-    if (input.scopeIds.length === 0 || input.topK <= 0) return []
-    const textQuery = input.query.trim()
-    const codeQuery = extractCodeTokens(textQuery)
-    if (textQuery.length === 0 && codeQuery.length === 0) return []
-    const recordedAt = input.recordedAt === undefined ? null : toUtcDate(input.recordedAt, 'recordedAt')
-    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
-    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
+    const search = resolveBm25Search(input, extractCodeTokens)
+    if (search === null) return []
+    const { textQuery, codeQuery, recordedAt, earliest, latest } = search
 
     const searchFunction = input.sourceAtomsOnly === true ? 'search_source_passages_bm25' : 'search_passages_bm25'
     return this.#conn.withTenantTransaction(ctx, async (client) => {
@@ -723,15 +669,9 @@ export class PassageAndTrajectoryRepository {
    */
   async searchPassagesDense(
     ctx: TenantContext,
-    input: {
+    input: PgScopedSearchWindow & {
       readonly embeddingSpaceId: string
       readonly queryVector: readonly number[]
-      readonly scopeIds: readonly string[]
-      readonly sessionId?: string
-      readonly recordedAt?: Date | string
-      readonly earliestEventAt?: Date | string | undefined
-      readonly latestEventAt?: Date | string | undefined
-      readonly topK: number
       readonly sourceAtomsOnly?: true | undefined
       readonly sourceModelFingerprint?: string | undefined
     },
@@ -753,9 +693,7 @@ export class PassageAndTrajectoryRepository {
         l2Norm: norm,
       })
     }
-    const recordedAt = input.recordedAt === undefined ? null : toUtcDate(input.recordedAt, 'recordedAt')
-    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
-    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
+    const { recordedAt, earliest, latest } = toUtcTimeBounds(input)
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const dimensions = input.queryVector.length

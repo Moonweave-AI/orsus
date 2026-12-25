@@ -19,14 +19,14 @@
   max-width: min(440px, calc(100vw - 24px));
   padding: 16px;
   border: 0;
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-specific-menu, var(--dsw-bg-elevated));
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-elevated);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  --dsw-elevation-stroke-color: var(--dsw-border-subtle);
   box-shadow: var(--dsw-elevation-prominent);
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
   cursor: default;
 }
 
@@ -37,14 +37,14 @@
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 8px;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   font-weight: 500;
 }
 
 /* Rule under each section heading, above its rows. */
 .titleRule {
   margin-bottom: 10px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .titleValue {
@@ -70,7 +70,7 @@
   grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
   gap: 6px 16px;
   margin: 0;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .details dt,
@@ -80,7 +80,7 @@
 }
 
 .details dd {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -90,6 +90,6 @@
 }
 
 .reasoning {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   white-space: nowrap;
 }

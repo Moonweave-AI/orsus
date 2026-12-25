@@ -58,7 +58,7 @@ describe('Engine API requests', () => {
   })
 
   it('names the failure class without the socket path when the socket is unreachable', async () => {
-    const lost = new EngineClient({ socketPath: '/tmp/dsh-docker-missing/engine.sock', apiVersion: '1.41', requestTimeoutMs: 1000 })
+    const lost = new EngineClient({ socketPath: '/tmp/orsus-docker-missing/engine.sock', apiVersion: '1.41', requestTimeoutMs: 1000 })
     const error = await failure(lost.version())
     expect(error.kind).toBe('unreachable')
     expect(error.message).not.toContain('/tmp')
@@ -133,12 +133,20 @@ describe('images, networks, and volumes', () => {
   })
 
   it('creates an internal bridge network without egress and removes it idempotently', async () => {
-    await client.createInternalNetwork('net-a', { 'orsus.prefix': 'p' })
-    expect(engine.networks.get('net-a')?.body).toMatchObject({ Driver: 'bridge', Internal: true, Attachable: false, EnableIPv6: false })
+    await client.createInternalNetwork('net-a', { 'orsus.prefix': 'p' }, '10.213.0.0/28')
+    expect(engine.networks.get('net-a')?.body).toMatchObject({ Driver: 'bridge', Internal: true, Attachable: false, EnableIPv6: false, IPAM: { Config: [{ Subnet: '10.213.0.0/28' }] } })
     await client.removeNetwork('net-a')
     await expect(client.removeNetwork('net-a')).resolves.toBeUndefined()
-    await client.createInternalNetwork('net-a', {})
-    expect((await failure(client.createInternalNetwork('net-a', {}))).status).toBe(409)
+    await client.createInternalNetwork('net-a', {}, '10.213.0.0/28')
+    expect((await failure(client.createInternalNetwork('net-a', {}, '10.213.0.16/28'))).status).toBe(409)
+  })
+
+  it('lists the subnets of every network, skipping networks without address settings', async () => {
+    await client.createInternalNetwork('net-a', { 'orsus.prefix': 'p' }, '10.213.0.0/28')
+    engine.networks.set('host', { labels: {}, body: {} })
+    engine.networks.set('none', { labels: {}, body: { IPAM: { Config: null } } })
+    engine.networks.set('dual', { labels: {}, body: { IPAM: { Config: [{ Subnet: 'fd00::/64' }, {}] } } })
+    await expect(client.listNetworkSubnets()).resolves.toEqual(['10.213.0.0/28', 'fd00::/64'])
   })
 
   it('creates, lists by label, and removes volumes', async () => {
@@ -206,7 +214,7 @@ describe('containers', () => {
     await client.createContainer('b', { Labels: { 'orsus.prefix': 'p' } }, '')
     await client.createContainer('a', { Labels: { 'orsus.prefix': 'p' } }, '')
     await client.createContainer('z', { Labels: { 'orsus.prefix': 'other' } }, '')
-    await client.createInternalNetwork('net', { 'orsus.prefix': 'p' })
+    await client.createInternalNetwork('net', { 'orsus.prefix': 'p' }, '10.213.0.0/28')
     await client.createVolume('vol', { 'orsus.prefix': 'p' })
     expect(await client.listOwned('p')).toEqual({ containers: ['a', 'b'], networks: ['net'], volumes: ['vol'] })
     expect(await client.listOwned('none')).toEqual({ containers: [], networks: [], volumes: [] })

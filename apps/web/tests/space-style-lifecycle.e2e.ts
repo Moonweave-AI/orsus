@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type {} from '@moonweaveai/orsus-api-space-controller'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
-import { REPO_ROOT, newEnglishPage, saveFailureShot, connectFreshWorkspace } from './support.ts'
+import { REPO_ROOT, newEnglishPage, saveFailureShot, connectFreshWorkspace, openSettings } from './support.ts'
 
 it('renders lazy diagrams after moving a page without removing workspace styles', async () => {
   const scaffold = await launchWebScaffold({})
@@ -25,6 +25,7 @@ it('renders lazy diagrams after moving a page without removing workspace styles'
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
     const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' })
+    await page.locator('[data-sidebar-sections]').getByText('Pages', { exact: true }).click()
     await sidebar.getByRole('button', { name: 'Lazy diagram document', exact: true }).click()
     const styles = page.locator('style[data-plugin="@moonweaveai/orsus-client-ui-space"]')
     const initialStyles = await styles.count()
@@ -40,10 +41,12 @@ it('renders lazy diagrams after moving a page without removing workspace styles'
     if (current === undefined) throw new Error('The diagram document is missing')
     await spaceController.updatePage({ pageId: diagram.id, actorId: 'owner', expectedHeadId: current.headRevisionId,
       parentId: parent.id, beforePageId: null })
-    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-    await page.getByRole('heading', { name: 'Projects & tasks', exact: true }).waitFor()
+    await openSettings(page, 'en')
+    const settings = page.getByRole('region', { name: 'Settings', exact: true })
+    await settings.waitFor()
     expect(await styles.count()).toBe(initialStyles)
-    await sidebar.getByRole('button', { name: 'Diagram destination', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'detached' })
     await sidebar.getByRole('button', { name: 'Lazy diagram document', exact: true }).click()
     await diagrams.first().scrollIntoViewIfNeeded()
     await expect.poll(() => diagrams.first().locator('svg').count()).toBeGreaterThan(0)

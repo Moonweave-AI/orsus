@@ -207,6 +207,15 @@ export class ScreenGlobalShortcuts {
     this.unregisterToggle()
   }
 
+  /**
+   * Release the toggle shortcut until the next {@link configure}; the system gives the keys back to other apps.
+   * @returns status without a registration or a conflict.
+   */
+  disable(): ScreenShortcutRegistrationStatus {
+    this.unregisterToggle()
+    return this.publishStatus({ accelerator: this.configuredAccelerator, registered: false, conflict: false })
+  }
+
   private unregisterToggle(): void {
     const previous = this.registeredToggleAccelerator
     this.registeredToggleAccelerator = undefined

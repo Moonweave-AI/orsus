@@ -137,3 +137,26 @@ it('ignores a confirmed deletion after the delete command was withdrawn', async 
   await click(within(screen.getByRole('dialog')).getByRole('button', { name: en['space.deleteView'] }))
   expect(onDeleteView).not.toHaveBeenCalled()
 })
+
+it('says that a search or filter hides every record and shows all records again', async () => {
+  const { onView } = mount({}, [{ id: 'v', databasePageId: 'db', name: 'Main', kind: 'list',
+    filterPropertyId: 'prop', filterEquals: 'nothing', sortPropertyId: null, groupPropertyId: null }])
+  expect(screen.getByRole('heading', { name: en['db.noMatch'] })).toBeTruthy()
+  expect(screen.queryByText(en['db.empty'])).toBeNull()
+  await click(screen.getByRole('button', { name: en['db.showAll'] }))
+  expect(onView).toHaveBeenCalledWith(expect.objectContaining({ filterEquals: null }))
+  cleanup()
+
+  const table = mount()
+  fireEvent.change(screen.getByRole('textbox', { name: en['db.search'] }), { target: { value: 'nowhere' } })
+  expect(screen.getByRole('heading', { name: en['db.noMatch'] })).toBeTruthy()
+  await click(screen.getByRole('button', { name: en['db.showAll'] }))
+  expect(screen.getByDisplayValue('Alpha')).toBeTruthy()
+  expect(table.onView).not.toHaveBeenCalled()
+})
+
+it('shows one empty view on a dashboard without records', () => {
+  mount({ pages: [] }, [{ id: 'v', databasePageId: 'db', name: 'Main', kind: 'dashboard',
+    filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null }])
+  expect(screen.getAllByRole('heading', { name: en['db.empty'] })).toHaveLength(1)
+})

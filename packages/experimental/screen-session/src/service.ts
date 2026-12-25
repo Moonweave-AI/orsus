@@ -55,6 +55,7 @@ import {
   type ScreenPreferenceUpdateResult,
   type ScreenPreferencesClearResult,
   type ScreenSessionActor,
+  type ScreenSessionChoices,
   type ScreenSessionHandle,
   type ScreenSessionRequest,
   type ScreenSessionService,
@@ -268,6 +269,14 @@ function abortErrorFromSignal(signal: AbortSignal): Error {
   return new Error(typeof signal.reason === 'string' ? signal.reason : 'The screen session wait was aborted.')
 }
 
+function hintFieldsOf(entry: ActiveScreenSession) {
+  return {
+    stopHint: entry.stopHintExpiresAt !== undefined,
+    ...(entry.stopHintExpiresAt === undefined ? {} : { stopHintExpiresAt: entry.stopHintExpiresAt }),
+    ...(entry.teachMarksExpiresAt === undefined ? {} : { teachMarksExpiresAt: entry.teachMarksExpiresAt }),
+  }
+}
+
 /**
  * Default `ctx.screenSession` implementation backed by `ctx.sessions`, an injectable {@link Clock},
  * registered {@link ScreenDisplayProvider} instances, and optional `ctx.memoryEngine`.
@@ -281,6 +290,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
   private readonly preferenceReads = new Map<ResidentId, Promise<RecalledScreenPreferences>>()
   private preferenceRevision = 0
   private syncingOverlayMarks = false
+  private choices: ScreenSessionChoices
   private disposed = false
 
   /**
@@ -303,6 +313,28 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       },
     )
     this.preferencesStore = new ScreenPreferencesStore(ctx, config, clock)
+    this.choices = { enabled: true, speed: config.defaultSpeed }
+  }
+
+  async configure(choices: Partial<ScreenSessionChoices>): Promise<void> {
+    this.assertOpen()
+    this.choices = {
+      enabled: choices.enabled ?? this.choices.enabled,
+      speed: choices.speed ?? this.choices.speed,
+    }
+    if (this.choices.enabled) return
+    await Promise.all([...this.entries.keys()].map(id => this.stop(id, { kind: 'human', id: 'settings' }, {
+      kind: 'external', detail: 'Full-screen computer use was switched off in Settings.',
+    })))
+  }
+
+  private assertEnabled(session: SessionId): void {
+    if (this.choices.enabled) return
+    throw new ScreenSessionError(
+      'Full-screen computer use is switched off in Settings › Computer use.',
+      'SCREEN_SESSION_DISABLED',
+      { sessionId: session },
+    )
   }
 
   /**
@@ -428,7 +460,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
     const display = validateDisplayInfo(resolvedDisplay)
 
-    const preset = request.speed ?? this.config.defaultSpeed
+    const preset = request.speed ?? this.choices.speed
     if (!(SPEED_PRESETS as readonly string[]).includes(preset)) {
       throw new ScreenSessionError(
         `Unknown speed preset "${preset}".`,
@@ -539,6 +571,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
   async open(spec: ScreenSessionSpec, actor: ScreenSessionActor): Promise<ScreenSessionHandle> {
     this.assertOpen()
     validateNonBlank(actor.id, 'actor.id')
+    this.assertEnabled(spec.session)
     if (this.bySessionId.has(spec.session)) {
       throw new ScreenSessionError(
         `A screen session is already open for work Session "${spec.session}".`,
@@ -559,6 +592,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
 
     const recalled = await this.readCurrentPreferences(spec.agent)
     this.assertOpen()
+    this.assertEnabled(spec.session)
     if (this.bySessionId.has(spec.session)) {
       throw new ScreenSessionError(
         `A screen session is already open for work Session "${spec.session}".`,
@@ -1256,16 +1290,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       this.syncOverlayMarks(entry, [])
     }
 
-    const unverifiedInputNotice = entry.inFlightInput === undefined
-      ? undefined
-      : buildUnverifiedInputNotice(entry.inFlightInput)
-
-    entry.closedAt = this.clock.now().getTime()
-    entry.state = {
-      kind: 'finished',
-      outcome: 'stopped',
-      ...(unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice }),
-    }
+    const unverifiedInputNotice = this.markStopped(entry)
 
     const stopError = new ScreenSessionError(
       unverifiedInputNotice ?? `Screen session "${id}" stopped (${reason.kind}).`,
@@ -1301,15 +1326,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
 
     if (entry.state.kind !== 'finished') {
-      const unverifiedInputNotice = entry.inFlightInput === undefined
-        ? undefined
-        : buildUnverifiedInputNotice(entry.inFlightInput)
-      entry.closedAt = this.clock.now().getTime()
-      entry.state = {
-        kind: 'finished',
-        outcome: 'stopped',
-        ...(unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice }),
-      }
+      const unverifiedInputNotice = this.markStopped(entry)
       if (!entry.controller.signal.aborted) {
         entry.controller.abort({ kind: 'external', detail: 'closed' } satisfies StopReason)
       }
@@ -1639,6 +1656,23 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     for (const waiter of waiters) waiter.reject(error)
   }
 
+  /**
+   * Move a live entry to `finished/stopped`.
+   * @returns the notice for input whose delivery cannot be confirmed, when one was in flight.
+   */
+  private markStopped(entry: ActiveScreenSession): string | undefined {
+    const unverifiedInputNotice = entry.inFlightInput === undefined
+      ? undefined
+      : buildUnverifiedInputNotice(entry.inFlightInput)
+    entry.closedAt = this.clock.now().getTime()
+    entry.state = {
+      kind: 'finished',
+      outcome: 'stopped',
+      ...(unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice }),
+    }
+    return unverifiedInputNotice
+  }
+
   private logClosedOnce(entry: ActiveScreenSession, payload: ScreenClosedEventData): void {
     if (entry.closedEventLogged) return
     entry.closedEventLogged = true
@@ -1651,9 +1685,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       spec: entry.spec,
       state: entry.state,
       hidden: entry.hidden,
-      stopHint: entry.stopHintExpiresAt !== undefined,
-      ...(entry.stopHintExpiresAt === undefined ? {} : { stopHintExpiresAt: entry.stopHintExpiresAt }),
-      ...(entry.teachMarksExpiresAt === undefined ? {} : { teachMarksExpiresAt: entry.teachMarksExpiresAt }),
+      ...hintFieldsOf(entry),
       ...(entry.lastTeachMarks.length === 0 ? {} : { lastTeachMarks: entry.lastTeachMarks.map(mark => ({ ...mark })) }),
       ...(entry.recalledPreferences.length === 0 ? {} : { recalledPreferences: entry.recalledPreferences.map(pref => ({ ...pref })) }),
       ...(entry.preferencesContextDegraded ? { preferencesContextDegraded: true } : {}),
@@ -1672,9 +1704,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       session: entry.spec.session,
       state: entry.state,
       hidden: entry.hidden,
-      stopHint: entry.stopHintExpiresAt !== undefined,
-      ...(entry.stopHintExpiresAt === undefined ? {} : { stopHintExpiresAt: entry.stopHintExpiresAt }),
-      ...(entry.teachMarksExpiresAt === undefined ? {} : { teachMarksExpiresAt: entry.teachMarksExpiresAt }),
+      ...hintFieldsOf(entry),
     })
     try {
       this.ctx.emit('screen/state', event)

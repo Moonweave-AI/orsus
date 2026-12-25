@@ -25,7 +25,7 @@ Plan mode lets you review a plan before implementation. Toggle Plan in the compo
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this plugin alongside `ui-conversation` and `dsh-plan-mode`. The composer displays the Plan toggle once the Session receives its Plan capability projection.
+Mount this plugin alongside `ui-conversation` and `orsus-plan-mode`. The composer displays the Plan toggle once the Session receives its Plan capability projection.
 
 ### What the chip shows
 
@@ -66,7 +66,7 @@ Submitted-plan cards follow the [file-card family](../../../docs/ui-radius.md#ra
 
 Read these pages when the plan surface is not enough. They move from the chip to the plan-mode domain and the composer shell.
 
-- [dsh-plan-mode](../../plan/plan-mode/README.md) — owns plan mode, the `/plan` command, the projection, and the policy section.
+- [orsus-plan-mode](../../plan/plan-mode/README.md) — owns plan mode, the `/plan` command, the projection, and the policy section.
 - [ui-conversation](../ui-conversation/README.md) — declares the composer's `conversation.input.plan` seat and the placeholder locale keys.
 - [Tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-plan-mode) — the `exit_plan_mode` tool schema the model uses to leave plan mode.
 - [Client package map](../README.md) — adjacent browser UI packages.
@@ -76,7 +76,7 @@ Read these pages when the plan surface is not enough. They move from the chip to
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the `/plan` and `/plan off` Session commands that change the logged mode used by the `dsh-plan-mode` prompt policy and exit tool.
+Indirectly, through the `/plan` and `/plan off` Session commands that change the logged mode used by the `orsus-plan-mode` prompt policy and exit tool.
 
 #### KV Cache effect
 

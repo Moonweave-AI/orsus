@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-slots/README.md
 /:
-  en: 5a5d547e129dd834
-  zh: 40cd5d61ef91e908
+  en: 1289ca4d08847f23
+  zh: d58670e73dcc222a
 /moonweaveai-orsus-client-ui-slots:
-  en: 00d194b58ae202ea
-  zh: 4680278a8722061e
+  en: c6083507c4c2e44d
+  zh: 343f63e49b300965
 /moonweaveai-orsus-client-ui-slots/summary:
-  en: 486631f9cc7b5d6f
-  zh: 61fdcd066fcd1402
+  en: 70564838aaa675aa
+  zh: 14b8ebbba52cf5be
 /moonweaveai-orsus-client-ui-slots/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -39,8 +39,8 @@
   en: 2b6058e98fb1efe7
   zh: f32e37c8381809b9
 /moonweaveai-orsus-client-ui-slots/further-exploration:
-  en: 101dd3b53de52c79
-  zh: 6ccda0a7d0153b21
+  en: 3f24bcea4157fb9d
+  zh: 1f1337b2aef5a005
 /moonweaveai-orsus-client-ui-slots/model-experience:
   en: 3120df665299c634
   zh: 67bb5e1fe59dae19

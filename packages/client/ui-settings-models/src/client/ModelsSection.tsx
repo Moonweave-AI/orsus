@@ -23,11 +23,12 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, EmptyState, IconPlusOutlineRegular, ListRow, IconSparkleRegular, Modal, SegmentedControl, Select, Sheet } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, ErrorState, IconPlusOutlineRegular, ListRow, Modal, SegmentedControl, Select, Sheet, Tag } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/orsus-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
+import type { credentialsAddress } from './credentials-address.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, offersDirectDeepSeek, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
@@ -45,6 +46,8 @@ export interface ModelsSectionInjected {
   hooks: {
     /** Page snapshot bound by the UI renderer as useSnapshot. */
     snapshot: ModelsSettingsStore['store']
+    /** Whether the address asks for the credential list alone, bound as useCredentialsOnly. */
+    credentialsOnly: ReturnType<typeof credentialsAddress>
   }
   /** The Host operations the section and its cards invoke. */
   operations: ModelsOperations
@@ -310,19 +313,32 @@ function impactBlock(impact: RemovalImpactOutcome | 'loading' | undefined, t: (k
  * @returns the section, or null while the shell has not injected yet.
  */
 export function ModelsSection(props: ModelsSectionProps): ReactNode {
-  const { controller, useSnapshot, operations, schema, t, renderSlot } = props
+  const { controller, useSnapshot, useCredentialsOnly, operations, schema, t, renderSlot } = props
   if (
-    controller === undefined || useSnapshot === undefined || operations === undefined
-    || schema === undefined || t === undefined
+    controller === undefined || useSnapshot === undefined || useCredentialsOnly === undefined
+    || operations === undefined || schema === undefined || t === undefined
   ) return null
-  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} fullPage={props.fullPage === true} />
+  return (
+    <CurrentView
+      injected={{ controller, useSnapshot, useCredentialsOnly, operations, schema, t }}
+      renderSlot={renderSlot}
+      fullPage={props.fullPage === true}
+    />
+  )
 }
 
-function Loaded({ injected, renderSlot, fullPage }: {
-  injected: ModelsSectionFace
-  renderSlot: ModelsRenderSlot
-  fullPage: boolean
-}): ReactNode {
+interface LoadedProps {
+  readonly injected: ModelsSectionFace
+  readonly renderSlot: ModelsRenderSlot
+  readonly fullPage: boolean
+}
+
+function CurrentView(props: LoadedProps): ReactNode {
+  const credentialsOnly = props.injected.useCredentialsOnly(value => value)
+  return credentialsOnly ? props.renderSlot('settings.models.footer', {}, { only: 'credentials' }) : <Loaded {...props} />
+}
+
+function Loaded({ injected, renderSlot, fullPage }: LoadedProps): ReactNode {
   const { controller, operations, schema, t } = injected
   const snapshot = injected.useSnapshot(value => value)
   const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'orsus-account'
@@ -436,12 +452,12 @@ function Loaded({ injected, renderSlot, fullPage }: {
     /* v8 ignore next -- an error status always carries text; the fallback satisfies the nullable type */
     const errorText = state.error ?? ''
     return (
-      <div className={styles['section']}>
-        <p className={styles['error']}>{`${t('loadFailed')}: ${errorText}`}</p>
-        <button type="button" className={styles['secondaryButton']} onClick={() => { void controller.load() }}>
-          {t('retry')}
-        </button>
-      </div>
+      <ErrorState
+        title={t('loadFailedTitle')}
+        desc={`${t('loadFailed')}: ${errorText}`}
+        retryLabel={t('retry')}
+        onRetry={() => { void controller.load() }}
+      />
     )
   }
   if (!hasReadySnapshot && state.status !== 'ready') {
@@ -525,7 +541,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
     ? undefined
     : state.rows.find(row => row.entry.provider === draft.target.provider)
   const addButton = catalogOffered || customOffered ? (
-    <Button variant={fullPage ? 'primary' : 'outline'} size={fullPage ? 'sm' : 'md'}
+    <Button variant={fullPage ? 'primary' : 'secondary'} size="sm"
       className={fullPage ? undefined : styles['addButton']} icon={<IconPlusOutlineRegular size={14} />}
       disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
       onClick={() => {
@@ -543,6 +559,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
   ) : null
 
   const defaultModelNs = state.namespaces.get('agent-default-model')
+  const noProvider = fullPage && !state.catalogPending && configured.length === 0 && addButton !== null
   const defaultModelOptions = (state.modelGroups ?? []).flatMap(group =>
     group.models.map(model => ({
       id: `${group.id}${MODEL_KEY_SEPARATOR}${model.id}`,
@@ -595,7 +612,9 @@ function Loaded({ injected, renderSlot, fullPage }: {
           <div className={styles['defaultModelHeader']}>
             <div className={styles['defaultModelCopy']}>
               <h2>{t('defaultModel')}</h2>
-              <p className={styles['intro']}>{t('defaultModelHint')}</p>
+              <p className={styles['intro']}>
+                {t(state.catalogPending || defaultModelOptions.length > 0 || (state.catalogError != null) ? 'defaultModelHint' : 'defaultModelEmpty')}
+              </p>
             </div>
             {defaultModelOptions.length > 0 ? (
               <Select
@@ -609,7 +628,11 @@ function Loaded({ injected, renderSlot, fullPage }: {
               />
             ) : null}
           </div>
-          {!state.catalogPending && defaultModelOptions.length === 0 ? <p className={styles['defaultModelEmpty']}>{t('defaultModelEmpty')}</p> : null}
+          {state.catalogError != null ? (
+            <p className={styles['error']} role="alert">
+              {t('catalogReadFailed').replace('{error}', () => state.catalogError ?? '')}
+            </p>
+          ) : null}
           {defaultNotice?.kind === 'saved' ? <p className={styles['savedNotice']} role="status">{t('defaultModelSaved')}</p> : null}
           {defaultNotice?.kind === 'error' ? (
             <p className={styles['error']} role="alert">
@@ -620,8 +643,19 @@ function Loaded({ injected, renderSlot, fullPage }: {
       ) : null}
       {fullPage ? <div className={styles['providerHeader']}>
         <div><h2>{t('providers')}</h2><p className={styles['intro']}>{t('intro')}</p></div>
-        {addButton}
+        {/* The empty view carries the same command. */}
+        {noProvider ? null : addButton}
       </div> : <p className={styles['intro']}>{t('intro')}</p>}
+      {!fullPage && state.catalogError != null ? (
+        <p className={styles['error']} role="alert">
+          {t('catalogReadFailed').replace('{error}', () => state.catalogError ?? '')}
+        </p>
+      ) : null}
+      {state.credentialError !== null ? (
+        <p className={styles['error']} role="alert">
+          {t('credentialReadFailed').replace('{error}', () => state.credentialError ?? '')}
+        </p>
+      ) : null}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
         ? null
@@ -630,8 +664,8 @@ function Loaded({ injected, renderSlot, fullPage }: {
             {providerCopy(t('savedProvider'), savedIdentity)}
           </p>
         )}
-      {fullPage && !state.catalogPending && configured.length === 0 && addButton !== null ? (
-        <EmptyState compact {...(styles['emptyCard'] === undefined ? {} : { className: styles['emptyCard'] })} icon={<IconSparkleRegular size={20} />} title={t('emptyProviders')} />
+      {noProvider ? (
+        <EmptyState compact illustration="keys" title={t('emptyProviders')} body={t('emptyProvidersBody')} action={addButton} />
       ) : null}
       <ul className={styles['rows']}>
         {configured.map((row) => {
@@ -672,11 +706,13 @@ function Loaded({ injected, renderSlot, fullPage }: {
             && row.apiKeyEnv !== undefined
             && row.credential?.configured === false
           const accountRow = row.entry.provider === 'orsus-account'
-          const unavailable = !providerUsable(row)
+          const credentialUnknown = row.entry.active && row.apiKeyEnv !== undefined && row.credential === undefined
+          const unavailable = !providerUsable(row) && !credentialUnknown
           const unavailableReason = !unavailable ? undefined
             : credentialMissing ? t('unavailableKeyMissing')
               : accountRow ? t('unavailableAccount')
-                : t('unavailableInactive')
+                : !row.entry.active ? t('unavailableInactive')
+                  : undefined
           const editor = open ? renderProviderEditor({
             target, row, namespace, schema, operations, t, readOnly: !state.writable,
             hideTitle: fullPage, testConnection: fullPage, onBusyChange: setEditBusy,
@@ -699,7 +735,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                       shipped one it also has a stored profile for, so the tag
                       follows its answer and stays off when it gives none. */}
                     {row.entry.declared === true
-                      ? <span className={styles['rowTag']}>{t('customTag')}</span>
+                      ? <Tag>{t('customTag')}</Tag>
                       : null}
                     {/* The store keeps the account row only while the account lists models. */}
                     {row.entry.provider === 'orsus-account'
@@ -709,6 +745,11 @@ function Loaded({ injected, renderSlot, fullPage }: {
                           {t('accountSignedIn')}
                         </span>
                       )
+                      : null}
+                    {credentialConfigured || credentialMissing
+                      ? <span className={styles['credentialStatus']} aria-hidden="true">
+                        {t(credentialConfigured ? 'credentialConfigured' : 'credentialMissing')}
+                      </span>
                       : null}
                     {credentialConfigured
                       ? (
@@ -735,24 +776,23 @@ function Loaded({ injected, renderSlot, fullPage }: {
                   <>
                     {row.entry.active
                       ? (
-                        <button
-                          type="button"
-                          className={styles['secondaryButton']}
+                        <Button
+                          size="sm"
                           aria-label={providerCopy(t('checkConnectionFor'), target)}
                           disabled={probes.get(row.entry.provider) === 'checking'}
                           onClick={() => { checkConnection(row.entry.provider) }}
                         >
                           {probes.get(row.entry.provider) === 'checking' ? t('checking') : t('checkConnection')}
-                        </button>
+                        </Button>
                       )
                       : null}
                     {/* The account catalog comes from the account listing; its model overrides live in cordis.patch.yml. */}
                     {row.entry.provider === 'orsus-account'
                       ? null
                       : (
-                        <button
-                          type="button"
-                          className={styles['secondaryButton']}
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           aria-label={providerCopy(t('editProvider'), target)}
                           disabled={!open && state.status !== 'ready'}
                           onClick={() => {
@@ -766,13 +806,13 @@ function Loaded({ injected, renderSlot, fullPage }: {
                           }}
                         >
                           {t('edit')}
-                        </button>
+                        </Button>
                       )}
                     {row.removable
                       ? (
-                        <button
-                          type="button"
-                          className={styles['dangerButton']}
+                        <Button
+                          variant="danger"
+                          size="sm"
                           aria-label={providerCopy(t('removeProvider'), target)}
                           disabled={!state.writable || state.status !== 'ready'}
                           onClick={() => {
@@ -783,7 +823,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                           }}
                         >
                           {t('remove')}
-                        </button>
+                        </Button>
                       )
                       : null}
                   </>
@@ -793,9 +833,9 @@ function Loaded({ injected, renderSlot, fullPage }: {
                 <p className={styles['unavailableReason']} data-testid="provider-unavailable-reason">
                   <span>{unavailableReason}</span>
                   {credentialMissing && !open && state.writable && !accountRow ? (
-                    <button
-                      type="button"
-                      className={styles['primaryAction']}
+                    <Button
+                      variant="secondary"
+                      size="xs"
                       disabled={state.status !== 'ready'}
                       onClick={() => {
                         if (controller.store.getSnapshot().status !== 'ready') return
@@ -805,7 +845,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
                       }}
                     >
                       {t('addKey')}
-                    </button>
+                    </Button>
                   ) : null}
                 </p>
               )}
@@ -993,12 +1033,11 @@ function Loaded({ injected, renderSlot, fullPage }: {
         className={styles['deleteDialog'] as string}
         footer={(
           <>
-            <Button variant="outline" data-modal-autofocus disabled={deleting} onClick={closeDelete}>
+            <Button variant="ghost" data-modal-autofocus disabled={deleting} onClick={closeDelete}>
               {t('cancel')}
             </Button>
             <Button
-              variant="outline"
-              className={styles['deleteConfirm']}
+              variant="danger-solid"
               disabled={deleting}
               onClick={confirmDelete}
             >

@@ -5,7 +5,7 @@
   min-height: 0;
   overflow: hidden;
   white-space: normal;
-  font-family: var(--dsw-font, sans-serif);
+  font-family: var(--dsw-font-family);
 }
 
 .workbook {
@@ -77,7 +77,7 @@
   padding: 8px 12px;
   color: var(--dsw-alias-state-warn-label);
   background: var(--dsw-alias-state-warn-tertiary);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
+  font-size: var(--dsw-content-font-size-secondary);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -87,7 +87,8 @@
   margin-top: 2px;
 }
 
-.formulaWarning {
+button.formulaWarning {
+  padding: 0;
   position: absolute;
   top: 4px;
   left: 142px;
@@ -109,14 +110,4 @@
 
 .withFormulaWarning :global(.fortune-fx-input) {
   padding-left: 24px;
-}
-
-.status {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 16px;
-  color: var(--dsw-alias-label-secondary);
 }

@@ -7,7 +7,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { dirname, sep } from 'node:path'
 import { grantArgs as landlockGrantArgs } from '@moonweaveai/node-addon-system/landlock-run'
-import { SandboxReadDenyUnenforceableError, writableRoots } from '@moonweaveai/orsus-sandbox'
+import { grantedFolders, SandboxReadDenyUnenforceableError, writableRoots } from '@moonweaveai/orsus-sandbox'
 import type { SandboxPolicy, SandboxReadDeny } from '@moonweaveai/orsus-sandbox'
 
 /**
@@ -21,6 +21,7 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
   if (policy.mode === 'workspace-write') {
     args.push('--tmpfs', '/tmp')
     args.push('--bind', policy.workspaceRoot, policy.workspaceRoot)
+    for (const folder of grantedFolders(policy)) args.push('--bind-try', folder, folder)
   }
   if (policy.readDeny !== undefined) args.push(...bwrapReadDenyArgs(policy, policy.readDeny))
   return args
@@ -158,7 +159,7 @@ function parents(path: string): string[] {
 export function landlockProfileArgs(policy: SandboxPolicy): string[] {
   const readWrite = ['/dev/null']
   if (policy.mode === 'workspace-write') {
-    readWrite.push('/tmp', policy.workspaceRoot)
+    readWrite.push('/tmp', policy.workspaceRoot, ...grantedFolders(policy))
   }
   return landlockGrantArgs({ readOnly: ['/'], readWrite })
 }

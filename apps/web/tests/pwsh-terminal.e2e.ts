@@ -70,11 +70,11 @@ describe.skipIf(MODE === 'record' || !HAS_PWSH)('web e2e: pwsh calls use the bas
     // sessions by workspace and its row order is world-dependent, while the
     // search index covers the seeded log deterministically. Search is a
     // collapsed header action; expand it so the input is actionable.
-    const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+    const searchButton = page.getByRole('button', { name: 'Find sessions' })
     if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-    const search = page.getByPlaceholder('Search work session names', { exact: false })
+    const search = page.getByPlaceholder('Session, workspace or agent', { exact: false })
     await search.fill('Run a PowerShell command')
-    const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+    const result = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
     await expect.poll(() => result.count(), { timeout: 15_000 }).toBe(1)
     await result.click()
     await page.getByRole('tab', { name: 'Chat', exact: true }).waitFor({ timeout: 15_000 })

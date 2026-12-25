@@ -13,7 +13,7 @@
  * survivors are ranked by priority band, then by matched-pattern length, then by
  * registration order. Addresses are `scheme://` URIs; the one local change to
  * VS Code's glob rule is that a pattern containing `:` matches the whole address
- * (`dsh-resource://file/**`, `sidebar://guide`) rather than the URI's path.
+ * (`orsus-resource://file/**`, `sidebar://guide`) rather than the URI's path.
  *
  * A kind may carry one `builtin` and one `extension` registration at once: the
  * extension is the one in force — claims, `get`, the guide page, and the body
@@ -24,6 +24,7 @@
  * Thunked copy (`title`, `guide[].title`, `guide[].description`) is read again
  * on every use, so a language change needs no re-registration.
  */
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { ComponentType } from 'react'
 import type { Context } from '@moonweaveai/cordis'
@@ -109,12 +110,18 @@ export interface SidebarRightTabDefinition {
   /** Lazily keep a visited body mounted through hiding, Session changes and docking; default false. */
   readonly keepMounted?: boolean
   /**
+   * Whether the member can move a tab of this type to its own window; default false.
+   * The body mounts again in that window, so its state must live outside the component,
+   * and it must not embed a native Desktop view, which stays with the main window.
+   */
+  readonly separateWindow?: boolean
+  /**
    * Resource-address globs this type recognizes; omit for a page type, which is
    * opened by kind and recognizes no address.
    *
    * A pattern containing `:` is matched against the whole address
-   * (`dsh-resource://file/**`); one without is matched against the URI's path at
-   * any depth (`*.md` matches `dsh-resource://file/session/s1/home/me/notes.md`),
+   * (`orsus-resource://file/**`); one without is matched against the URI's path at
+   * any depth (`*.md` matches `orsus-resource://file/session/s1/home/me/notes.md`),
    * and an address that is not a URI matches no such pattern. Matching ignores
    * case and does not hide dotfiles.
    */
@@ -138,6 +145,13 @@ export interface SidebarRightTabDefinition {
   readonly title: (address: string) => string
   /** Entry boxes for the guide page. Omit to stay off it. */
   readonly guide?: readonly SidebarRightGuideEntry[]
+  /**
+   * Told which kind a member asked for, before this type opens for that request: its own kind from the add menu or a
+   * tool key, or a kind whose empty request this type answers through {@link SidebarRightTabDefinition.blankPageKind}.
+   * @param sessionId - the Session whose sidebar opens the page.
+   * @param requestedKind - the kind the request named.
+   */
+  readonly onRequest?: (sessionId: SessionId, requestedKind: string) => void
 }
 
 /** What a routing decision settles on: who draws the address, and as what. */
@@ -196,7 +210,7 @@ interface Ranked {
 
 /**
  * The address's URI path: what a pattern with no scheme separator matches
- * against. `dsh-resource://file/session/s1/home/me/b.md` gives `/session/s1/home/me/b.md`;
+ * against. `orsus-resource://file/session/s1/home/me/b.md` gives `/session/s1/home/me/b.md`;
  * `sidebar://guide` gives `''`; an address that is not a URI gives nothing.
  */
 function pathOf(address: string): string | undefined {

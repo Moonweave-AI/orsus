@@ -1,4 +1,4 @@
-/** Durable acceptance notifications and per-consumer acknowledgments. @module dsh-space/acceptance-outbox-records */
+/** Durable acceptance notifications and per-consumer acknowledgments. @module orsus-space/acceptance-outbox-records */
 import { z } from 'zod'
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 

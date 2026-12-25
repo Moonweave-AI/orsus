@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-07-28-storage-root-and-derived-medium-recovery.md
 /agent-note-storage-root-placement-and-derived-medium-recovery:
-  en: 9ebb460b39f06952
-  zh: 0fc0480869566600
+  en: 2d32eac6743b64c1
+  zh: 503353b9e434c03f
 /agent-note-storage-root-placement-and-derived-medium-recovery/problem:
-  en: 901bcc5a958cdb44
-  zh: 0ed7d8abfdf3a8da
+  en: ed857b8e08b13fb2
+  zh: 66a3dae12e7e7d42
 /agent-note-storage-root-placement-and-derived-medium-recovery/proposal:
   en: bd212f50ff01960a
   zh: de2c69ef9be74629
 /agent-note-storage-root-placement-and-derived-medium-recovery/proposal/one-global-storage-root-shipped-amended-form-resolved-once-at-construction-still-open:
-  en: a06f93d60407f7c8
-  zh: e8ab2add5de5cecd
+  en: 3a91091adce6f2f7
+  zh: f36ee49513a408b1
 /agent-note-storage-root-placement-and-derived-medium-recovery/proposal/declared-derived-media-reset-instead-of-reject:
   en: 11e9dd194e73921f
   zh: 48fbb156396dc7ec
@@ -21,8 +21,8 @@
   en: b5fab4b550256e96
   zh: 1d13d4de6b70e2df
 /agent-note-storage-root-placement-and-derived-medium-recovery/acceptance-criteria:
-  en: f315fc567bab89bc
-  zh: 09dc606d5ac9c6c7
+  en: 5f302980b5810969
+  zh: cec97f44bc1a007d
 /agent-note-storage-root-placement-and-derived-medium-recovery/risks:
   en: be70695cbd77824b
   zh: 163ffebf285d7e5b

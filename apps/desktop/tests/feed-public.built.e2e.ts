@@ -22,7 +22,7 @@ const cases = [
 
 it.skipIf(process.env.ORSUS_TEST_PUBLIC_FEEDS !== '1' || !hasDisplay)
   .each(cases)('reads, searches, and opens public $name items in isolated Desktop guests', async (selection) => {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-feed-public-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-feed-public-'))
     try {
       const built = fileURLToPath(new URL('../lib/types/feed-browser.js', import.meta.url))
       if (!existsSync(built)) throw new Error('Build Desktop artifacts before running public browser reads')

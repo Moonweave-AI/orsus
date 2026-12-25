@@ -4,7 +4,8 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/proactive/AmbientStatusDot
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Tabs } from '@moonweaveai/orsus-client-ui-primitives'
+import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -14,43 +15,29 @@ import type { HomeOutcome } from '../home/outcome.ts'
 import type { ProactiveView } from './outcome.ts'
 import {
   AgentPresencePanel,
-  type AgentComputerSurface,
+  type AgentNavigation,
 } from './AgentPresencePanel.tsx'
 import { ProactiveActivityPanel, type ActivityJumpTarget } from './ProactiveActivityPanel.tsx'
 import type {
   AmbientPhase,
-  ProactiveAgentPresence,
-  ProactiveDeliverableEntry,
-  ProactiveSnapshot,
 } from './types.ts'
 import css from './AmbientStatusDot.module.css'
+import { FALLBACK_SNAPSHOT, closing, useTriggerPopover } from './popover.ts'
 
 /** Visual state rendered by the morphing SVG dot. */
 export type AmbientVisualPhase = AmbientPhase | 'paused'
 
 /** Services injected into the single unified `sidebar.right.chrome.leading` activity & agent-presence trigger. */
-export interface AmbientStatusDotInjected {
+export interface AmbientStatusDotInjected extends AgentNavigation {
   readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
   readonly onTakeControl?: ((target: { readonly sessionId: string; readonly surface?: 'browser' | 'desktop' | undefined }) => void) | undefined
   readonly onOpenTarget?: ((target: ActivityJumpTarget) => void) | undefined
-  readonly onOpenDm?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onStartCollab?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onOpenBrowser?: ((agent: ProactiveAgentPresence) => void) | undefined
-  readonly onOpenSurface?: ((agent: ProactiveAgentPresence, surface: AgentComputerSurface) =>
-    void | HomeOutcome | Promise<void | HomeOutcome>) | undefined
-  readonly onOpenDeliverable?: ((deliverable: ProactiveDeliverableEntry) => void) | undefined
 }
 
 /** Props of {@link AmbientStatusDot}. */
 export interface AmbientStatusDotProps extends AmbientStatusDotInjected {
   readonly t: HomeTranslate
   readonly useProactive: SnapshotSelectorHook<ProactiveView>
-}
-
-interface PopoverAnchor {
-  readonly top: number
-  readonly right: number
-  readonly maxHeight: number
 }
 
 const PHASE_KEY: Readonly<Record<AmbientVisualPhase, HomeKey>> = {
@@ -60,50 +47,6 @@ const PHASE_KEY: Readonly<Record<AmbientVisualPhase, HomeKey>> = {
   acting: 'proactive.phase.acting',
   'needs-attention': 'proactive.phase.needs-attention',
   paused: 'proactive.phase.paused',
-}
-
-const FALLBACK_SNAPSHOT: ProactiveSnapshot = {
-  now: 0,
-  phase: 'idle',
-  paused: false,
-  presence: {
-    state: 'unknown',
-    idleSeconds: 0,
-    windowVisible: true,
-    windowFocused: true,
-    typing: false,
-    withinActiveHours: true,
-    environmentBusy: false,
-    busyReasons: [],
-    canInterrupt: true,
-    gateReason: 'ready',
-    idleOnly: false,
-  },
-  silentTickCount: 0,
-  foldedTicks: [],
-  digests: [],
-  thoughts: [],
-  dreamStatus: { dreaming: false, totalCycles: 0, unconsumedNotes: 0 },
-  dreamNotes: [],
-  asyncTasks: [],
-  environments: [],
-  circuitBreakers: [],
-}
-
-function measurePopoverAnchor(trigger: HTMLElement | null): PopoverAnchor {
-  const viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth
-  const viewportHeight = typeof window === 'undefined' ? 800 : window.innerHeight
-  if (trigger === null) {
-    return { top: 48, right: 12, maxHeight: Math.max(240, viewportHeight - 64) }
-  }
-  const rect = trigger.getBoundingClientRect()
-  const top = Math.min(Math.max(12, Math.round(rect.bottom + 8)), Math.max(12, viewportHeight - 180))
-  const right = Math.max(12, Math.round(viewportWidth - rect.right))
-  return {
-    top,
-    right,
-    maxHeight: Math.max(220, viewportHeight - top - 16),
-  }
 }
 
 /**
@@ -182,42 +125,8 @@ export function AmbientStatusDot({
   onOpenDeliverable,
 }: AmbientStatusDotProps): ReactNode {
   const view = useProactive(current => current)
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, anchor, triggerRef, popoverHostRef } = useTriggerPopover(220)
   const [drawerTab, setDrawerTab] = useState<'activity' | 'agents'>('activity')
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const popoverHostRef = useRef<HTMLDivElement | null>(null)
-  const [anchor, setAnchor] = useState<PopoverAnchor>(() => measurePopoverAnchor(null))
-
-  useLayoutEffect(() => {
-    if (!open) return undefined
-    const update = (): void => { setAnchor(measurePopoverAnchor(triggerRef.current)) }
-    update()
-    window.addEventListener('resize', update)
-    return () => { window.removeEventListener('resize', update) }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target
-      if (!(target instanceof Node)) return
-      if (triggerRef.current?.contains(target) === true) return
-      if (popoverHostRef.current?.contains(target) === true) return
-      setOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('pointerdown', onPointerDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('pointerdown', onPointerDown)
-    }
-  }, [open])
 
   const snapshot = view.status === 'ready' ? view.snapshot : FALLBACK_SNAPSHOT
   const visualPhase: AmbientVisualPhase = snapshot.paused ? 'paused' : snapshot.phase
@@ -227,6 +136,14 @@ export function AmbientStatusDot({
     || onOpenSurface !== undefined
     || onOpenBrowser !== undefined
 
+  const close = (): void => { setOpen(false) }
+  // The Activity panel is the whole popover, or one of its two tabs.
+  const activity = {
+    t, snapshot, run,
+    onClose: close,
+    onTakeControl: closing(close, onTakeControl),
+    onOpenTarget: closing(close, onOpenTarget),
+  }
   const popover = open && typeof document !== 'undefined'
     ? createPortal(
       <div ref={popoverHostRef}>
@@ -236,44 +153,14 @@ export function AmbientStatusDot({
             style={{ top: anchor.top, right: anchor.right, maxHeight: anchor.maxHeight }}
             data-unified-proactive-popover=""
           >
-            <div className={css.unifiedTabs} role="tablist" aria-label={t('proactive.panelTitle')}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={drawerTab === 'activity'}
-                className={css.unifiedTab}
-                data-selected={drawerTab === 'activity' ? 'true' : undefined}
-                onClick={() => { setDrawerTab('activity') }}
-              >
-                {t('proactive.tabs.activity')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={drawerTab === 'agents'}
-                className={css.unifiedTab}
-                data-selected={drawerTab === 'agents' ? 'true' : undefined}
-                onClick={() => { setDrawerTab('agents') }}
-              >
-                {t('proactive.tabs.agents')}
-              </button>
-            </div>
+            <Tabs variant="line" className={css.unifiedTabs} ariaLabel={t('proactive.panelTitle')} value={drawerTab}
+              onChange={(id) => { setDrawerTab(id === 'agents' ? 'agents' : 'activity') }}
+              tabs={[{ id: 'activity', label: t('proactive.tabs.activity') }, { id: 'agents', label: t('proactive.tabs.agents') }]} />
             <div className={css.unifiedBody}>
               {drawerTab === 'activity' ? (
                 <ProactiveActivityPanel
-                  t={t}
-                  snapshot={snapshot}
-                  run={run}
+                  {...activity}
                   style={{ position: 'static', width: '100%', maxHeight: 'none', boxShadow: 'none', borderRadius: 0 }}
-                  onClose={() => { setOpen(false) }}
-                  onTakeControl={onTakeControl === undefined ? undefined : (target) => {
-                    setOpen(false)
-                    onTakeControl(target)
-                  }}
-                  onOpenTarget={onOpenTarget === undefined ? undefined : (target) => {
-                    setOpen(false)
-                    onOpenTarget(target)
-                  }}
                 />
               ) : (
                 <AgentPresencePanel
@@ -281,40 +168,20 @@ export function AmbientStatusDot({
                   snapshot={snapshot}
                   run={run}
                   embedded
-                  onOpenDm={onOpenDm === undefined ? undefined : (agent) => {
-                    setOpen(false)
-                    onOpenDm(agent)
-                  }}
-                  onStartCollab={onStartCollab === undefined ? undefined : (agent) => {
-                    setOpen(false)
-                    onStartCollab(agent)
-                  }}
+                  onOpenDm={closing(close, onOpenDm)}
+                  onStartCollab={closing(close, onStartCollab)}
                   onOpenBrowser={onOpenBrowser}
                   onOpenSurface={onOpenSurface}
-                  onOpened={() => { setOpen(false) }}
-                  onOpenDeliverable={onOpenDeliverable === undefined ? undefined : (item) => {
-                    setOpen(false)
-                    onOpenDeliverable(item)
-                  }}
+                  onOpened={close}
+                  onOpenDeliverable={closing(close, onOpenDeliverable)}
                 />
               )}
             </div>
           </div>
         ) : (
           <ProactiveActivityPanel
-            t={t}
-            snapshot={snapshot}
-            run={run}
+            {...activity}
             style={{ top: anchor.top, right: anchor.right, maxHeight: anchor.maxHeight }}
-            onClose={() => { setOpen(false) }}
-            onTakeControl={onTakeControl === undefined ? undefined : (target) => {
-              setOpen(false)
-              onTakeControl(target)
-            }}
-            onOpenTarget={onOpenTarget === undefined ? undefined : (target) => {
-              setOpen(false)
-              onOpenTarget(target)
-            }}
           />
         )}
       </div>,
@@ -322,11 +189,14 @@ export function AmbientStatusDot({
     )
     : null
 
+  // An idle, empty status has nothing to report, so the page header keeps only its own actions.
+  if (!open && visualPhase === 'idle' && attentionCount === 0) return null
   return (
     <div className={css.anchor}>
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        variant="ghost"
+        size="sm"
         className={css.trigger}
         data-phase={visualPhase}
         data-active={open ? 'true' : undefined}
@@ -338,7 +208,7 @@ export function AmbientStatusDot({
       >
         <AmbientStatusSvg phase={visualPhase} />
         {attentionCount > 0 && <span className={css.dotBadge} aria-hidden="true" />}
-      </button>
+      </Button>
       {popover}
     </div>
   )

@@ -3,29 +3,29 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cookbook/adding-a-tool.md
 /tool-authoring-reference:
-  en: 97ed54443f2a4464
-  zh: 09c294f281c0de75
+  en: f364b11b61327e43
+  zh: 30e0f853d9c9c554
 /tool-authoring-reference/the-minimal-shape:
   en: 2cc80a2a79e23005
   zh: 87e43383055890ce
 /tool-authoring-reference/rules-of-the-execute-contract:
-  en: 0b85f46f6a5bd8af
-  zh: 56eb8d05198333dc
+  en: 8e7aefe216598a58
+  zh: 9499fec7ca17a7b1
 /tool-authoring-reference/long-running-work:
-  en: 5f6b0c15cb91e21b
-  zh: 633a2192df186ac3
+  en: 8d83b043378ba70a
+  zh: 6c99f88fff007efb
 /tool-authoring-reference/execution-policy-and-observation:
-  en: 9f894e50199d7ec5
-  zh: 934e4526f34c27fe
+  en: 555b0d9041f50815
+  zh: 1f4aa3858fb841bc
 /tool-authoring-reference/ptc-mode-reaches-your-tool-for-free:
-  en: b1c249d7dde7fbad
-  zh: ff183efd4871340a
+  en: 315eb3d01c92b732
+  zh: 267535a761ac8de5
 /tool-authoring-reference/how-your-tool-renders-in-a-ui:
-  en: e4520ce47c43ef22
-  zh: 13971ee10f90d30b
+  en: 7302fb08d6209a7c
+  zh: 67ec83a5768a44b0
 /tool-authoring-reference/web-client-presentation:
-  en: 4a8bc6993ec4dcc1
-  zh: 9cf5f5cb2bf1d08a
+  en: 9847662ee5b78fc7
+  zh: da861ea4b838c446
 /tool-authoring-reference/verification:
-  en: 834e4936552af0a7
-  zh: ece3d791dc1e2a26
+  en: 0e06866eae9f3789
+  zh: 43e8e73ae903f908

@@ -29,16 +29,16 @@ Use these helpers wherever a package must agree with the rest of the harness abo
 ### Resolving the home
 
 ```ts
-import { resolveDshHome, dshHomePath, dshCachePath } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome, orsusHomePath, orsusCachePath } from '@moonweaveai/orsus-home-paths'
 
-const home = resolveDshHome()                // configured path, else $ORSUS_HOME, else ~/.dsh
-const settings = dshHomePath('settings')     // join one child onto the resolved home
-const cache = dshCachePath('models')         // $ORSUS_HOME/cache/models, default ~/.dsh/cache/models
+const home = resolveOrsusHome()              // configured path, else $ORSUS_HOME, else ~/.orsus
+const settings = orsusHomePath('settings')   // join one child onto the resolved home
+const cache = orsusCachePath('models')       // $ORSUS_HOME/cache/models, default ~/.orsus/cache/models
 ```
 
-An explicit configured path has the highest precedence, then `$ORSUS_HOME`, then the default `~/.dsh`. An empty or whitespace-only `$ORSUS_HOME` is treated as unset, so a blank override never resolves the home to the current working directory.
+An explicit configured path has the highest precedence, then `$ORSUS_HOME`, then `$DSH_HOME` from earlier releases, then the default `~/.orsus`. An empty or whitespace-only variable is treated as unset, so a blank override never resolves the home to the current working directory. While `~/.orsus` holds no user data, a home written by an earlier release (`~/.dsh`, then `~/.cantilune`) is used in its place.
 
-`dshCachePath(...segments)` derives paths from the resolved home's `cache` directory. With no segments it returns the cache directory itself. Pass an initial options object, `dshCachePath({ dshHome: home }, ...segments)`, to use an explicit configured home with the same precedence and tilde expansion. It returns an absolute path without creating directories.
+`orsusCachePath(...segments)` derives paths from the resolved home's `cache` directory. With no segments it returns the cache directory itself. Pass an initial options object, `orsusCachePath({ orsusHome: home }, ...segments)`, to use an explicit configured home with the same precedence and tilde expansion. It returns an absolute path without creating directories.
 
 ### Resolving the shared agents root
 
@@ -49,11 +49,11 @@ const agents = resolveAgentsHome()   // configured path, else $ORSUS_AGENTS_HOME
 agentsHomeDisplay(agents)            // ~/.agents, or $ORSUS_AGENTS_HOME for any configured root
 ```
 
-`resolveAgentsHome` applies the same precedence, blank-value handling, and tilde expansion as `resolveDshHome`. The root is deliberately outside `$ORSUS_HOME` because other agent tools share it; `dsh-agent-instructions` reads its user-global `AGENTS.md`, and `dsh-skill-filesystem` scans its `skills/` directory.
+`resolveAgentsHome` applies the same precedence, blank-value handling, and tilde expansion as `resolveOrsusHome`. The root is deliberately outside `$ORSUS_HOME` because other agent tools share it; `orsus-agent-instructions` reads its user-global `AGENTS.md`, and `orsus-skill-filesystem` scans its `skills/` directory.
 
 ### Displaying a home
 
-For user-facing paths, render a root symbolically rather than as a machine path: the default harness home displays as `~/.dsh`, any configured harness home as `$ORSUS_HOME`, the default shared agents root as `~/.agents`, and any configured shared agents root as `$ORSUS_AGENTS_HOME`. Neither display form leaks an absolute machine path.
+For user-facing paths, render a root symbolically rather than as a machine path: the default harness home displays as `~/.orsus`, a home from an earlier release as `~/.dsh` or `~/.cantilune`, any configured harness home as `$ORSUS_HOME`, the default shared agents root as `~/.agents`, and any configured shared agents root as `$ORSUS_AGENTS_HOME`. Neither display form leaks an absolute machine path.
 
 ### Expanding user paths
 
@@ -81,7 +81,7 @@ The package is built on one principle: harness user data lives under one root, a
 
 ### Resolution rules
 
-`resolveDshHome` reads the explicit override, then `$ORSUS_HOME`, then falls back to the operating-system home joined with `.dsh`. `resolveAgentsHome` reads the same three levels for `$ORSUS_AGENTS_HOME` and `~/.agents`. The chosen value is tilde-expanded and normalized to an absolute path; `dshHomePath` joins child segments with Node's platform path rules. `dshHomeDisplay` and `agentsHomeDisplay` compare the resolved path against the default root and return the symbolic label, so a configured root never leaks its absolute path.
+`resolveOrsusHome` reads the explicit override, then `$ORSUS_HOME`, then `$DSH_HOME`, then falls back to the operating-system home joined with `.orsus`, or to a populated earlier home while `.orsus` holds no user data. `resolveAgentsHome` reads the override, `$ORSUS_AGENTS_HOME`, `$DSH_AGENTS_HOME`, and `~/.agents`. The chosen value is tilde-expanded and normalized to an absolute path; `orsusHomePath` joins child segments with Node's platform path rules. `orsusHomeDisplay` and `agentsHomeDisplay` compare the resolved path against the default root and return the symbolic label, so a configured root never leaks its absolute path.
 
 ### Canonicalization mechanics
 

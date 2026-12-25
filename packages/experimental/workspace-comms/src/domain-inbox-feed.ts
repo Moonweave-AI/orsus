@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-workspace-comms/domain-inbox-feed
  */
 
-import type { HumanInboxItem, InboxDecision, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { HumanInboxItem, InboxActivity, InboxActivityVerb, InboxDecision, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { EntityId, type WorkspaceActor, type WorkspaceChange, type WorkspaceEntity } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { nameOf, type CommsContext } from './core.ts'
@@ -34,102 +34,132 @@ function titleOf(kind: string, entity: WorkspaceEntity | undefined, fallbackId: 
     ?? `${kind} ${fallbackId}`
 }
 
-function taskSummary(op: string, entity: WorkspaceEntity | undefined, title: string, actorName: string): {
-  readonly kind: 'proposal' | 'brief'
-  readonly headline: string
-  readonly body: string
-} {
+/** What one change did, before the reader's language is chosen. */
+interface Summary {
+  readonly kind: 'proposal' | 'brief' | 'reminder'
+  readonly verb: InboxActivityVerb
+  readonly meta: NonNullable<InboxActivity['meta']>
+}
+
+/** English words of each verb, for the item title and body that every reader without the activity shows. */
+const VERB_TEXT: Readonly<Record<InboxActivityVerb, string>> = {
+  taskCreated: 'Created task',
+  taskCompleted: 'Completed task',
+  taskBlocked: 'Task blocked',
+  taskReview: 'Task ready for review',
+  taskUpdated: 'Updated task',
+  projectCreated: 'Created project',
+  projectAtRisk: 'Project at risk',
+  projectCompleted: 'Completed project',
+  projectUpdated: 'Updated project',
+  milestoneCreated: 'Created milestone',
+  milestoneUpdated: 'Updated milestone',
+  eventAdded: 'Added calendar event',
+  eventUpdated: 'Updated calendar event',
+  scheduleCreated: 'Created schedule',
+  scheduleUpdated: 'Updated schedule',
+  goalCreated: 'Created goal',
+  goalUpdated: 'Updated goal',
+  keyResultUpdated: 'Updated key result',
+  goalCheckIn: 'Goal check-in',
+  agentChange: 'Asked to change agent',
+  waveGate: 'Asked to confirm before work starts',
+  waveReview: 'Asked to confirm findings',
+  waveRequest: 'Asked for confirmation',
+  accessRequested: 'Asked for access',
+  accessApproved: 'Approved your access request',
+  accessDeclined: 'Declined your access request',
+}
+
+/** The stored values a notice repeats, without the absent ones. */
+function metaOf(values: Readonly<Record<keyof NonNullable<InboxActivity['meta']>, string | undefined>>): NonNullable<InboxActivity['meta']> {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))
+}
+
+function taskSummary(op: string, entity: WorkspaceEntity | undefined): Summary {
   const status = stringField(entity, 'status')
-  const priority = stringField(entity, 'priority')
-  const metaParts: string[] = []
-  if (status !== undefined) metaParts.push(`Status: ${status}`)
-  if (priority !== undefined) metaParts.push(`Priority: ${priority}`)
-  const summary = stringField(entity, 'summary') ?? stringField(entity, 'description')
-  if (summary !== undefined) metaParts.push(summary)
   const isBlocked = status === 'blocked' || entity?.['blocked'] === true
   const needsReview = isBlocked || status === 'review'
   const verb = op === 'createTask'
-    ? 'Created task'
+    ? 'taskCreated'
     : status === 'done'
-      ? 'Completed task'
+      ? 'taskCompleted'
       : isBlocked
-        ? 'Task blocked'
+        ? 'taskBlocked'
         : status === 'review'
-          ? 'Task ready for review'
-          : 'Updated task'
+          ? 'taskReview'
+          : 'taskUpdated'
   return {
-    kind: needsReview ? 'proposal' : 'brief',
-    headline: `${verb}: ${title}`,
-    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    // A task's creation asks for no review, whatever state it starts in.
+    kind: needsReview && op !== 'createTask' ? 'proposal' : 'brief',
+    verb,
+    meta: metaOf({
+      status, priority: stringField(entity, 'priority'), health: undefined,
+      summary: stringField(entity, 'summary') ?? stringField(entity, 'description'),
+    }),
   }
 }
 
-function projectSummary(kind: string, op: string, entity: WorkspaceEntity | undefined, title: string, actorName: string): {
-  readonly kind: 'proposal' | 'brief'
-  readonly headline: string
-  readonly body: string
-} {
+function projectSummary(kind: string, op: string, entity: WorkspaceEntity | undefined): Summary {
   const health = stringField(entity, 'health')
   const status = stringField(entity, 'status')
   const needsAttention = health === 'risk' || health === 'off'
   const verb = kind === 'milestone'
-    ? (op.startsWith('create') ? 'Created milestone' : 'Updated milestone')
+    ? (op.startsWith('create') ? 'milestoneCreated' : 'milestoneUpdated')
     : op === 'createProject'
-      ? 'Created project'
+      ? 'projectCreated'
       : needsAttention
-        ? 'Project at risk'
+        ? 'projectAtRisk'
         : status === 'done' || status === 'completed'
-          ? 'Completed project'
-          : 'Updated project'
-  const metaParts: string[] = []
-  if (health !== undefined) metaParts.push(`Health: ${health}`)
-  if (status !== undefined) metaParts.push(`Status: ${status}`)
-  const summary = stringField(entity, 'summary') ?? stringField(entity, 'description')
-  if (summary !== undefined) metaParts.push(summary)
+          ? 'projectCompleted'
+          : 'projectUpdated'
   return {
     kind: needsAttention ? 'proposal' : 'brief',
-    headline: `${verb}: ${title}`,
-    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    verb,
+    meta: metaOf({ status, priority: undefined, health, summary: stringField(entity, 'summary') ?? stringField(entity, 'description') }),
   }
 }
 
-function calendarSummary(kind: string, op: string, entity: WorkspaceEntity | undefined, title: string, actorName: string): {
-  readonly kind: 'reminder'
-  readonly headline: string
-  readonly body: string
-} {
-  const verb = kind === 'schedule'
-    ? (op.startsWith('create') ? 'Created schedule' : 'Updated schedule')
-    : (op.startsWith('create') ? 'Added calendar event' : 'Updated calendar event')
-  const state = stringField(entity, 'state') ?? stringField(entity, 'status')
-  const summary = stringField(entity, 'summary') ?? stringField(entity, 'notes')
-  const metaParts = [state === undefined ? undefined : `Status: ${state}`, summary].filter((part): part is string => part !== undefined)
+function calendarSummary(kind: string, op: string, entity: WorkspaceEntity | undefined): Summary {
+  const created = op.startsWith('create')
   return {
     kind: 'reminder',
-    headline: `${verb}: ${title}`,
-    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    verb: kind === 'schedule' ? (created ? 'scheduleCreated' : 'scheduleUpdated') : (created ? 'eventAdded' : 'eventUpdated'),
+    meta: metaOf({
+      status: stringField(entity, 'state') ?? stringField(entity, 'status'), priority: undefined, health: undefined,
+      summary: stringField(entity, 'summary') ?? stringField(entity, 'notes'),
+    }),
   }
 }
 
-function goalSummary(op: string, entity: WorkspaceEntity | undefined, title: string, actorName: string): {
-  readonly kind: 'brief'
-  readonly headline: string
-  readonly body: string
-} {
-  const verb = op === 'createGoal'
-    ? 'Created goal'
-    : op === 'updateKeyResult'
-      ? 'Updated key result'
-      : op === 'checkIn'
-        ? 'Goal check-in'
-        : 'Updated goal'
-  const status = stringField(entity, 'status') ?? stringField(entity, 'health')
-  const summary = stringField(entity, 'summary') ?? stringField(entity, 'description')
-  const metaParts = [status === undefined ? undefined : `Status: ${status}`, summary].filter((part): part is string => part !== undefined)
+function goalSummary(op: string, entity: WorkspaceEntity | undefined): Summary {
   return {
     kind: 'brief',
-    headline: `${verb}: ${title}`,
-    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    verb: op === 'createGoal'
+      ? 'goalCreated'
+      : op === 'updateKeyResult'
+        ? 'keyResultUpdated'
+        : op === 'checkIn'
+          ? 'goalCheckIn'
+          : 'goalUpdated',
+    meta: metaOf({
+      status: stringField(entity, 'status') ?? stringField(entity, 'health'), priority: undefined, health: undefined,
+      summary: stringField(entity, 'summary') ?? stringField(entity, 'description'),
+    }),
+  }
+}
+
+/** English title and body of a notice. */
+function englishText({ verb, actor, title, meta }: InboxActivity): { readonly title: string; readonly body: string } {
+  const facts = [
+    meta?.health === undefined ? undefined : `Health: ${meta.health}`,
+    meta?.status === undefined ? undefined : `Status: ${meta.status}`,
+    meta?.priority === undefined ? undefined : `Priority: ${meta.priority}`,
+    meta?.summary,
+  ].filter((part): part is string => part !== undefined)
+  return {
+    title: `${VERB_TEXT[verb]}: ${title}`,
+    body: `${actor} · ${VERB_TEXT[verb]}: "${title}"${facts.length > 0 ? `\n${facts.join(' · ')}` : ''}`,
   }
 }
 
@@ -261,19 +291,20 @@ export function registerDomainInboxFeed(c: CommsContext): () => void {
       }
       const title = titleOf(patch.kind, entity, patch.id)
       const built = category === 'task'
-        ? taskSummary(activityEntry.op, entity, title, actorName)
+        ? taskSummary(activityEntry.op, entity)
         : category === 'project'
-          ? projectSummary(patch.kind, activityEntry.op, entity, title, actorName)
+          ? projectSummary(patch.kind, activityEntry.op, entity)
           : category === 'calendar'
-            ? calendarSummary(patch.kind, activityEntry.op, entity, title, actorName)
-            : goalSummary(activityEntry.op, entity, title, actorName)
+            ? calendarSummary(patch.kind, activityEntry.op, entity)
+            : goalSummary(activityEntry.op, entity)
       if (!remember(`${change.spaceId}:${trigger}`)) continue
+      const activity: InboxActivity = { verb: built.verb, actor: actorName, title, meta: built.meta }
       void c.inbox.post({
         kind: built.kind,
         to: humans,
         from,
-        title: built.headline,
-        body: built.body,
+        ...englishText(activity),
+        activity,
         section: DOMAIN_SECTION,
         spaceId: change.spaceId,
         basis: { trigger },

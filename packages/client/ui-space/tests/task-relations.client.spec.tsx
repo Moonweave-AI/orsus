@@ -13,6 +13,14 @@ import type { SpaceScreenStore } from '../src/client/store.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 import { taskComposerFixture } from './space-api.ts'
 
+if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+
+/** Open the listbox select whose accessible name ends with `name` and pick `option`. */
+function choose(name: string, option: string): void {
+  fireEvent.click(screen.getByRole('button', { name: label => label.endsWith(name) }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
+}
+
 const resources: Awaited<ReturnType<typeof taskComposerFixture>>[] = []
 afterEach(async () => { cleanup(); for (const resource of resources.splice(0)) await resource.host.dispose() })
 
@@ -66,8 +74,7 @@ it('links projects, chooses the primary one and records prerequisites in place',
   await settled(() => { expect(f.relations()?.projectIds).toEqual([f.alpha.projectId]) })
   fireEvent.click(box('Beta'))
   await settled(() => { expect(f.relations()?.projectIds).toEqual([f.alpha.projectId, f.beta.projectId]) })
-  const primary = screen.getByRole<HTMLSelectElement>('combobox', { name: en['workbench.primaryProject'] })
-  fireEvent.change(primary, { target: { value: f.alpha.projectId } })
+  choose(en['workbench.primaryProject'], 'Alpha')
   await settled(() => { expect(f.relations()?.primaryProjectId).toBe(f.alpha.projectId) })
   expect(section.textContent).toContain('Alpha · Beta')
   fireEvent.click(box('Beta'))
@@ -76,9 +83,9 @@ it('links projects, chooses the primary one and records prerequisites in place',
   await settled(() => { expect(f.relations()).toMatchObject({ projectIds: [], primaryProjectId: null }) })
   fireEvent.click(box('Alpha'))
   await settled(() => { expect(f.relations()?.projectIds).toEqual([f.alpha.projectId]) })
-  fireEvent.change(primary, { target: { value: f.alpha.projectId } })
+  choose(en['workbench.primaryProject'], 'Alpha')
   await settled(() => { expect(f.relations()?.primaryProjectId).toBe(f.alpha.projectId) })
-  fireEvent.change(primary, { target: { value: '' } })
+  choose(en['workbench.primaryProject'], en['workbench.noPrimary'])
   await settled(() => { expect(f.relations()?.primaryProjectId).toBeNull() })
 
   fireEvent.click(box('Calibrate'))

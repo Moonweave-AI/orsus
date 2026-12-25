@@ -20,6 +20,7 @@ import { hasAssistantReplyContent } from '../src/client/contract/assistant-conte
 import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
 import { chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
 import { commandDefinition } from '../src/client/conversation-nodes/command.ts'
+import { computerPlaceDefinition } from '../src/client/conversation-nodes/computer-place.ts'
 import { compactionDefinition } from '../src/client/conversation-nodes/compaction.ts'
 import { unknownFallbackDefinition } from '../src/client/conversation-nodes/fallback.ts'
 import { nextStepInboxDefinition, nextTurnInboxDefinition } from '../src/client/conversation-nodes/inbox.ts'
@@ -30,6 +31,8 @@ import { retryDefinition } from '../src/client/conversation-nodes/retry.ts'
 import { toolDefinition } from '../src/client/conversation-nodes/tool.ts'
 import { turnErrorDefinition } from '../src/client/conversation-nodes/turn-error.ts'
 import { turnMaxTokensDefinition } from '../src/client/conversation-nodes/turn-max-tokens.ts'
+import { modelSwitchDefinition } from '../src/client/conversation-nodes/model-switch.ts'
+import { turnStoppedDefinition } from '../src/client/conversation-nodes/turn-stopped.ts'
 import { turnTailDefinition } from '../src/client/conversation-nodes/turn-tail.ts'
 import { turnProcessDefinition } from '../src/client/conversation-nodes/turn-process.ts'
 import type {
@@ -46,13 +49,16 @@ const DEFINITIONS: readonly ConversationNodeDefinition[] = [
   requestPromptDefinition(inspectRequestPrompt),
   assistantDefinition,
   turnProcessDefinition,
+  computerPlaceDefinition,
   toolDefinition,
   commandDefinition,
   compactionDefinition,
   retryDefinition,
   turnErrorDefinition,
   turnMaxTokensDefinition,
+  turnStoppedDefinition,
   turnTailDefinition,
+  modelSwitchDefinition,
 ]
 
 class TestEventDefinitions {
@@ -1889,6 +1895,17 @@ describe('built-in conversation node Definitions', () => {
     })
   })
 
+  it('counts the entries of a logged memory recall', () => {
+    const value = assembler([
+      at(1, 'user/message', {
+        ...textMessage('recall-context', '<layered_memory>\n- [agent/fact] one\n- [space/preference] two\n</layered_memory>'),
+        source: { kind: 'memory-recall', trust: 'internal' },
+      }, { surfaceOp: 'append' }),
+    ])
+
+    expect(node(snapshot(value), 'context')?.data).toMatchObject({ recalledMemories: 2 })
+  })
+
   it('materializes series starts and system node replacements but not same-series config or tool changes', () => {
     const tools = [{ name: 'read', description: 'Read', parameters: { type: 'object' } }]
     const expandedTools = [...tools, { name: 'write', description: 'Write', parameters: { type: 'object' } }]
@@ -2933,4 +2950,156 @@ it('keeps user cancellations and forked endings free of a failure row', () => {
     const value = assembler([at(7, 'turn/end', { turn: 1, reason })], true)
     expect(node(snapshot(value), 'turn-error')).toBeUndefined()
   }
+})
+
+it('materializes a stopped notice for a user cancellation, with the time the Turn had run', () => {
+  const value = assembler([
+    at(1, 'turn/start', { turn: 1 }),
+    at(2, 'step/start', { turn: 1, step: 1 }),
+    at(3, 'assistant/message', { turn: 1, step: 1, message: assistantMessage('a1', 'partial') }, { surfaceOp: 'append' }),
+    at(4, 'step/end', { turn: 1, step: 1 }),
+    at(9, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }),
+  ])
+  const notice = node(snapshot(value), 'turn-stopped')
+  expect(notice?.data).toEqual({
+    kind: 'turn-stopped', seq: 9, time: 1_700_000_000_009, turn: 1, step: 1, byUser: true, elapsedMs: 8,
+  })
+  // The notice sits before the tail so the tail stays the Turn's last node.
+  const tail = node(snapshot(value), 'turn-tail')
+  expect(notice?.anchorSeq).toBeLessThan(tail?.anchorSeq ?? Number.NEGATIVE_INFINITY)
+  expect(node(snapshot(value), 'turn-error')).toBeUndefined()
+})
+
+it('marks a cancellation by a parent or plugin as not the user, without a duration when the start is unloaded', () => {
+  for (const reason of [{ kind: 'parent' }, { kind: 'hook', reason: 'guard' }]) {
+    const value = assembler([at(7, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason } })], true)
+    const data = node(snapshot(value), 'turn-stopped')?.data
+    expect(data).toMatchObject({ kind: 'turn-stopped', turn: 1, byUser: false })
+    expect(data).not.toHaveProperty('elapsedMs')
+  }
+})
+
+it('leaves endings with their own notice, or none, without a stopped notice', () => {
+  for (const reason of [
+    { kind: 'aborted', reason: { kind: 'hook', reason: 'orsus-account/signed-out' } },
+    { kind: 'completed' }, { kind: 'interrupted' }, { kind: 'forked' },
+  ]) {
+    const value = assembler([at(7, 'turn/end', { turn: 1, reason })], true)
+    expect(node(snapshot(value), 'turn-stopped')).toBeUndefined()
+  }
+})
+
+it('rejects a stopped-notice start that is not a cancellation', () => {
+  const match = { event: { seq: 1, time: 1, type: 'turn/start', data: { turn: 1 } }, role: 'start', location: undefined }
+  expect(() => turnStoppedDefinition.start(
+    undefined as never, match as never, { previous: () => undefined },
+  )).toThrow('turn-stopped start requires a cancelled turn/end')
+})
+
+function reasoningSettlement(
+  content: readonly { type: 'reasoning' | 'text'; text: string }[],
+  stream: readonly Record<string, unknown>[],
+): ChatSnapshot {
+  return snapshot(assembler([
+    at(1, 'turn/start', { turn: 1 }),
+    at(2, 'step/start', { turn: 1, step: 1 }),
+    at(3, 'assistant/message', {
+      turn: 1, step: 1, stream,
+      message: { id: 'a1', role: 'assistant', content, source: { kind: 'model', provider: 'fake', model: 'thinker-1' } },
+    }, { surfaceOp: 'append' }),
+    at(4, 'step/end', { turn: 1, step: 1 }),
+    at(5, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+  ]))
+}
+
+const blockStart = (index: number, time: number) => (
+  { type: 'chunk', time, chunk: { type: 'block-start', index, blockType: 'reasoning' } }
+)
+
+it('restores thinking time and the model on a reloaded message', () => {
+  const value = reasoningSettlement(
+    [{ type: 'reasoning', text: 'plan' }, { type: 'text', text: 'answer' }],
+    [blockStart(0, 1_000), { type: 'reasoning-chunks', time0: 1_500, index: 0, dt: [2_500], texts: ['pl', 'an'] }],
+  )
+  const data = node(value, 'assistant-step')?.data as AssistantChatData
+  expect(data.blocks[0]).toMatchObject({ kind: 'reasoning', durationMs: 3_000 })
+  expect(data.blocks[1]).not.toHaveProperty('durationMs')
+  expect(data.finalNode?.blocks[0]).toMatchObject({ durationMs: 3_000 })
+  // The Turn header names the model from the durable message source.
+  expect(node(value, 'turn-process')?.data).toMatchObject({ model: 'thinker-1' })
+})
+
+it('claims no thinking time without a recorded stream', () => {
+  const value = reasoningSettlement([{ type: 'reasoning', text: 'plan' }], [])
+  const data = node(value, 'assistant-step')?.data as AssistantChatData
+  expect(data.blocks[0]).not.toHaveProperty('durationMs')
+})
+
+it('keeps each recorded thinking time on the block that streamed it', () => {
+  // The first reasoning block streams no text, so it has no recorded time of its own.
+  const value = reasoningSettlement(
+    [{ type: 'reasoning', text: '' }, { type: 'reasoning', text: 'plan' }],
+    [
+      blockStart(0, 1_000), blockStart(1, 2_000),
+      { type: 'reasoning-chunks', time0: 2_100, index: 1, dt: [], texts: ['plan'] },
+    ],
+  )
+  const data = node(value, 'assistant-step')?.data as AssistantChatData
+  expect(data.blocks[0]).not.toHaveProperty('durationMs')
+  expect(data.blocks[1]).toMatchObject({ durationMs: 100 })
+})
+
+describe('model-switch line', () => {
+  const header = (seq: number, model: string) =>
+    at(seq, 'request/header', { header: { config: { provider: 'p', model } }, reason: 'change' })
+  const select = (seq: number, model: string) => at(seq, 'model/selection', { provider: 'p', model })
+  const switches = (entries: readonly SessionLiveEventEntry[]) =>
+    [...snapshot(assembler(entries)).nodes.values()].filter(item => item.kind === 'model-switch')
+      .map(item => [item.anchorSeq, (item.data as { model: string }).model])
+
+  it('names each newly selected model where it was selected', () => {
+    expect(switches([header(1, 'opus'), select(2, 'sonnet'), header(3, 'sonnet'), select(4, 'sonnet'), select(5, 'opus')]))
+      .toEqual([[2, 'sonnet'], [5, 'opus']])
+  })
+
+  it('stays silent before the first request and for header changes alone', () => {
+    expect(switches([select(1, 'opus'), select(2, 'sonnet'), header(3, 'sonnet'), header(4, 'haiku')])).toEqual([])
+  })
+
+  it('keeps a selection that waits while the running turn repeats the old route', () => {
+    expect(switches([header(1, 'opus'), select(2, 'sonnet'), header(3, 'opus'), select(4, 'sonnet')]))
+      .toEqual([[2, 'sonnet']])
+  })
+})
+
+describe('calls that wait for approval and the computer they ran on', () => {
+  const call = (seq: number, callId: string) => at(seq, 'tool/call', { turn: 1, step: 1, callId, name: 'cua', arguments: '{}' })
+  const open = [at(1, 'turn/start', { turn: 1 }), at(2, 'step/start', { turn: 1, step: 1 })]
+  const close = (seq: number) => at(seq, 'turn/end', { turn: 1, reason: { kind: 'blocked' } })
+  const root = (entries: readonly SessionEventLikeEntry[]) =>
+    node(snapshot(assembler(entries)), 'tool-call')?.data as { root: object; ownComputer?: true }
+
+  it('keeps an unanswered call waiting after its turn closed, and interrupts one nobody asked about', () => {
+    const asked = at(4, 'approval/asked', { id: 'a1', toolName: 'cua', callId: 'c1' })
+    expect(root([...open, call(3, 'c1'), asked, close(5)]).root).toMatchObject({ phase: 'start', awaitingApproval: true })
+    expect(root([...open, call(3, 'c1'), close(5)]).root).toMatchObject({ isError: true, error: { code: 'interrupted' } })
+  })
+
+  it('reads a call held for a human decision as waiting, not failed', () => {
+    const held = at(4, 'tool/result', {
+      turn: 1,
+      step: 1,
+      message: { id: 'r1', role: 'tool', toolCallId: 'c1', isError: true, source: { kind: 'tool', callId: 'c1' }, content: [] },
+      error: { name: 'AutonomyDenial', code: 'AUTONOMY_SUSPENDED' },
+    }, { surfaceOp: 'append' })
+    expect(root([...open, call(3, 'c1'), held]).root).toMatchObject({ isError: false, heldForApproval: true })
+  })
+
+  it('records that a call ran on the computer of the latest binding', () => {
+    const bound = at(3, 'environment/bound', { isolation: 'container' })
+    const released = at(4, 'environment/changed', { reason: 'released' })
+    expect(root([...open, bound, call(5, 'c1')]).ownComputer).toBe(true)
+    expect(root([...open, bound, released, call(5, 'c1')]).ownComputer).toBeUndefined()
+    expect(root([...open, at(3, 'environment/bound', { isolation: 'same-world' }), call(5, 'c1')]).ownComputer).toBeUndefined()
+  })
 })

@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-09-14-desktop-installed-update-journal.md
 /agent-note-preserve-installed-desktop-update-evidence-across-restarts:
-  en: 813f856f3457732c
-  zh: 4f88103f6402d309
+  en: 09d38f9d9084810b
+  zh: 45792fabde54ba29
 /agent-note-preserve-installed-desktop-update-evidence-across-restarts/problem:
   en: 5401829797ce63d2
   zh: 8a05a7d216aba56d
 /agent-note-preserve-installed-desktop-update-evidence-across-restarts/decision:
-  en: e475cce79960b3ee
-  zh: 1abc6cc74a891142
+  en: 986ef9c30186e218
+  zh: 5e29b8541cf6dfd2
 /agent-note-preserve-installed-desktop-update-evidence-across-restarts/alternatives-considered:
   en: bd3c8ebb1d8e2360
   zh: db38b0725b7eae9c

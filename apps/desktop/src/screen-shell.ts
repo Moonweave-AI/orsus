@@ -404,7 +404,7 @@ export class DesktopScreenShell {
         }
         break
       case 'screen.shortcut.configure': {
-        const status = this.shortcuts.configure(message.accelerator)
+        const status = message.enabled === false ? this.shortcuts.disable() : this.shortcuts.configure(message.accelerator)
         if (message.requestId !== undefined) {
           this.forwardToHost({ type: 'screen.shortcut.status', requestId: message.requestId, status })
         }
@@ -790,7 +790,8 @@ export class DesktopScreenShell {
       if (message.type === 'screen.command' && message.command.action === 'stop' && !this.barWindow.isVisible) {
         this.barWindow.show()
       }
-      this.barWindow.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' })
+      this.barWindow.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable',
+        ...(message.type === 'screen.command' && message.command.action === 'send' ? { text: message.command.text } : {}) })
     }
     return false
   }

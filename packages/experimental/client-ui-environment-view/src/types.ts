@@ -12,6 +12,9 @@ export const VIEW_SURFACES = ['browser', 'desktop'] as const
 /** One surface of the environment view. */
 export type ViewSurface = (typeof VIEW_SURFACES)[number]
 
+/** The Agent's browser tab, this computer, or the Agent's own computer. */
+export type ComputerUsePlace = 'tab' | 'mine' | 'own'
+
 /** Identifies one takeover from its start until its return. */
 export type TakeoverId = Branded<'TakeoverId'>
 
@@ -28,6 +31,8 @@ export interface TakeoverView {
   readonly startedAt: number
   /** Present while an approved takeover awaits its first attached viewer. */
   readonly claimable?: true
+  /** The agent stopped at a sign-in page and the person signs in through the view. */
+  readonly signin?: true
 }
 
 /** Environment facts the empty state and the surface picker need. */
@@ -246,6 +251,16 @@ export type DeskSizePreset = 'small' | 'medium' | 'large'
 /** Compute source selectable when giving an agent a virtual computer (Q3). */
 export type DeskProviderSource = 'local-docker' | 'remote-ssh' | 'cloud'
 
+/** Saved defaults for a new agent computer. */
+export interface AgentComputerDefaults {
+  /** CPU and memory preset. */
+  readonly sizePreset: DeskSizePreset
+  /** Where the computer runs. */
+  readonly source: DeskProviderSource
+  /** Registry that container images are pulled from; blank uses each image's own. */
+  readonly registryMirror: string
+}
+
 /** Logical viewport bounds rectangle passed when reparenting an Electron agent tab into the dock. */
 export interface DockBoundsRect {
   /** Left offset in logical DIPs. */
@@ -393,6 +408,8 @@ export interface DeskListSnapshot {
   readonly agentsWithoutComputer: readonly AgentWithoutComputer[]
   /** Live `DK-4` local container runtime readiness and onboarding metadata. */
   readonly containerRuntime: ContainerRuntimeReadiness
+  /** Choices offered first when a person gives an agent a computer. */
+  readonly newComputer: AgentComputerDefaults
   /** Configured Desktop Strip visible-only thumbnail refresh interval in milliseconds. */
   readonly thumbnailIntervalMs: number
   /** Configured thumbnail width in pixels (`152`). */
@@ -477,6 +494,8 @@ export interface ScreenPermissionItem {
   readonly id: 'screen-recording' | 'accessibility' | 'microphone'
   /** Whether the OS permission is currently granted. */
   readonly granted: boolean
+  /** Tri-state probe outcome; `'unknown'` when no host screen service could inspect OS permissions. */
+  readonly status?: 'granted' | 'missing' | 'unknown' | undefined
   /** Whether this permission is required for core full-screen control. */
   readonly required: boolean
 }
@@ -485,8 +504,8 @@ export interface ScreenPermissionItem {
 export interface ComputerUseBrowserSettings {
   /** Default browser mode for agents (`builtin-tab` or `external-browser`). */
   readonly mode: BrowserModeSetting
-  /** Whether agents use an isolated persistent browser profile partition. */
-  readonly separateProfile: boolean
+  /** Browser modes this Host can carry out. */
+  readonly modes: readonly BrowserModeSetting[]
   /** Site navigation access policy (`any`, `ask-new`, `listed-only`). */
   readonly sitePolicyMode: BrowserSitePolicyModeSetting
   /** Allowed host/origin patterns when `sitePolicyMode === 'listed-only'`. */
@@ -516,8 +535,6 @@ export interface ComputerUseFullScreenSettings {
   readonly permissions: readonly ScreenPermissionItem[]
   /** Action speed preset (`deliberate`, `balanced`, `fast`). */
   readonly speed: FullScreenSpeedSetting
-  /** Confirmation posture for sensitive actions on the person's desktop. */
-  readonly confirmationPosture: 'always-confirm-sensitive' | 'confirm-all'
   /** Natural-language preferences ("How you like things done") persisted for full-screen work. */
   readonly preferencesText: string
   /** The screen session could not read its memory slot. Editing is disabled until a successful refresh. */
@@ -530,8 +547,6 @@ export interface ComputerUseFullScreenSettings {
   readonly voiceModelStatus: 'ready' | 'selected' | 'standby' | 'preparing' | 'downloading' | 'not-installed' | 'unavailable'
   /** Registered streaming provider name, empty when no provider matches the selected mode. */
   readonly voiceModelLabel: string
-  /** Whether the person has already dismissed the first-use sheet. */
-  readonly firstUseSheetSeen: boolean
 }
 
 /** Agents' computers subsection state (`DK-7`) in Settings › Computer use. */
@@ -542,16 +557,10 @@ export interface ComputerUseAgentsComputersSettings {
   readonly defaultSizePreset: DeskSizePreset
   /** Default compute source (`local-docker`, `remote-ssh`, `cloud`). */
   readonly defaultSource: DeskProviderSource
-  /** Optional saved SSH profile id when using `remote-ssh`. */
-  readonly sshProfileId?: string | undefined
-  /** Optional cloud provider endpoint when using `cloud`. */
-  readonly cloudEndpoint?: string | undefined
-  /** Optional container registry mirror URL (Q3). */
-  readonly registryMirror?: string | undefined
+  /** Registry that container images are pulled from; blank uses each image's own. */
+  readonly registryMirror: string
   /** Idle sleep timeout for running agent computers. */
   readonly idleSleep: IdleSleepTimeoutSetting
-  /** Whether agent computers keep persistent workspace volumes & sign-ins across sleep/wake. */
-  readonly keepFilesAndSignIns: boolean
   /** Per-agent virtual computer toggle rows. */
   readonly agents: readonly {
     readonly residentId: string
@@ -578,15 +587,15 @@ export interface ComputerUseSettingsSnapshot {
 export interface ComputerUseSettingsPatch {
   readonly browser?: Partial<Pick<
     ComputerUseBrowserSettings,
-    'mode' | 'separateProfile' | 'sitePolicyMode' | 'allowedOrigins' | 'blockedOrigins'
+    'mode' | 'sitePolicyMode' | 'allowedOrigins' | 'blockedOrigins'
   >> | undefined
   readonly fullScreen?: Partial<Pick<
     ComputerUseFullScreenSettings,
-    'enabled' | 'shortcut' | 'speed' | 'confirmationPosture' | 'preferencesText' | 'voiceMode' | 'firstUseSheetSeen'
+    'enabled' | 'shortcut' | 'speed' | 'preferencesText' | 'voiceMode'
   >> | undefined
   readonly agentsComputers?: Partial<Pick<
     ComputerUseAgentsComputersSettings,
-    'defaultSizePreset' | 'defaultSource' | 'sshProfileId' | 'cloudEndpoint' | 'registryMirror' | 'idleSleep' | 'keepFilesAndSignIns'
+    'defaultSizePreset' | 'defaultSource' | 'registryMirror' | 'idleSleep'
   >> | undefined
 }
 

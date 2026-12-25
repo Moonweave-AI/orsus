@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url)
 const hasDisplay = process.platform !== 'linux' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
 
 it.skipIf(!hasDisplay)('retains the same opaque account scope after an Electron restart', { retry: 0 }, async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-feed-storage-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-feed-storage-'))
   try {
     const built = fileURLToPath(new URL('../lib/types/feed-storage.js', import.meta.url))
     if (!existsSync(built)) throw new Error('Build desktop artifacts before running the feed storage smoke')

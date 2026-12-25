@@ -248,7 +248,7 @@ async function setupCuaHarness(options: {
   await ctx.plugin(UserQuestions)
   if (attachmentRoot !== undefined) {
     ctx.llm.registerAdapter(['fixture'], new ImageFixtureAdapter())
-    await ctx.plugin(LocalAttachmentStore, { dshHome: attachmentRoot })
+    await ctx.plugin(LocalAttachmentStore, { orsusHome: attachmentRoot })
   }
   if (options.residentId !== undefined) {
     ctx.provide('residentBindings' as never, {
@@ -311,7 +311,7 @@ async function setupCuaHarness(options: {
 
   const fake = createFakeChannel(options.nativeHandler ?? defaultHandler)
   installCua(ctx, CuaConfig({ allowedApps: [MAIL_GRANT, SAFARI_GRANT] }), {
-    helperPath: '/fixture/dsh-cua-native',
+    helperPath: '/fixture/orsus-cua-native',
     createChannel: fake.createChannel,
     guidance: 'fixture guidance',
     description: 'fixture description',

@@ -8,6 +8,7 @@
 
 import type { ActionClassification, ClassifierCall } from '@moonweaveai/orsus-experimental-autonomy'
 import type { PreToolDecision, ToolExecution } from '@moonweaveai/orsus-tools'
+import { nonBlankStringFields } from '@moonweaveai/orsus-util-values'
 import { PackFinanceError } from '../errors.ts'
 
 /** Stage 2 `never`-class finance actions that no charter level, approval, or permission mode may allow. */
@@ -354,20 +355,6 @@ function stripMcpToolPrefix(toolName: string): string {
   return toolName
 }
 
-function asObjectRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  return value as Readonly<Record<string, unknown>>
-}
-
-function extractStringFields(record: Readonly<Record<string, unknown>>, keys: readonly string[]): string[] {
-  const values: string[] = []
-  for (const key of keys) {
-    const raw = record[key]
-    if (typeof raw === 'string' && raw.trim() !== '') values.push(raw.trim())
-  }
-  return values
-}
-
 function matchNeverActionByToolName(rawName: string): FinanceNeverActionClass | undefined {
   if (TRADE_TOOL_PATTERNS.some(pattern => pattern.test(rawName))) return 'trade'
   if (PAYMENT_TOOL_PATTERNS.some(pattern => pattern.test(rawName))) return 'payment'
@@ -375,10 +362,15 @@ function matchNeverActionByToolName(rawName: string): FinanceNeverActionClass | 
   return undefined
 }
 
+function asObjectRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  return value as Readonly<Record<string, unknown>>
+}
+
 function matchNeverActionByArgs(input: unknown): { readonly actionClass: FinanceNeverActionClass; readonly detail: string } | undefined {
   const record = asObjectRecord(input)
   if (record === undefined) return undefined
-  const candidates = extractStringFields(record, ['action', 'operation', 'method', 'endpoint', 'orderType', 'order_type', 'intent'])
+  const candidates = nonBlankStringFields(record, ['action', 'operation', 'method', 'endpoint', 'orderType', 'order_type', 'intent'])
   for (const candidate of candidates) {
     const normalized = normalizeToken(candidate)
     if (TRADE_ARGUMENT_ACTIONS.has(normalized)) {
@@ -455,10 +447,9 @@ export function evaluateFinanceCallSafety(
   }
 
   if (options.shellTools.has(lowerTool) || options.shellTools.has(lowerRaw)) {
-    const record = asObjectRecord(call.input)
     const commandText = typeof call.input === 'string'
       ? call.input
-      : record !== undefined ? extractStringFields(record, options.commandArguments).join('\n') : ''
+      : nonBlankStringFields(call.input, options.commandArguments).join('\n')
     if (commandText !== '') {
       const byCommand = matchNeverActionByCommand(commandText)
       if (byCommand !== undefined) {

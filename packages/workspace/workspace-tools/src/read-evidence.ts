@@ -1,4 +1,4 @@
-/** Exact successful tool-read metadata, separate from declarations and approval. @module dsh-workspace-tools/read-evidence */
+/** Exact successful tool-read metadata, separate from declarations and approval. @module orsus-workspace-tools/read-evidence */
 import type { DataReference, DataVersion } from '@moonweaveai/orsus-data-tree'
 import type { OrsusCallContext } from './types.ts'
 

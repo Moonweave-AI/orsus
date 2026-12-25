@@ -160,12 +160,9 @@ it.each(workloads.flatMap(workload => [1, 2, 3].map(sample => ({ ...workload, sa
           requests.push({ path, durationMs: timing.responseEnd, bodyBytes: body.length })
         })())
       })
-      await page.addInitScript((ids) => { for (const id of ids) localStorage.setItem(`orsus.guidedTour.seen.${id}`, '1') }, [space.id, isolated.space.id])
       await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
-      const tour = page.getByRole('button', { name: 'Close guided tour', exact: true })
-      if (await tour.isVisible()) await tour.click()
-      await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
-      await page.getByRole('menuitem').filter({ has: page.getByText(space.title, { exact: true }) }).click()
+      await page.getByRole('button', { name: /^Switch space · / }).click()
+      await page.getByRole('menuitemradio').filter({ has: page.getByText(space.title, { exact: true }) }).click()
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Performance.enable')
       await cdp.send('HeapProfiler.collectGarbage')
@@ -228,7 +225,7 @@ it.each(workloads.flatMap(workload => [1, 2, 3].map(sample => ({ ...workload, sa
       }), 'wheel'))
       await cdp.send('HeapProfiler.collectGarbage')
       const retainedList = await metrics(cdp)
-      const canvas = explorer.getByRole('img', { name: 'Knowledge graph', exact: true })
+      const map = explorer.locator('[data-memory-map]')
       const graphRequests: Request[] = []
       const collectGraphRequest = (request: Request) => {
         if (new URL(request.url()).pathname === '/api/knowledgePage/listMemories') graphRequests.push(request)
@@ -236,20 +233,19 @@ it.each(workloads.flatMap(workload => [1, 2, 3].map(sample => ({ ...workload, sa
       page.on('request', collectGraphRequest)
       try {
         samples.push(await measure(page, cdp, 'graph-first-frame',
-          () => explorer.locator('[data-memory-view-tab="graph"]').click(),
+          () => explorer.getByRole('tab', { name: 'Map', exact: true }).click(),
           async () => {
             const ready = await page.waitForFunction(() => {
               const region = [...document.querySelectorAll<HTMLElement>('[data-memory-explorer]')].find(node =>
                 node.checkVisibility({ visibilityProperty: true }) && node.getBoundingClientRect().width > 0)
-              if (!region?.querySelector('[data-memory-view-tab="graph"][aria-selected="true"]')) return false
+              if (region === undefined) return false
               if (region.querySelector('[role="alert"]') !== null) return 'error'
-              const graph = region.querySelector<HTMLCanvasElement>('canvas[aria-label="Knowledge graph"]')
-              return region.getAttribute('aria-busy') === 'false' && graph?.checkVisibility({ visibilityProperty: true })
-                && Number(graph.dataset.perfNodes) > 0 && Number(graph.dataset.perfEdges) > 0
-                && graph.dataset.perfRenderMs !== undefined
+              return region.getAttribute('aria-busy') === 'false'
+                && region.querySelector('[data-memory-map] [data-map-node]') !== null
+                && region.querySelector('[data-memory-map] [data-map-link]') !== null
             })
             try {
-              if (await ready.jsonValue() === 'error') throw new Error('The graph tab reported a failed memory read.')
+              if (await ready.jsonValue() === 'error') throw new Error('The map reported a failed memory read.')
             } finally {
               await ready.dispose()
             }
@@ -258,31 +254,28 @@ it.each(workloads.flatMap(workload => [1, 2, 3].map(sample => ({ ...workload, sa
         const state = await page.evaluate(() => [...document.querySelectorAll('[data-memory-explorer]')].map(node => ({
           visible: node.checkVisibility({ visibilityProperty: true }),
           busy: node.getAttribute('aria-busy'),
-          view: node.querySelector('[data-memory-view-tab][aria-selected="true"]')?.getAttribute('data-memory-view-tab'),
+          circles: node.querySelectorAll('[data-map-node]').length,
           cards: node.querySelectorAll('[data-memory-card]').length,
           alert: node.querySelector('[role="alert"]')?.textContent,
-          canvas: node.querySelector<HTMLCanvasElement>('canvas')?.dataset,
         })))
         const reads = graphRequests.map(request => ({ timing: request.timing(), failure: request.failure() }))
         throw new Error(`Graph first frame failed ${JSON.stringify({ state, reads, tripwire })}`, { cause: error })
       } finally {
         page.off('request', collectGraphRequest)
       }
-      const graph = await canvas.evaluate(node => ({ nodes: node.getAttribute('data-perf-nodes'), edges: node.getAttribute('data-perf-edges'), overlaps: node.getAttribute('data-perf-overlaps'), sleeping: node.getAttribute('data-perf-sleeping'), renderMs: node.getAttribute('data-perf-render-ms') }))
-      const toolbar = explorer.getByRole('toolbar', { name: 'Knowledge graph', exact: true })
-      const beforeZoom = await toolbar.textContent()
-      samples.push(await measure(page, cdp, 'graph-zoom', () => explorer.getByRole('button', { name: 'Zoom in', exact: true }).click(), () => page.waitForFunction(before => document.querySelector('[role="toolbar"][aria-label="Knowledge graph"]')?.textContent !== before, beforeZoom)))
-      await explorer.locator('[data-memory-view-tab="list"]').click()
+      const graph = { nodes: await map.locator('[data-map-node]').count(), links: await map.locator('[data-map-link]').count() }
+      const world = map.locator('[data-map-world]')
+      const beforeZoom = await world.getAttribute('style')
+      samples.push(await measure(page, cdp, 'graph-zoom', () => explorer.getByRole('button', { name: 'Zoom in', exact: true }).click(), () => page.waitForFunction(before => document.querySelector('[data-map-world]')?.getAttribute('style') !== before, beforeZoom)))
+      await explorer.getByRole('tab', { name: 'All', exact: true }).click()
       await explorer.locator('[data-memory-nav="entities"]').click()
       await readyCount(0)
       samples.push(await measure(page, cdp, 'entity-selection', () => explorer.locator('div[role="button"][tabindex="0"]').filter({ hasText: 'Synthetic entity' }).first().click(), () => explorer.getByLabel('Memory details', { exact: true }).waitFor()))
-      samples.push(await measure(page, cdp, 'selected-local-graph', () => explorer.getByRole('button', { name: 'Explore in local graph', exact: true }).click(), async () => {
-        await canvas.waitFor()
-        await explorer.getByRole('tab', { name: 'Local', exact: true, selected: true }).waitFor()
-        await explorer.getByLabel('Memory details', { exact: true }).waitFor()
+      samples.push(await measure(page, cdp, 'selected-local-graph', () => explorer.getByRole('button', { name: 'Show what is around it', exact: true }).click(), async () => {
+        await map.locator('[data-map-detail]').waitFor()
       }))
       await explorer.getByRole('button', { name: 'Close', exact: true }).click()
-      await explorer.locator('[data-memory-view-tab="list"]').click()
+      await explorer.getByRole('tab', { name: 'All', exact: true }).click()
       await explorer.locator('[data-memory-nav="all"]').click()
       await readyCount(600)
       await cards.first().click()
@@ -301,8 +294,8 @@ it.each(workloads.flatMap(workload => [1, 2, 3].map(sample => ({ ...workload, sa
         await route.abort('failed')
       })
       try {
-        await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
-        await page.getByRole('menuitem').filter({ has: page.getByText(isolated.space.title, { exact: true }) }).click()
+        await page.getByRole('button', { name: /^Switch space · / }).click()
+        await page.getByRole('menuitemradio').filter({ has: page.getByText(isolated.space.title, { exact: true }) }).click()
         await page.getByRole('button', { name: 'Memory', exact: true }).click()
         await expect.poll(() => intercepted, { timeout: 10_000 }).toBe(true)
         expect(await cards.count()).toBe(0)
@@ -324,7 +317,7 @@ it.each(workloads.flatMap(workload => [1, 2, 3].map(sample => ({ ...workload, sa
       const retainedAfterSwitch = await metrics(cdp)
       await Promise.all(pending)
       expect(tripwire.pageErrors).toEqual([])
-      console.info(`MEMORY_STUDIO_REPORT ${JSON.stringify({ clockRevision: 'designated-trusted-input-v2', entryPath: 'Built Client with shipped organization-system profile in the in-process Web test scaffold; not a standalone published Host process', runtime: { node: process.version, chromium: browser.version(), platform: process.platform, arch: process.arch, viewport: { width: 1680, height: 900 } }, workload, coldWorldSample: workload.sample, independentSamplesPerWorkload: 3, repeatedWarmSamples: 3, manuallySeededFacts: workload.facts, manuallySeededRelations: workload.facts, uniqueSeededEntityNames: workload.entities + 1, paginatedRows: 600, sourceSessions: 8, graph, retainedBeforeMemory, retainedList, retainedAfterSwitch, samples, requests, exclusions: ['external LLM extraction and retrieval generation', 'live Desktop', 'full-library graph: initial snapshot has at most 300 edges and 120 entity summaries', 'all-library row DOM: only 600 rows loaded', 'canvas pointer hit testing: selection uses entity directory and local-graph action', 'heap snapshots retain different visible panels and datasets; this is not a matched leak test', 'hardware presentation; two rAF callbacks are rendering opportunities', 'timing includes automation readiness observation overhead; raw event-to-ready is not physical presentation'] })}`)
+      console.info(`MEMORY_STUDIO_REPORT ${JSON.stringify({ clockRevision: 'designated-trusted-input-v2', entryPath: 'Built Client with shipped organization-system profile in the in-process Web test scaffold; not a standalone published Host process', runtime: { node: process.version, chromium: browser.version(), platform: process.platform, arch: process.arch, viewport: { width: 1680, height: 900 } }, workload, coldWorldSample: workload.sample, independentSamplesPerWorkload: 3, repeatedWarmSamples: 3, manuallySeededFacts: workload.facts, manuallySeededRelations: workload.facts, uniqueSeededEntityNames: workload.entities + 1, paginatedRows: 600, sourceSessions: 8, graph, retainedBeforeMemory, retainedList, retainedAfterSwitch, samples, requests, exclusions: ['external LLM extraction and retrieval generation', 'live Desktop', 'full-library graph: initial snapshot has at most 300 edges and 120 entity summaries', 'all-library row DOM: only 600 rows loaded', 'map pointer picking: selection uses the entity directory and its map action', 'heap snapshots retain different visible panels and datasets; this is not a matched leak test', 'hardware presentation; two rAF callbacks are rendering opportunities', 'timing includes automation readiness observation overhead; raw event-to-ready is not physical presentation'] })}`)
     } finally { await browser.close() }
   } finally { await host.close() }
 })

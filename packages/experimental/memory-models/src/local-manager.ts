@@ -40,6 +40,7 @@ import {
   type FetchLike,
   invokeLlamaCppEmbeddings,
   invokeLlamaCppRerank,
+  rerankPortScores,
 } from './adapters.ts'
 import { computeEmbeddingSpaceId, detectHostPlatformTarget, isSupportedPlatformTarget } from './model_registry.ts'
 import {
@@ -1416,6 +1417,35 @@ export class OrsusLocalModelManager {
     )
   }
 
+  private recordDownloadFailure(signal: AbortSignal, err: unknown): void {
+    if (signal.aborted) {
+      this.downloadState = 'idle'
+      this.downloadProgress = null
+    } else {
+      this.downloadState = 'error'
+      this.lastError = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  private releaseDownloadController(controller: AbortController): void {
+    if (this.activeDownloadController === controller) {
+      this.activeDownloadController = null
+    }
+  }
+
+  /** Delete the installed llama.cpp runtime, if present, and append its path to `removed`. */
+  private async removeRuntimeDir(removed: string[]): Promise<void> {
+    const runtimeDir = join(this.storageDir, 'runtime')
+    try {
+      await stat(runtimeDir)
+      await rm(runtimeDir, { recursive: true, force: true })
+      removed.push(runtimeDir)
+      this.runtimeBinaryPath = null
+    } catch (err) {
+      if (!isErrnoCode(err, 'ENOENT')) throw err
+    }
+  }
+
   /**
    * Evaluate host RAM, free disk, and platform support to recommend Tier 0, Tier 1-Eco, or Tier 1-Balanced.
    * @returns {@link TierRecommendation}.
@@ -1433,17 +1463,22 @@ export class OrsusLocalModelManager {
     const lowRamProtected = totalMb < this.spec.minRamMbForTier1Eco
     const lowDiskProtected = hostFreeDiskMb !== null && hostFreeDiskMb < this.spec.minFreeDiskMbForTier1Eco
 
+    // The fields that every recommendation reports about the tier and this host.
+    const recommend = <T extends TierRecommendation['recommendedTier'] & TierRecommendation['recommendedHardwareTier']>(tier: T) => ({
+      recommendedTier: tier,
+      recommendedHardwareTier: tier,
+      hostTotalRamMb: totalMb,
+      hostFreeRamMb: freeMb,
+      hostFreeDiskMb,
+      minRamMbForTier1: this.spec.minRamMbForTier1Eco,
+      minRamMbForTier1Balanced: this.spec.minRamMbForTier1Balanced,
+      minFreeDiskMbForTier1Eco: this.spec.minFreeDiskMbForTier1Eco,
+      minFreeDiskMbForTier1Balanced: this.spec.minFreeDiskMbForTier1Balanced,
+    })
+
     if (!platformSupported) {
       return {
-        recommendedTier: 'tier0_zero_download',
-        recommendedHardwareTier: 'tier0_zero_download',
-        hostTotalRamMb: totalMb,
-        hostFreeRamMb: freeMb,
-        hostFreeDiskMb,
-        minRamMbForTier1: this.spec.minRamMbForTier1Eco,
-        minRamMbForTier1Balanced: this.spec.minRamMbForTier1Balanced,
-        minFreeDiskMbForTier1Eco: this.spec.minFreeDiskMbForTier1Eco,
-        minFreeDiskMbForTier1Balanced: this.spec.minFreeDiskMbForTier1Balanced,
+        ...recommend('tier0_zero_download'),
         lowRamProtected,
         lowDiskProtected,
         platformSupported: false,
@@ -1455,15 +1490,7 @@ export class OrsusLocalModelManager {
 
     if (lowRamProtected) {
       return {
-        recommendedTier: 'tier0_zero_download',
-        recommendedHardwareTier: 'tier0_zero_download',
-        hostTotalRamMb: totalMb,
-        hostFreeRamMb: freeMb,
-        hostFreeDiskMb,
-        minRamMbForTier1: this.spec.minRamMbForTier1Eco,
-        minRamMbForTier1Balanced: this.spec.minRamMbForTier1Balanced,
-        minFreeDiskMbForTier1Eco: this.spec.minFreeDiskMbForTier1Eco,
-        minFreeDiskMbForTier1Balanced: this.spec.minFreeDiskMbForTier1Balanced,
+        ...recommend('tier0_zero_download'),
         lowRamProtected: true,
         lowDiskProtected,
         platformSupported: true,
@@ -1475,15 +1502,7 @@ export class OrsusLocalModelManager {
 
     if (lowDiskProtected) {
       return {
-        recommendedTier: 'tier0_zero_download',
-        recommendedHardwareTier: 'tier0_zero_download',
-        hostTotalRamMb: totalMb,
-        hostFreeRamMb: freeMb,
-        hostFreeDiskMb,
-        minRamMbForTier1: this.spec.minRamMbForTier1Eco,
-        minRamMbForTier1Balanced: this.spec.minRamMbForTier1Balanced,
-        minFreeDiskMbForTier1Eco: this.spec.minFreeDiskMbForTier1Eco,
-        minFreeDiskMbForTier1Balanced: this.spec.minFreeDiskMbForTier1Balanced,
+        ...recommend('tier0_zero_download'),
         lowRamProtected: false,
         lowDiskProtected: true,
         platformSupported: true,
@@ -1497,15 +1516,7 @@ export class OrsusLocalModelManager {
       hostFreeDiskMb === null || hostFreeDiskMb >= this.spec.minFreeDiskMbForTier1Balanced
     if (totalMb >= this.spec.minRamMbForTier1Balanced && diskSupportsBalanced) {
       return {
-        recommendedTier: 'tier1_balanced',
-        recommendedHardwareTier: 'tier1_balanced',
-        hostTotalRamMb: totalMb,
-        hostFreeRamMb: freeMb,
-        hostFreeDiskMb,
-        minRamMbForTier1: this.spec.minRamMbForTier1Eco,
-        minRamMbForTier1Balanced: this.spec.minRamMbForTier1Balanced,
-        minFreeDiskMbForTier1Eco: this.spec.minFreeDiskMbForTier1Eco,
-        minFreeDiskMbForTier1Balanced: this.spec.minFreeDiskMbForTier1Balanced,
+        ...recommend('tier1_balanced'),
         lowRamProtected: false,
         lowDiskProtected: false,
         platformSupported: true,
@@ -1516,15 +1527,7 @@ export class OrsusLocalModelManager {
     }
 
     return {
-      recommendedTier: 'tier1_eco',
-      recommendedHardwareTier: 'tier1_eco',
-      hostTotalRamMb: totalMb,
-      hostFreeRamMb: freeMb,
-      hostFreeDiskMb,
-      minRamMbForTier1: this.spec.minRamMbForTier1Eco,
-      minRamMbForTier1Balanced: this.spec.minRamMbForTier1Balanced,
-      minFreeDiskMbForTier1Eco: this.spec.minFreeDiskMbForTier1Eco,
-      minFreeDiskMbForTier1Balanced: this.spec.minFreeDiskMbForTier1Balanced,
+      ...recommend('tier1_eco'),
       lowRamProtected: false,
       lowDiskProtected: false,
       platformSupported: true,
@@ -1672,18 +1675,10 @@ export class OrsusLocalModelManager {
       })
       return extractedBinary
     } catch (err) {
-      if (combinedSignal.aborted) {
-        this.downloadState = 'idle'
-        this.downloadProgress = null
-      } else {
-        this.downloadState = 'error'
-        this.lastError = err instanceof Error ? err.message : String(err)
-      }
+      this.recordDownloadFailure(combinedSignal, err)
       throw err
     } finally {
-      if (this.activeDownloadController === downloadCtrl) {
-        this.activeDownloadController = null
-      }
+      this.releaseDownloadController(downloadCtrl)
     }
   }
 
@@ -2043,15 +2038,7 @@ export class OrsusLocalModelManager {
       const remaining = await this.inspectAssets()
       const anyInstalled = remaining.some(a => a.installed || a.partialBytes > 0)
       if (!anyInstalled) {
-        const runtimeDir = join(this.storageDir, 'runtime')
-        try {
-          await stat(runtimeDir)
-          await rm(runtimeDir, { recursive: true, force: true })
-          removed.push(runtimeDir)
-          this.runtimeBinaryPath = null
-        } catch (err) {
-          if (!isErrnoCode(err, 'ENOENT')) throw err
-        }
+        await this.removeRuntimeDir(removed)
       }
     }
     return removed
@@ -2265,18 +2252,10 @@ export class OrsusLocalModelManager {
       this.downloadState = 'idle'
       return installedPaths
     } catch (err) {
-      if (combinedSignal.aborted) {
-        this.downloadState = 'idle'
-        this.downloadProgress = null
-      } else {
-        this.downloadState = 'error'
-        this.lastError = err instanceof Error ? err.message : String(err)
-      }
+      this.recordDownloadFailure(combinedSignal, err)
       throw err
     } finally {
-      if (this.activeDownloadController === downloadCtrl) {
-        this.activeDownloadController = null
-      }
+      this.releaseDownloadController(downloadCtrl)
     }
   }
 
@@ -2767,11 +2746,7 @@ export class OrsusLocalModelManager {
           deadlineMs: input.deadline_ms,
         })
         return {
-          scores: res.items.map(item => ({
-            id: item.id,
-            raw_logit: item.rawScore,
-            normalized_score: item.sigmoidScore ?? 1 / (1 + Math.exp(-item.rawScore)),
-          })),
+          scores: rerankPortScores(res.items),
           score_type: 'raw_logit_difference',
           model_id: res.modelId,
           model_revision: res.modelRevision,
@@ -2839,15 +2814,7 @@ export class OrsusLocalModelManager {
       }
     }
     if (options?.removeRuntime === true) {
-      const runtimeDir = join(this.storageDir, 'runtime')
-      try {
-        await stat(runtimeDir)
-        await rm(runtimeDir, { recursive: true, force: true })
-        removed.push(runtimeDir)
-        this.runtimeBinaryPath = null
-      } catch (err) {
-        if (!isErrnoCode(err, 'ENOENT')) throw err
-      }
+      await this.removeRuntimeDir(removed)
     }
     return removed
   }

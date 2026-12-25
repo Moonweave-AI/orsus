@@ -364,6 +364,11 @@ export interface SpaceSnapshot {
   /** Agents owned by another service whose anchor page the viewer can read; they have no `AgentRecord` here. */
   readonly directoryAgents?: readonly SpaceDirectoryAgent[]
   readonly comments: (CommentRecord & { readonly id: string })[]
+  /**
+   * Names of the directory agents that wrote one of `comments`, including those without an anchor page in this ledger,
+   * which `directoryAgents` cannot list.
+   */
+  readonly commentAuthors?: readonly { readonly id: string; readonly name: string }[]
   readonly references: ReferenceView[]
   /** Incoming canonical relations grouped once per visible source and target. */
   readonly referenceSources?: readonly ReferenceSourceGroup[]
@@ -527,6 +532,14 @@ export interface TeamActivity {
  */
 export type ActivityOriginAccess = (origin: ActivityOrigin, viewer: { readonly spaceId: string; readonly actorId: string }) => boolean
 
+/**
+ * Whether an activity row about `entity` must not quote it for this viewer now, for example while its content is
+ * deleted. A rule answers from current state, so the quote returns when the content does.
+ */
+export type ActivityQuoteRule = (
+  entity: { readonly kind: string; readonly id: string }, viewer: { readonly spaceId: string; readonly actorId: string },
+) => boolean
+
 /** A page of durable activity, newest first. */
 export interface TeamActivityPage {
   readonly items: readonly TeamActivity[]
@@ -550,5 +563,5 @@ export interface PageRevisionsPage {
   readonly items: readonly PageRevisionSummary[]
   readonly nextBeforeSequence: number | null
 }
-export type { AccessRequestRecord } from './access-requests.ts'
+export type { AccessRequestRecord, AccessTargetKind } from './access-requests.ts'
 export type { BlockAuthor } from './page-docs.ts'

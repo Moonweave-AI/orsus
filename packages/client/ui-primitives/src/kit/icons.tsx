@@ -22,7 +22,7 @@ export interface StrokeIconFrameProps {
  */
 export function StrokeIcon({ size, children }: StrokeIconFrameProps): ReactNode {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}
+    <svg data-icon="" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
     </svg>
@@ -35,7 +35,7 @@ export function StrokeIcon({ size, children }: StrokeIconFrameProps): ReactNode 
  * @returns the SVG icon.
  */
 export function IconArrowUp({ size = 16 }: StrokeIconProps): ReactNode {
-  return <StrokeIcon size={size}><path vectorEffect="non-scaling-stroke" d="m5 12 7-7 7 7" /><path vectorEffect="non-scaling-stroke" d="M12 19V5" /></StrokeIcon>
+  return <StrokeIcon size={size}><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></StrokeIcon>
 }
 
 /**
@@ -44,5 +44,5 @@ export function IconArrowUp({ size = 16 }: StrokeIconProps): ReactNode {
  * @returns the SVG icon.
  */
 export function IconArrowDown({ size = 16 }: StrokeIconProps): ReactNode {
-  return <StrokeIcon size={size}><path vectorEffect="non-scaling-stroke" d="M12 5v14" /><path vectorEffect="non-scaling-stroke" d="m19 12-7 7-7-7" /></StrokeIcon>
+  return <StrokeIcon size={size}><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></StrokeIcon>
 }

@@ -1,10 +1,10 @@
 /** Publisher signature refusal for declared package permissions. */
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { permissionsSigningPayload, type DshPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
+import { permissionsSigningPayload, type OrsusPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
 import { hasInvalidSignature, importPublisherKeys } from '../src/signature.ts'
 
-const PERMISSIONS: DshPermissionsManifest = { effect: 'write', domains: ['api.example'], dataDestinations: [], secrets: false }
+const PERMISSIONS: OrsusPermissionsManifest = { effect: 'write', domains: ['api.example'], dataDestinations: [], secrets: false }
 const pair = generateKeyPairSync('ed25519')
 const publicText = pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
 const keys = importPublisherKeys({ acme: publicText })

@@ -13,7 +13,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { EntitySurfaceContext, type EntitySurfaceHost } from '@moonweaveai/orsus-client-ui-primitives'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -73,6 +73,7 @@ describe('P1-23 Everything-is-a-Page: folder docs open as full editable pages wi
     const childB = doc('c2', { title: 'Runbooks', parent: 'dir', order: 2 })
     const fake = fakeStore([folder, childA, childB])
     const controller = new DocsController(fake.store as never, peopleSource)
+    controller.select('dir')
     const useModel = makeModelHook(controller)
 
     render(
@@ -83,10 +84,14 @@ describe('P1-23 Everything-is-a-Page: folder docs open as full editable pages wi
     )
 
     await screen.findByLabelText('Engineering Hub')
-    // Full Topbar controls enabled (not hidden like retired FolderPage)
+    // Full page controls enabled (not hidden like retired FolderPage): Comments in the bar, source mode and outline in Page actions
     expect(screen.getByRole('button', { name: en['comments.title'] })).toBeTruthy()
-    expect(screen.getByRole('button', { name: en['outline.title'] })).toBeTruthy()
-    expect(screen.getByRole('button', { name: en['mode.source'] })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['outline.title'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['mode.source'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['menu.label'] }))
+    expect(await screen.findByRole('menuitem', { name: en['mode.source'] })).toBeTruthy()
+    expect(screen.getByRole('menuitemcheckbox', { name: en['outline.title'] })).toBeTruthy()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     // Editable body is rendered in BlockEditor without hiding doc.body
     expect(screen.getByText('Team notes.')).toBeTruthy()
     // Sleek collapsible Subpages strip lists child pages and toggles cleanly
@@ -111,8 +116,8 @@ describe('P1-23 Everything-is-a-Page: folder docs open as full editable pages wi
   })
 })
 
-describe('P1-27 Monotonic Left Sidebar Tree Alignment', () => {
-  it('renders permanent 16px chevron slots on every row and strictly monotonic 8 + depth * 16 px indentation', () => {
+describe('Docs sidebar page tree', () => {
+  it('opens the branch of the open page and indents 6 + depth * 14 px with a chevron slot on every row', () => {
     const docs: readonly DocEntity[] = [
       doc('root-parent', { title: 'Root Parent', order: 1, fav: true }),
       doc('child-parent', { title: 'Child Parent', parent: 'root-parent', order: 1 }),
@@ -130,25 +135,24 @@ describe('P1-27 Monotonic Left Sidebar Tree Alignment', () => {
         useModel={useModel}
         usePanel={useDocsPanel}
         commands={controller}
-        spaceName={() => 'Product'}
         onSelectPanel={vi.fn()}
       />,
     )
 
-    // Depth 0 and depth 1 are open by default, so all 4 items are immediately visible
+    // Branches start closed; a chevron discloses one level
+    act(() => { controller.select('root-leaf') })
+    for (const title of ['Root Parent', 'Child Parent']) {
+      const row = screen.queryByRole('treeitem', { name: new RegExp(title) })
+      const chevron = row === null ? null : within(row).queryByRole('button', { name: t('sidebar.toggle'), expanded: false })
+      if (chevron !== null) fireEvent.click(chevron)
+    }
     const allTreeItems = screen.getAllByRole('treeitem')
     expect(allTreeItems.length).toBe(4)
-
-    // Every tree row MUST have a permanent chevron slot (never omitted on leaves!)
-    for (const item of allTreeItems) {
-      const sideRow = item.firstElementChild as HTMLElement
-      expect(sideRow.querySelector('[data-chev-slot]')).toBeTruthy()
-    }
+    for (const item of allTreeItems) expect(item.querySelector('[data-chev-slot]')).toBeTruthy()
 
     const padOf = (title: string): number => {
-      const item = screen.getAllByRole('treeitem').find(el => (el.firstElementChild?.textContent ?? '').includes(title))!
-      const sideRow = item.firstElementChild as HTMLElement
-      return Number.parseInt(sideRow.style.paddingLeft, 10)
+      const item = screen.getAllByRole('treeitem').find(el => (el.textContent ?? '').includes(title))!
+      return Number.parseInt(item.style.paddingLeft, 10)
     }
 
     expect(padOf('Root Parent')).toBe(SIDEBAR_BASE_INDENT_PX)
@@ -159,19 +163,13 @@ describe('P1-27 Monotonic Left Sidebar Tree Alignment', () => {
     expect(padOf('Root Parent')).toBeLessThan(padOf('Child Parent'))
     expect(padOf('Child Parent')).toBeLessThan(padOf('Grandchild Leaf'))
 
-    // Favorites row also aligns with the exact same left chevron gutter
-    const favLabel = screen.getAllByText('Root Parent')[0]!
-    const favRow = favLabel.parentElement as HTMLElement
-    expect(favRow.querySelector('[data-chev-slot]')).toBeTruthy()
-    expect(Number.parseInt(favRow.style.paddingLeft, 10)).toBe(SIDEBAR_BASE_INDENT_PX)
-
-    // Clicking a [role="treeitem"] wrapper directly selects that doc; child clicks do not bubble to parents.
+    // Clicking a [role="treeitem"] row selects that doc.
     const selectSpy = vi.spyOn(controller, 'select')
-    const grandchildItem = screen.getAllByRole('treeitem').find(el => (el.firstElementChild?.textContent ?? '').includes('Grandchild Leaf'))!
+    const grandchildItem = screen.getAllByRole('treeitem').find(el => (el.textContent ?? '').includes('Grandchild Leaf'))!
     fireEvent.click(grandchildItem)
     expect(selectSpy).toHaveBeenCalledTimes(1)
     expect(selectSpy).toHaveBeenLastCalledWith('grandchild')
-    const rootLeafItem = screen.getAllByRole('treeitem').find(el => (el.firstElementChild?.textContent ?? '').includes('Root Leaf'))!
+    const rootLeafItem = screen.getAllByRole('treeitem').find(el => (el.textContent ?? '').includes('Root Leaf'))!
     fireEvent.click(rootLeafItem)
     expect(selectSpy).toHaveBeenCalledTimes(2)
     expect(selectSpy).toHaveBeenLastCalledWith('root-leaf')
@@ -209,7 +207,6 @@ describe('P1-01, P1-16, P1-19, P1-24: Unified orsus:// chips, inline KaTeX, Comm
       <EntitySurfaceContext.Provider value={host}>
         <CommentsPanel
           t={t}
-          lang="en"
           now={NOW}
           commands={controller}
           docId="plan"
@@ -286,8 +283,8 @@ describe('P1-01, P1-16, P1-19, P1-24: Unified orsus:// chips, inline KaTeX, Comm
       </EntitySurfaceContext.Provider>,
     )
 
-    // P1-19: redundant Open-in mode switcher is gone from the toolbar
-    expect(screen.queryByText(en['db.openIn'])).toBeNull()
+    // The toolbar says where a clicked row opens
+    expect(screen.getByRole('button', { name: en['db.openWhen'] })).toBeTruthy()
 
     interface SavedDbViewsPayload {
       readonly docId: string
@@ -304,6 +301,7 @@ describe('P1-01, P1-16, P1-19, P1-24: Unified orsus:// chips, inline KaTeX, Comm
 
     // Open Filter Builder, add a filter rule, and verify saveDbViews persists filters
     fireEvent.click(screen.getByRole('button', { name: en['db.filter'] }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en['db.filterAdvanced'] }))
     fireEvent.click(await screen.findByRole('button', { name: en['db.addFilter'] }))
     await waitFor(() => {
       const payload = lastSavedDbViews()
@@ -314,8 +312,8 @@ describe('P1-01, P1-16, P1-19, P1-24: Unified orsus:// chips, inline KaTeX, Comm
 
     // Switch to Chart view, change chart type to Pie, verify chartConfig persisted via saveDbViews
     fireEvent.click(screen.getByRole('tab', { name: 'Chart' }))
-    const typeSelect = await screen.findByLabelText(en['db.chart.type'])
-    fireEvent.change(typeSelect, { target: { value: 'pie' } })
+    fireEvent.click(await screen.findByRole('button', { name: en['db.chart.type'] }))
+    fireEvent.click(await screen.findByRole('option', { name: en['db.chart.type.pie'] }))
     await waitFor(() => {
       const payload = lastSavedDbViews()
       expect(payload?.docId).toBe('db-persisted')
@@ -379,9 +377,9 @@ describe('P1-26 Full Notion Block Ecosystem', () => {
       />,
     )
 
-    const langSelect = screen.getByLabelText(en['block.code.language']) as HTMLSelectElement
-    expect(langSelect.options.length).toBeGreaterThanOrEqual(30)
-    fireEvent.change(langSelect, { target: { value: 'rust' } })
+    fireEvent.click(screen.getByRole('button', { name: en['block.code.language'] }))
+    expect(screen.getAllByRole('option').length).toBeGreaterThanOrEqual(30)
+    fireEvent.click(screen.getByRole('option', { name: 'rust' }))
     expect(onFields).toHaveBeenCalledWith('c1', { lang: 'rust' })
 
     const wrapBtn = screen.getByRole('button', { name: en['block.code.wrap'] })
@@ -510,7 +508,7 @@ describe('P1-26 Full Notion Block Ecosystem', () => {
         t={t}
         lang="en"
         now={NOW}
-        commands={{} as never}
+        commands={{ source: { getSnapshot: () => ({ templates: [] }) } } as never}
         onOpen={vi.fn()}
         onUpdateBlock={vi.fn()}
         onInsertAfter={onInsertAfter}
@@ -522,6 +520,62 @@ describe('P1-26 Full Notion Block Ecosystem', () => {
         expect.objectContaining({ type: 'h2' }),
       ]))
     })
+    expect(screen.getByText(en.done)).toBeTruthy()
+
+    // ActionButton refuses unconfigured targetId and failed Host createDbRow without showing Done
+    const unconfiguredBtn: Block = {
+      id: 'btn2',
+      type: 'button',
+      text: JSON.stringify({ label: 'Add Row', action: 'add_db_row', payload: 'Item', targetId: '' }),
+    }
+    const runMock = vi.fn(async () => ({ ok: false as const, key: 'reason.knowledge.page/forbidden' as const }))
+    rerender(
+      <NotionSpecialBlock
+        block={unconfiguredBtn}
+        blocks={[unconfiguredBtn]}
+        doc={doc('plan')}
+        docs={[doc('db1', { kind: 'db' })]}
+        people={people}
+        t={t}
+        lang="en"
+        now={NOW}
+        commands={{ run: runMock, source: { getSnapshot: () => ({ templates: [] }) } } as never}
+        onOpen={vi.fn()}
+        onUpdateBlock={vi.fn()}
+        onInsertAfter={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Add Row' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe(en['block.button.missingTarget'])
+    expect(screen.queryByText(en.done)).toBeNull()
+
+    const failingBtn: Block = {
+      id: 'btn3',
+      type: 'button',
+      text: JSON.stringify({ label: 'Add Row', action: 'add_db_row', payload: 'Item', targetId: 'db1' }),
+    }
+    rerender(
+      <NotionSpecialBlock
+        block={failingBtn}
+        blocks={[failingBtn]}
+        doc={doc('plan')}
+        docs={[doc('db1', { kind: 'db' })]}
+        people={people}
+        t={t}
+        lang="en"
+        now={NOW}
+        commands={{ run: runMock, source: { getSnapshot: () => ({ templates: [] }) } } as never}
+        onOpen={vi.fn()}
+        onUpdateBlock={vi.fn()}
+        onInsertAfter={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Add Row' }))
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(en['reason.knowledge.page/forbidden'])
+    })
+    expect(screen.queryByText(en.done)).toBeNull()
   })
 
   it('auto-unfurls Bookmark URLs, switches all 4 Link modes & all 4 File modes with inline embed preview, and uploads via uploadDocAsset', async () => {
@@ -722,7 +776,7 @@ describe('P1-26 Full Notion Block Ecosystem', () => {
     expect(normalizeEmbedUrl('https://www.figma.com/file/xyz123/Design')?.embedUrl).toContain('figma.com/embed')
     expect(normalizeEmbedUrl('https://miro.com/app/board/uXjV123=/')?.embedUrl).toContain('miro.com/app/live-embed/uXjV123=')
     expect(normalizeEmbedUrl('https://excalidraw.com/#room=123,abc')?.provider).toBe('excalidraw')
-    expect(normalizeEmbedUrl('https://github.com/moonweaveai/cantilune')?.renderMode).toBe('github-card')
+    expect(normalizeEmbedUrl('https://github.com/moonweaveai/orsus')?.renderMode).toBe('github-card')
     expect(normalizeEmbedUrl('https://gist.github.com/alice/deadbeef1234')?.provider).toBe('github-gist')
     expect(normalizeEmbedUrl('https://codepen.io/alice/pen/xyz')?.embedUrl).toContain('/embed/xyz')
     expect(normalizeEmbedUrl('https://acme.typeform.com/to/abc123')?.provider).toBe('typeform')
@@ -741,7 +795,7 @@ describe('P1-26 Full Notion Block Ecosystem', () => {
 })
 
 describe('DocsTopbar compact mobile overflow', () => {
-  it('moves Source, Outline, and Comments into More when viewport is <= 480px', async () => {
+  it('keeps Comments on the bar and Source and Outline in More on a narrow viewport', async () => {
     const original = Object.getOwnPropertyDescriptor(window, 'matchMedia')
     const fakeMedia = {
       matches: true,
@@ -758,6 +812,7 @@ describe('DocsTopbar compact mobile overflow', () => {
       const page = doc('p-compact', { title: 'Narrow note', body: 'Hello' })
       const fake = fakeStore([page])
       const controller = new DocsController(fake.store as never, peopleSource)
+      controller.select('p-compact')
       const useModel = makeModelHook(controller)
       render(
         <>
@@ -767,17 +822,73 @@ describe('DocsTopbar compact mobile overflow', () => {
       )
       await screen.findByLabelText('Narrow note')
       expect(screen.getByRole('button', { name: en.share })).toBeTruthy()
-      const more = screen.getByRole('button', { name: en['menu.more'] })
+      const more = screen.getByRole('button', { name: en['menu.label'] })
       expect(screen.queryByRole('button', { name: en['mode.source'] })).toBeNull()
       expect(screen.queryByRole('button', { name: en['outline.title'] })).toBeNull()
-      expect(screen.queryByRole('button', { name: en['comments.title'] })).toBeNull()
+      expect(screen.getByRole('button', { name: en['comments.title'] })).toBeTruthy()
       fireEvent.click(more)
       expect(await screen.findByRole('menuitem', { name: en['mode.source'] })).toBeTruthy()
-      expect(screen.getByRole('menuitem', { name: en['outline.title'] })).toBeTruthy()
-      expect(screen.getByRole('menuitem', { name: en['comments.title'] })).toBeTruthy()
+      expect(screen.getByRole('menuitemcheckbox', { name: en['outline.title'] })).toBeTruthy()
+      expect(screen.queryByRole('menuitem', { name: en['comments.title'] })).toBeNull()
     } finally {
       if (original === undefined) Reflect.deleteProperty(window, 'matchMedia')
       else Object.defineProperty(window, 'matchMedia', original)
     }
+  })
+})
+
+describe('a table cell closed without a blur', () => {
+  it('stores the typed cell once', () => {
+    const onChange = vi.fn()
+    const view = render(<TableBlock text={'| A | B |\n| --- | --- |\n| 1 | 2 |'} headerRowLabel={en['table.headerRow']} onChange={onChange} />)
+    fireEvent.click(screen.getAllByRole('cell')[1]!)
+    fireEvent.change(screen.getByDisplayValue('2'), { target: { value: '7' } })
+    view.unmount()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0]?.[0]).toContain('7')
+  })
+
+  it('writes into the table as it is when the cell closes', () => {
+    const onChange = vi.fn()
+    const table = (first: string) => <TableBlock text={`| A | B |\n| --- | --- |\n| ${first} | 2 |`} headerRowLabel={en['table.headerRow']} onChange={onChange} />
+    const view = render(table('1'))
+    fireEvent.click(screen.getAllByRole('cell')[1]!)
+    fireEvent.change(screen.getByDisplayValue('2'), { target: { value: '7' } })
+    fireEvent.keyDown(screen.getByDisplayValue('7'), { key: 'Enter', keyCode: 229 })
+    expect(onChange).not.toHaveBeenCalled()
+    view.rerender(table('changed'))
+    view.unmount()
+    expect(onChange.mock.calls[0]?.[0]).toContain('| changed | 7 |')
+  })
+})
+
+describe('keys in an open table cell', () => {
+  const text = '| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |'
+
+  it('stores the cell on Enter and moves to the one below, leaving other keys to the field', () => {
+    const onChange = vi.fn()
+    render(<TableBlock text={text} onChange={onChange} />)
+    fireEvent.click(screen.getAllByRole('cell')[1]!)
+    const field = screen.getByDisplayValue('2')
+    fireEvent.change(field, { target: { value: '7' } })
+    fireEvent.keyDown(field, { key: 'a' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('7')).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0]?.[0]).toContain('| 1 | 7 |')
+    expect(screen.getByDisplayValue('4')).toBeTruthy()
+  })
+
+  it('discards the typed text on Escape, also when the table then goes away', () => {
+    const onChange = vi.fn()
+    const view = render(<TableBlock text={text} onChange={onChange} />)
+    fireEvent.click(screen.getAllByRole('cell')[1]!)
+    fireEvent.change(screen.getByDisplayValue('2'), { target: { value: '7' } })
+    fireEvent.keyDown(screen.getByDisplayValue('7'), { key: 'Escape' })
+    expect(screen.queryByDisplayValue('7')).toBeNull()
+    expect(screen.getAllByRole('cell')[1]!.textContent).toBe('2')
+    view.unmount()
+    expect(onChange).not.toHaveBeenCalled()
   })
 })

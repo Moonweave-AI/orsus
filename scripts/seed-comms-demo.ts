@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-non-null-assertion -- Every lookup follows the insertion of the same key. */
 /**
- * Fills an isolated DSH home with people, groups, direct messages, messages, Inbox items of every kind, work sessions,
- * checkpoints and allowances that resemble the design lab's seed, so a Web Host started on that home shows the
+ * Fills an isolated Orsus home with people, groups, direct messages, messages, Inbox items of every kind, work sessions
+ * and allowances that resemble the design lab's seed, so a Web Host started on that home shows the
  * Messages, Inbox and Session pages with comparable data.
  *
  * Usage: `node --import tsx/esm scripts/seed-comms-demo.ts --home <empty directory> --password <owner password>`
@@ -52,24 +52,24 @@ export const DEMO_HUMANS: readonly DemoHuman[] = [{ key: 'mira', name: 'Mira' },
 
 /** Lab conversations, oldest line first. The speaker `me` is the owner. */
 export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
-  { key: 'atlas', dm: 'atlas', lines: [['me', 'How is the login timeout fix going?'], ['atlas', 'The fix is written and 18 tests pass.'], ['atlas', 'Wants to push to main, awaiting approval.']] },
-  { key: 'ledger', dm: 'ledger', lines: [['ledger', 'Reconciling the November invoices now.'], ['ledger', 'Vendor 1042 has no invoice, needs your call.']] },
-  { key: 'scout', dm: 'scout', pinned: true, lines: [['me', 'Compare the three competitors by pricing.'], ['scout', 'Comparing three competitors’ pricing…']] },
-  { key: 'v24', name: 'Ship v2.4', members: ['atlas', 'scout', 'sage'], lead: 'atlas', pinned: true, outcome: 'Ship v2.4 by Thursday with its changelog', lines: [['me', 'Let’s start.'], ['atlas', 'Release branch is cut and CI is green.'], ['scout', 'Smoke tests on staging passed.'], ['sage', 'Changelog draft is ready.']] },
-  { key: 'q4', name: 'Q4 report sprint', members: ['scout', 'ledger', 'atlas'], lead: 'scout', outcome: 'Deliver the Q4 reconciliation report to Finance by Friday', lines: [['me', 'Let’s start.'], ['ledger', 'Pulled all invoices into the sheet.'], ['atlas', 'Investigating the invoice export gap.']] },
-  { key: 'interviews', name: 'Customer interviews', members: ['scout', 'sage'], lead: 'sage', outcome: 'Turn 8 customer interviews into a one-page insight brief', lines: [['sage', 'Five interviews are summarized.'], ['me', 'Add the key points from session 3.']] },
-  { key: 'sage', dm: 'sage', lines: [['me', 'Please fix the install steps.'], ['sage', 'Fixed the install steps in the README.']] },
-  { key: 'relay', dm: 'relay', lines: [['relay', '4 tickets were triaged today.']] },
-  { key: 'mira', dm: 'mira', lines: [['mira', 'Can you review the Friday report?'], ['me', 'I’ll keep an eye on Friday’s report.']] },
-  { key: 'old1', dm: 'echo', hidden: true, lines: [['echo', 'Archived.']] },
-  { key: 'old2', name: 'October retro', members: ['scout', 'ledger'], lead: 'scout', outcome: 'Close out the October retrospective', hidden: true, lines: [['scout', 'Archived.']] },
+  { key: 'atlas', dm: 'atlas', lines: [['me', 'Let’s start.'], ['atlas', 'Wants to push to main, awaiting approval.']] },
+  { key: 'ledger', dm: 'ledger', lines: [['me', 'Let’s start.'], ['ledger', 'Vendor 1042 has no invoice, needs your call.']] },
+  { key: 'scout', dm: 'scout', pinned: true, lines: [['me', 'Let’s start.'], ['scout', 'Comparing three competitors’ pricing…']] },
+  { key: 'v24', name: 'Ship v2.4', members: ['atlas', 'scout', 'sage'], lead: 'atlas', pinned: true, outcome: 'Ship v2.4 by Thursday with its changelog', lines: [['sage', 'Let’s start.'], ['scout', 'Smoke tests on staging passed.'], ['sage', 'Changelog draft is ready.']] },
+  { key: 'q4', name: 'Q4 report sprint', members: ['scout', 'ledger', 'atlas'], lead: 'scout', outcome: 'Deliver the Q4 reconciliation report to Finance by Friday', lines: [['atlas', 'Let’s start.'], ['atlas', 'Investigating the invoice export gap.']] },
+  { key: 'interviews', name: 'Customer interviews', members: ['scout', 'sage'], lead: 'sage', outcome: 'Turn 8 customer interviews into a one-page insight brief', lines: [['sage', 'Let’s start.'], ['me', 'Add the key points from session 3.']] },
+  { key: 'sage', dm: 'sage', lines: [['me', 'Let’s start.'], ['sage', 'Fixed the install steps in the README.']] },
+  { key: 'relay', dm: 'relay', lines: [['me', 'Let’s start.'], ['relay', '4 tickets were triaged today.']] },
+  { key: 'mira', dm: 'mira', lines: [['me', 'Let’s start.'], ['me', 'I’ll keep an eye on Friday’s report.']] },
+  { key: 'old1', dm: 'echo', hidden: true, lines: [['me', 'Let’s start.'], ['echo', 'Archived.']] },
+  { key: 'old2', name: 'October retro', members: ['scout', 'ledger'], lead: 'scout', outcome: 'Close out the October retrospective', hidden: true, lines: [['ledger', 'Let’s start.'], ['scout', 'Archived.']] },
 ]
 
 /** Work sessions of the lab: the Session page lists them. */
 const DEMO_SESSIONS = [
-  { key: 's1', title: 'Fix login timeout', agent: 'atlas', task: 'CAN-142', project: 'launch', checkpoints: ['After reproducing', 'Before the fix'] },
-  { key: 's2', title: 'Tidy Q4 report', agent: 'ledger', project: 'finance', checkpoints: [] },
-  { key: 's3', title: 'Default workspace', agent: 'scout', checkpoints: [] },
+  { key: 's1', title: 'Fix login timeout', agent: 'atlas', task: 'CAN-142', project: 'launch' },
+  { key: 's2', title: 'Tidy Q4 report', agent: 'ledger', project: 'finance' },
+  { key: 's3', title: 'Default workspace', agent: 'scout' },
 ] as const
 
 function charter(spaceId: string, owner: string, autonomyLevel: number) {
@@ -154,7 +154,6 @@ async function main(): Promise<void> {
   for (const session of DEMO_SESSIONS) {
     const id = await act('createSession', { agent: session.agent, title: session.title, sessionId: `product-${session.key}`, ...'task' in session ? { task: session.task } : {}, ...'project' in session ? { project: session.project } : {} })
     sessions.set(session.key, id)
-    for (const title of session.checkpoints) await act('createCheckpoint', { session: id, title })
   }
 
   // Approvals that carry a tool call expire when the Host restarts, so the one that names a call stays open for the review.

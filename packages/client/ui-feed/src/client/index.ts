@@ -12,6 +12,33 @@ import { FeedPage, type FeedInjected } from './FeedPage.tsx'
 import { en, zh } from './locales.ts'
 
 const PANEL = 'feed' as MainPanelId
+
+interface OptionalFeedWorkspace {
+  newSessionTarget?: { getSnapshot(): unknown }
+  startSession?: (
+    workspaceId: undefined,
+    options: {
+      readonly fresh: true
+      readonly prompt: string
+      readonly source?: { readonly id: MainPanelId; readonly label: string; readonly restore: () => void }
+    },
+  ) => void
+}
+
+interface OptionalFeedLayout {
+  selectPanel?: (id: MainPanelId) => void
+}
+
+function readOptionalWorkspace(ctx: Context): OptionalFeedWorkspace | undefined {
+  const candidate = (ctx as { get(name: string): unknown }).get('uiWorkspace')
+  return typeof candidate === 'object' && candidate !== null ? candidate : undefined
+}
+
+function readOptionalLayout(ctx: Context): OptionalFeedLayout | undefined {
+  const candidate = (ctx as { get(name: string): unknown }).get('layout')
+  return typeof candidate === 'object' && candidate !== null ? candidate : undefined
+}
+
 /** Browser services required by the Feed panel. */
 export const inject = ['slots', 'locale', 'remote', 'remote.feeds']
 /** Register Feed in Plugins while retaining its existing main-panel address.
@@ -357,8 +384,32 @@ export function apply(ctx: Context): void {
       return result.value
     },
   }
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL, locale: 'feed', inject: () => queries }, FeedPage))
+  const injectQueries = (): FeedInjected => {
+    const workspace = readOptionalWorkspace(ctx)
+    const startSession = typeof workspace?.startSession === 'function'
+      ? workspace.startSession.bind(workspace)
+      : undefined
+    if (startSession === undefined) return queries
+    return {
+      ...queries,
+      askAgent: (prompt) => {
+        if (workspace?.newSessionTarget !== undefined && workspace.newSessionTarget.getSnapshot() === undefined) {
+          throw new Error(t('askAgentNoWorkspace'))
+        }
+        const layout = readOptionalLayout(ctx)
+        const selectPanel = typeof layout?.selectPanel === 'function' ? layout.selectPanel.bind(layout) : undefined
+        startSession(undefined, {
+          fresh: true,
+          prompt,
+          ...(selectPanel === undefined ? {} : {
+            source: { id: PANEL, label: t('panel'), restore: () => { selectPanel(PANEL) } },
+          }),
+        })
+      },
+    }
+  }
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL, locale: 'feed', inject: injectQueries }, FeedPage))
   ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item', id: PANEL, order: 11, label: () => t('panel'), locale: 'feed', inject: () => queries,
+    name: 'plugins.item', id: PANEL, order: 11, label: () => t('panel'), locale: 'feed', inject: injectQueries,
   }, FeedPluginPage))
 }

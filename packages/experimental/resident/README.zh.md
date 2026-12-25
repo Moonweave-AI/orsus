@@ -29,7 +29,7 @@ kind: "package-reference"
 
 `capabilities.pluginPermissions` 为每个所选插件 id 保存 `read`、`ask` 或 `write`：id 是 `plugins` 中的模块名，或对应 `mcpServers` 中名称的 `mcp:<server>`。没有条目的所选 id 为 `read`；`resolvePluginPermissions` 返回完整映射。指向未选 id 的键或其他级别以 `ResidentInputInvalid` 拒绝，含有它们的已存数据会让加载失败。修改该映射即修改受保护字段 `capabilities`。本包保存这些级别，不按工具调用执行它们。
 
-章程的可选 `environment` 分区（`mode` 为 `own`、`project`、`host` 或 `ephemeral`，另有含提供方、镜像、资源、出站与空闲限制的请求）选择常驻 agent 的环境。普通线程在打开 Agent 时发出 `resident/charter-attach` 事件（`@mode serial`；监听器收到 Agent、章程与驻留者读取器、`claim()` 与 `onDispose()`）。`dsh-experimental-environment` 的 `environment-binding` 行监听该事件，绑定该分区并记录 `environment/bound`；修改该分区会在下一个回合边界重新绑定。章程含 `environment` 分区而没有监听器调用 `claim()` 时，线程启动失败。分区类型（`CharterEnvironment`）归 resident 所有，resident 不依赖环境包。该字段受保护，变更需要审批。没有该分区的章程不使用 `environment-binding` 的默认绑定。可选的 `heartbeat` 分区（`CharterHeartbeat`：间隔、抖动、时区、活跃与静默时段、检查清单和闲置预算份额）配置 `dsh-experimental-heartbeat` 的 tick；resident 只校验并存储它，运行时从不读取，变更需要审批。
+章程的可选 `environment` 分区（`mode` 为 `own`、`project`、`host` 或 `ephemeral`，另有含提供方、镜像、资源、出站与空闲限制的请求）选择常驻 agent 的环境。普通线程在打开 Agent 时发出 `resident/charter-attach` 事件（`@mode serial`；监听器收到 Agent、章程与驻留者读取器、`claim()` 与 `onDispose()`）。`orsus-experimental-environment` 的 `environment-binding` 行监听该事件，绑定该分区并记录 `environment/bound`；修改该分区会在下一个回合边界重新绑定。章程含 `environment` 分区而没有监听器调用 `claim()` 时，线程启动失败。分区类型（`CharterEnvironment`）归 resident 所有，resident 不依赖环境包。该字段受保护，变更需要审批。没有该分区的章程不使用 `environment-binding` 的默认绑定。可选的 `heartbeat` 分区（`CharterHeartbeat`：间隔、抖动、时区、活跃与静默时段、检查清单和闲置预算份额）配置 `orsus-experimental-heartbeat` 的 tick；resident 只校验并存储它，运行时从不读取，变更需要审批。
 
 `capabilities.skills` 是该常驻 agent 可加载的技能列表，空列表不放行任何技能。唯一例外是 `pluginPermissions` 列出 `@moonweaveai/orsus-tool-skill` 的章程：此时空列表放行该 Agent 可见的全部技能。
 
@@ -57,7 +57,7 @@ kind: "package-reference"
 
 两个数值字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。当必需的所有者缺席（尚未加载、加载失败、已卸载或正在重载）时，线程打开、已绑定 Session 的使用、归属于常驻 agent 的模型请求，以及在常驻 agent 发起的 Agent 下进行的凭证访问，都会以 `ResidentAdmissionDenied` 或凭证拒绝被挡下。这些检查随常驻插件本身一起停止，也无法覆盖既没有发起 Agent、也没有标记 Session 的凭证或模型调用。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-resident)是所有受支持字段的完整真源。
 
-使用记忆管线时，常驻代理的工作 Session 在持久化后发布符合条件的原始文本。成功的纯文本工具结果保留实际工具归属。关闭可选 `episodeExtraction` 模型时，作用域内的记忆后台任务处理这些来源。启用 `episodeExtraction` 时，原始来源在独立片段模型运行之前即可读取，该模型负责其区间的派生记录。
+使用记忆管线时，已登记的 resident 工作线程在会话日志持久化后，将符合条件的原始文本发布到该 resident 的私有 agent 作用域。成功的纯文本工具结果保留实际工具归属。关闭可选 `episodeExtraction` 模型时，作用域内的记忆后台任务处理这些来源。启用 `episodeExtraction` 时，原始来源在独立片段模型运行之前即可读取，该模型负责其区间的派生记录。通过外部绑定关联 resident 的工作会话由 [Tool-memory](../tool-memory/README.zh.md)负责保存和提示词召回。
 
 省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持安全重放提取的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。使用记忆管线时，限长摘录保留常驻代理自身工作 Session 中完整、直接且已验证的人工文本，以及同一轮次中已完成的可见回复。回复所在轮次不得使用工具或未验证输入。摘录排除分叉继承的事件、转述输入、附件、工具数据、推理和可识别格式的凭证。每项事实都必须引用已准入的事件序号。不支持来源证据的提供方沿用原有摘录协议。
 
@@ -96,7 +96,7 @@ kind: "package-reference"
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
 | `reactivate(id, { approvedBy, reason })` | 以最新已应用章程将归档身份恢复为 `active`，保留记忆及 Session 关联。相同审批和理由可安全重试；外部授权需要新审批。失败抛出 `ResidentReactivationFailed`，保留归档状态。 |
 | `registerCharterResolver(resolver)` | 加入某个提供方对章程所指对象以及谁可以审批的回答；返回移除它的函数。 |
-| `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended`、`archived`、`reactivated` 与 `activated`，并返回移除订阅的函数。 |
+| `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended`、`archived`、`reactivated` 与 `activated`，并返回移除订阅的函数。`charter-amended` 带有修改前的章程 `previous`。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。已注册的准入前置检查拒绝该常驻 agent 时，以 `ResidentAdmissionDenied` 拒绝。 |
 | `registerThreadAdmissionPrecondition(precondition)` | 注册仅在 `openThread` 或每日分流打开或恢复线程时调用的 `deny(residentId)` 检查。它不影响 Session 使用、运行中的轮次和 Host 维护；Duty 在此注册其暂停。 |
 | `registerRoleTitles(source)` | 注册 `resident:identity` 所渲染角色名的来源；返回移除它的函数。 |

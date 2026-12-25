@@ -6,23 +6,23 @@
   en: 8904d5f5d5251a83
   zh: 69b48f289b0416f0
 /moonweaveai-orsus-ptc-runtime:
-  en: fa8c097d14ffa005
-  zh: c1f319d163bc9894
+  en: bfb5af85ab8237e6
+  zh: 91d006bcec5466b8
 /moonweaveai-orsus-ptc-runtime/summary:
-  en: b04917e62d63c7ff
-  zh: 12cb9f38cbf8ee3f
+  en: c38b9ee1ab9a0d57
+  zh: ac6f054b98a6d726
 /moonweaveai-orsus-ptc-runtime/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-ptc-runtime/use-this-package:
-  en: 7e5ebf7420c13af4
-  zh: 9ad1e056e794ca4a
+  en: 47f3af55e9e2ac72
+  zh: 8ffe3e59dacbb511
 /moonweaveai-orsus-ptc-runtime/use-this-package/run-a-program:
   en: c856760ebc15d59e
   zh: dc093083b29794e0
 /moonweaveai-orsus-ptc-runtime/use-this-package/choose-a-backend:
-  en: fc0d515f0c3664f3
-  zh: 0a1b646b5cf92232
+  en: 130c2515069ab3cf
+  zh: e76c4b7178399614
 /moonweaveai-orsus-ptc-runtime/use-this-package/name-your-bindings-portably:
   en: 4e46c1672701b8df
   zh: 0353c5855c9ff6be
@@ -33,26 +33,26 @@
   en: 686d570f5e669fa4
   zh: 2075cf27c30f251a
 /moonweaveai-orsus-ptc-runtime/understand-the-implementation/design-concept:
-  en: 9f0055e22a1595a5
-  zh: 0aa3ceb9dd145128
+  en: 0bcfd70c20c16b90
+  zh: 16e5d21fcc58dd2b
 /moonweaveai-orsus-ptc-runtime/understand-the-implementation/service-api:
-  en: 1d7a792c9a78a517
-  zh: b49bddf18c259edc
+  en: 503a363635bf780e
+  zh: b1f815d0e478037e
 /moonweaveai-orsus-ptc-runtime/understand-the-implementation/vocabulary:
   en: 855cb8366e3bd293
   zh: da6d7a0ce51f97fc
 /moonweaveai-orsus-ptc-runtime/understand-the-implementation/portable-identifiers:
-  en: 01c82c6e73180979
-  zh: e29b066f9f82c8b4
+  en: f6cab7733a684d09
+  zh: 797461ddf68e49fb
 /moonweaveai-orsus-ptc-runtime/understand-the-implementation/source-map:
   en: 85b65ceb9be0c49f
   zh: 52df7f06d4e49d6e
 /moonweaveai-orsus-ptc-runtime/further-exploration:
-  en: a77e68bc4f5e66d9
-  zh: 101a57bcad581668
+  en: 61554225580fe47c
+  zh: 0039aa8ea32698ed
 /moonweaveai-orsus-ptc-runtime/model-experience:
-  en: 5506904c50c1ee20
-  zh: f0ffa9f4f08b20cf
+  en: e7b07ba4f3a15dcb
+  zh: 6cdb76670fc9ef9e
 /moonweaveai-orsus-ptc-runtime/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: 081cebc2e2650f03

@@ -14,7 +14,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v3.jsonl', import.meta.url))
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/background-job-list', import.meta.url))
@@ -61,10 +61,10 @@ describe.skipIf(MODE === 'record')('web e2e: background job list', () => {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
 
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
 
@@ -139,7 +139,9 @@ describe.skipIf(MODE === 'record')('web e2e: background job list', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-background-job-right-sidebar'))
     const trigger = page.getByRole('button', { name: '1 background job', exact: true })
     if (await trigger.getAttribute('aria-expanded') === 'true') await trigger.click()
-    await page.getByRole('button', { name: 'Open right sidebar' }).click()
+    // At this width the list, which opens beside the Session title, reaches past the sidebar's edge.
+    await page.setViewportSize({ width: 1280, height: 1000 })
+    await page.getByRole('button', { name: 'Tool panel' }).click()
     const sidebar = page.locator('[data-rightbar-col]')
     // A toggle holds data-animating on the frame until its tracks settle.
     await expect.poll(() => sidebar.evaluate(column => column.parentElement?.hasAttribute('data-animating'))).toBe(false)

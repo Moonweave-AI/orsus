@@ -34,8 +34,7 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
-// Type-only: the Customize page's `plugins.tab` slot and the `pluginNavigation` service.
-import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
+import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-tool/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
@@ -43,8 +42,10 @@ import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-connection/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ScheduleCatalogEntry, ScheduleDeliveryHistoryRequest, ScheduleId, ScheduleUpdateRequest } from '@moonweaveai/orsus-schedule/client'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { AutomationRuleRegistry } from './automation-rules.ts'
+import { AutomationsIcon } from './AutomationsIcon.tsx'
 import { createCatalogSource, type CatalogDeleteOutcome, type CatalogInjected } from './catalog-source.ts'
 import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.tsx'
 import { SCHEDULE_TASK_ID, SCHEDULE_TASK_KIND, scheduleTaskDefinition } from './definition.ts'
@@ -71,8 +72,8 @@ export {
 } from './automation-rules.ts'
 
 const MANAGER_NS = 'schedule.manager'
-/** The `plugins.tab` id of the Automations tab on the Customize page. */
-export const AUTOMATIONS_TAB = 'automations'
+/** Main panel id and sidebar entry of the Automations page. */
+export const AUTOMATIONS_PANEL_ID = 'automations' as MainPanelId
 
 function creatorCopy(dictionary: typeof managerZh) {
   return {
@@ -105,12 +106,12 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
 
 /** Required services for catalogs, ambient Session marks, the right Sidebar, Remote queries, and original-Session navigation. */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.schedule', 'conversation', 'uiConversation', 'uiWorkspace', 'sessions',
-  'workspaces', 'sidebarRightTabs', 'sidebarRight',
+  'slots', 'locale', 'layout', 'breadcrumbs', 'remote', 'remote.schedule', 'conversation', 'uiConversation', 'uiWorkspace',
+  'sessions', 'workspaces', 'sidebarRightTabs', 'sidebarRight',
 ]
 
 /**
- * Register the Host task page, the Session-header reminder catalog, the
+ * Register the Host task page with its sidebar entry, the Session-header reminder catalog, the
  * right-Sidebar page that shows one task's detail, and the transcript card of
  * one created task.
  * @param ctx - browser services used by these contributions.
@@ -121,14 +122,14 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(MANAGER_NS)
   const openScheduleCreator = (): boolean => {
     if (ctx.sessions.list.getSnapshot().phase !== 'ready' || ctx.workspaces.list.getSnapshot().phase !== 'ready') return false
-    const navigation = ctx.get('pluginNavigation')
     ctx.uiWorkspace.startSession(undefined, {
       fresh: true,
       agentPreset: 'automation-schedule',
       emptyHero: { en: creatorCopy(managerEn), zh: creatorCopy(managerZh) },
-      ...(navigation === undefined ? {} : { source: {
-        id: AUTOMATIONS_TAB, label: t('panel'), restore: () => { navigation.openTab(AUTOMATIONS_TAB) },
-      }, label: t('empty.action') }),
+      source: {
+        id: AUTOMATIONS_PANEL_ID, label: t('panel'), restore: () => { ctx.layout.selectPanel(AUTOMATIONS_PANEL_ID) },
+      },
+      label: t('empty.action'),
     })
     return true
   }
@@ -242,11 +243,9 @@ export function apply(ctx: ClientContext): void {
     locale: MANAGER_NS,
     inject: (): ScheduleTaskCatalogInjected & ScheduleTaskBindingInjected => ({ hooks: detail.hooks, taskBindings }),
   }, ScheduleTaskTabTitle))
-  ctx.slots.inject('plugins.tab', () => ctx.slots.register({
-    name: 'plugins.tab',
-    id: AUTOMATIONS_TAB,
-    order: 30,
-    label: () => t('panel'),
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main',
+    key: AUTOMATIONS_PANEL_ID,
     locale: MANAGER_NS,
     inject: (): TaskManagerInjected => ({
       ...detail,
@@ -275,6 +274,15 @@ export function apply(ctx: ClientContext): void {
       onNewTask: openScheduleCreator,
     }),
   }, TaskManagerPage))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: AUTOMATIONS_PANEL_ID, order: 40, locale: MANAGER_NS, label: () => t('panel'),
+  }, AutomationsIcon))
+  const crumbs = createSnapshotStore([{ id: AUTOMATIONS_PANEL_ID as string, label: t('panel') }])
+  ctx.effect(() => {
+    const stop = ctx.locale.subscribe(() => { crumbs.set([{ id: AUTOMATIONS_PANEL_ID, label: t('panel') }]) })
+    const unregister = ctx.breadcrumbs.register(AUTOMATIONS_PANEL_ID, crumbs)
+    return () => { stop(); unregister() }
+  }, 'ui-schedule: breadcrumbs')
   // The created task is a Turn-level element, not a Tool-group row: the Turn
   // Definition publishes the settled result and this tail list entry renders
   // the card beneath the closing prose.

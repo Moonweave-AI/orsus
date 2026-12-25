@@ -6,11 +6,11 @@
   en: f172767891b86bf4
   zh: e66e1cc8c96cc259
 /moonweaveai-orsus-sandbox-local:
-  en: 2d1bf9a1ee940ea8
-  zh: 6c05af65ea1191c3
+  en: da9c8c8a8fb38cea
+  zh: 2d9f464e5299ec8a
 /moonweaveai-orsus-sandbox-local/summary:
-  en: e8341fe6e38c08f6
-  zh: e38d6ff18fd2b701
+  en: db3e6476b39eec1f
+  zh: 67194a94e58f9b2f
 /moonweaveai-orsus-sandbox-local/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -21,8 +21,8 @@
   en: 722ad601000b13c7
   zh: d2723f3743fe160b
 /moonweaveai-orsus-sandbox-local/use-this-package/minimal-configuration:
-  en: d609b707f10a37f2
-  zh: a4e76b5fddb73353
+  en: 4c677be5e987a806
+  zh: aed68834701a5450
 /moonweaveai-orsus-sandbox-local/use-this-package/confined-execution-and-enforcement:
   en: 871ce1e621979748
   zh: 707e4b78d7e8a3c1
@@ -36,8 +36,8 @@
   en: f0c44248c2ca6acc
   zh: 554e9f706671d222
 /moonweaveai-orsus-sandbox-local/understand-the-implementation/platform-profiles:
-  en: 777139ada114c2ed
-  zh: e8d206c419ccba7e
+  en: 166d655c0afcb0d4
+  zh: 108efa0130f8e98f
 /moonweaveai-orsus-sandbox-local/understand-the-implementation/denial-and-runner-failure-dialects:
   en: 62adfc9229c656cc
   zh: 11b1534b6d61e5de
@@ -45,11 +45,11 @@
   en: 215bb6bac514b8b4
   zh: 41e7777eea10a480
 /moonweaveai-orsus-sandbox-local/further-exploration:
-  en: 4f8490b57aa528bc
-  zh: 4b3930cbb4f00303
+  en: e1a904f0acf25627
+  zh: 0484ba89dfd48fc1
 /moonweaveai-orsus-sandbox-local/model-experience:
-  en: 40d918676086c7fe
-  zh: d36023a60b28fd58
+  en: d71a190debbda49a
+  zh: 973a6a8cf28901ea
 /moonweaveai-orsus-sandbox-local/model-experience/kv-cache-effect:
   en: e290ccc9b3c92c08
   zh: 469589ac12cdadab

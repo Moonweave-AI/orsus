@@ -1,28 +1,28 @@
-- banner:
-  - navigation "Session hierarchy": Use web_search once with queries
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Use web_search once with queries
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Use web_search once with queries ["Orsus snapshot search","Orsus multi-query search"]. Then reply exactly SEARCH_DONE and stop. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Searched the web" [expanded]
-- button "Search Orsus snapshot search, Orsus multi-query search"
-- paragraph: SEARCH_DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "29 tok · Cache hit 0%": 29 tokCache hit 0%
-- button "0% of context used": 0%
+  - text: Use web_search once with queries ["DeepSeek Harness snapshot search","DeepSeek Harness multi-query search"]. Then reply exactly SEARCH_DONE and stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 1 tool {{duration}}" [expanded]
+  - button "Search DeepSeek Harness snapshot search, DeepSeek Harness multi-query search {{duration}}"
+  - paragraph: SEARCH_DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "29 tok · Cache hit 0%": 29 tokCache hit 0%
+  - button "0% of context used": 0%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

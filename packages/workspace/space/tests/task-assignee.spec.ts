@@ -148,6 +148,15 @@ it('refuses a directory agent of another Space, even when its directory lists it
   expect(registry.snapshot(space.id, owner.principalId).directoryAgents).toEqual([])
 })
 
+it('gives an active directory agent the standing of a member, and none once it is paused', async () => {
+  const { registry, space, set } = await directorySetup()
+  const ask = () => registry.requestPageAccess(
+    { spaceId: space.id, kind: 'session', pageId: 'talk', requesterId: 'scout', level: 'write' })
+  await expect(ask()).rejects.toMatchObject({ code: 'access-request/already-readable' })
+  set('paused')
+  await expect(ask()).rejects.toMatchObject({ code: 'space/not-member' })
+})
+
 it('hides and refuses a directory agent whose anchor page the actor cannot read', async () => {
   const { registry, space, owner, task, revision, pageId: anchorId } = await directorySetup()
   const person = await registry.inviteMember(space.id, owner.principalId, 'Grace', 'member', 'password-grace')
@@ -276,4 +285,24 @@ it('lists team members from a snapshot that carries no directory', async () => {
   const { registry, space, owner } = await directorySetup()
   const { directoryAgents: _directoryAgents, ...snapshot } = registry.snapshot(space.id, owner.principalId)
   expect(teamMembers(snapshot).map(member => member.id)).not.toContain('scout')
+})
+
+it('names the directory agents that wrote comments, with or without an anchor page, only to who may see them', async () => {
+  const { registry, space, owner, rows, pageId: anchorId } = await directorySetup()
+  const person = await registry.inviteMember(space.id, owner.principalId, 'Grace', 'member', 'password-grace')
+  rows.set(space.id, [
+    { id: 'scout', name: 'Scout', pageId: anchorId, status: 'active' },
+    { id: 'rover', name: 'Rover', pageId: 'persona-outside-the-ledger', status: 'archived' },
+    { id: 'silent', name: 'Silent', pageId: 'persona-silent', status: 'active' },
+  ])
+  const { page } = await registry.createPage({ spaceId: space.id, title: 'Notes', kind: 'content', bodyKind: 'prose',
+    mediaType: 'text/markdown', text: '', actorId: owner.principalId })
+  for (const authorId of ['scout', 'rover']) {
+    await registry.addComment({ pageId: page.id, revisionId: page.headRevisionId, anchor: 'page', anchorUnit: 'page',
+      body: 'Checked.', authorId }, owner.principalId)
+  }
+  const names = (viewer: string) => registry.snapshot(space.id, viewer).commentAuthors
+  expect(names(owner.principalId)).toEqual([{ id: 'scout', name: 'Scout' }, { id: 'rover', name: 'Rover' }])
+  await registry.setAudience(anchorId, 'private', owner.principalId)
+  expect(names(person.principalId)).toEqual([{ id: 'rover', name: 'Rover' }])
 })

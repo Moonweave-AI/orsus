@@ -1,5 +1,4 @@
 /** Read-only, explicitly authorized macOS News channel-cache collection; no Apple cloud account identity is inferred. */
-import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import { lstat, mkdtemp, open, opendir, realpath, rm, writeFile } from 'node:fs/promises'
 import { userInfo, tmpdir } from 'node:os'
@@ -15,6 +14,7 @@ import type { AppleNewsArticleId, AppleNewsNativeCredentialStore, AppleNewsNativ
 import type { ParsedFeedItem } from './types.ts'
 import { AppleNewsCacheConsent, AppleNewsConsentAccount } from './apple-news-cache-consent.ts'
 import { AppleNewsCacheError, type AppleNewsCacheAccountKey } from './apple-news-cache-types.ts'
+import { decodeAppleNewsStore } from './apple-news-native-tool.ts'
 import { appleNewsShareMetadata } from './apple-news-share-metadata.ts'
 export { AppleNewsCacheError, type AppleNewsCacheAccountKey } from './apple-news-cache-types.ts'
 
@@ -166,26 +166,11 @@ export async function decodeAppleNewsCacheBlobs(blobs: readonly Uint8Array[], li
   if (process.platform !== 'darwin') throw new AppleNewsCacheError('unsupported')
   const input = JSON.stringify(blobs.map(bytes => Buffer.from(bytes).toString('base64')))
   if (Buffer.byteLength(input) > limits.maxBytes) throw new AppleNewsCacheError('invalid-store')
-  return new Promise((resolve, reject) => {
-    let error: unknown
-    let output = ''
-    const child = execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', decoderScript], {
-      cwd: '/', env: { LANG: 'C' }, maxBuffer: limits.maxBytes, encoding: 'utf8',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(limits.timeoutMs)]), killSignal: 'SIGKILL',
-    }, (caught, stdout) => { error = caught; output = stdout })
-    child.stdin?.on('error', (caught) => { error = caught })
-    child.stdin?.end(input)
-    child.once('close', () => {
-      if (error) { reject(new AppleNewsCacheError('invalid-store', { cause: error })); return }
-      try {
-        const parsed: unknown = JSON.parse(output)
-        if (!Array.isArray(parsed) || parsed.length !== blobs.length || parsed.some(value => value === null || typeof value !== 'object' || Array.isArray(value))) {
-          throw new AppleNewsCacheError('invalid-store')
-        }
-        resolve(parsed)
-      }
-      catch (caught) { reject(new AppleNewsCacheError('invalid-store', { cause: caught })) }
-    })
+  return decodeAppleNewsStore(decoderScript, input, limits, signal, (parsed) => {
+    if (!Array.isArray(parsed) || parsed.length !== blobs.length || parsed.some(value => value === null || typeof value !== 'object' || Array.isArray(value))) {
+      throw new Error('The decoder answered with another number or kind of rows')
+    }
+    return parsed as readonly unknown[]
   })
 }
 

@@ -1,4 +1,4 @@
-/** Canonical tool-definition fixtures for repository tests. @module dsh-tools/testing */
+/** Canonical tool-definition fixtures for repository tests. @module orsus-tools/testing */
 
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'

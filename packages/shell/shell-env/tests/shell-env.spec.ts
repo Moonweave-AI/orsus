@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.stubEnv('HOME', isolatedHome)
   if (process.platform === 'win32') vi.stubEnv('USERPROFILE', isolatedHome)
   vi.stubEnv('ORSUS_HOME', undefined)
-  vi.stubEnv('ORSUS_HOME', undefined)
+  vi.stubEnv('DSH_HOME', undefined)
 })
 
 afterEach(() => vi.unstubAllEnvs())
@@ -56,14 +56,14 @@ function execution(sessionId?: string): ToolExecution {
 describe('ShellEnvRegistry', () => {
   it('collects unconditional shell facts and the current agent session id', () => {
     const ctx = new Context()
-    const registry = new ShellEnvRegistry(ctx, { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(ctx, { orsusHome: './test-orsus-home' })
 
     expect(registry.collect(execution())).toEqual({
-      ORSUS_HOME: resolve('./test-dsh-home'),
+      ORSUS_HOME: resolve('./test-orsus-home'),
       ORSUS_SHELL: '1',
     })
     expect(registry.collect(execution('session-a'))).toEqual({
-      ORSUS_HOME: resolve('./test-dsh-home'),
+      ORSUS_HOME: resolve('./test-orsus-home'),
       ORSUS_SESSION_ID: 'session-a',
       ORSUS_SHELL: '1',
     })
@@ -72,10 +72,10 @@ describe('ShellEnvRegistry', () => {
   it('collects the launcher-provided profile name and directory when a profile context exists', () => {
     const ctx = new Context()
     ctx.provide('profileContext', {
-      name: 'web', dir: '/profiles/web', patchPath: '/profiles/web/cordis.patch.yml', installAnchor: '/dsh/package.json',
+      name: 'web', dir: '/profiles/web', patchPath: '/profiles/web/cordis.patch.yml', installAnchor: '/orsus/package.json',
       cwd: '/work', home: '/home', startedBundles: [], overlays: [], telemetryDisabledEnv: undefined,
     })
-    const registry = new ShellEnvRegistry(ctx, { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(ctx, { orsusHome: './test-orsus-home' })
     expect(registry.collect(execution())).toMatchObject({ ORSUS_PROFILE: 'web', ORSUS_PROFILE_DIR: '/profiles/web' })
     expect(() => registry.register({
       name: 'profile-claimer',
@@ -86,13 +86,13 @@ describe('ShellEnvRegistry', () => {
 
   it('resolves ORSUS_HOME from ORSUS_HOME, DSH_HOME, or the user-home default', () => {
     vi.stubEnv('ORSUS_HOME', './ambient-orsus-home')
-    vi.stubEnv('DSH_HOME', './ambient-dsh-home')
+    vi.stubEnv('DSH_HOME', './ambient-earlier-home')
     const fromOrsus = new ShellEnvRegistry(new Context())
     expect(fromOrsus.collect(execution()).ORSUS_HOME).toBe(resolve('./ambient-orsus-home'))
 
     vi.stubEnv('ORSUS_HOME', undefined)
     const fromEnvironment = new ShellEnvRegistry(new Context())
-    expect(fromEnvironment.collect(execution()).ORSUS_HOME).toBe(resolve('./ambient-dsh-home'))
+    expect(fromEnvironment.collect(execution()).ORSUS_HOME).toBe(resolve('./ambient-earlier-home'))
 
     vi.stubEnv('DSH_HOME', undefined)
     const fromDefault = new ShellEnvRegistry(new Context())
@@ -101,7 +101,7 @@ describe('ShellEnvRegistry', () => {
 
   it('collects declared contributor variables and omits unavailable values', () => {
     const ctx = new Context()
-    const registry = new ShellEnvRegistry(ctx, { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(ctx, { orsusHome: './test-orsus-home' })
     registry.register({
       name: 'optional-session-fact',
       variables: {
@@ -136,7 +136,7 @@ describe('ShellEnvRegistry', () => {
 
   it('rejects duplicate variable ownership at registration time', () => {
     const ctx = new Context()
-    const registry = new ShellEnvRegistry(ctx, { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(ctx, { orsusHome: './test-orsus-home' })
     registry.register({
       name: 'first',
       variables: { ORSUS_SHARED: { description: 'First owner.' } },
@@ -151,7 +151,7 @@ describe('ShellEnvRegistry', () => {
   })
 
   it('rejects duplicate contributor names and malformed declarations', () => {
-    const registry = new ShellEnvRegistry(new Context(), { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(new Context(), { orsusHome: './test-orsus-home' })
     registry.register({
       name: 'declared',
       variables: { ORSUS_DECLARED: { description: 'Declared fact.' } },
@@ -168,9 +168,10 @@ describe('ShellEnvRegistry', () => {
       variables: { ORSUS_BLANK_NAME: { description: 'Blank owner.' } },
       resolve: () => ({}),
     })).toThrow(/name must be non-empty/)
+    const invalidKey: Record<string, { description: string }> = { orsus_invalid: { description: 'Invalid key.' } }
     expect(() => registry.register({
       name: 'invalid-key',
-      variables: { dsh_invalid: { description: 'Invalid key.' } } as unknown as Record<'ORSUS_INVALID', { description: string }>,
+      variables: invalidKey,
       resolve: () => ({}),
     })).toThrow(/invalid key/)
     expect(() => registry.register({
@@ -187,7 +188,7 @@ describe('ShellEnvRegistry', () => {
 
   it('rejects undeclared variables returned by a contributor', () => {
     const ctx = new Context()
-    const registry = new ShellEnvRegistry(ctx, { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(ctx, { orsusHome: './test-orsus-home' })
     registry.register({
       name: 'drifted-provider',
       variables: { ORSUS_DECLARED: { description: 'Declared fact.' } },
@@ -198,7 +199,7 @@ describe('ShellEnvRegistry', () => {
   })
 
   it('rejects non-string values returned by a contributor', () => {
-    const registry = new ShellEnvRegistry(new Context(), { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(new Context(), { orsusHome: './test-orsus-home' })
     registry.register({
       name: 'wrong-value-type',
       variables: { ORSUS_STRING: { description: 'String fact.' } },
@@ -210,7 +211,7 @@ describe('ShellEnvRegistry', () => {
 
   it('removes an effect-scoped contributor when its plugin is disposed', async () => {
     const ctx = new Context()
-    const registry = new ShellEnvRegistry(ctx, { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(ctx, { orsusHome: './test-orsus-home' })
     const fiber = await ctx.plugin({
       inject: ['shellEnv'],
       apply(inner: Context) {
@@ -228,7 +229,7 @@ describe('ShellEnvRegistry', () => {
   })
 
   it('returns an explicit contributor disposer', () => {
-    const registry = new ShellEnvRegistry(new Context(), { dshHome: './test-dsh-home' })
+    const registry = new ShellEnvRegistry(new Context(), { orsusHome: './test-orsus-home' })
     const dispose = registry.register({
       name: 'explicit-disposal',
       variables: { ORSUS_EXPLICIT_DISPOSAL: { description: 'Explicitly disposed fact.' } },

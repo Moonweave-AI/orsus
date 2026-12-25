@@ -27,7 +27,7 @@ afterEach(async () => {
 })
 
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-cred-records-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-cred-records-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   return dir
 }

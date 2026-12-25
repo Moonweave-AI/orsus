@@ -53,7 +53,7 @@ function uploadFetch(now: () => number = () => NOW) {
         type: 'file',
         size_bytes: 3,
         created_at: new Date(createdAt * 1_000).toISOString(),
-        filename: `dsh-${'a'.repeat(16)}-${'b'.repeat(8)}.png`,
+        filename: `orsus-${'a'.repeat(16)}-${'b'.repeat(8)}.png`,
         mime_type: 'image/png',
       }), { status: 200 })
     }
@@ -68,7 +68,7 @@ function uploadFetch(now: () => number = () => NOW) {
 
 describe('OrsusFileStore', () => {
   it('isolates credential values and header kinds while reusing reordered headers', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-credentials-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-credentials-'))
     roots.push(dir)
     const remote = uploadFetch(() => NOW)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
@@ -84,7 +84,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('reuses equivalent API roots and isolates other endpoints across invalidation and expiry', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-scope-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-scope-'))
     roots.push(dir)
     let now = NOW
     const remote = uploadFetch(() => now)
@@ -114,12 +114,12 @@ describe('OrsusFileStore', () => {
   })
 
   it('reclaims the oldest owned native file across descending pages before retrying an upload', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-native-file-quota-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-native-file-quota-'))
     roots.push(dir)
     const deleted: string[] = []
     const cursors: (string | null)[] = []
     let uploads = 0
-    const file = (id: string, age: number, filename = 'dsh-owned.png') => ({
+    const file = (id: string, age: number, filename = 'orsus-owned.png') => ({
       id, type: 'file', size_bytes: 3, created_at: new Date(NOW - age).toISOString(), filename, mime_type: 'image/png',
     })
     const fetchImpl: typeof fetch = async (input, init) => {
@@ -139,7 +139,7 @@ describe('OrsusFileStore', () => {
       cursors.push(cursor)
       return new Response(JSON.stringify(cursor === null
         ? { data: [file('newest', 1_000), file('middle', 2_000)], last_id: 'middle', has_more: true }
-        : { data: [file('oldest-owned', 3_000), file('foreign', 4_000, 'user-file.png')], has_more: false }))
+        : { data: [file('oldest-owned', 3_000, 'dsh-owned.png'), file('foreign', 4_000, 'user-file.png')], has_more: false }))
     }
     const store = new OrsusFileStore({ index: new OrsusUploadIndex(join(dir, 'index.json')), fetch: fetchImpl, now: () => NOW })
     await expect(store.ensureUploaded(VERSION, CONNECTION, { ...POLICY, quotaCleanupBatch: 1 })).resolves.toMatchObject({ record: { fileId: 'file-uploaded' } })
@@ -149,7 +149,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('singleflights the first upload and reuses the durable mapping across store instances', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const remote = uploadFetch()
@@ -170,7 +170,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('keeps a shared upload alive while another waiter remains', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     let complete: ((response: Response) => void) | undefined
@@ -202,14 +202,14 @@ describe('OrsusFileStore', () => {
       type: 'file',
       size_bytes: 3,
       created_at: new Date(NOW).toISOString(),
-      filename: `dsh-${'a'.repeat(16)}-${'b'.repeat(8)}.png`,
+      filename: `orsus-${'a'.repeat(16)}-${'b'.repeat(8)}.png`,
       mime_type: 'image/png',
     }), { status: 200 }))
     await expect(completed).resolves.toMatchObject({ record: { fileId: 'file-api-shared' } })
   })
 
   it('aborts the shared upload after its only waiter cancels', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     let uploadSignal: AbortSignal | undefined
@@ -236,7 +236,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('normalizes a non-Error cancellation reason', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const fetchImpl = vi.fn((_url: string | URL | Request, init?: RequestInit) => (
       new Promise<Response>((_resolve, reject) => {
@@ -264,7 +264,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('starts a fresh upload while the cancelled transport is settling', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     let requests = 0
     const fetchImpl = vi.fn((_url: string | URL | Request, init?: RequestInit) => {
@@ -280,7 +280,7 @@ describe('OrsusFileStore', () => {
       }
       return Promise.resolve(new Response(JSON.stringify({
         id: 'file-api-retry', type: 'file', size_bytes: 3, created_at: new Date(NOW).toISOString(),
-        filename: 'dsh-retry.png', mime_type: 'image/png',
+        filename: 'orsus-retry.png', mime_type: 'image/png',
       }), { status: 200 }))
     }) as typeof fetch
     const store = new OrsusFileStore({
@@ -310,7 +310,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('does not persist an upload whose response is missing and retries on the next request', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const good = uploadFetch()
@@ -331,11 +331,11 @@ describe('OrsusFileStore', () => {
   })
 
   it('rejects an upload response whose byte count differs from the request version', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const fetchImpl = vi.fn(() => Promise.resolve(new Response(JSON.stringify({
       id: 'file-api-wrong-size', type: 'file', size_bytes: 2, created_at: new Date(NOW).toISOString(),
-      filename: 'dsh-wrong.png', mime_type: 'image/png',
+      filename: 'orsus-wrong.png', mime_type: 'image/png',
     }), { status: 200 }))) as typeof fetch
     const store = new OrsusFileStore({
       index: new OrsusUploadIndex(join(dir, 'index.json')),
@@ -351,7 +351,7 @@ describe('OrsusFileStore', () => {
     ['image/webp', 'webp'],
     ['image/gif', 'gif'],
   ] as const)('uses the %s filename extension for uploads', async (mediaType, extension) => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const remote = uploadFetch()
     const store = new OrsusFileStore({
@@ -369,7 +369,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('normalizes a non-Error failure from the durable upload index', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     vi.spyOn(index, 'get').mockRejectedValue('index unavailable')
@@ -382,7 +382,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('reuses the local expiry above the refresh margin and uploads again at the margin', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     let now = NOW
@@ -403,7 +403,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('releases an indexed file through DELETE and removes only that mapping', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const remote = uploadFetch()
@@ -416,7 +416,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('removes a losing upload and keeps the winning durable mapping when duplicate cleanup fails', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     vi.spyOn(index, 'commit').mockResolvedValue({
@@ -446,7 +446,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('reclaims one owned file after quota rejection and retries the upload once', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     let uploads = 0
     const fetchImpl = vi.fn((input: string | URL | Request, init?: RequestInit) => {
@@ -457,7 +457,7 @@ describe('OrsusFileStore', () => {
         }), { status: 400 }))
         return Promise.resolve(new Response(JSON.stringify({
           id: 'file-api-recovered', type: 'file', size_bytes: 3, created_at: new Date(NOW).toISOString(),
-          filename: 'dsh-recovered.png', mime_type: 'image/png',
+          filename: 'orsus-recovered.png', mime_type: 'image/png',
         }), { status: 200 }))
       }
       if (init?.method === 'DELETE') {
@@ -469,7 +469,7 @@ describe('OrsusFileStore', () => {
       return Promise.resolve(new Response(JSON.stringify({
         data: [{
           id: 'file-api-old', type: 'file', size_bytes: 3, created_at: new Date(NOW).toISOString(),
-          filename: 'dsh-old.png', mime_type: 'image/png',
+          filename: 'orsus-old.png', mime_type: 'image/png',
         }],
         first_id: 'file-api-old', last_id: 'file-api-old', has_more: false,
       }), { status: 200 }))
@@ -487,7 +487,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('preserves a quota error when no harness-owned file can be reclaimed', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const fetchImpl = vi.fn((_input: string | URL | Request, init?: RequestInit) => {
       if (init?.method === 'POST') return Promise.resolve(new Response(JSON.stringify({
@@ -511,7 +511,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('finishes pagination before deleting cursor files during quota recovery', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const deleted = new Set<string>()
     const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -530,7 +530,7 @@ describe('OrsusFileStore', () => {
           type: 'file',
           size_bytes: 3,
           created_at: new Date(NOW).toISOString(),
-          filename: `dsh-${id}.png`,
+          filename: `orsus-${id}.png`,
           mime_type: 'image/png',
         }],
         first_id: id,
@@ -549,7 +549,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('stops pagination when a page omits or repeats its cursor', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     for (const mode of ['missing', 'repeated'] as const) {
       let page = 0
@@ -576,7 +576,7 @@ describe('OrsusFileStore', () => {
   })
 
   it('releases every batch and clears the scoped upload index', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-file-store-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-file-store-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const store = new OrsusFileStore({ index, now: () => NOW, fetch: vi.fn() as typeof fetch })

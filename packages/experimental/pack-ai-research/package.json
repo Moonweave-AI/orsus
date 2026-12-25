@@ -62,9 +62,6 @@
   "peerDependenciesMeta": {
     "@moonweaveai/orsus-experimental-autonomy": {
       "optional": true
-    },
-    "@moonweaveai/orsus-skill": {
-      "optional": true
     }
   },
   "devDependencies": {

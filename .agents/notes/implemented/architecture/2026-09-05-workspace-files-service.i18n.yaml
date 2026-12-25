@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-05-workspace-files-service.md
 /agent-note-workspace-file-service:
-  en: 4f48d3f949d8e3eb
-  zh: 4060f4e66c36439e
+  en: eab3412434f74c89
+  zh: cc5050a33cfde18d
 /agent-note-workspace-file-service/problem:
-  en: 55d969715a48c9b3
-  zh: 755dab7523cd01c2
+  en: 6474e3363bf5cfec
+  zh: 3144b959b9e4dc48
 /agent-note-workspace-file-service/decision:
-  en: c63eff73958370dd
-  zh: 41f81d3e187a6741
+  en: a00225b5689b0d7e
+  zh: 02162efd19c52b68
 /agent-note-workspace-file-service/decision/package-topology:
-  en: 5a8d81c95c031663
-  zh: 5bdeebe3b5e759c9
+  en: f0e19a560a09a0d9
+  zh: 79b24ca1be04ac7f
 /agent-note-workspace-file-service/decision/the-workspacefiles-file-operations:
-  en: 434a2f6b3fab4756
-  zh: ea83124d00c6a79c
+  en: bad16e7a2c06c0ca
+  zh: 1c83c5aa3b3d6754
 /agent-note-workspace-file-service/decision/paths-on-the-wire:
-  en: 7b5a96adc08177bc
-  zh: ae4692e5e62e7de0
+  en: 37cc9c9f84fa2662
+  zh: 887f3916a9e52ef6
 /agent-note-workspace-file-service/decision/file-checks-and-workspace-containment:
   en: 1b588f346590a0fd
   zh: 1cdac02b967b157f
@@ -29,24 +29,24 @@
 /agent-note-workspace-file-service/decision/configuration:
   en: 796ee295af0895bd
   zh: 4dfa113ed19f5f9a
-/agent-note-workspace-file-service/decision/the-readbyterange-seam-in-dsh-fs:
-  en: 24d84843c56a012a
-  zh: 058f959527589302
+/agent-note-workspace-file-service/decision/the-readbyterange-seam-in-orsus-fs:
+  en: 9e9df5bc301d966b
+  zh: f07a4a22f2ba8e4b
 /agent-note-workspace-file-service/decision/the-client-file-provider:
   en: 0d42d4716dde706f
   zh: 4e95b8af2df232b6
 /agent-note-workspace-file-service/decision/related-notes:
-  en: c6f0fc6324920786
-  zh: 561d6766ab8dbe31
+  en: 0a63549a455339e2
+  zh: 3f53acdd991e972d
 /agent-note-workspace-file-service/alternatives-considered:
-  en: 8eee658526db4465
-  zh: 4a655accf6a5c08a
+  en: c8e68b0b7850e507
+  zh: 4a7dab922367d143
 /agent-note-workspace-file-service/consequences:
   en: 246bb7aed62f6c9b
   zh: debf6d4129ee477b
 /agent-note-workspace-file-service/testing:
-  en: 776c380b6150065e
-  zh: df3f0f1050966ff7
+  en: 543f66db1f670f8f
+  zh: ce25c485369087df
 /agent-note-workspace-file-service/deferred:
   en: b033218338ca0122
   zh: aa48fa67f9eb36c3

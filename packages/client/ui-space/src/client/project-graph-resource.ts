@@ -18,7 +18,7 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
  * @returns canonical query address.
  */
 export function projectGraphAddress(spaceId: string, actorId: string, projectId: string, options: Record<string, string> = {}): string {
-  return `dsh-resource://project-graph/query?${new URLSearchParams({ spaceId, actorId, projectId, ...options })}`
+  return `orsus-resource://project-graph/query?${new URLSearchParams({ spaceId, actorId, projectId, ...options })}`
 }
 
 /**

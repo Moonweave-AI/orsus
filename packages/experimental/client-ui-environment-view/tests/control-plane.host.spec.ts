@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import { sshImageRef } from '@moonweaveai/orsus-experimental-environment-ssh'
 import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { Config } from '../src/config.ts'
 import EnvironmentViewController from '../src/index.ts'
@@ -105,6 +106,8 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
 
     // Emit cua/activity and verify cursor frame forwarding.
     const rootBus = envCtx.root as Context & { emit(name: string, payload: unknown): void }
+    // Typing before any pointer position is recorded places no cursor.
+    rootBus.emit('cua/activity', { sessionId: fake.agent.id, agentName: 'Builder', method: 'typeText', at: 4000 })
     rootBus.emit('cua/activity', {
       sessionId: fake.agent.id,
       agentName: 'Builder',
@@ -132,6 +135,8 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
         },
       })
     })
+
+    expect(collector.items.filter(frame => frame.type === 'cursor')).toHaveLength(1)
 
     // Standalone pause gates tool waitForReturn and streams { type: 'pause' }.
     expect(controller.setPaused(fake.agent, true, abort.signal)).toBe(true)
@@ -195,7 +200,8 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     const abort = new AbortController()
     const plane = await controller.controlPlane(fake.agent, abort.signal)
     expect(plane.dockerRunning).toBe(true)
-    expect(plane.targets.some(t => t.id === 'container:own')).toBe(true)
+    expect(plane.targets.some(t => t.id === 'container:own')).toBe(false)
+    expect(plane.targets.find(t => t.id === 'host')?.latencyMs).toBeUndefined()
     expect(plane.targets.some(t => t.id === 'ssh:gpu' && t.latencyMs === 14 && t.os === 'linux')).toBe(true)
 
     await controller.switchTarget(fake.agent, 'ssh:gpu', abort.signal)
@@ -218,6 +224,23 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     )
   })
 
+  it('names a leased SSH environment by its alias and lists the host once', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const fake = agentOf('s-ssh-name')
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.provide('environmentBindings', bindingsOf(new Map<Agent, Place>()))
+    provideRequestContext(envCtx)
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [{ id: eid('env_b825'), provider: 'ssh', isolation: 'remote', state: 'running', image: sshImageRef('devbox') }],
+      listProviders: () => ['host', 'ssh'],
+    }).service)
+    envCtx.provide('sshProfiles' as never, { listProfiles: async () => [{ alias: 'devbox' }] } as never)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const plane = await controller.controlPlane(fake.agent, new AbortController().signal)
+    expect(plane.targets.filter(item => item.label === 'devbox').map(item => item.id)).toEqual(['env_b825'])
+  })
+
   it('rejects missing and destroyed device targets instead of reporting a successful switch', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
     const places = new Map<Agent, Place>()
@@ -228,7 +251,10 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     envCtx.provide('environmentBindings', Object.assign(bindingsOf(places), { rebind }))
     provideRequestContext(envCtx)
     envCtx.provide('environments', environmentsOf(clock, {
-      list: () => [{ id: eid('deleted'), provider: 'docker', state: 'destroyed' }],
+      list: () => [
+        { id: eid('deleted'), provider: 'docker', state: 'destroyed' },
+        { id: eid('this-machine'), provider: 'host', isolation: 'same-world', state: 'running' },
+      ],
     }).service)
     const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
     for (const targetId of ['missing', 'deleted']) {
@@ -236,6 +262,25 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
         .rejects.toMatchObject({ code: 'environmentView/invalid-input' })
     }
     expect(rebind).not.toHaveBeenCalled()
+    const { targets } = await controller.controlPlane(fake.agent, new AbortController().signal)
+    expect(targets.find(target => target.id === 'this-machine')).toMatchObject({ kind: 'host', label: 'Host' })
+  })
+
+  it('marks dockerRunning false when runtime availability probing throws', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const fake = agentOf('s-probe-fail')
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.provide('environmentBindings', bindingsOf(new Map<Agent, Place>()))
+    provideRequestContext(envCtx)
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [],
+      listProviders: () => ['host', 'docker'],
+      probeRuntimeAvailability: async () => { throw new Error('socket closed') },
+    }).service)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const plane = await controller.controlPlane(fake.agent, new AbortController().signal)
+    expect(plane.dockerRunning).toBe(false)
   })
 
   it('tracks cursor prevX/prevY, forwards cua/step-in frames, and compiles CUA traces via compileRoutine()', async () => {

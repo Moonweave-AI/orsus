@@ -80,14 +80,14 @@ export function AppleNewsLocalConnect({ purpose, status, disabled, connect, disc
     {status && <p role={alert ? 'alert' : 'status'}>
       {t(status === 'ambiguous-cache' ? 'appleNewsEditorialCacheAmbiguous' : copy[status])}</p>}
     {status !== undefined && status !== 'unsupported' && <div className={css.actions}>
-      <Button disabled={disabled || busy} onClick={() => {
+      <Button size="sm" variant="secondary" disabled={disabled || busy} onClick={() => {
         if (purpose === 'cached-editorial') { run(connect, onChange); return }
         run(connect, onChange)
       }}>
         {t(status === 'connected' ? 'appleNewsReconnect' : editorial ? 'appleNewsEditorialCacheConnect' : following ? 'appleNewsFollowingCacheConnect'
           : cached ? 'appleNewsCacheConnect' : 'appleNewsConnect')}
       </Button>
-      {status === 'connected' && <Button disabled={disabled || busy} onClick={() => {
+      {status === 'connected' && <Button size="sm" variant="ghost" disabled={disabled || busy} onClick={() => {
         run(disconnect, (value) => { if (value) onChange('disconnected'); else { setError('accountStorage'); onUncertain?.() } })
       }}>{t('disconnect')}</Button>}
     </div>}

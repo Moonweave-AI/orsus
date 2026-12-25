@@ -13,7 +13,8 @@ describe('Button and IconButton', () => {
     expect(button.className).toMatch(/primary/)
     expect(button.className).toMatch(/sm/)
     expect(button.querySelector('svg')).not.toBeNull()
-    expect(button.textContent).toContain('⌘K')
+    // The test browser is not an Apple device, so the hint names the Control key.
+    expect(button.textContent).toContain('Ctrl+K')
   })
 
   it('defaults to a ghost medium button without icon or hint', () => {
@@ -110,9 +111,9 @@ describe('lab Tabs and Segmented', () => {
 
   it('reports the pressed option, labels the group and keeps text for icon-less items', () => {
     const onChange = vi.fn()
-    render(<kit.Segmented aria-label="View" variant="light" collapse value="x" onChange={onChange}
+    render(<kit.Segmented aria-label="View" collapse value="x" onChange={onChange}
       items={[{ id: 'x', label: 'List', icon: IconPlusOutlineRegular }, { id: 'y', label: 'Board' }]} />)
-    expect(screen.getByRole('group', { name: 'View' }).getAttribute('data-v')).toBe('light')
+    expect(screen.getByRole('group', { name: 'View' })).not.toBeNull()
     expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'List' }).querySelector('svg')).not.toBeNull()
     expect(screen.getByText('Board').getAttribute('data-keep')).toBe('true')
@@ -197,6 +198,9 @@ describe('lab EmptyState, ErrorState and PageHeader', () => {
     expect(onRetry).toHaveBeenCalledOnce()
     rerender(<ErrorState title="Failed" desc="Try again" retryLabel="Retry" />)
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    rerender(<ErrorState title="Failed" desc="Try again" retryLabel="Retry" secondary={<button type="button">Home</button>} illustration="offline" compact />)
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Home'])
+    expect(screen.getByRole('alert').querySelector('svg')?.getAttribute('data-variant')).toBe('offline')
   })
 
   it('renders a page header with optional description and actions', () => {

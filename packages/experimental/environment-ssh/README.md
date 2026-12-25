@@ -119,8 +119,9 @@ This package appends or modifies no model-visible messages, so an existing promp
 - **The alias is carried by the image reference.** `EnvironmentSpec` has no provider-specific field, so the `ssh/<alias>@sha256:0…0` reference is the binding. A dedicated spec field needs an `environment` package change.
 - **Reconnect never replays irreversible operations.** Dynamic profiles default to `autoReconnect: true` for the control link, but in-flight requests whose transport drops fail rather than replaying automatically. Re-handshaking always re-verifies `helperHash`.
 - **No snapshots, volumes, or isolation.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`, `keepVolumes` has no meaning, and the egress `network` posture is recorded but not enforced on a remote host.
-- **Dynamic profiles require explicit opt-in for non-strict host-key checking.** `upsertProfile`, `importSshConfig`, `testConnection`, and `listRemoteDirectories` default to `strictHostKeyChecking: 'yes'`; deleting or renaming a profile immediately releases active helper links for the old alias.
+- **Dynamic profiles require explicit opt-in for non-strict host-key checking.** `upsertProfile`, `importSshConfig`, `testConnection`, and `listRemoteDirectories` default to `strictHostKeyChecking: 'yes'`; deleting or renaming a profile immediately releases active helper links for the old alias. `testConnection` and `listRemoteDirectories` also accept unsaved connection fields with a `secret` for that request, which is never stored.
 - **One helper session per environment.** Two environments bound to the same alias open two SSH sessions.
+- **Dynamic profiles need Node on the host.** Connecting uploads the helper and the PTC worker to `~/.cache/orsus`. A host with neither Node nor an installed helper still connects, but serves file operations only; commands, terminals, and PTC fail.
 
 <a id="dev-note"></a>
 ### Dev Note

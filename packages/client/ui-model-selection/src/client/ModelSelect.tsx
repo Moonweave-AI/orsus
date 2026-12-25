@@ -17,13 +17,23 @@
  * prefix, alignment score, then catalog order. Returning to the root pane
  * hands focus back to the cell that opened it. Data and submission ride the
  * same per-session ModelDirectory as the /model popup; exact-model reasoning
- * metadata and the selected effort come from the Host rather than a
- * client-owned vocabulary. A rejected selection announces through the shared
+ * metadata and the selected effort come from the Host; a level the Host
+ * names after its own id shows the localized word for that level. A rejected selection announces through the shared
  * transient Toast anchored to the composer card; the in-menu strip with
  * Retry remains the catalog-load surface. A pending choice shows one spinner on its visible
  * row or on the trigger when that row is out of view.
  */
-import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  isDomElement,
+  isDomNode,
+  MenuGroup,
+  MenuSurface,
+  observeStickyMenuGroups,
+  useOverlayDocument,
+  windowOf,
+  isComposingKey,
+  Button,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import {
   useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type CSSProperties, type KeyboardEvent, type FocusEvent,
@@ -51,9 +61,24 @@ interface EffortChoice {
 }
 
 /** Unplaced portal card: hidden but laid out at a fixed origin so offsetWidth/offsetHeight are real (Menu primitive's measure pass). */
-/** The name a model is listed under: its catalog display name, or its id when the catalog gave none. */
-function displayName(model: { readonly id: string; readonly name: string }): string {
+/**
+ * The name a model is listed under: its catalog display name, or its id when the catalog gave none.
+ * @param model - catalog entry.
+ * @returns the listed name.
+ */
+export function displayName(model: { readonly id: string; readonly name: string }): string {
   return model.name.trim() === '' ? model.id : model.name
+}
+
+const EFFORT_COPY = {
+  off: 'effort.off', minimal: 'effort.minimal', low: 'effort.low', medium: 'effort.medium',
+  high: 'effort.high', xhigh: 'effort.xhigh', max: 'effort.max',
+} as const satisfies Record<string, string>
+
+/** Localized word for a level the Host named after its id; a name of the provider's own stays as it is. */
+function effortName(effort: { readonly id: string; readonly name: string }, t: PropsLocale<'model'>['t']): string {
+  const known = Object.entries(EFFORT_COPY).find(([id]) => id === effort.id)
+  return known === undefined || effort.name.toLowerCase() !== effort.id ? effort.name : t(known[1])
 }
 
 const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
@@ -89,6 +114,7 @@ export function ModelSelect(
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const overlayDocument = useOverlayDocument()
   const groupsRef = useRef<HTMLDivElement | null>(null)
   const [menuPos, setMenuPos] = useState<CSSProperties | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
@@ -133,10 +159,11 @@ export function ModelSelect(
   const effortLabel = currentChoice === undefined
     ? undefined
     : reasoning === undefined
-      ? state.retainedEffort
+      ? state.retainedEffort === undefined ? undefined
+        : effortName({ id: state.retainedEffort.toLowerCase(), name: state.retainedEffort }, t)
       : effectiveEffort === undefined
         ? t('effort.providerDefault')
-        : reasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
+        : effortName(reasoning.efforts.find(level => level.id === effectiveEffort) ?? { id: effectiveEffort, name: effectiveEffort }, t)
   const effortChoices = useMemo<readonly EffortChoice[]>(() => reasoning === undefined
     ? []
     : [
@@ -146,7 +173,7 @@ export function ModelSelect(
       ...reasoning.efforts.map((effort: ModelReasoningEffort) => ({
         key: `effort:${effort.id}`,
         effort: effort.id,
-        label: effort.name,
+        label: effortName(effort, t),
       })),
     ], [reasoning, t])
   const { pending } = state
@@ -170,8 +197,9 @@ export function ModelSelect(
       if (menuRef.current?.contains(event.target as Node) === true) return
       setOpen(false)
     }
-    document.addEventListener('mousedown', closeOutside)
-    return () => { document.removeEventListener('mousedown', closeOutside) }
+    const owner = windowOf(rootRef.current).document
+    owner.addEventListener('mousedown', closeOutside)
+    return () => { owner.removeEventListener('mousedown', closeOutside) }
   }, [open])
 
   useLayoutEffect(() => {
@@ -225,6 +253,7 @@ export function ModelSelect(
   // measured size before paint. Slot content can resize without parent renders.
   useLayoutEffect(() => {
     if (!available || !open) { setMenuPos(null); return }
+    const view = windowOf(triggerRef.current)
     const place = (): void => {
       /* v8 ignore next 2 -- the trigger ref is attached whenever the menu is open. */
       const rect = triggerRef.current?.getBoundingClientRect()
@@ -234,13 +263,13 @@ export function ModelSelect(
       const lh = menuRef.current?.offsetHeight ?? 0
       let x = rect.right - lw
       let y = rect.top - 8 - lh
-      if (lw > 0) x = Math.min(Math.max(x, MARGIN), window.innerWidth - lw - MARGIN)
-      if (lh > 0) y = Math.min(Math.max(y, MARGIN), window.innerHeight - lh - MARGIN)
+      if (lw > 0) x = Math.min(Math.max(x, MARGIN), view.innerWidth - lw - MARGIN)
+      if (lh > 0) y = Math.min(Math.max(y, MARGIN), view.innerHeight - lh - MARGIN)
       setMenuPos({ left: x, top: y })
     }
     place()
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
+    view.addEventListener('scroll', place, true)
+    view.addEventListener('resize', place)
     const menu = menuRef.current
     const observer = typeof ResizeObserver !== 'undefined' && menu !== null
       ? new ResizeObserver(place)
@@ -248,8 +277,8 @@ export function ModelSelect(
     if (menu !== null) observer?.observe(menu)
     return () => {
       observer?.disconnect()
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
+      view.removeEventListener('scroll', place, true)
+      view.removeEventListener('resize', place)
     }
   }, [available, open, pane, state, query])
 
@@ -298,7 +327,7 @@ export function ModelSelect(
   const moveFocus = (offset: number): void => {
     const items = itemRefs.current.filter(item => item !== null)
     if (items.length === 0) return
-    const active = items.findIndex(item => item === document.activeElement)
+    const active = items.findIndex(item => item === item.ownerDocument.activeElement)
     // Focus outside the rows (the trigger, which keeps it while the menu
     // opens) enters at the end the step comes from: the first row forward,
     // the last row backward.
@@ -309,7 +338,7 @@ export function ModelSelect(
   }
 
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.nativeEvent.isComposing) return
+    if (isComposingKey(event)) return
     if (event.key === 'Escape' && open) {
       event.preventDefault()
       // Escape backs out of a drilled pane first, then closes.
@@ -327,7 +356,7 @@ export function ModelSelect(
       }
       return
     }
-    if (pane === 'model' && showSearch && event.target instanceof HTMLInputElement
+    if (pane === 'model' && showSearch && event.target === searchRef.current
       && (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey))) {
       if (event.key === 'Tab' && visibleModels.length === 0) return
       event.preventDefault()
@@ -349,11 +378,12 @@ export function ModelSelect(
       // trigger, Tab enters the menu at the value in use instead. Any other
       // control inside the card (a retry button) keeps the browser's traversal,
       // so the keystroke stays unconsumed there.
-      const focused = document.activeElement
+      const focused = event.currentTarget.ownerDocument.activeElement
       const rows = itemRefs.current.filter((item): item is HTMLButtonElement => item !== null)
-      if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
+      const row = rows.find(item => item === focused)
+      if (row !== undefined) {
         event.preventDefault()
-        focused.click()
+        row.click()
         return
       }
       if (focused !== triggerRef.current) return
@@ -374,7 +404,7 @@ export function ModelSelect(
   }
 
   const onBlur = (event: FocusEvent<HTMLDivElement>): void => {
-    if (event.relatedTarget instanceof Node && (
+    if (isDomNode(event.relatedTarget) && (
       rootRef.current?.contains(event.relatedTarget) === true
       || menuRef.current?.contains(event.relatedTarget) === true
     )) return
@@ -467,12 +497,12 @@ export function ModelSelect(
       onBlur={onBlur}
       onMouseDown={(event) => {
         // WebKit blurs a focused row before click unless the button's mousedown keeps focus.
-        if (event.target instanceof Element && event.target.closest('button') !== null) event.preventDefault()
+        if (isDomElement(event.target) && event.target.closest('button') !== null) event.preventDefault()
       }}
     >
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        size="xs"
         className={css.trigger}
         aria-label={triggerAria}
         aria-haspopup="menu"
@@ -500,7 +530,7 @@ export function ModelSelect(
         {busy && !pendingRow
           ? <StateDot state="ongoing" />
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
-      </button>
+      </Button>
 
       {/* Portaled to body (Menu primitive's portal mode) so the sidebar and
           column overflow clips cannot crop the card; synthetic events still
@@ -551,8 +581,8 @@ export function ModelSelect(
                   onChange={(event) => { changeQuery(event.target.value) }}
                 />
                 {query !== '' && (
-                  <button
-                    type="button"
+                  <Button
+                    size="xs"
                     className={css.searchClear}
                     aria-label={t('search.clear')}
                     disabled={busy}
@@ -562,7 +592,7 @@ export function ModelSelect(
                     }}
                   >
                     <IconCloseFillRegular />
-                  </button>
+                  </Button>
                 )}
               </div>}
               {state.status === 'loading' && (
@@ -571,13 +601,13 @@ export function ModelSelect(
               {state.error !== null && lastActionRef.current === 'load' && (
                 <div className={css.error}>
                   <span>{t('error.action', { message: state.error })}</span>
-                  <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
+                  <Button variant="secondary" size="xs" className={css.retry} onClick={reload}>{t('retry')}</Button>
                 </div>
               )}
               {state.failures.map(failure => (
                 <div className={css.warning} key={failure.id} data-unavailable="">
                   <span>{t('warning.groupLoad', { name: failure.id === 'orsus-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
-                  <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
+                  <Button variant="secondary" size="xs" className={css.retry} onClick={reload}>{t('retry')}</Button>
                 </div>
               ))}
               <div
@@ -642,7 +672,7 @@ export function ModelSelect(
               {state.error !== null && lastActionRef.current === 'load' && (
                 <div className={css.error}>
                   <span>{t('error.action', { message: state.error })}</span>
-                  <button type="button" className={css.retry} onClick={reload}>{t('action.reload')}</button>
+                  <Button variant="secondary" size="xs" className={css.retry} onClick={reload}>{t('action.reload')}</Button>
                 </div>
               )}
               {effortChoices.length === 0
@@ -672,7 +702,7 @@ export function ModelSelect(
             </>
           )}
         </MenuSurface>,
-        document.body,
+        (overlayDocument ?? document).body,
       )}
       {toast !== null && (
         <Toast

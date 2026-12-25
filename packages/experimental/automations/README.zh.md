@@ -56,6 +56,9 @@ kind: "package-reference"
 | `loopWindowSeconds` | 60 | 限制同一规则对同一记录触发频率的窗口，单位为秒。 |
 | `maxFiresPerRecordInWindow` | 5 | 该窗口内同一规则对同一记录最多启动的次数；之后的事件记为 `skipped`。 |
 | `scheduleTickSeconds` | 60 | 检查 `schedule` 规则的间隔，单位为秒。 |
+| `agentWaitMinutes` | 60 | 智能体的工作已达上限时，交给它的请求最多等待多少分钟。等待期间该次运行保持进行中，其他规则照常执行。设为 `0` 时不等待，直接记为未接收。 |
+| `agentRetrySeconds` | 20 | 两次尝试交接等待中请求的间隔，单位为秒。 |
+| `scheduleTimeZone` | `''`（Host 系统时区） | 创建者未指明时区时，随 `schedule` 规则保存的 IANA 时区。 |
 | `dueScanMinutes` | 15 | 扫描到期记录的间隔，单位为分钟。 |
 | `maxDueRecordsPerScan` | 500 | 一次扫描中为一条规则检查的到期记录数上限。 |
 | `externalTimeoutSeconds` | 30 | 外部执行器的调用被中止前可运行的秒数。 |
@@ -65,6 +68,7 @@ kind: "package-reference"
 | `httpTimeoutSeconds` | 30 | `http` 动作被中止前的秒数。 |
 | `httpMaxBodyBytes` | 1000000 | `http` 请求或响应体的字节上限。 |
 | `httpCredentialRef` | 空 | 作为 bearer token 发送的凭据引用。空值不发送凭据。 |
+| `webhookSecrets` | `[]` | `space` 与 `secret` 组成的列表，密钥至少 16 个字符。Webhook 或 OneBot 请求须在 `X-Orsus-Webhook-Secret` 中或以 Bearer 令牌携带其中一个，且只能到达该空间的规则。成员在“自动化”页面为自己的空间创建密钥（`webhookSecret`）；它保存在 `ctx.credentials` 中，只显示一次，且只有空间的所有者或管理员可以更换。OneBot 客户端也可以改用它对请求体签名（`X-Signature`）。两者都没有的请求返回 401。 |
 
 ### 使用服务
 
@@ -78,10 +82,13 @@ kind: "package-reference"
 | `get` / `list` | 读取一条规则或某个范围页面的规则，包括适配后的 Space 自动化。 |
 | `ingest(event, only?, authorize?)` | 把 `AutomationEvent` 派发给所有匹配的已启用规则，并返回产生的运行记录。`only` 限定考虑的规则，`authorize` 在每条匹配规则自己的队列内以规则 id 调用，返回 false 则跳过该规则。对同一规则重复同一事件 id 不会启动第二次运行。 |
 | `test(id, event)` | 报告样例事件是否匹配、条件是否通过、哪些动作会运行，以及是否有动作要等待批准。它不写入、不投递、不发送。 |
-| `runs({ ruleId, limit })` / `onRun` | 按从新到旧读取运行历史，或观察已存储运行的变化。 |
-| `registerExecutor(kind, executor)` | 注册一种外部动作的提供方。插件注册 `a2a-call`、`mcp-call` 和 `http`。每种类型一个执行器，返回注销函数。 |
+| `runs({ ruleId?, since?, until?, status?, limit?, cursor? })` / `onRun` | 按从新到旧读取运行历史，或观察已存储运行的变化。`runCursor(run)` 给出某次运行之后的游标。 |
+| `stats(id)` | 规则的最近一次运行及近 30 天运行次数，旧运行被清理后仍照常统计。 |
+| `registerExecutor(kind, executor)` | 注册一种外部动作的提供方。插件注册 `a2a-call`、`mcp-call` 和 `http`。执行器可用 `missingService()` 报告缺失的 Cordis 服务。每种类型一个执行器，返回注销函数。 |
 
-本包自己转发 Space 的变化：`space/record-event` 变为 `record.created`、`record.status.changed`、`record.property.changed`、`comment.created` 或 `record.button`，`space/comment-mentioned` 变为 `mention`。其他事件源的拥有者用 `chat.message`、`form.submitted` 或 `webhook` 事件调用 `ingest`。随附的包都不发送 `signal` 事件。已存储的 `signal` 触发器仍可读取，引擎仍会匹配 `ingest` 调用方提供的此类事件；Web 编辑器不会创建这类触发器。
+本包自己转发 Space 的变化：`space/record-event` 变为 `record.created`、`record.status.changed`、`record.property.changed`、`comment.created` 或 `record.button`，`space/comment-mentioned` 变为 `mention`。`space/group-message` 变为 `chat.message`，只发给授权人在该群组中的规则；智能体的消息和私信从不转发。Space 页面之外的记录由其拥有者用 `attachRecords` 接入并调用 `ingest`：`workspace-work` 为任务这样做，任务因此有 `record.created`、`record.status.changed` 和 `record.due`。`set-property`、`move` 和 `assign` 只修改页面；对这类记录，其回执为 `skipped`。HTTP 路由产生 `webhook` 事件，OneBot 路由产生 `chat.message`。随附的包都不发送 `signal` 事件。已存储的 `signal` 触发器仍可读取，引擎仍会匹配 `ingest` 调用方提供的此类事件；Web 编辑器不会创建这类触发器。
+
+挂载 `ctx.tools` 时，智能体窗口拥有 `automation_create`、`automation_list` 和 `automation_update`。智能体创建的规则属于操控该 Session 的成员，并记录其 `origin`（Session，以及存在时的常驻成员）；`list(scopePage, { sessionId, agentId })` 按窗口读取。只在 Orsus 内部动作的规则立即启用；带对外动作的规则先保存为停用状态，直到成员用 `approveExternal` 开启，智能体对它的修改会将其停用并撤销批准。`dryRun(rule, editor, event?)` 说明未保存规则的每个动作会做什么；应用调用只做准备，从不执行。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -103,6 +110,7 @@ kind: "package-reference"
 | `signal` | 可选 `entity` | `entity` |
 | `webhook` | `hook` | `hook` |
 | `schedule` | `everyMinutes` | `rule` |
+| `integration` | `connection`、`trigger` | `connection`、`trigger`、`title`、`subject`、`url`、`actor` 以及变更的字段 |
 
 ### 条件
 
@@ -119,15 +127,20 @@ kind: "package-reference"
 | `notify` | 以授权人名义向所列人员发送一条收件箱 `reminder` 条目。 |
 | `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`。事件带有包含 `autonomyCap` 和 `budgetCap` 的 `limits`。职责准入会丢弃为 0 的预算上限，正的上限用完后 `ctx.autonomy` 不再允许任何动作，并在 follow-up 之前通过 `ctx.autonomy` 装上自主级别上限。事件保留其信任级别，记录和事件文本被框定为数据。 |
 | `mcp-call`、`http`、`a2a-call` | 见下文。 |
+| `app-call` | 以授权人身份、按连接的规则，通过 `ctx.integrations` 调用已连接应用的 `operation`。`input` 中的 `{{event.<field>}}` 只替换一次为事件取值，从不求值。 |
 
 每个动作派发前，引擎都会核对当前规则修订、记录是否仍在规则范围内、授权人的源记录读取权限以及范围页面写权限。数据动作还会检查目标写权限，Space 则会在自己的写入队列中再次检查权限。动作被拒绝后，同一运行的后续动作会停止。Space 要求人工预览的属性修改会失败；自动化无法确认预览。
 
 ### 外部动作
 
-外部动作只有在 `ctx.autonomy` 对规则授权人放行后才会运行。动作类别是 `external-send`。允许级别 0 会拒绝该动作，已保存的摘要也不例外。更高的允许级别仍需要 `approveExternal: true` 保存的摘要，或一次新的收件箱批准。没有该批准时，引擎向授权人的收件箱发布一条 `approval` 条目，回执为 `pending-approval`，运行保持打开。规则页面所在空间的现任所有者也会收到该条目，以便在授权人无法处理时拒绝它；收件箱只允许授权人批准。引擎会在条目存在之前存储该请求及其等待回执。拒绝或过期会把回执标为 `denied`。一次性批准只适用于原运行的规则修订，派发时再次核验启用状态、授权人及其当前页面权限。执行器运行前，引擎会保存一条执行声明。完成提交失败时，恢复把远程结果记为不确定，并且不会再次发送，除非执行器设置了 `idempotent`，那时会用同一个 `idempotencyKey` 重试。每次调用都会收到规则 id、运行 id、授权人、该键和 `AbortSignal`。关闭开始后引擎不再启动调用，`close()` 会等待所有已启动的执行器结束，包括已超时的执行器。超时或中止会记录远程结果不确定。`a2a-call` 把动作中的常驻成员作为 `actor`，并把该信号传给 `ctx.a2aPeers.sendMessage`。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL，且主机名必须在 `httpAllowedHosts` 上。`mcp-call` 使用公开工具名 `mcp__<server>__<tool>`。
+创建含有 `a2a-call` 的规则、启用它、修改它的动作，或在启用状态下保存它，需要 `ctx.a2aPeers.sendMessage`。`mcp-call` 与 `ctx.tools.execute` 同理。停用规则，以及重命名保持停用的规则，不需要这些服务。缺少所需服务时，保存会以 `AutomationServiceUnavailable`（`code: 'service-unavailable'`）拒绝，已存储的规则和修订保持原样。已保存的动作在应当运行时若缺少服务，会记录指出该服务的失败回执。恢复服务或替换动作后即可启用规则。
+
+外部动作只有在 `ctx.autonomy` 对规则授权人放行后才会运行。动作类别是 `external-send`。常驻智能体的允许级别来自其章程；人没有章程，因此其授权的规则只受类别策略约束。允许级别 0 会拒绝该动作，已保存的摘要也不例外。更高的允许级别仍需要 `approveExternal: true` 保存的摘要，或一次新的收件箱批准。没有该批准时，引擎向授权人的收件箱发布一条 `approval` 条目，回执为 `pending-approval`，运行保持打开。规则页面所在空间的现任所有者也会收到该条目，以便在授权人无法处理时拒绝它；收件箱只允许授权人批准。引擎会在条目存在之前存储该请求及其等待回执。拒绝或过期会把回执标为 `denied`。一次性批准只适用于原运行的规则修订，派发时再次核验启用状态、授权人及其当前页面权限。执行器运行前，引擎会保存一条执行声明。完成提交失败时，恢复把远程结果记为不确定，并且不会再次发送，除非执行器设置了 `idempotent`，那时会用同一个 `idempotencyKey` 重试。每次调用都会收到规则 id、运行 id、授权人、该键和 `AbortSignal`。关闭开始后引擎不再启动调用，`close()` 会等待所有已启动的执行器结束，包括已超时的执行器。超时或中止会记录远程结果不确定。`a2a-call` 把动作中的常驻成员作为 `actor`，并把该信号传给 `ctx.a2aPeers.sendMessage`。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL，且主机名必须在 `httpAllowedHosts` 上。`mcp-call` 使用公开工具名 `mcp__<server>__<tool>`。
 
 
-引擎建立批准索引后会再次读取收件箱决定，因此原运行仍在保存回执时作出的决定也会在当前进程处理。
+引擎建立批准索引后会再次读取收件箱决定，因此原运行仍在保存回执时作出的决定也会在当前进程处理。已批准的动作若其 MCP 服务器、A2A 对端或已连接应用尚不可用（例如刚启动时），会等到可用或请求过期为止。
+
+`app-call` 不经过自主性门禁，由连接决定每次调用：被禁止的操作拒绝执行，允许的直接执行，需要询问的操作要么使用成员保存规则时给出的批准（绑定连接、操作和未填值的输入），要么在收件箱中展示确切内容后批准。修改触发器、条件或动作会撤销已保存的批准。连接自身账号造成的变更不会启动规则，已启用的规则会让其连接保持监视。没有 `ctx.integrations` 时无法保存此类规则，已保存的规则报告 `unavailable`。
 
 `approvalAuthority(itemId)` 返回待处理外部操作审批背后的当前授权人和范围页面，供决策界面重新检查。
 
@@ -137,17 +150,17 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 ### 运行记录
 
-每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时按已存储的回执修复：没有回执时标为 `failed`，条目从未投递的请求变为失败回执。其动作不会重复执行。仍在等待处理的其他批准可以单独结算。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护或 `skip` 重叠策略）、`cancelled`（`cancel` 重叠策略）和 `pending-approval`。每条回执记录 `durationMs`，`ask-resident` 回执还记录其启动的 `sessionId`。被准入丢弃或推迟的 `ask-resident` 动作只是一种回执状态，运行仍可以成功。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
+每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时按已存储的回执修复：没有回执时标为 `failed`，条目从未投递的请求变为失败回执。其动作不会重复执行。仍在等待处理的其他批准可以单独结算。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护或 `skip` 重叠策略）、`cancelled`（`cancel` 重叠策略）和 `pending-approval`。每条回执记录 `durationMs`，`ask-resident` 回执还记录其启动的 `sessionId`。被准入推迟的 `ask-resident` 动作不影响运行成功，因为常驻智能体稍后会接收。被准入丢弃的动作视为失败：运行为 `failed`，若其他动作已有进展则为 `partial`，授权者会收到失败提醒。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
 
 ### 定时器
 
-`schedule` 规则采用一种计时：`everyMinutes`（按纪元对齐）、`weekly`（星期集合加当天的分钟数，按 `utcOffsetMinutes`）或五段式 `cron` 表达式（按 `utcOffsetMinutes`）。纯函数 `nextFire`、`nextFires` 和 `firesBetween` 计算触发时间，并从 `/types` 导出，因此编辑器预览的时间与引擎使用的相同。引擎每 `scheduleTickSeconds` 检查一次，每个时段只触发一次；Host 停机期间错过的时段不会补发。
+`schedule` 规则采用一种计时：`everyMinutes`（按纪元对齐）、`weekly`（星期集合加当天的分钟数，按 `utcOffsetMinutes`）或五段式 `cron` 表达式（按 `utcOffsetMinutes`）。调用方可以省略 `utcOffsetMinutes`；若同时没有 `timeZone`，规则按所替换规则的时区保存，否则按 `scheduleTimeZone` 保存。明确给出的 `0` 表示 UTC。`weekly` 和 `cron` 还可以给出 IANA 时区 `timeZone`，此时以它代替偏移并跟随夏令时：切换时重复的本地时间只触发一次，被跳过的本地时间当天不触发。纯函数 `nextFire`、`nextFires` 和 `firesBetween` 计算触发时间，并从 `/types` 导出，因此编辑器预览的时间与引擎使用的相同。引擎每 `scheduleTickSeconds` 检查一次，每个时段只触发一次；Host 停机期间错过的时段不会补发。
 
 `overlap` 决定同一规则的上一次运行仍未结束（运行中或等待批准）时新运行的行为：`allow` 并行运行，`skip` 记录一次 `skipped` 运行，`queue`（默认）在范围队列中排在上一次之后，`cancel` 将上一次结束为 `cancelled` 并使其待处理批准过期，然后运行。`previewRunNow(id)` 与 `runNow(id, editor, confirmedRevision)` 为授权人手动启动一次运行，不匹配触发器和条件；授权、重叠策略、回执和批准与事件运行相同，运行记录 `manualBy`。`ownerAgentRule` 与 `recurringTaskRule` 构造负责人智能体（带 `autonomyCap` 的 `ask-resident`）和周期任务（`create-record`）的标准规则；`creatingRun(pageId)` 找到创建某条记录的运行。存在 `ctx.humanInbox` 时，`@moonweaveai/orsus-schedule` 的 `schedule/reminder-delivered` 事件会向每位提醒参与者发布一条 `reminder` 收件箱条目。`record.due` 规则每 `dueScanMinutes` 扫描范围页面的记录，并对每条记录、每个到期时间和每个提前量只触发一次。
 
 ### 存储
 
-`automation_rule` 域以版本 1 保存 `rules`。`automation_run` 域以版本 2 保存 `runs` 和以收件箱条目 id 为键的 `pending_external`。打开版本 1 的存储时会运行显式迁移，保留其中的行。待批准行可以带上事件信任级别、页面 id 和执行声明。
+`automation_rule` 域以版本 3 保存 `rules` 和每条规则的 `rule_stats`。`automation_run` 域以版本 3 保存 `runs` 和以收件箱条目 id 为键的 `pending_external`。打开版本 1 或 2 的存储时会逐版本运行显式迁移，保留其中的行。待批准行可以带上事件信任级别、页面 id 和执行声明。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -178,11 +191,12 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 <a id="known-limitations-and-deferred-work"></a>
 
 - `ctx.autonomy` 不存在时，无法装上限的 `ask-resident` 动作会被丢弃。正的 `budgetCap` 统计装上上限之后常驻成员助手消息报告的词元；用完后 `ctx.autonomy` 不再允许任何动作，但已在进行的模型响应仍会完成。
-- 没有随附包提供 `ctx.a2aPeers`，因此除非部署方自行提供，`a2a-call` 会失败。`ctx.tools` 没有 `execute` 时 `mcp-call` 失败。设置了凭据引用却无法解析密钥时，`http` 失败关闭。
+- 部署方必须提供 `ctx.a2aPeers` 才能使用 `a2a-call`。随附的配置档均未提供该服务。Web 编辑器提供智能体、通知、HTTP 和 MCP 动作。设置了凭据引用却无法解析密钥时，`http` 失败关闭。
 - Space 的属性自动化和按钮会被列出，但不能通过本服务编辑。
 - `notify` 动作发送收件箱提醒，而不是 Space 页面通知。
 - 不支持动作取值的文本模板；`set-property` 和 `notify` 按存储的文本原样使用。
-- `chat.message`、`form.submitted` 和 `webhook` 事件需要各自的拥有者调用 `ingest`。
+- 随附的包都不发送 `form.submitted` 事件；由其拥有者调用 `ingest`。
+- 数据动作只修改 Space 页面。由任务触发的规则可以询问智能体、发送通知或对外调用，但不能设置任务的属性。
 
 ### 开发备注
 

@@ -1,39 +1,26 @@
-- button "返回 实验性插件": 实验性插件
-- button "卸载 思考过程机器翻译" [disabled]: 卸载
-- switch "启用 思考过程机器翻译" [checked]
-- heading "思考过程机器翻译" [level=3]
-- text: v{{version}} 实验性
-- paragraph:
-  - code: "@moonweaveai/orsus-experimental-cot-translation-bundle"
-- paragraph: 机器翻译展开的思考内容；原文会发送给所选服务
-- paragraph: 展开的思考内容会发送给所选翻译服务，可能包含私有代码或对话细节。
-- paragraph: Bing 和 Google 翻译无需额外登录或 API key，但匿名接口可能拒绝或限制请求
-- text: 翻译服务
-- combobox "翻译服务":
-  - option "Bing" [selected]
-  - option "Google"
-- text: 目标语言
-- textbox "目标语言":
-  - /placeholder: ""
-  - text: auto
-- paragraph: auto 使用界面语言；也可填写语言代码，例如 zh、en、ja
-- button "保存" [disabled]
-- heading "包含的组件" [level=4]
-- text: 共 2 个 · 2 运行中
-- list:
-  - listitem:
-    - text: "@moonweaveai/orsus-experimental-translator Machine translation with reusable Session results"
-    - code: translator
-    - text: 运行中
-    - switch "启用组件 @moonweaveai/orsus-experimental-translator" [checked]
-  - listitem:
-    - text: 思考过程机器翻译 将展开的思考内容机器翻译为其他语言。
-    - code: cot-translation
-    - code: "@moonweaveai/orsus-experimental-client-ui-cot-translation"
-    - text: 运行中
-    - switch "启用组件 思考过程机器翻译" [checked]
-- heading "来源信息" [level=4]
-- term: 代码来源
-- definition: 内置
-- term: 当前版本
-- definition: {{version}}
+- region "思考过程机器翻译":
+  - heading "思考过程机器翻译" [level=1]
+  - text: 插件 官方 实验性 {{version}}
+  - switch "已启用" [checked]
+  - text: 已启用
+  - button "卸载"
+  - tablist "思考过程机器翻译":
+    - tab "概览"
+    - tab "提供的工具 0"
+    - tab "智能体 0"
+    - tab "设置" [selected]
+  - region "配置":
+    - text: 配置
+    - paragraph: 展开的思考内容会发送给所选翻译服务，可能包含私有代码或对话细节。
+    - paragraph: Bing 和 Google 翻译无需额外登录或 API key，但匿名接口可能拒绝或限制请求
+    - text: 翻译服务
+    - combobox "翻译服务":
+      - option "Bing" [selected]
+      - option "Google"
+    - text: 目标语言
+    - textbox "目标语言":
+      - /placeholder: ""
+      - text: auto
+    - paragraph: auto 使用界面语言；也可填写语言代码，例如 zh、en、ja
+    - button "保存" [disabled]
+  - complementary "详情": 状态 已启用 来源 官方 分类 自定义 版本 {{version}} 使用者 还没有智能体使用

@@ -1,6 +1,6 @@
 /** Scope controls for sharing published Space documents. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, IconCopyOutlineRegular, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { SkeletonRows, Button, IconCopyOutlineRegular, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceManagementFlows.module.css'
@@ -12,13 +12,15 @@ type SharingChoice = Audience | 'link'
 export interface PublicLinkState {
   readonly available: boolean
   readonly enabled: boolean
+  /** Whether visitors of the open link may leave public comments; the switch is in Docs. */
+  readonly comments?: boolean
   readonly reachability?: 'local-only' | 'configured'
 }
 
 /** Host commands scoped to a single document for the sharing sheet. */
 export interface PublicLinkActions {
   readonly get: () => Promise<RemoteResult<PublicLinkState>>
-  readonly publish: (expectedRevisionId: string, expectedTitle: string) => Promise<RemoteResult<{ url: string; reachability: 'local-only' | 'configured' }>>
+  readonly publish: (expectedRevisionId: string, expectedTitle: string, comments: boolean) => Promise<RemoteResult<{ url: string; reachability: 'local-only' | 'configured' }>>
   readonly scope: (audience: Audience) => Promise<RemoteResult<PublicLinkState>>
 }
 
@@ -67,10 +69,11 @@ export function SpacePublicLink({ audience, spaceName, revisionId, title, hasDra
     setCopy(undefined)
     try {
       if (next === 'link') {
-        const published = await actions.publish(revisionId, title)
+        const comments = link.comments === true
+        const published = await actions.publish(revisionId, title, comments)
         if (!published.ok) throw new Error(published.error.message)
         setUrl(published.value.url)
-        setLink({ available: true, enabled: true, reachability: published.value.reachability })
+        setLink({ available: true, enabled: true, comments, reachability: published.value.reachability })
       } else {
         const scoped = await actions.scope(next)
         if (!scoped.ok) throw new Error(scoped.error.message)
@@ -94,7 +97,7 @@ export function SpacePublicLink({ audience, spaceName, revisionId, title, hasDra
     {failure ? <>
       <p role="alert">{t('space.publicLinkError')}</p>
       <Button size="sm" variant="ghost" onClick={() => { setFailure(false); setRetry(value => value + 1) }}>{t('editor.retry')}</Button>
-    </> : <p role="status">{t('space.publicLinkLoading')}</p>}
+    </> : <SkeletonRows rows={2} label={t('space.publicLinkLoading')} />}
   </div>
   const current = link.enabled && link.available ? 'link' : audience
   const options: readonly SharingChoice[] = [
@@ -124,7 +127,7 @@ export function SpacePublicLink({ audience, spaceName, revisionId, title, hasDra
         ? <p role="status">{t('space.publicLinkVersionChanged')}</p> : null}
       <div className={css.sharingConfirmationActions}>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setPublishBasis(undefined) }}>{t('confirm.cancel')}</Button>
-        <Button size="sm" variant="accent" disabled={busy || hasDraft || changed} onClick={() => { void update('link') }}>
+        <Button size="sm" variant="primary" disabled={busy || hasDraft || changed} onClick={() => { void update('link') }}>
           {t(link.enabled ? 'space.publicLinkReplace' : 'space.publicLinkPublish')}
         </Button>
       </div>
@@ -135,7 +138,7 @@ export function SpacePublicLink({ audience, spaceName, revisionId, title, hasDra
     </Button>}
     {link.available && link.enabled && url !== undefined && <div className={css.sharingLink}>
       <Input readOnly value={url} data-space-public-link aria-label={t('space.publicLinkUrl')} onFocus={(event) => { event.target.select() }} />
-      <Button size="sm" disabled={busy} icon={<IconCopyOutlineRegular size={16} />} onClick={() => {
+      <Button variant="secondary" size="sm" disabled={busy} icon={<IconCopyOutlineRegular size={16} />} onClick={() => {
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- Insecure contexts omit the clipboard that the DOM types require.
         if (navigator.clipboard === undefined) { setCopy('failed'); return }
         void navigator.clipboard.writeText(url).then(() => { setCopy('copied') }, () => { setCopy('failed') })

@@ -1,16 +1,15 @@
-// @vitest-environment jsdom
 /** Project diagrams preserve dependency order and display only recorded scheduling facts. */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import type { PageRecord, ProjectOverview, StructuredPlanState, TaskRelations, TeamTask } from '@moonweaveai/orsus-space/types'
-import { projectDatePosition, projectMap } from '../src/client/project-map.ts'
-import { SpaceProjectMap } from '../src/client/SpaceProjectMap.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
+import { projectDatePosition, projectLayeredMap, projectMap } from '../src/client/project-map.ts'
 
-// The chart adapter has its own lifecycle and browser interaction suites.
-vi.mock('../src/client/SpaceProjectForceGraph.tsx', () => ({ SpaceProjectForceGraph: () => null }))
+function translate(key: SpaceKey, values?: Record<string, string | number>): string {
+  let text = en[key]
+  for (const [name, value] of Object.entries(values ?? {})) text = text.replaceAll(`{${name}}`, String(value))
+  return text
+}
 
-afterEach(cleanup)
 const counts = { total: 0, needsAttention: 0, inProgress: 0, notStarted: 0, completed: 0, cancelled: 0 }
 const instant = '2026-10-01T00:00:00.000Z'
 function task(id: string, fields: Partial<TeamTask> = {}): TeamTask {
@@ -45,12 +44,6 @@ function plan(): StructuredPlanState {
           { id: 'publish', title: 'Publish', dependsOn: ['research'], acceptance: [], taskIds: ['c'] }],
         milestones: [{ id: 'release', title: 'Release', phaseId: 'publish', taskIds: ['c'], acceptance: ['Evidence independently verified'] }] } }] }
 }
-function t(key: SpaceKey, values?: Record<string, string | number>): string {
-  let value = en[key]
-  for (const [name, replacement] of Object.entries(values ?? {})) value = value.replaceAll(`{${name}}`, String(replacement))
-  return value
-}
-
 it('places independent tasks in parallel and maps prerequisite arrows into later stages', () => {
   const result = projectMap({ project: project(['a', 'b', 'c', 'd']), tasks: ['a', 'b', 'c', 'd'].map(id => task(id)),
     relations: [relation('c', ['a', 'b']), relation('d', ['c'])], plan: undefined, pages: [] })
@@ -127,12 +120,6 @@ it('keeps changed accepted tasks visibly in need of attention', () => {
   const result = projectMap({ project: project(['a'], { attentionTaskIds: ['a'] }), tasks: [task('a', { status: 'done', acceptedAt: instant })],
     relations: [], plan: undefined, pages: [] })
   expect(result.nodes[0]).toMatchObject({ attention: true, state: 'done', completion: 0.5, finishedAt: null })
-  render(<SpaceProjectMap project={project(['a'], { attentionTaskIds: ['a'], progress: { accepted: 1, planned: 2, ratio: 0.5 } })}
-    tasks={[task('a', { status: 'done' })]} relations={[]} plan={undefined} pages={[]} t={t} onTask={vi.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: /^a ·/u }))
-  const details = screen.getByRole('region', { name: en['workbench.projectMap.details'] })
-  expect(within(details).getByText(/Needs attention/)).toBeTruthy()
-  expect(screen.getByText(t('workbench.acceptedProgress', { accepted: 1, planned: 2 }))).toBeTruthy()
 })
 
 it('retains active-plan milestone acceptance evidence after inputs change without claiming current completion', () => {
@@ -145,84 +132,6 @@ it('retains active-plan milestone acceptance evidence after inputs change withou
   const result = projectMap({ project: overview, tasks: [], relations: [], plan: state, pages: [] })
   expect(result.nodes[0]).toMatchObject({ state: 'needs_attention', attention: true, finishedAt: null,
     acceptanceBasis: 'Compared the retained source independently', acceptanceRecordedAt: Date.parse(instant) })
-  render(<SpaceProjectMap project={overview} tasks={[]} relations={[]} plan={state} pages={[]} t={t} onTask={vi.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: /^Release ·/u }))
-  const details = screen.getByRole('region', { name: en['workbench.projectMap.details'] })
-  expect(within(details).getByText(en['workbench.acceptBasis'])).toBeTruthy()
-  expect(within(details).getByText('Compared the retained source independently')).toBeTruthy()
-  expect(within(details).queryByText('Other plan evidence')).toBeNull()
-  expect(within(details).getByText(/Needs attention/)).toBeTruthy()
-  expect(within(details).queryByText(/^Finished /)).toBeNull()
-})
-
-it('selects tasks and milestones, opens tasks, and retains undated items', () => {
-  const onTask = vi.fn()
-  render(<SpaceProjectMap project={project(['a'], { milestones: [{ id: 'release', title: 'Release', acceptedAt: null,
-    taskIds: ['a'], taskCounts: counts, state: 'not_started' }] })} tasks={[task('a', { title: 'Research evidence' })]}
-  plan={plan()} relations={[]} pages={[]} t={t} onTask={onTask} />)
-  expect({
-    defaultView: screen.getByRole('button', { name: en['workbench.projectMap.gantt'] }).getAttribute('aria-pressed'),
-    calendar: screen.getByRole('region', { name: en['workbench.projectMap.gantt'] }).getAttribute('aria-label'),
-    details: screen.queryByRole('region', { name: en['workbench.projectMap.details'] }) !== null,
-    taskPicker: screen.queryByRole('combobox', { name: en['workbench.projectMap.taskList'] }) !== null,
-  }).toMatchInlineSnapshot(`
-    {
-      "calendar": "Timeline",
-      "defaultView": "true",
-      "details": false,
-      "taskPicker": false,
-    }
-  `)
-  expect(screen.queryByRole('region', { name: en['workbench.projectMap.details'] })).toBeNull()
-  expect(screen.queryByRole('combobox', { name: en['workbench.projectMap.taskList'] })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /^Research evidence ·/u }))
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.openTask'] }))
-  expect(onTask).toHaveBeenCalledWith('a')
-  fireEvent.click(screen.getByRole('button', { name: en['reference.close'] }))
-  expect(screen.queryByRole('region', { name: en['workbench.projectMap.details'] })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /^Release ·/u }))
-  expect(within(screen.getByRole('region', { name: en['workbench.projectMap.details'] })).getByText('Evidence independently verified')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.gantt'] }))
-  expect(screen.getByText(en['workbench.projectMap.dependencyOrder'])).toBeTruthy()
-  expect(screen.queryByText(en['workbench.projectMap.dated'])).toBeNull()
-})
-
-it('retains all authorized undated tasks and milestones in their timeline rows', () => {
-  const tasks = Array.from({ length: 40 }, (_, index) => task(`task-${index}`))
-  render(<SpaceProjectMap project={project(tasks.map(task => task.id), { milestones: [{ id: 'release', title: 'Release',
-    acceptedAt: null, taskIds: [], taskCounts: counts, state: 'unmapped' }] })} tasks={tasks}
-  plan={undefined} relations={[]} pages={[]} t={t} onTask={vi.fn()} />)
-  expect(screen.getAllByRole('button').filter(button => button.hasAttribute('data-undated'))).toHaveLength(41)
-})
-
-it('shows deadline facts alongside a separate lane for tasks without dates', () => {
-  const dueAt = '2026-10-06T00:00:00.000Z'
-  render(<SpaceProjectMap project={project(['a', 'b'])} tasks={[task('a'), task('b')]}
-    plan={undefined} relations={[relation('b', ['a'])]} pages={[page('a', dueAt)]} t={t} onTask={vi.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.gantt'] }))
-  const timeline = screen.getByRole('region', { name: en['workbench.projectMap.gantt'] })
-  expect(screen.getByRole('combobox', { name: en['workbench.projectMap.scale'] })).toHaveProperty('value', 'month')
-  expect(within(timeline).getByText(en['workbench.projectMap.unscheduled'])).toBeTruthy()
-  expect(within(timeline).getByRole('img', { name: /^Due / })).toBeTruthy()
-  expect(within(timeline).getByText(en['workbench.projectMap.dependencyOrder'])).toBeTruthy()
-})
-
-it('counts one planned milestone and one unreadable item, and offers the task list with either locked view', () => {
-  const onTasks = vi.fn()
-  const view = render(<SpaceProjectMap project={project(['a', 'hidden'], { progress: { accepted: 0, planned: 1, ratio: 0 } })}
-    tasks={[task('a')]} relations={[]} plan={undefined} pages={[]} t={t} onTask={vi.fn()} onTasks={onTasks} />)
-  expect(screen.getByText(t('workbench.acceptedProgress.one', { accepted: 0, planned: 1 }))).toBeTruthy()
-  expect(screen.getByRole('status').textContent).toBe(t('workbench.projectMap.unavailable.one', { count: 1 }))
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.graph'] }))
-  expect(screen.getByText(en['projectGraph.failed'])).toBeTruthy()
-  expect(screen.queryByRole('status')).toBeNull()
-  view.rerender(<SpaceProjectMap lockedView="gantt" project={project(['hidden', 'removed'])} tasks={[]} relations={[]}
-    plan={undefined} pages={[]} t={t} onTask={vi.fn()} onTasks={onTasks} />)
-  expect(screen.getByText(en['workbench.projectMap.empty'])).toBeTruthy()
-  expect(screen.getByRole('status').textContent).toBe(t('workbench.projectMap.unavailable', { count: 2 }))
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
-  expect(onTasks).toHaveBeenCalledTimes(2)
 })
 
 it('counts unreadable prerequisites and mappings once and ignores shared-phase self links and unreadable dates', () => {
@@ -236,4 +145,51 @@ it('counts unreadable prerequisites and mappings once and ignores shared-phase s
     plan: state, pages: [page('a', 'not a date')] })
   expect(result).toMatchObject({ unavailable: 1, edges: [], dates: null })
   expect(result.nodes.find(node => node.id === 'task:a')).toMatchObject({ dueAt: null, cycle: false })
+})
+
+it('omits implied transitive edges and folds finished columns, >7-card columns, and >60-node graphs', () => {
+  const transitive = projectMap({
+    project: project(['a', 'b', 'c']),
+    tasks: ['a', 'b', 'c'].map(id => task(id)),
+    relations: [relation('b', ['a']), relation('c', ['a', 'b'])],
+    plan: undefined,
+    pages: [],
+  })
+  expect(transitive.edges.map(edge => [edge.source, edge.target])).toEqual([
+    ['task:a', 'task:b'],
+    ['task:b', 'task:c'],
+  ])
+
+  const ids = ['d1', 'd2', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']
+  const foldedMap = projectMap({
+    project: project(ids),
+    tasks: ids.map(id => task(id, id.startsWith('d') ? { status: 'done', acceptedAt: instant } : { status: 'queued' })),
+    relations: [],
+    plan: undefined,
+    pages: [],
+  })
+  const folded = projectLayeredMap(foldedMap, translate)
+  expect(folded.cards).toHaveLength(7)
+  expect(folded.cards.some(card => card.kind === 'fold-more' && card.title === '3 more')).toBe(true)
+
+  const expandedMore = projectLayeredMap(foldedMap, translate, new Set(['more:0']))
+  expect(expandedMore.cards.some(card => card.kind === 'fold-done' && card.title === '2 finished')).toBe(true)
+
+  const largeIds = Array.from({ length: 62 }, (_, i) => `t${String(i)}`)
+  const largeMap = projectMap({
+    project: project(largeIds, {
+      phases: [
+        { id: 'p1', title: 'Alpha', taskIds: largeIds.slice(0, 31), taskCounts: counts, state: 'in_progress' },
+        { id: 'p2', title: 'Beta', taskIds: largeIds.slice(31), taskCounts: counts, state: 'not_started' },
+      ],
+    }),
+    tasks: largeIds.map(id => task(id)),
+    relations: [relation('t31', ['t0'])],
+    plan: undefined,
+    pages: [],
+  })
+  const grouped = projectLayeredMap(largeMap, translate)
+  expect(grouped.grouped).toBe(true)
+  expect(grouped.cards.map(card => card.title)).toEqual(['Alpha (31)', 'Beta (31)'])
+  expect(grouped.edges.map(edge => [edge.source, edge.target])).toEqual([['group:p1', 'group:p2']])
 })

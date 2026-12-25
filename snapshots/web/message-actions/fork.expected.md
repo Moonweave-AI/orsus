@@ -1,5 +1,16 @@
-- tree "Work sessions":
-  - treeitem "Ungrouped" [expanded]
-  - treeitem "Use the read tool twice (2) now"
-  - treeitem "Use the read tool twice (1) now" [selected]
-  - treeitem "Use the read tool twice 1min"
+- group "Work sessions":
+  - button "Ungrouped 3" [expanded]
+  - button "New session · Ungrouped"
+  - group:
+    - button "Idle Use the read tool twice (branch) (1)":
+      - img "Idle"
+      - text: Use the read tool twice (branch) (1)
+    - button "Session options · Use the read tool twice (branch) (1)"
+    - button "Idle Use the read tool twice (branch)":
+      - img "Idle"
+      - text: Use the read tool twice (branch)
+    - button "Session options · Use the read tool twice (branch)"
+    - button "Idle Use the read tool twice":
+      - img "Idle"
+      - text: Use the read tool twice
+    - button "Session options · Use the read tool twice"

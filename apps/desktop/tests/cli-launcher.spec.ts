@@ -9,7 +9,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { prepareDesktopCli } from '../scripts/prepare-cli.ts'
 
 function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-cli-launcher-')))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orsus-cli-launcher-')))
   const children: ChildProcessWithoutNullStreams[] = []
   const exits: Promise<unknown>[] = []
   onTestFinished(async () => {
@@ -28,7 +28,7 @@ function fixture() {
   mkdirSync(dirname(electron), { recursive: true })
   if (platform === 'win32') copyFileSync(process.execPath, electron)
   else symlinkSync(process.execPath, electron)
-  const entry = join(resources, 'app.asar', 'dsh', 'node_modules', '@moonweaveai', 'orsus-desktop-host', 'lib', 'cli.js')
+  const entry = join(resources, 'app.asar', 'orsus', 'node_modules', '@moonweaveai', 'orsus-desktop-host', 'lib', 'cli.js')
   mkdirSync(dirname(entry), { recursive: true })
   writeFileSync(join(dirname(entry), 'package.json'), '{"type":"module"}\n')
   writeFileSync(entry, [

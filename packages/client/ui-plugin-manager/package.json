@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-client-ui-plugin-manager",
-  "description": "Plugin management for the dsh web client: the sidebar Plugins panel installs, enables, disables, retries, and composes installed plugin packages",
+  "description": "Host-side npm registry probe and the shared browser types that plugins use to add to the Customize page",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
@@ -57,22 +57,23 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-api-remotes": "workspace:*",
     "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-product-analytics": "workspace:*",
     "@moonweaveai/orsus-client-store": "workspace:*",
     "@moonweaveai/orsus-client-test-runtime": "workspace:*",
     "@moonweaveai/orsus-client-ui-layout": "workspace:*",
     "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
     "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
+    "@moonweaveai/orsus-client-ui-settings": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-package-manifest": "workspace:*",
+    "@moonweaveai/orsus-plugin-manager": "workspace:*",
+    "@moonweaveai/orsus-util-crypto": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "clsx": "^2.1.1",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "@moonweaveai/orsus-util-crypto": "workspace:*",
-    "@moonweaveai/orsus-client-ui-settings": "workspace:*",
-    "@moonweaveai/orsus-plugin-manager": "workspace:*",
-    "@moonweaveai/orsus-client-product-analytics": "workspace:*"
+    "react-dom": "^18.2.0"
   },
   "files": [
     "locale/*.json",

@@ -1,24 +1,26 @@
-- banner:
-  - navigation "Session hierarchy": Stream one TypeScript fence for
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Stream one TypeScript fence for
+  - text: Running Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Stream one TypeScript fence for the highlighting snapshot. {{clock}}
-- button "Copy"
-- text: ts
-- button "Wrap lines" [pressed]
-- button "Copy"
-- code: "const first: number = 1 const second = \"two\" let tail"
-- status: Thoughts wandering
-- text: Thoughts wandering for {{duration}} ···
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current streaming-fence-highlight-test/streaming-fence": streaming-fence-highlight-test/streaming-fence
-- button "Stop generating"
+  - text: Stream one TypeScript fence for the highlighting snapshot. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - text: ts
+  - button "Wrap lines" [pressed]
+  - button "Copy"
+  - code: "const first: number = 1 const second = \"two\" let tail"
+  - status: Agent is running
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Stop"
+  - text: Default workspace
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current streaming-fence-highlight-test/streaming-fence": streaming-fence-highlight-test/streaming-fence
 
 ---
 

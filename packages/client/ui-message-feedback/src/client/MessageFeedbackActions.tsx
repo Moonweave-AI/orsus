@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
+import { Button,
   IconDislikeFillRegular, IconDislikeOutlineRegular, IconLikeFillRegular, IconLikeOutlineRegular, Tooltip,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MessageFeedbackRating } from '@moonweaveai/orsus-message-feedback/types'
@@ -77,8 +77,7 @@ export function MessageFeedbackActions({
   return (
     <>
       <Tooltip label={likeLabel} side="bottom">
-        <button
-          type="button"
+        <Button variant="ghost" size="sm"
           className={css.action}
           aria-label={likeLabel}
           aria-pressed={rating === 'positive'}
@@ -89,11 +88,10 @@ export function MessageFeedbackActions({
           onClick={onLike}
         >
           {rating === 'positive' ? <IconLikeFillRegular /> : <IconLikeOutlineRegular />}
-        </button>
+        </Button>
       </Tooltip>
       <Tooltip label={dislikeLabel} side="bottom">
-        <button
-          type="button"
+        <Button variant="ghost" size="sm"
           className={css.action}
           aria-label={dislikeLabel}
           aria-pressed={rating === 'negative'}
@@ -104,7 +102,7 @@ export function MessageFeedbackActions({
           onClick={onDislike}
         >
           {rating === 'negative' ? <IconDislikeFillRegular /> : <IconDislikeOutlineRegular />}
-        </button>
+        </Button>
       </Tooltip>
       {failure === null && loadFailed && (
         <span className={css.failure} role="status">{t('error.load')}</span>

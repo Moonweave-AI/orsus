@@ -1,6 +1,6 @@
 .icon {
   /* The design platform has no violet token matching the supplied image/video artwork. */
-  --dsw-file-type-violet: rgb(139, 118, 246);
+  --dsw-file-type-violet: var(--dsw-cat-violet);
 
   color: var(--dsw-file-type-icon-color, var(--dsw-file-type-default-color));
 }

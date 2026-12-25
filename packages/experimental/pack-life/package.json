@@ -87,9 +87,6 @@
     },
     "@moonweaveai/orsus-experimental-heartbeat": {
       "optional": true
-    },
-    "@moonweaveai/orsus-skill": {
-      "optional": true
     }
   },
   "orsus": {

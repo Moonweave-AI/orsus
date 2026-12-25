@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /** Focus ownership remains separate from layout selection and validates captured lifetimes. */
+import { TOOL_DIGITS } from '../src/client/shell/AddMenu.tsx'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
-import { cleanup, render } from '@testing-library/react'
-import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { cleanup, render, renderHook } from '@testing-library/react'
+import { Modal, useClosablePage } from '@moonweaveai/orsus-client-ui-primitives'
 import { Context } from '@moonweaveai/cordis'
-import { activeDockPaneId, findTabPane, getPane } from '@moonweaveai/orsus-client-ui-dockkit'
+import { activeDockPaneId, dockPaneIds, findTabPane, getPane } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { createSidebarRightController } from '../src/client/service.ts'
@@ -26,14 +27,13 @@ function harness() {
   const ctx = new Context()
   const tabs = new SidebarRightTabRegistry(ctx)
   for (const kind of ['guide', 'files', 'terminal']) tabs.register({ id: kind, kind, title: () => kind, multiple: kind === 'terminal' })
-  const room = { allowed: true, autoFullscreen: false }
+  const room = { allowed: true }
   const { controller, adopt, show: showSession, measure } = createSidebarRightController(tabs, vi.fn(), {
-    autoFullscreen: () => room.autoFullscreen,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
     resolveOrCreateSession: () => Promise.resolve('s1' as SessionId),
   })
-  const store = createSidebarRightStore(() => ({ kind: 'guide', title: 'guide' })).create()
+  const store = createSidebarRightStore(() => ({ kind: 'guide', title: 'guide', contentId: 'sidebar://guide' })).create()
   releases.push(adopt(SESSION, store), () => { controller.tabDomain.dispose() })
   store.actions.setExpanded(SESSION, true)
   /** Put a Session on screen the way the plugin does, with the room rule its seat reports. */
@@ -115,6 +115,45 @@ describe('sidebar focus targets', () => {
     expect(h.controller.commandTarget()?.paneId).toBe(right)
   })
 
+  it('reads the pane of a tab in the shared strip, which stands outside every pane', () => {
+    const h = harness()
+    const left = activeDockPaneId(h.layout())
+    h.controller.openTab('files')
+    const files = h.controller.active()!.id
+    const right = h.controller.split(left)!
+    const leftPane = h.paneElement(left), rightPane = h.paneElement(right)
+    const owner = leftPane.parentElement!
+    owner.setAttribute('data-sidebar-right-open', '')
+    const strip = document.createElement('div')
+    strip.dataset.dockkitPaneOf = right
+    owner.prepend(strip)
+    const chip = h.tabElement(files, strip)
+    chip.dataset.dockkitPaneOf = left
+    releases.push(observeSidebarFocus(document))
+
+    chip.focus()
+    expect(h.controller.focusedTarget()).toMatchObject({ paneId: left, tabId: files })
+    strip.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true }))
+    expect(document.activeElement).toBe(rightPane)
+  })
+
+  it('moves focus to the surviving pane when a focused strip tab is removed', async () => {
+    const h = harness()
+    const left = activeDockPaneId(h.layout())
+    h.controller.openTab('files')
+    const pane = h.paneElement(left)
+    pane.parentElement!.setAttribute('data-sidebar-right-open', '')
+    const strip = document.createElement('div')
+    strip.dataset.dockkitPaneOf = left
+    pane.parentElement!.prepend(strip)
+    const chip = h.tabElement(h.controller.active()!.id, strip)
+    releases.push(observeSidebarFocus(document))
+    chip.focus()
+    chip.remove()
+    await Promise.resolve()
+    expect(document.activeElement).toBe(pane)
+  })
+
   it('rejects collapsed, disconnected, switched-session, moved and reopened targets', () => {
     const h = harness()
     h.controller.openTab('files')
@@ -151,6 +190,19 @@ describe('sidebar focus targets', () => {
     expect(h.controller.isTargetCurrent(captured)).toBe(false)
     h.controller.openTabFromTarget('terminal', captured)
     expect(Object.values(h.layout().tabs).map(tab => tab.kind)).toEqual(['guide'])
+  })
+
+  it('opens a page kind through a tab shortcut and blocks without a Session surface', () => {
+    const h = harness()
+    const reason = vi.fn(() => 'no session')
+    const resolution = h.controller.resolveTabShortcut('files', null, reason)
+    if (resolution.status !== 'handled') throw new Error('expected a handled resolution')
+    expect(Object.values(h.layout().tabs).map(tab => tab.kind)).toEqual(['guide'])
+    resolution.run()
+    expect(Object.values(h.layout().tabs).map(tab => tab.kind)).toEqual(['files'])
+    expect(reason).not.toHaveBeenCalled()
+    releases.push(h.show('missing-session' as SessionId))
+    expect(h.controller.resolveTabShortcut('files', null, reason)).toEqual({ status: 'blocked', reason: 'no session' })
   })
 
   it('invalidates navigation captures and keeps opens scoped to the target pane', () => {
@@ -195,10 +247,6 @@ describe('sidebar focus targets', () => {
     expect(h.controller.splitBlock(floated)).toBe('float')
     h.controller.toggleFullscreen(floated)
     expect(h.layout().mode).toBe('push')
-    h.room.autoFullscreen = true
-    releases.push(h.show())
-    h.controller.toggleFullscreen(h.controller.commandTarget(null)!)
-    expect(h.layout().expanded).toBe(false)
   })
 
   it('rejects orphaned markup and preserves an empty pane identity until content arrives', () => {
@@ -365,6 +413,39 @@ describe('sidebar focus targets', () => {
 
 
 describe('sidebar keyboard commands', () => {
+  it('opens a tool by its digit in this pane or beside it, and passes for a tool that is not installed', () => {
+    const h = harness(), commands = new Map<string, ShortcutCommand>()
+    releases.push(registerSidebarShortcuts({ runtime: 'desktop', register: (command) => {
+      commands.set(command.id, command); return () => { commands.delete(command.id) }
+    } }, h.controller, makeTranslate(en), vi.fn()))
+    const context = { target: null, region: 'page', modal: null } as const
+    expect(commands.get('pane.open.artifacts')!.resolve(context)).toEqual({ status: 'pass' })
+    const run = (id: string): void => {
+      const command = commands.get(id)!.resolve(context)
+      if (command.status !== 'handled') throw new Error(`Expected ${id} to run`)
+      command.run()
+    }
+    run('pane.open.files')
+    expect(h.controller.active()?.kind).toBe('files')
+    expect(dockPaneIds(h.layout())).toHaveLength(1)
+    run('pane.split.terminal')
+    expect(h.controller.active()?.kind).toBe('terminal')
+    expect(dockPaneIds(h.layout())).toHaveLength(2)
+    releases.push(h.show('missing-session' as SessionId))
+    expect(commands.get('pane.open.files')!.resolve(context)).toEqual({ status: 'pass' })
+  })
+
+  it('closes the top dialog of the main window when no element has the focus', () => {
+    const h = harness(), commands = new Map<string, ShortcutCommand>(), closeWindow = vi.fn()
+    releases.push(registerSidebarShortcuts({ runtime: 'desktop', register: (command) => {
+      commands.set(command.id, command); return () => { commands.delete(command.id) }
+    } }, h.controller, makeTranslate(en), closeWindow))
+    const command = commands.get('page.close')!.resolve({ target: null, region: 'page', modal: 'other' })
+    if (command.status !== 'handled') throw new Error('Expected the dialog to take the command')
+    command.run()
+    expect(closeWindow).not.toHaveBeenCalled()
+  })
+
   it('refuses Web close without focus and drops a refresh captured before replacement', () => {
     const h = harness(), commands = new Map<string, ShortcutCommand>()
     releases.push(registerSidebarShortcuts({ runtime: 'web', register: (command) => {
@@ -382,6 +463,25 @@ describe('sidebar keyboard commands', () => {
     if (pending.status !== 'handled') throw new Error('Expected refresh command')
     pending.run()
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('leaves an open page instead of closing the Desktop window', () => {
+    const h = harness(), commands = new Map<string, ShortcutCommand>(), closeWindow = vi.fn(), leave = vi.fn()
+    releases.push(registerSidebarShortcuts({ runtime: 'desktop', register: (command) => {
+      commands.set(command.id, command); return () => { commands.delete(command.id) }
+    } }, h.controller, makeTranslate(en), closeWindow))
+    const page = renderHook(() => { useClosablePage({ current: document.body }, true, leave) })
+    const context = { target: document.body, region: 'page', modal: null } as const
+    const close = commands.get('page.close')!.resolve(context)
+    if (close.status !== 'handled') throw new Error('Expected the page to close')
+    close.run()
+    expect(leave).toHaveBeenCalledOnce()
+    page.unmount()
+    const next = commands.get('page.close')!.resolve(context)
+    if (next.status !== 'handled') throw new Error('Expected window-close command')
+    next.run()
+    expect(leave).toHaveBeenCalledOnce()
+    expect(closeWindow).toHaveBeenCalledOnce()
   })
 
   it('closes the Desktop window only while its captured empty pane remains current', () => {
@@ -497,10 +597,17 @@ describe('sidebar keyboard commands', () => {
     const registry = new ShortcutRegistry('web', platform)
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
       runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn()))
-    expect(registry.catalog.getSnapshot().map(row => row.id)).toEqual([
+    const perTool = /^pane\.(open|split)\./u
+    const rows = registry.catalog.getSnapshot()
+    const base = rows.filter(row => !perTool.test(row.id))
+    expect(base.map(row => row.id)).toEqual([
       'sidebar.right.toggle', 'assistant.open', 'pane.split', 'pane.fullscreen.toggle', 'page.close', 'page.refresh',
     ])
-    expect(registry.catalog.getSnapshot().map(row => row.aria)).toEqual(keys)
+    expect(base.map(row => row.aria)).toEqual(keys)
+    const tools = rows.filter(row => perTool.test(row.id))
+    expect(tools.map(row => row.id)).toEqual(Object.keys(TOOL_DIGITS).flatMap(kind => [`pane.open.${kind}`, `pane.split.${kind}`]))
+    // Linux Web has no tool bindings; every other Web platform publishes one per command.
+    expect(tools.every(row => (row.aria === undefined) === (platform === 'linux'))).toBe(true)
   })
 })
 
@@ -544,7 +651,7 @@ describe('page close and refresh', () => {
     registry.dispatch(gesture, { target: h.tabElement(remaining.id), region: 'page', modal: null }, vi.fn())
     expect(closeWindow).not.toHaveBeenCalled()
     expect(h.layout().expanded).toBe(false)
-    expect(h.layout().tabs[remaining.id]).toBeDefined()
+    expect(h.layout().tabs[remaining.id]).toBeUndefined()
   })
 
   it.each(['macos', 'windows'] as const)('refreshes and closes the focused occurrence on %s without closing behind a modal', (platform) => {

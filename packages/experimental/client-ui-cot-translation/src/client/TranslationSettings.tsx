@@ -41,7 +41,7 @@ export function TranslationSettings(props: TranslationSettingsProps) {
   const missingProvider = state.provider.text !== '' && !availableProviders.some(provider => provider === state.provider.text)
   const paid = state.provider.text === 'orsus-account' || state.provider.text === 'orsus-official'
   const disabled = !state.writable || state.saving
-  return <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
+  return <SettingsForm compact labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
     <p className={css.notice}>{t('privacy')}</p>
     <p className={css.notice}>{t(paid ? 'paidNotice' : 'anonymousNotice')}</p>
     <div className={css.field}>

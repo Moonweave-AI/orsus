@@ -155,6 +155,13 @@ getOnboarding(platform?: NodeJS.Platform): ContainerRuntimeOnboarding
  * @returns ordered {@link ContainerSizePresetMetadata} list.
  */
 getSizePresets(): readonly ContainerSizePresetMetadata[]
+
+/**
+ * Choose the registry that missing images are pulled from. Images stay pinned by digest, so a mirror cannot change their content.
+ * @param mirror - registry host with optional port and path, written with or without `https://`; blank pulls from each image's own registry.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the value is not a registry address.
+ */
+useRegistryMirror(mirror: string): void
 ```
 
 Source: [`packages/experimental/environment-docker/src/types.ts`](../../packages/experimental/environment-docker/src/types.ts)
@@ -478,6 +485,13 @@ Service contract mounted on `ctx.environments`.
  * @throws EnvironmentError `ENVIRONMENT_PROVIDER_UNAVAILABLE`, `IMAGE_NOT_PINNED`, `ENVIRONMENT_INPUT_INVALID`, or `ENVIRONMENT_CLOSED`.
  */
 resolve(request: EnvironmentRequest, signal?: AbortSignal): Promise<EnvironmentSpec>
+
+/**
+ * Replace the idle suspend timeout that `resolve()` fills in when a request names none. Existing records keep theirs.
+ * @param minutes - whole minutes, at least 1.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the value is not a whole number of minutes a timer can hold.
+ */
+setIdleSuspendDefault(minutes: number): void
 
 /**
  * Provision a new environment record and allocate its instance on the resolved provider.

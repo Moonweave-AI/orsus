@@ -20,9 +20,14 @@ export type ActInput = Parameters<WorkspaceStore['act']>[1]
 /** Reasons an action did not apply, as the store reports them. */
 export type ActFailureStatus = 'pending' | 'in-use' | 'refused' | 'invalid' | 'forbidden' | 'unavailable'
 
+/** Reverses one applied action; a refused undo resolves as a failed outcome. */
+export interface UndoHandle {
+  undo(): Promise<ActOutcome>
+}
+
 /** Outcome of one action: the applied value with an optional undo handle, or the failure status. */
 export type ActOutcome =
-  | { readonly ok: true; readonly value: unknown; readonly undo?: { undo(): Promise<unknown> } | undefined }
+  | { readonly ok: true; readonly value: unknown; readonly undo?: UndoHandle | undefined }
   | {
     readonly ok: false
     readonly status: ActFailureStatus

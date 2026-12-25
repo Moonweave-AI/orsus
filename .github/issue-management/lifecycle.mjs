@@ -7,11 +7,13 @@ import {
   initializeIssueStartDate,
   issueSnapshot,
   projectContext,
+  repositoryPath,
   setStatus,
   updateStatus,
 } from './github.mjs'
 import { lifecyclePullRequestSnapshot } from './pull-request.mjs'
 import {
+  LIFECYCLE_ISSUE_ACTIONS,
   isInvalidIssueLabel,
   nextResolvingIssueStatus,
   projectDate,
@@ -19,7 +21,7 @@ import {
   validateIssue,
 } from './rules.mjs'
 
-const AUDIT_MARKER = '<!-- dsh-issue-policy -->'
+const AUDIT_MARKER = '<!-- orsus-issue-policy -->'
 
 /**
  * Initialize every referenced Issue from a newly opened PR.
@@ -40,14 +42,14 @@ export async function initializePullRequestStartDates(
 
 async function upsertAudit(number, errors) {
   const comments = await api(
-    `/repos/${config.organization}/${config.repository}/issues/${number}/comments?per_page=100`,
+    repositoryPath(`/issues/${number}/comments?per_page=100`),
   )
   const existing = comments.find(
     (comment) => comment.user?.type === 'Bot' && comment.body?.includes(AUDIT_MARKER),
   )
   if (errors.length === 0) {
     if (existing) {
-      await api(`/repos/${config.organization}/${config.repository}/issues/comments/${existing.id}`, {
+      await api(repositoryPath(`/issues/comments/${existing.id}`), {
         method: 'DELETE',
       })
     }
@@ -56,13 +58,13 @@ async function upsertAudit(number, errors) {
   const body = `${AUDIT_MARKER}\n⚠️ Issue policy 未通过：\n\n${errors.map((error) => `- ${error}`).join('\n')}`
   if (existing) {
     if (existing.body === body) return
-    await api(`/repos/${config.organization}/${config.repository}/issues/comments/${existing.id}`, {
+    await api(repositoryPath(`/issues/comments/${existing.id}`), {
       method: 'PATCH',
       body: JSON.stringify({ body }),
       headers: { 'Content-Type': 'application/json' },
     })
   } else {
-    await api(`/repos/${config.organization}/${config.repository}/issues/${number}/comments`, {
+    await api(repositoryPath(`/issues/${number}/comments`), {
       method: 'POST',
       body: JSON.stringify({ body }),
       headers: { 'Content-Type': 'application/json' },
@@ -79,7 +81,7 @@ export async function repairIssueLabels(issue) {
   const invalidLabels = issue.labels.filter(isInvalidIssueLabel)
   for (const label of invalidLabels) {
     await api(
-      `/repos/${config.organization}/${config.repository}/issues/${issue.number}/labels/${encodeURIComponent(label)}`,
+      repositoryPath(`/issues/${issue.number}/labels/${encodeURIComponent(label)}`),
       { method: 'DELETE', allow404: true },
     )
   }
@@ -129,6 +131,7 @@ async function transitionResolvingIssues(pull, command) {
  */
 export async function runLifecycle(eventName, event) {
   if (eventName === 'issues') {
+    if (!LIFECYCLE_ISSUE_ACTIONS.has(event.action)) return
     const number = event.issue.number
     if (event.action === 'opened') await setStatus(number, 'Inbox')
     if (event.action === 'closed') {

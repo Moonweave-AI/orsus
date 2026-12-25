@@ -29,17 +29,17 @@ afterEach(async () => {
 const REVIEWER = { kind: 'human', via: 'command', sessionId: 's1', commandId: 'cmd-1' } as const
 
 async function setup(config: Partial<SkillFileSystem.Config> = {}): Promise<{ ctx: Context; root: string; ledger: string; key: string }> {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-third-party-')))
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'orsus-third-party-')))
   tempDirs.push(home)
   const root = join(home, 'third-party')
-  const ledger = join(home, '.dsh', 'ledger', 'reviews.jsonl')
-  const key = join(home, '.dsh', 'keys', 'review.key')
+  const ledger = join(home, '.orsus', 'ledger', 'reviews.jsonl')
+  const key = join(home, '.orsus', 'keys', 'review.key')
   await mkdir(root)
   const ctx = new Context()
   await ctx.plugin(SkillRegistry)
   ctx.skills.registerReviewAuthority({ confirm: () => REVIEWER })
   await ctx.plugin(SkillFileSystem, {
-    dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
+    orsusHome: join(home, '.orsus'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
     thirdPartySkillDirs: [root], reviewLedgerPath: ledger, reviewKeyPath: key, ...config,
   })
   return { ctx, root, ledger, key }
@@ -65,20 +65,20 @@ function approve(name: string, digest: string): SkillReviewDecision {
 
 describe('third-party skills', () => {
   it.each(['reviewLedgerPath', 'reviewKeyPath'] as const)('refuses %s outside the Harness home at load', async (setting) => {
-    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-review-path-')))
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'orsus-review-path-')))
     tempDirs.push(home)
-    const dshHome = join(home, '.dsh')
-    const workspace = join(home, '.dsh-workspace')
+    const orsusHome = join(home, '.orsus')
+    const workspace = join(home, '.orsus-workspace')
     await mkdir(workspace)
-    await mkdir(dshHome)
-    const linkedWorkspace = join(dshHome, 'linked-workspace')
+    await mkdir(orsusHome)
+    const linkedWorkspace = join(orsusHome, 'linked-workspace')
     await symlink(workspace, linkedWorkspace, 'junction')
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
     try {
       for (const root of [workspace, linkedWorkspace]) {
         await expect(ctx.plugin(SkillFileSystem, {
-          dshHome, watch: false, customSkillDirs: [workspace], [setting]: join(root, 'reviews'),
+          orsusHome, watch: false, customSkillDirs: [workspace], [setting]: join(root, 'reviews'),
         })).rejects.toMatchObject({ code: 'INVALID_SKILL_REVIEW_PATH', setting })
       }
     } finally {
@@ -146,7 +146,7 @@ describe('third-party skills', () => {
     const bare = new Context()
     await bare.plugin(SkillRegistry)
     await bare.plugin(SkillFileSystem, {
-      dshHome: join(root, '..', '.dsh'), agentsHome: join(root, '..', '.agents'), watch: false, includeDefaultRoots: false,
+      orsusHome: join(root, '..', '.orsus'), agentsHome: join(root, '..', '.agents'), watch: false, includeDefaultRoots: false,
       thirdPartySkillDirs: [root], reviewLedgerPath: ledger, reviewKeyPath: key,
     })
     await expect(bare.skills.review(approve('acme-tool', digest))).rejects.toThrow('no human submitted this decision')
@@ -248,7 +248,7 @@ describe('third-party skills', () => {
   })
 
   it('does not serve resources of a flat skill or through a link out of an owner skill', async () => {
-    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-owner-')))
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'orsus-owner-')))
     tempDirs.push(home)
     const custom = join(home, 'custom')
     await mkdir(join(custom, 'owner-skill'), { recursive: true })
@@ -258,7 +258,7 @@ describe('third-party skills', () => {
     await writeFile(join(custom, 'flat.md'), '---\nname: flat\ndescription: Flat.\n---\n\nBody\n')
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false, customSkillDirs: [custom] })
+    await ctx.plugin(SkillFileSystem, { orsusHome: join(home, '.orsus'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false, customSkillDirs: [custom] })
     expect(await ctx.skills.readResource('flat', 'x.txt')).toBeUndefined()
     await expect(ctx.skills.readResource('owner-skill', 'link.txt')).rejects.toThrow('through a link')
     expect(await ctx.skills.readResource('missing-skill', 'x')).toBeUndefined()
@@ -280,12 +280,12 @@ describe('third-party skills', () => {
   })
 
   it('rejects invalid digest limits at load', async () => {
-    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-limits-')))
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'orsus-limits-')))
     tempDirs.push(home)
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
-    await expect(ctx.plugin(SkillFileSystem, { dshHome: home, agentsHome: home, watch: false, thirdPartyMaxFiles: 0 })).rejects.toThrow('thirdPartyMaxFiles')
+    await expect(ctx.plugin(SkillFileSystem, { orsusHome: home, agentsHome: home, watch: false, thirdPartyMaxFiles: 0 })).rejects.toThrow('thirdPartyMaxFiles')
     warn.mockRestore()
     await ctx.fiber.dispose()
   })
@@ -293,7 +293,7 @@ describe('third-party skills', () => {
 
 describe('review ledger', () => {
   async function ledgerIn(): Promise<{ ledger: ReviewLedger; path: string; dir: string }> {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), 'dsh-ledger-')))
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'orsus-ledger-')))
     tempDirs.push(dir)
     const path = join(dir, 'reviews.jsonl')
     return { ledger: new ReviewLedger(path, join(dir, 'keys', 'review.key')), path, dir }
@@ -404,7 +404,7 @@ describe('third-party skills at use time', () => {
   })
 
   it('rethrows read failures other than a missing file', async () => {
-    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-loop-')))
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'orsus-loop-')))
     tempDirs.push(home)
     const custom = join(home, 'custom')
     await mkdir(join(custom, 'owner-skill'), { recursive: true })
@@ -412,7 +412,7 @@ describe('third-party skills at use time', () => {
     await symlink(join(custom, 'owner-skill', 'loop'), join(custom, 'owner-skill', 'loop'))
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false, customSkillDirs: [custom] })
+    await ctx.plugin(SkillFileSystem, { orsusHome: join(home, '.orsus'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false, customSkillDirs: [custom] })
     await expect(ctx.skills.readResource('owner-skill', 'loop')).rejects.toThrow()
     await ctx.fiber.dispose()
   })
@@ -460,7 +460,7 @@ describe('third-party skills at use time', () => {
 
 describe('progressive loading', () => {
   it('lists metadata without bodies and reads the body only when the skill is used', async () => {
-    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-progressive-')))
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'orsus-progressive-')))
     tempDirs.push(home)
     const custom = join(home, 'custom')
     await mkdir(join(custom, 'lazy-skill'), { recursive: true })
@@ -468,7 +468,7 @@ describe('progressive loading', () => {
     await writeFile(file, '---\nname: lazy-skill\ndescription: Lazy.\n---\n\nFirst body\n')
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false, customSkillDirs: [custom] })
+    await ctx.plugin(SkillFileSystem, { orsusHome: join(home, '.orsus'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false, customSkillDirs: [custom] })
     const listed = await ctx.skills.list()
     expect(listed).toHaveLength(1)
     expect(JSON.stringify(listed)).not.toContain('First body')

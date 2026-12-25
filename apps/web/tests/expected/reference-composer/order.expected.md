@@ -1,16 +1,17 @@
-- banner:
-  - navigation "Session hierarchy": Reference order target
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Reference order target
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Research notes what changed? Referenced session · Research notes {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
+  - text: Research notes what changed? Referenced session · Research notes {{clock}}
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

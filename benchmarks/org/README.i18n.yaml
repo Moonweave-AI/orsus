@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write benchmarks/org/README.md
 /organization-benchmarks:
-  en: 8c2cdfdc3c71fba1
-  zh: e1e4d7f5334b7de0
+  en: e3eee03f2bfcff79
+  zh: bec6683354f08289
 /organization-benchmarks/summary:
   en: 259c8d6f7c9a7636
   zh: 5ea4f0ed0ec2f695

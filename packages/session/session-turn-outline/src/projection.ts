@@ -23,7 +23,7 @@ import { z } from 'zod'
 import type { ZodType } from 'zod'
 import { SessionSeq, type SessionEvent } from '@moonweaveai/orsus-session'
 import type { ProjectionDefinition } from '@moonweaveai/orsus-session-projection'
-import type { TurnOutlineEntry, TurnOutlineState } from './types.ts'
+import type { TurnEndingState, TurnOutlineEntry, TurnOutlineState } from './types.ts'
 
 /** Prompt budget: one rail-card line (13px over ~276px), ASCII worst case included. */
 const PROMPT_PREVIEW_LIMIT = 50
@@ -135,3 +135,24 @@ export const turnOutlineProjectionDefinition = {
     view: state => state.turns,
   },
 } satisfies ProjectionDefinition<'turnOutline', TurnOutlineState>
+
+/**
+ * The `turnEnding` projection unit: whether the last turn ended because it was cancelled, so a client can say so without
+ * holding the Session's events. A new turn clears it.
+ */
+export const turnEndingProjectionDefinition = {
+  key: 'turnEnding',
+  stateVersion: 1,
+  stateSchema: z.object({ stopped: z.boolean() }).strict(),
+  init: () => ({ stopped: false }),
+  apply: (state, event) => {
+    const stopped = event.type === 'turn/end'
+      ? event.data.reason.kind === 'aborted'
+      : event.type === 'turn/start' ? false : state.stopped
+    return stopped === state.stopped ? state : { stopped }
+  },
+  wire: {
+    viewSchema: z.boolean(),
+    view: state => state.stopped,
+  },
+} satisfies ProjectionDefinition<'turnEnding', TurnEndingState>

@@ -433,9 +433,21 @@ describe('page attributes through the host ledger', () => {
       fireEvent.click(screen.getByRole('button', { name: '添加属性' }))
       fireEvent.change(await screen.findByLabelText('属性名称'), { target: { value: 'Owner note' } })
       fireEvent.click(screen.getByRole('button', { name: '属性类型' }))
-      const typeSearch = await screen.findByRole('textbox', { name: '搜索属性类型' })
+      let typeSearch = await screen.findByRole('textbox', { name: '搜索属性类型' })
       fireEvent.change(typeSearch, { target: { value: 'no such type' } })
       expect(screen.getByText('没有匹配的属性类型')).toBeTruthy()
+      fireEvent.keyDown(typeSearch, { key: 'Enter' })
+      expect(screen.getByRole('textbox', { name: '搜索属性类型' })).toBe(typeSearch)
+      fireEvent.change(typeSearch, { target: { value: 'date' } })
+      fireEvent.keyDown(typeSearch, { key: 'Enter', isComposing: true })
+      fireEvent.keyDown(typeSearch, { key: 'Enter', keyCode: 229 })
+      fireEvent.keyDown(typeSearch, { key: 'a' })
+      expect(screen.getByRole('textbox', { name: '搜索属性类型' })).toBe(typeSearch)
+      fireEvent.keyDown(typeSearch, { key: 'Enter' })
+      expect(screen.queryByRole('textbox', { name: '搜索属性类型' })).toBeNull()
+      expect(screen.getByRole('button', { name: '属性类型' }).textContent).toContain(zh['property.type.date'])
+      fireEvent.click(screen.getByRole('button', { name: '属性类型' }))
+      typeSearch = screen.getByRole('textbox', { name: '搜索属性类型' })
       fireEvent.change(typeSearch, { target: { value: 'text' } })
       fireEvent.click(screen.getByRole('menuitem', { name: '文本' }))
       expect(screen.queryByRole('textbox', { name: '搜索属性类型' })).toBeNull()
@@ -576,6 +588,22 @@ describe('field drafts and confirmed writes', () => {
 
 
 describe('title drafts in the page editor', () => {
+  it('saves a row title on Enter but keeps it focused while an input method is composing', async () => {
+    const saved: string[] = []
+    render(<SpacePageTitle row title="Original" draft={undefined} label={zh['title.placeholder']} t={translate}
+      onDraft={() => {}} onSave={async (title) => { saved.push(title); return true }} onDiscard={() => {}} />)
+    const input = screen.getByRole('textbox', { name: zh['title.placeholder'] })
+    act(() => { input.focus() })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'a' })
+    expect(document.activeElement).toBe(input)
+    expect(saved).toEqual([])
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }) })
+    expect(document.activeElement).not.toBe(input)
+    expect(saved).toEqual(['Original'])
+  })
+
   it('retains the original title and local input after a concurrent rename and navigation', async () => {
     const host = await api()
     try {
@@ -1849,6 +1877,23 @@ it('withdraws the Undo offer once its toast fades', async () => {
     await act(async () => { fades[0]!() })
     expect(screen.queryByRole('button', { name: zh['space.undo'] })).toBeNull()
   } finally { vi.restoreAllMocks(); await host.dispose() }
+})
+
+it('withdraws the Undo offer as soon as another Space lifecycle action starts', async () => {
+  const host = await api()
+  try {
+    const store = new SpaceScreenStore(host.api)
+    await store.createSpace('Kept Space')
+    await store.createSpace('Shelved Space')
+    renderPage(host, store)
+    act(() => { store.navigate('settings') })
+    fireEvent.click(await screen.findByRole('button', { name: zh['space.archiveAction'] }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: zh['space.archiveAction'] }))
+    await screen.findByRole('button', { name: zh['space.undo'] })
+    fireEvent.click(await screen.findByRole('tab', { name: new RegExp(`^${zh['space.archivedSpaces']}`) }))
+    fireEvent.click(screen.getByRole('button', { name: zh.restore }))
+    expect(screen.queryByRole('button', { name: zh['space.undo'] })).toBeNull()
+  } finally { await host.dispose() }
 })
 
 it.each(['granted', 'refused'] as const)('hides the inline discussion when the right side is %s to another panel', async (claim) => {

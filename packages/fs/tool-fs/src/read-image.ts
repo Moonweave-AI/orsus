@@ -13,7 +13,7 @@
 
 import { basename, extname } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { AttachmentError, AttachmentId } from '@moonweaveai/orsus-attachment'
+import { IMAGE_ATTACHMENT_REF_SCHEMA, AttachmentError, AttachmentId } from '@moonweaveai/orsus-attachment'
 import type { AttachmentStore, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/orsus-attachment'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import { defineTool } from '@moonweaveai/orsus-tools'
@@ -58,28 +58,6 @@ export function sniffImageMediaType(data: Uint8Array): ImageMediaType | undefine
   if (matchesAscii(data, 0, 'RIFF') && matchesAscii(data, 8, 'WEBP')) return 'image/webp'
   return undefined
 }
-
-const IMAGE_VALUE_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: true,
-  properties: {
-    attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
-    bytes: { type: 'integer', required: true },
-    width: { type: 'integer', required: true },
-    height: { type: 'integer', required: true },
-    name: { type: 'string' },
-    originalDimensions: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        width: { type: 'integer', required: true },
-        height: { type: 'integer', required: true },
-      },
-    },
-  },
-} as const
 
 /** The structured outcome declared by the `read_image` output schema. */
 export interface ImageReadValue {
@@ -220,7 +198,7 @@ export function applyReadImageTool(ctx: Context): void {
         additionalProperties: false,
         properties: {
           path: { type: 'string', required: true, description: 'Canonical absolute path in the filesystem execution world.' },
-          image: IMAGE_VALUE_SCHEMA,
+          image: IMAGE_ATTACHMENT_REF_SCHEMA,
         },
       },
       render: (_args, value) => imageReadContent(value),

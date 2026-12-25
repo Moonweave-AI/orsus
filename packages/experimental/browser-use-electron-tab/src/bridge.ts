@@ -4,8 +4,10 @@
  * @module
  */
 
-import { WebSocket, type RawData } from 'ws'
+import { parentIpcChannel, type ParentIpcChannel } from '@moonweaveai/orsus-native-command'
+import { WebSocket } from 'ws'
 import { AgentBrowserTabError } from './errors.ts'
+import { frameText } from './frame-text.ts'
 import { agentTabPartitionName, checkSiteNavigationPolicy, type SitePolicy } from './policy.ts'
 
 /** Bounds rectangle in logical DIPs for visibility and dock reparenting calls. */
@@ -105,12 +107,8 @@ export interface ElectronTabBridge {
   dispose?(): Promise<void>
 }
 
-/** Minimal Node process IPC channel seam used by {@link HostIpcElectronTabBridge}. */
-export interface HostIpcChannel {
-  send(message: unknown, callback?: (error: Error | null) => void): boolean
-  on(event: 'message', listener: (message: unknown) => void): void
-  off(event: 'message', listener: (message: unknown) => void): void
-}
+/** Node process IPC channel used by {@link HostIpcElectronTabBridge}. */
+export type HostIpcChannel = ParentIpcChannel
 
 /** Options for {@link HostIpcElectronTabBridge}. */
 export interface HostIpcElectronTabBridgeOptions {
@@ -142,15 +140,6 @@ function subscribeTabEvent(
   }
 }
 
-function defaultProcessIpcChannel(): HostIpcChannel | undefined {
-  if (typeof process.send !== 'function') return undefined
-  return {
-    send: (message, callback) => process.send?.(message, undefined, undefined, callback) ?? false,
-    on: (event, listener) => { process.on(event, listener) },
-    off: (event, listener) => { process.off(event, listener) },
-  }
-}
-
 interface PendingIpcCall {
   readonly tabId: string
   readonly timer: ReturnType<typeof setTimeout>
@@ -175,7 +164,7 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
   /** @param options - Command timeout and optional injectable IPC channel. */
   constructor(options: HostIpcElectronTabBridgeOptions) {
     this.commandTimeoutMs = options.commandTimeoutMs
-    this.channel = options.channel ?? defaultProcessIpcChannel()
+    this.channel = options.channel ?? parentIpcChannel()
     this.onMessageBound = (message: unknown) => { this.handleIncoming(message) }
     this.channel?.on('message', this.onMessageBound)
   }
@@ -717,13 +706,6 @@ interface UpstreamTabConnection {
   nextId: number
 }
 
-function rawDataToUtf8(data: RawData): string {
-  if (typeof data === 'string') return data
-  if (Buffer.isBuffer(data)) return data.toString('utf8')
-  if (Array.isArray(data)) return Buffer.concat(data).toString('utf8')
-  return Buffer.from(data).toString('utf8')
-}
-
 /**
  * Real CDP WebSocket proxy implementation of {@link ElectronTabBridge}.
  * Backs the scoped loopback gateway with any real upstream page-level CDP target (such as Chromium or a real WS CDP server).
@@ -763,7 +745,7 @@ export class UpstreamCdpElectronTabBridge implements ElectronTabBridge {
       if (isBinary) return
       let parsed: unknown
       try {
-        parsed = JSON.parse(rawDataToUtf8(data))
+        parsed = JSON.parse(frameText(data))
       } catch (_invalidJson) {
         return
       }

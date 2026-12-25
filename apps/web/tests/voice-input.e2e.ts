@@ -11,6 +11,7 @@ import {
   captureStableAria, compareOrRefreshGolden, fixtureUserPrompts, launchWebScaffold, webSnapshotMode, watchConsole,
   type WebScaffold,
 } from './scaffold.ts'
+import { ensurePersonalSpace, openCustomize, ORGANIZATION_PROFILE, refuseMemoryModelRequests } from './customize-support.ts'
 import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 
 const fixture = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v3.jsonl', import.meta.url))
@@ -28,13 +29,21 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
     }
   })
   const overlay = join(scratch, 'voice.patch.yml')
-  await writeFile(overlay, '- id: speech-to-text-sensevoice\n  disabled: true\n')
+  await writeFile(overlay, [
+    '- id: speech-to-text', '  config:', '    defaultProvider: sensevoice-local',
+    '- id: speech-to-text-sensevoice', '  disabled: true',
+    '- id: speech-to-text-stream', '  disabled: true', '',
+  ].join('\n'))
   const prompt = fixtureUserPrompts(await readFile(fixture, 'utf8'))[0]!
   const prefix = 'Use the bash tool to '
-  const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: bundle, enabled: true }] },
-    extraOverlayPath: overlay, replayFixture: fixture, compareReplaySession: 'read-only',
+  const scaffold = await launchWebScaffold({ ...ORGANIZATION_PROFILE, profile: { packages: [{ dir: bundle, enabled: true }] },
+    extraOverlayPath: [...ORGANIZATION_PROFILE.extraOverlayPath, overlay], replayFixture: fixture,
+    // The Organization profile records its own approval policy and environment, so the borrowed Session differs there.
+    compareReplaySession: false,
   })
   resources.scaffold = scaffold
+  await ensurePersonalSpace(scaffold)
+  refuseMemoryModelRequests(scaffold)
   const recognize = vi.fn(async (input: SpeechInput) => {
     expect(Buffer.from(input.audio).subarray(0, 4).toString()).toBe('RIFF')
     expect(input.audio.byteLength).toBeGreaterThan(44)
@@ -130,8 +139,9 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   await expect.poll(() => detailsAction.evaluate(element => element === document.activeElement)).toBe(true)
   await page.keyboard.press('Enter')
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.locator('[data-plugin-detail="@moonweaveai/orsus-experimental-voice-input-bundle"]')
-    .getByRole('button', { name: 'Retry preparation', exact: true }).waitFor()
+  const detail = page.locator('[data-plugin-page]')
+  await detail.getByRole('tab', { name: 'Settings', exact: true }).click()
+  await detail.getByRole('button', { name: 'Retry preparation', exact: true }).waitFor()
   expect(await unavailable.count()).toBe(0)
   expect(messages).toBe(0)
   expect(recognize).not.toHaveBeenCalled()
@@ -202,17 +212,17 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   expect(levelBounds.x).toBeGreaterThan(pickerBounds.x + pickerBounds.width / 2)
   expect(levelBounds.x + levelBounds.width).toBeLessThan(pickerBounds.x + pickerBounds.width)
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.getByRole('button', { name: 'New session', exact: true }).filter({ hasText: 'New Session' }).click()
+  await page.getByLabel('New session', { exact: true }).click()
   await mic.waitFor()
   await expect.poll(() => page.evaluate(() => (window as Window & { voiceTestStreams?: MediaStream[] }).voiceTestStreams!
     .every(stream => stream.getTracks().every(track => track.readyState === 'ended')))).toBe(true)
-  await page.getByRole('button', { name: 'Plugins', exact: true }).click()
-  await page.locator('[data-plugin-package="@moonweaveai/orsus-experimental-voice-input-bundle"]').waitFor()
-  expect(await page.locator('[data-plugin-detail]').count()).toBe(0)
-  await page.getByRole('button', { name: 'New session', exact: true }).filter({ hasText: 'New Session' }).click()
+  await openCustomize(page)
+  await page.getByRole('switch', { name: 'Enable Voice input', exact: true }).waitFor()
+  expect(await page.locator('[data-plugin-page]').count()).toBe(0)
+  await page.getByLabel('New session', { exact: true }).click()
   await mic.waitFor()
   const micBox = await mic.boundingBox(), modelBox = await page.getByRole('button', { name: /^Select model, current/ }).boundingBox()
-  const sendBox = await page.getByRole('button', { name: 'Send message', exact: true }).boundingBox()
+  const sendBox = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()
   expect(micBox!.x).toBeGreaterThan(modelBox!.x)
   expect(micBox!.x).toBeLessThan(sendBox!.x)
   await input.fill(prefix)
@@ -232,7 +242,10 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   await compareOrRefreshGolden(expected, await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd), webSnapshotMode())
   const settled = scaffold.whenTurnSettled()
   await input.press('Enter')
-  await settled
+  const session = scaffold.ctx.agents.get(await settled)!.session
+  expect(session.snapshotEvents().flatMap(event => event.type === 'user/message' && event.data.source.kind === 'user'
+    ? event.data.content.map(block => block.type === 'text' ? block.text : block.type)
+    : [])).toEqual([prompt])
   await page.getByText('DONE', { exact: true }).waitFor()
   const meter = page.getByRole('button', { name: /% of context used/ })
   await meter.waitFor()
@@ -243,12 +256,12 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
       return micRect !== null && meterRect !== null && meterRect.y >= micRect.y + micRect.height
     }).toBe(true)
     await meter.click()
-    await page.getByRole('dialog', { name: 'of context used', exact: true }).waitFor()
+    await page.getByRole('dialog', { name: 'Context', exact: true }).waitFor()
     await page.keyboard.press('Escape')
   }
   await mic.hover()
   await page.getByRole('tooltip', { name: 'Dictate', exact: true }).waitFor()
-  const controlBackground = await page.getByRole('button', { name: 'Add files or run commands', exact: true })
+  const controlBackground = await page.getByRole('button', { name: 'Attach files or run commands', exact: true })
     .evaluate(element => getComputedStyle(element).backgroundColor)
   await mic.click()
   const stop = page.getByRole('button', { name: 'Stop and transcribe', exact: true })
@@ -260,15 +273,18 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
     expect(waveformBox!.height).toBeLessThanOrEqual(Math.min(stopBox!.height, cancelBox!.height))
   }
   await input.hover()
-  expect(await meter.isVisible()).toBe(false)
-  expect(await stop.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(controlBackground)
+  // Recording takes the toolbar's width; the meter keeps its place in the line below.
+  expect(await page.getByRole('button', { name: 'Attach files or run commands', exact: true }).isVisible()).toBe(false)
+  expect(await meter.isVisible()).toBe(true)
+  // Both recording actions carry the same fill; ordinary toolbar controls have none at rest.
+  const stopBackground = await stop.evaluate(element => getComputedStyle(element).backgroundColor)
+  expect(stopBackground).not.toBe(controlBackground)
   expect(await page.getByRole('button', { name: 'Cancel', exact: true })
-    .evaluate(element => getComputedStyle(element).backgroundColor)).toBe(controlBackground)
+    .evaluate(element => getComputedStyle(element).backgroundColor)).toBe(stopBackground)
   await page.keyboard.press('Escape')
   await mic.waitFor()
-  await meter.waitFor()
   await meter.click()
-  await page.getByRole('dialog', { name: 'of context used', exact: true }).waitFor()
+  await page.getByRole('dialog', { name: 'Context', exact: true }).waitFor()
   await page.keyboard.press('Escape')
   await mic.click()
   await stop.waitFor()

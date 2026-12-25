@@ -117,7 +117,8 @@ it('persists settings and reports disconnection in the detail card', async () =>
       { id: 'cloud' as SpeechProviderId, name: 'Cloud', location: 'cloud', languages: ['auto', 'en', 'zh', 'ja', 'fr'], preparation: { phase: 'ready' } }],
   } })
   const configure = vi.fn<VoiceInputProps['configure']>(async () => {})
-  const props = { useSpeechReadiness: bindSnapshotSelector(store), configure, t,
+  const retryReadiness = vi.fn()
+  const props = { useSpeechReadiness: bindSnapshotSelector(store), configure, retryReadiness, t,
     useMicrophoneDevice: bindSnapshotSelector(createSnapshotStore({ id: '', label: '' })),
     selectMicrophone: vi.fn(), createRecording: () => new Recording(() => {}),
     prepare: vi.fn(async () => {}), cancelPreparation: vi.fn(async () => {}) }
@@ -138,8 +139,11 @@ it('persists settings and reports disconnection in the detail card', async () =>
   await screen.findByText('语音识别失败：settings are locked')
   act(() => { store.set({ catalog: null, connected: false, error: 'disconnected' }) })
   view.rerender(<VoicePreparation {...props} />)
-  expect(screen.getByText(zh.loading)).toBeTruthy()
+  expect(screen.queryByText(zh.loading)).toBeNull()
+  expect(screen.getByRole('heading', { name: zh['unreadable.title'] })).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toContain('disconnected')
+  fireEvent.click(screen.getByRole('button', { name: zh['unreadable.retry'] }))
+  expect(retryReadiness).toHaveBeenCalledOnce()
 })
 it.each(['cancelled', 'standby', 'cancelling'] as const)('displays Host state %s', (phase) => {
   fixture(phase === 'cancelling' ? { phase, startedAt: Date.now() } : { phase })

@@ -70,11 +70,12 @@ export async function boot(options: HostOptions = {}): Promise<Host> {
   const workspace = new FakeWorkspace()
   const bindings: ResidentBindingService = { boundResidentId: () => ResidentId('res-1') }
   if (options.human !== true) ctx.provide('residentBindings', bindings)
-  const registry: Pick<SpaceRegistry, 'listSpaces' | 'getSpace' | 'listMembers' | 'getSessionWorkSet'> = {
+  const registry: Pick<SpaceRegistry, 'listSpaces' | 'getSpace' | 'listMembers' | 'getSessionWorkSet' | 'getAccountScope'> = {
     listSpaces: () => [{ id: 'space-1', archived: false } as ReturnType<SpaceRegistry['listSpaces']>[number]],
     getSpace: () => undefined,
     listMembers: () => [{ principalId: 'owner-1', role: 'owner', status: 'active' } as ReturnType<SpaceRegistry['listMembers']>[number]],
     getSessionWorkSet: () => undefined,
+    getAccountScope: () => ({ mode: 'unrestricted' }),
   }
   ctx.provide('spaceRegistry', registry as SpaceRegistry)
   const roleTitleSources: ResidentRoleTitleSource[] = []

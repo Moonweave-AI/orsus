@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { kit, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, kit, useDismissOnOutsidePointer, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { NS } from './locales.ts'
 import {
@@ -37,7 +37,7 @@ export interface SwarmComposerChipInjected {
 
 /** Complete props of {@link SwarmComposerChip}. */
 export type SwarmComposerChipProps =
-  Pick<PropsRuntime<'conversation.input.left'>, 'sessionId'>
+  Pick<PropsRuntime<'conversation.input.left'>, 'sessionId' | 'useWorkspaces'>
   & Omit<SwarmComposerChipInjected, 'hooks'>
   & {
     readonly useSwarmModes: <T>(select: (modes: Readonly<Record<string, SwarmSessionMode>>) => T) => T
@@ -60,8 +60,10 @@ export function SwarmComposerChip({
   toggleSwarmAgent,
   openSplitPane,
   openOrgPage,
+  useWorkspaces,
   t,
 }: SwarmComposerChipProps) {
+  const archived = useWorkspaces(state => state.archivedSessionIds.includes(sessionId))
   const mode = useSwarmModes(modes => modes[sessionId] ?? DEFAULT_SWARM_SESSION_MODE)
   const org = useOrg(state => state)
   const [popoverOpen, setPopoverOpen] = useState(false)
@@ -72,7 +74,7 @@ export function SwarmComposerChip({
   useEffect(() => {
     if (!popoverOpen) return
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isComposingKey(event)) {
         event.preventDefault()
         setPopoverOpen(false)
       }
@@ -81,6 +83,8 @@ export function SwarmComposerChip({
     return () => { document.removeEventListener('keydown', onKey) }
   }, [popoverOpen])
 
+  // A read-only member or an archived Session cannot send, so the send mode is not offered.
+  const viewer = org.people.some(person => person.self === true && person.spaceRole === 'guest')
   const leadResidentId = resolveBoundLeadResidentId(org, sessionId)
   const activeOrgAgents = org.people.filter(
     person => person.kind === 'agent'
@@ -102,10 +106,11 @@ export function SwarmComposerChip({
     setPopoverOpen(current => !current)
   }
 
+  if (viewer || archived) return null
+
   return (
     <span ref={wrapRef} className={css.wrap} data-swarm-composer-chip>
-      <button
-        type="button"
+      <Button variant="ghost" size="sm"
         className={css.chip}
         aria-label={t('composer.chipAria')}
         aria-pressed={mode.enabled}
@@ -120,7 +125,7 @@ export function SwarmComposerChip({
         {mode.enabled && selectedWorkerIds.length > 0 && (
           <span className={css.badge}>{selectedWorkerIds.length}</span>
         )}
-      </button>
+      </Button>
 
       {popoverOpen && (
         <div
@@ -135,13 +140,11 @@ export function SwarmComposerChip({
                 <SwarmSidebarIcon size={14} active={mode.enabled} />
                 {t('composer.title')}
               </span>
-              <button
-                type="button"
-                className={mode.enabled ? `${css.toggleBtn} ${css.toggleBtnOn}` : css.toggleBtn}
+              <Button variant={mode.enabled ? 'secondary' : 'primary'} size="sm"
                 onClick={() => { setSwarmEnabled(sessionId, !mode.enabled) }}
               >
                 {t(mode.enabled ? 'composer.disable' : 'composer.enable')}
-              </button>
+              </Button>
             </div>
             <p className={css.sub}>{t('composer.subtitle')}</p>
 
@@ -151,7 +154,7 @@ export function SwarmComposerChip({
                 className={mode.enabled && autoCrew ? `${css.crewOption} ${css.crewOptionActive}` : css.crewOption}
                 onClick={() => { setSwarmCrew(sessionId, []) }}
               >
-                <SwarmSidebarIcon size={18} active={mode.enabled && autoCrew} />
+                <SwarmSidebarIcon size={20} active={mode.enabled && autoCrew} />
                 <span className={css.crewMeta}>
                   <span className={css.crewName}>{t('composer.autoCrew')}</span>
                   <span className={css.crewRole}>{t('composer.autoCrewDesc')}</span>
@@ -190,26 +193,24 @@ export function SwarmComposerChip({
           </div>
 
           <div className={css.foot}>
-            <button
-              type="button"
-              className={css.footLink}
+            <Button variant="ghost" size="xs"
+
               onClick={() => {
                 setPopoverOpen(false)
                 openSplitPane()
               }}
             >
               {t('composer.openSplit')}
-            </button>
-            <button
-              type="button"
-              className={css.footLink}
+            </Button>
+            <Button variant="ghost" size="xs"
+
               onClick={() => {
                 setPopoverOpen(false)
                 openOrgPage()
               }}
             >
               {t('composer.openOrg')} ↗
-            </button>
+            </Button>
           </div>
         </div>
       )}

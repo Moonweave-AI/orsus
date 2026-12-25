@@ -1,6 +1,6 @@
 /**
- * Shared profile boot for every `dsh` surface: resolve the profile, stack its
- * patch layers (bundle layers in `dsh.profile.bundles` order, the profile's
+ * Shared profile boot for every `orsus` surface: resolve the profile, stack its
+ * patch layers (bundle layers in `orsus.profile.bundles` order, the profile's
  * own `cordis.patch.yml`, `--patch` overlays, the telemetry switch), mount the
  * tree over the profile's empty root config, and wire fail-loud plus bounded shutdown.
  *
@@ -33,7 +33,7 @@ import {
   type Profile,
   type RuntimeResolution,
 } from '@moonweaveai/orsus-app-boot'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
 import { ORSUS_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 import { provideCmdline, type AppReady } from '@moonweaveai/orsus-cmdline'
@@ -72,15 +72,15 @@ function createAppReady(): { service: AppReady; commit(): void } {
  * @returns the absolute patch-file path.
  */
 export function homePatchPath(): string {
-  return join(resolveDshHome(), PROFILE_PATCH_FILENAME)
+  return join(resolveOrsusHome(), PROFILE_PATCH_FILENAME)
 }
 
-/** Absolute path of this dsh installation's package.json (both anchors: src/ and lib/ sit one level under apps/cli). */
+/** Absolute path of this orsus installation's package.json (both anchors: src/ and lib/ sit one level under apps/cli). */
 export const INSTALL_ANCHOR = fileURLToPath(new URL('../package.json', import.meta.url))
 
 /** The empty root entry list every profile tree patches over. */
-const PROFILE_ROOT_CONFIG = `# dsh profile root — an empty entry list. The tree is composed as patches:
-# each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any
+const PROFILE_ROOT_CONFIG = `# orsus profile root — an empty entry list. The tree is composed as patches:
+# each bundle in package.json's orsus.profile.bundles, then cordis.patch.yml, then any
 # --patch overlays. Edit cordis.patch.yml, not this file.
 []
 `
@@ -109,7 +109,7 @@ export const PROFILE_ROOT_FILENAME = 'cordis.yml'
 export function initializeProfileFromDefault(
   name: string,
   fromDefaultProfile: string,
-  home: string = resolveDshHome(),
+  home: string = resolveOrsusHome(),
 ): void {
   const dir = resolveProfileDir(name, home)
   const template = Object.hasOwn(PROFILE_TEMPLATES, fromDefaultProfile)
@@ -211,7 +211,7 @@ interface ComposedProfile {
 
 /**
  * Load `name` and compose its effective patch stack: bundle layers in
- * `dsh.profile.bundles` order (a base-backed profile gets the base bundle's
+ * `orsus.profile.bundles` order (a base-backed profile gets the base bundle's
  * platform-gated shell rows), the profile's user layer, the home-level user
  * layer (`$ORSUS_HOME/cordis.patch.yml` — machine-local preferences that apply
  * to every profile, so it outranks the per-profile layer), `--patch` overlays,
@@ -240,7 +240,7 @@ async function composeProfile(
 export interface ResolvedProfileRuntime {
   /** Profile already loaded from the application's own directory. */
   profile: Profile
-  /** Absolute package.json path of the application's dsh installation. */
+  /** Absolute package.json path of the application's orsus installation. */
   installAnchor: string
 }
 
@@ -328,8 +328,8 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       dir: composed.profile.dir, patchPath: composed.profile.patchPath,
       installAnchor: options.resolvedProfile?.installAnchor ?? INSTALL_ANCHOR,
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
-      cwd: process.cwd(), home: resolveDshHome(),
-      overlays: composed.overlays, telemetryDisabledEnv: process.env.ORSUS_TELEMETRY_DISABLED ?? process.env.ORSUS_TELEMETRY_DISABLED,
+      cwd: process.cwd(), home: resolveOrsusHome(),
+      overlays: composed.overlays, telemetryDisabledEnv: process.env.ORSUS_TELEMETRY_DISABLED,
     }
     const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
       app.current = hostCtx

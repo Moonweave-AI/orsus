@@ -1,37 +1,57 @@
-/** Composer context-occupancy meter: a ring and percentage below the card fed by the
+/** Session context-occupancy meter fed by the
  * `contextPressure` projection, with a click-open panel of the heuristic
- * `contextBreakdown` composition (system prompt, tools, conversation).
- * Renders nothing until a provider reports both pressure and a route
- * capacity. */
+ * `contextBreakdown` composition by source and the Session's own automatic
+ * compaction threshold. Renders nothing until a provider reports both pressure
+ * and a route capacity. */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { UseProjection } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionContextBudgetValue } from '@moonweaveai/orsus-api-session-controller/types'
 // Type-only: the `contextPressure` / `contextBreakdown` projection key merges.
-import type {} from '@moonweaveai/orsus-token-meter/client'
-import { Tooltip, useAnchoredPosition, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ContextDetailProjection } from '@moonweaveai/orsus-token-meter/client'
+import { Button,
+  IconCheckOutlineMedium, IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, MenuSurface,
+  relativeTime, SplitBar, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer, useOverlayDocument, windowOf,
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { CategoryHue, SharePart } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ComposerBarProps } from '../contract/slots.ts'
 import { contextOccupancy } from '../context-occupancy.ts'
 import css from './ContextMeter.module.css'
 
-/** Ring geometry: 14px viewBox, 2px stroke. */
-const RADIUS = 5.5
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS
-
-/**
- * Marker the localized occupancy sentence is split on, so the panel headline
- * keeps the reading in its own tone while each locale still owns the word
- * order (`45% of context used` / `上下文已用 45%`).
- */
-const READING_SLOT = '\u0000'
-
-/** Panel legend row definition in bar-segment order. */
-interface BreakdownRow {
-  readonly key: 'systemTokens' | 'toolsTokens' | 'filesTokens' | 'messageTokens'
-  readonly label: 'context.system' | 'context.tools' | 'context.files' | 'context.messages'
-  readonly color: string | undefined
-  readonly value: number
+/** Reads and changes what the panel needs beyond the Session projections. */
+export interface ContextBudgetAccess {
+  /**
+   * Read the offered thresholds and the MCP instruction estimate.
+   * @returns the values, or undefined when the Host cannot report them.
+   */
+  read(): Promise<SessionContextBudgetValue | undefined>
+  /**
+   * Record the Session's own threshold; null follows the backend policy.
+   * @returns whether the Host recorded it.
+   */
+  choose(tokens: number | null): Promise<boolean>
 }
+
+/** One legend row, in bar-segment order. */
+interface Row {
+  readonly id: string
+  readonly label: string
+  /** Colour of a real category; rows without one are grey. */
+  readonly hue?: CategoryHue | undefined
+  readonly tokens: number
+  readonly items?: readonly { readonly name: string; readonly tokens: number }[]
+  /** Declared to the model on demand only, so it occupies nothing. */
+  readonly deferred?: boolean
+}
+
+const NO_DETAIL: ContextDetailProjection = {
+  mcpTools: [], deferredMcpTools: [], deferredSystemTokens: 0, skills: [], memory: [],
+  skillsTokens: 0, memoryTokens: 0, compactedAt: null, compactAt: null,
+}
+
+/** The rows that expand into their named entries below the legend. */
+const LISTED = ['mcp', 'memory', 'skills', 'deferred']
 
 /**
  * Format a token count for the compact context panel.
@@ -45,32 +65,160 @@ function formatTokens(value: number, t: ComposerBarProps['t']): string {
     : String(Math.round(candidate * 10) / 10)
   if (value < 1_000) return String(value)
   if (value < 1_000_000) return t('number.thousand', { value: scaled(value / 1_000) })
-  return t('number.million', { value: scaled(value / 1_000_000) })
+  return t('number.million', { value: String(Math.round(value / 10_000) / 100) })
 }
 
+/** The localized age of the newest compaction. */
+function compactedText(at: number | null, t: ComposerBarProps['t']): string {
+  if (at === null) return t('context.compacted.never')
+  const { unit, n } = relativeTime(at, Date.now())
+  if (unit === 'now') return t('context.compacted.now')
+  if (unit === 'minutes') return t('context.compacted.minutes', { n })
+  if (unit === 'hours') return t('context.compacted.hours', { n })
+  // Older than a month still reads in days; the panel has no coarser wording.
+  return t('context.compacted.days', { n: unit === 'days' ? n : Math.floor((Date.now() - at) / 86_400_000) })
+}
+
+/** The automatic-compaction threshold picker. */
+function Budget({ budget, chosen, locked, t, access }: {
+  budget: SessionContextBudgetValue & { auto: number }
+  chosen: number | null
+  locked: boolean
+  t: ComposerBarProps['t']
+  access: ContextBudgetAccess
+}) {
+  const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const label = t('context.compactAt')
+  const auto = t('context.auto', { tokens: formatTokens(budget.auto, t) })
+  useLayoutEffect(() => {
+    if (!expanded) return
+    list.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true })
+    list.current?.scrollIntoView({ block: 'nearest' })
+  }, [expanded])
+  const finish = (): void => {
+    setExpanded(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+  return (
+    <>
+      <div
+        className={css.budget}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false) }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && expanded) {
+            event.preventDefault()
+            event.nativeEvent.stopPropagation()
+            finish()
+            return
+          }
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || locked) return
+          event.preventDefault()
+          if (!expanded) { setExpanded(true); return }
+          const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=option]')]
+          const index = items.findIndex(item => item === item.ownerDocument.activeElement)
+          const step = event.key === 'ArrowDown' ? 1 : -1
+          const next = event.key === 'Home' ? 0
+            : event.key === 'End' ? items.length - 1 : (index + step + items.length) % items.length
+          items[next]?.focus()
+        }}
+      >
+        <span>{label}</span>
+        <Button
+          variant="secondary"
+          size="sm"
+          ref={trigger}
+          className={css.budgetTrigger}
+          aria-label={label}
+          aria-expanded={expanded}
+          aria-haspopup="listbox"
+          aria-controls={expanded ? id : undefined}
+          disabled={locked}
+          onClick={() => { setExpanded(!expanded) }}
+        >
+          {chosen === null ? auto : formatTokens(chosen, t)}
+          <IconChevronDownOutlineMedium size={16} />
+        </Button>
+        {expanded && (
+          <MenuSurface id={id} ref={list} className={css.options} role="listbox" aria-label={label}>
+            {[null, ...budget.choices].map(tokens => (
+              <button
+                type="button"
+                role="option"
+                key={tokens ?? 'auto'}
+                aria-selected={chosen === tokens}
+                tabIndex={chosen === tokens ? 0 : -1}
+                onClick={() => {
+                  finish()
+                  setFailed(false)
+                  void access.choose(tokens).then((recorded) => { setFailed(!recorded) })
+                }}
+              >
+                {tokens === null ? auto : formatTokens(tokens, t)}
+                <span className={css.grow} />
+                {tokens === null && <small className={css.recommended}>{t('context.recommended')}</small>}
+                <span className={chosen === tokens ? css.check : css.unchecked} aria-hidden><IconCheckOutlineMedium size={16} /></span>
+              </button>
+            ))}
+          </MenuSurface>
+        )}
+      </div>
+      <div className={css.note}>{t('context.compactNote')}</div>
+      {failed && <div className={css.note} role="alert">{t('context.compactFailed')}</div>}
+    </>
+  )
+}
+
+/** Data and placement of the context-occupancy control. */
 export interface ContextMeterProps {
   useProjection: UseProjection
   /** The owning bar's locale seat, passed down as a plain prop. */
   t: ComposerBarProps['t']
+  /** Side of the trigger on which the tooltip and panel open. */
+  side?: 'bottom' | 'top'
+  /** Threshold reads and writes; absent where the composition cannot serve them. */
+  budget?: ContextBudgetAccess | undefined
+  /** Whether the Session takes no changes, such as an archived one. */
+  locked?: boolean | undefined
 }
 
-export function ContextMeter({ useProjection, t }: ContextMeterProps) {
+/**
+ * Render the context usage and its composition panel when capacity is known.
+ * @param props - Context projections, localized copy, panel placement, and threshold access.
+ * @returns The context meter and any open breakdown, or null without capacity.
+ */
+export function ContextMeter({ useProjection, t, side = 'bottom', budget: access, locked = false }: ContextMeterProps) {
   const pressure = useProjection('contextPressure')
   const breakdown = useProjection('contextBreakdown')
   const [open, setOpen] = useState(false)
+  const [budget, setBudget] = useState<SessionContextBudgetValue>()
+  const [expandedLists, setExpandedLists] = useState<readonly string[]>([])
   const rootRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
+  const overlayDocument = useOverlayDocument()
   const context = contextOccupancy(pressure)
   const available = context !== null
   const position = useAnchoredPosition({
     open: open && available,
     anchorRef: rootRef,
     panelRef,
-    side: 'bottom',
-    gap: 6,
-    margin: 12,
+    side,
+    align: 'end',
+    gap: 7,
+    margin: 8,
   })
   useDismissOnOutsidePointer(rootRef, open && available, setOpen, panelRef)
+
+  // The thresholds follow the routed model, so each opening reads them again.
+  useEffect(() => {
+    if (!open || access === undefined) return
+    let current = true
+    void access.read().then((value) => { if (current) setBudget(value) })
+    return () => { current = false }
+  }, [access, open])
 
   // A model switch can temporarily remove capacity while this component stays
   // mounted. Close the now-unavailable panel instead of preserving stale UI.
@@ -81,116 +229,151 @@ export function ContextMeter({ useProjection, t }: ContextMeterProps) {
   useEffect(() => {
     if (!open || !available) return
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+      }
     }
-    document.addEventListener('keydown', onKeyDown)
-    return () => { document.removeEventListener('keydown', onKeyDown) }
+    const owner = windowOf(rootRef.current).document
+    owner.addEventListener('keydown', onKeyDown)
+    return () => { owner.removeEventListener('keydown', onKeyDown) }
   }, [available, open])
 
   if (context === null) return null
-  const percent = context.percent
+  // The projection carries no detail while nothing is attributed; the design still lists every category.
+  const detail = breakdown === undefined ? undefined : breakdown.detail ?? NO_DETAIL
+  const chosen = detail?.compactAt ?? null
+  // A chosen threshold is where this Session's room ends.
+  const limit = chosen === null ? context.contextWindow : Math.min(chosen, context.contextWindow)
+  const percent = chosen === null ? context.percent : Math.min(100, Math.round(100 * context.usedTokens / limit))
   const reading = `${percent}%`
-  const [headBefore = '', headAfter = ''] = t('context.aria', { percent: READING_SLOT })
-    .split(READING_SLOT)
-    .map(part => part.trim())
+  const sum = (entries: readonly { readonly tokens: number }[]): number =>
+    entries.reduce((total, entry) => total + entry.tokens, 0)
 
-  // The bar's overall length stays the provider-exact percent; the heuristic
-  // breakdown only proportions its colored parts. Files are a subset of
-  // `messageTokens` in `contextBreakdown`, so split them disjointly when nonzero.
-  // A zero-width part is dropped instead of rendered: `.segment`'s min-width
-  // keeps a hairline part visible, which at 0% occupancy would draw a filled bar
-  // over an empty context.
-  const filesTokens = breakdown !== undefined && breakdown.filesTokens > 0
-    ? Math.min(breakdown.messageTokens, breakdown.filesTokens)
-    : 0
-  const messageOnlyTokens = breakdown === undefined
-    ? 0
-    : Math.max(0, breakdown.messageTokens - filesTokens)
-  const rows: readonly BreakdownRow[] = breakdown === undefined
-    ? []
-    : [
-      { key: 'systemTokens', label: 'context.system', color: css.colorSystem, value: breakdown.systemTokens },
-      { key: 'toolsTokens', label: 'context.tools', color: css.colorTools, value: breakdown.toolsTokens },
-      ...(filesTokens > 0
-        ? [{ key: 'filesTokens' as const, label: 'context.files' as const, color: css.colorFiles, value: filesTokens }]
-        : []),
-      { key: 'messageTokens', label: 'context.messages', color: css.colorMessages, value: messageOnlyTokens },
-    ]
-  const breakdownTotal = rows.reduce((sum, row) => sum + row.value, 0)
-  const parts = breakdown === undefined || breakdownTotal === 0
-    ? [{ key: 'total', color: undefined, width: percent }]
-    : rows.map(row => ({ key: row.key, color: row.color, width: percent * row.value / breakdownTotal }))
-  const segments = parts.filter(part => part.width > 0)
+  const rows: Row[] = []
+  if (breakdown !== undefined) {
+    const add = (id: string, label: string, hue: CategoryHue | undefined, tokens: number, extra: Partial<Row> = {}): void => {
+      rows.push({ id, label, hue, tokens: Math.max(0, tokens), ...extra })
+    }
+    const mcp = sum(detail?.mcpTools ?? [])
+    const instructions = Math.min(breakdown.systemTokens, budget?.serverInstructionTokens ?? 0)
+    const sourced = (detail?.skillsTokens ?? 0) + (detail?.memoryTokens ?? 0)
+    // Files are `read` results among the messages; they keep their own row so the two stay disjoint.
+    const files = Math.min(Math.max(0, breakdown.messageTokens - sourced), breakdown.filesTokens)
+    add('messages', t('context.messages'), 'sky', breakdown.messageTokens - sourced - files)
+    if (files > 0) add('files', t('context.files'), 'emerald', files)
+    if (detail !== undefined) add('mcp', t('context.mcp'), 'orange', mcp, { items: detail.mcpTools })
+    add('system', t('context.tools'), 'teal', breakdown.toolsTokens - mcp)
+    add('prompt', t('context.system'), 'amber', breakdown.systemTokens - instructions)
+    if (detail !== undefined) {
+      add('skills', t('context.skills'), 'rose', detail.skillsTokens, { items: detail.skills })
+      add('memory', t('context.memory'), 'fuchsia', detail.memoryTokens, { items: detail.memory })
+      if (budget !== undefined) add('servers', t('context.servers'), 'violet', instructions)
+    }
+    add('free', t('context.free'), 'slate', limit - context.usedTokens)
+    if (detail !== undefined) {
+      add('deferred', t('context.deferredMcp'), 'indigo', sum(detail.deferredMcpTools),
+        { items: detail.deferredMcpTools, deferred: true })
+      add('system-deferred', t('context.deferredSystem'), 'indigo', detail.deferredSystemTokens, { deferred: true })
+    }
+  }
+  // The filled length is the provider-exact percent; the estimated rows only divide it.
+  const used = Math.min(100, percent)
+  const occupying = rows.filter(row => row.id !== 'free' && row.deferred !== true && row.tokens > 0)
+  const occupyingTotal = sum(occupying)
+  const free: SharePart = { id: 'free', name: t('context.free'), hue: 'slate', value: 100 - used, text: formatTokens(Math.max(0, limit - context.usedTokens), t) }
+  const parts: SharePart[] = occupyingTotal === 0
+    ? [{ id: 'used', name: t('context.used'), hue: 'sky', value: used, text: formatTokens(context.usedTokens, t) }, free]
+    : [...occupying.map(row => ({
+      id: row.id, name: row.label, hue: row.hue, value: used * row.tokens / occupyingTotal, text: formatTokens(row.tokens, t),
+    })), free]
+  const deferred = rows.find(row => row.id === 'system-deferred' && row.tokens > 0)
+  const lists = LISTED.flatMap(id => rows.filter(row => row.id === id))
+
+  const toggle = (id: string): void => {
+    setExpandedLists(previous => previous.includes(id) ? previous.filter(key => key !== id) : [...previous, id])
+  }
+  const anchor = rootRef.current?.getBoundingClientRect()
+  const room = anchor === undefined ? undefined
+    : side === 'top' ? anchor.top - 16 : windowOf(rootRef.current).innerHeight - anchor.bottom - 16
+  // The sheet's end edge sits 4px past the meter's, unless that would leave the viewport margin.
+  const left = typeof position?.left === 'number' ? position.left : undefined
+  const overhang = left !== undefined && left > 8
+    && left + (panelRef.current?.offsetWidth ?? 0) + 12 <= windowOf(rootRef.current).innerWidth
 
   return (
     <span ref={rootRef} className={css.root}>
-      <Tooltip label={t('context.aria', { percent: reading })} side="bottom" delayMs={200} disabled={open}>
-        <button
-          type="button"
+      <Tooltip label={t('context.aria', { percent: reading })} side={side} delayMs={200} disabled={open}>
+        <Button variant="ghost" size="xs"
           className={css.trigger}
           aria-label={t('context.aria', { percent: reading })}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => { setOpen(!open) }}
         >
-          <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden>
-            <circle className={css.track} cx="7" cy="7" r={RADIUS} />
-            <circle
-              className={css.fill}
-              cx="7"
-              cy="7"
-              r={RADIUS}
-              strokeDasharray={`${CIRCUMFERENCE * percent / 100} ${CIRCUMFERENCE}`}
-              transform="rotate(-90 7 7)"
-            />
-          </svg>
+          <span className={css.pill} data-context-pill="" aria-hidden
+            style={{ background: `conic-gradient(var(--dsw-data) ${Math.min(100, percent)}%, var(--dsw-state-selected) 0)` }} />
           <span>{reading}</span>
-        </button>
+        </Button>
       </Tooltip>
       {open && createPortal(
         <div
           ref={panelRef}
           className={css.panel}
-          style={position ?? { visibility: 'hidden', left: 0, top: 0 }}
+          style={{
+            ...position ?? { visibility: 'hidden' as const, left: 0, top: 0 },
+            marginInlineStart: overhang ? 4 : 0,
+            ...room === undefined ? {} : { maxHeight: Math.max(140, room) },
+          }}
           role="dialog"
-          aria-label={t('context.used')}
+          aria-label={t('context.title')}
         >
-          <div className={css.header}>
-            {/* Empty sides collapse through `.headline:empty` so the locale that
-                needs no leading (or trailing) text spends no header gap. */}
-            <span className={css.headline}>{headBefore}</span>
-            <span className={css.percent}>{reading}</span>
-            <span className={css.headline}>{headAfter}</span>
-            {/* `~`: usedTokens prefers projectedTokens, whose surface delta is
-                heuristically repriced on top of the provider-anchored sample. */}
-            <span className={css.figures}>
-              {`~${formatTokens(context.usedTokens, t)} / ${formatTokens(context.contextWindow, t)}`}
-            </span>
+          <div className={css.head}>
+            <span>{t('context.title')}</span>
+            <span className={css.figures}>{`${formatTokens(context.usedTokens, t)} / ${formatTokens(limit, t)}`}</span>
           </div>
-          <div className={css.bar}>
-            {segments.map(segment => (
-              <div
-                key={segment.key}
-                className={segment.color === undefined ? css.segment : `${css.segment} ${segment.color}`}
-                style={{ width: `${segment.width}%` }}
-              />
-            ))}
-          </div>
-          {breakdown !== undefined && (
-            <dl className={css.rows}>
-              {rows.map(row => (
-                <div key={row.key} className={css.row}>
-                  <dt>
-                    <span className={`${css.swatch} ${row.color ?? ''}`} aria-hidden />
-                    {t(row.label)}
-                  </dt>
-                  <dd>{`~${formatTokens(row.value, t)}`}</dd>
-                </div>
-              ))}
-            </dl>
+          <SplitBar className={css.split} label={t('context.meter')} parts={parts} formatShare={share => `${(share * 100).toFixed(1)}%`} />
+          {occupyingTotal > 0 && <div className={css.note}>{t('context.estimate')}</div>}
+          {deferred !== undefined && <div className={css.note}>{`${deferred.label}: ${formatTokens(deferred.tokens, t)}`}</div>}
+          {access !== undefined && budget !== undefined && budget.auto !== null && (
+            <Budget
+              budget={{ ...budget, auto: budget.auto }}
+              chosen={chosen}
+              locked={locked}
+              t={t}
+              access={access}
+            />
           )}
+          {lists.length > 0 && (
+            <div className={css.lists}>
+              {lists.map((row) => {
+                const expanded = expandedLists.includes(row.id)
+                return (
+                  <section data-context-list={row.id} key={row.id}>
+                    <button type="button" aria-expanded={expanded} onClick={() => { toggle(row.id) }}>
+                      <IconChevronRightOutlineMedium size={14} />
+                      <span className={css.grow}>{row.label}</span>
+                      {row.items?.length}
+                    </button>
+                    {expanded && (
+                      <ul>
+                        {row.items?.map(entry => (
+                          <li key={entry.name}>
+                            <span className={css.entry} title={entry.name}>{entry.name}</span>
+                            <span>{formatTokens(entry.tokens, t)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+          )}
+          {detail !== undefined && <div className={css.note}>{compactedText(detail.compactedAt, t)}</div>}
         </div>,
-        document.body,
+        (overlayDocument ?? document).body,
       )}
     </span>
   )

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
-import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
+import { sourcePlanePlugin, standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
@@ -172,7 +172,7 @@ const unitTestAliases = {
 }
 
 export default defineConfig({
-  plugins: [pathsPlugin(), standardDecoratorPlugin()],
+  plugins: [sourcePlanePlugin(), pathsPlugin(), standardDecoratorPlugin()],
   resolve: { alias: unitTestAliases },
   test: {
     ...localWorkerBudget,
@@ -184,7 +184,7 @@ export default defineConfig({
     // Node stability; process-bound suites stay separate for inventory control.
     projects: [
       {
-        plugins: [pathsPlugin(), standardDecoratorPlugin()],
+        plugins: [sourcePlanePlugin(), pathsPlugin(), standardDecoratorPlugin()],
         resolve: { alias: unitTestAliases },
         test: {
           name: 'thread-safe',
@@ -204,7 +204,7 @@ export default defineConfig({
         },
       },
       {
-        plugins: [pathsPlugin(), standardDecoratorPlugin()],
+        plugins: [sourcePlanePlugin(), pathsPlugin(), standardDecoratorPlugin()],
         resolve: { alias: unitTestAliases },
         test: {
           name: 'process-bound',
@@ -243,7 +243,10 @@ export default defineConfig({
         // Client/web UI files whose remaining branches need a browser-grade
         // harness the jsdom lane doesn't cover yet. TODO(gui): cover and
         // remove as the client test lane matures.
-        'packages/client/ui-trajectory/src/*',
+        'packages/client/ui-trajectory/src/*.ts',
+        'packages/client/ui-trajectory/src/client/*.tsx',
+        'packages/client/ui-trajectory/src/client/!(duration-store|locales|string-wrapping-store).ts',
+        'packages/client/ui-trajectory/src/client/*/**',
         // Electron guest integration retains its unit specs; per-file coverage
         // is deferred until a native Electron harness covers guest behavior.
         'packages/client/ui-sidebar-browser/src/client/electron/**',

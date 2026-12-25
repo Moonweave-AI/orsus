@@ -18,6 +18,7 @@ import type {
   StoredImageAttachment,
 } from './types.ts'
 
+export { IMAGE_ATTACHMENT_REF_SCHEMA } from './image-ref-schema.ts'
 export { AttachmentId, ImageVariantId } from './brand.ts'
 export { AttachmentError, isAttachmentError, isImageAdmissionError } from './error.ts'
 export type { AttachmentErrorCode, ImageAdmissionErrorCode } from './error.ts'

@@ -287,7 +287,7 @@ export class LookRunner {
     const { ctx } = this.host
     const { agent, execution } = scope
     if (agent === undefined || execution === undefined) throw new RenderError('a window target must be looked at from a tool call of an Agent', 'LOOK_SERVICE_UNAVAILABLE')
-    if (ctx.get('computerUse')?.providerName !== 'dsh-computer-use-env' || ctx.tools.get('cua', agent) === undefined) {
+    if (ctx.get('computerUse')?.providerName !== 'orsus-computer-use-env' || ctx.tools.get('cua', agent) === undefined) {
       throw unavailable('a window target', 'the environment computer-use provider (@moonweaveai/orsus-experimental-computer-use-env)')
     }
     const binding = ctx.get('environmentBindings')?.current(agent)

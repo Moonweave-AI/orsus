@@ -70,7 +70,7 @@ kind: "package-reference"
 
 ### 运行监视器
 
-监视器是由 [watchdog profile](../watchdog-profile/README.zh.md) 通过 `dsh` 启动的独立进程。它挂载 `@moonweaveai/orsus-experimental-watchdog/monitor`，不注入任何 Host 服务。
+监视器是由 [watchdog profile](../watchdog-profile/README.zh.md) 通过 `orsus` 启动的独立进程。它挂载 `@moonweaveai/orsus-experimental-watchdog/monitor`，不注入任何 Host 服务。
 
 | 字段 | 默认值 | 规则 |
 |---|---|---|

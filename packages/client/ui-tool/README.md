@@ -1,5 +1,5 @@
 ---
-description: "Client Tool presentation plugin for the dsh web client: whole-call tree composition, the keyed per-tool view slot, and the built-in atomic tool cards."
+description: "Client Tool presentation plugin for the orsus web client: whole-call tree composition, the keyed per-tool view slot, and the built-in atomic tool cards."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-tool` is the client Tool presentation plugin of the dsh web client: it renders every tool call in the conversation. `ui-conversation` dispatches each ordered `tool-call` Conversation Node through the matching key of `conversation.chat.node`; this package renders its root and PTC dispatch children, then dispatches every atomic call through the keyed `tool.call.toolview` slot. Unregistered Tool names use the generic card. Business UI packages register only their wire Tool names and atomic views — they do not pair Session events, rebuild the transcript, or own root/subcall topology, because the Runtime remains authoritative for call/result pairing, lifecycle, and recursive `subCalls` projection.
+`orsus-client-ui-tool` is the client Tool presentation plugin of the orsus web client: it renders every tool call in the conversation. `ui-conversation` dispatches each ordered `tool-call` Conversation Node through the matching key of `conversation.chat.node`; this package renders its root and PTC dispatch children, then dispatches every atomic call through the keyed `tool.call.toolview` slot. Unregistered Tool names use the generic card. Business UI packages register only their wire Tool names and atomic views — they do not pair Session events, rebuild the transcript, or own root/subcall topology, because the Runtime remains authoritative for call/result pairing, lifecycle, and recursive `subCalls` projection.
 
 ## Table of Contents
 
@@ -25,7 +25,9 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Tool calls appear in the conversation as cards: a root call tree with its nested subcalls, each atomic call rendered by its owning view. Every lifecycle state retains the tool's ordinary business glyph; failure and interruption remain explicit through the frozen call/result state, accessible status text, and failure summary. Each card is a 44px bordered row with a live elapsed timer while running and the recorded duration afterwards (a check on success, a Failed label on error; interrupted calls show none). A failed call opens by itself until the reader toggles it, and long input or output starts capped with a Show all control. No Host API re-executes a tool call, so the card offers no Retry. Users can open files or inspect calls through the Host callbacks. A collapsed `web_fetch` row links its HTTP(S) URL in a new tab while the call is running or successful. A failed fetch shows the recorded address as plain text and its error in the expanded result.
+Tool calls appear in the conversation as plain rows: a root call tree with its nested subcalls, each atomic call rendered by its owning view. Every lifecycle state retains the tool's ordinary business glyph; failure and interruption remain explicit through the frozen call/result state, accessible status text, and failure summary. Each call is a row without a frame, with a live elapsed timer while running and the recorded duration afterwards (a check on success, a Failed label on error; interrupted calls show none). A failed call opens by itself until the reader toggles it, and long input or output starts capped with a Show all control. No Host API re-executes a tool call, so the row offers no Retry. Users can open files or inspect calls through the Host callbacks. A collapsed `web_fetch` row links its HTTP(S) URL in a new tab while the call is running or successful. A failed fetch shows the recorded address as plain text and its error in the expanded result.
+
+A command whose recorded result says the sandbox blocked it shows as failed: its open row names the tool and the command, is labelled blocked by sandbox, and shows only what the command printed.
 
 Settled foreground commands with a nonzero exit code, a terminating signal, or an explicit missing exit code keep their description in the ordinary gray text and show a neutral capsule with a red dot immediately after it. The capsule displays only the recorded code, signal, or localized missing-code status and stays on the same line; the description truncates with an ellipsis to reserve its space. Running, successful, and background calls omit it. Generic execution errors and stopped summaries retain their error and warning colors, including on hover.
 
@@ -90,6 +92,8 @@ An Auto denial takes precedence over keyed specialized views. Its generic row pr
 Recorded tool details cover goal and schedule tools, Cordis inspection, workflow and Ralph reports, Session event/search/trace queries, agent and teammate controls, background jobs, persistent terminals, and LSP navigation. These expanded bodies read successful logged results, preserve generic input/output for failures or unsupported data, and keep Inspect available. Dates include the viewer's time zone, and statuses reflect the call result rather than current session state. Session traces preserve descendant indentation. LSP results open filesystem paths through the Host callback and display other URIs as text. The browser adapter consumes recorded producer text and JSON; Host service objects and presenter callbacks do not cross into the Client.
 
 Expanded status dots and labels use static semantic colors. Receipt and job-output headers keep neutral text and omit the status while expanded. An interruption receipt confirms only that interruption was requested.
+
+Memory recall logged for a turn appears once at its end as a “Recalled N memories” chip in `conversation.chat.turnTail`.
 
 A terminal card whose logged result metadata carries `secretReadProtection: 'absent'` shows a localized notice that stays visible while collapsed. Command output cannot set it.
 

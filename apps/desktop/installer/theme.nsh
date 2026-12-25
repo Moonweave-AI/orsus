@@ -18,12 +18,12 @@
 !define INSTALLER_BUTTON_FONT_SIZE 16
 !define INSTALLER_STATUS_FONT_SIZE 14
 ; GDI+ ARGB values; GDI text uses COLORREF below.
-!define INSTALLER_PRIMARY 0xFF0F1115
-!define INSTALLER_PRIMARY_HOVER 0xFF2D3135
-!define INSTALLER_PRIMARY_PRESSED 0xFF000000
-!define INSTALLER_CONTROL_HOVER 0xFFEEF0F2
-!define INSTALLER_TRACK_COLOR 0xFFE9ECF2
-!define INSTALLER_TEXT_COLORREF 0x15110F
+!define INSTALLER_PRIMARY 0xFF5B66D6
+!define INSTALLER_PRIMARY_HOVER 0xFF5059C8
+!define INSTALLER_PRIMARY_PRESSED 0xFF4A53AE
+!define INSTALLER_CONTROL_HOVER 0xFFF4F4F5
+!define INSTALLER_TRACK_COLOR 0xFFECECEE
+!define INSTALLER_TEXT_COLORREF 0x272222
 
 Var InstallerTheme
 Var InstallerBgHex
@@ -42,9 +42,9 @@ Var InstallerBorder
 ; SetCtlColors accepts only compile-time colors; choose between the two native palettes.
 !macro InstallerControlColors HANDLE
     ${If} $InstallerTheme == "dark"
-        SetCtlColors ${HANDLE} FFFFFF 151517
+        SetCtlColors ${HANDLE} ECECEE 121213
     ${Else}
-        SetCtlColors ${HANDLE} 0F1115 FFFFFF
+        SetCtlColors ${HANDLE} 1B1B1E FFFFFF
     ${EndIf}
 !macroend
 
@@ -62,21 +62,21 @@ Function InstallerResolveTheme
         ${EndIf}
     ${EndIf}
     ${If} $InstallerTheme == "dark"
-        StrCpy $InstallerBgHex "151517"
-        StrCpy $InstallerTextHex "FFFFFF"
-        StrCpy $InstallerBgArgb 0xFF151517
-        StrCpy $InstallerBgColorref 0x171515
-        StrCpy $InstallerTextColorref 0xFFFFFF
-        StrCpy $InstallerPrimary 0xFFF9FAFB
-        StrCpy $InstallerPrimaryHover 0xFFE9ECF2
-        StrCpy $InstallerPrimaryPressed 0xFFD4DBE9
-        StrCpy $InstallerControlHover 0xFF303034
-        StrCpy $InstallerTrack 0xFF61666B
-        StrCpy $InstallerButtonText 0x15110F
-        StrCpy $InstallerBorder 0xFF61666B
+        StrCpy $InstallerBgHex "121213"
+        StrCpy $InstallerTextHex "ECECEE"
+        StrCpy $InstallerBgArgb 0xFF131316
+        StrCpy $InstallerBgColorref 0x161313
+        StrCpy $InstallerTextColorref 0xF6F2F2
+        StrCpy $InstallerPrimary ${INSTALLER_PRIMARY}
+        StrCpy $InstallerPrimaryHover ${INSTALLER_PRIMARY_HOVER}
+        StrCpy $InstallerPrimaryPressed ${INSTALLER_PRIMARY_PRESSED}
+        StrCpy $InstallerControlHover 0xFF232327
+        StrCpy $InstallerTrack 0xFF28282C
+        StrCpy $InstallerButtonText 0xFFFFFF
+        StrCpy $InstallerBorder 0xFF36363B
     ${Else}
         StrCpy $InstallerBgHex "FFFFFF"
-        StrCpy $InstallerTextHex "0F1115"
+        StrCpy $InstallerTextHex "1B1B1E"
         StrCpy $InstallerBgArgb 0xFFFFFFFF
         StrCpy $InstallerBgColorref 0xFFFFFF
         StrCpy $InstallerTextColorref ${INSTALLER_TEXT_COLORREF}
@@ -86,6 +86,6 @@ Function InstallerResolveTheme
         StrCpy $InstallerControlHover ${INSTALLER_CONTROL_HOVER}
         StrCpy $InstallerTrack ${INSTALLER_TRACK_COLOR}
         StrCpy $InstallerButtonText 0xFFFFFF
-        StrCpy $InstallerBorder 0xFFBBC0C8
+        StrCpy $InstallerBorder 0xFFDCDCDF
     ${EndIf}
 FunctionEnd

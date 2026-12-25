@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { Context } from '@moonweaveai/cordis'
 import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
+import { Button, Checkbox, EmptyState, Input, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { formFields, savedFormSettings } from './model.ts'
 import { FormSettingsEditor } from './FormSettingsEditor.tsx'
@@ -43,8 +44,15 @@ export function FormView(props: FormViewProps): ReactNode {
 
 function AuthorizedForm(props: FormViewProps & { access: Context['uiSpaceMemberAccess'] }): ReactNode {
   const subscribe = useCallback((listener: () => void) => props.access.subscribe(listener), [props.access])
-  const { revision, signal } = useSyncExternalStore(subscribe, () => props.access.getSnapshot())
-  if (signal === undefined || signal.aborted) return <p role="status">{props.t('form.signIn')}</p>
+  const { revision, signal, pending } = useSyncExternalStore(subscribe, () => props.access.getSnapshot())
+  if (signal === undefined && pending === true) return <kit.MemberPageWait />
+  if (signal === undefined || signal.aborted) {
+    return (
+      <div role="status">
+        <EmptyState compact illustration="locked" title={props.t('form.signInTitle')} body={props.t('form.signIn')} />
+      </div>
+    )
+  }
   return <FormPanel key={JSON.stringify([props.view.id, revision])} {...props} accessSignal={signal} />
 }
 
@@ -79,7 +87,13 @@ function FormBody(
   const pending = useRef(false)
   const alive = useRef(true)
   useEffect(() => () => { alive.current = false }, [])
-  if (settings === null) return <p role="status">{t('form.invalid')}</p>
+  if (settings === null) {
+    return (
+      <div role="status">
+        <EmptyState compact illustration="missing" title={t('form.invalidTitle')} body={t('form.invalid')} />
+      </div>
+    )
+  }
 
   const onSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
@@ -117,18 +131,17 @@ function FormBody(
       <fieldset disabled={attempt !== null || busy}>
         <label className={css.field}>
           <span className={css.name}>{t('form.title')}</span>
-          <input className={css.control} value={title} onChange={(event) => { setTitle(event.target.value) }} />
+          <Input value={title} onChange={(event) => { setTitle(event.target.value) }} />
         </label>
         {prepared.fields.map(field => field.type === 'checkbox'
           ? (
-            <label className={css.check} key={field.id}>
-              <input
-                type="checkbox"
-                checked={values.get(field.id) === 'true'}
-                onChange={(event) => { setField(setValues, field.id, event.target.checked ? 'true' : 'false') }}
-              />
-              <span className={css.name}>{field.name}</span>
-            </label>
+            <Checkbox
+              className={css.check}
+              key={field.id}
+              label={field.name}
+              checked={values.get(field.id) === 'true'}
+              onChange={(checked) => { setField(setValues, field.id, checked ? 'true' : 'false') }}
+            />
           )
           : (
             <label className={css.field} key={field.id}>
@@ -143,8 +156,7 @@ function FormBody(
                   />
                 )
                 : (
-                  <input
-                    className={css.control}
+                  <Input
                     value={values.get(field.id) ?? ''}
                     onChange={(event) => { setField(setValues, field.id, event.target.value) }}
                   />
@@ -152,10 +164,10 @@ function FormBody(
             </label>
           ))}
       </fieldset>
-      <button className={css.submit} type="submit" disabled={busy || (status === 'form.outcomeUnknown' || status === 'form.conflict')}>{busy ? t('form.submitting') : t('form.submit')}</button>
+      <Button className={css.submit} variant="primary" size="md" type="submit" disabled={busy || (status === 'form.outcomeUnknown' || status === 'form.conflict')}>{busy ? t('form.submitting') : t('form.submit')}</Button>
       <p className={css.status} role="status">{status === null ? '' : t(status)}</p>
       {savedPage === null || onOpen === undefined ? null
-        : <button type="button" onClick={() => { onOpen(savedPage) }}>{t('form.openResponse')}</button>}
+        : <Button className={css.submit} size="sm" onClick={() => { onOpen(savedPage) }}>{t('form.openResponse')}</Button>}
     </form>
   )
 }

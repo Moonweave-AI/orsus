@@ -17,16 +17,10 @@ import {
   resolveDateBounds,
   resolveLimit,
 } from '../pit.ts'
+import { asRecord, parsePayloadJson } from '../payload.ts'
 import type { FredObservation, FredSeriesRequest, FredSeriesResult } from '../types.ts'
 
-const DECODER = new TextDecoder()
 const SERIES_ID_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/u
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-}
 
 function effectiveReleaseDay(dateRaw: unknown, realtimeStartRaw: unknown): string | undefined {
   const obsDay = latestCalendarDay(dateRaw)
@@ -69,12 +63,7 @@ export async function queryFredSeries(
     signal: request.signal,
   })
 
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(DECODER.decode(response.body))
-  } catch (error: unknown) {
-    throw new PackFinanceError('FRED series/observations returned malformed JSON', 'FINANCE_HTTP', { cause: error })
-  }
+  const parsed = parsePayloadJson(response.body, 'FRED series/observations')
   const root = asRecord(parsed)
   const rawObservations = Array.isArray(root?.['observations']) ? root['observations'] : []
 

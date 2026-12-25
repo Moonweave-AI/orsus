@@ -15,7 +15,11 @@ declare module '@moonweaveai/orsus-client-ui-conversation/client' {
 /** Dependencies owned by the workspace UI's current signed-in actor. */
 export interface SpaceReferenceSourceOptions {
   readonly section: string
+  /** Name of a Session no one named; the Host sends its id. */
+  readonly untitled: string
   readonly earlier: string
+  /** Row that opens the conversations whose messages can be referenced. */
+  readonly messages: string
   readonly nonText: string
   readonly invalid: string
   readonly candidates: (query: string, parent?: SpaceContentReference, beforeSeq?: number) => Promise<SpaceReferenceCandidatesValue>
@@ -92,6 +96,9 @@ export const workspaceReferenceRule: UserTextRule<'workspace-content'> = {
   },
 }
 
+/** Menu destination that lists conversations; it names no content, so it never reaches a draft. */
+const CONVERSATIONS = '#orsus-conversations'
+
 /**
  * Registerable @ source: discovery and each submission recheck current source permissions.
  * @param options - current actor's discovery, resolution, navigation, and localized copy.
@@ -102,18 +109,28 @@ export function createSpaceReferenceSource(options: SpaceReferenceSourceOptions)
     name: 'workspace-content', trigger: '@', showGroupTitle: false,
     async candidates(_session, request) {
       request.signal.throwIfAborted()
-      const { parent, beforeSeq } = sourceQuery(request.navigation?.value ?? request.query)
+      const destination = request.navigation?.value ?? request.query
+      const conversations = destination === CONVERSATIONS
+      const { parent, beforeSeq } = sourceQuery(destination)
       const result = await options.candidates(request.navigation !== undefined || parent === null ? request.query : '', parent ?? undefined, beforeSeq)
       request.signal.throwIfAborted()
-      const candidates = result.candidates.map((candidate) => {
+      // The session-reference source already lists each conversation at the top level.
+      const listed = parent !== null ? result.candidates
+        : result.candidates.filter(candidate => (candidate.kind === 'session') === conversations)
+      const candidates = listed.map((candidate) => {
         const reference = parseContentReferenceLink(candidate.url)
-        return { name: candidate.label, value: candidate.url, section: options.section,
+        const untitled = reference?.type === 'session' && candidate.label === reference.sessionId
+        return { name: untitled ? options.untitled : candidate.label, value: candidate.url, section: options.section,
           ...(candidate.description === undefined ? {} : { description: candidate.description }),
-          icon: candidate.kind === 'session' ? 'session' as const : 'file' as const,
+          icon: candidate.kind === 'session' ? 'session' as const
+            : reference?.type === 'project' && reference.kind === 'directory' ? 'folder' as const : 'file' as const,
           drill: reference?.type === 'page' && reference.anchor === undefined
             || reference?.type === 'session' && reference.seq === undefined
             || reference?.type === 'project' && reference.kind === 'directory' }
       })
+      if (parent === null && !conversations && result.candidates.some(candidate => candidate.kind === 'session')) {
+        candidates.push({ name: options.messages, value: CONVERSATIONS, section: options.section, icon: 'session', drill: true })
+      }
       if (result.nextBeforeSeq !== undefined && parent?.type === 'session') {
         const url = new URLSearchParams({ 'orsus-content': JSON.stringify(parent), beforeSeq: String(result.nextBeforeSeq) })
         candidates.push({ name: options.earlier, value: `#${url}`, section: options.section, icon: 'session', drill: true })
@@ -126,6 +143,8 @@ export function createSpaceReferenceSource(options: SpaceReferenceSourceOptions)
     },
     onPick({ candidate, action }) {
       if (candidate.value === '@') return { text: '@', continue: true }
+      if (candidate.value === CONVERSATIONS) return { text: '@', continue: true,
+        navigation: { value: CONVERSATIONS, label: candidate.name } }
       if (candidate.value === undefined) return undefined
       const { parent: reference, beforeSeq } = sourceQuery(candidate.value)
       if (reference === null) return undefined

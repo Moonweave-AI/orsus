@@ -6,7 +6,7 @@
  *
  * Per-session storage follows the client service pattern (InputTriggerService /
  * CommandUiRuntime): a lazy service-internal map whose entry is deleted by the
- * owning scope's disposer. The host `dsh-scope` ScopedLayers registry does
+ * owning scope's disposer. The host `orsus-scope` ScopedLayers registry does
  * does not belong here: it derives scope from the host carrier mechanism
  * (object-keyed), while client scopes tag contexts with branded SessionId
  * strings, and it models global+shadow named registries — this is a
@@ -31,13 +31,15 @@ declare module '@moonweaveai/cordis' {
 interface LiveState {
   /** Directories keyed by Client binding, removed by their scope disposer. */
   readonly directories: WeakMapWithValues<SessionBinding, ModelDirectory>
+  /** Context this service was created in. `this.ctx` is the caller's, which need not inject `sessions` or `remote`. */
+  readonly owner: Context
 }
 
 /** The `ctx.modelDirectories` session model-selection service. */
 export class ModelDirectoryResolver extends Service {
   static inject = ['sessions', 'remote', 'remote.session']
 
-  private readonly live: LiveState = { directories: new WeakMapWithValues() }
+  private readonly live: LiveState
   private readonly catalog: ModelCatalogDirectory
 
   /**
@@ -45,6 +47,7 @@ export class ModelDirectoryResolver extends Service {
    */
   constructor(ctx: Context) {
     super(ctx, 'modelDirectories')
+    this.live = { directories: new WeakMapWithValues(), owner: ctx }
     this.catalog = new ModelCatalogDirectory(ctx)
     void this.catalog.load().catch(() => { /* selectors expose the shared error */ })
     ctx.on('connection/reset', () => {
@@ -69,7 +72,7 @@ export class ModelDirectoryResolver extends Service {
    */
   directoryFor(sessionId: SessionId): ModelDirectory {
     const { live } = this
-    const sessions = this.ctx.sessions
+    const sessions = live.owner.sessions
     const actx = sessions.scope(sessionId)
     if (actx === undefined) throw new Error(`ui-model-selection: session "${String(sessionId)}" resolved no scope`)
     const binding = sessions.binding(sessionId)
@@ -77,7 +80,7 @@ export class ModelDirectoryResolver extends Service {
     const existing = live.directories.get(binding)
     if (existing !== undefined) return existing
     const directory = new ModelDirectory(
-      this.ctx.remote.session,
+      live.owner.remote.session,
       sessionId,
       () => {
         const address = sessions.subagentAddress(sessionId)
@@ -86,7 +89,7 @@ export class ModelDirectoryResolver extends Service {
       this.catalog,
       binding.session.projections.faceOf('modelSelection'),
       () => binding.session.getSnapshot().blank,
-      (name, attributes) => this.ctx.get('productAnalytics')?.track(name, attributes),
+      (name, attributes) => live.owner.get('productAnalytics')?.track(name, attributes),
     )
     live.directories.set(binding, directory)
     actx.effect(() => () => {

@@ -1,4 +1,4 @@
-// Real-host smoke: spawn `dsh web` with a real key, walk the full flow
+// Real-host smoke: spawn `orsus web` with a real key, walk the full flow
 // list in a real chromium, screenshot every screen into .artifacts/ for the
 // figma comparison pass. Self-skips without ORSUS_API_KEY (repo e2e
 // convention); vitest.web.config.ts loads the repo-root .env before this file
@@ -27,11 +27,12 @@ import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import WebSocket from 'ws'
-import { REPO_ROOT, connectFreshWorkspace, newEnglishPage, probeFreePort, requireDist, saveFailureShot } from './support.ts'
+import {
+  REPO_ROOT, connectFreshWorkspace, newEnglishPage, probeFreePort, requireDist, saveFailureShot, sidebarRows, expandSidebarGroup,
+} from './support.ts'
 
 const WEB_SURFACE_PROMPT = fileURLToPath(new URL('./expected/web-runtime-context/web-surface-prompt.expected.md', import.meta.url))
 /** Framed user text that marks the auxiliary title request's own messages. */
-const TITLE_PROMPT_MARKER = 'Generate the session title from this JSON array of human messages'
 const authenticatedCookies = new Map<string, Promise<{ origin: string; cookie: string }>>()
 
 /** Frame a complete text turn or an open block before a transport failure. */
@@ -56,7 +57,7 @@ function authenticatedWeb(launchUrl: string): Promise<{ origin: string; cookie: 
     const response = await fetch(launchUrl, { redirect: 'manual' })
     const setCookie = response.headers.get('set-cookie')
     if (response.status !== 303 || setCookie === null) {
-      throw new Error(`dsh web authentication returned HTTP ${String(response.status)}`)
+      throw new Error(`orsus web authentication returned HTTP ${String(response.status)}`)
     }
     return {
       origin: new URL(launchUrl).origin,
@@ -72,10 +73,10 @@ const comboMapUrl = (url: string): string => url.replace(/\/client\.js(?=,|&rev=
 function waitForReadyLine(child: ChildProcess): Promise<string> {
   return new Promise((resolveReady, reject) => {
     let out = ''
-    const timer = setTimeout(() => { reject(new Error(`dsh web not ready in 90s; output:\n${out}`)) }, 90_000)
+    const timer = setTimeout(() => { reject(new Error(`orsus web not ready in 90s; output:\n${out}`)) }, 90_000)
     const onData = (chunk: Buffer): void => {
       out += chunk.toString()
-      const match = /dsh web: (http:\/\/[^\s]+)/.exec(out)
+      const match = /orsus web: (http:\/\/[^\s]+)/.exec(out)
       if (match?.[1] !== undefined) {
         clearTimeout(timer)
         resolveReady(match[1])
@@ -85,7 +86,7 @@ function waitForReadyLine(child: ChildProcess): Promise<string> {
     child.stderr?.on('data', onData)
     child.once('exit', (code) => {
       clearTimeout(timer)
-      reject(new Error(`dsh web exited early (code ${code}); output:\n${out}`))
+      reject(new Error(`orsus web exited early (code ${code}); output:\n${out}`))
     })
   })
 }
@@ -295,7 +296,7 @@ async function detailsTrack(page: Page): Promise<number> {
   return Number(cols.split(' ').pop()!.replace('px', ''))
 }
 
-// Readiness gate: `dsh web` serves every production manifest plugin; until every UI
+// Readiness gate: `orsus web` serves every production manifest plugin; until every UI
 // plugin's client bundle exists and exports apply, the loader fail-louds and
 // the frame never appears.
 const UI_PLUGIN_DIRS = [
@@ -310,10 +311,10 @@ const notReady = UI_PLUGIN_DIRS.filter((dir) => {
 })
 if (notReady.length > 0) console.warn(`[smoke-real] skipped — client bundles not ready: ${notReady.join(', ')}`)
 
-describe('dsh web keyless CLI smoke', () => {
+describe('orsus web keyless CLI smoke', () => {
   it('serves a usable app from three immutable plugin batches', async () => {
     requireDist()
-    const sessionsDir = mkdtempSync(join(tmpdir(), 'dsh-web-keyless-'))
+    const sessionsDir = mkdtempSync(join(tmpdir(), 'orsus-web-keyless-'))
     const tsxLoader = pathToFileURL(createRequire(join(REPO_ROOT, 'package.json')).resolve('tsx')).href
     const child = spawn(
       process.execPath,
@@ -323,7 +324,7 @@ describe('dsh web keyless CLI smoke', () => {
         env: {
           ...process.env,
           ORSUS_API_KEY: 'keyless-web-no-call',
-          ORSUS_HOME: join(sessionsDir, '.dsh'),
+          ORSUS_HOME: join(sessionsDir, '.orsus'),
           ORSUS_AGENTS_HOME: join(sessionsDir, '.agents'),
           TSX_TSCONFIG_PATH: join(REPO_ROOT, 'tsconfig.json'),
         },
@@ -407,7 +408,7 @@ describe('dsh web keyless CLI smoke', () => {
 
   it('routes web runtime context and workspace instructions through the real CLI request', async () => {
     requireDist()
-    const workspace = mkdtempSync(join(tmpdir(), 'dsh-web-workspace-'))
+    const workspace = mkdtempSync(join(tmpdir(), 'orsus-web-workspace-'))
     mkdirSync(join(workspace, '.git'))
     writeFileSync(join(workspace, 'AGENTS.md'), 'web-workspace-context-probe\n')
 
@@ -446,7 +447,7 @@ describe('dsh web keyless CLI smoke', () => {
           ...process.env,
           ORSUS_API_KEY: 'keyless-web-workspace',
           ORSUS_BASE_URL: `http://127.0.0.1:${address.port}`,
-          ORSUS_HOME: join(workspace, '.dsh'),
+          ORSUS_HOME: join(workspace, '.orsus'),
           ORSUS_AGENTS_HOME: join(workspace, '.agents'),
           TSX_TSCONFIG_PATH: join(REPO_ROOT, 'tsconfig.json'),
         },
@@ -476,13 +477,13 @@ describe('dsh web keyless CLI smoke', () => {
         .flatMap(message => message.content ?? [])
         .find(block => block.type === 'text' && block.text?.includes('web-workspace-context-probe'))
       const expectedWebSection = readFileSync(WEB_SURFACE_PROMPT, 'utf8').trimEnd()
-      expect(captured.system).toContain(expectedWebSection)
+      // The shipped system leaves out the notes for people who develop Orsus itself.
+      expect(captured.system).not.toContain(expectedWebSection)
       expect(captured.system).not.toContain(new URL(baseUrl).origin)
       expect(captured.messages?.filter(message => message.role === 'user')
         .flatMap(message => message.content ?? [])
-        .some(block => block.type === 'text'
-          && block.text?.includes(`Current Orsus Web GUI URL: ${JSON.stringify(new URL(baseUrl).origin)}.`)))
-        .toBe(true)
+        .some(block => block.type === 'text' && block.text?.includes('Current Orsus Web GUI URL: ')))
+        .toBe(false)
       expect(workspaceMessage).toMatchInlineSnapshot(`
         {
           "text": "<system-reminder>
@@ -517,7 +518,7 @@ describe('dsh web keyless CLI smoke', () => {
 
   it('retries a partial transport failure through the shipped Web composition', async () => {
     requireDist()
-    const workspace = mkdtempSync(join(tmpdir(), 'dsh-web-retry-'))
+    const workspace = mkdtempSync(join(tmpdir(), 'orsus-web-retry-'))
     const promptMarker = 'WEB_RETRY_REQUEST'
     const recoveredMarker = 'WEB_RETRY_RECOVERED'
     let mainAttempts = 0
@@ -529,9 +530,9 @@ describe('dsh web keyless CLI smoke', () => {
         // The request body also carries the session log, whose recorded title
         // request contains the marker, so only this request's own messages
         // decide what the request is.
-        const parsed = JSON.parse(body) as { messages?: unknown[] }
-        const titleRequest = JSON.stringify(parsed.messages ?? null).includes(TITLE_PROMPT_MARKER)
-        const mainRequest = !titleRequest && body.includes(promptMarker)
+        const parsed = JSON.parse(body) as { tools?: unknown[] }
+        // Title and memory requests carry no tools; only the agent's own requests do.
+        const mainRequest = (parsed.tools?.length ?? 0) > 0 && body.includes(promptMarker)
         response.writeHead(200, { 'content-type': 'text/event-stream' })
         if (!mainRequest) {
           response.end(messagesResponse('Web retry title'))
@@ -559,7 +560,7 @@ describe('dsh web keyless CLI smoke', () => {
           ...process.env,
           ORSUS_API_KEY: 'keyless-web-retry',
           ORSUS_BASE_URL: `http://127.0.0.1:${address.port}`,
-          ORSUS_HOME: join(workspace, '.dsh'),
+          ORSUS_HOME: join(workspace, '.orsus'),
           TSX_TSCONFIG_PATH: join(REPO_ROOT, 'tsconfig.json'),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -605,7 +606,7 @@ describe('dsh web keyless CLI smoke', () => {
 
   it('ORSUS_TOOLS_MODE=ptc collapses the provider wire tools to run_code with the SDK prompt section', async () => {
     requireDist()
-    const workspace = mkdtempSync(join(tmpdir(), 'dsh-web-ptc-'))
+    const workspace = mkdtempSync(join(tmpdir(), 'orsus-web-ptc-'))
 
     interface PtcModeProviderRequest {
       system?: string
@@ -621,7 +622,9 @@ describe('dsh web keyless CLI smoke', () => {
       request.setEncoding('utf8')
       request.on('data', (chunk: string) => { body += chunk })
       request.on('end', () => {
-        resolveProviderRequest(JSON.parse(body) as PtcModeProviderRequest)
+        const parsed = JSON.parse(body) as PtcModeProviderRequest
+        // Memory requests carry no tools.
+        if ((parsed.tools?.length ?? 0) > 0) resolveProviderRequest(parsed)
         response.writeHead(200, { 'content-type': 'text/event-stream' })
         response.end(messagesResponse('done'))
       })
@@ -640,7 +643,7 @@ describe('dsh web keyless CLI smoke', () => {
           ORSUS_API_KEY: 'keyless-web-ptc',
           ORSUS_BASE_URL: `http://127.0.0.1:${address.port}`,
           ORSUS_TOOLS_MODE: 'ptc',
-          ORSUS_HOME: join(workspace, '.dsh'),
+          ORSUS_HOME: join(workspace, '.orsus'),
           ORSUS_AGENTS_HOME: join(workspace, '.agents'),
           TSX_TSCONFIG_PATH: join(REPO_ROOT, 'tsconfig.json'),
         },
@@ -687,9 +690,9 @@ describe.skipIf(!process.env.ORSUS_API_KEY || notReady.length > 0)('web smoke (r
 
   beforeAll(async () => {
     requireDist()
-    sessionsDir = mkdtempSync(join(tmpdir(), 'dsh-web-w5-'))
+    sessionsDir = mkdtempSync(join(tmpdir(), 'orsus-web-w5-'))
     const port = await probeFreePort()
-    // tsx boot mirrors the runtime half of the root dsh script. Isolate
+    // tsx boot mirrors the runtime half of the root orsus script. Isolate
     // the host-level Harness and shared-agent homes inside the temp world; tsx
     // also needs the repo's loader and tsconfig paths pointed at explicitly.
     const tsxLoader = pathToFileURL(createRequire(join(REPO_ROOT, 'package.json')).resolve('tsx')).href
@@ -709,7 +712,7 @@ describe.skipIf(!process.env.ORSUS_API_KEY || notReady.length > 0)('web smoke (r
         cwd: sessionsDir,
         env: {
           ...process.env,
-          ORSUS_HOME: join(sessionsDir, '.dsh'),
+          ORSUS_HOME: join(sessionsDir, '.orsus'),
           ORSUS_AGENTS_HOME: join(sessionsDir, '.agents'),
           TSX_TSCONFIG_PATH: join(REPO_ROOT, 'tsconfig.json'),
         },
@@ -786,9 +789,9 @@ describe.skipIf(!process.env.ORSUS_API_KEY || notReady.length > 0)('web smoke (r
       { expected: durableTitle, product: productTitle },
       { timeout: 15_000 },
     )
-    const sessionTree = page.getByRole('tree', { name: 'Work sessions' })
-    const projectRow = sessionTree.getByRole('treeitem').first()
-    if (await projectRow.getAttribute('aria-expanded') === 'false') await projectRow.click()
+    const sessionTree = page.getByRole('group', { name: 'Work sessions' })
+    const projectRow = sidebarRows(sessionTree).first()
+    if (await projectRow.getAttribute('aria-expanded') === 'false') await expandSidebarGroup(projectRow)
     await Promise.all([
       sessionTree.getByText(durableTitle, { exact: true }).waitFor({ timeout: 10_000 }),
       page.getByRole('navigation').getByText(durableTitle, { exact: true }).waitFor({ timeout: 10_000 }),

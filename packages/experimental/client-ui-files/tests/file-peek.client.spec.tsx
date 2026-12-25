@@ -130,7 +130,10 @@ describe('FilePeek multi-format preview engine', () => {
     const imgNode: FNode = { id: eid('f-img'), rev: 1, name: 'diagram.png', kind: 'image', parent: null, size: 2048, mod: 1000 }
     const audioNode: FNode = { id: eid('f-mp3'), rev: 1, name: 'clip.mp3', kind: 'text', parent: null, size: 8192, mod: 1000 }
     const videoNode: FNode = { id: eid('f-mp4'), rev: 1, name: 'walkthrough.mp4', kind: 'text', parent: null, size: 65536, mod: 1000 }
-    const ws = makeWs([pdfNode, xlsxNode, imgNode, audioNode, videoNode])
+    const silent: FNode = { ...audioNode, id: eid('f-no-audio'), name: 'lost.mp3' }
+    const blank: FNode = { ...videoNode, id: eid('f-no-video'), name: 'lost.mp4' }
+    const opaque: FNode = { ...videoNode, id: eid('f-bin'), name: 'archive', kind: 'folder' }
+    const ws = makeWs([pdfNode, xlsxNode, imgNode, audioNode, videoNode, silent, blank, opaque])
 
     const payloads: Record<string, FileBinaryPayload> = {
       'f-pdf': { url: 'blob:pdf-1', mime: 'application/pdf' },
@@ -144,8 +147,10 @@ describe('FilePeek multi-format preview engine', () => {
       sheets: [{ name: 'Summary', rows: [['Metric', 'Value'], ['Latency', '12ms']] }],
     }
 
+    const openWithSystemApp = vi.fn<(path: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     unbind = bindRuntime({
       ws: ws as never,
+      openWithSystemApp,
       readBody: async () => undefined,
       readBinary: async id => payloads[id],
       previewOffice: async () => officeResult,
@@ -184,6 +189,23 @@ describe('FilePeek multi-format preview engine', () => {
     rerender(<FilePeek id={'f-mp4' as never} ws={ws as never} t={t} openInFiles={vi.fn()} />)
     await waitFor(() => { expect(container.querySelector('video')?.getAttribute('src')).toBe('blob:video-1') })
 
+    // Media without readable bytes, and a format with no preview, say so instead of showing a player.
+    for (const [id, message] of [
+      ['f-no-audio', en['peek.mediaUnavailable']], ['f-no-video', en['peek.mediaUnavailable']], ['f-bin', en['peek.binaryUnavailable']],
+    ] as const) {
+      rerender(<FilePeek id={id as never} ws={ws as never} t={t} openInFiles={vi.fn()} />)
+      await waitFor(() => { expect(container.textContent).toContain(message) })
+      expect(container.querySelector('audio, video')).toBeNull()
+    }
+
+    // A file without a preview opens in its system app, and a refusal is said in place.
+    const openInApp = (): void => { fireEvent.click(screen.getByRole('button', { name: en['openWithSystemApp'] })) }
+    openInApp()
+    expect((await screen.findByRole('alert')).textContent).toBe(en['openInAppUnavailable'])
+    openInApp()
+    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+    expect(openWithSystemApp.mock.calls).toEqual([['archive'], ['archive']])
+
     // ImageView error fallback renders cleanly when image load fails
     cleanup()
     render(
@@ -210,6 +232,7 @@ describe('FilePeek multi-format preview engine', () => {
     ctx.provide('workspaceStore', makeWs(items) as never)
     ctx.provide('remote', { workspace: { get: () => Promise.resolve({ ok: false }) } } as never)
     ctx.provide('remote.workspace', {} as never)
+    ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => ({ revision: 0, signal: undefined }), subscribe: () => () => {} } as never)
     ctx.provide('entityRegistry', registry)
     ctx.provide('sidePeek', { register: sidePeekRegister, open: sidePeekOpen } as never)
     const locale = new LocaleRuntime(ctx)
@@ -231,5 +254,35 @@ describe('FilePeek multi-format preview engine', () => {
     expect(selectPanel).toHaveBeenCalledWith(FILES_PANEL_ID)
 
     await fork.dispose()
+  })
+
+  it('keeps a fixed-height preview stage and stable Copy/Download actions while loading text', async () => {
+    let resolveBody: (value: string | undefined) => void = () => undefined
+    const slowNode: FNode = { id: eid('f-slow'), rev: 1, name: 'pending.ts', kind: 'text', parent: null, size: 96, mod: 1000 }
+    const ws = makeWs([slowNode])
+    ws.read.mockImplementation(() => new Promise((resolve) => {
+      void resolve
+    }))
+    unbind = bindRuntime({
+      ws: ws as never,
+      readBody: () => new Promise<string | undefined>((resolve) => { resolveBody = resolve }),
+      openFilesPage: vi.fn(),
+      locale: () => 'en',
+      t,
+    })
+
+    const { container } = render(
+      <FilePeek id={'f-slow' as never} ws={ws as never} t={t} openInFiles={vi.fn()} />,
+    )
+    expect(container.querySelector('[data-file-peek-stage]')).not.toBeNull()
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en['peek.copy'] }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.download }).disabled).toBe(true)
+
+    resolveBody('export const ready = true\n')
+    await waitFor(() => { expect(container.querySelector('[data-file-peek-code]')).not.toBeNull() })
+    expect(container.querySelector('[data-file-peek-stage]')).not.toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en['peek.copy'] }).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.download }).disabled).toBe(false)
   })
 })

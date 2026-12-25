@@ -6,6 +6,9 @@
   },
   "include": ["src"],
   "references": [
+    {
+      "path": "../../client/ui-skill"
+    },
     { "path": "../../../vendor/cordis" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/locale/tsconfig.client.json" },
@@ -17,14 +20,20 @@
     { "path": "../../client/ui-settings/tsconfig.client.json" },
     { "path": "../../client/ui-settings-models" },
     { "path": "../../client/ui-sidebar" },
+    { "path": "../../client/ui-sidebar-right" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
+    { "path": "../../client/ui-tool" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },
     { "path": "../../util/values" },
+    { "path": "../automations" },
+    { "path": "../client-ui-comms" },
     { "path": "../client-workspace-store" },
     { "path": "../client-ui-people" },
     { "path": "../client-ui-work" },
-    { "path": "../workspace-domain" }
+    { "path": "../integrations" },
+    { "path": "../workspace-domain" },
+    { "path": "../workspace-people" }
   ]
 }

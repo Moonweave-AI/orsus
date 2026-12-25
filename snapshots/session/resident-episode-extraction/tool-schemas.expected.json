@@ -85,6 +85,7 @@
           },
           "required_capabilities": {
             "type": "array",
+            "description": "Optional capabilities required from candidate harnesses.",
             "items": {
               "type": "string",
               "enum": [
@@ -95,18 +96,17 @@
                 "mcp",
                 "structuredDiff"
               ]
-            },
-            "description": "Optional capabilities required from candidate harnesses."
+            }
           },
           "priority": {
             "type": "string",
+            "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
             "enum": [
               "urgent",
               "high",
               "normal",
               "low"
-            ],
-            "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal."
+            ]
           },
           "isolate_worktree": {
             "type": "boolean",
@@ -205,20 +205,20 @@
           },
           "harnesses": {
             "type": "array",
+            "description": "List of harness ids to run in parallel (e.g. [\"orsus\", \"claude-code\", \"codex\"]).",
             "items": {
               "type": "string"
-            },
-            "description": "List of harness ids to run in parallel (e.g. [\"orsus\", \"claude-code\", \"codex\"])."
+            }
           },
           "priority": {
             "type": "string",
+            "description": "Scheduling priority applied to every spawned branch.",
             "enum": [
               "urgent",
               "high",
               "normal",
               "low"
-            ],
-            "description": "Scheduling priority applied to every spawned branch."
+            ]
           },
           "isolate_worktree": {
             "type": "boolean",
@@ -300,6 +300,7 @@
         "properties": {
           "action": {
             "type": "string",
+            "description": "Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner).",
             "enum": [
               "list",
               "steer",
@@ -308,8 +309,7 @@
               "cancel",
               "diff",
               "accept_winner"
-            ],
-            "description": "Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner)."
+            ]
           },
           "run_id": {
             "type": "string",

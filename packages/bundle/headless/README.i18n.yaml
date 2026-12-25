@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/headless/README.md
 /:
-  en: 68ff17b596cbc6aa
-  zh: 8c6f3d309403ba81
+  en: 1db67ced90aaf0b0
+  zh: 241a0a49c92f3d95
 /moonweaveai-orsus-headless:
-  en: c39dc6d4d07d6a59
-  zh: 78ae81b72429c5c8
+  en: e8caf27744d33a0f
+  zh: ebbcd3f7a9b4fcab
 /moonweaveai-orsus-headless/summary:
-  en: 2c31f2cf129ed020
-  zh: 2b34e3640b011475
+  en: ebc767ac41f89602
+  zh: d955dba40f901f80
 /moonweaveai-orsus-headless/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,11 +18,11 @@
   en: 4447012f4c84100d
   zh: faf579ae9f04c096
 /moonweaveai-orsus-headless/use-this-package/running-a-one-shot-task:
-  en: 9603719515917c5e
-  zh: 28d38507cdfbcf02
+  en: 6218a9192e597706
+  zh: dc484fe9269745f1
 /moonweaveai-orsus-headless/use-this-package/credentials:
-  en: f331e912e6db1e26
-  zh: 9658e2e321dd7afb
+  en: 1eea6a8de3591cbd
+  zh: 2e9a2a922585795b
 /moonweaveai-orsus-headless/use-this-package/choosing-the-session-identity:
   en: dbaa2fac63910a4c
   zh: 4fd5c17815ca444b
@@ -30,29 +30,29 @@
   en: b9ded3b2c71dde63
   zh: b55e23656514f759
 /moonweaveai-orsus-headless/use-this-package/when-to-use-it:
-  en: 5262b93dcef0d489
-  zh: 1638965b2aabcd38
+  en: 8561e1dbedfc68eb
+  zh: 1f259ae1b9ea5f51
 /moonweaveai-orsus-headless/use-this-package/help-and-task-errors:
-  en: ecd381558cf7b0e7
-  zh: a351efbf4a1a2ac5
+  en: 786e3952f2c96922
+  zh: 7115e3354c8203ef
 /moonweaveai-orsus-headless/understand-the-implementation:
   en: be1b73a6d0ee3902
   zh: bdba099685d68b27
 /moonweaveai-orsus-headless/understand-the-implementation/run-flow:
-  en: 3729fbdc598637da
-  zh: 254c6961b65b9e2b
+  en: 964404732e55daaf
+  zh: 0df9f133e1c2acae
 /moonweaveai-orsus-headless/understand-the-implementation/patch-surface-over-base:
-  en: e5dc42ea00ab442c
-  zh: e51fed576a86003f
+  en: 96e1798d32c469c4
+  zh: d36de90c443846b6
 /moonweaveai-orsus-headless/understand-the-implementation/exit-mapping:
   en: 3cf4502c9e27f5ef
   zh: 33724ee558bcee07
 /moonweaveai-orsus-headless/understand-the-implementation/source-map:
-  en: d82278600e0efdbd
-  zh: 0f546bdba164ef25
+  en: 7dd925cd780c49cf
+  zh: d365bbf49db4dafd
 /moonweaveai-orsus-headless/further-exploration:
-  en: 460d7608bf9b0d1a
-  zh: fd6d938f048ce81e
+  en: 050c262f7dffb6e8
+  zh: 5a6a65ddc5b9fe99
 /moonweaveai-orsus-headless/model-experience:
   en: c5a0991833f64dd7
   zh: 46f9feb255778f11
@@ -60,8 +60,8 @@
   en: 0b0f74b412c7c6d8
   zh: 6e8f918d0c4bf342
 /moonweaveai-orsus-headless/known-limitations-and-deferred-work:
-  en: 3a6dc9666d852219
-  zh: b764f203815e179e
+  en: f7158db6e4861a18
+  zh: a707a5cdd138fcef
 /moonweaveai-orsus-headless/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -10,6 +10,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { Config, resolveConfig, type ConfigInput, type ResolveConfigRuntime } from './config.ts'
 import { registerComputerUseGuard, type ComputerUseGuardOptions } from './guard.ts'
+import { registerRefusalStop } from './refusal.ts'
 
 export {
   Config,
@@ -19,6 +20,7 @@ export {
   validateConfigAtLoad,
 } from './config.ts'
 export type { ConfigInput, ResolveConfigRuntime, ResolvedGuardConfig } from './config.ts'
+export { COMPUTER_ACTION_REFUSED, isComputerTool, registerRefusalStop } from './refusal.ts'
 export { classifyCuaAction, matchesIdentityPattern, matchesVocabularyTerm } from './classifier.ts'
 export { registerComputerUseGuard } from './guard.ts'
 export type { ComputerUseGuardOptions, GuardAutonomyMode } from './guard.ts'
@@ -77,5 +79,6 @@ function start(ctx: Context, config: ConfigInput, options: ComputerUseGuardPlugi
   })
   ctx.effect(function* () {
     yield registerComputerUseGuard(ctx, resolved, options)
+    yield registerRefusalStop(ctx)
   }, 'computer-use-guard.before-action')
 }

@@ -227,7 +227,7 @@ export function templateToPluginEntity(tpl: McpConnectorTemplate, t: CustomizeT)
     transport: tpl.transport,
     name: tpl.name,
     desc: t(tpl.descKey),
-    tier: 'official',
+    tier: 'workspace',
     installed: false,
     on: false,
     agents: [],

@@ -22,7 +22,7 @@ describe('S2 client-ui-home-inbox fixes', () => {
         paused: false,
         runningTasks: 0,
         icebreaker: { id: 'ice-1', title: 'Morning brief', summary: 'Check [CAN-5](orsus://task/CAN-5) with [Atlas](orsus://person/atlas)', highlights: [], createdAt: NOW },
-        digests: [{ id: 'd1', residentId: 'atlas', agendaClass: 'update', title: 'Daily digest', body: 'Progress on [Cantilune](orsus://project/p1)', reason: 'summary', score: 0.8, decidedAt: NOW }],
+        digests: [{ id: 'd1', residentId: 'atlas', agendaClass: 'update', title: 'Daily digest', body: 'Progress on [Orsus](orsus://project/p1)', reason: 'summary', score: 0.8, decidedAt: NOW }],
         thoughts: [{ id: 'th1', source: 'dreamer', topic: 'Idea', summary: 'Link [Ship S2](orsus://goal/g1)', salience: 0.7, urgency: 0.5, effectiveScore: 0.6, createdAt: NOW }],
       },
     })
@@ -34,11 +34,13 @@ describe('S2 client-ui-home-inbox fixes', () => {
         run={runner()}
         reload={vi.fn()}
         openItem={vi.fn()}
+        activityTitle={() => 'Notice'}
+        requestTitle={() => 'Request'}
       />,
     )
     expect(container.textContent).toContain('CAN-5')
     expect(container.textContent).toContain('Atlas')
-    expect(container.textContent).toContain('Cantilune')
+    expect(container.textContent).toContain('Orsus')
     expect(container.textContent).toContain('Ship S2')
     expect(container.textContent).not.toContain('orsus://')
     cleanup()
@@ -54,6 +56,7 @@ describe('S2 client-ui-home-inbox fixes', () => {
           at: NOW - 60_000,
           snoozable: false,
         }}
+        title="Approve [Release](orsus://task/CAN-9)"
         now={NOW}
         onOpen={vi.fn()}
         onLater={vi.fn()}
@@ -107,6 +110,8 @@ describe('S2 client-ui-home-inbox fixes', () => {
         run={runner()}
         reload={vi.fn()}
         openItem={vi.fn()}
+        activityTitle={() => 'Notice'}
+        requestTitle={() => 'Request'}
       />,
     )
     expect(container.querySelector('[data-home-proactive]')).toBeNull()
@@ -138,6 +143,8 @@ describe('S2 client-ui-home-inbox fixes', () => {
         run={runner()}
         reload={vi.fn()}
         openItem={vi.fn()}
+        activityTitle={() => 'Notice'}
+        requestTitle={() => 'Request'}
       />,
     )
     expect(goodContainer.querySelector('[data-home-proactive]')).not.toBeNull()

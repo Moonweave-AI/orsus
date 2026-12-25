@@ -48,7 +48,7 @@ export class DesktopDoubanNativeAuth {
   }
 
   private async run(url: string, signal: AbortSignal): Promise<string | null> {
-    const browserSession = session.fromPartition(`dsh-douban-auth-${randomUUID()}`, { cache: false })
+    const browserSession = session.fromPartition(`orsus-douban-auth-${randomUUID()}`, { cache: false })
     let value: string | null
     try { value = await this.observe(url, signal, browserSession) } finally {
       browserSession.webRequest.onBeforeRequest(null)

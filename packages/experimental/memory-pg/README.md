@@ -97,7 +97,7 @@ Migration `011` records the observation IDs behind working-state fields. Ingest 
 
 `listVisibleFactPage` uses recording order by default. With `listing`, it filters authorized fact revisions by literal search text, metadata and scoped pin and pause controls before applying the page limit. The continuation key pairs the descending validity start with the ascending fact ID.
 
-With `conflictCandidates`, the query selects disputes and competing values in single-valued slots. Updating a fact copies its explicit pin and pause settings in the same transaction. If the successor retains every source observation, it takes over the pause so resuming it also releases those sources. A filtered withdrawal rechecks the pin at commit.
+With `conflictCandidates`, the query selects disputes and competing values in single-valued slots. A new single-valued action with `NewFactAction.claimApplicability` joins the slot of a current fact about the same subject and predicate whose other qualifiers only record where the fact came from, and it becomes `disputed` when its value differs from the supported one, unless it is an authored hypothesis. A supported action equal to a current hypothesis of that slot raises the hypothesis instead of adding a row. Conflict candidates include differing hypotheses of a slot with no supported or disputed value. Updating a fact copies its explicit pin and pause settings in the same transaction. If the successor retains every source observation, it takes over the pause so resuming it also releases those sources. A filtered withdrawal rechecks the pin at commit.
 
 Migration `036` indexes `supersedes_fact_id` on open recording intervals. The `lineageOf` selector follows predecessors and successors in the selected fact’s tenant and namespace.
 
@@ -130,6 +130,6 @@ The backend has no model request cache. Updates and tombstones can change the ev
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-None.
+The PostgreSQL suites here and in `memory-pipeline` need a disposable server. `pnpm run memory-pg:test-server start` runs the compose `postgres` image in a container labelled `orsus.memory-pg.purpose=test` on an ephemeral loopback port and prints `MEMORY_PG_HOST`, `MEMORY_PG_PORT` and `MEMORY_PG_CONTAINER`; export them before `pnpm run test`, and remove the server with `pnpm run memory-pg:test-server stop <container>`. The suites have no default server: before connecting, `tests/helpers/pg-test-env.ts` checks that the named container carries the label and publishes port 5432 at the configured address, so they never write to a development database such as the compose server on port 5439. Initialization of each throwaway database holds a lock file inside the container because the init script rewrites cluster-wide role settings.
 
 </details>

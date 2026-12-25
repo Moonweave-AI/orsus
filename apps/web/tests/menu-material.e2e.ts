@@ -1,4 +1,4 @@
-/** Account and Session menus share material and keep macOS backings aligned and scoped. */
+/** Account and Session menus share one opaque material; the macOS backing stays hidden and unmounts with its menu. */
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ async function material(menu: Locator) {
   })
 }
 
-it('shares menu transparency and blur across palettes and follows native menu bounds', async () => {
+it('shares one opaque menu material across palettes and unmounts menu backings', async () => {
   const scaffold = await launchWebScaffold({})
   onTestFinished(() => scaffold.close())
   await seedSession(scaffold, await readFile(seed, 'utf8'), 'menu-material-session')
@@ -46,50 +46,33 @@ it('shares menu transparency and blur across palettes and follows native menu bo
         document.body.appendChild(overlay)
         try { return getComputedStyle(overlay).backgroundColor } finally { overlay.remove() }
       })
-      expect(overlayFill).toBe(platform === 'darwin'
-        ? dark ? 'rgba(48, 49, 54, 0.94)' : 'rgba(248, 249, 250, 0.94)'
-        : dark ? 'rgba(67, 69, 74, 0.45)' : 'rgba(248, 249, 250, 0.58)')
+      // Menus are opaque elevated surfaces, so the menu fill has no alpha channel.
+      expect(overlayFill).toMatch(/^rgb\(/)
       await account.click()
       const menu = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: 'Settings', exact: true }) })
       await menu.waitFor()
       const appearance = await material(menu)
-      expect(appearance).toMatchObject({
-        fill: dark ? 'rgba(67, 69, 74, 0.45)' : 'rgba(248, 249, 250, 0.58)',
-        blur: 'blur(40px) saturate(1.5)',
-      })
-      expect(appearance.shadow).toContain(`${dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.04)'} 0px 0px 0px 0.5px`)
+      expect(appearance).toMatchObject({ fill: overlayFill, blur: 'blur(40px) saturate(1.5)' })
+      expect(appearance.shadow).toContain(`${dark ? 'rgba(242, 242, 246, 0.13)' : 'rgba(34, 34, 39, 0.14)'} 0px 0px 0px 1px`)
       results[`${platform}-${dark ? 'dark' : 'light'}`] = appearance
+      // An opaque menu needs no native backing behind it on any platform.
       const backing = page.locator('[data-menu-backing]')
-      if (platform === 'darwin') {
-        await backing.waitFor({ state: 'visible' })
-        for (const height of [950, 1000]) {
-          await page.setViewportSize({ width: 1440, height })
-          await expect.poll(async () => {
-            const card = await menu.boundingBox()
-            const base = await backing.boundingBox()
-            return card !== null && base !== null
-              && Math.abs(card.x - base.x) < 1 && Math.abs(card.y - base.y) < 1
-              && Math.abs(card.width - base.width) < 1 && Math.abs(card.height - base.height) < 1
-          }).toBe(true)
-        }
-        expect(await backing.evaluate(node => getComputedStyle(node).pointerEvents)).toBe('none')
-      } else {
-        expect(await backing.isVisible()).toBe(false)
-      }
+      expect(await backing.count()).toBe(1)
+      expect(await backing.isVisible()).toBe(false)
       await page.keyboard.press('Escape')
       await expect.poll(() => backing.count()).toBe(0)
-      await account.click()
-      await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-      const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
-      await settings.waitFor()
-      const mask = await settings.locator('..').locator(':scope > [aria-hidden="true"]').evaluate((node) => {
+      // Settings is a page, so the keyboard shortcut list supplies the modal backdrop.
+      await page.keyboard.press('ControlOrMeta+Slash')
+      const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true })
+      await shortcuts.waitFor()
+      const mask = await shortcuts.locator('..').locator(':scope > [aria-hidden="true"]').evaluate((node) => {
         const style = getComputedStyle(node)
         return { fill: style.backgroundColor, blur: style.backdropFilter }
       })
-      expect(mask).toEqual({ fill: dark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.24)', blur: 'none' })
+      expect(mask).toEqual({ fill: dark ? 'rgba(0, 0, 0, 0.48)' : 'rgba(0, 0, 0, 0.32)', blur: 'none' })
       masks[`${platform}-${dark ? 'dark' : 'light'}`] = mask
       await page.keyboard.press('Escape')
-      await settings.waitFor({ state: 'hidden' })
+      await shortcuts.waitFor({ state: 'hidden' })
     }
   }
   await compareOrRefreshGolden(join(expected, 'materials.expected.json'), JSON.stringify(results, null, 2), webSnapshotMode())
@@ -99,8 +82,8 @@ it('shares menu transparency and blur across palettes and follows native menu bo
   const group = ungrouped.locator('xpath=ancestor::*[@aria-expanded][1]')
   await group.waitFor()
   if (await group.getAttribute('aria-expanded') !== 'true') await ungrouped.click()
-  const action = page.locator('button[aria-label^="Session actions for "]').first()
-  await action.locator('xpath=ancestor::*[@role="treeitem"][1]').hover()
+  const action = page.locator('button[aria-label^="Session options · "]').first()
+  await action.locator('xpath=ancestor::*[@data-row-key][1]').hover()
   await action.click()
   const sessionMenu = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: 'Rename', exact: true }) })
   await sessionMenu.waitFor()

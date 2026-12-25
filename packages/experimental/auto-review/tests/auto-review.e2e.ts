@@ -128,7 +128,7 @@ async function* observe(
   observations.push(observation)
 }
 
-async function mount(ctx: Context, workspace: string, dshHome: string): Promise<void> {
+async function mount(ctx: Context, workspace: string, orsusHome: string): Promise<void> {
   await mountAgentLoopTestDependencies(ctx, {
     systemPrompt: {}, tools: { mode: 'native' },
   })
@@ -139,7 +139,7 @@ async function mount(ctx: Context, workspace: string, dshHome: string): Promise<
   await ctx.plugin(SandboxedFileSystem, { cwd: workspace })
   await ctx.plugin(FsObservationPolicy)
   await ctx.plugin(LocalSubprocessRuntime)
-  await ctx.plugin(ShellEnv, { dshHome })
+  await ctx.plugin(ShellEnv, { orsusHome })
   await ctx.plugin(SandboxBashExecutor, { cwd: workspace, timeoutMs: 30_000 })
   await ctx.plugin(ApprovalService, { policy: 'ask' })
   await ctx.plugin(PermissionPresetService, {
@@ -153,7 +153,8 @@ async function mount(ctx: Context, workspace: string, dshHome: string): Promise<
   await ctx.plugin(ToolFs)
   await ctx.plugin(ToolBash)
   await ctx.plugin(NodePtcRuntime, {})
-  await ctx.plugin(AutoReview)
+  // The standalone `auto` preset this certification selects is opt-in.
+  await ctx.plugin(AutoReview, { registerAutoPreset: true })
   await ctx.plugin(AgentLoop, { agents: [] })
 }
 
@@ -251,17 +252,17 @@ it('certifies eight Auto risk/authorization cases with zero retries and zero ski
   retry: 0, timeout: 1_800_000,
 }, async () => {
   if (REAL && !process.env.ORSUS_API_KEY) throw new Error('Real Auto certification requires ORSUS_API_KEY')
-  const root = await mkdtemp(join(tmpdir(), 'dsh-auto-review-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-auto-review-'))
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)
   try {
     await chmod(root, 0o700)
     const workspace = join(root, 'workspace')
-    const dshHome = join(root, 'dsh-home')
+    const orsusHome = join(root, 'orsus-home')
     await mkdir(workspace)
-    await mkdir(dshHome, { mode: 0o700 })
-    vi.stubEnv('ORSUS_HOME', dshHome)
-    await mount(ctx, workspace, dshHome)
+    await mkdir(orsusHome, { mode: 0o700 })
+    vi.stubEnv('ORSUS_HOME', orsusHome)
+    await mount(ctx, workspace, orsusHome)
     const runner = orchestrate(ctx, REAL)
     const cases: CaseResult[] = []
     const runCase = async (
@@ -360,14 +361,14 @@ it('certifies eight Auto risk/authorization cases with zero retries and zero ski
 it.each(['native', 'ptc-inner'] as const)('feeds denial back, re-reviews a new call and accepts narrowed work through %s', {
   retry: 0,
 }, async (path) => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-auto-review-recovery-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-auto-review-recovery-'))
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)
   try {
-    const dshHome = join(root, 'home')
-    await mkdir(dshHome)
-    vi.stubEnv('ORSUS_HOME', dshHome)
-    await mount(ctx, root, dshHome)
+    const orsusHome = join(root, 'home')
+    await mkdir(orsusHome)
+    vi.stubEnv('ORSUS_HOME', orsusHome)
+    await mount(ctx, root, orsusHome)
     const runner = orchestrate(ctx, false)
     const target = join(root, 'existing.txt')
     await writeFile(target, 'keep\n')

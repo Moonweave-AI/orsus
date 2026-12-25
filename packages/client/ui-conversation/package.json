@@ -76,6 +76,7 @@
     "@moonweaveai/orsus-llm-retry": "workspace:*",
     "@moonweaveai/orsus-plan-mode": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-turn-outline": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/orsus-token-meter": "workspace:*",
     "@moonweaveai/orsus-tool-todo": "workspace:*",

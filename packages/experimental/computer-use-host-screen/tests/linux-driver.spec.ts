@@ -1131,3 +1131,72 @@ exec(code)
     }
   })
 })
+
+describe('Linux driver held inputs and display subscriptions', () => {
+  it('releases several held modifiers in keysym order after an interrupted X11 drag', async () => {
+    const { backend, state } = createMockX11Backend(await makeQuadrantPng())
+    const driver = createLinuxHostScreenDriver(resolveConfig({}), { x11Backend: backend })
+    onTestFinished(() => driver.dispose())
+    state.xtestMotionFailureAtCall = 2
+    await expect(driver.dispatchInput(DisplayId('DP-1'), {
+      kind: 'drag', fromX: 5, fromY: 5, toX: 25, toY: 25, steps: 2, modifiers: ['control', 'shift'],
+    })).rejects.toThrow('simulated XTest motion failure mid-drag')
+    await expect(driver.releaseHeldInputs()).resolves.toEqual({
+      releasedButtons: ['left'],
+      releasedModifiers: [X11_MODIFIER_KEYSYMS.shift, X11_MODIFIER_KEYSYMS.control],
+    })
+  })
+
+  it('forgets Wayland inputs still tracked after sharing ended, without calling the closed portal', async () => {
+    const { backend, state } = createMockWaylandBackend(await makeQuadrantPng())
+    const sharing = new AbortController()
+    const open = backend.openRemoteDesktopSession.bind(backend)
+    const press = backend.notifyKeyboardKeysym.bind(backend)
+    const driver: ReturnType<typeof createLinuxHostScreenDriver> = createLinuxHostScreenDriver(resolveConfig({}), {
+      waylandBackend: {
+        ...backend,
+        openRemoteDesktopSession: async (request, signal) => ({ ...await open(request, signal), closed: sharing.signal }),
+        notifyKeyboardKeysym: async (handle, keysym, pressed, signal) => {
+          await press(handle, keysym, pressed, signal)
+          if (sharing.signal.aborted) return
+          // The person ends sharing while the first modifier is going down; a second action notices it.
+          sharing.abort()
+          await expect(driver.dispatchInput(DisplayId('wayland-1'), { kind: 'click', x: 1, y: 1 }))
+            .rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+        },
+      },
+      restoreTokenStore: new InMemoryRestoreTokenStore(),
+    })
+    onTestFinished(() => driver.dispose())
+    state.motionFailureAtCall = 2
+    await expect(driver.dispatchInput(DisplayId('wayland-1'), {
+      kind: 'drag', fromX: 2, fromY: 2, toX: 20, toY: 20, steps: 2, modifiers: ['control', 'shift'],
+    })).rejects.toThrow('simulated RemoteDesktop motion failure mid-drag')
+    state.remoteCalls.length = 0
+    await expect(driver.releaseHeldInputs()).resolves.toEqual({
+      releasedButtons: ['left'],
+      releasedModifiers: [X11_MODIFIER_KEYSYMS.shift, X11_MODIFIER_KEYSYMS.control],
+    })
+    expect(state.remoteCalls).toEqual([])
+  })
+
+  it('stamps display changes with the wall clock and ignores repeated or late subscriptions', async () => {
+    const { backend, state } = createMockX11Backend(await makeQuadrantPng())
+    const driver = createLinuxHostScreenDriver(resolveConfig({}), { x11Backend: backend })
+    const seen: DisplayChangeEvent[] = []
+    const before = Date.now()
+    const first = driver.subscribeDisplayChanges((event) => { seen.push(event) })
+    const second = driver.subscribeDisplayChanges(() => {})
+    for (const handler of state.randrHandlers) handler(state.displays)
+    expect(seen[0]?.changedAt).toBeGreaterThanOrEqual(before)
+    first()
+    first()
+    expect(state.randrHandlers.size).toBe(1)
+    second()
+    expect(state.randrHandlers.size).toBe(0)
+
+    await driver.dispose()
+    driver.subscribeDisplayChanges(() => {})()
+    expect(state.randrHandlers.size).toBe(0)
+  })
+})

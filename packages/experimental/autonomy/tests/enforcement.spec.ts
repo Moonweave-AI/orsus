@@ -475,6 +475,19 @@ describe('approval', () => {
     }
   })
 
+  it('records on the approval which part of the policy asked', async () => {
+    const host = await approvalHost('allowed-once', 2)
+    const inbox = inboxPort(true)
+    const describe = vi.fn(inbox.port.describeApproval)
+    host.ctx.autonomy.registerInbox({ ...inbox.port, describeApproval: describe })
+    expect((await host.execute()).isError).toBe(false)
+    expect(describe).toHaveBeenCalledWith(expect.objectContaining({
+      askedBy: expect.objectContaining({
+        level: 2, actionClass: expect.any(String) as string, mode: expect.any(String) as string, by: expect.any(String) as string,
+      }) as object,
+    }))
+  })
+
   it('requires an approval service for a supported L2 action', async () => {
     const host = await boot()
     const agent = resident(host, { read: 2 })

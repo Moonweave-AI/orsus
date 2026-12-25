@@ -1,49 +1,122 @@
-- heading "插件" [level=1]
-- text: 为智能体添加能力。插件以你批准的权限运行。
-- button "插件说明"
-- button "刷新"
-- group "添加插件":
-  - button "从来源安装"
-  - button "选择添加插件方式"
-- heading "内置插件配置" [level=3]
-- list:
-  - listitem:
-    - button "查看 子智能体": 子智能体
-    - text: 设置子智能体的递归层级、数量和模型。
-  - listitem:
-    - button "查看 网页搜索": 网页搜索
-    - text: 设置 SearXNG 的实例地址。
-  - listitem:
-    - button "查看 Agent 循环": Agent 循环
-    - text: 控制 Agent 派发工具调用的方式。
-  - listitem:
-    - button "查看 终端": 终端
-    - text: 限制每条命令最多能跑多久、最多输出多少内容。
-- heading "实验性插件" [level=3]
-- button "更多"
-- list:
-  - listitem:
-    - button "查看 智能体团队": 智能体团队
-    - text: 实验性 启用团队协作、团队工具、成员列表和共享任务看板。
-    - switch "启用 智能体团队"
-  - listitem:
-    - button "查看 语音输入": 语音输入
-    - text: 实验性 在本机使用 SenseVoice 转写录音，首次使用需安装依赖。
-    - switch "启用 语音输入"
-  - listitem:
-    - button "查看 自动授权审查": 自动授权审查
-    - text: 实验性 提供自动审查权限模式，由模型在每次工具调用前判断是否授权。
-    - switch "启用 自动授权审查"
-  - listitem:
-    - button "查看 开发者工具": 开发者工具
-    - text: 实验性 查看调试会话原始数据、聊天消息分组数据，以及调试 NodeJS 后端
-    - switch "启用 开发者工具"
-- heading "已安装插件" [level=3]
-- list:
-  - listitem:
-    - button "查看 @fixture/bundle": "@fixture/bundle"
-    - text: Registry description for the fixture bundle.
-    - switch "启用 @fixture/bundle"
-  - listitem:
-    - button "查看 dsh-web-scaffold-defaults": dsh-web-scaffold-defaults
-    - switch "启用 dsh-web-scaffold-defaults" [checked]
+- region "插件":
+  - heading "插件" [level=1]
+  - tablist "插件":
+    - tab "应用"
+    - tab "插件" [selected]
+    - tab "技能"
+  - searchbox "搜索"
+  - button "筛选"
+  - button "添加"
+  - region "已安装":
+    - heading "已安装 13" [level=2]
+    - list:
+      - listitem:
+        - button "@fixture/bundle": "@fixture/bundle Registry description for the fixture bundle."
+        - switch "启用 @fixture/bundle"
+        - button "“@fixture/bundle”的更多操作"
+      - listitem:
+        - button "Orsus 徽章技能": Orsus 徽章技能 实验性 让 Agent 为文档、PR 等产出添加「powered by Orsus」徽章。
+        - switch "启用 Orsus 徽章技能"
+        - button "“Orsus 徽章技能”的更多操作"
+      - listitem:
+        - button "思考过程机器翻译": 思考过程机器翻译 实验性 机器翻译展开的思考内容；原文会发送给所选服务
+        - switch "启用 思考过程机器翻译"
+        - button "“思考过程机器翻译”的更多操作"
+      - listitem:
+        - button "开发者工具": 开发者工具 实验性 查看调试会话原始数据、聊天消息分组数据，以及调试 NodeJS 后端
+        - switch "启用 开发者工具"
+        - button "“开发者工具”的更多操作"
+      - listitem:
+        - button "微信与 QQ 消息接入": 微信与 QQ 消息接入 实验性 连接本地微信与 QQ 账号，加密同步聊天记录、订阅号文章并触发自动化。
+        - switch "启用 微信与 QQ 消息接入"
+        - button "“微信与 QQ 消息接入”的更多操作"
+      - listitem:
+        - button "Ralph 循环": Ralph 循环 实验性 使用新智能体执行用户明确要求的循环工作。
+        - switch "启用 Ralph 循环"
+        - button "“Ralph 循环”的更多操作"
+      - listitem:
+        - button "会话搜索": 会话搜索 实验性 为智能体提供搜索和读取当前工作区历史会话的工具。
+        - switch "启用 会话搜索"
+        - button "“会话搜索”的更多操作"
+      - listitem:
+        - button "随对话更新的标题": 随对话更新的标题 实验性 在收到新的用户提示时更新会话标题。
+        - switch "启用 随对话更新的标题"
+        - button "“随对话更新的标题”的更多操作"
+      - listitem:
+        - button "持久终端": 持久终端 实验性 让 shell 进程在多次工具调用之间保持运行。
+        - switch "启用 持久终端"
+        - button "“持久终端”的更多操作"
+      - listitem:
+        - button "Git 工作树": Git 工作树 实验性 让智能体创建新的 Git 分支与工作树，并在其中继续工作。
+        - switch "启用 Git 工作树"
+        - button "“Git 工作树”的更多操作"
+      - listitem:
+        - button "语音输入": 语音输入 实验性 在本机使用 SenseVoice 转写录音，首次使用需安装依赖。
+        - switch "启用 语音输入"
+        - button "“语音输入”的更多操作"
+      - listitem:
+        - button "orsus-web-scaffold-defaults"
+        - switch "启用 orsus-web-scaffold-defaults" [checked]
+        - button "“orsus-web-scaffold-defaults”的更多操作"
+      - listitem:
+        - button "信息流订阅": 信息流订阅 订阅 480+ 平台的信息流、公众号与知识更新。
+  - region "可安装":
+    - heading "可安装 2" [level=2]
+    - list:
+      - listitem:
+        - button "Claude Code 子智能体": Claude Code 子智能体 使用 Claude Code 原生认证和设置委派单个任务。
+        - button "安装 Claude Code 子智能体"
+      - listitem:
+        - button "Codex 子智能体": Codex 子智能体 使用 Codex 原生认证和设置委派单个任务。
+        - button "安装 Codex 子智能体"
+  - region "内置":
+    - heading "内置 16" [level=2]
+    - list:
+      - listitem:
+        - button "长程心跳与自学习": 长程心跳与自学习 让空闲的智能体处理自己的待办，并提出对自身技能的改进。
+        - text: 始终开启
+      - listitem:
+        - button "能力目录与安全污点": 能力目录与安全污点 统一能力检索与按需申请、数据污点门控与结构化人工介入。
+        - text: 始终开启
+      - listitem:
+        - button "内容": 内容 查找、读取和编辑你授权的空间内容。
+        - text: 始终开启
+      - listitem:
+        - button "桌面操控与浏览器 (CUA)": 桌面操控与浏览器 (CUA) 隔离环境 Xvfb/VNC 桌面操控、无障碍树读取、受管 Chromium 与实时人工接管。
+        - text: 始终开启
+      - listitem:
+        - button "深度研究与学术检索": 深度研究与学术检索 多阶段深度调研工作流与 OpenAlex、arXiv、Crossref、PubMed 学术检索。
+        - text: 始终开启
+      - listitem:
+        - button "PDF 转 Markdown": PDF 转 Markdown 基于 Docling、MinerU、GROBID 与 olmOCR 容器引擎解析 PDF、公式、图表与参考文献。
+        - text: 始终开启
+      - listitem:
+        - button "隔离环境与容器": 隔离环境与容器 Docker 与 OCI 隔离运行环境、摘要固定镜像与人工接管视图。
+        - text: 始终开启
+      - listitem:
+        - button "智能体循环": 智能体循环 控制智能体派发工具调用的方式。
+        - text: 始终开启
+      - listitem:
+        - button "科研战役与程序演化": 科研战役与程序演化 假设—实验—论文润色战役图与评估器驱动的程序演化引擎。
+        - text: 始终开启
+      - listitem:
+        - button "代理执行": 代理执行 派发并观察原生执行尝试，提交候选产物。
+        - text: 始终开启
+      - listitem:
+        - button "空间与项目": 空间与项目 管理逻辑空间、项目和正式的项目计划。
+        - text: 始终开启
+      - listitem:
+        - button "子智能体": 子智能体 设置委派给子智能体的深度、数量和模型。
+        - text: 始终开启
+      - listitem:
+        - button "终端": 终端 限制每条命令最长运行多久、最多输出多少内容。
+        - text: 始终开启
+      - listitem:
+        - button "视觉渲染与证据核验": 视觉渲染与证据核验 确定性视觉渲染反馈循环、证据主张账本与可执行核验器。
+        - text: 始终开启
+      - listitem:
+        - button "网页搜索": 网页搜索 为智能体提供联网搜索和网页抓取。
+        - text: 始终开启
+      - listitem:
+        - button "任务与审核": 任务与审核 规划并分配任务，跟踪状态并记录独立审核。
+        - text: 始终开启

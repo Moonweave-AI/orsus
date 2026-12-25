@@ -21,12 +21,5 @@
 .status svg { flex: none; }
 
 .retry {
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  flex: none;
 }

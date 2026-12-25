@@ -8,8 +8,8 @@ import type { FileKind } from './kinds.ts'
 export type FKind = FileKind
 /** A file or folder entity from the workspace store; `by` is the agent that last wrote it. */
 export type FNode = EntityOf<'file'>
-/** Above this size the editor does not open a file in the browser. */
-export const MAX_EDIT = 5 * 1048576
+/** Above this byte size the editor and inline upload match the Host `maxInlineBytes` limit (1.5 MB). */
+export const MAX_EDIT = 1_500_000
 /** Dictionary key of the language label per file kind. */
 export const LANG = { folder: 'langFolder', md: 'langMarkdown', html: 'langHtml', text: 'langText', image: 'langImage', csv: 'langCsv' } as const satisfies Record<FKind, string>
 /** Extended language dictionary keys inferred from file extensions. */

@@ -1,4 +1,4 @@
-/** Verify npm's physical package placement for two incompatible DSH releases. */
+/** Verify npm's physical package placement for two incompatible Orsus releases. */
 
 import { readFileSync } from 'node:fs'
 import { posix, resolve } from 'node:path'
@@ -12,13 +12,13 @@ import {
 
 const ORSUS_PACKAGE = '@moonweaveai/orsus'
 const CORDIS_PACKAGE = '@moonweaveai/cordis'
-const NESTED_ORSUS_ALIAS = 'dsh-previous'
+const NESTED_ORSUS_ALIAS = 'orsus-previous'
 const NESTED_ORSUS_PATH = `node_modules/${NESTED_ORSUS_ALIAS}`
 const DEPENDENCY_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
 
 /**
  * Resolution work accepted from the dual-release graph, in
- * `dshPackagesPerVersion * checkedDshEdges` units.
+ * `orsusPackagesPerVersion * checkedOrsusEdges` units.
  *
  * npm's hoisted placement re-checks every internal edge against the incoming
  * edges of its peer target (`canPlacePeers` calls `checkCanPlaceNoCurrent`,
@@ -62,12 +62,12 @@ interface MutableRegistryManifest {
 }
 
 /** Summary of a verified two-release npm layout. */
-export interface DshInstallLayoutSummary {
-  readonly dshPackagesPerVersion: number
-  readonly checkedDshEdges: number
+export interface OrsusInstallLayoutSummary {
+  readonly orsusPackagesPerVersion: number
+  readonly checkedOrsusEdges: number
 }
 
-function isDshPackage(name: string): boolean {
+function isOrsusPackage(name: string): boolean {
   return name === ORSUS_PACKAGE || name.startsWith(`${ORSUS_PACKAGE}-`)
 }
 
@@ -78,35 +78,35 @@ function cloneForVersion(manifest: object, version: string): MutableRegistryMani
     const dependencies = cloned[field]
     if (dependencies === undefined) continue
     for (const name of Object.keys(dependencies)) {
-      if (isDshPackage(name)) dependencies[name] = `^${version}`
+      if (isOrsusPackage(name)) dependencies[name] = `^${version}`
     }
   }
   return cloned
 }
 
 /**
- * Replace the working release with two incompatible, internally consistent DSH releases.
+ * Replace the working release with two incompatible, internally consistent Orsus releases.
  * @param index - Registry metadata containing the working release.
  * @param sourceVersion - Workspace version copied into each synthetic release.
- * @returns Registry metadata containing both synthetic DSH releases and unchanged external packages.
+ * @returns Registry metadata containing both synthetic Orsus releases and unchanged external packages.
  */
-export function buildDualDshRegistry(index: RegistryIndex, sourceVersion: string): RegistryIndex {
+export function buildDualOrsusRegistry(index: RegistryIndex, sourceVersion: string): RegistryIndex {
   const output = new Map(index)
-  let dshPackages = 0
+  let orsusPackages = 0
   for (const [name, versions] of index) {
-    if (!isDshPackage(name)) {
+    if (!isOrsusPackage(name)) {
       output.set(name, versions)
       continue
     }
     const source = versions.get(sourceVersion)
     if (source === undefined) throw new Error(`${name} has no workspace version ${sourceVersion}`)
-    dshPackages++
+    orsusPackages++
     output.set(name, new Map(SYNTHETIC_ORSUS_VERSIONS.map(version => [
       version,
       cloneForVersion(source, version),
     ])))
   }
-  if (dshPackages === 0) throw new Error('registry contains no DSH packages')
+  if (orsusPackages === 0) throw new Error('registry contains no Orsus packages')
   return output
 }
 
@@ -142,11 +142,11 @@ function setDifference(left: ReadonlySet<string>, right: ReadonlySet<string>): s
 }
 
 /**
- * Assert that npm isolates both DSH releases while sharing the Cordis runtime.
+ * Assert that npm isolates both Orsus releases while sharing the Cordis runtime.
  * @param packageLock - Metadata-only package lock produced by npm.
- * @returns Counts for the verified DSH packages and dependency edges.
+ * @returns Counts for the verified Orsus packages and dependency edges.
  */
-export function assertDualDshInstallLayout(packageLock: NpmPackageLock): DshInstallLayoutSummary {
+export function assertDualOrsusInstallLayout(packageLock: NpmPackageLock): OrsusInstallLayoutSummary {
   const [nestedVersion, rootVersion] = SYNTHETIC_ORSUS_VERSIONS
   const errors: string[] = []
   const namesByVersion = new Map<string, Set<string>>([
@@ -154,17 +154,17 @@ export function assertDualDshInstallLayout(packageLock: NpmPackageLock): DshInst
     [rootVersion, new Set()],
   ])
   const installed = Object.entries(packageLock.packages)
-  let checkedDshEdges = 0
+  let checkedOrsusEdges = 0
 
   for (const [path, manifest] of installed) {
     const name = packageNameAtPath(path, manifest)
     if (name === 'react' || name === 'react-dom') {
-      errors.push(`${path}: ${name} is a browser build input, not a dependency of the synthetic DSH-only consumer`)
+      errors.push(`${path}: ${name} is a browser build input, not a dependency of the synthetic Orsus-only consumer`)
     }
-    if (name === undefined || !isDshPackage(name)) continue
+    if (name === undefined || !isOrsusPackage(name)) continue
     const version = manifest.version
     if (version !== nestedVersion && version !== rootVersion) {
-      errors.push(`${path}: expected DSH version ${nestedVersion} or ${rootVersion}, got ${String(version)}`)
+      errors.push(`${path}: expected Orsus version ${nestedVersion} or ${rootVersion}, got ${String(version)}`)
       continue
     }
     namesByVersion.get(version)?.add(name)
@@ -179,7 +179,7 @@ export function assertDualDshInstallLayout(packageLock: NpmPackageLock): DshInst
 
     for (const field of DEPENDENCY_FIELDS) {
       for (const dependency of Object.keys(manifest[field] ?? {})) {
-        if (!isDshPackage(dependency)) continue
+        if (!isOrsusPackage(dependency)) continue
         const targetPath = resolvePackagePath(packageLock.packages, path, dependency)
         const optionalPeer = field === 'peerDependencies'
           && manifest.peerDependenciesMeta?.[dependency]?.optional === true
@@ -188,7 +188,7 @@ export function assertDualDshInstallLayout(packageLock: NpmPackageLock): DshInst
           errors.push(`${path}: ${field} ${dependency} does not resolve`)
           continue
         }
-        checkedDshEdges++
+        checkedOrsusEdges++
         const targetVersion = packageLock.packages[targetPath]?.version
         if (targetVersion !== version) {
           errors.push(
@@ -215,21 +215,21 @@ export function assertDualDshInstallLayout(packageLock: NpmPackageLock): DshInst
   }
 
   if (errors.length > 0) throw new Error(`invalid npm install layout:\n${errors.map(error => `  - ${error}`).join('\n')}`)
-  return { dshPackagesPerVersion: rootNames.size, checkedDshEdges }
+  return { orsusPackagesPerVersion: rootNames.size, checkedOrsusEdges }
 }
 
 /**
  * Reject a verified dual-release graph that exceeds the resolution work budget.
- * @param summary - Counts returned by {@link assertDualDshInstallLayout}.
+ * @param summary - Counts returned by {@link assertDualOrsusInstallLayout}.
  * @returns The verified resolution work units.
  */
-export function assertResolutionWorkBudget(summary: DshInstallLayoutSummary): number {
-  const units = summary.dshPackagesPerVersion * summary.checkedDshEdges
+export function assertResolutionWorkBudget(summary: OrsusInstallLayoutSummary): number {
+  const units = summary.orsusPackagesPerVersion * summary.checkedOrsusEdges
   if (units > MAX_RESOLUTION_WORK_UNITS) {
     throw new Error(
       'dual-release graph exceeds the resolution work budget: '
-      + `${String(summary.dshPackagesPerVersion)} package(s) per release x `
-      + `${String(summary.checkedDshEdges)} internal edge(s) = ${String(units)} unit(s), `
+      + `${String(summary.orsusPackagesPerVersion)} package(s) per release x `
+      + `${String(summary.checkedOrsusEdges)} internal edge(s) = ${String(units)} unit(s), `
       + `budget ${String(MAX_RESOLUTION_WORK_UNITS)} unit(s)\n`
       + '  npm re-checks every internal edge against the incoming edges of its peer target, so the resolution\n'
       + '  cost grows with this product. Measure the new cost and raise MAX_RESOLUTION_WORK_UNITS in\n'
@@ -247,18 +247,18 @@ function workspaceVersion(root: string): string {
 
 async function main(): Promise<void> {
   const root = resolve(import.meta.dirname, '..')
-  const index = buildDualDshRegistry(buildRegistryIndex(root), workspaceVersion(root))
+  const index = buildDualOrsusRegistry(buildRegistryIndex(root), workspaceVersion(root))
   const [nestedVersion, rootVersion] = SYNTHETIC_ORSUS_VERSIONS
   const result = await resolveNpmPackageLock(index, {
     [ORSUS_PACKAGE]: rootVersion,
     [NESTED_ORSUS_ALIAS]: `npm:${ORSUS_PACKAGE}@${nestedVersion}`,
   }, NPM_HANG_GUARD_MS, 'npm resolution hang guard')
   if (result.archiveRequests !== 0) throw new Error(`npm requested ${String(result.archiveRequests)} package archive(s)`)
-  const summary = assertDualDshInstallLayout(result.packageLock)
+  const summary = assertDualOrsusInstallLayout(result.packageLock)
   const units = assertResolutionWorkBudget(summary)
   console.log(
-    `verify-npm-install-layout: ${String(summary.dshPackagesPerVersion)} DSH package(s) per release and `
-    + `${String(summary.checkedDshEdges)} internal edge(s) verified in ${(result.durationMs / 1000).toFixed(2)} s; `
+    `verify-npm-install-layout: ${String(summary.orsusPackagesPerVersion)} Orsus package(s) per release and `
+    + `${String(summary.checkedOrsusEdges)} internal edge(s) verified in ${(result.durationMs / 1000).toFixed(2)} s; `
     + `${String(units)} of ${String(MAX_RESOLUTION_WORK_UNITS)} budgeted resolution work unit(s); `
     + `both releases share one Cordis installation; ${String(result.unknownPackages.length)} unavailable optional `
     + 'package name(s) ignored by npm.',

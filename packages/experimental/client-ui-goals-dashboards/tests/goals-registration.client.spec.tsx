@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 /** Browser registration of the Goals main panel and its sidebar entry. */
+import type { ComponentType } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import { IconGoalOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
@@ -51,7 +53,7 @@ const createSessionController = (createSession: () => Promise<{ sessionId: strin
 function storeGoalState(owner: string, ownerKind: 'agent' | 'human'): WorkspaceState {
   const goal = {
     id: 'g-store', rev: 1, title: 'Store goal', owner, people: [],
-    startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], krs: [], checkins: [],
+    startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], progress: 0, krs: [], checkins: [],
   }
   return {
     link: 'live',
@@ -62,13 +64,14 @@ function storeGoalState(owner: string, ownerKind: 'agent' | 'human'): WorkspaceS
   } as never
 }
 
-async function setup(authenticated = true, state: WorkspaceState = { link: 'live', kinds: {} }) {
+async function setup(authenticated = true, state: WorkspaceState = { link: 'live', kinds: {} }, connection?: unknown) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const fake = fakeStore(state)
   const access = { signal: authenticated ? new AbortController().signal : undefined, revision: 0 }
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.ctx.provide('workspaceStore', fake.store as never)
+  if (connection !== undefined) runtime.ctx.provide('connection' as never, connection as never)
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -81,7 +84,32 @@ async function setup(authenticated = true, state: WorkspaceState = { link: 'live
   return { runtime, handle, fake }
 }
 
+/** Opens the goal peek's more menu and returns the named agent-session item. */
+async function agentItem(view: {
+  findByRole: (role: string, options: { name: string }) => Promise<HTMLElement>
+}, name: string): Promise<HTMLElement> {
+  fireEvent.click(await view.findByRole('button', { name: en['moreActions'] }))
+  return await screen.findByRole('menuitem', { name })
+}
+
 describe('Goals browser plugin', () => {
+  it('leaves the offline bar to the shell while the shell shows its connection bar', async () => {
+    const host = createSnapshotStore<string | undefined>('reconnecting')
+    const { runtime, fake } = await setup(true, { link: 'closed', kinds: {} }, { state: host })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findAllByLabelText(en.loading)
+    expect(slot.view.queryByText(en['offline.banner'])).toBeNull()
+    act(() => { host.set('connected') })
+    await vi.waitFor(() => { expect(slot.view.getByText(en['offline.banner'])).toBeTruthy() })
+    act(() => { host.set('closed') })
+    await vi.waitFor(() => { expect(slot.view.queryByText(en['offline.banner'])).toBeNull() })
+    // A new store snapshot keeps the mark.
+    act(() => { fake.publish({ link: 'reconnecting', kinds: {} }) })
+    expect(slot.view.queryByText(en['offline.banner'])).toBeNull()
+    act(() => { host.set(undefined) })
+    await vi.waitFor(() => { expect(slot.view.getByText(en['offline.banner'])).toBeTruthy() })
+  })
+
   it('registers the page and its sidebar entry and loads the goal kind', async () => {
     const { runtime, handle, fake } = await setup()
     expect(inject).toEqual(['slots', 'locale', 'workspaceStore', 'uiSpaceMemberAccess'])
@@ -105,7 +133,7 @@ describe('Goals browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findAllByLabelText(en.loading)
     const goal = {
-      id: 'g1', rev: 1, title: 'Grow', owner: 'p1', people: [], startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], krs: [], checkins: [],
+      id: 'g1', rev: 1, title: 'Grow', owner: 'p1', people: [], startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], progress: 0, krs: [], checkins: [],
     }
     fake.publish({
       link: 'live',
@@ -149,6 +177,27 @@ describe('Goals browser plugin', () => {
     await handle.dispose()
   })
 
+  it('offers a viewer no editing commands', async () => {
+    const goal = { id: 'g1', rev: 1, title: 'Grow', owner: 'p1', people: [], startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], progress: 0, krs: [], checkins: [] }
+    const { runtime } = await setup(true, {
+      link: 'live',
+      kinds: {
+        goal: { status: 'ready', refreshing: false, items: [goal], byId: new Map() },
+        person: { status: 'ready', refreshing: false, items: [{ id: 'p1', name: 'Gus', kind: 'human', self: true, spaceRole: 'guest' }], byId: new Map() },
+      },
+    } as never)
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByText('Grow')
+    expect(slot.view.queryByRole('button', { name: new RegExp(en.newGoal) })).toBeNull()
+  })
+
+  it('provides the goals component the Projects page embeds', async () => {
+    const { runtime } = await setup(true, storeGoalState('p1', 'human'))
+    const Embedded = runtime.ctx.get('uiGoalsWorkspaceComponent') as ComponentType<{ toolbarHost: HTMLElement | null; peekHost: HTMLElement | null }>
+    const view = render(<Embedded toolbarHost={null} peekHost={null} />)
+    expect(await view.findByText('Store goal')).toBeTruthy()
+  })
+
   it('keeps the panel closed until a Space member signs in', async () => {
     const { runtime } = await setup(false)
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
@@ -170,7 +219,8 @@ describe('Goals browser plugin', () => {
     const goal = {
       id: 'g-exec', rev: 1, title: 'Lift activation to 40%', desc: 'Focus on onboarding funnel', owner: 'agent-1', people: [],
       startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: ['proj-1'],
-      krs: [{ id: 'kr-1', name: 'Activation rate', start: 20, current: 25, target: 40, unit: '%', updatedAt: Date.now() }],
+      progress: 0.25,
+      krs: [{ id: 'kr-1', name: 'Activation rate', start: 20, current: 25, target: 40, progress: 0.25, unit: '%', updatedAt: Date.now() }],
       checkins: [],
     }
     const { runtime, fake } = await setup(true, {
@@ -221,8 +271,8 @@ describe('Goals browser plugin', () => {
     )) as typeof runtime.ctx.get)
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-    ;(await slot.view.findByText('Lift activation to 40%')).click()
-    const advanceBtn = await slot.view.findByRole('button', { name: en['agentSession.advance'] })
+    ;(await slot.view.findByRole('option', { name: /Lift activation to 40%/ })).click()
+    const advanceBtn = await agentItem(slot.view, en['agentSession.advance'])
     advanceBtn.click()
 
     await vi.waitFor(() => { expect(prompt).toHaveBeenCalledTimes(1) })
@@ -243,7 +293,7 @@ describe('Goals browser plugin', () => {
 
     // Reopening the active session navigates without duplicating the prompt or creating another session.
     sessionCatalog['ses-goal-1'] = { id: 'ses-goal-1', blank: false, running: true }
-    const reopenBtn = await slot.view.findByRole('button', { name: en['agentSession.open'] })
+    const reopenBtn = await agentItem(slot.view, en['agentSession.open'])
     reopenBtn.click()
     await vi.waitFor(() => { expect(selectSession).toHaveBeenCalledTimes(2) })
     expect(createCalls).toHaveLength(1)
@@ -253,7 +303,7 @@ describe('Goals browser plugin', () => {
   it('openGoalSession falls back to workspaces.initializeDefault when workspaces.list is empty so sessions still bind to a mounted workspace', async () => {
     const goal = {
       id: 'g-init', rev: 1, title: 'Ship mobile beta', owner: 'agent-1', people: [],
-      startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], krs: [], checkins: [],
+      startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], progress: 0, krs: [], checkins: [],
     }
     const { runtime } = await setup(true, {
       link: 'live',
@@ -280,7 +330,7 @@ describe('Goals browser plugin', () => {
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     ;(await slot.view.findByText('Ship mobile beta')).click()
-    ;(await slot.view.findByRole('button', { name: en['agentSession.advance'] })).click()
+    ;(await agentItem(slot.view, en['agentSession.advance'])).click()
 
     await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
     expect(initializeDefault).toHaveBeenCalledTimes(1)
@@ -312,7 +362,7 @@ describe('Goals browser plugin', () => {
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     fireEvent.click(await slot.view.findByText('Store goal'))
-    fireEvent.click(await slot.view.findByRole('button', { name: en['agentSession.advance'] }))
+    fireEvent.click(await agentItem(slot.view, en['agentSession.advance']))
 
     await vi.waitFor(() => { expect(selectPanel).toHaveBeenCalledWith(null) })
     expect(fake.store.act).toHaveBeenCalledWith('createSession', createArgs)
@@ -335,7 +385,7 @@ describe('Goals browser plugin', () => {
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     fireEvent.click(await slot.view.findByText('Store goal'))
-    fireEvent.click(await slot.view.findByRole('button', { name: en['agentSession.advance'] }))
+    fireEvent.click(await agentItem(slot.view, en['agentSession.advance']))
 
     await vi.waitFor(() => { expect(selectPanel).toHaveBeenCalledWith(null) })
     expect(fake.store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
@@ -349,7 +399,7 @@ describe('Goals browser plugin', () => {
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     fireEvent.click(await slot.view.findByText('Store goal'))
-    fireEvent.click(await slot.view.findByRole('button', { name: en['agentSession.advance'] }))
+    fireEvent.click(await agentItem(slot.view, en['agentSession.advance']))
 
     await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
     expect(fake.store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
@@ -359,7 +409,7 @@ describe('Goals browser plugin', () => {
     const linkedGoal = {
       id: 'g-counts', rev: 1, title: 'Accurate counts', owner: 'atlas', people: ['atlas'],
       startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active',
-      projects: ['proj-1'], krs: [], checkins: [],
+      projects: ['proj-1'], progress: 0, krs: [], checkins: [],
     }
     const { runtime, fake } = await setup(true, {
       link: 'live',
@@ -423,5 +473,29 @@ describe('Goals browser plugin', () => {
     await vi.waitFor(() => {
       expect(fake.store.act).toHaveBeenLastCalledWith('deleteGoal', { id: 'g-counts' }, { force: true })
     })
+  })
+
+  it('surfaces store.activity failures in What happened instead of claiming no activity exists', async () => {
+    const goal = {
+      id: 'g-act-err', rev: 1, title: 'Activity error goal', owner: 'p1', people: [],
+      startsAt: 0, endsAt: Date.now() + 86_400_000, state: 'active', projects: [], progress: 0, krs: [], checkins: [],
+    }
+    const { runtime, fake } = await setup(true, {
+      link: 'live',
+      kinds: {
+        goal: { status: 'ready', refreshing: false, items: [goal], byId: new Map([['g-act-err', goal]]) },
+        person: { status: 'ready', refreshing: false, items: [{ id: 'p1', name: 'Yuki Lin', kind: 'human' }], byId: new Map() },
+      },
+    } as never)
+    ;(fake.store as { activity?: unknown }).activity = vi.fn(async () => ({
+      ok: false as const,
+      error: { code: 'workspace/stream-failed', message: 'RPC failed' },
+    }))
+
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await slot.view.findByText('Activity error goal'))
+    const alert = await slot.view.findByRole('alert')
+    expect(alert.textContent).toBe(en['whatHappened.loadError'])
+    expect(slot.view.queryByText(en['whatHappened.empty'])).toBeNull()
   })
 })

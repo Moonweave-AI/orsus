@@ -1,18 +1,20 @@
 /**
- * Unified 4-tab workspace shell (`Tasks | Projects | Goals | Calendar`) with shared filter state
- * and one persistent toolbar portal inside a single `.pj-head` header bar.
+ * Unified 4-tab workspace shell (`Tasks | Projects | Goals | Calendar`) with shared filter state,
+ * optional sub-page breadcrumb lead (for the full Project page), and one persistent toolbar portal
+ * inside a single `.pj-head` header bar.
  */
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { ChevronRight } from 'lucide-react'
 import { ApprovalBanners } from './Activity.tsx'
-import type { CalMode } from './CalendarView.tsx'
+import type { CalMode } from '../calendar/slots.ts'
 import { emptyFilters, type Filters } from './Filters.tsx'
 import type { GroupBy } from './ListView.tsx'
 import { useT } from './model.tsx'
 import css from './projects.module.css'
 
-/** Ordered workspace tab identifiers matching Design Lab v7 (`Tasks | Projects | Goals | Calendar`). */
+/** Workspace tab identifiers in display order. */
 export type WorkTab = 'tasks' | 'projects' | 'goals' | 'calendar'
 
 /** Exact visual order of the unified workspace tab identifiers. */
@@ -21,11 +23,24 @@ export const WORK_TAB_ORDER: readonly WorkTab[] = ['tasks', 'projects', 'goals',
 /** Task layout modes inside the Tasks tab. */
 export type TaskViewMode = 'list' | 'board' | 'timeline'
 
+/** Project layout modes inside the Projects tab. */
+export type ProjectViewMode = 'table' | 'timeline' | 'board'
+
 /** Calendar visibility layers shared inside the workspace. */
 export type CalendarLayer = 'due' | 'milestone' | 'own' | 'run'
 
 /** All Calendar layers enabled by default. */
 export const ALL_CALENDAR_LAYERS: readonly CalendarLayer[] = ['due', 'milestone', 'own', 'run']
+
+/** Breadcrumb shown in `.pj-head` when a full Project page replaces the overview inside the Projects tab. */
+export interface ProjectHeaderTrail {
+  /** Localized root label, such as "Projects". */
+  readonly rootLabel: string
+  /** Current project title. */
+  readonly currentLabel: string
+  /** Returns from the Project page to the Projects overview. */
+  readonly onBack: () => void
+}
 
 /** Shared cross-tab view state owned by {@link ProjectWorkspace}. */
 export interface ProjectWorkspaceContextValue {
@@ -33,6 +48,10 @@ export interface ProjectWorkspaceContextValue {
   readonly setTab: (tab: WorkTab) => void
   readonly view: TaskViewMode
   readonly setView: (view: TaskViewMode) => void
+  readonly projectView: ProjectViewMode
+  readonly setProjectView: (view: ProjectViewMode) => void
+  readonly projectZoom: 'week' | 'month'
+  readonly setProjectZoom: (zoom: 'week' | 'month') => void
   readonly by: GroupBy
   readonly setBy: (by: GroupBy) => void
   readonly zoom: 'week' | 'month'
@@ -89,60 +108,97 @@ export interface ProjectWorkspaceProps {
   readonly tab?: WorkTab | undefined
   /** Callback invoked on tab selection. */
   readonly onTabChange?: ((tab: WorkTab) => void) | undefined
-  /** Optional open task count shown on the Tasks tab. */
-  readonly openCount?: number | undefined
-  /** Optional active project count shown on the Projects tab. */
-  readonly projectCount?: number | undefined
+  /** Optional breadcrumb trail rendered in `.pj-head` when a full Project page is open. */
+  readonly headerTrail?: ProjectHeaderTrail | null | undefined
   /** Optional side-by-side Peek overlay rendered beside `.pj-main` inside `.pj`. */
   readonly peek?: ReactNode
   /** Active tab content rendered inside `#pj-panel`. */
   readonly children: ReactNode
 }
 
+/** A display choice that this browser keeps, so that it is still there after a reload. */
+function useKept<T extends string>(key: string, fallback: T, allowed: readonly T[]): [T, (next: T | ((previous: T) => T)) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key)
+      return allowed.find(x => x === raw) ?? fallback
+    } catch (error) { void error /* storage unavailable: start with the default */ }
+    return fallback
+  })
+  const keep = useCallback((next: T | ((previous: T) => T)): void => {
+    setValue((previous) => {
+      const chosen = typeof next === 'function' ? next(previous) : next
+      try { localStorage.setItem(key, chosen) } catch (error) { void error /* the choice lasts for this page only */ }
+      return chosen
+    })
+  }, [key])
+  return [value, keep]
+}
+
+/** The calendar layers this browser last left switched on. */
+function readLayers(): Set<CalendarLayer> {
+  try {
+    const raw = localStorage.getItem('orsus.work.calendarLayers')
+    if (raw !== null) return new Set(ALL_CALENDAR_LAYERS.filter(x => raw.split(',').includes(x)))
+  } catch (error) { void error /* storage unavailable: show every layer */ }
+  return new Set(ALL_CALENDAR_LAYERS)
+}
+
 /**
  * Host the unified 4-tab `Tasks | Projects | Goals | Calendar` workspace shell.
- * @param props - active tab state, optional tab counts, peek overlay, and tab content.
- * @returns the workspace root container (`container: project / inline-size`).
+ * @param props - active tab state, peek overlay, and tab content.
+ * @returns the workspace root container (`container: pj-main / inline-size`).
  */
 export function ProjectWorkspace({
   initialTab = 'tasks',
   tab: controlledTab,
   onTabChange,
-  openCount,
-  projectCount,
+  headerTrail = null,
   peek,
   children,
 }: ProjectWorkspaceProps): ReactNode {
   const t = useT()
   const [innerTab, setInnerTab] = useState<WorkTab>(initialTab)
   const tab = controlledTab ?? innerTab
-  const setTab = (next: WorkTab): void => {
-    if (controlledTab === undefined) setInnerTab(next)
+  const controlled = controlledTab !== undefined
+  const setTab = useCallback((next: WorkTab): void => {
+    if (!controlled) setInnerTab(next)
     onTabChange?.(next)
-  }
-  const [view, setView] = useState<TaskViewMode>('list')
-  const [by, setBy] = useState<GroupBy>('status')
-  const [zoom, setZoom] = useState<'week' | 'month'>('week')
+  }, [controlled, onTabChange])
+  const [view, setView] = useKept<TaskViewMode>('orsus.work.taskView', 'list', ['list', 'board', 'timeline'])
+  const [projectView, setProjectView] = useKept<ProjectViewMode>('orsus.work.projectView', 'timeline', ['table', 'timeline', 'board'])
+  const [projectZoom, setProjectZoom] = useKept<'week' | 'month'>('orsus.work.projectZoom', 'month', ['week', 'month'])
+  const [by, setBy] = useKept<GroupBy>('orsus.work.group', 'status', ['status', 'assignee', 'project', 'priority'])
+  const [zoom, setZoom] = useKept<'week' | 'month'>('orsus.work.taskZoom', 'week', ['week', 'month'])
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [q, setQ] = useState('')
   const [activeView, setActiveView] = useState<string | null>(null)
-  const [mode, setMode] = useState<CalMode>('month')
-  const [layers, setLayers] = useState<Set<CalendarLayer>>(() => new Set(ALL_CALENDAR_LAYERS))
+  const [mode, setMode] = useKept<CalMode>('orsus.work.calendarMode', 'month', ['day', 'week', 'month'])
+  const [layers, setLayersState] = useState<Set<CalendarLayer>>(readLayers)
+  const setLayers = useCallback((next: Set<CalendarLayer>): void => {
+    setLayersState(next)
+    try { localStorage.setItem('orsus.work.calendarLayers', [...next].join(',')) } catch (error)
+    { void error /* the choice lasts for this page only */ }
+  }, [])
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null)
   const [peekHost, setPeekHost] = useState<HTMLDivElement | null>(null)
 
   const value = useMemo<ProjectWorkspaceContextValue>(() => ({
-    tab, setTab, view, setView, by, setBy, zoom, setZoom,
-    filters, setFilters, q, setQ, activeView, setActiveView,
+    tab, setTab, view, setView, projectView, setProjectView, projectZoom, setProjectZoom,
+    by, setBy, zoom, setZoom, filters, setFilters, q, setQ, activeView, setActiveView,
     mode, setMode, layers, setLayers, toolbarHost, peekHost,
-  }), [tab, view, by, zoom, filters, q, activeView, mode, layers, toolbarHost, peekHost])
+  }), [
+    tab, setTab, view, projectView, projectZoom, by, zoom, filters, q, activeView,
+    mode, layers, toolbarHost, peekHost,
+  ])
 
-  const tabMeta: readonly { readonly id: WorkTab; readonly label: string; readonly count?: number | undefined }[] = [
-    { id: 'tasks', label: t('tab.tasks'), count: openCount },
-    { id: 'projects', label: t('tab.projects'), count: projectCount },
+  const tabMeta: readonly { readonly id: WorkTab; readonly label: string }[] = [
+    { id: 'tasks', label: t('tab.tasks') },
+    { id: 'projects', label: t('tab.projects') },
     { id: 'goals', label: t('tab.goals') },
     { id: 'calendar', label: t('tab.calendar') },
   ]
+  const showTrail = tab === 'projects' && headerTrail !== null
 
   return (
     <WorkspaceContext.Provider value={value}>
@@ -150,48 +206,63 @@ export function ProjectWorkspace({
         <div className={css['pj-area']} data-project-tab={tab}>
           <div className={css['pj']}>
             <div className={css['pj-main']}>
-              <div className={css['pj-head']}>
-                <div
-                  className={css['pj-tablist']}
-                  role="tablist"
-                  aria-label={t('panel.projects')}
-                  onKeyDown={(event) => {
-                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-                    event.preventDefault()
-                    const currentIndex = WORK_TAB_ORDER.indexOf(tab)
-                    const nextIndex = event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? WORK_TAB_ORDER.length - 1
-                        : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + WORK_TAB_ORDER.length) % WORK_TAB_ORDER.length
-                    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]')
-                    const target = buttons[nextIndex]
-                    target?.focus()
-                    target?.click()
-                  }}
-                >
-                  {tabMeta.map(item => (
-                    <button
-                      key={item.id}
-                      id={`pj-${item.id}`}
-                      type="button"
-                      role="tab"
-                      className={css['pj-tabbtn']}
-                      data-testid={`pj-tab-${item.id}`}
-                      aria-selected={tab === item.id}
-                      aria-controls="pj-panel"
-                      tabIndex={tab === item.id ? 0 : -1}
-                      onClick={() => { if (tab !== item.id) setTab(item.id) }}
-                    >
-                      {item.label}
-                      {item.count !== undefined && <span className={css['pj-tabcount']}>{item.count}</span>}
+              <div className={css['pj-head']} data-window-drag>
+                {showTrail ? (
+                  <nav className={css['pj-trail']} aria-label={headerTrail.rootLabel}>
+                    <button type="button" className={css['pj-trail-root']} onClick={headerTrail.onBack}>
+                      {headerTrail.rootLabel}
                     </button>
-                  ))}
-                </div>
+                    <ChevronRight size={14} aria-hidden="true" className={css['c3']} />
+                    <span className={css['pj-trail-cur']}>{headerTrail.currentLabel}</span>
+                  </nav>
+                ) : (
+                  <div
+                    className={css['pj-tablist']}
+                    role="tablist"
+                    aria-label={t('panel.projects')}
+                    onKeyDown={(event) => {
+                      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+                      event.preventDefault()
+                      const currentIndex = WORK_TAB_ORDER.indexOf(tab)
+                      const nextIndex = event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? WORK_TAB_ORDER.length - 1
+                          : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + WORK_TAB_ORDER.length) % WORK_TAB_ORDER.length
+                      const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]')
+                      const target = buttons[nextIndex]
+                      target?.focus()
+                      target?.click()
+                    }}
+                  >
+                    {tabMeta.map(item => (
+                      <button
+                        key={item.id}
+                        id={`pj-${item.id}`}
+                        type="button"
+                        role="tab"
+                        className={css['pj-tabbtn']}
+                        data-testid={`pj-tab-${item.id}`}
+                        aria-selected={tab === item.id}
+                        aria-controls="pj-panel"
+                        tabIndex={tab === item.id ? 0 : -1}
+                        onClick={() => { if (tab !== item.id) setTab(item.id) }}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className={css['pj-updates']}><ApprovalBanners /></div>
                 <div className={css['pj-tools']} ref={setToolbarHost} />
               </div>
-              <div id="pj-panel" role="tabpanel" aria-labelledby={`pj-${tab}`} className={css['pj-panel']}>
+              <div
+                id="pj-panel"
+                role={showTrail ? 'region' : 'tabpanel'}
+                aria-labelledby={showTrail ? undefined : `pj-${tab}`}
+                aria-label={showTrail ? headerTrail.currentLabel : undefined}
+                className={css['pj-panel']}
+              >
                 {children}
               </div>
             </div>

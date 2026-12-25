@@ -41,7 +41,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`session-search`](session-search/README.md) | Optional experimental global session search tools | — |
 | [`ralph-bundle`](ralph-bundle/README.md) | Optional repeated delegation with an isolated workflow engine | — |
 | [`terminal-bundle`](terminal-bundle/README.md) | Optional global persistent terminal tools | — |
-| [`badge-skill-bundle`](badge-skill-bundle/README.md) | Optional powered-by-dsh badge skill | — |
+| [`badge-skill-bundle`](badge-skill-bundle/README.md) | Optional powered-by-orsus badge skill | — |
 | [`session-titles-bundle`](session-titles-bundle/README.md) | Optional titles following human prompts in a conversation | — |
 | [`hook-protocol`](hook-protocol/README.md) | Hook bridge wire types and durable events | — |
 | [`hooks-claude-code`](hooks-claude-code/README.md) | Claude Code hook bridge | — |
@@ -51,26 +51,31 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`session-title-all-prompts-llm`](session-title-all-prompts-llm/README.md) | Session titles from all human prompts | — |
 | [`tool-terminal`](tool-terminal/README.md) | Persistent terminal tools | — |
 | [`tool-ralph`](tool-ralph/README.md) | Bounded repeated delegated tasks | — |
-| [`skill-badge`](skill-badge/README.md) | The powered-by-dsh badge skill | — |
+| [`skill-badge`](skill-badge/README.md) | The powered-by-orsus badge skill | — |
 | [`translator`](translator/README.md) | Anonymous Google and Bing text translation | `ctx.translator` |
 | [`client-ui-cot-translation`](client-ui-cot-translation/README.md) | Expanded reasoning translation and original-text controls | `ctx.cotTranslation` |
 | [`cot-translation-bundle`](cot-translation-bundle/README.md) | Default-disabled reasoning translation composition | — |
 | [`client-ui-environment-view`](client-ui-environment-view/README.md) | Environment tab for watching and taking over an Agent's browser or desktop | `ctx.environmentView`, `ctx.environmentTakeover` |
 | [`mcp-apps-host`](mcp-apps-host/README.md) | Interactive MCP Apps in a sandboxed frame | `ctx.mcpApps` |
+| [`integrations`](integrations/README.md) | Connected apps: catalogue, accounts, rules, calls with receipts, and change events | `ctx.integrations` |
+| [`integration-apps`](integration-apps/README.md) | App definitions for code servers, messages, tasks, pages, files, office, feeds, research, design, monitoring, data, AI, and search | — |
+| [`code-review`](code-review/README.md) | Pull requests of connected code servers and local branches: comments, checks, verdicts, and merges | `ctx.codeReview` |
+| [`client-ui-code-review`](client-ui-code-review/README.md) | Code review page | — |
+| [`openui`](openui/README.md) | Answers with live interface parts: prompt section and renderer | — |
 | [`speech-to-text`](speech-to-text/README.md) | Named speech recognition providers | `ctx.speechToText` |
 | [`speech-to-text-sensevoice`](speech-to-text-sensevoice/README.md) | Managed local SenseVoice inference | — |
 | [`api-speech-to-text`](api-speech-to-text/README.md) | Authenticated transient transcription Remote | `ctx.speechController` |
 | [`client-ui-voice-input`](client-ui-voice-input/README.md) | Microphone capture and guarded draft insertion | — |
-| [`plugin-market-bundle`](plugin-market-bundle/README.md) | Default-disabled optional custom plugin markets: the market service and the Discover tab | — |
+| [`plugin-market-bundle`](plugin-market-bundle/README.md) | Custom plugin markets service and Stage 2 domain pack and environment image market catalog | — |
 | [`voice-input-bundle`](voice-input-bundle/README.md) | Default-disabled optional voice input composition | — |
-| [`agent-team-profile`](agent-team-profile/README.md) | Agent Teams collaboration, tools, and Web UI bundle | — |
+| [`agent-team-profile`](agent-team-profile/README.md) | Agent Teams collaboration, tools, and Web UI bundle for profiles without the workspace layer | — |
 | [`agent-team`](agent-team/README.md) | Named teammates with direct messages and a durable shared task board | `ctx.agentTeams` |
 | [`resident`](resident/README.md) | Durable resident agent identities with revisioned charters | `ctx.residents` |
 | [`space-peer-auth`](space-peer-auth/README.md) | Space sign-in binding for resident profile RPCs | — |
 | [`resident-profile-controller`](resident-profile-controller/README.md) | Space-authenticated Host controller for resident profiles, memory corrections, and charter drafts | `ctx.residentProfile` |
-| [`org-system-profile`](org-system-profile/README.md) | Organization system bundle: residents, org, workforce enforcement, duties, objectives, automations, budgets, Space chat, and the Web pages that activate today | — |
+| [`org-system-profile`](org-system-profile/README.md) | Shipped Web and Desktop workspace layer: residents, org, workforce enforcement, duties, objectives, automations, budgets, Space chat, and the organization Web pages | — |
 | [`watchdog`](watchdog/README.md) | Independent monitor and restricted Host control interface for liveness, stuck turns, repeated calls, and spend | `ctx.watchdog` |
-| [`watchdog-profile`](watchdog-profile/README.md) | Profile layer that runs the watchdog monitor as a separate `dsh` process | — |
+| [`watchdog-profile`](watchdog-profile/README.md) | Profile layer that runs the watchdog monitor as a separate `orsus` process | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
 | [`client-ui-files`](client-ui-files/README.md) | Files page: editor groups, tabs, folder views, quick open, search, drafts, and the sidebar file tree | — |
 | [`client-ui-people`](client-ui-people/README.md) | People and organization page: chart, graph, roles, roster, activity, escalations, and agent profile | — |
@@ -126,7 +131,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`workforce`](workforce/README.md) | Resident admission and credential grants over stored lifecycle records, access revocation, and probation runs in ephemeral environments | `ctx.workforce`, `ctx.workforceProbation` |
 | [`objectives`](objectives/README.md) | Objective tree: objectives with participants and linked projects, and key results whose values follow bound records | `ctx.objectives` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
-| [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
+| [`auto-review`](auto-review/README.md) | Per-call same-model review before native or PTC inner tool execution | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |
 | [`ptc-runtime-python`](ptc-runtime-python/README.md) | CPython subprocess backend for the PTC execution seam | `ctx.ptcRuntime` |

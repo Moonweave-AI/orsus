@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
 /* oxlint-disable @stylistic/max-len -- one-line fixtures */
-/** The Customize hub: unified Installed/Marketplace views, category pills, curated MCP templates, direct full detail pages, and Automations. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+/** The Plugins page: the Apps, Plugins, and Skills tabs, curated MCP templates, full detail pages, and Automations. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { CustomizeController, CustomizeModel, Outcome } from '../src/client/controller.ts'
-import { AutomationsPage } from '../src/client/Automations.tsx'
 import { Customize } from '../src/client/Customize.tsx'
+import { AppsSettings } from '../src/client/directory/AppsSettings.tsx'
 import { PluginPage } from '../src/client/PluginPage.tsx'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { CustomizeNavTarget, MarketClient, PluginEntity, SkillEntity } from '../src/client/types.ts'
 
+/** A button name with or without the keyboard hint the Button appends to it. */
+const hinted = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*Ctrl\\+Enter|\\s*N)?$`)
+
+beforeEach(() => { window.history.replaceState(null, '', '#/plugins/plugins') })
 afterEach(cleanup)
 const t = makeTranslate(en)
 
@@ -64,21 +68,70 @@ function mount(value: CustomizeModel, overrides: Partial<Record<keyof CustomizeC
     installExtensionFromSource: vi.fn(async () => ok),
     importMcpServersJson: vi.fn(async () => ok),
     setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
-    setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
+    setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok), duplicateAutomationItem: vi.fn(async () => ok),
     testAutomation: vi.fn(async () => ok),
     ...overrides,
   }
   render(<Customize t={t} useModel={select => select(value)} commands={commands as never} />)
   return commands
 }
-const clickFilter = (label: string) => {
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}(?:\\s·\\s\\d+)?$`) }))
+const openTab = (name: string) => { fireEvent.click(screen.getByRole('tab', { name })) }
+const addMenu = (item: string) => {
+  fireEvent.click(screen.getByRole('button', { name: en.addAction }))
+  fireEvent.click(screen.getByRole('menuitem', { name: item }))
 }
-const switchView = (label: string) => {
-  fireEvent.click(within(screen.getByRole('group', { name: en.customize })).getByRole('button', { name: label }))
+const rowMenu = (name: string, item: string) => {
+  fireEvent.click(screen.getByRole('button', { name: t('dir.moreFor', { name }) }))
+  fireEvent.click(screen.getByRole('menuitem', { name: item }))
 }
+/** Open the filter menu and pick one entry, through its submenu when given. */
+const pickFilter = (...path: readonly string[]) => {
+  fireEvent.click(screen.getByRole('button', { name: en.filters }))
+  path.forEach((name, index) => {
+    const role = path.length === 1 ? 'menuitemcheckbox' : index === path.length - 1 ? 'menuitemradio' : 'menuitem'
+    fireEvent.click(screen.getByRole(role, { name }))
+  })
+}
+const installButton = (name: string) => screen.getByRole('button', { name: t('dir.installName', { name }) })
 
 describe('Customize states', () => {
+  it('leaves the create button out of the empty skills tab for a viewer', () => {
+    window.history.replaceState(null, '', '#/plugins/skills')
+    mount(model({ skills: [], viewer: true }))
+    expect(screen.getByText(en.noSkillsYet)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.newSkill })).toBeNull()
+  })
+
+  it('says on the tool and agent tabs of a plugin what will be listed there', () => {
+    mount(model({ plugins: [plugin({ agents: [] })], agents: [] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.tools) }))
+    expect(screen.getByRole('heading', { name: en.pluginToolsEmpty })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
+    expect(screen.getByRole('heading', { name: en.pluginAgentsEmpty })).toBeTruthy()
+  })
+
+  it.each([
+    ['skills', 'dir.tab.skills', '#/plugins/skills'],
+    ['connectors', 'dir.tab.apps', '#/plugins'],
+    ['plugins', 'dir.tab.plugins', '#/plugins/plugins'],
+  ] as const)('leads the old %s address to its tab', (tab, key, address) => {
+    window.history.replaceState(null, '', `#/customize/${tab}`)
+    mount(model())
+    expect(screen.getByRole('tab', { name: en[key], selected: true })).toBeTruthy()
+    expect(window.location.hash).toBe(address)
+  })
+
+  it('follows an address change and ignores unknown addresses', () => {
+    window.history.replaceState(null, '', '#/plugins')
+    mount(model())
+    act(() => { window.history.replaceState(null, '', '#/customize/nowhere'); window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    expect(window.location.hash).toBe('#/customize/nowhere')
+    act(() => { window.history.replaceState(null, '', '#/customize/marketplace'); window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    expect(screen.getByRole('tab', { name: en['dir.tab.plugins'], selected: true })).toBeTruthy()
+    expect(window.location.hash).toBe('#/plugins/plugins')
+  })
+
   it('shows loading, error with retry, and the offline notice', () => {
     mount(model({ status: 'loading' }))
     expect(screen.getByLabelText(en.loading)).toBeTruthy()
@@ -91,19 +144,21 @@ describe('Customize states', () => {
 })
 
 describe('Unified Installed hub & direct full detail pages (no empty side-peek)', () => {
-  it('shows plugins, connectors, and skills in a unified shelf, filters by pill and search, and toggles items', async () => {
+  it('shows plugins, apps, and skills on their tabs, filters by the menu and search, and toggles items', async () => {
     const commands = mount(model())
     expect(screen.getByText(en.alwaysOn)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Web search' })).toBeTruthy()
+    openTab(en['dir.tab.apps'])
     expect(screen.getByRole('button', { name: 'GitHub' })).toBeTruthy()
+    openTab(en['dir.tab.skills'])
     expect(screen.getByRole('button', { name: 'release-notes' })).toBeTruthy()
+    openTab(en['dir.tab.plugins'])
 
     fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
     await waitFor(() => { expect(commands.setEnabled).toHaveBeenCalledWith('web', false) })
     await screen.findByText(en.disabled)
 
-    clickFilter(en.filterPlugins)
-    fireEvent.click(screen.getByRole('button', { name: en.enabled }))
+    pickFilter(en.enabled)
     expect(screen.queryByText('Release helper')).toBeNull()
     fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
     expect(screen.getByText('No plugins match “zzz”')).toBeTruthy()
@@ -139,7 +194,7 @@ describe('Unified Installed hub & direct full detail pages (no empty side-peek)'
 
   it('shows core plugin detail as always on without uninstall, and handles empty states', () => {
     mount(model({ plugins: [], connectors: [], skills: [] }))
-    expect(screen.getByText(en.noItemsInView)).toBeTruthy()
+    expect(screen.getByText(en.noPluginsInThisView)).toBeTruthy()
     cleanup()
     mount(model())
     fireEvent.click(screen.getByRole('button', { name: 'Agent loop' }))
@@ -152,10 +207,10 @@ describe('Unified Installed hub & direct full detail pages (no empty side-peek)'
 
 describe('Connectors shelf, curated templates & Test Connection', () => {
   it('supports reauthorize, retry, connect, direct connector detail page, and test connection', async () => {
+    window.history.replaceState(null, '', '#/plugins')
     const commands = mount(model())
-    clickFilter('Connectors \\(MCP\\)')
-    fireEvent.click(screen.getByRole('button', { name: en.reauthorize }))
-    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    rowMenu('Slack', en['dir.signInAgain'])
+    rowMenu('Postgres', en.retry)
     expect(commands.reauth).toHaveBeenCalledWith('mcp:slack')
     expect(commands.reauth).toHaveBeenCalledWith('mcp:pg')
 
@@ -201,42 +256,51 @@ describe('Connectors shelf, curated templates & Test Connection', () => {
     expect(await within(dialog).findByRole('status')).toHaveProperty('textContent', 'Connected (1 tools)')
 
     // Connect saves the connector.
-    fireEvent.click(within(dialog).getByRole('button', { name: en.connect }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.connect) }))
     await waitFor(() => {
       expect(commands.install).toHaveBeenCalledWith('mcp:linear', { auth: 'oauth', transport: 'streamable-http', target: 'https://mcp.linear.app/mcp' })
     })
   })
 })
 
-describe('Marketplace view', () => {
-  it('lists bundles and curated MCP templates, filters by source, hides installed, and opens full detail directly', async () => {
+describe('Marketplace results and templates', () => {
+  it('lists bundles under Available and templates among apps, filters by source, hides installed, and opens full detail directly', async () => {
     const commands = mount(model())
-    switchView(en.viewMarketplace)
-    expect(screen.getAllByText(en.installed).length).toBeGreaterThan(0)
-    // Curated templates such as Linear and Cloudflare appear in Marketplace.
+    expect(screen.getByRole('region', { name: en['dir.group.available'] })).toBeTruthy()
+    openTab(en['dir.tab.apps'])
     expect(screen.getByRole('button', { name: 'Linear' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Cloudflare' })).toBeTruthy()
+    openTab(en['dir.tab.plugins'])
 
     // Click arXiv bundle -> opens full PluginPage directly, install works.
     fireEvent.click(screen.getByRole('button', { name: 'arXiv' }))
     expect(screen.getByRole('heading', { name: 'arXiv' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.install }))
+    fireEvent.click(screen.getByRole('button', { name: hinted(en.install) }))
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('arxiv') })
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
 
     // Source filtering & hide installed.
-    fireEvent.click(screen.getByRole('button', { name: en.community }))
+    pickFilter(en['dir.filter.source'], en.community)
     expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Release helper' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.official }))
-    fireEvent.click(screen.getByRole('button', { name: en.hideInstalled }))
+    pickFilter(en['dir.filter.source'], en.official)
+    pickFilter(en.hideInstalled)
     expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull()
     fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
-    expect(screen.getByText(en.noMatches)).toBeTruthy()
+    expect(screen.getByText('No plugins match “zzz”')).toBeTruthy()
   })
 })
 
 describe('Skills shelf & full SkillDetailPage', () => {
+  it('shows the skill folders of the Host above the skills', () => {
+    const renderSlot = vi.fn((name: string) => name === 'skills.folders' ? <p>Skill folders</p> : null)
+    render(<Customize t={t} useModel={select => select(model())} commands={{} as never} renderSlot={renderSlot as never} />)
+    expect(screen.queryByText('Skill folders')).toBeNull()
+    openTab(en['dir.tab.skills'])
+    expect(screen.getByText('Skill folders')).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Enable release-notes' })).toBeTruthy()
+  })
+
   it('lists skills by scope, toggles, creates with validation, and opens full SkillDetailPage directly', async () => {
     const commands = mount(model({
       skills: [
@@ -245,9 +309,11 @@ describe('Skills shelf & full SkillDetailPage', () => {
         skill({ id: 's3', name: ['个', 'mine'], scope: 'personal', on: false, agents: [] }),
       ],
     }))
-    clickFilter(en.filterSkills)
+    openTab(en['dir.tab.skills'])
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable release-notes' }))
     fireEvent.click(screen.getByRole('switch', { name: 'Enable release-notes' }))
     await waitFor(() => { expect(commands.setSkillOn).toHaveBeenCalledWith('s1', false) })
+    expect(commands.setSkillOn).toHaveBeenCalledTimes(1)
 
     // Open full SkillDetailPage for release-notes: author tag, 3 prompts, delete flow.
     fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
@@ -270,7 +336,7 @@ describe('Skills shelf & full SkillDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: en.addAction }))
     fireEvent.click(screen.getByRole('menuitem', { name: en.addSkillAction }))
     const dialog = screen.getByRole('dialog')
-    const save = within(dialog).getByRole('button', { name: en.create }) as HTMLButtonElement
+    const save = within(dialog).getByRole('button', { name: hinted(en.create) }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
     const name = within(dialog).getByLabelText(en.name)
     fireEvent.change(name, { target: { value: 'Bad Name' } })
@@ -281,12 +347,13 @@ describe('Skills shelf & full SkillDetailPage', () => {
     fireEvent.click(save)
     await waitFor(() => { expect(commands.saveSkill).toHaveBeenCalledWith({ name: 'ship-it', desc: 'Ship it', body: 'Do it', scope: 'space', agents: [] }, undefined) })
 
-    // Empty skills tab does not duplicate the primary create button alongside PageHeader's + Add.
+    // The empty skills tab offers the next step in its own view.
     cleanup()
     mount(model({ skills: [] }))
-    clickFilter(en.filterSkills)
+    openTab(en['dir.tab.skills'])
     expect(screen.getByText(en.noSkillsYet)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: en.newSkill })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.newSkill }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
   })
 })
 
@@ -302,6 +369,22 @@ describe('Outcome notices', () => {
     mount(model(), { setEnabled: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
     fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
     expect(await screen.findByText(en['reason.pending'])).toBeTruthy()
+  })
+  it('ignores clicks on a switch while its change is running and takes the earlier Undo away with the next change', async () => {
+    const answers: ((outcome: Outcome) => void)[] = []
+    const setEnabled = vi.fn(() => new Promise<Outcome>((resolve) => { answers.push(resolve) }))
+    mount(model(), { setEnabled })
+    const toggle = screen.getByRole('switch', { name: 'Enable Web search' })
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(setEnabled).toHaveBeenCalledTimes(1)
+    await act(async () => { answers[0]?.({ ok: true, value: 'x', undo: vi.fn(async () => ok) }) })
+    expect(screen.getByText(en.undo)).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(setEnabled).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText(en.undo)).toBeNull()
+    await act(async () => { answers[1]?.(ok) })
+    expect(screen.getByText(en.disabled)).toBeTruthy()
   })
   it('clears the notice toast after its hold timer elapses', async () => {
     vi.useFakeTimers()
@@ -321,233 +404,99 @@ describe('Outcome notices', () => {
 describe('Plugin page of a removed plugin', () => {
   it('shows the not-found state with a way back', () => {
     const onBack = vi.fn()
-    render(<PluginPage t={t} model={model()} item={undefined} backLabel={en.backToCustomize} onBack={onBack} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={undefined} backLabel={en.backToCustomize} onBack={onBack} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     expect(screen.getByText(en.pluginNotFound)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
     expect(onBack).toHaveBeenCalled()
   })
   it('handles an uninstalled connector with unknown or missing agents', () => {
     const onInstall = vi.fn()
-    render(<PluginPage t={t} model={model()} item={plugin({ id: 'mcp:new', kind: 'connector', installed: false, on: false, agents: ['ghost-agent'] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={onInstall} onRemove={vi.fn()} />)
+    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ id: 'mcp:new', kind: 'connector', installed: false, on: false, agents: ['ghost-agent'] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={onInstall} onRemove={vi.fn()} />)
     expect(screen.getByText(en.notConnected)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.connect }))
+    fireEvent.click(screen.getByRole('button', { name: hinted(en.connect) }))
     expect(onInstall).toHaveBeenCalledWith('mcp:new')
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
     expect(screen.getAllByText('ghost-agent').length).toBeGreaterThan(0)
     cleanup()
-    render(<PluginPage t={t} model={model()} item={plugin({ id: 'no-ag', agents: [] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ id: 'no-ag', agents: [] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
     expect(screen.getAllByText(en.noAgentUsesItYet).length).toBeGreaterThan(0)
   })
 })
 
-describe('Automations page', () => {
-  function mountAutomations(value: CustomizeModel, overrides: Partial<Record<keyof CustomizeController, unknown>> = {}) {
-    const commands = {
-      reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
-      setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
-      setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
-      ...overrides,
-    }
-    render(<AutomationsPage t={t} useModel={select => select(value)} commands={commands as never} />)
-    return commands
-  }
+describe('install scripts that wait for permission', () => {
+  const blocked: Outcome = { ok: false, key: 'reason.plugin.builds-pending', pendingBuilds: ['esbuild', 'sharp'] }
 
-  const autoModel = () => model({
-    automations: [
-      {
-        kind: 'schedule', id: 'sc-1', title: 'Morning brief', owner: 'a1', cadence: 'Daily 09:00', project: 'proj-1',
-        on: true, overlap: 'skip', notify: true, instruction: 'Summarize overnight issues',
-        history: [{ id: 'h1', at: 1700000000000, status: 'ok', by: 'a1', manual: true }, { id: 'h2', at: 1700000001000, status: 'failed', by: 'a1', manual: false }],
-      },
-      {
-        kind: 'automation', id: 'au-1', title: 'Triage alerts', owner: 'ghost-agent', cadence: 'On alert',
-        on: false, overlap: 'queue', notify: false, instruction: '', history: [],
-      },
-      {
-        kind: 'schedule', id: 'sc-2', title: 'Nightly audit', owner: 'a2', cadence: '0 2 * * *', project: 'ghost-proj',
-        on: true, overlap: 'allow', notify: true, history: [{ id: 'h3', at: 1700000002000, status: 'failed', by: 'a2' }],
-      },
-      {
-        kind: 'schedule', id: 'sc-3', title: 'Release checklist', owner: 'a1', cadence: 'Manual',
-        on: true, overlap: 'skip', notify: true, history: [],
-      },
-    ],
-  })
-
-  it('lists automations, filters by trigger chip and search, toggles active state, and shows the empty view', async () => {
-    const commands = mountAutomations(autoModel())
-    expect(screen.getByText('Morning brief')).toBeTruthy()
-    expect(screen.getByText('Triage alerts')).toBeTruthy()
-    expect(screen.getAllByText(en.neverRun).length).toBeGreaterThan(0)
-    expect(screen.getByText(en.succeeded)).toBeTruthy()
-    expect(screen.getByText(en.failed)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.filterEvent }))
-    expect(screen.queryByText('Morning brief')).toBeNull()
-    expect(screen.getByText('Triage alerts')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.filterManual }))
-    expect(screen.getByText('Release checklist')).toBeTruthy()
-    expect(screen.queryByText('Triage alerts')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: en.all }))
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable Morning brief' }))
-    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('schedule', 'sc-1', false) })
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable Triage alerts' }))
-    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('automation', 'au-1', true) })
-    fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
-    expect(screen.getByText(t('noAutomationsMatch', { q: 'zzz' }))).toBeTruthy()
-    fireEvent.click(screen.getByLabelText(en.clearSearch))
-    cleanup()
-    mountAutomations(model({ automations: [] }))
-    expect(screen.getByText(en.noAutomationsYet)).toBeTruthy()
-    expect(screen.getByText(en.automationsEmptyHint)).toBeTruthy()
-    // Only one primary "New automation" button (in PageHeader), never duplicated in EmptyState.
-    expect(screen.getAllByRole('button', { name: en.newAutomation })).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
-    expect(screen.getByRole('dialog')).toBeTruthy()
-  })
-
-  it('opens the automation peek to run, pause/resume, edit, duplicate, and delete items', async () => {
-    const commands = mountAutomations(autoModel())
-    fireEvent.click(screen.getByRole('cell', { name: 'Morning brief' }))
-    const peek = screen.getByRole('complementary')
-    expect(within(peek).getByText('Summarize overnight issues')).toBeTruthy()
-    expect(within(peek).getByText(en.skipThisRun)).toBeTruthy()
-    expect(within(peek).getByText(en.notifyMeInbox)).toBeTruthy()
-    fireEvent.click(within(peek).getByRole('button', { name: en.runNow }))
-    await waitFor(() => { expect(commands.runNow).toHaveBeenCalledWith('schedule', 'sc-1') })
-    fireEvent.click(within(peek).getByRole('button', { name: en.pause }))
-    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('schedule', 'sc-1', false) })
-    fireEvent.click(within(peek).getByRole('button', { name: en.duplicate }))
-    await waitFor(() => { expect(commands.saveAutomation).toHaveBeenCalledWith(expect.objectContaining({ title: 'Morning brief (copy)' }), undefined) })
-    fireEvent.click(within(peek).getByRole('button', { name: en.edit }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.save }))
-    await waitFor(() => { expect(commands.saveAutomation).toHaveBeenCalled() })
-    fireEvent.click(within(peek).getByRole('button', { name: en.delete }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
-    fireEvent.click(within(peek).getByRole('button', { name: en.delete }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
-    await waitFor(() => { expect(commands.deleteAutomationItem).toHaveBeenCalledWith('schedule', 'sc-1') })
-    fireEvent.click(screen.getByRole('cell', { name: 'Triage alerts' }))
-    const autoPeek = screen.getByRole('complementary')
-    expect(within(autoPeek).getByText(en.queueIt)).toBeTruthy()
-    expect(within(autoPeek).getByText(en.doNotNotify)).toBeTruthy()
-    expect(within(autoPeek).getByText(en.notRunYet)).toBeTruthy()
-    fireEvent.click(within(autoPeek).getByRole('button', { name: en.resume }))
-    await waitFor(() => { expect(commands.setAutomationActive).toHaveBeenCalledWith('automation', 'au-1', true) })
-    fireEvent.click(within(autoPeek).getByRole('button', { name: en.close }))
-    expect(screen.queryByRole('complementary')).toBeNull()
-    fireEvent.click(screen.getByRole('cell', { name: 'Nightly audit' }))
-    expect(within(screen.getByRole('complementary')).getByText(en.runAlongside)).toBeTruthy()
-  })
-
-  it('creates automations with structured Trigger & Action cards and never submits hardcoded agent owner when no agents exist', async () => {
-    const commands = mountAutomations(autoModel())
-    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
-    const dialog = screen.getByRole('dialog')
-    fireEvent.keyDown(dialog, { key: 'Enter', metaKey: true })
-    expect(commands.saveAutomation).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+  it('repeats a plugin install with the allowed packages', async () => {
+    const install = vi.fn<CustomizeController['install']>().mockResolvedValueOnce(blocked).mockResolvedValue(ok)
+    mount(model(), { install })
+    fireEvent.click(screen.getByRole('button', { name: 'arXiv' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted(en.install) }))
+    const dialog = await screen.findByRole('dialog', { name: en.buildsTitle })
+    expect(dialog.textContent).toContain('esbuild')
+    expect(dialog.textContent).toContain('sharp')
+    fireEvent.click(within(dialog).getByRole('button', { name: en.buildsAllowAndRetry }))
+    await waitFor(() => { expect(install).toHaveBeenLastCalledWith('arxiv', { approvedBuilds: ['esbuild', 'sharp'] }) })
+    expect(await screen.findByText(en.installed)).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
-    const editor = screen.getByRole('dialog')
-    fireEvent.click(within(editor).getByRole('button', { name: en.autoTriggerWebhook }))
-    fireEvent.click(within(editor).getByRole('button', { name: en.autoTriggerSchedule }))
-    fireEvent.click(within(editor).getByRole('button', { name: en.freqCustom }))
-    fireEvent.change(within(editor).getByLabelText(en.name), { target: { value: ' Weekly sync ' } })
-    fireEvent.change(within(editor).getByLabelText(en.cadence), { target: { value: ' Mondays 10:00 ' } })
-    fireEvent.click(within(editor).getByRole('button', { name: en.owner }))
-    fireEvent.click(screen.getByRole('option', { name: /Quill/ }))
-    fireEvent.click(within(editor).getByRole('button', { name: en.project }))
-    fireEvent.click(screen.getByRole('option', { name: 'Launch' }))
-    fireEvent.click(within(editor).getByRole('button', { name: en.queueIt }))
-    fireEvent.click(within(editor).getByRole('switch', { name: en.notifyMeInbox }))
-    fireEvent.change(within(editor).getByLabelText(en.instruction), { target: { value: ' Post summary ' } })
-    fireEvent.click(within(editor).getByRole('button', { name: en.create }))
-    await waitFor(() => {
-      expect(commands.saveAutomation).toHaveBeenCalledWith(expect.objectContaining({
-        kind: 'schedule', title: 'Weekly sync', owner: 'a2', cadence: 'Mondays 10:00',
-        overlap: 'queue', notify: false, project: 'proj-1', instruction: 'Post summary',
-        actions: [{ kind: 'ask-resident', resident: 'a2', instruction: 'Post summary', autonomyCap: 2, budgetCap: 1 }],
-      }), undefined)
-    })
-    cleanup()
-    const commands2 = mountAutomations(model({ agents: [], projects: [], automations: [] }))
-    fireEvent.click(screen.getAllByRole('button', { name: en.newAutomation })[0]!)
-    const minimal = screen.getByRole('dialog')
-    // Ask Agent is disabled when no agents exist and warning is shown.
-    expect(within(minimal).getByRole<HTMLButtonElement>('button', { name: en.autoActAskAgent }).disabled).toBe(true)
-    expect(within(minimal).getByText(en.autoNoAgentsWarning)).toBeTruthy()
-    fireEvent.click(within(minimal).getByRole('button', { name: en.autoTriggerWebhook }))
-    fireEvent.change(within(minimal).getByLabelText(en.name), { target: { value: 'On Deploy' } })
-    fireEvent.change(within(minimal).getByLabelText(en.autoWebhookSlug), { target: { value: 'deploy' } })
-    fireEvent.click(within(minimal).getByRole('button', { name: en.autoActHttp }))
-    fireEvent.click(within(minimal).getByRole('button', { name: en.autoPresetFeishu }))
-    fireEvent.click(within(minimal).getByRole('button', { name: en.create }))
-    const feishuUrl: unknown = expect.stringContaining('open.feishu.cn')
-    await waitFor(() => {
-      expect(commands2.saveAutomation).toHaveBeenCalledWith(expect.objectContaining({
-        kind: 'automation',
-        title: 'On Deploy',
-        cadence: 'webhook:deploy',
-        triggerSpec: { kind: 'webhook', hook: 'deploy' },
-        actions: [expect.objectContaining({ kind: 'http', method: 'POST', url: feishuUrl })],
-      }), undefined)
-    })
-    expect((commands2.saveAutomation as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).not.toHaveProperty('owner', 'agent')
   })
 
-  it('renders real per-step ActionReceipts in AutomationPeek and keeps editor open on error', async () => {
-    const withReceipts = model({
-      automations: [{
-        kind: 'automation',
-        id: 'au-r',
-        title: 'QQ Bot Relay',
-        owner: 'a1',
-        cadence: 'chat.message:qq',
-        on: true,
-        overlap: 'skip',
-        notify: true,
-        history: [{
-          id: 'run-1',
-          at: Date.UTC(2026, 10, 12, 9, 0),
-          status: 'ok',
-          outcome: 'succeeded',
-          by: 'system',
-          receipts: [{ index: 0, kind: 'http', status: 'done', detail: 'HTTP 200 ok', durationMs: 38 }],
-        }],
-      }],
-    })
-    mountAutomations(withReceipts, { saveAutomation: vi.fn(async () => ({ ok: false, key: 'reason.automation.invalid' })) })
-    fireEvent.click(screen.getByRole('cell', { name: 'QQ Bot Relay' }))
-    const peek = screen.getByRole('complementary')
-    expect(within(peek).getByText('#1 http')).toBeTruthy()
-    expect(within(peek).getByText('HTTP 200 ok')).toBeTruthy()
-    // Keep editor open with inline alert when save fails.
-    fireEvent.click(screen.getByRole('button', { name: en.newAutomation }))
-    const dlg = screen.getByRole('dialog')
-    fireEvent.change(within(dlg).getByLabelText(en.name), { target: { value: 'Bad rule' } })
-    fireEvent.click(within(dlg).getByRole('button', { name: en.create }))
-    expect(await within(dlg).findByRole('alert')).toHaveProperty('textContent', en['reason.automation.invalid'])
-    expect(screen.getByRole('dialog')).toBeTruthy()
+  it('installs nothing when the member cancels', async () => {
+    const install = vi.fn<CustomizeController['install']>().mockResolvedValue(blocked)
+    mount(model(), { install })
+    fireEvent.click(screen.getByRole('button', { name: 'arXiv' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted(en.install) }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: en.buildsTitle })).getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(install).toHaveBeenCalledTimes(1)
   })
+})
 
-  it('exposes separate Automations and Customize page containers and localized automation.paused-all copy', () => {
-    mountAutomations(model())
-    expect(document.querySelector('[data-automation-page]')).not.toBeNull()
-    expect(document.querySelector('[data-auto-hintbar]')).not.toBeNull()
-    expect(document.querySelector('[data-customize-page]')).toBeNull()
-    cleanup()
-    mount(model())
-    expect(document.querySelector('[data-customize-page]')).not.toBeNull()
-    expect(document.querySelector('[data-automation-page]')).toBeNull()
-    expect(makeTranslate(en)('automation.paused-all', { count: 3 })).toBe('Paused 3 automation rules')
-    expect(makeTranslate(zh)('automation.paused-all', { count: 3 })).toBe('已暂停 3 个自动化规则')
+describe('plugin changes that wait for the next start', () => {
+  it('asks for a restart beside the result', async () => {
+    const waiting: Outcome = { ok: true, value: { id: 'arxiv', restart: 'host-module' } }
+    mount(model(), { install: vi.fn(async () => waiting) })
+    fireEvent.click(screen.getByRole('button', { name: 'arXiv' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted(en.install) }))
+    expect(await screen.findByText(en.restartToApply.replace('{done}', en.installed))).toBeTruthy()
   })
 })
 
 describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link navigation', () => {
+  it('draws contributed buttons, tags, sections and the settings of one component on a plugin page', () => {
+    const bundle = plugin({
+      id: '@fixture/bundle', name: 'Fixture', group: 'bundle', version: '1.2.0',
+      rows: [
+        { rowId: 'one', moduleName: '@fixture/one', entryId: 'e-one', enabled: true },
+        { rowId: 'two', moduleName: '@fixture/two', entryId: 'e-two', enabled: false },
+      ],
+    })
+    const renderSlot = vi.fn((slotName: string, { subject }: { readonly subject: { readonly kind: string; readonly row?: { readonly rowId: string } } }) => (
+      slotName === 'plugins.detail.section' && subject.row !== undefined ? <p>{`form of ${subject.row.rowId}`}</p> : <p>{`${slotName} ${subject.kind}`}</p>
+    ))
+    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model({ plugins: [bundle] })} item={bundle} backLabel={en.backToCustomize}
+      onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} renderSlot={renderSlot as never} />)
+    for (const slot of ['actions', 'badge', 'section']) expect(screen.getByText(`plugins.detail.${slot} bundle`)).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledWith('plugins.detail.actions', { subject: {
+      kind: 'bundle',
+      pkg: {
+        name: '@fixture/bundle', version: '1.2.0', installed: true, availability: 'profile', official: bundle.tier !== 'workspace', enabled: bundle.on,
+        rows: [{ rowId: 'one', moduleName: '@fixture/one', enabled: true }, { rowId: 'two', moduleName: '@fixture/two', enabled: false }],
+      },
+    } })
+    // Only a running component has settings to open.
+    const [open, ...others] = screen.getAllByRole('button', { name: /^Settings of / })
+    expect(others).toHaveLength(0)
+    expect(open!.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(open!)
+    expect(screen.getByText('form of one')).toBeTruthy()
+    expect(open!.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(open!)
+    expect(screen.queryByText('form of one')).toBeNull()
+  })
+
   it('renders structured tool objects, string tools, humanized component names (no raw @moonweaveai/orsus-*), and Settings config slots on PluginPage', () => {
-    const renderSlot = vi.fn((slotName: string, owner: unknown, opts?: { readonly entryKey?: string }) => (
+    const renderSlot = vi.fn((slotName: string, owner: unknown, opts?: { readonly entryKey?: string }) => slotName.startsWith('plugins.detail.') ? null : (
       <div data-testid={`${slotName}:${opts?.entryKey ?? ''}`}>{JSON.stringify(owner)}</div>
     ))
     const messagesBundle = plugin({
@@ -562,7 +511,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
       ],
     })
     render(
-      <PluginPage
+      <PluginPage onHookSecret={vi.fn()}
         t={t}
         model={model({ plugins: [messagesBundle] })}
         item={messagesBundle}
@@ -591,6 +540,52 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     expect(slotNode.closest('[data-plugin-config]')).not.toBeNull()
   })
 
+  it('shows a plugin\'s first-use guidance after its switch is turned on and opens its settings from there', async () => {
+    const id = '@org/voice'
+    const slots = { itemIds: [], bundleKeys: [id], rowKeys: [], activationKeys: [id] }
+    const renderSlot = vi.fn((slotName: string, owner: { onDismiss?: () => void; onOpenDetails?: () => void }) => (
+      slotName === 'plugins.bundle.activation'
+        ? (
+          <div role="dialog" aria-label="guidance">
+            <button type="button" onClick={owner.onDismiss}>Later</button>
+            <button type="button" onClick={owner.onOpenDetails}>Set up</button>
+          </div>
+        )
+        : <div>Voice settings</div>
+    ))
+    const setEnabled = vi.fn(async () => ok)
+    const view = (on: boolean) => (
+      <Customize
+        t={t}
+        useModel={select => select(model({ plugins: [plugin({ id, name: 'Voice', on })] }))}
+        useConfigSlots={select => select(slots)}
+        renderSlot={renderSlot as never}
+        commands={{ setEnabled } as never}
+      />
+    )
+    const { rerender } = render(view(true))
+    // A plugin that was already on brings no guidance.
+    expect(screen.queryByRole('dialog', { name: 'guidance' })).toBeNull()
+    rerender(view(false))
+    // A switch ignores clicks until the change before it has answered.
+    const toggle = () => act(async () => { fireEvent.click(screen.getByRole('switch', { name: /Voice/ })) })
+    await toggle()
+    expect(setEnabled).toHaveBeenCalledWith(id, true)
+    // The guidance waits until the Host reports the plugin as on.
+    expect(screen.queryByRole('dialog', { name: 'guidance' })).toBeNull()
+    rerender(view(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+    expect(screen.queryByRole('dialog', { name: 'guidance' })).toBeNull()
+    await toggle()
+    rerender(view(false))
+    await toggle()
+    rerender(view(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Set up' }))
+    expect(screen.queryByRole('dialog', { name: 'guidance' })).toBeNull()
+    expect(screen.getByRole('tab', { name: en.settings }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Voice settings')).toBeTruthy()
+  })
+
   it('hides raw runtime plumbing from Plugins, mounts Feeds directly with data-plugin-config, and queries Marketplace', async () => {
     const market: MarketClient = {
       search: vi.fn(async () => [
@@ -608,7 +603,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
       installExtensionFromSource: vi.fn(async () => ok),
       importMcpServersJson: vi.fn(async () => ok),
       setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
-      setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
+      setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok), duplicateAutomationItem: vi.fn(async () => ok),
       testAutomation: vi.fn(async () => ok),
     }
     const richModel = model({
@@ -637,18 +632,18 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     expect(screen.queryByText('Core Tools Runtime')).toBeNull()
     expect(screen.getByText('Messages')).toBeTruthy()
     // Feeds pill mounts FeedPluginPage directly at full width with data-plugin-config and hides Customize's duplicate search box.
-    expect(screen.getByPlaceholderText(en.searchCustomize)).toBeTruthy()
-    clickFilter(en.filterFeeds)
-    expect(screen.queryByPlaceholderText(en.searchCustomize)).toBeNull()
+    expect(screen.getByPlaceholderText(en['dir.searchPlugins'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.channelsFeeds }))
+    expect(screen.queryByPlaceholderText(en['dir.searchPlugins'])).toBeNull()
     const feedMount = screen.getByTestId('plugins.item:feed')
     expect(feedMount).toBeTruthy()
     expect(feedMount.closest('[data-plugin-config]')).not.toBeNull()
-    // Marketplace queries remote index and never shows runtime plumbing.
-    switchView(en.viewMarketplace)
-    expect(screen.getByPlaceholderText(en.searchCustomize)).toBeTruthy()
+    // The list queries the remote index and never shows runtime plumbing.
+    fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
+    expect(screen.getByPlaceholderText(en['dir.searchPlugins'])).toBeTruthy()
     expect(screen.queryByText('Core Tools Runtime')).toBeNull()
     expect(await screen.findByText('Market Plugin')).toBeTruthy()
-    fireEvent.click(screen.getAllByRole('button', { name: en.install }).at(-1)!)
+    fireEvent.click(installButton('Market Plugin'))
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('@org/market-plugin', { spec: '@org/market-plugin@1.2.0' }) })
     // Legacy SourceDialog is retired; + Add routes external Git URLs through AddFromInternetDialog -> installExtensionFromSource.
     fireEvent.click(screen.getByRole('button', { name: en.addAction }))
@@ -656,40 +651,43 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     fireEvent.click(screen.getByRole('menuitem', { name: en.addFromInternetAction }))
     const internetDlg = screen.getByRole('dialog')
     fireEvent.change(within(internetDlg).getByLabelText(en.addFromInternetInputLabel), { target: { value: 'https://github.com/org/ext.git' } })
-    fireEvent.click(within(internetDlg).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(internetDlg).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => { expect(commands.installExtensionFromSource).toHaveBeenCalledWith({ source: 'https://github.com/org/ext.git' }) })
   })
 })
 
 describe('Shelf cards and detail pages for uncommon item states', () => {
-  it('shows plugin errors, installs from the connector shelf, and falls back to the connector label', async () => {
+  it('shows plugin errors, and installs an MCP server that is listed but not connected', async () => {
     const commands = mount(model({
       plugins: [
-        plugin({ id: 'broken', name: 'Broken', error: 'Failed to start' }),
+        plugin({ id: 'broken', name: 'Broken', error: 'operation-error', errorDetail: 'Failed to start' }),
         plugin({ id: 'blank', name: 'Blank error', error: '' }),
       ],
       connectors: [
         plugin({ id: 'mcp:figma', kind: 'connector', name: 'Figma', installed: false, on: false, desc: '' }),
       ],
     }))
-    expect(screen.getByText('Failed to start')).toBeTruthy()
-    expect(screen.getAllByText(en.connector).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('button', { name: en.connect }))
+    expect(screen.getByText(en['pluginError.operation-error'])).toBeTruthy()
+    openTab(en['dir.tab.apps'])
+    expect(screen.getAllByText(en['dir.mcpServer']).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: t('dir.connectName', { name: 'Figma' }) }))
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('mcp:figma') })
   })
 
   it('shows source and transport on plugin pages for a community plugin and a stdio connector', () => {
-    mount(model({ connectors: [plugin({ id: 'mcp:local', kind: 'connector', name: 'Local', transport: 'stdio' })] }))
+    mount(model({ connectors: [plugin({ id: 'mcp:local', kind: 'connector', name: 'Local', transport: 'stdio', mcpRevision: '2025-11-25' })] }))
     fireEvent.click(screen.getByRole('button', { name: 'Release helper' }))
     expect(screen.getAllByText(en.space).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
+    openTab(en['dir.tab.apps'])
     fireEvent.click(screen.getByRole('button', { name: 'Local' }))
     expect(screen.getAllByText(en.connectorTransportStdio).length).toBeGreaterThan(0)
+    expect(screen.getByText('2025-11-25')).toBeTruthy()
   })
 
   it('turns a skill on from its shelf card, opens a disabled skill page, and reports an empty skill search', async () => {
     const commands = mount(model())
-    clickFilter(en.filterSkills)
+    openTab(en['dir.tab.skills'])
     fireEvent.click(screen.getByRole('switch', { name: 'Enable mine' }))
     await waitFor(() => { expect(commands.setSkillOn).toHaveBeenCalledWith('s3', true) })
     fireEvent.click(screen.getByRole('button', { name: 'mine' }))
@@ -712,37 +710,31 @@ describe('Shelf cards and detail pages for uncommon item states', () => {
       reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
     }
     render(<Customize t={t} useModel={select => select(model())} commands={commands as never} market={market} />)
-    switchView(en.viewMarketplace)
-    const bundle = await screen.findByRole('button', { name: 'arXiv' })
-    fireEvent.click(within(bundle.parentElement!).getByRole('button', { name: en.install }))
+    await screen.findByRole('button', { name: 'arXiv' })
+    fireEvent.click(installButton('arXiv'))
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('arxiv') })
-    const card = await screen.findByRole('button', { name: 'Remote A' })
-    fireEvent.click(within(card.parentElement!).getByRole('button', { name: en.install }))
+    await screen.findByRole('button', { name: 'Remote A' })
+    fireEvent.click(installButton('Remote A'))
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('remote-a', { spec: 'remote-a@1' }) })
-    fireEvent.click(within(screen.getByRole('button', { name: 'Remote B' }).parentElement!).getByRole('button', { name: en.install }))
+    fireEvent.click(installButton('Remote B'))
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('remote-b') })
     fireEvent.click(screen.getByRole('button', { name: 'Remote B' }))
     expect(screen.getByRole('heading', { name: 'Remote B' })).toBeTruthy()
   })
 
-  it('keeps filter pills anchored as the first toolbar child across Feeds switching and wraps detail back buttons', () => {
+  it('keeps the toolbar on the list and wraps detail back buttons', () => {
     mount(model())
-    const filterGroup = screen.getByRole('group', { name: en.filters })
-    const toolbar = filterGroup.parentElement!
-    expect(toolbar.firstElementChild).toBe(filterGroup)
+    expect(screen.getByRole('tablist', { name: en.customize })).toBeTruthy()
     expect(screen.getByLabelText(en.search)).toBeTruthy()
 
-    clickFilter(en.filterFeeds)
-    expect(toolbar.firstElementChild).toBe(filterGroup)
-    expect(screen.queryByLabelText(en.search)).toBeNull()
-
-    clickFilter(en.filterAll)
     fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
+    expect(screen.queryByLabelText(en.search)).toBeNull()
     const pluginBack = screen.getByRole('button', { name: en.backToCustomize })
     expect(pluginBack.parentElement?.getAttribute('data-w')).toBeNull()
     expect(pluginBack.parentElement?.parentElement?.getAttribute('data-w')).toBe('wide')
     fireEvent.click(pluginBack)
 
+    openTab(en['dir.tab.skills'])
     fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
     const skillBack = screen.getByRole('button', { name: en.backToCustomize })
     expect(skillBack.parentElement?.getAttribute('data-w')).toBeNull()
@@ -751,27 +743,14 @@ describe('Shelf cards and detail pages for uncommon item states', () => {
 })
 
 describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64KB skills, and Add from Internet', () => {
-  it('groups extensions into collapsible domain shelves, filters by domain pills with counts, and searches by tags/category', () => {
+  it('filters plugins by category and searches by tags', () => {
     mount(model())
-    const domainBar = screen.getByRole('group', { name: en.domainFilters })
-    expect(within(domainBar).getByRole('button', { name: /^Development · \d+$/ })).toBeTruthy()
-    expect(within(domainBar).getByRole('button', { name: /^Research & Search · \d+$/ })).toBeTruthy()
-
-    // Collapse the Development shelf and expand it again.
-    const collapseDev = screen.getByRole('button', { name: t('collapseSection', { name: en['cat.development'] }) })
-    expect(collapseDev.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(collapseDev)
-    expect(screen.queryByRole('button', { name: 'GitHub' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: t('expandSection', { name: en['cat.development'] }) }))
-    expect(screen.getByRole('button', { name: 'GitHub' })).toBeTruthy()
-
-    // Filter to Research & Search domain pill -> only research items stay visible.
-    fireEvent.click(within(domainBar).getByRole('button', { name: /^Research & Search · \d+$/ }))
+    pickFilter(en.category, en['cat.research'])
     expect(screen.getByRole('button', { name: 'Web search' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'GitHub' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Release helper' })).toBeNull()
 
-    // Reset to All domains and search by tag (`ci` on Release helper).
-    fireEvent.click(within(domainBar).getByRole('button', { name: /^All · \d+$/ }))
+    // Picking the chosen category again shows all, then a tag (`ci` on Release helper) finds it.
+    pickFilter(en.category, en['cat.research'])
     fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'ci' } })
     expect(screen.getByRole('button', { name: 'Release helper' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull()
@@ -805,7 +784,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
       })
     })
 
-    fireEvent.click(within(dialog).getByRole('button', { name: en.connect }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.connect) }))
     await waitFor(() => {
       expect(commands.install).toHaveBeenCalledWith('mcp:slack', {
         auth: 'local',
@@ -819,7 +798,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
 
   it('imports full { "mcpServers": ... } JSON in ExchangeDialog via importMcpServersJson instead of dropping fields', async () => {
     const commands = mount(model())
-    fireEvent.click(screen.getByRole('button', { name: en.moreActions }))
+    fireEvent.click(screen.getByRole('button', { name: en.addAction }))
     fireEvent.click(screen.getByRole('menuitem', { name: en.importMcpJson }))
     const dialog = screen.getByRole('dialog')
     const fullPayload = JSON.stringify({
@@ -832,7 +811,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
     expect(within(dialog).getByRole('status').textContent).toContain('github')
     expect(within(dialog).getByRole('status').textContent).toContain('linear')
 
-    fireEvent.click(within(dialog).getByRole('button', { name: en.install }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.install) }))
     await waitFor(() => {
       expect(commands.importMcpServersJson).toHaveBeenCalledWith(fullPayload)
     })
@@ -879,7 +858,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
       expect(within(dialog).getByLabelText<HTMLInputElement>(en.name).value).toBe('imported-audit')
     })
     expect(within(dialog).getByLabelText<HTMLTextAreaElement>('SKILL.md').value.length).toBeGreaterThan(4000)
-    const createBtn = within(dialog).getByRole<HTMLButtonElement>('button', { name: en.create })
+    const createBtn = within(dialog).getByRole<HTMLButtonElement>('button', { name: hinted(en.create) })
     expect(createBtn.disabled).toBe(false)
     fireEvent.click(createBtn)
     await waitFor(() => {
@@ -893,7 +872,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
 
   it('auto-detects pasted internet sources in AddFromInternetDialog and installs with env, cwd, and category', async () => {
     const commands = mount(model())
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
 
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
@@ -909,7 +888,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
     fireEvent.change(within(dialog).getByLabelText(`${en.envValuePlaceholder} 1`), { target: { value: 'xoxb-live' } })
     fireEvent.change(within(dialog).getByLabelText(en.workingDirLabel), { target: { value: '/tmp/slack' } })
 
-    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => {
       expect(commands.installExtensionFromSource).toHaveBeenCalledWith({
         source: 'npx -y @modelcontextprotocol/server-slack',
@@ -938,7 +917,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
       inspectExtensionSource: vi.fn(async () => ok), installExtensionFromSource: vi.fn(async () => ok), importMcpServersJson: vi.fn(async () => ok),
       testConnector: vi.fn(async () => ok), setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok),
       restoreSkill: vi.fn(async () => ok), setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok),
-      deleteAutomationItem: vi.fn(async () => ok), testAutomation: vi.fn(async () => ok),
+      deleteAutomationItem: vi.fn(async () => ok), duplicateAutomationItem: vi.fn(async () => ok), testAutomation: vi.fn(async () => ok),
     }
     render(<Customize t={t} useModel={select => select(model())} commands={commands as never} market={market} />)
     fireEvent.click(screen.getByRole('button', { name: en.addAction }))
@@ -949,7 +928,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
     })
     expect(within(dialog).getByLabelText<HTMLInputElement>(en.addMarketplaceBranchLabel).value).toBe('main')
     expect(within(dialog).getByLabelText<HTMLInputElement>(en.addMarketplaceSubpathLabel).value).toBe('catalog')
-    fireEvent.click(within(dialog).getByRole('button', { name: en.addMarketplaceSubmit }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.addMarketplaceSubmit) }))
     await waitFor(() => {
       expect(registerCatalog).toHaveBeenCalledWith({
         source: 'https://github.com/openai/plugins/tree/main/catalog',
@@ -986,7 +965,7 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
       ],
     })
     const commands = mount(richConnectors)
-    fireEvent.click(screen.getByRole('button', { name: en.moreActions }))
+    fireEvent.click(screen.getByRole('button', { name: en.addAction }))
     fireEvent.click(screen.getByRole('menuitem', { name: en.exportMcpJson }))
     const exportDialog = screen.getByRole('dialog')
     const exportedJson = within(exportDialog).getByLabelText<HTMLTextAreaElement>(en.importJsonLabel).value
@@ -1005,11 +984,11 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
     })
     // Round-trip directly back into AddFromInternetDialog!
     fireEvent.click(within(exportDialog).getAllByRole('button', { name: en.close })[0]!)
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const internetDlg = screen.getByRole('dialog')
     fireEvent.change(within(internetDlg).getByLabelText(en.addFromInternetInputLabel), { target: { value: exportedJson } })
     expect(within(internetDlg).getByRole('status').textContent).toContain(en['detectedTrack.mcp-server'])
-    fireEvent.click(within(internetDlg).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(internetDlg).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => {
       expect(commands.installExtensionFromSource).toHaveBeenCalledWith({ source: exportedJson })
     })
@@ -1039,7 +1018,7 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
       installExtensionFromSource: vi.fn(async () => ok),
       importMcpServersJson: vi.fn(async () => ok),
       setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
-      setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
+      setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok), duplicateAutomationItem: vi.fn(async () => ok),
       testAutomation: vi.fn(async () => ok),
       ...overrides,
     }
@@ -1049,7 +1028,7 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
 
   it('keeps Inspect preview-only without calling installExtensionFromSource, install, or setEnabled', async () => {
     const { commands } = mountWithInbox()
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
       target: { value: 'npx -y @modelcontextprotocol/server-slack' },
@@ -1069,12 +1048,12 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
       ok: false as const, key: 'reason.CAPABILITY_APPROVAL_REQUIRED' as const, draftId: 'draft-42', retryable: true,
     }))
     const { commands, openInbox } = mountWithInbox({ installExtensionFromSource })
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
       target: { value: 'https://github.com/acme/plugin' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => {
       expect(within(dialog).getByText(en['reason.CAPABILITY_APPROVAL_REQUIRED'])).toBeTruthy()
     })
@@ -1094,12 +1073,12 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
         ok: false as const, key: 'reason.CAPABILITY_DIGEST_MISMATCH' as const, retryable: true,
       })),
     })
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
       target: { value: 'https://github.com/acme/plugin' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => {
       expect(within(dialog).getByText(en['reason.CAPABILITY_DIGEST_MISMATCH'])).toBeTruthy()
     })
@@ -1117,12 +1096,12 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
         ok: false as const, key: 'reason.CAPABILITY_SCOPE_DENIED' as const, rollback,
       })),
     })
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
       target: { value: 'https://github.com/acme/plugin' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => {
       expect(within(dialog).getByText(en['reason.CAPABILITY_SCOPE_DENIED'])).toBeTruthy()
     })
@@ -1151,7 +1130,7 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
         },
       })
     const { commands } = mountWithInbox({ inspectExtensionSource })
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
       target: { value: 'https://github.com/acme/skills/tree/main/demo' },
@@ -1176,12 +1155,12 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
       .mockResolvedValueOnce({ ok: false as const, key: 'reason.extension.fetch-failed' as const, retryable: true })
       .mockResolvedValueOnce(ok)
     const { commands } = mountWithInbox({ installExtensionFromSource })
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
       target: { value: 'https://github.com/acme/plugin' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => {
       expect(within(dialog).getByText(en['reason.extension.fetch-failed'])).toBeTruthy()
     })
@@ -1205,12 +1184,12 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
       ok: false as const, key: 'reason.plugin.change-failed' as const, retryable: true, rollback,
     }))
     const { commands } = mountWithInbox({ installExtensionFromSource })
-    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    addMenu(en.addFromInternetAction)
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
       target: { value: 'https://github.com/acme/plugin' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.installAndEnable) }))
     await waitFor(() => {
       expect(within(dialog).getByRole('button', { name: en.rollbackAction })).toBeTruthy()
     })
@@ -1222,5 +1201,355 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
     expect(within(dialog).getByRole('button', { name: en.rollbackAction })).toBeTruthy()
     expect(installExtensionFromSource).toHaveBeenCalledTimes(1)
     expect(commands.setEnabled).not.toHaveBeenCalled()
+  })
+})
+
+describe('Managing what is installed', () => {
+  const form = (initial: unknown, accept: () => Promise<boolean> = async () => true) => {
+    let snapshot = { value: { httpAllowedHosts: initial } }
+    const listeners = new Set<() => void>()
+    const set = vi.fn(async (_key: string, next: readonly string[]) => {
+      const accepted = await accept()
+      if (accepted) { snapshot = { value: { httpAllowedHosts: [...next] } }; for (const listener of listeners) listener() }
+      return accepted
+    })
+    const ref = { set, getSnapshot: () => snapshot, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } }
+    return { set, getConfigForm: (() => ref) as never }
+  }
+
+  const allowlist = (getConfigForm: never) => {
+    render(<AppsSettings t={t} useIntegrations={select => select({ status: 'absent' })} apps={{ reload: async () => undefined } as never} getConfigForm={getConfigForm} />)
+  }
+
+  it('edits the outbound HTTP allowlist in Settings › Apps and reports each save', async () => {
+    const { set, getConfigForm } = form(['a.example', 7])
+    allowlist(getConfigForm)
+    const box = screen.getByRole('region', { name: en.httpAllowlistTitle })
+    const host = within(box).getByRole('textbox', { name: en.httpAllowlistTitle })
+    const add = within(box).getByRole<HTMLButtonElement>('button', { name: en.httpAllowlistAdd })
+    expect(add.disabled).toBe(true)
+    fireEvent.change(host, { target: { value: ' b.example ' } })
+    await act(async () => { fireEvent.click(add) })
+    expect(set).toHaveBeenLastCalledWith('httpAllowedHosts', ['a.example', 'b.example'])
+    expect(screen.getByText(en.httpAllowlistSaved)).toBeTruthy()
+    fireEvent.change(host, { target: { value: 'b.example' } })
+    fireEvent.click(add)
+    expect(set).toHaveBeenCalledTimes(1)
+    expect((host as HTMLInputElement).value).toBe('')
+    const all = within(box).getByRole('switch', { name: en.httpAllowlistAllowAll })
+    await act(async () => { fireEvent.click(all) })
+    expect(set).toHaveBeenLastCalledWith('httpAllowedHosts', ['*', 'a.example', 'b.example'])
+    await act(async () => { fireEvent.click(all) })
+    expect(set).toHaveBeenLastCalledWith('httpAllowedHosts', ['a.example', 'b.example'])
+    await act(async () => { fireEvent.click(within(box).getByRole('button', { name: 'a.example ×' })) })
+    expect(set).toHaveBeenLastCalledWith('httpAllowedHosts', ['b.example'])
+  })
+
+  it.each([
+    ['a refused write', async (): Promise<boolean> => false, en['reason.generic']],
+    ['a failed write', async (): Promise<boolean> => { throw new Error('disk is full') }, 'disk is full'],
+    ['a failure without a message', async (): Promise<boolean> => { throw 'closed' }, en['reason.generic']],
+  ] as const)('keeps the allowlist and says why after %s', async (_name, accept, message) => {
+    const { getConfigForm } = form([], accept)
+    allowlist(getConfigForm)
+    expect(screen.getByText(en.httpAllowlistEmpty)).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: en.httpAllowlistTitle }), { target: { value: 'c.example' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.httpAllowlistAdd })) })
+    expect(screen.getByRole('alert').textContent).toBe(message)
+    expect(screen.getByText(en.httpAllowlistEmpty)).toBeTruthy()
+  })
+
+  it('switches MCP servers on and off from their row menus', async () => {
+    window.history.replaceState(null, '', '#/plugins')
+    const commands = mount(model())
+    rowMenu('GitHub', en['dir.turnOff'])
+    await waitFor(() => { expect(commands.setEnabled).toHaveBeenCalledWith('mcp:gh', false) })
+    rowMenu('Sentry', en['dir.turnOn'])
+    await waitFor(() => { expect(commands.setEnabled).toHaveBeenCalledWith('mcp:off', true) })
+  })
+
+  it('shows a plugin the runtime does not let members switch', () => {
+    mount(model({ plugins: [plugin({ id: 'fixed', name: 'Fixed', readOnly: true })] }))
+    expect(screen.getByText(en.readOnlyRuntime)).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'Enable Fixed' })).toBeNull()
+  })
+
+  it('tells a viewer of the Space why nothing can be added', () => {
+    mount(model({ viewer: true }))
+    expect(screen.getByText(en['reason.act.viewer'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.addAction })).toBeNull()
+    expect(installButton('arXiv')).toHaveProperty('disabled', true)
+    openTab(en['dir.tab.skills'])
+    fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'zzz' } })
+    expect(screen.getByText('No skills match “zzz”')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.newSkill })).toBeNull()
+  })
+
+  it('saves an edit of a skill opened from its page and toggles it there', async () => {
+    window.history.replaceState(null, '', '#/plugins/skills')
+    const commands = mount(model())
+    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable release-notes' }))
+    await waitFor(() => { expect(commands.setSkillOn).toHaveBeenCalledWith('s1', false) })
+    fireEvent.click(screen.getByRole('button', { name: en.edit }))
+    const editor = screen.getByRole('dialog', { name: en.editSkill })
+    expect(within(editor).queryByLabelText(en.importSkillUrlLabel)).toBeNull()
+    expect(within(editor).getByLabelText<HTMLInputElement>(en.name).readOnly).toBe(true)
+    fireEvent.change(within(editor).getByLabelText(en.description), { target: { value: 'Draft notes' } })
+    fireEvent.click(within(editor).getByRole('button', { name: hinted(en.save) }))
+    await waitFor(() => { expect(commands.saveSkill).toHaveBeenCalledWith(expect.objectContaining({ desc: 'Draft notes' }), expect.objectContaining({ id: 's1' })) })
+    expect(await screen.findByText(en.skillSaved)).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
+    fireEvent.click(screen.getByRole('button', { name: 'mine' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable mine' }))
+    await waitFor(() => { expect(commands.setSkillOn).toHaveBeenLastCalledWith('s3', true) })
+  })
+
+  it('deletes a skill nobody uses only after confirmation', async () => {
+    window.history.replaceState(null, '', '#/plugins/skills')
+    const commands = mount(model({ skills: [skill({ agents: [] })] }))
+    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    fireEvent.click(screen.getByRole('button', { name: en.delete }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual([en.runningSessionsOnlyNoticeOn])
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(commands.deleteSkill).not.toHaveBeenCalled()
+  })
+
+  it('names an unlisted agent by its id and keeps the plugin when the removal is cancelled', () => {
+    const commands = mount(model({ plugins: [plugin({ agents: ['retired'] })] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
+    fireEvent.click(screen.getByRole('button', { name: en.uninstall }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(t('loseItsTools', { names: 'retired' }))).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(commands.remove).not.toHaveBeenCalled()
+  })
+
+  it('warns only about calls in flight when no agent uses the plugin', () => {
+    mount(model({ plugins: [plugin({ agents: [] })] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
+    fireEvent.click(screen.getByRole('button', { name: en.uninstall }))
+    expect(within(screen.getByRole('dialog')).getAllByRole('listitem').map(item => item.textContent)).toEqual([en.callsInFlightFinishFirst])
+  })
+
+  it.each([
+    ['every id installs', ok, ['one', 'two']],
+    ['the first refusal stops the rest', { ok: false, key: 'reason.pending' }, ['one']],
+  ] as const)('imports a pasted plugin set: %s', async (_name, result, calls) => {
+    const install = vi.fn<CustomizeController['install']>(async () => result)
+    mount(model(), { install })
+    fireEvent.click(screen.getByRole('button', { name: en.addAction }))
+    fireEvent.click(screen.getByRole('menuitem', { name: en.importPluginSet }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.importJsonLabel), { target: { value: '["one","two"]' } })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.install) })) })
+    expect(install.mock.calls.map(call => call[0])).toEqual(calls)
+    expect(screen.queryByRole('dialog') === null).toBe(result.ok)
+  })
+
+  it('opens the Inbox or rolls back from the notice of a refused change', async () => {
+    const rollback = vi.fn(async () => ok)
+    const openInbox = vi.fn()
+    const setEnabled = vi.fn(async (): Promise<Outcome> => ({ ok: false, key: 'reason.pending', draftId: 'd-7', rollback }))
+    render(<Customize t={t} useModel={select => select(model())} commands={{ setEnabled } as never} openInbox={openInbox} />)
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
+    fireEvent.click(await screen.findByRole('button', { name: en.openInboxAction }))
+    expect(openInbox).toHaveBeenCalledWith('d-7')
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
+    fireEvent.click(await screen.findByRole('button', { name: en.rollbackAction }))
+    expect(rollback).toHaveBeenCalledOnce()
+    expect(await screen.findByText(en.rolledBack)).toBeTruthy()
+  })
+})
+
+describe('Installing from the marketplace', () => {
+  const entries = [
+    { id: 'remote-mcp', name: 'Remote MCP', desc: 'Server', installed: false, official: false, kind: 'mcp' as const },
+    { id: 'tree-plugin', name: 'Tree plugin', desc: 'From a folder', installed: false, official: false, spec: 'https://github.com/o/r/tree/main/p' },
+    { id: 'plain-plugin', name: 'Plain plugin', desc: 'From npm', installed: false, official: true, spec: 'plain@1' },
+    { id: 'bare-plugin', name: 'Bare plugin', desc: 'By name', installed: false, official: false },
+  ]
+  const card = async (name: string) => (await screen.findByRole('button', { name })).closest('li')!
+  const open = (overrides: Partial<Record<keyof CustomizeController, unknown>> = {}, market: Partial<MarketClient> = {}) => {
+    const commands = { install: vi.fn(async () => ok), installExtensionFromSource: vi.fn(async () => ok), ...overrides }
+    render(<Customize t={t} useModel={select => select(model())} commands={commands as never} market={{ search: async () => entries, ...market }} />)
+    return commands
+  }
+
+  it('sends MCP servers and repository folders through the source installer and allows their build scripts on request', async () => {
+    const installExtensionFromSource = vi.fn<CustomizeController['installExtensionFromSource']>()
+      .mockResolvedValueOnce({ ok: false, key: 'reason.plugin.builds-pending', pendingBuilds: ['sharp'] }).mockResolvedValue(ok)
+    const commands = open({ installExtensionFromSource })
+    fireEvent.click(within(await card('Remote MCP')).getByRole('button', { name: t('dir.installName', { name: 'Remote MCP' }) }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: en.buildsTitle })).getByRole('button', { name: en.buildsAllowAndRetry }))
+    expect(installExtensionFromSource).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'remote-mcp', name: 'remote-mcp', approvedBuilds: ['sharp'] }))
+    fireEvent.click(within(await card('Tree plugin')).getByRole('button', { name: t('dir.installName', { name: 'Tree plugin' }) }))
+    await waitFor(() => { expect(installExtensionFromSource).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'https://github.com/o/r/tree/main/p' })) })
+    expect(commands.install).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Plain plugin', ['plain-plugin', { spec: 'plain@1' }]],
+    ['Bare plugin', ['bare-plugin']],
+  ] as const)('installs %s from its detail page', async (name, args) => {
+    const commands = open()
+    fireEvent.click(await screen.findByRole('button', { name }))
+    fireEvent.click(screen.getByRole('button', { name: hinted(en.install) }))
+    await waitFor(() => { expect(commands.install).toHaveBeenCalledWith(...args) })
+  })
+
+  it('asks for the connection details when a template is connected from its detail page', () => {
+    open()
+    openTab(en['dir.tab.apps'])
+    fireEvent.click(screen.getByRole('button', { name: 'Linear' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted(en.connect) }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByLabelText<HTMLInputElement>(en.name).value).toBe('linear')
+    fireEvent.click(within(within(dialog).getByRole('group', { name: en.connectorAuth })).getByRole('button', { name: en.connectorApiKey }))
+    expect(within(dialog).getByRole('button', { name: en.connectorApiKey }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('narrows the marketplace to one kind', async () => {
+    open()
+    await card('Plain plugin')
+    pickFilter(en['dir.filter.kind'], en['dir.mcpServer'])
+    expect(screen.getByRole('button', { name: 'Remote MCP' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Plain plugin' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'arXiv' })).toBeNull()
+  })
+
+  const register = async () => {
+    addMenu(en.addMarketplaceAction)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addMarketplaceInputLabel), { target: { value: 'https://example.test/catalog.json' } })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.addMarketplaceSubmit) })) })
+    return dialog
+  }
+
+  it('says that this Space cannot add marketplaces when the index service takes none', async () => {
+    open()
+    expect((await register()).textContent).toContain(en.marketplaceUnavailable)
+  })
+
+  it('names an already added marketplace by its address when it has no title', async () => {
+    open({}, { registerCatalog: async () => ({ ok: true, url: 'https://example.test/catalog.json', alreadyRegistered: true }) })
+    await register()
+    expect(screen.getByText(t('marketplaceAlreadyAdded', { name: 'https://example.test/catalog.json' }))).toBeTruthy()
+  })
+
+  it('keeps the marketplace dialog open with the reason it was refused', async () => {
+    open({}, { registerCatalog: async () => ({ ok: false, message: 'Not a catalog' }) })
+    expect((await register()).textContent).toContain('Not a catalog')
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+})
+
+describe('Plugin and connector page actions', () => {
+  const page = (item: PluginEntity, extra: Partial<Parameters<typeof PluginPage>[0]> = {}) => {
+    const actions = { onEnable: vi.fn(), onReauth: vi.fn() }
+    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={item} backLabel={en.backToCustomize} onBack={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} {...actions} {...extra} />)
+    return actions
+  }
+
+  it('connects an installed connector that is switched off', () => {
+    const { onEnable } = page(plugin({ id: 'mcp:off', kind: 'connector', name: 'Sentry', on: false }))
+    fireEvent.click(screen.getByRole('button', { name: en.connect }))
+    expect(onEnable).toHaveBeenCalledWith('mcp:off', true)
+  })
+
+  it('offers to sign in again from the banner of a connector that needs it', () => {
+    const { onReauth } = page(plugin({ id: 'mcp:slack', kind: 'connector', name: 'Slack', conn: 'signin' }))
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: en.reauthorize }))
+    expect(onReauth).toHaveBeenCalledWith('mcp:slack')
+  })
+
+  it('switches one component of a bundle', () => {
+    const { onEnable } = page(plugin({ id: 'b', group: 'bundle', name: 'Bundle', rows: [{ rowId: 'r', moduleName: '@o/part', entryId: 'e-1', enabled: true }] }))
+    fireEvent.click(screen.getByRole('switch', { name: /@o\/part/ }))
+    expect(onEnable).toHaveBeenCalledWith('e-1', false)
+  })
+})
+
+describe('Previewing a source and an agent environment', () => {
+  it('counts every server and skill found in one source', async () => {
+    const server = (serverName: string) => ({ serverName, transport: 'stdio', command: 'npx', args: [], auth: 'local', category: 'development', tags: [] })
+    const found = (slug: string) => ({ slug, name: slug, description: slug, body: 'b', markdown: 'm', category: 'development', tags: [], source: 's', version: '1', digest: 'd' })
+    mount(model(), {
+      inspectExtensionSource: vi.fn(async () => ({
+        ok: true,
+        value: { track: 'claude-plugin', source: 'o/r', name: 'kit', description: 'd', category: 'development', tags: [], mcpServers: [server('a'), server('b')], skills: [found('x'), found('y')], warnings: [] },
+      })),
+    })
+    addMenu(en.addFromInternetAction)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), { target: { value: 'https://github.com/o/r' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.detectSource }))
+    expect(await within(dialog).findByText(t('detectedSummaryMcp', { n: 2 }))).toBeTruthy()
+    expect(within(dialog).getByText(t('detectedSummarySkills', { n: 2 }))).toBeTruthy()
+  })
+})
+
+describe('A plugin that failed to load', () => {
+  it('says what to do on its page and keeps the code and report as detail', () => {
+    mount(model({ plugins: [plugin({ id: 'broken', name: 'Broken', error: 'future-code', errorDetail: 'no entry' })] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Broken' }))
+    expect(screen.getByRole('alert').textContent).toContain(en['pluginError.unknown'])
+    expect(screen.getByRole('alert').textContent).toContain(`${t('pluginErrorCode', { code: 'future-code' })} · no entry`)
+  })
+})
+
+describe('Undo notice and the next change', () => {
+  it('withdraws the Undo before the Host answers the next change', async () => {
+    const undo = vi.fn(async () => ok)
+    const setEnabled = vi.fn(async () => ({ ok: true, value: 'x', undo }))
+    mount(model(), { setEnabled })
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
+    await screen.findByText(en.undo)
+    setEnabled.mockImplementationOnce(() => new Promise(() => undefined))
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
+    expect(screen.queryByText(en.undo)).toBeNull()
+  })
+
+  it('takes the notice away when its Undo is pressed', async () => {
+    const undo = vi.fn(() => new Promise<never>(() => undefined))
+    mount(model(), { setEnabled: vi.fn(async () => ({ ok: true, value: 'x', undo })) })
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Web search' }))
+    fireEvent.click(await screen.findByText(en.undo))
+    expect(undo).toHaveBeenCalledOnce()
+    expect(screen.queryByText(en.undo)).toBeNull()
+  })
+})
+
+describe('Connector test results and missing plugin details', () => {
+  it.each([
+    ['the Host refuses the test', { ok: false, key: 'reason.pending' }, en['reason.pending']],
+    ['the connector answers without a tool list', { ok: true, value: { ok: false } }, en.connectorTestFailed],
+  ])('reports a failure when %s', async (_case, answer, message) => {
+    window.history.replaceState(null, '', '#/plugins')
+    mount(model(), { testConnector: vi.fn(async () => answer) })
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub' }))
+    fireEvent.click(screen.getByRole('button', { name: en.testConnection }))
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(screen.queryByText(t('connectorTestOk', { n: 0 }))).toBeNull()
+  })
+
+  it('shows the not-found page when the open plugin leaves the catalog', () => {
+    let current = model()
+    const view = () => <Customize t={t} useModel={select => select(current)} commands={{ reload: vi.fn() } as never} />
+    const { rerender } = render(view())
+    fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
+    expect(screen.getByRole('heading', { name: 'Web search' })).toBeTruthy()
+    current = model({ plugins: [] })
+    rerender(view())
+    expect(screen.getByText(en.pluginNotFound)).toBeTruthy()
+  })
+
+  it('shows only the error code when the plugin error carries no detail', () => {
+    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ error: 'operation-error' })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    expect(within(screen.getByRole('alert')).getByText(t('pluginErrorCode', { code: 'operation-error' })).textContent).toBe('Code: operation-error')
   })
 })

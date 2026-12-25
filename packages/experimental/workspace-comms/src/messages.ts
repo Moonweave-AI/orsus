@@ -8,18 +8,21 @@ import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/orsus-experimental-space-chat'
 import {
   EntityId, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest, type CollabHumanVerdict,
-  type EntityFilter, type EntityPage, type EntitySummary, type SemanticField, type WorkspaceActor,
+  type EntityFilter, type EntityPage, type EntityPatch, type EntitySummary, type SemanticField, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './mission-scheduler.ts'
 import {
-  entityHref, entityOf, guard, humanTitle, idOf, isRetired, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch,
+  bumpPatch, entityHref, entityOf, guard, humanTitle, idOf, isRetired, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch,
   refOf, refuse, whereText, type CommsContext,
 } from './core.ts'
 import { addressesEveryone, isStopCommand, maskQuotedAndCode } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
 import { matchNamedRosterAgents } from './mission-scheduler.ts'
 import { roomAgentProfilesOf } from './turn-router.ts'
+
+/** Target of a row about a message that has no id: a send that has not posted, or one recorded without the id. */
+const UNPOSTED = 'new'
 
 /** Kind name. */
 export const MESSAGE_KIND = 'message'
@@ -74,7 +77,26 @@ function countDeliveries(c: CommsContext, deliveries: readonly ChatDelivery[]): 
   }
 }
 
+/** Text and state a forwarded copy takes from the message it quotes. */
+function forwardOf(c: CommsContext, message: ChatMessage): { from: string; text: string; gone: boolean } | undefined {
+  const from = c.domain.table('forward').get(message.id)
+  if (from === undefined) return undefined
+  if (message.originalDeleted === true) return { from, text: '', gone: true }
+  const source = c.chat.message(ChatMessageId(from), message.author)
+  // An author who can no longer read the original keeps the text the copy was stored with.
+  if (source === undefined) return { from, text: message.content, gone: false }
+  return source.deleted === undefined ? { from, text: source.content, gone: false } : { from, text: '', gone: true }
+}
+
+/** Patches of every forwarded copy of one message, so their projected text follows it. */
+function copyPatches(c: CommsContext, id: string): EntityPatch[] {
+  return [...c.domain.table('forward').entries()]
+    .filter(([, from]) => from === id)
+    .map(([copy]) => putPatch(c, MESSAGE_KIND, copy))
+}
+
 function messageEntity(c: CommsContext, message: ChatMessage): WorkspaceEntity {
+  const forwarded = forwardOf(c, message)
   const rx: Record<string, string[]> = {}
   for (const reaction of message.reactions ?? []) (rx[reaction.emoji] ??= []).push(idOf(reaction.by))
   const replyTo = message.refs.find(ref => ref.kind === 'message')?.id
@@ -91,7 +113,12 @@ function messageEntity(c: CommsContext, message: ChatMessage): WorkspaceEntity {
   return entityOf(c, MESSAGE_KIND, message.id, {
     conv: message.channelId,
     from: idOf(message.author),
-    text: message.deleted === undefined ? message.content : '',
+    text: message.deleted === undefined ? forwarded?.text ?? message.content : '',
+    notice: message.notice === undefined || message.deleted !== undefined || message.editedAt !== undefined
+      ? undefined
+      : plain(message.notice),
+    forwardedFrom: forwarded?.from,
+    originalDeleted: forwarded?.gone === true ? true : undefined,
     at: message.createdAt,
     edited: message.editedAt !== undefined,
     deleted: message.deleted !== undefined,
@@ -345,6 +372,8 @@ interface SendExtra {
   }[] | undefined
   readonly refs?: readonly ChatRef[] | undefined
   readonly referenceUrls?: readonly string[] | undefined
+  /** Original of a forwarded copy. */
+  readonly forwardedFrom?: ChatMessageId | undefined
 }
 
 const routeField: SemanticField<string | string[]> = {
@@ -384,6 +413,19 @@ function summarizeMessage(c: CommsContext, entity: WorkspaceEntity): EntitySumma
   }
 }
 
+/** Take back the copies of a forward that failed part way; rejects with every cause when a copy could not be removed. */
+async function withdrawCopies(c: CommsContext, actor: WorkspaceActor, copies: readonly ChatMessageId[], cause: unknown): Promise<void> {
+  const results = await Promise.allSettled(copies.map(async (id) => {
+    await c.chat.withdrawMessage(id, refOf(actor))
+    await c.domain.table('forward').delete(id)
+    await c.workspace.indexEntityRefs(actor.spaceId, { kind: MESSAGE_KIND, id }, [])
+    c.workspace.announce(actor.spaceId, [bumpPatch(c, MESSAGE_KIND, id, 'drop', actor.spaceId)])
+  }))
+  const causes: unknown[] = [cause]
+  for (const result of results) if (result.status === 'rejected') causes.push(result.reason)
+  if (causes.length > 1) throw new AggregateError(causes, 'The forward failed and some of its copies could not be removed.')
+}
+
 /**
  * Register the `message` kind and its actions.
  * @param c - communication context.
@@ -391,8 +433,8 @@ function summarizeMessage(c: CommsContext, entity: WorkspaceEntity): EntitySumma
  * @returns one disposer that removes every registration.
  */
 export function registerMessages(c: CommsContext, workspace: WorkspaceDomainService): () => void {
-  const send = (actor: WorkspaceActor, conv: string, text: string, extra: SendExtra) => ({
-    target: target('new', excerpt(text)),
+  const posting = (actor: WorkspaceActor, conv: string, text: string, extra: SendExtra) => ({
+    target: target(UNPOSTED, excerpt(text)),
     text: { key: 'message.sent', params: { excerpt: excerpt(text) } },
     async apply() {
       if (actor.kind === 'human') {
@@ -442,6 +484,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             ...(options.routed && effectiveRoute !== undefined ? { route: effectiveRoute.map(id => ResidentId(id)) } : {}),
             ...(attachments.length === 0 ? {} : { attachments }),
             ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
+            ...(extra.forwardedFrom === undefined ? {} : { forwardedFrom: extra.forwardedFrom }),
           }
           return c.chat instanceof SpaceChat
             ? c.chat.postMessage(actorRef, {
@@ -709,11 +752,29 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       }
     },
   })
+  /** Posts one message; the activity row names the id it got, so the row's excerpt can follow a deletion. */
+  const send = (actor: WorkspaceActor, conv: string, text: string, extra: SendExtra) => {
+    const plan = posting(actor, conv, text, extra)
+    return {
+      ...plan,
+      async apply() {
+        const outcome = await plan.apply()
+        return { ...outcome, target: target(outcome.value.id, excerpt(text)) }
+      },
+    }
+  }
   const disposeKind = workspace.registerKind(MESSAGE_KIND, {
     descriptor: {
       summary: 'Chat message in a group channel or direct message.',
       searchableFields: ['text'],
       summarize: entity => summarizeMessage(c, entity),
+    },
+    // A viewer who cannot read the message cannot be shown to be quoting a live one, so the excerpt stays out too.
+    // A row that names no message quotes only its own input and keeps it.
+    withholds(id: EntityId, viewer: WorkspaceActor): boolean {
+      if (id === UNPOSTED) return false
+      const message = c.chat.message(ChatMessageId(id), refOf(viewer))
+      return message === undefined || message.deleted !== undefined || message.originalDeleted === true
     },
     list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
       const ref = refOf(viewer)
@@ -763,6 +824,10 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
     kind: sk.enum(CHAT_REF_KINDS),
     id: sk.string({ min: 1 }),
   })
+  const forwardInput = sk.object({
+    id: sk.entityRef(MESSAGE_KIND, { aliases: ['messageId'] }),
+    targets: sk.array(sk.entityRef(GROUP_KIND), { min: 1, aliases: ['to', 'conversations'] }),
+  })
   const sendInput = sk.object({
     conv: sk.entityRef(GROUP_KIND, { aliases: ['group', 'groupId', 'channel', 'channelId'] }),
     text: sk.string({ trim: true, min: 1, aliases: ['content', 'body', 'message'] }),
@@ -794,9 +859,35 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
     id: messageIdField,
     pinned: sk.optional(sk.boolean()),
   })
+  const attachmentInput = sk.object({
+    id: messageIdField,
+    attachment: sk.string({ min: 1 }),
+  })
 
   const disposers = [
     disposeKind,
+    workspace.registerAction('readAttachment', {
+      authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Read one file attached to a message, as base64.',
+      input: attachmentInput,
+      plan(input, actor) {
+        // Reading the file takes the same access as reading its message.
+        const message = messageOf(c, input.id, actor)
+        if (message.deleted !== undefined || message.originalDeleted === true) refuse('message.gone')
+        const file = message.attachments?.find(item => item.id === input.attachment)
+        if (file === undefined) refuse('message.not-found')
+        return {
+          target: target(message.id, ''),
+          text: { key: 'message.attachment-read' },
+          // A read writes no activity row, and a member who may only read the Space may run it.
+          silent: true,
+          reads: true,
+          apply: () => Promise.resolve({ value: { name: file.fileName, mediaType: file.mediaType, data: file.data }, patches: [] }),
+        }
+      },
+    }),
     workspace.registerAction('sendMessage', {
       authority: 'routine',
       area: 'comms',
@@ -815,6 +906,62 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         const targetId = (input.to ?? input.id) as string
         const parent = messageOf(c, targetId, actor)
         return send(actor, parent.channelId, input.text, { replyTo: parent.id })
+      },
+    }),
+    workspace.registerAction('forwardMessage', {
+      authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Forward a message to other conversations as a reference to the original.',
+      input: forwardInput,
+      // One forward of a person at a time, so a failed one takes back only its own copies.
+      lockKeys: (_input, actor) => [`forward:${actor.id}`],
+      plan(input, actor) {
+        const message = messageOf(c, input.id, actor)
+        const sourceId = c.domain.table('forward').get(message.id) ?? message.id
+        const source = c.chat.message(ChatMessageId(sourceId), refOf(actor))
+        if (message.deleted !== undefined || source === undefined || source.deleted !== undefined) refuse('message.gone')
+        const targets = [...new Set(input.targets)]
+        const sender = refOf(actor)
+        for (const conv of targets) {
+          // Reading a conversation is not enough: someone who left it can still read it but cannot post there.
+          const member = c.chat.channel(ChannelId(conv), sender)?.members
+            .some(item => item.kind === sender.kind && idOf(item) === idOf(sender))
+          if (conv === message.channelId || member !== true) refuse('message.forward-target')
+        }
+        return {
+          target: target(message.id, excerpt(source.content)),
+          text: { key: 'message.forwarded', params: { excerpt: excerpt(source.content) } },
+          async apply() {
+            const patches: EntityPatch[] = []
+            const made: ChatMessageId[] = []
+            // A group deleted meanwhile cannot be listed; asking it would stop the other copies from being taken back.
+            const copiesIn = (conv: string) => c.chat.channel(ChannelId(conv), sender) === undefined
+              ? []
+              : c.chat.messages(ChannelId(conv), sender)
+                .filter(item => item.forwardedFrom === sourceId && idOf(item.author) === idOf(sender))
+                .map(item => item.id)
+            for (const conv of targets) {
+              const held = new Set(copiesIn(conv))
+              try {
+                const sent = await send(actor, conv, source.content, {
+                  forwardedFrom: ChatMessageId(sourceId),
+                  attachments: (source.attachments ?? [])
+                    .map(file => ({ fileName: file.fileName, mediaType: file.mediaType, data: file.data })),
+                }).apply()
+                made.push(sent.value.id)
+                await c.domain.table('forward').put(sent.value.id, sourceId)
+                patches.push(...sent.patches, putPatch(c, MESSAGE_KIND, sent.value.id))
+              } catch (error) {
+                // A send can fail after its copy was stored, so the failed conversation is searched too.
+                const stored = copiesIn(conv).filter(id => !held.has(id))
+                await withdrawCopies(c, actor, [...new Set([...made, ...stored])], error)
+                throw error
+              }
+            }
+            return { value: null, patches }
+          },
+        }
       },
     }),
     workspace.registerAction('editMessage', {
@@ -841,7 +988,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
               },
               [input.text],
             )
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
+            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)] }
           },
           inverse: () => ({ action: 'editMessage', input: { id: message.id, text: message.content } }),
         }
@@ -860,7 +1007,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           text: { key: 'message.deleted', params: { excerpt: excerpt(message.content) } },
           async apply() {
             await guard(() => c.chat.deleteMessage(message.id, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
+            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)] }
           },
           inverse: () => ({ action: 'restoreMessage', input: { id: message.id } }),
         }
@@ -879,7 +1026,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           text: { key: 'message.restored', params: { excerpt: excerpt(message.content) } },
           async apply() {
             await guard(() => c.chat.restoreMessage(message.id, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
+            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)] }
           },
           inverse: () => ({ action: 'deleteMessage', input: { id: message.id } }),
         }

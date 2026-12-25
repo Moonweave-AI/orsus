@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write memory-system/infra/README.md
 /orsus-agent-memory-postgresql-pgvector-paradedb-bm25-infrastructure:
-  en: cecaa86c5ddd84a1
-  zh: c389897e049db596
+  en: c4b2c931a189c4b7
+  zh: 4ab5f0e25ca13aa0
 /orsus-agent-memory-postgresql-pgvector-paradedb-bm25-infrastructure/services:
   en: 89c1290062da798c
   zh: cfe79d0ade895a30

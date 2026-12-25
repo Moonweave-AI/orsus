@@ -1,6 +1,6 @@
 /** Group creation, membership, reply routing, preferences, stop, and handoffs. */
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ChatChannel } from '../src/index.ts'
 import { assertSpaceChatConfig, chatChannelMigration, chatChannelSchema, SpaceChat } from '../src/index.ts'
@@ -30,7 +30,8 @@ async function group(h: ChatHarness): Promise<ChatChannel> {
 
 describe('createGroup', () => {
   it('reports the configured limits', async () => {
-    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 5, maxHandoffHops: 6, groupRetentionDays: 30 })
+    expect((await boot()).chat.groupLimits())
+      .toEqual({ maxGroupRecipients: 5, maxHandoffHops: 8, defaultHandoffHops: 6, groupRetentionDays: 30 })
   })
 
   it('stores trimmed rules with the creator first and a durable group scope', async () => {
@@ -319,6 +320,25 @@ describe('reply routing', () => {
   })
 })
 
+describe('turns for a resident that cannot take them', () => {
+  it('are skipped without reaching the resident', async () => {
+    const h = await boot()
+    h.residents.set(lead, view(lead, 'Ada', []))
+    const channel = await group(h)
+    const spaceChat = h.chat as SpaceChat
+    const trigger = await spaceChat.postMessage(h.human, { channelId: channel.id, content: 'anyone?', deliver: false })
+    h.residents.set(h.agentB.resident, { ...view(h.agentB.resident, 'Bea', []), state: 'archived' })
+    h.directMessages.length = 0
+    const skipped = { status: 'skipped', resident: h.agentB.resident, reason: 'unavailable' }
+    const turn = { channelId: channel.id, resident: h.agentB.resident }
+    await expect(spaceChat.deliverStep({ ...turn, author: h.human, content: 'work', assignedSlice: 'all' })).resolves.toEqual(skipped)
+    await expect(spaceChat.deliverFloorTurn({ ...turn, messageId: trigger.message.id, floorState: {
+      turnPosition: 1, turnTotal: 1, previousSpeakers: [], upcomingSpeakers: [], allowPass: false, isFinalTurn: true,
+    } })).resolves.toEqual(skipped)
+    expect(h.directMessages).toEqual([])
+  })
+})
+
 describe('latestMessages', () => {
   it('returns the newest message of each channel the member belongs to', async () => {
     const h = await boot()
@@ -401,7 +421,7 @@ describe('handoffs', () => {
     const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
     const first = await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'review this', threadId: thread.id })
     expect(h.chat.handoffs(channel.id, h.human)).toEqual([
-      { threadId: first.thread.id, from: lead, to: h.agentB.resident, state: 'asking', hops: 1 },
+      { threadId: first.thread.id, from: lead, to: h.agentB.resident, state: 'asking', hops: 1, cap: 6, granted: 0, grantable: 0, ceiling: 6 },
     ])
     await h.bus.send(h.agentB, { to: h.agentA, act: 'accept', content: 'on it', threadId: first.thread.id })
     expect(h.chat.handoffs(channel.id, h.agentA)[0]?.state).toBe('working')
@@ -420,6 +440,178 @@ describe('handoffs', () => {
     expect(h.chat.handoffs(channel.id, h.human).find(item => item.threadId === second.thread.id)?.state).toBe('stopped')
     await expect(h.chat.stopHandoff(channel.id, 'missing', h.human)).rejects.toMatchObject({ code: 'message-not-found' })
     expect(h.chat.handoffs((await h.chat.openDirect(h.human, h.agentA)).id, h.human)).toEqual([])
+  })
+})
+
+describe('allowing more handoffs', () => {
+  const capped = async () => {
+    const h = await boot()
+    const channel = await group(h)
+    await h.chat.updateGroup(channel.id, { maxHops: 2 }, h.human)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'loop', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    let sent = 0
+    const say = async (count: number) => {
+      for (let index = 0; index < count; index++) {
+        const [from, to] = sent++ % 2 === 0 ? [h.agentA, h.agentB] : [h.agentB, h.agentA]
+        await h.bus.send(from, { to, act: 'inform', content: 'more', threadId: thread.id })
+      }
+    }
+    const frozen = () => vi.waitFor(() => { expect(h.bus.thread(thread.id)?.state).toBe('frozen') })
+    await say(3)
+    await frozen()
+    return { h, channel, thread, say, frozen }
+  }
+
+  it('adds two to one thread, records who and when, and opens it again', async () => {
+    const { h, channel, thread } = await capped()
+    expect(h.chat.handoffs(channel.id, h.human)[0]).toMatchObject({ state: 'capped', cap: 2, granted: 0, grantable: 2 })
+    expect(await h.chat.allowHandoffs(channel.id, thread.id, h.human)).toMatchObject({ cap: 4, granted: 2, grantable: 0 })
+    expect(h.bus.thread(thread.id)?.state).toBe('open')
+    const reopened = await h.reopenChat()
+    expect(reopened.channel(channel.id, h.human)?.handoffGrants).toEqual([
+      { threadId: thread.id, hops: 2, by: h.human, at: h.clock.now().getTime() },
+    ])
+  })
+
+  it('adds grants up to the deployment limit and then offers no more', async () => {
+    const { h, channel, thread, say, frozen } = await capped()
+    for (const cap of [4, 6]) {
+      expect(await h.chat.allowHandoffs(channel.id, thread.id, h.human)).toMatchObject({ cap })
+      await say(2)
+      await frozen()
+    }
+    expect(h.chat.handoffs(channel.id, h.human)[0]).toMatchObject({ state: 'capped', cap: 6, grantable: 0, ceiling: 6 })
+    await expect(h.chat.allowHandoffs(channel.id, thread.id, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+  })
+
+  it('refuses an agent and leaves the thread frozen', async () => {
+    const { h, channel, thread } = await capped()
+    await expect(h.chat.allowHandoffs(channel.id, thread.id, h.agentA)).rejects.toMatchObject({ code: 'actor-not-human' })
+    expect(h.bus.thread(thread.id)?.state).toBe('frozen')
+  })
+
+  it('leaves a thread the bus froze for another reason frozen', async () => {
+    const { h, channel, thread } = await capped()
+    await h.bus.unfreeze(thread.id, h.human)
+    await h.bus.freeze(thread.id, 'loop', h.human)
+    expect(h.chat.handoffs(channel.id, h.human)[0]).toMatchObject({ state: 'capped', grantable: 0 })
+    await expect(h.chat.allowHandoffs(channel.id, thread.id, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    expect(h.bus.thread(thread.id)).toMatchObject({ state: 'frozen', frozenReason: 'loop' })
+  })
+
+  it('allows more on a thread that reached its limit while the bus could not freeze it', async () => {
+    const h = await boot()
+    h.ctx.logger.error = (() => undefined) as never
+    h.bus.freeze = () => Promise.reject(new Error('bus down'))
+    const channel = await group(h)
+    await h.chat.updateGroup(channel.id, { maxHops: 2 }, h.human)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'loop', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    for (const [from, to] of [[h.agentA, h.agentB], [h.agentB, h.agentA], [h.agentA, h.agentB]] as const) {
+      await h.bus.send(from, { to, act: 'inform', content: 'more', threadId: thread.id })
+    }
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('capped')
+    expect(await h.chat.allowHandoffs(channel.id, thread.id, h.human)).toMatchObject({ cap: 4, granted: 2 })
+    expect(h.bus.thread(thread.id)?.state).toBe('open')
+  })
+
+  it('counts what was allowed for each thread on its own', async () => {
+    const { h, channel, thread } = await capped()
+    const other = await h.bus.openThread(h.agentA, { topic: 'other', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'inform', content: 'more', threadId: other.id })
+    await h.chat.allowHandoffs(channel.id, thread.id, h.human)
+    const granted = new Map(h.chat.handoffs(channel.id, h.human).map(item => [item.threadId, item.granted]))
+    expect(granted.get(thread.id)).toBe(2)
+    expect(granted.get(other.id)).toBe(0)
+  })
+
+  it('refuses a thread that is not at its limit or not listed', async () => {
+    const { h, channel, thread } = await capped()
+    await h.chat.allowHandoffs(channel.id, thread.id, h.human)
+    await expect(h.chat.allowHandoffs(channel.id, thread.id, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.allowHandoffs(channel.id, 'missing', h.human)).rejects.toMatchObject({ code: 'message-not-found' })
+  })
+
+  it('records one grant when two calls overlap', async () => {
+    const { h, channel, thread } = await capped()
+    const results = await Promise.allSettled([1, 2].map(() => h.chat.allowHandoffs(channel.id, thread.id, h.human)))
+    expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+    expect(h.chat.channel(channel.id, h.human)?.handoffGrants).toHaveLength(1)
+  })
+
+  it('takes the grant back when the thread cannot be reopened', async () => {
+    const { h, channel, thread } = await capped()
+    h.bus.unfreeze = () => Promise.reject(new Error('bus down'))
+    await expect(h.chat.allowHandoffs(channel.id, thread.id, h.human)).rejects.toThrow('bus down')
+    expect(h.chat.channel(channel.id, h.human)?.handoffGrants ?? []).toEqual([])
+  })
+
+  it('records a takeover as the member stopping the thread', async () => {
+    const { h, channel, thread } = await capped()
+    await h.chat.stopHandoff(channel.id, thread.id, h.human)
+    expect(h.bus.thread(thread.id)).toMatchObject({ frozenReason: 'Stopped from the group', frozenBy: h.human })
+    expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('stopped')
+  })
+})
+
+describe('forwarded copies of a deleted message', () => {
+  it('stores and returns no text until the original is restored', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const other = await group(h)
+    const original = (await h.chat.postMessage(h.human, { channelId: channel.id, content: 'secret plan' })).message
+    const copy = (await h.chat.postMessage(h.human, { channelId: other.id, content: 'secret plan', forwardedFrom: original.id })).message
+    await h.chat.deleteMessage(original.id, h.human)
+    const gone = h.chat.message(copy.id, h.agentA)
+    expect(gone).toMatchObject({ content: '', originalDeleted: true })
+    expect(gone).not.toHaveProperty('withheld')
+    expect(JSON.stringify(h.chat.messages(other.id, h.agentA))).not.toContain('secret plan')
+    await expect(h.chat.editMessage(copy.id, 'x', h.human)).rejects.toMatchObject({ code: 'message-deleted' })
+    await h.chat.restoreMessage(original.id, h.human)
+    expect(h.chat.message(copy.id, h.agentA)).toMatchObject({ content: 'secret plan' })
+    expect(h.chat.message(copy.id, h.agentA)?.originalDeleted).toBeUndefined()
+  })
+
+  it('keeps the text of a copy when two members delete the original at once', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const other = await group(h)
+    const attachments = [{ fileName: 'plan.txt', mediaType: 'text/plain', data: 'SGVsbG8=' }]
+    const original = (await h.chat.postMessage(h.human, { channelId: channel.id, content: 'secret plan' })).message
+    const copy = (await h.chat.postMessage(h.human, {
+      channelId: other.id, content: 'secret plan', attachments, forwardedFrom: original.id,
+    })).message
+    await Promise.all([h.chat.deleteMessage(original.id, h.human), h.chat.deleteMessage(original.id, h.human)])
+    const gone = h.chat.message(copy.id, h.agentA)
+    expect(gone).toMatchObject({ content: '', originalDeleted: true })
+    expect(gone).not.toHaveProperty('attachments')
+    await Promise.all([h.chat.restoreMessage(original.id, h.human), h.chat.restoreMessage(original.id, h.human)])
+    expect(h.chat.message(copy.id, h.agentA)).toMatchObject({ content: 'secret plan', attachments })
+  })
+
+  it('refuses a change to a copy, whose readers see the original', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const original = (await h.chat.postMessage(h.human, { channelId: channel.id, content: 'plan' })).message
+    const copy = (await h.chat.postMessage(h.human, { channelId: channel.id, content: 'plan', forwardedFrom: original.id })).message
+    await expect(h.chat.editMessage(copy.id, 'x', h.human)).rejects.toMatchObject({ code: 'message-forbidden' })
+    expect(h.chat.message(copy.id, h.human)?.content).toBe('plan')
+  })
+
+  it('refuses a new copy of a deleted original and drops kept text when the original is purged', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const other = await group(h)
+    const original = (await h.chat.postMessage(h.human, { channelId: channel.id, content: 'secret plan' })).message
+    const copy = (await h.chat.postMessage(h.human, { channelId: other.id, content: 'secret plan', forwardedFrom: original.id })).message
+    await h.chat.deleteMessage(original.id, h.human)
+    await expect(h.chat.postMessage(h.human, { channelId: other.id, content: 'secret plan', forwardedFrom: original.id }))
+      .rejects.toMatchObject({ code: 'message-deleted' })
+    await h.chat.deleteGroup(channel.id, h.human)
+    await h.clock.advance(31 * 86_400_000)
+    expect(await h.chat.purgeExpiredGroups()).toBe(1)
+    const stored = h.ctx.storageDomain.get('chat_message')!.table('message').get(copy.id)
+    expect(stored).toMatchObject({ content: '', originalDeleted: true })
+    expect(stored).not.toHaveProperty('withheld')
   })
 })
 
@@ -515,5 +707,24 @@ describe('config', () => {
     expect(() => { assertSpaceChatConfig({ ...valid, groupRetentionDays: 0 }) }).toThrow(/groupRetentionDays/)
     expect(() => { assertSpaceChatConfig({ ...valid, maxGroupRecipients: 1 }) }).toThrow(/maxGroupRecipients/)
     expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 5, maxHandoffHops: 0, groupRetentionDays: 30 }) }).toThrow(/maxHandoffHops/)
+    expect(() => { assertSpaceChatConfig({ ...valid, defaultHandoffHops: 21 }) }).toThrow(/defaultHandoffHops/)
+    expect(() => { assertSpaceChatConfig({ ...valid, defaultHandoffHops: 6 }) }).not.toThrow()
+  })
+})
+
+describe('what automations hear', () => {
+  it('announces a message of a person in a group, with who may read it, and nothing else', async () => {
+    const h = await boot()
+    const heard: unknown[] = []
+    h.ctx.on('space/group-message', (posted) => { heard.push(posted) })
+    const channel = await group(h)
+    const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'Ship it?' })
+    await h.chat.postMessage(h.agentA, { channelId: channel.id, content: 'Soon.' })
+    const direct = await h.chat.createChannel({ scope: { kind: 'dm', ref: 'dm-1' }, members: [h.human, bo] })
+    await h.chat.postMessage(h.human, { channelId: direct.id, content: 'Between us' })
+    expect(heard).toEqual([{
+      messageId: posted.message.id, groupId: channel.id, groupName: 'Launch', authorId: h.human.principal, text: 'Ship it?',
+      at: posted.message.createdAt, memberIds: [h.human.principal, h.agentA.resident, h.agentB.resident],
+    }])
   })
 })

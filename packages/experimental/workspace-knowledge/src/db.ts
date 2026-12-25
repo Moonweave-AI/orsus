@@ -13,6 +13,7 @@ import {
   type WorkspaceActor, type WorkspaceDomainService,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { SpaceStateError } from '@moonweaveai/orsus-space'
+import { DEFAULT_DB_SCHEMA } from './db-columns.ts'
 import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
   DB_CHART_AGGREGATIONS, DB_CHART_TYPES, DB_FILTER_OPS, DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS,
@@ -31,16 +32,6 @@ export const DEFAULT_DB_VIEWS: readonly DbViewRecord[] = [
   { id: 'v-board', name: 'Board', kind: 'board' },
   { id: 'v-gallery', name: 'Gallery', kind: 'gallery' },
   { id: 'v-calendar', name: 'Calendar', kind: 'calendar' },
-]
-
-/** Default schema columns created for a database doc. */
-export const DEFAULT_DB_SCHEMA: readonly DbPropertyRecord[] = [
-  { id: 'name', name: 'Name', type: 'text', show: true, locked: true },
-  { id: 'status', name: 'Status', type: 'select', show: true },
-  { id: 'owner', name: 'Owner', type: 'person', show: true },
-  { id: 'date', name: 'Target', type: 'date', show: true },
-  { id: 'area', name: 'Area', type: 'multi', show: true },
-  { id: 'risk', name: 'Risk', type: 'select', show: true },
 ]
 
 /** Projected database payload embedded on `DocEntity.db`. */
@@ -1470,7 +1461,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         assertRowPageAssignable(ports, actor.spaceId, page.id, { id: rowId, rowPageId: input.rowPageId })
         return {
           target: target(page),
-          text: { key: 'doc.db-row-created', params: { title: input.title ?? 'Untitled' } },
+          text: { key: 'doc.db-row-created', params: { rowId, title: input.title ?? 'Untitled' } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const current = stored !== undefined
@@ -1587,7 +1578,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         }
         return {
           target: target(page),
-          text: { key: 'doc.db-row-updated', params: { title: input.patch.title ?? prior.title } },
+          text: { key: 'doc.db-row-updated', params: { rowId: prior.id, title: input.patch.title ?? prior.title, ...(input.patch.status === undefined ? {} : { status: input.patch.status }) } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const latest = readLatestDb(stored)
@@ -2045,7 +2036,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         const suffix = input.suffix ?? ' (copy)'
         return {
           target: target(page),
-          text: { key: 'doc.db-row-duplicated', params: { title: source.title } },
+          text: { key: 'doc.db-row-duplicated', params: { rowId: source.id, title: source.title } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const latest = readLatestDb(stored)
@@ -2227,7 +2218,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         if (targetRow === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
         return {
           target: target(page),
-          text: { key: 'doc.db-row-opened', params: { title: targetRow.title || 'Untitled' } },
+          text: { key: 'doc.db-row-opened', params: { rowId: targetRow.id, title: targetRow.title || 'Untitled' } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const latest = readLatestDb(stored)

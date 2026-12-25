@@ -1,36 +1,33 @@
-- banner:
+- main:
   - navigation "Session hierarchy":
-    - button "Use the ask_user_question tool to"
-  - text: Standard mode
+    - button "Rename session": Use the ask_user_question tool to
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More actions"
-  - button "Session actions for Use the ask_user_question tool to"
-  - button "Open right sidebar"
-- text: "Use the ask_user_question tool to ask me exactly one multi-select question with id \"color\", question \"Which color do you prefer?\", header \"Pick one\", and two options: label \"Blue\" with description \"A cool recessive hue that reads as calm and trustworthy in long reading sessions and dense dashboards.\", and label \"Green\" with description \"A restful mid-spectrum hue with the highest perceived brightness, easiest on the eye over long sessions.\" Set multi_select to true. After I answer, reply with the single word DONE and stop. {{clock}}"
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Asked questions" [expanded]
-- button "Think The user wants me to use the ask_user_question tool with specific parameters. Let me do exactly that."
-- button "Ask question 1/1 answered" [expanded]
-- term: Which color do you prefer?
-- definition: Blue Include accessibility notes
-- button "Inspect"
-- button "Think The user answered \"Blue\". I should now reply with the single word DONE and stop."
-- paragraph: DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- button "Turn on plan mode": Plan
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current deepseek-v4-flash": deepseek-v4-flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "8.8K tok · Cache hit 95%": 8.8K tokCache hit 95%
-- button "3% of context used": 3%
+  - text: "Use the ask_user_question tool to ask me exactly one multi-select question with id \"color\", question \"Which color do you prefer?\", header \"Pick one\", and two options: label \"Blue\" with description \"A cool recessive hue that reads as calm and trustworthy in long reading sessions and dense dashboards.\", and label \"Green\" with description \"A restful mid-spectrum hue with the highest perceived brightness, easiest on the eye over long sessions.\" Set multi_select to true. After I answer, reply with the single word DONE and stop. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 1 tool {{duration}}" [expanded]
+  - button "Think"
+  - button "Ask question 1/1 answered {{duration}}" [expanded]
+  - term: Which color do you prefer?
+  - definition: Blue Include accessibility notes
+  - button "Inspect"
+  - button "Think"
+  - paragraph: DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "8.8K tok · Cache hit 95%": 8.8K tokCache hit 95%
+  - button "3% of context used": 3%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current deepseek-v4-flash": deepseek-v4-flash

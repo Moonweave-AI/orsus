@@ -1,5 +1,5 @@
 /**
- * Fill an isolated DSH home with a lab-like organization for visual review: a Space `Acme`, three members, three
+ * Fill an isolated Orsus home with a lab-like organization for visual review: a Space `Acme`, three members, three
  * teams, eight roles with holders, three skills, and three credential references.
  * Usage: `pnpm tsx scripts/seed-people-demo.ts --home <empty-or-scratch-dir>`.
  *
@@ -115,7 +115,7 @@ export class HostCaller {
   private n = 0
   /**
    * @param origin - scheme, host, and port of the Host.
-   * @param cookie - the `dsh-auth-*` cookie the tokenized URL issued.
+   * @param cookie - the `orsus-auth-*` cookie the tokenized URL issued.
    * @param http - fetch implementation.
    */
   constructor(private readonly origin: string, private readonly cookie: string, private readonly http: HostFetch) {}
@@ -129,7 +129,7 @@ export class HostCaller {
   static async open(url: string, http: HostFetch): Promise<HostCaller> {
     const target = new URL(url)
     const response = await http(target.href, { method: 'GET', redirect: 'manual' })
-    const cookie = (response.headers.getSetCookie?.() ?? []).map(line => line.split(';')[0] ?? '').find(pair => pair.startsWith('dsh-auth-'))
+    const cookie = (response.headers.getSetCookie?.() ?? []).map(line => line.split(';')[0] ?? '').find(pair => pair.startsWith('orsus-auth-'))
     if (cookie === undefined) throw new Error('seed-people-demo: the Host issued no session cookie; pass the tokenized URL it printed')
     return new HostCaller(target.origin, cookie, http)
   }
@@ -251,7 +251,7 @@ export async function seed(home: string): Promise<number> {
     owner ??= invited.principalId
   }
   if (owner === null) throw new Error('seed-people-demo: no owner member')
-  ctx.provide('humanInbox', { post: () => Promise.reject(new Error('seed: no inbox')), onChange: () => () => {} } as never)
+  ctx.provide('humanInbox', { post: () => Promise.reject(new Error('seed: no inbox')), onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
   ctx.provide('residents', { get: () => undefined, list: () => [] } as never)
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)
   ctx.provide('autonomyAllowances', { get: () => undefined, list: () => [] } as never)

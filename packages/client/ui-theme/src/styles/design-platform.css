@@ -1,270 +1,165 @@
-/* Figma font-weight 510 (an SF Pro variable-font weight) always renders as
-   font-weight: 500 in this UI — non-variable webfonts snap intermediate
-   weights unpredictably across platforms. */
-/* LEGACY ALIAS static ramps. The neutral and neutral-bluish names resolve to the
- * warm gray ramp in tokens.css (the old purple-tinted stops are gone); the hue
- * ramps are fixed brand and status values with no dark-theme variant. */
+/* Semantic aliases read by feature components. Every alias forwards to a role of tokens.css, so the light,
+ * dark, preset and custom themes all reach it without a second palette. New values belong in tokens.css. */
+
+/* Fixed-name ramps read by file icons, terminal output and charts. */
 body {
-  --dsw-static-amber-100: rgb(254, 245, 231);
-  --dsw-static-amber-400: rgb(247, 173, 49);
-  --dsw-static-amber-500: rgb(245, 158, 11);
-  --dsw-static-amber-600: rgb(221, 134, 41);
-  --dsw-static-amber-900: rgb(39, 36, 31);
-  --dsw-static-blue-100: rgb(219, 234, 254);
-  --dsw-static-blue-300: rgb(147, 197, 253);
-  --dsw-static-blue-400: rgb(96, 165, 250);
-  --dsw-static-blue-450: rgb(77, 147, 248);
-  --dsw-static-blue-500: rgb(59, 130, 246);
-  --dsw-static-blue-50: rgb(239, 246, 255);
-  --dsw-static-blue-50p: rgb(234, 243, 255);
-  --dsw-static-blue-600: rgb(37, 99, 235);
-  --dsw-static-blue-75: rgb(229, 240, 255);
-  --dsw-static-blue-800: rgb(30, 64, 175);
-  --dsw-static-blue-900: rgb(14, 48, 116);
-  --dsw-static-blue-950: rgb(23, 37, 84);
-  --dsw-static-orsus-100: rgb(239, 232, 255);
-  --dsw-static-orsus-200: rgb(224, 210, 255);
-  --dsw-static-orsus-300: rgb(194, 172, 255);
-  --dsw-static-orsus-400: rgb(163, 131, 255);
-  --dsw-static-orsus-450: rgb(111, 73, 230);
-  --dsw-static-orsus-500: rgb(111, 73, 230);
-  --dsw-static-orsus-50: rgb(246, 241, 255);
-  --dsw-static-orsus-600: rgb(101, 65, 177);
-  --dsw-static-orsus-700-delete: rgb(77, 43, 132);
-  --dsw-static-orsus-800: rgb(58, 43, 84);
-  --dsw-static-orsus-900: rgb(40, 49, 66);
-  --dsw-static-green-100: rgb(230, 250, 237);
-  --dsw-static-green-400: rgb(78, 209, 126);
-  --dsw-static-green-500: rgb(34, 197, 94);
-  --dsw-static-green-500-a08: rgb(34 197 94 / 8%);
-  --dsw-static-green-500-a12: rgb(34 197 94 / 12%);
-  --dsw-static-green-900: rgb(35, 60, 44);
-  --dsw-static-red-100: rgb(254, 226, 226);
-  --dsw-static-red-400: rgb(242, 90, 90);
-  --dsw-static-red-400-a12: rgb(242 90 90 / 12%);
-  --dsw-static-red-500: rgb(239, 68, 68);
-  --dsw-static-red-50: rgb(254, 242, 242);
-  --dsw-static-red-600: rgb(236, 19, 19);
-  --dsw-static-red-600-a08: rgb(236 19 19 / 8%);
-  --dsw-static-red-900: rgb(87, 12, 12);
+  --dsw-static-amber-400: var(--dsw-cat-amber);
+  --dsw-static-amber-500: var(--dsw-cat-amber);
+  --dsw-static-amber-600: var(--dsw-cat-amber-text);
+  --dsw-static-blue-400: var(--dsw-cat-sky);
+  --dsw-static-blue-500: var(--dsw-cat-sky);
+  --dsw-static-blue-600: var(--dsw-cat-sky-text);
+  --dsw-static-blue-950: var(--dsw-cat-sky-text);
+  --dsw-static-orsus-450: var(--dsw-cat-indigo);
+  --dsw-static-orsus-500: var(--dsw-cat-indigo);
+  --dsw-static-green-500: var(--dsw-cat-emerald);
+  --dsw-static-red-500: var(--dsw-cat-rose);
+  --dsw-static-red-600: var(--dsw-cat-rose);
   --dsw-static-neutral-00: var(--dsw-gray-0);
   --dsw-static-neutral-50: var(--dsw-gray-50);
   --dsw-static-neutral-100: var(--dsw-gray-100);
-  --dsw-static-neutral-150: var(--dsw-gray-150);
   --dsw-static-neutral-200: var(--dsw-gray-200);
-  --dsw-static-neutral-250: var(--dsw-gray-300);
-  --dsw-static-neutral-300: var(--dsw-gray-300);
   --dsw-static-neutral-400: var(--dsw-gray-400);
   --dsw-static-neutral-500: var(--dsw-gray-500);
-  --dsw-static-neutral-550: var(--dsw-gray-600);
-  --dsw-static-neutral-600: var(--dsw-gray-600);
   --dsw-static-neutral-700: var(--dsw-gray-700);
   --dsw-static-neutral-800: var(--dsw-gray-800);
   --dsw-static-neutral-850: var(--dsw-gray-850);
-  --dsw-static-neutral-900: var(--dsw-gray-900);
   --dsw-static-neutral-1000: var(--dsw-gray-1000);
   --dsw-static-neutral-bluish-00: var(--dsw-gray-0);
-  --dsw-static-neutral-bluish-50: var(--dsw-gray-50);
-  --dsw-static-neutral-bluish-60: var(--dsw-gray-50);
-  --dsw-static-neutral-bluish-75: var(--dsw-gray-100);
-  --dsw-static-neutral-bluish-100: var(--dsw-gray-100);
-  --dsw-static-neutral-bluish-150: var(--dsw-gray-150);
-  --dsw-static-neutral-bluish-200: var(--dsw-gray-200);
   --dsw-static-neutral-bluish-300: var(--dsw-gray-300);
-  --dsw-static-neutral-bluish-400: var(--dsw-gray-400);
-  --dsw-static-neutral-bluish-500: var(--dsw-gray-500);
-  --dsw-static-neutral-bluish-600: var(--dsw-gray-500);
-  --dsw-static-neutral-bluish-700: var(--dsw-gray-600);
-  --dsw-static-neutral-bluish-750: var(--dsw-gray-700);
-  --dsw-static-neutral-bluish-800: var(--dsw-gray-800);
-  --dsw-static-neutral-bluish-850: var(--dsw-gray-850);
-  --dsw-static-neutral-bluish-875: var(--dsw-gray-875);
   --dsw-static-neutral-bluish-900: var(--dsw-gray-900);
-  --dsw-static-neutral-bluish-950: var(--dsw-gray-950);
-  --dsw-static-neutral-bluish-1000: var(--dsw-gray-900);
 }
 
 body {
-  /* LEGACY ALIAS material and text roles; canonical names are --dsw-bg-*, --dsw-text-*,
-   * --dsw-state-*, and --dsw-border-* in tokens.css, which also own the dark values. */
   --dsw-ink: var(--dsw-text-1);
-  --dsw-field: color-mix(in srgb, var(--dsw-text-1) 6%, transparent);
-  --dsw-field-hover: color-mix(in srgb, var(--dsw-text-1) 9%, transparent);
-  --dsw-ink-rgb: 9 9 11;
-  --dsw-control-outline: rgb(9 9 11 / 52%);
-  --dsw-disabled: var(--dsw-text-disabled);
+  --dsw-field: color-mix(in srgb, var(--dsw-text-1) 4%, transparent);
+  --dsw-field-hover: color-mix(in srgb, var(--dsw-text-1) 7%, transparent);
+  /* Quiet buttons and pills: a flat neutral fill that shows on every surface, so they need no line. */
+  --dsw-control-fill: color-mix(in srgb, var(--dsw-text-1) 7%, transparent);
+  --dsw-control-fill-hover: color-mix(in srgb, var(--dsw-text-1) 11%, transparent);
+  --dsw-control-fill-pressed: color-mix(in srgb, var(--dsw-text-1) 15%, transparent);
+  /* The raised part of a segmented control. */
+  --dsw-thumb: var(--dsw-bg-elevated);
+  --dsw-control-outline: color-mix(in srgb, var(--dsw-text-1) 46%, transparent);
   --dsw-ring-stroke: var(--dsw-accent);
   --dsw-ring-halo: color-mix(in srgb, var(--dsw-accent) 25%, transparent);
-  --dsw-focus: 0 0 0 1px var(--dsw-ring-stroke), 0 0 0 4px var(--dsw-ring-halo);
-
-  /* Accent roles bound to --dsw-accent so theme switches propagate across all controls. */
-  --dsw-accent-grad-hover: linear-gradient(180deg, var(--dsw-accent) 0%, var(--dsw-accent-hover) 100%);
-  --dsw-accent-gradient: linear-gradient(135deg, #7a3fbb 0%, #9157d4 55%, #a167e5 100%);
-
-  --dsw-agent-grad: linear-gradient(135deg, #9157d4 0%, #7a3fbb 100%);
-  --dsw-success-ring: rgb(16 185 129 / 22%);
-  --dsw-warn-ring: rgb(245 158 11 / 26%);
-  --dsw-danger-ring: rgb(244 63 94 / 22%);
-  --dsw-info-ring: rgb(14 165 233 / 22%);
-  --dsw-neutral-soft: var(--dsw-bg-sunken);
-  --dsw-neutral-ring: var(--dsw-border-default);
-  --dsw-idle: var(--dsw-gray-500);
-  --dsw-mask-scrim: rgb(9 9 11 / 18%);
-  --dsw-toast-bg: var(--dsw-gray-925);
-  --dsw-toast-fg: var(--dsw-gray-0);
-  --dsw-toast-fg-2: var(--dsw-gray-200);
-
-  /* LEGACY ALIAS shadows. New code uses --dsw-shadow-{menu,popover,dialog,toast} on
-   * floating layers only and a 1px border elsewhere. */
-  --dsw-sh-xs: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 5%);
-  --dsw-sh-sm: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 4%), 0 1px 3px rgb(var(--dsw-shadow-rgb) / 6%);
-  --dsw-sh-md: 0 2px 4px -2px rgb(var(--dsw-shadow-rgb) / 6%), 0 4px 8px -2px rgb(var(--dsw-shadow-rgb) / 8%);
-  --dsw-sh-lg: 0 12px 16px -4px rgb(var(--dsw-shadow-rgb) / 8%), 0 4px 6px -2px rgb(var(--dsw-shadow-rgb) / 3%);
-  --dsw-sh-xl: 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 18%);
-  --dsw-sh-inset: inset 0 0 0 0 transparent;
-  --dsw-elev-shadow-2: var(--dsw-sh-xs);
-  --dsw-elev-shadow-3: var(--dsw-sh-lg);
-  --dsw-elev-shadow-4: var(--dsw-sh-xl);
-
-  /* Chart tokens. */
-  --dsw-chart-grid: rgb(9 9 11 / 6%);
-  --dsw-chart-axis: var(--dsw-text-3);
-  --dsw-chart-tooltip-bg: var(--dsw-bg-raised);
-  --dsw-chart-tooltip-shadow: 0 0 0 1px var(--dsw-border-subtle), var(--dsw-sh-lg);
-  --dsw-chart-area-top: 0.24;
-  --dsw-chart-cursor: rgb(9 9 11 / 18%);
-
   --dsw-focus-ring-color: var(--dsw-ring-stroke);
+  --dsw-idle: var(--dsw-text-3);
+  --dsw-toast-bg: var(--dsw-bg-elevated);
+  --dsw-toast-fg: var(--dsw-text-1);
+
+  /* Shadow aliases. Floating layers use --dsw-shadow-{menu,popover,dialog,toast}; everything else uses a border. */
+  --dsw-sh-xs: var(--dsw-elevation-xs);
+  --dsw-sh-sm: var(--dsw-elevation-sm);
+  --dsw-sh-md: var(--dsw-elevation-md);
+  --dsw-sh-lg: var(--dsw-elevation-lg);
+  --dsw-sh-xl: 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 22%);
+  --dsw-sh-inset: inset 0 0 0 0 transparent;
 
   --dsw-alias-bg-base: var(--dsw-bg-canvas);
   --dsw-alias-bg-document-preview: var(--dsw-bg-sunken);
-  --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-accent) 30%, transparent);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-accent) 28%, transparent);
   --dsw-alias-label-document-preview: var(--dsw-text-2);
   --dsw-alias-bg-layer-1: var(--dsw-bg-surface);
   --dsw-alias-bg-layer-2: var(--dsw-bg-raised);
   --dsw-alias-bg-layer-3: var(--dsw-bg-elevated);
-  --dsw-alias-bg-mask-1: var(--dsw-mask-scrim);
-  --dsw-alias-bg-mask-2: rgb(9 9 11 / 12%);
-  --dsw-alias-bg-mask-3: rgb(9 9 11 / 48%);
-  --dsw-alias-bg-mask-photo: rgb(0 0 0 / 88%);
-  --dsw-alias-bg-mask-drop: rgb(244 244 246 / 72%);
+  --dsw-alias-bg-mask-1: var(--dsw-scrim);
+  --dsw-alias-bg-mask-3: var(--dsw-scrim);
+  --dsw-alias-bg-mask-drop: color-mix(in srgb, var(--dsw-bg-canvas) 78%, transparent);
   --dsw-alias-bg-module-platform: var(--dsw-bg-raised);
   --dsw-alias-bg-sunken: var(--dsw-bg-sunken);
-  --dsw-alias-bg-multi-select: var(--dsw-bg-sunken);
   --dsw-alias-bg-overlay: var(--dsw-bg-sunken);
-  --dsw-alias-bg-skeleton: rgb(9 9 11 / 5%);
-  --dsw-alias-border-inverted2: transparent;
+  --dsw-alias-bg-skeleton: color-mix(in srgb, var(--dsw-text-1) 6%, transparent);
   --dsw-alias-border-inverted: transparent;
-  --dsw-alias-border-l1: rgb(9 9 11 / 5%);
+  --dsw-alias-border-l1: var(--dsw-border-subtle);
   --dsw-alias-border-l2-darkmode-thin: var(--dsw-border-subtle);
   --dsw-alias-border-l2: var(--dsw-border-subtle);
-  --dsw-alias-border-l3: rgb(9 9 11 / 11%);
+  --dsw-alias-border-l3: var(--dsw-border-default);
   --dsw-alias-border-l4: var(--dsw-border-default);
-  --dsw-alias-brand-primary-invert: var(--dsw-ink);
   --dsw-alias-brand-accent: var(--dsw-accent);
   --dsw-alias-brand-primary: var(--dsw-ink);
-  --dsw-alias-brand-text: var(--dsw-ink);
   --dsw-alias-button-contrast-fill: var(--dsw-text-2);
   --dsw-alias-button-elevated-fill: var(--dsw-bg-raised);
   --dsw-alias-button-floating-fill: var(--dsw-bg-elevated);
-  --dsw-alias-button-floating-hover: var(--dsw-gray-100);
+  --dsw-alias-button-floating-hover: color-mix(in srgb, var(--dsw-text-1) 6%, var(--dsw-bg-elevated));
   --dsw-alias-button-ghost-active-border: var(--dsw-border-default);
   --dsw-alias-button-ghost-active-fill: var(--dsw-state-selected);
-  --dsw-alias-button-ghost-active-hover: var(--dsw-state-pressed);
   --dsw-alias-button-info-fill: var(--dsw-accent);
-  --dsw-alias-button-info-hover: var(--dsw-accent-hover);
-  --dsw-alias-button-primary-dimmed: var(--dsw-bg-sunken);
   --dsw-alias-button-primary-fill: var(--dsw-accent);
-  --dsw-alias-button-primary-hover: var(--dsw-accent-hover);
-  --dsw-alias-button-tool-bar-fill-invisible: rgb(24 24 27 / 36%);
-  --dsw-alias-button-tool-bar-fill: rgb(24 24 27 / 72%);
-  --dsw-alias-button-tool-bar-hover: rgb(24 24 27 / 84%);
+  /* Controls drawn over a photo or a live screen keep a dark material in both themes. */
+  --dsw-alias-button-tool-bar-fill: rgb(28 28 30 / 78%);
+  --dsw-alias-button-tool-bar-hover: rgb(54 54 59 / 88%);
   --dsw-alias-interactive-bg-active: var(--dsw-state-pressed);
-  --dsw-alias-interactive-bg-hover-accent: var(--dsw-state-selected);
-  --dsw-alias-interactive-bg-hover-danger: rgb(244 63 94 / 8%);
-  --dsw-alias-interactive-bg-hover-solid: var(--dsw-gray-100);
+  --dsw-alias-interactive-bg-hover-danger: var(--dsw-danger-bg);
+  --dsw-alias-interactive-bg-hover-solid: color-mix(in srgb, var(--dsw-text-1) 6%, var(--dsw-bg-elevated));
   --dsw-alias-interactive-bg-hover: var(--dsw-state-hover);
   --dsw-alias-interactive-bg-selected: var(--dsw-state-selected);
   --dsw-alias-label-caption: var(--dsw-text-3);
   --dsw-alias-label-deep-diving: var(--dsw-agent-fg);
-  --dsw-alias-label-deep-diving-shimmer: #4f2c9c;
   --dsw-alias-label-dimmed: var(--dsw-text-3);
   --dsw-alias-label-primary-bluish: var(--dsw-text-1);
   --dsw-alias-label-primary-dimmed: var(--dsw-text-1);
   --dsw-alias-label-primary-foreground: var(--dsw-accent-fg);
-  --dsw-alias-label-primary-inverted: #ffffff;
+  --dsw-alias-label-primary-inverted: var(--dsw-bg-canvas);
   --dsw-alias-label-primary: var(--dsw-text-1);
   --dsw-alias-label-secondary: var(--dsw-text-2);
-  --dsw-alias-label-shimmer: rgb(9 9 11 / 30%);
+  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-text-1) 36%, transparent);
   --dsw-alias-label-tertiary: var(--dsw-text-3);
   --dsw-alias-menu-icon: var(--dsw-text-2);
   --dsw-alias-link: var(--dsw-accent-text);
-  --dsw-alias-markdown-citation: var(--dsw-bg-sunken);
-  --dsw-alias-markdown-code-block-banner: var(--dsw-gray-150);
+  --dsw-alias-markdown-citation: var(--dsw-state-hover);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-bg-sunken);
   --dsw-alias-markdown-code-block: var(--dsw-bg-sunken);
-  --dsw-alias-markdown-code-segment-selected: var(--dsw-bg-surface);
-  --dsw-alias-markdown-code-segment-unselected: var(--dsw-bg-sunken);
-  --dsw-alias-markdown-inline-code: var(--dsw-bg-sunken);
-  --dsw-alias-markdown-placeholder: var(--dsw-bg-sunken);
-  --dsw-alias-markdown-tag: var(--dsw-bg-sunken);
-  --dsw-alias-scrollbar-bg-l1: rgb(9 9 11 / 16%);
-  --dsw-alias-scrollbar-bg-l2: rgb(9 9 11 / 16%);
-  --dsw-alias-scrollbar-hover-l1: rgb(9 9 11 / 30%);
-  --dsw-alias-scrollbar-hover-l2: rgb(9 9 11 / 30%);
+  --dsw-alias-markdown-inline-code: var(--dsw-state-selected);
+  --dsw-alias-scrollbar-bg-l1: rgb(0 0 0 / 16%);
+  --dsw-alias-scrollbar-bg-l2: rgb(0 0 0 / 16%);
+  --dsw-alias-scrollbar-hover-l1: rgb(0 0 0 / 30%);
+  --dsw-alias-scrollbar-hover-l2: rgb(0 0 0 / 30%);
   --dsw-alias-state-business-primary: var(--dsw-accent-text);
   --dsw-alias-state-business-tertiary: var(--dsw-accent-soft);
-  --dsw-alias-code-diff-added: rgb(16 185 129 / 10%);
-  --dsw-alias-code-diff-deleted: rgb(244 63 94 / 9%);
-  --dsw-alias-file-diff-added-bg: #e7f8f1;
-  --dsw-alias-file-diff-added-gutter: #eefaf5;
-  --dsw-alias-file-diff-added-marker: #059669;
-  --dsw-alias-file-diff-deleted-bg: #fee9ed;
-  --dsw-alias-file-diff-deleted-gutter: #fef0f3;
-  --dsw-alias-file-diff-deleted-marker: #e11d48;
+  --dsw-alias-code-diff-added: var(--dsw-success-bg);
+  --dsw-alias-code-diff-deleted: var(--dsw-danger-bg);
+  --dsw-alias-file-diff-added-bg: color-mix(in srgb, var(--dsw-success-dot) 14%, var(--dsw-bg-canvas));
+  --dsw-alias-file-diff-added-gutter: color-mix(in srgb, var(--dsw-success-dot) 9%, var(--dsw-bg-canvas));
+  --dsw-alias-file-diff-added-marker: var(--dsw-success-fg);
+  --dsw-alias-file-diff-deleted-bg: color-mix(in srgb, var(--dsw-danger-dot) 14%, var(--dsw-bg-canvas));
+  --dsw-alias-file-diff-deleted-gutter: color-mix(in srgb, var(--dsw-danger-dot) 9%, var(--dsw-bg-canvas));
+  --dsw-alias-file-diff-deleted-marker: var(--dsw-danger-fg);
   --dsw-alias-state-error-primary: var(--dsw-danger-fg);
-  --dsw-alias-state-error-secondary: #f43f5e;
+  --dsw-alias-state-error-secondary: var(--dsw-danger-dot);
   --dsw-alias-state-error-tertiary: var(--dsw-danger-bg);
   --dsw-alias-state-idle-primary: var(--dsw-idle);
   --dsw-alias-state-success-primary: var(--dsw-success-fg);
-  --dsw-alias-state-success-secondary: #10b981;
+  --dsw-alias-state-success-secondary: var(--dsw-success-dot);
   --dsw-alias-state-success-tertiary: var(--dsw-success-bg);
   --dsw-alias-state-warn-label: var(--dsw-warn-fg);
-  --dsw-alias-state-warn-primary: var(--dsw-warn-dot);
-  --dsw-alias-state-warn-secondary: #f59e0b;
+  --dsw-alias-state-warn-primary: var(--dsw-warn-fg);
+  --dsw-alias-state-warn-secondary: var(--dsw-warn-dot);
   --dsw-alias-state-warn-tertiary: var(--dsw-warn-bg);
-  --dsw-alias-switch-thumb: #ffffff;
+  --dsw-alias-state-info-primary: var(--dsw-info-fg);
+  --dsw-alias-state-info-tertiary: var(--dsw-info-bg);
   --dsw-alias-toast-bg: var(--dsw-toast-bg);
   --dsw-alias-toast-label: var(--dsw-toast-fg);
-  --dsw-alias-tooltip-bg: #16161a;
+  --dsw-alias-tooltip-bg: #2a2a2f;
   --dsw-alias-tooltip-fg: #ffffff;
   --dsw-alias-tooltip-border: rgb(255 255 255 / 12%);
   --dsw-alias-tooltip-key-bg: rgb(255 255 255 / 16%);
-  --dsw-alias-turn-trigger-bg: var(--dsw-bg-sunken);
+  --dsw-alias-turn-trigger-bg: var(--dsw-state-hover);
   --dsw-alias-turn-trigger-bg-hover: var(--dsw-state-selected);
   --dsw-specific-bubble-highlight: var(--dsw-accent-soft);
-  --dsw-specific-bubble: rgb(9 9 11 / 5%);
+  --dsw-specific-bubble: color-mix(in srgb, var(--dsw-text-1) 5%, transparent);
   --dsw-specific-input-major: var(--dsw-bg-surface);
-  --dsw-specific-login-input: var(--dsw-bg-sunken);
-  --dsw-menu-surface-fill: rgba(255, 255, 255, 0.78);
-  --dsw-alias-menu-group-header-fill: rgba(255, 255, 255, 0.94);
+  /* Menus are opaque elevated surfaces. */
+  --dsw-menu-surface-fill: var(--dsw-bg-elevated);
+  --dsw-alias-menu-group-header-fill: color-mix(in srgb, var(--dsw-bg-elevated) 94%, transparent);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
   --dsw-specific-selector: var(--dsw-bg-sunken);
   --dsw-specific-sidebar-fill: var(--dsw-bg-chrome);
   --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-accent);
-  --dsw-specific-sidebar-nav-item-active: var(--dsw-state-selected);
   --dsw-specific-sidebar-nav-item-hover: var(--dsw-state-hover);
-  --dsw-specific-tip: var(--dsw-bg-sunken);
-
-  /* Extended semantic alias tokens. */
-  --dsw-alias-agent: var(--dsw-agent-fg);
-  --dsw-alias-agent-soft: var(--dsw-agent-bg);
-  --dsw-alias-agent-ring: var(--dsw-agent-border);
-  --dsw-alias-state-info-primary: var(--dsw-info-fg);
-  --dsw-alias-state-info-secondary: var(--dsw-info-dot);
-  --dsw-alias-state-info-tertiary: var(--dsw-info-bg);
+  --dsw-specific-tip: var(--dsw-bg-raised);
   --dsw-alias-accent-text: var(--dsw-accent-text);
   --dsw-alias-accent-fill: var(--dsw-accent);
-  --dsw-alias-accent-fill-hover: var(--dsw-accent-hover);
   --dsw-alias-accent-soft: var(--dsw-accent-soft);
   --dsw-alias-control-outline: var(--dsw-control-outline);
 
@@ -272,295 +167,77 @@ body {
 }
 
 body[data-ds-dark-theme] {
-  --dsw-ink-rgb: 255 255 255;
-  --dsw-control-outline: rgb(255 255 255 / 42%);
-  --dsw-ring-stroke: var(--dsw-accent-text);
-  --dsw-ring-halo: color-mix(in srgb, var(--dsw-accent-text) 32%, transparent);
-
-  --dsw-accent-gradient: linear-gradient(135deg, #7a3fbb 0%, #9157d4 55%, #c695ff 100%);
-
-  --dsw-agent-grad: linear-gradient(135deg, #9157d4 0%, #7a3fbb 100%);
-  --dsw-success-ring: rgb(16 185 129 / 30%);
-  --dsw-warn-ring: rgb(245 158 11 / 32%);
-  --dsw-danger-ring: rgb(244 63 94 / 32%);
-  --dsw-info-ring: rgb(14 165 233 / 30%);
-  --dsw-neutral-soft: rgb(255 255 255 / 6%);
-  --dsw-toast-bg: var(--dsw-bg-elevated);
-  --dsw-toast-fg: var(--dsw-text-1);
-  --dsw-toast-fg-2: var(--dsw-text-2);
-
-  --dsw-sh-xs: 0 1px 2px rgb(0 0 0 / 40%);
-  --dsw-sh-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 1px 3px rgb(0 0 0 / 30%);
-  --dsw-sh-md: 0 2px 4px -2px rgb(0 0 0 / 50%), 0 4px 8px -2px rgb(0 0 0 / 40%);
-  --dsw-sh-lg: 0 12px 16px -4px rgb(0 0 0 / 50%), 0 4px 6px -2px rgb(0 0 0 / 30%);
-  --dsw-sh-xl: 0 24px 48px -12px rgb(0 0 0 / 70%);
-  --dsw-sh-inset: inset 0 1px 0 rgb(255 255 255 / 4%);
-
-  --dsw-chart-grid: rgb(255 255 255 / 7%);
-  --dsw-chart-cursor: rgb(255 255 255 / 22%);
-
-  --dsw-alias-bg-layer-2: var(--dsw-bg-raised);
-  --dsw-alias-bg-mask-2: rgb(0 0 0 / 24%);
-  --dsw-alias-bg-mask-3: rgb(0 0 0 / 64%);
-  --dsw-alias-bg-mask-drop: rgb(9 9 11 / 72%);
-  --dsw-alias-bg-skeleton: rgb(255 255 255 / 7%);
-  --dsw-alias-border-inverted2: rgb(255 255 255 / 8%);
-  --dsw-alias-border-inverted: rgb(255 255 255 / 6%);
-  --dsw-alias-border-l1: rgb(255 255 255 / 5%);
-  --dsw-alias-border-l3: rgb(255 255 255 / 12%);
-  --dsw-alias-button-floating-hover: var(--dsw-bg-elevated);
-  --dsw-alias-button-primary-hover: var(--dsw-accent-hover);
-  --dsw-alias-button-tool-bar-fill: rgb(39 39 42 / 78%);
-  --dsw-alias-button-tool-bar-hover: rgb(63 63 70 / 88%);
-  --dsw-alias-interactive-bg-hover-danger: rgb(255 123 112 / 12%);
-  --dsw-alias-interactive-bg-hover-solid: var(--dsw-bg-elevated);
-  --dsw-alias-label-deep-diving-shimmer: #e3d3ff;
-  --dsw-alias-label-dimmed: var(--dsw-text-3);
-  --dsw-alias-label-primary-foreground: var(--dsw-accent-fg);
-  --dsw-alias-label-primary-inverted: var(--dsw-bg-canvas);
-  --dsw-alias-label-shimmer: rgb(255 255 255 / 45%);
-  --dsw-alias-markdown-code-block-banner: var(--dsw-bg-subtle);
-  --dsw-alias-scrollbar-bg-l1: rgb(255 255 255 / 16%);
-  --dsw-alias-scrollbar-bg-l2: rgb(255 255 255 / 16%);
-  --dsw-alias-scrollbar-hover-l1: rgb(255 255 255 / 30%);
-  --dsw-alias-scrollbar-hover-l2: rgb(255 255 255 / 30%);
-  --dsw-alias-code-diff-added: rgb(95 200 138 / 12%);
-  --dsw-alias-code-diff-deleted: rgb(255 123 112 / 12%);
-  --dsw-alias-file-diff-added-bg: #16281d;
-  --dsw-alias-file-diff-added-gutter: #112017;
-  --dsw-alias-file-diff-added-marker: #5fc88a;
-  --dsw-alias-file-diff-deleted-bg: #2e1816;
-  --dsw-alias-file-diff-deleted-gutter: #251311;
-  --dsw-alias-file-diff-deleted-marker: #ff7b70;
-  --dsw-alias-state-error-secondary: #ff7b70;
-  --dsw-alias-state-success-secondary: #5fc88a;
-  --dsw-alias-state-warn-secondary: #f2b24c;
-  --dsw-alias-state-info-secondary: #6ab6ff;
-  --dsw-alias-switch-thumb: #ffffff;
-  --dsw-alias-tooltip-bg: #1e1e24;
-  --dsw-alias-tooltip-fg: #ffffff;
-  --dsw-alias-tooltip-border: rgb(255 255 255 / 12%);
-  --dsw-alias-tooltip-key-bg: rgb(255 255 255 / 14%);
-  --dsw-specific-bubble: rgb(255 255 255 / 6%);
+  --dsw-thumb: color-mix(in srgb, var(--dsw-text-1) 14%, var(--dsw-bg-elevated));
+  --dsw-field: color-mix(in srgb, var(--dsw-text-1) 6%, transparent);
+  --dsw-field-hover: color-mix(in srgb, var(--dsw-text-1) 9%, transparent);
+  --dsw-sh-xl: 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 70%);
+  --dsw-alias-scrollbar-bg-l1: rgb(255 255 255 / 14%);
+  --dsw-alias-scrollbar-bg-l2: rgb(255 255 255 / 14%);
+  --dsw-alias-scrollbar-hover-l1: rgb(255 255 255 / 28%);
+  --dsw-alias-scrollbar-hover-l2: rgb(255 255 255 / 28%);
+  --dsw-alias-tooltip-bg: #37373c;
+  --dsw-specific-bubble: color-mix(in srgb, var(--dsw-text-1) 7%, transparent);
   --dsw-specific-input-major: var(--dsw-bg-raised);
-  --dsw-specific-tip: var(--dsw-bg-raised);
-  --dsw-menu-surface-fill: rgba(24, 24, 28, 0.78);
-  --dsw-alias-menu-group-header-fill: rgba(24, 24, 28, 0.94);
-  --dsw-specific-menu: var(--dsw-menu-surface-fill);
+  --dsw-menu-surface-fill: var(--dsw-bg-elevated);
 }
 
-/* Accent presets (agent violet stays fixed). */
+/* Accents picked over the theme's own; every other accent role derives from these three. `indigo` is the theme default. */
 body[data-accent='violet'] {
-  --dsw-accent-text: #7a3fd6;
-  --dsw-accent: #7a3fd6;
-  --dsw-accent-hover: #6b34c4;
-  --dsw-accent-soft: #f1eafc;
-  --dsw-ring: rgb(122 63 214 / 70%);
-  --dsw-ring-stroke: rgb(122 63 214);
-  --dsw-ring-halo: rgb(122 63 214 / 28%);
+  --dsw-accent: #7a56cf;
+  --dsw-accent-hover: #6e49c1;
+  --dsw-accent-text: #664aad;
 }
 
 body[data-accent='violet'][data-ds-dark-theme] {
-  --dsw-accent-text: #dab9ff;
-  --dsw-accent: #9157d4;
-  --dsw-accent-hover: #8147c3;
-  --dsw-accent-soft: rgb(145 87 212 / 20%);
-  --dsw-ring: rgb(218 185 255 / 70%);
-  --dsw-ring-stroke: rgb(218 185 255);
-  --dsw-ring-halo: rgb(218 185 255 / 28%);
+  --dsw-accent: #7a56cf;
+  --dsw-accent-hover: #6e49c1;
+  --dsw-accent-text: #b09cf6;
 }
 
 body[data-accent='teal'] {
-  --dsw-accent-text: #0f766e;
-  --dsw-accent: #0f766e;
-  --dsw-accent-hover: #0b6159;
-  --dsw-accent-soft: #e0f4f1;
-  --dsw-ring: rgb(15 118 110 / 70%);
-  --dsw-ring-stroke: rgb(15 118 110);
-  --dsw-ring-halo: rgb(15 118 110 / 28%);
+  --dsw-accent: #166d73;
+  --dsw-accent-hover: #1c5f64;
+  --dsw-accent-text: #24656a;
 }
 
 body[data-accent='teal'][data-ds-dark-theme] {
-  --dsw-accent-text: #4fd1c5;
-  --dsw-accent: #0d7c73;
-  --dsw-accent-hover: #11918a;
-  --dsw-accent-soft: rgb(13 124 115 / 22%);
-  --dsw-ring: rgb(79 209 197 / 70%);
-  --dsw-ring-stroke: rgb(79 209 197);
-  --dsw-ring-halo: rgb(79 209 197 / 28%);
+  --dsw-accent: #166d73;
+  --dsw-accent-hover: #1c5f64;
+  --dsw-accent-text: #74b4b8;
 }
 
 body[data-accent='green'] {
-  --dsw-accent-text: #16722f;
-  --dsw-accent: #16722f;
-  --dsw-accent-hover: #11602a;
-  --dsw-accent-soft: #e3f5e8;
-  --dsw-ring: rgb(22 114 47 / 70%);
-  --dsw-ring-stroke: rgb(22 114 47);
-  --dsw-ring-halo: rgb(22 114 47 / 28%);
+  --dsw-accent: #26784a;
+  --dsw-accent-hover: #156b3e;
+  --dsw-accent-text: #276842;
 }
 
 body[data-accent='green'][data-ds-dark-theme] {
-  --dsw-accent-text: #6fd08c;
-  --dsw-accent: #1a7a3d;
-  --dsw-accent-hover: #1f8c47;
-  --dsw-accent-soft: rgb(26 122 61 / 24%);
-  --dsw-ring: rgb(111 208 140 / 70%);
-  --dsw-ring-stroke: rgb(111 208 140);
-  --dsw-ring-halo: rgb(111 208 140 / 28%);
+  --dsw-accent: #26784a;
+  --dsw-accent-hover: #156b3e;
+  --dsw-accent-text: #75b78c;
 }
 
 body[data-accent='amber'] {
-  --dsw-accent-text: #9a5b00;
-  --dsw-accent: #9a5b00;
-  --dsw-accent-hover: #864e00;
-  --dsw-accent-soft: #fff0d1;
-  --dsw-ring: rgb(154 91 0 / 70%);
-  --dsw-ring-stroke: rgb(154 91 0);
-  --dsw-ring-halo: rgb(154 91 0 / 28%);
+  --dsw-accent: #996100;
+  --dsw-accent-hover: #865713;
+  --dsw-accent-text: #81520b;
 }
 
 body[data-accent='amber'][data-ds-dark-theme] {
-  --dsw-accent-text: #f2b24c;
-  --dsw-accent: #a86400;
-  --dsw-accent-hover: #bb7100;
-  --dsw-accent-soft: rgb(168 100 0 / 24%);
-  --dsw-ring: rgb(242 178 76 / 70%);
-  --dsw-ring-stroke: rgb(242 178 76);
-  --dsw-ring-halo: rgb(242 178 76 / 28%);
+  --dsw-accent: #996100;
+  --dsw-accent-hover: #865713;
+  --dsw-accent-text: #d2a062;
 }
 
 body[data-accent='rose'] {
-  --dsw-accent-text: #c2255c;
-  --dsw-accent: #c2255c;
-  --dsw-accent-hover: #a81d4f;
-  --dsw-accent-soft: #fde8ef;
-  --dsw-ring: rgb(194 37 92 / 70%);
-  --dsw-ring-stroke: rgb(194 37 92);
-  --dsw-ring-halo: rgb(194 37 92 / 28%);
+  --dsw-accent: #c03a60;
+  --dsw-accent-hover: #b12b54;
+  --dsw-accent-text: #a13452;
 }
 
 body[data-accent='rose'][data-ds-dark-theme] {
-  --dsw-accent-text: #ff8db0;
-  --dsw-accent: #d12f69;
-  --dsw-accent-hover: #de4278;
-  --dsw-accent-soft: rgb(209 47 105 / 22%);
-  --dsw-ring: rgb(255 141 176 / 70%);
-  --dsw-ring-stroke: rgb(255 141 176);
-  --dsw-ring-halo: rgb(255 141 176 / 28%);
-}
-
-/* Overlays without MenuSurface's opaque backing cannot blur page content over
- * native vibrancy reliably, so their fill stays nearly opaque on macOS. */
-html[data-platform='darwin'] body {
-  --dsw-specific-menu: rgba(255, 255, 255, 0.94);
-}
-
-html[data-platform='darwin'] body[data-ds-dark-theme] {
-  --dsw-specific-menu: rgba(24, 24, 28, 0.94);
-}
-
-/* Categorical palette (projects, Spaces, chart series, tags) and avatar gradients. */
-body {
-  --dsw-cat-indigo-ring: rgb(99 102 241 / 22%);
-  --dsw-avatar-indigo: linear-gradient(135deg, #ddddfc 0%, #e5dbfd 100%);
-  --dsw-avatar-indigo-text: #5154c6;
-  --dsw-cat-violet: #8b5cf6;
-  --dsw-cat-violet-tint: #f1ebfe;
-  --dsw-cat-violet-ring: rgb(139 92 246 / 22%);
-  --dsw-avatar-violet: linear-gradient(135deg, #e5dbfd 0%, #caebfa 100%);
-  --dsw-avatar-violet-text: #6f4ac5;
-  --dsw-cat-sky: #0ea5e9;
-  --dsw-cat-sky-ring: rgb(14 165 233 / 22%);
-  --dsw-avatar-sky: linear-gradient(135deg, #caebfa 0%, #cbefeb 100%);
-  --dsw-avatar-sky-text: #096a95;
-  --dsw-cat-teal-tint: #e3f6f4;
-  --dsw-cat-teal-text: #0d796e;
-  --dsw-cat-teal-ring: rgb(20 184 166 / 22%);
-  --dsw-avatar-teal: linear-gradient(135deg, #cbefeb 0%, #caf0e3 100%);
-  --dsw-avatar-teal-text: #0c7267;
-  --dsw-cat-emerald: #10b981;
-  --dsw-cat-emerald-tint: #e2f7f0;
-  --dsw-cat-emerald-text: #0b7a55;
-  --dsw-cat-emerald-ring: rgb(16 185 129 / 22%);
-  --dsw-avatar-emerald: linear-gradient(135deg, #caf0e3 0%, #fdeac9 100%);
-  --dsw-avatar-emerald-text: #0a7350;
-  --dsw-cat-amber-ring: rgb(245 158 11 / 22%);
-  --dsw-avatar-amber: linear-gradient(135deg, #fdeac9 0%, #fee0cc 100%);
-  --dsw-avatar-amber-text: #895806;
-  --dsw-cat-orange: #f97316;
-  --dsw-cat-orange-tint: #feeee3;
-  --dsw-cat-orange-text: #ae510f;
-  --dsw-cat-orange-ring: rgb(249 115 22 / 22%);
-  --dsw-avatar-orange: linear-gradient(135deg, #fee0cc 0%, #fdd5dc 100%);
-  --dsw-avatar-orange-text: #9a470e;
-  --dsw-cat-rose: #f43f5e;
-  --dsw-cat-rose-tint: #fee8ec;
-  --dsw-cat-rose-text: #c3324b;
-  --dsw-cat-rose-ring: rgb(244 63 94 / 22%);
-  --dsw-avatar-rose: linear-gradient(135deg, #fdd5dc 0%, #f7d6fb 100%);
-  --dsw-avatar-rose-text: #b02d44;
-  --dsw-cat-fuchsia: #d946ef;
-  --dsw-cat-fuchsia-tint: #fae9fd;
-  --dsw-cat-fuchsia-text: #a535b6;
-  --dsw-cat-fuchsia-ring: rgb(217 70 239 / 22%);
-  --dsw-avatar-fuchsia: linear-gradient(135deg, #f7d6fb 0%, #dde0e5 100%);
-  --dsw-avatar-fuchsia-text: #9831a7;
-  --dsw-cat-slate-tint: #eceef1;
-  --dsw-cat-slate-text: #5c6b80;
-  --dsw-cat-slate-ring: rgb(100 116 139 / 22%);
-  --dsw-avatar-slate: linear-gradient(135deg, #dde0e5 0%, #ddddfc 100%);
-  --dsw-avatar-slate-text: #546175;
-}
-
-body[data-ds-dark-theme] {
-  --dsw-cat-indigo-ring: rgb(99 102 241 / 34%);
-  --dsw-avatar-indigo: linear-gradient(135deg, #2a2b56 0%, #362857 100%);
-  --dsw-avatar-indigo-text: #8f91f5;
-  --dsw-cat-violet: #8b5cf6;
-  --dsw-cat-violet-tint: #251d37;
-  --dsw-cat-violet-ring: rgb(139 92 246 / 34%);
-  --dsw-avatar-violet: linear-gradient(135deg, #362857 0%, #103d53 100%);
-  --dsw-avatar-violet-text: #b293f9;
-  --dsw-cat-sky: #0ea5e9;
-  --dsw-cat-sky-ring: rgb(14 165 233 / 34%);
-  --dsw-avatar-sky: linear-gradient(135deg, #103d53 0%, #12433f 100%);
-  --dsw-avatar-sky-text: #35b3ed;
-  --dsw-cat-teal-tint: #112c2b;
-  --dsw-cat-teal-text: #14b8a6;
-  --dsw-cat-teal-ring: rgb(20 184 166 / 34%);
-  --dsw-avatar-teal: linear-gradient(135deg, #12433f 0%, #114334 100%);
-  --dsw-avatar-teal-text: #22bcab;
-  --dsw-cat-emerald: #10b981;
-  --dsw-cat-emerald-tint: #112c25;
-  --dsw-cat-emerald-text: #10b981;
-  --dsw-cat-emerald-ring: rgb(16 185 129 / 34%);
-  --dsw-avatar-emerald: linear-gradient(135deg, #114334 0%, #553b11 100%);
-  --dsw-avatar-emerald-text: #31c393;
-  --dsw-cat-amber-ring: rgb(245 158 11 / 34%);
-  --dsw-avatar-amber: linear-gradient(135deg, #553b11 0%, #572e14 100%);
-  --dsw-avatar-amber-text: #f59e0b;
-  --dsw-cat-orange: #f97316;
-  --dsw-cat-orange-tint: #362113;
-  --dsw-cat-orange-text: #f97316;
-  --dsw-cat-orange-ring: rgb(249 115 22 / 34%);
-  --dsw-avatar-orange: linear-gradient(135deg, #572e14 0%, #551f2a 100%);
-  --dsw-avatar-orange-text: #fa8432;
-  --dsw-cat-rose: #f43f5e;
-  --dsw-cat-rose-tint: #35181f;
-  --dsw-cat-rose-text: #f54b68;
-  --dsw-cat-rose-ring: rgb(244 63 94 / 34%);
-  --dsw-avatar-rose: linear-gradient(135deg, #551f2a 0%, #4d2155 100%);
-  --dsw-avatar-rose-text: #f77188;
-  --dsw-cat-fuchsia: #d946ef;
-  --dsw-cat-fuchsia-tint: #311936;
-  --dsw-cat-fuchsia-text: #da4aef;
-  --dsw-cat-fuchsia-ring: rgb(217 70 239 / 34%);
-  --dsw-avatar-fuchsia: linear-gradient(135deg, #4d2155 0%, #2a2f37 100%);
-  --dsw-avatar-fuchsia-text: #e16ff3;
-  --dsw-cat-slate-tint: #1e2126;
-  --dsw-cat-slate-text: #7d8a9e;
-  --dsw-cat-slate-ring: rgb(100 116 139 / 34%);
-  --dsw-avatar-slate: linear-gradient(135deg, #2a2f37 0%, #2a2b56 100%);
-  --dsw-avatar-slate-text: #8f9bab;
+  --dsw-accent: #c03a60;
+  --dsw-accent-hover: #b12b54;
+  --dsw-accent-text: #fb859e;
 }

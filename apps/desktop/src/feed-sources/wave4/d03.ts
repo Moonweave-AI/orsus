@@ -57,7 +57,7 @@ function likedSound(value: Record<string, unknown>): Sound {
   return sound(id, title)
 }
 
-// The paging fields come from dsh-ximalaya's MIT mySubscriptions and likeTracks.
+// The paging fields come from orsus-ximalaya's MIT mySubscriptions and likeTracks.
 // The publisher's subscription UI uses lastUptrackUrl for the latest episode.
 function ximalayaReader(kind: 'subscriptions' | 'likes'): LocalFeedReader {
   const subscriptions = kind === 'subscriptions'

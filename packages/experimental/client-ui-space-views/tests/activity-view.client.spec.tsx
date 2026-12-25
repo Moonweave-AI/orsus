@@ -57,12 +57,12 @@ it.each<{ config: ViewConfig | null }>([
   const renderSlot = vi.fn()
   render(<ActivityView view={{ ...view, config }} t={makeTranslate(en)} activity={activity} onOpen={onOpen} renderSlot={renderSlot} />)
   expect(renderSlot).not.toHaveBeenCalled()
-  expect(screen.getByRole('status').textContent).toBe(en['activity.invalidFilters'])
+  expect(screen.getByRole('status').textContent).toBe(`${en['activity.invalidTitle']}${en['activity.invalidFilters']}`)
 })
 
 it('explains when the owner has no activity feed', () => {
   render(<ActivityView view={view} t={makeTranslate(en)} onOpen={onOpen} renderSlot={vi.fn()} />)
-  expect(screen.getByRole('status').textContent).toBe(en['activity.unavailable'])
+  expect(screen.getByRole('status').textContent).toBe(`${en['activity.unavailableTitle']}${en['activity.unavailable']}`)
 })
 
 it('registers the activity renderer for the lifetime of the plugin', async () => {

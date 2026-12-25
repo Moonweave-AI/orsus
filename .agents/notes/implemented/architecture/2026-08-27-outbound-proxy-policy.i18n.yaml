@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-27-outbound-proxy-policy.md
 /agent-note-one-outbound-proxy-policy-installed-before-anything-can-request:
-  en: b19652a0e1cc1826
-  zh: 4d3511e4f0db5b9d
+  en: a4ad2dd17c840963
+  zh: 1b237a9b0af8814e
 /agent-note-one-outbound-proxy-policy-installed-before-anything-can-request/problem:
-  en: 9fe5401ee2facb8c
-  zh: 5aec93aef59d4b11
+  en: c679900e6577e379
+  zh: 7ebc8f2b3d3469b3
 /agent-note-one-outbound-proxy-policy-installed-before-anything-can-request/decision:
-  en: f3f012cc3e3d9e6f
-  zh: 888c988b6d61c5bb
+  en: e82aa31b6fb9ee09
+  zh: eadf2f9c85ab50fc
 /agent-note-one-outbound-proxy-policy-installed-before-anything-can-request/alternatives-considered:
   en: 01b8098db2ceeab1
   zh: d77335a785d513b6

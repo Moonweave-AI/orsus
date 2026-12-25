@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { IconCloseCircleFillRegular, IconPlanOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCloseCircleFillRegular, IconPlanOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.plan seat and
 // its {locked} owner share).
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
@@ -48,8 +48,7 @@ export function PlanChip({ useProjection, locked, setPlanMode, t }: PlanChipProp
 
   return (
     <span className={css.wrap}>
-      <button
-        type="button"
+      <Button variant="ghost" size="sm"
         className={css.chip}
         aria-label={t(target ? 'chip.on.aria' : 'chip.off.aria')}
         title={t(target ? 'chip.on.title' : 'chip.off.aria')}
@@ -62,7 +61,7 @@ export function PlanChip({ useProjection, locked, setPlanMode, t }: PlanChipProp
           {target && <IconCloseCircleFillRegular className={css.hoverGlyph} size={14} />}
         </span>
         {t('chip.label')}
-      </button>
+      </Button>
       {error !== null && <span className={css.error} role="status" title={error}>{t(target ? 'chip.exitFailed' : 'chip.enterFailed')}</span>}
     </span>
   )

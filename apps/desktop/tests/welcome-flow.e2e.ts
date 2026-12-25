@@ -118,7 +118,7 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
       cpSync(process.execPath, join(nodeBin, process.platform === 'win32' ? 'node.exe' : 'node'))
       const paths = resolveDesktopPaths(home)
       const manager = new DesktopProjectManager(paths, {
-        dsh: project,
+        orsus: project,
       })
       await manager.applyRelease()
       writeFileSync(join(paths.profile, 'cordis.patch.yml'), `- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: orsus-account\n  config:\n${process.platform === 'linux' ? '    desktopPlatform: darwin\n' : ''}    platformOrigin: ${platform.origin}\n    allowLoopbackHttp: true\n    requestHeaders:\n      Cookie: test_gate=synthetic\n`)
@@ -162,7 +162,9 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
       expect(new URL(platform.callback()).origin).toBe(hostOrigin)
       platform.failExchange(true)
       const failed = await fetch(platform.callback(), { redirect: 'manual' })
-      expect(failed.status).toBe(204)
+      // The system-browser tab of a Desktop sign-in receives the Host's result page.
+      expect(failed.status).toBe(200)
+      expect(await failed.text()).toContain('Sign-in did not finish')
       expect(await backend!.account.state()).toMatchObject({ status: 'signed-out', attempt: { phase: 'failed' } })
       expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: false })
       platform.failExchange(false)

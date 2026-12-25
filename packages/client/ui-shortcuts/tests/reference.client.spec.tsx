@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { ShortcutCatalogEntry, ShortcutCommandId, ShortcutFixedCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
-import { ShortcutReference, ShortcutsRow } from '../src/client/Reference.tsx'
+import { ShortcutReference } from '../src/client/Reference.tsx'
 import { createShortcutsStore } from '../src/client/store.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { initialShortcutConfig, bindingIssue, normalizeBinding, presentBinding } from '@moonweaveai/orsus-client-shortcuts/protocol'
@@ -72,10 +72,9 @@ it.each(['macos', 'windows'] as const)('shows the reference, filters labels and 
   const props = { actions: store.actions, useStore: bindSnapshotSelector(store), useCatalog: bindSnapshotSelector(catalog),
     useConfig: bindSnapshotSelector(config), useFixedCatalog: bindSnapshotSelector(registry.fixedCatalog), runtime: 'web', edit: async () => ({ status: 'saved', snapshot: config.getSnapshot() }), recording: async () => {},
     describeBinding: describe, platform, t: makeTranslate(en) } as Parameters<typeof ShortcutReference>[0]
-  render(<><ShortcutsRow {...props} /><ShortcutReference {...props} /></>)
+  render(<><button type="button" onClick={store.actions.open}>Open</button><ShortcutReference {...props} /></>)
   expect(screen.queryByRole('dialog')).toBeNull()
-  const opener = screen.getByRole('button', { name: en.view }); opener.focus(); fireEvent.click(opener)
-  expect(opener.getAttribute('aria-keyshortcuts')).toBe(platform === 'macos' ? 'Meta+/' : 'Control+/')
+  const opener = screen.getByRole('button', { name: 'Open' }); opener.focus(); fireEvent.click(opener)
   const search = screen.getByRole('searchbox')
   expect(document.activeElement).toBe(search)
   expect(screen.getByText('No shortcut')).toBeTruthy()
@@ -96,29 +95,13 @@ it.each(['macos', 'windows'] as const)('shows the reference, filters labels and 
   for (const query of ['abc', 'sendEnter', 'not a command']) {
     fireEvent.change(search, { target: { value: query } })
     expect(screen.queryAllByRole('listitem')).toHaveLength(0)
-    expect(screen.getByRole('status').textContent).toBe('No matching shortcuts')
+    expect(screen.getByRole('heading', { name: 'No matching shortcuts' })).toBeTruthy()
   }
   act(() => { store.actions.open() })
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   fireEvent.keyDown(search, { key: 'Escape' })
   expect(store.getSnapshot().query).toBe('')
   expect(document.activeElement).toBe(opener)
-  vi.useFakeTimers()
-  try {
-    fireEvent.mouseEnter(opener)
-    act(() => { vi.advanceTimersByTime(400) })
-    expect(screen.getByRole('tooltip').getAttribute('aria-label')).toBe(`${en['global-hint']} ${platform === 'macos' ? '⌘ /' : 'Ctrl + /'}`)
-    act(() => { catalog.set(catalog.getSnapshot().map(row => row.id === 'shortcuts.open'
-      ? { ...row, binding: null, keys: [], aria: undefined } : row)) })
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    fireEvent.mouseLeave(opener); fireEvent.mouseEnter(opener)
-    act(() => { vi.advanceTimersByTime(400) })
-    expect(screen.queryByRole('tooltip')).toBeNull()
-  } finally {
-    vi.useRealTimers()
-  }
-  act(() => { catalog.set([]) })
-  expect(opener.hasAttribute('aria-keyshortcuts')).toBe(false)
   expect(makeTranslate(zh)('title')).toBe('快捷键')
 })
 
@@ -545,7 +528,8 @@ it('clears a search and returns focus to the search field', () => {
   const search = screen.getByRole('searchbox')
   fireEvent.change(search, { target: { value: 'absent' } })
   expect(screen.queryAllByRole('listitem')).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button', { name: en['clear-search'] }))
+  // The search field's clear control and the empty view's button carry the same name.
+  fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: en['clear-search'] }))
   expect(screen.getAllByRole('listitem')).toHaveLength(1)
   expect(document.activeElement).toBe(search)
   expect(screen.queryByRole('button', { name: en['clear-search'] })).toBeNull()
@@ -600,6 +584,8 @@ function embeddedFixture() {
     { id: 'settings.open' as ShortcutCommandId, label: 'Open settings', aliases: [],
       binding: { code: 'Comma', modifiers: ['shift', 'meta'] }, modified: false,
       conflicts: [], issue: null, keys: ['⇧', '⌘', ','], aria: 'Shift+Meta+,' },
+    { id: 'session.next' as ShortcutCommandId, label: 'Next session', aliases: [], binding: null, modified: false,
+      conflicts: [], issue: null, keys: [], aria: undefined },
   ])
   const config = createSnapshotStore<ShortcutConfigSnapshot>({ ...initialShortcutConfig(), status: 'ready' })
   const edit = vi.fn<Parameters<typeof ShortcutReference>[0]['edit']>(async () => ({ status: 'saved', snapshot: config.getSnapshot() }))
@@ -613,6 +599,29 @@ function embeddedFixture() {
   fireEvent.click(screen.getByRole('button', { name: en['import-action'] }))
   return { edit, json: screen.getByLabelText(en['io-json-label']) }
 }
+
+it('lists the commands that act on a session under their own heading', () => {
+  embeddedFixture()
+  expect(within(screen.getByRole('region', { name: en.session })).getByText('Next session')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: en.general })).getByText('Open settings')).toBeTruthy()
+})
+
+it('lists window commands and unclassified commands under Window and tools on the settings page', () => {
+  const f = referenceFixture()
+  f.view.unmount()
+  const template = f.catalog.getSnapshot()[0]!
+  f.catalog.set([template, { ...template, id: 'browser.new' as ShortcutCommandId, label: 'New browser tab' },
+    { ...template, id: 'plugin.export' as ShortcutCommandId, label: 'Export report' }])
+  const props = { actions: f.store.actions, useStore: bindSnapshotSelector(f.store), useCatalog: bindSnapshotSelector(f.catalog),
+    useConfig: bindSnapshotSelector(f.config), useFixedCatalog: bindSnapshotSelector(f.fixedCatalog), runtime: 'web', platform: 'macos',
+    edit: f.edit, recording: async () => {}, describeBinding, t: makeTranslate(en), embedded: true,
+  } as Parameters<typeof ShortcutReference>[0]
+  render(<ShortcutReference {...props} />)
+  const windowRows = within(screen.getByRole('region', { name: en.window }))
+  expect(windowRows.getByText('New browser tab')).toBeTruthy()
+  expect(windowRows.getByText('Export report')).toBeTruthy()
+  expect(windowRows.queryByText('Open settings')).toBeNull()
+})
 
 it('imports known shortcut overrides, resets null entries and reports skipped unknown ids', async () => {
   const { edit, json } = embeddedFixture()
@@ -641,6 +650,25 @@ it('rejects import text that is not a JSON object', () => {
     fireEvent.change(json, { target: { value: text } })
     expect(screen.getByRole('alert').textContent).toBe(en['io-invalid-json'])
   }
+})
+
+it('lists jump sequences under Quick jump and other fixed application keys under menus on the settings page', () => {
+  const store = createShortcutsStore().create()
+  const config = createSnapshotStore<ShortcutConfigSnapshot>({ ...initialShortcutConfig(), status: 'ready' })
+  const props = { actions: store.actions, useStore: bindSnapshotSelector(store),
+    useCatalog: bindSnapshotSelector(createSnapshotStore<readonly ShortcutCatalogEntry[]>([])),
+    useConfig: bindSnapshotSelector(config),
+    useFixedCatalog: bindSnapshotSelector(createSnapshotStore<readonly ShortcutFixedCatalogEntry[]>([
+      { id: 'sidebar.jump.home' as ShortcutCommandId, label: 'Home', keys: ['g', 'h'], bindings: [], group: 'application' },
+      { id: 'fixed.help' as ShortcutCommandId, label: 'Help', keys: ['?'], bindings: [], group: 'application' },
+    ])),
+    runtime: 'web', platform: 'macos', edit: async () => ({ status: 'saved', snapshot: config.getSnapshot() }),
+    recording: async () => {}, describeBinding, t: makeTranslate(en), embedded: true,
+  } as Parameters<typeof ShortcutReference>[0]
+  store.actions.open()
+  const view = render(<ShortcutReference {...props} />)
+  expect(view.getByRole('region', { name: en.jump }).textContent).toContain('Home')
+  expect(view.getByRole('region', { name: en.menus }).textContent).toContain('Help')
 })
 
 it('returns focus to the row Record button on Escape and save in embedded mode, falling back to the host dialog', async () => {
@@ -689,4 +717,15 @@ it('wraps embedded shortcut import/export controls and styles the JSON textarea 
   const { json } = embeddedFixture()
   expect(document.querySelector('[data-shortcuts-io]')).not.toBeNull()
   expect(json.getAttribute('style')).toBeNull()
+})
+
+it.each([[false, 1], [true, 0]] as const)('shows the record help once per page (full page: %s)', (fullPage, count) => {
+  const f = referenceFixture()
+  f.view.unmount()
+  const props = { actions: f.store.actions, useStore: bindSnapshotSelector(f.store), useCatalog: bindSnapshotSelector(f.catalog),
+    useConfig: bindSnapshotSelector(f.config), useFixedCatalog: bindSnapshotSelector(f.fixedCatalog), runtime: 'web', platform: 'macos',
+    edit: f.edit, recording: async () => {}, describeBinding, t: makeTranslate(en), embedded: true, fullPage,
+  } as Parameters<typeof ShortcutReference>[0]
+  render(<ShortcutReference {...props} />)
+  expect(screen.queryAllByText(en['page-record-help'])).toHaveLength(count)
 })

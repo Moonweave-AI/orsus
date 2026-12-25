@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-09-17-unified-subagent-activations.md
 /agent-note-unified-subagent-activations:
-  en: bf9959f51e79029c
-  zh: 9526781af4b72f6a
+  en: 2a0ca062918a7104
+  zh: b30ef1acf7d5a160
 /agent-note-unified-subagent-activations/problem:
   en: c97919745873e705
   zh: b531e60b626c4304
 /agent-note-unified-subagent-activations/decision:
-  en: 86c924e5eedb919d
-  zh: 36dd301bdba6325d
+  en: f310e1159ebd4fa8
+  zh: 4968ce2537f6e65e
 /agent-note-unified-subagent-activations/decision/retained-decisions:
-  en: 670043a18f9cd32c
-  zh: d925485386bab362
+  en: d262794ed4e57412
+  zh: 6dad1c6608634729
 /agent-note-unified-subagent-activations/alternatives-considered:
   en: f1fe44375cd78882
   zh: 9abe43a7aa63c1b0

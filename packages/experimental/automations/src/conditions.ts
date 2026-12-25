@@ -59,6 +59,16 @@ export function evaluateCondition(condition: AutomationCondition, input: Conditi
       return condition.of.every(child => evaluateCondition(child, input))
     case 'any':
       return condition.of.some(child => evaluateCondition(child, input))
+    case 'event': {
+      const raw = input.event.data[condition.field]
+      if (raw === undefined) return false
+      const text = String(raw)
+      const same = text === String(condition.value) || (typeof condition.value === 'number' && text.trim() !== '' && Number(text) === condition.value)
+      if (condition.op === 'equals') return same
+      if (condition.op === 'not-equals') return !same
+      if (condition.op === 'contains') return text.includes(String(condition.value))
+      return compare(text, condition.op === 'greater' ? 'gt' : 'lt', Number(condition.value))
+    }
     case 'property': {
       if (input.record === undefined) return false
       const text = propertyText(input.record, condition.propertyId)
@@ -119,6 +129,8 @@ export function triggerMatches(trigger: AutomationTrigger, event: AutomationEven
       return event.data.hook === trigger.hook
     case 'schedule':
       return event.data.rule === ruleId
+    case 'integration':
+      return event.data.connection === trigger.connection && event.data.trigger === trigger.trigger
     case 'record.created':
     case 'comment.created':
     case 'mention':

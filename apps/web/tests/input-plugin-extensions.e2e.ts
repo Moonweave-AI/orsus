@@ -5,18 +5,23 @@ import { expect, it, onTestFinished } from 'vitest'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
+import { ensurePersonalSpace, openCustomize, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 
 const bundle = fileURLToPath(new URL('./fixtures/plugins/fixture-input-extension', import.meta.url))
 const expected = fileURLToPath(new URL('./expected/input-plugin-extensions.expected.md', import.meta.url))
 
-async function fixture(enabled: boolean) {
+async function fixture(enabled: boolean, organization = false) {
   const resources: { scaffold?: WebScaffold; browser?: Browser } = {}
   onTestFinished(async () => {
     try { await resources.browser?.close() } finally { await resources.scaffold?.close() }
   })
-  const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: bundle, enabled }] } })
+  const scaffold = await launchWebScaffold({
+    ...(organization ? ORGANIZATION_PROFILE : {}),
+    profile: { packages: [{ dir: bundle, enabled }] },
+  })
   resources.scaffold = scaffold
+  if (organization) await ensurePersonalSpace(scaffold)
   const browser = await chromium.launch()
   resources.browser = browser
   const page = await newEnglishPage(browser), tripwire = watchConsole(page)
@@ -30,19 +35,21 @@ it('expands an input activity and inserts one undoable result without overwritin
   const input = page.locator('[data-composer-input]')
   const start = page.getByRole('button', { name: 'Input activity', exact: true })
   const model = page.getByRole('button', { name: /^Select model, current/ })
-  const send = page.getByRole('button', { name: 'Send message', exact: true })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
   await input.fill('Draft')
   await input.press('End')
   for (const width of [1280, 420]) {
     await page.setViewportSize({ width, height: 900 })
     await expect.poll(async () => {
       const activityBox = await start.boundingBox(), modelBox = await model.boundingBox(), sendBox = await send.boundingBox()
+      // The activity stands beside Send in the card; the model has its place in the line below the card.
       return activityBox !== null && modelBox !== null && sendBox !== null
-        && activityBox.x >= modelBox.x + modelBox.width && activityBox.x + activityBox.width <= sendBox.x
+        && activityBox.x + activityBox.width <= sendBox.x && modelBox.y >= sendBox.y + sendBox.height
     }).toBe(true)
   }
   await start.click()
-  expect(await model.isVisible()).toBe(false)
+  // The activity takes over the card; the line below it, with the model, stays.
+  expect(await model.isVisible()).toBe(true)
   expect(await send.isVisible()).toBe(true)
   await compareOrRefreshGolden(expected,
     await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd), webSnapshotMode())
@@ -61,8 +68,8 @@ it('expands an input activity and inserts one undoable result without overwritin
 })
 
 it('offers bundle guidance only after explicit activation and navigates to its configuration', async () => {
-  const { page, tripwire } = await fixture(false)
-  await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+  const { page, tripwire } = await fixture(false, true)
+  await openCustomize(page)
   const toggle = page.getByRole('switch', { name: 'Enable @fixture/input-extension', exact: true })
   await toggle.waitFor()
   const dialog = page.getByRole('dialog', { name: 'Input plugin setup', exact: true })

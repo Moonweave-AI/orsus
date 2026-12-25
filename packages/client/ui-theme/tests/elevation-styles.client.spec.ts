@@ -51,12 +51,12 @@ describe('elevation tokens', () => {
     // scrollbar.css states for --dsw-scrollbar-thumb).
     expect(perElement.get('--dsw-elevation-stroke')).toBe(`0 0 0 var(--dsw-border-width) var(${STROKE_COLOR})`)
     for (const name of ['--dsw-elevation-panel', '--dsw-elevation-prominent', '--dsw-elevation-soft']) {
-      expect(perElement.get(name), name).toMatch(/^var\(--dsw-elevation-stroke\), 0 /)
+      expect(perElement.get(name), name).toMatch(/^var\(--dsw-elevation-stroke\), (?:0 |var\(--dsw-elevation-float\)$)/)
       expect(bodyOnly.has(name), name).toBe(false)
     }
   })
 
-  it('defines the translucent menu material for both palettes', () => {
+  it('defines the opaque menu fill and shared menu backdrop for both palettes', () => {
     expect(bodyOnly.get('--dsw-mask-blur')).toBe('none')
     expect(bodyOnly.get('--dsw-menu-backdrop-filter')).toBe('blur(40px) saturate(150%)')
     const platformRules = parseRules(platformCss)
@@ -64,11 +64,11 @@ describe('elevation tokens', () => {
       .filter(rule => rule.selectors.includes(selector))
       .flatMap(rule => rule.declarations)
       .findLast(([property]) => property === token)?.[1]
-    expect(value('body')).toBe('rgba(255, 255, 255, 0.78)')
-    expect(value('body[data-ds-dark-theme]')).toBe('rgba(24, 24, 28, 0.78)')
+    expect(value('body')).toBe('var(--dsw-bg-elevated)')
+    expect(value('body[data-ds-dark-theme]')).toBe('var(--dsw-bg-elevated)')
     expect(value('body', '--dsw-specific-menu')).toBe('var(--dsw-menu-surface-fill)')
-    expect(value("html[data-platform='darwin'] body", '--dsw-specific-menu')).toBe('rgba(255, 255, 255, 0.94)')
-    expect(value("html[data-platform='darwin'] body[data-ds-dark-theme]", '--dsw-specific-menu')).toBe('rgba(24, 24, 28, 0.94)')
+    expect(value("html[data-platform='darwin'] body", '--dsw-specific-menu')).toBeUndefined()
+    expect(value("html[data-platform='darwin'] body[data-ds-dark-theme]", '--dsw-specific-menu')).toBeUndefined()
   })
 })
 
@@ -121,9 +121,6 @@ describe('translucent menu surfaces pair fill and filter', () => {
   it('keeps backdrop filtering on background layers when descendants use fixed positioning', () => {
     const surfaces = [
       ['packages/client/ui-primitives/src/MenuSurface.module.css', '.surface', '.material'],
-      ['packages/client/ui-goal/src/client/GoalBar.module.css', '.bar', '.bar::before'],
-      ['packages/client/ui-conversation/src/client/queue/QueueDock.module.css', '.panel', '.panel::before'],
-      ['packages/extensions/ui-cordis/src/client/CordisPanel.module.css', '.panel', '.panel::before'],
     ] as const
     const files = packageStylesheets()
     for (const [suffix, container, background] of surfaces) {

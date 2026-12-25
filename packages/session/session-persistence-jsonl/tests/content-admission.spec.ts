@@ -114,7 +114,7 @@ let root: string | undefined
 const contexts: Context[] = []
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'dsh-content-admission-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-content-admission-'))
 })
 
 afterEach(async () => {

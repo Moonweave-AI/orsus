@@ -7,7 +7,7 @@
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { CompactionEngine, ManualCompactionError } from '@moonweaveai/orsus-compaction'
-import type { CompactionResult, CompactionTrigger } from '@moonweaveai/orsus-compaction'
+import type { CompactionBudget, CompactionResult, CompactionTrigger } from '@moonweaveai/orsus-compaction'
 import type { Session, SessionSeq } from '@moonweaveai/orsus-session'
 import { CONTEXT_WINDOW_EXCEEDED_CODE } from '@moonweaveai/orsus-llm'
 import type { LlmCallConfig } from '@moonweaveai/orsus-llm'
@@ -17,6 +17,7 @@ import type { CommandId } from '@moonweaveai/orsus-commands/brand'
 // Type-only: makes the optional sibling service available to `ctx.get()`.
 import type {} from '@moonweaveai/orsus-compaction-tool-result-pruner'
 import {
+  DEFAULT_THRESHOLD_CHOICES,
   resolveCompactSpec,
   resolveConfig,
   resolveTargetPolicy,
@@ -78,6 +79,9 @@ function conversationTarget(
   return { provider: agent.options.provider, model: agent.options.model }
 }
 
+/** A Session is offered at most this many thresholds beside the automatic one. */
+const MAX_OFFERED_CHOICES = 4
+
 const thresholdRatioSchema = z.number()
 const headroomTokensSchema = z.number().step(1).min(0)
 const retainRatioSchema = z.number()
@@ -124,6 +128,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     compactionRetries: compactionRetriesSchema,
     maxOverflowRetries: maxOverflowRetriesSchema,
     modelPolicies: z.array(modelPolicy),
+    thresholdChoices: z.array(z.number().step(1).min(1)).default([...DEFAULT_THRESHOLD_CHOICES]),
     auto: z.boolean(),
   })
 
@@ -315,6 +320,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       policy,
       info.context.contextWindow,
       reservedCompletionTokens(agent, info.defaultMaxTokens),
+      meter.compactionThreshold(agent.session),
     )
     if (measurement.totalTokens < spec.thresholdTokens) return null
 
@@ -344,6 +350,32 @@ export class BasicCompactionEngine extends CompactionEngine {
       `compaction still above threshold after ${spec.compactionRetries + 1} compaction attempts `
       + `(${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`,
     )
+  }
+
+  /**
+   * The configured threshold choices that fit the routed model, beside the policy threshold.
+   * @param agent - agent whose latest routed request selects the capacity.
+   * @param signal - cancellation forwarded to the model lookup.
+   * @param next - route of the next request; absent uses the last request's route.
+   * @returns the budget, or null without automatic compaction, a route, or a declared capacity.
+   */
+  override async budget(
+    agent: Agent,
+    next?: Pick<LlmCallConfig, 'provider' | 'model'>,
+    signal?: AbortSignal,
+  ): Promise<CompactionBudget | null> {
+    const target = next ?? conversationTarget(agent)
+    if (!this.config.auto || target === undefined) return null
+    const info = await this.ctx.llm.resolveModelInfo(target.provider, target.model, signal)
+    if (info.context === undefined) return null
+    const policy = resolveTargetPolicy(this.config, target)
+    const limit = info.context.contextWindow
+      - reservedCompletionTokens(agent, info.defaultMaxTokens) - policy.headroomTokens
+    if (limit <= 0) return null
+    return {
+      auto: Math.floor(Math.min(info.context.contextWindow * policy.thresholdRatio, limit)),
+      choices: this.config.thresholdChoices.filter(tokens => tokens <= limit).slice(0, MAX_OFFERED_CHOICES),
+    }
   }
 
   /**

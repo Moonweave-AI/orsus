@@ -1,7 +1,7 @@
 /** Remembered state per page key, the height-animated Collapse and the CollapsedSummary row. */
 import { useCallback, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Glyph } from '../glyphs.tsx'
 import { cx } from '../cx.ts'
+import { Glyph } from '../glyphs.tsx'
 import css from '../kit.module.css'
 
 const memory = new Map<string, unknown>()

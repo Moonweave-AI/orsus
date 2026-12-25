@@ -1,4 +1,4 @@
-/** Actual producer reads over exact source versions. @module dsh-api-space-controller/native-read-observation */
+/** Actual producer reads over exact source versions. @module orsus-api-space-controller/native-read-observation */
 import type { Context } from '@moonweaveai/cordis'
 import type { DataAccess } from '@moonweaveai/orsus-data-tree'
 import type { NativeReadObserver } from '@moonweaveai/orsus-workspace-tools'

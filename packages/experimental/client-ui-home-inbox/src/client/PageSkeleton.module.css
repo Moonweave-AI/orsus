@@ -1,4 +1,0 @@
-.skeleton { display: grid; width: 100%; gap: 16px; padding-block: 12px; }
-.skeleton[data-variant='split'] { max-width: 440px; }
-.row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
-.lines { display: grid; flex: 1; gap: 6px; }

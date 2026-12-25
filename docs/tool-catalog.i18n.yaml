@@ -6,11 +6,11 @@
   en: 0be8ffbf23193557
   zh: ce2c69aa86875171
 /tool-schema-catalog:
-  en: 6cc2cd9ced70bb09
-  zh: 1c0e6cb4ba2ed637
+  en: 03ec2e4994c86c45
+  zh: 44b0171ec0e646ed
 /tool-schema-catalog/tool-package-map:
-  en: 92f9c426155cba81
-  zh: 74c68b55c8b8fdb6
+  en: 966dde71cba35c11
+  zh: 59c590f31f4c7fc0
 /tool-schema-catalog/moonweaveai-orsus-workspace-tools:
   en: 76bfd8687e49def5
   zh: 76bfd8687e49def5
@@ -159,8 +159,8 @@
   en: 566356f16c522511
   zh: 566356f16c522511
 /tool-schema-catalog/moonweaveai-orsus-plugin-manager/plugin-manager:
-  en: d7e5ff85e8e711fd
-  zh: d1200eefaf60d5a1
+  en: 7279967a03226a7e
+  zh: 084544d9661c0e74
 /tool-schema-catalog/moonweaveai-orsus-plugin-market:
   en: c80304e39fd005f9
   zh: c80304e39fd005f9
@@ -456,8 +456,8 @@
   en: 2eac7360ba68b1bd
   zh: b5d676bf288c245e
 /tool-schema-catalog/moonweaveai-orsus-experimental-tool-agent-team/wait-agent:
-  en: aaae45b59a0d2fe2
-  zh: 3e57f54ee352c04a
+  en: 82e675c4e0325b73
+  zh: 3956c604e95bbcbe
 /tool-schema-catalog/moonweaveai-orsus-tool-todo:
   en: ba4b0d74235b0745
   zh: ba4b0d74235b0745

@@ -13,6 +13,8 @@ import {
 } from './Dialogs.tsx'
 import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
+import { FullAccessFormConfirmation, raisesToFullAccess } from './full-access.tsx'
+import { teamDisplayName } from './team-name.ts'
 import type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
@@ -162,6 +164,7 @@ export function AgentProfile({
   const [draft, setDraft] = useState<AgentDraft>(() => snapshotFromAgent(agent))
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+  const [fullAccessChoice, setFullAccessChoice] = useState<'full' | null | undefined>(undefined)
   const prevServerRef = useRef<{ readonly id: string; readonly snapshot: AgentDraft }>({
     id: agent.id,
     snapshot: snapshotFromAgent(agent),
@@ -297,10 +300,18 @@ export function AgentProfile({
       setBaseline(committed)
       setDraft(current => ({ ...current, name: trimmedName }))
       finishOutcome(outcome, t('profile.saved'))
+      if (closeAfterSave.current) onClose()
       return true
     } finally {
+      closeAfterSave.current = false
       setSaving(false)
     }
+  }
+
+  const chooseAutonomy = (next: AutonomyMode | null): void => {
+    setErrorText(null)
+    if (raisesToFullAccess(next, [draft.autonomy, baseline.autonomy], defaultAutonomy ?? 'auto')) setFullAccessChoice(next === 'full' ? 'full' : null)
+    else setDraft(prev => ({ ...prev, autonomy: next }))
   }
 
   const discardDraft = (): void => {
@@ -308,7 +319,13 @@ export function AgentProfile({
     setErrorText(null)
   }
 
+  // Closing while a save runs waits for it: the edits are on their way, so there is nothing to discard.
+  const closeAfterSave = useRef(false)
   const handleClose = (): void => {
+    if (saving) {
+      closeAfterSave.current = true
+      return
+    }
     if (isDirty) {
       setConfirmDiscard(true)
       return
@@ -326,7 +343,7 @@ export function AgentProfile({
     ? [{ id: effectiveModel, label: effectiveModel }, ...catalogOptions]
     : catalogOptions
 
-  const teamNameOf = (teamId: string): string | undefined => teams.find(team => team.id === teamId)?.name
+  const teamNameOf = (teamId: string): string | undefined => teamDisplayName(teams.find(team => team.id === teamId), t)
   const assignableRoles = roles.filter(role => role.holder === undefined || role.holder === agent.id || role.id === draft.roleId)
   const roleOptions = [
     { id: '', label: t('role.none') },
@@ -353,7 +370,7 @@ export function AgentProfile({
   let body: ReactNode
   if (tab === 'overview') {
     body = (
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
         <AgentAvatarPicker
           name={draft.name || agent.name}
@@ -449,7 +466,7 @@ export function AgentProfile({
     const activeEnvPreset = envPresetOf(draft.environment)
     const activeAllowances = allowances.filter(item => item.agent === agent.id && item.status === 'active')
     body = (
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
         <SettingCard>
           {([
@@ -462,7 +479,7 @@ export function AgentProfile({
               label={label}
               desc={hint}
               selected={activeAutonomy === id}
-              onClick={() => { setDraft(prev => ({ ...prev, autonomy: id })); setErrorText(null) }}
+              onClick={() => { chooseAutonomy(id) }}
             />
           ))}
         </SettingCard>
@@ -472,7 +489,7 @@ export function AgentProfile({
               {t('profile.autonomy.inherit', { mode: t(`autonomy.${inheritedAutonomy}`) })}
             </span>
           ) : (
-            <Button size="xs" variant="ghost" onClick={() => { setDraft(prev => ({ ...prev, autonomy: null })); setErrorText(null) }}>
+            <Button size="xs" variant="ghost" onClick={() => { chooseAutonomy(null) }}>
               {t('profile.autonomy.resetDefault')}
             </Button>
           )}
@@ -540,7 +557,7 @@ export function AgentProfile({
     )
   } else if (tab === 'duties') {
     body = (
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
         {draft.duties.length === 0
           ? <p className={css.note}>{t('duties.none')}</p>
@@ -605,11 +622,11 @@ export function AgentProfile({
       </span>
       <span className={css.profileFootBtns}>
         {isDirty && (
-          <Button size="sm" variant="ghost" disabled={saving} onClick={discardDraft}>
+          <Button variant="ghost" disabled={saving} onClick={discardDraft}>
             {t('profile.reset')}
           </Button>
         )}
-        <Button size="sm" variant="primary" disabled={!isDirty || saving} onClick={() => { void commitSave() }}>
+        <Button variant="primary" disabled={!isDirty || saving} onClick={() => { void commitSave() }}>
           {t('profile.save')}
         </Button>
       </span>
@@ -619,6 +636,8 @@ export function AgentProfile({
   return (
     <>
       <SettingsDialog
+        soft
+        className={css.profileDialog}
         title={draft.name}
         nameLabel={t('profile.rename')}
         onTitle={(nextName) => { setDraft(prev => ({ ...prev, name: nextName })); setErrorText(null) }}
@@ -626,12 +645,25 @@ export function AgentProfile({
         closeLabel={t('close')}
         onClose={handleClose}
         footer={footer}
+        layout="rail"
         tabs={{ items: PROFILE_SECTIONS.map(id => ({ id, label: t(`tab.${id}`) })), value: tab, onChange: handleTabChange, label: t('configure') }}
       >
         {body}
       </SettingsDialog>
+      {fullAccessChoice !== undefined && (
+        <FullAccessFormConfirmation
+          t={t}
+          agentName={draft.name.trim() === '' ? agent.name : draft.name.trim()}
+          onCancel={() => { setFullAccessChoice(undefined) }}
+          onConfirm={() => {
+            setDraft(prev => ({ ...prev, autonomy: fullAccessChoice }))
+            setFullAccessChoice(undefined)
+          }}
+        />
+      )}
       {confirmDiscard && (
         <Dialog
+          soft
           title={t('profile.discard.title')}
           size="sm"
           closeLabel={t('close')}

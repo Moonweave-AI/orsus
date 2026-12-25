@@ -1,28 +1,28 @@
-- banner:
-  - navigation "Session hierarchy": /user-invoke-demo @"meeting notes-this-i
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": /user-invoke-demo @"meeting notes-this-i
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- button "/user-invoke-demo"
-- button "meeting notes-this-is-a-very-long-filename-for-testing-user-message-file-references-and-preview-layout.md"
-- text: and confirm the fixture wiring {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- paragraph: USER_INVOKE_REPLY acknowledged; following the injected skill.
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps · {{throughput}} tok/s": 1 turns 1 steps{{throughput}} tok/s
-- button "272 tok · Cache hit 0%": 272 tokCache hit 0%
-- button "0% of context used": 0%
+  - button "/user-invoke-demo"
+  - button "meeting notes-this-is-a-very-long-filename-for-testing-user-message-file-references-and-preview-layout.md"
+  - text: and confirm the fixture wiring {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - paragraph: USER_INVOKE_REPLY acknowledged; following the injected skill.
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 1 step · {{throughput}} tok/s": 1 turn 1 step{{throughput}} tok/s
+  - button "272 tok · Cache hit 0%": 272 tokCache hit 0%
+  - button "0% of context used": 0%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

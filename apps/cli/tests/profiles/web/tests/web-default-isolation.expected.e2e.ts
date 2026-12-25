@@ -4,12 +4,13 @@ import { FiberState } from '@moonweaveai/cordis'
 import type { WebBootGraph } from '@moonweaveai/orsus-client-modules/client'
 import { expect, it } from 'vitest'
 import { modulePackage } from './runtime-roster.ts'
-import { experimentalRuntimeReferences } from './runtime-roster-isolation.ts'
+import { experimentalRuntimeReferences, workspaceLayerPackages } from './runtime-roster-isolation.ts'
 import { withDefaultWeb, webGet } from './default-web-process.ts'
 
-const experimentalName = '@moonweaveai/orsus-experimental-client-ui-agent-team'
+const experimentalName = '@moonweaveai/orsus-experimental-session-inspector'
 
-it('boots default Web with the shipped Schedule rows, without experimental modules, time context, or an active built-in Browser', async (test) => {
+it('boots default Web with the unified organization composition, rejecting experimental modules outside the declared workspace layer', async (test) => {
+  const allowedExperimental = workspaceLayerPackages()
   await withDefaultWeb(test, async ({ url, request }) => {
     const auth = await webGet(url, test.signal)
     const cookie = auth.headers['set-cookie']?.[0]?.split(';', 1)[0]
@@ -31,26 +32,29 @@ it('boots default Web with the shipped Schedule rows, without experimental modul
     expect(roster.modules.some(url => modulePackage(url) === '@moonweaveai/orsus')).toBe(true)
     expect(roster.client.entries.length).toBeGreaterThan(0)
     const browser = roster.entries.find(entry => entry.name === '@moonweaveai/orsus-client-ui-sidebar-browser')
-    expect(browser).toBeDefined()
-    expect(browser!.state).toBeUndefined()
-    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/orsus-client-ui-sidebar-browser')).toBe(false)
-    // The shipped composition mounts the Host Schedule service and its task
-    // page; the clock stays preset-level, so neither plane carries a row for it.
+    expect(browser).toEqual(expect.objectContaining({ state: FiberState.ACTIVE }))
+    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/orsus-client-ui-sidebar-browser')).toBe(true)
+    // The unified composition mounts the Host Schedule service once and replaces the plain schedule page
+    // with the organization layer's Customize/Automations page; the clock stays preset-level.
     expect(roster.entries).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: '@moonweaveai/orsus-schedule', state: FiberState.ACTIVE }),
-      expect.objectContaining({ name: '@moonweaveai/orsus-client-ui-schedule', state: FiberState.ACTIVE }),
+      expect.objectContaining({ name: '@moonweaveai/orsus-experimental-client-ui-customize', state: FiberState.ACTIVE }),
     ]))
-    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/orsus-client-ui-schedule')).toBe(true)
+    const plainSchedule = roster.entries.find(entry => entry.name === '@moonweaveai/orsus-client-ui-schedule')
+    expect(plainSchedule).toBeDefined()
+    expect(plainSchedule!.state).toBeUndefined()
+    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/orsus-client-ui-schedule')).toBe(false)
+    expect(delivered.entries.some(entry => entry.id === '@moonweaveai/orsus-experimental-client-ui-customize')).toBe(true)
     expect(roster.entries.some(entry => entry.name === '@moonweaveai/orsus-time-context')).toBe(false)
     expect(delivered.entries.some(entry => entry.id === '@moonweaveai/orsus-time-context')).toBe(false)
-    expect(experimentalRuntimeReferences(roster)).toEqual([])
+    expect(experimentalRuntimeReferences(roster, allowedExperimental)).toEqual([])
 
     const contaminated = await request('mount-experimental')
     expect(contaminated.entries.some(entry => entry.name === experimentalName)).toBe(false)
     const mounted = contaminated.plugins.filter(plugin => plugin.modules.some(url => modulePackage(url) === experimentalName))
     expect(mounted).toEqual([expect.objectContaining({ state: FiberState.ACTIVE })])
-    expect(experimentalRuntimeReferences(contaminated)).toEqual(expect.arrayContaining([
-      expect.stringContaining('/packages/experimental/client-ui-agent-team/'),
+    expect(experimentalRuntimeReferences(contaminated, allowedExperimental)).toEqual(expect.arrayContaining([
+      expect.stringContaining('/packages/experimental/session-inspector/'),
     ]))
   })
 })

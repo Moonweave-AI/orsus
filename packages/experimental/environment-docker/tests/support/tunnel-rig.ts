@@ -98,7 +98,7 @@ export interface Service {
  * @param handler - called for each accepted connection.
  */
 export async function startService(handler: (socket: Socket) => void): Promise<Service> {
-  const directory = await mkdtemp('/tmp/dsh-tun-')
+  const directory = await mkdtemp('/tmp/orsus-tun-')
   const path = join(directory, 's.sock')
   const connections: Socket[] = []
   const server: Server = createServer({ allowHalfOpen: true }, (socket) => {

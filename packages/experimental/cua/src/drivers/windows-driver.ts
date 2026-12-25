@@ -8,12 +8,12 @@
  * @module @moonweaveai/orsus-cua/drivers/windows-driver
  */
 
-import { PassThrough } from 'node:stream'
 import type { Context } from '@moonweaveai/cordis'
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { CuaBackend, CuaConfig } from '../index.ts'
 import { installCua } from '../index.ts'
+import { spawnHelperChannel } from './helper-channel.ts'
 import type { NativeChannel, NativeChannelFactory, NativeClientConfig } from '../native-client.ts'
 import type { CuaOperation } from '../types.ts'
 
@@ -578,28 +578,11 @@ export function createWindowsNativeChannelFactory(
 ): NativeChannelFactory {
   return (owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }, config: NativeClientConfig): NativeChannel => {
     const argv = [...buildWindowsHelperArgv(options)]
-    const child = owner.subprocess.spawn({
+    return spawnHelperChannel(owner.subprocess, {
       argv,
       cwd: config.cwd,
       graceMs: config.graceMs,
-      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
     })
-    const stdin = child.stdin ?? new PassThrough()
-    const stdout = child.stdout ?? new PassThrough()
-    child.stderr?.resume()
-    const done = child.done.then(() => undefined)
-    return {
-      stdin,
-      stdout,
-      done,
-      close() {
-        stdin.end()
-        child.terminate()
-      },
-      async waitForClose() {
-        await child.waitForExit()
-      },
-    }
   }
 }
 

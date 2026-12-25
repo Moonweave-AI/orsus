@@ -2,6 +2,7 @@
 import { I } from '../Icon.tsx'
 import { cx } from '../cx.ts'
 import { hueAngleOf as hueOf, initials } from '../../ds/Avatar.tsx'
+import { ACTIVITY } from '../../avatar/Agent.tsx'
 import { botLook, useLabTheme, type LabTheme } from '../../avatar/Bot.tsx'
 import { useLabT, type LabCopyKey } from './copy.ts'
 import { EntityChip, EntityRichText, useEntitySurface } from '../../EntitySurfaceContext.tsx'
@@ -12,10 +13,49 @@ import css from '../kit.module.css'
 import { renderAvatarSvg } from 'open-bot-avatar'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ElementType, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Bold, Calendar, Check, CheckSquare, ChevronRight, Code, Code2, Copy, File, FileText, GripVertical, Heading1, Heading2, Heading3, Info, Italic, Link2, List, ListChecks, ListCollapse, ListOrdered, MessageSquare, Minus, Plus, Quote, Strikethrough, Table2, Type, User, type LucideIcon } from 'lucide-react'
+import {
+  Bold, CalendarDays, Check, CheckSquare, ChevronRight, Code, Code2, Copy, File, FileText, GripVertical, Heading1,
+  Heading2, Heading3, Info, Italic, Link2, List, ListChecks, ListCollapse, ListOrdered, MessageSquare, Minus,
+  Plus, Quote, Strikethrough, Table2, Type, User, type LucideIcon,
+} from 'lucide-react'
 import { Menu, type MenuEntry } from './Menus.tsx'
+import { isComposingKey } from '../../keyboard-composition.ts'
+import { useUnmountSave } from '../../useUnmountSave.ts'
 
 const plain = (): 'plaintext-only' | 'true' => { try { const d = document.createElement('div'); d.contentEditable = 'plaintext-only'; return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true' } catch (error) { void error; return 'true' } }
+
+/** Entity chips rendered into the text positions that reference an entity. */
+function entityChips(mounts: readonly EntityPortalMount[]) {
+  return mounts.map(mount => createPortal(
+    <EntityChip
+      kind={mount.kind}
+      id={mount.id}
+      spaceId={mount.token.spaceId}
+      anchor={mount.token.anchor}
+      label={mount.token.label}
+      size="sm"
+    />,
+    mount.container,
+    mount.key,
+  ))
+}
+
+/** The option list opened at the caret; a press on it keeps the text selection. */
+function CaretList({ listRef, style, children }: { listRef: React.RefObject<HTMLDivElement>; style: React.CSSProperties; children: React.ReactNode }) {
+  return (
+    <div
+      ref={listRef}
+      className={cx(css.pop, css.beSlash)}
+      data-popover-portal=""
+      role="listbox"
+      contentEditable={false}
+      onMouseDown={(e) => { e.preventDefault() }}
+      style={style}
+    >
+      {children}
+    </div>
+  )
+}
 
 /**
  * Seamless inline text: typeset content with no border or background at rest, a caret where clicked, a placeholder only while focused and empty, and no focus ring, outline or fill on the text (the caret is the focus indicator).
@@ -68,10 +108,20 @@ export function InlineText({
 }) {
   const ref = useRef<HTMLElement>(null)
   const initial = useRef(value)
+  // Without `onChange` the owner learns the text only at commit, so typed text is held here until then.
+  const holdsDraft = onChange === undefined
+  const typed = useRef(false)
+  const owed = useUnmountSave()
+  const commitRef = useRef(onCommit)
+  commitRef.current = onCommit
+  const holdText = (next: string) => {
+    if (next === initial.current) owed.drop()
+    else owed.hold(() => { commitRef.current?.(next) })
+  }
   const theme = useLabTheme()
   const [editing, setEditing] = useState(Boolean(autoFocus))
   const [entityMounts, setEntityMounts] = useState<EntityPortalMount[]>([])
-  const [picker, setPicker] = useState<{ mode: 'at' | 'wiki'; start: number; end: number; q: string; i: number; x: number; y: number } | null>(null)
+  const [picker, setPicker] = useState<{ mode: 'at' | 'wiki'; el: HTMLElement; start: number; end: number; q: string; i: number; x: number; y: number } | null>(null)
   const pendingFocus = useRef(false)
   const hasEntityRefs =  richEntities && value !== '' && scanEntityRefs(value, { includeShorthand }).length > 0
   const showRich = !editing && hasEntityRefs
@@ -79,6 +129,8 @@ export function InlineText({
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || showRich) return
+    // A value that arrives while a person types must not replace the uncommitted text.
+    if (holdsDraft && typed.current && document.activeElement === el) return
     if (richEntities && value !== '') {
       const segments = parseInlineSegments(value)
       const hasRich = segments.some(seg => seg.token !== null)
@@ -96,7 +148,7 @@ export function InlineText({
       setEntityMounts(prev => (prev.length === 0 ? prev : []))
     }
     el.dataset.synced = '1'
-  }, [value, showRich, richEntities, theme])
+  }, [value, showRich, richEntities, theme, holdsDraft])
 
   useEffect(() => {
     if ((autoFocus || pendingFocus.current) && !showRich && ref.current) {
@@ -149,13 +201,13 @@ export function InlineText({
     const y = (rect?.bottom ?? 0) + 4
     if (hasWiki) {
       const wm = /\[\[([^[\]\n]{0,40})$/.exec(text)
-      if (wm) { setPicker({ mode: 'wiki', start: wm.index, end: text.length, q: wm[1] ?? '', i: 0, x, y }); return }
+      if (wm) { setPicker({ mode: 'wiki', el, start: wm.index, end: text.length, q: wm[1] ?? '', i: 0, x, y }); return }
     }
     if (hasAt) {
       const mm = MENTION_TRIGGER_RE.exec(text)
       if (mm) {
         const atIdx = text.lastIndexOf('@')
-        setPicker({ mode: 'at', start: atIdx, end: text.length, q: mm[1] ?? '', i: 0, x, y })
+        setPicker({ mode: 'at', el, start: atIdx, end: text.length, q: mm[1] ?? '', i: 0, x, y })
         return
       }
     }
@@ -164,10 +216,13 @@ export function InlineText({
 
   const pickInlineEntry = (item: { readonly markdown: string }) => {
     if (!picker) return
-    const cur = ref.current ? readBlockMarkdown(ref.current) : value
+    const cur = readBlockMarkdown(picker.el)
     const next = `${cur.slice(0, picker.start)}${item.markdown} ${cur.slice(picker.end)}`
     setPicker(null)
-    onChange?.(next)
+    holdText(next)
+    // Without `onChange` no new value comes back, so the field shows the choice itself until the commit.
+    if (onChange === undefined) setEntityMounts(syncRichDom(picker.el, parseInlineSegments(next), theme))
+    else onChange(next)
   }
 
   if (showRich) {
@@ -196,20 +251,26 @@ export function InlineText({
   return (
     <>
       <Tag ref={ref} className={cx(css.inl, className)} contentEditable={readOnly ? false : (hasEntityRefs ? 'true' : plain())} suppressContentEditableWarning spellCheck={false} role="textbox" aria-label={ariaLabel ?? placeholder} aria-multiline={multiline || undefined} data-ph={placeholder} data-empty={value === '' || undefined}
-        onFocus={() => { initial.current = value; setEditing(true) }}
+        onFocus={() => { initial.current = value; typed.current = false; setEditing(true) }}
         onBlur={(e: React.FocusEvent<HTMLElement>) => {
           setPicker(null)
+          typed.current = false
+          owed.drop()
           const next = readBlockMarkdown(e.currentTarget)
           onCommit?.(next)
           if (richEntities && scanEntityRefs(next, { includeShorthand }).length > 0) setEditing(false)
         }}
         onInput={(e: React.FormEvent<HTMLElement>) => {
           const next = readBlockMarkdown(e.currentTarget)
+          typed.current = true
+          // The owner may only learn the text at commit, so the placeholder follows the typed text here.
+          e.currentTarget.toggleAttribute('data-empty', next === '')
+          holdText(next)
           onChange?.(next)
           syncInlinePicker(e.currentTarget, next)
         }}
         onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (isComposingKey(e)) return
           if (picker && pickerItems.length > 0) {
             if (e.key === 'ArrowDown') { e.preventDefault(); setPicker({ ...picker, i: (picker.i + 1) % pickerItems.length }); return }
             if (e.key === 'ArrowUp') { e.preventDefault(); setPicker({ ...picker, i: (picker.i - 1 + pickerItems.length) % pickerItems.length }); return }
@@ -217,21 +278,10 @@ export function InlineText({
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setPicker(null); return }
           }
           if (e.key === 'Enter' && !multiline) { e.preventDefault(); e.currentTarget.blur() }
-          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.textContent = initial.current; onChange?.(initial.current); onCancel?.(); e.currentTarget.blur() }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); owed.drop(); const restored = holdsDraft ? value : initial.current; e.currentTarget.textContent = restored; onChange?.(restored); onCancel?.(); e.currentTarget.blur() }
         }}
         onPaste={(e: React.ClipboardEvent<HTMLElement>) => { e.preventDefault(); const txt = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, multiline ? txt : txt.replace(/\n+/g, ' ')) }} />
-      {entityMounts.map(mount => createPortal(
-        <EntityChip
-          kind={mount.token.entityKind ?? 'entity'}
-          id={mount.token.entityId ?? mount.token.target}
-          spaceId={mount.token.spaceId}
-          anchor={mount.token.anchor}
-          label={mount.token.label}
-          size="sm"
-        />,
-        mount.container,
-        mount.key,
-      ))}
+      {entityChips(entityMounts)}
       {portalRoot && picker && pickerItems.length > 0 && createPortal(
         <div
           className={cx(css.pop, css.beSlash)}
@@ -307,6 +357,7 @@ export interface InlineChipSpec {
   readonly label: string
   readonly kind: InlineRefKind
   readonly title?: string | undefined
+  /** Without `avatarKind`, marks a mention as an agent. */
   readonly accent?: boolean | undefined
   readonly href?: string | undefined
   /** Render a live avatar (`'agent'` open-bot-avatar SVG or `'human'` circular monogram) for mention chips. */
@@ -705,15 +756,21 @@ function makeChipLeading(spec: InlineChipSpec, theme: LabTheme): HTMLElement | S
     const wrap = document.createElement('span')
     wrap.dataset.chipAvatar = 'agent'
     wrap.setAttribute('aria-hidden', 'true')
-    wrap.style.display = 'inline-flex'
-    wrap.style.alignItems = 'center'
-    wrap.style.justifyContent = 'center'
-    wrap.style.width = '15px'
-    wrap.style.height = '15px'
-    wrap.style.borderRadius = '4px'
-    wrap.style.overflow = 'hidden'
+    wrap.style.width = '14px'
+    wrap.style.height = '14px'
+    wrap.style.position = 'relative'
+    wrap.style.borderRadius = '30%'
+    wrap.style.background = 'var(--dsw-state-hover)'
     wrap.style.flex = 'none'
-    wrap.innerHTML = renderAvatarSvg(look.def, { color: look.color, state: 'idle', mood: 'neutral', size: 15, time: 1.2, stateAge: 1.2, reducedMotion: true })
+    wrap.innerHTML = renderAvatarSvg(look.def, { color: look.color, state: 'idle', mood: 'neutral', size: 12, time: 1.2, stateAge: 1.2, reducedMotion: true })
+    // Out of the flow, the portrait leaves the chip's baseline at the bottom of its tile.
+    const portrait = wrap.querySelector('svg')
+    if (portrait !== null) { portrait.style.position = 'absolute'; portrait.style.inset = '1px' }
+    const dot = document.createElement('i')
+    dot.className = cx(css.prsDot, css.agavDot)
+    dot.style.setProperty('--ps', '8px')
+    dot.style.setProperty('--pc', ACTIVITY.idle.tone)
+    wrap.append(dot)
     return wrap
   }
   if (spec.kind === 'mention' && spec.avatarKind === 'human') {
@@ -724,12 +781,12 @@ function makeChipLeading(spec: InlineChipSpec, theme: LabTheme): HTMLElement | S
     badge.style.display = 'inline-flex'
     badge.style.alignItems = 'center'
     badge.style.justifyContent = 'center'
-    badge.style.width = '15px'
-    badge.style.height = '15px'
-    badge.style.borderRadius = '999px'
+    badge.style.width = '14px'
+    badge.style.height = '14px'
+    badge.style.borderRadius = 'var(--dsw-radius-full)'
     badge.style.background = `hsl(${hue} 52% 44%)`
-    badge.style.color = '#ffffff'
-    badge.style.fontSize = '9px'
+    badge.style.color = 'var(--dsw-accent-fg)'
+    badge.style.fontSize = 'var(--dsw-font-size-11)'
     badge.style.fontWeight = '600'
     badge.style.lineHeight = '1'
     badge.style.flex = 'none'
@@ -743,7 +800,7 @@ function makeChipLeading(spec: InlineChipSpec, theme: LabTheme): HTMLElement | S
     img.setAttribute('aria-hidden', 'true')
     img.style.width = '14px'
     img.style.height = '14px'
-    img.style.borderRadius = '3px'
+    img.style.borderRadius = 'var(--dsw-radius-4)'
     img.style.objectFit = 'cover'
     img.style.flex = 'none'
     return img
@@ -751,7 +808,7 @@ function makeChipLeading(spec: InlineChipSpec, theme: LabTheme): HTMLElement | S
   if (spec.iconEmoji) {
     const emo = document.createElement('span')
     emo.setAttribute('aria-hidden', 'true')
-    emo.style.fontSize = '12px'
+    emo.style.fontSize = 'var(--dsw-font-size-12)'
     emo.style.lineHeight = '1'
     emo.style.flex = 'none'
     emo.textContent = spec.iconEmoji
@@ -795,23 +852,16 @@ function createChipElement(token: InlineRefToken, theme: LabTheme, renderInlineC
     el.tabIndex = -1
     el.style.display = 'inline-flex'
     el.style.alignItems = 'center'
-    el.style.gap = '5px'
-    el.style.height = '21px'
-    el.style.padding = spec.kind === 'mention' ? '0 7px 0 3px' : '0 6px'
-    el.style.margin = '0 1px'
-    el.style.verticalAlign = '-2px'
-    el.style.borderRadius = spec.kind === 'mention' ? '999px' : 'var(--dsw-radius-6)'
-    if (spec.kind === 'mention' && (spec.avatarKind === 'agent' || spec.accent)) {
-      const look = botLook(spec.avatarSeed ?? spec.label, theme)
-      el.style.background = `color-mix(in srgb, ${look.color} 16%, transparent)`
-      el.style.color = 'var(--dsw-text-1)'
-    } else {
-      el.style.background = spec.accent ? 'var(--dsw-accent-soft, var(--dsw-state-selected))' : 'var(--dsw-state-selected)'
-      el.style.color = spec.accent ? 'var(--dsw-accent-text, var(--dsw-text-1))' : 'var(--dsw-text-1)'
-    }
+    el.style.gap = '4px'
+    el.style.height = '20px'
+    el.style.padding = spec.kind === 'mention' ? '0 6px 0 4px' : '0 6px'
+    el.style.verticalAlign = '-4px'
+    el.style.borderRadius = 'var(--dsw-radius-6)'
+    el.style.background = 'var(--dsw-state-selected)'
+    el.style.color = 'var(--dsw-text-1)'
     el.style.fontSize = 'var(--dsw-font-size-13)'
     el.style.fontWeight = 'var(--dsw-font-weight-medium)'
-    el.style.lineHeight = '21px'
+    el.style.lineHeight = '20px'
     el.style.userSelect = 'none'
     el.style.cursor = 'pointer'
     if (spec.kind === 'task' || spec.kind === 'date') el.style.fontVariantNumeric = 'tabular-nums'
@@ -828,7 +878,7 @@ function createFormatElement(fmt: InlineFormatSpec): HTMLElement {
   el.dataset.fmtClose = fmt.close
   if (fmt.kind === 'code') {
     el.style.padding = '1px 5px'
-    el.style.borderRadius = '4px'
+    el.style.borderRadius = 'var(--dsw-radius-4)'
     el.style.background = 'var(--dsw-bg-raised)'
     el.style.fontFamily = 'var(--dsw-font-mono, monospace)'
     el.style.fontSize = '0.9em'
@@ -855,6 +905,9 @@ interface EntityPortalMount {
   readonly key: string
   readonly container: HTMLSpanElement
   readonly token: InlineRefToken
+  /** Entity kind and id of the token, present on every token that gets a mount. */
+  readonly kind: string
+  readonly id: string
 }
 
 function createEntityMountElement(token: InlineRefToken): HTMLSpanElement {
@@ -897,6 +950,8 @@ function syncRichDom(
           key: `ent-${idx}-${seg.token.entityKind}-${seg.token.entityId}`,
           container,
           token: seg.token,
+          kind: seg.token.entityKind,
+          id: seg.token.entityId,
         })
       } else {
         frag.appendChild(createChipElement(seg.token, theme, renderInlineChip))
@@ -1099,7 +1154,7 @@ function defaultObjectIcon(kind: EditorObjectKind): LucideIcon {
     case 'page': return FileText
     case 'task': return CheckSquare
     case 'file': return File
-    case 'date': return Calendar
+    case 'date': return CalendarDays
   }
 }
 
@@ -1283,7 +1338,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !isComposingKey(e)) {
         e.preventDefault()
         e.stopPropagation()
         closeAll()
@@ -1367,18 +1422,23 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     setEmojiPop(null)
   }, [wikilinkItems, mentionItems, hasObjects, caretRect])
 
-  const matchedSlash = slash ? ALL.filter(s => matchesSlashQuery(s, slashLabel(s), slash.q)) : []
+  // Best match first, so that Enter takes the entry named by the query and not a looser letter match.
+  const slashNeedle = slash?.q.trim().toLowerCase() ?? ''
+  const slashRank = (s: SlashItem): number => slashLabel(s).toLowerCase().startsWith(slashNeedle) ? 0
+    : [slashLabel(s), s.type, s.md ?? '', ...(s.keywords ?? [])].some(text => text.toLowerCase().includes(slashNeedle)) ? 1 : 2
+  const matchedSlash = slash
+    ? ALL.filter(s => matchesSlashQuery(s, slashLabel(s), slash.q)).sort((a, b) => slashRank(a) - slashRank(b))
+    : []
   const hasSlashSections = matchedSlash.some(s => s.section !== undefined)
   const slashGroups: Array<{ section: SlashSection; items: SlashItem[] }> = []
   const items: SlashItem[] = []
   if (hasSlashSections) {
     for (const sec of SLASH_SECTION_ORDER) {
       const grp = matchedSlash.filter(s => (s.section ?? 'basic') === sec)
-      if (grp.length > 0) {
-        slashGroups.push({ section: sec, items: grp })
-        items.push(...grp)
-      }
+      if (grp.length > 0) slashGroups.push({ section: sec, items: grp })
     }
+    slashGroups.sort((a, b) => Math.min(...a.items.map(slashRank)) - Math.min(...b.items.map(slashRank)))
+    for (const group of slashGroups) items.push(...group.items)
   } else {
     items.push(...matchedSlash)
   }
@@ -1767,7 +1827,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
   }, [readOnly, commit, onChange, syncSlash, deleteAdjacentChip])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (inSpecial(e.target, root.current) || composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (inSpecial(e.target, root.current) || composingRef.current || isComposingKey(e)) return
     if (slash) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSlash(null); return }
       if (items.length) {
@@ -1914,8 +1974,14 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
     }
     commit(v.current.map(x => (x.id === b.id ? { ...x, type, checked: type === 'todo' ? false : undefined } : x)))
   }
+  /** One commit adds the block and opens the block picker in it, so one undo removes it. */
+  const insertBelow = (i: number) => {
+    const nb: Block = { id: newBlockId(), type: 'p', text: '/' }
+    commit([...v.current.slice(0, i + 1), nb, ...v.current.slice(i + 1)], { id: nb.id, offset: 1, slash: true })
+  }
   const menuFor = (b: Block, i: number): MenuEntry[] => [
-    { type: 'submenu', id: 'turn', label: t('turnInto'), icon: Type, items: ALL.filter(s => s.pickerKind === undefined).map(s => ({ id: s.type, label: slashLabel(s), icon: s.icon, checked: b.type === s.type, onSelect: () => { turn(b, s.type) } })) },
+    { id: 'add', label: t('insertBelow'), icon: Plus, onSelect: () => { insertBelow(i) } },
+    { type: 'submenu', id: 'turn', label: t('turnInto'), icon: Type, items: ALL.filter(s => s.pickerKind === undefined).map(s => ({ id: s.type, label: slashLabel(s), icon: s.icon, checked: b.type === s.type, role: 'menuitemradio' as const, onSelect: () => { turn(b, s.type) } })) },
     { id: 'dup', label: t('duplicate'), onSelect: () => { commit([...v.current.slice(0, i + 1), { ...b, id: newBlockId() }, ...v.current.slice(i + 1)]) } },
     { type: 'sep' }, { id: 'del', label: t('delete'), danger: true, onSelect: () => { commit(v.current.length > 1 ? v.current.filter(x => x.id !== b.id) : [{ id: b.id, type: 'p', text: '' }]) } },
   ]
@@ -1970,16 +2036,16 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       onDrop={(e) => { e.preventDefault(); if (drag && drop) move(drag, drop.id, drop.after); setDrag(null); setDrop(null) }}>
       {value.map((b, i) => (
         <div key={b.id} data-be-row="" className={css.beRow} data-agent={!!b.agent || undefined} data-id={b.id} data-type={b.type} data-indent={b.indent || undefined} data-tone={b.type === 'callout' ? (b.tone ?? 'note') : undefined} data-focus={focusId === b.id || undefined} data-empty={b.text === '' || undefined} data-drop={drop?.id === b.id && drag ? (drop.after ? 'after' : 'before') : undefined} style={b.indent ? { paddingLeft: b.indent * 24 } : undefined}>
-          {!readOnly && <div className={css.beGutter} contentEditable={false} style={{ paddingRight: 10, minHeight: '100%', alignItems: 'flex-start', paddingTop: 2 }}>
-            <button type="button" className={css.beG} tabIndex={-1} aria-label={t('insertBelow')} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { const nb: Block = { id: newBlockId(), type: 'p', text: '/' }; commit([...v.current.slice(0, i + 1), nb, ...v.current.slice(i + 1)], { id: nb.id, offset: 1, slash: true }) }}><Plus size={14} /></button>
+          {!readOnly && <div className={css.beGutter} contentEditable={false}>
+            <button type="button" className={css.beG} tabIndex={-1} aria-label={t('insertBelow')} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { insertBelow(i) }}><Plus size={14} /></button>
             <Menu label={t('blockMenu')} trigger={p => <button type="button" {...p} className={cx(css.beG, css.beGrip)} tabIndex={-1} draggable aria-label={t('dragOrOpenBlockMenu')} onDragStart={(e) => { setDrag(b.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.id) }} onDragEnd={() => { setDrag(null); setDrop(null) }}><GripVertical size={14} /></button>} items={menuFor(b, i)} />
           </div>}
           {PROSE_KINDS.includes(b.type) ? <>
             {b.type === 'bullet' && <span className={css.beMark} contentEditable={false}>•</span>}
             {b.type === 'num' && <span className={cx(css.beMark, css.tnum)} contentEditable={false}>{numbers[i]}.</span>}
-            {b.type === 'toggle' && <button type="button" className={css.beMark} contentEditable={false} tabIndex={-1} aria-label={t('toggle')} aria-expanded={!!openToggles[b.id]} style={{ border: 0, background: 'transparent', cursor: 'pointer', transform: openToggles[b.id] ? 'rotate(90deg)' : undefined, transition: 'transform 120ms ease' }} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { setOpenToggles(prev => ({ ...prev, [b.id]: !prev[b.id] })) }}><ChevronRight size={14} strokeWidth={1.75} /></button>}
+            {b.type === 'toggle' && <button type="button" className={css.beMark} contentEditable={false} tabIndex={-1} aria-label={t('toggle')} aria-expanded={!!openToggles[b.id]} style={{ border: 0, background: 'transparent', cursor: 'pointer', transform: openToggles[b.id] ? 'rotate(90deg)' : undefined, transition: 'transform 120ms ease' }} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { setOpenToggles(prev => ({ ...prev, [b.id]: !prev[b.id] })) }}><ChevronRight size={14} /></button>}
             {b.type === 'callout' && <button type="button" className={cx(css.beMark, css.beCalloutIc)} contentEditable={false} tabIndex={-1} aria-label={t('kCallout')} style={{ border: 0, background: 'transparent', cursor: readOnly ? 'default' : 'pointer' }} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { if (readOnly) return; const curIdx = CALLOUT_TONES.indexOf((b.tone ?? 'note') as (typeof CALLOUT_TONES)[number]); const nextTone = CALLOUT_TONES[(curIdx + 1) % CALLOUT_TONES.length]; commit(v.current.map(x => (x.id === b.id ? { ...x, tone: nextTone } : x))) }}><Info size={16} /></button>}
-            {b.type === 'todo' && <button type="button" className={cx(css.beMark, css.beCheck)} contentEditable={false} tabIndex={-1} role="checkbox" aria-checked={!!b.checked} aria-label={b.text.trim() || t('toDo')} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { commit(v.current.map(x => (x.id === b.id ? { ...x, checked: !x.checked } : x))) }}><span className={css.check} data-on={!!b.checked}>{b.checked && <Check size={12} strokeWidth={2.5} />}</span></button>}
+            {b.type === 'todo' && <button type="button" className={cx(css.beMark, css.beCheck)} contentEditable={false} tabIndex={-1} role="checkbox" aria-checked={!!b.checked} aria-readonly={readOnly || undefined} aria-label={b.text.trim() || t('toDo')} onMouseDown={(e) => { e.preventDefault() }} onClick={() => { if (readOnly) return; commit(v.current.map(x => (x.id === b.id ? { ...x, checked: !x.checked } : x))) }}><span className={css.check} data-on={!!b.checked}>{b.checked && <Check size={12} strokeWidth={2.5} />}</span></button>}
             <BlockText id={b.id} text={b.text} ph={phOf(b)} done={b.type === 'todo' && b.checked} readOnly={readOnly} isCode={b.type === 'code'} theme={theme} renderInlineChip={renderInlineChip} />
             {b.type === 'code' && (
               <div data-be-special="" contentEditable={false} style={{ position: 'absolute', top: 6, right: 8, display: 'inline-flex', alignItems: 'center', gap: 4, zIndex: 2 }}>
@@ -1988,7 +2054,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
                     aria-label={t('kCodeBlock')}
                     value={b.lang ?? ''}
                     onChange={(e) => { const lang = e.target.value || undefined; commit(v.current.map(x => (x.id === b.id ? { ...x, lang } : x))) }}
-                    style={{ height: 22, padding: '0 4px', border: '1px solid var(--dsw-border-subtle)', borderRadius: 4, background: 'var(--dsw-bg-canvas)', color: 'var(--dsw-text-2)', fontSize: 11 }}
+                    style={{ height: 'var(--dsw-control-h-xs)', padding: '0 var(--dsw-space-1)', border: 'var(--dsw-border-width) solid var(--dsw-border-default)', borderRadius: 'var(--dsw-radius-8)', background: 'var(--dsw-bg-canvas)', color: 'var(--dsw-text-2)', fontSize: 'var(--dsw-font-size-12)' }}
                   >
                     {CODE_LANGS.map(l => <option key={l || 'plain'} value={l}>{l || t('kText')}</option>)}
                   </select>
@@ -2001,7 +2067,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
                     setCopiedId(b.id)
                     setTimeout(() => { setCopiedId(cur => (cur === b.id ? null : cur)) }, 1500)
                   }}
-                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, padding: 0, border: '1px solid var(--dsw-border-subtle)', borderRadius: 4, background: 'var(--dsw-bg-canvas)', color: 'var(--dsw-text-2)', cursor: 'pointer' }}
+                  className={css.ibtn} data-size="xs"
                 >
                   {copiedId === b.id ? <Check size={12} /> : <Copy size={12} />}
                 </button>
@@ -2019,15 +2085,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         />
       )}
       {portalRoot && slash && items.length > 0 && createPortal(
-        <div
-          ref={slashListRef}
-          className={cx(css.pop, css.beSlash)}
-          data-popover-portal=""
-          role="listbox"
-          contentEditable={false}
-          onMouseDown={(e) => { e.preventDefault() }}
-          style={{ position: 'fixed', left: Math.max(8, Math.min(slash.x, innerWidth - 328)), top: slash.y + 360 > innerHeight ? Math.max(8, slash.y - 370) : slash.y, maxHeight: 360, overflowY: 'auto', zIndex: 1100, width: hasSlashSections ? 304 : 260 }}
-        >
+        <CaretList listRef={slashListRef} style={{ position: 'fixed', left: Math.max(8, Math.min(slash.x, innerWidth - 328)), top: slash.y + 360 > innerHeight ? Math.max(8, slash.y - 370) : slash.y, maxHeight: 360, overflowY: 'auto', zIndex: 1100, width: hasSlashSections ? 304 : 260 }}>
           {hasSlashSections ? (() => {
             let slashFlat = 0
             return slashGroups.map(group => (
@@ -2040,7 +2098,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
                       <span style={{ marginTop: s.description ? 2 : 0, display: 'inline-flex', flex: 'none' }}><I icon={s.icon} size={14} /></span>
                       <span className={css.grow} style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, textAlign: 'left' }}>
                         <span className={css.trunc}>{slashLabel(s)}</span>
-                        {s.description && <span style={{ fontSize: 11, lineHeight: '14px', color: 'var(--dsw-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.description}</span>}
+                        {s.description && <span style={{ fontSize: 'var(--dsw-font-size-12)', lineHeight: 'var(--dsw-leading-12)', color: 'var(--dsw-text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.description}</span>}
                       </span>
                       {s.md && <span className={cx(css.sc, css.c3)}>{s.md}</span>}
                     </button>
@@ -2054,21 +2112,13 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
               {items.map((s, k) => <button key={s.type} type="button" role="option" aria-selected={k === slashIdx} className={css.menuItem} data-active={k === slashIdx} onMouseDown={(e) => { e.preventDefault(); choose(s) }} onMouseMove={(e) => { if (acceptPointerHover(e) && slashIdx !== k) setSlash({ ...slash, i: k }) }}><I icon={s.icon} size={14} /><span className={css.grow}>{slashLabel(s)}</span><span className={cx(css.sc, css.c3)}>{s.md}</span></button>)}
             </>
           )}
-        </div>,
+        </CaretList>,
         portalRoot,
       )}
       {portalRoot && wikiPop && wikiMatches.length > 0 && createPortal(
-        <div
-          ref={wikiListRef}
-          className={cx(css.pop, css.beSlash)}
-          data-popover-portal=""
-          role="listbox"
-          contentEditable={false}
-          onMouseDown={(e) => { e.preventDefault() }}
-          style={{ position: 'fixed', left: Math.max(8, Math.min(wikiPop.x, innerWidth - 316)), top: wikiPop.y + 240 > innerHeight ? Math.max(8, wikiPop.y - 260) : wikiPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 300 }}
-        >
+        <CaretList listRef={wikiListRef} style={{ position: 'fixed', left: Math.max(8, Math.min(wikiPop.x, innerWidth - 316)), top: wikiPop.y + 240 > innerHeight ? Math.max(8, wikiPop.y - 260) : wikiPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 300 }}>
           {wikiMatches.map((w, k) => <button key={w.id} type="button" role="option" aria-selected={k === wikiIdx} className={css.menuItem} data-active={k === wikiIdx} onMouseDown={(e) => { e.preventDefault(); chooseWiki(w) }} onMouseMove={(e) => { if (acceptPointerHover(e) && wikiIdx !== k) setWikiPop({ ...wikiPop, i: k }) }}><I icon={w.kind === 'db' ? Table2 : FileText} size={14} /><span className={css.grow}>{w.title}</span></button>)}
-        </div>,
+        </CaretList>,
         portalRoot,
       )}
       {portalRoot && mentionPop && hasObjects && createPortal(
@@ -2104,17 +2154,9 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
         portalRoot,
       )}
       {portalRoot && mentionPop && !hasObjects && mentionMatches.length > 0 && createPortal(
-        <div
-          ref={mentionListRef}
-          className={cx(css.pop, css.beSlash)}
-          data-popover-portal=""
-          role="listbox"
-          contentEditable={false}
-          onMouseDown={(e) => { e.preventDefault() }}
-          style={{ position: 'fixed', left: Math.max(8, Math.min(mentionPop.x, innerWidth - 280)), top: mentionPop.y + 240 > innerHeight ? Math.max(8, mentionPop.y - 260) : mentionPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 268 }}
-        >
+        <CaretList listRef={mentionListRef} style={{ position: 'fixed', left: Math.max(8, Math.min(mentionPop.x, innerWidth - 280)), top: mentionPop.y + 240 > innerHeight ? Math.max(8, mentionPop.y - 260) : mentionPop.y, maxHeight: 240, overflowY: 'auto', zIndex: 1100, width: 268 }}>
           {mentionMatches.map((m, k) => <button key={m.id} type="button" role="option" aria-selected={k === mentionIdx} className={css.menuItem} data-active={k === mentionIdx} onMouseDown={(e) => { e.preventDefault(); chooseMention(m) }} onMouseMove={(e) => { if (acceptPointerHover(e) && mentionIdx !== k) setMentionPop({ ...mentionPop, i: k }) }}><I icon={User} size={14} /><span className={css.grow}>{m.name}</span></button>)}
-        </div>,
+        </CaretList>,
         portalRoot,
       )}
       {portalRoot && emojiPop && emojiMatches.length > 0 && createPortal(
@@ -2138,7 +2180,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
                 onMouseDown={(e) => { e.preventDefault(); chooseEmoji(em) }}
                 onMouseMove={(e) => { if (acceptPointerHover(e) && emojiIdx !== k) setEmojiPop({ ...emojiPop, i: k }) }}
               >
-                <span style={{ fontSize: 16, lineHeight: 1, flex: 'none' }}>{em.emoji}</span>
+                <span style={{ fontSize: 'var(--dsw-font-size-16)', lineHeight: 1, flex: 'none' }}>{em.emoji}</span>
                 <span className={css.grow}>:{em.name}:</span>
               </button>
             ))}
@@ -2179,12 +2221,12 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
       )}
       {portalRoot && selBar && formatLabels && !readOnly && createPortal(
         <div className={css.pop} data-popover-portal="" role="toolbar" contentEditable={false} style={{ position: 'fixed', left: Math.max(8, Math.min(selBar.x - 110, innerWidth - 240)), top: selBar.y, zIndex: 1110, display: 'inline-flex', alignItems: 'center', gap: 2, padding: 4 }}>
-          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.bold} title={formatLabels.bold} onMouseDown={(e) => { e.preventDefault(); applyFormat('bold') }}><Bold size={13} /></button>
-          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.italic} title={formatLabels.italic} onMouseDown={(e) => { e.preventDefault(); applyFormat('italic') }}><Italic size={13} /></button>
-          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.strike} title={formatLabels.strike} onMouseDown={(e) => { e.preventDefault(); applyFormat('strike') }}><Strikethrough size={13} /></button>
-          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.code} title={formatLabels.code} onMouseDown={(e) => { e.preventDefault(); applyFormat('code') }}><Code size={13} /></button>
-          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.link} title={formatLabels.link} onMouseDown={(e) => { e.preventDefault(); applyFormat('link') }}><Link2 size={13} /></button>
-          {onCommentSelection && <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.comment} title={formatLabels.comment} onMouseDown={(e) => { e.preventDefault(); const range = { block: selBar.block, from: selBar.from, to: selBar.to, quote: selBar.quote }; setSelBar(null); onCommentSelection(range) }}><MessageSquare size={13} /></button>}
+          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.bold} title={formatLabels.bold} onMouseDown={(e) => { e.preventDefault(); applyFormat('bold') }}><Bold size={14} /></button>
+          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.italic} title={formatLabels.italic} onMouseDown={(e) => { e.preventDefault(); applyFormat('italic') }}><Italic size={14} /></button>
+          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.strike} title={formatLabels.strike} onMouseDown={(e) => { e.preventDefault(); applyFormat('strike') }}><Strikethrough size={14} /></button>
+          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.code} title={formatLabels.code} onMouseDown={(e) => { e.preventDefault(); applyFormat('code') }}><Code size={14} /></button>
+          <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.link} title={formatLabels.link} onMouseDown={(e) => { e.preventDefault(); applyFormat('link') }}><Link2 size={14} /></button>
+          {onCommentSelection && <button type="button" className={css.ibtn} data-size="xs" aria-label={formatLabels.comment} title={formatLabels.comment} onMouseDown={(e) => { e.preventDefault(); const range = { block: selBar.block, from: selBar.from, to: selBar.to, quote: selBar.quote }; setSelBar(null); onCommentSelection(range) }}><MessageSquare size={14} /></button>}
         </div>,
         portalRoot,
       )}
@@ -2194,7 +2236,7 @@ export function BlockEditor({ value, onChange, readOnly, placeholder, special, e
 
 /** Range over `[from, to)` of a block's text, or null when the block or offsets are gone. */
 function rangeIn(root: HTMLElement, id: string, from: number, to: number): Range | null {
-  const te = root.querySelector<HTMLElement>(`[data-be-row][data-id="${id}"] [data-be-text]`); if (!te) return null
+  const te = root.querySelector<HTMLElement>(`:scope > [data-be-row][data-id="${id}"] > [data-be-text]`); if (!te) return null
   if (!hasRichDom(te)) {
     const w = document.createTreeWalker(te, NodeFilter.SHOW_TEXT); let acc = 0; let sn: Node | null = null; let so = 0
     for (let n = w.nextNode(); n; n = w.nextNode()) {
@@ -2252,18 +2294,7 @@ function BlockText({ id, text, ph, done, readOnly, isCode, theme, renderInlineCh
   return (
     <>
       <div ref={ref} data-be-text="" className={css.beText} contentEditable={readOnly ? false : true} suppressContentEditableWarning spellCheck={false} data-ph={ph} data-done={done || undefined} data-bid={id} />
-      {entityMounts.map(mount => createPortal(
-        <EntityChip
-          kind={mount.token.entityKind ?? 'entity'}
-          id={mount.token.entityId ?? mount.token.target}
-          spaceId={mount.token.spaceId}
-          anchor={mount.token.anchor}
-          label={mount.token.label}
-          size="sm"
-        />,
-        mount.container,
-        mount.key,
-      ))}
+      {entityChips(entityMounts)}
     </>
   )
 }

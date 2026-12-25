@@ -343,14 +343,14 @@ describe('Duty Admission Subsystem', () => {
     }
 
     // Config source mismatch
-    const routed1 = routeTriggerEvent(baseEvent, ctx.residents)
+    const routed1 = routeTriggerEvent(baseEvent, ctx.residents, { automationRunsPerDay: 100 })
     expect(routed1).toHaveLength(0)
 
     // Config ref mismatch
     const routed2 = routeTriggerEvent({
       ...baseEvent,
       origin: { source: 'github', ref: 'dev' },
-    }, ctx.residents)
+    }, ctx.residents, { automationRunsPerDay: 100 })
     expect(routed2).toHaveLength(0)
 
     // Config topicHint mismatch
@@ -358,7 +358,7 @@ describe('Duty Admission Subsystem', () => {
       ...baseEvent,
       origin: { source: 'github', ref: 'main' },
       topicHint: 'other',
-    }, ctx.residents)
+    }, ctx.residents, { automationRunsPerDay: 100 })
     expect(routed3).toHaveLength(0)
 
     // All match (both duties on residentA have matching webhook trigger)
@@ -366,7 +366,7 @@ describe('Duty Admission Subsystem', () => {
       ...baseEvent,
       origin: { source: 'github', ref: 'main' },
       topicHint: 'deploy',
-    }, ctx.residents)
+    }, ctx.residents, { automationRunsPerDay: 100 })
     expect(routed4).toHaveLength(2)
 
     // Explicit targets with archived and unknown resident
@@ -375,7 +375,7 @@ describe('Duty Admission Subsystem', () => {
       origin: { source: 'github', ref: 'main' },
       topicHint: 'deploy',
       targets: [residentArchived, ResidentId('unknown-resident')],
-    }, ctx.residents)
+    }, ctx.residents, { automationRunsPerDay: 100 })
     expect(explicitArchived).toHaveLength(0)
   })
 
@@ -406,9 +406,9 @@ describe('Duty Admission Subsystem', () => {
       dedupeKey: 'exact', occurredAt: clock.now(), payload: [], targetDutyId: DutyId('missing'), targets: [residentA],
     }
     expect((await ctx.duties.deliver(event)).decision).toBe('dropped')
-    expect(routeTriggerEvent({ ...event, targets: [] }, ctx.residents)).toEqual([])
-    expect(routeTriggerEvent({ ...event, targets: undefined }, ctx.residents)).toEqual([])
-    expect(routeTriggerEvent({ ...event, targets: [residentA, residentB] }, ctx.residents)).toEqual([])
+    expect(routeTriggerEvent({ ...event, targets: [] }, ctx.residents, { automationRunsPerDay: 100 })).toEqual([])
+    expect(routeTriggerEvent({ ...event, targets: undefined }, ctx.residents, { automationRunsPerDay: 100 })).toEqual([])
+    expect(routeTriggerEvent({ ...event, targets: [residentA, residentB] }, ctx.residents, { automationRunsPerDay: 100 })).toEqual([])
     expect(triage).toHaveBeenCalledTimes(1)
   })
 
@@ -1050,7 +1050,7 @@ describe('Duty Admission Subsystem', () => {
     const schedule = vi.spyOn(nightClock, 'setTimeout')
     const domain = await ctx.storageDomain.open(dutyDomainSpec)
     const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
-      clock: nightClock, globalDailyActivationCap: 3, directMessagesPerDay: 200, maxConcurrentThreads: 2,
+      clock: nightClock, globalDailyActivationCap: 3, directMessagesPerDay: 200, automationRunsPerDay: 100, maxConcurrentThreads: 2,
       memoryRecallLimit: 10, ledgerRetentionDays: 0, triggerLimits: () => false,
     })
     ctx.on('domain/changed', (change) => {
@@ -1338,7 +1338,9 @@ describe('Duty Admission Subsystem', () => {
       targets: [residentA],
     }
 
+    const status = vi.spyOn(ctx.agents, 'get').mockReturnValue({ status: 'running' } as Agent)
     const decision = await ctx.duties.deliver(event)
+    status.mockRestore()
     expect(decision.decision).toBe('dropped')
     if (decision.decision === 'dropped') {
       expect(decision.reason).toBe('concurrency-limit')
@@ -1598,7 +1600,7 @@ describe('Duty Admission Subsystem', () => {
       clock,
       triggerLimits: () => false,
       globalDailyActivationCap: 100,
-      directMessagesPerDay: 200,
+      directMessagesPerDay: 200, automationRunsPerDay: 100,
       maxConcurrentThreads: 3,
       memoryRecallLimit: 5,
       ledgerRetentionDays: 0,
@@ -1673,7 +1675,7 @@ describe('Duty Admission Subsystem', () => {
         throw new Error('Resident missing')
       },
     }
-    const candidates = routeTriggerEvent(event, throwingResidents)
+    const candidates = routeTriggerEvent(event, throwingResidents, { automationRunsPerDay: 100 })
     expect(candidates).toEqual([])
   })
 
@@ -1728,7 +1730,7 @@ describe('Duty Admission Subsystem', () => {
     await mountMemoryStorageDomain(fresh, { media: new MemoryStorageMedia() })
     const domain = await fresh.storageDomain.open(dutyDomainSpec)
     const allowing = new DutyServiceImpl(fresh, domain, ctx.residents, {
-      clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, maxConcurrentThreads: 2,
+      clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, automationRunsPerDay: 100, maxConcurrentThreads: 2,
       memoryRecallLimit: 0, ledgerRetentionDays: 1, triggerLimits: () => false,
     })
     const remove = allowing.registerLifecycleAdmission({ denyAll: () => undefined, deny: () => undefined })
@@ -1753,7 +1755,7 @@ describe('Duty Admission Subsystem', () => {
   it('trusts no human chat sender when no owner verifier is configured', async () => {
     const domain = await ctx.storageDomain.open(dutyDomainSpec)
     const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
-      clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, maxConcurrentThreads: 2,
+      clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, automationRunsPerDay: 100, maxConcurrentThreads: 2,
       memoryRecallLimit: 0, ledgerRetentionDays: 0, triggerLimits: () => false,
     })
     try {
@@ -2091,6 +2093,24 @@ describe('Duty Admission Subsystem', () => {
     expect(raised).toMatchObject({ decision: 'dropped', reason: 'autonomy-cap' })
     expect(seen[1]).toEqual({ autonomyCap: 4, dutyAutonomy: 2 })
     expect(order.filter(step => step === 'followup')).toHaveLength(1)
+  })
+
+  it('carries an automation to the one resident it names without a charter duty, on one thread per rule', async () => {
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter: createDummyCharter([]) })
+    const limits = vi.fn(() => true)
+    await mountAdmission(createDutyPlugin({ clock, triggerLimits: limits }), Config({ triageModel: 'mock-triage', automationRunsPerDay: 2 }))
+    const deliver = (id: string, over: Partial<TriggerEvent> = {}) => ctx.duties.deliver({
+      id: TriggerEventId(id), kind: 'automation', origin: { source: 'automations', ref: 'rule-1' }, trust: 'internal',
+      dedupeKey: id, occurredAt: clock.now(), payload: [{ type: 'text', text: 'Write the summary.' }], targets: [residentA],
+      limits: { autonomyCap: 1, budgetCap: 5 }, ...over,
+    })
+    await expect(deliver('a1')).resolves.toMatchObject({ decision: 'activated', topicKey: 'automation:rule-1' })
+    expect(limits).toHaveBeenCalledWith(undefined, { dutyId: 'builtin:automation', dutyAutonomy: 1, autonomyCap: 1, budgetCap: 5 })
+    for (const over of [{ limits: undefined }, { kind: 'webhook' }, { targets: undefined }]) {
+      await expect(deliver('other', over)).resolves.toMatchObject({ decision: 'dropped', reason: 'no-route' })
+    }
+    await deliver('a2')
+    await expect(deliver('a3')).resolves.toMatchObject({ decision: 'dropped', reason: 'daily-cap' })
   })
 
   it('drops a limited trigger when ctx.autonomy cannot install the ceiling', async () => {

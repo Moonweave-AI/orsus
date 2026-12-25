@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-plugin-market-index/types
  */
 
-import type { DshPermissionsManifest, DshPermissionsSignature, LocalizedText } from '@moonweaveai/orsus-package-manifest'
+import type { OrsusPermissionsManifest, OrsusPermissionsSignature, LocalizedText } from '@moonweaveai/orsus-package-manifest'
 
 /** A market-declared category or label: an opaque id's display title. */
 export interface MarketDeclaration {
@@ -80,9 +80,9 @@ export interface MarketVersion {
   /** Release notes of this version, in the languages the publisher provides. */
   readonly notes?: LocalizedText
   /** Declared permissions, trusted only after `permissionsSignature` verifies against a trusted publisher. */
-  readonly permissions?: DshPermissionsManifest
+  readonly permissions?: OrsusPermissionsManifest
   /** Publisher signature over `name`, `version` and `permissions`. */
-  readonly permissionsSignature?: DshPermissionsSignature
+  readonly permissionsSignature?: OrsusPermissionsSignature
 }
 
 /** One installable bundle and its listed versions. */

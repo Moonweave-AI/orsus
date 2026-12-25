@@ -48,6 +48,8 @@ kind: "package-reference"
 | `sizePresets`、`defaultSizePreset` | `small`（2 vCPU / 4096 MiB / 20 GiB）、`medium`（4 vCPU / 8192 MiB / 40 GiB）、`large`（8 vCPU / 16384 MiB / 80 GiB）；`'medium'` | 经校验的智能体计算机规格档位，通过 `ctx.containerRuntime` 提供给设置页展示容量与资源开销。 |
 | `apiVersion` | `''` | Engine API 版本前缀，须为 `1.41` 或更新。为空时使用 Engine 自身最新的版本，从其无版本前缀的 `/version` 文档读取一次，因此拒绝旧版本的 Engine（Docker Engine 29 需要 1.44 或更新）无需设置即可使用。探测会拒绝 API 早于 `1.41` 或早于显式取值的 Engine。 |
 | `namePrefix` | `orsus` | 容器、网络与卷名称的前缀，也是 `orsus.prefix` 标签的值。 |
+| `networkSubnetRange`、`networkSubnetPrefix` | `10.213.0.0/16`、`28` | 每个环境的内部网络从中取子网的私有 IPv4 范围，以及单个子网的前缀长度（从范围自身的前缀长度到 `29`）。范围必须位于 `10.0.0.0/8`、`172.16.0.0/12` 或 `192.168.0.0/16` 之内，并从其网络地址开始。默认值可容纳 4096 个子网，且位于 Docker 默认地址池之外。 |
+| `networkSubnetAttempts` | `16` | Engine 以重叠为由拒绝子网时，为一个网络请求子网的次数上限，1 到 1000。 |
 | `dataStreams` | `''` | 辅助程序数据流（进程、终端与 PTC 输出）如何到达 Host。`sockets` 绑定挂载仅所有者可访问的 Host 目录并拨号其中的 Unix 套接字，需要 Engine 与 Host 共用内核。`admin-only` 不挂载 Host 目录：每个数据流通过 Engine exec 运行一个小型桥接程序（`bridgeRuntime`，或镜像内辅助程序的 `stream-bridge` 模式），因此在绑定挂载的 Unix 套接字到不了 Host 的环境中也可用。为空时 Linux 选 `sockets`，其他系统选 `admin-only`。Windows 上的 `sockets` 在加载时失败；探测在 Colima、Docker Desktop、OrbStack 与无 root Engine 上拒绝它。 |
 | `socketRoot` | `''` | 仅 `sockets` 模式：存放每个环境一个辅助程序套接字目录的 Host 目录。为空时使用 `<home>/.orsus/environment-sockets`，加载时以 `0700` 创建它及缺失的父目录。显式路径必须为绝对路径，存在时必须是由 Host 用户拥有、权限为 `0700` 的非符号链接目录，且其父目录必须存在，否则插件加载失败。该路径还须为最长的辅助程序套接字路径（`socketRoot` 加 44 字节）留出空间，使其不超过 Unix 限制（Linux 为 107 字节，macOS 为 103 字节）；过长的根目录在加载时失败并给出允许的长度。每个环境目录以环境 id 的 12 字符哈希命名，以 `0700` 创建，并在使用前以同样方式检查（`lstat`、非符号链接、属主、无组或其他用户权限）。VM 中运行的 Engine 必须与其 VM 共享该路径。 |
 | `user` | `1000:1000` | 容器的非 root 用户及可选的组；`0` 与 `root` 会被拒绝。 |
@@ -64,7 +66,7 @@ kind: "package-reference"
 | `rootlessDaemon` | `any` | `require` 使探测拒绝以 root 运行的守护进程。 |
 | `runtimeClass` | `''` | OCI 运行时，例如 `runsc`（gVisor）或 `kata`；为空时选用 Engine 默认值。Engine 缺少它时探测失败。 |
 | `platform` | `''` | 拉取与创建所用的 `linux/amd64` 或 `linux/arm64`；为空时选用 Engine 自身的平台。 |
-| `pull` | `missing` | `never` 在镜像缺失时失败，而不是拉取。 |
+| `pull` | `missing` | `never` 在镜像缺失时失败，而不是拉取。`containerRuntime.useRegistryMirror()` 从镜像加速器拉取缺失的镜像，固定的摘要保持不变。 |
 | `gpuDriver` | `nvidia` | 环境请求 GPU 时使用的设备驱动；须为普通驱动名，例如 `nvidia` 或 `cdi`。 |
 | `gpuCapabilities` | `[]` | 在 `gpu` 之外请求的能力，如 `compute`、`utility` 或 `video`；为空则沿用驱动自身的默认值。列出 `gpu` 本身或重复项会在加载时失败。 |
 | `pidsLimit`、`tmpfs`、`tmpfsSizeMiB` | `768`、`['/tmp', '/var/tmp']`、`256` | 进程数上限，以及只读根文件系统之上的可写 tmpfs 挂载。 |
@@ -93,7 +95,7 @@ const lease = await ctx.environments.lease(record.id, holder)
 const connection = lease.connection // { kind: 'remote-helper', transport: 'exec-stdio', connection, close() }
 ```
 
-`provision()` 拉取缺失的镜像（除非 `pull` 为 `never`），然后创建网络、卷、仅所有者可访问的套接字目录（仅 `sockets` 模式）和一个已停止的容器。创建失败会移除已创建的对象；若该清理也失败，错误会说明还剩多少对象，`provider.listOwned()` 会列出它们的名称。
+`provision()` 拉取缺失的镜像（除非 `pull` 为 `never`），然后创建网络、卷、仅所有者可访问的套接字目录（仅 `sockets` 模式）和一个已停止的容器。每个网络取得 `networkSubnetRange` 中未与 Engine 上任何网络重叠的最低子网；范围已满，或 Engine 以重叠为由拒绝每一次请求时，以 `ENVIRONMENT_CAPACITY` 失败，消息写明要修改的设置。创建失败会移除已创建的对象；若该清理也失败，错误会说明还剩多少对象，`provider.listOwned()` 会列出它们的名称。
 
 **GPU 透传。** `resources.gpus` 大于零的环境会得到一个 Engine 设备请求 `{ Driver: gpuDriver, Count: gpus, Capabilities: [['gpu', ...gpuCapabilities]] }`，因此 Engine 所在主机需要 NVIDIA Container Toolkit，镜像必须是 `env-gpu` 或其他可运行 CUDA 的镜像。Engine 在容器启动时检查该请求：主机没有这种支持时，`start()` 以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败，消息写明驱动与修复办法，环境变为 `failed`；请求 0 个 GPU 即可不带 GPU 运行。容器运行期间，`stats()` 报告 `gpuSeconds`，即 GPU 数量乘以容器最近一次启动以来的秒数，环境服务将其计为 GPU 时间。在 GPU 环境中启动的任务通过绑定环境的进程在其中运行，并按[环境子系统](../../../docs/subsystems/environments.zh.md#gpu-and-remote-compute)所述跨轮次收取。
 
@@ -105,7 +107,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷、默认工作区卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/orsus-helper` 的每环境辅助程序套接字目录，以及仅在 `sockets` 模式挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
-**网络。** 每个环境拥有一个 `Internal` 桥接网络，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/orsus-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
+**网络。** 每个环境拥有一个 `Internal` 桥接网络，它的子网单独取自 `networkSubnetRange`，不启用 IPv6，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/orsus-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
 
 **出站中继。** 出站服务只在每环境目录中的 Unix 套接字上监听，提供方以只读方式将该目录绑定挂载进容器。带出站接入的容器的 `Cmd` 为 `relayCommand` 加每个中继一个路由参数（`tcp:<port>=<socket>` 或 `dns:<port>=<socket>`），因此中继作为 init 进程之下的第一个进程运行，监听容器自己的 `127.0.0.1` 并转发到套接字；`HTTP_PROXY`、`HTTPS_PROXY`、`ORSUS_DNS_SERVER` 与网关 hosts 条目都指向该环回地址。中继是 `env-core` 镜像中的 `egress-relay.mjs`，该镜像没有 `socat`。由于绑定挂载为只读（`readOnly: true`），容器进程可以连接 `0666` 套接字，而即使容器与 Host UID 相同，内核也会拒绝 `unlink`、`symlink` 或 `rename`，每个容器也只会拿到自己的目录。该路径是 `sockets` 模式；`admin-only` 使用下面的隧道。
 

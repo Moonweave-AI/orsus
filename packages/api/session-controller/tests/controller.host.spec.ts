@@ -199,6 +199,73 @@ describe('SessionController facade', () => {
     }
   })
 
+  it('does not publish a Session that was removed, or after the Host stopped, while its owner was recorded', async () => {
+    const ctx = new Context()
+    const releaseOwnership = Promise.withResolvers<undefined>()
+    const stopped = Promise.withResolvers<undefined>()
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(AgentRegistry)
+      createSessionTestController(ctx, defaults)
+      const published: SessionId[] = []
+      ctx.on('api-session/added', (summary) => { published.push(summary.sessionId) })
+      const noteSession = vi.fn((_id: string): Promise<void> => releaseOwnership.promise)
+      ctx.provide('orsusAccount', { noteSession, sessionVisibleIds: async (ids: readonly string[]) => new Set(ids) })
+
+      const owner = ctx.plugin({ name: 'removed-owner', inject: ['sessions'], apply: (child: Context) => { child.sessions.create(SessionId('removed')) } })
+      await owner
+      await owner.dispose()
+      expect(noteSession).toHaveBeenCalledExactlyOnceWith('removed')
+      releaseOwnership.resolve(undefined)
+      await new Promise(resolve => setImmediate(resolve))
+      noteSession.mockReturnValueOnce(stopped.promise)
+      ctx.sessions.create(SessionId('stopping'))
+      const stopping = ctx.fiber.dispose()
+      await new Promise(resolve => setImmediate(resolve))
+      stopped.resolve(undefined)
+      await stopping
+      await new Promise(resolve => setImmediate(resolve))
+      expect(published).toEqual([])
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+      releaseOwnership.resolve(undefined)
+      stopped.resolve(undefined)
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('records ownership of a Session an Agent creates without that Agent as initiator and reports a failed write', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(AgentRegistry)
+      createSessionTestController(ctx, defaults)
+      const published: SessionId[] = []
+      ctx.on('api-session/added', (summary) => { published.push(summary.sessionId) })
+      const logError = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
+      const initiators: (Agent | undefined)[] = []
+      const noteSession = vi.fn((id: string): Promise<void> => {
+        initiators.push(ctx.agents.currentInitiator())
+        return id === 'child-denied' ? Promise.reject(new Error('credential denied')) : Promise.resolve()
+      })
+      ctx.provide('orsusAccount', { noteSession, sessionVisibleIds: async (ids: readonly string[]) => new Set(ids) })
+      const parent = { id: SessionId('parent-agent') } as Agent
+
+      ctx.agents.withInitiator(parent, () => ctx.sessions.create(SessionId('child-allowed')))
+      ctx.agents.withInitiator(parent, () => ctx.sessions.create(SessionId('child-denied')))
+      await vi.waitFor(() => { expect(published).toEqual(['child-allowed', 'child-denied']) })
+
+      expect(initiators).toEqual([undefined, undefined])
+      const ownerErrors = logError.mock.calls.map(([message]): unknown => message).filter(message => String(message).includes('recording the owner'))
+      expect(ownerErrors).toEqual([expect.stringContaining('recording the owner of "child-denied" failed: credential denied')])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it.each(['success', 'domain-error', 'throw'] as const)(
     'promotes a prepared follow observation in the background: %s',
     async (outcome) => {

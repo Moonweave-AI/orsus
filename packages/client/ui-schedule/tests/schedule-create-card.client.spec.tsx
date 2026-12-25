@@ -294,11 +294,14 @@ describe('ScheduleCreateCard', () => {
 
   it('keeps the delivery card text steps, icon frame, and box', () => {
     const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/client/ScheduleCreateCard.module.css'), 'utf8')
-    expect(stylesheet).toMatch(/\.title\s*\{[^}]*font-size:\s*var\(--dsw-font-size-13\);[^}]*line-height:\s*20px;[^}]*font-weight:\s*500;/)
+    expect(stylesheet).toMatch(new RegExp([
+      String.raw`\.title\s*\{[^}]*font-size:\s*var\(--dsw-font-size-13\);`,
+      String.raw`[^}]*line-height:\s*var\(--dsw-leading-13\);[^}]*font-weight:\s*500;`,
+    ].join('')))
     const frequency = /\.frequency\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(frequency).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
     expect(frequency).toMatch(/font-size:\s*var\(--dsw-font-size-12\);/)
-    expect(frequency).toMatch(/line-height:\s*16px;/)
+    expect(frequency).toMatch(/line-height:\s*var\(--dsw-leading-12\);/)
     const card = /\.card\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     expect(card).toMatch(/padding:\s*8px 10px;/)
     expect(card).toMatch(/border-radius:\s*var\(--dsw-radius-lg\);/)

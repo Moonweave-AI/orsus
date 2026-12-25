@@ -111,7 +111,7 @@ export async function openStack(
   mountEgress?: (ctx: Context, socketRoot: string) => Promise<void>,
 ): Promise<Stack> {
   const prefix = `dshe2e-${Math.random().toString(36).slice(2, 10)}`
-  const root = await mkdtemp(join(E2E_ROOT, 'dsh-e2e-'))
+  const root = await mkdtemp(join(E2E_ROOT, 'orsus-e2e-'))
   const ctx = new Context()
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
   await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date()) }), EnvironmentConfig({

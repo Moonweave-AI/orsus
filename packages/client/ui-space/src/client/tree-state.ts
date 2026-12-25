@@ -26,7 +26,7 @@ function isTreeState(stored: Partial<SpaceTreeState> | null): boolean {
  * @returns the observable folding and its two commands.
  */
 export function createSpaceTreeStore(): SpaceTreeStore {
-  const source = createSnapshotStore<SpaceTreeState>(DEFAULT_STATE, { persist: { name: 'dsh.ui-space.tree.v1' } })
+  const source = createSnapshotStore<SpaceTreeState>(DEFAULT_STATE, { persist: { name: 'orsus.ui-space.tree.v1' } })
   const stored: Partial<SpaceTreeState> | null = source.getSnapshot()
   if (!isTreeState(stored)) source.set(DEFAULT_STATE)
   return {

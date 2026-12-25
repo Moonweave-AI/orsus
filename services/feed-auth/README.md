@@ -8,7 +8,7 @@ Run `pnpm install` at the repository root, then `pnpm --filter orsus-feed-auth-w
 
 Browser callbacks render the shared Desktop return page in English or Chinese. The link opens `orsus://open` without a code or token.
 
-The deployment uses the existing `cantilune-feed-oauth` Worker, custom domain, KV namespace, and existing `FEED_*` bindings. Provider secrets and the Bluesky signing key belong in Worker secret bindings. Keep request URL traces disabled for the OAuth callback because its URL carries a one-time authorization code.
+The deployment uses the existing `orsus-feed-oauth` Worker, custom domain, KV namespace, and existing `FEED_*` bindings. Provider secrets and the Bluesky signing key belong in Worker secret bindings. Keep request URL traces disabled for the OAuth callback because its URL carries a one-time authorization code.
 
 New sessions require a host proof on every session operation other than the browser callback. The broker imports only completed sessions from the prior KV store. Disconnect removes local broker access and also revokes provider tokens where the provider exposes a supported endpoint. Pending authorization attempts from the previous broker version require a fresh start. Issuer-specific OAuth app settings, tenant approval, paid access, and user consent still determine account eligibility.
 

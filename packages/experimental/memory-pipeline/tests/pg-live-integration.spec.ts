@@ -271,6 +271,15 @@ it('persists scoped PostgreSQL edge authorship, history, and fact deletion', asy
       const receipt = await memory.forgetWithClosure(resident, { scope, factIds: [factId] })
       expect(receipt.purgedEdgesCount).toBe(1)
       expect(await ctx.memory.listEdges(resident, { scope, limit: 10, includeInvalidated: true })).toEqual([])
+      const receipts = await memory.listDeletionReceipts?.(resident, { scopes: [scope], limit: 10 })
+      expect(receipts).toEqual([expect.objectContaining({ factIds: [factId], purgedFactsCount: 1, purgedEdgesCount: 1 })])
+      expect(await storage.listDeletionReceipts(tenantId, ['project:authoring'], 10)).toHaveLength(1)
+      expect(await storage.listDeletionReceipts(tenantId, ['project:other'], 10)).toEqual([])
+      expect(await storage.listDeletionReceipts(tenantId, [], 10)).toEqual([])
+      // A receipt whose closure has not finished reports when it was opened.
+      await isolated.engine.conn.withTenantTransaction({ tenantId, scopeSet: ['project:authoring'] },
+        client => client.query('UPDATE memory.deletion_receipts SET completed_at = NULL'))
+      expect((await storage.listDeletionReceipts(tenantId, ['project:authoring'], 10))[0]?.completed_at).toEqual(expect.any(String))
     } finally {
       await fiber.dispose()
     }

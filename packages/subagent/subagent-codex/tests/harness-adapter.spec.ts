@@ -37,6 +37,48 @@ describe('subagent-codex harness registry, unified approval forwarding, steer, a
     expect(ctx.harnessRegistry.getAdapter('codex')).toBeUndefined()
   })
 
+  it('logs a registered harness run whose app-server dies during its turn', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await mountWorkingDirectoryFixture(ctx)
+    const stdin = new PassThrough()
+    const stdout = new PassThrough()
+    const exit = Promise.withResolvers<{ exitCode: number; signal: null; timedOut: boolean; stderrTail: string }>()
+    stdin.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString('utf8').split('\n').filter(Boolean)) {
+        const frame = JSON.parse(line) as { id?: number; method?: string }
+        if (frame.method === 'initialize') stdout.write(`${JSON.stringify({ id: frame.id, result: { capabilities: {} } })}\n`)
+        if (frame.method === 'thread/start') {
+          stdout.write(`${JSON.stringify({ id: frame.id, result: { thread: { id: 'th-1', ephemeral: true } } })}\n`)
+        }
+        if (frame.method === 'turn/start') {
+          exit.resolve({ exitCode: 9, signal: null, timedOut: false, stderrTail: '' })
+          stdout.end()
+        }
+      }
+    })
+    ctx.provide('subprocess' as never, {
+      spawn: () => ({
+        stdin, stdout, stderr: new PassThrough(), control: undefined, collected: {},
+        done: exit.promise, terminate: () => {}, waitForExit: async () => true,
+      }),
+    } as never)
+    await ctx.plugin(HarnessRegistry, { probeDeps: { resolveBinary: () => Promise.resolve(undefined) } })
+    await ctx.plugin(SubagentRuntime)
+    await ctx.plugin(codex, { permissionMode: 'never', disposeGraceMs: 20 })
+    const handle = await ctx.harnessRegistry.getAdapter('codex')!.start({
+      runId: 'cx-dies',
+      descriptor: ctx.harnessRegistry.getHarness('codex')!,
+      prompt: 'Run tests',
+      label: 'dies',
+      cwd: process.cwd(),
+      signal: new AbortController().signal,
+      onEvent: () => {},
+    })
+    await expect(handle.result).resolves.toMatchObject({ stopReason: 'error' })
+    await handle.dispose()
+  })
+
   it('forwards Codex command approval to ctx.approval, streams deltas/telemetry, and sends turn/steer', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())

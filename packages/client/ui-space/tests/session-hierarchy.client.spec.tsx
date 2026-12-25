@@ -1,24 +1,17 @@
 // @vitest-environment jsdom
-/** Real SQLite session bindings drive collapsible sidebar paths and permission changes. */
+/** Real SQLite session bindings drive sidebar paths and permission changes. */
 import { createServer } from 'node:http'
-import { useSyncExternalStore } from 'react'
-import { afterEach, expect, it } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { expect, it } from 'vitest'
+import { waitFor } from '@testing-library/react'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
-import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
-import { en as workspaceEn } from '@moonweaveai/orsus-client-ui-workspace/src/client/locales.ts'
 import { SessionHierarchyRegistry } from '@moonweaveai/orsus-client-ui-workspace/src/client/session-hierarchy.ts'
-import { SessionHierarchy } from '@moonweaveai/orsus-client-ui-workspace/src/client/rows/SessionHierarchy.tsx'
 import { api } from './space-api.ts'
 import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
 import { spaceSessionHierarchy } from '../src/client/session-hierarchy.ts'
 import { en } from '../src/client/locales.ts'
 
-afterEach(cleanup)
-
-it('groups persisted agent topics by project and page, retaining explicit collapse through refresh and rename', async () => {
+it('groups persisted agent topics by project and page, following renames and moves', async () => {
   const host = await api()
   try {
     const space = await host.space.createSpace('Research')
@@ -43,42 +36,18 @@ it('groups persisted agent topics by project and page, retaining explicit collap
     const stop = store.subscribe(() => { source.set(projection()) })
     const registry = new SessionHierarchyRegistry()
     const unregister = registry.register('space', source, () => { void store.refresh() })
-    let opened: string | null = null
-    function Tree() {
-      const value = useSyncExternalStore(registry.subscribe, registry.getSnapshot)
-      const state = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
-      return <SessionHierarchy hierarchy={value} rows={state.bindings.map(binding => ({ id: SessionId(binding.sessionId),
-        title: binding.sessionId, blank: false, running: false, runningSubagentCount: 0, completed: false,
-        pinned: false, archived: false, updatedAt: 0 }))} currentId={SessionId('first-topic')} revealSessionId={undefined}
-      onSessionRevealed={() => { throw new Error('No search reveal requested') }} open={(id) => { opened = id }}
-      requestSessionRename={() => { throw new Error('No session rename requested') }} renderSlot={() => null}
-      t={makeTranslate(workspaceEn, commonEn)} />
-    }
-    render(<Tree />)
-    const workspace = screen.getByRole('group', { name: 'Research' })
-    const project = within(workspace).getByRole('group', { name: 'Measurements project' })
-    const parent = within(project).getByRole('group', { name: 'Research notes' })
-    const document = within(parent).getByRole('group', { name: 'Evidence' })
-    const agentGroup = within(document).getByRole('group', { name: 'Research partner' })
-    expect(within(agentGroup).getAllByRole('treeitem')).toHaveLength(2)
-    expect(within(agentGroup).getByText('🔬')).toBeTruthy()
-    fireEvent.click(within(agentGroup).getByRole('treeitem', { name: /second-topic/ }))
-    expect(opened).toBe('second-topic')
-    fireEvent.click(within(agentGroup).getByRole('button', { name: /Research partner/ }))
-    await act(async () => { await store.refresh() })
-    expect(screen.queryAllByRole('treeitem')).toHaveLength(0)
-    await act(async () => {
-      await host.space.updatePage(agent.pageId, { title: 'Updated partner' })
-      await store.refresh()
-    })
-    expect(screen.getByRole('button', { name: /Updated partner/ }).getAttribute('aria-expanded')).toBe('false')
-    await act(async () => {
-      await host.space.movePage(page.page.id, destination.page.id, null, 'owner')
-      await store.refresh()
-    })
-    expect(screen.queryByRole('group', { name: 'Research notes' })).toBeNull()
-    expect(within(screen.getByRole('group', { name: 'Revised notes' })).getAllByRole('treeitem')).toHaveLength(2)
-    expect(registry.getSnapshot().paths.size).toBe(2)
+    const paths = () => [...registry.getSnapshot().paths.values()].map(path => path.map(group => group.label))
+    expect(paths()).toEqual(Array.from({ length: 2 }, () =>
+      ['Research', 'Measurements project', 'Research notes', 'Evidence', 'Research partner']))
+    expect(registry.getSnapshot().paths.get(SessionId('first-topic'))?.at(-1))
+      .toMatchObject({ kind: 'agent', avatar: { kind: 'emoji', text: '🔬' } })
+    await host.space.updatePage(agent.pageId, { title: 'Updated partner' })
+    await store.refresh()
+    expect(paths().map(path => path.at(-1))).toEqual(['Updated partner', 'Updated partner'])
+    await host.space.movePage(page.page.id, destination.page.id, null, 'owner')
+    await store.refresh()
+    expect(paths()).toEqual(Array.from({ length: 2 }, () =>
+      ['Research', 'Measurements project', 'Revised notes', 'Evidence', 'Updated partner']))
     stop(); unregister()
     expect(registry.getSnapshot().paths.size).toBe(0)
   } finally { await host.dispose() }

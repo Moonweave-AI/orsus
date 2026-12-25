@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/skill-badge/README.md
 /:
-  en: c32f79a869ebd48a
-  zh: 44e64fb59fa75e57
+  en: 69b8f762b48d4109
+  zh: 4d10ac4f00b57c5b
 /moonweaveai-orsus-skill-badge:
-  en: 65803eb6164667d0
-  zh: 567de3577e56491b
+  en: 22a16b8f71d1bf70
+  zh: a8e399f66270d778
 /moonweaveai-orsus-skill-badge/summary:
-  en: faac451829ff6284
-  zh: 91c10a46c877a45d
+  en: 71b6c0601984e64b
+  zh: 60ed7b4ad199f771
 /moonweaveai-orsus-skill-badge/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-skill-badge/use-this-package:
-  en: d676aab4f84abae5
-  zh: 04f005fdf5d78869
+  en: 6525ceda6d9793ab
+  zh: 9c4fca644af02d22
 /moonweaveai-orsus-skill-badge/use-this-package/when-to-choose-it:
   en: 234268cbc81d2eee
   zh: b795442ba9f5522c
@@ -24,7 +24,7 @@
   en: 0d1295e6ed2581c4
   zh: fb399ded30d4ce6c
 /moonweaveai-orsus-skill-badge/use-this-package/what-the-badge-skill-provides:
-  en: 329abfbd179192fa
+  en: e9a84ce3e7a0b0c7
   zh: 058ff72ca349e121
 /moonweaveai-orsus-skill-badge/use-this-package/observable-success-and-failures:
   en: 666755774e9fc5c1
@@ -39,11 +39,11 @@
   en: edb13c2edade42d4
   zh: c7fa081bd2f70411
 /moonweaveai-orsus-skill-badge/further-exploration:
-  en: 1b5434b8bcbd5b0b
-  zh: d170cddf3837e655
+  en: e77a1c4f2597e28b
+  zh: d3302a86c46c6af9
 /moonweaveai-orsus-skill-badge/model-experience:
-  en: b9912bc3f1ba0680
-  zh: e288cc67b6d079f6
+  en: 568227c6d403d945
+  zh: a6dda6cecf969a6c
 /moonweaveai-orsus-skill-badge/model-experience/kv-cache-effect:
   en: 5b5bcb4fc0513bef
   zh: 67a1d939c6a18c2e

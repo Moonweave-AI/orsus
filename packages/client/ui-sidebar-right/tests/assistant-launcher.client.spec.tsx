@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The assistant's top-bar icon button: where it shows, what it opens, and how a failure reads. */
+/** The assistant's top-right icon button: where it shows, what it opens, and how a failure reads. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
@@ -15,33 +15,22 @@ const noShortcuts: Props['useShortcuts'] = select => select([])
 const jShortcut = { id: 'assistant.open', keys: ['⌘', 'J'], aria: 'Meta+J' }
 const withJ: Props['useShortcuts'] = select => select([jShortcut] as never)
 /** Standard props the launcher never reads. */
-const rest = {} as Omit<Props, 'usePanelInfo' | 'useShortcuts' | 'useAssistant' | 'openAssistant' | 't'>
-const usePanelInfo = (activePanelId: string | null): Props['usePanelInfo'] =>
-  select => select({ activePanelId } as never)
+const rest = {} as Omit<Props, 'useShortcuts' | 'useAssistant' | 'openAssistant' | 't'>
 const useAssistant = (open = false): Props['useAssistant'] =>
   select => select({ open })
 
-it('renders nothing on the Conversation and sessions pages, and stays visible on settings', () => {
-  for (const id of [null, 'sessions']) {
-    const { container } = render(
-      <AssistantLauncher
-        useShortcuts={noShortcuts} useAssistant={useAssistant()} usePanelInfo={usePanelInfo(id)}
-        openAssistant={vi.fn()} t={t} {...rest}
-      />,
-    )
-    expect(container.textContent).toBe('')
-    cleanup()
-  }
-  render(
-    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant()} usePanelInfo={usePanelInfo('settings')} openAssistant={vi.fn()} t={t} {...rest} />,
-  )
-  expect(screen.getByRole('button', { name: en['assistant.open'] })).toBeTruthy()
+it('renders an icon-only button on every page with no keycap', () => {
+  render(<AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant()} openAssistant={vi.fn()} t={t} {...rest} />)
+  const button = screen.getByRole('button', { name: en['assistant.ask'] })
+  expect(button.textContent).toBe('')
+  expect(button.querySelector('svg')).not.toBeNull()
+  expect(button.querySelector('kbd')).toBeNull()
 })
 
-it('opens the assistant from any other page and reports a failed open', async () => {
+it('opens the assistant and reports a failed open', async () => {
   const openAssistant = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no provider'))
-  render(<AssistantLauncher useShortcuts={noShortcuts} useAssistant={useAssistant()} usePanelInfo={usePanelInfo('home')} openAssistant={openAssistant} t={t} {...rest} />)
-  const button = screen.getByRole('button', { name: en['assistant.open'] })
+  render(<AssistantLauncher useShortcuts={noShortcuts} useAssistant={useAssistant()} openAssistant={openAssistant} t={t} {...rest} />)
+  const button = screen.getByRole('button', { name: en['assistant.ask'] })
   fireEvent.click(button)
   await waitFor(() => { expect(openAssistant).toHaveBeenCalledOnce() })
   await waitFor(() => { expect((button as HTMLButtonElement).disabled).toBe(false) })
@@ -49,18 +38,19 @@ it('opens the assistant from any other page and reports a failed open', async ()
   expect((await screen.findByRole('alert')).textContent).toBe(en['assistant.failed'])
 })
 
-it('shows the assistant shortcut while closed and marks the button active without the keycap when open', () => {
+it('exposes the shortcut and open state, marking the button active only while open', () => {
   const { rerender } = render(
-    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant(false)} usePanelInfo={usePanelInfo('home')} openAssistant={vi.fn()} t={t} {...rest} />,
+    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant(false)} openAssistant={vi.fn()} t={t} {...rest} />,
   )
-  const button = screen.getByRole('button', { name: en['assistant.open'] })
+  const button = screen.getByRole('button', { name: en['assistant.ask'] })
   expect(button.getAttribute('aria-keyshortcuts')).toBe('Meta+J')
+  expect(button.getAttribute('aria-expanded')).toBe('false')
   expect(button.hasAttribute('data-active')).toBe(false)
-  expect(button.querySelector('kbd')?.textContent).toBe('⌘J')
 
   rerender(
-    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant(true)} usePanelInfo={usePanelInfo('home')} openAssistant={vi.fn()} t={t} {...rest} />,
+    <AssistantLauncher useShortcuts={withJ} useAssistant={useAssistant(true)} openAssistant={vi.fn()} t={t} {...rest} />,
   )
+  expect(button.getAttribute('aria-expanded')).toBe('true')
   expect(button.getAttribute('data-active')).toBe('true')
   expect(button.querySelector('kbd')).toBeNull()
 })

@@ -39,10 +39,10 @@ import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 // Type-only: pulls the Session root standard-hook merge.
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import {
-  type ArchiveSessionInjected, type ForkSessionInjected, headerMenuOpenStateFactory, menuOpenStateFactory, type PinSessionInjected,
+  type ArchiveSessionInjected, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
-  type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
+  type SessionIdInjected, type UnavailableSessionInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
 } from './contract/slots.ts'
 import { workSessionBreadcrumbs } from './breadcrumbs.ts'
 import { installWorkspaceShortcuts } from './shortcuts.ts'
@@ -50,23 +50,25 @@ import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
 import { SessionManager, type SessionManagerInjected } from './manager/SessionManager.tsx'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
-import { ArchiveSessionMenuItem, ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
-import { ConversationSessionMenu, ConversationSource, type ConversationSessionMenuInjected, type ConversationSourceInjected } from './session-actions/ConversationNavigation.tsx'
+import { ArchiveSessionMenuItem, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
+import { ConversationSource, type ConversationSessionMenuInjected, type ConversationSourceInjected } from './session-actions/ConversationNavigation.tsx'
 import {
   DeleteSessionDialog, DeleteSessionMenuItem, type DeleteSessionDialogInjected,
   type DeleteSessionMenuInjected, type DeleteSessionRequest,
 } from './session-actions/DeleteSession.tsx'
 import { derive } from './session-actions/derived.ts'
 import { ForkSessionMenuItem } from './session-actions/ForkSession.tsx'
-import { PinSessionMenuItem, PinSessionRowButton } from './session-actions/PinSession.tsx'
+import { PinSessionMenuItem } from './session-actions/PinSession.tsx'
 import { RenameSessionMenuItem, SessionHeaderTitle, SessionRenameDialog } from './session-actions/RenameSession.tsx'
 import { RowActionToast } from './session-actions/RowActionToast.tsx'
 import { registerToasts } from './toast/register.ts'
 import { SessionIdMenuItem } from './session-actions/SessionId.tsx'
+import { UnavailableSession } from './session-actions/UnavailableSession.tsx'
 import { WorkspacePicker } from './WorkspacePicker.tsx'
 import { en, zh, type WorkspaceKey } from './locales.ts'
 
 export type { SessionHierarchyContribution, SessionHierarchyGroup, SessionHierarchyState } from './session-hierarchy.ts'
+export type { SearchEntry } from './shortcuts.ts'
 export { UNSCOPED_WORKSPACE_SPACE_SCOPE, WorkspaceSpaceScopeRegistry, type WorkspaceSpaceScope } from './space-scope.ts'
 export type { SessionDeepLinkAnchor, SessionNavigationOptions, StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
@@ -105,7 +107,7 @@ const MANAGER_PANEL = 'sessions' as MainPanelId
 /**
  * Required services (cordis fiber inject). The target slots are declared by
  * the ui-sidebar / ui-conversation applies, whose activation order relative
- * to this one is NOT constrained: dsh.client.inject edges are informational
+ * to this one is NOT constrained: orsus.client.inject edges are informational
  * (loading/prefetch metadata, never apply sequencing) and neither owner
  * provides a waitable service. apply therefore depends on each slot
  * declaration through `slots.inject()` instead of assuming order.
@@ -135,6 +137,11 @@ export function apply(ctx: Context): void {
   const notify = (toast: RowToast): void => { rowToast.set({ ...toast, seq: ++toastSeq }) }
   const uiWorkspace = new UiWorkspaceService(
     ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify,
+    // An earlier Undo can no longer apply once another action on the Sessions is being stored.
+    () => {
+      const kind = rowToast.getSnapshot()?.kind
+      if (kind === 'deleted' || kind === 'archived' || kind === 'stoppedAndArchived') rowToast.set(null)
+    },
   )
   ctx.slots.provideRoot({
     hooks: { workspaces: workspaces.list },
@@ -166,7 +173,11 @@ export function apply(ctx: Context): void {
 
   const searchSessions: WorkspaceBrowserInjected['searchSessions'] = async (query, signal) => {
     const result = await sessions.search(query, signal)
-    if (!result.ok) throw new Error(result.error.message)
+    if (!result.ok) {
+      // Without an index of message text the list still matches titles and Workspace names itself.
+      if (result.error.code === 'session/search-disabled') return { items: [], hasMore: false }
+      throw new Error(result.error.message)
+    }
     return result.value
   }
 
@@ -194,6 +205,13 @@ export function apply(ctx: Context): void {
   // its bound hook.
   const renameRequest = derive(shortcutControls.state, state => state.renameTarget)
   const archiveRequest = createSnapshotStore<SessionArchiveConfirmRequest | null>(null)
+  // A title can arrive while the dialog is open; the dialog names the Session as its row does.
+  ctx.effect(() => sessions.list.subscribe(() => {
+    const pending = archiveRequest.getSnapshot()
+    if (pending === null) return
+    const displayTitle = sessions.list.getSnapshot().byId[pending.sessionId]?.displayTitle
+    if (displayTitle && displayTitle !== pending.displayTitle) archiveRequest.set({ ...pending, displayTitle })
+  }), 'ui-workspace.archive-request-title')
   const deleteRequest = createSnapshotStore<DeleteSessionRequest | null>(null)
   const requestDeleteSession = (row: Pick<DeleteSessionRequest, 'sessionId' | 'displayTitle'>): void => {
     const running = sessions.list.getSnapshot().byId[row.sessionId]?.running === true
@@ -306,13 +324,7 @@ export function apply(ctx: Context): void {
       }, () => { notify({ kind: 'undoDeleteFailed' }) })
     },
     showArchived: () => { viewInstance.actions.setArchivedFilter('show') },
-    openForkSource: (sessionId: SessionId) => {
-      if (workspaces.list.getSnapshot().archivedSessionIds.includes(sessionId)) {
-        notify({ kind: 'archivedNotOpenable' })
-        return
-      }
-      openSession(sessionId)
-    },
+    openForkSource: (sessionId: SessionId) => { openSession(sessionId) },
   }
   registerToasts(ctx, viewStore, toastActions)
   const rowToastInjected = (): Pick<RowToastInjected, 'hooks' | 'dismissToast'> => ({
@@ -323,12 +335,15 @@ export function apply(ctx: Context): void {
     // Explicit group actions keep their target; unscoped New Session inherits
     // the current Session Workspace before the recent-Workspace fallback.
     startSession: (workspaceId, options) => { uiWorkspace.startSession(workspaceId, options) },
+    startUnfiledSession: () => {
+      // The Workspace notice reports a refused creation.
+      void uiWorkspace.openUnfiledSession().catch((reason: unknown) => { console.warn('new session failed:', reason) })
+    },
     open: openSession,
     openSessionManager,
     searchSessions,
     searchResultLimit: sessions.searchResultLimit,
     requestSessionRename,
-    notifyArchivedNotOpenable: () => { notify({ kind: 'archivedNotOpenable' }) },
     renameWorkspace: async (workspaceId, title) => { await workspaces.rename(workspaceId, title) },
     deleteWorkspace: async (workspaceId) => { await workspaces.delete(workspaceId) },
     insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {
@@ -345,6 +360,7 @@ export function apply(ctx: Context): void {
     createWorkspace: input => workspaces.create(input),
     retrySessionHierarchy: () => { uiWorkspace.sessionHierarchy.retry() },
     requestSearch: shortcutControls.search,
+    searchOpened: shortcutControls.searchOpened,
     requestAddWorkspace: shortcutControls.add,
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
@@ -417,17 +433,6 @@ export function apply(ctx: Context): void {
     name: 'conversation.session.header.title', locale: NS,
     inject: () => ({ renameSession }),
   }, SessionHeaderTitle))
-  ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
-    name: 'conversation.session.header.utilities', id: 'workspace.session-menu', order: 500, locale: NS,
-    children: {
-      'conversation.session.header.menu.item': {
-        kind: 'list',
-        scope: 'session',
-        inject: { hooks: { menuOpenState: headerMenuOpenStateFactory } },
-      },
-    },
-    inject: sessionMenuInjected,
-  }, ConversationSessionMenu))
   ctx.slots.inject('conversation.header.leading', () => ctx.slots.register({
     name: 'conversation.header.leading', locale: NS,
     inject: (): ConversationSourceInjected => ({
@@ -444,10 +449,6 @@ export function apply(ctx: Context): void {
       },
     }),
   }, ConversationSource))
-  ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
-    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
-    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'pin', order: 200, locale: NS, inject: pinInjected }, PinSessionRowButton)
-  })
   // The surfaces the actions raise live in the frame-wide layer: they must
   // outlive the row menu the action sat in.
   ctx.slots.inject('shell.overlay', function* () {
@@ -474,6 +475,24 @@ export function apply(ctx: Context): void {
     },
     WorkspacePicker,
   ))
+  ctx.slots.inject('conversation.unavailable', function* () {
+    let dispose: (() => void) | undefined
+    // Occupying the seat hides the hero, so the notice registers only while it applies.
+    const sync = (): void => {
+      const unavailable = uiWorkspace.mainConversation.getSnapshot().unavailable === true
+      if (unavailable === (dispose !== undefined)) return
+      dispose?.()
+      dispose = unavailable
+        ? ctx.slots.register({
+          name: 'conversation.unavailable', locale: NS,
+          inject: (): UnavailableSessionInjected => ({ startSession: () => { uiWorkspace.startSession() } }),
+        }, UnavailableSession)
+        : undefined
+    }
+    yield uiWorkspace.mainConversation.subscribe(sync)
+    yield () => { dispose?.() }
+    sync()
+  })
 }
 
 /**

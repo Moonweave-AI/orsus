@@ -25,8 +25,8 @@ beforeEach(async () => {
   ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(ComputerUseRegistry)
-  root = await mkdtemp(join(tmpdir(), 'dsh-native-cancellation-'))
-  await ctx.plugin(LocalAttachmentStore, { dshHome: root })
+  root = await mkdtemp(join(tmpdir(), 'orsus-native-cancellation-'))
+  await ctx.plugin(LocalAttachmentStore, { orsusHome: root })
 })
 
 afterEach(async () => {

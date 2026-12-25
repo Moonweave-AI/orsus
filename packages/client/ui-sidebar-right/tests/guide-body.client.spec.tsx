@@ -66,8 +66,8 @@ function mountGuide(entries: readonly SidebarRightGuideBox[], custom?: (key: str
   const props: GuideBodyProps = {
     ...standard, SessionProvider: ({ children }) => children,
     useShortcuts: <T,>(selector: (entries: readonly ShortcutCatalogEntry[]) => T): T => selector(shortcuts),
-    useTabInfo: () => ({ sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane-guide' as PaneId },
-      tab: { ...TAB, visible: true, signal: new AbortController().signal,
+    useTabInfo: () => ({ sidebar: { expanded: true }, panel: { id: 'pane-guide' as PaneId },
+      tab: { ...TAB, visible: true, detached: false, signal: new AbortController().signal,
         navigation: { address: TAB.contentId, params: undefined, revision: 0 },
         actions: { bindCommands: vi.fn(() => vi.fn()), openResource: vi.fn(), openTab, close: vi.fn() } } }),
     useGuideEntries: bindSnapshotSelector(guideEntries),

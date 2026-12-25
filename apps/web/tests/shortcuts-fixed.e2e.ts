@@ -23,7 +23,7 @@ describe('web e2e: fixed approval rejection keys', () => {
     if (failed.length > 0) throw new AggregateError(failed.map((result): unknown => result.reason), 'fixed shortcut teardown failed')
   })
 
-  it.skipIf(webSnapshotMode() === 'record').each(['reject-button-enter', 'container-escape'] as const)(
+  it.skipIf(webSnapshotMode() === 'record').each(['reject-button-enter', 'container-d'] as const)(
     'rejects through %s without running the requested write', async (method) => {
       const events: SessionEvent[] = []
       scaffold = await launchWebScaffold({ replayFixture: FIXTURE, compareReplaySession: false })
@@ -34,8 +34,8 @@ describe('web e2e: fixed approval rejection keys', () => {
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await connectFreshWorkspace(page, scaffold.workspaceCwd)
       await page.locator('[aria-label^="Access mode"]').click()
-      await page.getByRole('menuitem', { name: 'Ask first' }).click()
-      await page.locator('[aria-label="Access mode, current: Ask first"]').waitFor()
+      await page.getByRole('menuitemradio', { name: 'Ask for approval' }).click()
+      await page.locator('[aria-label^="Access mode, current: Ask for approval"]').waitFor()
       const input = page.locator('[data-composer-input]').first()
       const prompts = fixtureUserPrompts(await readFile(FIXTURE, 'utf8'))
       expect(prompts).toHaveLength(1)
@@ -49,13 +49,16 @@ describe('web e2e: fixed approval rejection keys', () => {
         await page.keyboard.press('Enter')
       } else {
         await panel.locator('[data-approval-scroll]').focus()
+        // Escape answers nothing; D rejects.
         await page.keyboard.press('Escape')
+        expect(events.filter(event => event.type === 'approval/decided')).toEqual([])
+        await page.keyboard.press('d')
       }
       await settled
       expect(events.filter(event => event.type === 'approval/decided').map(event => event.data))
         .toMatchObject([{ outcome: 'rejected' }])
-      expect(events.filter(event => event.type === 'turn/end').map(event => event.data.reason.kind))
-        .toEqual(['completed'])
+      expect(events.filter(event => event.type === 'turn/end').map(event => event.data.reason))
+        .toMatchObject([{ kind: 'completed' }])
       await expect(access(join(scaffold.workspaceCwd, 'workspace', 'notes.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await panel.count()).toBe(0)
       expect(tripwire.pageErrors).toEqual([])

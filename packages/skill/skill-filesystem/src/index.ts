@@ -11,6 +11,7 @@
 
 import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { registerReviewCommand } from './review-command.ts'
+import { TrustedFolders } from './trust.ts'
 import { DigestCache, ReviewLedger, snapshotSkillDirectory, type ApprovedDigests, type DigestLimits, type SkillDirectorySnapshot } from './third-party.ts'
 import { lstatSync, realpathSync, unwatchFile, watchFile, type Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -20,7 +21,7 @@ import z from '@moonweaveai/schemastery'
 import type Schema from '@moonweaveai/schemastery'
 import { parse as parseYaml } from 'yaml'
 import type { FileSystem, FsDirEntry, FsTarget } from '@moonweaveai/orsus-fs'
-import { canonicalizeWatchPath, resolveAgentsHome, resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { canonicalizeWatchPath, resolveAgentsHome, resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import {
   BUNDLED_SKILL_RANK,
   assertResourcePath,
@@ -49,6 +50,53 @@ const CUSTOM_RANK = 300
 const THIRD_PARTY_RANK = 700
 const USER_ORSUS_RANK = 400
 const USER_AGENTS_RANK = 500
+
+export { TrustedFolders, TRUSTED_FOLDERS_FILE } from './trust.ts'
+
+/** Project skill directories, relative to the project root, highest precedence first. */
+const PROJECT_SKILL_DIRS = [
+  { path: '.orsus/skills', source: 'project-orsus', rank: PROJECT_ORSUS_RANK },
+  { path: '.dsh/skills', source: 'project-dsh', rank: PROJECT_LEGACY_DSH_RANK },
+  { path: '.agents/skills', source: 'project-agents', rank: PROJECT_AGENTS_RANK },
+] as const
+
+/** A folder on this computer that holds project skills. */
+export interface ProjectSkillFolder {
+  /** Real path of the project root, the unit of trust. */
+  readonly folder: string
+  /** Names of the skill directories and files found, without reading them. */
+  readonly skills: readonly string[]
+}
+
+/**
+ * Find the project skills that loading a folder depends on, without reading any skill.
+ * @param directory - a working folder; its project root is the nearest ancestor containing `.git`, else itself.
+ * @param userSkillDirs - user skill roots, which load without trust and are not counted again.
+ * @returns the project root and its skill names, or undefined when the folder is gone or holds no project skills.
+ */
+export async function projectSkillFolder(
+  directory: string, userSkillDirs: readonly string[] = [],
+): Promise<ProjectSkillFolder | undefined> {
+  const root = await findProjectRoot(resolve(directory), undefined)
+  const folder = await realpath(root).catch(() => undefined)
+  if (folder === undefined) return undefined
+  const userRoots = await Promise.all(userSkillDirs.map(path => realpath(path).catch(() => resolve(path))))
+  const names = new Set<string>()
+  for (const { path } of PROJECT_SKILL_DIRS) {
+    const skillsDir = await realpath(join(folder, path)).catch(() => undefined)
+    if (skillsDir === undefined || userRoots.includes(skillsDir)) continue
+    const entries = await readdir(skillsDir, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue
+      if (entry.isDirectory() || entry.isSymbolicLink()) {
+        if (await pathExistsInNode(join(skillsDir, entry.name, 'SKILL.md'))) names.add(entry.name)
+      } else if (entry.name.endsWith('.md')) {
+        names.add(entry.name.slice(0, -3))
+      }
+    }
+  }
+  return names.size === 0 ? undefined : { folder, skills: [...names].sort() }
+}
 
 declare module '@moonweaveai/cordis' {
   interface Events {
@@ -82,8 +130,8 @@ export interface Config {
   providerName?: string
   /** Whether project and user roots are included around custom roots. */
   includeDefaultRoots?: boolean
-  /** Orsus config root. Defaults to `$ORSUS_HOME` or `~/.dsh`. */
-  dshHome?: string
+  /** Orsus config root. Defaults to `$ORSUS_HOME` or `~/.orsus`. */
+  orsusHome?: string
   /** Shared agent config root. Defaults to `$ORSUS_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
   /** Additional skill roots scanned after project roots and before user roots. */
@@ -117,7 +165,10 @@ export interface Config {
   thirdPartyMaxBytes?: number
   /** Maximum UTF-8 bytes allowed for a loaded `SKILL.md` instruction body (defaults to 128 KiB). */
   maxBodyBytes?: number
-  /** Explicitly trusted project roots whose `.orsus/skills`, `.dsh/skills`, and `.agents/skills` may load. */
+  /**
+   * Project roots whose `.orsus/skills`, `.dsh/skills`, and `.agents/skills` may load, in addition to the folders a
+   * person trusted ({@link TrustedFolders}).
+   */
   trustedProjectRoots?: string[]
   /** Opt-in override trusting all discovered project roots when the host manages workspace trust externally. */
   trustProjectRoots?: boolean
@@ -128,7 +179,7 @@ export interface Config {
 export const Config: Schema<Config> = z.object({
   providerName: z.string().min(1).default('filesystem'),
   includeDefaultRoots: z.boolean().default(true),
-  dshHome: z.string(),
+  orsusHome: z.string(),
   agentsHome: z.string(),
   customSkillDirs: z.array(z.string()).default([]),
   thirdPartySkillDirs: z.array(z.string()).default([]),
@@ -227,7 +278,7 @@ export function apply(ctx: Context, config: Config = {}): void {
 export class FileSystemSkillProvider implements SkillProvider {
   readonly name: string
   private readonly includeDefaultRoots: boolean
-  private readonly dshHome: string
+  private readonly orsusHome: string
   private readonly agentsHome: string
   private readonly customSkillDirs: string[]
   private readonly watchManager: SkillWatchManager
@@ -239,6 +290,7 @@ export class FileSystemSkillProvider implements SkillProvider {
   private readonly maxBodyBytes: number
   private readonly trustProjectRoots: boolean
   private readonly trustedProjectRoots: ReadonlySet<string>
+  private readonly trustedFolders: TrustedFolders
   private lastDiagnostics: SkillDiagnostic[] = []
   private pendingDisabledNotify: Promise<void> | undefined
   private disposal: Promise<void> | undefined
@@ -250,7 +302,7 @@ export class FileSystemSkillProvider implements SkillProvider {
   ) {
     this.name = config.providerName ?? 'filesystem'
     this.includeDefaultRoots = config.includeDefaultRoots ?? true
-    this.dshHome = resolveDshHome(config.dshHome)
+    this.orsusHome = resolveOrsusHome(config.orsusHome)
     this.agentsHome = resolveAgentsHome(config.agentsHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
     this.thirdPartySkillDirs = (config.thirdPartySkillDirs ?? []).map(root => resolve(root))
@@ -258,10 +310,11 @@ export class FileSystemSkillProvider implements SkillProvider {
     assertPositiveInteger('maxBodyBytes', this.maxBodyBytes)
     this.trustProjectRoots = config.trustProjectRoots === true
     this.trustedProjectRoots = new Set((config.trustedProjectRoots ?? []).map(root => resolve(root)))
-    const reviewHome = canonicalReviewPath(this.dshHome)
+    this.trustedFolders = new TrustedFolders(this.orsusHome)
+    const reviewHome = canonicalReviewPath(this.orsusHome)
     this.ledger = new ReviewLedger(
-      resolveReviewFile(reviewHome, 'reviewLedgerPath', config.reviewLedgerPath ?? join(this.dshHome, 'skill-reviews.jsonl')),
-      resolveReviewFile(reviewHome, 'reviewKeyPath', config.reviewKeyPath ?? join(this.dshHome, 'skill-review.key')),
+      resolveReviewFile(reviewHome, 'reviewLedgerPath', config.reviewLedgerPath ?? join(this.orsusHome, 'skill-reviews.jsonl')),
+      resolveReviewFile(reviewHome, 'reviewKeyPath', config.reviewKeyPath ?? join(this.orsusHome, 'skill-review.key')),
     )
     this.digestLimits = {
       maxFiles: config.thirdPartyMaxFiles ?? DEFAULT_THIRD_PARTY_MAX_FILES,
@@ -573,7 +626,7 @@ export class FileSystemSkillProvider implements SkillProvider {
    * @param changedPath - optional changed file or directory path; omitted invalidates unconditionally.
    */
   invalidate(changedPath?: string): void {
-    const overridePath = resolve(join(this.dshHome, 'skills', DISABLED_OVERRIDES_FILE))
+    const overridePath = resolve(join(this.orsusHome, 'skills', DISABLED_OVERRIDES_FILE))
     if (changedPath !== undefined && resolve(changedPath) === overridePath) {
       this.watchManager.invalidateForReload(undefined, this.knownSharedRootPaths())
       this.pendingDisabledNotify = this.notifyDisabledChange()
@@ -598,7 +651,7 @@ export class FileSystemSkillProvider implements SkillProvider {
   }
 
   private async readDisabledOverrides(signal?: AbortSignal): Promise<DisabledOverridesState> {
-    const filePath = join(this.dshHome, 'skills', DISABLED_OVERRIDES_FILE)
+    const filePath = join(this.orsusHome, 'skills', DISABLED_OVERRIDES_FILE)
     try {
       const raw = await readFile(filePath, { encoding: 'utf8', signal })
       return parseDisabledOverridesJson(raw, filePath, this.ctx)
@@ -615,7 +668,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     return [
       ...this.customSkillDirs,
       ...this.thirdPartySkillDirs,
-      ...(this.includeDefaultRoots ? [join(this.dshHome, 'skills'), join(this.agentsHome, 'skills')] : []),
+      ...(this.includeDefaultRoots ? [join(this.orsusHome, 'skills'), join(this.agentsHome, 'skills')] : []),
     ]
   }
 
@@ -631,10 +684,14 @@ export class FileSystemSkillProvider implements SkillProvider {
     return this.disposal
   }
 
-  private isProjectRootTrusted(projectRoot: string): boolean {
-    if (this.trustProjectRoots) return true
-    const resolved = resolve(projectRoot)
-    return this.trustedProjectRoots.has(resolved)
+  private async isProjectRootTrusted(projectRoot: string): Promise<boolean> {
+    if (this.trustProjectRoots || this.trustedProjectRoots.has(resolve(projectRoot))) return true
+    try {
+      return await this.trustedFolders.has(projectRoot)
+    } catch (error) {
+      this.ctx.logger.error(`skill-filesystem: trusted folders are unreadable, trusting none: ${errorMessage(error)}`)
+      return false
+    }
   }
 
   private async roots(cwd: string | undefined, diagnostics?: SkillDiagnostic[]): Promise<{
@@ -645,12 +702,8 @@ export class FileSystemSkillProvider implements SkillProvider {
     const roots: SkillRoot[] = []
     if (this.includeDefaultRoots && cwd !== undefined) {
       const projectRoot = await findProjectRoot(resolve(cwd), optionalFileSystem(this.ctx))
-      if (this.isProjectRootTrusted(projectRoot)) {
-        roots.push(
-          { path: join(projectRoot, '.orsus/skills'), source: 'project-orsus', rank: PROJECT_ORSUS_RANK, projectRoot },
-          { path: join(projectRoot, '.dsh/skills'), source: 'project-dsh', rank: PROJECT_LEGACY_DSH_RANK, projectRoot },
-          { path: join(projectRoot, '.agents/skills'), source: 'project-agents', rank: PROJECT_AGENTS_RANK, projectRoot },
-        )
+      if (await this.isProjectRootTrusted(projectRoot)) {
+        roots.push(...PROJECT_SKILL_DIRS.map(({ path, source, rank }) => ({ path: join(projectRoot, path), source, rank, projectRoot })))
       } else {
         diagnostics?.push({
           code: 'project-root-untrusted',
@@ -665,7 +718,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     roots.push(...this.thirdPartyRoots())
     if (this.includeDefaultRoots) {
       roots.push(
-        { path: join(this.dshHome, 'skills'), source: 'user-dsh', rank: USER_ORSUS_RANK, skipSystem: true },
+        { path: join(this.orsusHome, 'skills'), source: 'user-orsus', rank: USER_ORSUS_RANK, skipSystem: true },
         { path: join(this.agentsHome, 'skills'), source: 'user-agents', rank: USER_AGENTS_RANK },
       )
     }

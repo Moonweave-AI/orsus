@@ -7,8 +7,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
 import { brandString } from '@moonweaveai/orsus-brand'
@@ -17,6 +16,9 @@ import type { PluginInstallRequestId } from '@moonweaveai/orsus-plugin-manager'
 import type { Context } from '@moonweaveai/cordis'
 import { CapabilityError, installFailure } from './errors.ts'
 import type { CapabilityInstaller, InstallPreview, InstallRequest, InstalledPackage } from './install-types.ts'
+import {
+  resolveExtensionHomeDir, stripServerAffixes, writeSkillFileAtomic, type ExtensionRollbackPort,
+} from '@moonweaveai/orsus-plugin-manager/extension-source'
 
 /** Overlay layer that holds every capability mounted in one Agent. */
 export const CAPABILITY_OVERLAY_LAYER = 'capabilities'
@@ -538,22 +540,6 @@ const MCP_CLIENT_MODULE = '@moonweaveai/orsus-mcp-client'
 const SERVER_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/
 const SKILL_PLUGIN_TARGET = '@moonweaveai/orsus-tool-skill'
 
-function stripServerAffixes(value: string): string {
-  let stripped = value.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
-  // Bound length inside the loop so dotted, scoped, and truncated names converge to one fixed point.
-  let prev: string
-  do {
-    prev = stripped
-    stripped = stripped
-      .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
-      .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 32)
-      .replace(/^-+|-+$/g, '')
-  } while (stripped !== prev)
-  return stripped
-}
-
 function sanitizeMcpServerName(raw: string): string {
   const unscoped = raw
     .trim()
@@ -704,18 +690,7 @@ interface SkillPriorReceipt {
   readonly priorSkillText?: string | undefined
 }
 
-interface RollbackFailure {
-  readonly id: string
-  readonly error: string
-}
-
-/** Cordis-scoped rollback handle service owned by `workspace-people` for one Host instance. */
-export interface ExtensionRollbackPort {
-  consume(token: string): Promise<readonly RollbackFailure[] | undefined>
-  discard(token: string | undefined): void
-  deactivateSkillFailClosed(spaceId: string, skillId: string): Promise<void>
-  captureSkillMetaRestore?(spaceId: string, skillId: string): () => void
-}
+export type { ExtensionRollbackPort }
 
 function discardExtensionRollback(rollbacks: ExtensionRollbackPort | undefined, token: string | undefined): void {
   if (token === undefined) return
@@ -1062,19 +1037,6 @@ async function restoreSkillOverrideFailClosed(
   }
 }
 
-async function writeFileAtomic(filePath: string, content: string): Promise<void> {
-  const tmpPath = join(dirname(filePath), `.skill-tmp-${randomUUID()}.md`)
-  try {
-    await writeFile(tmpPath, content, 'utf8')
-    await rename(tmpPath, filePath)
-  } catch (error: unknown) {
-    await rm(tmpPath, { force: true }).catch((_rmErr: unknown) => {
-      // Preserve the primary write/rename error while best-effort cleaning the unpublished temp file.
-    })
-    throw error
-  }
-}
-
 async function runDeactivateFailClosed(
   rollbacks: ExtensionRollbackPort | undefined,
   spaceId: string,
@@ -1238,7 +1200,7 @@ async function rollbackWorkspaceSkill(
     if (overrideError === undefined) {
       try {
         if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
-          await writeFileAtomic(skillMd, snapshot.priorSkillText)
+          await writeSkillFileAtomic(skillMd, snapshot.priorSkillText)
         } else if (!snapshot.hadSkillMd) {
           await rm(skillMd, { force: true })
         }
@@ -1308,7 +1270,7 @@ async function rollbackUpdatedWorkspaceSkill(
   }
   try {
     if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
-      await writeFileAtomic(skillMd, snapshot.priorSkillText)
+      await writeSkillFileAtomic(skillMd, snapshot.priorSkillText)
     } else if (!snapshot.hadSkillMd) {
       await rm(skillMd, { force: true })
       if (!snapshot.dirExisted) {
@@ -1348,18 +1310,6 @@ async function rollbackUpdatedWorkspaceSkill(
   }
 }
 
-function resolveHomeDir(override?: string): string {
-  const explicit = override?.trim() || process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
-  if (explicit !== undefined && explicit !== '') {
-    if (explicit === '~') return homedir()
-    if (explicit.startsWith('~/') || explicit.startsWith('~\\')) return resolve(join(homedir(), explicit.slice(2)))
-    return resolve(explicit)
-  }
-  const primary = join(homedir(), '.orsus')
-  const legacy = join(homedir(), '.dsh')
-  return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
-}
-
 function outcomeReason(reason: unknown): string {
   if (typeof reason === 'string' && reason.trim() !== '') return reason.trim()
   if (reason instanceof Error && reason.message.trim() !== '') return reason.message.trim()
@@ -1370,7 +1320,7 @@ async function clearSkillDisabledOverride(
   skillSlug: string,
   orsusHome?: string,
 ): Promise<{ readonly filePath: string; readonly changed: boolean }> {
-  const skillsDir = join(resolveHomeDir(orsusHome), 'skills')
+  const skillsDir = join(resolveExtensionHomeDir(orsusHome), 'skills')
   const filePath = join(skillsDir, '.disabled.json')
   const changed = await applyDisabledSkillOverrideMembership(filePath, [{ slug: skillSlug, disabled: false }], false)
   return { filePath, changed }
@@ -1525,7 +1475,7 @@ async function applyWorkspaceExtensionInstall(params: {
   readonly rejectMessage: (reason: string) => { readonly en: string; readonly zh: string }
 }): Promise<InstalledPackage> {
   const { workspace, ports, request, signal, actor, source, targetName, fallbackKind, fallbackId, agentGrants, grantScope } = params
-  const home = resolveHomeDir(ports.orsusHome?.())
+  const home = resolveExtensionHomeDir(ports.orsusHome?.())
   const existedBefore = workspace.get?.(fallbackKind === 'mcp' ? 'plugin' : 'skill', fallbackId, actor) !== undefined
   signal.throwIfAborted()
   const rollbacks = ports.extensionRollbacks?.()
@@ -1722,7 +1672,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
 
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
-        const home = resolveHomeDir(ports.orsusHome?.())
+        const home = resolveExtensionHomeDir(ports.orsusHome?.())
         const rollbacks = ports.extensionRollbacks?.()
         if (externalSpec !== undefined && externalSpec !== '') {
           return applyWorkspaceExtensionInstall({
@@ -1830,7 +1780,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
       const body = loaded?.content?.trim() || entry.description || `Instructions for ${skillSlug}.`
       const description = (entry.description || loaded?.description || `Skill ${skillSlug}`).replace(/\r?\n/g, ' ').trim()
       const digest = entry.digest ?? `sha256:${createHash('sha256').update(`${skillSlug}\0${description}\0${body}`).digest('hex')}`
-      const home = resolveHomeDir(ports.orsusHome?.())
+      const home = resolveExtensionHomeDir(ports.orsusHome?.())
       const skillDir = join(home, 'skills', skillSlug)
       const skillPath = join(skillDir, 'SKILL.md')
       const markdown = [
@@ -1915,7 +1865,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         if (wroteSkill) {
           try {
             if (priorSkill === undefined) await rm(skillPath, { force: true })
-            else await writeFileAtomic(skillPath, priorSkill)
+            else await writeSkillFileAtomic(skillPath, priorSkill)
             ports.emitSkillReload(skillPath)
           } catch (restoreErr: unknown) {
             const restoreNote = await failClosedRemoveRejectedManifest(home, skillSlug, skillPath, priorSkill)

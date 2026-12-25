@@ -1,0 +1,2 @@
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsw-space-2); width: 100%; max-width: var(--pframe-read, 720px); min-height: 32px; margin-inline: auto; padding: 4px 0; border-bottom: 1px solid var(--dsw-border-subtle); font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); }
+.message { flex: 1; min-width: 12em; }

@@ -2,13 +2,13 @@
 
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
-import { loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/orsus-app-boot'
+import { DotenvBootstrapError, loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/orsus-app-boot'
 import { loadProfileEnvironment, runProfile } from '@moonweaveai/orsus/profile-boot'
 import type {} from '@moonweaveai/orsus-client-connection'
 import type {} from '@moonweaveai/orsus-host-webserver'
 import type {} from '@moonweaveai/orsus-account'
 import { DESKTOP_FEED_IPC_ARGUMENT } from '@moonweaveai/orsus-feed-collector/desktop-provider'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import * as desktopFeeds from './feeds.ts'
 import * as desktopOffice from './office.ts'
 
@@ -17,6 +17,9 @@ import { installDesktopUpdateStatusEndpoint } from './update-status.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOfficeEngineResolution } from './office-engine.ts'
+
+/** Maximum grace after losing the Electron IPC channel, including pending profile startup. */
+const PARENT_DISCONNECT_GRACE_MS = 5_000
 
 async function main(): Promise<void> {
   const feedChannel = process.argv.at(-1) === DESKTOP_FEED_IPC_ARGUMENT
@@ -27,8 +30,7 @@ async function main(): Promise<void> {
   const installAnchor = join(runtimeDir, 'node_modules', '@moonweaveai', 'orsus', 'package.json')
   const profile = loadProfileDirectory('orsus', projectDir, installAnchor)
   reportSkippedBundles('orsus', profile)
-  const environment = await loadProfileEnvironment('orsus')
-  const application = runProfile({
+  const application = loadProfileEnvironment('orsus').then(environment => runProfile({
     environment,
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor },
@@ -45,7 +47,7 @@ async function main(): Promise<void> {
         },
       },
     }),
-  })
+  }))
   let stopping: Promise<void> | undefined
   const isStopping = (): boolean => stopping !== undefined
   const control: {
@@ -57,16 +59,47 @@ async function main(): Promise<void> {
     if (!process.connected || process.send === undefined) { resolve(); return }
     process.send(message, (error) => { if (error === null) resolve(); else reject(error) })
   })
-  const stop = (): Promise<void> => stopping ??= (async () => {
-    // Startup failure is reported by main; shutdown only owns a tree that booted.
-    const running = await application.catch(() => undefined)
-    await running?.shutdown.shutdown(0)
-    await send({ type: 'shutdown-complete' })
-    if (process.connected) process.disconnect()
+  const dispose = (exitCode: number): Promise<void> => stopping ??= (async () => {
+    const running = await application
+    await running.shutdown.shutdown(exitCode)
   })()
+  const disconnect = (): void => {
+    if (!process.connected) return
+    process.off('disconnect', onParentDisconnect)
+    process.disconnect()
+  }
+  const stop = async (): Promise<void> => {
+    if (isStopping()) return
+    await dispose(0)
+    await send({ type: 'shutdown-complete' })
+    disconnect()
+  }
+  function onParentDisconnect(): void {
+    const deadline = setTimeout(() => {
+      console.error('desktop host: shutdown did not finish after Electron disconnected')
+      process.exit(1)
+    }, PARENT_DISCONNECT_GRACE_MS)
+    // Profile disposal can finish while referenced handles still keep Node alive.
+    void dispose(1).then(() => {
+      clearTimeout(deadline)
+      process.exit(0)
+    }, (error: unknown) => {
+      clearTimeout(deadline)
+      console.error('desktop host: shutdown failed after Electron disconnected', error)
+      process.exit(1)
+    })
+  }
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
-    if (message.type === 'shutdown') { void stop(); return }
+    if (message.type === 'shutdown') {
+      void stop().catch(async (error: unknown) => {
+        if (process.connected) {
+          await reportFatal(error)
+          disconnect()
+        }
+      })
+      return
+    }
     if (message.type === 'boot-injections') {
       if (!('requestId' in message) || !Number.isSafeInteger(message.requestId)) return
       const reply = { type: 'boot-injections', requestId: message.requestId }
@@ -112,50 +145,80 @@ async function main(): Promise<void> {
       }
     })().catch((error: unknown) => { console.error(error) })
   })
-  process.once('disconnect', () => { void stop() })
-  const { ctx } = await application
-  if (isStopping()) return
-  if (feedChannel) {
-    try {
-      await ctx.plugin(desktopFeeds)
-    } catch (error) {
-      if (!isStopping()) throw error
-      return
-    }
+  process.once('disconnect', onParentDisconnect)
+  // Node retains process.send after IPC closes during module loading.
+  if (process.send !== undefined && !process.connected) {
+    process.off('disconnect', onParentDisconnect)
+    onParentDisconnect()
   }
-  if (isStopping()) return
-  control.bootInjections = () => ctx.webServer.collectIndexInjections()
-  control.updateTasks = installDesktopUpdateTaskControl(ctx)
-  control.quitInspection = installDesktopQuitInspection(ctx)
-  installDesktopUpdateStatusEndpoint(ctx)
-  await ctx.plugin(desktopOffice, {
-    runtimeDir,
-    source: args[2] ?? join(runtimeDir, '..', 'runtime', 'primary-runtime'),
-    root: join(resolveDshHome(), 'orsus-runtimes', 'orsus-primary-runtime'),
-  })
-  installPlatformSessionPublisher(ctx, (session) => {
-    if (process.connected) process.send?.({ type: 'platform-session', session })
-  })
-  const url = ctx.connection.authenticatedUrl(`${ctx.webServer.protocol}//127.0.0.1:${String(ctx.webServer.port)}`)
-  if (process.connected) process.send?.({
-    type: 'ready', url, injections: ctx.webServer.collectIndexInjections(),
-    ...(feedChannel ? { feedChannel: true } : {}),
-  }, (error) => { if (error !== null) console.error(error) })
+  try {
+    const { ctx } = await application
+    if (isStopping()) return
+    if (feedChannel) {
+      try {
+        await ctx.plugin(desktopFeeds)
+      } catch (error) {
+        if (!isStopping()) throw error
+        return
+      }
+    }
+    if (isStopping()) return
+    control.bootInjections = () => ctx.webServer.collectIndexInjections()
+    control.updateTasks = installDesktopUpdateTaskControl(ctx)
+    control.quitInspection = installDesktopQuitInspection(ctx)
+    installDesktopUpdateStatusEndpoint(ctx)
+    await ctx.plugin(desktopOffice, {
+      runtimeDir,
+      source: args[2] ?? join(runtimeDir, '..', 'runtime', 'primary-runtime'),
+      root: join(resolveOrsusHome(), 'orsus-runtimes', 'orsus-primary-runtime'),
+    })
+    if (isStopping()) return
+    installPlatformSessionPublisher(ctx, (session) => {
+      if (process.connected) process.send?.({ type: 'platform-session', session })
+    })
+    const url = ctx.connection.authenticatedUrl(`${ctx.webServer.protocol}//127.0.0.1:${String(ctx.webServer.port)}`)
+    if (process.connected) process.send?.({
+      type: 'ready', url, injections: ctx.webServer.collectIndexInjections(),
+      ...(feedChannel ? { feedChannel: true } : {}),
+    }, (error) => { if (error !== null) console.error(error) })
+  } catch (error) {
+    if (isStopping() && !process.connected) return
+    await reportFatal(error)
+    const deadline = setTimeout(() => { process.exit(1) }, PARENT_DISCONNECT_GRACE_MS)
+    deadline.unref()
+    await dispose(1).catch(() => {
+      // Profile startup may have rejected before runProfile returned a shutdown handle.
+    })
+    clearTimeout(deadline)
+    disconnect()
+  }
 }
 
 /** Upper bound of the startup diagnostic carried over IPC; the head holds the message and stack. */
 const MAX_FATAL_DIAGNOSTIC_CHARS = 64 * 1024
 
+async function reportFatal(error: unknown): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error)
+  // Include the inspected error in IPC because the shell reports the first failure it receives.
+  // A refused `.env` name is the person's to fix; its message says how, and a stack trace would hide it.
+  const report = error instanceof DotenvBootstrapError ? message : error
+  const diagnostic = (typeof report === 'string' ? report : inspect(report, { depth: 4, maxArrayLength: 50 }))
+    .slice(0, MAX_FATAL_DIAGNOSTIC_CHARS)
+  if (process.connected && process.send !== undefined) {
+    await new Promise<void>((resolve) => {
+      process.send?.({ type: 'fatal', message, diagnostic }, (sendError) => {
+        if (sendError !== null) console.error(sendError)
+        resolve()
+      })
+    })
+  }
+  console.error(report)
+  process.exitCode = 1
+}
+
 if (import.meta.main) {
-  main().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error)
-    // The shell receives the complete inspected error here, not through stderr:
-    // stderr bytes and this IPC message race, and the shell reports the first
-    // failure it sees.
-    const diagnostic = inspect(error, { depth: 4, maxArrayLength: 50 }).slice(0, MAX_FATAL_DIAGNOSTIC_CHARS)
-    if (process.connected) process.send?.({ type: 'fatal', message, diagnostic }, (error) => { if (error !== null) console.error(error) })
-    console.error(error)
-    process.exitCode = 1
+  main().catch(async (error: unknown) => {
+    await reportFatal(error)
     if (process.connected) process.disconnect()
   })
 }

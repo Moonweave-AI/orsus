@@ -29,7 +29,7 @@ it('starts unavailable without writing to a temporary backend, reports a failed 
   const initialOpen = Promise.withResolvers<never>()
   let attempts = 0
   let closes = 0
-  const config: OrsusMemoryEnginePluginConfig = {
+  const config: Omit<OrsusMemoryEnginePluginConfig, 'storageChoice'> = {
     path,
     localModelDir: join(dir, 'models'),
     storageFactory({ storageMode, embeddedPath }) {
@@ -165,7 +165,7 @@ it('closes an asynchronously opened store during disposal', async () => {
   const open = Promise.withResolvers<OpenResult>()
   const dir = mkdtempSync(join(tmpdir(), 'orsus-memory-close-'))
   const ctx = new Context()
-  const config: OrsusMemoryEnginePluginConfig = {
+  const config: Omit<OrsusMemoryEnginePluginConfig, 'storageChoice'> = {
     path: join(dir, 'configured.sqlite'),
     localModelDir: join(dir, 'models'),
     storageFactory: () => open.promise,

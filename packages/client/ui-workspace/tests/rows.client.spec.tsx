@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -11,11 +11,13 @@ import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { MenuOpenState, SessionRowOwnerProps } from '../src/client/contract/slots.ts'
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type { RowDragProps } from '../src/client/rows/Rows.tsx'
+import { COMPUTER_GROUP_KEY } from '../src/client/tree.ts'
 import {
   ProjectRowItem, SearchResultItem as SearchResultItemComponent, SessionNodeItem as SessionNodeItemComponent,
 } from '../src/client/rows/Rows.tsx'
 import type { GroupNode, SearchResultNode, SessionNode } from '../src/client/tree.ts'
 import { en, zh } from '../src/client/locales.ts'
+import { rowContainer, rowControl, rowControls } from './row-controls.ts'
 
 afterEach(cleanup)
 
@@ -86,7 +88,7 @@ describe('Workspace and Session hover handoff', () => {
         sessionCount: 0, expanded: true, containsCurrent: false, sessions: [],
       })
       const session: SessionNode = {
-        id: sid('session'), title: 'Session', blank: false, running: false,
+        id: sid('session'), title: 'Session', running: false,
         runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       render(<HoverCardGroup>
@@ -143,15 +145,15 @@ function fireDrag(row: HTMLElement, kind: 'dragOver' | 'drop', clientY: number):
 describe('workspace browser rows', () => {
   it('keeps the leading status cell in the hierarchy-free flat list', () => {
     const idle: SessionNode = {
-      id: sid('flat'), title: 'Flat Session', blank: false, running: false,
+      id: sid('flat'), title: 'Flat Session', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     const view = render(<SessionNodeItem node={idle} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-    // The cell is the row's first element and holds nothing while the row is
+    // The cell is the row's first element and holds the idle mark while the row is
     // idle without an occupant; the title follows it.
     const cell = screen.getByText('Flat Session').previousElementSibling
     expect(cell?.className).toMatch(/slot/)
-    expect(cell?.children).toHaveLength(0)
+    expect(cell?.querySelector('[data-state="idle"]')).toBeTruthy()
 
     view.rerender(<SessionNodeItem node={{ ...idle, running: true }} currentId={undefined} now={0}
       onOpen={vi.fn()} t={t} />)
@@ -172,12 +174,12 @@ describe('workspace browser rows', () => {
       snippet: 'matching message excerpt',
     }
     render(<SearchResultItem result={result} currentId={result.id} onOpen={onOpen} onUnarchive={vi.fn()} t={t} />)
-    const row = screen.getByRole('treeitem')
-    expect(row.getAttribute('aria-selected')).toBe('true')
+    const row = rowControl()
+    expect(row.getAttribute('aria-current')).toBe('page')
     expect(screen.getByText('Workspace context')).toBeTruthy()
     expect(screen.getByText('matching message excerpt')).toBeTruthy()
     expect(row.querySelector('[data-state="ongoing"]')).toBeTruthy()
-    expect(screen.getByText('进行中')).toBeTruthy()
+    expect(within(row).getByRole('img', { name: '运行中' })).toBeTruthy()
     expect(row.hasAttribute('draggable')).toBe(false)
     fireEvent.click(row)
     expect(onOpen).toHaveBeenCalledWith(result.id)
@@ -193,10 +195,10 @@ describe('workspace browser rows', () => {
       pendingInteraction, running: true, runningSubagentCount: 0, completed: false, archived: false,
     }
     render(<SearchResultItem result={result} currentId={undefined} onOpen={vi.fn()} onUnarchive={vi.fn()} t={t} />)
-    const row = screen.getByRole('treeitem')
+    const row = rowControl()
     expect(row.querySelector('[data-state="warning"]')).toBeTruthy()
     expect(row.querySelector('[data-state="ongoing"]')).toBeNull()
-    expect(screen.getByText(label)).toBeTruthy()
+    expect(within(row).getByRole('img', { name: label })).toBeTruthy()
   })
 
   it('renders an active Workspace and keeps its create action separate from toggling', () => {
@@ -210,9 +212,9 @@ describe('workspace browser rows', () => {
       newShortcut={{ id: 'session.new' as never, label: 'New', aliases: [], binding: null,
         keys: ['Ctrl', 'N'], aria: 'Control+N', modified: true, conflicts: [], issue: null }} />)
 
-    expect(screen.getByRole('treeitem').getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: '在“Project”中新建会话' }).getAttribute('aria-keyshortcuts')).toBe('Control+N')
-    fireEvent.click(screen.getByRole('button', { name: '在“Project”中新建会话' }))
+    expect(rowControl().getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: '新建会话 · Project' }).getAttribute('aria-keyshortcuts')).toBe('Control+N')
+    fireEvent.click(screen.getByRole('button', { name: '新建会话 · Project' }))
     expect(onCreate).toHaveBeenCalledOnce()
     expect(onToggle).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Project'))
@@ -221,7 +223,7 @@ describe('workspace browser rows', () => {
 
   it('renders and opens a selected running Session row', () => {
     const node: SessionNode = {
-      id: sid('session'), title: 'Session', blank: false, running: true,
+      id: sid('session'), title: 'Session', running: true,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     const onOpen = vi.fn()
@@ -229,8 +231,8 @@ describe('workspace browser rows', () => {
       <SessionNodeItem node={node} currentId={node.id} now={0} onOpen={onOpen} t={t} />,
     )
 
-    const row = screen.getByRole('treeitem')
-    expect(row.getAttribute('aria-selected')).toBe('true')
+    const row = rowControl()
+    expect(row.getAttribute('aria-current')).toBe('page')
     expect(row.hasAttribute('aria-expanded')).toBe(false)
     expect(screen.queryByRole('button', { name: /展开|收起/ })).toBeNull()
     fireEvent.click(row)
@@ -239,7 +241,7 @@ describe('workspace browser rows', () => {
 
   it('keeps a row.action entry click in the strip, so a plain button does not open the row', () => {
     const node: SessionNode = {
-      id: sid('session'), title: 'Session', blank: false, running: false,
+      id: sid('session'), title: 'Session', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     const onOpen = vi.fn()
@@ -251,7 +253,7 @@ describe('workspace browser rows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'plugin' }))
     expect(pluginAction).toHaveBeenCalledOnce()
     expect(onOpen).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('treeitem'))
+    fireEvent.click(rowControl())
     expect(onOpen).toHaveBeenCalledWith(node.id)
   })
 
@@ -261,14 +263,14 @@ describe('workspace browser rows', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
     try {
       const node: SessionNode = {
-        id: sid('clipped'), title: 'A Session Title Long Enough To Be Clipped (1)', blank: false,
+        id: sid('clipped'), title: 'A Session Title Long Enough To Be Clipped (1)',
         running: false, runningSubagentCount: 0, completed: false, updatedAt: 0,
         pinned: false, archived: false,
       }
       render(
         <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />,
       )
-      const row = screen.getByRole('treeitem')
+      const row = rowControl()
       const title = screen.getByText(node.title)
       // jsdom lays out nothing: the title's clipped geometry is stated outright.
       const geometry = (scrollWidth: number, clientWidth: number): void => {
@@ -328,14 +330,14 @@ describe('workspace browser rows', () => {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' })))
     try {
       const node: SessionNode = {
-        id: sid('reduced-motion'), title: 'A Session Title Long Enough To Be Clipped (1)', blank: false,
+        id: sid('reduced-motion'), title: 'A Session Title Long Enough To Be Clipped (1)',
         running: false, runningSubagentCount: 0, completed: false, updatedAt: 0,
         pinned: false, archived: false,
       }
       render(
         <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />,
       )
-      const row = screen.getByRole('treeitem')
+      const row = rowControl()
       const title = screen.getByText(node.title)
       Object.defineProperty(title, 'scrollWidth', { value: 320, configurable: true })
       Object.defineProperty(title, 'clientWidth', { value: 180, configurable: true })
@@ -357,14 +359,14 @@ describe('workspace browser rows', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
     try {
       const node: SessionNode = {
-        id: sid('instant-return'), title: 'A Session Title Long Enough To Be Clipped (1)', blank: false,
+        id: sid('instant-return'), title: 'A Session Title Long Enough To Be Clipped (1)',
         running: false, runningSubagentCount: 0, completed: false, updatedAt: 0,
         pinned: false, archived: false,
       }
       render(
         <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />,
       )
-      const row = screen.getByRole('treeitem')
+      const row = rowControl()
       const title = screen.getByText(node.title)
       Object.defineProperty(title, 'scrollWidth', { value: 320, configurable: true })
       Object.defineProperty(title, 'clientWidth', { value: 180, configurable: true })
@@ -391,7 +393,7 @@ describe('workspace browser rows', () => {
     const renderRow = (over: Partial<SessionNode>) => render(
       <SessionNodeItem
         node={{
-          id: sid('s1'), title: 'One', blank: false, running: false,
+          id: sid('s1'), title: 'One', running: false,
           runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false, ...over,
         }}
         currentId={undefined} now={0} onOpen={vi.fn()} t={t}
@@ -399,9 +401,9 @@ describe('workspace browser rows', () => {
     )
     const stateDot = (view: ReturnType<typeof renderRow>) =>
       view.container.querySelector('[data-state]')
-    // No completion reminder, not running: no state dot at all.
+    // No completion reminder, not running: the idle mark.
     const plain = renderRow({})
-    expect(stateDot(plain)).toBeNull()
+    expect(stateDot(plain)?.getAttribute('data-state')).toBe('idle')
     plain.unmount()
     // Completed while unviewed: the green done dot.
     const done = renderRow({ completed: true })
@@ -422,18 +424,18 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('owner'), title: 'Delegating', blank: false, running: false,
+        id: sid('owner'), title: 'Delegating', running: false,
         runningSubagentCount: 2, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      const row = screen.getByRole('treeitem')
+      const row = rowControl()
       expect(row.querySelector('[data-state="ongoing"]')).not.toBeNull()
-      expect(screen.getByText('2 个子智能体运行中')).toBeTruthy()
-      expect(screen.queryByText('进行中')).toBeNull()
+      expect(within(row).getByRole('img', { name: '2 个子智能体运行中' })).toBeTruthy()
+      expect(screen.queryByRole('img', { name: '运行中' })).toBeNull()
 
-      fireEvent.pointerEnter(row.parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer().parentElement as HTMLElement)
       act(() => { vi.advanceTimersByTime(800) })
-      expect(screen.getAllByText('2 个子智能体运行中')).toHaveLength(2)
+      expect(screen.getAllByText('2 个子智能体运行中')).toHaveLength(1)
     } finally {
       vi.useRealTimers()
     }
@@ -443,18 +445,18 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('owner'), title: 'Delegating', blank: false, running: true,
+        id: sid('owner'), title: 'Delegating', running: true,
         runningSubagentCount: 1, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      const row = screen.getByRole('treeitem')
+      const row = rowControl()
       expect(row.querySelectorAll('[data-state="ongoing"]')).toHaveLength(1)
-      expect(screen.getByText('进行中')).toBeTruthy()
-      expect(screen.getByText('1 个子智能体运行中')).toBeTruthy()
+      expect(within(row).getByRole('img', { name: '运行中' })).toBeTruthy()
+      expect(within(row).getByText('1 个子智能体运行中')).toBeTruthy()
 
-      fireEvent.pointerEnter(row.parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer().parentElement as HTMLElement)
       act(() => { vi.advanceTimersByTime(800) })
-      expect(screen.getAllByText('进行中')).toHaveLength(2)
+      expect(screen.getAllByText('运行中')).toHaveLength(1)
       expect(screen.getAllByText('1 个子智能体运行中')).toHaveLength(2)
     } finally {
       vi.useRealTimers()
@@ -463,14 +465,14 @@ describe('workspace browser rows', () => {
 
   it('keeps child activity as a secondary status while user attention is primary', () => {
     const node: SessionNode = {
-      id: sid('owner'), title: 'Needs input', blank: false, pendingInteraction: 'question',
+      id: sid('owner'), title: 'Needs input', pendingInteraction: 'question',
       running: false, runningSubagentCount: 1, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-    const row = screen.getByRole('treeitem')
+    const row = rowControl()
     expect(row.querySelector('[data-state="warning"]')).not.toBeNull()
     expect(row.querySelector('[data-state="ongoing"]')).toBeNull()
-    expect(screen.getByText('等待回答')).toBeTruthy()
+    expect(within(row).getByRole('img', { name: '等待回答' })).toBeTruthy()
     expect(screen.getByText('1 个子智能体运行中')).toBeTruthy()
   })
 
@@ -482,7 +484,40 @@ describe('workspace browser rows', () => {
       }}
       currentId={undefined} onOpen={vi.fn()} onUnarchive={vi.fn()} t={t}
     />)
-    expect(screen.getByRole('treeitem').querySelector('[data-state="done"]')).not.toBeNull()
+    expect(rowControl().querySelector('[data-state="done"]')).not.toBeNull()
+  })
+
+  it.each(['Enter', ' '])('opens a focused Session row and toggles a focused Workspace row with %j', (key) => {
+    const onOpen = vi.fn()
+    const onToggle = vi.fn()
+    const node: SessionNode = {
+      id: sid('keyed'), title: 'Keyed', running: false,
+      runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
+    }
+    const group: GroupNode = {
+      key: 'project', workspaceId: wid('project'), cwd: '/projects/project', createdAt: 0, label: 'Project',
+      sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
+    }
+    render(<>
+      <ProjectRowItem group={group} onToggle={onToggle} onCreate={vi.fn()} t={t} />
+      <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen} t={t} />
+    </>)
+    const [workspaceRow, sessionRow] = rowControls()
+    expect(workspaceRow!.tabIndex).toBe(0)
+    expect(sessionRow!.tabIndex).toBe(0)
+
+    // Other keys and keys pressed on the row's own buttons stay theirs.
+    fireEvent.keyDown(sessionRow!, { key: 'a' })
+    fireEvent.keyDown(screen.getByRole('button', { name: '会话选项 · Keyed' }), { key })
+    fireEvent.keyDown(screen.getByRole('button', { name: '新建会话 · Project' }), { key })
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(onToggle).not.toHaveBeenCalled()
+
+    // The default is cancelled so Space does not scroll the list.
+    expect(fireEvent.keyDown(sessionRow!, { key })).toBe(false)
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(node.id)
+    expect(fireEvent.keyDown(workspaceRow!, { key })).toBe(false)
+    expect(onToggle).toHaveBeenCalledOnce()
   })
 
   it('workspace row menu opens on the ellipsis, renames, and shows the danger delete row', () => {
@@ -525,7 +560,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
       // Card body: full title + cwd + absolute creation time.
       expect(screen.getAllByText('Project')).toHaveLength(2)
@@ -548,9 +583,9 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      const row = screen.getByRole('treeitem')
-      const create = screen.getByRole('button', { name: '在“Project”中新建会话' })
-      fireEvent.pointerEnter(row.parentElement as HTMLElement)
+      const row = rowControl()
+      const create = screen.getByRole('button', { name: '新建会话 · Project' })
+      fireEvent.pointerEnter(rowContainer().parentElement as HTMLElement)
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getByText('/projects/project')).toBeTruthy()
 
@@ -561,7 +596,7 @@ describe('workspace browser rows', () => {
         fireEvent.keyDown(document, { key: 'Tab' })
         fireEvent.focus(create)
       }
-      expect(screen.getByRole('tooltip').textContent).toBe('新会话')
+      expect(screen.getByRole('tooltip').textContent).toBe('新建会话')
       expect(screen.getByText('/projects/project')).toBeTruthy()
 
       if (trigger === 'hover') fireEvent.mouseLeave(create, { relatedTarget: row })
@@ -581,12 +616,12 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      const row = screen.getByRole('treeitem')
-      const create = screen.getByRole('button', { name: '在“Project”中新建会话' })
-      fireEvent.pointerEnter(row.parentElement as HTMLElement)
+      const row = rowControl()
+      const create = screen.getByRole('button', { name: '新建会话 · Project' })
+      fireEvent.pointerEnter(rowContainer().parentElement as HTMLElement)
       fireEvent.mouseEnter(create)
       act(() => { vi.advanceTimersByTime(1000) })
-      expect(screen.getByRole('tooltip').textContent).toBe('新会话')
+      expect(screen.getByRole('tooltip').textContent).toBe('新建会话')
       expect(screen.getByText('/projects/project')).toBeTruthy()
 
       fireEvent.mouseLeave(create, { relatedTarget: row })
@@ -607,7 +642,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} home="/home/u" onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getByText('~/Documents/project')).toBeTruthy()
       expect(screen.queryByText('/home/u/Documents/project')).toBeNull()
@@ -627,7 +662,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} home="/home/u" onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getAllByText('Project')).toHaveLength(2)
       expect(screen.getByText(/^创建于 \d+年\d+月\d+日 /)).toBeTruthy()
@@ -645,7 +680,7 @@ describe('workspace browser rows', () => {
         sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
       }
       render(<ProjectRowItem group={group} home="C:\\Users\\u" onToggle={vi.fn()} onCreate={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
       expect(screen.getByText('C:\\Users\\u\\project')).toBeTruthy()
     } finally {
@@ -662,42 +697,14 @@ describe('workspace browser rows', () => {
     expect(screen.queryByRole('button', { name: /工作区/ })).toBeNull()
   })
 
-  it('blank New Session rows carry no menu, no time label, and no hover-card time', () => {
-    vi.useFakeTimers()
-    try {
-      const node: SessionNode = {
-        id: sid('s-blank'), title: 'ignored', blank: true, running: false,
-        runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
-      }
-      const rendered = vi.fn()
-      const renderSlot: RowRenderSlot = (name: RowSlotName) => { rendered(name); return null }
-      render(<SessionNodeItem node={node} currentId={node.id} now={0} onOpen={vi.fn()} renderSlot={renderSlot} t={t} />)
-      // The placeholder has no content yet: no row verbs (neither list is
-      // asked for anything), no "now" stamp.
-      expect(screen.queryByRole('button', { name: /会话.*的操作/ })).toBeNull()
-      expect(rendered).not.toHaveBeenCalled()
-      expect(screen.queryByText('刚刚')).toBeNull()
-      // The hover card keeps title + status but drops the timestamp line.
-      const wrapper = screen.getByRole('treeitem').parentElement as HTMLElement
-      fireEvent.pointerEnter(wrapper)
-      act(() => { vi.advanceTimersByTime(800) })
-      expect(screen.getAllByText('新会话').length).toBeGreaterThanOrEqual(2)
-      expect(screen.getByText('空闲')).toBeTruthy()
-      expect(screen.queryByText('刚刚')).toBeNull()
-      expect(screen.getByText('空闲').closest('[role="button"]')).toBeNull()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('session row menu opens without opening the session and Escape closes it', () => {
     const onOpen = vi.fn()
     const node: SessionNode = {
-      id: sid('s1'), title: 'One', blank: false, running: false,
+      id: sid('s1'), title: 'One', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen} t={t} />)
-    const trigger = screen.getByRole('button', { name: '会话“One”的操作' })
+    const trigger = screen.getByRole('button', { name: '会话选项 · One' })
     fireEvent.click(trigger)
     expect(screen.getByRole('menu')).toBeTruthy()
     expect(onOpen).not.toHaveBeenCalled()
@@ -735,7 +742,7 @@ describe('workspace browser rows', () => {
       )
     }
     const node: SessionNode = {
-      id: sid('s1'), title: 'One', blank: false, running: false,
+      id: sid('s1'), title: 'One', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen} renderSlot={renderSlot} t={t} />)
@@ -748,7 +755,7 @@ describe('workspace browser rows', () => {
       'sidebar.workspaces.session.row.action', { sessionId: node.id, displayTitle: 'One' }, undefined,
     )
     expect(screen.queryByRole('menuitem')).toBeNull()
-    const trigger = screen.getByRole('button', { name: '会话“One”的操作' })
+    const trigger = screen.getByRole('button', { name: '会话选项 · One' })
     trigger.focus()
     fireEvent.click(trigger)
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Export'])
@@ -773,11 +780,11 @@ describe('workspace browser rows', () => {
       )
       : null
     const node: SessionNode = {
-      id: sid('s1'), title: 'One', blank: false, running: false,
+      id: sid('s1'), title: 'One', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen} renderSlot={renderSlot} t={t} />)
-    const trigger = screen.getByRole('button', { name: '会话“One”的操作' })
+    const trigger = screen.getByRole('button', { name: '会话选项 · One' })
     const quick = screen.getByRole('button', { name: 'Quick action' })
     const actionsArea = trigger.closest('[class*="rowActions"]')
     expect(actionsArea).not.toBeNull()
@@ -792,13 +799,13 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('more-hover'), title: 'More hover', blank: false, running: false,
+        id: sid('more-hover'), title: 'More hover', running: false,
         runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      const row = screen.getByRole('treeitem')
+      const row = rowControl()
       const title = screen.getByText('More hover')
-      const more = screen.getByRole('button', { name: '会话“More hover”的操作' })
+      const more = screen.getByRole('button', { name: '会话选项 · More hover' })
       fireEvent.pointerEnter(row)
       act(() => { vi.advanceTimersByTime(dwell) })
       fireEvent(title, new MouseEvent('pointerout', { bubbles: true, relatedTarget: more }))
@@ -817,7 +824,7 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('action-hover'), title: 'Action hover', blank: false, running: false,
+        id: sid('action-hover'), title: 'Action hover', running: false,
         runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       const renderSlot: RowRenderSlot = (name: RowSlotName) => name === 'sidebar.workspaces.session.row.action'
@@ -825,7 +832,7 @@ describe('workspace browser rows', () => {
         : null
       const { rerender } = render(<SessionNodeItem node={node} currentId={undefined} now={0}
         onOpen={vi.fn()} renderSlot={renderSlot} t={t} />)
-      const row = screen.getByRole('treeitem')
+      const row = rowControl()
       const title = screen.getByText('Action hover')
       const archive = screen.getByRole('button', { name: 'Archive' })
       const card = () => screen.queryByRole('button', { name: '复制: Action hover' })
@@ -874,20 +881,20 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('s1'), title: 'Hovered', blank: false, running: true,
+        id: sid('s1'), title: 'Hovered', running: true,
         runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       render(<SessionNodeItem node={node} currentId={undefined} now={60_000} onOpen={vi.fn()} t={t} />)
-      const wrapper = screen.getByRole('treeitem').parentElement as HTMLElement
+      const wrapper = rowContainer()
       fireEvent.pointerEnter(wrapper)
       act(() => { vi.advanceTimersByTime(800) })
       // Card body: full title + relative time + running status.
       expect(screen.getAllByText('Hovered')).toHaveLength(2)
       expect(screen.getByText('1分钟前')).toBeTruthy()
-      expect(screen.getAllByText('进行中')).toHaveLength(2)
+      expect(screen.getAllByText('运行中')).toHaveLength(1)
       fireEvent.pointerLeave(wrapper)
       // Menu open (disabled=true) suppresses the card for the same hover.
-      fireEvent.click(screen.getByRole('button', { name: '会话“Hovered”的操作' }))
+      fireEvent.click(screen.getByRole('button', { name: '会话选项 · Hovered' }))
       fireEvent.pointerEnter(wrapper)
       act(() => { vi.advanceTimersByTime(1000) })
       expect(screen.queryByText('1分钟前')).toBeNull()
@@ -897,33 +904,30 @@ describe('workspace browser rows', () => {
   })
 
   it.each([
-    ['approval', '等待审批', '待审批'],
-    ['plan-review', '计划待审', '计划待审'],
-    ['question', '等待回答', '待回答'],
-  ] as const)('shows %s as warning and replaces the row time', (pendingInteraction, label, compactLabel) => {
+    ['approval', '等待审批'],
+    ['plan-review', '计划待审'],
+    ['question', '等待回答'],
+  ] as const)('shows %s as a warning mark on the row and names it on the hover card', (pendingInteraction, label) => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid(pendingInteraction), title: 'Needs input', blank: false,
+        id: sid(pendingInteraction), title: 'Needs input',
         pendingInteraction, running: true, runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       const view = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      const row = screen.getByRole('treeitem')
-      const title = screen.getByText('Needs input')
+      const row = rowControl()
       expect(row.querySelector('[data-state="warning"]')).toBeTruthy()
       expect(row.querySelector('[data-state="ongoing"]')).toBeNull()
-      expect(row.textContent).toContain(label)
-      expect(title.nextElementSibling?.textContent).toBe(compactLabel)
-      expect(title.nextElementSibling?.getAttribute('aria-hidden')).toBe('true')
+      expect(within(row).getByRole('img', { name: label })).toBeTruthy()
       expect(row.textContent).not.toContain('刚刚')
 
       view.rerender(<SessionNodeItem node={{ ...node, running: false }} currentId={undefined} now={0}
         onOpen={vi.fn()} t={t} />)
-      expect(screen.getByRole('treeitem').querySelector('[data-state="warning"]')).toBeTruthy()
+      expect(rowControl().querySelector('[data-state="warning"]')).toBeTruthy()
 
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
-      expect(screen.getAllByText(label).length).toBeGreaterThanOrEqual(2)
+      expect(screen.getAllByText(label)).toHaveLength(1)
       expect(screen.getByText('刚刚')).toBeTruthy()
       expect(document.querySelectorAll('[data-state="warning"]')).toHaveLength(2)
     } finally {
@@ -932,18 +936,17 @@ describe('workspace browser rows', () => {
   })
 
   it.each([
-    ['approval', 'Approval'],
-    ['plan-review', 'Plan review'],
-    ['question', 'Answer'],
-  ] as const)('uses the compact English %s row label', (pendingInteraction, compactLabel) => {
+    ['approval', 'Waiting for approval'],
+    ['plan-review', 'Plan awaiting review'],
+    ['question', 'Waiting for answer'],
+  ] as const)('announces the English %s status on the row', (pendingInteraction, label) => {
     const node: SessionNode = {
-      id: sid(pendingInteraction), title: 'Needs input', blank: false,
+      id: sid(pendingInteraction), title: 'Needs input',
       pendingInteraction, running: false, runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={tEn} />)
-    const row = screen.getByRole('treeitem')
-    expect(screen.getByText('Needs input').nextElementSibling?.textContent).toBe(compactLabel)
-    expect(screen.getByText('Needs input').nextElementSibling?.getAttribute('aria-hidden')).toBe('true')
+    const row = rowControl()
+    expect(within(row).getByRole('img', { name: label })).toBeTruthy()
     expect(row.textContent).not.toContain('now')
   })
 
@@ -951,14 +954,15 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('s1'), title: 'Quiet', blank: false, running: false,
+        id: sid('s1'), title: 'Quiet', running: false,
         runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
       }
       render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
-      expect(screen.getByText('空闲').parentElement?.querySelector('[data-state="idle"]')).not.toBeNull()
-      expect(screen.getAllByText('刚刚')).toHaveLength(2)
+      const cardStatus = screen.getByText('空闲')
+      expect(cardStatus.parentElement?.querySelector('[data-state="idle"]')).not.toBeNull()
+      expect(screen.getAllByText('刚刚')).toHaveLength(1)
     } finally {
       vi.useRealTimers()
     }
@@ -968,14 +972,14 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('s1'), title: 'Done', blank: false, running: false,
+        id: sid('s1'), title: 'Done', running: false,
         runningSubagentCount: 0, completed: true, updatedAt: 0, pinned: false, archived: false,
       }
       render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
-      // Row's visually-hidden reminder label plus the hover card's status line.
-      expect(screen.getAllByText('已完成')).toHaveLength(2)
+      expect(within(rowControl()).getByRole('img', { name: '已完成' })).toBeTruthy()
+      expect(screen.getAllByText('已完成')).toHaveLength(1)
     } finally {
       vi.useRealTimers()
     }
@@ -985,11 +989,11 @@ describe('workspace browser rows', () => {
     vi.useFakeTimers()
     try {
       const node: SessionNode = {
-        id: sid('s1'), title: 'Stored', blank: false, running: false,
+        id: sid('s1'), title: 'Stored', running: false,
         runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: true,
       }
       const { rerender } = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
       // Row indicator label plus the hover card's archived line; the idle
       // resting status would restate the same inactivity and stays out.
@@ -998,7 +1002,7 @@ describe('workspace browser rows', () => {
 
       // Live activity on an archived session still shows beside the line.
       rerender(<SessionNodeItem node={{ ...node, running: true }} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
-      expect(screen.getAllByText('进行中').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('运行中').length).toBeGreaterThan(0)
       expect(screen.getAllByText('已归档')).toHaveLength(1)
     } finally {
       vi.useRealTimers()
@@ -1007,14 +1011,14 @@ describe('workspace browser rows', () => {
 
   it('draggable row wires start/end and gates hover/drop on an active same-group drag', () => {
     const node: SessionNode = {
-      id: sid('s1'), title: 'Drag me', blank: false, running: false,
+      id: sid('s1'), title: 'Drag me', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
     const inactive = dragProps()
     const { rerender } = render(
       <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} drag={inactive} t={t} />,
     )
-    const row = screen.getByRole('treeitem')
+    const row = rowContainer()
     stubRect(row)
     expect(row.getAttribute('draggable')).toBe('true')
     fireEvent.dragStart(row, { dataTransfer })
@@ -1031,30 +1035,30 @@ describe('workspace browser rows', () => {
     rerender(
       <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} drag={active} t={t} />,
     )
-    stubRect(screen.getByRole('treeitem'))
+    stubRect(rowContainer())
     // Top half hovers/drops 'before'; bottom half 'after' (row mid = 117).
-    fireDrag(screen.getByRole('treeitem'), 'dragOver', 105)
+    fireDrag(rowContainer(), 'dragOver', 105)
     expect(active.hover).toHaveBeenCalledWith('before')
-    fireDrag(screen.getByRole('treeitem'), 'dragOver', 130)
+    fireDrag(rowContainer(), 'dragOver', 130)
     expect(active.hover).toHaveBeenCalledWith('after')
-    fireDrag(screen.getByRole('treeitem'), 'drop', 130)
+    fireDrag(rowContainer(), 'drop', 130)
     expect(active.drop).toHaveBeenCalledWith('after')
 
     const after = dragProps({ active: true, marker: 'after' })
     rerender(
       <SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} drag={after} t={t} />,
     )
-    expect(screen.getByRole('treeitem').className).toMatch(/dropAfter/)
+    expect(rowContainer().className).toMatch(/dropAfter/)
   })
 
   it('marks a pinned row and keeps it draggable', () => {
     const node: SessionNode = {
-      id: sid('s1'), title: 'Pinned', blank: false, running: false,
+      id: sid('s1'), title: 'Pinned', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: true, archived: false,
     }
     const view = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()}
       drag={dragProps()} t={t} />)
-    const row = screen.getByRole('treeitem')
+    const row = rowContainer()
     // Reorderable within the pinned block; the browser gates the targets.
     expect(row.getAttribute('draggable')).toBe('true')
     expect(screen.getByRole('img', { name: '已置顶' })).toBeTruthy()
@@ -1066,39 +1070,34 @@ describe('workspace browser rows', () => {
 
   it('marks an archived row and blocks dragging it', () => {
     const node: SessionNode = {
-      id: sid('s1'), title: 'Stored', blank: false, running: false,
+      id: sid('s1'), title: 'Stored', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: true, archived: true,
     }
     render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()}
       drag={dragProps()} t={t} />)
-    const row = screen.getByRole('treeitem')
+    const row = rowContainer()
     expect(row.className).toMatch(/archived/)
     expect(row.getAttribute('draggable')).toBe('false')
     // No leading marker: the grayed row alone carries the archived look, and
     // the pin marker stays off an archived row.
     expect(screen.queryByRole('img', { name: '已归档' })).toBeNull()
     expect(screen.queryByRole('img', { name: '已置顶' })).toBeNull()
-    expect(row.getAttribute('aria-description')).toBe('已归档对话暂时无法查看，请取消归档后查看')
+    // An archived Session opens read-only, so the row states no reason against opening it.
+    expect(row.getAttribute('aria-description')).toBeNull()
   })
 
-  it('double-clicking the title asks for the rename dialog with the current title, but not on a blank row', () => {
+  it('double-clicking the title asks for the rename dialog with the current title without opening the row', () => {
     const onRenameRequest = vi.fn()
     const onOpen = vi.fn()
     const node: SessionNode = {
-      id: sid('s1'), title: 'Named', blank: false, running: false,
+      id: sid('s1'), title: 'Named', running: false,
       runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
     }
-    const view = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen}
+    render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen}
       onRenameRequest={onRenameRequest} t={t} />)
     fireEvent.doubleClick(screen.getByText('Named'))
     expect(onRenameRequest).toHaveBeenCalledWith(node.id, 'Named')
     expect(onOpen).not.toHaveBeenCalled()
-
-    // A blank placeholder has no content to rename: double-click is inert.
-    view.rerender(<SessionNodeItem node={{ ...node, blank: true }} currentId={undefined} now={0}
-      onOpen={onOpen} onRenameRequest={onRenameRequest} t={t} />)
-    fireEvent.doubleClick(screen.getByText('新会话'))
-    expect(onRenameRequest).toHaveBeenCalledOnce()
   })
 
   it('flags an archived content-search result', () => {
@@ -1107,11 +1106,20 @@ describe('workspace browser rows', () => {
       running: false, runningSubagentCount: 0, completed: false, archived: true,
     }
     render(<SearchResultItem result={result} currentId={undefined} onOpen={vi.fn()} onUnarchive={vi.fn()} t={t} />)
-    const row = screen.getByRole('treeitem')
-    expect(row.className).toMatch(/archived/)
+    expect(rowContainer().className).toMatch(/archived/)
     // No leading marker: the grayed row alone carries the archived look.
     expect(screen.queryByRole('img', { name: '已归档' })).toBeNull()
   })
+})
+
+it('opens a search result\'s menu without opening the result', () => {
+  const result: SearchResultNode = { id: sid('menu-result'), title: 'Menu result', workspace: 'Project',
+    running: false, runningSubagentCount: 0, completed: false, archived: false }
+  const onOpen = vi.fn()
+  render(<SearchResultItem result={result} currentId={undefined} onOpen={onOpen} onUnarchive={vi.fn()} t={t} />)
+  fireEvent.click(screen.getByRole('button', { name: '会话选项 · Menu result' }))
+  expect(screen.getByRole('menu')).toBeTruthy()
+  expect(onOpen).not.toHaveBeenCalled()
 })
 
 describe('session row schedule seats', () => {
@@ -1129,7 +1137,7 @@ describe('session row schedule seats', () => {
   }
 
   const idle: SessionNode = {
-    id: sid('idle'), title: 'Idle Session', blank: false, running: false,
+    id: sid('idle'), title: 'Idle Session', running: false,
     runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
   }
 
@@ -1141,21 +1149,20 @@ describe('session row schedule seats', () => {
   it('offers the leading seat only while the row is idle, and no state dot beside it', () => {
     const renderSlot = seatSpy()
     const view = renderRow(idle, renderSlot)
-    const row = screen.getByRole('treeitem')
+    const row = rowControl()
     expect(row.querySelector('[data-seat="sidebar.session.row.leading"]')).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledWith('sidebar.session.row.leading', { sessionId: idle.id })
-    // Priority replacement: the idle row shows the clock seat INSTEAD of a dot.
-    expect(row.querySelector('[data-state]')).toBeNull()
-    // The seat sits in the leading 16px cell, before the clipped title: the
+    // The idle mark stays in the cell; the stylesheet hides it under an occupant that draws an svg.
+    expect(row.querySelector('[data-state]')?.getAttribute('data-state')).toBe('idle')
+    // The seat sits in the leading cell, before the clipped title: the
     // cell is the row's first element, and the title follows the cell.
     const assertPlacement = (): void => {
-      const cell = screen.getByRole('treeitem')
+      const cell = rowControl()
         .querySelector('[data-seat="sidebar.session.row.leading"]')?.parentElement
       expect(cell?.previousElementSibling ?? null).toBeNull()
-      const identity = cell?.nextElementSibling
-      expect(identity?.getAttribute('data-seat')).toBe('sidebar.session.row.identity')
-      expect(identity?.nextElementSibling?.textContent).toBe('Idle Session')
-      expect(identity?.nextElementSibling?.nextElementSibling?.textContent).toBe('刚刚')
+      expect(cell?.nextElementSibling?.textContent).toBe('Idle Session')
+      // Agent identity belongs to the hover card, not the row.
+      expect(rowControl().querySelector('[data-seat="sidebar.session.row.identity"]')).toBeNull()
     }
     assertPlacement()
     // Rerender through the same row: the seat stays leading without the flat
@@ -1173,7 +1180,7 @@ describe('session row schedule seats', () => {
   ])('replaces the leading seat with the %s dot', (_label, node, state) => {
     const renderSlot = seatSpy()
     renderRow(node, renderSlot)
-    const row = screen.getByRole('treeitem')
+    const row = rowControl()
     // The dot occupies the same leading cell the idle row gave the seat.
     const dotCell = row.firstElementChild
     expect(dotCell?.querySelector(`[data-state="${state}"]`)).toBeTruthy()
@@ -1188,17 +1195,11 @@ describe('session row schedule seats', () => {
   ])('keeps the leading cell blank on %s: no status dot and no seat', (_label, node) => {
     const renderSlot = seatSpy()
     renderRow(node, renderSlot)
-    const row = screen.getByRole('treeitem')
+    const row = rowControl()
     // The archived rule: the grayed row carries the archived look and its live
     // status stays on the hover card alone, so the cell holds neither marker.
     expect(row.querySelector('[data-state]')).toBeNull()
     expect(row.querySelector('[data-seat="sidebar.session.row.leading"]')).toBeNull()
-    expect(renderSlot).not.toHaveBeenCalledWith('sidebar.session.row.leading', expect.anything())
-  })
-
-  it('never offers the seat for a provisional blank row', () => {
-    const renderSlot = seatSpy()
-    renderRow({ ...idle, blank: true }, renderSlot)
     expect(renderSlot).not.toHaveBeenCalledWith('sidebar.session.row.leading', expect.anything())
   })
 
@@ -1210,10 +1211,12 @@ describe('session row schedule seats', () => {
       // The row's leading seat draws first; the hover seat joins it when the
       // card opens, so the card section is selected by its data attribute.
       expect(renderSlot).toHaveBeenCalledWith('sidebar.session.row.leading', { sessionId: idle.id })
-      fireEvent.pointerEnter(screen.getByRole('treeitem').parentElement as HTMLElement)
+      fireEvent.pointerEnter(rowContainer())
       act(() => { vi.advanceTimersByTime(800) })
       expect(renderSlot).toHaveBeenCalledWith('sidebar.session.row.hover', { sessionId: idle.id })
       const section = document.querySelector('[data-seat="sidebar.session.row.hover"]')
+      const identity = document.querySelector('[data-seat="sidebar.session.row.identity"]')
+      expect(identity?.getAttribute('data-owner')).toBe(idle.id)
       expect(section).toBeTruthy()
       expect(section?.previousElementSibling?.textContent).toBe('刚刚')
       expect(section?.nextElementSibling?.textContent).toBe('空闲')
@@ -1224,7 +1227,7 @@ describe('session row schedule seats', () => {
 })
 
 it.each([['未命名', t], ['Untitled', tEn]])('labels unnamed history as %s', (label, translate) => {
-  const node: SessionNode = { id: sid('unnamed'), title: '', blank: false, running: false,
+  const node: SessionNode = { id: sid('unnamed'), title: '', running: false,
     runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false }
   const onRenameRequest = vi.fn()
   render(<SessionNodeItem node={node} currentId={node.id} now={0} onOpen={vi.fn()}
@@ -1242,4 +1245,26 @@ it.each([['未命名', t], ['Untitled', tEn]])('labels unnamed search results as
     onUnarchive={vi.fn()} t={translate} />)
   fireEvent.click(screen.getByText(label))
   expect(onOpen).toHaveBeenCalledWith(result.id)
+})
+
+describe('computer rows', () => {
+  it('labels the computer group from the dictionary', () => {
+    const group = {
+      key: COMPUTER_GROUP_KEY, workspaceId: undefined, cwd: undefined, createdAt: undefined, label: '',
+      sessionCount: 1, expanded: false, containsCurrent: false, sessions: [],
+    }
+    render(<ProjectRowItem group={group} onToggle={vi.fn()} t={t} />)
+    expect(screen.getByText(zh['group.computer'])).toBeTruthy()
+  })
+
+  it('shows the computer mark of an idle Session and its status while it runs', () => {
+    const node: SessionNode = {
+      id: sid('s1'), title: 'Browse', running: false, computer: 'tab',
+      runningSubagentCount: 0, completed: false, updatedAt: 0, pinned: false, archived: false,
+    }
+    const view = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
+    const idle = rowControl().innerHTML
+    view.rerender(<SessionNodeItem node={{ ...node, running: true }} currentId={undefined} now={0} onOpen={vi.fn()} t={t} />)
+    expect(rowControl().innerHTML).not.toBe(idle)
+  })
 })

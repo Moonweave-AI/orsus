@@ -230,6 +230,39 @@ describe('inbox continuations of unattended activations', () => {
     expect(JSON.stringify(r.followups[0]?.content)).toContain('Repeat the approved')
   })
 
+  it('reopens the thread after a restart and runs the approved call once the approval lands', async () => {
+    const media = new MemoryStorageMedia()
+    const before = await rig(media)
+    const suspended = heartbeatTurn(before.host)
+    await before.host.run(suspended, 'environment', CHANGE)
+    const id = itemsOf(before)[0]!.id
+    suspended.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await before.host.ctx.fiber.dispose()
+
+    const after = await rig(media)
+    const resumed = heartbeatTurn(after.host)
+    resumed.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    after.threads.list = [
+      { residentId: ResidentId('ada'), topicKey: TopicKey('work/ops'), sessionId: resumed.id, kind: 'work', state: 'open', lastActivityAt: 0 },
+    ]
+    after.threads.agent = {
+      id: resumed.id, status: 'idle', session: resumed.session,
+      followup: (message: UserMessage) => { after.followups.push(message) },
+    } as Agent
+    const none: Partial<Pick<Context['agents'], 'get'>> = { get: () => undefined }
+    after.host.ctx.provide('agents', none as Context['agents'])
+    await after.inbox.decide(id, 'approved', alice)
+    await vi.waitFor(() => { expect(after.followups).toHaveLength(1) })
+    expect(after.threads.opened).toEqual(['work/ops'])
+    // The turn the wake starts belongs to the same Session and repeats the call.
+    resumed.session.append('turn/start', { turn: 2 })
+    after.host.service.noteInput(resumed.session, turnToken(after.host.service, resumed.session), 'internal')
+    after.host.service.applyTriggerLimits?.(resumed.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
+    expect((await after.host.run(resumed, 'environment', CHANGE)).isError).toBe(false)
+    expect(after.host.calls).toEqual(['environment'])
+    expect(after.inbox.get(id)?.continuation?.consumedAt).toBeDefined()
+  })
+
   it('never creates a continuation for a foreground approval', async () => {
     const r = await rig(new MemoryStorageMedia())
     const agent = agentOf('fg', r.host.ctx)
@@ -388,6 +421,24 @@ describe('external sends of unattended activations', () => {
       execute: () => Promise.resolve('page'),
     })
     expect((await r.host.run(agent, 'mcp__docs__get_page', {})).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+  })
+
+  it('names what asked on a held call: its sensitive class, the rule of another plugin, or the level alone', async () => {
+    const r = await rig(new MemoryStorageMedia())
+    const suspend = vi.spyOn(r.host.service.inbox()!.continuations!, 'suspend')
+    const release = r.host.service.declare('mail', 'publish')
+    const publisher = dutyTurn(r.host, 'publisher', { 'merge-deploy': 1 }, 'verified')
+    expect((await r.host.run(publisher, 'mail', { to: 'a' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    release()
+    expect(suspend.mock.lastCall?.[0].askedBy).toMatchObject({ level: 1, by: 'sensitive-class' })
+
+    const writer = dutyTurn(r.host, 'writer', { 'write-domain': 1 }, 'verified')
+    expect((await r.host.run(writer, 'write', { path: 'a', content: 'b' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    expect(suspend.mock.lastCall?.[0].askedBy).toMatchObject({ level: 1, by: 'level' })
+    const withdraw = r.host.service.registerSinkGate(() => ({ policy: 'approve', reason: 'tainted sink' }))
+    expect((await r.host.run(writer, 'write', { path: 'c', content: 'd' })).error?.info?.code).toBe('AUTONOMY_SUSPENDED')
+    withdraw()
+    expect(suspend.mock.lastCall?.[0].askedBy).toMatchObject({ level: 1, by: 'sink' })
   })
 
   it('tells the approver that the turn carried untrusted input', async () => {

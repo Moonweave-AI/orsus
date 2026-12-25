@@ -50,7 +50,8 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-native-command": "workspace:*"
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~"
@@ -59,6 +60,7 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-client-locale": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-native-command": "workspace:*",
     "@moonweaveai/orsus-user-approval": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "lucide-react": "1.76.0",

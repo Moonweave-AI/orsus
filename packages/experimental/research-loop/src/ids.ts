@@ -151,13 +151,19 @@ export const BRANCH_ENV_MODES = ['snapshot', 'worktree'] as const
 export type BranchEnvMode = (typeof BRANCH_ENV_MODES)[number]
 
 /** Top-level actions exposed by the `campaign` model tool. */
-export const CAMPAIGN_TOOL_ACTIONS = ['status', 'transition', 'checkpoint', 'package'] as const
+export const CAMPAIGN_TOOL_ACTIONS = ['status', 'create', 'transition', 'checkpoint', 'package'] as const
 
 /** One action of the `campaign` model tool. */
 export type CampaignToolAction = (typeof CAMPAIGN_TOOL_ACTIONS)[number]
 
+/** Node kinds an agent adds itself; operators, checkpoints and packaging make the other kinds. */
+export const CAMPAIGN_ADDED_NODE_KINDS = [
+  'survey', 'hypothesis', 'experiment', 'analysis', 'manuscript-section', 'review',
+] as const satisfies readonly CampaignNodeKind[]
+
 /** Transition operators invocable through the `campaign` model tool. */
 export const CAMPAIGN_TRANSITION_OPERATORS = [
+  'add_node',
   'advance',
   'pivot_framing',
   'spawn_ablation_from_manuscript',

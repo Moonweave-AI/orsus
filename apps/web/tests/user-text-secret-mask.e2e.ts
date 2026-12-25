@@ -8,7 +8,7 @@ import {
   assertFixtureInventory, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/user-text-secret-mask', import.meta.url))
 // Borrowed read-only: this scenario needs any settled user message, not a new recording.
@@ -34,8 +34,8 @@ describe('web e2e: credential mask in user text', () => {
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.locator('[role="treeitem"]').first().click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     await page.getByRole('button', { name: 'Show secret', exact: true }).waitFor()
   }, 120_000)
 
@@ -64,7 +64,13 @@ describe('web e2e: credential mask in user text', () => {
     await page.getByRole('button', { name: 'Show secret', exact: true }).click()
     await expect.poll(() => text.textContent()).toBe(PROMPT)
     // The monospace run keeps one mask character per original character, so revealing does not move the line.
-    expect({ run: await run.boundingBox(), bubble: await text.boundingBox() }).toEqual(masked)
+    // Chromium snaps the masked and the revealed glyph runs to its 1/64 px layout unit separately.
+    const revealed = { run: await run.boundingBox(), bubble: await text.boundingBox() }
+    for (const part of ['run', 'bubble'] as const) {
+      for (const side of ['x', 'y', 'width', 'height'] as const) {
+        expect(revealed[part]![side], `${part} ${side}`).toBeCloseTo(masked[part]![side], 1)
+      }
+    }
     await page.getByRole('button', { name: 'Hide secret', exact: true }).click()
     await expect.poll(() => text.textContent()).not.toContain(KEY)
     expect(tripwire.pageErrors).toEqual([])

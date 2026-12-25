@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cookbook/writing-a-trigger-source.md
 /writing-a-trigger-source:
-  en: 60fa733de701208d
-  zh: f218a57d0cabb6a0
+  en: 9d415c1c3c9b6f36
+  zh: ceb80a4d34493413
 /writing-a-trigger-source/choose-the-seam:
   en: ca234527d961bad0
   zh: bfe2c266238778ac

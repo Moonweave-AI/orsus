@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
-import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { Modal, Button, Checkbox, Input, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MemoryExplorerCreateRequest, MemoryExplorerKind, MemoryExplorerLayer } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
@@ -115,49 +115,33 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
 
         <div className={css.formRow2}>
           <div className={css.formField}>
-            <label className={css.formLabel} htmlFor="mem-create-layer">{t('memory.create.layer')}</label>
-            <select
-              id="mem-create-layer"
-              className={css.nativeSelect}
+            <span className={css.formLabel}>{t('memory.create.layer')}</span>
+            <kit.SelectMenu
+              triggerWidth="full"
+              ariaLabel={t('memory.create.layer')}
               value={layer}
-              onChange={(e) => {
-                const value = e.target.value
-                if (value === 'session' || value === 'agent' || value === 'project' || value === 'space' || value === 'global') {
-                  setLayer(value)
-                }
-              }}
-            >
-              {WRITE_LAYERS.map(item => (
-                <option key={item.layer} value={item.layer}>{t(item.key)}</option>
-              ))}
-            </select>
+              options={WRITE_LAYERS.map(item => ({ id: item.layer, label: t(item.key) }))}
+              onChange={setLayer}
+            />
           </div>
           <div className={css.formField}>
-            <label className={css.formLabel} htmlFor="mem-create-kind">{t('memory.create.kind')}</label>
-            <select
-              id="mem-create-kind"
-              className={css.nativeSelect}
+            <span className={css.formLabel}>{t('memory.create.kind')}</span>
+            <kit.SelectMenu
+              triggerWidth="full"
+              ariaLabel={t('memory.create.kind')}
               value={kind}
-              onChange={(e) => {
-                const value = e.target.value
-                if (value === 'fact' || value === 'episode' || value === 'procedure' || value === 'preference') {
-                  setKind(value)
-                }
-              }}
-            >
-              {WRITE_KINDS.map(item => (
-                <option key={item.kind} value={item.kind}>{t(item.key)}</option>
-              ))}
-            </select>
+              options={WRITE_KINDS.map(item => ({ id: item.kind, label: t(item.key) }))}
+              onChange={setKind}
+            />
           </div>
         </div>
 
         <div className={css.formField}>
           <label className={css.formLabel} htmlFor="mem-create-entities">{t('memory.create.entities')}</label>
-          <input
+          <Input
             id="mem-create-entities"
             type="text"
-            className={css.inspEditInput}
+            className={css.fieldFull as string}
             value={entitiesRaw}
             placeholder={t('memory.create.entitiesPlaceholder')}
             onChange={(e) => { setEntitiesRaw(e.target.value) }}
@@ -166,46 +150,43 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
 
         <div className={css.formField}>
           <label className={css.formLabel} htmlFor="mem-create-tags">{t('memory.create.tags')}</label>
-          <input
+          <Input
             id="mem-create-tags"
             type="text"
-            className={css.inspEditInput}
+            className={css.fieldFull as string}
             value={tagsRaw}
             placeholder={t('memory.create.tagsPlaceholder')}
             onChange={(e) => { setTagsRaw(e.target.value) }}
           />
         </div>
 
-        <label className={css.filterCheckRow}>
-          <input type="checkbox" checked={pinned} onChange={(e) => { setPinned(e.target.checked) }} />
-          <span>{t('memory.create.pin')}</span>
-        </label>
+        <Checkbox checked={pinned} onChange={setPinned} label={t('memory.create.pin')} />
 
         <div>
-          <button type="button" className={css.popoverLinkBtn} onClick={() => { setShowRelation(v => !v) }}>
+          <Button size="xs" variant="ghost" onClick={() => { setShowRelation(v => !v) }}>
             {t('memory.create.advanced')}
-          </button>
+          </Button>
           {showRelation && (
             <div className={css.formRow3} style={{ marginTop: 8 }}>
-              <input
+              <Input
                 type="text"
-                className={css.inspEditInput}
+                className={css.fieldFull as string}
                 value={relSource}
                 placeholder={t('memory.create.relationSource')}
                 aria-label={t('memory.create.relationSource')}
                 onChange={(e) => { setRelSource(e.target.value) }}
               />
-              <input
+              <Input
                 type="text"
-                className={css.inspEditInput}
+                className={css.fieldFull as string}
                 value={relName}
                 placeholder={t('memory.create.relationName')}
                 aria-label={t('memory.create.relationName')}
                 onChange={(e) => { setRelName(e.target.value) }}
               />
-              <input
+              <Input
                 type="text"
-                className={css.inspEditInput}
+                className={css.fieldFull as string}
                 value={relTarget}
                 placeholder={t('memory.create.relationTarget')}
                 aria-label={t('memory.create.relationTarget')}
@@ -216,16 +197,15 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
         </div>
 
         <div className={css.actionRow} style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className={css.actionBtn} onClick={onClose}>
+          <Button size="md" variant="ghost" onClick={onClose}>
             {t('memory.fact.cancel')}
-          </button>
-          <button
+          </Button>
+          <Button size="md" variant="primary"
             type="submit"
             disabled={submitting || statement.trim().length === 0}
-            className={`${css.actionBtn} ${css.actionBtnAccent}`}
           >
             {t('memory.create.submit')}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

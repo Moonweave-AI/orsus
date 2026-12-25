@@ -15,7 +15,7 @@ import { TerminalGuide, type TerminalGuideInjected } from './TerminalGuide.tsx'
 import { LazyTerminalBody } from './LazyTerminalBody.tsx'
 import { TerminalTitle } from './TerminalTitle.tsx'
 // import { TerminalRecovery, type TerminalRecoveryInjected } from './TerminalRecovery.tsx'
-// import { TerminalCleanup, type TerminalCleanupInjected } from './TerminalCleanup.tsx'
+import { TerminalCleanup, type TerminalCleanupInjected } from './TerminalCleanup.tsx'
 import type { TerminalBodyInjected, TerminalInjected } from './face.ts'
 import { en, zh } from './locales.ts'
 
@@ -61,16 +61,12 @@ export function apply(ctx: Context): void {
       'web:windows': { code: 'Backquote', modifiers: ['control'] },
     },
     regions: ['page', 'editable', 'terminal'], modals: [],
-    resolve: ({ target: element }) => {
-      const target = ctx.sidebarRight.commandTarget(element)
-      if (target === undefined) return { status: 'blocked', reason: t('shortcut.noSession') }
-      return { status: 'handled', run: () => { ctx.sidebarRight.openTabFromTarget('terminal', target) } }
-    },
+    resolve: ({ target: element }) => ctx.sidebarRight.resolveTabShortcut('terminal', element, () => t('shortcut.noSession')),
   }), 'ui-sidebar-terminal: shortcut')
   ctx.effect(() => ctx.locale.register(namespace, { zh, en }), 'ui-sidebar-terminal.copy')
   ctx.effect(() => ctx.sidebarRightTabs.register({
-    id, kind: 'terminal', multiple: true, priority: 'builtin', title: () => t('title'),
-    guide: [{ id: 'new', order: 20, title: () => t('new'), description: () => t('description'), icon: PluginArtworkTerminal }],
+    id, kind: 'terminal', multiple: true, separateWindow: true, priority: 'builtin', title: () => t('title'),
+    guide: [{ id: 'new', order: 20, title: () => t('title'), description: () => t('description'), icon: PluginArtworkTerminal }],
   }), 'ui-sidebar-terminal.type')
   ctx.effect(() => ctx.sidebarRight.registerCloseHandler('terminal', (sessionId, tab) => {
     ctx.webTerminals.close(sessionId, tab.id, tab.contentId, terminalId(sessionId, tab.id))
@@ -93,7 +89,10 @@ export function apply(ctx: Context): void {
   }, TerminalGuide)), 'ui-sidebar-terminal.guide')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     { name: 'sidebar.right.pane.tab', key: id, locale: namespace,
-      inject: (sessionId): TerminalBodyInjected => ({ ...inject(sessionId), hooks: { theme } }),
+      inject: (sessionId): TerminalBodyInjected => ({
+        ...inject(sessionId), hooks: { theme, openTabs: ctx.sidebarRight.openTabs },
+        focusTerminal: (tabId) => { ctx.sidebarRight.focus(tabId) },
+      }),
     }, LazyTerminalBody,
   )), 'ui-sidebar-terminal.body')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
@@ -120,11 +119,11 @@ export function apply(ctx: Context): void {
   //     },
   //   }),
   // }, TerminalRecovery)), 'ui-sidebar-terminal.recovery')
-  // ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-  //   name: 'shell.overlay', id, locale: namespace,
-  //   inject: (): TerminalCleanupInjected => ({
-  //     hooks: { closeFailures: ctx.webTerminals.closeFailures },
-  //     retryClose: (terminalId) => { ctx.webTerminals.retryClose(terminalId) },
-  //   }),
-  // }, TerminalCleanup)), 'ui-sidebar-terminal.cleanup')
+  ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id, locale: namespace,
+    inject: (): TerminalCleanupInjected => ({
+      hooks: { closeFailures: ctx.webTerminals.closeFailures },
+      retryClose: (terminalId) => { ctx.webTerminals.retryClose(terminalId) },
+    }),
+  }, TerminalCleanup)), 'ui-sidebar-terminal.cleanup')
 }

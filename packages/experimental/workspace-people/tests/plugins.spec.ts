@@ -1,6 +1,9 @@
 /** The plugin kind: bundle and connector rows, the install and removal actions, and connector authorization. */
 /* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
+import { homedir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { PluginInfo } from '@moonweaveai/orsus-plugin-manager'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { setup, type FakeBundle, type FakeServer, type Host } from './harness.ts'
 
@@ -32,8 +35,13 @@ const servers = (): FakeServer[] => [
   { name: 'crm', oauth: true },
   { name: 'wiki', oauth: false, state: { status: 'failed', lastError: 'refused' } },
   { name: 'docs', oauth: false, state: { status: 'failed' } },
-  { name: 'ok', oauth: false, state: { status: 'connected' } },
+  { name: 'ok', oauth: false, state: { status: 'connected', protocolVersion: '2025-11-25' } },
 ]
+
+/** Let the queued refresh and its readings finish. */
+const settle = async (): Promise<void> => {
+  for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => { setImmediate(resolve) })
+}
 
 describe('plugin kind', () => {
   it('lists bundles with their tier, installed state, and holders, and connectors with their connection', async () => {
@@ -48,9 +56,60 @@ describe('plugin kind', () => {
     expect(byId['mcp:wiki']).toMatchObject({ conn: 'error', connNote: 'refused' })
     expect(byId['mcp:docs']).toMatchObject({ conn: 'error' })
     expect(byId['mcp:docs']).not.toHaveProperty('connNote')
+    expect(byId['mcp:ok']).toMatchObject({ mcpRevision: '2025-11-25' })
+    expect(byId['mcp:docs']).not.toHaveProperty('mcpRevision')
     expect(domain.query('plugin', { where: { kind: 'connector' } }, human(owner)).items).toHaveLength(4)
     expect(domain.get('plugin', EntityId('pkg-mine'), human(owner))).toMatchObject({ rev: 1 })
     expect(domain.get('plugin', EntityId('nope'), human(owner))).toBeUndefined()
+  })
+
+  it('keeps a selected bundle whose package cannot be found switchable and removable', async () => {
+    const gone: FakeBundle = { name: 'pkg-gone', availability: 'missing', installed: false, enabled: true, removable: true, error: { code: 'operation-error', diagnostic: 'cannot resolve' } }
+    const { domain, human, owner, act, manager } = await fixture([gone])
+    expect(domain.get('plugin', EntityId('pkg-gone'), human(owner)))
+      .toMatchObject({ installed: true, on: true, error: 'operation-error', errorDetail: 'cannot resolve' })
+    expect(await act('setPluginEnabled', { id: 'pkg-gone', on: false }, human(owner))).toMatchObject({ ok: true })
+    expect(manager.setBundleEnabled).toHaveBeenCalledWith('pkg-gone', false)
+  })
+
+  it('reads the installed bundles again only when the plugins or the registered tools changed', async () => {
+    const { ctx } = await fixture(catalog(), servers())
+    const manager = ctx.get('pluginManager')!
+    const listBundles = vi.spyOn(manager, 'listBundles')
+    await settle()
+    listBundles.mockClear()
+
+    ctx.emit('tools/change')
+    await settle()
+    expect(listBundles).not.toHaveBeenCalled()
+
+    vi.spyOn(manager, 'listPluginTools').mockReturnValue([{ pluginId: 'pkg-mine', name: 'search', description: 'Search notes' }] as never)
+    ctx.emit('tools/change')
+    await settle()
+    expect(listBundles).toHaveBeenCalledTimes(1)
+
+    ctx.emit('tools/change')
+    await settle()
+    expect(listBundles).toHaveBeenCalledTimes(1)
+
+    ctx.emit('plugin-manager/changed', { reason: 'install' })
+    await settle()
+    expect(listBundles).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports a failed reading of the bundles and reads them on the next change', async () => {
+    const { ctx } = await fixture(catalog(), servers())
+    const listBundles = vi.spyOn(ctx.get('pluginManager')!, 'listBundles')
+    await settle()
+    listBundles.mockClear()
+    listBundles.mockRejectedValueOnce(new Error('registry offline'))
+    const warn = vi.spyOn(ctx.logger, 'warn')
+    ctx.emit('plugin-manager/changed', { reason: 'install' })
+    await settle()
+    expect(warn.mock.calls.flat().join(' ')).toContain('plugin rows were not refreshed: Error: registry offline')
+    ctx.emit('plugin-manager/changed', { reason: 'install' })
+    await settle()
+    expect(listBundles).toHaveBeenCalledTimes(2)
   })
 
   it('synthesizes the 9 core capabilities when neither the plugin manager nor the MCP runtime is loaded', async () => {
@@ -108,7 +167,7 @@ describe('plugin kind', () => {
       ],
     })
     hosts.push(host)
-    const { domain, human, owner, act, manager } = host
+    const { ctx, domain, human, owner, act, manager, changes } = host
     const admin = human(owner)
     // Raw internal Cordis plumbing never appears as top-level plugin items.
     expect(domain.get('plugin', EntityId('@moonweaveai/orsus-working-directory'), admin)).toBeUndefined()
@@ -124,6 +183,21 @@ describe('plugin kind', () => {
     })
     expect(await act('setPluginEnabled', { id: 'e-web', on: false }, admin)).toMatchObject({ ok: true })
     expect(manager.setPluginEnabled).toHaveBeenCalledWith('e-web', false)
+    // Pages read a component's state from the bundle that lists it, so its switch announces that bundle.
+    const bundleId = EntityId('@moonweaveai/orsus-experimental-messages-profile')
+    const webRow = () => domain.get('plugin', bundleId, admin)?.['rows']
+    expect(changes.at(-1)?.patches).toMatchObject([{ kind: 'plugin', op: 'put', id: bundleId }])
+    expect(webRow()).toMatchObject([{ entryId: 'e-web', enabled: false }, { entryId: 'e-core', enabled: true }])
+    // The real manager reports each change it applies.
+    ctx.emit('plugin-manager/changed', { reason: 'plugin' })
+    await settle()
+    changes.length = 0
+    // A switch made outside this action is announced as well.
+    void manager.setPluginEnabled('e-web', true)
+    ctx.emit('plugin-manager/changed', { reason: 'plugin' })
+    await settle()
+    expect(changes.at(-1)?.patches).toContainEqual(expect.objectContaining({ kind: 'plugin', op: 'put', id: bundleId }))
+    expect(webRow()).toMatchObject([{ entryId: 'e-web', enabled: true }, { entryId: 'e-core', enabled: true }])
     expect(await act('setPluginEnabled', { id: 'e-core', on: false }, admin)).toMatchObject({ ok: false, reason: { key: 'plugin.protected' } })
   })
 
@@ -181,11 +255,27 @@ describe('plugin kind', () => {
     const probed = await act('testConnector', { id: 'mcp:linear' }, admin)
     expect(probed).toMatchObject({ ok: true, value: { ok: true, tools: [{ name: 'search' }] } })
     expect(testFn).toHaveBeenCalled()
+    Object.assign(ctx.get('mcpResources')!, {
+      test: async () => ({ ok: false, error: 'GET https://team:s3cret@mcp.linear.app/sse?token=abc123 failed', durationMs: 3 }),
+    })
+    expect(await act('testConnector', { id: 'mcp:linear' }, admin)).toMatchObject({
+      ok: true, value: { ok: false, error: 'GET https://team:••••••@mcp.linear.app/sse?token=•••••• failed' },
+    })
 
     const removed = await act('removePlugin', { id: 'mcp:linear' }, admin)
     expect(removed).toMatchObject({ ok: true })
     expect(removeEntry).toHaveBeenCalledWith('mcp-linear')
     expect(domain.get('plugin', EntityId('mcp:linear'), admin)).toBeUndefined()
+  })
+
+  it('tests a connector that is not listed yet under its bare name, with no address', async () => {
+    const { ctx, act, human, owner } = await fixture(undefined, servers())
+    const testFn = vi.fn(async () => ({ ok: false, tools: [], durationMs: 1 }))
+    Object.assign(ctx.get('mcpResources')!, { test: testFn })
+    expect(await act('testConnector', { id: 'ghost' }, human(owner))).toMatchObject({ ok: true })
+    expect(testFn).toHaveBeenCalledWith({
+      transport: 'streamable-http', serverName: 'ghost', url: '', failOnStartupError: false,
+    })
   })
 
   it('supports adding, toggling, and removing MCP connectors via durable config fallback', async () => {
@@ -228,6 +318,21 @@ describe('installPlugin', () => {
     expect(manager.removeBundle).toHaveBeenCalledWith('pkg-official')
   })
 
+  it('answers why an install, a removal, or a switch waits for the next start', async () => {
+    const { act, human, owner, manager } = await fixture(catalog(), servers())
+    const admin = human(owner)
+    const waiting = (target: string) => ({ changed: true, application: 'restart-required', restartReason: 'package-moved', stage: 'install', target }) as never
+    manager.installBundle.mockResolvedValueOnce(waiting('pkg-official'))
+    expect(await act('installPlugin', { id: 'pkg-official' }, admin))
+      .toMatchObject({ ok: true, value: { id: 'pkg-official', restart: 'package-moved' } })
+    manager.setBundleEnabled.mockResolvedValueOnce(waiting('pkg-mine'))
+    expect(await act('setPluginEnabled', { id: 'pkg-mine', on: false }, admin))
+      .toMatchObject({ ok: true, value: { id: 'pkg-mine', restart: 'package-moved' } })
+    manager.removeBundle.mockResolvedValueOnce(waiting('pkg-mine'))
+    expect(await act('removePlugin', { id: 'pkg-mine' }, admin))
+      .toMatchObject({ ok: true, value: { id: 'pkg-mine', restart: 'package-moved' } })
+  })
+
   it('installs by source or by name', async () => {
     const host = await fixture([{ name: 'pkg-src', source: 'github:a/b' }, { name: 'pkg-bare' }])
     const { act, human, owner, manager } = host
@@ -258,9 +363,9 @@ describe('installPlugin', () => {
     expect(await act('installPlugin', { id: 'pkg-mine' }, admin)).toMatchObject({ reason: { key: 'plugin.installed' } })
     manager.inspect.mockResolvedValueOnce({ status: 'refused', problem: 'not-bundle', reason: 'no patch' })
     expect(await act('installPlugin', { id: 'pkg-new' }, admin)).toMatchObject({ reason: { key: 'plugin.not-bundle', params: { reason: 'no patch' } } })
-    manager.installBundle.mockResolvedValueOnce({ changed: false, application: 'failed', stage: 'install', target: 'pkg-new', pendingBuilds: ['esbuild', 'sharp'] } as never)
+    manager.installBundle.mockResolvedValueOnce({ changed: false, application: 'failed', stage: 'install', target: 'pkg-new', pendingBuilds: ['esbuild', 'sharp'] })
     expect(await act('installPlugin', { id: 'pkg-new' }, admin)).toMatchObject({ reason: { key: 'plugin.builds-pending', params: { builds: 'esbuild,sharp' } } })
-    manager.installBundle.mockResolvedValueOnce({ changed: false, application: 'failed', stage: 'install', target: 'pkg-new', error: { code: 'offline' } } as never)
+    manager.installBundle.mockResolvedValueOnce({ changed: false, application: 'failed', stage: 'install', target: 'pkg-new', error: { code: 'offline' } })
     expect(await act('installPlugin', { id: 'pkg-new' }, admin)).toMatchObject({ reason: { key: 'plugin.change-failed', params: { detail: 'offline' } } })
     manager.installBundle.mockResolvedValueOnce({ changed: false, application: 'cancelled', stage: 'install', target: 'pkg-new' })
     expect(await act('installPlugin', { id: 'pkg-new' }, admin)).toMatchObject({ reason: { key: 'plugin.change-failed', params: { detail: 'cancelled' } } })
@@ -580,5 +685,189 @@ describe('connector authorization', () => {
       headerKeys: ['Authorization'],
     })
     expect(JSON.stringify(entity)).not.toContain('super-secret-key')
+  })
+})
+
+describe('switching a runtime entry', () => {
+  const solo = (entryId: string): PluginInfo[] => [{ entryId: entryId as never, moduleName: 'solo-module', enabled: true, fiberPhase: 'active', patchId: entryId }]
+  const deferred = { changed: true, application: 'restart-required', stage: 'enable', target: 'x' } as never
+
+  it('switches an entry no bundle lists and answers that it waits for the next start', async () => {
+    const host = await setup({ bundles: catalog(), runtimePlugins: solo('e-solo') })
+    hosts.push(host)
+    await settle()
+    const { act, human, owner, manager } = host
+    manager.setPluginEnabled.mockResolvedValueOnce(deferred)
+    expect(await act('setPluginEnabled', { id: 'e-solo', on: false }, human(owner)))
+      .toMatchObject({ ok: true, value: { id: 'e-solo', restart: 'no-hmr' }, patches: [] })
+    expect(manager.setPluginEnabled).toHaveBeenCalledWith('e-solo', false)
+  })
+
+  it('switches the loaded entry of an MCP connector together with its stored setting', async () => {
+    const host = await setup({
+      servers: servers(),
+      runtimePlugins: solo('mcp-crm'),
+      beforePlugin: (ctx) => {
+        ctx.provide('configEditor' as never, {
+          entries: () => [{ options: { id: 'mcp-crm', name: 'client', config: { serverName: 'crm' } } }],
+          addEntry: vi.fn(), removeEntry: vi.fn(),
+        } as never)
+      },
+    })
+    hosts.push(host)
+    await settle()
+    const { act, human, owner, manager, domain } = host
+    manager.setPluginEnabled.mockResolvedValueOnce(deferred)
+    expect(await act('setPluginEnabled', { id: 'mcp:crm', on: false }, human(owner)))
+      .toMatchObject({ ok: true, value: { id: 'mcp:crm', restart: 'no-hmr' } })
+    expect(manager.setPluginEnabled).toHaveBeenCalledWith('mcp-crm', false)
+    expect(domain.get('plugin', EntityId('mcp:crm'), human(owner))).toMatchObject({ on: false })
+  })
+})
+
+describe('a plugin that failed to load', () => {
+  it('sends the refusal code, with the report only when there is one', async () => {
+    const { domain, human, owner } = await fixture([
+      { name: 'pkg-broken', installed: true, enabled: true, error: { code: 'operation-error', diagnostic: 'no entry' } },
+      { name: 'pkg-plain', installed: true, enabled: true, error: { code: 'not-bundle', diagnostic: '' } },
+    ], [])
+    const byId = Object.fromEntries(domain.query('plugin', {}, human(owner)).items.map(item => [item.id, item]))
+    expect(byId['pkg-broken']).toMatchObject({ error: 'operation-error', errorDetail: 'no entry' })
+    expect(byId['pkg-plain']).toMatchObject({ error: 'not-bundle' })
+    expect(byId['pkg-plain']).not.toHaveProperty('errorDetail')
+  })
+
+  const leaky = (): FakeBundle[] => [{
+    name: 'pkg-broken', installed: true, enabled: true,
+    error: { code: 'operation-error', diagnostic: `${homedir()}/profile/x failed: //registry.example/:_authToken=abc-123 at https://ada:p-1@host.example/` },
+  }]
+
+  it('sends the report to owners and admins only, with credentials hidden and the home directory shortened', async () => {
+    const { domain, human, agent, owner, admin, member, guest } = await fixture(leaky(), [])
+    const mask = '••••••'
+    const shown = `~/profile/x failed: //registry.example/:_authToken=${mask} at https://ada:${mask}@host.example/`
+    for (const manager of [human(owner), human(admin)]) {
+      expect(domain.get('plugin', EntityId('pkg-broken'), manager)).toMatchObject({ errorDetail: shown })
+      expect(domain.query('plugin', {}, manager).items.find(item => item.id === 'pkg-broken')).toMatchObject({ errorDetail: shown })
+    }
+    for (const other of [human(member), human(guest), agent('someone')]) {
+      const read = [
+        domain.get('plugin', EntityId('pkg-broken'), other),
+        domain.query('plugin', {}, other),
+        domain.resolveEntityRef('plugin', 'pkg-broken', other),
+      ]
+      expect(read[0]).toMatchObject({ error: 'operation-error' })
+      expect(JSON.stringify(read)).not.toContain('errorDetail')
+      expect(JSON.stringify(read)).not.toContain('profile/x')
+    }
+  })
+
+  it('keeps the report out of announced patches, whoever acts', async () => {
+    const { ctx, act, human, owner, changes, bundles } = await fixture(leaky(), [])
+    const switched = await act('setPluginEnabled', { id: 'pkg-broken', on: false }, human(owner))
+    expect(switched).toMatchObject({ ok: true })
+    ctx.emit('plugin-manager/changed', { reason: 'plugin' })
+    await settle()
+    expect(JSON.stringify([switched, changes])).not.toContain('profile/x')
+    changes.length = 0
+    Object.assign(bundles[0]!, { enabled: true })
+    ctx.emit('plugin-manager/changed', { reason: 'plugin' })
+    await settle()
+    expect(changes.at(-1)?.patches).toContainEqual(expect.objectContaining({ kind: 'plugin', op: 'put', id: 'pkg-broken' }))
+    expect(JSON.stringify(changes)).not.toContain('profile/x')
+  })
+
+  it('shortens a Windows home directory written with either separator', async () => {
+    vi.stubEnv('HOME', 'C:\\Users\\ada')
+    vi.stubEnv('USERPROFILE', 'C:\\Users\\ada')
+    const { domain, human, owner } = await fixture([{
+      name: 'pkg-broken', installed: true, enabled: true,
+      error: { code: 'operation-error', diagnostic: 'C:\\Users\\ada\\x failed at file:///C:/Users/ada/x' },
+    }], [])
+    expect(domain.get('plugin', EntityId('pkg-broken'), human(owner))).toMatchObject({ errorDetail: '~\\x failed at file:///~/x' })
+    vi.unstubAllEnvs()
+  })
+
+  it('leaves paths as they are when the home directory is the root', async () => {
+    vi.stubEnv('HOME', '/')
+    vi.stubEnv('USERPROFILE', '/')
+    const { domain, human, owner } = await fixture(
+      [{ name: 'pkg-broken', installed: true, enabled: true, error: { code: 'operation-error', diagnostic: '/srv/x failed' } }], [])
+    expect(domain.get('plugin', EntityId('pkg-broken'), human(owner))).toMatchObject({ errorDetail: '/srv/x failed' })
+    vi.unstubAllEnvs()
+  })
+})
+
+describe('connector secrets', () => {
+  const mask = '••••••'
+
+  it('hides configured secrets in rows and tests the connection with the real command line', async () => {
+    const { ctx, act, domain, human, owner } = await fixture(undefined, [
+      { name: 'mail', oauth: false, state: { status: 'failed', lastError: 'refused https://ada:p-1@mail.example/' } },
+    ])
+    const admin = human(owner)
+    ctx.provide('configEditor' as never, {
+      entries: () => [{ options: {
+        id: 'mcp-mail', name: '@moonweaveai/orsus-mcp-client',
+        config: { transport: 'stdio', serverName: 'mail', command: 'mail-mcp', args: ['--api-key', 'k-2'] },
+      } }],
+      addEntry: vi.fn(async () => undefined),
+      removeEntry: vi.fn(async () => undefined),
+      describe: () => ({ profileOwned: true }),
+    } as never)
+    const testFn = vi.fn(async () => ({ ok: true, tools: [], protocolEra: '2025', durationMs: 1 }))
+    Object.assign(ctx.get('mcpResources')!, { test: testFn })
+
+    const row = domain.get('plugin', EntityId('mcp:mail'), admin)
+    expect(row).toMatchObject({
+      command: 'mail-mcp', args: ['--api-key', mask], desc: `mail-mcp --api-key ${mask}`,
+      connNote: `refused https://ada:${mask}@mail.example/`,
+    })
+    expect(await act('testConnector', { id: 'mcp:mail', transport: 'stdio' }, admin)).toMatchObject({ ok: true })
+    expect(testFn).toHaveBeenCalledWith(expect.objectContaining({ command: 'mail-mcp', args: ['--api-key', 'k-2'] }))
+  })
+
+  it.each([
+    [
+      'stdio',
+      { id: 'mcp:mail', target: 'mail-mcp', args: ['--api-key', 'arg-s3cret'], env: { MAIL_TOKEN: 'env-s3cret' } },
+      { command: 'mail-mcp', args: ['--api-key', 'arg-s3cret'], env: { MAIL_TOKEN: 'env-s3cret' } },
+    ],
+    [
+      'http',
+      { id: 'mcp:mail', target: 'https://ada:url-s3cret@mail.example/mcp', headers: { Authorization: 'Bearer header-s3cret' } },
+      { url: 'https://ada:url-s3cret@mail.example/mcp', headers: { Authorization: 'Bearer header-s3cret' } },
+    ],
+  ])('keeps the secrets of a waiting %s connector test out of storage, then tests with them', async (_transport, input, config) => {
+    const media = new MemoryStorageMedia()
+    const host = await setup({ media, servers: [] })
+    hosts.push(host)
+    const { ctx, act, agent, human, owner, inbox, domain } = host
+    const testFn = vi.fn(async () => ({ ok: true, tools: [], protocolEra: '2025', durationMs: 1 }))
+    Object.assign(ctx.get('mcpResources')!, { test: testFn })
+
+    expect(await act('testConnector', input, agent('ask'))).toMatchObject({ ok: false, status: 'pending' })
+    expect(testFn).not.toHaveBeenCalled()
+    const item = inbox.items.at(-1)!
+    const stored = JSON.stringify(media.records('workspace_domain', 'pending'))
+    for (const shown of [stored, item.toolCall!.arguments]) {
+      expect(shown).toContain(mask)
+      expect(shown).not.toContain('s3cret')
+    }
+
+    const decision = { verdict: 'approved' as const, by: { kind: 'human' as const, principal: owner }, at: 2 }
+    inbox.items[inbox.items.length - 1] = { ...item, state: 'approved', decision }
+    expect(await domain.settlePending(item.id, human(owner))).toMatchObject({ ok: true })
+    expect(testFn).toHaveBeenCalledWith(expect.objectContaining(config))
+  })
+
+  it.each([
+    ['installPlugin', { id: 'mcp:copy', target: 'mail-mcp', args: ['--api-key', mask] }],
+    ['testConnector', { id: 'mcp:copy', target: `mail-mcp --api-key ${mask}` }],
+    ['importMcpServersJson', { json: `{"mcpServers":{"copy":{"command":"mail-mcp","args":["--api-key","${mask}"]}}}` }],
+    ['installExtensionFromSource', { source: `https://ada:${mask}@git.example/kit` }],
+  ])('%s refuses a copied placeholder instead of saving it', async (action, input) => {
+    const { act, human, owner } = await fixture(catalog(), servers())
+    expect(await act(action, input, human(owner))).toMatchObject({ ok: false, reason: { key: 'extension.hidden-value' } })
   })
 })

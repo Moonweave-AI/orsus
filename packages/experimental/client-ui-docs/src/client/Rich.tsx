@@ -2,7 +2,7 @@
 /** Rich inline rendering (canonical `orsus://` EntityChip, inline KaTeX `$...$`, wikilinks, mentions, formatting) and editable Markdown tables with header-row toggle. */
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { Columns3, X } from 'lucide-react'
-import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, kit, renderTexToReact, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, kit, renderTexToReact, Button, IconButton, isComposingKey, useUnmountSave } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseInline, parseTable, serializeTable, tableHasHeader } from './markdown.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'
@@ -77,6 +77,7 @@ function renderFormattedText(chunk: string, keyPrefix: string): ReactNode {
  * @param onOpen - callback when clicking a doc chip or wikilink.
  * @param onOpenFile - callback when clicking a file chip.
  * @param onOpenTask - callback when clicking a task chip.
+ * @param mentionAvatar - avatar size of a mention in pixels.
  * @returns rendered inline nodes.
  */
 export function renderInline(
@@ -86,6 +87,7 @@ export function renderInline(
   onOpen: (id: string) => void,
   onOpenFile?: (id: string) => void,
   onOpenTask?: (id: string) => void,
+  mentionAvatar = 14,
 ): ReactNode {
   return parseInline(text).map((part, index) => {
     switch (part.kind) {
@@ -119,7 +121,7 @@ export function renderInline(
         const kind = person?.kind ?? (part.target.startsWith('agent') ? 'agent' : 'human')
         return (
           <span key={index} className={css.mention}>
-            <PersonAvatar id={part.target} name={name} kind={kind} avatar={person?.avatar} size={14} />
+            <PersonAvatar id={part.target} name={name} kind={kind} avatar={person?.avatar} size={mentionAvatar} presence />
             {name}
           </span>
         )
@@ -128,7 +130,7 @@ export function renderInline(
         const linked = docs.find(candidate => candidate.id === part.target)
         return (
           <button key={index} type="button" className={css.docLink} onClick={() => { onOpen(part.target) }}>
-            {docIcon(linked ?? { kind: 'page' }, 13)}<span>{part.label}</span>
+            {docIcon(linked ?? { kind: 'page' }, 14)}<span>{part.label}</span>
           </button>
         )
       }
@@ -137,7 +139,7 @@ export function renderInline(
         const linked = docs.find(candidate => candidate.trashed !== true && (candidate.id === part.target || candidate.title.trim().toLowerCase() === needle))
         return (
           <button key={index} type="button" className={css.docLink} onClick={() => { onOpen(linked?.id ?? part.target) }}>
-            {docIcon(linked ?? { kind: 'page' }, 13)}<span>{part.label}</span>
+            {docIcon(linked ?? { kind: 'page' }, 14)}<span>{part.label}</span>
           </button>
         )
       }
@@ -263,14 +265,20 @@ export function TableBlock(props: TableBlockProps): ReactNode {
       return padded
     })
 
+  const owed = useUnmountSave()
   const commitCell = (r: number, c: number, val: string): void => {
+    owed.drop()
     setEditing(null)
     if (onChange === undefined) return
     onChange(serializeTable(buildUpdatedRows(r, c, val), hasHeader))
   }
+  // A save held for unmount must write into the newest table, not the one shown while typing.
+  const commitCellRef = useRef(commitCell)
+  commitCellRef.current = commitCell
 
   const moveFromCell = (r: number, c: number, val: string, nextTarget: 'tab' | 'shiftTab' | 'enter'): void => {
     movingRef.current = true
+    owed.drop()
     const updated = buildUpdatedRows(r, c, val)
     if (nextTarget === 'tab') {
       if (c + 1 < colCount) {
@@ -339,10 +347,16 @@ export function TableBlock(props: TableBlockProps): ReactNode {
           onClick={(e) => { e.stopPropagation() }}
           onBeforeInput={(e) => { e.stopPropagation() }}
           onInput={(e) => { e.stopPropagation() }}
-          onChange={(e) => { e.stopPropagation(); setEditing({ r, c, val: e.target.value }) }}
+          onChange={(e) => {
+            e.stopPropagation()
+            const val = e.target.value
+            setEditing({ r, c, val })
+            owed.hold(() => { commitCellRef.current(r, c, val) })
+          }}
           onBlur={() => { if (!movingRef.current) commitCell(r, c, editing.val) }}
           onKeyDown={(e) => {
             e.stopPropagation()
+            if (isComposingKey(e)) return
             if (e.key === 'Tab') {
               e.preventDefault()
               moveFromCell(r, c, editing.val, e.shiftKey ? 'shiftTab' : 'tab')
@@ -351,13 +365,14 @@ export function TableBlock(props: TableBlockProps): ReactNode {
               moveFromCell(r, c, editing.val, 'enter')
             } else if (e.key === 'Escape') {
               e.preventDefault()
+              owed.drop()
               setEditing(null)
             }
           }}
         />
       )
     }
-    return renderInline(cell, people, docs, onOpen, onOpenFile, onOpenTask)
+    return renderInline(cell, people, docs, onOpen, onOpenFile, onOpenTask, 18)
   }
 
   return (
@@ -375,15 +390,9 @@ export function TableBlock(props: TableBlockProps): ReactNode {
           >
             <span className={css.grow}>{renderCell(0, ci, cell)}</span>
             {onChange !== undefined && colCount > 1 && (
-              <button
-                type="button"
-                className={css.tableDelBtn}
-                aria-label={deleteColLabel}
-                title={deleteColLabel}
-                onClick={(e) => { e.stopPropagation(); deleteCol(ci) }}
-              >
-                <X size={11} />
-              </button>
+              <span className={css.tableDelBtn} onClick={(e) => { e.stopPropagation() }}>
+                <IconButton size="xs" icon={X} label={deleteColLabel ?? ''} onClick={() => { deleteCol(ci) }} />
+              </span>
             )}
           </span>
         ))}
@@ -403,15 +412,9 @@ export function TableBlock(props: TableBlockProps): ReactNode {
             >
               <span className={css.grow}>{renderCell(bi + 1, ci, cell)}</span>
               {onChange !== undefined && ci === row.length - 1 && (
-                <button
-                  type="button"
-                  className={css.tableDelBtn}
-                  aria-label={deleteRowLabel}
-                  title={deleteRowLabel}
-                  onClick={(e) => { e.stopPropagation(); deleteRow(bi + 1) }}
-                >
-                  <X size={11} />
-                </button>
+                <span className={css.tableDelBtn} onClick={(e) => { e.stopPropagation() }}>
+                  <IconButton size="xs" icon={X} label={deleteRowLabel ?? ''} onClick={() => { deleteRow(bi + 1) }} />
+                </span>
               )}
             </span>
           ))}

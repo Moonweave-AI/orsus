@@ -5,7 +5,7 @@
 - Budgets marked **gate** become required benchmarks under `benchmarks/` (rules in `benchmarks/AGENTS.md`).
 - Budgets marked **diag** become package-local `.perf.ts` diagnostics.
 - Budgets marked **accept** are measured in the desktop acceptance run (chapter 09).
-- Use the `dsh-speed-up-perf` skill for profiling and benchmark design.
+- Use the `orsus-speed-up-perf` skill for profiling and benchmark design.
 
 ## Contents
 

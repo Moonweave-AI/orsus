@@ -69,7 +69,9 @@
     "react-dom": "^18.2.0",
     "@moonweaveai/orsus-client-ui-sidebar-right": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
-    "@moonweaveai/orsus-util-workspace-path": "workspace:*"
+    "@moonweaveai/orsus-util-workspace-path": "workspace:*",
+    "@moonweaveai/orsus-client-store": "workspace:*",
+    "@moonweaveai/orsus-client-ui-settings": "workspace:*"
   },
   "files": [
     "locale/*.json",

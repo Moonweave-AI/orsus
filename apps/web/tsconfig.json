@@ -3,6 +3,8 @@
   "compilerOptions": {
     "rootDir": ".",
     "outDir": "lib/types",
+    // A test that reaches Host-plane sources pulls them outside rootDir, where tsc writes them beside the sources.
+    "noEmitOnError": true,
     "jsx": "react-jsx",
     "lib": [
       "ES2024",
@@ -58,6 +60,7 @@
     "tests/shortcuts.e2e.ts",
     "tests/composer-shortcuts.e2e.ts",
     "tests/default-product-isolation.e2e.ts",
+    "tests/home-guided-tour.e2e.ts",
     "tests/diff-context.e2e.ts",
     "tests/code-card-layout.e2e.ts",
     "tests/code-language.snapshot.ts",
@@ -105,6 +108,11 @@
     "tests/plugin-config.e2e.ts",
     "tests/input-plugin-extensions.e2e.ts",
     "tests/plugin-manager.e2e.ts",
+    "tests/customize-support.ts",
+    "tests/automations-page.e2e.ts",
+    "tests/plugins-directory.e2e.ts",
+    "tests/shell-stability.e2e.ts",
+    "tests/code-review.e2e.ts",
     "tests/messages-settings.e2e.ts",
     "tests/schedule-header.e2e.ts",
     "tests/worktree-opt-in.e2e.ts",

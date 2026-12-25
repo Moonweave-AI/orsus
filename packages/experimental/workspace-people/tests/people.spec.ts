@@ -17,6 +17,18 @@ async function fixture(options: Parameters<typeof setup>[0] = {}) {
   return host
 }
 
+function lastApprover({ inbox, domain, human, owner }: Awaited<ReturnType<typeof fixture>>) {
+  return async () => {
+    const item = inbox.items.at(-1)!
+    inbox.items[inbox.items.length - 1] = {
+      ...item,
+      state: 'approved',
+      decision: { verdict: 'approved', by: { kind: 'human', principal: owner }, at: 2 },
+    }
+    return await domain.settlePending(item.id, human(owner))
+  }
+}
+
 describe('person kind', () => {
   it('lists members and agents of the Space and filters by kind', async () => {
     const { domain, human, owner, member, guest } = await fixture()
@@ -36,6 +48,24 @@ describe('person kind', () => {
     expect(rest.items.length).toBeGreaterThan(0)
   })
 
+  it('gives a signed-in viewer their granted Sessions, and nobody else', async () => {
+    const { domain, registry, human, owner, member, guest } = await fixture()
+    const spaceId = human(owner).spaceId
+    registry.registerAccessTarget('session', (_space, id) => `Title of ${id}`)
+    const own = () => domain.get('person', EntityId(guest), human(guest))
+    expect(own()).toMatchObject({ self: true, grantedSessions: [] })
+    const request = await registry.requestPageAccess({ spaceId, kind: 'session', pageId: 's1', requesterId: guest, level: 'write' })
+    expect(own()).toMatchObject({ grantedSessions: [] })
+    await registry.decideAccessRequest({ requestId: request.id, actorId: owner, decision: 'approved' })
+    expect(own()).toMatchObject({ grantedSessions: ['s1'] })
+    expect(domain.query('person', { where: { kind: 'human' } }, human(guest)).items.find(item => item['self'] === true))
+      .toMatchObject({ grantedSessions: ['s1'] })
+    expect(domain.get('person', EntityId(guest), human(owner))).not.toHaveProperty('grantedSessions')
+    expect(domain.get('person', EntityId(member), human(member))).not.toHaveProperty('grantedSessions')
+    await registry.decideAccessRequest({ requestId: request.id, actorId: owner, decision: 'denied' })
+    expect(own()).toMatchObject({ grantedSessions: [] })
+  })
+
   it('does not serve a person of another Space', async () => {
     const { domain, human, owner, residents, registry } = await fixture()
     const other = await registry.createSpace('Other')
@@ -45,29 +75,31 @@ describe('person kind', () => {
 })
 
 describe('agent waiting', () => {
-  it('lists Inbox-visible open items in the same Space and excludes runtime inline approvals, questions, deferred items, other Spaces, and closed items', async () => {
+  it('lists open approvals in the same Space, without questions, decisions, updates, other-Space, recorded, or closed items', async () => {
     const { domain, human, owner, member, inbox, space, registry } = await fixture()
     const otherSpace = await registry.createSpace('Other')
     const post = (item: Record<string, unknown>, resident = 'ask') =>
       inbox.post({ to: [owner], from: { kind: 'agent', resident }, spaceId: space.id, ...item } as never)
-    const proposal = await post({ kind: 'proposal', title: 'Ship v2', to: [owner, member] })
-    const requisition = await post({ kind: 'requisition', title: 'Budget request' })
-    const deferred = await post({ kind: 'proposal', title: 'Snoozed proposal', deferredFor: [owner] })
-    await post({ kind: 'proposal', title: 'Foreign Space proposal', spaceId: otherSpace.id })
-    await post({ kind: 'approval', title: 'Run the deploy', to: [owner, member] })
+    const approval = await post({ kind: 'approval', title: 'Run the deploy', to: [owner, member] })
+    const inline = await post({ kind: 'approval', title: 'Run the tests', toolCall: { sessionId: 's1', toolName: 'shell' } })
+    const deferred = await post({ kind: 'approval', title: 'Snoozed approval', deferredFor: [owner] })
+    await post({ kind: 'approval', title: 'Foreign Space approval', spaceId: otherSpace.id })
+    await post({ kind: 'approval', title: 'Recorded management decision', section: 'resident-lifecycle' })
     await post({ kind: 'question', title: 'Which region?' })
-    await post({ kind: 'proposal', title: 'Inline tool proposal', toolCall: { sessionId: 's1', toolName: 'shell' } })
-    await post({ kind: 'draft', title: 'Draft: Send email' })
-    await post({ kind: 'draft', title: 'Internal lifecycle', section: 'resident-lifecycle' })
-    const decided = await post({ kind: 'proposal', title: 'Already decided' })
+    await post({ kind: 'proposal', title: 'Ship v2' })
+    await post({ kind: 'requisition', title: 'Budget request' })
+    await post({ kind: 'draft', title: 'Release notes' })
+    await post({ kind: 'alert', title: 'Access to the sales sheet was denied' })
     await post({ kind: 'brief', title: 'Daily summary' })
-    await post({ kind: 'proposal', title: 'Other agent proposal' }, 'full')
+    await post({ kind: 'mention', title: 'Mentioned you' })
+    const decided = await post({ kind: 'approval', title: 'Already decided' })
+    await post({ kind: 'approval', title: 'Other agent approval' }, 'full')
     await inbox.decide(decided.id, 'approved')
-    void deferred
     const waiting = domain.get('person', EntityId('ask'), human(owner))?.['waiting']
     expect(waiting).toEqual([
-      { id: proposal.id, title: 'Ship v2', at: 1 },
-      { id: requisition.id, title: 'Budget request', at: 1 },
+      { id: approval.id, title: 'Run the deploy', at: 1 },
+      { id: inline.id, title: 'Run the tests', at: 1 },
+      { id: deferred.id, title: 'Snoozed approval', at: 1 },
     ])
     expect(domain.get('person', EntityId('full'), human(owner))?.['waiting']).toHaveLength(1)
     expect(domain.get('person', EntityId(owner), human(owner))?.['waiting']).toBeUndefined()
@@ -197,43 +229,67 @@ describe('agent actions', () => {
     expect(residents.get('ask')?.state).toBe('archived')
   })
 
-  it('lets an agent act on its own authority: sensitive actions ask unless the agent is Full', async () => {
-    const { act, human, agent, owner, lifecycle, residents } = await fixture()
+  it('lets an agent propose manager-only actions only with owner/admin Inbox approval, even at Full autonomy', async () => {
+    const host = await fixture()
+    const { act, human, agent, owner, member, inbox, domain, lifecycle, residents } = host
+    const approveLast = async () => {
+      const item = inbox.items.at(-1)!
+      expect(inbox.policies.map(policy => policy(item, member))).toEqual([false])
+      expect(inbox.policies.map(policy => policy(item, owner))).toEqual([true])
+      inbox.items[inbox.items.length - 1] = {
+        ...item,
+        state: 'approved',
+        decision: { verdict: 'approved', by: { kind: 'human', principal: owner }, at: 2 },
+      }
+      return await domain.settlePending(item.id, human(owner))
+    }
     const asked = await act('retireAgent', { id: 'full' }, agent('ask'))
     expect(asked).toMatchObject({ ok: false, status: 'pending' })
-    const direct = await act('retireAgent', { id: 'ask' }, agent('full'))
-    expect(direct.ok).toBe(true)
+    const fullPending = await act('retireAgent', { id: 'ask' }, agent('full'))
+    expect(fullPending).toMatchObject({ ok: false, status: 'pending' })
+    expect(lifecycle.archive).not.toHaveBeenCalled()
+    const approved = await approveLast()
+    expect(approved).toMatchObject({ ok: true })
     expect(lifecycle.archive).toHaveBeenCalledWith('ask')
     residents.get('ask')!.state = 'active'
-    // An agent creating a child cannot self-approve a charter amendment without genuine human approval in Inbox.
+    // An agent creating a child waits for manager approval, and still cannot self-approve a charter amendment.
     await expect(act('createAgent', { name: 'Child', model: 'm/x', roleId: 'ignored' }, agent('ask')))
-      .rejects.toThrow(/Human approval required in Inbox/)
-    await act('renameAgent', { id: 'full', name: 'Fuller' }, agent('ask'))
+      .resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).rejects.toThrow(/Human approval required in Inbox/)
+    await expect(act('renameAgent', { id: 'full', name: 'Fuller' }, agent('ask')))
+      .resolves.toMatchObject({ ok: false, status: 'pending' })
     await act('restoreAgent', { id: 'ask' }, human(owner))
   })
 })
 
 describe('agent actors and failures', () => {
-  it('runs every lifecycle call under an agent that acts without asking', async () => {
-    const { act, agent, human, owner, lifecycle, residents } = await fixture()
+  it('runs every lifecycle call under an agent once an owner approves the pending Inbox item', async () => {
+    const host = await fixture()
+    const { act, agent, human, owner, lifecycle, residents } = host
+    const approveLast = lastApprover(host)
     const full = agent('full')
     await expect(act('setAccess', { agent: 'full', plugin: 'web', level: 'read' }, human(owner))).resolves.toMatchObject({ ok: true })
-    await expect(act('renameAgent', { id: 'ask', name: 'Atlas' }, full)).resolves.toMatchObject({ ok: true })
-    await expect(act('updateAgent', { id: 'ask', patch: { model: 'm/x' } }, full)).resolves.toMatchObject({ ok: true })
-    await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'read' }, full)).resolves.toMatchObject({ ok: true })
-    await expect(act('retireAgent', { id: 'ask' }, full)).resolves.toMatchObject({ ok: true })
-    await expect(act('restoreAgent', { id: 'ask' }, full)).resolves.toMatchObject({ ok: true })
-    await expect(act('createAgent', { name: 'Kid', model: 'm/x', roleId: 'r' }, full))
-      .rejects.toThrow(/Human approval required in Inbox/)
+    await expect(act('renameAgent', { id: 'ask', name: 'Atlas' }, full)).resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).resolves.toMatchObject({ ok: true })
+    await expect(act('updateAgent', { id: 'ask', patch: { model: 'm/x' } }, full)).resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).resolves.toMatchObject({ ok: true })
+    await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'read' }, full)).resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).resolves.toMatchObject({ ok: true })
+    await expect(act('retireAgent', { id: 'ask' }, full)).resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).resolves.toMatchObject({ ok: true })
+    await expect(act('restoreAgent', { id: 'ask' }, full)).resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).resolves.toMatchObject({ ok: true })
+    await expect(act('createAgent', { name: 'Kid', model: 'm/x', roleId: 'r' }, full)).resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).rejects.toThrow(/Human approval required in Inbox/)
     expect(lifecycle.create).toHaveBeenCalledWith(expect.not.objectContaining({ roleId: 'r' }))
     expect(residents.get('ask')?.state).toBe('active')
   })
 
   it('reports lifecycle refusals as invalid results and rethrows other failures', async () => {
     const { act, human, owner, lifecycle } = await fixture()
-    lifecycle.archive.mockRejectedValueOnce(Object.assign(new Error('not allowed'), { isDSHRemoteError: true, code: 'resident-profile/forbidden' }))
+    lifecycle.archive.mockRejectedValueOnce(Object.assign(new Error('not allowed'), { isOrsusRemoteError: true, code: 'resident-profile/forbidden' }))
     await expect(act('retireAgent', { id: 'ask' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'error.resident-profile/forbidden', params: { detail: 'not allowed' } } })
-    lifecycle.archive.mockRejectedValueOnce(Object.assign({ isDSHRemoteError: true, code: 'resident-profile/not-found' }))
+    lifecycle.archive.mockRejectedValueOnce(Object.assign({ isOrsusRemoteError: true, code: 'resident-profile/not-found' }))
     await expect(act('retireAgent', { id: 'ask' }, human(owner))).resolves.toMatchObject({ status: 'invalid', reason: { key: 'error.resident-profile/not-found', params: { detail: 'resident-profile/not-found' } } })
     lifecycle.archive.mockRejectedValueOnce(new Error('disk on fire'))
     await expect(act('retireAgent', { id: 'ask' }, human(owner))).rejects.toThrow('disk on fire')
@@ -249,8 +305,10 @@ describe('agent actors and failures', () => {
 })
 
 describe('member actions', () => {
-  it('invites a member with a temporary password and allows sensitive agent callers', async () => {
-    const { act, undo, human, owner, agent, domain, registry, space } = await fixture()
+  it('invites a member with a temporary password and requires manager approval for agent callers', async () => {
+    const host = await fixture()
+    const { act, undo, human, owner, agent, domain, registry, space } = host
+    const approveLast = lastApprover(host)
     const invited = await act('inviteMember', { email: 'New@Example.com', name: 'Newt', role: 'guest' }, human(owner))
     expect(invited.ok && (invited.value as { tempPassword: string }).tempPassword.length).toBeGreaterThan(8)
     const id = invited.ok ? (invited.value as { id: string }).id : ''
@@ -264,10 +322,12 @@ describe('member actions', () => {
     const duplicate = await act('inviteMember', { email: 'second@example.com' }, human(owner))
     expect(duplicate).toMatchObject({ status: 'invalid', reason: { key: 'error.space.not-member' } })
     await expect(act('inviteMember', { email: 'third@example.com' }, agent('ask'))).resolves.toMatchObject({ ok: false, status: 'pending' })
-    const byFull = await act('inviteMember', { email: 'third@example.com' }, agent('full'))
-    expect(byFull.ok).toBe(true)
-    const thirdId = byFull.ok ? (byFull.value as { id: string }).id : ''
-    await expect(act('removeMember', { id: thirdId }, agent('full'))).resolves.toMatchObject({ ok: true })
+    await expect(act('inviteMember', { email: 'third@example.com' }, agent('full'))).resolves.toMatchObject({ ok: false, status: 'pending' })
+    const byFull = await approveLast()
+    expect(byFull?.ok).toBe(true)
+    const thirdId = byFull?.ok ? (byFull.value as { id: string }).id : ''
+    await expect(act('removeMember', { id: thirdId }, agent('full'))).resolves.toMatchObject({ ok: false, status: 'pending' })
+    await expect(approveLast()).resolves.toMatchObject({ ok: true })
   })
 
   it('accepts an invitation as the invited member or a manager, once, with undo', async () => {
@@ -410,6 +470,18 @@ describe('profile fields', () => {
     await act('updateMember', { id: member, patch: { email: 'bo@example.com' } }, human(owner))
     await expect(act('updateMember', { id: member, patch: { email: '' } }, human(owner))).resolves.toMatchObject({ ok: true })
   })
+
+  it('accepts and preserves current avatar references for agents and members', async () => {
+    const { act, domain, human, owner, member } = await fixture()
+    const avatar = `v1:av01:${'a'.repeat(64)}:violet`
+    const actor = human(owner)
+    const created = await act('createAgent', { name: 'Nova', avatar }, actor)
+    expect(created.ok).toBe(true)
+    const id = (created as { value: string }).value
+    expect(domain.get('person', EntityId(id), actor)).toMatchObject({ avatar })
+    await expect(act('updateMember', { id: member, patch: { avatar } }, actor)).resolves.toMatchObject({ ok: true })
+    expect(domain.get('person', EntityId(member), actor)).toMatchObject({ avatar })
+  })
 })
 
 describe('autonomy', () => {
@@ -501,7 +573,7 @@ describe('autonomy', () => {
   })
 
   it('applies the workspace default to a created agent and an explicit choice over it', async () => {
-    const { act, domain, human, owner, agent, residents } = await fixture()
+    const { act, domain, human, owner, agent, inbox, residents } = await fixture()
     await act('setDefaultAutonomy', { autonomy: 'full' }, human(owner))
     const plain = (await act('createAgent', { name: 'Nova' }, human(owner))) as { value: string }
     expect(residents.get(plain.value)!.charter.autonomy).toEqual(FULL)
@@ -510,7 +582,10 @@ describe('autonomy', () => {
     expect(residents.get(chosen.value)!.charter.autonomy).toEqual(ASK)
     expect(domain.get('person', EntityId(chosen.value), human(owner))).toMatchObject({ autonomy: 'ask' })
     await expect(act('createAgent', { name: 'Kid', autonomy: 'full' }, agent('full'))).resolves.toMatchObject({ status: 'forbidden', reason: { key: 'access.exceed-creator' } })
-    await expect(act('createAgent', { name: 'Kid' }, agent('full')))
+    await expect(act('createAgent', { name: 'Kid' }, agent('full'))).resolves.toMatchObject({ ok: false, status: 'pending' })
+    const item = inbox.items.at(-1)!
+    inbox.items[inbox.items.length - 1] = { ...item, state: 'approved', decision: { verdict: 'approved', by: { kind: 'human', principal: owner }, at: 2 } }
+    await expect(domain.settlePending(item.id, human(owner)))
       .rejects.toThrow(/Human approval required in Inbox/)
   })
 
@@ -716,7 +791,7 @@ describe('autonomy', () => {
         if (offered === undefined || !offered.includes(perm)) {
           return Promise.reject(Object.assign(
             new Error(`'${pluginId}' cannot be granted '${perm}' on this Host`),
-            { isDSHRemoteError: true, code: 'resident-profile/invalid-agent' },
+            { isOrsusRemoteError: true, code: 'resident-profile/invalid-agent' },
           ))
         }
       }
@@ -873,17 +948,20 @@ describe('purge', () => {
   })
 
   it('delegates other areas, refuses active/unknown persons and plain members, and asks for an agent', async () => {
-    const { act, human, agent, owner, member } = await fixture()
+    const { act, human, agent, owner, member, inbox, domain } = await fixture()
     expect(await act('purge', { kind: 'doc', id: 'd' }, human(owner))).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'act.unknown-action' } })
     expect(await act('purge', { kind: 'person', id: owner }, human(owner))).toMatchObject({ reason: { key: 'purge.not-retired' } })
     expect(await act('purge', { kind: 'person', id: 'ghost' }, human(owner))).toMatchObject({ reason: { key: 'person.not-found' } })
     expect(await act('purge', { kind: 'person', id: 'ask' }, human(member))).toMatchObject({ reason: { key: 'people.manager-only' } })
     await act('retireAgent', { id: 'ask' }, human(owner))
-    expect(await act('purge', { kind: 'person', id: 'ask' }, agent('full'))).toMatchObject({ ok: true })
+    expect(await act('purge', { kind: 'person', id: 'ask' }, agent('full'))).toMatchObject({ ok: false, status: 'pending' })
+    const item = inbox.items.at(-1)!
+    inbox.items[inbox.items.length - 1] = { ...item, state: 'approved', decision: { verdict: 'approved', by: { kind: 'human', principal: owner }, at: 2 } }
+    expect(await domain.settlePending(item.id, human(owner))).toMatchObject({ ok: true })
   })
 
   it('forbids an agent from raising its own access or granting above its own level', async () => {
-    const { act, human, owner, agent, residents } = await fixture()
+    const { act, human, owner, agent, inbox, domain, residents } = await fixture()
     await act('setAccess', { agent: 'full', plugin: 'agents', level: 'read' }, human(owner))
     await act('setAccess', { agent: 'full', plugin: 'web', level: 'read' }, human(owner))
     await expect(act('setAccess', { agent: 'full', plugin: 'web', level: 'write' }, agent('full')))
@@ -895,6 +973,10 @@ describe('purge', () => {
     await expect(act('createAgent', { name: 'Over', perms: { web: 'write' } }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
     await expect(act('createAgent', { name: 'Within', perms: { todo: 'read', agents: 'read' } }, agent('full')))
+      .resolves.toMatchObject({ ok: false, status: 'pending' })
+    const item = inbox.items.at(-1)!
+    inbox.items[inbox.items.length - 1] = { ...item, state: 'approved', decision: { verdict: 'approved', by: { kind: 'human', principal: owner }, at: 2 } }
+    await expect(domain.settlePending(item.id, human(owner)))
       .rejects.toThrow(/Human approval required in Inbox/)
     delete residents.get('full')!.charter.capabilities
     await expect(act('createAgent', { name: 'NoCap', perms: { web: 'read' } }, agent('full')))

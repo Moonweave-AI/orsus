@@ -1,5 +1,5 @@
 /** Toast seam of the lab kit: components push notices, and SwipeToast wraps stacked toast cards for drag-to-dismiss. */
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import css from '../kit.module.css'
 
 /** One notice a kit component asks the application to show. */
@@ -11,6 +11,8 @@ export interface LabToast {
   action?: string
   onAction?: () => void
   sticky?: boolean
+  /** Aborting takes the notice away, for one whose action a later action makes void. */
+  signal?: AbortSignal
 }
 
 /** Pushes a notice into the application's toast host. */
@@ -29,35 +31,43 @@ export function useLabToast(): LabToastPush {
 
 /** Props of {@link SwipeToast}. */
 export interface SwipeToastProps {
-  /** Whether this toast is at the front of the stack and interactive. */
-  front: boolean
-  /** Stack depth behind the front toast (0 for the front toast). */
-  depth: number
-  /** Called after the toast is dragged past the 80px dismiss threshold. */
+  /** Milliseconds until the toast dismisses itself; 0 keeps it until the person closes it. */
+  duration: number
+  /** Called once when the time is up or the toast is dragged past the 80px dismiss threshold. */
   onDismiss: () => void
   /** Toast card content. */
   children: ReactNode
 }
 
 /**
- * Horizontal swipe-to-dismiss wrapper for stacked toasts: drag right more than 80px to dismiss,
- * otherwise it springs back. Animates transform and opacity only.
- * @param props - stack position, dismiss callback and toast card content.
+ * Wrapper of one stacked toast: it dismisses itself after `duration`, and dragging it more than 80px to the
+ * right dismisses it at once. Pointing at the toast or focusing inside it holds the time, which starts again
+ * in full afterwards. Animates transform and opacity only.
+ * @param props - time on screen, dismiss callback and toast card content.
  * @returns the draggable toast wrapper.
  */
-export function SwipeToast({ front, depth, onDismiss, children }: SwipeToastProps) {
+export function SwipeToast({ duration, onDismiss, children }: SwipeToastProps) {
   const [dx, setDx] = useState(0)
   const [drag, setDrag] = useState(false)
   const [gone, setGone] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
   const start = useRef(0)
+  const dismiss = useRef(onDismiss)
+  useLayoutEffect(() => { dismiss.current = onDismiss }, [onDismiss])
+  useEffect(() => {
+    if (gone) {
+      const timer = setTimeout(() => { dismiss.current() }, 200)
+      return () => { clearTimeout(timer) }
+    }
+    if (hovered || focused || drag || duration === 0) return
+    const timer = setTimeout(() => { dismiss.current() }, duration)
+    return () => { clearTimeout(timer) }
+  }, [gone, hovered, focused, drag, duration])
   const end = () => {
     setDrag(false)
-    if (dx > 80) {
-      setGone(true)
-      window.setTimeout(onDismiss, 200)
-    } else {
-      setDx(0)
-    }
+    if (dx > 80) setGone(true)
+    else setDx(0)
   }
   return (
     <div
@@ -65,11 +75,14 @@ export function SwipeToast({ front, depth, onDismiss, children }: SwipeToastProp
       data-gone={gone || undefined}
       data-drag={drag || undefined}
       style={{
-        pointerEvents: front ? 'auto' : 'none',
-        transform: gone ? 'translateX(120%)' : dx > 0 ? `translateX(${dx}px)` : front ? undefined : `scale(${1 - depth * 0.03})`,
-        opacity: gone ? 0 : front ? 1 - Math.min(dx, 160) / 260 : 0.7,
+        transform: gone ? 'translateX(120%)' : dx > 0 ? `translateX(${dx}px)` : undefined,
+        opacity: gone ? 0 : 1 - Math.min(dx, 160) / 260,
         touchAction: 'pan-y',
       }}
+      onPointerEnter={() => { setHovered(true) }}
+      onPointerLeave={() => { setHovered(false) }}
+      onFocus={() => { setFocused(true) }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest('button,a,input') !== null) return
         start.current = event.clientX - dx

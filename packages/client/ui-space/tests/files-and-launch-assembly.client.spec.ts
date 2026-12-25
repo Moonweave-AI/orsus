@@ -73,7 +73,7 @@ test('opens the adopted member page when a returning single sign-on is declined'
   const f = await linkedSpace()
   mock.load({ unary: unary(f.host) })
   const previous = window.location.href
-  window.sessionStorage.setItem('dsh.space.sso.pending', JSON.stringify({ spaceId: f.space.id, verifier: 'v'.repeat(43) }))
+  window.sessionStorage.setItem('orsus.space.sso.pending', JSON.stringify({ spaceId: f.space.id, verifier: 'v'.repeat(43) }))
   window.history.replaceState(null, '', '/?spaceSaml=failed')
   onTestFinished(() => { window.history.replaceState(null, '', previous); window.sessionStorage.clear() })
   const client = await start()
@@ -92,7 +92,7 @@ test('opens the members page when a returning single sign-on is declined and no 
   const f = await linkedSpace()
   mock.load({ unary: unary(f.host) })
   const previous = window.location.href
-  window.sessionStorage.setItem('dsh.space.sso.pending', JSON.stringify({ spaceId: f.space.id, verifier: 'v'.repeat(43) }))
+  window.sessionStorage.setItem('orsus.space.sso.pending', JSON.stringify({ spaceId: f.space.id, verifier: 'v'.repeat(43) }))
   window.history.replaceState(null, '', '/?spaceSaml=failed')
   onTestFinished(() => { window.history.replaceState(null, '', previous); window.sessionStorage.clear() })
   const client = await start()

@@ -49,7 +49,8 @@ describe('AgentLoopCard', () => {
 
   it('says the plugin is not loaded while its namespace is unavailable, and disables the field while the document is read-only', () => {
     renderCard({ available: false })
-    expect(screen.getByRole('status').textContent).toBe(en.unavailable)
+    expect(screen.getByRole('heading', { name: en.unavailableTitle })).toBeTruthy()
+    expect(screen.getByText(en.unavailable)).toBeTruthy()
     cleanup()
 
     renderCard({ writable: false })

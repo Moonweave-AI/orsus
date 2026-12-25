@@ -313,7 +313,7 @@ describe('cold-start dreamer and parent synthesis hook', () => {
     // Without an LLM synthesizer or actionable thoughts, synthesizeIcebreaker emits no mechanical fallback card.
     const note = await dreamer.runDreamCycle({
       topic: 'cold-start',
-      extraFindings: [{ source: 'readme', finding: 'README heading: Cantilune' }],
+      extraFindings: [{ source: 'readme', finding: 'README heading: Orsus' }],
     })
     expect(note).toBeDefined()
     expect(note?.topic).not.toBe('cold-start')

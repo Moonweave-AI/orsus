@@ -6,23 +6,24 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: calc(28px + var(--dsw-content-font-delta, 0px));
+  height: calc(20px + var(--dsw-content-font-delta));
+  /* The row overlaps the surrounding gaps, so a hidden row leaves little empty space. */
+  margin-block: -4px -8px;
 }
 
 /* The user clock keeps the secondary tier. */
 .timeStart {
   padding-right: 12px;
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(24px + var(--dsw-content-font-delta));
+  color: var(--dsw-text-3);
   white-space: nowrap;
 }
 
-/* Assistant-tail metadata keeps the smaller information size while sharing
-   the action icons' resting color. */
+/* Assistant-tail metadata shares the secondary tier and the action icons' resting color. */
 .timeEnd {
-  font-size: calc(var(--dsw-content-font-size-secondary, 13px) - 1px);
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(24px + var(--dsw-content-font-delta));
   color: inherit;
   white-space: nowrap;
 }
@@ -33,73 +34,67 @@
   gap: 8px;
   min-width: 0;
   margin-left: 8px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
-/* Earlier user-authored flow rows and opted-in turn tails reveal the complete
-   actions row on hover or focus-within. Opacity keeps layout stable, and
-   devices without hover keep every row visible. */
+/* Turn tails and user-authored flow rows reveal their actions row on hover or
+   focus-within. Opacity keeps layout stable, and devices without hover keep
+   every row visible. */
 @media (hover: hover) {
   [data-actions-reveal='hover'] .actions,
-  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
-    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
-  ) .actions {
+  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']) .actions {
     opacity: 0;
     transition: opacity 80ms ease;
   }
 
   [data-actions-reveal='hover']:hover .actions,
   [data-actions-reveal='hover']:focus-within .actions,
-  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
-    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
-  ):hover .actions,
-  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
-    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
-  ):focus-within .actions {
+  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):hover .actions,
+  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):focus-within .actions {
     opacity: 1;
   }
 }
 
-.action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(28px + var(--dsw-content-font-delta, 0px));
-  height: calc(28px + var(--dsw-content-font-delta, 0px));
-  padding: 6px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
+.actions .action {
+  width: calc(28px + var(--dsw-content-font-delta));
+  height: calc(28px + var(--dsw-content-font-delta));
+  padding: 0;
+  color: var(--dsw-text-3);
+}
+
+/* Editing the message is the secondary action of the user row. */
+.actions .editAction {
+  width: calc(24px + var(--dsw-content-font-delta));
+  height: calc(24px + var(--dsw-content-font-delta));
+  padding: 0;
 }
 
 /* Action glyphs follow the same px delta as the text they serve; the
    assistant completion row gives them two extra pixels. */
-.action svg {
-  width: calc(15px + var(--dsw-content-font-delta, 0px));
-  height: calc(15px + var(--dsw-content-font-delta, 0px));
+.actions .action svg {
+  width: calc(15px + var(--dsw-content-font-delta));
+  height: calc(15px + var(--dsw-content-font-delta));
 }
 
 .actions[data-clock='end'] .action svg {
-  width: calc(17px + var(--dsw-content-font-delta, 0px));
-  height: calc(17px + var(--dsw-content-font-delta, 0px));
+  width: calc(17px + var(--dsw-content-font-delta));
+  height: calc(17px + var(--dsw-content-font-delta));
 }
 
-.action:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
+.actions .action:hover {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-2);
 }
 
 /* Unavailable stays focusable and hoverable so Tooltip can explain why. */
-.action[data-unavailable] {
+.actions .action[data-unavailable] {
   cursor: default;
   opacity: 0.4;
 }
 
-.action[data-unavailable]:hover {
+.actions .action[data-unavailable]:hover {
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .visuallyHidden {
@@ -114,16 +109,16 @@
 /* Compact message display density: inline-aligned timestamps and tighter action row. */
 :global(body[data-message-display='compact']) .actions {
   gap: 4px;
-  height: calc(22px + var(--dsw-content-font-delta, 0px));
+  height: calc(22px + var(--dsw-content-font-delta));
 }
 
 :global(body[data-message-display='compact']) .timeStart {
   padding-right: 6px;
-  line-height: calc(20px + var(--dsw-content-font-delta, 0px));
+  line-height: calc(20px + var(--dsw-content-font-delta));
 }
 
 :global(body[data-message-display='compact']) .timeEnd {
-  line-height: calc(20px + var(--dsw-content-font-delta, 0px));
+  line-height: calc(20px + var(--dsw-content-font-delta));
 }
 
 :global(body[data-message-display='compact']) .endInfo {
@@ -131,8 +126,8 @@
   margin-left: 4px;
 }
 
-:global(body[data-message-display='compact']) .action {
-  width: calc(24px + var(--dsw-content-font-delta, 0px));
-  height: calc(24px + var(--dsw-content-font-delta, 0px));
+:global(body[data-message-display='compact']) .actions .action {
+  width: calc(24px + var(--dsw-content-font-delta));
+  height: calc(24px + var(--dsw-content-font-delta));
   padding: 4px;
 }

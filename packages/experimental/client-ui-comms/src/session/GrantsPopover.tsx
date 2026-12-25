@@ -5,7 +5,7 @@
  * - Bottom: Active temporary allowances with `Revoke`, quick capability requests, and link to the agent's full Permissions profile.
  */
 import type { ReactNode } from 'react'
-import { IconShieldOutlineRegular, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCheckOutlineRegular, IconShieldOutlineRegular, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity } from '../kinds.ts'
 import { CapabilityRequests, capabilityLabel, type GrantChoice } from './CapabilityRequests.tsx'
 import type { SessionPluginItem } from './container.ts'
@@ -31,11 +31,14 @@ const MODES: readonly {
   { mode: 'full', labelKey: 'modeFull', descKey: 'modeFullDesc' },
 ]
 
-/** Optional unified permission mode controls shared by {@link GrantsPopover} and {@link SessionPanel}. */
+/** Optional unified permission mode controls of {@link GrantsPopover}. */
 export interface SessionPermissionControlsProps {
   /** Active unified permission mode (`ask` / `auto` / `full`), when available. */
   readonly permissionMode?: UnifiedPermissionMode | undefined
-  /** Switch the unified permission mode for both Session sandbox and bound Agent autonomy. */
+  /**
+   * Switch the unified permission mode for both Session sandbox and bound Agent autonomy. The callback runs on every
+   * choice; a caller confirms a raise to `full` with `FullAccessConfirmation` before applying it.
+   */
   readonly onSelectMode?: ((mode: UnifiedPermissionMode) => void) | undefined
   /** Bound agent's current per-capability/plugin permission levels (unused by 3-mode picker). */
   readonly agentPerms?: Readonly<Record<string, PluginAccessLevel>> | undefined
@@ -96,11 +99,18 @@ export function GrantsPopover({
       className={embedded ? `${css.grants} ${css.grantsEmbedded}` : css.grants}
       role="dialog"
       aria-label={t('grantsAndAccess')}
-      onKeyDown={(event) => { if (event.key === 'Escape') onClose() }}
+      onKeyDown={(event) => { if (event.key === 'Escape' && !isComposingKey(event)) onClose() }}
     >
       {onSelectMode !== undefined ? (
         <>
-          <div className={css.menuLabel}>{t('permissionMode')}</div>
+          <div className={css.modeHead}>
+            <span className={css.menuLabel}>{t('permissionMode')}</span>
+            {onOpenAgentProfile !== undefined && (
+              <Button size="xs" variant="ghost" className={css.profileLink} onClick={() => { onOpenAgentProfile(); onClose() }}>
+                {t('openAgentPermissions', { agentName })}
+              </Button>
+            )}
+          </div>
           <div className={css.modeSwitcher} role="group" aria-label={t('permissionMode')}>
             {MODES.map(({ mode, labelKey, descKey }) => {
               const selected = permissionMode === mode
@@ -117,23 +127,17 @@ export function GrantsPopover({
                 >
                   <span className={css.modeTitle}>{t(labelKey)}</span>
                   <span className={css.modeDesc}>{t(descKey)}</span>
+                  {selected && <span className={css.modeCheck}><IconCheckOutlineRegular size={16} aria-hidden="true" /></span>}
                 </button>
               )
             })}
           </div>
-          {onOpenAgentProfile !== undefined && (
-            <>
-              <div className={css.sep} />
-              <button type="button" className={css.profileLink} onClick={() => { onOpenAgentProfile(); onClose() }}>
-                {t('openAgentPermissions', { agentName })}
-              </button>
-            </>
-          )}
         </>
       ) : (
         <>
           <div className={css.menuLabel}>{t('activeAllowances')}<span className={css.count}> {active.length}</span></div>
           {active.length === 0 && <div className={css.note}>{t('noActiveAllowancesAsksEach', { agentName })}</div>}
+          {active.length > 0 && <div className={css.note}>{t('highRiskAlwaysAsks')}</div>}
           {active.map((allowance) => {
             const name = capabilityLabel(t, allowance.capability)
             const minutes = Math.max(1, Math.round(((allowance.expiresAt ?? now) - now) / MINUTE))

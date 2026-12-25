@@ -45,6 +45,8 @@ export interface SettingsModel {
   /** Person and agent names by id, for approver and owner labels. */
   readonly people: ReadonlyMap<string, string>
   readonly online: boolean
+  /** The signed-in person's role; absent until the Host marks one record as the viewer. */
+  readonly viewerRole?: 'admin' | 'member' | 'viewer' | undefined
   /** False after the Host reports `setAgentEnvironment` unavailable, so the UI presents read-only status. */
   readonly environmentWritable?: boolean | undefined
 }
@@ -64,19 +66,22 @@ type PersonRecord = EntityOf<'person'> & {
   readonly email?: string
   readonly spaceRole?: string
   readonly memberRole?: 'admin' | 'member' | 'viewer'
+  readonly self?: boolean
   readonly environment?: EnvironmentSection
 }
 
 function memberRoleOf(person: PersonRecord): 'admin' | 'member' | 'viewer' {
   if (person.memberRole === 'admin' || person.memberRole === 'member' || person.memberRole === 'viewer') return person.memberRole
   if (person.spaceRole === 'owner' || person.spaceRole === 'admin') return 'admin'
-  if (person.spaceRole === 'viewer') return 'viewer'
+  // The Space ledger calls a viewer `guest`.
+  if (person.spaceRole === 'guest') return 'viewer'
   return 'member'
 }
 
 function memberStatusOf(status: string): 'active' | 'invited' | 'retired' {
   if (status === 'invited') return 'invited'
-  if (status === 'retired') return 'retired'
+  // A removed person is offered the same way as a retired agent: listed, with Restore.
+  if (status === 'retired' || status === 'removed') return 'retired'
   return 'active'
 }
 
@@ -129,7 +134,8 @@ export class SettingsController {
       this.store.view('plugin'),
       this.store.view('space'),
     ]
-    const online = this.store.getSnapshot().link === 'live'
+    const link = this.store.getSnapshot().link
+    const online = link !== 'reconnecting' && link !== 'closed'
     const activeId = this.getActiveSpaceId?.() ?? undefined
     const last = this.last
     if (
@@ -142,7 +148,7 @@ export class SettingsController {
     const [credentials, allowances, peopleView, pluginsView, spacesView] = views
     const pending = (view: Views[number]): boolean => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)
     const failed = (view: Views[number]): boolean => view.status === 'error' && view.items.length === 0
-    const needed = [credentials, allowances]
+    const needed = [credentials, allowances, peopleView]
     const spaceItems = (spacesView as typeof spacesView | undefined)?.items
     const activeSpace = (activeId === undefined ? undefined : spaceItems?.find(item => item.id === activeId))
       ?? spaceItems?.find(item => item.status === 'active')
@@ -184,6 +190,7 @@ export class SettingsController {
       plugins: pluginAndPeopleMap,
       people: peopleMap,
       online,
+      viewerRole: personRecords.filter(item => item.self === true).map(memberRoleOf)[0],
       environmentWritable: this.environmentWritable,
     }
     this.last = { views, online, spaceId: activeId, environmentWritable: this.environmentWritable, value }
@@ -281,6 +288,15 @@ export class SettingsController {
    */
   async restoreAgent(id: string): Promise<Outcome> {
     return outcomeOf(await this.store.act('restoreAgent', { id }))
+  }
+
+  /**
+   * Bring a removed person back into the Space.
+   * @param id - member id.
+   * @returns the outcome.
+   */
+  async restoreMember(id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('restoreMember', { id }))
   }
 
   /**

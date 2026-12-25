@@ -68,13 +68,13 @@ describe.skipIf(!process.env.ORSUS_API_KEY || !runtime).each(['native', 'ptc'])(
     let original: Buffer | undefined
     let previewHasContent = false
     let fixtureCalls: { args: string[]; status: number | null }[] = []
-    const controlRoot = await mkdtemp(join(tmpdir(), 'dsh-xlsx-control-test-'))
+    const controlRoot = await mkdtemp(join(tmpdir(), 'orsus-xlsx-control-test-'))
     onTestFinished(() => rm(controlRoot, { recursive: true, force: true }))
     const configPath = join(controlRoot, 'office.patch.json')
     const sessionRoot = join(controlRoot, 'sessions'), imageRoot = join(controlRoot, 'image-store')
     await runLoaderSmoke({
       label: `Excel ${kind} validation`,
-      tempDirPrefix: 'dsh-xlsx-validation-',
+      tempDirPrefix: 'orsus-xlsx-validation-',
       binScript: join(repo, 'apps/cli/src/bin.ts'),
       sourceImport: 'tsx/esm',
       tsconfigPath: join(repo, 'tsconfig.base.json'),
@@ -102,7 +102,7 @@ describe.skipIf(!process.env.ORSUS_API_KEY || !runtime).each(['native', 'ptc'])(
           { insert: [{ id: 'skill-office', name: '@moonweaveai/orsus-skill-office', config: { assetRoot, node: process.execPath, ...fixture ? { cli: fixture.cli } : {} } }] },
           { insert: [{ id: 'workspace-dependencies', name: '@moonweaveai/orsus-tool-workspace-dependencies', config: { source: runtime! } }] },
           ...officeModelPatches(),
-          { id: 'attachment-local', config: { dshHome: imageRoot } },
+          { id: 'attachment-local', config: { orsusHome: imageRoot } },
           { id: 'session-persistence-jsonl', config: { root: sessionRoot, compression: 'none' } },
         ]))
       },

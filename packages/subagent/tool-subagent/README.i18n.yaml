@@ -6,8 +6,8 @@
   en: c6db6e2344a91be8
   zh: 4febc8331d506a22
 /moonweaveai-orsus-tool-subagent:
-  en: 03429f59e0b3dfb4
-  zh: b77969802c414379
+  en: f7eeb035eebc2992
+  zh: 001f43a7f949d1d5
 /moonweaveai-orsus-tool-subagent/summary:
   en: c09d40329253a9d8
   zh: 91c1bbe5557bdda9
@@ -18,17 +18,17 @@
   en: 93f1701f5209ecb5
   zh: 6310fd012400aead
 /moonweaveai-orsus-tool-subagent/use-this-package/minimal-configuration:
-  en: bfe0503f43cbb396
-  zh: 8eb6fdb18a019ff3
+  en: e0ccf734058de391
+  zh: 0a06dfca06d16891
 /moonweaveai-orsus-tool-subagent/use-this-package/managed-delegation:
-  en: bb715d037cde14bd
-  zh: a88e98c07115fbd1
+  en: 46824bba7ab6ce99
+  zh: 2776c0a486a7feee
 /moonweaveai-orsus-tool-subagent/use-this-package/selecting-a-child-preset:
-  en: 1950ef92bab0f46e
-  zh: 593f5f64ed9b5631
+  en: a79285b200428f5a
+  zh: 0b818b50c7b7bd3e
 /moonweaveai-orsus-tool-subagent/use-this-package/selecting-a-child-llm:
-  en: 0d37e3b3957515e4
-  zh: ea1a94b2f29e7d9a
+  en: 03fe8fdf2c35a3d2
+  zh: 99aaba98c635647c
 /moonweaveai-orsus-tool-subagent/understand-the-implementation:
   en: 6ce5f749256a7e6c
   zh: a4f2adb04a70d9cf
@@ -48,8 +48,8 @@
   en: ce5147d9e1b2849c
   zh: 67a707f05b2b7dc5
 /moonweaveai-orsus-tool-subagent/further-exploration:
-  en: c9cfa43535f1587e
-  zh: e7be34f13fb2e50b
+  en: 961a8f6a69b1ec33
+  zh: 46cddebbff3b7940
 /moonweaveai-orsus-tool-subagent/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -57,8 +57,8 @@
   en: e4c7376d4f29dbd5
   zh: 6b7a9eaf69c9ea53
 /moonweaveai-orsus-tool-subagent/model-experience/tool-schema/what-the-model-sees:
-  en: 9c7549734d2fec81
-  zh: d1152e75f4060a39
+  en: 8122c6d274b64ade
+  zh: 486930c6c8be3dbf
 /moonweaveai-orsus-tool-subagent/model-experience/tool-schema/token-effect:
   en: 0c6cf11d65ba83dc
   zh: 6e2b2e64bf1f18f2
@@ -132,8 +132,8 @@
   en: f5d5f97a153f7c70
   zh: 3d6bc05b9eadfbc2
 /moonweaveai-orsus-tool-subagent/known-limitations-and-deferred-work:
-  en: c17c91a188bb0d8c
-  zh: d77c1ffcf1eca737
+  en: 1bc108e2c6643354
+  zh: 0d021c15939105a7
 /moonweaveai-orsus-tool-subagent/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -25,7 +25,7 @@ function entry(toolName: string, args: Record<string, unknown> | undefined, fres
 describe('Inbox approval card', () => {
   const t = makeTranslate(inboxEn)
   function inbox(current: InboxEntity, cards: ApprovalCards | undefined): void {
-    render(<ApprovalCard item={current} agent={undefined} t={t} busy={false} globalKeys={false} onAllow={() => undefined}
+    render(<ApprovalCard item={current} agent={undefined} approver="Alice" t={t} globalKeys={false} onAllow={() => undefined}
       onDeny={() => undefined} cards={cards} />)
   }
 
@@ -53,5 +53,12 @@ describe('Inbox approval card', () => {
     expect(screen.queryByRole('button', { name: approvalEn['card.takeover'] })).toBeNull()
     inbox(entry('environment', { action: 'request_change', change: 'add_gpu', gpus: 2 }), undefined)
     expect(screen.getByText(/add_gpu/)).toBeTruthy()
+  })
+
+  it('lists the values of a workspace request below its headline', () => {
+    const current = entry('workspace_act', { id: 'atlas', prompt: 'Reply in French.' })
+    inbox({ ...current, title: "Change Atlas's instructions", request: { action: 'updateAgent', text: { key: 'persona.edit', params: { name: 'Atlas' } } } }, { t: cardT })
+    expect(screen.getByText("Change Atlas's instructions")).toBeTruthy()
+    expect(document.querySelector('pre')?.textContent).toBe('id: atlas\nprompt: Reply in French.')
   })
 })

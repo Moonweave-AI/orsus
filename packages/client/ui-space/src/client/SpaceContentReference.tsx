@@ -1,6 +1,6 @@
 /** Portable source links and exact, read-only reference destinations in the main workspace. */
 import { useState } from 'react'
-import { Button, MarkdownText, IconLinkOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, Button, MarkdownText, IconLinkOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import type { SpaceResolvedContentReference } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -19,7 +19,7 @@ export function CopyContentReference({ url, label, t }: { readonly url: string; 
     <Button size="sm" variant="ghost" onClick={() => {
       const text = `[${label.replace(/[\\\[\]]/g, '\\$&')}](${url})`
       void navigator.clipboard.writeText(text).then(() => { setResult('copied') }, () => { setResult('failed') })
-    }}><IconLinkOutlineRegular size={15} />{t('reference.copy')}</Button>
+    }}><IconLinkOutlineRegular size={16} />{t('reference.copy')}</Button>
     {result === null ? null : <span role={result === 'failed' ? 'alert' : 'status'}>
       {t(result === 'copied' ? 'reference.copied' : 'reference.copyFailed')}
     </span>}
@@ -54,7 +54,7 @@ export function SpaceContentReference({ resolved, t, onOpen }: {
         void onOpen(contentReferenceLink(current)).catch((failure: unknown) => {
           setError(failure instanceof Error ? failure.message : String(failure))
         })
-      }}><IconChevronRightOutlineRegular size={15} />{t('reference.openSource')}</Button>
+      }}><IconChevronRightOutlineRegular size={16} />{t('reference.openSource')}</Button>
     </header>
     <p className={css.notice}>{t('reference.pinned')}</p>
     {error === null ? null : <p role="alert">{error}</p>}
@@ -66,6 +66,6 @@ export function SpaceContentReference({ resolved, t, onOpen }: {
       {resolved.body.mediaType === 'text/markdown' || (resolved.kind === 'page' && resolved.page.bodyKind === 'prose') ? <MarkdownText text={resolved.body.text}
         labels={{ code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') }, footnotes: t('markdown.footnotes') }} />
         : <pre>{resolved.body.text}</pre>}
-    </div> : <p>{t('reference.nonText')}</p>}
+    </div> : <EmptyState compact illustration="docs" title={t('reference.nonTextTitle')} body={t('reference.nonText')} />}
   </section>
 }

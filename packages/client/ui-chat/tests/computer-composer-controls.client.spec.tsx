@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Tests for CU-16 composer screen controls, takeover bar, unverified-input stop notice, and DK-5 native browser/computer tool groups. */
+/** Tests for CU-16 takeover bar, unverified-input stop notice, and DK-5 native browser/computer tool groups. */
 
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -18,12 +18,11 @@ import { apply as applyChat, inject as injectChat, type ChatNode } from '../src/
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
 import { en as chatEn, zh as chatZh } from '../src/client/locale.ts'
 import { processActivity } from '../src/client/conversation-nodes/process-activity.ts'
-import { processTitle } from '../src/client/chat/step-process.ts'
+import { processTitle, toolDuration } from '../src/client/chat/step-process.ts'
 import {
   CHAT_SCREEN_OPEN_EVENT, COMPUTER_TAKEOVER_HAND_BACK_EVENT, COMPUTER_TAKEOVER_STAY_PAUSED_EVENT,
   deriveTakeoverState, deriveUnverifiedStopNotice,
 } from '../src/client/chat/computer-control-state.ts'
-import { ScreenComposerAction } from '../src/client/chat/ScreenComposerAction.tsx'
 import { TakeoverComposerBar } from '../src/client/chat/TakeoverComposerBar.tsx'
 import { UnverifiedInputStopNotice } from '../src/client/chat/UnverifiedInputStopNotice.tsx'
 
@@ -37,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function toolCallNode(name: string, callId: string): ChatNode {
+function toolCallNode(name: string, callId: string, isError = false): ChatNode {
   return {
     kind: 'tool-call',
     anchorSeq: 1 as never,
@@ -53,7 +52,7 @@ function toolCallNode(name: string, callId: string): ChatNode {
         call: { name, argsRaw: '{}' },
         callTime: 900,
         content: [],
-        isError: false,
+        isError,
         subCalls: [],
       },
     },
@@ -81,13 +80,61 @@ describe('DK-5 native browser and computer process-group summaries', () => {
     ])
     expect(computerSummary.counts).toEqual([{ kind: 'computer', count: 2 }])
     expect(processTitle(computerSummary, tEn)).toBe('Used this computer · 2 steps')
-    expect(processTitle(computerSummary, tZh)).toBe('使用了这台电脑 · 2 步')
+    expect(processTitle(computerSummary, tZh)).toBe('使用了本机 · 2 步')
 
     const webSummary = processActivity([
       toolCallNode('web_search', 'w1'),
       toolCallNode('web_fetch', 'w2'),
     ])
     expect(webSummary.counts.map(entry => entry.kind)).toEqual(['webSearch', 'webFetch'])
+    expect(processTitle(webSummary, tZh)).toBe('使用了 2 个工具')
+  })
+
+  it("names the Agent's own computer when the call ran there", () => {
+    const own = (callId: string): ChatNode => {
+      const node = toolCallNode('cua', callId)
+      return { ...node, data: { ...node.data, ownComputer: true } } as ChatNode
+    }
+    const summary = processActivity([own('o1'), own('o2')])
+    expect(summary.counts).toEqual([{ kind: 'ownComputer', count: 2 }])
+    expect(processTitle(summary, tZh)).toBe('使用了自己的电脑 · 2 步')
+    expect(processTitle(summary, tEn)).toBe('Used its own computer · 2 steps')
+    expect(processTitle(processActivity([own('o1')]), tZh)).toBe('使用了自己的电脑 · 1 步')
+  })
+
+  it('counts a call that waits for approval as neither a step, a live call nor a failure', () => {
+    const node = toolCallNode('cua', 'held')
+    const held = { ...node, data: { root: { ...(node.data as { root: object }).root, heldForApproval: true } } } as ChatNode
+    const awaiting = {
+      ...node,
+      data: { root: {
+        phase: 'start', awaitingApproval: true, callId: 'open', name: 'cua', argsRaw: '{}',
+        args: PartialArguments.EMPTY, turn: 1, step: 1, time: 1_000, subCalls: [],
+      } },
+    } as never as ChatNode
+    const alone = processActivity([held, awaiting])
+    expect(alone).toMatchObject({ waiting: 2, running: undefined, counts: [] })
+    expect(alone.tools).toBeUndefined()
+    expect(processTitle(alone, tZh)).toBe('等待批准')
+    expect(processTitle(processActivity([toolCallNode('cua', 'done'), awaiting]), tZh)).toBe('使用了本机 · 1 步')
+  })
+
+  it('counts failures after the title, and titles a range without tools as thought', () => {
+    const failed = processActivity([
+      toolCallNode('bash', 'ok'),
+      toolCallNode('bash', 'bad', true),
+    ])
+    expect(processTitle(failed, tZh)).toBe('使用了 2 个工具 · 1 项失败')
+    expect(processTitle(failed, tEn)).toContain(' · 1 failed')
+    expect(processTitle(processActivity([toolCallNode('browser_click', 'b', true)]), tZh))
+      .toBe('使用了浏览器 · 1 步 · 1 项失败')
+    expect(processTitle(processActivity([]), tZh)).toBe('已思考')
+  })
+
+  it.each([
+    [0, '0.0s'], [6_340, '6.3s'], [59_900, '59.9s'], [59_960, '1分0秒'], [90_000, '1分30秒'],
+  ])('writes %i ms of tool time as %s', (ms, text) => {
+    expect(toolDuration(ms, tZh)).toBe(text)
   })
 })
 
@@ -174,46 +221,20 @@ describe('CU-16 pure computer-control event derivation', () => {
 })
 
 describe('CU-16 composer components & slot wiring', () => {
-  it('renders ScreenComposerAction only when desktop-capable and toggles active indicator', () => {
-    const openScreen = vi.fn()
-    const unavailable = render(
-      <ScreenComposerAction
+  it('leaves a sign-in handoff to the Environment view card', () => {
+    const view = render(
+      <TakeoverComposerBar
         {...({
-          openScreen,
-          useScreenComposer: (sel: (v: { available: boolean; active: boolean }) => unknown) => sel({ available: false, active: false }),
+          handBack: vi.fn(),
+          setStayPaused: vi.fn(),
+          useTakeover: (sel: (v: unknown) => unknown) => sel({
+            takeoverId: 'tk-1', target: 'tab', reason: 'signin', startedAt: 1_000, pinned: false,
+          }),
           t: tEn,
-        } as ComponentProps<typeof ScreenComposerAction>)}
+        } as ComponentProps<typeof TakeoverComposerBar>)}
       />,
     )
-    expect(unavailable.container.querySelector('[data-composer-screen-action]')).toBeNull()
-    cleanup()
-
-    const available = render(
-      <ScreenComposerAction
-        {...({
-          openScreen,
-          useScreenComposer: (sel: (v: { available: boolean; active: boolean }) => unknown) => sel({ available: true, active: false }),
-          t: tEn,
-        } as ComponentProps<typeof ScreenComposerAction>)}
-      />,
-    )
-    const btn = available.container.querySelector('[data-composer-screen-action]')!
-    expect(btn.textContent).toContain('Do it on my screen')
-    fireEvent.click(btn)
-    expect(openScreen).toHaveBeenCalledTimes(1)
-    cleanup()
-
-    const activeZh = render(
-      <ScreenComposerAction
-        {...({
-          openScreen,
-          useScreenComposer: (sel: (v: { available: boolean; active: boolean }) => unknown) => sel({ available: true, active: true }),
-          t: tZh,
-        } as ComponentProps<typeof ScreenComposerAction>)}
-      />,
-    )
-    expect(activeZh.container.querySelector('[data-composer-screen-action]')?.textContent).toContain('正在使用你的屏幕')
-    expect(activeZh.container.querySelector('[data-screen-active-dot="true"]')).not.toBeNull()
+    expect(view.container.textContent).toBe('')
   })
 
   it('renders TakeoverComposerBar with Hand back and Stay paused controls in EN and ZH', () => {
@@ -228,7 +249,7 @@ describe('CU-16 composer components & slot wiring', () => {
           useTakeover: (sel: (v: unknown) => unknown) => sel({
             takeoverId: 'tk-1',
             target: 'host',
-            reason: 'signin',
+            reason: 'mouse',
             startedAt: 1_000,
             pinned: false,
           }),

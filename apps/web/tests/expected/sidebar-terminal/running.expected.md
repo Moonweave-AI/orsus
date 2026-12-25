@@ -1,1 +1,3 @@
 - textbox "Terminal"
+- group "Terminals in this session":
+  - button "bash · workspace" [pressed]

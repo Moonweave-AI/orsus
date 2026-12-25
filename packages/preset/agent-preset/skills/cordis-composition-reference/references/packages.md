@@ -38,7 +38,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 |---|---|---|
 | `@moonweaveai/orsus-config-editor` | no | Persist plugin configuration through profile patches and Loader reconciliation |
 | `@moonweaveai/orsus-hmr` | yes | Coordinated module and profile configuration hot reload |
-| `@moonweaveai/orsus-plugin-manager` | yes | Current-profile plugin and bundle management shared by dsh CLI, Web and agent tools |
+| `@moonweaveai/orsus-plugin-manager` | yes | Current-profile plugin and bundle management shared by orsus CLI, Web and agent tools |
 | `@moonweaveai/orsus-plugin-market` | yes | Configured plugin market indexes for the Web Discover page and the plugin_market agent tool |
 
 ## browser-use
@@ -51,10 +51,10 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
-| `@moonweaveai/orsus-acp-app` | no | The dsh ACP profile bundle: automation-only JSON-RPC stdio and process lifecycle over dsh-base |
-| `@moonweaveai/orsus-headless` | yes | The dsh one-shot bundle: a direct core Agent/Session runner over dsh-base with no Host, HTTP, or browser layer |
-| `@moonweaveai/orsus-sdk-app` | yes | The dsh SDK profile bundle: stdio JSON-RPC serving and process lifecycle over dsh-base |
-| `@moonweaveai/orsus-web-app` | yes | The dsh browser-surface bundle: the web patch layer over dsh-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line) |
+| `@moonweaveai/orsus-acp-app` | no | The orsus ACP profile bundle: automation-only JSON-RPC stdio and process lifecycle over orsus-base |
+| `@moonweaveai/orsus-headless` | yes | The orsus one-shot bundle: a direct core Agent/Session runner over orsus-base with no Host, HTTP, or browser layer |
+| `@moonweaveai/orsus-sdk-app` | yes | The orsus SDK profile bundle: stdio JSON-RPC serving and process lifecycle over orsus-base |
+| `@moonweaveai/orsus-web-app` | yes | The orsus browser-surface bundle: the web patch layer over orsus-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line) |
 
 ## client
 
@@ -64,7 +64,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-client-file-upload` | no | Agent-scoped browser file upload, streaming intake, and staged receipt service |
 | `@moonweaveai/orsus-client-hmr` | yes | Web client graph synchronization and rebuilt-bundle reload transport |
 | `@moonweaveai/orsus-client-locale` | no | Locale plugin: Host-backed preference, extensible language catalog, browser fallback, and typed built-in dictionaries |
-| `@moonweaveai/orsus-client-modules` | no | Client module system, dual-face: node half composes the __ORSUS_BOOT__ entry graph (incremental dsh.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam |
+| `@moonweaveai/orsus-client-modules` | no | Client module system, dual-face: node half composes the __ORSUS_BOOT__ entry graph (incremental orsus.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam |
 | `@moonweaveai/orsus-client-product-analytics` | yes | Desktop product event collection and authenticated Host reporting |
 | `@moonweaveai/orsus-client-resources` | no | Unified client resource model: protocol-registered providers turn URL addresses into live values, consumed through the useResource global standard hook |
 | `@moonweaveai/orsus-client-shortcuts` | yes | Application keyboard command registry and physical-key routing |
@@ -89,7 +89,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-client-ui-open-in-app` | no | Web "Open In..." controls: the Session-header split button opening the workspace directory in an installed application, and the document preview's default-application controls for one file |
 | `@moonweaveai/orsus-client-ui-permission-presets` | no | Permission surfaces: a new-session default in General settings and a current-session /permission popup over the permissions projection |
 | `@moonweaveai/orsus-client-ui-plan` | no | Plan mode controls, persistent transcript plan cards, and sidebar Markdown previews |
-| `@moonweaveai/orsus-client-ui-plugin-manager` | yes | Plugin management for the dsh web client: the sidebar Plugins panel installs, enables, disables, retries, and composes installed plugin packages |
+| `@moonweaveai/orsus-client-ui-plugin-manager` | yes | Host-side npm registry probe and the shared browser types that plugins use to add to the Customize page |
 | `@moonweaveai/orsus-client-ui-reference` | no | Unified Web @file and @session reference source |
 | `@moonweaveai/orsus-client-ui-renderer` | no | Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root |
 | `@moonweaveai/orsus-client-ui-schedule` | no | Host task management page and Session reminder catalog |
@@ -98,16 +98,17 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-client-ui-session` | no | Session Controller adapter for React and session-scoped slots |
 | `@moonweaveai/orsus-client-ui-settings` | no | Settings domain base plugin: shared configuration forms and the canonical settings slot-type contract |
 | `@moonweaveai/orsus-client-ui-settings-account` | yes | Manage Orsus login and open Platform billing pages |
-| `@moonweaveai/orsus-client-ui-settings-agent-loop` | no | Settings page of the agent loop on the dsh web client's Plugins page: the parallel tool-call cap of the agent-loop namespace |
+| `@moonweaveai/orsus-client-ui-settings-agent-loop` | no | Settings page of the agent loop on the orsus web client's Plugins page: the parallel tool-call cap of the agent-loop namespace |
 | `@moonweaveai/orsus-client-ui-settings-general` | yes | Settings ownerless-copy and product onboarding plugin: the General section, shell trigger/header chrome content, settings dictionaries, and the versioned welcome notice |
 | `@moonweaveai/orsus-client-ui-settings-models` | yes | Models settings and shared product-onboarding dialogs over existing settings and credential joins |
 | `@moonweaveai/orsus-client-ui-settings-session-log` | no | General settings controls for Session-log upload with Orsus API requests and stored Session cleanup |
-| `@moonweaveai/orsus-client-ui-settings-shell` | no | Settings page of the shell executor on the dsh web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace |
-| `@moonweaveai/orsus-client-ui-settings-web-search` | no | Settings page of the SearXNG web-search provider on the dsh web client's Plugins page: its instance address |
+| `@moonweaveai/orsus-client-ui-settings-shell` | no | Settings page of the shell executor on the orsus web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace |
+| `@moonweaveai/orsus-client-ui-settings-web-search` | no | Settings page of the SearXNG web-search provider on the orsus web client's Plugins page: its instance address |
 | `@moonweaveai/orsus-client-ui-shortcuts` | no | Keyboard shortcut reference, recording, and local preference editing |
 | `@moonweaveai/orsus-client-ui-sidebar` | no | Sidebar plugin: session multi-level tree, search, grouping, state dots |
 | `@moonweaveai/orsus-client-ui-sidebar-browser` | no | Sandboxed Web browser tabs for the right Sidebar |
 | `@moonweaveai/orsus-client-ui-sidebar-documentpreview` | yes | Extensible Sidebar previews for Office documents, spreadsheets, Markdown, code, images, PDF, HTML, and plain text |
+| `@moonweaveai/orsus-client-ui-sidebar-files` | no | Workspace file tree tab type for the right Sidebar: lazy directory listing over the workspaceFiles Remote namespace, opening files into the Sidebar |
 | `@moonweaveai/orsus-client-ui-sidebar-right` | no | Right Sidebar: the docking surface's session-bound state, its panel and header expand control, and the navigation service over it |
 | `@moonweaveai/orsus-client-ui-sidebar-terminal` | no | Interactive shell tabs for the right Sidebar |
 | `@moonweaveai/orsus-client-ui-skill` | no | Web skill references and the dedicated skill tool row |
@@ -117,7 +118,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-client-ui-tool` | no | Client Tool call-tree renderer and keyed per-tool presentation slot |
 | `@moonweaveai/orsus-client-ui-trajectory` | no | Trajectory event ledger with an interactive timing overview: pure-consumer plugin registering into the conversation ViewMap (no service) |
 | `@moonweaveai/orsus-client-ui-user-questions` | no | Web ask_user_question composer takeover and plan-review presentation UI |
-| `@moonweaveai/orsus-client-ui-workflow-run` | no | Durable workflow-run Conversation Node and nested member disclosure for dsh web |
+| `@moonweaveai/orsus-client-ui-workflow-run` | no | Durable workflow-run Conversation Node and nested member disclosure for orsus web |
 | `@moonweaveai/orsus-client-ui-workspace` | no | Workspace picker plugin: one WorkspacePicker registered into the sidebar and empty-state workspace slots |
 
 ## compaction
@@ -204,6 +205,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-claude-code-mods` | yes | Experimental bridge: load Claude Code mods (hooks modules) and run their hook chains on Orsus extension points |
 | `@moonweaveai/orsus-experimental-client-ui-agent-team` | no | Web Agent Teams roster, task board, and teammate navigation |
 | `@moonweaveai/orsus-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
+| `@moonweaveai/orsus-experimental-client-ui-code-review` | no | Web Code review page: pull requests of connected code servers and local branches |
 | `@moonweaveai/orsus-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
 | `@moonweaveai/orsus-experimental-client-ui-comms` | no | Web pages of the communication kinds: Messages and the Session chrome, read from the workspace store |
 | `@moonweaveai/orsus-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
@@ -216,11 +218,12 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read |
 | `@moonweaveai/orsus-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
 | `@moonweaveai/orsus-experimental-client-ui-people` | no | Web People area: organization, Customize, and Settings pages over the workspace store |
-| `@moonweaveai/orsus-experimental-client-ui-session-workbench` | no | Session right-sidebar workbench: Start launcher, Git Review, Workspace Files editor, and parallel Side Question chat |
+| `@moonweaveai/orsus-experimental-client-ui-session-workbench` | yes | Session right-sidebar workbench: Start launcher, Git Review, Workspace Files editor, and parallel Side Question chat |
 | `@moonweaveai/orsus-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |
 | `@moonweaveai/orsus-experimental-client-ui-voice-input` | no | Record speech and insert editable text into the conversation draft |
 | `@moonweaveai/orsus-experimental-client-ui-work` | no | Web Projects and Calendar pages on the workspace store: task and project lists, week and month calendar, and their create, delete, and undo actions |
 | `@moonweaveai/orsus-experimental-client-workspace-store` | no | Client entity cache of the workspace domain: queries, change stream, actions with undo, and selector sources for containers |
+| `@moonweaveai/orsus-experimental-code-review` | yes | Code review over connected code servers and local branches: pull requests, comments, checks, verdicts, and merges |
 | `@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp` | yes | Experimental computer use through an installed Cua Driver MCP executable |
 | `@moonweaveai/orsus-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |
 | `@moonweaveai/orsus-experimental-computer-use-env` | yes | Desktop display and computer use inside the environment bound to an Agent, registered as the computer-use provider |
@@ -242,6 +245,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-heartbeat` | yes | Heartbeat v2: per-resident charter section, light-context ticks, silent acknowledgement, busy deferral, five agenda classes, and an idle budget |
 | `@moonweaveai/orsus-experimental-human-inbox` | yes | Human inbox queue, decision audit, and approval bridge for resident agents |
 | `@moonweaveai/orsus-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
+| `@moonweaveai/orsus-experimental-integration-apps` | no | App definitions for ctx.integrations: code servers, messages, tasks, pages, files, office, feeds, research, design, monitoring, data, and AI |
+| `@moonweaveai/orsus-experimental-integrations` | yes | Connected apps for members and agents: catalogue, accounts, rules, calls, receipts, and change events |
 | `@moonweaveai/orsus-experimental-intervention` | yes | Intervention policy and the notify tool: deliver, digest or drop a resident's proactive message by value, urgency, confidence, interruption cost and a daily budget, with per-resident learning from feedback |
 | `@moonweaveai/orsus-experimental-mcp-apps-host` | yes | MCP Apps host: stores UI resources from MCP tool results and renders them in a sandboxed conversation node |
 | `@moonweaveai/orsus-experimental-mcp-environment` | no | Placement provider that starts MCP servers inside the environment bound to an Agent |
@@ -250,6 +255,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-memory-pipeline` | yes | Experimental LLM-native Orsus Agent Memory engine, REST API, multi-agent procedural contracts, and Cordis plugin |
 | `@moonweaveai/orsus-experimental-messages` | yes | Experimental local message stream: authorized import, durable journal, and read-only query tools |
 | `@moonweaveai/orsus-experimental-objectives` | yes | Objective tree: objectives, participants, and key results whose values follow bound records |
+| `@moonweaveai/orsus-experimental-openui` | yes | Answers with live interface parts: Orsus component library for OpenUI Lang, its prompt section, and its renderer |
 | `@moonweaveai/orsus-experimental-org` | yes | Circles, roles, assignments, and integrative decision records |
 | `@moonweaveai/orsus-experimental-otel-genai` | yes | OpenTelemetry GenAI spans and environment metrics over the shared OTLP channels, off by default |
 | `@moonweaveai/orsus-experimental-pack-ai-research` | yes | AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite |
@@ -290,12 +296,12 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-workspace-domain` | yes | Workspace domain core: entity kind and action registries, authority, approval replay, activity, undo, and the change stream behind the workspace Remote |
 | `@moonweaveai/orsus-experimental-workspace-knowledge` | yes | Knowledge entity kinds and actions on the workspace domain: docs, files, editor tabs, notices, and doc comments |
 | `@moonweaveai/orsus-experimental-workspace-people` | yes | People and organization kinds of the workspace domain: members, agents, teams, roles, and spaces, with their lab actions |
-| `@moonweaveai/orsus-experimental-workspace-work` | no | Work area of the workspace domain: projects, tasks, milestones, saved views, and calendar blocks with the lab actions on them |
+| `@moonweaveai/orsus-experimental-workspace-work` | yes | Work area of the workspace domain: projects, tasks, milestones, saved views, and calendar blocks with the lab actions on them |
 | `@moonweaveai/orsus-experimental-worktree` | yes | Creates a named Git worktree and changes the calling Session working directory |
 | `@moonweaveai/orsus-hooks-claude-code` | yes | Bridge plugin: run a Claude Code hooks.json / settings hook config on the Orsus interception seams |
 | `@moonweaveai/orsus-hooks-codex` | yes | Bridge plugin: run a Codex hooks.json hook config on the Orsus interception seams |
 | `@moonweaveai/orsus-session-title-all-prompts-llm` | yes | All-user-messages LLM provider plugin for Orsus session titles |
-| `@moonweaveai/orsus-skill-badge` | no | Bundled dsh badge skill provider for Orsus |
+| `@moonweaveai/orsus-skill-badge` | no | Bundled orsus badge skill provider for Orsus |
 | `@moonweaveai/orsus-tool-ralph` | yes | Model-facing fresh-agent Ralph loop over the workflow and subagent seams |
 | `@moonweaveai/orsus-tool-session-query` | yes | Workspace-authorized model-facing session history search, trace, and event read tools |
 | `@moonweaveai/orsus-tool-terminal` | yes | Six model-facing persistent PTY tools with owner isolation and generic background-job integration |
@@ -383,7 +389,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-llm-api-extensions` | no | Additive request-field registry for the official Orsus LLM API adapter |
 | `@moonweaveai/orsus-llm-orsus-account` | yes | Orsus account provider authentication and discovery |
 | `@moonweaveai/orsus-llm-orsus-api-key` | yes | Orsus api-key provider authentication and discovery |
-| `@moonweaveai/orsus-llm-pi-ai` | yes | pi-ai-backed Orsus adapter for the Orsus LLM seam (design-verification twin of dsh-llm-orsus) |
+| `@moonweaveai/orsus-llm-pi-ai` | yes | pi-ai-backed Orsus adapter for the Orsus LLM seam (design-verification twin of orsus-llm-orsus) |
 | `@moonweaveai/orsus-llm-retry` | yes | Provider-routed LLM request retry policy for the Orsus |
 | `@moonweaveai/orsus-plugin-package-inventory-orsus` | yes | Active Loader-backed plugin package inventory for official Orsus LLM API requests |
 | `@moonweaveai/orsus-token-meter` | yes | Replay-aware token measurement service (ctx.tokenMeter) for the Orsus |

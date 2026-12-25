@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** Remote-backed Space commands, creation launches, reference navigation and single sign-on injected by the Space plugin. */
-import { expect, onTestFinished, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, vi } from 'vitest'
 import type {} from '@moonweaveai/orsus-client-resources/client'
 import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
+import { FILES_PANEL_ID } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type {} from '@moonweaveai/orsus-client-ui-chat/client'
 import type { SpaceResolveContentReferenceRequest, SpaceResolvedContentReference } from '@moonweaveai/orsus-api-space-controller/types'
@@ -12,9 +13,9 @@ import { createClientTest, type ClientTestFixtures, type TestClient, webApp } fr
 import { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { en } from '../src/client/locales.ts'
-import { FILES_PANEL_ID } from '../src/client/files-panel.ts'
 import { teamAddress } from '../src/client/team-resource.ts'
 import type { SpaceInjected } from '../src/client/index.ts'
+import type { SpaceSessionAccessInjected } from '../src/client/SpaceSessionAccess.tsx'
 import type { SpaceActivityTimelineOwnerProps } from '../src/client/SpaceViewSlot.ts'
 import { api } from './space-api.ts'
 import { getHookSnapshot, injectedActions, injectedFunction } from './space-injection.client.ts'
@@ -50,6 +51,9 @@ async function ready(client: TestClient, spaceId: string) {
   await expect.poll(screen, { timeout: 5000 }).toMatchObject({ status: 'ready', spaceId })
   return { panel, screen }
 }
+
+// The address names the open page, so each test starts without one.
+beforeEach(() => { window.history.replaceState(null, '', '/') })
 
 test('returns planning, access, archive and task lifecycle results or the Host refusal', async ({ mock, start }) => {
   const f = await fixture(mock)
@@ -141,8 +145,8 @@ test('offers page links only when the public link service exists and rescopes th
   const actions = publicLinks(f.page.page.id)!
   await actions.get()
   expect(getPublicLink).toHaveBeenCalledWith({ pageId: f.page.page.id })
-  await actions.publish('rev', 'Title')
-  expect(publishPageLink).toHaveBeenCalledWith({ pageId: f.page.page.id, expectedRevisionId: 'rev', expectedTitle: 'Title' })
+  await actions.publish('rev', 'Title', true)
+  expect(publishPageLink).toHaveBeenCalledWith({ pageId: f.page.page.id, expectedRevisionId: 'rev', expectedTitle: 'Title', comments: true })
   await expect(actions.scope({ kind: 'space' } as never)).resolves.toMatchObject({ ok: false })
   await expect(actions.scope({ kind: 'space' } as never)).resolves.toMatchObject({ ok: true })
   expect(getPublicLink).toHaveBeenCalledTimes(2)
@@ -378,4 +382,46 @@ test('routes mounts and settings-folders to Space settings without looping to Fi
   expect(browsePick).toHaveBeenCalledOnce()
   expect(createdWorkspaces).toEqual(['/work/picked-repo'])
   expect(mounted).toEqual({ id: 'ws-picked', title: 'Picked Repo', path: '/work/picked-repo' })
+
+  // Cancelling is no failure; a folder that cannot be linked says why.
+  browsePick.mockResolvedValueOnce(null as never)
+  await expect(client.ctx.uiSpaceMountDirectory()).resolves.toBeNull()
+  mock.load({ unary: { 'space/attachMount': () => refusal('Linked to another Space') } })
+  await expect(client.ctx.uiSpaceMountDirectory()).rejects.toThrow('Linked to another Space')
+}, 90_000)
+
+test('opens a page in Docs where Docs is installed, and reports and requests Session access through the Host', async ({ mock, start }) => {
+  const f = await fixture(mock)
+  const state = vi.fn().mockResolvedValueOnce(ok({ level: 'read' })).mockResolvedValue(refusal('No access record'))
+  const requested = vi.fn().mockResolvedValueOnce(ok({ request: {} })).mockResolvedValue(refusal('Refused'))
+  mock.load({ unary: { 'space/accessState': state, 'space/requestPageAccess': requested } })
+  const client = await start()
+  const { panel } = await ready(client, f.space.id)
+  const openDocument = injectedFunction<SpaceInjected, 'openDocument'>(panel, 'openDocument')
+  expect(openDocument('a page')).toBe(false)
+  // Docs opens the page itself, also when the address already names it.
+  const opened = vi.fn(() => true)
+  client.ctx.provide('uiSpaceDocsOpener', opened)
+  expect([openDocument('a page'), openDocument('a page')]).toEqual([true, true])
+  expect(opened.mock.calls).toEqual([['a page'], ['a page']])
+
+  await expect.poll(() => client.ctx.slots.entries('conversation.session.notice').map(entry => entry.options.id), { timeout: 5000 })
+    .toContain('session-view-only')
+  const notice = client.ctx.slots.entries('conversation.session.notice').find(entry => entry.options.id === 'session-view-only')!
+  expect(client.ctx.slots.entries('conversation.session.viewerActions').map(entry => entry.options.id)).toContain('session-request-edit')
+  const access = notice.inject!() as object as SpaceSessionAccessInjected
+  const who = { spaceId: f.space.id, sessionId: 's1', actorId: 'owner' } as never
+  await expect(access.accessState(who)).resolves.toEqual({ level: 'read' })
+  await expect(access.accessState(who)).resolves.toBeUndefined()
+  await expect(access.requestAccess(who)).resolves.toBe(true)
+  await expect(access.requestAccess(who)).resolves.toBe(false)
+
+  const before = access.hooks.accessChanges.getSnapshot()
+  mock.streams.push('$events', { type: 'emit', event: 'space/changed', args: [{ spaceId: f.space.id, reason: 'access-changed' }] })
+  await expect.poll(() => access.hooks.accessChanges.getSnapshot()).toBe(before + 1)
+
+  const refusedSignIn = injectedActions(panel, 'login')
+  await refusedSignIn.login('Olive', 'not the password')
+  const screen = getHookSnapshot((panel as { hooks: unknown }).hooks, 'space')
+  expect(screen()).toMatchObject({ error: en['space.joinFailed'] })
 }, 90_000)

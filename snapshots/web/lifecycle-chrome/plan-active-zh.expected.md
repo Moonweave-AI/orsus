@@ -1,26 +1,48 @@
-- button "新建会话"
-- button "收起侧边栏"
-- button "新建会话": 新会话
-- navigation "全局面板":
-  - button "插件"
+- button "收起侧栏"
+- button "切换空间 · 创建空间":
+  - strong: 创建空间
+- button "新建会话": 新建会话 默认工作区
+- navigation "常用":
   - button "自动化"
-- text: 工作区
-- button "搜索工作会话"
-- textbox "搜索工作会话名称"
-- button "视图选项"
+  - button "自定义"
+- group "侧栏内容":
+  - button "工作会话" [pressed]
+  - button "页面"
+- button "按工作区"
+- button "搜索会话"
+- button "筛选会话"
 - button "添加工作区"
-- tree "会话":
-  - treeitem "workspace" [expanded]
-  - treeitem "新会话" [selected]
-- button "账号菜单": 更多
-- banner:
-  - button "打开右侧边栏"
-- text: 新月启程 预览版
-- button "选择工作区": workspace
-- button "标准模式"
-- textbox "描述你想要构建的内容, / 调用指令, @ 文件或对话"
-- button "添加文件或调用指令"
-- button "访问模式，当前：自动接受编辑": 自动接受编辑
-- button "计划模式已开启，按下关闭": 计划
-- button "选择模型，当前 Orsus-V4-Flash": Orsus-V4-Flash
-- button "发送消息" [disabled]
+- group "工作会话":
+  - button "默认工作区" [expanded]
+  - button "工作区“默认工作区”的操作"
+  - button "新建会话 · 默认工作区"
+  - group:
+    - button "新建会话"
+- button "账号菜单": 设置
+- main:
+  - navigation "会话层级": 新建会话
+  - text: 标准模式
+  - tablist:
+    - tab "对话" [selected]
+    - tab "轨迹"
+  - heading "想做什么？" [level=1]
+  - paragraph: 会在 workspace 里读代码、改文件、跑命令；需要你决定时会停下来问。
+  - button "选择工作区": workspace
+  - button "标准模式"
+  - list "建议":
+    - listitem:
+      - button "修复一个 bug：登录在慢网络下超时"
+    - listitem:
+      - button "给 auth 模块补上缺失的测试"
+    - listitem:
+      - button "读一遍这个仓库，写一份架构概览"
+  - button "添加文件或调用指令"
+  - textbox "描述你的任务以生成计划"
+  - button "计划模式已开启，按下关闭" [pressed]: 计划
+  - button "发送" [disabled]
+  - text: 默认工作区
+  - button "访问模式，当前：帮我批准 (继承自工作区默认)": 帮我批准
+  - button "选择模型，当前 Orsus-V4-Flash": Orsus-V4-Flash
+- button "助手"
+- button "工具面板"
+- separator "调整宽度"

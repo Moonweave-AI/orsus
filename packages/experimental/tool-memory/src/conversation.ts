@@ -1,8 +1,8 @@
 /**
  * Every-turn memory for ordinary top-level Work Sessions. A completed turn's eligible text is published to the
  * memory provider, which derives facts from it later. When a step claims a person's prompt, memory recalled for
- * that prompt is logged as a `memory-recall` context message ahead of the request. Resident Work Sessions are
- * excluded: the Resident package publishes and recalls their memory itself.
+ * that prompt is logged as a `memory-recall` context message ahead of the request. The Resident package
+ * handles its own registered threads.
  * @module
  */
 
@@ -14,7 +14,7 @@ import {
   type MemoryScope,
   type MemoryService,
 } from '@moonweaveai/orsus-experimental-memory'
-import { collectSessionEvidence } from '@moonweaveai/orsus-experimental-resident'
+import { collectSessionEvidence, unlessAborted } from '@moonweaveai/orsus-experimental-resident'
 import { createUserMessage, type UserMessage } from '@moonweaveai/orsus-llm'
 import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
 import type { MemoryCaller } from './caller.ts'
@@ -30,8 +30,8 @@ interface Recalled {
 
 /** Resolved every-turn memory behavior. */
 export interface ConversationMemorySpec {
-  /** Publish each completed turn's eligible text for fact derivation. */
-  readonly retain: boolean
+  /** Publish each completed turn's eligible text when retention is enabled and supported. */
+  readonly retainTurn: MemoryService['retainConversationTurn']
   /** Log memory recalled for each claimed prompt ahead of its request. */
   readonly recall: boolean
   /** Most facts and episodes one prompt recall considers. */
@@ -44,8 +44,8 @@ export interface ConversationMemorySpec {
 export interface ConversationMemoryDeps {
   /** The mounted memory provider. */
   readonly memory: () => MemoryService
-  /** Resolve the memory owner and scopes of a Session. */
-  readonly resolveCaller: (session: Session) => Promise<MemoryCaller>
+  /** Resolve the memory owner and scopes, or `undefined` when the Session binding excludes conversation memory. */
+  readonly resolveCaller: (session: Session) => Promise<MemoryCaller | undefined>
   /** Report a contained failure; memory never fails a turn. */
   readonly warn: (message: string, error: unknown) => void
 }
@@ -59,12 +59,12 @@ export interface ConversationPreStep {
 }
 
 /**
- * Choose where a Work Session's conversation memory lives: its Space when it belongs to one, otherwise the
- * owner's global scope, so later conversations in the same place recall it.
+ * Choose the bound resident's private agent scope, or, for an unbound Work Session, its Space or global scope.
  * @param canonical - the Session's resolved memory scopes.
  * @returns the scope receiving the Session's turns.
  */
 export function conversationScope(canonical: CanonicalMemoryScopes): MemoryScope {
+  if (canonical.residentId !== undefined) return canonical.writeScopes.agent
   return canonical.spaceId === undefined ? canonical.writeScopes.global : canonical.writeScopes.space
 }
 
@@ -99,7 +99,8 @@ export class ConversationMemory {
    * @param event - the appended event.
    */
   observe(session: Session, event: SessionEvent): void {
-    if (!this.accepting || !this.spec.retain || session.header.parentSession !== undefined) return
+    const retainTurn = this.spec.retainTurn
+    if (!this.accepting || retainTurn === undefined || session.header.parentSession !== undefined) return
     if (event.type === 'turn/start') {
       this.turns.set(session, [event])
       return
@@ -112,7 +113,7 @@ export class ConversationMemory {
     if (event.data.reason.kind !== 'completed') return
     const sources = [...collectSessionEvidence(turn).values()]
     if (!sources.some(source => source.role === 'user')) return
-    this.track(this.retain(session, sources))
+    this.track(this.retain(retainTurn, session, sources))
   }
 
   /**
@@ -127,7 +128,7 @@ export class ConversationMemory {
       || step.agent.session.header.parentSession !== undefined) return decision
     const query = claimedPromptText(step.messages)
     if (query === undefined) return decision
-    const recalled = await this.recall(step.agent.session, query)
+    const recalled = await unlessAborted(this.recall(step.agent.session, query), step.signal)
     if (recalled === undefined) return decision
     const { text, trust } = recalled
     return {
@@ -151,18 +152,20 @@ export class ConversationMemory {
     await Promise.allSettled([...this.pending])
   }
 
-  private async retain(session: Session, sources: readonly MemoryExtractionSource[]): Promise<void> {
-    const memory = this.deps.memory()
-    if (memory.retainConversationTurn === undefined) return
+  private async retain(
+    retainTurn: NonNullable<MemoryService['retainConversationTurn']>,
+    session: Session,
+    sources: readonly MemoryExtractionSource[],
+  ): Promise<void> {
     const caller = await this.deps.resolveCaller(session)
-    if (caller.isResident) return
-    await memory.retainConversationTurn(conversationScope(caller.canonical), session.id, sources)
+    if (caller === undefined) return
+    await retainTurn(conversationScope(caller.canonical), session.id, sources)
   }
 
   private async recall(session: Session, query: string): Promise<Recalled | undefined> {
     try {
       const caller = await this.deps.resolveCaller(session)
-      if (caller.isResident) return undefined
+      if (caller === undefined) return undefined
       const bundle = await this.deps.memory().compileLayered({
         ...caller.scopeInput,
         query,

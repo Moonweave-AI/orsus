@@ -315,7 +315,7 @@ export interface Config {
 ## `@moonweaveai/orsus-api-session-controller`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `fs` · `llm` · `remoteAccess` · `sessions` · `sessionProjections` · `sessionQuery` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/session-controller/src/index.ts:121`](../packages/api/session-controller/src/index.ts)
+- `source`: [`packages/api/session-controller/src/index.ts:126`](../packages/api/session-controller/src/index.ts)
 
 ```ts config-catalog
 /** Session Controller deployment policy. */
@@ -335,7 +335,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-api-settings-controller`
 
-- `source`: [`packages/api/settings-controller/src/index.ts:43`](../packages/api/settings-controller/src/index.ts)
+- `source`: [`packages/api/settings-controller/src/index.ts:45`](../packages/api/settings-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host integrations replaceable by direct unit tests. */
@@ -352,7 +352,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/orsus-api-space-controller`
 
 - `inject`: `spaceRegistry` · `orsusTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:168`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:170`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -520,8 +520,8 @@ export interface Config {
 ```ts config-catalog
 /** Local attachment backend configuration. */
 export interface Config {
-  /** Explicit harness home; omitted follows `ORSUS_HOME`, then `~/.dsh`. */
-  dshHome?: string
+  /** Explicit harness home; omitted follows `ORSUS_HOME`, then `~/.orsus`. */
+  orsusHome?: string
   /** Maximum encoded bytes accepted for one submitted image. Default: 20 MiB. */
   maxImageBytes?: number
   /** Maximum image count accepted in one submitted message. Default: 20. */
@@ -703,11 +703,14 @@ export interface Config {
 
 ## `@moonweaveai/orsus-client-ui-plugin-manager`
 
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
 - `source`: [`packages/client/ui-plugin-manager/src/index.ts:15`](../packages/client/ui-plugin-manager/src/index.ts)
 
 ```ts config-catalog
-/** Registry-probe deadline and process-local cache policy. */
+/** Registry-probe deadline, process-local cache policy, and what the browser half offers. */
 export interface Config {
+  /** Whether the browser half brings its own plugin page; false where another package owns it and shows only the settings forms. */
+  page: Volatile<boolean>
   /** Whether the dialog can compare the public npm registries. */
   registryProbeEnabled: boolean
   /** Deadline for the parallel HTTPS probes, including response cleanup. */
@@ -727,33 +730,38 @@ export interface Config {
 
 ```ts config-catalog
 /** Validated configuration object accepted by Cordis loader entries for this package. */
-export interface ScreenBarPluginConfig {
-  /** Milliseconds an unchanged partial transcript must remain stable before speculative task start. */
+export type ScreenBarPluginConfig = ResolvedScreenBarConfig
+
+/** Validated timing and audio parameters resolved from package configuration. */
+export interface ResolvedScreenBarConfig {
+  /** Milliseconds an interim partial must stay unchanged before speculative start fires (default 600). */
   readonly speculativeStableMs: number
-  /** Minimum character count required before speculative task start triggers. */
+  /** Minimum trimmed characters required before a stable partial starts speculatively (default 6). */
   readonly speculativeMinChars: number
-  /** Maximum RMS audio energy level allowed during the stable partial window before speculative start. */
+  /** RMS ceiling below which voice energy is considered settled for speculative start (default 0.045). */
   readonly speculativeEnergyCeiling: number
-  /** Target refresh rate in frames per second for the live voice waveform indicator. */
+  /** Waveform redraw frequency in frames per second during active voice capture (default 30). */
   readonly waveformFps: number
-  /** Countdown duration in milliseconds before a human-takeover pause automatically resumes. */
+  /** Stillness auto-resume countdown duration in milliseconds during `paused` (default 2500). */
   readonly pauseResumeMs: number
-  /** Window in milliseconds for detecting a double-Escape stop or draft-clear chord. */
+  /** Double-Escape stop chord window in milliseconds (default 1000). */
   readonly stopChordMs: number
-  /** Hold threshold in milliseconds distinguishing push-to-talk from toggle on the dictation shortcut. */
+  /** Hold threshold in milliseconds distinguishing push-to-talk from toggle on `⌘D` (default 280). */
   readonly pushToTalkHoldMs: number
-  /** Duration in milliseconds that a mid-run voice steering echo remains visible in the bar. */
+  /** Duration in milliseconds that `"You: …"` echo stays visible after voice/steering input (default 2000). */
   readonly heardEchoMs: number
-  /** Polling interval in milliseconds for refreshing OS permission statuses while the first-use sheet is visible. */
+  /** Live permission re-check interval in milliseconds while the onboarding sheet is visible (default 1000). */
   readonly permissionsPollMs: number
-  /** PCM input sample rate in Hertz encoded into `OAF1` voice frames. */
+  /** Target streaming audio sample rate in Hz (default 16000). */
   readonly audioSampleRate: SpeechSampleRate
-  /** Duration in milliseconds of each PCM frame sent over the voice channel. */
+  /** Target streaming audio frame duration in milliseconds (default 20). */
   readonly audioFrameMs: number
-  /** Fallback agent display name shown in the floating bar when no active agent name is bound. */
+  /** Default agent display name when a snapshot omits `agentName`. */
   readonly defaultAgentName: string
-  /** Most characters of each live task or thought text sent to the bar and the Orsus window. */
+  /** Most characters of each live task or thought text sent to the bar and the Orsus window (default 280). */
   readonly liveTextMaxChars: number
+  /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
+  readonly speechProviderId?: string
 }
 
 /** Supported mono PCM-16 input sample rates in Hz for real-time streaming recognition. */
@@ -892,7 +900,7 @@ export interface Config {
 ## `@moonweaveai/orsus-client-ui-theme`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/client/ui-theme/src/index.ts:20`](../packages/client/ui-theme/src/index.ts)
+- `source`: [`packages/client/ui-theme/src/index.ts:22`](../packages/client/ui-theme/src/index.ts)
 
 ```ts config-catalog
 /** Runtime preferences projected to the browser. */
@@ -941,6 +949,12 @@ export type ThemeAccent = typeof THEME_ACCENTS[number]
 export interface BasicCompactionConfig extends CompactionPolicyConfig {
   /** Exact provider/model overrides; duplicate targets fail plugin load. */
   modelPolicies?: ModelCompactPolicyConfig[]
+  /**
+   * Token thresholds a Session may choose instead of the policy threshold.
+   * Positive integers; defaults to 1M, 500K, 400K, 300K, 200K and 100K. A model
+   * is offered the four largest that its capacity allows.
+   */
+  thresholdChoices?: number[]
   /** Enable automatic step-boundary pressure and overflow-recovery listeners. Defaults to `true`. */
   auto?: boolean
 }
@@ -1029,8 +1043,8 @@ export interface Config {
 export interface Config {
   /** Credentials document path; defaults to `.credentials.yaml` under the harness home. */
   path?: string
-  /** Harness home used when `path` is omitted; defaults to `$ORSUS_HOME` or `~/.dsh`. */
-  dshHome?: string
+  /** Harness home used when `path` is omitted; defaults to `$ORSUS_HOME` or `~/.orsus`. */
+  orsusHome?: string
   /** Watch the document and hot-publish external edits; defaults to true. */
   watch?: boolean
   /** Watcher write-settle window in milliseconds; defaults to 100. */
@@ -1042,7 +1056,7 @@ export interface Config {
    * Defaults to `file`.
    */
   storage?: 'file' | 'keychain'
-  /** Keychain service name that groups this store's entries; defaults to `moonweaveai-dsh`. */
+  /** Keychain service name that groups this store's entries; defaults to `moonweaveai-dsh`, where earlier releases saved entries. */
   keychainService?: string
   /**
    * Move every secret still in the file into the keychain at startup, once the
@@ -1230,7 +1244,8 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
-- `source`: [`packages/experimental/automations/src/index.ts:64`](../packages/experimental/automations/src/index.ts)
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/experimental/automations/src/index.ts:73`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -1253,12 +1268,27 @@ export interface Config {
   maxRunsRetained: number
   /** Most ancestors examined when matching a record to a rule's scope. */
   maxScopeDepth: number
-  /** Seconds in the window that bounds how often one rule fires for one record. */
+  /** Seconds in the window that bounds how often one rule fires for one record or from outside events. */
   loopWindowSeconds: number
   /** Most times one rule starts for one record within the window; further events are recorded as skipped. */
   maxFiresPerRecordInWindow: number
+  /**
+   * Most times one rule starts from untrusted or outside events within the window before pausing itself.
+   * Keep it above one full delivery of a connected app (`maxEventsPerDelivery` of the integrations plugin):
+   * otherwise an ordinary refresh pauses the rule.
+   */
+  maxExternalFiresInWindow: number
   /** Seconds between checks for schedule rules. */
   scheduleTickSeconds: number
+  /** Minutes a rule's request waits for an agent that already works on as much as it may; 0 does not wait. */
+  agentWaitMinutes: number
+  /** Seconds between two attempts to hand over a waiting request. */
+  agentRetrySeconds: number
+  /**
+   * IANA zone stored with a `schedule` rule whose creator names none, such as an agent or an API caller.
+   * Empty, the default, is the Host system's zone.
+   */
+  scheduleTimeZone: string
   /** Minutes between scans for due records. */
   dueScanMinutes: number
   /** Most due records examined for one rule in one scan. */
@@ -1270,14 +1300,25 @@ export interface Config {
   /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
   failureAlertWindowMinutes: number
   /** Hostnames an `http` action may call (`*` allows all http/https hosts when explicitly enabled). Empty denies every host. */
-  httpAllowedHosts: string[]
+  httpAllowedHosts: Volatile<string[]>
   /** Seconds before an `http` action is aborted. */
   httpTimeoutSeconds: number
   /** Largest `http` request or response body, in bytes. */
   httpMaxBodyBytes: number
   /** Credential reference sent as a bearer token. Empty sends no credential. */
   httpCredentialRef: string
-  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Orsus-Webhook-Secret` or `Authorization: Bearer`. */
+  /**
+   * Secrets of incoming webhook and OneBot requests, sent as `X-Orsus-Webhook-Secret` or `Authorization: Bearer`.
+   * Each secret belongs to one Space, and a request reaches only the rules of that Space. Members create the secret of
+   * their Space on the Automations page; entries here are for deployments that set their own.
+   */
+  webhookSecrets: {
+    /** Id of the Space whose rules a request with the secret may start. */
+    space: string
+    /** The secret a sender presents. */
+    secret: string
+  }[]
+  /** Removed: a secret without a Space. Loading fails when it is set; use `webhookSecrets`. */
   webhookSecret: string
 }
 ```
@@ -1290,7 +1331,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `environments`
 - `refs`: [`EgressPosture`](../packages/experimental/environment/src/index.ts) · [`FeedbackVerdict`](subsystems/intervention.md#feedback)
-- `source`: [`packages/experimental/bench/src/index.ts:93`](../packages/experimental/bench/src/index.ts)
+- `source`: [`packages/experimental/bench/src/index.ts:95`](../packages/experimental/bench/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-bench`. */
@@ -2050,7 +2091,8 @@ export interface CotTranslationPreferences {
 ## `@moonweaveai/orsus-experimental-client-ui-environment-view`
 
 - `inject`: `typert` · `environments` · `environmentBindings` · `systemPrompt` · `sessionProjections`
-- `source`: [`packages/experimental/client-ui-environment-view/src/config.ts:6`](../packages/experimental/client-ui-environment-view/src/config.ts)
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/experimental/client-ui-environment-view/src/config.ts:41`](../packages/experimental/client-ui-environment-view/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of the environment view. */
@@ -2107,7 +2149,53 @@ export interface Config {
   deskThumbnailIntervalMs: number
   /** JPEG quality (1-100) for Desktop Strip thumbnails. */
   deskThumbnailQuality: number
+  /** Choices a person makes in Settings › Computer use; they apply without remounting the plugin. */
+  computerUse: Volatile<ComputerUseChoices>
 }
+
+/** A person's choices in Settings › Computer use, saved with the profile entry. */
+export interface ComputerUseChoices {
+  /** Browser of Host Agents; absent keeps the browser service's own mode. */
+  browserMode?: BrowserModeSetting | undefined
+  /** Which sites Agents may open; absent keeps the tab service's configured policy. */
+  sitePolicyMode?: BrowserSitePolicyModeSetting | undefined
+  /** Sites Agents may open when only listed sites are allowed. */
+  allowedOrigins: string[]
+  /** Sites Agents may never open. */
+  blockedOrigins: string[]
+  /** Whether full-screen sessions may open on this computer. */
+  fullScreenEnabled: boolean
+  /** Global shortcut of the full-screen bar, as an Electron accelerator. */
+  shortcut: string
+  /** Speed preset of full-screen sessions. */
+  speed: FullScreenSpeedSetting
+  /** Size of a new Agent computer. */
+  defaultSizePreset: DeskSizePreset
+  /** Where a new Agent computer runs. */
+  defaultSource: DeskProviderSource
+  /** Registry that container images are pulled from; blank uses each image's own. */
+  registryMirror: string
+  /** How long an Agent computer may stay unused before it sleeps. */
+  idleSleep: IdleSleepTimeoutSetting
+}
+
+/** Default agent browser launch mode (`BT-3`). */
+export type BrowserModeSetting = 'builtin-tab' | 'external-browser'
+
+/** Site navigation confirmation posture (`BT-3`). */
+export type BrowserSitePolicyModeSetting = 'any' | 'ask-new' | 'listed-only'
+
+/** Full-screen computer use action speed preset (`CU-11`). */
+export type FullScreenSpeedSetting = 'deliberate' | 'balanced' | 'fast'
+
+/** Provisioning size preset for an agent's virtual computer (`DK-3` / `DK-4`). */
+export type DeskSizePreset = 'small' | 'medium' | 'large'
+
+/** Compute source selectable when giving an agent a virtual computer (Q3). */
+export type DeskProviderSource = 'local-docker' | 'remote-ssh' | 'cloud'
+
+/** Idle sleep timeout for agent virtual computers (`DK-7`). */
+export type IdleSleepTimeoutSetting = '5m' | '15m' | '1h' | 'never'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-environment-view -->
 
@@ -2194,7 +2282,7 @@ export interface HomeConfig {
 
 ## `@moonweaveai/orsus-experimental-client-ui-knowledge`
 
-- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:8`](../packages/experimental/client-ui-knowledge/src/types.ts)
+- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:10`](../packages/experimental/client-ui-knowledge/src/types.ts)
 
 ```ts config-catalog
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -2214,6 +2302,28 @@ export interface KnowledgeConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-knowledge -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-session-workbench -->
+<a id="moonweaveaiorsus-experimental-client-ui-session-workbench"></a>
+
+## `@moonweaveai/orsus-experimental-client-ui-session-workbench`
+
+- `inject`: `connection` · `subprocess`
+- `source`: [`packages/experimental/client-ui-session-workbench/src/config.ts:8`](../packages/experimental/client-ui-session-workbench/src/config.ts)
+
+```ts config-catalog
+/** Input configuration accepted by the Session workbench Host plugin. */
+export interface WorkbenchConfigInput {
+  /** Limits on unsaved editor drafts retained by the client. */
+  readonly drafts?: {
+    /** Maximum number of simultaneous unsaved draft files. */
+    readonly maxFiles?: number
+    /** Maximum byte size of a single unsaved draft file. */
+    readonly maxBytes?: number
+  }
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-session-workbench -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-space-views -->
 <a id="moonweaveaiorsus-experimental-client-ui-space-views"></a>
@@ -2242,6 +2352,49 @@ export interface FormConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-space-views -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-code-review -->
+<a id="moonweaveaiorsus-experimental-code-review"></a>
+
+## `@moonweaveai/orsus-experimental-code-review`
+
+- `inject`: `storageDomain` · `subprocess` · `spaceRegistry` · `workspaceRegistry` · `tools`
+- `source`: [`packages/experimental/code-review/src/index.ts:52`](../packages/experimental/code-review/src/index.ts)
+
+```ts config-catalog
+/** Settings. */
+export interface Config {
+  /** Seconds a source's list is reused for the same viewer. */
+  cacheSeconds: number
+  /** Rows of one page of the list. */
+  pageSize: number
+  /** Most rows read from one source. */
+  listLimit: number
+  /** Most lines of one file difference; a longer file is reported as too large. */
+  maxDiffLines: number
+  /** Most files of one review. */
+  maxFiles: number
+  /** Most recently changed repositories read for the team group on GitHub and GitLab. */
+  teamRepositories: number
+  /** Branch names tried as the base of local branches when the remote names none. */
+  baseBranches: string[]
+  /** Most local branches listed for one repository. */
+  maxBranches: number
+  /** Git executable. */
+  gitCommand: string
+  /** Deadline of one Git command in milliseconds. */
+  gitTimeoutMs: number
+  /** Most bytes of one Git output. */
+  gitOutputBytes: number
+  /** Longest comment or commit message. */
+  maxBodyChars: number
+  /** Most characters one tool read returns. */
+  readChars: number
+  /** Longest content shown for approval; longer changes are refused. */
+  approvalChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-code-review -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp -->
 <a id="moonweaveaiorsus-experimental-computer-use-cua-driver-mcp"></a>
@@ -2641,6 +2794,8 @@ export interface Config {
   globalDailyActivationCap: number
   /** Maximum direct messages one resident takes per UTC day. */
   directMessagesPerDay: number
+  /** Maximum automation runs one resident takes per UTC day through the built-in automation route. */
+  automationRunsPerDay: number
   /** Days after creation during which a new resident only posts digests. */
   digestOnlyDays: number
   /** Maximum concurrent open work threads per resident. */
@@ -2786,7 +2941,7 @@ export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
 ## `@moonweaveai/orsus-experimental-environment-docker`
 
 - `inject`: `environments`
-- `source`: [`packages/experimental/environment-docker/src/config.ts:73`](../packages/experimental/environment-docker/src/config.ts)
+- `source`: [`packages/experimental/environment-docker/src/config.ts:80`](../packages/experimental/environment-docker/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
@@ -2816,6 +2971,15 @@ export interface Config {
   apiVersion: string
   /** Prefix of container, network, and volume names. */
   namePrefix: string
+  /**
+   * Private IPv4 range in CIDR notation that the subnets of the per-environment internal networks are taken from. The
+   * default lies outside the Docker default address pools.
+   */
+  networkSubnetRange: string
+  /** Prefix length of each internal network's subnet, from the range's own to 29; the default range holds 4096 `/28` subnets. */
+  networkSubnetPrefix: number
+  /** Subnets requested for one network before an Engine that keeps refusing them as overlapping ends the creation. */
+  networkSubnetAttempts: number
   /**
    * How helper data streams reach the Host. `sockets` bind-mounts an owner-only Host directory and dials Unix
    * sockets in it, which needs an Engine on the Host's own kernel (Linux). `admin-only` mounts no Host directory:
@@ -3157,7 +3321,7 @@ export type ImageName = (typeof IMAGE_NAMES)[number]
 
 - `inject`: `environments`
 - `refs`: [`SshConnectionConfig`](#moonweaveaiorsus-ssh)
-- `source`: [`packages/experimental/environment-ssh/src/index.ts:51`](../packages/experimental/environment-ssh/src/index.ts)
+- `source`: [`packages/experimental/environment-ssh/src/index.ts:52`](../packages/experimental/environment-ssh/src/index.ts)
 
 ```ts config-catalog
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
@@ -3208,7 +3372,7 @@ export type SshAliasConnectionConfig = Omit<SshConnectionConfig, 'host'>
 ## `@moonweaveai/orsus-experimental-evidence`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/evidence/src/index.ts:67`](../packages/experimental/evidence/src/index.ts)
+- `source`: [`packages/experimental/evidence/src/index.ts:85`](../packages/experimental/evidence/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-evidence`. */
@@ -3534,6 +3698,70 @@ export interface InspectorOptions {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-inspector -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-integrations -->
+<a id="moonweaveaiorsus-experimental-integrations"></a>
+
+## `@moonweaveai/orsus-experimental-integrations`
+
+- `inject`: `storageDomain` · `credentials` · `spaceRegistry` · `tools` · `agents`
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/experimental/integrations/src/config.ts:60`](../packages/experimental/integrations/src/config.ts)
+
+```ts config-catalog
+/** Resolved configuration. */
+export interface Config extends Limits {
+  /** Refuse apps whose calls can produce a bill. */
+  readonly freeOnly: Volatile<boolean>
+  /** Seconds between two questions for changes. */
+  readonly pollSeconds: Volatile<number>
+  /** Days a receipt is kept. */
+  readonly receiptDays: Volatile<number>
+}
+
+/** Deployment limits of the plugin. */
+export interface Limits {
+  /** Deadline of one request to a connected server, in milliseconds. */
+  readonly requestTimeoutMs: number
+  /** Largest answer of a server in bytes. */
+  readonly maxBodyBytes: number
+  /** Most repeats of a read that a server asked to slow down. */
+  readonly maxRetries: number
+  /** Longest wait before a repeat, in milliseconds. */
+  readonly maxWaitMs: number
+  /** Most items one list operation returns. */
+  readonly maxItems: number
+  /** Most receipts kept. */
+  readonly receiptCount: number
+  /** Days a delivered change is remembered for de-duplication. */
+  readonly deliveryDays: number
+  /** Most remembered changes. */
+  readonly deliveryCount: number
+  /** Largest accepted delivery in bytes. */
+  readonly maxDeliveryBytes: number
+  /** Most events accepted in one webhook delivery. */
+  readonly maxEventsPerDelivery: number
+  /** Most offers of one change to a failing listener. */
+  readonly deliveryAttempts: number
+  /** Seconds before the second offer of a change. */
+  readonly retrySeconds: number
+  /** Longest pause after repeated failures, in seconds. */
+  readonly maxBackoffSeconds: number
+  /** Milliseconds after start before stored changes are offered. */
+  readonly startDelayMs: number
+  /** Milliseconds a started sign-in stays valid. */
+  readonly signInTtlMs: number
+  /** A token that ends within this many milliseconds is renewed before use. */
+  readonly refreshBeforeMs: number
+  /** Most operations one `connector_find` answer lists. */
+  readonly findOperations: number
+  /** Most characters of an operation result shown to the model. */
+  readonly resultChars: number
+  /** Most characters of content a person is asked to approve; a longer call is refused. */
+  readonly approvalChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-integrations -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-intervention -->
 <a id="moonweaveaiorsus-experimental-intervention"></a>
 
@@ -3749,14 +3977,16 @@ export interface Config {
 
 ## `@moonweaveai/orsus-experimental-memory-pipeline`
 
-- `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts)
-- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:282`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+- `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:289`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
 
 ```ts config-catalog
 /** Serializable Cordis configuration fields validated by {@link Config}. */
 export interface OrsusMemoryEngineSchemaConfig {
   /** Storage backend (`'embedded'` zero-Docker default via `node:sqlite`, or `'postgres'` for advanced/team PG17). */
   readonly storageMode?: OrsusMemoryStorageMode
+  /** Backend chosen in Memory Settings; `'configured'` follows `storageMode`. A PostgreSQL address lives in the credential store. */
+  readonly storageChoice?: Volatile<'configured' | OrsusMemoryStorageMode>
   /** Custom file path for the embedded SQLite database (defaults to `<ORSUS_HOME>/memory/agent-memory.sqlite`). */
   readonly path?: string
   /** Optional SQLite angular index search effort. */
@@ -3770,7 +4000,7 @@ export interface OrsusMemoryEngineSchemaConfig {
   /** Tenant identifier (defaults to `'default'`). */
   readonly tenantId?: string
   /** Optional per-role `provider/model` overrides chosen strictly from Orsus's configured LLM catalog. */
-  readonly llmRoleOverrides?: Readonly<Partial<Record<keyof EngineLlmRoleOverrides, string>>>
+  readonly llmRoleOverrides?: Volatile<Readonly<Partial<Record<keyof EngineLlmRoleOverrides, string>>>>
   /** Optional local model storage directory for compact Tier 1 GGUF assets. */
   readonly localModelDir?: string
   /** Operational limits and model settings resolved by the pipeline configuration. */
@@ -3986,7 +4216,7 @@ export interface QQMediaConfig {
 ## `@moonweaveai/orsus-experimental-objectives`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/objectives/src/index.ts:38`](../packages/experimental/objectives/src/index.ts)
+- `source`: [`packages/experimental/objectives/src/index.ts:39`](../packages/experimental/objectives/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the objective service. */
@@ -4015,13 +4245,30 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-objectives -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-openui -->
+<a id="moonweaveaiorsus-experimental-openui"></a>
+
+## `@moonweaveai/orsus-experimental-openui`
+
+- `inject`: `systemPrompt`
+- `source`: [`packages/experimental/openui/src/index.ts:23`](../packages/experimental/openui/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the plugin. */
+export interface Config {
+  /** Whether the model is told about the interface parts. Stored blocks keep drawing when this is off. */
+  enabled: boolean
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-openui -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-org -->
 <a id="moonweaveaiorsus-experimental-org"></a>
 
 ## `@moonweaveai/orsus-experimental-org`
 
 - `inject`: `storageDomain` · `humanInbox`
-- `source`: [`packages/experimental/org/src/index.ts:43`](../packages/experimental/org/src/index.ts)
+- `source`: [`packages/experimental/org/src/index.ts:45`](../packages/experimental/org/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the organization registry. */
@@ -4498,7 +4745,7 @@ export type SlashDateOrder = 'mdy' | 'dmy'
 
 ## `@moonweaveai/orsus-experimental-pack-science`
 
-- `source`: [`packages/experimental/pack-science/src/config.ts:91`](../packages/experimental/pack-science/src/config.ts)
+- `source`: [`packages/experimental/pack-science/src/config.ts:90`](../packages/experimental/pack-science/src/config.ts)
 
 ```ts config-catalog
 /** Input accepted from `cordis.yml` or `ORSUS_SCIENCE_MCP_CONFIG`; omitted fields take schema defaults. */
@@ -5169,8 +5416,13 @@ export type VerifyCadence = (typeof VERIFY_CADENCES)[number]
 export interface Config {
   /** Most recipients besides the creator in one group. */
   readonly maxGroupRecipients: number
-  /** Agent envelopes in one handoff thread before it shows as capped and is frozen. */
-  readonly maxHandoffHops: number
+  /**
+   * Highest handoff limit a group may choose. When set, it is also the limit of a group that chose none, unless
+   * `defaultHandoffHops` names another.
+   */
+  readonly maxHandoffHops?: number
+  /** Agent envelopes one handoff thread may hold in a group that chose no limit, before it is capped and frozen. */
+  readonly defaultHandoffHops?: number
   /** Days a deleted group stays restorable before it is permanently removed. */
   readonly groupRetentionDays: number
 }
@@ -5183,7 +5435,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-space-peer-auth`
 
 - `inject`: `connection` · `spaceRegistry`
-- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:42`](../packages/experimental/space-peer-auth/src/local-owner.ts)
+- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:45`](../packages/experimental/space-peer-auth/src/local-owner.ts)
 
 ```ts config-catalog
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -5192,6 +5444,8 @@ export interface ConfigInput {
   readonly localOwner?: Partial<LocalOwnerConfig>
   /** Browser SAML settings. The public base URL is required to enable the routes. */
   readonly saml?: Pick<SpaceSamlConfig, 'publicBaseUrl'> & Partial<SpaceSamlConfig>
+  /** Visitor comment limits; absent fields take their defaults. */
+  readonly publicComments?: Partial<PublicCommentLimits>
 }
 
 /** Deployment settings of the automatic local-owner binding. */
@@ -5224,6 +5478,22 @@ export interface SpaceSamlConfig {
   /** Deadline for retrieving the configured IdP metadata, in milliseconds. */
   metadataTimeoutMs: number
 }
+
+/** Limits of public visitor comments. */
+export interface PublicCommentLimits {
+  /** Most characters of one comment. */
+  readonly maxTextLength: number
+  /** Most characters of a visitor's display name. */
+  readonly maxNameLength: number
+  /** Most comments one link accepts in an hour. */
+  readonly perLinkPerHour: number
+  /** Most comment posts one network address may make in an hour. */
+  readonly perAddressPerHour: number
+  /** Most public comments one page keeps. */
+  readonly maxPerPage: number
+  /** Addresses or CIDR ranges of the reverse proxies whose `X-Forwarded-For` names the visitor. */
+  readonly trustedProxies: string[]
+}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-space-peer-auth -->
 
@@ -5233,7 +5503,7 @@ export interface SpaceSamlConfig {
 ## `@moonweaveai/orsus-experimental-speech-to-text`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/speech-to-text/src/index.ts:42`](../packages/experimental/speech-to-text/src/index.ts)
+- `source`: [`packages/experimental/speech-to-text/src/index.ts:49`](../packages/experimental/speech-to-text/src/index.ts)
 
 ```ts config-catalog
 /** Live selection read before a transcription starts; `configure()` writes it through the profile. */
@@ -5541,7 +5811,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-tool-memory`
 
 - `inject`: `tools` · `memory`
-- `source`: [`packages/experimental/tool-memory/src/index.ts:42`](../packages/experimental/tool-memory/src/index.ts)
+- `source`: [`packages/experimental/tool-memory/src/index.ts:43`](../packages/experimental/tool-memory/src/index.ts)
 
 ```ts config-catalog
 /** Bounds on tool arguments and results. */
@@ -5777,15 +6047,29 @@ export interface ProbationConfig {
 ## `@moonweaveai/orsus-experimental-workspace-comms`
 
 - `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
-- `source`: [`packages/experimental/workspace-comms/src/index.ts:136`](../packages/experimental/workspace-comms/src/index.ts)
+- `source`: [`packages/experimental/workspace-comms/src/index.ts:138`](../packages/experimental/workspace-comms/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the communication kinds. */
-export interface Config {
+export interface Config extends StartCheckpointLimits {
   /** Most recent messages of a conversation that `query` lists. */
   readonly historyWindow: number
   /** Most Inbox items `query` lists for a member. */
   readonly inboxWindow: number
+}
+
+/** Limits of the automatic start checkpoints. */
+export interface StartCheckpointLimits {
+  /** Longest a capture runs before it is cancelled, in milliseconds. */
+  readonly startCheckpointTimeoutMs: number
+  /** Most files a workspace may hold to be captured. */
+  readonly startCheckpointMaxFiles: number
+  /** Most bytes those files may hold together. */
+  readonly startCheckpointMaxBytes: number
+  /** Most automatic checkpoints kept; older ones are removed. */
+  readonly startCheckpointKeep: number
+  /** Days an automatic checkpoint is kept. */
+  readonly startCheckpointKeepDays: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-comms -->
@@ -5796,7 +6080,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-workspace-domain`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `residents` · `humanInbox`
-- `source`: [`packages/experimental/workspace-domain/src/index.ts:72`](../packages/experimental/workspace-domain/src/index.ts)
+- `source`: [`packages/experimental/workspace-domain/src/index.ts:74`](../packages/experimental/workspace-domain/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workspace domain. */
@@ -5817,7 +6101,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-workspace-knowledge`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `workspaceDomain`
-- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:43`](../packages/experimental/workspace-knowledge/src/index.ts)
+- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:51`](../packages/experimental/workspace-knowledge/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the knowledge kinds. */
@@ -5842,7 +6126,7 @@ export interface KnowledgeLimits {
 
 - `inject`: `workspaceDomain` · `storageDomain` · `spaceRegistry` · `org` · `residents` · `agentManagement` · `humanInbox` · `memberPreferences` · `autonomyAllowances`
 - `refs`: [`AutonomyMode`](../packages/experimental/resident/src/index.ts)
-- `source`: [`packages/experimental/workspace-people/src/index.ts:77`](../packages/experimental/workspace-people/src/index.ts)
+- `source`: [`packages/experimental/workspace-people/src/index.ts:78`](../packages/experimental/workspace-people/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the people kinds. */
@@ -5858,13 +6142,32 @@ export type Autonomy = AutonomyMode
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-people -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-work -->
+<a id="moonweaveaiorsus-experimental-workspace-work"></a>
+
+## `@moonweaveai/orsus-experimental-workspace-work`
+
+- `inject`: `storageDomain` · `workspaceDomain`
+- `source`: [`packages/experimental/workspace-work/src/index.ts:75`](../packages/experimental/workspace-work/src/index.ts)
+
+```ts config-catalog
+/** Settings of the work area. */
+export interface Config {
+  /** Seconds between two looks for calendar runs whose time has come. */
+  plannedRunCheckSeconds: number
+  /** Minutes after its planned time during which a calendar run still starts, for example after the computer woke up. */
+  plannedRunLateMinutes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-work -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-worktree -->
 <a id="moonweaveaiorsus-experimental-worktree"></a>
 
 ## `@moonweaveai/orsus-experimental-worktree`
 
 - `inject`: `workingDirectory` · `fs` · `subprocess` · `sandbox` · `sandboxPolicy`
-- `source`: [`packages/experimental/worktree/src/index.ts:42`](../packages/experimental/worktree/src/index.ts)
+- `source`: [`packages/experimental/worktree/src/index.ts:54`](../packages/experimental/worktree/src/index.ts)
 
 ```ts config-catalog
 /** Worktree location, generated names, executables, and subprocess resource limits. */
@@ -6787,7 +7090,7 @@ export interface LspLocalServerConfig {
 ## `@moonweaveai/orsus-mcp-client`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-client/src/index.ts:187`](../packages/mcp/mcp-client/src/index.ts)
+- `source`: [`packages/mcp/mcp-client/src/index.ts:193`](../packages/mcp/mcp-client/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for one stdio or Streamable HTTP MCP server. */
@@ -6823,7 +7126,10 @@ export interface StdioConfig {
   taskPollIntervalMs?: number
   /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
   tasks?: TaskPollConfig
-  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  /**
+   * Require the MCP specification revision `2026-07-28`, the only accepted value. Omitted, the
+   * connection tries that revision first and uses the `initialize` handshake with a server that lacks it.
+   */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
@@ -6867,7 +7173,10 @@ export interface StreamableHttpConfig {
   taskPollIntervalMs?: number
   /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
   tasks?: TaskPollConfig
-  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  /**
+   * Require the MCP specification revision `2026-07-28`, the only accepted value. Omitted, the
+   * connection tries that revision first and uses the `initialize` handshake with a server that lacks it.
+   */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
@@ -6975,7 +7284,7 @@ export interface Config {
   maxCachedBytes: number
   /** Maximum retained source-version aliases to cached content. */
   maxSourceEntries: number
-  /** Conversion deadline in milliseconds; excludes the DSH queue. */
+  /** Conversion deadline in milliseconds; excludes the Orsus queue. */
   timeoutMs: number
   /** Maximum authorized source bytes. */
   maxInputBytes: number
@@ -7008,7 +7317,7 @@ export interface Config {
 
 - `inject`: `shell` · `approval` · `sessions` · `sessionProjections`
 - `refs`: [`ApprovalPolicy`](subsystems/approval.md) · [`SandboxMode`](subsystems/sandbox.md) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/interaction/permission-presets/src/index.ts:161`](../packages/interaction/permission-presets/src/index.ts)
+- `source`: [`packages/interaction/permission-presets/src/index.ts:227`](../packages/interaction/permission-presets/src/index.ts)
 
 ```ts config-catalog
 /** The {@link PermissionPresetService} config: preset table and composition default. */
@@ -7099,7 +7408,7 @@ export interface PlanModeConfig {
 ```ts config-catalog
 /** The pnpm executable, registries, and limits for diagnostics, lookups and connection checks. */
 export interface Config {
-  /** The pnpm executable name or path; resolved through `PATH` like the `dsh plugin` command. */
+  /** The pnpm executable name or path; resolved through `PATH` like the `orsus plugin` command. */
   pnpmCommand?: string
   /** Maximum retained package-operation diagnostic bytes. */
   outputBytes?: number
@@ -7394,7 +7703,7 @@ export interface Config {
 
 - `inject`: `sessionProjections`
 - `refs`: [`SandboxMode`](subsystems/sandbox.md)
-- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:78`](../packages/sandbox/sandbox-policy/src/index.ts)
+- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:87`](../packages/sandbox/sandbox-policy/src/index.ts)
 
 ```ts config-catalog
 /**
@@ -7790,8 +8099,8 @@ export interface Config extends SessionTitleLlmConfig {
 ```ts config-catalog
 /** Plugin config (all optional — the built-in facts resolve without defaults). */
 export interface Config {
-  /** Orsus home directory exposed as `ORSUS_HOME`; defaults to `$ORSUS_HOME` or `~/.dsh`. */
-  dshHome?: string
+  /** Orsus home directory exposed as `ORSUS_HOME`; defaults to `$ORSUS_HOME` or `~/.orsus`. */
+  orsusHome?: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-shell-env -->
@@ -7801,7 +8110,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-skill`
 
-- `source`: [`packages/skill/skill/src/index.ts:454`](../packages/skill/skill/src/index.ts)
+- `source`: [`packages/skill/skill/src/index.ts:455`](../packages/skill/skill/src/index.ts)
 
 ```ts config-catalog
 /** Skill registry configuration. */
@@ -7818,7 +8127,7 @@ export interface Config {
 ## `@moonweaveai/orsus-skill-filesystem`
 
 - `inject`: `skills`
-- `source`: [`packages/skill/skill-filesystem/src/index.ts:80`](../packages/skill/skill-filesystem/src/index.ts)
+- `source`: [`packages/skill/skill-filesystem/src/index.ts:128`](../packages/skill/skill-filesystem/src/index.ts)
 
 ```ts config-catalog
 /** Local filesystem skill provider configuration. */
@@ -7827,8 +8136,8 @@ export interface Config {
   providerName?: string
   /** Whether project and user roots are included around custom roots. */
   includeDefaultRoots?: boolean
-  /** Orsus config root. Defaults to `$ORSUS_HOME` or `~/.dsh`. */
-  dshHome?: string
+  /** Orsus config root. Defaults to `$ORSUS_HOME` or `~/.orsus`. */
+  orsusHome?: string
   /** Shared agent config root. Defaults to `$ORSUS_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
   /** Additional skill roots scanned after project roots and before user roots. */
@@ -7862,7 +8171,10 @@ export interface Config {
   thirdPartyMaxBytes?: number
   /** Maximum UTF-8 bytes allowed for a loaded `SKILL.md` instruction body (defaults to 128 KiB). */
   maxBodyBytes?: number
-  /** Explicitly trusted project roots whose `.orsus/skills`, `.dsh/skills`, and `.agents/skills` may load. */
+  /**
+   * Project roots whose `.orsus/skills`, `.dsh/skills`, and `.agents/skills` may load, in addition to the folders a
+   * person trusted ({@link TrustedFolders}).
+   */
   trustedProjectRoots?: string[]
   /** Opt-in override trusting all discovered project roots when the host manages workspace trust externally. */
   trustProjectRoots?: boolean
@@ -8018,7 +8330,7 @@ export type SshSecretResolver = () => Promise<string | undefined>
 ## `@moonweaveai/orsus-storage-domain`
 
 - `inject`: `storage`
-- `source`: [`packages/storage/storage-domain/src/index.ts:143`](../packages/storage/storage-domain/src/index.ts)
+- `source`: [`packages/storage/storage-domain/src/index.ts:144`](../packages/storage/storage-domain/src/index.ts)
 
 ```ts config-catalog
 /**
@@ -8106,7 +8418,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 
 - `inject`: `workingDirectory`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/subagent/subagent/src/index.ts:220`](../packages/subagent/subagent/src/index.ts)
+- `source`: [`packages/subagent/subagent/src/index.ts:222`](../packages/subagent/subagent/src/index.ts)
 
 ```ts config-catalog
 /** Host configuration for continuable subagent capacity. */
@@ -8217,7 +8529,7 @@ export type ClaudeCodePermissionMode = typeof CLAUDE_CODE_PERMISSION_MODES[numbe
 ## `@moonweaveai/orsus-subagent-codex`
 
 - `inject`: `subagents` · `subprocess`
-- `source`: [`packages/subagent/subagent-codex/src/index.ts:44`](../packages/subagent/subagent-codex/src/index.ts)
+- `source`: [`packages/subagent/subagent-codex/src/index.ts:45`](../packages/subagent/subagent-codex/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned model, permission, environment, and process-release settings. */
@@ -8275,16 +8587,16 @@ export interface Config {
 ```ts config-catalog
 /** Config: how to spawn and drive the child SDK runtime process. */
 export interface Config {
-  /** Provider name on `ctx.subagents` (default `dsh-sdk`). */
+  /** Provider name on `ctx.subagents` (default `orsus-sdk`). */
   providerName: string
-  /** Explicit dsh CLI module, resolved and checked at plugin load; omission uses the SDK dependency. */
-  dshBin?: string
+  /** Explicit orsus CLI module, resolved and checked at plugin load; omission uses the SDK dependency. */
+  orsusBin?: string
   /** Named child profile (default `sdk`). */
   profile: string
   /** Ordered per-launch profile patch files, resolved and checked at plugin load. */
   patches: string[]
   /** Absolute isolated Harness home for every nested child process. */
-  dshHome: string
+  orsusHome: string
   /** Provider route the child runtime initializes with (default `orsus-official`). */
   provider: string
   /** Model the child runtime initializes with (default `deepseek-flash`). */
@@ -9059,7 +9371,7 @@ export interface Config {
   /**
    * Expose `run_in_background` (default true); disabled calls are also
    * rejected. A background run needs a live `ctx.jobs` registry with a
-   * controller serving the caller (`dsh-jobs-local` plus `dsh-tool-jobs` in
+   * controller serving the caller (`orsus-jobs-local` plus `orsus-tool-jobs` in
    * the shipped composition); without one the call fails with the missing
    * piece named.
    */
@@ -9097,7 +9409,7 @@ export interface Config {
 ## `@moonweaveai/orsus-tools`
 
 - `inject`: `systemPrompt`
-- `source`: [`packages/core/tools/src/index.ts:721`](../packages/core/tools/src/index.ts)
+- `source`: [`packages/core/tools/src/index.ts:722`](../packages/core/tools/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: how the registered tools are presented to the model. */
@@ -9150,7 +9462,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:238`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:243`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -9463,7 +9775,7 @@ export interface Config {
 ## `@moonweaveai/orsus-workspace-changes`
 
 - `inject`: `subprocess` · `fs`
-- `source`: [`packages/deliverables/workspace-changes/src/index.ts:37`](../packages/deliverables/workspace-changes/src/index.ts)
+- `source`: [`packages/deliverables/workspace-changes/src/index.ts:48`](../packages/deliverables/workspace-changes/src/index.ts)
 
 ```ts config-catalog
 /** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
@@ -9538,6 +9850,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/orsus-client-ui-shortcuts` | — | [`packages/client/ui-shortcuts/src/index.ts`](../packages/client/ui-shortcuts/src/index.ts) |
 | `@moonweaveai/orsus-client-ui-sidebar` | — | [`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts) |
 | `@moonweaveai/orsus-client-ui-sidebar-browser` | — | [`packages/client/ui-sidebar-browser/src/index.ts`](../packages/client/ui-sidebar-browser/src/index.ts) |
+| `@moonweaveai/orsus-client-ui-sidebar-files` | — | [`packages/client/ui-sidebar-files/src/index.ts`](../packages/client/ui-sidebar-files/src/index.ts) |
 | `@moonweaveai/orsus-client-ui-sidebar-right` | — | [`packages/client/ui-sidebar-right/src/index.ts`](../packages/client/ui-sidebar-right/src/index.ts) |
 | `@moonweaveai/orsus-client-ui-sidebar-terminal` | — | [`packages/client/ui-sidebar-terminal/src/index.ts`](../packages/client/ui-sidebar-terminal/src/index.ts) |
 | `@moonweaveai/orsus-client-ui-skill` | — | [`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts) |
@@ -9560,6 +9873,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/orsus-entity-ref` | — | [`packages/context/entity-ref/src/index.ts`](../packages/context/entity-ref/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-agent-team` | — | [`packages/experimental/client-ui-agent-team/src/index.ts`](../packages/experimental/client-ui-agent-team/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-claude-code-mods` | — | [`packages/experimental/client-ui-claude-code-mods/src/index.ts`](../packages/experimental/client-ui-claude-code-mods/src/index.ts) |
+| `@moonweaveai/orsus-experimental-client-ui-code-review` | — | [`packages/experimental/client-ui-code-review/src/index.ts`](../packages/experimental/client-ui-code-review/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-comms` | — | [`packages/experimental/client-ui-comms/src/index.ts`](../packages/experimental/client-ui-comms/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-customize` | — | [`packages/experimental/client-ui-customize/src/index.ts`](../packages/experimental/client-ui-customize/src/index.ts) |
@@ -9567,17 +9881,16 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/orsus-experimental-client-ui-files` | — | [`packages/experimental/client-ui-files/src/index.ts`](../packages/experimental/client-ui-files/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-people` | — | [`packages/experimental/client-ui-people/src/index.ts`](../packages/experimental/client-ui-people/src/index.ts) |
-| `@moonweaveai/orsus-experimental-client-ui-session-workbench` | `connection` · `subprocess` | [`packages/experimental/client-ui-session-workbench/src/index.ts`](../packages/experimental/client-ui-session-workbench/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-ui-work` | — | [`packages/experimental/client-ui-work/src/index.ts`](../packages/experimental/client-ui-work/src/index.ts) |
 | `@moonweaveai/orsus-experimental-client-workspace-store` | — | [`packages/experimental/client-workspace-store/src/index.ts`](../packages/experimental/client-workspace-store/src/index.ts) |
 | `@moonweaveai/orsus-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
+| `@moonweaveai/orsus-experimental-integration-apps` | `integrations` | [`packages/experimental/integration-apps/src/index.ts`](../packages/experimental/integration-apps/src/index.ts) |
 | `@moonweaveai/orsus-experimental-mcp-environment` | `agents` · `environments` · `environmentBindings` · `remoteHelper` | [`packages/experimental/mcp-environment/src/index.ts`](../packages/experimental/mcp-environment/src/index.ts) |
 | `@moonweaveai/orsus-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@moonweaveai/orsus-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/orsus-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
 | `@moonweaveai/orsus-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
-| `@moonweaveai/orsus-experimental-workspace-work` | `storageDomain` · `workspaceDomain` | [`packages/experimental/workspace-work/src/index.ts`](../packages/experimental/workspace-work/src/index.ts) |
 | `@moonweaveai/orsus-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
 | `@moonweaveai/orsus-goal-round-driver` | `agents` · `goals` · `sessions` | [`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts) |
 | `@moonweaveai/orsus-harness-dev-context` | `systemPrompt` · `sessionProjections` · `webApp` | [`packages/context/harness-dev-context/src/index.ts`](../packages/context/harness-dev-context/src/index.ts) |

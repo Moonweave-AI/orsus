@@ -11,12 +11,12 @@ import { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import { FactId } from '@moonweaveai/orsus-experimental-memory'
 import { memberRefSchema } from '@moonweaveai/orsus-experimental-resident'
 import {
-  INBOX_AUDIT_ACTIONS, INBOX_DECISION_SCOPES, INBOX_DECISIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, INBOX_RISK_LEVELS,
+  INBOX_ACTIVITY_VERBS, INBOX_AUDIT_ACTIONS, INBOX_DECISION_SCOPES, INBOX_DECISIONS, INBOX_ITEM_KINDS, INBOX_ITEM_STATES, INBOX_RISK_LEVELS,
   INBOX_RISK_MODES, InboxItemId,
 } from './types.ts'
 import { AUDIT_STREAM_KINDS } from './audit-stream-types.ts'
 import type { AuditStreamRecord } from './audit-stream-types.ts'
-import type { ComputerActApprovalPayload, InboxActivationId, InboxAuditEntry, HumanInboxItem } from './types.ts'
+import type { ComputerActApprovalPayload, InboxActivationId, InboxAuditEntry, HumanInboxItem, InboxText } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const itemId = z.string().min(1).transform(value => InboxItemId(value))
@@ -55,6 +55,7 @@ export const inboxActionSchema = z.union([
 /** Schema of the sandbox-derived {@link InboxRisk}. */
 export const inboxRiskSchema = z.object({
   level: z.enum(INBOX_RISK_LEVELS),
+  tier: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
   sandboxMode: z.enum(INBOX_RISK_MODES),
   note: z.string().min(1),
 })
@@ -105,6 +106,14 @@ export const computerActApprovalPayloadSchema: z.ZodType<ComputerActApprovalPayl
   },
 }))
 
+/** Stored form of a text the client renders from its dictionaries: a key with optional scalar parameters. */
+export const i18nTextSchema = z.object({
+  key: z.string().min(1),
+  params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+})
+
+const inboxTextSchema: z.ZodType<InboxText> = i18nTextSchema
+
 /** Schema of a stored {@link HumanInboxItem}. */
 export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   id: itemId,
@@ -140,6 +149,7 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
     verdict: z.enum(INBOX_DECISIONS),
     scope: z.enum(INBOX_DECISION_SCOPES).optional(),
     by: memberRefSchema,
+    storedAllowance: z.boolean().optional(),
     at: epochMs,
   }).optional(),
   risk: inboxRiskSchema.optional(),
@@ -161,6 +171,32 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
     consumedAt: epochMs.optional(),
   }).optional(),
   computerAct: computerActApprovalPayloadSchema.optional(),
+  askedBy: z.object({
+    actionClass: z.string(),
+    level: z.number(),
+    mode: z.enum(['ask', 'auto', 'full']),
+    by: z.enum(['level', 'mode', 'sensitive-class', 'sink', 'rule']),
+    rule: z.string().optional(),
+  }).optional(),
+  activity: z.object({
+    verb: z.enum(INBOX_ACTIVITY_VERBS),
+    actor: z.string().min(1),
+    // Empty for a record without a title, which each reader words in its own language.
+    title: z.string(),
+    meta: z.object({
+      status: z.string().optional(),
+      priority: z.string().optional(),
+      health: z.string().optional(),
+      summary: z.string().optional(),
+    }).optional(),
+    slices: z.array(z.object({ who: z.string(), summary: z.string(), state: z.enum(['failed', 'stopped']).optional() })).optional(),
+  }).optional(),
+  request: z.object({
+    action: z.string().min(1),
+    text: inboxTextSchema,
+    consequence: inboxTextSchema.optional(),
+  }).optional(),
+  wording: z.object({ title: inboxTextSchema, body: inboxTextSchema.optional() }).optional(),
 })
 
 /** Schema of a stored {@link InboxAuditEntry}. */
@@ -173,6 +209,7 @@ export const inboxAuditEntrySchema: z.ZodType<InboxAuditEntry> = z.object({
   note: z.string().optional(),
   restoredCompletion: z.number().int().positive().optional(),
   scope: z.enum(INBOX_DECISION_SCOPES).optional(),
+  storedAllowance: z.boolean().optional(),
 })
 
 /** Schema of a stored {@link AuditStreamRecord}. */

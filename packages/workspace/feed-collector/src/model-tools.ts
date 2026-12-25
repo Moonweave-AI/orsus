@@ -350,6 +350,11 @@ interface OptionalFeedSystemPromptService {
   }): () => void
 }
 
+/** Optional preset registry consulted for the composition a live Agent currently runs. */
+interface OptionalFeedAgentPresets {
+  composedPreset?(ctx: Context): string | undefined
+}
+
 type DynamicInjectContext = Context & {
   inject(deps: readonly string[], callback: (scope: Context) => void): void
   get(key: string): unknown
@@ -706,13 +711,25 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
       'canti_feed_search',
       'canti_feed_read',
     ] as const
-    const restrictedAgents = new WeakSet<Agent>()
+    // The live composition decides; the header names only the preset the Session was created with.
+    const restrictions = new WeakMap<Agent, () => void>()
     const restrictMinimalAgent = (agent: Agent): void => {
-      if (agent.session.header.agentPreset !== 'minimal' || restrictedAgents.has(agent)) return
-      restrictedAgents.add(agent)
-      agent.ctx.tools.restrict({ deny: FEED_TOOL_NAMES })
+      const presets = (scope as DynamicInjectContext).get('agentPresets') as OptionalFeedAgentPresets | undefined
+      const minimal = (presets?.composedPreset?.(agent.ctx) ?? agent.session.header.agentPreset) === 'minimal'
+      const lift = restrictions.get(agent)
+      if (minimal && lift === undefined) restrictions.set(agent, agent.ctx.tools.restrict({ deny: FEED_TOOL_NAMES }))
+      else if (!minimal && lift !== undefined) {
+        restrictions.delete(agent)
+        lift()
+      }
     }
     scope.on('agent/created', ({ agent }) => { restrictMinimalAgent(agent) })
+    scope.on('session/event', (session, event) => {
+      const type: string = event.type
+      if (type !== 'agent-preset/selected') return
+      const agent = scope.agents.get(session.id)
+      if (agent !== undefined) restrictMinimalAgent(agent)
+    })
     for (const agent of scope.agents.list()) restrictMinimalAgent(agent)
   })
 }

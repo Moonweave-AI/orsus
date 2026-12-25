@@ -12,8 +12,12 @@ export interface PersonAvatarProps {
   readonly size?: number
   /** Agent ring state. */
   readonly state?: kit.AvState | undefined
+  /** Reported agent activity, such as `'paused'`. */
+  readonly activity?: kit.Activity | undefined
   /** Whether the agent avatar animates live; defaults to `false` so historical messages stay static. */
   readonly live?: boolean | undefined
+  /** Whether an agent shows its presence dot; defaults to `true` only when a reported state or activity is supplied. */
+  readonly presence?: boolean | undefined
 }
 
 function activityFromState(state: kit.AvState | undefined): kit.Activity | undefined {
@@ -32,18 +36,22 @@ function activityFromState(state: kit.AvState | undefined): kit.Activity | undef
  * @param props - directory, person id, size, ring state, and live animation toggle.
  * @returns the avatar.
  */
-export function PersonAvatar({ dir, id, size = 24, state, live = false }: PersonAvatarProps) {
+export function PersonAvatar({
+  dir, id, size = 24, state, activity: explicitActivity, live = false,
+  presence = (state !== undefined && state !== 'none') || explicitActivity !== undefined,
+}: PersonAvatarProps) {
   if (dir.human(id)) {
     return <kit.Avatar kind="human" name={dir.name(id)} size={size} state={state} />
   }
-  const activity = activityFromState(state)
+  const activity = explicitActivity ?? activityFromState(state)
   return (
     <kit.AgentAvatar
       agentId={id}
       name={dir.name(id)}
       size={size}
       live={live}
-      presence={size >= 24 || state !== undefined}
+      presence={presence}
+      online={state === 'online'}
       {...(activity === undefined ? {} : { activity })}
     />
   )
@@ -66,19 +74,33 @@ export interface ConvFaceProps {
 export function ConvFace({ group, dir, self, large }: ConvFaceProps) {
   const waiting = group.needs ? group.attn : undefined
   const typing = new Set(group.typingAgents ?? [])
-  const state = (id: string): kit.AvState | undefined => (id === waiting ? 'waiting' : typing.has(id) ? 'thinking' : undefined)
+  const state = (id: string): kit.AvState | undefined => {
+    if (id === waiting) return 'waiting'
+    if (typing.has(id)) return 'thinking'
+    return undefined
+  }
   if (group.kind === 'dm') {
     const peer = dmPeer(group, self) ?? self
     const peerActive = peer === waiting || typing.has(peer)
-    return <PersonAvatar dir={dir} id={peer} size={36} state={state(peer)} live={large === true && peerActive} />
+    const paused = !peerActive && !dir.human(peer) && dir.person(peer)?.paused === true
+    return (
+      <PersonAvatar
+        dir={dir}
+        id={peer}
+        size={large === true ? 30 : 32}
+        state={state(peer)}
+        activity={paused ? 'paused' : undefined}
+        live={large === true && peerActive}
+      />
+    )
   }
   const others = group.members.filter(id => id !== self)
   const first = others[0] ?? self
   const second = others[1] ?? first
   return (
-    <span className={large === true ? `${css.gt} ${css.gtLg}` : css.gt}>
-      <PersonAvatar dir={dir} id={first} size={24} live={false} />
-      <PersonAvatar dir={dir} id={second} size={24} live={false} />
+    <span className={css.gt}>
+      <PersonAvatar dir={dir} id={first} size={large === true ? 20 : 22} live={false} />
+      <PersonAvatar dir={dir} id={second} size={large === true ? 20 : 22} live={false} />
     </span>
   )
 }

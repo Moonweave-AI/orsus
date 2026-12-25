@@ -55,6 +55,11 @@ import type {
   SessionPageRequest,
   SessionPromptRequest,
   SessionPromptValue,
+  SessionAllowFolderRequest,
+  SessionAllowFolderValue,
+  SessionContextBudgetRequest,
+  SessionContextBudgetValue,
+  SessionSetCompactionThresholdRequest,
   SessionRenameRequest,
   SessionRenameValue,
   SessionSearchRequest,
@@ -78,6 +83,9 @@ export interface TestSessionRemote {
   selectModel(request: SessionSelectModelRequest): Promise<RemoteResult<SessionSelectModelValue>>
   modelCatalog(): Promise<RemoteResult<ModelCatalog>>
   rename(request: SessionRenameRequest): Promise<RemoteResult<SessionRenameValue>>
+  contextBudget(request: SessionContextBudgetRequest): Promise<RemoteResult<SessionContextBudgetValue>>
+  setCompactionThreshold(request: SessionSetCompactionThresholdRequest): Promise<RemoteResult<void>>
+  allowFolder(request: SessionAllowFolderRequest): Promise<RemoteResult<SessionAllowFolderValue>>
   fork(request: SessionForkRequest): Promise<RemoteResult<SessionForkValue>>
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
   attachment(request: SessionAttachmentRequest): Promise<RemoteResult<SessionAttachmentValue>>
@@ -370,6 +378,9 @@ export function createSessionTestRemote(
     selectModel: request => remoteResult(() => direct.selectModel(request)),
     modelCatalog: () => remoteResult(() => direct.modelCatalog()),
     rename: request => remoteResult(() => direct.rename(request)),
+    contextBudget: request => remoteResult(() => direct.contextBudget(request)),
+    setCompactionThreshold: request => remoteResult(() => direct.setCompactionThreshold(request)),
+    allowFolder: request => remoteResult(() => direct.allowFolder(request)),
     fork: request => remoteResult(() => direct.fork(request)),
     prompt: (request, signal = new AbortController().signal) => remoteResult(
       () => direct.prompt(request, signal),

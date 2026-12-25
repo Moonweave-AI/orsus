@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-general/README.md
 /:
-  en: b12def981d836df5
-  zh: 9d813c1937f22c61
+  en: 5b1e8e30468152a9
+  zh: 64e716c6bbf4cc6a
 /moonweaveai-orsus-client-ui-settings-general:
-  en: 10e6e92939a23aef
-  zh: 98b64e14ceaef7d6
+  en: 2a0554f09dd74228
+  zh: 455139c69e7da931
 /moonweaveai-orsus-client-ui-settings-general/summary:
   en: 9bc89417b631c605
   zh: 0e2f8c4a77a3cdca
@@ -15,11 +15,11 @@
   en: 8ab7c340310ef02b
   zh: d55e6e9bd044b8b5
 /moonweaveai-orsus-client-ui-settings-general/use-this-package:
-  en: 45b69220194cb0db
-  zh: 9ed10efa954b2a66
+  en: 9262155c9ec597ee
+  zh: 720edd76775a507c
 /moonweaveai-orsus-client-ui-settings-general/use-this-package/the-general-section:
-  en: 7e8ed7e9a86aa4ba
-  zh: e462cc17e11c0d9d
+  en: 9b930ed8e9cf40c5
+  zh: dc45d77143fd7ed8
 /moonweaveai-orsus-client-ui-settings-general/use-this-package/opening-the-configuration-file:
   en: 597df68b5913e8d7
   zh: bc9114f3e877679a
@@ -35,9 +35,12 @@
 /moonweaveai-orsus-client-ui-settings-general/understand-the-implementation/connection-recovery:
   en: e37fb7df883ea356
   zh: c972524e56c6d6c2
+/moonweaveai-orsus-client-ui-settings-general/understand-the-implementation/plugin-synchronization-failures:
+  en: 43148e70c38c4aae
+  zh: a563ab215d29c978
 /moonweaveai-orsus-client-ui-settings-general/understand-the-implementation/host-release-changes:
-  en: d464f726b026c39a
-  zh: c949e5f4d65a639f
+  en: ea923c39810e04ff
+  zh: f2f15ecdf0cb69ef
 /moonweaveai-orsus-client-ui-settings-general/understand-the-implementation/document-availability:
   en: ff1aec9eb1a87a79
   zh: eb91ab8bef59742d
@@ -45,8 +48,8 @@
   en: 5d722d055516f905
   zh: e7a236f0ff84f7ff
 /moonweaveai-orsus-client-ui-settings-general/further-exploration:
-  en: 21348b768f60f587
-  zh: 0c3c5b6a682ae267
+  en: 8ff6a63c698fc9a4
+  zh: 07a28b0d3246f387
 /moonweaveai-orsus-client-ui-settings-general/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
@@ -54,8 +57,8 @@
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
 /moonweaveai-orsus-client-ui-settings-general/known-limitations-and-deferred-work:
-  en: 97dd637a320ac334
-  zh: faa5c512c56a128e
+  en: b662062a819b8877
+  zh: 110d184cd05ad7f9
 /moonweaveai-orsus-client-ui-settings-general/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

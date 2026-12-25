@@ -5,6 +5,9 @@
  * @module @moonweaveai/orsus-experimental-memory-pg/src/repos/v3-memcells
  */
 
+import {
+  copyRetainWindowSourceReceipt, isRetainSessionSourceSummary, isRetainWindowSourceReceipt, summarizeRetainSources,
+} from '@moonweaveai/orsus-experimental-memory-math'
 import type { PoolClient } from 'pg'
 import { lockAdvisoryKeys, lockScopeStates, parsePgInt, PgConnectionManager, sortUniqueIds, toUtcDate } from '../connection.ts'
 import {
@@ -13,33 +16,24 @@ import {
   inferDenseStorageType,
   resolveDenseSearchPolicy,
   resolveDenseSearchSpace,
+  resolveDenseVectorColumns,
 } from '../dense-search.ts'
 import { ConflictError, DeletionEpochConflictError, EmbeddingSpaceError, ValidationError } from '../errors.ts'
 import { computeVectorL2Norm, formatPgVectorLiteral, sha256Hex } from '../hashing.ts'
 import type {
-  MentalModelWriteFence, PgDenseSearchConfig, RetainCheckpoint, RetainSessionSourceSummary, RetainWindowSourceReceipt,
+  MentalModelWriteFence, PgDenseSearchConfig, RetainCheckpoint, RetainWindowSourceReceipt,
   RetentionStatus, TenantContext,
 } from '../types.ts'
+import {
+  resolveBm25Search, resolveRetrievalTuning, toUtcTimeBounds,
+  type PgScopedSearchWindow, type ResolvedRetrievalTuningSpec, type RetrievalTuningConfig,
+} from './retrieval-tuning.ts'
 
 /** Validated configuration for {@link MemCellAndMentalModelRepository}. */
-export interface MemCellRepositoryConfig {
-  /** Minimum accepted Euclidean L2 norm for stored/query vectors (default `1e-6`, Section 9.6.2). */
-  readonly minVectorL2Norm?: number
-  /** Over-fetch multiplier applied before post-BM25 filtering (default `4`). */
-  readonly bm25OverfetchMultiplier?: number
-  /** Minimum raw BM25 candidate fetch floor (default `64`). */
-  readonly bm25OverfetchFloor?: number
-  /** Default HNSW `ef_search` for pgvector queries (default `64`). */
-  readonly defaultHnswEfSearch?: number
-}
+export type MemCellRepositoryConfig = RetrievalTuningConfig
 
 /** Resolved immutable specification for {@link MemCellAndMentalModelRepository}. */
-export interface ResolvedMemCellRepositorySpec {
-  readonly minVectorL2Norm: number
-  readonly bm25OverfetchMultiplier: number
-  readonly bm25OverfetchFloor: number
-  readonly defaultHnswEfSearch: number
-}
+export type ResolvedMemCellRepositorySpec = ResolvedRetrievalTuningSpec
 
 /**
  * Resolve and validate {@link MemCellRepositoryConfig}.
@@ -49,27 +43,22 @@ export interface ResolvedMemCellRepositorySpec {
 export function resolveMemCellRepositoryConfig(
   config: MemCellRepositoryConfig = {},
 ): ResolvedMemCellRepositorySpec {
-  const minVectorL2Norm = config.minVectorL2Norm ?? 1e-6
-  if (!Number.isFinite(minVectorL2Norm) || minVectorL2Norm <= 0) {
-    throw new ValidationError('minVectorL2Norm must be finite and > 0', { minVectorL2Norm })
-  }
-  const bm25OverfetchMultiplier = config.bm25OverfetchMultiplier ?? 4
-  if (!Number.isSafeInteger(bm25OverfetchMultiplier) || bm25OverfetchMultiplier < 1) {
-    throw new ValidationError('bm25OverfetchMultiplier must be a positive integer')
-  }
-  const bm25OverfetchFloor = config.bm25OverfetchFloor ?? 64
-  if (!Number.isSafeInteger(bm25OverfetchFloor) || bm25OverfetchFloor < 1) {
-    throw new ValidationError('bm25OverfetchFloor must be a positive integer')
-  }
-  const defaultHnswEfSearch = config.defaultHnswEfSearch ?? 64
-  if (!Number.isSafeInteger(defaultHnswEfSearch) || defaultHnswEfSearch < 1 || defaultHnswEfSearch > 1_000) {
-    throw new ValidationError('defaultHnswEfSearch must be an integer from 1 to 1000')
-  }
-  return { minVectorL2Norm, bm25OverfetchMultiplier, bm25OverfetchFloor, defaultHnswEfSearch }
+  return resolveRetrievalTuning(config)
 }
 
 /** Classification of consolidated v3/v4 Mental Models. */
 export type PgMentalModelKind = 'profile' | 'entity' | 'topic' | 'timeline' | 'environment'
+
+/** Scope, kind, time, and result-size filter common to Mental Model searches. */
+export interface PgMentalModelSearchFilter {
+  readonly scopeIds: readonly string[]
+  readonly modelKind?: PgMentalModelKind
+  readonly excludeModelKinds?: readonly PgMentalModelKind[]
+  readonly sceneDocumentsOnly?: true
+  readonly excludeSceneDocuments?: true
+  readonly recordedAt?: Date | string
+  readonly topK: number
+}
 
 /** Persisted v3/v4 MemCell row in PostgreSQL. */
 export interface PgMemCellRow {
@@ -171,94 +160,10 @@ export interface PgUpsertMentalModelInput {
   readonly updatedAt: Date | string
 }
 
-function isRetainWindowSourceReceipt(value: unknown): value is RetainWindowSourceReceipt {
-  if (typeof value !== 'object' || value === null
-    || !('schema_version' in value)
-    || (value.schema_version !== 'retain-window-sources.v1' && value.schema_version !== 'retain-window-sources.v2')
-    || !('seq_start' in value) || typeof value.seq_start !== 'number' || !Number.isSafeInteger(value.seq_start)
-    || !('seq_end' in value) || typeof value.seq_end !== 'number' || !Number.isSafeInteger(value.seq_end)
-    || value.seq_start < 1 || value.seq_end < value.seq_start
-    || !('source_dispositions' in value) || !Array.isArray(value.source_dispositions)
-    || value.source_dispositions.length === 0) return false
-  const { seq_start: start, seq_end: end } = value
-  let previous = start - 1
-  return value.source_dispositions.every((entry: unknown) => {
-    if (typeof entry !== 'object' || entry === null || !('sequence' in entry)
-      || typeof entry.sequence !== 'number' || !Number.isSafeInteger(entry.sequence)
-      || entry.sequence <= previous || entry.sequence > end || !('disposition' in entry)
-      || (entry.disposition !== 'grounded' && entry.disposition !== 'nonassertion'
-        && entry.disposition !== 'unsupported' && entry.disposition !== 'unresolved'
-        && (entry.disposition !== 'source_only' || value.schema_version !== 'retain-window-sources.v2'))) return false
-    if ('cause' in entry && (entry.disposition !== 'unresolved' || entry.cause !== 'invalid_model_result')) return false
-    previous = entry.sequence
-    return true
-  })
-}
-
-function copyRetainWindowSourceReceipt(receipt: RetainWindowSourceReceipt): RetainWindowSourceReceipt {
-  return {
-    schema_version: receipt.schema_version,
-    seq_start: receipt.seq_start,
-    seq_end: receipt.seq_end,
-    source_dispositions: receipt.source_dispositions.map(({ sequence, disposition, cause }) => ({
-      sequence, disposition, ...(cause === undefined ? {} : { cause }),
-    })),
-  }
-}
-
 function readWindowSourceReceipt(value: unknown): RetainWindowSourceReceipt | null {
   if (value === null || value === undefined) return null
   if (!isRetainWindowSourceReceipt(value)) throw new ValidationError('Stored Retain window source receipt has invalid fields')
   return copyRetainWindowSourceReceipt(value)
-}
-
-function isRetainSessionSourceSummary(value: unknown): value is RetainSessionSourceSummary {
-  if (typeof value !== 'object' || value === null || !('schema_version' in value)
-    || (value.schema_version !== 'retain-session-sources.v1' && value.schema_version !== 'retain-session-sources.v2')
-    || !('unknown_prefix' in value) || typeof value.unknown_prefix !== 'boolean') return false
-  const keys = ['grounded_source_count', 'nonassertion_source_count', 'unsupported_source_count', 'unresolved_source_count']
-  if (value.schema_version === 'retain-session-sources.v2') keys.push('source_only_source_count')
-  if (Object.keys(value).length !== keys.length + 4) return false
-  let accounted = 0
-  for (const key of keys) {
-    const count: unknown = Reflect.get(value, key)
-    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return false
-    accounted += count
-  }
-  return 'completed_through_sequence' in value && typeof value.completed_through_sequence === 'number'
-    && Number.isSafeInteger(value.completed_through_sequence) && value.completed_through_sequence > 0
-    && accounted <= value.completed_through_sequence
-    && 'expected_source_count' in value && value.expected_source_count === accounted
-}
-
-function summarizeRetainSources(
-  prior: RetainSessionSourceSummary | undefined,
-  receipt: RetainWindowSourceReceipt | undefined,
-  start: number,
-  end: number,
-): RetainSessionSourceSummary | undefined {
-  if (prior === undefined && receipt === undefined) return undefined
-  const counts = {
-    grounded: prior?.grounded_source_count ?? 0,
-    nonassertion: prior?.nonassertion_source_count ?? 0,
-    unsupported: prior?.unsupported_source_count ?? 0,
-    unresolved: prior?.unresolved_source_count ?? 0,
-    source_only: prior?.schema_version === 'retain-session-sources.v2' ? prior.source_only_source_count : 0,
-  }
-  for (const row of receipt?.source_dispositions ?? []) counts[row.disposition] += 1
-  const summary = {
-    completed_through_sequence: end,
-    unknown_prefix: prior?.unknown_prefix === true || (prior?.completed_through_sequence ?? 0) + 1 !== start
-      || receipt?.source_dispositions.length !== end - start + 1,
-    expected_source_count: counts.grounded + counts.nonassertion + counts.unsupported + counts.unresolved + counts.source_only,
-    grounded_source_count: counts.grounded,
-    nonassertion_source_count: counts.nonassertion,
-    unsupported_source_count: counts.unsupported,
-    unresolved_source_count: counts.unresolved,
-  }
-  return prior?.schema_version === 'retain-session-sources.v2' || receipt?.schema_version === 'retain-window-sources.v2'
-    ? { ...summary, schema_version: 'retain-session-sources.v2', source_only_source_count: counts.source_only }
-    : { ...summary, schema_version: 'retain-session-sources.v1' }
 }
 
 type DurableRetainCheckpointField = 'seq_start' | 'seq_end' | 'prepared_plan' | 'prepared_scope_epoch'
@@ -759,13 +664,7 @@ export class MemCellAndMentalModelRepository {
         norm,
       })
     }
-    const lit = formatPgVectorLiteral(input.vector)
-    const dimensions = input.vector.length
-    const registeredCodec = await resolveDenseSearchSpace(client, tenantId, input.embeddingSpaceId, dimensions)
-    const codec = registeredCodec ?? inferDenseStorageType(dimensions)
-    const v1024 = codec === 'vector_1024' ? lit : null
-    const hv2048 = codec === 'halfvec_2048' ? lit : null
-    const vRaw = codec === 'vector_generic' ? lit : null
+    const { lit, v1024, hv2048, vRaw } = await resolveDenseVectorColumns(client, tenantId, input.embeddingSpaceId, input.vector)
     const digest = sha256Hex(`${input.embeddingSpaceId}:${input.modelFingerprint}:${lit}`)
     await client.query(
       `INSERT INTO memory.memcell_embeddings (
@@ -824,13 +723,7 @@ export class MemCellAndMentalModelRepository {
         norm,
       })
     }
-    const lit = formatPgVectorLiteral(input.vector)
-    const dimensions = input.vector.length
-    const registeredCodec = await resolveDenseSearchSpace(client, tenantId, input.embeddingSpaceId, dimensions)
-    const codec = registeredCodec ?? inferDenseStorageType(dimensions)
-    const v1024 = codec === 'vector_1024' ? lit : null
-    const hv2048 = codec === 'halfvec_2048' ? lit : null
-    const vRaw = codec === 'vector_generic' ? lit : null
+    const { lit, v1024, hv2048, vRaw } = await resolveDenseVectorColumns(client, tenantId, input.embeddingSpaceId, input.vector)
     const digest = sha256Hex(`${input.embeddingSpaceId}:${lit}`)
     await client.query(
       `INSERT INTO memory.mental_model_embeddings (
@@ -1101,23 +994,13 @@ export class MemCellAndMentalModelRepository {
    */
   async searchMemCellsBm25(
     ctx: TenantContext,
-    input: {
+    input: PgScopedSearchWindow & {
       readonly query: string
-      readonly scopeIds: readonly string[]
-      readonly sessionId?: string
-      readonly recordedAt?: Date | string
-      readonly earliestEventAt?: Date | string | undefined
-      readonly latestEventAt?: Date | string | undefined
-      readonly topK: number
     },
   ): Promise<readonly { readonly memcell: PgMemCellRow; readonly score: number; readonly rank: number }[]> {
-    if (input.scopeIds.length === 0 || input.topK <= 0) return []
-    const textQuery = input.query.trim()
-    const codeQuery = extractCodeTokens(textQuery)
-    if (textQuery.length === 0 && codeQuery.length === 0) return []
-    const recordedAt = input.recordedAt === undefined ? null : toUtcDate(input.recordedAt, 'recordedAt')
-    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
-    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
+    const search = resolveBm25Search(input, extractCodeTokens)
+    if (search === null) return []
+    const { textQuery, codeQuery, recordedAt, earliest, latest } = search
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const res = await client.query<MemCellDbRow & { score: number }>(
@@ -1147,15 +1030,9 @@ export class MemCellAndMentalModelRepository {
    */
   async searchMemCellsDense(
     ctx: TenantContext,
-    input: {
+    input: PgScopedSearchWindow & {
       readonly embeddingSpaceId: string
       readonly queryVector: readonly number[]
-      readonly scopeIds: readonly string[]
-      readonly sessionId?: string
-      readonly recordedAt?: Date | string
-      readonly earliestEventAt?: Date | string | undefined
-      readonly latestEventAt?: Date | string | undefined
-      readonly topK: number
     },
   ): Promise<readonly { readonly memcell: PgMemCellRow; readonly score: number; readonly rank: number }[]> {
     if (input.scopeIds.length === 0 || input.topK <= 0) return []
@@ -1175,9 +1052,7 @@ export class MemCellAndMentalModelRepository {
       })
     }
     const lit = formatPgVectorLiteral(input.queryVector)
-    const recordedAt = input.recordedAt === undefined ? null : toUtcDate(input.recordedAt, 'recordedAt')
-    const earliest = input.earliestEventAt === undefined ? null : toUtcDate(input.earliestEventAt, 'earliestEventAt')
-    const latest = input.latestEventAt === undefined ? null : toUtcDate(input.latestEventAt, 'latestEventAt')
+    const { recordedAt, earliest, latest } = toUtcTimeBounds(input)
     const sortedScopes = [...sortUniqueIds(input.scopeIds)]
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const dimensions = input.queryVector.length
@@ -1618,15 +1493,8 @@ export class MemCellAndMentalModelRepository {
    */
   async searchMentalModelsBm25(
     ctx: TenantContext,
-    input: {
+    input: PgMentalModelSearchFilter & {
       readonly query: string
-      readonly scopeIds: readonly string[]
-      readonly modelKind?: PgMentalModelKind
-      readonly excludeModelKinds?: readonly PgMentalModelKind[]
-      readonly sceneDocumentsOnly?: true
-      readonly excludeSceneDocuments?: true
-      readonly recordedAt?: Date | string
-      readonly topK: number
     },
   ): Promise<readonly { readonly model: PgMentalModelRow; readonly score: number; readonly rank: number }[]> {
     if (input.scopeIds.length === 0 || input.topK <= 0) return []
@@ -1676,16 +1544,9 @@ export class MemCellAndMentalModelRepository {
    */
   async searchMentalModelsDense(
     ctx: TenantContext,
-    input: {
+    input: PgMentalModelSearchFilter & {
       readonly embeddingSpaceId: string
       readonly queryVector: readonly number[]
-      readonly scopeIds: readonly string[]
-      readonly modelKind?: PgMentalModelKind
-      readonly excludeModelKinds?: readonly PgMentalModelKind[]
-      readonly sceneDocumentsOnly?: true
-      readonly excludeSceneDocuments?: true
-      readonly recordedAt?: Date | string
-      readonly topK: number
     },
   ): Promise<readonly { readonly model: PgMentalModelRow; readonly score: number; readonly rank: number }[]> {
     if (input.scopeIds.length === 0 || input.topK <= 0) return []

@@ -4,9 +4,12 @@ import { FiberState } from '@moonweaveai/cordis'
 import type { Context, Plugin, RegistryService } from '@moonweaveai/cordis'
 import type { ClientModuleLoader, ClientModuleLoaderTarget } from '@moonweaveai/orsus-client-modules/client'
 import { chromium } from 'playwright'
-import { hasExperimentalPackageReference } from '../../../scripts/experimental-package-policy.ts'
 import { expect, it } from 'vitest'
 import { withDefaultWeb } from '../../cli/tests/profiles/web/tests/default-web-process.ts'
+import {
+  experimentalIdentifierReferences,
+  workspaceLayerPackages,
+} from '../../cli/tests/profiles/web/tests/runtime-roster-isolation.ts'
 import { newEnglishPage } from './support.ts'
 
 interface ClientObservation {
@@ -15,7 +18,7 @@ interface ClientObservation {
 }
 
 async function readClientRoster() {
-  const observation = Reflect.get(globalThis, '__dshIsolationObservation') as ClientObservation
+  const observation = Reflect.get(globalThis, '__orsusIsolationObservation') as ClientObservation
   const { ctx, modules } = observation
   if (ctx === undefined || modules === undefined) throw new Error('Real Client registry was not observed')
   await ctx.loader.await()
@@ -40,15 +43,19 @@ async function readClientRoster() {
   }
 }
 
-function experimentalClientReferences(roster: Awaited<ReturnType<typeof readClientRoster>>): string[] {
-  return [
+function experimentalClientReferences(
+  roster: Awaited<ReturnType<typeof readClientRoster>>,
+  allowedPackages: ReadonlySet<string>,
+): string[] {
+  return experimentalIdentifierReferences([
     ...roster.entries.map(entry => entry.name),
     ...roster.plugins.flatMap(plugin => [plugin.owner ?? '', ...plugin.modules]),
     ...roster.modules,
-  ].filter(hasExperimentalPackageReference)
+  ], allowedPackages)
 }
 
-it('activates the actual default Client registry without experimental packages', async (test) => {
+it('activates the actual default Client registry without experimental packages outside the workspace layer', async (test) => {
+  const allowedExperimental = workspaceLayerPackages()
   await withDefaultWeb(test, async ({ url, request }) => {
     const browser = await chromium.launch({ timeout: test.task.timeout })
     test.onTestFinished(async () => { await browser.close() })
@@ -59,7 +66,7 @@ it('activates the actual default Client registry without experimental packages',
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript(() => {
         const observation: ClientObservation = {}
-        Reflect.set(globalThis, '__dshIsolationObservation', observation)
+        Reflect.set(globalThis, '__orsusIsolationObservation', observation)
         Object.defineProperty(globalThis, '__ModuleLoader__', {
           configurable: true,
           set(target: ClientModuleLoaderTarget) {
@@ -85,16 +92,16 @@ it('activates the actual default Client registry without experimental packages',
       })
       const navigation = await page.goto(url)
       expect(navigation?.status()).toBe(200)
-      await page.getByRole('tree', { name: 'Work sessions' }).waitFor({ state: 'visible' })
+      await page.getByRole('group', { name: 'Work sessions' }).waitFor({ state: 'visible' })
       const roster = await page.evaluate(readClientRoster)
       const host = await request('roster')
       expect(roster.entries.map(entry => entry.name).sort()).toEqual(host.client.entries.map(entry => entry.id).sort())
       expect(roster.entries.every(entry => entry.state === FiberState.ACTIVE)).toBe(true)
       expect(roster.plugins.length).toBeGreaterThan(roster.entries.length)
       expect(roster.plugins.some(plugin => plugin.modules.includes('@moonweaveai/orsus-client-ui-layout'))).toBe(true)
-      expect(experimentalClientReferences(roster)).toEqual([])
+      expect(experimentalClientReferences(roster, allowedExperimental)).toEqual([])
       const contaminatedHost = await request('mount-experimental-entry')
-      const experimentalName = '@moonweaveai/orsus-experimental-client-ui-agent-team'
+      const experimentalName = '@moonweaveai/orsus-experimental-session-inspector'
       expect(contaminatedHost.client.entries.map(entry => entry.id)).toContain(experimentalName)
       await page.reload()
       await expect.poll(async () => {
@@ -104,7 +111,7 @@ it('activates the actual default Client registry without experimental packages',
       const contaminated = await page.evaluate(readClientRoster)
       expect(contaminated.plugins.some(plugin => plugin.modules.includes(experimentalName)
         && plugin.state === FiberState.ACTIVE)).toBe(true)
-      expect(experimentalClientReferences(contaminated)).toContain(experimentalName)
+      expect(experimentalClientReferences(contaminated, allowedExperimental)).toContain(experimentalName)
       expect(errors).toEqual([])
     } finally {
       await browser.close()

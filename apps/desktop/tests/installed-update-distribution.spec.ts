@@ -10,7 +10,7 @@ import { planInstalledUpdateDistribution } from '../scripts/installed-update-dis
 const versions = ['0.1.6-nightly.20260914.1', '0.1.6-nightly.20260914.2'] as const
 
 async function fixture<T>(body: (manifest: string) => Promise<T>): Promise<T> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-update-distribution-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-update-distribution-'))
   try {
     const run = await createInstalledUpdateRun(directory, versions, { version: '0.1.5-rc.2', commit: 'a'.repeat(40), dirtyFiles: [] })
     for (const version of versions) {

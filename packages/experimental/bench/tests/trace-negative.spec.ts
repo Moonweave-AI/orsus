@@ -28,7 +28,7 @@ describe('negative traces', () => {
       { findings: [] },
       { findings: findings.slice(0, 1) },
     ], 1234)
-    expect(document).toMatchObject({ format: 'dsh-negative-traces', version: 1, exportedAt: 1234 })
+    expect(document).toMatchObject({ format: 'orsus-negative-traces', version: 1, exportedAt: 1234 })
     expect(document.traces).toHaveLength(findings.length + 1)
     expect(document.traces[0]).toMatchObject({ sessionId: 'flagged', grader: 'loop', origin: { runId: 'run-1' } })
     expect(document.traces.at(-1)).not.toHaveProperty('origin')

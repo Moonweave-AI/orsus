@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { weightedLabelPropagation } from '@moonweaveai/orsus-experimental-memory'
 import {
   resolveWorstV9Trust,
   type V9ActiveConsolidationGraph,
@@ -38,6 +39,8 @@ import {
   isLlmNotConfiguredError,
   sha256Hex,
   withTransientRetry,
+  isPlainRecord,
+  normalizeIsoOrNull,
 } from './utils.ts'
 
 /** Dependencies required for Phase 3 consolidation and Reflect compatibility entrypoints. */
@@ -194,63 +197,8 @@ export function runWeightedLabelPropagation(
   nodes: readonly string[],
   neighbors: ReadonlyMap<string, ReadonlyMap<string, number>>,
 ): readonly (readonly string[])[] {
-  if (nodes.length === 0) return []
-  const ordered = [...nodes].sort()
-  if (ordered.length <= 2) return [ordered]
-
-  const labels = new Map<string, string>()
-  const counts = new Map<string, number>()
-  for (const node of ordered) {
-    labels.set(node, node)
-    counts.set(node, 1)
-  }
-
-  for (let iter = 0; iter < MAX_LABEL_PROP_ITERATIONS; iter += 1) {
-    let changed = false
-    for (const node of ordered) {
-      const adj = neighbors.get(node)
-      if (adj === undefined || adj.size === 0) continue
-      const scores = new Map<string, number>()
-      for (const [neighbor, weight] of adj) {
-        const lbl = labels.get(neighbor)
-        if (lbl === undefined || weight <= 0) continue
-        scores.set(lbl, (scores.get(lbl) ?? 0) + weight)
-      }
-      if (scores.size === 0) continue
-      const current = labels.get(node) ?? node
-      let bestLabel = current
-      let bestScore = -1
-      let bestSize = -1
-      for (const [cand, score] of [...scores.entries()].sort(([a], [b]) => compareStringsDeterministic(a, b))) {
-        const size = counts.get(cand) ?? 0
-        if (
-          score > bestScore + 1e-12
-          || (Math.abs(score - bestScore) <= 1e-12 && size > bestSize)
-          || (Math.abs(score - bestScore) <= 1e-12 && size === bestSize && compareStringsDeterministic(cand, bestLabel) < 0)
-        ) {
-          bestScore = score
-          bestSize = size
-          bestLabel = cand
-        }
-      }
-      if (bestLabel !== current) {
-        counts.set(current, Math.max(0, (counts.get(current) ?? 1) - 1))
-        counts.set(bestLabel, (counts.get(bestLabel) ?? 0) + 1)
-        labels.set(node, bestLabel)
-        changed = true
-      }
-    }
-    if (!changed) break
-  }
-
-  const buckets = new Map<string, string[]>()
-  for (const node of ordered) {
-    const lbl = labels.get(node) ?? node
-    const list = buckets.get(lbl) ?? []
-    list.push(node)
-    buckets.set(lbl, list)
-  }
-  return [...buckets.values()].sort((a, b) => compareStringsDeterministic(a[0] ?? '', b[0] ?? ''))
+  const clusters = weightedLabelPropagation(nodes, neighbors, MAX_LABEL_PROP_ITERATIONS, compareStringsDeterministic)
+  return [...clusters].sort((a, b) => compareStringsDeterministic(String(a[0]), String(b[0])))
 }
 
 function buildCommunityBuckets(
@@ -473,18 +421,6 @@ function buildCommunityBuckets(
     }
   }
   return result
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function normalizeIsoOrNull(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) return null
-  const ms = Date.parse(trimmed)
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
 
 /**

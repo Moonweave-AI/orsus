@@ -6,6 +6,7 @@
  * @module @moonweaveai/orsus-experimental-memory-pg/src/repos/v9-unified-cls
  */
 
+import { CONTRADICTS_QUALIFIER, LOST_TO_QUALIFIER } from '@moonweaveai/orsus-experimental-memory-math'
 import type { PoolClient } from 'pg'
 import {
   appendNamespaceChangeLog,
@@ -34,7 +35,47 @@ import type {
   RetainWindowSourceReceipt,
   TenantContext,
 } from '../types.ts'
+import { retireDecidedPassagesInTx } from './decided-passages.ts'
+import { insertFactEvidenceRevisionInTx } from './facts.ts'
 import { readRetainCheckpoint, saveRetainCheckpointInTx } from './v3-memcells.ts'
+
+/**
+ * Release the passages a withdrawn claim cited, marking superseded those no other active claim uses.
+ * @param client - connection inside the caller's transaction.
+ * @param tenantId - tenant.
+ * @param namespace - scope of the claim.
+ * @param passageIds - passages the withdrawn claim cited.
+ * @param retainedPassageIds - passages the successor still cites.
+ * @param effectiveAtIso - time the claim ended.
+ * @param supersededByFactId - fact recorded as superseding the passages.
+ * @returns the number of passages marked superseded.
+ */
+async function supersedeReleasedPassagesInTx(
+  client: PoolClient, tenantId: string, namespace: string, passageIds: readonly string[],
+  retainedPassageIds: ReadonlySet<string>, effectiveAtIso: string, supersededByFactId: string,
+): Promise<number> {
+  const pids = [...new Set(passageIds)]
+  if (pids.length === 0) return 0
+  const res = await client.query<{ passage_id: string; active_claim_ref_count: number }>(
+    `UPDATE memory.raw_passages
+     SET active_claim_ref_count = GREATEST(0, active_claim_ref_count - 1)
+     WHERE tenant_id = $1 AND namespace = $2 AND passage_id = ANY($3::text[]) AND retention_status = 'active'
+     RETURNING passage_id, active_claim_ref_count`,
+    [tenantId, namespace, pids],
+  )
+  const toSupersede = res.rows
+    .filter(r => r.active_claim_ref_count === 0 && !retainedPassageIds.has(r.passage_id))
+    .map(r => r.passage_id)
+  if (toSupersede.length === 0) return 0
+  const marked = await client.query(
+    `UPDATE memory.raw_passages
+     SET superseded_at = $4::timestamptz, superseded_by_fact_id = $5
+     WHERE tenant_id = $1 AND namespace = $2 AND passage_id = ANY($3::text[]) AND retention_status = 'active'
+     RETURNING passage_id`,
+    [tenantId, namespace, toSupersede, effectiveAtIso, supersededByFactId],
+  )
+  return marked.rows.length
+}
 
 /** Memory scale identifier matching `@moonweaveai/orsus-experimental-memory-embedded`. */
 export type PgV9Granularity = 'source_unit' | 'episode' | 'assertion' | 'synthesis'
@@ -122,6 +163,16 @@ export interface PgV9SynthesisRow {
   readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
 }
 
+/** Scope, time, granularity, exclusion, and size bounds common to unified searches. */
+export interface PgV9UnifiedSearchBounds {
+  readonly namespaces: readonly string[]
+  readonly temporalWindow: PgV9TemporalWindow
+  readonly recordedCutoffIso: string
+  readonly granularities?: readonly PgV9Granularity[] | undefined
+  readonly excludeNodeIds?: readonly string[] | undefined
+  readonly limit: number
+}
+
 /** Homogeneous multi-scale record returned from PG V9 search and lookup operations. */
 export interface PgV9UnifiedHit {
   readonly nodeId: string
@@ -189,6 +240,8 @@ export type PgV9ReconcileActionInput =
     readonly kind: 'UPDATE'
     readonly factId: string
     readonly targetFactIds: readonly string[]
+    /** The person stated this change: the targets move to history. Otherwise they stay beside a disputed claim. */
+    readonly replacesTargets?: true | undefined
     readonly statement: string
     readonly validFrom: string
     readonly validTo: string | null
@@ -514,6 +567,30 @@ async function evaluateSupportGroupsAliveInTx(
   return { alive: surviving.length > 0, survivingGroups: surviving, changed }
 }
 
+async function isSupportedInScopeInTx(
+  client: PoolClient,
+  tenantId: string,
+  scopeSet: ReadonlySet<string>,
+  expectedScopeId: string | undefined,
+  row: { readonly namespace: string; readonly support_groups_json: unknown } | undefined,
+): Promise<boolean> {
+  if (row === undefined || !scopeSet.has(row.namespace)) return false
+  if (expectedScopeId !== undefined && expectedScopeId !== row.namespace) return false
+  const groups = parsePgSupportGroups(row.support_groups_json)
+  return (await evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)).alive
+}
+
+async function purgeSupportStatusInTx(
+  client: PoolClient,
+  tenantId: string,
+  row: { readonly namespace: string; readonly support_groups_json: unknown },
+  removed: boolean,
+): ReturnType<typeof evaluateSupportGroupsAliveInTx> {
+  const groups = parsePgSupportGroups(row.support_groups_json)
+  if (removed) return { alive: false, survivingGroups: [], changed: true }
+  return evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)
+}
+
 async function assertSpaceDimInTx(
   client: PoolClient,
   tenantId: string,
@@ -580,6 +657,147 @@ async function resolvePgObservationTrustInTx(
     hasInternal = true
   }
   return hasInternal ? 'internal' : 'verified'
+}
+
+interface PgPassageHitDbRow {
+  passage_id: string
+  namespace: string
+  observation_id: string
+  session_id: string
+  sequence: string | number
+  start_code_point: number
+  end_code_point: number
+  speaker_id: string
+  epistemic_role: string
+  event_time: Date | null
+  recorded_at: Date
+  superseded_at: Date | null
+  superseded_by_fact_id: string | null
+  text: string
+  content_sha256: string
+  canonical_content_sha256: string | null
+  original_source_id: string | null
+  evidence_family_id: string | null
+  vector_text: string | null
+}
+
+function passageRowToHit(tenantId: string, r: PgPassageHitDbRow, rawScore: number): PgV9UnifiedHit {
+  const exactSpan: PgV9SourceRef = {
+    observationId: r.observation_id,
+    passageId: r.passage_id,
+    start: r.start_code_point,
+    end: r.end_code_point,
+    sourceContentHash: r.content_sha256,
+    sourceCoordinateSpace: r.canonical_content_sha256 === null ? 'canonical_v1' : 'literal_v2',
+    originalSourceId: r.original_source_id ?? r.observation_id,
+    evidenceFamilyId: r.evidence_family_id ?? r.observation_id,
+  }
+  return {
+    nodeId: `L0:${r.passage_id}:v1`,
+    objectId: r.passage_id,
+    revision: 1,
+    tenantId,
+    namespace: r.namespace,
+    granularity: 'source_unit',
+    text: r.text,
+    validFrom: r.event_time ?? r.recorded_at,
+    validTo: r.superseded_at,
+    recordedFrom: r.recorded_at,
+    recordedTo: null,
+    sessionId: r.session_id,
+    sequence: parsePgInt(r.sequence),
+    speakerId: r.speaker_id,
+    speakerRole: r.epistemic_role,
+    supersedesIds: [],
+    extendsIds: [],
+    supersededByFactId: r.superseded_by_fact_id,
+    supportGroups: [[exactSpan]],
+    exactSpan,
+    embedding: parsePgVectorText(r.vector_text),
+    rawScore,
+    rank: 0,
+  }
+}
+
+interface PgEpisodeHitDbRow {
+  episode_id: string
+  namespace: string
+  session_id: string
+  seq_start: number
+  valid_from: Date
+  valid_to: Date | null
+  recorded_from: Date
+  recorded_to: Date | null
+  narrative_text: string
+  support_groups_json: unknown
+  vector_text: string | null
+}
+
+function episodeRowToHit(
+  tenantId: string,
+  r: PgEpisodeHitDbRow,
+  supportGroups: readonly (readonly PgV9SourceRef[])[],
+  rawScore: number,
+): PgV9UnifiedHit {
+  return {
+    nodeId: `L1:${r.episode_id}:v1`,
+    objectId: r.episode_id,
+    revision: 1,
+    tenantId,
+    namespace: r.namespace,
+    granularity: 'episode',
+    text: r.narrative_text,
+    validFrom: r.valid_from,
+    validTo: r.valid_to,
+    recordedFrom: r.recorded_from,
+    recordedTo: r.recorded_to,
+    sessionId: r.session_id,
+    sequence: r.seq_start,
+    supersedesIds: [],
+    extendsIds: [],
+    supportGroups,
+    embedding: parsePgVectorText(r.vector_text),
+    rawScore,
+    rank: 0,
+  }
+}
+
+interface PgIncidenceDbRow {
+  namespace: string
+  entity_norm: string
+  entity_display: string
+  fact_version_id: string
+  fact_id: string
+  revision: number
+  relation_label: string
+  endpoint_role: string
+  valid_from: Date
+  valid_to: Date | null
+  recorded_from: Date
+  recorded_to: Date | null
+}
+
+function incidenceRowToDomain(
+  tenantId: string,
+  r: PgIncidenceDbRow,
+  retentionStatus: PgV9EntityIncidenceRow['retentionStatus'],
+): PgV9EntityIncidenceRow {
+  return {
+    tenantId,
+    namespace: r.namespace,
+    entityNorm: r.entity_norm,
+    entityDisplay: r.entity_display,
+    factVersionId: r.fact_version_id,
+    factId: r.fact_id,
+    revision: r.revision,
+    relationLabel: r.relation_label,
+    endpointRole: r.endpoint_role === 'target' ? 'target' : 'source',
+    validFrom: r.valid_from,
+    validTo: r.valid_to,
+    recordedFrom: r.recorded_from,
+    recordedTo: r.recorded_to,
+    retentionStatus,
+  }
 }
 
 function finalizeRankedHits(hits: PgV9UnifiedHit[], limit: number): readonly PgV9UnifiedHit[] {
@@ -671,13 +889,7 @@ export async function findLiveV9NodesInTx(
            )`,
         [tenantId, objId],
       )
-      const row = res.rows[0]
-      if (row === undefined || !scopeSet.has(row.namespace)) continue
-      if (entry.scopeId !== undefined && entry.scopeId !== row.namespace) continue
-      const groups = parsePgSupportGroups(row.support_groups_json)
-      if ((await evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)).alive) {
-        live.add(entry.key)
-      }
+      if (await isSupportedInScopeInTx(client, tenantId, scopeSet, entry.scopeId, res.rows[0])) live.add(entry.key)
     } else if (prefix === 'L2') {
       const res = await client.query<{ namespace: string }>(
         `SELECT f.namespace FROM memory.fact_versions f
@@ -705,13 +917,7 @@ export async function findLiveV9NodesInTx(
            )`,
         [tenantId, objId, rev],
       )
-      const row = res.rows[0]
-      if (row === undefined || !scopeSet.has(row.namespace)) continue
-      if (entry.scopeId !== undefined && entry.scopeId !== row.namespace) continue
-      const groups = parsePgSupportGroups(row.support_groups_json)
-      if ((await evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)).alive) {
-        live.add(entry.key)
-      }
+      if (await isSupportedInScopeInTx(client, tenantId, scopeSet, entry.scopeId, res.rows[0])) live.add(entry.key)
     }
   }
   return live
@@ -780,13 +986,11 @@ export async function purgeV9ClosureInTx(
       [tenantId, epRows.rows.map(r => r.episode_id)],
     )
   const tombstonedEpisodes = new Set(epTombRes.rows.map(r => r.target_id))
-  const emptyPgSupportGroups: readonly (readonly PgV9SourceRef[])[] = []
   for (const row of epRows.rows) {
     const alreadyTombstoned = tombstonedEpisodes.has(row.episode_id)
-    const groups = parsePgSupportGroups(row.support_groups_json)
-    const status = deletedScopeSet.has(row.namespace) || alreadyTombstoned
-      ? { alive: false, survivingGroups: emptyPgSupportGroups, changed: true }
-      : await evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)
+    const status = await purgeSupportStatusInTx(
+      client, tenantId, row, deletedScopeSet.has(row.namespace) || alreadyTombstoned,
+    )
     if (!status.alive) {
       if (!alreadyTombstoned) {
         const ep = epochByScope.get(row.namespace) ?? 1
@@ -839,10 +1043,9 @@ export async function purgeV9ClosureInTx(
   for (const row of synRows.rows) {
     const tomb = tombstonedSyntheses.get(row.synthesis_id)
     const alreadyTombstoned = tomb !== undefined && (tomb.allRevs || tomb.revs.has(row.revision))
-    const groups = parsePgSupportGroups(row.support_groups_json)
-    const status = deletedScopeSet.has(row.namespace) || alreadyTombstoned
-      ? { alive: false, survivingGroups: emptyPgSupportGroups, changed: true }
-      : await evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)
+    const status = await purgeSupportStatusInTx(
+      client, tenantId, row, deletedScopeSet.has(row.namespace) || alreadyTombstoned,
+    )
     if (!status.alive) {
       if (!alreadyTombstoned) {
         const ep = epochByScope.get(row.namespace) ?? 1
@@ -893,6 +1096,61 @@ export async function purgeV9ClosureInTx(
   }
 
   return { v9Episodes, v9Incidences, v9Syntheses, v9SynthesesDirtied }
+}
+
+/** Move a fact's search text, vectors and entity incidences to its next revision, closing the recorded time of the old rows. */
+async function copyFactProjectionsInTx(
+  client: PoolClient, tenantId: string, namespace: string, factId: string, priorRevision: number, recordedAt: Date,
+): Promise<void> {
+  const revision = priorRevision + 1
+  const params = [tenantId, namespace, factId, priorRevision, revision, recordedAt]
+  await client.query(
+    `INSERT INTO memory.search_documents (
+       doc_id, tenant_id, scope_id, object_type, object_id, object_revision, chunk_index,
+       title, search_text, search_text_code, entity_ids, status, epistemic_status,
+       valid_from, valid_to, recorded_from, recorded_to, updated_at
+     )
+     SELECT tenant_id || ':fact:' || object_id || ':' || $5::text || ':' || chunk_index::text,
+       tenant_id, scope_id, object_type, object_id, $5::bigint, chunk_index,
+       title, search_text, search_text_code, entity_ids, status, epistemic_status,
+       valid_from, valid_to, $6::timestamptz, NULL, clock_timestamp()
+     FROM memory.search_documents
+     WHERE tenant_id = $1 AND scope_id = $2 AND object_type = 'fact' AND object_id = $3 AND object_revision = $4`,
+    params,
+  )
+  await client.query(
+    `INSERT INTO memory.embedding_records (
+       tenant_id, object_type, object_id, object_revision, embedding_space_id, chunk_index,
+       namespace, dimensions, vector_1024, halfvec_2048, vector_raw,
+       vector_sha256, l2_norm, chunk_text_hash, valid_from, valid_to, recorded_from, recorded_to
+     )
+     SELECT tenant_id, object_type, object_id, $5::bigint, embedding_space_id, chunk_index,
+       namespace, dimensions, vector_1024, halfvec_2048, vector_raw,
+       vector_sha256, l2_norm, chunk_text_hash, valid_from, valid_to, $6::timestamptz, NULL
+     FROM memory.embedding_records
+     WHERE tenant_id = $1 AND namespace = $2 AND object_type = 'fact' AND object_id = $3 AND object_revision = $4`,
+    params,
+  )
+  await client.query(
+    `INSERT INTO memory.memory_entity_incidences (
+       tenant_id, namespace, entity_norm, entity_display, fact_version_id, fact_id, revision,
+       relation_label, endpoint_role, valid_from, valid_to, recorded_from, recorded_to, retention_status
+     )
+     SELECT tenant_id, namespace, entity_norm, entity_display, 'F:' || fact_id || ':v' || $5::text, fact_id, $5::integer,
+       relation_label, endpoint_role, valid_from, valid_to, $6::timestamptz, NULL, retention_status
+     FROM memory.memory_entity_incidences
+     WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
+    params,
+  )
+  const prior = [tenantId, namespace, factId, priorRevision, recordedAt]
+  for (const closing of [
+    `UPDATE memory.search_documents SET recorded_to = $5::timestamptz
+     WHERE tenant_id = $1 AND scope_id = $2 AND object_type = 'fact' AND object_id = $3 AND object_revision = $4`,
+    `UPDATE memory.embedding_records SET recorded_to = $5::timestamptz
+     WHERE tenant_id = $1 AND namespace = $2 AND object_type = 'fact' AND object_id = $3 AND object_revision = $4`,
+    `UPDATE memory.memory_entity_incidences SET recorded_to = $5::timestamptz
+     WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
+  ]) await client.query(closing, prior)
 }
 
 /**
@@ -1149,27 +1407,9 @@ export class V9UnifiedClsRepository {
         effectiveAtIso: string,
         supersededByFactId: string,
       ): Promise<void> => {
-        const pids = [...new Set(oldRefs.flatMap(r => (r.passageId === undefined ? [] : [r.passageId])))]
-        if (pids.length === 0) return
-        const res = await client.query<{ passage_id: string; active_claim_ref_count: number }>(
-          `UPDATE memory.raw_passages
-           SET active_claim_ref_count = GREATEST(0, active_claim_ref_count - 1)
-           WHERE tenant_id = $1 AND namespace = $2 AND passage_id = ANY($3::text[]) AND retention_status = 'active'
-           RETURNING passage_id, active_claim_ref_count`,
-          [ctx.tenantId, input.namespace, pids],
-        )
-        const toSupersede = res.rows
-          .filter(r => r.active_claim_ref_count === 0 && !retainedPassageIds.has(r.passage_id))
-          .map(r => r.passage_id)
-        if (toSupersede.length > 0) {
-          const supRes = await client.query(
-            `UPDATE memory.raw_passages
-             SET superseded_at = $4::timestamptz, superseded_by_fact_id = $5
-             WHERE tenant_id = $1 AND namespace = $2 AND passage_id = ANY($3::text[]) AND retention_status = 'active'`,
-            [ctx.tenantId, input.namespace, toSupersede, effectiveAtIso, supersededByFactId],
-          )
-          passagesSuperseded += supRes.rowCount ?? 0
-        }
+        passagesSuperseded += await supersedeReleasedPassagesInTx(client, ctx.tenantId, input.namespace,
+          oldRefs.flatMap(r => (r.passageId === undefined ? [] : [r.passageId])),
+          retainedPassageIds, effectiveAtIso, supersededByFactId)
       }
 
       const insertFact = async (params: {
@@ -1182,6 +1422,11 @@ export class V9UnifiedClsRepository {
         readonly supersedesIds: readonly string[]
         readonly extendsIds: readonly string[]
         readonly embeddingVector?: readonly number[] | undefined
+        /** Slot of the facts this one disagrees with or replaces. */
+        readonly targetSlot?: string | undefined
+        /** Current facts this one was recorded as contradicting; it is then stored as disputed until a person decides. */
+        readonly contradicts?: readonly string[]
+        readonly pinned?: boolean
       }): Promise<void> => {
         const validFromMs = Date.parse(params.validFromIso)
         const normalizedValidToIso = params.validToIso === null
@@ -1195,7 +1440,10 @@ export class V9UnifiedClsRepository {
         const primary = params.relations[0]
         const subjectId = primary !== undefined && primary.source.trim().length > 0 ? primary.source.trim() : 'context'
         const predicate = primary !== undefined && primary.relation.trim().length > 0 ? primary.relation.trim() : 'asserts'
-        const slotKey = sha256Hex(`${input.namespace}:${normalizeEntityKey(subjectId)}:${normalizeEntityKey(predicate)}:${params.factId}`)
+        const slotKey = params.targetSlot
+          ?? sha256Hex(`${input.namespace}:${normalizeEntityKey(subjectId)}:${normalizeEntityKey(predicate)}:${params.factId}`)
+        const cardinality = params.targetSlot === undefined ? 'multiple' : 'single'
+        const epistemicStatus = params.targetSlot === undefined || params.contradicts === undefined ? 'supported' : 'disputed'
         const propKey = sha256Hex(`${input.namespace}:${params.statement.trim()}:${params.validFromIso}`)
         const contentHash = sha256Hex(`${params.factId}:${params.statement}:${params.validFromIso}`)
         await registerMemoryObjectVersion(client, {
@@ -1217,13 +1465,13 @@ export class V9UnifiedClsRepository {
              supersedes_fact_ids, extends_fact_ids, relation_to_prior, relation_kind,
              mandatory_constraint, model_run_id, is_latest, memory_kind
            ) VALUES (
-             $1, $2, $3, 1, $4, $5, 'multiple',
-             $6, $7, to_jsonb($8::text), '{}'::jsonb, 'positive', 'asserted', 'assertion',
-             'reported_fact', 'supported', 'active', $8,
+             $1, $2, $3, 1, $4, $5, $19,
+             $6, $7, to_jsonb($8::text), $21::jsonb, 'positive', 'asserted', 'assertion',
+             'reported_fact', $20, 'active', $8,
              $9::timestamptz, $10::timestamptz, 'instant', 'utc', $11::timestamptz, NULL,
              $12::jsonb, NULL, 'not_calibrated', $13,
              $14::text[], $15::text[], $16, $17,
-             false, $18, true, 'fact'
+             $22, $18, true, 'fact'
            )
            ON CONFLICT (tenant_id, fact_id, revision) DO NOTHING`,
           [
@@ -1245,6 +1493,10 @@ export class V9UnifiedClsRepository {
             params.supersedesIds.length > 0 ? 'temporally_supersedes' : (params.extendsIds.length > 0 ? 'refines' : null),
             params.supersedesIds.length > 0 ? 'updates' : (params.extendsIds.length > 0 ? 'extends' : null),
             input.modelRunId ?? null,
+            cardinality,
+            epistemicStatus,
+            canonicalJson(params.contradicts === undefined ? {} : { [CONTRADICTS_QUALIFIER]: params.contradicts }),
+            params.pinned === true,
           ],
         )
 
@@ -1255,7 +1507,7 @@ export class V9UnifiedClsRepository {
              doc_id, tenant_id, scope_id, object_type, object_id, object_revision, chunk_index,
              title, search_text, search_text_code, entity_ids, status, epistemic_status,
              valid_from, valid_to, recorded_from, recorded_to, updated_at
-           ) VALUES ($1, $2, $3, 'fact', $4, 1, 0, $5, $6, $7, $8::text[], 'active', 'supported', $9::timestamptz, $10::timestamptz, $11::timestamptz, NULL, clock_timestamp())
+           ) VALUES ($1, $2, $3, 'fact', $4, 1, 0, $5, $6, $7, $8::text[], 'active', $12, $9::timestamptz, $10::timestamptz, $11::timestamptz, NULL, clock_timestamp())
            ON CONFLICT (doc_id)
            DO UPDATE SET
              title = EXCLUDED.title,
@@ -1285,6 +1537,7 @@ export class V9UnifiedClsRepository {
             params.validFromIso,
             normalizedValidToIso,
             recordedIso,
+            epistemicStatus,
           ],
         )
 
@@ -1402,13 +1655,15 @@ export class V9UnifiedClsRepository {
         basisIso: string,
         retainedPassages: ReadonlySet<string>,
         supersededById: string,
-        status: 'superseded' | 'invalidated',
+        status: 'invalidated' | 'superseded',
+        lostTo?: string,
       ): Promise<{ readonly closedIds: readonly string[]; readonly effectiveIso: string }> => {
         if (targetIds.length === 0) return { closedIds: [], effectiveIso: basisIso }
         const res = await client.query<{ fact_id: string; revision: string | number; valid_from: Date; source_refs: unknown }>(
           `SELECT fact_id, revision, valid_from, source_refs FROM memory.fact_versions
            WHERE tenant_id = $1 AND namespace = $2 AND fact_id = ANY($3::text[])
-             AND retention_status = 'active' AND recorded_to IS NULL`,
+             AND retention_status = 'active' AND recorded_to IS NULL
+           ORDER BY array_position($3::text[], fact_id)`,
           [ctx.tenantId, input.namespace, [...targetIds]],
         )
         if (res.rows.length === 0) return { closedIds: [], effectiveIso: basisIso }
@@ -1424,9 +1679,10 @@ export class V9UnifiedClsRepository {
           const rev = parsePgInt(row.revision)
           await client.query(
             `UPDATE memory.fact_versions
-             SET valid_to = $5::timestamptz, epistemic_status = $6, is_latest = false
+             SET valid_to = $5::timestamptz, epistemic_status = $6, is_latest = false, qualifiers = qualifiers || $7::jsonb
              WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
-            [ctx.tenantId, input.namespace, row.fact_id, rev, effectiveIso, status],
+            [ctx.tenantId, input.namespace, row.fact_id, rev, effectiveIso, status,
+              canonicalJson(lostTo === undefined ? {} : { [LOST_TO_QUALIFIER]: lostTo })],
           )
           await client.query(
             `UPDATE memory.search_documents
@@ -1481,26 +1737,71 @@ export class V9UnifiedClsRepository {
             break
           }
           case 'UPDATE': {
-            const retained = new Set(action.sourceRefs.flatMap(r => (r.passageId === undefined ? [] : [r.passageId])))
-            const { closedIds, effectiveIso } = await closeTargets(
-              action.targetFactIds,
-              action.validFrom,
-              retained,
-              action.factId,
-              'superseded',
+            const targets = await client.query<{
+              fact_id: string
+              slot_key: string
+              source_refs: unknown
+              pinned: boolean
+              is_current: boolean
+            }>(
+              `SELECT f.fact_id, f.slot_key, f.source_refs, COALESCE(c.pinned, f.mandatory_constraint) AS pinned,
+                      f.valid_to IS NULL AND f.epistemic_status NOT IN ('superseded', 'invalidated') AS is_current
+               FROM memory.fact_versions f
+               LEFT JOIN memory.fact_controls c
+                 ON c.tenant_id = f.tenant_id AND c.scope_id = f.namespace AND c.fact_id = f.fact_id
+               WHERE f.tenant_id = $1 AND f.namespace = $2 AND f.fact_id = ANY($3::text[])
+                 AND f.retention_status = 'active' AND f.recorded_to IS NULL
+               ORDER BY array_position($3::text[], f.fact_id)`,
+              [ctx.tenantId, input.namespace, [...action.targetFactIds]],
             )
-            await insertFact({
+            // A target that ended in the meantime, such as one a person decided about, is not replaced: they are asked.
+            const replaces = action.replacesTargets === true && targets.rows.every(row => row.is_current)
+            const slot = targets.rows[0]?.slot_key
+            // A value from another slot does not compete with the first target, only with the new claim.
+            const joinSlot = async (): Promise<void> => {
+              if (targets.rows.length < 2) return
+              await client.query(
+                `UPDATE memory.fact_versions SET slot_key = $4,
+                   cardinality = CASE WHEN epistemic_status = 'supported' THEN 'multiple' ELSE cardinality END
+                 WHERE tenant_id = $1 AND namespace = $2 AND fact_id = ANY($3::text[]) AND slot_key <> $4
+                   AND retention_status = 'active' AND recorded_to IS NULL`,
+                [ctx.tenantId, input.namespace, targets.rows.map(row => row.fact_id), slot],
+              )
+            }
+            const claim = {
               factId: action.factId,
               statement: action.statement,
-              validFromIso: effectiveIso,
               validToIso: action.validTo,
               relations: action.relations,
               sourceRefs: action.sourceRefs,
-              supersedesIds: closedIds,
               extendsIds: [],
               embeddingVector: action.embeddingVector,
-            })
+              targetSlot: slot,
+            }
             updatedFactIds.push(action.factId)
+            if (replaces) {
+              const { closedIds, effectiveIso } = await closeTargets(
+                targets.rows.map(row => row.fact_id),
+                action.validFrom,
+                new Set(action.sourceRefs.flatMap(ref => ref.passageId ?? [])),
+                action.factId,
+                'superseded',
+                action.statement,
+              )
+              await joinSlot()
+              await insertFact({
+                ...claim, validFromIso: effectiveIso, supersedesIds: closedIds, pinned: targets.rows.some(row => row.pinned),
+              })
+              for (const row of targets.rows) {
+                await retireDecidedPassagesInTx(client, ctx.tenantId, input.namespace, row.source_refs, row.fact_id, effectiveIso)
+              }
+              break
+            }
+            // The new claim disagrees with its targets. Both stay, in one slot, until a person decides.
+            await joinSlot()
+            await insertFact({
+              ...claim, validFromIso: action.validFrom, supersedesIds: [], contradicts: targets.rows.map(row => row.fact_id),
+            })
             break
           }
           case 'EXTEND': {
@@ -1530,8 +1831,17 @@ export class V9UnifiedClsRepository {
             break
           }
           case 'NOOP': {
-            const existingRes = await client.query<{ revision: string | number; source_refs: unknown }>(
-              `SELECT revision, source_refs FROM memory.fact_versions
+            const existingRes = await client.query<{
+              revision: string | number
+              source_refs: unknown
+              recorded_from: Date
+              statement: string
+              retention_status: 'active'
+              is_latest: boolean
+              model_run_id: string | null
+            }>(
+              `SELECT revision, source_refs, recorded_from, statement, retention_status, is_latest, model_run_id
+               FROM memory.fact_versions
                WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND retention_status = 'active' AND recorded_to IS NULL
                ORDER BY revision DESC LIMIT 1`,
               [ctx.tenantId, input.namespace, action.targetFactId],
@@ -1547,12 +1857,19 @@ export class V9UnifiedClsRepository {
             const existingPassages = new Set(existingRefs.flatMap(r => (r.passageId === undefined ? [] : [r.passageId])))
             const addedGrouped = groupPgSourceRefs(normalizeSourceRefs(action.sourceRefs))
             const merged = mergePgSourceRefs(existingRefs, addedGrouped)
-            const rev = parsePgInt(target.revision)
-            await client.query(
-              `UPDATE memory.fact_versions SET source_refs = $5::jsonb
-               WHERE tenant_id = $1 AND namespace = $2 AND fact_id = $3 AND revision = $4`,
-              [ctx.tenantId, input.namespace, action.targetFactId, rev, canonicalJson(merged)],
-            )
+            noopFactIds.push(action.targetFactId)
+            // A repeated claim whose sources add nothing leaves the fact as it is.
+            if (canonicalJson(merged) === canonicalJson(existingRefs)) break
+            // A later revision, because a revision cannot cite a source received after it was recorded.
+            const priorRevision = parsePgInt(target.revision)
+            const rev = priorRevision + 1
+            const recordedAt = new Date(Math.max(Date.parse(recordedIso), target.recorded_from.getTime() + 1))
+            await insertFactEvidenceRevisionInTx(client, {
+              tenantId: ctx.tenantId, namespace: input.namespace, factId: action.targetFactId, priorRevision, recordedAt,
+              statement: target.statement, retentionStatus: target.retention_status, isLatest: target.is_latest,
+              sourceRefs: canonicalJson(merged), modelRunId: target.model_run_id,
+            })
+            await copyFactProjectionsInTx(client, ctx.tenantId, input.namespace, action.targetFactId, priorRevision, recordedAt)
             const newlyAdded = addedGrouped.filter(r => r.passageId !== undefined && !existingPassages.has(r.passageId))
             await incrementPassages(newlyAdded)
             for (const ref of addedGrouped) {
@@ -1575,7 +1892,6 @@ export class V9UnifiedClsRepository {
                 ],
               )
             }
-            noopFactIds.push(action.targetFactId)
             break
           }
         }
@@ -1677,15 +1993,9 @@ export class V9UnifiedClsRepository {
    */
   async searchUnifiedDense(
     ctx: TenantContext,
-    input: {
-      readonly namespaces: readonly string[]
+    input: PgV9UnifiedSearchBounds & {
       readonly queryVector: readonly number[]
       readonly embeddingSpaceId: string
-      readonly temporalWindow: PgV9TemporalWindow
-      readonly recordedCutoffIso: string
-      readonly granularities?: readonly PgV9Granularity[] | undefined
-      readonly excludeNodeIds?: readonly string[] | undefined
-      readonly limit: number
     },
   ): Promise<readonly PgV9UnifiedHit[]> {
     if (input.namespaces.length === 0 || input.limit <= 0) return []
@@ -1700,28 +2010,7 @@ export class V9UnifiedClsRepository {
       const hits: PgV9UnifiedHit[] = []
 
       if (granularities.has('source_unit')) {
-        const res = await client.query<{
-          passage_id: string
-          namespace: string
-          observation_id: string
-          session_id: string
-          sequence: string | number
-          start_code_point: number
-          end_code_point: number
-          speaker_id: string
-          epistemic_role: string
-          event_time: Date | null
-          recorded_at: Date
-          superseded_at: Date | null
-          superseded_by_fact_id: string | null
-          text: string
-          content_sha256: string
-          canonical_content_sha256: string | null
-          original_source_id: string | null
-          evidence_family_id: string | null
-          vector_text: string | null
-          score: number
-        }>(
+        const res = await client.query<PgPassageHitDbRow & { readonly score: number }>(
           `SELECT rp.passage_id, rp.namespace, rp.observation_id, rp.session_id, rp.sequence,
                   rp.start_code_point, rp.end_code_point, rp.speaker_id, rp.epistemic_role,
                   rp.event_time, rp.recorded_at, rp.superseded_at, rp.superseded_by_fact_id, rp.text,
@@ -1757,59 +2046,12 @@ export class V9UnifiedClsRepository {
         for (const r of res.rows) {
           const nodeId = `L0:${r.passage_id}:v1`
           if (excluded.has(nodeId)) continue
-          const exactSpan: PgV9SourceRef = {
-            observationId: r.observation_id,
-            passageId: r.passage_id,
-            start: r.start_code_point,
-            end: r.end_code_point,
-            sourceContentHash: r.content_sha256,
-            sourceCoordinateSpace: r.canonical_content_sha256 === null ? 'canonical_v1' : 'literal_v2',
-            originalSourceId: r.original_source_id ?? r.observation_id,
-            evidenceFamilyId: r.evidence_family_id ?? r.observation_id,
-          }
-          hits.push({
-            nodeId,
-            objectId: r.passage_id,
-            revision: 1,
-            tenantId: ctx.tenantId,
-            namespace: r.namespace,
-            granularity: 'source_unit',
-            text: r.text,
-            validFrom: r.event_time ?? r.recorded_at,
-            validTo: r.superseded_at,
-            recordedFrom: r.recorded_at,
-            recordedTo: null,
-            sessionId: r.session_id,
-            sequence: parsePgInt(r.sequence),
-            speakerId: r.speaker_id,
-            speakerRole: r.epistemic_role,
-            supersedesIds: [],
-            extendsIds: [],
-            supersededByFactId: r.superseded_by_fact_id,
-            supportGroups: [[exactSpan]],
-            exactSpan,
-            embedding: parsePgVectorText(r.vector_text),
-            rawScore: r.score,
-            rank: 0,
-          })
+          hits.push(passageRowToHit(ctx.tenantId, r, r.score))
         }
       }
 
       if (granularities.has('episode')) {
-        const res = await client.query<{
-          episode_id: string
-          namespace: string
-          session_id: string
-          seq_start: number
-          valid_from: Date
-          valid_to: Date | null
-          recorded_from: Date
-          recorded_to: Date | null
-          narrative_text: string
-          support_groups_json: unknown
-          vector_text: string | null
-          score: number
-        }>(
+        const res = await client.query<PgEpisodeHitDbRow & { readonly score: number }>(
           `SELECT e.episode_id, e.namespace, e.session_id, e.seq_start, e.valid_from, e.valid_to,
                   e.recorded_from, e.recorded_to, e.narrative_text, e.support_groups_json,
                   ee.vector_raw::text AS vector_text,
@@ -1841,27 +2083,7 @@ export class V9UnifiedClsRepository {
           if (excluded.has(nodeId)) continue
           const groups = parsePgSupportGroups(r.support_groups_json)
           if (!(await evaluateSupportGroupsAliveInTx(client, ctx.tenantId, r.namespace, groups)).alive) continue
-          hits.push({
-            nodeId,
-            objectId: r.episode_id,
-            revision: 1,
-            tenantId: ctx.tenantId,
-            namespace: r.namespace,
-            granularity: 'episode',
-            text: r.narrative_text,
-            validFrom: r.valid_from,
-            validTo: r.valid_to,
-            recordedFrom: r.recorded_from,
-            recordedTo: r.recorded_to,
-            sessionId: r.session_id,
-            sequence: r.seq_start,
-            supersedesIds: [],
-            extendsIds: [],
-            supportGroups: groups,
-            embedding: parsePgVectorText(r.vector_text),
-            rawScore: r.score,
-            rank: 0,
-          })
+          hits.push(episodeRowToHit(ctx.tenantId, r, groups, r.score))
         }
       }
 
@@ -2100,14 +2322,8 @@ export class V9UnifiedClsRepository {
    */
   async searchUnifiedTemporal(
     ctx: TenantContext,
-    input: {
-      readonly namespaces: readonly string[]
-      readonly temporalWindow: PgV9TemporalWindow
-      readonly recordedCutoffIso: string
+    input: PgV9UnifiedSearchBounds & {
       readonly embeddingSpaceId?: string | undefined
-      readonly granularities?: readonly PgV9Granularity[] | undefined
-      readonly excludeNodeIds?: readonly string[] | undefined
-      readonly limit: number
     },
   ): Promise<readonly PgV9UnifiedHit[]> {
     if (input.namespaces.length === 0 || input.limit <= 0) return []
@@ -2273,21 +2489,7 @@ export class V9UnifiedClsRepository {
     const recCut = toUtcDate(input.recordedCutoffIso, 'recordedCutoffIso')
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const incRes = await client.query<{
-        namespace: string
-        entity_norm: string
-        entity_display: string
-        fact_version_id: string
-        fact_id: string
-        revision: number
-        relation_label: string
-        endpoint_role: string
-        valid_from: Date
-        valid_to: Date | null
-        recorded_from: Date
-        recorded_to: Date | null
-        retention_status: string
-      }>(
+      const incRes = await client.query<PgIncidenceDbRow & { readonly retention_status: string }>(
         `SELECT * FROM memory.memory_entity_incidences
          WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND entity_norm = ANY($3::text[])
            AND retention_status = 'active'
@@ -2342,22 +2544,7 @@ export class V9UnifiedClsRepository {
             ? r.retention_status
             : 'active'
         out.push({
-          incidence: {
-            tenantId: ctx.tenantId,
-            namespace: r.namespace,
-            entityNorm: r.entity_norm,
-            entityDisplay: r.entity_display,
-            factVersionId: r.fact_version_id,
-            factId: r.fact_id,
-            revision: r.revision,
-            relationLabel: r.relation_label,
-            endpointRole: r.endpoint_role === 'target' ? 'target' : 'source',
-            validFrom: r.valid_from,
-            validTo: r.valid_to,
-            recordedFrom: r.recorded_from,
-            recordedTo: r.recorded_to,
-            retentionStatus: retention,
-          },
+          incidence: incidenceRowToDomain(ctx.tenantId, r, retention),
           assertion,
           peerEntities: peerMap.get(r.fact_version_id) ?? [],
         })
@@ -2459,42 +2646,14 @@ export class V9UnifiedClsRepository {
         [ctx.tenantId, namespace],
       )
 
-      const incRes = await client.query<{
-        namespace: string
-        entity_norm: string
-        entity_display: string
-        fact_version_id: string
-        fact_id: string
-        revision: number
-        relation_label: string
-        endpoint_role: string
-        valid_from: Date
-        valid_to: Date | null
-        recorded_from: Date
-        recorded_to: Date | null
-      }>(
+      const incRes = await client.query<PgIncidenceDbRow>(
         `SELECT namespace, entity_norm, entity_display, fact_version_id, fact_id, revision,
                 relation_label, endpoint_role, valid_from, valid_to, recorded_from, recorded_to
          FROM memory.memory_entity_incidences
          WHERE tenant_id = $1 AND namespace = $2 AND retention_status = 'active' AND valid_to IS NULL AND recorded_to IS NULL`,
         [ctx.tenantId, namespace],
       )
-      const incidences: PgV9EntityIncidenceRow[] = incRes.rows.map(r => ({
-        tenantId: ctx.tenantId,
-        namespace: r.namespace,
-        entityNorm: r.entity_norm,
-        entityDisplay: r.entity_display,
-        factVersionId: r.fact_version_id,
-        factId: r.fact_id,
-        revision: r.revision,
-        relationLabel: r.relation_label,
-        endpointRole: r.endpoint_role === 'target' ? 'target' : 'source',
-        validFrom: r.valid_from,
-        validTo: r.valid_to,
-        recordedFrom: r.recorded_from,
-        recordedTo: r.recorded_to,
-        retentionStatus: 'active',
-      }))
+      const incidences = incRes.rows.map(r => incidenceRowToDomain(ctx.tenantId, r, 'active'))
 
       const factTrust: Record<string, 'verified' | 'internal' | 'untrusted'> = {}
       for (const row of factRes.rows) {
@@ -2750,27 +2909,7 @@ export class V9UnifiedClsRepository {
     }
 
     if (l0Ids.length > 0) {
-      const res = await client.query<{
-        passage_id: string
-        namespace: string
-        observation_id: string
-        session_id: string
-        sequence: string | number
-        start_code_point: number
-        end_code_point: number
-        speaker_id: string
-        epistemic_role: string
-        event_time: Date | null
-        recorded_at: Date
-        superseded_at: Date | null
-        superseded_by_fact_id: string | null
-        text: string
-        content_sha256: string
-        canonical_content_sha256: string | null
-        original_source_id: string | null
-        evidence_family_id: string | null
-        vector_text: string | null
-      }>(
+      const res = await client.query<PgPassageHitDbRow>(
         `SELECT rp.passage_id, rp.namespace, rp.observation_id, rp.session_id, rp.sequence,
                 rp.start_code_point, rp.end_code_point, rp.speaker_id, rp.epistemic_role,
                 rp.event_time, rp.recorded_at, rp.superseded_at, rp.superseded_by_fact_id, rp.text,
@@ -2791,59 +2930,13 @@ export class V9UnifiedClsRepository {
       for (const r of res.rows) {
         const validFrom = r.event_time ?? r.recorded_at
         if (!nsSet.has(r.namespace) || !isEligibleInMemory(validFrom, r.superseded_at, r.recorded_at, null, window, recCut)) continue
-        const exactSpan: PgV9SourceRef = {
-          observationId: r.observation_id,
-          passageId: r.passage_id,
-          start: r.start_code_point,
-          end: r.end_code_point,
-          sourceContentHash: r.content_sha256,
-          sourceCoordinateSpace: r.canonical_content_sha256 === null ? 'canonical_v1' : 'literal_v2',
-          originalSourceId: r.original_source_id ?? r.observation_id,
-          evidenceFamilyId: r.evidence_family_id ?? r.observation_id,
-        }
-        const nid = `L0:${r.passage_id}:v1`
-        out.set(nid, {
-          nodeId: nid,
-          objectId: r.passage_id,
-          revision: 1,
-          tenantId,
-          namespace: r.namespace,
-          granularity: 'source_unit',
-          text: r.text,
-          validFrom,
-          validTo: r.superseded_at,
-          recordedFrom: r.recorded_at,
-          recordedTo: null,
-          sessionId: r.session_id,
-          sequence: parsePgInt(r.sequence),
-          speakerId: r.speaker_id,
-          speakerRole: r.epistemic_role,
-          supersedesIds: [],
-          extendsIds: [],
-          supersededByFactId: r.superseded_by_fact_id,
-          supportGroups: [[exactSpan]],
-          exactSpan,
-          embedding: parsePgVectorText(r.vector_text),
-          rawScore: 1,
-          rank: 0,
-        })
+        const hit = passageRowToHit(tenantId, r, 1)
+        out.set(hit.nodeId, hit)
       }
     }
 
     if (l1Ids.length > 0) {
-      const res = await client.query<{
-        episode_id: string
-        namespace: string
-        session_id: string
-        seq_start: number
-        valid_from: Date
-        valid_to: Date | null
-        recorded_from: Date
-        recorded_to: Date | null
-        narrative_text: string
-        support_groups_json: unknown
-        vector_text: string | null
-      }>(
+      const res = await client.query<PgEpisodeHitDbRow>(
         `SELECT e.episode_id, e.namespace, e.session_id, e.seq_start, e.valid_from, e.valid_to,
                 e.recorded_from, e.recorded_to, e.narrative_text, e.support_groups_json,
                 ee.vector_raw::text AS vector_text
@@ -2863,28 +2956,8 @@ export class V9UnifiedClsRepository {
         ) continue
         const groups = parsePgSupportGroups(r.support_groups_json)
         if (!(await evaluateSupportGroupsAliveInTx(client, tenantId, r.namespace, groups)).alive) continue
-        const nid = `L1:${r.episode_id}:v1`
-        out.set(nid, {
-          nodeId: nid,
-          objectId: r.episode_id,
-          revision: 1,
-          tenantId,
-          namespace: r.namespace,
-          granularity: 'episode',
-          text: r.narrative_text,
-          validFrom: r.valid_from,
-          validTo: r.valid_to,
-          recordedFrom: r.recorded_from,
-          recordedTo: r.recorded_to,
-          sessionId: r.session_id,
-          sequence: r.seq_start,
-          supersedesIds: [],
-          extendsIds: [],
-          supportGroups: groups,
-          embedding: parsePgVectorText(r.vector_text),
-          rawScore: 1,
-          rank: 0,
-        })
+        const hit = episodeRowToHit(tenantId, r, groups, 1)
+        out.set(hit.nodeId, hit)
       }
     }
 

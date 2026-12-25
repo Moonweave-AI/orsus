@@ -1,6 +1,6 @@
 /** Account sign-out confirmation with the current task impact. */
 import { useState } from 'react'
-import { Button, IconCloseOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconButton, IconCloseOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import css from './SignInDialog.module.css'
 
@@ -25,15 +25,13 @@ export function SignOutDialog({ running, signOut, close, t }: {
     <div className={css.content}>
       <div className={css.header}>
         <h2 className={css.title}>{t('signOut')}</h2>
-        <button type="button" className={css.close} aria-label={t('close')} disabled={busy} onClick={dismiss}>
-          <IconCloseOutlineRegular size={14} />
-        </button>
+        <IconButton icon={IconCloseOutlineRegular} label={t('close')} disabled={busy} onClick={dismiss} />
       </div>
       <p className={css.description}>{t(running === 'unknown' ? 'signOutUnknownDescription' : running ? 'signOutRunningDescription' : 'signOutDescription')}</p>
       {failed && <p className={css.description} role="alert">{t('failed')}</p>}
     </div>
     <div className={css.actions}>
-      <Button variant="outline" className={css.secondaryButton} disabled={busy} onClick={dismiss}>{t('cancel')}</Button>
+      <Button variant="ghost" className={css.secondaryButton} disabled={busy} onClick={dismiss}>{t('cancel')}</Button>
       <Button variant="primary" className={css.primaryButton} disabled={busy}
         onClick={() => { void confirm() }}>{t('signOut')}</Button>
     </div>

@@ -11,14 +11,15 @@ import type {} from '@moonweaveai/orsus-experimental-client-workspace-store/clie
 import { brandString } from '@moonweaveai/orsus-brand'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
-import { OrgController, type ModelCatalogLoader } from './controller.ts'
+import type { EntityRouterService } from '@moonweaveai/orsus-client-ui-entity-surface/client'
+import { modelName, OrgController, type ModelCatalogLoader } from './controller.ts'
 import { registerPeopleEntityAdapters } from './entity-adapters.ts'
 import { en, NS, zh, type PeopleKey } from './locales.ts'
-import { memberPage } from './member-page.ts'
-import { Org, type InviteTrigger, type ProfileOpenRequest, type ProfileOpenTrigger } from './Org.tsx'
-import { PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
+import { Org, type InviteTrigger, type MemberPageOpenTrigger, type ProfileOpenRequest, type ProfileOpenTrigger } from './Org.tsx'
+import { PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX, type OpenRelatedEntity } from './Peek.tsx'
 import type { AgentProfileTab } from './Profile.tsx'
 import { OrgIcon } from './OrgIcon.tsx'
+import { teamDisplayName } from './team-name.ts'
 import './types.ts'
 export type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
 export type { AgentProfileTab } from './Profile.tsx'
@@ -102,6 +103,11 @@ export function apply(ctx: Context): void {
       for (const dispose of disposers) dispose()
     }
   }, 'client-ui-people: load the organization')
+  const members = typeof ctx.get === 'function' ? ctx.get('uiSpaceMembers') : undefined
+  const signedInName = {
+    getSnapshot: (): string | null => members?.getSnapshot().signedInName ?? null,
+    subscribe: (listener: () => void): (() => void) => members?.subscribe(listener) ?? (() => undefined),
+  }
   const inviteListeners = new Set<() => void>()
   let pendingInvite = false
   const inviteTrigger: InviteTrigger & { fire(): void } = {
@@ -122,12 +128,10 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.effect(
-    () => (typeof ctx.get === 'function'
-      ? ctx.get('uiSpaceMembers')?.adoptPage(() => {
-        ctx.layout.selectPanel(PANEL_ID)
-        inviteTrigger.fire()
-      })
-      : undefined) ?? (() => undefined),
+    () => members?.adoptPage((invite) => {
+      ctx.layout.selectPanel(PANEL_ID)
+      if (invite) inviteTrigger.fire()
+    }) ?? (() => undefined),
     'client-ui-people: adopt space members page',
   )
   const profileListeners = new Set<(req: ProfileOpenRequest) => void>()
@@ -150,6 +154,39 @@ export function apply(ctx: Context): void {
       return () => { profileListeners.delete(listener) }
     },
   }
+  const memberPageListeners = new Set<(personId: string) => void>()
+  let pendingMemberPage: string | undefined
+  const memberPageTrigger: MemberPageOpenTrigger & { fire(personId: string): void } = {
+    fire(personId: string): void {
+      if (memberPageListeners.size === 0) {
+        pendingMemberPage = personId
+        return
+      }
+      for (const listener of memberPageListeners) listener(personId)
+    },
+    subscribe(listener: (personId: string) => void): () => void {
+      memberPageListeners.add(listener)
+      if (pendingMemberPage !== undefined) {
+        const next = pendingMemberPage
+        pendingMemberPage = undefined
+        listener(next)
+      }
+      return () => { memberPageListeners.delete(listener) }
+    },
+  }
+  const expandMemberPage = (id?: string): void => {
+    if (typeof ctx.sidePeek.close === 'function') ctx.sidePeek.close()
+    ctx.layout.selectPanel(PANEL_ID)
+    if (id === undefined || id === '' || id.startsWith(ROLE_PEEK_PREFIX) || id.startsWith(TEAM_PEEK_PREFIX)) return
+    memberPageTrigger.fire(id)
+  }
+  const openEntity: OpenRelatedEntity | undefined = (() => {
+    if (typeof ctx.get !== 'function') return undefined
+    return (kind, id) => {
+      const router = kit.optionalService(ctx, 'entityRouter') as EntityRouterService | undefined
+      router?.open({ kind, id }, 'peek')
+    }
+  })()
   const openAgentProfile = (agentId: string, tab?: AgentProfileTab): void => {
     if (agentId === '') return
     ctx.layout.selectPanel(PANEL_ID)
@@ -183,30 +220,34 @@ export function apply(ctx: Context): void {
   const openInbox = (): void => { ctx.layout.selectPanel('comms-inbox' as MainPanelId) }
   const launchSwarm = (detail: { readonly mode: 'session' | 'observatory'; readonly teamId?: string; readonly agentIds?: readonly string[] }): void => {
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('dsh:launch-org-swarm', { detail }))
+      window.dispatchEvent(new CustomEvent('orsus:launch-org-swarm', { detail }))
     }
   }
-  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Org, () => t('error.unauthenticated'), { onSignIn: openSignIn })
+  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Org, () => t('error.unauthenticated'), { onSignIn: openSignIn })
   const openPeek = (id: string): void => { ctx.sidePeek.open({ kind: PEOPLE_PEEK, id: brandString<PeekId>(id) }) }
   const injected = () => ({
-    hooks: { model: commands.source },
+    hooks: { model: commands.source, signedInName },
+    openMemberSignIn: members === undefined ? undefined : () => { members.openSignIn() },
     commands,
     openPeek,
+    onExpandPage: expandMemberPage,
     openModelSettings,
     openMessages,
     openInbox,
+    openEntity,
     launchSwarm,
     inviteTrigger,
     profileTrigger,
+    memberPageTrigger,
     locale: typeof ctx.locale.getLocale === 'function' ? ctx.locale.getLocale().active : undefined,
   })
-  const MemberPeek = memberPage(ctx.uiSpaceMemberAccess, PersonPeek, () => t('error.unauthenticated'), { onSignIn: openSignIn })
+  const MemberPeek = kit.memberPage(ctx.uiSpaceMemberAccess, PersonPeek, () => t('error.unauthenticated'), { onSignIn: openSignIn })
   const headings = new Map<string, SnapshotStore<readonly Crumb[]>>()
   const nameOf = (id: string): string => {
     const store = ctx.workspaceStore
     const role = id.startsWith(ROLE_PEEK_PREFIX) ? store.view('role').byId.get(id.slice(ROLE_PEEK_PREFIX.length)) : undefined
     const team = id.startsWith(TEAM_PEEK_PREFIX) ? store.view('team').byId.get(id.slice(TEAM_PEEK_PREFIX.length)) : undefined
-    return role?.name ?? team?.name ?? store.view('person').byId.get(id)?.name ?? id
+    return role?.name ?? teamDisplayName(team, t) ?? store.view('person').byId.get(id)?.name ?? id
   }
   ctx.effect(() => ctx.sidePeek.register(PEOPLE_PEEK, {
     crumbs: (id) => {
@@ -217,7 +258,7 @@ export function apply(ctx: Context): void {
       headings.set(id, created)
       return created
     },
-    expand: () => undefined,
+    expand: (id) => { expandMemberPage(id) },
   }), 'client-ui-people: peek')
   ctx.slots.inject('shell.peek', () => ctx.slots.register({ name: 'shell.peek', key: PEOPLE_PEEK, locale: NS, inject: injected }, MemberPeek))
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
@@ -232,20 +273,13 @@ export function apply(ctx: Context): void {
     return () => { stop(); unregister() }
   }, 'client-ui-people: breadcrumbs')
   const openPanel = (): void => { ctx.layout.selectPanel(PANEL_ID) }
-  if (typeof ctx.inject === 'function') {
-    ctx.inject(['entityRegistry'], (scope) => {
-      scope.effect(
-        () => registerPeopleEntityAdapters(scope.entityRegistry, { store: ctx.workspaceStore, t, openPeek, openPanel }),
-        'client-ui-people: entity adapters',
-      )
-    })
-  } else if (typeof ctx.get === 'function') {
-    const registry = ctx.get('entityRegistry')
-    if (registry !== undefined) {
-      ctx.effect(
-        () => registerPeopleEntityAdapters(registry, { store: ctx.workspaceStore, t, openPeek, openPanel }),
-        'client-ui-people: entity adapters',
-      )
-    }
-  }
+  const catalogName = (route: string): string => modelName(commands.source.getSnapshot().modelOptions, route)
+  ctx.inject(['entityRegistry'], (scope) => {
+    scope.effect(
+      () => registerPeopleEntityAdapters(scope.entityRegistry, {
+        store: ctx.workspaceStore, t, openPeek, openPanel, modelName: catalogName,
+      }),
+      'client-ui-people: entity adapters',
+    )
+  })
 }

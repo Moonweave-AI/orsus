@@ -56,9 +56,6 @@
     "@moonweaveai/orsus-tools": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/orsus-experimental-bench": {
-      "optional": true
-    },
     "@moonweaveai/orsus-experimental-evolve": {
       "optional": true
     },
@@ -66,9 +63,6 @@
       "optional": true
     },
     "@moonweaveai/orsus-experimental-verify": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-skill": {
       "optional": true
     }
   },

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个插件提供 Web 目标面板、Host 工作统计服务、一个供“自动化”页面使用的规则提供方，以及一张仅所有者可用的设置卡。目标页为每个目标显示负责人、贡献者、关联项目、起止日期和剩余天数。`ctx.workMetrics` 是待决事项、到期任务、运行中智能体和目标进度这些统计数的唯一 Host 来源。自动化编辑器编写触发、扁平条件和动作，对一条示例记录做干运行，并阅读运行记录。应用中心记录 MCP 动作类别、允许的常驻智能体和外部字段的所属方。页面读取会重新检查空间访问权，应用中心重新检查本机 Host 所有者。
+这个插件提供 Web 目标面板、Host 工作统计服务、一个供“自动化”页面使用的规则提供方，以及一张仅所有者可用的设置卡。目标页为每个目标显示负责人、贡献者、关联项目、起止日期和剩余天数。目标标题旁的“更多操作”菜单可复制、归档或恢复、删除该目标。`ctx.workMetrics` 是待决事项、到期任务、运行中智能体和目标进度这些统计数的唯一 Host 来源。自动化编辑器编写触发、扁平条件和动作，对一条示例记录做干运行，并阅读运行记录。应用中心记录 MCP 动作类别、允许的常驻智能体和外部字段的所属方。
 
 ## 目录
 
@@ -26,6 +26,8 @@ kind: "package-reference"
 ## 使用本包
 
 把 Host 插件与 Space、space-peer-auth、objectives、residents、human-inbox、workspace-domain、agent 服务和 automations 一起挂载；缺少任一服务会在加载时失败。设置、自主权、组织和空间聊天服务在已挂载时读取，不是必需项。在带有 slots、locale、layout、renderer、sidebar 和插件页的 Web 组合中挂载它的 `/client` 入口，即可加入目标侧边栏入口、自动化编辑器和应用中心卡片。目标页读取工作区存储，其他浏览器页面等待自己的 Remote 命名空间，在 Host 控制器挂载之前保持空闲。
+
+页面读取会重新检查空间访问权，应用中心重新检查本机 Host 所有者。
 
 ### 工作统计
 
@@ -74,13 +76,15 @@ kind: "package-reference"
 
 在 `objectives`、`space-peer-auth` 和 `workspace-domain` 旁挂载 Host 插件，并在具有槽位、语言、布局、渲染器和侧边栏的 Web 组合中挂载其 `/client` 入口。Host 配置必须提供 `spaceId`：不含空白字符的非空空间标识。目标服务没有逐记录的空间标识。请配置显式空间标识，或使用上文仅限本机的 `$local` 绑定。
 
-目标页对应工作区域的 `goal` 实体类。Host 注册该实体类以及操作 `createGoal`、`updateGoal`、`archiveGoal`、`deleteGoal`、`restoreGoal`、`purgeGoal`、`linkProject`、`createKeyResult`、`updateKeyResult`、`deleteKeyResult`、`moveKeyResult`、`checkIn`、`publishCheckIn`、`discardCheckIn` 与 `deleteCheckIn`，页面只通过工作区存储读写。成员与常驻智能体运行同一组操作；智能体对成员定义的关键结果执行 `updateKeyResult` 和 `deleteKeyResult`，以及自主级别低于“标准”的智能体的每次目标写入，都会作为审批进入收件箱等待。
+目标页对应工作区域的 `goal` 实体类。Host 注册该实体类以及操作 `createGoal`、`updateGoal`、`archiveGoal`、`deleteGoal`、`restoreGoal`、`purgeGoal`、`linkProject`、`createKeyResult`、`updateKeyResult`、`deleteKeyResult`、`moveKeyResult`、`checkIn`、`publishCheckIn`、`discardCheckIn` 与 `deleteCheckIn`，页面只通过工作区存储读写。成员与常驻智能体运行同一组操作；智能体对成员定义的关键结果执行 `updateKeyResult` 和 `deleteKeyResult`，以及自主级别低于“标准”的智能体的每次目标写入，都会作为审批进入收件箱等待。`createGoal` 与 `updateGoal` 接受可选的 `start` 日期；不给时目标从创建时开始，开始日期晚于结束日期会被拒绝。
 
-目标显示负责人、日期、剩余天数、健康度（负责人的评估，达成后为 `done`）以及进度，进度是各关键结果的平均值。筛选标签按健康度收窄列表，空状态提供一个操作。关键结果显示起始值、目标值、当前值和进度；由解析器测量的结果标为“自动”且只读。修改当前值、上移或下移、添加和删除关键结果、发布检查点或草稿、发布或丢弃草稿、归档、恢复和删除目标，各运行一个操作；操作生效后，只要目标未再变化，就提供撤销。删除的目标进入回收站，`restoreGoal` 将其恢复，`purgeGoal` 将其永久移除。
+目标显示负责人、日期、剩余天数、健康度（负责人的评估，达成后为 `done`）以及进度，进度是各关键结果按权重的平均值（没有关键结果时为 0）；关联项目及其任务不计入，Host 把这一个数值提供给页面、卡片、悬停预览和智能体。新目标默认在本自然季度末到期；距季度末不足两周时改为下一季度末。筛选标签按健康度收窄列表，空状态提供一个操作。关键结果显示起始值、目标值、当前值和进度；由解析器测量的结果标为“自动”且只读。修改当前值、上移或下移、添加和删除关键结果、发布检查点或草稿、发布或丢弃草稿、归档、恢复和删除目标，各运行一个操作；操作生效后，只要目标未再变化，就提供撤销。删除的目标进入回收站，`restoreGoal` 将其恢复，`purgeGoal` 将其永久移除。地址 `#/projects/goals/<目标 id>` 打开目标页并显示该目标的详情。Space 查看者（`spaceRole` 为 `guest`）没有编辑命令，并在目标详情中看到只读横幅；变更流断开时显示带重试按钮的离线横幅。
 
 自动关键结果测量的是活动且未取消、继承空间读取权限、且当前修订可被所有活跃人类成员读取的任务的完成率。创建时立即进行第一次测量，之后按目标服务的刷新计划测量。
 
 在人员领域向存储提供 `person` 实体类之前，人名按标识显示。
+
+复制目标，以及新建带首个关键结果的目标，都是一次 `createGoal` 操作：目标和关键结果要么一起存储，要么都不存储，一次撤销即可同时移除。副本保留每个关键结果的标题、权重、单位、起始值和目标值，进度从起始值开始。`createGoal` 只创建手动录入的数值型关键结果，因此由解析器度量的结果在副本中改为手动录入。新操作会立即移除上一条撤销提示；CSV 导出会在电子表格会当作公式的文本前加 `'`。
 
 ### 应用中心
 
@@ -120,6 +124,8 @@ Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用
 
 </details>
 
+-----
+
 <a id="further-exploration"></a>
 ## 进一步探索
 
@@ -128,6 +134,8 @@ Host 入口 `apply` 将 `AppCenterController` 挂载到 `appCenterPage`。应用
 - [目标](../objectives/README.zh.md) 拥有目标卡片所汇总的记录。
 - [自动化](../automations/README.zh.md) 拥有已存储的规则、干运行和分派。此页面不替换 `ctx.automations`。
 - [实验包](../README.zh.md) 说明孵化状态。
+
+-----
 
 <a id="model-experience"></a>
 ## 模型体验

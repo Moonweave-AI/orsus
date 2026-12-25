@@ -40,6 +40,12 @@ export interface ModelCompactPolicyConfig extends CompactionPolicyConfig {
 export interface BasicCompactionConfig extends CompactionPolicyConfig {
   /** Exact provider/model overrides; duplicate targets fail plugin load. */
   modelPolicies?: ModelCompactPolicyConfig[]
+  /**
+   * Token thresholds a Session may choose instead of the policy threshold.
+   * Positive integers; defaults to 1M, 500K, 400K, 300K, 200K and 100K. A model
+   * is offered the four largest that its capacity allows.
+   */
+  thresholdChoices?: number[]
   /** Enable automatic step-boundary pressure and overflow-recovery listeners. Defaults to `true`. */
   auto?: boolean
 }
@@ -63,6 +69,7 @@ interface ResolvedPolicyFields {
 /** Validated immutable config whose target-specific defaults remain unresolved. */
 export type ResolvedConfig = ResolvedPolicyFields & ResolvedRetention & {
   readonly modelPolicies: readonly Readonly<ModelCompactPolicyConfig>[]
+  readonly thresholdChoices: readonly number[]
   readonly auto: boolean
 }
 

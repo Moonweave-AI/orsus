@@ -17,6 +17,8 @@ export interface RiskConfirmationProps {
   confirmLabel: string
   acknowledged: boolean
   disabled?: boolean
+  /** See the `soft` property of `Dialog`. */
+  soft?: boolean
   onAcknowledgedChange: (acknowledged: boolean) => void
   onCancel: () => void
   onConfirm: () => void
@@ -36,6 +38,7 @@ export function RiskConfirmation({
   confirmLabel,
   acknowledged,
   disabled = false,
+  soft,
   onAcknowledgedChange,
   onCancel,
   onConfirm,
@@ -44,6 +47,7 @@ export function RiskConfirmation({
   return (
     <Dialog
       title={title}
+      soft={soft}
       closeLabel={closeLabel}
       onClose={onCancel}
       footer={(

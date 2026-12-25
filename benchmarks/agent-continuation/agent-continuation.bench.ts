@@ -40,7 +40,7 @@ const CASES: Readonly<Record<Scenario, BenchmarkCase>> = {
   'tool-continuation': {
     id: 'agent-continuation/tool-continuation',
     measures: 'Cold resume of the 800-turn Session, then 20 turns with 8 synthetic tool calls each through the real tool pipeline.',
-    affects: 'Continuing a long tool-heavy Session after restarting DSH.',
+    affects: 'Continuing a long tool-heavy Session after restarting Orsus.',
   },
   'catalog': {
     id: 'agent-continuation/catalog',
@@ -162,7 +162,7 @@ describe('continuing tool-heavy Sessions with large histories', () => {
   const sources = new Map<Scenario, string>()
 
   beforeAll(async () => {
-    scratch = await mkdtemp(join(tmpdir(), 'dsh-agent-continuation-bench-'))
+    scratch = await mkdtemp(join(tmpdir(), 'orsus-agent-continuation-bench-'))
     for (const scenario of ['request-history', 'catalog'] as const) {
       const root = join(scratch, 'source-' + scenario)
       await run(root, scenario, 'seed')

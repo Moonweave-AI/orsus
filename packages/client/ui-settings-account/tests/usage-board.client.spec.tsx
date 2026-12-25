@@ -1,149 +1,82 @@
 // @vitest-environment jsdom
-/** UsageBoard chat-rank readable titles and legend solo/reset interactions. */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { UsageBoard } from '../src/client/UsageBoard.tsx'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { UsageBoard, type UsageTranslate } from '../src/client/UsageBoard.tsx'
 import { en, zh, type AccountKey } from '../src/client/locales.ts'
-import type { UsageReport } from '../src/client/usage-view.ts'
+import type { UsagePoint, UsageReport } from '../src/client/usage-view.ts'
 
 afterEach(cleanup)
 
-const makeT = (dict: Record<AccountKey, string>) => (key: AccountKey) => dict[key]
+const makeT = (dict: Record<AccountKey, string>): UsageTranslate => (key, params = {}) => (
+  dict[key].replace(/\{(\w+)\}/gu, (_, name: string) => String(params[name] ?? ''))
+)
+const at = (back: number, hour = 12): number => {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, back === 0 ? 0 : hour).getTime()
+}
+const point = (time: number, change: Partial<UsagePoint> = {}): UsagePoint => ({
+  time, sessionId: 'chat-1', parentId: '', title: 'Launch', model: 'model-a', output: 100, plugin: 0, skill: 0, reasoning: 0, cacheRead: 0, cacheMiss: 0, ...change,
+})
+const show = (report: Partial<UsageReport>, dict: Record<AccountKey, string> = en) => render(
+  <UsageBoard loadUsage={() => Promise.resolve({ points: [], calls: [], messages: [], ...report })} t={makeT(dict)} />,
+)
 
 describe('UsageBoard', () => {
-  it('renders localized readable labels instead of raw UUIDs or resident-* ids in chat ranking', async () => {
-    const now = Date.now()
-    const residentId = 'resident-550e8400-e29b-41d4-a716-446655440000'
-    const uuidId = '660e8400-e29b-41d4-a716-446655440000'
-    const report: UsageReport = {
-      points: [
-        {
-          time: now, sessionId: residentId, parentId: '', model: 'orsus',
-          output: 120, plugin: 0, skill: 0, reasoning: 0, cacheRead: 20, cacheMiss: 10,
-        },
-        {
-          time: now, sessionId: uuidId, parentId: residentId, title: uuidId, model: 'orsus',
-          output: 40, plugin: 0, skill: 0, reasoning: 0, cacheRead: 0, cacheMiss: 5,
-        },
-        {
-          time: now, sessionId: 'named-1', parentId: '', title: 'Architecture review', model: 'orsus',
-          output: 80, plugin: 0, skill: 0, reasoning: 0, cacheRead: 10, cacheMiss: 5,
-        },
-      ],
-      calls: [],
-      messages: [],
-    }
-    render(<UsageBoard loadUsage={async () => report} t={makeT(zh)} />)
-    expect(await screen.findByText('Architecture review')).toBeTruthy()
-    expect(screen.getByText(zh.usageAgentChat)).toBeTruthy()
-    expect(screen.getByText(zh.usageUntitledChat)).toBeTruthy()
-    expect(document.body.textContent).not.toContain('resident-')
-    expect(document.body.textContent).not.toContain('550e8400')
-    expect(document.body.textContent).not.toContain('660e8400')
-  })
-
-  it('toggles legend solo back to show-all on double-click, guards last visible single-click, and offers a reset button', async () => {
-    const now = Date.now()
-    const report: UsageReport = {
-      points: [{
-        time: now, sessionId: 'chat-1', parentId: '', title: 'Build fix', model: 'orsus',
-        output: 10, plugin: 0, skill: 0, reasoning: 0, cacheRead: 0, cacheMiss: 0,
-      }],
-      calls: [
-        { time: now, name: 'bash', kind: 'plugin' },
-        { time: now, name: 'read', kind: 'plugin' },
-        { time: now, name: 'edit', kind: 'plugin' },
-      ],
-      messages: [
-        { time: now, model: 'model-a', cache: 'hit', role: 'assistant' },
-        { time: now, model: 'model-b', cache: 'miss', role: 'assistant' },
-      ],
-    }
-    render(<UsageBoard loadUsage={async () => report} t={makeT(en)} />)
-    const bashBtn = await screen.findByRole('button', { name: 'bash' })
-    const readBtn = screen.getByRole('button', { name: 'read' })
-    const editBtn = screen.getByRole('button', { name: 'edit' })
-
-    expect(screen.queryByRole('button', { name: en.usageShowAll })).toBeNull()
-
-    // Direct double-click solos bash and reveals the localized Show all button.
-    fireEvent.click(bashBtn, { detail: 2 })
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(readBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(editBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByRole('button', { name: en.usageShowAll })).toBeTruthy()
-
-    // Double-clicking the sole visible series again restores all series in one step.
-    fireEvent.click(bashBtn, { detail: 2 })
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(editBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.queryByRole('button', { name: en.usageShowAll })).toBeNull()
-
-    // Browser click sequence (detail=1 then detail=2) on already-soloed series also restores all.
-    fireEvent.click(readBtn, { detail: 1 })
-    fireEvent.click(readBtn, { detail: 2 })
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(readBtn, { detail: 1 })
-    fireEvent.click(readBtn, { detail: 2 })
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(editBtn.getAttribute('aria-pressed')).toBe('true')
-
-    // Single-clicking the last remaining visible series restores all instead of emptying the chart.
-    fireEvent.click(bashBtn, { detail: 1 })
-    fireEvent.click(readBtn, { detail: 1 })
-    expect(editBtn.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(editBtn, { detail: 1 })
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(editBtn.getAttribute('aria-pressed')).toBe('true')
-
-    // Explicit reset button restores all hidden series.
-    fireEvent.click(bashBtn, { detail: 1 })
-    const resetBtn = screen.getByRole('button', { name: en.usageShowAll })
-    fireEvent.click(resetBtn)
-    await waitFor(() => {
-      expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
-      expect(screen.queryByRole('button', { name: en.usageShowAll })).toBeNull()
+  it('shows tokens, answers, tool calls and the cached share of the last seven days', async () => {
+    show({
+      points: [point(at(1), { cacheRead: 300, cacheMiss: 100 }), point(at(8), { output: 250 })],
+      messages: [{ time: at(1), model: 'model-a', cache: 'hit', role: 'assistant' }, { time: at(1), model: '', cache: 'miss', role: 'user' }],
+      calls: [{ time: at(2), name: 'bash', kind: 'plugin' }, { time: at(2), name: 'bash', kind: 'plugin' }],
     })
+    const tokens = within(await screen.findByRole('region', { name: en.usageTokens }))
+    expect(tokens.getByText('500')).toBeTruthy()
+    expect(tokens.getByRole('img', { name: '100% more than in the range before' })).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en.usageAnswers })).getByText('1')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en.usageToolCalls })).getByText('2')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en.usageCached })).getByText('75%')).toBeTruthy()
+    expect(within(screen.getByRole('list', { name: en.usageTools })).getByText('bash')).toBeTruthy()
   })
 
-  it('supports keyboard Enter/Space toggle and Shift+Enter solo/reset on legend pills', async () => {
-    const now = Date.now()
-    const report: UsageReport = {
-      points: [{
-        time: now, sessionId: 'chat-1', parentId: '', title: 'Build fix', model: 'orsus',
-        output: 10, plugin: 0, skill: 0, reasoning: 0, cacheRead: 0, cacheMiss: 0,
-      }],
-      calls: [
-        { time: now, name: 'bash', kind: 'plugin' },
-        { time: now, name: 'read', kind: 'plugin' },
-        { time: now, name: 'edit', kind: 'plugin' },
+  it('goes back one range at a time and only as far as records reach', async () => {
+    show({ points: [point(at(1)), point(at(8), { output: 70 })] })
+    const tokens = within(await screen.findByRole('region', { name: en.usageTokens }))
+    expect(screen.getByRole('button', { name: en.usageNext }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: en.usagePrevious }))
+    expect(tokens.getByText('70')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.usagePrevious }))
+    expect(screen.getByText(en.usageEmpty)).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: en.usageDays30 }))
+    expect(within(screen.getByRole('region', { name: en.usageTokens })).getByText('170')).toBeTruthy()
+    expect(screen.getByRole('button', { name: en.usagePrevious }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('names chats in words and counts the work of helpers with their chat', async () => {
+    const resident = 'resident-550e8400-e29b-41d4-a716-446655440000'
+    const unnamed = '660e8400-e29b-41d4-a716-446655440000'
+    show({
+      points: [
+        point(at(1), { sessionId: resident, title: undefined }), point(at(1), { sessionId: 'child', parentId: resident, output: 40 }),
+        point(at(1), { sessionId: unnamed, title: unnamed, output: 30 }), point(at(1), { output: 20 }),
       ],
-      messages: [],
-    }
-    render(<UsageBoard loadUsage={async () => report} t={makeT(en)} />)
-    const bashBtn = await screen.findByRole('button', { name: 'bash' })
-    const readBtn = screen.getByRole('button', { name: 'read' })
-    const editBtn = screen.getByRole('button', { name: 'edit' })
+    }, zh)
+    const chats = within(await screen.findByRole('list', { name: zh.usageChats }))
+    expect(chats.getAllByRole('listitem').map(row => row.textContent)).toEqual([
+      `${zh.usageAgentChat}140`, `${zh.usageUntitledChat}30`, 'Launch20',
+    ])
+    expect(document.body.textContent).not.toMatch(/resident-|550e8400|660e8400/u)
+  })
 
-    // Enter toggles the focused series off, Space toggles it back on.
-    fireEvent.keyDown(bashBtn, { key: 'Enter' })
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.keyDown(bashBtn, { key: ' ' })
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
+  it('joins the smallest models so that a bar has at most four parts', async () => {
+    show({ points: ['a', 'b', 'c', 'd', 'e'].map((model, index) => point(at(1), { model, output: 100 - index })) })
+    const models = within(await screen.findByRole('figure', { name: en.usageByModel }))
+    expect(models.getAllByRole('term').map(row => row.textContent)).toEqual(['a', 'b', 'c', en.usageOthers])
+  })
 
-    // Shift+Enter solos the focused series; pressing Shift+Enter again restores all.
-    fireEvent.keyDown(readBtn, { key: 'Enter', shiftKey: true })
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(editBtn.getAttribute('aria-pressed')).toBe('false')
-    fireEvent.keyDown(readBtn, { key: 'Enter', shiftKey: true })
-    expect(bashBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(readBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(editBtn.getAttribute('aria-pressed')).toBe('true')
+  it('says when usage cannot be read and tries again', async () => {
+    const load = vi.fn<() => Promise<UsageReport>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ points: [], calls: [], messages: [] })
+    render(<UsageBoard loadUsage={load} t={makeT(en)} />)
+    fireEvent.click(await screen.findByRole('button', { name: en.usageRetry }))
+    await waitFor(() => { expect(screen.getByText(en.usageEmpty)).toBeTruthy() })
+    expect(load).toHaveBeenCalledTimes(2)
   })
 })

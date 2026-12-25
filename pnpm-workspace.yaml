@@ -5,7 +5,7 @@ packages:
   # its native build and publication scripts under native/system.
   - native/system
   - native/system/packages/*
-  # Product assemblies over the package tier; apps/cli owns the `dsh` bin.
+  # Product assemblies over the package tier; apps/cli owns the `orsus` bin.
   - apps/*
   # Feed authorization broker Cloudflare Worker (OWN-FEED-AUTH).
   - services/feed-auth
@@ -57,6 +57,10 @@ allowBuilds:
   msgpackr-extract: false
   '@jackwener/opencli': false
   browser-tabs-lock: false
+  # Its install script only sends installation statistics.
+  '@openuidev/lang-core': false
+  # Its install script only rewrites the launcher; the platform package already holds the binary.
+  workerd: false
 
 minimumReleaseAgeExclude:
   # Office engines and their API are qualified and released together by the kit repository.

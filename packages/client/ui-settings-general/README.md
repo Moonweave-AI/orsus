@@ -1,5 +1,5 @@
 ---
-description: "Settings shell, ownerless copy, and durable product-onboarding namespace for the dsh web client: the General section, trigger chrome, and onboarding ledger projection."
+description: "Settings shell, ownerless copy, and durable product-onboarding namespace for the orsus web client: the General section, trigger chrome, and onboarding ledger projection."
 kind: "package-reference"
 ---
 
@@ -27,9 +27,9 @@ Settings uses a two-column layout with independent scrolling for the navigation 
 <a id="use-this-package"></a>
 ## Use this package
 
-Open Settings from the account menu, the sidebar fallback when no account plugin is loaded, or the keyboard. A fresh entry starts at Account when that section is available. Closing Settings returns to the previously selected panel.
+Open Settings from the account menu, the sidebar fallback when no account plugin is loaded, or the keyboard. A fresh entry starts at Account when that section is available. Closing Settings returns to the previously selected panel. A requested section that this composition does not provide shows an unavailable view instead of another section, with a button that opens Account, or the first section without it. `#/settings/loop`, `search`, `websearch`, `log`, `computer` and `credentials` open the matching section.
 
-Users reach the shell through the sidebar's bottom Settings control; feature plugins contribute their pages and onboarding steps through the slot ledgers this shell projects. In both the expanded sidebar and collapsed rail, the control exposes the localized Settings label as its accessible name. A pale-yellow **Disconnected** action beside Settings indicates browser offline suspension; its permanent retry glyph marks the retry action, which the Chinese outage copy also names (连接异常，刷新重试). Every recovery attempt shows the shared ongoing loader beside **Reconnecting** with one to three dots advancing every 500ms, and an attempt stays visible for at least 800ms so brief retries do not flicker. Selecting either yellow state starts an immediate retry; press feedback stays within the warning palette. Recovery changes the region to pale-green **Connected** for two seconds from the moment the green pill becomes visible. The pill fades in on appearance, fades out over 150ms on removal, and sizes to its current label. Initial startup and uninterrupted healthy operation remain silent. The shell renders the settings pane, the navigation built from `settings.section` entries, and exactly one mounted onboarding step at a time.
+Users reach the shell through the entry at the bottom of the sidebar: the plugin that fills `settings.launcher` (the account menu), or otherwise a Settings button. Feature plugins contribute their pages and onboarding steps through the slot ledgers this shell projects. In both the expanded sidebar and collapsed rail, the Settings button exposes the localized Settings label as its accessible name. A pale-yellow **Disconnected** action beside the entry indicates browser offline suspension; its permanent retry glyph marks the retry action, which the Chinese outage copy also names (连接异常，刷新重试). Every recovery attempt shows the shared ongoing loader beside **Reconnecting** with one to three dots advancing every 500ms, and an attempt stays visible for at least 800ms so brief retries do not flicker. Selecting either yellow state starts an immediate retry; press feedback stays within the warning palette. Recovery changes the region to pale-green **Connected** for two seconds from the moment the green pill becomes visible. The pill fades in on appearance, fades out over 150ms on removal, and sizes to its current label. Initial startup and uninterrupted healthy operation remain silent. The shell renders the settings pane, the navigation built from `settings.section` entries, and exactly one mounted onboarding step at a time.
 
 Settings uses the [frame’s shared overlay inset](../ui-layout/README.md#window-chrome-seat) and keeps at least 24px of viewport margin. Its mask leaves the Windows caption unpainted; the full-viewport layer still blocks background clicks.
 
@@ -47,7 +47,7 @@ Another browser plugin can send the person to a section with `ctx.get('settingsN
 
 Use **Week starts on** to set the Planner week’s first day to Monday or Sunday. The choice is stored in the active Host profile.
 
-When Inbox is available, Autonomy includes a profile preference for in-app notifications about new agent requests that need your decision.
+When Inbox is available, Notifications offers a profile preference for in-app notifications about new agent requests that need your decision.
 
 Privacy settings write anonymous diagnostics and local Space document indexing preferences to the active Host profile. A failed write keeps the previously confirmed values.
 
@@ -84,6 +84,10 @@ The navigation is a projection of the `settings.section` ledger; nav labels may 
 ### Connection recovery
 
 The shell is an explicit recovery consumer, so it injects Connection directly rather than adding lifecycle controls to `ctx.remote`. Its private hooks compartment binds `ctx.connection.state`, while the component receives only the selected state and an injected callback for `ctx.connection.reconnect()`. `ConnectionIndicator` owns the inline presentation and receives all visible and accessible copy from the `settings` locale namespace; the shell owns the 800ms minimum-visible hold for the connecting state and the two-second recovered-state timer, which starts when the recovered pill becomes visible after the hold.
+
+### Plugin synchronization failures
+
+The `shell.overlay` entry `client-sync-failure` binds `ctx.modules.entries.state` in its hooks compartment and receives a callback for `ctx.modules.entries.retry()`. The notice lists each failed package with its error, stays in place during a retry, and leaves once the package loads. After closing it, the next failed synchronization shows it again. Entries marked `waiting` only miss a service and are not shown.
 
 ### Host release changes
 
@@ -131,7 +135,7 @@ None; this package neither assembles nor sends a provider request.
 These limits define what the shell itself provides versus what features must supply; they are current package constraints.
 
 - **Additional General rows require their feature plugins** — the shell supplies Coding Tools and Current version; feature plugins supply the remaining preferences.
-- **The Windows caption badge keeps a side-opening bubble** — `DesktopUpdateBadge` occupies `sidebar.toggle.badge` in the caption and requests `side="right"`, so the Desktop-owned menu text can cover its bubble while the sidebar is collapsed on Windows; the sidebar toggle and New Session bubbles open below the caption instead (#4688).
+- **The Windows caption badge keeps a side-opening bubble** — `DesktopUpdateBadge` occupies `sidebar.toggle.badge` in the caption, and `shell.leading.badge` on the button that reopens a hidden sidebar, and requests `side="right"`, so the Desktop-owned menu text can cover its bubble while the sidebar is collapsed on Windows; the sidebar toggle and New Session bubbles open below the caption instead (#4688).
 
 <a id="dev-note"></a>
 ### Dev Note

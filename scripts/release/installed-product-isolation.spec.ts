@@ -11,7 +11,7 @@ const roots: string[] = []
 const experimental = '@moonweaveai/orsus-experimental-example'
 
 function fixture(): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-installed-isolation-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-installed-isolation-'))
   roots.push(root)
   return root
 }
@@ -64,7 +64,7 @@ describe.each([experimental, ...Object.values(EXPERIMENTAL_PACKAGE_NAME_EXCEPTIO
     expect(() => verifyInstalledProductIsolation(entry, [experimental])).toThrow(`core -> ${experimental}`)
 
     const missing = writePackage(root, '@moonweaveai/orsus-missing', { dependencies: { absent: '1.0.0' } })
-    expect(() => verifyInstalledProductIsolation(missing, ['absent'])).toThrow('optional bundle is missing: @moonweaveai/orsus-missing -> absent')
+    expect(() => verifyInstalledProductIsolation(missing, ['absent'])).toThrow('declared bundle is missing: @moonweaveai/orsus-missing -> absent')
   })
 
   it('rejects experimental identities hidden behind an installed alias', () => {

@@ -173,7 +173,7 @@ export class AnimatedRows extends Component<AnimatedRowsProps> {
       <div
         ref={this.list}
         className={this.props.className}
-        role="tree"
+        role="group"
         aria-label={this.props.label}
         onPointerDownCapture={() => { this.armed = true }}
         onKeyDownCapture={() => { this.armed = true }}

@@ -1,35 +1,36 @@
-- tree "Work sessions":
-  - treeitem "{{workspace}}" [expanded]
-  - treeitem "Review Moonweave-AI/orsus#314 Session actions for Review Moonweave-AI/orsus#314 Archive session Pin session" [selected]:
-    - text: Review Moonweave-AI/orsus#314
-    - button "Session actions for Review Moonweave-AI/orsus#314"
-    - button "Archive session"
-    - button "Pin session"
+- group "Work sessions":
+  - button "{{workspace}} 1" [expanded]
+  - button "Workspace actions for {{workspace}}"
+  - button "New session · {{workspace}}"
+  - group:
+    - button "Idle Review Moonweave-AI/orsus#314":
+      - img "Idle"
+      - text: Review Moonweave-AI/orsus#314
+    - button "Session options · Review Moonweave-AI/orsus#314"
 
 ---
 
-- banner:
-  - navigation "Session hierarchy": Review Moonweave-AI/orsus#314
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Review Moonweave-AI/orsus#314
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- button "GitHub event received {{clock}}":
-  - text: GitHub event received
-  - time: {{clock}}
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- paragraph: "Review complete: no actionable findings."
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Ask first"': Ask first
-- button "Select model, current github-webhook-review-test/reply": github-webhook-review-test/reply
-- button "Send message" [disabled]
-- button "1 turns 1 steps"
+  - button "GitHub event received {{clock}}":
+    - text: GitHub event received
+    - time: {{clock}}
+  - paragraph: "Review complete: no actionable findings."
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 1 step"
+  - 'button "Access mode, current: Ask for approval (From agent override)"': Ask for approval
+  - button "Select model, current github-webhook-review-test/reply": github-webhook-review-test/reply

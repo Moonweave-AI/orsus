@@ -1,4 +1,4 @@
 - menu:
   - menuitem "设置"
-  - menuitem "意见反馈"
+  - separator
   - menuitem "登录"

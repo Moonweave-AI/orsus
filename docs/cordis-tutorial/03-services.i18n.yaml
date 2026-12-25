@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cordis-tutorial/03-services.md
 /3-services:
-  en: 15915c1948e99dcd
-  zh: 769f50dcd06a1c6e
+  en: a9b054d51609ebaa
+  zh: 57c83c94358a5199
 /3-services/provide-a-service:
   en: 52de483dde90027e
   zh: 6c3b4927e44bf328
 /3-services/consume-a-service-with-inject:
-  en: 1b4faa79ebc5e3d7
-  zh: 5170a8291e4aaf34
+  en: 61bedd3019facaf9
+  zh: df4e14488fe4494d
 /3-services/dependencies-are-tracked-after-load:
-  en: 5cadb845bd8ebdb3
-  zh: cce559c73d7bda66
+  en: 2d29adca85791afd
+  zh: 65836934dbaeec4b
 /3-services/optional-dependencies:
   en: f765739ab1e2061a
   zh: 71ddc054022b66a9
 /3-services/naming:
-  en: 54df589fe5e9f7d0
-  zh: ae9d96f153707c74
+  en: dec654cc3183fbb4
+  zh: 31b3a803da60a443

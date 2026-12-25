@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
-import {
+import { Button,
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './AttachmentRail.module.css'
@@ -136,14 +136,13 @@ export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, re
   return (
     <div className={css.root}>
       {edges.left && (
-        <button
-          type="button"
+        <Button variant="secondary" size="xs"
           className={clsx(css.arrow, css.arrowLeft)}
           aria-label={labels.scrollLeft}
           onClick={() => { page(-1) }}
         >
           <IconChevronLeftOutlineRegular />
-        </button>
+        </Button>
       )}
       <div
         ref={railRef}
@@ -157,14 +156,13 @@ export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, re
         ))}
       </div>
       {edges.right && (
-        <button
-          type="button"
+        <Button variant="secondary" size="xs"
           className={clsx(css.arrow, css.arrowRight)}
           aria-label={labels.scrollRight}
           onClick={() => { page(1) }}
         >
           <IconChevronRightOutlineRegular />
-        </button>
+        </Button>
       )}
     </div>
   )

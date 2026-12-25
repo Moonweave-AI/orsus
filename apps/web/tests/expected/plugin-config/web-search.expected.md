@@ -1,10 +1,32 @@
-- button "返回插件": 插件
-- heading "网页搜索" [level=3]
-- paragraph: 设置 SearXNG 的实例地址。
-- text: SearXNG 基础地址 已覆盖
-- button "恢复默认"
-- textbox "SearXNG 基础地址":
-  - /placeholder: ""
-  - text: http://127.0.0.1:8888
-- paragraph: 填写实例根地址，例如 http://127.0.0.1:8080。程序请求 /search?format=json。该实例须在 settings.yml 的 search.formats 中启用 json。留空恢复默认。
-- button "保存" [disabled]
+- region "设置":
+  - navigation "设置":
+    - heading "设置" [level=1]
+    - group "个人":
+      - button "账号与用量统计"
+      - button "外观"
+      - button "语言与地区"
+      - button "通知"
+      - button "快捷键"
+      - button "通用设置"
+    - group "空间 · Personal":
+      - button "空间与成员"
+      - button "智能体"
+      - button "模型"
+      - button "会话预设"
+      - button "Agent 循环"
+      - button "终端"
+      - button "网页搜索"
+      - button "会话日志"
+      - button "隐私"
+      - button "电脑使用"
+      - button "记忆"
+      - button "受信任的文件夹"
+      - button "应用"
+  - heading "网页搜索" [level=1]
+  - text: 智能体联网查资料时使用的搜索服务。 搜索服务器地址 已覆盖
+  - button "恢复默认"
+  - textbox "搜索服务器地址":
+    - /placeholder: ""
+    - text: http://127.0.0.1:8888
+  - paragraph: 已开启 JSON 结果的 SearXNG 服务器，例如 http://127.0.0.1:8080。留空使用默认值。
+  - button "保存" [disabled]

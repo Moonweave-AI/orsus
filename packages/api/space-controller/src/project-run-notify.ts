@@ -1,6 +1,6 @@
 /**
  * Logged project completion notices preserve the initiating conversation's current selection.
- * @module dsh-api-space-controller/project-run-notify
+ * @module orsus-api-space-controller/project-run-notify
  */
 import type { Context } from '@moonweaveai/cordis'
 import { createUserMessage } from '@moonweaveai/orsus-llm'

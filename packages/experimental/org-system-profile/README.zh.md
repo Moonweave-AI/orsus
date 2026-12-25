@@ -1,5 +1,5 @@
 ---
-description: "实验性组合包：在 Web 或 Desktop profile 上挂载组织系统，包括常驻 agent、组织、人力准入、职责、目标、自动化、预算、Space 聊天，以及目前能激活的 Web 页面。"
+description: "随附 Web 模板与 Desktop 默认选中的实验性工作区组合包：常驻 agent、组织、人力准入、职责、目标、自动化、预算、Space 聊天与组织 Web 页面。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它挂载常驻栈，并加入组织、人力准入、职责、目标、自动化、Space 聊天，以及总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
+`orsus-experimental-org-system-profile` 是 `web` profile 模板与 Desktop 应用默认随附的工作区层。它挂载[组织系统](../org/README.zh.md)：常驻栈，以及组织、人力准入、职责、目标、自动化、Space 聊天与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、自定义、文件、命令面板，以及目标、仪表盘和自动化。默认值保守：没有人工参与不会创建 agent，自动化不能访问任何 HTTP 主机。
 
 ## 目录
 
@@ -33,20 +33,20 @@ Desktop 配置启用 Electron 进程间通信时，获准使用本机浏览器�
 
 ### 安装到 profile
 
-把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
+随附的 `web` 模板与 Desktop 应用会自动选中本组合包（`WORKSPACE_BUNDLES`），打开已存且包含 `@moonweaveai/orsus-web-app` 的 profile 时也会自动在该层之后补齐它：
 
 ```sh
-dsh plugin --profile web add @moonweaveai/orsus-experimental-org-system-profile
-dsh --profile web
+orsus web
+orsus --profile web --dump-default-config
 ```
 
-桌面 profile 使用 `--profile desktop`。在源码检出中，先运行一次 `pnpm run build:artifacts`，再按路径添加本包：
+如需从模板创建自定义 Web profile，或在运行 `pnpm run build:artifacts` 后在其上链接本地检出副本：
 
 ```sh
-dsh plugin --profile web add link:/absolute/path/to/orsus/packages/experimental/org-system-profile
+orsus custom --from-default-profile web
 ```
 
-profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`，它们提供存储、Space、Connection、agent 预设注册表和 Web 客户端。`dsh plugin --profile web remove @moonweaveai/orsus-experimental-org-system-profile` 会移除该层。
+profile 在本组合包之前叠加 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`，由它们提供存储、Space、Connection、agent 预设注册表和 Web 客户端。
 
 ### 环境设置
 
@@ -94,7 +94,7 @@ profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`�
 
 | 文件 | 作用 |
 |---|---|
-| [`cordis.patch.yml`](cordis.patch.yml) | 作用于 `dsh-base` 和 `dsh-web-app` 的有序补丁 |
+| [`cordis.patch.yml`](cordis.patch.yml) | 作用于 `orsus-base` 和 `orsus-web-app` 的有序补丁 |
 | [`src/index.ts`](src/index.ts) | 空模块入口；补丁即运行时内容 |
 | [`tests/profile.spec.ts`](tests/profile.spec.ts) | 行顺序、常驻栈组合、配置验证、保守限制 |
 
@@ -123,9 +123,9 @@ profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **仅可选启用** — 本包不属于安装自带集合，也没有任何已发布的 profile 启用它。
+- **非 Web 启动不包含** — `headless`、`sdk`、`sdk-minimal` 与 `acp` 模板不选中本组合包。
 - **目标页面需要 Space** — 仅监听回环地址的 Host 持久保存首个可唯一确认所有者的 Space。归档该 Space 会暂停访问。共享 Host 使用 `ORSUS_ORG_SPACE_ID` 明确指定 Space。
-- **需要 Web profile** — Space 和 Connection 来自 Web 应用组合包。
+- **需要 Web 界面层** — Space 和 Connection 来自 `@moonweaveai/orsus-web-app`。
 
 <a id="dev-note"></a>
 ### 开发备注

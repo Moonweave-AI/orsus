@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
-import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, realpath, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { SessionId } from '@moonweaveai/orsus-session'
@@ -10,7 +10,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { mountRuntime } from './setup.ts'
 
 async function setup(mode: 'read-only' | 'workspace-write' = 'read-only', executionMode: 'per-call' | 'persistent-in-memory' = 'persistent-in-memory') {
-  const root = await mkdtemp(join(homedir(), '.dsh-persistent-sandbox-'))
+  const root = await mkdtemp(join(homedir(), '.orsus-persistent-sandbox-'))
   const cwd = join(root, 'workspace')
   await mkdir(cwd)
   const ctx = new Context()
@@ -141,4 +141,16 @@ it.each(['per-call', 'persistent-in-memory'] as const)('cancels active %s execut
   setSandboxMode(session, 'read-only')
   expect(ctx.sandboxPolicy.resolve({ session }).mode).toBe('read-only')
   expect((await pending).error?.kind).toBe('abort')
+})
+
+it('starts a new environment for a folder added after the retained one launched', async () => {
+  const { root, ctx, runtime, owner, run } = await setup('workspace-write')
+  const outside = await realpath(root)
+  const folder = join(outside, 'added')
+  await mkdir(folder)
+  expect((await run('var count = 1;')).error).toBeUndefined()
+  const sandboxPolicy = { ...ctx.sandboxPolicy.resolve(), writableFolders: [folder] }
+  const program = `const fsp = await import("node:fs/promises"); await fsp.writeFile(${JSON.stringify(join(folder, 'a.txt'))}, typeof count)`
+  expect((await runtime.run(runtime.resolve({ program, bindings: [], stateOwner: owner, sandboxPolicy }))).error).toBeUndefined()
+  expect(await readFile(join(folder, 'a.txt'), 'utf8')).toBe('undefined')
 })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The settings form frame: what it says in each state, and that leaving it discards. */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SettingsForm } from '../src/settings-form/SettingsForm.tsx'
 import type { SettingsFormShell } from '../src/settings-form/form-model.ts'
@@ -9,6 +9,7 @@ import type { SettingsFormShell } from '../src/settings-form/form-model.ts'
 afterEach(cleanup)
 
 const labels = {
+  unavailableTitle: 'Not available',
   unavailable: 'Not loaded.',
   readOnly: 'Read-only.',
   saveFailed: 'Not accepted.',
@@ -32,7 +33,8 @@ function renderForm(state: Partial<SettingsFormShell> = {}) {
 it('says the namespace is not served in place of the controls', () => {
   renderForm({ available: false })
 
-  expect(screen.getByRole('status').textContent).toBe(labels.unavailable)
+  expect(within(screen.getByRole('status')).getByRole('heading', { name: labels.unavailableTitle })).toBeTruthy()
+  expect(screen.getByText(labels.unavailable)).toBeTruthy()
   expect(screen.queryByLabelText('Field')).toBeNull()
 })
 
@@ -79,4 +81,18 @@ it('discards when it leaves the page, calling the latest discard it was given', 
 
   expect(first).not.toHaveBeenCalled()
   expect(second).toHaveBeenCalledOnce()
+})
+
+it('keeps staged edits while the namespace is briefly not served', () => {
+  const onDiscard = vi.fn()
+  const form = (state: Partial<SettingsFormShell>) => (
+    <SettingsForm labels={labels} state={{ ...settled, dirty: true, ...state }} onSave={() => {}} onDiscard={onDiscard}>
+      <input aria-label="Field" />
+    </SettingsForm>
+  )
+  const view = render(form({}))
+  view.rerender(form({ available: false }))
+  view.rerender(form({}))
+  expect(onDiscard).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Field')).toBeTruthy()
 })

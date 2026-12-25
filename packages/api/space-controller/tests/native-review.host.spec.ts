@@ -126,7 +126,7 @@ async function fixture(withArtifact = true, maxReviewsPerTask = 4,
     { autoReview, autoReviewMaxParallel: 2, runtime, maxReviewsPerTask, maxReviewDecisionContinuations,
       reviewDecisionRetryDelayMs: recoveryDelay.initial, reviewDecisionRetryMaxDelayMs: recoveryDelay.maximum })
   if (autoReview) {
-    ctx.provide('spaceController', { dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async () => unused() })
+    ctx.provide('spaceController', { isSettling: () => false, dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async () => unused() })
     await ctx.plugin(NativeProjectRuns, { maxParallel: 2, maxAttemptsPerTask: 2, maxTasks: 8 })
   }
   const request = { taskId: task.page.id, reviewerAgentId: reviewer.id, requestId: 'independent-review',
@@ -215,7 +215,7 @@ it('rechecks current edit confirmation before automatically admitting an old aut
     reviewDecisionRetryDelayMs: 0, reviewDecisionRetryMaxDelayMs: 30_000,
     maxReviewDecisionContinuations: 0, runtime: test.runtime,
     maxReviewsPerTask: 4 })
-  test.ctx.provide('spaceController', { dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async () => { throw new Error('automatic review never executes producer tasks') } })
+  test.ctx.provide('spaceController', { isSettling: () => false, dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async () => { throw new Error('automatic review never executes producer tasks') } })
   await test.ctx.plugin(NativeProjectRuns, { maxParallel: 2, maxAttemptsPerTask: 2, maxTasks: 8 })
   await expect.poll(() => test.ctx.nativeReviews.autoState(test.task.page.id)?.reason).toContain('does not authorize automatic review')
   expect(test.prompts).toEqual([])
@@ -441,7 +441,7 @@ it('drains a paused automatic Session admission before closing its durable revie
     { autoReview: true, autoReviewMaxParallel: 2, reviewDecisionRetryDelayMs: 0, reviewDecisionRetryMaxDelayMs: 30_000,
       maxReviewDecisionContinuations: 0,
       runtime: test.runtime, maxReviewsPerTask: 4 })
-  test.ctx.provide('spaceController', { dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async () => { throw new Error('automatic review never executes producer tasks') } })
+  test.ctx.provide('spaceController', { isSettling: () => false, dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async () => { throw new Error('automatic review never executes producer tasks') } })
   await test.ctx.plugin(NativeProjectRuns, { maxParallel: 2, maxAttemptsPerTask: 2, maxTasks: 8 })
   await entered.promise
   const owner = test.ctx.nativeReviews
@@ -481,7 +481,7 @@ async function projectFixture(mappedMilestone = false, taskLimit = mappedMilesto
     writablePageIds: [project.projectId, task.page.id, test.output.page.id], searchRootIds: [project.projectId], includeChildren: true,
     followReferences: false, toolPreset: 'workspace-write', maxTokens: null, instruction: null })
   const launches: string[] = []
-  ctx.provide('spaceController', { dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async (started: Parameters<SpaceController['executeHeldRun']>[0]) => {
+  ctx.provide('spaceController', { isSettling: () => false, dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects independent execution.' }) }, executeHeldRun: async (started: Parameters<SpaceController['executeHeldRun']>[0]) => {
     const sessionId = await runtime.openSession({ mountWorkspaceId: null, existingSessionId: null, unmountedCwd: null })
     await registry.attachRunSession(started.run.id, sessionId)
     const agent = ctx.agents.get(SessionId(sessionId))

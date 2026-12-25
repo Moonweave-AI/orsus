@@ -3,19 +3,21 @@
   flex-direction: column;
   gap: 12px;
   max-width: 720px;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-semibold);
 }
 
 .intro {
   margin: 0;
-  font-size: 13px;
-  color: var(--dsw-alias-label-tertiary);
+  line-height: var(--dsw-leading-13);
+  font-size: var(--dsw-font-size-13);
+  color: var(--dsw-text-3);
 }
 
 .groupTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -25,14 +27,14 @@
 .authoringForm label { display: flex; flex-direction: column; gap: 6px; font: var(--dsw-type-label); }
 .authoringForm textarea {
   padding: 8px;
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-md);
+  border: var(--dsw-border-width) solid transparent;
+  border-radius: var(--dsw-radius-8);
   resize: vertical;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   background: var(--dsw-field);
   font: inherit;
 }
-.authoringForm p { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsw-type-caption); }
+.authoringForm p { margin: 0; color: var(--dsw-text-2); font: var(--dsw-type-caption); }
 .tools {
   border: 0;
   padding: 0;
@@ -44,7 +46,6 @@
 }
 .tools legend { padding: 0 0 8px; font: var(--dsw-type-label); }
 .tools label { flex-direction: row; align-items: center; }
-.tools input { margin: 0; accent-color: var(--dsw-alias-state-business-primary); }
 .tools p { grid-column: 1 / -1; }
 
 /* Cards, not rows: a preset is a thing you pick, and the description is the
@@ -63,11 +64,10 @@
 
 .groupHead {
   margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-3);
 }
 
 .cards {
@@ -81,49 +81,30 @@
 }
 
 .card {
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-8);
   display: flex;
   flex-direction: column;
-  background: var(--dsw-alias-settings-card-fill);
-  transition: border-color .16s, background .16s;
+  transition: background var(--dsw-dur-color);
 }
-
 
 .card:hover:not(.cardActive) {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
-/* The default preset reads as selected exactly like the Appearance cubes:
-   platform fill + the bluish-400 border (static token — the bluish-400 step
-   has no alias-layer name). */
 .cardActive {
-  background: var(--dsw-bg-raised);
-  border-color: var(--dsw-accent);
-}
-
-/* Mode selection is off, not the preset itself: mute only the selectable
-   body while the independent view/copy/location actions stay fully usable. */
-/* A broken preset reads as damaged before anything else: the card cannot be
-   picked, so its border carries the warning the disabled body cannot. */
-.cardBroken {
-  border-color: var(--dsw-alias-state-error-primary);
-}
-
-.cardBroken:hover {
-  border-color: var(--dsw-alias-state-error-primary);
+  background: var(--dsw-state-selected);
 }
 
 .brokenBadge {
-  border-radius: 999px;
-  corner-shape: round;
+  border-radius: var(--dsw-radius-control);
   padding: 1px 8px;
-  font-size: 11px;
-  line-height: 17px;
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   white-space: nowrap;
-  font-weight: 500;
-  background: var(--dsw-alias-state-error-primary);
-  color: var(--dsw-alias-bg-layer-3);
+  font-weight: var(--dsw-font-weight-medium);
+  background: var(--dsw-danger-bg);
+  color: var(--dsw-danger-fg);
 }
 
 /* The discovery-reported reason, verbatim: it names the rows and the fix.
@@ -139,11 +120,12 @@
   width: max-content;
   max-width: 100%;
   padding: 6px 8px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-label-primary);
-  color: var(--dsw-alias-bg-layer-3);
-  font-size: 11px;
-  font-weight: 400;
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsw-bg-elevated);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-11);
+  font-weight: var(--dsw-font-weight-regular);
   line-height: 1.5;
   text-align: left;
   white-space: pre-line;
@@ -166,7 +148,7 @@
 }
 
 .cardMain:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
@@ -198,7 +180,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px 12px;
-  border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) 0 0;
+  border-radius: var(--dsw-radius-8) var(--dsw-radius-8) 0 0;
 }
 
 .cardMain:disabled {
@@ -206,7 +188,7 @@
 }
 
 .cardMain:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
@@ -231,8 +213,8 @@
 
 .cardName {
   min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--dsw-font-size-14);
+  font-weight: var(--dsw-font-weight-medium);
   line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -248,9 +230,9 @@
    so auto margins center the text between the header and footer instead. */
 .cardDesc {
   margin-block: auto;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 1.55;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
@@ -262,10 +244,10 @@
 .cardId {
   flex-shrink: 0;
   max-width: 35%;
-  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
+  font-family: var(--dsw-font-mono);
+  font-size: var(--dsw-font-size-11);
   line-height: 21px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -278,7 +260,7 @@
   justify-content: flex-end;
   gap: 2px;
   padding: 6px 10px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .cardHelp {
@@ -286,67 +268,6 @@
   align-items: center;
   gap: 4px;
   margin-right: auto;
-}
-
-.helpButton {
-  padding: 5px 6px;
-  min-height: 28px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.helpButton:hover,
-.helpButton:focus-visible {
-  color: var(--dsw-alias-label-primary);
-}
-
-/* Icon-only actions: the label rides `data-tip` so the row stays quiet until
-   someone reaches for it. */
-.iconButton {
-  position: relative;
-  appearance: none;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
-  padding: 6px;
-  background: none;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-}
-
-.iconButton:hover {
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-}
-
-.iconButton:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
-
-.iconButton::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 3px 8px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-label-primary);
-  color: var(--dsw-alias-bg-layer-3);
-  font-size: 11px;
-  line-height: 17px;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .12s;
-}
-
-.iconButton:hover::after,
-.iconButton:focus-visible::after {
-  opacity: 1;
 }
 
 .dialog {
@@ -359,12 +280,11 @@
   padding: 12px;
   max-height: min(60vh, 560px);
   overflow: auto;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12.5px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-2);
+  font-family: var(--dsw-font-mono);
+  font-size: var(--dsw-font-size-12);
   line-height: 1.5;
   white-space: pre;
   tab-size: 2;
@@ -374,79 +294,56 @@
 
 .error {
   margin: 0;
-  font-size: 12px;
-  color: var(--dsw-alias-state-error-primary);
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-danger-fg);
 }
 
-/* The conversational authoring entry, after the card grid. Dashed like the
-   Models page's add affordances: it reads as a place a preset will appear,
-   not a command. */
-.creatorButton {
-  box-sizing: border-box;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 44px;
-  border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-lg);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-}
+.creatorButton { align-self: flex-start; }
 
-.creatorButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
+.loading { display: flex; flex-direction: column; gap: 8px; }
+.srOnly { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 
-.creatorButton:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.section[data-full-page] { max-width: none; }
+.section[data-full-page] { max-width: 720px; margin-inline: auto; width: 100%; }
 .section[data-full-page] .cards { display: flex; flex-direction: column; gap: 0; }
 .section[data-full-page] .card {
   flex-direction: row;
   align-items: center;
   border: 0;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
   border-radius: 0;
   background: transparent;
 }
+.section[data-full-page] .card:last-child { border-bottom: 0; }
 .section[data-full-page] .cardMain {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr);
   align-items: center;
   gap: 2px 12px;
   min-width: 0;
-  padding: 8px 0;
+  padding: var(--dsw-space-3) 0;
 }
 
 .presetMark {
   grid-row: span 2;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-cat-sky-tint);
-  color: var(--dsw-cat-sky-text);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-raised);
+  color: var(--dsw-text-2);
   font: var(--dsw-type-body-strong);
 }
 
-.cardActive .presetMark {
-  background: var(--dsw-cat-amber-tint);
-  color: var(--dsw-cat-amber-text);
-}
-
-.section[data-full-page] .cardDesc { grid-column: 2; -webkit-line-clamp: 2; }
+.section[data-full-page] .cardDesc { grid-column: 2; -webkit-line-clamp: 2; color: var(--dsw-text-3); }
+/* The id follows the name, so the rows keep one right edge. */
+.section[data-full-page] .cardIdentity { flex: 0 1 auto; }
+/* The entry's text starts on the column's left edge; its fill reaches past it. */
+.section[data-full-page] .creatorButton { margin-inline-start: calc(-1 * var(--dsw-space-3)); }
 
 .section[data-full-page] .cardName { font: var(--dsw-type-label); }
-.section[data-full-page] .cardFoot { border: 0; padding: 4px 0 4px 12px; }
+.section[data-full-page] .cardFoot { border: 0; padding: 4px 0 4px 12px; gap: var(--dsw-space-2); }
+.section[data-full-page] .cardHelp { gap: var(--dsw-space-2); }
 @media (max-width: 560px) {
   .section[data-full-page] .card { flex-direction: column; align-items: stretch; }
   .section[data-full-page] .cardFoot { padding-inline-start: 0; }

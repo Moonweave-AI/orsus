@@ -10,12 +10,15 @@
  * type would use — the guide is not special in the machinery, only in being
  * always available.
  */
-import type { SidebarRightTabRegistry } from '../tab-registry.ts'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { SidebarRightTabDefinition, SidebarRightTabRegistry } from '../tab-registry.ts'
 
 /** One pane's initial page, resolved from the current registered guide entries. */
 export interface SidebarRightSeed {
   readonly kind: string
   readonly title: string
+  /** The address the page's tab is recorded under. */
+  readonly contentId: string
 }
 
 /**
@@ -29,7 +32,8 @@ export function defaultSeed(tabs: SidebarRightTabRegistry): SidebarRightSeed {
   const kind = single ? only.kind : GUIDE_KIND
   const definition = tabs.get(kind)
   if (definition === undefined) throw new Error(`sidebarRight: default tab kind "${kind}" is not registered`)
-  return { kind, title: definition.title(pageAddress(kind)) }
+  const contentId = newPageAddress(definition)
+  return { kind, title: definition.title(contentId), contentId }
 }
 
 /** The guide tab's kind. */
@@ -44,4 +48,15 @@ export const GUIDE_KIND = 'guide'
  */
 export function pageAddress(kind: string): string {
   return `sidebar://${kind}`
+}
+
+/**
+ * The address for one new tab of a page type. A type that allows several tabs gets a distinct address each time, so two
+ * windows never share one tab's resource, such as a terminal's shell.
+ * @param definition - the page type.
+ * @returns the tab's address.
+ */
+export function newPageAddress(definition: Pick<SidebarRightTabDefinition, 'kind' | 'multiple'>): string {
+  const base = pageAddress(definition.kind)
+  return definition.multiple === true ? `${base}/${randomUUID()}` : base
 }

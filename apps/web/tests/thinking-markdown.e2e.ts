@@ -16,7 +16,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { expandTurnProcesses, newEnglishPage, saveFailureShot, scrollIntoView } from './support.ts'
+import { newEnglishPage, saveFailureShot, scrollIntoView, expandSidebarGroup } from './support.ts'
 
 const EXPECTED_DIR = fileURLToPath(new URL('./expected/thinking-markdown', import.meta.url))
 const UI_EXPECTED = fileURLToPath(new URL('./expected/thinking-markdown/ui.expected.md', import.meta.url))
@@ -118,16 +118,17 @@ describe('web e2e: secondary Thinking Markdown', () => {
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    await page.locator('[role="treeitem"]').first().click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     await page.getByText(DONE, { exact: true }).waitFor({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
     await page.waitForFunction(() => {
       const frame = document.querySelector('[data-sidebar-collapsed]')
-      return frame !== null && getComputedStyle(frame).gridTemplateColumns.split(' ')[0] === '56px'
+      return frame !== null && getComputedStyle(frame).gridTemplateColumns.split(' ')[0] === '0px'
         && frame.getAnimations().every(animation => animation.playState === 'finished' || animation.playState === 'idle')
     }, undefined, { timeout: 10_000 })
-    await expandTurnProcesses(page)
+    // The reasoning belongs to the answer's own step, so its row stands in the answer without a Turn disclosure.
+    await page.locator('[data-variant="think"]').getByRole('button').first().waitFor({ timeout: 10_000 })
   })
 
   afterAll(async () => {
@@ -149,6 +150,13 @@ describe('web e2e: secondary Thinking Markdown', () => {
     await toggle.click()
     const markdown = thinking.locator('[data-markdown-variant="compact"]')
     await markdown.locator('h1').waitFor({ timeout: 10_000 })
+    // The row's title and summary are a caption one step below the secondary tier the reasoning itself uses.
+    const bodyStyle = await markdown.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { fontSize: style.fontSize, lineHeight: style.lineHeight, color: style.color }
+    })
+    expect(bodyStyle).toMatchObject({ fontSize: '13px', lineHeight: '20px' })
+    expect(summaryStyle).toMatchObject({ fontSize: '12px', lineHeight: '18px' })
     expect(await markdown.locator('h1,h2,h3,h4,h5,h6').count()).toBe(7)
     expect(await markdown.locator('ul').count()).toBe(2)
     expect(await markdown.locator('ol').count()).toBe(1)
@@ -220,7 +228,7 @@ describe('web e2e: secondary Thinking Markdown', () => {
           displayMathScrolls: [...root.querySelectorAll<HTMLElement>('.katex-display')]
             .every(element => element.scrollWidth > element.clientWidth),
         }
-      }, summaryStyle)
+      }, bodyStyle)
       expect(styles, `Thinking typography at ${String(width)}px`).toEqual({
         secondarySize: true, secondaryLine: true, codeTypography: true, tertiaryColor: true, tertiaryMarkers: true,
         contained: true, bannerStatic: true, looseSpacing: true,
@@ -230,17 +238,17 @@ describe('web e2e: secondary Thinking Markdown', () => {
     }
     const answerSize = await page.getByRole('heading', { name: 'Main answer', exact: true })
       .evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize))
-    expect(answerSize).toBeGreaterThan(Number.parseFloat(summaryStyle.fontSize))
+    expect(answerSize).toBeGreaterThan(Number.parseFloat(bodyStyle.fontSize))
     await page.setViewportSize({ width: 1680, height: 1000 })
-    const groupScroll = thinking.locator('xpath=ancestor::*[@data-step-process-body][1]')
-    await scrollIntoView(groupScroll)
-    await groupScroll.evaluate((host) => {
+    // Reasoning inside the answer has no scroll box of its own; it scrolls with the conversation.
+    const conversationScroll = page.locator('[data-conversation-scroll]')
+    await conversationScroll.evaluate((host) => {
       const row = host.querySelector('[data-variant="think"] tbody tr:nth-child(12)')
       if (row === null) throw new Error('tall Thinking table row missing')
       host.scrollTop += row.getBoundingClientRect().top - host.getBoundingClientRect().top
     })
     await expect.poll(() => toggle.evaluate((button) => {
-      const host = button.closest('[data-step-process-body]')
+      const host = button.closest('[data-conversation-scroll]')
       const table = button.closest('[data-variant="think"]')?.querySelector('table')
       if (host === null || table === null || table === undefined) throw new Error('Thinking scroll context missing')
       const buttonRect = button.getBoundingClientRect()
@@ -267,7 +275,7 @@ describe('web e2e: secondary Thinking Markdown', () => {
     if (await trajectoryToggle.getAttribute('aria-expanded') !== 'true') await trajectoryToggle.click()
     const trajectoryHeading = details.locator('[data-markdown-variant="compact"] h1')
     await trajectoryHeading.waitFor({ timeout: 10_000 })
-    expect(await trajectoryHeading.evaluate(element => getComputedStyle(element).fontSize)).toBe(summaryStyle.fontSize)
+    expect(await trajectoryHeading.evaluate(element => getComputedStyle(element).fontSize)).toBe(bodyStyle.fontSize)
     const originalFontSize = await page.evaluate(() => document.body.style.getPropertyValue('--dsw-content-font-size'))
     try {
       for (const fontSize of [16, 17]) {

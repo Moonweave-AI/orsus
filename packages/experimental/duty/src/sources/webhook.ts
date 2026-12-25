@@ -2,7 +2,7 @@
 
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { WebhookEventOf, WebhookRule, WebhookRuleId, WebhookSourceId } from '@moonweaveai/orsus-webhook'
-import { CloudEventError, createCloudEventParser, type NormalizedTrigger } from '../cloud-event.ts'
+import { CloudEventError, createCloudEventParser, type CloudEventParser, type NormalizedTrigger } from '../cloud-event.ts'
 import type { DutyService, TriggerEvent, TriggerSource } from '../types.ts'
 
 /** Incoming webhook delivery accepted by {@link DutyWebhookSource.ingest}. */
@@ -73,25 +73,47 @@ export function createDutyWebhookSource<K extends string = string>(
     },
     ingest(delivery) {
       if (delivery.source !== source || sink === undefined) return undefined
-      let normalized: NormalizedTrigger
-      try {
-        normalized = parser.webhook({
-          kind,
-          source,
-          deliveryId: delivery.deliveryId,
-          subject: options.subject?.(delivery.event),
-          event: delivery.event,
-          receivedAt: delivery.receivedAt,
-        })
-      } catch (error) {
-        if (error instanceof CloudEventError && error.code === 'CLOUDEVENT_TOO_LARGE' && error.bytes !== undefined) {
-          throw new DutyWebhookEventTooLargeError(source, delivery.deliveryId, error.bytes, maxEventBytes)
-        }
-        throw error
-      }
+      const normalized = normalizeWebhookDelivery(parser, kind, source, delivery, options.subject, maxEventBytes)
       sink(normalized.trigger)
       return normalized.trigger
     },
+  }
+}
+
+/**
+ * Normalize one delivery of an adapter instance into a duty trigger.
+ * @param parser - CloudEvents parser bounded by `maxEventBytes`.
+ * @param kind - provider kind.
+ * @param source - adapter instance that delivered the event.
+ * @param delivery - provider delivery id, event, and receipt time.
+ * @param subject - optional subject extractor; it runs before parsing.
+ * @param maxEventBytes - size limit the parser enforces, reported in the size error.
+ * @returns the normalized trigger.
+ * @throws DutyWebhookEventTooLargeError when the serialized event exceeds `maxEventBytes`; every other error, including
+ *   other {@link CloudEventError} refusals and errors of `subject`, propagates unchanged.
+ */
+function normalizeWebhookDelivery<E extends JsonValue>(
+  parser: CloudEventParser,
+  kind: string,
+  source: string,
+  delivery: { readonly deliveryId: string; readonly event: E; readonly receivedAt: number },
+  subject: ((event: E) => string) | undefined,
+  maxEventBytes: number,
+): NormalizedTrigger {
+  try {
+    return parser.webhook({
+      kind,
+      source,
+      deliveryId: delivery.deliveryId,
+      subject: subject?.(delivery.event),
+      event: delivery.event,
+      receivedAt: delivery.receivedAt,
+    })
+  } catch (error) {
+    if (error instanceof CloudEventError && error.code === 'CLOUDEVENT_TOO_LARGE' && error.bytes !== undefined) {
+      throw new DutyWebhookEventTooLargeError(source, delivery.deliveryId, error.bytes, maxEventBytes)
+    }
+    throw error
   }
 }
 
@@ -159,22 +181,7 @@ export function createDutyWebhookRule<K extends string>(
     async run(delivery, signal) {
       if (delivery.source !== source) return null
       signal.throwIfAborted()
-      let normalized: NormalizedTrigger
-      try {
-        normalized = parser.webhook({
-          kind,
-          source,
-          deliveryId: delivery.deliveryId,
-          subject: subject?.(delivery.event),
-          event: delivery.event,
-          receivedAt: delivery.receivedAt,
-        })
-      } catch (error) {
-        if (error instanceof CloudEventError && error.code === 'CLOUDEVENT_TOO_LARGE' && error.bytes !== undefined) {
-          throw new DutyWebhookEventTooLargeError(source, delivery.deliveryId, error.bytes, maxEventBytes)
-        }
-        throw error
-      }
+      const normalized = normalizeWebhookDelivery(parser, kind, source, delivery, subject, maxEventBytes)
       await duties.deliver(normalized.trigger)
       return null
     },

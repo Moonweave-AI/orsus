@@ -1,0 +1,426 @@
+/**
+ * Pure projection layer deriving Live missions/lanes, Finished-today cards, left-to-right Map DAGs,
+ * and Queue items from Session projections, Workspace entities, Resident roster/activity, and Fleet runs.
+ */
+
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import type { NS } from './locales.ts'
+import type { HarnessFleetState } from './harness-fleet-store.ts'
+import type { OrgInboxRecord, OrgSnapshot } from './org-swarm-store.ts'
+import { meansAgent, type SwarmViewModel } from './swarm-data.ts'
+import {
+  buildFinishedTodayItems,
+  categoryHueOf,
+  clockTime,
+  formatMins,
+  formatUsd,
+  resolveInlinePrompt,
+  sameClusterSessionProjections,
+  selectClusterSessionProjections,
+} from './cluster-format.ts'
+import { basenameOf, buildMissionGraph, buildQueueItems } from './cluster-graph-queue.ts'
+import {
+  OTHER_WORK, agentRuns, laneSegments, missionTasks, openRequestOf, projectMission, recordedSteps, requestOfRun, resolveAgentWork,
+  type ClusterMissionRef,
+} from './cluster-work.ts'
+import type {
+  ClusterAgentActivity,
+  ClusterAgentItem,
+  ClusterAgentState,
+  ClusterAgentStep,
+  ClusterFinishedItem,
+  ClusterLaneDependency,
+  ClusterMapEdge,
+  ClusterMapNode,
+  ClusterMissionGroup,
+  ClusterQueueItem,
+  ClusterRosterSnapshot,
+  ClusterSessionProjectionSlice,
+  ClusterZoomWindow,
+} from './cluster-types.ts'
+
+export { sameClusterSessionProjections, selectClusterSessionProjections }
+
+const ZOOM_MS: Readonly<Record<ClusterZoomWindow, number>> = {
+  '15m': 15 * 60_000,
+  '1h': 60 * 60_000,
+  '4h': 4 * 60 * 60_000,
+  '24h': 24 * 60 * 60_000,
+}
+
+/** Future horizon ratio right of the `Now` line (50 / 70 of total width). */
+export const LIVE_NOW_RATIO = 50 / 70
+
+/** Complete derived view consumed by `SwarmPage` and its three tabs. */
+export interface ClusterDerivedView {
+  readonly counts: { readonly waiting: number; readonly working: number; readonly free: number; readonly error: number }
+  readonly windowStartMs: number
+  readonly windowEndMs: number
+  readonly nowMs: number
+  readonly rulerTicks: readonly { readonly pct: number; readonly label: string }[]
+  readonly allAgents: readonly ClusterAgentItem[]
+  /** Missions with an agent that works or waits, in the order of the lanes. */
+  readonly missions: readonly ClusterMissionGroup[]
+  /** Missions the map can show: {@link missions}, then active projects that agents have tasks in. */
+  readonly mapMissions: readonly ClusterMissionGroup[]
+  readonly freeAgents: readonly ClusterAgentItem[]
+  readonly finishedToday: readonly ClusterFinishedItem[]
+  readonly selectedAgent: ClusterAgentItem | undefined
+  readonly selectedMission: ClusterMissionGroup | undefined
+  readonly mapNodes: readonly ClusterMapNode[]
+  readonly mapEdges: readonly ClusterMapEdge[]
+  readonly queueItems: readonly ClusterQueueItem[]
+}
+
+/** Inputs required by {@link deriveClusterView}. */
+export interface DeriveClusterViewInput {
+  readonly model: SwarmViewModel
+  readonly org: OrgSnapshot
+  readonly sessionProjections: Readonly<Record<string, ClusterSessionProjectionSlice>>
+  readonly statusRunningById: Readonly<Record<string, boolean>>
+  readonly roster: ClusterRosterSnapshot | null
+  readonly activities: readonly ClusterAgentActivity[]
+  readonly fleet: HarnessFleetState
+  readonly zoomWindow: ClusterZoomWindow
+  readonly statusFilter: 'all' | 'waiting' | 'working' | 'free'
+  readonly selectedAgentId: string | null
+  readonly selectedMissionId: string | null
+  readonly queueOrder: readonly string[]
+  readonly sessionScoped: boolean
+  readonly activeLeadSessionId: SessionId | null
+  readonly readOnly: boolean
+  readonly nowMs: number
+  readonly t: TranslateNS<typeof NS>
+}
+
+/** Steps between the times on the axis, in minutes. */
+const AXIS_STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720]
+
+/**
+ * Pick round clock times for the axis.
+ * @param from - start of the shown window.
+ * @param to - end of the shown window.
+ * @returns at most six local times on a full step, away from both edges.
+ */
+function roundTimes(from: number, to: number): number[] {
+  const step = (AXIS_STEPS.find(minutes => (to - from) / (minutes * 60_000) <= 6) ?? 720) * 60_000
+  const start = new Date(from)
+  start.setHours(0, 0, 0, 0)
+  const times: number[] = []
+  for (let at = start.getTime(); at < to; at += step) if (at > from + (to - from) * 0.04 && at < to - (to - from) * 0.07) times.push(at)
+  return times
+}
+
+/**
+ * Derive all synchronized `Live`, `Map`, `Queue`, and Detail panel models for one render frame.
+ * @param input - Live stores, projections, zoom/filter choices, and translator.
+ * @returns Unified {@link ClusterDerivedView}.
+ */
+export function deriveClusterView(input: DeriveClusterViewInput): ClusterDerivedView {
+  const {
+    model, org, sessionProjections, statusRunningById, roster, activities, fleet,
+    zoomWindow, statusFilter, selectedAgentId, selectedMissionId, queueOrder,
+    sessionScoped, activeLeadSessionId, readOnly, nowMs, t,
+  } = input
+
+  const pastSpanMs = ZOOM_MS[zoomWindow]
+  const totalWindowMs = Math.round(pastSpanMs / LIVE_NOW_RATIO)
+  const windowStartMs = nowMs - pastSpanMs
+  const windowEndMs = windowStartMs + totalWindowMs
+
+  const rulerTicks = roundTimes(windowStartMs, windowEndMs).filter(at => Math.abs(at - nowMs) > totalWindowMs * 0.08).map(at => ({
+    pct: (at - windowStartMs) / totalWindowMs * 100,
+    label: clockTime(new Date(at)).slice(0, 5),
+  }))
+
+  const rosterByResident = new Map((roster?.agents ?? []).map(a => [a.residentId, a]))
+  const activityByResident = new Map(activities.map(a => [a.residentId, a]))
+  const personById = new Map(org.people.map(p => [p.id, p]))
+  const projectById = new Map((org.projects ?? []).map(p => [p.id, p]))
+  const missionRefs = new Map<string, ClusterMissionRef>()
+  const inboxByAgent = new Map<string, OrgInboxRecord[]>()
+  for (const item of org.inbox ?? []) {
+    if (item.agent === undefined) continue
+    const list = inboxByAgent.get(item.agent)
+    if (list === undefined) inboxByAgent.set(item.agent, [item])
+    else list.push(item)
+  }
+
+  const allAgents: ClusterAgentItem[] = model.agents.filter(a => a.actorKind !== 'human').map((agent) => {
+    const resident = agent.residentId === undefined ? undefined : rosterByResident.get(agent.residentId)
+    const activity = agent.residentId === undefined ? undefined : activityByResident.get(agent.residentId)
+    const person = agent.residentId === undefined ? undefined : personById.get(agent.residentId)
+    const workSession = org.workSessions.find(
+      ws => (ws.agent ?? ws.agentId) === agent.residentId && ws.status !== 'closed',
+    )
+    // Messages and Stop go to the Session of the run that is going on, not to a newer Session of the same agent.
+    const activeRun = agentRuns(agent, org).find(run => run.status === 'running')
+    const runSessionId = activeRun?.session
+    const boundSessionId = (runSessionId as SessionId | undefined) ?? agent.sessionId ?? (workSession?.sessionId as SessionId | undefined)
+    const proj = boundSessionId === undefined ? undefined : sessionProjections[boundSessionId]
+    const request = agent.residentId === undefined
+      ? undefined
+      : openRequestOf(inboxByAgent.get(agent.residentId) ?? [], activeRun)
+    const work = resolveAgentWork(agent, org, request, model, boundSessionId, proj?.title ?? workSession?.title)
+    const { currentRun, lastRun, task: activeTask } = work
+    const ownRuns = fleet.runs.filter(
+      r => (boundSessionId !== undefined && r.sessionId === boundSessionId) || r.label === agent.displayName,
+    )
+    const liveRun = ownRuns.find(r => r.status === 'running' || r.status === 'queued' || r.status === 'paused')
+    const fleetRun = liveRun ?? ownRuns[0]
+    const prompt = resolveInlinePrompt(agent, request, proj, currentRun ?? lastRun, fleet)
+    const paused = resident?.paused === true || person?.paused === true || activity?.state === 'paused'
+    const frozen = resident?.frozen === true || activity?.state === 'refused'
+    const isRunning = agent.status === 'running'
+      || agent.status === 'provisioning'
+      || (boundSessionId !== undefined && (statusRunningById[boundSessionId] ?? proj?.running) === true)
+      || workSession?.status === 'running'
+      || currentRun !== undefined
+      || activity?.state === 'working'
+      || fleetRun?.status === 'running'
+
+    // An open request holds up only the Session and task it came from; another run of the agent goes on meanwhile.
+    const worksElsewhere = currentRun !== undefined && request !== undefined && !requestOfRun(request, currentRun)
+    const state: ClusterAgentState = agent.status === 'failed' || fleetRun?.status === 'failed'
+      ? 'error'
+      : (prompt !== undefined && !worksElsewhere) || (!worksElsewhere && agent.machineState === 'waiting') || workSession?.status === 'waiting'
+        ? 'waiting'
+        : isRunning
+          ? 'working'
+          : paused || frozen
+            ? 'paused'
+            : 'free'
+
+    const recorded = recordedSteps(
+      model.spans.filter(s =>
+        meansAgent(s, agent, s.agentId === agent.id || s.agentName === agent.name || s.agentName === agent.displayName)),
+    )
+    const subtitle = (state === 'waiting' ? prompt?.title : undefined)
+      ?? (state === 'working' ? activity?.task?.title ?? currentRun?.title ?? workSession?.title : undefined)
+      ?? (state === 'free' || state === 'paused' ? undefined : activeTask?.title)
+      ?? agent.assignedTasks.find(tk => tk.status === 'in_progress')?.subject
+      ?? (paused ? t('cluster.pausedState') : frozen ? t('cluster.frozenState') : (agent.roleTitle ?? t('cluster.idle')))
+    const segments = laneSegments({
+      agent, work, steps: recorded, blocks: org.blocks ?? [],
+      runs: (org.runs ?? []).filter(run => run.agent === agent.residentId),
+      working: state === 'working', waiting: state === 'waiting',
+      ...(request?.at === undefined ? {} : { waitingSince: request.at }),
+      currentTitle: subtitle, waitingLabel: t('cluster.yourTurn'), windowStartMs, windowEndMs, nowMs,
+    })
+
+    const steps: ClusterAgentStep[] = []
+    if ((proj?.todos.length ?? 0) > 0 && proj !== undefined) {
+      for (const [i, td] of proj.todos.entries()) {
+        steps.push({
+          id: `todo:${i}`,
+          label: td.content,
+          state: td.status === 'completed' ? 'done' : td.status === 'in_progress' ? 'running' : 'pending',
+        })
+      }
+    } else {
+      for (const step of recorded.slice(-4)) {
+        const meta = formatMins(step.endMs === undefined ? undefined : step.endMs - step.startMs, t)
+        // The record of a run that still goes on can already be closed; the run itself says it is not done.
+        const goingOn = isRunning && (step.status === 'running' || step.label === currentRun?.title)
+        const state = step.status === 'error' ? 'error' : goingOn ? 'running' : 'done'
+        steps.push({ id: `step:${step.id}`, label: step.label, state, ...(meta === undefined ? {} : { meta }) })
+      }
+      for (const tk of agent.assignedTasks) {
+        if (steps.some(s => s.label === tk.subject)) continue
+        steps.push({
+          id: `task:${tk.id}`,
+          label: tk.subject,
+          state: tk.status === 'completed' ? 'done' : tk.status === 'in_progress' ? 'running' : 'pending',
+        })
+      }
+    }
+    if (prompt !== undefined) {
+      steps.push({ id: `prompt:${prompt.id}`, label: prompt.title, state: 'waiting', meta: t('cluster.yourTurnLower') })
+    }
+
+    const outputLines: string[] = []
+    if (fleetRun?.outputPreview !== undefined && fleetRun.outputPreview.trim() !== '') {
+      outputLines.push(...fleetRun.outputPreview.trim().split('\n').slice(-4))
+    } else if (lastRun?.result?.tests !== undefined) {
+      const tst = lastRun.result.tests
+      if (tst.command !== undefined) outputLines.push(`$ ${tst.command}`)
+      outputLines.push(tst.failed > 0
+        ? `✕ ${t('cluster.testsFailed', { passed: String(tst.passed), failed: String(tst.failed) })}`
+        : `✓ ${t('cluster.testsPassed', { passed: String(tst.passed) })}`)
+    } else if (lastRun?.result?.summary !== undefined && lastRun.result.summary.trim() !== '') {
+      outputLines.push(...lastRun.result.summary.trim().split('\n').slice(0, 3))
+    } else {
+      for (const step of recorded.slice(-3)) {
+        const took = formatMins(step.endMs === undefined ? undefined : step.endMs - step.startMs, t)
+        const mark = step.status === 'error' ? '✕' : isRunning && (step.status === 'running' || step.label === currentRun?.title) ? '›' : '✓'
+        outputLines.push(`${mark} ${step.label}${took === undefined ? '' : ` (${took})`}`)
+      }
+    }
+
+    const projectLabel = activeTask?.project !== undefined
+      ? (projectById.get(activeTask.project)?.name ?? activeTask.project)
+      : lastRun?.project !== undefined
+        ? (projectById.get(lastRun.project)?.name ?? lastRun.project)
+        : undefined
+    const worksIn = [basenameOf(proj?.cwd) ?? projectLabel, fleetRun?.worktreeBranch].filter(Boolean).join(', ') || undefined
+
+    // The roster also reports zero where nothing was priced, so only a positive amount is a recorded cost.
+    const spendUsd = [resident?.dailySpendUsd, fleetRun?.telemetry.costUsd].find(amount => amount !== undefined && amount > 0)
+    const budgetUsd = resident?.dailyBudgetUsd
+    const costLabel = spendUsd !== undefined
+      ? (budgetUsd !== undefined && budgetUsd > 0
+        ? t('cluster.costOfBudget', { spent: formatUsd(spendUsd), budget: formatUsd(budgetUsd) })
+        : formatUsd(spendUsd))
+      : undefined
+    const costShare = spendUsd !== undefined && budgetUsd !== undefined && budgetUsd > 0 ? spendUsd / budgetUsd : undefined
+    const nodeTokens = agent.tokenIn + agent.tokenOut
+    const totalTok = proj?.totalTokens ?? nodeTokens
+    // A session without a model call reports zero; that is no recorded use.
+    const tokenLabel = totalTok > 0
+      ? [
+        t('cluster.tokens', { count: totalTok >= 1_000 ? `${(totalTok / 1_000).toFixed(1)}k` : String(totalTok) }),
+        ...(proj?.steps === undefined ? [] : [t('cluster.stepCount', { count: String(proj.steps) })]),
+      ].join(' · ')
+      : undefined
+
+    if (state !== 'free' && state !== 'paused') missionRefs.set(work.mission.key, work.mission)
+    const effectiveModel = proj?.model ?? resident?.model ?? agent.model
+    const effectiveCtx = proj?.contextFillRatio
+
+    return {
+      id: agent.id,
+      ...(agent.residentId === undefined ? {} : { residentId: agent.residentId }),
+      ...(boundSessionId === undefined ? {} : { sessionId: boundSessionId }),
+      // Only a member's own Session of the shown team belongs to its lead; other agents are listed next to the team.
+      ...(activeLeadSessionId === null || boundSessionId === undefined || boundSessionId !== agent.sessionId
+        ? {}
+        : { leadSessionId: activeLeadSessionId }),
+      // Messages go to this run, so an ended one is not named.
+      ...(liveRun === undefined ? {} : { fleetRunId: liveRun.runId }),
+      ...(currentRun === undefined ? {} : { runId: currentRun.id }),
+      avatarSeed: agent.avatarSeed, name: agent.displayName,
+      ...(agent.roleTitle === undefined ? {} : { roleTitle: agent.roleTitle }),
+      ...(effectiveModel === undefined ? {} : { model: effectiveModel }),
+      ...(agent.teamId === undefined ? {} : { teamId: agent.teamId }),
+      ...(agent.teamName === undefined ? {} : { teamName: agent.teamName }),
+      state, paused, frozen, subtitle,
+      ...(state === 'free' || state === 'paused' ? {} : { missionId: work.mission.key }),
+      ...(activeTask === undefined ? {} : { taskId: activeTask.id }),
+      segments, ...(prompt === undefined ? {} : { prompt }), outputLines, steps,
+      ...(worksIn === undefined ? {} : { worksIn }),
+      ...(costLabel === undefined ? {} : { costLabel }),
+      ...(tokenLabel === undefined ? {} : { tokenLabel }),
+      ...(effectiveCtx === undefined ? {} : { contextFillRatio: effectiveCtx }),
+      ...(proj?.projectedTokens === undefined || proj.contextWindow === undefined
+        ? {}
+        : { contextUse: { used: proj.projectedTokens, window: proj.contextWindow } }),
+      ...(costShare === undefined ? {} : { costShare }),
+      canStop: !readOnly && state === 'working' && (boundSessionId !== undefined || currentRun !== undefined || fleetRun !== undefined),
+      canPause: !readOnly && agent.residentId !== undefined,
+    }
+  })
+
+  const counts = {
+    waiting: allAgents.filter(a => a.state === 'waiting').length,
+    working: allAgents.filter(a => a.state === 'working').length,
+    free: allAgents.filter(a => a.state === 'free' || a.state === 'paused').length,
+    error: allAgents.filter(a => a.state === 'error').length,
+  }
+
+  const matchesFilter = (agent: ClusterAgentItem): boolean => {
+    if (statusFilter === 'all') return true
+    if (statusFilter === 'free') return agent.state === 'free' || agent.state === 'paused'
+    return agent.state === statusFilter
+  }
+
+  const busyAgents = allAgents.filter(a => a.state !== 'free' && a.state !== 'paused' && matchesFilter(a))
+  const freeAgents = allAgents.filter(a => (a.state === 'free' || a.state === 'paused') && matchesFilter(a))
+
+  const missionBuckets = new Map<string, ClusterAgentItem[]>()
+  for (const agent of busyAgents) {
+    if (agent.missionId === undefined) continue
+    const list = missionBuckets.get(agent.missionId)
+    if (list === undefined) missionBuckets.set(agent.missionId, [agent])
+    else list.push(agent)
+  }
+
+  const memberNames = new Map<string, string>(model.agents.map(agent => [agent.id, agent.name]))
+  const answersTo = (agent: ClusterAgentItem, name: string): boolean =>
+    agent.name === name || agent.residentId === name || memberNames.get(agent.id) === name
+
+  const missionGroup = (ref: ClusterMissionRef, members: readonly ClusterAgentItem[]): ClusterMissionGroup => {
+    const { done, total } = missionProgress(ref, members, model, org)
+    const title = ref.key === OTHER_WORK ? t('cluster.otherWork') : ref.title
+    const dependencies: ClusterLaneDependency[] = model.handoffs.flatMap((ho) => {
+      const from = members.find(m => ho.ends === undefined ? answersTo(m, ho.fromAgent) : m.id === ho.ends.from)
+      const to = members.find(m => ho.ends === undefined ? answersTo(m, ho.toAgent) : m.id === ho.ends.to)
+      if (from === undefined || to === undefined || from.id === to.id) return []
+      if (ho.timestamp < windowStartMs || ho.timestamp > nowMs) return []
+      return [{ id: ho.id, fromAgentId: from.id, fromMs: ho.timestamp, toAgentId: to.id, toMs: ho.timestamp }]
+    })
+    const ownerId = ref.ownerId
+    const owner = ownerId === undefined ? undefined : personById.get(ownerId) ?? model.owners.find(entry => entry.id === ownerId)
+    const leadSid = members.find(member => member.leadSessionId !== undefined)?.leadSessionId
+    return {
+      id: ref.key, title, goalText: ref.goalText ?? title, hue: categoryHueOf(ref.projectId ?? ref.key), iconKind: ref.icon,
+      doneSteps: done, totalSteps: total,
+      ...(leadSid === undefined ? {} : { leadSessionId: leadSid }),
+      ...(owner === undefined ? {} : { ownerName: owner.name, ownerId: owner.id }),
+      ...(ref.projectId === undefined ? {} : { projectId: ref.projectId }),
+      ...(ref.waveId === undefined ? {} : { waveId: ref.waveId }),
+      agents: members, dependencies,
+    }
+  }
+  const missions = [...missionBuckets].flatMap(([key, members]) => {
+    const ref = missionRefs.get(key)
+    return ref === undefined ? [] : [missionGroup(ref, members)]
+  })
+  const agentIds = new Set(allAgents.flatMap(agent => agent.residentId ?? []))
+  const shown = new Set(missions.map(mission => mission.id))
+  const plannedMissions = sessionScoped ? [] : (org.projects ?? []).flatMap((project) => {
+    const ref = projectMission(project)
+    if (project.status !== 'active' || shown.has(ref.key)) return []
+    const withAgent = missionTasks(org, project.id).some(({ assignee }) => typeof assignee === 'string' && agentIds.has(assignee))
+    return withAgent ? [missionGroup(ref, [])] : []
+  })
+  // A finished wave opened from Messages belongs to no working agent any more; its own steps are still its map.
+  const openedWave = model.waves.find(wave => `wave:${wave.id}` === selectedMissionId && !shown.has(`wave:${wave.id}`))
+  const mapMissions = [...missions, ...plannedMissions, ...openedWave === undefined ? [] : [missionGroup({
+    key: `wave:${openedWave.id}`, title: openedWave.label, icon: 'rocket', waveId: openedWave.id,
+    ...(openedWave.summary === undefined ? {} : { goalText: openedWave.summary }),
+  }, [])]]
+
+  const finishedToday = buildFinishedTodayItems(org, allAgents, nowMs, t)
+
+  const selectedAgent = (selectedAgentId === null ? undefined : allAgents.find(a => a.id === selectedAgentId))
+    ?? busyAgents[0]
+    ?? allAgents[0]
+  const chosenMission = selectedMissionId === null ? undefined : mapMissions.find(m => m.id === selectedMissionId)
+  // An opened wave without a record shows the empty map, not another mission.
+  const selectedMission = chosenMission ?? (selectedMissionId?.startsWith('wave:') === true ? undefined : mapMissions[0])
+  const { mapNodes, mapEdges } = buildMissionGraph(selectedMission, allAgents, model, org, t)
+  const queueItems = buildQueueItems(model, org, allAgents, fleet, queueOrder, sessionScoped, readOnly, t)
+
+  return {
+    counts, windowStartMs, windowEndMs, nowMs, rulerTicks,
+    allAgents, missions, mapMissions, freeAgents, finishedToday,
+    selectedAgent, selectedMission, mapNodes, mapEdges, queueItems,
+  }
+}
+
+function missionProgress(
+  ref: ClusterMissionRef, members: readonly ClusterAgentItem[], model: SwarmViewModel, org: OrgSnapshot,
+): { readonly done: number; readonly total: number } {
+  if (ref.projectId !== undefined) {
+    const tasks = missionTasks(org, ref.projectId)
+    return { done: tasks.filter(tk => tk.status === 'done').length, total: tasks.length }
+  }
+  const wave = model.waves.find(entry => entry.id === ref.waveId)
+  if (wave !== undefined && wave.taskIds.length > 0) {
+    const ids = new Set<string>(wave.taskIds)
+    return { done: model.tasks.filter(tk => ids.has(tk.id) && tk.status === 'completed').length, total: ids.size }
+  }
+  const steps = members.flatMap(member => member.steps)
+  return { done: steps.filter(step => step.state === 'done').length, total: steps.length }
+}

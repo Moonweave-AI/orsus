@@ -122,14 +122,7 @@ function extractEmbeddedRefMeta(text: string): { readonly label: string } | null
 }
 
 function msToIso(value: unknown, fallbackIso: string): string {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return new Date(value).toISOString()
-  }
-  if (typeof value === 'string' && value.trim().length > 0) {
-    const parsed = Date.parse(value)
-    if (Number.isFinite(parsed)) return new Date(parsed).toISOString()
-  }
-  return fallbackIso
+  return nullableMsToIso(value) ?? fallbackIso
 }
 
 function nullableMsToIso(value: unknown): string | null {

@@ -16,7 +16,7 @@ import type {
 import type { KindName, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { GroupEntity, MessageEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { MessagesT } from '../messages/types.ts'
-import { dmPeer, hhmm } from '../messages/model.ts'
+import { countText, dmPeer, hhmm } from '../messages/model.ts'
 import type { SessionTranslate } from '../session/translate.ts'
 
 /** Options accepted when focusing a Messages channel from an entity chip or deep link. */
@@ -108,6 +108,27 @@ function safeLoad(store: WorkspaceStore, kind: string): Promise<void> {
   return Promise.resolve(store.load(kind as KindName)).catch((_loadErr: unknown) => {
     // Store load failure falls back cleanly to localized labels without throwing.
   })
+}
+
+/**
+ * Up to `limit` candidates of `items`, in order. `candidateOf` receives the trimmed, lowercased query and returns
+ * undefined for an item that is hidden or does not match.
+ */
+function searchCandidates<T>(
+  items: readonly T[],
+  query: string,
+  limit: number,
+  candidateOf: (item: T, q: string) => EntitySearchCandidate | undefined,
+): readonly EntitySearchCandidate[] {
+  const q = query.trim().toLowerCase()
+  const out: EntitySearchCandidate[] = []
+  for (const item of items) {
+    const candidate = candidateOf(item, q)
+    if (candidate === undefined) continue
+    out.push(candidate)
+    if (out.length >= limit) break
+  }
+  return out
 }
 
 function sessionStatusTone(status: SessionEntity['status']): EntityStatusTone {
@@ -258,7 +279,7 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
     const outcome = group.outcome?.trim()
     const subtitle = outcome !== undefined && outcome !== ''
       ? outcome
-      : tMessages('entity.groupMembers', { count: group.members.length })
+      : countText(tMessages, 'count.members', group.members.length)
     const statusTone: EntityStatusTone = group.needs ? 'warning' : group.unread > 0 ? 'info' : 'neutral'
     return {
       status: 'ready',
@@ -396,26 +417,20 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
         return out
       },
       subscribe: subscribeStore,
-      search: (query, limit): readonly EntitySearchCandidate[] => {
-        const q = query.trim().toLowerCase()
-        const out: EntitySearchCandidate[] = []
-        for (const group of allOf(store, 'group')) {
-          if (group.trashed) continue
-          const title = groupDisplayName(group, store, self(), tMessages)
-          const outcome = group.outcome?.trim() ?? ''
-          if (q !== '' && !title.toLowerCase().includes(q) && !outcome.toLowerCase().includes(q)) continue
-          out.push({
-            kind: 'group',
-            id: group.id,
-            title,
-            badge: group.kind === 'dm' ? tMessages('direct') : tMessages('groups'),
-            subtitle: outcome !== '' ? outcome : tMessages('entity.groupMembers', { count: group.members.length }),
-            icon: 'group',
-          })
-          if (out.length >= limit) break
+      search: (query, limit) => searchCandidates(allOf(store, 'group'), query, limit, (group, q) => {
+        if (group.trashed) return undefined
+        const title = groupDisplayName(group, store, self(), tMessages)
+        const outcome = group.outcome?.trim() ?? ''
+        if (q !== '' && !title.toLowerCase().includes(q) && !outcome.toLowerCase().includes(q)) return undefined
+        return {
+          kind: 'group',
+          id: group.id,
+          title,
+          badge: group.kind === 'dm' ? tMessages('direct') : tMessages('groups'),
+          subtitle: outcome !== '' ? outcome : countText(tMessages, 'count.members', group.members.length),
+          icon: 'group',
         }
-        return out
-      },
+      }),
       open: (ref) => {
         const anchor = ref.anchor?.trim()
         openChannel(ref.id, anchor ? { messageId: anchor } : undefined)
@@ -435,27 +450,21 @@ export function registerCommsEntityAdapters(options: CommsEntityAdapterOptions):
         return out
       },
       subscribe: subscribeStore,
-      search: (query, limit): readonly EntitySearchCandidate[] => {
-        const q = query.trim().toLowerCase()
-        const out: EntitySearchCandidate[] = []
-        for (const message of allOf(store, 'message')) {
-          if (message.deleted) continue
-          const authorName = personNameOf(store, message.from) ?? tMessages('member')
-          if (q !== '' && !message.text.toLowerCase().includes(q) && !authorName.toLowerCase().includes(q)) continue
-          const plainTitle = stripEntityMarkdownForTitle(message.text).trim()
-          const title = plainTitle === '' ? tMessages('entity.messageFallback') : truncateText(plainTitle, 80)
-          out.push({
-            kind: 'message',
-            id: message.id,
-            title,
-            subtitle: authorName,
-            badge: hhmm(message.at),
-            icon: 'message',
-          })
-          if (out.length >= limit) break
+      search: (query, limit) => searchCandidates(allOf(store, 'message'), query, limit, (message, q) => {
+        if (message.deleted) return undefined
+        const authorName = personNameOf(store, message.from) ?? tMessages('member')
+        if (q !== '' && !message.text.toLowerCase().includes(q) && !authorName.toLowerCase().includes(q)) return undefined
+        const plainTitle = stripEntityMarkdownForTitle(message.text).trim()
+        const title = plainTitle === '' ? tMessages('entity.messageFallback') : truncateText(plainTitle, 80)
+        return {
+          kind: 'message',
+          id: message.id,
+          title,
+          subtitle: authorName,
+          badge: hhmm(message.at),
+          icon: 'message',
         }
-        return out
-      },
+      }),
       renderHover: ({ snapshot }) => createElement(
         EntityHoverFrame,
         {

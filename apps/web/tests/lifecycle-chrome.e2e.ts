@@ -80,7 +80,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await writeComposerDraft(page, input, '')
       await page.getByRole('listbox', { name: 'Trigger suggestions' }).waitFor({ state: 'hidden' })
     })
-    const launcher = page.getByRole('button', { name: 'Add files or run commands' })
+    const launcher = page.getByRole('button', { name: 'Attach files or run commands' })
     await launcher.click()
     const menu = page.getByRole('listbox', { name: 'Trigger suggestions' })
     await menu.getByRole('option').first().waitFor({ timeout: 10_000 })
@@ -148,11 +148,11 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await inputPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await inputPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       const input = inputPage.locator('[data-composer-input]').first()
+      const inputHeight = () => input.evaluate(element => element.getBoundingClientRect().height)
+      const lineHeight = await inputHeight()
       await writeComposerDraft(inputPage, input, '/')
       await inputPage.getByRole('listbox').getByRole('option', { name: row, exact: true }).click()
       await expect.poll(() => input.textContent()).toBe(`${token} `)
-      const inputHeight = () => input.evaluate(element => element.getBoundingClientRect().height)
-      const claimedHeight = await inputHeight()
       await input.press('End')
       await inputPage.keyboard.insertText('这是任务')
       await expect.poll(() => input.textContent()).toBe(`${token} 这是任务`)
@@ -162,7 +162,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await expect.poll(() => input.getAttribute('data-phase')).toBe('claimed')
       await expect.poll(tokenText).toBe(token)
       // The chip now ends its block, where Lexical appends a managed line break; it must not add a line.
-      expect(await inputHeight()).toBe(claimedHeight)
+      expect(await inputHeight()).toBe(lineHeight)
       await input.press('Space')
       await expect.poll(() => input.getAttribute('data-phase')).toBe('claimed')
       await expect.poll(() => input.textContent()).toBe(`${token} `)
@@ -215,7 +215,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await activePage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       await connectFreshWorkspace(activePage, activeScaffold.workspaceCwd)
       const input = activePage.locator('[data-composer-input]').first()
-      await activePage.getByRole('button', { name: 'Add files or run commands' }).click()
+      await activePage.getByRole('button', { name: 'Attach files or run commands' }).click()
       const menu = activePage.getByRole('listbox', { name: 'Trigger suggestions' })
       await menu.waitFor({ timeout: 10_000 })
       await menu.getByRole('option', { name: 'Plan Enter or leave plan mode' }).click()
@@ -229,15 +229,16 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await expect.poll(() => input.textContent(), { timeout: 10_000 }).toBe('')
       const planSnapshot = await captureStableAria(activePage, '[class*="frame"]', activeScaffold.workspaceCwd)
       await compareOrRefreshGolden(PLAN_ACTIVE_EXPECTED, planSnapshot, MODE)
+      // Read the resting colours, after the Button's colour transition has finished.
+      await expect.poll(() => planButton.evaluate(element => element.getAnimations().length)).toBe(0)
       const planStyle = await planButton.evaluate((element) => {
         const probe = document.createElement('span')
-        probe.style.color = 'var(--dsw-alias-state-business-primary)'
-        probe.style.backgroundColor = 'var(--dsw-alias-state-business-tertiary)'
+        probe.style.color = 'var(--dsw-text-1)'
+        probe.style.backgroundColor = 'var(--dsw-state-selected)'
         document.body.append(probe)
         const actual = getComputedStyle(element)
         const reference = getComputedStyle(probe)
-        // The sibling access-mode trigger: the chip shares its corner
-        // curvature (the theme's superellipse, not a circular capsule).
+        // The sibling access-mode trigger: the chip shares its corner shape.
         const accessMode = document.querySelector('button[aria-label^="Access mode"]')
         const result = {
           color: actual.color,
@@ -256,9 +257,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       expect(planStyle.color).toBe(planStyle.referenceColor)
       expect(planStyle.backgroundColor).toBe(planStyle.referenceBackgroundColor)
       expect(planStyle.height).toBe('28px')
-      // Half the 28px height, the compact Button geometry, under the theme's
-      // corner curvature; a 999px pill would need the circular opt-out.
-      expect(planStyle.borderRadius).toBe('8px')
+      // Buttons are pills.
+      expect(planStyle.borderRadius).toBe('9999px')
       expect(planStyle.siblingCornerShape).not.toBeNull()
       expect(planStyle.cornerShape).toBe(planStyle.siblingCornerShape)
       expect(planStyle.fontSize).toBe('13px')
@@ -376,10 +376,10 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     // compact layout dropped group session counts, so the group row itself is
     // the barrier.
     await expect.poll(
-      () => page.locator('[role="treeitem"][aria-expanded]').filter({ hasText: 'workspace' }).count(),
+      () => page.locator('[data-row-key] > [role="button"][aria-expanded]').filter({ hasText: 'workspace' }).count(),
       { timeout: 15_000 },
     ).toBeGreaterThanOrEqual(1)
-    await expect.poll(() => page.locator('[role="treeitem"][aria-selected="true"]').count(), { timeout: 10_000 }).toBe(1)
+    await expect.poll(() => page.locator('[data-row-key] > [role="button"][aria-current="page"]').count(), { timeout: 10_000 }).toBe(1)
     await expect.poll(() => page.getByText('LIGHTHOUSE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
     // The usage pill's one label span concatenates the billed total and the cache-hit share.
     await expect.poll(() => page.getByRole('button', { name: /Cache hit 99\.5%/ }).count(), { timeout: 15_000 }).toBe(1)
@@ -404,7 +404,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     // seeded-history.e2e.ts, whose summary length that suite controls.
     const thinkRow = page.locator('[data-variant="think"]').first()
     await thinkRow.waitFor({ state: 'attached', timeout: 15_000 })
-    const process = page.locator('[data-turn-process]').first()
+    const process = page.locator('[data-process-activity]').first()
     const processWasOpen = await process.getAttribute('aria-expanded') === 'true'
     try {
       await expandOwningTurnProcess(page, thinkRow)
@@ -438,12 +438,12 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
-    // Selection persisted (dsh.sessions.current) and history replayed: the
+    // Selection persisted (orsus.sessions.current) and history replayed: the
     // recorded turn re-renders from a Session Controller page with zero model calls —
     // the replay cursor was fully consumed before the reload, so any stray
     // request would fail the scenario loudly at close().
     await expect.poll(() => page.getByText('LIGHTHOUSE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
-    await expect.poll(() => page.locator('[role="treeitem"][aria-selected="true"]').count(), { timeout: 10_000 }).toBe(1)
+    await expect.poll(() => page.locator('[data-row-key] > [role="button"][aria-current="page"]').count(), { timeout: 10_000 }).toBe(1)
     // Golden of the recovered conversation region: rebuilt from the log, it
     // must render the same settled transcript the live turn produced.
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
@@ -570,11 +570,14 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       rejectConnections = false
       await recoveryPage.clock.fastForward(10_000)
       await expect.poll(() => sockets.length).toBe(10)
-      const automaticRecovery = recoveryPage.getByRole('status')
+      // The frame's Host banner is also a status while the transport is down, so the recovered label is read in the sidebar foot.
+      const footStatus = recoveryPage.locator('[class*="footArea"]').getByRole('status')
+      const automaticRecovery = footStatus
       await automaticRecovery.waitFor({ timeout: 10_000 })
       expect(await automaticRecovery.innerText()).toBe('Connected')
       await recoveryPage.clock.fastForward(2_000)
       await automaticRecovery.waitFor({ state: 'detached' })
+      expect(await recoveryPage.getByText('Reconnecting to Host…', { exact: true }).count()).toBe(0)
 
       holdConnections = true
       await sockets.at(-1)!.close({ code: 4001, reason: 'manual recovery test' })
@@ -591,7 +594,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await recoveryPage.mouse.up()
 
       await expect.poll(() => sockets.length).toBe(12)
-      const recovered = recoveryPage.getByRole('status')
+      const recovered = footStatus
       await recovered.waitFor({ timeout: 10_000 })
       expect(await recovered.innerText()).toBe('Connected')
       // The pill sizes to its current label; chrome height and icon box stay fixed.

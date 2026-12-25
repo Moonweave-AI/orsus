@@ -1,2 +1,4 @@
-- alert: This terminal no longer exists. Open a new terminal.
-- button "New terminal"
+- alert:
+  - heading "Terminal not found" [level=2]
+  - paragraph: This terminal no longer exists. Open a new terminal.
+  - button "New terminal"

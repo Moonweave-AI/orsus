@@ -40,12 +40,12 @@ describe('ThemeRuntime', () => {
       codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }
     host.publish({ status: 'ready', value: section, writable: false })
     theme.setDensity('comfortable')
-    theme.setAccent('rose')
+    void theme.setAccent('rose')
     expect(host.set).not.toHaveBeenCalled()
     expect(theme.getTheme().appearance?.writable).toBe(false)
     host.publish({ writable: true })
     theme.setDensity('compact')
-    theme.setAccent('teal')
+    void theme.setAccent('teal')
     expect(host.set.mock.calls).toEqual([['density', 'compact'], ['accent', 'teal']])
     expect(theme.getTheme().active.tokens).toMatchObject({ '--dsw-ui-density-offset': '-4px' })
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toBeUndefined()
@@ -70,11 +70,11 @@ describe('ThemeRuntime', () => {
 
   it.each([10, 22])('setFontSize(%i) switches, writes through the scope, and republishes; same value is a no-op', (fontSize) => {
     const { theme, events, host } = make()
-    theme.setFontSize('text', fontSize)
+    void theme.setFontSize('text', fontSize)
     expect(theme.getTheme().fontSizes.text).toBe(fontSize)
     expect(host.set).toHaveBeenCalledWith('fontSize', fontSize)
     expect(events).toHaveLength(1)
-    theme.setFontSize('text', fontSize)
+    void theme.setFontSize('text', fontSize)
     expect(events).toHaveLength(1)
     expect(host.set).toHaveBeenCalledOnce()
   })
@@ -82,7 +82,7 @@ describe('ThemeRuntime', () => {
   it('rejects out-of-range and fractional font sizes', () => {
     const { theme, events, host } = make()
     for (const px of [9, 23, 14.5, Number.NaN]) {
-      expect(() => { theme.setFontSize('text', px) }).toThrow('outside 10..22')
+      expect(() => { void theme.setFontSize('text', px) }).toThrow('outside 10..22')
     }
     expect(events).toHaveLength(0)
     expect(host.set).not.toHaveBeenCalled()
@@ -90,13 +90,13 @@ describe('ThemeRuntime', () => {
 
   it('sets code and terminal sizes independently within their own ranges', () => {
     const { theme, host } = make()
-    theme.setFontSize('code', 16)
-    theme.setFontSize('terminal', 20)
+    void theme.setFontSize('code', 16)
+    void theme.setFontSize('terminal', 20)
     expect(theme.getTheme().fontSizes).toEqual({ text: 14, code: 16, terminal: 20 })
     expect(host.set).toHaveBeenCalledWith('codeFontSize', 16)
     expect(host.set).toHaveBeenCalledWith('terminalFontSize', 20)
-    expect(() => { theme.setFontSize('code', 17) }).toThrow('code font size 17 is outside 10..16')
-    expect(() => { theme.setFontSize('terminal', 9) }).toThrow('outside 10..20')
+    expect(() => { void theme.setFontSize('code', 17) }).toThrow('code font size 17 is outside 10..16')
+    expect(() => { void theme.setFontSize('terminal', 9) }).toThrow('outside 10..20')
   })
 
   it('seeds code and terminal sizes from the boot-script body variables, ignoring junk', () => {
@@ -129,15 +129,27 @@ describe('ThemeRuntime', () => {
 
   it('setFontFamily normalizes, writes one role through the scope, and republishes; same list is a no-op', () => {
     const { theme, events, host } = make()
-    theme.setFontFamily('terminal', ' MesloLGS NF ,monospace,, ')
+    void theme.setFontFamily('terminal', ' MesloLGS NF ,monospace,, ')
     expect(theme.getTheme().fontFamilies).toEqual({ text: '', code: '', terminal: '"MesloLGS NF", monospace' })
     expect(host.set).toHaveBeenCalledWith('terminalFontFamily', '"MesloLGS NF", monospace')
     expect(events).toHaveLength(1)
-    theme.setFontFamily('terminal', '"MesloLGS NF", monospace')
+    void theme.setFontFamily('terminal', '"MesloLGS NF", monospace')
     expect(events).toHaveLength(1)
-    theme.setFontFamily('terminal', ' , ')
+    void theme.setFontFamily('terminal', ' , ')
     expect(theme.getTheme().fontFamilies.terminal).toBe('')
     expect(host.set).toHaveBeenLastCalledWith('terminalFontFamily', '')
+  })
+
+  it('answers a repeated accent as saved without writing, and restores the built-in text font from an empty list', async () => {
+    const { host, theme } = make()
+    host.publish({ status: 'ready', revision: 1, writable: true, value: {
+      preference: 'light', density: 'default', accent: 'rose', fontSize: 14, codeFontSize: 11, terminalFontSize: 13,
+      textFontFamily: 'Inter', codeFontFamily: '', terminalFontFamily: '' } })
+    await expect(theme.setAccent('rose')).resolves.toBe(true)
+    expect(host.set).not.toHaveBeenCalled()
+    void theme.setFontFamily('text', '')
+    expect(host.set).toHaveBeenLastCalledWith('textFontFamily', '')
+    expect(theme.getTheme().fontFamilies.text).toBe('')
   })
 
   it('adopts published Host font lists, normalizing hand-edited values, without writing them back', () => {
@@ -182,7 +194,7 @@ describe('ThemeRuntime', () => {
     host.publish({ status: 'ready', value: section, revision: 1, writable: true })
     const write = Promise.withResolvers<boolean>()
     host.set.mockReturnValue(write.promise)
-    theme.setFontSize('code', 13)
+    void theme.setFontSize('code', 13)
     // A Host echo of an earlier write must not revert the pending local change.
     host.publish({ value: { ...section, terminalFontSize: 15 }, revision: 2 })
     expect(theme.getTheme().fontSizes).toEqual({ text: 14, code: 13, terminal: 13 })

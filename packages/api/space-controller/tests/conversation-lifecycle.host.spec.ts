@@ -270,6 +270,31 @@ it('delegates a model request without a Session while Space Controller is active
   expect(adapter.requests[0]?.sessionId).toBeUndefined()
 })
 
+it.each(['kept', 'made private'] as const)('gives a mention its comment attachment only while it is readable: %s', async (attachment) => {
+  const boot = await conversationFixture()
+  const { ctx, adapter, space, controller } = await boot(['The attached note was checked.'])
+  const { created, page, mention } = await reviewDiscussion(space)
+  const author = await space.inviteMember(created.id, null, 'Ada', 'member', 'fixture-password')
+  const uploaded = await controller.uploadCommentAttachment({ pageId: page.page.id, actorId: 'owner', fileName: 'note.txt',
+    mediaType: 'text/plain', data: Buffer.from('Attached reading: 4 ms.').toString('base64') })
+  const sessions = ctx.sessionController
+  const select = sessions.selectModel.bind(sessions)
+  vi.spyOn(sessions, 'selectModel').mockImplementationOnce(async (...args) => {
+    if (attachment === 'made private') await space.setAudience(uploaded.pageId, 'private', 'owner')
+    return select(...args)
+  })
+  const submitted = await controller.addComment({ ...mention, authorId: author.principalId, attachments: [uploaded] })
+  const current = () => space.listComments(page.page.id).find(comment => comment.id === submitted.comment.id)
+  await expect.poll(() => current()?.replyState).not.toBe('pending')
+  if (attachment === 'made private') {
+    expect(current()).toMatchObject({ replyState: 'failed', replyError: 'a comment attachment is no longer authorized' })
+    expect(adapter.requests).toEqual([])
+    return
+  }
+  expect(current()).toMatchObject({ replyState: 'answered' })
+  expect(JSON.stringify(adapter.requests[0]?.messages)).toContain('Attached reading: 4 ms.')
+})
+
 it.each(['persona', 'prepare', 'stream', 'empty stream'] as const)('fails a pending mention when its AI member is removed during %s', async (boundary) => {
   const boot = await conversationFixture()
   const answer = boundary === 'empty stream' ? ' ' : 'The retained measurement was checked.'
@@ -941,4 +966,15 @@ it('records a citation without a Session sequence and reports a primitive page-r
     expect.objectContaining({ parentId: first.comment.id, body: 'The page was reviewed.' }),
   ])
   expect(adapter.requests.map(request => request.sessionId)).toEqual([answered?.sessionId])
+})
+
+it('answers a mention whose author reads the page through the access principal the Host named', async () => {
+  const open = await conversationFixture()
+  const { adapter, space } = await open(['The measurement is 3 ms.'])
+  const { page, mention } = await reviewDiscussion(space)
+  const { comment } = await space.addComment({ ...mention, authorId: 'resident-1' }, 'owner')
+  const current = () => space.listComments(page.page.id).find(row => row.id === comment.id)
+  await expect.poll(() => current()?.replyState).toBe('answered')
+  expect(current()).toMatchObject({ authorId: 'resident-1', replyError: null })
+  expect(JSON.stringify(adapter.requests[0]?.messages)).toContain('The measurement is 3 ms.')
 })

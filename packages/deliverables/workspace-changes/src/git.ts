@@ -1,5 +1,5 @@
 /** Git working-tree snapshots, tree diffs, and ignore checks through the subprocess capability. */
-import { copyFile, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, mkdtemp, rename, rm, utimes } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { parseNumstat, type NumstatEntry } from './numstat.ts'
@@ -20,6 +20,8 @@ const STDERR_TAIL_BYTES = 16 * 1024
 const SAFE_CONFIG = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit']
 /** An empty protocol allow list outranks `protocol.*.allow`, and lazy fetch would start a transport. */
 const SAFE_ENV = { GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1' }
+/** Name, inside the private directory, of the index the last finished snapshot left. */
+const KEPT_INDEX = 'last-index'
 
 /** Settled git command facts; a nonzero exit is a result, not an exception. */
 export interface GitRunResult {
@@ -114,6 +116,8 @@ export interface GitWorkspace {
   env: Readonly<Record<string, string>>
   /** Work-tree paths a snapshot must skip: the private directory when a temporary root lies inside the work tree. */
   excludes: readonly string[]
+  /** Identity of the repository's index that the kept index started from; absent while there is no kept index. */
+  keptFrom?: string | undefined
 }
 
 /** Whether a filesystem error names a missing path. */
@@ -185,12 +189,14 @@ async function collectConfiguredPrograms(
 /**
  * Environment settings that disable every filter driver and configured hook the
  * snapshot could run. A disabled filter stores work-tree bytes unchanged.
+ * `env` selects the index whose nested repositories are inspected; it must be
+ * the one the following command reads.
  */
 async function disableConfiguredPrograms(
-  git: GitRunner, workspace: GitWorkspace, signal: AbortSignal,
+  git: GitRunner, workspace: GitWorkspace, env: Readonly<Record<string, string>>, signal: AbortSignal,
 ): Promise<Record<string, string>> {
   const found = { filters: new Set<string>(), hooks: new Set<string>() }
-  await collectConfiguredPrograms(git, workspace.root, found, workspace.env, signal)
+  await collectConfiguredPrograms(git, workspace.root, found, env, signal)
   const settings: [string, string][] = [
     ...[...found.filters].flatMap((driver): [string, string][] => [
       [`filter.${driver}.clean`, ''], [`filter.${driver}.smudge`, ''],
@@ -204,10 +210,49 @@ async function disableConfiguredPrograms(
   ]) as Record<string, string>
 }
 
+/** Identity of an index file's content. Git replaces the file on every write. */
+async function indexIdentity(path: string): Promise<string> {
+  try {
+    const { ino, size, mtimeNs, ctimeNs } = await lstat(path, { bigint: true })
+    return [ino, size, mtimeNs, ctimeNs].join(':')
+  } catch (error: unknown) {
+    if (!isMissing(error)) throw error
+    return 'none'
+  }
+}
+
+/** Copy an index together with its write time, by which Git recognizes files edited in the second it was written. */
+async function copyIndex(from: string, to: string): Promise<void> {
+  const { atime, mtime } = await lstat(from)
+  await copyFile(from, to)
+  await utimes(to, atime, mtime)
+}
+
+/**
+ * Seed `index` from the index the previous snapshot left, so Git reads only the files that changed since then.
+ * Git covers an ignored path only when the index already holds it. The kept index is therefore used only while it holds the
+ * same ignored paths as the repository's index: a path missing from it would be left out, and an extra one covered.
+ * @returns false when the kept index does not qualify or its listing exceeds the output cap; `index` is then not written.
+ */
+async function seedFromKept(git: GitRunner, workspace: GitWorkspace, index: string, signal: AbortSignal): Promise<boolean> {
+  const kept = join(workspace.scratch, KEPT_INDEX)
+  const keptEnv = { ...workspace.env, GIT_INDEX_FILE: kept }
+  const list = async (env: Readonly<Record<string, string>>, ...which: string[]): Promise<GitRunResult> =>
+    ok(await git.run(['ls-files', '-z', ...which], { cwd: workspace.root, env, signal }), 'git ls-files')
+  const ignored = ['--cached', '--ignored', '--exclude-standard']
+  const [entries, own, last] = await Promise.all([
+    list(keptEnv, '--stage'), list(workspace.env, ...ignored), list(keptEnv, ...ignored),
+  ])
+  if (entries.truncated || own.stdout !== last.stdout) return false
+  await copyIndex(kept, index)
+  return true
+}
+
 /**
  * Write the complete work tree, including untracked and modified files but
  * not ignored ones, as a tree object through a private index seeded from the
- * repository's index. New blobs and the tree land in the private object store;
+ * repository's index, or from the previous snapshot's index while the
+ * repository's index stays the same. New blobs and the tree land in the private object store;
  * the repository's index, object store, work tree, and refs stay unchanged,
  * and an in-progress merge keeps its unmerged entries.
  * @param git - command runner.
@@ -219,17 +264,29 @@ export async function snapshotTree(git: GitRunner, workspace: GitWorkspace, sign
   const scratch = await mkdtemp(join(workspace.scratch, 'index-'))
   try {
     const index = join(scratch, 'index')
-    // A repository without an index yet (fresh `git init`) starts from scratch.
-    await copyFile(join(workspace.gitDir, 'index'), index).catch((error: unknown) => {
-      if (!isMissing(error)) throw error
-    })
-    const env = { ...workspace.env, ...await disableConfiguredPrograms(git, workspace, signal), GIT_INDEX_FILE: index }
+    const own = join(workspace.gitDir, 'index')
+    const identity = await indexIdentity(own)
+    if (workspace.keptFrom !== identity || !await seedFromKept(git, workspace, index, signal)) {
+      // A repository without an index yet (fresh `git init`) starts from scratch.
+      await copyIndex(own, index).catch((error: unknown) => {
+        if (!isMissing(error)) throw error
+      })
+    }
+    const indexed = { ...workspace.env, GIT_INDEX_FILE: index }
+    const env = { ...indexed, ...await disableConfiguredPrograms(git, workspace, indexed, signal) }
     // `--ignore-errors` skips unreadable files and reports them through exit code 1; the index is still complete.
     const pathspec = workspace.excludes.length === 0 ? [] : ['--', '.', ...workspace.excludes.map(path => `:(exclude)${path}`)]
     const added = await git.run(['add', '--all', '--ignore-errors', ...pathspec], { cwd: workspace.root, env, signal })
     /* v8 ignore next -- git reports a skipped unreadable file only on hosts whose permissions the tests can revoke. */
     if (added.exitCode !== 1) ok(added, `git add in ${workspace.root}`)
-    return ok(await git.run(['write-tree'], { cwd: workspace.root, env, signal }), 'git write-tree').stdout.trim()
+    const tree = ok(await git.run(['write-tree'], { cwd: workspace.root, env, signal }), 'git write-tree').stdout.trim()
+    // An index that skipped an unreadable file holds an older version of it or none.
+    workspace.keptFrom = undefined
+    if (added.exitCode === 0) {
+      await rename(index, join(workspace.scratch, KEPT_INDEX))
+      workspace.keptFrom = identity
+    }
+    return tree
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
@@ -392,7 +449,7 @@ export async function checkoutTreePaths(
   if (paths.length === 0) return
   const scratch = await mkdtemp(join(workspace.scratch, 'checkout-'))
   try {
-    const env = { ...workspace.env, ...await disableConfiguredPrograms(git, workspace, signal), GIT_INDEX_FILE: join(scratch, 'index') }
+    const env = { ...workspace.env, ...await disableConfiguredPrograms(git, workspace, workspace.env, signal), GIT_INDEX_FILE: join(scratch, 'index') }
     ok(await git.run(['read-tree', tree], { cwd: workspace.root, env, signal }), 'git read-tree')
     ok(await git.run(['checkout-index', '-f', '-z', '--stdin'], {
       cwd: workspace.root, env, stdin: `${paths.join('\0')}\0`, signal,

@@ -16,6 +16,7 @@ import type { MessageId } from '@moonweaveai/orsus-api-remotes/client'
 import type { MessageFeedbackItem, MessageFeedbackRating } from '@moonweaveai/orsus-message-feedback/types'
 // Type-only: pulls this package's LocaleNamespaceMap merge (the 'feedback' seat).
 import type {} from './locales.ts'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { MessageFeedbackActionResult, MessageFeedbackView } from './controller.ts'
 import type { FeedbackDialogState } from './dialog.ts'
 
@@ -76,9 +77,33 @@ export interface FeedbackDialogInjected {
    * @param seq - the toast sequence.
    */
   dismissToast: (seq: number) => void
+  /**
+   * Track when the Session's `conversation.input.overlay` instance is mounted so
+   * the root overlay only renders dialogs for unmounted Sessions.
+   * @param mounted - true on mount, false on unmount.
+   */
+  onConversationMount?: (mounted: boolean) => void
 }
 
 /** Full props of the feedback dialog overlay entry. */
 export type FeedbackDialogProps =
   InjectFace<FeedbackDialogInjected>
+  & PropsLocale<'feedback'>
+
+/** Injected face of the root overlay host that renders dialogs for inactive Sessions. */
+export interface FeedbackOverlayInjected {
+  hooks: {
+    /** Monotonic revision bumped when surfaces or active Conversation mounts change. */
+    revision: HostObservable<number>
+  }
+  /** Live feedback surfaces whose Session is not currently mounted in `conversation.input.overlay`. */
+  unmountedSessions: () => readonly SessionId[]
+  /** Dialog face for one Session's feedback surface. */
+  dialogFaceFor: (sessionId: SessionId) => FeedbackDialogInjected
+}
+
+/** Full props of the root feedback overlay host. */
+export type FeedbackOverlayProps =
+  PropsRuntime<'shell.overlay'>
+  & InjectFace<FeedbackOverlayInjected>
   & PropsLocale<'feedback'>

@@ -15,7 +15,9 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, parseSeedFixture, realizeSeedFixture, renderSeedFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, newEnglishPage, pinBrowserClock, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
+import {
+  newEnglishPage, pinBrowserClock, saveFailureShot, WEB_FIXTURE_TIME, expandSidebarGroup, openGeneralSettings,
+} from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/message-actions', import.meta.url))
 // Borrowed read-only: this scenario needs any settled user+assistant pair, not
@@ -40,7 +42,9 @@ const NEXT_PROMPT = 'Keep this later input in the original conversation.'
  * @returns A contiguous, closed three-turn fixture.
  */
 function completedTailFixture(raw: string): string {
-  const decoded = parseSeedFixture(raw)
+  // The borrowed recording names a provider this composition does not route; the composer names only routable models.
+  const decoded = parseSeedFixture(raw.replaceAll('"deepseek-official"', '"orsus-official"')
+    .replaceAll('"deepseek-v4-flash"', '"orsus-v4-flash"'))
   const stepTwoStart = decoded.events.findIndex(event =>
     event.type === 'step/start' && event.data.turn === 1 && event.data.step === 2)
   if (stepTwoStart < 0) throw new Error('borrowed fixture has no step-two start')
@@ -224,10 +228,10 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
 
   it.skipIf(MODE === 'record')('enables branch only on the completed transcript tail', async () => {
     onTestFailed(() => saveFailureShot(page, 'screenshots/non-migrating-session-reads/web-e2e-message-actions'))
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     await expect.poll(() => page.getByText(MID_TURN_TEXT, { exact: true }).count(), { timeout: 15_000 }).toBe(1)
@@ -238,13 +242,14 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
     ).toBe(0)
 
     // Focus-reveal the footers (hover:hover keeps them opacity-hidden until
-    // hover/focus-within). Branch renders only under assistant answers — user
-    // bubbles carry none — and only a completed transcript tail enables it.
+    // hover/focus-within). Each user message offers Branch cut at that message;
+    // under assistant answers only a completed transcript tail enables it.
     const copyButtons = page.getByRole('button', { name: 'Copy' })
     await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(4)
     await copyButtons.first().focus()
-    const branchButtons = page.getByRole('button', { name: 'Branch into a new conversation' })
+    const branchButtons = page.locator('[data-turn-tail]').getByRole('button', { name: 'Branch into a new conversation' })
     await expect.poll(() => branchButtons.count(), { timeout: 5_000 }).toBe(3)
+    expect(await page.getByRole('button', { name: 'Branch into a new conversation' }).count()).toBe(6)
     await expect.poll(
       () => branchButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-disabled'))),
       { timeout: 5_000 },
@@ -253,7 +258,9 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
     await page.keyboard.press('Tab')
     await expect.poll(() => page.getByRole('tooltip').allTextContents(), { timeout: 5_000 })
       .toEqual(['Available only on the last message of a completed turn'])
-    await expect.poll(() => page.getByRole('button', { name: 'Edit' }).count(), { timeout: 5_000 }).toBe(0)
+    // Edit and resend belongs to user messages only; answers offer no edit.
+    await expect.poll(() => page.locator('[data-turn-tail]').getByRole('button', { name: 'Edit' }).count(), { timeout: 5_000 }).toBe(0)
+    expect(await page.getByRole('button', { name: 'Edit and resend', exact: true }).count()).toBe(3)
   }, 60_000)
 
   it.skipIf(MODE === 'record')('keeps an action tooltip above the sticky composer', async () => {
@@ -333,13 +340,12 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-performance-usage'))
     const stats = page.locator('[data-composer-stat]')
     const statsText = async (): Promise<string> => (await stats.allTextContents()).join(' ')
-    await openSettings(page, 'en')
-    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const dialog = await openGeneralSettings(page, 'en')
     const row = dialog.getByText('Performance & usage', { exact: true }).locator('../..')
     await row.getByRole('button', { name: 'Detailed', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Compact', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'Compact', exact: true }).click()
     await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value).toMatchObject({ performanceUsage: 'compact' })
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.keyboard.press('Escape')
     await expect.poll(() => stats.locator('button').count()).toBe(0)
     expect(await statsText()).not.toContain('turns')
     expect(await statsText()).toContain('Cache hit')
@@ -348,13 +354,13 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'compact.expected.md'), await captureStableAria(page, '[data-composer-dock]', scaffold.workspaceCwd), MODE)
     const warningStart = tripwire.warnings.length
     await page.reload()
-    await openSettings(page, 'en')
+    await openGeneralSettings(page, 'en')
     await row.getByRole('button', { name: 'Compact', exact: true }).waitFor()
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     await row.getByRole('button', { name: 'Compact', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Detailed', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'Detailed', exact: true }).click()
     await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value).toMatchObject({ performanceUsage: 'detailed' })
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.keyboard.press('Escape')
     await expect.poll(() => stats.locator('button').count()).toBe(2)
     expect(await page.locator('[data-turn-tail]').getByRole('button', { name: /Ran for/ }).count()).toBe(0)
   })
@@ -362,7 +368,11 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
   it.skipIf(MODE === 'record')('forks through the settled-message and session-row actions', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-message-fork'))
     // The second answer is followed by another completed user turn in the source.
-    await page.getByRole('button', { name: 'Branch into a new conversation' }).nth(1).click()
+    await page.locator('[data-turn-tail]').getByRole('button', { name: 'Branch into a new conversation' }).nth(1).click()
+    const branchDialog = page.getByRole('dialog', { name: 'Branch from here', exact: true })
+    const branchName = await branchDialog.getByRole('textbox', { name: 'Name', exact: true }).inputValue()
+    expect(branchName).toMatch(/^Use the read tool twice.*\(branch\)$/u)
+    await branchDialog.getByRole('button', { name: /^Create branch/u }).click()
     await expect.poll(
       () => scaffold.ctx.agents.list().find(agent => agent.session.header.parentSession === SessionId(SEED_ID)),
       { timeout: 15_000 },
@@ -374,23 +384,23 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
       && event.data.inserted.some(message => message.content.some(part =>
         part.type === 'text' && part.text === NEXT_PROMPT)))).toBe(false)
     await expect.poll(
-      () => page.locator('[role="treeitem"]').count(),
+      () => page.locator('[data-row-key] > [role="button"]').count(),
       { timeout: 10_000 },
     ).toBe(3)
     await expect.poll(
-      () => page.locator('[role="treeitem"][aria-selected="true"]').count(),
+      () => page.locator('[data-row-key] > [role="button"][aria-current="page"]').count(),
       { timeout: 10_000 },
     ).toBe(1)
     await expect.poll(
-      () => page.locator('[role="treeitem"][aria-selected="true"]').textContent(),
+      () => page.locator('[data-row-key] > [role="button"][aria-current="page"]').textContent(),
       { timeout: 10_000 },
-    ).toContain('Use the read tool twice (1)')
+    ).toContain('Use the read tool twice (branch)')
     // The row action owns a distinct ui-workspace injection from the message
     // action above, so exercise both through the loaded app before capture.
-    const sourceRow = page.locator('[role="treeitem"][aria-selected="true"]')
+    const sourceRow = page.locator('[data-row-key] > [role="button"][aria-current="page"]')
     const rowBox = await sourceRow.boundingBox()
     if (rowBox === null) throw new Error('fork source row has no layout box')
-    const actionButton = sourceRow.locator('button[aria-label^="Session actions for "]')
+    const actionButton = sourceRow.locator('..').locator('button[aria-label^="Session options · "]')
     await sourceRow.hover({ position: { x: rowBox.width - 16, y: rowBox.height / 2 } })
     await expect.poll(() => actionButton.isVisible(), { timeout: 2_000 }).toBe(true)
     const buttonBox = await actionButton.boundingBox()
@@ -402,23 +412,23 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
       { timeout: 15_000 },
     ).toBe(2)
     await expect.poll(
-      () => page.locator('[role="treeitem"]').count(),
+      () => page.locator('[data-row-key] > [role="button"]').count(),
       { timeout: 10_000 },
     ).toBe(4)
     await expect.poll(
-      () => page.locator('[role="treeitem"][aria-selected="true"]').count(),
+      () => page.locator('[data-row-key] > [role="button"][aria-current="page"]').count(),
       { timeout: 10_000 },
     ).toBe(1)
     // The child row is published before its inherited title rename settles;
     // wait for that second RPC projection before freezing the ARIA tree.
     await expect.poll(
-      () => page.locator('[role="treeitem"]').allTextContents(),
+      () => page.locator('[data-row-key] > [role="button"]').allTextContents(),
       { timeout: 10_000 },
-    ).toEqual(expect.arrayContaining([expect.stringContaining('Use the read tool twice (2)')]))
-    expect(await sourceRow.textContent()).toContain('Use the read tool twice (1)')
+    ).toEqual(expect.arrayContaining([expect.stringContaining('Use the read tool twice (branch) (1)')]))
+    expect(await sourceRow.textContent()).toContain('Use the read tool twice (branch)')
     const tree = await captureStableAria(
       page,
-      '[role="tree"][aria-label="Work sessions"]',
+      '[role="group"][aria-label="Work sessions"]',
       scaffold.workspaceCwd,
     )
     await compareOrRefreshGolden(FORK_EXPECTED, tree, MODE)
@@ -435,17 +445,19 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     expect(scaffold.ctx.agents.get(id)).toBeUndefined()
     await row.hover()
-    await row.locator('button[aria-label^="Session actions for "]').click()
+    await row.locator('..').locator('button[aria-label^="Session options · "]').click()
     await page.getByRole('menuitem', { name: 'Fork session', exact: true }).click()
     await expect.poll(() => scaffold.ctx.agents.list().some(agent => agent.session.header.parentSession === id)).toBe(true)
     expect(scaffold.ctx.agents.get(id)).toBeUndefined()
-    expect(await row.getAttribute('aria-selected')).not.toBe('true')
+    expect(await row.locator(':scope > [role="button"]').getAttribute('aria-current')).not.toBe('page')
   })
 
   it.skipIf(MODE === 'record')('guides only a migration-required sidebar fork to opening its source', async () => {
     onTestFailed(() => saveFailureShot(page, 'screenshots/non-migrating-session-reads/migration-required-fork'))
     const id = SessionId('message-actions-needs-migration')
-    const [header, ...events] = realizeSeedFixture(scaffold, await readFile(SEED, 'utf8'), id).trimEnd().split('\n')
+    // Opening the source projects its history, which reads the recorded tool list the recording elides.
+    const [header, ...events] = realizeSeedFixture(scaffold, await readFile(SEED, 'utf8'), id)
+      .replaceAll(',"tools":"{{tools}}"', '').trimEnd().split('\n')
       .map((line): Record<string, unknown> => JSON.parse(line) as Record<string, unknown>)
     expect(header?.version).toBe(3)
     const projects = (await readdir(scaffold.persistenceRoot, { withFileTypes: true })).filter(entry => entry.isDirectory())
@@ -462,8 +474,10 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
 
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
-    await page.getByRole('button', { name: /^Show \d+ more sessions$/ }).click()
     const row = page.locator(`[data-row-key="session:${id}"]`)
+    const more = page.getByRole('button', { name: /^Show \d+ more sessions?$/ })
+    await row.or(more).first().waitFor()
+    if (await more.isVisible()) await more.click()
     await row.waitFor()
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     const forkRequests: string[] = []
@@ -474,7 +488,7 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
     page.on('request', trackFork)
     try {
       await row.hover()
-      await row.locator('button[aria-label^="Session actions for "]').click()
+      await row.locator('..').locator('button[aria-label^="Session options · "]').click()
       await page.getByRole('menuitem', { name: 'Fork session', exact: true }).click()
       const notice = page.getByRole('alert').filter({ hasText: 'Open the original session to complete migration before creating a branch.' })
       await notice.waitFor()
@@ -486,7 +500,7 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
       await compareOrRefreshGolden(UNOPENED_FORK_EXPECTED,
         await captureStableAria(page, '[role="alert"]', scaffold.workspaceCwd), MODE)
       await notice.getByRole('button', { name: 'Open original session', exact: true }).click()
-      await expect.poll(() => row.getAttribute('aria-selected')).toBe('true')
+      await expect.poll(() => row.locator(':scope > [role="button"]').getAttribute('aria-current')).toBe('page')
       await expect.poll(() => scaffold.ctx.agents.get(id)).toBeDefined()
       await expect(scaffold.ctx.sessionPersistence.stat(id)).resolves.toMatchObject({ formatStatus: 'current' })
       expect(await readdir(directory)).toContain(`session.v${SESSION_FORMAT_VERSION}.jsonl.zstd`)

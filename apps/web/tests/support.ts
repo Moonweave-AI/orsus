@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Browser, Locator, Page } from 'playwright'
+import { errors, type Browser, type Locator, type Page } from 'playwright'
 import { expect, vi, type MockInstance } from 'vitest'
 
 /** The built page under test; `pnpm run test:web` rebuilds it before running. */
@@ -15,7 +15,7 @@ export const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const installationRequire = createRequire(join(REPO_ROOT, 'apps/cli/package.json'))
 
 /**
- * The built copy of a workspace package, as the dsh installation resolves it.
+ * The built copy of a workspace package, as the orsus installation resolves it.
  * The Host plugins a scaffold profile loads run from built packages through
  * Node's own loader; a scaffold call that must share their module state
  * (app-boot keeps the root Include it mounted per context) has to run that
@@ -173,7 +173,7 @@ export function requireDist(): void {
   }
 }
 
-/** OS-assigned free port, released before use (the spawned `dsh web` needs a concrete --port). */
+/** OS-assigned free port, released before use (the spawned `orsus web` needs a concrete --port). */
 export function probeFreePort(): Promise<number> {
   return new Promise((resolvePort, reject) => {
     const probe = createServer()
@@ -187,6 +187,50 @@ export function probeFreePort(): Promise<number> {
       probe.close(() => { resolvePort(address.port) })
     })
   })
+}
+
+/**
+ * Raise the directory dialog from whatever the boot landed on. A plain Web
+ * world has no Workspace, so the locked composer is the trigger. With the
+ * organization bundle the app opens on Home and a new Session already sits in
+ * the personal Space's Workspace, so the hero's Workspace chip offers the
+ * dialog as its last menu entry.
+ * @param page - the page under test.
+ * @param locale - the page's product language.
+ * @returns whether the dialog was raised from the chip over an already editable Session.
+ */
+async function openWorkspacePicker(page: Page, locale: 'en' | 'zh' = 'en'): Promise<boolean> {
+  const zh = locale === 'zh'
+  const choose = zh ? '选择工作区' : 'Choose workspace'
+  const locked = page.getByRole('textbox', { name: choose })
+  const chip = page.getByRole('button', { name: choose, exact: true })
+  const home = page.getByRole('textbox', { name: zh ? '快速记录' : 'Quick capture' })
+  // The organization bundle opens Home and replaces the locked composer once its personal Workspace is connected, even
+  // mid-click, and an open dialog hides every trigger from the accessibility tree.
+  const dialog = page.getByRole('dialog')
+  for (;;) {
+    await dialog.or(locked).or(chip).or(home).first().waitFor()
+    if (await dialog.isVisible()) return false
+    if (await home.isVisible()) {
+      await page.getByRole('button', { name: zh ? /^新建会话(?! ·)/ : /^New session(?! ·)/ }).first().click()
+      await home.waitFor({ state: 'hidden' })
+      continue
+    }
+    try {
+      if (await locked.isVisible()) {
+        await locked.click({ timeout: 2_000 })
+        await dialog.or(chip).first().waitFor({ timeout: 5_000 })
+        if (!await chip.isVisible()) continue
+      }
+      // Home can still open over an already drawn chip, so a chip that goes away restarts the look.
+      await chip.click({ timeout: 2_000 })
+      await page.getByRole('menuitem', { name: zh ? '添加工作区…' : 'Add workspace…', exact: true }).click({ timeout: 5_000 })
+      return true
+    } catch (error) {
+      // The trigger was replaced during the click, or a slow machine has not drawn the dialog: look again.
+      if (!(error instanceof errors.TimeoutError)) throw error
+    }
+  }
 }
 
 /**
@@ -211,7 +255,7 @@ export async function connectFreshWorkspace(
   page: Page, root: string, name = 'workspace', composerRoot: Page | Locator = page,
 ): Promise<void> {
   mkdirSync(join(root, name), { recursive: true })
-  await page.getByRole('textbox', { name: 'Choose workspace' }).click()
+  const viaChip = await openWorkspacePicker(page)
   const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
   await dialog.waitFor({ timeout: 10_000 })
   await dialog.getByRole('button', { name: 'Edit path' }).click()
@@ -219,10 +263,16 @@ export async function connectFreshWorkspace(
   await pathInput.fill(join(root, name))
   await pathInput.press('Enter')
   await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+  // Over the organization bundle the previous Session's composer stays editable while the pick connects,
+  // so wait for the chip to name the folder.
+  if (viaChip) {
+    await page.getByRole('button', { name: 'Choose workspace', exact: true })
+      .filter({ hasText: name }).waitFor({ timeout: 15_000 })
+  }
   // The pick connected the workspace: the blank session's live composer
   // replaces the locked placeholder and enables.
   // A blank session shows the hero placeholder; a conversation shows the message placeholder.
-  const placeholders = ['Describe a task, @ to reference files…', 'Message Orsus, / for commands, @ for files or sessions']
+  const placeholders = ['Describe your goal or pick a task…', 'Message Orsus…', 'Message the agent…']
   await composerRoot.locator(placeholders.map(text => `[data-composer-input][contenteditable="true"][data-placeholder="${text}"]:visible`).join(', '))
     .first().waitFor({ timeout: 15_000 })
 }
@@ -239,7 +289,7 @@ export async function connectFreshWorkspace(
  */
 export async function connectFreshWorkspaceZh(page: Page, root: string, name = 'workspace', modelAvailable = true): Promise<void> {
   mkdirSync(join(root, name), { recursive: true })
-  await page.getByRole('textbox', { name: '选择工作区' }).click()
+  const viaChip = await openWorkspacePicker(page, 'zh')
   const dialog = page.getByRole('dialog', { name: '选择工作区目录' })
   await dialog.waitFor({ timeout: 10_000 })
   await dialog.getByRole('button', { name: '编辑路径' }).click()
@@ -247,9 +297,14 @@ export async function connectFreshWorkspaceZh(page: Page, root: string, name = '
   await pathInput.fill(join(root, name))
   await pathInput.press('Enter')
   await dialog.getByRole('button', { name: '打开', exact: true }).click()
+  if (viaChip) {
+    await page.getByRole('button', { name: '选择工作区', exact: true }).filter({ hasText: name }).waitFor({ timeout: 15_000 })
+  }
   const editable = modelAvailable ? '[contenteditable="true"]' : ''
-  await page.locator(`[data-composer-input]${editable}[data-placeholder="给 Orsus 发消息，/ 调用指令，@ 引用文件或会话"]`)
-    .waitFor({ timeout: 15_000 })
+  // A blank session shows the hero placeholder; a conversation shows the message placeholder.
+  const placeholders = ['描述目标，或选择一个任务…', '给 Orsus 发送消息…', '给智能体发送消息…']
+  await page.locator(placeholders.map(text => `[data-composer-input]${editable}[data-placeholder="${text}"]:visible`).join(', '))
+    .first().waitFor({ timeout: 15_000 })
 }
 
 /**
@@ -341,4 +396,57 @@ export function conversationContextKey(kind: string, id: string): string {
 export async function openSettings(page: Page, locale: 'en' | 'zh'): Promise<void> {
   await page.getByRole('button', { name: locale === 'zh' ? '账号菜单' : 'Account menu', exact: true }).click()
   await page.getByRole('menuitem', { name: locale === 'zh' ? '设置' : 'Settings', exact: true }).click()
+}
+
+/**
+ * The sidebar's Workspace and Session controls in DOM order. A row's action
+ * buttons are siblings of its control, so their names never match here.
+ * @param root - page or sidebar region to search.
+ * @param options - role query narrowing the controls, such as their accessible name.
+ * @returns the matching controls; search result rows carry no row key and are not included.
+ */
+export function sidebarRows(root: Page | Locator, options?: Parameters<Page['getByRole']>[1]): Locator {
+  const controls = root.locator('[data-row-key] > [role="button"]')
+  return options === undefined ? controls : controls.and(root.getByRole('button', options))
+}
+
+/**
+ * Open Settings on its General page with the collapsed rows expanded. Settings
+ * is a main-area page; Escape returns to the view it was opened from.
+ * @param page - the page under test.
+ * @param locale - the page's product language.
+ * @returns the Settings page region.
+ */
+export async function openGeneralSettings(page: Page, locale: 'en' | 'zh'): Promise<Locator> {
+  await openSettings(page, locale)
+  const settings = page.getByRole('region', { name: locale === 'zh' ? '设置' : 'Settings', exact: true })
+  await settings.getByRole('button', { name: locale === 'zh' ? '通用设置' : 'General', exact: true }).click()
+  await settings.getByText(locale === 'zh' ? '更多通用设置' : 'More general settings', { exact: true }).click()
+  return settings
+}
+
+/**
+ * Leave a sidebar group expanded. A group may already open on its own, where a
+ * plain click would collapse it again.
+ * @param row - the group's own control.
+ */
+export async function expandSidebarGroup(row: Locator): Promise<void> {
+  // Also used from beforeAll, where Vitest's polling assertions are unavailable.
+  const deadline = Date.now() + 15_000
+  while (await row.getAttribute('aria-expanded') !== 'true') {
+    if (Date.now() > deadline) throw new Error('the sidebar group did not expand')
+    await row.click()
+  }
+}
+
+/**
+ * Open the dropdown select named `label` and pick one of its options. The
+ * select is a button that opens a listbox, not a native `<select>`.
+ * @param scope - region or dialog holding the select.
+ * @param label - the select's accessible name, which the trigger's name contains.
+ * @param option - the option's exact name.
+ */
+export async function chooseSelectOption(scope: Locator, label: string, option: string): Promise<void> {
+  await scope.getByRole('button', { name: label }).and(scope.locator('[aria-haspopup="listbox"]')).click()
+  await scope.page().getByRole('listbox').getByRole('option', { name: option, exact: true }).click()
 }

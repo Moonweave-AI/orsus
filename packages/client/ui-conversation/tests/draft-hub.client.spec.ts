@@ -56,6 +56,15 @@ async function fixture(draft: unknown) {
   return { ...b, shell: b.hub.shellFor(b.binding) }
 }
 
+async function otherSession(b: Awaited<ReturnType<typeof storedSession>>) {
+  const id = SessionId(`draft-hub-${randomUUID()}`)
+  await b.sessions.add({ id })
+  const reference = b.sessions.retain(id)
+  onTestFinished(() => { reference.release() })
+  await reference.ready
+  return reference
+}
+
 it('keeps the owning Controller generation available to input cleanup after service withdrawal', async () => {
   const b = await fixture('Retained draft')
   const retain = vi.spyOn(b.sessions, 'retain')
@@ -224,6 +233,33 @@ it('imports reference chips on the first Hub shell and preserves them without an
   expect(b.hub.shellFor(b.binding).draftSnapshot).toEqual({ text: '', references: [] })
 })
 
+it('moves text entered into an empty draft to the Session that opens, once', async () => {
+  const b = await fixture('')
+  const next = await otherSession(b)
+  const move = b.hub.followDraft(b.binding)
+  expect(move(next.binding)).toBe(false)
+  b.shell.setDraft(saved)
+  expect(move(b.binding)).toBe(false)
+  expect(b.shell.draftSnapshot).toEqual(saved)
+  expect(move(next.binding)).toBe(true)
+  expect(b.hub.shellFor(next.binding).draftSnapshot).toEqual(saved)
+  expect(b.shell.draftSnapshot).toEqual({ text: '', references: [] })
+  expect(move(next.binding)).toBe(false)
+  expect(b.hub.shellFor(next.binding).draftSnapshot).toEqual(saved)
+})
+
+it.each(['earlier draft', 'draft in the opening Session', 'text being sent'])('leaves every text in place with %s', async (reason) => {
+  const b = await fixture(reason === 'earlier draft' ? 'started before' : '')
+  const next = await otherSession(b)
+  if (reason === 'draft in the opening Session') b.hub.shellFor(next.binding).setDraft('kept')
+  const move = b.hub.followDraft(b.binding)
+  b.shell.setDraft('entered since')
+  if (reason === 'text being sent') vi.spyOn(b.shell, 'requestDraftInitialization').mockReturnValue('blocked')
+  expect(move(next.binding)).toBe(false)
+  expect(b.shell.draftSnapshot.text).toBe('entered since')
+  expect(b.hub.shellFor(next.binding).draftSnapshot.text).toBe(reason === 'draft in the opening Session' ? 'kept' : '')
+})
+
 it('subscribes when a provider arrives and disconnects each withdrawn provider', async () => {
   const b = await fixture(saved)
   expect(b.shell.actions.insertText('/current', {
@@ -318,4 +354,13 @@ it('unsubscribes the lexicon and refuses the old binding after Session disposal'
   expect(b.shell.draftSnapshot).toBe(draft)
   expect(b.shell.requestDraftInitialization({ prompt: 'late edit', clearPreviousDraft: true })).toBe('blocked')
   expect(() => b.hub.requestDraftInitialization(b.binding, { prompt: 'late edit' })).toThrow('retained Session binding')
+})
+
+it('empties the resident composer of a deleted Session and ignores Sessions without one', async () => {
+  const b = await fixture({ text: 'unsent', references: [] })
+  expect(b.shell.state.getSnapshot().draft).toBe('unsent')
+  b.hub.discard(SessionId('no-such-session'))
+  expect(b.shell.state.getSnapshot().draft).toBe('unsent')
+  b.hub.discard(b.id)
+  expect(b.shell.state.getSnapshot().draft).toBe('')
 })

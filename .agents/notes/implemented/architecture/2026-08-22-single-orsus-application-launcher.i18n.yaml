@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for 2026-08-22-single-orsus-application-launcher.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-22-single-orsus-application-launcher.md
+/agent-note-one-orsus-launcher-for-application-profiles:
+  en: 8af8f8ba714bf869
+  zh: c95a96a314495bda
+/agent-note-one-orsus-launcher-for-application-profiles/problem:
+  en: aeef36cd6b5eff05
+  zh: 352747fa850d95df
+/agent-note-one-orsus-launcher-for-application-profiles/decision:
+  en: a15c7c13f167e5ac
+  zh: a15c7c13f167e5ac
+/agent-note-one-orsus-launcher-for-application-profiles/decision/launch-scope:
+  en: 6d16a023266cf8d6
+  zh: 4fed2e3e3c98f6a7
+/agent-note-one-orsus-launcher-for-application-profiles/decision/profile-applications:
+  en: b39316ea0d7abf15
+  zh: d5edb9aaa4fa1a95
+/agent-note-one-orsus-launcher-for-application-profiles/decision/typescript-sdk-customization:
+  en: 4d35760052eb9dda
+  zh: 5d5d9cddb2389353
+/agent-note-one-orsus-launcher-for-application-profiles/decision/python-runtime:
+  en: b4a003741be1bd38
+  zh: ff9b5941d5fbe7c7
+/agent-note-one-orsus-launcher-for-application-profiles/decision/enforcement:
+  en: 6274d3c8c5d6b7c7
+  zh: 36166df4d28d9131
+/agent-note-one-orsus-launcher-for-application-profiles/existing-decisions-and-supersession:
+  en: 50a0167268662190
+  zh: 547d3ff64ac7d84e
+/agent-note-one-orsus-launcher-for-application-profiles/alternatives-considered:
+  en: c49047ea3935e4e5
+  zh: 97a8c89d3da5cff7
+/agent-note-one-orsus-launcher-for-application-profiles/verification:
+  en: 18c5fa3e25089ec9
+  zh: 7a5de7ffbd414e95
+/agent-note-one-orsus-launcher-for-application-profiles/consequences:
+  en: 35c4c403b2bdb290
+  zh: 0ea19b549c6ed66c

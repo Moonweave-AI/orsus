@@ -24,7 +24,7 @@ describe('readable-names SSOT', () => {
     expect(isOpaqueIdentifier('')).toBe(false)
     expect(isOpaqueIdentifier('   ')).toBe(false)
     expect(isOpaqueIdentifier('Release checklist')).toBe(false)
-    expect(isOpaqueIdentifier('cantilune')).toBe(false)
+    expect(isOpaqueIdentifier('orsus')).toBe(false)
   })
 
   it('sanitizes session titles without leaking opaque identifiers', () => {
@@ -49,7 +49,7 @@ describe('readable-names SSOT', () => {
     expect(formatReadableWorkspaceName('/Users/dev/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000', {
       fallback: 'Default workspace',
     })).toBe('Default workspace')
-    expect(formatReadableWorkspaceName('/Users/dev/projects/cantilune/', { fallback: 'Default workspace' })).toBe('cantilune')
+    expect(formatReadableWorkspaceName('/Users/dev/projects/orsus/', { fallback: 'Default workspace' })).toBe('orsus')
     expect(formatReadableWorkspaceName('C:\\projects\\demo\\', { fallback: 'Default workspace' })).toBe('demo')
     expect(formatReadableWorkspaceName('Product / Design', { fallback: 'Default workspace' })).toBe('Product / Design')
   })

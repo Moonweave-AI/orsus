@@ -1,7 +1,7 @@
 /**
  * Undo of recorded operations: a table of inverse operations and the refusal for a target that changed after the
  * operation. The registry reads the stored inverse of an activity row, runs it through its handler, and marks the row.
- * @module dsh-space/undo
+ * @module orsus-space/undo
  */
 
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -31,8 +31,10 @@ export interface UndoHandler {
   /**
    * Run the inverse. It repeats the `check` conditions at its own commit, so a change that races the undo refuses too.
    * @param command - stored inverse and undoing member.
+   * @param restate - replaces the stored inverse input of the row, which stays not undone. A handler that refuses after
+   *   it changed its targets and put them back calls this so that a later undo compares against their present state.
    */
-  run(command: UndoCommand): Promise<void>
+  run(command: UndoCommand, restate: (input: JsonValue) => Promise<void>): Promise<void>
 }
 
 /** Inverse operations by name. */

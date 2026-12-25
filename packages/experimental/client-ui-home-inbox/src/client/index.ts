@@ -12,6 +12,8 @@ declare module '@moonweaveai/cordis' {
 }
 
 export type { UiHomeCaptureTask }
+export { requestValues, requestWords } from '../inbox/request.ts'
+export { NS as INBOX_LOCALE_NAMESPACE } from '../inbox/locales.ts'
 export type { HomeKey } from '../home/locales.ts'
 export { Home, type HomeInjected, type HomeProps } from '../home/Home.tsx'
 export {

@@ -69,7 +69,7 @@ function textOf(content: readonly ContentBlock[]): string {
 }
 
 /**
- * Records one span tree per turn: `invoke_agent` (turn) > `dsh.agent.step` > `chat` (model call) and
+ * Records one span tree per turn: `invoke_agent` (turn) > `orsus.agent.step` > `chat` (model call) and
  * `execute_tool`. Span times are the Session event times, so a replayed log yields the same spans.
  * Prompt, completion, and tool content is attached only under {@link SpanContentPolicy.captureContent}, after scrubbing.
  */
@@ -104,7 +104,7 @@ export class GenAiSpanRecorder {
           attributes: {
             'gen_ai.operation.name': OPERATION.agent,
             'gen_ai.conversation.id': session.id,
-            'dsh.turn.number': event.data.turn,
+            'orsus.turn.number': event.data.turn,
             ...name === undefined ? {} : { 'gen_ai.agent.name': name },
           },
         }, ROOT_CONTEXT)
@@ -113,16 +113,16 @@ export class GenAiSpanRecorder {
       }
       case 'turn/end': {
         const failed = event.data.reason.kind === 'error'
-        state.turn?.span.setAttribute('dsh.turn.end_reason', event.data.reason.kind)
+        state.turn?.span.setAttribute('orsus.turn.end_reason', event.data.reason.kind)
         this.closeTurn(state, event.time, failed ? 'turn_error' : undefined)
         return
       }
       case 'step/start': {
         this.closeStep(state, event.time, 'step_replaced')
         const parent = state.turn?.context ?? ROOT_CONTEXT
-        const span = this.tracer.startSpan('dsh.agent.step', {
+        const span = this.tracer.startSpan('orsus.agent.step', {
           kind: SpanKind.INTERNAL, startTime: event.time,
-          attributes: { 'gen_ai.conversation.id': session.id, 'dsh.turn.number': event.data.turn, 'dsh.step.number': event.data.step },
+          attributes: { 'gen_ai.conversation.id': session.id, 'orsus.turn.number': event.data.turn, 'orsus.step.number': event.data.step },
         }, parent)
         const context = trace.setSpan(parent, span)
         const chat = this.tracer.startSpan(OPERATION.model, {
@@ -174,7 +174,7 @@ export class GenAiSpanRecorder {
         if (span === undefined) return
         state.tools.delete(callId)
         if (this.policy.captureContent) span.setAttribute('gen_ai.tool.call.result', scrubCaptured(text, this.policy.maxContentChars))
-        if (event.data.effectKind !== undefined) span.setAttribute('dsh.tool.effect_kind', event.data.effectKind)
+        if (event.data.effectKind !== undefined) span.setAttribute('orsus.tool.effect_kind', event.data.effectKind)
         if (event.data.message.isError === true) {
           span.setAttribute('error.type', event.data.error?.code ?? 'tool_error')
           span.setStatus({ code: SpanStatusCode.ERROR })
@@ -269,7 +269,7 @@ export class GenAiSpanRecorder {
     }
     if (state.chat !== undefined) {
       state.chat.setAttribute('error.type', interrupted ?? 'model_call_failed')
-      state.chat.setAttribute('dsh.model.failed_attempts', state.attempts)
+      state.chat.setAttribute('orsus.model.failed_attempts', state.attempts)
       state.chat.setStatus({ code: SpanStatusCode.ERROR })
       state.chat.end(time)
       state.chat = undefined

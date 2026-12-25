@@ -25,7 +25,7 @@ Add Git Worktrees from the GUI plugin manager to let a model create and enter a 
 <a id="use-this-package"></a>
 ## Use this package
 
-In the GUI, open **Plugins → Official → Git Worktrees** and turn on the switch. The bundle loads the [worktree runtime](../worktree/README.md) and this tool together; it is off in every shipped profile. Turning it off removes `create_worktree` without deleting existing checkouts or branches. The built-in `working_directory` tool remains available.
+In the GUI, open **Customize → Git Worktrees** and turn on the switch. The shipped Web composition already runs the [worktree runtime](../worktree/README.md), and this bundle adds the `create_worktree` tool; it is off in every shipped profile. Turning it off removes `create_worktree` without deleting existing checkouts or branches. The built-in `working_directory` tool remains available.
 
 For an explicit composition, mount this function plugin after the worktree runtime and tool registry.
 
@@ -44,7 +44,7 @@ Call `create_worktree({ name?: string, from?: string })`. Success returns the ca
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) inserts the `worktree` runtime row and the `tool-worktree` consumer row. [`src/index.ts`](src/index.ts) registers one typed tool. Runtime creation owns Git behavior, cancellation, and the working-directory change. The tool returns the runtime record as its canonical value and renders that record as JSON; its Host presentation uses the generic card. Disposal unregisters the tool.
+[`cordis.patch.yml`](cordis.patch.yml) inserts the `tool-worktree` consumer row over the `worktree` runtime row already mounted by the Web composition. [`src/index.ts`](src/index.ts) registers one typed tool. Runtime creation owns Git behavior, cancellation, and the working-directory change. The tool returns the runtime record as its canonical value and renders that record as JSON; its Host presentation uses the generic card. Disposal unregisters the tool.
 
 No runtime invariant companion is published because the tool retains no state independently of the worktree runtime.
 

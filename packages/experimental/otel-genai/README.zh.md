@@ -62,10 +62,10 @@ span 遵循 OpenTelemetry GenAI 语义约定 `1.37.0` 版（`GENAI_SEMCONV_VERSI
 
 | Span | 名称 | 来源事件 | 主要属性 |
 |---|---|---|---|
-| 智能体回合 | `invoke_agent <preset>` | `turn/start` 到 `turn/end` | `gen_ai.operation.name`、`gen_ai.conversation.id`、`gen_ai.agent.name`、`dsh.turn.number`、`dsh.turn.end_reason` |
-| 智能体步骤 | `dsh.agent.step` | `step/start` 到 `step/end` | `dsh.turn.number`、`dsh.step.number` |
+| 智能体回合 | `invoke_agent <preset>` | `turn/start` 到 `turn/end` | `gen_ai.operation.name`、`gen_ai.conversation.id`、`gen_ai.agent.name`、`orsus.turn.number`、`orsus.turn.end_reason` |
+| 智能体步骤 | `orsus.agent.step` | `step/start` 到 `step/end` | `orsus.turn.number`、`orsus.step.number` |
 | 模型调用 | `chat <model>` | `step/start` 到 `assistant/message` | `gen_ai.provider.name`、`gen_ai.request.model`、`gen_ai.response.model`、`gen_ai.response.finish_reasons`、`gen_ai.usage.input_tokens`、`gen_ai.usage.output_tokens` |
-| 工具调用 | `execute_tool <name>` | `tool/call` 到 `tool/result` | `gen_ai.tool.name`、`gen_ai.tool.call.id`、`gen_ai.tool.type`、`dsh.tool.effect_kind`、`error.type` |
+| 工具调用 | `execute_tool <name>` | `tool/call` 到 `tool/result` | `gen_ai.tool.name`、`gen_ai.tool.call.id`、`gen_ai.tool.type`、`orsus.tool.effect_kind`、`error.type` |
 
 `<name>` 仅当该工具已在 `ctx.tools` 注册时才是工具名；调用其他名称一律导出为 `unknown_tool`，因此模型生成的文本不会成为 span 名称或属性。`gen_ai.usage.input_tokens` 把未缓存、缓存读取与缓存写入的输入 token 合计。以错误结束的 span 状态为 `ERROR`，并带低基数的 `error.type`（工具的失败码、`model_call_failed`、`turn_error` 或 `session_closed`）；自由文本的失败原因绝不导出。
 
@@ -75,10 +75,10 @@ span 遵循 OpenTelemetry GenAI 语义约定 `1.37.0` 版（`GENAI_SEMCONV_VERSI
 
 | 指标 | 单位 | 来源 |
 |---|---|---|
-| `dsh.environment.cpu.time` | `s` | 每个运行中环境的 `ctx.environments.stats()` |
-| `dsh.environment.memory.usage` | `By` | 同上 |
-| `dsh.environment.disk.usage` | `By` | 同上，提供方可测量时 |
-| `dsh.environment.egress.decisions` | `{decision}` | `egress/audit` 事件，按 `dsh.egress.decision`、`dsh.egress.component` 与 `dsh.egress.posture` 区分 |
+| `orsus.environment.cpu.time` | `s` | 每个运行中环境的 `ctx.environments.stats()` |
+| `orsus.environment.memory.usage` | `By` | 同上 |
+| `orsus.environment.disk.usage` | `By` | 同上，提供方可测量时 |
+| `orsus.environment.egress.decisions` | `{decision}` | `egress/audit` 事件，按 `orsus.egress.decision`、`orsus.egress.component` 与 `orsus.egress.posture` 区分 |
 
 属性为环境 id、所有者类别与提供方类别。所有者 id、镜像、出站目标与 Host 路径绝不作为属性。
 
@@ -119,7 +119,7 @@ span 遵循 OpenTelemetry GenAI 语义约定 `1.37.0` 版（`GENAI_SEMCONV_VERSI
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **出站是决策次数，不是字节数。** 出站服务记录允许与拒绝决策，但不记录传输字节，因此 `dsh.environment.egress.decisions` 是唯一的出站指标。
+- **出站是决策次数，不是字节数。** 出站服务记录允许与拒绝决策，但不记录传输字节，因此 `orsus.environment.egress.decisions` 是唯一的出站指标。
 - **约定版本已固定。** GenAI 约定在上游处于 Development 状态；属性名遵循 `1.37.0`，约定变化时可能需要修订。
 - **捕获基于模式匹配。** 开启 `captureContent` 时，没有可识别前缀或字段名的凭据，或不以分隔符或 `file://` 开头的路径，可能进入 span；处理特殊密钥的会话请保持关闭。
 - **工具名取全局注册表视图。** 仅为某个智能体作用域注册的工具会导出为 `unknown_tool`。

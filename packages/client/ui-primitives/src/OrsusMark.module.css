@@ -1,13 +1,10 @@
 .root {
   display: inline-block;
   flex-shrink: 0;
+  /* The arc never paints outside its box. */
+  clip-path: inset(0 round 1px);
 }
 
 .glyph {
-  fill: #1c1b20;
-}
-
-:global([data-theme='dark']) .glyph,
-:global([data-ds-dark-theme]) .glyph {
-  fill: #f7f6f4;
+  fill: currentColor;
 }

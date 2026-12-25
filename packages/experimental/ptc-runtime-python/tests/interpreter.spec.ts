@@ -94,8 +94,8 @@ describe('resolveManagedPython', () => {
 
 describe('runUvFind', () => {
   it('restricts uv to managed installations in a neutral cwd with virtualenv and uv overrides stripped', async () => {
-    const binDir = await makeTempDir('dsh-uv-stub-')
-    const outDir = await makeTempDir('dsh-uv-capture-')
+    const binDir = await makeTempDir('orsus-uv-stub-')
+    const outDir = await makeTempDir('orsus-uv-capture-')
     const captureFile = join(outDir, 'capture.txt')
     await writeExecutable(binDir, 'uv', [
       '#!/bin/sh',
@@ -146,7 +146,7 @@ describe('runUvFind', () => {
   })
 
   it('captures non-zero exit status with and without stderr', async () => {
-    const binDir = await makeTempDir('dsh-uv-fail-')
+    const binDir = await makeTempDir('orsus-uv-fail-')
     await writeExecutable(binDir, 'uv', '#!/bin/sh\necho "no managed 3.12" >&2\nexit 2\n')
     vi.stubEnv('PATH', `${binDir}:/usr/bin:/bin`)
 
@@ -167,7 +167,7 @@ describe('runUvFind', () => {
   })
 
   it('reports ENOENT as spawn-failed when uv is absent from PATH', async () => {
-    const emptyDir = await makeTempDir('dsh-uv-empty-')
+    const emptyDir = await makeTempDir('orsus-uv-empty-')
     vi.stubEnv('PATH', emptyDir)
 
     const outcome = runUvFind('3.12')
@@ -178,15 +178,15 @@ describe('runUvFind', () => {
   })
 
   it('reports a uv executable that cannot start as spawn-failed', async () => {
-    const binDir = await makeTempDir('dsh-uv-unstartable-')
-    await writeExecutable(binDir, 'uv', '#!/nonexistent/dsh-interpreter\n')
+    const binDir = await makeTempDir('orsus-uv-unstartable-')
+    await writeExecutable(binDir, 'uv', '#!/nonexistent/orsus-interpreter\n')
     vi.stubEnv('PATH', `${binDir}:/usr/bin:/bin`)
 
     expect(runUvFind('3.12')).toMatchObject({ kind: 'spawn-failed', code: 'ENOENT' })
   })
 
   it('ignores empty and relative PATH entries when locating uv', async () => {
-    const binDir = await makeTempDir('dsh-uv-rel-path-')
+    const binDir = await makeTempDir('orsus-uv-rel-path-')
     await writeExecutable(binDir, 'uv', '#!/bin/sh\nprintf "/hijacked/python3\\n"\n')
     const relDir = relative(process.cwd(), binDir)
     vi.stubEnv('PATH', `::.:${relDir}:`)
@@ -210,7 +210,7 @@ describe('PythonPtcRuntime — managed interpreter load validation', () => {
   })
 
   it('rejects plugin load with PythonInterpreterUnavailableError and does not register ptcRuntime when uv is missing', async () => {
-    const emptyDir = await makeTempDir('dsh-no-uv-')
+    const emptyDir = await makeTempDir('orsus-no-uv-')
     vi.stubEnv('PATH', emptyDir)
     const ctx = await createRuntimeContext()
     await expect(ctx.plugin(PythonPtcRuntime)).rejects.toSatisfy(
@@ -220,8 +220,8 @@ describe('PythonPtcRuntime — managed interpreter load validation', () => {
   })
 
   it('rejects plugin load before probing when uv reports a non-executable or non-regular path', async () => {
-    const binDir = await makeTempDir('dsh-uv-bad-path-')
-    const targetDir = await makeTempDir('dsh-uv-bad-target-')
+    const binDir = await makeTempDir('orsus-uv-bad-path-')
+    const targetDir = await makeTempDir('orsus-uv-bad-target-')
     const directoryPath = join(targetDir, 'not-a-file')
     await mkdir(directoryPath)
     const nonExecFile = join(targetDir, 'not-executable')
@@ -239,7 +239,7 @@ describe('PythonPtcRuntime — managed interpreter load validation', () => {
   })
 
   it('treats null pythonBin (empty YAML scalar) as omitted instead of crashing on null.includes', async () => {
-    const binDir = await makeTempDir('dsh-uv-null-cfg-')
+    const binDir = await makeTempDir('orsus-uv-null-cfg-')
     const fakePython = await writeExecutable(binDir, 'fake-cpython', '#!/bin/sh\necho "cpython 3 12 0"\n')
     await writeExecutable(binDir, 'uv', `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(fakePython)}\n`)
     vi.stubEnv('PATH', `${binDir}:/usr/bin:/bin`)
@@ -252,7 +252,7 @@ describe('PythonPtcRuntime — managed interpreter load validation', () => {
     await fiber.dispose()
 
     // With uv absent, null pythonBin fails with PythonInterpreterUnavailableError rather than TypeError.
-    const emptyDir = await makeTempDir('dsh-uv-null-missing-')
+    const emptyDir = await makeTempDir('orsus-uv-null-missing-')
     vi.stubEnv('PATH', emptyDir)
     const missingCtx = await createRuntimeContext()
     await expect(missingCtx.plugin(PythonPtcRuntime, nullConfig)).rejects.toSatisfy(
@@ -262,7 +262,7 @@ describe('PythonPtcRuntime — managed interpreter load validation', () => {
   })
 
   it('boots when TMPDIR points at a non-directory or missing path', async () => {
-    const binDir = await makeTempDir('dsh-uv-unusable-tmp-')
+    const binDir = await makeTempDir('orsus-uv-unusable-tmp-')
     const fakePython = await writeExecutable(binDir, 'fake-cpython', '#!/bin/sh\necho "cpython 3 12 0"\n')
     await writeExecutable(binDir, 'uv', `#!/bin/sh\nprintf '%s\\n' ${JSON.stringify(fakePython)}\n`)
     const filePath = join(binDir, 'not-a-dir')

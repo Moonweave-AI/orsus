@@ -100,7 +100,7 @@ describe('resolveSettings', () => {
     ['{intermediate} without an earlier step', { renderers: { latex: { commands: { png: [['pdftoppm', '{intermediate}', '{outputStem}']] } } } }, /without an earlier step/u],
     ['an environment name that looks like a credential', { renderers: { matplotlib: { env: { OPENAI_API_KEY: 'x' } } } }, /looks like a credential/u],
     ['a reserved environment name', { renderers: { matplotlib: { env: { RENDER_OUTPUT: '/x' } } } }, /reserved/u],
-    ['a DSH environment name', { renderers: { matplotlib: { env: { ORSUS_HOME: '/x' } } } }, /reserved/u],
+    ['an Orsus environment name', { renderers: { matplotlib: { env: { ORSUS_HOME: '/x' } } } }, /reserved/u],
     ['an invalid environment name', { renderers: { matplotlib: { env: { 'A B': 'x' } } } }, /not a valid environment variable name/u],
     ['an environment value with NUL', { renderers: { matplotlib: { env: { A: 'x\0y' } } } }, /without NUL/u],
   ]

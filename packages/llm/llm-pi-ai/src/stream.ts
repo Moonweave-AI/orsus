@@ -5,7 +5,7 @@
  * raw JSON representation. pi-ai also reports failures as terminal stream
  * events, which this module maps into Harness finish chunks.
  *
- * @module dsh-llm-pi-ai/stream
+ * @module orsus-llm-pi-ai/stream
  */
 
 import { brandString } from '@moonweaveai/orsus-brand'
@@ -47,7 +47,9 @@ function classifyPiAiError(message: string): string {
   // same request cannot succeed, so it is invalid, not transient.
   if (/\b413\b|failed to buffer the request body:\s*length limit exceeded|payload too large|request body too large/i.test(message)) return 'INVALID_REQUEST'
   if (/\b400\b|invalid.?request/i.test(message)) return 'INVALID_REQUEST'
-  if (/\b5\d\d\b/.test(message)) return 'SERVER'
+  // Anthropic reports a failure inside a running stream as its JSON error event, without an HTTP status.
+  if (/\b5\d\d\b|\b(?:api_error|overloaded_error)\b/.test(message)) return 'SERVER'
+  if (/\b404\b/.test(message)) return 'HTTP_404'
   if (/\btime(?:d)?\s*out\b|timeout/i.test(message)) return 'TIMEOUT'
   // A stream truncated before the provider's terminal event: each pi-ai provider
   // throws its own wording when the wire closes mid-response without a terminal

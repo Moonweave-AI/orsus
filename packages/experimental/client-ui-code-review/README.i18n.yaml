@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/client-ui-code-review/README.md
+/:
+  en: fc284219b50202a2
+  zh: 5892a46589b9995f
+/moonweaveai-orsus-experimental-client-ui-code-review:
+  en: 404752ee10605850
+  zh: 14495c25e386896c
+/moonweaveai-orsus-experimental-client-ui-code-review/summary:
+  en: 6f7031884c20f220
+  zh: b8ede1bbd58982bc
+/moonweaveai-orsus-experimental-client-ui-code-review/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 762ac2d89989b648
+/moonweaveai-orsus-experimental-client-ui-code-review/use-this-package:
+  en: bbff250eba0f1b89
+  zh: b20a47f82d8ab6e0
+/moonweaveai-orsus-experimental-client-ui-code-review/use-this-package/when-to-choose-it:
+  en: f42f6be329e17213
+  zh: 8eee92a203148b29
+/moonweaveai-orsus-experimental-client-ui-code-review/use-this-package/minimal-configuration:
+  en: 7e32fdf2571d190c
+  zh: 0e14b8c3b29a8617
+/moonweaveai-orsus-experimental-client-ui-code-review/use-this-package/the-page:
+  en: 689dd7d2b91626c5
+  zh: bb861a9d04c0c38c
+/moonweaveai-orsus-experimental-client-ui-code-review/understand-the-implementation:
+  en: e187929e3db46e5f
+  zh: 70ee2e90f434089b
+/moonweaveai-orsus-experimental-client-ui-code-review/model-experience:
+  en: 2654e5125ab2e7b2
+  zh: 81a12932facdd14a
+/moonweaveai-orsus-experimental-client-ui-code-review/model-experience/kv-cache-effect:
+  en: cd2448be9a692fce
+  zh: 4d8d48839b9cd776
+/moonweaveai-orsus-experimental-client-ui-code-review/known-limitations-and-deferred-work:
+  en: dd44593d34b42280
+  zh: 5ae21669ec755767
+/moonweaveai-orsus-experimental-client-ui-code-review/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 6c5f9788c6536776

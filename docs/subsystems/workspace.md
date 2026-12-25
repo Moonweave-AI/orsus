@@ -2,7 +2,7 @@
 
 English | [中文](workspace.zh.md)
 
-A workspace is the persistent record of a directory the user works in: a stable id over a canonical path, a display title, and the ordered account of sessions that belong to it. The subsystem is one package ([dsh-workspace](../../packages/workspace/workspace), `ctx.workspaceRegistry`) — an optional host-side capability, not part of the agent-loop spine, and invisible to models (no tools, no prompt text, no session events). It stores its records through the [storage domain form](storage.md) and validates session membership against [`SessionHeader.cwd`](persistence.md#sessionheader--metadata-beside-the-log), so `storageDomain` and `sessionPersistence` are mandatory startup dependencies: an unavailable persistence peer leaves the plugin pending rather than being mistaken for an empty history. Design record: [domain KV storage Agent Note](../../.agents/notes/proposed/architecture/2026-07-24-domain-kv-storage-and-workspace.md); bootstrap and GUI ordering: [Workspace UI product-flow Agent Note](../../.agents/notes/archived/feature/2026-07-25-workspace-ui-product-flow.md).
+A workspace is the persistent record of a directory the user works in: a stable id over a canonical path, a display title, and the ordered account of sessions that belong to it. The subsystem is one package ([orsus-workspace](../../packages/workspace/workspace), `ctx.workspaceRegistry`) — an optional host-side capability, not part of the agent-loop spine, and invisible to models (no tools, no prompt text, no session events). It stores its records through the [storage domain form](storage.md) and validates session membership against [`SessionHeader.cwd`](persistence.md#sessionheader--metadata-beside-the-log), so `storageDomain` and `sessionPersistence` are mandatory startup dependencies: an unavailable persistence peer leaves the plugin pending rather than being mistaken for an empty history. Design record: [domain KV storage Agent Note](../../.agents/notes/proposed/architecture/2026-07-24-domain-kv-storage-and-workspace.md); bootstrap and GUI ordering: [Workspace UI product-flow Agent Note](../../.agents/notes/archived/feature/2026-07-25-workspace-ui-product-flow.md).
 
 Source: [`packages/workspace/workspace/src/types.ts`](../../packages/workspace/workspace/src/types.ts)
 
@@ -252,7 +252,7 @@ interface SessionActivity {
 
 ## Consumers
 
-[`dsh-workspace-controller`](../../packages/api/workspace-controller) serves workspace CRUD to GUI clients over `ctx.workspaceRegistry`, and [`dsh-session-controller`](../../packages/api/session-controller) performs the create-session-then-attach flow above. [dsh-agent-instructions](../../packages/context/agent-instructions) is **not** a consumer despite the name: it discovers AGENTS.md-style instruction files under an agent's own cwd and never touches `ctx.workspaceRegistry` — the shared word refers to the user's working directory, not to this registry's entities.
+[`orsus-workspace-controller`](../../packages/api/workspace-controller) serves workspace CRUD to GUI clients over `ctx.workspaceRegistry`, and [`orsus-session-controller`](../../packages/api/session-controller) performs the create-session-then-attach flow above. [orsus-agent-instructions](../../packages/context/agent-instructions) is **not** a consumer despite the name: it discovers AGENTS.md-style instruction files under an agent's own cwd and never touches `ctx.workspaceRegistry` — the shared word refers to the user's working directory, not to this registry's entities.
 
 <a id="native-feed-authorization"></a>
 ## Native feed authorization views
@@ -2152,6 +2152,13 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
 @Remote('requestPageAccess') async requestPageAccess(request: SpaceAccessRequestRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }>
 
 /**
+ * Say whether a member only reads one page, Session, or file, and whether their request is waiting.
+ * @param request - Space, target and member.
+ * @returns the member's standing.
+ */
+@Remote('accessState') accessState(request: SpaceAccessStateRequest): { viewOnly: boolean; pending: boolean }
+
+/**
  * List the open access requests the actor can decide, each with the page title that only deciders see.
  * @param request - Space and deciding human.
  * @returns open requests, oldest first.
@@ -2639,6 +2646,13 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * @returns the committed revision, or null on conflict.
  */
 @Remote('syncExternal') async syncExternal(request: { readonly pageId: string; readonly expectedHeadId: string }): Promise<{ revisionId: string | null }>
+
+/**
+ * Report whether an ended turn of this Session is still being recorded on its run.
+ * @param sessionId - worker Session.
+ * @returns true from the turn's end until its submission, failure, or continuation is stored.
+ */
+isSettling(sessionId: string): boolean
 ```
 
 Types: [CredentialRecord](credentials.md) · [PageRevisionsPage](../../packages/api/space-controller/README.md#page-revision-results) · [ReferenceSourceGroup](../../packages/workspace/space/README.md#access-and-durable-writes) · [SpaceProjectExecutionState](../../packages/api/space-controller/README.md#teams-requests-and-results) · [SpaceReviewState](../../packages/api/space-controller/README.md#teams-requests-and-results) · [TaskOutputHistoryPage](../../packages/workspace/space/README.md#access-and-durable-writes) · [UserMessage](session.md) · [VerificationHistory](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationTargetView](../../packages/workspace/space/README.md#access-and-durable-writes)
@@ -2923,10 +2937,10 @@ async transitionTask(pageId: string, status: TaskStatus, actorId: string, precon
  * List manual actions for a human assignment under current membership and page access.
  * Assignment delegates status updates only; explicit restrictions and revoked membership still apply.
  * @param pageId - visible human-owned task without a native execution history.
- * @param actorId - assigned person or independent reviewer.
+ * @param requested - assigned person or independent reviewer.
  * @returns actions permitted by the current task stage and permissions.
  */
-humanTaskActions(pageId: string, actorId: string): readonly ('start' | 'submit' | 'accept')[]
+humanTaskActions(pageId: string, requested: string): readonly ('start' | 'submit' | 'accept')[]
 
 /**
  * Advance a human assignment without creating a model Session or native run.
@@ -2950,9 +2964,11 @@ classifyProjectPaths(spaceId: string, relativePaths: readonly string[]): PathMem
  * Explicit directory mentions take precedence over legacy `@name` matching.
  * A removed AI member cannot be selected or trigger a reply through text matching.
  * @param input - comment, fixed attachment revisions, and optional parent/selection.
+ * @param accessId - principal whose page access is checked, for a trusted Host caller whose author has no page
+ * access of its own; `input.authorId` stays the stored author.
  * @returns the stored comment and whether an AI reply was requested.
  */
-async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }>
+async addComment( input: AddCommentInput, accessId: string = input.authorId, ): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }>
 
 /**
  * Require an active, nonremoved AI member and the author's current right to address it.
@@ -3015,7 +3031,16 @@ async setMemberResponsibility(spaceId: string, principalId: string, responsibili
  * @param request - viewer, optional member filter, page size, and last returned activity id.
  * @returns newest activity with readable page and project-file targets.
  */
-teamActivity(request: { spaceId: string; actorId: string; memberId?: string; limit: number; cursor: string | null }): TeamActivityPage
+teamActivity(request: { spaceId: string actorId: string memberId?: string limit: number cursor: string | null /** Person or agent whose read access decides what rows may quote; defaults to `actorId`. */ readerId?: string }): TeamActivityPage
+
+/**
+ * Register a rule that withholds what activity rows quote from an entity. Every `teamActivity` read applies all
+ * registered rules; one true answer, or a rule that throws, withholds the label and the excerpt. A producer
+ * registers inside `ctx.effect()` so the disposer runs with its plugin.
+ * @param rule - owned by the package that owns the quoted entity kind; runs synchronously for every row.
+ * @returns disposer that removes the rule.
+ */
+registerActivityQuoteRule(rule: ActivityQuoteRule): () => void
 
 /**
  * Add the handler of an inverse operation that an activity row can store.
@@ -3386,6 +3411,14 @@ async inviteMember( spaceId: string, actorId: string | null, name: string, role:
  * @param password - temporary password.
  */
 verifyInvitation(spaceId: string, email: string, password: string): void
+
+/**
+ * Whether an active member who was invited by email has replaced the temporary password.
+ * @param spaceId - Space the member belongs to.
+ * @param principalId - invited member.
+ * @returns false while the temporary password is still valid, and for members without an email invitation.
+ */
+hasAcceptedInvitation(spaceId: string, principalId: string): boolean
 
 /**
  * Sign in with an existing password or replace a verified temporary password before signing in.
@@ -4438,10 +4471,10 @@ taskRelations(taskPageId: string, actorId: string): TaskRelations
 /**
  * Read the durable projection of one space.
  * @param spaceId - space id.
- * @param viewerPrincipalId - principal whose current grants filter the returned records.
+ * @param requestedViewer - principal whose current grants filter the returned records.
  * @returns pages, their readable heads and displayed pins, agents, comments, links, and task progress. Full history is paged separately.
  */
-snapshot(spaceId: string, viewerPrincipalId: string = 'owner'): SpaceSnapshot
+snapshot(spaceId: string, requestedViewer: string = 'owner'): SpaceSnapshot
 
 /** Read a page's stored audience before applying inherited ACL.
  * @param pageId - existing page.
@@ -4464,26 +4497,29 @@ async setAudience(pageId: string, audience: 'space' | 'private' | 'team', actorI
  * @param body - next text; an attached file permits empty text.
  * @param actorId - current author or administrator.
  * @param expectedBody - exact text loaded before editing.
+ * @param accessId - principal whose page access is checked; authorship and moderation still follow `actorId`.
  * @returns the committed comment with its original revision and attachments.
  */
-async editComment(commentId: string, body: string, actorId: string, expectedBody: string): Promise<Stored<CommentRecord>>
+async editComment(commentId: string, body: string, actorId: string, expectedBody: string, accessId: string = actorId): Promise<Stored<CommentRecord>>
 
 /**
  * Resolve or reopen the root discussion without changing its revision anchor.
  * @param commentId - any comment in the discussion.
  * @param resolved - whether the discussion is complete.
- * @param actorId - principal with comment access.
+ * @param actorId - who resolves it; stored as `resolvedBy`.
+ * @param accessId - principal whose page access is checked.
  * @returns the updated root comment.
  */
-async resolveComment(commentId: string, resolved: boolean, actorId: string): Promise<Stored<CommentRecord>>
+async resolveComment(commentId: string, resolved: boolean, actorId: string, accessId: string = actorId): Promise<Stored<CommentRecord>>
 
 /**
  * Remove a comment's content while retaining the thread identity and child replies.
  * @param commentId - comment to delete.
  * @param actorId - current author or space administrator.
+ * @param accessId - principal whose page access is checked; authorship and moderation still follow `actorId`.
  * @returns the retained tombstone.
  */
-async deleteComment(commentId: string, actorId: string): Promise<Stored<CommentRecord>>
+async deleteComment(commentId: string, actorId: string, accessId: string = actorId): Promise<Stored<CommentRecord>>
 
 /**
  * Set foreground and optional background colors, preserving an omitted background.
@@ -4905,24 +4941,74 @@ async renameMountedPaths(spaceId: string, mountId: string | null, from: string, 
 pageBlockAuthors(pageId: string, actorId: string): readonly BlockAuthor[]
 
 /**
- * Ask the people who manage a page for access. The request names the page by id and carries no title, and a requester who
- * already has the access, or asks about a page outside the Space, learns only the refusal.
- * @param input - page, requester, wanted level and an optional note.
+ * Ask the people who can grant it for access to a page, a Session, or a file. The request names its target by id and
+ * carries no title, and a requester who already has the access, or asks about something outside the Space, learns only
+ * the refusal.
+ * @param input - target (`pageId` is the id of the page, Session, or file), requester, wanted level and an optional note.
+ * Sessions and files are asked for at `write`.
  * @returns the open request; asking again returns the same request.
  */
-async requestPageAccess(input: { readonly spaceId: string readonly pageId: string readonly requesterId: string readonly level: AccessRequestRecord['level'] readonly note?: string }): Promise<Stored<AccessRequestRecord>>
+async requestPageAccess(input: { readonly spaceId: string readonly kind?: AccessTargetKind readonly pageId: string readonly requesterId: string readonly level: AccessRequestRecord['level'] readonly note?: string }): Promise<Stored<AccessRequestRecord>>
 
 /**
- * List open access requests the actor may decide, with the page title that only deciders see.
+ * Name the Sessions or files of a Space for access requests. The Sessions are known to the ledger itself; the owner
+ * of another kind registers how to name its records.
+ * @param kind - target kind the resolver serves.
+ * @param title - returns the current title of a record of the Space, or undefined when it has none.
+ * @returns a disposer that removes the resolver.
+ */
+registerAccessTarget(kind: 'file' | 'session', title: (spaceId: string, id: string) => string | undefined): () => void
+
+/**
+ * Whether an approved request lets an active member write one Session or file.
  * @param spaceId - containing Space.
- * @param actorId - human who owns the Space or administers the requested page.
- * @returns open requests, oldest first.
+ * @param kind - granted target kind.
+ * @param targetId - Session or file id.
+ * @param principalId - member.
+ * @returns true while the grant stands.
+ */
+hasAccessGrant(spaceId: string, kind: 'session' | 'file', targetId: string, principalId: string): boolean
+
+/**
+ * One member's standing on one target, for the request control.
+ * @param spaceId - containing Space.
+ * @param kind - target kind.
+ * @param targetId - page, Session, or file id.
+ * @param principalId - member.
+ * @returns whether the member only reads it, and whether their request is waiting.
+ */
+accessState(spaceId: string, kind: AccessTargetKind, targetId: string, principalId: string): { readonly viewOnly: boolean readonly pending: boolean }
+
+/**
+ * List every access request of a Space for a Host adapter that tells the people involved.
+ * @param spaceId - containing Space.
+ * @returns requests in every state, without titles.
+ */
+accessRequests(spaceId: string): readonly Stored<AccessRequestRecord>[]
+
+/**
+ * Name the target of a request for one reader.
+ * @param spaceId - containing Space.
+ * @param kind - target kind.
+ * @param targetId - page, Session, or file id.
+ * @param readerId - member the title is read for.
+ * @returns the title, or undefined when the reader has no such target.
+ */
+accessTargetTitle(spaceId: string, kind: AccessTargetKind, targetId: string, readerId: string): string | undefined
+
+/**
+ * List the requests the actor may decide: open ones, and approved Session or file requests whose access can be taken
+ * back. Each carries the title of its target, which only deciders see.
+ * @param spaceId - containing Space.
+ * @param actorId - human who owns or administers the Space, or administers the requested page.
+ * @returns requests, oldest first.
  */
 listAccessRequests(spaceId: string, actorId: string): readonly (Stored<AccessRequestRecord> & { readonly pageTitle: string })[]
 
 /**
- * Approve or deny an open access request. Approval stores a page grant for the requester; no agent decides, and nobody
- * decides their own request.
+ * Approve or deny an open access request. Approval of a page request stores a page grant; approval of a Session or file
+ * request is the grant. Denying an approved Session or file request takes that access back. No agent decides, and
+ * nobody decides their own request.
  * @param input - request, deciding human, outcome and the level granted on approval (at most the requested one).
  * @returns the closed request.
  */
@@ -4935,6 +5021,21 @@ async decideAccessRequest(input: { readonly requestId: string readonly actorId: 
  * @returns the withdrawn request.
  */
 async withdrawAccessRequest(requestId: string, actorId: string): Promise<Stored<AccessRequestRecord>>
+
+/**
+ * List a page's public visitor comments for a Host adapter that already checked the reader may read the page.
+ * @param pageId - commented page.
+ * @returns comments, oldest first.
+ */
+publicComments(pageId: string): readonly PublicComment[]
+
+/**
+ * Delete a public visitor's comment. Any member who may comment on the page can, except a guest; no agent can.
+ * @param commentId - public comment.
+ * @param actorId - deleting person.
+ * @returns the removed comment's page and time.
+ */
+async deletePublicComment(commentId: string, actorId: string): Promise<{ readonly pageId: string }>
 
 /**
  * Transfer a task from its exact owner and revision with an atomic replay receipt.
@@ -5260,7 +5361,7 @@ async rejectPreview(spaceId: string, previewId: string, actorId: string): Promis
 async previewOperation(input: { pageId: string op: 'edit' | 'move' | 'restore' actorId: string expectedHeadId: string payload: PreviewRecord['payload'] previewId: string | null }): Promise<string | null>
 ```
 
-Types: [ActivityOrigin](../../packages/workspace/space/README.md#activity-origin) · [ActivityOriginAccess](../../packages/workspace/space/README.md#activity-origin) · [CredentialRecord](credentials.md) · [EnsureVerificationCase](../../packages/workspace/space/README.md#access-and-durable-writes) · [LegacyVerificationMapping](../../packages/workspace/space/README.md#access-and-durable-writes) · [NavigationExclusion](../../packages/workspace/space/README.md#access-and-durable-writes) · [PageRevisionsPage](../../packages/api/space-controller/README.md#page-revision-results) · [ReferenceOwner](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceQuery](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceRelationRecord](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceSourceGroup](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceView](../../packages/workspace/space/README.md#access-and-durable-writes) · [RunAdmissionOptions](../../packages/workspace/space/README.md#access-and-durable-writes) · [SpaceAgentDirectory](../../packages/workspace/space/README.md#access-and-durable-writes) · [SpaceDirectoryAgent](../../packages/workspace/space/README.md#access-and-durable-writes) · [SpaceDirectoryRunHost](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidate](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidateAdoption](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidateId](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidateSelection](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceInputBinding](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceRead](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceReadId](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceReadRequest](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskOutputHistoryPage](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskOutputView](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskWorkingCopyDrift](../../packages/workspace/space/README.md#access-and-durable-writes) · [TeamActivityPage](../../packages/api/space-controller/README.md#teams-requests-and-results) · [TeamDispatchRecord](../../packages/api/space-controller/README.md#teams-requests-and-results) · [TeamMessageRequest](../../packages/api/space-controller/README.md#teams-requests-and-results) · [VerificationAttachmentId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationAttachmentRecord](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationAttemptId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationCaseId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationCaseRecord](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationHistory](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationProducerAdmission](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationTargetId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationTargetView](../../packages/workspace/space/README.md#access-and-durable-writes)
+Types: [AccessTargetKind](../../packages/workspace/space/README.md#documents-and-access-requests) · [ActivityOrigin](../../packages/workspace/space/README.md#activity-origin) · [ActivityOriginAccess](../../packages/workspace/space/README.md#activity-origin) · [CredentialRecord](credentials.md) · [EnsureVerificationCase](../../packages/workspace/space/README.md#access-and-durable-writes) · [LegacyVerificationMapping](../../packages/workspace/space/README.md#access-and-durable-writes) · [NavigationExclusion](../../packages/workspace/space/README.md#access-and-durable-writes) · [PageRevisionsPage](../../packages/api/space-controller/README.md#page-revision-results) · [PublicComment](../../packages/workspace/space/README.md#documents-and-access-requests) · [ReferenceOwner](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceQuery](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceRelationRecord](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceSourceGroup](../../packages/workspace/space/README.md#access-and-durable-writes) · [ReferenceView](../../packages/workspace/space/README.md#access-and-durable-writes) · [RunAdmissionOptions](../../packages/workspace/space/README.md#access-and-durable-writes) · [SpaceAgentDirectory](../../packages/workspace/space/README.md#access-and-durable-writes) · [SpaceDirectoryAgent](../../packages/workspace/space/README.md#access-and-durable-writes) · [SpaceDirectoryRunHost](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidate](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidateAdoption](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidateId](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceCandidateSelection](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceInputBinding](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceRead](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceReadId](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskEvidenceReadRequest](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskOutputHistoryPage](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskOutputView](../../packages/workspace/space/README.md#access-and-durable-writes) · [TaskWorkingCopyDrift](../../packages/workspace/space/README.md#access-and-durable-writes) · [TeamActivityPage](../../packages/api/space-controller/README.md#teams-requests-and-results) · [TeamDispatchRecord](../../packages/api/space-controller/README.md#teams-requests-and-results) · [TeamMessageRequest](../../packages/api/space-controller/README.md#teams-requests-and-results) · [VerificationAttachmentId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationAttachmentRecord](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationAttemptId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationCaseId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationCaseRecord](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationHistory](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationProducerAdmission](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationTargetId](../../packages/workspace/space/README.md#access-and-durable-writes) · [VerificationTargetView](../../packages/workspace/space/README.md#access-and-durable-writes)
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
 
@@ -5292,6 +5393,22 @@ start(): () => Promise<void>
  * @returns resolves once any durable write finishes.
  */
 async bindSession(spaceId: string, sessionId: string): Promise<void>
+
+/**
+ * Record the member whose request created a Session. The first record stays.
+ * @param spaceId - owning Space identifier.
+ * @param sessionId - the created Session.
+ * @param principalId - the member who asked for it.
+ * @returns resolves once any durable write finishes.
+ */
+async noteSessionStarter(spaceId: string, sessionId: string, principalId: string): Promise<void>
+
+/**
+ * Look up the member whose request created a Session.
+ * @param sessionId - Session identifier.
+ * @returns that member's principal id, or undefined for a Session started on the Host itself.
+ */
+starterOfSession(sessionId: string): string | undefined
 
 /**
  * Look up the Space bound to a Session synchronously from the ledger cache.
@@ -5785,7 +5902,8 @@ Host Remote file reads, directory observations, and sandbox-enforced CRUD over t
 
 /**
  * Rename or move an entry within the Session's workspace under the active sandbox policy.
- * Both source and destination paths must remain strictly inside the workspace root.
+ * Both source and destination paths must remain strictly inside the workspace root. An existing destination other
+ * than the source under another letter case is refused with `workspace-file/already-exists`.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param fromPath - existing source path inside the workspace.
  * @param toPath - destination path inside the workspace.
@@ -5808,10 +5926,11 @@ Host Remote file reads, directory observations, and sandbox-enforced CRUD over t
 
 /**
  * Upload binary bytes (base64-encoded over the Typert wire) into a file inside the Session's workspace.
- * Enforces the configured `maxFileBytes` cap, sandbox policy, and workspace containment.
+ * Enforces the configured `maxFileBytes` cap, sandbox policy, and workspace containment. An existing file is refused
+ * with `workspace-file/already-exists` unless the payload says to replace it.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param path - destination file path inside the workspace.
- * @param payload - base64-encoded bytes and optional session override.
+ * @param payload - base64-encoded bytes, optional replace consent, and optional session override.
  * @param signal - caller cancellation.
  * @returns file stat, create/update tag, and exact written byte count.
  */
@@ -5979,7 +6098,7 @@ A space record changed after a durable write.
  * @param payload - the space and why it changed.
  * @mode emit
  */
-'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: SpaceProjectRenamed }): void
+'space/changed'(payload: { readonly spaceId: string readonly reason: string readonly rename?: SpaceProjectRenamed readonly accessKept?: true }): void
 ```
 
 Source: [`packages/api/space-controller/src/types.ts`](../../packages/api/space-controller/src/types.ts)
@@ -5993,10 +6112,10 @@ A space record changed after a durable write.
 ```ts cordis-catalog
 /**
  * A space record changed after a durable write.
- * @param payload - the space and why it changed.
+ * @param payload - the space and why it changed; `accessKept` when a page update left who may open the page unchanged.
  * @mode emit
  */
-'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: ProjectRename }): void
+'space/changed'(payload: { readonly spaceId: string readonly reason: string readonly rename?: ProjectRename readonly accessKept?: true }): void
 ```
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
@@ -6014,6 +6133,23 @@ A comment @-mentioned an agent. The ledger writes no reply text.
  * @mode emit
  */
 'space/comment-mentioned'(payload: CommentMentioned): void
+```
+
+Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
+
+<a id="spacegroup-message--emit"></a>
+
+#### `space/group-message` — emit
+
+A person wrote a message in a chat group. Emitted after the durable write.
+
+```ts cordis-catalog
+/**
+ * A person wrote a message in a chat group. Emitted after the durable write.
+ * @param payload - the message and who may read it.
+ * @mode emit
+ */
+'space/group-message'(payload: GroupMessagePosted): void
 ```
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)

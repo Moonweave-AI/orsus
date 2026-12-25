@@ -1,5 +1,5 @@
 ---
-description: "dsh Web 客户端的侧边栏外壳插件：品牌行、New Session 操作、折叠控件、可感知滚动的区域席位与底部固定的 Settings 席位。"
+description: "orsus Web 客户端的侧边栏外壳插件：品牌行、New Session 操作、折叠控件、可感知滚动的区域席位与底部固定的 Settings 席位。"
 kind: "package-reference"
 ---
 
@@ -27,9 +27,9 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-可选的 `sidebar.space.switcher` 席位显示当前 Space 和切换菜单。命令面板在 `sidebar.command` 放置**搜索或跳转…**入口。旁边的加号新建会话。`sidebar.actions` 在导航之后放置全局操作。
+可选的 `sidebar.space.switcher` 席位显示当前 Space 和切换菜单。命令面板在 `sidebar.command` 放置**搜索或跳转**入口。旁边的加号新建会话。`sidebar.actions` 在导航之后放置全局操作。侧边栏隐藏时，开关旁的搜索按钮打开与 `Cmd/Ctrl+K` 相同的搜索，名称与快捷键提示一致，二者由 `uiWorkspace.searchEntry` 提供。在侧边栏显示页面或文件时请求搜索，会切回会话列表并由该列表打开搜索（`uiWorkspace.searchRequested`）。
 
-面板导航之后依次显示 Space、文件和会话。Space 和文件区域填入 `sidebar.navigation`，会话浏览器填入 `sidebar.workspaces`，账号菜单填入 `sidebar.settings`。 最近填入会话浏览器之后的单例席位 `sidebar.recent`，“开始使用”胶囊填入账号页脚上方的单例席位 `sidebar.onboarding`。收藏同样填充 `sidebar.navigation`：收藏会固定当前面板并列出已固定的面板，最近列出最近打开的面板并提供清除操作。两个列表属于成员本人，作为成员偏好保存，所有设备显示同一份；浏览器存储只保留一份副本用于首屏和没有成员偏好的 Host，首次加载时会把仅存在于浏览器的列表发送给尚无列表的 Host。面板导航固定在顶部，这些分区在其下方滚动，收件箱是唯一的通知入口。
+面板导航之后依次显示 Space、文件和会话。Space 和文件区域填入 `sidebar.navigation`，会话浏览器填入 `sidebar.workspaces`，账号菜单填入 `sidebar.settings`。 最近填入会话浏览器之后的单例席位 `sidebar.recent`，“开始使用”胶囊填入账号页脚上方的单例席位 `sidebar.onboarding`。收藏同样填充 `sidebar.navigation`：收藏会固定当前面板并列出已固定的面板，最近列出最近打开的面板并提供清除操作。两个列表属于成员本人，作为成员偏好保存，所有设备显示同一份；浏览器存储只保留一份副本用于首屏和没有成员偏好的 Host，首次加载时会把仅存在于浏览器的列表发送给尚无列表的 Host。面板导航固定在顶部，这些分区在其下方滚动，收件箱是唯一的通知入口。收起为窄栏时，分区切换器变为每个分区一个按钮，点击后展开侧栏并显示该分区。
 
 ### Space 标识与新建会话
 
@@ -43,19 +43,19 @@ kind: "package-reference"
 
 ### 扁平导航
 
-侧栏用一个扁平列表显示已注册面板：`home`、`inbox`、`space-chat`（消息）、`teams`（项目与任务）、`calendar`、`goals`、`org-chart`（组织与智能体）。`customize` 面板没有入口，由账号菜单或 `g l` 打开。`planner` 面板没有入口，仍可通过命令面板到达。其他已注册面板随后按注册顺序显示。导航行被弱化，让内容成为视觉重点；Space 树与 Workspace 会话位于其下的有界区块，内容为空时区块隐藏。Web 的 56px 窄栏显示每一行的图标。
+首页、收件箱、消息和项目与任务在注册后直接显示于侧栏。**更多**列出组织与智能体、自动化、自定义及其他已注册面板。目标和日历是项目与任务中的页签。其独立面板仍可通过命令面板、键盘快捷键和 URL 片段打开。
 
-窄窗口通过抽屉显示导航。宽度小于 1024px 时使用顶部按钮，宽度为 760px 或更小时使用底部标签栏的「更多」。按 Esc 关闭抽屉，焦点回到打开抽屉的按钮。按钮在顶部与标签栏之间移动时保留焦点。
+窄窗口把侧边栏显示为导航抽屉：Web 宽度小于 860px、桌面宽度小于 1024px 时。抽屉关闭时，框架 `shell.leading` 座中的侧边栏按钮负责打开它。按 Esc、点击遮罩或选择面板会关闭抽屉，焦点回到打开抽屉的按钮。
 
 ### 折叠行为
 
 侧栏及会话头部的开关从命令目录读取当前有效快捷键，用于悬停、键盘聚焦提示和 `aria-keyshortcuts`。未绑定的命令只显示操作名称。
 
-侧栏收起时，顶部展开按钮承载可选、不可交互的 `sidebar.toggle.badge` slot。占用方提供状态和提示内容，不增加操作，也不改变按钮的导航行为。
+侧栏收起时，顶部展开按钮承载可选、不可交互的 `sidebar.toggle.badge` slot。占用方提供状态和提示内容，不增加操作，也不改变按钮的导航行为。侧栏隐藏时，框架 `shell.leading` 位置上用于重新打开侧栏的按钮以同样条件承载 `shell.leading.badge` slot。
 
 实时收起时，展开内容在当前宽度淡出，上方控件共用同一段透明度渐变，并向左平移进入 56px 轨道，由布局的栏滑动结束整段动画。页面初始即为收起状态时会静态渲染轨道；减少动态效果模式会禁用两段过渡。固定在底部的 `sidebar.settings` 控件共用相同的透明度渐变时序，但不发生横向位移。
 
-在 Windows Electron 中，`html[data-windows-titlebar]` 将两种状态下的侧栏开关固定在顶栏左上角，仅在展开态与新建会话按钮左边缘对齐。展开态品牌位于顶栏下方、新建会话按钮上方，按钮与搜索并排。收起后，品牌和侧栏内容隐藏，新建会话按钮排在侧栏开关与 Desktop 菜单之间。侧栏在收起态将根元素的 `--dsw-windows-menu-start` 设为 84px；Desktop preload 使用它将菜单放在新建会话之后，展开态默认为 48px。顶栏图标按钮采用紧凑控件圆角的 28px 控件，图标为居中 16px，并从窗口拖拽区域中排除。侧栏开关与新建会话的悬停提示在顶栏下方展开，Desktop 菜单文字不会盖住它们；占用 `sidebar.toggle.badge` 的控件自行决定气泡展开方向。
+在 Windows Electron 中，`html[data-windows-titlebar]` 将两种状态下的侧栏开关固定在顶栏左上角，仅在展开态与新建会话按钮左边缘对齐。展开态品牌位于顶栏下方、新建会话按钮上方，按钮与搜索并排。收起后，品牌和侧栏内容隐藏，新建会话按钮排在侧栏开关与 Desktop 菜单之间。侧栏在收起态将根元素的 `--dsw-windows-menu-start` 设为 84px；Desktop preload 使用它将菜单放在新建会话之后，展开态默认为 48px。顶栏图标按钮采用紧凑控件圆角的 28px 控件，图标为居中 16px，并从窗口拖拽区域中排除。侧栏开关与新建会话的悬停提示在顶栏下方展开，Desktop 菜单文字不会盖住它们；占用 `sidebar.toggle.badge` 的控件自行决定气泡展开方向。侧边栏收起时，标题栏上还会放置搜索按钮，菜单起点随之移到 116px。
 
 ### macOS 桌面
 

@@ -32,6 +32,7 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
     getServerCapabilities = () => ({ tools: {} })
     setRequestHandler = vi.fn()
     getProtocolEra = () => 'legacy'
+    getNegotiatedProtocolVersion = () => '2025-11-25'
     getInstructions(): string | undefined { return undefined }
     listResources = async () => ({ resources: [] })
     listTools = mockListTools

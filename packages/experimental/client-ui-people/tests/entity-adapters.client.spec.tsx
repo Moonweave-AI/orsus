@@ -108,6 +108,7 @@ describe('client-ui-people entity adapters', () => {
     const people: PersonEntity[] = [
       { id: id('p1'), rev: 1, kind: 'human', name: 'Ming Chen', status: 'active', email: 'ming@example.com', roleId: 'r1', state: 'online', about: 'Design systems lead' },
       { id: id('p2'), rev: 1, kind: 'human', name: 'Invited User', status: 'invited', email: 'invite@example.com' },
+      { id: id('p3'), rev: 1, kind: 'human', name: 'Removed User', status: 'removed', email: 'removed@example.com' },
       { id: id('a1'), rev: 1, kind: 'agent', name: 'Scout', status: 'active', model: 'claude-sonnet', roleId: 'r2', state: 'working', about: 'Researches release risks' },
       { id: id('a2'), rev: 1, kind: 'agent', name: 'Archivist', status: 'retired', model: 'gpt-4.1' },
       { id: id('a3'), rev: 1, kind: 'agent', name: 'Paused Bot', status: 'active', paused: true },
@@ -131,7 +132,7 @@ describe('client-ui-people entity adapters', () => {
     const registry = createTestRegistry()
     const openPeek = vi.fn()
     const openPanel = vi.fn()
-    const dispose = registerPeopleEntityAdapters(registry as never, { store, t, openPeek, openPanel })
+    const dispose = registerPeopleEntityAdapters(registry as never, { store, t, openPeek, openPanel, modelName: route => route === 'gpt-4.1' ? 'GPT 4.1' : route })
 
     expect(registry.listKinds()).toEqual(['agent', 'person', 'role', 'team'])
 
@@ -163,7 +164,14 @@ describe('client-ui-people entity adapters', () => {
     })
 
     expect(registry.readSnapshot({ kind: 'person', id: 'p2' }).statusTone).toBe('warning')
+    expect(registry.readSnapshot({ kind: 'person', id: 'p3' })).toMatchObject({
+      badge: en['state.removed'],
+      statusTone: 'neutral',
+    })
     expect(registry.readSnapshot({ kind: 'agent', id: 'a2' }).badge).toBe(en.retired)
+    // A stored model route reads as its catalog name, in the pill and in search.
+    expect(registry.readSnapshot({ kind: 'agent', id: 'a2' }).subtitle).toBe('GPT 4.1')
+    expect((await registry.getAdapter('agent')!.search!('GPT 4.1', 5)).map(found => found.id)).toEqual(['a2'])
     expect(registry.readSnapshot({ kind: 'agent', id: 'a3' }).badge).toBe(en['state.paused'])
     expect(registry.readSnapshot({ kind: 'agent', id: 'a4' }).badge).toBe(en['state.waiting'])
     expect(registry.readSnapshot({ kind: 'agent', id: 'a5' }).statusTone).toBe('danger')
@@ -256,10 +264,49 @@ describe('client-ui-people entity adapters', () => {
     expect(registry.listKinds()).toEqual([])
   })
 
+  it('shows the model route itself without a catalog, and nothing for an agent that is gone', () => {
+    const { store } = makeStore({ people: [{ id: id('a1'), rev: 1, kind: 'agent', name: 'Scout', status: 'active', model: 'p/sonnet' }] })
+    const registry = createTestRegistry()
+    registerPeopleEntityAdapters(registry as never, { store, t, openPeek: vi.fn(), openPanel: vi.fn() })
+    expect(JSON.stringify(registry.readSnapshot({ kind: 'agent', id: 'a1' }))).toContain('p/sonnet')
+    expect(registry.readSnapshot({ kind: 'agent', id: 'gone' }).title).not.toBe('Scout')
+  })
+
+  it('projects localized default team titles and vacant roles and falls back to the id for blank titles', async () => {
+    const registry = createTestRegistry()
+    const { store } = makeStore({
+      teams: [
+        { id: id('team-default'), rev: 1, name: '默认', purpose: '默认', isDefault: true, nameKey: 'team.default' },
+        { id: id('team-legacy'), rev: 1, name: '  ', purpose: 'Legacy records' },
+      ],
+      roles: [{ id: id('r-vacant'), rev: 1, name: 'Reviewer', team: 'team-default', desc: '' }],
+    })
+    const dispose = registerPeopleEntityAdapters(registry as never, { store, t, openPeek: vi.fn(), openPanel: vi.fn() })
+    try {
+      const defaultTeam = registry.readSnapshot({ kind: 'team', id: 'team-default' })
+      expect(defaultTeam).toMatchObject({ status: 'ready', title: 'Default' })
+      expect(defaultTeam).not.toHaveProperty('excerpt')
+      expect(registry.readSnapshot({ kind: 'team', id: 'team-legacy' })).toMatchObject({
+        status: 'ready', title: 'team-legacy', excerpt: 'Legacy records',
+      })
+      const teamAdapter = registry.getAdapter('team')
+      const roleAdapter = registry.getAdapter('role')
+      expect(await teamAdapter?.search?.('Legacy records', 4)).toEqual([expect.objectContaining({ title: 'team-legacy' })])
+      expect(await roleAdapter?.search?.('Default', 4)).toEqual([
+        expect.objectContaining({ title: 'Reviewer', subtitle: 'Default · Vacant', badge: 'Vacant' }),
+      ])
+    } finally {
+      dispose()
+    }
+  })
+
   it('wires adapters into entityRegistry from apply() when ctx.inject is available', () => {
     const registry = createTestRegistry()
     const { store } = makeStore({
-      people: [{ id: id('p1'), rev: 1, kind: 'human', name: 'Ana', status: 'active' }],
+      people: [
+        { id: id('p1'), rev: 1, kind: 'human', name: 'Ana', status: 'active' },
+        { id: id('a1'), rev: 1, kind: 'agent', name: 'Scout', status: 'active', model: 'p/sonnet' },
+      ],
     })
     const selectPanel = vi.fn()
     const sidePeekOpen = vi.fn()
@@ -293,6 +340,8 @@ describe('client-ui-people entity adapters', () => {
     apply(ctx as never)
     expect(registry.listKinds()).toEqual(['agent', 'person', 'role', 'team'])
     expect(registry.readSnapshot({ kind: 'person', id: 'p1' }).title).toBe('Ana')
+    // With no model catalog loaded the snapshot names the recorded route.
+    expect(JSON.stringify(registry.readSnapshot({ kind: 'agent', id: 'a1' }))).toContain('p/sonnet')
     registry.open({ kind: 'person', id: 'p1' }, 'main')
     expect(selectPanel).toHaveBeenCalledWith(PANEL_ID)
     expect(sidePeekOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: PEOPLE_PEEK, id: 'p1' }))

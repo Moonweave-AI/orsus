@@ -265,8 +265,44 @@ function buildExample(fields: Record<string, SemanticField<unknown>>): Record<st
   return example
 }
 
+/** A validator whose `safeParse` reports only the message of `safeParseDetailed`. */
+function validatorOf<T>(
+  describe: SemanticObjectValidator<T>['describe'], safeParseDetailed: SemanticObjectValidator<T>['safeParseDetailed'],
+): SemanticObjectValidator<T> {
+  return {
+    describe,
+    safeParseDetailed,
+    safeParse(value: unknown) {
+      const res = safeParseDetailed(value)
+      if (res.success) return { success: true, data: res.data }
+      return { success: false, error: { message: res.error.message } }
+    },
+  }
+}
+
 function makeField<T>(meta: SemanticFieldMeta, parse: (raw: unknown, fieldName: string) => FieldParseResult<T>): SemanticField<T> {
   return { meta, parse }
+}
+
+/** A scalar field: absent input takes `opts.default`, the field is required without one, and `parse` reads the rest. */
+function defaultableField<T>(
+  type: SemanticFieldMeta['type'],
+  opts: BaseFieldOptions & { readonly default?: T | undefined },
+  parse: (raw: unknown, fieldName: string) => FieldParseResult<T>,
+): SemanticField<T> {
+  return makeField<T>(
+    {
+      type,
+      required: opts.default === undefined,
+      aliases: opts.aliases,
+      description: opts.description,
+      example: opts.example,
+    },
+    (raw, fieldName) => {
+      if (raw === undefined && opts.default !== undefined) return { ok: true, value: opts.default }
+      return parse(raw, fieldName)
+    },
+  )
 }
 
 /**
@@ -283,16 +319,10 @@ export const schemaKit = {
     const min = opts.min
     const max = opts.max
     const shouldTrim = opts.trim === true
-    return makeField<string>(
-      {
-        type: 'string',
-        required: opts.default === undefined,
-        aliases: opts.aliases,
-        description: opts.description,
-        example: opts.example,
-      },
+    return defaultableField<string>(
+      'string',
+      opts,
       (raw, fieldName) => {
-        if (raw === undefined && opts.default !== undefined) return { ok: true, value: opts.default }
         if (typeof raw !== 'string') return { ok: false, message: `Field '${fieldName}' must be a string.` }
         const val = shouldTrim ? raw.trim() : raw
         if (min !== undefined && val.length < min) {
@@ -324,16 +354,10 @@ export const schemaKit = {
    * @returns semantic number field.
    */
   number(opts: NumberFieldOptions = {}): SemanticField<number> {
-    return makeField<number>(
-      {
-        type: 'number',
-        required: opts.default === undefined,
-        aliases: opts.aliases,
-        description: opts.description,
-        example: opts.example,
-      },
+    return defaultableField<number>(
+      'number',
+      opts,
       (raw, fieldName) => {
-        if (raw === undefined && opts.default !== undefined) return { ok: true, value: opts.default }
         const num = typeof raw === 'number'
           ? raw
           : typeof raw === 'string' && raw.trim() !== '' && /^-?\d+(?:\.\d+)?$/u.test(raw.trim())
@@ -360,16 +384,10 @@ export const schemaKit = {
    * @returns semantic boolean field.
    */
   boolean(opts: BooleanFieldOptions = {}): SemanticField<boolean> {
-    return makeField<boolean>(
-      {
-        type: 'boolean',
-        required: opts.default === undefined,
-        aliases: opts.aliases,
-        description: opts.description,
-        example: opts.example,
-      },
+    return defaultableField<boolean>(
+      'boolean',
+      opts,
       (raw, fieldName) => {
-        if (raw === undefined && opts.default !== undefined) return { ok: true, value: opts.default }
         if (typeof raw !== 'boolean') return { ok: false, message: `Field '${fieldName}' must be a boolean.` }
         return { ok: true, value: raw }
       },
@@ -479,7 +497,7 @@ export const schemaKit = {
   },
 
   /**
-   * Entity identifier field that strips `orsus://<kind>/<id>`, legacy `orsus://<kind>/<id>`, `[[kind:id]]`, or shorthand prefixes down to canonical id.
+   * Entity identifier field that strips `orsus://<kind>/<id>`, legacy `dsh://<kind>/<id>`, `[[kind:id]]`, or shorthand prefixes down to canonical id.
    * @param kind - optional expected entity kind.
    * @param opts - field aliases and description.
    * @returns semantic entity reference field.
@@ -790,15 +808,7 @@ export const schemaKit = {
       return { success: true, data: parsed as InferObject<S> }
     }
 
-    return {
-      describe,
-      safeParseDetailed,
-      safeParse(value: unknown) {
-        const res = safeParseDetailed(value)
-        if (res.success) return { success: true, data: res.data }
-        return { success: false, error: { message: res.error.message } }
-      },
-    }
+    return validatorOf(describe, safeParseDetailed)
   },
 
   /**
@@ -910,15 +920,7 @@ export const schemaKit = {
       return { success: true, data: merged }
     }
 
-    return {
-      describe,
-      safeParseDetailed,
-      safeParse(value: unknown) {
-        const res = safeParseDetailed(value)
-        if (res.success) return { success: true, data: res.data }
-        return { success: false, error: { message: res.error.message } }
-      },
-    }
+    return validatorOf(describe, safeParseDetailed)
   },
 } as const
 

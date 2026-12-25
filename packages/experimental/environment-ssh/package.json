@@ -45,6 +45,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/orsus-home-paths": "workspace:*",
+    "@moonweaveai/orsus-ptc-runtime-node": "workspace:*",
     "@moonweaveai/orsus-ssh": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",

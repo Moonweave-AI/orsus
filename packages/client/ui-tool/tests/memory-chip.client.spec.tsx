@@ -16,6 +16,7 @@ import {
 } from '../src/client/tool/models/memory-chip-model.ts'
 import { MemoryChip } from '../src/client/tool/components/MemoryChip.tsx'
 import { MemoryRow } from '../src/client/tool/toolviews/memory-row.tsx'
+import { RecalledMemoryTail, type RecalledMemoryTailProps } from '../src/client/tool/components/RecalledMemoryTail.tsx'
 
 afterEach(() => { cleanup() })
 
@@ -97,7 +98,7 @@ describe('MemoryChip & MemoryRow deep-link navigation', () => {
     }))!
 
     const enRecall = render(<MemoryChip model={recallModel} tm={tmEn} onOpen={onOpen} />)
-    expect(enRecall.container.textContent).toContain('Recalled 3 facts')
+    expect(enRecall.container.textContent).toContain('Recalled 3 memories')
     fireEvent.click(enRecall.container.querySelector('[data-memory-chip="recall"]')!)
     expect(onOpen).toHaveBeenCalledWith({
       kind: 'recall',
@@ -178,5 +179,28 @@ describe('MemoryChip & MemoryRow deep-link navigation', () => {
     } finally {
       window.removeEventListener(MEMORY_NAVIGATE_EVENT, listener)
     }
+  })
+})
+
+describe('RecalledMemoryTail', () => {
+  const snapshot = (contexts: readonly object[]) => {
+    const source = { subscribe: () => () => undefined, getSnapshot: () => contexts }
+    return { nodes: { turnDataSource: () => source } }
+  }
+  const renderTail = (contexts: readonly object[]) => {
+    const value = snapshot(contexts)
+    return render(<RecalledMemoryTail {...{
+      turn: { turn: 1 }, tm: tmZh, openMemory: vi.fn(),
+      useChat: (select: (current: typeof value) => unknown) => select(value),
+    } as object as RecalledMemoryTailProps} />)
+  }
+
+  it('sums the recalls logged in the Turn into one chip', () => {
+    const view = renderTail([{ recalledMemories: 2 }, {}, { recalledMemories: 1 }])
+    expect(view.getByRole('button', { name: '召回了 3 条记忆' })).toBeTruthy()
+  })
+
+  it('renders nothing for a Turn without a recall', () => {
+    expect(renderTail([{}]).container.textContent).toBe('')
   })
 })

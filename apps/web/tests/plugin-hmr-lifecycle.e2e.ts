@@ -1,8 +1,7 @@
-// Web e2e scenario: the plugin lifecycle a user drives through the plugin manager, with real pnpm on local fixture
-// packages and the live profile's HMR. The page installs, enables, disables, uninstalls, and reinstalls; upgrades go
-// through the manager methods behind the agent's plugin_manager tool, removing and then installing. Every step checks which
-// plugin version runs through the trace its apply and disposal append, and that a change HMR cannot apply asks for a
-// restart or names its error.
+// Web e2e scenario: the plugin lifecycle on the organization profile's Customize page, with real pnpm on local fixture
+// packages and the live profile's HMR. The page enables, disables, and uninstalls; Customize has no install of a local
+// package with live progress, so installs and upgrades go through the manager methods behind the agent's plugin_manager
+// tool. Every step checks which plugin version runs through the trace its apply and disposal append.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +9,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ChangeResult } from '@moonweaveai/orsus-plugin-manager'
 import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
+import { ensurePersonalSpace, openCustomize, openPlugin, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { ZH_BROWSER_LOCALE } from './support.ts'
 
 const NAME = 'e2e-hmr-addon'
@@ -21,11 +21,6 @@ function isolatedPnpm(scratch: string) {
     // pnpm 11 reads settings from pnpm_config_* variables.
     env: { pnpm_config_store_dir: join(scratch, 'pnpm-store'), pnpm_config_cache_dir: join(scratch, 'pnpm-cache'), pnpm_config_offline: 'true' },
   }
-}
-
-/** The page's toast or inline alert whose text contains the given words. */
-function alertWith(page: Page, text: string): Locator {
-  return page.getByRole('alert').filter({ hasText: text })
 }
 
 describe('web e2e: plugin lifecycle with HMR', () => {
@@ -42,7 +37,7 @@ describe('web e2e: plugin lifecycle with HMR', () => {
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'package.json'), JSON.stringify({
       name: NAME, version: `${label.replace(/\D/gu, '') || '0'}.0.0`, type: 'module', main: './index.mjs',
-      dsh: { bundle: { patch: './cordis.patch.yml' } },
+      orsus: { bundle: { patch: './cordis.patch.yml' } },
     }))
     await writeFile(join(dir, 'cordis.patch.yml'), `- insert:\n    - id: ${NAME}\n      name: ${NAME}\n`)
     await writeFile(join(dir, 'index.mjs'), `${body}
@@ -74,39 +69,21 @@ export function apply(ctx) {
     return manager().installBundle(spec)
   }
 
-  async function openPanel(): Promise<Locator> {
-    if (await page.getByRole('dialog', { name: '设置' }).count() > 0) await page.keyboard.press('Escape')
-    const panel = page.locator('[data-plugin-panel]')
-    const list = panel.getByRole('heading', { name: '插件', exact: true })
-    // The sidebar entry toggles the page, so it is pressed only while the page is closed.
-    if (await panel.count() === 0) {
-      await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
-    } else if (!await list.isVisible()) {
-      await panel.getByRole('button', { name: '返回插件', exact: true }).click()
-    }
-    await list.waitFor({ timeout: 10_000 })
-    return panel
+  /** Install a spec through the Host and switch the bundle on from its Customize card. */
+  async function installAndEnable(spec: string): Promise<Locator> {
+    const installed = await manager().installBundle(spec, { enabled: false })
+    expect(installed.application, JSON.stringify(installed)).not.toBe('failed')
+    const customize = await openCustomize(page)
+    await customize.getByRole('switch', { name: `启用 ${NAME}`, exact: true }).click({ timeout: 30_000 })
+    return customize
   }
 
-  /** Install a spec through the page's dialog and switch the bundle on from its finished screen. */
-  async function installThroughPage(spec: string): Promise<Locator> {
-    const panel = await openPanel()
-    await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('textbox', { name: '包名或地址' }).fill(spec)
-    await dialog.getByRole('button', { name: '安装', exact: true }).click()
-    await dialog.getByRole('button', { name: '立即启用', exact: true }).click({ timeout: 30_000 })
-    await dialog.waitFor({ state: 'detached', timeout: 10_000 })
-    return panel
-  }
-
-  async function uninstallThroughPage(panel: Locator): Promise<void> {
-    await panel.getByRole('button', { name: `查看 ${NAME}`, exact: true }).click()
-    await panel.getByRole('button', { name: `卸载 ${NAME}`, exact: true }).click()
-    await page.getByRole('dialog', { name: `卸载「${NAME}」？` }).getByRole('button', { name: '卸载', exact: true }).click()
-    // The page leaves the removed package's details for the list.
-    await panel.getByRole('heading', { name: '插件', exact: true }).waitFor({ timeout: 30_000 })
-    await expect.poll(() => panel.locator(`[data-plugin-package="${NAME}"]`).count(), { timeout: 30_000 }).toBe(0)
+  async function uninstallThroughPage(): Promise<void> {
+    const detail = await openPlugin(page, NAME)
+    await detail.getByRole('button', { name: '卸载', exact: true }).click()
+    await page.getByRole('dialog', { name: `移除 ${NAME}？` }).getByRole('button', { name: '移除', exact: true }).click()
+    const customize = await openCustomize(page)
+    await expect.poll(() => customize.getByRole('switch', { name: `启用 ${NAME}`, exact: true }).count(), { timeout: 30_000 }).toBe(0)
   }
 
   async function dependency(): Promise<string | undefined> {
@@ -117,10 +94,11 @@ export function apply(ctx) {
   }
 
   beforeAll(async () => {
-    scratch = await mkdtemp(join(tmpdir(), 'dsh-plugin-hmr-'))
+    scratch = await mkdtemp(join(tmpdir(), 'orsus-plugin-hmr-'))
     tracePath = join(scratch, 'trace.log')
     await writeFile(tracePath, '')
-    scaffold = await launchWebScaffold({ profile: { packages: [], packageManager: isolatedPnpm(scratch) } })
+    scaffold = await launchWebScaffold({ ...ORGANIZATION_PROFILE, profile: { packages: [], packageManager: isolatedPnpm(scratch) } })
+    await ensurePersonalSpace(scaffold)
     browser = await chromium.launch()
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     tripwire = watchConsole(page)
@@ -136,7 +114,7 @@ export function apply(ctx) {
 
   it('installs, switches off and on, and upgrades without a restart', async () => {
     const v1 = await version('v1')
-    const panel = await installThroughPage(`file:${v1}`)
+    const panel = await installAndEnable(`file:${v1}`)
     await traced(['start:v1'])
     const toggle = panel.getByRole('switch', { name: `启用 ${NAME}`, exact: true })
     await toggle.click()
@@ -150,9 +128,8 @@ export function apply(ctx) {
     expect(upgraded, JSON.stringify(upgraded)).toMatchObject({ application: 'applied' })
     await traced(['stop:v1', 'start:v2'])
     // The page reads the upgrade from the Host's change announcement.
-    await panel.getByRole('button', { name: `查看 ${NAME}`, exact: true }).click()
-    await panel.getByText('v2.0.0', { exact: true }).waitFor({ timeout: 10_000 })
-    await panel.getByRole('button', { name: '返回插件' }).click()
+    const detail = await openPlugin(page, NAME)
+    await detail.getByText('2.0.0', { exact: true }).first().waitFor({ timeout: 10_000 })
   }, 90_000)
 
   it('stops the running version and names the load error when the upgrade cannot load, then applies the fix', async () => {
@@ -161,14 +138,15 @@ export function apply(ctx) {
     expect(failed).toMatchObject({ application: 'failed', error: { code: 'operation-error' } })
     expect(failed.error?.diagnostic).toContain('e2e-hmr-missing-dependency')
     await traced(['stop:v2'])
-    // Switching the broken plugin off and on again loads the same files, and the page names the missing dependency.
-    const panel = await openPanel()
+    // Switching the broken plugin off and on again loads the same files, and the Host names the missing dependency.
+    const panel = await openCustomize(page)
     const toggle = panel.getByRole('switch', { name: `启用 ${NAME}`, exact: true })
     await toggle.click()
     await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false')
     await toggle.click()
-    await alertWith(page, 'e2e-hmr-missing-dependency').waitFor({ timeout: 10_000 })
-    expect(await alertWith(page, 'e2e-hmr-missing-dependency').textContent()).not.toContain('重启')
+    // Customize shows only the refusal code, so the diagnostic is read from the same switch on the Host.
+    await manager().setBundleEnabled(NAME, false)
+    expect((await manager().setBundleEnabled(NAME, true)).error?.diagnostic).toContain('e2e-hmr-missing-dependency')
     await traced([])
     const fixed = await version('v4')
     expect(await reinstall(`file:${fixed}`)).toMatchObject({ application: 'applied' })
@@ -188,15 +166,14 @@ export function apply(ctx) {
   }, 90_000)
 
   it('uninstalls and reinstalls the same package with its new code', async () => {
-    const panel = await openPanel()
-    await uninstallThroughPage(panel)
+    await uninstallThroughPage()
     await traced(['stop:v6'])
     // pnpm removes the package after its plugins stop.
     await expect.poll(dependency, { timeout: 30_000 }).toBeUndefined()
     const v7 = await version('v7')
-    await installThroughPage(`file:${v7}`)
+    await installAndEnable(`file:${v7}`)
     await traced(['start:v7'])
-    await uninstallThroughPage(await openPanel())
+    await uninstallThroughPage()
     await traced(['stop:v7'])
     await expect.poll(dependency, { timeout: 30_000 }).toBeUndefined()
   }, 90_000)
@@ -204,45 +181,34 @@ export function apply(ctx) {
   it('starts a plugin linked to another directory without a restart', async () => {
     // A bare local path links the package to its directory, as for a plugin under development.
     const first = await version('v8')
-    await installThroughPage(first)
+    await installAndEnable(first)
     await traced(['start:v8'])
     expect(await dependency()).toMatch(/^link:/u)
     const moved = await version('v9')
     expect(await reinstall(moved)).toMatchObject({ application: 'applied' })
     await traced(['stop:v8', 'start:v9'])
-    expect(await alertWith(page, '重启').count()).toBe(0)
+    expect(await page.getByRole('alert').filter({ hasText: '重启' }).count()).toBe(0)
     expect(tripwire.pageErrors).toEqual([])
   }, 90_000)
 })
 
 describe('web e2e: plugin installation without HMR', () => {
   it('asks for a restart after installing into a profile that applies changes at startup', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'dsh-plugin-startup-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'orsus-plugin-startup-'))
     let scaffold: WebScaffold | undefined
-    let browser: Browser | undefined
     try {
       const dir = join(scratch, 'addon')
       await mkdir(dir)
       await writeFile(join(dir, 'package.json'), JSON.stringify({
-        name: NAME, version: '1.0.0', type: 'module', main: './index.mjs', dsh: { bundle: { patch: './cordis.patch.yml' } },
+        name: NAME, version: '1.0.0', type: 'module', main: './index.mjs', orsus: { bundle: { patch: './cordis.patch.yml' } },
       }))
       await writeFile(join(dir, 'cordis.patch.yml'), `- insert:\n    - id: ${NAME}\n      name: ${NAME}\n`)
       await writeFile(join(dir, 'index.mjs'), `export const name = '${NAME}'\nexport function apply() {}\n`)
       scaffold = await launchWebScaffold({ profile: { packages: [], hmr: false, packageManager: isolatedPnpm(scratch) } })
-      browser = await chromium.launch()
-      const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: ZH_BROWSER_LOCALE })
-      await page.goto(scaffold.authenticatedUrl)
-      await page.waitForSelector('[class*="frame"]')
-      if (await page.getByRole('dialog', { name: '设置' }).count() > 0) await page.keyboard.press('Escape')
-      await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
-      const panel = page.locator('[data-plugin-panel]')
-      await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
-      const dialog = page.getByRole('dialog')
-      await dialog.getByRole('textbox', { name: '包名或地址' }).fill(`file:${dir}`)
-      await dialog.getByRole('button', { name: '安装', exact: true }).click()
-      await dialog.getByText('已安装，请重启 DSH 加载它。这个 profile 只在启动时应用更改。', { exact: true }).waitFor({ timeout: 30_000 })
+      // Customize words no restart notice, so the Host's answer is the check.
+      const result = await scaffold.ctx.get('pluginManager')!.installBundle(`file:${dir}`)
+      expect(result, JSON.stringify(result)).toMatchObject({ application: 'restart-required' })
     } finally {
-      await browser?.close()
       await scaffold?.close()
       await rm(scratch, { recursive: true, force: true })
     }

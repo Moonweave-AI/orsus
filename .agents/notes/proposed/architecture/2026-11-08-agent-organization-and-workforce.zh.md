@@ -84,7 +84,7 @@ type WorkforceState =
 
 ### 打包
 
-新的实验包：`agent-bus`（`ctx.agentBus`、`tool-agent-bus`）、`org`（`ctx.org`）、`task-market`（项目图扩展与工具）、`rituals`（`ctx.rituals`）、`budget`（`ctx.budget`），以及 `workforce`（`ctx.workforce`，`tool-workforce` 只提供起草操作）。一个 `org-profile` bundle 在 `dsh-base` 之后组合它们。
+新的实验包：`agent-bus`（`ctx.agentBus`、`tool-agent-bus`）、`org`（`ctx.org`）、`task-market`（项目图扩展与工具）、`rituals`（`ctx.rituals`）、`budget`（`ctx.budget`），以及 `workforce`（`ctx.workforce`，`tool-workforce` 只提供起草操作）。一个 `org-profile` bundle 在 `orsus-base` 之后组合它们。
 
 ## 备选方案
 

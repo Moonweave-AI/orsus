@@ -6,7 +6,7 @@
  * - Wraps PipeWire single-frame capture in overlay hide-capture-restore (`try/finally`) + `HostScreenFrameCache`
  * - Supports Tier-1 AT-SPI2 (with `password-text` / `ROLE_PASSWORD_TEXT` refusal)
  *   and Tier-3 RemoteDesktop portal (`supportedTiers: [1, 3]`)
- * - Advertises `supportsPersonInputMonitor: false`, no-op `subscribePersonInput`, and explicit {@link LinuxDegradedNotice}
+ * - Advertises `supportsPersonInputMonitor: false`, no-op `subscribePersonInput`, and a degraded-mode notice
  * - Verifies required portals in `checkPermissions()`, failing cleanly with `DISPLAY_UNAVAILABLE` when absent
  * @module @moonweaveai/orsus-experimental-computer-use-host-screen/drivers/linux/wayland-driver
  */
@@ -21,18 +21,12 @@ import type { DisplayId, DisplayInfo } from '@moonweaveai/orsus-experimental-scr
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import type { ResolvedConfig } from '../../config.ts'
-import { HostScreenFrameCache } from '../../encode.ts'
 import {
   HostScreenDriverError,
-  type CropFrameOptions,
-  type CropRect,
-  type DisplayChangeEvent,
-  type DisplayChangeHandler,
   type DriverCaptureOptions,
   type DriverCaptureResult,
   type DriverInputAction,
   type DriverInputReceipt,
-  type EncodedCrop,
   type HostScreenCapabilities,
   type HostScreenDriver,
   type HostScreenPermissions,
@@ -40,24 +34,17 @@ import {
   type PersonInputHandler,
   type ReleasedHeldInputs,
 } from '../../types.ts'
-import { describeLinuxSessionNotice, type LinuxDegradedNotice } from './session-type.ts'
+import { LinuxScreenDriverBase, type LinuxDriverTuningOptions } from './driver-base.ts'
 import {
   assertNotSecureField,
   canAttemptAtSpiTier1,
-  encodeAndCacheCapturedFrame,
-  findDisplayUnderPointer,
   keyNameToX11Keysym,
   modifierKeysym,
   normalizeTargetInspection,
-  notifyListenersSafely,
-  resolveOverlayHideBudgetMs,
   resolveTargetDisplay,
   targetCoordinatesOf,
-  withHiddenOverlays,
   X11_MODIFIER_KEYSYMS,
-  type LinuxOverlayVisibilityController,
   type LinuxRawCapturedFrame,
-  type OverlayHideTiming,
 } from './shared.ts'
 
 /** Static capabilities advertised by the degraded Linux Wayland host-screen driver. */
@@ -442,84 +429,36 @@ export interface WaylandPortalBackend {
 }
 
 /** Explicit dependencies and tuning overrides for {@link LinuxWaylandHostScreenDriver}. */
-export interface LinuxWaylandDriverOptions {
+export interface LinuxWaylandDriverOptions extends LinuxDriverTuningOptions {
   /** Wayland XDG Desktop Portal + PipeWire + AT-SPI2 backend. */
   readonly backend: WaylandPortalBackend
   /** Persistent restore-token store avoiding repeated portal consent dialogs across sessions. */
   readonly restoreTokenStore?: RestoreTokenStore | undefined
-  /** Desktop-shell hook hiding and restoring Orsus overlays around each PipeWire capture frame. */
-  readonly overlayVisibilityController?: LinuxOverlayVisibilityController | undefined
-  /** Hide-to-restore duration warning threshold in milliseconds (default `20` ms). */
-  readonly overlayHideBudgetMs?: number | undefined
-  /** Optional monotonic millisecond clock used for overlay hide-duration measurement (defaults to `performance.now`). */
-  readonly monotonicNowMs?: (() => number) | undefined
-  /** Optional epoch millisecond clock used for frame and display-change timestamps (defaults to `Date.now`). */
-  readonly epochNowMs?: (() => number) | undefined
-  /** Optional callback receiving hide-to-restore timing diagnostics after every capture with an overlay controller. */
-  readonly onOverlayHideTiming?: ((timing: OverlayHideTiming) => void) | undefined
-  /** Optional diagnostic log sink (never receives captured frame bytes). */
-  readonly log?: ((message: string) => void) | undefined
 }
 
 /**
  * Degraded Linux Wayland {@link HostScreenDriver} using XDG Desktop Portals (`ScreenCast` + PipeWire,
  * `RemoteDesktop`) with restore-token persistence and AT-SPI2 semantic/secure-field support.
  */
-export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
-  readonly platform = 'linux' as const
-  /** Detected Linux display protocol served by this driver (`'wayland'`). */
-  readonly sessionType = 'wayland' as const
+export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland'> implements HostScreenDriver {
+  protected readonly protocolName = 'Wayland' as const
   readonly capabilities = WAYLAND_HOST_SCREEN_CAPABILITIES
-  /** Structured degradation notice documenting Wayland portal and monitor limitations. */
-  readonly degradedNotice: LinuxDegradedNotice = describeLinuxSessionNotice('wayland')
 
-  private readonly config: ResolvedConfig
-  private readonly backend: WaylandPortalBackend
+  protected readonly backend: WaylandPortalBackend
   private readonly restoreTokenStore: RestoreTokenStore
-  private readonly overlayController: LinuxOverlayVisibilityController | undefined
-  private readonly overlayHideBudgetMs: number
-  private readonly monotonicNowMs: () => number
-  private readonly epochNowMs: () => number
-  private readonly onOverlayHideTiming: ((timing: OverlayHideTiming) => void) | undefined
-  private readonly log: ((message: string) => void) | undefined
-  private readonly frameCache: HostScreenFrameCache
-  private readonly lifetime = new AbortController()
-  private readonly displayChangeListeners = new Set<DisplayChangeHandler>()
-  private readonly heldButtons = new Set<CuaMouseButton>()
-  private readonly heldModifiers = new Set<number>()
   private screenCastSession: WaylandPortalSession | undefined
   private screenCastOpening: Promise<WaylandPortalSession> | undefined
   private remoteDesktopSession: WaylandPortalSession | undefined
   private remoteDesktopOpening: Promise<WaylandPortalSession> | undefined
-  private unsubDisplayChanges: (() => void) | undefined
-  private reconfigurationCount = 0
-  private _lastOverlayHideTiming: OverlayHideTiming | undefined
-  private disposed = false
 
   /**
    * @param config - validated host-screen plugin configuration.
    * @param options - injected Wayland portal backend, restore-token store, overlay controller, and clock hooks.
    */
   constructor(config: ResolvedConfig, options: LinuxWaylandDriverOptions) {
-    this.config = config
+    super('wayland', config, options)
     this.backend = options.backend
     this.restoreTokenStore = options.restoreTokenStore ?? new FileRestoreTokenStore()
-    this.overlayController = options.overlayVisibilityController
-    this.overlayHideBudgetMs = resolveOverlayHideBudgetMs(options.overlayHideBudgetMs)
-    this.monotonicNowMs = options.monotonicNowMs ?? (() => performance.now())
-    this.epochNowMs = options.epochNowMs ?? (() => Date.now())
-    this.onOverlayHideTiming = options.onOverlayHideTiming
-    this.log = options.log
-    this.frameCache = new HostScreenFrameCache(
-      config.maxCachedFrames,
-      config.captureFormat,
-      config.captureQuality,
-    )
-  }
-
-  /** Hide-to-restore duration measurement recorded for the most recent Wayland capture, if any. */
-  get lastOverlayHideTiming(): OverlayHideTiming | undefined {
-    return this._lastOverlayHideTiming
   }
 
   /** Active ScreenCast portal session handle, if opened. */
@@ -541,11 +480,9 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     return [...(await this.backend.listDisplays(combined))]
   }
 
-  async displayUnderPointer(signal?: AbortSignal): Promise<DisplayInfo | undefined> {
-    const combined = this.requireActiveSignal(signal)
-    const displays = await this.listDisplays(combined)
-    // Wayland does not expose global pointer position to clients; fall back deterministically to primary.
-    return findDisplayUnderPointer(displays, undefined)
+  /** Wayland does not expose the global pointer position to clients, so the primary display is chosen. */
+  protected readPointerPosition(): Promise<undefined> {
+    return Promise.resolve(undefined)
   }
 
   async captureDisplay(options: DriverCaptureOptions = {}): Promise<DriverCaptureResult> {
@@ -561,53 +498,19 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     const display = resolveTargetDisplay(displays, options.displayId)
     const streamNodeId = session.streams?.find(stream => stream.display.id === display.id)?.nodeId
 
-    const captured = await withHiddenOverlays({
-      controller: this.overlayController,
-      displayId: display.id,
-      budgetMs: this.overlayHideBudgetMs,
-      nowMs: this.monotonicNowMs,
-      signal: combined,
-      onTiming: this.onOverlayHideTiming,
-      log: this.log,
-      capture: () => this.backend.grabPipeWireFrame(session.sessionHandle, display, streamNodeId, combined),
-    })
-    this._lastOverlayHideTiming = captured.timing
+    const captured = await this.captureWithoutOverlays(
+      display.id,
+      combined,
+      () => this.backend.grabPipeWireFrame(session.sessionHandle, display, streamNodeId, combined),
+    )
 
     this.checkGrant(session)
     const scale = captured.value.pixelWidth / display.bounds.width
-    return await encodeAndCacheCapturedFrame({
-      display: scale >= 1 ? { ...display, scaleFactor: scale } : display,
-      raw: captured.value,
-      options: { ...options, signal: combined },
-      config: this.config,
-      frameCache: this.frameCache,
-      excludedWindowCount: captured.hiddenWindowCount,
-      nowEpochMs: this.epochNowMs,
-    })
+    return await this.encodeCapture(scale >= 1 ? { ...display, scaleFactor: scale } : display, captured, options, combined)
   }
 
-  async cropLastFrame(
-    displayId: DisplayId | undefined,
-    rect: CropRect,
-    options: CropFrameOptions = {},
-  ): Promise<EncodedCrop> {
-    const combined = this.requireActiveSignal(options.signal)
+  protected override requireCaptureGrant(): void {
     this.checkGrant(this.screenCastSession)
-    const key = displayId === undefined ? '' : String(displayId)
-    return await this.frameCache.crop(key, rect, { ...options, signal: combined })
-  }
-
-  async inspectTarget(
-    x: number,
-    y: number,
-    displayId?: DisplayId,
-    signal?: AbortSignal,
-  ): Promise<HostScreenTargetInspection> {
-    const combined = this.requireActiveSignal(signal)
-    const display = await this.resolveDisplayAsync(displayId, combined)
-    const raw = await this.backend.inspectTargetAt(x, y, display, combined)
-    combined.throwIfAborted()
-    return normalizeTargetInspection(raw, display.id)
   }
 
   async inspectFocusedTarget(
@@ -675,38 +578,16 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     return { dispatched: true, verified: false, tier: 3 }
   }
 
-  async releaseHeldInputs(signal?: AbortSignal): Promise<ReleasedHeldInputs> {
-    const combined = this.requireActiveSignal(signal)
-    return await this.releaseTrackedInputs(combined)
-  }
-
   subscribePersonInput(_handler: PersonInputHandler): () => void {
     // Wayland intentionally prohibits clients from monitoring global pointer/keyboard events;
     // pause comes from the bar, Esc, and keys only.
     return () => {}
   }
 
-  subscribeDisplayChanges(handler: DisplayChangeHandler): () => void {
-    if (this.disposed) {
-      return () => {}
-    }
-    this.displayChangeListeners.add(handler)
-    if (this.unsubDisplayChanges === undefined && this.backend.subscribeDisplayChanges !== undefined) {
-      this.unsubDisplayChanges = this.backend.subscribeDisplayChanges((displays) => {
-        this.handleDisplayChange(displays)
-      })
-    }
-    let removed = false
-    return () => {
-      if (removed) return
-      removed = true
-      this.displayChangeListeners.delete(handler)
-      if (this.displayChangeListeners.size === 0 && this.unsubDisplayChanges !== undefined) {
-        const unsub = this.unsubDisplayChanges
-        this.unsubDisplayChanges = undefined
-        unsub()
-      }
-    }
+  protected attachDisplaySource(): (() => void) | undefined {
+    return this.backend.subscribeDisplayChanges?.((displays) => {
+      this.handleDisplayChange(displays)
+    })
   }
 
   async checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions> {
@@ -737,11 +618,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     this.disposed = true
     this.lifetime.abort()
 
-    if (this.unsubDisplayChanges !== undefined) {
-      const unsub = this.unsubDisplayChanges
-      this.unsubDisplayChanges = undefined
-      unsub()
-    }
+    this.detachDisplaySource()
     this.displayChangeListeners.clear()
     this.frameCache.clear()
     await Promise.allSettled([this.screenCastOpening, this.remoteDesktopOpening])
@@ -791,16 +668,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     await this.backend.dispose()
   }
 
-  private requireActiveSignal(signal?: AbortSignal): AbortSignal {
-    if (this.disposed) {
-      throw new HostScreenDriverError('HELPER_CRASHED', 'Linux Wayland host-screen driver has been disposed.')
-    }
-    const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
-    combined.throwIfAborted()
-    return combined
-  }
-
-  private async resolveDisplayAsync(displayId: DisplayId | undefined, signal: AbortSignal): Promise<DisplayInfo> {
+  protected async resolveDisplayAsync(displayId: DisplayId | undefined, signal: AbortSignal): Promise<DisplayInfo> {
     const displays = await this.listDisplays(signal)
     signal.throwIfAborted()
     return resolveTargetDisplay(displays, displayId)
@@ -918,13 +786,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
   private handleDisplayChange(displays: readonly DisplayInfo[]): void {
     if (this.disposed) return
     this.frameCache.clear()
-    this.reconfigurationCount += 1
-    const event: DisplayChangeEvent = {
-      count: this.reconfigurationCount,
-      displays: [...displays],
-      changedAt: this.epochNowMs(),
-    }
-    notifyListenersSafely(this.displayChangeListeners, event, 'linux.wayland.display', this.log)
+    this.emitDisplayChange(displays, 'linux.wayland.display')
   }
 
   private async pressModifiers(
@@ -1065,27 +927,19 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     }
   }
 
-  private async releaseTrackedInputs(signal: AbortSignal): Promise<ReleasedHeldInputs> {
-    const buttons = [...this.heldButtons].sort()
-    const modifiers = [...this.heldModifiers].sort((a, b) => a - b)
-    const releasedButtons: string[] = []
-    const releasedModifiers: number[] = []
+  protected async releaseTrackedInputs(signal: AbortSignal): Promise<ReleasedHeldInputs> {
     const sessionHandle = this.remoteDesktopSession?.sessionHandle
     if (sessionHandle === undefined) {
+      // Without a RemoteDesktop session the portal holds nothing to release.
+      const releasedButtons = [...this.heldButtons].sort()
+      const releasedModifiers = [...this.heldModifiers].sort((a, b) => a - b)
       this.heldButtons.clear()
       this.heldModifiers.clear()
-      return { releasedButtons: buttons, releasedModifiers: modifiers }
+      return { releasedButtons, releasedModifiers }
     }
-    for (const button of buttons) {
-      await this.backend.notifyPointerButton(sessionHandle, button, false, signal)
-      this.heldButtons.delete(button)
-      releasedButtons.push(button)
-    }
-    for (const keysym of modifiers) {
-      await this.backend.notifyKeyboardKeysym(sessionHandle, keysym, false, signal)
-      this.heldModifiers.delete(keysym)
-      releasedModifiers.push(keysym)
-    }
-    return { releasedButtons, releasedModifiers }
+    return await this.releaseHeld(
+      button => this.backend.notifyPointerButton(sessionHandle, button, false, signal),
+      keysym => this.backend.notifyKeyboardKeysym(sessionHandle, keysym, false, signal),
+    )
   }
 }

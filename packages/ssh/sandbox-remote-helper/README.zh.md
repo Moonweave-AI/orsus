@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-sandbox-remote-helper` 为 remote-helper 子进程提供方启动的进程提供 `ctx.sandbox`。远端主机选择其已安装的本地沙箱后端，并在远端执行每次调用的策略。Bash 与 Node 获得同一后端的执行完整性等级、拒绝特征及运行器失败分类。
+`orsus-sandbox-remote-helper` 为 remote-helper 子进程提供方启动的进程提供 `ctx.sandbox`。远端主机选择其已安装的本地沙箱后端，并在远端执行每次调用的策略。Bash 与 Node 获得同一后端的执行完整性等级、拒绝特征及运行器失败分类。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将本提供方与来自 [`dsh-remote-helper`](../remote-helper/README.zh.md) 的具名连接（或 [`dsh-ssh`](../ssh/README.zh.md) 等 Cordis 连接服务），以及配套文件系统和子进程提供方一同挂载。通过 `connection`（默认 `'ssh'`）指定连接名称。等待 `confine(argv, policy, signal)`，由正在运行的远端辅助程序解析每次调用的策略与命令。
+将本提供方与来自 [`orsus-remote-helper`](../remote-helper/README.zh.md) 的具名连接（或 [`orsus-ssh`](../ssh/README.zh.md) 等 Cordis 连接服务），以及配套文件系统和子进程提供方一同挂载。通过 `connection`（默认 `'ssh'`）指定连接名称。等待 `confine(argv, policy, signal)`，由正在运行的远端辅助程序解析每次调用的策略与命令。
 
 传入完整的 `read-only` 或 `workspace-write` 策略。工作区路径在远端主机解释并规范化。消费方在 `danger-full-access` 模式下绕过 `confine()`；连接不额外引入本地／远端策略标记。
 

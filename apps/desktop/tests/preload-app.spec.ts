@@ -3,7 +3,7 @@ import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installMandatoryUpdateOverlay } from '../src/preload-mandatory-overlay.ts'
 import { syncWindowsAppearance } from '../src/preload-windows.ts'
-import { DESKTOP_IPC, type DshDesktopProductApi } from '../src/ipc.ts'
+import { DESKTOP_IPC, type OrsusDesktopProductApi } from '../src/ipc.ts'
 
 const electron = vi.hoisted(() => ({
   contextBridge: { exposeInMainWorld: vi.fn() },
@@ -23,7 +23,7 @@ it('reads only native login API-key presence through the onboarding bridge', asy
   vi.stubGlobal('location', new URL('orsus-app://app/'))
   electron.ipcRenderer.invoke.mockResolvedValueOnce(true)
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshOnboarding')?.[1] as { hasApiKey(): Promise<boolean> }
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusOnboarding')?.[1] as { hasApiKey(): Promise<boolean> }
   expect(await api.hasApiKey()).toBe(true)
   expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith(DESKTOP_IPC.onboardingApiKey)
 })
@@ -31,7 +31,7 @@ it('reads only native login API-key presence through the onboarding bridge', asy
 it('exposes onboarding size activation to the application document', async () => {
   vi.stubGlobal('location', new URL('orsus-app://app/'))
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshOnboarding')?.[1] as { setActive(active: boolean): void }
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusOnboarding')?.[1] as { setActive(active: boolean): void }
   api.setActive(true)
   api.setActive(false)
   expect(electron.ipcRenderer.send.mock.calls).toEqual([[DESKTOP_IPC.onboardingActive, true], [DESKTOP_IPC.onboardingActive, false]])
@@ -40,7 +40,7 @@ it('exposes onboarding size activation to the application document', async () =>
 it('limits product documents to update status and a native confirmation action', async () => {
   vi.stubGlobal('location', new URL('orsus-app://app/index.html'))
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as DshDesktopProductApi
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as OrsusDesktopProductApi
   await api.updates.status()
   await api.updates.open()
   expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[DESKTOP_IPC.updatesStatus], [DESKTOP_IPC.updatesOpen]])
@@ -63,7 +63,7 @@ it('forwards check and one-click updateAndRestart calls over preload IPC', async
     .mockResolvedValueOnce({ phase: 'available', version: '0.2.0' })
     .mockResolvedValueOnce({ phase: 'installing', version: '0.2.0' })
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as DshDesktopProductApi
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as OrsusDesktopProductApi
   await expect(api.updates.check()).resolves.toEqual({ phase: 'available', version: '0.2.0' })
   await expect(api.updates.updateAndRestart()).resolves.toEqual({ phase: 'installing', version: '0.2.0' })
   expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
@@ -84,7 +84,7 @@ it('reads the local machine description only from the application main frame', a
   vi.stubGlobal('location', new URL('orsus-app://app/index.html'))
   electron.ipcRenderer.invoke.mockResolvedValue(description)
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as DshDesktopProductApi
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as OrsusDesktopProductApi
   await expect(api.deviceInfo()).resolves.toBe(description)
   expect(electron.ipcRenderer.invoke).toHaveBeenCalledExactlyOnceWith(DESKTOP_IPC.deviceInfo)
   electron.ipcRenderer.invoke.mockClear()
@@ -192,7 +192,7 @@ it.each(['win32', 'darwin'] as const)('installs the embedded mandatory UI only i
 it('exposes constrained shortcut operations and releases configuration subscriptions', async () => {
   vi.stubGlobal('location', new URL('orsus-app://app/'))
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as DshDesktopProductApi
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as OrsusDesktopProductApi
   await api.shortcuts.get([])
   expect(api.shortcuts).not.toHaveProperty('reload')
   await api.shortcuts.recording(true)
@@ -217,7 +217,7 @@ it('withholds the product API from same-origin child frames', async () => {
 it('forwards only the focused product iframe and releases native input subscriptions', async () => {
   vi.stubGlobal('location', new URL('orsus-app://app/'))
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as DshDesktopProductApi
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as OrsusDesktopProductApi
   const listener = vi.fn()
   const off = api.keyboard.subscribe(listener)
   const handler = electron.ipcRenderer.on.mock.calls.find(([name]) => name === DESKTOP_IPC.shortcutsInput)![1] as
@@ -249,7 +249,7 @@ it('forwards only the focused product iframe and releases native input subscript
 it('forwards browser guest input only for the focused live webview lease', async () => {
   vi.stubGlobal('location', new URL('orsus-app://app/'))
   await import('../src/preload-app.ts')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as DshDesktopProductApi
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'orsusDesktop')?.[1] as OrsusDesktopProductApi
   const listener = vi.fn()
   const off = api.keyboard.subscribe(listener)
   const handler = electron.ipcRenderer.on.mock.calls.find(([name]) => name === DESKTOP_IPC.shortcutsInput)![1] as

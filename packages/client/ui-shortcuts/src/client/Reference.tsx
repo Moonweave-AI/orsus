@@ -1,6 +1,9 @@
-/** Searchable editable shortcut reference and its General Settings row. */
+/** Searchable editable shortcut reference, shown as a dialog and as a Settings page. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, Modal, ShortcutKeys, Tooltip, Toast, focusWithoutRing, isBehindModal, rankByName } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button, EmptyState, IconCloseOutlineRegular, IconRefreshOutlineRegular, Modal, ShortcutKeys, Toast, focusWithoutRing,
+  isBehindModal, rankByName, IconSearchOutlineRegular,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { ObservableSnapshot, PropsStore } from '@moonweaveai/orsus-client-store'
 import type { ShortcutBinding, ShortcutCatalogEntry, ShortcutCommandId, ShortcutPlatform, Shortcuts } from '@moonweaveai/orsus-client-shortcuts/client'
@@ -28,6 +31,7 @@ const coreActionOrder = new Map<string, number>([
   'session.new',
   'sidebar.left.toggle',
   'session.search',
+  'assistant.open',
   'workspace.add',
   'session.rename',
   'session.fork',
@@ -44,37 +48,24 @@ const coreActionOrder = new Map<string, number>([
   'pane.fullscreen.toggle',
   'page.refresh',
   'page.close',
+  // Message input: new line, send and stop, then the other fixed input actions.
+  'fixed.newline',
+  'fixed.send',
+  'response.stop',
 ].map((id, index) => [id, index]))
 
 const editableNavigation = new Set([
-  'sidebar.left.toggle', 'sidebar.right.toggle', 'session.search', 'workspace.files',
+  'sidebar.left.toggle', 'session.search', 'assistant.open', 'workspace.files',
 ])
+/** The settings page lists only these under General; unclassified commands go to Window and tools. */
+const generalActions = new Set(['shortcuts.open', 'settings.open'])
 const windowActions = new Set([
   'workspace.add', 'workspace.openLocal', 'browser.new', 'terminal.new',
   'pane.split', 'pane.fullscreen.toggle', 'page.refresh', 'page.close',
 ])
 
-const embeddedGroups = ['general', 'navigation', 'session', 'window', 'input', 'menus', 'approval'] as const
+const embeddedGroups = ['general', 'navigation', 'input', 'jump', 'session', 'window', 'menus', 'approval'] as const
 const dialogGroups = ['application', 'input', 'menus', 'approval'] as const
-
-/**
- * Render the General Settings action that opens the shortcut reference.
- * @param props - shared dialog action and localized labels.
- * @returns the settings row.
- */
-export function ShortcutsRow({ actions, t, useCatalog }: Store & Locale & InjectFace<ReferenceInjected>) {
-  const shortcut = useCatalog(rows => rows.find(row => row.id === 'shortcuts.open'))
-  return <div className={css.setting}>
-    <div className={css.settingText}>
-      <div className={css.settingTitle}>{t('settings')}</div>
-      <p className={css.settingDescription}>{t('description')}</p>
-    </div>
-    <Tooltip disabled={!shortcut?.keys.length} label={t('global-hint')} shortcutKeys={shortcut?.keys}>
-      <button className={css.button} type="button" aria-label={t('view')} aria-keyshortcuts={shortcut?.aria}
-        onClick={() => { actions.open() }}>{t('view')}</button>
-    </Tooltip>
-  </div>
-}
 
 /**
  * Render core actions in product order, then other commands by ID within each group. Search relevance takes precedence.
@@ -82,9 +73,10 @@ export function ShortcutsRow({ actions, t, useCatalog }: Store & Locale & Inject
  * @returns the single reference dialog when open.
  */
 export function ShortcutReference({
-  useStore, actions, useCatalog, useConfig, useFixedCatalog, platform, runtime, edit, recording, describeBinding, t, embedded = false,
+  useStore, actions, useCatalog, useConfig, useFixedCatalog, platform, runtime, edit, recording, describeBinding, t,
+  embedded = false, fullPage = false,
 }:
-  Store & Locale & InjectFace<ReferenceInjected> & { embedded?: boolean }) {
+  Store & Locale & InjectFace<ReferenceInjected> & { embedded?: boolean; fullPage?: boolean }) {
   const { open: modalOpen, query, focusRequest } = useStore(state => state)
   const open = embedded || modalOpen
   const catalog = useCatalog(value => value)
@@ -170,7 +162,6 @@ export function ShortcutReference({
     const input = search.current
     if (!embedded && open && input !== null && !isBehindModal(input)) focusWithoutRing(input)
   }, [embedded, open, focusRequest])
-  // Stop stays after the other fixed input actions.
   const entries = [
     ...catalog.map(row => ({
       ...row,
@@ -178,12 +169,14 @@ export function ShortcutReference({
       group: !embedded ? 'application' as const
         : editableNavigation.has(row.id) ? 'navigation' as const
           : row.id.startsWith('session.') ? 'session' as const
-            : windowActions.has(row.id) ? 'window' as const
+            : windowActions.has(row.id) || !generalActions.has(row.id) ? 'window' as const
               : 'general' as const,
     })),
-    ...fixedCatalog.map(row => ({ ...row, names: [row.id, row.keys.join(' ')] })),
-  ].sort((left, right) => Number(left.id === 'response.stop') - Number(right.id === 'response.stop')
-    || (coreActionOrder.get(left.id) ?? coreActionOrder.size) - (coreActionOrder.get(right.id) ?? coreActionOrder.size)
+    // The settings page has no application section; its fixed application sequences are menu navigation.
+    ...fixedCatalog.map(row => ({ ...row, names: [row.id, row.keys.join(' ')],
+      group: !embedded || row.group !== 'application' ? row.group
+        : row.id.startsWith('sidebar.jump.') || row.id === 'settings.jump' ? 'jump' as const : 'menus' as const })),
+  ].sort((left, right) => (coreActionOrder.get(left.id) ?? coreActionOrder.size) - (coreActionOrder.get(right.id) ?? coreActionOrder.size)
     || Number(left.id > right.id) - Number(left.id < right.id))
   const ranked = rankByName(entries.flatMap(row => row.names.map(name => ({ name, label: row.label, row }))), query.trim())
   const matches = [...new Set(ranked.map(match => match.row))]
@@ -237,40 +230,37 @@ export function ShortcutReference({
       focusWithoutRing(input)
     }
   }, [open, resetRevision, modifiedCount])
-  const resetButton = <button type="button" className={css.resetAll} disabled={busy || config.status !== 'ready' || modifiedCount === 0}
+  const resetButton = <Button size="sm" className={css.resetAll} disabled={busy || config.status !== 'ready' || modifiedCount === 0}
     onClick={(event) => { event.currentTarget.focus(); setTarget(null); setResetRevision(config.revision) }}>
     <IconRefreshOutlineRegular size={12} />{t('reset-all')}
-  </button>
+  </Button>
   const content = <div className={css.contents} onPointerDownCapture={(event) => {
-    if (target === null || busy || !(event.target instanceof Element) || event.target.closest('button, input, a, [contenteditable="true"], [role="group"]') !== null) return
+    if (target === null || busy || !(event.target instanceof Element) || event.target.closest('button, input, a, [contenteditable]:not([contenteditable="false"]), [role="group"]') !== null) return
     event.preventDefault()
     closeEditor()
   }}>
     {!embedded && <header className={css.header}>
       <h2 className={css.title}>{t('title')}</h2>
-      <button type="button" className={css.close} aria-label={t('close')} disabled={busy} onClick={closeReference}>
+      <Button size="sm" className={css.close} aria-label={t('close')} disabled={busy} onClick={closeReference}>
         <IconCloseOutlineRegular size={14} />
-      </button>
+      </Button>
     </header>}
-    {embedded && <p className={css.recordHelp}>{t('page-record-help')}</p>}
+    {embedded && !fullPage && <p className={css.recordHelp}>{t('page-record-help')}</p>}
     <div className={css.searchRow}>
       <div className={css.searchField} role="search" aria-label={t('search')}>
-        <svg className={css.searchIcon} width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-          <path d="M10.28 5.86536C10.28 3.41381 8.29245 1.42644 5.84094 1.42627C3.38929 1.42627 1.40186 3.4137 1.40186 5.86536C1.40203 8.31686 3.38939 10.3044 5.84094 10.3044C8.29234 10.3043 10.2799 8.31676 10.28 5.86536ZM11.4174 5.86536C11.4172 8.94498 8.92057 11.4416 5.84094 11.4418C2.76117 11.4418 0.263843 8.94509 0.263672 5.86536C0.263672 2.78548 2.76106 0.288086 5.84094 0.288086C8.92067 0.288258 11.4174 2.78559 11.4174 5.86536Z" fill="currentColor" />
-          <path d="M13.7372 12.9078L12.9323 13.7127L9.9732 10.7536L10.7781 9.94867L13.7372 12.9078Z" fill="currentColor" />
-        </svg>
+        <IconSearchOutlineRegular className={css.searchIcon} size={14} />
         <input ref={search} data-modal-autofocus className={css.search} type="search" aria-label={t('search')}
           placeholder={t('search')} value={query} onChange={(event) => { actions.search(event.target.value) }} />
-        {query !== '' && <button type="button" className={css.clearSearch} aria-label={t('clear-search')}
-          onClick={() => { actions.search(''); search.current?.focus() }}><IconCloseOutlineRegular size={10} /></button>}
+        {query !== '' && <Button size="xs" className={css.clearSearch} aria-label={t('clear-search')}
+          onClick={() => { actions.search(''); search.current?.focus() }}><IconCloseOutlineRegular size={12} /></Button>}
       </div>
       {embedded && (
         <div className={css.ioActions} data-shortcuts-io="">
-          <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
+          <Button size="sm" variant="ghost" disabled={busy || config.status !== 'ready'} onClick={() => {
             setIoText(JSON.stringify(profileOverrides, null, 2))
             setIoMode('export')
           }}>{t('export-action')}</Button>
-          <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
+          <Button size="sm" variant="ghost" disabled={busy || config.status !== 'ready'} onClick={() => {
             setIoText('')
             setIoMode('import')
           }}>{t('import-action')}</Button>
@@ -296,21 +286,26 @@ export function ShortcutReference({
                   : <>
                     {!embedded && <span className={css.rowActions}><ShortcutIcon kind="edit" /></span>}
                     {row.keys.length === 0 ? <span className={css.unbound}>{t('unbound')}</span> : <ShortcutKeys keys={row.keys} className={css.keyBadge} />}
-                    {embedded && <button
+                    {embedded && <Button
+                      variant="ghost" size="sm"
                       ref={(element) => {
                         if (element === null) recordButtonRefs.current.delete(row.id)
                         else recordButtonRefs.current.set(row.id, element)
                       }}
-                      type="button" className={css.recordButton}
+                      className={css.recordButton}
                       aria-label={t('edit-label', { command: row.label })} disabled={busy || config.status !== 'ready'}
-                      onClick={() => { setTarget(row) }}>{t('record-action')}</button>}
+                      onClick={() => { setTarget(row) }}>{t('record-action')}</Button>}
                   </>
                 : <ShortcutKeys keys={row.keys} className={css.fixedKeyBadge} />}
             </span>
           </li>)}</ul>
         </section>
       })}
-      {matches.length === 0 && <p className={css.hint} role="status">{t('empty')}</p>}
+      {matches.length === 0 && <div role="status">
+        <EmptyState compact illustration="search-none" title={t('empty')} body={t('emptyBody')} action={
+          <Button size="sm" variant="primary" onClick={() => { actions.search(''); search.current?.focus() }}>{t('clear-search')}</Button>
+        } />
+      </div>}
     </div>
     {(!embedded || modifiedCount > 0) && <footer className={css.footer}>
       {!embedded && resetButton}
@@ -329,7 +324,7 @@ export function ShortcutReference({
     <Modal open={open && ioMode !== null} title={ioMode === 'export' ? t('export-title') : t('import-title')}
       description={t('io-description')} closeLabel={t('close')} onClose={() => { if (!busy) setIoMode(null) }}
       footer={<>
-        <Button disabled={busy} onClick={() => { setIoMode(null) }}>{t('close')}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => { setIoMode(null) }}>{t('close')}</Button>
         {ioMode === 'import' && <Button variant="primary" disabled={busy || parsedImport === null || parsedImport.valid.length === 0}
           onClick={() => { void applyImport() }}>{t('import-action')}</Button>}
       </>}>

@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type { SubprocessHandle } from '@moonweaveai/orsus-subprocess'
-import type { SpeechPreparationOptions, SpeechInput, SpeechPreparationState, SpeechPreparationStep, SpeechPreparationStepKind, Transcript } from '@moonweaveai/orsus-experimental-speech-to-text/types'
+import type { SpeechPreparationOptions, SpeechInput, SpeechPreparationState, Transcript } from '@moonweaveai/orsus-experimental-speech-to-text/types'
+import { isSettledPreparationPhase, SpeechPreparationProgress } from '@moonweaveai/orsus-experimental-speech-to-text'
 import { deadline } from '@moonweaveai/orsus-timeout'
 import { z } from 'zod'
 import type { Config } from './config.ts'
@@ -106,9 +107,7 @@ export class SenseVoiceWorker {
   private readonly lifetime = new AbortController()
   private idle: ReturnType<typeof setTimeout> | undefined
   private runtime: RuntimePaths | undefined
-  private state: SpeechPreparationState & { readonly steps: readonly SpeechPreparationStep[] }
-  private readonly listeners = new Set<() => void>()
-  private lastProgressAt = 0
+  private readonly progress: SpeechPreparationProgress
   /** Configured origins available for explicit downloads; offline deployments expose no choices. */
   readonly downloadSources: readonly string[]
   private preparing: { abort: AbortController; settled: Promise<void>; completed: boolean; downloadSource: string | undefined } | undefined
@@ -116,50 +115,26 @@ export class SenseVoiceWorker {
   constructor(private readonly ctx: Context, private readonly config: Config) {
     this.downloadSources = config.modelDirectory !== undefined && config.vadModelPath !== undefined ? []
       : [...new Set((config.modelOrigin === undefined ? config.modelOrigins : [config.modelOrigin]).map(origin => new URL(origin).origin))]
-    const kinds: SpeechPreparationStepKind[] = ['check']
-    if (config.modelDirectory === undefined) kinds.push('model')
-    if (config.vadModelPath === undefined) kinds.push('vad')
-    kinds.push('verify', 'load')
-    this.state = { phase: 'unprepared', steps: kinds.map(kind => ({ kind, status: 'pending' })) }
+    this.progress = new SpeechPreparationProgress({ progressIntervalMs: config.progressIntervalMs,
+      downloadsModel: config.modelDirectory === undefined, downloadsVad: config.vadModelPath === undefined })
   }
 
   /**
    * Read preparation readiness.
    * @returns the current Host-owned state.
    */
-  snapshot(): SpeechPreparationState { return this.state }
+  snapshot(): SpeechPreparationState { return this.progress.snapshot() }
 
   /**
    * Observe readiness.
    * @param listener - invalidation callback.
    * @returns subscription disposer.
    */
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
-  }
+  subscribe(listener: () => void): () => void { return this.progress.subscribe(listener) }
 
   private publish(state: SpeechPreparationState): void {
-    if (this.preparing && ['ready', 'standby', 'unprepared', 'failed', 'cancelled'].includes(state.phase)) {
-      this.preparing.completed = true
-    }
-    const previous = this.state
-    const steps = state.steps ?? previous.steps.map((item): SpeechPreparationStep => {
-      if (state.phase === 'ready') return { ...item, status: 'complete' }
-      if (state.step === 'check' && item.kind !== 'check') return { kind: item.kind, status: 'pending' }
-      if (state.step === item.kind) return item.status === 'running' ? item
-        : { kind: item.kind, status: 'running', startedAt: Date.now() }
-      if (item.status !== 'running') return item
-      if (state.phase === 'standby') return { ...item, status: 'cancelled' }
-      if (state.phase === 'failed' || state.phase === 'cancelled') return { ...item, status: state.phase }
-      return state.step === undefined ? item : { ...item, status: 'complete' }
-    })
-    this.state = { ...state, steps }
-    const now = performance.now()
-    if (state.phase === 'downloading' && previous.phase === 'downloading' && state.resource === previous.resource
-      && state.completedBytes !== state.totalBytes && now - this.lastProgressAt < this.config.progressIntervalMs) return
-    this.lastProgressAt = now
-    for (const listener of this.listeners) listener()
+    if (this.preparing && isSettledPreparationPhase(state.phase)) this.preparing.completed = true
+    this.progress.publish(state)
   }
 
   /** Inspect disk caches on activation; valid resources enter standby without starting a worker. */
@@ -170,7 +145,7 @@ export class SenseVoiceWorker {
       const runtime = await inspectRuntime(this.config, inspection.signal)
       inspection.signal.throwIfAborted()
       this.runtime = runtime
-      this.publish({ phase: runtime ? 'standby' : 'unprepared', steps: this.state.steps.map(({ kind }) => ({ kind,
+      this.publish({ phase: runtime ? 'standby' : 'unprepared', steps: this.progress.snapshot().steps.map(({ kind }) => ({ kind,
         status: kind === 'check' || runtime && kind !== 'load' ? 'complete' : 'pending',
       })) })
     })
@@ -283,7 +258,7 @@ export class SenseVoiceWorker {
   }
 
   private async execute(input: SpeechInput, signal: AbortSignal): Promise<Transcript> {
-    const phase = this.state.phase
+    const phase = this.progress.snapshot().phase
     if (phase !== 'ready' && phase !== 'standby') throw new Error('Prepare the local speech provider before recording')
     try {
       const worker = await this.start(signal)
@@ -318,7 +293,7 @@ export class SenseVoiceWorker {
 
   /** Stop the local recognizer. @returns after admission closes, queued jobs settle, and the managed worker exits. */
   async dispose(): Promise<void> {
-    this.listeners.clear()
+    this.progress.close()
     this.lifetime.abort(new Error('SenseVoice provider disposed'))
     clearTimeout(this.idle)
     try { await this.tail } finally { await this.stop() }

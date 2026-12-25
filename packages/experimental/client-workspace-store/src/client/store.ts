@@ -68,6 +68,7 @@ function unavailable(error: StoreFailure): Unavailable {
 }
 
 const CLOSED: Unavailable = unavailable({ code: 'workspace/store-closed', message: 'The workspace store is closed.' })
+const OFFLINE: Unavailable = unavailable({ code: 'workspace/offline', message: 'The connection to the workspace is lost.' })
 
 function viewOf(items: readonly EntityBase[]): Pick<KindView, 'items' | 'byId'> {
   return { items, byId: new Map(items.map(entity => [entity.id, entity])) }
@@ -112,9 +113,13 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   private queue: Promise<void> = Promise.resolve()
   private resyncing: Promise<void> | undefined
   private again = false
-  /** Epoch and sequence number of the last batch of this stream generation. */
+  /** Last position in this stream generation, including the subscription confirmation at sequence 0. */
   private position: { readonly epoch: string; readonly seq: number } | undefined
   private disposed = false
+  /** The connection was lost: the cache is shown, unchanged, until a member lease returns. */
+  private held = false
+  /** The lease of the latest {@link attach} or {@link hold} call. */
+  private requested: AbortSignal | undefined
 
   /**
    * @param remote - the Client Remote carrying the `workspace` namespace.
@@ -278,6 +283,15 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   }
 
   /**
+   * Read again the kinds among these that were already requested, keeping their entities while the read runs.
+   * @param kinds - entity kinds whose Host answer may have changed.
+   * @returns after the reads settled; a failure is on the kind's view.
+   */
+  async reread(kinds: readonly string[]): Promise<void> {
+    await Promise.all(kinds.filter(kind => this.wanted.has(kind)).map(kind => this.runLoad(kind)))
+  }
+
+  /**
    * Run an action as the signed-in member.
    * @param name - registered action name.
    * @param input - the action's JSON input.
@@ -286,6 +300,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
    */
   async act(name: string, input: JsonValue, options: ActOptions = {}): Promise<StoreResult> {
     if (this.disposed) return CLOSED
+    if (this.held) return OFFLINE
     const session = this.session
     const edits = options.optimistic ?? []
     const overlay = {}
@@ -311,6 +326,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
    */
   undo(id: ActivityId): Promise<StoreResult<null>> {
     if (this.disposed) return Promise.resolve(CLOSED)
+    if (this.held) return Promise.resolve(OFFLINE)
     const running = this.undos.get(id)
     if (running !== undefined) return running
     const requestId = this.requests.get(id) ?? this.newRequestId()
@@ -356,7 +372,22 @@ export class WorkspaceStore implements Source<WorkspaceState> {
    * @returns after the previous lease is detached and the new stream is started.
    */
   attach(lease: AbortSignal | undefined): Promise<void> {
+    this.requested = lease
     const next = this.queue.then(() => this.follow(lease))
+    this.queue = next
+    return next
+  }
+
+  /**
+   * Stop following a lease the lost connection ended, keeping loaded entities readable. Writes are refused while
+   * held. The next {@link attach} with a lease keeps the cache only for the same member of the same Space.
+   * @returns after the stream stopped.
+   */
+  hold(): Promise<void> {
+    if (this.disposed) return this.queue
+    this.held = true
+    this.requested = undefined
+    const next = this.queue.then(() => this.detach(true))
     this.queue = next
     return next
   }
@@ -373,7 +404,11 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   }
 
   private async follow(lease: AbortSignal | undefined): Promise<void> {
-    await this.detach()
+    const held = this.held
+    this.held = false
+    const usable = lease !== undefined && !lease.aborted && !this.disposed
+    const keep = held && usable && await this.sameMember(lease)
+    await this.detach(keep)
     if (lease === undefined || lease.aborted || this.disposed) return
     const controller = new AbortController()
     const stream = this.remote.$stream<WorkspaceChange>({
@@ -387,12 +422,30 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     })
     const session: Session = { controller, signal: AbortSignal.any([controller.signal, lease]), stream, pump: Promise.resolve() }
     this.session = session
-    lease.addEventListener('abort', () => { void this.attach(undefined) }, { once: true, signal: controller.signal })
+    // Deferred so the access notification that reports a lost connection can hold the cache first.
+    lease.addEventListener('abort', () => {
+      queueMicrotask(() => { if (this.requested === lease && !this.held) void this.attach(undefined) })
+    }, { once: true, signal: controller.signal })
     session.pump = this.pump(session)
     this.setLink('connecting')
   }
 
-  private async detach(): Promise<void> {
+  /** Whether the lease belongs to the member and Space whose entities are cached. */
+  private async sameMember(lease: AbortSignal): Promise<boolean> {
+    const isSelf = (entity: EntityBase): boolean => 'self' in entity && entity.self === true
+    const cached = this.kinds[PERSON_KIND]?.items.find(isSelf)
+    if (cached === undefined) return false
+    let cursor: string | undefined
+    do {
+      const result = await this.remote.workspace.query({ kind: PERSON_KIND, filter: cursor === undefined ? {} : { cursor } }, lease)
+      if (!result.ok) return false
+      if (result.value.items.some(entity => entity.id === cached.id && isSelf(entity))) return true
+      cursor = result.value.nextCursor ?? undefined
+    } while (cursor !== undefined)
+    return false
+  }
+
+  private async detach(keep: boolean): Promise<void> {
     const session = this.session
     this.session = undefined
     for (const flight of this.loads.values()) flight.controller.abort()
@@ -401,11 +454,13 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     this.undos.clear()
     this.requests.clear()
     this.again = false
-    this.kinds = {}
-    this.syncPersonLooks()
+    if (!keep) {
+      this.kinds = {}
+      this.syncPersonLooks()
+    }
     this.seen.clear()
     this.position = undefined
-    this.link = this.disposed ? 'closed' : 'idle'
+    this.link = this.disposed ? 'closed' : keep ? 'reconnecting' : 'idle'
     this.linkError = undefined
     this.publish()
     if (session === undefined) return
@@ -422,24 +477,42 @@ export class WorkspaceStore implements Source<WorkspaceState> {
       }
     } catch (error) {
       if (this.session !== session) return
-      this.linkError = failureOf(error)
+      const failure = failureOf(error)
+      // The Host binds a signed-in member to single calls only, so it refuses that member's stream but answers reads.
+      if (failure.code === 'workspace/unauthenticated') {
+        this.background(this.loadWithoutStream(session))
+        return
+      }
+      this.linkError = failure
       this.setLink('closed')
     }
   }
 
-  /** A stream generation began: forget its numbering and reload, because changes before it may have been missed. */
+  /** Load the requested kinds with single calls. No change is pushed; a refused read stays on its kind view. */
+  private async loadWithoutStream(session: Session): Promise<void> {
+    await this.resync()
+    if (this.session === session) this.setLink('live')
+  }
+
+  /** A stream generation began opening. The Host confirms its subscription before the initial reload. */
   private opened(): void {
     this.position = undefined
     this.setLink('connecting')
-    this.background(this.resync())
   }
 
-  /** Apply one batch in order. A batch that does not follow the previous one means missed changes, so the kinds reload. */
+  /** Load a baseline once the Host is subscribed, then apply batches in order and reload after a gap. */
   private changed(change: WorkspaceChange, session: Session): void {
     const previous = this.position
+    if (change.seq === 0) {
+      this.position = { epoch: change.epoch, seq: change.seq }
+      this.background(this.resync())
+      return
+    }
     const sameEpoch = previous?.epoch === change.epoch
     if (previous !== undefined && sameEpoch && change.seq <= previous.seq) return
-    const contiguous = previous === undefined ? change.seq === 1 : sameEpoch && change.seq === previous.seq + 1
+    const contiguous = previous === undefined || previous.seq === 0
+      ? change.seq === 1
+      : sameEpoch && change.seq === previous.seq + 1
     this.position = { epoch: change.epoch, seq: change.seq }
     this.background(this.fetchPatches(this.applyPatches(change.patches), session.signal))
     if (!contiguous) this.background(this.resync())
@@ -474,7 +547,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     do {
       await Promise.all([...this.wanted].map(kind => this.runLoad(kind)))
     } while (this.consumeAgain())
-    if (this.link === 'connecting') this.setLink('live')
+    if (this.link === 'connecting' && this.position !== undefined) this.setLink('live')
   }
 
   /** @returns whether a reload was requested while the last one ran; the request is cleared. */

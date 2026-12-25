@@ -12,7 +12,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 })
 
 it.skipIf(process.platform === 'win32')('passes literal workspace paths and cold-start settings to Electron', () => {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-development-app-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-development-app-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const bundle = join(root, "Harness ' $(false).app")
   const binary = join(bundle, 'Contents', 'MacOS', 'Electron')
@@ -31,7 +31,7 @@ it.skipIf(process.platform === 'win32')('passes literal workspace paths and cold
 })
 
 it('uses canonical staging for default paths and isolates the unspecified half of a custom pair', () => {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-development-locations-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-development-locations-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const home = join(root, 'home')
   const userData = join(root, 'electron-user-data')
@@ -52,8 +52,8 @@ it('uses canonical staging for default paths and isolates the unspecified half o
   expect(resolveDevelopmentLocations(root, { ORSUS_HOME: alternateHome })).toEqual(customHome)
 })
 
-it('builds the isolated macOS launcher without replacing the canonical app or registering dsh URLs', () => {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-development-isolated-app-'))
+it('builds the isolated macOS launcher without replacing the canonical app or registering orsus URLs', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orsus-development-isolated-app-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const staging = join(root, 'development')
   const canonicalApp = join(staging, 'Orsus Dev.app')

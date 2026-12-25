@@ -1,6 +1,8 @@
 /** Present call status and expandable durable result text. */
 import { useState } from 'react'
-import { DisclosureRow, IconDeliverDocRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  DisclosureRow, IconDeliverDocRegular, Button,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
@@ -53,7 +55,7 @@ function StartedPresentRow({ block, inspect, t }: Exclude<PresentRowProps, { pha
       onToggle={() => { setExpanded(value => !value) }}
       collapsedContent={<span className={css.summary}><span>{t(`row.${state}`)}</span><span className={css.paths}>{fileNames(args)}</span></span>}>
       <pre className={css.output}>{details}</pre>
-      {inspect && <button type="button" className={css.inspect} onClick={inspect}>{t('row.inspect')}</button>}
+      {inspect && <Button size="xs" className={css.inspect} onClick={inspect}>{t('row.inspect')}</Button>}
     </DisclosureRow>
   </div>
 }

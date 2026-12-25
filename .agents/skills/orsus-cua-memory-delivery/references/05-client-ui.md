@@ -4,8 +4,8 @@ This chapter covers how to turn the lab designs into product client packages. It
 
 Load the repository's UI skills before the first client change:
 
-- `.agents/skills/dsh-client-ui-ux/SKILL.md`
-- `.agents/skills/dsh-responsive-ui/SKILL.md`
+- `.agents/skills/orsus-client-ui-ux/SKILL.md`
+- `.agents/skills/orsus-responsive-ui/SKILL.md`
 - `.agents/skills/record-browser-gif/SKILL.md` (every pull request that changes visible GUI behavior carries a GIF from the real build)
 
 ## Contents

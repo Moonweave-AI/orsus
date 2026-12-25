@@ -57,6 +57,7 @@
     "@moonweaveai/orsus-cua": "workspace:*",
     "@moonweaveai/orsus-experimental-memory": "workspace:*",
     "@moonweaveai/orsus-experimental-screen-session": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*"
   }

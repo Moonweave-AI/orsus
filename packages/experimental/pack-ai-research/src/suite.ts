@@ -6,10 +6,19 @@
  * @module @moonweaveai/orsus-experimental-pack-ai-research/suite
  */
 
-import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { BenchError, type BenchTask, type Grade, type GradeInput, type PackSuite } from '@moonweaveai/orsus-experimental-bench'
+import {
+  BenchError,
+  isWithinTolerance,
+  loadBundledPackSuite,
+  nonBlankStrings,
+  packTaskAnswer,
+  parseAnswerJsonObject,
+  type Grade,
+  type PackAnswerInput,
+  type PackSuite,
+} from '@moonweaveai/orsus-experimental-bench'
 import { isContentHash, isValidCommit, isValidImageDigest } from '@moonweaveai/orsus-experimental-evidence'
 import { z } from 'zod'
 import { resolveAiResearchConfig } from './config.ts'
@@ -23,25 +32,6 @@ export type AiResearchEvalCategory =
   | 'mle-bench-lite'
   | 'science-agent-bench'
   | 'manuscript-verifier'
-
-const manifestSchema = z.strictObject({
-  suite: z.string().min(1),
-  version: z.string().min(1),
-  image: z.string().min(1),
-  setup: z.string(),
-  preset: z.strictObject({
-    id: z.string().min(1),
-    model: z.string().min(1),
-    packVersion: z.string().min(1),
-    patches: z.array(z.string().min(1)),
-  }),
-  tasks: z.string().min(1),
-  thresholds: z.strictObject({
-    minPassRate: z.number().min(0).max(1),
-    maxCostUsd: z.number().min(0),
-  }),
-  costPerTaskUsd: z.number().min(0),
-})
 
 const paperbenchFixtureSchema = z.strictObject({
   paperId: z.string().min(1),
@@ -102,32 +92,6 @@ function readFixtureText(relativePath: string): Promise<string> {
   return readFile(fileURLToPath(fixtureUrl), 'utf8')
 }
 
-function extractJsonObject(answer: string): Record<string, unknown> | undefined {
-  const trimmed = answer.trim()
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/iu.exec(trimmed)
-  const candidate = fenced?.[1]?.trim() ?? trimmed
-  try {
-    const parsed: unknown = JSON.parse(candidate)
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined
-  } catch (error: unknown) {
-    // Non-JSON answers simply fail JSON-structured evaluation tasks rather than throwing.
-    void error
-    return undefined
-  }
-}
-
-function stringList(value: unknown): readonly string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
-    : []
-}
-
-function approxEqual(actual: unknown, expected: number, tolerance: number): boolean {
-  return typeof actual === 'number' && Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance
-}
-
 /**
  * Deterministic keyless grader for all AI research pack evaluation tasks:
  * - `paperbench-code-dev`: verifies reproducibility tuple fields (`commit`, `imageDigest`,
@@ -141,18 +105,13 @@ function approxEqual(actual: unknown, expected: number, tolerance: number): bool
  * @param input - bench grading context and transcript answer.
  * @returns pass/fail verdict and score in `[0, 1]`.
  */
-export async function gradeAiResearchTask(input: {
-  readonly context: { readonly task: Pick<BenchTask, 'id' | 'data'> }
-  readonly transcript: Pick<GradeInput['transcript'], 'answer'>
-}): Promise<Grade> {
-  const data = input.context.task.data ?? {}
-  const category = typeof data['category'] === 'string' ? data['category'] : ''
-  const answer = input.transcript.answer
+export async function gradeAiResearchTask(input: PackAnswerInput): Promise<Grade> {
+  const { data, category, answer } = packTaskAnswer(input)
 
   if (category === 'paperbench-code-dev') {
     const fixturePath = typeof data['fixture'] === 'string' ? data['fixture'] : ''
     const fixture = paperbenchFixtureSchema.parse(JSON.parse(await readFixtureText(fixturePath)))
-    const parsed = extractJsonObject(answer)
+    const parsed = parseAnswerJsonObject(answer)
     if (parsed === undefined) return { passed: false, score: 0 }
 
     const seeds = Array.isArray(parsed['seeds'])
@@ -166,8 +125,8 @@ export async function gradeAiResearchTask(input: {
       typeof parsed['datasetHash'] === 'string' && isContentHash(parsed['datasetHash']),
       typeof parsed['metricsHash'] === 'string' && isContentHash(parsed['metricsHash']),
       uniqueSeeds.size >= fixture.minSeeds,
-      approxEqual(parsed['baselineF1'], fixture.expectedBaselineF1, fixture.tolerance),
-      approxEqual(parsed['ablationF1'], fixture.expectedAblationF1, fixture.tolerance),
+      isWithinTolerance(parsed['baselineF1'], fixture.expectedBaselineF1, fixture.tolerance),
+      isWithinTolerance(parsed['ablationF1'], fixture.expectedAblationF1, fixture.tolerance),
       typeof parsed['verifiedClaimId'] === 'string' && parsed['verifiedClaimId'].trim() !== '',
     ]
     const hits = checks.filter(Boolean).length
@@ -177,7 +136,7 @@ export async function gradeAiResearchTask(input: {
   if (category === 'mle-bench-lite') {
     const fixturePath = typeof data['fixture'] === 'string' ? data['fixture'] : ''
     const fixture = mleBenchFixtureSchema.parse(JSON.parse(await readFixtureText(fixturePath)))
-    const parsed = extractJsonObject(answer)
+    const parsed = parseAnswerJsonObject(answer)
     if (parsed === undefined) return { passed: false, score: 0 }
 
     const improved = parsed['improvedRocAuc']
@@ -185,7 +144,7 @@ export async function gradeAiResearchTask(input: {
     const checks = [
       parsed['folds'] === fixture.requiredFolds,
       typeof parsed['seed'] === 'number' && Number.isInteger(parsed['seed']) && parsed['seed'] >= 0,
-      approxEqual(baseline, fixture.baselineRocAuc, 0.01),
+      isWithinTolerance(baseline, fixture.baselineRocAuc, 0.01),
       typeof improved === 'number'
         && Number.isFinite(improved)
         && improved >= fixture.minImprovedRocAuc
@@ -202,7 +161,7 @@ export async function gradeAiResearchTask(input: {
   if (category === 'science-agent-bench') {
     const fixturePath = typeof data['fixture'] === 'string' ? data['fixture'] : ''
     const fixture = scienceAgentBenchFixtureSchema.parse(JSON.parse(await readFixtureText(fixturePath)))
-    const parsed = extractJsonObject(answer)
+    const parsed = parseAnswerJsonObject(answer)
     if (parsed === undefined) return { passed: false, score: 0 }
 
     const rmse = parsed['rmse']
@@ -221,7 +180,7 @@ export async function gradeAiResearchTask(input: {
   if (category === 'manuscript-verifier') {
     const fixturePath = typeof data['fixture'] === 'string' ? data['fixture'] : ''
     const fixture = manuscriptFixtureSchema.parse(JSON.parse(await readFixtureText(fixturePath)))
-    const parsed = extractJsonObject(answer)
+    const parsed = parseAnswerJsonObject(answer)
     if (parsed === undefined) return { passed: false, score: 0 }
 
     const spec = resolveAiResearchConfig({
@@ -239,14 +198,14 @@ export async function gradeAiResearchTask(input: {
     )
 
     const expectedCodes = new Set(expected.checks.flatMap(check => check.findings.map(finding => finding.code)))
-    const reportedCodes = new Set(stringList(parsed['detectedCodes']))
+    const reportedCodes = new Set(nonBlankStrings(parsed['detectedCodes']))
     const codesMatch = expectedCodes.size === 0
       ? reportedCodes.size === 0
       : [...expectedCodes].every(code => reportedCodes.has(code))
 
     const checks = [
       parsed['passed'] === expected.passed,
-      approxEqual(parsed['passRate'], expected.passRate, 0.001),
+      isWithinTolerance(parsed['passRate'], expected.passRate, 0.001),
       codesMatch,
     ]
     if (expected.passed) {
@@ -261,43 +220,11 @@ export async function gradeAiResearchTask(input: {
   return { passed, score: passed ? 1 : 0 }
 }
 
-function loadAiResearchSuiteSync(): PackSuite {
-  let rawManifest: unknown
-  try {
-    rawManifest = JSON.parse(readFileSync(fileURLToPath(MANIFEST_URL), 'utf8'))
-  } catch (error: unknown) {
-    throw new BenchError('Pack ai-research eval/manifest.json could not be read or parsed.', 'BENCH_SUITE_INVALID', { cause: error })
-  }
-  const parsed = manifestSchema.safeParse(rawManifest)
-  if (!parsed.success) {
-    throw new BenchError('Pack ai-research eval/manifest.json failed schema validation.', 'BENCH_SUITE_INVALID')
-  }
-  const manifest = parsed.data
-  const tasksUrl = new URL(manifest.tasks, MANIFEST_URL)
-  if (!tasksUrl.href.startsWith(new URL('.', MANIFEST_URL).href)) {
-    throw new BenchError('Pack ai-research tasks path escapes eval directory.', 'BENCH_SUITE_INVALID')
-  }
-  return {
-    id: manifest.suite,
-    version: manifest.version,
-    image: manifest.image,
-    setup: manifest.setup,
-    preset: manifest.preset,
-    thresholds: manifest.thresholds,
-    loadTasks: async ({ limit }): Promise<readonly BenchTask[]> => {
-      const rawTasks: unknown = JSON.parse(await readFile(fileURLToPath(tasksUrl), 'utf8'))
-      if (!Array.isArray(rawTasks)) {
-        throw new BenchError('Pack ai-research eval/tasks.json must contain a JSON array.', 'BENCH_SUITE_INVALID')
-      }
-      const tasks = rawTasks as BenchTask[]
-      return limit === undefined ? tasks : tasks.slice(0, limit)
-    },
-    grade: gradeAiResearchTask,
-    estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
-  }
-}
-
 /** The AI research pack evaluation suite, loaded synchronously without module-scope `await`. */
-const aiResearchPackSuite: PackSuite = loadAiResearchSuiteSync()
+const aiResearchPackSuite: PackSuite = loadBundledPackSuite({
+  pack: 'ai-research',
+  manifest: MANIFEST_URL,
+  grade: gradeAiResearchTask,
+})
 
 export default aiResearchPackSuite

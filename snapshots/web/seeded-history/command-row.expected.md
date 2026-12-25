@@ -1,39 +1,40 @@
-- banner:
-  - navigation "Session hierarchy": Use the read tool twice
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Use the read tool twice
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- navigation "Turn navigation":
-  - button "Jump to turn 1"
-  - button "Jump to turn 2"
-- text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Read files" [expanded]
-- button "Think The user wants me to read a.txt and b.txt, then reply with \"DONE\". Let me do both reads in parallel."
-- button "Read a.txt":
-  - text: Read
-  - button "a.txt"
-- button "Read b.txt":
-  - text: Read
-  - button "b.txt"
-- button "Think Both files have been read. a.txt contains \"alpha\" and b.txt contains \"beta\". I'll now reply with DONE as instructed."
-- paragraph: DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- button "compact Compacted 5 history items (~{{tokens}} tokens)"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Ask first"': Ask first
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "16K tok · Cache hit 98%": 16K tokCache hit 98%
+  - navigation "Turn navigation":
+    - button "Jump to turn 1"
+    - button "Jump to turn 2"
+  - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 2 tools {{duration}}" [expanded]
+  - button "Think"
+  - button "Read a.txt {{duration}}":
+    - text: Read
+    - button "a.txt"
+    - text: {{duration}}
+  - button "Read b.txt {{duration}}":
+    - text: Read
+    - button "b.txt"
+    - text: {{duration}}
+  - button "Think"
+  - paragraph: DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "compact Compacted 5 history items (~{{tokens}} tokens)"
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "16K tok · Cache hit 98%": 16K tokCache hit 98%
+  - 'button "Access mode, current: Ask for approval (Session override)"': Ask for approval
+  - button "Select model, current deepseek-v4-flash": deepseek-v4-flash

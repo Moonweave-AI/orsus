@@ -72,7 +72,7 @@ export function FontSizeRow({ t, role, setFontSize, useStore, expander, fullPage
               disabled={fontSize >= max}
               onClick={() => { setFontSize(fontSize + 1) }}
             >
-              <IconChevronUpOutlineRegular size={9} />
+              <IconChevronUpOutlineRegular size={12} />
             </button>
             <button
               type="button"
@@ -81,7 +81,7 @@ export function FontSizeRow({ t, role, setFontSize, useStore, expander, fullPage
               disabled={fontSize <= min}
               onClick={() => { setFontSize(fontSize - 1) }}
             >
-              <IconChevronDownOutlineRegular size={9} />
+              <IconChevronDownOutlineRegular size={12} />
             </button>
           </span>
         </div>}

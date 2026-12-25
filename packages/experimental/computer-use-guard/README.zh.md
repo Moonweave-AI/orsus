@@ -77,6 +77,8 @@ kind: "package-reference"
 
 **自主级别、污染检测与失败封闭审批。** 常规动作始终通过 `await next()` 委派下游。敏感动作仅在执行智能体具备 Full 自主级别、`ctx.taint` 未将当前 Session 标记为不可信且收件人计划锚定无异常时直接放行，并在打开回合内通过 `ctx.approval.record` 记录 `autonomy-level` 审计对。其余敏感动作会构造 `ComputerActApprovalPayload`（优先调用可选 `ctx.get('hostScreen')?.cropLatestFrame(...)` 获取局部裁剪附件并在缺失时回退到 `action.frameAttachmentId`，同时将 `whatGoesOut.summary` 标注为智能体摘要），令匹配该 Session 的活跃 `ctx.screenSession` 进入 `review` 状态，以 `freshApproval: true` 调用 `ctx.approval.request`，并在 `finally` 中同步调用 `resolveReview`（取消时将控制权交还人类）。仅 `'allowed-once'` 会继续调用 `await next()`；`'rejected'`、`'cancelled'`、`'unavailable'`、缺少 `ctx.approval` 或不在打开回合内请求均以结构化拒绝码（`ACTION_APPROVAL_DENIED` 或 `ACTION_APPROVAL_UNAVAILABLE`）失败封闭。
 
+**拒绝操作即结束本轮。** 当人类拒绝某次 `cua` 或浏览器工具调用的审批后，插件会在该调用记录被拒结果时取消当前回合（`turn/end` 原因为 `aborted`，hook 原因为 `computer-use-guard/refused`），模型不再执行下一步。已排队的用户消息会保留。由 `never` 审批策略自动拒绝的调用以及其他工具的拒绝不会结束回合。
+
 **生命周期与释放。** 全部监听器（`cua/before-action`、跟踪各 Session 最新人类提示的 `session/event` 以及用于清理缓存的 `session/disposed`）均在 `ctx.effect()` 内注册，插件卸载时自动释放。
 
 <a id="further-exploration"></a>

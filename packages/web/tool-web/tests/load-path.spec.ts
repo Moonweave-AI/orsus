@@ -13,7 +13,7 @@ import ToolRuntime from '@moonweaveai/orsus-tools'
 import WebRuntime from '@moonweaveai/orsus-web'
 import * as toolWeb from '@moonweaveai/orsus-tool-web'
 
-describe('dsh-tool-web real-load-path guard', () => {
+describe('orsus-tool-web real-load-path guard', () => {
   it('has no default export and keeps name/inject/Config through unwrapExports', () => {
     expect('default' in toolWeb).toBe(false)
 

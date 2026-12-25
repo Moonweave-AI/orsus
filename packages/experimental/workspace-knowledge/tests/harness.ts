@@ -23,9 +23,26 @@ class FakeInbox {
     return Promise.resolve(stored)
   }
 
+  list(principal: string, section: string, page: { limit: number }): { items: Record<string, unknown>[]; total: number } {
+    const items = this.items.filter(item => item.section === section && (item.to as string[] | undefined)?.includes(principal) === true)
+    return { items: items.slice(0, page.limit), total: items.length }
+  }
+
+  expireRetiredRequests(prefix: string): Promise<void> {
+    this.items.forEach((item, index) => {
+      const trigger = (item.basis as { trigger?: string }).trigger
+      if (item.state === 'open' && trigger?.startsWith(prefix) === true) this.items[index] = { ...item, state: 'expired' }
+    })
+    return Promise.resolve()
+  }
+
   onChange(listener: (change: { type: string; item: Record<string, unknown> }) => void): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
+  }
+
+  registerApproverPolicy(): () => void {
+    return () => {}
   }
 
   settle(index: number, state: string, principal: string): void {
@@ -35,10 +52,13 @@ class FakeInbox {
   }
 }
 
-/** Host with a mounted directory and the people most tests need. */
-export async function setup() {
+/**
+ * Host with a mounted directory and the people most tests need.
+ * @param seed - writes what an earlier Host left, before the knowledge plugin mounts.
+ */
+export async function setup(seed?: (ctx: Context, at: { readonly spaceId: string; readonly directory: string }) => Promise<void>) {
   vi.useFakeTimers({ toFake: ['Date'] })
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-knowledge-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-knowledge-'))
   const ctx = new Context()
   await mountMemoryStorageDomain(ctx)
   await ctx.plugin(SpaceRegistry)
@@ -69,7 +89,8 @@ export async function setup() {
     if (spec.name === 'workspace_knowledge') knowledge = opened
     return opened
   })
-  await ctx.plugin(plugin, plugin.Config({ maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' }))
+  await seed?.(ctx, { spaceId: space.id, directory })
+  await ctx.plugin(plugin, plugin.Config({ maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' }))
   const domain = ctx.workspaceDomain
   const changes: WorkspaceChange[] = []
   domain.watch(change => changes.push(change))

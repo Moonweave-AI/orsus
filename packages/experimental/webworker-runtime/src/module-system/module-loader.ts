@@ -17,8 +17,8 @@ import { dirname, fileUrlToPath, isAbsolute, join, pathToFileUrl, resolve as res
 import { WRAPPER_PARAMS } from '../image-layout.ts'
 import type { MemoryVfs } from '../storage/memory.ts'
 
-/** Condition keys honoured in `exports`, in order; `node` is deliberately absent. */
-export const DEFAULT_CONDITIONS = ['browser', 'require', 'import', 'default'] as const
+/** Condition keys honoured in `exports`; the package's own key order decides, and `node` is deliberately absent. */
+export const DEFAULT_CONDITIONS = ['worker', 'browser', 'require', 'import', 'default'] as const
 
 /** Extensions probed when a specifier has no usable one. */
 const EXTENSIONS = ['.js', '.json', '.mjs', '.cjs'] as const
@@ -56,6 +56,8 @@ export interface WorkerInternalResolution {
 
 interface ModuleRecord {
   readonly module: { exports: unknown }
+  /** Import bindings of other modules in a cycle, set again once this module has run; absent afterwards. */
+  waiting?: Array<() => void>
 }
 
 /** Resolution helpers carried by a Worker-backed CommonJS require. */
@@ -138,7 +140,7 @@ export class WorkerModuleLoader {
 
   constructor(options: WorkerModuleLoaderOptions) {
     this.vfs = options.vfs
-    this.root = options.root ?? '/dsh'
+    this.root = options.root ?? '/orsus'
     // A Map, not the record itself: a specifier that names an Object prototype
     // member must miss the table the way any other unregistered name does.
     this.staticModules = new Map(Object.entries(options.staticModules))
@@ -351,7 +353,8 @@ export class WorkerModuleLoader {
       return parsed
     }
     const exports: Record<string, unknown> = {}
-    const record: ModuleRecord = { module: { exports } }
+    const waiting: Array<() => void> = []
+    const record: ModuleRecord = { module: { exports }, waiting }
     this.modules.set(path, record)
     this.stack.push(path)
     try {
@@ -373,9 +376,12 @@ export class WorkerModuleLoader {
             const resolution = this.resolve(specifier, directory)
             return resolution.kind === 'static' ? resolution.specifier : pathToFileUrl(resolution.path)
           },
+          whenLoaded: (imported: unknown, set: () => void): boolean => this.whenLoaded(imported, set),
         },
         this.als,
       )
+      delete record.waiting
+      for (const set of waiting) set()
       return record.module.exports
     } catch (reason) {
       this.modules.delete(path)
@@ -383,6 +389,28 @@ export class WorkerModuleLoader {
     } finally {
       this.stack.pop()
     }
+  }
+
+  /**
+   * Set an import binding now and again after the imported module has run, when a cycle imports it while it is loading.
+   * Until then a binding that the module has not initialized stays undefined; Node throws on such an early read.
+   * @param imported - Exports of the imported module.
+   * @param set - Reads the export and assigns the local binding.
+   * @returns False when the module is not loading, in which case nothing was set.
+   */
+  private whenLoaded(imported: unknown, set: () => void): boolean {
+    const waiting = this.stack
+      .map(path => this.modules.get(path))
+      .find(record => record?.module.exports === imported)?.waiting
+    if (waiting === undefined) return false
+    waiting.push(set)
+    try {
+      set()
+    } catch (error) {
+      // The export is a `let`, `const` or `class` that has not been evaluated yet.
+      if (!(error instanceof ReferenceError)) throw error
+    }
+    return true
   }
 
   /**

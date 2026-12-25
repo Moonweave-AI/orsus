@@ -33,7 +33,7 @@ describe('MemberAvatar', () => {
     const avatars = [...container.querySelectorAll('[data-kind]')]
     expect(avatars.map(node => node.getAttribute('data-kind'))).toEqual(['human', 'human', 'agent'])
     expect(avatars.map(node => node.getAttribute('data-size'))).toEqual(['24', '24', '24'])
-    expect(avatars[0]?.textContent).toBe('AD')
+    expect(avatars[0]?.textContent).toBe('A')
     expect(avatars[1]?.textContent).toBe('?')
     expect(avatars[2]?.querySelector('svg')).not.toBeNull()
 
@@ -78,10 +78,12 @@ describe('MemberPicker', () => {
     picker([], true, zh)
     const search = screen.getByLabelText(zh['member.search'])
     fireEvent.change(search, { target: { value: ' rev ' } })
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    const members = () => screen.queryAllByRole('button').filter(button => button.hasAttribute('aria-pressed'))
+    expect(members()).toHaveLength(1)
+    expect(screen.getByRole('button', { name: zh['member.clearSearch'] })).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
     fireEvent.change(search, { target: { value: 'zzz' } })
-    expect(screen.queryAllByRole('button')).toHaveLength(0)
+    expect(members()).toHaveLength(0)
     expect(screen.getByRole('status').textContent).toBe(zh['member.empty'])
   })
 })

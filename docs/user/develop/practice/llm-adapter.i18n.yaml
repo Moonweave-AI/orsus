@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/develop/practice/llm-adapter.md
 /llm-adapters:
-  en: 3ed9fd352e2c3edd
-  zh: f575c12bb4409a7f
+  en: e183df6b7579d457
+  zh: 3d9fc91b97b96e40
 /llm-adapters/overview:
   en: 613076de2e5c7c2d
   zh: 9df5bf6bca93267f

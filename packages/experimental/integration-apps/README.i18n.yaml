@@ -1,0 +1,67 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/integration-apps/README.md
+/:
+  en: bd636cd19940dbf0
+  zh: 71c36bdfabbccdcf
+/moonweaveai-orsus-experimental-integration-apps:
+  en: 2330a7db20b4d36b
+  zh: 8453868bc6dc69f2
+/moonweaveai-orsus-experimental-integration-apps/summary:
+  en: e5984b815bda5739
+  zh: 2d0b5e1a95a5e90d
+/moonweaveai-orsus-experimental-integration-apps/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 762ac2d89989b648
+/moonweaveai-orsus-experimental-integration-apps/use-this-package:
+  en: bbff250eba0f1b89
+  zh: b20a47f82d8ab6e0
+/moonweaveai-orsus-experimental-integration-apps/use-this-package/when-to-load-it:
+  en: b467ee36631d44f8
+  zh: 0d25e06aa8da99fd
+/moonweaveai-orsus-experimental-integration-apps/use-this-package/minimal-configuration:
+  en: 31be81cc75803641
+  zh: 57435deb43a6ec4c
+/moonweaveai-orsus-experimental-integration-apps/use-this-package/registered-apps:
+  en: fde779430b45726b
+  zh: 0ee407fd190db5c8
+/moonweaveai-orsus-experimental-integration-apps/use-this-package/addresses-secrets-limits-and-paid-use:
+  en: 0f784d35890354f4
+  zh: 1c7cdedc1a250015
+/moonweaveai-orsus-experimental-integration-apps/understand-the-implementation:
+  en: f3d4f7ea2fe49d66
+  zh: 830e02c8acfa8523
+/moonweaveai-orsus-experimental-integration-apps/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-integration-apps/model-experience/registered-operations-and-inputs:
+  en: 0dc88f34a5391dc6
+  zh: ddd8ec40bb4e39cf
+/moonweaveai-orsus-experimental-integration-apps/model-experience/registered-operations-and-inputs/what-the-model-sees:
+  en: fbc2ba94d45a72d7
+  zh: 61dbc192e4ae189b
+/moonweaveai-orsus-experimental-integration-apps/model-experience/registered-operations-and-inputs/token-effect:
+  en: 897953627e2e277a
+  zh: d8dee6d6688563fd
+/moonweaveai-orsus-experimental-integration-apps/model-experience/registered-operations-and-inputs/kv-cache-effect:
+  en: c89c2a61c6825051
+  zh: 84f9e4c667463258
+/moonweaveai-orsus-experimental-integration-apps/model-experience/operation-outputs-and-approval-previews:
+  en: 5b0dd505ab80eea2
+  zh: 71911b120b4e1c37
+/moonweaveai-orsus-experimental-integration-apps/model-experience/operation-outputs-and-approval-previews/what-the-model-sees:
+  en: 57165893cc5676f1
+  zh: a7be62e443bc4a3f
+/moonweaveai-orsus-experimental-integration-apps/model-experience/operation-outputs-and-approval-previews/token-effect:
+  en: a8a8484f980e992f
+  zh: 185b67de026a3f51
+/moonweaveai-orsus-experimental-integration-apps/model-experience/operation-outputs-and-approval-previews/kv-cache-effect:
+  en: 4a090552ded5f9c7
+  zh: 9a0289c7f49ccd8d
+/moonweaveai-orsus-experimental-integration-apps/known-limitations-and-deferred-work:
+  en: dfa82c2faf07cf36
+  zh: dd46ed66229f0b74
+/moonweaveai-orsus-experimental-integration-apps/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 6acef3b2d1929a55

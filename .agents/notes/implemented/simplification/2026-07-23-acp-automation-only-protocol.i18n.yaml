@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-07-23-acp-automation-only-protocol.md
 /agent-note-acp-as-an-automation-only-protocol:
-  en: 2881e2b2f824bbb5
-  zh: 8c9020f06bd61a0e
+  en: c77574ddf0dfbad5
+  zh: fd1a9d41bb23a406
 /agent-note-acp-as-an-automation-only-protocol/problem:
   en: 5123f99030ae618e
   zh: fa62dc7b9a4b9fef
 /agent-note-acp-as-an-automation-only-protocol/decision:
-  en: 9b7fcba3d91290dd
-  zh: 4d202ec712e2f427
+  en: c0161d15fc92c9c4
+  zh: 37e7946c00317007
 /agent-note-acp-as-an-automation-only-protocol/snapshot-boundary:
   en: 4f015bfadd7027e2
   zh: 7d68f4c3b9a875d5

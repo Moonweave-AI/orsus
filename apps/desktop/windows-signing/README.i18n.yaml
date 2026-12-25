@@ -6,8 +6,8 @@
   en: 5b2af461afadb867
   zh: c7558c795a752944
 /windows-signing-and-runner-operations:
-  en: 65f1ac70a69830fd
-  zh: cd5825b41e9e30f4
+  en: 847279262b39e7c4
+  zh: e6ac5e889633a831
 /windows-signing-and-runner-operations/summary:
   en: 3eec637b807a2d4c
   zh: e042992b9ea83345
@@ -18,26 +18,26 @@
   en: 0c261f3948178d55
   zh: 1086cd882468ad8f
 /windows-signing-and-runner-operations/machine-setup-and-runner-startup:
-  en: bb889e9514678d1c
-  zh: 48cbec1e907d6a2b
+  en: 8c05c2ef2d38da61
+  zh: c02d350a793cc186
 /windows-signing-and-runner-operations/machine-setup-and-runner-startup/supervised-startup:
-  en: d32f9f8ce9f5b861
-  zh: 80d9078a7763f85d
+  en: f6596ca54957bae9
+  zh: 10bea31fcaadaaf4
 /windows-signing-and-runner-operations/signing-configuration:
-  en: 3d708e5c4157cf3f
-  zh: 0981cae4c8cfb366
+  en: a019dcc01e316140
+  zh: 13fc9772ca4ba437
 /windows-signing-and-runner-operations/signing-and-timestamp-completion:
-  en: e42565e00283e3f6
-  zh: 584a33f07b50fd5b
+  en: da381e0d925ed15a
+  zh: fb0ab2e8ba53b93b
 /windows-signing-and-runner-operations/failure-records-and-operator-recovery:
   en: c2d0152b880be781
   zh: f46f068de6be4849
 /windows-signing-and-runner-operations/signature-cache-and-concurrent-stages:
-  en: 1ed65c38b92d5510
-  zh: efb8454cc86d07e1
+  en: bf091bcd533c9382
+  zh: abfd7f2ee35f323e
 /windows-signing-and-runner-operations/verification-limits:
-  en: 94a471410c84a1c7
-  zh: 115228e4ca36581d
+  en: 02baae4d96f626da
+  zh: bd53e9ea039a015e
 /windows-signing-and-runner-operations/dev-note:
   en: b75c8458928b72b9
   zh: 003ba4e17b4b5269

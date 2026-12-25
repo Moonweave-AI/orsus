@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** Deep branch coverage for ManageLabels, Labels, Flows, ImportExport, and Dialogs. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import {
   CancelTaskDialog, CommitField, DateField, ManageViewsDialog, MilestonesDialog, ProjectDialog, SaveViewDialog, TrashDialog,
 } from '../src/client/projects/Dialogs.tsx'
@@ -18,7 +19,10 @@ const ready = <T,>(items: readonly T[]) => ({ items, status: 'ready' as const })
 const id = (value: string): never => value as never
 const okRes = (value: unknown = 'id-1') => ({ ok: true as const, value, id: 'a1', patches: [] })
 
-function makeModel(extraKinds: Record<string, { items: readonly unknown[]; status: 'ready' }> = {}, run = vi.fn(async () => okRes())): { model: WorkModel; run: typeof run } {
+function makeModel<R = Mock<() => Promise<ReturnType<typeof okRes>>>>(
+  extraKinds: Record<string, { items: readonly unknown[]; status: 'ready' }> = {},
+  run: R = vi.fn(async () => okRes()) as R,
+): { model: WorkModel; run: R } {
   const state = stateOf({
     project: ready([project({ lead: 'alice', members: ['alice'] }), project({ id: id('p2'), name: 'Docs', lead: null, members: [] })]),
     task: ready([
@@ -38,7 +42,7 @@ function makeModel(extraKinds: Record<string, { items: readonly unknown[]; statu
     ]),
     ...extraKinds,
   })
-  const model = buildModel(state, TODAY, run as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
+  const model = buildModel(state, TODAY, run as never, t, 'en', { activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })) as never, undo: vi.fn() as never })
   return { model, run }
 }
 
@@ -84,7 +88,7 @@ describe('ManageLabels & LabelPicker', () => {
     fireEvent.blur(rowInput)
     await waitFor(() => { expect((rowInput as HTMLInputElement).value).toBe('Bug') })
     // Show tasks using label
-    fireEvent.click(screen.getByRole('button', { name: '1 tasks' }))
+    fireEvent.click(screen.getByRole('button', { name: '1 task' }))
     expect(onShow).toHaveBeenCalledWith('bug')
     // Toggle merge open & closed, delete confirm open & cancel for uses>0+views>0 and uses===0
     const mergeBtns = screen.getAllByLabelText('Merge into another label')
@@ -211,6 +215,27 @@ describe('Flows: NewTaskDialog, NewProjectDialog, taskMenuItems, DeleteTaskDialo
     cleanup()
     render(<WorkProvider model={noProjM}><NewTaskDialog onCreate={onCreate} onClose={onClose} /></WorkProvider>)
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('selects the first project once the projects load behind an open dialog', async () => {
+    const run = vi.fn(async () => okRes())
+    const before = makeModel({ project: ready([]), milestone: ready([]) }, run).model
+    const after = makeModel({}, run).model
+    const onCreate = vi.fn(); const onClose = vi.fn()
+    const task = render(<WorkProvider model={before}><NewTaskDialog onCreate={onCreate} onClose={onClose} /></WorkProvider>)
+    task.rerender(<WorkProvider model={after}><NewTaskDialog onCreate={onCreate} onClose={onClose} /></WorkProvider>)
+    const [title] = within(screen.getByRole('dialog')).getAllByRole('textbox')
+    fireEvent.change(title as HTMLElement, { target: { value: 'Opened early' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Create task/ }))
+    expect(onCreate).toHaveBeenCalledWith('Opened early', expect.objectContaining({ project: 'launch' }), false)
+    cleanup()
+    const dates = render(<WorkProvider model={before}><MilestonesDialog project="" onClose={onClose} /></WorkProvider>)
+    dates.rerender(<WorkProvider model={after}><MilestonesDialog project="" onClose={onClose} /></WorkProvider>)
+    expect(screen.getAllByLabelText('Milestone name')).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText('New milestone name'), { target: { value: 'GA' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => { expect(run).toHaveBeenCalled() })
+    expect(run.mock.calls[0]).toMatchObject([{ action: 'createMilestone', input: { project: 'launch', title: 'GA' } }, false])
   })
 
   it('covers NewProjectDialog fallback actor, validation, lead/team pickers, and submit', () => {
@@ -351,11 +376,10 @@ describe('ImportExport & Dialogs', () => {
     expect(onCommit).toHaveBeenCalledWith('C')
     view.rerender(<WorkProvider model={model}><CommitField value="D" label="CF" onCommit={onCommit} /><DateField days={0} label="DF" onChange={onDate} /></WorkProvider>)
     expect(screen.getByLabelText<HTMLInputElement>('CF').value).toBe('D')
-    fireEvent.click(screen.getByRole('button', { name: 'DF' }))
-    fireEvent.keyDown(document, { key: 'Escape' })
+    const date = screen.getByLabelText<HTMLInputElement>('DF')
+    fireEvent.change(date, { target: { value: '' } })
     expect(onDate).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'DF' }))
-    fireEvent.click(screen.getAllByRole('gridcell')[10] as HTMLElement)
+    fireEvent.change(date, { target: { value: date.value.replace(/\d\d$/, '28') } })
     expect(onDate).toHaveBeenCalledOnce()
     // SaveViewDialog duplicate error + Cmd+Enter (empty and non-empty) + non-string value
     view.rerender(<WorkProvider model={model}><SaveViewDialog draft={{ view: 'list', by: 'status', filters: {}, q: '' }} onClose={vi.fn()} onSaved={vi.fn()} /></WorkProvider>)
@@ -441,5 +465,159 @@ describe('ImportExport & Dialogs', () => {
     view.rerender(<WorkProvider model={model}><ProjectDialog key="arch" project={archProj} onClose={vi.fn()} /></WorkProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
     await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'restoreProject' }), false) })
+  })
+})
+
+describe('dialog goal link and Done footers', () => {
+  it('saves the linked goal chosen in the project dialog', async () => {
+    const { model, run } = makeModel({ goal: ready([{ id: id('g1'), rev: 1, title: 'Ship v1', projects: [] }]) })
+    render(<WorkProvider model={model}><ProjectDialog project={model.projects[0]!} onClose={vi.fn()} /></WorkProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Linked goal' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Ship v1' }))
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }))
+    await waitFor(() => {
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'updateProject', input: { id: model.projects[0]!.id, patch: { goalId: 'g1' } },
+      }), false)
+    })
+  })
+
+  it('closes ManageViews and Milestones from their Done button', () => {
+    const { model } = makeModel()
+    const onViews = vi.fn(); const onMilestones = vi.fn()
+    const view = render(<WorkProvider model={model}><ManageViewsDialog onClose={onViews} /></WorkProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onViews).toHaveBeenCalledOnce()
+    view.rerender(<WorkProvider model={model}><MilestonesDialog project="launch" onClose={onMilestones} /></WorkProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onMilestones).toHaveBeenCalledOnce()
+  })
+})
+
+describe('CSV export round trip', () => {
+  it('writes member and project ids and imports them back with owner, labels and date', async () => {
+    const run = vi.fn(async () => okRes('made'))
+    const { model } = makeModel({}, run)
+    const source = model.tasks[0]!
+    const task = { ...source, title: ['Round trip', 'Round trip'] as typeof source.title, status: 'todo' as const, assignee: model.people[0]!.id, project: model.projects[0]!.id, labels: [model.labels[0]!.id], due: 3 }
+    render(<WorkProvider model={model}><ExportDialog tasks={[task]} onClose={vi.fn()} /></WorkProvider>)
+    const csv = screen.getByLabelText('Preview').textContent
+    expect(csv).toContain(`,${model.people[0]!.id},${model.projects[0]!.id},${model.labels[0]!.name[0]},`)
+    cleanup()
+    render(<WorkProvider model={model}><ImportDialog onClose={vi.fn()} /></WorkProvider>)
+    fireEvent.change(screen.getByLabelText('CSV content'), { target: { value: csv } })
+    fireEvent.click(screen.getByRole('button', { name: /^Import 1/ }))
+    await waitFor(() => { expect(run).toHaveBeenCalled() })
+    expect(JSON.stringify(run.mock.calls)).toContain(`"assignee":"${model.people[0]!.id}"`)
+    expect(JSON.stringify(run.mock.calls)).toContain(`"labels":["${model.labels[0]!.id}"]`)
+    expect(JSON.stringify(run.mock.calls)).toContain('"due":')
+    cleanup()
+    render(<WorkProvider model={model}><ExportDialog tasks={[{ ...model.tasks[0]!, assignee: 'departed', project: 'removed' }]} onClose={vi.fn()} /></WorkProvider>)
+    expect(screen.getByLabelText('Preview').textContent).not.toContain('departed')
+  })
+})
+
+describe('CommitField closed without a blur', () => {
+  it('stores the typed text once, and nothing after it was typed back or escaped', () => {
+    const onCommit = vi.fn()
+    const open = () => render(<CommitField value="Mine" label="Name" onCommit={onCommit} />)
+    const type = (value: string): void => { fireEvent.change(screen.getByLabelText('Name'), { target: { value } }) }
+    const first = open()
+    type('Theirs')
+    first.unmount()
+    expect(onCommit.mock.calls).toEqual([['Theirs']])
+    onCommit.mockClear()
+    const reverted = open()
+    type('Theirs')
+    type('Mine')
+    reverted.unmount()
+    const escaped = open()
+    type('Theirs')
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' })
+    escaped.unmount()
+    const replaced = open()
+    type('Theirs')
+    replaced.rerender(<CommitField value="Renamed" label="Name" onCommit={onCommit} />)
+    replaced.unmount()
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+})
+
+describe('formula-like text in CSV', () => {
+  it('is written guarded and imported as it was', async () => {
+    const { model, run } = makeModel()
+    const tasks = [{ ...model.tasks[0]!, title: ['=1+1', '=1+1'] as [string, string] }]
+    const view = render(<WorkProvider model={model}><ExportDialog tasks={tasks} onClose={vi.fn()} /></WorkProvider>)
+    expect(screen.getByLabelText('Preview').textContent).toContain("'=1+1")
+    view.rerender(<WorkProvider model={model}><ImportDialog onClose={vi.fn()} /></WorkProvider>)
+    fireEvent.change(screen.getByLabelText('CSV content'), { target: { value: "title\n'=1+1" } })
+    fireEvent.click(screen.getByRole('button', { name: /Import 1 tasks/ }))
+    const input: unknown = expect.objectContaining({ title: '=1+1' })
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'createTask', input }), false) })
+  })
+})
+
+describe('ProjectDialog delete task-move guard and CSV import truthfulness', () => {
+  it('aborts deleteProject and displays an error when moving tasks to another project fails', async () => {
+    const run = vi.fn(async (call: { action: string }) => {
+      if (call.action === 'moveTask') {
+        return { ok: false as const, status: 'forbidden' as const, reason: { key: 'act.viewer' } }
+      }
+      return okRes()
+    })
+    const { model } = makeModel({}, run)
+    const targetProject = model.projects[0]!
+    const secondProject = { ...targetProject, id: 'p-dest', name: ['Destination', 'Destination'] as [string, string], status: 'active' as const }
+    const richerModel = { ...model, projects: [targetProject, secondProject] }
+    const onClose = vi.fn()
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={richerModel}>
+          <ProjectDialog project={targetProject} onClose={onClose} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Where tasks go' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Move to "Destination"' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete project' }))
+
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'moveTask' }), false) })
+    expect(run).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'deleteProject' }), expect.anything())
+    expect(onClose).not.toHaveBeenCalled()
+    expect((await screen.findByRole('alert')).textContent).toContain('permission')
+  })
+
+  it('keeps ImportDialog open when all CSV rows fail and toasts only the succeeded count on partial failure', async () => {
+    const toasts: { v?: string; title: string }[] = []
+    let attempt = 0
+    const run = vi.fn(async (call: { action: string }) => {
+      if (call.action === 'createTask') {
+        attempt += 1
+        if (attempt <= 2) return { ok: false as const, status: 'unavailable' as const, reason: { key: 'workspace.unavailable' }, error: { code: 'offline', message: 'offline' } }
+        if (attempt === 3) return okRes('CAN-10')
+        return { ok: false as const, status: 'forbidden' as const, reason: { key: 'act.viewer' } }
+      }
+      return okRes()
+    })
+    const { model } = makeModel({}, run)
+    const onClose = vi.fn()
+    render(
+      <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
+        <WorkProvider model={model}>
+          <ImportDialog onClose={onClose} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.change(screen.getByLabelText('CSV content'), { target: { value: 'title\nRow One\nRow Two' } })
+    fireEvent.click(screen.getByRole('button', { name: /Import 2 tasks/ }))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('Cannot reach the workspace') })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(toasts.some(item => item.title.startsWith('Imported'))).toBe(false)
+
+    // Retry with 1 success + 1 failure -> toasts exact partial counts and closes.
+    fireEvent.click(screen.getByRole('button', { name: /Import 2 tasks/ }))
+    await waitFor(() => { expect(onClose).toHaveBeenCalledTimes(1) })
+    expect(toasts.some(item => item.title === 'Imported 1 tasks, 1 failed')).toBe(true)
   })
 })

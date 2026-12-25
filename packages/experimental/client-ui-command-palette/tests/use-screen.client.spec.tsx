@@ -111,4 +111,21 @@ describe('command-palette "Use my screen" (CU-16)', () => {
     await directService.selectItem('command:use-screen')
     expect(directUseScreen).toHaveBeenCalledTimes(1)
   })
+
+  it('withholds "Use my screen" when screenSessionEntry is unavailable or desktop lacks screen.open, and surfaces open failures', async () => {
+    vi.stubGlobal('orsusDesktop', { protocolVersion: 1 })
+    const unavail = await setupPalette({ lang: 'en', screenService: { available: false, open: vi.fn() } })
+    unavail.runtime.ctx.commandPalette.open({ filter: 'commands' })
+    expect(unavail.runtime.ctx.commandPalette.getSnapshot().rows.some(row => row.id === 'command:use-screen')).toBe(false)
+    vi.unstubAllGlobals()
+
+    const failingOpen = vi.fn(async () => ({ opened: false }))
+    const { runtime } = await setupPalette({ lang: 'en', screenService: { available: true, open: failingOpen } })
+    const service = runtime.ctx.commandPalette
+    service.open({ query: 'use my screen' })
+    await service.selectItem('command:use-screen')
+    expect(failingOpen).toHaveBeenCalledWith({ source: 'palette' })
+    expect(service.getSnapshot().open).toBe(true)
+    expect(service.getSnapshot().runFailed).toBe(true)
+  })
 })

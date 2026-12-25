@@ -1,9 +1,22 @@
 /** Search overlays the current page and filters only pages visible to the current principal. */
 import { appLocale } from './format-locale.ts'
 import { useRef, useState } from 'react'
-import { Button, Menu, Modal, MarkdownText, IconSearchOutlineRegular, IconCloseOutlineRegular,
-  IconDeliverDocRegular, IconDatabaseOutlineRegular, IconAgentPresetOutlineRegular, IconClockOutlineRegular,
-  IconChevronRightOutlineRegular, IconRefreshOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  EmptyState, Button,
+  Menu,
+  Modal,
+  MarkdownText,
+  IconSearchOutlineRegular,
+  IconCloseOutlineRegular,
+  IconDeliverDocRegular,
+  IconDatabaseOutlineRegular,
+  IconAgentPresetOutlineRegular,
+  IconClockOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconRefreshOutlineRegular,
+  isComposingKey,
+  IconButton,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
@@ -78,7 +91,7 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
       <input data-modal-autofocus aria-label={t('search')} placeholder={t('search.placeholder')} value={query}
         onChange={(event) => { search(event.target.value) }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
+          if (isComposingKey(event)) return
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             const next = Math.max(0, Math.min(matching.length - 1, selected + (event.key === 'ArrowDown' ? 1 : -1)))
@@ -91,7 +104,7 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
             if (page !== undefined) onOpen(page.id)
           }
         }} />
-      <button className={css.close} aria-label={t('confirm.cancel')} onClick={onClose}><IconCloseOutlineRegular size={16} /></button>
+      <IconButton icon={IconCloseOutlineRegular} label={t('confirm.cancel')} onClick={onClose} />
     </div>
     <div className={css.filters}>
       <SpaceValuePicker label={t('search.creator')} value={creator} locked={false} t={t}
@@ -105,7 +118,7 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
           }))]} onSelect={(value) => { setParent(value); setSelected(0) }} />
       <Menu portal compact dense listClassName={css.dateMenu} open={dateOpen} onClose={() => { setDateOpen(false) }}
         anchor={<Button size="sm" variant="ghost" onClick={() => { setDateOpen(!dateOpen) }}>
-          <IconClockOutlineRegular size={15} />{after || before ? [after, before].filter(Boolean).join(' – ') : t('search.date')}
+          <IconClockOutlineRegular size={16} />{after || before ? [after, before].filter(Boolean).join(' – ') : t('search.date')}
         </Button>}>
         <div className={css.dateFields}>
           <label>{t('search.after')}<input type="date" value={after} onChange={(event) => { setAfter(event.target.value); setSelected(0) }} /></label>
@@ -128,18 +141,18 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
           className={css.result} data-selected={index === selected} onMouseEnter={() => { setSelected(index) }}
           onClick={() => { onOpen(page.id) }}>
           <span className={css.icon}>{avatar ? <img src={avatar} alt="" /> : agent?.avatar.kind === 'emoji' ? <SpaceIconValue value={agent.avatar.value} size={19} />
-            : (page.icon ? <SpaceIconValue value={page.icon} size={19} /> : null) || (agent ? <IconAgentPresetOutlineRegular size={19} />
-              : page.organizationRole === 'database' ? <IconDatabaseOutlineRegular size={19} /> : <IconDeliverDocRegular size={19} />)}</span>
+            : (page.icon ? <SpaceIconValue value={page.icon} size={19} /> : null) || (agent ? <IconAgentPresetOutlineRegular size={20} />
+              : page.organizationRole === 'database' ? <IconDatabaseOutlineRegular size={20} /> : <IconDeliverDocRegular size={20} />)}</span>
           <span className={css.resultText}>
             <span className={css.resultTitle}><MarkdownText text={displayPageTitle(page.title, t('page.new'))}
               labels={{ code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') }, footnotes: t('markdown.footnotes') }} /></span>
             <span className={css.path}>{snapshot?.space.title}
-              {owner ? <><IconChevronRightOutlineRegular size={11} />{owner.title}</> : null}</span>
+              {owner ? <><IconChevronRightOutlineRegular size={12} />{owner.title}</> : null}</span>
           </span>
           <time dateTime={page.updatedAt}>{new Date(page.updatedAt).toLocaleDateString(appLocale())}</time>
         </button>
       })}
-      {matching.length === 0 ? <div className={css.empty}><IconSearchOutlineRegular size={24} /><p>{t('search.empty')}</p><span>{t('search.emptyHint')}</span></div> : null}
+      {matching.length === 0 ? <EmptyState compact illustration="search-none" title={t('search.empty')} body={t('search.emptyHint')} /> : null}
     </div>
     <div className={css.footer}><span>↑ ↓ {t('search.navigate')}</span><span>↵ {t('nav.open')}</span><span>⎋ {t('confirm.cancel')}</span></div>
   </Modal>

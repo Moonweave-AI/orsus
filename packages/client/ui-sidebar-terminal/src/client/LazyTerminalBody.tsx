@@ -1,6 +1,7 @@
 /** Load xterm only after a terminal body is mounted. */
 import { lazy, Suspense, type ReactNode } from 'react'
 import type { TerminalBodyProps } from './terminal.tsx'
+import { TerminalIcon } from './TerminalIcon.tsx'
 
 const LoadedTerminalBody = lazy(async () => ({ default: (await import('./terminal.tsx')).TerminalBody }))
 
@@ -10,5 +11,6 @@ const LoadedTerminalBody = lazy(async () => ({ default: (await import('./termina
  * @returns the deferred terminal renderer.
  */
 export function LazyTerminalBody(props: TerminalBodyProps): ReactNode {
-  return <Suspense fallback={null}><LoadedTerminalBody {...props} /></Suspense>
+  // The glyph is passed in: importing it in the deferred chunk would split it into a chunk the entry must load synchronously.
+  return <Suspense fallback={null}><LoadedTerminalBody {...props} glyph={<TerminalIcon size={14} />} /></Suspense>
 }

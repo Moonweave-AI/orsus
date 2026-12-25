@@ -1,5 +1,5 @@
 /**
- * Register a Orsus-backed provider in `ctx.web`. It calls the Anthropic-compatible Messages API
+ * Register an Orsus-backed provider in `ctx.web`. It calls the Anthropic-compatible Messages API
  * with native `web_search_20250305`. A search initiated by a Session on the Orsus account route
  * authenticates with the account token when the account service allows the search endpoint;
  * every other search reuses `ORSUS_API_KEY`. The provider does not reuse `ORSUS_BASE_URL`;
@@ -82,7 +82,7 @@ export const Config = z.object({
  */
 const SEARCH_BASE_URL_ENV = 'ORSUS_SEARCH_BASE_URL'
 
-/** Provider route id `dsh-llm-orsus-account` registers; `request/context` events record it per Session. */
+/** Provider route id `orsus-llm-orsus-account` registers; `request/context` events record it per Session. */
 const ACCOUNT_PROVIDER = 'orsus-account'
 
 /** Settings namespace carrying this provider's endpoint, model, and key reference. */

@@ -295,3 +295,77 @@ describe('Session model synchronization fallbacks', () => {
     expect(update).not.toHaveBeenCalled()
   })
 })
+
+describe('the swarm timeline of work recorded elsewhere', () => {
+  it('places saved team sessions and harness runs in the Space whose folder holds them', async () => {
+    let space = ''
+    const listeners: ((event: { runId: string }) => void)[] = []
+    const run = (runId: string, cwd?: string) => ({
+      runId, cwd, harnessId: 'codex', label: runId, status: 'completed', createdAt: 1000, startedAt: 1100, endedAt: 1900,
+    })
+    const host = await setup({
+      beforeComms: async (ctx) => {
+        space = ctx.spaceRegistry.listSpaces()[0]!.id
+        ctx.provide('harnessScheduler' as never, {
+          listRuns: () => [run('listed', `C:\\work\\spaces\\${space}\\repo`), run('nowhere'), run('elsewhere', '/tmp/x')],
+          getRun: (id: string) => id === 'later' ? run('later', `/home/.orsus/workspaces/${space}`) : undefined,
+          onEvent: (listener: (event: { runId: string }) => void) => {
+            listeners.push(listener)
+            return () => {}
+          },
+        } as never)
+        ctx.provide('sessionPersistence' as never, {
+          list: () => Promise.resolve([
+            { id: 'ses-team', cwd: `/home/.orsus/workspaces/${space}`, createdAt: '2026-01-02T00:00:00.000Z' },
+            { id: 'ses-stray', cwd: '/tmp/x' },
+          ]),
+        } as never)
+        ctx.provide('sessionProjectionCache' as never, {
+          cachedSnapshot: (header: { id: string }) => ({
+            values: {
+              agentTeam: {
+                teamId: header.id,
+                spans: [{ id: 'sp', agentId: 'lead', agentName: 'Lead', kind: 'worker', label: header.id, startMs: 1100, endMs: 1800 }],
+              },
+            },
+          }),
+        } as never)
+      },
+    })
+    for (const listener of listeners) {
+      listener({ runId: 'later' })
+      listener({ runId: 'unknown' })
+    }
+    await vi.waitFor(() => {
+      const timeline = host.ctx.swarmHistory.querySwarmTimeline({ spaceId: space })
+      const sessions = JSON.stringify(timeline)
+      expect(sessions).toContain('listed')
+      expect(sessions).toContain('later')
+      expect(sessions).toContain('ses-team')
+      expect(sessions).not.toContain('elsewhere')
+      expect(sessions).not.toContain('ses-stray')
+    })
+  })
+})
+
+describe('the swarm timeline of old chat runs', () => {
+  it('leaves out a run whose agent, session and channel belong to no Space', async () => {
+    const message = {
+      id: 'm-old', channelId: 'ch-old', author: { kind: 'human', principal: 'nobody' }, content: 'old', createdAt: 1000,
+      runs: [{ resident: 'ghost', label: 'ghost-run', status: 'completed', startedAt: 1000, endedAt: 2000 }],
+    }
+    const host = await setup({
+      chat: real => new Proxy(real, {
+        get(target, key) {
+          if (key === 'channels') return () => [{ id: 'ch-old', members: [] }]
+          if (key === 'messages') return () => [message]
+          const value: unknown = Reflect.get(target, key)
+          if (typeof value !== 'function') return value
+          const bound: unknown = value.bind(target)
+          return bound
+        },
+      }),
+    })
+    expect(JSON.stringify(host.ctx.swarmHistory.querySwarmTimeline({ spaceId: host.space.id }))).not.toContain('ghost-run')
+  })
+})

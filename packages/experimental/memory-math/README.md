@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The memory pipeline uses this library to rank retrieval candidates, select evidence within a token budget, and score observation boundaries and time ranges. Import its scoring functions and branded numeric quantities from the package entry point.
+The memory pipeline uses this library to rank retrieval candidates, select evidence within a token budget, and score observation boundaries and time ranges. Import its scoring functions and branded numeric quantities from the package entry point. The entry point also exports the text segmentation, canonical JSON, Retain source receipts and record types that the SQLite and PostgreSQL storage engines share.
 
 ## Table of Contents
 

@@ -284,7 +284,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class DshCred {
+public static class OrsusCred {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
   public struct CREDENTIAL {
     public UInt32 Flags; public UInt32 Type; public string TargetName; public string Comment;
@@ -305,7 +305,7 @@ public static class DshCred {
     try {
       Marshal.Copy(data, 0, blob, data.Length);
       CREDENTIAL credential = new CREDENTIAL();
-      credential.Type = 1; credential.TargetName = target; credential.UserName = "dsh";
+      credential.Type = 1; credential.TargetName = target; credential.UserName = "orsus";
       credential.CredentialBlobSize = (UInt32)data.Length; credential.CredentialBlob = blob; credential.Persist = 2;
       return CredWrite(ref credential, 0) ? 0 : Marshal.GetLastWin32Error();
     } finally { Marshal.FreeHGlobal(blob); }
@@ -328,13 +328,13 @@ $target = $env:ORSUS_KEYCHAIN_TARGET
 $code = 0
 if ($operation -eq 'write') {
   $bytes = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())
-  $code = [DshCred]::Write($target, $bytes)
+  $code = [OrsusCred]::Write($target, $bytes)
 } elseif ($operation -eq 'read') {
   $data = $null
-  $code = [DshCred]::Read($target, [ref]$data)
+  $code = [OrsusCred]::Read($target, [ref]$data)
   if ($code -eq 0) { [Console]::Out.Write([Convert]::ToBase64String($data)) }
 } elseif ($operation -eq 'delete') {
-  $code = [DshCred]::Delete($target)
+  $code = [OrsusCred]::Delete($target)
 }
 if ($code -eq 1168) { exit ${WINDOWS_NOT_FOUND} }
 if ($code -ne 0) { exit 1 }

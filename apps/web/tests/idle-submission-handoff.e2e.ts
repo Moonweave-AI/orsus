@@ -12,12 +12,17 @@ import {
   parseRemoteStreamClientMessage, parseRemoteStreamServerMessage,
 } from '@moonweaveai/orsus-api-gateway/stream-protocol'
 import { launchWebScaffold, seedSession, watchConsole, webSnapshotMode } from './scaffold.ts'
-import { newEnglishPage } from './support.ts'
+import { newEnglishPage, expandSidebarGroup } from './support.ts'
 
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/live-interactions/session.v3.jsonl', import.meta.url))
 const SESSION_ID = 'idle-submission-handoff'
 const TEXT = 'IDLE_SUBMISSION_HANDOFF Keep this message in the conversation.'
 const HANDOFF_TIMEOUT_MS = 30_000
+
+/** The recording names a provider this composition does not route; the seeded Session continues on a routable one. */
+function routable(fixture: string): string {
+  return fixture.replaceAll('"deepseek-official"', '"orsus-official"').replaceAll('"deepseek-v4-flash"', '"orsus-v4-flash"')
+}
 
 interface Delivery {
   readonly stream: string
@@ -127,17 +132,17 @@ it.skipIf(webSnapshotMode() === 'record').each(['inbox-first', 'transcript-first
     const promptBlocked = Promise.withResolvers<undefined>()
     const gate = new HistoryDeliveryGate()
     try {
-      await seedSession(scaffold, await readFile(FIXTURE, 'utf8'), SESSION_ID)
+      await seedSession(scaffold, routable(await readFile(FIXTURE, 'utf8')), SESSION_ID)
       const browser = await chromium.launch()
       onTestFinished(() => browser.close())
       const page = await newEnglishPage(browser)
       const tripwire = watchConsole(page)
       await gate.install(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await page.locator('[role="treeitem"]').first().click()
-      await page.locator('[role="treeitem"]').nth(1).click()
+      await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+      await page.locator('[data-row-key] > [role="button"]').nth(1).click()
       await page.locator('[data-chat-flow-kind="user"]').first().waitFor()
-      await page.getByRole('button', { name: 'Send message', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
       await page.route('**/api/session/prompt', async (route) => {
@@ -206,7 +211,7 @@ it.skipIf(webSnapshotMode() === 'record').each(['inbox-first', 'transcript-first
 
 it.skipIf(webSnapshotMode() === 'record').each(['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'])(
   'hands off three rapid submissions through all Turns in Host order %s', async (hostOrder) => {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-input-handoff-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-input-handoff-'))
     onTestFinished(() => rm(root, { recursive: true, force: true }))
     const releases = new Map(['A', 'B', 'C'].map(id => [id, Promise.withResolvers<undefined>()]))
     const blocked = new Set<string>()
@@ -219,17 +224,17 @@ it.skipIf(webSnapshotMode() === 'record').each(['ABC', 'ACB', 'BAC', 'BCA', 'CAB
       await writeFile(override, JSON.stringify([recorded[0], recorded[0], recorded[0]]))
       const scaffold = await launchWebScaffold({ replayFixture: FIXTURE, replayOverride: override, compareReplaySession: false })
       onTestFinished(() => scaffold.close())
-      await seedSession(scaffold, fixture, SESSION_ID)
+      await seedSession(scaffold, routable(fixture), SESSION_ID)
       const browser = await chromium.launch()
       onTestFinished(() => browser.close())
       const page = await newEnglishPage(browser)
       const tripwire = watchConsole(page)
       await gate.install(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await page.locator('[role="treeitem"]').first().click()
-      await page.locator('[role="treeitem"]').nth(1).click()
+      await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+      await page.locator('[data-row-key] > [role="button"]').nth(1).click()
       await page.locator('[data-chat-flow-kind="user"]').first().waitFor()
-      await page.getByRole('button', { name: 'Send message', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Send', exact: true }).waitFor()
       const text = (id: string) => `RAPID_INPUT_${id}`
       await page.route('**/api/session/prompt', async (route) => {
         const request = route.request().postData() ?? ''

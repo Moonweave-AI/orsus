@@ -2,7 +2,7 @@
 
 [English](session.md) | 中文
 
-[dsh-session](../../packages/core/session) 的内存事件溯源模型。`Session` 是一份由类型化 `SessionEvent` 组成的**仅追加日志**，是 agent（智能体）完整交互历史的唯一真源。LLM（大语言模型）消息历史从日志*派生*而来，从不单独存储；回放即从同一组事件重新派生。日志如何实现**持久化**（持久化 seam、后端、崩溃恢复）是兄弟文档 [persistence.md](persistence.zh.md) 的关注点。
+[orsus-session](../../packages/core/session) 的内存事件溯源模型。`Session` 是一份由类型化 `SessionEvent` 组成的**仅追加日志**，是 agent（智能体）完整交互历史的唯一真源。LLM（大语言模型）消息历史从日志*派生*而来，从不单独存储；回放即从同一组事件重新派生。日志如何实现**持久化**（持久化 seam、后端、崩溃恢复）是兄弟文档 [persistence.md](persistence.zh.md) 的关注点。
 
 源码：[`packages/core/session/src/types.ts`](../../packages/core/session/src/types.ts)
 
@@ -35,7 +35,7 @@ interface SessionEventMap {
   /**
    * Closes turn `turn` with the {@link TurnEndReason} that ended it. A turn
    * with no entered step has no `step/start` or `step/end`. The loop does not await a
-   * flush at turn boundaries: `dsh-session-checkpoint-policy` owns the
+   * flush at turn boundaries: `orsus-session-checkpoint-policy` owns the
    * per-request durability checkpoint, and consumers that read storage after
    * `whenIdle()` flush themselves. Success commits the turn; rejection is
    * reported live and does not prevent later work.
@@ -115,7 +115,7 @@ interface SessionEventMap {
    * runtime-validates all event data with `isJsonValue`, so a non-serializable
    * `meta` is rejected at the source, and the durable log reproduces the
    * identical card on replay. Absent
-   * unless the tool attaches one (e.g. `dsh-tool-fs` carries its result-time
+   * unless the tool attaches one (e.g. `orsus-tool-fs` carries its result-time
    * contextual diff here).
    */
   'tool/result': {
@@ -362,7 +362,7 @@ type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = {
 })
 ```
 
-对 `SurfaceEventType` 事件必填：每个产生消息的事件都必须声明它如何加入 surface（派生模型历史的唯一来源）。面向人类的 transcript（文本记录）是另一个投影，读取的是日志中追加来源的事件，因为 surface 会有意遮蔽替换所概括的范围（见 [dsh-session](../../packages/core/session/README.zh.md) 的 `isAppendSurfaceEvent`）。非 surface 类型在编译期拒绝此参数。
+对 `SurfaceEventType` 事件必填：每个产生消息的事件都必须声明它如何加入 surface（派生模型历史的唯一来源）。面向人类的 transcript（文本记录）是另一个投影，读取的是日志中追加来源的事件，因为 surface 会有意遮蔽替换所概括的范围（见 [orsus-session](../../packages/core/session/README.zh.md) 的 `isAppendSurfaceEvent`）。非 surface 类型在编译期拒绝此参数。
 
 `assistant/message` 不能携带 `sourceEventSeqs`；它的 `stream` 拥有精确 provider 证据。其他 surface event 不引用较早 event 时省略该字段，需要引用时使用完整非空 list。
 
@@ -701,7 +701,7 @@ declare class Session {
 
 - `fork(source, boundary?, childSessionId?)` 接受一个活跃的 `Session` 对象或活跃的 `SessionId`，选取到 `SessionSeq` boundary（含）为止的源事件（默认为当前最后一个事件），要求所选前缀结束时没有开放轮次，然后创建一个活跃的子会话，包含深克隆的 seed event、`parentSession`、`isSeeded: true`、精确 `inheritedEventCount` 及继承的 `cwd`。
 
-显式 `boundary` 允许调用者从任意稳定的轮次间位置 fork，包括之前的 `turn/end` 或更晚的独立纯日志事件，即使源会话有更新的事件或正在进行的轮次。API 拒绝结束于开放轮次内的前缀，而不是静默截断。`dsh-subagent-fork-in-process` 保留其已完成前缀截断逻辑，因为工具调用时的委托通常在父轮次仍然打开时启动；普通的会话分支应显式指定请求的 boundary。
+显式 `boundary` 允许调用者从任意稳定的轮次间位置 fork，包括之前的 `turn/end` 或更晚的独立纯日志事件，即使源会话有更新的事件或正在进行的轮次。API 拒绝结束于开放轮次内的前缀，而不是静默截断。`orsus-subagent-fork-in-process` 保留其已完成前缀截断逻辑，因为工具调用时的委托通常在父轮次仍然打开时启动；普通的会话分支应显式指定请求的 boundary。
 
 <a id="why-a-turn-ended-turnendreasonmap"></a>
 
@@ -934,6 +934,27 @@ createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle>
  * @returns the normalized selection installed for the Session, without waiting for default persistence.
  */
 @Remote('selectModel') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>
+
+/**
+ * Read the compaction thresholds and server instructions the context popover shows.
+ * @param request - Session identity.
+ * @returns the offered thresholds and the instruction estimate.
+ */
+@Remote('contextBudget') contextBudget(request: SessionContextBudgetRequest): Promise<SessionContextBudgetValue>
+
+/**
+ * Record one Session's own automatic compaction threshold.
+ * @param request - Session identity and an offered choice, or null for the backend policy.
+ * @returns after the choice is in the Session log.
+ */
+@Remote('setCompactionThreshold') setCompactionThreshold(request: SessionSetCompactionThresholdRequest): Promise<void>
+
+/**
+ * Let one Session also write under a folder outside its workspace.
+ * @param request - Session identity and the folder a person confirmed.
+ * @returns the canonical folder recorded in the Session log.
+ */
+@Remote('allowFolder') allowFolder(request: SessionAllowFolderRequest): Promise<SessionAllowFolderValue>
 
 /**
  * Select the first available account model after login when no provider API key is configured.
@@ -1210,7 +1231,7 @@ assertPersistenceWrite(sessionId: SessionId, operation: SessionWriteOperation): 
  * loop's final events are published before the store attachment ends), do NOT use this
  * — fold the session lifecycle into the agent's own effect via
  * {@link prepare} + {@link enter} + {@link announce} (see
- * `dsh-agent-loop`'s creation transaction).
+ * `orsus-agent-loop`'s creation transaction).
  *
  * @param id - the session id; omitted, the store mints `session-<n>`.
  * @param options - seed events and/or creation metadata for the header.
@@ -1335,6 +1356,58 @@ fork(source: SessionForkSource, boundary?: SessionSeq, childSessionId?: SessionI
 Types: [CreateSessionOptions](persistence.zh.md) · [ManagedSessionNamespace](core.zh.md) · [PrepareSessionOptions](persistence.zh.md) · [SessionId](core.zh.md) · [SessionUseAuthority](core.zh.md) · [SessionUseDenied](core.zh.md) · [SessionUsePolicy](core.zh.md) · [SessionWriteOperation](core.zh.md)
 
 Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
+
+<a id="ctxsessionsnapshots--sessionsnapshots"></a>
+
+### `ctx.sessionSnapshots` — `SessionSnapshots`
+
+Capture and restore of Session workspace files, provided as `ctx.sessionSnapshots`.
+
+```ts cordis-catalog
+/**
+ * Save the current files of a Session's workspace.
+ * @param sessionId - product Session whose recorded working directory is captured.
+ * @param limits - optional cancellation and size bounds.
+ * @returns the new snapshot id, or a typed failure.
+ */
+capture(sessionId: string, limits?: SessionSnapshotLimits): Promise<SessionSnapshotCapture>
+
+/**
+ * Delete a snapshot so that Git can reclaim its objects. A snapshot that is already gone is not an error.
+ * @param sessionId - product Session whose repository holds the snapshot.
+ * @param id - snapshot to delete.
+ * @returns a typed failure when the repository cannot be reached.
+ */
+release(sessionId: string, id: SessionSnapshotId): Promise<{ readonly ok: true } | SessionSnapshotFailure>
+
+/**
+ * Make the files of a Session's workspace match a snapshot, after saving their current state. The caller keeps
+ * agents from writing to the workspace while this runs.
+ * @param sessionId - product Session whose workspace is restored.
+ * @param id - snapshot to restore.
+ * @param options - `expected` names a snapshot to compare the current files with.
+ * @returns the backup of the replaced state, or a typed failure.
+ */
+restore(sessionId: string, id: SessionSnapshotId, options?: { readonly expected?: SessionSnapshotId }): Promise<SessionSnapshotRestore>
+
+/**
+ * Compare the current files of a Session's workspace with a snapshot, by the rules of {@link restore}.
+ * @param sessionId - product Session whose workspace is compared.
+ * @param id - snapshot to compare with.
+ * @returns whether restoring the snapshot would change no file, or a typed failure.
+ */
+matches(sessionId: string, id: SessionSnapshotId): Promise<SessionSnapshotMatch>
+
+/**
+ * Find the Sessions whose working directory a restore of `sessionId` can write to.
+ * @param sessionId - product Session whose workspace would be restored.
+ * @param others - Sessions to test.
+ * @returns the ids from `others` that share files with it, including those whose repository Git could not read.
+ */
+sharing(sessionId: string, others: readonly string[]): Promise<readonly string[]>
+```
+
+Source: [`packages/experimental/client-ui-session-workbench/src/snapshots.ts`](../../packages/experimental/client-ui-session-workbench/src/snapshots.ts)
 
 <a id="api-session-events"></a>
 

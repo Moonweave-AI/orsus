@@ -5,7 +5,7 @@
  */
 
 /** Virtual filesystem root; `process.cwd()` and every absolute path start here. */
-export const ORSUS_ROOT = '/dsh'
+export const ORSUS_ROOT = '/orsus'
 
 /** `$ORSUS_HOME`: durable-state directory inside the image. */
 export const ORSUS_HOME = `${ORSUS_ROOT}/home`

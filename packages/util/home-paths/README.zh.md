@@ -29,16 +29,16 @@ kind: "package-library"
 ### 解析主目录
 
 ```ts
-import { resolveDshHome, dshHomePath, dshCachePath } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome, orsusHomePath, orsusCachePath } from '@moonweaveai/orsus-home-paths'
 
-const home = resolveDshHome()                // configured path, else $ORSUS_HOME, else ~/.dsh
-const settings = dshHomePath('settings')     // join one child onto the resolved home
-const cache = dshCachePath('models')         // $ORSUS_HOME/cache/models, default ~/.dsh/cache/models
+const home = resolveOrsusHome()              // configured path, else $ORSUS_HOME, else ~/.orsus
+const settings = orsusHomePath('settings')   // join one child onto the resolved home
+const cache = orsusCachePath('models')       // $ORSUS_HOME/cache/models, default ~/.orsus/cache/models
 ```
 
-显式配置的路径优先级最高，然后是 `$ORSUS_HOME`，最后是默认的 `~/.dsh`。空或仅含空白的 `$ORSUS_HOME` 视为未设置，因此空白的覆盖值绝不会把主目录解析到当前工作目录。
+显式配置的路径优先级最高，然后是 `$ORSUS_HOME`，再后是早期版本使用的 `$DSH_HOME`，最后是默认的 `~/.orsus`。空或仅含空白的变量视为未设置，因此空白的覆盖值绝不会把主目录解析到当前工作目录。当 `~/.orsus` 中没有用户数据时，改用早期版本写入的主目录（先 `~/.dsh`，后 `~/.cantilune`）。
 
-`dshCachePath(...segments)` 从解析出的主目录下的 `cache` 目录派生路径。不传路径段时返回缓存目录本身。传入首个选项对象 `dshCachePath({ dshHome: home }, ...segments)` 可使用显式配置的主目录，遵循相同的优先级与波浪号展开规则。它返回绝对路径，不会创建目录。
+`orsusCachePath(...segments)` 从解析出的主目录下的 `cache` 目录派生路径。不传路径段时返回缓存目录本身。传入首个选项对象 `orsusCachePath({ orsusHome: home }, ...segments)` 可使用显式配置的主目录，遵循相同的优先级与波浪号展开规则。它返回绝对路径，不会创建目录。
 
 ### 解析共享 agents 根目录
 
@@ -49,11 +49,11 @@ const agents = resolveAgentsHome()   // configured path, else $ORSUS_AGENTS_HOME
 agentsHomeDisplay(agents)            // ~/.agents, or $ORSUS_AGENTS_HOME for any configured root
 ```
 
-`resolveAgentsHome` 采用与 `resolveDshHome` 相同的优先级、空白值处理与波浪号展开。该根目录刻意位于 `$ORSUS_HOME` 之外，因为其他 agent 工具也会共享它：`dsh-agent-instructions` 读取其中的用户全局 `AGENTS.md`，`dsh-skill-filesystem` 扫描其中的 `skills/` 目录。
+`resolveAgentsHome` 采用与 `resolveOrsusHome` 相同的优先级、空白值处理与波浪号展开。该根目录刻意位于 `$ORSUS_HOME` 之外，因为其他 agent 工具也会共享它：`orsus-agent-instructions` 读取其中的用户全局 `AGENTS.md`，`orsus-skill-filesystem` 扫描其中的 `skills/` 目录。
 
 ### 展示主目录
 
-面向用户的路径请以符号形式渲染根目录，而不是机器路径：默认主目录显示为 `~/.dsh`，任何已配置的主目录显示为 `$ORSUS_HOME`，默认共享 agents 根目录显示为 `~/.agents`，任何已配置的共享 agents 根目录显示为 `$ORSUS_AGENTS_HOME`。两种展示形式都不会泄露机器的绝对路径。
+面向用户的路径请以符号形式渲染根目录，而不是机器路径：默认主目录显示为 `~/.orsus`，早期版本的主目录显示为 `~/.dsh` 或 `~/.cantilune`，任何已配置的主目录显示为 `$ORSUS_HOME`，默认共享 agents 根目录显示为 `~/.agents`，任何已配置的共享 agents 根目录显示为 `$ORSUS_AGENTS_HOME`。两种展示形式都不会泄露机器的绝对路径。
 
 ### 展开用户路径
 
@@ -81,7 +81,7 @@ agentsHomeDisplay(agents)            // ~/.agents, or $ORSUS_AGENTS_HOME for any
 
 ### 解析规则
 
-`resolveDshHome` 先读显式覆盖值，然后读 `$ORSUS_HOME`，最后回退到操作系统主目录拼接 `.dsh`。`resolveAgentsHome` 对 `$ORSUS_AGENTS_HOME` 与 `~/.agents` 读取同样的三层值。选中的值经过波浪号展开并规范化为绝对路径；`dshHomePath` 用 Node 的平台路径规则拼接子路径段。`dshHomeDisplay` 与 `agentsHomeDisplay` 把解析出的路径与默认根目录比较并返回符号标签，因此已配置的根目录绝不泄露其绝对路径。
+`resolveOrsusHome` 先读显式覆盖值，然后读 `$ORSUS_HOME`，再读 `$DSH_HOME`，最后回退到操作系统主目录拼接 `.orsus`；当 `.orsus` 中没有用户数据时，回退到有数据的早期主目录。`resolveAgentsHome` 依次读取覆盖值、`$ORSUS_AGENTS_HOME`、`$DSH_AGENTS_HOME` 与 `~/.agents`。选中的值经过波浪号展开并规范化为绝对路径；`orsusHomePath` 用 Node 的平台路径规则拼接子路径段。`orsusHomeDisplay` 与 `agentsHomeDisplay` 把解析出的路径与默认根目录比较并返回符号标签，因此已配置的根目录绝不泄露其绝对路径。
 
 ### 规范化机制
 

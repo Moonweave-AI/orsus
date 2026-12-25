@@ -1,13 +1,13 @@
 /** Release family discovery, publish order, tag naming, and the bump judgements. */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { officialClientBuildEnvironment, writeClientBuildRecord } from '../client-build-environment.ts'
 import { ON_DEMAND_BUNDLES } from '../../packages/boot/app-boot/src/official-bundles.ts'
 import { releaseFamily, type ReleaseMember } from './families.ts'
-import { compareVersions, nextVendorVersion, planShared, reachesPayload } from './bump.ts'
+import { compareVersions, nextVendorVersion, planShared, reachesPayload, replaceVersion, VERSIONED_TEXT } from './bump.ts'
 import { verifyTag } from './verify.ts'
 
 /**
@@ -29,7 +29,7 @@ function write(path: string, content: string): void {
 }
 
 function buildFixture(environment: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-release-build-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-release-build-'))
   roots.push(root)
   write(join(root, 'package.json'), `${JSON.stringify({ version: environment.ORSUS_CLIENT_VERSION ?? '0.0.1' })}\n`)
   write(join(root, 'apps/web/dist/index.html'), '<main></main>')
@@ -41,6 +41,24 @@ function buildFixture(environment: Record<string, string>): string {
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
   vi.unstubAllEnvs()
+})
+
+describe('files that name the orsus version', () => {
+  const root = resolve(import.meta.dirname, '../..')
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }
+
+  it.each(VERSIONED_TEXT)('raises every mention in %s', (file) => {
+    const text = readFileSync(join(root, file), 'utf8')
+    const raised = replaceVersion(text, version, '9.8.7-beta.6')
+    expect(raised).not.toContain(version)
+    expect(replaceVersion(raised, '9.8.7-beta.6', version)).toBe(text)
+  })
+
+  it('spells a badge address, leaves other versions alone, and refuses a stale file', () => {
+    expect(replaceVersion('v0.2.0-beta.3 Pre--release-v0.2.0--beta.3-7c 0.2.0-beta.30 10.2.0-beta.3', '0.2.0-beta.3', '0.2.0-beta.4'))
+      .toBe('v0.2.0-beta.4 Pre--release-v0.2.0--beta.4-7c 0.2.0-beta.30 10.2.0-beta.3')
+    expect(() => replaceVersion('v0.1.0', '0.2.0-beta.3', '0.2.0-beta.4')).toThrow('cannot locate version 0.2.0-beta.3')
+  })
 })
 
 describe('release families', () => {
@@ -72,6 +90,7 @@ describe('release families', () => {
       '@moonweaveai/orsus-experimental-claude-code-mods',
       '@moonweaveai/orsus-experimental-client-ui-agent-team',
       '@moonweaveai/orsus-experimental-client-ui-claude-code-mods',
+      '@moonweaveai/orsus-experimental-client-ui-code-review',
       '@moonweaveai/orsus-experimental-client-ui-command-palette',
       '@moonweaveai/orsus-experimental-client-ui-comms',
       '@moonweaveai/orsus-experimental-client-ui-cot-translation',
@@ -89,6 +108,7 @@ describe('release families', () => {
       '@moonweaveai/orsus-experimental-client-ui-voice-input',
       '@moonweaveai/orsus-experimental-client-ui-work',
       '@moonweaveai/orsus-experimental-client-workspace-store',
+      '@moonweaveai/orsus-experimental-code-review',
       '@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp',
       '@moonweaveai/orsus-experimental-computer-use-cua-driver-native',
       '@moonweaveai/orsus-experimental-computer-use-env',
@@ -116,6 +136,8 @@ describe('release families', () => {
       '@moonweaveai/orsus-experimental-human-inbox',
       '@moonweaveai/orsus-experimental-inspector-profile',
       '@moonweaveai/orsus-experimental-inspector',
+      '@moonweaveai/orsus-experimental-integration-apps',
+      '@moonweaveai/orsus-experimental-integrations',
       '@moonweaveai/orsus-experimental-intervention',
       '@moonweaveai/orsus-experimental-mcp-apps-host',
       '@moonweaveai/orsus-experimental-mcp-environment',
@@ -131,6 +153,7 @@ describe('release families', () => {
       '@moonweaveai/orsus-experimental-messages-profile',
       '@moonweaveai/orsus-experimental-messages',
       '@moonweaveai/orsus-experimental-objectives',
+      '@moonweaveai/orsus-experimental-openui',
       '@moonweaveai/orsus-experimental-org-system-profile',
       '@moonweaveai/orsus-experimental-org',
       '@moonweaveai/orsus-experimental-otel-genai',
@@ -194,7 +217,7 @@ describe('release families', () => {
   })
 
   it('excludes private applications from the publish set', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-release-private-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-release-private-'))
     roots.push(root)
     write(join(root, 'apps/public/package.json'), '{"name":"@moonweaveai/orsus-public","version":"0.0.1"}\n')
     write(join(root, 'apps/private/package.json'), '{"name":"@moonweaveai/orsus-private","version":"0.0.1","private":true}\n')
@@ -203,7 +226,7 @@ describe('release families', () => {
   })
 
   it('publishes unlisted experimental packages while retaining private exclusions', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-release-experimental-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-release-experimental-'))
     roots.push(root)
     write(join(root, 'packages/experimental/prototype/package.json'), JSON.stringify({
       name: '@moonweaveai/orsus-experimental-prototype',
@@ -222,7 +245,7 @@ describe('release families', () => {
   })
 
   it('bumps private orsus workspaces without adding release tags', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-release-version-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-release-version-'))
     roots.push(root)
     write(join(root, 'package.json'), '{"version":"0.0.1"}\n')
     write(join(root, 'apps/desktop/package.json'), '{"version":"0.0.1","private":true}\n')
@@ -244,7 +267,7 @@ describe('release families', () => {
   it.each(['0.0.2-alpha.1', '0.3.0-beta.1', '0.0.2-canary.1', '0.0.2-rc.1'])(
     'accepts the explicit orsus prerelease version %s',
     (version) => {
-      const root = mkdtempSync(join(tmpdir(), 'dsh-release-prerelease-'))
+      const root = mkdtempSync(join(tmpdir(), 'orsus-release-prerelease-'))
       roots.push(root)
       write(join(root, 'package.json'), '{"version":"0.0.1"}\n')
 
@@ -361,7 +384,7 @@ describe('release families', () => {
       .toThrow('Official catalog prerequisite')
   })
 
-  it('keeps catalog prerequisites ahead of a orsus peer declaration', () => {
+  it('keeps catalog prerequisites ahead of an orsus peer declaration', () => {
     const orsus = member('apps/cli', '@moonweaveai/orsus')
     const providers = ON_DEMAND_BUNDLES.map(name => member(`packages/subagent/${name}`, name, {
       peerDependencies: { '@moonweaveai/orsus': 'workspace:*' },

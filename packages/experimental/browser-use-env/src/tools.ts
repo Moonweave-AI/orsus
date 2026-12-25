@@ -12,6 +12,8 @@ import { on } from 'node:events'
 import { WebSocket, type RawData } from 'ws'
 import type { BrowserEnvironmentService } from './index.ts'
 import type { BrowserEndpoint } from './session.ts'
+import { pageSignIn, type PageSignIn } from './signin.ts'
+import type {} from '@moonweaveai/orsus-session'
 
 /** Package identifier used to attest browser-use-env tools. */
 export const BROWSER_ENV_PLUGIN = '@moonweaveai/orsus-experimental-browser-use-env'
@@ -266,7 +268,13 @@ async function withPageCdp<R>(
   service: BrowserEnvironmentService,
   agent: Agent,
   signal: AbortSignal,
-  fn: (pageCall: PageCall, act: (action: PageAction) => Promise<void>, requestSignIn: () => Promise<void>) => Promise<R>,
+  fn: (
+    pageCall: PageCall,
+    act: (action: PageAction) => Promise<void>,
+    requestSignIn: () => Promise<void>,
+    nativeSignIn: boolean,
+  ) => Promise<R>,
+  handoff?: PageSignIn,
 ): Promise<R> {
   return await service.run(agent, signal, async (endpoint, runSignal) => {
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -289,8 +297,9 @@ async function withPageCdp<R>(
         await pageCall('Runtime.enable')
         dispatched = true
         return await fn(pageCall, action => applyPageAction(activeWs, runSignal, pageCall, action), async () => {
-          await endpoint.requestSignIn?.(runSignal)
-        })
+          if (endpoint.requestSignIn !== undefined) await endpoint.requestSignIn(runSignal)
+          else handoff?.start()
+        }, endpoint.requestSignIn !== undefined)
       } catch (error) {
         if (!dispatched && attempt === 0 && !runSignal.aborted && isRecoverableCdpError(error)) {
           await endpoint.recover?.()
@@ -339,6 +348,80 @@ function requireAgent(context: ToolRunContext): Agent {
   return context.agent
 }
 
+async function showsPasswordField(pageCall: PageCall): Promise<boolean> {
+  const found = await pageCall('Runtime.evaluate', {
+    expression: 'Array.from(document.querySelectorAll("input[type=password]")).some(el => el.getClientRects().length > 0)',
+    returnByValue: true,
+  })
+  return asArgsRecord(found['result'])['value'] === true
+}
+
+/**
+ * Publish where one element of the Agent's page is, so a live view can mark what the Agent or the person acts on next.
+ * A browser that cannot answer publishes nothing.
+ * @param ctx - Host Cordis context.
+ * @param service - live browser environment service.
+ * @param agent - owner of the page.
+ * @param selector - CSS selector of the element.
+ */
+async function markElement(ctx: Context, service: BrowserEnvironmentService, agent: Agent, selector: string): Promise<void> {
+  const bus = ctx.root as Context & { emit(name: string, payload: unknown): void }
+  try {
+    const value = await withPageCdp(service, agent, AbortSignal.timeout(CDP_TIMEOUT_MS), async (pageCall) => {
+      const found = await pageCall('Runtime.evaluate', {
+        expression: `(() => {
+          const box = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect()
+          return box && box.width > 0 && box.height > 0
+            ? [box.x, box.y, box.width, box.height, innerWidth, innerHeight] : null
+        })()`,
+        returnByValue: true,
+      })
+      return asArgsRecord(found['result'])['value']
+    })
+    // The page's own scripts can replace the functions that produced the value.
+    if (!Array.isArray(value) || !value.every(Number.isFinite)) return
+    const [x, y, width, height, viewportWidth, viewportHeight] = value as [number, number, number, number, number, number]
+    bus.emit('cua/activity', {
+      sessionId: agent.id,
+      method: 'hover',
+      x: x + width / 2,
+      y: y + height / 2,
+      targetBounds: { x, y, width, height },
+      viewportWidth,
+      viewportHeight,
+      retain: true,
+      at: Date.now(),
+    })
+  } catch (error) {
+    // The mark only illustrates a pending step; the tool call itself reports a browser failure to the Agent.
+    ctx.logger.debug('The browser target could not be located.', { error })
+  }
+}
+
+/**
+ * Mark the target of each pending `browser_click` or `browser_type` while the call waits for approval.
+ * @param ctx - Host Cordis context.
+ * @param service - live browser environment service.
+ */
+export function markBrowserTargets(ctx: Context, service: BrowserEnvironmentService): void {
+  ctx.on('session/event', (session, event) => {
+    if (event.type !== 'tool/call' || (event.data.name !== 'browser_click' && event.data.name !== 'browser_type')) return
+    const agent = ctx.agents.get(session.id)
+    const selector = selectorOf(event.data.arguments)
+    if (agent !== undefined && selector !== '') void markElement(ctx, service, agent, selector)
+  })
+}
+
+function selectorOf(raw: string): string {
+  try {
+    return stringField(asArgsRecord(JSON.parse(raw)), 'selector').trim()
+  } catch (error: unknown) {
+    // Malformed model arguments: the tool call itself reports them.
+    void error
+    return ''
+  }
+}
+
 /**
  * Register attested CDP browser tools on `ctx.tools` once the tools service is mounted.
  * @param ctx - Host Cordis context.
@@ -367,11 +450,22 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
           }
           const parsed = URL.parse(url)
           if (!parsed || parsed.username || parsed.password) throw new Error('Use a valid browser URL without credentials.')
-          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall, act) => {
+          const agent = requireAgent(context)
+          const handoff = pageSignIn(ctx, agent)
+          const page = await withPageCdp(service, agent, context.signal, async (pageCall, act, _requestSignIn, nativeSignIn) => {
             await act({ url })
-            return await readPageSummary(pageCall)
+            return {
+              summary: await readPageSummary(pageCall),
+              signIn: handoff !== undefined && !nativeSignIn && await showsPasswordField(pageCall),
+            }
           })
-          return { summary }
+          if (handoff === undefined || !page.signIn) return { summary: page.summary }
+          await markElement(ctx, service, agent, 'input[type=password]')
+          // The handoff waits outside the browser operation, which holds the input lease the person needs.
+          handoff.start()
+          await handoff.returned(context.signal)
+          const after = await withPageCdp(service, agent, context.signal, pageCall => readPageSummary(pageCall))
+          return { summary: `The page asked for a sign-in. The user was asked to sign in and has returned control.\n\n${after}` }
         },
       },
     },
@@ -438,7 +532,8 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
           if (selector === '') throw new Error('selector must be a non-empty CSS selector')
           const text = record['text']
           if (typeof text !== 'string') throw new Error('text must be a string.')
-          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall, _act, requestSignIn) => {
+          const agent = requireAgent(context)
+          const summary = await withPageCdp(service, agent, context.signal, async (pageCall, _act, requestSignIn) => {
             const focused = await pageCall('Runtime.evaluate', {
               expression: `(() => {
                 const el = document.querySelector(${JSON.stringify(selector)})
@@ -460,7 +555,7 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
             if (status !== true) throw new Error('Element not found or not editable.')
             await pageCall('Input.insertText', { text })
             return await readPageSummary(pageCall)
-          })
+          }, pageSignIn(ctx, agent))
           return { summary }
         },
       },

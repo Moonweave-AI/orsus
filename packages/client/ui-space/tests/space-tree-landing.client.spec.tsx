@@ -4,15 +4,22 @@ import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, expect, it, vi } from 'vitest'
-import { SpaceRootCrumb } from '../src/client/SpaceSidebar.tsx'
-import { SpaceSidebar } from '../src/client/SpaceSidebar.tsx'
+import { SpaceRootCrumb, SpaceSidebar, SpaceSwitcher } from '../src/client/SpaceSidebar.tsx'
 import { SpaceLanding } from '../src/client/SpaceLanding.tsx'
 import { SpaceSettings } from '../src/client/SpaceSettings.tsx'
 import { createSpaceTreeStore } from '../src/client/tree-state.ts'
 import { createSpaceActions } from '../src/client/space-actions.ts'
 import { SpaceScreenStore } from '../src/client/store.ts'
-import { zh } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { api } from './space-api.ts'
+
+if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+
+/** Open the listbox select whose accessible name ends with `name` and pick `option`. */
+function choose(name: string, option: string): void {
+  fireEvent.click(screen.getByRole('button', { name: label => label.endsWith(name) }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
+}
 
 const t = makeTranslate(zh)
 const resources: Awaited<ReturnType<typeof api>>[] = []
@@ -87,7 +94,7 @@ it('lists documents with recursive children, saves folding, and creates a child 
 
 it('reads a stored tree value of another shape as default collapsed branches', () => {
   for (const stored of ['null', '{"open":"yes","openBranches":[],"closedBranches":[]}', '{"open":true}']) {
-    localStorage.setItem('dsh.ui-space.tree.v1', stored)
+    localStorage.setItem('orsus.ui-space.tree.v1', stored)
     expect(createSpaceTreeStore().source.getSnapshot()).toEqual({ open: true, openBranches: [], closedBranches: [] })
   }
 })
@@ -136,11 +143,11 @@ it('searches documents and databases, opens More destinations, and defines a dat
   fireEvent.click(screen.getByRole('button', { name: zh['database.new'] }))
   const sheet = await screen.findByRole('dialog', { name: zh['space.defineDatabase'] })
   fireEvent.change(within(sheet).getByRole('textbox', { name: zh['space.databaseName'] }), { target: { value: 'Readings' } })
-  fireEvent.change(within(sheet).getByRole('combobox', { name: zh['space.databaseIcon'] }), { target: { value: '🧪' } })
+  choose(zh['space.databaseIcon'], '🧪')
   fireEvent.click(within(sheet).getByRole('button', { name: zh['property.add'] }))
   fireEvent.click(within(sheet).getAllByRole('button', { name: zh['space.removeProperty'] })[0]!)
   fireEvent.change(within(sheet).getByRole('textbox', { name: zh['property.name'] }), { target: { value: 'Unit' } })
-  fireEvent.change(within(sheet).getByRole('combobox', { name: zh['property.type'] }), { target: { value: 'number' } })
+  choose(zh['property.type'], zh['property.type.number'])
   fireEvent.click(within(sheet).getByRole('button', { name: zh['create.action'] }))
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   const database = () => store.getSnapshot().snapshot!.pages.find(page => page.title === 'Readings')
@@ -212,7 +219,7 @@ it('shows older edit dates, restricted audiences and the trash count, and offers
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
 
   view.rerender(landing({ ...saved, pages: [] }))
-  const empty = screen.getByRole('heading', { name: zh['space.noPages'] }).parentElement!
+  const empty = screen.getByRole('heading', { name: zh['space.noPages'] }).parentElement!.parentElement!
   fireEvent.click(within(empty).getByRole('button', { name: zh['space.newPage'] }))
   expect(created).toHaveBeenCalledWith('page')
 })
@@ -251,7 +258,7 @@ it('opens member management from settings with and without loaded Space data', a
   fireEvent.click(screen.getByRole('tab', { name: t('space.folderCount', { count: 1 }) }))
   fireEvent.click(screen.getByRole('button', { name: zh['space.browseFiles'] }))
   view.rerender(settings(undefined))
-  expect(screen.getByText(zh['space.empty'])).toBeTruthy()
+  expect(screen.getByRole('heading', { name: zh['space.unavailableTitle'] })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: zh['space.membersEntryAction'] }))
   expect(openMembers).toHaveBeenCalledTimes(2)
   expect(browse).toHaveBeenCalledTimes(1)
@@ -270,7 +277,7 @@ it('ages edit dates by hour, day and week, and shows an unreadable stamp as stor
   const pages = [...ages.map(([title, updatedAt]) => ({ ...template, id: title, title, updatedAt })),
     { ...template, id: 'Stamp', title: 'Stamp', updatedAt: 'not a date' }]
   // New ids have no page metadata, so the tiles take the Space audience.
-  const revisions = saved.revisions.map(item => item.id === template.headRevisionId ? { ...item, text: '\n## Sampling notes\nbody' } : item)
+  const revisions = saved.revisions.map(item => item.id === template.headRevisionId ? { ...item, text: '\n[!note@scout]\n:::linked_db {"dbId":"d"}\n## **Sampling** notes by [Atlas](mention:atlas)\nbody' } : item)
   render(<SpaceLanding snapshot={{ ...saved, pages, revisions, navigationPageIds: pages.map(page => page.id) }} t={t}
     onOpen={() => {}} onNavigate={() => {}}
     onCreate={async () => {}} onCreateDatabase={async () => true} />)
@@ -279,7 +286,8 @@ it('ages edit dates by hour, day and week, and shows an unreadable stamp as stor
     expect(screen.getByRole('button', { name: new RegExp(`^${title}`) }).textContent).toContain(relative.format(amount, unit))
   }
   const stamp = screen.getByRole('button', { name: /^Stamp/ })
-  expect(stamp.textContent).toContain('Sampling notes')
+  expect(stamp.textContent).toContain('Sampling notes by Atlas')
+  expect(stamp.textContent).not.toMatch(/linked_db|mention:|\[!note/)
   expect(stamp.textContent).toContain('not a date')
   expect(stamp.textContent).not.toContain(zh['audience.private'])
 })
@@ -302,22 +310,42 @@ it('keeps the database sheet open when dismissal arrives during creation', async
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
 })
 
-it('names the active Space as a clickable top-bar crumb and hides on missing Space or global surfaces', async () => {
+it('counts pages and members in the Space switcher and opens creation and invitations from it', async () => {
   const { store } = await workspace()
+  const state = store.getSnapshot()
+  const snapshot = state.snapshot!
+  const english = makeTranslate(en)
   const navigate = vi.fn()
-  const useSpace = <T,>(select: (value: ReturnType<typeof store.getSnapshot>) => T): T => select(store.getSnapshot())
-  render(<SpaceRootCrumb useSpace={useSpace} navigate={navigate} />)
-  const button = screen.getByRole('button', { name: 'Field notes' })
-  fireEvent.click(button)
-  expect(navigate).toHaveBeenCalledWith('home')
-  cleanup()
-  const onGlobal = render(<SpaceRootCrumb
-    useSpace={select => select({ ...store.getSnapshot(), surface: 'all' })}
-    usePanelInfo={select => select({ activePanelId: 'spaces' as never })}
-    navigate={navigate}
-  />)
-  expect(onGlobal.container.textContent).toBe('')
-  cleanup()
-  const none = render(<SpaceRootCrumb useSpace={select => select({ ...store.getSnapshot(), spaceId: null })} navigate={navigate} />)
+  const view = render(<SpaceSwitcher wide t={english} actions={createSpaceActions(store)} useSpace={selector => selector(state)}
+    navigate={navigate} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Switch space · Field notes' }))
+  expect(screen.getByRole('menuitemradio', { name: /Field notes/ }).textContent).toContain('2 pages · 0 members')
+  fireEvent.click(screen.getByRole('menuitem', { name: en['create.title'] }))
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('create')
+  fireEvent.click(screen.getByRole('button', { name: 'Switch space · Field notes' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: en['space.inviteMembers'] }))
+  expect(navigate).toHaveBeenLastCalledWith('members-invite')
+  expect(screen.queryByRole('menuitem', { name: en['space.inviteMembers'] })).toBeNull()
+  view.unmount()
+
+  const owner = {
+    spaceId: snapshot.space.id, principalId: 'owner', role: 'owner' as const, status: 'active' as const, responsibility: '',
+    roleDescription: '', collaboratorIds: [], addedAt: snapshot.space.createdAt, addedBy: null, removedAt: null,
+  }
+  const single = { ...state, snapshot: { ...snapshot, pages: snapshot.pages.slice(0, 1), members: [owner] } }
+  render(<SpaceSwitcher wide t={english} actions={createSpaceActions(store)} useSpace={selector => selector(single)}
+    navigate={() => {}} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Switch space · Field notes' }))
+  expect(screen.getByRole('menuitemradio', { name: /Field notes/ }).textContent).toContain('1 page · 1 member')
+})
+
+it('names the current Space in the page header and stays empty without one', async () => {
+  const { store } = await workspace()
+  const state = store.getSnapshot()
+  const named = render(<SpaceRootCrumb useSpace={select => select(state)} />)
+  expect(named.container.textContent).toBe('Field notes')
+  expect(named.container.querySelector('button')).toBeNull()
+  named.unmount()
+  const none = render(<SpaceRootCrumb useSpace={select => select({ ...state, spaceId: null })} />)
   expect(none.container.textContent).toBe('')
 })

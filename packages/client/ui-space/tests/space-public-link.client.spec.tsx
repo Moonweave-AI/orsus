@@ -28,7 +28,7 @@ it('publishes after explicit confirmation and revokes when switching to private'
   fireEvent.click(publicMode)
   fireEvent.click(screen.getByRole('button', { name: en['space.publicLinkPublish'] }))
   expect(await screen.findByRole('textbox', { name: en['space.publicLinkUrl'] })).toHaveProperty('value', 'http://localhost/p/test')
-  expect(actions.publish).toHaveBeenCalledWith('test-revision', 'Example page')
+  expect(actions.publish).toHaveBeenCalledWith('test-revision', 'Example page', false)
   expect(screen.getByText(en['space.publicLinkLocal'])).toBeTruthy()
   fireEvent.click(screen.getByRole('radio', { name: /Private/ }))
   await waitFor(() => { expect(screen.queryByRole('textbox', { name: en['space.publicLinkUrl'] })).toBeNull() })
@@ -48,4 +48,18 @@ it('retains an enabled link state across reopening without disclosing the stored
   expect(screen.queryByRole('textbox', { name: en['space.publicLinkUrl'] })).toBeNull()
   expect(screen.getByRole('button', { name: en['space.publicLinkReplace'] })).toBeTruthy()
   expect(actions.publish).not.toHaveBeenCalled()
+})
+
+it('keeps public comments on when the link is replaced', async () => {
+  const actions = {
+    get: vi.fn<PublicLinkActions['get']>().mockResolvedValue({ ok: true, value: { available: true, enabled: true, comments: true } }),
+    publish: vi.fn<PublicLinkActions['publish']>().mockResolvedValue({
+      ok: true, value: { url: 'http://localhost/p/next', reachability: 'local-only' },
+    }),
+    scope: vi.fn<PublicLinkActions['scope']>(),
+  }
+  render(<SpacePublicLink audience="space" spaceName="Example Space" revisionId="next-revision" title="Example page" hasDraft={false} actions={actions} t={t} />)
+  fireEvent.click(await screen.findByRole('button', { name: en['space.publicLinkReplace'] }))
+  fireEvent.click(screen.getAllByRole('button', { name: en['space.publicLinkReplace'] })[0]!)
+  await waitFor(() => { expect(actions.publish).toHaveBeenCalledWith('next-revision', 'Example page', true) })
 })

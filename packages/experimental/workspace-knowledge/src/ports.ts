@@ -22,6 +22,9 @@ export interface KnowledgeLimits {
   readonly trashDirectory: string
 }
 
+/** Trash directory of releases that used the earlier product name; records of files trashed then keep only their slot. */
+export const EARLIER_TRASH_DIRECTORY = '.dsh-trash'
+
 /** Minimal Resident directory read face used to map Resident ids to Space principals. */
 export interface KnowledgeResidentRef {
   readonly id: string
@@ -53,6 +56,15 @@ export interface KnowledgePorts {
   now(): number
   /** Absolute mounted directory of a Space, or undefined when the Space has none on this Host. */
   rootOf(spaceId: string): string | undefined
+  /** @returns the Space a Session belongs to, or undefined outside every Space. */
+  spaceOfSession?(sessionId: string): string | undefined
+  /** @returns true when the Session's owner refuses to open it, so its turn cannot be stopped from the Session either. */
+  sessionClosed?(sessionId: string): boolean
+  /**
+   * Resolve the id, key or name of an entity of another area.
+   * @returns the entity's id, null when the viewer sees no single match, or undefined when nothing serves the kind.
+   */
+  linkedEntity?(kind: string, query: string, actor: WorkspaceActor): string | null | undefined
   /** Optional guard holding `space/changed`-triggered `doc_db` reconciliation until `deleteDoc` commits or rolls back. */
   beginDeleteRollbackGuard?(spaceId: string): DeleteRollbackGuard
   readonly limits: KnowledgeLimits
@@ -62,6 +74,7 @@ export interface KnowledgePorts {
  * Resolve the effective Space ledger principal id for `actor`. Active Space and directory agents use their exact id
  * so per-page ACLs stay enforced; active Org Residents belonging to `actor.spaceId` without a registered directory
  * anchor page in the ledger fall back to `'owner'` so they can read and edit Space docs in lightweight hosts.
+ * Page access is checked with this id; a revision or comment still names the actor itself as its author.
  * @param ports - Host services.
  * @param actor - workspace caller.
  * @returns principal id to pass to `ports.space`.

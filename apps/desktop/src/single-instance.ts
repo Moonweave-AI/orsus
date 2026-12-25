@@ -8,7 +8,7 @@ export interface DesktopSingleInstanceApplication {
 }
 
 /**
- * Find the first `orsus://` (or legacy `orsus://`) deep-link URL carried in a process argument vector.
+ * Find the first `orsus://` (or legacy `dsh://`) deep-link URL carried in a process argument vector.
  * @param argv - command-line arguments from a primary or secondary launch.
  * @returns the matched deep-link URL, or undefined when none is present.
  */

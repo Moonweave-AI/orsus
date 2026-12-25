@@ -132,6 +132,20 @@ describe('Session file uploads', () => {
       .resolves.toMatchObject({ status: 405 })
   })
 
+  it('accepts the next Agent resolver after the plugin that registered the first one is unloaded', async () => {
+    const { ctx } = await uploadHarness()
+    const register = (scope: Context): void => {
+      scope.effect(() => scope.fileUploads.registerAgentResolver(() => Promise.reject(new Error('unused'))))
+    }
+    const first = await ctx.plugin({ inject: ['fileUploads'], apply: register })
+    await expect(ctx.plugin({ inject: ['fileUploads'], apply: register }))
+      .rejects.toThrow('file-upload: Agent resolver is already registered')
+
+    await first.dispose()
+
+    await expect(ctx.plugin({ inject: ['fileUploads'], apply: register })).resolves.toBeDefined()
+  })
+
   it('stages one verbatim upload and preserves its order with an admitted image', async () => {
     const { ctx, controller, uploads, agent, followup, saveFile, saveImages } = await uploadHarness()
     const receipt = await uploads.upload(agent, { data: 'AAAA', name: 'notes.pdf' }, new AbortController().signal)

@@ -25,7 +25,7 @@ import { Context, Service } from '@moonweaveai/cordis'
 import { z as zod } from 'zod'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/orsus-agent'
-import { resolveReadDeny } from '@moonweaveai/orsus-sandbox'
+import { resolveReadDeny, grantedFolders, writableRoots } from '@moonweaveai/orsus-sandbox'
 import type {
   HostSecretProtectionStatus, SandboxExecutionPolicy, SandboxMode, SandboxReadDeny, SandboxReadDenyRequest,
 } from '@moonweaveai/orsus-sandbox'
@@ -33,8 +33,11 @@ import type { Session } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import { hostSecretReadDeny } from './host-secrets.ts'
+import { resolveWritableFolder, WritableFolderError } from './writable-folders.ts'
 
 export { SANDBOX_MODES, setSandboxMode } from './session-mode.ts'
+export { observeSandboxModes, type SandboxModeObserver, type SandboxModeObserverOptions } from './mode-observer.ts'
+export { WritableFolderError, type WritableFolderRefusal } from './writable-folders.ts'
 
 /** Preserve execution-world spelling; enforcing providers resolve filesystem identity on their host. */
 function resolveWorkspaceRoot(path: string): string {
@@ -46,11 +49,17 @@ function resolveWorkspaceRoot(path: string): string {
 function renderPolicyContext(policy: SandboxExecutionPolicy): string {
   switch (policy.mode) {
     case 'read-only':
-      return 'Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.'
-    case 'workspace-write':
-      return `Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}. Some platform temporary areas may also be writable.`
+      return 'Current Orsus file policy: read-only. Any available operation enforced by the Orsus file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.'
+    case 'workspace-write': {
+      const folders = grantedFolders(policy)
+      return `Current Orsus file policy: workspace-write. Any available operation enforced by the Orsus file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}. ${
+        folders.length === 0
+          ? ''
+          : `The user also made these folders writable: ${folders.map(folder => JSON.stringify(folder)).join(', ')}. `
+      }Some platform temporary areas may also be writable.`
+    }
     case 'danger-full-access':
-      return 'Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.'
+      return 'Current Orsus file policy: danger-full-access. The Orsus file sandbox does not restrict file modifications by available operations.'
     /* v8 ignore next 4 -- SandboxMode is a typed same-process closed union; this branch is only the static exhaustiveness guard. */
     default: {
       const mode: never = policy.mode
@@ -104,8 +113,33 @@ const sandboxModeStateSchema = zod.union([
 ]).nullable()
 
 type SandboxModeState = zod.infer<typeof sandboxModeStateSchema>
+const writableFoldersSchema = zod.array(zod.string().min(1))
+const writableFolderStateSchema = zod.object({ folders: writableFoldersSchema, elsewhere: zod.boolean() })
+// The environment events belong to an optional package, so their fields are parsed rather than imported.
+const isolatedSchema = zod.object({ isolation: zod.string() })
+const environmentChangeSchema = zod.object({ current: isolatedSchema.nullish(), reason: zod.string().optional() })
+
+/** Whether an environment event moves the Session's commands off the Host's file system; undefined for other events. */
+function movesElsewhere(type: string, data: unknown): boolean | undefined {
+  if (type === 'environment/bound') {
+    const bound = isolatedSchema.safeParse(data)
+    return !bound.success || bound.data.isolation !== 'same-world'
+  }
+  if (type !== 'environment/changed') return undefined
+  const change = environmentChangeSchema.safeParse(data)
+  if (!change.success || change.data.reason === 'failed') return true
+  const { current } = change.data
+  return current !== null && current !== undefined && current.isolation !== 'same-world'
+}
+
 declare module '@moonweaveai/orsus-session-projection/types' {
+  interface SessionProjectionMap {
+    /** Folders a person added to the Session's writable folders, or null where none can be added. */
+    sandboxWritableFolders: string[] | null
+  }
   interface SessionProjectionStateMap {
+    /** Folders added to this Session, and whether its commands now run on another file system. */
+    sandboxWritableFolders: zod.infer<typeof writableFolderStateSchema>
     /** Last logged sandbox-mode override, or null before one (deployment default applies at resolve time). */
     sandboxMode: SandboxModeState
   }
@@ -149,6 +183,22 @@ export class SandboxPolicyService extends Service {
       init: () => null,
       apply: (state, event) => (event.type === 'sandbox/mode' ? event.data.mode : state),
     })
+    ctx.sessionProjections.register({
+      key: 'sandboxWritableFolders',
+      stateVersion: 1,
+      stateSchema: writableFolderStateSchema,
+      init: () => ({ folders: [] as string[], elsewhere: false }),
+      apply: (state, event) => {
+        if (event.type === 'sandbox/writable-folder') {
+          return state.folders.includes(event.data.path)
+            ? state
+            : { ...state, folders: [...state.folders, event.data.path] }
+        }
+        const elsewhere = movesElsewhere(event.type, event.data)
+        return elsewhere === undefined || elsewhere === state.elsewhere ? state : { ...state, elsewhere }
+      },
+      wire: { viewSchema: writableFoldersSchema.nullable(), view: state => (state.elsewhere ? null : state.folders) },
+    })
 
     ctx.inject(['systemPrompt'], (scope: Context) => {
       scope.systemPrompt.context({
@@ -182,13 +232,37 @@ export class SandboxPolicyService extends Service {
     const hostSecretProtection = session === undefined || readDeny !== undefined
       ? undefined
       : resolveReadDeny(hostSecretReadDeny(this.ctx, session))
+    // Folders were checked on the Host's file system and mean nothing on another one.
+    const added = session === undefined ? undefined : this.addedFoldersOf(session)
+    const folders = added === undefined || added.elsewhere ? [] : added.folders
     return {
+      ...folders.length === 0 ? {} : { writableFolders: folders },
       ...readDeny === undefined ? {} : { readDeny },
       ...hostSecretProtection === undefined ? {} : { hostSecretProtection },
       mode: request.mode ?? (session === undefined ? undefined : this.overrideOf(session)) ?? this.defaultMode,
       workspaceRoot: resolveWorkspaceRoot(session?.header.cwd ?? this.workspaceRoot),
       ...session === undefined ? {} : { sessionId: session.id },
     }
+  }
+
+  private addedFoldersOf(session: Session) {
+    return this.ctx.sessionProjections.stateOf(session, 'sandboxWritableFolders')
+  }
+
+  /**
+   * Add one folder outside the workspace to the Session's writable folders. A
+   * person asks for this; no tool reaches it.
+   * @param session - the Session that gains the folder.
+   * @param requested - absolute or `~/` path of an existing directory.
+   * @returns the canonical folder that was recorded.
+   * @throws {@link WritableFolderError} when the folder is refused or the Session runs elsewhere.
+   */
+  async allowWritableFolder(session: Session, requested: string): Promise<string> {
+    if (this.addedFoldersOf(session)?.elsewhere === true) throw new WritableFolderError('unavailable', requested)
+    const writable = writableRoots({ ...this.resolve({ session }), mode: 'workspace-write' })
+    const path = await resolveWritableFolder(requested, this.fileReadDenyOf(session), writable)
+    session.append('sandbox/writable-folder', { path }, { ignorable: true })
+    return path
   }
 
   /**

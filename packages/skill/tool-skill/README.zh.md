@@ -56,7 +56,7 @@ agent 可以在会话期间发现并加载 skill。在首次请求前，如果�
 - **加载工具。** 模型以精确的 skill 名称调用 `skill`，并收到完整指令正文以及规范的 `<skill_content>` 块中的资源指引；该结果作为普通工具历史保留。
 - **用户显式调用。** 直接用户输入中的 `/name` token 若指名某个用户可调用 skill，会把该 skill 的指令注入该步骤，而无需模型自行加载。
 - **实时目录更新。** 后续成员关系、描述或可见性变化会追加完整的替换目录；删除全部 skill 时会追加空目录，停用较早的名称。
-- **可选的脚本工具。** 启用 `scripts.enabled` 后，`skill_script` 通过 `ctx.mcpPlacement` 在调用 Agent 所绑定的环境中运行 skill 的 `scripts/<file>`；第三方 skill 从不在 Host 世界运行，自有安装的 skill 仅在 Agent 绑定到 Host 时才在其中运行。Host 上的运行与 `bash` 一样遵循 Session 的沙箱策略和升级审批。环境放置需要挂载 `dsh-experimental-mcp-environment`。
+- **可选的脚本工具。** 启用 `scripts.enabled` 后，`skill_script` 通过 `ctx.mcpPlacement` 在调用 Agent 所绑定的环境中运行 skill 的 `scripts/<file>`；第三方 skill 从不在 Host 世界运行，自有安装的 skill 仅在 Agent 绑定到 Host 时才在其中运行。Host 上的运行与 `bash` 一样遵循 Session 的沙箱策略和升级审批。环境放置需要挂载 `orsus-experimental-mcp-environment`。
 
 ### 可观察的成功与失败
 
@@ -74,7 +74,7 @@ agent 可以在会话期间发现并加载 skill。在首次请求前，如果�
 
 ### 设计理念
 
-本包建立在两个想法之上。第一，目录是一种持久投影，按已发布条目的 digest 而非渲染后的正文做差异比较，因此 `<system-reminder>` 包装永远不会强制重新发布，消费方也不需要重新解析 `<available_skills>` 块。第二，一条规范渲染服务两条加载路径——工具结果与用户显式注入——经由共享自 `dsh-skill` 的 `renderSkillContent`，因此无论加载由谁发起，模型看到的都是同一种 `<skill_content>` 形态。
+本包建立在两个想法之上。第一，目录是一种持久投影，按已发布条目的 digest 而非渲染后的正文做差异比较，因此 `<system-reminder>` 包装永远不会强制重新发布，消费方也不需要重新解析 `<available_skills>` 块。第二，一条规范渲染服务两条加载路径——工具结果与用户显式注入——经由共享自 `orsus-skill` 的 `renderSkillContent`，因此无论加载由谁发起，模型看到的都是同一种 `<skill_content>` 形态。
 
 ### 源码地图
 

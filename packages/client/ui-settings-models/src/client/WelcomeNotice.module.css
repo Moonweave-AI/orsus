@@ -1,6 +1,6 @@
 .copy {
-  font-size: 14px;
-  line-height: 24px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -14,8 +14,8 @@
 
 .error {
   margin: 16px 0 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
   color: var(--dsw-alias-state-error-primary);
 }
 

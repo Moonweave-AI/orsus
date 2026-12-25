@@ -527,8 +527,11 @@ async function exercise(ctx: Context): Promise<void> {
     const header = events.find(event => event.type === 'request/header')
     if (header?.type !== 'request/header') throw new Error('the native run did not persist its model-visible tool schemas')
     const schemas = [...(header.data.header.tools ?? [])].sort((left, right) => left.name.localeCompare(right.name))
-    if (schemas.filter(schema => schema.name.startsWith('canti_') || schema.name.startsWith('data_') || schema.name.startsWith('project_')).length !== 38) throw new Error('the native default Agent lacks one of its thirty-eight tools')
-    if (ctx.tools.schemas().some(schema => schema.name.startsWith('canti_') || schema.name.startsWith('data_') || schema.name.startsWith('project_'))) throw new Error('native session tools escaped to the global registry')
+    if (schemas.filter(schema => schema.name.startsWith('canti_') || schema.name.startsWith('data_') || schema.name.startsWith('project_')).length !== 41) throw new Error('the native default Agent lacks one of its forty-one tools')
+    // The Host feed collector owns the two feed tools; every other native tool belongs to its Agent.
+    const globalNative = ctx.tools.schemas().map(schema => schema.name)
+      .filter(name => name.startsWith('canti_') || name.startsWith('data_') || name.startsWith('project_')).sort()
+    if (globalNative.join() !== 'canti_feed_read,canti_feed_search') throw new Error(`native session tools escaped to the global registry: ${globalNative.join(', ')}`)
     await writeFile(join(process.env['ORSUS_HOME']!, 'native-tool-schemas.json'), `${JSON.stringify({ initial: schemas, changes: [] }, null, 2)}\n`)
   } else if (!tools.includes('space_read') || !tools.includes('space_write') || !tools.includes('space_run_status')) {
     throw new Error('the model did not use the production page capabilities')

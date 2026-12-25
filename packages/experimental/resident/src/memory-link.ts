@@ -56,6 +56,12 @@ export interface ForgetReceipt {
   readonly status: ForgetRequestStatus
 }
 
+/** Resident binding status for automatic Work Session memory. */
+export type ConversationMemoryBinding =
+  | { readonly kind: 'unbound' }
+  | { readonly kind: 'excluded' }
+  | { readonly kind: 'external'; readonly resident: ResidentId }
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     residentMemory: ResidentMemoryLink
@@ -75,6 +81,19 @@ export abstract class ResidentMemoryLink extends Service {
    * @returns the resident, or undefined for an unbound Session, fork, or archived resident.
    */
   abstract residentOf(session: SessionId): Promise<ResidentId | undefined>
+
+  /**
+   * Resolve an exact binding for automatic Work Session memory. Providers that only report ownership leave
+   * all owned Sessions to the resident package.
+   * @param session - the exact Session id.
+   * @returns `external` for an admitted external binding, `excluded` for resident threads or unavailable owners,
+   * or `unbound` for a Session without a binding.
+   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider is closing.
+   */
+  async conversationBindingOf(session: SessionId): Promise<ConversationMemoryBinding> {
+    const resident = await this.residentOf(session)
+    return resident === undefined ? { kind: 'unbound' } : { kind: 'excluded' }
+  }
 
   /**
    * Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.
@@ -99,12 +118,14 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   /**
    * @param ctx - context that owns the registration and resolves the memory service.
    * @param domain - the resident storage domain, owned by the caller.
-   * @param boundResidentId - optional fallback lookup of externally bound Sessions.
+   * @param boundResidentId - fallback lookup of externally bound Sessions.
+   * @param mayAdopt - whether the resident is active and admitted to automatic work memory.
    */
   constructor(
     ctx: Context,
     private readonly domain: ResidentDomain,
-    private readonly boundResidentId?: ResidentBindingService['boundResidentId'],
+    private readonly boundResidentId: ResidentBindingService['boundResidentId'],
+    private readonly mayAdopt: (resident: ResidentId) => boolean,
   ) {
     super(ctx)
   }
@@ -114,6 +135,16 @@ export class ResidentMemoryProvider extends ResidentMemoryLink {
   async residentOf(session: SessionId): Promise<ResidentId | undefined> {
     this.assertOpen()
     return residentBoundTo(this.domain, session, this.boundResidentId)?.id
+  }
+
+  /** @inheritDoc */
+  // oxlint-disable-next-line typescript/require-await -- async returns failures from the domain as rejections
+  override async conversationBindingOf(session: SessionId): Promise<ConversationMemoryBinding> {
+    this.assertOpen()
+    if (this.domain.table('resident_thread').get(session) !== undefined) return { kind: 'excluded' }
+    const resident = this.boundResidentId(session)
+    if (resident === undefined) return { kind: 'unbound' }
+    return this.mayAdopt(resident) ? { kind: 'external', resident } : { kind: 'excluded' }
   }
 
   /** @inheritDoc */

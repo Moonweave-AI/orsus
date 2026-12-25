@@ -4,7 +4,7 @@
 }
 
 .origin {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-12);
   margin: 8px 0;
 }
@@ -21,7 +21,7 @@
 .definition > span:nth-child(2) {
   justify-content: flex-end;
   text-align: end;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .form {
@@ -37,7 +37,7 @@
   display: grid;
   gap: 4px;
   font-size: var(--dsw-font-size-12);
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .schemaForm {
@@ -46,7 +46,7 @@
 
 .schemaForm > h3 {
   margin: 0 0 12px;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   font: var(--dsw-type-heading);
 }
 
@@ -63,7 +63,7 @@
 }
 
 .form[data-inline] .typeRow > button {
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-bg-inset);
 }
 
 .typeRow {
@@ -71,19 +71,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-12);
 }
 
 .typeRow > button {
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-13);
 }
 
 .typePicker {
   display: grid;
   gap: 4px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
   padding-top: 8px;
 }
 
@@ -105,7 +105,7 @@
 
 .empty {
   margin: 8px 4px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-12);
 }
 

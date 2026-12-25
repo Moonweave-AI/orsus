@@ -58,6 +58,7 @@
     "@moonweaveai/orsus-client-ui-settings": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-host-webserver": "workspace:*",
+    "@moonweaveai/orsus-member-preferences": "workspace:*",
     "react": "^18.2.0",
     "clsx": "^2.0.0",
     "@moonweaveai/orsus-settings": "workspace:*"

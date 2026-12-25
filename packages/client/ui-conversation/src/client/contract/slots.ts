@@ -1,16 +1,18 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
+import type { ContextBudgetAccess } from '../skeleton/ContextMeter.tsx'
 import type { ReactNode, RefObject } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type { SessionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
 import type { FileUploadReceiptId } from '@moonweaveai/orsus-client-file-upload/client'
 import type { ImageLightboxLabels } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { WorkspaceGitStatusValue } from '@moonweaveai/orsus-api-workspace-controller/types'
 import type {
   MaybeSnapshotSelectorHook, ObservableSnapshot, SnapshotSelectorHook,
 } from '@moonweaveai/orsus-client-store'
 import type {
   FactoryComponentPropsOf, FactoryLocalComponentPropsOf,
-  InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore, SlotHookFactory,
+  InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionPendingInteraction } from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'
@@ -172,20 +174,6 @@ export type UseConversation = SnapshotSelectorHook<ConversationSnapshot>
 /** Selector hook over the registered Conversation View roster. */
 export type UseConversationViews = SnapshotSelectorHook<readonly ViewTab[]>
 
-/** Owner share of one item inside the Conversation header's Session action menu. */
-export interface ConversationHeaderMenuItemOwnerProps {
-  /** Session displayed in the Conversation header. */
-  readonly sessionId: SessionId
-  /** Persisted Session display title, or empty when untitled. */
-  readonly displayTitle: string
-}
-
-/** Open-state pair for the Conversation header's Session action menu. */
-export type ConversationHeaderMenuOpenState = readonly [open: boolean, setOpen: (open: boolean) => void]
-
-/** Hook returning the header Session menu's open-state pair so entries can dismiss the menu after acting. */
-export type UseConversationHeaderMenuOpenState = () => ConversationHeaderMenuOpenState
-
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotFactoryMap {
     /** Parse one original text and render its business nodes through the owned keyed Slot. */
@@ -206,6 +194,15 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
   }
 
   interface SlotMap {
+    /** Mark of the Session's agent beside a transcript system line; empty without a filler. */
+    'conversation.chat.system-mark': { kind: 'single'; scope: 'session'; inline: true }
+    /** Listed name of one model route inside a transcript sentence; the model id without a filler. */
+    'conversation.chat.model-name': {
+      kind: 'single'
+      scope: 'session'
+      inline: true
+      owner: { provider: string; model: string }
+    }
     /** One business-owned inline renderer for a pure JSON text node. */
     'conversation.user.text.node': {
       kind: 'keyed'
@@ -245,7 +242,31 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
       scope: 'session'
       owner: ConversationHeaderLineageOwnerProps
     }
-    /** Title-adjacent Session actions in ascending order. */
+    /**
+     * State labels beside the Session title for facts the Session status feed
+     * does not carry, such as a stored approval. Entries without content return null. An entry that says how the
+     * finished work ended carries `data-session-outcome` and stands in for the idle label.
+     */
+    'conversation.session.header.status': {
+      kind: 'list'
+      scope: 'session'
+    }
+    /** Caption of the archived notice for facts the Conversation does not hold. An entry without content returns null. */
+    'conversation.session.archivedNote': {
+      kind: 'list'
+      scope: 'session'
+    }
+    /** Actions of the viewer notice, such as a request for edit access. An entry without an action returns null. */
+    'conversation.session.viewerActions': {
+      kind: 'list'
+      scope: 'session'
+    }
+    /** Notices about the whole Session, above its transcript. An entry without a notice returns null. */
+    'conversation.session.notice': {
+      kind: 'list'
+      scope: 'session'
+    }
+    /** Title-adjacent Session actions in ascending order; receives Session standard props and renders beside the title when mounted. */
     'conversation.session.header.actions': {
       kind: 'list'
       scope: 'session'
@@ -256,16 +277,6 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
       kind: 'list'
       scope: 'session'
       owner: ConversationHeaderActionOwnerProps
-    }
-    /** Additional items contributed to the Conversation header's Session "..." menu in ascending order. */
-    'conversation.session.header.menu.item': {
-      kind: 'list'
-      scope: 'session'
-      owner: ConversationHeaderMenuItemOwnerProps
-      hookContext: ConversationHeaderMenuOpenState
-      inject: { hooks: {
-        menuOpenState: SlotHookFactory<'conversation.session.header.menu.item', UseConversationHeaderMenuOpenState>
-      } }
     }
     /** Global navigation before the Session title, available without a Session. */
     'conversation.header.leading': {
@@ -289,6 +300,8 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     'conversation.view': { kind: 'list'; scope: 'session'; owner: ConvViewOwnerProps }
     /** Selector-routed replacements for the current Session's resident composer. */
     'conversation.composer': { kind: 'chain'; scope: 'session'; owner: ComposerChainProps }
+    /** Notice that replaces the blank-session Hero while no Session is shown, such as a missing addressed Session. */
+    'conversation.unavailable': { kind: 'single'; scope: 'root' }
     /** Workspace picker shown by the blank-session Hero. */
     'conversation.hero.workspace': { kind: 'single'; scope: 'root'; owner: EmptyWorkspaceOwnerProps }
     /** Brand mark shown before the blank-session headline. */
@@ -297,12 +310,16 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     'conversation.hero.heading': { kind: 'single'; scope: 'session-maybe'; owner: HeroHeadingOwnerProps }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
-    /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
+    /** Compact options right-aligned beside the New Session preset control; rendered only with a Session. */
     'conversation.hero.options': { kind: 'list'; scope: 'session' }
     /** Full-width entries above the composer card. */
     'conversation.input.dock': { kind: 'list'; scope: 'session'; owner: InputZone }
     /** Floating entries rendered inside the resident composer card. */
     'conversation.input.overlay': { kind: 'list'; scope: 'session' }
+    /** Device and session controls placed between the project and model in the composer footer. */
+    'conversation.composer.location': { kind: 'list'; scope: 'session'; owner: ComposerLocationOwnerProps }
+    /** The project name in the composer footer; unfilled, it stays plain text. */
+    'conversation.composer.project': { kind: 'single'; scope: 'session'; owner: ComposerProjectOwnerProps }
     /** Ambient entries below the composer card. */
     'conversation.composer.dock': { kind: 'list'; scope: 'session' }
     /** Compact controls at the left of the composer tool row. */
@@ -324,6 +341,11 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     /** Current-session permission control inside the composer tool row. */
     'conversation.input.permission': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
     /**
+     * The same control for a compact question field beside the main Conversation, such as a side question; the host of
+     * that field declares it and provides the size container that collapses the mode name to its icon.
+     */
+    'conversation.side.permission': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
+    /**
      * Model selector inside the composer tool row. When expanded controls cannot
      * share a line, the row sets --dsw-composer-model-text-display to none and
      * --dsw-composer-model-icon-display to block for an occupant's compact display.
@@ -341,11 +363,15 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
         'conversation.composer': { kind: 'chain'; scope: 'session' }
         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
         'conversation.input.dock': { kind: 'list'; scope: 'session' }
+        'conversation.unavailable': { kind: 'single'; scope: 'root' }
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.heading': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.options': { kind: 'list'; scope: 'session' }
+        'conversation.session.archivedNote': { kind: 'list'; scope: 'session' }
+        'conversation.session.viewerActions': { kind: 'list'; scope: 'session' }
+        'conversation.session.notice': { kind: 'list'; scope: 'session' }
       }
       inject: ConversationInjected
       locale: 'conversation'
@@ -441,14 +467,22 @@ export type ConvViewProps = PropsRuntime<'conversation.view'>
 export interface ConversationInjected {
   /** Open a recent Session through the Workspace navigation owner. */
   openRecent: (id: SessionId) => void
+  /** Return an archived Session to the workspace list; rejects when the Host refuses. */
+  restoreSession: (id: SessionId) => Promise<void>
   /** Connect and open a blank Session in the selected Workspace. */
   selectWorkspace: (workspaceId: WorkspaceId, openWorkspace?: ConversationContentInputProps['openWorkspace']) => Promise<void>
+  /** Open a blank Session without a Workspace; absent when navigation cannot. */
+  selectNoWorkspace?: () => Promise<void>
   /** Task-specific copy prepared before opening this Session. */
   emptyHero?: import('./empty-hero.ts').EmptyHeroPresentation
   /** Session-addressed state and locale selection. */
   hooks: {
+    /** The blank Session a person started without a Workspace. */
+    unfiledSession: ObservableSnapshot<{ readonly sessionId?: SessionId }>
     composerBlock: ObservableSnapshot<ComposerBlock | undefined>
     heroLocale: ObservableSnapshot<{ readonly active: string }>
+    /** Whether a feature reports that the addressed Session cannot be shown; its notice replaces the hero and Composer. */
+    sessionUnavailable: ObservableSnapshot<boolean>
   }
 }
 
@@ -471,7 +505,7 @@ export interface ConversationSessionInjected {
   openView: (view: string, focus: string) => void
 }
 
-/** Space display-title projection read by the Session header to format Space workspace paths. */
+/** Space display-title projection used to format Session workspace paths. */
 export interface ConversationSpaceTitleScope {
   /** Active Space identifier, or null when Space isolation is inactive. */
   readonly activeSpaceId?: string | null
@@ -483,7 +517,7 @@ export interface ConversationSpaceTitleScope {
 
 /** Business callbacks injected into the strict Session header. */
 export interface ConversationSessionHeaderInjected {
-  /** Package-owned View roster source bound only for the Conversation header. */
+  /** View roster and Space titles for the header. */
   readonly hooks: {
     readonly conversationViews: ObservableSnapshot<readonly ViewTab[]>
     readonly spaceScope: ObservableSnapshot<ConversationSpaceTitleScope>
@@ -496,10 +530,13 @@ export interface ConversationSessionHeaderInjected {
 
 /** Owner share of the resident composer bar. */
 export interface ComposerBarOwnerProps {
-  /** Hero uses centered placement; composer uses the active bottom placement. */
+  /** A blank Session takes the hero wording; the Composer's place and controls are the same in both. */
   variant: 'hero' | 'composer'
-  /** A feature-owned reason that makes message input inert while leaving model selection live. */
-  blocked?: { readonly reason: string }
+  /**
+   * A feature-owned reason that makes message input inert; `lockModel` also disables model selection and `lockStop`
+   * the stop control.
+   */
+  blocked?: { readonly reason: string; readonly lockModel?: boolean; readonly lockStop?: boolean }
   /** Lock all message actions while preserving the resident composer surface. */
   disabled?: boolean
   /** Whether the shared Workspace picker is expanded. */
@@ -526,11 +563,22 @@ export interface ComposerBarInjected {
   addFiles: ((files: readonly File[], directories?: ReadonlySet<File>) => string | null) | undefined
   removeAttachment: ((id: DraftAttachmentId) => void) | undefined
   resolveDraftAttachments: ((ids: readonly DraftAttachmentId[]) => readonly ComposerAttachment[]) | undefined
+  /** Read and change the Session's compaction threshold; absent without a session. */
+  contextBudget?: ContextBudgetAccess | undefined
   /** Restart one failed file upload; absent without a session. */
   retryFileUpload: ((id: DraftAttachmentId) => void) | undefined
   toggleCommandMenu: ((selection: EditSelection) => void) | undefined
   stop: (() => void) | undefined
+  /**
+   * Read Git status for a registered project workspace.
+   * @param workspaceId - Workspace owning the displayed project folder.
+   * @param signal - Cancellation for the current read.
+   * @returns Host Git status, or undefined when the host cannot report it.
+   */
+  readProjectGit?: (workspaceId: WorkspaceId, signal: AbortSignal) => Promise<WorkspaceGitStatusValue | undefined>
   hooks: {
+    /** Space titles used by the composer project label. */
+    spaceScope: ObservableSnapshot<ConversationSpaceTitleScope>
     /** Readable sequence while the fixed Stop command is registered. */
     stopShortcut: ObservableSnapshot<readonly string[]>
     /**
@@ -538,12 +586,36 @@ export interface ComposerBarInjected {
      * and the primary Send button use while the addressed agent is busy.
      */
     busyEnter: ObservableSnapshot<BusyEnterBehavior>
+    /** Display name of the agent working in this Session. */
+    agentName: ObservableSnapshot<string | undefined>
     /** Live per-draft upload states for file-kind drafts. */
     fileUploads: ObservableSnapshot<DraftFileUploads>
     notices: ObservableSnapshot<InputNotice | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@' | '[[', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
   }
+}
+
+/** Project Git details available to the composer location controls. */
+export interface ComposerLocationOwnerProps {
+  /** The latest Git status for the registered project folder. */
+  projectGit?: WorkspaceGitStatusValue | undefined
+  /** Whether the latest Git status request failed. */
+  projectGitUnavailable?: boolean | undefined
+  /** Re-read project Git status after local changes. Undefined for a Session outside every registered project. */
+  refreshProjectGit?: (() => void) | undefined
+}
+
+/** What the composer footer shows for the Session's project. */
+export interface ComposerProjectOwnerProps {
+  /** The project name. */
+  name: string
+  /** Hover text naming the folder. */
+  title: string
+  /** Footer styling for the replacing element. */
+  className: string | undefined
+  /** Styling for the name, which narrow composers hide. */
+  labelClassName: string | undefined
 }
 
 /** Owner share of the named plan, permission, and model controls. */
@@ -566,7 +638,7 @@ export type ComposerBarProps =
     | 'conversation.input.permission'
     | 'conversation.input.left' | 'conversation.input.plan'
     | 'conversation.input.right' | 'conversation.input.model' | 'conversation.input.activity'
-    | 'conversation.composer.dock'
+    | 'conversation.composer.location' | 'conversation.composer.project' | 'conversation.composer.dock'
   >
   & InjectFace<ComposerBarInjected>
   & PropsLocale<'conversation'>
@@ -605,9 +677,16 @@ export interface ConversationSessionHeaderAgentOwnerProps {
   readonly isBlank: boolean
 }
 
+/** What the main Conversation knows about a page load before the Session list arrives. */
+export interface MainConversationInjected {
+  /** Whether the page opened on a new Session, so the welcome content is right from the first frame. */
+  readonly opensNewSession: boolean
+}
+
 /** Full props of the resident optional-Session Conversation shell. */
 export type ConversationSlotProps =
   PropsRuntime<'main.conversation'>
+  & MainConversationInjected
   & PropsRenderSlots<'conversation.header'>
   & PropsRenderFactories
 
@@ -624,7 +703,10 @@ export interface ConversationContentInputProps {
   hero: boolean
   /** Render only this region. The default renders the full native body. */
   region?: 'transcript' | 'composer'
-  /** Channel composer shown when the native pending interaction chain has no occupant. */
+  /**
+   * Composer shown when the native pending interaction chain has no occupant. In the full body it replaces the
+   * resident composer only while the Session accepts messages; a refused one keeps the resident composer and its reason.
+   */
   composerFallback?: ReactNode
   /** Restrict the transcript region to Turns opened by this exact message. */
   chatOrigin?: ConversationChatOrigin
@@ -672,6 +754,7 @@ export type ConversationSessionSlotProps =
 export type ConversationHeaderProps =
   PropsRuntime<'conversation.header'>
   & PropsRenderSlots<'conversation.header.leading' | 'conversation.session.header'>
+  & PropsLocale<'conversation'>
 
 /** Full props of the strict Session header. */
 export type ConversationSessionHeaderSlotProps =
@@ -680,6 +763,7 @@ export type ConversationSessionHeaderSlotProps =
     'conversation.session.header.lineage'
     | 'conversation.session.header.title'
     | 'conversation.session.header.agent'
+    | 'conversation.session.header.status'
     | 'conversation.session.header.actions'
     | 'conversation.session.header.utilities'
     | 'conversation.session.header.corner'
@@ -699,5 +783,9 @@ export interface EmptyWorkspaceOwnerProps {
   /** Currently selected Workspace, when available. */
   selectedId?: WorkspaceId | undefined
   onPick: (workspaceId: WorkspaceId) => void
+  /** Start without a Workspace; absent when the composition cannot. */
+  onPickNone?: (() => void) | undefined
+  /** The shown Session has no Workspace by choice. */
+  noneSelected?: boolean | undefined
   onClose: () => void
 }

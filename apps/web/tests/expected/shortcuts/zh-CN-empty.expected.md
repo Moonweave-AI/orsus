@@ -5,7 +5,10 @@
   - search "搜索快捷键":
     - searchbox "搜索快捷键": abc
     - button "清空搜索"
-  - status: 没有匹配的快捷键
+  - status:
+    - heading "没有匹配的快捷键" [level=2]
+    - paragraph: 换个命令名称或按键组合，或清空搜索查看全部快捷键。
+    - button "清空搜索"
   - contentinfo:
     - button "恢复全部默认"
     - text: 1 项已自定义

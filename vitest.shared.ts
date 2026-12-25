@@ -1,3 +1,6 @@
+import { existsSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
 const decoratorSyntax = /^\s*@[A-Za-z_$][\w$]*/m
@@ -14,7 +17,7 @@ export const vitestExecArgv = process.allowedNodeEnvironmentFlags.has('--webstor
  */
 export function standardDecoratorPlugin() {
   return {
-    name: 'dsh-standard-decorators',
+    name: 'orsus-standard-decorators',
     enforce: 'pre' as const,
     transform(code: string, id: string) {
       const file = id.split('?', 1)[0]!
@@ -38,5 +41,35 @@ export function standardDecoratorPlugin() {
         map: result.sourceMapText,
       }
     },
+  }
+}
+
+/** Generated client modules, which exist only after a build: `@moonweaveai/<package>/remote`. */
+const GENERATED_REMOTE = /^@moonweaveai\/[\w-]+\/remote$/u
+const PACKAGES = fileURLToPath(new URL('./packages/', import.meta.url))
+
+/** The source of a workspace module that `import.meta.resolve` addressed by its built file. */
+function sourceOfBuilt(url: string): string | undefined {
+  const [, directory, name] = /^(.+)[\\/]lib[\\/](?:types[\\/])?(.+)\.js$/u.exec(fileURLToPath(url)) ?? []
+  if (directory === undefined || name === undefined || !existsSync(directory)) return undefined
+  const source = join(realpathSync(directory), 'src', `${name}.ts`)
+  return source.startsWith(PACKAGES) && existsSync(source) ? source : undefined
+}
+
+/**
+ * Keep unit tests independent of build output, so that they give the same result with and without it. A generated client
+ * module becomes an empty contribution, and a test that needs one mocks it. A module addressed by the URL of its built
+ * file, as product code does for plugins it mounts by name, comes from its source.
+ * @returns a Vite plugin for the source-mode unit configuration.
+ */
+export function sourcePlanePlugin() {
+  return {
+    name: 'orsus-source-plane',
+    enforce: 'pre' as const,
+    resolveId(id: string) {
+      if (GENERATED_REMOTE.test(id)) return `\0${id}`
+      return id.startsWith('file:') ? sourceOfBuilt(id) : undefined
+    },
+    load(id: string) { return id.startsWith('\0') && GENERATED_REMOTE.test(id.slice(1)) ? 'export default {}\n' : undefined },
   }
 }

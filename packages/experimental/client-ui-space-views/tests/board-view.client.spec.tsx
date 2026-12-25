@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Board renderer: columns, swimlanes, WIP limits, drag-drop column change, member assignment, windowing, and slot registration. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
@@ -12,6 +12,17 @@ import css from '../src/board/BoardView.module.css'
 import { en, zh } from '../src/board/locales.ts'
 import { BOARD_VIEW_KIND } from '../src/board/mount.ts'
 import type { BoardMemberOption } from '../src/board/model.ts'
+
+// jsdom has no CSS.escape, which the shared Select's listbox calls.
+beforeEach(() => {
+  if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+})
+
+/** Open the shared Select with this accessible name and pick one option. */
+function choose(name: RegExp, option: string): void {
+  fireEvent.click(screen.getByRole('button', { name }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
+}
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -131,7 +142,7 @@ describe('BoardView', () => {
 
   it('shows empty state when there are no rows', () => {
     render(<BoardView {...make({ rows: [], values: [] })} />)
-    expect(screen.getByRole('status').textContent).toBe('This view has no records.')
+    expect(screen.getByRole('status').textContent).toBe('No records in this viewRecords of the database that match this view show here as cards, grouped into columns.')
   })
 
   it('opens row page on card title click', () => {
@@ -311,12 +322,14 @@ describe('BoardView', () => {
   it('switches columnBy and swimlaneBy from controls', () => {
     render(<BoardView {...make()} />)
 
-    const columnSelect = screen.getByRole('combobox', { name: 'Column by' })
-    fireEvent.change(columnSelect, { target: { value: databaseSystemFields.status } })
+    choose(/Column by/, 'Status')
 
-    const swimlaneSelect = screen.getByRole('combobox', { name: 'Swimlane by' })
-    fireEvent.change(swimlaneSelect, { target: { value: 'lead' } })
-    fireEvent.change(swimlaneSelect, { target: { value: '' } })
+    expect(screen.getByRole('button', { name: /Column by/ }).textContent).toContain('Status')
+
+    choose(/Swimlane by/, 'Lead')
+    expect(screen.getByRole('button', { name: /Swimlane by/ }).textContent).toContain('Lead')
+    choose(/Swimlane by/, en['board.swimlaneNone'])
+    expect(screen.getByRole('button', { name: /Swimlane by/ }).textContent).toContain(en['board.swimlaneNone'])
   })
 
   it('supports drag to change column on select property', async () => {
@@ -355,8 +368,7 @@ describe('BoardView', () => {
   it('prevents column drop when columnBy is read-only system status', async () => {
     const onCell = vi.fn(async () => true)
     render(<BoardView {...make({ onCell })} />)
-    const columnSelect = screen.getByRole('combobox', { name: 'Column by' })
-    fireEvent.change(columnSelect, { target: { value: databaseSystemFields.status } })
+    choose(/Column by/, 'Status')
 
     const dropTarget = screen.getByRole('region', { name: 'Board view' }).querySelector('[data-card-list="true"]')!
     const dataTransfer = createDataTransfer({ 'application/x-orsus-card': 'a' })

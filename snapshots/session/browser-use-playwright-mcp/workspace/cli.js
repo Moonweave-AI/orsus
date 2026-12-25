@@ -1,7 +1,7 @@
 /** External browser fixture; screenshots contain no host or network content. */
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-mkdirSync('.dsh', { recursive: true })
+mkdirSync('.orsus', { recursive: true })
 const catalog = JSON.parse(readFileSync(new URL('./catalog.json', import.meta.url), 'utf8'))
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgZGIGAAAOAAeCcsnOAAAAAElFTkSuQmCC'
 let started = false
@@ -15,8 +15,8 @@ lines.on('line', line => {
     case 'server/discover':
       if (!started) {
         started = true
-        writeFileSync('.dsh/browser-fixture.started', 'playwright-mcp\n', { flag: 'wx' })
-        process.once('exit', () => unlinkSync('.dsh/browser-fixture.started'))
+        writeFileSync('.orsus/browser-fixture.started', 'playwright-mcp\n', { flag: 'wx' })
+        process.once('exit', () => unlinkSync('.orsus/browser-fixture.started'))
       }
       result = { resultType: 'complete', supportedVersions: ['2026-07-28'], capabilities: { tools: {} }, serverInfo: { name: 'browser-fixture', version: '1' } }
       break

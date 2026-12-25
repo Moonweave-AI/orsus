@@ -347,7 +347,7 @@ describe('forward proxy policy enforcement', () => {
   })
   it('closes only the affected connection when a request handler fails, and survives client resets', async () => {
     let failing = true
-    const socketDirectory = await mkdtemp(join(tmpdir(), 'dsh-fp-'))
+    const socketDirectory = await mkdtemp(join(tmpdir(), 'orsus-fp-'))
     cleanups.push(() => rm(socketDirectory, { recursive: true, force: true }))
     const spec = resolveEgressSpec(Config({ socketRoot: '/tmp/eg' }), { runtimeDir: undefined, tmpDir: '/tmp' })
     const handle = await startForwardProxy({

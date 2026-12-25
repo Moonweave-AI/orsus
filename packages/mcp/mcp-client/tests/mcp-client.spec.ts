@@ -47,6 +47,7 @@ function createMockClient(tools: MockTool[], callResult: MockCallResult = { cont
     callTool,
     getServerCapabilities: (): object => ({ tools: {} }),
     getProtocolEra: () => 'legacy',
+    getNegotiatedProtocolVersion: () => '2025-11-25',
     setNotificationHandler: vi.fn(),
     connect: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),

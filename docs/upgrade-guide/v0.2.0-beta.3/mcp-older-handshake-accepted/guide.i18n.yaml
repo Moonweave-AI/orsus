@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/mcp-older-handshake-accepted/guide.md
+/:
+  en: 55acedc98c574996
+  zh: 961cba863c60f772
+/mcp-servers-with-the-older-handshake-are-accepted:
+  en: 6e197ef6063de8c5
+  zh: 7b293516d58b9c59
+/mcp-servers-with-the-older-handshake-are-accepted/change:
+  en: 1be9060c89a61fd3
+  zh: 44c6a1a5d9b7c8be
+/mcp-servers-with-the-older-handshake-are-accepted/migration:
+  en: 9f616d5911894f3a
+  zh: ce175ec079207d5b

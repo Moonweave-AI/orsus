@@ -8,6 +8,8 @@ import { Toast } from '../src/Toast.tsx'
 
 afterEach(cleanup)
 
+import { OverlayDocumentProvider } from '../src/overlay-document.ts'
+
 describe('Toast', () => {
   it('announces its text and reports done after the hold-and-fade lifetime', () => {
     vi.useFakeTimers()
@@ -124,14 +126,23 @@ describe('Toast', () => {
     }
   })
 
-  it('keeps mobile toasts above the 56px bottom tab bar instead of covering top headers', () => {
+  it('stands at the bottom right, and at the top of a small window below the Windows caption row', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../src/Toast.module.css'), 'utf8')
-    const mobileBlock = css.match(/@media\s*\(max-width:\s*760px\)\s*\{([\s\S]*?)\n\}/)?.[1]
-    expect(mobileBlock).toBeDefined()
-    expect(mobileBlock).not.toMatch(/\btop\s*:/)
-    expect(mobileBlock).toContain('bottom: calc(56px + 12px + env(safe-area-inset-bottom, 0px))')
-    expect(mobileBlock).toContain('left: 16px')
-    expect(mobileBlock).toContain('right: 16px')
-    expect(css).not.toMatch(/@media\s*\(max-width:\s*900px\)[\s\S]*?\btop\s*:/)
+    const small = css.match(/@media\s*\(max-width:\s*720px\),\s*\(max-height:\s*540px\)\s*\{([\s\S]*?)\n\}/)?.[1]
+    expect(css).toContain('bottom: calc(16px + env(safe-area-inset-bottom, 0px))')
+    expect(small).toContain('top: calc(var(--dsw-windows-titlebar-height, 0px) + 8px)')
+    expect(small).toContain('bottom: auto')
+    expect(small).toContain('inset-inline: 0')
   })
+})
+
+it('renders into the body of the second window that shows its owner', () => {
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const other = frame.contentDocument!
+  const view = render(
+    <OverlayDocumentProvider value={other}><Toast text="too large" onDone={() => {}} /></OverlayDocumentProvider>)
+  expect(other.body.textContent).toContain('too large')
+  view.unmount()
+  frame.remove()
 })

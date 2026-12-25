@@ -28,13 +28,13 @@ setActiveVfs(vfs)
 
 // Identity precondition: the bridge must read this exact mounted VFS; successful
 // calls alone could come from another mounted instance.
-fs.mkdirSync('/dsh/.probe', { recursive: true })
-fs.writeFileSync('/dsh/.probe/instance', 'x')
-if (!vfs.existsSync('/dsh/.probe/instance')) {
+fs.mkdirSync('/orsus/.probe', { recursive: true })
+fs.writeFileSync('/orsus/.probe/instance', 'x')
+if (!vfs.existsSync('/orsus/.probe/instance')) {
   throw new Error('fs-check: the fs bridge is not reading the VFS this harness mounted '
     + '(two module instances — check that every import resolves through src/)')
 }
-vfs.rmSync('/dsh/.probe', { recursive: true })
+vfs.rmSync('/orsus/.probe', { recursive: true })
 
 const check = (label: string, actual: unknown, expected: unknown): void => {
   const [seen, wanted] = [JSON.stringify(actual), JSON.stringify(expected)]
@@ -51,63 +51,64 @@ const throws = (label: string, run: () => unknown, code: string): void => {
   test(label, () => { expect(outcome).toContain(code) })
 }
 
-fs.mkdirSync('/dsh/config', { recursive: true })
-fs.writeFileSync('/dsh/config/cordis.yml', '- id: timer\n')
-check('readFileSync utf8', fs.readFileSync('/dsh/config/cordis.yml', 'utf8'), '- id: timer\n')
-check('readFileSync options object', fs.readFileSync('/dsh/config/cordis.yml', { encoding: 'utf8' }), '- id: timer\n')
-check('readFileSync bytes length', (fs.readFileSync('/dsh/config/cordis.yml') as Uint8Array).byteLength, 12)
-check('readFileSync is Buffer', Buffer.isBuffer(fs.readFileSync('/dsh/config/cordis.yml')), true)
-check('existsSync true', fs.existsSync('/dsh/config/cordis.yml'), true)
-check('existsSync false', fs.existsSync('/dsh/nope'), false)
-check('statSync isFile', fs.statSync('/dsh/config/cordis.yml').isFile(), true)
-check('statSync size', fs.statSync('/dsh/config/cordis.yml').size, 12)
-check('statSync dir', fs.statSync('/dsh/config').isDirectory(), true)
-check('realpathSync', fs.realpathSync('/dsh/config/../config/cordis.yml'), '/dsh/config/cordis.yml')
+fs.mkdirSync('/orsus/config', { recursive: true })
+fs.writeFileSync('/orsus/config/cordis.yml', '- id: timer\n')
+check('readFileSync utf8', fs.readFileSync('/orsus/config/cordis.yml', 'utf8'), '- id: timer\n')
+check('readFileSync options object', fs.readFileSync('/orsus/config/cordis.yml', { encoding: 'utf8' }), '- id: timer\n')
+check('readFileSync bytes length', (fs.readFileSync('/orsus/config/cordis.yml') as Uint8Array).byteLength, 12)
+check('readFileSync is Buffer', Buffer.isBuffer(fs.readFileSync('/orsus/config/cordis.yml')), true)
+check('existsSync true', fs.existsSync('/orsus/config/cordis.yml'), true)
+check('existsSync false', fs.existsSync('/orsus/nope'), false)
+check('statSync isFile', fs.statSync('/orsus/config/cordis.yml').isFile(), true)
+check('statSync size', fs.statSync('/orsus/config/cordis.yml').size, 12)
+check('statSync dir', fs.statSync('/orsus/config').isDirectory(), true)
+check('realpathSync', fs.realpathSync('/orsus/config/../config/cordis.yml'), '/orsus/config/cordis.yml')
+check('realpathSync.native', fs.realpathSync.native('/orsus/config/../config/cordis.yml'), '/orsus/config/cordis.yml')
 
 test('native realpath supports the filesystem provider promise wrapper', async () => {
   expect(fs.default.realpath).toBe(fs.realpath)
   const resolveNative = promisify(fs.realpath.native)
-  expect(await resolveNative('/dsh/config/../config/cordis.yml')).toBe('/dsh/config/cordis.yml')
-  await expect(resolveNative('/dsh/missing-realpath')).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await resolveNative('/orsus/config/../config/cordis.yml')).toBe('/orsus/config/cordis.yml')
+  await expect(resolveNative('/orsus/missing-realpath')).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 test('callback realpath settles after the current call returns', async () => {
   let returned = false
   const completion = new Promise<unknown>((resolve) => {
-    fs.realpath('/dsh/config/cordis.yml', (error, path) => { resolve({ error, path, returned }) })
+    fs.realpath('/orsus/config/cordis.yml', (error, path) => { resolve({ error, path, returned }) })
   })
   returned = true
-  expect(await completion).toEqual({ error: null, path: '/dsh/config/cordis.yml', returned: true })
+  expect(await completion).toEqual({ error: null, path: '/orsus/config/cordis.yml', returned: true })
 })
 
-fs.appendFileSync('/dsh/config/cordis.yml', '- id: llm\n')
-check('appendFileSync', fs.readFileSync('/dsh/config/cordis.yml', 'utf8'), '- id: timer\n- id: llm\n')
+fs.appendFileSync('/orsus/config/cordis.yml', '- id: llm\n')
+check('appendFileSync', fs.readFileSync('/orsus/config/cordis.yml', 'utf8'), '- id: timer\n- id: llm\n')
 
-fs.mkdirSync('/dsh/config/agent-presets/standard', { recursive: true })
-fs.writeFileSync('/dsh/config/agent-presets/standard/SKILL.md', '# skill\n')
-check('readdirSync names', fs.readdirSync('/dsh/config'), ['agent-presets', 'cordis.yml'])
-const entries = fs.readdirSync('/dsh/config', { withFileTypes: true }) as fs.Dirent[]
+fs.mkdirSync('/orsus/config/agent-presets/standard', { recursive: true })
+fs.writeFileSync('/orsus/config/agent-presets/standard/SKILL.md', '# skill\n')
+check('readdirSync names', fs.readdirSync('/orsus/config'), ['agent-presets', 'cordis.yml'])
+const entries = fs.readdirSync('/orsus/config', { withFileTypes: true }) as fs.Dirent[]
 check('readdirSync withFileTypes', entries.map(entry => [entry.name, entry.isFile(), entry.isDirectory()]), [
   ['agent-presets', false, true],
   ['cordis.yml', true, false],
 ])
-check('Dirent parentPath', entries[0]!.parentPath, '/dsh/config')
+check('Dirent parentPath', entries[0]!.parentPath, '/orsus/config')
 
-const temporary = fs.mkdtempSync('/dsh/tmp/run-')
+const temporary = fs.mkdtempSync('/orsus/tmp/run-')
 check('mkdtempSync creates directory', fs.statSync(temporary).isDirectory(), true)
-check('mkdtempSync unique', fs.mkdtempSync('/dsh/tmp/run-') === temporary, false)
+check('mkdtempSync unique', fs.mkdtempSync('/orsus/tmp/run-') === temporary, false)
 
-throws('readFileSync missing', () => fs.readFileSync('/dsh/missing'), 'ENOENT')
-throws('statSync missing', () => fs.statSync('/dsh/missing'), 'ENOENT')
-throws('accessSync missing', () =>{  fs.accessSync('/dsh/missing') }, 'ENOENT')
-throws('readdirSync missing', () => fs.readdirSync('/dsh/missing'), 'ENOENT')
-const appendFd = fs.openSync('/dsh/log.jsonl', 'a')
+throws('readFileSync missing', () => fs.readFileSync('/orsus/missing'), 'ENOENT')
+throws('statSync missing', () => fs.statSync('/orsus/missing'), 'ENOENT')
+throws('accessSync missing', () =>{  fs.accessSync('/orsus/missing') }, 'ENOENT')
+throws('readdirSync missing', () => fs.readdirSync('/orsus/missing'), 'ENOENT')
+const appendFd = fs.openSync('/orsus/log.jsonl', 'a')
 fs.writeSync(appendFd, '{"a":1}\n')
 fs.writeSync(appendFd, '{"a":2}\n')
 fs.closeSync(appendFd)
-check('append fd writes', fs.readFileSync('/dsh/log.jsonl', 'utf8'), '{"a":1}\n{"a":2}\n')
+check('append fd writes', fs.readFileSync('/orsus/log.jsonl', 'utf8'), '{"a":1}\n{"a":2}\n')
 
-const readFd = fs.openSync('/dsh/log.jsonl', 'r')
+const readFd = fs.openSync('/orsus/log.jsonl', 'r')
 const target = new Uint8Array(8)
 check('readSync count', fs.readSync(readFd, target, 0, 8), 8)
 check('readSync bytes', new TextDecoder().decode(target), '{"a":1}\n')
@@ -117,23 +118,23 @@ check('readSync at eof', fs.readSync(readFd, target, 0, 8), 0)
 fs.closeSync(readFd)
 throws('closed fd', () => fs.readSync(readFd, target, 0, 8), 'EBADF')
 
-const writeFd = fs.openSync('/dsh/truncated.txt', 'w')
+const writeFd = fs.openSync('/orsus/truncated.txt', 'w')
 fs.writeSync(writeFd, 'abc')
 fs.closeSync(writeFd)
-check('write fd truncates', fs.readFileSync('/dsh/truncated.txt', 'utf8'), 'abc')
+check('write fd truncates', fs.readFileSync('/orsus/truncated.txt', 'utf8'), 'abc')
 
-fs.renameSync('/dsh/truncated.txt', '/dsh/renamed.txt')
-check('renameSync moves', [fs.existsSync('/dsh/truncated.txt'), fs.readFileSync('/dsh/renamed.txt', 'utf8')], [false, 'abc'])
-fs.rmSync('/dsh/renamed.txt')
-check('rmSync removes', fs.existsSync('/dsh/renamed.txt'), false)
+fs.renameSync('/orsus/truncated.txt', '/orsus/renamed.txt')
+check('renameSync moves', [fs.existsSync('/orsus/truncated.txt'), fs.readFileSync('/orsus/renamed.txt', 'utf8')], [false, 'abc'])
+fs.rmSync('/orsus/renamed.txt')
+check('rmSync removes', fs.existsSync('/orsus/renamed.txt'), false)
 
 // A FileHandle opened for appending must append, not replace: the JSONL session
 // log writes its header frame first and every batch after it through this path.
-fs.writeFileSync('/dsh/log-handle.jsonl', 'header\n')
-const appendHandle = await fsp.open('/dsh/log-handle.jsonl', 'a')
+fs.writeFileSync('/orsus/log-handle.jsonl', 'header\n')
+const appendHandle = await fsp.open('/orsus/log-handle.jsonl', 'a')
 check('append handle sees the existing size', (await appendHandle.stat()).size, 7)
 const appendHandleStats = await appendHandle.stat({ bigint: true }) as VfsBigIntStats
-const appendPathStats = await fsp.stat('/dsh/log-handle.jsonl', { bigint: true }) as VfsBigIntStats
+const appendPathStats = await fsp.stat('/orsus/log-handle.jsonl', { bigint: true }) as VfsBigIntStats
 check('bigint handle stat matches the path identity', [
   typeof appendHandleStats.ino,
   appendHandleStats.ino === appendPathStats.ino,
@@ -143,32 +144,32 @@ await appendHandle.writeFile('batch-1\n')
 await appendHandle.sync()
 check('handle.sync flushes the active VFS', flushes, 1)
 await appendHandle.close()
-const secondHandle = await fsp.open('/dsh/log-handle.jsonl', 'a')
+const secondHandle = await fsp.open('/orsus/log-handle.jsonl', 'a')
 await secondHandle.writeFile('batch-2\n')
 await secondHandle.close()
-check('handle.writeFile appends in append mode', fs.readFileSync('/dsh/log-handle.jsonl', 'utf8'), 'header\nbatch-1\nbatch-2\n')
-const replaceHandle = await fsp.open('/dsh/log-handle.jsonl', 'w')
+check('handle.writeFile appends in append mode', fs.readFileSync('/orsus/log-handle.jsonl', 'utf8'), 'header\nbatch-1\nbatch-2\n')
+const replaceHandle = await fsp.open('/orsus/log-handle.jsonl', 'w')
 await replaceHandle.writeFile('replaced\n')
 await replaceHandle.close()
-check('handle.writeFile replaces without append mode', fs.readFileSync('/dsh/log-handle.jsonl', 'utf8'), 'replaced\n')
-const truncHandle = await fsp.open('/dsh/log-handle.jsonl', 'r+')
+check('handle.writeFile replaces without append mode', fs.readFileSync('/orsus/log-handle.jsonl', 'utf8'), 'replaced\n')
+const truncHandle = await fsp.open('/orsus/log-handle.jsonl', 'r+')
 await truncHandle.truncate(4)
 await truncHandle.close()
-check('handle.truncate cuts the tail', fs.readFileSync('/dsh/log-handle.jsonl', 'utf8'), 'repl')
+check('handle.truncate cuts the tail', fs.readFileSync('/orsus/log-handle.jsonl', 'utf8'), 'repl')
 
-check('promises.readFile', await fsp.readFile('/dsh/config/cordis.yml', 'utf8'), '- id: timer\n- id: llm\n')
-await fsp.writeFile('/dsh/promise.txt', 'p')
-check('promises.writeFile', fs.readFileSync('/dsh/promise.txt', 'utf8'), 'p')
-check('promises.stat', (await fsp.stat('/dsh/promise.txt')).isFile(), true)
-await fsp.cp('/dsh/config', '/dsh/config-copy')
-check('promises.cp tree', await fsp.readFile('/dsh/config-copy/agent-presets/standard/SKILL.md', 'utf8'), '# skill\n')
-await fsp.rm('/dsh/config-copy', { recursive: true })
-check('promises.rm recursive', fs.existsSync('/dsh/config-copy'), false)
+check('promises.readFile', await fsp.readFile('/orsus/config/cordis.yml', 'utf8'), '- id: timer\n- id: llm\n')
+await fsp.writeFile('/orsus/promise.txt', 'p')
+check('promises.writeFile', fs.readFileSync('/orsus/promise.txt', 'utf8'), 'p')
+check('promises.stat', (await fsp.stat('/orsus/promise.txt')).isFile(), true)
+await fsp.cp('/orsus/config', '/orsus/config-copy')
+check('promises.cp tree', await fsp.readFile('/orsus/config-copy/agent-presets/standard/SKILL.md', 'utf8'), '# skill\n')
+await fsp.rm('/orsus/config-copy', { recursive: true })
+check('promises.rm recursive', fs.existsSync('/orsus/config-copy'), false)
 
 // ---------------------------------------------------------------------------
 // The `{ bigint: true }` stats the filesystem service reads.
 //
-// `dsh-fs-local` stats EVERY target this way before it lists or reads: it masks
+// `orsus-fs-local` stats EVERY target this way before it lists or reads: it masks
 // `mode` with a BigInt literal and builds its version token from
 // `dev:ino:size:mtimeNs:ctimeNs`. A number-valued `mode` here made that mask
 // throw `Cannot mix BigInt and other types`, which the service reported as
@@ -178,9 +179,9 @@ check('promises.rm recursive', fs.existsSync('/dsh/config-copy'), false)
 
 const bigStats = (path: string): VfsBigIntStats => fs.statSync(path, { bigint: true }) as VfsBigIntStats
 
-fs.writeFileSync('/dsh/versioned.txt', 'one')
+fs.writeFileSync('/orsus/versioned.txt', 'one')
 {
-  const stats = bigStats('/dsh/versioned.txt')
+  const stats = bigStats('/orsus/versioned.txt')
   check('bigint stat reports mode as a BigInt', typeof stats.mode, 'bigint')
   check('bigint mode masks to the creation-default file permission', Number(stats.mode & 0o777n), 0o644)
   check('bigint stat reports the identity fields the version token needs', [
@@ -188,7 +189,7 @@ fs.writeFileSync('/dsh/versioned.txt', 'one')
   ], ['bigint', 'bigint', 'bigint', 'bigint', 'bigint'])
   check('bigint nanosecond time scales the millisecond time', stats.mtimeNs === stats.mtimeMs * 1_000_000n, true)
   check('bigint stat still answers the type predicates', [stats.isFile(), stats.isDirectory()], [true, false])
-  check('plain stat keeps its number shape', typeof fs.statSync('/dsh/versioned.txt').mode, 'number')
+  check('plain stat keeps its number shape', typeof fs.statSync('/orsus/versioned.txt').mode, 'number')
 }
 
 {
@@ -198,45 +199,50 @@ fs.writeFileSync('/dsh/versioned.txt', 'one')
     const stats = bigStats(path)
     return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`
   }
-  const before = token('/dsh/versioned.txt')
-  fs.writeFileSync('/dsh/versioned.txt', 'two')
-  check('a rewrite changes the version token', token('/dsh/versioned.txt') !== before, true)
-  check('an unchanged file keeps its version token', token('/dsh/versioned.txt'), token('/dsh/versioned.txt'))
+  const before = token('/orsus/versioned.txt')
+  fs.writeFileSync('/orsus/versioned.txt', 'two')
+  check('a rewrite changes the version token', token('/orsus/versioned.txt') !== before, true)
+  check('an unchanged file keeps its version token', token('/orsus/versioned.txt'), token('/orsus/versioned.txt'))
 }
 
 {
-  const first = bigStats('/dsh/versioned.txt').ino
-  fs.writeFileSync('/dsh/versioned.txt', 'three')
-  check('identity survives a write to the same path', String(bigStats('/dsh/versioned.txt').ino), String(first))
-  fs.rmSync('/dsh/versioned.txt')
-  fs.writeFileSync('/dsh/versioned.txt', 'four')
-  check('a removed and recreated path reports a new identity', bigStats('/dsh/versioned.txt').ino !== first, true)
+  const first = bigStats('/orsus/versioned.txt').ino
+  fs.writeFileSync('/orsus/versioned.txt', 'three')
+  check('identity survives a write to the same path', String(bigStats('/orsus/versioned.txt').ino), String(first))
+  fs.rmSync('/orsus/versioned.txt')
+  fs.writeFileSync('/orsus/versioned.txt', 'four')
+  check('a removed and recreated path reports a new identity', bigStats('/orsus/versioned.txt').ino !== first, true)
 }
 
-check('a directory reports the creation-default mode in the bigint shape', Number(bigStats('/dsh/config').mode & 0o777n), 0o755)
+check('a directory reports the creation-default mode in the bigint shape', Number(bigStats('/orsus/config').mode & 0o777n), 0o755)
 
 // ---------------------------------------------------------------------------
 // Permission bits round-trip: creation takes the caller's mode, chmod changes
-// it, stat reads back the stored value. dsh-credentials-local's owner-only
+// it, stat reads back the stored value. orsus-credentials-local's owner-only
 // check reads exactly this (writeFileAtomic writes `wx` + mode 600, renames
 // into place, then the provider stats the result).
 // ---------------------------------------------------------------------------
 
 const plainMode = (path: string): number => (fs.statSync(path) as VfsStats).mode & 0o777
 
-fs.writeFileSync('/dsh/secrets.tmp', 'k: v\n', { mode: 0o600, flag: 'wx' })
-fs.renameSync('/dsh/secrets.tmp', '/dsh/secrets.yaml')
-check('a wx write with mode 600 stats as 600 after rename', plainMode('/dsh/secrets.yaml'), 0o600)
-fs.writeFileSync('/dsh/secrets.yaml', 'k: w\n')
-check('a rewrite keeps the creation bits', plainMode('/dsh/secrets.yaml'), 0o600)
-const chmodHandle = await fsp.open('/dsh/secrets.yaml', 'r+')
+fs.writeFileSync('/orsus/secrets.tmp', 'k: v\n', { mode: 0o600, flag: 'wx' })
+fs.renameSync('/orsus/secrets.tmp', '/orsus/secrets.yaml')
+check('a wx write with mode 600 stats as 600 after rename', plainMode('/orsus/secrets.yaml'), 0o600)
+fs.writeFileSync('/orsus/secrets.yaml', 'k: w\n')
+check('a rewrite keeps the creation bits', plainMode('/orsus/secrets.yaml'), 0o600)
+const chmodHandle = await fsp.open('/orsus/secrets.yaml', 'r+')
 await chmodHandle.chmod(0o640)
 await chmodHandle.close()
-check('FileHandle.chmod updates the opened file', plainMode('/dsh/secrets.yaml'), 0o640)
-fs.chmodSync('/dsh/secrets.yaml', 0o640)
-check('chmod reads back exactly what was set', plainMode('/dsh/secrets.yaml'), 0o640)
-await fsp.chmod('/dsh/secrets.yaml', 0o600)
-check('promises.chmod reads back through the bigint shape', Number(bigStats('/dsh/secrets.yaml').mode & 0o777n), 0o600)
-fs.mkdirSync('/dsh/vault', { mode: 0o700 })
-check('mkdir honours its mode option', plainMode('/dsh/vault'), 0o700)
-check('promises.stat forwards the bigint option', typeof (await fsp.stat('/dsh/config', { bigint: true })).mode, 'bigint')
+check('FileHandle.chmod updates the opened file', plainMode('/orsus/secrets.yaml'), 0o640)
+fs.chmodSync('/orsus/secrets.yaml', 0o640)
+check('chmod reads back exactly what was set', plainMode('/orsus/secrets.yaml'), 0o640)
+await fsp.chmod('/orsus/secrets.yaml', 0o600)
+check('promises.chmod reads back through the bigint shape', Number(bigStats('/orsus/secrets.yaml').mode & 0o777n), 0o600)
+fs.mkdirSync('/orsus/vault', { mode: 0o700 })
+check('mkdir honours its mode option', plainMode('/orsus/vault'), 0o700)
+check('promises.stat forwards the bigint option', typeof (await fsp.stat('/orsus/config', { bigint: true })).mode, 'bigint')
+
+check('throwIfNoEntry false answers undefined for an absent path', [
+  fs.statSync('/orsus/absent', { throwIfNoEntry: false }), fs.lstatSync('/orsus/absent', { throwIfNoEntry: false }),
+], [undefined, undefined])
+check('throwIfNoEntry false still stats a present path', fs.lstatSync('/orsus/secrets.yaml', { throwIfNoEntry: false })?.isFile(), true)

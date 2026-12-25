@@ -79,6 +79,8 @@ export interface Config {
   globalDailyActivationCap: number
   /** Maximum direct messages one resident takes per UTC day. */
   directMessagesPerDay: number
+  /** Maximum automation runs one resident takes per UTC day through the built-in automation route. */
+  automationRunsPerDay: number
   /** Days after creation during which a new resident only posts digests. */
   digestOnlyDays: number
   /** Maximum concurrent open work threads per resident. */
@@ -101,6 +103,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   triagePendingLimit: z.number().step(1).min(1).default(100),
   globalDailyActivationCap: z.number().step(1).min(1).default(400),
   directMessagesPerDay: z.number().step(1).min(1).default(200),
+  automationRunsPerDay: z.number().step(1).min(1).default(100),
   digestOnlyDays: z.number().step(1).min(0).default(14),
   maxConcurrentThreads: z.number().step(1).min(1).default(2),
   ledgerRetentionDays: z.number().step(1).min(1).default(90),
@@ -266,6 +269,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       clock: options.clock,
       globalDailyActivationCap: config.globalDailyActivationCap,
       directMessagesPerDay: config.directMessagesPerDay,
+      automationRunsPerDay: config.automationRunsPerDay,
       maxConcurrentThreads: config.maxConcurrentThreads,
       memoryRecallLimit: config.memoryRecallLimit,
       ledgerRetentionDays: config.ledgerRetentionDays,

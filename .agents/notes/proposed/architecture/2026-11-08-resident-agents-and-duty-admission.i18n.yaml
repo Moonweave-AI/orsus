@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md
 /agent-note-resident-agents-and-duty-admission:
-  en: c85c7fa152b91997
-  zh: b9fd735e3082ae63
+  en: 7629ddb83492530b
+  zh: 8e7784491b719938
 /agent-note-resident-agents-and-duty-admission/problem:
-  en: d1c54e511604c75e
-  zh: 8e565142691cb69d
+  en: 2877be742587ab1a
+  zh: bace628c0b1f2135
 /agent-note-resident-agents-and-duty-admission/proposal:
   en: de2862965c6a535f
   zh: d722ae5be3994843
@@ -18,11 +18,11 @@
   en: 3570d87f325b8ca5
   zh: 28a83986787f0218
 /agent-note-resident-agents-and-duty-admission/proposal/duties-and-the-admission-pipeline:
-  en: 6e8c340324c744a7
-  zh: 2e6bcb84ad7d1253
+  en: ff0db1315e9445c7
+  zh: 59a4b8e00670d659
 /agent-note-resident-agents-and-duty-admission/proposal/work-threads:
-  en: d153d8aec7239257
-  zh: 7ac83611c58b93e1
+  en: 00dcf9aa802ca8f3
+  zh: dc3b04dc68655818
 /agent-note-resident-agents-and-duty-admission/proposal/memory:
   en: d5cbfb9774b9e357
   zh: 9922ab924f6c470e
@@ -30,11 +30,11 @@
   en: f7b08e614b8a4aac
   zh: 7b4121e27c2b556e
 /agent-note-resident-agents-and-duty-admission/proposal/watchdog:
-  en: 3e86b0a6d30482d3
-  zh: f055c1b69c86ec20
+  en: 791c9afafd88db11
+  zh: 84f99e9c4aba4dda
 /agent-note-resident-agents-and-duty-admission/proposal/threat-model:
-  en: 5d5ba607e4c98203
-  zh: 80889660eefe7121
+  en: 4ab18cd50d411e6e
+  zh: f6f690af4aa0593e
 /agent-note-resident-agents-and-duty-admission/proposal/shared-types:
   en: 4cc694b5fc2ade41
   zh: 9f966af63a0251c5
@@ -42,8 +42,8 @@
   en: ab8a7e418c63b3eb
   zh: 4b3447e4467cfd5d
 /agent-note-resident-agents-and-duty-admission/proposal/relation-to-existing-decisions:
-  en: fe3914e6ea850a76
-  zh: 7862f9f0fb7ff5f8
+  en: 5ff7f98a0613f43b
+  zh: 154257bca3997822
 /agent-note-resident-agents-and-duty-admission/alternatives-considered:
   en: 1d042cb36ee3daec
   zh: c5c87dad688324d5
@@ -51,5 +51,5 @@
   en: 43ba468101a8e819
   zh: c16d6254a2dd2338
 /agent-note-resident-agents-and-duty-admission/risks:
-  en: 69ba85ac57e16e5f
-  zh: 4dbc26f1fb87f508
+  en: cfa7b6626bacbeef
+  zh: 6ec826d9fee888f4

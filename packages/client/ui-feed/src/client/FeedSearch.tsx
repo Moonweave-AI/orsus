@@ -1,10 +1,10 @@
 /** Explicit searches of saved items and the selected provider. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Checkbox, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DesktopFeedBridge, DesktopFeedConnection } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type { FeedFlow, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
-import { FeedItem, type ReadFeedItem } from './FeedItems.tsx'
+import { FeedItem, type AskFeedAgent, type ReadFeedItem } from './FeedItems.tsx'
 import css from './FeedPage.module.css'
 
 /** Execute a search in the selected data source. */
@@ -14,6 +14,7 @@ type SearchProps = PropsLocale<'feed'> & {
   search?: SearchFeed | undefined
   desktop?: DesktopFeedBridge | undefined
   readItem?: ReadFeedItem | undefined
+  askAgent?: AskFeedAgent | undefined
   sources: readonly FeedSource[]
   mode: FeedSearchRequest['mode']
   selected?: FeedSourceId | undefined
@@ -40,7 +41,7 @@ const resultLimit = 50
  * @returns search and results.
  */
 export function FeedSearch({
-  search, desktop, readItem, sources, mode, selected, flow, resource, selectWebSite,
+  search, desktop, readItem, askAgent, sources, mode, selected, flow, resource, selectWebSite,
   canSignInDesktop, desktopStatus, desktopPending, onDesktopSignIn, t,
 }: SearchProps) {
   const [query, setQuery] = useState('')
@@ -139,11 +140,8 @@ export function FeedSearch({
         {label}
         <Input type="search" maxLength={512} value={query} onChange={(event) => { setQuery(event.currentTarget.value) }} />
       </label>
-      <Button type="submit" variant="outline" disabled={!query.trim() || needsResource || state?.status === 'loading'}>{t('submitSearch')}</Button>
-      {collected && selected && <label className={css.filter}>
-        <input type="checkbox" checked={filter} onChange={(event) => { setFilter(event.currentTarget.checked) }} />
-        {t('searchSelected')}
-      </label>}
+      <Button size="sm" type="submit" variant="secondary" disabled={!query.trim() || needsResource || state?.status === 'loading'}>{t('submitSearch')}</Button>
+      {collected && selected && <Checkbox className={css.filter} checked={filter} onChange={setFilter} label={t('searchSelected')} />}
     </form>
     {matrixRoom && <p className={css.metadata}>{t('matrixSearchHint')}</p>}
     {needsResource && <p>{t(web ? 'webSiteRequired' : 'nativeResourceRequired')}</p>}
@@ -159,11 +157,11 @@ export function FeedSearch({
       {state.partial && <p role="alert">{t(web ? 'webSearchPartial' : 'partialSearch')}</p>}
       {showDesktopSignIn && <div className={css.actions}>
         <p className={css.metadata}>{t(state.rows.length === 0 ? 'desktopSearchSignInEmptyHint' : 'desktopSearchSignInHint')}</p>
-        <Button type="button" variant="outline" size="sm" disabled={desktopPending} onClick={onDesktopSignIn}>{t('desktopLogin')}</Button>
+        <Button type="button" variant="secondary" size="sm" disabled={desktopPending} onClick={onDesktopSignIn}>{t('desktopLogin')}</Button>
       </div>}
       {state.rows.length === 0 ? <p>{t('noMatches')}</p> : <ul className={css.items}>
         {state.rows.map(({ hit, via }) => <li key={`${via}:${hit.ref}`}><FeedItem item={hit.item} itemRef={hit.ref}
-          readItem={via === 'desktop' ? desktopReadItem : readItem}
+          readItem={via === 'desktop' ? desktopReadItem : readItem} askAgent={askAgent}
           origin={`${sources.find(source => source.id === hit.source)?.name ?? hit.source} · ${t(hit.origin === 'crossref' ? 'crossrefIndex' : hit.origin === 'discovery' || hit.origin === 'live' ? 'liveDiscoveryBadge' : hit.flow ?? 'webSearch')}`} t={t} /></li>)}
       </ul>}
       {state.truncated && <p>{t('searchTruncated')}</p>}

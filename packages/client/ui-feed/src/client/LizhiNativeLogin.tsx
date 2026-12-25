@@ -31,12 +31,12 @@ export function LizhiNativeLogin({ connection, connect, disconnect, onConnected,
   return <div>
     {connection && <div className={css.actions}>
       <p role="status">{t('connected')} {connection.account}</p>
-      <Button disabled={busy} onClick={() => {
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => {
         clearCredentials()
         setError(undefined)
         setReconnect(value => !value)
       }}>{t(reconnect ? 'cancelReconnect' : 'reconnect')}</Button>
-      <Button disabled={busy} onClick={() => { perform(disconnect, (removed) => {
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => { perform(disconnect, (removed) => {
         if (removed) { clearCredentials(); setReconnect(false); onConnected(null) }
         else { onUncertain?.(); setError('accountStorage') }
       }) }}>{t('disconnect')}</Button>
@@ -67,11 +67,11 @@ export function LizhiNativeLogin({ connection, connect, disconnect, onConnected,
         <Input type="password" autoComplete="off" disabled={busy} value={password}
           onChange={(event) => { setPassword(event.currentTarget.value) }} />
       </label>
-      <Button type="submit" disabled={busy || !countryCode.trim() || !phone.trim() || !password}>
+      <Button size="sm" variant="secondary" type="submit" disabled={busy || !countryCode.trim() || !phone.trim() || !password}>
         {t(connection ? 'reconnect' : 'connect')}
       </Button>
     </form>}
-    {busy && active.current && <Button disabled={closing} onClick={abort}>{t('closeAuthorization')}</Button>}
+    {busy && active.current && <Button size="sm" variant="ghost" disabled={closing} onClick={abort}>{t('closeAuthorization')}</Button>}
     {error && <p role="alert">{t(error)}</p>}
   </div>
 }

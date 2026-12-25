@@ -1,8 +1,8 @@
 Usage: orsus [--profile] <name> [options] [app-args...]
        orsus plugin --profile <name> <pnpm-args...>
 
-orsus: boot a Orsus profile — an ordered stack of plugin-bundle patch
-layers under your own overrides.
+orsus: boot an Orsus profile — an ordered stack of plugin-bundle patch layers
+under your own overrides.
 
 Arguments:
   args                           arguments for the booted profile's app (see:
@@ -10,8 +10,7 @@ Arguments:
 
 Options:
   -V, --version                  output the version number
-  --profile <name>               the profile under $ORSUS_HOME/profiles to
-                                 boot
+  --profile <name>               the profile under $ORSUS_HOME/profiles to boot
   --from-default-profile <name>  replace a custom profile with a fresh copy of a
                                  shipped profile template
   --patch <path>                 extra patch-list overlay applied after the

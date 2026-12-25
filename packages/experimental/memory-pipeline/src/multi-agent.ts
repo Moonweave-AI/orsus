@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/multi-agent
  */
 
+import { claimApplicability, sharesClaimApplicability } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { randomUUID } from 'node:crypto'
 import { MemoryPipelineError } from './errors.ts'
 import type { MemoryStoragePort } from './ports.ts'
@@ -17,7 +18,7 @@ import type {
   QualifiedNamespace,
   SourceRef,
 } from './types.ts'
-import { authorizeNamespace, computeSlotKey } from './utils.ts'
+import { authorizeNamespace, canonicalJson, computeSlotKey } from './utils.ts'
 
 /**
  * Create a cross-agent handoff artifact preserving exact original source lineage so that when Agent B
@@ -101,21 +102,19 @@ export async function negotiateMultiAgentSlotProposal(
   expectedExistingRevision: number,
 ): Promise<SlotConflictNegotiationResult> {
   const scope = authorizeNamespace(principal, namespace, 'write')
-  const slotKey = computeSlotKey(
-    scope.tenant_id,
-    scope.namespace,
-    proposal.proposition.subject_id,
-    proposal.proposition.predicate,
-    proposal.proposition.qualifiers,
-  )
+  const { subject_id: subject, predicate, qualifiers } = proposal.proposition
+  const applicability = claimApplicability(proposal)
+  const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+  // Each store derives its own slot keys, so the claim is matched by what names it.
   const current = await storage.listFacts({
-    tenant_id: scope.tenant_id,
-    namespaces: [scope.namespace],
-    slot_key: slotKey,
-    include_superseded: false,
-    limit: 20,
+    tenant_id: scope.tenant_id, namespaces: [scope.namespace], include_superseded: false, limit: Number.MAX_SAFE_INTEGER,
   })
-  const liveCurrent = current.filter(f => f.recorded_to === null && f.retention_status === 'active')
+  const liveCurrent = current.filter(f => f.recorded_to === null && f.retention_status === 'active'
+    && sameName(f.subject_id, subject) && sameName(f.predicate, predicate)
+    && (applicability === undefined ? canonicalJson(f.qualifiers) === canonicalJson(qualifiers)
+      : sharesClaimApplicability(f.qualifiers, applicability)))
+  const slotKey = liveCurrent[0]?.slot_key
+    ?? computeSlotKey(scope.tenant_id, scope.namespace, subject, predicate, applicability ?? qualifiers)
 
   if (proposal.proposition.cardinality === 'single') {
     if (expectedExistingRevision === 0 && liveCurrent.length > 0) {
@@ -146,24 +145,10 @@ export async function negotiateMultiAgentSlotProposal(
 }
 
 /** Input payload for creating a new procedural skill candidate (Ch. 21.3). */
-export interface RegisterProcedureInput {
-  readonly namespace: QualifiedNamespace
-  readonly goal_type: string
-  readonly preconditions: readonly string[]
-  readonly environment_fingerprint: string
-  readonly tool_contract: Readonly<Record<string, string>>
-  readonly steps: readonly string[]
-  readonly postconditions: readonly string[]
-  readonly failure_signals: readonly string[]
-  readonly recovery: readonly string[]
-  readonly support_runs: readonly string[]
+export interface RegisterProcedureInput extends Pick<ProceduralMemoryRecord,
+  'namespace' | 'goal_type' | 'preconditions' | 'environment_fingerprint' | 'tool_contract' | 'steps' | 'postconditions'
+  | 'failure_signals' | 'recovery' | 'support_runs' | 'cost_estimate' | 'policy_requirements'> {
   readonly counterexamples?: readonly string[] | undefined
-  readonly cost_estimate: {
-    readonly estimated_tokens: number
-    readonly estimated_ms: number
-    readonly source: string
-  }
-  readonly policy_requirements: readonly string[]
   /** Untrusted callers CANNOT self-promote validation_status; any non-candidate value requires trusted verifier! */
   readonly requested_validation_status?: ProcedureValidationStatus | undefined
 }

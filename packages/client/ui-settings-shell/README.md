@@ -1,5 +1,5 @@
 ---
-description: "The shell executor's settings page on the dsh web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace."
+description: "The shell executor's settings page on the web client's Customize page: the command timeout and the per-stream output cap of the shell namespace."
 kind: "package-reference"
 ---
 
@@ -25,7 +25,7 @@ Open **Plugins** in the sidebar and select **Shell** in the Official group to se
 <a id="use-this-package"></a>
 ## Use this package
 
-Open the terminal form from Settings → Built-in plugins or from its Plugins card. Both show the composed shell. The Session’s active permissions determine sandboxing and command approval.
+Open the terminal form from its card on the Customize page. It shows the composed shell. The Session’s active permissions determine sandboxing and command approval.
 
 The **Shell** card in the Official group opens the page. **Command timeout (ms)** ends a command that runs longer; **Output cap per stream (bytes)** spills output beyond it to a temporary file. Both render the effective value — the user's override over the composed default — and a field the user overrode carries an **Overridden** badge with **Reset to default** beside it. Nothing is written until **Save**; leaving the page drops the drafts, an empty field saves as a reset, and text that is not a number blocks the save and says so under the field.
 
@@ -37,7 +37,7 @@ The **Shell** card in the Official group opens the page. **Command timeout (ms)*
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the composed shell executor entry (`bash-sandbox` off Windows, `pwsh-sandbox` on it) through `ctx.configForms.get`, keeps the staged form in `ShellCardController` over the shared `SettingsFormModel` of `ui-primitives`, and registers `ShellCard` into the Plugins page's `plugins.item` slot through `ctx.configForms.whileServed`, which registers while the Host serves either entry and withdraws when it stops. The page's copy lives in this package's `settings.shell` dictionary; the `SettingsForm` frame takes its copy as props.
+The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the composed shell executor entry (`bash-sandbox` off Windows, `pwsh-sandbox` on it) through `ctx.configForms.get`, keeps the staged form in `ShellCardController` over the shared `SettingsFormModel` of `ui-primitives`, and registers `ShellCard` into the Customize page's `plugins.item` slot through `ctx.configForms.whileServed`, which registers while the Host serves either entry and withdraws when it stops. The page's copy lives in this package's `settings.shell` dictionary; the `SettingsForm` frame takes its copy as props.
 
 </details>
 
@@ -46,7 +46,7 @@ The Host half is an empty `apply`, present only so the package holds a Loader ro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-plugin-manager](../ui-plugin-manager/README.md) — the Plugins page and the `plugins.item` slot the page registers into.
+- [client-ui-customize](../../experimental/client-ui-customize/README.md) — the Customize page, which renders the `plugins.item` slot this page registers into.
 - [ui-settings](../ui-settings/README.md) — the settings scope and the served-namespace watch the page rides.
 - [ui-primitives](../ui-primitives/README.md) — the settings form model and fields the page renders.
 - [bash-local](../../shell/bash-local/README.md) — the executor that registers the `shell` namespace.

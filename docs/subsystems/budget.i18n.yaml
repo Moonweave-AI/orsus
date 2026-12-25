@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/budget.md
 /budget-ledger:
-  en: 66310c3e3f322471
-  zh: c2e95a681234d53e
+  en: 1afa886748382d36
+  zh: 8c5a866b355a925e

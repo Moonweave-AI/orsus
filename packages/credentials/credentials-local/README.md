@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-credentials-local` keeps API keys and other secrets in a private file under your harness home. Save credentials in the configuration UI or edit the file directly; changes reload automatically. Lookup precedence is fixed: the stored file, then the launch environment, the project's `.env`, and the harness-home `.env`, so a newly saved value overrides older environment values. The file is readable only by your OS user, but agent tool processes run as that user, so it cannot isolate secrets from the agent. With `storage: keychain`, new secrets go to the operating system keychain and the file keeps only their names.
+`orsus-credentials-local` keeps API keys and other secrets in a private file under your harness home. Save credentials in the configuration UI or edit the file directly; changes reload automatically. Lookup precedence is fixed: the stored file, then the launch environment, the project's `.env`, and the harness-home `.env`, so a newly saved value overrides older environment values. The file is readable only by your OS user, but agent tool processes run as that user, so it cannot isolate secrets from the agent. With `storage: keychain`, new secrets go to the operating system keychain and the file keeps only their names.
 
 ## Table of Contents
 
@@ -42,7 +42,7 @@ Use it as the default local store: the product's base composition loads it, and 
 | Field | Default | Meaning |
 |---|---|---|
 | `path` | `<harness home>/.credentials.yaml` | Where the credential file lives |
-| `dshHome` | `$ORSUS_HOME` or `~/.dsh` | Harness home used when `path` is omitted |
+| `orsusHome` | `$ORSUS_HOME` or `~/.orsus` | Harness home used when `path` is omitted |
 | `watch` | `true` | Reload the file automatically when it changes on disk |
 | `debounceMs` | `100` | Wait this long after a change before reloading, in milliseconds |
 | `storage` | `file` | `file` keeps new secrets in the private file; `keychain` keeps them in the OS keychain (falls back to the file with a warning when none is usable) |
@@ -84,11 +84,11 @@ Keys are resolved in one fixed order — the first place that has a value wins:
 | Place | Writable? | Wins over |
 |---|---|---|
 | The stored file | yes (`set`/`unset`) | everything |
-| The environment you launched in (`ORSUS_API_KEY=… dsh`) | not here | both `.env` files |
+| The environment you launched in (`ORSUS_API_KEY=… orsus`) | not here | both `.env` files |
 | Your project's `.env` (`<invocation cwd>/.env`) | not here | your home `.env` |
 | Your home `.env` (`$ORSUS_HOME/.env`) | not here | nothing |
 
-The stored file wins because a credential explicitly saved through the product must take effect consistently for every provider ([decision](../../../.agents/notes/implemented/architecture/2026-10-09-stored-credential-precedence.md)). The launching environment — `ORSUS_API_KEY=… dsh`, a CI secret, or a container `-e` — is the fallback when no stored value exists; a project `.env` then outranks the harness-home `.env`. A save always writes the winning layer, so `describe` reports `writable: true` for every reference, and its `source` names the place that currently supplies the value. The environment layer is the launcher's snapshot taken at launch ([environment snapshot](../../util/launch-environment/README.md)), so a variable exported after startup is not seen.
+The stored file wins because a credential explicitly saved through the product must take effect consistently for every provider ([decision](../../../.agents/notes/implemented/architecture/2026-10-09-stored-credential-precedence.md)). The launching environment — `ORSUS_API_KEY=… orsus`, a CI secret, or a container `-e` — is the fallback when no stored value exists; a project `.env` then outranks the harness-home `.env`. A save always writes the winning layer, so `describe` reports `writable: true` for every reference, and its `source` names the place that currently supplies the value. The environment layer is the launcher's snapshot taken at launch ([environment snapshot](../../util/launch-environment/README.md)), so a variable exported after startup is not seen.
 
 ### The credential file
 
@@ -209,7 +209,7 @@ These limits define when the provider is a poor fit or needs special operational
 - **Same-reference concurrent writes are last-write-wins** — the writer lock and the read-modify-write keep concurrent writers from dropping each other's entries, but two writers editing one reference still resolve to the later write; there is no revision check.
 - **A same-UID process can read the secrets** — the file-effect sandbox modes do not deny reads, and the OS keychain narrows disk exposure without isolating the agent, because a same-user process can call the keychain tool too.
 - **Environment changes are invisible** — the snapshot is frozen at launch, so a variable exported after startup reaches neither resolution nor `describe`; changing an environment-sourced credential takes a restart.
-- **Atomic, not crash-durable** — inherited from `dsh-atomic-write`; the store re-reads on boot.
+- **Atomic, not crash-durable** — inherited from `orsus-atomic-write`; the store re-reads on boot.
 
 <a id="dev-note"></a>
 ### Dev Note

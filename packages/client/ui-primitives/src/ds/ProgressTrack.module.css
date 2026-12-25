@@ -1,0 +1,32 @@
+.track {
+  --track-fill: var(--dsw-data);
+
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-state-pressed);
+}
+
+.track[data-tone='success'] { --track-fill: var(--dsw-success-dot); }
+.track[data-tone='warning'] { --track-fill: var(--dsw-warn-dot); }
+.track[data-tone='danger'] { --track-fill: var(--dsw-danger-dot); }
+.track[data-tone='hue'] { --track-fill: var(--hue); }
+
+.done {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--track-fill);
+  transition: width var(--dsw-dur-md) var(--dsw-ease-out);
+}
+
+.expected {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-text-3);
+}

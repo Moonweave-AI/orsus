@@ -27,7 +27,7 @@ afterEach(async () => {
 
 describe.skipIf(!process.env.ORSUS_API_KEY)('full loop: real model + real bash tool', () => {
   it('runs a bash command on request and reports its output', async () => {
-    workdir = await mkdtemp(join(tmpdir(), 'dsh-full-loop-e2e-'))
+    workdir = await mkdtemp(join(tmpdir(), 'orsus-full-loop-e2e-'))
     ctx = await codingHarness(workdir, { personaPrefix: SYSTEM_PROMPT })
     const agent = await ctx.agentLoop.create(SessionId('e2e-loop'), { provider: 'orsus-official', model: 'deepseek-flash' }, { cwd: workdir })
 

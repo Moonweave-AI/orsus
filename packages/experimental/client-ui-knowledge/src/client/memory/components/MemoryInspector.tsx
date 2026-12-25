@@ -1,36 +1,36 @@
 /**
  * Resizable Right Contextual Inspector for the Memory Workspace.
  * Default closed until selection; 320px default (resizable 280-400px); converts to an overlay
- * drawer under 1120px without squeezing the Knowledge Graph.
+ * drawer in a workspace of 900px or less without squeezing the Knowledge Graph.
  */
 
 import { useEffect, useState } from 'react'
-import type { FormEvent, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
-import { Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import type { FormEvent, PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
+import { Button, IconButton, Input, kit, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
-  MemoryExplorerBatchAction,
   MemoryExplorerEpistemicStatus,
   MemoryExplorerFact,
   MemoryExplorerFactHistoryResult,
-  MemoryExplorerKind,
-  MemoryExplorerLayer,
   MemoryExplorerTrust,
 } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
-import { iconForObjectKind, iconForReferenceKind, MemoryIcon } from '../design/icons.tsx'
+import { kindOf, mapKindMeta, NAME_KINDS } from '../map/graph.ts'
+import { iconForObjectKind, iconForReferenceKind, MemoryIcon, memoryGlyph } from '../design/icons.tsx'
 import {
   extractFactReference,
   formatCleanMemoryText,
   normalizeEntityKey,
+  type MemoryGraphNode,
   type MemorySelection,
   type MemoryWorkspaceModel,
 } from '../state/model.ts'
 import { formatDateTime, toLocalDateTimeInput } from '../state/local-time.ts'
 import css from './MemoryWorkspace.module.css'
+import { KIND_KEYS, LAYER_KEYS, type MemoryFactCommands } from './fact-view.ts'
 
 /** Props for {@link MemoryInspector}. */
-export interface MemoryInspectorProps {
+export interface MemoryInspectorProps extends MemoryFactCommands {
   readonly t: KnowledgeTranslate
   readonly open: boolean
   readonly width: number
@@ -54,32 +54,11 @@ export interface MemoryInspectorProps {
   readonly onFocusCommunity: (commId: string) => void
   readonly onStartEditFact: (factId: string | null) => void
   readonly onUpdateFact: (factId: string, statement: string, tags: readonly string[]) => Promise<boolean | void>
-  readonly onPinFact: (factId: string, pinned: boolean) => void
-  readonly onPauseFact: (factId: string, paused: boolean) => void
-  readonly onVerifyFact: (factId: string) => void
-  readonly onForgetFact: (factId: string) => void
-  readonly onRestoreFact: (factId: string) => void
-  readonly onBatchAction: (factIds: readonly string[], action: MemoryExplorerBatchAction) => void
   readonly onUpdateEntityProfile?: (entityName: string, summary: string, entityType: string) => Promise<boolean>
   readonly onMergeEntities?: (canonicalName: string, aliasName: string) => Promise<boolean>
   readonly onCreateEdge?: (sourceEntity: string, relation: string, targetEntity: string) => Promise<boolean>
   readonly onInvalidateEdge?: (edgeId: string) => void
   readonly onOpenSession?: ((sessionId: string, seq: number) => void) | undefined
-}
-
-const LAYER_KEYS: Readonly<Record<MemoryExplorerLayer, KnowledgeKey>> = {
-  global: 'memory.layer.global',
-  space: 'memory.layer.space',
-  project: 'memory.layer.project',
-  agent: 'memory.layer.agent',
-  session: 'memory.layer.session',
-}
-
-const KIND_KEYS: Readonly<Record<MemoryExplorerKind, KnowledgeKey>> = {
-  fact: 'memory.kind.fact',
-  preference: 'memory.kind.preference',
-  procedure: 'memory.kind.procedure',
-  episode: 'memory.kind.episode',
 }
 
 const TRUST_KEYS: Readonly<Record<MemoryExplorerTrust, KnowledgeKey>> = {
@@ -96,17 +75,44 @@ const EPISTEMIC_KEYS: Readonly<Record<MemoryExplorerEpistemicStatus, KnowledgeKe
   hypothesis: 'memory.inspector.epistemic.hypothesis',
 }
 
-const ENTITY_TYPE_KEYS: Readonly<Record<string, KnowledgeKey>> = {
-  person: 'memory.entityType.person',
-  agent: 'memory.entityType.agent',
-  project: 'memory.entityType.project',
-  document: 'memory.entityType.document',
-  technology: 'memory.entityType.technology',
-  concept: 'memory.entityType.concept',
-}
-
 function splitCommaList(raw: string): readonly string[] {
   return raw.split(',').map(part => part.trim()).filter(part => part.length > 0)
+}
+
+function PropRow({ label, mono = false, children }: {
+  readonly label: string
+  readonly mono?: boolean
+  readonly children: ReactNode
+}): ReactElement {
+  return (
+    <div className={css.propRow}>
+      <dt className={css.propKey}>{label}</dt>
+      <dd className={mono ? `${css.propVal} ${css.propMono}` : css.propVal}>{children}</dd>
+    </div>
+  )
+}
+
+function NodeRow({ t, node, onSelect, showDegree = false }: {
+  readonly t: KnowledgeTranslate
+  readonly node: MemoryGraphNode
+  readonly onSelect: () => void
+  readonly showDegree?: boolean
+}): ReactElement {
+  return (
+    <button type="button" className={css.connRow} onClick={onSelect}>
+      <span className={css.connName}>
+        <MemoryIcon name={node.icon} size={14} />
+        <span className={css.connNameText}>{node.title}</span>
+      </span>
+      {showDegree && (
+        <span className={css.connRel}>
+          {t(node.degree === 1 ? 'memory.inspector.linksOne' : 'memory.inspector.linksCount', {
+            count: node.degree.toLocaleString(),
+          })}
+        </span>
+      )}
+    </button>
+  )
 }
 
 /**
@@ -277,16 +283,7 @@ export function MemoryInspector({
         <header className={css.inspectorHead}>
           <h2 className={css.inspectorHeadTitle}>{headerTitle}</h2>
           <div className={css.inspectorHeadActions}>
-            <Tooltip label={t('memory.detail.close')} side="bottom">
-              <button
-                type="button"
-                className={css.iconBtnSm}
-                aria-label={t('memory.detail.close')}
-                onClick={onClose}
-              >
-                <MemoryIcon name="x" size={15} />
-              </button>
-            </Tooltip>
+            <IconButton icon={memoryGlyph('x')} label={t('memory.detail.close')} onClick={onClose} />
           </div>
         </header>
 
@@ -294,6 +291,7 @@ export function MemoryInspector({
           {/* 1. FACT INSPECTOR */}
           {selectedFact !== undefined && (() => {
             const isEditing = editingFactId === selectedFact.id
+            const endedAt = selectedFact.validTo ?? selectedFact.invalidAt
             const isArchived = selectedFact.archivedAt !== undefined || selectedFact.invalidAt !== undefined
             const statusText = isArchived
               ? t('memory.inspector.status.archived')
@@ -303,9 +301,6 @@ export function MemoryInspector({
             const versions = factHistory !== null && factHistory.factId === selectedFact.id
               ? factHistory.versions
               : inspectAsOf === undefined ? [selectedFact] : []
-            const lifecycleEvents = factHistory !== null && factHistory.factId === selectedFact.id
-              ? factHistory.lifecycleEvents
-              : model.lifecycleEvents.filter(ev => ev.factId === selectedFact.id)
             const sourceEpisode = model.episodes.find(ep => ep.sessionId === selectedFact.sourceSessionId)
             const ref = extractFactReference(selectedFact)
             const realSession = ref.clickableSession
@@ -347,63 +342,51 @@ export function MemoryInspector({
                       aria-label={t('memory.create.statement')}
                       onChange={(e) => { setEditDraft(e.target.value) }}
                     />
-                    <input
+                    <Input
                       type="text"
-                      className={css.inspEditInput}
+                      className={css.fieldFull as string}
                       value={tagsDraft}
                       placeholder={t('memory.create.tagsPlaceholder')}
                       aria-label={t('memory.create.tags')}
                       onChange={(e) => { setTagsDraft(e.target.value) }}
                     />
                     <div className={css.actionRow}>
-                      <button type="submit" disabled={savingFact} className={`${css.actionBtn} ${css.actionBtnAccent}`}>
+                      <Button size="sm" variant="primary" type="submit" disabled={savingFact}>
                         {t('memory.fact.save')}
-                      </button>
-                      <button type="button" className={css.actionBtn} onClick={() => { onStartEditFact(null) }}>
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => { onStartEditFact(null) }}>
                         {t('memory.fact.cancel')}
-                      </button>
+                      </Button>
                     </div>
                   </form>
                 ) : (
                   <>
                     <p className={css.inspBody}>{selectedFact.statement}</p>
                     <div className={css.actionRow}>
-                      <button type="button" className={css.actionBtn} onClick={() => { onStartEditFact(selectedFact.id) }}>
-                        <MemoryIcon name="pencil" size={13} />
-                        <span>{t('memory.fact.edit')}</span>
-                      </button>
-                      <button type="button" className={css.actionBtn} onClick={() => { onPinFact(selectedFact.id, !selectedFact.pinned) }}>
-                        <MemoryIcon name="pin" size={13} />
-                        <span>{selectedFact.pinned ? t('memory.fact.unpin') : t('memory.fact.pin')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={css.actionBtn}
-                        onClick={() => { onPauseFact(selectedFact.id, selectedFact.paused !== true) }}
-                      >
-                        <MemoryIcon name={selectedFact.paused === true ? 'play' : 'pause'} size={13} />
-                        <span>{selectedFact.paused === true ? t('memory.fact.resume') : t('memory.fact.pause')}</span>
-                      </button>
+                      <Button size="sm" variant="secondary" onClick={() => { onStartEditFact(selectedFact.id) }} icon={<MemoryIcon name="pencil" size={13} />}>
+                        {t('memory.fact.edit')}
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => { onPinFact(selectedFact.id, !selectedFact.pinned) }} icon={<MemoryIcon name="pin" size={13} />}>
+                        {selectedFact.pinned ? t('memory.fact.unpin') : t('memory.fact.pin')}
+                      </Button>
+                      <Button size="sm" variant="secondary"
+                        onClick={() => { onPauseFact(selectedFact.id, selectedFact.paused !== true) }} icon={<MemoryIcon name={selectedFact.paused === true ? 'play' : 'pause'} size={13} />}>
+                        {selectedFact.paused === true ? t('memory.fact.resume') : t('memory.fact.pause')}
+                      </Button>
                       {selectedFact.trust !== 'verified' && !isArchived && (
-                        <button type="button" className={css.actionBtn} onClick={() => { onVerifyFact(selectedFact.id) }}>
-                          <MemoryIcon name="shield-check" size={13} />
-                          <span>{t('memory.inspector.verify')}</span>
-                        </button>
+                        <Button size="sm" variant="secondary" onClick={() => { onVerifyFact(selectedFact.id) }} icon={<MemoryIcon name="shield-check" size={13} />}>
+                          {t('memory.inspector.verify')}
+                        </Button>
                       )}
                       {isArchived ? (
-                        <button type="button" className={css.actionBtn} onClick={() => { onRestoreFact(selectedFact.id) }}>
-                          <MemoryIcon name="rotate-ccw" size={13} />
-                          <span>{t('memory.fact.restore')}</span>
-                        </button>
+                        <Button size="sm" variant="secondary" onClick={() => { onRestoreFact(selectedFact.id) }} icon={<MemoryIcon name="rotate-ccw" size={13} />}>
+                          {t('memory.fact.restore')}
+                        </Button>
                       ) : (
-                        <button
-                          type="button"
-                          className={`${css.actionBtn} ${css.actionBtnDanger}`}
-                          onClick={() => { onForgetFact(selectedFact.id) }}
-                        >
-                          <MemoryIcon name="trash-2" size={13} />
-                          <span>{t('memory.fact.delete')}</span>
-                        </button>
+                        <Button size="sm" variant="danger"
+                          onClick={() => { onForgetFact(selectedFact.id) }} icon={<MemoryIcon name="trash-2" size={13} />}>
+                          {t('memory.fact.delete')}
+                        </Button>
                       )}
                     </div>
                   </>
@@ -411,32 +394,29 @@ export function MemoryInspector({
 
                 <section className={css.inspSection}>
                   <dl className={css.propList}>
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.inspector.prop.status')}</dt>
-                      <dd className={css.propVal}>{statusText}</dd>
-                    </div>
+                    <PropRow label={t('memory.inspector.prop.status')}>
+                      {statusText}
+                    </PropRow>
                     {selectedFact.epistemicStatus !== undefined && (
-                      <div className={css.propRow}>
-                        <dt className={css.propKey}>{t('memory.inspector.epistemicStatus')}</dt>
-                        <dd className={css.propVal}>{t(EPISTEMIC_KEYS[selectedFact.epistemicStatus])}</dd>
-                      </div>
+                      <PropRow label={t('memory.inspector.epistemicStatus')}>
+                        {t(EPISTEMIC_KEYS[selectedFact.epistemicStatus])}
+                      </PropRow>
                     )}
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.inspector.prop.validFrom')}</dt>
-                      <dd className={`${css.propVal} ${css.propMono}`}>{formatDateTime(selectedFact.validFrom)}</dd>
-                    </div>
-                    {(selectedFact.validTo ?? selectedFact.invalidAt) !== undefined && (
-                      <div className={css.propRow}>
-                        <dt className={css.propKey}>{t('memory.inspector.prop.invalidAt')}</dt>
-                        <dd className={`${css.propVal} ${css.propMono}`}>
-                          {formatDateTime(selectedFact.validTo ?? selectedFact.invalidAt ?? '')}
-                        </dd>
-                      </div>
+                    <PropRow label={t('memory.inspector.prop.validFrom')} mono>
+                      {formatDateTime(selectedFact.validFrom)}
+                    </PropRow>
+                    {endedAt !== undefined && (
+                      <PropRow label={t('memory.inspector.prop.invalidAt')} mono>
+                        {formatDateTime(endedAt)}
+                      </PropRow>
                     )}
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.inspector.prop.recalls')}</dt>
-                      <dd className={`${css.propVal} ${css.propMono}`}>{selectedFact.accessCount}</dd>
-                    </div>
+                    {selectedFact.accessCount > 0 && (
+                      <PropRow label={t('memory.inspector.prop.recalls')}>
+                        {t(selectedFact.accessCount === 1 ? 'memory.inspector.recallsOne' : 'memory.inspector.recallsCount', {
+                          count: selectedFact.accessCount.toLocaleString(),
+                        })}
+                      </PropRow>
+                    )}
                   </dl>
                   {bitemporalEnabled && (
                     <div className={css.bitemporalBox} data-bitemporal-panel="">
@@ -516,13 +496,11 @@ export function MemoryInspector({
                     <p className={css.inspSub}>{t('memory.detail.noSourceEpisode')}</p>
                   )}
                   {realSession && onOpenSession !== undefined && (
-                    <button
-                      type="button"
-                      className={css.actionBtn}
+                    <Button size="sm" variant="secondary"
                       onClick={() => { onOpenSession(selectedFact.sourceSessionId, selectedFact.sourceSeq) }}
                     >
                       {t('memory.sources.openSession')}
-                    </button>
+                    </Button>
                   )}
                 </section>
 
@@ -538,19 +516,17 @@ export function MemoryInspector({
                           {t('memory.inspector.asOfLabel')}
                         </label>
                         {inspectAsOf !== undefined && (
-                          <button
-                            type="button"
-                            className={css.popoverLinkBtn}
+                          <Button size="xs" variant="ghost"
                             onClick={() => { onChangeInspectAsOf(undefined) }}
                           >
                             {t('memory.inspector.asOfReset')}
-                          </button>
+                          </Button>
                         )}
                       </div>
-                      <input
+                      <Input
                         id="mem-insp-asof"
                         type="datetime-local"
-                        className={css.inspEditInput}
+                        className={css.fieldFull as string}
                         aria-label={t('memory.inspector.asOfLabel')}
                         value={toLocalDateTimeInput(inspectAsOf)}
                         onChange={(e) => {
@@ -566,7 +542,7 @@ export function MemoryInspector({
                     </div>
                   )}
                   {factHistoryLoading ? (
-                    <p className={css.inspSub}>{t('memory.inspector.historyLoading')}</p>
+                    <SkeletonRows rows={2} label={t('memory.inspector.historyLoading')} />
                   ) : inspectAsOf !== undefined && versions.length === 0 ? (
                     <p className={css.inspSub}>
                       {t(factHistory === null ? 'memory.loadError' : 'memory.inspector.asOfEmpty')}
@@ -612,19 +588,6 @@ export function MemoryInspector({
                       ))}
                     </div>
                   )}
-                  {lifecycleEvents.length > 0 && (
-                    <div className={css.historyList}>
-                      <h4 className={css.inspSectionTitle}>{t('memory.inspector.lifecycleHeading')}</h4>
-                      {lifecycleEvents.slice(0, 8).map(ev => (
-                        <div key={ev.id} className={css.historyItem}>
-                          <span className={css.inspSub}>
-                            {ev.operation} · {ev.clientId} · {formatDateTime(ev.recordedAt)}
-                          </span>
-                          {ev.reason !== undefined && <span className={css.inspSub}>{formatCleanMemoryText(ev.reason)}</span>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </section>
               </>
             )
@@ -632,7 +595,7 @@ export function MemoryInspector({
 
           {/* 2. ENTITY INSPECTOR */}
           {selectedNode !== undefined && (() => {
-            const typeKey = ENTITY_TYPE_KEYS[selectedNode.objectType.toLowerCase()] ?? 'memory.entityType.concept'
+            const typeKey = mapKindMeta(kindOf(selectedNode.objectType)).one
             const links = model.adjacency.get(selectedNode.id) ?? []
             const linkedFacts = selectedNode.factIds
               .map(id => model.factById.get(id))
@@ -653,41 +616,34 @@ export function MemoryInspector({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  className={css.inspPrimaryAction}
-                  onClick={() => { onExploreNodeLocal(selectedNode.id) }}
-                >
-                  <MemoryIcon name="crosshair" size={14} />
-                  <span>{t('memory.inspector.openGraph')}</span>
-                </button>
+                <Button size="sm" variant="secondary"
+                  onClick={() => { onExploreNodeLocal(selectedNode.id) }} icon={<MemoryIcon name="crosshair" size={14} />}>
+                  {t('memory.inspector.openGraph')}
+                </Button>
 
                 <section className={css.inspSection}>
                   <div className={css.inspSectionHead}>
                     <h3 className={css.inspSectionTitle}>{t('memory.graph.inspectorSummary')}</h3>
                     {!editingEntity && onUpdateEntityProfile !== undefined && (
-                      <button type="button" className={css.popoverLinkBtn} disabled={submittingEntityOp} onClick={() => {
+                      <Button size="xs" variant="ghost" disabled={submittingEntityOp} onClick={() => {
                         setEntitySummaryDraft(selectedNode.summary)
-                        setEntityTypeDraft(selectedNode.objectType)
+                        setEntityTypeDraft(kindOf(selectedNode.objectType))
                         setEditingEntity(true)
                       }}>
                         {t('memory.fact.edit')}
-                      </button>
+                      </Button>
                     )}
                   </div>
                   {editingEntity ? (
                     <form className={css.inlineForm} onSubmit={(e) => { void handleSaveEntitySummary(e) }}>
-                      <select
-                        className={css.nativeSelect}
-                        aria-label={t('memory.inspector.prop.type')}
+                      <kit.SelectMenu
+                        size="sm"
+                        triggerWidth="full"
+                        ariaLabel={t('memory.inspector.prop.type')}
                         value={entityTypeDraft}
-                        disabled={submittingEntityOp}
-                        onChange={(e) => { setEntityTypeDraft(e.target.value) }}
-                      >
-                        {Object.entries(ENTITY_TYPE_KEYS).map(([val, key]) => (
-                          <option key={val} value={val}>{t(key)}</option>
-                        ))}
-                      </select>
+                        options={NAME_KINDS.map(id => ({ id, label: t(mapKindMeta(id).one), disabled: submittingEntityOp }))}
+                        onChange={setEntityTypeDraft}
+                      />
                       <textarea
                         rows={3}
                         className={css.inspEditInput}
@@ -698,12 +654,12 @@ export function MemoryInspector({
                         onChange={(e) => { setEntitySummaryDraft(e.target.value) }}
                       />
                       <div className={css.actionRow}>
-                        <button type="submit" disabled={submittingEntityOp} className={`${css.actionBtn} ${css.actionBtnAccent}`}>
+                        <Button size="sm" variant="primary" type="submit" disabled={submittingEntityOp}>
                           {t('memory.inspector.entitySaveSummary')}
-                        </button>
-                        <button type="button" className={css.actionBtn} onClick={() => { setEditingEntity(false) }}>
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => { setEditingEntity(false) }}>
                           {t('memory.fact.cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   ) : (
@@ -713,10 +669,9 @@ export function MemoryInspector({
                   )}
                   {comm !== undefined && (
                     <dl className={css.propList}>
-                      <div className={css.propRow}>
-                        <dt className={css.propKey}>{t('memory.graph.inspectorCommunity')}</dt>
-                        <dd className={css.propVal}>{comm.label}</dd>
-                      </div>
+                      <PropRow label={t('memory.graph.inspectorCommunity')}>
+                        {comm.label}
+                      </PropRow>
                     </dl>
                   )}
                 </section>
@@ -735,9 +690,9 @@ export function MemoryInspector({
                   )}
                   {onMergeEntities !== undefined && (
                     <form className={css.inlineFormRow} onSubmit={(e) => { void handleMergeSubmit(e) }}>
-                      <input
+                      <Input
                         type="text"
-                        className={css.inspEditInput}
+                        className={css.fieldFull as string}
                         value={mergeAliasDraft}
                         maxLength={160}
                         disabled={submittingEntityOp}
@@ -745,13 +700,12 @@ export function MemoryInspector({
                         aria-label={t('memory.inspector.entityMergeHeading')}
                         onChange={(e) => { setMergeAliasDraft(e.target.value) }}
                       />
-                      <button
+                      <Button size="sm" variant="secondary"
                         type="submit"
                         disabled={submittingEntityOp || mergeAliasDraft.trim().length === 0}
-                        className={css.actionBtn}
                       >
                         {t('memory.inspector.entityMergeBtn')}
-                      </button>
+                      </Button>
                     </form>
                   )}
                 </section>
@@ -783,9 +737,9 @@ export function MemoryInspector({
                   {onCreateEdge !== undefined && (
                     <form className={css.inlineForm} onSubmit={(e) => { void handleAddEdgeSubmit(e) }}>
                       <div className={css.inlineFormRow}>
-                        <input
+                        <Input
                           type="text"
-                          className={css.inspEditInput}
+                          className={css.fieldFull as string}
                           value={newEdgeRel}
                           maxLength={128}
                           disabled={submittingEntityOp}
@@ -793,9 +747,9 @@ export function MemoryInspector({
                           aria-label={t('memory.inspector.addEdgeRelation')}
                           onChange={(e) => { setNewEdgeRel(e.target.value) }}
                         />
-                        <input
+                        <Input
                           type="text"
-                          className={css.inspEditInput}
+                          className={css.fieldFull as string}
                           value={newEdgeTarget}
                           maxLength={160}
                           disabled={submittingEntityOp}
@@ -804,13 +758,12 @@ export function MemoryInspector({
                           onChange={(e) => { setNewEdgeTarget(e.target.value) }}
                         />
                       </div>
-                      <button
+                      <Button size="sm" variant="secondary"
                         type="submit"
                         disabled={submittingEntityOp || newEdgeRel.trim().length === 0 || newEdgeTarget.trim().length === 0}
-                        className={css.actionBtn}
                       >
                         {t('memory.inspector.addEdgeSubmit')}
-                      </button>
+                      </Button>
                     </form>
                   )}
                 </section>
@@ -876,44 +829,29 @@ export function MemoryInspector({
 
                 {/* Incidence IDs identify projections. Their supporting facts own the lifecycle. */}
                 {selectedEdge.active && onInvalidateEdge !== undefined && !selectedEdge.id.startsWith('inc_') && (
-                  <button
-                    type="button"
-                    className={`${css.actionBtn} ${css.actionBtnDanger}`}
-                    onClick={() => { onInvalidateEdge(selectedEdge.id) }}
-                  >
-                    <MemoryIcon name="archive" size={14} />
-                    <span>{t('memory.inspector.invalidateEdge')}</span>
-                  </button>
+                  <Button size="sm" variant="danger"
+                    onClick={() => { onInvalidateEdge(selectedEdge.id) }} icon={<MemoryIcon name="archive" size={14} />}>
+                    {t('memory.inspector.invalidateEdge')}
+                  </Button>
                 )}
 
                 <section className={css.inspSection}>
                   <dl className={css.propList}>
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.inspector.prop.status')}</dt>
-                      <dd className={css.propVal}>
-                        {selectedEdge.active ? t('memory.graph.activeBadge') : t('memory.graph.supersededBadge')}
-                      </dd>
-                    </div>
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.graph.tsValidFrom')}</dt>
-                      <dd className={`${css.propVal} ${css.propMono}`}>{formatDateTime(selectedEdge.validFrom)}</dd>
-                    </div>
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.graph.tsValidTo')}</dt>
-                      <dd className={`${css.propVal} ${css.propMono}`}>
-                        {selectedEdge.validTo === undefined ? t('memory.graph.present') : formatDateTime(selectedEdge.validTo)}
-                      </dd>
-                    </div>
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.graph.tsRecordedAt')}</dt>
-                      <dd className={`${css.propVal} ${css.propMono}`}>{formatDateTime(selectedEdge.recordedAt)}</dd>
-                    </div>
-                    <div className={css.propRow}>
-                      <dt className={css.propKey}>{t('memory.graph.tsInvalidatedAt')}</dt>
-                      <dd className={`${css.propVal} ${css.propMono}`}>
-                        {selectedEdge.invalidatedAt === undefined ? t('memory.graph.tsNone') : formatDateTime(selectedEdge.invalidatedAt)}
-                      </dd>
-                    </div>
+                    <PropRow label={t('memory.inspector.prop.status')}>
+                      {selectedEdge.active ? t('memory.graph.activeBadge') : t('memory.graph.supersededBadge')}
+                    </PropRow>
+                    <PropRow label={t('memory.graph.tsValidFrom')} mono>
+                      {formatDateTime(selectedEdge.validFrom)}
+                    </PropRow>
+                    <PropRow label={t('memory.graph.tsValidTo')} mono>
+                      {selectedEdge.validTo === undefined ? t('memory.graph.present') : formatDateTime(selectedEdge.validTo)}
+                    </PropRow>
+                    <PropRow label={t('memory.graph.tsRecordedAt')} mono>
+                      {formatDateTime(selectedEdge.recordedAt)}
+                    </PropRow>
+                    <PropRow label={t('memory.graph.tsInvalidatedAt')} mono>
+                      {selectedEdge.invalidatedAt === undefined ? t('memory.graph.tsNone') : formatDateTime(selectedEdge.invalidatedAt)}
+                    </PropRow>
                   </dl>
                 </section>
 
@@ -958,14 +896,10 @@ export function MemoryInspector({
                 </div>
               </div>
               <p className={css.inspBody}>{selectedComm.summary}</p>
-              <button
-                type="button"
-                className={css.inspPrimaryAction}
-                onClick={() => { onFocusCommunity(selectedComm.id) }}
-              >
-                <MemoryIcon name="crosshair" size={14} />
-                <span>{t('memory.inspector.focusCommunity')}</span>
-              </button>
+              <Button size="sm" variant="secondary"
+                onClick={() => { onFocusCommunity(selectedComm.id) }} icon={<MemoryIcon name="crosshair" size={14} />}>
+                {t('memory.inspector.focusCommunity')}
+              </Button>
               <section className={css.inspSection}>
                 <div className={css.inspSectionHead}>
                   <h3 className={css.inspSectionTitle}>
@@ -977,18 +911,7 @@ export function MemoryInspector({
                     const node = model.nodeById.get(nid)
                     if (node === undefined) return null
                     return (
-                      <button
-                        key={nid}
-                        type="button"
-                        className={css.connRow}
-                        onClick={() => { onSelectNode(nid) }}
-                      >
-                        <span className={css.connName}>
-                          <MemoryIcon name={node.icon} size={14} />
-                          <span className={css.connNameText}>{node.title}</span>
-                        </span>
-                        <span className={css.connRel}>{node.degree}</span>
-                      </button>
+                      <NodeRow key={nid} t={t} node={node} onSelect={() => { onSelectNode(nid) }} showDegree />
                     )
                   })}
                 </div>
@@ -1001,25 +924,23 @@ export function MemoryInspector({
             <>
               <p className={css.inspBody}>{t('memory.batch.selected', { count: selection.ids.length })}</p>
               <div className={css.actionRow}>
-                <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'pin') }}>
+                <Button size="sm" variant="secondary" onClick={() => { onBatchAction(selection.ids, 'pin') }}>
                   {t('memory.batch.pin')}
-                </button>
-                <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'pause') }}>
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => { onBatchAction(selection.ids, 'pause') }}>
                   {t('memory.batch.pause')}
-                </button>
-                <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'resume') }}>
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => { onBatchAction(selection.ids, 'resume') }}>
                   {t('memory.batch.resume')}
-                </button>
-                <button type="button" className={css.actionBtn} onClick={() => { onBatchAction(selection.ids, 'verify') }}>
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => { onBatchAction(selection.ids, 'verify') }}>
                   {t('memory.batch.verify')}
-                </button>
-                <button
-                  type="button"
-                  className={`${css.actionBtn} ${css.actionBtnDanger}`}
+                </Button>
+                <Button size="sm" variant="danger"
                   onClick={() => { onBatchAction(selection.ids, 'forget') }}
                 >
                   {t('memory.batch.archive')}
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -1030,17 +951,7 @@ export function MemoryInspector({
                 const node = model.nodeById.get(nid)
                 if (node === undefined) return null
                 return (
-                  <button
-                    key={nid}
-                    type="button"
-                    className={css.connRow}
-                    onClick={() => { onSelectNode(nid) }}
-                  >
-                    <span className={css.connName}>
-                      <MemoryIcon name={node.icon} size={14} />
-                      <span className={css.connNameText}>{node.title}</span>
-                    </span>
-                  </button>
+                  <NodeRow key={nid} t={t} node={node} onSelect={() => { onSelectNode(nid) }} />
                 )
               })}
             </div>
@@ -1052,14 +963,12 @@ export function MemoryInspector({
               <p className={css.inspSub}>{t('memory.inspector.overviewBody')}</p>
               <section className={css.inspSection}>
                 <dl className={css.propList}>
-                  <div className={css.propRow}>
-                    <dt className={css.propKey}>{t('memory.inspector.prop.nodes')}</dt>
-                    <dd className={`${css.propVal} ${css.propMono}`}>{visibleNodeCount.toLocaleString()}</dd>
-                  </div>
-                  <div className={css.propRow}>
-                    <dt className={css.propKey}>{t('memory.inspector.prop.edges')}</dt>
-                    <dd className={`${css.propVal} ${css.propMono}`}>{visibleEdgeCount.toLocaleString()}</dd>
-                  </div>
+                  <PropRow label={t('memory.inspector.prop.nodes')} mono>
+                    {visibleNodeCount.toLocaleString()}
+                  </PropRow>
+                  <PropRow label={t('memory.inspector.prop.edges')} mono>
+                    {visibleEdgeCount.toLocaleString()}
+                  </PropRow>
                 </dl>
               </section>
               {model.communities.length > 0 && (
@@ -1080,7 +989,11 @@ export function MemoryInspector({
                           <MemoryIcon name="folder" size={14} />
                           <span className={css.connNameText}>{comm.label}</span>
                         </span>
-                        <span className={css.connRel}>{comm.factCount}</span>
+                        <span className={css.connRel}>
+                          {t(comm.factCount === 1 ? 'memory.summary.memoryOne' : 'memory.summary.memoriesCount', {
+                            count: comm.factCount.toLocaleString(),
+                          })}
+                        </span>
                       </button>
                     ))}
                   </div>

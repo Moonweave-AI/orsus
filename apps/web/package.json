@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-web-frontend",
-  "description": "Web application entry: vite build over the @moonweaveai/orsus-client-web shell library; dist/ served by apps/cli's dsh web",
+  "description": "Web application entry: vite build over the @moonweaveai/orsus-client-web shell library; dist/ served by apps/cli's orsus web",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"

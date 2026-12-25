@@ -185,7 +185,7 @@ it('keeps the report line inside the detail budget when the error is long', asyn
 it.each(['en', 'zh-CN'])('shows the build failure and its remedy before stack frames in %s', async (locale) => {
   const { operations, choice, stopped, recovery } = fixture(locale, async () => REPORT_PATH)
   const error = new Error([
-    'dsh desktop Host failed before readiness',
+    'orsus desktop Host failed before readiness',
     'ClientPackageCompositionError: client-modules: 13 client packages failed to compose:',
     '  client bundles not found; run `pnpm run build` before launch:',
     ...Array.from({ length: 13 }, (_, index) => `    - package: fixture-${index}`),

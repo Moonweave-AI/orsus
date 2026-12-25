@@ -336,7 +336,7 @@ it('logs a stopped plugin that does not start again after the publication fails'
   await f.ctx.loader.create({ name: 'late-plugin' })
   await f.ctx.loader.await()
   await expect(f.reconcile()).rejects.toThrow('resolution unreadable')
-  expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^dsh: addon \(addon\): .*addon cannot start/su))
+  expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^orsus: addon \(addon\): .*addon cannot start/su))
   expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('late-plugin'))
 })
 
@@ -545,7 +545,7 @@ it.each(['link', 'missing'] as const)('finds the host module graph through a pro
     const main = join(dir, 'main.mjs')
     file(main, "import './node_modules/shared-lib/index.mjs'\n")
     await ModuleLoader.fromInternal()!.import(pathToFileURL(main).href, import.meta.url, {})
-    const entry = join(home, 'bin-dsh')
+    const entry = join(home, 'bin-orsus')
     if (kind === 'link') symlinkSync(main, entry)
     process.argv = [argv[0]!, entry]
   })

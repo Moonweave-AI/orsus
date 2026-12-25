@@ -23,8 +23,7 @@
         "sourceSessionId": "explorer:engine",
         "sourceSeq": 0
       }
-    ],
-    "lifecycleEvents": []
+    ]
   },
   "after": {
     "factId": "__FACT_ID__",
@@ -51,12 +50,10 @@
         "sourceSessionId": "explorer:engine",
         "sourceSeq": 0
       }
-    ],
-    "lifecycleEvents": []
+    ]
   },
   "afterForget": {
     "factId": "__FACT_ID__",
-    "versions": [],
-    "lifecycleEvents": []
+    "versions": []
   }
 }

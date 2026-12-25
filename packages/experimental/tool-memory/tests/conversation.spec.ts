@@ -6,10 +6,10 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import { resolveCanonicalMemoryScopes, type MemoryBundle } from '@moonweaveai/orsus-experimental-memory'
 import { createUserMessage } from '@moonweaveai/orsus-llm'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { Config } from '../src/index.ts'
+import { Config, MemoryToolError } from '../src/index.ts'
 import { resolveMemoryCaller } from '../src/caller.ts'
 import { claimedPromptText, conversationScope, MEMORY_RECALL_SOURCE } from '../src/conversation.ts'
-import { runTurn, setup, teardown, type Fixture } from './harness.ts'
+import { runTurn, setup, teardown } from './harness.ts'
 
 afterEach(teardown)
 
@@ -22,12 +22,6 @@ const bundle: MemoryBundle = {
 async function ownerTurn(agent: Agent, text: string): Promise<void> {
   agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: ownerSource }))
   await agent.whenIdle()
-}
-
-function withRetain(fixture: Fixture) {
-  const retain = vi.fn<NonNullable<typeof fixture.memory.retainConversationTurn>>().mockResolvedValue(undefined)
-  fixture.memory.retainConversationTurn = retain
-  return retain
 }
 
 async function settle(): Promise<void> {
@@ -53,7 +47,7 @@ describe('conversation memory', () => {
 
   it('publishes a completed owner turn to the owner global scope', async () => {
     const fixture = await setup([textResponse('Noted: Thursdays at 16:00 UTC.')], {}, false)
-    const retain = withRetain(fixture)
+    const { retain } = fixture
 
     await ownerTurn(fixture.agent, 'Our deployment freeze window is Thursdays at 16:00 UTC.')
     await vi.waitFor(() => { expect(retain).toHaveBeenCalledOnce() })
@@ -72,7 +66,7 @@ describe('conversation memory', () => {
       toolCallResponse('c1', 'memory_recall', { query: 'freeze' }),
       textResponse('Thursdays.'),
     ], {}, false)
-    const retain = withRetain(fixture)
+    const { retain } = fixture
 
     await ownerTurn(fixture.agent, 'When is the freeze?')
     await vi.waitFor(() => { expect(retain).toHaveBeenCalledOnce() })
@@ -82,7 +76,7 @@ describe('conversation memory', () => {
 
   it('saves nothing from a prompt the owner did not enter', async () => {
     const fixture = await setup([textResponse('ok')], {}, false)
-    const retain = withRetain(fixture)
+    const { retain } = fixture
 
     await runTurn(fixture.agent, 'relayed request')
     await settle()
@@ -90,9 +84,9 @@ describe('conversation memory', () => {
     expect(retain).not.toHaveBeenCalled()
   })
 
-  it('leaves Resident Sessions to the Resident package', async () => {
+  it('leaves owned Sessions to a Resident provider that only reports ownership', async () => {
     const fixture = await setup([textResponse('ok')], {}, true)
-    const retain = withRetain(fixture)
+    const { retain } = fixture
     const compile = vi.spyOn(fixture.memory, 'compileLayered')
 
     await ownerTurn(fixture.agent, 'Our deployment freeze window is Thursdays.')
@@ -107,7 +101,6 @@ describe('conversation memory', () => {
       toolCallResponse('c1', 'memory_recall', { query: 'freeze' }),
       textResponse('Thursdays at 16:00 UTC.'),
     ], {}, false)
-    withRetain(fixture)
     const compile = vi.spyOn(fixture.memory, 'compileLayered').mockResolvedValue(bundle)
 
     await ownerTurn(fixture.agent, 'When is the deployment freeze window?')
@@ -126,7 +119,6 @@ describe('conversation memory', () => {
 
   it('logs recalled memory as untrusted when any recalled item is untrusted', async () => {
     const fixture = await setup([textResponse('ok')], {}, false)
-    withRetain(fixture)
     vi.spyOn(fixture.memory, 'compileLayered').mockResolvedValue({ ...bundle, trustFloor: 'untrusted' })
 
     await ownerTurn(fixture.agent, 'When is the deployment freeze window?')
@@ -136,7 +128,7 @@ describe('conversation memory', () => {
 
   it('continues the turn when recall or saving fails', async () => {
     const fixture = await setup([textResponse('ok')], {}, false)
-    const retain = withRetain(fixture)
+    const { retain } = fixture
     retain.mockRejectedValue(new Error('storage closed'))
     vi.spyOn(fixture.memory, 'compileLayered').mockRejectedValue(new Error('search failed'))
 
@@ -150,7 +142,7 @@ describe('conversation memory', () => {
 
   it('turns off from configuration', async () => {
     const fixture = await setup([textResponse('ok')], { retainConversationTurns: false, recallIntoPrompt: false }, false)
-    const retain = withRetain(fixture)
+    const { retain } = fixture
     const compile = vi.spyOn(fixture.memory, 'compileLayered')
 
     await ownerTurn(fixture.agent, 'Our deployment freeze window is Thursdays.')
@@ -162,7 +154,7 @@ describe('conversation memory', () => {
 
   it('saves nothing from a turn that did not complete', async () => {
     const fixture = await setup([], {}, false)
-    const retain = withRetain(fixture)
+    const { retain } = fixture
     fixture.ctx.on('agent/pre-step', async () => ({ kind: 'reject', code: 'test-block' }))
 
     await ownerTurn(fixture.agent, 'Our deployment freeze window is Thursdays.')
@@ -172,16 +164,26 @@ describe('conversation memory', () => {
     expect(fixture.agent.session.snapshotEvents().at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'blocked' } } })
   })
 
-  it('keeps conversations working with a provider that cannot store turns', async () => {
-    const fixture = await setup([textResponse('ok')], {}, false)
+  it('warns at load when the provider cannot store turns and keeps recall working', async () => {
+    const fixture = await setup([textResponse('ok')], {}, false, false)
+    expect('retainConversationTurn' in fixture.memory).toBe(false)
+    const warnings = () => fixture.warnings.flatMap(message => message.args.filter((arg: unknown) => arg instanceof MemoryToolError))
+    expect(warnings()).toEqual([expect.objectContaining({ code: 'MEMORY_TOOL_RETENTION_UNAVAILABLE' })])
     const compile = vi.spyOn(fixture.memory, 'compileLayered').mockResolvedValue(bundle)
 
     await ownerTurn(fixture.agent, 'When is the deployment freeze window?')
     await settle()
 
-    expect('retainConversationTurn' in fixture.memory).toBe(false)
+    expect(warnings()).toHaveLength(1)
+    expect(fixture.retain).not.toHaveBeenCalled()
     expect(compile).toHaveBeenCalledOnce()
     expect(loggedRecallTexts(fixture.agent)).toEqual([RECALLED])
+  })
+
+  it('accepts a provider without retention support when turn retention is disabled', async () => {
+    const { warnings: logged } = await setup([], { retainConversationTurns: false }, false, false)
+    const warnings = logged.filter(message => message.args.some((arg: unknown) => arg instanceof MemoryToolError && arg.code === 'MEMORY_TOOL_RETENTION_UNAVAILABLE'))
+    expect(warnings).toEqual([])
   })
 
   it('reads the newest nonblank person prompt among claimed messages', () => {

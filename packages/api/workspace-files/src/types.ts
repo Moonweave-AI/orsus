@@ -6,7 +6,7 @@
  *
  * - `read`, `readBytes`, `stat`, and `changes` name a file by its absolute path in the
  *   filesystem's execution world, because their consumer is the Client
- *   resource system, whose `dsh-resource://file/session/<id>/<path>` address carries that
+ *   resource system, whose `orsus-resource://file/session/<id>/<path>` address carries that
  *   same path.
  * - `list` speaks workspace paths — the same syntax its `path` argument accepts —
  *   because its consumer is a tree rooted at the workspace root.
@@ -24,8 +24,8 @@ export interface WorkspaceFileStat {
   /**
    * Absolute path of the file in the filesystem's execution world, symlinks
    * resolved: `/`-separated on POSIX, drive-rooted with the platform separator
-   * on Windows. What a `dsh-resource://file/absolute/…` address carries, and
-   * what a `dsh-resource://file/session/<sessionId>/…` address's
+   * on Windows. What an `orsus-resource://file/absolute/…` address carries, and
+   * what an `orsus-resource://file/session/<sessionId>/…` address's
    * workspace-relative path resolves to against that Session's root.
    */
   readonly absolutePath: string
@@ -223,6 +223,8 @@ export interface WorkspaceDeleteEntryResult {
 export interface WorkspaceUploadBytesPayload {
   /** Base64-encoded bytes to write over the Typert JSON wire. */
   readonly base64: string
+  /** Overwrite a file that already exists at the path; otherwise the upload is refused. */
+  readonly replace?: boolean
   /** Optional session id whose active environment filesystem should store the uploaded file. */
   readonly sessionId?: SessionId
 }
@@ -269,7 +271,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'workspace-file/sandbox-denied': { readonly path: string }
     /** A version-guarded write conflicted with a concurrent update. */
     'workspace-file/stale-version': { readonly path: string }
-    /** A `createIfAbsent` write found an existing file at the destination path. */
+    /** An entry already holds the path of a `createIfAbsent` write, a rename destination, or an upload without replace. */
     'workspace-file/already-exists': { readonly path: string }
     /** The active filesystem backend does not support the requested mutation. */
     'workspace-file/unsupported': { readonly path: string; readonly operation: string }

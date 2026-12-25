@@ -1,6 +1,6 @@
 /** Business data for Chat process groups; source Nodes remain in the Chat store. */
 export type ProcessActivity = 'read' | 'readImage' | 'search' | 'write' | 'edit' | 'commands' | 'code'
-  | 'webSearch' | 'webFetch' | 'browser' | 'computer' | 'subagents' | 'plan' | 'questions' | 'tools'
+  | 'webSearch' | 'webFetch' | 'browser' | 'computer' | 'ownComputer' | 'subagents' | 'plan' | 'questions' | 'tools'
 
 /** Distinct-call category ranking and the current live task detail. */
 export interface ProcessActivitySummary {
@@ -11,9 +11,10 @@ export interface ProcessActivitySummary {
   readonly tools?: {
     readonly calls: number
     readonly errors: number
-    readonly changedFiles: number
     readonly elapsedMs?: number
   }
+  /** Calls that wait for a human decision; they are not counted in `tools`. */
+  readonly waiting?: number
   /** Present only while the selected live activity has not reached tool/call. */
   readonly preparing?: true
 }

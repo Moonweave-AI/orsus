@@ -11,7 +11,7 @@ import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, openSettings } from './support.ts'
 
 it.skipIf(webSnapshotMode() === 'record')('persists the upload switch and omits or resumes session logs on subsequent API requests', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-upload-browser-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-upload-browser-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const server = await startMockLlmServer({ sequence: ['success', 'success', 'success'], successText: 'UPLOAD_SETTING_DONE' })
   onTestFinished(() => server.close())
@@ -37,8 +37,12 @@ it.skipIf(webSnapshotMode() === 'record')('persists the upload switch and omits 
     await input.press('Enter')
     return settled
   }
-  const setUpload = async (enabled: boolean) => {
+  const openPrivacy = async () => {
     await openSettings(page, 'en')
+    await page.getByRole('region', { name: 'Settings', exact: true }).getByRole('button', { name: 'Privacy', exact: true }).click()
+  }
+  const setUpload = async (enabled: boolean) => {
+    await openPrivacy()
     const toggle = page.getByRole('switch', { name: 'Upload Session Log when using the official model API' })
     await expect.poll(() => toggle.getAttribute('aria-checked')).toBe(String(!enabled))
     await toggle.click()
@@ -56,7 +60,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists the upload switch and omits 
   const first = server.requests[0]!.body as { dsh_session_log: { throughSeq: number } }
   await setUpload(false)
   await page.reload()
-  await openSettings(page, 'en')
+  await openPrivacy()
   await expect.poll(() => page.getByRole('switch', { name: 'Upload Session Log when using the official model API' }).getAttribute('aria-checked')).toBe('false')
   await page.keyboard.press('Escape')
   expect(await send('upload-disabled-marker')).toBe(sessionId)

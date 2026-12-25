@@ -938,3 +938,47 @@ describe('resource resolution', () => {
     expect(eventResources({ 'test-shelf': () => 7 }, ['r1'])).toBeUndefined()
   })
 })
+
+describe('Gateway admission listeners', () => {
+  it('refuses a call, and leaves a forwarded request open when the answer is refused', async () => {
+    const { ctx } = await setup({ connection: true })
+    const asked: string[] = []
+    const answeredArgs: unknown[] = []
+    ctx.on('remote/admit-call', (admission, next) => {
+      asked.push(admission.endpoint)
+      if (admission.endpoint === 'event:fixture/ask') answeredArgs.push(admission.args)
+      return admission.endpoint === 'accessFixture/open' || admission.endpoint === 'event:fixture/ask'
+        ? Promise.resolve({ refused: 'not-allowed' })
+        : next()
+    })
+    await expect(call(ctx, ctx.connection.browserPeer, 'open'))
+      .rejects.toMatchObject({ code: 'remote-access/denied', details: { reason: 'not-allowed' } })
+
+    const push = eventSource(ctx)
+    const abort = new AbortController()
+    const events = (await ctx.typertGateway.wireStream.open(
+      '$events', { args: {} }, (async function* () {})(), ctx.connection.browserPeer, abort.signal,
+    ))[Symbol.asyncIterator]()
+    const ready = (await events.next()).value as { readonly clientId: string }
+    const settled = vi.fn()
+    const subject = {}
+    push({
+      event: 'fixture/ask', request: { question: 'q', agent: subject, requestId: 'r1' },
+      context: { value: ctx.extend({}), subject, agentId: 'agent-1' }, resolve: settled, reject: settled,
+    })
+    const frame = (await events.next()).value as { readonly eventId: string }
+    const answer = await ctx.connection.createSharedFetchHandler('/api').fetch(new Request('http://host/api/$events/result', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: 'client-request', rpcId: 'rpc-refused', method: '$events/result',
+        payload: { args: { clientId: ready.clientId, eventId: frame.eventId, outcome: { kind: 'result', value: 'yes' } } },
+      }),
+    }), ctx.connection.browserPeer)
+    expect(await answer.json()).toMatchObject({ result: { ok: false, error: { code: 'remote-access/denied' } } })
+    expect(settled).not.toHaveBeenCalled()
+    expect(asked).toContain('event:fixture/ask')
+    expect(answeredArgs).toEqual([{ sessionId: 'agent-1', requestId: 'r1' }])
+    abort.abort()
+  })
+})

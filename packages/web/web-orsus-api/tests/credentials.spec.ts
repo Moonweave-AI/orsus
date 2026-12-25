@@ -38,7 +38,7 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('web-orsus-api API-key resolution', () => {
   it('resolves the referenced credential for each request, so a stored or rotated key needs no restart', async () => {
     const authorization = captureAuthorization()
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-web-orsus-api-credentials-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-web-orsus-api-credentials-'))
     const ctx = new Context()
     try {
       await ctx.plugin(LocalCredentialProvider, { path: join(dir, '.credentials.yaml'), watch: false })

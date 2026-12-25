@@ -1,4 +1,5 @@
 /** Manifest verification, loopback HTTP downloads, `.part` resume, cancel, integrity rejection, and removal. */
+import { deadline } from '@moonweaveai/orsus-timeout'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { existsSync } from 'node:fs'
@@ -293,6 +294,19 @@ describe('streaming model manifest and downloads', () => {
     expect(server.requests.some(req => req.range === `bytes=${half}-`)).toBe(true)
     expect(progressBytes[0]).toBe(half)
     expect(progressBytes[progressBytes.length - 1]).toBe(payload.length)
+  })
+
+  it('reports a refused connection and an expired deadline as their own download failures', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-stt-transport-'))
+    tempDirs.push(root)
+    const server = await startFixtureServer({ files: { '/slow.onnx': Buffer.from('data') }, onRequest: () => true })
+    const artifact: ModelArtifact = { name: 'slow.onnx', url: `${server.origin}/slow.onnx`, bytes: 4, sha256: sha256(Buffer.from('data')) }
+    using expiring = deadline(undefined, 50, 'SPEECH_STREAM_PREPARE_TIMEOUT')
+    await expect(downloadArtifact(artifact, root, expiring.signal))
+      .rejects.toMatchObject({ name: 'SpeechStreamDownloadError', download: { reason: 'timeout' } })
+
+    await expect(downloadArtifact({ ...artifact, url: 'http://127.0.0.1:1/slow.onnx' }, root, new AbortController().signal))
+      .rejects.toMatchObject({ name: 'SpeechStreamDownloadError', download: { reason: 'network' } })
   })
 
   it('rejects SHA-256 checksum mismatches and removes corrupted `.part` files', async () => {

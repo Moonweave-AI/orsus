@@ -10,9 +10,12 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-import { systemClock } from '@moonweaveai/orsus-util-time'
-import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { localDayOf, systemClock } from '@moonweaveai/orsus-util-time'
+import {
+  WorkspaceActionInvalid, type CollabCoordinatorService, type ExecuteWorkNodeRequest,
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type {} from '@moonweaveai/orsus-storage-domain'
+import { workspaceRecordId, workspaceRecordPath } from '@moonweaveai/orsus-space'
 import { registerAutomations, type AutomationsServicePort } from './automations.ts'
 import { registerBlocks, registerMilestones, registerViews } from './planning.ts'
 import {
@@ -21,17 +24,22 @@ import {
 } from './projects.ts'
 import {
   buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
-  registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
+  amendRunResult, receiveRunNote, registerRuns, settleRunsBySession, stopUnreadRun, sweepZombieRuns,
+  syncRunAndBlockTitlesBySession,
   type LaunchTaskSessionPort, type OnRunStartedPort, type RegisterRunsOptions, type ResolveRunTitlePort, type TaskSessionLaunchRequest,
 } from './runs.ts'
+import { RunResultDrafts, runResultOf, withLateChanges, type ResultSessionEvent, type TurnChangesSummary } from './run-result.ts'
 import { workDomainMigration, workDomainSpec } from './schema.ts'
 import {
   normalizeLegacyTaskActors, registerTasks, syncTaskSubtasksFromWave,
   type CallerOriginInfo, type RegisterTasksOptions, type ResolveCallerOriginPort, type ResolvePersonIdPort,
 } from './tasks.ts'
-import { dayOf } from './ids.ts'
+import { connectTasksToAutomations, type TaskEventEngine } from './task-events.ts'
+import { startPlannedRuns, type PlannedRunFailure } from './planned-runs.ts'
+import { workMessage } from './locales.ts'
 
 export * from './schema.ts'
+export { blockFallsOn, plannedRunsDue, startPlannedRuns, type DueRun, type PlannedRunFailure, type PlannedRunOptions } from './planned-runs.ts'
 export {
   PROJECT_KIND, projectTaskCounts, reconcileProjectGoalLinks, registerProjects, syncProjectsFromObjectiveChange,
   type ObjectiveSyncChange, type ObjectiveSyncRecord, type ObjectivesSyncPort, type ProjectTaskCounts,
@@ -45,7 +53,8 @@ export {
 export { MILESTONE_KIND, VIEW_KIND, BLOCK_ENTITY_KIND, registerMilestones, registerViews, registerBlocks } from './planning.ts'
 export {
   RUN_KIND, buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
-  registerRuns, settleRunsBySession, sweepZombieRuns, syncRunAndBlockTitlesBySession,
+  amendRunResult, receiveRunNote, registerRuns, settleRunsBySession, stopUnreadRun, sweepZombieRuns,
+  syncRunAndBlockTitlesBySession,
   type LaunchTaskSessionPort, type OnRunStartedPort, type RegisterRunsOptions, type ResolveRunTitlePort,
   type TaskSessionLaunchRequest, type TaskSessionLaunchResult,
 } from './runs.ts'
@@ -62,11 +71,22 @@ export const name = 'workspace-work'
 /** Cordis injected services. */
 export const inject = ['storageDomain', 'workspaceDomain']
 
-/** The work area has no settings. */
-export interface Config {}
+/** Settings of the work area. */
+export interface Config {
+  /** Seconds between two looks for calendar runs whose time has come. */
+  plannedRunCheckSeconds: number
+  /** Minutes after its planned time during which a calendar run still starts, for example after the computer woke up. */
+  plannedRunLateMinutes: number
+}
+
+/** Settings as written in cordis.yml. */
+export type ConfigInput = Partial<Config>
 
 /** Loader config validator. */
-export const Config: z<Config> = z.object({})
+export const Config: z<ConfigInput, Config> = z.object({
+  plannedRunCheckSeconds: z.natural().min(1).max(3600).default(20),
+  plannedRunLateMinutes: z.natural().min(1).max(1440).default(30),
+})
 
 interface LiveAgentPort {
   readonly id: string
@@ -161,9 +181,15 @@ interface ResolvedSpaceWorkspace {
   readonly workspace?: WorkspaceRecordPort
 }
 
+/** The Host's per-turn changed-file summaries, when `workspaceChanges` is mounted. */
+interface TurnChangesPort {
+  summary(sessionId: string, seq: number): TurnChangesSummary | undefined
+}
+
 interface WorkSessionEventBus {
-  on(event: 'session/event', listener: (session: { readonly id: string }, event: { readonly type: string; readonly data?: unknown }) => void): () => void
+  on(event: 'session/event', listener: (session: { readonly id: string }, event: ResultSessionEvent) => void): () => void
   on(event: 'agent/disposed', listener: (payload: { readonly agent: { readonly id: string } }) => void): () => void
+  on(event: 'agent/inbox/discarded', listener: (payload: { readonly message: { readonly source?: unknown } }) => void): () => void
   on(event: 'session/disposed', listener: (session: { readonly id: string }) => void): () => void
 }
 
@@ -187,25 +213,11 @@ function sanitizeSpaceSegment(spaceId: string): string {
   return cleaned.length > 0 ? cleaned : 'default'
 }
 
-function workspacePathOf(record: WorkspaceRecordPort | undefined): string | undefined {
-  if (record === undefined) return undefined
-  if (typeof record.path === 'string' && record.path.trim() !== '') return record.path.trim()
-  if (typeof record.cwd === 'string' && record.cwd.trim() !== '') return record.cwd.trim()
-  return undefined
-}
-
-function workspaceIdOf(record: WorkspaceRecordPort | undefined): string | undefined {
-  if (record === undefined) return undefined
-  if (typeof record.id === 'string' && record.id.trim() !== '') return record.id.trim()
-  if (typeof record.workspaceId === 'string' && record.workspaceId.trim() !== '') return record.workspaceId.trim()
-  return undefined
-}
-
 /** The Workspace the Space mounts, with the mount id that named it; undefined when the Space mounts none the registry knows. */
 function mountedWorkspaceOf(registry: WorkspaceRegistryPort | undefined, spaces: SpaceRegistryPort | undefined, spaceId: string) {
   const mountId = spaces?.getSpace?.(spaceId)?.mountWorkspaceId
   if (typeof mountId !== 'string' || mountId.trim() === '') return undefined
-  const mounted = registry?.get?.(mountId) ?? registry?.list?.().find(item => workspaceIdOf(item) === mountId)
+  const mounted = registry?.get?.(mountId) ?? registry?.list?.().find(item => workspaceRecordId(item) === mountId)
   return mounted === undefined ? undefined : { mounted, mountId }
 }
 
@@ -223,7 +235,7 @@ function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWork
   if (peeked !== undefined) {
     const workspace = peeked.workspaceId === undefined
       ? undefined
-      : registry?.get?.(peeked.workspaceId) ?? registry?.list?.().find(item => workspaceIdOf(item) === peeked.workspaceId)
+      : registry?.get?.(peeked.workspaceId) ?? registry?.list?.().find(item => workspaceRecordId(item) === peeked.workspaceId)
     return {
       cwd: peeked.rootDir,
       ...(peeked.workspaceId === undefined ? {} : { workspaceId: peeked.workspaceId }),
@@ -232,14 +244,14 @@ function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWork
   }
   const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
   const mount = mountedWorkspaceOf(registry, spaces, spaceId)
-  const mountedPath = workspacePathOf(mount?.mounted)
+  const mountedPath = workspaceRecordPath(mount?.mounted)
   if (mount !== undefined && mountedPath !== undefined) {
-    return { cwd: mountedPath, workspaceId: workspaceIdOf(mount.mounted) ?? mount.mountId, workspace: mount.mounted }
+    return { cwd: mountedPath, workspaceId: workspaceRecordId(mount.mounted) ?? mount.mountId, workspace: mount.mounted }
   }
-  const first = registry?.list?.().find(item => workspacePathOf(item) !== undefined)
-  const firstPath = workspacePathOf(first)
+  const first = registry?.list?.().find(item => workspaceRecordPath(item) !== undefined)
+  const firstPath = workspaceRecordPath(first)
   if (first !== undefined && firstPath !== undefined) {
-    const firstId = workspaceIdOf(first)
+    const firstId = workspaceRecordId(first)
     return {
       cwd: firstPath,
       ...(firstId === undefined ? {} : { workspaceId: firstId }),
@@ -248,8 +260,8 @@ function resolveSpaceWorkspace(ctx: Context, spaceId: string): ResolvedSpaceWork
   }
   const ensuredSync = spaceRoot?.resolveDirSync?.(spaceId, { createIfMissing: true })
   if (ensuredSync !== undefined) return { cwd: ensuredSync }
-  const dshHome = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim() || join(homedir(), '.orsus')
-  const dir = join(dshHome, 'workspaces', sanitizeSpaceSegment(spaceId))
+  const orsusHome = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim() || join(homedir(), '.orsus')
+  const dir = join(orsusHome, 'workspaces', sanitizeSpaceSegment(spaceId))
   mkdirSync(dir, { recursive: true })
   return { cwd: dir }
 }
@@ -467,9 +479,10 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
 
     const promptText = buildTaskRunPrompt(request)
     const dispatchAgent = liveAgent ?? agents?.get?.(sessionId)
+    // A running Session already has its task prompt; only a member's note is queued behind its turn.
     const shouldDispatch = dispatchAgent !== undefined
       && typeof dispatchAgent.followup === 'function'
-      && !(request.sessionId !== undefined && dispatchAgent.status === 'running')
+      && !(request.sessionId !== undefined && dispatchAgent.status === 'running' && request.note === undefined)
     const dispatch = shouldDispatch
       ? () => {
         const message = Object.freeze({
@@ -486,6 +499,7 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
           dispatchAgent.followup?.(message)
         } catch (error: unknown) {
           ctx.logger.warn(`workspace-work: task prompt dispatch failed for session ${sessionId}: ${String(error)}`)
+          if (request.note !== undefined) throw new WorkspaceActionInvalid({ key: 'run.note-undelivered' })
         }
       }
       : undefined
@@ -507,9 +521,9 @@ function registeredSpaceWorkspaceDir(ctx: Context, spaceId: string): string | un
   if (peeked !== undefined) return peeked
   const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
   const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
-  const mountedPath = workspacePathOf(mountedWorkspaceOf(registry, spaces, spaceId)?.mounted)
+  const mountedPath = workspaceRecordPath(mountedWorkspaceOf(registry, spaces, spaceId)?.mounted)
   if (mountedPath !== undefined) return mountedPath
-  return workspacePathOf(registry?.list?.().find(item => workspacePathOf(item) !== undefined))
+  return workspaceRecordPath(registry?.list?.().find(item => workspaceRecordPath(item) !== undefined))
 }
 
 function createCollabWorkNodeNotifier(ctx: Context): OnRunStartedPort {
@@ -748,12 +762,39 @@ function createCallerOriginResolver(
   }
 }
 
+interface SystemAlertPort {
+  postSystemAlert?(alert: {
+    readonly source: string
+    readonly incidentId: string
+    readonly to: readonly string[]
+    readonly title: string
+    readonly body: string
+    readonly spaceId?: string
+  }): Promise<unknown>
+}
+
+/** Tell the member who planned a calendar run that it did not start. */
+async function alertPlannedRun(ctx: Context, { block, at, reason }: PlannedRunFailure): Promise<void> {
+  ctx.logger.warn(`workspace-work: planned run ${block.id} did not start (${reason})`)
+  if (block.by === undefined) return
+  const time = new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  await readOptionalObject<SystemAlertPort>(ctx, 'humanInbox')?.postSystemAlert?.({
+    source: 'calendar',
+    incidentId: `${block.spaceId}:${block.id}:${String(at)}:${reason}`,
+    to: [block.by],
+    title: block.title,
+    body: workMessage(reason === 'missed' ? 'planned.missed' : 'planned.failed', { time }).en,
+    spaceId: block.spaceId,
+  })
+}
+
 /**
  * Open the work storage domain and register the work kinds and actions with the workspace domain.
  * @param ctx - Host context.
+ * @param config - validated settings.
  * @returns after the domain opened and the registrations are in place.
  */
-export async function apply(ctx: Context): Promise<void> {
+export async function apply(ctx: Context, config: Config): Promise<void> {
   const domain = await ctx.storageDomain.open(workDomainSpec, workDomainMigration)
   const now = (): number => systemClock.now().getTime()
   const resolveRunTitle = createRunTitleResolver(ctx)
@@ -772,13 +813,54 @@ export async function apply(ctx: Context): Promise<void> {
   }
   let closed = false
   let settleQueue: Promise<void> = Promise.resolve()
-  const enqueueSettle = (sessionId: string, nextStatus: 'done' | 'stopped'): void => {
+  const drafts = new RunResultDrafts()
+  const changesOf = (sessionId: string, seq: number | undefined): TurnChangesSummary | undefined => seq === undefined
+    ? undefined
+    : readOptionalObject<TurnChangesPort>(ctx, 'workspaceChanges')?.summary(sessionId, seq)
+  /** Rework runs whose note the Session's current turn received. */
+  const notesRead = new Map<string, Set<string>>()
+  const workRunOf = (source: unknown): string | undefined => {
+    const origin = source as { readonly kind?: unknown; readonly runId?: unknown } | undefined
+    return origin?.kind === 'work' && typeof origin.runId === 'string' ? origin.runId : undefined
+  }
+  const enqueueNoteChange = (change: typeof receiveRunNote, runId: string): void => {
     if (closed) return
     settleQueue = settleQueue.then(async () => {
       if (closed) return
-      await settleRunsBySession(ctx.workspaceDomain, domain, sessionId, nextStatus)
+      await change(ctx.workspaceDomain, domain, runId)
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-work: rework note update failed for run ${runId}: ${String(error)}`)
+    })
+  }
+  const takeNotesRead = (sessionId: string): ReadonlySet<string> => {
+    const read = notesRead.get(sessionId) ?? new Set<string>()
+    notesRead.delete(sessionId)
+    return read
+  }
+  const enqueueSettle = (
+    sessionId: string, nextStatus: 'done' | 'stopped', endedAt = now(), read?: ReadonlySet<string>,
+  ): void => {
+    const draft = drafts.take(sessionId)
+    settleQueue = settleQueue.then(async () => {
+      if (closed) return
+      // Read inside the queue: the recorder stores a summary after its event's listeners have run.
+      const result = draft === undefined ? undefined : runResultOf(draft, changesOf(sessionId, draft.changesSeq), endedAt)
+      await settleRunsBySession(ctx.workspaceDomain, domain, sessionId, nextStatus, result, read)
     }).catch((error: unknown) => {
       ctx.logger.warn(`workspace-work: run settlement failed for session ${sessionId}: ${String(error)}`)
+    })
+  }
+  const enqueueLateChanges = (sessionId: string, event: ResultSessionEvent): void => {
+    const data = event.data as { readonly turn?: unknown } | undefined
+    const turn = data?.turn
+    if (closed || typeof turn !== 'number') return
+    settleQueue = settleQueue.then(async () => {
+      if (closed) return
+      const changes = changesOf(sessionId, event.seq)
+      if (changes === undefined) return
+      await amendRunResult(ctx.workspaceDomain, domain, sessionId, turn, stored => withLateChanges(stored, changes))
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-work: late change summary failed for session ${sessionId}: ${String(error)}`)
     })
   }
   const enqueueTitleSync = (sessionId: string, nextTitle: string): void => {
@@ -825,9 +907,65 @@ export async function apply(ctx: Context): Promise<void> {
   const bus = ctx as Context & WorkSessionEventBus
   const taskOptions: RegisterTasksOptions = { resolveCallerOrigin, resolvePersonId }
   const runOptions: RegisterRunsOptions = { resolveCallerOrigin, resolvePersonId }
+  const onSessionEvent = (session: { readonly id: string }, event: ResultSessionEvent): void => {
+    const sessionId = session.id
+    drafts.observe(sessionId, event)
+    if (event.type === 'workspace/changes' && !activeSessions.has(sessionId)) {
+      enqueueLateChanges(sessionId, event)
+      return
+    }
+    if (event.type === 'turn/start') {
+      activeSessions.add(sessionId)
+      const data = event.data as { readonly seq?: unknown; readonly turnSeq?: unknown } | undefined
+      const explicitSeq = typeof data?.turnSeq === 'number'
+        ? data.turnSeq
+        : typeof data?.seq === 'number'
+          ? data.seq
+          : undefined
+      turnSeqBySession.set(sessionId, explicitSeq ?? (turnSeqBySession.get(sessionId) ?? 0) + 1)
+      return
+    }
+    if (event.type === 'user/message') {
+      const runId = workRunOf((event.data as { readonly source?: unknown } | undefined)?.source)
+      if (runId === undefined) return
+      notesRead.set(sessionId, (notesRead.get(sessionId) ?? new Set()).add(runId))
+      enqueueNoteChange(receiveRunNote, runId)
+      return
+    }
+    if (event.type === 'session/title') {
+      const data = event.data as { readonly title?: unknown } | undefined
+      if (typeof data?.title === 'string') {
+        enqueueTitleSync(sessionId, data.title)
+      }
+      return
+    }
+    if (event.type === 'team/task' || event.type === 'team/wave') {
+      const steps = extractCompletedWaveSteps(ctx, { id: sessionId }, event)
+      if (steps.length > 0) enqueueWaveSubtaskSync(sessionId, steps)
+      return
+    }
+    if (event.type === 'turn/end') {
+      activeSessions.delete(sessionId)
+      const data = event.data as { readonly reason?: { readonly kind?: string } } | undefined
+      const reasonKind = data?.reason?.kind
+      const stopped = reasonKind === 'error'
+        || reasonKind === 'aborted'
+        || reasonKind === 'interrupted'
+        || reasonKind === 'canceled'
+        || reasonKind === 'cancelled'
+      enqueueSettle(sessionId, stopped ? 'stopped' : 'done', event.time ?? now(), takeNotesRead(sessionId))
+      return
+    }
+    if (event.type === 'turn/error' || event.type === 'turn/abort' || event.type === 'session/stopped') {
+      activeSessions.delete(sessionId)
+      const read = takeNotesRead(sessionId)
+      enqueueSettle(sessionId, 'stopped', now(), event.type === 'session/stopped' ? undefined : read)
+    }
+  }
   ctx.effect(function* () {
     yield () => {
       closed = true
+      drafts.clear()
       activeSessions.clear()
       turnSeqBySession.clear()
       return settleQueue.then(() => domain.close())
@@ -835,7 +973,8 @@ export async function apply(ctx: Context): Promise<void> {
     yield registerProjects(
       ctx.workspaceDomain,
       domain,
-      () => dayOf(now()),
+      () => localDayOf(now()),
+      now,
       () => readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives'),
       getAutomations,
       pageId => readOptionalObject<{ recordSnapshot?(id: string): { readonly spaceId?: string } | undefined }>(ctx, 'spaceRegistry')
@@ -847,57 +986,35 @@ export async function apply(ctx: Context): Promise<void> {
     yield registerBlocks(ctx.workspaceDomain, domain, resolveRunTitle, getAutomations)
     yield registerRuns(ctx.workspaceDomain, domain, now, () => readLaunchTaskSession(ctx), resolveRunTitle, notifyWorkNode, runOptions)
     yield registerAutomations(ctx.workspaceDomain, domain, now, getAutomations, resolveRunTitle)
-    yield bus.on('session/event', (session, event) => {
-      if (event.type === 'turn/start') {
-        activeSessions.add(session.id)
-        const data = event.data as { readonly seq?: unknown; readonly turnSeq?: unknown } | undefined
-        const explicitSeq = typeof data?.turnSeq === 'number'
-          ? data.turnSeq
-          : typeof data?.seq === 'number'
-            ? data.seq
-            : undefined
-        turnSeqBySession.set(session.id, explicitSeq ?? (turnSeqBySession.get(session.id) ?? 0) + 1)
-        return
-      }
-      if (event.type === 'session/title') {
-        const data = event.data as { readonly title?: unknown } | undefined
-        if (typeof data?.title === 'string') {
-          enqueueTitleSync(session.id, data.title)
-        }
-        return
-      }
-      if (event.type === 'team/task' || event.type === 'team/wave') {
-        const steps = extractCompletedWaveSteps(ctx, session, event)
-        if (steps.length > 0) enqueueWaveSubtaskSync(session.id, steps)
-        return
-      }
-      if (event.type === 'turn/end') {
-        activeSessions.delete(session.id)
-        const data = event.data as { readonly reason?: { readonly kind?: string } } | undefined
-        const reasonKind = data?.reason?.kind
-        const stopped = reasonKind === 'error'
-          || reasonKind === 'aborted'
-          || reasonKind === 'interrupted'
-          || reasonKind === 'canceled'
-          || reasonKind === 'cancelled'
-        enqueueSettle(session.id, stopped ? 'stopped' : 'done')
-        return
-      }
-      if (event.type === 'turn/error' || event.type === 'turn/abort' || event.type === 'session/stopped') {
-        activeSessions.delete(session.id)
-        enqueueSettle(session.id, 'stopped')
-      }
+    yield startPlannedRuns(ctx.workspaceDomain, domain, systemClock, {
+      checkSeconds: config.plannedRunCheckSeconds,
+      lateStartMinutes: config.plannedRunLateMinutes,
+      onFailure: failure => alertPlannedRun(ctx, failure),
+      report: (error) => { ctx.logger.error(error) },
     })
+    yield bus.on('session/event', onSessionEvent)
     yield bus.on('agent/disposed', ({ agent }) => {
       activeSessions.delete(agent.id)
       enqueueSettle(agent.id, 'stopped')
+    })
+    yield bus.on('agent/inbox/discarded', ({ message }) => {
+      const runId = workRunOf(message.source)
+      if (runId !== undefined) enqueueNoteChange(stopUnreadRun, runId)
     })
     yield bus.on('session/disposed', (session) => {
       activeSessions.delete(session.id)
       enqueueSettle(session.id, 'stopped')
     })
   }, 'workspace-work')
-  ctx.inject(['automations'], () => {
+  ctx.inject(['automations'], (scope) => {
+    const engine = readOptionalObject<Partial<TaskEventEngine>>(scope, 'automations')
+    const { attachRecords, ingest } = engine ?? {}
+    if (engine !== undefined && attachRecords !== undefined && ingest !== undefined) {
+      scope.effect(() => connectTasksToAutomations(
+        domain, { attachRecords: source => attachRecords.call(engine, source), ingest: event => ingest.call(engine, event) },
+        listener => scope.on('workspace/changed', listener), now, (error) => { ctx.logger.error(error) },
+      ), 'workspace-work: task events of automations')
+    }
     enqueueStartupReconcile(() => healOpaqueRunAndBlockTitles(ctx.workspaceDomain, domain, resolveRunTitle, getAutomations), 'automation rule title healing')
   })
   ctx.inject(['residents'], () => {

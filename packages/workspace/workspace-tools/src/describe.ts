@@ -1,4 +1,7 @@
-/** Model-facing descriptions for native execution, observation, recovery, and candidate retention. @module dsh-workspace-tools/describe */
+/**
+ * Model-facing descriptions for native execution, observation, recovery, and candidate retention.
+ * @module orsus-workspace-tools/describe
+ */
 
 /** Descriptions remain scoped and logged with the tools admitted to the calling Agent. */
 export const agencyDescriptions = {

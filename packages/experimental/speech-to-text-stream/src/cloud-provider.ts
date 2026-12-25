@@ -382,12 +382,7 @@ export class CloudRealtimeSpeechProvider implements SpeechProvider {
    * @returns final transcript text and measured durations.
    */
   async transcribe(input: SpeechInput, signal: AbortSignal): Promise<Transcript> {
-    return await transcribeWaveOverStream(
-      (streamInput, streamSignal) => this.openStream(streamInput, streamSignal),
-      input,
-      this.config.maxAudioSeconds,
-      signal,
-    )
+    return await transcribeWaveOverStream(this, input, this.config.maxAudioSeconds, signal)
   }
 
   /**

@@ -1,6 +1,7 @@
 /** Deterministic canonical serialization, SHA-256 keys (IN-01, DB-01, DB-02), and 64-bit advisory lock keys. */
 
 import { createHash, randomBytes } from 'node:crypto'
+import { canonicalJsonText } from '@moonweaveai/orsus-experimental-memory-math'
 
 /**
  * Recursively serialize any JSON-compatible value with sorted object keys so equivalent
@@ -9,24 +10,9 @@ import { createHash, randomBytes } from 'node:crypto'
  * @returns Deterministic canonical JSON string.
  */
 export function canonicalJson(value: unknown): string {
-  if (value === null || value === undefined) return 'null'
-  if (typeof value === 'boolean' || typeof value === 'number') {
-    if (typeof value === 'number' && !Number.isFinite(value)) {
-      throw new RangeError('Non-finite numbers are forbidden in canonical JSON')
-    }
-    return JSON.stringify(value)
-  }
-  if (typeof value === 'string') return JSON.stringify(value)
-  if (Array.isArray(value)) {
-    return `[${value.map(item => canonicalJson(item)).join(',')}]`
-  }
-  if (typeof value === 'object') {
-    const entries = Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`
-  }
-  throw new TypeError(`Unsupported value type in canonicalJson: ${typeof value}`)
+  return canonicalJsonText(value, (reason, type) => reason === 'non-finite'
+    ? new RangeError('Non-finite numbers are forbidden in canonical JSON')
+    : new TypeError(`Unsupported value type in canonicalJson: ${type}`))
 }
 
 /**

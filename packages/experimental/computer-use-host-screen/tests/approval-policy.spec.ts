@@ -178,6 +178,9 @@ describe('web browsing for a person-approved desktop', () => {
     const asked = agent.session.snapshotEvents().filter(event => event.type === 'approval/asked')
     expect(asked.map(event => (event.data as { reason: string }).reason.includes('sending, submitting, deleting, publishing and paying are still asked'))).toEqual([true, false, false])
     expect(browsing).toEqual([`open env-1 ${agent.session.id} human:owner`, `close env-1 ${agent.session.id}`])
+    // The covered typing names the person whose approval covers it.
+    const covered = agent.session.snapshotEvents().filter(event => event.type === 'approval/decided')[1]
+    expect(covered?.data).toMatchObject({ source: 'allowance', by: 'owner' })
   })
 
   it('closes browsing when a later desktop approval is refused', async () => {
@@ -276,6 +279,24 @@ describe('CuaInputGrants', () => {
     grants.observe(session, 'approval/asked', { id: 'r1', toolName: 'cua', callId: 'call-1' })
     grants.observe(session, 'approval/decided', { id: 'r1', outcome: 'allowed-once' })
   }
+
+  it('keeps the person who approved a desktop, and none when no decision named one', async () => {
+    const host = await bootHost({ taint: false })
+    const read = facts(host.ctx)
+    const grants = new CuaInputGrants()
+    const decide = (id: string, by?: string) => {
+      grants.noteAsk(session, `call-${id}`, read)
+      grants.observe(session, 'approval/asked', { id, toolName: 'cua', callId: `call-${id}` })
+      grants.observe(session, 'approval/decided', { id, outcome: 'allowed-once', ...by === undefined ? {} : { by } })
+    }
+    decide('r1')
+    expect(grants.grantorOf(session, 'env-1')).toBeUndefined()
+    decide('r2', 'alice')
+    decide('r3')
+    expect(grants.grantorOf(session, 'env-1')).toBe('alice')
+    grants.reset(session)
+    expect(grants.grantorOf(session, 'env-1')).toBeUndefined()
+  })
 
   it.each(['computer/takeover', 'turn/end', 'turn/start', 'environment/changed'])('ends coverage on %s', async (type) => {
     const host = await bootHost({ taint: false })

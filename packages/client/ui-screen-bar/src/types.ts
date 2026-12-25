@@ -297,7 +297,8 @@ export type ScreenBarVoiceEvent =
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
   | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
-  | { readonly kind: 'error'; readonly code: string; readonly message: string }
+  /** `text` carries an instruction that did not reach the agent. */
+  | { readonly kind: 'error'; readonly code: string; readonly message: string; readonly text?: string }
 
 /** Metadata attached to each binary PCM-S16LE audio frame sent to the desktop preload. */
 export interface ScreenBarAudioFrameMetadata {
@@ -427,6 +428,8 @@ export interface ResolvedScreenBarConfig {
   readonly defaultAgentName: string
   /** Most characters of each live task or thought text sent to the bar and the Orsus window (default 280). */
   readonly liveTextMaxChars: number
+  /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
+  readonly speechProviderId?: string
 }
 
 /** Optional overrides supplied to `resolveScreenBarConfig`. */

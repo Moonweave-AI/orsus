@@ -11,7 +11,7 @@ import {
   type HostFacts,
 } from '../src/index.ts'
 
-const HOST: HostFacts = { dockerHost: 'unix:///run/user/1000/docker.sock', homeDir: '/home/dsh', platform: 'linux' }
+const HOST: HostFacts = { dockerHost: 'unix:///run/user/1000/docker.sock', homeDir: '/home/orsus', platform: 'linux' }
 
 function resolve(input: ConfigInput = {}, host: HostFacts = HOST) {
   return resolveDockerSpec(Config(input), host)
@@ -43,8 +43,11 @@ describe('docker provider configuration', () => {
       fallbackBridgeNetwork: '',
       apiVersion: '',
       namePrefix: 'orsus',
+      networkSubnetRange: '10.213.0.0/16',
+      networkSubnetPrefix: 28,
+      networkSubnetAttempts: 16,
       dataStreams: 'sockets',
-      socketRoot: '/home/dsh/.orsus/environment-sockets',
+      socketRoot: '/home/orsus/.orsus/environment-sockets',
       socketRootIsDefault: true,
       relayCommand: ['node', '/opt/orsus/egress-relay.mjs'],
       egressTunnelMaxStreams: 64,
@@ -175,6 +178,15 @@ describe('docker provider configuration', () => {
     ['negative tunnel restarts', { egressTunnelRestarts: -1 }, HOST, '`egressTunnelRestarts`'],
     ['no tunnel restart delay', { egressTunnelRestartDelayMs: 0 }, HOST, '`egressTunnelRestartDelayMs`'],
     ['short lease', { leaseMs: 100 }, HOST, '`leaseMs`'],
+    ['a subnet range that is not CIDR', { networkSubnetRange: '10.213.0.0' }, HOST, '`networkSubnetRange` must be an IPv4 CIDR block'],
+    ['a subnet range with host bits', { networkSubnetRange: '10.213.0.1/16' }, HOST, '`networkSubnetRange` must be an IPv4 CIDR block'],
+    ['a subnet range with an impossible octet', { networkSubnetRange: '10.300.0.0/16' }, HOST, '`networkSubnetRange` must be an IPv4 CIDR block'],
+    ['a public subnet range', { networkSubnetRange: '8.8.0.0/16' }, HOST, '`networkSubnetRange` must lie inside'],
+    ['a subnet range wider than its private block', { networkSubnetRange: '192.0.0.0/8' }, HOST, '`networkSubnetRange` must lie inside'],
+    ['a subnet range too small to divide', { networkSubnetRange: '10.0.0.0/30' }, HOST, '`networkSubnetRange` must be /29 or wider'],
+    ['a subnet prefix wider than the range', { networkSubnetPrefix: 15 }, HOST, '`networkSubnetPrefix` must be an integer from 16 to 29'],
+    ['a subnet prefix too long for a container', { networkSubnetPrefix: 30 }, HOST, '`networkSubnetPrefix`'],
+    ['no subnet attempts', { networkSubnetAttempts: 0 }, HOST, '`networkSubnetAttempts`'],
     ['empty probeOrder', { probeOrder: [] }, HOST, '`probeOrder` must list at least one'],
     ['duplicate probeOrder', { probeOrder: ['colima', 'colima'] }, HOST, '`probeOrder` repeats runtime kind'],
     ['zero probeTimeoutMs', { probeTimeoutMs: 0 }, HOST, '`probeTimeoutMs`'],
@@ -233,10 +245,10 @@ describe('docker provider configuration', () => {
   })
 
   it('accepts a runtime class, a platform, a custom prefix, and an empty tmpfs list', () => {
-    expect(resolve({ runtimeClass: 'runsc', platform: 'linux/arm64', namePrefix: 'dsh-1', tmpfs: [], pull: 'never', rootlessDaemon: 'require' })).toMatchObject({
+    expect(resolve({ runtimeClass: 'runsc', platform: 'linux/arm64', namePrefix: 'orsus-1', tmpfs: [], pull: 'never', rootlessDaemon: 'require' })).toMatchObject({
       runtimeClass: 'runsc',
       platform: 'linux/arm64',
-      namePrefix: 'dsh-1',
+      namePrefix: 'orsus-1',
       tmpfs: [],
       pull: 'never',
       rootlessDaemon: 'require',

@@ -80,6 +80,25 @@ export function inputTrustOf(message: UserMessage): InputTrust {
   return text.includes(QUOTED_CHAT_MARKER) ? 'untrusted' : 'verified'
 }
 
+/**
+ * Who a turn works for after one more message: `owner` while every prompt was typed by the person at this Host,
+ * `other` once anyone or anything else asked for work.
+ */
+export type TurnPrompter = 'owner' | 'other'
+
+/**
+ * Fold one user message into the prompter of its turn.
+ * @param earlier - prompter of the messages before it, or undefined when none asked for work.
+ * @param message - the logged message.
+ * @returns the prompter so far; Host context leaves it unchanged.
+ */
+export function turnPrompterAfter(earlier: TurnPrompter | undefined, message: UserMessage): TurnPrompter | undefined {
+  const kind: string = message.source.kind
+  const trust = inputTrustOf(message)
+  if (trust === 'internal' && kind !== 'duty-trigger' && kind !== 'chat') return earlier
+  return earlier !== 'other' && kind === 'user' && trust === 'verified' ? 'owner' : 'other'
+}
+
 /** Whether a Session has taken unverified input. */
 export interface ResidentInputTrustState {
   /** True once any logged user message was unverified; it never returns to false. */

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The shipped Session row actions rendered directly with hand-built props:
- * the menu rows, hover buttons, dialogs, and global notices. Every action
+ * the menu rows, dialogs, and global notices. Every action
  * reads its own injected hooks and calls its own injected callbacks;
  * what those callbacks do is apply.client.spec's
  * subject. The browser and the slot machinery stay out; the assembled
@@ -27,16 +27,16 @@ import type {
   SessionRenameDialogInjected, SessionRenameTarget,
 } from '../src/client/contract/slots.ts'
 import {
-  ArchiveSessionMenuItem, ArchiveSessionRowButton, SessionArchiveConfirmDialog,
+  ArchiveSessionMenuItem, SessionArchiveConfirmDialog,
 } from '../src/client/session-actions/ArchiveSession.tsx'
 import { ForkSessionMenuItem } from '../src/client/session-actions/ForkSession.tsx'
 import { DeleteSessionDialog } from '../src/client/session-actions/DeleteSession.tsx'
-import { PinSessionMenuItem, PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
+import { PinSessionMenuItem } from '../src/client/session-actions/PinSession.tsx'
 import { RenameSessionMenuItem, SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
 import { SessionIdMenuItem } from '../src/client/session-actions/SessionId.tsx'
 import {
-  ConversationSessionMenu, ConversationSource, type ConversationSessionMenuInjected,
+  ConversationSource, SessionActionsMenu,
 } from '../src/client/session-actions/ConversationNavigation.tsx'
 import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
@@ -93,16 +93,12 @@ const standard: GlobalStandardProps = {
 }
 
 type MenuRowProps = PropsRuntime<'sidebar.workspaces.session.menu.item'> & PropsLocale<'workspace'>
-type ActionRowProps = PropsRuntime<'sidebar.workspaces.session.row.action'> & PropsLocale<'workspace'>
 type OverlayProps = PropsRuntime<'shell.overlay'> & PropsLocale<'workspace'>
 
 /** Owner share, standard seat, locale seat, and the bound open-state hook of one menu row. */
 function menuRow(menu: MenuOpenState): MenuRowProps {
   return { ...ROW, useMenuOpenState: () => menu, useShortcuts: hook([]), t, ...standard }
 }
-
-/** Owner share, standard seat, and locale seat of one hover button. */
-const actionRow: ActionRowProps = { ...ROW, t, ...standard }
 
 /** Standard and locale seats of a `shell.overlay` entry (no owner share). */
 const overlay: OverlayProps = { t, ...standard }
@@ -187,26 +183,11 @@ describe('pin action', () => {
     expect(callOrder(setMenuOpen)).toBeLessThan(callOrder(pin.unpinSession))
   })
 
-  it('row button toggles the pin', () => {
-    const pin = pinShare()
-    const view = render(<PinSessionRowButton {...actionRow} {...pin} />)
-    fireEvent.click(screen.getByRole('button', { name: '置顶会话' }))
-    expect(pin.pinSession).toHaveBeenCalledWith(sid('one'))
-    expect(pin.unpinSession).not.toHaveBeenCalled()
-
-    view.rerender(<PinSessionRowButton {...actionRow} {...pin} usePinned={hook(idSet('one'))} />)
-    fireEvent.click(screen.getByRole('button', { name: '取消置顶' }))
-    expect(pin.unpinSession).toHaveBeenCalledWith(sid('one'))
-    expect(pin.pinSession).toHaveBeenCalledOnce()
-  })
-
   it('offers nothing on an archived Session', () => {
     const { state } = openMenu()
     const pin = pinShare(['one'], ['one'])
     const menu = render(<PinSessionMenuItem {...menuRow(state)} {...pin} />)
     expect(menu.container.childElementCount).toBe(0)
-    const button = render(<PinSessionRowButton {...actionRow} {...pin} />)
-    expect(button.container.childElementCount).toBe(0)
     expect(screen.queryByRole('button')).toBeNull()
   })
 })
@@ -242,17 +223,6 @@ describe('archive action', () => {
     expect(archive.archiveSession).not.toHaveBeenCalled()
     expect(setMenuOpen).toHaveBeenCalledWith(false)
     expect(callOrder(setMenuOpen)).toBeLessThan(callOrder(archive.unarchiveSession))
-  })
-
-  it('row button archives and restores', () => {
-    const archive = archiveShare()
-    const view = render(<ArchiveSessionRowButton {...actionRow} {...archive} />)
-    fireEvent.click(screen.getByRole('button', { name: '归档会话' }))
-    expect(archive.archiveSession).toHaveBeenCalledWith(sid('one'))
-    view.rerender(<ArchiveSessionRowButton {...actionRow} {...archive} useArchived={hook(idSet('one'))} />)
-    fireEvent.click(screen.getByRole('button', { name: '取消归档' }))
-    expect(archive.unarchiveSession).toHaveBeenCalledWith(sid('one'))
-    expect(archive.archiveSession).toHaveBeenCalledOnce()
   })
 })
 
@@ -382,6 +352,9 @@ describe('SessionRenameDialog', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(renameSession).not.toHaveBeenCalled()
     fireEvent.compositionEnd(input)
+    // WebKit confirms a candidate after compositionend, marked only by key code 229.
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(renameSession).not.toHaveBeenCalled()
     fireEvent.keyDown(input, { key: 'a' })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(renameSession).toHaveBeenCalledWith(sid('one'), 'New')
@@ -430,6 +403,10 @@ describe('SessionRenameDialog', () => {
 })
 
 describe('SessionArchiveConfirmDialog', () => {
+  it.each([['zh', zh], ['en', en]] as const)('names the %s sidebar filter that restores an archived session', (_locale, copy) => {
+    expect(copy['archive.confirm.desc']).toContain(copy['filter.with-archived'])
+  })
+
   /** The dialog over a test-owned request source; settling clears the request the way apply does. */
   function archiveDialog(stopAndArchiveSession: SessionArchiveConfirmInjected['stopAndArchiveSession'], translate = t) {
     const request = createSnapshotStore<SessionArchiveConfirmRequest | null>(null)
@@ -767,7 +744,6 @@ describe('RowActionToast', () => {
   it.each([
     ['pinFailed', '置顶失败，请稍后重试'],
     ['unpinFailed', '取消置顶失败，请稍后重试'],
-    ['archivedNotOpenable', '已归档对话暂时无法查看，请取消归档后查看'],
     ['defaultWorkspaceFailed', '无法创建默认工作区，请通过“选择工作区”选择文件夹'],
   ] as const)('shows the %s warning and takes it down when its hold ends', async (kind, text) => {
     const { dismissToast, notify } = await toastSurface()
@@ -852,7 +828,7 @@ it('shows effective Session shortcuts while menu clicks keep the row target', ()
   expect(archiveSession).toHaveBeenCalledWith(ROW.sessionId)
 })
 
-describe('Conversation header controls', () => {
+describe('Conversation header return and Session manager actions', () => {
   type SourceProps = Parameters<typeof ConversationSource>[0]
   const sourceProps = (source: NavigationDestination | undefined, returnToSource = vi.fn(async () => undefined)) =>
     ({ t, useConversationSource: hook(source), returnToSource }) as SourceProps
@@ -870,24 +846,20 @@ describe('Conversation header controls', () => {
   })
 
   it.each([
-    { sessionId: sid('one'), name: 'Session title' },
-    { sessionId: sid('missing'), name: '未命名' },
-  ])('opens and closes the Session actions of $name and renders header menu contributions', ({ sessionId, name }) => {
-    const renderSlot = vi.fn((_slot: string, _owner: unknown, options?: { hookContext?: MenuOpenState }) => {
-      const [, setOpen] = options?.hookContext ?? [false, () => {}]
-      return <button type="button" role="menuitem" onClick={() => { setOpen(false) }}>Extra action</button>
-    })
+    { displayTitle: 'Session title', name: 'Session title' },
+    { displayTitle: '', name: '未命名' },
+  ])('opens the Session actions of $name and closes them from the anchor or Escape', ({ displayTitle, name }) => {
     const props = {
-      ...standard, t, sessionId, useShortcuts: hook([]),
+      ...standard, t, sessionId: sid('one'), displayTitle, useShortcuts: hook([]),
       usePinned: hook(idSet()), useArchived: hook(idSet()),
-      renderSlot,
-    } as Parameters<typeof ConversationSessionMenu>[0] & ConversationSessionMenuInjected
-    render(<ConversationSessionMenu {...props} />)
-    const anchor = screen.getByRole('button', { name: `会话“${name}”的操作` })
+      pinSession: vi.fn(), unpinSession: vi.fn(), archiveSession: vi.fn(), unarchiveSession: vi.fn(),
+      forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), request: vi.fn(),
+    } satisfies Parameters<typeof SessionActionsMenu>[0]
+    render(<SessionActionsMenu {...props} />)
+    const anchor = screen.getByRole('button', { name: `会话选项 · ${name}` })
     fireEvent.click(anchor)
     expect(screen.getByRole('menuitem', { name: '置顶会话' })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: 'Extra action' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Extra action' }))
+    fireEvent.click(anchor)
     expect(screen.queryByRole('menuitem', { name: '置顶会话' })).toBeNull()
     fireEvent.click(anchor)
     fireEvent.keyDown(document, { key: 'Escape' })

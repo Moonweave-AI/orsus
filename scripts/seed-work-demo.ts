@@ -1,5 +1,5 @@
 /**
- * Fill an isolated DSH home with lab-like projects, tasks, milestones, and calendar blocks for visual review.
+ * Fill an isolated Orsus home with lab-like projects, tasks, milestones, and calendar blocks for visual review.
  * Usage: `pnpm tsx scripts/seed-work-demo.ts --home <empty-or-scratch-dir>`.
  *
  * The script writes through the real work actions into `<home>/storages`, so the Web Host started with the same
@@ -14,14 +14,13 @@ import Storage from '@moonweaveai/orsus-storage'
 import * as storageJson from '@moonweaveai/orsus-storage-json'
 import * as storageDomain from '@moonweaveai/orsus-storage-domain'
 import SpaceRegistry from '@moonweaveai/orsus-space'
+import { localDayOf } from '@moonweaveai/orsus-util-time'
 import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
 import * as work from '@moonweaveai/orsus-experimental-workspace-work'
 import { DEMO_BLOCKS, DEMO_LABELS, DEMO_MILESTONES, DEMO_PROJECTS, DEMO_TASKS, DEMO_TASK_LABELS } from './seed-work-demo.data.ts'
 
 /** Fixed test password of the demo owner in an isolated home. */
 export const DEMO_PASSWORD = 'demo-password-only'
-
-const DAY_MS = 86_400_000
 
 /**
  * Resolve the isolated home from argv and refuse the default home.
@@ -49,21 +48,24 @@ export interface SeedStep { readonly name: string; readonly input: Record<string
 export function seedSteps(today: number): readonly SeedStep[] {
   return [
     ...DEMO_LABELS.map(({ id, name, color }) => ({ name: 'label.create', input: { id, name, color } })),
-    ...DEMO_PROJECTS.map(({ id, name, lead, members, health, due, hue, goal, kr }) => ({
+    ...DEMO_PROJECTS.map(({ id, name, lead, members, health, due, hue, goal, kr, description }) => ({
       name: 'createProject',
       input: {
-        id, name, lead, members: [...members], health, due: today + due, hue,
+        id, name, lead, members: [...members], health, due: today + due, hue, description,
         ...goal === undefined ? {} : { goal },
         ...kr === undefined ? {} : { kr },
       },
     })),
-    ...DEMO_TASKS.map(({ id, title, status, prio, assignee, project, due, est, blocked, blockedBy, relates, recurring, desc, subs }) => ({
+    ...DEMO_TASKS.map(({
+      id, title, status, prio, assignee, project, due, start, est, blocked, blockedBy, relates, recurring, desc, subs,
+    }) => ({
       name: 'createTask',
       input: {
         id, title, status, prio, assignee, project, labels: DEMO_TASK_LABELS[id] ?? [],
-        due: due === null ? null : today + due, start: due === null ? null : today + due - 4,
+        due: due === null ? null : today + due, start: due === null ? null : today + (start ?? due - 4),
         ...est === undefined ? {} : { est },
-        ...blocked === undefined ? {} : { blocked },
+        // A demo dependency is recorded without the blocked mark unless the task itself declares one.
+        ...blocked === undefined && blockedBy === undefined ? {} : { blocked: blocked ?? false },
         ...blockedBy === undefined ? {} : { blockedBy: [...blockedBy] },
         ...relates === undefined ? {} : { relates: [...relates] },
         ...recurring === undefined ? {} : { recurring },
@@ -88,7 +90,7 @@ export async function seed(home: string, now: number): Promise<number> {
   await ctx.plugin(storageJson, { root: join(home, 'storages') })
   await ctx.plugin(storageDomain, { backend: 'json' })
   await ctx.plugin(SpaceRegistry)
-  ctx.provide('humanInbox', { post: () => Promise.reject(new Error('seed: no inbox')), onChange: () => () => {} } as never)
+  ctx.provide('humanInbox', { post: () => Promise.reject(new Error('seed: no inbox')), onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
   ctx.provide('residents', { get: () => undefined } as never)
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)
   ctx.root.accessor('invocation', { get: () => undefined })
@@ -102,7 +104,7 @@ export async function seed(home: string, now: number): Promise<number> {
     : registry.listMembers(space.id).find(member => member.role === 'owner')?.principalId
   if (owner === undefined) throw new Error('seed-work-demo: the Space has no owner')
   let applied = 0
-  for (const step of seedSteps(Math.floor(now / DAY_MS))) {
+  for (const step of seedSteps(localDayOf(now))) {
     const result = await ctx.workspaceDomain.act(step.name, step.input, { kind: 'human', id: owner, spaceId: space.id })
     if (!result.ok) throw new Error(`seed-work-demo: ${step.name} failed with ${result.status}`)
     applied += 1

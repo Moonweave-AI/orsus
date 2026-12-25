@@ -75,5 +75,7 @@ describe('ObjectivesService.onChange', () => {
     await h.objectives.unlinkProject(created.id, projA)
     expect(events).toHaveLength(3)
     expect(events[2]).toMatchObject({ type: 'updated', before: { projects: [projA, projB] }, after: { projects: [projB] } })
+
+    await expect(h.objectives.unlinkProject(created.id, projB)).resolves.not.toHaveProperty('projects')
   })
 })

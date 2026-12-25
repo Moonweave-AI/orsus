@@ -25,7 +25,7 @@ describe('lab copy dictionary', () => {
 
 describe('lab Avatar and Bot', () => {
   it('derives stable hue and initials', () => {
-    expect(kit.hueOf('Ada')).toBe(kit.hueOf('Ada'))
+    expect(kit.hueAngleOf('Ada')).toBe(kit.hueAngleOf('Ada'))
     expect(kit.initials('Ada Lovelace')).toBe('AL')
   })
 
@@ -65,8 +65,21 @@ describe('lab Input, Select, Check and Switch', () => {
 
   it('menu items expose role, checked state and click', () => {
     const onClick = vi.fn()
-    render(<kit.MenuItem checked onClick={onClick}>Rename</kit.MenuItem>)
-    const item = screen.getByRole('menuitem', { name: /Rename/ })
+    render(
+      <>
+        <kit.MenuItem checked onClick={onClick}>Rename</kit.MenuItem>
+        <kit.MenuItem checked={false}>Wrap</kit.MenuItem>
+        <kit.MenuItem role="menuitemradio" checked>Standard</kit.MenuItem>
+        <kit.MenuItem role="menuitemradio" checked={false}>Compact</kit.MenuItem>
+        <kit.MenuItem>Plain</kit.MenuItem>
+      </>,
+    )
+    const item = screen.getByRole('menuitemcheckbox', { name: /Rename/ })
+    expect(item.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Wrap' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('menuitemradio', { name: 'Standard' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('menuitemradio', { name: 'Compact' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('menuitem', { name: 'Plain' }).hasAttribute('aria-checked')).toBe(false)
     fireEvent.click(item)
     expect(onClick).toHaveBeenCalled()
   })
@@ -230,6 +243,13 @@ describe('lab AgentApproval', () => {
     expect(onDecide).toHaveBeenCalledWith({ decision: 'allow', scope: 'once' })
   })
 
+  it('lets a person allow what their own automation asks for', () => {
+    const onDecide = vi.fn()
+    render(<kit.AgentApproval actor={{ name: 'Ada', avatar: null, kind: 'human' }} title="Open an issue" approver="Ada" onDecide={onDecide} />)
+    fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
+    expect(onDecide).toHaveBeenCalledWith({ decision: 'allow', scope: 'once' })
+  })
+
   it('denies with D and never lets an actor approve its own request', () => {
     const onDecide = vi.fn()
     const { unmount } = render(<kit.AgentApproval actor={actor} title="Run code" approver="Atlas" onDecide={onDecide} />)
@@ -238,6 +258,12 @@ describe('lab AgentApproval', () => {
     render(<kit.AgentApproval actor={actor} title="Run code" onDecide={onDecide} />)
     fireEvent.keyDown(screen.getByRole('button', { name: /Deny/ }), { key: 'd' })
     expect(onDecide).toHaveBeenCalledWith({ decision: 'deny', scope: 'once' })
+  })
+
+  it('offers only the lasting choices it is given', () => {
+    render(<kit.AgentApproval actor={actor} title="Run code" repeatable scopes={['once', 'hour', 'always']} />)
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
   })
 
   it('renders banner and done lines', () => {
@@ -258,6 +284,12 @@ describe('lab fields', () => {
     fireEvent.change(screen.getByLabelText('Count'), { target: { value: '3' } })
     fireEvent.blur(screen.getByLabelText('Count'))
     expect(onNum).toHaveBeenCalledWith(3)
+  })
+
+  it('text field marks itself as the dialog initial focus target only when autoFocus is set', () => {
+    render(<><kit.TextField label="First" value="" onChange={vi.fn()} autoFocus /><kit.TextField label="Second" value="" onChange={vi.fn()} /></>)
+    expect(screen.getByLabelText('First').hasAttribute('data-autofocus')).toBe(true)
+    expect(screen.getByLabelText('Second').hasAttribute('data-autofocus')).toBe(false)
   })
 
   it('validates names against taken names, length and illegal characters', () => {
@@ -303,7 +335,7 @@ describe('lab motion hooks', () => {
 
 describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and SwipeToast', () => {
   it('observes body[data-ds-dark-theme] and documentElement[data-theme] and uses Lab dark body palette', async () => {
-    expect(kit.botLook('Scout', 'dark').color).toBe('#646b78')
+    expect(kit.botLook('Scout', 'dark').color).toBe('#a4abba')
     expect(kit.botLook('Sage', 'dark').color).toBe('#6fc79a')
     expect(kit.botLook('Relay', 'light').color).toBe('#3d6da3')
     expect(kit.botLook('Pixel', 'light').color).toBe('#716392')
@@ -379,56 +411,66 @@ describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and Sw
     vi.restoreAllMocks()
   })
 
-  it('SwipeToast drags right to dismiss past 80px, springs back under 80px, ignores buttons and scales behind front', () => {
+  it('dismisses a toast dragged past 80px, springs back before that and leaves its buttons alone', () => {
     vi.useFakeTimers()
     const onDismiss = vi.fn()
-    const { rerender } = render(
-      <kit.SwipeToast front={false} depth={2} onDismiss={onDismiss}>
-        <div><span>Stacked</span><button type="button">Action</button></div>
+    render(
+      <kit.SwipeToast duration={0} onDismiss={onDismiss}>
+        <div><span>Notice</span><button type="button">Action</button></div>
       </kit.SwipeToast>,
     )
-    const stacked = screen.getByText('Stacked').closest('[style]') as HTMLElement
-    expect(stacked.style.pointerEvents).toBe('none')
-    expect(stacked.style.transform).toBe('scale(0.94)')
-
-    rerender(
-      <kit.SwipeToast front depth={0} onDismiss={onDismiss}>
-        <div><span>Front</span><button type="button">Action</button></div>
-      </kit.SwipeToast>,
-    )
-    const wrapper = screen.getByText('Front').closest('[style]') as HTMLElement
-    expect(wrapper.style.pointerEvents).toBe('auto')
-
-    // PointerMove before drag is ignored; pointerDown on button does not start drag
+    const wrapper = screen.getByText('Notice').closest('[style]') as HTMLElement
     fireEvent.pointerMove(wrapper, { clientX: 50 })
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Action' }), { clientX: 10, pointerId: 1 })
     expect(wrapper.hasAttribute('data-drag')).toBe(false)
 
-    // Drag under 80px springs back (without setPointerCapture)
     fireEvent.pointerDown(wrapper, { clientX: 10, pointerId: 1 })
     expect(wrapper.hasAttribute('data-drag')).toBe(true)
     fireEvent.pointerMove(wrapper, { clientX: 50 })
     expect(wrapper.style.transform).toBe('translateX(40px)')
     fireEvent.pointerUp(wrapper)
-    expect(onDismiss).not.toHaveBeenCalled()
+    expect(wrapper.style.transform).toBe('')
     expect(wrapper.hasAttribute('data-gone')).toBe(false)
 
-    // Pointer cancel resets drag
     fireEvent.pointerDown(wrapper, { clientX: 10, pointerId: 1 })
     fireEvent.pointerMove(wrapper, { clientX: 40 })
     fireEvent.pointerCancel(wrapper)
     expect(wrapper.hasAttribute('data-drag')).toBe(false)
 
-    // Drag past 80px dismisses after 200ms (with setPointerCapture)
     const capture = vi.fn()
     wrapper.setPointerCapture = capture
     fireEvent.pointerDown(wrapper, { clientX: 0, pointerId: 2 })
     expect(capture).toHaveBeenCalledWith(2)
     fireEvent.pointerMove(wrapper, { clientX: 100 })
     fireEvent.pointerUp(wrapper)
-    expect(wrapper.hasAttribute('data-gone')).toBe(true)
     expect(wrapper.style.transform).toBe('translateX(120%)')
+    expect(onDismiss).not.toHaveBeenCalled()
     act(() => { vi.advanceTimersByTime(200) })
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+
+  it('holds a toast on screen while the pointer or focus is on it, then gives it its full time again', () => {
+    vi.useFakeTimers()
+    const onDismiss = vi.fn()
+    render(
+      <kit.SwipeToast duration={4000} onDismiss={onDismiss}>
+        <div><span>Notice</span><button type="button">Undo</button><button type="button">Close</button></div>
+      </kit.SwipeToast>,
+    )
+    const wrapper = screen.getByText('Notice').closest('[style]') as HTMLElement
+    const [undo, close] = screen.getAllByRole('button')
+    act(() => { vi.advanceTimersByTime(3000) })
+    fireEvent.pointerEnter(wrapper)
+    act(() => { vi.advanceTimersByTime(60_000) })
+    fireEvent.focus(undo!)
+    fireEvent.pointerLeave(wrapper)
+    fireEvent.blur(undo!, { relatedTarget: close })
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(onDismiss).not.toHaveBeenCalled()
+    fireEvent.blur(close!)
+    act(() => { vi.advanceTimersByTime(3999) })
+    expect(onDismiss).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(1) })
     expect(onDismiss).toHaveBeenCalledOnce()
   })
 })

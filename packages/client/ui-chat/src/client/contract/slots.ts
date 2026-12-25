@@ -1,7 +1,7 @@
 import type { SessionDeepLinkAnchor } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { ChatMessageDestination } from '../navigation.ts'
 /** Chat-owned Slot declarations and composed component props. */
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { MessageId } from '@moonweaveai/orsus-llm/brand'
 import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { PendingSubmission } from '@moonweaveai/orsus-api-session-controller/client'
@@ -68,6 +68,8 @@ export interface AssistantIdentityOwnerProps {
   readonly time?: number | undefined
   /** True only when this row belongs to the currently executing turn. */
   readonly isCurrentActiveTurn?: boolean | undefined
+  /** True while a cancellation ended the Session's last turn and no turn started since. */
+  readonly sessionStopped?: boolean | undefined
   /** Optional model display label for the turn header badge. */
   readonly model?: string | undefined
 }
@@ -77,6 +79,16 @@ export interface TurnTailOwnerProps {
   turn: TurnLocation
   seq: number
   openFile: (path: string) => void
+}
+
+/** One assistant text block and its standard rendering. */
+export interface AnswerOwnerProps {
+  /** The finished Turn whose answer this text closes; undefined while the Turn runs and for every earlier text. */
+  turn: number | undefined
+  /** The answer text as recorded, in Markdown. */
+  text: string
+  /** The standard Markdown rendering; a feature that does not claim this answer returns it. */
+  children: ReactNode
 }
 
 /** Owner currency of finalized-assistant actions. */
@@ -148,6 +160,29 @@ export type QuotaNoticeHostProps =
   & PropsRenderSlots<'shell.quota-notice'>
   & InjectFace<QuotaNoticeInjected>
 
+/** Optional text form of fenced blocks that Chat draws as something other than code. */
+export interface ChatFenceText {
+  /**
+   * Write one fence as plain Markdown, for copied messages.
+   * @param lang - fence language.
+   * @param code - source inside the fence.
+   * @returns the text, or undefined to keep the fence.
+   */
+  readable(lang: string, code: string): string | undefined
+}
+
+/** Owner share of one fenced block of assistant text. */
+export interface FenceOwnerProps {
+  /** Source inside the fence so far. */
+  readonly code: string
+  /** Fence language. */
+  readonly lang: string
+  /** The message is still being written. */
+  readonly streaming: boolean
+  /** The fence has its closing line, or the message is complete. */
+  readonly closed: boolean
+}
+
 /** Optional prose file-mention provider consumed by Chat. */
 export interface ChatFileMentions {
   /**
@@ -163,6 +198,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Optional prose file-mention provider. */
     chatFileMentions: ChatFileMentions
+    /** Optional text form of drawn fences. */
+    chatFenceText: ChatFenceText
   }
 }
 
@@ -235,6 +272,10 @@ export interface ChatNodeOwnerProps {
   openFile: (path: string, options?: OpenFileOptions) => void
   inspectCall: ((callId: ToolCallId) => void) | undefined
   forkAt: (seq: number) => void
+  /** Branch before the message at `seq` and send `text` there; false when no branch was created. */
+  editMessage?: ((seq: number, text: string) => Promise<boolean>) | undefined
+  /** The Session is archived, so the transcript offers no branching. */
+  archived?: boolean | undefined
   /** Session-authorized image loader supplied by the Chat view. */
   loadImage: MessageImageLoader
   fileMentions: (owner: TurnTailOwnerProps) => MarkdownFileMentions | undefined
@@ -283,6 +324,18 @@ export interface PresentationInjected {
   }
 }
 
+/** Inputs of the notices for a Turn that ended before completing. */
+export interface TurnNoticeInjected {
+  /** Ask the agent to continue the unfinished work. */
+  resume: () => void
+  hooks: {
+    /** Display name of the agent working in this Session. */
+    agentName: ObservableSnapshot<string | undefined>
+    /** Whether this Session is archived and therefore read-only. */
+    archived: ObservableSnapshot<boolean>
+  }
+}
+
 /** Full props of one keyed Chat renderer. */
 export type ChatNodeViewProps<Kind extends ChatNodeKind = ChatNodeKind> =
   PropsRuntime<'conversation.chat.node', Kind> & PropsLocale<'chat'> & PropsRenderFactories
@@ -319,6 +372,10 @@ export interface ChatViewInjected {
   hooks: {
     /** Live presentation policy derived from the accepted work-details mode. */
     presentation: ObservableSnapshot<ChatPresentationPolicy>
+    /** Whether this Session is archived and therefore read-only. */
+    archived: ObservableSnapshot<boolean>
+    /** Display name of the agent working in this Session, when it has one. */
+    agentName: ObservableSnapshot<string | undefined>
     /** Explicit cross-content message destination. */
     messageNavigation: ObservableSnapshot<ChatMessageDestination | null>
     /** Deep-link anchor targeting a turn or matching message text from `uiWorkspace.openSession`. */
@@ -351,7 +408,14 @@ export interface ChatViewInjected {
     save: (position: ChatScrollPosition | null) => void
     read: () => ChatScrollPosition | null
   }
-  forkAt: (seq: number) => void
+  /** Make a branch of this Session cut at `seq`; rejects with the Host's reason. */
+  forkAt: (seq: number) => Promise<SessionId>
+  /** Name a made branch and open it; rejects when the name is refused. */
+  openBranch: (childId: SessionId, name: string) => Promise<void>
+  /** Current title of this Session, used to propose the branch name. */
+  sessionTitle: () => string | undefined
+  /** Branch before the message at `seq` and send `text` there; false when no branch was created. */
+  editMessage?: ((seq: number, text: string) => Promise<boolean>) | undefined
   fileMentions: (owner: TurnTailOwnerProps) => MarkdownFileMentions | undefined
   /** Prefill or submit a follow-up prompt triggered by an interactive rich widget action button. */
   onActionPrompt?: MarkdownDelegate['onActionPrompt']
@@ -364,13 +428,11 @@ export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
 
 /** Ordered rows and reconciled local echoes rendered inside one Chat viewport. */
 export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
-  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'loadImage' | 'fileMentions'> {
+  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'editMessage' | 'archived' | 'loadImage' | 'fileMentions'> {
   readonly entries: readonly RenderEntry[]
   readonly pendingInputs: readonly (PendingSubmission | InboxState['next-step'][number])[]
   readonly lastInputTurn: number | undefined
   readonly deferCollapse: boolean
-  /** Whether the Session-wide running summary belongs in this viewport. */
-  readonly showRunningStatus?: boolean
 }
 
 /** Full props of the Chat-owned flow renderer. */
@@ -382,10 +444,25 @@ export type ChatFlowSlotProps =
   & InjectFace<ChatFlowDataInjected>
   & PropsLocale<'chat'>
 
+/**
+ * Work the branch dialog runs on a made branch before it opens it.
+ * @param childId - the branch.
+ * @param name - the trimmed name entered in the dialog.
+ */
+export type BranchStep = (childId: SessionId, name: string) => Promise<void>
+
+/** Owner share of the optional workspace row in the branch dialog. */
+export interface BranchWorkspaceOwnerProps {
+  /** The dialog is working, or the step already succeeded. */
+  disabled: boolean
+  /** Register the step the dialog runs on confirm, or clear it with `undefined`; stable across renders. */
+  setStep: (step: BranchStep | undefined) => void
+}
+
 /** Full Chat view props. */
 export type ChatViewSlotProps =
   PropsRuntime<'conversation.view'>
-  & PropsRenderSlots<'conversation.chat.flow'>
+  & PropsRenderSlots<'conversation.chat.flow' | 'conversation.chat.branch.workspace'>
   & PropsStore<ChatStore>
   & InjectFace<ChatViewInjected>
   & PropsLocale<'chat'>
@@ -431,6 +508,12 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
       inject: ChatFlowInjected
     }
     /**
+     * Optional row of the branch dialog for where the branch keeps its files. The entry receives the source Session
+     * and registers the step the dialog runs after it makes the branch and before it opens it. A rejected step stays
+     * in the dialog with its reason, and confirming again runs the step again on the same branch.
+     */
+    'conversation.chat.branch.workspace': { kind: 'single'; scope: 'session'; owner: BranchWorkspaceOwnerProps }
+    /**
      * Final Chat node renderer, keyed by `ChatNodeKind`. The component receives
      * the typed node, shared Chat actions, and Turn-data hook. Reusing a key
      * replaces that node renderer; a kind with no occupant renders no row.
@@ -449,6 +532,12 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
      * registration replaces the shipped gallery; without one, images are omitted.
      */
     'conversation.chat.message.images': { kind: 'single'; scope: 'session'; owner: MessageImagesOwnerProps }
+    /**
+     * Presentation of one fenced block of assistant text, keyed by fence language. Only the languages `openui` and
+     * `openui-lang` are offered; without an entry the block stays a code block. Tool results, reasoning, and pages are
+     * never offered.
+     */
+    'conversation.chat.fence': { kind: 'keyed'; scope: 'session'; owner: FenceOwnerProps }
     /** User-message images, including pending and local-echo previews, independently replaceable from output images. */
     'conversation.chat.user.images': { kind: 'single'; scope: 'session'; owner: MessageImagesOwnerProps }
     /**
@@ -474,6 +563,17 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
      * adds an entry; entries without content return null.
      */
     'conversation.chat.turnTail': { kind: 'list'; scope: 'session'; owner: TurnTailOwnerProps }
+    /**
+     * Presentation of an assistant text block. A feature may present the text that closes a finished Turn in its
+     * own layout; without an entry the Markdown renders as is. An entry returns `children` for every other text, so
+     * the rendered Markdown keeps its elements when the Turn ends. A replacement keeps every part of the text visible.
+     */
+    'conversation.chat.answer': { kind: 'single'; scope: 'session'; owner: AnswerOwnerProps }
+    /**
+     * Ordered notes after a completed Turn's action row, such as a standing
+     * permission that applies from this point. Entries without content return null.
+     */
+    'conversation.chat.turnNote': { kind: 'list'; scope: 'session'; owner: TurnTailOwnerProps }
     /**
      * Ordered actions for one finalized assistant message. Each entry receives
      * the durable message id; a fresh `id` adds an action and reusing one replaces

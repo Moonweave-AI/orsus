@@ -6,8 +6,8 @@
   en: d88f75fc0178ba53
   zh: 52bc7ae9551ab1cf
 /moonweaveai-orsus-client-ui-chat:
-  en: dbef0cb5c22d4e4a
-  zh: 40de6f9d4a8251cc
+  en: 676b2bcd6c5e87eb
+  zh: b423e154a71f92a2
 /moonweaveai-orsus-client-ui-chat/summary:
   en: 498eb3b24b8b62e0
   zh: 53f01ed98977a952
@@ -15,26 +15,26 @@
   en: 41cd21266011d571
   zh: 3172d1a2acbb27b7
 /moonweaveai-orsus-client-ui-chat/reference-previews:
-  en: 5b9c49dc781c29f4
-  zh: 916fff2acc64c359
+  en: c9d4174a02a41ef7
+  zh: 2083872d73836eeb
 /moonweaveai-orsus-client-ui-chat/hidden-chat-rows:
-  en: cbf1f0a2205046a5
-  zh: 2e59d0815351349f
+  en: 19c8088ceeec89da
+  zh: 061ba5fe09e4b98a
 /moonweaveai-orsus-client-ui-chat/command-and-failure-rows:
-  en: 41dcd70e14ebe9cc
-  zh: ededead572b59037
+  en: 1b5eef61af29b9fc
+  zh: 6e6f70aa267329b1
 /moonweaveai-orsus-client-ui-chat/turn-token-usage:
-  en: bb20da372b144302
-  zh: 75a8c5ab7ec8d665
+  en: a1391bd1c45ce5e7
+  zh: 479d944c3e845c00
 /moonweaveai-orsus-client-ui-chat/completed-turn-footer:
-  en: 2d41d8e35bd441a1
-  zh: f9d9484c3c6fff2f
+  en: 309abc29cd23a022
+  zh: 80dba8333e1661b7
 /moonweaveai-orsus-client-ui-chat/turn-process-folding:
-  en: 4cd7c81d70d2f365
-  zh: 18eca6d16e44b6c2
+  en: 7ad05beb90554529
+  zh: e5e01a9d47ea4f74
 /moonweaveai-orsus-client-ui-chat/grouped-rendering:
-  en: 8212d16dae3d807f
-  zh: 33405ba0945838d0
+  en: 63707eaa90e2a8a2
+  zh: 3f2fa35ff8a1f824
 /moonweaveai-orsus-client-ui-chat/scroll-ownership:
   en: 284737900cb75668
   zh: 12e0844082ff79ce
@@ -45,8 +45,8 @@
   en: 15a7151ff9268f15
   zh: 6eae68c718be579b
 /moonweaveai-orsus-client-ui-chat/known-limitations-and-deferred-work:
-  en: 811787a5d2feaa90
-  zh: 3f1697bbc1fc7691
+  en: 14d5b73febd028cf
+  zh: 23fcae1906f6c1ba
 /moonweaveai-orsus-client-ui-chat/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

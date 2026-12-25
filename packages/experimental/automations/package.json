@@ -40,13 +40,17 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
     "@moonweaveai/orsus-credentials": "workspace:*",
     "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
     "@moonweaveai/orsus-experimental-duty": "workspace:*",
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/orsus-experimental-integrations": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-taint": "workspace:*",
     "@moonweaveai/orsus-schedule": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*"
   },
@@ -60,18 +64,24 @@
     "@moonweaveai/orsus-schedule": {
       "optional": true
     },
-    "@moonweaveai/orsus-tools": {
+    "@moonweaveai/orsus-experimental-integrations": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-experimental-taint": {
       "optional": true
     }
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
     "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
     "@moonweaveai/orsus-credentials": "workspace:*",
     "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
     "@moonweaveai/orsus-experimental-duty": "workspace:*",
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/orsus-experimental-integrations": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-taint": "workspace:*",
     "@moonweaveai/orsus-mcp-client": "workspace:*",
     "@moonweaveai/orsus-schedule": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",

@@ -43,7 +43,7 @@ export function SettingsDocumentAction({ controller, useSnapshot, t, about }: Se
       <p className={generalCss.preferenceDescription}>{t('general.openSettingsFileDescription')}</p>
       {state.error === null ? null : <span className={css.error} role="alert">{t('openDocument.error')}</span>}
     </div>
-    <Button variant="ghost" size="sm" disabled={state.opening} onClick={() => { void controller.open() }}>
+    <Button variant="secondary" size="sm" disabled={state.opening} onClick={() => { void controller.open() }}>
       {t('general.openFile')}
     </Button>
   </div>
@@ -52,7 +52,7 @@ export function SettingsDocumentAction({ controller, useSnapshot, t, about }: Se
     <div className={css.action}>
       {state.error === null ? null : <span className={css.error} role="alert">{t('openDocument.error')}</span>}
       <Button
-        variant="outline"
+        variant="secondary"
         size="sm"
         disabled={state.opening}
         onClick={() => { void controller.open() }}

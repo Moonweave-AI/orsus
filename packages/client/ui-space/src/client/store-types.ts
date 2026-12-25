@@ -778,6 +778,10 @@ export interface SpaceScreen {
   readonly hits: readonly string[] | null
   readonly actorId: string | null
   readonly memberName: string | null
+  /** Whether a Host local-owner or platform-account binding is attached to this client. */
+  readonly localOwnerAttached?: boolean
+  /** Verified principal bound by the Host for the selected Space while `actorId === null`, or `null` when unbound. */
+  readonly localOwnerPrincipalId?: string | null
   readonly confirmation: {
     kind: 'share' | 'copy' | 'delete' | 'edit' | 'move' | 'restore' | 'run'
     previewId: string

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-resource-download-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-resource-download-'))
   const bootstrap = join(root, 'node', 'runtime-bootstrap.mjs')
   const platform = process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'win' : process.platform
   const resources = join(root, `${platform}-${process.arch}`)

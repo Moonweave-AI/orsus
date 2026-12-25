@@ -1,13 +1,14 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls. */
 import { k } from './cx.ts'
-import { Skeleton } from './kit.ts'
+import { Button, EmptyState, IconButton, Skeleton } from './kit.ts'
 
 import { runtime, useT, type FileBinaryPayload } from './runtime.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Download, ImageOff, Maximize2, Minus, Plus, X } from 'lucide-react'
+import { Download, Maximize2, Minus, Plus, X } from 'lucide-react'
 import { pathStr, type FNode } from './data.ts'
 import { highlight, renderMd } from './parts.tsx'
 import { cachedBodyOf } from './store.ts'
+import { isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 
 const LH = 20; const PAD = 10
 const posOf = (text: string, at: number) => { const before = text.slice(0, at); const nl = before.lastIndexOf('\n'); return { ln: before.split('\n').length, col: at - nl } }
@@ -185,7 +186,7 @@ export function ImageView({ file, src }: { readonly file: FNode; readonly src?: 
   useEffect(() => {
     if (!lightbox) return
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') setLightbox(false)
+      if (event.key === 'Escape' && !isComposingKey(event)) setLightbox(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
@@ -202,11 +203,11 @@ export function ImageView({ file, src }: { readonly file: FNode; readonly src?: 
       {resolvedSrc !== undefined && !failed ? (
         <>
           <div className={k('fl-img-bar')}>
-            <button type="button" className={k('fl-img-btn')} aria-label={t('peek.zoomOut')} onClick={() => { setZoom(z => Math.max(25, z - 25)) }}><Minus size={13} /></button>
-            <button type="button" className={k('fl-img-btn')} aria-label={t('peek.zoomReset')} onClick={() => { setZoom(100) }}>{`${zoom}%`}</button>
-            <button type="button" className={k('fl-img-btn')} aria-label={t('peek.zoomIn')} onClick={() => { setZoom(z => Math.min(300, z + 25)) }}><Plus size={13} /></button>
-            <button type="button" className={k('fl-img-btn')} aria-label={t('preview')} onClick={() => { setLightbox(true) }}><Maximize2 size={13} /></button>
-            <a href={resolvedSrc} download={file.name} className={k('fl-img-btn')} aria-label={t('download')}><Download size={13} /></a>
+            <IconButton size="xs" icon={Minus} label={t('peek.zoomOut')} onClick={() => { setZoom(z => Math.max(25, z - 25)) }} />
+            <Button variant="ghost" size="xs" aria-label={t('peek.zoomReset')} onClick={() => { setZoom(100) }}>{`${zoom}%`}</Button>
+            <IconButton size="xs" icon={Plus} label={t('peek.zoomIn')} onClick={() => { setZoom(z => Math.min(300, z + 25)) }} />
+            <IconButton size="xs" icon={Maximize2} label={t('preview')} onClick={() => { setLightbox(true) }} />
+            <a href={resolvedSrc} download={file.name} className={k('fl-img-btn')} aria-label={t('download')}><Download size={14} /></a>
           </div>
           <div className={k('fl-img-stage')}>
             <img
@@ -226,14 +227,9 @@ export function ImageView({ file, src }: { readonly file: FNode; readonly src?: 
               aria-label={file.name}
               onClick={() => { setLightbox(false) }}
             >
-              <button
-                type="button"
-                className={k('fl-lightbox-close')}
-                aria-label={t('peek.closeLightbox')}
-                onClick={(event) => { event.stopPropagation(); setLightbox(false) }}
-              >
-                <X size={16} />
-              </button>
+              <span className={k('fl-lightbox-close')} onClick={(event) => { event.stopPropagation() }}>
+                <IconButton size="md" icon={X} label={t('peek.closeLightbox')} onClick={() => { setLightbox(false) }} />
+              </span>
               <img
                 src={resolvedSrc}
                 alt={file.name}
@@ -244,11 +240,7 @@ export function ImageView({ file, src }: { readonly file: FNode; readonly src?: 
           )}
         </>
       ) : (
-        <div className={k('fl-img-fallback')} role="img" aria-label={file.name}>
-          <ImageOff size={22} aria-hidden="true" />
-          <span className={k('fl-img-fallback-name')}>{file.name}</span>
-          <span className={k('fl-img-fallback-msg')}>{t('peek.imageUnavailable')}</span>
-        </div>
+        <EmptyState compact illustration="docs" title={t('peek.imageUnavailable')} body={file.name} />
       )}
     </div>
   )

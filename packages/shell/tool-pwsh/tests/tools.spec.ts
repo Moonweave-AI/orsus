@@ -78,7 +78,7 @@ class FakeBash extends ShellExecutor {
       ...request.signal ? { signal: request.signal } : {},
       ...request.stdin !== undefined ? { stdin: request.stdin } : {},
       ...request.env !== undefined ? { env: request.env } : {},
-      ...request.dshEnv !== undefined ? { dshEnv: request.dshEnv } : {},
+      ...request.orsusEnv !== undefined ? { orsusEnv: request.orsusEnv } : {},
       sandboxPolicy: request.sandboxPolicy,
     }
   }
@@ -147,13 +147,13 @@ function killableProcess(): ShellProcess {
   return proc
 }
 
-async function setup(toolConfig: Partial<ToolPwsh.Config> = {}, dshHome?: string) {
+async function setup(toolConfig: Partial<ToolPwsh.Config> = {}, orsusHome?: string) {
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(BashEnvPlugin, dshHome === undefined ? {} : { dshHome })
+  await ctx.plugin(BashEnvPlugin, orsusHome === undefined ? {} : { orsusHome })
   await ctx.plugin(FakeBash)
   await ctx.plugin(ToolPwsh, toolConfig)
   const bash = ctx.shell as FakeBash
@@ -161,7 +161,7 @@ async function setup(toolConfig: Partial<ToolPwsh.Config> = {}, dshHome?: string
 }
 
 /** Full harness: the generic job runtime + its controller, then the pwsh tool. */
-async function setupWithJobs(toolConfig: Partial<ToolPwsh.Config> = {}, dshHome?: string) {
+async function setupWithJobs(toolConfig: Partial<ToolPwsh.Config> = {}, orsusHome?: string) {
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx)
   await ctx.plugin(SystemPrompt)
@@ -169,7 +169,7 @@ async function setupWithJobs(toolConfig: Partial<ToolPwsh.Config> = {}, dshHome?
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalJobRegistry)
   await ctx.plugin(ToolJobs)
-  await ctx.plugin(BashEnvPlugin, dshHome === undefined ? {} : { dshHome })
+  await ctx.plugin(BashEnvPlugin, orsusHome === undefined ? {} : { orsusHome })
   await ctx.plugin(FakeBash)
   await ctx.plugin(ToolPwsh, toolConfig)
   const bash = ctx.shell as FakeBash
@@ -200,7 +200,7 @@ class ConfiningFakeBash extends ShellExecutor {
       onExpiry: request.onExpiry ?? 'kill',
       stdoutMaxBytes: request.stdoutMaxBytes ?? 64_000,
       ...request.signal ? { signal: request.signal } : {},
-      ...request.dshEnv !== undefined ? { dshEnv: request.dshEnv } : {},
+      ...request.orsusEnv !== undefined ? { orsusEnv: request.orsusEnv } : {},
       sandboxPolicy: request.sandboxPolicy,
     }
   }
@@ -211,7 +211,7 @@ class ConfiningFakeBash extends ShellExecutor {
       result: () => Promise.resolve(runResult('ok\n', {
         sandbox: {
           mode: spec.sandboxPolicy?.mode ?? 'read-only',
-          denied: false,
+          denied: spec.command === 'Get-Content denied.txt',
           ...spec.command === 'without optional sandbox facts'
             ? {}
             : { enforcement: 'full' as const, runnerFailed: false },
@@ -432,9 +432,9 @@ describe('argument validation', () => {
 
 describe('execution through the bash seam', () => {
   it('forwards command, session cwd, timeout, and managed ORSUS_* environment', async () => {
-    const dshHome = mkdtempSync(join(tmpdir(), 'dsh-tool-pwsh-home-'))
-    tempDirs.push(dshHome)
-    const { ctx, bash } = await setup({}, dshHome)
+    const orsusHome = mkdtempSync(join(tmpdir(), 'orsus-tool-pwsh-home-'))
+    tempDirs.push(orsusHome)
+    const { ctx, bash } = await setup({}, orsusHome)
     bash.handler = () => runResult('hi\n')
     const agent = await registerFakeAgent(ctx, 'session-1')
     Object.assign(agent.session.header, { cwd: '/sessions/s1' })
@@ -448,8 +448,8 @@ describe('execution through the bash seam', () => {
     expect(request?.command).toBe('Write-Output hi')
     expect(request?.workdir).toBe('/sessions/s1')
     expect(request?.timeoutMs).toBe(1234)
-    expect(request?.dshEnv).toEqual({
-      ORSUS_HOME: dshHome,
+    expect(request?.orsusEnv).toEqual({
+      ORSUS_HOME: orsusHome,
       ORSUS_SHELL: '1',
       ORSUS_SESSION_ID: 'session-1',
     })
@@ -472,11 +472,11 @@ describe('execution through the bash seam', () => {
     bash.handler = () => runResult('ok\n')
     await call(ctx, 'pwsh', { command: 'Write-Output ok', description: 'ok' })
     expect(bash.requests[0]).not.toHaveProperty('workdir')
-    const dshEnv = bash.requests[0]?.dshEnv
-    expect(dshEnv).toBeDefined()
-    expect(dshEnv?.['ORSUS_SHELL']).toBe('1')
-    expect(dshEnv?.['ORSUS_HOME']).toEqual(expect.any(String))
-    expect(dshEnv).not.toHaveProperty('ORSUS_SESSION_ID')
+    const orsusEnv = bash.requests[0]?.orsusEnv
+    expect(orsusEnv).toBeDefined()
+    expect(orsusEnv?.['ORSUS_SHELL']).toBe('1')
+    expect(orsusEnv?.['ORSUS_HOME']).toEqual(expect.any(String))
+    expect(orsusEnv).not.toHaveProperty('ORSUS_SESSION_ID')
   })
 
   it('forwards exec.signal into the resolved request', async () => {
@@ -584,7 +584,7 @@ describe('execution through the bash seam', () => {
 describe('per-call sandbox policy resolution', () => {
   it('stamps the CALLING SESSION\'s resolved policy onto the request (session cwd, not the server launch dir)', async () => {
     const { ctx, bash } = await setupSandboxed()
-    const sessionCwd = mkdtempSync(join(tmpdir(), 'dsh-tool-pwsh-policy-'))
+    const sessionCwd = mkdtempSync(join(tmpdir(), 'orsus-tool-pwsh-policy-'))
     tempDirs.push(sessionCwd)
     const agent = await registerFakeAgent(ctx, 'policy-session')
     Object.assign(agent.session.header, { cwd: sessionCwd })
@@ -598,6 +598,13 @@ describe('per-call sandbox policy resolution', () => {
       hostSecretProtection: ctx.sandboxPolicy.fileReadDenyOf(agent.session),
     })
     expect(bash.requests[0]?.sandboxPolicy?.hostSecretProtection?.roots.length).toBeGreaterThan(0)
+  })
+
+  it('marks a call whose file access the sandbox denied', async () => {
+    const { ctx } = await setupSandboxed()
+    const denied = await call(ctx, 'pwsh', { command: 'Get-Content denied.txt', description: 'read' })
+    expect(denied.meta).toEqual({ cwd: expect.any(String) as string, sandboxDenied: true })
+    expect((await call(ctx, 'pwsh', { command: 'Write-Output hi', description: 'say hi' })).meta).not.toHaveProperty('sandboxDenied')
   })
 
   it('falls back to the deployment policy without an agent, and omits the field entirely without a confining executor', async () => {
@@ -1256,7 +1263,7 @@ describe('resolved launch directory metadata', () => {
     { background: true, workdir: 'relative' },
   ])('records the executor directory for background=$background and workdir=$workdir', async ({ background, workdir }) => {
     const { ctx, bash } = await setupWithJobs()
-    const directory = mkdtempSync(join(tmpdir(), 'dsh-pwsh-cwd-meta-'))
+    const directory = mkdtempSync(join(tmpdir(), 'orsus-pwsh-cwd-meta-'))
     bash.handler = () => runResult('metadata-ok')
     bash.backgroundHandler = () => fakeProcess('metadata-ok')
     const current = join(directory, 'current')

@@ -155,6 +155,7 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
     const controller = new SessionFlushLifecycleController({
       idleFlushMs: 5_000,
       flushDeadlineMs: 2_000,
+      retryMs: 1_000,
       maxTrackedSessions: 32,
       executeFlush: async (res, sid, sc) => {
         flushed.push({ resident: res, sessionId: sid, scope: sc })
@@ -205,6 +206,7 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
     const controller = new SessionFlushLifecycleController({
       idleFlushMs: 10_000,
       flushDeadlineMs: 5_000,
+      retryMs: 1_000,
       maxTrackedSessions: 32,
       executeFlush: async (_res, sid, sc) => {
         flushCalls.push(sid)
@@ -251,6 +253,7 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
     const controller = new SessionFlushLifecycleController({
       idleFlushMs: 1_000,
       flushDeadlineMs: 5_000,
+      retryMs: 1_000,
       maxTrackedSessions: 32,
       executeFlush: async (_res, sid, sc) => {
         await new Promise<void>((resolve) => { gates.push(resolve) })
@@ -290,6 +293,122 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
     await controller.dispose()
   })
 
+  function retrying(flush: () => EngineFlushSessionResult | Promise<EngineFlushSessionResult>) {
+    const clock = new FakeFlushTimerHost()
+    const flushedAt: number[] = []
+    const start = clock.now()
+    const scope: MemoryScope = { layer: 'agent', id: ResidentId('alice') }
+    const controller = new SessionFlushLifecycleController({
+      idleFlushMs: 1_000,
+      flushDeadlineMs: 500,
+      retryMs: 2_000,
+      maxTrackedSessions: 32,
+      executeFlush: async () => {
+        flushedAt.push(clock.now() - start)
+        return flush()
+      },
+      listObservedNamespaces: () => [],
+      namespaceToScope: () => scope,
+      reportWarning: () => {},
+      timerHost: clock,
+    })
+    const saved = emptyFlushResult(scope, 'chat')
+    const unavailable: EngineFlushSessionResult = {
+      ...saved, derivationFailure: { code: 'MODEL_UNAVAILABLE', seqStart: 1, seqEnd: 1 },
+    }
+    const speak = () => { controller.noteSessionTarget('chat', ResidentId('alice'), scope, true) }
+    return { clock, controller, flushedAt, saved, unavailable, speak }
+  }
+
+  it('repeats a flush the model could not serve, waiting twice as long after each failure, until it succeeds', async () => {
+    let online = false
+    const f = retrying(() => online ? f.saved : f.unavailable)
+    f.speak()
+    await f.clock.advanceBy(1_000 + 2_000 + 4_000)
+    expect(f.flushedAt).toEqual([1_000, 3_000, 7_000])
+    expect(f.controller.getHealthComponent().degraded).toBe(true)
+    online = true
+    await f.clock.advanceBy(8_000)
+    expect(f.flushedAt).toEqual([1_000, 3_000, 7_000, 15_000])
+    expect(f.controller.getHealthComponent().degraded).toBe(false)
+    expect(f.clock.pendingCount()).toBe(0)
+    online = false
+    f.speak()
+    await f.clock.advanceBy(1_000 + 2_000)
+    expect(f.flushedAt.slice(4)).toEqual([16_000, 18_000])
+    await f.controller.dispose()
+    expect(f.clock.pendingCount()).toBe(0)
+  })
+
+  it('does not repeat a flush without a configured model', async () => {
+    const f = retrying(() => ({ ...f.saved, derivationFailure: { code: 'LLM_NOT_CONFIGURED', seqStart: 1, seqEnd: 1 } }))
+    f.speak()
+    await f.clock.advanceBy(60_000)
+    expect(f.flushedAt).toEqual([1_000])
+  })
+
+  it('stops the repetition when a manual flush succeeds', async () => {
+    const f = retrying(() => f.unavailable)
+    f.speak()
+    await f.clock.advanceBy(1_000)
+    f.controller.recordManualFlushOutcome({ layer: 'agent', id: ResidentId('alice') }, 'chat', f.saved)
+    await f.clock.advanceBy(60_000)
+    expect(f.flushedAt).toEqual([1_000])
+  })
+
+  it('leaves the repetition to the end of a turn that is active when it is due', async () => {
+    const ctx = await createSessionContext()
+    const f = retrying(() => f.unavailable)
+    f.controller.attach(ctx)
+    const { session } = openSession(ctx, SessionId('chat'))
+    f.speak()
+    await f.clock.advanceBy(1_000)
+    session.append('turn/start', { turn: 1 })
+    await f.clock.advanceBy(10_000)
+    expect(f.flushedAt).toEqual([1_000])
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await f.clock.advanceBy(1_000)
+    expect(f.flushedAt).toEqual([1_000, 12_000])
+    await f.controller.dispose()
+  })
+
+  it('takes over the result of a flush that outlasts its wait budget', async () => {
+    let finish: (result: EngineFlushSessionResult) => void = () => {}
+    const f = retrying(() => new Promise((resolve) => { finish = resolve }))
+    f.speak()
+    await f.clock.advanceBy(1_500)
+    expect(f.controller.getHealthComponent().detail).toContain('timed out')
+    finish(f.unavailable)
+    await f.clock.advanceBy(0)
+    await f.clock.advanceBy(2_000)
+    expect(f.flushedAt).toEqual([1_000, 3_500])
+    finish(f.saved)
+    await f.clock.advanceBy(0)
+    expect(f.controller.getHealthComponent().degraded).toBe(false)
+  })
+
+  it('keeps the timeout report when the late flush fails', async () => {
+    let fail: (reason: Error) => void = () => {}
+    const f = retrying(() => new Promise((_resolve, reject) => { fail = reject }))
+    f.speak()
+    await f.clock.advanceBy(1_500)
+    fail(new Error('connection lost'))
+    await f.clock.advanceBy(10_000)
+    expect(f.controller.getHealthComponent().detail).toContain('timed out')
+    expect(f.flushedAt).toEqual([1_000])
+  })
+
+  it('schedules no attempt for a result that arrives after disposal', async () => {
+    let finish: (result: EngineFlushSessionResult) => void = () => {}
+    const f = retrying(() => new Promise((resolve) => { finish = resolve }))
+    f.speak()
+    await f.clock.advanceBy(1_500)
+    await f.controller.dispose()
+    finish(f.unavailable)
+    await f.clock.advanceBy(10_000)
+    expect(f.flushedAt).toEqual([1_000])
+  })
+
   it('contains flush errors and deadline timeouts into doctor health diagnostics and clears on recovery', async () => {
     const ctx = await createSessionContext()
     const clock = new FakeFlushTimerHost()
@@ -301,11 +420,12 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
       warnings.push(String(message))
     })
 
-    let mode: 'throw' | 'hang' | 'ok' = 'throw'
+    let mode: 'throw' | 'hang' | 'deferred' | 'ok' = 'throw'
     vi.spyOn(pipeline, 'flushSession').mockImplementation(async (_p, input) => {
       if (mode === 'throw') throw new Error('writer backend offline')
       if (mode === 'hang') return new Promise(() => {})
       return {
+        ...(mode === 'deferred' ? { derivation_failure: { code: 'MODEL_UNAVAILABLE', seq_start: 1, seq_end: 1 } as const } : {}),
         namespace: input.namespace,
         session_id: input.session_id,
         memcells: [],
@@ -367,6 +487,13 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
     expect(timeoutDoctor?.status).toBe('degraded')
     expect(timeoutDoctor?.retainFlush?.ready).toBe(false)
     expect(timeoutDoctor?.retainFlush?.detail).toContain('timed out after 500ms')
+
+    mode = 'deferred'
+    session.append('turn/end', { turn: 3, reason: { kind: 'completed' } })
+    await clock.advanceBy(1_000)
+    await flushMicrotasks()
+    expect((await ctx.memoryEngine?.runDoctor?.())?.retainFlush?.detail)
+      .toContain('deferred derivation (MODEL_UNAVAILABLE)')
 
     // 3. Subsequent successful flush clears degraded health back to ready.
     mode = 'ok'

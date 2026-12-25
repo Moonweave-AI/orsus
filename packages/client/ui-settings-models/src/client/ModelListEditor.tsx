@@ -353,19 +353,17 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         </div>
         {props.overridden === true && props.onReset !== undefined
           ? (
-            <button
-              type="button"
-              className={styles['linkButton']}
+            <Button
+              size="sm"
               disabled={disabled}
               onClick={props.onReset}
             >
               {t('resetModels')}
-            </button>
+            </Button>
           )
           : null}
-        <button
-          type="button"
-          className={styles['linkButton']}
+        <Button
+          size="sm"
           disabled={disabled || busy || !askable || props.probeBlocked !== undefined}
           title={props.probeBlocked !== undefined
             ? t(props.probeBlocked)
@@ -373,7 +371,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
           onClick={() => { void fetchModels() }}
         >
           {busy ? t('fetching') : t('fetchModels')}
-        </button>
+        </Button>
       </div>
       {models.length === 0 ? <p className={styles['modelEmpty']}>{t('modelsEmpty')}</p> : null}
       <div className={styles['modelList']}>
@@ -417,15 +415,16 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
           />
         ))}
       </div>
-      <button
-        type="button"
-        className={styles['addModelButton']}
+      <Button
+        variant="secondary"
+        size="sm"
         disabled={disabled}
         onClick={() => { onChange([...models, { id: '' }]) }}
+        className={styles['addModelButton']}
+        icon={<IconPlusOutlineRegular size={14} />}
       >
-        <IconPlusOutlineRegular size={14} />
         {t('addModel')}
-      </button>
+      </Button>
       {failure !== undefined ? <p className={styles['error']}>{failure}</p> : null}
       <Modal
         open={candidates !== undefined}
@@ -436,8 +435,8 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         className={styles['fetchDialog'] as string}
         footer={(
           <>
-            <Button variant="outline" onClick={closePicker}>{t('cancel')}</Button>
-            <Button variant="outline" onClick={adoptPicked}>{t('fetchAdopt')}</Button>
+            <Button variant="ghost" onClick={closePicker}>{t('cancel')}</Button>
+            <Button variant="primary" onClick={adoptPicked}>{t('fetchAdopt')}</Button>
           </>
         )}
       >

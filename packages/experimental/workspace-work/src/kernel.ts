@@ -9,7 +9,7 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   WorkspaceActionInvalid, EntityId,
   type ApplyOutcome, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution, type EntitySummary,
-  type KindAdapter, type KindDescriptor, type WorkspaceActor, type WorkspaceEntity,
+  type KindAdapter, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedKey, scopedTxTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import type {
@@ -179,6 +179,7 @@ export function entityOf(row: Row): WorkspaceEntity {
  * @param access - table to serve.
  * @param visible - extra rule a row must satisfy for the viewer.
  * @param descriptor - optional declarative kind descriptor for human summaries and reference resolution.
+ * @param serve - how a row is served; the row without its Space when omitted.
  * @returns the kind adapter.
  */
 export function adapterOf<R extends Row>(
@@ -186,6 +187,7 @@ export function adapterOf<R extends Row>(
   access: ListedAccess<R>,
   visible: (row: R) => boolean = () => true,
   descriptor?: KindDescriptor,
+  serve: (row: R) => WorkspaceEntity = entityOf,
 ): KindAdapter {
   const rows = (actor: WorkspaceActor): R[] =>
     access.values(domain, actor.spaceId).filter(row => row.spaceId === actor.spaceId && visible(row))
@@ -200,17 +202,17 @@ export function adapterOf<R extends Row>(
       const rest = after === undefined ? matching : matching.filter(row => row.id > after)
       const page = rest.slice(0, filter.limit ?? rest.length)
       const last = page.at(-1)
-      return { items: page.map(entityOf), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
+      return { items: page.map(serve), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
     },
     get(id, actor) {
       const row = access.get(domain, actor.spaceId, id)
-      return row !== undefined && row.spaceId === actor.spaceId && visible(row) ? entityOf(row) : undefined
+      return row !== undefined && row.spaceId === actor.spaceId && visible(row) ? serve(row) : undefined
     },
   }
 }
 
 /**
- * Resolve a user or model query string (raw ID, `orsus://<kind>/<id>` or legacy `orsus://<kind>/<id>` URI,
+ * Resolve a user or model query string (raw ID, `orsus://<kind>/<id>` or legacy `dsh://<kind>/<id>` URI,
  * case-insensitive ID, exact title/name, or
  * substring match) against rows in one Space.
  * @param rows - candidate rows visible to the viewer.
@@ -396,4 +398,36 @@ export function toJson(value: unknown): JsonValue {
 export function undoPatch(row: object, patch: object): Record<string, JsonValue> {
   const before = Object.fromEntries(Object.entries(row))
   return Object.fromEntries(Object.keys(patch).map(field => [field, toJson(before[field] ?? null)]))
+}
+
+/**
+ * Rewrite rows outside an action, one checked write per Space, and announce each Space's patches. A Space whose rows
+ * changed in the meantime is skipped.
+ * @param workspace - workspace domain service announcing entity patches.
+ * @param domain - the open work domain.
+ * @param kind - kind the patches name.
+ * @param access - table of the rows.
+ * @param bySpace - the planned writes of each Space.
+ * @returns number of rows written.
+ */
+export async function rewriteBySpace<R extends Row>(
+  workspace: WorkspaceDomainService,
+  domain: WorkDomain,
+  kind: string,
+  access: Access<R>,
+  bySpace: ReadonlyMap<string, readonly { readonly before: R; readonly after: R }[]>,
+): Promise<number> {
+  let updated = 0
+  for (const [spaceId, entries] of bySpace) {
+    const changes = new Changes(domain)
+    for (const entry of entries) changes.put(kind, access, entry.before, entry.after)
+    try {
+      const outcome = await changes.apply(null)
+      workspace.announce(spaceId, outcome.patches)
+      updated += entries.length
+    } catch (error: unknown) {
+      if (!(error instanceof WorkspaceActionInvalid)) throw error
+    }
+  }
+  return updated
 }

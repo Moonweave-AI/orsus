@@ -1,5 +1,5 @@
 // Browser geometry for a pending approval whose model-supplied command would
-// push the actions outside the viewport without a capped text region.
+// push the actions outside the viewport without a one-line preview and a capped details box.
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -28,9 +28,6 @@ const MODE = webSnapshotMode()
 // short shell loop that would not overflow the card.
 const TOKENS = Array.from({ length: 220 }, (_, index) => `tok${((index + 1) * 7919 % 99991).toString(36)}`).join(' ')
 const PROMPT = `Write a file named notes.txt in the workspace containing exactly this text on one line: ${TOKENS}. Use one bash command with the literal text inline. Then reply with the single word DONE and stop.`
-
-/** Draft used to measure the composer's own text cap: enough lines to pass it. */
-const CAP_PROBE = Array.from({ length: 40 }, (_, index) => `line ${index}`).join('\n')
 
 describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] as const)('web e2e: approval takeover through %s', (method) => {
   let scaffold: WebScaffold
@@ -63,16 +60,10 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
     const input = page.locator('[data-composer-input]').first()
     await input.waitFor({ timeout: 10_000 })
 
-    // Derive the expected cap from the live composer instead of duplicating its pixel value.
-    await input.fill(CAP_PROBE)
-    const composerCap = await input.evaluate(el => el.closest('[data-input-scroll]')?.clientHeight ?? 0)
-    expect(composerCap).toBeGreaterThan(0)
-    await input.fill('')
-
     await page.locator('[aria-label^="Access mode"]').click()
-    await page.getByRole('menuitem', { name: 'Ask first' }).click()
+    await page.getByRole('menuitemradio', { name: 'Ask for approval' }).click()
     await expect.poll(
-      () => page.locator('[aria-label="Access mode, current: Ask first"]').count(),
+      () => page.locator('[aria-label^="Access mode, current: Ask for approval"]').count(),
       { timeout: 15_000 },
     ).toBe(1)
 
@@ -124,41 +115,45 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
       await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
 
       const original = page.viewportSize() ?? { width: 1680, height: 1000 }
+      // Closed, the command is one line; the details box shows all of it behind its own scrollbar.
+      const preview = panel.locator('[data-approval-preview-compact]')
+      expect(await preview.textContent()).toContain(TOKENS)
+      expect((await preview.boundingBox())!.height).toBeLessThanOrEqual(22)
+      await panel.getByRole('button', { name: 'Details', exact: true }).click()
       for (const height of [1000, 700]) {
         await page.setViewportSize({ width: 900, height })
         const geometry = await panel.evaluate((root) => {
-          const region = root.querySelector<HTMLElement>('[data-approval-scroll]')
-          const card = region?.parentElement ?? null
-          // Role/text, not the CSS-module class names: the built client hashes those.
-          const buttons = [...root.querySelectorAll<HTMLElement>('button')]
-          const rows = buttons.map(button => button.getBoundingClientRect())
+          const details = root.querySelector<HTMLElement>('[data-approval-details]')
+          const card = details?.closest('section') ?? null
+          const rows = [...root.querySelectorAll<HTMLElement>('button')].map(button => button.getBoundingClientRect())
           return {
-            buttons: buttons.length,
-            capped: region === null ? 0 : region.clientHeight,
-            // A scrolling region proves the cap is genuinely engaged; without
-            // it every assertion below would hold vacuously.
-            scrolls: region === null ? false : region.scrollHeight > region.clientHeight,
+            buttons: rows.length,
+            text: details?.textContent ?? '',
+            detailsHeight: details?.getBoundingClientRect().height ?? Number.NaN,
+            scrolls: details !== null && details.scrollHeight > details.clientHeight,
             cardBottom: card === null ? Number.NaN : card.getBoundingClientRect().bottom,
             actionsTop: Math.min(...rows.map(rect => rect.top)),
             actionsBottom: Math.max(...rows.map(rect => rect.bottom)),
             viewport: window.innerHeight,
           }
         })
-        expect(geometry.buttons).toBe(2)
+        // The details toggle, then the two decisions.
+        expect(geometry.buttons).toBe(3)
+        expect(geometry.text).toContain(TOKENS)
         expect(geometry.scrolls).toBe(true)
-        // The panel and composer share one cap; allow sub-pixel layout variance.
-        expect(Math.abs(geometry.capped - composerCap)).toBeLessThan(1)
+        expect(geometry.detailsHeight).toBeLessThanOrEqual(180)
         expect(geometry.actionsTop).toBeGreaterThan(0)
         expect(geometry.actionsBottom).toBeLessThanOrEqual(geometry.viewport)
         expect(geometry.actionsBottom).toBeLessThanOrEqual(geometry.cardBottom)
       }
+      await panel.getByRole('button', { name: 'Hide details', exact: true }).click()
       await page.setViewportSize(original)
     }
 
     if (method === 'button') await panel.getByRole('button', { name: 'Allow once' }).click()
     else {
       await scroll.focus()
-      await page.keyboard.press('Enter')
+      await page.keyboard.press('ControlOrMeta+Enter')
     }
 
     const sessionId = await settled

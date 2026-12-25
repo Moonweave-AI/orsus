@@ -268,3 +268,19 @@ export function approvalCardOf(
   if (empty && extras.length === 0) return undefined
   return { ...body, extras, raw: argumentsJson }
 }
+
+/**
+ * The one line that summarizes a card: its first row, changed line, text, or extra field.
+ * @param card - parsed approval card.
+ * @returns the line with its whitespace collapsed, or undefined for a card with no content.
+ */
+export function compactSummaryOf(card: ApprovalCard): string | undefined {
+  const firstRow = card.rows[0]
+  if (firstRow !== undefined) return firstRow.value.replace(/\s+/gu, ' ').trim()
+  const firstLine = card.lines[0]
+  if (firstLine !== undefined) return `${firstLine.sign} ${firstLine.text}`.replace(/\s+/gu, ' ').trim()
+  if (card.text !== undefined) return card.text.replace(/\s+/gu, ' ').trim()
+  const firstExtra = card.extras[0]
+  if (firstExtra !== undefined) return `${firstExtra.name}: ${firstExtra.value}`.replace(/\s+/gu, ' ').trim()
+  return undefined
+}

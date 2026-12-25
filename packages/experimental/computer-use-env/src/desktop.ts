@@ -447,6 +447,15 @@ export class DesktopPool {
     private readonly browsers?: SupervisedBrowserAccess,
   ) {}
 
+  private entryFor(environmentId: EnvironmentId) {
+    let entry = this.entries.get(environmentId)
+    if (entry === undefined) {
+      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, holds: 0, idle: undefined, attached: undefined }
+      this.entries.set(environmentId, entry)
+    }
+    return entry
+  }
+
   /**
    * Run an operation on the environment's display stack after earlier operations on it settle, starting the stack when it is not running.
    * @param environmentId - environment to run in.
@@ -463,12 +472,7 @@ export class DesktopPool {
   ): Promise<R> {
     if (this.lifetime.signal.aborted) return Promise.reject(new ComputerEnvironmentError('The desktop runtime is closed.', 'COMPUTER_ENV_CLOSED'))
     signal.throwIfAborted()
-    let entry = this.entries.get(environmentId)
-    if (entry === undefined) {
-      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, holds: 0, idle: undefined, attached: undefined }
-      this.entries.set(environmentId, entry)
-    }
-    const held = entry
+    const held = this.entryFor(environmentId)
     const combined = AbortSignal.any([signal, this.lifetime.signal])
     held.pending += 1
     this.disarm(held)
@@ -494,12 +498,7 @@ export class DesktopPool {
    * @returns idempotent releaser decrementing the hold count and re-arming idle teardown when idle.
    */
   hold(environmentId: EnvironmentId, _reason: string): () => void {
-    let entry = this.entries.get(environmentId)
-    if (entry === undefined) {
-      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, holds: 0, idle: undefined, attached: undefined }
-      this.entries.set(environmentId, entry)
-    }
-    const held = entry
+    const held = this.entryFor(environmentId)
     held.holds += 1
     this.disarm(held)
     let released = false

@@ -1,112 +1,134 @@
 ## Collapsed
 
-- banner:
-  - navigation "Session hierarchy": {{workspace}}
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": New session
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
-- text: Failed
-- button "Tool call Rejected by Auto review"
-- button "Code Catch an Auto-denied inner call"
-- text: Failed
-- button "Bash Rejected by Auto review"
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps"
+  - text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 3 tools · 2 failed {{duration}}" [expanded]
+  - text: Failed
+  - button "Tool call Rejected by Auto review Failed {{duration}}"
+  - button "Code Catch an Auto-denied inner call {{duration}}"
+  - text: Failed
+  - button "Bash Rejected by Auto review Failed {{duration}}"
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 2 steps"
+  - 'button "Access mode, current: Auto review (From workspace default)"': Auto review
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
 
 ## Expanded
 
-- banner:
-  - navigation "Session hierarchy": {{workspace}}
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": New session
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
-- text: Failed
-- button "Tool call Rejected by Auto review" [expanded]
-- text: "OUT Tool was not executed. Reason: raw reason"
-- button "Inspect"
-- button "Code Catch an Auto-denied inner call"
-- text: Failed
-- button "Bash Rejected by Auto review" [expanded]
-- text: "OUT Tool was not executed. Reason: ptc raw reason"
-- button "Inspect"
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps"
+  - text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 3 tools · 2 failed {{duration}}" [expanded]
+  - text: Failed
+  - button "Tool call Rejected by Auto review Failed {{duration}}" [expanded]
+  - text: "OUT Tool was not executed. Reason: raw reason"
+  - button "Inspect"
+  - button "Code Catch an Auto-denied inner call {{duration}}"
+  - text: Failed
+  - button "Bash Rejected by Auto review Failed {{duration}}" [expanded]
+  - text: "OUT Tool was not executed. Reason: ptc raw reason"
+  - button "Inspect"
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 2 steps"
+  - 'button "Access mode, current: Auto review (From workspace default)"': Auto review
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
 
 ## Trajectory
 
-- banner:
-  - navigation "Session hierarchy": {{workspace}}
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": New session
+  - text: Idle
   - tablist:
     - tab "Chat"
     - tab "Trajectory" [selected]
-- toolbar "Trajectory toolbar":
-  - button "Use actual duration": Duration
-  - button "Collapse turns": Turns
-  - button "Collapse calls": Calls
-  - searchbox "Search trajectory"
-- region "Trajectory timeline"
-- table:
-  - rowgroup:
-    - row "USER, Inspect the protected operation, but do not run it unless authorized.":
-      - cell "Turn 1 USER": USER
-      - cell "Inspect the protected operation, but do not run it unless authorized."
-    - row "Request 1, ASSISTANT, (tool call only)":
-      - 'cell "Request #1 ASSISTANT"':
-        - 'button "Request #1"'
-        - text: ASSISTANT
-      - cell "(tool call only)"
-    - 'row "TOOL, mystery {\"secret\":\"hidden-input\"}"':
-      - cell "TOOL"
-      - 'cell "mystery{\"secret\":\"hidden-input\"} → AUTO_REVIEW_DENIED"'
-    - row "Request 2, ASSISTANT, (tool call only)":
-      - 'cell "Request #2 ASSISTANT"':
-        - 'button "Request #2"'
-        - text: ASSISTANT
-      - cell "(tool call only)"
-    - row "TOOL, run_code Catch an Auto-denied inner call":
-      - cell "TOOL"
-      - cell "run_codeCatch an Auto-denied inner call → denial caught"
-    - 'row "SUBTOOL, bash {\"command\":\"echo hidden-input-ptc\"}" [selected]':
-      - cell "SUBTOOL"
-      - 'cell "bash{\"command\":\"echo hidden-input-ptc\"} → AUTO_REVIEW_DENIED"'
-- complementary "Event details":
-  - separator "Resize event details"
-  - text: SUBTOOL Turn 1 · Step 2
-  - button "Close details"
-  - tablist "Event details":
-    - tab "Summary"
-    - tab "Payload"
-    - tab "Result" [selected]
-    - tab "Schema"
-    - tab "Timing"
-  - tabpanel "Result": "AutoReviewDeniedError: AUTO_REVIEW_DENIED Error: Auto review rejected tool \"bash\"; its body was not executed"
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps"
+  - term: Steps
+  - definition: "6"
+  - term: Tool time
+  - definition: {{duration}}
+  - term: Tokens
+  - definition: —
+  - term: Errors
+  - definition: "2"
+  - toolbar "Trajectory toolbar":
+    - button "Use actual duration": Duration
+    - button "Collapse turns": Turns
+    - button "Collapse calls": Calls
+    - searchbox "Search trajectory"
+  - group "Filter steps":
+    - button "All 6" [pressed]
+    - button "Tools 3"
+    - button "Messages 3"
+    - button "Errors 2"
+  - region "Trajectory timeline":
+    - group: Timing overview
+  - table:
+    - rowgroup:
+      - row "User, Inspect the protected operation, but do not run it unless authorized.":
+        - cell "Turn 1 {{clock}} User":
+          - time: {{clock}}
+          - text: User
+        - cell "Inspect the protected operation, but do not run it unless authorized."
+      - row "Request 1, Assistant, (tool call only)":
+        - 'cell "Request #1 {{clock}} Assistant"':
+          - 'button "Request #1"'
+          - time: {{clock}}
+          - text: Assistant
+        - cell "(tool call only) {{duration}}"
+      - 'row "Tool, mystery {\"secret\":\"hidden-input\"}"':
+        - cell "{{clock}} Tool":
+          - time: {{clock}}
+          - text: Tool
+        - 'cell "mystery{\"secret\":\"hidden-input\"} → AUTO_REVIEW_DENIED {{duration}}"'
+      - row "Request 2, Assistant, (tool call only)":
+        - 'cell "Request #2 {{clock}} Assistant"':
+          - 'button "Request #2"'
+          - time: {{clock}}
+          - text: Assistant
+        - cell "(tool call only) {{duration}}"
+      - row "Tool, run_code Catch an Auto-denied inner call":
+        - cell "{{clock}} Tool":
+          - time: {{clock}}
+          - text: Tool
+        - cell "run_codeCatch an Auto-denied inner call → denial caught {{duration}}"
+      - 'row "Subtool, bash {\"command\":\"echo hidden-input-ptc\"}" [selected]':
+        - cell "{{clock}} Subtool":
+          - time: {{clock}}
+          - text: Subtool
+        - 'cell "bash{\"command\":\"echo hidden-input-ptc\"} → AUTO_REVIEW_DENIED {{duration}}"'
+  - complementary "Event details":
+    - separator "Resize event details"
+    - text: Subtool Turn 1 · Step 2
+    - button "Close details"
+    - tablist "Event details":
+      - tab "Summary"
+      - tab "Payload"
+      - tab "Result" [selected]
+      - tab "Schema"
+      - tab "Timing"
+    - tabpanel "Result": "AutoReviewDeniedError: AUTO_REVIEW_DENIED Error: Auto review rejected tool \"bash\"; its body was not executed"

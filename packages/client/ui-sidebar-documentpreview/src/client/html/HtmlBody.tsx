@@ -1,4 +1,5 @@
 /** Static or interactive HTML in an opaque iframe, without parent application access. */
+import { EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -64,7 +65,11 @@ function HtmlFrame({ data, resourceAddress, readRelated, addResource, setResourc
   if (frame?.data !== data || frame.readRelated !== readRelated) {
     return <LoadingIndicator label={t('loading')} />
   }
-  if (frame.url === undefined) return <p className={css.status} role="alert">{t('failed')}</p>
+  if (frame.url === undefined) {
+    return <div role="alert">
+      <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('failed')} />
+    </div>
+  }
   return <iframe key={frame.url} name={frameName} className={css.frame} src={frame.url} sandbox="allow-scripts" title={t('frame')} data-html-preview />
 }
 
@@ -82,7 +87,7 @@ export function HtmlBody({
     if (!interactivePreview) setResources([])
   }, [interactivePreview, setResources])
   if (content.kind !== 'bytes') return null
-  const frameName = `dsh-sidebar-html-${tab.id}`
+  const frameName = `orsus-sidebar-html-${tab.id}`
   if (!interactivePreview) return <BasicHtmlFrame data={content.data} frameName={frameName} t={t} />
   return <HtmlFrame key={resourceAddress} data={content.data} resourceAddress={resourceAddress}
     readRelated={readRelated} signal={tab.signal} frameName={frameName} addResource={addResource} setResources={setResources} t={t} />
@@ -102,6 +107,10 @@ export function BasicHtmlFrame({ data, frameName, t }: Pick<FrameInput, 'data'> 
       return undefined
     }
   }, [data])
-  if (html === undefined) return <p className={css.status} role="alert">{t('failed')}</p>
+  if (html === undefined) {
+    return <div role="alert">
+      <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('failed')} />
+    </div>
+  }
   return <iframe name={frameName} className={css.frame} srcDoc={html} sandbox="" title={t('frame')} data-html-preview />
 }

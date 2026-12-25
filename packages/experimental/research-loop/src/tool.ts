@@ -1,5 +1,5 @@
 /**
- * Model tool `campaign` (`status`, `transition`, `checkpoint`, `package`), effect attestation,
+ * Model tool `campaign` (`status`, `create`, `transition`, `checkpoint`, `package`), effect attestation,
  * and `ctx.autonomy` `'publish'` action classification for `package`.
  * @module @moonweaveai/orsus-experimental-research-loop/tool
  */
@@ -7,13 +7,15 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-experimental-autonomy'
-import { CallSeqs, EvidenceActorId, RunId, type EvidenceActor } from '@moonweaveai/orsus-experimental-evidence'
+import { CallSeqs, evidenceActorResolver, RunId, type EvidenceActor } from '@moonweaveai/orsus-experimental-evidence'
 import { ResidentId, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
+import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { ResearchLoopError } from './errors.ts'
 import {
   CAMPAIGN_NODE_STATUSES,
+  CAMPAIGN_ADDED_NODE_KINDS,
   CAMPAIGN_TOOL_ACTIONS,
   CAMPAIGN_TRANSITION_OPERATORS,
   CampaignId,
@@ -21,14 +23,14 @@ import {
   EXPERIMENT_ROLES,
 } from './ids.ts'
 import { presentCampaignCall, presentCampaignResult } from './presentation.ts'
-import type { ResearchLoopService } from './types.ts'
+import type { CampaignRecord, ResearchLoopService } from './types.ts'
 
 /** Package id attested on `ctx.tools.attestEffect` for the `campaign` tool. */
 export const RESEARCH_LOOP_PLUGIN_ID = '@moonweaveai/orsus-experimental-research-loop'
 
 /** Dependencies required to build the `campaign` model tool. */
 export interface CampaignToolDeps {
-  /** Research-loop service backing all four actions. */
+  /** Research-loop service backing every action. */
   readonly service: ResearchLoopService
   /**
    * Resolve the calling Agent's evidence actor (resident when bound, else session).
@@ -48,6 +50,12 @@ export interface CampaignToolDeps {
    * @returns working directory path.
    */
   readonly cwdOf: (agent: Agent) => string
+  /**
+   * Resolve the Space whose project follows a campaign that the calling Agent creates, and the member who writes it.
+   * @param agent - calling Agent.
+   * @returns the member in that Space, or `undefined` for an Agent outside every Space.
+   */
+  readonly spaceOf?: ((agent: Agent) => WorkspaceActor | undefined) | undefined
   /** Optional tracker mapping active `tool/call` executions to their Session sequence numbers. */
   readonly calls?: CallSeqs | undefined
 }
@@ -58,20 +66,39 @@ export const CAMPAIGN_TOOL_PARAMETERS = {
     type: 'string',
     enum: CAMPAIGN_TOOL_ACTIONS,
     required: true,
-    description: 'Campaign operation: status (read graph state), transition (apply a research-loop operator), checkpoint (pause and request human decision), or package (assemble release bundle; sensitive publish action).',
+    description: 'Campaign operation: status (read graph state), create (start a campaign from title and question), transition (apply a research-loop operator), checkpoint (pause and request human decision), or package (assemble release bundle; sensitive publish action).',
   },
   campaignId: {
     type: 'string',
-    description: 'Target campaign identifier. Optional for status (omitting lists all campaigns); required for transition, checkpoint, and package.',
+    description: 'Target campaign identifier. Optional for status (omitting lists all campaigns); not used by create; required for transition, checkpoint, and package.',
   },
   operator: {
     type: 'string',
     enum: CAMPAIGN_TRANSITION_OPERATORS,
-    description: 'Operator to apply when action is transition: advance, pivot_framing, spawn_ablation_from_manuscript, targeted_literature_probe, or retract.',
+    description: 'Operator to apply when action is transition: add_node, advance, pivot_framing, spawn_ablation_from_manuscript, targeted_literature_probe, or retract.',
   },
   nodeId: {
     type: 'string',
-    description: 'Target node id (for advance, pivot_framing falsified node, spawn_ablation_from_manuscript section, targeted_literature_probe parent, retract node, or checkpoint parent).',
+    description: 'Target node id (parent for add_node, for advance, pivot_framing falsified node, spawn_ablation_from_manuscript section, targeted_literature_probe parent, retract node, or checkpoint parent).',
+  },
+  kind: {
+    type: 'string',
+    enum: CAMPAIGN_ADDED_NODE_KINDS,
+    description: 'Kind of the new node when operator is add_node.',
+  },
+  role: {
+    type: 'string',
+    enum: EXPERIMENT_ROLES,
+    description: 'Role of the new node when operator is add_node and kind is experiment.',
+  },
+  question: {
+    type: 'string',
+    description: 'Research question when action is create.',
+  },
+  criteria: {
+    type: 'array',
+    items: { type: 'string' },
+    description: 'Optional success criteria when action is create.',
   },
   status: {
     type: 'string',
@@ -96,7 +123,7 @@ export const CAMPAIGN_TOOL_PARAMETERS = {
   },
   asOf: {
     type: 'string',
-    description: 'Optional YYYY-MM-DD point-in-time cutoff for pivot_framing.',
+    description: 'Optional YYYY-MM-DD point-in-time cutoff for create and pivot_framing.',
   },
   additionalExcludedPaths: {
     type: 'array',
@@ -120,11 +147,11 @@ export const CAMPAIGN_TOOL_PARAMETERS = {
   },
   title: {
     type: 'string',
-    description: 'Title for checkpoint or release package.',
+    description: 'Title for a new campaign, a new node, a checkpoint, or a release package.',
   },
   summary: {
     type: 'string',
-    description: 'Summary text for checkpoint or advance.',
+    description: 'Summary text for add_node, checkpoint, or advance.',
   },
   recipients: {
     type: 'array',
@@ -176,6 +203,17 @@ function requireCampaignId(action: string, campaignId: string | undefined): Camp
   return CampaignId(campaignId.trim())
 }
 
+/** The Space project that follows a campaign, and the parts of it that could not be written. */
+function spaceResult({ spaceMirror }: CampaignRecord): Record<string, JsonValue> {
+  if (spaceMirror === undefined) return {}
+  return {
+    ...spaceMirror.projectId.startsWith('pending:') ? {} : { projectId: spaceMirror.projectId },
+    ...spaceMirror.failures === undefined ? {} : {
+      spaceNotUpdated: spaceMirror.failures.map(({ part, status, reason }) => ({ part, status, reason })),
+    },
+  }
+}
+
 function jsonBlocks(value: JsonValue) {
   return [{ type: 'text' as const, text: JSON.stringify(value) }]
 }
@@ -189,7 +227,7 @@ export function createCampaignTool(deps: CampaignToolDeps): ToolDefinition {
   const { service } = deps
   return defineTool({
     name: 'campaign',
-    description: 'Inspect and drive a research-loop campaign graph. Use action="status" to read campaign nodes, excluded paths, and active frame.asOf; action="transition" to apply advance, pivot_framing, spawn_ablation_from_manuscript, targeted_literature_probe, or retract; action="checkpoint" to pause for a human continue/redirect/stop decision; action="package" (sensitive publish action) to assemble a release package from non-retracted verified claims.',
+    description: 'Inspect and drive a research-loop campaign graph. Use action="status" to read campaign nodes, excluded paths, and active frame.asOf; action="create" to start a campaign for a research question that needs hypotheses and experiments over several sessions; action="transition" to apply add_node, advance, pivot_framing, spawn_ablation_from_manuscript, targeted_literature_probe, or retract; action="checkpoint" to pause for a human continue/redirect/stop decision; action="package" (sensitive publish action) to assemble a release package from non-retracted verified claims.',
     parameters: CAMPAIGN_TOOL_PARAMETERS,
     output: {
       schema: CAMPAIGN_TOOL_OUTPUT_SCHEMA,
@@ -251,11 +289,31 @@ export function createCampaignTool(deps: CampaignToolDeps): ToolDefinition {
             activeFrameNodeId: snapshot.campaign.activeFrameNodeId,
             totalNodes: snapshot.nodes.length,
             totalEdges: snapshot.edges.length,
+            ...spaceResult(snapshot.campaign),
           },
         }
       }
 
       const agent = requireAgent(exec)
+      if (args.action === 'create') {
+        if (args.title === undefined || args.question === undefined) throw invalid('create requires title and question')
+        const member = deps.spaceOf?.(agent)
+        const { campaign } = await service.createCampaign({
+          title: args.title,
+          question: args.question,
+          createdBy: await deps.actorOf(agent),
+          session: agent.session.id,
+          ...args.asOf === undefined ? {} : { asOf: args.asOf },
+          ...args.criteria === undefined ? {} : { criteria: args.criteria },
+          ...member === undefined ? {} : { spaceId: member.spaceId, spaceActor: { kind: member.kind, id: member.id } },
+        })
+        return {
+          action: 'create' as const,
+          campaignId: campaign.id,
+          status: campaign.status,
+          result: { activeFrameNodeId: campaign.activeFrameNodeId, ...spaceResult(campaign) },
+        }
+      }
       const campaignId = requireCampaignId(args.action, args.campaignId)
       const actor = await deps.actorOf(agent)
 
@@ -263,6 +321,18 @@ export function createCampaignTool(deps: CampaignToolDeps): ToolDefinition {
         const operator = args.operator
         if (operator === undefined) throw invalid('transition requires operator')
         switch (operator) {
+          case 'add_node': {
+            if (args.kind === undefined || args.title === undefined) throw invalid('add_node requires kind and title')
+            const added = await service.addNode({
+              campaignId,
+              kind: args.kind,
+              title: args.title,
+              ...args.summary === undefined ? {} : { summary: args.summary },
+              ...args.nodeId === undefined ? {} : { parentNodeIds: [CampaignNodeId(args.nodeId)] },
+              ...args.role === undefined ? {} : { experimentRole: args.role },
+            })
+            return { action: 'transition' as const, campaignId, operator, result: { nodeId: added.id, status: added.status } }
+          }
           case 'advance': {
             if (args.nodeId === undefined || args.status === undefined) {
               throw invalid('advance requires nodeId and status')
@@ -442,12 +512,7 @@ export function createCampaignTool(deps: CampaignToolDeps): ToolDefinition {
  * @returns async actor resolver.
  */
 export function defaultActorResolver(ctx: Context): (agent: Agent) => Promise<EvidenceActor> {
-  return async (agent) => {
-    const resident = await ctx.get('residentMemory')?.residentOf(agent.session.id)
-    return resident === undefined
-      ? { kind: 'session', id: EvidenceActorId(agent.session.id) }
-      : { kind: 'resident', id: EvidenceActorId(resident) }
-  }
+  return evidenceActorResolver(ctx)
 }
 
 /**
@@ -459,6 +524,17 @@ export function defaultMemberRefResolver(ctx: Context): (agent: Agent) => Promis
   return async (agent) => {
     const resident = await ctx.get('residentMemory')?.residentOf(agent.session.id)
     return { kind: 'agent', resident: ResidentId(resident ?? agent.session.id) }
+  }
+}
+
+/** The calling Agent's place in its Space, as the Space's own tools see it. */
+function spaceMemberOf(ctx: Context, agent: Agent): WorkspaceActor | undefined {
+  const envelopes = ctx.get('executionEnvelope')
+  try {
+    return envelopes?.resolve({ agent }).actor
+  } catch (_noSpace: unknown) {
+    // The resolver throws when no Space or no member is active; the campaign is then kept without a Space.
+    return undefined
   }
 }
 
@@ -478,6 +554,7 @@ export function mountResearchLoopTool(ctx: Context, service: ResearchLoopService
       actorOf: defaultActorResolver(scope),
       memberRefOf: defaultMemberRefResolver(scope),
       cwdOf: agent => agent.session.header.cwd ?? '/',
+      spaceOf: agent => spaceMemberOf(scope, agent),
     })
     scope.effect(function* () {
       yield scope.tools.register(tool)

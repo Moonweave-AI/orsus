@@ -13,9 +13,9 @@
   box-sizing: border-box;
   height: var(--dsw-control-h-sm);
   padding: 0 var(--dsw-space-3);
-  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border: 0;
   border-radius: var(--dsw-radius-full);
-  background: transparent;
+  background: var(--dsw-control-fill);
   color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-13);
   font-weight: var(--dsw-font-weight-medium);
@@ -30,11 +30,11 @@
     transform var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
-.chip[data-hovered] { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
-.chip[data-pressed] { background: var(--dsw-state-pressed); transform: scale(var(--dsw-press-scale, 0.97)); }
+.chip[data-hovered] { background: var(--dsw-control-fill-hover); color: var(--dsw-text-1); }
+.chip[data-pressed] { background: var(--dsw-state-pressed); transform: scale(var(--dsw-press-scale)); }
 
 .chip[data-selected] {
-  border-color: var(--dsw-border-strong);
+  border-color: transparent;
   background: var(--dsw-state-selected);
   color: var(--dsw-text-1);
 }
@@ -42,7 +42,7 @@
 .chip[data-disabled] { color: var(--dsw-text-disabled); cursor: default; }
 
 .chip[data-focus-visible] {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, currentColor);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: 2px;
 }
 
@@ -60,7 +60,7 @@
   color: var(--dsw-text-3);
 }
 
-@media (max-width: 767.98px), (pointer: coarse) {
+@media (pointer: coarse) {
   .chip { height: var(--dsw-control-h-touch); }
 }
 

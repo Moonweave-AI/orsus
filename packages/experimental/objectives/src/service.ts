@@ -248,12 +248,21 @@ export class ObjectivesEngine implements ObjectivesService {
       ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
       ...(input.createdBy === undefined ? {} : { createdBy: input.createdBy }),
     }
+    const requested = input.keyResults ?? []
+    if (requested.length > this.options.maxKeyResultsPerObjective) {
+      throw new ObjectivesLimitExceeded('key results of one objective', this.options.maxKeyResultsPerObjective)
+    }
+    const results = requested.map((result, position): KeyResult => {
+      if (input.createdBy === undefined) throw new ObjectivesInvalid('key results created with an objective need `createdBy`')
+      return { ...this.newKeyResult({ ...result, objectiveId: id }, input.createdBy), position }
+    })
     await this.domain.transaction((tx) => {
       const table = tx.table('objectives')
       if (table.get(id) !== undefined) throw new ObjectivesInvalid(`objective id '${id}' already exists`)
       if (table.size >= this.options.maxObjectives) throw new ObjectivesLimitExceeded('objectives', this.options.maxObjectives)
       this.checkPlacement(table, id, input.parent)
       table.put(id, next)
+      for (const result of results) tx.table('key_results').put(result.id, result)
     })
     this.emitChange({ type: 'created', objective: next })
     return next
@@ -315,28 +324,20 @@ export class ObjectivesEngine implements ObjectivesService {
 
   /** @inheritDoc */
   async linkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective> {
-    this.assertOpen()
-    const now = this.now()
-    const { before, after, changed } = await this.domain.transaction((tx) => {
-      const table = tx.table('objectives')
-      const current = table.get(id)
-      if (current === undefined) throw new ObjectiveNotFound(id)
-      authorize?.(current)
-      const previousProjects = current.projects ?? []
-      const projects = this.checkProjects(distinctProjects([...previousProjects, projectId]))
-      const same = projects.length === previousProjects.length
-        && projects.every((entry, idx) => entry === previousProjects[idx])
-      if (same) return { before: current, after: current, changed: false }
-      const next: Objective = { ...current, projects, updatedAt: now }
-      table.put(id, next)
-      return { before: current, after: next, changed: true }
-    })
-    if (changed) this.emitChange({ type: 'updated', before, after })
-    return after
+    return await this.rewriteProjects(id, authorize, previous => this.checkProjects(distinctProjects([...previous, projectId])))
   }
 
   /** @inheritDoc */
   async unlinkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective> {
+    return await this.rewriteProjects(id, authorize, previous => previous.filter(entry => entry !== projectId))
+  }
+
+  /** Store a new linked-project list; an unchanged list writes nothing and emits no change. */
+  private async rewriteProjects(
+    id: ObjectiveId,
+    authorize: ObjectiveWriteCheck | undefined,
+    next: (previous: readonly LinkedProjectId[]) => readonly LinkedProjectId[],
+  ): Promise<Objective> {
     this.assertOpen()
     const now = this.now()
     const { before, after, changed } = await this.domain.transaction((tx) => {
@@ -345,16 +346,14 @@ export class ObjectivesEngine implements ObjectivesService {
       if (current === undefined) throw new ObjectiveNotFound(id)
       authorize?.(current)
       const previousProjects = current.projects ?? []
-      const projects = previousProjects.filter(entry => entry !== projectId)
-      if (projects.length === previousProjects.length) return { before: current, after: current, changed: false }
-      const { projects: _prev, ...rest } = current
-      const next: Objective = {
-        ...rest,
-        ...(projects.length === 0 ? {} : { projects }),
-        updatedAt: now,
-      }
-      table.put(id, next)
-      return { before: current, after: next, changed: true }
+      const projects = next(previousProjects)
+      const same = projects.length === previousProjects.length
+        && projects.every((entry, idx) => entry === previousProjects[idx])
+      if (same) return { before: current, after: current, changed: false }
+      const { projects: _previous, ...rest } = current
+      const updated: Objective = { ...rest, ...(projects.length === 0 ? {} : { projects: [...projects] }), updatedAt: now }
+      table.put(id, updated)
+      return { before: current, after: updated, changed: true }
     })
     if (changed) this.emitChange({ type: 'updated', before, after })
     return after
@@ -479,20 +478,8 @@ export class ObjectivesEngine implements ObjectivesService {
   /** @inheritDoc */
   async createKeyResult(input: NewKeyResult, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<KeyResultView> {
     this.assertOpen()
-    const title = text(input.title, 'title', MAX_TITLE_CHARS)
-    const target = parseTarget(input.target)
-    const binding = parseBinding(input.binding ?? { kind: 'manual' })
-    const weight = checkWeight(input.weight ?? 1)
-    checkFit(target, binding)
-    const bound = binding.kind !== 'manual'
-    if (bound && input.current !== undefined) throw new ObjectivesInvalid('a bound key result takes no initial value')
-    const current = checkValue(target, input.current ?? startOf(target))
-    const id = KeyResultId(this.mint())
-    const now = this.now()
-    const next: KeyResult = {
-      id, objectiveId: input.objectiveId, title, target, weight, binding, current, state: bound ? 'no-data' : 'ok',
-      setBy: actor, history: [], createdAt: now, updatedAt: now,
-    }
+    const next = this.newKeyResult(input, actor)
+    const { id } = next
     await this.domain.transaction((tx) => {
       const objective = tx.table('objectives').get(input.objectiveId)
       if (objective === undefined) throw new ObjectiveNotFound(input.objectiveId)
@@ -549,7 +536,7 @@ export class ObjectivesEngine implements ObjectivesService {
   /** @inheritDoc */
   async recordValue(id: KeyResultId, value: number, actor: MemberRef, options?: CheckInOptions): Promise<KeyResultView> {
     this.assertOpen()
-    const message = options?.note === undefined ? undefined : text(options.note, 'check-in note', MAX_CHECK_IN_NOTE_CHARS)
+    const message = options?.note === undefined ? undefined : text(options.note, 'check-in note', MAX_CHECK_IN_NOTE_CHARS).trim()
     const now = this.now()
     const stored = await this.domain.transaction((tx) => {
       const table = tx.table('key_results')
@@ -565,6 +552,9 @@ export class ObjectivesEngine implements ObjectivesService {
         updatedAt: now,
       }
       table.put(id, next)
+      const objectives = tx.table('objectives')
+      const objective = objectives.get(current.objectiveId)
+      if (objective !== undefined) objectives.put(objective.id, { ...objective, updatedAt: now })
       return next
     })
     return this.view(stored)
@@ -739,6 +729,28 @@ export class ObjectivesEngine implements ObjectivesService {
 
   private mintObjective(): ObjectiveId {
     return ObjectiveId(this.mint())
+  }
+
+  /** Validate the fields of a new key result and build its row; nothing is stored. */
+  private newKeyResult(input: NewKeyResult, actor: MemberRef): KeyResult {
+    const title = text(input.title, 'title', MAX_TITLE_CHARS)
+    const target = parseTarget(input.target)
+    const binding = parseBinding(input.binding ?? { kind: 'manual' })
+    const weight = checkWeight(input.weight ?? 1)
+    checkFit(target, binding)
+    const bound = binding.kind !== 'manual'
+    if (bound && input.current !== undefined) throw new ObjectivesInvalid('a bound key result takes no initial value')
+    const initial = startOf(target)
+    const current = checkValue(target, input.current ?? initial)
+    const id = KeyResultId(this.mint())
+    const now = this.now()
+    const history = !bound && input.current !== undefined && current !== initial
+      ? [{ at: now, value: current, state: 'ok' as const, by: actor }]
+      : []
+    return {
+      id, objectiveId: input.objectiveId, title, target, weight, binding, current, state: bound ? 'no-data' : 'ok',
+      setBy: actor, history, createdAt: now, updatedAt: now,
+    }
   }
 
   private checkParticipants(participants: readonly MemberRef[]): readonly MemberRef[] {

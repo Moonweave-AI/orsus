@@ -9,12 +9,12 @@
   gap: 8px;
   padding: 0 6px;
   border: 0;
-  border-radius: var(--dsw-radius-8);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   color: var(--dsw-text-1);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   font-weight: 500;
-  line-height: 18px;
+  line-height: var(--dsw-leading-13);
   cursor: pointer;
   user-select: none;
 }
@@ -32,11 +32,10 @@
   height: 24px;
   overflow: hidden;
   border-radius: var(--dsw-radius-full);
-  corner-shape: round;
   background: var(--dsw-bg-sunken);
   color: var(--dsw-text-3);
 }
-.avatar img { width: 24px; height: 24px; max-width: 24px; object-fit: cover; border-radius: var(--dsw-radius-full); corner-shape: round; }
+.avatar img { width: 24px; height: 24px; max-width: 24px; object-fit: cover; border-radius: var(--dsw-radius-full); }
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .chevron { margin-left: auto; flex: none; color: var(--dsw-text-3); }
 .menuList { width: 264px; }
@@ -50,12 +49,11 @@
   height: 32px;
   overflow: hidden;
   border-radius: var(--dsw-radius-full);
-  corner-shape: round;
   background: var(--dsw-bg-sunken);
   color: var(--dsw-text-3);
 }
-.headerAvatar img { width: 32px; height: 32px; max-width: 32px; object-fit: cover; border-radius: var(--dsw-radius-full); corner-shape: round; }
+.headerAvatar img { width: 32px; height: 32px; max-width: 32px; object-fit: cover; border-radius: var(--dsw-radius-full); }
 .identityText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.identityName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dsw-text-1); }
-.identityMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dsw-text-3); }
+.identityName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--dsw-font-size-13); font-weight: 500; color: var(--dsw-text-1); }
+.identityMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); }
 .menuSep { height: 1px; margin: 4px 0; background: var(--dsw-border-subtle); }

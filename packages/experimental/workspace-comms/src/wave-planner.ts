@@ -5,9 +5,9 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import type { InboxItemId, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { InboxActivity, InboxItemId, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
-import type { ChatDelivery, ChatMessageId } from '@moonweaveai/orsus-experimental-space-chat'
+import type { ChatDelivery, ChatMessageId, ChatNotice } from '@moonweaveai/orsus-experimental-space-chat'
 import type {
   ActorRef, CollabDispatchRequest, CollabHumanDecision, CollabSynthesisMode,
   CollabWaveMode, CollabWavePlan, CollabWaveSnapshot, CollabWaveStep,
@@ -24,6 +24,28 @@ export const MAX_STEP_SUMMARY_CHARS = 1800
 export const MAX_STORED_WAVES = 200
 /** Inbox `basis.trigger` prefix linking approval items to collaboration wave steps. */
 export const COLLAB_INBOX_TRIGGER_PREFIX = 'collab-wave:'
+
+/**
+ * Describe a person's step of a planned wave so each reader renders the request in their own language.
+ * @param title - stored step title.
+ * @param prompt - stored step prompt.
+ * @param person - display name of the person asked.
+ * @param slices - results of the steps this one waited for.
+ * @returns the notice content, or undefined for a title this planner did not write.
+ */
+export function waveRequestActivity(
+  title: string, prompt: string, person: string, slices: NonNullable<ChatNotice['slices']>,
+): (InboxActivity & ChatNotice) | undefined {
+  if (!/^Human (?:gate|confirmation): /u.test(title)) return undefined
+  const request = /^Please review and confirm before proceeding: (.+)$/su.exec(prompt)?.[1]
+  const names = /^Review findings from (.+) and confirm next steps\.$/su.exec(prompt)?.[1]
+  return {
+    verb: request !== undefined ? 'waveGate' : names !== undefined ? 'waveReview' : 'waveRequest',
+    actor: person,
+    title: request ?? names ?? prompt,
+    ...(slices.length === 0 ? {} : { slices }),
+  }
+}
 
 const HUMAN_GATE_KEYWORD = /(?:确认|审批|审核|拍板|签字|决定|批准|把关|过目|confirm|approve|review|sign\s*off|decide|verify|feedback|check\s*in)/iu
 const UPFRONT_GATE_PATTERN = new RegExp(
@@ -675,6 +697,23 @@ export function stepPlanFields(step: CollabWaveStep): CollabWaveStep {
 }
 
 /**
+ * Copy one step's plan and progress, leaving out what only the running planner tracks.
+ * @param step - tracked or already published step.
+ * @returns a detached step state.
+ */
+export function stepStateFields(step: CollabWaveStepState): CollabWaveStepState {
+  return {
+    ...stepPlanFields(step),
+    status: step.status,
+    ...(step.startedAt === undefined ? {} : { startedAt: step.startedAt }),
+    ...(step.endedAt === undefined ? {} : { endedAt: step.endedAt }),
+    ...(step.sessionId === undefined ? {} : { sessionId: step.sessionId }),
+    ...(step.humanDecision === undefined ? {} : { humanDecision: { ...step.humanDecision } }),
+    ...(step.resultSummary === undefined ? {} : { resultSummary: step.resultSummary }),
+  }
+}
+
+/**
  * Test whether a wave status is terminal (`done`, `stopped`, or `failed`).
  * @param status - wave status to inspect.
  * @returns true when the wave accepts no further execution transitions.
@@ -717,15 +756,7 @@ export function snapshotOf(wave: InternalWaveRecord): CollabWaveSnapshot {
     summary: wave.summary,
     status: wave.status,
     synthesisMode: wave.synthesisMode,
-    steps: wave.steps.map((step): CollabWaveStepState => ({
-      ...stepPlanFields(step),
-      status: step.status,
-      ...(step.startedAt === undefined ? {} : { startedAt: step.startedAt }),
-      ...(step.endedAt === undefined ? {} : { endedAt: step.endedAt }),
-      ...(step.sessionId === undefined ? {} : { sessionId: step.sessionId }),
-      ...(step.humanDecision === undefined ? {} : { humanDecision: { ...step.humanDecision } }),
-      ...(step.resultSummary === undefined ? {} : { resultSummary: step.resultSummary }),
-    })),
+    steps: wave.steps.map(stepStateFields),
     createdAt: wave.createdAt,
     updatedAt: wave.updatedAt,
   }
@@ -762,6 +793,9 @@ export function toGroupActiveWave(wave: CollabWaveSnapshot): GroupActiveWave {
       status: step.status,
       ...(step.humanPrompt === undefined ? {} : { humanPrompt: step.humanPrompt }),
       dependsOn: step.dependsOn,
+      ...(step.startedAt === undefined ? {} : { startedAt: step.startedAt }),
+      ...(step.endedAt === undefined ? {} : { endedAt: step.endedAt }),
     })),
+    startedAt: wave.createdAt,
   }
 }

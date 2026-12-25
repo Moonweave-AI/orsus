@@ -1,9 +1,20 @@
 Before New Session
-- tree "Work sessions":
-  - treeitem "New session regression" [expanded]
-  - treeitem "Use the read tool twice now" [selected]
+- group "Work sessions":
+  - button "New session regression 1" [expanded]
+  - button "Workspace actions for New session regression"
+  - button "New session · New session regression"
+  - group:
+    - button "Idle Use the read tool twice":
+      - img "Idle"
+      - text: Use the read tool twice
+    - button "Session options · Use the read tool twice"
 After New Session
-- tree "Work sessions":
-  - treeitem "New session regression" [expanded]
-  - treeitem "New Session" [selected]
-  - treeitem "Use the read tool twice now"
+- group "Work sessions":
+  - button "New session regression 1" [expanded]
+  - button "Workspace actions for New session regression"
+  - button "New session · New session regression"
+  - group:
+    - button "Idle Use the read tool twice":
+      - img "Idle"
+      - text: Use the read tool twice
+    - button "Session options · Use the read tool twice"

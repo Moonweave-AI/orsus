@@ -36,7 +36,7 @@ import {
   planDropTab, planDuplicateTab, planFloatTab, planOpenContent, planPlaceTab, planResizeSplit, planSetExpanded,
   planSetMode, planSettle, planSplitPane, planUnfloatPane, record, replay, stepBack, stepForward,
 } from '@moonweaveai/orsus-client-ui-dockkit'
-import { GUIDE_KIND, pageAddress, type SidebarRightSeed } from './contract/seed.ts'
+import { pageAddress, type SidebarRightSeed } from './contract/seed.ts'
 
 /** One session's docking surface: the layout, its sequence, and the id counter. */
 export interface SurfaceState {
@@ -60,21 +60,10 @@ export interface SidebarRightState {
 /** A planner call, as the store needs it: state and a mint in, operations out. */
 type SurfacePlan = (state: LayoutState, mint: Mint, makeTab: (id: TabId) => TabRecord) => readonly LayoutOp[]
 
-/**
- * Decide whether an explicit close may remove a tab.
- * @param surface - current surface.
- * @param tabId - tab requested for closing.
- * @returns false for a missing tab or the guide standing as the only docked tab.
- */
-export function canCloseTab(surface: SurfaceState, tabId: TabId): boolean {
-  const tab = surface.layout.tabs[tabId]
-  return tab !== undefined && !(tab.kind === GUIDE_KIND && soleDockedTab(surface.layout, tabId))
-}
-
 /** Build the currently selected default tab. */
 function seedRecord(id: TabId, seed: () => SidebarRightSeed): TabRecord {
   const initial = seed()
-  return { id, kind: initial.kind, title: initial.title, contentId: pageAddress(initial.kind) }
+  return { id, kind: initial.kind, title: initial.title, contentId: initial.contentId }
 }
 
 /**
@@ -320,7 +309,7 @@ export function createSidebarRightStore(
           // The same page in another pane never draws the open away — the kit's
           // cross-pane reveal is for resources only.
           const page = contentId === pageAddress(kind)
-          const held = page ? panePage(state, paneId ?? activeDockPaneId(state), kind) : undefined
+          const held = page && intent.preferNewPane !== true ? panePage(state, paneId ?? activeDockPaneId(state), kind) : undefined
           const revealed = page
             ? held
             : intent.revealIfOpened === false ? undefined : findContentTab(state, contentId, kind)
@@ -358,17 +347,14 @@ export function createSidebarRightStore(
       },
       // A tab already gone — closed twice by a racing callback and the user — is
       // left alone rather than handed to the kit, which refuses an unknown tab.
-      // The docked surface's last tab follows the close rule, whoever asks: the
-      // guide stays (the kit hides its close routes through `canCloseTab`, and
-      // this plan refuses the programmatic path), and anything else closes
-      // together with the column, which stays empty until an expansion seeds
-      // the then-current default page.
+      // The docked surface's last tab closes together with the column, which stays
+      // empty until an expansion seeds the then-current default page.
       closeTab: (d, sessionId: string, tabId: TabId) => {
         d.bySession = seat(d, sessionId, s => advance(s, (state) => {
-          if (!canCloseTab(s, tabId)) return []
+          if (state.tabs[tabId] === undefined) return []
           if (!soleDockedTab(state, tabId)) return [{ type: 'closeTab', tabId }]
-          // The collapse also leaves fullscreen: the reopened column shows only
-          // the reseeded default page, which never earns the whole window.
+          // The collapse also leaves the expanded mode: the reopened column shows
+          // only the reseeded default page, which never earns that width.
           return [{ type: 'closeTab', tabId }, ...planSetMode(state, 'push'), ...planSetExpanded(state, false)]
         }, seed))
       },

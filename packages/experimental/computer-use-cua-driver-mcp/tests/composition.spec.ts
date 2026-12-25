@@ -56,7 +56,7 @@ class ScreenshotModel extends LlmAdapter {
 }
 
 async function load(mode?: string): Promise<{ ctx: Context; root: string; model: ScreenshotModel }> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-computer-use-mcp-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-computer-use-mcp-'))
   roots.push(root)
   const model = new ScreenshotModel()
   const modules = new Map<string, unknown>([
@@ -83,7 +83,7 @@ async function load(mode?: string): Promise<{ ctx: Context; root: string; model:
         reconnect: { initialDelayMs: 20, maxDelayMs: 40, maxAttempts: 2 },
       }
       : name === '@moonweaveai/orsus-attachment-local'
-        ? { dshHome: root }
+        ? { orsusHome: root }
         : name === '@moonweaveai/orsus-agent-loop' ? { agents: [] } : {},
   }))))
   const ctx = new Context()
@@ -185,8 +185,9 @@ describe('installed Cua Driver Loader composition', () => {
     expect(ctx.computerUse.providerName).toBeUndefined()
     expect(ctx.tools.get(TOOL)).toBeUndefined()
     const events = await driverEvents(root)
+    // An exit during the probe can also mean an older server, so the driver starts once more for the `initialize` handshake.
     expect(events.filter(event => event.event === 'discover')).toHaveLength(1)
-    expect(events.filter(event => event.event === 'start')).toHaveLength(1)
+    expect(events.filter(event => event.event === 'start')).toHaveLength(2)
     for (const event of events.filter(event => event.event === 'start')) expectProcessExited(event.pid)
   })
 })

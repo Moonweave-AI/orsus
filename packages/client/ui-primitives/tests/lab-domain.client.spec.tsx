@@ -164,11 +164,13 @@ describe('lab Blocks', () => {
     expect(screen.getByText('ReadCol').parentElement?.getAttribute('data-w')).toBe('full')
     expect(screen.getByText('BleedCol').parentElement?.getAttribute('data-w')).toBe('bleed')
 
-    // Uniform PeekFrame header: no Pin or Fullscreen buttons; prev, next, actions, copy, close remain.
+    // Inside a dockable panel the header's options menu holds float/pin and copy link.
     expect(screen.queryByRole('button', { name: kit.en.pinBesidePage })).toBeNull()
     expect(screen.queryByRole('button', { name: kit.en.unpinFloatOverPage })).toBeNull()
     expect(screen.queryByRole('button', { name: kit.en.openAsPage })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: kit.en.copyLink }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.detailOptions }))
+    expect(screen.getByRole('menuitem', { name: kit.en.pinPanel })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.copyLink }))
     expect(onCopy).toHaveBeenCalledOnce()
 
     fireEvent.click(screen.getByRole('button', { name: 'Ada' }))
@@ -215,7 +217,6 @@ describe('lab Blocks', () => {
           reason="Blocked"
           reasonTone="danger"
           control={<button type="button" onClick={onInnerBtn}>Inner</button>}
-          saved
           error="Failed"
           onClick={onSettingClick}
         />
@@ -336,13 +337,13 @@ describe('lab InlineProperty and DatePicker', () => {
     render(<Host />)
 
     // Text: open -> commit -> reopen -> cancel
-    fireEvent.click(screen.getByRole('button', { name: 'No name' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Name · No name' }))
     const textInp = screen.getByLabelText('Name')
     textInp.textContent = '  Hello  '
     fireEvent.input(textInp)
     fireEvent.keyDown(textInp, { key: 'Enter' })
     expect(onText).toHaveBeenCalledWith('Hello')
-    fireEvent.click(screen.getByRole('button', { name: 'No name' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Name · No name' }))
     fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' })
 
     // Number: valid, NaN (keeps previous), empty (null)

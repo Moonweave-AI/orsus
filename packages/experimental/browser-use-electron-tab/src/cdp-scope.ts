@@ -6,19 +6,10 @@
  * @module
  */
 
+import { targetInfoOf, type CdpMessage } from '@moonweaveai/orsus-experimental-browser-use-runtime'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { checkSiteNavigationPolicy, type SitePolicy } from './policy.ts'
 import { isTabTakeoverLockedMethod } from './signin-handoff.ts'
-
-/** One DevTools Protocol JSON message. */
-export interface CdpMessage {
-  readonly id?: number
-  readonly method?: string
-  readonly params?: Record<string, unknown>
-  readonly result?: Record<string, unknown>
-  readonly error?: { readonly code: number; readonly message: string }
-  readonly sessionId?: string
-}
 
 /** Result of evaluating a client CDP request through {@link CdpTabScope.fromClient}. */
 export type TabClientDecision =
@@ -81,7 +72,6 @@ export interface CdpTabScopeOptions {
 }
 
 const CDP_REFUSED = -32000
-const INTERNAL_ID_BASE = 0x4000_0000
 const DEFAULT_BROWSER_PRODUCT = 'Orsus-Electron-Tab/1.0'
 const DEFAULT_USER_AGENT = 'Orsus-Agent-Tab'
 
@@ -111,17 +101,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isCdpError(value: unknown): value is NonNullable<CdpMessage['error']> {
-  return isRecord(value) && typeof value.code === 'number' && typeof value.message === 'string'
-}
-
 function stringOf(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
-}
-
-function targetInfoOf(params: Record<string, unknown> | undefined): Record<string, unknown> {
-  const info = params?.targetInfo
-  return isRecord(info) ? info : {}
 }
 
 function parseHttpOrigin(rawUrl: string): URL | undefined {
@@ -145,44 +126,6 @@ export function cookieDomainMatchesHost(cookieDomain: string, pageHostname: stri
     return base.length > 0 && (host === base || host.endsWith(`.${base}`))
   }
   return host === domain
-}
-
-/**
- * Parse and validate one JSON-encoded CDP frame.
- * @param text - Incoming UTF-8 WebSocket text payload.
- * @param client - When `true`, require a client request envelope with an id below the reserved internal range.
- * @returns Validated CDP message, or `undefined` when malformed.
- */
-export function parseCdpMessage(text: string, client = false): CdpMessage | undefined {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch (_malformedJson) {
-    return undefined
-  }
-  if (!isRecord(value)) return undefined
-  const { id, method, params, result, error, sessionId } = value
-  if (id !== undefined && (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0)) return undefined
-  if (method !== undefined && (typeof method !== 'string' || method.length === 0)) return undefined
-  if (sessionId !== undefined && (typeof sessionId !== 'string' || sessionId.length === 0)) return undefined
-  if (params !== undefined && !isRecord(params)) return undefined
-  if (result !== undefined && !isRecord(result)) return undefined
-  if (error !== undefined && !isCdpError(error)) return undefined
-  if (client) {
-    if (id === undefined || id >= INTERNAL_ID_BASE || method === undefined || result !== undefined || error !== undefined) {
-      return undefined
-    }
-  } else if ((id === undefined) === (method === undefined)) {
-    return undefined
-  }
-  return {
-    ...(id === undefined ? {} : { id }),
-    ...(method === undefined ? {} : { method }),
-    ...(params === undefined ? {} : { params }),
-    ...(result === undefined ? {} : { result }),
-    ...(error === undefined ? {} : { error }),
-    ...(sessionId === undefined ? {} : { sessionId }),
-  }
 }
 
 type PendingKind = 'pass' | 'cookies' | 'navigate'

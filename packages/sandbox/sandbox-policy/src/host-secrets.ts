@@ -7,7 +7,7 @@
 import { join, resolve } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-credentials'
-import { defaultOrsusHome, legacyDshHome, resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { defaultOrsusHome, legacyDshHome, resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import type { SandboxReadDenyRequest } from '@moonweaveai/orsus-sandbox'
 import type { Session } from '@moonweaveai/orsus-session'
 
@@ -30,7 +30,7 @@ const READABLE_HOME_ENTRIES = ['orsus-runtimes', 'skills', 'AGENTS.md', 'attachm
  * @returns the uncanonicalized denial.
  */
 export function hostSecretReadDeny(ctx: Context, session: Session): SandboxReadDenyRequest {
-  const homes = [...new Set([resolveDshHome(), defaultOrsusHome(), legacyDshHome()])]
+  const homes = [...new Set([resolveOrsusHome(), defaultOrsusHome(), legacyDshHome()])]
   const credentials = ctx.get('credentials')
   const workingDirectoryEnv = resolve('.env')
   return {

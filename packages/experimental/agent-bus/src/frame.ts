@@ -108,6 +108,29 @@ export function frameEnvelope(envelope: Pick<BusEnvelope, 'from' | 'act' | 'thre
   ].join('\n')
 }
 
+/** Longest Inbox title taken from a message, in characters. */
+const INBOX_TITLE_MAX = 120
+
+/**
+ * Words of an envelope for a person's Inbox. The frame of {@link frameEnvelope} is for agents only.
+ * @param envelope - envelope being delivered.
+ * @returns the first line as the title; the body holds what the title leaves out, the deadline and the references.
+ */
+export function inboxWords(envelope: Pick<BusEnvelope, 'content' | 'deadline' | 'refs'>): { title: string; body: string } {
+  // Direction overrides could make a title read as something its sender did not write.
+  const text = envelope.content.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim()
+  const first = Array.from(text.replace(/\n.*$/s, ''))
+  const title = first.length > INBOX_TITLE_MAX ? `${first.slice(0, INBOX_TITLE_MAX - 1).join('')}…` : first.join('')
+  return {
+    title,
+    body: [
+      ...title === text ? [] : [text],
+      ...envelope.deadline === undefined ? [] : [`Due: ${envelope.deadline}`],
+      ...envelope.refs.length === 0 ? [] : [`Refers to: ${envelope.refs.map(ref => `${ref.kind} ${ref.id}`).join(', ')}`],
+    ].join('\n\n'),
+  }
+}
+
 /**
  * Source fields for a delivered envelope. `sender` is {@link memberKey}.
  * @param envelope - envelope being delivered.

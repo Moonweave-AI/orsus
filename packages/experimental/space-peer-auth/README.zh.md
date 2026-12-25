@@ -71,9 +71,13 @@ kind: "package-reference"
 
 所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。 Client 仅在所选空间与 Host 返回的身份所属空间一致时使用本机所有者租约。切换空间会终止原成员的视图投影。
 
-Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对传输 Peer 返回 `{ owner }`（没有适用的绑定时为 `null`），并忽略任何凭据请求头。可选的 Client 提供者 `spaceLocalOwnerBinding` 在建立连接、成员或空间状态改变后查询，Host 报告所有者时持有一个租约；没有显式登录时，Space 界面把该租约视为已登录成员的访问权限，因此首页、收件箱、规划和自动化无需登录提示即可加载。查询失败会连同 Remote 错误码记录到控制台，页面保持未登录状态。所有者被移除或空间被归档会在下一次 Host 调用时结束绑定；Client 收到对应事件后会重新获取租约。
+Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对传输 Peer 返回 `{ owner }`（没有适用的绑定时为 `null`），并忽略任何凭据请求头。可选的 Client 提供者 `spaceLocalOwnerBinding` 在建立连接、成员或空间状态改变后查询，Host 报告所有者时持有一个租约；没有显式登录时，Space 界面把该租约视为已登录成员的访问权限，因此首页、收件箱、规划和自动化无需登录提示即可加载。查询失败会连同 Remote 错误码记录到控制台，页面保持未登录状态。所有者被移除或空间被归档会在下一次 Host 调用时结束绑定；Client 收到对应事件后会重新获取租约，并在 Host 回答之前保留所有者正在看的页面。
 
-挂载 HTTP 监听器时，已验证的 Space 所有者可通过 `spacePublicLinks` 为指定的已保存文本修订发布或撤销只读链接。`publishPageLink` 仅返回一次带访问令牌的 URL，并替换原链接。`getPublicLink` 返回链接状态，但不返回令牌。URL 采用已配置的 Web 应用地址或监听器的绑定地址。Client 将回环地址标记为仅本机可用。没有 HTTP 监听器的桌面 IPC 或 Worker 部署无法提供公开链接。 链接不存在或已撤销时均显示相同的简短提示，并按浏览器语言偏好选择简体中文或英语。
+挂载 HTTP 监听器时，已验证的 Space 所有者可通过 `spacePublicLinks` 为指定的已保存文本修订发布或撤销只读链接。`publishPageLink` 仅返回一次带访问令牌的 URL，并替换原链接；`validDays` 使链接在 7 天或 30 天后失效。`getPublicLink` 返回链接状态，但不返回令牌。URL 采用已配置的 Web 应用地址或监听器的绑定地址。Client 将回环地址标记为仅本机可用。没有 HTTP 监听器的桌面 IPC 或 Worker 部署无法提供公开链接。 链接不存在或已撤销时均显示相同的简短提示，并按浏览器语言偏好选择简体中文或英语。页面会排版文档文本；其中提到的成员、页面、数据库或文件只以名称或通用词显示，不含标识或链接。
+
+只有所有者开启后（带 `comments` 的 `publishPageLink`，或 `setPageLinkComments`），链接才接收评论；新链接默认不接收。开启后页面列出公开评论，并给没有账号的访客一个纯表单，名字可不填。页面不运行脚本，不显示成员、邮箱或内部评论。以下情况拒绝提交：来自其他网站、不是表单编码、内容为空或超长、超过链接或网络地址的每小时上限、达到页面上限，以及链接已撤销、过期或已关闭评论。插件配置 `publicComments` 设置 `maxTextLength`（2000）、`maxNameLength`（60）、`perLinkPerHour`（30）、`perAddressPerHour`（10）和 `maxPerPage`（200），以及 `trustedProxies`（默认无）。每小时计数只保存在内存中。地址取自连接套接字，因此经反向代理时，请把 `trustedProxies` 设为代理的 IP 地址或 CIDR 网段；否则按地址的上限由所有访客共用。只有来自所列地址的连接才读取其 `X-Forwarded-For`（从右向左，跳过所列代理），因为其他人可以在其中写任意值；不是纯 IP 地址（不带端口）的值按套接字地址处理，也不读取标准的 `Forwarded` 头。IPv4 映射地址按 IPv4 计，IPv6 访客按 /64 网段限制。不是地址或网段的条目会在加载时报错。
+
+在属于某个 Space 的 Session 中，Host 只接受 owner、admin 或 member 的发送、停止和回答；guest、非成员和身份不明的调用方会以 `remote-access/denied` 被拒绝。member 只能恢复自己的 Session，owner 或 admin 可恢复任意 Session。账户登录时，本机使用者按该账户的角色行事；在该账户并非 owner 的 Space 中，Host 把请求里的 `owner` 记为该账户，并拒绝指名他人的请求。不属于任何 Space 的 Session 显示在最早的活跃 Space 中，因此该 Space 的 guest 在 owner 或 admin 授权之前只能阅读，且始终不能恢复；其他调用方在其中仍保有 Space owner 的权限，未登录账户、在本机使用的 Host 也是如此。编辑请求以会话标题指称会话，没有标题时称为未命名会话（`an untitled Session`），从不显示会话 id。没有标题的会话在编辑申请中以空标题表示，由各位读者的界面用自己的语言称呼。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现

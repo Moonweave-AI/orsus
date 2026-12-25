@@ -22,7 +22,7 @@ import {
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import {
-  connectFreshWorkspace, expandTurnProcesses, newEnglishPage, saveFailureShot,
+  connectFreshWorkspace, expandTurnProcesses, newEnglishPage, saveFailureShot, expandSidebarGroup,
 } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/question-composer', import.meta.url))
@@ -279,10 +279,10 @@ async function openSeededTranscript(fixtureText: string, seedId: string): Promis
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
 
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     return { scaffold, browser, page, tripwire }
@@ -335,10 +335,11 @@ describe('web e2e: resident question composer round trip', () => {
     await composer.waitFor({ timeout: MODE === 'record' ? 120_000 : 30_000 })
     await expect.poll(() => composer.getByText('Which color do you prefer?').count(), { timeout: 10_000 }).toBeGreaterThan(0)
 
-    const selectedRow = page.locator('[role="treeitem"][aria-selected="true"]')
+    const selectedRow = page.locator('[data-row-key] > [role="button"][aria-current="page"]')
     await expect.poll(() => selectedRow.locator('[data-state="warning"]').count(), { timeout: 10_000 }).toBe(1)
-    await expect.poll(() => selectedRow.getByText('Waiting for answer', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-    await expect.poll(() => selectedRow.getByText('Answer', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
+    await expect.poll(() => selectedRow.getByRole('img', { name: 'Waiting for answer', exact: true }).count(), { timeout: 10_000 }).toBe(1)
+    // The row names its state on the status mark alone: no compact "Answer" text beside the title.
+    expect(await selectedRow.getByText('Answer', { exact: true }).count()).toBe(0)
     expect(await selectedRow.getByText('now', { exact: true }).count()).toBe(0)
 
     if (MODE !== 'record') {
@@ -346,7 +347,7 @@ describe('web e2e: resident question composer round trip', () => {
       // golden below owns the resulting transcript.
       const snapshot = await captureStableAria(page, '[data-question-key]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
-      const sidebar = await captureStableAria(page, '[role="treeitem"][aria-selected="true"]', scaffold.workspaceCwd)
+      const sidebar = await captureStableAria(page, '[data-row-key] > [role="button"][aria-current="page"]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(SIDEBAR_EXPECTED, sidebar, MODE)
     }
 
@@ -440,14 +441,11 @@ describe('web e2e: resident question composer round trip', () => {
       // A strict Session-slot switch remounts the composer. Open a fresh blank
       // Session, then return to the still-waiting request and require its
       // Session-scoped store to restore both option and free-text drafts.
-      const originalRow = page.locator('[role="treeitem"]')
+      const originalRow = page.locator('[data-row-key] > [role="button"]')
         .filter({ hasText: 'Use the ask_user_question tool' }).first()
       await page.getByRole('button', { name: 'New session', exact: true }).last().click()
-      // Scope to the tree: the wide sidebar's New Session button carries the
-      // same visible label, and an unscoped match would either settle on the
-      // button before the row exists or trip strict mode once it does.
-      await page.getByRole('tree', { name: 'Work sessions' })
-        .getByText('New Session', { exact: true }).waitFor({ timeout: 15_000 })
+      // The blank Session has no sidebar row, so the waiting row losing the selection marks the switch.
+      await expect.poll(() => originalRow.getAttribute('aria-current'), { timeout: 15_000 }).toBeNull()
       await expect.poll(() => composer.count(), { timeout: 10_000 }).toBe(0)
       await originalRow.click()
       await composer.waitFor({ timeout: 15_000 })
@@ -481,6 +479,8 @@ describe('web e2e: resident question composer round trip', () => {
     expect(await page.locator('[data-question-key]').count()).toBe(0)
     expect(await selectedRow.locator('[data-state="warning"]').count()).toBe(0)
     await expect.poll(() => page.locator('[data-composer-input]').first().isEnabled(), { timeout: 10_000 }).toBe(true)
+    // The usage line counts the final step after the answer is already on the page.
+    await page.getByRole('button', { name: /^1 turn 2 steps/u }).waitFor()
     // The default golden pins Compact mode before process disclosure.
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(ANSWERED_EXPECTED, snapshot, MODE)
@@ -488,8 +488,8 @@ describe('web e2e: resident question composer round trip', () => {
     // even though Compact mode hides the process by default.
     await expandTurnProcesses(page)
     // A legacy call's answered row carries no pill and no read-only panel; its
-    // accessible name is the bare summary, as before timed questions existed.
-    const answeredRow = page.getByRole('button', { name: 'Ask question 1/1 answered', exact: true })
+    // accessible name is the summary and the call's duration.
+    const answeredRow = page.getByRole('button', { name: /^Ask question 1\/1 answered (\d+ms|\d+\.\ds)$/ })
     await answeredRow.click()
     await page.getByText('Which color do you prefer?', { exact: true }).waitFor({ timeout: 10_000 })
     expect(await page.getByText('Blue', { exact: true }).count()).toBeGreaterThanOrEqual(1)
@@ -564,7 +564,7 @@ describe.skipIf(MODE === 'record')('web e2e: cancelled question transcript', () 
     const { page: cancelledPage, scaffold, tripwire } = seeded
     onTestFailed(() => saveFailureShot(cancelledPage, 'web-e2e-question-cancelled-row'))
     await expandTurnProcesses(cancelledPage)
-    const row = cancelledPage.getByRole('button', { name: 'Ask question cancelled', exact: true })
+    const row = cancelledPage.getByRole('button', { name: 'Ask question cancelled 1ms', exact: true })
     await row.waitFor({ timeout: 15_000 })
     await row.click()
 
@@ -653,11 +653,11 @@ describe.skipIf(MODE === 'record')('web e2e: late-answered question transcript',
     await reply.waitFor({ state: 'attached', timeout: 15_000 })
     expect(await reply.count()).toBe(1)
     expect(await latePage.locator('[data-chat-flow-kind="turn-trigger"]').count()).toBe(0)
-    expect(await reply.isVisible()).toBe(false)
+    // A range without a Tool call gets no group title to fold behind (ChatGroupSeat), so the reply shows at once.
+    await reply.waitFor({ state: 'visible', timeout: 15_000 })
     // Whether the answer beat the timeout is the agent's pacing, not something
     // a reader of the row has to reason about.
     await expandTurnProcesses(latePage)
-    await reply.waitFor({ state: 'visible', timeout: 15_000 })
     const row = latePage.locator('[data-tool="ask_user_question"]')
     await row.waitFor({ timeout: 15_000 })
     await row.getByRole('button', { name: 'Ask question', exact: true }).click()
@@ -680,7 +680,9 @@ describe.skipIf(MODE === 'record')('web e2e: late-answered question transcript',
     const recordedCustom = review.getByRole('textbox')
     expect(await recordedCustom.inputValue()).toBe('Answered after the timeout')
     expect(await recordedCustom.isDisabled()).toBe(true)
-    expect(await latePage.getByRole('banner').getByText('Needs you', { exact: true }).count()).toBe(0)
+    const conversation = latePage.getByRole('main')
+    expect(await conversation.getByText('Waiting for answer', { exact: true }).count()).toBe(0)
+    expect(await conversation.getByText('Needs approval', { exact: true }).count()).toBe(0)
     expect(await review.getByRole('button', { name: 'Submit' }).count()).toBe(0)
     expect(await review.getByRole('button', { name: 'Skip' }).count()).toBe(0)
 

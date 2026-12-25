@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-06-20-unify-agent-and-session-id.md
 /agent-note-unify-the-agent-id-and-the-session-id:
-  en: a3b5f1ad744e332a
-  zh: f56748eb6f1c1e8f
+  en: 6df36bcf7ce1fb51
+  zh: 596f1330467c8ea5
 /agent-note-unify-the-agent-id-and-the-session-id/problem:
-  en: 98310c2d52fdf13b
-  zh: ccea68b6f7b55b2c
+  en: fc2a71a1d412b476
+  zh: ab7ef1b32ced5bab
 /agent-note-unify-the-agent-id-and-the-session-id/decision:
   en: 58fe3d6c1fbe5aff
   zh: 564332602546955e

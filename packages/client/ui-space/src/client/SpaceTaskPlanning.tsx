@@ -38,7 +38,7 @@ export function SpaceTaskDraftKickoff({ taskId, plannerId, revision, canStart, s
   return <div className={css.kickoff}>
     {state.kind === 'admitted'
       ? <Button size="sm" variant="ghost" onClick={() => { openSession(state.sessionId) }}>{t('work.task.openDraftSession')}</Button>
-      : <Button size="sm" variant="outline" disabled={state.kind === 'pending'} aria-busy={state.kind === 'pending'}
+      : <Button size="sm" variant="secondary" disabled={state.kind === 'pending'} aria-busy={state.kind === 'pending'}
         onClick={() => { void draft() }}>
         <IconSparkleRegular size={14} />{t('work.task.draftWithAgent')}
       </Button>}
@@ -80,9 +80,9 @@ export function SpaceTaskDraftReview({ draft, editable, t, commit }: Pick<SpaceI
     <ol className={css.steps}>{steps.map(step => <li key={step.id}>
       <div><span>{step.title}</span>{step.acceptance.length === 0 ? null : <p>{step.acceptance.join(' · ')}</p>}</div>
       {!editable ? null : <div className={css.actions} role="group" aria-label={t('work.task.setStepDecision', { title: step.title })}>
-        <Button size="sm" variant={decisions.get(step.id) === 'adopt' ? 'outline' : 'ghost'} disabled={pending}
+        <Button size="sm" variant={decisions.get(step.id) === 'adopt' ? 'secondary' : 'ghost'} disabled={pending}
           aria-pressed={decisions.get(step.id) === 'adopt'} onClick={() => { decide(step.id, 'adopt') }}>{t('work.task.adoptStep')}</Button>
-        <Button size="sm" variant={decisions.get(step.id) === 'drop' ? 'outline' : 'ghost'} disabled={pending}
+        <Button size="sm" variant={decisions.get(step.id) === 'drop' ? 'secondary' : 'ghost'} disabled={pending}
           aria-pressed={decisions.get(step.id) === 'drop'} onClick={() => { decide(step.id, 'drop') }}>{t('work.task.dropStep')}</Button>
       </div>}
     </li>)}</ol>

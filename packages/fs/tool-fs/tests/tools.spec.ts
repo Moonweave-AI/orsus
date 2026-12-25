@@ -953,8 +953,8 @@ describe('sandbox escalation API (write/edit)', () => {
 
   /** Pin both Harness homes to fixture paths that do not exist, so the stamped protection is machine-independent. */
   function fixtureHarnessHomes(): SandboxExecutionPolicy['hostSecretProtection'] {
-    const userHome = resolve('/dsh-fixture-user')
-    const configured = resolve('/dsh-fixture-harness-home')
+    const userHome = resolve('/orsus-fixture-user')
+    const configured = resolve('/orsus-fixture-harness-home')
     onTestFinished(() => { vi.unstubAllEnvs() })
     vi.stubEnv('HOME', userHome)
     vi.stubEnv('USERPROFILE', userHome)

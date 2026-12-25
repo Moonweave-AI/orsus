@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-bench/pack
  */
 
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
@@ -61,7 +62,11 @@ export interface PackEvaluation {
   readonly verdict: PackVerdict
 }
 
-const manifestSchema = z.strictObject({
+/**
+ * Schema of a pack's `eval/manifest.json`: every field of {@link PackEvalManifest} is required, ranges are checked,
+ * and unknown fields are rejected.
+ */
+export const packEvalManifestSchema: z.ZodType<PackEvalManifest> = z.strictObject({
   suite: z.string().min(1),
   version: z.string().min(1),
   image: z.string().min(1),
@@ -84,6 +89,50 @@ function invalidPack(message: string, cause?: unknown): BenchError {
   return new BenchError(`Pack evaluation is invalid: ${message}`, 'BENCH_SUITE_INVALID', cause === undefined ? undefined : { cause })
 }
 
+/** What a pack grader reads of one finished task: the task's id and data, and the final answer. */
+export interface PackAnswerInput {
+  /** Context of the graded task. */
+  readonly context: { readonly task: Pick<BenchTask, 'id' | 'data'> }
+  /** Transcript of the finished task. */
+  readonly transcript: Pick<GradeInput['transcript'], 'answer'>
+}
+
+/**
+ * Read the data, the `category` data field, and the answer of a finished pack task.
+ * @param input - the task context and the transcript.
+ * @returns the task data (empty when absent), its category (empty when absent or not a string), and the untrimmed answer.
+ */
+export function packTaskAnswer(input: PackAnswerInput): {
+  readonly data: Readonly<Record<string, unknown>>
+  readonly category: string
+  readonly answer: string
+} {
+  const data = input.context.task.data ?? {}
+  return { data, category: typeof data['category'] === 'string' ? data['category'] : '', answer: input.transcript.answer }
+}
+
+/**
+ * Read the non-blank strings of a task data field.
+ * @param value - value of the field.
+ * @returns the non-blank string entries, untrimmed and in order; empty when `value` is not an array.
+ */
+export function nonBlankStrings(value: unknown): readonly string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+    : []
+}
+
+/**
+ * Compare a graded number with its expected value.
+ * @param actual - value from the answer.
+ * @param expected - expected value.
+ * @param tolerance - largest accepted absolute difference.
+ * @returns whether `actual` is a finite number within `tolerance` of `expected`.
+ */
+export function isWithinTolerance(actual: unknown, expected: number, tolerance: number): boolean {
+  return typeof actual === 'number' && Number.isFinite(actual) && Math.abs(actual - expected) <= tolerance
+}
+
 /**
  * Grader that passes a task when the trimmed answer equals the task's `expected` data value.
  * @param input - the task context and the transcript.
@@ -95,6 +144,29 @@ export function exactAnswerGrade(input: {
 }): Promise<Grade> {
   const passed = input.transcript.answer.trim() === input.context.task.data?.['expected']
   return Promise.resolve({ passed, score: passed ? 1 : 0 })
+}
+
+/**
+ * Read the JSON object a graded answer carries, either as the whole trimmed answer or inside the first fenced code block
+ * (optionally tagged `json`).
+ * @param answer - final answer of the agent.
+ * @returns the parsed object; `undefined` when the candidate text is not JSON or is an array, `null`, or a primitive,
+ *   so a grader fails the task instead of throwing.
+ */
+export function parseAnswerJsonObject(answer: string): Record<string, unknown> | undefined {
+  const trimmed = answer.trim()
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/iu.exec(trimmed)
+  const candidate = fenced?.[1]?.trim() ?? trimmed
+  try {
+    const parsed: unknown = JSON.parse(candidate)
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined
+  } catch (error: unknown) {
+    // A non-JSON answer is a failed task, not a grader error.
+    void error
+    return undefined
+  }
 }
 
 /**
@@ -110,7 +182,7 @@ export async function loadPackSuite(options: {
   readonly manifest: URL
   readonly grade: BenchSuite['grade']
 }): Promise<PackSuite> {
-  const parsed = manifestSchema.safeParse(await readJson(options.manifest, 'manifest'))
+  const parsed = packEvalManifestSchema.safeParse(await readJson(options.manifest, 'manifest'))
   if (!parsed.success) {
     const where = parsed.error.issues.slice(0, 1).map(issue => issue.path.map(String).join('.')).join('')
     throw invalidPack(`manifest field "${where}" is missing or has the wrong type or range.`)
@@ -120,13 +192,7 @@ export async function loadPackSuite(options: {
   if (!tasksUrl.href.startsWith(new URL('.', options.manifest).href)) {
     throw invalidPack('tasks must name a file inside the manifest directory.')
   }
-  return {
-    id: manifest.suite,
-    version: manifest.version,
-    image: manifest.image,
-    setup: manifest.setup,
-    preset: manifest.preset,
-    thresholds: manifest.thresholds,
+  return packSuiteFromManifest(manifest, {
     loadTasks: async ({ limit }): Promise<readonly BenchTask[]> => {
       const tasks = await readJson(tasksUrl, 'tasks file')
       if (!Array.isArray(tasks)) throw invalidPack('the tasks file must hold a JSON array of tasks.')
@@ -134,6 +200,70 @@ export async function loadPackSuite(options: {
       return limit === undefined ? typed : typed.slice(0, limit)
     },
     grade: options.grade,
+  })
+}
+
+/**
+ * Build a suite from the evaluation manifest bundled with a pack without `await`, for a pack that exports its suite as
+ * a module constant.
+ * @param options - pack name, manifest location, and the grader code.
+ * @param options.pack - pack name used in error messages, for example `finance`.
+ * @param options.manifest - `file:` URL of `eval/manifest.json`; its tasks file resolves inside the same directory.
+ * @param options.grade - grader of one finished task.
+ * @returns the suite with the manifest's thresholds; tasks load from the tasks file when a run starts, and loading
+ *   rejects with `BENCH_SUITE_INVALID` when that file does not hold a JSON array.
+ * @throws BenchError `BENCH_SUITE_INVALID` when the manifest cannot be read or parsed, fails the manifest schema, or
+ *   names a tasks file outside its directory.
+ */
+export function loadBundledPackSuite(options: {
+  readonly pack: string
+  readonly manifest: URL
+  readonly grade: BenchSuite['grade']
+}): PackSuite {
+  const invalid = (message: string, cause?: unknown): BenchError =>
+    new BenchError(`Pack ${options.pack} ${message}`, 'BENCH_SUITE_INVALID', cause === undefined ? undefined : { cause })
+  let rawManifest: unknown
+  try {
+    rawManifest = JSON.parse(readFileSync(fileURLToPath(options.manifest), 'utf8'))
+  } catch (error: unknown) {
+    throw invalid('eval/manifest.json could not be read or parsed.', error)
+  }
+  const parsed = packEvalManifestSchema.safeParse(rawManifest)
+  if (!parsed.success) throw invalid('eval/manifest.json failed schema validation.')
+  const manifest = parsed.data
+  const tasksUrl = new URL(manifest.tasks, options.manifest)
+  if (!tasksUrl.href.startsWith(new URL('.', options.manifest).href)) throw invalid('tasks path escapes eval directory.')
+  return packSuiteFromManifest(manifest, {
+    loadTasks: async ({ limit }): Promise<readonly BenchTask[]> => {
+      const rawTasks: unknown = JSON.parse(await readFile(fileURLToPath(tasksUrl), 'utf8'))
+      if (!Array.isArray(rawTasks)) throw invalid('eval/tasks.json must contain a JSON array.')
+      const tasks = rawTasks as BenchTask[]
+      return limit === undefined ? tasks : tasks.slice(0, limit)
+    },
+    grade: options.grade,
+  })
+}
+
+/**
+ * Build the suite a validated pack manifest describes, for packs that read the manifest themselves.
+ * @param manifest - validated manifest, for example the output of {@link packEvalManifestSchema}.
+ * @param parts - the pack's task loader and grader.
+ * @returns the suite with the manifest's id, version, image, setup, preset, and thresholds; its cost estimate is
+ *   `costPerTaskUsd` times the task count.
+ */
+export function packSuiteFromManifest(
+  manifest: PackEvalManifest,
+  parts: Pick<BenchSuite, 'loadTasks' | 'grade'>,
+): PackSuite {
+  return {
+    id: manifest.suite,
+    version: manifest.version,
+    image: manifest.image,
+    setup: manifest.setup,
+    preset: manifest.preset,
+    thresholds: manifest.thresholds,
+    loadTasks: parts.loadTasks,
+    grade: parts.grade,
     estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
   }
 }

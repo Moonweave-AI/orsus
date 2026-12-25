@@ -1,6 +1,6 @@
 /**
  * Pure isomorphic entity reference URI codec (`orsus://<kind>/<id>[?space=<spaceId>][#<anchor>]`,
- * with legacy `orsus://` read/parse compatibility),
+ * with legacy `dsh://` read/parse compatibility),
  * lossless lexical scanner (ignoring fenced code blocks, inline code spans, and backslash escapes),
  * and shorthand prefix grammar. Zero Node or Cordis runtime dependencies so both Host and Client bundles
  * can import `@moonweaveai/orsus-entity-ref/types`.
@@ -44,7 +44,7 @@ export interface EntityRef {
   readonly display: EntityRefDisplay
 }
 
-/** Parsed fields of a `orsus://<kind>/<id>[?space=...][#<anchor>]` (or legacy `orsus://`) URI. */
+/** Parsed fields of an `orsus://<kind>/<id>[?space=...][#<anchor>]` (or legacy `dsh://`) URI. */
 export interface ParsedEntityUri {
   readonly kind: string
   readonly id: string
@@ -84,7 +84,7 @@ export interface EntityPrefixRule {
 
 /** Options controlling {@link scanEntityRefs} and {@link extractEntityRefs}. */
 export interface ScanEntityRefsOptions {
-  /** Shorthand prefix rules to evaluate alongside `orsus://` (and legacy `orsus://`), Markdown links, and `[[...]]` wikilinks. */
+  /** Shorthand prefix rules to evaluate alongside `orsus://` (and legacy `dsh://`), Markdown links, and `[[...]]` wikilinks. */
   readonly rules?: readonly EntityPrefixRule[]
   /** When false, skip shorthand prefix scanning and match only explicit URIs, links, and wikilinks. */
   readonly includeShorthand?: boolean
@@ -220,7 +220,7 @@ export function parseEntityUri(raw: string): ParsedEntityUri | undefined {
 }
 
 /**
- * Whether a string is a valid `orsus://` (or legacy `orsus://`) entity URI.
+ * Whether a string is a valid `orsus://` (or legacy `dsh://`) entity URI.
  * @param raw - candidate string.
  * @returns true when {@link parseEntityUri} succeeds.
  */
@@ -386,7 +386,7 @@ function overlaps(ranges: readonly { readonly start: number; readonly end: numbe
 }
 
 /**
- * Scan text for all entity references (`[label](orsus://...)`, bare `orsus://...`, legacy `orsus://...`,
+ * Scan text for all entity references (`[label](orsus://...)`, bare `orsus://...`, legacy `dsh://...`,
  * `[[kind:id|label]]`, and shorthand prefixes such as `CAN-42`) while ignoring fenced code blocks, inline code
  * spans, and backslash escapes.
  * @param text - source Markdown or plain prose.
@@ -483,7 +483,7 @@ export function scanEntityRefs(text: string, options: ScanEntityRefsOptions = {}
     }
   }
 
-  // Pass 3: Bare `orsus://...` and legacy `orsus://...` URIs
+  // Pass 3: Bare `orsus://...` and legacy `dsh://...` URIs
   for (const seg of segments) {
     let searchFrom = 0
     for (;;) {

@@ -11,7 +11,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: none
 
 - id: agent-instructions
@@ -61,6 +61,6 @@
       name: '@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp'
       config:
         command: !!js process.execPath
-        args: [driver.mjs, .dsh/computer-use-fixture]
+        args: [driver.mjs, .orsus/computer-use-fixture]
         reconnect:
           enabled: false

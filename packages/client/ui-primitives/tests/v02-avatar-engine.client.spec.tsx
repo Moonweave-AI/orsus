@@ -2,9 +2,9 @@
 /** V02 regression suite covering R01 unified avatar engine, priority guards, motion pauses, SHA-256 refs, and safe SVG rendering. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Avatar, hueOf, initialsOf, kit } from '../src/index.ts'
+import { Avatar, initialsOf, kit } from '../src/index.ts'
 import { Bot, renderSafeDeclarativeSvg } from '../src/avatar/Bot.tsx'
 
 const DIGEST = 'a'.repeat(64)
@@ -26,8 +26,14 @@ describe('V02 unified avatar identity and persistence refs', () => {
     expect(initialsOf('张明远')).toBe('张')
     expect(kit.initials('张明远')).toBe('张')
     expect(initialsOf('Ada Lovelace')).toBe('AL')
-    expect(hueOf('resident-1')).toBe(hueOf('resident-1'))
     expect(kit.hueAngleOf('resident-1')).toBe(kit.hueAngleOf('resident-1'))
+  })
+
+  it.each([['林小雨', '林'], ['Ada Lovelace', 'AL']])('draws %s with %s in the hue of the name', (name, letters) => {
+    render(<Avatar kind="human" name={name} />)
+    const person = screen.getByRole('img', { name })
+    expect(person.textContent).toBe(letters)
+    expect(person.style.getPropertyValue('--dsw-av-hue')).toBe(String(kit.hueAngleOf(name)))
   })
 
   it('keeps face shape and color identical across renames when seedId or v1 asset ref is set', () => {

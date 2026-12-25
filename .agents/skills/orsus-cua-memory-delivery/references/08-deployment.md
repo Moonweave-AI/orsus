@@ -7,7 +7,7 @@ Read these first:
 - `apps/desktop/README.md` and `apps/desktop/packaging/README.md`;
 - `apps/desktop/windows-signing/README.md` (required before any Windows packaging or signing);
 - `.github/workflows/release-desktop.yml`;
-- `docs/upgrade-guide/` and the `dsh-create-upgrade-guide` skill.
+- `docs/upgrade-guide/` and the `orsus-create-upgrade-guide` skill.
 
 ## Contents
 
@@ -30,7 +30,7 @@ Read these first:
 | Piece | Delivered by | Where it runs |
 |---|---|---|
 | Desktop app with all plugins | `release-desktop.yml` → electron-builder → COS/CDN | Person's machine |
-| macOS helper (`dsh-cua-native` today, extended) | Built in the macOS jobs, signed with the app, unpacked from asar | Person's Mac |
+| macOS helper (`orsus-cua-native` today, extended) | Built in the macOS jobs, signed with the app, unpacked from asar | Person's Mac |
 | Windows helper (new, if CU-4 chooses native code) | Built in the Windows jobs, signed | Person's PC |
 | Linux helper or libraries | Packaged in AppImage, deb and tar.gz | Person's Linux machine |
 | Speech recognition models | Pinned manifest; downloaded on first use | Person's machine (`ORSUS_HOME`) |
@@ -76,7 +76,7 @@ The packaging config is `apps/desktop/scripts/electron-builder-config.mjs` (the 
 **Helper signing.**
 
 - Every helper binary is signed with the hardened runtime and the same team, included in notarization, and listed in `asarUnpack`.
-- The current `cua-macos` package builds `native/bin/darwin-<arch>/dsh-cua-native` with `pnpm --filter @moonweaveai/orsus-experimental-cua-macos run build:native`. Make the release jobs build and sign it for both architectures. Check how it reaches the app today before changing anything.
+- The current `cua-macos` package builds `native/bin/darwin-<arch>/orsus-cua-native` with `pnpm --filter @moonweaveai/orsus-experimental-cua-macos run build:native`. Make the release jobs build and sign it for both architectures. Check how it reaches the app today before changing anything.
 
 **Window levels.** The bar and overlay use the `screen-saver` level and `visibleOnAllWorkspaces` with `visibleOnFullScreen`. Test them over full-screen apps and in Stage Manager.
 
@@ -177,7 +177,7 @@ The packaging config is `apps/desktop/scripts/electron-builder-config.mjs` (the 
 - The desktop has a test and a production update environment (`ORSUS_DESKTOP_AUTO_UPDATE_ENV`, `apps/desktop/scripts/desktop-auto-update-environment.mjs`) and a rollback script (`apps/desktop/scripts/desktop-rollback.ts`).
 - Release to test first. After the owner's acceptance in the packaged test build, promote to production.
 - Full screen and agent computers ship behind their existing Settings switches: off until the person turns them on. Memory is already on. The memory UI change ships with the release that carries MU-3.
-- `ORSUS_DESKTOP_MINIMAL=1` must keep working. It is the escape hatch that loads only the minimal composition.
+- There is one composition. The owner retired the reduced desktop start (`ORSUS_DESKTOP_MINIMAL`) on 2026-12-24.
 - **Rollback.** If a release breaks computer use or memory, roll back with the existing script. Session data must stay readable by the previous version: new events are ignorable, or follow the format policy.
 
 ## Upgrade guides

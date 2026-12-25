@@ -23,6 +23,7 @@ import { initialShortcutConfig } from '@moonweaveai/orsus-client-shortcuts/proto
 import {
   INTERACTIVE_SELECTOR, RECALL_MARK, isDraggableAt, type RegionRect,
 } from '@moonweaveai/orsus-client-web/src/window-drag/regions.ts'
+import { ensurePersonalSpace, openPlugin, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
@@ -30,6 +31,8 @@ import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './suppor
 interface CollectedRegion extends RegionRect {
   /** Whether the element itself matches the interactive selector. */
   readonly interactive: boolean
+  /** Tag, class names, and data attributes of the element, for the failure message. */
+  readonly element: string
   /** Sample points at which the browser's hit test reaches this element or its content. */
   readonly hits: readonly (readonly [number, number])[]
 }
@@ -85,6 +88,7 @@ async function collectedRegions(page: Page, selector: string): Promise<Collected
       height: number
       draggable: boolean
       interactive: boolean
+      element: string
       hits: [number, number][]
     }[] = []
     for (const element of Array.from(document.querySelectorAll('*'))) {
@@ -122,6 +126,7 @@ async function collectedRegions(page: Page, selector: string): Promise<Collected
         height: rect.height,
         draggable: region === 'drag',
         interactive,
+        element: [element.tagName, element.getAttribute('class') ?? '', ...element.getAttributeNames().filter(name => name.startsWith('data-'))].join(' '),
         hits,
       })
     }
@@ -143,6 +148,19 @@ function swallowedBoxes(regions: readonly CollectedRegion[]): string[] {
     .filter(region => region.interactive)
     .filter(region => region.hits.some(([x, y]) => isDraggableAt(regions, x, y)))
     .map(region => `${Math.round(region.x)},${Math.round(region.y)} ${Math.round(region.width)}x${Math.round(region.height)}`)
+}
+
+/**
+ * Name the collected boxes over a point, for the failure message.
+ * @param regions - collected boxes in DOM order.
+ * @param x - viewport x.
+ * @param y - viewport y.
+ * @returns one description per box, in DOM order.
+ */
+function boxesAt(regions: readonly CollectedRegion[], x: number, y: number): string {
+  return regions
+    .filter(region => x >= region.x && x < region.x + region.width && y >= region.y && y < region.y + region.height)
+    .map(region => `${region.draggable ? 'drag' : 'no-drag'} ${region.element}`).join('; ')
 }
 
 /**
@@ -169,14 +187,16 @@ function firstRecallPulse(page: Page): Promise<boolean> {
 }
 
 /**
- * Wait until nothing under the page is animating, so a probe measures the settled
- * layout instead of a frame of a column slide.
+ * Wait until every animation with an end has reached it, so a probe measures the settled
+ * layout instead of a frame of a column slide. An agent's avatar moves for as long as it shows.
  * @param page - the page under test.
  */
 async function settled(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.getAnimations()
-    .every(animation => animation.playState === 'finished' || animation.playState === 'idle')),
-  { timeout: 20_000 }).toBe(true)
+    .filter(animation => animation.playState !== 'finished' && animation.playState !== 'idle'
+      && animation.effect?.getComputedTiming().endTime !== Infinity)
+    .map(animation => animation.effect instanceof KeyframeEffect ? animation.effect.target?.outerHTML.slice(0, 120) : '')),
+  { timeout: 20_000 }).toEqual([])
 }
 
 describe('web e2e: macOS window drag coverage', () => {
@@ -184,11 +204,13 @@ describe('web e2e: macOS window drag coverage', () => {
   let browser: Browser
 
   beforeAll(async () => {
-    // A manageable profile: the plugin page draws its card list — and so its
-    // detail views — only when the deployment runs a profile it can manage.
+    // A manageable profile: Customize draws its plugin cards — and so their
+    // pages — only when the deployment runs a profile it can manage.
     scaffold = await launchWebScaffold({
+      ...ORGANIZATION_PROFILE,
       profile: { packages: [{ dir: join(FIXTURE_PLUGINS, 'fixture-live-client') }] },
     })
+    await ensurePersonalSpace(scaffold)
     browser = await chromium.launch()
   }, 180_000)
 
@@ -229,13 +251,12 @@ describe('web e2e: macOS window drag coverage', () => {
       if (agent === undefined) throw new Error('connected workspace did not create an Agent')
       agent.session.append('turn/start', { turn: 1 })
       const pulsing = firstRecallPulse(page)
-      await page.locator('[data-sidebar-right-expand]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await page.locator('[data-sidebar-right-panel][data-sidebar-right-open]').waitFor({ timeout: 15_000 })
-      // The panel slides in from the frame's right edge; probing before the slide
-      // settles measures the hidden position, where the band does not reach.
+      // The panel takes its place beside the Conversation, 8px inside the frame's right edge.
       await expect.poll(async () => page.locator('[data-sidebar-right-panel]').evaluate((element) => {
         const rect = element.getBoundingClientRect()
-        return Math.round(innerWidth - rect.right) === 0
+        return Math.round(innerWidth - rect.right) === 8
           && element.getAnimations({ subtree: true })
             .every(animation => animation.playState === 'finished' || animation.playState === 'idle')
       }), { timeout: 15_000 }).toBe(true)
@@ -252,6 +273,7 @@ describe('web e2e: macOS window drag coverage', () => {
 
       const regions = await collectedRegions(page, INTERACTIVE_SELECTOR)
       const strip = await rectOf(page, '[data-dockkit-strip]')
+      const tab = await rectOf(page, '[data-dockkit-strip] [data-dockkit-tab]')
       const panel = await rectOf(page, '[data-sidebar-right-panel]')
       const tabs = await rectOf(page, '[data-conversation-tabs]')
       const header = await rectOf(page, '[data-slot="conversation.header"] > header')
@@ -263,8 +285,8 @@ describe('web e2e: macOS window drag coverage', () => {
       const probes: CoverageProbe[] = [
         {
           row: 'right sidebar panel strip',
-          what: 'the strip row top inset, above the controls',
-          at: () => [strip.x + strip.width / 2, strip.y + 4],
+          what: 'the strip row top inset, above the open tab',
+          at: () => [tab.x + tab.width / 2, (strip.y + tab.y) / 2],
           drag: true,
         },
         {
@@ -320,7 +342,7 @@ describe('web e2e: macOS window drag coverage', () => {
       for (const probe of probes) {
         const [x, y] = probe.at()
         const expected = `${probe.row}: ${probe.what} at ${Math.round(x)},${Math.round(y)}`
-          + (probe.gap === undefined ? '' : ` (recorded gap — ${probe.gap})`)
+          + (probe.gap === undefined ? '' : ` (recorded gap — ${probe.gap})`) + `, under ${boxesAt(regions, x, y)}`
         expect(isDraggableAt(regions, x, y), expected).toBe(probe.drag)
       }
 
@@ -340,6 +362,7 @@ describe('web e2e: macOS window drag coverage', () => {
   it('keeps the Conversation header draggable over the collapsed column, and the seat out of it', async () => {
     const { page, tripwire } = await darwinPage()
     try {
+      await connectFreshWorkspace(page, scaffold.workspaceCwd)
       await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
       await page.locator('[data-shell-leading]').waitFor({ state: 'visible', timeout: 15_000 })
       await settled(page)
@@ -351,7 +374,7 @@ describe('web e2e: macOS window drag coverage', () => {
       // the Conversation header owns the run.
       expect(
         isDraggableAt(regions, header.x + 40, header.y + 4),
-        'the Conversation header over the frame’s left edge',
+        `the Conversation header over the frame’s left edge, under ${boxesAt(regions, header.x + 40, header.y + 4)}`,
       ).toBe(true)
       expect(
         isDraggableAt(regions, seat.x + seat.width / 2, seat.y + seat.height / 2),
@@ -368,34 +391,28 @@ describe('web e2e: macOS window drag coverage', () => {
     }
   }, 120_000)
 
-  it('keeps an entry page’s chrome row draggable', async () => {
+  it('keeps the page bar of every kind of page draggable', async () => {
     const { page, tripwire } = await darwinPage()
     try {
-      await page.getByRole('button', { name: 'Plugins', exact: true }).click()
-      const head = page.locator('[class*="pageHead"]').first()
-      await head.waitFor({ timeout: 15_000 })
-      await settled(page)
-      const rect = await head.evaluate((element) => {
-        const box = element.getBoundingClientRect()
-        return { x: box.x, y: box.y, width: box.width, height: box.height }
-      })
-
-      const regions = await collectedRegions(page, INTERACTIVE_SELECTOR)
-      // The row starts at the window's top edge: a page inset above it would be a strip
-      // no drag region covers, which is the dead band at the very top of this page.
-      expect(rect.y, 'the page head starts at the window’s top edge').toBeLessThanOrEqual(0.5)
-      // The page head owns its run, clearance included: that is the entry page's
-      // window strip, with no frame band behind it.
-      expect(
-        isDraggableAt(regions, rect.x + 40, rect.y + 8),
-        'the plugin manager page head',
-      ).toBe(true)
-      expect(
-        isDraggableAt(regions, rect.x + 40, rect.y + rect.height + 40),
-        'the page body below the head',
-      ).toBe(false)
-
-      expect(swallowedBoxes(regions), 'interactive boxes inside the drag surface').toEqual([])
+      // The shared page bar, then pages that draw a header of their own.
+      for (const [hash, bar] of [
+        ['#/customize/plugins', 'main nav[data-window-drag]'],
+        ['#/inbox', 'main header[data-window-drag]'],
+        ['#/org', 'main header[data-window-drag]'],
+        ['#/projects', 'main [data-window-drag]'],
+        ['#/messages', 'main [data-window-drag]'],
+      ] as const) {
+        await page.evaluate((next) => { window.location.hash = next }, hash)
+        await page.locator(bar).first().waitFor({ timeout: 20_000 })
+        await settled(page)
+        const rect = await rectOf(page, bar)
+        const regions = await collectedRegions(page, INTERACTIVE_SELECTOR)
+        // The page sheet stands at most 8px inside the window, so its bar is the window's top strip.
+        expect(rect.y, `${hash}: the bar tops the page sheet`).toBeLessThanOrEqual(8)
+        expect(isDraggableAt(regions, rect.x + rect.width / 2, rect.y + 3), `${hash}: the page bar`).toBe(true)
+        expect(isDraggableAt(regions, rect.x + rect.width / 2, rect.y + rect.height + 40), `${hash}: the page body`).toBe(false)
+        expect(swallowedBoxes(regions), `${hash}: interactive boxes inside the drag surface`).toEqual([])
+      }
       expect(tripwire.pageErrors).toEqual([])
     } catch (error) {
       await saveFailureShot(page, 'window-drag-coverage-entry-page')
@@ -405,61 +422,34 @@ describe('web e2e: macOS window drag coverage', () => {
     }
   }, 120_000)
 
-  it('keeps a detail page’s head row draggable and its body out of the drag surface', async () => {
+  it('keeps a plugin’s own page draggable at its bar and nowhere in its body', async () => {
     const { page, tripwire } = await darwinPage()
     try {
-      await page.getByRole('button', { name: 'Plugins', exact: true }).click()
-      const cards = page.locator('[data-plugin-package], [data-plugin-item]')
-      await cards.first().waitFor({ timeout: 30_000 })
+      await openPlugin(page, '@fixture/live-client')
       await settled(page)
-      // The card's head carries the one control that opens its page.
-      await cards.first().locator('button').first().click()
-      // The mark sits on the head row the detail views share, not on the detail
-      // container: marking the container would drag the window over its text and
-      // form labels wherever no control covers them.
-      const detail = page.locator('[data-plugin-item-detail], [data-plugin-detail], [data-plugin-row-detail]').first()
-      await detail.waitFor({ timeout: 15_000 })
-      const geometry = await detail.evaluate((element) => {
-        const detailBox = element.getBoundingClientRect()
-        const headBox = element.firstElementChild?.getBoundingClientRect()
-        return {
-          detail: { x: detailBox.x, y: detailBox.y, width: detailBox.width, height: detailBox.height },
-          head: headBox === undefined
-            ? null
-            : { x: headBox.x, y: headBox.y, width: headBox.width, height: headBox.height },
-          viewport: { width: innerWidth, height: innerHeight },
-        }
-      })
-      if (geometry.head === null) throw new Error('the detail view rendered no head row')
-      const { detail: detailRect, head: headRect, viewport } = geometry
+      const bar = await rectOf(page, 'main nav[data-window-drag]')
+      const body = await rectOf(page, '[data-plugin-page]')
+      const viewport = page.viewportSize()!
       const regions = await collectedRegions(page, INTERACTIVE_SELECTOR)
+      expect(isDraggableAt(regions, bar.x + bar.width / 2, bar.y + 3), 'the page bar over a plugin’s page').toBe(true)
 
-      // The head's top inset is the window clearance above the crumb: blank, so
-      // it drags like the entry page's head. The row also starts at the window's top
-      // edge, or the strip above it belongs to no drag region.
-      expect(headRect.y, 'the detail head row starts at the window’s top edge').toBeLessThanOrEqual(0.5)
-      expect(
-        isDraggableAt(regions, headRect.x + headRect.width / 2, headRect.y + 4),
-        'the detail head row’s top inset',
-      ).toBe(true)
-
-      // Below the head, a point that no control covers is content: pressing the
+      // Below the bar, a point that no control covers is content: pressing the
       // description, a label, or a gap in the form must reach the page.
       const interactive = regions.filter(region => region.interactive)
-      const bodyTop = headRect.y + headRect.height
-      const bodyBottom = Math.min(detailRect.y + detailRect.height, viewport.height - 4)
+      const bodyTop = Math.max(body.y, bar.y + bar.height)
+      const bodyBottom = Math.min(body.y + body.height, viewport.height - 4)
       const dragging: string[] = []
       for (let row = 0; row < 8; row += 1) {
         for (let column = 0; column < 5; column += 1) {
-          const x = detailRect.x + (detailRect.width * (column + 0.5)) / 5
+          const x = body.x + (body.width * (column + 0.5)) / 5
           const y = bodyTop + ((bodyBottom - bodyTop) * (row + 0.5)) / 8
-          if (y <= bodyTop || y > viewport.height - 4 || x > viewport.width - 4) continue
+          if (x > viewport.width - 4) continue
           if (interactive.some(region => x >= region.x && x < region.x + region.width
             && y >= region.y && y < region.y + region.height)) continue
           if (isDraggableAt(regions, x, y)) dragging.push(`${Math.round(x)},${Math.round(y)}`)
         }
       }
-      expect(dragging, 'content points inside the detail body that drag the window').toEqual([])
+      expect(dragging, 'content points inside the page body that drag the window').toEqual([])
 
       expect(swallowedBoxes(regions), 'interactive boxes inside the drag surface').toEqual([])
       expect(tripwire.pageErrors).toEqual([])
@@ -474,8 +464,7 @@ describe('web e2e: macOS window drag coverage', () => {
   it('keeps a covering overlay out of the drag surface', async () => {
     const { page, tripwire } = await darwinPage()
     try {
-      await page.getByRole('button', { name: 'Account menu', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+      await page.getByRole('button', { name: /^Search/ }).first().click()
       const dialog = page.locator('[role="dialog"]').first()
       await dialog.waitFor({ timeout: 15_000 })
       await settled(page)
@@ -494,7 +483,7 @@ describe('web e2e: macOS window drag coverage', () => {
       expect(layer.coversWindow).toBe(true)
 
       const regions = await collectedRegions(page, INTERACTIVE_SELECTOR)
-      const header = await rectOf(page, '[data-slot="conversation.header"] > header')
+      const header = await rectOf(page, 'main [data-window-drag]')
       expect(
         isDraggableAt(regions, header.x + header.width / 2, 8),
         'the window top behind an open covering overlay',

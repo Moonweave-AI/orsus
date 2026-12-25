@@ -1,6 +1,7 @@
 /** Context scoping of browser-level CDP messages. */
 import { describe, expect, it } from 'vitest'
-import { CdpContextScope, type CdpMessage } from '../src/cdp-scope.ts'
+import type { CdpMessage } from '@moonweaveai/orsus-experimental-browser-use-runtime'
+import { CdpContextScope } from '../src/cdp-scope.ts'
 
 const OWN = 'context-own'
 const OTHER = 'context-other'

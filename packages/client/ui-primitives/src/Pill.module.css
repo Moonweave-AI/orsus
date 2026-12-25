@@ -1,4 +1,4 @@
-/* v4 Pill: selectable capsule at the small control height (filters, view chips). Active = accent soft + ring. */
+/* Selectable capsule at the small control height (filters, view chips). Active is a neutral fill. */
 .pill {
   box-sizing: border-box;
   display: inline-flex;
@@ -8,10 +8,8 @@
   height: var(--dsw-control-h-sm);
   padding: 0 10px;
   border: none;
-  border-radius: 999px;
-  corner-shape: round;
-  font: var(--dsw-type-caption-strong);
-  font-weight: 500;
+  border-radius: var(--dsw-radius-full);
+  font: var(--dsw-type-label);
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   white-space: nowrap;
@@ -37,8 +35,8 @@
 
 .active,
 .active:hover {
-  color: var(--dsw-alias-accent-text);
-  background: var(--dsw-alias-accent-soft);
+  color: var(--dsw-text-1);
+  background: var(--dsw-state-selected);
 }
 
 .active:focus-visible {

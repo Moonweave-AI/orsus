@@ -143,12 +143,20 @@ export class MemberPreferencesController extends TypertRemoteService {
     if (legacy.revision === 0 && legacy.themes.length === 0) return
     this.migratedOwner = true
     try {
+      // The account gets its own copy of each theme under a new id, so the chosen themes must follow it.
+      const copies = new Map<string, string>()
       for (const theme of legacy.themes) {
-        await service.saveTheme(target, { id: theme.id, name: theme.name, spec: theme.spec })
+        const { theme: copy } = await service.saveTheme(target, { name: theme.name, spec: theme.spec })
+        copies.set(theme.id, copy.id)
       }
+      const { lightThemeId, darkThemeId } = legacy.appearance
       const { timeZone, ...regionRest } = legacy.region
       await service.update(target, {
-        appearance: legacy.appearance,
+        appearance: {
+          ...legacy.appearance,
+          lightThemeId: copies.get(lightThemeId) ?? lightThemeId,
+          darkThemeId: copies.get(darkThemeId) ?? darkThemeId,
+        },
         replyLanguage: legacy.replyLanguage,
         quietHours: legacy.quietHours,
         region: { ...regionRest, timeZone: timeZone ?? null },

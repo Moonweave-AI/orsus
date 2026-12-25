@@ -85,6 +85,20 @@ it('opens each destination offered by the Space home menu', async () => {
   expect(screen.getByRole('heading', { name: en['shell.templates'] })).toBeTruthy()
 })
 
+it('opens a page of the Space home in Docs where that page exists, and here otherwise', async () => {
+  const openDocument = vi.fn(() => true)
+  const { store, mount } = await fixture({ openDocument })
+  await act(async () => { await store.createPage('content', 'Release plan') })
+  await act(async () => { store.navigate('home') })
+  mount()
+  await click(screen.getByRole('button', { name: /^Release plan/ }))
+  expect(openDocument).toHaveBeenCalledWith(store.getSnapshot().snapshot?.pages.find(page => page.title === 'Release plan')?.id)
+  expect(store.getSnapshot().surface).toBe('home')
+  openDocument.mockReturnValue(false)
+  await click(screen.getByRole('button', { name: /^Release plan/ }))
+  expect(store.getSnapshot().surface).toBe('page')
+})
+
 it('seeds meeting and plan pages from the Space home', async () => {
   const { host, store, spaceId, mount } = await fixture()
   await act(async () => { store.navigate('home') })
@@ -395,3 +409,40 @@ it.each([['the draft is based on the open revision', true], ['the page has a new
     mount()
     expect((await screen.findAllByText(en['space.actionError'])).length).toBeGreaterThan(0)
   })
+
+it('opens the found page on Enter but not while an input method is composing', async () => {
+  const { store, mount } = await fixture()
+  await act(async () => { await store.createPage('content', 'Telescope log') })
+  const target = store.getSnapshot().pageId
+  await act(async () => { await store.createPage('content', 'Another page'); store.navigate('search') })
+  const other = store.getSnapshot().pageId
+  mount()
+  const dialog = within(await screen.findByRole('dialog', { name: en.search }))
+  const input = dialog.getByRole('textbox', { name: en.search })
+  await act(async () => { fireEvent.change(input, { target: { value: 'Telescope' } }) })
+  await dialog.findByRole('button', { name: /Telescope log/ })
+  await act(async () => {
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+  })
+  expect(store.getSnapshot().pageId).toBe(other)
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }) })
+  await waitFor(() => { expect(store.getSnapshot().pageId).toBe(target) })
+})
+
+it('restores an archived Space from the Space directory and reports a restore that fails', async () => {
+  const { store, actions, mount } = await fixture()
+  await store.createSpace('Old research')
+  const archivedId = store.getSnapshot().spaceId!
+  await store.setArchived(archivedId, true)
+  await act(async () => { store.show('all') })
+  const restore = vi.spyOn(actions, 'setArchived')
+  restore.mockResolvedValueOnce(false)
+  mount()
+  await click(screen.getByRole('tab', { name: new RegExp(`^${en['space.archivedSpaces']}`) }))
+  await click(screen.getByRole('button', { name: en.restore }))
+  expect(screen.getByRole('alert').textContent).toBe(t('space.restoreError', { name: 'Old research' }))
+  await click(screen.getByRole('button', { name: en.restore }))
+  await waitFor(() => { expect(store.getSnapshot().spaces.find(space => space.id === archivedId)?.archived).toBe(false) })
+  expect(restore).toHaveBeenLastCalledWith(archivedId, false)
+})

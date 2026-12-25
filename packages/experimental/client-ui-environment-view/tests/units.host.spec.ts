@@ -1,5 +1,6 @@
 /** Mailbox ordering, input ranges, configuration, and errors of the environment view. */
 import { describe, expect, it, vi } from 'vitest'
+import { providerForSource } from '../src/computer-charter.ts'
 import { Config } from '../src/config.ts'
 import { EnvironmentViewError } from '../src/errors.ts'
 import { isAcceptableInput } from '../src/input.ts'
@@ -153,5 +154,18 @@ describe('EnvironmentViewError', () => {
     const cause = new Error('inner')
     const error = new EnvironmentViewError('failed', 'VIEW_CONNECT', { cause })
     expect(error).toMatchObject({ name: 'EnvironmentViewError', code: 'VIEW_CONNECT', message: 'failed', cause })
+  })
+})
+
+describe('where a new Agent computer runs', () => {
+  const readiness = (runtime: string | undefined, otherProviders: string[] = []) =>
+    ({ runtime, otherProviders, canProvisionLocalContainer: true }) as never
+
+  it('names the provider of the chosen place', () => {
+    expect(providerForSource('local-docker', readiness('Apple container'))).toBe('apple-container')
+    expect(providerForSource('local-docker', readiness(undefined))).toBe('docker')
+    expect(providerForSource('remote-ssh', readiness(undefined))).toBe('ssh')
+    expect(providerForSource('cloud', readiness(undefined, ['ssh', 'acme-cloud']))).toBe('acme-cloud')
+    expect(providerForSource('cloud', readiness(undefined, ['ssh']))).toBe('cloud')
   })
 })

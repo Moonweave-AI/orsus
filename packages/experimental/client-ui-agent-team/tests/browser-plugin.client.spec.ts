@@ -43,6 +43,7 @@ async function bench(options: { addressed?: boolean } = {}) {
       subscribe: () => () => {},
     }),
   })
+  ctx.provide('remote', { $mount: async () => async () => undefined } as never)
   ctx.provide('uiWorkspace', {
     openSession: (target: unknown) => { navigation.push(['open', target]) },
   } as never)
@@ -76,7 +77,7 @@ async function bench(options: { addressed?: boolean } = {}) {
 describe('ui-team browser plugin', () => {
   it('registers one disposable panel host with no header button without a Team Remote namespace', async () => {
     const b = await bench()
-    expect(inject).toEqual(['sessions', 'uiWorkspace', 'slots', 'locale'])
+    expect(inject).toEqual(['sessions', 'uiWorkspace', 'slots', 'locale', 'remote'])
     expect(b.entry()).toMatchObject({
       options: { id: 'agent-team', order: -20 },
       locale: 'agent-team',

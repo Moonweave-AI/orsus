@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This optional bundle mounts custom plugin markets — the Host [`pluginMarket`](../../boot/plugin-market/README.md) service alongside the Web [Customize page](../client-ui-customize/README.md) — and ships the digest-pinned Stage 2 market catalog covering all nine domain packs and seven environment images. Each entry records publisher, version, SHA-256 digest, action-class permissions, and pack evaluator results; pack installs delegate through `capability_request` with human approval into one target agent's preset only. Shipped profiles leave the bundle disabled.
+This bundle mounts custom plugin markets — the Host [`pluginMarket`](../../boot/plugin-market/README.md) service alongside the Web [Customize page](../client-ui-customize/README.md) — and exports the digest-pinned Stage 2 market catalog covering all nine domain packs and seven environment images. Each entry records publisher, version, SHA-256 digest, action-class permissions, and pack evaluator results; pack installs delegate through `capability_request` with human approval into one target agent's preset only. The shipped Web and Desktop composition already mounts `pluginMarket` and Customize through [`org-system-profile`](../org-system-profile/README.md).
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ This optional bundle mounts custom plugin markets — the Host [`pluginMarket`](
 <a id="use-this-package"></a>
 ## Use this package
 
-Open **Plugins** in the Web sidebar, select **More** beside **Experimental plugins**, and switch on **Custom plugin markets**; once on, it also appears on the main list. The page then shows the **Installed** and **Discover** tabs; **Discover** adds index sources and installs their bundles. Switching the bundle off removes the Discover tab and the `plugin_market` tool; the saved index sources stay in the profile.
+In the shipped Web and Desktop composition, **Customize → Discover** is active out of the box through `@moonweaveai/orsus-experimental-org-system-profile`, and loading a workspace-enabled profile drops any redundant `@moonweaveai/orsus-experimental-plugin-market-bundle` selection from its bundle list. On a custom Web profile without the workspace layer, install this bundle to add the `plugin-market` service row for **Discover** and the Creator preset's `plugin_market` tool.
 
 Programmatic callers can read `STAGE2_MARKET_CATALOG`, register `createStage2MarketCapabilitySource()` into `ctx.capabilities`, and delegate domain pack installation through `installStage2PackThroughCapabilityRequest(...)` so human approval gates every install and overlays apply only to the requesting agent's preset.
 
@@ -47,7 +47,7 @@ The static `cordis.patch.yml` inserts the `plugin-market` service row, disabled 
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the `pluginMarket` service (exposing `plugin_market` to Creator presets as documented in [`dsh-plugin-market`](../../boot/plugin-market/README.md#model-experience)) and `createStage2MarketCapabilitySource()` mounted into `ctx.capabilities` so agents discover all nine domain packs and seven environment images via `capability_find` and request single-agent installation via `capability_request`.
+Indirectly, through the `pluginMarket` service (exposing `plugin_market` to Creator presets as documented in [`orsus-plugin-market`](../../boot/plugin-market/README.md#model-experience)) and `createStage2MarketCapabilitySource()` mounted into `ctx.capabilities` so agents discover all nine domain packs and seven environment images via `capability_find` and request single-agent installation via `capability_request`.
 
 #### KV Cache effect
 

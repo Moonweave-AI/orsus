@@ -3,14 +3,16 @@
   flex: none;
   overflow: hidden;
   margin: 0 auto;
-  width: calc(100% - var(--dsw-composer-side-clearance) - var(--dsw-composer-side-clearance));
-  max-width: var(--dsw-composer-card-max-width);
-  border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-specific-menu);
-  backdrop-filter: var(--dsw-menu-backdrop-filter);
-  box-shadow: var(--dsw-elevation-panel);
+  width: calc(
+    100% -
+    var(--dsw-composer-side-clearance) -
+    var(--dsw-composer-side-clearance) -
+    4 * var(--dsw-composer-dock-inset)
+  );
+  max-width: calc(var(--dsw-composer-card-max-width) - 4 * var(--dsw-composer-dock-inset));
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-raised);
   /* The menu surface and the scrolling `.list` use the l2 scrollbar colors.
      Declared here because the custom properties inherit into `.list` (see
      ui-theme styles/scrollbar.css for the rebinding contract). */
@@ -41,25 +43,25 @@
   display: grid;
   flex: none;
   place-items: center;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .title {
   flex: none;
-  font-size: 13px;
-  line-height: 24px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-1);
 }
 
 .progress {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -68,7 +70,7 @@
   display: grid;
   flex: none;
   place-items: center;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .list {
@@ -87,9 +89,9 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-2);
 }
 
 .glyph {

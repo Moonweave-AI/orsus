@@ -123,11 +123,12 @@ describe('client-ui-goals-dashboards entity adapter', () => {
         state: 'active',
         confidence: 'on',
         projects: [],
+        progress: 0.64,
         krs: [
-          { id: 'kr1', name: 'Day-7 activation', start: 0, current: 64, target: 100, unit: '%', updatedAt: 1 },
-          { id: 'kr2', name: 'Template adoption', start: 0, current: 64, target: 100, unit: '%', updatedAt: 1 },
-          { id: 'kr3', name: 'Time to first task', start: 0, current: 64, target: 100, unit: '%', updatedAt: 1 },
-          { id: 'kr4', name: 'Invite conversion', start: 0, current: 64, target: 100, unit: '%', updatedAt: 1 },
+          { id: 'kr1', name: 'Day-7 activation', start: 0, current: 64, target: 100, progress: 0.64, unit: '%', updatedAt: 1 },
+          { id: 'kr2', name: 'Template adoption', start: 0, current: 64, target: 100, progress: 0.64, unit: '%', updatedAt: 1 },
+          { id: 'kr3', name: 'Time to first task', start: 0, current: 64, target: 100, progress: 0.64, unit: '%', updatedAt: 1 },
+          { id: 'kr4', name: 'Invite conversion', start: 0, current: 64, target: 100, progress: 0.64, unit: '%', updatedAt: 1 },
         ],
         checkins: [],
       },
@@ -142,6 +143,7 @@ describe('client-ui-goals-dashboards entity adapter', () => {
         state: 'active',
         confidence: 'risk',
         projects: [],
+        progress: 0,
         krs: [],
         checkins: [],
       },
@@ -156,7 +158,22 @@ describe('client-ui-goals-dashboards entity adapter', () => {
         state: 'active',
         confidence: 'off',
         projects: [],
-        krs: [{ id: 'kr-off', name: 'Shards migrated', start: 0, current: 2, target: 10, unit: '', updatedAt: 1 }],
+        progress: 0.2,
+        krs: [{ id: 'kr-off', name: 'Shards migrated', start: 0, current: 2, target: 10, progress: 0.2, unit: '', updatedAt: 1 }],
+        checkins: [],
+      },
+      {
+        id: 'g-unassessed',
+        rev: 1,
+        title: 'Freshly created goal',
+        owner: 'p1',
+        people: [],
+        startsAt: 0,
+        endsAt: Date.now() + 86_400_000,
+        state: 'active',
+        projects: [],
+        progress: 0,
+        krs: [],
         checkins: [],
       },
       {
@@ -170,6 +187,7 @@ describe('client-ui-goals-dashboards entity adapter', () => {
         state: 'dropped',
         trashedAt: 123,
         projects: [],
+        progress: 0,
         krs: [],
         checkins: [],
       },
@@ -194,6 +212,10 @@ describe('client-ui-goals-dashboards entity adapter', () => {
 
     expect(registry.readSnapshot({ kind: 'goal', id: 'g-risk' }).statusTone).toBe('warning')
     expect(registry.readSnapshot({ kind: 'goal', id: 'g-off' }).statusTone).toBe('danger')
+    const unassessedSnap = registry.readSnapshot({ kind: 'goal', id: 'g-unassessed' })
+    expect(unassessedSnap.statusTone).toBe('neutral')
+    expect(unassessedSnap.subtitle).toContain(en['health.unassessed'])
+    expect(unassessedSnap.subtitle).not.toContain(en['health.on'])
     expect(registry.readSnapshot({ kind: 'goal', id: 'g-trashed' }).status).toBe('deleted')
     expect(registry.readSnapshot({ kind: 'goal', id: 'g-missing' }).status).toBe('missing')
 
@@ -256,8 +278,9 @@ describe('client-ui-goals-dashboards entity adapter', () => {
         state: 'active',
         confidence: 'on',
         projects: [],
+        progress: 0.75,
         krs: [
-          { id: 'kr-1', name: 'Ship [Core](orsus://project/p1)', start: 0, current: 0.75, target: 1, unit: '%', updatedAt: 1 },
+          { id: 'kr-1', name: 'Ship [Core](orsus://project/p1)', start: 0, current: 0.75, target: 1, progress: 0.75, unit: '%', updatedAt: 1 },
         ],
         checkins: [],
       },
@@ -299,6 +322,7 @@ describe('client-ui-goals-dashboards entity adapter', () => {
         state: 'active',
         confidence: 'on',
         projects: [],
+        progress: 0,
         krs: [],
         checkins: [],
       },

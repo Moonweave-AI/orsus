@@ -1,7 +1,6 @@
 - alert: Queue submission failed (session/agent-busy)
-- textbox "Message or run a task, / commands, @ files or sessions":
+- button "Attach files or run commands"
+- textbox "Message the agent…":
   - paragraph: Queue submission to retry
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
+- button "Turn on plan mode": Plan
 - button "Queue message"

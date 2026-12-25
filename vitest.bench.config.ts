@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     execArgv: vitestExecArgv,
     setupFiles: ['./scripts/test-proxy-environment.ts'],
-    // Clears recorded timings before the run and renders benchmarks/.dsh-report/report.html after it.
+    // Clears recorded timings before the run and renders benchmarks/.orsus-report/report.html after it.
     globalSetup: ['./benchmarks/support/scaling-report.ts'],
     include: [
       'benchmarks/**/*.bench.ts',

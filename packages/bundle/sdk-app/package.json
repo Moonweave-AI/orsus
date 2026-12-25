@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-sdk-app",
-  "description": "The dsh SDK profile bundle: stdio JSON-RPC serving and process lifecycle over dsh-base",
+  "description": "The orsus SDK profile bundle: stdio JSON-RPC serving and process lifecycle over orsus-base",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"

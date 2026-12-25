@@ -5,5 +5,9 @@
     - button "Browse folder"
   - option "reference.txt"
   - text: Sessions
-  - option "reference-order-target-session {{cwd}} · {{age}}"
-  - option "reference-source-session {{cwd}} · {{age}}"
+  - option "New session {{cwd}} · {{age}}"
+  - option "New session {{cwd}} · {{age}}"
+  - text: Workspace
+  - option "Messages in conversations Browse contents":
+    - text: Messages in conversations
+    - button "Browse contents"

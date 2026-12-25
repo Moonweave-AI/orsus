@@ -9,7 +9,7 @@ import { installFetchObserver, type FetchObserver } from '@moonweaveai/orsus-exp
 import { WorkerTunnel } from '@moonweaveai/orsus-experimental-webworker-runtime/src/client/client.ts'
 import { TunnelServer } from '@moonweaveai/orsus-experimental-webworker-runtime/src/transport/tunnel.ts'
 import WebServer, { type WebRoute } from '@moonweaveai/orsus-host-webserver'
-import Space, { resolvePeerLogin, spaceDomainSpec } from '@moonweaveai/orsus-space'
+import Space, { resolvePeerLogin, spaceDomainSpec, spacePublicDocuments } from '@moonweaveai/orsus-space'
 import Storage from '@moonweaveai/orsus-storage'
 import { DomainFacility } from '@moonweaveai/orsus-storage-domain'
 import { Remote, RemoteScope, TypertRemoteService, peerUnaryRestriction, restrictPeerToUnary, type PeerScope, type TypertContext } from '@moonweaveai/orsus-typert-protocol'
@@ -343,6 +343,43 @@ describe('Space peer authentication', () => {
     await ctx.spaceRegistry.trashPage(page.id)
     await ctx.spaceRegistry.untrashPage(page.id)
     expect((await nativeFetch(trashed)).status).toBe(404)
+    const week = await rpc('publishPageLink', { ...target, expectedRevisionId: updated.id, validDays: 7 }) as {
+      result: { value: { url: string; expiresAt: number } }
+    }
+    const { url: weekly, expiresAt } = week.result.value
+    expect(Math.abs(expiresAt - Date.now() - 7 * 86_400_000)).toBeLessThan(60_000)
+    expect(await rpc('getPublicLink', target)).toMatchObject({ result: { value: { enabled: true, expiresAt } } })
+    expect((await nativeFetch(weekly)).status).toBe(200)
+    const links = store.table('public_document_links')
+    for (const [digest, link] of links.entries()) await links.put(digest, { ...link as object, expiresAt: Date.now() - 1 })
+    expect((await nativeFetch(weekly)).status).toBe(404)
+    expect(await rpc('getPublicLink', target)).toMatchObject({ result: { value: { available: true, enabled: false } } })
+    const open = await publish(updated.id)
+    expect(await rpc('setPageLinkComments', { ...target, comments: true }, memberProof)).toMatchObject({
+      result: { ok: false, error: { details: { reason: 'forbidden' } } },
+    })
+    expect(await (await nativeFetch(open)).text()).not.toContain('<form')
+    expect(await rpc('setPageLinkComments', { ...target, comments: true })).toMatchObject({
+      result: { ok: true, value: { changed: true } },
+    })
+    expect(await (await nativeFetch(open)).text()).toContain('<form')
+    expect(await rpc('setPageLinkComments', { pageId: 'no-such-page', comments: true })).toMatchObject({
+      result: { ok: false, error: { code: 'space-public-link/refused' } },
+    })
+    const warn = vi.spyOn(ctx.logger, 'warn')
+    const read = vi.spyOn(ctx.spaceRegistry, spacePublicDocuments).mockImplementationOnce(() => {
+      throw new Error('ledger unreadable')
+    })
+    expect((await nativeFetch(open)).status).toBe(500)
+    // A damaged comment time fails after the response head was written, so the status stays and the body is cut.
+    read.mockImplementationOnce(() => ({
+      read: () => ({ title: 'T', text: 'B', comments: [{ createdAt: 'never', text: 'x' }] }),
+    }) as never)
+    const cut = await nativeFetch(open)
+    expect([cut.status, await cut.text()]).toEqual([200, ''])
+    read.mockRestore()
+    expect(warn).toHaveBeenCalledWith('a public document request failed: %o', expect.any(Error))
+    warn.mockRestore()
     const revoked = await publish(updated.id)
     expect(await rpc('revokePageLink', target)).toMatchObject({ result: { ok: true, value: { revoked: true } } })
     expect((await nativeFetch(revoked)).status).toBe(404)

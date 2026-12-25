@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/checkpoint-revert-restores-files/guide.md
+/:
+  en: 9f658c68c2c52f03
+  zh: 1552329b83f4316e
+/reverting-to-a-checkpoint-restores-the-files:
+  en: d58afcb0fb7b4f69
+  zh: c55f8b2bc3df2996
+/reverting-to-a-checkpoint-restores-the-files/change:
+  en: 82824f5d0eb0b58d
+  zh: a501c4cbd9088f30
+/reverting-to-a-checkpoint-restores-the-files/migration:
+  en: 7073ecba805ff2f2
+  zh: 1ecbe4117803b1e0

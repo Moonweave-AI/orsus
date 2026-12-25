@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-08-23-installed-python-wheel-black-box-ci.md
 /agent-note-installed-wheel-python-runtime-pull-request-validation:
-  en: e7a926cb3fc87ca2
-  zh: 9d4df26986ee2c25
+  en: e105750b1e6af2b4
+  zh: 3fac3b427982efb4
 /agent-note-installed-wheel-python-runtime-pull-request-validation/problem:
   en: a8679e0c46ab5294
   zh: 1c3b4edd7263d8a9
@@ -15,17 +15,17 @@
   en: ce9c0e270e0d694a
   zh: f2dca861af123c1c
 /agent-note-installed-wheel-python-runtime-pull-request-validation/decision/keyless-behavior:
-  en: c1b78f6c3cedd4d2
-  zh: 03e267c73af6036b
+  en: 47d2c1205f9954fa
+  zh: a829098bd4f0ed10
 /agent-note-installed-wheel-python-runtime-pull-request-validation/decision/real-deepseek-api:
   en: 5a1d6525676f5975
   zh: 97741a59e4e7dfef
 /agent-note-installed-wheel-python-runtime-pull-request-validation/decision/required-targets:
-  en: f993916d22a3d9cc
-  zh: 91add3833767b770
+  en: 287a8f6e7885c277
+  zh: d26373c6ee36f4ed
 /agent-note-installed-wheel-python-runtime-pull-request-validation/existing-decisions-and-supersession:
-  en: 04aa439d4e607324
-  zh: f4c1d24b6a418cc4
+  en: c94bd1480fa04197
+  zh: 6e48050b555abdde
 /agent-note-installed-wheel-python-runtime-pull-request-validation/alternatives-considered:
   en: 360a7e4cd0f6e1ec
   zh: 53beb38864ff052d

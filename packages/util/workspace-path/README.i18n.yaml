@@ -5,21 +5,21 @@
 /:
   en: e8d97ffa99a57ab7
   zh: 2d7247c47412c30a
-/dsh-util-workspace-path:
-  en: 328c592b68c88e44
-  zh: 7a2f03def21b86fe
-/dsh-util-workspace-path/summary:
-  en: ffdecddc9c4957ad
-  zh: 33cf84892aa5e669
-/dsh-util-workspace-path/table-of-contents:
+/orsus-util-workspace-path:
+  en: 004dd1a42a273924
+  zh: 39fe7b792da9ea58
+/orsus-util-workspace-path/summary:
+  en: 4ea16eaf8545fc00
+  zh: 515fe37c5d7cb4e0
+/orsus-util-workspace-path/table-of-contents:
   en: e8236aa6cbcb7dca
   zh: 500e57982344c0fa
-/dsh-util-workspace-path/file-addresses:
-  en: fa695bca8bd534e0
-  zh: d8feffb4794adfcd
-/dsh-util-workspace-path/known-limitations-and-deferred-work:
+/orsus-util-workspace-path/file-addresses:
+  en: 475a81ff6cce4b67
+  zh: 61767562f84e1ea0
+/orsus-util-workspace-path/known-limitations-and-deferred-work:
   en: 1e6d448f4f0030c4
   zh: c050dd5e470fe47b
-/dsh-util-workspace-path/known-limitations-and-deferred-work/dev-note:
+/orsus-util-workspace-path/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

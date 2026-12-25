@@ -5,14 +5,13 @@ import type {
   SpeechPreparation,
   SpeechPreparationOptions,
   SpeechPreparationState,
-  SpeechPreparationStep,
-  SpeechPreparationStepKind,
   SpeechProvider,
   SpeechProviderInfo,
   SpeechStream,
   SpeechStreamInput,
   Transcript,
 } from '@moonweaveai/orsus-experimental-speech-to-text/types'
+import { isSettledPreparationPhase, SpeechPreparationProgress } from '@moonweaveai/orsus-experimental-speech-to-text'
 import { deadline } from '@moonweaveai/orsus-timeout'
 import type { ResolvedConfig } from './config.ts'
 import { transcribeWaveOverStream } from './event-queue.ts'
@@ -267,8 +266,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
   private readonly manifest: StreamingModelManifest
   private readonly backendFactory: (paths: LocalModelPaths, config: ResolvedConfig) => StreamingRecognizerBackend
   private readonly lifetime = new AbortController()
-  private readonly listeners = new Set<() => void>()
-  private state: SpeechPreparationState & { readonly steps: readonly SpeechPreparationStep[] }
+  private readonly progress: SpeechPreparationProgress
   private cachedPaths: LocalModelPaths | undefined
   private backend: StreamingRecognizerBackend | undefined
   private preparing: {
@@ -277,7 +275,6 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
     completed: boolean
     readonly downloadSource: string | undefined
   } | undefined
-  private lastProgressAt = 0
   private activeStreams = 0
 
   constructor(private readonly config: ResolvedConfig, options: LocalStreamingProviderOptions = {}) {
@@ -301,13 +298,12 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
         maximumMinutes: 5,
       },
     }
-    const kinds: SpeechPreparationStepKind[] = ['check']
-    if (config.modelDirectory === undefined) kinds.push('model')
-    if (config.vadModelPath === undefined) kinds.push('vad')
-    kinds.push('verify', 'load')
-    this.state = options.prebuiltBackend !== undefined
-      ? { phase: 'ready', steps: kinds.map(kind => ({ kind, status: 'complete' })) }
-      : { phase: 'unprepared', steps: kinds.map(kind => ({ kind, status: 'pending' })) }
+    this.progress = new SpeechPreparationProgress({
+      progressIntervalMs: config.progressIntervalMs,
+      downloadsModel: config.modelDirectory === undefined,
+      downloadsVad: config.vadModelPath === undefined,
+      ready: options.prebuiltBackend !== undefined,
+    })
   }
 
   /**
@@ -315,7 +311,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
    * @returns current preparation state including ordered step statuses.
    */
   snapshot(): SpeechPreparationState {
-    return this.state
+    return this.progress.snapshot()
   }
 
   /**
@@ -324,8 +320,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
    * @returns subscription disposer.
    */
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
+    return this.progress.subscribe(listener)
   }
 
   /** Inspect disk caches on activation without downloading files or loading ONNX weights. */
@@ -339,7 +334,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
       this.cachedPaths = paths
       this.publish({
         phase: paths !== undefined ? 'standby' : 'unprepared',
-        steps: this.state.steps.map(({ kind }) => ({
+        steps: this.progress.snapshot().steps.map(({ kind }) => ({
           kind,
           status: kind === 'check' || (paths !== undefined && kind !== 'load') ? 'complete' : 'pending',
         })),
@@ -399,7 +394,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
     await removeModels(this.config, this.manifest)
     this.publish({
       phase: 'unprepared',
-      steps: this.state.steps.map(({ kind }) => ({ kind, status: 'pending' })),
+      steps: this.progress.snapshot().steps.map(({ kind }) => ({ kind, status: 'pending' })),
     })
   }
 
@@ -433,12 +428,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
    * @returns final transcript text and measured durations.
    */
   async transcribe(input: SpeechInput, signal: AbortSignal): Promise<Transcript> {
-    return await transcribeWaveOverStream(
-      (streamInput, streamSignal) => this.openStream(streamInput, streamSignal),
-      input,
-      this.config.maxAudioSeconds,
-      signal,
-    )
+    return await transcribeWaveOverStream(this, input, this.config.maxAudioSeconds, signal)
   }
 
   /**
@@ -446,7 +436,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
    * @returns after preparation work settles and resources are released.
    */
   async dispose(): Promise<void> {
-    this.listeners.clear()
+    this.progress.close()
     this.lifetime.abort(new Error('Local streaming speech provider disposed'))
     await this.preparing?.settled
     this.backend = undefined
@@ -454,7 +444,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
 
   private ensureReadyBackend(): StreamingRecognizerBackend {
     if (this.backend !== undefined) return this.backend
-    if (this.cachedPaths !== undefined && this.state.phase === 'standby') {
+    if (this.cachedPaths !== undefined && this.progress.snapshot().phase === 'standby') {
       this.publish({ phase: 'waking', step: 'load', startedAt: Date.now() })
       try {
         this.backend = this.backendFactory(this.cachedPaths, this.config)
@@ -495,33 +485,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
   }
 
   private publish(state: SpeechPreparationState): void {
-    if (this.preparing !== undefined && ['ready', 'standby', 'unprepared', 'failed', 'cancelled'].includes(state.phase)) {
-      this.preparing.completed = true
-    }
-    const previous = this.state
-    const steps = state.steps ?? previous.steps.map((item): SpeechPreparationStep => {
-      if (state.phase === 'ready') return { ...item, status: 'complete' }
-      if (state.step === 'check' && item.kind !== 'check') return { kind: item.kind, status: 'pending' }
-      if (state.step === item.kind) {
-        return item.status === 'running' ? item : { kind: item.kind, status: 'running', startedAt: Date.now() }
-      }
-      if (item.status !== 'running') return item
-      if (state.phase === 'standby') return { ...item, status: 'cancelled' }
-      if (state.phase === 'failed' || state.phase === 'cancelled') return { ...item, status: state.phase }
-      return state.step === undefined ? item : { ...item, status: 'complete' }
-    })
-    this.state = { ...state, steps }
-    const now = performance.now()
-    if (
-      state.phase === 'downloading'
-      && previous.phase === 'downloading'
-      && state.resource === previous.resource
-      && state.completedBytes !== state.totalBytes
-      && now - this.lastProgressAt < this.config.progressIntervalMs
-    ) {
-      return
-    }
-    this.lastProgressAt = now
-    for (const listener of this.listeners) listener()
+    if (this.preparing !== undefined && isSettledPreparationPhase(state.phase)) this.preparing.completed = true
+    this.progress.publish(state)
   }
 }

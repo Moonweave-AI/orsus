@@ -6,8 +6,8 @@
   en: 6b543e93639271ad
   zh: 397ce501111fc943
 /moonweaveai-orsus-util-values:
-  en: 6ca652803a01a3dd
-  zh: ea60d8a1b4b2b2ca
+  en: 0bf187e291dcf2d3
+  zh: 86b8c9f915cf0c55
 /moonweaveai-orsus-util-values/summary:
   en: 7c7e9304b1266973
   zh: 68dd911e2a80d7a8
@@ -18,14 +18,17 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-orsus-util-values/use-this-package/validate-or-snapshot-json-data:
-  en: dc6de9f27cc98557
-  zh: 9c2bac179e536147
+  en: 82d529313088ef76
+  zh: ca0eb10d93c119fd
 /moonweaveai-orsus-util-values/use-this-package/read-streamed-arguments:
   en: c53d8e94245c2378
   zh: de0308a325b17dad
 /moonweaveai-orsus-util-values/use-this-package/publish-compare-or-retain-keyed-values:
-  en: 13628af2abe3eea6
-  zh: e284bb8d3ebe38ea
+  en: fba5a8cdf728fe05
+  zh: 052981e52b1d6a52
+/moonweaveai-orsus-util-values/use-this-package/hide-credentials-in-text:
+  en: 60073f4c69f713e8
+  zh: 24d65954f9e2be26
 /moonweaveai-orsus-util-values/use-this-package/close-a-discriminated-union:
   en: f21b7bd8040a72eb
   zh: 19548d3e537c0b5b
@@ -33,11 +36,11 @@
   en: 36866610a9a7f898
   zh: aa2f0e4c3cc12335
 /moonweaveai-orsus-util-values/understand-the-implementation/source-map:
-  en: 761d4e5f1a53f6a0
-  zh: 00ae8492171028e4
+  en: bcf3a20ec51f60ff
+  zh: 760b19dee9acfd5d
 /moonweaveai-orsus-util-values/further-exploration:
-  en: 3be59be736dc8e9a
-  zh: 4f419cb5db38fd12
+  en: 4606d0253cf529d5
+  zh: ace26a01cba9ade8
 /moonweaveai-orsus-util-values/known-limitations-and-deferred-work:
   en: dc3626bb369e1230
   zh: e292836d13ee512c

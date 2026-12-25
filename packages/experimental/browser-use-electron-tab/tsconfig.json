@@ -13,6 +13,7 @@
     { "path": "../../browser-use/browser-use" },
     { "path": "../../core/agent" },
     { "path": "../../core/session" },
+    { "path": "../../util/native-command" },
     { "path": "../../util/values" },
     { "path": "../browser-use-runtime" }
   ]

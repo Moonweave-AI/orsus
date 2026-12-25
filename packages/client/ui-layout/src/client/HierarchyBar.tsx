@@ -41,10 +41,10 @@ export function HierarchyBar({ useBreadcrumbs, trailText, barActions, spaceRoot 
     }
   }
   return (
-    <nav className={css.trailBar} aria-label={trailText('breadcrumbs.label')} aria-busy={pending}>
+    <nav className={css.trailBar} data-window-drag aria-label={trailText('breadcrumbs.label')} aria-busy={pending}>
       <ol className={css.trailCrumbs}>
         {spaceRoot != null && spaceRoot !== false && !hideSpaceRoot && (
-          <li className={css.trailSegment} data-shell-space-root>
+          <li className={css.trailSegment} data-shell-space-root={crumbs[0]?.omitSpaceRoot === 'phone' ? 'wide' : 'always'}>
             {spaceRoot}
             <IconChevronRightOutlineRegular size={12} className={css.trailArrow} aria-hidden="true" />
           </li>

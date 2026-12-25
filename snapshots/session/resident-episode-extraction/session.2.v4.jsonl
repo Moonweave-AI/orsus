@@ -1,4 +1,4 @@
-{"type":"session","version":4,"id":"{{session:3}}","createdAt":1794220265859,"cwd":"{{cwd}}/.dsh/workspaces/research","isSeeded":false,"delegationDepth":0}
+{"type":"session","version":4,"id":"{{session:3}}","createdAt":1794220265859,"cwd":"{{cwd}}/.orsus/workspaces/research","isSeeded":false,"delegationDepth":0}
 {"type":"permission/preset","data":{"preset":"danger-full-access"}}
 {"type":"sandbox/mode","data":{"mode":"danger-full-access"}}
 {"type":"approval/policy","data":{"policy":"never"}}

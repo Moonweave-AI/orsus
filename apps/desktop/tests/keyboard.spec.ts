@@ -78,7 +78,7 @@ function browserGuest(reservation: DesktopBrowserReservation) {
 }
 
 async function fixture(platform: 'macos' | 'windows' | 'linux' = 'macos') {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-keyboard-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-keyboard-'))
   onTestFinished(async () => { await rm(root, { recursive: true, force: true }) })
   const frame: FrameFixture = { url: 'orsus-app://app/', name: '', parent: null }
   const contents = Object.assign(new EventEmitter(), { mainFrame: frame, focusedFrame: frame,
@@ -823,4 +823,23 @@ it('delivers Windows Edit actions to the focused browser guest without invoking 
   dispose()
   f.keyboard.sendEditingKey('C', ['control'])
   expect(f.contents.sendInputEvent).toHaveBeenCalledTimes(2)
+})
+
+it('closes a focused tool window from the close command, leaving the product window alone', async () => {
+  const f = await fixture()
+  await f.call(DESKTOP_IPC.shortcutsGet, [{ id: 'page.close', defaults: desktopDefaults({ code: 'KeyW', modifiers: ['primary'] }) }])
+  const menu = f.keyboard.fileMenu({ fileMenu: 'File', closePage: 'Close' }).submenu as Electron.MenuItemConstructorOptions[]
+  const close = menu[0]!.click as () => void
+  const tool = Object.assign(new EventEmitter(), { isDestroyed: () => false, isFocused: vi.fn(() => true), close: vi.fn() })
+  f.keyboard.attachToolWindow(tool as never)
+  f.window.isFocused.mockReturnValue(false)
+  f.contents.send.mockClear()
+
+  close()
+  expect(tool.close).toHaveBeenCalledOnce()
+  expect(f.contents.send).not.toHaveBeenCalled()
+
+  tool.emit('closed')
+  close()
+  expect(tool.close).toHaveBeenCalledOnce()
 })

@@ -1,9 +1,15 @@
 /** The shipped Web composition reads, searches, and subscribes through the Feed Host. */
-import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright'
+import { chromium, type Page } from 'playwright'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { ORGANIZATION_PROFILE, ensurePersonalSpace } from './customize-support.ts'
 import { launchWebScaffold } from './scaffold.ts'
 import { newEnglishPage } from './support.ts'
+
+/** Feed is a tab of the organization profile's Customize page. */
+async function openFeed(page: Page): Promise<void> {
+  await page.evaluate(() => { window.location.hash = '#/customize/feeds' })
+  await page.getByRole('region', { name: 'All sources' }).waitFor()
+}
 
 describe('web e2e: feed reader', () => {
   it('reads and searches through the Host and renders account prerequisites', async () => {
@@ -27,46 +33,55 @@ describe('web e2e: feed reader', () => {
         platformDetails++
         return Promise.resolve(Response.json({ id: 12345, text: '<p>Platform body</p><script>hidden markup</script>' }))
       }
-      if (url !== 'https://feeds.bbci.co.uk/news/rss.xml') return originalFetch(input, init)
+      // The source's search also asks the web; only the Host's own loopback requests leave the fixtures.
+      if (new URL(url).hostname === '127.0.0.1') return originalFetch(input, init)
+      if (url !== 'https://feeds.bbci.co.uk/news/rss.xml') return Promise.resolve(new Response(null, { status: 404 }))
       requests++
       return Promise.resolve(new Response('<?xml version="1.0"?><rss version="2.0"><channel><title>BBC</title><item><guid>fixture-1</guid><title>Fixture headline</title><link>https://example.com/story</link><description>Fixture summary</description></item></channel></rss>', { headers: { 'content-type': 'application/rss+xml' } }))
     }
     onTestFinished(() => { globalThis.fetch = originalFetch })
-    const scaffold = await launchWebScaffold({
-      firstUse: true,
-      extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
-    })
+    const scaffold = await launchWebScaffold({ ...ORGANIZATION_PROFILE, firstUse: true })
     onTestFinished(() => scaffold.close())
+    await ensurePersonalSpace(scaffold)
     const browser = await chromium.launch()
     try {
       const page = await newEnglishPage(browser)
       await page.goto(scaffold.authenticatedUrl)
-      await page.getByRole('button', { name: 'Feed', exact: true }).click()
-      const catalog = page.getByRole('navigation', { name: 'Feed' })
+      await openFeed(page)
+      const catalog = page.getByRole('region', { name: 'All sources' })
+      // A chosen source replaces the catalog; its back button returns to it.
+      const choose = async (name: RegExp) => {
+        await page.getByRole('button', { name: 'Back to sources', exact: true }).click()
+        await catalog.getByRole('button', { name }).click()
+      }
       await catalog.getByRole('button', { name: /BBC/ }).click()
-      await page.getByRole('button', { name: 'F5 Account or creator updates · Available' }).click()
+      await page.getByRole('button', { name: 'Creators · Available' }).click()
       await page.getByRole('button', { name: 'Read', exact: true }).click()
       expect(await page.getByRole('link', { name: 'Fixture headline' }).getAttribute('href')).toBe('https://example.com/story')
       expect(requests).toBe(1)
-      const savedSearch = page.getByRole('region', { name: 'Search saved items' })
+      await page.getByRole('tab', { name: 'Search', exact: true }).click()
+      // The source's one search covers its live content and its saved items.
+      const savedSearch = page.getByRole('region', { name: 'Free live search' })
       await savedSearch.getByRole('searchbox').fill('Fixture headline')
       await savedSearch.getByRole('button', { name: 'Search', exact: true }).click()
       await savedSearch.getByRole('link', { name: 'Fixture headline' }).waitFor()
-      await savedSearch.getByRole('button', { name: 'Read item' }).click()
+      await savedSearch.getByRole('button', { name: 'Read item', description: 'Fixture headline' }).click()
       await savedSearch.getByRole('heading', { name: 'Saved summary' }).waitFor()
       expect(requests).toBe(1)
+      await page.getByRole('tab', { name: 'Collection schedule', exact: true }).click()
       await page.getByRole('button', { name: 'Automatically collect' }).click()
       await page.getByRole('button', { name: 'Stop collecting' }).waitFor()
       await expect.poll(() => requests).toBeGreaterThan(1)
       await page.reload()
-      await page.getByRole('button', { name: 'Feed', exact: true }).click()
-      await page.getByRole('button', { name: /BBC · F5/ }).click()
+      await openFeed(page)
+      await page.getByRole('button', { name: /BBC · Creators/ }).click()
+      await page.getByRole('tab', { name: 'Collection schedule', exact: true }).click()
       await page.getByText('Saved snapshot', { exact: false }).waitFor()
       await page.getByRole('button', { name: 'Stop collecting' }).click()
       await page.getByRole('button', { name: 'Automatically collect' }).waitFor()
 
-      await catalog.getByRole('button', { name: /YouTube频道Atom/ }).click()
-      await page.getByRole('button', { name: 'F5 Account or creator updates · Resource required' }).click()
+      await choose(/YouTube频道Atom/)
+      await page.getByRole('button', { name: 'Creators · Resource required' }).click()
       const read = page.getByRole('button', { name: 'Read', exact: true })
       expect(await read.isDisabled()).toBe(true)
       await page.getByLabel('Channel', { exact: true }).fill(channelId)
@@ -74,8 +89,9 @@ describe('web e2e: feed reader', () => {
       expect(await page.getByRole('link', { name: 'Fixture upload' }).getAttribute('href')).toBe('https://www.youtube.com/watch?v=test')
       expect(channelRequests).toBe(1)
 
-      await catalog.getByRole('button', { name: /Hacker News/ }).click()
-      const platformSearch = page.getByRole('region', { name: 'Search this platform' })
+      await choose(/Hacker News/)
+      await page.getByRole('tab', { name: 'Search', exact: true }).click()
+      const platformSearch = page.getByRole('region', { name: 'Free live search' })
       await platformSearch.getByRole('searchbox').fill('feed fixture')
       await platformSearch.getByRole('button', { name: 'Search', exact: true }).click()
       await platformSearch.getByRole('link', { name: 'Platform match' }).waitFor()
@@ -86,13 +102,13 @@ describe('web e2e: feed reader', () => {
       expect(platformSearches).toBe(1)
       expect(platformDetails).toBe(1)
 
-      await catalog.getByRole('button', { name: /Mastodon/ }).click()
-      await page.getByRole('button', { name: 'F2 Following or subscriptions · Connection required' }).click()
+      await choose(/Mastodon/)
+      await page.getByRole('button', { name: 'Following · Connection required' }).click()
       await page.getByText('Connect a Mastodon account to read this flow.').waitFor()
       expect(await page.getByLabel('Mastodon server URL').isVisible()).toBe(true)
       expect(await page.getByLabel('App password').count()).toBe(0)
 
-      await catalog.getByRole('button', { name: /GMX Mail/ }).click()
+      await choose(/GMX Mail/)
       expect(await page.getByLabel('App password').getAttribute('type')).toBe('password')
       expect(await page.getByLabel('Mastodon server URL').count()).toBe(0)
     } finally {
@@ -125,18 +141,17 @@ describe('Web feed publisher operations', () => {
       return Promise.resolve(new Response(null, { status: 404 }))
     })
     onTestFinished(() => { vi.unstubAllGlobals() })
-    const scaffold = await launchWebScaffold({
-      firstUse: true,
-      extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
-    })
+    const scaffold = await launchWebScaffold({ ...ORGANIZATION_PROFILE, firstUse: true })
     onTestFinished(() => scaffold.close())
+    await ensurePersonalSpace(scaffold)
     const browser = await chromium.launch()
     try {
       const page = await newEnglishPage(browser)
       await page.goto(scaffold.authenticatedUrl)
-      await page.getByRole('button', { name: 'Feed', exact: true }).click()
-      await page.getByRole('navigation', { name: 'Feed' }).getByRole('button', { name: /新智元/ }).click()
-      const search = page.getByRole('region', { name: 'Search this platform' })
+      await openFeed(page)
+      await page.getByRole('region', { name: 'All sources' }).getByRole('button', { name: /新智元/ }).click()
+      await page.getByRole('tab', { name: 'Search', exact: true }).click()
+      const search = page.getByRole('region', { name: 'Free live search' })
       await search.getByRole('searchbox').fill('AI')
       await search.getByRole('button', { name: 'Search', exact: true }).click()
       expect(await search.getByRole('link', { name: searchTitle }).getAttribute('href')).toBe(article)

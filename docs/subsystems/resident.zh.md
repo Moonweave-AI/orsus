@@ -166,6 +166,7 @@ Remote `knowledgePage` controller.
 
 /**
  * Inline-edit a fact by creating a superseding version that preserves bi-temporal history.
+ * With the memory engine, correcting an unverified fact also verifies it: the new words are the person's own.
  * @param request - fact id, updated statement, and optional entities, layer, or kind.
  * @param signal - cancellation for this call.
  * @returns mutation receipt naming the superseding fact id.
@@ -471,7 +472,8 @@ Remote `knowledgePage` controller.
  * Trigger LLM-native Reflect consolidation to refresh Profile, Timeline, Topic, Entity, and Environment summaries.
  * @param request - optional force refresh toggle.
  * @param signal - cancellation for this call.
- * @returns refreshed summaries (Mental Models), or an explicit `llmNotConfigured` flag when Orsus has no configured LLM.
+ * @returns refreshed summaries (Mental Models), `llmNotConfigured` when Orsus has no configured LLM, or `unusableAnswer`
+ * when the model's answer did not have the requested format.
  * @throws RemoteError when unsigned, invalid, or reflection fails unexpectedly.
  */
 @Remote async triggerReflect( request: MemoryExplorerTriggerReflectRequest, signal: AbortSignal, ): Promise<MemoryExplorerTriggerReflectResult>
@@ -769,6 +771,16 @@ Resident capabilities used by memory tools.
  * @returns the resident, or undefined for an unbound Session, fork, or archived resident.
  */
 abstract residentOf(session: SessionId): Promise<ResidentId | undefined>
+
+/**
+ * Resolve an exact binding for automatic Work Session memory. Providers that only report ownership leave
+ * all owned Sessions to the resident package.
+ * @param session - the exact Session id.
+ * @returns `external` for an admitted external binding, `excluded` for resident threads or unavailable owners,
+ * or `unbound` for a Session without a binding.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider is closing.
+ */
+async conversationBindingOf(session: SessionId): Promise<ConversationMemoryBinding>
 
 /**
  * Record one pending request per resident and fact for review. Applying an approval owns fact withdrawal.

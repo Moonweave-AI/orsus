@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/org.md
 /organization-registry:
-  en: 0ce1bb3ebeabfea3
-  zh: 86f5f07aad2cd052
+  en: 3819755d78670996
+  zh: c1ceef365c167215
 /organization-registry/circles-and-roles:
   en: 5a5e79e28477649a
   zh: 6b3fc344f22412ad

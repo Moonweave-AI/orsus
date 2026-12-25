@@ -47,6 +47,38 @@ export interface ContextPressureProjection {
   contextWindow?: number
 }
 
+/** One named share of the context. */
+export interface ContextEntry {
+  readonly name: string
+  readonly tokens: number
+}
+
+/**
+ * The parts of {@link ContextBreakdownProjection} the log attributes to a
+ * source. Tool figures price the newest request envelope; skill and memory
+ * figures price surviving surface messages and are subsets of `messageTokens`.
+ */
+export interface ContextDetailProjection {
+  /** Active MCP tool schemas; a subset of `toolsTokens`. */
+  readonly mcpTools: readonly ContextEntry[]
+  /** MCP tool schemas declared deferred, which the context does not hold. */
+  readonly deferredMcpTools: readonly ContextEntry[]
+  /** Other tool schemas declared deferred, which the context does not hold. */
+  readonly deferredSystemTokens: number
+  /** Catalog lines and invoked instructions per skill. */
+  readonly skills: readonly ContextEntry[]
+  /** Instruction-file text per file path. */
+  readonly memory: readonly ContextEntry[]
+  /** Price of the surviving skill messages, framing included. */
+  readonly skillsTokens: number
+  /** Price of the surviving instruction-file messages, framing included. */
+  readonly memoryTokens: number
+  /** Time of the newest compaction summary; null before one. */
+  readonly compactedAt: number | null
+  /** The Session's own automatic compaction threshold in tokens; null follows the backend policy. */
+  readonly compactAt: number | null
+}
+
 /**
  * Heuristic composition of the next request's context: what the prompt is
  * made of, not what it costs. All figures use the meter's fixed
@@ -65,6 +97,8 @@ export interface ContextBreakdownProjection {
   messageTokens: number
   /** Heuristic tokens of `read` tool results among {@link messageTokens}; after a compaction, a pro-rata estimate. */
   filesTokens: number
+  /** Shares by source; absent from a Host that does not attribute them. */
+  detail?: ContextDetailProjection | undefined
 }
 
 declare module '@moonweaveai/orsus-session-projection/types' {

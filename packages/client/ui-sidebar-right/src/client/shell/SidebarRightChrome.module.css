@@ -2,11 +2,12 @@
 
 .chrome {
   position: absolute;
-  top: calc(var(--dsw-frame-chrome-top, 0px) + 15px);
-  right: 16px;
+  /* Centers 28px controls on the page header inside the frame's 8px inset; 14px from the panel edge. */
+  top: calc(var(--dsw-frame-chrome-top, 0px) + var(--dsw-frame-notice-height, 0px) + 15.5px);
+  right: calc(22px + var(--dsw-right-chrome-shift, 0px));
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   z-index: 2;
   pointer-events: auto;
   -webkit-app-region: no-drag;
@@ -14,18 +15,14 @@
 
 /* macOS desktop aligns the 30px top-right chrome to y=9..39px (center y=24px),
    sharing one horizontal axis with the traffic lights and the left sidebar toggle. */
+/* Without the panel toggle the page-level actions need no divider. */
+.chrome[data-toggle-hidden] .leading {
+  padding-inline-end: 0;
+  border-inline-end: 0;
+}
+
 :global(html[data-platform='darwin']:not([data-fullscreen])) .chrome {
-  top: 9px;
-}
-
-:global([data-drawer]:not([data-mobile])) .chrome {
-  top: calc(var(--dsw-frame-chrome-top, 0px) + 7px);
-  right: 12px;
-}
-
-:global([data-mobile]) .chrome {
-  top: calc(var(--dsw-mobile-chrome, 0px) + env(safe-area-inset-top, 0px) + 7px);
-  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  top: calc(var(--dsw-frame-notice-height, 0px) + 9px);
 }
 
 /* Windows desktop hosts the top-right chrome inside the 40px caption strip
@@ -41,7 +38,19 @@
 .leading {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+
+/* The page-level actions and the panel toggle are separated by a divider. */
+.leading:not(:empty) {
+  padding-inline-end: 10px;
+  border-inline-end: 1px solid var(--dsw-border-subtle);
+}
+
+@media (max-width: 600px) {
+  :global(html:not([data-windows-titlebar])) .chrome:not([data-toggle-hidden]) { right: calc(18px + var(--dsw-right-chrome-shift, 0px)); }
+  .leading { gap: 4px; }
+  .leading:not(:empty) { padding-inline-end: 6px; }
 }
 
 .leading:empty,
@@ -54,19 +63,18 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--dsw-control-h-sm);
+  height: var(--dsw-control-h-sm);
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-full);
-  corner-shape: round;
+  border-radius: var(--dsw-radius-control);
   background: transparent;
-  color: var(--dsw-text-2);
+  color: var(--dsw-text-3);
   cursor: pointer;
   transition: background var(--dsw-dur-color) var(--dsw-ease-standard), color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
-.toggleButton[data-active='true'] {
+.toggleButton[aria-expanded='true'] {
   background: var(--dsw-state-selected);
   color: var(--dsw-text-1);
 }
@@ -86,7 +94,7 @@
     color: var(--dsw-text-1);
   }
 
-  .toggleButton[data-active='true']:hover {
+  .toggleButton[aria-expanded='true']:hover {
     background: var(--dsw-state-selected);
   }
 }

@@ -348,3 +348,15 @@ it('renders descriptions and allows selection without resize observation', () =>
   fireEvent.click(screen.getByRole('button', { name: `${en.setDefault}: Mine` }))
   expect(actions.makeDefault).toHaveBeenCalledWith('mine')
 })
+
+it('says the roster is loading and offers a retry when it cannot be read', () => {
+  view({ status: 'loading', rows: [] })
+  expect(screen.getByRole('status').textContent).toBe(en.loadingPresets)
+  cleanup()
+  const actions = view({ status: 'error', error: 'offline', rows: [] })
+  expect(screen.getByRole('heading', { name: en.loadFailedTitle })).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toContain('offline')
+  actions.load.mockClear()
+  fireEvent.click(screen.getByRole('button', { name: en.retry }))
+  expect(actions.load).toHaveBeenCalledOnce()
+})

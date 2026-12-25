@@ -40,7 +40,8 @@ export interface ProvisionRequest {
  */
 export type ResidentChange =
   | { readonly kind: 'provisioned'; readonly resident: ResidentView }
-  | { readonly kind: 'charter-amended'; readonly resident: ResidentView }
+  /** `previous` is the charter before the amendment, for listeners that act on what changed. */
+  | { readonly kind: 'charter-amended'; readonly resident: ResidentView; readonly previous: Charter }
   | { readonly kind: 'archived'; readonly resident: ResidentView }
   | { readonly kind: 'reactivated'; readonly resident: ResidentView }
   | { readonly kind: 'activated'; readonly resident: ResidentView }

@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-client-ui-tool/client/tool/models/memory-chip-model
  */
 
+import { isRecord, readNonEmptyString } from './json-readers.ts'
 import type { ToolCallBlock } from '@moonweaveai/orsus-client-ui-chat/client'
 import type { MemoryChipNavigationTarget } from '../../contract/slots.ts'
 
@@ -32,16 +33,6 @@ export type MemoryChipModel =
   }
 
 const SHORT_TEXT_LIMIT = 60
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function readNonEmptyString(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed === '' ? undefined : trimmed
-}
 
 function readStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return []

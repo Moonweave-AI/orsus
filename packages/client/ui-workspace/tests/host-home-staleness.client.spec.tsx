@@ -14,6 +14,7 @@ import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { apply, inject } from '@moonweaveai/orsus-client-ui-workspace/client'
+import { rowControl } from './row-controls.ts'
 
 usePinnedBrowserLanguages('zh-CN')
 
@@ -32,7 +33,9 @@ async function bench() {
   runtime.ctx.provide('shortcuts', { register: () => () => {}, catalog: createSnapshotStore([]) })
   runtime.ctx.provide('uiConversation', {})
   runtime.ctx.provide('breadcrumbs', { register: () => () => {} })
-  runtime.ctx.provide('layout', { selectPanel: vi.fn(), beginNavigation: () => new AbortController().signal })
+  runtime.ctx.provide('layout', {
+    panelInfo: createSnapshotStore({ activePanelId: null }), selectPanel: vi.fn(), beginNavigation: () => new AbortController().signal,
+  })
   runtime.releaseWorkspaceSource()
   const directoryPicker = {}
   const { remote } = runtime
@@ -56,14 +59,14 @@ async function bench() {
 
 /** Open the Workspace row's hover card, which is where the home abbreviation shows. */
 function openHoverCard(): void {
-  const row = screen.getByRole('treeitem').parentElement as HTMLElement
+  const row = rowControl().parentElement as HTMLElement
   fireEvent.pointerEnter(row)
   act(() => { vi.advanceTimersByTime(800) })
 }
 
 /** Close it again, so the next hover rebuilds the card from current props. */
 function closeHoverCard(): void {
-  const row = screen.getByRole('treeitem').parentElement as HTMLElement
+  const row = rowControl().parentElement as HTMLElement
   fireEvent.pointerLeave(row)
   act(() => { vi.advanceTimersByTime(800) })
 }

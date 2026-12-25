@@ -56,7 +56,8 @@ const SKILLS: readonly SeedSkill[] = [
 
 async function seedSkills(workspaceCwd: string): Promise<void> {
   for (const skill of SKILLS) {
-    const root = join(workspaceCwd, 'workspace', '.agents', 'skills')
+    // The person's own skill root; a project's root loads only when its workspace is trusted.
+    const root = join(workspaceCwd, '.agents-home', 'skills')
     const directory = skill.name === 'policy-shared' ? join(workspaceCwd, 'linked-skills', skill.name) : join(root, skill.name)
     await mkdir(directory, { recursive: true })
     const policyLines = skill.frontmatter === '' ? [] : skill.frontmatter.trimEnd().split('\n')
@@ -86,6 +87,7 @@ describe('web e2e: skill invocation policy through the real host', () => {
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
     await seedSkills(scaffold.workspaceCwd)
+    await mkdir(join(scaffold.workspaceCwd, 'workspace'))
     await writeFile(join(scaffold.workspaceCwd, 'workspace', 'meeting-notes.md'), '# Meeting notes\n\nReference preview fixture.\n')
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
@@ -159,11 +161,14 @@ describe('web e2e: skill invocation policy through the real host', () => {
         skillTextTop: textTop(skill),
         fileTextTop: textTop(chip.lastElementChild!),
         plainTextTop: textTop(plain),
+        lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
       }
     })
     expect(alignment.fileHeight).toBeCloseTo(alignment.skillHeight, 0)
-    expect(alignment.fileTop).toBeCloseTo(alignment.skillTop, 0)
-    expect(alignment.fileTextTop).toBeCloseTo(alignment.plainTextTop, 0)
+    // The draft may wrap before the file name, which then stands whole lines lower.
+    const wrapped = Math.round((alignment.fileTop - alignment.skillTop) / alignment.lineHeight) * alignment.lineHeight
+    expect(alignment.fileTop - wrapped).toBeCloseTo(alignment.skillTop, 0)
+    expect(alignment.fileTextTop - wrapped).toBeCloseTo(alignment.plainTextTop, 0)
     expect(alignment.skillTextTop).toBeCloseTo(alignment.plainTextTop, 0)
     await skill.hover()
     const skillBackground = await skill.evaluate(el => getComputedStyle(el).backgroundColor)

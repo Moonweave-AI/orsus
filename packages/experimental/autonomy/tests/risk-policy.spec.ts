@@ -174,6 +174,18 @@ describe('analyzeShellCommand (AST / compound / pipeline / subshell analyzer)', 
 })
 
 describe('RiskPolicyEvaluator (modes, static rules, session memory, contextual reviewer, audit trail)', () => {
+  it.each([
+    ['bash', 'tier2:missing-shell-command'],
+    ['web_fetch', 'tier2:missing-fetch-url'],
+  ])('requires review when %s omits the arguments needed to assess risk', (toolName, rule) => {
+    const policy = new RiskPolicyEvaluator()
+    expect(policy.assess({ toolName, arguments: undefined, writeRoots: ROOTS })).toMatchObject({
+      tier: 2,
+      riskLevel: 'medium',
+      rule,
+    })
+  })
+
   it('supports glob/prefix matching and enforces rule precedence (deny > ask > allow) without letting allow bypass Tier 3', async () => {
     const audits: RiskAuditEntry[] = []
     const evaluator = new RiskPolicyEvaluator({
@@ -250,5 +262,33 @@ describe('RiskPolicyEvaluator (modes, static rules, session memory, contextual r
       input: { toolName: 'web_fetch', arguments: { url: 'http://169.254.169.254/latest/meta-data/' }, writeRoots: ROOTS },
     })
     expect(metadata).toMatchObject({ action: 'ask', riskLevel: 'high', impactScope: 'credentials' })
+  })
+})
+
+describe('guardrails reached through reads, file operations, and quoting', () => {
+  const policy = new RiskPolicyEvaluator()
+  const assess = (toolName: string, args: Record<string, string>) => policy.assess({ toolName, arguments: args, writeRoots: ROOTS })
+
+  it('asks before a read tool or an editor view opens a secret, and allows ordinary views', () => {
+    const secret = { tier: 3, impactScope: 'credentials', protectedPath: '.env' }
+    expect(assess('read', { file_path: '.env' })).toMatchObject(secret)
+    expect(assess('str_replace_editor', { command: 'view', path: '.env' })).toMatchObject(secret)
+    for (const args of [{ command: 'view', path: 'src/a.ts' }, { command: 'view' }]) {
+      expect(assess('str_replace_editor', args)).toMatchObject({ tier: 0 })
+    }
+    expect(assess('read', { file_path: 'src/a.ts' })).toMatchObject({ tier: 0 })
+  })
+
+  it('asks before a plain delete or a file operation touches a protected or outside path', () => {
+    expect(analyzeShellCommand('rm .git/HEAD', ROOTS)).toMatchObject({ tier: 3, impactScope: 'protected-path' })
+    expect(analyzeShellCommand('cp notes.txt /etc/passwd', ROOTS)).toMatchObject({ tier: 3, impactScope: 'external-file' })
+  })
+
+  it.each([
+    'echo $(( 1 + "\\$x" + $(rm -rf build) ))',
+    'echo $(( \'`not run`\' + `rm -rf build` ))',
+    'echo $(printf "%s)" "(" && rm -rf build)',
+  ])('finds the deletion substituted inside quoted text: %s', (command) => {
+    expect(analyzeShellCommand(command, ROOTS)).toMatchObject({ tier: 3 })
   })
 })

@@ -34,3 +34,37 @@ export function relativeTime(at: number, now: number): RelativeTime {
   if (diff < 365 * DAY) return { unit: 'months', n: Math.floor(diff / (30 * DAY)) }
   return { unit: 'years', n: Math.floor(diff / (365 * DAY)) }
 }
+
+/**
+ * Format a moment as local wall-clock `HH:mm:ss`.
+ * @param date - a valid date.
+ * @returns zero-padded local time of day.
+ */
+export function clockTime(date: Date): string {
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map(part => String(part).padStart(2, '0')).join(':')
+}
+
+/**
+ * Create a formatter for phrases such as "2 days ago". Chinese phrases get the space that product texts put between a
+ * number and the word after it.
+ * @param locale - BCP 47 tag; omitted uses the browser's language.
+ * @param style - length of the unit names.
+ * @returns a function from a signed amount and its unit to the phrase.
+ */
+export function relativeTimeFormat(
+  locale?: string, style: Intl.RelativeTimeFormatStyle = 'long',
+): (amount: number, unit: Intl.RelativeTimeFormatUnit) => string {
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style })
+  return (amount, unit) => format.format(amount, unit).replace(/(\d)(?=\p{Script=Han})/gu, '$1 ')
+}
+
+/**
+ * Calendar day of a moment as the person at this browser sees it, as the day number that stored dates use.
+ * Dividing the moment by the length of a day names the UTC day instead, which differs for part of every day outside UTC.
+ * @param ms - epoch milliseconds of the moment.
+ * @returns days from 1970-01-01 to the local calendar date.
+ */
+export function localDayOf(ms: number): number {
+  const date = new Date(ms)
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000
+}

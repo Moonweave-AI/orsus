@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Modal } from '../src/Modal.tsx'
-import { closeTopModal, isBehindModal } from '../src/useModalLayer.ts'
+import { closeTopModal, isBehindModal, openPageClose, useClosablePage } from '../src/useModalLayer.ts'
 import { Menu } from '../src/Menu.tsx'
 import { Popover } from '../src/kit/shared/Popover.tsx'
 
@@ -24,6 +24,23 @@ function Nested({ withSearch = true }: { withSearch?: boolean }) {
     </Modal>
   </>
 }
+function ClosablePage({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const page = useRef<HTMLDivElement>(null)
+  useClosablePage(page, open, onClose)
+  return <div ref={page} />
+}
+it('names the close action of the newest open page, with its current callback', () => {
+  const outer = vi.fn(), stale = vi.fn(), inner = vi.fn()
+  const view = render(<><ClosablePage open onClose={outer} /><ClosablePage open onClose={stale} /></>)
+  view.rerender(<><ClosablePage open onClose={outer} /><ClosablePage open onClose={inner} /></>)
+  openPageClose(document)?.()
+  expect([outer, stale, inner].map(close => close.mock.calls.length)).toEqual([0, 0, 1])
+  view.rerender(<><ClosablePage open onClose={outer} /><ClosablePage open={false} onClose={inner} /></>)
+  openPageClose(document)?.()
+  expect(outer).toHaveBeenCalledOnce()
+  view.unmount()
+  expect(openPageClose(document)).toBeUndefined()
+})
 const escape = (init = {}) => fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape', code: 'Escape', ...init })
 it('closes only the top modal through application commands and restores each opener', () => {
   render(<Nested />)
@@ -53,6 +70,31 @@ it.each(['menu', 'dialog'])('does not dismiss a modal behind a newer %s', (role)
   expect(onClose).toHaveBeenCalledTimes(1)
 })
 
+it.each([[true, 1], [false, 0]] as const)('dismisses a modal in front of a page list marked inline: %s', (inline, closes) => {
+  const onClose = vi.fn()
+  render(<Modal open title="Settings" closeLabel="Close" onClose={onClose} />)
+  const list = document.createElement('div')
+  list.setAttribute('role', 'listbox')
+  list.toggleAttribute('data-inline-list', inline)
+  document.body.append(list)
+  try { closeTopModal(document); expect(onClose).toHaveBeenCalledTimes(closes) }
+  finally { list.remove() }
+})
+
+it('returns to the opener of a modal whose field takes the focus while it mounts', () => {
+  function Rename() {
+    const [open, setOpen] = useState(false)
+    return <>
+      <button onClick={() => { setOpen(true) }}>Rename</button>
+      <Modal open={open} title="Rename" closeLabel="Close" onClose={() => { setOpen(false) }}><input autoFocus aria-label="Name" /></Modal>
+    </>
+  }
+  render(<Rename />)
+  const opener = screen.getByRole('button', { name: 'Rename' }); opener.focus(); fireEvent.click(opener)
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }))
+  escape()
+  expect(document.activeElement).toBe(opener)
+})
 it('uses the latest close callback and retains a modal whose owner declines dismissal', () => {
   const first = vi.fn(), busy = vi.fn()
   const view = render(<Modal open title="Settings" closeLabel="Close" onClose={first} />)

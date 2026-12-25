@@ -1,23 +1,31 @@
-- banner:
-  - navigation "Session hierarchy": "Run two shell commands: wait"
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": "Run two shell commands: wait"
+  - text: Stopped
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: "Run two shell commands: wait for cancellation, then write skipped.txt. {{clock}}"
-- button "Copy"
-- status: Stopped
-- button "Stopped" [disabled] [expanded]
-- button "Ran commands" [expanded]
-- 'button "Failed Bash Error: tool call aborted" [expanded]'
-- text: "IN { \"command\": \"node -e \\\"const fs=require('node:fs'); fs.writeFileSync('started.tmp', 'started'); fs.renameSync('started.tmp', 'started.txt'); setInterval(() => {}, 1000)\\\"\", \"description\": \"Wait until cancellation\" } OUT Error: tool call aborted"
-- button "Inspect"
-- 'button "Failed Bash Error: tool call aborted before dispatch"'
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Full access"': Full access
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps"
-- button "20 tok · Cache hit 0%": 20 tokCache hit 0%
+  - text: "Run two shell commands: wait for cancellation, then write skipped.txt. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 2 tools · 1 failed {{duration}}" [expanded]
+  - 'button "Failed Bash Error: tool call aborted Failed {{duration}}" [expanded]'
+  - text: "IN { \"command\": \"node -e \\\"const fs=require('node:fs'); fs.writeFileSync('started.tmp', 'started'); fs.renameSync('started.tmp', 'started.txt'); setInterval(() => {}, 1000)\\\"\", \"description\": \"Wait until cancellation\" } OUT Error: tool call aborted"
+  - button "Inspect"
+  - 'button "Failed Bash Error: tool call aborted before dispatch Failed {{duration}}" [expanded]'
+  - text: "IN { \"command\": \"printf skipped > skipped.txt\", \"description\": \"Write skipped marker\" } OUT Error: tool call aborted before dispatch"
+  - button "Inspect"
+  - status:
+    - strong: You stopped the agent at {{duration}}
+    - text: The running command was aborted.
+    - button "Resume"
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 1 step"
+  - button "20 tok · Cache hit 0%": 20 tokCache hit 0%
+  - 'button "Access mode, current: Full access (From workspace default)"': Full access
+  - button "Select model"

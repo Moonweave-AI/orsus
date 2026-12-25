@@ -36,9 +36,16 @@ describe('ACP machine permission policy', () => {
       })
       return { outcome: { outcome: 'selected', optionId: 'allow-once' } }
     }
+    let origin: unknown
+    // An outer answerer reads the origin on the request it was given, after the answer.
+    harness.ctx.on('approval/request', async (dispatched, next) => {
+      const outcome = await next()
+      origin = Reflect.get(dispatched, Symbol.for('@moonweaveai/orsus-acp/approval-origin'))
+      return outcome
+    }, { prepend: true })
     const request = await ownedRequest()
     await expect(harness.ctx.approval.request(request)).resolves.toBe('allowed-once')
-    expect(Reflect.get(request, Symbol.for('@moonweaveai/orsus-acp/approval-origin'))).toBe('acp')
+    expect(origin).toBe('acp')
     const decided = request.agent.session.snapshotEvents().findLast(event => event.type === 'approval/decided')
     expect(decided?.data).toMatchObject({ outcome: 'allowed-once', source: 'policy' })
     expect(decided?.data).not.toHaveProperty('by')

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Agents can use local skills from the repository, a custom directory, or the user's agent configuration: author a skill as a directory bundle with a `SKILL.md` or a flat `<name>.md` file under any scanned root, and it appears in the session catalog. The provider discovers the project, custom, and user roots, parses each skill's YAML frontmatter, and watches the directories, so new, renamed, or deleted skills reach agents without a restart. Choose it when skills live on disk — the registry (`dsh-skill`) accepts any provider, and another provider can supply skills from elsewhere.
+Agents can use local skills from the repository, a custom directory, or the user's agent configuration: author a skill as a directory bundle with a `SKILL.md` or a flat `<name>.md` file under any scanned root, and it appears in the session catalog. The provider discovers the project, custom, and user roots, parses each skill's YAML frontmatter, and watches the directories, so new, renamed, or deleted skills reach agents without a restart. Choose it when skills live on disk — the registry (`orsus-skill`) accepts any provider, and another provider can supply skills from elsewhere.
 
 ## Table of Contents
 
@@ -51,11 +51,11 @@ Default roots are scanned in this provider's rank order:
 | 100 | `project-dsh` | `<projectRoot>/.dsh/skills` |
 | 200 | `project-agents` | `<projectRoot>/.agents/skills` |
 | 300 | `custom` | `Config.customSkillDirs` |
-| 400 | `user-dsh` | `<dshHome>/skills` |
+| 400 | `user-orsus` | `<orsusHome>/skills` |
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 700 | `third-party` | `Config.thirdPartySkillDirs`; invisible until a human approves the directory digest |
 
-Project roots load only when listed in `Config.trustedProjectRoots` (or when `Config.trustProjectRoots: true`), failing closed for untrusted repositories. The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. The user DSH root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$ORSUS_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600. A corrupt or unreadable `.disabled.json` fails closed and withholds local skills rather than re-enabling disabled ones.
+Project roots load only when a person trusted them, when listed in `Config.trustedProjectRoots`, or when `Config.trustProjectRoots: true`, failing closed for untrusted repositories. Trust is kept in `trusted-skill-folders.json` in the Harness home, which file tools and confined commands cannot write and no setting reaches; it names real paths, and trusting a folder trusts neither its parents nor folders inside it. An unreadable list trusts nothing. `TrustedFolders` reads and changes the list, `projectSkillFolder` reports the project skills a folder holds without reading them, and `skill-filesystem/reload` applies a change without a restart. The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. The user Orsus root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$ORSUS_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600. A corrupt or unreadable `.disabled.json` fails closed and withholds local skills rather than re-enabling disabled ones.
 
 ### Mount and configure
 
@@ -70,12 +70,12 @@ Load the plugin alongside the skill registry; it requires `ctx.skills`.
 |---|---|---|
 | `providerName` | `filesystem` | Unique provider name registered on `ctx.skills` |
 | `includeDefaultRoots` | `true` | Include project and user roots around `customSkillDirs` |
-| `dshHome` | `$ORSUS_HOME` or `~/.dsh` | Harness config root; its `skills` subdirectory is scanned |
+| `orsusHome` | `$ORSUS_HOME` or `~/.orsus` | Harness config root; its `skills` subdirectory is scanned |
 | `agentsHome` | `$ORSUS_AGENTS_HOME` or `~/.agents` | Shared agent config root scanned for compatible skills |
 | `customSkillDirs` | `[]` | Additional local skill roots, after project roots and before user roots |
 | `thirdPartySkillDirs` | `[]` | Third-party skill roots; each skill needs `metadata.publisher` and `metadata.version`, parses strictly, and needs a human review |
-| `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | Append-only JSONL ledger of review decisions; each line carries an HMAC chained to the previous authentic line |
-| `reviewKeyPath` | `<dshHome>/skill-review.key` | 32-byte secret that authenticates ledger lines, created with owner-only access on the first decision |
+| `reviewLedgerPath` | `<orsusHome>/skill-reviews.jsonl` | Append-only JSONL ledger of review decisions; each line carries an HMAC chained to the previous authentic line |
+| `reviewKeyPath` | `<orsusHome>/skill-review.key` | 32-byte secret that authenticates ledger lines, created with owner-only access on the first decision |
 | `thirdPartyMaxFiles` | `256` | Most files in a third-party skill directory; larger skills are ignored |
 | `thirdPartyMaxBytes` | `8388608` | Most bytes in a third-party skill directory; larger skills are ignored |
 | `watch` | `true` | Watch local roots and invalidate the provider when the catalog may have changed |
@@ -137,14 +137,14 @@ Read these pages when the package-level contract is not enough. They move from t
 - [Skill subsystem reference](../../../docs/subsystems/skills.md) — the registry contract and the local discovery priority table.
 - [skill package](../skill/README.md) — the registry this provider registers on.
 - [tool-skill package](../tool-skill/README.md) — how discovered skills reach the session catalog and the model.
-- [home-paths package](../../util/home-paths/README.md) — how `dshHome` and `agentsHome` resolve.
+- [home-paths package](../../util/home-paths/README.md) — how `orsusHome` and `agentsHome` resolve.
 
 -----
 
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through `dsh-tool-skill`, which renders this provider's invocable names and capped descriptions into the initial or replacement catalog and a selected current instruction body plus resource-base guidance into retained tool history while paths, provider ranks, and disabled skills remain hidden.
+Indirectly, through `orsus-tool-skill`, which renders this provider's invocable names and capped descriptions into the initial or replacement catalog and a selected current instruction body plus resource-base guidance into retained tool history while paths, provider ranks, and disabled skills remain hidden.
 
 #### KV Cache effect
 

@@ -1,4 +1,4 @@
-/** Restart-safe, acknowledged delivery of committed acceptance notifications. @module dsh-space/acceptance-outbox */
+/** Restart-safe, acknowledged delivery of committed acceptance notifications. @module orsus-space/acceptance-outbox */
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { AcceptanceEventAckId, type AcceptanceEventId, type AcceptanceConsumerId, type AcceptanceEventRecord } from './acceptance-outbox-records.ts'
 import type { spaceDomainSpec } from './spec.ts'

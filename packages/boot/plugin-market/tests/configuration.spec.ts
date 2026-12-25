@@ -17,7 +17,7 @@ class StubPluginManager extends Service {
 }
 
 it('saves index sources without remounting, announces them, and restores them at restart', async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-plugin-market-configuration-')))
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'orsus-plugin-market-configuration-')))
   let ctx: Awaited<ReturnType<typeof boot>> | undefined
   try {
     const dir = join(home, 'profiles', 'test')
@@ -25,7 +25,7 @@ it('saves index sources without remounting, announces them, and restores them at
     const bundle = join(dir, 'node_modules', 'test-bundle')
     mkdirSync(bundle, { recursive: true })
     writeFileSync(join(home, 'package.json'), '{"name":"test-installation"}\n')
-    writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name: 'test-bundle', version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
+    writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name: 'test-bundle', version: '1.0.0', orsus: { bundle: { patch: 'cordis.patch.yml' } } }))
     writeFileSync(join(bundle, 'cordis.patch.yml'), readFileSync(new URL('./fixtures/market.patch.yml', import.meta.url)))
     writeFileSync(join(dir, 'cordis.yml'), '[]\n')
     const profile: ProfileContext = {

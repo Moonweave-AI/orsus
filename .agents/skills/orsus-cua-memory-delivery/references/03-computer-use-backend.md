@@ -157,7 +157,7 @@ Change `experimental/cua/src/protocol.ts` and `index.ts`, and update every consu
 4. **Result metadata.** Each input result carries `marks` (target bounds, label, kind), `tier`, `intent` and the frame attachment id, so the client can render step frames from persisted metadata (`docs/cookbook/adding-a-tool.md`).
 5. **`cua/before-action` waterfall.** Raised before every input dispatch. The guard (CU-12) listens on it. Listeners must call `next()`.
 
-Write the upgrade guide (`dsh-create-upgrade-guide` skill) and refresh the tool catalog. Recorded-session snapshots that include `cua` change too.
+Write the upgrade guide (`orsus-create-upgrade-guide` skill) and refresh the tool catalog. Recorded-session snapshots that include `cua` change too.
 
 ## Teach versus do (CU-13)
 
@@ -320,7 +320,7 @@ Every change syncs across the dock, Settings and the agent's profile, because al
 
 ## Failure handling
 
-Follow `.agents/skills/dsh-error-handling/SKILL.md`. Specific cases:
+Follow `.agents/skills/orsus-error-handling/SKILL.md`. Specific cases:
 
 | Failure | Behaviour |
 |---|---|

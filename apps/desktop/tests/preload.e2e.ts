@@ -64,7 +64,7 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
         if (id !== 'electron') throw new Error(`sandbox cannot load ${id}`)
         return electron
       },
-      process: { argv: ['electron', '--dsh-welcome-locale=en'], isMainFrame: true },
+      process: { argv: ['electron', '--orsus-welcome-locale=en'], isMainFrame: true },
       location: new URL('orsus-app://app/'),
       exports: {},
     })
@@ -83,10 +83,10 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
       bridge.onChange('zh')
       expect(send).toHaveBeenCalledWith('orsus-desktop:locale-changed', 'zh')
     } else {
-      expect(exposed.has('dshWelcome')).toBe(true)
-      const bridge = exposed.get('dshWelcome') as { takeNotice(): Promise<unknown> }
+      expect(exposed.has('orsusWelcome')).toBe(true)
+      const bridge = exposed.get('orsusWelcome') as { takeNotice(): Promise<unknown> }
       void bridge.takeNotice()
-      expect(invoke).toHaveBeenCalledWith('dsh-welcome:take-notice')
+      expect(invoke).toHaveBeenCalledWith('orsus-welcome:take-notice')
     }
   })
 })

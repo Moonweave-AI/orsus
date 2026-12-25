@@ -42,7 +42,7 @@ interface Composition {
 
 /** Boot a test-only cordis.yml through the real Loader; `accounts` is the YAML of the connector entries. */
 async function compose(accounts: (base: string) => string[]): Promise<Composition> {
-  root = await mkdtemp(join(tmpdir(), 'dsh-connectors-loader-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-connectors-loader-'))
   const signer = new Signer()
   server = await LoopbackServer.start(async (request) => {
     const graph = (name: string): JsonValue => JSON.parse(JSON.stringify(fixture(name)).replaceAll('GRAPH', `${server?.url ?? ''}/v1.0`)) as JsonValue

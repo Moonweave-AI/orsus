@@ -16,6 +16,7 @@ import {
   packName,
   resolveAiResearchConfig,
 } from '../src/index.ts'
+import { loadBundledAiResearchSkill } from '../src/skills.ts'
 
 describe('pack-ai-research Cordis plugin and pack anatomy', () => {
   it('exports plugin metadata, validates config loudly, and mounts ctx.aiResearchPack via ctx.effect()', async () => {
@@ -128,5 +129,11 @@ describe('pack-ai-research Cordis plugin and pack anatomy', () => {
     expect(patch).toContain('serverName: huggingface-hub')
     expect(patch).toContain('serverName: github')
     expect(patch).toContain('serverName: mlflow')
+  })
+})
+
+describe('a bundled skill file without front matter', () => {
+  it('stops the load', () => {
+    expect(() => loadBundledAiResearchSkill(new URL(import.meta.url))).toThrow(/front matter|name, description/)
   })
 })

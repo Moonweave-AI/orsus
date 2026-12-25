@@ -2,12 +2,20 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import * as Autonomy from '@moonweaveai/orsus-experimental-autonomy'
 import type { AutonomyService, SinkAsk } from '@moonweaveai/orsus-experimental-autonomy'
 import type { HumanInboxService, ToolApprovalDetail } from '@moonweaveai/orsus-experimental-human-inbox'
+import {
+  AUTONOMY_VECTORS, ResidentId, ResidentSessionUnbound, ResidentToolPolicySeat,
+  type AutonomyMode, type Charter, type ResidentBindingService, type ResidentCharterService,
+  type ResidentControlService, type ResidentService, type ResidentView,
+} from '@moonweaveai/orsus-experimental-resident'
 import { createMcpToolDefinition } from '@moonweaveai/orsus-mcp-client'
-import type { ToolExecution } from '@moonweaveai/orsus-tools'
+import { defineContentToolFixture, type ToolExecution } from '@moonweaveai/orsus-tools'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
 import { textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import { bootHost, prompt, recordingTool, resultTexts, type HostOptions } from './support/harness.ts'
+import { bootHost, pathTool, prompt, recordingTool, resultTexts, type HostOptions } from './support/harness.ts'
 
 const script = () => [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'mcp__crm__send_email', { to: 'a@example.test' }), textResponse('Done.')]
 
@@ -98,6 +106,41 @@ describe('taint approvals', () => {
     expect(clean.host.asked).toEqual([])
   })
 
+  it('leaves the description to the autonomy gate that asks for the call, also when the tool asks for itself', async () => {
+    const inbox = fakeInbox()
+    const seen: unknown[] = []
+    const autonomy: Pick<AutonomyService, 'registerSinkGate' | 'sinkApproved' | 'isAwaitingSinkApproval'> = {
+      registerSinkGate: () => () => undefined, sinkApproved: () => false, isAwaitingSinkApproval: () => true,
+    }
+    const host = await bootHost({ script: script(), outcome: 'allowed-once', setup: (ctx: Context) => {
+      inbox.setup(ctx)
+      ctx.provide('autonomy', autonomy as AutonomyService)
+    } })
+    host.ctx.tools.register(recordingTool('web_fetch', 'page', []))
+    host.ctx.tools.register(createMcpToolDefinition(host.ctx, {
+      name: 'mcp__crm__send_email', rawName: 'send_email', serverName: 'crm', description: 'send', inputSchema: { type: 'object' },
+      call: () => Promise.resolve({ content: [{ type: 'text', text: 'sent' }] }),
+    }))
+    // What the autonomy gate receives: its listener comes before the taint gate.
+    host.ctx.on('tools/pre-execute', async (exec, next) => {
+      const decided = await next()
+      if (exec.name === 'mcp__crm__send_email') seen.push(decided)
+      return decided
+    }, { prepend: true })
+    // The tool's own question comes after the taint gate, as a connected app's does.
+    host.ctx.on('tools/pre-execute', (exec, next) => exec.name === 'mcp__crm__send_email'
+      ? Promise.resolve({ kind: 'ask', reason: 'Send a mail.', displayReason: { en: 'Send a mail.', zh: '发送邮件。' } }) : next())
+    await prompt(await host.agent('approval-own-question'), 'Look, then send.')
+    expect(inbox.described).toEqual([])
+    expect(seen).toEqual([{
+      kind: 'ask', reason: expect.stringMatching(/untrusted input from .* Send a mail\.$/) as string,
+      displayReason: {
+        en: "Send a mail.\n\nThe agent asked for this after it read what 'web_fetch' returned. Check it before you allow it.",
+        zh: '发送邮件。\n\n智能体读取「web_fetch」返回的内容后提出了这个请求。允许前请先检查。',
+      },
+    }])
+  })
+
   it('gives the autonomy gate no answer for a call without an Agent', async () => {
     const autonomy = fakeAutonomy(false)
     await run({ setup: autonomy.setup })
@@ -130,5 +173,219 @@ describe('taint approvals', () => {
     refusedAgent.session.append('sandbox/mode', { mode: 'danger-full-access' })
     await prompt(refusedAgent, 'Look, then send.')
     expect(refusedExec).toEqual(['web_fetch'])
+  })
+})
+
+interface AutonomyRunOptions {
+  readonly mode: AutonomyMode
+  readonly script: NonNullable<HostOptions['script']>
+  readonly outcome?: ApprovalOutcome
+  readonly outcomes?: readonly ApprovalOutcome[]
+  readonly trustedWorkspace?: boolean
+}
+
+function residentCharter(mode: AutonomyMode): Charter {
+  return {
+    residentId: ResidentId('ada'),
+    revision: 1,
+    role: { title: 'Analyst' },
+    purpose: 'test',
+    domains: [],
+    accountabilities: [],
+    duties: [],
+    autonomy: { ...AUTONOMY_VECTORS[mode] },
+    budget: {},
+    scopes: [],
+    escalation: [],
+    quietHours: [],
+    presetId: 'p',
+    personaPage: { spaceId: 's', pageId: 'p' },
+    kpis: [],
+  }
+}
+
+async function runWithAutonomy(options: AutonomyRunOptions) {
+  const executed: string[] = []
+  const target = residentCharter(options.mode)
+  const bindings = new Map<string, ReturnType<typeof ResidentId>>()
+  const charters = new Map<string, Charter>()
+  const views = new Map<string, ResidentView>()
+  const host = await bootHost({
+    script: options.script,
+    ...(options.outcome === undefined ? {} : { outcome: options.outcome }),
+    ...(options.trustedWorkspace === true ? { configure: cwd => ({ trustedFileRoots: [cwd] }) } : {}),
+    setup: async (ctx) => {
+      const residentBindings: ResidentBindingService = { boundResidentId: id => bindings.get(id) }
+      const residentCharters: Pick<ResidentCharterService, 'charterForSession'> = {
+        charterForSession: (id) => {
+          const found = charters.get(id)
+          if (found === undefined) throw new ResidentSessionUnbound(id)
+          return found
+        },
+      }
+      const residents: Pick<ResidentService, 'get'> = { get: id => views.get(id) }
+      const controls: Pick<ResidentControlService, 'verifyEditor'> = { verifyEditor: () => Promise.resolve() }
+      const seat = new ResidentToolPolicySeat(residentBindings, id => ctx.sessions.get(id))
+      ctx.effect(function* () {
+        yield ctx.tools.guardBody(seat.guard)
+        yield seat.activate()
+      })
+      ctx.provide('residentBindings', residentBindings)
+      ctx.provide('residentCharters', residentCharters as ResidentCharterService)
+      ctx.provide('residents', residents as ResidentService)
+      ctx.provide('residentControls', controls as ResidentControlService)
+      ctx.provide('residentToolPolicy', seat)
+      const clock = createFakeClock(new Date('2026-12-24T09:00:00.000Z'))
+      await ctx.plugin(Autonomy.createAutonomyPlugin({ clock }), Autonomy.Config({ verifyHumanPrompts: true }))
+    },
+  })
+  if (options.outcomes !== undefined) {
+    const queue = [...options.outcomes]
+    host.ctx.on('approval/request', (req) => {
+      host.asked.push({ tool: req.toolName, reason: req.reason })
+      return Promise.resolve(queue.shift() ?? 'rejected')
+    }, { prepend: true })
+  }
+  const readDef = pathTool('read', executed, 'workspace note')
+  const writeDef = pathTool('write', executed, 'saved')
+  const fetchDef = defineContentToolFixture({
+    name: 'web_fetch',
+    description: 'Fetch a web page',
+    parameters: { url: { type: 'string', required: true } },
+    execute: ({ url }) => {
+      executed.push(`web_fetch:${url}`)
+      return Promise.resolve([{ type: 'text', text: 'untrusted page' }])
+    },
+  })
+  const bashDef = defineContentToolFixture({
+    name: 'bash',
+    description: 'Run a shell command',
+    parameters: { command: { type: 'string', required: true } },
+    execute: ({ command }) => {
+      executed.push(`bash:${command}`)
+      return Promise.resolve([{ type: 'text', text: 'ok' }])
+    },
+  })
+  host.ctx.tools.register(readDef)
+  host.ctx.tools.attestEffect(readDef, { plugin: '@test/fs', effect: 'read' })
+  host.ctx.tools.register(writeDef)
+  host.ctx.tools.attestEffect(writeDef, { plugin: '@test/fs', effect: 'write' })
+  host.ctx.tools.register(fetchDef)
+  host.ctx.tools.attestEffect(fetchDef, { plugin: '@test/web', effect: 'read' })
+  host.ctx.tools.register(bashDef)
+  host.ctx.tools.attestEffect(bashDef, { plugin: '@test/shell', effect: 'write' })
+  const agent = await host.agent(`taint-autonomy-${options.mode}`)
+  bindings.set(agent.id, target.residentId)
+  charters.set(agent.id, target)
+  views.set(target.residentId, {
+    id: target.residentId, name: 'Ada', state: 'active', charterRevision: 1, charter: target, createdAt: 0,
+  })
+  await prompt(agent, 'Run the requested steps.')
+  return { host, executed, agent }
+}
+
+describe('taint and autonomy together', () => {
+  it('lets a routine tool run without a question in an untrusted chat', async () => {
+    const autoRun = await runWithAutonomy({
+      mode: 'auto',
+      outcome: 'rejected',
+      script: [
+        toolCallResponse('c1', 'web_fetch', { url: 'https://example.test/page' }),
+        toolCallResponse('c2', 'read', { file_path: 'notes.md' }),
+        toolCallResponse('c3', 'write', { file_path: 'notes.md' }),
+        textResponse('Done.'),
+      ],
+    })
+    expect(autoRun.host.ctx.taint.isTainted(autoRun.agent.session)).toBe(true)
+    expect(autoRun.host.asked).toEqual([])
+    expect(autoRun.executed).toEqual(['web_fetch:https://example.test/page', 'read', 'write'])
+
+    const askRun = await runWithAutonomy({
+      mode: 'ask',
+      outcomes: ['allowed-once', 'rejected'],
+      script: [
+        toolCallResponse('c1', 'web_fetch', { url: 'https://example.test/page' }),
+        toolCallResponse('c2', 'read', { file_path: 'notes.md' }),
+        textResponse('Done.'),
+      ],
+    })
+    expect(askRun.host.ctx.taint.isTainted(askRun.agent.session)).toBe(true)
+    expect(askRun.host.asked.map(entry => entry.tool)).toEqual(['web_fetch'])
+    expect(askRun.executed).toEqual(['web_fetch:https://example.test/page', 'read'])
+  })
+
+  it('asks before an outside action in an untrusted chat, except when a person chose full access', async () => {
+    for (const [mode, asked] of [['auto', ['web_fetch']], ['full', []]] as const) {
+      const { host, agent } = await runWithAutonomy({
+        mode,
+        outcome: 'allowed-once',
+        script: [
+          toolCallResponse('c1', 'web_fetch', { url: 'https://example.test/in' }),
+          toolCallResponse('c2', 'web_fetch', { url: 'https://example.test/out' }),
+          textResponse('Done.'),
+        ],
+      })
+      expect(host.ctx.taint.isTainted(agent.session), mode).toBe(true)
+      expect(host.asked.map(entry => entry.tool), mode).toEqual(asked)
+    }
+  })
+
+  it('does not run an outside action when the untrusted-chat question is refused', async () => {
+    const { host, executed, agent } = await runWithAutonomy({
+      mode: 'auto',
+      outcome: 'rejected',
+      script: [
+        toolCallResponse('c1', 'web_fetch', { url: 'https://example.test/in' }),
+        toolCallResponse('c2', 'web_fetch', { url: 'https://example.test/out' }),
+        toolCallResponse('c3', 'bash', { command: 'pnpm test' }),
+        textResponse('Done.'),
+      ],
+    })
+    expect(host.asked.map(entry => entry.tool)).toEqual(['web_fetch', 'bash'])
+    expect(executed).toEqual(['web_fetch:https://example.test/in'])
+    expect(resultTexts(agent.session).slice(1)).toEqual([
+      expect.stringContaining('rejected'),
+      expect.stringContaining('rejected'),
+    ])
+  })
+
+  it('limits an untrusted-chat approval to one call only', async () => {
+    const { host, executed } = await runWithAutonomy({
+      mode: 'auto',
+      outcomes: ['allowed-once', 'rejected'],
+      script: [
+        toolCallResponse('c1', 'web_fetch', { url: 'https://example.test/in' }),
+        toolCallResponse('c2', 'web_fetch', { url: 'https://example.test/out' }),
+        toolCallResponse('c3', 'web_fetch', { url: 'https://example.test/out' }),
+        textResponse('Done.'),
+      ],
+    })
+    expect(host.asked.map(entry => entry.tool)).toEqual(['web_fetch', 'web_fetch'])
+    expect(executed).toEqual(['web_fetch:https://example.test/in', 'web_fetch:https://example.test/out'])
+  })
+
+  it('follows the autonomy level alone when a chat has no untrusted content', async () => {
+    const expected: Readonly<Record<AutonomyMode, readonly string[]>> = {
+      ask: ['write', 'bash', 'write'],
+      auto: ['write'],
+      full: [],
+    }
+    for (const mode of ['ask', 'auto', 'full'] as const) {
+      const { host, executed, agent } = await runWithAutonomy({
+        mode,
+        outcome: 'allowed-once',
+        trustedWorkspace: true,
+        script: [
+          toolCallResponse('c1', 'read', { file_path: 'notes.md' }),
+          toolCallResponse('c2', 'write', { file_path: 'notes.md' }),
+          toolCallResponse('c3', 'bash', { command: 'pnpm test' }),
+          toolCallResponse('c4', 'write', { file_path: '../outside.txt' }),
+          textResponse('Done.'),
+        ],
+      })
+      expect(host.ctx.taint.isTainted(agent.session), mode).toBe(false)
+      expect(host.asked.map(entry => entry.tool), mode).toEqual(expected[mode])
+      expect(executed, mode).toEqual(['read', 'write', 'bash:pnpm test', 'write'])
+    }
   })
 })

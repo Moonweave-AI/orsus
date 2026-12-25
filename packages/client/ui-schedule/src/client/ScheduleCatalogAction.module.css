@@ -16,7 +16,7 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-12);
+  border-radius: var(--dsw-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -80,11 +80,11 @@
 }
 
 .rowOverdue {
-  background: var(--dsw-alias-state-warn-tertiary);
+  background: var(--dsw-warn-bg);
 }
 
 .rowOverdue:hover {
-  background: var(--dsw-alias-state-warn-tertiary);
+  background: var(--dsw-warn-bg);
 }
 
 .body {
@@ -97,7 +97,7 @@
 
 .title {
   font-size: var(--dsw-font-size-13);
-  line-height: 18px;
+  line-height: var(--dsw-leading-13);
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -141,11 +141,11 @@
   min-width: 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-12);
-  line-height: 15px;
+  line-height: var(--dsw-leading-12);
 }
 
 .metadataOverdue {
-  color: var(--dsw-alias-state-warn-label);
+  color: var(--dsw-warn-fg);
 }
 
 /* The next target states its own line and takes the frequency line's rule above. */

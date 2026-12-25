@@ -3,7 +3,7 @@
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import semver from 'semver'
-import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@moonweaveai/orsus-app-boot'
+import { evaluatePluginCompatibility, getOrsusRuntimeVersion } from '@moonweaveai/orsus-app-boot'
 import { marketInstallTarget, type MarketIndex, type MarketPlugin, type MarketVersion } from '@moonweaveai/orsus-plugin-market-index'
 import type { BundleInfo } from '@moonweaveai/orsus-plugin-manager/types'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
@@ -315,7 +315,7 @@ export default class PluginMarket extends TypertRemoteService {
     externalInstallSpecs?: Readonly<Record<string, string>>,
   ): Promise<(plugin: MarketPlugin) => MarketListingEntry> {
     const [bundles, { exemptions }] = [await this.ctx.pluginManager.listBundles(), this.ctx.pluginManager.listVersionExemptions()]
-    const runtimeVersion = getDshRuntimeVersion()
+    const runtimeVersion = getOrsusRuntimeVersion()
     return plugin => listingOf(plugin, bundles, exemptions, runtimeVersion, this.publishers, externalInstallSpecs)
   }
 

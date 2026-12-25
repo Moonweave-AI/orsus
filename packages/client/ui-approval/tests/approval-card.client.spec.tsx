@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { approvalCardOf, MAX_CARD_LINES, MAX_CARD_TEXT } from '../src/client/approval-card.ts'
+import { approvalCardOf, compactSummaryOf, MAX_CARD_LINES, MAX_CARD_TEXT, type ApprovalCard } from '../src/client/approval-card.ts'
 import { ApprovalCardView, type ApprovalCardTranslate } from '../src/client/ApprovalCardView.tsx'
 import { en, zh } from '../src/client/locales.ts'
+import { scopesOf } from '../src/client/runtime-permission.ts'
 
 afterEach(cleanup)
 
@@ -125,6 +126,26 @@ describe('approvalCardOf', () => {
     expect(approvalCardOf('egress_policy', JSON.stringify({ add: hosts }))?.lines).toHaveLength(MAX_CARD_LINES + 3)
     const body = 'x'.repeat(MAX_CARD_TEXT + 10)
     expect(approvalCardOf('mcp_send', JSON.stringify({ body }))?.text).toBe(body)
+  })
+})
+
+describe('scopesOf', () => {
+  it('leaves out every scope the Host refuses', () => {
+    expect(scopesOf({ repeatable: true })).toEqual(['once', 'session', 'hour', 'always'])
+    expect(scopesOf({ repeatable: true, sessionless: true })).toEqual(['once', 'hour', 'always'])
+    expect(scopesOf({ repeatable: false })).toEqual(['once', 'always'])
+    expect(scopesOf({ repeatable: false, onceOnly: true })).toEqual(['once'])
+    expect(scopesOf({ repeatable: true, toolCall: { freshApproval: true } })).toEqual(['once'])
+  })
+})
+
+describe('compactSummaryOf', () => {
+  const card: ApprovalCard = { kind: 'call', rows: [], lines: [], extras: [], raw: '{}', takeover: false }
+
+  it('takes the text of a card without rows or lines, then an extra field, and nothing from an empty card', () => {
+    expect(compactSummaryOf({ ...card, text: ' Hello\n  team ', extras: [{ name: 'to', value: 'all' }] })).toBe('Hello team')
+    expect(compactSummaryOf({ ...card, extras: [{ name: 'to', value: 'all\nstaff' }] })).toBe('to: all staff')
+    expect(compactSummaryOf(card)).toBeUndefined()
   })
 })
 

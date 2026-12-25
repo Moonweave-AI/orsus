@@ -28,6 +28,11 @@ export function installDesktopShortcuts(
   sendEditingKey(keyCode: string, modifiers: Array<'control'>): void
   attach(window: BrowserWindow): void
   /**
+   * Count a tool window of the product window: the close command closes it while it has the focus.
+   * @param window - admitted tool window.
+   */
+  attachToolWindow(window: BrowserWindow): void
+  /**
    * Intercept an approved browser guest's keys until its lease ends.
    * @param window - owning product window.
    * @param guest - approved browser contents.
@@ -45,9 +50,16 @@ export function installDesktopShortcuts(
   const scopedDesktop = platform === 'windows' || platform === 'macos'
   const disposers = new Set<() => void>()
   const guestInputs = new Map<WebContents, { window: BrowserWindow; reset(): void }>()
+  const toolWindows = new Set<BrowserWindow>()
   const closeAccelerator = (): string | undefined => presentBinding(closeBinding, platform).aria
     ?.replace('Meta+', 'Command+').replace(/Arrow(Up|Down|Left|Right)$/u, '$1')
   const sendMenuClose = (): void => {
+    const tool = [...toolWindows].find(window => !window.isDestroyed() && window.isFocused())
+    if (tool !== undefined) {
+      // Closing a tool window returns its tab to the sidebar; the product window has nothing to resolve.
+      if (!recording) tool.close()
+      return
+    }
     const window = getWindow()
     if (window === undefined || window.isDestroyed() || !window.isFocused() || !window.isEnabled()
       || revision === undefined || recording || overlayInput(window).blocked) return
@@ -242,12 +254,16 @@ export function installDesktopShortcuts(
     fileMenu: (labels) => {
       const accelerator = closeAccelerator()
       return { label: labels.fileMenu, submenu: [{
-        id: 'dsh-page-close', label: labels.closePage, enabled: revision !== undefined,
+        id: 'orsus-page-close', label: labels.closePage, enabled: revision !== undefined,
         ...accelerator === undefined ? {} : { accelerator },
         click: sendMenuClose,
       }] }
     },
     attach(window) { attachInput(window, window.webContents) },
+    attachToolWindow(window) {
+      toolWindows.add(window)
+      window.once('closed', () => { toolWindows.delete(window) })
+    },
     attachGuest: attachInput,
     dispose() {
       for (const dispose of disposers) dispose()

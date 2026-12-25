@@ -1,6 +1,6 @@
 /** Centered account identity, lifetime totals, and the token activity heatmap. */
-import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Avatar, Button, Modal, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Avatar, Button, IconEditOutlineRegular, Modal, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
@@ -61,16 +61,20 @@ export function SpaceMemberProfileCard({ member, t }: {
             <span className={css.spaceRowLabel}>{t('displayName')}</span>
             <span className={css.spaceRowDesc}>{t('displayNameDesc')}</span>
           </div>
-          <input
-            type="text"
-            className={css.spaceInput}
-            aria-label={t('displayName')}
-            maxLength={40}
-            value={draft}
-            onChange={(event) => { setDraft(event.target.value) }}
-            onBlur={commit}
-            onKeyDown={(event) => { if (event.key === 'Enter') commit() }}
-          />
+          {member.onRename === undefined
+            ? <span className={css.spaceValue}>{member.name}</span>
+            : (
+              <input
+                type="text"
+                className={css.spaceInput}
+                aria-label={t('displayName')}
+                maxLength={40}
+                value={draft}
+                onChange={(event) => { setDraft(event.target.value) }}
+                onBlur={commit}
+                onKeyDown={(event) => { if (event.key === 'Enter') commit() }}
+              />
+            )}
         </div>
         <div className={css.spaceRow}>
           <div className={css.spaceRowCopy}>
@@ -79,7 +83,7 @@ export function SpaceMemberProfileCard({ member, t }: {
           </div>
           <div className={css.spaceRowControl}>
             <span className={css.spaceValue}>{member.email}</span>
-            {member.verified !== false && <kit.Badge v="success">{t('verified')}</kit.Badge>}
+            {member.verified === true && <kit.Badge v="success">{t('verified')}</kit.Badge>}
           </div>
         </div>
         <div className={css.spaceRow}>
@@ -99,7 +103,7 @@ export function SpaceMemberProfileCard({ member, t }: {
             <span className={css.spaceRowLabel}>{t('signOut')}</span>
             <span className={css.spaceRowDesc}>{t('signOutRowDescription')}</span>
           </div>
-          <Button variant="outline" size="sm" onClick={member.onSignOut}>{t('signOut')}</Button>
+          <Button variant="secondary" size="sm" onClick={member.onSignOut}>{t('signOut')}</Button>
         </div>
       </div>
     </div>}
@@ -120,6 +124,9 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   t: (key: AccountKey) => string
 }) {
   const [report, setReport] = useState<UsageReport | null>(null)
+  const [usageFailed, setUsageFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [saved, setSaved] = useState<'name' | 'failed'>()
   const [heat, setHeat] = useState<Heat>('day')
   const [tip, setTip] = useState<Tip | null>(null)
   const [editing, setEditing] = useState(false)
@@ -128,19 +135,30 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   useEffect(() => { setDraft(name ?? '') }, [name])
   useEffect(() => {
     let current = true
+    setUsageFailed(false)
     void loadUsage().then((value) => { if (current) setReport(value) }, () => {
-      if (current) setReport({ points: [], calls: [], messages: [] })
+      if (current) setUsageFailed(true)
     })
     return () => { current = false }
-  }, [loadUsage])
+  }, [loadUsage, attempt])
+  const save = (change: { name?: string; avatar?: string }) => {
+    setSaved(undefined)
+    void updateProfile?.(change).then(
+      () => { if (change.name !== undefined) setSaved('name') },
+      () => { setSaved('failed') },
+    )
+  }
   const stats = lifetimeStats(report?.days ?? [], report?.longestTaskMs ?? 0, Date.now())
   const at = contact?.indexOf('@') ?? -1
   const handle = contact === null || contact === '' ? '' : at === -1 ? contact : `@${contact.slice(0, at)}`
   const saveName = () => {
     setEditing(false)
     const next = draft.trim()
-    if (updateProfile === undefined || next === '' || next === name) return
-    void updateProfile({ name: next })
+    if (updateProfile === undefined || next === '' || next === name) {
+      setDraft(name ?? '')
+      return
+    }
+    save({ name: next })
   }
   const saveAvatar = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -161,9 +179,7 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
           <AccountAvatar avatar={avatar} avatarFailed={avatarFailed} />
         </span>
         <span className={css.avatarMark} aria-hidden="true">
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="none">
-            <path d="M9.2 3.2l3.6 3.6M2.5 13.5l1-3.2L11 3.8a1.2 1.2 0 0 1 1.7 0l.5.5a1.2 1.2 0 0 1 0 1.7l-7.5 7.5-3.2 1z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-          </svg>
+          <IconEditOutlineRegular size={12} />
         </span>
         <input className={css.file} type="file" accept="image/*" aria-label={t('usageEditAvatar')} onChange={saveAvatar} />
       </label>
@@ -174,6 +190,8 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
           onKeyDown={(event) => { if (event.key === 'Enter') saveName(); if (event.key === 'Escape') { setDraft(name ?? ''); setEditing(false) } }} />
         : <button type="button" className={css.name} onClick={() => { setEditing(true) }}>{name || t('signedIn')}</button>}
       {handle !== '' && <span className={css.handle}>{handle}</span>}
+      {saved === 'name' && <span role="status" className={css.handle}>{t('nameUpdated')}</span>}
+      {saved === 'failed' && <span role="alert" className={css.handle}>{t('profileSaveFailed')}</span>}
     </div>
     <div className={css.stats}>
       <Stat value={compact(stats.total, t)} label={t('usageStatTotal')} />
@@ -185,16 +203,19 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
     <div className={css.heatHead}>
       <h2 className={css.heatTitle}>{t('usageHeatTitle')}</h2>
       <div className={css.heatModes}>
-        {(['day', 'week', 'total'] as const).map(mode => <button key={mode} type="button" aria-pressed={heat === mode} onClick={() => { setHeat(mode); setTip(null) }}>
+        {(['day', 'week', 'total'] as const).map(mode => <Button key={mode} size="xs" aria-pressed={heat === mode} onClick={() => { setHeat(mode); setTip(null) }}>
           {t(mode === 'day' ? 'usageHeatDaily' : mode === 'week' ? 'usageHeatWeekly' : 'usageHeatCumulative')}
-        </button>)}
+        </Button>)}
       </div>
     </div>
-    {heat === 'day' ? <Heatmap days={report?.days ?? []} tip={tip} setTip={setTip} t={t} now={Date.now()} />
-      : heat === 'week' ? <WeeklyActivity report={report} t={t} />
-        : <CumulativeActivity report={report} t={t} />}
+    {usageFailed ? <p role="alert">{t('usageActivityFailed')} <Button variant="secondary" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('usageRetry')}</Button></p>
+      : <div aria-busy={report === null}>
+        {heat === 'day' ? <Heatmap days={report?.days ?? []} tip={tip} setTip={setTip} t={t} now={Date.now()} />
+          : heat === 'week' ? <WeeklyActivity report={report} t={t} />
+            : <CumulativeActivity report={report} t={t} />}
+      </div>}
     {crop !== null && updateProfile !== undefined && <AvatarCrop src={crop} t={t} onCancel={() => { setCrop(null) }}
-      onConfirm={(url) => { setCrop(null); void updateProfile({ avatar: url }) }} />}
+      onConfirm={(url) => { setCrop(null); save({ avatar: url }) }} />}
   </div>
 }
 
@@ -238,14 +259,27 @@ function Heatmap({ days, tip, setTip, t, now }: {
   const columns = heatColumns(days, now, t, weekStartsOn)
   const max = Math.max(1, ...columns.flatMap(column => column.cells.map(cell => cell.value)))
   const show = (cell: HeatCell) => { setTip({ label: cell.label, tokens: `${compact(cell.tokens, t)}${t('usageHeatTokens')}` }) }
+  // The grid is one tab stop, on today until the person moves; arrows step a day or a week.
+  const cells = columns.flatMap(column => column.cells)
+  const [chosen, setChosen] = useState<number>()
+  const stop = cells.find(cell => cell.time === chosen)?.time ?? cells.filter(cell => cell.time <= now).at(-1)?.time
+  const move = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = ({ ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 } as Record<string, number>)[event.key]
+    if (step === undefined) return
+    event.preventDefault()
+    const buttons = [...event.currentTarget.querySelectorAll('button')]
+    buttons[buttons.indexOf(event.target as HTMLButtonElement) + step]?.focus()
+  }
   return <div className={css.heat} data-week-start={weekStartsOn}>
     {tip !== null && <div className={css.tip} role="status">{tip.label}<br />{tip.tokens}</div>}
     <div className={css.plot} onMouseLeave={() => { setTip(null) }}>
-      <div className={css.grid}>
+      <div className={css.grid} onKeyDown={move}>
         {columns.map(column => <div key={column.time} className={css.column}>
           {column.cells.map(cell => <button key={cell.time} type="button" className={css.cell} data-level={level(cell.value, max)}
+            tabIndex={cell.time === stop ? 0 : -1}
+            aria-label={`${cell.label} · ${t('usageHeatLevel')} ${level(cell.value, max)}`}
             onMouseEnter={() => { show(cell) }}
-            onFocus={() => { show(cell) }}
+            onFocus={() => { setChosen(cell.time); show(cell) }}
             onBlur={() => { setTip(null) }} />)}
         </div>)}
       </div>
@@ -279,7 +313,9 @@ function heatColumns(
     const start = new Date(end)
     start.setDate(start.getDate() - (WEEKS - 1 - index) * 7)
     const month = monthLabel(start.getTime(), t)
-    const shown = month === previousMonth ? '' : month
+    // A partial first month is left unlabelled so it cannot collide with the next label.
+    const partial = index === 0 && monthLabel(start.getTime() + 2 * 7 * 86_400_000, t) !== month
+    const shown = month === previousMonth || partial ? '' : month
     previousMonth = month
     const cells = Array.from({ length: 7 }, (_, offset) => {
       const day = new Date(start)
@@ -421,7 +457,7 @@ function AvatarCrop({ src, onConfirm, onCancel, t }: {
       </label>
     </div>
     <div className={dialogCss.actions}>
-      <Button variant="outline" className={dialogCss.secondaryButton} onClick={onCancel}>{t('cancel')}</Button>
+      <Button variant="ghost" className={dialogCss.secondaryButton} onClick={onCancel}>{t('cancel')}</Button>
       <Button variant="primary" className={dialogCss.primaryButton} disabled={size === null} onClick={confirm}>{t('usageCropConfirm')}</Button>
     </div>
   </Modal>

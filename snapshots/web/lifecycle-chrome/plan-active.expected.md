@@ -1,26 +1,48 @@
-- button "New session"
 - button "Collapse sidebar"
-- button "New session": New Session
-- navigation "Global panels":
+- button "Switch space · Create Space":
+  - strong: Create Space
+- button "New session": New session Default workspace
+- navigation "Shortcuts":
   - button "Automations"
-  - button "Plugins"
-- text: Workspaces
-- button "Search work sessions"
-- textbox "Search work session names"
-- button "View options"
+  - button "Customize"
+- group "Sidebar content":
+  - button "Sessions" [pressed]
+  - button "Pages"
+- button "By workspace"
+- button "Find sessions"
+- button "Filter sessions"
 - button "Add workspace"
-- tree "Work sessions":
-  - treeitem "workspace" [expanded]
-  - treeitem "New Session" [selected]
-- button "Account menu": More
-- banner:
-  - button "Open right sidebar"
-- text: A new crescent Preview
-- button "Choose workspace": workspace
-- button "Standard mode"
-- textbox "Describe what you want to build, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Plan mode on, press to turn off": Plan
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
+- group "Work sessions":
+  - button "Default workspace" [expanded]
+  - button "Workspace actions for Default workspace"
+  - button "New session · Default workspace"
+  - group:
+    - button "New session"
+- button "Account menu": Settings
+- main:
+  - navigation "Session hierarchy": New session
+  - text: Standard mode
+  - tablist:
+    - tab "Chat" [selected]
+    - tab "Trajectory"
+  - heading "What should we work on?" [level=1]
+  - paragraph: Reads code, edits files and runs commands in workspace, and pauses to ask when it needs you.
+  - button "Choose workspace": workspace
+  - button "Standard mode"
+  - list "Suggestions":
+    - listitem:
+      - 'button "Fix a bug: login times out on slow networks"'
+    - listitem:
+      - button "Add the missing tests to the auth module"
+    - listitem:
+      - button "Read this repo and write an architecture overview"
+  - button "Attach files or run commands"
+  - textbox "describe your task to generate plan"
+  - button "Plan mode on, press to turn off" [pressed]: Plan
+  - button "Send" [disabled]
+  - text: Default workspace
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
+- button "Assistant"
+- button "Tool panel"
+- separator "Resize panel"

@@ -3,8 +3,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { TabLayout } from '../src/components/TabLayout.tsx'
+import { TabStrip } from '../src/components/TabPanel.tsx'
+import { DockLayout } from '../src/components/DockSurface.tsx'
 import { DockController } from '../src/engine/controller.ts'
-import { getNode, getPane } from '../src/engine/tree.ts'
+import { dockPaneIds, getNode, getPane } from '../src/engine/tree.ts'
 import type { PaneCallbacks } from '../src/components/render.ts'
 import type { TabId } from '../src/contract/types.ts'
 import { followPointer } from '../src/components/pointer.ts'
@@ -16,19 +18,24 @@ function mounted(controller = seededController(), options: Partial<ComponentProp
   const callbacks: PaneCallbacks = {
     onFocusTab: (id) => { controller.focusTab(id); redraw() },
     onFocusPane: (id) => { controller.focusPane(id); redraw() },
-    onSplitPane: vi.fn(), onAddTab: vi.fn(), onCloseTab: vi.fn(), onTabPressed: vi.fn(), onDividerPressed: vi.fn(),
-    splitBlock: () => undefined, canAddTab: () => true, canCloseTab: () => true,
+    onSplitPane: vi.fn(), onAddTab: vi.fn(), onCloseTab: vi.fn(), onMoveTab: vi.fn(), onTabPressed: vi.fn(), onDividerPressed: vi.fn(),
+    splitBlock: () => undefined, canAddTab: () => true,
     dropTarget: undefined, draggingTabId: undefined, labels: TEST_LABELS,
     renderTab: tab => <input data-body={tab.id} defaultValue={tab.title} />,
     renderTabTitle: undefined, renderTabMenuItems: undefined,
-    chromePaneId: getPane(controller.getSnapshot().state, controller.getSnapshot().state.rootId).id,
-    chrome: undefined,
+    idPrefix: 'spec-', panelPerTab: true, chrome: undefined,
   }
   const props = () => ({ state: controller.getSnapshot().state, callbacks, intents: controller, preview: undefined, ...options })
-  const view = render(<TabLayout {...props()} />)
+  // The strip and the bodies, as the surface composes them.
+  const layout = () => <>
+    <TabStrip state={controller.getSnapshot().state} callbacks={callbacks} maximized={options.maximizedPane !== undefined}
+      dormant={!controller.getSnapshot().state.expanded || options.active === false} />
+    <TabLayout {...props()} />
+  </>
+  const view = render(layout())
   function redraw(next: typeof options = {}) {
     options = { ...options, ...next }
-    view.rerender(<TabLayout {...props()} />)
+    view.rerender(layout())
   }
   const node = (selector: string): HTMLElement => {
     const element = view.container.querySelector<HTMLElement>(selector)
@@ -50,10 +57,10 @@ it('retains visited bodies and hands keyboard focus to the newly selected strip'
   const chip = h.node(`[data-dockkit-tab="${second}"]`)
   chip.focus()
   fireEvent.click(chip)
-  expect(document.activeElement).toBe(h.node(`[data-dockkit-content="${second}"] [data-dockkit-tab="${second}"]`))
+  expect(document.activeElement).toBe(h.node(`[data-dockkit-tab="${second}"]`))
   expect(h.body(first)).toBe(original)
   expect(original.closest('[data-dockkit-host]')).toHaveProperty('hidden', true)
-  fireEvent.click(h.node(`[data-dockkit-content="${second}"] [data-dockkit-tab="${second}"]`))
+  fireEvent.click(h.node(`[data-dockkit-tab="${second}"]`))
   const body = h.body(second)
   body.focus()
   h.redraw({ active: false })
@@ -85,7 +92,7 @@ it('keeps body ancestors through pane moves, floating, raising and docking', () 
   expect(h.callbacks.onDividerPressed).toHaveBeenCalledOnce()
   h.redraw({ preview: undefined })
   const secondPane = getPane(state, split.children[1]!).id
-  fireEvent.click(h.node(`[data-dockkit-content="${tab}"] [data-dockkit-tab="${tab}"]`))
+  fireEvent.click(h.node(`[data-dockkit-tab="${tab}"]`))
   expect(controller.getSnapshot().state.activePaneId).toBe(split.children[0])
   act(() => { controller.focusPane(secondPane); h.redraw() })
   fireEvent.focus(body)
@@ -209,4 +216,107 @@ it('keeps a superseding gesture marker when an older follower detaches', () => {
   expect(element.dataset.dockkitPointer).toBe('2')
   second()
   expect(element.dataset.dockkitPointer).toBeUndefined()
+})
+
+it('stacks the panes and resizes them from the keyboard along the stacked axis', () => {
+  const controller = seededController()
+  controller.setExpanded(true)
+  controller.splitPane()
+  const h = mounted(controller, { stacked: true })
+  const divider = h.node('[role="separator"]')
+  expect(divider.getAttribute('aria-orientation')).toBe('horizontal')
+  expect(h.node('[data-dockkit-split]').style.gridTemplateRows).toContain('0px')
+  vi.spyOn(divider.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 320))
+  const sizes = (): readonly number[] => {
+    const state = controller.getSnapshot().state
+    const root = getNode(state, state.rootId)
+    return root.kind === 'split' ? root.sizes : []
+  }
+  fireEvent.keyDown(divider, { key: 'ArrowDown' })
+  expect(sizes()[0]).toBeCloseTo(0.55)
+  act(() => { h.redraw() })
+  fireEvent.keyDown(divider, { key: 'ArrowLeft' })
+  expect(sizes()[0]).toBeCloseTo(0.55)
+  fireEvent.keyDown(divider, { key: 'ArrowUp' })
+  expect(sizes()[0]).toBeCloseTo(0.5)
+  fireEvent.keyDown(divider, { key: 'ArrowDown' })
+  fireEvent.keyDown(divider, { key: 'Enter' })
+  expect(sizes()[0]).toBeCloseTo(0.5)
+})
+
+it('resizes side by side panes with Left and Right, reports the share, and evens them out on a double click', () => {
+  const controller = seededController()
+  controller.setExpanded(true)
+  controller.splitPane()
+  const h = mounted(controller)
+  const divider = h.node('[role="separator"]')
+  vi.spyOn(divider.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 600))
+  const press = (key: string): string | null => {
+    fireEvent.keyDown(divider, { key })
+    act(() => { h.redraw() })
+    return divider.getAttribute('aria-valuenow')
+  }
+  expect(press('ArrowRight')).toBe('55')
+  expect(press('ArrowLeft')).toBe('50')
+  expect(press('ArrowUp')).toBe('50')
+  expect(press('ArrowLeft')).toBe('45')
+  fireEvent.doubleClick(divider)
+  act(() => { h.redraw() })
+  expect(divider.getAttribute('aria-valuenow')).toBe('50')
+})
+
+it('keeps the one strip inert and unfocused while the docked area is collapsed or off screen', () => {
+  const controller = seededController()
+  controller.setExpanded(true)
+  const h = mounted(controller)
+  const strip = h.node('[data-dockkit-strip]')
+  const chip = h.node('[data-dockkit-tab]')
+  chip.focus()
+  h.redraw({ active: false })
+  expect(strip.inert).toBe(true)
+  expect(strip.hasAttribute('data-dockkit-strip-dormant')).toBe(true)
+  expect(document.activeElement).not.toBe(chip)
+  h.redraw({ active: true })
+  expect(strip.inert).toBe(false)
+  act(() => { controller.setExpanded(false); h.redraw() })
+  expect(strip.inert).toBe(true)
+})
+
+it('links each tab to the panel holding its own body and marks the focused pane of two', () => {
+  const controller = seededController()
+  controller.setExpanded(true)
+  controller.splitPane()
+  const h = mounted(controller)
+  const chips = [...h.view.container.querySelectorAll('[role="tab"]')]
+  expect(chips).toHaveLength(2)
+  for (const chip of chips) {
+    const panel = h.node(`[id="${chip.getAttribute('aria-controls')!}"]`)
+    expect(panel.getAttribute('role')).toBe('tabpanel')
+    expect(panel.getAttribute('aria-labelledby')).toBe(chip.id)
+  }
+  const marked = () => [...h.view.container.querySelectorAll('[data-dockkit-pane-marked]')]
+    .map(element => element.getAttribute('data-dockkit-pane'))
+  expect(marked()).toEqual([controller.getSnapshot().state.activePaneId])
+  h.redraw({ maximizedPane: controller.getSnapshot().state.activePaneId })
+  expect(marked()).toEqual([])
+  expect(h.view.container.querySelector('[data-dockkit-tab-shown]')).toBeNull()
+})
+
+it('brings the covered pane forward when a maximized layout focuses its tab', () => {
+  const controller = seededController()
+  controller.setExpanded(true)
+  controller.splitPane()
+  const state = controller.getSnapshot().state
+  const [first, second] = dockPaneIds(state)
+  if (first === undefined || second === undefined) throw new Error('expected two docked panes')
+  const surface = () => (
+    <DockLayout state={controller.getSnapshot().state} canSplit intents={controller} labels={TEST_LABELS}
+      renderTab={() => null} maximizedPane={second} />
+  )
+  const view = render(surface())
+  const shownPane = () => view.container.querySelector('[data-dockkit-host]:not([hidden]) [data-dockkit-pane]')?.getAttribute('data-dockkit-pane')
+  expect(shownPane()).toBe(second)
+  fireEvent.click(view.container.querySelector(`[data-dockkit-tab="${getPane(state, first).activeTabId}"]`)!)
+  view.rerender(surface())
+  expect(shownPane()).toBe(first)
 })

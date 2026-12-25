@@ -1,5 +1,5 @@
 ---
-description: "在 sdk-minimal profile 上把看门狗监视器作为独立 dsh 进程运行的 profile 层。"
+description: "在 sdk-minimal profile 上把看门狗监视器作为独立 orsus 进程运行的 profile 层。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-watchdog-profile` 把 [watchdog](../watchdog/README.zh.md) 监视器作为独立的 `dsh` 进程运行。该层在 `sdk-minimal` profile 上插入一行 `watchdog`；该 profile 提供进程外壳，但不提供 Host 的任何服务。该进程不持有 Session、凭据或存储访问权限，通过 SDK 和受限的 watchdog Gateway 端点操作 Host。
+`orsus-experimental-watchdog-profile` 把 [watchdog](../watchdog/README.zh.md) 监视器作为独立的 `orsus` 进程运行。该层在 `sdk-minimal` profile 上插入一行 `watchdog`；该 profile 提供进程外壳，但不提供 Host 的任何服务。该进程不持有 Session、凭据或存储访问权限，通过 SDK 和受限的 watchdog Gateway 端点操作 Host。
 
 ## 目录
 
@@ -27,12 +27,12 @@ kind: "package-bundle"
 
 ### 启动监视器
 
-只有 `dsh` 能启动监视器；本包没有 bin。导出 Host 使用的看门狗专用凭据，把本包加入 `sdk-minimal` profile，并在 stdin 保持打开的情况下启动：
+只有 `orsus` 能启动监视器；本包没有 bin。导出 Host 使用的看门狗专用凭据，把本包加入 `sdk-minimal` profile，并在 stdin 保持打开的情况下启动：
 
 ```sh
 export ORSUS_WATCHDOG_TOKEN="$(cat /path/to/token)"
-dsh plugin --profile sdk-minimal add @moonweaveai/orsus-experimental-watchdog-profile
-sleep infinity | dsh --profile sdk-minimal
+orsus plugin --profile sdk-minimal add @moonweaveai/orsus-experimental-watchdog-profile
+sleep infinity | orsus --profile sdk-minimal
 ```
 
 `sdk-minimal` 运行时在 stdio 上提供其 JSON-RPC 对端，并在 stdin 关闭时干净退出，退出码为 0。请在会于退出后重启它的监督者下运行该命令；`restartOnHeartbeatTimeout: true` 会让监视器在 Host 宕机后以 `SIGTERM` 结束自身，以供此用途。监视器对每条触发的规则和每个失败的 Host 请求向标准错误写一行。
@@ -47,7 +47,7 @@ sleep infinity | dsh --profile sdk-minimal
 <details>
 <summary>实现内部细节</summary>
 
-本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。其行加载 `@moonweaveai/orsus-experimental-watchdog/monitor`，该插件不声明任何注入服务，因此可在极简树中挂载。[`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) 保持[应用启动](../../../docs/architecture.zh.md)规则：本包不添加 bin、可执行源文件或根脚本。进程级测试用此 patch 启动 `dsh --profile sdk-minimal`，对接启用了真实 Connection 和 Gateway 的无密钥 Host。测试检查循环轮次的取消、标准错误上的宕机记录，以及 stdin 关闭后的退出码。
+本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。其行加载 `@moonweaveai/orsus-experimental-watchdog/monitor`，该插件不声明任何注入服务，因此可在极简树中挂载。[`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) 保持[应用启动](../../../docs/architecture.zh.md)规则：本包不添加 bin、可执行源文件或根脚本。进程级测试用此 patch 启动 `orsus --profile sdk-minimal`，对接启用了真实 Connection 和 Gateway 的无密钥 Host。测试检查循环轮次的取消、标准错误上的宕机记录，以及 stdin 关闭后的退出码。
 
 </details>
 

@@ -406,6 +406,7 @@ describe('Q03 R03 memory authority regressions', () => {
     const controller = new SessionFlushLifecycleController({
       idleFlushMs: 0,
       flushDeadlineMs: 2_000,
+      retryMs: 1_000,
       maxTrackedSessions: 10,
       executeFlush: async (res, sid, sc) => {
         const flushed = await pipeline.flushSession(makePrincipal(tenantId, [namespace], { principalId: res }), {

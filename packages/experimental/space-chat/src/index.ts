@@ -51,8 +51,13 @@ export const inject = ['storageDomain', 'residents', 'agentBus']
 export interface Config {
   /** Most recipients besides the creator in one group. */
   readonly maxGroupRecipients: number
-  /** Agent envelopes in one handoff thread before it shows as capped and is frozen. */
-  readonly maxHandoffHops: number
+  /**
+   * Highest handoff limit a group may choose. When set, it is also the limit of a group that chose none, unless
+   * `defaultHandoffHops` names another.
+   */
+  readonly maxHandoffHops?: number
+  /** Agent envelopes one handoff thread may hold in a group that chose no limit, before it is capped and frozen. */
+  readonly defaultHandoffHops?: number
   /** Days a deleted group stays restorable before it is permanently removed. */
   readonly groupRetentionDays: number
 }
@@ -66,10 +71,26 @@ export const DEFAULT_MAX_GROUP_RECIPIENTS = 5
 /** Default maximum total members in one group, including its creator (`C21`). */
 export const DEFAULT_MAX_GROUP_MEMBERS = DEFAULT_MAX_GROUP_RECIPIENTS + 1
 
-/** Loader config validator. Default `maxHandoffHops` aligns with agent-bus {@link DEFAULT_MAX_HOP}. */
+/** Default highest handoff limit a group may choose. */
+export const DEFAULT_MAX_GROUP_HOPS = 8
+
+/**
+ * Resolve the two handoff limits. A group that chose none gets agent-bus {@link DEFAULT_MAX_HOP}, or the deployment's
+ * configured limit, and never more than the highest a group may choose.
+ * @param config - validated plugin config.
+ * @returns the highest choice and the limit without one.
+ */
+export function resolveHandoffHops(config: Config): { readonly maxHandoffHops: number; readonly defaultHandoffHops: number } {
+  const maxHandoffHops = config.maxHandoffHops ?? DEFAULT_MAX_GROUP_HOPS
+  const unchosen = config.defaultHandoffHops ?? config.maxHandoffHops ?? DEFAULT_MAX_HOP
+  return { maxHandoffHops, defaultHandoffHops: Math.min(unchosen, maxHandoffHops) }
+}
+
+/** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
   maxGroupRecipients: z.number().step(1).min(2).max(12).default(DEFAULT_MAX_GROUP_RECIPIENTS),
-  maxHandoffHops: z.number().step(1).min(1).max(20).default(DEFAULT_MAX_HOP),
+  maxHandoffHops: z.number().step(1).min(1).max(20),
+  defaultHandoffHops: z.number().step(1).min(1).max(20),
   groupRetentionDays: z.number().step(1).min(1).max(365).default(30),
 })
 
@@ -83,7 +104,8 @@ export function assertSpaceChatConfig(config: Config): void {
     if (!Number.isInteger(value) || value < min || value > max) throw new Error(`space-chat ${name} must be an integer from ${min} to ${max}.`)
   }
   check('maxGroupRecipients', config.maxGroupRecipients, 2, 12)
-  check('maxHandoffHops', config.maxHandoffHops, 1, 20)
+  if (config.maxHandoffHops !== undefined) check('maxHandoffHops', config.maxHandoffHops, 1, 20)
+  if (config.defaultHandoffHops !== undefined) check('defaultHandoffHops', config.defaultHandoffHops, 1, 20)
   check('groupRetentionDays', config.groupRetentionDays, 1, 365)
 }
 
@@ -334,11 +356,21 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     () => ctx.get('duties'),
     (error) => { ctx.logger.error(error) },
     preferences,
-    { maxGroupRecipients: config.maxGroupRecipients, maxHandoffHops: config.maxHandoffHops, groupRetentionDays: config.groupRetentionDays },
+    { maxGroupRecipients: config.maxGroupRecipients, ...resolveHandoffHops(config), groupRetentionDays: config.groupRetentionDays },
     links,
     undefined,
     options.isOwnerPrincipal ?? ((principal, spaceId) => isHostOwnerPrincipal(ctx, principal, spaceId)),
+    (message, channel) => {
+      // Automations answer people. A message of an agent or of the Host could start the rule that caused it.
+      if (channel.group === undefined || message.author.kind !== 'human' || message.notice !== undefined) return
+      ctx.emit('space/group-message', {
+        messageId: message.id, groupId: channel.id, groupName: channel.group.name, authorId: message.author.principal,
+        text: message.content, at: message.createdAt,
+        memberIds: channel.members.map(member => member.kind === 'human' ? member.principal : member.resident),
+      })
+    },
   )
+  ctx.effect(() => ctx.agentBus.registerHopLimit(thread => chat.chosenHopLimit(thread)), 'space-chat.hop-limit')
   await chat.purgeExpiredGroups()
   await chat.retireArchivedAgents()
   const projectionWatcher = createOrderedProjectionWatcher(

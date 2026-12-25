@@ -1,4 +1,4 @@
-/** Concrete HelperTransport carriers for exec sessions and guest vsock, beside the SSH transport in `dsh-ssh`. */
+/** Concrete HelperTransport carriers for exec sessions and guest vsock, beside the SSH transport in `orsus-ssh`. */
 
 export { awaitConnected } from './channel.ts'
 export {

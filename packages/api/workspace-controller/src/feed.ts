@@ -34,6 +34,11 @@ export function workspaceView(workspace: Workspace): WorkspaceView {
   }
 }
 
+/** The optional wire field, present only when a Session is recorded as deleted. */
+function deletedField(ids: WorkspaceBaseline['archivedSessionIds']): Pick<WorkspaceBaseline, 'deletedSessionIds'> {
+  return ids.length === 0 ? {} : { deletedSessionIds: [...ids] }
+}
+
 function changedWorkspaceView(workspaceId: string, value: unknown): WorkspaceView {
   const record: WorkspaceRecord = workspaceRecord.parse(value)
   return {
@@ -52,6 +57,7 @@ export class WorkspaceFeed {
   private knownIds: Set<string>
   private order: readonly string[]
   private archived: readonly string[]
+  private deleted: readonly string[]
   private pinned: readonly string[]
 
   /** @param ctx - Host context containing the authoritative Workspace registry. */
@@ -60,6 +66,7 @@ export class WorkspaceFeed {
     this.knownIds = new Set(baseline.map(workspace => String(workspace.id)))
     this.order = baseline.map(workspace => String(workspace.id))
     this.archived = ctx.workspaceRegistry.archivedSessionIds.map(String)
+    this.deleted = ctx.workspaceRegistry.deletedSessionIds.map(String)
     this.pinned = ctx.workspaceRegistry.pinnedSessionIds.map(String)
     ctx.on('domain/changed', (change: DomainChanged) => { this.changed(change) })
     ctx.effect(() => () => {
@@ -77,6 +84,7 @@ export class WorkspaceFeed {
       items: this.ctx.workspaceRegistry.list().map(workspaceView),
       archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds],
       pinnedSessionIds: [...this.ctx.workspaceRegistry.pinnedSessionIds],
+      ...deletedField(this.ctx.workspaceRegistry.deletedSessionIds),
     }
   }
 
@@ -117,9 +125,12 @@ export class WorkspaceFeed {
       this.order = nextOrder
       if (orderChanged) this.publish({ type: 'order', workspaceIds: [...state.workspaceIds] })
       const nextArchived = state.archivedSessionIds.map(String)
-      if (!sameStrings(this.archived, nextArchived)) {
+      const nextDeleted = (state.deletedSessionIds ?? []).map(String)
+      if (!sameStrings(this.archived, nextArchived) || !sameStrings(this.deleted, nextDeleted)) {
         this.archived = nextArchived
-        this.publish({ type: 'archived', archivedSessionIds: [...state.archivedSessionIds] })
+        this.deleted = nextDeleted
+        this.publish({ type: 'archived', archivedSessionIds: [...state.archivedSessionIds],
+          ...deletedField(state.deletedSessionIds ?? []) })
       }
       const nextPinned = state.pinnedSessionIds.map(String)
       if (!sameStrings(this.pinned, nextPinned)) {

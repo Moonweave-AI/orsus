@@ -1,6 +1,8 @@
 /** Shared presentation controls for authored references and diagrams. */
 import { useState } from 'react'
-import { Menu, MenuItemButton, Tooltip, IconSlidersTwoOutlineRegular, IconCheckOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Menu, MenuItemButton, IconPersonalizationOutlineRegular, IconCheckOutlineRegular, IconButton,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceRichBlock.module.css'
 
@@ -21,8 +23,8 @@ export function SpaceBlockPresentation({ width, display, locked, t, onWidth, onD
   if (locked) return null
   const widths = display === undefined ? ['third', 'half', 'full'] as const : ['quarter', 'third', 'half'] as const
   return <Menu portal compact dense open={open} onClose={() => { setOpen(false) }} anchor={
-    <Tooltip label={t('linkedContent.layout')}><button type="button" className={css.control} aria-label={t('linkedContent.layout')}
-      aria-expanded={open} onClick={() => { setOpen(value => !value) }}><IconSlidersTwoOutlineRegular size={15} /></button></Tooltip>
+    <IconButton icon={IconPersonalizationOutlineRegular} label={t('linkedContent.layout')}
+      aria-expanded={open} onClick={() => { setOpen(value => !value) }} />
   }>
     {display === undefined ? null : (['reference', 'card', 'full'] as const).map(value => <MenuItemButton key={value}
       onSelect={() => { onDisplay?.(value); setOpen(false) }}>

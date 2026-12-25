@@ -1,10 +1,10 @@
 /** Stable process container; display policy changes visibility, never member parents. */
 import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
-  IconAgentPresetOutlineRegular, IconApiOutlineRegular, IconBrowseOutlineRegular, IconChevronDownOutlineRegular,
-  IconChevronUpOutlineRegular, IconCodeOutlineRegular, IconEditOutlineRegular, IconFollowsystemOutlineRegular,
-  IconGlobeOutlineRegular, IconPlanOutlineRegular, IconQuestionOutlineRegular, IconSearchOutlineRegular,
-  IconSparkleRegular, IconThinkOutlineRegular, TextShimmer,
+  IconAgentPresetOutlineMedium, IconBrowseOutlineMedium, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
+  IconCodeOutlineMedium, IconEditOutlineMedium, IconFileSearchOutlineMedium, IconCloudOutlineMedium, IconLaptopOutlineMedium,
+  IconGlobeOutlineMedium, IconPlanOutlineMedium, IconQuestionOutlineMedium, IconSearchOutlineMedium,
+  IconSparkleMedium, IconTerminalOutlineMedium, IconThinkOutlineMedium, TextShimmer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GroupKey, NodeReference } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { ProcessActivity } from '../contract/process-groups.ts'
@@ -14,8 +14,7 @@ import { turnProcessOpen } from '../stores.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { chatRenderKey } from './render-entry.ts'
-import { formatRunDuration } from './message-chrome.ts'
-import { processTitle } from './step-process.ts'
+import { processTitle, toolDuration } from './step-process.ts'
 import { useDisclosure } from './use-disclosure.ts'
 import { useProcessScroll } from './use-process-scroll.ts'
 import css from './ChatGroupSeat.module.css'
@@ -37,22 +36,23 @@ interface LiveProcessTitle {
 }
 
 const PROCESS_ICONS: Record<ProcessTitleActivity, ReactNode> = {
-  thinking: <IconThinkOutlineRegular />,
-  read: <IconBrowseOutlineRegular size={14} />,
-  readImage: <IconBrowseOutlineRegular size={14} />,
-  search: <IconSearchOutlineRegular size={14} />,
-  edit: <IconEditOutlineRegular size={14} />,
-  write: <IconEditOutlineRegular size={14} />,
-  commands: <IconApiOutlineRegular />,
-  code: <IconCodeOutlineRegular size={14} />,
-  webSearch: <IconGlobeOutlineRegular />,
-  webFetch: <IconBrowseOutlineRegular size={14} />,
-  browser: <IconGlobeOutlineRegular size={14} />,
-  computer: <IconFollowsystemOutlineRegular size={14} />,
-  subagents: <IconAgentPresetOutlineRegular size={14} />,
-  plan: <IconPlanOutlineRegular />,
-  questions: <IconQuestionOutlineRegular />,
-  tools: <IconSparkleRegular size={14} />,
+  thinking: <IconThinkOutlineMedium />,
+  read: <IconFileSearchOutlineMedium />,
+  readImage: <IconBrowseOutlineMedium size={14} />,
+  search: <IconSearchOutlineMedium size={14} />,
+  edit: <IconEditOutlineMedium size={14} />,
+  write: <IconEditOutlineMedium size={14} />,
+  commands: <IconTerminalOutlineMedium />,
+  code: <IconCodeOutlineMedium size={14} />,
+  webSearch: <IconGlobeOutlineMedium />,
+  webFetch: <IconGlobeOutlineMedium />,
+  browser: <IconGlobeOutlineMedium size={14} />,
+  computer: <IconLaptopOutlineMedium size={14} />,
+  ownComputer: <IconCloudOutlineMedium size={14} />,
+  subagents: <IconAgentPresetOutlineMedium size={14} />,
+  plan: <IconPlanOutlineMedium />,
+  questions: <IconQuestionOutlineMedium />,
+  tools: <IconSparkleMedium size={14} />,
 }
 
 function sameLiveProcessTitle(left: LiveProcessTitle, right: LiveProcessTitle): boolean {
@@ -115,11 +115,7 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatG
   const detail = detailed && !data.closed ? live.detail : ''
   const title = detail === '' ? label : `${label}${t('message.turnProcess.separator')}${detail}`
   const activity = data.closed ? data.summary.counts[0]?.kind ?? 'thinking' : live.activity
-  const tools = data.summary.tools
-  const elapsed = tools?.elapsedMs
-  const duration = elapsed === undefined ? undefined
-    : elapsed < 1000 ? t('message.stepProcess.measure.milliseconds', { count: elapsed })
-      : formatRunDuration(elapsed, t).map(part => part.text).join('').trim()
+  const elapsed = data.summary.tools?.elapsedMs
   return (
     <button type="button" className={css.title} aria-expanded={open} aria-controls={bodyId}
       data-process-activity={activity} onClick={(event) => { event.currentTarget.focus(); toggle() }}>
@@ -132,21 +128,8 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatG
       <TextShimmer active={!data.closed}>
         <TextShimmer className={css.label}>{title}</TextShimmer>
       </TextShimmer>
-      {tools !== undefined && (
-        <span className={css.measures}>
-          <span>{tools.calls === 1 ? t('message.stepProcess.measure.oneCall')
-            : t('message.stepProcess.measure.calls', { count: tools.calls })}</span>
-          {tools.errors > 0 && <span className={css.error}>
-            {tools.errors === 1 ? t('message.stepProcess.measure.oneError')
-              : t('message.stepProcess.measure.errors', { count: tools.errors })}
-          </span>}
-          {tools.changedFiles > 0 && <span>
-            {tools.changedFiles === 1 ? t('message.stepProcess.measure.oneFile')
-              : t('message.stepProcess.measure.files', { count: tools.changedFiles })}
-          </span>}
-          {duration !== undefined && <span>{duration}</span>}
-        </span>
-      )}
+      {elapsed !== undefined && <span className={css.elapsed}>{toolDuration(elapsed, t)}</span>}
+      <span className={css.mark} aria-hidden="true" />
     </button>
   )
 })
@@ -156,6 +139,8 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const members = useChatGroup(groupKey, group => group?.members)
   const turn = useChatGroup(groupKey, group => group?.data.turn)
   const closed = useChatGroup(groupKey, group => group?.data.closed)
+  // Reasoning names and folds itself, so a finished range without a tool call needs no title of its own.
+  const onlyThought = useChatGroup(groupKey, group => group?.data.closed === true && group.data.summary.tools === undefined)
   const foldCompleted = props.usePresentation(policy => policy.foldCompletedTurns)
   const { expanded: open, setExpanded: setOpen } = useDisclosure()
   const firstKey = members?.[0]?.key ?? ''
@@ -167,8 +152,8 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
     return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
   })
   // Detailed keeps the latest completed Turn flat, like a running one, until the next input.
-  const grouped = props.usePresentation(policy => policy.stepGrouping === 'collapsed'
-    || (policy.stepGrouping === 'history' && turnLocation?.status !== 'open' && !deferCollapse))
+  const grouped = props.usePresentation(policy => !onlyThought && (policy.stepGrouping === 'collapsed'
+    || (policy.stepGrouping === 'history' && turnLocation?.status !== 'open' && !deferCollapse)))
   const reason = turnLocation?.end?.data.reason.kind
   const alwaysOpen = presentation?.turnClosed === false || presentation?.hasInterleavedInput === true
     || reason === 'aborted' || reason === 'interrupted' || reason === 'error'
@@ -217,7 +202,7 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
       <div ref={bodyRef} id={bodyId} className={classes.join(' ')} data-step-process-body
         data-scroll-up={edges.canScrollUp || undefined} data-scroll-down={edges.canScrollDown || undefined}
         {...events}>
-        <div ref={contentRef} className={css.content} data-step-process-content data-chat-flow="">
+        <div ref={contentRef} className={css.content} data-untitled={onlyThought || undefined} data-step-process-content data-chat-flow="">
           <GroupMembers {...props} members={members} />
         </div>
       </div>

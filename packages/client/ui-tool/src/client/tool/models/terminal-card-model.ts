@@ -3,7 +3,7 @@ import type { TerminalBlockLabels, TerminalBlockProps } from '@moonweaveai/orsus
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { isAbsoluteWorkspacePath, resolveWorkspacePath } from '@moonweaveai/orsus-util-workspace-path'
 import { hasSpillNotice } from '@moonweaveai/orsus-spill-policy/notice'
-import type { ToolCallBlock } from './tool-call-model.ts'
+import { recordsSandboxDenial, type ToolCallBlock } from './tool-call-model.ts'
 import { parsedToolCall, singleResultText } from './raw-tool-call.ts'
 import { recordedAbsolutePath } from './recorded-path.ts'
 
@@ -42,6 +42,8 @@ export function terminalBlockLabels(t: TranslateNS<'conversation'>): TerminalBlo
 export interface TerminalCardModel {
   /** Set when the logged result says its command ran without Harness secret read protection. */
   secretReadUnprotected?: true
+  /** Set when the logged result says the sandbox blocked a file operation of its command. */
+  sandboxDenied?: true
   /**
    * The locale-neutral props {@link TerminalBlock} draws. The render site adds
    * `command` after resolving {@link copy} through its locale seat.
@@ -97,18 +99,20 @@ export function localizeTerminalCardModel(
  */
 export function terminalFailed(model: TerminalCardModel): boolean {
   const { exitCode, signal, running } = model.card
-  return running !== true && ((exitCode !== undefined && exitCode !== 0) || signal !== undefined)
+  return running !== true && (model.sandboxDenied === true || (exitCode !== undefined && exitCode !== 0) || signal !== undefined)
 }
 
 /**
  * Localize a settled foreground command's exit status without inventing a code.
  * @param model - terminal card, absent for generic execution errors.
  * @param t - conversation locale.
- * @returns the capsule label, or null for running, background, or successful calls.
+ * @returns the capsule label, which names a sandbox block ahead of the exit status, or null for running,
+ * background, or successful calls.
  */
 export function terminalExitLabel(model: TerminalCardModel | null | undefined, t: TranslateNS<'conversation'>): string | null {
   if (model == null || model.card.background || !terminalFailed(model)) return null
   const { exitCode, signal } = model.card
+  if (model.sandboxDenied === true) return t('terminal.sandboxDenied')
   if (signal !== undefined) return t('terminal.signal', { signal })
   if (exitCode == null) return t('terminal.noExitCode')
   return t('terminal.exitCode', { code: exitCode })
@@ -210,7 +214,7 @@ function shellCall(name: string, args: Record<string, unknown>): ShellCall | nul
   // sandbox mode, which only the Host knows, and a rejected call settles as an
   // error result on the generic body.
   if (description === undefined) {
-    // Standard dsh-tool-bash and dsh-tool-pwsh schemas require `description`;
+    // Standard orsus-tool-bash and orsus-tool-pwsh schemas require `description`;
     // persistent shell providers omit it. Their parameter roots stay open, so
     // unrelated fields do not change their running-card behavior.
     return { kind: 'shell', command, description: undefined, workdir: undefined, persistent: true, background: false }
@@ -356,6 +360,7 @@ export function terminalCardModel(
   if (output === undefined) return null
   const status = call.kind === 'terminal-send' ? { output } : parseExitStatus(output)
   return {
+    ...recordsSandboxDenial(block.meta) ? { sandboxDenied: true as const } : {},
     copy,
     card: {
       cwd,

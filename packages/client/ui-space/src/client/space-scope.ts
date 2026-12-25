@@ -3,26 +3,14 @@
 import type { WorkspaceId, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { sameSet } from '@moonweaveai/orsus-util-values'
 import type { SpaceScreen } from './store-types.ts'
 
-const UNSCOPED_SPACE_SCOPE: WorkspaceSpaceScope = Object.freeze({
-  activeSpaceId: null,
-  activeSpaceTitle: null,
-  spaceTitlesById: Object.freeze({}),
-  primarySpaceId: null,
-  allowedWorkspaceIds: new Set<WorkspaceId>(),
-  foreignWorkspaceIds: new Set<WorkspaceId>(),
-  boundSessionIds: new Set<SessionId>(),
-  foreignSessionIds: new Set<SessionId>(),
-  defaultWorkspaceId: null,
-})
-
-function sameStringSet<T extends string>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
-  if (left.size !== right.size) return false
-  for (const item of left) {
-    if (!right.has(item)) return false
-  }
-  return true
+const NO_IDS: ReadonlySet<never> = new Set()
+/** Scope while no Space is open: nothing is limited to one. */
+const NO_SPACE: WorkspaceSpaceScope = {
+  activeSpaceId: null, activeSpaceTitle: null, primarySpaceId: null, defaultWorkspaceId: null, spaceTitlesById: {},
+  allowedWorkspaceIds: NO_IDS, foreignWorkspaceIds: NO_IDS, boundSessionIds: NO_IDS, foreignSessionIds: NO_IDS,
 }
 
 function sameStringRecord(
@@ -75,10 +63,10 @@ export function sameWorkspaceSpaceScope(prev: WorkspaceSpaceScope, next: Workspa
     && sameStringRecord(prev.spaceTitlesById, next.spaceTitlesById)
     && (prev.primarySpaceId ?? null) === (next.primarySpaceId ?? null)
     && prev.defaultWorkspaceId === next.defaultWorkspaceId
-    && sameStringSet(prev.allowedWorkspaceIds, next.allowedWorkspaceIds)
-    && sameStringSet(prev.foreignWorkspaceIds, next.foreignWorkspaceIds)
-    && sameStringSet(prev.boundSessionIds, next.boundSessionIds)
-    && sameStringSet(prev.foreignSessionIds, next.foreignSessionIds)
+    && sameSet(prev.allowedWorkspaceIds, next.allowedWorkspaceIds)
+    && sameSet(prev.foreignWorkspaceIds, next.foreignWorkspaceIds)
+    && sameSet(prev.boundSessionIds, next.boundSessionIds)
+    && sameSet(prev.foreignSessionIds, next.foreignSessionIds)
 }
 
 /**
@@ -92,7 +80,7 @@ export function deriveWorkspaceSpaceScope(
   workspaces: readonly WorkspaceView[],
 ): WorkspaceSpaceScope {
   const activeSpaceId = screen.spaceId
-  if (activeSpaceId === null) return UNSCOPED_SPACE_SCOPE
+  if (activeSpaceId === null) return NO_SPACE
 
   const activeSpaces = screen.spaces.filter(space => !space.archived && !space.deleted)
   const primarySpaceId = pickEarliestSpaceId(activeSpaces)

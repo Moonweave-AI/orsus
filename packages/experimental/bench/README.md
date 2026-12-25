@@ -122,7 +122,7 @@ Every finding carries `sessionId`, a one-sentence `summary`, and `refs`: Session
 
 Outputs without a golden answer use a rubric: data that `parseRubric` validates (weighted criteria and a `passScore`). `defineRubricSuite` builds a suite whose grader sends the rubric, the task, and the answer to a judge through `GradeInput.judge`. The judge is a task of the registered runner in the graded task's environment, with the id `<task>~judge-<rubric>`. It replies with one JSON object that scores each criterion from 0 to 1, and the weighted score passes at `passScore`. An empty answer fails without a call; a reply that does not score exactly the criteria ends the task as `error` with `BENCH_JUDGE_UNREADABLE`. The judge's cost and Session count toward the task and the cap. The suite author gives `pricing` and `agentCostPerTaskUsd`; the estimate adds `estimateRubricItemUsd` per task, so `run` refuses an over-budget rubric run with `BENCH_CAP_EXCEEDED` before any call.
 
-`traceReport(...).negativeTraces` is a `dsh-negative-traces` document of version 1. Each entry of `traces` holds `sessionId`, `grader`, `finding` (the grader's fields), `refs`, and `origin` (run, suite, and task). `parseNegativeTraces` validates a document read from a file or process and throws `BENCH_NEGATIVE_TRACES_INVALID` on an unknown field or another version. Harness learning reads it; this package does not store it.
+`traceReport(...).negativeTraces` is an `orsus-negative-traces` document of version 1. Each entry of `traces` holds `sessionId`, `grader`, `finding` (the grader's fields), `refs`, and `origin` (run, suite, and task). `parseNegativeTraces` validates a document read from a file or process and throws `BENCH_NEGATIVE_TRACES_INVALID` on an unknown field or another version. Harness learning reads it; this package does not store it.
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -138,7 +138,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 ### Evaluating a domain pack
 
-A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and exports a suite module that calls `loadPackSuite({ manifest, grade })`. The manifest names the suite, image, preset, thresholds (`minPassRate`, `maxCostUsd`), and the upper-bound cost of one task. `evaluatePack(ctx.bench, suite)` runs the registered suite and returns the run with a verdict from `checkThresholds`; a run that did not complete, fell below `minPassRate`, or cost more than `maxCostUsd` fails. `exactAnswerGrade` is a ready grader for tasks with an `expected` answer. [Writing a domain pack](../../../docs/cookbook/writing-a-domain-pack.md) describes the full pack layout.
+A domain pack keeps its suite in `eval/manifest.json` and `eval/tasks.json` and exports a suite module that calls `loadPackSuite({ manifest, grade })`. The manifest names the suite, image, preset, thresholds (`minPassRate`, `maxCostUsd`), and the upper-bound cost of one task. `evaluatePack(ctx.bench, suite)` runs the registered suite and returns the run with a verdict from `checkThresholds`; a run that did not complete, fell below `minPassRate`, or cost more than `maxCostUsd` fails. `exactAnswerGrade` is a ready grader for tasks with an `expected` answer. A suite module that must load without top-level `await` validates the manifest with `packEvalManifestSchema` and builds the suite with `packSuiteFromManifest`; `loadBundledPackSuite({ pack, manifest, grade })` does both for a manifest and tasks shipped with the pack, and names the pack in its errors. `parseAnswerJsonObject` reads the JSON object of a graded answer, given bare or in a fenced code block; `packTaskAnswer`, `nonBlankStrings`, and `isWithinTolerance` are the shared checks of an answer's fields. [Writing a domain pack](../../../docs/cookbook/writing-a-domain-pack.md) describes the full pack layout.
 
 <a id="proactive-evaluation"></a>
 
@@ -206,7 +206,7 @@ The cost bound is the D1 benchmark cap of 80 USD a month: one baseline over all 
 
 The licenses are what the maintainers state as recorded when the loaders were written; none was checked against a release, so the owner confirms each before the first download and keeps non-redistributable data out of the repository.
 
-The owner starts a paid baseline by launching `dsh --profile headless --patch packages/experimental/bench/cordis.bench.yml` (which mounts `environment`, `environment/binding`, `environment-docker`, and `bench` defaulted to the D1 cap of 80 USD / 720 hours) and invoking `runBenchCampaign(ctx.bench, { suites, mode: 'baseline', exportPath })` or `createBenchLauncherPlugin`: it estimates every suite before provisioning any environment, refuses over-budget runs with `BENCH_CAP_EXCEEDED`, executes one suite at a time, writes the JSON dashboard export, and adopts baselines (`baseline`) or checks `regressionTolerance` (`gate`). Start with `sci-agent-exam` (0.80 USD) and keep `costCapUsd` at the share of the monthly cap the ledger allows. This package runs no baseline itself.
+The owner starts a paid baseline by launching `orsus --profile headless --patch packages/experimental/bench/cordis.bench.yml` (which mounts `environment`, `environment/binding`, `environment-docker`, and `bench` defaulted to the D1 cap of 80 USD / 720 hours) and invoking `runBenchCampaign(ctx.bench, { suites, mode: 'baseline', exportPath })` or `createBenchLauncherPlugin`: it estimates every suite before provisioning any environment, refuses over-budget runs with `BENCH_CAP_EXCEEDED`, executes one suite at a time, writes the JSON dashboard export, and adopts baselines (`baseline`) or checks `regressionTolerance` (`gate`). Start with `sci-agent-exam` (0.80 USD) and keep `costCapUsd` at the share of the monthly cap the ledger allows. This package runs no baseline itself.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -235,9 +235,9 @@ The owner starts a paid baseline by launching `dsh --profile headless --patch pa
 | [`src/exec.ts`](src/exec.ts) | Default exec port over the environment helper connection |
 | [`src/setup.ts`](src/setup.ts) | Setup-script step shared by both task runners |
 | [`src/artifacts.ts`](src/artifacts.ts) | Artifact store and reads of declared files from the environment |
-| [`src/headless.ts`](src/headless.ts) | Optional task runner over `dsh --profile headless --json` in the image |
+| [`src/headless.ts`](src/headless.ts) | Optional task runner over `orsus --profile headless --json` in the image |
 | [`src/launcher.ts`](src/launcher.ts) | Cost-capped campaign launcher (`estimate -> run -> setBaseline / gate`) and dashboard JSON export |
-| [`cordis.bench.yml`](cordis.bench.yml) | Declarative `dsh --profile headless --patch` overlay mounting `environment` and `bench` |
+| [`cordis.bench.yml`](cordis.bench.yml) | Declarative `orsus --profile headless --patch` overlay mounting `environment` and `bench` |
 | [`src/datasets/converters.ts`](src/datasets/converters.ts) | Deterministic release-to-JSONL converters with SHA-256 pinning and license confirmation gate |
 | [`src/schema.ts`](src/schema.ts) | Storage domains `bench_run` and `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | Configuration resolved to service settings |
@@ -279,7 +279,7 @@ This package appends or modifies no system prompt or prior Session messages, so 
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Processes need a helper that opens process streams.** The exec port and the Agent's tools use the helper's data streams. A Docker Engine on a VM-backed Host (Colima, Docker Desktop, OrbStack) or a rootless Engine runs in `admin-only` mode, where each stream is one extra Engine exec of the helper's `stream-bridge` mode; an image whose helper lacks that mode fails every task with `BENCH_EXEC_UNAVAILABLE`. The environment provider has no process operation over its administrative channel.
-- **Host Sessions ignore overlay patches.** The `bound-session` runner mounts the Host's agent preset; a suite that lists `preset.patches` is refused. `headlessRunner` still applies them, in an image that carries `dsh`.
+- **Host Sessions ignore overlay patches.** The `bound-session` runner mounts the Host's agent preset; a suite that lists `preset.patches` is refused. `headlessRunner` still applies them, in an image that carries `orsus`.
 - **Usage is what the provider reported.** The runner counts `costUsd` and tokens of committed assistant messages; a provider that reports no fee counts as zero, and a turn that fails before its message commits adds nothing.
 - **Declared files only.** Only the Session log and the files a suite declares are kept; other files in the environment are destroyed with it.
 - **A `notify` result carries no notification id.** The `interruption` grader matches a delivery to a stored record by title, body, and the closest decision time, so two identical messages decided at nearly the same instant may share one rating.
@@ -291,7 +291,7 @@ This package appends or modifies no system prompt or prior Session messages, so 
 - **Sequential tasks.** One task runs at a time inside a run; two runs may overlap, and each checks the cap only when it starts and between tasks.
 - **The cap counts bench results only.** `costUsd` of a task is what the runner reports; money the owner ledger records elsewhere is not read, so keep `costCapUsd` at the share the ledger allows bench.
 - **Pass rate only.** The gate compares pass rates and lists regressed tasks; scores, cost, and duration are stored and exported but not gated.
-- **Environment images are the suite's job.** The suite names a digest-pinned image that must already carry `dsh`, `sh`, and the task's tools; the runner does not build images.
+- **Environment images are the suite's job.** The suite names a digest-pinned image that must already carry `orsus`, `sh`, and the task's tools; the runner does not build images.
 
 <a id="dev-note"></a>
 ### Dev Note

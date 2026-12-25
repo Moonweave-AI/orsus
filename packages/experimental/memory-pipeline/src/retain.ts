@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import {
   EmbeddedMemoryError,
   selectSufficientAssertionRefs,
-  type RetainWindowSourceReceipt,
+  type RetainWindowSourceReceipt, claimApplicability, sharesClaimApplicability,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { DEFAULT_PIPELINE_CONFIG } from './config.ts'
 import { reflectScope, type ReflectionScan } from './consolidate.ts'
@@ -34,7 +34,8 @@ import type {
   AtomicIngestCommitResult,
   CompleteMemoryStoragePort,
 } from './ports.ts'
-import { reconcileExtractedWindowsSequentially } from './reconcile.ts'
+import { LOST_TO_QUALIFIER } from './conflicts.ts'
+import { reconcileExtractedWindowsSequentially, type ReconcileSessionWindowsResult } from './reconcile.ts'
 import type { MemoryTelemetry } from './telemetry.ts'
 import type {
   BatchIngestItemResult,
@@ -379,6 +380,8 @@ export interface RetainDeps extends EmbeddingDependencies {
   readonly buffer: RetainSessionBuffer
   readonly reflectionScan?: ReflectionScan | undefined
   readonly now?: () => Date
+  /** Speaker id under which the local owner writes in chats. */
+  readonly localOwnerSpeaker?: ((namespace: QualifiedNamespace) => string | undefined) | undefined
 }
 
 function formatIsoMinute(iso: string | null): string {
@@ -906,6 +909,191 @@ async function excludeCancelledRetainObservations(
 }
 
 /**
+ * Partition a session's loaded observations into extraction windows and reserve the first window's checkpoint interval.
+ * Up to `recent_context_units` discourse units before `startSeq` supply coreference context. An unfinished
+ * checkpoint whose interval is fully loaded pins the first window's end instead of being reserved again.
+ * @param deps - Retain dependencies.
+ * @param session - Tenant, namespace, session, first unretained sequence, and its current checkpoint.
+ * @param loaded - Uncancelled observations from `startSeq`, in sequence order.
+ * @param fence - Scope deletion epoch and ACL version the reservation must match.
+ * @param nowIso - Read time for discourse units.
+ * @param maxWindows - Number of leading windows to keep; all windows when omitted.
+ * @returns The kept windows and the stored source passages of the loaded observations.
+ * @throws MemoryPipelineError `SOURCE_REVOKED` when an observation of the first window was cancelled before its reservation.
+ */
+async function prepareSessionWindows(
+  deps: RetainDeps,
+  session: {
+    readonly tenantId: string
+    readonly namespace: QualifiedNamespace
+    readonly sessionId: string
+    readonly startSeq: number
+    readonly checkpoint: RetainCheckpoint | null
+  },
+  loaded: readonly ObservationRecord[],
+  fence: { readonly deletion_epoch: number; readonly acl_version: number },
+  nowIso: string,
+  maxWindows?: number,
+): Promise<{
+  readonly windows: readonly ExtractionWindowSlice[]
+  readonly storedPassagesById: ReadonlyMap<string, RawPassageRecord>
+}> {
+  const { tenantId, namespace, sessionId, startSeq, checkpoint } = session
+  let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
+  if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
+    const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
+    const priorObsRaw = await deps.storage.listSessionObservations(
+      tenantId,
+      namespace,
+      sessionId,
+      priorFrom,
+      startSeq - priorFrom,
+    )
+    const priorObs = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, priorObsRaw)
+    if (priorObs.length > 0) {
+      const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
+      priorContextUnits = [...priorLoaded.unitsByObsId.values()].flat().slice(-deps.config.retain.recent_context_units)
+    }
+  }
+
+  const { unitsByObsId, storedPassagesById } = await loadExtractionDiscourseUnits(
+    deps,
+    tenantId,
+    namespace,
+    loaded,
+    nowIso,
+  )
+
+  const canPinFirstEnd = checkpoint !== null
+    && checkpoint.completed_memcell_ids === null
+    && loaded[0] !== undefined
+    && loaded[0].sequence <= checkpoint.seq_end
+    && loaded.filter(o => o.sequence >= checkpoint.seq_start && o.sequence <= checkpoint.seq_end)
+      .length === (checkpoint.seq_end - checkpoint.seq_start + 1)
+  const pinnedFirstEnd = canPinFirstEnd ? checkpoint.seq_end : undefined
+  const allWindows = partitionExtractionWindows(loaded, unitsByObsId, priorContextUnits, {
+    window_target_tokens: deps.config.retain.window_target_tokens,
+    window_max_tokens: deps.config.retain.window_max_tokens,
+    window_max_spans: deps.config.retain.window_max_spans,
+    recent_context_units: deps.config.retain.recent_context_units,
+    ...(pinnedFirstEnd === undefined ? {} : { pinned_first_window_end_seq: pinnedFirstEnd }),
+  })
+  const windows = maxWindows !== undefined ? allWindows.slice(0, maxWindows) : allWindows
+
+  // Reserve the first window's checkpoint interval before Phase 1 inference so mid-inference
+  // scope ACL or deletion-epoch changes leave an explicit incomplete checkpoint.
+  // At most one iteration: the first kept window, if any.
+  for (const firstWindow of windows.slice(0, 1)) {
+    const observationIds = firstWindow.observations.map(o => o.observation_id)
+    const cancelledBeforeReserve = await deps.storage.listCancelledRetainObservationIds(tenantId, namespace, observationIds)
+    if (cancelledBeforeReserve.size > 0) {
+      throw new MemoryPipelineError({
+        code: 'SOURCE_REVOKED',
+        message: 'A source observation Retain job was cancelled before window reservation',
+      })
+    }
+    if (pinnedFirstEnd === undefined) {
+      await deps.storage.saveRetainCheckpoint(
+        {
+          tenant_id: tenantId,
+          namespace,
+          session_id: sessionId,
+          seq_start: firstWindow.seq_start,
+          seq_end: firstWindow.seq_end,
+          passage_target_tokens: deps.config.retain.passage_target_tokens,
+          passage_max_tokens: deps.config.retain.passage_max_tokens,
+          completed_memcell_ids: null,
+        },
+        {
+          expected_scope_epoch: fence.deletion_epoch,
+          expected_acl_version: fence.acl_version,
+          observation_ids: observationIds,
+        },
+      )
+    }
+  }
+  return { windows, storedPassagesById }
+}
+
+/**
+ * Build a session's flush result from its Phase 2 reconciliation.
+ * @param namespace - Flushed namespace.
+ * @param sessionId - Flushed session.
+ * @param reconciled - Phase 2 result for the session's windows.
+ * @param writeParallelWindows - Phase 1 extraction parallelism reported for the flush.
+ * @returns The flush result; optional receipts, summary, and derivation failure appear only when present.
+ */
+function sessionFlushResult(
+  namespace: QualifiedNamespace,
+  sessionId: string,
+  reconciled: ReconcileSessionWindowsResult,
+  writeParallelWindows: number,
+): FlushSessionResult {
+  return {
+    namespace,
+    session_id: sessionId,
+    memcells: [],
+    added_facts: reconciled.added_facts,
+    updated_facts: reconciled.updated_facts,
+    extended_facts: reconciled.extended_facts,
+    invalidated_fact_ids: reconciled.invalidated_fact_ids,
+    unresolved_transition_count: reconciled.unresolved_transition_count,
+    unresolved_transition_windows: reconciled.unresolved_transition_windows,
+    session_unresolved_transition_count: reconciled.session_unresolved_transition_count,
+    edges_created: reconciled.incidences_created,
+    edges_invalidated: reconciled.incidences_closed,
+    model_run_ids: reconciled.model_run_ids,
+    ...(reconciled.source_receipts.length === 0 ? {} : { source_receipts: reconciled.source_receipts }),
+    ...(reconciled.session_source_summary === undefined ? {} : { session_source_summary: reconciled.session_source_summary }),
+    ...(reconciled.derivation_failure === undefined ? {} : { derivation_failure: reconciled.derivation_failure }),
+    write_parallel_windows: writeParallelWindows,
+    episodes_committed: reconciled.episodes_committed,
+  }
+}
+
+/**
+ * Add committed tokens to the namespace's consolidation counter and, when it crosses the trigger, schedule a
+ * Phase 3 reflection off the hot path.
+ * @param deps - Retain dependencies.
+ * @param scan - Reflection scan that counts tokens and runs the scheduled reflection.
+ * @param principal - Server-authenticated principal the reflection runs as.
+ * @param tenantId - Tenant of the namespace.
+ * @param namespace - Namespace whose tokens were committed.
+ * @param committedTokens - Tokens committed by this flush.
+ */
+function scheduleReflectionOnCommittedTokens(
+  deps: RetainDeps,
+  scan: ReflectionScan,
+  principal: PrincipalContext,
+  tenantId: string,
+  namespace: QualifiedNamespace,
+  committedTokens: number,
+): void {
+  const tokenTriggerHit = scan.recordCommittedTokens(
+    tenantId,
+    namespace,
+    committedTokens,
+    deps.config.reflect.consolidation_trigger_tokens,
+  )
+  if (!tokenTriggerHit) return
+  scan.schedule(tenantId, namespace, async () => {
+    await reflectScope(
+      {
+        storage: deps.storage,
+        models: deps.models,
+        config: deps.config,
+        telemetry: deps.telemetry,
+        reflectionScan: scan,
+        embeddingSelection: deps.embeddingSelection,
+        now: deps.now,
+      },
+      principal,
+      { tenant_id: tenantId, namespace, force: false },
+    )
+  })
+}
+
+/**
  * Flush all pending contiguous observations for a session through the OrsusMem V9 three-phase
  * write pipeline: Phase 1 bounded parallel Map extraction, Phase 2 causal sequential state
  * reconciliation and atomic commit, and Phase 3 non-blocking asynchronous community consolidation.
@@ -1127,88 +1315,14 @@ export async function flushSessionMemCells(
       }
     }
 
-    // Load up to `recent_context_units` preceding observations from before `startSeq` for coreference.
-    let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
-    if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
-      const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
-      const priorObsRaw = await deps.storage.listSessionObservations(
-        tenantId,
-        namespace,
-        sessionId,
-        priorFrom,
-        startSeq - priorFrom,
-      )
-      const priorObs = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, priorObsRaw)
-      if (priorObs.length > 0) {
-        const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
-        const flat: ExtractionDiscourseUnit[] = []
-        for (const obs of priorObs) {
-          const list = priorLoaded.unitsByObsId.get(obs.observation_id) ?? []
-          for (const unit of list) flat.push(unit)
-        }
-        priorContextUnits = flat.slice(-deps.config.retain.recent_context_units)
-      }
-    }
-
-    const { unitsByObsId, storedPassagesById } = await loadExtractionDiscourseUnits(
+    const { windows, storedPassagesById } = await prepareSessionWindows(
       deps,
-      tenantId,
-      namespace,
+      { tenantId, namespace, sessionId, startSeq, checkpoint },
       loaded,
+      state,
       nowIso,
+      limits.maxWindows,
     )
-
-    const canPinFirstEnd = checkpoint !== null
-      && checkpoint.completed_memcell_ids === null
-      && loaded[0] !== undefined
-      && loaded[0].sequence <= checkpoint.seq_end
-      && loaded.filter(o => o.sequence >= checkpoint.seq_start && o.sequence <= checkpoint.seq_end)
-        .length === (checkpoint.seq_end - checkpoint.seq_start + 1)
-    const pinnedFirstEnd = canPinFirstEnd ? checkpoint.seq_end : undefined
-    const allWindows = partitionExtractionWindows(loaded, unitsByObsId, priorContextUnits, {
-      window_target_tokens: deps.config.retain.window_target_tokens,
-      window_max_tokens: deps.config.retain.window_max_tokens,
-      window_max_spans: deps.config.retain.window_max_spans,
-      recent_context_units: deps.config.retain.recent_context_units,
-      ...(pinnedFirstEnd === undefined ? {} : { pinned_first_window_end_seq: pinnedFirstEnd }),
-    })
-    const windows = limits.maxWindows !== undefined ? allWindows.slice(0, limits.maxWindows) : allWindows
-
-    // Reserve the first window's checkpoint interval before Phase 1 inference so mid-inference
-    // scope ACL or deletion-epoch changes leave an explicit incomplete checkpoint.
-    const firstWindow = windows[0]
-    if (firstWindow !== undefined) {
-      const cancelledBeforeReserve = await deps.storage.listCancelledRetainObservationIds(
-        tenantId,
-        namespace,
-        firstWindow.observations.map(o => o.observation_id),
-      )
-      if (cancelledBeforeReserve.size > 0) {
-        throw new MemoryPipelineError({
-          code: 'SOURCE_REVOKED',
-          message: 'A source observation Retain job was cancelled before window reservation',
-        })
-      }
-    }
-    if (firstWindow !== undefined && pinnedFirstEnd === undefined) {
-      await deps.storage.saveRetainCheckpoint(
-        {
-          tenant_id: tenantId,
-          namespace,
-          session_id: sessionId,
-          seq_start: firstWindow.seq_start,
-          seq_end: firstWindow.seq_end,
-          passage_target_tokens: deps.config.retain.passage_target_tokens,
-          passage_max_tokens: deps.config.retain.passage_max_tokens,
-          completed_memcell_ids: null,
-        },
-        {
-          expected_scope_epoch: state.deletion_epoch,
-          expected_acl_version: state.acl_version,
-          observation_ids: firstWindow.observations.map(o => o.observation_id),
-        },
-      )
-    }
 
     // Read existing `scope_rolling_summary` for Mem0 dual-context extraction (read-only).
     const existingSummaries = await deps.storage.listV9Syntheses(tenantId, [namespace], 'scope_rolling_summary')
@@ -1242,52 +1356,15 @@ export async function flushSessionMemCells(
       deps.reflectionScan !== undefined
       && reconciled.derivation_failure === undefined
     ) {
-      const tokenTriggerHit = deps.reflectionScan.recordCommittedTokens(
-        tenantId,
-        namespace,
-        reconciled.committed_tokens,
-        deps.config.reflect.consolidation_trigger_tokens,
-      )
-      if (tokenTriggerHit) {
-        const scan = deps.reflectionScan
-        scan.schedule(tenantId, namespace, async () => {
-          await reflectScope(
-            {
-              storage: deps.storage,
-              models: deps.models,
-              config: deps.config,
-              telemetry: deps.telemetry,
-              reflectionScan: scan,
-              embeddingSelection: deps.embeddingSelection,
-              now: deps.now,
-            },
-            principal,
-            { tenant_id: tenantId, namespace, force: false },
-          )
-        })
-      }
+      scheduleReflectionOnCommittedTokens(deps, deps.reflectionScan, principal, tenantId, namespace, reconciled.committed_tokens)
     }
 
-    return {
+    return sessionFlushResult(
       namespace,
-      session_id: sessionId,
-      memcells: [],
-      added_facts: reconciled.added_facts,
-      updated_facts: reconciled.updated_facts,
-      extended_facts: reconciled.extended_facts,
-      invalidated_fact_ids: reconciled.invalidated_fact_ids,
-      unresolved_transition_count: reconciled.unresolved_transition_count,
-      unresolved_transition_windows: reconciled.unresolved_transition_windows,
-      session_unresolved_transition_count: reconciled.session_unresolved_transition_count,
-      edges_created: reconciled.incidences_created,
-      edges_invalidated: reconciled.incidences_closed,
-      model_run_ids: reconciled.model_run_ids,
-      ...(reconciled.source_receipts.length === 0 ? {} : { source_receipts: reconciled.source_receipts }),
-      ...(reconciled.session_source_summary === undefined ? {} : { session_source_summary: reconciled.session_source_summary }),
-      ...(reconciled.derivation_failure === undefined ? {} : { derivation_failure: reconciled.derivation_failure }),
-      write_parallel_windows: Math.min(windows.length, deps.config.retain.max_parallel_windows),
-      episodes_committed: reconciled.episodes_committed,
-    }
+      sessionId,
+      reconciled,
+      Math.min(windows.length, deps.config.retain.max_parallel_windows),
+    )
   })
 }
 
@@ -1384,85 +1461,14 @@ export async function flushSessionsMemCells(
         continue
       }
 
-      let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
-      if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
-        const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
-        const priorObsRaw = await deps.storage.listSessionObservations(
-          tenantId,
-          namespace,
-          sessionId,
-          priorFrom,
-          startSeq - priorFrom,
-        )
-        const priorObs = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, priorObsRaw)
-        if (priorObs.length > 0) {
-          const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
-          const flat: ExtractionDiscourseUnit[] = []
-          for (const obs of priorObs) {
-            const list = priorLoaded.unitsByObsId.get(obs.observation_id) ?? []
-            for (const unit of list) flat.push(unit)
-          }
-          priorContextUnits = flat.slice(-deps.config.retain.recent_context_units)
-        }
-      }
-
-      const { unitsByObsId, storedPassagesById } = await loadExtractionDiscourseUnits(
+      const { windows, storedPassagesById } = await prepareSessionWindows(
         deps,
-        tenantId,
-        namespace,
+        { tenantId, namespace, sessionId, startSeq, checkpoint },
         loaded,
+        state,
         nowIso,
       )
       for (const [pid, passage] of storedPassagesById) allStoredPassages.set(pid, passage)
-
-      const canPinFirstEnd = checkpoint !== null
-        && checkpoint.completed_memcell_ids === null
-        && loaded[0] !== undefined
-        && loaded[0].sequence <= checkpoint.seq_end
-        && loaded.filter(o => o.sequence >= checkpoint.seq_start && o.sequence <= checkpoint.seq_end)
-          .length === (checkpoint.seq_end - checkpoint.seq_start + 1)
-      const pinnedFirstEnd = canPinFirstEnd ? checkpoint.seq_end : undefined
-      const windows = partitionExtractionWindows(loaded, unitsByObsId, priorContextUnits, {
-        window_target_tokens: deps.config.retain.window_target_tokens,
-        window_max_tokens: deps.config.retain.window_max_tokens,
-        window_max_spans: deps.config.retain.window_max_spans,
-        recent_context_units: deps.config.retain.recent_context_units,
-        ...(pinnedFirstEnd === undefined ? {} : { pinned_first_window_end_seq: pinnedFirstEnd }),
-      })
-
-      const firstWindow = windows[0]
-      if (firstWindow !== undefined) {
-        const cancelledBeforeReserve = await deps.storage.listCancelledRetainObservationIds(
-          tenantId,
-          namespace,
-          firstWindow.observations.map(o => o.observation_id),
-        )
-        if (cancelledBeforeReserve.size > 0) {
-          throw new MemoryPipelineError({
-            code: 'SOURCE_REVOKED',
-            message: 'A source observation Retain job was cancelled before window reservation',
-          })
-        }
-      }
-      if (firstWindow !== undefined && pinnedFirstEnd === undefined) {
-        await deps.storage.saveRetainCheckpoint(
-          {
-            tenant_id: tenantId,
-            namespace,
-            session_id: sessionId,
-            seq_start: firstWindow.seq_start,
-            seq_end: firstWindow.seq_end,
-            passage_target_tokens: deps.config.retain.passage_target_tokens,
-            passage_max_tokens: deps.config.retain.passage_max_tokens,
-            completed_memcell_ids: null,
-          },
-          {
-            expected_scope_epoch: state.deletion_epoch,
-            expected_acl_version: state.acl_version,
-            observation_ids: firstWindow.observations.map(o => o.observation_id),
-          },
-        )
-      }
 
       const windowOffset = allWindows.length
       for (const w of windows) allWindows.push(w)
@@ -1536,26 +1542,7 @@ export async function flushSessionsMemCells(
       totalCommittedTokens += reconciled.committed_tokens
       if (reconciled.derivation_failure !== undefined) anyDerivationFailure = true
 
-      results.push({
-        namespace,
-        session_id: plan.sessionId,
-        memcells: [],
-        added_facts: reconciled.added_facts,
-        updated_facts: reconciled.updated_facts,
-        extended_facts: reconciled.extended_facts,
-        invalidated_fact_ids: reconciled.invalidated_fact_ids,
-        unresolved_transition_count: reconciled.unresolved_transition_count,
-        unresolved_transition_windows: reconciled.unresolved_transition_windows,
-        session_unresolved_transition_count: reconciled.session_unresolved_transition_count,
-        edges_created: reconciled.incidences_created,
-        edges_invalidated: reconciled.incidences_closed,
-        model_run_ids: reconciled.model_run_ids,
-        ...(reconciled.source_receipts.length === 0 ? {} : { source_receipts: reconciled.source_receipts }),
-        ...(reconciled.session_source_summary === undefined ? {} : { session_source_summary: reconciled.session_source_summary }),
-        ...(reconciled.derivation_failure === undefined ? {} : { derivation_failure: reconciled.derivation_failure }),
-        write_parallel_windows: totalParallelWindows,
-        episodes_committed: reconciled.episodes_committed,
-      })
+      results.push(sessionFlushResult(namespace, plan.sessionId, reconciled, totalParallelWindows))
     }
 
     // Phase 3: Single end-of-batch non-blocking sleep-time consolidation check across the namespace.
@@ -1565,34 +1552,32 @@ export async function flushSessionsMemCells(
       && !anyDerivationFailure
       && totalCommittedTokens > 0
     ) {
-      const tokenTriggerHit = deps.reflectionScan.recordCommittedTokens(
-        tenantId,
-        namespace,
-        totalCommittedTokens,
-        deps.config.reflect.consolidation_trigger_tokens,
-      )
-      if (tokenTriggerHit) {
-        const scan = deps.reflectionScan
-        scan.schedule(tenantId, namespace, async () => {
-          await reflectScope(
-            {
-              storage: deps.storage,
-              models: deps.models,
-              config: deps.config,
-              telemetry: deps.telemetry,
-              reflectionScan: scan,
-              embeddingSelection: deps.embeddingSelection,
-              now: deps.now,
-            },
-            principal,
-            { tenant_id: tenantId, namespace, force: false },
-          )
-        })
-      }
+      scheduleReflectionOnCommittedTokens(deps, deps.reflectionScan, principal, tenantId, namespace, totalCommittedTokens)
     }
 
     return results
   })
+}
+
+/** Exact authorized revision whose evidence a restoration or a person's decision reuses. */
+export interface RestoreEvidence {
+  readonly fact: FactVersionRecord
+  /** The person confirms the value, so the successor is verified. */
+  readonly confirm?: true
+  /** The successor conflicts with a current value and waits for a decision. */
+  readonly disputed?: true
+  /** Cardinality of the successor when the decision changes it, as keeping two values together does. */
+  readonly cardinality?: FactVersionRecord['cardinality']
+}
+
+/**
+ * Drop the record of an earlier decision, which a successor of a decided fact does not carry.
+ * @param qualifiers - fact qualifiers.
+ * @returns the qualifiers without {@link LOST_TO_QUALIFIER}.
+ */
+export function withoutDecision(qualifiers: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  const { [LOST_TO_QUALIFIER]: _decided, ...rest } = qualifiers
+  return rest
 }
 
 /**
@@ -1604,6 +1589,8 @@ export async function flushSessionsMemCells(
  * @param request - Target namespace and proposed knowledge actions.
  * @param writeIds - Internal caller-assigned fact IDs and available source passages in action order.
  * @param restoreEvidence - Exact authorized revision whose assertion support is reused for restoration or human confirmation.
+ * @param decidesDispute - A person's replacement for a disputed value. Without it or `restoreEvidence`, the successor
+ * of a disputed value stays disputed.
  * @returns Committed bitemporal facts.
  */
 export async function proposeStructuredFacts(
@@ -1616,7 +1603,8 @@ export async function proposeStructuredFacts(
     readonly actions: readonly ProposedKnowledgeAction[]
   },
   writeIds: readonly { readonly factId: string; readonly passageId: string | undefined }[] = [],
-  restoreEvidence?: { readonly fact: FactVersionRecord; readonly confirm?: true },
+  restoreEvidence?: RestoreEvidence,
+  decidesDispute?: true,
 ): Promise<ConsolidationResult> {
   const scope = authorizeNamespace(principal, request.namespace, 'write', request.tenant_id)
   const deps = await pinEmbeddingOperation(baseDeps, scope.tenant_id)
@@ -1639,8 +1627,8 @@ export async function proposeStructuredFacts(
       || canonicalJson(action.proposition) !== canonicalJson({
         subject_id: restoredFact.subject_id, predicate: restoredFact.predicate, value: restoredFact.value,
         statement: restoredFact.statement, polarity: restoredFact.polarity, modality: restoredFact.modality,
-        qualifiers: restoreEvidence.confirm ? { ...restoredFact.qualifiers, trust: 'verified' } : restoredFact.qualifiers,
-        category: restoredFact.category, cardinality: restoredFact.cardinality,
+        qualifiers: withoutDecision(restoreEvidence.confirm ? { ...restoredFact.qualifiers, trust: 'verified' } : restoredFact.qualifiers),
+        category: restoredFact.category, cardinality: restoreEvidence.cardinality ?? restoredFact.cardinality,
         epistemic_kind: restoreEvidence.confirm ? 'observed_fact' : restoredFact.epistemic_kind,
       })) {
       throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Restore requires the exact prior assertion and revision' })
@@ -1648,8 +1636,50 @@ export async function proposeStructuredFacts(
   }
   const observationIds = [...new Set(writes.flatMap(({ action }) => action.source_refs.map(ref => ref.observation_id)))]
   const observations = await deps.storage.getObservationsByIds(scope.tenant_id, observationIds, [scope.namespace])
+  // A successor about the same claim stays in its target's slot, so the facts competing there stay together.
+  const targetIds = writes.flatMap(({ action }) =>
+    action.kind === 'update' && action.target_fact_id !== null ? [action.target_fact_id] : [])
+  const targets = new Map(targetIds.length === 0 ? [] : (await deps.storage.getFactsByIds(
+    scope.tenant_id, [scope.namespace], targetIds, { activeOnly: false },
+  )).filter(fact => fact.recorded_to === null).map(fact => [fact.fact_id, fact]))
   const sources = new Map(observations.filter(obs => obs.namespace === scope.namespace).map(obs => [obs.observation_id, obs]))
-  const prepared = writes.map(({ action, ids }) => {
+  // Changing a disputed value does not decide its dispute: the successor stays disputed, and a successor equal to the
+  // supported value closes the disputed one and adds its source there.
+  const revised: (typeof writes[number] & { readonly staysDisputed?: true })[] = []
+  for (const write of writes) {
+    const { action } = write
+    const target = action.target_fact_id === null ? undefined : targets.get(action.target_fact_id)
+    if (restoreEvidence?.disputed === true && action.kind === 'update') {
+      revised.push({ ...write, staysDisputed: true })
+      continue
+    }
+    if (action.kind !== 'update' || target?.epistemic_status !== 'disputed' || restoreEvidence !== undefined || decidesDispute) {
+      revised.push(write)
+      continue
+    }
+    const { value, polarity, modality } = action.proposition
+    const agreed = (await deps.storage.listFacts({
+      tenant_id: scope.tenant_id, namespaces: [scope.namespace], slot_key: target.slot_key, activeOnly: true,
+      valid_time: { relation: 'at', at_utc: action.valid_from ?? nowIso },
+    })).some(fact => fact.epistemic_status === 'supported' && fact.polarity === polarity && fact.modality === modality
+      && canonicalJson(fact.value) === canonicalJson(value))
+    if (!agreed) {
+      revised.push({ ...write, staysDisputed: true })
+      continue
+    }
+    const { expected_target_revision, change_type: _change, ...claim } = action
+    revised.push(
+      { action: { ...claim, kind: 'new', target_fact_id: null, relation_to_prior: 'equivalent' }, ids: write.ids },
+      {
+        action: {
+          ...claim, kind: 'invalidate', target_fact_id: target.fact_id, relation_to_prior: 'contradicts',
+          reason_code: 'correction', ...(expected_target_revision === undefined ? {} : { expected_target_revision }),
+        },
+        ids: undefined,
+      },
+    )
+  }
+  const prepared = revised.map(({ action, ids, staysDisputed }) => {
     const restoredFact = action.kind === 'update' ? restoreEvidence?.fact : undefined
     if ((action.kind === 'new') !== (action.target_fact_id === null)
       || (action.expected_target_revision !== undefined
@@ -1700,8 +1730,15 @@ export async function proposeStructuredFacts(
     }
     const proposition = action.proposition
     const original = restoreEvidence?.confirm ? undefined : restoredFact
-    const slot = original?.slot_key
-      ?? computeSlotKey(scope.tenant_id, scope.namespace, proposition.subject_id, proposition.predicate, proposition.qualifiers)
+    const applicability = claimApplicability(action)
+    const target = action.kind === 'update' && action.target_fact_id !== null ? targets.get(action.target_fact_id) : undefined
+    const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+    const kept = applicability !== undefined && target?.cardinality === 'single'
+      && sameName(target.subject_id, proposition.subject_id) && sameName(target.predicate, proposition.predicate)
+      && sharesClaimApplicability(target.qualifiers, applicability) ? target.slot_key : undefined
+    const slot = original?.slot_key ?? kept
+      ?? computeSlotKey(scope.tenant_id, scope.namespace, proposition.subject_id, proposition.predicate,
+        applicability ?? proposition.qualifiers)
     return {
       action: { ...action, source_refs: refs },
       ...(restoredFact === undefined
@@ -1709,6 +1746,8 @@ export async function proposeStructuredFacts(
         : { inherit_canonical_claim_slot: true as const, enforce_successor_slot: true as const }),
       new_fact_id: ids?.factId,
       source_memcell_id: ids?.passageId,
+      ...(staysDisputed === true && proposition.epistemic_kind !== 'inference' && proposition.epistemic_kind !== 'prediction'
+        ? { new_epistemic_status: 'disputed' as const } : {}),
       slot_key: slot,
       proposition_key: original?.proposition_key
         ?? computePropositionKey(slot, proposition.value, proposition.polarity, proposition.modality),

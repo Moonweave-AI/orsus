@@ -1,5 +1,18 @@
-- treeitem "folder-group" [expanded]
+- button "folder-group 1" [expanded]
+- button "Workspace actions for folder-group"
+- button "New session · folder-group"
 - group:
-  - treeitem "project-two" [expanded]
-  - treeitem "New Session" [selected]
-  - treeitem "project-one" [expanded]
+  - button "project-two" [expanded]
+  - button "Workspace actions for project-two"
+  - button "New session · project-two"
+  - group:
+    - button "New session"
+  - button "project-one" [expanded]
+  - button "Workspace actions for project-one"
+  - button "New session · project-one"
+  - group:
+    - button "New session"
+  - button "Idle Untitled":
+    - img "Idle"
+    - text: Untitled
+  - button "Session options · Untitled"

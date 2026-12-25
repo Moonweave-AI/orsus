@@ -1,4 +1,5 @@
 /** Source-line helpers shared by the plain renderer and the document scroller. */
+import { isHtmlElement } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocumentTextPage } from '../document/contract.ts'
 import type { TextPage } from '../store.ts'
 
@@ -46,7 +47,7 @@ export function scrollToLine(body: HTMLElement, line: number): boolean {
   const plain = body.querySelector(`[data-textpreview-line="${line}"]`)
   const code = innerCode ? body.querySelectorAll('pre .line').item(line - 1) : null
   const row = plain ?? code
-  if (!(row instanceof HTMLElement)) return false
+  if (!isHtmlElement(row)) return false
   body.scrollTop = Math.max(0, row.offsetTop)
   return true
 }

@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-与 `ui-conversation` 和 `dsh-plan-mode` 一起挂载本插件。会话收到计划模式投影后，输入框显示「计划」开关。
+与 `ui-conversation` 和 `orsus-plan-mode` 一起挂载本插件。会话收到计划模式投影后，输入框显示「计划」开关。
 
 ### 徽章显示什么
 
@@ -66,7 +66,7 @@ kind: "package-reference"
 
 当 plan surface 不够用时阅读以下页面。它们从徽章进入 plan 模式领域与 composer 外壳。
 
-- [dsh-plan-mode](../../plan/plan-mode/README.zh.md)——拥有 plan 模式、`/plan` 命令、投影与 policy 段。
+- [orsus-plan-mode](../../plan/plan-mode/README.zh.md)——拥有 plan 模式、`/plan` 命令、投影与 policy 段。
 - [ui-conversation](../ui-conversation/README.zh.md)——声明 composer 的 `conversation.input.plan` 座位与 placeholder locale 键。
 - [工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-plan-mode)——模型退出 plan 模式所用的 `exit_plan_mode` 工具 schema。
 - [客户端包映射](../README.zh.md)——相邻的浏览器 UI 包。
@@ -76,7 +76,7 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-间接地，通过会话命令 `/plan` 和 `/plan off` 更改已记录的模式，供 `dsh-plan-mode` 的提示策略和退出工具使用。
+间接地，通过会话命令 `/plan` 和 `/plan off` 更改已记录的模式，供 `orsus-plan-mode` 的提示策略和退出工具使用。
 
 #### KV Cache 影响
 

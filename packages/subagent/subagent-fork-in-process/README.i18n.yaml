@@ -6,17 +6,17 @@
   en: a4a75d423f70c4de
   zh: a60816274b877a80
 /moonweaveai-orsus-subagent-fork-in-process:
-  en: 31fdcafd41b23468
-  zh: 5d834275e7b7ae54
+  en: e45f2b95d420b218
+  zh: 9b43993b659d1d10
 /moonweaveai-orsus-subagent-fork-in-process/summary:
-  en: 97309f84ffe50ba9
-  zh: ce4121b0823b7c7f
+  en: 75d9aa880db369a7
+  zh: 54fedd20997a1049
 /moonweaveai-orsus-subagent-fork-in-process/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-subagent-fork-in-process/use-this-package:
-  en: 71affc798c840594
-  zh: 258a2932c3c04841
+  en: fd7416c24fce348b
+  zh: 850bfc610727faf0
 /moonweaveai-orsus-subagent-fork-in-process/use-this-package/when-to-choose-it:
   en: 05090df7cc302c6a
   zh: bd988019ba062e0a
@@ -24,8 +24,8 @@
   en: f4dfd1ce652f019b
   zh: 9bb75239491f07cc
 /moonweaveai-orsus-subagent-fork-in-process/use-this-package/minimal-configuration:
-  en: 7d0713113681d6c2
-  zh: 3a389b90f4f89773
+  en: 69aced7661106331
+  zh: 75a6bbc8ca570e85
 /moonweaveai-orsus-subagent-fork-in-process/use-this-package/what-a-fork-delegation-does:
   en: 461063deda821a1b
   zh: 18d2d41d64884f22
@@ -45,8 +45,8 @@
   en: 8dad0155ed1b32d2
   zh: f4d82d5ede03c4d7
 /moonweaveai-orsus-subagent-fork-in-process/further-exploration:
-  en: 05aef4f28af0db33
-  zh: 6995ee08bb8718ee
+  en: cf812935d1afe7e6
+  zh: afbdd3665aa5ec6c
 /moonweaveai-orsus-subagent-fork-in-process/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -60,14 +60,14 @@
   en: 19b588baaa87126b
   zh: 7010e93bbe7d71ba
 /moonweaveai-orsus-subagent-fork-in-process/model-experience/child-agent-history-and-envelope/kv-cache-effect:
-  en: 1e8f8bbab3052b39
-  zh: 1efff4da78d60ef9
+  en: 32578d7741508ee6
+  zh: f3089ba9042d81e4
 /moonweaveai-orsus-subagent-fork-in-process/model-experience/parent-tool-result-indirectly:
   en: 75d061c2151624a7
   zh: 71e58e020b60ff90
 /moonweaveai-orsus-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/what-the-model-sees:
-  en: 54d10ba4da6cdece
-  zh: bb9cb4d685098483
+  en: 09d2067b843f7482
+  zh: 469b9c864d915504
 /moonweaveai-orsus-subagent-fork-in-process/model-experience/parent-tool-result-indirectly/token-effect:
   en: 8c81bab3c5d6a38a
   zh: 44c798432a4bfdfb
@@ -75,8 +75,8 @@
   en: f5d5f97a153f7c70
   zh: 3d6bc05b9eadfbc2
 /moonweaveai-orsus-subagent-fork-in-process/known-limitations-and-deferred-work:
-  en: 193d3fea02c7ec47
-  zh: 8a616bcfb97a99c1
+  en: f036de9c78e0ba6d
+  zh: a799938d4dc6fb37
 /moonweaveai-orsus-subagent-fork-in-process/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

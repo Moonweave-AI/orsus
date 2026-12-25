@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-experimental-pack-finance/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
+import { defineTool, jsonTextOutput, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { MarketDataService } from './market-data/types.ts'
 
 /** Registered tool name for China A-share and Hong Kong daily OHLCV bars. */
@@ -26,15 +26,19 @@ export const FINANCE_TOOL_NAMES = [
   FINANCE_CCXT_SNAPSHOT_TOOL,
 ] as const
 
-const JSON_OUTPUT = {
-  schema: {
-    type: 'object' as const,
-    additionalProperties: false,
-    properties: {
-      json: { type: 'string' as const, required: true as const },
-    },
-  },
-  render: (_args: Record<string, unknown>, value: { json: string }) => [{ type: 'text' as const, text: value.json }],
+/**
+ * Copy the optional tool arguments the model supplied, so a request never carries an explicit `undefined`.
+ * @param args - validated tool arguments.
+ * @param keys - optional argument names to copy, in request order.
+ * @returns an object holding each listed argument that is defined.
+ */
+function suppliedArgs<A extends object, const K extends keyof A>(args: A, keys: readonly K[]): { [P in K]?: Exclude<A[P], undefined> } {
+  const supplied: { [P in K]?: Exclude<A[P], undefined> } = {}
+  for (const key of keys) {
+    const value = args[key]
+    if (value !== undefined) supplied[key] = value as Exclude<A[K], undefined>
+  }
+  return supplied
 }
 
 /**
@@ -55,17 +59,13 @@ export function createFinanceTools(service: MarketDataService): readonly ToolDef
       asOf: { type: 'string', description: 'Optional YYYY-MM-DD point-in-time cutoff.' },
       limit: { type: 'integer', description: 'Maximum bars to return.' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.cnHkDailyBars({
         symbol: args.symbol,
         market: args.market,
-        ...(args.provider === undefined ? {} : { provider: args.provider }),
-        ...(args.startDate === undefined ? {} : { startDate: args.startDate }),
-        ...(args.endDate === undefined ? {} : { endDate: args.endDate }),
-        ...(args.asOf === undefined ? {} : { asOf: args.asOf }),
-        ...(args.limit === undefined ? {} : { limit: args.limit }),
+        ...suppliedArgs(args, ['provider', 'startDate', 'endDate', 'asOf', 'limit']),
         signal: exec.signal,
       })
       return { json: JSON.stringify(result) }
@@ -82,15 +82,13 @@ export function createFinanceTools(service: MarketDataService): readonly ToolDef
       asOf: { type: 'string', description: 'Optional YYYY-MM-DD point-in-time cutoff.' },
       limit: { type: 'integer', description: 'Maximum disclosures to return.' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.cnHkFinancialReports({
         symbol: args.symbol,
         market: args.market,
-        ...(args.provider === undefined ? {} : { provider: args.provider }),
-        ...(args.asOf === undefined ? {} : { asOf: args.asOf }),
-        ...(args.limit === undefined ? {} : { limit: args.limit }),
+        ...suppliedArgs(args, ['provider', 'asOf', 'limit']),
         signal: exec.signal,
       })
       return { json: JSON.stringify(result) }
@@ -107,15 +105,12 @@ export function createFinanceTools(service: MarketDataService): readonly ToolDef
       asOf: { type: 'string', description: 'Optional YYYY-MM-DD point-in-time cutoff.' },
       limit: { type: 'integer', description: 'Maximum filings to return.' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.secSearchFilings({
         query: args.query,
-        ...(args.forms === undefined ? {} : { forms: args.forms }),
-        ...(args.cik === undefined ? {} : { cik: args.cik }),
-        ...(args.asOf === undefined ? {} : { asOf: args.asOf }),
-        ...(args.limit === undefined ? {} : { limit: args.limit }),
+        ...suppliedArgs(args, ['forms', 'cik', 'asOf', 'limit']),
         signal: exec.signal,
       })
       return { json: JSON.stringify(result) }
@@ -131,14 +126,14 @@ export function createFinanceTools(service: MarketDataService): readonly ToolDef
       operation: { type: 'string', required: true, enum: ['ticker', 'orderbook'], description: 'Public snapshot type.' },
       asOf: { type: 'string', description: 'Optional YYYY-MM-DD date (must match current UTC day for live snapshots).' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.ccxtPublicSnapshot({
         exchange: args.exchange,
         symbol: args.symbol,
         operation: args.operation,
-        ...(args.asOf === undefined ? {} : { asOf: args.asOf }),
+        ...suppliedArgs(args, ['asOf']),
         signal: exec.signal,
       })
       return { json: JSON.stringify(result) }

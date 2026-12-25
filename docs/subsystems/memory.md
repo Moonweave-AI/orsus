@@ -111,6 +111,11 @@ interface MemoryFact {
   readonly invalidAt?: Date | undefined
   /** Instant when this fact version was recorded in knowledge storage. */
   readonly recordedFrom?: Date | undefined
+  /**
+   * Instant when this fact was first recorded, before a later revision gave it an end or confirmed it. Set by
+   * {@link MemoryService.getFactHistory} of engines that keep revisions.
+   */
+  readonly firstRecordedFrom?: Date | undefined
   /** Instant when knowledge of this version was superseded or retracted; absent while current. */
   readonly recordedTo?: Date | undefined
   /** Epistemic status tracked by bitemporal engines (`supported`, `disputed`, `superseded`, `invalidated`). */
@@ -756,22 +761,6 @@ async recordFact(write: MemoryWrite): Promise<MemoryReconciliationOutcome>
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pausing facts.
  */
 pauseFact( resident: ResidentId, fact: FactId, paused: boolean, clientId?: string, scopes?: readonly MemoryScope[], ): Promise<void>
-
-/**
- * List persisted lifecycle audit events (`ADD | UPDATE | DELETE | NOOP | PAUSE | RESUME | RECALL`) newest first.
- * @param query - optional scope, space, client, operation filters and limit.
- * @returns matching lifecycle events.
- * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle logs.
- */
-listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]>
-
-/**
- * Compute per-client / harness access and mutation counts from persisted lifecycle events.
- * @param query - optional scope, space, and client filters.
- * @returns analytics rows ordered by total events descending.
- * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle analytics.
- */
-getClientAccessAnalytics( query?: Omit<MemoryLifecycleQuery, 'limit' | 'operation'>, ): Promise<readonly MemoryClientAnalytics[]>
 
 /**
  * List persisted Mnemosyne governance proposals (for example protected-fact update proposals).

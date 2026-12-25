@@ -99,10 +99,20 @@ describe('allowance kind', () => {
     await host.inbox.decide((asked as { itemId: string }).itemId, 'approved', host.ref(host.owner), undefined, undefined, 'session')
     await host.settle()
     expect(host.allowances.records).toHaveLength(0)
+    const itemId = (asked as { itemId: string }).itemId
+    const unstored = host.domain.get('inbox', itemId as never, host.human(host.owner))
+    expect(unstored).toMatchObject({ allowanceNotStored: true, scope: 'session', status: 'allowed' })
+    const announced = (id: string) =>
+      host.changes.flatMap(change => change.patches).filter(patch => patch.kind === 'inbox' && patch.id === id)
+    expect(announced(itemId).at(-1)?.rev).toBe(unstored?.rev)
     const hour = await host.act(host.agent('maker'), 'useCapability', { capability: 'run-code', label: 'Run' })
     await host.inbox.decide((hour as { itemId: string }).itemId, 'approved', host.ref(host.owner), undefined, undefined, 'hour')
     await host.settle()
     expect(host.allowances.records).toHaveLength(1)
+    expect(host.domain.get('inbox', (hour as { itemId: string }).itemId as never, host.human(host.owner)))
+      .not.toHaveProperty('allowanceNotStored')
+    // The note is written after the decision was announced, so the item is announced once more than one without it.
+    expect(announced(itemId)).toHaveLength(announced((hour as { itemId: string }).itemId).length + 1)
   })
 
   it('grants an hour allowance without a session even when the agent has an open one', async () => {

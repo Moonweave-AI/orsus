@@ -1,16 +1,31 @@
-.svg { display: block; flex: none; color: var(--dsw-ill-ink); overflow: visible; }
-.ring { fill: none; stroke: var(--dsw-ill); stroke-opacity: 0.35; stroke-width: 1; }
-.orbit { fill: none; stroke: var(--dsw-ill); stroke-opacity: 0.45; stroke-width: 1.2; stroke-dasharray: 2 5; stroke-linecap: round; }
-.star { fill: var(--dsw-ill); fill-opacity: 0.7; }
-.spark { stroke: var(--dsw-ill); stroke-opacity: 0.8; stroke-width: 1.6; stroke-linecap: round; fill: none; }
-.confetti > * { fill: var(--dsw-ill); fill-opacity: 0.8; }
-.confetti > :nth-child(2) { fill: var(--dsw-cat-amber); }
-.confetti > :nth-child(3) { fill: var(--dsw-cat-rose); }
-.confetti > :nth-child(5) { fill: var(--dsw-cat-sky); }
-.shadowTile { fill: rgb(16 24 40 / 10%); filter: blur(5px); }
-.tile { fill: var(--dsw-bg-raised); stroke: var(--dsw-border-default); stroke-width: 1; }
-.glyph { color: var(--dsw-ill-ink); }
-@media (prefers-reduced-motion: no-preference) {
-  .orbit { animation: orbit 60s linear infinite; transform-origin: 80px 82px; }
+/* Strokes of one constant width. Depth is brightness: the front object reads first, each layer behind it fades. */
+.svg { display: block; flex: none; overflow: visible; }
+
+.near, .mid, .far, .ghost, .dashed, .accent, .accentDashed, .danger {
+  fill: none;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
-@keyframes orbit { to { stroke-dashoffset: -70; } }
+
+.near { stroke: var(--dsw-text-1); }
+.mid { stroke: color-mix(in srgb, var(--dsw-text-1) 48%, var(--dsw-bg-canvas)); }
+.far { stroke: color-mix(in srgb, var(--dsw-text-1) 30%, var(--dsw-bg-canvas)); }
+.ghost { stroke: color-mix(in srgb, var(--dsw-text-1) 17%, var(--dsw-bg-canvas)); }
+.dashed { stroke: var(--dsw-text-1); stroke-dasharray: 4 4; }
+.accent { stroke: var(--dsw-accent-text); stroke-width: 1.5; }
+.accentDashed { stroke: var(--dsw-accent-text); stroke-dasharray: 3 4; }
+.accentFill { fill: var(--dsw-accent-text); }
+.danger { stroke: var(--dsw-danger-fg); stroke-width: 1.5; }
+.face { fill: var(--dsw-bg-canvas); }
+
+.lift { animation: lift 560ms var(--dsw-ease-out) both; }
+
+@keyframes lift {
+  from { opacity: 0.4; transform: translateY(14px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift { animation: none; }
+}

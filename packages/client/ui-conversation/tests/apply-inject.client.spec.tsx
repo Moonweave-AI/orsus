@@ -84,6 +84,10 @@ async function bench() {
       replaceMain(id, beforeOpen)
     },
     openSession,
+    openUnfiledSession: async (beforeOpen: (id: SessionId) => void) => {
+      const id = await connectWorkspace()
+      replaceMain(id, beforeOpen)
+    },
   } as never)
   const sessionFake = sessionFakeFor()
   await runtime.sessions.add({
@@ -491,6 +495,25 @@ describe('Conversation inject API', () => {
     }
   })
 
+  it('reads project Git status through the workspace remote and reports an unavailable read as undefined', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const value = { branch: 'fix/login-timeout' }
+    const gitStatus = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value })
+      .mockResolvedValueOnce({ ok: false, error: new Error('not a repository') })
+    const signal = new AbortController().signal
+    const readProjectGit = b.composerApi(ROOT).readProjectGit!
+    // Without the remote the composer treats Git as unavailable.
+    await expect(readProjectGit('w-1' as WorkspaceId, signal)).resolves.toBeUndefined()
+
+    b.runtime.ctx.provide('remote.workspace', { gitStatus } as never)
+
+    await expect(readProjectGit('w-1' as WorkspaceId, signal)).resolves.toBe(value)
+    expect(gitStatus).toHaveBeenCalledWith({ workspaceId: 'w-1' }, signal)
+    await expect(readProjectGit('w-1' as WorkspaceId, signal)).resolves.toBeUndefined()
+  })
+
   it('finishes a queued composer render when its plugin is unloaded during a reload', async () => {
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())
@@ -578,6 +601,23 @@ describe('Conversation inject API', () => {
     expect(b.inputApi(ROOT).state.getSnapshot().draft).toBe('')
     expect(b.inputApi(ROOT).state.getSnapshot().occurrences).toEqual([])
     await b.runtime.dispose()
+  })
+
+  it('carries the draft into a Session started without a Workspace', async () => {
+    const b = await bench()
+    onTestFinished(async () => { await b.runtime.dispose() })
+    b.inputApi(ROOT).actions.setDraft('carry me')
+    const other = 'unfiled-target' as SessionId
+    await b.runtime.sessions.add({ id: other, session: {} })
+    b.connectWorkspace.mockResolvedValueOnce(other)
+    const injected = b.residentApi(ROOT)
+    // Navigation that remembers no such Session reads as none.
+    expect(injected.hooks.unfiledSession.getSnapshot()).toEqual({})
+    injected.hooks.unfiledSession.subscribe(() => {})()
+    await injected.selectNoWorkspace?.()
+    expect(b.opened).toHaveBeenCalledWith(other)
+    expect(b.inputApi(other).state.getSnapshot().draft).toBe('carry me')
+    expect(b.inputApi(ROOT).state.getSnapshot().draft).toBe('')
   })
 
   it('prepares an embedded Workspace target without navigating the main conversation', async () => {

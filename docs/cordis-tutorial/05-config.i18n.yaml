@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cordis-tutorial/05-config.md
 /5-configuration:
-  en: 6867b9ed15839cf1
-  zh: 97425aab3396a458
+  en: 4752b28508e05d01
+  zh: 1b39634b2bcde20d
 /5-configuration/a-configurable-plugin:
   en: 1fcc4b1a64c6e6bb
   zh: 85444447b593f18f
@@ -15,5 +15,5 @@
   en: ee367f4db7e8598c
   zh: c1f17caebad9cc0a
 /5-configuration/computed-config-values:
-  en: eb470831aa523de1
-  zh: c037c64f33ccaa36
+  en: 0d3c545cadfc2c61
+  zh: ad6410c925239575

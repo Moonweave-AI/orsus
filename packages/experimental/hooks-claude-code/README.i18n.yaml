@@ -6,11 +6,11 @@
   en: 3570440302708236
   zh: 6e4217f2856879a1
 /moonweaveai-orsus-hooks-claude-code:
-  en: 0d6c2e461580305b
-  zh: 46f58e300e321fba
+  en: d87f821aca0d177e
+  zh: 50585f04edec41f4
 /moonweaveai-orsus-hooks-claude-code/summary:
-  en: fd56bd2d9107d126
-  zh: de7e8358840e23b1
+  en: 4e85e3a206292e52
+  zh: 3db28d21ffa89d61
 /moonweaveai-orsus-hooks-claude-code/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -21,8 +21,8 @@
   en: 5fdf4ff17e6d9a2e
   zh: 82979c137758005d
 /moonweaveai-orsus-hooks-claude-code/use-this-package/smallest-working-setup:
-  en: 68226d7482475e38
-  zh: b1a1cc9c7660f6d2
+  en: af3192bb68b9bdb0
+  zh: 2e5d29c99688f55a
 /moonweaveai-orsus-hooks-claude-code/use-this-package/what-your-hooks-can-do:
   en: 6c3b126e6607c311
   zh: 33199f443edb2824
@@ -42,8 +42,8 @@
   en: 0f30690502687688
   zh: 19d4ec653c19f00e
 /moonweaveai-orsus-hooks-claude-code/understand-the-implementation/detached-runs-and-disposal:
-  en: b04f07b845653345
-  zh: 9159c4a908e292cb
+  en: de3a53277dc17f3d
+  zh: 06c1044df1933efc
 /moonweaveai-orsus-hooks-claude-code/understand-the-implementation/design-philosophy:
   en: e9dc2e482e9a7b50
   zh: 5fa4e92b75884f93
@@ -51,8 +51,8 @@
   en: 0289ee9e374d3606
   zh: b88841c10ad5c10f
 /moonweaveai-orsus-hooks-claude-code/further-exploration:
-  en: 08bb4b8207b0ae4a
-  zh: 05a9b45b2d3f2f8e
+  en: e136826c9ef87da1
+  zh: aba6f71f7ce8194b
 /moonweaveai-orsus-hooks-claude-code/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -81,8 +81,8 @@
   en: f84fa6c0511cd113
   zh: f6ce9cdd47a72684
 /moonweaveai-orsus-hooks-claude-code/known-limitations-and-deferred-work:
-  en: 23ab8cf19542ea03
-  zh: e56f896b4393c1c5
+  en: eb1a91fde67a21a2
+  zh: 09bcfb7e80ed20bc
 /moonweaveai-orsus-hooks-claude-code/known-limitations-and-deferred-work/dev-note:
   en: b1e9a373ae8b7bb0
   zh: 30446fe59d5ec8be

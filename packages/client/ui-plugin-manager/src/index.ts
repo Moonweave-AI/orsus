@@ -1,6 +1,6 @@
 /** Host registry-response probing for the plugin installation dialog. */
 
-import type { Context } from '@moonweaveai/cordis'
+import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { Remote, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
@@ -11,8 +11,10 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
-/** Registry-probe deadline and process-local cache policy. */
+/** Registry-probe deadline, process-local cache policy, and what the browser half offers. */
 export interface Config {
+  /** Whether the browser half brings its own plugin page; false where another package owns it and shows only the settings forms. */
+  page: Volatile<boolean>
   /** Whether the dialog can compare the public npm registries. */
   registryProbeEnabled: boolean
   /** Deadline for the parallel HTTPS probes, including response cleanup. */
@@ -23,7 +25,8 @@ export interface Config {
 
 /** Compares public registry responses on the Host; the Client owns the initial selection. */
 export default class PluginRegistryProbe extends TypertRemoteService {
-  static Config: z<Partial<Config>, Config> = z.object({
+  static Config = z.object({
+    page: z.boolean().default(true).volatile(),
     registryProbeEnabled: z.boolean().default(true),
     registryProbeTimeoutMs: z.natural().min(1).max(MAX_TIMER_DELAY_MS).default(1500),
     registryProbeCacheTtlMs: z.natural().default(300000),

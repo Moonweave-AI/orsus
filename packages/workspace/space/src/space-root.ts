@@ -11,6 +11,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
+import { workspaceRecordId, workspaceRecordPath, type WorkspaceRecordFields } from './workspace-record.ts'
 
 /** Resolved host directory binding for one Space. */
 export interface ResolvedSpaceRoot {
@@ -64,17 +65,10 @@ export interface SpaceRootSpacePort {
   setMount(spaceId: string, mountWorkspaceId: string | null): Promise<unknown>
 }
 
-interface OptionalWorkspaceRecord {
-  readonly id?: string
-  readonly workspaceId?: string
-  readonly path?: string
-  readonly cwd?: string
-}
-
 interface OptionalWorkspaceRegistry {
-  get?(id: string): OptionalWorkspaceRecord | undefined
-  list?(): readonly OptionalWorkspaceRecord[]
-  create?(path: string, title?: string): Promise<OptionalWorkspaceRecord>
+  get?(id: string): WorkspaceRecordFields | undefined
+  list?(): readonly WorkspaceRecordFields[]
+  create?(path: string, title?: string): Promise<WorkspaceRecordFields>
 }
 
 interface OptionalFsService {
@@ -97,6 +91,8 @@ interface SpaceRootEventBus {
 const sessionSpaceRecord = z.object({
   spaceId: z.string().min(1),
   boundAt: z.number().int(),
+  /** Principal id of the member whose request created the Session; absent for one started on the Host itself. */
+  startedBy: z.string().min(1).optional(),
 })
 
 const spaceSessionScopeDomainSpec = defineDomain({
@@ -134,7 +130,7 @@ declare module '@moonweaveai/cordis' {
 }
 
 const WATCH_DEBOUNCE_MS = 120
-const IGNORED_SEGMENTS = new Set(['.git', 'node_modules', '.dsh-trash', '.DS_Store'])
+const IGNORED_SEGMENTS = new Set(['.git', 'node_modules', '.orsus-trash', '.dsh-trash', '.DS_Store'])
 const SHELL_TOOL_NAMES = new Set(['bash', 'pwsh', 'shell', 'run_command'])
 
 /**
@@ -147,7 +143,7 @@ export function sanitizeSpaceRootSegment(spaceId: string): string {
   return cleaned.length > 0 ? cleaned : 'default'
 }
 
-function defaultDshHome(): string {
+function defaultOrsusHome(): string {
   const envHome = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
   return envHome !== undefined && envHome !== '' ? envHome : join(homedir(), '.orsus')
 }
@@ -174,20 +170,6 @@ function readWorkingDirectory(ctx: Context): OptionalWorkingDirectoryService | u
 function readStorageDomain(ctx: Context): OptionalStorageDomainService | undefined {
   const raw = readContextService(ctx, 'storageDomain')
   return typeof raw === 'object' && raw !== null ? raw : undefined
-}
-
-function recordPathOf(record: OptionalWorkspaceRecord | undefined): string | undefined {
-  if (record === undefined) return undefined
-  if (typeof record.path === 'string' && record.path.trim() !== '') return record.path.trim()
-  if (typeof record.cwd === 'string' && record.cwd.trim() !== '') return record.cwd.trim()
-  return undefined
-}
-
-function recordIdOf(record: OptionalWorkspaceRecord | undefined): string | undefined {
-  if (record === undefined) return undefined
-  if (typeof record.id === 'string' && record.id.trim() !== '') return record.id.trim()
-  if (typeof record.workspaceId === 'string' && record.workspaceId.trim() !== '') return record.workspaceId.trim()
-  return undefined
 }
 
 function canonicalSyncBestEffort(dir: string): string {
@@ -242,6 +224,7 @@ export class SpaceRootService {
   private readonly pendingPaths = new Map<string, { readonly rootDir: string; readonly paths: Set<string>; full: boolean; source: SpaceFsTouchedEvent['source'] }>()
   private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly sessionSpaces = new Map<string, string>()
+  private readonly sessionStarters = new Map<string, string>()
   private sessionScopeDomain: SpaceSessionScopeDomain | undefined
   private sessionScopeOpening: Promise<SpaceSessionScopeDomain | undefined> | undefined
   private disposed = false
@@ -367,7 +350,36 @@ export class SpaceRootService {
     if (this.sessionSpaces.get(sessionId) !== spaceId) return
     const existing = domain.table('session_space').get(sessionId)
     if (existing?.spaceId === spaceId) return
-    await domain.table('session_space').put(sessionId, { spaceId, boundAt: Date.now() })
+    const startedBy = this.sessionStarters.get(sessionId) ?? existing?.startedBy
+    await domain.table('session_space').put(sessionId, {
+      spaceId, boundAt: Date.now(), ...startedBy === undefined ? {} : { startedBy },
+    })
+  }
+
+  /**
+   * Record the member whose request created a Session. The first record stays.
+   * @param spaceId - owning Space identifier.
+   * @param sessionId - the created Session.
+   * @param principalId - the member who asked for it.
+   * @returns resolves once any durable write finishes.
+   */
+  async noteSessionStarter(spaceId: string, sessionId: string, principalId: string): Promise<void> {
+    if (this.sessionStarters.has(sessionId)) return
+    this.sessionStarters.set(sessionId, principalId)
+    await this.bindSession(spaceId, sessionId)
+    const domain = await this.openSessionScopeDomain()
+    const existing = domain?.table('session_space').get(sessionId)
+    if (domain === undefined || this.disposed || existing === undefined || existing.startedBy !== undefined) return
+    await domain.table('session_space').put(sessionId, { ...existing, startedBy: principalId })
+  }
+
+  /**
+   * Look up the member whose request created a Session.
+   * @param sessionId - Session identifier.
+   * @returns that member's principal id, or undefined for a Session started on the Host itself.
+   */
+  starterOfSession(sessionId: string): string | undefined {
+    return this.sessionStarters.get(sessionId)
   }
 
   /**
@@ -425,14 +437,14 @@ export class SpaceRootService {
     const mountId = space?.mountWorkspaceId
     if (typeof mountId === 'string' && mountId.trim() !== '') {
       const registry = readWorkspaceRegistry(this.ctx)
-      const mounted = registry?.get?.(mountId) ?? registry?.list?.().find(item => recordIdOf(item) === mountId)
-      const mountedPath = recordPathOf(mounted)
+      const mounted = registry?.get?.(mountId) ?? registry?.list?.().find(item => workspaceRecordId(item) === mountId)
+      const mountedPath = workspaceRecordPath(mounted)
       if (mountedPath !== undefined) {
         const rootDir = canonicalSyncBestEffort(mountedPath)
         const resolved: ResolvedSpaceRoot = {
           spaceId,
           rootDir,
-          workspaceId: recordIdOf(mounted) ?? mountId,
+          workspaceId: workspaceRecordId(mounted) ?? mountId,
           created: false,
         }
         this.ensuredRoots.set(spaceId, resolved)
@@ -457,7 +469,7 @@ export class SpaceRootService {
       return existing.rootDir
     }
     if (options.createIfMissing !== true) return undefined
-    const fallbackDir = join(defaultDshHome(), 'workspaces', sanitizeSpaceRootSegment(spaceId))
+    const fallbackDir = join(defaultOrsusHome(), 'workspaces', sanitizeSpaceRootSegment(spaceId))
     mkdirSync(fallbackDir, { recursive: true })
     const rootDir = canonicalSyncBestEffort(fallbackDir)
     this.ensuredRoots.set(spaceId, { spaceId, rootDir, created: true })
@@ -544,7 +556,7 @@ export class SpaceRootService {
       return existing
     }
 
-    const dir = existing?.rootDir ?? join(defaultDshHome(), 'workspaces', sanitizeSpaceRootSegment(spaceId))
+    const dir = existing?.rootDir ?? join(defaultOrsusHome(), 'workspaces', sanitizeSpaceRootSegment(spaceId))
     await mkdir(dir, { recursive: true })
     const rootDir = await realpath(dir).catch(() => resolve(dir))
     const registry = readWorkspaceRegistry(this.ctx)
@@ -554,7 +566,7 @@ export class SpaceRootService {
 
     if (workspaceId === undefined && typeof registry?.create === 'function') {
       const workspace = await registry.create(rootDir, space?.title ?? spaceId)
-      const createdId = recordIdOf(workspace)
+      const createdId = workspaceRecordId(workspace)
       if (createdId !== undefined) {
         workspaceId = createdId
         if (space !== undefined && space.mountWorkspaceId === null) {
@@ -685,6 +697,9 @@ export class SpaceRootService {
         if (!this.sessionSpaces.has(sessionId)) {
           this.sessionSpaces.set(sessionId, record.spaceId)
         }
+        if (record.startedBy !== undefined && !this.sessionStarters.has(sessionId)) {
+          this.sessionStarters.set(sessionId, record.startedBy)
+        }
       }
       this.sessionScopeDomain = domain
       return domain
@@ -712,6 +727,9 @@ export class SpaceRootService {
       ? record.header.parentSession
       : undefined
     if (parentSession !== undefined) {
+      // A child Session belongs to whoever its parent belongs to.
+      const starter = this.sessionStarters.get(parentSession)
+      if (starter !== undefined) this.sessionStarters.set(sessionId, starter)
       const parentSpaceId = this.spaceOfSession(parentSession)
       if (parentSpaceId !== undefined) {
         void this.bindSession(parentSpaceId, sessionId).catch((_bindError: unknown) => {

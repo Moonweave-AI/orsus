@@ -157,7 +157,9 @@ export function createAssembledRemote(options: AssembledRemoteOptions = {}): Ass
       'subagents/list': ok({ entries: [], parentAvailable: true }),
       'terminal/list': ok([]),
       'skills/list': ok({ skills: [] }),
+      'skillFolders/list': ok({ trusted: [], untrusted: [] }),
       'session/canOpenWorkspacePath': ok(true),
+      'session/contextBudget': ok({ auto: null, choices: [], serverInstructionTokens: 0 }),
       'session/openWorkspacePath': ok({ opened: true }),
       'session/updateQueue': {
         ok: false,

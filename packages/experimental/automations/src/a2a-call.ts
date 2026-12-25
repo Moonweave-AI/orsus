@@ -5,6 +5,7 @@
  */
 
 import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { AutomationServiceUnavailable } from './errors.ts'
 import type { ExternalAction, ExternalContext, ExternalExecutor } from './types.ts'
 
 /** Message fields an `a2a-call` sends. */
@@ -66,7 +67,7 @@ async function executeA2aCall(action: ExternalAction, context: ExternalContext, 
   const actor = context.actor
   if (actor === undefined) throw new Error('a2a-call requires the acting resident')
   const client = readA2aCallClient(lookup())
-  if (client === undefined) throw new Error('ctx.a2aPeers is not available')
+  if (client === undefined) throw new AutomationServiceUnavailable(action.kind, 'a2aPeers')
   if (isAborted(context.signal)) throw new Error('the A2A call was aborted; the remote outcome is uncertain')
   const message: A2aPeerMessage = {
     text: action.text,
@@ -80,12 +81,13 @@ async function executeA2aCall(action: ExternalAction, context: ExternalContext, 
 
 /**
  * Build the executor the plugin registers for `a2a-call`.
- * The lookup runs at each call, so an A2A plugin that starts later is still found.
+ * The lookup uses the current client for rule saves and peer calls.
  * @param lookup - reads the current `ctx.a2aPeers` value.
  * @returns the executor.
  */
 export function createA2aCallExecutor(lookup: () => unknown): ExternalExecutor {
   return {
+    missingService: () => readA2aCallClient(lookup()) === undefined ? 'a2aPeers' : undefined,
     run(action, context) {
       const work = executeA2aCall(action, context, lookup)
       void work.catch((error: unknown) => {

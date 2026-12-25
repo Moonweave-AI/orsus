@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Page activity keeps outcomes scoped to the selected page and expands retained history. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { within, act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SpaceActivityFilters } from '../src/client/SpaceActivityFilters.tsx'
 import { SpacePageActivity, SpaceTeamActivity } from '../src/client/SpaceTeamActivity.tsx'
@@ -11,6 +11,14 @@ import type { ResourceSnapshot } from '@moonweaveai/orsus-client-resources/clien
 import type { ActivityViewConfig, TeamActivity, TeamActivityPage, TeamMember } from '@moonweaveai/orsus-space/types'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { api } from './space-api.ts'
+
+if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+
+/** Open the listbox select whose accessible name ends with `name` and pick `option`. */
+function choose(name: string, option: string): void {
+  fireEvent.click(screen.getByRole('button', { name: label => label.endsWith(name) }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
+}
 
 afterEach(cleanup)
 
@@ -127,8 +135,7 @@ it('keeps a filter edit after a failed save and saves the selected members and a
   const initial: ActivityViewConfig = { actions: ['extension-action'], actors: { kind: 'all' } }
   const rendered = render(view(initial))
   fireEvent.click(screen.getByText(en['activity.filters.label']))
-  const actor = screen.getByRole('combobox', { name: en['activity.filters.actors'] })
-  fireEvent.change(actor, { target: { value: 'selected' } })
+  choose(en['activity.filters.actors'], en['activity.filters.selected'])
   const member = screen.getByRole('checkbox', { name: 'Space reviewer' })
   fireEvent.click(member)
   fireEvent.click(member)
@@ -151,7 +158,7 @@ it('keeps a filter edit after a failed save and saves the selected members and a
   expect(save).toHaveBeenLastCalledWith(saved)
   rendered.rerender(view(saved))
   expect(member).toHaveProperty('checked', true)
-  fireEvent.change(actor, { target: { value: 'all' } })
+  choose(en['activity.filters.actors'], en['activity.filters.all'])
   expect(screen.queryByRole('checkbox', { name: 'Space reviewer' })).toBeNull()
 })
 
@@ -163,16 +170,16 @@ it('retains an unsaved edit on collapse and discards it explicitly', async () =>
   const disclosure = toggle.closest('details')!
   const form = disclosure.querySelector('form')!
   fireEvent.click(toggle)
-  const actor = screen.getByRole('combobox', { name: en['activity.filters.actors'] })
+  const actor = screen.getByRole('button', { name: label => label.endsWith(en['activity.filters.actors']) })
   fireEvent.submit(form)
   expect(save).not.toHaveBeenCalled()
-  fireEvent.change(actor, { target: { value: 'humans' } })
+  choose(en['activity.filters.actors'], en['activity.filters.humans'])
   fireEvent.click(toggle)
   fireEvent.click(toggle)
-  expect(actor).toHaveProperty('value', 'humans')
+  expect(actor.textContent).toContain(en['activity.filters.humans'])
   fireEvent.click(screen.getByRole('button', { name: en['activity.filters.discard'] }))
-  expect(actor).toHaveProperty('value', 'all')
-  fireEvent.change(actor, { target: { value: 'agents' } })
+  expect(actor.textContent).toContain(en['activity.filters.all'])
+  choose(en['activity.filters.actors'], en['activity.filters.agents'])
   fireEvent.submit(form)
   expect(screen.getByRole('button', { name: en['editor.saving'] })).toHaveProperty('disabled', true)
   fireEvent.submit(form)
@@ -181,7 +188,7 @@ it('retains an unsaved edit on collapse and discards it explicitly', async () =>
   await act(async () => { result.reject(new Error('connection closed')) })
   fireEvent.click(toggle)
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect(actor).toHaveProperty('value', 'agents')
+  expect(actor.textContent).toContain(en['activity.filters.agents'])
 })
 
 it('shows the why item only for rows carrying an origin and opens it only when the host provides a handler', () => {

@@ -1,8 +1,11 @@
 /**
  * Versioned custom-theme specification and its token generator. Pure and
  * DOM-free: a {@link ThemeSpec} (base color, accent, contrast, saturation, and
- * optional overrides) maps to the `--dsw-*` role tokens in OKLCH, and every
- * generated text role holds WCAG AA against every generated surface.
+ * optional overrides) maps to the `--dsw-*` role tokens. Like Material's color
+ * roles, surfaces, containers, and marks are tones (CIE L*) of a few hues, and
+ * every text role holds WCAG AA against every surface and against the container
+ * it is paired with. tokens.css declares this module's output for the two
+ * default specs.
  *
  * @module @moonweaveai/orsus-client-ui-theme/theme-spec
  */
@@ -147,6 +150,24 @@ function luminance(rgb: Rgb): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
+/** Tone of a color: CIE L*, 0 (black) to 100 (white). */
+function toneOf(rgb: Rgb): number {
+  const y = luminance(rgb)
+  return y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16
+}
+
+/** The color of one hue at an exact tone, with the chroma reduced where sRGB cannot hold it. */
+function atTone(hue: number, chroma: number, tone: number): HexColor {
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2
+    if (toneOf(lchToRgb([mid, chroma, hue])) < tone) lo = mid
+    else hi = mid
+  }
+  return toHex(lchToRgb([hi, chroma, hue]))
+}
+
 /**
  * WCAG 2 contrast ratio between two hex colors.
  * @param a - first color.
@@ -205,25 +226,36 @@ function fitLightness(
 
 /** Surface roles generated from the base color. */
 interface Surfaces {
+  chrome: HexColor
   canvas: HexColor
-  surface: HexColor
   raised: HexColor
   sunken: HexColor
+  inset: HexColor
   elevated: HexColor
-  sidebar: HexColor
 }
 
-function surfacesOf(baseL: number, hue: number, chroma: number, dark: boolean): Surfaces {
-  const at = (dl: number, dc = 1): HexColor => toHex(lchToRgb([clamp(baseL + dl, 0, 1), chroma * dc, hue]))
+/**
+ * Surfaces are tonal steps from the canvas. Dark elevations also hold a floor, so a black base still separates
+ * its menus and cards.
+ */
+function surfacesOf(tone: number, hue: number, chroma: number, dark: boolean): Surfaces {
+  const at = (value: number): HexColor => atTone(hue, chroma, clamp(value, 0, 100))
   return dark
-    ? { canvas: at(0), surface: at(0.025), raised: at(0.05), sunken: at(-0.02), elevated: at(0.075), sidebar: at(-0.015) }
+    ? {
+      chrome: at(tone - 3),
+      canvas: at(tone),
+      raised: at(Math.max(tone + 4, 8)),
+      sunken: at(Math.max(tone + 3, 7)),
+      inset: at(tone - 2),
+      elevated: at(Math.max(tone + 8, 13)),
+    }
     : {
-      canvas: at(0),
-      surface: at(Math.min(0.03, 1 - baseL), 0.55),
-      raised: at(Math.min(0.035, 1 - baseL), 0.5),
-      sunken: at(-0.03),
-      elevated: at(Math.min(0.04, 1 - baseL), 0.45),
-      sidebar: at(-0.02),
+      chrome: at(tone - 3),
+      canvas: at(tone),
+      raised: at(tone - 1.8),
+      sunken: at(tone - 2.6),
+      inset: at(tone - 5),
+      elevated: at(Math.min(tone + 3, 100)),
     }
 }
 
@@ -236,109 +268,132 @@ function sidebarCss(fill: SidebarFill): string {
   return typeof fill === 'string' ? fill : `linear-gradient(180deg, ${fill[0]}, ${fill[1]})`
 }
 
-/** Base lightness at which neither black nor white text reaches 4.5:1; bases are moved out of it. */
-const DEAD_ZONE: readonly [number, number] = [0.42, 0.72]
+/** Base tones at which neither black nor white text reaches 4.5:1; bases are moved out of it. */
+const DEAD_ZONE: readonly [number, number] = [33, 67]
 
-/** Default hue and chroma of each status role. */
-const STATUS_DEFAULTS = { success: [150, 0.13], warning: [75, 0.13], danger: [27, 0.17] } as const
+/** Hue, chroma, and light and dark dot tones of one colored role. Yellow hues sit higher: they turn brown at a middle tone. */
+type Hue = readonly [hue: number, chroma: number, light: number, dark: number]
+
+/** Status hues by role. */
+const STATUS_HUES = {
+  danger: [25, 0.17, 55, 66], success: [155, 0.13, 56, 68], warn: [76, 0.14, 68, 76], info: [250, 0.13, 57, 67],
+} as const satisfies Record<string, Hue>
+
+/** Category hues for labels, projects, Spaces, and chart series; one tone each, so none outweighs the others. */
+const CATEGORY_HUES = {
+  indigo: [277, 0.16, 55, 66], violet: [298, 0.17, 55, 66], sky: [240, 0.13, 57, 68], teal: [188, 0.1, 57, 69],
+  emerald: [158, 0.13, 57, 69], amber: [78, 0.14, 68, 77], orange: [52, 0.15, 61, 71], rose: [12, 0.17, 56, 67],
+  fuchsia: [328, 0.17, 56, 67], slate: [277, 0.018, 52, 64],
+} as const satisfies Record<string, Hue>
+
+/** Color of a selected row or tab: a grayed accent, so a selection reads as part of the theme without competing with the filled button. */
+const SELECTED_INK = 'color-mix(in srgb, var(--dsw-accent) 40%, var(--dsw-text-3))'
+
+/** Hue and chroma of agent identity. */
+const AGENT: readonly [hue: number, chroma: number] = [298, 0.16]
+
+/** Chroma of the neutrals under a base that has no hue of its own; they take the accent's hue. */
+const NEUTRAL_CHROMA = 0.0025
 
 /**
  * Generate the `--dsw-*` tokens of one spec. Without overrides every text,
- * accent-text, link, and status foreground token holds at least 4.5:1 on every
- * generated surface; overrides are applied as written (see {@link contrastWarnings}).
+ * accent-text, link, status, agent, and category text token holds at least
+ * 4.5:1 on every generated surface and on its own container; overrides are
+ * applied as written (see {@link contrastWarnings}).
  * @param spec - validated spec.
  * @returns the color scheme and inline tokens.
  */
 export function generateTheme(spec: ThemeSpec): GeneratedTheme {
   const sat = clamp(spec.saturation, 0, 100) / 100
   const contrast = clamp(spec.contrast, 0, 100) / 100
-  const [bl, bc, bh] = rgbToLch(hexToRgb(spec.base))
-  let baseL = bl
-  if (baseL > DEAD_ZONE[0] && baseL < DEAD_ZONE[1]) baseL = baseL < (DEAD_ZONE[0] + DEAD_ZONE[1]) / 2 ? DEAD_ZONE[0] : DEAD_ZONE[1]
-  const dark = baseL < (DEAD_ZONE[0] + DEAD_ZONE[1]) / 2
-  const surf = surfacesOf(baseL, bh, Math.min(bc, 0.035) * sat, dark)
-  const all = [surf.canvas, surf.surface, surf.raised, surf.sunken, surf.elevated, surf.sidebar] as const
-  const dir = dark ? 1 : -1
-  const neutralC = Math.min(bc, 0.012) * sat
-  const text1 = spec.overrides?.text ?? fitLightness(bh, neutralC, baseL, dir, lerp(11, 18.5, contrast), all)
-  const text2 = fitLightness(bh, neutralC, baseL, dir, lerp(7, 11.5, contrast), all)
-  const text3 = fitLightness(bh, neutralC, baseL, dir, lerp(4.8, 7.2, contrast), all)
-  const disabled = fitLightness(bh, neutralC, baseL, dir, 3, all)
+  const baseRgb = hexToRgb(spec.base)
+  const [, bc, bh] = rgbToLch(baseRgb)
   const [, ac, ah] = rgbToLch(hexToRgb(spec.accent))
+  let baseTone = toneOf(baseRgb)
+  if (baseTone > DEAD_ZONE[0] && baseTone < DEAD_ZONE[1]) baseTone = baseTone < 50 ? DEAD_ZONE[0] : DEAD_ZONE[1]
+  const dark = baseTone < 50
+  const tinted = bc > NEUTRAL_CHROMA
+  const hue = tinted ? bh : ah
+  const surf = surfacesOf(baseTone, hue, (tinted ? Math.min(bc, 0.035) : NEUTRAL_CHROMA) * sat, dark)
+  const all = [surf.chrome, surf.canvas, surf.raised, surf.sunken, surf.inset, surf.elevated] as const
+  const dir = dark ? 1 : -1
+  const from = rgbToLch(hexToRgb(surf.canvas))[0]
+  // Text carries a little more of the hue than the surface below it.
+  const inkC = (tinted ? Math.min(bc, 0.012) : 0.008) * sat
+  const text1 = spec.overrides?.text ?? fitLightness(hue, inkC, from, dir, lerp(11, 18.5, contrast), all)
+  const text2 = fitLightness(hue, inkC, from, dir, lerp(6, 11, contrast), all)
+  const text3 = fitLightness(hue, inkC, from, dir, lerp(4.8, 7.2, contrast), all)
+  const disabled = fitLightness(hue, inkC, from, dir, 2.4, all)
   const accentC = ac * sat
-  const accentText = fitLightness(ah, accentC, baseL, dir, lerp(4.6, 6.5, contrast), all)
-  const fillL = rgbToLch(hexToRgb(spec.accent))[0]
-  const accent = toHex(lchToRgb([fillL, accentC, ah]))
+  const fillTone = toneOf(hexToRgb(spec.accent))
+  const accent = atTone(ah, accentC, fillTone)
   // White and black contrast ratios multiply to 21, so the better one is at least 4.58 and always passes 4.5.
   const onAccent: HexColor = contrastRatio(accent, WHITE) >= contrastRatio(accent, BLACK) ? WHITE : BLACK
+  // Hover moves the fill away from its label, so the label keeps its contrast.
+  const accentHover = atTone(ah, accentC, clamp(fillTone + (onAccent === WHITE ? -5 : 5), 0, 100))
+  // A container is the canvas tone moved toward the text, in the role's hue.
+  const containerTone = dark ? Math.max(baseTone, 6) + 13 : baseTone - 6
+  const container = (h: number, c: number): HexColor => atTone(h, (dark ? c * 0.36 : c * 0.2) * sat, containerTone)
+  const on = (h: number, c: number, fill: HexColor): HexColor =>
+    fitLightness(h, c * 0.85 * sat, from, dir, lerp(4.9, 7, contrast), [...all, fill])
+  const accentText = on(ah, ac, container(ah, ac))
   const link = spec.overrides?.link ?? accentText
-  const status = (key: keyof typeof STATUS_DEFAULTS): { fg: HexColor; bg: string; border: string } => {
-    const [h, c] = STATUS_DEFAULTS[key]
-    const given = spec.overrides?.[key]
-    const fg = given ?? fitLightness(h, c * sat, baseL, dir, 4.6, all)
-    return { fg, bg: withAlpha(fg, dark ? 0.12 : 0.1), border: withAlpha(fg, dark ? 0.4 : 0.35) }
+  const dotOf = ([h, c, light, darkTone]: Hue): HexColor => atTone(h, c * sat, dark ? darkTone : light)
+  const statusTokens: ThemeTokenMap = {}
+  for (const [role, override] of [['danger', 'danger'], ['success', 'success'], ['warn', 'warning'], ['info', undefined]] as const) {
+    const entry = STATUS_HUES[role]
+    const given = override === undefined ? undefined : spec.overrides?.[override]
+    const fill = container(entry[0], entry[1])
+    const dot = given ?? dotOf(entry)
+    statusTokens[`--dsw-${role}-fg`] = given ?? on(entry[0], entry[1], fill)
+    statusTokens[`--dsw-${role}-bg`] = given === undefined ? fill : withAlpha(given, dark ? 0.16 : 0.1)
+    statusTokens[`--dsw-${role}-border`] = withAlpha(dot, dark ? 0.4 : 0.34)
+    statusTokens[`--dsw-${role}-dot`] = dot
   }
-  const success = status('success')
-  const warning = status('warning')
-  const danger = status('danger')
+  const categoryTokens: ThemeTokenMap = Object.fromEntries(Object.entries(CATEGORY_HUES).flatMap(([name, entry]) => {
+    const [h, c] = entry
+    const fill = container(h, c)
+    const dot = dotOf(entry)
+    return [[`--dsw-cat-${name}`, dot], [`--dsw-cat-${name}-text`, on(h, c, fill)], [`--dsw-cat-${name}-tint`, fill], [`--dsw-cat-${name}-ring`, withAlpha(dot, dark ? 0.4 : 0.34)]]
+  }))
+  const agentFill = container(...AGENT)
   const ink = text1
-  const a = (n: number): number => n * lerp(0.8, 1.6, contrast)
-  const sidebar = spec.overrides?.sidebar === undefined ? surf.sidebar : sidebarCss(spec.overrides.sidebar)
-  const selection = spec.overrides?.selection ?? accent
+  const a = (n: number): number => n * lerp(0.6, 1.6, contrast)
   const tokens: ThemeTokenMap = {
+    '--dsw-bg-chrome': surf.chrome,
     '--dsw-bg-canvas': surf.canvas,
-    '--dsw-bg-surface': surf.surface,
+    '--dsw-bg-surface': surf.canvas,
     '--dsw-bg-raised': surf.raised,
     '--dsw-bg-sunken': surf.sunken,
     '--dsw-bg-subtle': surf.sunken,
+    '--dsw-bg-inset': surf.inset,
     '--dsw-bg-elevated': surf.elevated,
-    '--dsw-field': withAlpha(ink, a(0.055)),
-    '--dsw-field-hover': withAlpha(ink, a(0.085)),
+    '--dsw-bg-float': surf.elevated,
     '--dsw-text-1': text1,
     '--dsw-text-2': text2,
     '--dsw-text-3': text3,
     '--dsw-text-disabled': disabled,
     '--dsw-accent': accent,
+    '--dsw-accent-hover': accentHover,
     '--dsw-accent-fg': onAccent,
     '--dsw-accent-text': accentText,
     '--dsw-link': link,
-    '--dsw-selection': withAlpha(selection, 0.3),
-    '--dsw-danger-fg': danger.fg,
-    '--dsw-danger-bg': danger.bg,
-    '--dsw-danger-border': danger.border,
-    '--dsw-success-fg': success.fg,
-    '--dsw-success-bg': success.bg,
-    '--dsw-success-border': success.border,
-    '--dsw-warn-fg': warning.fg,
-    '--dsw-warn-bg': warning.bg,
-    '--dsw-warn-border': warning.border,
-    '--dsw-state-hover': withAlpha(ink, a(0.05)),
-    '--dsw-state-selected': withAlpha(ink, a(0.08)),
-    '--dsw-state-pressed': withAlpha(ink, a(0.11)),
-    '--dsw-border-subtle': withAlpha(ink, a(0.08)),
-    '--dsw-border-default': withAlpha(ink, a(0.14)),
-    '--dsw-border-strong': withAlpha(ink, a(0.22)),
-    '--dsw-shadow-rgb': dark ? '0 0 0' : '17 20 28',
-    '--dsw-specific-sidebar-fill': sidebar,
-    '--dsw-alias-bg-base': surf.canvas,
-    '--dsw-alias-bg-layer-1': surf.surface,
-    '--dsw-alias-bg-layer-2': surf.sunken,
-    '--dsw-alias-bg-overlay': surf.elevated,
-    '--dsw-alias-border-l1': withAlpha(ink, a(0.08)),
-    '--dsw-alias-border-l2': withAlpha(ink, a(0.14)),
-    '--dsw-alias-brand-primary': accent,
-    '--dsw-alias-label-dimmed': text3,
-    '--dsw-alias-label-primary': text1,
-    '--dsw-alias-label-primary-inverted': surf.canvas,
-    '--dsw-alias-label-secondary': text2,
-    '--dsw-alias-tooltip-bg': dark ? surf.elevated : '#171a21',
-    '--dsw-alias-tooltip-fg': dark ? text1 : '#f8f9fc',
-    '--dsw-alias-tooltip-border': dark ? withAlpha(ink, a(0.14)) : 'rgb(255 255 255 / 12%)',
-    '--dsw-alias-tooltip-key-bg': dark ? withAlpha(ink, a(0.14)) : 'rgb(255 255 255 / 16%)',
-    '--dsw-alias-state-error-primary': danger.fg,
-    '--dsw-alias-state-idle-primary': text3,
-    '--dsw-alias-state-success-primary': success.fg,
-    '--dsw-alias-state-warn-primary': warning.fg,
+    '--dsw-selection': withAlpha(spec.overrides?.selection ?? accent, 0.3),
+    ...statusTokens,
+    // One red for the confirming button of a destructive dialog: the tone of the accent, so white text fits in both schemes.
+    '--dsw-danger-solid': atTone(STATUS_HUES.danger[0], STATUS_HUES.danger[1] * sat, 46),
+    '--dsw-danger-solid-fg': WHITE,
+    '--dsw-agent-fg': on(...AGENT, agentFill),
+    '--dsw-agent-bg': agentFill,
+    '--dsw-agent-border': withAlpha(atTone(AGENT[0], AGENT[1] * sat, dark ? 66 : 55), dark ? 0.4 : 0.34),
+    ...categoryTokens,
+    '--dsw-state-hover': withAlpha(ink, a(dark ? 0.06 : 0.05)),
+    '--dsw-state-selected': `color-mix(in srgb, ${SELECTED_INK} ${Math.round(a(dark ? 0.17 : 0.13) * 100)}%, transparent)`,
+    '--dsw-state-pressed': withAlpha(ink, a(dark ? 0.12 : 0.11)),
+    '--dsw-border-subtle': withAlpha(ink, a(dark ? 0.08 : 0.09)),
+    '--dsw-border-default': withAlpha(ink, a(dark ? 0.13 : 0.14)),
+    '--dsw-border-strong': withAlpha(ink, a(dark ? 0.22 : 0.24)),
+    ...spec.overrides?.sidebar === undefined ? {} : { '--dsw-specific-sidebar-fill': sidebarCss(spec.overrides.sidebar) },
   }
   return { colorScheme: dark ? 'dark' : 'light', tokens }
 }
@@ -353,7 +408,7 @@ export function contrastWarnings(spec: ThemeSpec): ContrastWarning[] {
   if (overrides === undefined) return []
   const { overrides: _given, ...plain } = spec
   const { tokens } = generateTheme(plain)
-  const surfaces = ['--dsw-bg-canvas', '--dsw-bg-surface', '--dsw-bg-raised', '--dsw-bg-sunken', '--dsw-bg-elevated'].map(name => tokens[name] as HexColor)
+  const surfaces = ['--dsw-bg-chrome', '--dsw-bg-canvas', '--dsw-bg-raised', '--dsw-bg-sunken', '--dsw-bg-inset', '--dsw-bg-elevated'].map(name => tokens[name] as HexColor)
   const checks: [keyof ThemeOverrides, HexColor | undefined, readonly HexColor[]][] = [
     ['text', overrides.text, surfaces],
     ['link', overrides.link, surfaces],
@@ -379,7 +434,7 @@ export function contrastWarnings(spec: ThemeSpec): ContrastWarning[] {
 
 /** Default spec of a new custom theme. */
 export const DEFAULT_THEME_SPEC: ThemeSpec = Object.freeze({
-  v: THEME_SPEC_VERSION, base: '#f8f7f4', accent: '#4f46e5', contrast: 50, saturation: 100,
+  v: THEME_SPEC_VERSION, base: '#ffffff', accent: '#5b66d6', contrast: 40, saturation: 100,
 })
 
 /**
@@ -474,14 +529,16 @@ export function decodeThemeString(text: string): { ok: true; spec: ThemeSpec; na
 
 /** One built-in preset. */
 export interface ThemePreset {
-  /** Stable id; `light` and `dark` are the stylesheet palettes and carry no spec. */
+  /** Stable id; `light` and `dark` are the stylesheet palettes. */
   id: string
   /** English display name; presets are named originally and localized by the client dictionary. */
   name: string
   /** Scheme the preset belongs to, used by the light and dark slots. */
   colorScheme: 'light' | 'dark'
-  /** Generator input; absent for the stylesheet palettes. */
-  spec?: ThemeSpec
+  /** Generator input. tokens.css declares the output of the `light` and `dark` specs. */
+  spec: ThemeSpec
+  /** Whether the stylesheet already declares this preset, so nothing is applied inline. */
+  stylesheet?: true
 }
 
 const preset = (id: string, name: string, colorScheme: 'light' | 'dark', base: HexColor, accent: HexColor, contrast: number, saturation = 100): ThemePreset =>
@@ -489,20 +546,29 @@ const preset = (id: string, name: string, colorScheme: 'light' | 'dark', base: H
 
 /** Built-in presets: the stylesheet pair first, then generated themes. */
 export const THEME_PRESETS: readonly ThemePreset[] = Object.freeze([
-  { id: 'light', name: 'Orsus light', colorScheme: 'light' },
-  { id: 'dark', name: 'Orsus dark', colorScheme: 'dark' },
-  preset('paper', 'Paper', 'light', '#fbfaf7', '#4f46e5', 55, 80),
-  preset('graphite', 'Graphite', 'dark', '#1e2026', '#8b9cff', 60, 65),
-  preset('midnight', 'Midnight', 'dark', '#101424', '#7aa2ff', 60),
-  preset('onyx', 'Onyx', 'dark', '#000000', '#a78bfa', 65, 90),
-  preset('dusk', 'Dusk', 'dark', '#251d30', '#f0a0c8', 55),
-  preset('forest', 'Forest', 'dark', '#121f18', '#5fd29b', 55),
-  preset('tide', 'Tide', 'light', '#eef6f8', '#0e7490', 55),
-  preset('ember', 'Ember', 'dark', '#201613', '#ff8a4c', 55),
-  preset('sepia', 'Sepia', 'light', '#f4ecd8', '#9a5b13', 55, 85),
+  { ...preset('light', 'Orsus light', 'light', '#ffffff', '#5b66d6', 40), stylesheet: true },
+  { ...preset('dark', 'Orsus dark', 'dark', '#131316', '#5b66d6', 40), stylesheet: true },
+  preset('paper', 'Paper', 'light', '#fdfcfa', '#5b66d6', 45, 90),
+  preset('graphite', 'Graphite', 'dark', '#1f2023', '#7c88e6', 50, 80),
+  preset('midnight', 'Midnight', 'dark', '#111523', '#7aa2ff', 50, 90),
+  preset('onyx', 'Onyx', 'dark', '#000000', '#a78bfa', 55, 85),
+  preset('dusk', 'Dusk', 'dark', '#211c29', '#e3a0c2', 50, 85),
+  preset('forest', 'Forest', 'dark', '#141d18', '#66c799', 50, 85),
+  preset('tide', 'Tide', 'light', '#f5fafb', '#0e7490', 45, 90),
+  preset('ember', 'Ember', 'dark', '#1e1715', '#f0905c', 50, 85),
+  preset('sepia', 'Sepia', 'light', '#f8f2e4', '#9a5b13', 50, 85),
   preset('contrast-light', 'High contrast light', 'light', '#ffffff', '#0b3dd6', 100),
   preset('contrast-dark', 'High contrast dark', 'dark', '#000000', '#7fb0ff', 100),
 ])
+
+/**
+ * Colors a preview of one preset paints with, equal to the colors its pages show.
+ * @param entry - built-in preset.
+ * @returns the generated tokens.
+ */
+export function presetTokens(entry: ThemePreset): ThemeTokenMap {
+  return generateTheme(entry.spec).tokens
+}
 
 /**
  * Find a built-in preset.

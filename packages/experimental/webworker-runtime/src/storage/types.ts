@@ -42,7 +42,7 @@ export interface VfsStats {
 /**
  * Stats as Node returns them under `{ bigint: true }`.
  *
- * The filesystem service (`dsh-fs-local`) stats every target this way and then
+ * The filesystem service (`orsus-fs-local`) stats every target this way and then
  * does BigInt arithmetic on `mode` and builds its version token from
  * `dev:ino:size:mtimeNs:ctimeNs`, so these fields are load-bearing rather than
  * decorative: a number-valued `mode` here fails the whole read as a type error,
@@ -81,6 +81,12 @@ export interface VfsBigIntStats {
 /** Stat option Node reads; `bigint` selects {@link VfsBigIntStats}. */
 export interface VfsStatOptions {
   readonly bigint?: boolean
+}
+
+/** Options of the synchronous stat calls. */
+export interface VfsStatSyncOptions extends VfsStatOptions {
+  /** `false` answers undefined for an absent path instead of throwing. */
+  readonly throwIfNoEntry?: boolean
 }
 
 /** Write options the roster passes; `flag` decides create and truncate behavior. */

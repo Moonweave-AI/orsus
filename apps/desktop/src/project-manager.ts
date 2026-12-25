@@ -23,35 +23,16 @@ import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import {
-  initProfile, PROFILE_TEMPLATES, removeLinkProjections, sanitizeProfile, type ProfileTemplate,
+  initProfile, PROFILE_TEMPLATES, removeLinkProjections, sanitizeProfile, withWorkspaceBundles, type ProfileTemplate,
 } from '@moonweaveai/orsus-app-boot'
 
 const PROJECT_NAME = '@moonweaveai/orsus-desktop-runtime'
 const ORSUS_PACKAGE = '@moonweaveai/orsus'
 const CORE_BUILD_PACKAGE = '@moonweaveai/orsus-subprocess-local'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
-/** Bundled organization workspace layer that populates the full Orsus Desktop sidebar and tools. */
-export const ORG_SYSTEM_PROFILE_BUNDLE = '@moonweaveai/orsus-experimental-org-system-profile'
-/** Default bundle layers activated for Desktop profiles unless `ORSUS_DESKTOP_MINIMAL=1` is set. */
-export const DESKTOP_DEFAULT_BUNDLES: readonly string[] = [
-  ...WEB_PROFILE.bundles,
-  ORG_SYSTEM_PROFILE_BUNDLE,
-]
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
-}
-
-function defaultDesktopProfileBundles(runtimeDsh?: string): readonly string[] {
-  if (process.env.ORSUS_DESKTOP_MINIMAL === '1') return WEB_PROFILE.bundles
-  if (
-    runtimeDsh !== undefined
-    && existsSync(runtimeDsh)
-    && !existsSync(join(runtimeDsh, 'node_modules', ORG_SYSTEM_PROFILE_BUNDLE, 'package.json'))
-  ) {
-    return WEB_PROFILE.bundles
-  }
-  return DESKTOP_DEFAULT_BUNDLES
 }
 
 function normalizeLegacyBundleName(name: string): string {
@@ -60,44 +41,30 @@ function normalizeLegacyBundleName(name: string): string {
   return name
 }
 
-function upgradeLegacyDesktopProfile(projectDir: string, targetBundles: readonly string[]): void {
-  if (!targetBundles.includes(ORG_SYSTEM_PROFILE_BUNDLE)) return
+/**
+ * Give a stored profile with the Web interface the workspace layer it lacks. Bundles the person added, their
+ * dependencies, and every other manifest field stay.
+ */
+function completeDesktopProfile(projectDir: string): void {
   const manifestPath = join(projectDir, 'package.json')
   if (!existsSync(manifestPath)) return
   let parsed: unknown
   try {
     parsed = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  } catch {
+  } catch (_error) {
     // Malformed user manifests are left intact for normal diagnostics and recovery.
     return
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return
   const record = parsed as Record<string, unknown>
-  const dependencies = record.dependencies
-  if (dependencies !== undefined && (dependencies === null || typeof dependencies !== 'object' || Array.isArray(dependencies)
-    || Object.keys(dependencies).length > 0)) {
-    return
-  }
   const meta = (record.orsus ?? record.dsh) as { profile?: { bundles?: unknown } } | undefined
   const rawBundles = meta?.profile?.bundles
   if (!Array.isArray(rawBundles) || !rawBundles.every((entry): entry is string => typeof entry === 'string')) return
   const normalized = [...new Set(rawBundles.map(normalizeLegacyBundleName))]
-  if (
-    normalized.length !== WEB_PROFILE.bundles.length
-    || !normalized.every((name, index) => name === WEB_PROFILE.bundles[index])
-  ) {
-    return
-  }
+  const bundles = withWorkspaceBundles(normalized)
+  if (bundles === normalized) return
   const { dsh: _legacyDsh, ...rest } = record
-  const currentMeta = (record.orsus ?? record.dsh) as Record<string, unknown>
-  const currentProfile = (currentMeta.profile ?? {}) as Record<string, unknown>
-  writeFileSync(
-    manifestPath,
-    `${JSON.stringify({
-      ...rest,
-      orsus: { ...currentMeta, profile: { ...currentProfile, bundles: [...targetBundles] } },
-    }, undefined, 2)}\n`,
-  )
+  writeFileSync(manifestPath, `${JSON.stringify({ ...rest, orsus: { ...meta, profile: { ...meta?.profile, bundles } } }, undefined, 2)}\n`)
 }
 
 function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string {
@@ -110,7 +77,7 @@ function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string
   const coreBuildKey = coreBuildSpec === undefined
     ? CORE_BUILD_PACKAGE
     : `${CORE_BUILD_PACKAGE}@${coreBuildSpec.replace('file:./', 'file:')}`
-  return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}blockExoticSubdeps: false\nallowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n  electron-winstaller: false\n  msgpackr-extract: false\n  '@jackwener/opencli': false\n  browser-tabs-lock: false\n`
+  return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}blockExoticSubdeps: false\nallowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n  electron-winstaller: false\n  msgpackr-extract: false\n  '@jackwener/opencli': false\n  browser-tabs-lock: false\n  '@openuidev/lang-core': false\n  workerd: false\n`
 }
 
 function migrateProfileSettings(projectDir: string): void {
@@ -130,7 +97,7 @@ export class DesktopProjectManager {
    */
   constructor(
     readonly paths: DesktopPaths,
-    readonly runtime: { readonly dsh: string },
+    readonly runtime: { readonly orsus: string },
   ) {}
 
   /**
@@ -139,7 +106,7 @@ export class DesktopProjectManager {
    * @returns Backup path after the locked profile write, or undefined if the patch was absent.
    */
   async disableAllPlugins(): Promise<string | undefined> {
-    return this.withLock(() => sanitizeProfile('orsus', this.paths.profile, defaultDesktopProfileBundles(this.runtime.dsh)))
+    return this.withLock(() => sanitizeProfile('orsus', this.paths.profile, WEB_PROFILE.bundles))
   }
 
   /**
@@ -148,11 +115,10 @@ export class DesktopProjectManager {
   async applyRelease(): Promise<void> {
     await this.withLock(() => {
       // Validation only: an unreadable or mismatched runtime descriptor stops preparation before the Host starts.
-      readDesktopRuntime(this.runtime.dsh)
+      readDesktopRuntime(this.runtime.orsus)
       migrateProfileSettings(this.paths.profile)
-      const bundles = defaultDesktopProfileBundles(this.runtime.dsh)
-      createPluginProfile(this.paths.profile, bundles)
-      upgradeLegacyDesktopProfile(this.paths.profile, bundles)
+      createPluginProfile(this.paths.profile)
+      completeDesktopProfile(this.paths.profile)
       removeLinkProjections(this.paths.profile)
     })
   }
@@ -240,8 +206,8 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
 /**
  * Create the first external plugin profile without running a package manager.
  * @param projectDir - Desktop profile directory to initialize.
- * @param bundles - Bundle list written when initializing a new profile; defaults to the full Desktop workspace bundle set.
+ * @param bundles - Bundle list written when initializing a new profile; defaults to the shipped Web composition.
  */
-export function createPluginProfile(projectDir: string, bundles: readonly string[] = defaultDesktopProfileBundles()): void {
+export function createPluginProfile(projectDir: string, bundles: readonly string[] = WEB_PROFILE.bundles): void {
   initProfile(projectDir, bundles)
 }

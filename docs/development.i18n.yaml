@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/development.md
 /development-guide:
-  en: dd46df776b6c0a69
-  zh: 1a46cfc92cca2266
+  en: 2cd08ccd164268e4
+  zh: 91b0cf7b2b7f5d8e
 /development-guide/setup-tutorial:
   en: 5207d17725c07a27
   zh: 258884c4300ac63a
 /development-guide/setup-tutorial/prerequisites:
-  en: 15cae5c2fd95eec1
-  zh: 1a8ebe092d735ff3
+  en: 9ed60aae8d65322e
+  zh: bfa421037e6c6234
 /development-guide/setup-tutorial/windows-and-wsl-2:
   en: e86be579be6f1813
   zh: 14f6a220337d0861
 /development-guide/setup-tutorial/first-time-setup:
-  en: bb2bab0ef17bfc32
-  zh: 8b7cf7e9e703e6af
+  en: c2f9cacbdb51ac3d
+  zh: a7ed1ad55fb130b3
 /development-guide/contributor-reference:
   en: 3221d1076554001f
   zh: 29f166be6a5c04d9
 /development-guide/contributor-reference/typescript-project-layout:
-  en: b5fa6b20aefef867
-  zh: b48e07eade52f764
+  en: 51f34483470681c2
+  zh: ee5b5c8fdd242457
 /development-guide/contributor-reference/environment-variables:
-  en: d7a0f618d70dba71
-  zh: 4daa68d083a7411e
+  en: 6a07d5084733e6d6
+  zh: 3c285216b0283ef4
 /development-guide/contributor-reference/git-integrations:
-  en: 384c51f136c57712
-  zh: 5286170cc337e494
+  en: 85b37b52ed38a46b
+  zh: ebd2454fddd06ac3
 /development-guide/contributor-reference/ci-gates:
-  en: 297e6c03875cb2a8
-  zh: 6722aff8756e8d0a
+  en: d76bbaed72fff2db
+  zh: 2f15de050d1c9725
 /development-guide/contributor-reference/daily-commands:
   en: 08aa6ec1cdabfeb7
   zh: dcce5ae9d3c829d0
@@ -39,11 +39,11 @@
   en: ce6df7167f0c70ff
   zh: 2c39d2d841a77598
 /development-guide/contributor-reference/application-commands:
-  en: 98828fc2b972bf39
-  zh: 1dc889a3d766bf35
+  en: 553ef1acc15e0922
+  zh: f344f5ef25cac763
 /development-guide/contributor-reference/todo-markers:
   en: 85b38f78d87fc88f
   zh: 00d5eb625e7dfb61
 /development-guide/contributor-reference/documenting-types-verbatim-ts-type-equiv:
-  en: 9d578b6797be921b
-  zh: 823cbfcfd9a75c17
+  en: 569ae95d97af232a
+  zh: daca9ad581b503e9

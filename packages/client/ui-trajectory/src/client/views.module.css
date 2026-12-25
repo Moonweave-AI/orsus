@@ -65,8 +65,7 @@
   min-height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
-  corner-shape: round;
+  border-radius: var(--dsw-radius-full);
   background: transparent;
   color: var(--dsw-text-2);
   font: var(--dsw-type-caption-strong);
@@ -74,8 +73,8 @@
 }
 
 .filters button[aria-pressed='true'] {
-  background: var(--dsw-accent-soft);
-  color: var(--dsw-accent-text);
+  background: var(--dsw-state-selected);
+  color: var(--dsw-text-1);
 }
 
 .filters button:focus-visible {

@@ -1,11 +1,11 @@
 /* v3: menus are opaque elevated surfaces (no backdrop blur); radius 12, compact 8. */
 .surface,
 .backing {
-  border-radius: var(--dsw-radius-lg);
+  border-radius: var(--dsw-radius-12);
 }
 
 .compact {
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
 }
 
 :where(.surface) {

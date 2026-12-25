@@ -51,6 +51,22 @@ describe('grant', () => {
     expect(once.usesLeft).toBe(1)
   })
 
+  it('spends a once allowance without a Session on exactly one call of any Session', async () => {
+    const { host } = await setup()
+    const allowances = host.ctx.autonomyAllowances
+    const once = await allowances.grant(request(SessionId('x'), { scope: 'once', sessionId: undefined }))
+    expect(once.sessionId).toBeUndefined()
+    expect(await allowances.use(call(SessionId('later')))).toMatchObject({ id: once.id, usesLeft: 0 })
+    expect(await allowances.use(call(SessionId('later')))).toBeUndefined()
+  })
+
+  it('stores an allowance without a grantor when no member can be named', async () => {
+    const { host, session } = await setup()
+    const record = await host.ctx.autonomyAllowances.grant(request(session, { grantedBy: undefined }))
+    expect(record).not.toHaveProperty('grantedBy')
+    expect(host.ctx.autonomyAllowances.get(record.id)).toEqual(record)
+  })
+
   it('stores an always allowance for the whole resident across sessions and allows bash/sensitive classes', async () => {
     const { host, session } = await setup()
     const always = await host.ctx.autonomyAllowances.grant(request(session, {

@@ -13,6 +13,7 @@ import {
   hardwareVerificationEngineerCharter,
   resolveConfig,
 } from '../src/index.ts'
+import { loadBundledSkill } from '../src/skills.ts'
 
 describe('hardware pack safety classifier, configuration, templates, and Cordis plugin', () => {
   const settings = resolveConfig(Config({}))
@@ -133,5 +134,11 @@ describe('hardware pack safety classifier, configuration, templates, and Cordis 
     expect(classifiers).toHaveLength(0)
     expect(skills).toHaveLength(0)
     await ctx.fiber.dispose()
+  })
+})
+
+describe('a bundled skill file without front matter', () => {
+  it('stops the load', () => {
+    expect(() => loadBundledSkill(new URL(import.meta.url))).toThrow(/front matter|name, description/)
   })
 })

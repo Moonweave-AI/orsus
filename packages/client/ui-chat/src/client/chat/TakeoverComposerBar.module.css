@@ -8,13 +8,13 @@
   gap: 8px 12px;
   width: 100%;
   box-sizing: border-box;
-  padding: 9px 12px;
-  border-radius: var(--dsw-radius-lg);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-surface-container-low, var(--dsw-alias-surface-l1));
+  padding: 12px 16px;
+  border-radius: var(--dsw-radius-12);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  background: var(--dsw-bg-raised);
   color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
 }
 
 .lead {
@@ -32,9 +32,8 @@
   flex: none;
   width: 24px;
   height: 24px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-state-hover);
   color: var(--dsw-text-1);
 }
 
@@ -59,57 +58,6 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   flex: none;
-}
-
-.primaryButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
-  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
-  color: var(--dsw-text-1);
-  font: inherit;
-  font-size: var(--dsw-font-size-12);
-  font-weight: 500;
-  line-height: 16px;
-  cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-.secondaryButton {
-  composes: primaryButton;
-  background: transparent;
-  color: var(--dsw-text-2);
-  font-weight: 400;
-}
-
-.secondaryButton[aria-pressed='true'] {
-  color: var(--dsw-text-1);
-  font-weight: 500;
-  border-color: var(--dsw-alias-state-info-fg, var(--dsw-alias-border-l3));
-}
-
-@media (hover: hover) {
-  .primaryButton:hover,
-  .secondaryButton:hover {
-    background: var(--dsw-state-hover);
-    color: var(--dsw-text-1);
-  }
-}
-
-.primaryButton:focus-visible,
-.secondaryButton:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 1px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .primaryButton,
-  .secondaryButton {
-    transition: none;
-  }
 }

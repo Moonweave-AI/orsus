@@ -3,7 +3,7 @@
  * Signature verification needs a publisher key list and lives with the reader that owns it.
  * @module @moonweaveai/orsus-package-manifest/permissions
  */
-import type { DshPermissionsManifest, DshPermissionsSignature } from './types.ts'
+import type { OrsusPermissionsManifest, OrsusPermissionsSignature } from './types.ts'
 
 /** The change from one version's declared permissions to another's. */
 export interface PermissionsDiff {
@@ -39,12 +39,12 @@ function names(value: unknown, field: string, pattern: RegExp): string[] {
 }
 
 /**
- * Validate a `dsh.permissions` value.
+ * Validate an `orsus.permissions` value.
  * @param value - the parsed JSON member.
  * @returns the permissions with sorted lists.
  * @throws {TypeError} naming the first violated rule.
  */
-export function parsePermissions(value: unknown): DshPermissionsManifest {
+export function parsePermissions(value: unknown): OrsusPermissionsManifest {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError('permissions must be an object')
   const record = value as Record<string, unknown>
   if (record.effect !== 'read' && record.effect !== 'write') throw new TypeError('effect must be "read" or "write"')
@@ -58,12 +58,12 @@ export function parsePermissions(value: unknown): DshPermissionsManifest {
 }
 
 /**
- * Validate a `dsh.permissionsSignature` value.
+ * Validate an `orsus.permissionsSignature` value.
  * @param value - the parsed JSON member.
  * @returns the signature record.
  * @throws {TypeError} naming the first violated rule.
  */
-export function parsePermissionsSignature(value: unknown): DshPermissionsSignature {
+export function parsePermissionsSignature(value: unknown): OrsusPermissionsSignature {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError('signature must be an object')
   const record = value as Record<string, unknown>
   if (typeof record.publisher !== 'string' || record.publisher === '') throw new TypeError('publisher must be a non-empty string')
@@ -79,7 +79,7 @@ export function parsePermissionsSignature(value: unknown): DshPermissionsSignatu
  * @param permissions - validated permissions, whose lists are sorted.
  * @returns the string to encode as UTF-8 and sign or verify.
  */
-export function permissionsSigningPayload(name: string, version: string, permissions: DshPermissionsManifest): string {
+export function permissionsSigningPayload(name: string, version: string, permissions: OrsusPermissionsManifest): string {
   return JSON.stringify({
     name, version,
     permissions: {
@@ -100,8 +100,10 @@ function added(before: readonly string[], after: readonly string[]): string[] {
  * @param after - target version's permissions, or undefined when it declares none.
  * @returns the differences and whether the target asks for more.
  */
-export function diffPermissions(before: DshPermissionsManifest | undefined, after: DshPermissionsManifest | undefined): PermissionsDiff {
-  const narrowest: DshPermissionsManifest = { effect: 'read', domains: [], dataDestinations: [], secrets: false }
+export function diffPermissions(
+  before: OrsusPermissionsManifest | undefined, after: OrsusPermissionsManifest | undefined,
+): PermissionsDiff {
+  const narrowest: OrsusPermissionsManifest = { effect: 'read', domains: [], dataDestinations: [], secrets: false }
   const from = before ?? narrowest
   const to = after ?? narrowest
   const domainsAdded = added(from.domains, to.domains)

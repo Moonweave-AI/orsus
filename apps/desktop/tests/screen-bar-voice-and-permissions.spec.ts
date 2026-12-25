@@ -392,6 +392,8 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'stop' })
     expect(shell.inspect()).toMatchObject({ escapeRegistered: true, state: { kind: 'working' } })
     expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'send', text: 'Open calendar' })
+    expect(bar.sentMessages.at(-1)).toEqual({ ...unavailable, args: [{ ...unavailable.args[0], text: 'Open calendar' }] })
     // A running bar collapses to the orb only through the Host; without it the bar stays and reports the failure.
     shell.toggleBarFromTray()
     expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'working' } })

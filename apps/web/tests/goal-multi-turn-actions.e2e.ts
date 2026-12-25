@@ -121,6 +121,8 @@ describe('web e2e: Goal keeps one assistant action row per completed turn', () =
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
+    // Completed Turns fold behind a disclosure in Standard; the Detailed default has none.
+    await scaffold.ctx.settings.update('ui-chat', { transcriptView: 'standard' })
   }
 
   /** Submit the Goal command after arming the two-turn barrier. */
@@ -160,20 +162,22 @@ describe('web e2e: Goal keeps one assistant action row per completed turn', () =
     const originalFontSize = await page.evaluate(() => document.body.style.getPropertyValue('--dsw-content-font-size'))
     await process.click()
     try {
-      for (const fontSize of [10, 14, 22]) {
+      // The smallest, default and largest text sizes a member can choose.
+      for (const fontSize of [12, 14, 18]) {
         await scaffold!.ctx.settings.update('ui-theme', { fontSize })
         await expect.poll(() => page.evaluate(() => document.body.style.getPropertyValue('--dsw-content-font-size')))
           .toBe(`${String(fontSize)}px`)
         const group = page.locator('[data-process-activity]:visible').first()
         const groupFontSize = await group.evaluate(element => getComputedStyle(element).fontSize)
-        expect(groupFontSize).toBe(`${String(fontSize)}px`)
+        // Process headers take the secondary size: one step under the body, and two once that stays at least 13px.
+        expect(groupFontSize).toBe(`${String(Math.min(fontSize - 1, Math.max(13, fontSize - 2)))}px`)
         expect(await process.evaluate(element => getComputedStyle(element).fontSize)).toBe(groupFontSize)
         expect(await trigger.getByText('Continuing goal', { exact: true })
-          .evaluate(element => getComputedStyle(element).fontSize)).toBe(groupFontSize)
+          .evaluate(element => getComputedStyle(element).fontSize)).toBe(`${String(fontSize)}px`)
         expect(await process.evaluate(element => element.getBoundingClientRect().top))
-          .toBe(await trigger.evaluate(element => element.getBoundingClientRect().bottom) + 16)
+          .toBe(await trigger.evaluate(element => element.getBoundingClientRect().bottom) + 18)
         expect(await group.evaluate(element => element.getBoundingClientRect().top))
-          .toBe(await process.evaluate(element => element.getBoundingClientRect().bottom) + 16)
+          .toBe(await process.evaluate(element => element.getBoundingClientRect().bottom) + 7)
       }
     } finally {
       await scaffold!.ctx.settings.update('ui-theme', { fontSize: Number.parseFloat(originalFontSize) })
@@ -190,6 +194,8 @@ describe('web e2e: Goal keeps one assistant action row per completed turn', () =
     expect(await branchButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-disabled'))))
       .toEqual([null, null])
     await branchButtons.last().focus()
+    // Folding the process above moves the tail back into view.
+    await expect.poll(() => page.getByRole('button', { name: 'Back to bottom' }).count()).toBe(0)
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
     const expanded = await captureExpandedTurnProcessAria(

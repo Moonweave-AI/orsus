@@ -58,7 +58,7 @@ export interface AllowanceRecord {
   readonly scope: AllowanceScope
   /** Resident the allowance covers. */
   readonly residentId: ResidentId
-  /** Session the allowance is bound to; present for `once` and `session`. */
+  /** Session the allowance is bound to; present for `session`, and for a `once` approval of a call that named one. */
   readonly sessionId?: SessionId | undefined
   /** Tool the allowance covers, as the model names it. */
   readonly toolName: string
@@ -70,8 +70,8 @@ export interface AllowanceRecord {
   readonly expiresAt: number
   /** Calls the allowance still covers; absent for an unlimited allowance. */
   readonly usesLeft?: number | undefined
-  /** Human who granted it. */
-  readonly grantedBy: PrincipalId
+  /** Human who granted it; absent when no member could be named. */
+  readonly grantedBy?: PrincipalId | undefined
   /** Id of the decision that created it, normally the inbox item id. */
   readonly approvalRef: string
   /** Calls it has covered. */
@@ -92,7 +92,7 @@ export interface GrantAllowanceRequest {
   readonly scope: AllowanceScope
   /** Resident to cover. */
   readonly residentId: ResidentId
-  /** Session to bind; required for `once` and `session`, refused for `hour`. */
+  /** Session to bind; required for `session`, refused for `hour` and `always`. A `once` without it covers one call in any Session. */
   readonly sessionId?: SessionId | undefined
   /** Tool to cover. */
   readonly toolName: string
@@ -103,8 +103,8 @@ export interface GrantAllowanceRequest {
    * {@link isSensitiveCall}. Absent only for a grant that no approval of a tool call stands behind.
    */
   readonly actionClass?: ActionClass | undefined
-  /** Human who decided. An agent can never be the grantor. */
-  readonly grantedBy: PrincipalId
+  /** Human who decided, absent when no member can be named. An agent can never be the grantor. */
+  readonly grantedBy?: PrincipalId | undefined
   /** Id of the decision that authorizes the grant. */
   readonly approvalRef: string
 }
@@ -119,6 +119,11 @@ export interface AllowanceCall {
   readonly toolName: string
   /** Parsed model arguments. */
   readonly arguments: unknown
+  /**
+   * True for a high-risk call: only a `once` allowance bound to these exact arguments covers it. Saved `session`,
+   * `hour`, and `always` allowances stay stored and do not apply.
+   */
+  readonly oneTimeOnly?: boolean | undefined
 }
 
 /** Selection of {@link AutonomyAllowanceService.list}. */

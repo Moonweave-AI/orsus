@@ -6,7 +6,7 @@ import { createFakeClock, mountMemoryStorageDomain, type MemoryStorageMedia } fr
 import SpaceRegistry from '@moonweaveai/orsus-space'
 import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
 import { Config as OrgConfig, createOrgPlugin } from '@moonweaveai/orsus-experimental-org'
-import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { HumanInboxItem, InboxApproverPolicy, InboxChangeListener, NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { AllowanceRecord } from '@moonweaveai/orsus-experimental-autonomy'
@@ -70,6 +70,11 @@ class FakeInbox {
     if (this.get(id) === undefined) return []
     return this.auditLog.get(id) ?? [{ action: 'approved', at: 7 }]
   }
+  readonly policies: InboxApproverPolicy[] = []
+  registerApproverPolicy(policy: InboxApproverPolicy): () => void {
+    this.policies.push(policy)
+    return () => { this.policies.splice(this.policies.indexOf(policy), 1) }
+  }
   onChange(listener: InboxChangeListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
@@ -83,7 +88,7 @@ export type FakeBundle = Partial<BundleInfo> & { name: string }
 export interface FakeServer {
   name: string
   oauth: boolean
-  state?: { status: string; lastError?: string }
+  state?: { status: string; lastError?: string; protocolVersion?: string }
   /** What `oauth().begin()` answers. */
   begin?: { status: 'authorized' } | { status: 'redirect'; authorizationUrl: string }
 }
@@ -266,7 +271,7 @@ export async function setup(options: {
     listPluginTools: vi.fn(() => []),
     listPlugins: vi.fn(() => Promise.resolve(runtimePlugins.map(entry => ({ ...entry })))),
     inspect: vi.fn((): Promise<object> => Promise.resolve({ status: 'accepted', kind: 'registry', bundle: true, registry: 'npm' })),
-    installBundle: vi.fn((spec: string, _options?: object) => {
+    installBundle: vi.fn((spec: string, _options?: object): Promise<object> => {
       const row = bundles.find(item => item.name === spec)
       if (row !== undefined) Object.assign(row, { installed: true, enabled: true })
       return change({ stage: 'install' })

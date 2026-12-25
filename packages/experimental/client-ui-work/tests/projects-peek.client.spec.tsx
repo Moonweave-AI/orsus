@@ -39,12 +39,12 @@ describe('Task peek', () => {
   it('shows the task with its properties, badges, and cancel reason', () => {
     const { peek } = mount()
     const body = within(peek())
-    expect(body.getByText('CAN-1')).toBeTruthy()
+    expect(body.getByText(/(^|· )CAN-1$/)).toBeTruthy()
     expect(body.getByText('Blocked')).toBeTruthy()
     expect(body.getByText('Created by')).toBeTruthy()
     expect(body.getByText('Chika')).toBeTruthy()
     expect(body.getByText('Labels')).toBeTruthy()
-    expect(body.getByText('Bug')).toBeTruthy()
+    expect(body.getAllByText('Bug').length).toBeGreaterThan(0)
     expect(body.getByText('Beta')).toBeTruthy()
     expect(body.getByText('Atlas')).toBeTruthy()
   })
@@ -92,27 +92,27 @@ describe('Task peek', () => {
     await waitFor(() => { expect(sent(props, 'updateTask').some(input => JSON.stringify(input['patch']).includes('"relates":[]'))).toBe(true) })
     fireEvent.click(body.getByRole('button', { name: 'Remove link CAN-2' }))
     await waitFor(() => { expect(sent(props, 'updateTask').some(input => JSON.stringify(input['patch']).includes('"blocked":false'))).toBe(true) })
-    fireEvent.click(body.getByText('CAN-2').closest('button') as HTMLElement)
-    expect(within(peek()).getByText('CAN-2')).toBeTruthy()
+    fireEvent.click(body.getByText(/(^|· )CAN-2$/).closest('button') as HTMLElement)
+    expect(within(peek()).getByText(/(^|· )CAN-2$/)).toBeTruthy()
   })
 
   it('steps through tasks and closes', async () => {
     const { peek } = mount()
     fireEvent.click(within(peek()).getByRole('button', { name: 'Next' }))
-    expect(within(peek()).getByText('CAN-2')).toBeTruthy()
+    expect(within(peek()).getByText(/(^|· )CAN-2$/)).toBeTruthy()
     fireEvent.click(within(peek()).getByRole('button', { name: 'Previous' }))
     fireEvent.click(within(peek()).getByRole('button', { name: 'Close' }))
     await waitFor(() => { expect(screen.queryByRole('complementary', { name: 'Task details' })).toBeNull() })
   })
 
-  it('keeps only non-inline lifecycle actions in the drawer more menu (P1-10)', () => {
+  it('offers labels, link, duplicate, cancel and delete in the drawer menu', () => {
     const { peek } = mount()
-    fireEvent.click(within(peek()).getByRole('button', { name: 'More' }))
+    fireEvent.click(within(peek()).getByRole('button', { name: 'Detail options' }))
     const labels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
-    expect(labels.some(text => text.includes('Duplicate'))).toBe(true)
-    expect(labels.some(text => text.includes('Cancel task'))).toBe(true)
-    expect(labels.some(text => text.includes('Delete'))).toBe(true)
-    for (const forbidden of ['Copy link', 'Start agent run', 'Open details', 'Status', 'Assignee', 'Priority', 'Due date', 'Project', 'Labels']) {
+    for (const expected of ['Labels', 'Copy link', 'Duplicate', 'Cancel task…', 'Delete']) {
+      expect(labels.some(text => text.includes(expected)), `drawer menu must offer "${expected}"`).toBe(true)
+    }
+    for (const forbidden of ['Start agent run', 'Open details', 'Status', 'Assignee', 'Priority', 'Due date', 'Project']) {
       expect(labels.some(text => text.includes(forbidden)), `drawer menu must omit "${forbidden}"`).toBe(false)
     }
   })

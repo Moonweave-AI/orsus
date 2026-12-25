@@ -102,6 +102,20 @@ export function createConversationStore(): EngineStoreHandle<ConversationStoreSt
 }
 
 /**
+ * Remove what is stored for one Session's conversation, including its unsent draft.
+ * @param sessionId - Session-scoped persistence suffix.
+ */
+export function removeStoredConversation(sessionId: SessionId): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.removeItem(`${CONVERSATION_STORE_KEY}.${sessionId}`)
+    localStorage.removeItem(`${LEGACY_CONVERSATION_STORE_KEY}.${sessionId}`)
+  } catch (_blocked: unknown) {
+    // Blocked storage holds no entry to remove.
+  }
+}
+
+/**
  * Read a Session's draft before its input source is published to React.
  * @param sessionId - Session-scoped persistence suffix.
  * @returns saved semantic content, or an empty document when storage is absent or invalid.

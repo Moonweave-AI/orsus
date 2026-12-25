@@ -1,6 +1,6 @@
 /** Privacy controls backed by the active Host profile's settings document. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, Switch } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorState, Switch } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SettingsMirrorSnapshot } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './PrivacySection.module.css'
@@ -58,10 +58,14 @@ export function PrivacySection({ usePrivacySettings, ensureSettings, save, t }:
 
   return <section className={css.section} aria-label={t('privacy.title')} data-testid="settings-privacy-section" aria-busy={pending}>
     {(typeof diagnostics !== 'boolean' || typeof indexing !== 'boolean') ?
-      status === 'ready' || (status === 'idle' && error !== null) ? <div className={css.message}>
-        <p role="alert">{t('privacy.loadFailed')}</p>
-        {status === 'idle' && <Button size="sm" onClick={() => { void ensureSettings() }}>{t('privacy.retry')}</Button>}
-      </div> : <p role="status" className={css.message}>{t('privacy.loading')}</p> : <>
+      status === 'ready' || (status === 'idle' && error !== null) ? <ErrorState
+        compact
+        illustration="locked"
+        title={t('privacy.loadFailed')}
+        desc={t('privacy.loadFailedBody')}
+        retryLabel={t('privacy.retry')}
+        {...status === 'idle' ? { onRetry: () => { void ensureSettings() } } : {}}
+      /> : <p role="status" className={css.message}>{t('privacy.loading')}</p> : <>
         <div className={css.row}>
           <div><h2>{t('privacy.telemetry.title')}</h2><p>{t('privacy.telemetry.description')}</p></div>
           <Switch checked={diagnostics} label={t('privacy.telemetry.title')} disabled={pending || !view?.writable}

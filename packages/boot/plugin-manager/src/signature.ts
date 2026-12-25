@@ -56,19 +56,19 @@ function hasInvalidBlockSignature(
 /**
  * Decide whether a manifest carries a signature in either `orsus` or legacy `dsh` metadata that fails against
  * a trusted publisher's key. Each declared block is checked independently so an empty `orsus` object cannot
- * mask a tampered `dsh` signature. A manifest without permissions or signature, or signed by a publisher
+ * mask a tampered `orsus` signature. A manifest without permissions or signature, or signed by a publisher
  * outside the list, is not refused.
  * @param manifest - the parsed `package.json`.
  * @param keys - trusted publisher keys.
  * @returns whether the installation must be refused.
  */
 export function hasInvalidSignature(manifest: object, keys: PublisherKeys): boolean {
-  const { name, version, orsus, dsh } = manifest as {
+  const { name, version, orsus, dsh: legacy } = manifest as {
     name?: unknown
     version?: unknown
     orsus?: unknown
     dsh?: unknown
   }
   return hasInvalidBlockSignature(name, version, orsus, keys)
-    || hasInvalidBlockSignature(name, version, dsh, keys)
+    || hasInvalidBlockSignature(name, version, legacy, keys)
 }

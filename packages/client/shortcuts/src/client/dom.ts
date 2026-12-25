@@ -1,5 +1,5 @@
-/** Main-document keyboard adapter; local controls arbitrate before window bubbling. */
-import { modalSelector, observeComposition } from '@moonweaveai/orsus-client-ui-primitives'
+/** Keyboard adapter of one document; local controls arbitrate before window bubbling. */
+import { isDomElement, modalSelector, observeComposition } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ShortcutContext, ShortcutFixedInput } from './types.ts'
 import type { ShortcutRegistry } from './registry.ts'
 import type { ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
@@ -38,7 +38,7 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
   let deadKey = false
   let dialogs: NodeListOf<HTMLElement> | undefined
   const blur = (): void => { deadKey = false; reset() }
-  const containsModal = (node: Node): boolean => node instanceof Element
+  const containsModal = (node: Node): boolean => isDomElement(node)
     && (node.matches(modalSelector) || node.querySelector(modalSelector) !== null)
   const changedModals = (records: MutationRecord[]): void => {
     if (records.length > 0) dialogs = undefined
@@ -65,10 +65,10 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
     window.clearTimeout(pendingTimer)
     pendingTimer = undefined
     pending = false
-    const target = event.composedPath().find(value => value instanceof Element)
-    const element = target instanceof Element ? target : document.activeElement
+    // A second window's elements have their own classes, so they are recognized by their members.
+    const element = event.composedPath().find(value => isDomElement(value)) ?? document.activeElement
     const region = element?.closest('.xterm') ? 'terminal'
-      : element?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') ? 'editable' : 'page'
+      : element?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ? 'editable' : 'page'
     // Local handlers can change modals before MutationObserver delivers its records.
     changedModals(observer.takeRecords())
     dialogs ??= document.querySelectorAll<HTMLElement>(modalSelector)

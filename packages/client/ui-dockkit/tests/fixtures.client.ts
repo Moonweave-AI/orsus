@@ -36,7 +36,9 @@ export function seededState(): { state: LayoutState; minter: IdMinter } {
 
 /** Labels a spec can pass without caring what they say. */
 export const TEST_LABELS: DockLabels = {
+  tabStrip: 'open tabs',
   emptyPane: 'empty pane',
+  emptyPaneBody: 'empty pane body',
   splitPane: 'split right',
   splitPaneDisabled: 'pane budget spent',
   splitPaneNarrow: 'too narrow to split',

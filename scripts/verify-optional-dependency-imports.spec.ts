@@ -11,7 +11,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { TypeScriptProject } from './ts-project.ts'
 import { collectOptionalImportViolations } from './verify-optional-dependency-imports.ts'
 
@@ -29,8 +29,14 @@ const FIXTURE: Record<string, string> = {
         '@f/hard': ['./packages/f/hard/src/index.ts'],
       },
     },
-    include: ['packages/**/*.ts'],
+    include: ['packages/**/*.ts', 'fixture-ambient.d.ts'],
   }),
+  'tsconfig.client.json': JSON.stringify({
+    extends: './tsconfig.host.json',
+    include: ['fixture-client-entry.ts'],
+  }),
+  'fixture-client-entry.ts': "import './packages/f/consumer/src/rejected-bare'\n",
+  'fixture-ambient.d.ts': "declare module '@f/ambient' { export interface Shape { a: number } }\n",
 
   'packages/f/opt/package.json': JSON.stringify({ name: '@f/opt', version: '0.0.1' }),
   'packages/f/opt/src/index.ts': [
@@ -47,6 +53,7 @@ const FIXTURE: Record<string, string> = {
     name: '@f/consumer',
     version: '0.0.1',
     dependencies: { '@f/hard': '*' },
+    optionalDependencies: { '@f/ambient': '*' },
     peerDependencies: { '@f/opt': '*' },
     peerDependenciesMeta: { '@f/opt': { optional: true } },
   }),
@@ -70,6 +77,11 @@ const FIXTURE: Record<string, string> = {
   'packages/f/consumer/src/allowed-type-binding.ts': [
     "import { Shape } from '@f/opt'",
     'export const d: Shape = { a: 1 }',
+    '',
+  ].join('\n'),
+  'packages/f/consumer/src/allowed-ambient-binding.ts': [
+    "import { Shape } from '@f/ambient'",
+    'export const ambient: Shape = { a: 1 }',
     '',
   ].join('\n'),
   'packages/f/consumer/src/allowed-type-reexport.ts': [
@@ -105,7 +117,7 @@ for (const [rel, content] of Object.entries(FIXTURE)) {
   mkdirSync(dirname(join(root, rel)), { recursive: true })
   writeFileSync(join(root, rel), content)
 }
-const violations = collectOptionalImportViolations(new TypeScriptProject(root))
+const violations = collectOptionalImportViolations(root)
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true })
@@ -126,5 +138,15 @@ describe('optional dependency loads', () => {
       + ' declared optional in peerDependenciesMeta; import it as a type,'
       + ' or restructure so module scope does not need it',
     )
+  })
+
+  it('reports an indirectly loaded client-side import without initializing the checker', () => {
+    const checker = vi.spyOn(TypeScriptProject.prototype, 'checker', 'get')
+    try {
+      expect(collectOptionalImportViolations(root, 'client')).toEqual([violations[0]])
+      expect(checker).not.toHaveBeenCalled()
+    } finally {
+      checker.mockRestore()
+    }
   })
 })

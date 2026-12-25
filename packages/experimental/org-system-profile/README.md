@@ -1,5 +1,5 @@
 ---
-description: "Experimental bundle that mounts the organization system on a Web or Desktop profile: residents, org, workforce enforcement, duties, objectives, automations, budgets, Space chat, and the Web pages that activate today."
+description: "Experimental workspace bundle selected by the shipped Web template and Desktop: residents, org, workforce enforcement, duties, objectives, automations, budgets, Space chat, and the organization Web pages."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It mounts the resident stack together with the Host services for organization, workforce enforcement, duties, objectives, automations, Space chat, and the bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, and Automations. Defaults are conservative: no agent is created without a human, and no HTTP host is reachable from an automation.
+`orsus-experimental-org-system-profile` is the workspace layer shipped in the `web` profile template and the Desktop application. It mounts the [organization system](../org/README.md): the resident stack together with the Host services for organization, workforce enforcement, duties, objectives, automations, Space chat, and the bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, Customize, Files, the command palette, and Goals, Dashboards, and Automations. Defaults are conservative: no agent is created without a human, and no HTTP host is reachable from an automation.
 
 ## Table of Contents
 
@@ -33,20 +33,20 @@ The automation rule creator uses a dedicated persona to draft the event, conditi
 
 ### Install into a profile
 
-Add the bundle to an initialized Web or Desktop profile and start it:
+The shipped `web` template and the Desktop application select this bundle automatically (`WORKSPACE_BUNDLES`), and opening a stored profile that lists `@moonweaveai/orsus-web-app` inserts it behind that layer:
 
 ```sh
-dsh plugin --profile web add @moonweaveai/orsus-experimental-org-system-profile
-dsh --profile web
+orsus web
+orsus --profile web --dump-default-config
 ```
 
-Use `--profile desktop` for the desktop profile. From a source checkout, run `pnpm run build:artifacts` once, then add the package by path:
+To create a custom Web profile or link a local checkout copy over it after running `pnpm run build:artifacts`:
 
 ```sh
-dsh plugin --profile web add link:/absolute/path/to/orsus/packages/experimental/org-system-profile
+orsus custom --from-default-profile web
 ```
 
-The profile must already contain `@moonweaveai/orsus-base` and `@moonweaveai/orsus-web-app`, which supply storage, Space, Connection, the agent preset registry, and the Web client. `dsh plugin --profile web remove @moonweaveai/orsus-experimental-org-system-profile` removes the layer.
+The profile layers `@moonweaveai/orsus-base` and `@moonweaveai/orsus-web-app` ahead of this bundle to supply storage, Space, Connection, the agent preset registry, and the Web client.
 
 ### Environment settings
 
@@ -94,7 +94,7 @@ The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Rows ar
 
 | File | Role |
 |---|---|
-| [`cordis.patch.yml`](cordis.patch.yml) | Ordered patch over `dsh-base` and `dsh-web-app` |
+| [`cordis.patch.yml`](cordis.patch.yml) | Ordered patch over `orsus-base` and `orsus-web-app` |
 | [`src/index.ts`](src/index.ts) | Empty module entry; the patch is the runtime content |
 | [`tests/profile.spec.ts`](tests/profile.spec.ts) | Row order, resident-stack composition, config validation, conservative limits |
 
@@ -123,9 +123,9 @@ The bundle adds no request tokens by itself; the mounted packages add their tool
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Opt-in only** — the package is not part of the installation's bundled set and no shipped profile enables it.
+- **Non-Web starts omit it** — `headless`, `sdk`, `sdk-minimal`, and `acp` templates do not select this bundle.
 - **Goals pages need a Space** — A loopback Host persists its first unambiguous, owner-authorized Space. Archiving it suspends access. An explicit `ORSUS_ORG_SPACE_ID` selects the Space for a shared Host.
-- **Web profile required** — Space and Connection come from the Web application bundle.
+- **Web interface layer required** — Space and Connection come from `@moonweaveai/orsus-web-app`.
 
 <a id="dev-note"></a>
 ### Dev Note

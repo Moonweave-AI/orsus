@@ -2,6 +2,7 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SwarmTimelineBucket, SwarmTimelinePage } from '@moonweaveai/orsus-experimental-workspace-comms/types'
 
 /** Time-range preset mode for the global Swarm timeline scrubber. */
 export type SwarmTimelinePreset = 'live' | '15m' | '1h' | '24h' | '7d' | 'all' | 'custom'
@@ -14,15 +15,7 @@ export const TIMELINE_PRESET_DURATIONS_MS: Readonly<Record<'15m' | '1h' | '24h' 
   '7d': 7 * 24 * 60 * 60_000,
 }
 
-/** One downsampled time-bucket entry returned by `querySwarmTimeline`. */
-export interface SwarmTimelineBucket {
-  readonly startMs: number
-  readonly endMs: number
-  readonly activeAgents: number
-  readonly spanCount: number
-  readonly tokenCount: number
-  readonly errorCount: number
-}
+export type { SwarmTimelineBucket }
 
 /** Durable Space-scoped wave record returned by `querySwarmTimeline`. */
 export interface SwarmHistoryWaveRecord {
@@ -118,28 +111,15 @@ export interface SwarmHistoryTaskEventRecord {
 }
 
 /** Wire payload returned inside `{ ok: true, value }` from `querySwarmTimeline`. */
-export interface SwarmTimelineQueryResult {
-  readonly spaceId: string
-  readonly earliestMs: number | null
-  readonly latestMs: number | null
-  readonly totalWaves: number
-  readonly totalSpans: number
-  readonly totalHandoffs: number
-  readonly totalStateTransitions: number
-  readonly totalTaskEvents: number
-  readonly windowFromMs: number | null
-  readonly windowToMs: number | null
-  readonly bucketMs: number
-  readonly buckets: readonly SwarmTimelineBucket[]
-  readonly waves: readonly SwarmHistoryWaveRecord[]
-  readonly spans: readonly SwarmHistorySpanRecord[]
-  readonly handoffs: readonly SwarmHistoryHandoffRecord[]
-  readonly stateTransitions: readonly SwarmHistoryStateTransitionRecord[]
-  readonly taskEvents: readonly SwarmHistoryTaskEventRecord[]
-  readonly nextCursor: string | null
-}
+export type SwarmTimelineQueryResult = SwarmTimelinePage<
+  SwarmHistoryWaveRecord,
+  SwarmHistorySpanRecord,
+  SwarmHistoryHandoffRecord,
+  SwarmHistoryStateTransitionRecord,
+  SwarmHistoryTaskEventRecord
+>
 
-/** Reactive timeline state observed by `SwarmPage` and `SwarmTimelineBar`. */
+/** Reactive timeline state observed by `SwarmPage`. */
 export interface SwarmTimelineState {
   readonly connected: boolean
   readonly loading: boolean
@@ -221,6 +201,10 @@ export interface SwarmTimelineController extends SwarmTimelineActions {
   readonly notifyLiveWaveActivity: () => void
   /** Clear timeline history and reload for a newly selected Space. */
   readonly resetForSpaceSwitch: () => void
+  /** Enable or pause queries according to page visibility. */
+  readonly setActive?: (active: boolean) => void
+  /** Resolve once any currently in-flight timeline query has settled. */
+  readonly whenSettled?: () => Promise<void>
 }
 
 const BUCKET_STEPS_MS: readonly number[] = [
@@ -294,23 +278,55 @@ function extractTimelineValue(raw: unknown): SwarmTimelineQueryResult | undefine
   return undefined
 }
 
+/** Whether every table of a new first page reaches back to the records already loaded, so that none is missing in between. */
+function meets(loaded: SwarmTimelineState, page: SwarmTimelineQueryResult): boolean {
+  const joined = (older: readonly { readonly id: string }[], newer: readonly { readonly id: string }[]): boolean => {
+    if (newer.length < DEFAULT_QUERY_LIMIT) return true
+    const known = new Set(older.map(record => record.id))
+    return newer.some(record => known.has(record.id))
+  }
+  return joined(loaded.waves, page.waves) && joined(loaded.spans, page.spans) && joined(loaded.handoffs, page.handoffs)
+    && joined(loaded.stateTransitions, page.stateTransitions) && joined(loaded.taskEvents, page.taskEvents)
+}
+
+/** What a refused query says, for the page to show that history is missing. */
+function refusalOf(raw: unknown): string {
+  const error = typeof raw === 'object' && raw !== null ? (raw as Readonly<Record<string, unknown>>)['error'] : undefined
+  const message = typeof error === 'object' && error !== null ? (error as Readonly<Record<string, unknown>>)['message'] : error
+  return typeof message === 'string' && message !== '' ? message : 'querySwarmTimeline was refused'
+}
+
 interface DuckWorkspaceStoreWithAct {
   act?(action: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
+}
+
+/** Options configuring {@link createSwarmTimelineController}. */
+export interface SwarmTimelineControllerOptions {
+  /** Wait until `setActive(true)` before issuing the initial `querySwarmTimeline` request. */
+  readonly lazy?: boolean
 }
 
 /**
  * Create a reactive full-lifecycle Swarm timeline controller wired to `ctx.workspaceStore`'s
  * `querySwarmTimeline` action (without adding a hard static Cordis dependency).
  * @param ctx - Client Cordis context.
+ * @param options - Optional lazy activation flag for visibility-gated pages.
  * @returns {@link SwarmTimelineController} managing durable history queries, LOD buckets, zoom presets, and playhead state.
  */
-export function createSwarmTimelineController(ctx: ClientContext): SwarmTimelineController {
+export function createSwarmTimelineController(
+  ctx: ClientContext,
+  options?: SwarmTimelineControllerOptions,
+): SwarmTimelineController {
   const store = createSnapshotStore<SwarmTimelineState>(EMPTY_SWARM_TIMELINE_STATE)
   let activeAct: ((action: string, input: Readonly<Record<string, unknown>>) => Promise<unknown>) | null = null
+  let isPageActive = options?.lazy !== true
   let requestSeq = 0
   let rangeDebounceTimer: ReturnType<typeof setTimeout> | undefined
   let liveRefreshTimer: ReturnType<typeof setTimeout> | undefined
   let lastLiveRefreshAt = 0
+  let inFlightQuery: Promise<void> = Promise.resolve()
+  /** Set while the shown window holds pages loaded with `loadMore`. */
+  let hasOlderPages = false
 
   const clearTimers = (): void => {
     if (rangeDebounceTimer !== undefined) {
@@ -323,19 +339,21 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
     }
   }
 
-  const runQuery = async (params: {
+  const runQuery = (params: {
     readonly fromMs?: number
     readonly toMs?: number
     readonly bucketMs?: number
-    readonly limit?: number
     readonly cursor?: string
     readonly append?: boolean
     readonly updateOverview?: boolean
   }): Promise<void> => {
     const act = activeAct
-    if (act === null) return
+    if (act === null) return Promise.resolve()
     const seq = ++requestSeq
     const append = params.append === true
+    if (!append && params.fromMs === undefined && params.toMs === undefined) {
+      lastLiveRefreshAt = Date.now()
+    }
     store.set({
       ...store.getSnapshot(),
       connected: true,
@@ -344,71 +362,81 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
       error: null,
     })
 
-    try {
-      const payload: Record<string, unknown> = {
-        limit: params.limit ?? DEFAULT_QUERY_LIMIT,
-      }
-      if (params.fromMs !== undefined) payload['fromMs'] = Math.floor(params.fromMs)
-      if (params.toMs !== undefined) payload['toMs'] = Math.floor(params.toMs)
-      if (params.bucketMs !== undefined) payload['bucketMs'] = Math.max(1_000, Math.floor(params.bucketMs))
-      if (params.cursor !== undefined) payload['cursor'] = params.cursor
+    const task = (async (): Promise<void> => {
+      try {
+        const payload: Record<string, unknown> = {
+          limit: DEFAULT_QUERY_LIMIT,
+          // The first page holds the newest records, and `loadMore` goes back in time.
+          order: 'newest',
+        }
+        if (params.fromMs !== undefined) payload['fromMs'] = Math.floor(params.fromMs)
+        if (params.toMs !== undefined) payload['toMs'] = Math.floor(params.toMs)
+        if (params.bucketMs !== undefined) payload['bucketMs'] = Math.max(1_000, Math.floor(params.bucketMs))
+        if (params.cursor !== undefined) payload['cursor'] = params.cursor
 
-      const raw = await act('querySwarmTimeline', payload)
-      if (seq !== requestSeq) return
-      const result = extractTimelineValue(raw)
-      if (result === undefined) {
+        const raw = await act('querySwarmTimeline', payload)
+        if (seq !== requestSeq) return
+        const result = extractTimelineValue(raw)
+        if (result === undefined) {
+          store.set({
+            ...store.getSnapshot(),
+            loading: false,
+            loadingMore: false,
+            error: refusalOf(raw),
+          })
+          return
+        }
+
+        const prev = store.getSnapshot()
+        // A refresh brings the newest page of the same window; pages loaded by hand before it stay while the two meet.
+        const keepsOlder = append || (hasOlderPages && meets(prev, result))
+        hasOlderPages = keepsOlder
+        const isFullHistoryResponse = params.fromMs === undefined && params.toMs === undefined
+        const overviewBuckets = (isFullHistoryResponse || params.updateOverview === true || prev.overviewBuckets.length === 0)
+          ? result.buckets
+          : prev.overviewBuckets
+
+        const windowFromMs = params.fromMs ?? result.windowFromMs ?? result.earliestMs
+        const windowToMs = params.toMs ?? result.windowToMs ?? result.latestMs
+
+        store.set({
+          ...prev,
+          connected: true,
+          loading: false,
+          loadingMore: false,
+          error: null,
+          earliestMs: result.earliestMs,
+          latestMs: result.latestMs,
+          windowFromMs,
+          windowToMs,
+          bucketMs: result.bucketMs,
+          overviewBuckets,
+          windowBuckets: result.buckets,
+          totalWaves: result.totalWaves,
+          totalSpans: result.totalSpans,
+          totalHandoffs: result.totalHandoffs,
+          totalStateTransitions: result.totalStateTransitions,
+          totalTaskEvents: result.totalTaskEvents,
+          waves: keepsOlder ? mergeById(prev.waves, result.waves) : result.waves,
+          spans: keepsOlder ? mergeById(prev.spans, result.spans) : result.spans,
+          handoffs: keepsOlder ? mergeById(prev.handoffs, result.handoffs) : result.handoffs,
+          stateTransitions: keepsOlder ? mergeById(prev.stateTransitions, result.stateTransitions) : result.stateTransitions,
+          taskEvents: keepsOlder ? mergeById(prev.taskEvents, result.taskEvents) : result.taskEvents,
+          nextCursor: keepsOlder && !append ? prev.nextCursor : result.nextCursor,
+        })
+      } catch (error) {
+        if (seq !== requestSeq) return
+        const message = error instanceof Error ? error.message : String(error)
         store.set({
           ...store.getSnapshot(),
           loading: false,
           loadingMore: false,
+          error: message,
         })
-        return
       }
-
-      const prev = store.getSnapshot()
-      const isFullHistoryResponse = params.fromMs === undefined && params.toMs === undefined
-      const overviewBuckets = (isFullHistoryResponse || params.updateOverview === true || prev.overviewBuckets.length === 0)
-        ? result.buckets
-        : prev.overviewBuckets
-
-      const windowFromMs = params.fromMs ?? result.windowFromMs ?? result.earliestMs
-      const windowToMs = params.toMs ?? result.windowToMs ?? result.latestMs
-
-      store.set({
-        ...prev,
-        connected: true,
-        loading: false,
-        loadingMore: false,
-        error: null,
-        earliestMs: result.earliestMs,
-        latestMs: result.latestMs,
-        windowFromMs,
-        windowToMs,
-        bucketMs: result.bucketMs,
-        overviewBuckets,
-        windowBuckets: result.buckets,
-        totalWaves: result.totalWaves,
-        totalSpans: result.totalSpans,
-        totalHandoffs: result.totalHandoffs,
-        totalStateTransitions: result.totalStateTransitions,
-        totalTaskEvents: result.totalTaskEvents,
-        waves: append ? mergeById(prev.waves, result.waves) : result.waves,
-        spans: append ? mergeById(prev.spans, result.spans) : result.spans,
-        handoffs: append ? mergeById(prev.handoffs, result.handoffs) : result.handoffs,
-        stateTransitions: append ? mergeById(prev.stateTransitions, result.stateTransitions) : result.stateTransitions,
-        taskEvents: append ? mergeById(prev.taskEvents, result.taskEvents) : result.taskEvents,
-        nextCursor: result.nextCursor,
-      })
-    } catch (error) {
-      if (seq !== requestSeq) return
-      const message = error instanceof Error ? error.message : String(error)
-      store.set({
-        ...store.getSnapshot(),
-        loading: false,
-        loadingMore: false,
-        error: message,
-      })
-    }
+    })()
+    inFlightQuery = task
+    return task
   }
 
   const refreshOverviewAndWindow = async (): Promise<void> => {
@@ -431,6 +459,7 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
 
   const setPreset = (preset: Exclude<SwarmTimelinePreset, 'custom'>): void => {
     clearTimers()
+    hasOlderPages = false
     const current = store.getSnapshot()
     if (preset === 'live') {
       store.set({
@@ -475,6 +504,9 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
   }
 
   const setRange = (rawFromMs: number, rawToMs: number): void => {
+    hasOlderPages = false
+    // An answer for the window before this one must not land in the new one.
+    requestSeq += 1
     const current = store.getSnapshot()
     let fromMs = Math.min(rawFromMs, rawToMs)
     let toMs = Math.max(rawFromMs, rawToMs)
@@ -496,6 +528,8 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
       windowToMs: toMs,
       playheadMs: nextPlayhead,
       playing: false,
+      loading: false,
+      loadingMore: false,
     })
     if (rangeDebounceTimer !== undefined) clearTimeout(rangeDebounceTimer)
     rangeDebounceTimer = setTimeout(() => {
@@ -553,7 +587,8 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
 
   const loadMore = async (): Promise<void> => {
     const current = store.getSnapshot()
-    if (current.nextCursor === null || current.loading || current.loadingMore) return
+    // While a new range waits for its first page, the cursor still belongs to the old one.
+    if (current.nextCursor === null || current.loading || current.loadingMore || rangeDebounceTimer !== undefined) return
     const isFull = current.preset === 'live' || current.preset === 'all'
     await runQuery({
       ...isFull || current.windowFromMs === null ? {} : { fromMs: current.windowFromMs },
@@ -566,9 +601,10 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
 
   const notifyLiveWaveActivity = (): void => {
     const current = store.getSnapshot()
-    if (activeAct === null || current.preset !== 'live') return
+    if (!isPageActive || activeAct === null || current.preset !== 'live') return
     const now = Date.now()
-    const elapsed = now - lastLiveRefreshAt
+    // A refresh would drop the answer to a page that is being loaded, so it waits its turn.
+    const elapsed = current.loadingMore ? 0 : now - lastLiveRefreshAt
     if (elapsed >= LIVE_INCREMENTAL_COALESCE_MS) {
       lastLiveRefreshAt = now
       void runQuery({ updateOverview: true })
@@ -577,24 +613,36 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
     if (liveRefreshTimer === undefined) {
       liveRefreshTimer = setTimeout(() => {
         liveRefreshTimer = undefined
-        if (store.getSnapshot().preset === 'live') {
-          lastLiveRefreshAt = Date.now()
-          void runQuery({ updateOverview: true })
-        }
+        notifyLiveWaveActivity()
       }, LIVE_INCREMENTAL_COALESCE_MS - elapsed)
     }
   }
 
   const resetForSpaceSwitch = (): void => {
     clearTimers()
+    hasOlderPages = false
     requestSeq += 1
     store.set({
       ...EMPTY_SWARM_TIMELINE_STATE,
       connected: activeAct !== null,
     })
-    if (activeAct !== null) {
+    if (activeAct !== null && isPageActive) {
       void runQuery({ updateOverview: true })
     }
+  }
+
+  const setActive = (active: boolean): void => {
+    if (isPageActive === active) return
+    isPageActive = active
+    if (!active) {
+      clearTimers()
+      requestSeq += 1
+      // The answer on its way is not read any more, so nothing may keep waiting for it.
+      const snap = store.getSnapshot()
+      if (snap.playing || snap.loading || snap.loadingMore) store.set({ ...snap, playing: false, loading: false, loadingMore: false })
+      return
+    }
+    if (activeAct !== null) void refreshOverviewAndWindow()
   }
 
   ctx.inject(['workspaceStore' as never], (scope) => {
@@ -604,15 +652,25 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
     scope.effect(() => {
       activeAct = boundAct
       store.set({ ...store.getSnapshot(), connected: true })
-      void runQuery({ updateOverview: true })
+      if (isPageActive) void runQuery({ updateOverview: true })
       return () => {
         clearTimers()
         requestSeq += 1
+        hasOlderPages = false
         activeAct = null
         store.set(EMPTY_SWARM_TIMELINE_STATE)
       }
     }, 'client-ui-agent-team: swarm timeline history bridge')
   })
+
+  const whenSettled = async (): Promise<void> => {
+    let pending = inFlightQuery
+    await pending
+    while (pending !== inFlightQuery) {
+      pending = inFlightQuery
+      await pending
+    }
+  }
 
   return {
     store,
@@ -624,5 +682,7 @@ export function createSwarmTimelineController(ctx: ClientContext): SwarmTimeline
     refresh: refreshOverviewAndWindow,
     notifyLiveWaveActivity,
     resetForSpaceSwitch,
+    setActive,
+    whenSettled,
   }
 }

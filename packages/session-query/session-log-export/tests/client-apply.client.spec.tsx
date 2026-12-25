@@ -1,16 +1,22 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useSyncExternalStore } from 'react'
 import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { SessionLogDownloadOverlay, type SessionLogDownloadOverlayProps } from '../src/client/Dialog.tsx'
 import { SessionLogDownloadHeaderAction, SessionLogDownloadMenuItems } from '../src/client/HeaderAction.tsx'
 import { apply, inject } from '../src/client/index.ts'
+import { en } from '../src/client/locales.ts'
 import type { SessionLogDownloadHeaderInjected, SessionLogDownloadMenuItemInjected } from '../src/client/HeaderAction.tsx'
+import type { SessionLogDownloadOverlayInjected } from '../src/client/Dialog.tsx'
 
 const SID = 'session-export-apply' as SessionId
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function declare(slots: SlotRegistry): () => void {
   return slots.register({
@@ -18,6 +24,7 @@ function declare(slots: SlotRegistry): () => void {
     children: {
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
+      'sidebar.workspaces': { kind: 'single', scope: 'root' },
     },
   } as never, () => null)
 }
@@ -105,24 +112,23 @@ describe('session-log-download browser plugin', () => {
     await b.fiber.dispose()
   })
 
-  it('merges into conversation.session.header.menu.item when declared and restores standalone mode on unload', async () => {
+  it('merges into the Session row menu when the Workspace browser declares it and restores standalone mode on unload', async () => {
     const b = await bench()
     const headerEntry = b.slots.entries('conversation.session.header.utilities')[0]!
     const headerInjected = (headerEntry.inject as never as () => SessionLogDownloadHeaderInjected)()
     expect(headerInjected.hooks.mergedInMenu.getSnapshot()).toBe(false)
 
     const disposeMenuSlot = b.slots.register({
-      name: 'conversation.session.header.utilities',
-      id: 'workspace.session-menu',
+      name: 'sidebar.workspaces',
       children: {
-        'conversation.session.header.menu.item': { kind: 'list', scope: 'session' },
+        'sidebar.workspaces.session.menu.item': { kind: 'list', scope: 'root' },
       },
     } as never, () => null)
 
     await vi.waitFor(() => {
       expect(headerInjected.hooks.mergedInMenu.getSnapshot()).toBe(true)
     })
-    const menuEntry = b.slots.entries('conversation.session.header.menu.item')[0]
+    const menuEntry = b.slots.entries('sidebar.workspaces.session.menu.item')[0]
     expect(menuEntry?.component).toBe(SessionLogDownloadMenuItems)
     const menuInjected = (menuEntry?.inject as never as () => SessionLogDownloadMenuItemInjected)()
     expect(menuInjected.hooks.feedbackAvailable.getSnapshot()).toBe(false)
@@ -130,6 +136,49 @@ describe('session-log-download browser plugin', () => {
     disposeMenuSlot()
     await vi.waitFor(() => {
       expect(headerInjected.hooks.mergedInMenu.getSnapshot()).toBe(false)
+    })
+    await b.fiber.dispose()
+  })
+
+  it('mounts the export dialog in shell.overlay for inactive Sessions and suppresses header duplication', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })))
+    const b = await bench()
+    const headerEntry = b.slots.entries('conversation.session.header.utilities')[0]!
+    const headerInjected = (headerEntry.inject as never as () => SessionLogDownloadHeaderInjected)()
+    expect(headerInjected.hooks.overlayMounted.getSnapshot()).toBe(false)
+
+    const disposeOverlaySlot = b.slots.register({
+      name: 'sidebar.workspaces',
+      children: { 'shell.overlay': { kind: 'list', scope: 'root' } },
+    } as never, () => null)
+
+    await vi.waitFor(() => {
+      expect(headerInjected.hooks.overlayMounted.getSnapshot()).toBe(true)
+    })
+    const overlayEntry = b.slots.entries('shell.overlay')[0]
+    expect(overlayEntry?.component).toBe(SessionLogDownloadOverlay)
+    const overlayInjected = (overlayEntry?.inject as never as () => SessionLogDownloadOverlayInjected)()
+
+    const store = overlayInjected.hooks.sessionLogDownload
+    const useSessionLogDownload = <T,>(selector: (state: ReturnType<typeof store.getSnapshot>) => T): T =>
+      useSyncExternalStore(listener => store.subscribe(listener), () => selector(store.getSnapshot()))
+    const view = render(
+      <SessionLogDownloadOverlay {...({
+        useSessionLogDownload,
+        dismiss: overlayInjected.dismiss,
+        t: (key: keyof typeof en) => en[key],
+      } as SessionLogDownloadOverlayProps)} />,
+    )
+
+    const otherSession = 'inactive-session-2' as SessionId
+    await act(async () => { await b.ctx.sessionLogDownload.download(otherSession) })
+    expect(await view.findByRole('dialog', { name: en['dialog.errorTitle'] })).toBeTruthy()
+    fireEvent.click(view.getAllByRole('button', { name: en['dialog.close'] })[0]!)
+    expect(b.ctx.sessionLogDownload.store.getSnapshot().bySession[otherSession]?.open).toBe(false)
+
+    disposeOverlaySlot()
+    await vi.waitFor(() => {
+      expect(headerInjected.hooks.overlayMounted.getSnapshot()).toBe(false)
     })
     await b.fiber.dispose()
   })

@@ -24,7 +24,6 @@ import type { AgentPresetSeatInjected } from '../src/client/AgentPresetSeat.tsx'
 import { AgentPresetSeatController } from '../src/client/seat-store.ts'
 import { CreatePluginMenuItem, type CreatePluginMenuItemInjected } from '../src/client/CreatePluginMenuItem.tsx'
 import { AgentPresetSectionController } from '../src/client/section-store.ts'
-import { apply as hostApply } from '../src/index.ts'
 import type { AgentPresetRow } from '@moonweaveai/orsus-agent-preset-registry/types'
 
 // These specs assert the shipped Chinese copy. The lane has no jsdom `window`,
@@ -72,6 +71,7 @@ async function bench(options: {
   describeGate?: Promise<undefined>
   presets?: AgentPresetRow[]
   developerToolsEnabled?: boolean
+  showInConversation?: boolean
 } = {}) {
   const ctx = new Context()
   // The host's answer, mutable so a spec can move the default the way the
@@ -106,7 +106,15 @@ async function bench(options: {
           applies: 'live',
           secrets: [],
           revision: 0,
-        }, {
+        }, ...options.showInConversation === undefined ? [] : [{
+          ns: 'ui-agent-preset',
+          schema: { type: 'object', dict: { showInConversation: { type: 'boolean' } } },
+          value: { showInConversation: options.showInConversation },
+          autoGenerate: false,
+          applies: 'live',
+          secrets: [],
+          revision: 0,
+        }], {
           ns: 'agent-preset-registry',
           schema: { type: 'object', dict: { selectedDefault: { type: 'string', meta: {} } } },
           value: { selectedDefault: savedDefault },
@@ -336,10 +344,6 @@ describe('ui-agent-preset apply', () => {
     },
   )
 
-  it('keeps the host Loader entry inert', () => {
-    expect(hostApply).not.toThrow()
-  })
-
   it('declares the services it uses', () => {
     expect(inject).toEqual([
       'slots', 'sessions', 'locale', 'remote', 'remote.agentPresets', 'remote.settings', 'configForms',
@@ -468,10 +472,14 @@ describe('ui-agent-preset apply', () => {
     await section.load()
     const before = calls.length
 
+    const header = slots.entries('conversation.session.header.actions')
+
     ctx.emit('connection/reset')
 
     // A reconnect can land on a host whose roster changed under the browser.
     await vi.waitFor(() => { expect(calls.length).toBe(before + 3) })
+    // The settings are read again too; an unchanged answer leaves the offered surfaces in place.
+    expect(slots.entries('conversation.session.header.actions')).toEqual(header)
     conversation()
   })
 
@@ -488,6 +496,45 @@ describe('ui-agent-preset apply', () => {
     // The directory and unbound seat reload: a section nobody opened has
     // nothing to converge, and reading the roster for it would be wasted.
     expect(calls.length - before).toBe(2)
+  })
+
+  it('keeps the Settings section and offers no chip or label when the composition turns them off', async () => {
+    const { ctx, slots } = await bench({ showInConversation: false })
+    declareRoot(slots)
+    declareConversation(slots)
+    ctx.provide('conversation', {} as never)
+    ctx.provide('sessions', sessionsDouble(ctx, { byId: {} }) as never)
+    ctx.provide('uiWorkspace', uiWorkspaceDouble() as never)
+    await ctx.plugin({ inject: [...inject, 'conversation', 'sessions', 'uiWorkspace'], apply }).await()
+
+    await vi.waitFor(() => {
+      expect(slots.entries('conversation.hero.agentPreset')).toHaveLength(0)
+      expect(slots.entries('conversation.session.header.actions')).toHaveLength(0)
+    })
+    expect(slots.entries('settings.section')).toHaveLength(1)
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps one chip and one header label when the settings that arrive later turn them on', async () => {
+    const described = Promise.withResolvers<undefined>()
+    const { ctx, slots } = await bench({ describeGate: described.promise, showInConversation: true })
+    declareRoot(slots)
+    const conversation = declareConversation(slots)
+    ctx.provide('conversation', {} as never)
+    ctx.provide('sessions', sessionsDouble(ctx, { byId: {} }) as never)
+    ctx.provide('uiWorkspace', uiWorkspaceDouble() as never)
+    await ctx.plugin({ inject: [...inject, 'conversation', 'sessions', 'uiWorkspace'], apply }).await()
+    const chip = slots.entries('conversation.hero.agentPreset')
+    const label = slots.entries('conversation.session.header.actions')
+
+    described.resolve(undefined)
+    await vi.waitFor(() => { expect(ctx.configForms.get('ui-agent-preset').getSnapshot().status).toBe('ready') })
+
+    expect(slots.entries('conversation.hero.agentPreset')).toEqual(chip)
+    expect(slots.entries('conversation.session.header.actions')).toEqual(label)
+    expect([chip.length, label.length]).toEqual([1, 1])
+    conversation()
+    await ctx.fiber.dispose()
   })
 
   it('registers the new-session chip and the header label, and drops both on disposal', async () => {
@@ -510,6 +557,21 @@ describe('ui-agent-preset apply', () => {
     expect(slots.entries('conversation.session.header.actions')).toHaveLength(0)
     expect(slots.entries('settings.section')).toHaveLength(0)
     conversation()
+  })
+
+  it('offers the chip and the header label once the conversation declares their slots', async () => {
+    const { ctx, slots } = await bench()
+    declareRoot(slots)
+    ctx.provide('conversation', {} as never)
+    ctx.provide('sessions', sessionsDouble(ctx, { byId: {} }) as never)
+    ctx.provide('uiWorkspace', uiWorkspaceDouble() as never)
+    await ctx.plugin({ inject: [...inject, 'conversation', 'sessions', 'uiWorkspace'], apply }).await()
+    expect(slots.entries('conversation.hero.agentPreset')).toHaveLength(0)
+
+    declareConversation(slots)
+    expect(slots.entries('conversation.hero.agentPreset')).toHaveLength(1)
+    expect(slots.entries('conversation.session.header.actions')).toHaveLength(1)
+    await ctx.fiber.dispose()
   })
 
   it('moves the chip when the default changes on the settings surface', async () => {

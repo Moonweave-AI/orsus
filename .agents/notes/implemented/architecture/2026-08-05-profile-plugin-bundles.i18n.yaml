@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-05-profile-plugin-bundles.md
 /agent-note-profile-plugin-bundles-replace-the-fixed-surface-overlays:
-  en: 178252acff6e206f
-  zh: 2e5785ca3485f1e7
+  en: 04943c6d5de77e6c
+  zh: 32f49b8ac364ad97
 /agent-note-profile-plugin-bundles-replace-the-fixed-surface-overlays/problem:
-  en: b925556018e476c3
-  zh: 44aa49bae3c0c681
+  en: 503eac0582feb737
+  zh: ddaf663bda2cb60e
 /agent-note-profile-plugin-bundles-replace-the-fixed-surface-overlays/decision:
-  en: 9aa600b188afb4f3
-  zh: 09f16e5cb5231879
+  en: 22f22aa79e6b8e7c
+  zh: 50a4ad634e604fbb
 /agent-note-profile-plugin-bundles-replace-the-fixed-surface-overlays/alternatives-considered:
-  en: d906d7a421c6b5c0
-  zh: b230cd58c1b7ac79
+  en: e7c109783fc09135
+  zh: f14ccc9e3777eae7
 /agent-note-profile-plugin-bundles-replace-the-fixed-surface-overlays/consequences:
   en: aa901f0ac632f75d
   zh: 14e96ebcb582812a

@@ -5,7 +5,7 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { ApprovalCardView, approvalCardOf, type ApprovalCard } from '@moonweaveai/orsus-client-ui-approval/client'
+import { ApprovalCardView, approvalCardOf, compactSummaryOf, scopesOf, type ApprovalCard } from '@moonweaveai/orsus-client-ui-approval/client'
 import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { InboxEntity } from '../kinds.ts'
@@ -65,8 +65,12 @@ export function stripApprovalTitlePrefix(title: string): string {
   return title.replace(/^Draft:\s*/iu, '').trim()
 }
 
-/** Strip appended `Arguments: ...` blocks, legacy autonomy-level prose, and raw fenced/bare JSON blocks from visible summary text. */
-function cleanSummaryText(raw: string): string {
+/**
+ * Strip appended `Arguments: ...` blocks, legacy autonomy-level prose, and raw fenced/bare JSON blocks from visible summary text.
+ * @param raw - summary as the agent posted it.
+ * @returns the readable part, or an empty string when only structured data remains.
+ */
+export function cleanSummaryText(raw: string): string {
   let text = raw.replace(/\r\n/gu, '\n')
   const argsIdx = text.search(/\bArguments:\s*/iu)
   if (argsIdx >= 0) text = text.slice(0, argsIdx)
@@ -84,8 +88,13 @@ function cleanSummaryText(raw: string): string {
   return trimmed
 }
 
-/** Extract a concise single-line target/URL/path/command preview from structured arguments or an approval card. */
-function extractTargetPreview(argumentsJson: string | undefined, card: ApprovalCard | undefined): string | undefined {
+/**
+ * Extract a concise single-line target/URL/path/command preview from structured arguments or an approval card.
+ * @param argumentsJson - arguments of the call as JSON text.
+ * @param card - exact-change card of the call.
+ * @returns the preview line, or undefined when the call names no target.
+ */
+export function extractTargetPreview(argumentsJson: string | undefined, card: ApprovalCard | undefined): string | undefined {
   if (argumentsJson !== undefined && argumentsJson.trim() !== '') {
     try {
       const parsed: unknown = JSON.parse(argumentsJson)
@@ -103,16 +112,7 @@ function extractTargetPreview(argumentsJson: string | undefined, card: ApprovalC
       // Malformed JSON falls back to card summary below.
     }
   }
-  if (card !== undefined) {
-    const firstRow = card.rows[0]
-    if (firstRow !== undefined) return firstRow.value.replace(/\s+/gu, ' ').trim()
-    const firstLine = card.lines[0]
-    if (firstLine !== undefined) return `${firstLine.sign} ${firstLine.text}`.replace(/\s+/gu, ' ').trim()
-    if (card.text !== undefined) return card.text.replace(/\s+/gu, ' ').trim()
-    const firstExtra = card.extras[0]
-    if (firstExtra !== undefined) return `${firstExtra.name}: ${firstExtra.value}`.replace(/\s+/gu, ' ').trim()
-  }
-  return undefined
+  return card === undefined ? undefined : compactSummaryOf(card)
 }
 
 interface ApprovalRiskMetadata {
@@ -162,24 +162,28 @@ export function InlineApprovalBar({
 }: InlineApprovalBarProps): ReactNode {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const [expanded, setExpanded] = useState(false)
+  const [collapsed, setCollapsed] = useState<boolean>()
 
   const freshApproval = current.toolCall?.freshApproval === true
   const toolName = current.toolCall?.toolName ?? current.capability
   const pluginId = freshApproval ? undefined : (current.toolCall?.pluginId ?? current.plugin)
   const risk = readApprovalRiskMetadata(current)
   const riskTone = riskToneOf(risk.riskLevel)
-  const rawSummary = current.consequence?.trim() || current.body.trim()
+  const asked = current.request === undefined ? undefined : cards?.words(current.request)
+  const rawSummary = asked === undefined ? current.consequence?.trim() || current.body.trim() : asked.detail ?? ''
   const reasonText = cleanSummaryText(rawSummary)
-  const rawArgs = current.toolCall?.arguments?.trim()
+  // A requested workspace action shows its values as lines, open from the start: the headline only sums them up.
+  const values = current.request === undefined ? undefined : cards?.values(current.toolCall?.arguments)
+  const rawArgs = current.request === undefined ? current.toolCall?.arguments?.trim() : undefined
   const isBusy = busyId === current.id
-  const allowMultiUse = current.repeatable && !freshApproval
+  const offered = scopesOf(current)
   const card = cards === undefined || toolName === undefined
     ? undefined
     : approvalCardOf(toolName, current.toolCall?.arguments, { generic: freshApproval })
   const takeover = cards?.onOpenTakeover
   const targetPreview = extractTargetPreview(rawArgs, card)
-  const hasDetails = card !== undefined || (rawArgs !== undefined && rawArgs !== '')
+  const hasDetails = card !== undefined || values !== undefined || (rawArgs !== undefined && rawArgs !== '')
+  const expanded = !(collapsed ?? values === undefined)
   const headlineText = labels.needsPermission.replace(/Draft:\s*/iu, '')
 
   const allow = async (scope: 'once' | 'session' | 'always'): Promise<void> => {
@@ -249,14 +253,9 @@ export function InlineApprovalBar({
             <span className={css.more}>{labels.moreCount}</span>
           )}
           {hasDetails && (
-            <button
-              type="button"
-              className={css.detailsToggle}
-              aria-expanded={expanded}
-              onClick={() => { setExpanded(value => !value) }}
-            >
+            <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={() => { setCollapsed(expanded) }}>
               {expanded ? hideDetailsLabel : detailsLabel}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -282,7 +281,7 @@ export function InlineApprovalBar({
               />
             )
             : (
-              rawArgs !== undefined && rawArgs !== '' && <pre className={css.rawArgs}>{rawArgs}</pre>
+              (values ?? rawArgs) !== '' && <pre className={css.rawArgs}>{values ?? rawArgs}</pre>
             )}
         </div>
       )}
@@ -290,12 +289,12 @@ export function InlineApprovalBar({
         <Button size="xs" variant="primary" disabled={isBusy} onClick={() => { void allow('once') }}>
           {labels.allowOnce}
         </Button>
-        {allowMultiUse && (
+        {offered.includes('session') && (
           <Button size="xs" variant="secondary" disabled={isBusy} onClick={() => { void allow('session') }}>
             {labels.allowSession}
           </Button>
         )}
-        {!freshApproval && (
+        {offered.includes('always') && (
           <Button size="xs" variant="secondary" disabled={isBusy} onClick={() => { void allow('always') }}>
             {labels.allowAlways}
           </Button>

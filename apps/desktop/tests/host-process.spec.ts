@@ -352,7 +352,7 @@ describe('desktop host process', () => {
     const { url } = await host.start()
     await fetch(new URL('/crash', url))
     await expect.poll(() => failure.mock.calls.length).toBe(1)
-    expect(failure).toHaveBeenCalledWith(new Error('dsh desktop host exited with 7: plugin crashed'))
+    expect(failure).toHaveBeenCalledWith(new Error('orsus desktop host exited with 7: plugin crashed'))
   })
 
   it('retains only recent diagnostics from a noisy child', async () => {
@@ -387,14 +387,14 @@ describe('desktop host process', () => {
 
   it('spawns the Host in $ORSUS_HOME/workspaces/default when the profile lives under profiles/', async () => {
     const runtime = projectWithHost()
-    const dshHome = mkdtempSync(join(tmpdir(), 'desktop-dsh-home-'))
-    roots.push(dshHome)
-    const profile = join(dshHome, 'profiles', 'desktop')
+    const orsusHome = mkdtempSync(join(tmpdir(), 'desktop-orsus-home-'))
+    roots.push(orsusHome)
+    const profile = join(orsusHome, 'profiles', 'desktop')
     mkdirSync(profile, { recursive: true })
     const host = hostProcess(runtime, profile)
     const { url } = await host.start()
     const payload = await (await fetch(url)).json() as { profile: string; cwd: string }
-    const expectedWorkspace = join(dshHome, 'workspaces', 'default')
+    const expectedWorkspace = join(orsusHome, 'workspaces', 'default')
     expect(existsSync(expectedWorkspace)).toBe(true)
     expect(payload.profile).toBe(profile)
     expect(payload.cwd).toBe(realpathSync(expectedWorkspace))

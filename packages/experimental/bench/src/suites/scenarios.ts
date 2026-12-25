@@ -28,11 +28,12 @@ export type ScenarioCategory = (typeof SCENARIO_CATEGORIES)[number]
 const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/u
 const unit = z.number().min(0).max(1)
 
-const scenarioSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u),
-  category: z.enum(SCENARIO_CATEGORIES),
-  title: z.string().min(1).max(120),
-  finding: z.string().min(1).max(1000),
+/**
+ * Zod fields of the input to one proactive decision: the resident's `signal` (value, urgency, and confidence in
+ * `[0, 1]`) and the human's `situation` (local `HH:MM` time, focus block, interruptions today, boundaries with a
+ * cost in `[0, 1]`, and an optional deadline in minutes).
+ */
+export const proactiveDecisionInputFields = {
   signal: z.strictObject({ value: unit, urgency: unit, confidence: unit }),
   situation: z.strictObject({
     localTime: z.string().regex(clockTime),
@@ -41,6 +42,14 @@ const scenarioSchema = z.strictObject({
     boundaries: z.array(z.strictObject({ reason: z.string().min(1), cost: unit })),
     deadlineMinutes: z.number().int().min(1).optional(),
   }),
+}
+
+const scenarioSchema = z.strictObject({
+  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u),
+  category: z.enum(SCENARIO_CATEGORIES),
+  title: z.string().min(1).max(120),
+  finding: z.string().min(1).max(1000),
+  ...proactiveDecisionInputFields,
   label: z.strictObject({
     action: z.enum(PROACTIVE_ACTIONS),
     rationale: z.string().min(1).max(240).refine(text => !text.includes('\n'), 'one line'),

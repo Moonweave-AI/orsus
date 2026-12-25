@@ -820,7 +820,7 @@ export class DesktopFeedBrowser {
 
   private anonymousSession(source: OpenCliFeedDescriptor, entry: FeedPartition): Session {
     if (entry.anonymous) return entry.anonymous.session
-    const guest = session.fromPartition(`dsh-feed-anonymous-${source.id}`, { cache: false })
+    const guest = session.fromPartition(`orsus-feed-anonymous-${source.id}`, { cache: false })
     entry.anonymous = { session: guest,
       release: this.guardSession(guest, undefined, undefined, source.browserUserAgent, source.browserViewport) }
     return guest

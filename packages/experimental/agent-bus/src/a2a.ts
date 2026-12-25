@@ -662,6 +662,7 @@ export function assertSupportedA2aVersion(versionHeader: string | undefined): vo
   }
 }
 
+/* jscpd:ignore-start -- agent-bus and integrations do not depend on each other in package.json, so each keeps its IPv4 parser. */
 function parseIpv4Octets(host: string): readonly [number, number, number, number] | undefined {
   const parts = host.split('.')
   if (parts.length !== 4) return undefined
@@ -676,6 +677,7 @@ function parseIpv4Octets(host: string): readonly [number, number, number, number
   if (n0 === undefined || n1 === undefined || n2 === undefined || n3 === undefined) return undefined
   return [n0, n1, n2, n3] as const
 }
+/* jscpd:ignore-end */
 
 function isLoopbackIpv4(octets: readonly [number, number, number, number]): boolean {
   return octets[0] === 127

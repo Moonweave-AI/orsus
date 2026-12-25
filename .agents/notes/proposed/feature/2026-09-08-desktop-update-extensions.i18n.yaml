@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-09-08-desktop-update-extensions.md
 /agent-note-deferred-desktop-update-extensions:
-  en: 01b20c9e8c51f739
-  zh: 2b2ef6d0d38d3d19
+  en: 57abf8f3be7deb26
+  zh: cb3bb3735cd6eace
 /agent-note-deferred-desktop-update-extensions/problem:
   en: da98b267b01e4829
   zh: 0ae373bd57094e74
 /agent-note-deferred-desktop-update-extensions/proposal:
-  en: eb4ae06bfef53a90
-  zh: f40702aa6a557792
+  en: 88b888ef4e11b95c
+  zh: 33a0114b8ce4cbd7
 /agent-note-deferred-desktop-update-extensions/proposal/independent-revisions:
-  en: 403bd786a8411349
-  zh: c44584e8a7e5b74a
+  en: 2019fc4a75a61315
+  zh: ff0b166f7ef05307
 /agent-note-deferred-desktop-update-extensions/proposal/stable-subscription-and-channel-switching:
-  en: f39b1ed0d941d372
-  zh: 05b9a006c9ec0d3c
+  en: 4306706b792dda59
+  zh: 0bf04a9dd3091835
 /agent-note-deferred-desktop-update-extensions/proposal/automatic-installation-setting:
   en: 758d49f0a7dc6707
   zh: ddb0bfe616eb93bc
 /agent-note-deferred-desktop-update-extensions/proposal/next-launch-installation:
-  en: 606f1eea66d829f7
-  zh: d72108d762a58957
+  en: 9941424252625ae0
+  zh: 6d2f48ea227d1589
 /agent-note-deferred-desktop-update-extensions/proposal/updater-dependency-qualification:
   en: c1a508d15bbc37e8
   zh: 63e7648130377fbb

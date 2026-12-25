@@ -67,7 +67,7 @@ export function MaimaiNativeLogin({ connection, begin, answer, finish, disconnec
         <label className={css.field}>{t('maimaiPhone')}
           <Input type="tel" autoComplete="tel-national" value={phone} onChange={(event) => { setPhone(event.currentTarget.value) }} />
         </label>
-        <Button type="submit" variant="outline" disabled={busy || !countryCode.trim() || !phone.trim()}>{t('maimaiSendCode')}</Button>
+        <Button size="sm" type="submit" variant="secondary" disabled={busy || !countryCode.trim() || !phone.trim()}>{t('maimaiSendCode')}</Button>
       </form>}
       {attempt?.status === 'challenge' && image && <form className={css.form} onSubmit={(event) => {
         event.preventDefault()
@@ -80,7 +80,7 @@ export function MaimaiNativeLogin({ connection, begin, answer, finish, disconnec
         <label className={css.field}>{t('maimaiImageText')}
           <Input autoComplete="off" value={imageText} onChange={(event) => { setImageText(event.currentTarget.value) }} />
         </label>
-        <Button type="submit" disabled={busy || !imageText.trim()}>{t('maimaiContinue')}</Button>
+        <Button size="sm" variant="secondary" type="submit" disabled={busy || !imageText.trim()}>{t('maimaiContinue')}</Button>
       </form>}
       {attempt?.status === 'challenge' && attempt.challenge?.kind === 'yidun' && <MaimaiYidunChallenge
         key={attempt.state} state={attempt.state} captchaId={attempt.challenge.captchaId} t={t}
@@ -94,7 +94,7 @@ export function MaimaiNativeLogin({ connection, begin, answer, finish, disconnec
             else { view(undefined); setError(result.kind === 'registration-required' ? 'maimaiRegistrationRequired' : 'maimaiVerificationRequired') }
           })
         }} />}
-      {attempt && <Button disabled={busy} onClick={() => {
+      {attempt && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
         run(() => cancel(attempt.state), () => { view(undefined); setCode(''); setImageText('') })
       }}>{t('closeAuthorization')}</Button>}
     </>}

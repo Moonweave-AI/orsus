@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-web-search-searxng` 让本套件通过 SearXNG 实例搜索 web，并得到可引用的来源。这是出厂搜索后端。当部署运行 SearXNG，且已在 `search.formats` 中启用 `json` 时选用它。该提供方不发送 API 密钥。面向模型的 `web_search` 工具在 `dsh-tool-web` 中。
+`orsus-web-search-searxng` 让本套件通过 SearXNG 实例搜索 web，并得到可引用的来源。这是出厂搜索后端。当部署运行 SearXNG，且已在 `search.formats` 中启用 `json` 时选用它。该提供方不发送 API 密钥。面向模型的 `web_search` 工具在 `orsus-tool-web` 中。
 
 ## 目录
 
@@ -73,15 +73,15 @@ kind: "package-reference"
 
 - [Web 子系统](../../../docs/subsystems/web.zh.md) — 搜索请求与结果词汇。
 - [Web 包映射](../README.zh.md) — web 家族及各自职责。
-- [dsh-web](../web/README.zh.md) — 本提供方注册进入的 web 服务。
-- [dsh-tool-web](../tool-web/README.zh.md) — 面向模型的 `web_search` 工具。
+- [orsus-web](../web/README.zh.md) — 本提供方注册进入的 web 服务。
+- [orsus-tool-web](../tool-web/README.zh.md) — 面向模型的 `web_search` 工具。
 
 -----
 
 <a id="model-experience"></a>
 ## 模型体验
 
-间接地，通过 `dsh-tool-web`。它渲染本提供方的来源和任何直接答案，或在消费方自己的错误包装下渲染 `SearXNG search aborted` 与端点失败。
+间接地，通过 `orsus-tool-web`。它渲染本提供方的来源和任何直接答案，或在消费方自己的错误包装下渲染 `SearXNG search aborted` 与端点失败。
 
 #### KV 缓存效果
 

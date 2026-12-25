@@ -53,11 +53,17 @@ kind: "package-reference"
 
 会话的模式可以在运行时通过 UI 策略控件或显式切换来更改；切换记录在会话日志中，并在该会话的下一次受限调用时生效。切换通过回放跨重启保留，每个会话保持自己的模式——两个会话绝不会看到彼此状态。切换后的会话继续以不可变的工作区 cwd 作为写入边界。
 
+### 加入工作区之外的文件夹
+
+`allowWritableFolder(session, path)` 应用户请求调用；没有任何工具能触达它。它记录一个 `sandbox/writable-folder` 事件，此后该会话的 `workspace-write` 策略带上这个文件夹。以下路径会被拒绝：不是已存在的目录、包含主目录、位于 `~/Library` 或主目录下的点文件夹中、与某个 `PATH` 目录或受保护路径重叠、已经可写，或会话所在环境不是 Host 的文件系统。记录的文件夹之后若缺失或被链接替换，则不授予任何权限。
+
 ### 失败与恢复
 
 无效的配置模式会在插件加载时被拒绝，因此拼写错误会导致显式报错，而不是静默改变策略。没有 cwd 的会话与无 agent 调用回退到配置的工作区根目录；带已批准显式模式的调用只在该次调用中使用该模式。
 
 -----
+
+`observeSandboxModes(ctx, options)` 依次从投影、实时事件和持久化日志读取 Session 最后设置的模式，供命令工具在未挂载策略服务的路径上拒绝受限的 Session。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -81,7 +87,7 @@ kind: "package-reference"
 
 ### 模型可见文本
 
-`sandbox:policy` 贡献说明该模式与具体能力无关的文件操作约定，以及 `workspace-write` 下已记录的会话工作区。它不枚举已挂载能力；工具插件保留特定于操作的拒绝与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `dsh-plan-mode` 的系统段落管理。当 `shellProtectionOf` 报告 `absent` 时，再追加一句说明。
+`sandbox:policy` 贡献说明该模式与具体能力无关的文件操作约定，以及 `workspace-write` 下已记录的会话工作区。它不枚举已挂载能力；工具插件保留特定于操作的拒绝与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `orsus-plan-mode` 的系统段落管理。当 `shellProtectionOf` 报告 `absent` 时，再追加一句说明。
 
 ### 源码地图
 
@@ -112,24 +118,24 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-每个 agent 会话的当前运行时上下文快照中都有一项 `sandbox:policy` 贡献。它不枚举已挂载的能力。工具插件继续负责操作与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `dsh-plan-mode` 的系统段落管理。当不受限会话的 Shell 命令在没有 Host 机密保护的情况下运行时（包括所有 `danger-full-access` 会话），下方“缺少 Host 机密保护”中的文本会作为第二行追加。
+每个 agent 会话的当前运行时上下文快照中都有一项 `sandbox:policy` 贡献。它不枚举已挂载的能力。工具插件继续负责操作与升权引导，批准策略单独贡献给同一份快照，计划引导仍由 `orsus-plan-mode` 的系统段落管理。当不受限会话的 Shell 命令在没有 Host 机密保护的情况下运行时（包括所有 `danger-full-access` 会话），下方“缺少 Host 机密保护”中的文本会作为第二行追加。
 
 ##### 只读
 
 ```markdown
-Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.
+Current Orsus file policy: read-only. Any available operation enforced by the Orsus file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.
 ```
 
 ##### 工作区写入
 
 ```markdown
-Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: "<workspace root>". Some platform temporary areas may also be writable.
+Current Orsus file policy: workspace-write. Any available operation enforced by the Orsus file sandbox may modify files under the session workspace: "<workspace root>". Some platform temporary areas may also be writable.
 ```
 
 ##### 完全访问
 
 ```markdown
-Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.
+Current Orsus file policy: danger-full-access. The Orsus file sandbox does not restrict file modifications by available operations.
 ```
 
 ##### 缺少 Host 机密保护

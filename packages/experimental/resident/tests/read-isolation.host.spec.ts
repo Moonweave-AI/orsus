@@ -40,7 +40,7 @@ let work: string
 let ctx: Context
 
 beforeEach(async () => {
-  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-resident-isolation-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-resident-isolation-')))
   home = join(base, 'user', '.orsus')
   work = join(base, 'work')
   for (const dir of [join(home, 'skills'), join(home, 'sessions'), work]) mkdirSync(dir, { recursive: true })
@@ -66,7 +66,7 @@ beforeEach(async () => {
   await ctx.plugin(SandboxedFileSystem, { cwd: work })
   await ctx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.json'), watch: false })
   await ctx.plugin(FsPolicy)
-  await ctx.plugin(LocalAttachmentStore, { dshHome: home })
+  await ctx.plugin(LocalAttachmentStore, { orsusHome: home })
   // read_image checks the calling route's image input before it resolves the file.
   ctx.provide('llm', { resolveModelInfo: async () => ({ inputModalities: ['text', 'image'] }) } as never)
   await ctx.plugin(ToolFs)

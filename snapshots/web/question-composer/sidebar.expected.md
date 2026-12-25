@@ -1,1 +1,3 @@
-- treeitem "Waiting for answer Use the ask_user_question tool to" [selected]
+- button "Waiting for answer Use the ask_user_question tool to":
+  - img "Waiting for answer"
+  - text: Use the ask_user_question tool to

@@ -8,7 +8,7 @@
  * 5. Full 3-tab DocIconPicker (Emoji, Colored Lucide Icons, Upload/URL).
  */
 import { useSyncExternalStore } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { DocsController, type DocsModel } from '../src/client/controller.ts'
@@ -31,6 +31,7 @@ const peopleSource = { getSnapshot: () => people, subscribe: () => () => undefin
 const NOW = Date.UTC(2026, 11, 2, 12, 0, 0)
 
 function makeModelHook(controller: DocsController) {
+  if (controller.ui.getSnapshot().docId === null) controller.select('plan')
   return <T,>(select: (model: DocsModel) => T): T =>
     select(useSyncExternalStore(l => controller.source.subscribe(l), () => controller.source.getSnapshot()))
 }
@@ -218,7 +219,12 @@ describe('All 12 Database views, Form submission, and Row -> Space Page', () => 
     kind: 'db',
     title: 'Product Roadmap',
     db: {
-      views: ALL_DB_VIEW_KINDS.map((kind, idx) => ({ id: `v-${idx}`, name: en[`db.${kind}`], kind })),
+      views: ALL_DB_VIEW_KINDS.map((kind, idx) => ({
+        id: `v-${idx}`,
+        name: en[`db.${kind}`],
+        kind,
+        ...(kind === 'table' ? { colCalcs: { 'p-pts': 'sum' as const } } : {}),
+      })),
       schema: [
         { id: 'name', name: 'Name', type: 'text', show: true, locked: true },
         { id: 'status', name: 'Status', type: 'select', show: true },
@@ -257,7 +263,7 @@ describe('All 12 Database views, Form submission, and Row -> Space Page', () => 
     )
 
     // Table view renders summary row (Points sum = 20)
-    expect(screen.getByText('20')).toBeTruthy()
+    expect(screen.getByText(/Points · .*20/)).toBeTruthy()
 
     // Clicking "Open" pill on a row opens its full Space page via openDbRowPage
     const firstDataRow = screen.getAllByRole('row')[1]!
@@ -356,6 +362,91 @@ describe('Full 3-tab DocIconPicker', () => {
     fireEvent.change(screen.getByLabelText(en['icon.urlPlaceholder']), { target: { value: 'https://cdn.example.com/logo.png' } })
     fireEvent.click(screen.getByRole('button', { name: en['icon.applyUrl'] }))
     expect(fake.store.act).toHaveBeenCalledWith('setDocIcon', { id: 'plan', icon: 'icon:img:https://cdn.example.com/logo.png' }, {})
+    controller.dispose()
+  })
+})
+
+describe('keys in the icon picker', () => {
+  async function openUpload() {
+    const fake = fakeStore([doc('plan', { icon: '🚀' })])
+    const controller = new DocsController(fake.store as never, peopleSource)
+    render(<Docs t={t} useModel={makeModelHook(controller)} commands={controller} lang={() => 'en'} now={() => NOW} />)
+    await screen.findByLabelText('plan')
+    fireEvent.click(screen.getByLabelText(en['icon.change']))
+    fireEvent.click(await screen.findByRole('tab', { name: en['icon.tab.upload'] }))
+    return { fake, controller, url: screen.getByLabelText(en['icon.urlPlaceholder']) }
+  }
+
+  it('stays open while an input method is composing and closes on Escape', async () => {
+    const { controller, url } = await openUpload()
+    fireEvent.keyDown(url, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(url, { key: 'Escape', keyCode: 229 })
+    fireEvent.keyDown(url, { key: 'a' })
+    expect(screen.getByRole('tab', { name: en['icon.tab.upload'] })).toBeTruthy()
+    fireEvent.keyDown(url, { key: 'Escape' })
+    expect(screen.queryByRole('tab', { name: en['icon.tab.upload'] })).toBeNull()
+    controller.dispose()
+  })
+
+  it('applies a typed image address on Enter, not on the Enter that confirms an input method candidate', async () => {
+    const { fake, controller, url } = await openUpload()
+    fireEvent.change(url, { target: { value: 'https://cdn.example.com/logo.png' } })
+    fireEvent.keyDown(url, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(url, { key: 'Enter', keyCode: 229 })
+    fireEvent.keyDown(url, { key: 'a' })
+    expect(fake.store.act).not.toHaveBeenCalledWith('setDocIcon', expect.anything(), expect.anything())
+    fireEvent.keyDown(url, { key: 'Enter' })
+    expect(fake.store.act).toHaveBeenCalledWith('setDocIcon', { id: 'plan', icon: 'icon:img:https://cdn.example.com/logo.png' }, {})
+    controller.dispose()
+  })
+})
+
+describe('inline formula popover', () => {
+  // jsdom has no layout: a Range reports an empty box.
+  beforeEach(() => { Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() }) })
+  afterEach(() => { Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect') })
+
+  async function openFormula() {
+    const fake = fakeStore([doc('plan', { body: 'Energy\n' })])
+    const controller = new DocsController(fake.store as never, peopleSource)
+    render(<Docs t={t} useModel={makeModelHook(controller)} commands={controller} lang={() => 'en'} now={() => NOW} />)
+    await screen.findByLabelText('plan')
+    const editable = document.querySelector<HTMLElement>('[data-be-row][data-id="b0"] [data-be-text]')!
+    editable.textContent = 'Energy /inline math'
+    setCaretAtEnd(editable)
+    fireEvent.input(editable)
+    fireEvent.mouseDown(await screen.findByRole('option', { name: new RegExp(en['slash.inline_math']) }))
+    const popover = await screen.findByRole('dialog', { name: en['slash.inline_math'] })
+    return { controller, popover, field: within(popover).getByLabelText(en['slash.inline_math']) }
+  }
+  const popoverNow = () => screen.queryByRole('dialog', { name: en['slash.inline_math'] })
+  const paragraph = () => document.querySelector('[data-be-row][data-id="b0"] [data-be-text]')?.textContent
+
+  it('stays open while an input method is composing and closes on Escape without adding a formula', async () => {
+    const { controller, field } = await openFormula()
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 229 })
+    expect(popoverNow()).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(popoverNow()).toBeNull()
+    expect(paragraph()).not.toContain('E = mc^2')
+    controller.dispose()
+  })
+
+  it('adds the typed formula on Enter, and neither while composing nor while the field is blank', async () => {
+    const { controller, field } = await openFormula()
+    fireEvent.change(field, { target: { value: '   ' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(popoverNow()).toBeTruthy()
+    fireEvent.change(field, { target: { value: 'x+y' } })
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 })
+    fireEvent.keyDown(field, { key: 'a' })
+    expect(popoverNow()).toBeTruthy()
+    expect(paragraph()).not.toContain('x+y')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(popoverNow()).toBeNull()
+    await waitFor(() => { expect(paragraph()).toContain('$x+y$') })
     controller.dispose()
   })
 })

@@ -91,7 +91,7 @@ async function setupHarness(options: {
   withAttachments?: boolean
   withScreenSession?: boolean
   residentId?: string
-  mountDshCuaFirst?: boolean
+  mountOrsusCuaFirst?: boolean
 } = {}) {
   const ctx = new Context()
   const clock = createFakeClock(new Date(1_700_000_000_000))
@@ -108,7 +108,7 @@ async function setupHarness(options: {
   await ctx.plugin(UserQuestions)
   if (attachmentRoot !== undefined) {
     ctx.llm.registerAdapter(['fixture'], new VisionAdapter())
-    await ctx.plugin(LocalAttachmentStore, { dshHome: attachmentRoot })
+    await ctx.plugin(LocalAttachmentStore, { orsusHome: attachmentRoot })
   }
   if (options.residentId !== undefined) {
     ctx.provide('residentBindings' as never, { boundResidentId: () => options.residentId } as never)
@@ -117,20 +117,20 @@ async function setupHarness(options: {
     await ctx.plugin(ScreenSessionPlugin.createScreenSessionPlugin({ clock }), {})
   }
 
-  const dshCuaCalls: Array<{ method: string; params: Record<string, unknown> }> = []
-  if (options.mountDshCuaFirst) {
+  const orsusCuaCalls: Array<{ method: string; params: Record<string, unknown> }> = []
+  if (options.mountOrsusCuaFirst) {
     const fakeChannel: NativeChannelFactory = () => createFakeJsonlChannel((msg) => {
       if (msg.method === undefined) return undefined
-      dshCuaCalls.push({ method: msg.method, params: msg.params ?? {} })
+      orsusCuaCalls.push({ method: msg.method, params: msg.params ?? {} })
       return msg.method === 'listApps'
         ? [{ pid: 99, name: 'Notes', bundleId: 'com.apple.Notes' }]
         : { dispatched: true, verified: false }
     })
     installCua(ctx, CuaConfig({}), {
-      helperPath: '/fixture/dsh-cua-native',
+      helperPath: '/fixture/orsus-cua-native',
       createChannel: fakeChannel,
-      guidance: 'dsh-cua',
-      description: 'dsh-cua',
+      guidance: 'orsus-cua',
+      description: 'orsus-cua',
       scope: 'host',
       fullDisplay: false,
     })
@@ -151,7 +151,7 @@ async function setupHarness(options: {
     name: 'cua',
     arguments: { method, params },
   })
-  return { ctx, clock, driver, agent: handle.agent, execute, dshCuaCalls }
+  return { ctx, clock, driver, agent: handle.agent, execute, orsusCuaCalls }
 }
 
 describe('CU-3 host-screen capture exclusion', () => {
@@ -557,8 +557,8 @@ describe('CU-3 host-scope priority coexistence and app delegation', () => {
     expect(h.driver.dispatchedInputs).toHaveLength(0)
   })
 
-  it('wins host-scope cua dispatch over dsh-cua even when dsh-cua mounted first, and delegates app-scoped calls back cleanly', async () => {
-    const h = await setupHarness({ mountDshCuaFirst: true, withAttachments: true })
+  it('wins host-scope cua dispatch over orsus-cua even when orsus-cua mounted first, and delegates app-scoped calls back cleanly', async () => {
+    const h = await setupHarness({ mountOrsusCuaFirst: true, withAttachments: true })
 
     expect(h.ctx.computerUse.resolveFor('same-world')?.name).toBe(ComputerUseProviderName('computer-use-host-screen'))
 
@@ -566,17 +566,17 @@ describe('CU-3 host-scope priority coexistence and app delegation', () => {
     const cap = await h.execute('getCapabilities')
     expect(cap.isError).toBe(false)
     expect(cap.value).toMatchObject({ fullDisplay: true })
-    expect(h.dshCuaCalls).toHaveLength(0)
+    expect(h.orsusCuaCalls).toHaveLength(0)
 
     const shot = await h.execute('screenshot', {})
     expect(shot.isError).toBe(false)
-    expect(h.dshCuaCalls).toHaveLength(0)
+    expect(h.orsusCuaCalls).toHaveLength(0)
 
-    // App-scoped listApps delegates cleanly to dsh-cua with zero recursion.
+    // App-scoped listApps delegates cleanly to orsus-cua with zero recursion.
     const apps = await h.execute('listApps', {})
     expect(apps.isError, JSON.stringify(apps.content)).toBe(false)
     expect(apps.value).toEqual([{ pid: 99, name: 'Notes', bundleId: 'com.apple.Notes' }])
-    expect(h.dshCuaCalls).toHaveLength(1)
+    expect(h.orsusCuaCalls).toHaveLength(1)
   })
 })
 
@@ -610,7 +610,7 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
     const clock = createFakeClock(new Date(1000))
     const resolveExecutable = vi.fn<(_signal: AbortSignal) => Promise<string>>()
       .mockRejectedValueOnce(new Error('build interrupted'))
-      .mockResolvedValue('/fixture/dsh-cua-native')
+      .mockResolvedValue('/fixture/orsus-cua-native')
     const display = { id: '1', name: 'Main', bounds: { x: 0, y: 0, width: 1280, height: 900 }, scaleFactor: 1, primary: true }
     const createChannel = vi.fn<NativeChannelFactory>(() => createFakeJsonlChannel((msg) => {
       if (msg.method === 'listDisplays') return [display]
@@ -647,7 +647,7 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
         signal.addEventListener('abort', () => { reject(new DOMException('Cancelled', 'AbortError')) }, { once: true })
         started.resolve(undefined)
       }))
-      .mockResolvedValue('/fixture/dsh-cua-native')
+      .mockResolvedValue('/fixture/orsus-cua-native')
     const createChannel = vi.fn<NativeChannelFactory>(() => createFakeJsonlChannel(() => []))
     const driver = await createMacosHostScreenDriver({
       subprocess: { spawn: () => { throw new Error('unexpected native spawn') } },
@@ -724,7 +724,7 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
 
     const clock = createFakeClock(new Date(1000))
     const config = resolveConfig({
-      helperPath: '/fixture/dsh-cua-native',
+      helperPath: '/fixture/orsus-cua-native',
       orsusProcessPids: [4001, 4002],
       monitorPollIntervalMs: 20,
     })
@@ -807,7 +807,7 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
 
     const driver = await createMacosHostScreenDriver({
       subprocess: { spawn: () => { throw new Error('unused in channel test') } },
-      config: resolveConfig({ helperPath: '/fixture/dsh-cua-native' }),
+      config: resolveConfig({ helperPath: '/fixture/orsus-cua-native' }),
       createChannel,
     })
     onTestFinished(() => driver.dispose())

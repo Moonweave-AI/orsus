@@ -73,3 +73,25 @@ describe('parseCron', () => {
     expect(parseCron('5/20 * * * *').minutes).toEqual([5, 25, 45])
   })
 })
+
+describe('nextFire in a stored time zone', () => {
+  const at = (stamp: string): number => Date.parse(stamp)
+  const daily = (minute: number, timeZone: string) => ({ weekly: { days: [0, 1, 2, 3, 4, 5, 6], minute }, utcOffsetMinutes: 0, timeZone })
+
+  it('reads 09:00 as the local time in Asia/Shanghai', () => {
+    expect(nextFire(daily(540, 'Asia/Shanghai'), at('2026-12-21T02:00:00Z'))).toBe(at('2026-12-22T01:00:00Z'))
+    expect(nextFire({ cron: '0 9 * * *', utcOffsetMinutes: 0, timeZone: 'Asia/Shanghai' }, at('2026-12-21T00:00:00Z'))).toBe(at('2026-12-21T01:00:00Z'))
+  })
+
+  it('keeps the local time across a daylight-saving change in America/New_York', () => {
+    const timing = daily(540, 'America/New_York')
+    expect(nextFires(timing, at('2026-03-07T00:00:00Z'), 2)).toEqual([at('2026-03-07T14:00:00Z'), at('2026-03-08T13:00:00Z')])
+    expect(firesBetween(timing, at('2026-10-31T14:00:00Z'), at('2026-11-01T15:00:00Z'), 5)).toEqual([at('2026-11-01T14:00:00Z')])
+  })
+
+  it('fires once for a repeated local time and skips one that does not exist', () => {
+    expect(nextFires(daily(90, 'America/New_York'), at('2026-11-01T00:00:00Z'), 2))
+      .toEqual([at('2026-11-01T05:30:00Z'), at('2026-11-02T06:30:00Z')])
+    expect(nextFire(daily(150, 'America/New_York'), at('2026-03-08T00:00:00Z'))).toBe(at('2026-03-09T06:30:00Z'))
+  })
+})

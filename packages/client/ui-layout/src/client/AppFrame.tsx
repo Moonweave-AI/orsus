@@ -7,25 +7,27 @@
  * the Conversation or a global panel. Each column occupant owns its Session
  * binding and reports the geometry it needs.
  *
- * The right column is a track, not a box: its occupant draws its panel anchored
- * to the frame's right edge at the resolved normal width, and the
- * track only decides whether the centre makes room for it. The occupant reports
- * shown/track/fullscreen through `ctx.layout`; fullscreen keeps the reported
- * track but hides the outer resize handle. Everything arrives through the framework
+ * An open right panel continues the center card on its right side, or takes a
+ * row under it when the two cannot fit side by side. The occupant reports
+ * whether it is shown and expanded through `ctx.layout`. Everything arrives through the framework
  * shares — zero cordis or framework imports, zero self-made hooks.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  DialogTrailContext, EntitySurfaceContext, RightPanelContext, kit, useModalLayer,
+  DialogTrailContext, EntitySurfaceContext, PagePanelSeatContext, RightPanelContext, kit, useModalLayer,
   type DialogTrail, type EntitySurfaceHost, type EntitySurfaceRef, type RightPanelHost,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { LocaleSnapshot } from '@moonweaveai/orsus-client-locale/client'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SnapshotSelectorHook,
 } from '@moonweaveai/orsus-client-ui-slots'
-import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, MOBILE_NAVIGATION_MAX, RAIL_MIN, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
+import {
+  CENTER_MIN, computeColumns, DRAWER_GUTTER, DRAWER_WIDTH, RAIL_MIN, RIGHTBAR_DEFAULT, RIGHTBAR_MAX, RIGHTBAR_MIN, RIGHTBAR_WIDE_CENTER,
+  SESSION_INSET, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN,
+} from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
+import { parseHashRoute } from './hash-routing.ts'
 import { HostConnectionBanner, type HostConnectionBannerProps } from './HostConnectionBanner.tsx'
 import { HierarchyBar, type HierarchyBarProps } from './HierarchyBar.tsx'
 import { LabToastHost } from './LabToastHost.tsx'
@@ -60,16 +62,17 @@ function CenterColumn(props: { children?: ReactNode }) {
 
 /** Panels that render their own header row; the shell hides its breadcrumb bar and floats trailing controls. */
 const OWN_HEADER_PANELS: ReadonlySet<string> = new Set([
-  'home',
   'comms-inbox',
   'comms-messages',
   'swarm',
   'org-chart',
+  'work-projects',
 ])
 
 /**
  * The top-bar actions seat: present for panels without their own header; panels in {@link OWN_HEADER_PANELS}
- * suppress the redundant breadcrumb row and float trailing actions inside the panel's top-right edge.
+ * suppress the redundant breadcrumb row and float trailing actions inside the panel's top-right edge. The
+ * Conversation renders its own header row too, so it shows only a non-empty context trail and no breadcrumbs.
  */
 function TopBar({ usePanelInfo, renderSlot, children }:
 Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'shell.topbar' | 'shell.topbar.root'>
@@ -106,15 +109,22 @@ function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'use
   )
 }
 
+/**
+ * Close the drawer when the page or Session under it changes. While the window starts, the page its address already names
+ * and the first Session arrive late; neither is navigation, so a drawer opened by then stays open.
+ */
 function CloseDrawerOnNavigation({ open, close, usePanelInfo, useSessions }:
   Pick<PropsRuntime<'root'>, 'usePanelInfo' | 'useSessions'> & { open: boolean; close: () => void }) {
   const panel = usePanelInfo(info => info.activePanelId)
   const session = useSessions(state => state.ids.find(id => (state.byId[id]?.retainedBy.mainView ?? 0) !== 0))
-  const previous = useRef({ panel, session })
+  const previous = useRef({ panel, session, address: window.location.hash })
   useLayoutEffect(() => {
-    const changed = previous.current.panel !== panel || previous.current.session !== session
-    previous.current = { panel, session }
-    if (open && changed) close()
+    const before = previous.current
+    previous.current = { panel, session, address: window.location.hash }
+    const awaited = parseHashRoute(before.address)
+    const pageChanged = before.panel !== panel && !(awaited.matched && awaited.panelId === panel)
+    const sessionChanged = panel === null && before.session !== undefined && before.session !== session
+    if (open && (pageChanged || sessionChanged)) close()
   }, [close, open, panel, session])
   return null
 }
@@ -132,7 +142,15 @@ function RightbarColumn(props: { children?: ReactNode }) {
  * One drag handle: pointer capture, rAF-throttled dx reports against the drag-start origin.
  * `side` keys the hover-reveal CSS to the owning column.
  */
-function DragHandle(props: { side: 'sidebar' | 'rightbar'; left: number; onStart: () => void; onDrag: (dx: number) => void; onEnd: () => void }) {
+function DragHandle(props: {
+  side: 'sidebar' | 'rightbar'
+  left: number
+  onStart: () => void
+  onDrag: (dx: number) => void
+  onEnd: () => void
+  /** The handle is a focusable separator: arrows step, Home and End jump, Enter and double click restore. */
+  keyboard: { label: string; value: number; min: number; max: number; resize: (px: number | null) => void }
+}) {
   const [dragging, setDragging] = useState(false)
   const origin = useRef(0)
   const latest = useRef(0)
@@ -185,6 +203,27 @@ function DragHandle(props: { side: 'sidebar' | 'rightbar'; left: number; onStart
       style={{ left: props.left }}
       data-side={props.side}
       data-dragging={dragging || undefined}
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={props.keyboard.label}
+      aria-valuenow={Math.round(props.keyboard.value)}
+      aria-valuemin={props.keyboard.min}
+      aria-valuemax={Math.round(props.keyboard.max)}
+      onDoubleClick={() => { props.keyboard.resize(null) }}
+      onKeyDown={(event) => {
+        const { keyboard, side } = props
+        const step = event.shiftKey ? 64 : 16
+        // The handle sits on the sidebar's right edge and on the right column's left edge.
+        const next = event.key === (side === 'sidebar' ? 'ArrowRight' : 'ArrowLeft') ? keyboard.value + step
+          : event.key === (side === 'sidebar' ? 'ArrowLeft' : 'ArrowRight') ? keyboard.value - step
+            : event.key === 'Home' ? keyboard.min
+              : event.key === 'End' ? keyboard.max
+                : event.key === 'Enter' ? null : undefined
+        if (next === undefined) return
+        event.preventDefault()
+        keyboard.resize(next === null ? null : Math.min(keyboard.max, Math.max(keyboard.min, next)))
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -226,9 +265,12 @@ export function AppFrame({
   const layoutInfo = useStore(state => state.layoutInfo)
   const ownHeader = usePanelInfo(info => info.activePanelId !== null && OWN_HEADER_PANELS.has(info.activePanelId))
   const frameRef = useRef<HTMLDivElement | null>(null)
+  const noticesRef = useRef<HTMLDivElement | null>(null)
+  const [pagePanelSeat, setPagePanelSeat] = useState<HTMLElement | null>(null)
   const viewport = layoutInfo.viewportWidth
 
-  // Track the frame's own box, top-right chrome width, and ownHeader barControls width:
+  // Track the frame's own box, top-right chrome width, ownHeader barControls width, and the height of the notices,
+  // which move the page bar down and with it the controls that float over that bar:
   // one rAF-throttled ResizeObserver + MutationObserver keeps clearance variables exact.
   useLayoutEffect(() => {
     const el = frameRef.current
@@ -269,13 +311,19 @@ export function AppFrame({
       }
       return node
     }
+    // The notice row is always mounted inside the frame this effect measures.
+    const notices = noticesRef.current as HTMLDivElement
     const measure = () => {
       const width = el.getBoundingClientRect().width
       if (width > 0) actions.setViewportWidth(width)
       observedChrome = measureVar('[data-sidebar-right-chrome]', '--dsw-right-chrome-measured', observedChrome)
       observedBarControls = measureVar('[data-shell-bar-controls]', '--dsw-bar-controls-measured', observedBarControls)
+      const noticeHeight = notices.offsetHeight
+      if (noticeHeight > 0) el.style.setProperty('--dsw-frame-notice-height', `${noticeHeight}px`)
+      else el.style.removeProperty('--dsw-frame-notice-height')
     }
     observer.observe(el)
+    observer.observe(notices)
     measure()
     const mutations = typeof MutationObserver === 'function'
       ? new MutationObserver((records) => {
@@ -309,43 +357,61 @@ export function AppFrame({
   }, [actions])
 
   const narrow = viewport < SIDEBAR_AUTO_COLLAPSE
-  // Desktop reopen controls occupy the frame's shell.leading seat (macOS) or
-  // the Windows caption row; neither platform keeps an icon rail. On Web,
-  // 860-1023px stays in a 56px icon rail with the inset panel preserved.
+  // Only Web at 860-1023px keeps a 56px icon rail; expanding it opens the
+  // drawer over the content. A closed column is otherwise hidden, and its
+  // reopen control sits in the shell.leading seat or the Windows caption row.
   const darwin = document.documentElement.dataset.platform === 'darwin'
   const windowsTitlebar = document.documentElement.hasAttribute('data-windows-titlebar')
-  const drawer = darwin || windowsTitlebar ? narrow : viewport < RAIL_MIN
+  const drawer = darwin || windowsTitlebar ? narrow : viewport < RAIL_MIN || (narrow && layoutInfo.narrowExpanded)
   const rail = !drawer && narrow
   const sidebarCollapsed = drawer || rail ? !layoutInfo.narrowExpanded : layoutInfo.sidebar === 0
   const sidebarPreference = sidebarCollapsed
     ? 0
     : layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
   const drawerOpen = drawer && !sidebarCollapsed
-  const mobile = drawer && viewport <= MOBILE_NAVIGATION_MAX
-  const collapsedWidth = darwin || windowsTitlebar || drawer ? 0 : SIDEBAR_COLLAPSED
+  const collapsedWidth = rail ? SIDEBAR_COLLAPSED : 0
+  // Windows keeps fixed caption controls inside the zero-width column.
+  const sidebarHidden = !drawer && !rail && !windowsTitlebar && sidebarCollapsed
   const leftTrack = drawer ? 0 : sidebarCollapsed ? collapsedWidth : sidebarPreference
-  const rightbarPreference = layoutInfo.rightbar ?? defaultRightbarWidth(viewport - leftTrack)
   const hierarchical = useBreadcrumbs(crumbs => crumbs.length > 0)
   const sidePeekOpen = useSidePeek(state => state.target !== undefined)
   const renderPeek = useCallback((target: PeekTarget) =>
     renderSlot('shell.peek', { id: target.id }, { entryKey: target.kind }), [renderSlot])
   const sidebarColRef = useRef<HTMLDivElement>(null)
-  const [navigationSeat, setNavigationSeat] = useState<HTMLDivElement | null>(null)
   const closeDrawer = useCallback(() => {
     actions.setNarrowExpanded(false)
   }, [actions])
+  const leadingSeatRef = useRef<HTMLDivElement>(null)
+  // Read before the commit that removes the seat, while its focused control still exists.
+  const leadingHadFocus = leadingSeatRef.current?.contains(document.activeElement) === true
+  const wasHidden = useRef(sidebarHidden)
   useLayoutEffect(() => {
-    if (sidebarColRef.current !== null) sidebarColRef.current.inert = drawer && !drawerOpen
-  }, [drawer, drawerOpen])
+    // The column stays mounted while it is hidden.
+    const column = sidebarColRef.current as HTMLDivElement
+    const columnHadFocus = column.contains(document.activeElement)
+    // An inert column refuses focus, so it opens before its toggle takes the focus.
+    column.inert = sidebarHidden || (drawer && !drawerOpen)
+    // The toggle that had focus leaves view with its column or seat; focus follows to its counterpart.
+    if (wasHidden.current !== sidebarHidden) {
+      wasHidden.current = sidebarHidden
+      if (sidebarHidden && columnHadFocus) leadingSeatRef.current?.querySelector('button')?.focus()
+      else if (!sidebarHidden && leadingHadFocus) column.querySelector<HTMLElement>('[data-sidebar-toggle]')?.focus()
+    }
+  }, [drawer, drawerOpen, sidebarHidden, leadingHadFocus])
   useModalLayer(sidebarColRef, drawerOpen, closeDrawer)
-  const openDrawer = useCallback(() => {
-    actions.setNarrowExpanded(true)
-  }, [actions])
   // Opening on a narrow frame collapses the left sidebar. Eligibility must
   // include that space before the occupant's first shown report arrives.
   const normalSidebar = drawer ? 0 : sidebarPreference
-  const normal = computeColumns(viewport, normalSidebar, rightbarPreference, collapsedWidth)
-  const cols = computeColumns(viewport, drawer ? 0 : sidebarPreference, layoutInfo.rightbarTrack ? rightbarPreference : 0, collapsedWidth)
+  // Without a left track the Session column is inset on both sides (AppFrame.module.css).
+  const leadingInset = leftTrack === 0 ? SESSION_INSET : 0
+  const normal = computeColumns(viewport, normalSidebar, layoutInfo.rightbar ?? RIGHTBAR_DEFAULT, collapsedWidth, leadingInset)
+  // A panel that cannot fit beside the Conversation docks in a row under it.
+  const below = normal.rightbar === 0
+  const dockedBelow = below && layoutInfo.rightbarShown
+  const dockedBeside = !below && layoutInfo.rightbarShown
+  const wide = dockedBeside && layoutInfo.rightbarWide
+  const cols = computeColumns(viewport, drawer ? 0 : sidebarPreference, dockedBeside ? normal.rightbar : 0, collapsedWidth, leadingInset)
+  const panelWidth = wide ? viewport - cols.sidebar - leadingInset - RIGHTBAR_WIDE_CENTER - SESSION_INSET : normal.rightbar
   const colsRef = useRef(cols)
   colsRef.current = cols
   const rightbarWidth = useRef(normal.rightbar)
@@ -359,26 +425,25 @@ export function AppFrame({
   // Track-level transitions pause for the whole gesture: eased tracks would
   // detach the column edge from the pointer (AppFrame.module.css).
   const [dragging, setDragging] = useState(false)
-  // Track easing is scoped to a discrete open/close toggle: data-animating
-  // goes up when the collapse state or the rightbar track flips and comes down
-  // at transition end (timeout as the reduced-motion/covered-frame fallback).
+  // Track easing is scoped to a discrete sidebar toggle: data-animating goes
+  // up when the collapse state flips and comes down at transition end (timeout
+  // as the reduced-motion fallback). The right panel takes its track at once.
   // Steady-state viewport updates stay instant (AppFrame.module.css), and so
   // does a toggle arriving together with a viewport change — that is the
   // responsive auto-collapse firing mid window-resize, where easing would
   // chase the live window edge. The counter restarts the settle window when a
   // re-toggle interrupts a running transition.
   const [animating, setAnimating] = useState(0)
-  const trackToggle = `${sidebarCollapsed}:${layoutInfo.rightbarTrack}`
-  const previousToggle = useRef(trackToggle)
+  const previousCollapsed = useRef(sidebarCollapsed)
   const previousViewport = useRef(viewport)
   useLayoutEffect(() => {
     const viewportChanged = previousViewport.current !== viewport
     previousViewport.current = viewport
-    if (previousToggle.current === trackToggle) return
-    previousToggle.current = trackToggle
+    if (previousCollapsed.current === sidebarCollapsed) return
+    previousCollapsed.current = sidebarCollapsed
     if (viewportChanged) return
     setAnimating(token => token + 1)
-  }, [trackToggle, viewport])
+  }, [sidebarCollapsed, viewport])
   useEffect(() => {
     if (animating === 0) return
     const frame = frameRef.current
@@ -412,28 +477,28 @@ export function AppFrame({
   // it priced the squeeze itself, the centre column absorbed each width change
   // whole and was corrected two frames later — visible jitter. cols keeps only
   // the discrete decisions (track present, collapse state) and the drag base.
-  const rightbarMax = cols.rightbar === 0 ? 0 : clampWidth(rightbarPreference, RIGHTBAR_MIN, viewport * RIGHTBAR_MAX_RATIO)
-  const sidebarWidth = drawer ? Math.min(288, Math.floor(viewport * 0.86)) : cols.sidebar
+  const panelTracks = wide
+    ? `${leadingInset + RIGHTBAR_WIDE_CENTER}px minmax(0px, 1fr)`
+    : dockedBeside
+      ? `minmax(${leadingInset + CENTER_MIN}px, 1fr) minmax(0px, ${(layoutInfo.rightbar ?? RIGHTBAR_DEFAULT) + SESSION_INSET}px)`
+      : 'minmax(0px, 1fr) minmax(0px, 0px)'
+  const sidebarWidth = drawer ? Math.min(DRAWER_WIDTH, viewport - DRAWER_GUTTER) : cols.sidebar
   const sidebar = useMemo(() => renderSlot('sidebar', {
     collapsed: !drawer && sidebarCollapsed,
     width: sidebarWidth,
-    ...(drawer ? {
-      onNavigate: closeDrawer,
-      responsiveNavigation: { element: navigationSeat, mobile, open: drawerOpen, openDrawer },
-    } : {}),
-  }), [renderSlot, drawer, sidebarCollapsed, sidebarWidth, closeDrawer, navigationSeat, mobile, drawerOpen, openDrawer])
+    ...(drawer ? { onNavigate: closeDrawer, drawer: true } : {}),
+  }), [renderSlot, drawer, sidebarCollapsed, sidebarWidth, closeDrawer])
   const main = useMemo(() => (
     <MainPanel usePanelInfo={usePanelInfo} renderSlot={renderSlot} />
   ), [usePanelInfo, renderSlot])
   const overlays = useMemo(() => renderSlot('shell.overlay', {}), [renderSlot])
   const ambient = useMemo(() => renderSlot('shell.ambient', {}), [renderSlot])
-  // Window-chrome seat over the main panels' top-left corner: only a fully
-  // hidden sidebar column on macOS desktop leaves window chrome without a
-  // home — the Windows zero-width collapse keeps its controls in the caption
-  // row (ui-sidebar). AppFrame.module.css publishes the matching
-  // --dsw-frame-leading-clearance under the same collapsed condition.
+  // Seat over the main panels' top-left corner for a sidebar that is out of
+  // view: a closed drawer or a hidden column. The Windows zero-width collapse
+  // keeps its controls in the caption row (ui-sidebar). AppFrame.module.css publishes the matching
+  // --dsw-frame-leading-clearance under the same conditions.
   const leading = useMemo(() => renderSlot('shell.leading', {}), [renderSlot])
-  const leadingMounted = darwin && sidebarCollapsed && !drawer
+  const leadingMounted = drawer ? !drawerOpen : sidebarHidden
   const dialogTrail = useMemo<DialogTrail>(() => ({
     ...dialogCommands,
     renderTrail: (id, heading) => <DialogContextTrail dialogId={id} heading={heading} useTrail={useTrail} useDialogTrail={useDialogTrail}
@@ -445,20 +510,16 @@ export function AppFrame({
     <div
       ref={frameRef}
       className={css.frame}
-      style={{
-        ...(windowsTitlebar
-          ? { '--dsw-windows-sidebar-width': `${cols.sidebar}px` } : {}),
-        gridTemplateColumns:
-          `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
-      }}
+      style={{ gridTemplateColumns: `${cols.sidebar}px ${panelTracks}` }}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
       data-rail={rail || undefined}
       data-drawer={drawer || undefined}
       data-drawer-open={drawerOpen || undefined}
-      data-mobile={mobile || undefined}
+      data-sidebar-hidden={sidebarHidden || undefined}
       data-rightbar-collapsed={cols.rightbar === 0 || undefined}
-      data-rightbar-fullscreen={layoutInfo.rightbarFullscreen || undefined}
-      data-rightbar-instant={layoutInfo.rightbarInstant || undefined}
+      data-rightbar-beside={dockedBeside || undefined}
+      data-rightbar-below={dockedBelow || undefined}
+      data-rightbar-tall={(dockedBelow && layoutInfo.rightbarWide) || undefined}
       data-side-peek-open={sidePeekOpen || undefined}
       data-dragging={dragging || undefined}
       data-animating={animating > 0 || undefined}
@@ -477,26 +538,28 @@ export function AppFrame({
       </div>
       {drawerOpen && <button type="button" className={css.scrim} tabIndex={-1} aria-label={trailText('drawer.close')}
         onClick={closeDrawer} />}
-      {mobile && darwin && <div className={css.mobileChrome} aria-hidden="true" data-window-drag />}
-      {drawer && <div ref={setNavigationSeat} className={css.responsiveNavigation} />}
       <CenterColumn>
         <div className={css.centerMain} data-own-header={ownHeader || undefined}>
-          <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
-          {renderSlot('shell.notice', {})}
+          <div ref={noticesRef} className={css.notices}>
+            <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
+            {renderSlot('shell.notice', {})}
+          </div>
           <TopBar usePanelInfo={usePanelInfo} renderSlot={renderSlot}>
-            {(actions, root, hideEmpty) => hierarchical
-              ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} barActions={actions} spaceRoot={root} />
+            {(actions, root, hideEmpty) => hierarchical && !hideEmpty
+              ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} barActions={actions}
+                spaceRoot={(drawer || sidebarCollapsed) && root} />
               : <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail}
                 actions={actions} hideEmpty={hideEmpty} />}
           </TopBar>
           {main}
         </div>
+        <div ref={setPagePanelSeat} className={css.pagePanelSeat} data-page-panel-seat />
         <SidePeekHost useSidePeek={useSidePeek} backPeek={backPeek} closePeek={closePeek} expandPeek={expandPeek}
           guardPeek={guardPeek} renderPeek={renderPeek} trailText={trailText} />
         <div className={css.ambientSeat} data-shell-ambient>{ambient}</div>
       </CenterColumn>
       <RightbarColumn>
-        {renderSlot('rightbar', { width: normal.rightbar, viewportWidth: viewport, canShow: normal.rightbar > 0 })}
+        {renderSlot('rightbar', { width: panelWidth, below })}
       </RightbarColumn>
       <div className={css.bottomRow} data-shell-bottom>
         {renderSlot('shell.bottom', {})}
@@ -505,14 +568,18 @@ export function AppFrame({
         {overlays}
       </div>
       {leadingMounted && (
-        <div className={css.leadingSeat} data-shell-leading>
+        <div ref={leadingSeatRef} className={css.leadingSeat} data-shell-leading>
           {leading}
         </div>
       )}
       {/* The collapsed rail is fixed-width: no resize handle while closed. */}
-      {!drawer && !sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
-      {layoutInfo.rightbarShown && !layoutInfo.rightbarFullscreen && normal.rightbar > 0 && (
-        <DragHandle side="rightbar" left={viewport - normal.rightbar} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd} />
+      {!drawer && !sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd}
+        keyboard={{ label: trailText('column.resize'), value: cols.sidebar, min: SIDEBAR_MIN, max: SIDEBAR_MAX,
+          resize: (px) => { actions.setSidebar(px ?? SIDEBAR_DEFAULT) } }} />}
+      {dockedBeside && !wide && (
+        <DragHandle side="rightbar" left={viewport - normal.rightbar - SESSION_INSET} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd}
+          keyboard={{ label: trailText('rightbar.resize'), value: normal.rightbar, min: RIGHTBAR_MIN,
+            max: RIGHTBAR_MAX, resize: actions.setRightbar }} />
       )}
     </div>
   )
@@ -524,11 +591,13 @@ export function AppFrame({
   return (
     <kit.LabCopyContext.Provider value={labCopy}>
       <LabToastHost>
-        <RightPanelContext.Provider value={rightPanelHost}>
-          <DialogTrailContext.Provider value={dialogTrail}>
-            <EntitySurfaceContext.Provider value={entitySurfaceHost}>{frame}</EntitySurfaceContext.Provider>
-          </DialogTrailContext.Provider>
-        </RightPanelContext.Provider>
+        <PagePanelSeatContext.Provider value={pagePanelSeat}>
+          <RightPanelContext.Provider value={rightPanelHost}>
+            <DialogTrailContext.Provider value={dialogTrail}>
+              <EntitySurfaceContext.Provider value={entitySurfaceHost}>{frame}</EntitySurfaceContext.Provider>
+            </DialogTrailContext.Provider>
+          </RightPanelContext.Provider>
+        </PagePanelSeatContext.Provider>
       </LabToastHost>
     </kit.LabCopyContext.Provider>
   )

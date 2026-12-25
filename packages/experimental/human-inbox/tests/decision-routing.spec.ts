@@ -7,7 +7,7 @@ import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { systemClock } from '@moonweaveai/orsus-util-time'
 import type { HumanInboxProvider } from '../src/service.ts'
 import {
-  Config, InboxDecisionForbidden, createHumanInboxPlugin, organizationApprovers, type InboxChange, type NewInboxItem,
+  Config, InboxDecisionForbidden, createHumanInboxPlugin, organizationApprovers, sessionOwner, type InboxChange, type NewInboxItem,
 } from '../src/index.ts'
 
 const roots: Context[] = []
@@ -86,6 +86,45 @@ it('leaves settled decisions, acknowledgements, and other human-authored decisio
   await h.space.setMember(h.work.id, bob, 'owner')
   await vi.waitFor(() => { expect(h.recipients(open.id)).toEqual([alice, bob]) })
   for (const item of [settled, mention, own]) expect(h.recipients(item.id)).toEqual([alice])
+})
+
+it('lets the owners of the Space a human request names decide it, and nobody else', async () => {
+  const h = await fixture()
+  const owner = await h.member(h.work.id, 'Wren', 'owner')
+  const member = await h.member(h.work.id, 'Mia', 'member')
+  const labOwner = await h.member(h.lab.id, 'Lee', 'owner')
+  const request = (principal: typeof owner, spaceId?: string) => h.ctx.humanInbox.post({
+    kind: 'approval', to: [principal], from: { kind: 'human', principal }, title: 'Open an issue', body: 'Body',
+    ...spaceId === undefined ? {} : { spaceId },
+  })
+  const decide = async (principal: typeof owner, spaceId?: string) => {
+    const { id } = await request(principal, spaceId)
+    return (await h.ctx.humanInbox.decide(id, 'approved', { kind: 'human', principal })).state
+  }
+  await expect(decide(owner, h.work.id)).resolves.toBe('approved')
+  await expect(decide(owner)).rejects.toThrow(InboxDecisionForbidden)
+  await expect(decide(member, h.work.id)).rejects.toThrow(InboxDecisionForbidden)
+  await expect(decide(labOwner, h.work.id)).rejects.toThrow(InboxDecisionForbidden)
+})
+
+it('lets only the person a service names approve its request, and the Space owner reject it', async () => {
+  const h = await fixture()
+  const owner = await h.member(h.work.id, 'Wren', 'owner')
+  const member = await h.member(h.work.id, 'Mia', 'member')
+  const other = await h.member(h.work.id, 'Noah', 'member')
+  const post = () => h.ctx.humanInbox.post({
+    kind: 'approval', to: [member, owner, other], from: { kind: 'human', principal: member }, title: 'Open an issue', body: 'Body', spaceId: h.work.id,
+  })
+  const release = h.ctx.humanInbox.registerApprovalOwner(item => item.title === 'Open an issue' ? member : undefined)
+  const { id } = await post()
+  await expect(h.ctx.humanInbox.decide(id, 'approved', { kind: 'human', principal: owner })).rejects.toThrow(InboxDecisionForbidden)
+  await expect(h.ctx.humanInbox.decide(id, 'rejected', { kind: 'human', principal: other })).rejects.toThrow(InboxDecisionForbidden)
+  expect((await h.ctx.humanInbox.decide(id, 'approved', { kind: 'human', principal: member })).state).toBe('approved')
+  const second = await post()
+  expect((await h.ctx.humanInbox.decide(second.id, 'rejected', { kind: 'human', principal: owner })).state).toBe('rejected')
+  release()
+  const third = await post()
+  await expect(h.ctx.humanInbox.decide(third.id, 'approved', { kind: 'human', principal: member })).rejects.toThrow(InboxDecisionForbidden)
 })
 
 it('sends an organization escalation to the owners of the deciding Space', async () => {
@@ -231,4 +270,26 @@ it('adds no organization approvers while the organization Space is unknown', asy
   roots.push(bare)
   bare.provide('organizationPagesSpace', 'org')
   expect(organizationApprovers(bare)).toEqual([])
+})
+
+it.each([
+  ['an owner', 'ada', 'ada'],
+  ['a member', 'bo', 'bo'],
+  ['a guest', 'gil', undefined],
+  ['a removed member', 'rem', undefined],
+  ['nobody in the Space', 'zed', undefined],
+])('takes the signed-in account as the owner of a Session when it is %s', (_label, principalId, owner) => {
+  const ctx = new Context()
+  roots.push(ctx)
+  ctx.provide('organizationPagesSpace', 'org' as never)
+  ctx.provide('spaceRegistry', {
+    getAccountScope: () => ({ mode: 'account', principalId }),
+    listMembers: () => [
+      { principalId: 'ada', role: 'owner', status: 'active' },
+      { principalId: 'bo', role: 'member', status: 'active' },
+      { principalId: 'gil', role: 'guest', status: 'active' },
+      { principalId: 'rem', role: 'member', status: 'removed' },
+    ],
+  } as never)
+  expect(sessionOwner(ctx)).toBe(owner)
 })

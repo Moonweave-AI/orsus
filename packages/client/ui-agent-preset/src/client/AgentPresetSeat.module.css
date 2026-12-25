@@ -16,37 +16,17 @@
 }
 
 .seat {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   min-width: 0;
   max-width: min(100%, 240px);
-  min-height: 28px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
 }
 
-.seat:not(:disabled):hover,
 .seat[aria-expanded='true'] {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.seat:disabled {
-  cursor: default;
-  color: var(--dsw-alias-label-quaternary);
+  background: var(--dsw-state-hover);
 }
 
 .seatIcon {
   flex: none;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .seatLabel {
@@ -113,7 +93,7 @@
 
 .chevron {
   flex: none;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 /* Menu rows carry the name over its description: the id alone never said what
@@ -126,14 +106,14 @@
 }
 
 .itemName {
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-1);
 }
 
 .itemDesc {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-caption);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-3);
   white-space: normal;
 }

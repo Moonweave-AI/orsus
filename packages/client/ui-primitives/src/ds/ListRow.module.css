@@ -40,11 +40,11 @@
 button.main { cursor: pointer; }
 
 button.main:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, currentColor);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
-button.main:active { transform: scale(var(--dsw-press-scale, 0.97)); }
+button.main:active { transform: scale(var(--dsw-press-scale)); }
 
 .leading {
   display: inline-flex;
@@ -85,6 +85,8 @@ button.main:active { transform: scale(var(--dsw-press-scale, 0.97)); }
 }
 
 .actions {
+  position: absolute;
+  inset-inline-end: 0;
   display: flex;
   flex: none;
   align-items: center;
@@ -94,14 +96,19 @@ button.main:active { transform: scale(var(--dsw-press-scale, 0.97)); }
   transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
+/* Actions take no width at rest; while shown they stand in the trailing value's place. */
 .root:hover .actions,
-.root:focus-within .actions { opacity: 1; }
+.root:focus-within .actions { position: static; opacity: 1; }
 
-@media (hover: none) {
-  .actions { opacity: 1; }
+@media (hover: hover) {
+  .root:has(> .actions):is(:hover, :focus-within) .trailing { display: none; }
 }
 
-@media (max-width: 767.98px), (pointer: coarse) {
+@media (hover: none) {
+  .actions { position: static; opacity: 1; }
+}
+
+@media (pointer: coarse) {
   .md, .lg { height: var(--dsw-control-h-touch); }
 }
 

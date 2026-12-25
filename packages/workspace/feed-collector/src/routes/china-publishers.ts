@@ -1,7 +1,7 @@
 /** Anonymous article search and detail on Chinese publishers' public web endpoints. */
 import { createHash, randomBytes } from 'node:crypto'
 import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
-import { JSDOM } from 'jsdom'
+import { htmlParser } from '../html-parser.ts'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import { publicArticleUrl } from '../public-article-reader.ts'
@@ -24,7 +24,7 @@ const guancha = '观察者网'
 
 function text(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
-  return JSDOM.fragment(value).textContent.replace(/\s+/g, ' ').trim() || undefined
+  return htmlParser().JSDOM.fragment(value).textContent.replace(/\s+/g, ' ').trim() || undefined
 }
 
 function digits(value: unknown): string | undefined {
@@ -145,7 +145,7 @@ const jiemianSearch: NativeFeedSearchRoute = {
   sourceName: jiemian, flow: 'F5', accept: html, userAgent: DEFAULT_USER_AGENT,
   resolve: msg => withQuery('https://a.jiemian.com/index.php', { m: 'search', a: 'index', msg, type: 'news', opt: 'old' }),
   parse(body, query) {
-    const { window } = new JSDOM(body)
+    const { window } = new (htmlParser().JSDOM)(body)
     try {
       const document = window.document
       if (!query || document.querySelector('.search-content input.search-text')?.getAttribute('value') !== query
@@ -168,7 +168,7 @@ const leiphoneSearch: NativeFeedSearchRoute = {
   sourceName: leiphone, flow: 'F5', accept: html, userAgent: DEFAULT_USER_AGENT, alternateAddressOnReset: true,
   resolve: s => withQuery(`${leiphoneOrigin}/search`, { s, site: 'article' }),
   parse(body, query) {
-    const { window } = new JSDOM(body)
+    const { window } = new (htmlParser().JSDOM)(body)
     try {
       const document = window.document
       const form = document.querySelector('form[name="searchActionFrom"]')
@@ -199,7 +199,7 @@ const leiphoneHot: FeedInputAdapter = {
   },
   async readFixed(url, fetcher) {
     const response = await fetcher(url, { headers: { accept: html, 'user-agent': DEFAULT_USER_AGENT } })
-    const { window } = new JSDOM(await response.text())
+    const { window } = new (htmlParser().JSDOM)(await response.text())
     try {
       const document = window.document
       const canonical = document.querySelector('link[rel="canonical"], link[rel="cannoical"]')?.getAttribute('href')

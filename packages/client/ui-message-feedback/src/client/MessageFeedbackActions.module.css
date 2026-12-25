@@ -1,46 +1,29 @@
-.action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.action.action {
   /* Rides the Settings font-size axis like the host row's own actions
      (ui-chat MessageIconActions), so slot-injected buttons match their
      siblings at every size. */
-  width: calc(28px + var(--dsw-content-font-delta, 0px));
-  height: calc(28px + var(--dsw-content-font-delta, 0px));
-  padding: 6px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
+  width: calc(28px + var(--dsw-content-font-delta));
+  height: calc(28px + var(--dsw-content-font-delta));
+  padding: 0;
+  color: var(--dsw-text-3);
 }
 
 /* The 15px glyphs follow the same px delta as the text they serve; the CSS
    edge overrides each svg's own width/height attributes. */
 .action svg {
-  width: calc(15px + var(--dsw-content-font-delta, 0px));
-  height: calc(15px + var(--dsw-content-font-delta, 0px));
-}
-
-.action:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.action:disabled {
-  cursor: default;
-  opacity: 0.4;
+  width: calc(15px + var(--dsw-content-font-delta));
+  height: calc(15px + var(--dsw-content-font-delta));
 }
 
 /* A recorded rating stays legible without hover, so the signal survives a
    pointer leaving the row. */
 .action[data-active] {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .failure {
   padding-left: 4px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 20px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
 }

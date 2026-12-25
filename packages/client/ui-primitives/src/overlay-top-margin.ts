@@ -3,10 +3,11 @@
 /**
  * Resolve the top margin an overlay keeps from the viewport edge.
  * @param min - the overlay's own viewport margin in px, used as the floor.
+ * @param owner - the document that shows the overlay.
  * @returns the larger of `min` and the frame clearance plus 20px; fullscreen keeps only the 20px gap.
  */
-export function overlayTopMargin(min: number): number {
-  const root = document.documentElement
+export function overlayTopMargin(min: number, owner: Document = document): number {
+  const root = owner.documentElement
   const clearance = Number.parseFloat(getComputedStyle(root).getPropertyValue('--dsw-frame-top-clearance'))
   if (Number.isNaN(clearance)) return min
   return Math.max(min, (root.hasAttribute('data-fullscreen') ? 0 : clearance) + 20)

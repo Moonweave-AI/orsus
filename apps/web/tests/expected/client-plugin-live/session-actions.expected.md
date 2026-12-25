@@ -5,5 +5,10 @@
   - menuitem "Archive session"
   - menuitem "Copy Session ID"
   - separator
+  - menuitem "Download session log"
+  - menuitem "Feedback"
+  - separator
+  - menuitem "Delete session"
+  - separator
   - menuitem "Export session"
   - menuitem "Copy session ID"

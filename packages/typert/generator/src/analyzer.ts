@@ -2945,12 +2945,12 @@ function hasPackageSurface(model: PackageModel): boolean {
 
 function isDualFacePackage(manifest: Record<string, unknown>): boolean {
   const orsus = manifest.orsus
-  const dsh = manifest.dsh
+  const legacy = manifest.dsh
   const client = (orsus !== null && typeof orsus === 'object'
     ? (orsus as Record<string, unknown>).client
     : undefined)
-    ?? (dsh !== null && typeof dsh === 'object'
-      ? (dsh as Record<string, unknown>).client
+    ?? (legacy !== null && typeof legacy === 'object'
+      ? (legacy as Record<string, unknown>).client
       : undefined)
   return client !== null
     && typeof client === 'object'
@@ -3222,7 +3222,7 @@ function stringLiteralValue(node: ts.Node | undefined): string | undefined {
 }
 
 function isRemoteSegment(value: string): boolean {
-  // Generation bootstraps workspace artifacts before dsh-typert-protocol is built,
+  // Generation bootstraps workspace artifacts before orsus-typert-protocol is built,
   // so this extraction-only copy must mirror isTypertRemoteSegment().
   return value !== '.' && value !== '..' && /^[A-Za-z0-9_$.-]+$/.test(value)
 }

@@ -28,7 +28,8 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: context details placem
         const card = page.locator('[data-composer-card]')
         expect(await card.evaluate(element =>
           element.parentElement!.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom,
-        )).toBe(0)
+        // A blank Session has what a running one has under the card: the 30px status line and the 14px clearance.
+        )).toBe(44)
         const prompts = fixtureUserPrompts(await readFile(fixture, 'utf8'))
         expect(prompts).toHaveLength(1)
         const settled = scaffold.whenTurnSettled()
@@ -46,9 +47,9 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: context details placem
             above: getComputedStyle(dock).paddingTop,
             below: getComputedStyle(element.parentElement!).paddingBottom,
           }
-        })).toEqual({ above: '4px', below: '4px' })
+        })).toEqual({ above: '5px', below: '14px' })
         await trigger.click()
-        const panel = page.getByRole('dialog', { name: 'of context used', exact: true })
+        const panel = page.getByRole('dialog', { name: 'Context', exact: true })
         await panel.waitFor()
         for (const width of [390, 800, 1280]) {
           await page.setViewportSize({ width, height: 900 })
@@ -62,8 +63,8 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: context details placem
           })
           await expect.poll(async () => {
             const rect = await panel.boundingBox()
-            return rect !== null && rect.x >= 12 && rect.x + rect.width <= width - 12
-              && rect.y >= 12 && rect.y + rect.height <= 888
+            return rect !== null && rect.x >= 8 && rect.x + rect.width <= width - 8
+              && rect.y >= 8 && rect.y + rect.height <= 892
           }).toBe(true)
         }
         await panel.getByText('System prompt', { exact: true }).click()

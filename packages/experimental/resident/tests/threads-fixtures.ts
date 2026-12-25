@@ -51,7 +51,7 @@ export interface Disk {
  * @returns the storage media and Session root.
  */
 export async function makeDisk(): Promise<Disk> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-resident-threads-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-resident-threads-'))
   roots.push(root)
   vi.stubEnv('ORSUS_HOME', root)
   return { media: new MemoryStorageMedia(), sessions: join(root, 'sessions') }

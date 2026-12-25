@@ -9,7 +9,7 @@ import {
   computeSlotKey,
   createPgMemoryEngine,
 } from '../src/index.ts'
-import type { PgMemoryEngine } from '../src/index.ts'
+import type { NewFactAction, PgMemoryEngine } from '../src/index.ts'
 import {
   createMigratedTestEngine,
   createTestTenant,
@@ -272,6 +272,17 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
       searchTextCode: 'pg_advisory_xact_lock',
       entityIds: ['other_project'],
     })
+
+    // Writing a revision chunk again keeps the row, and the id it was first stored under.
+    const chunk = {
+      scopeId: 'project:other', objectType: 'observation' as const, objectId: obs3.observation.observationId,
+      objectRevision: 1, chunkIndex: 1, searchText: '另一个项目', entityIds: [],
+    }
+    const firstId = await engine.search.upsertSearchDocument(tenant, chunk)
+    await engine.conn.withTenantTransaction(tenant, client => client.query(
+      'UPDATE memory.search_documents SET doc_id = $2 WHERE doc_id = $1', [firstId, `${firstId}:elsewhere`],
+    ))
+    expect(await engine.search.upsertSearchDocument(tenant, chunk)).toBe(`${firstId}:elsewhere`)
 
     // CJK + English BM25 search restricted to project:mem.
     const cjkHits = await engine.search.searchBm25(tenant, {
@@ -1072,5 +1083,72 @@ describe('Real PostgreSQL + pgvector + ParadeDB BM25 Schema & RLS', () => {
     expect(subgraph.counterEvidenceEdges).toHaveLength(1)
     expect(subgraph.counterEvidenceEdges[0]?.relationType).toBe('contradicts')
     expect(subgraph.counterEvidenceEdges[0]?.isCounterEvidence).toBe(true)
+  })
+
+  it.each([
+    ['untrusted', 'verified', 'verified'], ['internal', 'internal', 'internal'], ['verified', 'internal', 'verified'],
+  ] as const)('raises a %s hypothesis restated with %s trust, which then records %s', async (held, restated, kept) => {
+    const namespace = 'project:guess'
+    const tenant = createTestTenant(`guess_${held}_${restated}`, [namespace])
+    await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const claim = {
+      kind: 'new' as const, namespace, cardinality: 'single' as const, subjectId: 'project', predicate: 'folder', value: 'Green',
+      statement: 'The folder is Green', validFrom: '2026-01-01T00:00:00Z', sourceRefs: [], evidenceLinks: [],
+    }
+    const commit = async (epistemicKind: 'hypothesis' | 'reported_fact', trust: string) => (await engine.facts.commitConsolidation(tenant, {
+      expectedScopeEpochs: { [namespace]: 0 }, actorId: 'writer',
+      actions: [{
+        ...claim, epistemicKind, qualifiers: { trust },
+        claimApplicability: { qualifiers: {}, sourceQualifiers: ['trust'], authoredHypothesis: epistemicKind === 'hypothesis' },
+      }],
+    })).results[0]
+    const guess = await commit('hypothesis', held)
+    const raised = await commit('reported_fact', restated)
+    expect(raised?.factId).toBe(guess?.factId)
+    const current = (await engine.facts.getFactHistory(tenant, guess?.factId ?? '')).filter(fact => fact.recordedTo === null)
+    expect(current).toMatchObject([{ revision: 2, epistemicStatus: 'supported', qualifiers: { trust: kept } }])
+  })
+
+  it('competes a bounded claim with a fact of the same applicability stored under a write-source slot', async () => {
+    const namespace = 'project:applicability'
+    const tenant = createTestTenant('applicability', [namespace])
+    await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const base = {
+      kind: 'new' as const, namespace, cardinality: 'single' as const, subjectId: 'project', predicate: 'folder',
+      epistemicKind: 'reported_fact' as const, validFrom: '2026-01-01T00:00:00Z', sourceRefs: [], evidenceLinks: [],
+    }
+    const commit = async (action: NewFactAction) => (await engine.facts.commitConsolidation(tenant, {
+      expectedScopeEpochs: { [namespace]: 0 }, actorId: 'writer', actions: [action],
+    })).results[0]
+    const stored = async (value: string, region: string) => commit({
+      ...base, value, statement: value, qualifiers: { region, source_session: value },
+    })
+    const eu = await stored('Green', 'eu')
+    const us = await stored('Amber', 'us')
+    const bounded = await commit({
+      ...base, value: 'Blue', statement: 'Blue', validTo: '2027-01-01T00:00:00Z', qualifiers: { region: 'eu' },
+      claimApplicability: { qualifiers: { region: 'eu' }, sourceQualifiers: ['source_session'], authoredHypothesis: false },
+      onConflictValue: 'record_disputed',
+    })
+    expect(bounded?.appliedKind).toBe('disputed')
+    const slot = async (id: string | undefined) => (await engine.facts.getFactHistory(tenant, id ?? ''))[0]?.slotKey
+    expect(await slot(bounded?.factId)).toBe(await slot(eu?.factId))
+    expect(await slot(bounded?.factId)).not.toBe(await slot(us?.factId))
+  })
+
+  it('refuses a supported restatement of a hypothesis while another value is current', async () => {
+    const namespace = 'project:contested-guess'
+    const tenant = createTestTenant('contested_guess', [namespace])
+    await engine.scopes.ensureScope(tenant, { scopeId: namespace, namespaceKind: 'project' })
+    const commit = async (value: string, epistemicKind: 'hypothesis' | 'reported_fact') => engine.facts.commitConsolidation(tenant, {
+      expectedScopeEpochs: { [namespace]: 0 }, actorId: 'writer',
+      actions: [{
+        kind: 'new', namespace, cardinality: 'single', subjectId: 'project', predicate: 'folder', value, statement: value,
+        epistemicKind, validFrom: '2026-01-01T00:00:00Z', sourceRefs: [], evidenceLinks: [],
+      }],
+    })
+    await commit('Green', 'reported_fact')
+    await commit('Blue', 'hypothesis')
+    await expect(commit('Blue', 'reported_fact')).rejects.toBeInstanceOf(ConflictError)
   })
 })

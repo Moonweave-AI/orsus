@@ -32,6 +32,7 @@
         "@moonweaveai/orsus-api-session-controller/client"
       ],
       "inject": [
+        "@moonweaveai/orsus-api-remotes",
         "@moonweaveai/orsus-api-session-controller",
         "@moonweaveai/orsus-client-locale",
         "@moonweaveai/orsus-client-ui-conversation",
@@ -54,6 +55,8 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-api-remotes": "workspace:*",
     "@moonweaveai/orsus-api-session-controller": "workspace:*",
     "@moonweaveai/orsus-client-locale": "workspace:*",
     "@moonweaveai/orsus-client-store": "workspace:*",
@@ -69,9 +72,13 @@
     "@moonweaveai/orsus-client-ui-workspace": "workspace:*",
     "@moonweaveai/orsus-experimental-agent-team": "workspace:*",
     "@moonweaveai/orsus-experimental-client-workspace-store": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident-profile-controller": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-comms": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subagent": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "@moonweaveai/cordis": "workspace:~",
+    "lucide-react": "1.76.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

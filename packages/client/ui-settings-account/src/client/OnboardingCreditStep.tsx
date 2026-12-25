@@ -21,7 +21,7 @@ export function OnboardingCreditStep({ t, heading, busy, funded, canRecharge, on
       <p className={css.heroDescription}>{t('onboardingCreditDescription')}</p>
       <div className={css.creditActions}>
         <Button className={css.action} variant="primary" disabled={busy || (!funded && !canRecharge)} onClick={funded ? onContinue : onRecharge}>{t(funded ? 'onboardingContinue' : 'onboardingTopUp')}</Button>
-        <Button variant="outline" className={css.action} disabled={busy || (funded && !canRecharge)} onClick={funded ? onRecharge : onLater}>{t(funded ? 'onboardingFundedTopUp' : 'onboardingLater')}</Button>
+        <Button variant="secondary" className={css.action} disabled={busy || (funded && !canRecharge)} onClick={funded ? onRecharge : onLater}>{t(funded ? 'onboardingFundedTopUp' : 'onboardingLater')}</Button>
       </div>
     </div>
   </div>

@@ -2,5 +2,6 @@
   - heading "删除 minimax-cn？" [level=2]
   - button "关闭"
   - paragraph: 删除 minimax-cn 会移除其配置；其使用的凭证（如有）由其他位置管理，将会保留。
+  - paragraph: 没有报告使用此服务商的内容。
   - button "取消"
   - button "删除 minimax-cn"

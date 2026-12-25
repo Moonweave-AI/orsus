@@ -124,7 +124,7 @@ describe('web e2e: generic file upload through the real assembly', () => {
 
     await page.getByRole('tab', { name: 'Trajectory', exact: true }).click()
     await page.getByLabel('Trajectory timeline').waitFor({ timeout: 30_000 })
-    const row = page.getByRole('row', { name: `USER, Images ×1 · Files ×1 · ${PROMPT}`, exact: true })
+    const row = page.getByRole('row', { name: `User, Images ×1 · Files ×1 · ${PROMPT}`, exact: true })
     await row.waitFor({ timeout: 10_000 })
     const ledger = await captureStableAria(page, '[data-trajectory-row-key][aria-label*="Files ×1"]', scaffold.workspaceCwd)
     await row.click()
@@ -274,7 +274,7 @@ describe('web e2e: generic file upload through the real assembly', () => {
     await expect.poll(() => rail.locator(':scope > *').count(), { timeout: 10_000 }).toBe(2)
     await input.fill(PROMPT)
     // Send unlocks only after the upload receipt lands (the staged file gate).
-    const send = page.getByRole('button', { name: 'Send message' })
+    const send = page.getByRole('button', { name: 'Send', exact: true })
     await send.waitFor({ state: 'visible', timeout: 15_000 })
     await expect.poll(() => send.isEnabled(), { timeout: 15_000 }).toBe(true)
     const settled = scaffold.whenTurnSettled()
@@ -333,6 +333,9 @@ describe('web e2e: generic file upload through the real assembly', () => {
     await expect.poll(() => page.getByText('UPLOAD_ROUND_OK', { exact: false }).count(), { timeout: 15_000 })
       .toBeGreaterThanOrEqual(1)
     await page.getByTitle(FILE_NAME).first().waitFor({ timeout: 10_000 })
+    // The title and the usage lines reach the page shortly after the Turn ends.
+    await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Read the attached file' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: /^17\.3K tok/ }).waitFor({ timeout: 10_000 })
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
   })
@@ -399,7 +402,7 @@ describe('web e2e: generic file upload through the real assembly', () => {
       await page.reload({ waitUntil: 'load' })
       acknowledgeReloadConnectionLoss(tripwire, warningStart)
       await page.getByRole('tab', { name: 'Trajectory', exact: true }).click()
-      await page.getByRole('row', { name: `USER, Images ×1 · Files ×1 · ${PROMPT}`, exact: true }).click()
+      await page.getByRole('row', { name: `User, Images ×1 · Files ×1 · ${PROMPT}`, exact: true }).click()
       await page.getByRole('tab', { name: 'Preview', exact: true }).click()
       const panel = page.getByRole('tabpanel')
       const thumbnail = panel.locator('[data-variant="thumbnail"]')

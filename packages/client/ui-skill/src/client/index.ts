@@ -6,7 +6,7 @@
  * text and the prompt ships the same literal (plain-text-reference decision;
  * see .agents/notes/archived/architecture/2026-07-25-web-input-machine-and-slash-pipeline.md);
  * determinism
- * lives host-side — the pre-step boundary (`dsh-tool-skill`) recognizes a
+ * lives host-side — the pre-step boundary (`orsus-tool-skill`) recognizes a
  * leading `/name` naming a user-invocable skill and injects the rendered
  * body for every entry point, including `disable-model-invocation` skills the
  * model-side catalog never lists (issue #1470). The RPC rides the plugin's
@@ -29,8 +29,9 @@
  * Catalog RPCs retain an existing Client Session through completion and
  * wait for its initial history open to succeed before contacting the Host.
  *
- * This browser half also owns the `skill` keyed toolview: a replay-stable
- * accent row derived only from each logged call/result slice.
+ * This browser half also owns the `skill` keyed toolview, a replay-stable
+ * accent row derived only from each logged call/result slice, and the
+ * controls that trust project folders for skill loading.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
@@ -52,7 +53,11 @@ import { SkillRow } from './SkillRow.tsx'
 import { SkillReference, type SkillReferenceInjected } from './SkillReference.tsx'
 import { skillReferenceRule } from './user-text-rules.ts'
 export type {} from './user-text-rules.ts'
-import { en, NS, zh, type SkillKey } from './locales.ts'
+import { en, FOLDERS_NS, foldersEn, foldersZh, NS, zh, type SkillFoldersKey, type SkillKey } from './locales.ts'
+import { TrustedFoldersNotice, TrustedFoldersSection } from './TrustedFolders.tsx'
+import { createTrustedFolders, type OpenFolder } from './trusted-folders.ts'
+// Type-only: the `settings.section` slot.
+import type {} from '@moonweaveai/orsus-client-ui-settings/client'
 
 declare module '@moonweaveai/orsus-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -62,9 +67,18 @@ declare module '@moonweaveai/orsus-api-session-controller/client' {
 }
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
+  interface SlotMap {
+    /**
+     * Folder-level notices above a Skills list, declared by the page that lists skills.
+     */
+    'skills.folders': { kind: 'list'; scope: 'root' }
+  }
+
   interface LocaleNamespaceMap {
     /** The dedicated skill tool row's copy. */
     skill: SkillKey
+    /** The trusted-folder controls' copy. */
+    skillFolders: SkillFoldersKey
   }
 }
 
@@ -225,7 +239,7 @@ export function apply(ctx: ClientContext): void {
       // Plain-text-reference decision (web-input-machine note): the pick
       // lands plain text and the prompt ships the same
       // literal. Determinism lives host-side — the host's
-      // pre-step boundary (dsh-tool-skill) recognizes the leading /name and
+      // pre-step boundary (orsus-tool-skill) recognizes the leading /name and
       // injects the rendered body for every entry point. A name shared with a
       // host command still resolves to the command: adjudication claims the
       // line client-side before it ever becomes a prompt.
@@ -244,6 +258,23 @@ export function apply(ctx: ClientContext): void {
       },
     }),
   }, SkillReference))
+
+  // A child fiber, so the '/' source does not depend on the folder controls' Remote.
+  ctx.inject(['remote.skillFolders'], (inner) => {
+    inner.effect(() => inner.locale.register(FOLDERS_NS, { zh: foldersZh, en: foldersEn }), 'ui-skill: folder dictionaries')
+    const foldersT = inner.locale.bind(FOLDERS_NS)
+    // The Space UI provides the picker; a composition without it only lists folders.
+    const folders = createTrustedFolders(inner.remote.skillFolders, clearAll,
+      () => (inner as { get(name: string): OpenFolder | undefined }).get('uiSpaceMountDirectory'))
+    inner.on('connection/reset', folders.refresh)
+    inner.slots.inject('skills.folders', () => inner.slots.register({
+      name: 'skills.folders', id: 'trusted-folders', order: 10, locale: FOLDERS_NS, inject: () => folders,
+    }, TrustedFoldersNotice))
+    inner.slots.inject('settings.section', () => inner.slots.register({
+      name: 'settings.section', id: 'trusted-folders', order: 21, locale: FOLDERS_NS, inject: () => folders,
+      label: () => foldersT('folders.section'),
+    }, TrustedFoldersSection))
+  })
 
   const inputTriggers = ctx.get('inputTriggers') as InputTriggerServiceContract
   // A preset decides which skill providers an agent reads, so a switched

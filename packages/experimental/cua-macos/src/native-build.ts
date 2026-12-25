@@ -43,13 +43,13 @@ function unpackAsarPath(targetPath: string): string {
  * @returns Absolute executable path.
  */
 export function nativeExecutablePath(packageRoot: string, architecture: NativeArchitecture): string {
-  return join(unpackAsarPath(packageRoot), 'native', 'bin', `darwin-${architecture}`, 'dsh-cua-native')
+  return join(unpackAsarPath(packageRoot), 'native', 'bin', `darwin-${architecture}`, 'orsus-cua-native')
 }
 
 /**
  * Recognize the repository-owned package location before allowing local compilation.
  * @param packageRoot - Real directory containing this package.
- * @returns True only for a CUA package in a DSH source checkout.
+ * @returns True only for a CUA package in an Orsus source checkout.
  */
 export async function isSourcePackage(packageRoot: string): Promise<boolean> {
   const root = resolve(packageRoot, '../../..')
@@ -82,7 +82,7 @@ async function compileNative(spec: NativeBuildSpec, signal: AbortSignal, executa
   const scratch = join(nativeRoot, '.build', `runtime-${spec.architecture}`)
   const handle = spec.subprocess.spawn({
     argv: ['/usr/bin/xcrun', 'swift', 'build', '--package-path', nativeRoot,
-      '--scratch-path', scratch, '--configuration', 'release', '--product', 'dsh-cua-native',
+      '--scratch-path', scratch, '--configuration', 'release', '--product', 'orsus-cua-native',
       '--arch', spec.architecture === 'x64' ? 'x86_64' : 'arm64'],
     cwd: spec.packageRoot, signal, graceMs: spec.graceMs,
     stdio: { stdin: 'ignore', stdout: { maxBytes: 65_536 }, stderr: { maxBytes: 65_536 } },
@@ -98,7 +98,7 @@ async function compileNative(spec: NativeBuildSpec, signal: AbortSignal, executa
     const diagnostics = `${handle.collected.stdout?.readFrom(0).text ?? ''}${handle.collected.stderr?.readFrom(0).text ?? ''}`
     throw new Error(`Computer Use native preparation failed (${String(outcome.exitCode)}, ${String(outcome.signal)}): ${diagnostics}`)
   }
-  const built = await readFile(join(scratch, 'release', 'dsh-cua-native'))
+  const built = await readFile(join(scratch, 'release', 'orsus-cua-native'))
   let previous: Buffer | undefined
   try { previous = await readFile(executable) } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
@@ -115,7 +115,7 @@ async function retainPreparedExecutable(
   signal: AbortSignal,
 ): Promise<string> {
   const digest = createHash('sha256').update(bytes).digest('hex')
-  const runtime = join(nativeRoot, '.build', 'prepared', architecture, digest, 'dsh-cua-native')
+  const runtime = join(nativeRoot, '.build', 'prepared', architecture, digest, 'orsus-cua-native')
   await mkdir(dirname(runtime), { recursive: true })
   let retained: Buffer | undefined
   try { retained = await readFile(runtime) } catch (error) {

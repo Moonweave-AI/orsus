@@ -6,6 +6,7 @@
 
 import { homedir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
+import { splitCommandTokens } from './extension-source.ts'
 
 /**
  * One spec read into its form and the parts an inspection needs. A git spec
@@ -179,16 +180,6 @@ export function parseInstallSpec(raw: string): ParsedInstallSpec {
   }
   if (range === '') throw invalid(spec, 'a version after @ must not be empty')
   return range === undefined ? { kind: 'registry', spec, name } : { kind: 'registry', spec, name, range }
-}
-
-/** Split a CLI command line into tokens while stripping matching single or double quotes. */
-function splitCommandTokens(commandLine: string): string[] {
-  const parts = commandLine.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
-  return parts.map(part =>
-    (part.startsWith('"') && part.endsWith('"')) || (part.startsWith("'") && part.endsWith("'"))
-      ? part.slice(1, -1)
-      : part,
-  )
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {

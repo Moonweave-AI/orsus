@@ -74,8 +74,8 @@
 .kind {
   gap: 2px;
   padding: 2px;
-  border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border: 0;
+  border-radius: var(--dsw-radius-control);
   background: var(--dsw-bg-sunken);
 }
 
@@ -84,7 +84,7 @@
 }
 
 .kind > [aria-pressed='true'] {
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-state-selected);
 }
 
 .step {
@@ -134,7 +134,7 @@ textarea.control {
 }
 
 .dayGroup [aria-pressed='true'] {
-  border-color: var(--dsw-alias-label-primary);
+  background: var(--dsw-state-selected);
 }
 
 .error {
@@ -184,7 +184,7 @@ textarea.control {
 }
 
 .editFooter {
-  background: color-mix(in srgb, var(--dsw-bg-sunken) 50%, transparent);
+  background: var(--dsw-bg-sunken);
 }
 
 .editFooter .trash {

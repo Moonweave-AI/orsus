@@ -5,10 +5,12 @@
 
 import { createElement, type ReactNode } from 'react'
 import type { EntityAdapter, EntityRegistryService, EntityRenderProps, EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { EntityPillShell, kit, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityPillShell, kit, matchesEntityQuery, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { PeopleT } from './locales.ts'
+import { formatCount } from './count-label.ts'
 import { ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
+import { teamDisplayName } from './team-name.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 
 /** Navigation and copy dependencies for the People entity adapters. */
@@ -17,17 +19,16 @@ export interface PeopleEntityAdapterOptions {
   readonly t: PeopleT
   readonly openPeek: (id: string) => void
   readonly openPanel: () => void
-}
-
-function matchesQuery(query: string, fields: readonly (string | undefined)[]): boolean {
-  const needle = query.trim().toLowerCase()
-  if (needle === '') return true
-  return fields.some(field => field !== undefined && field.toLowerCase().includes(needle))
+  /** The catalog name of an agent's stored model route; the route itself when absent. */
+  readonly modelName?: ((route: string) => string) | undefined
 }
 
 function personStatusMeta(person: PersonEntity, t: PeopleT): { readonly badge: string; readonly tone: EntityStatusTone } {
   if (person.status === 'retired') {
     return { badge: t('retired'), tone: 'neutral' }
+  }
+  if (person.status === 'removed') {
+    return { badge: t('state.removed'), tone: 'neutral' }
   }
   if (person.status === 'invited') {
     return { badge: t('invited.pending'), tone: 'warning' }
@@ -66,10 +67,12 @@ function findPersonRole(store: WorkspaceStore, person: PersonEntity): RoleEntity
   return roles.items.find(role => role.holder === person.id)
 }
 
-function personSubtitle(store: WorkspaceStore, person: PersonEntity, role: RoleEntity | undefined): string | undefined {
+function personSubtitle(
+  store: WorkspaceStore, person: PersonEntity, role: RoleEntity | undefined, t: PeopleT, modelName: (route: string) => string,
+): string | undefined {
   const team = role !== undefined ? store.view('team').byId.get(role.team) : undefined
-  const handle = person.kind === 'agent' ? person.model : person.email
-  const parts = [role?.name ?? person.title, team?.name, handle]
+  const handle = person.kind === 'agent' ? person.model === undefined ? undefined : modelName(person.model) : person.email
+  const parts = [role?.name ?? person.title, teamDisplayName(team, t), handle]
     .filter((part): part is string => part !== undefined && part.trim() !== '')
   return parts.length > 0 ? parts.join(' · ') : undefined
 }
@@ -79,11 +82,12 @@ function snapshotOfPerson(
   person: PersonEntity,
   kind: 'person' | 'agent',
   t: PeopleT,
+  modelName: (route: string) => string,
 ): EntitySnapshot {
   const role = findPersonRole(store, person)
   const { badge, tone } = personStatusMeta(person, t)
   const icon = person.kind === 'agent' ? 'agent' : 'person'
-  const subtitle = personSubtitle(store, person, role)
+  const subtitle = personSubtitle(store, person, role, t, modelName)
   const excerpt = person.about?.trim()
   return {
     status: 'ready',
@@ -103,14 +107,14 @@ function snapshotOfTeam(store: WorkspaceStore, team: TeamEntity, t: PeopleT): En
   const roleCount = store.view('role').items.filter(role => role.team === team.id).length
   const owner = team.owner !== undefined ? store.view('person').byId.get(team.owner) : undefined
   const subtitle = owner !== undefined ? `${t('coordinator')}: ${owner.name}` : t('team')
-  const excerpt = team.purpose.trim()
+  const excerpt = team.nameKey !== undefined && team.purpose === team.name ? '' : team.purpose.trim()
   return {
     status: 'ready',
     kind: 'team',
     id: team.id,
-    title: team.name.trim() || team.id,
+    title: teamDisplayName(team, t).trim() || team.id,
     subtitle,
-    badge: t('graph.roles', { count: roleCount }),
+    badge: formatCount(t, 'count.roles', roleCount),
     icon: 'team',
     statusTone: 'info',
     ...(excerpt === '' ? {} : { excerpt }),
@@ -118,22 +122,27 @@ function snapshotOfTeam(store: WorkspaceStore, team: TeamEntity, t: PeopleT): En
   }
 }
 
-function snapshotOfRole(store: WorkspaceStore, role: RoleEntity, t: PeopleT): EntitySnapshot {
-  const team = store.view('team').byId.get(role.team)
-  const holder = role.holder !== undefined ? store.view('person').byId.get(role.holder) : undefined
-  const subtitleParts = [
-    team?.name,
-    holder !== undefined ? `${t('holder')}: ${holder.name}` : t('vacant'),
-  ].filter((part): part is string => part !== undefined && part.trim() !== '')
-  const excerpt = role.desc.trim()
+/** What a role shows wherever it is referenced: its name, its team and holder, and whether it is vacant. */
+function roleSummary(role: RoleEntity, teamName: string | undefined, holder: PersonEntity | undefined, t: PeopleT) {
+  const subtitleParts = [teamName, holder !== undefined ? `${t('holder')}: ${holder.name}` : t('vacant')]
+    .filter((part): part is string => part !== undefined && part.trim() !== '')
   return {
-    status: 'ready',
     kind: 'role',
     id: role.id,
     title: role.name.trim() || role.id,
     ...(subtitleParts.length > 0 ? { subtitle: subtitleParts.join(' · ') } : {}),
     badge: holder !== undefined ? holder.name : t('vacant'),
-    icon: 'role',
+    icon: 'role' as const,
+  }
+}
+
+function snapshotOfRole(store: WorkspaceStore, role: RoleEntity, t: PeopleT): EntitySnapshot {
+  const team = store.view('team').byId.get(role.team)
+  const holder = role.holder !== undefined ? store.view('person').byId.get(role.holder) : undefined
+  const excerpt = role.desc.trim()
+  return {
+    status: 'ready',
+    ...roleSummary(role, teamDisplayName(team, t), holder, t),
     statusTone: holder !== undefined ? 'success' : 'warning',
     ...(excerpt === '' ? {} : { excerpt }),
     data: role,
@@ -147,16 +156,19 @@ function searchPeople(
   entityKind: 'person' | 'agent',
   query: string,
   limit: number,
+  modelName: (route: string) => string,
 ): readonly EntitySearchCandidate[] {
   const out: EntitySearchCandidate[] = []
   for (const person of store.view('person').items) {
     if (person.kind !== filterKind) continue
     const role = findPersonRole(store, person)
     const team = role !== undefined ? store.view('team').byId.get(role.team) : undefined
-    if (!matchesQuery(query, [person.name, person.email, person.title, person.model, person.about, role?.name, team?.name, person.id])) {
+    const fields = [person.name, person.email, person.title, person.model,
+      person.model === undefined ? undefined : modelName(person.model), person.about, role?.name, teamDisplayName(team, t), person.id]
+    if (!matchesEntityQuery(query, fields)) {
       continue
     }
-    const subtitle = personSubtitle(store, person, role)
+    const subtitle = personSubtitle(store, person, role, t, modelName)
     const { badge } = personStatusMeta(person, t)
     out.push({
       kind: entityKind,
@@ -212,7 +224,7 @@ export function registerPeopleEntityAdapters(
   registry: EntityRegistryService,
   options: PeopleEntityAdapterOptions,
 ): () => void {
-  const { store, t, openPeek, openPanel } = options
+  const { store, t, openPeek, openPanel, modelName = (route: string) => route } = options
 
   const openPersonOrAgent = (id: string, mode: 'peek' | 'main'): void => {
     if (mode === 'main') openPanel()
@@ -223,10 +235,10 @@ export function registerPeopleEntityAdapters(
     kind: 'person',
     peek: (id) => {
       const person = store.view('person').byId.get(id)
-      return person === undefined ? undefined : snapshotOfPerson(store, person, 'person', t)
+      return person === undefined ? undefined : snapshotOfPerson(store, person, 'person', t, modelName)
     },
     subscribe: listener => store.subscribe(listener),
-    search: (query, limit) => searchPeople(store, t, 'human', 'person', query, limit),
+    search: (query, limit) => searchPeople(store, t, 'human', 'person', query, limit, modelName),
     open: (ref, mode) => { openPersonOrAgent(ref.id, mode) },
     renderChip: renderPersonChip,
   }
@@ -235,10 +247,10 @@ export function registerPeopleEntityAdapters(
     kind: 'agent',
     peek: (id) => {
       const person = store.view('person').byId.get(id)
-      return person === undefined ? undefined : snapshotOfPerson(store, person, 'agent', t)
+      return person === undefined ? undefined : snapshotOfPerson(store, person, 'agent', t, modelName)
     },
     subscribe: listener => store.subscribe(listener),
-    search: (query, limit) => searchPeople(store, t, 'agent', 'agent', query, limit),
+    search: (query, limit) => searchPeople(store, t, 'agent', 'agent', query, limit, modelName),
     open: (ref, mode) => { openPersonOrAgent(ref.id, mode) },
     renderChip: renderPersonChip,
   }
@@ -254,14 +266,15 @@ export function registerPeopleEntityAdapters(
       const out: EntitySearchCandidate[] = []
       for (const team of store.view('team').items) {
         const owner = team.owner !== undefined ? store.view('person').byId.get(team.owner) : undefined
-        if (!matchesQuery(query, [team.name, team.purpose, owner?.name, team.id])) continue
+        const displayName = teamDisplayName(team, t)
+        if (!matchesEntityQuery(query, [displayName, team.purpose, owner?.name, team.id])) continue
         const roleCount = store.view('role').items.filter(role => role.team === team.id).length
         out.push({
           kind: 'team',
           id: team.id,
-          title: team.name.trim() || team.id,
+          title: displayName.trim() || team.id,
           subtitle: owner !== undefined ? `${t('coordinator')}: ${owner.name}` : t('team'),
-          badge: t('graph.roles', { count: roleCount }),
+          badge: formatCount(t, 'count.roles', roleCount),
           icon: 'team',
         })
         if (out.length >= limit) break
@@ -286,17 +299,9 @@ export function registerPeopleEntityAdapters(
       for (const role of store.view('role').items) {
         const team = store.view('team').byId.get(role.team)
         const holder = role.holder !== undefined ? store.view('person').byId.get(role.holder) : undefined
-        if (!matchesQuery(query, [role.name, role.desc, team?.name, holder?.name, role.id])) continue
-        const subtitleParts = [team?.name, holder !== undefined ? `${t('holder')}: ${holder.name}` : t('vacant')]
-          .filter((part): part is string => part !== undefined && part.trim() !== '')
-        out.push({
-          kind: 'role',
-          id: role.id,
-          title: role.name.trim() || role.id,
-          ...(subtitleParts.length > 0 ? { subtitle: subtitleParts.join(' · ') } : {}),
-          badge: holder !== undefined ? holder.name : t('vacant'),
-          icon: 'role',
-        })
+        const teamName = teamDisplayName(team, t)
+        if (!matchesEntityQuery(query, [role.name, role.desc, teamName, holder?.name, role.id])) continue
+        out.push(roleSummary(role, teamName, holder, t))
         if (out.length >= limit) break
       }
       return out

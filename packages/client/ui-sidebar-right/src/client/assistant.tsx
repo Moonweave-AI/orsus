@@ -18,7 +18,8 @@ export interface AssistantLauncherInjected {
   /** Shortcut catalog and assistant open state behind the button's active state and shortcut hint. */
   readonly hooks: {
     readonly shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
-    readonly assistant: ObservableSnapshot<{ readonly open: boolean }>
+    /** `tools` marks a Session view opened for a tool tab, which leaves the button inactive. */
+    readonly assistant: ObservableSnapshot<{ readonly open: boolean; readonly tools?: true }>
   }
 }
 
@@ -38,26 +39,23 @@ export interface AssistantConversationInjected {
 }
 
 /**
- * Offer the conversation assistant on application panels that share the work area.
- * @param props - panel selection, localized copy, and the real Session opener.
- * @returns the quiet top-bar icon button and any opening error.
+ * Offer the conversation assistant from the top-right chrome on every page, the Conversation included.
+ * @param props - localized copy, the assistant open state and shortcut, and the real Session opener.
+ * @returns the 28px icon button and any opening error.
  */
-export function AssistantLauncher({ usePanelInfo, useShortcuts, useAssistant, openAssistant, t }:
-PropsRuntime<'shell.topbar'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
+export function AssistantLauncher({ useShortcuts, useAssistant, openAssistant, t }:
+PropsRuntime<'sidebar.right.chrome.leading'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'assistant.open'))
-  const open = useAssistant(value => value.open)
-  const showLauncher = usePanelInfo(({ activePanelId }) => activePanelId !== null && activePanelId !== 'sessions')
+  const open = useAssistant(value => value.open && value.tools !== true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!showLauncher) return null
   return <div className={css.launcher}>
     {error === null ? null : <p className={css.error} role="alert">{error}</p>}
-    <Tooltip label={t('assistant.open')} shortcutKeys={shortcut?.keys} side="bottom"><button type="button" className={css.button}
-      data-active={open || undefined} aria-label={t('assistant.open')} aria-keyshortcuts={shortcut?.aria} disabled={pending} onClick={() => {
+    <Tooltip label={t('assistant.ask')} shortcutKeys={shortcut?.keys} side="bottom"><button type="button" className={css.button}
+      data-active={open || undefined} aria-expanded={open} aria-label={t('assistant.ask')} aria-keyshortcuts={shortcut?.aria} disabled={pending} onClick={() => {
         setPending(true); setError(null)
         void openAssistant().catch(() => { setError(t('assistant.failed')) }).finally(() => { setPending(false) })
-      }}><IconSparkleRegular size={16} /><span>{t('assistant.ask')}</span>
-      {!open && shortcut !== undefined && <kbd className={css.kbd} aria-hidden="true">{shortcut.keys.join('')}</kbd>}</button></Tooltip>
+      }}><IconSparkleRegular size={16} /></button></Tooltip>
   </div>
 }
 
@@ -121,5 +119,5 @@ PropsRuntime<'sidebar.right.pane.tab'> & PropsRenderFactories & PropsLocale<'sid
  */
 export function AssistantTitle({ useTabInfo }: PropsRuntime<'sidebar.right.pane.tab.title'>) {
   const { tab } = useTabInfo()
-  return <><IconAgentPresetOutlineRegular size={16} />{tab.title}</>
+  return <><IconAgentPresetOutlineRegular size={16} /><span>{tab.title}</span></>
 }

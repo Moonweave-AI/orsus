@@ -16,7 +16,12 @@ declare module '@moonweaveai/cordis' {
      * @param payload - the space and why it changed.
      * @mode emit
      */
-    'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: SpaceProjectRenamed }): void
+    'space/changed'(payload: {
+      readonly spaceId: string
+      readonly reason: string
+      readonly rename?: SpaceProjectRenamed
+      readonly accessKept?: true
+    }): void
   }
 }
 
@@ -724,10 +729,22 @@ export interface SpaceProjectExecutionState {
 /** Request a level of access to a page the requester cannot reach; the Remote carries no page title. */
 export interface SpaceAccessRequestRequest {
   readonly spaceId: string
+  /** What `pageId` names; a page when omitted. */
+  readonly kind?: 'page' | 'session' | 'file'
+  /** Id of the page, Session, or file. */
   readonly pageId: string
   readonly actorId: string
   readonly level: 'read' | 'comment' | 'write'
   readonly note?: string
+}
+
+/** One member's standing on one page, Session, or file. */
+export interface SpaceAccessStateRequest {
+  readonly spaceId: string
+  readonly kind: 'page' | 'session' | 'file'
+  /** Id of the page, Session, or file. */
+  readonly pageId: string
+  readonly actorId: string
 }
 
 /** Open access requests the actor may decide. */

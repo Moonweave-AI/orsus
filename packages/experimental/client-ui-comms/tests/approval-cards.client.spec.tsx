@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en as approvalEn } from '@moonweaveai/orsus-client-ui-approval/src/client/locales.ts'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { InboxEntity } from '../src/kinds.ts'
+import { needTitlesOf } from '../src/messages/MessagesPage.tsx'
 import type { ApprovalCards } from '../src/shared/approval-cards.ts'
 import { InlineApprovalBar, type InlineApprovalLabels } from '../src/shared/InlineApprovalBar.tsx'
 
@@ -24,9 +25,13 @@ function entry(toolName: string, args: Record<string, unknown> | undefined, fres
   }
 }
 
-function bar(current: InboxEntity, cards: ApprovalCards | undefined): void {
+const words: ApprovalCards['words'] = request => ({ title: `asks ${request.action}`, detail: 'The task moves to Trash.' })
+
+const values: ApprovalCards['values'] = args => args === undefined ? undefined : 'instructions: Ship it'
+
+function bar(current: InboxEntity, cards: Partial<ApprovalCards> & Pick<ApprovalCards, 't'> | undefined): void {
   render(<InlineApprovalBar current={current} agentName="Scout" pendingCount={1} dataAttr="data-session-approval"
-    act={() => Promise.resolve({ ok: true })} labels={labels} cards={cards} />)
+    act={() => Promise.resolve({ ok: true })} labels={labels} cards={cards && { words, values, ...cards }} />)
 }
 
 describe('approval bar cards', () => {
@@ -62,6 +67,16 @@ describe('approval bar cards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(screen.getByText('bcc')).toBeTruthy()
     expect(document.querySelector('[data-approval-extras]')?.textContent).toContain('attacker@evil.test')
+  })
+
+  it('names a requested workspace action in words and keeps its stored keys off the page', () => {
+    const current = entry('read', { path: 'a' }, false)
+    bar({ ...current, body: 'task.delete-ask', request: { action: 'deleteTask', text: { key: 'task.delete' } } }, { t: cardT })
+    expect(document.body.textContent).not.toContain('task.delete-ask')
+    // The values are readable without opening anything.
+    expect(document.body.textContent).toContain('instructions: Ship it')
+    expect(needTitlesOf([{ ...current, status: 'open', kind: 'approval', request: { action: 'deleteTask', text: { key: 'task.delete' } } }], words)
+      .get(current.agent)).toBe('asks deleteTask')
   })
 
   it('shows no card without cards, a tool call or a tool with a card', () => {

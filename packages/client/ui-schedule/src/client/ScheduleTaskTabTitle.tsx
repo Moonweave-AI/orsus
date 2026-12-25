@@ -13,7 +13,6 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-c
 import { taskName } from './schedule-format.ts'
 import type { ScheduleTaskBindingInjected, ScheduleTaskCatalogInjected } from './ScheduleTaskTab.tsx'
 import { useTaskTabTarget } from './task-tab-target.ts'
-import css from './TaskManagerPage.module.css'
 
 /** Props of the task tab's chip: the tab it names and the catalog row it reads. */
 export type ScheduleTaskTabTitleProps = PropsRuntime<'sidebar.right.pane.tab.title'>
@@ -32,8 +31,8 @@ export function ScheduleTaskTabTitle({ sessionId, useTabInfo, useCatalog, taskBi
   const record = params === undefined ? undefined : records.find(item => item.id === params.id)
   return (
     <>
-      <IconClockOutlineRegular size={16} className={css.tabTitleIcon} />
-      {record === undefined ? t('detail.label') : taskName(record)}
+      <IconClockOutlineRegular size={16} />
+      <span>{record === undefined ? t('detail.label') : taskName(record)}</span>
     </>
   )
 }

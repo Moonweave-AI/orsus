@@ -167,6 +167,21 @@ it('browses real project references without materializing pages and refuses stal
   expect(space.snapshot(created.id).pages).toHaveLength(before)
 })
 
+it('caps conversations apart from pages, so a full page list still offers them', async () => {
+  const { ctx, space, controller } = await boot({ referenceListLimit: 1 })
+  const created = await space.createSpace('Crowded')
+  for (const title of ['First page', 'Second page']) {
+    await space.createPage({ spaceId: created.id, title, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '' })
+  }
+  ctx.provide('sessionController', { list: async () => ({ items: [
+    { sessionId: 'older', updatedAt: 1, blank: false }, { sessionId: 'newer', updatedAt: 2, blank: false },
+  ] }) } as never)
+  const listed = await controller.referenceCandidates({ actorId: 'owner', query: '' })
+  expect(listed.candidates.map(row => row.kind)).toEqual(['page', 'session'])
+  expect(listed.candidates[1]?.label).toBe('newer')
+  expect(listed.truncated).toBe(true)
+})
+
 it('discovers readable child pages and nested blocks from the exact shared revision', async () => {
   const { space, controller } = await boot()
   const created = await space.createSpace('Reference tree')
@@ -317,6 +332,7 @@ it('lists a titled conversation only in its authorized Space and a private Sessi
     modelId: 'fixture/model', toolPreset: 'read-only', mayOwnTasks: true, avatar: { kind: 'monogram' } })
   const session = ctx.sessions.create(SessionId('fieldwork-conversation'), { meta: { cwd: root } })
   const title = 'Comparing the draft measurements'
+  session.append('turn/start', { turn: 1 })
   session.append('session/title', { title, messageSeqs: [], source: { kind: 'user' } })
   await space.bindWorkSet({ spaceId: created.id, aiMemberId: member.id, authorizedBy: 'owner', runId: null,
     sessionId: session.id, purpose: 'conversation', readablePageIds: [], writablePageIds: [], searchRootIds: [],
@@ -330,6 +346,12 @@ it('lists a titled conversation only in its authorized Space and a private Sessi
   expect(await controller.referenceCandidates({ actorId: visitor.principalId, query: 'draft measurements' }))
     .toEqual({ candidates: [], truncated: false })
   const unbound = ctx.sessions.create(SessionId('private-owner-conversation'), { meta: { cwd: root } })
+  const listed = (await sessions.list({}, new AbortController().signal)).items.find(item => item.sessionId === unbound.id)
+  expect(listed?.blank).toBe(true)
+  expect((await controller.referenceCandidates({ actorId: 'owner', query: 'private-owner' })).candidates).toEqual([])
+  unbound.append('turn/start', { turn: 1 })
+  const delegated = ctx.sessions.create(SessionId('private-owner-delegated'), { meta: { cwd: root, parentSession: unbound.id, origin: 'subagent' } })
+  delegated.append('turn/start', { turn: 1 })
   expect(await controller.referenceCandidates({ actorId: 'owner', query: 'private-owner' }))
     .toEqual({ candidates: [{ kind: 'session', label: unbound.id,
       url: contentReferenceLink({ type: 'session', sessionId: unbound.id }) }], truncated: false })
@@ -2447,7 +2469,7 @@ it('undoes a Home capture through the teams Remote and refuses once the task cha
 
 it('auto-mounts distinct root workspaces for active Spaces and exposes spaceWorkspaces and spaceSessions in bindings', async () => {
   const { ctx, root, space, controller } = await boot()
-  const prevDshHome = process.env['ORSUS_HOME']
+  const prevOrsusHome = process.env['ORSUS_HOME']
   process.env['ORSUS_HOME'] = root
   try {
     ctx.provide('workspaceDomain' as never, {} as never)
@@ -2469,7 +2491,7 @@ it('auto-mounts distinct root workspaces for active Spaces and exposes spaceWork
     expect(result.spaceSessions?.[spaceA.id]).toEqual(['sess-test-1'])
     expect(result.spaceSessions?.[rawSpaceB.id]).toEqual(['sess-personal-1'])
   } finally {
-    if (prevDshHome === undefined) delete process.env['ORSUS_HOME']
-    else process.env['ORSUS_HOME'] = prevDshHome
+    if (prevOrsusHome === undefined) delete process.env['ORSUS_HOME']
+    else process.env['ORSUS_HOME'] = prevOrsusHome
   }
 })

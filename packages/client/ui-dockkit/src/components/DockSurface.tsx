@@ -1,5 +1,5 @@
 /**
- * The docked surface: the split tree plus the tab and divider gestures over it.
+ * The docked surface: one tab strip over the split tree, plus the tab and divider gestures.
  * This is the whole kit as far as an embedder's layout column is concerned —
  * chrome around it (a rail, a header, a collapsed state) belongs to the embedder.
  *
@@ -8,19 +8,21 @@
  * clear of this surface floats it; releasing inside it but on no pane is not a
  * move at all.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { DockIntents, DockLabels, TabMenuExtras, TabRenderer } from '../contract/adapter.ts'
+import type { DockIntents, DockLabels, AddMenu, TabMenuExtras, TabRenderer } from '../contract/adapter.ts'
 import type { LayoutState, PaneId, SplitId, TabId } from '../contract/types.ts'
 import { clampSizes, FLOAT_DEFAULT_SIZE, MIN_PANE_FRACTION } from '../engine/constraints.ts'
-import { getSplit, topRightPaneId } from '../engine/tree.ts'
+import { activeDockPaneId } from '../engine/planner.ts'
+import { dockPaneIds, findTabPane, getPane, getSplit } from '../engine/tree.ts'
 import type { DropTarget, HalvesFit } from '../engine/geometry.ts'
 import {
   containsPoint, dividerSizes, floatRectAt, insertionIndex, passedThreshold, zoneInRect,
 } from '../engine/geometry.ts'
-import { fitOf, measurePaneFits, paneElements, sameFits } from './measure.ts'
+import { fitOf, measurePaneFits, paneElements, rectOf, sameFits } from './measure.ts'
 import { useGesture } from './pointer.ts'
 import { PaneTree, type SizePreview } from './PaneTree.tsx'
+import { TabStrip } from './TabPanel.tsx'
 import { TabLayout, type TabRetention } from './TabLayout.tsx'
 import type { PaneCallbacks, SplitBlock } from './render.ts'
 import css from './dockkit.module.css'
@@ -40,20 +42,24 @@ export interface DockSurfaceProps {
   readonly dropZones?: 'edges' | 'horizontal'
   /** Smallest share a divider may leave a pane; defaults to the kit's fraction. */
   readonly minPaneFraction?: number
+  /** Surface width in pixels below which two panes are drawn one above the other; omit to keep them side by side. */
+  readonly stackBelow?: number | undefined
   /**
-   * Whether a pane's strip draws the add control. Called per docked pane on
-   * every render; omit to draw one in every pane. `false` leaves the strip's
-   * end controls where they are and the chips as the only shrinking part.
+   * Whether the strip draws the add control while a pane is the focused one.
+   * Omit to always draw it. `false` leaves the strip's end controls where they
+   * are and the chips as the only shrinking part.
    */
   readonly canAddTab?: (paneId: PaneId) => boolean
+  /** Menu behind the add control; see {@link AddMenu}. It takes over the split control. */
+  readonly renderAddMenu?: AddMenu
   /**
-   * Whether a tab draws its close control and its menu's close item. Called
-   * per rendered chip on every render; omit to keep every tab closable.
-   * `false` removes both routes without moving the chip: the close control
-   * paints over the title's end rather than beside it, so the chip is the same
-   * width either way. The menu still opens and carries the embedder's items.
+   * Set to show one docked pane alone while the other stays mounted; DockLayout
+   * only. The pane shown is the focused one, so selecting a tab of the covered
+   * pane in the strip brings that pane forward.
    */
-  readonly canCloseTab?: (tabId: TabId) => boolean
+  readonly maximizedPane?: PaneId | undefined
+  /** Double-click on a tab, after it is selected; omit for no gesture. */
+  readonly onTabDoubleClick?: (paneId: PaneId) => void
   readonly intents: DockIntents
   readonly labels: DockLabels
   readonly renderTab: TabRenderer
@@ -66,9 +72,9 @@ export interface DockSurfaceProps {
   /** Extra items for a tab's context menu; omit for the kit's own item only. */
   readonly renderTabMenuItems?: TabMenuExtras
   /**
-   * Surface-wide controls, drawn at the far end of the top-right pane's tab
-   * strip so the surface needs no header of its own. The kit places them; what
-   * they do is the embedder's.
+   * Surface-wide controls, drawn at the far end of the tab strip so the
+   * surface needs no header of its own. The kit places them; what they do is
+   * the embedder's.
    */
   readonly chrome?: ReactNode
   /**
@@ -104,8 +110,26 @@ const NO_PREVIEW: Preview = { draggingTabId: undefined, dropTarget: undefined, s
 /** Nothing measured yet: every pane fits until a reading says otherwise. */
 const NO_FITS: ReadonlyMap<PaneId, HalvesFit> = new Map()
 
-/** The default policy for the omitted callbacks: every pane offers the add control, every tab its close. */
+/** The default policy for the omitted callback: every pane offers the add control. */
 const ALWAYS = (): boolean => true
+
+/**
+ * The pane and slot a point over the one strip stands for. The slot between two
+ * panes' runs ends the earlier pane, unless the point is over the later run's first chip.
+ */
+function stripSlot(strip: HTMLElement, x: number): DropTarget {
+  const chips = [...strip.querySelectorAll<HTMLElement>('[data-dockkit-tab]')]
+  const rects = chips.map(chip => chip.getBoundingClientRect())
+  const slot = insertionIndex(rects, x)
+  // The attributes are the kit's own PaneIds written on render.
+  const paneOf = (element: HTMLElement | undefined): PaneId | undefined => element?.dataset.dockkitPaneOf as PaneId | undefined
+  const next = paneOf(chips[slot])
+  const previous = paneOf(chips[slot - 1])
+  const nextRect = rects[slot]
+  // A drag starts on a chip, so the strip holds one before or after every slot.
+  const paneId = (previous === undefined || (nextRect !== undefined && x >= nextRect.x) ? next : previous) as PaneId
+  return { kind: 'strip', paneId, index: chips.slice(0, slot).filter(chip => paneOf(chip) === paneId).length }
+}
 
 /**
  * Resolve where a pointer sits inside the docked surface. An edge zone is only
@@ -119,18 +143,17 @@ function hitTest(
   canSplit: boolean,
   fits: ReadonlyMap<PaneId, HalvesFit>,
   dropZones: 'edges' | 'horizontal',
+  stacked: boolean,
 ): DropTarget | undefined {
+  const strip = root.querySelector<HTMLElement>('[data-dockkit-strip]')
+  if (strip !== null && containsPoint(strip.getBoundingClientRect(), x, y)) return stripSlot(strip, x)
   for (const [paneId, pane] of paneElements(root)) {
     const rect = pane.getBoundingClientRect()
     if (!containsPoint(rect, x, y)) continue
-    const strip = pane.querySelector<HTMLElement>('[data-dockkit-strip]')
-    if (strip !== null && containsPoint(strip.getBoundingClientRect(), x, y)) {
-      const tabs = [...strip.querySelectorAll<HTMLElement>('[data-dockkit-tab]')]
-      return { kind: 'strip', paneId, index: insertionIndex(tabs.map(tab => tab.getBoundingClientRect()), x) }
-    }
     const zone = dropZones === 'horizontal'
       ? canSplit && fitOf(fits, paneId).row
-        ? x < rect.x + rect.width / 2 ? 'left' : 'right'
+        // Stacked panes hold the same order top to bottom, so the upper half is the model's left.
+        ? (stacked ? y < rect.y + rect.height / 2 : x < rect.x + rect.width / 2) ? 'left' : 'right'
         : 'center'
       : zoneInRect(rect, x, y)
     if (zone !== 'center') {
@@ -163,10 +186,18 @@ function sameSizes(a: readonly number[], b: readonly number[]): boolean {
 
 /** The split tree and the gestures over it. */
 function Surface({
-  state, canSplit, canAddTab, canCloseTab, intents, labels, renderTab, renderTabTitle, renderTabMenuItems, chrome, onRoom,
-  draw,
+  state, canSplit, canAddTab, renderAddMenu, onTabDoubleClick, intents, labels, renderTab, renderTabTitle, renderTabMenuItems, chrome,
+  onRoom,
+  draw, stackBelow, maximizedPane, dormant = false, panelPerTab = false,
   dropZones = 'edges', minPaneFraction = MIN_PANE_FRACTION, hideSplitWhenBlocked = false,
-}: DockSurfaceProps & { readonly draw: (callbacks: PaneCallbacks, preview: SizePreview | undefined) => ReactNode }): ReactNode {
+}: DockSurfaceProps & {
+  /** Whether the docked area is collapsed or off screen. */
+  readonly dormant?: boolean
+  readonly panelPerTab?: boolean
+  readonly draw: (callbacks: PaneCallbacks, preview: SizePreview | undefined, stacked: boolean) => ReactNode
+}): ReactNode {
+  const [stacked, setStacked] = useState(false)
+  const idPrefix = useId()
   const surface = useRef<HTMLDivElement | null>(null)
   const [preview, setPreview] = useState<Preview>(NO_PREVIEW)
   const [fits, setFits] = useState(NO_FITS)
@@ -186,10 +217,17 @@ function Surface({
   // wider or narrower). A reading that changed nothing renders nothing.
   const remeasure = useCallback((): void => {
     withSurface((root) => {
-      const next = measurePaneFits(root, hideSplitWhenBlocked)
+      const width = root.getBoundingClientRect().width
+      const narrow = stackBelow !== undefined && width > 0 && width < stackBelow
+      setStacked(narrow)
+      const measured = measurePaneFits(root, hideSplitWhenBlocked)
+      // `row` answers whether a second pane fits; stacked, that pane goes below.
+      const next = narrow
+        ? new Map([...measured].map(([id, fit]) => [id, { row: fit.column, column: fit.column }]))
+        : measured
       setFits(current => sameFits(current, next) ? current : next)
     })
-  }, [withSurface, hideSplitWhenBlocked])
+  }, [withSurface, hideSplitWhenBlocked, stackBelow])
   useLayoutEffect(() => { remeasure() })
   useEffect(() => { onRoom?.(fits) }, [fits, onRoom])
   useEffect(() => {
@@ -229,12 +267,12 @@ function Surface({
             setPreview({
               ...NO_PREVIEW,
               draggingTabId: tabId,
-              dropTarget: hitTest(root, moved.clientX, moved.clientY, canSplit, fits, dropZones),
+              dropTarget: hitTest(root, moved.clientX, moved.clientY, canSplit, fits, dropZones, stacked),
             })
           },
           up: (released) => {
             if (!dragging) return
-            const target = hitTest(root, released.clientX, released.clientY, canSplit, fits, dropZones)
+            const target = hitTest(root, released.clientX, released.clientY, canSplit, fits, dropZones, stacked)
             if (target === undefined) {
               if (containsPoint(root.getBoundingClientRect(), released.clientX, released.clientY)) return
               intents.floatTab(tabId, floatRectAt(released.clientX, released.clientY, FLOAT_DEFAULT_SIZE))
@@ -247,17 +285,15 @@ function Surface({
       })
     },
     onDividerPressed: (splitId, index, event) => {
-      const container = event.currentTarget.parentElement
-      /* v8 ignore next -- a divider is rendered as a child of its split's element. */
-      if (container === null) return
       const split = getSplit(state, splitId)
-      const box = container.getBoundingClientRect()
+      const box = rectOf(event.currentTarget.parentElement)
+      const axis = stacked ? 'column' : split.axis
       const drag: DividerDrag = {
         splitId,
         index,
-        axis: split.axis,
-        origin: split.axis === 'row' ? event.clientX : event.clientY,
-        extent: split.axis === 'row' ? box.width : box.height,
+        axis,
+        origin: axis === 'row' ? event.clientX : event.clientY,
+        extent: axis === 'row' ? box.width : box.height,
         sizes: split.sizes,
       }
       // A release that left the fractions where they were — a click on the
@@ -277,7 +313,23 @@ function Surface({
     splitBlock,
     hideSplitWhenBlocked,
     canAddTab: canAddTab ?? ALWAYS,
-    canCloseTab: canCloseTab ?? ALWAYS,
+    renderAddMenu,
+    onTabDoubleClick,
+    onMoveTab: (tabId, step) => {
+      const pane = findTabPane(state, tabId)
+      const index = pane.tabs.indexOf(tabId)
+      if (pane.tabs[index + step] !== undefined) {
+        // The caret slot counts the moved chip, so one place to the right is two slots on.
+        intents.placeTab(tabId, pane.id, step > 0 ? index + 2 : index - 1)
+        return
+      }
+      const panes = dockPaneIds(state)
+      const next = panes[panes.indexOf(pane.id) + step]
+      if (next !== undefined) intents.placeTab(tabId, next, step > 0 ? 0 : getPane(state, next).tabs.length)
+      else if (panes.length === 1 && pane.tabs.length > 1 && splitBlock(pane.id) === undefined) {
+        intents.dropTab(tabId, pane.id, step > 0 ? 'right' : 'left')
+      }
+    },
     dropTarget: preview.dropTarget,
     horizontalDrops: dropZones === 'horizontal',
     draggingTabId: preview.draggingTabId,
@@ -285,20 +337,26 @@ function Surface({
     renderTab,
     renderTabTitle,
     renderTabMenuItems,
-    chromePaneId: topRightPaneId(state),
+    stackedDrops: stacked,
+    idPrefix,
+    panelPerTab,
     chrome,
   }
+  const panes = dockPaneIds(state)
+  const maximized = maximizedPane !== undefined && panes.length === 2 && panes.includes(maximizedPane)
 
   return (
     <div className={css.surface} ref={surface} data-dockkit-surface data-dockkit-drop-zones={dropZones}>
-      {draw(callbacks, preview.sizes)}
+      <TabStrip state={state} callbacks={callbacks} maximized={maximized} dormant={dormant} />
+      {draw(callbacks, preview.sizes, stacked)}
     </div>
   )
 }
 
 /** Recursive docked layout; floating content is rendered separately by FloatLayer. */
 export function DockSurface(props: DockSurfaceProps): ReactNode {
-  return <Surface {...props} draw={(callbacks, preview) =>
+  // The recursive tree shows every pane, so the maximize request is DockLayout's alone.
+  return <Surface {...props} maximizedPane={undefined} draw={(callbacks, preview) =>
     <PaneTree state={props.state} nodeId={props.state.rootId} callbacks={callbacks} preview={preview} />} />
 }
 
@@ -312,6 +370,10 @@ export type DockLayoutProps = DockSurfaceProps & TabRetention
  *   They may clip `overflow`, which does not reach the fixed-position floats.
  */
 export function DockLayout(props: DockLayoutProps): ReactNode {
-  return <Surface {...props} draw={(callbacks, preview) =>
-    <TabLayout {...props} callbacks={callbacks} preview={preview} />} />
+  const { state, maximizedPane, active = true } = props
+  const panes = dockPaneIds(state)
+  // A maximize request follows the focus: the strip can select a tab of the covered pane.
+  const shown = maximizedPane !== undefined && panes.includes(maximizedPane) ? activeDockPaneId(state) : undefined
+  return <Surface {...props} panelPerTab dormant={!state.expanded || !active} draw={(callbacks, preview, stacked) =>
+    <TabLayout {...props} maximizedPane={shown} callbacks={callbacks} preview={preview} stacked={stacked} />} />
 }

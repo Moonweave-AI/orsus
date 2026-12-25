@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/render.md
 /render:
-  en: 7214f3005c34176b
-  zh: 9047d21c4e0cccfc
+  en: 372b8013e9469f76
+  zh: 66b46e30044314b0
 /render/request-and-result:
   en: 1cbcd1cb70783299
   zh: 783d7724f02a9538

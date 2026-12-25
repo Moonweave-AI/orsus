@@ -9,7 +9,7 @@ import { runSshHelper } from '../../src/helper.ts'
 import { SshRpcPeer, authenticateStream, helloSchema, type SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
 
 export async function createHelperHarness(handshake = true, leaseMs = 30_000, kind: 'node-script' | 'executable' = 'node-script') {
-  const root = await realpath(await mkdtemp('/tmp/dsh-ssh-rpc-'))
+  const root = await realpath(await mkdtemp('/tmp/orsus-ssh-rpc-'))
   const input = new PassThrough()
   const output = new PassThrough()
   const controller = new AbortController()

@@ -14,6 +14,7 @@
 // publishes the pack-time transform, whose acorn dependency would then be bundled
 // into this worker — which never parses JavaScript.
 import { createWorkerHost } from './worker-host.ts'
+import { loadWasmSqlite } from './sqlite/wasm-engine.ts'
 import './node/builtin_modules/implemented/buffer.ts'
 import { alsCausality, runAtAsyncContextRoot } from './node/builtin_modules/implemented/async_hooks.ts'
 import { installAsyncContextHooks } from './polyfill/async-context/async-context-hooks.ts'
@@ -22,6 +23,7 @@ import { whenRequestListener } from './node/builtin_modules/implemented/http.ts'
 import { installTimerGlobals } from './node/globals/timers.ts'
 import { installProcessGlobal } from './node/globals/process.ts'
 import { installCryptoGlobals } from './node/globals/crypto.ts'
+import { installSharedMemoryGlobal } from './node/globals/shared-memory.ts'
 import { isShellStartFrame } from './shell/process/protocol.ts'
 import { runShellProcess } from './shell/process/host.ts'
 
@@ -29,6 +31,7 @@ import { runShellProcess } from './shell/process/host.ts'
 installAsyncContextHooks()
 installTimerGlobals()
 installCryptoGlobals()
+installSharedMemoryGlobal()
 
 let host: { handleMessage(data: unknown): void } | undefined
 let shellRole = false
@@ -62,6 +65,7 @@ self.addEventListener('message', (event: MessageEvent) => {
       alsCausality,
       image: data.image,
       overlays: data.overlays as string[],
+      sqlite: loadWasmSqlite,
     })
     host = created
     for (const queued of pending) {

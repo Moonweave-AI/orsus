@@ -34,7 +34,7 @@ afterEach(async () => {
 })
 
 it('loads from cordis.yml, counts the model\'s tool calls, and answers /tally through the composed command registry', async () => {
-  root = await mkdtemp(join(tmpdir(), 'dsh-cc-mods-composition-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-cc-mods-composition-'))
   const configPath = join(root, 'cordis.yml')
   const modules = new Map<string, unknown>([
     ['@moonweaveai/orsus-llm', LlmRuntime],

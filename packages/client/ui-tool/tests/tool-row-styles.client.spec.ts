@@ -36,17 +36,18 @@ describe('ToolRow.module.css summary line', () => {
   it.each([
     ['ToolRow', '../src/client/tool/components/ToolRow.module.css'],
     ['BashRow', '../src/client/tool/toolviews/bash-sample.module.css'],
-  ] as const)('%s styles mono title and muted 12/16 summary with valid mono font tokens', (_name, path) => {
+  ] as const)('%s sets the title in the interface font, a muted 12/16 summary and code only in the opened card', (_name, path) => {
     const sheet = readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    // Titles are localized words, not wire names.
+    expect(declarations('.title', sheet).join(';')).not.toContain('font-family')
     expect(declarations('.title', sheet)).toEqual(expect.arrayContaining([
-      'font-family: var(--dsw-font-family-code)',
       'font-size: var(--dsw-font-size-12)',
       'color: var(--dsw-text-1)',
     ]))
     expect(declarations('.summary', sheet)).toEqual(expect.arrayContaining([
       'font-size: var(--dsw-font-size-12)',
-      'line-height: var(--dsw-leading-16)',
+      'line-height: var(--dsw-leading-12)',
       'color: var(--dsw-text-3)',
     ]))
     expect(declarations('.ioCard', sheet)).toContain('font: var(--dsw-type-mono)')
@@ -79,7 +80,7 @@ describe('ToolRow.module.css summary line', () => {
     for (const selector of ['.summarySuffix', '.fileLink']) {
       expect(declarations(selector)).toEqual(expect.arrayContaining([
         'font-size: var(--dsw-content-font-size-secondary, var(--dsw-font-size-13))',
-        'line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px))',
+        'line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta))',
       ]))
     }
   })

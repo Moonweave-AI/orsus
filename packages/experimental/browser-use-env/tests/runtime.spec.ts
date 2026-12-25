@@ -26,7 +26,7 @@ import { BrowserMcpConfig, validateBrowserMcpConfig } from '@moonweaveai/orsus-e
 import * as BrowserEnvironment from '../src/index.ts'
 import { Config, createBrowserEnvironmentPlugin, type BrowserEndpoint } from '../src/index.ts'
 import { BrowserPool, type BrowserHandle } from '../src/browsers.ts'
-import type { CdpMessage } from '../src/cdp-scope.ts'
+import type { CdpMessage } from '@moonweaveai/orsus-experimental-browser-use-runtime'
 import { CdpGateway } from '../src/gateway.ts'
 import { PROFILE_POLICY } from '../src/policy.ts'
 import { Relays } from '../src/relay.ts'
@@ -159,6 +159,7 @@ describe('browser environment runtime', () => {
     const host = agentOf('host-agent', { environmentId: env('host'), isolation: 'same-world' })
     const browser = ctx.browserEnvironment
     expect(browser.hostBrowserMode?.()).toBe('builtin-tab')
+    expect(browser.hostBrowserModes?.()).toEqual(['external-browser'])
     await expect(browser.run(host, signal(), async () => false)).rejects.toMatchObject({ code: 'BROWSER_ENV_UNSUPPORTED' })
     expect(worlds.size).toBe(0)
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
@@ -182,6 +183,7 @@ describe('browser environment runtime', () => {
     })
     await ctx.plugin(createAgentBrowserTabsPlugin({ bridge }), { requireBearerAuth: true })
     const tab = await ctx.agentBrowserTabs.open(host)
+    expect(browser.hostBrowserModes?.()).toEqual(['builtin-tab', 'external-browser'])
     const endpoint = await browser.open(host)
     expect(endpoint.wsEndpoint).toBe(tab.wsEndpoint)
     expect(await browser.run(host, signal(), handle => handle.ready())).toEqual({ contextId: tab.partition, environmentId: 'host' })

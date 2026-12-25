@@ -3,41 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-tool/README.md
 /:
-  en: d5ef8fa5a5ebfbc2
-  zh: 9870b3f207a248cc
+  en: 41990ea8b40a00b1
+  zh: 0430c7514c516978
 /moonweaveai-orsus-client-ui-tool:
-  en: c79a2c4f74142390
-  zh: b3bd986f5db7ffd3
+  en: 09a25bb91587eb84
+  zh: 267619c827f265dc
 /moonweaveai-orsus-client-ui-tool/summary:
-  en: e7ef510d1764f9b2
-  zh: 236bc66607211f0f
+  en: 1cb685421d68d4b6
+  zh: 5b1215c84d85e67f
 /moonweaveai-orsus-client-ui-tool/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-ui-tool/use-this-package:
-  en: abce423e94a2cfc1
-  zh: 8054d548771355be
+  en: 3b2adce8e5145929
+  zh: 267c5b46475a9d40
 /moonweaveai-orsus-client-ui-tool/use-this-package/registering-a-business-tool-view:
   en: 2e3c306b13d3bc25
   zh: 77127f01763b3976
 /moonweaveai-orsus-client-ui-tool/use-this-package/built-in-views:
-  en: caf3c0ecd31a635c
-  zh: 0837bfb659cf2d69
+  en: ef99ad33647ec77b
+  zh: d962e767a74cb96f
 /moonweaveai-orsus-client-ui-tool/understand-the-implementation:
   en: 00bc7b0c84edc603
   zh: 1cfcf5b435248a91
 /moonweaveai-orsus-client-ui-tool/understand-the-implementation/rendering-contract:
-  en: 672e63b2f92e689b
-  zh: ba950ecb480325a6
+  en: 83e3cdac24b4b2eb
+  zh: 2492dd7b90ed35d0
 /moonweaveai-orsus-client-ui-tool/understand-the-implementation/cards:
-  en: 43157525d0f2333e
-  zh: b0f7a55626d31c3d
+  en: e08c18ee0103b9dc
+  zh: 4060b72f92229c77
 /moonweaveai-orsus-client-ui-tool/understand-the-implementation/declared-optional-capabilities:
   en: c1926deb4e5f3734
   zh: c5845f465b94a459
 /moonweaveai-orsus-client-ui-tool/further-exploration:
-  en: b37600769951cbca
-  zh: 816589549d21d176
+  en: 954d375581ce6ff9
+  zh: bb357c452f1b9a84
 /moonweaveai-orsus-client-ui-tool/model-experience:
   en: 1e5e72dd269855d5
   zh: 81a4756d460e3af9

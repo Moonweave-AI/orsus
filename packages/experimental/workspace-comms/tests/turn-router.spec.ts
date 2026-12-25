@@ -90,6 +90,21 @@ describe('multi-party turn router', () => {
     expect(decision.targetAgents).toEqual(['role-a', 'role-b', 'role-c'])
   })
 
+  it('sends a message that names two agents without @ to both, in the order they are named', async () => {
+    const decision = await routeGroupTurn(undefined, undefined, {
+      text: '让 test role C 和 test role B 说说',
+      strippedText: '让 test role C 和 test role B 说说',
+      groupName: 'Research Group',
+      groupOutcome: 'Research agent harness advances',
+      leadAgentId: 'role-a',
+      explicitAgents: [],
+      mentionedHumans: [],
+      rosterAgents: THREE_AGENTS,
+      recentTurns: [],
+    })
+    expect(decision.targetAgents).toEqual(['role-c', 'role-b'])
+  })
+
   it('keeps human-only side chat silent so agents do not interrupt', async () => {
     const decision = await routeGroupTurn(undefined, undefined, {
       text: '@Ada 你晚点有空聊一下吗',

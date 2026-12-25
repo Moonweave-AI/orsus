@@ -5,7 +5,10 @@
   - search "Search shortcuts":
     - searchbox "Search shortcuts": abc
     - button "Clear search"
-  - status: No matching shortcuts
+  - status:
+    - heading "No matching shortcuts" [level=2]
+    - paragraph: Try another command name, or clear the search to see every shortcut.
+    - button "Clear search"
   - contentinfo:
     - button "Restore all defaults"
     - text: 1 customized

@@ -18,7 +18,7 @@ import * as workerFs from '@moonweaveai/orsus-experimental-webworker-runtime/src
 installAsyncContextHooks()
 installTimerGlobals()
 
-const ROOT = '/dsh/watch-context'
+const ROOT = '/orsus/watch-context'
 let vfs: MemoryVfs
 
 beforeEach(() => {

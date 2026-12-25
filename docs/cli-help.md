@@ -26,7 +26,7 @@ Invocations: `orsus --help`
 Usage: orsus [--profile] <name> [options] [app-args...]
        orsus plugin --profile <name> <pnpm-args...>
 
-orsus: boot a Orsus profile — an ordered stack of plugin-bundle patch layers
+orsus: boot an Orsus profile — an ordered stack of plugin-bundle patch layers
 under your own overrides.
 
 Arguments:

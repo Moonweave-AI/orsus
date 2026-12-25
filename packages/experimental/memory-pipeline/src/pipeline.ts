@@ -4,7 +4,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { EmbeddedMemoryError } from '@moonweaveai/orsus-experimental-memory-embedded'
+import { applicabilityQualifierNames, EmbeddedMemoryError } from '@moonweaveai/orsus-experimental-memory-embedded'
 import {
   composeContextPack,
   ContextPackCitationBinding,
@@ -90,6 +90,8 @@ export interface MemoryPipelineOptions {
   readonly config?: PipelineConfig | Readonly<Record<string, unknown>> | undefined
   readonly telemetry?: MemoryTelemetry | undefined
   readonly now?: () => Date
+  /** Speaker id under which the local owner writes in chats; undefined when no single owner is known. */
+  readonly localOwnerSpeaker?: ((namespace: QualifiedNamespace) => string | undefined) | undefined
 }
 
 /** Explicit correction request payload for `POST /v1/memories:correct`. */
@@ -141,6 +143,7 @@ export class MemoryPipeline {
       config: this.config,
       telemetry: this.telemetry,
       now,
+      localOwnerSpeaker: options.localOwnerSpeaker,
       buffer: new RetainSessionBuffer(this.config.retain.session_hint_capacity),
       reflectionScan: new ReflectionScan(),
       citationBinding: new ContextPackCitationBinding(),
@@ -506,6 +509,8 @@ export class MemoryPipeline {
         cardinality: current.cardinality,
         epistemic_kind: obsList.some(o => o.source_kind === 'tool_result') ? 'observed_fact' : 'reported_fact',
       },
+      ...(current.cardinality === 'single'
+        ? { applicability_qualifiers: applicabilityQualifierNames(current.qualifiers) } : {}),
       relation_to_prior: changeType === 'supersedes' ? 'temporally_supersedes' : 'contradicts',
       valid_from: effectiveValidFrom,
       valid_to: null,
@@ -841,7 +846,9 @@ export class MemoryPipeline {
    * @param principal - optional authenticated principal scoping `pending_derivation_jobs`.
    * @returns structured component readiness report.
    */
-  async checkHealth(principal?: PrincipalContext): Promise<HealthReadinessReport> {
+  async checkHealth(principal?: PrincipalContext): Promise<
+    HealthReadinessReport & { readonly components: { readonly models: { readonly code: 'OK' | 'MODEL_UNAVAILABLE' } } }
+  > {
     const [dbHealth, modelHealth, pendingJobs] = await Promise.all([
       this.storage.checkHealth().catch((err: unknown) => ({
         ready: false,

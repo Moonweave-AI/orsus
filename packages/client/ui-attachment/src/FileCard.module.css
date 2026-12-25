@@ -6,15 +6,11 @@
   width: 240px;
   height: 64px;
   padding: 0 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-specific-input-major, transparent);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-raised);
   box-sizing: border-box;
   text-align: left;
-}
-
-.failed {
-  border-color: var(--dsw-alias-state-error-primary, #d54941);
 }
 
 .icon {
@@ -32,7 +28,6 @@
   border: 2px solid currentColor;
   border-top-color: transparent;
   border-radius: 50%;
-  corner-shape: round;
   animation: file-card-spin 0.8s linear infinite;
 }
 
@@ -62,26 +57,27 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-14);
   font-weight: 500;
-  line-height: 22px;
+  line-height: var(--dsw-leading-14);
 }
 
 .meta {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--dsw-alias-label-tertiary, rgba(0, 0, 0, 0.45));
-  font-size: 12px;
-  line-height: 15px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .metaFailed {
-  color: var(--dsw-alias-state-error-primary, #d54941);
+  color: var(--dsw-danger-fg);
 }
 
-.remove {
+.card .remove {
+  min-height: 0;
   position: absolute;
   top: 6px;
   right: 6px;
@@ -93,21 +89,21 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-button-contrast-fill, rgba(0, 0, 0, 0.72));
-  color: var(--dsw-alias-label-primary-inverted, #fff);
+  background: var(--dsw-text-1);
+  color: var(--dsw-bg-canvas);
   opacity: 0;
   cursor: pointer;
   transition: opacity 0.2s ease-in-out;
 }
 
+.card .remove:hover,
 .card:hover .remove,
-.remove:focus-visible {
+.card .remove:focus-visible {
   opacity: 1;
 }
 
 @media (pointer: coarse) {
-  .remove {
+  .card .remove {
     opacity: 1;
   }
 }
@@ -123,9 +119,9 @@
   padding-right: 18px;
 }
 
-.removeFailed {
-  background: var(--dsw-alias-state-error-primary, #d54941);
-  color: #fff;
+.card .removeFailed {
+  background: var(--dsw-danger-solid);
+  color: var(--dsw-danger-solid-fg);
   opacity: 1;
 }
 
@@ -137,7 +133,7 @@
   overflow: hidden;
   height: 2px;
   border-radius: 1px;
-  background: var(--dsw-alias-fill-tertiary, rgba(0, 0, 0, 0.08));
+  background: var(--dsw-state-hover);
 }
 
 .progressBar {
@@ -145,7 +141,7 @@
   width: 35%;
   height: 100%;
   border-radius: inherit;
-  background: var(--dsw-alias-brand-primary, #4d6bfe);
+  background: var(--dsw-accent);
   animation: file-card-progress 1.2s ease-in-out infinite alternate;
 }
 
@@ -159,7 +155,12 @@
 }
 
 @media (pointer: coarse) {
-  .remove {
+  .card .remove {
     opacity: 1;
   }
+}
+
+/* The failed state is named by the meta line and the solid remove control. */
+.failed {
+  background: var(--dsw-danger-bg);
 }

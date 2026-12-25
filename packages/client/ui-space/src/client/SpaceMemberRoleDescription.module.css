@@ -11,10 +11,10 @@
   min-height: 104px;
   padding: 8px;
   resize: vertical;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
   border-radius: var(--dsw-radius-8);
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-bg-canvas);
+  color: var(--dsw-text-1);
   font: inherit;
 }
 

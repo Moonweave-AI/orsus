@@ -1,5 +1,5 @@
 ---
-description: "基于工作区存储的 Web 自定义和设置页：插件、发现、连接、技能、智能体自主程度、允许和凭据引用。"
+description: "Web 插件、应用、自动化和设置页：已连接应用、插件、MCP 服务器、技能、智能体自主程度、允许和凭据引用。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包是 Web 客户端插件。它注册自定义面板和两个设置分区，移植自设计实验室。自定义页列出插件、带来源筛选的可安装插件和连接目录、连接和技能，每个插件有侧边面板和完整的插件页。智能体分区设置智能体自主程度、列出并撤销允许，凭据分区管理凭据引用。这些分区出现在设置外壳里，与外观、模型等分区并列。两页都读取工作区存储，并运行 `workspace-people` 各实体的操作。
+本包是 Web 客户端插件，添加插件页和自动化页，以及空间、智能体、应用和凭据设置。插件页分为应用、插件和技能三个标签，为每个应用、插件或技能打开完整页面，并连接应用账号。设置管理空间及其成员和智能体、已连接应用的通用规则、默认和每个智能体的自主程度、允许和凭据引用。
 
 ## 目录
 
@@ -25,18 +25,32 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在挂载了工作区域和 `workspace-people` Host 插件的 Web 配置中启用本包；组织配置已经启用。自定义面板的 id 是 `customize-workspace`，分区的 id 是 `agents` 和 `credentials`；它们都等待已登录的空间成员。
+在挂载了工作区域和 `workspace-people` Host 插件的 Web 配置中启用本包；组织配置已经启用。插件面板的 id 是 `customize`，自动化面板是 `automations`。设置中新增 `workspace`、`agents` 和 `apps` 分区，模型分区底部新增凭据区块。它们都等待已登录的空间成员。启用 [`integrations`](../integrations/README.zh.md) Host 插件时，应用标签列出可连接的应用；否则只列出 MCP 服务器及其模板。
 
 | 页面 | 读取 | 运行 |
 |---|---|---|
-| 自定义 | `plugin`（插件和连接）、`skill`、`person` | `setPluginEnabled`、`installPlugin`、`inspectExtensionSource`、`installExtensionFromSource`、`importMcpServersJson`、`removePlugin`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill` |
-| 设置 | `credential`、`allowance`、`person`、`plugin` | `createCredential`、`rotateCredential`、`deleteCredential`、`setAutonomy`、`revokeAllowance` |
+| 插件 | `plugin`（插件和 MCP 服务器）、`skill`、`person` 和 `integrations` Remote | `setPluginEnabled`、`installPlugin`、`testConnector`、`inspectExtensionSource`、`installExtensionFromSource`、`importMcpServersJson`、`removePlugin`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill`；`integrations` 的连接、检查、修改、断开、登录、读取、Webhook 和设置 |
+| 自动化 | `schedule`、`automation`、`project`、`person` | `createAutomation`、`createSchedule`、`runNow`、`testAutomation`、`createWebhookSecret`、`setAutomationOn`、`setSchedulePaused`、`updateSchedule`、`updateAutomation`、`duplicateSchedule`、`duplicateAutomation`、`deleteSchedule`、`deleteAutomation` |
+| 设置 | `space`、`credential`、`allowance`、`person`、`plugin` | `renameSpace`、`deleteSpace`、`inviteMember`、`removeMember`、`setMemberRole`、`createAgent`、`retireAgent`、`restoreAgent`、`createCredential`、`rotateCredential`、`deleteCredential`、`setAutonomy`、`setDefaultAutonomy`、`setAgentEnvironment`、`revokeAllowance` |
 
-拒绝会在通知里说明原因，可撤销的修改提供“撤销”，需要审批的修改会提示已发到收件箱。对于能力安装，`CAPABILITY_APPROVAL_REQUIRED`、`CAPABILITY_DIGEST_MISMATCH` 和 `CAPABILITY_SCOPE_DENIED` 会映射为本地化恢复提示，展示待审草稿引用、收件箱跳转链接以及重试、重新识别或回滚操作，且不会调用 `setPluginEnabled`。
+在插件列表中开启插件时，如果该组合包注册了 `plugins.bundle.activation`，页面会显示它的首次使用引导；引导的详情操作在设置标签页打开该插件的页面，页面没有可配置内容时打开概览。插件页的设置标签页容纳注册到 [`plugins.item`、`plugins.bundle.config` 和 `plugins.row.config`](../../client/ui-plugin-manager/README.zh.md#use-this-package) 的条目。页面还在标题旁绘制 `plugins.detail.badge`，在页头绘制 `plugins.detail.actions`，在概览中绘制 `plugins.detail.section`；添加菜单以 `plugins.add.actions` 条目开头。概览中列出的每个运行中的组件都有一个设置控件，用来打开为该组件注册的 `plugins.detail.section` 条目；`ui-plugin-manager` 提供根据组件配置 schema 生成的表单。
+
+拒绝会在通知里说明原因，可撤销的修改提供“撤销”，需要审批的修改会提示已发到收件箱。对于能力安装，`CAPABILITY_APPROVAL_REQUIRED`、`CAPABILITY_DIGEST_MISMATCH` 和 `CAPABILITY_SCOPE_DENIED` 会映射为本地化恢复提示，展示待审草稿引用、收件箱跳转链接以及重试、重新识别或回滚操作，且不会调用 `setPluginEnabled`。若安装因软件包需要运行安装脚本而被 pnpm 中止，会弹出对话框列出这些软件包；**允许这些脚本并重试**会在 `approvedBuilds` 中带上它们的名称，再次执行安装。
+
+把工作区默认、单个智能体或所有智能体提升为完全访问权限前，会先要求确认风险；取消后保持原来的模式，降低模式则立即生效。
+
+`#/plugins` 和 `#/plugins/<app>` 显示应用，`#/plugins/plugins[/<id>]` 显示插件，`#/plugins/skills[/<id>]` 显示技能；所有 `#/customize…` 地址都会转到对应位置。应用页面列出可尝试的请求、应用定义带有呈现信息时的实时视图、智能体可以做什么（范围，以及每个操作的允许、每次询问或禁止）、账号、可触发自动化的变化、最近使用和基本信息。对发送或删除类操作选择允许时会再次确认，断开连接前会说明将删除什么。登录信息只在连接对话框中保留到 Host 保存为止。“自动化”页面的详情面板停靠在列表旁，窄宽度下排在列表下方；`N` 新建，`J` 和 `K` 切换条目，`Escape` 关闭面板。
+
+对空间角色为查看者（guest）的成员，自动化页面不提供新建、运行、编辑或暂停操作，规则开关处于禁用状态。其他自定义页面说明无法修改的原因：开关以及安装、连接、重新授权、移除、编辑和删除控件处于禁用状态，也不提供添加、导入或导出入口。
+
+自动化列表下方的**会话提醒**列出智能体和成员用 Schedule 工具为会话设置的提醒：由谁设置、下次发送时间、所属会话和状态。**打开会话**进入该会话；删除前会先确认，因为提醒及其已保存的发送记录会一并移除。等待批准的提醒按丢弃处理。列表随变化实时更新，读取失败时提供**重试**；Host 不允许读取 Schedule 服务的调用方（例如非所有者的空间成员）看不到这一段，没有任何提醒时也不显示这一段。查看者能看到列表，但没有删除操作。
+
+用户发起新修改时，上一条提示及其撤销按钮会立即移除。插件、连接或技能的开关在其修改进行期间忽略点击。加载失败的插件按拒绝代码说明发生了什么以及如何处理；插件页面另外显示代码和 Host 报告的内容。
 
 -----
 
 <a id="understand-the-implementation"></a>
+
 ## 理解实现
 
 <details>
@@ -44,12 +58,17 @@ kind: "package-reference"
 
 | 文件 | 作用 |
 |---|---|
-| [`src/client/index.ts`](src/client/index.ts) | 注册面板、侧栏入口和面包屑 |
+| [`src/client/index.ts`](src/client/index.ts) | 注册面板、设置分区、侧栏入口、面包屑和 `ctx.pluginNavigation` |
 | [`src/client/controller.ts`](src/client/controller.ts) | 基于存储的自定义页模型和命令 |
 | [`src/client/settings-controller.ts`](src/client/settings-controller.ts) | 基于存储的设置页模型和命令 |
-| [`src/client/Customize.tsx`](src/client/Customize.tsx) | 自定义页 |
-| [`src/client/Settings.tsx`](src/client/Settings.tsx) | 智能体和凭据设置分区 |
+| [`src/client/Customize.tsx`](src/client/Customize.tsx) | 插件页：标签、搜索、筛选、地址和对话框 |
+| [`src/client/directory/`](src/client/directory) | 应用标签、应用页面、连接对话框、设置 › 应用，以及 `integrations` 数据源 |
+| [`src/client/Settings.tsx`](src/client/Settings.tsx) | 空间、智能体和凭据设置 |
 | [`src/client/PluginPage.tsx`](src/client/PluginPage.tsx) | 插件详情页 |
+| [`src/client/Automations.tsx`](src/client/Automations.tsx) | 自动化页 |
+| [`src/client/automations/`](src/client/automations) | 带模板和智能体草稿的创建页、规则页、运行记录与 Webhook 密钥 |
+| [`src/client/reminders.ts`](src/client/reminders.ts) | 从 Schedule Remote 读取的会话提醒 |
+| [`src/client/InternetInstallDialog.tsx`](src/client/InternetInstallDialog.tsx) | 从互联网添加和添加插件市场对话框 |
 | [`src/client/types.ts`](src/client/types.ts) | 合并进 `WorkspaceKinds` 的实体类型 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 中英文文案 |
 
@@ -79,9 +98,16 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **自动化与发现页筛选项** — 实验室的自动化页使用独立的定时任务和自动化实体，且已提供 `AddFromInternetDialog`、`ExchangeDialog`（`mcp.json` 导入导出）以及插件市场目录注册；更细的发现页筛选项（能力、权限、精选）仍需额外的 Host 注册表元数据。
-- **旧页面保留** — `ui-plugin-manager`、`ui-plugin-market`、`ui-permission-presets` 和 `ui-settings-*` 的 `customize` 面板和设置对话框保留，直到导航和 Web 包改为指向这些面板。
-- **工作区默认自主程度** — 默认值还没有可读取的实体，所以智能体分区只显示每个智能体的覆盖值。
+- **安装进度** — 安装过程不显示实时输出，也无法取消。
+- **构建脚本** — 需要批准依赖构建脚本的安装会被拒绝，页面没有批准入口。
+- **没有手动刷新和仓库选择** — 已加载的列表没有刷新控件，任何安装都不提供 npm 仓库选择。
+- **重启提示** — 只在下次启动时应用变更的 profile 不会收到提示。
+- **不可用的已选项** — profile 和安装都不持有的已选组合包不出现在已安装视图中。
+- **未绘制的插件插槽** — 页面不绘制 `plugins.tab` 条目。
+- **智能体访问权限** — 插件页列出使用它的智能体，没有按智能体设置访问权限的控件。
+- **插件市场筛选**——市场结果按类型、来源、类别和安装状态筛选，不按能力、权限或推荐状态筛选。
+- **连接检查**——连接对话框没有“只检查不保存”的步骤；**连接**会先检查再保存。
+- **重新进行浏览器登录**——新的浏览器登录可能新增一个账号，而不是更新原有账号。
 - **凭据密钥** — 在这里添加凭据引用，密钥在提供方设置里填写。
 
 <a id="dev-note"></a>

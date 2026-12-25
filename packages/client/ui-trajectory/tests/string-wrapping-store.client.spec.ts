@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createTrajectoryStringWrappingStore } from '../src/client/string-wrapping-store.ts'
 
-const key = 'dsh.trajectory.jsonStringWrapping'
+const key = 'orsus.trajectory.jsonStringWrapping'
 let original: string | null
 
 beforeEach(() => {
@@ -19,6 +19,7 @@ it('restores the last wrapping choice when the view is recreated', () => {
   const first = createTrajectoryStringWrappingStore()
   expect(first.getSnapshot()).toBe(false)
   first.set(true)
+  expect(localStorage.getItem(key)).toContain('true')
   const second = createTrajectoryStringWrappingStore()
   expect(second.getSnapshot()).toBe(true)
   second.set(false)

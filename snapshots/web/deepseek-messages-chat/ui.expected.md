@@ -1,27 +1,27 @@
-- banner:
-  - navigation "会话层级": 只回复 MESSAGES_WEB_READY，不调用
-  - text: 标准模式
-  - button "更多操作"
-  - button "打开右侧边栏"
+- main:
+  - navigation "会话层级":
+    - button "重命名会话": 只回复 MESSAGES_WEB_READY，不调用
+  - text: 空闲 标准模式
   - tablist:
     - tab "对话" [selected]
     - tab "轨迹"
-- text: 只回复 MESSAGES_WEB_READY，不调用工具。 {{clock}}
-- button "复制"
-- status: 已完成
-- button "已完成，用时 {{duration}}" [disabled]
-- paragraph: MESSAGES_WEB_READY
-- button "复制"
-- button "好的回答"
-- button "有问题的回答"
-- button "在新对话中分支"
-- button "用量 8.2K tok"
-- text: {{clock}}
-- textbox "发消息或创建任务, / 调用指令, @ 文件或对话"
-- button "添加文件或调用指令"
-- button "访问模式，当前：自动接受编辑": 自动接受编辑
-- button "选择模型，当前 Orsus-V4-Flash，推理等级 high": Orsus-V4-Flash high
-- button "发送消息" [disabled]
-- button "1 轮 1 步 · {{throughput}} tok/s": 1 轮 1 步{{throughput}} tok/s
-- button "8.2K tok · 缓存命中 16%": 8.2K tok缓存命中 16%
-- button "上下文已用 1%": 1%
+  - text: 只回复 MESSAGES_WEB_READY，不调用工具。 {{clock}}
+  - button "复制"
+  - button "编辑并重新发送"
+  - button "在新对话中分支"
+  - paragraph: MESSAGES_WEB_READY
+  - button "复制"
+  - button "在新对话中分支"
+  - button "好的回答"
+  - button "有问题的回答"
+  - button "用量 8.2K tok"
+  - text: {{clock}}
+  - button "添加文件或调用指令"
+  - textbox "给智能体发送消息…"
+  - button "开启计划模式": 计划
+  - button "发送" [disabled]
+  - button "1 轮 1 步 · {{throughput}} tok/s": 1 轮 1 步{{throughput}} tok/s
+  - button "8.2K tok · 缓存命中 16%": 8.2K tok缓存命中 16%
+  - button "上下文已用 1%": 1%
+  - button "访问模式，当前：帮我批准 (继承自工作区默认)": 帮我批准
+  - button "选择模型，当前 Orsus-V4-Flash，推理等级 高": Orsus-V4-Flash 高

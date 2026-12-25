@@ -106,6 +106,15 @@ describe('ui-layout client apply', () => {
     expect(inject).toEqual(['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiSession', 'connection'])
   })
 
+  it.each(['MacIntel', 'Win32'])('binds the sidebar toggle to Mod+Backslash in %s Web windows', async (device) => {
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue(device)
+    const { ctx } = await bench()
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    const row = ctx.get('shortcuts')!.catalog.getSnapshot().find(entry => entry.id === 'sidebar.left.toggle')
+    expect(row?.binding).toMatchObject({ code: 'Backslash', modifiers: [device === 'MacIntel' ? 'meta' : 'control'] })
+    vi.restoreAllMocks()
+  })
+
   it('provides ctx.layout and declares the root-scoped frame slots', async () => {
     const { ctx, slots } = await bench()
     const fiber = ctx.plugin({ inject: [...inject], apply })
@@ -147,7 +156,13 @@ describe('ui-layout client apply', () => {
     const trail = ctx.get('navigationTrail')
     if (trail === undefined) throw new Error('the layout did not provide navigation history')
     trail.visit({ id: 'panel-a', label: 'Panel A', restore: () => { layout.selectPanel(panelId) } })
+    // A plugin reload withdraws the page and offers it again; the page stays in front.
     disposePanel()
+    const disposeReloaded = slots.register({ name: 'main', key: panelId }, () => null)
+    await new Promise((resolve) => { setTimeout(resolve, 700) })
+    expect(panelInfo.getSnapshot()).toEqual({ activePanelId: panelId, sidebarCollapsed: true })
+    expect(trail.getSnapshot()).toHaveLength(1)
+    disposeReloaded()
     await vi.waitFor(() => { expect(panelInfo.getSnapshot()).toEqual({ activePanelId: null, sidebarCollapsed: true }) })
     expect(trail.getSnapshot()).toEqual([])
     expect(() => { layout.selectPanel(panelId) }).toThrow('main panel "panel-a" is not registered')

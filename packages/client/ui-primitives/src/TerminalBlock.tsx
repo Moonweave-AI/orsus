@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import clsx from 'clsx'
+import { Button } from './Button.tsx'
 import { parseAnsiLines, type AnsiLine } from './ansi.ts'
 import { headTailCap } from './head-tail-cap.ts'
 import { useCopyFeedback } from './use-copy-feedback.ts'
@@ -261,9 +262,9 @@ export function TerminalBlock({
         </div>
         {status !== undefined && <Pill className={css.status}>{status}</Pill>}
         {(copyText !== undefined || (!background && !running && !empty)) && (
-          <button type="button" className={css.copyButton} onClick={onCopy}>
+          <Button size="xs" className={css.copyButton} onClick={onCopy}>
             {copied ? copy.copied : copy.copy}
-          </button>
+          </Button>
         )}
       </div>
       {body && (empty

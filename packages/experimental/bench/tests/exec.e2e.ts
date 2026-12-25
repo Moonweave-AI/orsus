@@ -49,7 +49,7 @@ describe.skipIf(!ready)('bench exec port over a real Docker Engine', () => {
   })
 
   it('runs a process in the task environment through process streams and leaves no object behind', async () => {
-    const root = await mkdtemp(join(process.env.ORSUS_ENV_E2E_ROOT ?? '/tmp', 'dsh-bench-e2e-'))
+    const root = await mkdtemp(join(process.env.ORSUS_ENV_E2E_ROOT ?? '/tmp', 'orsus-bench-e2e-'))
     cleanup.push(() => rm(root, { recursive: true, force: true }))
     const ctx = new Context()
     cleanup.push(() => ctx.fiber.dispose())

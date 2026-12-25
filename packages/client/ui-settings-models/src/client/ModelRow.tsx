@@ -1,9 +1,7 @@
 /** Shared model fields and actions for both adapter catalog editors. */
 
 import type { ReactNode } from 'react'
-import {
-  IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconTrashOutlineRegular,
-} from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconTrashOutlineRegular, IconButton } from '@moonweaveai/orsus-client-ui-primitives'
 import type { OrsusModelDraft } from './OrsusModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'
 import { ModelInputTypes } from './ModelInputTypes.tsx'
@@ -65,26 +63,18 @@ export function ModelRow(props: ModelRowProps): ReactNode {
             onBlur={field === 'id' ? event => props.onIdBlur?.(event.target.value) : undefined}
           />
         ))}
-        <button
-          type="button"
-          className={styles['iconButton']}
-          aria-label={`${t('modelAdvanced')} ${String(position)}`}
+        <IconButton
+          icon={props.expanded ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular}
+          label={`${t('modelAdvanced')} ${String(position)}`}
           aria-expanded={props.expanded}
-          title={t('modelAdvanced')}
           onClick={props.onToggle}
-        >
-          {props.expanded ? <IconChevronDownOutlineRegular /> : <IconChevronRightOutlineRegular />}
-        </button>
-        <button
-          type="button"
-          className={`${styles['iconButton']} ${styles['iconButtonDanger']}`}
-          aria-label={`${t('removeModel')} ${String(position)}`}
-          title={t('removeModel')}
+        />
+        <IconButton
+          icon={IconTrashOutlineRegular}
+          label={`${t('removeModel')} ${String(position)}`}
           disabled={disabled}
           onClick={props.onRemove}
-        >
-          <IconTrashOutlineRegular size={14} />
-        </button>
+        />
       </div>
       {props.expanded
         ? (

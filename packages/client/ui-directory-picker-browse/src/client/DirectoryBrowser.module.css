@@ -28,8 +28,8 @@
   flex-direction: column;
   gap: 8px;
   flex: none;
-  padding: 16px 14px 8px 24px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+  padding: 16px 24px 8px;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .title {
@@ -37,10 +37,10 @@
   align-items: flex-end;
   min-height: 28px;
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 510;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-16);
+  font-weight: 500;
+  color: var(--dsw-text-1);
 }
 
 /* The bar IS the editor's box in both modes: it carries the rounded outline
@@ -56,8 +56,8 @@
   min-height: 24px;
   margin-left: -9px;
   padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: var(--dsw-radius-sm);
+  border: var(--dsw-border-width) solid transparent;
+  border-radius: var(--dsw-radius-8);
 }
 
 /* Lit by the affordance the row belongs to, never by a crumb: a crumb's hover
@@ -65,7 +65,7 @@
 .crumbBar:has(.crumbEditZone:enabled:hover),
 .crumbBar:has(.crumbEditZone:focus-visible),
 .crumbBar:has(.pathInput) {
-  border-color: var(--dsw-alias-border-l2);
+  border-color: var(--dsw-border-default);
 }
 
 /* Deep chains scroll inside the trail (the effect pins the tail into view)
@@ -114,26 +114,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: 500;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   cursor: pointer;
 }
 
 .crumb:focus-visible {
   /* The trail scrolls, so an outer ring would be clipped; keep it inside. */
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
 .crumb:hover {
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .crumbChevron {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 /* The empty remainder of the bar: a real click target that flips the bar into
@@ -156,12 +156,12 @@
 
 .crumbEditGlyph {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .crumbEditZone:enabled:hover .crumbEditGlyph,
 .crumbEditZone:focus-visible .crumbEditGlyph {
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .crumbEditZone:disabled {
@@ -182,9 +182,9 @@
   border: none;
   outline: none;
   background: transparent;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-1);
 }
 
 /* Miller content: symmetric 16px vertical padding so the divider clears the
@@ -197,9 +197,9 @@
   min-height: 0;
   /* Anchors the floating loading pill (.loadingFloat). */
   position: relative;
-  /* Right inset is slimmer than the left: the trailing column's own 8px
-   * scrollbar clearance makes up the optical difference. */
-  padding: 16px 16px 16px 24px;
+  /* Row text lines up with the title: 16px here plus the row's 8px. The
+   * trailing column's 8px scrollbar clearance gives the same inset on the right. */
+  padding: 16px;
 }
 
 /* Columns split the row evenly around the divider (a solo column takes the
@@ -221,8 +221,8 @@
 
 .divider {
   flex: none;
-  width: 0.5px;
-  background: var(--dsw-alias-border-l3);
+  width: var(--dsw-border-width);
+  background: var(--dsw-border-subtle);
 }
 
 .rowSeat {
@@ -234,12 +234,12 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 28px;
+  gap: var(--dsw-space-2);
+  height: var(--dsw-control-h-md);
   flex: none;
-  padding: 4px;
+  padding: 0 var(--dsw-space-2);
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -247,28 +247,28 @@
 
 .row:focus-visible {
   /* The column scrolls and its left edge carries no padding; keep the ring inside. */
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
 .row:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 /* Selection: pill fill + the open-folder glyph in the info accent. */
 .rowSelected,
 .rowSelected:hover {
-  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover));
+  background: var(--dsw-state-selected);
 }
 
 .rowIcon {
   flex: none;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .rowIconSelected {
   flex: none;
-  color: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-text-1);
 }
 
 .rowName {
@@ -277,34 +277,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: 500;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .rowChevron {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .status,
 .error {
-  padding: 4px;
+  padding: 4px 8px;
   /* The loading pill occupies the opposite corner while a stale status stays
    * visible. Reserve its widest localized footprint so wrapped text cannot
    * run underneath it on a narrow card. */
   padding-right: 120px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .status {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .error {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 /* The slow-scan indicator floats over the content's bottom-RIGHT corner on
@@ -321,7 +321,7 @@
   right: 16px;
   bottom: 8px;
   padding: 2px 8px;
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-bg-elevated);
 }
 
 /* Footer: l3 separator on top, symmetric padding so the row sits vertically
@@ -335,7 +335,7 @@
   gap: 8px;
   flex: none;
   padding: 16px 24px;
-  border-top: 0.5px solid var(--dsw-alias-border-l3);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 /* Show-hidden toggle: a subtle fixed-label text button left of the gap;
@@ -343,31 +343,11 @@
  * vocabulary; trailing so the label never shifts) instead of flipping the
  * wording. */
 .showHiddenToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  white-space: nowrap;
+  flex: none;
 }
 
-.showHiddenToggle:hover {
-  color: var(--dsw-alias-label-primary);
-}
-
-.showHiddenToggle:disabled {
-  color: var(--dsw-alias-label-caption);
-  cursor: default;
-}
-
-.showHiddenToggleActive {
-  color: var(--dsw-alias-label-primary);
+.showHiddenToggleActive.showHiddenToggleActive {
+  color: var(--dsw-text-1);
 }
 
 .footerGap {
@@ -389,36 +369,36 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 22px 24px 20px;
+  padding: 24px;
 }
 
 .createTitle {
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 510;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-16);
+  line-height: var(--dsw-leading-16);
+  font-weight: var(--dsw-font-weight-semibold);
+  color: var(--dsw-text-1);
 }
 
 .createIn {
   margin: 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
 .createInput {
   box-sizing: border-box;
   width: 100%;
-  height: 44px;
-  padding: 7px 14px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-lg);
+  height: var(--dsw-control-h-md);
+  padding: 0 10px;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
   outline: none;
   background: transparent;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
 .createInput::placeholder {

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。具体传输实现 `HelperTransport`：`ssh` 位于 `@moonweaveai/orsus-ssh`，`exec-stdio` 与 `vsock` 位于本包，而 `@moonweaveai/orsus-fs-remote-helper`、`@moonweaveai/orsus-subprocess-remote-helper` 和 `@moonweaveai/orsus-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
+`orsus-remote-helper` 拥有共享的远端辅助程序线路协议、Zod 校验模式、TLS-PSK 流认证、产物校验、租期到期、`HelperTransport` seam 以及 `ctx.remoteHelper` 传输与连接注册表。具体传输实现 `HelperTransport`：`ssh` 位于 `@moonweaveai/orsus-ssh`，`exec-stdio` 与 `vsock` 位于本包，而 `@moonweaveai/orsus-fs-remote-helper`、`@moonweaveai/orsus-subprocess-remote-helper` 和 `@moonweaveai/orsus-sandbox-remote-helper` 消费任意具名 `RemoteHelperConnection`。
 
 ## 目录
 

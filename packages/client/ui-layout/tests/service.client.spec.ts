@@ -22,14 +22,11 @@ describe('LayoutController', () => {
     const panels = fakePanels()
     const service = new LayoutController(panels, () => true, createSnapshotStore({ activePanelId: null }))
 
-    service.openRightbar(true, false)
-    service.openRightbar(true, true)
-    service.openRightbar(false, true)
+    service.openRightbar(false)
+    service.openRightbar(true)
     service.closeRightbar()
 
-    expect(panels.openRightbar).toHaveBeenNthCalledWith(1, true, false)
-    expect(panels.openRightbar).toHaveBeenNthCalledWith(2, true, true)
-    expect(panels.openRightbar).toHaveBeenNthCalledWith(3, false, true)
+    expect(vi.mocked(panels.openRightbar).mock.calls).toEqual([[false], [true]])
     expect(panels.closeRightbar).toHaveBeenCalledTimes(1)
     // The drag width stays the frame's own business unless a right-sidebar consumer requests a width explicitly.
     expect(panels.setRightbar).not.toHaveBeenCalled()
@@ -38,6 +35,14 @@ describe('LayoutController', () => {
     service.setRightbarWidth(null)
     expect(panels.setRightbar).toHaveBeenNthCalledWith(1, 840)
     expect(panels.setRightbar).toHaveBeenNthCalledWith(2, null)
+  })
+
+  it('writes a subroute through the browser address, and does nothing without one', () => {
+    const writeHash = vi.fn()
+    const info = createSnapshotStore({ activePanelId: null })
+    new LayoutController(fakePanels(), () => true, info, undefined, createSnapshotStore(''), writeHash).setHash('#/session/open/s1', 'push')
+    expect(writeHash).toHaveBeenCalledExactlyOnceWith('#/session/open/s1', 'push')
+    expect(() => { new LayoutController(fakePanels(), () => true, info).setHash('#/session', 'replace') }).not.toThrow()
   })
 
   it('can toggle the sidebar immediately after construction', () => {

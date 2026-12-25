@@ -6,8 +6,8 @@
   en: 961e566f4c0c9b31
   zh: 368dabdd8c4d53ec
 /moonweaveai-orsus-workspace-changes:
-  en: 95e3f53d5aa90edb
-  zh: 5e0e54b0ba34fa1b
+  en: 88d1017ea46b99fa
+  zh: f28c770eb3a9721f
 /moonweaveai-orsus-workspace-changes/summary:
   en: f91a9f9d846ceff3
   zh: c3db5a6adc588c3a
@@ -15,20 +15,29 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-workspace-changes/use-this-package:
-  en: 5c4e2dff1ab11fa7
-  zh: 40c7e06cacbffa6e
+  en: 98cd412b40224976
+  zh: d3580823edfb6ca8
 /moonweaveai-orsus-workspace-changes/understand-the-implementation:
-  en: 58eadafcd525f8f0
-  zh: 0f2996f5ee40a9a1
+  en: 111ec49c61f15e31
+  zh: 8c4fd8b253c0d258
 /moonweaveai-orsus-workspace-changes/further-exploration:
-  en: 240df7d8b2e80059
-  zh: 214cebb4d18ca4d8
+  en: 6123dd231ea6ad43
+  zh: 9d76b53656203786
 /moonweaveai-orsus-workspace-changes/model-experience:
-  en: aa413c0bfaa815a8
-  zh: eea730976cf916e6
-/moonweaveai-orsus-workspace-changes/model-experience/kv-cache-effect:
-  en: e7ba08477bf22c4e
-  zh: f365439c69beb722
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-workspace-changes/model-experience/workspace-restore-notice:
+  en: 2548bab80c0dcaad
+  zh: 625be14396852302
+/moonweaveai-orsus-workspace-changes/model-experience/workspace-restore-notice/what-the-model-sees:
+  en: 1b8b724347dc97cb
+  zh: 113f312b34549bd1
+/moonweaveai-orsus-workspace-changes/model-experience/workspace-restore-notice/token-effect:
+  en: fcf8e3cd7ee20361
+  zh: e4f26e0560a2d970
+/moonweaveai-orsus-workspace-changes/model-experience/workspace-restore-notice/kv-cache-effect:
+  en: 2c5fb0a949f667e7
+  zh: 5bdf8d2422ec5bc7
 /moonweaveai-orsus-workspace-changes/known-limitations-and-deferred-work:
   en: 1db37c44f825b8ae
   zh: 77127abc5175fa0a

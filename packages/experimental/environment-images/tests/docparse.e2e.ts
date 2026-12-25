@@ -85,7 +85,7 @@ describe.skipIf(skipReason !== undefined)('document parsing images', () => {
     const paperHash = sha256(paper)
     const entry = catalog.images.find(image => image.name === `env-docparse-${engine}`)
     expect(entry, `images.json lists env-docparse-${engine}`).toBeDefined()
-    const [labelKey, labelValue] = (process.env.ORSUS_DOCPARSE_E2E_LABEL ?? 'dsh.test=docparse-e2e').split('=')
+    const [labelKey, labelValue] = (process.env.ORSUS_DOCPARSE_E2E_LABEL ?? 'orsus.test=docparse-e2e').split('=')
     const memory = process.env.ORSUS_DOCPARSE_E2E_MEMORY ?? (engine === 'grobid' ? '4g' : '8g')
     const { stdout } = await run(runtime!, [
       'run', '-d', '--label', `${labelKey}=${labelValue}`, '--network', 'none', '--read-only', '--cap-drop', 'ALL',

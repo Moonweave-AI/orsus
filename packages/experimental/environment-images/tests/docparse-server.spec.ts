@@ -34,7 +34,7 @@ let root: string
 let workspace: string
 
 beforeEach(async () => {
-  root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-docparse-')))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'orsus-docparse-')))
   workspace = join(root, 'workspace')
   await mkdir(workspace)
 })

@@ -15,6 +15,7 @@ import { SshProfilesService, type SshProfilesServiceOptions } from './profiles-s
 import { SshEnvironmentProvider } from './provider.ts'
 
 export * from './alias.ts'
+export { SSH_IMAGE_DIGEST, SSH_IMAGE_REPOSITORY_PREFIX } from './types.ts'
 export * from './link.ts'
 export * from './provider.ts'
 export * from './ssh-config-parser.ts'
@@ -50,7 +51,7 @@ export interface Config {
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
 export type ConfigInput = Partial<Config>
 
-const aliasConfig: z<SshAliasConfig> = z.object({
+const aliasFields = {
   launch: z.union([
     z.object({
       kind: z.const('node-script').required(),
@@ -68,27 +69,13 @@ const aliasConfig: z<SshAliasConfig> = z.object({
   maxPending: z.number(),
   leaseMs: z.number(),
   gpus: z.number(),
-})
+}
+
+const aliasConfig: z<SshAliasConfig> = z.object(aliasFields)
 
 const aliasEntryConfig: z<SshAliasEntry> = z.object({
   alias: z.string().required(),
-  launch: z.union([
-    z.object({
-      kind: z.const('node-script').required(),
-      node: z.string().required(),
-      bootstrapPath: z.string(),
-      bootstrapHash: z.string(),
-    }),
-    z.object({ kind: z.const('executable').required() }),
-  ]).required(),
-  helper: z.string().required(),
-  helperHash: z.string().required(),
-  workspace: z.string().required(),
-  requestTimeoutMs: z.number(),
-  maxFrameBytes: z.number(),
-  maxPending: z.number(),
-  leaseMs: z.number(),
-  gpus: z.number(),
+  ...aliasFields,
 })
 
 /** Validated loader configuration schema. Defaults `aliases` to `{}` so empty deployments load cleanly. */

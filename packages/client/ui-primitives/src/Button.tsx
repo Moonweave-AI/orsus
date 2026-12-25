@@ -4,6 +4,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import clsx from 'clsx'
 import css from './Button.module.css'
+import { keyHint } from './ShortcutKeys.tsx'
 
 /** Visual variant, each backed by its --dsw-* token family. */
 export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'outline' | 'toolbar' | 'danger' | 'danger-solid' | 'danger-text'
@@ -18,7 +19,7 @@ export type ButtonProps = {
   icon?: ReactNode
   /** When true, swaps the icon for a spinner and blocks interaction. */
   loading?: boolean | undefined
-  /** Keyboard hint shown after the label, such as the submit shortcut. */
+  /** Keyboard hint shown after the label, such as the submit shortcut; it is part of the accessible name. */
   kbd?: string | undefined
   className?: string | undefined
   children?: ReactNode
@@ -30,7 +31,7 @@ export type ButtonProps = {
  * @param props.size - control height following the selected density (24, 28, 32 or 40 px at default density).
  * @param props.icon - optional leading icon node.
  * @param props.loading - when true, renders a spinner in place of the icon and disables the button.
- * @param props.kbd - optional muted shortcut hint after the label.
+ * @param props.kbd - optional muted shortcut hint after the label, in macOS symbols; see {@link keyHint}.
  * @param ref - native button for focus management and overlay anchors.
  * @returns the button element; native button attributes pass through.
  */
@@ -50,7 +51,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         ? <span className={css.spinner} aria-hidden="true" />
         : icon != null && <span className={css.icon}>{icon}</span>}
       {children}
-      {kbd !== undefined && <span className={css.kbd} aria-hidden="true">{kbd}</span>}
+      {kbd !== undefined && <span className={css.kbd}>{keyHint(kbd)}</span>}
     </button>
   )
 })

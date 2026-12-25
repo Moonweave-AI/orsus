@@ -16,14 +16,14 @@ SSH 系列已经通过 `ssh-helper-runtime` 在另一个世界中执行文件系
 
 ### 服务
 
-- `dsh-experimental-environment` 拥有 Service Definition：品牌化的 `EnvironmentId`，`environment` 存储域中带比较并交换修订号的记录，所有者类型（`resident`、`session`、`project`、`human`），引用计数的租约，空闲挂起、销毁、快照和恢复。`resolve(request): EnvironmentSpec` 是显式的默认值解析步骤。
+- `orsus-experimental-environment` 拥有 Service Definition：品牌化的 `EnvironmentId`，`environment` 存储域中带比较并交换修订号的记录，所有者类型（`resident`、`session`、`project`、`human`），引用计数的租约，空闲挂起、销毁、快照和恢复。`resolve(request): EnvironmentSpec` 是显式的默认值解析步骤。
 - 租约返回一个 remote-helper 连接以及模型可见的环境事实。第一个租约启动或恢复环境，最后一个租约释放后开始空闲计时。
 - 经过校验的配置设定 Host 级上限 `maxRunningEnvironments` 和 `maxTotalMemoryMiB`。会超出上限的租约进入队列等待（心跳轮次让位于工作轮次），等待预算耗尽时以 `ENVIRONMENT_CAPACITY` 失败。
 - 该包同时包含代表当前 Host 世界的 `host` Provider，以及 `environment` 工具族（`status`、`snapshot`、`restore`、`request_change`、`forward_port`）。
 
 ### Remote-helper 传输
 
-- `dsh-remote-helper`（非实验包）把 helper 协议、流安全、制品校验和租约过期从 `dsh-ssh` 中提取出来，并定义 `HelperTransport`，有三种实现：`ssh`、`exec-stdio`（管理 RPC 走 `docker exec -i` 或 `container exec -i`，数据流走绑定挂载的 Unix 套接字目录）和 `vsock`。
+- `orsus-remote-helper`（非实验包）把 helper 协议、流安全、制品校验和租约过期从 `orsus-ssh` 中提取出来，并定义 `HelperTransport`，有三种实现：`ssh`、`exec-stdio`（管理 RPC 走 `docker exec -i` 或 `container exec -i`，数据流走绑定挂载的 Unix 套接字目录）和 `vsock`。
 - `fs-ssh`、`subprocess-ssh`、`sandbox-ssh` 改名为 `fs-remote-helper`、`subprocess-remote-helper`、`sandbox-remote-helper`，行为不变。改名附带升级指南，并在同一变更中更新所有使用方。
 - helper 以固定路径内置于每个镜像，连接在就绪前校验其摘要。环境内部的 helper 沙箱使用 Linux 本地后端，因此沙箱模式依然生效，容器是外层隔离。
 

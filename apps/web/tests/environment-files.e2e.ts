@@ -38,7 +38,7 @@ async function built<T>(group: string, name: string): Promise<T> {
 
 it.skipIf(webSnapshotMode() === 'record' || IMAGE === undefined)('Files lists /workspace of a resident\'s environment', async () => {
   const prefix = `dshweb-${Math.random().toString(36).slice(2, 10)}`
-  const socketRoot = await mkdtemp(join(SOCKET_PARENT, 'dsh-web-e2e-'))
+  const socketRoot = await mkdtemp(join(SOCKET_PARENT, 'orsus-web-e2e-'))
   const scaffold = await launchWebScaffold({
     extraOverlayPath: OVERLAY, extraInstallAnchors: INSTALL_ANCHORS, replayFixture: FIXTURE, paceMs: 5, compareReplaySession: false,
   })

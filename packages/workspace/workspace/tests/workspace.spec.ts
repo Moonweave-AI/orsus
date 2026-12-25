@@ -180,7 +180,7 @@ let base: string
 const tempDirs: string[] = []
 
 async function makeDir(name: string): Promise<string> {
-  base ??= await realpath(await mkdtemp(join(tmpdir(), 'dsh-workspace-')))
+  base ??= await realpath(await mkdtemp(join(tmpdir(), 'orsus-workspace-')))
   if (tempDirs.length === 0) tempDirs.push(base)
   const dir = join(base, name)
   await mkdir(dir, { recursive: true })
@@ -1075,6 +1075,22 @@ describe('registry-global session archive', () => {
 
     await result.registry.archiveSession(SessionId('kept'))
     expect(result.registry.archivedSessionIds).toEqual(['gone', 'kept'])
+  })
+
+  it('records a deletion apart from the archive set and drops the record on unarchive', async () => {
+    const dir = await makeDir('archive-deleted')
+    const result = await harness({ sessions: [header('gone', dir, 100), header('later', dir, 200)] })
+    await result.registry.archiveSession(SessionId('later'))
+    expect(result.registry.deletedSessionIds).toEqual([])
+
+    await result.registry.archiveSession(SessionId('gone'), { deleted: true })
+    await result.registry.archiveSession(SessionId('later'), { deleted: true })
+    await result.registry.archiveSession(SessionId('later'), { deleted: true })
+    expect(result.registry.deletedSessionIds).toEqual(['gone', 'later'])
+    expect(storedState(result.pool).deletedSessionIds).toEqual(['gone', 'later'])
+
+    await result.registry.unarchiveSession(SessionId('gone'))
+    expect(result.registry.deletedSessionIds).toEqual(['later'])
   })
 
   it('accepts unaccounted and live sessions but rejects unknown ids without writing', async () => {

@@ -1,4 +1,13 @@
-- tree "Work sessions":
-  - treeitem "workspace" [expanded]
-  - treeitem "Explain event sourcing in one (1) now" [selected]
-  - treeitem "Ask a research subagent to now"
+- group "Work sessions":
+  - button "Default workspace 2" [expanded]
+  - button "Workspace actions for Default workspace"
+  - button "New session · Default workspace"
+  - group:
+    - button "Idle Explain event sourcing in one (branch)":
+      - img "Idle"
+      - text: Explain event sourcing in one (branch)
+    - button "Session options · Explain event sourcing in one (branch)"
+    - button "Idle Ask a research subagent to":
+      - img "Idle"
+      - text: Ask a research subagent to
+    - button "Session options · Ask a research subagent to"

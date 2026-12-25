@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** U06 in-place level-2 Messages sidebar rail, badge, single NewSheet overlay, and double-rail guard. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
@@ -46,8 +46,8 @@ const GROUPS = [
 ]
 const MESSAGES = [message('m1')]
 
-function makeHooks(railState: ReturnType<typeof createMessagesRailState>) {
-  const groupsStore = createSnapshotStore(kindView(GROUPS))
+function makeHooks(railState: ReturnType<typeof createMessagesRailState>, groups = GROUPS) {
+  const groupsStore = createSnapshotStore(kindView(groups))
   const messagesStore = createSnapshotStore(kindView(MESSAGES))
   const peopleStore = createSnapshotStore(kindView(PEOPLE))
   return {
@@ -62,6 +62,7 @@ describe('U06 MessagesSidebarView', () => {
   it('highlights threads only when Messages is active, opens channels while keeping rail open, and sums non-trashed unread counts', () => {
     const railState = createMessagesRailState()
     const hooks = makeHooks(railState)
+    const act: ActFn = vi.fn(() => Promise.resolve({ ok: true as const, value: null }))
     const onOpenChannel = vi.fn()
     const dismissDrawer = vi.fn()
     const { rerender } = render(
@@ -69,7 +70,7 @@ describe('U06 MessagesSidebarView', () => {
         <MessagesBadge useGroups={hooks.useGroups} />
         <MessagesSidebarView
           t={t} self={SELF} activePanelId={HOME_PANEL} panelId={MESSAGES_PANEL}
-          dismissDrawer={dismissDrawer} railState={railState} onOpenChannel={onOpenChannel}
+          dismissDrawer={dismissDrawer} railState={railState} act={act} onOpenChannel={onOpenChannel}
           {...hooks}
         />
       </>,
@@ -84,17 +85,61 @@ describe('U06 MessagesSidebarView', () => {
     expect(onOpenChannel).toHaveBeenCalledWith('g2')
     expect(dismissDrawer).toHaveBeenCalledOnce()
     expect(screen.getByRole('complementary', { name: 'Conversations' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'New message' }))
+    expect(dismissDrawer).toHaveBeenCalledTimes(2)
+    expect(railState.getSnapshot().newSheetOpen).toBe(true)
+    railState.setNewSheetOpen(false)
 
     railState.setSelectedChannelId('g2')
     rerender(
       <MessagesSidebarView
         t={t} self={SELF} activePanelId={MESSAGES_PANEL} panelId={MESSAGES_PANEL}
-        dismissDrawer={dismissDrawer} railState={railState} onOpenChannel={onOpenChannel}
+        dismissDrawer={dismissDrawer} railState={railState} act={act} onOpenChannel={onOpenChannel}
         {...hooks}
       />,
     )
     expect(screen.getByRole('button', { name: 'Ops' }).getAttribute('aria-current')).toBe('true')
     expect(screen.getByRole('button', { name: 'Release squad' }).getAttribute('aria-current')).toBe('false')
+  })
+
+  it('marks a muted conversation with a bell and in its accessible name', () => {
+    const railState = createMessagesRailState()
+    render(
+      <MessagesSidebarView
+        t={t} self={SELF} activePanelId={HOME_PANEL} panelId={MESSAGES_PANEL} dismissDrawer={vi.fn()} railState={railState}
+        act={vi.fn(() => Promise.resolve({ ok: true as const, value: null }))} onOpenChannel={vi.fn()}
+        {...makeHooks(railState, [group('g1', { name: 'Release squad', muted: true }), group('g2', { name: 'Ops' })])}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Release squad · Muted' }).querySelector('.lucide-bell-off')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Ops' }).querySelector('.lucide-bell-off')).toBeNull()
+  })
+
+  it('claims presence only for agents and closes the new-message dialog when another page opens', () => {
+    const railState = createMessagesRailState()
+    const hooks = makeHooks(railState)
+    const people = [...PEOPLE, person('noor', 'Noor', 'human'), { ...person('sage', 'Sage', 'agent'), paused: true }]
+    location.hash = '#/messages'
+    railState.setNewSheetOpen(true)
+    render(
+      <MessagesNewSheetOverlay
+        t={t} self={SELF} railState={railState} onOpenChannel={vi.fn()}
+        act={vi.fn(() => Promise.resolve({ ok: true as const, value: null }))}
+        useGroups={hooks.useGroups} useRailState={hooks.useRailState}
+        usePeople={bindSnapshotSelector(createSnapshotStore(kindView(people)))}
+      />,
+    )
+    const offered = (name: string) => screen.getByRole('option', { name: new RegExp(name) }).textContent
+    expect(offered('Atlas')).not.toContain(en.online)
+    expect(offered('Noor')).not.toContain(en.online)
+    expect(offered('Sage')).toContain(en.paused)
+
+    const visit = (hash: string) => { act(() => { history.replaceState(null, '', hash); fireEvent(window, new Event('hashchange')) }) }
+    visit('#/messages/g1')
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    visit('#/projects/goals')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    history.replaceState(null, '', '#')
   })
 
   it('opens the shared NewSheet overlay on Cmd/Ctrl+N outside Messages and guards against double rails', () => {
@@ -107,7 +152,7 @@ describe('U06 MessagesSidebarView', () => {
       <>
         <MessagesSidebarView
           t={t} self={SELF} activePanelId={HOME_PANEL} panelId={MESSAGES_PANEL}
-          railState={railState} onOpenChannel={onOpenChannel}
+          railState={railState} act={act} onOpenChannel={onOpenChannel}
           {...hooks}
         />
         <MessagesNewSheetOverlay
@@ -139,4 +184,86 @@ describe('U06 MessagesSidebarView', () => {
     expect(railState.getSnapshot().mountedSidebarViewCount).toBe(0)
     expect(screen.getAllByRole('complementary', { name: 'Conversations' })).toHaveLength(1)
   })
+})
+
+describe('the sidebar rail keys and rows', () => {
+  const mount = (patch: { people?: readonly PersonEntity[]; active?: MainPanelId; selected?: string } = {}) => {
+    const railState = createMessagesRailState()
+    if (patch.selected !== undefined) railState.setSelectedChannelId(patch.selected)
+    const replies = [
+      message('r1', { replyTo: 'm1', at: 1_800_000_000_000 }),
+      message('old', { at: 1 }),
+      message('new', { at: 1_700_000_000_001, text: 'newest line' }),
+      message('older', { at: 2 }),
+    ]
+    const act: ActFn = vi.fn(() => Promise.resolve({ ok: true as const, value: null }))
+    render(
+      <MessagesSidebarView
+        t={t} self={SELF} activePanelId={patch.active ?? HOME_PANEL} panelId={MESSAGES_PANEL}
+        railState={railState} act={act} onOpenChannel={vi.fn()}
+        useGroups={bindSnapshotSelector(createSnapshotStore(kindView([...GROUPS, group('g3', { sec: 'pinned' })])))}
+        useMessages={bindSnapshotSelector(createSnapshotStore(kindView(replies)))}
+        usePeople={bindSnapshotSelector(createSnapshotStore(kindView(patch.people ?? PEOPLE)))}
+        useRailState={bindSnapshotSelector(railState)}
+      />,
+    )
+    return { railState, act }
+  }
+  const press = (patch: Record<string, unknown> = {}) => fireEvent.keyDown(window, { key: 'n', code: 'KeyN', ctrlKey: true, ...patch })
+
+  it('ignores Ctrl+N with another modifier, key, or an open dialog', () => {
+    const { railState } = mount()
+    press({ ctrlKey: false })
+    press({ shiftKey: true })
+    press({ code: 'KeyM' })
+    press({ repeat: true })
+    const dialog = document.body.appendChild(document.createElement('div'))
+    dialog.setAttribute('role', 'dialog')
+    press()
+    expect(railState.getSnapshot().newSheetOpen).toBe(false)
+    dialog.remove()
+    press()
+    expect(railState.getSnapshot().newSheetOpen).toBe(true)
+  })
+
+  it('offers a viewer of the Space no new message, pin or shortcut', () => {
+    const { railState } = mount({ people: [{ ...PEOPLE[0]!, spaceRole: 'guest' }, PEOPLE[1]!] })
+    press()
+    expect(railState.getSnapshot().newSheetOpen).toBe(false)
+    expect(screen.queryByRole('button', { name: en.newMessage })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.pinConversation })).toBeNull()
+  })
+
+  it('previews the newest top-level message, pins rows, and selects the default conversation on Messages', () => {
+    const { act } = mount({ active: MESSAGES_PANEL })
+    expect(screen.getByRole('button', { name: 'Release squad' }).textContent).toContain('newest line')
+    expect(screen.getByRole('button', { name: 'Release squad' }).getAttribute('aria-current')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: en.unpin }))
+    fireEvent.click(screen.getAllByRole('button', { name: en.pinConversation })[0]!)
+    expect(act).toHaveBeenCalledWith('setGroupPreference', { id: 'g3', pinned: false })
+    expect(act).toHaveBeenCalledWith('setGroupPreference', { id: 'g1', pinned: true })
+  })
+
+  it('selects no row for a conversation that no longer exists', () => {
+    mount({ active: MESSAGES_PANEL, selected: 'gone' })
+    for (const name of ['Release squad', 'Ops', 'g3']) {
+      expect(screen.getByRole('button', { name }).getAttribute('aria-current')).toBe('false')
+    }
+  })
+})
+
+it('selects nothing on Messages before there is any conversation, with the Inbox connected', () => {
+  const railState = createMessagesRailState()
+  render(
+    <MessagesSidebarView
+      t={t} self={SELF} activePanelId={MESSAGES_PANEL} panelId={MESSAGES_PANEL}
+      railState={railState} act={vi.fn()} onOpenChannel={vi.fn()}
+      useGroups={bindSnapshotSelector(createSnapshotStore(kindView<GroupEntity>([])))}
+      useMessages={bindSnapshotSelector(createSnapshotStore(kindView<MessageEntity>([])))}
+      usePeople={bindSnapshotSelector(createSnapshotStore(kindView(PEOPLE)))}
+      useInbox={bindSnapshotSelector(createSnapshotStore(kindView<never>([])))}
+      useRailState={bindSnapshotSelector(railState)}
+    />,
+  )
+  expect(screen.getByText(en.noConversationsYet)).toBeTruthy()
 })

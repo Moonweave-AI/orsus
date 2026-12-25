@@ -1,4 +1,4 @@
-# TypeScript SDK snapshot-record patch over `dsh --profile sdk`.
+# TypeScript SDK snapshot-record patch over `orsus --profile sdk`.
 
 # The fixture corpus must not depend on the developer's personal skill roots.
 # Ordinary product launches retain the sdk profile's default skill discovery.
@@ -17,7 +17,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"
 
 - id: tool-subagent

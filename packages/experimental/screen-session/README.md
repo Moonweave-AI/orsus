@@ -60,7 +60,7 @@ Choose this package when a Host composition needs a single owner for full-screen
 
 | Field | Default | Meaning |
 |---|---|---|
-| `defaultSpeed` | `'balanced'` | Speed preset filled by `resolve()` when the request omits `speed`. |
+| `defaultSpeed` | `'balanced'` | Speed preset filled by `resolve()` when the request omits `speed` and nobody chose one through `configure()`. |
 | `speedProfiles.deliberate` | `{ interStepDelayMs: 600, verifyCadence: 'every-step' }` | Pacing delay and verification cadence for the `deliberate` preset. |
 | `speedProfiles.balanced` | `{ interStepDelayMs: 250, verifyCadence: 'commit-and-every-third' }` | Pacing delay and verification cadence for the `balanced` preset. |
 | `speedProfiles.fast` | `{ interStepDelayMs: 0, verifyCadence: 'change-or-commit' }` | Pacing delay and verification cadence for the `fast` preset. |

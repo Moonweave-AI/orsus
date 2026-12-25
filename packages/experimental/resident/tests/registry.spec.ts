@@ -300,7 +300,7 @@ describe('onChange', () => {
     const archived = await ctx.residents.archive(resident.id, approval)
     expect(seen).toEqual([
       { kind: 'provisioned', resident },
-      { kind: 'charter-amended', resident: amended },
+      { kind: 'charter-amended', resident: amended, previous: resident.charter },
       { kind: 'archived', resident: archived },
     ])
 

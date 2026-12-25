@@ -2,18 +2,18 @@
 
 [English](github-review.md) | 中文
 
-此可选 overlay 会为 `dsh web` 增加一个签名 GitHub 端点。当已配置仓库中的 pull request 从 draft 变为 ready for review 时，规则会在该仓库的 Web Workspace 下创建带标题的根 Session，并启动只读评审提示词。
+此可选 overlay 会为 `orsus web` 增加一个签名 GitHub 端点。当已配置仓库中的 pull request 从 draft 变为 ready for review 时，规则会在该仓库的 Web Workspace 下创建带标题的根 Session，并启动只读评审提示词。
 
 ## 前置条件
 
-- 一个可由 DSH 注册为 Web Workspace 的本地 checkout。
+- 一个可由 Orsus 注册为 Web Workspace 的本地 checkout。
 - 一个可通过 `ORSUS_GITHUB_WEBHOOK_SECRET` 凭据引用访问的高熵 GitHub webhook 密钥。
 - 一个可以把单个公共 URL 转发到 loopback 监听器的 TLS 反向代理或 tunnel。
 - GitHub webhook 订阅 Pull requests 事件，且 content type 为 `application/json`。
 
 overlay 默认使用启动目录作为 Workspace，并监听 `127.0.0.1:3081`。可通过 `ORSUS_GITHUB_REVIEW_WORKSPACE` 与 `ORSUS_GITHUB_WEBHOOK_PORT` 覆盖它们。
 
-## 启动 DSH
+## 启动 Orsus
 
 生成密钥，并在重启后继续使用同一值：
 
@@ -25,12 +25,12 @@ printf '%s\n' "$ORSUS_GITHUB_WEBHOOK_SECRET"
 先把两个实验包安装到 Web profile。Profile 不会自动安装 peer；GitHub 适配器需要显式安装 webhook 运行时：
 
 ```sh
-dsh plugin --profile web add @moonweaveai/orsus-webhook @moonweaveai/orsus-webhook-github
+orsus plugin --profile web add @moonweaveai/orsus-webhook @moonweaveai/orsus-webhook-github
 export ORSUS_GITHUB_REVIEW_WORKSPACE=/path/to/orsus
-dsh web --patch "${ORSUS_HOME:-$HOME/.dsh}/profiles/web/node_modules/@moonweaveai/orsus-webhook-github/examples/github-review/cordis.yml"
+orsus web --patch "${ORSUS_HOME:-$HOME/.orsus}/profiles/web/node_modules/@moonweaveai/orsus-webhook-github/examples/github-review/cordis.yml"
 ```
 
-示例随 GitHub 适配器发布，并从 profile 的安装目录加载，因此规则模块能解析该 profile 安装的 peer。不要把规则单独放到 profile 之外的任意目录运行。需要定制时，将示例的两个文件复制到 `$ORSUS_HOME/profiles/web/github-review/`，修改其配置并把 `--patch` 指向复制后的 `cordis.yml`；未设置 `ORSUS_HOME` 时使用 `~/.dsh`。
+示例随 GitHub 适配器发布，并从 profile 的安装目录加载，因此规则模块能解析该 profile 安装的 peer。不要把规则单独放到 profile 之外的任意目录运行。需要定制时，将示例的两个文件复制到 `$ORSUS_HOME/profiles/web/github-review/`，修改其配置并把 `--patch` 指向复制后的 `cordis.yml`；未设置 `ORSUS_HOME` 时使用 `~/.orsus`。
 
 仓库中的示例位于 `packages/experimental/webhook-github/examples/github-review/`。Webhook 包不随 CLI 安装，也不出现在官方插件列表中；安装包与提供 overlay 是两个独立步骤。
 
@@ -87,7 +87,7 @@ if (!response.ok || (await response.json()).automaticReview !== true) return nul
 ```js
 const workspacePath = {
   'Moonweave-AI/orsus': '/path/to/orsus',
-  'orsus/dsh-sdk': '/path/to/dsh-sdk',
+  'orsus/orsus-sdk': '/path/to/orsus-sdk',
 }[payload.repository.full_name]
 if (workspacePath === undefined) return null
 ```

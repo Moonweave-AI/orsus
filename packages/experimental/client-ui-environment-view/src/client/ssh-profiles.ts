@@ -30,6 +30,8 @@ export interface SshProfileItem {
   readonly authMethod?: SshAuthMethod | undefined
   /** Whether a password or key passphrase is stored in the credentials vault (secret value is never returned). */
   readonly hasSecret?: boolean | undefined
+  /** Vault reference of the stored password or passphrase, never its value. */
+  readonly credentialRef?: string | undefined
   /** Optional path to private key file. */
   readonly identityFile?: string | undefined
   /** Optional OpenSSH ProxyJump bastion specification. */
@@ -44,6 +46,7 @@ export interface SshProfileItem {
 
 /** Form payload submitted when creating or updating an SSH profile. */
 export interface SshProfileInput {
+  // `null` in `identityFile`, `proxyJump`, or `workspace` removes the saved value.
   /** Existing id when editing, omitted when creating. */
   readonly id?: string | undefined
   /** OpenSSH alias or display name. */
@@ -59,11 +62,11 @@ export interface SshProfileInput {
   /** Transient password or key passphrase stored securely via `ctx.credentials`. */
   readonly secret?: string | undefined
   /** Optional private key path. */
-  readonly identityFile?: string | undefined
+  readonly identityFile?: string | null | undefined
   /** Optional ProxyJump target. */
-  readonly proxyJump?: string | undefined
+  readonly proxyJump?: string | null | undefined
   /** Optional remote workspace directory. */
-  readonly workspace?: string | undefined
+  readonly workspace?: string | null | undefined
   /** Whether to forward the local SSH agent (`-A`). */
   readonly forwardAgent?: boolean | undefined
   /** Host key checking policy (`'accept-new'` or `'yes'`). */
@@ -94,20 +97,25 @@ export interface SshRemoteDirectoryEntry {
   readonly path: string
 }
 
+/** Connection fields used for one request without saving them. */
+export interface SshDraftConnection {
+  readonly host: string
+  readonly port: number
+  readonly username: string
+  readonly identityFile?: string | undefined
+  readonly proxyJump?: string | undefined
+  readonly forwardAgent: boolean
+  readonly strictHostKeyChecking: SshStrictHostKeyChecking
+  /** Password or passphrase typed for this request; the Host does not store it. */
+  readonly secret?: string | undefined
+  /** Vault reference of the stored password or passphrase of the edited profile. */
+  readonly credentialRef?: string | undefined
+}
+
 /** Input fields accepted when browsing remote directories over SSH. */
-export interface SshBrowseDirectoriesInput {
+export interface SshBrowseDirectoriesInput extends Partial<SshDraftConnection> {
   /** Saved profile id when browsing an existing profile. */
   readonly profileId?: string | undefined
-  /** Hostname or IP address when browsing before saving. */
-  readonly host?: string | undefined
-  /** TCP port number. */
-  readonly port?: number | undefined
-  /** Remote username. */
-  readonly username?: string | undefined
-  /** Private key path. */
-  readonly identityFile?: string | undefined
-  /** ProxyJump bastion target. */
-  readonly proxyJump?: string | undefined
   /** Remote directory path to inspect; defaults to the remote home directory. */
   readonly path?: string | undefined
 }
@@ -178,6 +186,13 @@ export interface SshProfilesRemote {
    * @returns connectivity outcome and latency.
    */
   test(id: string, signal?: AbortSignal): Promise<SshProfileTestResult>
+  /**
+   * Probe connection fields that are not saved, and leave every saved profile as it is.
+   * @param connection - fields to connect with.
+   * @param signal - cancels the probe.
+   * @returns connectivity outcome and latency.
+   */
+  testDraft(connection: SshDraftConnection, signal?: AbortSignal): Promise<SshProfileTestResult>
   /**
    * Import host entries from the user's `~/.ssh/config`.
    * @param signal - cancels the import.
@@ -435,6 +450,7 @@ function normalizeProfile(raw: unknown): SshProfileItem | undefined {
     ...(typeof obj.hasCredential === 'boolean'
       ? { hasSecret: obj.hasCredential }
       : typeof obj.hasSecret === 'boolean' ? { hasSecret: obj.hasSecret } : {}),
+    ...(typeof obj.credentialRef === 'string' && obj.credentialRef !== '' ? { credentialRef: obj.credentialRef } : {}),
     ...(typeof obj.identityFile === 'string' && obj.identityFile !== '' ? { identityFile: obj.identityFile } : {}),
     ...(typeof obj.proxyJump === 'string' && obj.proxyJump !== '' ? { proxyJump: obj.proxyJump } : {}),
     ...(workspace !== undefined ? { workspace } : {}),
@@ -496,6 +512,20 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
   const importMethod = methodOf(target, ['importSshConfig', 'importConfig', 'importFromConfig'])
   const browseMethod = methodOf(target, ['listRemoteDirectories', 'browseDirectories'])
   const bindMethod = methodOf(target, ['bindSessionToSsh', 'bindSession'])
+  const probe = async (subject: string | SshDraftConnection, signal: AbortSignal | undefined): Promise<SshProfileTestResult> => {
+    if (testMethod === undefined) throw new Error('SSH profile test is unavailable')
+    const value = unwrapResult(await testMethod.fn(subject, signal))
+    if (typeof value !== 'object' || value === null) return { ok: Boolean(value) }
+    const obj = value as Record<string, unknown>
+    return {
+      ok: obj.ok === true || obj.reachable === true || obj.connected === true,
+      ...(typeof obj.latencyMs === 'number' ? { latencyMs: obj.latencyMs } : {}),
+      ...(typeof obj.remoteOs === 'string' ? { remoteOs: obj.remoteOs } : {}),
+      ...(typeof obj.hasNode === 'boolean' ? { hasNode: obj.hasNode } : {}),
+      ...(typeof obj.hasHelper === 'boolean' ? { hasHelper: obj.hasHelper } : {}),
+      ...(typeof obj.error === 'string' ? { error: obj.error } : {}),
+    }
+  }
 
   return {
     async list(signal) {
@@ -519,28 +549,22 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       }
       const value = unwrapResult(rawResult)
       const normalized = normalizeProfile(value)
-      return normalized ?? { ...input, id: input.id ?? input.name }
+      if (normalized !== undefined) return normalized
+      const { identityFile, proxyJump, workspace, ...rest } = input
+      return {
+        ...rest,
+        id: input.id ?? input.name,
+        ...(identityFile ? { identityFile } : {}),
+        ...(proxyJump ? { proxyJump } : {}),
+        ...(workspace ? { workspace } : {}),
+      }
     },
     async remove(id, signal) {
       if (deleteMethod === undefined) throw new Error('SSH profile delete is unavailable')
       unwrapResult(await deleteMethod.fn(id, signal))
     },
-    async test(id, signal) {
-      if (testMethod === undefined) throw new Error('SSH profile test is unavailable')
-      const value = unwrapResult(await testMethod.fn(id, signal))
-      if (typeof value === 'object' && value !== null) {
-        const obj = value as Record<string, unknown>
-        return {
-          ok: obj.ok === true || obj.reachable === true || obj.connected === true,
-          ...(typeof obj.latencyMs === 'number' ? { latencyMs: obj.latencyMs } : {}),
-          ...(typeof obj.remoteOs === 'string' ? { remoteOs: obj.remoteOs } : {}),
-          ...(typeof obj.hasNode === 'boolean' ? { hasNode: obj.hasNode } : {}),
-          ...(typeof obj.hasHelper === 'boolean' ? { hasHelper: obj.hasHelper } : {}),
-          ...(typeof obj.error === 'string' ? { error: obj.error } : {}),
-        }
-      }
-      return { ok: Boolean(value) }
-    },
+    test: (id, signal) => probe(id, signal),
+    testDraft: (connection, signal) => probe(connection, signal),
     async importConfig(signal) {
       if (importMethod === undefined) throw new Error('SSH config import is unavailable')
       const rawResult = importMethod.name === 'importSshConfig'
@@ -554,10 +578,8 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       }
       if (typeof value === 'object' && value !== null) {
         const obj = value as Record<string, unknown>
-        if (Array.isArray(obj.imported)) {
-          const profiles = obj.imported.map(normalizeProfile).filter((item): item is SshProfileItem => item !== undefined)
-          return { imported: profiles.length, profiles }
-        }
+        // `imported` holds only the newly added rows, so the caller reloads the whole list.
+        if (Array.isArray(obj.imported)) return { imported: obj.imported.length }
         const list = Array.isArray(obj.profiles)
           ? obj.profiles.map(normalizeProfile).filter((item): item is SshProfileItem => item !== undefined)
           : undefined

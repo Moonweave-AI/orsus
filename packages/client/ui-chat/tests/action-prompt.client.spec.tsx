@@ -115,6 +115,25 @@ describe('Chat interactive follow-up action prompt wiring', () => {
       // Whitespace-only prompt does not overwrite the existing draft.
       injected.onActionPrompt?.('   ')
       expect(input.state.getSnapshot().draft).toBe('Create a detailed test plan for phase 2')
+
+      // What the person typed stays, the prompt follows it, and a second press adds nothing.
+      input.setDraft('My own words ')
+      injected.onActionPrompt?.('Ship it')
+      injected.onActionPrompt?.('Ship it')
+      expect(input.state.getSnapshot().draft).toBe('My own words\n\nShip it')
+
+      // A file named in the text stays a chip.
+      const chip = { source: 'file', ref: 'src/a.ts', label: 'a.ts', clipboardText: '@src/a.ts', offset: 5, length: 9 }
+      input.setDraft({ text: 'Read @src/a.ts ', references: [chip] })
+      injected.onActionPrompt?.('Ship it')
+      expect(input.state.getSnapshot().draft).toBe('Read @src/a.ts\n\nShip it')
+      expect(input.state.getSnapshot().occurrences).toMatchObject([chip])
+      input.setDraft('Create a detailed test plan for phase 2')
+
+      // Once the Session is archived, a link drafts nothing.
+      await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [SID] })
+      injected.onActionPrompt?.('Ship it')
+      expect(input.state.getSnapshot().draft).toBe('Create a detailed test plan for phase 2')
     } finally {
       await runtime.dispose()
     }

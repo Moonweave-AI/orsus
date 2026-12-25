@@ -125,6 +125,7 @@
 .surface {
   display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
@@ -137,6 +138,10 @@
   grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+
+.tabLayout[data-dockkit-stacked] {
+  overflow: hidden auto;
 }
 
 .tabCell,
@@ -170,10 +175,6 @@
   background: var(--dsw-alias-bg-base);
 }
 
-.tabCell[data-dockkit-host='dock'][data-dockkit-column='0'] > .tabHost {
-  border-left: 0.5px solid var(--dsw-alias-border-l4);
-}
-
 .tabHostHeader {
   flex: none;
 }
@@ -183,8 +184,10 @@
   min-width: 0;
 }
 
+/* A 9px grab area centred on the seam, its negative margins keeping it out of the 0px track. */
 .tabLayoutDivider {
-  width: 0;
+  width: 9px;
+  margin: 0 -5px 0 -4px;
   cursor: col-resize;
   z-index: calc(var(--dsw-dockkit-dock-layer, 10) + 1);
   pointer-events: auto;
@@ -193,16 +196,20 @@
 .tabLayoutDivider::before {
   top: 0;
   bottom: 0;
-  left: -0.25px;
-  width: 0.5px;
+  left: 4px;
+  width: 1px;
+  background: var(--dsw-border-subtle);
 }
 
 .tabLayoutDivider::after {
-  top: 0;
-  bottom: 0;
-  left: -4px;
-  right: -4px;
-  background: linear-gradient(to bottom, transparent, var(--dsw-alias-label-caption) 50%, transparent) center / 1px 100% no-repeat;
+  inset: 0;
+  background: none;
+}
+
+.tabLayoutDivider:is(:hover, :active, :focus-visible)::before {
+  left: 4px;
+  width: 1px;
+  background: var(--dsw-border-strong);
 }
 
 /* A body that overflows scrolls inside its pane; nothing escapes the pane. */
@@ -220,100 +227,91 @@
   outline: none;
 }
 
-/* A 38px row whose 28px content band sits at its bottom: chips fill the band,
-   so they end flush with the strip's bottom edge, and the 28px add control, the
-   28px split control, and the embedder's 28px chrome centre on the band's one
-   centre line, so chip text and control glyphs never sit at different heights.
-   The 10px above is the strip's own top margin, inside its box so the hit
-   area stays one element; the 10px at the start is the first chip's inset
-   from the edge, and the 6px at the end puts the last control's glyph 12px
-   from the edge. The strip draws no border: a body
-   that wants a rule under it draws its own. A floating panel's header is
-   this same row.
+/* The surface's one strip, above its panes. A collapsed or off-screen docked area hides it. */
+.dockStrip {
+  position: relative;
+  z-index: var(--dsw-dockkit-dock-layer, 10);
+  background: var(--dsw-alias-bg-base);
+  pointer-events: auto;
+}
 
-   The strip never clips: the chip box below is its one shrinking part, and
-   every control after it is `flex: none`, so a narrow pane costs chips, never
-   controls. */
+.dockStrip[data-dockkit-strip-dormant] {
+  visibility: hidden;
+}
+
+/* The focused pane of several, marked on its leading edge. */
+.pane[data-dockkit-pane-marked],
+.tabHost[data-dockkit-pane-marked] {
+  position: relative;
+}
+
+[data-dockkit-pane-marked]::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--dsw-border-subtle);
+  pointer-events: none;
+}
+
+/* The header row, in line with the page's own header. An embedder on another header height, or with
+   window controls over the row's end, sets the height and the paddings on `[data-dockkit-strip]`. The chip box is
+   the one part that shrinks: every control after it is `flex: none`. */
 .tabStrip {
+  box-sizing: border-box;
   display: flex;
   flex: none;
-  gap: 4px;
+  gap: var(--dsw-space-1);
   align-items: center;
-  height: 28px;
-  /* The start inset is a published variable so a host that pins the surface
-     against window chrome (the right sidebar fullscreen under macOS traffic
-     lights) can widen it per pane; the fallback is the design's own 10px. */
-  padding: 10px 6px 0 var(--dsw-dockkit-strip-inline-start, 10px);
+  height: var(--dsw-topbar-h, 44px);
+  padding: 0 8px;
+  box-shadow: inset 0 calc(-1 * var(--dsw-border-width)) 0 var(--dsw-border-subtle);
   touch-action: none;
 }
 
-/* The chips. Shrinks to nothing before any control after it moves; chips keep
-   their 80px floor, so what no longer fits scrolls here on the wheel, with no
-   scrollbar drawn. `touch-action: none` keeps a touch press-and-move a tab drag
-   rather than a pan the scroller would claim and cancel the pointer for.
-   `data-dockkit-strip-scroll` names the hidden sides (`start`, `end`, or
-   both); each hidden side fades the chips out over 24px into whatever ground
-   the pane draws, so the row reads as continuing under the controls. */
+/* The chips, sized from this box's width. What no longer fits scrolls here on the wheel, with no scrollbar drawn.
+   `touch-action: none` keeps a touch press-and-move a tab drag rather than a pan the scroller would claim. */
 .stripTabs {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 0;
   align-items: center;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  /* The scroll to a newly active chip glides rather than jumps. */
-  scroll-behavior: smooth;
+  padding: 2px;
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
   scrollbar-width: none;
   touch-action: none;
+  container: dockkit-tabs / inline-size;
 }
 
 .stripTabs::-webkit-scrollbar {
   display: none;
 }
 
-.stripTabs[data-dockkit-strip-scroll='end'] {
-  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-}
-
-.stripTabs[data-dockkit-strip-scroll='start'] {
-  mask-image: linear-gradient(to right, transparent, black 24px);
-}
-
-.stripTabs[data-dockkit-strip-scroll='start end'] {
-  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
-}
-
-/* Takes the free space and gives it all back first: a zero basis shrinks
-   nothing, so shortage lands on the chip box alone. */
-.stripFill {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/* Embedder controls at the strip's end, spaced from the kit's own split
-   control as they are from each other: the strip's 4px gap plus this 4px
-   margin equals the 8px between the controls. */
+/* Embedder controls at the strip's end. */
 .stripChrome {
   display: flex;
   flex: none;
   gap: 8px;
   align-items: center;
   height: 28px;
-  margin-left: 4px;
 }
 
 /* macOS desktop: an embedder may pin this surface at the window's top edge (the
    right sidebar does, in both presentations). The strip row is marked
    `data-window-drag` in markup (TabPanel), so ui-web base.css's single darwin
-   rule drags it over its own box; the chip run, the strip-end chrome, the pane
-   body, and the split divider subtract their whole boxes so tabs, controls,
+   rule drags it over its own box, including the empty end of the chip run; each
+   chip subtracts itself as a focusable element, and the strip-end chrome, the
+   pane body, and the split divider subtract their whole boxes so controls,
    content, and the resize grab stay usable wherever they overlap that row. The
    divider must be named here: it is a plain div, so ui-web base.css's
    interactive-element subtraction never matches it. A floating pane subtracts its
    own box the same way, so the strip row never drags the window over it. Hidden
    surfaces contribute nothing: Blink skips non-visible boxes when it collects
    draggable regions. */
-:global(html[data-platform='darwin']) .stripTabs,
 :global(html[data-platform='darwin']) .stripChrome,
 :global(html[data-platform='darwin']) .paneBody,
 :global(html[data-platform='darwin']) .float,
@@ -321,71 +319,71 @@
   -webkit-app-region: no-drag;
 }
 
-/* The slot between two chips: a 10px box with a hairline down its centre.
-   Targeted by a drag, the same box draws the caret instead, so the chips
-   around it never move. */
+/* The slot between two chips: an 8px gap. Targeted by a drag, the same box draws
+   the caret instead, so the chips around it never move. */
 .slot {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 10px;
+  width: 8px;
   height: 28px;
 }
 
-.slot::before {
-  content: '';
-  width: 0.5px;
-  height: 14px;
-  background: var(--dsw-alias-border-l4);
-}
-
-/* The active chip is a filled tab and needs no rule against it: the two
-   slots beside it go blank, so the row reads as the tab between bare
-   chips. A caret in either slot still draws. */
-.tabActive + .slot:not(.slotCaret)::before,
-.slot:not(.slotCaret):has(+ .tabActive)::before {
-  background: transparent;
-}
-
 .slotCaret::before {
+  content: '';
+  flex: none;
   width: 2px;
   height: 20px;
   background: var(--dsw-alias-brand-accent);
 }
 
-/* The chip: a 28px tab whose title runs to the right inset. The close
-   control is not in the flow — it sits over the title's last 14px and shows
-   while the chip is active, hovered, or holds focus — so a chip is the same
-   width with and without it and nothing shifts on hover. */
+/* The chip: an icon, a title that ends in an ellipsis, and the close control. */
 .tab {
   position: relative;
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 0 clamp(98px, 32cqw, 164px);
+  gap: 5px;
   align-items: center;
-  min-width: 80px;
-  max-width: 170px;
+  min-width: 0;
   height: 28px;
-  padding: 0 10px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: 1;
+  padding: 0 6px 0 10px;
+  color: var(--dsw-text-3);
+  font-weight: 400;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   white-space: nowrap;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   cursor: pointer;
+  transition: color var(--dsw-dur-color) var(--dsw-ease-standard), background var(--dsw-dur-color) var(--dsw-ease-standard);
   touch-action: none;
   user-select: none;
 }
 
-/* A flex row with a 5px gap, so an embedder's leading glyph (`renderTabTitle`)
-   centres on the text's line rather than sitting on its baseline and keeps
-   one distance from it. The clip is horizontal in intent; the line box must
-   hold the descenders it would otherwise cut, hence a line-height above the
-   chip's own 1. No ellipsis: a title wider than its box (`TabTitle` sets
-   `data-dockkit-tab-clipped`) fades out over its last 16px instead. A mask on
-   the title rather than a painted gradient: the chip's fill is bare,
-   translucent hover, or the active tag colour, and a mask matches every one
-   without naming it. */
+/* A lone tab has no slot beside it, so it is the only child of its row. */
+.tab:only-child {
+  flex-basis: min(100%, 200px);
+}
+
+/* Two chips and the slot between them share the row. */
+.tab:first-child:nth-last-child(3),
+.tab:nth-child(3):last-child {
+  flex: 1 1 0;
+  min-width: min(78px, 100%);
+  max-width: 164px;
+}
+
+/* A title that marks itself narrow, such as a device name, takes a shorter chip and a larger share of a pair. */
+.tab:only-child:has([data-dockkit-tab-narrow]) {
+  flex-basis: min(100%, 142px);
+}
+
+.tab:first-child:nth-last-child(3):has([data-dockkit-tab-narrow]),
+.tab:nth-child(3):last-child:has([data-dockkit-tab-narrow]) {
+  flex-grow: 1.35;
+  min-width: min(111px, 100%);
+}
+
 .tabTitle {
   display: flex;
   flex: 1 1 auto;
@@ -393,59 +391,77 @@
   align-items: center;
   min-width: 0;
   overflow: hidden;
-  line-height: 1.4;
 }
 
-.tabTitle[data-dockkit-tab-clipped] {
-  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+.tabTitle svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
 }
 
-/* While the close shows, the title is gone under the close's circle and fades
-   out over the 16px before it: the circle spans the chip's last 24px and the
-   title ends 10px inside the chip, so the title's last 14px are under it.
-   Later than the clipped mask, so a clipped chip showing its close fades
-   under the close. A floating panel's header chip has no close, so it keeps
-   the clipped mask alone. */
-.tab:not(.floatTitle):hover .tabTitle,
-.tab:not(.floatTitle):focus-within .tabTitle,
-.tabActive .tabTitle {
-  mask-image: linear-gradient(to right, black calc(100% - 30px), transparent calc(100% - 14px));
+.tabTitle span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* A 20px icon button inset 4px from the chip's end, holding a 14px glyph in
-   the tertiary ink, so it sits back from the title beside it. */
 .tabClose {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  color: var(--dsw-alias-label-tertiary);
-  line-height: 1;
+  color: var(--dsw-text-3);
   background: transparent;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   cursor: pointer;
-  opacity: 0;
-  /* Hidden means untouchable too: without this a touch press on the chip's
-     trailing 20px would close the tab instead of activating it. */
-  pointer-events: none;
 }
 
-/* Shown while the chip is hovered or holds focus, and always on the active
-   chip: the tab in view is the one a reader closes next. */
-.tab:hover .tabClose,
-.tab:focus-within .tabClose,
-.tabActive .tabClose {
-  opacity: 1;
-  pointer-events: auto;
+@container dockkit-tabs (max-width: 216px) {
+  .tab:not(:only-child) {
+    gap: 3px;
+    padding-inline: 6px 3px;
+    font-size: var(--dsw-font-size-12);
+  }
 }
 
-/* The chip's height and corner, so it reads as one more tab in the row. */
+/* Narrower still, an unselected chip is its icon. */
+@container dockkit-tabs (max-width: 187px) {
+  .tab[aria-selected='false']:not(:only-child) {
+    flex: none;
+    justify-content: center;
+    width: 32px;
+    min-width: 32px;
+    padding: 0;
+  }
+
+  .tab[aria-selected='false']:not(:only-child) .tabTitle {
+    flex: none;
+  }
+
+  .tab[aria-selected='false']:not(:only-child) .tabClose {
+    display: none;
+  }
+
+  /* The title stays in the accessibility tree, so an icon chip keeps its name. */
+  .tab[aria-selected='false']:not(:only-child) .tabTitle span:not(:has(svg)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The title of an unselected chip keeps the close control's place while it is out of sight. */
+@media (hover: hover) {
+  .tab[aria-selected='false']:not(:hover, :focus-within) .tabClose {
+    opacity: 0;
+  }
+}
+
 .addTab {
   display: flex;
   flex: none;
@@ -454,52 +470,44 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  color: var(--dsw-alias-label-secondary);
-  line-height: 1;
+  color: var(--dsw-text-3);
   background: transparent;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   cursor: pointer;
 }
 
-.addTab:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
+.addTab:hover,
+.addTab[aria-expanded='true'] {
+  color: var(--dsw-text-1);
+  background: var(--dsw-state-hover);
 }
 
 .tabClose:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-text-1);
+  background: var(--dsw-state-hover);
 }
 
 .tab:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
-/* The active chip is the filled tab, in the tag fill; the rest are bare text. */
-.tabActive {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-markdown-tag);
+/* The visible tab of each pane, while several panes are shown. */
+.tabShown {
+  color: var(--dsw-text-1);
+  background: var(--dsw-state-hover);
 }
 
-/* A pane's lone unclosable chip is a label, not a choice: no tab, no
-   hover fill — the primary ink on the pane's own ground. Its title never
-   yields to a close control, so it keeps the clipped fade alone. */
-.tab.tabQuiet,
-.tab.tabQuiet:hover {
-  color: var(--dsw-alias-label-primary);
-  background: transparent;
-  cursor: default;
+.tabActive,
+.tabActive:hover {
+  color: var(--dsw-text-1);
+  background: var(--dsw-state-selected);
 }
 
-.tab.tabQuiet .tabTitle,
-.tab.tabQuiet:hover .tabTitle,
-.tab.tabQuiet:focus-within .tabTitle {
-  mask-image: none;
-}
-
-.tab.tabQuiet .tabTitle[data-dockkit-tab-clipped] {
-  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
 }
 
 .tabDragging {
@@ -516,11 +524,11 @@
   width: 28px;
   height: 28px;
   padding: 6px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-3);
   line-height: 1;
   background: transparent;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   cursor: pointer;
 }
 
@@ -530,7 +538,7 @@
 }
 
 .iconButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 .iconButton:disabled {
@@ -551,7 +559,7 @@
   flex-direction: column;
   min-width: 96px;
   padding: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
 }
 
 .menu:not(:has([role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'])) {
@@ -559,18 +567,19 @@
 }
 
 .menuItem {
-  padding: 4px 7px;
-  color: var(--dsw-alias-label-primary);
-  font-size: calc(var(--dsw-content-font-size-secondary, 13px) - 1px);
+  padding: 4px 8px;
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-13);
   text-align: left;
   background: transparent;
   border: none;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-6);
   cursor: pointer;
+  min-height: 32px;
 }
 
 .menuItem:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 /* No padding of its own: a tab's body reaches the pane's edges and the strip's
@@ -586,13 +595,6 @@
      thumb on an elevated ground reads as a smudge. */
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-}
-
-.empty {
-  margin: 0;
-  padding: 12px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
 }
 
 /* The drop hint is a scrim and, over it, one box pair per landing region.
@@ -694,7 +696,7 @@
 .dockHintLabel {
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--dsw-content-font-size-secondary, 13px);
+  font-size: var(--dsw-content-font-size-secondary);
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
@@ -771,14 +773,18 @@
 /* The panel's header is the pane strip's row (`.tabStrip` supplies the
    metrics) and the whole of it is the move grip. */
 .floatHeader {
+  height: 38px;
+  padding: 10px 6px 0 10px;
+  box-shadow: none;
   cursor: move;
   user-select: none;
 }
 
 /* The one tab, drawn as its chip would be in a strip but never selected,
-   hovered, or closable from here: the frame's controls do that. */
-.floatTitle {
-  flex: 0 1 auto;
+   hovered, or closable from here: the frame's controls do that. It takes the
+   room before them. */
+.tab.floatTitle {
+  flex: 1 1 0;
   cursor: inherit;
 }
 
@@ -835,4 +841,37 @@
 
 .floatResize:hover::after {
   border-color: var(--dsw-alias-label-tertiary);
+}
+
+/* Stacked panes: the divider and the drop halves turn with them. */
+.tabLayoutDivider[aria-orientation='horizontal'] {
+  width: auto;
+  height: 9px;
+  margin: -4px 0 -5px;
+  cursor: row-resize;
+}
+
+.tabLayoutDivider[aria-orientation='horizontal']::before {
+  inset: 4px 0 auto;
+  width: auto;
+  height: 1px;
+}
+
+.tabLayoutDivider[aria-orientation='horizontal']:is(:hover, :active, :focus-visible)::before {
+  top: 4px;
+  height: 1px;
+}
+
+.tabLayoutDivider:focus-visible {
+  outline: none;
+}
+
+[data-dockkit-stacked] .dockHint[data-dockkit-dock-zone='top'] {
+  height: 50%;
+  padding-bottom: 4px;
+}
+
+[data-dockkit-stacked] .dockHint[data-dockkit-dock-zone='bottom'] {
+  height: 50%;
+  padding-top: 4px;
 }

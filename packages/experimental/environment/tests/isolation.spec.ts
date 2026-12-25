@@ -93,6 +93,8 @@ describe('environment binding mounts the Agent tools in the environment', () => 
     ctx = new Context()
     ctx.baseUrl = import.meta.url
     await ctx.plugin(Loader)
+    // Vitest then imports the rows from source; Node's own loader reads built files.
+    ctx.loader.internal = undefined
     ctx.loader.builtins.group = Group
     await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: '' } })
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })

@@ -55,7 +55,9 @@ export function QQSection(props: {
       <p><a href="https://auth.luckylillia.com" target="_blank" rel="noopener noreferrer">{t('qqAuthLink')}</a></p>
       <SettingsSecretField id="messages-qq-authorization" label={t('qqToken')} hint={t('qqTokenHint')} text={secret} disabled={!props.ready || busy || props.disabled} configured={stored} stateLabel={t(stored ? 'qqTokenStored' : 'qqTokenWriteOnly')} onEdit={setSecret} />
       <Button size="sm" variant="outline" disabled={!props.ready || props.disabled || busy || !secret.trim()} onClick={() => { void run('authorize') }}>{t('qqAuthorize')}</Button>
-      {(['prepare', 'start', 'stop'] as const).map(action => <Button key={action} size="sm" variant="outline" disabled={!props.ready || props.disabled || busy} onClick={() => { void run(action) }}>{t(`qqAction.${action}`)}</Button>)}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--dsw-space-2)' }}>
+        {(['prepare', 'start', 'stop'] as const).map(action => <Button key={action} size="sm" variant="outline" disabled={!props.ready || props.disabled || busy} onClick={() => { void run(action) }}>{t(`qqAction.${action}`)}</Button>)}
+      </div>
       {busy ? <p role="status">{t('qqBusy')}</p> : null}
       {failed ? <p role="status">{t('qqFailed')}</p> : null}
       {stored ? <p role="status">{t('qqTokenStored')}</p> : null}

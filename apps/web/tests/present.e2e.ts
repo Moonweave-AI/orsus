@@ -40,7 +40,7 @@ describe.skipIf(process.platform === 'win32' || release().toLowerCase().includes
   const downloads: string[] = []
 
   beforeAll(async () => {
-    nativeRoot = await mkdtemp(join(tmpdir(), 'dsh-present-native-'))
+    nativeRoot = await mkdtemp(join(tmpdir(), 'orsus-present-native-'))
     openLog = join(nativeRoot, 'opened.jsonl')
     await writeFile(openLog, '')
     // Exercise the built Host through its actual OS command, replacing only the desktop application.
@@ -151,14 +151,14 @@ fs.appendFileSync(${JSON.stringify(openLog)}, JSON.stringify({ path, action, con
         await mention.click()
         const preview = column.locator('[data-document-preview]')
         await expect.poll(() => preview.getAttribute('data-textpreview-url'))
-          .toBe(`dsh-resource://file/session/${sessionId}/${encodeURIComponent(name)}`)
+          .toBe(`orsus-resource://file/session/${sessionId}/${encodeURIComponent(name)}`)
         await preview.getByText(content, { exact: true }).waitFor()
         await mention.click()
         expect(await column.locator('[data-dockkit-tab]').filter({ hasText: name }).count()).toBe(1)
       }
       expect(await opened()).toHaveLength(beforePreview)
       expect(downloads).toEqual([])
-      await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
+      await page.getByRole('button', { name: 'Collapse panel', exact: true }).click()
       const beforeReveal = (await opened()).length
       await row.locator('[data-presented-file]').filter({ hasText: 'report.txt' }).getByRole('button', { name: 'More ways to open', exact: true }).click()
       const revealResponse = page.waitForResponse(response => response.url().includes('action=reveal') && response.request().method() === 'POST')
@@ -202,7 +202,7 @@ fs.appendFileSync(${JSON.stringify(openLog)}, JSON.stringify({ path, action, con
       expect(await delivered.count()).toBe(1)
       expect(await failed.innerText()).toContain('Delivery failed')
       expect(await delivered.innerText()).toContain('Delivered')
-      await page.locator('[data-turn-process]').click()
+      await page.getByRole('button', { name: /^Used 4 tools/ }).click()
       const geometry = await page.evaluate(() => {
         const requiredElement = <T extends Element>(value: T | null | undefined, name: string): T => {
           if (value === null || value === undefined) throw new Error(`present layout is missing ${name}`)
@@ -260,16 +260,18 @@ fs.appendFileSync(${JSON.stringify(openLog)}, JSON.stringify({ path, action, con
           openFontSize: getComputedStyle(open).fontSize,
         }
       })
-      expect(geometry.answerToPresented).toBeCloseTo(16, 1)
-      expect(geometry.presentedToActions).toBeCloseTo(20, 1)
+      // The flow gap between rows of one Turn (7px) plus the delivery section offset (4px).
+      expect(geometry.answerToPresented).toBeCloseTo(11, 1)
+      // The 7px turn-tail gap less the 4px the action row overlaps it.
+      expect(geometry.presentedToActions).toBeCloseTo(3, 1)
       expect(geometry.cardHeight).toBeCloseTo(60, 1)
       expect(geometry.cardColumnGap).toBeCloseTo(10, 1)
       expect(geometry.gridColumnGap).toBe('10px')
       expect(geometry.gridRowGap).toBe('10px')
       expect(geometry.iconWidth).toBe('20')
       expect(geometry.titleFontSize).toBe('13px')
-      expect(geometry.descriptionFontSize).toBe('10px')
-      expect(geometry.openFontSize).toBe('11px')
+      expect(geometry.descriptionFontSize).toBe('12px')
+      expect(geometry.openFontSize).toBe('12px')
       await page.setViewportSize({ width: 480, height: 900 })
       await page.locator('[data-sidebar-collapsed="true"]').waitFor({ state: 'attached' })
       const row = page.locator('[data-presented-files-row]')

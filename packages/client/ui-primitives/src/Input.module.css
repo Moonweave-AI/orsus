@@ -1,25 +1,25 @@
-/* v4 Input: 36px (density-scaled), raised fill, 1px ring + sh-xs; hover darkens the ring; focus = accent ring + 3px halo. */
+/* Text field: a quiet fill, 32px at the default density; focus turns the page color with an accent line. */
 .wrap {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: var(--dsw-control-h-lg);
-  padding: 0 12px;
+  height: var(--dsw-control-h-md);
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
-  background: color-mix(in srgb, var(--dsw-text-1) 5%, transparent);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-field);
   box-shadow: none;
   transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard), background-color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .wrap:hover {
-  background: color-mix(in srgb, var(--dsw-text-1) 8%, transparent);
+  background: var(--dsw-field-hover);
 }
 
 .wrap:focus-within {
-  background: var(--dsw-bg-raised);
-  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
+  background: var(--dsw-bg-surface);
+  box-shadow: inset 0 0 0 1px var(--dsw-border-strong);
 }
 
 .icon {
@@ -31,10 +31,6 @@
   justify-content: center;
   color: var(--dsw-alias-label-tertiary);
   transition: color var(--dsw-dur-color) var(--dsw-ease-standard);
-}
-
-.wrap:focus-within .icon {
-  color: var(--dsw-alias-accent-text);
 }
 
 .icon svg {
@@ -71,6 +67,6 @@
 
 @media (pointer: coarse) {
   .input {
-    font-size: 16px;
+    font-size: var(--dsw-font-size-16);
   }
 }

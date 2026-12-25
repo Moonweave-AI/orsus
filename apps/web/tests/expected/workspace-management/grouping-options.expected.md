@@ -1,14 +1,8 @@
 - menu:
-  - text: Group by
-  - menuitem "WorkSpace"
-  - menuitem "Workspace Tree"
-  - menuitem "In one list"
+  - menuitemradio "By workspace" [checked]
+  - menuitemradio "Recent activity"
   - separator
-  - text: Order by
-  - menuitem "Manual"
-  - menuitem "Last updated"
+  - menuitemradio "By folder tree"
+  - menuitemcheckbox "Manual order"
   - separator
-  - text: Filter sessions
-  - menuitem "Hide archived"
-  - menuitem "All conversations (show archived)"
-  - menuitem "Archived only"
+  - menuitem "Manage work sessions"

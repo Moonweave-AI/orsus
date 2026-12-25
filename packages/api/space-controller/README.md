@@ -42,9 +42,10 @@ The Data Tree Remote methods (`dataRoots`, `dataQuery`, `dataResolve`, `dataRead
 
 Project Graph reads recheck the local caller and active space without constructing a workspace snapshot during each node permission check. Only the projection and its post-persistence freshness check read workspace snapshots; task acceptance remains derived from current evidence.
 
+<a id="agent-conversations"></a>
 ### Agent conversations
 
-Ordinary root conversations receive native application tools without replacing their model, persona, directory, or permission preset. A replayable Session projection authorizes operations only after a local-owner RPC prompt; remote callers, relayed messages, inherited fork input, and restored subagents cannot acquire that authority. Context injections preserve an existing decision. Operations bind the chosen space lazily, recheck current authority and write policy, and retain previous work-set revisions across space changes. Existing team and task conversations continue through their delegated provider. Controller reloads reinstall the scoped tools on live Agents.
+Ordinary root conversations receive native application tools without replacing their model, persona, directory, or permission preset. A replayable Session projection authorizes operations only after a local-owner RPC prompt; remote callers, relayed messages, inherited fork input, and restored subagents cannot acquire that authority. Context injections preserve an existing decision. Operations bind the chosen space lazily, recheck current authority and write policy, and retain previous work-set revisions across space changes. Existing team and task conversations continue through their delegated provider. Controller reloads reinstall the scoped tools on live Agents. An Agent running the `minimal` preset receives none of these tools; selecting another preset for the Session installs them, and selecting `minimal` removes them.
 
 `selectConversationContext({ sessionId, spaceId, projectId?, pageId? })` queues an explicit logical location for an ordinary root conversation, including an already restored Session. Only the local product owner may select it. Selection stores identifiers and metadata without a page body, native grants, a work-set replacement, or filesystem access. Tools without an explicit scope resolve the current active selected space before any existing conversation work set; explicit tool references take priority. For a selected active project, logged product context includes the exact `canti_project_query view: graph` arguments as its navigation entry, without eagerly inserting the graph or document bodies. Busy conversations consume the queued context at the next request; AI-member, task-run, and subagent Sessions retain their delegated context.
 
@@ -61,6 +62,8 @@ Conversation, mention, and task work sets are bound to their actual Session or r
 `bindings({ actorId })` returns that person's private conversation and mention sessions, that person's authorized task sessions, and the owner's legacy display bindings. Every row identifies the agent page, name, avatar, and session purpose. Workspace snapshots expose the same person's conversation assignment sequences and work sets; another member's private session ID is not returned. The same query supplies task continuation choices, the agent history list, and identities in sidebar rows, embedded conversations, and standalone chats. A continued topic appears once, and current agent names and avatars remain visible after refresh. Direct Session restoration also reinstalls the recorded work-set confinement and current member persona before queued work can run, including when opened from ordinary chat history.
 
 Native candidate file imports reuse the filesystem provider and `workingDirectory` service. Only the attempt's own Session can import its current directory's regular files; current read-only permissions reject publication. Canonical containment and file-version checks reject escaped links and files changed during reading. The existing `maxInlineBytes` setting bounds each complete byte read and the combined bytes in one candidate submission. The domain upload path retains real bytes, digest, size, and file revision without creating a mount.
+
+<a id="independent-review"></a>
 
 ### Independent review
 
@@ -190,7 +193,7 @@ File responses preserve original bytes and their detected media type. Office con
 
 External page refresh performs a real HTTP request with conditional cache validators, a timeout, and a response-size limit. Fetch or parsing failure preserves the previous head. A concurrent edit is reported as a revision conflict instead of replacing that edit. Search rebuild failures are returned to the caller.
 
-`referenceCandidates` searches currently authorized pages, project roots, and conversations. A page parent lists readable child pages and blocks from its fixed revision; a project directory lists its direct entries. A conversation parent lists original human and assistant messages; `nextBeforeSeq` continues discovery through older event ranges. `resolveContentReference` rechecks current access and returns the canonical URL, exact source, and optional selected text. Page selections require a retained revision, project selections require an unchanged file digest, and message selections require an exact durable sequence. Links neither grant access nor create pages. Private bound sessions remain private even to another space administrator; only the trusted local owner may reference an unbound local conversation.
+`referenceCandidates` searches currently authorized pages, project roots, and conversations. Conversations that have not started and those of subagents are left out. A page parent lists readable child pages and blocks from its fixed revision; a project directory lists its direct entries. A conversation parent lists original human and assistant messages; `nextBeforeSeq` continues discovery through older event ranges. `resolveContentReference` rechecks current access and returns the canonical URL, exact source, and optional selected text. Page selections require a retained revision, project selections require an unchanged file digest, and message selections require an exact durable sequence. Links neither grant access nor create pages. Private bound sessions remain private even to another space administrator; only the trusted local owner may reference an unbound local conversation.
 
 Resolved references include readable location labels. Agent identity and task agreements describe current metadata independently of a selected revision. Authorized image avatars include inline image URLs. Project titles name the entry or mounted root. Conversation titles come from the title projection; associated agent identity is separate. A whole conversation returns its latest turn's projected response or prompt preview, or empty text when unavailable. Message references retain the exact original text.
 
@@ -200,7 +203,7 @@ Rename or move, delete, and upload act on files under an authorized mount root. 
 
 ### Configuration and limits
 
-`replyTimeoutMs`, `projectListLimit`, `referenceListLimit`, `previewTimeoutMs`, `leaseDurationMs`, `externalRefreshTimeoutMs`, `projectDownloadMemoryBytes`, and `maxInlineBytes` configure host deadlines and limits. `trashSweepIntervalMs` controls automatic retention sweeps; zero disables the timer. Sweeps run once at startup and never overlap. Failed sweeps retain expired pages and report the error before the next scheduled attempt.
+`replyTimeoutMs`, `projectListLimit`, `referenceListLimit`, `previewTimeoutMs`, `leaseDurationMs`, `externalRefreshTimeoutMs`, `projectDownloadMemoryBytes`, and `maxInlineBytes` configure host deadlines and limits. Reference discovery applies `referenceListLimit` to conversations and, separately, to pages and folders. `trashSweepIntervalMs` controls automatic retention sweeps; zero disables the timer. Sweeps run once at startup and never overlap. Failed sweeps retain expired pages and report the error before the next scheduled attempt.
 
 Mentions for one AI member execute in arrival order. They read the comment’s fixed source revision and explicitly attached file revisions under the author’s current access. Deleted comments and resolved ancestors do not accept late replies. The runtime checks the author’s current interaction, comment, and fixed-revision read permissions before prompting and before storing a reply. A reply timeout or unreadable body records a failed reply. The reply observer is removed when prompting fails or the bridge is disposed. `readCommentAttachment` requires the viewer identity and exact revision; `uploadCommentAttachment` authorizes only a file child of a readable, commentable discussion page.
 
@@ -238,6 +241,8 @@ The controller has one Host TypeScript program. Browser consumers import `/types
 - [Space ledger](../../workspace/space/README.md): durable pages, revisions, and permissions.
 - [Workspace registry](../../workspace/workspace/README.md): workspace attachment.
 - [Session controller](../session-controller/README.md): session admission and lifecycle.
+
+<a id="model-experience"></a>
 
 ## Model Experience
 

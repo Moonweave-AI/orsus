@@ -12,13 +12,13 @@ afterEach(cleanup)
 // Icon components all share the IconProps signature; the barrel also exports
 // non-icon atoms (different props shapes), so filter by prefix BEFORE typing.
 const icons = Object.fromEntries(
-  Object.entries(primitives).filter(([name]) => name.startsWith('Icon') && name !== 'IconButton'),
+  Object.entries(primitives).filter(([name]) => name.startsWith('Icon') && name !== 'IconButton' && name !== 'IconTile'),
 ) as Record<string, (p: primitives.IconProps) => React.JSX.Element>
 const iconNames = Object.keys(icons)
 
 describe('product icon set', () => {
-  it('exports regular and medium variants for all 104 public glyphs', () => {
-    expect(iconNames.length).toBe(208)
+  it('exports regular and medium variants for every public glyph', () => {
+    expect(iconNames.length).toBe(290)
     expect(iconNames.some(name => /\d+$/.test(name))).toBe(false)
     const regular = iconNames.filter(name => name.endsWith('Regular')).map(name => name.slice(0, -'Regular'.length))
     const medium = iconNames.filter(name => name.endsWith('Medium')).map(name => name.slice(0, -'Medium'.length))
@@ -48,6 +48,16 @@ describe('product icon set', () => {
     expect(markup).toContain('currentColor')
   })
 
+  it('gives every named thing and action its own glyph', () => {
+    const glyphs = Object.values(primitives.conceptIcons).map((Icon) => {
+      const { container, unmount } = render(<Icon size={16} />)
+      const drawn = container.querySelector('svg')!.innerHTML
+      unmount()
+      return drawn
+    })
+    expect(new Set(glyphs).size).toBe(glyphs.length)
+  })
+
   it('size and className props land on the root svg', () => {
     const { container } = render(<IconSendOutlineRegular size={20} className="x" />)
     const svg = container.querySelector('svg')!
@@ -56,13 +66,13 @@ describe('product icon set', () => {
     expect(svg.classList.contains('x')).toBe(true)
   })
 
-  it('renders Regular at 1.5px and Medium at 2px at every size', () => {
-    // nonScalingStroke keeps the drawn line constant, so the attribute is the pixel width.
+  it('draws Regular 1.5 and Medium 2 glyph units wide, scaling the line with the glyph', () => {
     for (const size of [16, 20]) {
       const regular = render(<primitives.IconSearchOutlineRegular size={size} />)
       const svg = regular.container.querySelector('svg')!
       expect(svg.getAttribute('stroke-width')).toBe(String(primitives.ICON_LUCIDE_REGULAR_STROKE))
-      expect(svg.querySelector('[vector-effect="non-scaling-stroke"]') ?? svg.getAttribute('vector-effect')).not.toBeNull()
+      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
+      expect(regular.container.innerHTML).not.toContain('vector-effect')
       regular.unmount()
       const medium = render(<primitives.IconSearchOutlineMedium size={size} />)
       expect(medium.container.querySelector('svg')!.getAttribute('stroke-width')).toBe(String(primitives.ICON_LUCIDE_MEDIUM_STROKE))

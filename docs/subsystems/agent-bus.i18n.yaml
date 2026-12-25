@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/agent-bus.md
 /agent-bus:
-  en: 178d82235535009d
-  zh: b7175377d9b7d500
+  en: 6818df01334fcc21
+  zh: 6872e0c5ac3dba93
 /agent-bus/identities:
-  en: 1ca7b6a43d27c36f
-  zh: be24222a360f33b7
+  en: bf74258f543d1a6d
+  zh: b7d4f4785024fbaa
 /agent-bus/threads:
   en: a03252075580b0bd
   zh: ac346c3cfcdd04f3

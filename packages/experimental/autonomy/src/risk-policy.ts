@@ -205,6 +205,8 @@ const DEFAULT_MAX_GLOBAL_AUDIT_ENTRIES = 2_000
 const TIER0_LOCAL_READ_TOOLS: ReadonlySet<string> = new Set([
   'read', 'read_image', 'grep', 'glob', 'look',
   'workspace_list', 'workspace_get', 'workspace_schema', 'workspace_activity',
+  // Puts a question to the Session's own user; nothing outside the Session changes.
+  'ask_user_question',
 ])
 
 const TIER0_INTERNET_READ_TOOLS: ReadonlySet<string> = new Set([
@@ -510,31 +512,44 @@ interface ParsedShellSegment {
   readonly pipedToNext: boolean
 }
 
+/** Quote and escape state carried from one shell character to the next. */
+interface ShellQuoting {
+  inSingle: boolean
+  inDouble: boolean
+  escaped: boolean
+}
+
+/** What one shell character does to the quoting; `plain` leaves it unchanged and is interpreted by the caller. */
+type ShellCharRole = 'escaped' | 'backslash' | 'quote' | 'plain'
+
+function advanceShellQuoting(quoting: ShellQuoting, ch: string): ShellCharRole {
+  if (quoting.escaped) {
+    quoting.escaped = false
+    return 'escaped'
+  }
+  if (ch === '\\' && !quoting.inSingle) {
+    quoting.escaped = true
+    return 'backslash'
+  }
+  if (ch === '\'' && !quoting.inDouble) {
+    quoting.inSingle = !quoting.inSingle
+    return 'quote'
+  }
+  if (ch === '"' && !quoting.inSingle) {
+    quoting.inDouble = !quoting.inDouble
+    return 'quote'
+  }
+  return 'plain'
+}
+
 /** Scan an arithmetic expansion body `$((...))` for genuine nested `$(...)` or backtick command substitutions. */
 function extractNestedCommandSubstitutions(body: string, subshells: string[]): void {
-  let inSingle = false
-  let inDouble = false
-  let escaped = false
+  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
   for (let i = 0; i < body.length; i += 1) {
     const ch = body.charAt(i)
     const next = body[i + 1]
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (ch === '\\' && !inSingle) {
-      escaped = true
-      continue
-    }
-    if (ch === '\'' && !inDouble) {
-      inSingle = !inSingle
-      continue
-    }
-    if (ch === '"' && !inSingle) {
-      inDouble = !inDouble
-      continue
-    }
-    if (!inSingle && ch === '$' && next === '(') {
+    if (advanceShellQuoting(quoting, ch) !== 'plain') continue
+    if (!quoting.inSingle && ch === '$' && next === '(') {
       if (body[i + 2] === '(') {
         const nestedArith = extractBalancedParens(body, i + 2)
         if (nestedArith !== undefined) {
@@ -550,7 +565,7 @@ function extractNestedCommandSubstitutions(body: string, subshells: string[]): v
         continue
       }
     }
-    if (!inSingle && ch === '`') {
+    if (!quoting.inSingle && ch === '`') {
       let end = i + 1
       let btBody = ''
       let btEscaped = false
@@ -584,9 +599,7 @@ function splitShellCommand(command: string): {
   const segments: ParsedShellSegment[] = []
   const subshells: string[] = []
   let current = ''
-  let inSingle = false
-  let inDouble = false
-  let escaped = false
+  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
   let groupParenDepth = 0
   let groupBraceDepth = 0
 
@@ -600,29 +613,13 @@ function splitShellCommand(command: string): {
     const ch = command.charAt(i)
     const next = command[i + 1]
 
-    if (escaped) {
-      current += ch
-      escaped = false
-      continue
-    }
-    if (ch === '\\' && !inSingle) {
-      current += ch
-      escaped = true
-      continue
-    }
-    if (ch === '\'' && !inDouble) {
-      inSingle = !inSingle
-      current += ch
-      continue
-    }
-    if (ch === '"' && !inSingle) {
-      inDouble = !inDouble
+    if (advanceShellQuoting(quoting, ch) !== 'plain') {
       current += ch
       continue
     }
 
     // Extract $(...) command substitutions outside single quotes, skipping arithmetic expansion `$((...))`.
-    if (!inSingle && ch === '$' && next === '(') {
+    if (!quoting.inSingle && ch === '$' && next === '(') {
       if (command[i + 2] === '(') {
         const arith = extractBalancedParens(command, i + 2)
         if (arith !== undefined) {
@@ -642,7 +639,7 @@ function splitShellCommand(command: string): {
     }
 
     // Extract <(...) and >(...) process substitutions outside quotes.
-    if (!inSingle && !inDouble && (ch === '<' || ch === '>') && next === '(') {
+    if (!quoting.inSingle && !quoting.inDouble && (ch === '<' || ch === '>') && next === '(') {
       const extracted = extractBalancedParens(command, i + 2)
       if (extracted !== undefined) {
         if (extracted.body.trim().length > 0) subshells.push(extracted.body.trim())
@@ -653,7 +650,7 @@ function splitShellCommand(command: string): {
     }
 
     // Extract backtick command substitutions outside single quotes.
-    if (!inSingle && ch === '`') {
+    if (!quoting.inSingle && ch === '`') {
       let end = i + 1
       let body = ''
       let btEscaped = false
@@ -680,7 +677,7 @@ function splitShellCommand(command: string): {
     }
 
     // Strip bare grouping parentheses `(...)` and compound command braces `{ ...; }` outside quotes.
-    if (!inSingle && !inDouble) {
+    if (!quoting.inSingle && !quoting.inDouble) {
       if (ch === '(' && current.trim().length === 0) {
         groupParenDepth += 1
         continue
@@ -730,28 +727,11 @@ function splitShellCommand(command: string): {
 /** Read balanced parentheses starting immediately after `(` while respecting quotes. */
 function extractBalancedParens(text: string, start: number): { readonly body: string; readonly endIndex: number } | undefined {
   let depth = 1
-  let inSingle = false
-  let inDouble = false
-  let escaped = false
+  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
   for (let i = start; i < text.length; i += 1) {
     const ch = text.charAt(i)
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (ch === '\\' && !inSingle) {
-      escaped = true
-      continue
-    }
-    if (ch === '\'' && !inDouble) {
-      inSingle = !inSingle
-      continue
-    }
-    if (ch === '"' && !inSingle) {
-      inDouble = !inDouble
-      continue
-    }
-    if (!inSingle && !inDouble) {
+    if (advanceShellQuoting(quoting, ch) !== 'plain') continue
+    if (!quoting.inSingle && !quoting.inDouble) {
       if (ch === '(') depth += 1
       else if (ch === ')') {
         depth -= 1
@@ -770,9 +750,7 @@ function tokenizeShellSegment(segment: string): {
   const tokens: string[] = []
   const outputRedirects: string[] = []
   let current = ''
-  let inSingle = false
-  let inDouble = false
-  let escaped = false
+  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
   let expectingRedirect = false
 
   const pushToken = (): void => {
@@ -789,24 +767,12 @@ function tokenizeShellSegment(segment: string): {
   for (let i = 0; i < segment.length; i += 1) {
     const ch = segment.charAt(i)
     const next = segment[i + 1]
-    if (escaped) {
-      current += ch
-      escaped = false
+    const role = advanceShellQuoting(quoting, ch)
+    if (role !== 'plain') {
+      if (role === 'escaped') current += ch
       continue
     }
-    if (ch === '\\' && !inSingle) {
-      escaped = true
-      continue
-    }
-    if (ch === '\'' && !inDouble) {
-      inSingle = !inSingle
-      continue
-    }
-    if (ch === '"' && !inSingle) {
-      inDouble = !inDouble
-      continue
-    }
-    if (!inSingle && !inDouble) {
+    if (!quoting.inSingle && !quoting.inDouble) {
       if (/\s/u.test(ch)) {
         pushToken()
         continue
@@ -924,6 +890,23 @@ function hasFlag(args: readonly string[], shortChars: readonly string[], longFla
   return false
 }
 
+/** The assessment of a read that a path guardrail rates. */
+function guardedRead(guard: PathGuardVerdict): RiskAssessment {
+  const { zhReason, ...verdict } = guard
+  return {
+    ...verdict,
+    riskLevel: riskLevelForTier(guard.tier),
+    displayReason: localizedReason(guard.reason, zhReason),
+    usesInternet: false,
+  }
+}
+
+/** The tier 3 assessment of a command that writes where a path guardrail forbids it. */
+function guardedWrite(raw: string, command: string, guard: PathGuardVerdict): ShellSegmentAssessment {
+  const { zhReason: _zhReason, ...verdict } = guard
+  return { ...verdict, raw, command, tier: 3, usesInternet: false }
+}
+
 /** Classify one parsed shell segment (excluding cross-segment pipe patterns). */
 function classifyShellSegment(
   raw: string,
@@ -1014,16 +997,7 @@ function classifyShellSegment(
     if (redirectTarget === '/dev/null' || redirectTarget === 'NUL') continue
     const guard = inspectPathGuardrail(redirectTarget, writeRoots, 'write')
     if (guard !== undefined && guard.tier >= 3) {
-      return {
-        raw,
-        command: cmd,
-        tier: 3,
-        impactScope: guard.impactScope,
-        rule: guard.rule,
-        reason: guard.reason,
-        usesInternet: false,
-        ...(guard.protectedPath === undefined ? {} : { protectedPath: guard.protectedPath }),
-      }
+      return guardedWrite(raw, cmd, guard)
     }
     hasWorkspaceRedirect = true
   }
@@ -1064,16 +1038,7 @@ function classifyShellSegment(
     for (const target of targets) {
       const guard = inspectPathGuardrail(target, writeRoots, 'write')
       if (guard !== undefined && guard.tier >= 3) {
-        return {
-          raw,
-          command: cmd,
-          tier: 3,
-          impactScope: guard.impactScope,
-          rule: guard.rule,
-          reason: guard.reason,
-          usesInternet: false,
-          ...(guard.protectedPath === undefined ? {} : { protectedPath: guard.protectedPath }),
-        }
+        return guardedWrite(raw, cmd, guard)
       }
     }
     return {
@@ -1332,16 +1297,7 @@ function classifyShellSegment(
     for (const target of fileArgs) {
       const guard = inspectPathGuardrail(target, writeRoots, 'write')
       if (guard !== undefined && guard.tier >= 3) {
-        return {
-          raw,
-          command: cmd,
-          tier: 3,
-          impactScope: guard.impactScope,
-          rule: guard.rule,
-          reason: guard.reason,
-          usesInternet: false,
-          ...(guard.protectedPath === undefined ? {} : { protectedPath: guard.protectedPath }),
-        }
+        return guardedWrite(raw, cmd, guard)
       }
     }
     return {
@@ -1921,6 +1877,7 @@ export class RiskPolicyEvaluator {
 
   /**
    * Classify a tool call onto the 4-tier risk ladder (Tier 0–3) deterministically.
+   * An undisclosed shell command or fetch URL is a reviewable risk when no higher tier applies.
    * @param input - tool name, arguments, workspace roots, optional definition, and action class.
    * @returns structured {@link RiskAssessment}.
    */
@@ -1989,7 +1946,19 @@ export class RiskPolicyEvaluator {
           }
         }
       }
-      const analyzed = analyzeShellCommand(shellCommand ?? '', writeRoots)
+      if (shellCommand === undefined) {
+        const reason = `Command text is unavailable for '${toolName}'.`
+        return {
+          tier: 2,
+          riskLevel: 'medium',
+          impactScope: 'unknown-command',
+          rule: 'tier2:missing-shell-command',
+          reason,
+          displayReason: localizedReason(reason, zhSummaryForScope('unknown-command', toolName)),
+          usesInternet: false,
+        }
+      }
+      const analyzed = analyzeShellCommand(shellCommand, writeRoots)
       return {
         tier: analyzed.tier,
         riskLevel: riskLevelForTier(analyzed.tier),
@@ -2013,16 +1982,7 @@ export class RiskPolicyEvaluator {
         if (targetPath !== undefined) {
           const readGuard = inspectPathGuardrail(targetPath, writeRoots, 'read')
           if (readGuard !== undefined) {
-            return {
-              tier: readGuard.tier,
-              riskLevel: riskLevelForTier(readGuard.tier),
-              impactScope: readGuard.impactScope,
-              rule: readGuard.rule,
-              reason: readGuard.reason,
-              displayReason: localizedReason(readGuard.reason, readGuard.zhReason),
-              usesInternet: false,
-              ...(readGuard.protectedPath === undefined ? {} : { protectedPath: readGuard.protectedPath }),
-            }
+            return guardedRead(readGuard)
           }
         }
         const reason = `Read-only file view (${toolName}).`
@@ -2080,16 +2040,7 @@ export class RiskPolicyEvaluator {
       if (readPath !== undefined) {
         const readGuard = inspectPathGuardrail(readPath, writeRoots, 'read')
         if (readGuard !== undefined) {
-          return {
-            tier: readGuard.tier,
-            riskLevel: riskLevelForTier(readGuard.tier),
-            impactScope: readGuard.impactScope,
-            rule: readGuard.rule,
-            reason: readGuard.reason,
-            displayReason: localizedReason(readGuard.reason, readGuard.zhReason),
-            usesInternet: false,
-            ...(readGuard.protectedPath === undefined ? {} : { protectedPath: readGuard.protectedPath }),
-          }
+          return guardedRead(readGuard)
         }
       }
       const reason = `Read-only workspace inspection ('${toolName}').`
@@ -2120,7 +2071,19 @@ export class RiskPolicyEvaluator {
 
     // 8. `web_fetch`: GET on public non-internal URL -> Tier 1; non-GET -> Tier 2; internal/metadata SSRF -> Tier 3!
     if (toolName === 'web_fetch') {
-      const url = stringArg(input.arguments, 'url') ?? ''
+      const url = stringArg(input.arguments, 'url')
+      if (url === undefined) {
+        const reason = `URL is unavailable for '${toolName}'.`
+        return {
+          tier: 2,
+          riskLevel: 'medium',
+          impactScope: 'web-read',
+          rule: 'tier2:missing-fetch-url',
+          reason,
+          displayReason: localizedReason(reason, '未提供网址，无法评估该网络请求。'),
+          usesInternet: true,
+        }
+      }
       const method = (stringArg(input.arguments, 'method') ?? 'GET').toUpperCase()
       const urlInfo = classifyUrl(url)
       if (urlInfo.kind === 'metadata-or-private') {

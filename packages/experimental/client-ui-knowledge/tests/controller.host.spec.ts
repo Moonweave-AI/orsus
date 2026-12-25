@@ -77,7 +77,7 @@ function fact(value: {
 }
 
 async function fixture(config: Record<string, number> = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-knowledge-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-knowledge-'))
   roots.push(root)
   const ctx = new Context()
   contexts.push(ctx)

@@ -20,8 +20,8 @@ afterEach(() => {
 
 describe('ensureDevelopmentOrgProfile', () => {
   it('initializes the desktop profile with org-system-profile symlink, manifest, workspace config, and patch file', () => {
-    const root = makeTempDir('dsh-dev-org-repo-')
-    const home = makeTempDir('dsh-dev-org-home-')
+    const root = makeTempDir('orsus-dev-org-repo-')
+    const home = makeTempDir('orsus-dev-org-home-')
     const orgDir = join(root, 'packages', 'experimental', 'org-system-profile')
     const packDir = join(root, 'packages', 'experimental', 'pack-ai-research')
     mkdirSync(orgDir, { recursive: true })
@@ -43,7 +43,7 @@ describe('ensureDevelopmentOrgProfile', () => {
       dependencies: Record<string, string>
       orsus: { profile: { bundles: string[] } }
     }
-    expect(manifest.name).toBe('dsh-profile-desktop')
+    expect(manifest.name).toBe('orsus-profile-desktop')
     expect(manifest.private).toBe(true)
     expect(manifest.dependencies[ORG_PROFILE_PACKAGE]).toBe(`link:${orgDir}`)
     expect(manifest.dependencies['@moonweaveai/orsus-experimental-pack-ai-research']).toBe(`link:${packDir}`)
@@ -57,8 +57,8 @@ describe('ensureDevelopmentOrgProfile', () => {
   })
 
   it('preserves user-added bundles, dependencies, and patch files, and replaces broken symlinks', () => {
-    const root = makeTempDir('dsh-dev-org-repo-')
-    const home = makeTempDir('dsh-dev-org-home-')
+    const root = makeTempDir('orsus-dev-org-repo-')
+    const home = makeTempDir('orsus-dev-org-home-')
     const orgDir = join(root, 'packages', 'experimental', 'org-system-profile')
     mkdirSync(orgDir, { recursive: true })
 
@@ -73,7 +73,7 @@ describe('ensureDevelopmentOrgProfile', () => {
     writeFileSync(join(profileDir, 'cordis.patch.yml'), customPatch)
     writeFileSync(join(profileDir, 'pnpm-workspace.yaml'), customWorkspace)
     writeFileSync(join(profileDir, 'package.json'), `${JSON.stringify({
-      name: 'dsh-profile-desktop',
+      name: 'orsus-profile-desktop',
       private: true,
       dependencies: { '@example/user-plugin': '^1.0.0' },
       orsus: { profile: { bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@example/user-bundle'] } },
@@ -100,8 +100,8 @@ describe('ensureDevelopmentOrgProfile', () => {
   })
 
   it('is a no-op when org-system-profile does not exist in the workspace', () => {
-    const root = makeTempDir('dsh-dev-org-empty-repo-')
-    const home = makeTempDir('dsh-dev-org-empty-home-')
+    const root = makeTempDir('orsus-dev-org-empty-repo-')
+    const home = makeTempDir('orsus-dev-org-empty-home-')
 
     ensureDevelopmentOrgProfile(home, root)
 

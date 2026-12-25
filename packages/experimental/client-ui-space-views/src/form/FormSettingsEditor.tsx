@@ -1,5 +1,6 @@
 /** Edit saved form controls using options supplied by the authorized Host. */
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { Button, Checkbox, Select } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { writableFormFields } from './model.ts'
 import type { FORM_NS } from './locales.ts'
@@ -56,41 +57,45 @@ export function FormSettingsEditor({ load, save, properties, t, onSaved }: FormS
     }
   }
   if (editor === null || settings === undefined) {
-    return <div>
-      <button type="button" disabled={busy} onClick={() => { void open() }}>{t('form.editSettings')}</button>
+    return <div className={css.settingsEntry}>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void open() }}>{t('form.editSettings')}</Button>
       {status === 'unavailable' ? <p role="status">{t('form.settingsUnavailable')}</p> : null}
       {status === 'saved' ? <p role="status">{t('form.settingsSaved')}</p> : null}
     </div>
   }
   return <form className={css.form} aria-label={t('form.editSettings')} onSubmit={(event) => { void submit(event) }}>
-    <label className={css.field}>
-      {t('form.submitter')}
-      <select value={settings.submitter} disabled={busy}
-        onChange={(event) => { update({ submitter: event.target.value as SubmitterPolicy }) }}>
-        <option value="members">{t('form.policy.members')}</option>
-        <option value="guests">{t('form.policy.guests')}</option>
-        <option value="public-link">{t('form.policy.publicLink')}</option>
-      </select>
-    </label>
+    <div className={css.field}>
+      <span>{t('form.submitter')}</span>
+      <Select
+        ariaLabel={t('form.submitter')}
+        placeholder={t('form.submitter')}
+        value={settings.submitter}
+        disabled={busy}
+        options={[
+          { id: 'members', label: t('form.policy.members') },
+          { id: 'guests', label: t('form.policy.guests') },
+          { id: 'public-link', label: t('form.policy.publicLink') },
+        ]}
+        onChange={(id) => { update({ submitter: id as SubmitterPolicy }) }}
+      />
+    </div>
     <fieldset disabled={busy}>
       <legend>{t('form.settingsFields')}</legend>
-      {fields.map(field => <label key={field.id} className={css.check}>
-        <input type="checkbox" checked={settings.fields.includes(field.id)}
-          onChange={(event) => { update({ fields: toggle(settings.fields, field.id, event.target.checked) }) }} />
-        {field.name}
-      </label>)}
+      {fields.map(field => <Checkbox key={field.id} className={css.check} label={field.name}
+        checked={settings.fields.includes(field.id)} disabled={busy}
+        onChange={(checked) => { update({ fields: toggle(settings.fields, field.id, checked) }) }} />)}
     </fieldset>
     <fieldset disabled={busy}>
       <legend>{t('form.settingsRules')}</legend>
-      {editor.rules.map(rule => <label key={rule.id} className={css.check}>
-        <input type="checkbox" checked={settings.onSubmit.includes(rule.id)}
-          onChange={(event) => { update({ onSubmit: toggle(settings.onSubmit, rule.id, event.target.checked) }) }} />
-        {rule.name}
-      </label>)}
+      {editor.rules.map(rule => <Checkbox key={rule.id} className={css.check} label={rule.name}
+        checked={settings.onSubmit.includes(rule.id)} disabled={busy}
+        onChange={(checked) => { update({ onSubmit: toggle(settings.onSubmit, rule.id, checked) }) }} />)}
       {editor.rules.length === 0 ? <p>{t('form.noRules')}</p> : null}
     </fieldset>
-    <button className={css.submit} type="submit" disabled={busy}>{t('form.saveSettings')}</button>
-    <button type="button" disabled={busy} onClick={() => { setEditor(null); setStatus('idle') }}>{t('form.closeSettings')}</button>
+    <div className={css.actions}>
+      <Button size="sm" variant="secondary" type="submit" disabled={busy}>{t('form.saveSettings')}</Button>
+      <Button size="sm" disabled={busy} onClick={() => { setEditor(null); setStatus('idle') }}>{t('form.closeSettings')}</Button>
+    </div>
     {status === 'failed' ? <p role="status">{t('form.settingsFailed')}</p> : null}
   </form>
 }

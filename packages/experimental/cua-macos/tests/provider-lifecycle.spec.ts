@@ -94,6 +94,15 @@ async function setup(model?: { provider: string; model: string }) {
   return { ctx, provider, handle, execute }
 }
 
+/** The macOS preparation of the package, also on a Linux test host; the helper itself is replaced above. */
+async function setupMacHost() {
+  const f = await setup()
+  await f.provider.dispose()
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  onTestFinished(() => { platform.mockRestore() })
+  return f
+}
+
 async function selectApplication(f: Awaited<ReturnType<typeof setup>>) {
   await f.ctx.plugin(UserQuestions)
   f.ctx.on('user-questions/request', async () => ({ answers: [{ id: 'cua-app-access', selected: ['Allow for this task'] }] }))
@@ -377,9 +386,9 @@ it('preserves screenshot attachments and invalidates pixel coordinates when wind
   const f = await setup({ provider: 'image-fixture', model: 'vision' })
   await selectApplication(f)
   f.ctx.llm.registerAdapter(['image-fixture'], new ImageAdapter())
-  const root = await mkdtemp(join(tmpdir(), 'dsh-cua-image-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-cua-image-'))
   onTestFinished(async () => { await f.ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
-  await f.ctx.plugin(LocalAttachmentStore, { dshHome: root })
+  await f.ctx.plugin(LocalAttachmentStore, { orsusHome: root })
   const data = imageData
   const metadata = imageMetadata
   native.request.mockResolvedValue({ ...metadata, mimeType: 'image/png', data })
@@ -415,9 +424,9 @@ it('maps the actual model-request image pixels back to native points without sto
     }
   }
   f.ctx.llm.registerAdapter(['image-fixture'], new ResizingAdapter())
-  const root = await mkdtemp(join(tmpdir(), 'dsh-cua-coordinate-image-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-cua-coordinate-image-'))
   onTestFinished(async () => { await f.ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
-  await f.ctx.plugin(LocalAttachmentStore, { dshHome: root })
+  await f.ctx.plugin(LocalAttachmentStore, { orsusHome: root })
   const save = vi.spyOn(f.ctx.attachments, 'saveImages')
   const image = await sharp({ create: { width: 40, height: 20, channels: 3, background: '#4488cc' } }).png().toBuffer()
   native.request.mockResolvedValue({ ...imageMetadata, bounds: { x: 10, y: 20, width: 400, height: 200 },
@@ -439,9 +448,9 @@ it.each([{ pixelWidth: 2 }, { pixelHeight: 2 }])('rejects native screenshot dime
   const f = await setup({ provider: 'image-fixture', model: 'vision' })
   await selectApplication(f)
   f.ctx.llm.registerAdapter(['image-fixture'], new ImageAdapter())
-  const root = await mkdtemp(join(tmpdir(), 'dsh-cua-image-metadata-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-cua-image-metadata-'))
   onTestFinished(async () => { await f.ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
-  await f.ctx.plugin(LocalAttachmentStore, { dshHome: root })
+  await f.ctx.plugin(LocalAttachmentStore, { orsusHome: root })
   native.request.mockResolvedValue({ ...imageMetadata, ...invalid, mimeType: 'image/png', data: imageData })
   const result = await f.execute('screenshot', { appHandle: 'app-one', windowId: 7 })
   expect(result.isError).toBe(true)
@@ -463,9 +472,9 @@ it.each(['unresolved', 'unknown', 'text-only', 'provider-error'] as const)(
   'refuses screenshot capture and storage for a %s model route', async (route) => {
     const f = await setup(route === 'unresolved' ? undefined : { provider: 'image-fixture', model: 'vision' })
     await selectApplication(f)
-    const root = await mkdtemp(join(tmpdir(), 'dsh-cua-image-route-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-cua-image-route-'))
     onTestFinished(async () => { await f.ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
-    await f.ctx.plugin(LocalAttachmentStore, { dshHome: root })
+    await f.ctx.plugin(LocalAttachmentStore, { orsusHome: root })
     const saved = vi.spyOn(f.ctx.attachments, 'saveImages')
     const resolve = vi.spyOn(f.ctx.llm, 'resolveModelInfo')
     if (route === 'provider-error') resolve.mockRejectedValue(new Error('model lookup failed'))
@@ -486,9 +495,9 @@ it('returns an image-admission failure without emitting a successful screenshot'
   const f = await setup({ provider: 'image-fixture', model: 'vision' })
   await selectApplication(f)
   f.ctx.llm.registerAdapter(['image-fixture'], new ImageAdapter())
-  const root = await mkdtemp(join(tmpdir(), 'dsh-cua-image-invalid-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-cua-image-invalid-'))
   onTestFinished(async () => { await f.ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
-  await f.ctx.plugin(LocalAttachmentStore, { dshHome: root })
+  await f.ctx.plugin(LocalAttachmentStore, { orsusHome: root })
   native.request.mockResolvedValue({ ...imageMetadata, mimeType: 'image/png', data: 'AQ==' })
   const result = await f.execute('screenshot', { appHandle: 'app-one', windowId: 7 })
   expect(result.isError).toBe(true)
@@ -504,9 +513,9 @@ it.each([
   const f = await setup({ provider: 'image-fixture', model: 'vision' })
   await selectApplication(f)
   f.ctx.llm.registerAdapter(['image-fixture'], new ImageAdapter())
-  const root = await mkdtemp(join(tmpdir(), 'dsh-cua-image-disposal-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-cua-image-disposal-'))
   onTestFinished(async () => { try { await f.ctx.fiber.dispose() } finally { await rm(root, { recursive: true, force: true }) } })
-  await f.ctx.plugin(LocalAttachmentStore, { dshHome: root })
+  await f.ctx.plugin(LocalAttachmentStore, { orsusHome: root })
   native.request.mockResolvedValue({ ...imageMetadata, mimeType: 'image/png', data: imageData })
   const entered: PromiseWithResolvers<void> = Promise.withResolvers()
   const release: PromiseWithResolvers<void> = Promise.withResolvers()
@@ -547,8 +556,7 @@ it.each([
 })
 
 it('mounts source CUA before building and reuses one Agent client after concurrent first calls', async () => {
-  const f = await setup()
-  await f.provider.dispose()
+  const f = await setupMacHost()
   native.prepare.mockReset().mockResolvedValue(resolve('prepared-helper'))
   await NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: { get: () => [] } })
   expect(native.prepare).not.toHaveBeenCalled()
@@ -563,8 +571,7 @@ it('mounts source CUA before building and reuses one Agent client after concurre
 })
 
 it('keeps source CUA available for retry after a compiler failure', async () => {
-  const f = await setup()
-  await f.provider.dispose()
+  const f = await setupMacHost()
   native.prepare.mockReset().mockRejectedValueOnce(new Error('compiler unavailable')).mockResolvedValue(resolve('prepared-helper'))
   await NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: { get: () => [] } })
   const failed = await f.execute()
@@ -577,7 +584,7 @@ it('keeps source CUA available for retry after a compiler failure', async () => 
 
 it('adds an installation-owned bridge URL when persistent PTC is available', async () => {
   const f = await setup()
-  const text = async () => (await f.ctx.systemPrompt.assemble()).sections.find(section => section.name === 'computer-use:dsh-cua')?.text
+  const text = async () => (await f.ctx.systemPrompt.assemble()).sections.find(section => section.name === 'computer-use:orsus-cua')?.text
   expect(await text()).not.toContain('Persistent PTC initialization:')
   await f.ctx.plugin(FileSystem)
   await f.ctx.plugin(Sandbox)
@@ -588,8 +595,7 @@ it('adds an installation-owned bridge URL when persistent PTC is available', asy
 
 it('reports a missing installed helper through the loading fiber', async () => {
   native.source.mockResolvedValueOnce(false)
-  const f = await setup()
-  await f.provider.dispose()
+  const f = await setupMacHost()
   const ready: PromiseWithResolvers<string> = Promise.withResolvers()
   const entered: PromiseWithResolvers<void> = Promise.withResolvers()
   onTestFinished(() => { ready.resolve(resolve('prepared-helper')) })
@@ -610,8 +616,7 @@ it('reports a missing installed helper through the loading fiber', async () => {
 })
 
 it('waits for canceled preparation and never publishes its late success', async () => {
-  const f = await setup()
-  await f.provider.dispose()
+  const f = await setupMacHost()
   const ready = Promise.withResolvers<string>()
   onTestFinished(() => { ready.resolve(resolve('late-helper')) })
   const entered = Promise.withResolvers<AbortSignal>()
@@ -636,8 +641,7 @@ it('waits for canceled preparation and never publishes its late success', async 
 })
 
 it('rejects an unsupported native host before starting preparation', async () => {
-  const f = await setup()
-  await f.provider.dispose()
+  const f = await setupMacHost()
   native.architecture.mockImplementationOnce(() => { throw new Error('unsupported host') })
   native.prepare.mockReset()
   await expect(NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: { get: () => [] } })).rejects.toThrow('unsupported host')
@@ -655,7 +659,7 @@ it('stores signed application consent in the current profile and refuses unavail
   await mkdir(bundle, { recursive: true })
   await writeFile(join(home, 'package.json'), '{"name":"test-installation"}\n')
   await writeFile(join(bundle, 'package.json'), JSON.stringify({ name: 'permission-fixture-bundle', version: '1.0.0',
-    dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
+    orsus: { bundle: { patch: 'cordis.patch.yml' } } }))
   await writeFile(join(bundle, 'cordis.patch.yml'), JSON.stringify([{ insert: [{ id: 'cua', name: 'cordis:cua', config }] }]))
   await writeFile(join(dir, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = { name: 'test', startedBundles: ['permission-fixture-bundle'], dir,
@@ -724,11 +728,11 @@ it('registers cua-macos with scope host, coexists with an isolated provider, and
   const f = await setup()
   expect(f.ctx.computerUse.hasHostProvider()).toBe(true)
   expect(f.ctx.computerUse.hasIsolatedProvider()).toBe(false)
-  expect(f.ctx.computerUse.resolveFor('same-world')?.name).toBe('dsh-cua')
+  expect(f.ctx.computerUse.resolveFor('same-world')?.name).toBe('orsus-cua')
 
   const isolatedCalls: Array<Record<string, unknown>> = []
   const disposeIsolated = f.ctx.computerUse.register(
-    (await import('@moonweaveai/orsus-computer-use/brand')).ComputerUseProviderName('dsh-computer-use-env'),
+    (await import('@moonweaveai/orsus-computer-use/brand')).ComputerUseProviderName('orsus-computer-use-env'),
     {
       scope: 'isolated',
       execute: async (args) => {

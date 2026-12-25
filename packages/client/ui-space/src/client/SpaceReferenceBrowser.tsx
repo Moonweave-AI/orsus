@@ -1,7 +1,19 @@
 /** Hierarchical source selection shared by prose and source editors. */
 import { useEffect, useState } from 'react'
-import { Input, Menu, MenuItemButton, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
-  IconDeliverDocRegular, IconFolderOpenOutlineRegular, IconNewChatOutlineRegular, IconLinkOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { SkeletonRows,
+  Input,
+  Menu,
+  MenuItemButton,
+  IconChevronLeftOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconDeliverDocRegular,
+  IconFolderOpenOutlineRegular,
+  IconNewChatOutlineRegular,
+  IconLinkOutlineRegular,
+  isComposingKey,
+  Button,
+  IconButton,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 import type { SpaceReferenceCandidate, SpaceReferenceCandidatesValue } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -35,7 +47,7 @@ export function SpaceReferenceBrowser({ initial, rect, load, onInsert, onClose, 
   const current = path[path.length - 1] ?? initial
   useEffect(() => {
     const escape = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.isComposing) return
+      if (event.key !== 'Escape' || isComposingKey(event)) return
       event.preventDefault(); event.stopImmediatePropagation(); onClose()
     }
     window.addEventListener('keydown', escape, true)
@@ -58,17 +70,17 @@ export function SpaceReferenceBrowser({ initial, rect, load, onInsert, onClose, 
   return <Menu portal open compact dense listClassName={css.menu} anchor={<span />} getAnchorRect={() => rect} onClose={onClose}>
     <div className={css.browser}>
       <div className={css.heading}>
-        {path.length < 2 ? null : <button type="button" aria-label={t('project.mentionBack')} onClick={() => {
+        {path.length < 2 ? null : <IconButton size="xs" icon={IconChevronLeftOutlineRegular} label={t('project.mentionBack')} onClick={() => {
           setPath(value => value.slice(0, -1)); setQuery(''); setBeforeSeq(undefined)
-        }}><IconChevronLeftOutlineRegular size={16} /></button>}
+        }} />}
         <span>{current.label}</span>
       </div>
       <Input autoFocus className={css.search ?? ''} aria-label={t('reference.search')} placeholder={t('reference.search')}
         value={query} onChange={(event) => { setQuery(event.target.value); setBeforeSeq(undefined) }} />
       <MenuItemButton onSelect={() => { onInsert(current) }}><IconLinkOutlineRegular size={16} />{t('reference.choose')}</MenuItemButton>
       <div className={css.entries}>
-        {result === null ? <p className={css.notice} role="status">{t('project.loading')}</p> : result.error !== null
-          ? <div className={css.notice} role="alert">{result.error}<button type="button" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</button></div>
+        {result === null ? <SkeletonRows rows={2} label={t('project.loading')} /> : result.error !== null
+          ? <div className={css.notice} role="alert">{result.error}<Button size="xs" variant="secondary" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</Button></div>
           : result.items.map((item) => {
             const target = parseContentReferenceLink(item.url)
             const expandable = target?.type === 'project' ? target.kind === 'directory'
@@ -79,9 +91,9 @@ export function SpaceReferenceBrowser({ initial, rect, load, onInsert, onClose, 
                   ? <IconNewChatOutlineRegular size={16} /> : <IconDeliverDocRegular size={16} />}
                 <span>{item.label}{item.description === undefined ? null : <small>{item.description}</small>}</span>
               </MenuItemButton>
-              {!expandable ? null : <button type="button" aria-label={`${t('reference.browse')}: ${item.label}`} onClick={() => {
+              {!expandable ? null : <IconButton icon={IconChevronRightOutlineRegular} label={`${t('reference.browse')}: ${item.label}`} onClick={() => {
                 setPath(value => [...value, item]); setQuery(''); setBeforeSeq(undefined)
-              }}><IconChevronRightOutlineRegular size={16} /></button>}
+              }} />}
             </div>
           })}
         {result?.nextBeforeSeq === undefined ? null : <MenuItemButton onSelect={() => { setBeforeSeq(result.nextBeforeSeq) }}>{t('reference.earlier')}</MenuItemButton>}

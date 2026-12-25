@@ -14,7 +14,7 @@ import {
 import type { DocAssetRecord, SyncedBlockRecord } from '../src/schema.ts'
 
 type SyncedBlockValue = SyncedBlockRecord
-type DocAssetValue = DocAssetRecord & { readonly dataBase64?: string; readonly dataUrl?: string }
+type DocAssetValue = DocAssetRecord & { readonly uri?: string; readonly dataBase64?: string; readonly dataUrl?: string }
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -165,7 +165,7 @@ describe('P1-26: SSRF-guarded Web Bookmark unfurl', () => {
     const html = [
       '<!doctype html><html><head>',
       '<title>Fallback Title</title>',
-      '<meta property="og:title" content="Cantilune &amp; Docs">',
+      '<meta property="og:title" content="Orsus &amp; Docs">',
       '<meta name="description" content="Plain meta description">',
       '<meta property="og:description" content="Rich OG &quot;preview&quot; text">',
       '<meta property="og:image" content="/assets/hero.png">',
@@ -182,7 +182,7 @@ describe('P1-26: SSRF-guarded Web Bookmark unfurl', () => {
     const result = await unfurlWebUrl('https://example.com/guide', { fetchFn, lookupFn })
     expect(result).toEqual({
       url: 'https://example.com/guide',
-      title: 'Cantilune & Docs',
+      title: 'Orsus & Docs',
       description: 'Rich OG "preview" text',
       image: 'https://example.com/assets/hero.png',
       favicon: 'https://example.com/favicon.svg',
@@ -240,8 +240,9 @@ describe('P1-26: SSRF-guarded Web Bookmark unfurl', () => {
 
 describe('P1-26: binary doc media asset storage', () => {
   it('stores uploaded binaries on disk in mounted Spaces and in KV blobs in bare Spaces with strict tenant isolation', async () => {
-    const { domain, directory, owner, bareOwner, bare, human } = await fixture()
+    const { domain, directory, owner, guest, bareOwner, bare, human } = await fixture()
     const actor = human(owner)
+    const guestActor = human(guest)
     const bareActor = human(bareOwner, bare.id)
 
     const docId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Media Page' }, actor)).value.id
@@ -289,6 +290,29 @@ describe('P1-26: binary doc media asset storage', () => {
       mediaType: 'application/octet-stream',
       dataBase64: 'not valid base64!!!',
     }, actor)).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'doc.asset-invalid-base64' } })
+
+    // Task attachment linked to uploaded doc_asset survives query reload and allows Space guest download via getDocAsset.
+    const taskAsset = ok<DocAssetValue>(await domain.act('uploadDocAsset', {
+      name: 'spec.pdf',
+      mediaType: 'application/pdf',
+      dataBase64: payload.toString('base64'),
+    }, actor))
+    const attached = ok<{ id: string }>(await domain.act('addAttachment', {
+      on: { kind: 'task', id: 'CAN-1' },
+      name: 'spec.pdf',
+      size: payload.byteLength,
+      content: taskAsset.value.uri,
+      mediaType: 'application/pdf',
+    }, actor))
+    const listed = domain.query('attachment', {}, guestActor).items.find(item => item.id === attached.value.id)
+    expect(listed).toMatchObject({
+      name: 'spec.pdf',
+      content: taskAsset.value.uri,
+      mediaType: 'application/pdf',
+    })
+    const listedContent = typeof listed?.['content'] === 'string' ? listed['content'] : ''
+    const guestDownload = ok<DocAssetValue | null>(await domain.act('getDocAsset', { id: listedContent }, guestActor))
+    expect(guestDownload.value?.dataBase64).toBe(payload.toString('base64'))
   })
 })
 

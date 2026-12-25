@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { IntelligentMarkdown, sanitizeSvgMarkup, type MarkdownLabels } from '../src/index.ts'
+import { asStringArray, safeHttpUrl } from '../src/markdown/widget-values.ts'
 
 afterEach(cleanup)
 
@@ -86,5 +87,15 @@ describe('research list text extraction', () => {
     ].join('\n')
     render(<IntelligentMarkdown text={md} labels={labels} />)
     expect(screen.getByText('Paper')).toBeTruthy()
+  })
+})
+
+describe('widget payload values', () => {
+  it('keeps only strings with visible text, and only absolute web addresses', () => {
+    expect(asStringArray([' a ', '', '  ', 3, 'b'])).toEqual(['a', 'b'])
+    expect(asStringArray([' ', 4])).toBeUndefined()
+    expect(asStringArray('a')).toBeUndefined()
+    expect(safeHttpUrl(' https://example.test/x ')).toBe('https://example.test/x')
+    for (const bad of [undefined, '   ', 'javascript:alert(1)', 'data:text/html,x', '/relative', 'not a url']) expect(safeHttpUrl(bad)).toBeUndefined()
   })
 })

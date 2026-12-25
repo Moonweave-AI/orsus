@@ -6,12 +6,17 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/plugins
  */
 
+import { homedir } from 'node:os'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/orsus-plugin-manager'
+import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo, RestartReason } from '@moonweaveai/orsus-plugin-manager'
 import type {} from '@moonweaveai/orsus-mcp-resources'
 import { MCP_PLUGIN_PREFIX, ResidentId, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
 import { CAPABILITY_PLUGIN_MAP } from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import type { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import {
+  EXTENSION_CATEGORIES, EXTENSION_DOMAIN_CATEGORIES,
+  type ExtensionCategory, type ExtensionDomainCategory, type PluginCategory, type PluginGroup,
+} from './extension-types.ts'
 import { amendWithApproval } from './charterAutonomy.ts'
 import {
   EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
@@ -20,9 +25,11 @@ import {
 import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import { lifecycleFor, personEntity } from './people.ts'
 import {
-  PERSON_KIND, PLUGIN_KIND, bump, dropPatch, entityHref, forbidden, humanTitle, invalid, pageOf, putPatch,
-  requireManager, resolveFromEntities, revOf, translate, withInFlightPerson, type PeopleEnv,
+  PERSON_KIND, PLUGIN_KIND, bump, dropPatch, entityHref, forbidden, humanTitle, invalid, managesSpace, pageOf, putPatch,
+  requireManager, resolveFromEntities, revOf, translate, withInFlightPerson, approverPrincipalFor,
+  configuredResidentPresetId, type PeopleEnv,
 } from './support.ts'
+import { carriesHiddenValue, hideArguments, hideSourceSecrets, hideTextSecrets, withoutSecrets } from './secret-input.ts'
 
 /** Prefix identifying an MCP connector entity id (`mcp:<serverName>`). */
 export const CONNECTOR_PREFIX = 'mcp:'
@@ -32,8 +39,8 @@ export const MCP_CLIENT_PLUGIN = '@moonweaveai/orsus-mcp-client'
 export const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
 const BUILTIN_PROFILE_BUNDLES: ReadonlySet<string> = new Set([
-  'dsh-base', 'dsh-web-app', 'org-system-profile',
-  'dsh-acp-app', 'dsh-headless', 'dsh-sdk-app', 'dsh-sdk-minimal',
+  'orsus-base', 'orsus-web-app', 'org-system-profile',
+  'orsus-acp-app', 'orsus-headless', 'orsus-sdk-app', 'orsus-sdk-minimal',
   '@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@moonweaveai/org-system-profile',
   '@moonweaveai/orsus-experimental-org-system-profile',
   '@moonweaveai/orsus-acp-app', '@moonweaveai/orsus-headless', '@moonweaveai/orsus-sdk-app', '@moonweaveai/orsus-sdk-minimal',
@@ -42,31 +49,8 @@ const BUILTIN_PROFILE_BUNDLES: ReadonlySet<string> = new Set([
 const isInternalLayer = (name: string): boolean =>
   BUILTIN_PROFILE_BUNDLES.has(name) || name.endsWith('-app')
 
-/** Logical catalog grouping projected on each `plugin` entity. */
-export type PluginGroup = 'bundle' | 'capability' | 'runtime' | 'connector'
-
-/** Concrete semantic domain categories shared across plugins, MCP servers, and skills. */
-export const EXTENSION_DOMAIN_CATEGORIES = [
-  'development',
-  'research',
-  'docs',
-  'browser-desktop',
-  'data-ops',
-  'communication',
-  'custom',
-] as const
-
-/** Unified semantic domain taxonomy including the `'all'` filter sentinel. */
-export const EXTENSION_CATEGORIES = ['all', ...EXTENSION_DOMAIN_CATEGORIES] as const
-
-/** One of the seven concrete semantic domain categories. */
-export type ExtensionDomainCategory = (typeof EXTENSION_DOMAIN_CATEGORIES)[number]
-
-/** Unified filter and taxonomy type across plugins, MCP connectors, and skills. */
-export type ExtensionCategory = (typeof EXTENSION_CATEGORIES)[number]
-
-/** Semantic display category alias for capabilities, bundles, connectors, and skills. */
-export type PluginCategory = ExtensionDomainCategory
+export { EXTENSION_CATEGORIES, EXTENSION_DOMAIN_CATEGORIES }
+export type { ExtensionCategory, ExtensionDomainCategory, PluginCategory, PluginGroup }
 
 const LEGACY_CATEGORY_MAP: Readonly<Record<string, ExtensionDomainCategory>> = {
   development: 'development',
@@ -632,7 +616,7 @@ function connNoteOf(
   expiry: string | undefined, state: { readonly status: string; readonly lastError?: string } | undefined,
 ): { connNote?: string } {
   if (expiry !== undefined) return { connNote: expiry }
-  return state?.status === 'failed' && state.lastError !== undefined ? { connNote: state.lastError } : {}
+  return state?.status === 'failed' && state.lastError !== undefined ? { connNote: hideTextSecrets(state.lastError) } : {}
 }
 
 function toolPermOf(effect: PluginToolInfo['effect']): 'read' | 'ask' | 'write' {
@@ -764,6 +748,12 @@ export function buildMcpClientConfig(
   return config
 }
 
+/** Server namespace of a configured MCP client entry: its `serverName`, else the id after `mcp-`, else empty. */
+function configuredServerName(config: Readonly<Record<string, unknown>>, entryId: string): string {
+  if (typeof config['serverName'] === 'string' && config['serverName'] !== '') return config['serverName']
+  return entryId.startsWith('mcp-') ? entryId.slice(4) : ''
+}
+
 function extractMcpPluginIdFromToolName(toolName: string): string | undefined {
   if (!toolName.startsWith('mcp__')) return undefined
   const rest = toolName.slice('mcp__'.length)
@@ -775,31 +765,6 @@ function extractMcpPluginIdFromToolName(toolName: string): string | undefined {
 interface ToolScan {
   readonly schemas: readonly { readonly name: string; readonly description: string }[]
   readonly attested: readonly PluginToolInfo[]
-}
-
-const RESIDENT_PROFILE_CONTROLLER_MODULE = '@moonweaveai/orsus-experimental-resident-profile-controller'
-const DEFAULT_RESIDENT_PRESET_ID = 'resident'
-
-function configuredPresetId(ctx: PeopleEnv['ctx']): string {
-  const rawLoader: unknown = ctx.get('loader' as string)
-  if (typeof rawLoader !== 'object' || rawLoader === null || !('entries' in rawLoader)) return DEFAULT_RESIDENT_PRESET_ID
-  const entriesFn = rawLoader.entries
-  if (typeof entriesFn !== 'function') return DEFAULT_RESIDENT_PRESET_ID
-  const entries = Reflect.apply(entriesFn, rawLoader, []) as Iterable<{
-    readonly disabled?: unknown
-    readonly options?: { readonly name?: unknown; readonly config?: unknown }
-  }>
-  for (const entry of entries) {
-    if (entry.disabled === true || entry.options?.name !== RESIDENT_PROFILE_CONTROLLER_MODULE) continue
-    const config: unknown = entry.options.config
-    if (typeof config !== 'object' || config === null || !('agentDefaults' in config)) continue
-    const defaults: unknown = config.agentDefaults
-    if (typeof defaults !== 'object' || defaults === null || !('presetId' in defaults)) continue
-    if (typeof defaults.presetId === 'string' && defaults.presetId.trim() !== '') {
-      return defaults.presetId.trim()
-    }
-  }
-  return DEFAULT_RESIDENT_PRESET_ID
 }
 
 async function readToolsFromRegistry(ctx: PeopleEnv['ctx']): Promise<ToolScan> {
@@ -880,7 +845,7 @@ async function readToolsFromRegistry(ctx: PeopleEnv['ctx']): Promise<ToolScan> {
     && 'acquireScope' in rawPresets && typeof rawPresets.acquireScope === 'function'
   ) {
     try {
-      const presetId = configuredPresetId(ctx)
+      const presetId = configuredResidentPresetId(ctx)
       type PresetEntry = { readonly id?: unknown; readonly broken?: unknown }
       const inventory = await (
         Reflect.apply(rawPresets.compositionInventory, rawPresets, []) as Promise<readonly PresetEntry[]>
@@ -1033,7 +998,8 @@ function bundleRow(
   attestedLevels: ReadonlyMap<string, readonly GrantLevel[]>,
   enabledMcpByEntryId: ReadonlyMap<string, string>,
 ): { readonly row: Row; readonly grantTargets: readonly string[]; readonly grantLevels: readonly GrantLevel[] } {
-  const installed = bundle.installed || bundle.availability === 'installation'
+  // A selected bundle whose package cannot be found stays manageable, so a person can switch it off or remove it.
+  const installed = bundle.installed || bundle.availability === 'installation' || bundle.enabled
   const market = !installed && bundle.installTarget !== undefined
   const exp = bundle.name.includes('experimental')
   const tools = collectBundleTools(bundle, toolsByPlugin)
@@ -1057,7 +1023,6 @@ function bundleRow(
       }),
     }
   })
-  const errText = bundle.error === undefined ? undefined : (bundle.error.diagnostic ?? bundle.error.code)
   const official = bundle.official || bundle.name.startsWith(OFFICIAL_DOMAIN_PACK_PREFIX)
   const displayName = textOf(bundle.meta?.title, humanizePackageName(bundle.name))
   const displayDesc = textOf(bundle.meta?.description, bundle.description ?? '')
@@ -1100,7 +1065,10 @@ function bundleRow(
       ...access ? { access: true } : {},
       ...market ? { market: true } : {},
       ...bundle.version === undefined ? {} : { version: bundle.version },
-      ...errText === undefined ? {} : { error: errText },
+      ...bundle.error === undefined ? {} : {
+        error: bundle.error.code,
+        ...bundle.error.diagnostic === undefined || bundle.error.diagnostic === '' ? {} : { errorDetail: bundle.error.diagnostic },
+      },
     },
   }
 }
@@ -1125,6 +1093,11 @@ export interface ConnectorRuntimeMeta {
 export interface Catalog {
   /** Reads the plugin manager, inventory, and tool registry to replace the plugin snapshot. */
   refresh(): Promise<void>
+  /**
+   * Whether the registered tools or MCP servers differ from those of the last refresh. A Session registers its tools
+   * when it opens, and most of those registrations add nothing to the catalog.
+   */
+  toolsChanged(): Promise<boolean>
   /** Curated core capabilities, user-facing bundles, and MCP connectors as of the last refresh and live MCP state. */
   rows(spaceId?: string): readonly Row[]
   /** The plugin manager's record of a bundle row, as of the last refresh. */
@@ -1143,6 +1116,14 @@ export interface Catalog {
   getConnectorMeta(spaceId: string, serverName: string): ConnectorRuntimeMeta | undefined
   /** Delete supplementary runtime metadata stored for a Space's MCP connector. */
   clearConnectorMeta(spaceId: string, serverName: string): void
+  /**
+   * Command line or address of a connector with its secrets, as last read by {@link Catalog.rows}. Rows hide
+   * those secrets, so a connection test reads this instead.
+   * @param spaceId - Space of the rows.
+   * @param serverName - MCP server namespace.
+   * @returns the text, or undefined when the connector has none.
+   */
+  connectorTarget(spaceId: string, serverName: string): string | undefined
 }
 
 /**
@@ -1160,12 +1141,13 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
   const grantLevelsMap = new Map<string, readonly GrantLevel[]>()
   const connectorMetaMap = new Map<string, ConnectorRuntimeMeta>()
   const connectorMetaKey = (spaceId: string, serverName: string): string => `${spaceId}\0${serverName}`
+  const connectorTargets = new Map<string, string>()
 
   const connectors = (spaceId?: string): Row[] => {
     const live = new Map<string, {
       readonly name: string
       readonly oauth: boolean
-      readonly state?: { readonly status: string; readonly lastError?: string }
+      readonly state?: { readonly status: string; readonly lastError?: string; readonly protocolVersion?: string }
       readonly target?: string
       readonly transport?: 'stdio' | 'streamable-http'
       readonly command?: string
@@ -1187,9 +1169,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     for (const entry of editor?.entries() ?? []) {
       if (entry.options.name !== MCP_CLIENT_PLUGIN) continue
       const cfg = entry.options.config ?? {}
-      const serverName = typeof cfg['serverName'] === 'string' && cfg['serverName'] !== ''
-        ? cfg['serverName']
-        : entry.options.id.startsWith('mcp-') ? entry.options.id.slice(4) : ''
+      const serverName = configuredServerName(cfg, entry.options.id)
       if (serverName === '') continue
       const transport = cfg['transport'] === 'stdio' ? 'stdio' : 'streamable-http'
       const command = transport === 'stdio' && typeof cfg['command'] === 'string' && cfg['command'].trim() !== ''
@@ -1309,6 +1289,14 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       const command = server?.command ?? (parsedStdio?.command ? parsedStdio.command : undefined)
       const args = server?.args ?? (parsedStdio !== undefined && parsedStdio.command !== '' ? parsedStdio.args : undefined)
       const url = server?.url ?? (transport === 'streamable-http' && /^https?:\/\//i.test(targetDesc) ? targetDesc : undefined)
+      if (targetDesc !== '') connectorTargets.set(connectorMetaKey(spaceId ?? '', name), targetDesc)
+      // Every member and agent reads rows, so they carry no secret value. A command line joined from the
+      // configured arguments is rebuilt from the hidden list, which keeps each flag beside its own value.
+      const shownArgs = args === undefined ? undefined : hideArguments(args)
+      const shownCommand = command === undefined ? undefined : hideSourceSecrets(command)
+      const shownDesc = cfg?.target === undefined && shownCommand !== undefined && shownArgs !== undefined
+        ? [shownCommand, ...shownArgs].join(' ')
+        : hideSourceSecrets(targetDesc)
       rows.push({
         id,
         kind: 'connector',
@@ -1316,11 +1304,11 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         category,
         tags,
         name: cfg?.name ?? name,
-        desc: targetDesc,
+        desc: shownDesc,
         transport,
-        ...(command === undefined ? {} : { command }),
-        ...(args === undefined ? {} : { args: [...args] }),
-        ...(url === undefined ? {} : { url }),
+        ...(shownCommand === undefined ? {} : { command: shownCommand }),
+        ...(shownArgs === undefined ? {} : { args: shownArgs }),
+        ...(url === undefined ? {} : { url: hideSourceSecrets(url) }),
         tier: 'workspace',
         installed: true,
         on,
@@ -1334,18 +1322,29 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         ...(envKeys === undefined || envKeys.length === 0 ? {} : { envKeys: [...envKeys] }),
         ...(headerKeys === undefined || headerKeys.length === 0 ? {} : { headerKeys: [...headerKeys] }),
         ...(server?.entryId === undefined ? {} : { entryId: server.entryId }),
+        ...(server?.state?.protocolVersion === undefined ? {} : { mcpRevision: server.state.protocolVersion }),
         ...connNoteOf(expired?.note, server?.state),
       })
     }
     return rows
   }
 
+  const readTools = async () => {
+    const managed = await Promise.resolve(ctx.get('pluginManager')?.listPluginTools() ?? [])
+    const scanned = await readToolsFromRegistry(ctx)
+    const mcp = readRuntimeMcpStatus(ctx)
+    const servers = (ctx.get('mcpResources')?.list() ?? []).map(server => server.name)
+    return { managed, scanned, print: JSON.stringify([managed, scanned, servers, [...mcp.enabledServers], [...mcp.disabledIds]]) }
+  }
+  let toolsPrint: string | undefined
+
   const catalog: Catalog = {
+    toolsChanged: async () => (await readTools()).print !== toolsPrint,
     async refresh() {
       const pm = ctx.get('pluginManager')
       const listed = (await pm?.listBundles() ?? []).filter(bundle => !isInternalLayer(bundle.name))
-      const pmTools = await Promise.resolve(pm?.listPluginTools() ?? [])
-      const scanned = await readToolsFromRegistry(ctx)
+      const { managed: pmTools, scanned, print } = await readTools()
+      toolsPrint = print
       scannedSchemas = scanned.schemas
       const toolsByPlugin = new Map<string, JsonValue[]>()
       const seenTools = new Map<string, Set<string>>()
@@ -1397,9 +1396,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
       for (const entry of editor?.entries() ?? []) {
         if (entry.options.name !== MCP_CLIENT_PLUGIN || entry.options.disabled === true) continue
         const cfg = entry.options.config ?? {}
-        const serverName = typeof cfg['serverName'] === 'string' && cfg['serverName'] !== ''
-          ? cfg['serverName']
-          : entry.options.id.startsWith('mcp-') ? entry.options.id.slice(4) : ''
+        const serverName = configuredServerName(cfg, entry.options.id)
         if (serverName === '') continue
         const colon = entry.options.id.lastIndexOf(':')
         const idSuffix = colon >= 0 ? entry.options.id.slice(colon + 1) : ''
@@ -1557,6 +1554,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     },
     getConnectorMeta: (spaceId, serverName) => connectorMetaMap.get(connectorMetaKey(spaceId, serverName)),
     clearConnectorMeta: (spaceId, serverName) => { connectorMetaMap.delete(connectorMetaKey(spaceId, serverName)) },
+    connectorTarget: (spaceId, serverName) => connectorTargets.get(connectorMetaKey(spaceId, serverName)),
   }
   const enabledConnectorNames = (): ReadonlySet<string> => {
     const names = new Set<string>()
@@ -1594,19 +1592,54 @@ function holdersOf({ ctx }: PeopleEnv, actor: WorkspaceActor, plugin: string, ca
   })
 }
 
-function entityOf(env: PeopleEnv, actor: WorkspaceActor, row: Row, catalog?: Catalog): WorkspaceEntity {
-  const { bundle: _bundle, ...fields } = row
+/** A plugin manager report as a manager reads it: credentials hidden and the home directory written as `~`. */
+function shownDetail(detail: string): string {
+  const home = homedir()
+  // A root home directory would rewrite every path separator.
+  // Windows reports also write the home directory with forward slashes, as in a `file:` address.
+  return hideTextSecrets(home.length > 1 ? detail.replaceAll(home, '~').replaceAll(home.replaceAll('\\', '/'), '~') : detail)
+}
+
+/** A connection test's result with the text of a failure as {@link shownDetail} gives it. */
+function shownTestResult(result: JsonValue): JsonValue {
+  if (typeof result !== 'object' || result === null || Array.isArray(result) || typeof result['error'] !== 'string') return result
+  return { ...result, error: shownDetail(result['error']) }
+}
+
+/**
+ * The plugin entity of a row. The report behind a load error names Host paths and registry addresses, so only a
+ * `viewer` who manages the Space receives it; an entity for a patch, which every member and agent of the Space
+ * receives, names no viewer.
+ */
+function entityOf(env: PeopleEnv, actor: WorkspaceActor, row: Row, catalog?: Catalog, viewer?: WorkspaceActor): WorkspaceEntity {
+  const { bundle: _bundle, errorDetail, ...fields } = row
   return {
     ...fields,
+    ...typeof errorDetail === 'string' && viewer !== undefined && managesSpace(env.ctx, viewer)
+      ? { errorDetail: shownDetail(errorDetail) }
+      : {},
     rev: revOf(env.domain, actor.spaceId, PLUGIN_KIND, row.id) + 1,
     agents: holdersOf(env, actor, row.id, catalog).map(agent => agent.id),
   }
 }
 
-function settled(result: ChangeResult, target: string): void {
+/** Package entries listed on a plugin row, with `entryId` and `enabled` for each loaded entry; a connector lists none. */
+function componentsOf(row: Row): readonly { readonly [field: string]: JsonValue }[] {
+  return (row['rows'] ?? []) as { readonly [field: string]: JsonValue }[]
+}
+
+/**
+ * Refuse a plugin change that failed.
+ * @param result - what the plugin manager reported.
+ * @param target - plugin or connector id named in the refusal.
+ * @returns why the saved change waits for the next start, or undefined when it applies now.
+ * @throws WorkspaceActionInvalid when the change failed or was cancelled.
+ */
+export function settled(result: ChangeResult, target: string): RestartReason | undefined {
   if (result.application === 'failed' || result.application === 'cancelled' || result.error !== undefined) {
     throw invalid('plugin.change-failed', { target, detail: result.error?.code ?? result.application })
   }
+  return result.application === 'restart-required' ? result.restartReason ?? 'no-hmr' : undefined
 }
 
 function manager(env: PeopleEnv) {
@@ -1621,16 +1654,18 @@ function manager(env: PeopleEnv) {
  * @param actor - actor triggering the update.
  * @param catalog - live plugin catalog snapshot.
  * @param id - entity id of the plugin or connector.
- * @returns entity id value and corresponding put/drop patch.
+ * @param restart - why the change waits for the next start, when it does.
+ * @returns the corresponding put or drop patch, and the entity id as the value; a change that waits for the next start
+ * answers `{ id, restart }` instead.
  */
 export async function pluginOutcome(
-  env: PeopleEnv, actor: WorkspaceActor, catalog: Catalog, id: string,
-): Promise<{ value: string; patches: EntityPatch[] }> {
+  env: PeopleEnv, actor: WorkspaceActor, catalog: Catalog, id: string, restart?: RestartReason,
+): Promise<{ value: string | { id: string; restart: RestartReason }; patches: EntityPatch[] }> {
   const rev = await bump(env.domain, actor.spaceId, PLUGIN_KIND, id)
   await catalog.refresh()
   const row = catalog.rows(actor.spaceId).find(item => item.id === id)
   const patch = row === undefined ? dropPatch(PLUGIN_KIND, id, rev + 1) : putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog))
-  return { value: id, patches: [patch] }
+  return { value: restart === undefined ? id : { id, restart }, patches: [patch] }
 }
 
 const outcome = pluginOutcome
@@ -1679,14 +1714,6 @@ async function stripGrants(env: PeopleEnv, actor: WorkspaceActor, plugin: string
 function approversOf({ ctx }: PeopleEnv, actor: WorkspaceActor) {
   return ctx.spaceRegistry.listMembers(actor.spaceId)
     .filter(row => row.status === 'active' && (row.role === 'owner' || row.role === 'admin')).map(row => row.principalId)
-}
-
-function approverPrincipalFor(env: PeopleEnv, actor: WorkspaceActor): string | undefined {
-  if (actor.kind === 'human') return actor.id
-  const members = env.ctx.spaceRegistry.listMembers(actor.spaceId).filter(member => member.status === 'active')
-  const owner = members.find(member => member.role === 'owner')
-  if (owner !== undefined) return owner.principalId
-  return members.find(member => member.role === 'admin')?.principalId
 }
 
 /**
@@ -1816,11 +1843,14 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
   })
   return [
     workspace.registerAction('installPlugin', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
       summary: 'Install a plugin bundle or configure an MCP connector.',
       input: pluginInput,
+      withoutSecrets,
       async plan(input, actor) {
         requireManager(ctx, actor)
+        if (carriesHiddenValue(input)) throw invalid('extension.hidden-value')
         if (input.id.startsWith(CONNECTOR_PREFIX)) {
           const server = input.id.slice(CONNECTOR_PREFIX.length).trim()
           if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('plugin.not-found', { id: input.id })
@@ -1897,15 +1927,16 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
             if (result.pendingBuilds !== undefined && result.pendingBuilds.length > 0) {
               throw invalid('plugin.builds-pending', { target: resolvedId, builds: result.pendingBuilds.join(',') })
             }
-            settled(result, resolvedId)
+            const restart = settled(result, resolvedId)
             const finalId = result.bundle ?? resolvedId
-            return await outcome(env, actor, catalog, finalId)
+            return await outcome(env, actor, catalog, finalId, restart)
           },
           inverse: () => ({ action: 'removePlugin', input: { id: resolvedId } }),
         }
       },
     }),
     workspace.registerAction('removePlugin', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
       summary: 'Remove an installed plugin bundle or MCP connector and revoke its agent grants.',
       input: refInput,
@@ -1970,8 +2001,8 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
           ...removalFace(row, holders.length),
           async apply() {
             const stripped = await stripGrants(env, actor, input.id, catalog)
-            settled(await translate(() => manager(env).removeBundle(input.id)), input.id)
-            const result = await outcome(env, actor, catalog, input.id)
+            const restart = settled(await translate(() => manager(env).removeBundle(input.id)), input.id)
+            const result = await outcome(env, actor, catalog, input.id, restart)
             return { ...result, patches: [...result.patches, ...stripped] }
           },
           inverse: () => ({ action: 'installPlugin', input: { id: input.id, spec: bundle.source ?? bundle.installTarget?.spec ?? input.id } }),
@@ -1979,6 +2010,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
       },
     }),
     workspace.registerAction('setPluginEnabled', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
       summary: 'Enable or disable an installed plugin bundle, runtime entry, or MCP connector.',
       input: enableInput,
@@ -1996,9 +2028,12 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
             text: { key: 'people.plugin-enabled', params: { name: entryLabel, on: input.on } },
             async apply() {
               const result = await translate(() => manager(env).setPluginEnabled(entry.entryId, input.on))
-              settled(result, input.id)
-              await catalog.refresh()
-              return { value: input.id, patches: [] }
+              const restart = settled(result, input.id)
+              const bundles = catalog.rows(actor.spaceId).filter(row => componentsOf(row).some(item => item['entryId'] === entry.entryId))
+              if (bundles.length === 0) await catalog.refresh()
+              const patches: EntityPatch[] = []
+              for (const row of bundles) patches.push(...(await outcome(env, actor, catalog, row.id)).patches)
+              return { value: restart === undefined ? input.id : { id: input.id, restart }, patches }
             },
             inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: priorEntry } }),
           }
@@ -2015,11 +2050,12 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
               const editor = readConfigEditor(ctx)
               const pm = ctx.get('pluginManager')
               const entry = editor === undefined ? undefined : findMcpEntry(editor, server)
+              let restart: RestartReason | undefined
               if (entry !== undefined && pm !== undefined && typeof pm.setPluginEnabled === 'function') {
                 const liveEntry = catalog.pluginEntryOf(entry.options.id)
                 if (liveEntry !== undefined && liveEntry.readOnlyReason === undefined) {
                   const res = await translate(() => pm.setPluginEnabled(liveEntry.entryId, input.on))
-                  settled(res, input.id)
+                  restart = settled(res, input.id)
                 }
               }
               const existing = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
@@ -2033,7 +2069,7 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
                   updatedAt: Date.now(),
                 })
               })
-              return await outcome(env, actor, catalog, input.id)
+              return await outcome(env, actor, catalog, input.id, restart)
             },
             inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: prior } }),
           }
@@ -2053,8 +2089,8 @@ function registerBundleActions(env: PeopleEnv, catalog: Catalog): Array<() => vo
             const result = runtime !== undefined
               ? await translate(() => manager(env).setPluginEnabled(runtime.entryId, input.on))
               : await translate(() => manager(env).setBundleEnabled(input.id, input.on))
-            settled(result, input.id)
-            return await outcome(env, actor, catalog, input.id)
+            const restart = settled(result, input.id)
+            return await outcome(env, actor, catalog, input.id, restart)
           },
           inverse: () => ({ action: 'setPluginEnabled', input: { id: input.id, on: prior } }),
         }
@@ -2096,17 +2132,22 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
   }
   return [
     workspace.registerAction('testConnector', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
       summary: 'Test connectivity and configuration for an MCP connector.',
       input: testConnectorInput,
+      withoutSecrets,
       plan(input, actor) {
         requireManager(ctx, actor)
+        if (carriesHiddenValue(input)) throw invalid('extension.hidden-value')
         const server = (input.id.startsWith(CONNECTOR_PREFIX) ? input.id.slice(CONNECTOR_PREFIX.length) : input.id).trim()
         if (server === '' || !SERVER_NAME_PATTERN.test(server)) throw invalid('connector.not-connected', { id: input.id })
         const row = catalog.rows(actor.spaceId).find(item => item.id === `${CONNECTOR_PREFIX}${server}`)
         const stored = scopedTable(domain.table('connector_config'), actor.spaceId).get(server)
         const meta = catalog.getConnectorMeta(actor.spaceId, server)
-        const targetText = input.target ?? stored?.target ?? (typeof row?.['desc'] === 'string' ? row['desc'] : undefined)
+        // The row's description hides secrets, so the unchanged command line comes from the catalog.
+        const targetText = input.target ?? stored?.target
+          ?? (row === undefined ? undefined : catalog.connectorTarget(actor.spaceId, server))
         const config = buildMcpClientConfig(ctx, server, {
           auth: input.auth ?? stored?.auth,
           transport: input.transport,
@@ -2126,12 +2167,13 @@ function registerConnectorActions(env: PeopleEnv, catalog: Catalog): Array<() =>
               throw invalid('connector.runtime-absent')
             }
             const result = await translate(() => runtime.test(config))
-            return { value: result, patches: [] }
+            return { value: shownTestResult(result), patches: [] }
           },
         }
       },
     }),
     workspace.registerAction('expireConnectorAuth', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PLUGIN_KIND,
       summary: 'Mark an MCP connector authorization as expired and alert Space managers.',
       input: expireInput,
@@ -2203,16 +2245,21 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
   const isDisposed = (): boolean => disposed
   let lastSnapshotKey = ''
   const snapshotKey = (): string => catalog.rows()
-    .map(row => `${row.id}:${row['on'] === true ? '1' : '0'}:${row['grantable'] === true ? '1' : '0'}:${JSON.stringify(row['grantLevels'] ?? [])}`)
+    .map(row => `${row.id}:${row['on'] === true ? '1' : '0'}:${row['grantable'] === true ? '1' : '0'}:${JSON.stringify(row['grantLevels'] ?? [])}:${JSON.stringify(componentsOf(row))}`)
     .join('|')
   lastSnapshotKey = snapshotKey()
+  let bundlesStale = false
   const scheduleRefresh = (): void => {
     if (refreshQueued || isDisposed()) return
     refreshQueued = true
     queueMicrotask(() => {
       refreshQueued = false
       if (isDisposed()) return
-      void catalog.refresh().then(async () => {
+      const readBundles = bundlesStale
+      bundlesStale = false
+      void (async () => {
+        if (!readBundles && !await catalog.toolsChanged()) return
+        await catalog.refresh()
         if (isDisposed()) return
         const nextKey = snapshotKey()
         if (nextKey === lastSnapshotKey) return
@@ -2230,12 +2277,17 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
           const patches = rows.map(row => putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog)))
           if (patches.length > 0) env.ctx.workspaceDomain.announce(space.id, patches)
         }
-      }).catch(() => undefined)
+      })().catch((error: unknown) => {
+        env.ctx.logger.warn(`workspace-people: plugin rows were not refreshed: ${String(error)}`)
+      })
     })
   }
   const disposers = [
     () => { disposed = true },
-    env.ctx.on('plugin-manager/changed', scheduleRefresh),
+    env.ctx.on('plugin-manager/changed', () => {
+      bundlesStale = true
+      scheduleRefresh()
+    }),
     env.ctx.on('tools/change', scheduleRefresh),
     env.ctx.workspaceDomain.registerKind(PLUGIN_KIND, {
       descriptor: {
@@ -2243,17 +2295,17 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
         searchableFields: ['name', 'desc', 'kind', 'category', 'tags'],
         summarize: summarizePlugin,
         resolveRef(query, actor) {
-          const entities = catalog.rows(actor.spaceId).map(row => entityOf(env, actor, row, catalog))
+          const entities = catalog.rows(actor.spaceId).map(row => entityOf(env, actor, row, catalog, actor))
           return resolveFromEntities(PLUGIN_KIND, entities, summarizePlugin, query)
         },
       },
       list: (filter, actor) => {
         const wanted = filter.where?.['kind']
-        return pageOf(catalog.rows(actor.spaceId).filter(row => wanted === undefined || row['kind'] === wanted).map(row => entityOf(env, actor, row, catalog)), filter)
+        return pageOf(catalog.rows(actor.spaceId).filter(row => wanted === undefined || row['kind'] === wanted).map(row => entityOf(env, actor, row, catalog, actor)), filter)
       },
       get: (id, actor) => {
         const row = catalog.rows(actor.spaceId).find(item => item.id === id)
-        return row === undefined ? undefined : entityOf(env, actor, row, catalog)
+        return row === undefined ? undefined : entityOf(env, actor, row, catalog, actor)
       },
     }),
     ...registerBundleActions(env, catalog),

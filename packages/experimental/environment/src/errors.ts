@@ -17,7 +17,8 @@ import type {
  * Stable machine-routable failure codes for the environment subsystem.
  *
  * - `ENVIRONMENT_PROVIDER_UNAVAILABLE`: no candidate provider passed `probe()`, or the record's provider is not registered.
- * - `ENVIRONMENT_CAPACITY`: host limits (`maxRunningEnvironments` or `maxTotalMemoryMiB`) prevented a start or timed out the wait queue.
+ * - `ENVIRONMENT_CAPACITY`: host limits (`maxRunningEnvironments` or `maxTotalMemoryMiB`) prevented a start or timed out the wait queue, or
+ *   a provider has no free network subnet for a new environment (no `capacity` detail).
  * - `ENVIRONMENT_NOT_FOUND`: referenced environment id does not exist.
  * - `ENVIRONMENT_LEASE_EXPIRED`: lease handle was released, expired, or invalidated by suspension, destruction, or disposal.
  * - `IMAGE_NOT_PINNED`: image reference is missing or lacks a cryptographic digest pin.

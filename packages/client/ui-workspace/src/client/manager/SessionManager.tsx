@@ -5,8 +5,16 @@ import type { SessionListState } from '@moonweaveai/orsus-api-session-controller
 import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import {
-  Button, IconBranchOutlineRegular, IconCheckCircleOutlineRegular, IconNewChatOutlineRegular,
-  IconPinOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, Input, relativeTime,
+  Button,
+  IconBranchOutlineRegular,
+  IconCheckCircleOutlineRegular,
+  IconNewChatOutlineRegular,
+  IconPinOutlineRegular,
+  IconPlusOutlineRegular,
+  IconSearchOutlineRegular,
+  Input,
+  relativeTime,
+  EmptyState, ErrorState, SkeletonRows, Spark, StatCard, StatRow,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -88,22 +96,14 @@ function rowsOf(
   }).sort((left, right) => Number(right.pinned) - Number(left.pinned) || right.updatedAt - left.updatedAt)
 }
 
+/** Short month and day of a moment in the reader's locale. */
+function dayName(at: number): string {
+  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 function updateLabel(at: number, now: number, t: Translate): string {
   const { unit, n } = relativeTime(at, now)
   return unit === 'now' ? t('time.now') : t('time.ago', { t: t(`time.${unit}`, { n }) })
-}
-
-function ActivityLine({ values }: { values: readonly number[] }) {
-  const max = Math.max(1, ...values)
-  const points = values.map((value, index) => [2 + index * 26, 26 - value * 24 / max] as const)
-  const end = points.at(-1)
-  if (end === undefined) return null
-  const line = points.map(point => point.join(',')).join(' ')
-  return <svg aria-hidden="true" className={css.activityLine} width="160" height="30" viewBox="0 0 160 30">
-    <polygon points={`2,28 ${line} 158,28`} />
-    <polyline points={line} />
-    <circle cx={end[0]} cy={end[1]} r="2" />
-  </svg>
 }
 
 /**
@@ -156,41 +156,34 @@ export function SessionManager(props: SessionManagerProps) {
           <h1>{t('section.sessions')}</h1>
           {ready && <p>{t(rows.length === 1 ? 'sessions.count.one' : 'sessions.count.other', { n: rows.length })}</p>}
         </div>
-        <Button variant="accent" icon={<IconPlusOutlineRegular />} onClick={createManagedSession}>{t('manager.new')}</Button>
+        <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular />} onClick={createManagedSession}>{t('manager.new')}</Button>
       </div>
       {ready ? <>
-        <dl className={css.metrics}>
-          <div>
-            <dt><IconNewChatOutlineRegular size={14} />{t('manager.recent')}</dt>
-            <dd className={css.stat}>{count}</dd>
-            <dd>{t('manager.recentPeriod')}</dd>
-            <dd><ActivityLine values={days} /></dd>
-          </div>
-          <div>
-            <dt><IconBranchOutlineRegular size={14} />{t('manager.running')}</dt>
-            <dd className={css.stat}>{running.length}</dd>
-            <dd>{t('manager.runningHelp')}</dd>
-          </div>
-          <div>
-            <dt><IconCheckCircleOutlineRegular size={14} />{t('manager.attention')}</dt>
-            <dd className={css.stat}>{attention.length}</dd>
-            <dd>
-              {attention.length > 0 && <button type="button" className={css.review}
-                onClick={() => { setManagerScope('attention') }}>{t('manager.attentionLink')}</button>}
-              {t('manager.attentionHelp')}
-            </dd>
-          </div>
-        </dl>
+        <StatRow className={css.metrics} label={t('manager.figures')}>
+          <StatCard icon={<IconNewChatOutlineRegular size={16} />} label={t('manager.recent')}
+            parts={[{ value: String(count) }]} note={t('manager.recentPeriod')}>
+            {count > 0 ? (
+              <Spark label={t('manager.recentPicture')} to={t('manager.today')}
+                points={days.map((value, index) => ({ value, text: `${dayName(now - (days.length - 1 - index) * day)}: ${value}` }))}
+                from={dayName(now - (days.length - 1) * day)} />
+            ) : undefined}
+          </StatCard>
+          <StatCard icon={<IconBranchOutlineRegular size={16} />} label={t('manager.running')}
+            parts={[{ value: String(running.length) }]} note={t('manager.runningHelp')} />
+          <StatCard icon={<IconCheckCircleOutlineRegular size={16} />} label={t('manager.attention')}
+            parts={[{ value: String(attention.length) }]} note={t('manager.attentionHelp')}
+            {...attention.length > 0 ? { openLabel: t('manager.attentionLink'), onOpen: () => { setManagerScope('attention') } } : {}} />
+        </StatRow>
         <div className={css.toolbar}>
           <Input className={clsx(css.search)} type="search" value={filter.query} placeholder={t('manager.search')}
-            aria-label={t('manager.search')} icon={<IconSearchOutlineRegular size={15} />}
+            aria-label={t('manager.search')} icon={<IconSearchOutlineRegular size={16} />}
             onChange={(event) => { setManagerQuery(event.currentTarget.value) }} />
           <div aria-label={t('filterBy.label')} className={css.scopes} role="group">
             {(filter.scope === 'attention' ? [...scopes, 'attention'] as const : scopes).map(scope => (
-              <button key={scope} type="button" aria-pressed={filter.scope === scope} className={css.scope}
+              <Button key={scope} size="sm" aria-pressed={filter.scope === scope} className={css.scope}
                 onClick={() => { setManagerScope(scope) }}>
                 {t(`manager.${scope}`)} <span>{groups[scope].length}</span>
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -226,12 +219,14 @@ export function SessionManager(props: SessionManagerProps) {
               </tr>
             ))}</tbody>
           </table>
-          {visible.length === 0 && <p className={css.empty}>{t(query ? 'search.noMatches' : 'manager.empty')}</p>}
+          {visible.length === 0 && (query
+            ? <EmptyState compact illustration="search-none" title={t('search.noMatches')} body={t('manager.noMatchesBody')}
+              action={<Button variant="secondary" onClick={() => { setManagerQuery('') }}>{t('search.clear')}</Button>} />
+            : <EmptyState compact illustration="agents" title={t('manager.empty')} body={t('manager.emptyBody')} />)}
         </div>
-      </> : <div className={css.empty} role="status">
-        {t(hasFailure ? 'manager.unavailable' : 'manager.loading')}
-        {hierarchy.error !== null && <Button size="sm" onClick={retrySessionHierarchy}>{t('hierarchy.retry')}</Button>}
-      </div>}
+      </> : !hasFailure ? <SkeletonRows rows={5} label={t('manager.loading')} />
+        : <ErrorState title={t('manager.unavailable')} desc={t('manager.unavailableBody')} retryLabel={t('hierarchy.retry')}
+          {...hierarchy.error === null ? {} : { onRetry: retrySessionHierarchy }} />}
     </section>
   )
 }

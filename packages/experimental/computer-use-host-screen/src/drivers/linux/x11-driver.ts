@@ -13,18 +13,12 @@ import type { CuaMouseButton } from '@moonweaveai/orsus-cua/api'
 import type { DisplayId, DisplayInfo, PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { ResolvedConfig } from '../../config.ts'
-import { HostScreenFrameCache } from '../../encode.ts'
 import {
   HostScreenDriverError,
-  type CropFrameOptions,
-  type CropRect,
-  type DisplayChangeEvent,
-  type DisplayChangeHandler,
   type DriverCaptureOptions,
   type DriverCaptureResult,
   type DriverInputAction,
   type DriverInputReceipt,
-  type EncodedCrop,
   type HostScreenCapabilities,
   type HostScreenDriver,
   type HostScreenPermissions,
@@ -32,23 +26,17 @@ import {
   type PersonInputHandler,
   type ReleasedHeldInputs,
 } from '../../types.ts'
-import { describeLinuxSessionNotice, type LinuxDegradedNotice } from './session-type.ts'
+import { LinuxScreenDriverBase, type LinuxDriverTuningOptions } from './driver-base.ts'
 import {
   assertNotSecureField,
   canAttemptAtSpiTier1,
-  encodeAndCacheCapturedFrame,
-  findDisplayUnderPointer,
   modifierKeysym,
   normalizeTargetInspection,
   notifyListenersSafely,
-  resolveOverlayHideBudgetMs,
   resolveTargetDisplay,
   targetCoordinatesOf,
-  withHiddenOverlays,
   X11_MODIFIER_KEYSYMS,
-  type LinuxOverlayVisibilityController,
   type LinuxRawCapturedFrame,
-  type OverlayHideTiming,
 } from './shared.ts'
 
 /** Static capabilities supported by the full Linux X11 host-screen driver. */
@@ -280,23 +268,11 @@ export interface X11NativeBackend {
 }
 
 /** Explicit dependencies and tuning overrides for {@link LinuxX11HostScreenDriver}. */
-export interface LinuxX11DriverOptions {
+export interface LinuxX11DriverOptions extends LinuxDriverTuningOptions {
   /** Native X11 backend implementation (live adapter or deterministic test fake). */
   readonly backend: X11NativeBackend
-  /** Desktop-shell hook hiding and restoring Orsus overlays around each X11 capture frame. */
-  readonly overlayVisibilityController?: LinuxOverlayVisibilityController | undefined
-  /** Hide-to-restore duration warning threshold in milliseconds (default `20` ms). */
-  readonly overlayHideBudgetMs?: number | undefined
   /** Optional pre-seeded virtual XTEST slave device IDs ignored immediately by the XInput2 monitor. */
   readonly xtestDeviceIds?: readonly number[] | undefined
-  /** Optional monotonic millisecond clock used for overlay hide-duration measurement (defaults to `performance.now`). */
-  readonly monotonicNowMs?: (() => number) | undefined
-  /** Optional epoch millisecond clock used for frame and display-change timestamps (defaults to `Date.now`). */
-  readonly epochNowMs?: (() => number) | undefined
-  /** Optional callback receiving hide-to-restore timing diagnostics after every capture with an overlay controller. */
-  readonly onOverlayHideTiming?: ((timing: OverlayHideTiming) => void) | undefined
-  /** Optional diagnostic log sink (never receives captured frame bytes). */
-  readonly log?: ((message: string) => void) | undefined
 }
 
 const XTEST_DEVICE_NAME_PATTERN = /\bXTEST\b/i
@@ -361,57 +337,26 @@ function toX11PersonInput(event: XInput2RawEvent): PersonInput | undefined {
  * Full-capability Linux X11 {@link HostScreenDriver} built over RandR, overlay hide-capture-restore,
  * AT-SPI2 / `XSendEvent` / `XTest` 3-tier input, and XInput2 raw monitoring with virtual XTEST filtering.
  */
-export class LinuxX11HostScreenDriver implements HostScreenDriver {
-  readonly platform = 'linux' as const
-  /** Detected Linux display protocol served by this driver (`'x11'`). */
-  readonly sessionType = 'x11' as const
+export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> implements HostScreenDriver {
+  protected readonly protocolName = 'X11' as const
   readonly capabilities = X11_HOST_SCREEN_CAPABILITIES
-  /** Structured Linux capability notice (`mode: 'full'` with no Wayland limitations). */
-  readonly degradedNotice: LinuxDegradedNotice = describeLinuxSessionNotice('x11')
 
-  private readonly config: ResolvedConfig
-  private readonly backend: X11NativeBackend
-  private readonly overlayController: LinuxOverlayVisibilityController | undefined
-  private readonly overlayHideBudgetMs: number
-  private readonly monotonicNowMs: () => number
-  private readonly epochNowMs: () => number
-  private readonly onOverlayHideTiming: ((timing: OverlayHideTiming) => void) | undefined
-  private readonly log: ((message: string) => void) | undefined
-  private readonly frameCache: HostScreenFrameCache
-  private readonly lifetime = new AbortController()
+  protected readonly backend: X11NativeBackend
   private readonly personListeners = new Set<PersonInputHandler>()
-  private readonly displayChangeListeners = new Set<DisplayChangeHandler>()
-  private readonly heldButtons = new Set<CuaMouseButton>()
-  private readonly heldModifiers = new Set<number>()
   private readonly _xtestDeviceIds = new Set<number>()
   private xtestDevicesLoaded = false
   private xtestDevicesInFlight: Promise<ReadonlySet<number>> | undefined
   private unsubXInput2: (() => void) | undefined
-  private unsubRandR: (() => void) | undefined
-  private reconfigurationCount = 0
   private _ignoredXTestEventCount = 0
-  private _lastOverlayHideTiming: OverlayHideTiming | undefined
   private lastTarget: X11TargetInfo | undefined
-  private disposed = false
 
   /**
    * @param config - validated host-screen plugin configuration.
    * @param options - injected X11 native backend, overlay visibility hook, and clock/timing options.
    */
   constructor(config: ResolvedConfig, options: LinuxX11DriverOptions) {
-    this.config = config
+    super('x11', config, options)
     this.backend = options.backend
-    this.overlayController = options.overlayVisibilityController
-    this.overlayHideBudgetMs = resolveOverlayHideBudgetMs(options.overlayHideBudgetMs)
-    this.monotonicNowMs = options.monotonicNowMs ?? (() => performance.now())
-    this.epochNowMs = options.epochNowMs ?? (() => Date.now())
-    this.onOverlayHideTiming = options.onOverlayHideTiming
-    this.log = options.log
-    this.frameCache = new HostScreenFrameCache(
-      config.maxCachedFrames,
-      config.captureFormat,
-      config.captureQuality,
-    )
     if (options.xtestDeviceIds !== undefined) {
       for (const id of options.xtestDeviceIds) {
         this._xtestDeviceIds.add(id)
@@ -434,11 +379,6 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
   /** Number of XInput2 raw events ignored because their source device was a virtual XTEST slave. */
   get ignoredXTestEventCount(): number {
     return this._ignoredXTestEventCount
-  }
-
-  /** Hide-to-restore duration measurement recorded for the most recent display capture, if any. */
-  get lastOverlayHideTiming(): OverlayHideTiming | undefined {
-    return this._lastOverlayHideTiming
   }
 
   /**
@@ -480,14 +420,8 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     return [...(await this.backend.listDisplays(combined))]
   }
 
-  async displayUnderPointer(signal?: AbortSignal): Promise<DisplayInfo | undefined> {
-    const combined = this.requireActiveSignal(signal)
-    const [displays, pointer] = await Promise.all([
-      this.backend.listDisplays(combined),
-      this.backend.getPointerPosition(combined),
-    ])
-    combined.throwIfAborted()
-    return findDisplayUnderPointer(displays, pointer)
+  protected readPointerPosition(signal: AbortSignal): ReturnType<X11NativeBackend['getPointerPosition']> {
+    return this.backend.getPointerPosition(signal)
   }
 
   async captureDisplay(options: DriverCaptureOptions = {}): Promise<DriverCaptureResult> {
@@ -497,50 +431,13 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     combined.throwIfAborted()
     const display = resolveTargetDisplay(displays, options.displayId, pointer)
 
-    const captured = await withHiddenOverlays({
-      controller: this.overlayController,
-      displayId: display.id,
-      budgetMs: this.overlayHideBudgetMs,
-      nowMs: this.monotonicNowMs,
-      signal: combined,
-      onTiming: this.onOverlayHideTiming,
-      log: this.log,
-      capture: () => this.backend.captureDisplayFrame(display, combined),
-    })
-    this._lastOverlayHideTiming = captured.timing
+    const captured = await this.captureWithoutOverlays(
+      display.id,
+      combined,
+      () => this.backend.captureDisplayFrame(display, combined),
+    )
 
-    return await encodeAndCacheCapturedFrame({
-      display,
-      raw: captured.value,
-      options: { ...options, signal: combined },
-      config: this.config,
-      frameCache: this.frameCache,
-      excludedWindowCount: captured.hiddenWindowCount,
-      nowEpochMs: this.epochNowMs,
-    })
-  }
-
-  async cropLastFrame(
-    displayId: DisplayId | undefined,
-    rect: CropRect,
-    options: CropFrameOptions = {},
-  ): Promise<EncodedCrop> {
-    const combined = this.requireActiveSignal(options.signal)
-    const key = displayId === undefined ? '' : String(displayId)
-    return await this.frameCache.crop(key, rect, { ...options, signal: combined })
-  }
-
-  async inspectTarget(
-    x: number,
-    y: number,
-    displayId?: DisplayId,
-    signal?: AbortSignal,
-  ): Promise<HostScreenTargetInspection> {
-    const combined = this.requireActiveSignal(signal)
-    const display = await this.resolveDisplayAsync(displayId, combined)
-    const raw = await this.backend.inspectTargetAt(x, y, display, combined)
-    combined.throwIfAborted()
-    return normalizeTargetInspection(raw, display.id)
+    return await this.encodeCapture(display, captured, options, combined)
   }
 
   async inspectFocusedTarget(displayId?: DisplayId, signal?: AbortSignal): Promise<HostScreenTargetInspection | undefined> {
@@ -648,11 +545,6 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     return { dispatched: true, verified: false, tier: 3 }
   }
 
-  async releaseHeldInputs(signal?: AbortSignal): Promise<ReleasedHeldInputs> {
-    const combined = this.requireActiveSignal(signal)
-    return await this.releaseTrackedInputs(combined)
-  }
-
   subscribePersonInput(handler: PersonInputHandler): () => void {
     if (this.disposed) {
       return () => {}
@@ -688,27 +580,10 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     }
   }
 
-  subscribeDisplayChanges(handler: DisplayChangeHandler): () => void {
-    if (this.disposed) {
-      return () => {}
-    }
-    this.displayChangeListeners.add(handler)
-    if (this.unsubRandR === undefined) {
-      this.unsubRandR = this.backend.subscribeRandRScreenChanges((displays) => {
-        this.handleRandRChange(displays)
-      })
-    }
-    let removed = false
-    return () => {
-      if (removed) return
-      removed = true
-      this.displayChangeListeners.delete(handler)
-      if (this.displayChangeListeners.size === 0 && this.unsubRandR !== undefined) {
-        const unsub = this.unsubRandR
-        this.unsubRandR = undefined
-        unsub()
-      }
-    }
+  protected attachDisplaySource(): () => void {
+    return this.backend.subscribeRandRScreenChanges((displays) => {
+      this.handleRandRChange(displays)
+    })
   }
 
   async checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions> {
@@ -726,11 +601,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
       this.unsubXInput2 = undefined
       unsub()
     }
-    if (this.unsubRandR !== undefined) {
-      const unsub = this.unsubRandR
-      this.unsubRandR = undefined
-      unsub()
-    }
+    this.detachDisplaySource()
     this.personListeners.clear()
     this.displayChangeListeners.clear()
     this.frameCache.clear()
@@ -751,16 +622,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     await this.backend.dispose()
   }
 
-  private requireActiveSignal(signal?: AbortSignal): AbortSignal {
-    if (this.disposed) {
-      throw new HostScreenDriverError('HELPER_CRASHED', 'Linux X11 host-screen driver has been disposed.')
-    }
-    const combined = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
-    combined.throwIfAborted()
-    return combined
-  }
-
-  private async resolveDisplayAsync(displayId: DisplayId | undefined, signal: AbortSignal): Promise<DisplayInfo> {
+  protected async resolveDisplayAsync(displayId: DisplayId | undefined, signal: AbortSignal): Promise<DisplayInfo> {
     const displays = await this.backend.listDisplays(signal)
     const pointer = displayId === undefined ? await this.backend.getPointerPosition(signal) : undefined
     signal.throwIfAborted()
@@ -807,13 +669,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     if (this.disposed) return
     this.frameCache.clear()
     this.lastTarget = undefined
-    this.reconfigurationCount += 1
-    const event: DisplayChangeEvent = {
-      count: this.reconfigurationCount,
-      displays: [...displays],
-      changedAt: this.epochNowMs(),
-    }
-    notifyListenersSafely(this.displayChangeListeners, event, 'linux.x11.randr', this.log)
+    this.emitDisplayChange(displays, 'linux.x11.randr')
   }
 
   private requireTextTarget(target: X11TargetInfo | undefined, id: DisplayId, kind: 'typeText' | 'setValue'): void {
@@ -956,21 +812,10 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     }
   }
 
-  private async releaseTrackedInputs(signal: AbortSignal): Promise<ReleasedHeldInputs> {
-    const buttons = [...this.heldButtons].sort()
-    const modifiers = [...this.heldModifiers].sort((a, b) => a - b)
-    const releasedButtons: string[] = []
-    const releasedModifiers: number[] = []
-    for (const button of buttons) {
-      await this.backend.xtestButton(button, false, signal)
-      this.heldButtons.delete(button)
-      releasedButtons.push(button)
-    }
-    for (const keysym of modifiers) {
-      await this.backend.xtestKey(keysym, false, signal)
-      this.heldModifiers.delete(keysym)
-      releasedModifiers.push(keysym)
-    }
-    return { releasedButtons, releasedModifiers }
+  protected releaseTrackedInputs(signal: AbortSignal): Promise<ReleasedHeldInputs> {
+    return this.releaseHeld(
+      button => this.backend.xtestButton(button, false, signal),
+      keysym => this.backend.xtestKey(keysym, false, signal),
+    )
   }
 }

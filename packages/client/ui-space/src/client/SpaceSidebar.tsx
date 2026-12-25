@@ -17,29 +17,13 @@ import css from './SpaceSidebar.module.css'
 type SwitcherProps = Pick<SpaceInjected, 'useSpace' | 'actions' | 't' | 'navigate'> & { readonly wide: boolean }
 
 /**
- * Name the Space that owns the shown page as the first interactive breadcrumb.
- * Clicking it returns to the current Space's home view; hidden on Space-global surfaces (`all`, `create`).
- * @param props - the Space snapshot hook, navigation command, and optional panel info.
- * @returns the clickable Space crumb button, or nothing while no active Space is selected or on a global surface.
+ * Name the current Space in the page header, where the sidebar's own switcher is out of view.
+ * @param props - the Space snapshot hook.
+ * @returns the Space name, or nothing while no active Space is selected.
  */
-export function SpaceRootCrumb({ useSpace, navigate, usePanelInfo }:
-Pick<SpaceInjected, 'useSpace' | 'navigate'>
-& Partial<Pick<PropsRuntime<'shell.topbar.root'>, 'usePanelInfo'>>): ReactNode {
-  const spaceActive = usePanelInfo === undefined ? false : usePanelInfo(info => info.activePanelId === 'spaces')
+export function SpaceRootCrumb({ useSpace }: Pick<SpaceInjected, 'useSpace'>): ReactNode {
   const title = useSpace(value => value.spaces.find(space => space.id === value.spaceId && !space.archived)?.title)
-  const globalSurface = useSpace(value => value.surface === 'all' || value.surface === 'create')
-  if (title === undefined || (spaceActive && globalSurface)) return null
-  return (
-    <button
-      type="button"
-      className={css.rootCrumb}
-      title={title}
-      aria-label={title}
-      onClick={() => { navigate('home') }}
-    >
-      {title}
-    </button>
-  )
+  return title === undefined ? null : <small className={css.rootCrumb}>{title}</small>
 }
 
 /**
@@ -59,15 +43,18 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
     const pages = loadedSnapshot.pages.filter(page =>
       page.lifecycle === 'active' && page.kind !== 'task' && page.organizationRole !== 'folder').length
     const members = loadedSnapshot.members.filter(member => member.status === 'active').length
-    return t('space.cardFacts', { pages, members })
+    return t('space.cardFacts', {
+      pages: t(pages === 1 ? 'space.cardFacts.pages.one' : 'space.cardFacts.pages', { count: pages }),
+      members: t(members === 1 ? 'space.cardFacts.members.one' : 'space.cardFacts.members', { count: members }),
+    })
   }
-  const choose = (destination: 'create' | 'members' | 'settings' | 'all'): void => {
+  const choose = (destination: 'create' | 'members-invite' | 'settings' | 'all'): void => {
     setOpen(false)
     navigate(destination)
   }
   return <Menu open={open} onClose={() => { setOpen(false) }} portal align="start" listClassName={css.switcherMenu}
     anchor={<button type="button" className={css.switcher} data-compact={!wide || undefined}
-      aria-label={t('space.switcher')} aria-haspopup="menu" aria-expanded={open}
+      aria-label={t('space.switcher', { name })} aria-haspopup="menu" aria-expanded={open}
       title={wide ? undefined : name} onClick={() => { setOpen(value => !value) }}>
       {current?.settings.icon == null
         ? <BrandMark size={20} />
@@ -86,7 +73,8 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
         <button
           key={space.id}
           type="button"
-          role="menuitem"
+          role="menuitemradio"
+          aria-checked={active}
           className={css.spaceCard}
           data-active={active || undefined}
           onClick={() => {
@@ -109,7 +97,7 @@ export function SpaceSwitcher({ wide, useSpace, actions, t, navigate }: Switcher
     <MenuItemButton icon={<IconPlusOutlineRegular size={14} />} onSelect={() => { choose('create') }}>
       {t('create.title')}
     </MenuItemButton>
-    <MenuItemButton icon={<IconUsersOutlineRegular size={14} />} onSelect={() => { choose('members') }}>
+    <MenuItemButton icon={<IconUsersOutlineRegular size={14} />} onSelect={() => { choose('members-invite') }}>
       {t('space.inviteMembers')}
     </MenuItemButton>
     {current !== undefined && (
@@ -190,7 +178,7 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
   const add = (page: SpaceDirectoryPage): ReactNode => snapshot?.creatableParentPageIds.includes(page.id) === true
     && <button type="button" className={css.add} aria-label={t('space.treeAddChild', { title: displayPageTitle(page.title, t('page.new')) })}
       title={t('space.treeAddChild', { title: displayPageTitle(page.title, t('page.new')) })} onClick={() => { create(page.id) }}>
-      <IconPlusOutlineRegular size={13} />
+      <IconPlusOutlineRegular size={14} />
     </button>
   const renderNode = (page: SpaceDirectoryPage, depth: number, seen: ReadonlySet<string>): ReactNode => {
     if (seen.has(page.id)) return null
@@ -229,7 +217,7 @@ Pick<PropsRuntime<'sidebar.navigation'>, 'wide'>
         {trashed > 0 && <li className={css.trashItem}><div className={css.item}>
           <button type="button" className={`${css.entry} ${css.trashEntry}`} aria-current={spaceActive && screen.surface === 'trash' ? 'page' : undefined}
             onClick={() => { navigate('trash') }}>
-            <IconTrashOutlineRegular size={13} /><span>{t('space.pageTrash')}</span><span className={css.count}>{trashed}</span>
+            <IconTrashOutlineRegular size={14} /><span>{t('space.pageTrash')}</span><span className={css.count}>{trashed}</span>
           </button>
         </div></li>}
       </ul>}

@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/rejected/testing/2026-11-08-role-evaluation-set.md
 /agent-note-role-evaluation-set-for-resident-probation:
-  en: 4da5477b47f34da7
-  zh: 525451c5f7e7d6ac
+  en: 76f0a190457d80cd
+  zh: 8f857ab597b1e0c7
 /agent-note-role-evaluation-set-for-resident-probation/problem:
-  en: 7d18fca84fb22a5d
-  zh: b9549981e0696811
+  en: b09b75d13ebcf7b7
+  zh: 6d7be28d38dfea0c
 /agent-note-role-evaluation-set-for-resident-probation/proposal:
   en: 60e3fe849575149d
   zh: 719c7f1cb8a9f61d
@@ -21,8 +21,8 @@
   en: 2ec3b3db7f3eb363
   zh: 24171b6d914cfe3a
 /agent-note-role-evaluation-set-for-resident-probation/proposal/execution:
-  en: 861f5333e321f0e0
-  zh: 5b48490ec779d0da
+  en: f139e64bfb94e3e0
+  zh: 3ddad363b746ffc8
 /agent-note-role-evaluation-set-for-resident-probation/proposal/run-record:
   en: afc03663a64c67b0
   zh: 5b2a464a5ad6361d

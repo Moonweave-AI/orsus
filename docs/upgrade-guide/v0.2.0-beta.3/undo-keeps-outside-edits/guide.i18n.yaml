@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/undo-keeps-outside-edits/guide.md
+/:
+  en: 77d0a51b1279f95d
+  zh: d6376085440783f7
+/undo-no-longer-overwrites-later-edits:
+  en: d09f3d4adc64bbac
+  zh: c604b27b4a7238b6
+/undo-no-longer-overwrites-later-edits/change:
+  en: bf0c1ce334dfb5b8
+  zh: c5d1f8c718fa423d
+/undo-no-longer-overwrites-later-edits/migration:
+  en: 3bee204228659fc1
+  zh: 75d1d641ba441aa4

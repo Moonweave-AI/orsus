@@ -130,6 +130,7 @@ flowchart LR
   svc_memberPreferences["ctx.memberPreferences<br/>Per-member preference service"]
   svc_memberPreferencesController["ctx.memberPreferencesController<br/>Host member-preference Remote controller"]
   svc_pluginConfigController["ctx.pluginConfigController<br/>Host plugin-configuration Remote controller"]
+  svc_skillFoldersController["ctx.skillFoldersController<br/>Host project-skill trust Remote controller"]
   svc_mcpController["ctx.mcpController<br/>Host MCP server Remote controller"]
   pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
   svc_agentLifecycle["ctx.agentLifecycle<br/>Agent lifecycle service"]
@@ -473,6 +474,12 @@ flowchart LR
   svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   pkg_experimental_automations["experimental-automations"]
   svc_automations["ctx.automations<br/>Automation engine"]
+  pkg_experimental_integrations["experimental-integrations"]
+  svc_integrations["ctx.integrations<br/>Connected apps"]
+  pkg_experimental_code_review["experimental-code-review"]
+  svc_codeReview["ctx.codeReview<br/>Code review sources"]
+  svc_codeReviewController["ctx.codeReviewController<br/>Code review Remote controller"]
+  pkg_client_ui_code_review["client-ui-code-review"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
@@ -495,6 +502,8 @@ flowchart LR
   pkg_entity_ref["entity-ref"]
   svc_entityRefs["ctx.entityRefs<br/>Entity reference URI registry"]
   svc_executionEnvelope["ctx.executionEnvelope<br/>Execution envelope resolver"]
+  pkg_experimental_client_ui_session_workbench["experimental-client-ui-session-workbench"]
+  svc_sessionSnapshots["ctx.sessionSnapshots<br/>Session workspace snapshots"]
   pkg_agent --> svc_agents
   pkg_agent_default_model --> svc_agentDefaultModel
   pkg_agent_loop --> svc_agentLoop
@@ -510,6 +519,7 @@ flowchart LR
   pkg_api_settings_controller --> svc_memberPreferencesController
   pkg_api_settings_controller --> svc_pluginConfigController
   pkg_api_settings_controller --> svc_settingsController
+  pkg_api_settings_controller --> svc_skillFoldersController
   pkg_api_space_controller --> svc_nativeProjectRuns
   pkg_api_space_controller --> svc_nativeReviews
   pkg_api_space_controller --> svc_spaceController
@@ -587,6 +597,9 @@ flowchart LR
   pkg_experimental_claude_code_mods --> svc_claudeCodeMods
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_client_ui_knowledge --> svc_knowledgePage
+  pkg_experimental_client_ui_session_workbench --> svc_sessionSnapshots
+  pkg_experimental_code_review --> svc_codeReview
+  pkg_experimental_code_review --> svc_codeReviewController
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_computer_use_env --> svc_computerEnvironmentThumbnails
@@ -597,6 +610,7 @@ flowchart LR
   pkg_experimental_environment_ssh --> svc_sshProfiles
   pkg_experimental_evidence --> svc_claimReports
   pkg_experimental_human_inbox --> svc_humanInbox
+  pkg_experimental_integrations --> svc_integrations
   pkg_experimental_memory --> svc_memory
   pkg_experimental_memory --> svc_memoryExtractionEvidence
   pkg_experimental_memory_embedded --> svc_memory
@@ -802,6 +816,7 @@ flowchart LR
   svc_browserUse --> pkg_experimental_browser_use_stagehand_native
   svc_claimReports --> pkg_tool_present
   svc_clientModules --> pkg_client_hmr
+  svc_codeReviewController --> pkg_client_ui_code_review
   svc_compaction --> pkg_compaction_basic
   svc_computerUse --> pkg_experimental_computer_use_cua_driver_mcp
   svc_computerUse --> pkg_experimental_computer_use_cua_driver_native
@@ -895,6 +910,7 @@ flowchart LR
   svc_sessionProjections --> pkg_tool_todo
   svc_sessionQuery --> pkg_session_reference
   svc_sessionQuery --> pkg_tool_session_query
+  svc_sessionSnapshots --> pkg_experimental_workspace_comms
   svc_sessions --> pkg_agent
   svc_sessions --> pkg_agent_loop
   svc_sessions --> pkg_message_feedback
@@ -1008,7 +1024,7 @@ flowchart LR
 | `ctx.pluginRegistryProbe` | `core` | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | - | Races public registry responses on the Host; the Client owns the initial registry recommendation. |
 | `ctx.pluginManager` | `core` | [`plugin-manager`](../packages/boot/plugin-manager) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | Shares profile package operations with the CLI and reports persisted and running state to Web and agent callers. |
 | `ctx.pluginMarket` | `core` | [`plugin-market`](../packages/boot/plugin-market) | - | [`plugin-market`](../packages/boot/plugin-market) | - | Fetches and validates the index sources the user configures; installation goes through the plugin manager. |
-| `ctx.profileContext` | `core` | [`app-boot`](../packages/boot/app-boot) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | The dsh launcher supplies data-only profile locations and composition inputs; reload scheduling belongs to dsh-hmr. |
+| `ctx.profileContext` | `core` | [`app-boot`](../packages/boot/app-boot) | - | [`plugin-manager`](../packages/boot/plugin-manager) | - | The orsus launcher supplies data-only profile locations and composition inputs; reload scheduling belongs to orsus-hmr. |
 | `ctx.connection` | `core` | [`client-connection`](../packages/client/connection) | - | [`api-gateway`](../packages/api/gateway), [`host-frontend-static`](../packages/host/frontend-static) | - | Owns browser authentication and shared HTTP request dispatch; API adapters register endpoints and streams. |
 | `ctx.worktrees` | `seam` | [`experimental-worktree`](../packages/experimental/worktree) | [`experimental-worktree`](../packages/experimental/worktree) | [`experimental-tool-worktree`](../packages/experimental/tool-worktree) | - | Explicit experimental creation from a pinned local commit. Existing write permissions govern checkout and shared Git metadata; the working-directory service owns the resulting Session directory. |
 | `ctx.workingDirectory` | `seam` | [`working-directory`](../packages/session/working-directory) | [`working-directory`](../packages/session/working-directory) | [`tool-working-directory`](../packages/session/tool-working-directory), [`tool-fs`](../packages/fs/tool-fs), [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`subagent`](../packages/subagent/subagent), [`sdk-jsonrpc-server`](../packages/sdk/server) | - | One Session projection owns the effective execution directory. The filesystem validates changes; user context reports them while original metadata and write grants stay fixed. |
@@ -1035,6 +1051,7 @@ flowchart LR
 | `ctx.memberPreferences` | `core` | [`member-preferences`](../packages/settings/member-preferences) | - | - | - | Stores one revision-checked preference record per member in its own storage domain and emits member-preferences/changed after each committed write. |
 | `ctx.memberPreferencesController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Projects the member-preference service onto the generated Remote namespace and maps revision conflicts to refusals. |
 | `ctx.pluginConfigController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Reads and writes plugin configuration rows over the generated Remote namespace for the configuration page. |
+| `ctx.skillFoldersController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Lists trusted project folders and the Workspace folders awaiting trust, and grants or withdraws trust for the owner only. |
 | `ctx.mcpController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Lists configured MCP servers, reports their connection state, and starts sign-in and reconnect over the generated Remote namespace. |
 | `ctx.agentLifecycle` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Creates, configures, retires, and restores resident agents inside the caller's grants; every agent is a resident and the Space agent record projects from it. |
 | `ctx.agentManagement` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Runs agent creation, update, archive, and restore for a named managing member with the same standing checks as the resident profile Remotes. |
@@ -1049,7 +1066,7 @@ flowchart LR
 | `ctx.nativeReviews` | `core` | [`api-space-controller`](../packages/api/space-controller) | - | [`api-space-controller`](../packages/api/space-controller) | - | Admits separate reviewer Sessions, verifies fixed evidence and current authorization, and retains decisions and bounded continuation receipts. |
 | `ctx.teamController` | `core` | [`api-space-controller`](../packages/api/space-controller) | - | [`client-ui-space`](../packages/client/ui-space) | - | Projects authorized members, tasks, and activity; dispatches committed member messages and records manual task submissions and independent acceptance. |
 | `ctx.directoryPickerController` | `core` | [`api-workspace-controller`](../packages/api/workspace-controller) | - | - | - | Carries the picking seam onto the wire: capability gating, cancellation, and the seam-coded failures a browser directory flow discriminates on. |
-| `ctx.typert` | `core` | [`typert-registry`](../packages/typert/registry) | - | [`typert-loader`](../packages/typert/loader), [`api-gateway`](../packages/api/gateway) | - | Plugins register live zod contributions directly or through dsh-typert-loader; the API gateway consumes invocation descriptors and providers, while other runtime consumers query schemas and reflection metadata at their own edges. |
+| `ctx.typert` | `core` | [`typert-registry`](../packages/typert/registry) | - | [`typert-loader`](../packages/typert/loader), [`api-gateway`](../packages/api/gateway) | - | Plugins register live zod contributions directly or through orsus-typert-loader; the API gateway consumes invocation descriptors and providers, while other runtime consumers query schemas and reflection metadata at their own edges. |
 | `ctx.typertGateway` | `core` | [`api-gateway`](../packages/api/gateway) | - | - | - | Associates generated Remote descriptors with live Cordis services, resolves registered identities, and exposes unary calls through the shared Connection RPC carrier. |
 | `ctx.remoteAccess` | `core` | [`api-remote-access`](../packages/api/remote-access) | - | [`api-gateway`](../packages/api/gateway), [`api-session-controller`](../packages/api/session-controller), [`api-workspace-controller`](../packages/api/workspace-controller) | - | Decides which Remote methods a non-owner Peer may call through business-registered role-based policies, filters list results, and streams each Peer access snapshot. |
 | `ctx.sessionPersistence` | `seam` | [`session-persistence`](../packages/session/session-persistence) | [`session-persistence-jsonl`](../packages/session/session-persistence-jsonl) | [`agent-loop`](../packages/core/agent-loop), [`tool-bash`](../packages/shell/tool-bash), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`session-query`](../packages/session-query/session-query), [`session-query-sqlite`](../packages/session-query/session-query-sqlite), [`message-feedback`](../packages/feedback/message-feedback) | - | The JSONL backend persists the SessionEvent vocabulary as one artifact per Session. |
@@ -1087,7 +1104,7 @@ flowchart LR
 | `ctx.skills` | `seam` | [`skill`](../packages/skill/skill) | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl), [`skill-badge`](../packages/experimental/skill-badge), [`skill-filesystem`](../packages/skill/skill-filesystem), [`skill-office`](../packages/skill/skill-office) | [`tool-skill`](../packages/skill/tool-skill) | - | Merges provider skill catalogs; tool-skill renders the session-prefix catalog and loads complete skill bodies. |
 | `ctx.agents` | `core` | [`agent`](../packages/core/agent) | - | [`agent-loop`](../packages/core/agent-loop), [`acp`](../packages/acp/acp), [`subagent`](../packages/subagent/subagent) | - | Owns live Agent handles, the create/resume factory seam, and process-local initiator propagation. |
 | `ctx.agentDefaultModel` | `core` | [`agent-default-model`](../packages/core/agent-default-model) | - | [`api-session-controller`](../packages/api/session-controller), [`headless`](../packages/bundle/headless) | - | Reads the default ModelSelection from volatile Config and saves selections through the profile editor. |
-| `ctx.agentLoop` | `bundle` | [`agent-loop`](../packages/core/agent-loop) | - | [`base`](../packages/bundle/base), [`sdk-minimal`](../packages/bundle/sdk-minimal) | - | The one concrete loop plugin; extension packages depend on dsh-agent events and services, not on this package. |
+| `ctx.agentLoop` | `bundle` | [`agent-loop`](../packages/core/agent-loop) | - | [`base`](../packages/bundle/base), [`sdk-minimal`](../packages/bundle/sdk-minimal) | - | The one concrete loop plugin; extension packages depend on orsus-agent events and services, not on this package. |
 | `ctx.schedule` | `core` | [`schedule`](../packages/schedule/schedule) | - | - | - | Stores tasks independently of Session activation and queues due messages in the original Session. |
 | `ctx.scheduleDispatch` | `core` | [`schedule`](../packages/schedule/schedule) | - | [`experimental-duty`](../packages/experimental/duty) | - | Arms recurring rules for trusted local consumers and acknowledges each occurrence after the consumer accepts it. |
 | `ctx.goals` | `core` | [`goal`](../packages/goal/goal) | - | - | - | Folds revisioned objective state from the session log and keeps live continuation activation process-local. |
@@ -1158,7 +1175,7 @@ flowchart LR
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement). |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes. |
 | `ctx.webApp` | `core` | [`web-app`](../packages/bundle/web-app) | - | [`harness-dev-context`](../packages/context/harness-dev-context) | - | The web-runtime row advertises one URL for its Web GUI: the configured publicUrl, otherwise the listener origin; ORSUS_WEB_URL, the startup URL, and harness-dev-context read the same value. |
-| `ctx.clientModules` | `core` | [`client-modules`](../packages/client/modules) | - | [`client-hmr`](../packages/client/hmr) | - | Composes the __ORSUS_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers. |
+| `ctx.clientModules` | `core` | [`client-modules`](../packages/client/modules) | - | [`client-hmr`](../packages/client/hmr) | - | Composes the __ORSUS_BOOT__ entry graph from an incremental orsus.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers. |
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-ptc`](../packages/workflow/workflow-ptc) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/experimental/tool-ralph) | - | One engine per context, as in bash, with no named-provider registry; the general workflow and fixed Ralph consumers start runs whose agent() calls fan out through ctx.subagents. |
 | `ctx.webhookRuntime` | `core` | [`webhook`](../packages/experimental/webhook) | - | [`webhook-github`](../packages/experimental/webhook-github) | - | Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state. |
 | `ctx.residentCharters` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-tool-resident`](../packages/experimental/tool-resident) | - | Reads the applied charter of the resident bound to the calling Session and records proposed revisions for human review. |
@@ -1183,6 +1200,9 @@ flowchart LR
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Ledger of per-resident credential names that the credential service consults; offboarding revokes the rows. |
 | `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Fences, drains, and revokes every kind of resident access, and fences unfinished removals again after a restart. |
 | `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | Stores automation rules and runs, rechecks the authorizer before each action, evaluates ctx.autonomy before external dispatch, and passes an a2a-call resident as the A2A client actor after approval. |
+| `ctx.integrations` | `core` | [`experimental-integrations`](../packages/experimental/integrations) | - | - | - | Owns the app registry, the stored connections and their sign-in, permission levels, prepared calls with a preview, receipts, and change events of connected apps. |
+| `ctx.codeReview` | `core` | [`experimental-code-review`](../packages/experimental/code-review) | - | - | - | Merges reviews of connected code servers and local branches, and stores comments, verdicts, and merges at their source. |
+| `ctx.codeReviewController` | `core` | [`experimental-code-review`](../packages/experimental/code-review) | - | `client-ui-code-review` | - | Answers the Code review page for the verified member and starts a Session about a review. |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | Stores objectives and key results, and refreshes bound key results from registered resolvers. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Stores owner-confirmed autonomy ceilings that only lower a resident level until the owner releases them. |
@@ -1196,5 +1216,6 @@ flowchart LR
 | `ctx.spaceRoot` | `core` | [`space`](../packages/workspace/space) | - | [`experimental-workspace-knowledge`](../packages/experimental/workspace-knowledge), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | Serializes lazy provisioning and mounting of a Space root directory, watches filesystem edits with debounce, and emits space-fs/touched events. |
 | `ctx.entityRefs` | `core` | [`entity-ref`](../packages/context/entity-ref) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | Parses, formats, scans, and resolves canonical `orsus://<kind>/<id>` entity links across markdown, backlinks, and tool outputs. |
 | `ctx.executionEnvelope` | `core` | [`experimental-workspace-domain`](../packages/experimental/workspace-domain) | - | [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`experimental-workspace-work`](../packages/experimental/workspace-work) | - | Propagates Space, actor, root, and authority context from parent sessions to delegated subagents and normalizes local Space scope. |
+| `ctx.sessionSnapshots` | `core` | [`experimental-client-ui-session-workbench`](../packages/experimental/client-ui-session-workbench) | - | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | - | Captures, compares, and restores Session workspace file trees through an isolated Git object store without touching the workspace Git history. |
 
 Maintenance mode: hybrid: services are discovered from Cordis declarations; interface/implementation/consumer roles are classified in `scripts/gen-doc-graphs.ts` with a completeness guard.

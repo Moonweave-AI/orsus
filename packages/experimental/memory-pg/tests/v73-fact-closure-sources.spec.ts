@@ -11,7 +11,7 @@ import { createPgMemoryEngine } from '../src/engine.ts'
 import { computeContentSha256, computeDedupKey, sha256Hex } from '../src/hashing.ts'
 import { MEMORY_PG_MIGRATIONS } from '../src/migrations/index.ts'
 import type { FactEvidenceLink, IngestObservationInput, SourceOffsetRef, TenantContext } from '../src/types.ts'
-import { createIsolatedTestDatabase, createMigratedTestEngine, createTestTenant, getTestPgConfig, getTestPgContainer } from './helpers/pg-test-env.ts'
+import { createIsolatedTestDatabase, createMigratedTestEngine, createTestTenant, getTestPgConfig, getTestPgContainer, initializeTestDatabase } from './helpers/pg-test-env.ts'
 
 const exec = promisify(execFile)
 const infra = fileURLToPath(new URL('../../../../memory-system/infra/', import.meta.url))
@@ -193,15 +193,14 @@ it.each([['update', 'closure-source'], ['invalidate', 'closure-parent'], ['updat
     }])
 
     const oldDatabase = 'v73_before_' + ctx.tenantId.slice(-10)
-    const container = await getTestPgContainer()
+    const container = getTestPgContainer()
     await exec('docker', ['exec', container, 'createdb', '-U', 'postgres', oldDatabase])
     const old = createPgMemoryEngine(getTestPgConfig({ database: oldDatabase }))
     onTestFinished(async () => {
       await old.close()
       await exec('docker', ['exec', container, 'dropdb', '-U', 'postgres', '--force', oldDatabase])
     })
-    await exec('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', oldDatabase, '-v', 'ON_ERROR_STOP=1',
-      '-f', '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql'])
+    await initializeTestDatabase(container, oldDatabase)
     let restored = old
     let restoredAssertion = assertion.source
     if (revokedId === 'closure-origin') {
@@ -331,7 +330,7 @@ it('persists one unresolved transition count per completed checkpoint and resets
 
 it('backfills the scoped witness equality index from migration 017 and retires the exact entry', async () => {
   const ctx = createTestTenant('witness_index', [scope])
-  const container = await getTestPgContainer()
+  const container = getTestPgContainer()
   const database = 'v73_witness_index_' + ctx.tenantId.slice(-10)
   await exec('docker', ['exec', container, 'createdb', '-U', 'postgres', database])
   const engine = createPgMemoryEngine(getTestPgConfig({ database }))
@@ -339,8 +338,7 @@ it('backfills the scoped witness equality index from migration 017 and retires t
     await engine.close()
     await exec('docker', ['exec', container, 'dropdb', '-U', 'postgres', '--force', database])
   })
-  await exec('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1',
-    '-f', '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql'])
+  await initializeTestDatabase(container, database)
   await runToPreviousSchema(engine, '018')
   await engine.scopes.ensureScope(ctx, { scopeId: scope, namespaceKind: 'project' })
   const observation = await seedLegacyObservation(engine, ctx, {
@@ -496,7 +494,7 @@ it('backfills the scoped witness equality index from migration 017 and retires t
 
 it('upgrades both observation indexes from the original scoped receipt clock', async () => {
   const ctx = createTestTenant('observation_projection_receipt_clock', [scope])
-  const container = await getTestPgContainer()
+  const container = getTestPgContainer()
   const database = 'observation_clock_' + ctx.tenantId.slice(-10)
   await exec('docker', ['exec', container, 'createdb', '-U', 'postgres', database])
   const engine = createPgMemoryEngine(getTestPgConfig({ database }))
@@ -504,8 +502,7 @@ it('upgrades both observation indexes from the original scoped receipt clock', a
     await engine.close()
     await exec('docker', ['exec', container, 'dropdb', '-U', 'postgres', '--force', database])
   })
-  await exec('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1',
-    '-f', '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql'])
+  await initializeTestDatabase(container, database)
   await runToPreviousSchema(engine, '022')
   await engine.scopes.ensureScope(ctx, { scopeId: scope, namespaceKind: 'project' })
   const space = 'legacy-projection-receipt-clock'

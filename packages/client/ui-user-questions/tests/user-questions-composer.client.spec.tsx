@@ -952,4 +952,26 @@ describe('review card', () => {
     fireEvent.click(screen.getByLabelText(en['nav.next']))
     expect(screen.getByText(en['review.skipped'])).toBeTruthy()
   })
+
+  it('accepts cross-realm Element targets for 1..9 option shortcuts', () => {
+    const { carrier } = wait([{
+      id: 'xrealm',
+      question: 'Pick one',
+      multiSelect: true,
+      options: [{ label: 'Alpha' }, { label: 'Beta' }],
+    }])
+    const view = render(<QuestionComposer matched={carrier} {...kit} />)
+    const card = view.container.querySelector('section')!
+    const iframe = document.createElement('iframe')
+    document.body.appendChild(iframe)
+    try {
+      const foreign = iframe.contentDocument!.createElement('div')
+      expect(foreign instanceof HTMLElement).toBe(false)
+      card.appendChild(foreign)
+      fireEvent.keyDown(foreign, { key: '1' })
+      expect(screen.getByRole('checkbox', { name: 'Alpha' }).getAttribute('aria-checked')).toBe('true')
+    } finally {
+      iframe.remove()
+    }
+  })
 })

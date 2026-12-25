@@ -1,0 +1,3 @@
+# A composition without the direct DeepSeek provider: first use asks for the Orsus account or API key.
+- id: llm-pi-ai
+  disabled: true

@@ -1,4 +1,6 @@
 /** HelperTransport contract verified directly over SshTransport and RemoteHelperClient. */
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { Duplex, PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -137,6 +139,25 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
     await client.dispose()
     expect(child.signals).toContain('SIGTERM')
     expect(mocks.rm).toHaveBeenCalledWith('/virtual/ssh-transport-test', { recursive: true, force: true })
+  })
+
+  it('keeps the askpass files of a Windows client under the system temporary directory and removes them on close', async () => {
+    mocks.mkdtemp.mockResolvedValue('/virtual/ssh-transport-windows')
+    mocks.rm.mockResolvedValue(undefined)
+    onTestFinished(() => { vi.clearAllMocks() })
+    const resolveSecret = vi.fn(async () => 'passphrase')
+    const transport = new SshTransport({
+      host: 'transport-alias', launch: { kind: 'executable' }, helper: '/opt/orsus/dsh-ssh-helper', requestTimeoutMs: 5000,
+      platform: 'win32', resolveSecret,
+    })
+
+    // Cancelled before startup: neither the askpass endpoint nor OpenSSH is started.
+    await expect(transport.open(AbortSignal.abort(new Error('cancelled')))).rejects.toThrow('SSH connection closed before startup')
+    expect(mocks.mkdtemp).toHaveBeenCalledExactlyOnceWith(join(tmpdir(), 'orsus-ssh-'))
+    await transport.close()
+    expect(mocks.rm).toHaveBeenCalledExactlyOnceWith('/virtual/ssh-transport-windows', { recursive: true, force: true })
+    expect(mocks.spawn).not.toHaveBeenCalled()
+    expect(resolveSecret).not.toHaveBeenCalled()
   })
 
   it.each(['relative/socket', '/tmp/a:b', '/tmp/a\nb', '/tmp/a\rb', '/tmp/a\0b'])(

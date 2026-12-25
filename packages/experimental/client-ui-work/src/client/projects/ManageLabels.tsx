@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Check, Merge, Plus, Trash2, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietField, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, QuietField, kit, Button, isComposingKey, useUnmountSave } from '@moonweaveai/orsus-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { LABEL_MAX } from './Labels.tsx'
 import { actions, useDo, useT, useWork, type Id, type Label } from './model.tsx'
@@ -12,7 +12,7 @@ import css from './projects.module.css'
 const { cx } = kit
 
 /** Colors offered for a label. */
-export const SWATCH_TOKENS = ['var(--dsw-cat-rose)', 'var(--dsw-cat-amber)', 'var(--dsw-cat-emerald)', 'var(--dsw-cat-sky)', 'var(--dsw-cat-violet)', 'var(--dsw-cat-indigo)', 'var(--dsw-cat-teal)', 'var(--dsw-cat-fuchsia)']
+export const SWATCH_TOKENS = ['var(--dsw-danger-dot)', 'var(--dsw-warn-dot)', 'var(--dsw-success-dot)', 'var(--dsw-info-dot)', 'var(--dsw-accent-dot)', 'var(--dsw-cat-lavender)', 'var(--dsw-cat-steel)', 'var(--dsw-cat-teal)']
 
 /**
  * Color swatches for a label.
@@ -26,7 +26,7 @@ export function Swatches({ value, onChange, label }: { value: string; onChange: 
     <span className={css['pj-swatches']} role="radiogroup" aria-label={label}>
       {SWATCH_TOKENS.map((c, i) => (
         <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={`${label} ${i + 1}`} className={css['pj-swatch']} style={{ background: c }} onClick={() => { onChange(c) }}>
-          {value === c && <Check size={11} strokeWidth={3} />}
+          {value === c && <Check size={12} strokeWidth={3} />}
         </button>
       ))}
     </span>
@@ -60,19 +60,24 @@ export function ManageLabelsDialog({ onClose, onShow }: { onClose: () => void; o
   const [confirm, setConfirm] = useState<string | null>(null)
   const [merging, setMerging] = useState<string | null>(null)
   const rows = useMemo(() => labels.filter(x => q.trim() === '' || x.name[0].toLowerCase().includes(q.trim().toLowerCase())), [labels, q])
+  const [adding, setAdding] = useState(false)
   const add = () => {
+    if (adding) return
     if (Array.from(name.trim()).length > LABEL_MAX) { setErr(t('namesAreLimitedToP1', { p1: LABEL_MAX })); return }
+    setAdding(true)
     void d.act(() => actions['label.create']({ name: name.trim(), color: hue }), { ok: t('createdLabel', { p1: name.trim() }), onOk: () => { setName(''); setErr('') } })
       .then((r) => { if (!r.ok && r.status === 'invalid') setErr(t('invalidName')) })
+      .finally(() => { setAdding(false) })
   }
   return (
-    <Dialog title={t('manageLabels2')} description={`${t('labelsBelongToTheWorkspace')} · ${t('labelsCount', { p1: labels.length })}`} width={680} closeLabel={t('close')} onClose={onClose}>
+    <Dialog title={t('manageLabels2')} description={t('labelsBelongToTheWorkspace')} width={680} closeLabel={t('close')} onClose={onClose}
+      footer={<><span className={cx(css['grow'], css['t-caption'], css['c3'])}>{t('labelsCount', { p1: labels.length })}</span><Button variant="ghost" onClick={onClose}>{t('done')}</Button></>}>
       <div className={css['pj-lbnew']}>
-        <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') add() }}>
+        <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) add() }}>
           <QuietField value={name} maxLength={LABEL_MAX + 20} onChange={(v) => { setName(v); setErr('') }} invalid={err !== ''} label={t('newLabelName')} placeholder={t('newLabelNameEnterTo')} size="sm" />
         </span>
         <Swatches value={hue} onChange={setHue} label={t('color')} />
-        <Button variant="primary" size="sm" icon={<Plus size={16} />} onClick={add}>{t('create')}</Button>
+        <Button variant="secondary" size="sm" icon={<Plus size={16} />} loading={adding} onClick={add}>{t('create')}</Button>
       </div>
       {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert" style={{ margin: 0 }}><TriangleAlert size={12} />{err}</p>}
       <QuietField value={q} onChange={setQ} placeholder={t('searchLabels')} label={t('searchLabels')} size="sm" />
@@ -104,9 +109,11 @@ function LabelRow({ def: x, uses, views, confirming, merging, setConfirm, setMer
   const [err, setErr] = useState('')
   const dotRef = useRef<HTMLButtonElement>(null)
   const [colorOpen, setColorOpen] = useState(false)
-  const commit = () => {
-    if (name.trim() === x.name[0]) return
-    void d.act(() => actions['label.rename']({ id: x.id, name: name.trim() })).then((r) => { if (r.ok) setErr(''); else { setErr(r.status === 'invalid' ? t('invalidName') : ''); setName(x.name[0]) } })
+  const owed = useUnmountSave()
+  const commit = (typed = name) => {
+    owed.drop()
+    if (typed.trim() === x.name[0]) return
+    void d.act(() => actions['label.rename']({ id: x.id, name: typed.trim() })).then((r) => { if (r.ok) setErr(''); else { setErr(r.status === 'invalid' ? t('invalidName') : ''); setName(x.name[0]) } })
   }
   const merge = async (into: Label) => {
     const touched = work.tasks.filter(y => y.labels.includes(x.id))
@@ -131,15 +138,14 @@ function LabelRow({ def: x, uses, views, confirming, merging, setConfirm, setMer
           <div className={css['pj-pad']}><Swatches value={x.hue} label={t('color')} onChange={(c) => { void d.act(() => actions['label.recolor']({ id: x.id, color: c })); setColorOpen(false) }} /></div>
         </kit.Popover>
         <span style={{ flex: 1, minWidth: 0, display: 'flex' }} onKeyDown={(e) => {
-          // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (isComposingKey(e)) return
           if (e.key === 'Enter') (e.target as HTMLElement).blur()
-          if (e.key === 'Escape' && name !== x.name[0]) { e.stopPropagation(); setName(x.name[0]); setErr('') }
+          if (e.key === 'Escape' && name !== x.name[0]) { e.stopPropagation(); owed.drop(); setName(x.name[0]); setErr('') }
         }}>
-          <QuietField value={name} label={t('labelName')} invalid={err !== ''} size="sm" onChange={(v) => { setName(v); setErr('') }} onBlur={commit} />
+          <QuietField value={name} label={t('labelName')} invalid={err !== ''} size="sm" onChange={(v) => { setName(v); setErr(''); owed.hold(() => { commit(v) }) }} onBlur={() => { commit() }} />
         </span>
         <span className={css['grow']} />
-        <Button variant="ghost" size="xs" disabled={uses === 0} onClick={onShow}>{t('tasks', { n: uses })}</Button>
+        <Button variant="ghost" size="xs" disabled={uses === 0} onClick={onShow}>{t(uses === 1 ? 'tasks.one' : 'tasks', { n: uses })}</Button>
         <kit.IconButton icon={G.merge} size="xs" label={t('mergeIntoAnotherLabel')} onClick={() => { setMerging(merging ? null : x.id); setConfirm(null) }} />
         <kit.IconButton icon={G.trash} size="xs" label={t('deleteLabel')} onClick={() => { setConfirm(confirming ? null : x.id); setMerging(null) }} />
       </div>

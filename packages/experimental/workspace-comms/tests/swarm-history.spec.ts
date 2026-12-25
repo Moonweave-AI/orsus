@@ -13,7 +13,9 @@ import {
   swarmHistoryDomainSpec,
   SwarmHistoryStore,
   type SwarmTimelineResult,
+  type SwarmTeamEventInput,
 } from '../src/index.ts'
+import { lookupCollabCoordinator } from '../src/mission-scheduler.ts'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -70,6 +72,105 @@ function makeWave(spaceId: string, idx: number, status: CollabWaveSnapshot['stat
     updatedAt: start + 5_000,
   }
 }
+
+describe('domain-inbox-feed item kinds', () => {
+  it('posts a created task as a brief, whatever state it starts in, and a later block as a proposal', async () => {
+    const h = await fixture()
+    const tasks = new Map<string, WorkspaceEntity>()
+    h.domain.registerKind('task', { list: () => ({ items: [...tasks.values()], nextCursor: null }), get: id => tasks.get(String(id)) })
+    const { z } = await import('zod')
+    for (const name of ['createTask', 'updateTask']) {
+      h.domain.registerAction(name, {
+        authority: 'routine',
+        input: z.object({ id: z.string() }),
+        plan: input => ({
+          target: { kind: 'task', id: EntityId(input.id) },
+          text: { key: 'task.changed' },
+          apply: () => {
+            const rev = (tasks.get(input.id)?.rev ?? 0) + 1
+            tasks.set(input.id, { id: EntityId(input.id), rev, title: input.id, status: 'blocked' })
+            return Promise.resolve({ value: null, patches: [{ kind: 'task', id: EntityId(input.id), rev, op: 'put' }] })
+          },
+        }),
+      })
+    }
+    const scout = { kind: 'agent' as const, id: 'scout', spaceId: h.space.id }
+    const posted = () => h.inbox.list(h.owner, undefined, { limit: 20 }).items.map(item => [item.kind, item.basis.trigger])
+    await h.domain.act('createTask', { id: 'fresh' }, scout)
+    await h.settle()
+    expect(posted()).toEqual([['brief', 'task:fresh:1']])
+    await h.domain.act('updateTask', { id: 'fresh' }, scout)
+    await h.settle()
+    expect(posted()).toContainEqual(['proposal', 'task:fresh:2'])
+    const [first] = h.inbox.list(h.owner, undefined, { limit: 20 }).items.filter(item => item.basis.trigger === 'task:fresh:1')
+    expect(first?.activity).toMatchObject({ verb: 'taskCreated', title: 'fresh' })
+    expect(first?.title).toContain('fresh')
+  })
+})
+
+const CHANGES: readonly (readonly [op: string, kind: string, entity: Readonly<Record<string, unknown>>, item: string, verb: string])[] = [
+  ['updateTask', 'task', { status: 'done', priority: 'high', description: 'Cut over' }, 'brief', 'taskCompleted'],
+  ['updateTask', 'task', { status: 'review', summary: 'Look' }, 'proposal', 'taskReview'],
+  ['updateTask', 'task', { status: 'doing', blocked: true }, 'proposal', 'taskBlocked'],
+  ['updateTask', 'task', { status: 'doing' }, 'brief', 'taskUpdated'],
+  ['createProject', 'project', { name: 'Apollo', status: 'active', description: 'Moon' }, 'brief', 'projectCreated'],
+  ['updateProject', 'project', { health: 'off', summary: 'Late' }, 'proposal', 'projectAtRisk'],
+  ['updateProject', 'project', { health: 'risk' }, 'proposal', 'projectAtRisk'],
+  ['updateProject', 'project', { status: 'done' }, 'brief', 'projectCompleted'],
+  ['updateProject', 'project', { status: 'completed' }, 'brief', 'projectCompleted'],
+  ['updateProject', 'project', { status: 'active', health: 'on' }, 'brief', 'projectUpdated'],
+  ['createMilestone', 'milestone', { name: 'Beta' }, 'brief', 'milestoneCreated'],
+  ['updateMilestone', 'milestone', { name: 'Beta' }, 'brief', 'milestoneUpdated'],
+  ['createBlock', 'block', { title: 'Review', notes: 'Room 2' }, 'reminder', 'eventAdded'],
+  ['updateBlock', 'block', { title: 'Review', status: 'moved' }, 'reminder', 'eventUpdated'],
+  ['createSchedule', 'schedule', { title: 'Digest', state: 'active', summary: 'Daily' }, 'reminder', 'scheduleCreated'],
+  ['updateSchedule', 'schedule', { title: 'Digest', state: 'paused' }, 'reminder', 'scheduleUpdated'],
+  ['createGoal', 'goal', { title: 'Grow', health: 'on' }, 'brief', 'goalCreated'],
+  ['updateKeyResult', 'goal', { title: 'Grow', status: 'active' }, 'brief', 'keyResultUpdated'],
+  ['checkIn', 'goal', { title: 'Grow', summary: 'Halfway' }, 'brief', 'goalCheckIn'],
+  ['updateGoal', 'goal', { title: 'Grow', description: 'Users' }, 'brief', 'goalUpdated'],
+]
+
+describe('domain-inbox-feed notices', () => {
+  it('tells every active person what an agent changed on tasks, projects, the calendar, and goals', async () => {
+    const h = await fixture()
+    const { z } = await import('zod')
+    const rows = new Map<string, WorkspaceEntity>()
+    for (const kind of new Set(CHANGES.map(change => change[1]))) {
+      h.domain.registerKind(kind, { list: () => ({ items: [], nextCursor: null }), get: id => rows.get(String(id)) })
+    }
+    for (const op of new Set(CHANGES.map(change => change[0]))) {
+      h.domain.registerAction(op, {
+        authority: 'routine',
+        input: z.object({ id: z.string(), kind: z.string(), fields: z.record(z.string(), z.unknown()) }),
+        plan: input => ({
+          target: { kind: input.kind, id: EntityId(input.id) },
+          text: { key: 'task.changed' },
+          apply: () => {
+            const id = EntityId(input.id)
+            rows.set(input.id, { id, rev: 1, ...input.fields })
+            return Promise.resolve({ value: null, patches: [{ kind: input.kind, id, rev: 1, op: 'put' }] })
+          },
+        }),
+      })
+    }
+    const scout = { kind: 'agent' as const, id: 'scout', spaceId: h.space.id }
+    for (const [index, [op, kind, fields]] of CHANGES.entries()) {
+      await h.domain.act(op, { id: `row-${index}`, kind, fields }, scout)
+      await h.settle()
+    }
+    const items = h.inbox.items.filter(item => item.section === 'work-updates')
+    expect(items.map(item => [item.kind, item.activity?.verb])).toEqual(CHANGES.map(change => [change[3], change[4]]))
+    expect(items[0]).toMatchObject({
+      activity: { actor: 'Scout', title: 'task row-0', meta: { status: 'done', priority: 'high', summary: 'Cut over' } },
+      body: 'Scout · Completed task: "task row-0"\nStatus: done · Priority: high · Cut over',
+      to: [h.owner, h.member, h.third],
+    })
+    expect(items[5]?.body).toBe('Scout · Project at risk: "project row-5"\nHealth: off · Late')
+    expect(items[10]).toMatchObject({ title: 'Created milestone: Beta', body: 'Scout · Created milestone: "Beta"' })
+    expect(items[16]?.activity?.meta).toEqual({ status: 'on' })
+  })
+})
 
 describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked proposals', () => {
   it('auto-settles an open "Task ready for review" proposal inbox item when the task leaves review for done or progress', async () => {
@@ -210,6 +311,65 @@ describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked propo
 })
 
 describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
+  it('pages from the newest records back to the oldest when asked, each table at its own pace', async () => {
+    const ctx = new Context()
+    extraCtxs.push(ctx)
+    await mountMemoryStorageDomain(ctx)
+    const store = new SwarmHistoryStore(await ctx.storageDomain.open(swarmHistoryDomainSpec))
+    const at = (index: number): number => 1_000 + index * 10
+    for (let i = 0; i < 25; i += 1) {
+      store.recordTeamEvent({
+        spaceId: 'space-n', sessionId: 'ses-1', type: 'team/span',
+        data: { id: `s${String(i).padStart(2, '0')}`, agentId: 'a', agentName: 'a', kind: 'worker', label: 's', startMs: at(i), endMs: at(i) + 5 },
+      })
+    }
+    for (let i = 0; i < 3; i += 1) {
+      store.recordTeamEvent({
+        spaceId: 'space-n', sessionId: 'ses-1', type: 'team/handoff',
+        data: { id: `h${i}`, fromAgent: 'lead', toAgent: 'a', timestamp: at(i), packet: { objective: 'o' } },
+      })
+    }
+    const pages: string[][] = []
+    const handoffs: number[] = []
+    let cursor: string | undefined
+    do {
+      const page = store.querySwarmTimeline({ spaceId: 'space-n', limit: 10, order: 'newest', cursor })
+      pages.push(page.spans.map(entry => entry.id.slice(-3)))
+      handoffs.push(page.handoffs.length)
+      cursor = page.nextCursor ?? undefined
+    } while (cursor !== undefined && pages.length < 9)
+    expect(pages.map(page => [page[0], page.at(-1), page.length])).toEqual([['s15', 's24', 10], ['s05', 's14', 10], ['s00', 's04', 5]])
+    expect(handoffs).toEqual([3, 0, 0])
+    // A window keeps its bounds, and the default still starts with the oldest.
+    expect(store.querySwarmTimeline({ spaceId: 'space-n', limit: 2, order: 'newest', fromMs: at(3), toMs: at(8) }).spans.map(entry => entry.id.slice(-3)))
+      .toEqual(['s07', 's08'])
+    expect(store.querySwarmTimeline({ spaceId: 'space-n', limit: 2 }).spans.map(entry => entry.id.slice(-3))).toEqual(['s00', 's01'])
+    await store.close()
+  })
+
+  it('records live session events, which carry the entity inside the team envelope', async () => {
+    const ctx = new Context()
+    extraCtxs.push(ctx)
+    await mountMemoryStorageDomain(ctx)
+    const store = new SwarmHistoryStore(await ctx.storageDomain.open(swarmHistoryDomainSpec))
+    const record = (type: SwarmTeamEventInput['type'], entity: Readonly<Record<string, unknown>>): void => {
+      store.recordTeamEvent({ spaceId: 'space-a', sessionId: 'ses-1', type, data: { version: 2, teamId: 'team-9', ...entity }, timestamp: 5_000 })
+    }
+    record('team/wave', { wave: { id: 'w', label: 'Wave', status: 'running', startedAt: 1_000 } })
+    record('team/span', { span: { id: 's', agentId: 'ses-2', agentName: 'nova', kind: 'worker', label: 'Work', startMs: 1_000, endMs: 2_000, tokenIn: 7 } })
+    record('team/handoff', { handoff: { id: 'h', fromAgent: 'lead', toAgent: 'nova', timestamp: 1_100, packet: { objective: 'Do it' } } })
+    record('team/state', { transition: { agentName: 'nova', from: 'idle', to: 'executing', timestamp: 1_200 } })
+    record('team/task', { task: { id: 'task-1', revision: 3, subject: 'Write', status: 'in_progress' } })
+    record('team/insight', { insight: { id: 'i', authorAgent: 'nova', kind: 'risk', summary: 'Careful', timestamp: 1_300 } })
+    const found = store.querySwarmTimeline({ spaceId: 'space-a' })
+    expect(found.waves).toMatchObject([{ id: 'team:ses-1:w', label: 'Wave', teamId: 'team-9' }])
+    expect(found.spans.map(entry => entry.id).sort()).toEqual(['team:ses-1:insight:i', 'team:ses-1:s'])
+    expect(found.handoffs).toMatchObject([{ objective: 'Do it', toAgent: 'nova' }])
+    expect(found.stateTransitions).toMatchObject([{ agentName: 'nova', to: 'executing' }])
+    expect(found.taskEvents).toMatchObject([{ taskId: 'task-1', revision: 3, subject: 'Write' }])
+    await store.close()
+  })
+
   it('persists waves, spans, handoffs, transitions, and task events across storage reopen and never deletes completed waves', async () => {
     const ctx = new Context()
     extraCtxs.push(ctx)
@@ -255,6 +415,10 @@ describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
       timestamp: 1_700_000_000_580,
     })
 
+    // A step that never started is recorded with its wave and draws no span.
+    store1.recordCollabWave(makeWave('space-c', 1, 'running'))
+    expect(store1.querySwarmTimeline({ spaceId: 'space-c' }).totalSpans).toBe(1)
+
     await store1.close()
 
     // Reopen over the exact same storage backend -> everything survives intact!
@@ -267,7 +431,8 @@ describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
 
     const resA = store2.querySwarmTimeline({ spaceId: 'space-a', limit: 50 })
     expect(resA.totalWaves).toBe(211)
-    expect(resA.totalSpans).toBe(210 * 2 + 1)
+    // The 21 failed waves hold one step that never started.
+    expect(resA.totalSpans).toBe(210 * 2 - 21 + 1)
     expect(resA.spans).toHaveLength(50)
     expect(resA.nextCursor).not.toBeNull()
 
@@ -285,7 +450,7 @@ describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
       if (page.nextCursor === null) break
       cursor = page.nextCursor
     }
-    expect(collectedSpanIds.size).toBe(210 * 2 + 1)
+    expect(collectedSpanIds.size).toBe(210 * 2 - 21 + 1)
     await store2.close()
   })
 
@@ -370,6 +535,69 @@ describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
     if (otherRes.ok) {
       expect(readTimeline(otherRes.value).totalSpans).toBe(0)
     }
+  })
+
+  it('ends a wave together with the work run that started it', async () => {
+    const h = await fixture()
+    const runs = new Map<string, WorkspaceEntity>()
+    h.domain.registerKind('run', {
+      descriptor: {
+        summary: 'Test run kind',
+        searchableFields: ['title'],
+        summarize: entity => ({ title: String(entity.id), href: `orsus://run/${String(entity.id)}` }),
+      },
+      list: () => ({ items: [...runs.values()], nextCursor: null }),
+      get: id => runs.get(String(id)),
+    })
+    const coordinator = lookupCollabCoordinator(h.domain)!
+    const now = Date.now()
+    const put = (id: string, fields: Record<string, unknown>) => {
+      const rev = (runs.get(id)?.rev ?? 0) + 1
+      runs.set(id, { ...runs.get(id), ...fields, id: EntityId(id), rev })
+      h.domain.announce(h.space.id, [{ kind: 'run', id: EntityId(id), rev, op: 'put' }])
+    }
+    const start = async (id: string, session: string) => {
+      put(id, { title: id, status: 'running', agent: 'scout', task: `task-${id}`, session, startedAt: now })
+      return await coordinator.executeWorkNode({
+        spaceId: h.space.id, sourceKind: 'task', sourceId: `task-${id}`, sourceLabel: id, title: id, objective: id, threadId: session,
+        author: { kind: 'human', principal: h.owner }, assignees: [{ kind: 'agent', resident: 'scout' }], leadAgentId: 'scout',
+      })
+    }
+    const waveOf = (waveId: string) => h.ctx.swarmHistory.listCollabWaves(h.space.id).find(wave => wave.waveId === waveId)
+    const spanOf = (id: string) => h.ctx.swarmHistory.querySwarmTimeline({ spaceId: h.space.id, limit: 200 }).spans
+      .find(span => span.id === `run:${id}`)
+
+    put('planned', { title: 'Later', status: 'planned', agent: 'scout', startedAt: now })
+    expect(spanOf('planned')).toBeUndefined()
+
+    const stopped = await start('stopped', 'session-1')
+    const other = await start('other', 'session-2')
+    expect(waveOf(stopped.waveId)).toMatchObject({ status: 'running', steps: [{ status: 'running' }] })
+    put('stopped', { status: 'stopped' })
+    expect(waveOf(stopped.waveId)).toMatchObject({ status: 'stopped', steps: [{ status: 'stopped', endedAt: expect.any(Number) as number }] })
+    expect(spanOf('stopped')).toMatchObject({ status: 'stopped', endMs: waveOf(stopped.waveId)?.steps[0]?.endedAt, sessionId: 'session-1' })
+    expect(waveOf(other.waveId)).toMatchObject({ status: 'running' })
+    expect(coordinator.activeWaveForThread('session-1')).toBeUndefined()
+
+    put('other', { status: 'done', result: { endedAt: now + 50, summary: 'Report written.', files: [] } })
+    expect(waveOf(other.waveId)).toMatchObject({ status: 'done', steps: [{ status: 'done', endedAt: now + 50, resultSummary: 'Report written.' }] })
+    expect(spanOf('other')).toMatchObject({ status: 'ok', endMs: now + 50 })
+
+    // Waves an earlier process left open: one belongs to a finished run, one to nothing that can go on.
+    const left = (waveId: string, sourceId: string) => {
+      h.ctx.swarmHistory.recordCollabWave({
+        ...waveOf(other.waveId)!, waveId, sourceId, threadId: sourceId, status: 'running', createdAt: now, updatedAt: now + 5,
+        steps: waveOf(other.waveId)!.steps.map(({ endedAt: _endedAt, ...step }) => ({ ...step, status: 'running' as const })),
+      })
+    }
+    left('left-done', 'old-task')
+    left('left-open', 'lost-task')
+    const run = { spaceId: h.space.id, sourceId: 'old-task', threadId: 'old-task', startedAt: now - 10 }
+    coordinator.endInterruptedWaves(h.space.id, [
+      { ...run, status: 'done', endedAt: now + 40 }, { ...run, status: 'stopped', startedAt: now - 20 },
+    ])
+    expect(waveOf('left-done')).toMatchObject({ status: 'done', updatedAt: now + 40, steps: [{ status: 'done', endedAt: now + 40 }] })
+    expect(waveOf('left-open')).toMatchObject({ status: 'stopped', updatedAt: now + 5, steps: [{ status: 'stopped', endedAt: now + 5 }] })
   })
 
   it('downsamples 100,000+ historical spans into bounded LOD buckets and paginates in milliseconds', async () => {
@@ -550,6 +778,8 @@ describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
     expect(harnessOnly.spans).toHaveLength(1)
     expect(harnessOnly.spans[0]?.source).toBe('harness')
     expect(harnessOnly.waves).toHaveLength(1)
+    const nobody = store.querySwarmTimeline({ spaceId: 'space-hist', sessionId: 'ses-unknown' })
+    expect([nobody.spans, nobody.waves, nobody.handoffs]).toEqual([[], [], []])
 
     // 4. Cross-table pagination cursor bug regression: 5 spans + 650 handoffs with limit=200 must walk all 650 handoffs!
     for (let i = 0; i < 650; i += 1) {

@@ -11,7 +11,6 @@ import type { GenerateOptions, StreamChunk } from '@moonweaveai/orsus-llm'
 import { LlmAdapter } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-webhook'
 import {
-  captureExpandedTurnProcessAria,
   captureStableAria,
   compareOrRefreshGolden,
   launchWebScaffold,
@@ -19,7 +18,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { saveFailureShot } from './support.ts'
+import { saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const MODE = webSnapshotMode()
 const OVERLAY = fileURLToPath(new URL('../../../packages/experimental/webhook-github/examples/github-review/cordis.yml', import.meta.url))
@@ -107,7 +106,7 @@ describe.skipIf(MODE === 'record')('web e2e: GitHub ready-for-review', () => {
 
     browser = await chromium.launch()
     page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US' })
-    await page.addInitScript(() => { localStorage.setItem('dsh.locale', 'en') })
+    await page.addInitScript(() => { localStorage.setItem('orsus.locale', 'en') })
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
@@ -179,11 +178,13 @@ describe.skipIf(MODE === 'record')('web e2e: GitHub ready-for-review', () => {
       create.mockRestore()
       off()
     }
-    expect(scaffold.ctx.agents.list()).toHaveLength(before + 1)
+    // The open page may connect a blank Session of its own to the new Workspace; only the delivery starts a Turn.
+    const started = scaffold.ctx.agents.list().filter(a => a.session.snapshotEvents().some(event => event.type === 'turn/start'))
+    expect(started.map(a => a.id)).toEqual([reviewSession])
     expect(adapter.requests).toHaveLength(1)
 
-    const agent = scaffold.ctx.agents.list().find(candidate => candidate.session.header.cwd === scaffold.workspaceCwd)
-    expect(agent).toBeDefined()
+    const agent = started[0]
+    expect(agent?.session.header.cwd).toBe(scaffold.workspaceCwd)
     const workspace = await scaffold.ctx.workspaceRegistry.resolveByPath(scaffold.workspaceCwd)
     expect(workspace?.sessionIds).toContain(agent?.id)
     const webhookMessage = adapter.requests[0]?.messages.find(message => message.role === 'user' && message.source?.kind === 'webhook')
@@ -193,18 +194,16 @@ describe.skipIf(MODE === 'record')('web e2e: GitHub ready-for-review', () => {
     if (content?.type !== 'text') throw new Error('webhook prompt was not text')
     expect(content.text).toContain('exact head SHA bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
 
-    const workspaceRow = page.locator('[role="treeitem"]').first()
-    if (await workspaceRow.getAttribute('aria-expanded') !== 'true') await workspaceRow.click()
+    const workspaceRow = page.locator('[data-row-key] > [role="button"]').first()
+    if (await workspaceRow.getAttribute('aria-expanded') !== 'true') await expandSidebarGroup(workspaceRow)
     await page.getByText(TITLE, { exact: true }).click()
     await page.getByText(REPLY, { exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
-    const tree = await captureStableAria(page, '[role="tree"][aria-label="Work sessions"]', scaffold.workspaceCwd)
+    const tree = await captureStableAria(page, '[role="group"][aria-label="Work sessions"]', scaffold.workspaceCwd)
     const conversation = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(EXPECTED, `${tree}\n\n---\n\n${conversation}`, MODE)
-    const expanded = await captureExpandedTurnProcessAria(
-      page,
-      '[class*="centerCol"]',
-      scaffold.workspaceCwd,
-    )
+    // A reply without tools or reasoning has no Turn process to open; the webhook notice is what expands.
+    await page.getByRole('button', { name: /^GitHub event received/ }).click()
+    const expanded = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(EXPANDED_EXPECTED, `${tree}\n\n---\n\n${expanded}`, MODE)
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])

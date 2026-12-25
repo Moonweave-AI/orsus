@@ -1,31 +1,23 @@
-/** Pure view model of the Goals page: progress, health, formatting, and time left of a `goal` entity. */
+/** Pure view model of the Goals page: progress, pace against plan, periods, and formatting. */
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity } from './entity.ts'
 import { en, type GoalsKey, type NS } from './locales.ts'
 
+export {
+  dueKeyResultsOf, formatCardKrMetric, krStepOf, movementDayText, movementsOf,
+  type DueKeyResultItem, type GoalMovement,
+} from './movements.ts'
+
 /** Translator supplied by the Goals registration. */
 export type GoalsTranslate = TranslateNS<typeof NS>
 
-/** Health shown on a goal row; `done` follows the goal state and is never stored. */
+/** Health shown on a goal; `done` follows the goal state and is never stored. */
 export type GoalCardHealth = GoalHealth | 'done'
 
-/** Linked project task counts used when rolling up live goal progress. */
-export interface GoalProjectTaskCounts {
-  readonly id?: string | undefined
-  readonly done: number
-  readonly total: number
-}
-
-/** Real-time progress calculation summary for a goal. */
-export interface GoalProgressSummary {
-  readonly fraction: number
-  readonly source: 'achieved' | 'krs' | 'projects' | 'combined' | 'none'
-  readonly krCount: number
-  readonly doneTasks: number
-  readonly totalTasks: number
-}
+/** Overview stage tab identifier. */
+export type GoalStageTab = 'now' | 'next' | 'finished'
 
 /** Normalized display values for a key result, converting legacy 0..1 percentage rates to 0..100%. */
 export interface KeyResultDisplayValues {
@@ -36,7 +28,38 @@ export interface KeyResultDisplayValues {
   readonly isPercentScale: boolean
 }
 
+/** Goal pace comparison against its linear plan from `startsAt` to `endsAt`. */
+export interface GoalPace {
+  readonly expectedShare: number
+  readonly deltaPoints: number
+  readonly needsHelp: boolean
+  readonly dot: 'ok' | 'warn' | 'bad' | 'neutral'
+  readonly fullText: string
+}
+
+/** Selectable calendar quarter or all-periods filter option. */
+export interface GoalPeriodOption {
+  readonly id: string
+  readonly label: string
+  readonly startsAt: number
+  readonly endsAt: number
+}
+
 const DAY_MS = 86_400_000
+const MAX_KR_MAGNITUDE = 1e12
+
+function clamp01(value: number): number {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
+}
+
+/**
+ * Clamp a key result edit within the supported numeric range.
+ * @param value - raw numeric value.
+ * @returns finite value bounded to `[-1e12, 1e12]`.
+ */
+export function clampKrMagnitude(value: number): number {
+  return Math.min(MAX_KR_MAGNITUDE, Math.max(-MAX_KR_MAGNITUDE, value))
+}
 
 /**
  * Normalize key result numeric values for display so 0..1 `task-rate` percentages render on a 0..100% scale.
@@ -50,13 +73,16 @@ export function normalizeKeyResultDisplay(
   const start = isLegacyRate ? 0 : kr.start
   const target = isLegacyRate ? 100 : kr.target
   const current = isLegacyRate ? Math.round(kr.current * 1000) / 10 : kr.current
-  return {
-    start,
-    current,
-    target,
-    unit: kr.unit,
-    isPercentScale: kr.unit === '%' && start === 0 && target === 100,
-  }
+  return { start, current, target, unit: kr.unit, isPercentScale: kr.unit === '%' && start === 0 && target === 100 }
+}
+
+/**
+ * Sign between the current and the target value: a value that should fall reads as a direction, since "11 / 8" would look finished.
+ * @param kr - start and target of the key result.
+ * @returns an arrow for a falling target, otherwise a slash.
+ */
+export function towardsTarget(kr: Pick<GoalKeyResultEntity, 'start' | 'target'>): '→' | '/' {
+  return kr.target < kr.start ? '→' : '/'
 }
 
 /**
@@ -69,131 +95,182 @@ export function formatKeyResultMetric(
 ): string {
   const display = normalizeKeyResultDisplay(kr)
   if (display.isPercentScale) return `${fmtNumber(display.current)}%`
-  return `${fmtNumber(display.current)} / ${fmtNumber(display.target)}${display.unit}`
+  return `${fmtNumber(display.current)} ${towardsTarget(display)} ${fmtNumber(display.target)}${display.unit}`
 }
 
 /**
- * Progress of one key result between its start and target values.
- * @param kr - key result.
- * @returns a fraction clamped to 0..1; 0 when start and target are equal.
- */
-export function keyResultFraction(kr: Pick<GoalKeyResultEntity, 'start' | 'current' | 'target'>): number {
-  const span = kr.target - kr.start
-  if (span === 0) return 0
-  return Math.min(1, Math.max(0, (kr.current - kr.start) / span))
-}
-
-function sumLinkedProjectTasks(
-  projectIds: readonly string[] | undefined,
-  projects: readonly GoalProjectTaskCounts[] | ReadonlyMap<string, GoalProjectTaskCounts> | undefined,
-): { readonly doneTasks: number; readonly totalTasks: number } {
-  if (projectIds === undefined || projectIds.length === 0 || projects === undefined) {
-    return { doneTasks: 0, totalTasks: 0 }
-  }
-  const byId: ReadonlyMap<string, GoalProjectTaskCounts> = Array.isArray(projects)
-    ? new Map(
-      (projects as readonly GoalProjectTaskCounts[])
-        .filter((project): project is GoalProjectTaskCounts & { readonly id: string } => typeof project.id === 'string')
-        .map(project => [project.id, project] as const),
-    )
-    : (projects as ReadonlyMap<string, GoalProjectTaskCounts>)
-  let doneTasks = 0
-  let totalTasks = 0
-  for (const projectId of new Set(projectIds)) {
-    const info = byId.get(projectId)
-    if (info === undefined || info.total <= 0) continue
-    doneTasks += Math.min(info.total, Math.max(0, info.done))
-    totalTasks += info.total
-  }
-  return { doneTasks, totalTasks }
-}
-
-/**
- * Compute honest, real-time goal progress from key results and active linked-project tasks.
- * @param goal - goal fields including state, key results, and optional linked project ids.
- * @param projects - optional lookup of active task counts per linked project.
- * @returns progress fraction in 0..1 along with the contributing source and counts.
- */
-export function goalProgress(
-  goal: Pick<GoalFields, 'krs' | 'state'> & { readonly projects?: readonly string[] | undefined },
-  projects?: readonly GoalProjectTaskCounts[] | ReadonlyMap<string, GoalProjectTaskCounts>,
-): GoalProgressSummary {
-  const { doneTasks, totalTasks } = sumLinkedProjectTasks(goal.projects, projects)
-  const krCount = goal.krs.length
-  if (goal.state === 'achieved') {
-    return { fraction: 1, source: 'achieved', krCount, doneTasks, totalTasks }
-  }
-  if (krCount === 0) {
-    if (totalTasks > 0) {
-      return {
-        fraction: Math.min(1, Math.max(0, doneTasks / totalTasks)),
-        source: 'projects',
-        krCount: 0,
-        doneTasks,
-        totalTasks,
-      }
-    }
-    return { fraction: 0, source: 'none', krCount: 0, doneTasks: 0, totalTasks: 0 }
-  }
-  const weightOf = (kr: GoalKeyResultEntity): number => (
-    typeof kr.weight === 'number' && Number.isFinite(kr.weight) && kr.weight > 0 ? kr.weight : 1
-  )
-  const krWeightedSum = goal.krs.reduce((sum, kr) => sum + keyResultFraction(kr) * weightOf(kr), 0)
-  const krWeightTotal = goal.krs.reduce((sum, kr) => sum + weightOf(kr), 0)
-  const hasAutoKr = goal.krs.some(kr => kr.auto === true)
-  if (totalTasks > 0 && !hasAutoKr) {
-    const projectFraction = Math.min(1, Math.max(0, doneTasks / totalTasks))
-    return {
-      fraction: (krWeightedSum + projectFraction) / (krWeightTotal + 1),
-      source: 'combined',
-      krCount,
-      doneTasks,
-      totalTasks,
-    }
-  }
-  return {
-    fraction: krWeightTotal > 0 ? krWeightedSum / krWeightTotal : 0,
-    source: 'krs',
-    krCount,
-    doneTasks,
-    totalTasks,
-  }
-}
-
-/**
- * Progress of a goal: achieved goals are 1, otherwise computed from key results and active linked-project tasks.
+ * Health of a goal: `done` for an achieved goal, the owner's assessment when present,
+ * otherwise the latest non-draft check-in's health, or `undefined` when unassessed.
  * @param goal - goal fields.
- * @param projects - optional lookup of active task counts per linked project.
- * @returns a fraction in 0..1; 0 while there are neither key results nor linked active tasks.
- */
-export function goalFraction(
-  goal: Pick<GoalFields, 'krs' | 'state'> & { readonly projects?: readonly string[] | undefined },
-  projects?: readonly GoalProjectTaskCounts[] | ReadonlyMap<string, GoalProjectTaskCounts>,
-): number {
-  return goalProgress(goal, projects).fraction
-}
-
-/**
- * Health of a goal row: `done` for an achieved goal, the owner's assessment when present,
- * otherwise the latest non-draft check-in's health, falling back to `on`.
- * @param goal - goal fields.
- * @returns the display health.
+ * @returns the display health, or `undefined` when no health assessment exists.
  */
 export function goalHealth(
   goal: Pick<GoalFields, 'state' | 'confidence'> & { readonly checkins?: readonly Pick<GoalCheckInEntity, 'draft' | 'health'>[] },
-): GoalCardHealth {
+): GoalCardHealth | undefined {
   if (goal.state === 'achieved') return 'done'
-  return goal.confidence ?? goal.checkins?.find(item => !item.draft)?.health ?? 'on'
+  return goal.confidence ?? goal.checkins?.find(item => !item.draft)?.health
 }
 
 /**
- * Whole days from `now` to the goal end.
- * @param endsAt - epoch milliseconds the goal ends.
- * @param now - epoch milliseconds of the reading.
- * @returns days left, rounded up; negative once the goal has ended.
+ * Stage tab a live goal belongs to (`now`, `next`, or `finished`).
+ * @param goal - goal fields.
+ * @param now - current epoch milliseconds.
+ * @returns stage tab identifier.
+ */
+export function goalStageOf(goal: Pick<GoalFields, 'state' | 'startsAt'>, now: number): GoalStageTab {
+  if (goal.state === 'achieved' || goal.state === 'dropped') return 'finished'
+  if (goal.state === 'draft' || goal.startsAt > now) return 'next'
+  return 'now'
+}
+
+/**
+ * Expected progress share at `now` along the linear plan from `startsAt` to `endsAt`.
+ * @param goal - goal period bounds.
+ * @param now - current epoch milliseconds.
+ * @returns expected share in `[0, 1]`.
+ */
+export function expectedPlanShare(goal: Pick<GoalFields, 'startsAt' | 'endsAt'>, now: number): number {
+  const span = Math.max(DAY_MS, goal.endsAt - goal.startsAt)
+  return clamp01((now - goal.startsAt) / span)
+}
+
+/**
+ * Compute pace status against the linear plan and explicit health assessment.
+ * @param goal - goal fields.
+ * @param now - current epoch milliseconds.
+ * @param t - translator.
+ * @returns pace summary, dot tone, and short/full labels.
+ */
+export function goalPaceOf(
+  goal: Pick<GoalFields, 'state' | 'confidence' | 'progress' | 'startsAt' | 'endsAt' | 'checkins'>,
+  now: number,
+  t: GoalsTranslate,
+): GoalPace {
+  const h = goalHealth(goal)
+  if (h === 'done') return { expectedShare: 1, deltaPoints: 0, needsHelp: false, dot: 'ok', fullText: t('health.done') }
+  if (goal.state === 'draft' || goal.startsAt > now) {
+    const label = t('pace.starts', { date: goalDate(t, goal.startsAt) })
+    return { expectedShare: 0, deltaPoints: 0, needsHelp: false, dot: 'neutral', fullText: label }
+  }
+  const expectedShare = expectedPlanShare(goal, now)
+  const deltaPoints = Math.round(goal.progress * 100) - Math.round(expectedShare * 100)
+  const behind = deltaPoints < -2
+  const ahead = deltaPoints > 2
+  const needsHelp = behind || h === 'risk' || h === 'off'
+  const dot: GoalPace['dot'] = h === 'off' ? 'bad' : needsHelp ? 'warn' : 'ok'
+  if (behind) {
+    const points = Math.abs(deltaPoints)
+    return { expectedShare, deltaPoints, needsHelp: true, dot, fullText: t('pace.behindPlan', { points }) }
+  }
+  if (h === 'off' || h === 'risk') {
+    const text = t(`health.${h}`)
+    return { expectedShare, deltaPoints, needsHelp: true, dot, fullText: text }
+  }
+  if (ahead) {
+    return { expectedShare, deltaPoints, needsHelp: false, dot: 'ok', fullText: t('pace.aheadPlan', { points: deltaPoints }) }
+  }
+  return { expectedShare, deltaPoints, needsHelp: false, dot: 'ok', fullText: t('pace.onPlan') }
+}
+
+/**
+ * Compare two active goals so the goal needing help most comes first (behind plan first, then nearest end).
+ * @param left - first goal.
+ * @param right - second goal.
+ * @param now - current epoch milliseconds.
+ * @returns negative when `left` ranks ahead of `right`.
+ */
+export function compareGoalsByNeed(
+  left: Pick<GoalFields, 'state' | 'confidence' | 'progress' | 'startsAt' | 'endsAt' | 'checkins' | 'title'>,
+  right: Pick<GoalFields, 'state' | 'confidence' | 'progress' | 'startsAt' | 'endsAt' | 'checkins' | 'title'>,
+  now: number,
+): number {
+  const leftDelta = Math.round(left.progress * 100) - Math.round(expectedPlanShare(left, now) * 100)
+  const rightDelta = Math.round(right.progress * 100) - Math.round(expectedPlanShare(right, now) * 100)
+  const leftHealth = goalHealth(left)
+  const rightHealth = goalHealth(right)
+  const leftHelp = leftDelta < -2 || leftHealth === 'off' || leftHealth === 'risk'
+  const rightHelp = rightDelta < -2 || rightHealth === 'off' || rightHealth === 'risk'
+  if (leftHelp !== rightHelp) return leftHelp ? -1 : 1
+  if (leftHelp && rightHelp) {
+    if (leftDelta !== rightDelta) return leftDelta - rightDelta
+    const severity = (h: GoalCardHealth | undefined): number => (h === 'off' ? 0 : h === 'risk' ? 1 : 2)
+    if (severity(leftHealth) !== severity(rightHealth)) return severity(leftHealth) - severity(rightHealth)
+  }
+  return left.endsAt - right.endsAt || left.title.localeCompare(right.title)
+}
+
+/**
+ * Build the calendar quarter metadata containing `ms` (UTC).
+ * @param ms - epoch milliseconds.
+ * @param t - translator.
+ * @param includeYear - whether to include the year in the label.
+ * @returns period option for that quarter.
+ */
+export function quarterPeriodOf(ms: number, t: GoalsTranslate, includeYear = false): GoalPeriodOption {
+  const date = new Date(ms)
+  const year = date.getUTCFullYear()
+  const qIndex = Math.floor(date.getUTCMonth() / 3) as 0 | 1 | 2 | 3
+  const keys = ['period.q1', 'period.q2', 'period.q3', 'period.q4'] as const
+  const quarter = t(keys[qIndex])
+  const startsAt = Date.UTC(year, qIndex * 3, 1, 0, 0, 0, 0)
+  const endsAt = Date.UTC(year, (qIndex + 1) * 3, 0, 23, 59, 59, 999)
+  return { id: `${year}-Q${qIndex + 1}`, label: includeYear ? t('period.withYear', { quarter, year }) : quarter, startsAt, endsAt }
+}
+
+/**
+ * List selectable periods from live goals alongside the current quarter.
+ * @param goals - live goals.
+ * @param now - current epoch milliseconds.
+ * @param t - translator.
+ * @returns ordered period options.
+ */
+export function periodOptionsOf(
+  goals: readonly Pick<GoalFields, 'startsAt' | 'endsAt'>[],
+  now: number,
+  t: GoalsTranslate,
+): readonly GoalPeriodOption[] {
+  const current = quarterPeriodOf(now, t, true)
+  const byId = new Map<string, GoalPeriodOption>([[current.id, current]])
+  for (const goal of goals) {
+    const endQ = quarterPeriodOf(goal.endsAt, t, true)
+    byId.set(endQ.id, endQ)
+  }
+  return [...byId.values()].sort((a, b) => a.startsAt - b.startsAt)
+}
+
+/**
+ * Whether a goal's `[startsAt, endsAt]` overlaps a selected quarter option (`undefined` matches every goal).
+ * @param goal - goal period bounds.
+ * @param period - selected quarter option, or `undefined` for all periods.
+ * @returns true when the goal overlaps the period.
+ */
+export function overlapsPeriod(goal: Pick<GoalFields, 'startsAt' | 'endsAt'>, period: GoalPeriodOption | undefined): boolean {
+  return period === undefined || (goal.startsAt <= period.endsAt && goal.endsAt >= period.startsAt)
+}
+
+/**
+ * Calendar days from today to a goal's last day.
+ * @param endsAt - epoch milliseconds the goal ends; its UTC date is the last day.
+ * @param now - epoch milliseconds of the reading; today is its local date.
+ * @returns days left: 0 on the last day, negative afterwards.
  */
 export function daysLeft(endsAt: number, now: number): number {
-  return Math.ceil((endsAt - now) / DAY_MS)
+  const today = new Date(now)
+  return Math.floor(endsAt / DAY_MS) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / DAY_MS
+}
+
+/**
+ * Format remaining or overdue days for a deadline.
+ * @param endsAt - deadline epoch milliseconds.
+ * @param now - current epoch milliseconds.
+ * @param t - translator.
+ * @returns localized days-left or days-overdue string.
+ */
+export function daysLeftText(endsAt: number, now: number, t: GoalsTranslate): string {
+  const remaining = daysLeft(endsAt, now)
+  if (remaining < 0) return remaining === -1 ? t('daysOverdue.one') : t('daysOverdue', { days: -remaining })
+  if (remaining === 0) return t('daysLeft.today')
+  return remaining === 1 ? t('daysLeft.one') : t('daysLeft', { days: remaining })
 }
 
 /**
@@ -221,10 +298,7 @@ export function fmtNumber(value: number): string {
  */
 export function isoDateOf(ms: number): string {
   const date = new Date(ms)
-  const year = date.getUTCFullYear()
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(date.getUTCDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
 /**
@@ -235,6 +309,17 @@ export function isoDateOf(ms: number): string {
  */
 export function fmtShortDate(ms: number, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(ms)
+}
+
+/**
+ * The goal pages' date label, worded by the dictionary.
+ * @param t - translator.
+ * @param ms - epoch milliseconds.
+ * @returns "Dec 31" in English and "12 月 31 日" in Chinese.
+ */
+export function goalDate(t: GoalsTranslate, ms: number): string {
+  const date = new Date(ms)
+  return t('date.short', { short: fmtShortDate(ms, 'en-US'), month: date.getUTCMonth() + 1, day: date.getUTCDate() })
 }
 
 /**

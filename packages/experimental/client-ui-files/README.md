@@ -25,17 +25,20 @@ This package renders the Files page and the Files section of the sidebar for the
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package as a Web Client plugin on a Host that mounts `workspace-domain` and `workspace-knowledge`, next to [`client-workspace-store`](../client-workspace-store/README.md). The Client entry waits for the `workspaceStore` service and the `workspace` Remote, then registers the `space-files` main panel, the Files section in the sidebar navigation, and a toast stack in the shell overlay. The package has no configuration fields, and the Host entry is inert.
+Enable the package as a Web Client plugin on a Host that mounts `workspace-domain` and `workspace-knowledge`, next to [`client-workspace-store`](../client-workspace-store/README.md). The Client entry waits for the `workspaceStore` service and the `workspace` Remote, then registers the `space-files` main panel, the Files section in the sidebar navigation, and a toast stack in the shell overlay. The package has no configuration fields, and the Host entry is inert. Use the shared `FILES_PANEL_ID` export to address the panel from another browser plugin.
 
 | Surface | Behavior |
 |---|---|
-| Sidebar tree | Folders first, then files by name. A click opens a preview tab, a double click or Enter pins it, F2 renames, Delete asks before moving to the trash, and a row can be dragged onto a folder to move it. The context menu adds New file, New folder, Duplicate, Move to, Copy path, and the folder view. |
-| Editor groups | Up to three groups, each with its own tab strip, breadcrumb, and status bar. Markdown and HTML files open a live preview to the side. Below 1024 px the groups merge into one. |
+| Sidebar tree | Folders first, then files by name. A click opens a preview tab, a double click or Enter pins it, F2 renames, Delete asks before moving to the trash, and a row can be dragged onto a folder to move it. New file and New folder name the entry in a row of the tree. The row menu adds New file, New folder, Duplicate, Move to, Copy path, and the folder view; the menu of the empty area adds New file, New folder, Choose folder, Refresh, and Collapse All. |
+| Editor groups | Up to three groups, each with its own tab strip and status bar, and a breadcrumb for anything below the root. The folder view lists the root or a folder with filter, sort, list or grid, upload, a New row, and bulk download as one ZIP and trash; `#/files/folder` opens it at the root. Markdown and HTML files open a live preview to the side. Below 1024 px the groups merge into one. A file created in the folder view stays in the view with its row focused; discarding the name returns focus to New. |
 | Drafts | Edits stay in the browser until saved. When another writer changes the file meanwhile, the editor shows the disk version and offers Compare, Keep mine, and Reload. A refused save keeps the draft. |
 | Tabs | The open tabs of a member are `tab` entities, so a second device shows the same tabs. A delete or rename elsewhere reaches the tab strip through the file list, and a closed tab leaves a notice with a Restore action. |
-| Trash | A deleted folder or file moves to the Host trash with its subtree and can be restored or deleted for good. A delete refused with bindings lists them and offers Stop and delete. |
+| Agent writing | While an agent's turn writes a file, the editor names the agent and offers Stop to a member whom the Host would let stop that Session. |
+| Trash | A deleted folder or file moves to the Host trash with its subtree and can be restored or deleted for good. A delete refused with bindings lists them and offers Stop and delete. A delete of something open in the member's tabs, or of a file or folder whose files pages reference, says Stop and delete from the start and lists those pages. Moving onto a taken name offers Keep both or Replace, and either one is undone in one step. |
 
-A refusal, an Inbox hand-off, and an unavailable Host each show a toast. The reason texts come from the `file.*` and `undo.*` keys of the dictionary.
+Saving a file whose lines all end in CRLF writes CRLF. One save per file runs at a time: a save asked for meanwhile then writes what was typed since, and is not attempted when the running one is refused. A refusal, an Inbox hand-off, and an unavailable Host each show a toast. The reason texts come from the `file.*` and `undo.*` keys of the dictionary. Without a Space member identity the page shows the Space sign-in gate and the sidebar section holds only its header; a signed-in guest reads files and changes none. A lost connection keeps the loaded page and its drafts on screen for the local owner. A name the Host reports as taken stays in its field with the error. In a narrow window, opening a file or folder from the sidebar tree closes the drawer. A save or an Undo never overwrites an edit made outside the app: it is refused and the file is read again. Starting another file action takes the earlier Undo notice away, and a dialog opened from the sidebar tree closes the narrow-window drawer.
+
+A viewer sees a view-only bar. With a file open it offers **Request edit access** for that file; a waiting request cannot be sent again, and once approved the file's editor accepts changes and saving. Creating, renaming, moving and deleting stay unavailable.
 
 -----
 
@@ -45,7 +48,7 @@ A refusal, an Inbox hand-off, and an unavailable Host each show a toast. The rea
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`mount.tsx` registers the dictionaries, the panel, the breadcrumb, the sidebar section, and the toast stack, and binds the runtime that the components read. The sidebar section and the page each request the `file` kind from the store when they mount. File text is read with `workspace.get` and cached per revision. Open folders, the workbench layout, and the sidebar state are remembered in the browser.
+`mount.tsx` registers the dictionaries, the panel, the breadcrumb, the sidebar section, and the toast stack, and binds the runtime that the components read. The sidebar section and the page each request the `file` kind from the store when they mount. File text is read with `workspace.get` and cached per revision. Open folders and the workbench layout are remembered in the browser.
 
 | File | Role |
 |---|---|

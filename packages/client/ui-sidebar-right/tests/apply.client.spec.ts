@@ -42,6 +42,8 @@ const SESSION = 's-test' as SessionId
 interface Recorded {
   name: string
   key?: string
+  id?: string
+  order?: number
   locale?: string
   store?: unknown
   children?: unknown
@@ -321,10 +323,10 @@ describe('ui-sidebar-right apply', () => {
     const nextId = 'next-session' as SessionId
     h.current.set({ key: nextId })
     const next = entry.inject!(nextId) as SidebarRightInjected
-    next.syncPresentation({ shown: true, track: true, fullscreen: false })
-    previous.syncPresentation({ shown: false, track: false, fullscreen: false })
+    next.syncPresentation({ shown: true, wide: false })
+    previous.syncPresentation({ shown: false, wide: false })
     expect(h.layout.closeRightbar).not.toHaveBeenCalled()
-    expect(h.layout.openRightbar).toHaveBeenCalledExactlyOnceWith(true, false)
+    expect(h.layout.openRightbar).toHaveBeenCalledExactlyOnceWith(false)
   })
 
   it('keeps an explicit assistant conversation through panel changes until the main conversation is changed', async () => {
@@ -457,6 +459,7 @@ describe('ui-sidebar-right apply', () => {
       register: (command) => { commands.set(command.id, command); return () => { commands.delete(command.id) } },
     })
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
+    vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
     const close = commands.get('page.close')!.resolve({ region: 'page', modal: null, target: null })
     expect(close.status).toBe('handled')
     if (close.status !== 'handled') throw new Error('Expected native close')
@@ -488,13 +491,14 @@ describe('ui-sidebar-right apply', () => {
       ['sidebar.right.pane.tab', GUIDE_ID, undefined, GuideBody],
       ['sidebar.right.pane.tab', '@moonweaveai/orsus-client-ui-sidebar-right/assistant', 'sidebarRight', AssistantConversation],
       ['sidebar.right.pane.tab.title', '@moonweaveai/orsus-client-ui-sidebar-right/assistant', undefined, AssistantTitle],
-      ['shell.topbar', undefined, 'sidebarRight', AssistantLauncher],
+      ['sidebar.right.chrome.leading', undefined, 'sidebarRight', AssistantLauncher],
       ['sidebar.right.pane.tab.title', GUIDE_ID, undefined, GuideTitle],
     ])
     // The panel declares the extension seats; the chrome declares its leading slot; the guide declares its chain child.
     expect(Object.keys(seat('rightbar.session').children as object)).toEqual([
       'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title', 'sidebar.right.pane.tab.context', 'sidebar.right.tab.menu.item',
     ])
+    expect(seat('sidebar.right.chrome.leading')).toMatchObject({ id: 'sidebar.assistant', order: 10 })
     expect(seat('shell.overlay').children).toMatchObject({ 'sidebar.right.chrome.leading': { kind: 'list', scope: 'root' } })
     expect(seat('sidebar.right.pane.tab').children).toMatchObject({ 'sidebar.right.tab.guide': { kind: 'chain', scope: 'session' } })
     expect(seat('rightbar.session').store).toBeDefined()
@@ -534,19 +538,17 @@ describe('ui-sidebar-right apply', () => {
     current.set({ key: SESSION })
     const injected = injectedOf(seat('rightbar.session')) as SidebarRightInjected
     // The frame learns the composition of expanded and presentation, nothing else.
-    injected.syncPresentation({ shown: true, track: true, fullscreen: false })
-    expect(layout.openRightbar).toHaveBeenLastCalledWith(true, false)
-    injected.syncPresentation({ shown: true, track: true, fullscreen: true })
-    expect(layout.openRightbar).toHaveBeenLastCalledWith(true, true)
-    injected.syncPresentation({ shown: true, track: false, fullscreen: true })
-    expect(layout.openRightbar).toHaveBeenLastCalledWith(false, true)
-    injected.syncPresentation({ shown: false, track: false, fullscreen: false })
+    injected.syncPresentation({ shown: true, wide: false })
+    expect(layout.openRightbar).toHaveBeenLastCalledWith(false)
+    injected.syncPresentation({ shown: true, wide: true })
+    expect(layout.openRightbar).toHaveBeenLastCalledWith(true)
+    injected.syncPresentation({ shown: false, wide: false })
     expect(layout.closeRightbar).toHaveBeenCalledOnce()
     // The registry, observable: what the seat dispatches a kind to.
     expect(injected.hooks.tabTypes.getSnapshot().find(type => type.kind === 'guide')?.id).toBe(GUIDE_ID)
     const seen = vi.fn()
     const unsubscribe = injected.hooks.tabTypes.subscribe(seen)
-    ctx.sidebarRightTabs.register({ id: 'spec/text', kind: 'text', patterns: ['dsh-resource://file/**'], title: () => 'text' })
+    ctx.sidebarRightTabs.register({ id: 'spec/text', kind: 'text', patterns: ['orsus-resource://file/**'], title: () => 'text' })
     expect(seen).toHaveBeenCalledOnce()
     unsubscribe()
     // The runtime mints each Session's store from the handle the registration
@@ -560,7 +562,7 @@ describe('ui-sidebar-right apply', () => {
     injected.toggleFullscreen()
     expect(injectedOf(seat('shell.overlay'))).toHaveProperty('hooks.shortcuts')
     expect(injectedOf(seat('shell.overlay'))).toHaveProperty('hooks.expanded')
-    const launcher = injectedOf(seat('shell.topbar')) as AssistantLauncherInjected
+    const launcher = injectedOf(seat('sidebar.right.chrome.leading')) as AssistantLauncherInjected
     expect(launcher).toHaveProperty('hooks.shortcuts')
     const opening = vi.spyOn(ctx.sidebarRight, 'openAssistant').mockResolvedValue()
     await launcher.openAssistant()
@@ -581,13 +583,11 @@ describe('ui-sidebar-right apply', () => {
     injected.measureRoom(() => true)
     injected.splitPane(surface.layout.activePaneId)
     expect(panes()).toHaveLength(2)
-    // The fullscreen command follows the automatic fullscreen rule the seats report.
+    // The expand command switches the recorded mode in both presentations.
     const layoutOf = () => instance.getSnapshot().bySession[SESSION]?.layout
     injected.toggleFullscreen()
     expect(layoutOf()?.mode).toBe('fullscreen')
-    injected.reportAutoFullscreen(true)
     injected.toggleFullscreen()
-    expect(layoutOf()?.expanded).toBe(false)
     expect(layoutOf()?.mode).toBe('push')
     // Switching to another panel keeps the Session surface mounted; clearing selection unmounts it.
     layout.panelInfo.set({ activePanelId: 'plugins' })
@@ -607,7 +607,7 @@ describe('ui-sidebar-right apply', () => {
     instance.actions.open(SESSION)
     instance.actions.setExpanded(SESSION, true)
     const expanded = () => instance.getSnapshot().bySession[SESSION]?.layout.expanded
-    injected.syncPresentation({ shown: true, track: true, fullscreen: false })
+    injected.syncPresentation({ shown: true, wide: false })
     await Promise.resolve()
     expect(rightPanel.holder()).toBe('dock')
     expect(rightPanel.claim('peek', () => true)).toBeDefined()
@@ -615,7 +615,7 @@ describe('ui-sidebar-right apply', () => {
 
     rightPanel.claim('sheet', () => false)
     instance.actions.setExpanded(SESSION, true)
-    injected.syncPresentation({ shown: true, track: true, fullscreen: false })
+    injected.syncPresentation({ shown: true, wide: false })
     await Promise.resolve()
     expect(rightPanel.holder()).toBe('sheet')
     expect(expanded()).toBe(false)
@@ -630,7 +630,7 @@ describe('ui-sidebar-right apply', () => {
     instance.actions.open(SESSION)
     // The first expansion seeds the guide; a second tab beside it makes it closable.
     instance.actions.setExpanded(SESSION, true)
-    instance.actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s/a.txt', title: 'a' }, () => {})
+    instance.actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s/a.txt', title: 'a' }, () => {})
     const guide = Object.values(instance.getSnapshot().bySession[SESSION]?.layout.tabs ?? {}).find(tab => tab.kind === 'guide')
     if (guide === undefined) throw new Error('expected the seeded guide')
     // Held and pinned from the store's own commit: no seat synced anything.

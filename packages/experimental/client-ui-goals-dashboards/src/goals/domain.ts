@@ -23,7 +23,10 @@ import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { canInheritSpaceAccess } from '../space-access.ts'
 import { LOCAL_SPACE, type LocalPageScope } from '../local-space.ts'
-import { GOAL_KIND, GOAL_TITLE_MAX, type GoalCheckInEntity, type GoalFields, type GoalHealth, type GoalKeyResultEntity } from './entity.ts'
+import {
+  GOAL_KIND, GOAL_KR_HISTORY_MAX, GOAL_TITLE_MAX,
+  type GoalCheckInEntity, type GoalFields, type GoalHealth, type GoalKeyResultEntity, type GoalKeyResultPoint,
+} from './entity.ts'
 
 /** Optional legacy Space binding of the goals Host; multi-Space requests resolve from `actor.spaceId`. */
 export interface GoalsDomainConfig extends LocalPageScope {
@@ -107,6 +110,18 @@ function refOf(actor: WorkspaceActor): MemberRef {
 /** Person id of a member reference: the principal of a person, the resident id of an agent. */
 function personOf(ref: MemberRef): string {
   return ref.kind === 'human' ? ref.principal : ref.resident
+}
+
+function startsAtOf(start: string): number {
+  const at = Date.parse(`${start}T00:00:00.000Z`)
+  if (Number.isNaN(at)) throw invalid('goal.date-invalid')
+  return at
+}
+
+/** A goal period, refused when it starts after it ends. */
+function periodOf(startsAt: number, endsAt: number): { readonly startsAt: number; readonly endsAt: number } {
+  if (startsAt > endsAt) throw invalid('goal.date-invalid')
+  return { startsAt, endsAt }
 }
 
 function endsAtOf(end: string): number {
@@ -376,15 +391,19 @@ export class GoalsDomain {
     const { objectives } = this.ctx
     const krs = objectives.keyResults(row.id).map(keyResultOf)
     const checkins = objectives.checkIns(row.id).map(checkInOf)
+    const updatedAt = Math.max(row.updatedAt, ...krs.map(kr => kr.updatedAt), ...checkins.map(checkIn => checkIn.at))
     const fields: GoalFields = {
       title: row.title,
       owner: row.owner === null || row.owner.kind === 'circle' ? null : personOf(row.owner),
       people: (row.participants ?? []).map(personOf),
       startsAt: row.period.startsAt,
       endsAt: row.period.endsAt,
+      createdAt: row.createdAt,
+      updatedAt,
       state: row.state,
       projects: this.projectedProjects(row),
       krs,
+      progress: objectives.progress(row.id),
       checkins,
       ...(row.description === undefined ? {} : { desc: row.description }),
       ...(row.owner !== null && row.owner.kind === 'circle' ? { ownerCircle: row.owner.circle } : {}),
@@ -393,7 +412,7 @@ export class GoalsDomain {
       ...(row.trashedAt === undefined ? {} : { trashedAt: row.trashedAt }),
       ...(row.createdBy === undefined ? {} : { by: personOf(row.createdBy) }),
     }
-    const floor = Math.max(row.updatedAt, row.trashedAt ?? 0, ...krs.map(kr => kr.updatedAt), ...checkins.map(checkIn => checkIn.at))
+    const floor = Math.max(updatedAt, row.trashedAt ?? 0)
     const rev = this.revisions.stamp(row.id, JSON.stringify(fields), floor)
     return { id: EntityId(row.id), rev, ...fields }
   }
@@ -600,9 +619,20 @@ export class GoalsDomain {
       title: titleField,
       desc: sk.optional(descField),
       owner: sk.optional(sk.nullable(personRefField)),
+      start: sk.optional(endDateField),
       end: sk.optional(endDateField),
       people: sk.optional(peopleField),
       projects: sk.optional(sk.array(sk.entityRef('project'), { max: 200 })),
+      keyResults: sk.optional(sk.array(sk.struct({
+        name: sk.string({ trim: true, min: 1, max: 200, aliases: ['title'] }),
+        start: magnitudeField,
+        target: magnitudeField,
+        unit: sk.optional(sk.string({ trim: true, max: MAX_UNIT_CHARS })),
+        weight: sk.optional(sk.number({ min: 0 })),
+      }), {
+        max: 200,
+        description: 'Key results created with the goal, each {name, start, target, unit?, weight?}; start and target differ.',
+      })),
     })
     const updateGoalInput = sk.patchEnvelope(
       { id: goalIdField },
@@ -610,6 +640,7 @@ export class GoalsDomain {
         title: sk.optional(titleField),
         desc: sk.optional(descField),
         owner: sk.optional(sk.nullable(personRefField)),
+        start: sk.optional(endDateField),
         end: sk.optional(endDateField),
         people: sk.optional(peopleField),
         confidence: sk.optional(healthField(['health'])),
@@ -630,16 +661,29 @@ export class GoalsDomain {
       start: magnitudeField,
       target: magnitudeField,
       unit: sk.optional(sk.string({ trim: true, max: MAX_UNIT_CHARS })),
+      weight: sk.optional(sk.number({ min: 0 })),
       current: sk.optional(magnitudeField),
     })
     const updateKeyResultInput = sk.patchEnvelope(
       { goal: goalIdField, kr: krIdField },
       {
         name: sk.optional(sk.string({ trim: true, min: 1, max: 200, aliases: ['title'] })),
+        start: sk.optional(magnitudeField),
         current: sk.optional(magnitudeField),
         target: sk.optional(magnitudeField),
+        note: sk.optional(sk.string({ trim: true, max: MAX_CHECK_IN_NOTE_CHARS })),
       },
-      { refine: requireNonEmptyPatch },
+      {
+        refine: (data) => {
+          const base = requireNonEmptyPatch(data)
+          if (base !== undefined) return base
+          const patch = data['patch'] as Record<string, unknown>
+          const meaningful = Object.entries(patch).some(([key, value]) => (
+            value !== undefined && (key !== 'note' || (typeof value === 'string' && value.trim() !== ''))
+          ))
+          return meaningful ? undefined : 'an update names at least one field'
+        },
+      },
     )
     const deleteKeyResultInput = sk.object({ goal: goalIdField, kr: krIdField })
     const moveKeyResultInput = sk.object({
@@ -680,19 +724,32 @@ export class GoalsDomain {
       return this.patch(goal, actor)
     }
     return [
-      this.define('createGoal', 'routine', 'Create a Space goal with optional description, owner, deadline, participants, and linked projects.', createGoalInput, (input, actor) => {
+      this.define('createGoal', 'routine', 'Create a Space goal with optional description, owner, start date, deadline, participants, and linked projects.', createGoalInput, (input, actor) => {
         const owner = input.owner === undefined ? refOf(actor) : input.owner === null ? null : this.member(input.owner, actor)
         const participants = this.members(input.people ?? [], actor)
         const projects = (input.projects ?? []).map((project) => { this.projectTitle(project, actor); return LinkedProjectId(project) })
+        const keyResults = input.keyResults ?? []
+        if (keyResults.some(result => result.start === result.target)) throw invalid('goal.start-equals-target')
         const now = Date.now()
+        const startsAt = input.start === undefined ? now : startsAtOf(input.start)
+        const period = periodOf(startsAt, input.end === undefined ? startsAt + DEFAULT_SPAN_DAYS * DAY_MS : endsAtOf(input.end))
         return {
           target: { kind: GOAL_KIND, id: EntityId('new'), label: input.title },
           text: { key: 'goal.created', params: { title: input.title } },
           apply: async () => {
+            // One objectives transaction stores the goal and its key results, so no part of them is kept alone.
             const created = await this.guard(() => objectives.createObjective({
               spaceId: actor.spaceId, title: input.title, owner, participants, projects, state: 'active', createdBy: refOf(actor),
               ...input.desc === undefined || input.desc.trim() === '' ? {} : { description: input.desc },
-              period: { startsAt: now, endsAt: input.end === undefined ? now + DEFAULT_SPAN_DAYS * DAY_MS : endsAtOf(input.end) },
+              period,
+              keyResults: keyResults.map(result => ({
+                title: result.name,
+                ...result.weight === undefined ? {} : { weight: result.weight },
+                target: {
+                  kind: 'number' as const, start: result.start, goal: result.target,
+                  ...result.unit === undefined || result.unit === '' ? {} : { unit: result.unit },
+                },
+              })),
             }))
             if (input.desc !== undefined && input.desc.trim() !== '') {
               await this.ctx.workspaceDomain.indexEntityRefs(
@@ -706,18 +763,24 @@ export class GoalsDomain {
           inverse: outcome => ({ action: 'purgeGoal', input: { id: (outcome.value as { id: string }).id } }),
         }
       }),
-      this.define('updateGoal', 'routine', 'Update goal title, description, owner, deadline, participants, confidence, or completion state.', updateGoalInput, (input, actor) => {
+      this.define('updateGoal', 'routine', 'Update goal title, description, owner, start date, deadline, participants, confidence, or completion state.', updateGoalInput, (input, actor) => {
         const row = this.require(input.id, actor)
         const { patch } = input
         const owner = patch.owner === undefined ? undefined : patch.owner === null ? null : this.member(patch.owner, actor)
         const keep = row.participants ?? []
         const participants = patch.people === undefined ? undefined : this.members(patch.people, actor, keep)
-        const period = patch.end === undefined ? undefined : { startsAt: row.period.startsAt, endsAt: endsAtOf(patch.end) }
+        const period = patch.start === undefined && patch.end === undefined
+          ? undefined
+          : periodOf(
+            patch.start === undefined ? row.period.startsAt : startsAtOf(patch.start),
+            patch.end === undefined ? row.period.endsAt : endsAtOf(patch.end),
+          )
         const before: Record<string, JsonValue> = {}
         if (patch.title !== undefined) before['title'] = row.title
         if (patch.desc !== undefined) before['desc'] = row.description ?? ''
         if (patch.owner !== undefined) before['owner'] = row.owner === null || row.owner.kind === 'circle' ? null : personOf(row.owner)
         if (patch.people !== undefined) before['people'] = keep.map(personOf)
+        if (patch.start !== undefined) before['start'] = new Date(row.period.startsAt).toISOString().slice(0, 10)
         if (patch.end !== undefined) before['end'] = new Date(row.period.endsAt).toISOString().slice(0, 10)
         if (patch.confidence !== undefined && row.confidence !== undefined) before['confidence'] = HEALTH_OF[row.confidence]
         if (patch.done !== undefined) before['done'] = row.state === 'achieved'
@@ -841,6 +904,7 @@ export class GoalsDomain {
             const created = await this.guard(async () => {
               const made = await objectives.createKeyResult({
                 objectiveId: row.id, title: input.name, target: { kind: 'number', start: input.start, goal: input.target, ...unit === undefined ? {} : { unit } },
+                ...input.weight === undefined ? {} : { weight: input.weight },
                 ...input.current === undefined ? {} : { current: input.current },
               }, refOf(actor))
               return made
@@ -850,20 +914,30 @@ export class GoalsDomain {
           inverse: outcome => ({ action: 'deleteKeyResult', input: { goal: row.id, kr: (outcome.value as { id: string }).id } }),
         }
       }),
-      this.define('updateKeyResult', 'routine', 'Update a key result name, current value, or target.', updateKeyResultInput, (input, actor) => {
+      this.define('updateKeyResult', 'routine', 'Update a key result name, start, current value, target, or value check-in note.', updateKeyResultInput, (input, actor) => {
         const row = this.require(input.goal, actor)
         const result = this.keyResult(input.goal, input.kr)
         const { patch } = input
-        if (patch.target !== undefined && result.target.kind !== 'number') throw invalid('goal.key-result-target')
-        if (patch.current !== undefined && result.binding.kind !== 'manual') throw invalid('goal.key-result-bound')
-        const start = result.target.kind === 'number' ? result.target.start : 0
-        if (patch.target === start) throw invalid('goal.start-equals-target')
-        const humanSet = actor.kind === 'agent' && result.setBy.kind === 'human' && patch.target !== undefined
+        const note = patch.note !== undefined && patch.note.trim() !== '' ? patch.note.trim() : undefined
+        if ((patch.target !== undefined || patch.start !== undefined) && result.target.kind !== 'number') {
+          throw invalid('goal.key-result-target')
+        }
+        if ((patch.current !== undefined || note !== undefined) && result.binding.kind !== 'manual') {
+          throw invalid('goal.key-result-bound')
+        }
+        const nextStart = patch.start ?? (result.target.kind === 'number' ? result.target.start : 0)
+        const nextTarget = patch.target ?? (result.target.kind === 'number' ? result.target.goal : 1)
+        if (result.target.kind === 'number' && (patch.start !== undefined || patch.target !== undefined) && nextStart === nextTarget) {
+          throw invalid('goal.start-equals-target')
+        }
+        const humanSet = actor.kind === 'agent' && result.setBy.kind === 'human' && (patch.target !== undefined || patch.start !== undefined)
         const before = {
           ...patch.name === undefined ? {} : { name: result.title },
+          ...patch.start === undefined || result.target.kind !== 'number' ? {} : { start: result.target.start },
           ...patch.current === undefined ? {} : { current: result.current },
           ...patch.target === undefined || result.target.kind !== 'number' ? {} : { target: result.target.goal },
         }
+        const hasInverse = Object.keys(before).length > 0
         return {
           target: this.target(row),
           text: this.text('goal.key-result-updated', row, { name: result.title }),
@@ -871,18 +945,33 @@ export class GoalsDomain {
           apply: async () => {
             const by = humanSet ? result.setBy : refOf(actor)
             await this.guard(async () => {
-              if (patch.name !== undefined || patch.target !== undefined) {
+              if (patch.name !== undefined || patch.target !== undefined || patch.start !== undefined) {
                 await objectives.updateKeyResult(result.id, {
                   ...patch.name === undefined ? {} : { title: patch.name },
-                  ...patch.target === undefined || result.target.kind !== 'number'
-                    ? {} : { target: { kind: 'number', start: result.target.start, goal: patch.target, ...result.target.unit === undefined ? {} : { unit: result.target.unit } } },
+                  ...(patch.target === undefined && patch.start === undefined) || result.target.kind !== 'number'
+                    ? {}
+                    : {
+                      target: {
+                        kind: 'number',
+                        start: nextStart,
+                        goal: nextTarget,
+                        ...result.target.unit === undefined ? {} : { unit: result.target.unit },
+                      },
+                    },
                 }, by)
               }
-              if (patch.current !== undefined) await objectives.recordValue(result.id, patch.current, refOf(actor))
+              if (patch.current !== undefined || note !== undefined) {
+                await objectives.recordValue(
+                  result.id,
+                  patch.current ?? result.current,
+                  refOf(actor),
+                  note === undefined ? undefined : { note },
+                )
+              }
             })
             return this.patch(row.id, actor)
           },
-          inverse: () => ({ action: 'updateKeyResult', input: { goal: row.id, kr: result.id, patch: before } }),
+          ...hasInverse ? { inverse: () => ({ action: 'updateKeyResult', input: { goal: row.id, kr: result.id, patch: before } }) } : {},
         }
       }),
       this.define('deleteKeyResult', 'routine', 'Delete a key result from a goal.', deleteKeyResultInput, (input, actor) => {
@@ -900,7 +989,7 @@ export class GoalsDomain {
             inverse: () => ({
               action: 'createKeyResult',
               input: {
-                goal: row.id, name: result.title, start: target.start, target: target.goal, current: result.current,
+                goal: row.id, name: result.title, start: target.start, target: target.goal, weight: result.weight, current: result.current,
                 ...target.unit === undefined ? {} : { unit: target.unit },
               },
             }),
@@ -1005,19 +1094,28 @@ function isActiveTaskRecord(task: Readonly<Record<string, unknown>>): boolean {
 function keyResultOf(result: KeyResultView): GoalKeyResultEntity {
   const { target } = result
   const isTaskRate = target.kind === 'task-rate'
+  const scaleValue = (raw: number): number => (isTaskRate ? Math.round(raw * 1000) / 10 : raw)
   const range = target.kind === 'number' || target.kind === 'currency'
     ? { start: target.start, target: target.goal }
     : isTaskRate
       ? { start: 0, target: 100 }
       : { start: 0, target: 1 }
-  const current = isTaskRate ? Math.round(result.current * 1000) / 10 : result.current
+  const current = scaleValue(result.current)
   const unit = target.kind === 'number' ? target.unit ?? '' : target.kind === 'currency' ? target.currency : isTaskRate ? '%' : ''
+  const history: GoalKeyResultPoint[] = result.history.slice(-GOAL_KR_HISTORY_MAX).map(point => ({
+    at: point.at,
+    value: scaleValue(point.value),
+    ...(point.note === undefined ? {} : { note: point.note }),
+    ...(point.by === 'binding' ? {} : { by: personOf(point.by) }),
+  }))
   return {
     id: result.id, name: result.title, unit, start: range.start, current, target: range.target,
     weight: result.weight,
+    progress: result.progress,
     ...result.binding.kind === 'manual' ? {} : { auto: true as const },
     updatedAt: result.lastChange.at,
     ...result.lastChange.by === 'binding' ? {} : { updatedBy: personOf(result.lastChange.by) },
+    history,
   }
 }
 

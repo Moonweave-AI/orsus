@@ -6,15 +6,15 @@ import { isRunningTool } from '../contract/chat-nodes.ts'
 import type { ToolCallBlock } from '../contract/snapshot.ts'
 
 function activity(name: string): ProcessActivity {
-  if (name === 'read') return 'read'
+  if (name === 'read' || name === 'read_file') return 'read'
   if (name === 'read_image') return 'readImage'
   if (name === 'grep' || name === 'glob' || name.endsWith('_inspect')) return 'search'
-  if (name === 'write') return 'write'
-  if (name === 'edit' || name === 'apply_patch') return 'edit'
+  if (name === 'write' || name === 'write_file') return 'write'
+  if (name === 'edit' || name === 'edit_file' || name === 'apply_patch') return 'edit'
   if (['bash', 'pwsh', 'exec_command', 'write_stdin'].includes(name) || name.startsWith('terminal_')) return 'commands'
   if (name === 'run_code') return 'code'
   if (name === 'web_search') return 'webSearch'
-  if (name === 'web_fetch') return 'webFetch'
+  if (name === 'web_fetch' || name === 'fetch_page') return 'webFetch'
   const lower = name.toLowerCase()
   if (
     lower === 'browser'
@@ -145,22 +145,6 @@ function liveToolDetail(name: string, args: ToolArgs): string {
   return args.closed() ? normalizeLiveToolDetail(name) : ''
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function recordChangedFiles(tool: Extract<ToolCallBlock, { kind: 'tool-result' }>, paths: Set<string>): void {
-  if (tool.isError || !isRecord(tool.meta) || !Array.isArray(tool.meta.diffs)) return
-  for (const diff of tool.meta.diffs) {
-    if (isRecord(diff) && typeof diff.path === 'string' && diff.path !== ''
-      && (diff.oldText === null || typeof diff.oldText === 'string') && typeof diff.newText === 'string'
-      && diff.oldText !== diff.newText) paths.add(diff.path)
-  }
-  if (tool.meta.operation === 'create' && typeof tool.meta.path === 'string' && tool.meta.path !== '') {
-    paths.add(tool.meta.path)
-  }
-}
-
 /** Count overlapping calls once, including a parent call that encloses PTC dispatches. */
 function elapsedTime(intervals: { start: number; end: number }[]): number | undefined {
   if (intervals.length === 0) return undefined
@@ -175,6 +159,12 @@ function elapsedTime(intervals: { start: number; end: number }[]): number | unde
 }
 
 /**
+ * Error codes of calls that ended without failing: stopped calls, which the Turn's stop notice reports, and questions
+ * that the user dismissed or a stopped Turn withdrew.
+ */
+const NOT_FAILED: ReadonlySet<string> = new Set(['ABORTED', 'interrupted', 'ASK_CANCELLED', 'ASK_ABORTED'])
+
+/**
  * Rank categories by distinct call count, breaking ties by first appearance.
  * @param nodes - process members, including recursive tools.
  * @returns ranked categories, settled tool facts, and the latest live detail.
@@ -182,26 +172,31 @@ function elapsedTime(intervals: { start: number; end: number }[]): number | unde
 export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySummary {
   const counts = new Map<ProcessActivity, number>()
   const seen = new Set<string>()
-  const changedFiles = new Set<string>()
   const intervals: { start: number; end: number }[] = []
   let errors = 0
   let running: ProcessActivity | undefined
   let runningDetail = ''
   let runningTime = -Infinity
   let preparing: boolean | undefined
-  const visit = (tool: ToolCallBlock): void => {
+  let waiting = 0
+  const visit = (tool: ToolCallBlock, ownComputer: boolean): void => {
     if (seen.has(tool.callId)) return
     seen.add(tool.callId)
+    // A call that waits for a human is neither a completed step nor a live one.
+    if (isRunningTool(tool) ? tool.phase === 'start' && tool.awaitingApproval : tool.heldForApproval) {
+      waiting++
+      return
+    }
     if (!isRunningTool(tool)) {
-      if (tool.isError) errors++
-      recordChangedFiles(tool, changedFiles)
+      if (tool.isError && !NOT_FAILED.has(tool.error?.code ?? '')) errors++
       if (tool.callTime !== null && tool.error?.code !== 'interrupted' && tool.time >= tool.callTime) {
         intervals.push({ start: tool.callTime, end: tool.time })
       }
     }
     const call = isRunningTool(tool) ? tool : tool.call
     if (call !== null) {
-      const kind = activity(call.name)
+      const category = activity(call.name)
+      const kind = category === 'computer' && ownComputer ? 'ownComputer' : category
       if (isRunningTool(tool) && tool.time >= runningTime) {
         running = kind
         preparing = tool.phase === 'preparing'
@@ -210,10 +205,10 @@ export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySumm
       }
       counts.set(kind, (counts.get(kind) ?? 0) + 1)
     }
-    for (const child of tool.subCalls) visit(child)
+    for (const child of tool.subCalls) visit(child, ownComputer)
   }
   for (const node of nodes) {
-    if (node.kind === 'tool-call') visit(node.data.root)
+    if (node.kind === 'tool-call') visit(node.data.root, node.data.ownComputer === true)
   }
   if (running === undefined) runningDetail = liveReasoningDetail(nodes)
   const elapsedMs = elapsedTime(intervals)
@@ -221,8 +216,9 @@ export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySumm
     counts: [...counts].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count),
     running,
     runningDetail,
-    ...seen.size > 0 ? { tools: {
-      calls: seen.size, errors, changedFiles: changedFiles.size,
+    ...waiting > 0 ? { waiting } : {},
+    ...seen.size > waiting ? { tools: {
+      calls: seen.size - waiting, errors,
       ...elapsedMs === undefined ? {} : { elapsedMs },
     } } : {},
     ...preparing ? { preparing: true } : {},

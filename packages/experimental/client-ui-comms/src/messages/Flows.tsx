@@ -1,22 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  ConfirmDialog, Dialog, EntityRichText, IconCloseOutlineRegular, IconSearchOutlineRegular, SettingRow, SettingsDialog, kit,
+  ConfirmDialog, Dialog, EntityRichText, IconArrowLeftOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular,
+  IconSearchOutlineRegular, Menu, QuietArea, SettingRow, SettingsDialog, kit,
+  isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { Button, IconButton } from './ui.ts'
+import { Button, IconButton, Skeleton } from './ui.ts'
 import type { MessagesT } from './types.ts'
-import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
-import { MAX_MEMBERS, hhmm, type Directory } from './model.ts'
+import type { GroupEntity, MessageEntity } from './entities.ts'
+import { MAX_MEMBERS, countText, hhmm, type Directory } from './model.ts'
 import { PersonAvatar } from './Faces.tsx'
+import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import css from './Messages.module.css'
-
-function toPickerItems(people: readonly PersonEntity[], t: MessagesT): readonly kit.PersonPickerItem[] {
-  return people.map(person => ({
-    id: person.id,
-    name: person.name,
-    kind: person.kind,
-    subtitle: person.kind === 'agent' ? t('agent') : t('member'),
-  }))
-}
 
 /** Props of {@link AddMember}. */
 export interface AddMemberProps {
@@ -30,60 +24,68 @@ export interface AddMemberProps {
 }
 
 /**
- * Add-member popover: active people who are not in the group yet. Inviting an agent is routine; inviting a person may
- * go to the Inbox first, which the store decides.
+ * Add-member view, shown in place of the group details: active people who are not in the group yet, filtered by name.
+ * Inviting an agent is routine; inviting a person may go to the Inbox first, which the store decides.
  * @param props - group, directory, last failure and callbacks.
- * @returns the popover.
+ * @returns the panel.
  */
 export function AddMember({ t, dir, group, note, onInvite, onClose }: AddMemberProps) {
   const maxMembers = group.maxMembers ?? MAX_MEMBERS
   const full = group.members.length >= maxMembers
-  const candidates = useMemo(
-    () => dir.all.filter(person => person.status === 'active' && !group.members.includes(person.id)),
-    [dir.all, group.members],
-  )
-  const pickerItems = useMemo(() => toPickerItems(candidates, t), [candidates, t])
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase()
+  const candidates = dir.all.filter(person => person.status === 'active' && !group.members.includes(person.id))
+  const list = candidates.filter(person => person.name.toLowerCase().includes(needle))
   return (
-    <div
-      className={css.pop}
-      style={{ right: 16, top: 52, width: 292, padding: 10 }}
-      role="dialog"
+    <aside
+      className={css.addMembers}
       aria-label={t('addMember')}
-      onKeyDown={(event) => { if (event.key === 'Escape') onClose() }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || isComposingKey(event)) return
+        event.preventDefault()
+        event.stopPropagation()
+        onClose()
+      }}
     >
-      <div className={css.row} style={{ marginBottom: 6 }}>
-        <span className={`${css.popLabel} ${css.grow}`} style={{ padding: 0 }}>
-          {t('members2', { length: group.members.length, MAX_MEMBERS: maxMembers })}
-        </span>
-        <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('close')} onClick={onClose} />
+      <div className={css.detHead}>
+        <IconButton icon={IconArrowLeftOutlineRegular} label={t('backToGroupDetails')} onClick={onClose} />
+        <span className={css.grow}>{t('addMember')}</span>
+        <span className={`${css.caption} ${css.c3}`}>{group.members.length}/{maxMembers}</span>
       </div>
-      {full && <div className={css.popLabel} style={{ color: 'var(--dsw-warn-fg)' }}>{t('theGroupIsFullRemove')}</div>}
-      {note !== '' && <div className={css.popLabel} style={{ color: 'var(--dsw-warn-fg)' }} role="alert">{note}</div>}
-      {pickerItems.length > 0
-        ? (
-          <kit.PersonPicker
-            people={pickerItems}
-            value={null}
-            disabled={full}
-            matchWidth
-            ariaLabel={t('addMember')}
-            placeholder={t('searchAgentsOrPeople')}
-            searchPlaceholder={t('searchAgentsOrPeople')}
-            emptyLabel={t('noOneLeftToAdd')}
-            agentBadgeLabel={t('agent')}
-            onChange={(id) => {
-              if (id !== null && !full) onInvite(id)
-            }}
-          />
-        )
-        : <div className={`${css.uiReg} ${css.c3}`} style={{ padding: 12 }}>{t('noOneLeftToAdd')}</div>}
-      <div className={css.popLabel}>{t('newMembersCanReadEarlier')}</div>
-    </div>
+      <div className={css.field}>
+        <IconSearchOutlineRegular size={16} />
+        <input autoFocus value={query} onChange={(event) => { setQuery(event.target.value) }}
+          aria-label={t('searchAgentsOrPeople')} placeholder={t('searchAgentsOrPeople')} />
+      </div>
+      <div className={css.candidates}>
+        {full && <p className={`${css.caption} ${css.c3}`}>{t('theGroupIsFullRemove')}</p>}
+        {note !== '' && <p className={css.caption} role="alert">{note}</p>}
+        {list.map(person => (
+          <button key={person.id} type="button" className={css.sugRow} disabled={full}
+            aria-label={t('addPerson', { name: person.name })} onClick={() => { onInvite(person.id) }}>
+            <PersonAvatar dir={dir} id={person.id} size={26} />
+            <span className={`${css.grow} ${css.col}`} style={{ minWidth: 0 }}>
+              <span className={css.trunc}>{person.name}</span>
+              <span className={`${css.caption} ${css.c3}`}>{person.kind === 'agent' ? t('agent') : t('member')}</span>
+            </span>
+            <IconPlusOutlineRegular size={14} />
+          </button>
+        ))}
+        {list.length === 0 && (
+          <p className={`${css.uiReg} ${css.c3}`}>
+            {needle === '' ? t('noOneLeftToAdd') : t('noResultsFor', { p1: query.trim() })}
+          </p>
+        )}
+      </div>
+      <p className={`${css.popLabel} ${css.addNote}`}>{t('newMembersCanReadEarlier')}</p>
+    </aside>
   )
 }
 
 /** Props of {@link RemoveDialog}. */
 export interface RemoveDialogProps {
+  /** Open work sessions of the removed member. */
+  readonly busy: number
   readonly t: MessagesT
   readonly dir: Directory
   readonly group: GroupEntity
@@ -98,7 +100,7 @@ export interface RemoveDialogProps {
  * @param props - group, member and callbacks.
  * @returns the dialog.
  */
-export function RemoveDialog({ t, dir, group, who, onConfirm, onClose }: RemoveDialogProps) {
+export function RemoveDialog({ t, dir, group, who, busy, onConfirm, onClose }: RemoveDialogProps) {
   const last = group.members.filter(id => !dir.human(id)).length <= 1 && !dir.human(who)
   return (
     <ConfirmDialog title={t('removeFrom', { p1: dir.name(who), name: group.name })}
@@ -106,7 +108,7 @@ export function RemoveDialog({ t, dir, group, who, onConfirm, onClose }: RemoveD
       onConfirm={() => { if (!last) onConfirm() }}>
       {last
         ? t('thisIsTheLastAgent')
-        : t('stopsReceivingMessagesInThis', { p1: dir.name(who) })}
+        : t('stopsReceivingMessagesInThis', { p1: dir.name(who), count: busy })}
     </ConfirmDialog>
   )
 }
@@ -131,10 +133,6 @@ export function LeadDialog({ t, dir, group, initial, onApply, onClose }: LeadDia
   const current = group.lead ?? group.members[0] ?? ''
   const [pick, setPick] = useState(initial)
   const agents = group.members.filter(id => !dir.human(id))
-  const agentItems = useMemo<readonly kit.PersonPickerItem[]>(
-    () => agents.map(id => ({ id, name: dir.name(id), kind: 'agent', subtitle: t('agent') })),
-    [agents, dir, t],
-  )
   const apply = (): void => { if (pick !== current) onApply(pick) }
   return (
     <Dialog title={t('changeTheLeadAgent')} size="sm" onClose={onClose} onSubmit={apply} closeLabel={t('close')}
@@ -142,21 +140,17 @@ export function LeadDialog({ t, dir, group, initial, onApply, onClose }: LeadDia
       footer={(
         <>
           <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={pick === current} onClick={apply}>{t('change')}</Button>
+          <Button variant="primary" disabled={pick === current} onClick={apply} kbd="⌘↵">{t('change')}</Button>
         </>
       )}>
       <div className={css.dlgRows}>
         <SettingRow label={t('leadAgent')} desc={t('current', { p1: dir.name(current) })}
           control={(
-            <kit.PersonPicker
-              people={agentItems}
-              value={pick}
-              groupByKind={false}
-              ariaLabel={t('leadAgent')}
-              placeholder={t('choose')}
-              agentBadgeLabel={t('agent')}
-              onChange={(id) => { if (id !== null) setPick(id) }}
-            />
+            <span className={css.quietEnd}>
+              <kit.SelectMenu quiet value={pick} onChange={setPick} ariaLabel={t('leadAgent')}
+                options={agents.map(id => ({ id, label: dir.name(id),
+                  art: <kit.AgentAvatar agentId={id} name={dir.name(id)} size={16} presence={false} /> }))} />
+            </span>
           )} />
       </div>
     </Dialog>
@@ -209,12 +203,86 @@ export function DeleteGroupDialog({ t, group, onConfirm, onClose }: DeleteGroupD
 
 /** Changes the settings dialog applies together. */
 export interface GroupChanges {
+  readonly outcome?: string
+  readonly replyMode?: 'lead' | 'mention' | 'all'
+  readonly maxHops?: number
+  readonly muted?: boolean
   readonly name?: string
   readonly lead?: string
 }
 
+const ACTIVITY_KEYS = {
+  'group.created': 'act.created',
+  'group.invited': 'act.invited',
+  'group.invite-ask': 'act.inviteAsk',
+  'group.renamed': 'act.renamed',
+  'group.lead-set': 'act.leadSet',
+  'group.handoff-stopped': 'act.handoffStopped',
+  'group.handoffs-allowed': 'act.handoffsAllowed',
+  'group.deleted': 'act.deleted',
+  'group.restored': 'act.restored',
+  'group.left': 'act.left',
+  'group.removed': 'act.removed',
+  'group.preference-set': 'act.preference',
+  'group.updated': 'act.updated',
+} as const
+
+type ActivityLoad = (groupId: string) => Promise<readonly ActivityEntry[] | undefined>
+
+/** Changes to one group from the workspace activity log, newest first. */
+/**
+ * The group's recorded changes, read on demand.
+ * @param props - directory, group id and the history reader.
+ * @returns the list, or its loading, empty or failed state.
+ */
+export function ActivityLog({ t, dir, groupId, load }: {
+  readonly t: MessagesT
+  readonly dir: Directory
+  readonly groupId: string
+  readonly load: ActivityLoad
+}) {
+  const [rows, setRows] = useState<readonly ActivityEntry[] | 'loading' | 'failed'>('loading')
+  useEffect(() => {
+    let live = true
+    void load(groupId).then((items) => { if (live) setRows(items ?? 'failed') })
+    return () => { live = false }
+  }, [groupId, load])
+  if (rows === 'loading') {
+    return (
+      <div className={`${css.col} ${css.gap2}`} role="status" aria-busy="true">
+        <span className={css.srOnly}>{t('loading')}</span>
+        {[0, 1, 2].map(row => <Skeleton key={row} height={18} />)}
+      </div>
+    )
+  }
+  if (rows === 'failed') return <p className={`${css.caption} ${css.c3}`} role="status">{t('activityFailed')}</p>
+  const known = rows
+  if (known.length === 0) return <p className={`${css.caption} ${css.c3}`} role="status">{t('noChangesYet')}</p>
+  return (
+    <ul className={css.actList}>
+      {known.map((row) => {
+        const key = Object.entries(ACTIVITY_KEYS).find(([id]) => id === row.text.key)?.[1] ?? 'act.other'
+        const person = row.text.params?.['person']
+        return (
+          <li key={row.id}>
+            <PersonAvatar dir={dir} id={row.actor.id} size={18} />
+            <span className={`${css.caption} ${css.c1}`}>
+              {dir.name(row.actor.id)} {t(key, { ...row.text.params, ...(typeof person === 'string' ? { person: dir.name(person) } : {}) })}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Handoff limits offered, below the configured ceiling. */
+const DEFAULT_HOP_CHOICES = [1, 2, 4, 8]
+
 /** Props of {@link GroupSettings}. */
 export interface GroupSettingsProps {
+  /** Reads the change log; the Activity section is absent without it. */
+  readonly loadActivity?: ActivityLoad | undefined
   readonly t: MessagesT
   readonly dir: Directory
   readonly self: string
@@ -232,7 +300,20 @@ export interface GroupSettingsProps {
  * @param props - group, viewer, duplicate-name data and callbacks.
  * @returns the dialog.
  */
-export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave, onDelete, onClose }: GroupSettingsProps) {
+export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave, onDelete, onClose, loadActivity }: GroupSettingsProps) {
+  const [tab, setTab] = useState<'general' | 'activity'>('general')
+  // The confirmation replaces the dialog from inside it, so cancelling returns to the unsaved edits.
+  const [confirming, setConfirming] = useState<'leave' | 'delete'>()
+  const [muted, setMuted] = useState(group.muted)
+  const goal = group.outcome ?? ''
+  const [outcome, setOutcome] = useState(goal)
+  const rule = group.replyMode ?? 'lead'
+  const [replyMode, setReplyMode] = useState(rule)
+  const limit = group.maxHopLimit ?? Math.max(...DEFAULT_HOP_CHOICES)
+  const hops = Math.min(group.maxHops ?? group.defaultHopLimit ?? limit, limit)
+  const [maxHops, setMaxHops] = useState(hops)
+  const [pickingHops, setPickingHops] = useState(false)
+  const hopChoices = [...new Set([...DEFAULT_HOP_CHOICES.filter(value => value <= limit), hops])].sort((a, b) => a - b)
   const current = group.lead ?? group.members[0] ?? ''
   const [name, setName] = useState(group.name)
   const [lead, setLead] = useState(current)
@@ -241,40 +322,96 @@ export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave
     ? t('aNameIsRequired')
     : takenNames.includes(name.trim().toLowerCase()) ? t('aGroupWithThisName')
       : name.length > 60 ? t('namesAreLimitedToCharacters') : ''
-  const dirty = name !== group.name || lead !== current
+  const muteChanged = muted !== (group.muted)
+  // An emptied goal keeps the stored one: a group always has a goal.
+  const goalChanged = outcome.trim() !== '' && outcome.trim() !== goal
+  const dirty = name !== group.name || lead !== current || muteChanged || goalChanged || replyMode !== rule || maxHops !== hops
   const save = (): void => {
-    onSave({ ...(name !== group.name ? { name: name.trim() } : {}), ...(lead !== current ? { lead } : {}) })
+    onSave({
+      ...(name !== group.name ? { name: name.trim() } : {}),
+      ...(lead !== current ? { lead } : {}),
+      ...(muteChanged ? { muted } : {}),
+      ...(goalChanged ? { outcome: outcome.trim() } : {}),
+      ...(replyMode !== rule ? { replyMode } : {}),
+      ...(maxHops !== hops ? { maxHops } : {}),
+    })
   }
   const danger = [
-    { title: t('leaveGroup'), desc: t('theGroupStaysForThe'), label: t('leave2'), onClick: onLeave },
+    { title: t('leaveGroup'), desc: t('theGroupStaysForThe'), label: t('leave2'), onClick: () => { setConfirming('leave') } },
     ...(group.by === self
-      ? [{ title: t('deleteGroup'), desc: t('theGroupAndItsConversation'), label: t('delete'), onClick: onDelete }]
+      ? [{ title: t('deleteGroup'), desc: t('theGroupAndItsConversation'), label: t('delete'), onClick: () => { setConfirming('delete') } }]
       : []),
   ]
+  const back = (): void => { setConfirming(undefined) }
+  // The tabbed dialog has no submit handler of its own, and focus can rest outside it after a confirmation closes.
+  // Subscribed again after every render, so the handler reads the current fields.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Enter' || isComposingKey(event) || !(event.metaKey || event.ctrlKey) || confirming !== undefined || !dirty || error !== '') return
+      event.preventDefault()
+      save()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => { window.removeEventListener('keydown', onKey, true) }
+  })
+  if (confirming === 'leave') return <LeaveDialog t={t} group={group} onClose={back} onConfirm={onLeave} />
+  if (confirming === 'delete') return <DeleteGroupDialog t={t} group={group} onClose={back} onConfirm={onDelete} />
   return (
     <SettingsDialog title={name} onTitle={setName} nameLabel={t('groupName')} closeLabel={t('close')} onClose={onClose}
-      description={error !== '' ? error : t('agentsMembers', { length: agents.length, p2: group.members.length - agents.length })}
-      danger={danger} dangerTitle={t('dangerZone')}
+      leading={<kit.AgentAvatar agentId={lead} name={dir.name(lead)} size={28} presence={false} />}
+      description={error !== '' ? error : t('agentsMembers', { agents: countText(t, 'count.agents', agents.length), members: countText(t, 'count.members', group.members.length - agents.length) })}
+      {...(loadActivity === undefined ? {} : {
+        tabs: {
+          label: t('settings'),
+          value: tab,
+          onChange: (id: string) => { setTab(id === 'activity' ? 'activity' : 'general') },
+          items: [{ id: 'general', label: t('general') }, { id: 'activity', label: t('activityLog') }],
+        },
+      })}
+      {...(tab === 'general' ? { danger } : {})} dangerTitle={t('dangerZone')}
       footer={dirty
         ? (
           <>
             <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-            <Button variant="primary" disabled={error !== ''} onClick={save}>{t('save')}</Button>
+            <Button variant="primary" disabled={error !== ''} onClick={save} kbd="⌘↵">{t('save')}</Button>
           </>
         )
         : undefined}>
-      <SettingRow label={t('leadAgent')} desc={t('withNoTheLeadDecides')}
-        control={(
-          <kit.PersonPicker
-            people={agents.map(id => ({ id, name: dir.name(id), kind: 'agent' as const, subtitle: t('agent') }))}
-            value={lead}
-            groupByKind={false}
-            ariaLabel={t('leadAgent')}
-            placeholder={t('choose')}
-            agentBadgeLabel={t('agent')}
-            onChange={(id) => { if (id !== null) setLead(id) }}
-          />
-        )} />
+      {tab === 'activity' && loadActivity !== undefined
+        ? <ActivityLog t={t} dir={dir} groupId={group.id} load={loadActivity} />
+        : (
+          <>
+            <SettingRow layout="stacked" label={t('sharedGoal')} desc={t('agentsCoordinateAroundIt')}
+              control={<QuietArea value={outcome} onChange={setOutcome} label={t('sharedGoal')} rows={2} />} />
+            <SettingRow label={t('leadAgent')} desc={t('withNoTheLeadDecides')}
+              control={(
+                <span className={css.quietEnd}>
+                  <kit.SelectMenu quiet value={lead} onChange={setLead} ariaLabel={t('leadAgent')}
+                    options={agents.map(id => ({ id, label: dir.name(id),
+                      art: <kit.AgentAvatar agentId={id} name={dir.name(id)} size={16} presence={false} /> }))} />
+                </span>
+              )} />
+            <SettingRow label={t('whoReplies')} desc={t(replyMode === 'all' ? 'everyAgentReplies' : 'whoAnswersFirst')}
+              control={(
+                <kit.Segmented<'lead' | 'mention' | 'all'> value={replyMode} onChange={setReplyMode} aria-label={t('whoReplies')}
+                  items={[{ id: 'lead', label: t('replyLead') }, { id: 'mention', label: t('replyMentioned') }, { id: 'all', label: t('replyAll') }]} />
+              )} />
+            <SettingRow label={t('maxHandoffs')} desc={t('capOnHandoffs')}
+              control={(
+                <span className={css.quietEnd}>
+                  <Menu open={pickingHops} onClose={() => { setPickingHops(false) }} align="end" selectedId={String(maxHops)}
+                    items={hopChoices.map(value => ({ id: String(value), label: String(value) }))}
+                    onSelect={(id) => { setMaxHops(Number(id)); setPickingHops(false) }}
+                    anchor={(
+                      <Button variant="ghost" size="sm" aria-label={t('maxHandoffs')} aria-expanded={pickingHops}
+                        onClick={() => { setPickingHops(!pickingHops) }}>{maxHops}<IconChevronDownOutlineRegular size={12} /></Button>
+                    )} />
+                </span>
+              )} />
+            <SettingRow label={t('mute')} desc={t('needsYouStillNotifies')}
+              control={<kit.Switch checked={muted} onChange={setMuted} label={t('mute')} />} />
+          </>
+        )}
     </SettingsDialog>
   )
 }
@@ -297,6 +434,7 @@ export interface SearchBarProps {
  */
 export function SearchBar({ t, dir, messages, onJump, onClose }: SearchBarProps) {
   const [query, setQuery] = useState('')
+  const [cursor, setCursor] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
@@ -322,35 +460,44 @@ export function SearchBar({ t, dir, messages, onJump, onClose }: SearchBarProps)
   }, [onClose])
   const needle = query.trim().toLowerCase()
   const results = needle === '' ? [] : messages.filter(message => !message.deleted && message.text.toLowerCase().includes(needle))
+  const current = Math.min(cursor, Math.max(0, results.length - 1))
+  const jump = (id: string): void => { onJump?.(id); onClose() }
   return (
     <div ref={containerRef} className={css.searchBar} role="search" data-comms-search-bar="">
-      <div className={css.searchBarHead}>
-        <div className={`${css.field} ${css.searchField}`}>
-          <IconSearchOutlineRegular size={14} />
-          <input ref={ref} value={query} placeholder={t('searchThisConversation')} aria-label={t('search')}
-            onChange={(event) => { setQuery(event.target.value) }} onKeyDown={(event) => { if (event.key === 'Escape') onClose() }} />
-          {results.length > 0 && <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{results.length}</span>}
-        </div>
-        <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('close')} onClick={onClose} />
+      <div className={`${css.field} ${css.searchField}`}>
+        <IconSearchOutlineRegular size={16} />
+        <input ref={ref} value={query} placeholder={t('searchThisConversation')} aria-label={t('search')}
+          onChange={(event) => { setCursor(0); setQuery(event.target.value) }}
+          onKeyDown={(event) => {
+            if (isComposingKey(event)) return
+            if (event.key === 'Escape') onClose()
+            const hit = results[current]
+            if (hit === undefined) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              setCursor((current + (event.key === 'ArrowUp' ? -1 : 1) + results.length) % results.length)
+            }
+            if (event.key === 'Enter') { event.preventDefault(); jump(hit.id) }
+          }} />
+        {results.length > 0 && <span className={`${css.caption} ${css.c3}`}>{results.length}</span>}
       </div>
-      {needle !== '' && (
-        <div className={`${css.pop} ${css.searchPop}`} data-comms-search-results="">
-          {results.map(message => (
-            <button key={message.id} type="button" className={css.popItem} style={{ height: 48 }} onClick={() => { onJump?.(message.id); onClose() }}>
-              <PersonAvatar dir={dir} id={message.from} size={24} />
-              <span className={`${css.grow} ${css.col}`}>
-                <span className={`${css.caption} ${css.c3}`}>{dir.name(message.from)} · {hhmm(message.at)}</span>
-                <span className={css.trunc}><EntityRichText text={message.text} interactive={false} /></span>
-              </span>
-            </button>
-          ))}
-          {results.length === 0 && (
-            <div className={`${css.col} ${css.uiReg} ${css.c1}`} style={{ padding: '20px 12px', alignItems: 'center' }}>
-              {t('noResultsFor', { p1: query.trim() })}
-            </div>
-          )}
-        </div>
-      )}
+      <div className={`${css.pop} ${css.searchPop}`} data-comms-search-results="">
+        {results.map((message, index) => (
+          <button key={message.id} type="button" className={css.popItem} data-active={index === current} style={{ height: 48 }}
+            onClick={() => { jump(message.id) }}>
+            <PersonAvatar dir={dir} id={message.from} size={24} presence={false} />
+            <span className={`${css.grow} ${css.col}`}>
+              <span className={`${css.caption} ${css.c3}`}>{dir.name(message.from)} · {hhmm(message.at)}</span>
+              <span className={css.trunc}><EntityRichText text={message.text} interactive={false} /></span>
+            </span>
+          </button>
+        ))}
+        {results.length === 0 && (
+          <div className={`${css.col} ${css.uiReg} ${css.c1}`} style={{ padding: '20px 12px', alignItems: 'center' }}>
+            {needle === '' ? t('typeToSearch') : t('noResultsFor', { p1: query.trim() })}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

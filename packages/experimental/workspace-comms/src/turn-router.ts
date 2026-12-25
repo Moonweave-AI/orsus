@@ -141,26 +141,41 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 }
 
-function findUnprefixedNameMentions(text: string, roster: readonly RoomAgentProfile[]): string[] {
+/**
+ * Find the roster names that occur in a text, longest name first. A Latin name must stand as a whole word.
+ * @param text - text to search.
+ * @param roster - agent profiles to look for.
+ * @param minLength - shortest trimmed name that counts.
+ * @returns one hit per resident with the matched range.
+ */
+export function findRosterNames(
+  text: string,
+  roster: readonly RoomAgentProfile[],
+  minLength: number,
+): { readonly id: string; readonly index: number; readonly end: number }[] {
   const sorted = [...roster]
-    .filter(agent => agent.name.trim().length >= 2)
+    .filter(agent => agent.name.trim().length >= minLength)
     .sort((left, right) => right.name.length - left.name.length)
-  const hits: { readonly index: number; readonly id: string }[] = []
+  const hits: { readonly id: string; readonly index: number; readonly end: number }[] = []
   const seen = new Set<string>()
   for (const agent of sorted) {
-    const escaped = escapeRegExp(agent.name.trim())
-    const isAscii = /^[A-Za-z0-9._\-\s]+$/u.test(agent.name.trim())
+    const trimmed = agent.name.trim()
+    const escaped = escapeRegExp(trimmed)
+    const isAscii = /^[A-Za-z0-9._\-\s]+$/u.test(trimmed)
     const pattern = isAscii
       ? new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`, 'iu')
       : new RegExp(escaped, 'iu')
     const match = pattern.exec(text)
     if (match !== null && !seen.has(agent.resident)) {
       seen.add(agent.resident)
-      hits.push({ index: match.index, id: agent.resident })
+      hits.push({ id: agent.resident, index: match.index, end: match.index + match[0].length })
     }
   }
-  hits.sort((left, right) => left.index - right.index)
-  return hits.map(hit => hit.id)
+  return hits
+}
+
+function findUnprefixedNameMentions(text: string, roster: readonly RoomAgentProfile[]): string[] {
+  return findRosterNames(text, roster, 2).sort((left, right) => left.index - right.index).map(hit => hit.id)
 }
 
 function lastActiveAgentTurn(turns: readonly RecentRoomTurn[], eligibleIds: ReadonlySet<string>): RecentRoomTurn | undefined {

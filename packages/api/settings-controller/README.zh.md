@@ -29,7 +29,9 @@ kind: "package-reference"
 
 `settings.describe()` 返回部署信息，以及在 `redactSecrets: true` 下读取的所有 namespace。`settings.update`、`settings.replace` 与 `settings.mutate` 暴露 settings 服务的三种写入操作，并返回该 namespace 的新脱敏视图；陈旧写入使用 `settings/conflict`，其他提供方拒绝使用 `settings/rejected`。主目录补丁或启动参数覆盖了拟写入的设置时，`settings/rejected` 的 `details.reason` 为 `overridden`。
 
-仅所有者可用的 `mcp` Remote 列出 MCP 服务器的连接状态与工具数，测试草稿配置、重新连接、执行 OAuth 登录（`oauthBegin`、`oauthComplete`、`oauthStatus`、`oauthRevoke`），并通过 `configEditor` 添加或移除本地服务器。授权服务器把浏览器送回 Host 路由 `/api/mcp.oauth-callback`（仅所有者会话），该路由完成 `state` 与进行中登录匹配的那一次登录，因此无需粘贴地址。仅所有者可用的 `pluginConfig` Remote 列出 profile 条目并编辑单个条目的配置层；`describe` 返回 schema、继承值、覆盖值、生效值、被更高层覆盖的键，以及不含值的 `secrets`（`{path, set}`）。成员会被 `mcp/forbidden` 或 `plugin-config/forbidden` 拒绝，两个 namespace 都不在受限 peer 允许列表中。
+仅所有者可用的 `mcp` Remote 列出 MCP 服务器的连接状态与工具数，测试草稿配置、重新连接、执行 OAuth 登录（`oauthBegin`、`oauthComplete`、`oauthStatus`、`oauthRevoke`），并通过 `configEditor` 添加或移除本地服务器。授权服务器把浏览器送回 Host 路由 `/api/mcp.oauth-callback`（仅所有者会话），该路由完成 `state` 与进行中登录匹配的那一次登录，因此无需粘贴地址。连接的 `lastError` 发送时会隐藏其中可识别的凭据。仅所有者可用的 `pluginConfig` Remote 列出 profile 条目并编辑单个条目的配置层；`describe` 返回 schema、继承值、覆盖值、生效值、被更高层覆盖的键，以及不含值的 `secrets`（`{path, set}`）。成员会被 `mcp/forbidden` 或 `plugin-config/forbidden` 拒绝，两个 namespace 都不在受限 peer 允许列表中。
+
+仅限所有者的 `skillFolders` Remote 列出受信任的项目文件夹和项目技能未加载的工作区文件夹，并给出各文件夹中的技能名称，可信任其中一个待信任文件夹或撤销信任；见 [skill-filesystem](../../skill/skill-filesystem/README.zh.md)。
 
 `settings.openSettingsDocument()` 准备提供方持有的文档，并用原生文本编辑器打开；该方法不接受浏览器提供的文件系统目标。
 

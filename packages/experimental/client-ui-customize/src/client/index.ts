@@ -1,4 +1,6 @@
-/** Browser entry of the Customize and Automations pages: registers both panels, their sidebar entries, breadcrumbs, and config slots. */
+/** Browser entry of the Plugins and Automations pages: registers the panels, sidebar entries, breadcrumbs, Settings sections, and slots. */
+// Type-only: the `skills.folders` slot declaration.
+import type {} from '@moonweaveai/orsus-client-ui-skill/client'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type { Crumb, MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
@@ -9,13 +11,19 @@ import type {} from '@moonweaveai/orsus-client-ui-settings-models/client'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type {} from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { CUSTOMIZE_PANEL_ID as PANEL_ID } from '@moonweaveai/orsus-client-ui-slots'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { registerAgentWindow } from './agent-window/index.ts'
+import { connectorToolView } from './app-views/index.ts'
 import { AutomationsPage } from './Automations.tsx'
+import { automationServices } from './automations/register.ts'
+import { ReminderSource, type ReminderModel, type ReminderSessions } from './reminders.ts'
 import { Customize } from './Customize.tsx'
 import { AutomationsIcon, CustomizeIcon } from './CustomizeIcon.tsx'
 import { CustomizeController } from './controller.ts'
+import { AppsSettings } from './directory/AppsSettings.tsx'
+import { connectApps } from './directory/connect-apps.ts'
 import { en, NS, zh, type CustomizeKey } from './locales.ts'
-import { memberPage } from './member-page.ts'
 import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from './Settings.tsx'
 import { SettingsController } from './settings-controller.ts'
 import {
@@ -33,14 +41,25 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
   }
 }
 
-/** Main panel id of the Customize page. */
-export const PANEL_ID = 'customize' as MainPanelId
+export { PANEL_ID }
 
 /** Main panel id of the standalone Automations page. */
 export const AUTOMATIONS_PANEL_ID = 'automations' as MainPanelId
 
 /** Browser services required before the panels are mounted. */
 export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess']
+
+/** What either catalog registration call of `remote.pluginMarket` answers. */
+interface RemoteCatalogRegistrationLike {
+  readonly ok: boolean
+  readonly value?: {
+    readonly url: string
+    readonly title?: string | { readonly en: string; readonly zh?: string }
+    readonly entriesCount?: number
+    readonly alreadyRegistered?: boolean
+  }
+  readonly error?: { readonly message?: string }
+}
 
 /** Structural reader for `remote.pluginMarket` when the optional plugin market bundle is mounted. */
 interface RemotePluginMarketLike {
@@ -72,26 +91,8 @@ interface RemotePluginMarketLike {
       }[]
     }
   }>
-  registerMarketplaceCatalog?(input: MarketplaceCatalogRegistrationInput): Promise<{
-    readonly ok: boolean
-    readonly value?: {
-      readonly url: string
-      readonly title?: string | { readonly en: string; readonly zh?: string }
-      readonly entriesCount?: number
-      readonly alreadyRegistered?: boolean
-    }
-    readonly error?: { readonly message?: string }
-  }>
-  addSource?(input: MarketplaceCatalogRegistrationInput): Promise<{
-    readonly ok: boolean
-    readonly value?: {
-      readonly url: string
-      readonly title?: string | { readonly en: string; readonly zh?: string }
-      readonly entriesCount?: number
-      readonly alreadyRegistered?: boolean
-    }
-    readonly error?: { readonly message?: string }
-  }>
+  registerMarketplaceCatalog?(input: MarketplaceCatalogRegistrationInput): Promise<RemoteCatalogRegistrationLike>
+  addSource?(input: MarketplaceCatalogRegistrationInput): Promise<RemoteCatalogRegistrationLike>
 }
 
 interface RemoteSessionCatalogLike {
@@ -169,19 +170,31 @@ function createMarketClient(ctx: Context): MarketClient {
       const remote = raw as RemotePluginMarketLike
       if (typeof remote.listIndexes !== 'function' || typeof remote.search !== 'function') return []
       const indexes = await remote.listIndexes()
-      if (!indexes.ok || indexes.value === undefined || indexes.value.length === 0) return []
+      if (!indexes.ok || indexes.value === undefined) {
+        throw new Error('Could not list marketplace indexes')
+      }
+      if (indexes.value.length === 0) return []
       const trimmed = query.trim()
       const out: MarketSearchEntry[] = []
       const seen = new Set<string>()
+      let healthyIndexes = 0
+      let firstFailure: string | undefined
       for (const index of indexes.value) {
-        if (index.error !== undefined) continue
+        if (index.error !== undefined) {
+          firstFailure ??= index.error
+          continue
+        }
         const result = await remote.search(index.url, {
           ...(trimmed === '' ? {} : { text: trimmed }),
           sort: { kind: trimmed === '' ? 'index' : 'relevance' },
           offset: 0,
           limit: 40,
         })
-        if (!result.ok || result.value?.entries === undefined) continue
+        if (!result.ok || result.value?.entries === undefined) {
+          firstFailure ??= `Could not search marketplace index ${index.url}`
+          continue
+        }
+        healthyIndexes += 1
         const indexTitle = textOf(result.value.title ?? index.title, '')
         for (const entry of result.value.entries) {
           if (seen.has(entry.name)) continue
@@ -219,6 +232,9 @@ function createMarketClient(ctx: Context): MarketClient {
             ...(metadata === undefined ? {} : { metadata }),
           })
         }
+      }
+      if (healthyIndexes === 0) {
+        throw new Error(firstFailure ?? 'Could not load marketplace index')
       }
       return out
     },
@@ -343,17 +359,48 @@ export function apply(ctx: Context): void {
   })
   const market = createMarketClient(ctx)
   const getConfigForm = (namespace: string) => ctx.get('configForms')?.get<Record<string, unknown>>(namespace)
-  const openAutomations = (): void => { ctx.layout.selectPanel(AUTOMATIONS_PANEL_ID) }
   const loadModels = (): Promise<readonly ModelOption[]> => fetchModelOptions(ctx)
+  const connected = connectApps(ctx)
+  void ctx.plugin(connectorToolView)
+  registerAgentWindow(ctx, {
+    controller: customize,
+    integrations: connected,
+    openAutomationsPanel: () => { ctx.layout.selectPanel(AUTOMATIONS_PANEL_ID) },
+    openCustomizeTab: (tab) => {
+      window.location.hash = tab === 'apps' ? '#/plugins' : `#/plugins/${tab}`
+    },
+  })
+  const openSession = (title: string, text: string): void => {
+    // An empty prompt opens the session without sending; the text then waits in the message box.
+    void kit.openSessionWithPrompt({
+      get: name => kit.optionalService(ctx, name),
+      title,
+      prompt: '',
+      closePanel: () => { ctx.layout.selectPanel(null) },
+    }).then((opened) => {
+      if (opened === undefined) return
+      const conversation = kit.optionalService(ctx, 'conversation') as {
+        readonly input?: { readonly shell?: (id: string) => { readonly setDraft?: (draft: string) => void } }
+      } | undefined
+      conversation?.input?.shell?.(opened.id).setDraft?.(text)
+    })
+  }
+  const openAutomationEditor = (connection: string, trigger: string): void => {
+    window.location.hash = `#/automations/new?${new URLSearchParams({ connection, trigger }).toString()}`
+    ctx.layout.selectPanel(AUTOMATIONS_PANEL_ID)
+  }
 
   ctx.effect(() => { customize.start(); settings.start(); return () => undefined }, 'client-ui-customize: load the kinds')
   const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
   const authOptions = { onSignIn: openSignIn }
-  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Customize, () => t('error.unauthenticated'), authOptions)
-  const AuthorizedAutomations = memberPage(ctx.uiSpaceMemberAccess, AutomationsPage, () => t('error.unauthenticated'), authOptions)
-  const AuthorizedWorkspace = memberPage(ctx.uiSpaceMemberAccess, WorkspaceSettings, () => t('error.unauthenticated'), authOptions)
-  const AuthorizedAgents = memberPage(ctx.uiSpaceMemberAccess, AgentsSettings, () => t('error.unauthenticated'), authOptions)
-  const AuthorizedCredentials = memberPage(ctx.uiSpaceMemberAccess, CredentialsSettings, () => t('error.unauthenticated'), authOptions)
+  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Customize, () => t('error.unauthenticated'), authOptions)
+  const AuthorizedAutomations = kit.memberPage(
+    ctx.uiSpaceMemberAccess, AutomationsPage, () => t('error.unauthenticated'), authOptions,
+  )
+  const AuthorizedWorkspace = kit.memberPage(ctx.uiSpaceMemberAccess, WorkspaceSettings, () => t('error.unauthenticated'), authOptions)
+  const AuthorizedAgents = kit.memberPage(ctx.uiSpaceMemberAccess, AgentsSettings, () => t('error.unauthenticated'), authOptions)
+  const AuthorizedApps = kit.memberPage(ctx.uiSpaceMemberAccess, AppsSettings, () => t('error.unauthenticated'), authOptions)
+  const AuthorizedCredentials = kit.memberPage(ctx.uiSpaceMemberAccess, CredentialsSettings, () => t('error.unauthenticated'), authOptions)
 
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
@@ -364,21 +411,72 @@ export function apply(ctx: Context): void {
       'plugins.bundle.activation': { kind: 'keyed', scope: 'root' },
       'plugins.bundle.config': { kind: 'keyed', scope: 'root' },
       'plugins.row.config': { kind: 'keyed', scope: 'root' },
+      'plugins.add.actions': { kind: 'list', scope: 'root' },
+      'plugins.detail.actions': { kind: 'list', scope: 'root' },
+      'plugins.detail.badge': { kind: 'list', scope: 'root' },
+      'plugins.detail.section': { kind: 'list', scope: 'root' },
+      'skills.folders': { kind: 'list', scope: 'root' },
     },
     inject: () => ({
-      hooks: { model: customize.source, nav: navStore, configSlots },
+      hooks: { model: customize.source, integrations: connected.source, nav: navStore, configSlots },
       commands: customize,
+      apps: connected.commands,
       market,
       getConfigForm,
-      openAutomations,
+      openSession,
+      openAutomationEditor,
+      setCrumb,
     }),
   }, Authorized))
 
+  const reminders = createSnapshotStore<ReminderModel>({ status: 'refused', rows: [] })
+  let reminderSource: ReminderSource | undefined
+  const reminderCommands = {
+    reload: (): void => { void reminderSource?.reload() },
+    remove: (id: Parameters<ReminderSource['remove']>[0]): Promise<boolean> => reminderSource?.remove(id) ?? Promise.resolve(false),
+    openSession: (id: string): void => {
+      const uiWorkspace = kit.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (sessionId: string) => void } | undefined
+      uiWorkspace?.openSession?.(id)
+    },
+  }
+  ctx.inject(['remote', 'remote.schedule'], (scope) => {
+    scope.effect(() => {
+      const source = new ReminderSource({
+        schedule: scope.remote.schedule,
+        store: scope.workspaceStore,
+        sessions: () => (kit.optionalService(scope, 'sessions') as { readonly list?: ReminderSessions } | undefined)?.list,
+        subscribeChanged: listener => scope.remote.$on('schedule/changed', listener),
+        subscribeReset: listener => scope.on('connection/reset', listener),
+      })
+      reminderSource = source
+      const stopMirror = source.source.subscribe(() => { reminders.set(source.source.getSnapshot()) })
+      reminders.set(source.source.getSnapshot())
+      const stop = source.start()
+      return () => {
+        stop()
+        stopMirror()
+        reminderSource = undefined
+        reminders.set({ status: 'refused', rows: [] })
+      }
+    }, 'client-ui-customize: session reminders')
+  })
+
+  const automations = automationServices(ctx, () => t('au.draftTitle'))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: AUTOMATIONS_PANEL_ID,
     locale: NS,
-    inject: () => ({ hooks: { model: customize.source }, commands: customize }),
+    inject: () => {
+      const propose = automations.propose()
+      return {
+        hooks: { model: customize.source, reminders, apps: automations.apps, models: automations.models },
+        commands: customize,
+        reminderCommands,
+        sessionTitle: automations.sessionTitle,
+        setCrumb: setAutomationsCrumb,
+        ...(propose === undefined ? {} : { propose }),
+      }
+    },
   }, AuthorizedAutomations))
 
   ctx.effect(() => {
@@ -414,6 +512,10 @@ export function apply(ctx: Context): void {
   }
   section('workspace', 19, () => t('spaceAndMembers'), AuthorizedWorkspace)
   section('agents', 20, () => t('agents'), AuthorizedAgents)
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'apps', order: 21, locale: NS, label: () => t('settings.apps'),
+    inject: () => ({ hooks: { integrations: connected.source }, apps: connected.commands, getConfigForm }),
+  }, AuthorizedApps))
   ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
     name: 'settings.models.footer', id: 'credentials', order: 20, locale: NS,
     inject: () => ({ hooks: { model: settings.source }, commands: settings }),
@@ -429,11 +531,31 @@ export function apply(ctx: Context): void {
   }, 'client-ui-customize: space name')
 
   const customizeCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: PANEL_ID, label: t('customize') }])
+  let entry: { readonly name: string; readonly back: () => void } | undefined
+  const publishCrumbs = (): void => {
+    customizeCrumbs.set(entry === undefined
+      ? [{ id: PANEL_ID, label: t('customize') }]
+      : [{ id: PANEL_ID, label: t('customize'), select: entry.back }, { id: 'plugins-entry', label: entry.name }])
+  }
+  function setCrumb(name: string | null, back: () => void): void {
+    entry = name === null ? undefined : { name, back }
+    publishCrumbs()
+  }
   const automationsCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: AUTOMATIONS_PANEL_ID, label: t('automations') }])
+  let rule: { readonly name: string; readonly back: () => void } | undefined
+  const publishAutomationsCrumbs = (): void => {
+    automationsCrumbs.set(rule === undefined
+      ? [{ id: AUTOMATIONS_PANEL_ID, label: t('automations') }]
+      : [{ id: AUTOMATIONS_PANEL_ID, label: t('automations'), select: rule.back }, { id: 'automations-rule', label: rule.name }])
+  }
+  function setAutomationsCrumb(name: string | null, back: () => void): void {
+    rule = name === null ? undefined : { name, back }
+    publishAutomationsCrumbs()
+  }
   ctx.effect(() => {
     const stop = ctx.locale.subscribe(() => {
-      customizeCrumbs.set([{ id: PANEL_ID, label: t('customize') }])
-      automationsCrumbs.set([{ id: AUTOMATIONS_PANEL_ID, label: t('automations') }])
+      publishCrumbs()
+      publishAutomationsCrumbs()
     })
     const unregisterCustomize = ctx.breadcrumbs.register(PANEL_ID, customizeCrumbs)
     const unregisterAutomations = ctx.breadcrumbs.register(AUTOMATIONS_PANEL_ID, automationsCrumbs)

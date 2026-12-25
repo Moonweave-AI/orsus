@@ -39,7 +39,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 let compiled: string
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-command-link-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-command-link-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const launcher = join(root, 'desktop-launcher')
   await writeFile(launcher, 'desktop\n', { mode: 0o755 })
@@ -48,7 +48,7 @@ async function fixture() {
 
 describe.skipIf(process.platform === 'win32')('macOS command entry ownership', () => {
   beforeAll(async () => {
-    compiled = await mkdtemp(join(tmpdir(), 'dsh-command-control-'))
+    compiled = await mkdtemp(join(tmpdir(), 'orsus-command-control-'))
     if (process.platform === 'darwin') prepareCommandLink(compiled, process.arch === 'arm64' ? 'arm64' : 'x64', '13.0')
   })
   afterAll(async () => { if (compiled !== undefined) await rm(compiled, { recursive: true, force: true }) })

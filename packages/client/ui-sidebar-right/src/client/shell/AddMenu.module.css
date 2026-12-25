@@ -1,0 +1,69 @@
+/* Items of the add-tool menu, inside the docking kit's menu surface. */
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  width: 230px;
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+}
+
+.menu hr {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--dsw-border-subtle);
+}
+
+.item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
+  color: var(--dsw-text-1);
+  font: inherit;
+  font-size: var(--dsw-font-size-13);
+  text-align: start;
+  cursor: pointer;
+}
+
+.item svg {
+  flex: none;
+}
+
+.item span {
+  flex: 1;
+  min-width: 0;
+}
+
+.item small {
+  display: block;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-11);
+}
+
+.item kbd {
+  color: var(--dsw-text-3);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+}
+
+.item:disabled {
+  color: var(--dsw-text-disabled);
+  cursor: default;
+}
+
+.item:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+.item:hover:enabled {
+  background: var(--dsw-state-hover);
+}

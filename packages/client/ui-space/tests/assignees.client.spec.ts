@@ -1,6 +1,6 @@
 /** Assignee choices cover every agent the Space accepts, and explain why one cannot execute a task. */
 import { describe, expect, it } from 'vitest'
-import { directoryAssignee, directoryRunRefusal, recordAssignees } from '../src/client/assignees.ts'
+import { commentAgentAuthors, directoryAssignee, directoryRunRefusal, recordAssignees } from '../src/client/assignees.ts'
 import { taskAssigneeCandidates } from '../src/client/SpaceWorkTaskForm.tsx'
 import type { SpaceScreen } from '../src/client/store-types.ts'
 
@@ -41,5 +41,22 @@ describe('without a loaded Space', () => {
 
   it('offers nobody while no snapshot or directory is available', () => {
     expect(recordAssignees(null)).toEqual({ agents: [], former: [] })
+  })
+})
+
+describe('agents that sign comments', () => {
+  it('names Space agents, listed directory agents and the comment authors the Host names', () => {
+    const picture = { kind: 'image' as const, blobId: 'face' }
+    const mono = { kind: 'monogram' as const }
+    const agents = [{ id: 'builder', name: 'Builder', avatar: picture }, { id: 'clerk', name: 'Clerk', avatar: mono }]
+    const signed = { ...snapshot, agents, directoryAgents: [scout], commentAuthors: [{ id: 'rover', name: 'Rover' }] } as
+      object as NonNullable<SpaceScreen['snapshot']>
+    expect(commentAgentAuthors(signed, { face: 'blob:face' })).toEqual([
+      { id: 'builder', name: 'Builder', avatar: picture, src: 'blob:face' },
+      { id: 'clerk', name: 'Clerk', avatar: mono, src: undefined },
+      { id: scout.id, name: scout.name }, { id: 'rover', name: 'Rover' },
+    ])
+    const { directoryAgents: _directoryAgents, ...bare } = snapshot
+    expect(commentAgentAuthors(bare, {})).toEqual([])
   })
 })

@@ -35,7 +35,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, expandTurnProcesses, newEnglishPage, saveFailureShot } from './support.ts'
+import { openGeneralSettings, expandTurnProcesses, newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/clickable-links-gallery', import.meta.url))
 const UI_EXPECTED = fileURLToPath(new URL('./expected/clickable-links-gallery/ui.expected.md', import.meta.url))
@@ -347,10 +347,10 @@ describe('web e2e: clickable links gallery', () => {
 
   it.skipIf(MODE === 'record')('renders every clickable link and artifact form of the settled turn', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-clickable-links-gallery'))
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     await expect.poll(() => page.getByText(DONE, { exact: true }).count(), { timeout: 15_000 }).toBe(1)
@@ -404,6 +404,8 @@ describe('web e2e: clickable links gallery', () => {
         for (const { row, long } of failedCommands) {
           const exitBadge = row.getByText('exit code 1', { exact: true })
           await exitBadge.waitFor()
+          // The colour-scheme switch is transitioned; compare colours once it has finished.
+          await row.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
           for (const width of ['760px', '260px']) {
             await row.evaluate((element, value) => { element.style.width = value }, width)
             const geometry = await exitBadge.evaluate((badge) => {
@@ -418,7 +420,7 @@ describe('web e2e: clickable links gallery', () => {
                 inline: Math.abs(badgeRect.top - textRect.top) < 5,
                 truncated: description.scrollWidth > description.clientWidth,
                 ellipsis: getComputedStyle(description).textOverflow === 'ellipsis',
-                singleLine: Math.abs(rowRect.height - textRect.height) < 1,
+                singleLine: Math.abs(textRect.height - Number.parseFloat(getComputedStyle(description).lineHeight)) < 1,
                 height: rowRect.height,
                 gap: badgeRect.left - textRect.right,
               }
@@ -428,7 +430,7 @@ describe('web e2e: clickable links gallery', () => {
             expect(geometry.fits, context).toBe(true)
             expect(geometry.inline, context).toBe(true)
             expect(geometry.singleLine, context).toBe(true)
-            expect(geometry.height, context).toBeCloseTo(24, 0)
+            expect(geometry.height, context).toBeCloseTo(36, 0)
             if (long || width === '760px') expect(geometry.truncated, context).toBe(long)
             expect(geometry.ellipsis, context).toBe(true)
             expect(geometry.gap, context).toBeCloseTo(8, 0)
@@ -449,6 +451,11 @@ describe('web e2e: clickable links gallery', () => {
       await fetchPopup.close()
     }
     expect(await page.locator('[data-web="fetch"]').count()).toBe(0)
+    // A failed command opens by itself.
+    for (const description of ['Run the lint gate', 'Build the site']) {
+      const failed = page.locator('[data-sample="bash"]').filter({ hasText: description })
+      expect(await failed.getAttribute('aria-expanded')).toBe('true')
+    }
     // A row-center click can hit a nested summary link and invoke its opener;
     // right-edge clicks expand the card itself.
     for (const row of [
@@ -462,8 +469,12 @@ describe('web e2e: clickable links gallery', () => {
     ]) {
       const toggle = page.getByRole('button', { name: row }).first()
       await toggle.waitFor({ timeout: 10_000 })
-      const box = await toggle.boundingBox()
-      await toggle.click(box === null ? {} : { position: { x: box.width - 8, y: box.height / 2 } })
+      // A row that is already open would close on a click.
+      if (await toggle.getAttribute('aria-expanded') !== 'true') {
+        const box = await toggle.boundingBox()
+        await toggle.click(box === null ? {} : { position: { x: box.width - 8, y: box.height / 2 } })
+      }
+      await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true')
     }
     const noExitCommand = page.locator('[data-sample="bash"]').filter({ hasText: 'Build the site' })
     expect(await noExitCommand.getAttribute('data-state')).toBe('error')
@@ -497,8 +508,8 @@ describe('web e2e: clickable links gallery', () => {
     // The link language itself — ARIA records none of it, so pin the computed
     // styles: link-blue 500-weight text, no underline at rest, dotted underline
     // on hover, and a leading currentColor glyph. Light theme, so the link
-    // alias resolves to the Orsus brand purple.
-    const LINK_PURPLE = 'rgb(111, 73, 230)'
+    // alias resolves to the Orsus accent text color.
+    const LINK_COLOR = 'rgb(74, 83, 174)'
     const styleOf = async (target: ReturnType<Page['locator']>, property: string): Promise<string> =>
       target.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property)
     const guideLink = markdown.locator(`a[href="${GUIDE_URL}"]`).first()
@@ -508,7 +519,7 @@ describe('web e2e: clickable links gallery', () => {
       ['search source', sourceLink.first()],
       ['fetch url', page.locator(`[data-web="fetch"] a[href="${FETCH_URL}"]`)],
     ] as const) {
-      expect.soft(await styleOf(link, 'color'), `${name} color`).toBe(LINK_PURPLE)
+      expect.soft(await styleOf(link, 'color'), `${name} color`).toBe(LINK_COLOR)
       expect.soft(await styleOf(link, 'font-weight'), `${name} weight`).toBe('500')
       expect.soft(await styleOf(link, 'text-decoration-line'), `${name} at rest`).toBe('none')
       expect.soft(await link.locator('svg').count(), `${name} glyph`).toBe(1)
@@ -527,7 +538,7 @@ describe('web e2e: clickable links gallery', () => {
     await mentions.first().hover()
     expect(await styleOf(mentions.first(), 'text-decoration-style')).toBe('dotted')
     // The excluded grey affordance: tool-row file links keep their own color.
-    expect(await styleOf(page.locator('button[class*="fileLink"]').first(), 'color')).not.toBe(LINK_PURPLE)
+    expect(await styleOf(page.locator('button[class*="fileLink"]').first(), 'color')).not.toBe(LINK_COLOR)
 
     // Ordinary message HTTP(S) links delegate to the right Sidebar Browser.
     await guideLink.click()
@@ -536,9 +547,9 @@ describe('web e2e: clickable links gallery', () => {
     await markdown.locator(`a[href="${HTTP_URL}"]`).click()
     await expect.poll(() => browserAddress.inputValue()).toBe(HTTP_URL)
 
-    await openSettings(page, 'en')
+    await openGeneralSettings(page, 'en')
     await page.getByRole('button', { name: 'In-App Sidebar', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Default Browser', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'Default Browser', exact: true }).click()
     await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value).toMatchObject({ linkOpening: 'new-tab' })
     await page.keyboard.press('Escape')
     const popupPromise = page.waitForEvent('popup')
@@ -553,9 +564,9 @@ describe('web e2e: clickable links gallery', () => {
     }
 
     await page.reload()
-    await openSettings(page, 'en')
+    await openGeneralSettings(page, 'en')
     await page.getByRole('button', { name: 'Default Browser', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'In-App Sidebar', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'In-App Sidebar', exact: true }).click()
     await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value).toMatchObject({ linkOpening: 'sidebar' })
     await page.keyboard.press('Escape')
     await guideLink.click()

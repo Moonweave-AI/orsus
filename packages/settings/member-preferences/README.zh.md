@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-member-preferences` 在 `member_preferences` 存储域中为每个成员键保存一条偏好记录。每次写入都带上调用方读取时的版本号；版本过期时以 `conflict` 失败，页面重新读取而不是覆盖。变更会发出 `member-preferences/changed`。
+`orsus-member-preferences` 在 `member_preferences` 存储域中为每个成员键保存一条偏好记录。每次写入都带上调用方读取时的版本号；版本过期时以 `conflict` 失败，页面重新读取而不是覆盖。变更会发出 `member-preferences/changed`。
 
 ## 目录
 
@@ -24,7 +24,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在 `storageDomain` 之后挂载本插件。它提供 `ctx.memberPreferences`，包含 `get`、`update`、`reset`、`saveTheme` 和 `deleteTheme`。每位成员最多保存 50 个自定义主题，名称不可重复。Host 所有者 Peer 通过 `dsh-api-settings-controller` 中的 `memberPreferences` Remote 访问；`isQuietNow` 判断免打扰时段，结束早于开始时跨午夜。`home` 字段保存首页分区顺序、隐藏的分区 id 和成员上次离开首页的时间。补丁中的列表会替换已存列表，空列表恢复页面默认值，该字段出现之前保存的记录读作默认值，`reset` 不改变该字段。档案还以 `places` 保存侧边栏的收藏与最近列表（最多 12 个收藏和 8 个最近，每项为面板 id 与标签）；`update` 一次替换一个列表，`places` 出现之前保存的记录读作空列表。
+在 `storageDomain` 之后挂载本插件。它提供 `ctx.memberPreferences`，包含 `get`、`update`、`reset`、`saveTheme` 和 `deleteTheme`。每位成员最多保存 50 个自定义主题，名称不可重复。尚未保存任何内容的成员读到内置默认值，或插件通过 `registerStartingAppearance` 提供的外观（`ui-theme` 提供其主机级设置）；首次写入会保存这些值，`reset` 恢复内置外观。Host 所有者 Peer 通过 `orsus-api-settings-controller` 中的 `memberPreferences` Remote 访问；`isQuietNow` 判断免打扰时段，结束早于开始时跨午夜。`home` 字段保存首页分区顺序、隐藏的分区 id 和成员上次离开首页的时间。补丁中的列表会替换已存列表，空列表恢复页面默认值，该字段出现之前保存的记录读作默认值，`reset` 不改变该字段。档案还以 `places` 保存侧边栏的收藏与最近列表（最多 12 个收藏和 8 个最近，每项为面板 id 与标签）；`update` 一次替换一个列表，`places` 出现之前保存的记录读作空列表。
 
 `@moonweaveai/orsus-member-preferences/member-identity` 子路径导出 Host 使用方共用的成员解析辅助函数：`activeAccountReader` 与 `extractActiveUserId` 读取可选的 `orsusAccount` 服务，`observeActiveAccountUserId` 跟踪 `orsus-account/identity-changed` 事件和账户服务的晚挂载，`resolveVerifiedSpaceMemberId` 读取可选的 `verifiedSpaceMember` 查询。
 

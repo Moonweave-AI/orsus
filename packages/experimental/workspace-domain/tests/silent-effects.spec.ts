@@ -32,6 +32,25 @@ describe('silent actions and effects', () => {
     expect(domain.activity({}, human(guest)).items).toEqual([])
   })
 
+  it('keeps no copy of what a read answered, so a repeated request reads again', async () => {
+    const host = await setup()
+    hosts.push(host)
+    const { domain, owner, human } = host
+    const calls = { read: 0, change: 0 }
+    for (const name of ['read', 'change'] as const) {
+      domain.registerAction(`file.${name}`, {
+        authority: 'routine', input: z.object({}),
+        plan: () => ({
+          target: { kind: 'file', id: EntityId('f') }, text: { key: `file.${name}` }, silent: true, reads: name === 'read',
+          apply: () => Promise.resolve({ value: calls[name] += 1, patches: [] }),
+        }),
+      })
+    }
+    const act = (action: string) => domain.act(action, {}, human(owner), { requestId: action })
+    expect([await act('file.read'), await act('file.read')]).toMatchObject([{ value: 1 }, { value: 2 }])
+    expect([await act('file.change'), await act('file.change')]).toMatchObject([{ value: 1 }, { value: 1 }])
+  })
+
   it('publishes effects with the patches and leaves them out of the undo check', async () => {
     const host = await setup()
     hosts.push(host)

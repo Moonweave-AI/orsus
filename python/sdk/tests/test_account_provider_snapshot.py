@@ -12,11 +12,11 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'apps' / 'cli' / 'lib' / 'bin.js'
 
 
-@pytest.mark.skipif(not CLI.exists(), reason='requires the built dsh profile runtime')
+@pytest.mark.skipif(not CLI.exists(), reason='requires the built orsus profile runtime')
 def test_account_provider_signout_snapshot(tmp_path: Path) -> None:
     with OrsusHarness(
-        dsh_bin=str(CLI),
-        dsh_home=str(tmp_path / 'home'),
+        orsus_bin=str(CLI),
+        orsus_home=str(tmp_path / 'home'),
         cwd=str(tmp_path),
         profile='sdk',
         patches=(str(ROOT / 'snapshots' / 'sdk' / 'account-provider-signout' / 'cordis.yml'),),

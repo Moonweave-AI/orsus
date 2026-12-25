@@ -8,6 +8,7 @@ import { EntityRegistryService } from '@moonweaveai/orsus-client-ui-entity-surfa
 import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { apply, FILES_PANEL_ID, inject } from '../src/client/index.ts'
+import { en } from '../src/client/locales.ts'
 import type { FNode } from '../src/client/data.ts'
 import { getFs } from '../src/client/store.ts'
 
@@ -60,6 +61,7 @@ async function mountFiles(items: readonly FNode[] = NODES) {
   } as never)
   ctx.provide('remote', { workspace: { get: () => Promise.resolve({ ok: false }) } } as never)
   ctx.provide('remote.workspace', {} as never)
+  ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => ({ revision: 0, signal: undefined }), subscribe: () => () => {} } as never)
   ctx.provide('entityRegistry', registry)
   const locale = new LocaleRuntime(ctx)
   locale.setLocale('en')
@@ -124,12 +126,36 @@ describe('Files entity adapters', () => {
       status: 'ready',
       title: 'src',
       subtitle: 'src',
-      badge: '1 items',
+      badge: '1 item',
       icon: 'folder',
     })
     const folderAdapter = registry.getAdapter('folder')!
     render(folderAdapter.renderEmbed!({ ref: { kind: 'folder', id: 'dir-src' }, snapshot: folderSnap, open: vi.fn() }))
     expect(screen.getByText('app.ts')).toBeTruthy()
+    cleanup()
+
+    // The embed row peeks, or opens the main view with a modifier key held.
+    const embedOpen = vi.fn()
+    render(fileAdapter.renderEmbed!({ ref: { kind: 'file', id: 'file-app' }, snapshot: fileSnap, open: embedOpen }))
+    const row = screen.getByRole('button', { name: /app\.ts/ })
+    fireEvent.click(row)
+    fireEvent.click(row, { metaKey: true })
+    fireEvent.click(row, { ctrlKey: true })
+    expect(embedOpen.mock.calls).toEqual([['peek'], ['main'], ['main']])
+    cleanup()
+
+    // A trashed file's embed offers no Open button.
+    render(fileAdapter.renderEmbed!({ ref: { kind: 'file', id: 'file-old' }, snapshot: trashedSnap, open: embedOpen }))
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull()
+    cleanup()
+
+    // A folder card lists the names inside it, or says that there are none.
+    render(folderAdapter.renderHover!({ ref: { kind: 'folder', id: 'dir-src' }, snapshot: folderSnap, open: vi.fn() }))
+    expect(screen.getByText('app.ts')).toBeTruthy()
+    cleanup()
+    const emptied = { ...folderSnap, data: undefined }
+    render(folderAdapter.renderHover!({ ref: { kind: 'folder', id: 'dir-src' }, snapshot: emptied, open: vi.fn() }))
+    expect(screen.getByText(en.thisFolderIsEmpty)).toBeTruthy()
     cleanup()
 
     // Search returns live files and folders (excluding trashed items)

@@ -18,6 +18,7 @@ export const NEVER_REASON: Readonly<Record<string, readonly [string, string]>> =
   'secrets.read': ['智能体不能读取密钥', 'Agents cannot read secrets'],
   'act.frozen': ['冻结或已归档的智能体不能行动', 'A frozen or archived agent cannot act'],
   'act.viewer': ['查看者只能阅读', 'Viewers can only read'],
+  'act.manager-decides': ['只有空间所有者或管理员可以批准此操作', 'Only a Space owner or admin can approve this'],
   'allowance.grant-by-agent': ['只有成员能授予临时许可', 'Only members can grant an allowance'],
   'settings.agent-change': ['智能体不能修改自主程度', 'Agents cannot change autonomy'],
 }

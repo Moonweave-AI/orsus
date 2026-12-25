@@ -1,6 +1,6 @@
 /** Sidebar icons for the Customize and Automations entries. */
 import type { ReactNode } from 'react'
-import { CalendarClock, Puzzle } from 'lucide-react'
+import { conceptIcons } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Props forwarded by the sidebar panel list slot. */
 export interface SidebarGlyphProps {
@@ -13,7 +13,7 @@ export interface SidebarGlyphProps {
  * @returns the rendered glyph.
  */
 export function CustomizeIcon({ size }: SidebarGlyphProps): ReactNode {
-  return <Puzzle size={size} strokeWidth={1.6} aria-hidden="true" />
+  return <conceptIcons.plugin size={size} />
 }
 
 /**
@@ -22,5 +22,5 @@ export function CustomizeIcon({ size }: SidebarGlyphProps): ReactNode {
  * @returns the rendered glyph.
  */
 export function AutomationsIcon({ size }: SidebarGlyphProps): ReactNode {
-  return <CalendarClock size={size} strokeWidth={1.6} aria-hidden="true" />
+  return <conceptIcons.automation size={size} />
 }

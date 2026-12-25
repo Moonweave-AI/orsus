@@ -67,6 +67,17 @@ describe('InlineApprovalBar', () => {
     expect(act).toHaveBeenCalledTimes(1)
   })
 
+  it('offers only the scopes the Host accepts', () => {
+    renderBar(() => Promise.resolve({ ok: true }), { current: entry({ sessionless: true }) })
+    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Always allow' })).toBeTruthy()
+    cleanup()
+    renderBar(() => Promise.resolve({ ok: true }), { current: entry({ repeatable: false, onceOnly: true }) })
+    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeTruthy()
+  })
+
   it('grants for the session when the request is repeatable', async () => {
     const act = vi.fn<InlineApprovalAct>(() => Promise.resolve({ ok: true }))
     renderBar(act)

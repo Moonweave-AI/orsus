@@ -1,39 +1,46 @@
+/* Property value: a quiet pill. `add` is an unset property, drawn dashed. */
 .pill {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  max-width: 220px;
-  padding: 0 8px;
+  height: var(--dsw-control-h-sm);
+  max-width: 240px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 6px;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--dsw-border-subtle);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
+  border-radius: var(--dsw-radius-control);
+  background: var(--dsw-control-fill);
+  color: var(--dsw-text-1);
+  font: var(--dsw-type-label);
   cursor: pointer;
-  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard);
+  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard), color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .pill > svg {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .pill:hover,
 .pill[aria-expanded='true'] {
-  background: var(--dsw-field-hover);
+  background: var(--dsw-control-fill-hover);
 }
 
-.pill[data-empty] {
-  color: var(--dsw-alias-label-tertiary);
-  font-weight: 400;
+.pill[data-empty] { color: var(--dsw-text-3); }
+
+.pill[data-variant='add'] {
+  border: 1px dashed var(--dsw-border-default);
+  background: transparent;
+  color: var(--dsw-text-3);
 }
+
+.pill[data-variant='add']:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+
+.pill:disabled { color: var(--dsw-text-disabled); cursor: default; }
 
 .pill:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
 }
 
 .value {
@@ -41,4 +48,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .pill { min-height: 40px; }
 }

@@ -25,7 +25,7 @@ Compaction replaces older messages with a summary, but the session log keeps the
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this plugin next to a compaction backend when the model should be able to recover detail a summary dropped. It needs `ctx.tools` and `ctx.sessionQuery` and reads only the calling agent's own session. The shipped `dsh` base does not mount it.
+Mount this plugin next to a compaction backend when the model should be able to recover detail a summary dropped. It needs `ctx.tools` and `ctx.sessionQuery` and reads only the calling agent's own session. The shipped `orsus` base does not mount it.
 
 ### Minimal configuration
 
@@ -65,7 +65,7 @@ An id that is not a committed compaction of the calling session is refused with 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The tool is a pure function of the session log. It takes an exact cut of the calling session through `ctx.sessionQuery.observeSession`, an asynchronous read, and releases the lease before returning. It uses none of the synchronous readers that the [synchronous-read deprecation](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) bans. The cut exposes the whole event array, and every call scans it to rebuild the segment index, because `ctx.sessionQuery` offers no windowed read of one segment's events and the log has no segment projection; the deprecation note's requirement that each read cover only the requested window is therefore not yet met (see Known Limitations). The tool attests `effect: 'read'`, and its results are untrusted input to `dsh-experimental-taint`, which lowers the Session's trust for the rest of the turn because a recalled span may hold fetched pages, MCP results, or other outside content.
+The tool is a pure function of the session log. It takes an exact cut of the calling session through `ctx.sessionQuery.observeSession`, an asynchronous read, and releases the lease before returning. It uses none of the synchronous readers that the [synchronous-read deprecation](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) bans. The cut exposes the whole event array, and every call scans it to rebuild the segment index, because `ctx.sessionQuery` offers no windowed read of one segment's events and the log has no segment projection; the deprecation note's requirement that each read cover only the requested window is therefore not yet met (see Known Limitations). The tool attests `effect: 'read'`, and its results are untrusted input to `orsus-experimental-taint`, which lowers the Session's trust for the rest of the turn because a recalled span may hold fetched pages, MCP results, or other outside content.
 
 A segment exists when a `compaction/summary` event is followed by the checkpoint `user/message` carrying the same `compactionId`. A summary whose replacement never landed replaced nothing and is not listed. The transcript renders every event in the summary's `shadowedSeqs` that derives a message, in surface order: text blocks verbatim, reasoning as `[reasoning] …`, tool calls as `[tool-call <name>] <arguments>`, and any other block as its type name.
 

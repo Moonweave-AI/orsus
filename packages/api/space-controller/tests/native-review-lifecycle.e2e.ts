@@ -40,8 +40,9 @@ it('retains real scoped decisions after recovery and refuses missing, revoked, s
         calls: 3, taskStatus: 'review', accepted: 0, decisions: 0 }),
       expect.objectContaining({ mode: 'revoked', phase: 'failed', failureCode: 'decision_rejected', continuationCount: 0,
         calls: 2, accepted: 0, decisions: 0 }),
-      expect.objectContaining({ mode: 'stale', phase: 'failed', failureCode: 'decision_rejected', continuationCount: 0,
-        calls: 2, accepted: 0, decisions: 0 }),
+      // A later working edit neither retargets the review nor becomes approved: the submitted revision is accepted.
+      expect.objectContaining({ mode: 'stale', phase: 'approved', failureCode: null, continuationCount: 1, calls: 5,
+        taskStatus: 'done', accepted: 1, decisions: 1, reviewedSubmittedRevision: true, outputEditedLater: true }),
       expect.objectContaining({ mode: 'no_reviewer', phase: null, calls: 0, accepted: 0, decisions: 0,
         automaticReason }),
     ])

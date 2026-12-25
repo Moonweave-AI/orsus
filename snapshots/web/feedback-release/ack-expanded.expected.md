@@ -1,29 +1,27 @@
-- banner:
-  - navigation "Session hierarchy": Reply with the single word
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Reply with the single word
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Reply with the single word LIGHTHOUSE and stop. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Analysis completed" [expanded]
-- button "Think The user wants me to reply with a single word. Let me comply."
-- paragraph: LIGHTHOUSE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- 'button "feedback Feedback recorded for session session-{{uuid}} Anonymous user: {{uuid}}."'
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps · {{throughput}} tok/s": 1 turns 1 steps{{throughput}} tok/s
-- button "7.8K tok · Cache hit 99%": 7.8K tokCache hit 99%
-- button "6% of context used": 6%
+  - text: Reply with the single word LIGHTHOUSE and stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Think"
+  - paragraph: LIGHTHOUSE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - 'button "feedback Feedback recorded for session session-{{uuid}} Anonymous user: {{uuid}}."'
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 1 step · {{throughput}} tok/s": 1 turn 1 step{{throughput}} tok/s
+  - button "7.8K tok · Cache hit 99%": 7.8K tokCache hit 99%
+  - button "6% of context used": 6%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

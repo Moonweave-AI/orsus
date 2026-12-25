@@ -1,6 +1,6 @@
 /** Persistent transcript cards and pending-review sidebar navigation. */
 import { useEffect } from 'react'
-import { FileTypeIcon, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, FileTypeIcon, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SubmittedPlan } from './plan.ts'
 import type {} from './plan-definition.ts'
@@ -78,6 +78,6 @@ export function PlanReviewOpen({ review, requestKey, openReview, useSidebarMount
     openReview(review, requestKey)
     actions.markOpened(identity)
   }, [identity, opened, mounted, openReview, review, requestKey, actions])
-  return <button type="button" className={css.reviewLink} title={t('preview.open')} aria-label={t('preview.open')}
-    onClick={() => { openReview(review, requestKey) }}>{t('preview.full')}<IconChevronRightOutlineRegular size={14} /></button>
+  return <Button variant="ghost" size="xs" title={t('preview.open')} aria-label={t('preview.open')}
+    onClick={() => { openReview(review, requestKey) }}>{t('preview.full')}<IconChevronRightOutlineRegular size={14} /></Button>
 }

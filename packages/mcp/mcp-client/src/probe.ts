@@ -5,7 +5,7 @@
  */
 
 import { Client, type OAuthClientProvider } from '@modelcontextprotocol/client'
-import { PINNED_PROTOCOL_VERSION } from './connection.ts'
+import { resolveProtocolPolicy, versionNegotiationOf } from './connection.ts'
 import { createTransport } from './transport.ts'
 import type { Config } from './index.ts'
 
@@ -15,8 +15,10 @@ export type McpProbeResult =
     readonly ok: true
     /** Tools the server lists; none are registered. */
     readonly tools: readonly { readonly name: string; readonly description?: string }[]
-    /** `modern` for the pinned 2026-07-28 revision; a server that needs a session handshake fails the test instead. */
+    /** `modern` for the 2026-07-28 revision, `legacy` for the `initialize` handshake. */
     readonly protocolEra: string
+    /** Revision the server and client agreed on. */
+    readonly protocolVersion?: string
     readonly durationMs: number
   }
   | {
@@ -39,7 +41,10 @@ export async function testMcpServer(config: Config, authProvider?: OAuthClientPr
   if (config.placement === 'environment') {
     return { ok: false, error: 'a server placed in an environment starts only for its Agent and cannot be tested from settings', durationMs: 0 }
   }
-  const client = new Client({ name: 'orsus-mcp-client-test', version: '0.0.1' }, { versionNegotiation: { mode: { pin: PINNED_PROTOCOL_VERSION } } })
+  const client = new Client(
+    { name: 'orsus-mcp-client-test', version: '0.0.1' },
+    { versionNegotiation: versionNegotiationOf(resolveProtocolPolicy(config, `mcp-client(${config.serverName})`)) },
+  )
   const transport = createTransport(config, authProvider)
   const signal = AbortSignal.timeout(config.toolCallTimeoutMs)
   try {
@@ -47,7 +52,9 @@ export async function testMcpServer(config: Config, authProvider?: OAuthClientPr
     const listed = client.getServerCapabilities()?.tools === undefined
       ? { tools: [] }
       : await client.listTools(undefined, { cacheMode: 'refresh', signal })
+    const revision = client.getNegotiatedProtocolVersion()
     return {
+      ...revision === undefined ? {} : { protocolVersion: revision },
       ok: true, protocolEra: client.getProtocolEra() ?? 'unknown', durationMs: Date.now() - started,
       tools: listed.tools.map(tool => ({ name: tool.name, ...tool.description === undefined ? {} : { description: tool.description } })),
     }

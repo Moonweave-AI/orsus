@@ -262,9 +262,9 @@ export class SshTransport implements HelperTransport {
     }
     const isWindows = this.platform === 'win32'
     if (!isWindows) {
-      this.directory = await mkdtemp('/tmp/dsh-ssh-')
+      this.directory = await mkdtemp('/tmp/orsus-ssh-')
     } else if (this.config.resolveSecret !== undefined) {
-      this.directory = await mkdtemp(join(tmpdir(), 'dsh-ssh-'))
+      this.directory = await mkdtemp(join(tmpdir(), 'orsus-ssh-'))
     }
     if (this.closed || signal?.aborted) throw new Error('SSH connection closed before startup')
 

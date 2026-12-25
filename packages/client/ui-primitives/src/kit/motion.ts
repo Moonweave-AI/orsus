@@ -58,7 +58,7 @@ export function useDragLift(onStart?: (event: ReactDragEvent) => void, onEnd?: (
  * Sliding indicator for tab-like rows. The container exposes `--ix` and `--iw` (left offset and width of the element matching `selector`);
  * CSS draws one pseudo-element at those values and transitions it. The first measurement does not animate
  * (`data-ind="ready"` is set a frame later).
- * Re-measures when `dep` changes and when the container resizes.
+ * Re-measures when `dep` changes, when the container or one of its children resizes, and when a child is added or removed.
  * @param selector - CSS selector of the active child, for example `[aria-selected="true"]`.
  * @param dep - value that changes when the active item changes.
  * @returns a ref for the container, which needs `position: relative`.
@@ -68,20 +68,30 @@ export function useIndicator<T extends HTMLElement>(selector: string, dep: unkno
   useLayoutEffect(() => {
     const container = ref.current
     if (container === null) return
+    const watched = new WeakSet<Element>()
     const measure = () => {
+      for (const child of container.children) {
+        if (sizes === undefined || watched.has(child)) continue
+        watched.add(child)
+        sizes.observe(child)
+      }
       const active = container.querySelector<HTMLElement>(selector)
       if (active === null) { container.removeAttribute('data-ind'); return }
       container.style.setProperty('--ix', `${active.offsetLeft}px`)
       container.style.setProperty('--iw', `${active.offsetWidth}px`)
       if (container.dataset['ind'] === undefined) {
         container.dataset['ind'] = 'set'
-        requestAnimationFrame(() => { container.dataset['ind'] = 'ready' })
+        // Without animation frames the indicator stays unanimated.
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { container.dataset['ind'] = 'ready' })
       }
     }
+    // Without ResizeObserver the indicator still follows `dep` and added or removed children.
+    const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    const items = new MutationObserver(measure)
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(container)
-    return () => { observer.disconnect() }
+    sizes?.observe(container)
+    items.observe(container, { childList: true })
+    return () => { sizes?.disconnect(); items.disconnect() }
   }, [selector, dep])
   return ref
 }

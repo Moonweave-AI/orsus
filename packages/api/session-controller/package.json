@@ -115,7 +115,10 @@
     "@moonweaveai/orsus-util-workspace-path": "workspace:*",
     "@moonweaveai/orsus-workspace": "workspace:*",
     "@moonweaveai/orsus-workspace-changes": "workspace:*",
-    "@moonweaveai/orsus-working-directory": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/orsus-tool-present": {
@@ -182,6 +185,9 @@
     "@moonweaveai/orsus-workspace": "workspace:*",
     "@moonweaveai/orsus-workspace-changes": "workspace:*",
     "@types/mime-types": "^3.0.1",
-    "@moonweaveai/orsus-working-directory": "workspace:*"
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-compaction": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-sandbox-policy": "workspace:*"
   }
 }

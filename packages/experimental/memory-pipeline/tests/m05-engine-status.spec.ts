@@ -92,6 +92,7 @@ describe('M05 unified EngineStatusSnapshot diagnostics', () => {
       reportWarning: () => undefined,
       idleFlushMs: 30_000,
       flushDeadlineMs: 5_000,
+      retryMs: 1_000,
       maxTrackedSessions: 8,
       timerHost: {
         setTimeout: (cb, ms) => setTimeout(cb, ms),

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-subprocess-remote-helper` 使用具名 remote-helper 连接实现 `ctx.subprocess`。可执行文件查找、普通进程、fd 7 控制流及终端会话与配套远端文件系统在同一环境中运行。远端原生进程管理器负责终止与静止状态；消费方继续负责命令语义、输出上限与执行截止时限。
+`orsus-subprocess-remote-helper` 使用具名 remote-helper 连接实现 `ctx.subprocess`。可执行文件查找、普通进程、fd 7 控制流及终端会话与配套远端文件系统在同一环境中运行。远端原生进程管理器负责终止与静止状态；消费方继续负责命令语义、输出上限与执行截止时限。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将本提供方与来自 [`dsh-remote-helper`](../remote-helper/README.zh.md) 的具名连接（或 [`dsh-ssh`](../ssh/README.zh.md) 等 Cordis 连接服务）及其文件系统提供方一同挂载。通过 `connection`（默认 `'ssh'`）指定连接名称。`resolveExecutable()` 检查远端可执行文件命名空间；完整的 spawn 请求提供远端 cwd、环境、流处置方式及清理宽限期。
+将本提供方与来自 [`orsus-remote-helper`](../remote-helper/README.zh.md) 的具名连接（或 [`orsus-ssh`](../ssh/README.zh.md) 等 Cordis 连接服务）及其文件系统提供方一同挂载。通过 `connection`（默认 `'ssh'`）指定连接名称。`resolveExecutable()` 检查远端可执行文件命名空间；完整的 spawn 请求提供远端 cwd、环境、流处置方式及清理宽限期。
 
 普通 spawn 在远端分配过程中返回句柄。管道 stdin 和可选双工控制端点在分配过程中接受写入。终端分配、写入、前台检查、信号及终止均保留异步接口。
 

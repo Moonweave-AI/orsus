@@ -49,14 +49,14 @@ describe('platform home patch', () => {
   it('keeps the composed JSONL row config and sets the plaintext compression the Worker requires', () => {
     expect(platformHomePatch(repoRoot, 'web')).toEqual([{
       id: 'session-persistence-jsonl',
-      config: { root: { __jsExpr: "dshHomePath('sessions')" }, compression: 'none' },
+      config: { root: { __jsExpr: "orsusHomePath('sessions')" }, compression: 'none' },
     }])
   })
 })
 
 describe('image layout', () => {
   function subject(test: TestContext): { root: string; installation: string } {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-image-installation-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-image-installation-'))
     test.onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     mkdirSync(join(root, 'subject/lib'), { recursive: true })
     writeFileSync(join(root, 'subject/package.json'), JSON.stringify({ name: 'subject', files: ['lib'], exports: { '.': './lib/index.js' } }))
@@ -83,16 +83,46 @@ describe('image layout', () => {
     })
   })
 
+  it('reports only the requested modules the worker host does not answer', (test) => {
+    const { root, installation } = subject(test)
+    const answered = ['process', 'node:process', 'node:tls', 'node:readline', 'node:sea']
+    writeFileSync(join(root, 'subject/lib/index.js'), [...answered, 'node:dgram']
+      .map((name, index) => `import * as used${index} from '${name}'\nexport const value${index} = used${index}`).join('\n'))
+    const result = packVfsImage({
+      profile: 'web', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
+      workspaces: new Map([['subject', join(root, 'subject')]]), resolveFrom: root, entries: [],
+    })
+    expect(result.unresolvedExternalRequests).toEqual(['node_modules/subject/lib/index.js: "node:dgram"'])
+  })
+
+  it('packs a node_modules folder that a package publishes inside its build, and not the installed one beside it', (test) => {
+    const { root, installation } = subject(test)
+    mkdirSync(join(root, 'subject/lib/node_modules/bundled'), { recursive: true })
+    mkdirSync(join(root, 'subject/node_modules/installed'), { recursive: true })
+    writeFileSync(join(root, 'subject/lib/index.js'), "export { bundled } from './node_modules/bundled/index.js'")
+    writeFileSync(join(root, 'subject/lib/node_modules/bundled/index.js'), 'export const bundled = 1')
+    writeFileSync(join(root, 'subject/node_modules/installed/index.js'), 'export const installed = 1')
+    writeFileSync(join(root, 'subject/package.json'), JSON.stringify({ name: 'subject', exports: { '.': './lib/index.js' } }))
+    const result = packVfsImage({
+      profile: 'web', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
+      workspaces: new Map([['subject', join(root, 'subject')]]), resolveFrom: root, entries: [],
+    })
+    expect(result.unresolvedExternalRequests).toEqual([])
+    expect(Object.keys(result.files).filter(name => name.startsWith('node_modules/subject/')).sort()).toEqual([
+      'node_modules/subject/lib/index.js', 'node_modules/subject/lib/node_modules/bundled/index.js', 'node_modules/subject/package.json',
+    ])
+  })
+
   it('writes the home patch the image app-boot reads, keeping expression values', (test) => {
     const { root, installation } = subject(test)
-    const homePatch = [{ id: 'session-persistence-jsonl', config: { root: { __jsExpr: "dshHomePath('sessions')" }, compression: 'none' } }]
+    const homePatch = [{ id: 'session-persistence-jsonl', config: { root: { __jsExpr: "orsusHomePath('sessions')" }, compression: 'none' } }]
     const result = packVfsImage({
       profile: 'web', roster: ['subject'], installation: { name: '@scope/app', manifest: installation },
       workspaces: new Map([['subject', join(root, 'subject')]]), resolveFrom: root, entries: [], homePatch,
     })
     expect(HOME_PATCH_PATH).toBe('home/cordis.patch.yml')
     const text = new TextDecoder().decode(result.files[HOME_PATCH_PATH])
-    expect(text).toContain("!!js dshHomePath('sessions')")
+    expect(text).toContain("!!js orsusHomePath('sessions')")
     expect(yaml.load(text, { schema: entryListSchema })).toEqual(homePatch)
   })
 

@@ -1,12 +1,12 @@
 /** Activity dialog: every logged change to tasks, projects, labels, milestones, views, and blocks, with Undo. */
 
 import { useEffect, useState } from 'react'
-import { Undo2 } from 'lucide-react'
-import { Dialog, EntityRichText, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Eye, RotateCcw, Undo2, WifiOff } from 'lucide-react'
+import { Button, Dialog, EmptyState, EntityRichText, ErrorState, kit, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { Translate } from '../locales.ts'
 import { Who } from './parts.tsx'
-import { useName, usePersonOf, useT, useWork, type Id } from './model.tsx'
+import { storeResultError, useName, usePersonOf, useT, useWithdrawUndo, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'
 
 const { cx } = kit
@@ -82,6 +82,29 @@ export function entryText(t: Translate, entry: ActivityEntry): string {
 }
 
 /**
+ * Banners for a viewer and for a lost connection.
+ * @param props.viewer - the member can only read.
+ * @param props.offline - the change stream is down; the bar is left out while the shell shows its connection bar.
+ * @param props.onRetry - reloads the page's data.
+ * @returns the banners, or nothing.
+ */
+export function StateBanners({ viewer, offline, onRetry }: { viewer: boolean; offline: boolean; onRetry: () => void }) {
+  const t = useT()
+  const { hostBanner } = useWork()
+  return (
+    <>
+      {viewer && <div className={cx(css['banner'], css['pj-sbanner'])} data-v="info" role="status"><Eye size={16} />{t('viewerBanner')}</div>}
+      {offline && hostBanner !== true && (
+        <div className={cx(css['banner'], css['pj-sbanner'])} data-v="warning" role="status">
+          <WifiOff size={16} />{t('offlineBanner')}<span className={css['grow']} />
+          <Button size="xs" variant="ghost" icon={<RotateCcw size={14} />} onClick={onRetry}>{t('retryConnection')}</Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
  * The dialog.
  * @param props.onClose - closes the dialog.
  * @param props.onOpenTask - opens a task from its row.
@@ -89,21 +112,31 @@ export function entryText(t: Translate, entry: ActivityEntry): string {
  */
 export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; onOpenTask: (id: string) => void }) {
   const t = useT(); const ago = useAgo(); const work = useWork(); const personOf = usePersonOf(); const push = kit.useLabToast()
+  const withdrawUndo = useWithdrawUndo()
+  const { openAgentSettings } = work
   const [who, setWho] = useState<'all' | 'human' | 'agent'>('all')
   const [rows, setRows] = useState<readonly ActivityEntry[]>([])
+  const [load, setLoad] = useState<'loading' | 'ok' | 'error'>('loading')
   const [tick, setTick] = useState(0)
   const [now] = useState(() => Date.now())
   useEffect(() => {
     let live = true
-    void work.activity({ limit: 80 }).then((r) => { if (live && r.ok) setRows(r.value.items) })
+    void work.activity({ limit: 80 }).then((r) => {
+      if (!live) return
+      if (r.ok) setRows(r.value.items)
+      setLoad(r.ok ? 'ok' : 'error')
+    })
     return () => { live = false }
   }, [work, tick])
-  const shown = rows.filter(e => MINE_KINDS.has(e.target.kind) && (who === 'all' || e.actor.kind === who))
+  const all = rows.filter(e => MINE_KINDS.has(e.target.kind))
+  const shown = all.filter(e => who === 'all' || e.actor.kind === who)
   return (
-    <Dialog title={t('activity')} description={t('everyChangeByAMember')} width={640} closeLabel={t('close')} onClose={onClose} footer={<><span className={css['grow']} /><Button variant="primary" onClick={onClose}>{t('done')}</Button></>}>
+    <Dialog title={t('activity')} description={t('everyChangeByAMember')} width={680} closeLabel={t('close')} onClose={onClose} footer={<><span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('done')}</Button></>}>
       <div className={cx(css['row'], css['gap2'])}>
-        <span className={cx(css['grow'], css['t-caption'], css['c3'])}>{t('agentsAccessIsManagedIn')}</span>
-        <kit.Segmented variant="light" aria-label={t('filter')} value={who} onChange={setWho} items={[{ id: 'all', label: t('all') }, { id: 'human', label: t('members') }, { id: 'agent', label: t('agents') }]} />
+        <span className={cx(css['grow'], css['t-caption'], css['c3'])}>{t('agentsAccessIsManagedIn')}
+          {openAgentSettings !== undefined && <> <button type="button" className={css['pj-textlink']} onClick={() => { onClose(); openAgentSettings() }}>{t('openSettings')}</button></>}
+        </span>
+        <kit.Segmented aria-label={t('filter')} value={who} onChange={setWho} items={[{ id: 'all', label: t('all') }, { id: 'human', label: t('members') }, { id: 'agent', label: t('agents') }]} />
       </div>
       <ol className={css['pj-log']} aria-label={t('activity')}>
         {shown.map((e) => {
@@ -117,14 +150,21 @@ export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; o
               </div>
               {e.result === 'pending' && <kit.Badge v="warning">{t('waiting')}</kit.Badge>}
               {e.target.kind === 'task' && <Button size="xs" variant="ghost" onClick={() => { onOpenTask(e.target.id); onClose() }}>{e.actor.kind === 'agent' ? t('review') : t('open')}</Button>}
-              {e.undoable && e.result === 'applied' && (
-                <Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { void work.undo(e.id).then((r) => { if (r.ok) { push({ v: 'success', title: t('undone2') }); setTick(n => n + 1) } }) }}>{t('undo')}</Button>
+              {!work.readOnly && e.undoable && e.result === 'applied' && (
+                <Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { withdrawUndo(); void work.undo(e.id).then((r) => { if (r.ok) { push({ v: 'success', title: t('undone2') }); setTick(n => n + 1) } else push({ v: 'error', title: storeResultError(r, t) }) }) }}>{t('undo')}</Button>
               )}
             </li>
           )
         })}
-        {shown.length === 0 && <li className={cx(css['t-ui-reg'], css['c3'])}>{t('noActivityYet')}</li>}
       </ol>
+      {shown.length === 0 && (load === 'loading' ? <SkeletonRows avatar label={t('activity.loading')} />
+        : load === 'error' ? (
+          <ErrorState compact title={t('activity.loadFailed')} desc={t('error.safeDesc')} retryLabel={t('retry')}
+            onRetry={() => { setLoad('loading'); setTick(n => n + 1) }} />
+        ) : all.length > 0 ? (
+          <EmptyState compact illustration="search-none" title={t('activity.filterEmpty')} body={t('activity.filterEmptyDesc')}
+            action={<Button variant="primary" size="md" onClick={() => { setWho('all') }}>{t('activity.showAll')}</Button>} />
+        ) : <EmptyState compact illustration="history" title={t('noActivityYet')} body={t('activity.emptyDesc')} />)}
     </Dialog>
   )
 }

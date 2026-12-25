@@ -32,7 +32,7 @@ export const THEME_ACCENTS = ['indigo', 'violet', 'teal', 'green', 'amber', 'ros
 /** Persisted personal accent preset. */
 export type ThemeAccent = typeof THEME_ACCENTS[number]
 
-/** Accent applied until the user selects a different preset. */
+/** The stored value of the theme default: no preset is applied and the active theme's own accent shows. */
 export const DEFAULT_ACCENT: ThemeAccent = 'indigo'
 
 /** Row density validated at the settings boundary, defaulting to the standard spacing. */

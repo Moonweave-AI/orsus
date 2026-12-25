@@ -1,6 +1,7 @@
 - insert:
     - id: org-test-resident
       name: '@moonweaveai/orsus-experimental-resident'
+      config: { requireToolPolicy: true }
     - id: org-test-inbox
       name: '@moonweaveai/orsus-experimental-human-inbox'
     - id: org-test-space-peer
@@ -18,7 +19,16 @@
       name: '@moonweaveai/orsus-experimental-workforce'
     - id: org-test-objectives
       name: '@moonweaveai/orsus-experimental-objectives'
+    - id: org-test-autonomy
+      name: '@moonweaveai/orsus-experimental-autonomy'
     - id: org-test-automations
       name: '@moonweaveai/orsus-experimental-automations'
     - id: org-test-goals-pages
       name: '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'
+    - id: org-test-workspace-domain
+      name: '@moonweaveai/orsus-experimental-workspace-domain'
+    # Home lists the inbox through the workspace domain.
+    - id: org-test-workspace-comms
+      name: '@moonweaveai/orsus-experimental-workspace-comms'
+    - id: org-test-workspace-store
+      name: '@moonweaveai/orsus-experimental-client-workspace-store'

@@ -11,14 +11,19 @@
  */
 import { Context, Service } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
 import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import type { MessageId } from '@moonweaveai/orsus-api-remotes/client'
 import type { MessageFeedbackItem, MessageFeedbackVersion } from '@moonweaveai/orsus-message-feedback/types'
 import type { CommandDecoration } from '@moonweaveai/orsus-client-ui-commands/client'
-import type { FeedbackDialogInjected, MessageFeedbackInjected } from '../src/client/slots.ts'
+import { FeedbackOverlayHost } from '../src/client/FeedbackDialog.tsx'
+import { en } from '../src/client/locales.ts'
+import type {
+  FeedbackDialogInjected, FeedbackOverlayInjected, FeedbackOverlayProps, MessageFeedbackInjected,
+} from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
@@ -36,7 +41,7 @@ const seeded: MessageFeedbackItem = {
 }
 
 /** Boot the plugin over fake faces; the Remote namespaces record every call. */
-async function bench(options: { recordResult?: unknown; recordCarrier?: unknown } = {}) {
+async function bench(options: { recordResult?: unknown; recordCarrier?: unknown; shellOverlay?: boolean } = {}) {
   const ctx = new Context()
   const calls: { method: string; request: unknown }[] = []
   // The generated face wraps every business result in the carrier envelope.
@@ -76,6 +81,7 @@ async function bench(options: { recordResult?: unknown; recordCarrier?: unknown 
     children: {
       'conversation.chat.assistant-actions': { kind: 'list', scope: 'session' },
       'conversation.input.overlay': { kind: 'list', scope: 'session' },
+      ...(options.shellOverlay === true ? { 'shell.overlay': { kind: 'list', scope: 'root' } } : {}),
     },
   } as never, (() => null) as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
@@ -176,6 +182,43 @@ describe('ui-message-feedback browser plugin', () => {
     expect(b.calls).toEqual([])
     await b.fiber.dispose()
     expect(b.ctx.get('feedbackUi')).toBeUndefined()
+  })
+
+  it('opens inactive Session feedback immediately in shell.overlay without duplicating mounted Conversations', async () => {
+    const b = await bench({ shellOverlay: true })
+    await b.fiber.await()
+
+    const overlayEntry = b.ctx.slots.entries('shell.overlay')[0]
+    expect(overlayEntry?.component).toBe(FeedbackOverlayHost)
+    const face = (overlayEntry?.inject as never as () => FeedbackOverlayInjected)()
+    const useRevision = <T,>(selector: (v: number) => T): T => useSyncExternalStore(
+      listener => face.hooks.revision.subscribe(listener),
+      () => selector(face.hooks.revision.getSnapshot()),
+    )
+
+    // Session s1 is mounted in conversation.input.overlay; s2 is inactive.
+    const s1Dialog = b.dialogEntry()!.inject!(sid('s1'))
+    s1Dialog.onConversationMount?.(true)
+    expect(face.unmountedSessions()).toEqual([])
+
+    render(
+      <FeedbackOverlayHost {...({
+        useRevision,
+        unmountedSessions: face.unmountedSessions,
+        dialogFaceFor: face.dialogFaceFor,
+        t: (key: string) => (key in en ? en[key as keyof typeof en] : key),
+      } as FeedbackOverlayProps)} />,
+    )
+
+    act(() => { b.ctx.feedbackUi.openSession(sid('s2')) })
+    expect(await screen.findByRole('dialog', { name: en['dialog.title'] })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Unmounting s1 returns it to overlay eligibility.
+    s1Dialog.onConversationMount?.(false)
+    expect(face.unmountedSessions()).toContain(sid('s1'))
+    await b.fiber.dispose()
   })
 
   it('records a Session remark through the sessionFeedback Remote and a message judgment through put', async () => {

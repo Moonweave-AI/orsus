@@ -118,6 +118,36 @@ export interface ScopedTransactionTable<K extends string = string, V = unknown> 
   values(): IterableIterator<V>
 }
 
+/** The iteration members of both scoped views: entries under `prefix`, with the prefix removed from each key. */
+function scopedIterators<K extends string, V>(
+  table: Pick<DomainTransactionTable<string, V>, 'entries' | 'keys'>,
+  prefix: string,
+): Pick<ScopedTable<K, V>, 'entries' | 'keys' | 'values'> {
+  return {
+    *entries(): IterableIterator<readonly [K, V]> {
+      for (const [rawKey, value] of table.entries()) {
+        if (rawKey.startsWith(prefix)) {
+          yield [rawKey.slice(prefix.length) as K, value] as const
+        }
+      }
+    },
+    *keys(): IterableIterator<K> {
+      for (const rawKey of table.keys()) {
+        if (rawKey.startsWith(prefix)) {
+          yield rawKey.slice(prefix.length) as K
+        }
+      }
+    },
+    *values(): IterableIterator<V> {
+      for (const [rawKey, value] of table.entries()) {
+        if (rawKey.startsWith(prefix)) {
+          yield value
+        }
+      }
+    },
+  }
+}
+
 /**
  * Wrap a raw `KvTable` in a mandatory tenant-scoped accessor partitioned by `scopeId`.
  * @param table - underlying domain KV table.
@@ -141,27 +171,7 @@ export function scopedTable<K extends string = string, V = unknown>(
     delete(id: K): Promise<boolean> {
       return table.delete(`${prefix}${id}`)
     },
-    *entries(): IterableIterator<readonly [K, V]> {
-      for (const [rawKey, value] of table.entries()) {
-        if (rawKey.startsWith(prefix)) {
-          yield [rawKey.slice(prefix.length) as K, value] as const
-        }
-      }
-    },
-    *keys(): IterableIterator<K> {
-      for (const rawKey of table.keys()) {
-        if (rawKey.startsWith(prefix)) {
-          yield rawKey.slice(prefix.length) as K
-        }
-      }
-    },
-    *values(): IterableIterator<V> {
-      for (const [rawKey, value] of table.entries()) {
-        if (rawKey.startsWith(prefix)) {
-          yield value
-        }
-      }
-    },
+    ...scopedIterators<K, V>(table, prefix),
   }
 }
 
@@ -188,26 +198,6 @@ export function scopedTxTable<K extends string = string, V = unknown>(
     delete(id: K): boolean {
       return table.delete(`${prefix}${id}`)
     },
-    *entries(): IterableIterator<readonly [K, V]> {
-      for (const [rawKey, value] of table.entries()) {
-        if (rawKey.startsWith(prefix)) {
-          yield [rawKey.slice(prefix.length) as K, value] as const
-        }
-      }
-    },
-    *keys(): IterableIterator<K> {
-      for (const rawKey of table.keys()) {
-        if (rawKey.startsWith(prefix)) {
-          yield rawKey.slice(prefix.length) as K
-        }
-      }
-    },
-    *values(): IterableIterator<V> {
-      for (const [rawKey, value] of table.entries()) {
-        if (rawKey.startsWith(prefix)) {
-          yield value
-        }
-      }
-    },
+    ...scopedIterators<K, V>(table, prefix),
   }
 }

@@ -44,7 +44,7 @@ describe('Python runtime executable builder CLI', () => {
   })
 
   it('rejects simultaneous build modes before invoking pnpm', () => {
-    const setup = mkdtempSync(join(tmpdir(), 'dsh-python-build-mode-'))
+    const setup = mkdtempSync(join(tmpdir(), 'orsus-python-build-mode-'))
     temporaryDirectories.push(setup)
     const entrypoint = join(setup, 'pnpm.cjs')
     const commands = join(setup, 'commands.jsonl')
@@ -70,7 +70,7 @@ describe('Python runtime executable builder CLI', () => {
   })
 
   it('stops before artifact building or deployment when the closure check fails', () => {
-    const setup = mkdtempSync(join(tmpdir(), 'dsh-python-closure-'))
+    const setup = mkdtempSync(join(tmpdir(), 'orsus-python-closure-'))
     temporaryDirectories.push(setup)
     const entrypoint = join(setup, 'pnpm.cjs')
     const commands = join(setup, 'commands.jsonl')
@@ -144,7 +144,7 @@ describe('Python runtime executable builder CLI', () => {
   })
 
   it('resolves the pnpm package behind a Windows command shim', () => {
-    const setup = mkdtempSync(join(tmpdir(), 'dsh-pnpm-home-'))
+    const setup = mkdtempSync(join(tmpdir(), 'orsus-pnpm-home-'))
     temporaryDirectories.push(setup)
     const home = join(setup, 'node_modules', '.bin')
     const entrypoint = join(setup, 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')

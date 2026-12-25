@@ -1,10 +1,12 @@
 /** Registers the target-neutral Conversation assembly, shell, input, and docks. */
+import type { ContextBudgetAccess } from './skeleton/ContextMeter.tsx'
 import type {} from '@moonweaveai/orsus-client-product-analytics/client'
+import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type { ISessions, SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
 import { IconPaperclipOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
-import { createSnapshotStore, type BoundActions } from '@moonweaveai/orsus-client-store'
+import { createSnapshotStore, type BoundActions, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 // Type-only service and declaration merges used by this assembly.
@@ -20,15 +22,16 @@ import { collapseWhitespaceRule, trimWhitespaceRule } from './user-text/whitespa
 import type { ViewTab } from './contract/views.ts'
 import type {
   ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected,
-  ConversationSessionInjected, ConversationSpaceTitleScope, DraftFileUploads, UserTextInjected,
+  ConversationSessionInjected, ConversationSpaceTitleScope, DraftFileUploads, MainConversationInjected, UserTextInjected,
 } from './contract/slots.ts'
 import type { InputNotice } from './contract/input.ts'
 import type { ReferenceInsert } from './contract/draft-editor.ts'
-import { countSavedConversationDrafts, createConversationStore, readConversationViewPreference } from './stores.ts'
+import { countSavedConversationDrafts, createConversationStore, removeStoredConversation, readConversationViewPreference } from './stores.ts'
 import { formatFileMention } from '@moonweaveai/orsus-file-reference/grammar'
 import { relativizeToCwd, workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
 import { ConversationController, UnsupportedImageMediaTypeError, isImageMediaType } from './service.ts'
 import type { IConversation } from './service.ts'
+import { SessionAgentNameRegistry } from './input/agent-names.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
 import type { ComposerBlock } from './contract/composer-blocks.ts'
 import { InputHub } from './input/hub.ts'
@@ -81,6 +84,10 @@ const ABSENT_BLOCK = {
   getSnapshot: (): ComposerBlock | undefined => undefined,
   subscribe: () => () => {},
 }
+const ABSENT_AGENT_NAME = {
+  getSnapshot: (): string | undefined => undefined,
+  subscribe: () => () => {},
+}
 const EMPTY_LEXICON: ReadonlyMap<'/' | '@' | '[[', readonly string[]> = new Map()
 const ABSENT_LEXICON = {
   getSnapshot: () => EMPTY_LEXICON,
@@ -112,17 +119,26 @@ function hostPathBridge(): HostPathBridge | undefined {
 }
 
 const EMPTY_SPACE_SCOPE: ConversationSpaceTitleScope = {}
+const NO_UNFILED_SESSION: { readonly sessionId?: SessionId } = {}
+const ABSENT_UNFILED_SESSION = {
+  getSnapshot: () => NO_UNFILED_SESSION,
+  subscribe: () => () => {},
+}
 const ABSENT_SPACE_SCOPE = {
   getSnapshot: (): ConversationSpaceTitleScope => EMPTY_SPACE_SCOPE,
   subscribe: () => () => {},
 }
 
 interface WorkspaceNavigation {
+  readonly unfiledSession?: ObservableSnapshot<{ readonly sessionId?: SessionId }>
+  readonly opensNewSession?: boolean
+  openUnfiledSession?(beforeOpen: (sessionId: SessionId) => void): Promise<void>
   readonly spaceScope?: {
     getSnapshot(): ConversationSpaceTitleScope
     subscribe(listener: () => void): () => void
   }
   openSession(sessionId: SessionId): void
+  unarchiveSession(sessionId: SessionId): Promise<void>
   openWorkspace(
     workspaceId: Parameters<ConversationInjected['selectWorkspace']>[0],
     beforeOpen: (sessionId: SessionId) => void,
@@ -158,6 +174,10 @@ function scopedConversation(sessions: ISessions, id: SessionId): IConversation {
 export function apply(ctx: Context, config: Config = Config({})): void {
   const sessions = ctx.sessions
   const slots = ctx.slots
+  const sessionUnavailable = {
+    getSnapshot: () => slots.entries('conversation.unavailable').length > 0,
+    subscribe: (listener: () => void) => slots.subscribe('conversation.unavailable', listener),
+  }
   // Schemastery's field default is materialized before Cordis calls apply.
   const maxConcurrentFileUploads = config.maxConcurrentFileUploads as number
   const workspaceNavigation = ctx.get('uiWorkspace') as unknown as WorkspaceNavigation
@@ -189,11 +209,11 @@ export function apply(ctx: Context, config: Config = Config({})): void {
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-conversation: dictionaries')
   if (typeof window !== 'undefined' && window.location.origin === 'orsus-app://app') {
-    const documentWindow = window as Window & { dshConversationDraftCount?: () => number }
+    const documentWindow = window as Window & { orsusConversationDraftCount?: () => number }
     ctx.effect(() => {
-      documentWindow.dshConversationDraftCount = countSavedConversationDrafts
+      documentWindow.orsusConversationDraftCount = countSavedConversationDrafts
       return () => {
-        if (documentWindow.dshConversationDraftCount === countSavedConversationDrafts) delete documentWindow.dshConversationDraftCount
+        if (documentWindow.orsusConversationDraftCount === countSavedConversationDrafts) delete documentWindow.orsusConversationDraftCount
       }
     }, 'ui-conversation: Desktop saved draft count')
   }
@@ -275,6 +295,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   }, 'ui-conversation: View selection')
 
   const stop = (sessionId: SessionId): void => {
+    if (composerBlocks.storeFor(sessionId).getSnapshot()?.lockStop === true) return
     scopedConversation(sessions, sessionId).cancel().catch((_error: unknown) => {
       // Stop failure is published through Session promptError.
     })
@@ -312,7 +333,25 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   })
 
   const inputHub = new InputHub(ctx, t)
+  // The Host keeps the deleted set, so a window that was closed during a deletion discards the draft when it opens.
+  ctx.inject(['workspaces'], (scope) => {
+    scope.effect(() => {
+      let handled: ReadonlySet<SessionId> = new Set()
+      const discard = (): void => {
+        const deleted = new Set(scope.workspaces.list.getSnapshot().deletedSessionIds)
+        for (const sessionId of deleted) {
+          if (handled.has(sessionId)) continue
+          inputHub.discard(sessionId)
+          removeStoredConversation(sessionId)
+        }
+        handled = deleted
+      }
+      discard()
+      return scope.workspaces.list.subscribe(discard)
+    }, 'ui-conversation: drafts of deleted Sessions')
+  })
   const composerBlocks = new ComposerBlockRegistry()
+  const agentNames = new SessionAgentNameRegistry()
 
   ctx.inject(['commandUi'], (scope) => {
     const commands = scope.get('commandUi') as FileCommandRegistry
@@ -350,6 +389,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     children: {
       'conversation.header': { kind: 'single', scope: 'session-maybe' },
     },
+    inject: (): MainConversationInjected => ({ opensNewSession: workspaceNavigation.opensNewSession === true }),
   }, ConversationRoot)
 
   const registerConversationContent = (conversation: ConversationController) => slots.registerFactory({
@@ -359,8 +399,12 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     children: {
       'conversation.session': { kind: 'single', scope: 'session' },
       'conversation.composer': { kind: 'chain', scope: 'session' },
+      'conversation.session.archivedNote': { kind: 'list', scope: 'session' },
+      'conversation.session.viewerActions': { kind: 'list', scope: 'session' },
+      'conversation.session.notice': { kind: 'list', scope: 'session' },
       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
+      'conversation.unavailable': { kind: 'single', scope: 'root' },
       'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
       'conversation.hero.heading': { kind: 'single', scope: 'session-maybe' },
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
@@ -375,38 +419,67 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       const emptyHero = sessionId === undefined
         ? undefined
         : conversation.emptyHeroOf(sessions.binding(sessionId))
-      return {
-        openRecent: (id) => { workspaceNavigation.openSession(id) },
-        ...(emptyHero === undefined ? {} : { emptyHero }),
-        hooks: {
-          composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
-          heroLocale: ctx.locale,
-        },
-        selectWorkspace: (workspaceId, openWorkspace) => (openWorkspace
-          ?? ((id, prepare) => workspaceNavigation.openWorkspace(id, prepare)))(workspaceId, (nextId) => {
-          if (sessionId !== undefined && nextId !== sessionId) {
-            const from = inputHub.shell(sessionId)
-            const draft = from.draftSnapshot
-            const attachmentIds = from.snapshot.attachmentIds
-            const next = inputHub.shell(nextId)
-            if (attachmentIds.length === 0 || next.addAttachments(attachmentIds)) {
-              if (sessions.binding(nextId) === undefined) {
-                throw new Error(`ui-conversation: session "${nextId}" resolved no binding`)
-              }
-              conversation.rebindDraftFiles(nextId, attachmentIds)
-              if (draft.text !== '') {
-                next.setDraft(draft)
-                from.setDraft('')
-              }
-              if (attachmentIds.length > 0) {
-                for (const id of attachmentIds) from.removeAttachment(id)
-              }
+      // A blank Session replaced from the picker hands its unsent draft and files to the next one.
+      const carryDraft = (nextId: SessionId): void => {
+        if (sessionId !== undefined && nextId !== sessionId) {
+          const from = inputHub.shell(sessionId)
+          const draft = from.draftSnapshot
+          const attachmentIds = from.snapshot.attachmentIds
+          const next = inputHub.shell(nextId)
+          if (attachmentIds.length === 0 || next.addAttachments(attachmentIds)) {
+            if (sessions.binding(nextId) === undefined) {
+              throw new Error(`ui-conversation: session "${nextId}" resolved no binding`)
+            }
+            conversation.rebindDraftFiles(nextId, attachmentIds)
+            if (draft.text !== '') {
+              next.setDraft(draft)
+              from.setDraft('')
+            }
+            if (attachmentIds.length > 0) {
+              for (const id of attachmentIds) from.removeAttachment(id)
             }
           }
-        }),
+        }
+      }
+      return {
+        openRecent: (id) => { workspaceNavigation.openSession(id) },
+        restoreSession: id => workspaceNavigation.unarchiveSession(id),
+        ...(emptyHero === undefined ? {} : { emptyHero }),
+        hooks: {
+          unfiledSession: workspaceNavigation.unfiledSession ?? ABSENT_UNFILED_SESSION,
+          composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
+          heroLocale: ctx.locale,
+          sessionUnavailable,
+        },
+        selectWorkspace: (workspaceId, openWorkspace) => (openWorkspace
+          ?? ((id, prepare) => workspaceNavigation.openWorkspace(id, prepare)))(workspaceId, carryDraft),
+        ...(workspaceNavigation.openUnfiledSession === undefined
+          ? {}
+          : { selectNoWorkspace: async () => { await workspaceNavigation.openUnfiledSession?.(carryDraft) } }),
       }
     },
   }, ConversationContent)
+
+  // One access object per Session keeps the meter's read effect stable across renders.
+  const contextBudgets = new Map<SessionId, ContextBudgetAccess>()
+  const contextBudgetOf = (sessionId: SessionId): ContextBudgetAccess => {
+    const known = contextBudgets.get(sessionId)
+    if (known !== undefined) return known
+    const remote = (): Context['remote']['session'] | undefined =>
+      ctx.get('remote.session') as Context['remote']['session'] | undefined
+    const access: ContextBudgetAccess = {
+      read: async () => {
+        const result = await remote()?.contextBudget({ sessionId })
+        return result?.ok === true ? result.value : undefined
+      },
+      choose: async (tokens) => {
+        const result = await remote()?.setCompactionThreshold({ sessionId, tokens })
+        return result?.ok === true
+      },
+    }
+    contextBudgets.set(sessionId, access)
+    return access
+  }
 
   const registerConversationSession = () => slots.register({
     name: 'conversation.session',
@@ -455,6 +528,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       'conversation.header.leading': { kind: 'single', scope: 'root' },
       'conversation.session.header': { kind: 'single', scope: 'session' },
     },
+    locale: NS,
   }, ConversationHeader)
 
   const registerSessionHeader = () => slots.register({
@@ -464,6 +538,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       'conversation.session.header.lineage': { kind: 'single', scope: 'session' },
       'conversation.session.header.title': { kind: 'single', scope: 'session' },
       'conversation.session.header.agent': { kind: 'single', scope: 'session-maybe' },
+      'conversation.session.header.status': { kind: 'list', scope: 'session' },
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
       'conversation.session.header.corner': { kind: 'single', scope: 'session' },
@@ -494,6 +569,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       'conversation.input.right': { kind: 'list', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
       'conversation.input.activity': { kind: 'single', scope: 'session' },
+      'conversation.composer.location': { kind: 'list', scope: 'session' },
+      'conversation.composer.project': { kind: 'single', scope: 'session' },
       'conversation.composer.dock': { kind: 'list', scope: 'session' },
     },
     inject: (sessionId: SessionId | undefined): ComposerBarInjected => {
@@ -507,8 +584,10 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           toggleCommandMenu: undefined,
           stop: undefined,
           hooks: {
+            spaceScope: ABSENT_SPACE_SCOPE,
             stopShortcut,
             busyEnter: submissionPolicy.busyEnter,
+            agentName: ABSENT_AGENT_NAME,
             fileUploads: ABSENT_FILE_UPLOADS,
             notices: ABSENT_NOTICES,
             lexicon: ABSENT_LEXICON,
@@ -516,11 +595,19 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           },
         }
       }
+      const readProjectGit: NonNullable<ComposerBarInjected['readProjectGit']> = async (workspaceId, signal) => {
+        const workspaces = ctx.get('remote.workspace') as Context['remote']['workspace'] | undefined
+        const result = await workspaces?.gitStatus({ workspaceId }, signal)
+        return result?.ok === true ? result.value : undefined
+      }
+      const contextBudget = contextBudgetOf(sessionId)
       const shell = inputHub.shell(sessionId)
       const inputTriggers = inputHub.inputTriggers(sessionId)
       const bridge = hostPathBridge()
       return {
         keyboard: shell,
+        readProjectGit,
+        contextBudget,
         addFiles: (files, directories = new Set()) => {
           if (sessions.binding(sessionId) === undefined) return t('file.sessionUnavailable')
           if (shell.snapshot.phase === 'adjudicating' || shell.snapshot.phase === 'submitting') {
@@ -582,8 +669,10 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           },
         stop: () => { stop(sessionId) },
         hooks: {
+          spaceScope: workspaceNavigation.spaceScope ?? ABSENT_SPACE_SCOPE,
           stopShortcut,
           busyEnter: submissionPolicy.busyEnter,
+          agentName: agentNames.observe(sessionId),
           fileUploads: conversation.fileUploads,
           notices: shell.notices,
           lexicon: shell.lexicon,
@@ -596,6 +685,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   ctx.plugin(ConversationController, {
     input: inputHub,
     blocks: composerBlocks,
+    agentNames,
     maxConcurrentFileUploads,
   })
   ctx.inject(['conversation'], (scope) => {

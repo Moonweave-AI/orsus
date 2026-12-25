@@ -1,5 +1,7 @@
 /** Redacted Writer field paths and error categories shared by Retain and diagnostic consumers. */
 
+import type { MemoryTelemetry } from './telemetry.ts'
+
 /** Span emitted after parsing a Writer response rejects one or more fields. */
 export const WRITER_REJECTED_TRACE = 'memory.retain.writer_rejected'
 
@@ -62,4 +64,19 @@ export function isWriterDiagnostic(value: unknown): value is WriterDiagnostic {
     && 'path' in value && typeof value.path === 'string' && isWriterField(value.path)
     && (!('row' in value) || typeof value.row === 'number' && Number.isSafeInteger(value.row) && value.row >= 0)
     && Object.keys(value).every(key => key === 'reason' || key === 'path' || key === 'row')
+}
+
+/**
+ * Record the rejected fields of one Writer response as a detached span.
+ * @param telemetry - span sink.
+ * @param diagnostics - rejections of the response; an empty list records nothing.
+ */
+export function traceWriterRejections(telemetry: MemoryTelemetry, diagnostics: readonly WriterDiagnostic[]): void {
+  if (diagnostics.length === 0) return
+  telemetry.trace(WRITER_REJECTED_TRACE, {
+    count: diagnostics.length,
+    paths: diagnostics.map(d => d.path).join(','),
+  }, () => Promise.resolve()).catch(() => {
+    // Telemetry span failure must never fail the Writer stage.
+  })
 }

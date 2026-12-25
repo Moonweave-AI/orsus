@@ -40,7 +40,7 @@ const POLICIES: Readonly<Record<TranscriptViewMode, Omit<ChatPresentationPolicy,
     foldCompletedTurns: false,
     stepGrouping: 'history',
     liveProcessDetail: true,
-    settledReasoningPreview: true,
+    settledReasoningPreview: false,
   },
   verbose: {
     mode: 'verbose',

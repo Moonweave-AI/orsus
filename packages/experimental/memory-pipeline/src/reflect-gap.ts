@@ -15,6 +15,7 @@ import { ASSESS_EVIDENCE_GAP_V9_SCHEMA } from './adapters/structured-task.ts'
 import { embedInSelectedSpace, type EmbeddingDependencies } from './embedding-selection.ts'
 import { MemoryPipelineError } from './errors.ts'
 import { runQueryAwareEntityPpr } from './graph-ppr.ts'
+import { runRouterModelTask } from './model-task.ts'
 import type { CompleteMemoryStoragePort, MemoryMathPort } from './ports.ts'
 import { buildAssessEvidenceGapPrompt, PROMPT_VERSIONS } from './prompts.ts'
 import type { MemoryTelemetry } from './telemetry.ts'
@@ -25,7 +26,7 @@ import type {
 import {
   compareStringsDeterministic,
   isLlmNotConfiguredError,
-  withTransientRetry,
+  isPlainRecord,
 } from './utils.ts'
 
 /** Dependencies required for Stage 2 homogeneous scoring and evidence-gap reflection. */
@@ -204,6 +205,20 @@ export function fuseUnifiedDiscoveryChannels(
   return fused
 }
 
+/** Relevance taken from fusion rank when no reranker scores the candidates. */
+function scoreByFusionRank(candidates: readonly UnifiedMemoryCandidate[], degraded: boolean) {
+  const maxRrf = Math.max(1e-6, ...candidates.map(c => c.rrf_score))
+  return {
+    scored: candidates.map(c => ({
+      ...c,
+      calibrated_relevance: Math.max(1e-4, Math.min(0.999, c.rrf_score / maxRrf)),
+    })),
+    tokensUsed: 0,
+    modelCalls: 0,
+    degraded,
+  }
+}
+
 async function rerankHomogeneousBatch(
   deps: ReflectGapDeps,
   query: string,
@@ -220,16 +235,7 @@ async function rerankHomogeneousBatch(
     return { scored: [], tokensUsed: 0, modelCalls: 0, degraded: false }
   }
   if (disableReranker || rerankBudget <= 0) {
-    const maxRrf = Math.max(1e-6, ...candidates.map(c => c.rrf_score))
-    return {
-      scored: candidates.map(c => ({
-        ...c,
-        calibrated_relevance: Math.max(1e-4, Math.min(0.999, c.rrf_score / maxRrf)),
-      })),
-      tokensUsed: 0,
-      modelCalls: 0,
-      degraded: false,
-    }
+    return scoreByFusionRank(candidates, false)
   }
 
   const head = candidates.slice(0, rerankBudget)
@@ -273,21 +279,8 @@ async function rerankHomogeneousBatch(
       degraded: false,
     }
   } catch {
-    const maxRrf = Math.max(1e-6, ...candidates.map(c => c.rrf_score))
-    return {
-      scored: candidates.map(c => ({
-        ...c,
-        calibrated_relevance: Math.max(1e-4, Math.min(0.999, c.rrf_score / maxRrf)),
-      })),
-      tokensUsed: 0,
-      modelCalls: 0,
-      degraded: true,
-    }
+    return scoreByFusionRank(candidates, true)
   }
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function parseGapAssessment(raw: unknown, maxQueries: number): { readonly sufficient: boolean; readonly queries: readonly string[] } {
@@ -382,25 +375,17 @@ export async function scoreAndReflectEvidenceGaps(
 
     let assessment: { readonly sufficient: boolean; readonly queries: readonly string[] }
     try {
-      const generated = await withTransientRetry(
-        () => deps.models.generateJson({
-          role: 'router_llm',
-          task_type: 'assess_evidence_gap',
-          prompt_version: PROMPT_VERSIONS.assess_evidence_gap,
-          schema_version: 'assess_evidence_gap.v9',
-          response_schema: ASSESS_EVIDENCE_GAP_V9_SCHEMA,
-          system: prompt.system,
-          user: prompt.user,
-          input_source_ids: [...new Set(currentTop.flatMap(c => c.support_groups.flatMap(g => g.map(r => r.observation_id))))],
-          max_output_tokens: 512,
-          deadline_ms: deps.config.runtime.llm_deadline_ms,
-        }),
-        {
-          maxRetries: Math.min(1, deps.config.runtime.transient_retry_attempts),
-          baseMs: deps.config.runtime.transient_retry_base_ms,
-        },
-      )
-      await deps.storage.recordModelRun({ ...generated.model_run, tenant_id: input.tenant_id })
+      const generated = await runRouterModelTask(deps, input.tenant_id, {
+        role: 'router_llm',
+        task_type: 'assess_evidence_gap',
+        prompt_version: PROMPT_VERSIONS.assess_evidence_gap,
+        schema_version: 'assess_evidence_gap.v9',
+        response_schema: ASSESS_EVIDENCE_GAP_V9_SCHEMA,
+        system: prompt.system,
+        user: prompt.user,
+        input_source_ids: [...new Set(currentTop.flatMap(c => c.support_groups.flatMap(g => g.map(r => r.observation_id))))],
+        max_output_tokens: 512,
+      })
       totalCalls += 1
       totalTokens += generated.model_run.usage.input_tokens + generated.model_run.usage.output_tokens
       assessment = parseGapAssessment(generated.data, maxQueries)

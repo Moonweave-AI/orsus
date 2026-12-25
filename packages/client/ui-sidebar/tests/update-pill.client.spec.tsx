@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
@@ -8,6 +10,7 @@ import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.
 import { SlotTestRuntime, makeTranslate, usePinnedBrowserLanguages } from '@moonweaveai/orsus-client-test-runtime'
 import {
   ShellUpdateSource,
+  SidebarUpdatePill,
   UpdateStatusCard,
   apply,
   inject,
@@ -16,6 +19,8 @@ import {
   type ShellUpdateView,
 } from '@moonweaveai/orsus-client-ui-sidebar/client'
 import { en, zh } from '../src/client/locales.ts'
+
+const noSessionTarget = createSnapshotStore(undefined)
 
 usePinnedBrowserLanguages('zh-CN')
 
@@ -36,7 +41,7 @@ async function mountSidebarWithBridge(bridge: ShellUpdateBridge, localeId: 'zh' 
     observeFixedInput: () => () => {},
   } as never)
   runtime.ctx.provide('layout', { toggleSidebar: vi.fn(), panelInfo: runtime.panelInfo })
-  runtime.ctx.provide('uiWorkspace', { startSession: vi.fn() } as never)
+  runtime.ctx.provide('uiWorkspace', { startSession: vi.fn(), newSessionTarget: noSessionTarget, searchEntry: noSessionTarget, searchRequested: { getSnapshot: () => false, subscribe: () => () => {} }, openSearch: vi.fn() } as never)
   const locale = new LocaleRuntime(runtime.ctx)
   locale.register('common', { zh: commonZh, en: commonEn })
   if (localeId === 'en') locale.setLocale('en')
@@ -44,6 +49,19 @@ async function mountSidebarWithBridge(bridge: ShellUpdateBridge, localeId: 'zh' 
   runtime.slots.installLocale(locale)
   await runtime.declare({ sidebar: { kind: 'single', scope: 'root' } })
   await runtime.mount({ inject: [...inject], apply })
+  // The plugin registers no pill beside a Desktop carrier, so these cases seat the pill over the carrier themselves.
+  await runtime.mount({ inject: ['slots'], apply: (ctx: Context) => {
+    const source = new ShellUpdateSource({ bridge })
+    ctx.effect(() => () => { source.dispose() }, 'test: update source')
+    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+      name: 'sidebar.footer.action', id: 'shell-update', order: 0, locale: 'sidebar',
+      inject: () => ({
+        triggerUpdate: () => { source.triggerUpdate() },
+        checkForUpdates: () => { source.checkForUpdates() },
+        hooks: { shellUpdate: source.store },
+      }),
+    }, SidebarUpdatePill))
+  } })
   return runtime
 }
 
@@ -194,6 +212,7 @@ describe('sidebar shell update pill', () => {
       currentVersion: '0.1.0-beta.1',
       canOneClickUpdate: true,
       failed: false,
+      checked: true,
       busy: false,
     }
     const { rerender } = render(
@@ -251,7 +270,7 @@ describe('sidebar shell update pill', () => {
         observeFixedInput: () => () => {},
       } as never)
       runtime.ctx.provide('layout', { toggleSidebar: vi.fn(), panelInfo: runtime.panelInfo })
-      runtime.ctx.provide('uiWorkspace', { startSession: vi.fn() } as never)
+      runtime.ctx.provide('uiWorkspace', { startSession: vi.fn(), newSessionTarget: noSessionTarget, searchEntry: noSessionTarget, searchRequested: { getSnapshot: () => false, subscribe: () => () => {} }, openSearch: vi.fn() } as never)
       const locale = new LocaleRuntime(runtime.ctx)
       locale.register('common', { zh: commonZh, en: commonEn })
       runtime.ctx.provide('locale', locale)
@@ -277,5 +296,135 @@ describe('sidebar shell update pill', () => {
     } finally {
       await desktopHost.dispose()
     }
+  })
+})
+
+describe('update source over a Desktop shell', () => {
+  const shell = (over: Partial<ShellUpdateBridge> = {}, first: ShellUpdatePresentation = { phase: 'idle' }): ShellUpdateBridge => ({
+    status: async () => first, open: vi.fn(async () => undefined), subscribe: () => () => {}, ...over,
+  })
+
+  it('opens the shell update surface when the shell cannot update or check itself, and reports a failure to open', async () => {
+    const open = vi.fn<ShellUpdateBridge['open']>(async () => undefined)
+    const source = new ShellUpdateSource({ bridge: shell({ open }, { phase: 'available', version: '1.0.0' }) })
+    await waitFor(() => { expect(source.store.getSnapshot().presentation?.phase).toBe('available') })
+    source.triggerUpdate()
+    await waitFor(() => { expect(source.store.getSnapshot().busy).toBe(false) })
+    source.checkForUpdates()
+    await waitFor(() => { expect(source.store.getSnapshot().busy).toBe(false) })
+    expect(open).toHaveBeenCalledTimes(2)
+    open.mockRejectedValueOnce(new Error('no window'))
+    source.checkForUpdates()
+    await waitFor(() => { expect(source.store.getSnapshot()).toMatchObject({ failed: true, busy: false }) })
+    source.dispose()
+  })
+
+  it('stays busy while the checked update is still running', async () => {
+    const check = vi.fn(async (): Promise<ShellUpdatePresentation> => ({ phase: 'downloading', version: '1.0.0', percent: 1 }))
+    const source = new ShellUpdateSource({ bridge: shell({ check }) })
+    source.checkForUpdates()
+    await waitFor(() => { expect(source.store.getSnapshot().presentation?.phase).toBe('downloading') })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(source.store.getSnapshot().busy).toBe(true)
+    source.checkForUpdates()
+    expect(check).toHaveBeenCalledOnce()
+    source.dispose()
+  })
+
+  it.each([
+    ['answers', async (): Promise<ShellUpdatePresentation> => ({ phase: 'available', version: '9' })],
+    ['fails', async (): Promise<ShellUpdatePresentation> => { throw new Error('gone') }],
+  ])('publishes nothing when a check %s after disposal', async (_name, check) => {
+    const source = new ShellUpdateSource({ bridge: shell({ check }) })
+    source.checkForUpdates()
+    const before = source.store.getSnapshot()
+    source.dispose()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(source.store.getSnapshot()).toBe(before)
+  })
+
+  it('opens only a web release page without a shell', async () => {
+    const opened = vi.fn()
+    vi.stubGlobal('open', opened)
+    for (const releaseUrl of ['https://example.test/release', 'file:///etc/passwd']) {
+      const source = new ShellUpdateSource({
+        hostStatusEndpoint: '/api/updates/status', pollIntervalMs: 0,
+        fetchImpl: async () => Response.json({ phase: 'available', version: '2', releaseUrl }),
+      })
+      await waitFor(() => { expect(source.store.getSnapshot().presentation?.releaseUrl).toBeDefined() })
+      source.triggerUpdate()
+      source.dispose()
+    }
+    expect(opened).toHaveBeenCalledExactlyOnceWith('https://example.test/release', '_blank', 'noopener,noreferrer')
+  })
+})
+
+describe('update pill without a version', () => {
+  const show = (view: Partial<ShellUpdateView>) => render(<SidebarUpdatePill
+    {...{ wide: true, t: enTranslate, triggerUpdate: vi.fn(), useShellUpdate: (select: (value: ShellUpdateView) => unknown) => select({
+      canOneClickUpdate: false, failed: false, busy: false, ...view,
+    }) } as object as Parameters<typeof SidebarUpdatePill>[0]}
+  />)
+  const card = () => {
+    fireEvent.click(screen.getByRole('button', { name: en['update.action.notes'] }))
+    return screen.getByRole('dialog')
+  }
+
+  it('offers the notes of an update that names no version', () => {
+    show({ presentation: { phase: 'available', notes: ['Fixes'] } })
+    expect(card().textContent).toContain('Fixes')
+  })
+
+  it('offers a release page for an update without version or notes', () => {
+    show({ presentation: { phase: 'available', releaseUrl: 'https://example.test/r' } })
+    expect(card().querySelector('a')?.getAttribute('href')).toBe('https://example.test/r')
+  })
+
+  it('explains an unclassified failure with neutral generic copy instead of claiming a corrupted download', () => {
+    show({ failed: true, presentation: { phase: 'available', version: '2', releaseUrl: 'https://example.test/r' } })
+    const content = card().textContent ?? ''
+    expect(content).toContain(en['update.error.generic'])
+    expect(content).not.toContain('corrupted file removed')
+  })
+
+  it('withholds up-to-date before a verified check and surfaces manual host check failures', async () => {
+    let calls = 0
+    const fetchImpl = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) return Response.json({ phase: 'idle', currentVersion: '0.2.0' })
+      throw new Error('offline')
+    }) as typeof fetch
+    const source = new ShellUpdateSource({
+      hostStatusEndpoint: '/api/updates/status',
+      hostCheckEndpoint: '/api/updates/check',
+      pollIntervalMs: 0,
+      fetchImpl,
+    })
+    try {
+      await waitFor(() => { expect(source.store.getSnapshot().currentVersion).toBe('0.2.0') })
+      expect(source.store.getSnapshot().checked).toBe(false)
+      render(<UpdateStatusCard view={source.store.getSnapshot()} t={enTranslate} onUpdate={vi.fn()} />)
+      expect(screen.queryByText(en['update.card.upToDate'])).toBeNull()
+      expect(screen.queryByRole('button', { name: en['update.action.check'] })).toBeNull()
+
+      source.checkForUpdates()
+      await waitFor(() => {
+        expect(source.store.getSnapshot()).toMatchObject({ failed: true, failure: 'check-network', checked: false })
+      })
+    } finally {
+      source.dispose()
+    }
+  })
+
+  it('offers the update action in Settings on the web only where a release page exists', () => {
+    const onUpdate = vi.fn()
+    const view = (releaseUrl?: string): ShellUpdateView => ({
+      presentation: { phase: 'available', version: '2', ...releaseUrl === undefined ? {} : { releaseUrl } },
+      canOneClickUpdate: false, failed: false, busy: false,
+    })
+    const shown = render(<UpdateStatusCard view={view()} t={enTranslate} onUpdate={onUpdate} onCheck={vi.fn()} />)
+    const before = screen.getAllByRole('button').length
+    shown.rerender(<UpdateStatusCard view={view('https://example.test/r')} t={enTranslate} onUpdate={onUpdate} onCheck={vi.fn()} />)
+    expect(screen.getAllByRole('button')).toHaveLength(before + 1)
   })
 })

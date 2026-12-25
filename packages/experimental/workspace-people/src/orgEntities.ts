@@ -11,8 +11,19 @@ import { ROLE_KIND, TEAM_KIND, bump, putPatch, revOf, type PeopleContext, type P
 /** Canonical storage key inside the Space-scoped `default_team` table. */
 export const DEFAULT_TEAM_KEY = 'default'
 
-/** Default display name assigned when provisioning a Space's initial team. */
+/** Stored name assigned when provisioning a Space's initial team. */
 export const DEFAULT_TEAM_NAME = '默认'
+
+const DEFAULT_TEAM_NAMES = new Set([DEFAULT_TEAM_NAME, 'default'])
+
+/**
+ * Match the current and legacy provisioning names.
+ * @param name - stored circle name.
+ * @returns whether it matches a default provisioning name.
+ */
+export function isProvisioningTeamName(name: string): boolean {
+  return DEFAULT_TEAM_NAMES.has(name.trim().toLowerCase())
+}
 
 /**
  * Whether `teamId` is recorded as the default team of `spaceId`.
@@ -56,10 +67,11 @@ export const revisionOf = ({ revision = 1 }: Circle): number => revision
  * @param env - services and revision counters.
  * @param spaceId - Space owning the circle.
  * @param circle - stored circle.
- * @returns the entity.
+ * @returns the entity with its stored name and, for a recorded default with a provisioning name, its display key.
  */
 export function teamEntity({ ctx, domain }: PeopleEnv, spaceId: string, circle: Circle): WorkspaceEntity {
   const owner = personId(openHolder(ctx, circle.coordinatorRole))
+  const isDefault = isDefaultTeam(domain, spaceId, circle.id)
   return {
     id: EntityId(circle.id),
     rev: (revisionOf(circle)) + revOf(domain, spaceId, TEAM_KIND, circle.id),
@@ -67,7 +79,8 @@ export function teamEntity({ ctx, domain }: PeopleEnv, spaceId: string, circle: 
     purpose: circle.purpose,
     domains: [...circle.domains],
     coordinatorRole: circle.coordinatorRole,
-    isDefault: isDefaultTeam(domain, spaceId, circle.id),
+    isDefault,
+    ...(isDefault && isProvisioningTeamName(circle.name) ? { nameKey: 'team.default' } : {}),
     ...circle.parent === undefined ? {} : { parent: circle.parent },
     ...owner === undefined ? {} : { owner },
   }

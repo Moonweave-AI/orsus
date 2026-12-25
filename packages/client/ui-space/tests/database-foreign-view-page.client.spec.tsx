@@ -110,7 +110,7 @@ it('shows the slot fallback notice for a saved view of a kind no plugin draws', 
   try {
     const tab = await screen.findByRole('tab', { name: 'Map' })
     expect(tab.getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('status').textContent).toBe(zh['view.unavailable'])
+    expect(screen.getByRole('status').textContent).toBe(`${zh['view.unavailableTitle']}${zh['view.unavailable']}`)
   } finally {
     await host.dispose()
   }

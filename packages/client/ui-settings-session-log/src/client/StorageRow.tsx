@@ -84,14 +84,17 @@ export function StorageRow({ port, t }: PropsRuntime<'settings.general.item'> & 
     return () => { reload.current?.abort() }
   }, [refresh])
   const description = usage.status === 'ready'
-    ? t('storageSummary', { sessions: String(usage.value.sessions), size: fileSizeText(usage.value.bytes) })
+    ? t(usage.value.sessions === 1 ? 'storageSummaryOne' : 'storageSummary',
+      { sessions: String(usage.value.sessions), size: fileSizeText(usage.value.bytes) })
     : t(usage.status === 'loading' ? 'storageLoading' : 'storageUnavailable')
   return <div className={css.row}>
     <div>
       <div className={css.title}>{t('storageTitle')}</div>
       <div className={css.description}>{description}</div>
     </div>
-    <Button variant="outline" disabled={usage.status !== 'ready'} onClick={() => { setOpen(true) }}>{t('storageManage')}</Button>
+    {usage.status === 'failed'
+      ? <Button variant="secondary" size="sm" onClick={() => { setUsage({ status: 'loading' }); refresh() }}>{t('storageRetry')}</Button>
+      : <Button variant="secondary" size="sm" disabled={usage.status !== 'ready'} onClick={() => { setOpen(true) }}>{t('storageManage')}</Button>}
     {open && <CleanUp port={port} t={t} onClose={() => { setOpen(false) }} onRemoved={refresh} />}
   </div>
 }
@@ -145,13 +148,14 @@ function CleanUp({ port, t, onClose, onRemoved }: {
   const previewed = phase.status === 'previewed' || phase.status === 'confirming' ? phase : undefined
   const failureKey = { failed: 'storageFailed', changed: 'storageChanged', ownerOnly: 'storageOwnerOnly' } as const
   return <>
-    <Dialog title={t('storageDialogTitle')} description={t('storageDialogDescription')} size="md"
+    <Dialog soft title={t('storageDialogTitle')} description={t('storageDialogDescription')} size="md"
       closeLabel={t('storageClose')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('storageClose')}</Button>
         {previewed !== undefined && previewed.selection.sessions > 0 && <Button variant="danger-solid" disabled={working}
           onClick={() => { setPhase({ status: 'confirming', days: previewed.days, selection: previewed.selection }) }}>
-          {t('storageRemove', { sessions: String(previewed.selection.sessions) })}
+          {t(previewed.selection.sessions === 1 ? 'storageRemoveOne' : 'storageRemove',
+            { sessions: String(previewed.selection.sessions) })}
         </Button>}
       </>}>
       <div className={css.form}>
@@ -161,23 +165,25 @@ function CleanUp({ port, t, onClose, onRemoved }: {
             onChange={(event) => { setDays(event.target.value); setPhase({ status: 'idle' }); setFailure(undefined) }} />
         </label>
         <div>
-          <Button variant="outline" disabled={!valid || working} onClick={() => { void preview() }}>
+          <Button variant="secondary" size="sm" disabled={!valid || working} onClick={() => { void preview() }}>
             {t(working ? 'storagePreviewing' : 'storagePreview')}
           </Button>
         </div>
         {previewed !== undefined && <p className={css.result} role="status">
           {previewed.selection.sessions === 0
             ? t('storagePreviewNone', { days: String(previewed.days) })
-            : t('storagePreviewResult', {
+            : t(previewed.selection.sessions === 1 ? 'storagePreviewResultOne' : 'storagePreviewResult', {
               sessions: String(previewed.selection.sessions), size: fileSizeText(previewed.selection.bytes), days: String(previewed.days),
             })}
         </p>}
-        {phase.status === 'removed' && <p className={css.result} role="status">{t('storageRemoved', { sessions: String(phase.removed) })}</p>}
+        {phase.status === 'removed' && <p className={css.result} role="status">{t(phase.removed === 1 ? 'storageRemovedOne' : 'storageRemoved', { sessions: String(phase.removed) })}</p>}
         {failure !== undefined && <p className={css.error} role="alert">{t(failureKey[failure])}</p>}
       </div>
     </Dialog>
     {phase.status === 'confirming' && <ConfirmDialog
-      title={t('storageConfirmTitle', { sessions: String(phase.selection.sessions) })}
+      soft
+      title={t(phase.selection.sessions === 1 ? 'storageConfirmTitleOne' : 'storageConfirmTitle',
+        { sessions: String(phase.selection.sessions) })}
       confirmLabel={t('storageConfirm')} cancelLabel={t('storageCancel')} closeLabel={t('storageClose')}
       onClose={() => { setPhase({ status: 'previewed', days: phase.days, selection: phase.selection }) }}
       onConfirm={() => { void remove(phase.selection, phase.days) }}>

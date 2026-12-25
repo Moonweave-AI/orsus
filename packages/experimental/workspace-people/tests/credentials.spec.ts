@@ -36,6 +36,14 @@ describe('createCredential', () => {
     expect(domain.get('credential', EntityId('search-key'), human(owner))).toBeUndefined()
   })
 
+  it('keeps the secret of an agent request out of the approval', async () => {
+    const { domain, agent, inbox, residents } = await fixture()
+    const id = [...residents.keys()][0]!
+    expect(await domain.act('createCredential', { name: 'Search key', provider: 'Brave', secret: 'sk-1' }, agent(id))).toMatchObject({ status: 'pending' })
+    expect(JSON.stringify(inbox.items)).toContain('Search key')
+    expect(JSON.stringify(inbox.items)).not.toContain('sk-1')
+  })
+
   it('undoes the creation of an unused credential', async () => {
     const { act, human, owner, domain, undo } = await fixture()
     const done = await act('createCredential', { name: 'Solo', provider: 'X' }, human(owner))
@@ -44,9 +52,9 @@ describe('createCredential', () => {
   })
 
   it('refuses a taken name and an unknown plugin, and isolates credential ids across Spaces', async () => {
-    const { act, human, owner, member, registry, domain } = await fixture()
+    const { act, human, owner, registry, domain } = await fixture()
     await act('createCredential', { name: 'Key', provider: 'X' }, human(owner))
-    expect(await act('createCredential', { name: 'KEY', provider: 'X' }, human(member))).toMatchObject({ reason: { key: 'credential.name-taken' } })
+    expect(await act('createCredential', { name: 'KEY', provider: 'X' }, human(owner))).toMatchObject({ reason: { key: 'credential.name-taken' } })
     expect(await act('createCredential', { name: 'Other', provider: 'X', usedBy: ['zzz'] }, human(owner))).toMatchObject({ reason: { key: 'plugin.not-found' } })
     expect(await act('createCredential', { name: '  ', provider: 'X' }, human(owner))).toMatchObject({ ok: false, status: 'invalid' })
     const other = await registry.createSpace('Other')
@@ -114,5 +122,46 @@ describe('rotateCredential and deleteCredential', () => {
     await act('createCredential', { name: 'Free', provider: 'X' }, human(owner))
     expect(await act('deleteCredential', { id: 'free' }, agent('ask'))).toMatchObject({ ok: false, status: 'pending' })
     expect(domain.get('credential', EntityId('free'), human(owner))).toBeDefined()
+  })
+})
+
+describe('who may change credentials', () => {
+  it.each(['member', 'guest'] as const)('refuses a %s on create, rotate, and delete', async (role) => {
+    const host = await fixture()
+    const { act, human, owner, domain } = host
+    await act('createCredential', { name: 'Key', provider: 'X' }, human(owner))
+    for (const [action, input] of [
+      ['createCredential', { name: 'Other', provider: 'X' }],
+      ['rotateCredential', { id: 'key' }],
+      ['deleteCredential', { id: 'key' }],
+    ] as const) expect(await act(action, input, human(host[role]))).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'people.manager-only' } })
+    expect(domain.query('credential', {}, human(owner)).items.map(item => item.id)).toEqual(['key'])
+  })
+})
+
+describe('an agent asked to change credentials', () => {
+  it.each(['ask', 'full'] as const)('waits for an owner or admin with %s autonomy, and no member can approve it', async (id) => {
+    const host = await fixture()
+    const { act, agent, owner, member, inbox, domain, human } = host
+    const result = await act('createCredential', { name: 'key', provider: 'X', secret: 's3cret' }, agent(id))
+    expect(result).toMatchObject({ ok: false, status: 'pending' })
+    expect(domain.query('credential', {}, human(owner)).items).toEqual([])
+    const item = inbox.items.at(-1)!
+    expect(inbox.policies.map(policy => policy(item, member))).toEqual([false])
+    expect(inbox.policies.map(policy => policy(item, owner))).toEqual([true])
+    inbox.items[inbox.items.length - 1] = { ...item, state: 'approved', decision: { verdict: 'approved', by: { kind: 'human', principal: member }, at: 2 } }
+    expect(await domain.settlePending(item.id, human(member))).toMatchObject({ ok: false, status: 'forbidden' })
+    expect(domain.query('credential', {}, human(owner)).items).toEqual([])
+  })
+
+  it('also waits before rotating, and applies after the owner approves', async () => {
+    const host = await fixture()
+    const { act, agent, owner, inbox, domain, human } = host
+    const made = await act('createCredential', { name: 'key', provider: 'X', secret: 'one' }, human(owner))
+    const id = made.ok ? made.value : ''
+    expect(await act('rotateCredential', { id, secret: 'two' }, agent('full'))).toMatchObject({ ok: false, status: 'pending' })
+    const item = inbox.items.at(-1)!
+    inbox.items[inbox.items.length - 1] = { ...item, state: 'approved', decision: { verdict: 'approved', by: { kind: 'human', principal: owner }, at: 2 } }
+    expect(await domain.settlePending(item.id, human(owner))).toMatchObject({ ok: true })
   })
 })

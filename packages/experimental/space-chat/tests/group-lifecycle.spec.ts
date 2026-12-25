@@ -27,7 +27,7 @@ async function group(h: ChatHarness, members = [h.agentA, h.agentB, bo]): Promis
 }
 
 describe('reply mode', () => {
-  it('stores lead mode and the creator, and mention mode sends an unaddressed message to nobody', async () => {
+  it('stores lead mode and the creator, sends an unaddressed message to nobody in mention mode and to every agent in all mode', async () => {
     const h = await boot()
     const channel = await group(h)
     expect(channel.group).toEqual({ name: 'Launch', outcome: 'Ship the beta', lead, replyMode: 'lead', createdBy: h.human })
@@ -37,6 +37,11 @@ describe('reply mode', () => {
     expect(none.deliveries).toEqual([])
     const named = await h.chat.postMessage(h.human, { channelId: channel.id, content: `@agent:${h.agentB.resident} hi` })
     expect(named.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
+    await h.chat.updateGroup(channel.id, { replyMode: 'all' }, h.human)
+    const everyone = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'status, everyone' })
+    expect(everyone.deliveries.map(delivery => delivery.resident).toSorted()).toEqual([h.agentA.resident, h.agentB.resident].toSorted())
+    const one = await h.chat.postMessage(h.human, { channelId: channel.id, content: `@agent:${h.agentB.resident} only you` })
+    expect(one.deliveries.map(delivery => delivery.resident)).toEqual([h.agentB.resident])
     const back = await h.chat.updateGroup(channel.id, { replyMode: 'lead' }, h.human)
     expect(back.group?.replyMode).toBe('lead')
     expect((await h.chat.postMessage(h.human, { channelId: channel.id, content: 'status' })).deliveries.map(delivery => delivery.resident)).toEqual([lead])
@@ -76,13 +81,58 @@ describe('per-message route', () => {
 })
 
 describe('hop cap', () => {
+  it('hands the lead to the next agent when the lead is removed', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    await h.chat.addMember(channel.id, bo, h.human)
+    const { channel: next } = await h.chat.removeMember(channel.id, h.agentA, h.human)
+    expect(next.group?.lead).toBe(h.agentB.resident)
+    expect(next.members).toHaveLength(3)
+  })
+
+  it('keeps the last agent of a group, which would have no lead without it', async () => {
+    const h = await boot()
+    const cara = { kind: 'human', principal: 'cara' } as const
+    const channel = await h.chat.createGroup(h.human, {
+      name: 'People', outcome: 'x', lead: h.agentA.resident, members: [h.agentA, bo, cara],
+    })
+    await expect(h.chat.removeMember(channel.id, h.agentA, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
+    expect(h.chat.channel(channel.id, h.human)?.members).toHaveLength(4)
+  })
+
+  it('gives the bus a higher limit only for threads of groups that chose one', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'one', threadId: thread.id })
+    const maxHop = (): number | undefined => h.bus.activity(new Set([thread.id])).get(thread.id)?.maxHop
+    expect(maxHop()).toBe(6)
+    await h.chat.updateGroup(channel.id, { maxHops: 8 }, h.human)
+    expect(maxHop()).toBe(8)
+    // A second group holding the same agents made no choice, so the bus keeps its own limit.
+    await h.chat.createGroup(h.human, { name: 'Other', outcome: 'x', lead: h.agentA.resident, members: [h.agentA, h.agentB] })
+    expect(maxHop()).toBe(6)
+  })
+
+  it('leaves the limit to the bus once the chat has stopped', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'one', threadId: thread.id })
+    await h.chat.updateGroup(channel.id, { maxHops: 8 }, h.human)
+    h.chat.stop()
+    expect(h.bus.activity(new Set([thread.id])).get(thread.id)?.maxHop).toBe(6)
+  })
+
   it('lowers the cap for one group, bounded by the configured cap', async () => {
     const h = await boot()
     const channel = await group(h)
-    await expect(h.chat.updateGroup(channel.id, { maxHops: 7 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.updateGroup(channel.id, { maxHops: 9 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
     await expect(h.chat.updateGroup(channel.id, { maxHops: 0 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
     await expect(h.chat.updateGroup(channel.id, { maxHops: 1.5 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
     expect((await h.chat.updateGroup(channel.id, { maxHops: 1 }, h.human)).group?.maxHops).toBe(1)
+    expect((await h.chat.updateGroup(channel.id, { maxHops: null }, h.human)).group).not.toHaveProperty('maxHops')
+    await h.chat.updateGroup(channel.id, { maxHops: 1 }, h.human)
     const thread = await h.bus.openThread(h.agentA, { topic: 'review', participants: [h.agentA, h.agentB], budgetRef: 'b' })
     await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'one', threadId: thread.id })
     expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('asking')

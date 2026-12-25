@@ -58,9 +58,11 @@ kind: "package-reference"
 
 记忆管线的 `forgetByFilter` 只归档满足全部指定条件且未置顶的事实。请指定实体、来源 Session、客户端 ID 或截止日期 `before`（不含该时刻）。每页按作用域分别提交。若某条已选事实在提交前被置顶，该批次会失败，先前已提交的批次仍保持归档状态。证据仍可用时，可用 `restoreFact` 恢复事实。
 
-`getFactHistory(resident, factId, scopes?)` 默认将每个版本限定于该 resident。传入获授权的作用域即可读取其他贡献者的项目、Space 和全局共享历史。只有所有者可以读取私有 Agent 和 Session 的事实。作用域列表为空或起始事实不可读时，返回空历史。记忆管线从最新后继版本到最早前驱版本返回可读的版本链，引用的观察记录位于 `sourceObservations` 中。遇到缺失或已撤回的版本时，查询停止沿该方向追溯。提供方可限制版本深度和事件数量。
+`getFactHistory(resident, factId, scopes?)` 默认将每个版本限定于该 resident。传入获授权的作用域即可读取其他贡献者的项目、Space 和全局共享历史。只有所有者可以读取私有 Agent 和 Session 的事实。作用域列表为空或起始事实不可读时，返回空历史。记忆管线从最新后继版本到最早前驱版本返回可读的版本链，引用的观察记录位于 `sourceObservations` 中。`firstRecordedFrom` 是每个版本首次记录的时间；`recordedFrom` 是其最新修订的时间，例如该版本结束时的修订。遇到缺失或已撤回的版本时，查询停止沿该方向追溯。提供方可限制版本深度和事件数量。
 
 使用 `ctx.memoryEngine.getBitemporalHistory` 读取确切事实 ID 的已授权修订。省略两个时间参数可读取仍保留的完整历史。`recordedAt` 用于筛选记录时间区间，`validAt` 独立筛选有效时间区间。两个区间都包含起点、排除终点。仅提供 `validAt` 时，记录截止点为调用时刻。来源撤回后，带时间条件的读取可能返回空结果。可传入 `scope` 或 `scopes` 限定读取范围。Studio 等调用方传入通过已认证请求确定的可读范围列表。空列表返回空结果。
+
+`ctx.memoryEngine.listDeletionReceipts` 按从新到旧返回可读范围内记录的删除，内容是事实 ID 和数量；回执不含被删除的文字，也不记录由谁发起。
 
 按时间查询时可设置 `includeLineage`，在同一授权范围内查找更正前后的关联版本。遇到已撤回的关联即停止。默认只读取指定编号。
 
@@ -72,7 +74,7 @@ kind: "package-reference"
 
 每条事实都记录来源：派生它的 Session 与事件序号。
 
-同时提供 `entity` 和 `predicate` 即可声明单值关系。记忆管线把同一槽位中的冲突值记为有争议的候选项，交由人工审核。同一实体的多条独立陈述可以共存。`compile` 报告冲突时，优先选择可信度最高的事实，其次选择最新的事实。
+同时提供 `entity` 和 `predicate` 即可声明单值关系。记忆管线把同一槽位中的冲突值记为有争议的候选项，交由人工审核；只有本人在对话中亲自说明变化时，才不经审核直接替换旧值。同一实体的多条独立陈述可以共存。`compile` 报告冲突时，优先选择可信度最高的事实，其次选择最新的事实。管线提供方在人尚未裁决冲突时不指定首选事实，并在召回文本中把两条陈述标记为待决；`EngineConflictItem` 带有两条陈述及其记录时间和引用，`resolveConflict` 接受 `keep_fact` 或 `keep_both`。
 
 ### 可信等级
 

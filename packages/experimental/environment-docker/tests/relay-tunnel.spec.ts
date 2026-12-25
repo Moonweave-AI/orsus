@@ -73,7 +73,7 @@ async function rig(proxy: Service | undefined, dns: Service | undefined, limits:
   const tunnel = new EgressTunnel({
     session: relay.session,
     routes: [PROXY, DNS],
-    connect: socket => connectTo((socket === PROXY ? targets[0] : targets[1]) ?? '/tmp/dsh-tun-missing/none.sock'),
+    connect: socket => connectTo((socket === PROXY ? targets[0] : targets[1]) ?? '/tmp/orsus-tun-missing/none.sock'),
     maxStreams: limits.maxStreams ?? 8,
     windowBytes: WINDOW,
     readyTimeoutMs: 10_000,

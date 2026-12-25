@@ -6,7 +6,7 @@
  */
 import { requireActiveVfs } from '../../../storage/active.ts'
 import type {
-  Vfs, VfsBigIntStats, VfsOpenFile, VfsStatOptions, VfsStats, VfsWriteOptions,
+  Vfs, VfsBigIntStats, VfsOpenFile, VfsStatOptions, VfsStatSyncOptions, VfsStats, VfsWriteOptions,
 } from '../../../storage/types.ts'
 import { Buffer } from 'buffer'
 import { Readable, Writable } from './stream.ts'
@@ -151,9 +151,18 @@ export function existsSync(path: PathArg): boolean {
  * Stat a path.
  * @param path - the path.
  * @param options - `bigint` selects the BigInt stats the filesystem service reads.
- * @returns the stats, in the plain or BigInt shape.
+ * @returns the stats, in the plain or BigInt shape; undefined for an absent path with `throwIfNoEntry: false`.
  */
-export function statSync(path: PathArg, options?: VfsStatOptions): VfsStats | VfsBigIntStats {
+export function statSync(path: PathArg, options?: VfsStatOptions): VfsStats | VfsBigIntStats
+/**
+ * Stat a path that may be absent.
+ * @param path - the path.
+ * @param options - `bigint` selects BigInt stats; `throwIfNoEntry: false` answers undefined for an absent path.
+ * @returns the stats, or undefined for an absent path that may not throw.
+ */
+export function statSync(path: PathArg, options?: VfsStatSyncOptions): VfsStats | VfsBigIntStats | undefined
+export function statSync(path: PathArg, options?: VfsStatSyncOptions): VfsStats | VfsBigIntStats | undefined {
+  if (options?.throwIfNoEntry === false && !vfs().existsSync(asPath(path))) return undefined
   return vfs().statSync(asPath(path), options)
 }
 
@@ -196,9 +205,17 @@ export function chmodSync(path: PathArg, mode: number | string): void {
  * Stat a path without following symlinks (the image has none).
  * @param path - the path.
  * @param options - `bigint` selects the BigInt stats the filesystem service reads.
- * @returns the stats, in the plain or BigInt shape.
+ * @returns the stats, in the plain or BigInt shape; undefined for an absent path with `throwIfNoEntry: false`.
  */
-export function lstatSync(path: PathArg, options?: VfsStatOptions): VfsStats | VfsBigIntStats {
+export function lstatSync(path: PathArg, options?: VfsStatOptions): VfsStats | VfsBigIntStats
+/**
+ * Stat a path that may be absent, without following symlinks (the image has none).
+ * @param path - the path.
+ * @param options - `bigint` selects BigInt stats; `throwIfNoEntry: false` answers undefined for an absent path.
+ * @returns the stats, or undefined for an absent path that may not throw.
+ */
+export function lstatSync(path: PathArg, options?: VfsStatSyncOptions): VfsStats | VfsBigIntStats | undefined
+export function lstatSync(path: PathArg, options?: VfsStatSyncOptions): VfsStats | VfsBigIntStats | undefined {
   return statSync(path, options)
 }
 
@@ -224,6 +241,7 @@ export function lstat(
 export function realpathSync(path: PathArg): string {
   return vfs().realpathSync(asPath(path))
 }
+realpathSync.native = realpathSync
 
 /**
  * Resolve a UTF-8 path through Node's callback form and its native alias.
@@ -877,8 +895,8 @@ export const __esModule = true
  * (`readFileSync` answering `Buffer` XOR `string`, `statSync` answering `Stats`
  * XOR `BigIntStats`, `mkdirSync` answering `string` XOR `void`). This module
  * answers the union its VFS actually produces from one signature, which no single
- * signature can present as all of Node's overloads; `realpath` additionally
- * carries Node's `.native` member, and `constants`, `promises`, and `Dirent` hold
+ * signature can present as all of Node's overloads; `realpath` and `realpathSync`
+ * additionally carry Node's `.native` member, and `constants`, `promises`, and `Dirent` hold
  * the subsets the host tree reads.
  */
 type OwnSignature =

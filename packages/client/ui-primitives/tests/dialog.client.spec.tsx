@@ -3,7 +3,7 @@ import { cleanup, createEvent, fireEvent, render, screen } from '@testing-librar
 import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  Button, ConfirmDialog, CreateDialog, Dialog, PropertyPill, QuietArea, QuietField, SegmentedControl, SettingRow,
+  Button, ConfirmDialog, CreateDialog, Dialog, PropertyPill, QuietArea, QuietField, RiskConfirmation, SegmentedControl, SettingRow,
   SettingsDialog, Switch,
 } from '@moonweaveai/orsus-client-ui-primitives'
 
@@ -33,13 +33,43 @@ describe('Dialog', () => {
   it('asks to discard when dirty and only closes after confirming', () => {
     const onClose = vi.fn()
     render(<Dialog title="Edit" closeLabel="Close" onClose={onClose} dirty discard={discard}><input aria-label="a" /></Dialog>)
+    screen.getByLabelText('a').focus()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).not.toHaveBeenCalled()
+    // The question takes the place of the content; the fields behind it stay mounted.
+    expect(screen.getAllByRole('dialog').map(dialog => dialog.getAttribute('aria-label'))).toEqual(['Discard?'])
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep editing' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.activeElement).toBe(screen.getByLabelText('a'))
+    fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.getAllByRole('dialog').map(dialog => dialog.getAttribute('aria-label'))).toEqual(['Edit'])
+    expect(document.activeElement).toBe(screen.getByLabelText('a'))
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops the question when the edits are saved behind it', () => {
+    const view = (dirty: boolean) => dirty
+      ? <Dialog title="Edit" closeLabel="Close" onClose={() => {}} static dirty discard={discard}>x</Dialog>
+      : <Dialog title="Edit" closeLabel="Close" onClose={() => {}} static>x</Dialog>
+    const { rerender } = render(view(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('dialog', { name: 'Discard?' })).toBeTruthy()
+    rerender(view(false))
+    rerender(view(true))
+    expect(screen.getByRole('dialog', { name: 'Edit' })).toBeTruthy()
+  })
+
+  it('focuses a footer button when the body holds no control, else the body', () => {
+    const { unmount } = render(<Dialog title="Edit" closeLabel="Close" onClose={() => {}} footer={<button type="button">ok</button>}>text</Dialog>)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'ok' }))
+    unmount()
+    render(<Dialog title="Edit" closeLabel="Close" onClose={() => {}}>text</Dialog>)
+    expect(document.activeElement).toBe(screen.getByText('text'))
   })
 
   it('submits on Cmd/Ctrl+Enter and not while the discard prompt is open', () => {
@@ -51,6 +81,44 @@ describe('Dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     fireEvent.keyDown(screen.getByLabelText('a'), { key: 'Enter', ctrlKey: true })
     expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves an Enter that confirms an input-method candidate to the field', () => {
+    const onSubmit = vi.fn()
+    render(<Dialog title="Edit" closeLabel="Close" onClose={() => {}} onSubmit={onSubmit}><input aria-label="a" /></Dialog>)
+    fireEvent.keyDown(screen.getByLabelText('a'), { key: 'Enter', metaKey: true, isComposing: true })
+    fireEvent.keyDown(screen.getByLabelText('a'), { key: 'Enter', ctrlKey: true, keyCode: 229 })
+    expect(onSubmit).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByLabelText('a'), { key: 'Enter', metaKey: true })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('submits once per press and not while the primary button is disabled', () => {
+    const onSubmit = vi.fn()
+    const view = (busy: boolean) => (
+      <Dialog title="Edit" closeLabel="Close" onClose={() => {}} onSubmit={onSubmit}
+        footer={<><Button>Cancel</Button><Button disabled={busy}>Save</Button></>}><input aria-label="a" /></Dialog>
+    )
+    const { rerender } = render(view(true))
+    fireEvent.keyDown(screen.getByLabelText('a'), { key: 'Enter', metaKey: true })
+    expect(onSubmit).not.toHaveBeenCalled()
+    rerender(view(false))
+    fireEvent.keyDown(screen.getByLabelText('a'), { key: 'Enter', metaKey: true })
+    fireEvent.keyDown(screen.getByLabelText('a'), { key: 'Enter', metaKey: true, repeat: true })
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Cmd/Ctrl+Enter pressed in a nested dialog to that dialog', () => {
+    const outer = vi.fn()
+    const inner = vi.fn()
+    render(
+      <Dialog title="Edit" closeLabel="Close" onClose={() => {}} onSubmit={outer}>
+        <Dialog title="Delete?" closeLabel="Close" onClose={() => {}} onSubmit={inner}><input aria-label="b" /></Dialog>
+      </Dialog>,
+    )
+    fireEvent.keyDown(screen.getByLabelText('b'), { key: 'Enter', ctrlKey: true })
+    expect(inner).toHaveBeenCalledTimes(1)
+    expect(outer).not.toHaveBeenCalled()
   })
 
   it('ignores Cmd/Ctrl+Enter originating inside a portaled popover or listbox', () => {
@@ -213,18 +281,45 @@ describe('SettingsDialog', () => {
     expect(screen.getByRole('region', { name: 'Danger zone' })).toBeTruthy()
   })
 
+  it('starts in the first body field, or in the name when asked', () => {
+    const dialog = (titleFocus?: true) => (
+      <SettingsDialog title="Launch" onTitle={() => {}} {...titleFocus === undefined ? {} : { titleFocus }} nameLabel="Name" closeLabel="Close"
+        onClose={() => {}}><QuietField label="Goal" value="a" onChange={() => {}} /></SettingsDialog>
+    )
+    const { unmount } = render(dialog())
+    expect(document.activeElement).toBe(screen.getByLabelText('Goal'))
+    unmount()
+    render(dialog(true))
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'))
+  })
+
   it('shows a static title with description when the name is not editable', () => {
     render(<SettingsDialog title="Org" description="Read only" closeLabel="Close" onClose={() => {}} static danger={[]}>rows</SettingsDialog>)
     expect(screen.getByRole('heading', { name: 'Org' })).toBeTruthy()
     expect(screen.getByText('Read only')).toBeTruthy()
   })
 
-  it('renders a two-column split layout when tabs are provided, supporting keyboard navigation, headerExtra, and dirty discard', () => {
+  it('places tabs below the header by default and keeps the dialog width', () => {
+    const onChange = vi.fn()
+    render((
+      <SettingsDialog
+        title="Group" onTitle={() => {}} nameLabel="n" closeLabel="Close" onClose={() => {}} static
+        tabs={{ label: 'Sections', value: 'a', onChange, items: [{ id: 'a', label: 'General' }, { id: 'b', label: 'Activity' }] }}
+      >rows</SettingsDialog>
+    ))
+    expect(screen.getByRole('tablist', { name: 'Sections' }).getAttribute('aria-orientation')).toBe('horizontal')
+    fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))
+    expect(onChange).toHaveBeenCalledWith('b')
+    expect(screen.getByRole('dialog').style.getPropertyValue('--dialog-width')).toBe('680px')
+  })
+
+  it('renders a rail layout with keyboard-operable tabs, headerExtra, and the discard question', () => {
     const onChange = vi.fn()
     const onClose = vi.fn()
     render((
       <SettingsDialog
         title="Org"
+        layout="rail"
         onTitle={() => {}}
         nameLabel="n"
         description="Workspace"
@@ -273,10 +368,11 @@ describe('SettingsDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('renders static split SettingsDialog with a non-editable title', () => {
+  it('renders a static rail SettingsDialog with a non-editable title', () => {
     render((
       <SettingsDialog
         title="Org"
+        layout="rail"
         closeLabel="Close"
         onClose={() => {}}
         static
@@ -289,9 +385,8 @@ describe('SettingsDialog', () => {
 })
 
 describe('SettingRow', () => {
-  it('renders label, description, control, saved mark, error and reason tones', () => {
-    const { rerender } = render(<SettingRow label="Mode" desc="Help" control={<Switch checked label="m" onChange={() => {}} />} saved savedLabel="Saved" error="Bad" reason="Locked" leading={<i>i</i>} />)
-    expect(screen.getByText('Saved')).toBeTruthy()
+  it('renders label, description, control, error and reason tones', () => {
+    const { rerender } = render(<SettingRow label="Mode" desc="Help" control={<Switch checked label="m" onChange={() => {}} />} error="Bad" reason="Locked" leading={<i>i</i>} />)
     expect(screen.getByRole('alert').textContent).toBe('Bad')
     for (const reasonTone of ['warning', 'danger'] as const) {
       rerender(<SettingRow label="Mode" reason="Locked" reasonTone={reasonTone} dimmed selected layout="stacked" htmlFor="x" />)
@@ -324,6 +419,14 @@ describe('fields and pills', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true')
   })
 
+  it('QuietArea takes focus on mount only when asked to', () => {
+    const view = render(<QuietArea label="plain" value="" onChange={() => {}} />)
+    expect(document.activeElement).not.toBe(screen.getByLabelText('plain'))
+    view.unmount()
+    render(<QuietArea label="focused" value="" onChange={() => {}} autoFocus />)
+    expect(document.activeElement).toBe(screen.getByLabelText('focused'))
+  })
+
   it('QuietArea grows within maxRows and forwards keys', () => {
     const onChange = vi.fn()
     const onKeyDown = vi.fn()
@@ -333,6 +436,17 @@ describe('fields and pills', () => {
     fireEvent.keyDown(area, { key: 'x' })
     expect(onChange).toHaveBeenCalledWith('w')
     expect(onKeyDown).toHaveBeenCalled()
+  })
+
+  it('PropertyPill offers an unset property as a dashed add pill and can be disabled', () => {
+    const onClick = vi.fn()
+    render(<PropertyPill label="Reviewer" placeholder="Add reviewer" variant="add" disabled onClick={onClick} />)
+    const pill = screen.getByRole('button', { name: 'Reviewer' })
+    expect(pill.dataset['variant']).toBe('add')
+    expect(pill.textContent).toBe('Add reviewer')
+    expect(pill.querySelector('svg')).not.toBeNull()
+    fireEvent.click(pill)
+    expect(onClick).not.toHaveBeenCalled()
   })
 
   it('PropertyPill shows a value or placeholder and forwards its ref', () => {
@@ -355,5 +469,29 @@ describe('evolved atoms', () => {
     expect(screen.getByRole('switch').getAttribute('data-size')).toBe('sm')
     expect(screen.getByRole('tablist').hasAttribute('data-light')).toBe(true)
     expect(screen.getByRole('button', { name: /Del/ })).toBeTruthy()
+  })
+})
+
+describe('The soft look', () => {
+  const close = { closeLabel: 'Close', onClose: () => {} }
+  const tabs = { items: [{ id: 'a', label: 'A' }], value: 'a', onChange: () => {}, label: 'Sections' }
+  it.each([
+    ['Dialog', (soft?: boolean) => <Dialog title="t" {...close} soft={soft}>x</Dialog>],
+    ['ConfirmDialog', (soft?: boolean) => <ConfirmDialog title="t" confirmLabel="Go" cancelLabel="No" onConfirm={() => {}} {...close} {...soft === undefined ? {} : { soft }} />],
+    ['CreateDialog', (soft?: boolean) => (
+      <CreateDialog heading="t" title="" onTitle={() => {}} titlePlaceholder="p" desc="" onDesc={() => {}} descPlaceholder="d"
+        createLabel="Go" cancelLabel="No" onCreate={() => {}} {...close} {...soft === undefined ? {} : { soft }} />
+    )],
+    ['SettingsDialog', (soft?: boolean) => <SettingsDialog title="t" {...close} {...soft === undefined ? {} : { soft }}>x</SettingsDialog>],
+    ['SettingsDialog with a rail', (soft?: boolean) => <SettingsDialog title="t" layout="rail" tabs={tabs} {...close} {...soft === undefined ? {} : { soft }}>x</SettingsDialog>],
+    ['RiskConfirmation', (soft?: boolean) => (
+      <RiskConfirmation open title="t" description="d" acknowledgeLabel="ok" cancelLabel="No" closeLabel="Close" confirmLabel="Go"
+        acknowledged onAcknowledgedChange={() => {}} onCancel={() => {}} onConfirm={() => {}} {...soft === undefined ? {} : { soft }} />
+    )],
+  ])('is drawn by %s only on request', (_name, dialog) => {
+    const { rerender } = render(dialog())
+    expect(screen.getByRole('dialog').className).not.toMatch(/soft/)
+    rerender(dialog(true))
+    expect(screen.getByRole('dialog').className).toMatch(/soft/)
   })
 })

@@ -44,16 +44,21 @@ describe('input modality', () => {
     }
   })
 
-  it.each(['Enter', ' ', 'Escape'])('returns the ring when %s moves focus to another control', (key) => {
+  it.each(['Enter', ' ', 'Escape'])('keeps the ring silent when %s moves focus to another control', (key) => {
     const anchor = button()
     const destination = button()
     click()
     anchor.focus()
     press(key)
-    expect(published()).toBe(INPUT_MODALITY.pointer)
     destination.focus()
     expect(document.activeElement).toBe(destination)
-    expect(published()).toBe(INPUT_MODALITY.keyboard)
+    expect(published()).toBe(INPUT_MODALITY.pointer)
+  })
+
+  it('publishes nothing before the first press or navigation key', () => {
+    button().focus()
+    press('Enter')
+    expect(published()).toBeNull()
   })
 
   it('keeps keyboard modality when a navigation key moves focus', () => {
@@ -66,25 +71,6 @@ describe('input modality', () => {
 
   it('keeps pointer focus silent when no key precedes the focus change', () => {
     click()
-    button().focus()
-    expect(published()).toBe(INPUT_MODALITY.pointer)
-  })
-
-  it('does not treat refocusing the same control after Shift as navigation', () => {
-    const target = button()
-    click()
-    target.focus()
-    press('Shift')
-    target.blur()
-    target.focus()
-    expect(published()).toBe(INPUT_MODALITY.pointer)
-  })
-
-  it('does not carry a pending key across a window blur', () => {
-    click()
-    button().focus()
-    press('Meta')
-    window.dispatchEvent(new Event('blur'))
     button().focus()
     expect(published()).toBe(INPUT_MODALITY.pointer)
   })

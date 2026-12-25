@@ -32,7 +32,7 @@ const sandboxUsable = await (async () => {
 
 async function setup(mode: SandboxMode = 'read-only', config: Config = {}) {
   // A home-directory fixture stays outside the Linux backend's writable /tmp.
-  const root = await mkdtemp(join(homedir(), '.dsh-python-sandbox-test-'))
+  const root = await mkdtemp(join(homedir(), '.orsus-python-sandbox-test-'))
   const cwd = join(root, 'workspace')
   await mkdir(cwd)
   const ctx = await createRuntimeContext({ mode, workspaceRoot: cwd })

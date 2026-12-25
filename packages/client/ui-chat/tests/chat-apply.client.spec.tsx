@@ -25,6 +25,7 @@ import type {
   ChatFlowInjected, ChatNodeInjected, ChatSnapshot, TranscriptViewRowInjected, UseChatNodeTurnData, UseDisclosure,
 } from '@moonweaveai/orsus-client-ui-chat/client'
 import type { QuotaNoticeInjected } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { TurnNoticeInjected } from '../src/client/contract/slots.ts'
 import type { PerformanceUsageRowInjected } from '../src/client/settings/PerformanceUsageRow.tsx'
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
 import { ActivityPill, UsagePill } from '../src/client/chat/StatsPills.tsx'
@@ -105,7 +106,7 @@ describe('Chat apply wiring', () => {
     expect(entry).not.toHaveProperty('UserContent')
   })
 
-  it('registers the frame-wide quota notice host and keeps the failure row injection-free', async () => {
+  it('registers the frame-wide quota notice host and keeps the failure row free of transient notices', async () => {
     const b = await bench()
     try {
       const host = b.runtime.slots.entries('shell.overlay').find(entry => entry.options.id === 'chat.quota-notice')
@@ -121,11 +122,45 @@ describe('Chat apply wiring', () => {
       expect(notice.getSnapshot()).toBeNull()
       // The turn-error row carries neither a transient notice nor a chain child.
       const row = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-error')!
-      expect(row.inject).toBeUndefined()
       expect(row.children).toBeUndefined()
+      const injected = (row.inject as unknown as (sessionId: SessionId) => TurnNoticeInjected)(SID)
+      expect(Object.keys(injected).sort()).toEqual(['hooks', 'resume'])
     } finally {
       await b.runtime.dispose()
     }
+  })
+
+  it.each(['turn-error', 'turn-stopped'])('lets the %s notice ask the Session to continue', async (key) => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const prompt = vi.fn(() => Promise.reject(new Error('refused')))
+    await b.runtime.sessions.add({ id: SID, session: { prompt } })
+    using _reference = b.runtime.sessions.retain(SID)
+    const row = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === key)!
+    const inject = row.inject as unknown as (sessionId: SessionId) => TurnNoticeInjected
+    const notice = inject(SID)
+
+    // A refused submission is contained here; the Session snapshot reports it.
+    notice.resume()
+    expect(prompt).toHaveBeenCalledExactlyOnceWith([{ type: 'text', text: '继续' }], 'queue')
+    expect(() => { inject('missing' as SessionId).resume() }).not.toThrow()
+    expect(prompt).toHaveBeenCalledTimes(1)
+    expect(notice.hooks.agentName.getSnapshot()).toBeUndefined()
+    const dispose = b.runtime.ctx.conversation.agentNames.provide({
+      nameOf: () => 'Reviewer',
+      subscribe: () => () => {},
+    })
+    expect(inject(SID).hooks.agentName.getSnapshot()).toBe('Reviewer')
+    // Without a Conversation service the notice names no agent.
+    const reflect = b.runtime.ctx.reflect
+    const get: (name: string, strict?: boolean) => unknown = reflect.get.bind(reflect)
+    const absent = vi.spyOn(reflect, 'get').mockImplementation(((name: string, strict?: boolean): unknown =>
+      name === 'conversation' ? undefined : get(name, strict)) as never)
+    const unnamed = inject(SID).hooks.agentName
+    absent.mockRestore()
+    unnamed.subscribe(() => {})()
+    expect(unnamed.getSnapshot()).toBeUndefined()
+    dispose()
   })
 
   it('contributes Chat View, node renderers, and stats', async () => {
@@ -193,7 +228,7 @@ describe('Chat apply wiring', () => {
 
   it.each([
     { desktop: false, initial: 'detailed', choice: 'standard' },
-    { desktop: true, initial: 'standard', choice: 'detailed' },
+    { desktop: true, initial: 'detailed', choice: 'standard' },
   ] as const)('mirrors the Host transcript preference into its Settings row (desktop: $desktop)', async ({ desktop, initial, choice }) => {
     if (desktop) {
       vi.stubGlobal('orsusDesktop', {})
@@ -203,17 +238,19 @@ describe('Chat apply wiring', () => {
     onTestFinished(() => b.runtime.dispose())
     const row = b.runtime.slots.entries('settings.general.item')
       .find(entry => entry.options.id === 'transcript-view')!
-    const face = (row.inject as unknown as () => TranscriptViewRowInjected)()
+    const face = row.inject!()
+    const hooks = face.hooks as TranscriptViewRowInjected['hooks']
+    const setTranscriptView = face.setTranscriptView as TranscriptViewRowInjected['setTranscriptView']
 
-    expect(face.hooks.transcriptView.getSnapshot()).toBe(initial)
-    face.setTranscriptView(choice)
-    expect(face.hooks.transcriptView.getSnapshot()).toBe(choice)
+    expect(hooks.transcriptView.getSnapshot()).toBe(initial)
+    setTranscriptView(choice)
+    expect(hooks.transcriptView.getSnapshot()).toBe(choice)
     expect(b.chatSettings.set).toHaveBeenCalledWith('transcriptView', choice)
 
     b.chatSettings.publish({
       status: 'ready', value: { linkOpening: 'sidebar', transcriptView: 'compact', performanceUsage: 'detailed' }, revision: 1, writable: true,
     })
-    expect(face.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(hooks.transcriptView.getSnapshot()).toBe('compact')
   })
 
   it('restores saved collapse timing when the Chat plugin remounts', async () => {
@@ -255,18 +292,20 @@ describe('Chat apply wiring', () => {
   it('shares the accepted performance preference with settings, composer, and turn tails', async () => {
     const b = await bench()
     const row = b.runtime.slots.entries('settings.general.item').find(entry => entry.options.id === 'performance-usage')!
-    const face = (row.inject as unknown as () => PerformanceUsageRowInjected)()
-    expect(face.hooks.performanceUsage.getSnapshot()).toBe('detailed')
-    face.setPerformanceUsage('compact')
+    const face = row.inject!()
+    const hooks = face.hooks as PerformanceUsageRowInjected['hooks']
+    const setPerformanceUsage = face.setPerformanceUsage as PerformanceUsageRowInjected['setPerformanceUsage']
+    expect(hooks.performanceUsage.getSnapshot()).toBe('detailed')
+    setPerformanceUsage('compact')
     expect(b.chatSettings.set).toHaveBeenCalledWith('performanceUsage', 'compact')
     b.chatSettings.publish({ value: { linkOpening: 'sidebar', transcriptView: 'compact', performanceUsage: 'compact' } })
-    expect(face.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(hooks.performanceUsage.getSnapshot()).toBe('compact')
     for (const entry of [
       ...b.runtime.slots.entries('conversation.composer.dock'),
       b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-tail')!,
     ]) {
       const injected = (entry.inject as () => Pick<PerformanceUsageRowInjected, 'hooks'>)()
-      expect(injected.hooks.performanceUsage).toBe(face.hooks.performanceUsage)
+      expect(injected.hooks.performanceUsage).toBe(hooks.performanceUsage)
     }
     await b.runtime.dispose()
   })

@@ -13,10 +13,7 @@ import type {} from '@moonweaveai/orsus-client-locale/client'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
-    /**
-     * Keyed Tool call view dispatched by wire Tool name (`key: '<tool name>'`; unclaimed keys use the generic row).
-     * Later registrations replace occupied keys.
-     */
+    /** Tool call view keyed by wire Tool name; an unclaimed key uses the generic row, and a later registration replaces its key. */
     'tool.call.toolview': {
       kind: 'keyed'
       scope: 'session'
@@ -70,8 +67,7 @@ export interface ToolCallCommonProps {
 }
 
 /** Stage-specific tool data; only start/result expose the dispatched call material. */
-export type ToolCallPhaseProps =
-  | { readonly phase: 'preparing'; readonly block: PreparingToolCall }
+export type ToolCallPhaseProps = { readonly phase: 'preparing'; readonly block: PreparingToolCall }
   | { readonly phase: 'start'; readonly block: StartedToolCall }
   | { readonly phase: 'result'; readonly block: ToolResultNode }
 

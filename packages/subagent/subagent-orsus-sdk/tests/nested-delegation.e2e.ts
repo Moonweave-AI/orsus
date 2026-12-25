@@ -22,7 +22,7 @@ describe('external tasks with a nested fork', () => {
     ['sdk', 'complete'], ['acp', 'complete'], ['sdk', 'cancel'], ['acp', 'cancel'],
     ['sdk', 'error'], ['acp', 'error'],
   ] as const)('%s owns the nested task through %s', { timeout: 60_000, retry: 0 }, async (profile, outcome) => {
-    const root = await mkdtemp(join(tmpdir(), `dsh-${profile}-nested-`))
+    const root = await mkdtemp(join(tmpdir(), `orsus-${profile}-nested-`))
     const ctx = new Context()
     const originalFactory = internals.createHarness.bind(internals)
     const release = join(root, 'release')
@@ -59,7 +59,7 @@ describe('external tasks with a nested fork', () => {
           description: 'nested SDK profile', initializeTimeoutMs: 30_000,
         }, options)
         run = await startSdkRun(request, {
-          profile, patches: [patch], dshHome: env.ORSUS_HOME, cwd: root, provider: 'mock', model: 'mock', env,
+          profile, patches: [patch], orsusHome: env.ORSUS_HOME, cwd: root, provider: 'mock', model: 'mock', env,
           shutdownTimeoutMs: 1_000, disposeEofGraceMs: 6_000, disposeGraceMs: 3_000,
         })
       } else {

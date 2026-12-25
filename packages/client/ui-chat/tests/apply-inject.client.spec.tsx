@@ -206,7 +206,7 @@ describe('Chat inject API', () => {
     const track = vi.fn()
     b.runtime.ctx.provide('productAnalytics', { track } as never)
     const forkCreated = vi.spyOn(b.runtime.sessions, 'fork').mockImplementation(async (input) => { input.onCreated?.(ROOT); return ROOT })
-    injected.forkAt(17)
+    await expect(injected.forkAt(17)).resolves.toBe(ROOT)
     expect(track).toHaveBeenCalledWith('branch_session_click', { session_id: ROOT, parent_session_id: ROOT, click_position: 'footer' })
     await b.runtime.sessions.replaceEvents(ROOT, [
       { type: 'event', event: { type: 'turn/start', seq: SessionSeq(10), time: 10, data: { turn: 1 } } },
@@ -216,24 +216,147 @@ describe('Chat inject API', () => {
       } } },
       { type: 'event', event: { type: 'turn/end', seq: SessionSeq(17), time: 17, data: { turn: 1, reason: { kind: 'completed' } } } },
     ])
-    injected.forkAt(17)
+    await injected.forkAt(17)
     expect(track).toHaveBeenLastCalledWith('branch_session_click', { session_id: ROOT, parent_session_id: ROOT, parent_message_id: 'reply', click_position: 'footer' })
     forkCreated.mockRestore()
-    injected.forkAt(17)
-    await vi.waitFor(() => {
-      expect(b.openSession).toHaveBeenCalledWith(ROOT)
-    })
+    await injected.forkAt(17)
     expect(b.runtime.sessions.calls).toContainEqual({
-      method: 'fork', args: [{ sessionId: ROOT, atSeq: 17, increaseTitle: true, onCreated: expect.any(Function) as (childId: SessionId) => void }],
+      method: 'fork', args: [{ sessionId: ROOT, atSeq: 17, onCreated: expect.any(Function) as (childId: SessionId) => void }],
     })
+    // Making a branch neither names nor opens it.
+    expect(b.openSession).not.toHaveBeenCalled()
 
-    const fork = vi.spyOn(b.runtime.sessions, 'fork').mockRejectedValueOnce(new Error('fork failed'))
-    injected.forkAt(18)
-    await vi.waitFor(() => {
-      expect(fork).toHaveBeenCalledWith({
-        sessionId: ROOT, atSeq: 18, increaseTitle: true, onCreated: expect.any(Function) as (childId: SessionId) => void,
-      })
+    const rename = vi.spyOn(b.rootReference.binding.session, 'rename')
+      .mockResolvedValueOnce({ ok: false, error: { code: 'session/title-invalid', message: 'title refused' } } as never)
+      .mockResolvedValue({ ok: true, value: { title: 'Kept', seq: SessionSeq(18) } } as never)
+    await expect(injected.openBranch(ROOT, 'Refused')).rejects.toThrow('title refused')
+    expect(b.openSession).not.toHaveBeenCalled()
+    await injected.openBranch(ROOT, 'Kept')
+    expect(rename).toHaveBeenLastCalledWith('Kept')
+    expect(b.openSession).toHaveBeenCalledWith(ROOT)
+    expect(injected.sessionTitle()).toBe(b.runtime.sessions.list.getSnapshot().byId[ROOT]?.title)
+    await b.runtime.dispose()
+  })
+
+  it.each([
+    ['refuses the prompt', () => Promise.resolve({ ok: false as const, error: { code: 'gateway/internal', message: 'no', details: {} } })],
+    ['loses the transport', () => Promise.reject(new Error('offline'))],
+  ])('keeps an edited message in the branch composer when the branch %s', async (_name, prompt) => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(b.rootReference)
+    await b.runtime.sessions.replaceEvents(ROOT, [
+      { type: 'event', event: { type: 'turn/start', seq: SessionSeq(1), time: 1, data: { turn: 1 } } },
+    ])
+    // A branch whose title step failed still exists and receives the edit.
+    vi.spyOn(b.runtime.sessions, 'fork').mockImplementation(async (input) => {
+      input.onCreated?.(ROOT)
+      throw new Error('fork child rename failed')
     })
+    const sent = vi.spyOn(b.rootReference.binding.session, 'prompt').mockImplementation(prompt as never)
+    await expect(injected.editMessage!(2, 'second draft')).resolves.toBe(true)
+    expect(sent).toHaveBeenCalledWith([{ type: 'text', text: 'second draft' }], 'queue')
+    expect(b.openSession).toHaveBeenCalledWith(ROOT)
+    expect(b.runtime.ctx.conversation.input.for(b.rootReference.binding.ctx).state.getSnapshot().draft).toBe('second draft')
+    await b.runtime.dispose()
+  })
+
+  it('leaves an accepted edit out of the branch composer', async () => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(b.rootReference)
+    await b.runtime.sessions.replaceEvents(ROOT, [
+      { type: 'event', event: { type: 'turn/start', seq: SessionSeq(1), time: 1, data: { turn: 1 } } },
+    ])
+    vi.spyOn(b.runtime.sessions, 'fork').mockImplementation(async (input) => {
+      input.onCreated?.(ROOT)
+      return ROOT
+    })
+    vi.spyOn(b.rootReference.binding.session, 'prompt').mockResolvedValue({ ok: true, value: undefined } as never)
+    await expect(injected.editMessage!(2, 'second draft')).resolves.toBe(true)
+    expect(b.runtime.ctx.conversation.input.for(b.rootReference.binding.ctx).state.getSnapshot().draft).toBe('')
+    await b.runtime.dispose()
+  })
+
+  it('removes the user messages a branch inherits before it sends the edited message', async () => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(b.rootReference)
+    await b.runtime.sessions.replaceEvents(ROOT, [
+      { type: 'event', event: { type: 'turn/start', seq: SessionSeq(1), time: 1, data: { turn: 1 } } },
+    ])
+    vi.spyOn(b.runtime.sessions, 'fork').mockImplementation(async (input) => {
+      input.onCreated?.(ROOT)
+      return ROOT
+    })
+    const calls: string[] = []
+    vi.spyOn(b.rootReference.binding.session.projections, 'faceOf').mockImplementation((key: string) => (
+      key === 'inbox'
+        ? { getSnapshot: () => ({
+          'next-turn': [{ id: MessageId('stale-m2'), source: { kind: 'user' } }],
+          'next-step': [{ id: MessageId('notice'), source: { kind: 'checkpoint-restored' } }, { id: MessageId('steer'), source: { kind: 'user' } }],
+        }), subscribe: () => () => {} }
+        : { getSnapshot: () => undefined, subscribe: () => () => {} }
+    ))
+    vi.spyOn(b.rootReference.binding.session, 'updateQueue').mockImplementation(async (itemId, action) => {
+      calls.push(`queue:${String(itemId)}:${action.kind}`)
+      return { ok: true, value: { accepted: true } } as never
+    })
+    vi.spyOn(b.rootReference.binding.session, 'prompt').mockImplementation(async () => {
+      calls.push('prompt')
+      return { ok: true, value: undefined } as never
+    })
+    await expect(injected.editMessage!(2, 'edited m2')).resolves.toBe(true)
+    expect(calls).toEqual(['queue:stale-m2:remove', 'queue:steer:remove', 'prompt'])
+    await b.runtime.dispose()
+  })
+
+  it.each([
+    ['session/queue-item-not-found', true],
+    ['gateway/internal', false],
+  ] as const)('sends the edited message after a failed removal only when the message was already gone (%s)', async (code, sends) => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(b.rootReference)
+    await b.runtime.sessions.replaceEvents(ROOT, [
+      { type: 'event', event: { type: 'turn/start', seq: SessionSeq(1), time: 1, data: { turn: 1 } } },
+    ])
+    vi.spyOn(b.runtime.sessions, 'fork').mockImplementation(async (input) => {
+      input.onCreated?.(ROOT)
+      return ROOT
+    })
+    const { session } = b.rootReference.binding
+    vi.spyOn(session.projections, 'faceOf').mockImplementation((key: string) => ({
+      getSnapshot: () => key === 'inbox' ? { 'next-turn': [{ id: MessageId('stale'), source: { kind: 'user' } }], 'next-step': [] } : undefined,
+      subscribe: () => () => {},
+    }))
+    vi.spyOn(session, 'updateQueue').mockResolvedValue({ ok: false, error: { code } } as never)
+    const prompt = vi.spyOn(session, 'prompt').mockResolvedValue({ ok: true, value: undefined } as never)
+    await expect(injected.editMessage!(2, 'edited')).resolves.toBe(true)
+    expect(prompt).toHaveBeenCalledTimes(sends ? 1 : 0)
+    // An edit that was not sent waits in the composer of the branch.
+    expect(b.runtime.ctx.conversation.input.for(b.rootReference.binding.ctx).state.getSnapshot().draft).toBe(sends ? '' : 'edited')
+    await b.runtime.dispose()
+  })
+
+  it('reports an unarchived, unnamed Session where no plugin lists Workspaces or names agents', async () => {
+    const b = await bench()
+    const reflect = b.runtime.ctx.reflect
+    const get: (name: string, strict?: boolean) => unknown = reflect.get.bind(reflect)
+    const absent = vi.spyOn(reflect, 'get').mockImplementation(((name: string, strict?: boolean) =>
+      name === 'workspaces' || name === 'conversation' ? undefined : get(name, strict)) as never)
+    const { injected } = b.chatViewApi(b.rootReference)
+    absent.mockRestore()
+    for (const source of [injected.hooks.archived, injected.hooks.agentName]) source.subscribe(() => {})()
+    expect(injected.hooks.archived.getSnapshot()).toBe(false)
+    expect(injected.hooks.agentName.getSnapshot()).toBeUndefined()
+    await b.runtime.dispose()
+  })
+
+  it('keeps the editor open when no branch was created or nothing precedes the message', async () => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(b.rootReference)
+    const fork = vi.spyOn(b.runtime.sessions, 'fork').mockRejectedValue(new Error('fork failed'))
+    await expect(injected.editMessage!(0, 'edit')).resolves.toBe(false)
+    expect(fork).not.toHaveBeenCalled()
+    await expect(injected.editMessage!(5, 'edit')).resolves.toBe(false)
+    expect(b.openSession).not.toHaveBeenCalled()
     await b.runtime.dispose()
   })
 
@@ -243,20 +366,20 @@ describe('Chat inject API', () => {
     await injected.openFile('src/a.ts')
     // Files stay in the product: a relative path is handed to the Sidebar as an
     // address under this session's scope, not to a desktop opener.
-    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-1/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('orsus-resource://file/session/root-1/src/a.ts')
     expect(b.openWorkspacePath).not.toHaveBeenCalled()
 
     // An absolute path inside the session's workspace is the same session-relative address.
     await injected.openFile('/proj/src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('orsus-resource://file/session/root-1/src/a.ts')
 
     // A name a URL would otherwise mangle survives the round trip.
     await injected.openFile('src/a b#c.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1/src/a%20b%23c.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('orsus-resource://file/session/root-1/src/a%20b%23c.ts')
 
     // A line travels as the `file` type's navigation parameter, not in the address.
     await injected.openFile('src/a.ts', { line: 7 })
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1/src/a.ts', { params: { line: 7 } })
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('orsus-resource://file/session/root-1/src/a.ts', { params: { line: 7 } })
     await b.runtime.dispose()
   })
 
@@ -410,10 +533,10 @@ describe('Chat inject API', () => {
     // The Host resolves the relative path against the root it holds for the
     // Session; the Client need not know it.
     await injected.openFile('src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-2/src/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('orsus-resource://file/session/root-2/src/a.ts')
     // An absolute path outside every known root still names its Session.
     await injected.openFile('/abs/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-2//abs/a.ts')
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('orsus-resource://file/session/root-2//abs/a.ts')
     await b.runtime.dispose()
   })
 

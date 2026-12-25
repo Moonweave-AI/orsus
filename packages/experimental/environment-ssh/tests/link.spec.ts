@@ -1,6 +1,7 @@
 import { Service, type Context } from '@moonweaveai/cordis'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import type { SshProfile } from '../src/types.ts'
 import { GPU_ALIAS, GPU_CONFIG } from './support.ts'
 
 const fake = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const fake = vi.hoisted(() => ({
   gate: undefined as Promise<void> | undefined,
   connectionDisposals: 0,
   closeConnection: undefined as (() => void) | undefined,
+  bootstraps: [] as { ptcBootstrap?: string }[],
 }))
 
 vi.mock('@moonweaveai/orsus-ssh', async () => {
@@ -45,10 +47,22 @@ vi.mock('@moonweaveai/orsus-ssh', async () => {
       return Promise.resolve({ echoed: method })
     }
   }
-  return { SshConnection: FakeSshConnection }
+  return {
+    SshConnection: FakeSshConnection,
+    bootstrapRemoteHelper: async (target: { ptcBootstrap?: string }) => {
+      fake.bootstraps.push(target)
+      return {
+        mode: 'bootstrapped-node',
+        launch: { kind: 'node-script', node: '/usr/bin/node', bootstrapPath: '/home/a/worker.mjs', bootstrapHash: 'b'.repeat(64) },
+        helper: '/home/a/helper.mjs',
+        helperHash: 'a'.repeat(64),
+        workspace: '/home/a',
+      }
+    },
+  }
 })
 
-const { sshConnectionLinks } = await import('../src/link.ts')
+const { createProfileSshLinkFactory, sshConnectionLinks } = await import('../src/link.ts')
 
 describe('sshConnectionLinks', () => {
   beforeEach(() => {
@@ -94,5 +108,22 @@ describe('sshConnectionLinks', () => {
     controller.abort(new Error('cancelled'))
     await expect(sshConnectionLinks.open(GPU_ALIAS, GPU_CONFIG, controller.signal)).rejects.toThrow('cancelled')
     expect(fake.configs).toEqual([])
+  })
+})
+
+describe('createProfileSshLinkFactory', () => {
+  it('sends the PTC worker to the host and connects with the verified bootstrap', async () => {
+    const links = createProfileSshLinkFactory({ ptcBootstrap: async () => 'export {}' })
+    const profile: SshProfile = {
+      id: 'p1', alias: 'studio', host: 'studio', port: 22, username: '', authMethod: 'ssh-config',
+      strictHostKeyChecking: 'yes', autoReconnect: false, createdAt: 0, updatedAt: 0,
+    }
+    fake.configs.length = 0
+    const link = await links.openProfile(profile)
+    expect(fake.bootstraps).toMatchObject([{ host: 'studio', ptcBootstrap: 'export {}' }])
+    expect(fake.configs).toMatchObject([{
+      launch: { kind: 'node-script', bootstrapPath: '/home/a/worker.mjs', bootstrapHash: 'b'.repeat(64) },
+    }])
+    await link.dispose()
   })
 })

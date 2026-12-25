@@ -11,7 +11,7 @@ const CONTENT_SLOTS = { widthControls: ConversationWidthControls }
  * @returns the unchanged root, Header, content, and width-control subtree.
  */
 export function ConversationMainPanel(props: ConversationSlotProps) {
-  const { sessionId, useSession, useSessions, useConversation, renderSlot, renderFactorySlot } = props
+  const { sessionId, opensNewSession, useSession, useSessions, useConversation, renderSlot, renderFactorySlot } = props
   const session = useSession(s => s)
   const conversation = useConversation(s => s)
   const shellPhase = session === undefined || conversation === undefined
@@ -34,12 +34,15 @@ export function ConversationMainPanel(props: ConversationSlotProps) {
   // hidden instead of briefly rendering the parent-offline takeover.
   const parentAvailabilityPending = session?.subagent?.address.mode === 'continuable'
     && session.subagent.parentAvailable === undefined
-  const settling = sessionId !== undefined && (
-    (shellPhase === 'blank' && openState === 'loading' && summaryBlank !== true)
-    || parentAvailabilityPending
-  )
+  // Until the first Session list arrives, the Session a reload restores is unknown, so neither the welcome content nor
+  // its "New session" title is shown, unless the page opened on a new Session.
+  const listPending = useSessions(s => s.phase === 'pending')
+  const settling = sessionId === undefined
+    ? listPending && !opensNewSession
+    : (shellPhase === 'blank' && openState === 'loading' && summaryBlank !== true) || parentAvailabilityPending
   const hero = sessionId === undefined
-    || (shellPhase === 'blank' && (openState === 'open' || summaryBlank === true))
+    ? !settling
+    : shellPhase === 'blank' && (openState === 'open' || summaryBlank === true)
   const phase = settling ? 'settling' : hero ? 'hero' : 'active'
 
   return (

@@ -1,4 +1,4 @@
-/** Permission-filtered member and task views over the existing space ledger. @module dsh-space/teams */
+/** Permission-filtered member and task views over the existing space ledger. @module orsus-space/teams */
 
 import type { AgentRecord, PageRecord, RunRecord, MemberRole, TaskMetaRecord } from './spec.ts'
 import type { SpaceSnapshot, TaskVerificationFor } from './public-types.ts'

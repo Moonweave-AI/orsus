@@ -26,6 +26,25 @@ describe('MemberPreferences', () => {
     expect(ctx.memberPreferences.get('b').appearance.density).toBe('default')
   })
 
+  it('starts a member who has stored nothing from the registered Host-wide appearance', async () => {
+    const { ctx } = await boot()
+    let baseSize = 16
+    const release = ctx.memberPreferences.registerStartingAppearance(() => ({ mode: 'dark', typography: { baseSize } }))
+    expect(ctx.memberPreferences.get('a')).toMatchObject({ revision: 0, appearance: { mode: 'dark', shape: 'default', typography: { baseSize: 16, uiFont: 'sans' } } })
+    // The first write of any preference keeps the values the member was shown.
+    await ctx.memberPreferences.update('a', { replyLanguage: 'en' })
+    baseSize = 18
+    expect(ctx.memberPreferences.get('a').appearance).toMatchObject({ mode: 'dark', typography: { baseSize: 16 } })
+    expect(ctx.memberPreferences.get('b').appearance.typography.baseSize).toBe(18)
+    expect((await ctx.memberPreferences.reset('a')).appearance).toEqual(DEFAULT_PROFILE.appearance)
+
+    const releaseNewer = ctx.memberPreferences.registerStartingAppearance(() => ({ density: 'compact' }))
+    release()
+    expect(ctx.memberPreferences.get('b').appearance).toMatchObject({ mode: 'system', density: 'compact' })
+    releaseNewer()
+    expect(ctx.memberPreferences.get('b').appearance).toEqual(DEFAULT_PROFILE.appearance)
+  })
+
   it('merges patches, bumps the revision, and announces each write', async () => {
     const { ctx, changes } = await boot()
     const first = await ctx.memberPreferences.update('a', {

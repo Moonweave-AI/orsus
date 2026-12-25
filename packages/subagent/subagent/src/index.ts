@@ -88,6 +88,8 @@ export { classifyHarnessApprovalRisk, forwardHarnessApproval } from './harness-a
 export type { HarnessApprovalForwardRequest, HarnessApprovalForwardResult } from './harness-approval.ts'
 export {
   HarnessRegistry,
+  harnessHandleOf,
+  harnessOutputText,
   parseCliVersion,
   resolveExecutableOnPath,
 } from './harness-registry.ts'

@@ -1,4 +1,4 @@
-/** Bounded, identity-free model arguments for the unified Data Tree. @module dsh-workspace-tools/data-parameters */
+/** Bounded, identity-free model arguments for the unified Data Tree. @module orsus-workspace-tools/data-parameters */
 
 const text = { type: 'string' } as const
 const requiredText = { ...text, required: true } as const

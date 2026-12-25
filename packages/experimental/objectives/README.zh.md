@@ -57,7 +57,7 @@ kind: "package-reference"
 
 | 成员 | 用途 |
 |---|---|
-| `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | 管理目标树。删除只作用于没有子目标且没有关键结果的目标。 |
+| `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | 管理目标树。`createObjective` 还可以把关键结果与目标一起存储，要么全部存储，要么都不存储。删除只作用于没有子目标且没有关键结果的目标。 |
 | `createKeyResult` / `updateKeyResult` / `removeKeyResult` / `keyResult` / `keyResults` | 管理关键结果。读取结果包含计算出的 `progress`。 |
 | `recordValue` | 记录手工关键结果的取值。已绑定的关键结果会以 `key-result-bound` 拒绝。 |
 | `postCheckIn` / `publishCheckIn` / `removeCheckIn` / `checkIn` / `checkIns` | 目标级检查点：作者、文字、当时评估的信心和时间。 |

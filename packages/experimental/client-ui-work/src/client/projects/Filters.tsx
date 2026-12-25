@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { ChevronDown, ListFilter, X } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { prioLabel, statusLabel } from './cells.tsx'
 import { LabelDot, PrioIcon, projectIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
 import { useName, useT, useWork, type Prio, type Task } from './model.tsx'
@@ -81,9 +81,9 @@ FilterChips({ tasks, filters, setFilters, extra }:
           setFilters(next)
         }}
         trigger={({ ref, onClick, open }) => (
-          <button ref={ref} type="button" data-filter-add data-testid="pj-filter-add" className={css['pj-chipadd']} aria-expanded={open} onClick={onClick}>
+          <Button ref={ref} variant="ghost" size="sm" data-filter-add data-testid="pj-filter-add" aria-expanded={open} onClick={onClick}>
             <ListFilter size={14} />{active.length === 0 ? t('filter') : <span className={css['sr']}>{t('filter')}</span>}{active.length > 0 && <ChevronDown size={12} />}
-          </button>
+          </Button>
         )} />
       {extra}
     </div>

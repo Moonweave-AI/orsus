@@ -115,13 +115,13 @@ describe('parseRenderDiagnostic recovers the location each renderer printed', ()
 
 describe('the service reports the seeded error as RENDER_SYNTAX_ERROR with its location', () => {
   let home: string
-  beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'dsh-render-diagnostics-')) })
+  beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'orsus-render-diagnostics-')) })
   afterEach(async () => { await rm(home, { recursive: true, force: true }) })
 
   for (const seeded of SEEDED) {
     it(`${seeded.kind}: ${seeded.fixture}`, async () => {
       const environment = createEnvironment(() => ({ exitCode: 1, stderr: stderrOf(seeded.fixture) }))
-      void new LocalAttachmentStore(environment.ctx, { dshHome: home })
+      void new LocalAttachmentStore(environment.ctx, { orsusHome: home })
       const service = new RenderServiceImpl(environment.ctx, resolveSettings({}))
       service.registerWorld({
         world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }),
@@ -146,7 +146,7 @@ describe('the service reports the seeded error as RENDER_SYNTAX_ERROR with its l
 
   async function failWith(options: { exitCode: number | null; stderr?: string; stdout?: string; signal?: NodeJS.Signals | null }, kind: RenderKind = 'graphviz', source = 'digraph {}'): Promise<RenderError> {
     const environment = createEnvironment(() => options)
-    void new LocalAttachmentStore(environment.ctx, { dshHome: home })
+    void new LocalAttachmentStore(environment.ctx, { orsusHome: home })
     const service = new RenderServiceImpl(environment.ctx, resolveSettings({}))
     service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }) })
     const error = await service.render({ kind, source, options: { name: 'x' } }, { signal: new AbortController().signal }).then(() => undefined, (cause: unknown) => cause)
@@ -201,7 +201,7 @@ describe('the service reports the seeded error as RENDER_SYNTAX_ERROR with its l
 
   it('reports a pdf-page failure without reading a diagnostic from the PDF tool', async () => {
     const environment = createEnvironment(() => ({ exitCode: 1, stderr: stderrOf('pdf-page.xref') }))
-    void new LocalAttachmentStore(environment.ctx, { dshHome: home })
+    void new LocalAttachmentStore(environment.ctx, { orsusHome: home })
     environment.fs.put(`${WORKSPACE}/a.pdf`, '%PDF')
     const service = new RenderServiceImpl(environment.ctx, resolveSettings({}))
     service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }) })

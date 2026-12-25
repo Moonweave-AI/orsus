@@ -51,9 +51,9 @@ function mountBrowser(navigation?: { readonly url?: string },
     & Omit<BrowserInjected, 'keyedHooks'> = {
       sessionId: SESSION,
       useTabInfo: () => ({
-        sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane' as PaneId },
+        sidebar: { expanded: true }, panel: { id: 'pane' as PaneId },
         tab: {
-          id: TAB, kind: 'browser', title: 'Browser', contentId: 'sidebar://browser/1', visible: true,
+          id: TAB, kind: 'browser', title: 'Browser', contentId: 'sidebar://browser/1', visible: true, detached: false,
           navigation: { address: 'sidebar://browser/1', params: navigation, revision: 0 },
           signal: lifetime.signal,
           actions: tabActions, refreshShortcut: options.refreshShortcut,

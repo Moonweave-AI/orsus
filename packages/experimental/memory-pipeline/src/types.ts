@@ -4,26 +4,23 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/types
  */
 
+import type { V9UnifiedStorageHit } from '@moonweaveai/orsus-experimental-memory-embedded'
+import type { ProposedKnowledgeAction } from '@moonweaveai/orsus-experimental-memory-embedded'
 import type { RetainSessionSourceSummary, RetainWindowSourceReceipt } from '@moonweaveai/orsus-experimental-memory-embedded'
 import type {
   AuthorizedScope,
   DeletionClosure as StoredDeletionClosure,
-  EpistemicKind,
   EpistemicSpeakerRole,
-  EpistemicStatus,
   ExposureReceipt,
   ExposureReceiptReader,
   FactVersionRecord,
-  KnowledgeActionKind,
   MemCellRecord,
   MentalModelKind,
   MentalModelRecord,
   MultimodalEvidenceRef,
-  NormalizedProposition,
   ObservationRecord,
   PresentedSourceGroup,
   PresentedSourceSpan,
-  PropositionRelation,
   QualifiedNamespace,
   RetrievalCandidate as StoredRetrievalCandidate,
   SourceKind,
@@ -447,34 +444,7 @@ export interface BatchIngestReceipt {
 // Stage 4: Predict-Calibrate & Knowledge Formation (Ch. 10.2, 14)
 // ---------------------------------------------------------------------------
 
-/** One candidate knowledge operation proposed by calibrator, extractor, or API client (Ch. 14.2, 20.1). */
-export interface ProposedKnowledgeAction {
-  readonly kind: KnowledgeActionKind
-  readonly target_fact_id: string | null
-  /** Pin the current revision, or omit to select it inside the write transaction. */
-  readonly expected_target_revision?: number | undefined
-  readonly proposition: NormalizedProposition
-  readonly relation_to_prior: PropositionRelation
-  readonly valid_from: string | null
-  readonly valid_to: string | null
-  readonly time_precision: TimePrecision
-  readonly time_basis: TimeBasis
-  readonly source_refs: readonly SourceRef[]
-  readonly reason_code:
-    | 'new_evidence'
-    | 'confirmation'
-    | 'state_change'
-    | 'correction'
-    | 'insufficient_evidence'
-  readonly change_type?: 'supersedes' | 'corrects' | undefined
-  readonly brief_justification: string
-  readonly uncertainty: 'low' | 'medium' | 'high'
-  readonly mandatory_constraint?: boolean | undefined
-  /** Single-value slots reject competing values unless the writer requests review. */
-  readonly on_conflict?: 'reject' | 'record_disputed' | undefined
-  /** Reject a filtered withdrawal if its target was pinned after selection. */
-  readonly require_unpinned?: true | undefined
-}
+export type { ProposedKnowledgeAction } from '@moonweaveai/orsus-experimental-memory-embedded'
 
 /** Outcome of a structured proposal or correction that passed validation. */
 export interface ConsolidationResult {
@@ -626,36 +596,15 @@ export interface RecallExecution {
 export type QueryTemporalMode = 'point' | 'interval' | 'longitudinal' | 'current'
 
 /** Homogeneous multi-scale candidate shared across Recall, Reflection, and CELF Packing (V9). */
-export interface UnifiedMemoryCandidate {
-  /** Stable versioned identity: `L0:<pid>:v1`, `L1:<eid>:v1`, `F:<fid>:v<r>`, or `L3:<sid>:v<r>`. */
-  readonly node_id: string
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
+export interface UnifiedMemoryCandidate extends Pick<V9UnifiedStorageHit,
+  'node_id' | 'tenant_id' | 'namespace' | 'valid_from' | 'valid_to' | 'recorded_from' | 'recorded_to'
+  | 'session_id' | 'sequence' | 'speaker_id' | 'speaker_role' | 'epistemic_kind' | 'epistemic_status'
+  | 'support_groups' | 'exact_span' | 'embedding' | 'supersedes_ids' | 'extends_ids'> {
   readonly granularity: 'source_unit' | 'episode' | 'assertion' | 'synthesis'
   /** Self-describing canonical text carrying event timestamp, speaker/scale, and literal content. */
   readonly canonical_text: string
   /** Raw underlying text without formatting prefix. */
   readonly raw_text: string
-  readonly valid_from: string
-  readonly valid_to: string | null
-  readonly recorded_from: string
-  readonly recorded_to: string | null
-  readonly session_id?: string | undefined
-  readonly sequence?: number | undefined
-  readonly speaker_id?: string | undefined
-  readonly speaker_role?: EpistemicSpeakerRole | undefined
-  readonly epistemic_kind?: EpistemicKind | 'source_record' | undefined
-  readonly epistemic_status?: EpistemicStatus | 'unassessed' | undefined
-  /** Disjunctive-conjunctive source lineage groups preserving `D_closure` deletion semantics. */
-  readonly support_groups: readonly (readonly SourceRef[])[]
-  /** Exact UTF-16 / Unicode code-point span for lossless `L0` interval union. */
-  readonly exact_span?: SourceRef | undefined
-  /** Normalized embedding vector from the active space when available. */
-  readonly embedding?: readonly number[] | undefined
-  /** Predecessor fact IDs superseded by this record or linked to this `L0` span. */
-  readonly supersedes_ids: readonly string[]
-  /** Fact IDs extended by this record. */
-  readonly extends_ids: readonly string[]
   readonly rrf_score: number
   readonly rerank_logit?: number | undefined
   readonly calibrated_relevance: number

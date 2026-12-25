@@ -1,6 +1,17 @@
-- tree "Work sessions":
-  - treeitem "{{workspace}}" [expanded]
-  - treeitem "New Session" [selected]
-  - treeitem "Newest conversation now"
-  - treeitem "Middle conversation 1min"
-  - treeitem "Oldest conversation 2min"
+- group "Work sessions":
+  - button "{{workspace}} 3" [expanded]
+  - button "Workspace actions for {{workspace}}"
+  - button "New session · {{workspace}}"
+  - group:
+    - button "Idle Newest conversation":
+      - img "Idle"
+      - text: Newest conversation
+    - button "Session options · Newest conversation"
+    - button "Idle Middle conversation":
+      - img "Idle"
+      - text: Middle conversation
+    - button "Session options · Middle conversation"
+    - button "Idle Oldest conversation":
+      - img "Idle"
+      - text: Oldest conversation
+    - button "Session options · Oldest conversation"

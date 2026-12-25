@@ -12,7 +12,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, saveFailureShot } from './support.ts'
+import { expandOwningTurnProcess, newEnglishPage, saveFailureShot, sidebarRows, expandSidebarGroup } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/markdown-file-links', import.meta.url))
 const MODE = webSnapshotMode()
@@ -79,8 +79,8 @@ describe('web e2e: Markdown file links', () => {
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.locator('[role="treeitem"]').first().click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     await page.getByRole('button', { name: 'src/example.txt:24–30', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
   }, 120_000)
@@ -135,15 +135,15 @@ describe('web e2e: Markdown file links', () => {
       Array.from({ length: 60 }, (_, i) => `parent line ${i + 1}\n`).join(''))
     const id = await seedSession(scaffold, parentPathFixture(path), 'parent-file-links')
     await page.reload({ waitUntil: 'load' })
-    const workspace = page.getByRole('treeitem').first()
+    const workspace = sidebarRows(page).first()
     await workspace.waitFor()
-    if (await workspace.getAttribute('aria-expanded') !== 'true') await workspace.click()
+    if (await workspace.getAttribute('aria-expanded') !== 'true') await expandSidebarGroup(workspace)
     await page.locator(`[data-row-key="session:${id}"]`).click()
 
     const source = page.getByRole('button', { name: 'Parent file:24–30', exact: true })
     await source.click()
     const column = page.locator('[data-rightbar-col]')
-    const stored = () => page.evaluate(key => localStorage.getItem(key), `dsh.sidebar-right.v1.${id}`)
+    const stored = () => page.evaluate(key => localStorage.getItem(key), `orsus.sidebar-right.v1.${id}`)
     const address = sessionFileAddress(id, path)
     await expect.poll(() => column.locator('[data-textpreview-target="24"]').textContent()).toBe('parent line 24\n')
     await expect.poll(() => column.locator('[data-textpreview-path]').textContent()).toBe(join(scaffold.workspaceCwd, 'parent.txt'))

@@ -1,0 +1,171 @@
+.rowSpace {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--dsw-space-3);
+}
+
+@container (min-width: 380px) {
+  .row:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 560px) {
+  .row:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .row:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 660px) {
+  .row:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--dsw-space-4);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-raised);
+  transition: background-color var(--dsw-dur-color) var(--dsw-ease-out);
+}
+
+.card[data-open]:hover { background: color-mix(in srgb, var(--dsw-text-1) 3%, var(--dsw-bg-raised)); }
+
+/* The whole card opens the page, while the picture inside keeps its own pointer reading. */
+.open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-bottom: 6px;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-label-regular);
+}
+
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-text-3);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 20px;
+  margin-top: 6px;
+}
+
+.note {
+  overflow: hidden;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picture {
+  position: relative;
+  align-self: stretch;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+@container (min-width: 760px) {
+  .row:has(> [data-picture='beside']) { display: flex; }
+  .row > .card { flex: 1 1 0; }
+  .row > .card[data-picture='beside'] { flex-grow: 2; }
+}
+
+.card[data-picture='beside'] {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--dsw-space-6);
+}
+
+.card[data-picture='beside'] .picture {
+  grid-row: 1 / -1;
+  grid-column: 2;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+}
+
+.tray {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 4px;
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-raised);
+}
+
+.trayHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 12px;
+}
+
+.trayTitle {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dsw-text-1);
+  font: var(--dsw-type-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trayHint {
+  overflow: hidden;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trayActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.trayBody {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-canvas);
+}

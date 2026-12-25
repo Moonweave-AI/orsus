@@ -83,7 +83,7 @@ export class ConfigEditor extends Service {
    * @returns Independent set of ids owned by the current on-disk profile.
    */
   profileOwnedEntryIds(): ReadonlySet<string> {
-    const patches = loadOptionalPatches('dsh', this.documentPath) ?? []
+    const patches = loadOptionalPatches('orsus', this.documentPath) ?? []
     return new Set(patches.flatMap(row => row.insert?.map(entry => entry.id) ?? []))
   }
 
@@ -92,7 +92,7 @@ export class ConfigEditor extends Service {
    */
   configuration(): Array<{ entry: Entry; inherited: Record<string, unknown>; override: Record<string, unknown> }> {
     const profile = this.ownerContext.profileContext
-    const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
+    const loaded = loadProfileDirectory('orsus', profile.dir, profile.installAnchor)
     const entries = this.entries()
     // An own config key can replace inherited config even when its value is undefined.
     const overridden = new Set(loaded.patches.filter(patch => patch.insert === undefined && Object.hasOwn(patch, 'config')).map(patch => patch.id))
@@ -120,14 +120,14 @@ export class ConfigEditor extends Service {
    */
   describe(entry: Entry): EntryDescription {
     const profile = this.ownerContext.profileContext
-    const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
+    const loaded = loadProfileDirectory('orsus', profile.dir, profile.installAnchor)
     const inherited = this.inherited(entry, loaded)
     const override = structuredClone((loaded.patches.findLast(
       row => row.id === entry.options.id && row.config !== undefined,
     )?.config ?? {}) as Record<string, unknown>)
     const hasOverride = loaded.patches.some(row => row.id === entry.options.id && row.insert === undefined && Object.hasOwn(row, 'config'))
     const profileLayer = hasOverride ? override : inherited
-    const effective = structuredClone((flatten(composeEntries([readProfilePatches('dsh', profile, loaded)]))
+    const effective = structuredClone((flatten(composeEntries([readProfilePatches('orsus', profile, loaded)]))
       .find(row => row.id === entry.options.id)?.config ?? {}) as Record<string, unknown>)
     const keys = new Set([...Object.keys(profileLayer), ...Object.keys(effective)])
     const schema: unknown = (entry.fiber?.runtime?.Config as { toJSON?: () => unknown } | undefined)?.toJSON?.()
@@ -147,7 +147,7 @@ export class ConfigEditor extends Service {
    */
   async addEntry(row: ProfileRow): Promise<void> {
     await this.mutatePatch(row.id, (document, patches) => {
-      if (flatten(composeEntries([readProfilePatches('dsh', this.ownerContext.profileContext)])).some(existing => existing.id === row.id)
+      if (flatten(composeEntries([readProfilePatches('orsus', this.ownerContext.profileContext)])).some(existing => existing.id === row.id)
         || patches.some(patch => patch.insert?.some(inserted => inserted.id === row.id) === true)) {
         throw new Error(`Entry id "${row.id}" is already in the composition`)
       }
@@ -187,12 +187,12 @@ export class ConfigEditor extends Service {
       const path = this.documentPath
       const profile = this.ownerContext.profileContext
       await withFileLock(join(profile.dir, 'package.json'), async () => {
-        const beforePatches = readProfilePatches('dsh', profile)
-        await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
+        const beforePatches = readProfilePatches('orsus', profile)
+        await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'orsus')
         const { before, document, seq } = await this.readPatchDocument(path)
         change(document, yaml.load(before, { schema: entryListSchema }) as PatchOptions[], seq)
-        const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
-        const patches = readProfilePatches('dsh', profile, {
+        const loaded = loadProfileDirectory('orsus', profile.dir, profile.installAnchor)
+        const patches = readProfilePatches('orsus', profile, {
           ...loaded,
           patches: normalizeLegacyPatchNames(yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[]),
         })
@@ -228,10 +228,10 @@ export class ConfigEditor extends Service {
   ): Promise<void> {
     await writeFileAtomic(path, String(document), { mode: 0o600 })
     try {
-      await reconcileProfilePatches(this.ownerContext.root, patches, 'dsh', [id])
+      await reconcileProfilePatches(this.ownerContext.root, patches, 'orsus', [id])
     } catch (error) {
       await writeFileAtomic(path, before, { mode: 0o600 })
-      await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
+      await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'orsus')
       throw error
     }
   }
@@ -264,11 +264,11 @@ export class ConfigEditor extends Service {
       const path = this.documentPath
       await withFileLock(join(this.ownerContext.profileContext.dir, 'package.json'), async () => {
         if (!this.entries().includes(entry) || entry.fiber === undefined) throw new Error('Configuration entry is no longer available')
-        const beforePatches = readProfilePatches('dsh', this.ownerContext.profileContext)
-        await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'dsh')
+        const beforePatches = readProfilePatches('orsus', this.ownerContext.profileContext)
+        await reconcileProfilePatches(this.ownerContext.root, beforePatches, 'orsus')
         if (!this.entries().includes(entry)) throw new Error('Configuration entry changed during reload')
         const current = structuredClone((entry.options.config ?? {}) as Record<string, unknown>)
-        const inherited = this.inherited(entry, loadProfileDirectory('dsh', this.ownerContext.profileContext.dir, this.ownerContext.profileContext.installAnchor))
+        const inherited = this.inherited(entry, loadProfileDirectory('orsus', this.ownerContext.profileContext.dir, this.ownerContext.profileContext.installAnchor))
         const next = change(current, inherited)
         const fiber = entry.fiber
         if (fiber.state !== FiberState.ACTIVE) throw new Error('Configuration plugin is no longer active')
@@ -302,8 +302,8 @@ export class ConfigEditor extends Service {
           return expression
         } })
         const profile = this.ownerContext.profileContext
-        const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
-        const patches = readProfilePatches('dsh', profile, {
+        const loaded = loadProfileDirectory('orsus', profile.dir, profile.installAnchor)
+        const patches = readProfilePatches('orsus', profile, {
           ...loaded,
           patches: normalizeLegacyPatchNames(yaml.load(String(document), { schema: entryListSchema }) as PatchOptions[]),
         })

@@ -14,6 +14,8 @@ import type { ActionClass, ActionClassification, AutonomyActionClass, Classifier
 const READ_TOOLS: ReadonlySet<string> = new Set([
   'read', 'read_image', 'grep', 'glob', 'web_search', 'web_fetch', 'look',
   'feed_search', 'feed_read', 'feed_list', 'feed_sources', 'canti_feed_search', 'canti_feed_read',
+  // Puts a question to the Session's own user; nothing outside the Session changes.
+  'ask_user_question',
 ])
 /** Tools that write the file named by `file_path`. */
 const FILE_WRITE_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])

@@ -45,7 +45,7 @@ it('quotes an authorized fixed block, navigates the same revision, and refuses i
       if (reference === null) throw new Error('Invalid reference')
       await store.navigateReference(await host.ctx.spaceController.resolveContentReference({ actorId, reference }))
     }
-    const source = createSpaceReferenceSource({ section: 'Workspace', earlier: 'Earlier messages', invalid: 'Invalid reference', nonText: 'Open the source',
+    const source = createSpaceReferenceSource({ section: 'Workspace', untitled: 'New session', earlier: 'Earlier messages', messages: 'Messages in conversations', invalid: 'Invalid reference', nonText: 'Open the source',
       candidates: async (query, parent) => (await host.ctx.spaceController.referenceCandidates({ actorId, query,
         ...(parent === undefined ? {} : { parent }) })),
       resolve: reference => host.ctx.spaceController.resolveContentReference({ actorId, reference }),
@@ -57,6 +57,19 @@ it('quotes an authorized fixed block, navigates the same revision, and refuses i
       query: page.page.title, position: 'inline', drilled: false, signal: AbortSignal.timeout(5000),
     })
     expect(candidates.some(candidate => candidate.name === page.page.title)).toBe(true)
+    const unnamed = createSpaceReferenceSource({ section: 'Workspace', untitled: 'New session', earlier: 'Earlier', messages: 'Messages in conversations', invalid: 'Invalid', nonText: 'Open',
+      candidates: async () => ({ candidates: [{ kind: 'session', label: 's-9', url: contentReferenceLink({ type: 'session', sessionId: SessionId('s-9') }) }] }) as never,
+      resolve: () => Promise.reject(new Error('not read')), open, reportError: () => {} })
+    // The session-reference source lists conversations, so the top level only offers their messages.
+    const request = { query: '', position: 'inline' as const, drilled: false, signal: AbortSignal.timeout(5000) }
+    const top = await unnamed.candidates({ sessionId: SessionId('reference-test') }, request)
+    expect(top.map(row => [row.name, row.drill])).toEqual([['Messages in conversations', true]])
+    const outcome = unnamed.onPick({ candidate: top[0]!, action: 'pick' } as never)
+    expect(outcome).toMatchObject({ text: '@', continue: true, navigation: { label: 'Messages in conversations' } })
+    const [conversation] = await unnamed.candidates({ sessionId: SessionId('reference-test') }, {
+      ...request, drilled: true, navigation: (outcome as { navigation: { value: string; label: string } }).navigation,
+    })
+    expect(conversation).toMatchObject({ name: 'New session', icon: 'session', drill: true })
     const serialized = await source.codec!.serialize(url, AbortSignal.timeout(5000))
     expect(serialized).toContain('Measured result')
     expect(serialized).not.toContain('Unselected result')
@@ -118,7 +131,7 @@ it('pastes canonical links as references while preserving surrounding prose and 
     const link = `[Label @ inside](${url})`
     const pasted = `Before ${link} after\n\`${link}\`\n\n\`\`\`md\n${link}\n\`\`\`\n@[Second](${url}) end`
     expect(parseWorkspaceReferences(pasted).map(item => item.label)).toEqual(['Label @ inside', 'Second'])
-    const source = createSpaceReferenceSource({ section: 'Workspace', earlier: 'Earlier', invalid: 'Invalid', nonText: 'Open',
+    const source = createSpaceReferenceSource({ section: 'Workspace', untitled: 'New session', earlier: 'Earlier', messages: 'Messages in conversations', invalid: 'Invalid', nonText: 'Open',
       candidates: query => host.ctx.spaceController.referenceCandidates({ actorId: 'owner', query }),
       resolve: reference => host.ctx.spaceController.resolveContentReference({ actorId: 'owner', reference }),
       open: async () => { throw new Error('No navigation expected while pasting') }, reportError: (error) => { throw error },
@@ -153,7 +166,7 @@ it('keeps exact drill destinations outside the draft and clears them on cancel o
       bodyKind: 'prose', mediaType: 'text/markdown', blocks: [{ id: 'second', type: 'paragraph', text: 'Second source' }] })
     await host.space.createPage({ spaceId: space.id, parentId: second.page.id, title: 'Nested source', kind: 'content',
       bodyKind: 'prose', mediaType: 'text/markdown', blocks: [{ id: 'nested', type: 'paragraph', text: 'Deep source' }] })
-    const source = createSpaceReferenceSource({ section: 'Workspace', earlier: 'Earlier', invalid: 'Invalid', nonText: 'Open',
+    const source = createSpaceReferenceSource({ section: 'Workspace', untitled: 'New session', earlier: 'Earlier', messages: 'Messages in conversations', invalid: 'Invalid', nonText: 'Open',
       candidates: (query, parent, beforeSeq) => host.ctx.spaceController.referenceCandidates({ actorId: 'owner', query,
         ...(parent === undefined ? {} : { parent }), ...(beforeSeq === undefined ? {} : { beforeSeq }) }),
       resolve: reference => host.ctx.spaceController.resolveContentReference({ actorId: 'owner', reference }),
@@ -216,7 +229,7 @@ it('pages earlier recorded messages on the same visible token without dismissing
     const writer = await host.ctx.sessionPersistence.create(recorded.meta)
     try { await writer.append(recorded.events); await writer.flush() } finally { await writer.close() }
     const parent = { type: 'session' as const, sessionId: String(recorded.meta.id) }
-    const source = createSpaceReferenceSource({ section: 'Workspace', earlier: 'Earlier', invalid: 'Invalid', nonText: 'Open',
+    const source = createSpaceReferenceSource({ section: 'Workspace', untitled: 'New session', earlier: 'Earlier', messages: 'Messages in conversations', invalid: 'Invalid', nonText: 'Open',
       candidates: (query, selected, beforeSeq) => host.ctx.spaceController.referenceCandidates({ actorId: 'owner', query,
         parent: selected ?? parent, ...(beforeSeq === undefined ? {} : { beforeSeq }) }),
       resolve: reference => host.ctx.spaceController.resolveContentReference({ actorId: 'owner', reference }),
@@ -264,4 +277,16 @@ it('pages earlier recorded messages on the same visible token without dismissing
         .find(item => item.name === 'Earlier')?.value).toBe(initialCursor) })
     } finally { sibling.dispose() }
   } finally { input?.dispose(); controller?.dispose(); await host.dispose(); await rm(root, { recursive: true, force: true }) }
+})
+
+it('shows a project directory as a folder, and a file or a page as a document', async () => {
+  const link = (kind: 'directory' | 'file') => contentReferenceLink({ type: 'project', spaceId: 'space', mountId: null, path: 'docs', kind })
+  const source = createSpaceReferenceSource({ section: 'Workspace', untitled: 'New session', earlier: 'Earlier', messages: 'Messages in conversations', invalid: 'Invalid', nonText: 'Open',
+    candidates: async () => ({ truncated: false, candidates: [
+      { kind: 'project', label: 'docs', url: link('directory') }, { kind: 'project', label: 'plan.md', url: link('file') },
+    ] }),
+    resolve: async () => { throw new Error('Nothing is resolved while listing') }, open: async () => {}, reportError: (error) => { throw error },
+  })
+  const rows = await source.candidates({ sessionId: SessionId('folders') }, { query: '', position: 'inline', drilled: false, signal: AbortSignal.timeout(5000) })
+  expect(rows.map(row => [row.name, row.icon, row.drill])).toEqual([['docs', 'folder', true], ['plan.md', 'file', false]])
 })

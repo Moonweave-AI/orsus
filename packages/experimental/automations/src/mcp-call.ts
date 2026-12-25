@@ -4,6 +4,7 @@
  */
 
 import { publicToolName } from '@moonweaveai/orsus-mcp-client'
+import { AutomationServiceUnavailable } from './errors.ts'
 import type { JsonValue } from './types.ts'
 import type { ExternalAction, ExternalContext, ExternalExecutor } from './types.ts'
 
@@ -47,11 +48,19 @@ function readTools(value: unknown): { execute(input: {
   }
 }
 
+/** Whether the tool service has registered a tool; a service that cannot tell counts as having it. */
+function hasTool(value: unknown, name: string): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.get !== 'function') return true
+  const found: unknown = value.get.call(value, name)
+  return found !== undefined
+}
+
 async function executeMcpCall(action: ExternalAction, context: ExternalContext, lookup: () => unknown): Promise<string> {
   if (action.kind !== 'mcp-call') throw new Error(`expected an mcp-call action, received '${action.kind}'`)
   if (context.signal.aborted) throw aborted()
   const tools = readTools(lookup())
-  if (tools === undefined) throw new Error('ctx.tools is not available')
+  if (tools === undefined) throw new AutomationServiceUnavailable(action.kind, 'tools')
   const name = publicToolName(action.server, action.tool)
   const result = await tools.execute({
     callId: `automation:${context.runId}:${name}`,
@@ -68,12 +77,14 @@ async function executeMcpCall(action: ExternalAction, context: ExternalContext, 
 
 /**
  * Build the executor the plugin registers for `mcp-call`.
- * The lookup runs at each call, so an MCP server that connects later is still found.
+ * The lookup uses the current tool service for rule saves and calls.
  * @param lookup - reads the current `ctx.tools` value.
  * @returns the executor.
  */
 export function createMcpCallExecutor(lookup: () => unknown): ExternalExecutor {
   return {
+    missingService: () => readTools(lookup()) === undefined ? 'tools' : undefined,
+    connected: action => action.kind !== 'mcp-call' || hasTool(lookup(), publicToolName(action.server, action.tool)),
     run(action, context) {
       return executeMcpCall(action, context, lookup)
     },

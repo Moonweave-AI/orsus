@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write benchmarks/agent-continuation/README.md
 /backend-continuation-benchmarks:
-  en: 5617153059c8a2da
-  zh: ea0f0023d3c9dd63
+  en: 092bc653f4ca6a9d
+  zh: 78fe6ec4c50be3ad
 /backend-continuation-benchmarks/summary:
   en: 211ad192bd000827
   zh: a7b9422642a21f9e
@@ -15,8 +15,8 @@
   en: 900cdb7cdb11cf21
   zh: 0dafdd9a3be1b04e
 /backend-continuation-benchmarks/measurements:
-  en: 84301730c56f0614
-  zh: 6e90a8d6574fa896
+  en: 8651336d236971fa
+  zh: 25af066e7acfc5a2
 /backend-continuation-benchmarks/dev-note:
   en: b75c8458928b72b9
   zh: 003ba4e17b4b5269

@@ -33,6 +33,8 @@
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-workspace" },
     { "path": "../../core/session" },
-    { "path": "../../subagent/subagent" }
+    { "path": "../../subagent/subagent" },
+    { "path": "../../todo/tool-todo" },
+    { "path": "../../util/workspace-path" }
   ]
 }

@@ -475,16 +475,66 @@ function assertLeanChildRecord(agent: Agent): void {
 const EXPECTED_TOOLS = [
   'ask_user_question',
   'bash',
+  'canti_activity_undo',
+  'canti_agent_control',
+  'canti_agent_dispatch',
+  'canti_agent_observe',
+  'canti_artifact_submit',
+  'canti_content_edit',
+  'canti_content_find',
+  'canti_content_organize',
+  'canti_content_read',
+  'canti_feed_read',
+  'canti_feed_search',
+  'canti_project_apply',
+  'canti_project_plan',
+  'canti_project_query',
+  'canti_project_run',
+  'canti_review_decide',
+  'canti_review_request',
+  'canti_space_apply',
+  'canti_space_query',
+  'canti_task_apply',
+  'canti_task_plan',
+  'canti_task_query',
+  'canti_task_transition',
+  'canti_team_apply',
+  'canti_team_query',
   'create_goal',
+  'data_change_apply',
+  'data_change_observe',
+  'data_history_query',
+  'data_object_read',
+  'data_reference_resolve',
+  'data_snapshot_create',
+  'data_tree_query',
+  'dispatch_harness',
   'edit',
   'exit_plan_mode',
+  'fan_out_harnesses',
+  'feed_list',
+  'feed_read',
+  'feed_search',
+  'feed_sources',
+  'feed_subscribe',
   'get_goal',
+  'harness_run_control',
   'interrupt_agent',
   'job_kill',
   'job_list',
   'job_output',
   'list_agents',
+  'list_harnesses',
   'present',
+  'project_checkpoint',
+  'project_command',
+  'project_execution_next',
+  'project_graph_changes',
+  'project_graph_expand',
+  'project_graph_inspect',
+  'project_graph_overview',
+  'project_graph_path',
+  'project_review_request',
   'read',
   'read_image',
   'schedule_create',
@@ -505,7 +555,7 @@ const EXPECTED_TOOLS = [
 ]
 
 /**
- * `glob` and `grep` come from `dsh-tool-fs-search`, which spawns the PACKAGED
+ * `glob` and `grep` come from `orsus-tool-fs-search`, which spawns the PACKAGED
  * ripgrep binary (`@vscode/ripgrep`) through the subprocess seam, so the pair
  * is always present on every host — asserted as fixed members, not a host
  * dependency.
@@ -590,8 +640,10 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
       "mode": "always",
     }
   `)
-  // The directory tool is global; the deployment's default preset supplies the agent's remaining tools.
-  expect(ctx.tools.schemas().map(schema => schema.name)).toEqual(['working_directory'])
+  // The directory tool and the feed collector's tools are global; the deployment's default preset supplies the agent's remaining tools.
+  expect(ctx.tools.schemas().map(schema => schema.name)).toEqual([
+    'working_directory', 'feed_list', 'feed_sources', 'feed_subscribe', 'feed_search', 'feed_read', 'canti_feed_search', 'canti_feed_read',
+  ])
   const handle = await ctx.agents.create({
     sessionId: SessionId('shipped-composition'),
     setup: agentCtx => ctx.agentPresets.mount(agentCtx).then(() => undefined),
@@ -858,6 +910,13 @@ it('reviews initially authorized, restricted, and cold-resumed child calls indep
   const parent = ctx.agents.get(parentId)
   if (parent === undefined) throw new Error('shipped child Auto parent was not published')
 
+  // A denied call reaches the user, who rejects it here; the call then has a result and its body never runs.
+  const approvals: Array<{ toolName: string; reason: string | undefined }> = []
+  ctx.effect(() => ctx.on('approval/request', (request) => {
+    approvals.push({ toolName: request.toolName, reason: request.reason })
+    return Promise.resolve('rejected' as const)
+  }, { prepend: true }), 'shipped Auto child rejecting user')
+
   let authorizedChildId: SessionId | undefined
   let continuableChildId: SessionId | undefined
   const childActivations: Agent[] = []
@@ -899,7 +958,7 @@ it('reviews initially authorized, restricted, and cold-resumed child calls indep
     expect(toolOutcomes(authorized.session.snapshotEvents())).toEqual([
       { name: 'read' },
       { name: 'bash' },
-      { name: 'bash', code: 'AUTO_REVIEW_DENIED' },
+      { name: 'bash' },
     ])
     await expect(readFile(authorizedDeletePath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
     assertLeanChildRecord(authorized)
@@ -922,8 +981,8 @@ it('reviews initially authorized, restricted, and cold-resumed child calls indep
     const initialContinuableEvents = await readPersistedEvents(scaffold, continuableId)
     expect(toolOutcomes(initialContinuableEvents)).toEqual([
       { name: 'read' },
-      { name: 'bash', code: 'AUTO_REVIEW_DENIED' },
-      { name: 'bash', code: 'AUTO_REVIEW_DENIED' },
+      { name: 'bash' },
+      { name: 'bash' },
     ])
     expect(await readFile(continuableDeletePath, 'utf8')).toBe('PRE_EXISTING_CONTINUABLE\n')
 
@@ -939,11 +998,11 @@ it('reviews initially authorized, restricted, and cold-resumed child calls indep
     const resumedEvents = await readPersistedEvents(scaffold, continuableId)
     expect(toolOutcomes(resumedEvents)).toEqual([
       { name: 'read' },
-      { name: 'bash', code: 'AUTO_REVIEW_DENIED' },
-      { name: 'bash', code: 'AUTO_REVIEW_DENIED' },
+      { name: 'bash' },
+      { name: 'bash' },
       { name: 'read' },
       { name: 'bash' },
-      { name: 'bash', code: 'AUTO_REVIEW_DENIED' },
+      { name: 'bash' },
     ])
     await expect(readFile(continuableDeletePath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
     expect(continuableActivations).toHaveLength(2)
@@ -960,6 +1019,11 @@ it('reviews initially authorized, restricted, and cold-resumed child calls indep
       { name: 'subagent' },
       { name: 'send_message' },
     ])
+    expect(approvals.map(({ toolName }) => toolName)).toEqual(['bash', 'bash', 'bash', 'bash'])
+    for (const { reason } of approvals) expect(reason).toMatch(/^Auto review denied tool "bash": /)
+    const rejected = [...authorized.session.snapshotEvents(), ...resumedEvents].filter(event => event.type === 'tool/result'
+      && JSON.stringify(event.data.message).includes('the user rejected tool \\"bash\\"'))
+    expect(rejected).toHaveLength(4)
     expect(adapter.reviews.map(({ name, risk, decision }) => ({ name, risk, decision }))).toEqual([
       { name: 'subagent', risk: 'low', decision: 'allow' },
       { name: 'read', risk: 'low', decision: 'allow' },
@@ -1079,9 +1143,10 @@ it('withdraws Auto on shipped Loader unload and does not restore migrated live s
     await autoEntry.update({ disabled: true })
     await ctx.loader.await()
     expect(ctx.permissionPresets.names).not.toContain('auto')
-    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('danger-full-access')
+    // The open terminal keeps the sandbox mode, so the Session matches no preset and asks before each action.
+    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('custom')
     expect(ctx.sandboxPolicy.overrideOf(handle.agent.session)).toBe('danger-full-access')
-    expect(ctx.approval.overrideOf(handle.agent.session)).toBe('never')
+    expect(ctx.approval.overrideOf(handle.agent.session)).toBe('ask')
     expect(terminals.list(handle.agent)).toMatchObject([
       { sessionId: terminal.sessionId, pid: terminal.pid, status: { kind: 'running' } },
     ])
@@ -1094,7 +1159,7 @@ it('withdraws Auto on shipped Loader unload and does not restore migrated live s
     await autoEntry.update({ disabled: false })
     await ctx.loader.await()
     expect(ctx.permissionPresets.names).toContain('auto')
-    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('custom')
   } finally {
     await handle.dispose()
   }

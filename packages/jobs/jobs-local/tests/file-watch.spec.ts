@@ -81,7 +81,7 @@ describe('startFileWatchJob', () => {
   })
 
   it('watches a real file with fs.watch and refuses a missing path', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-file-watch-'))
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-file-watch-'))
     try {
       const file = join(dir, 'f.txt')
       writeFileSync(file, 'a')

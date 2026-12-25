@@ -15,14 +15,14 @@
 
 .human {
   border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-av-bg, var(--dsw-alias-bg-sunken));
-  color: var(--dsw-av-fg, var(--dsw-alias-label-secondary));
-  box-shadow: inset 0 0 0 1px rgb(15 15 20 / 6%);
+  background: oklch(0.93 0.04 var(--dsw-av-hue));
+  color: oklch(0.42 0.09 var(--dsw-av-hue));
+  font-size: calc(var(--dsw-avatar) * 0.42);
 }
 
 :global(body[data-ds-dark-theme]) .human {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+  background: oklch(0.31 0.055 var(--dsw-av-hue));
+  color: oklch(0.84 0.09 var(--dsw-av-hue));
 }
 
 .agent {
@@ -46,7 +46,7 @@
   inset: 0;
   border-radius: inherit;
   box-shadow: 0 0 0 calc(2px + var(--dsw-border-width)) var(--dsw-btn-ring);
-  animation: ring-pulse 1.6s var(--dsw-ease-out, ease-out) infinite;
+  animation: ring-pulse 1.6s var(--dsw-ease-out) infinite;
   pointer-events: none;
 }
 
@@ -78,15 +78,14 @@
 
 .status {
   position: absolute;
-  right: -1px;
-  bottom: -1px;
+  right: -2px;
+  bottom: -2px;
   box-sizing: border-box;
   width: max(8px, calc(var(--dsw-avatar) * 0.3));
   height: max(8px, calc(var(--dsw-avatar) * 0.3));
   border-radius: 50%;
-  corner-shape: round;
   background: var(--dsw-alias-state-idle-primary);
-  box-shadow: 0 0 0 2px var(--dsw-bg-raised);
+  box-shadow: 0 0 0 2px var(--dsw-av-ring, var(--dsw-bg-canvas));
 }
 
 .status[data-status='online'] { background: var(--dsw-success-dot); }
@@ -101,7 +100,6 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  corner-shape: round;
   background: var(--dsw-info-dot);
   animation: pulse 1.8s ease-out infinite;
 }
@@ -113,8 +111,9 @@
 }
 
 .stack { display: inline-flex; align-items: center; }
-.stack .stacked { box-shadow: 0 0 0 2px var(--dsw-bg-raised); }
-.stack > * + * { margin-inline-start: calc(var(--dsw-avatar) * -0.26); }
+.stack .stacked { box-shadow: 0 0 0 2px var(--dsw-bg-canvas); }
+/* The overlap and its ring stay inside the margin beside two initials. */
+.stack > .stacked + .stacked { margin-inline-start: calc(var(--dsw-avatar) * -0.1); }
 
 .more {
   display: inline-flex;
@@ -124,8 +123,7 @@
   min-width: var(--dsw-avatar);
   height: var(--dsw-avatar);
   padding: 0 6px;
-  border-radius: 999px;
-  corner-shape: round;
+  border-radius: var(--dsw-radius-full);
   background: var(--dsw-alias-bg-sunken);
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-type-caption);

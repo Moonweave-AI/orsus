@@ -1,0 +1,133 @@
+{
+  "name": "@moonweaveai/orsus-experimental-code-review",
+  "description": "Code review over connected code servers and local branches: pull requests, comments, checks, verdicts, and merges",
+  "version": "0.2.0-beta.3",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/experimental/code-review"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./views": {
+      "types": "./lib/types/views.d.ts",
+      "default": "./lib/types/views.js"
+    },
+    "./errors": {
+      "types": "./lib/types/errors.d.ts",
+      "default": "./lib/types/errors.js"
+    },
+    "./typert": {
+      "types": "./lib/typert.host.d.ts",
+      "default": "./lib/typert.host.js"
+    },
+    "./remote": {
+      "types": "./lib/typert.remote-client.d.ts",
+      "default": "./lib/typert.remote-client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts",
+    "lib/typert.host.js",
+    "lib/typert.host.d.ts",
+    "lib/typert.remote-client.js",
+    "lib/typert.remote-client.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-api-session-controller": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-evidence": "workspace:*",
+    "@moonweaveai/orsus-experimental-integrations": "workspace:*",
+    "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/orsus-experimental-taint": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-experimental-worktree": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*",
+    "@moonweaveai/orsus-workspace-changes": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/orsus-experimental-worktree": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-experimental-taint": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-experimental-autonomy": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-experimental-evidence": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-api-session-controller": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-agent-preset-registry": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-working-directory": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-agent-preset-registry": "workspace:*",
+    "@moonweaveai/orsus-api-session-controller": "workspace:*",
+    "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
+    "@moonweaveai/orsus-experimental-evidence": "workspace:*",
+    "@moonweaveai/orsus-experimental-integrations": "workspace:*",
+    "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/orsus-experimental-taint": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
+    "@moonweaveai/orsus-experimental-worktree": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*",
+    "@moonweaveai/orsus-working-directory": "workspace:*",
+    "@moonweaveai/orsus-workspace": "workspace:*",
+    "@moonweaveai/orsus-workspace-changes": "workspace:*"
+  }
+}

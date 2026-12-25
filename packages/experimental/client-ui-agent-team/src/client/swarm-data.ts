@@ -9,7 +9,6 @@ import type {
   SwarmStateTransitionSnapshot,
   SwarmWaveSnapshot,
   TeamHandoffId,
-  TeamInsightId,
   TeamMemberProjection,
   TeamProjection,
   TeamSpanId,
@@ -18,7 +17,7 @@ import type {
   TeamWaveId,
 } from '@moonweaveai/orsus-experimental-agent-team/client'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
-import { en, type NS, type TeamKey } from './locales.ts'
+import { en, type NS } from './locales.ts'
 import {
   EMPTY_ORG_SNAPSHOT,
   type OrgGoalRecord,
@@ -38,76 +37,6 @@ import type {
   SwarmTimelineState,
 } from './swarm-timeline-store.ts'
 
-/** All 15 Affect-UI swarm workbench view identifiers. */
-export type SwarmViewId =
-  | 'lanes'
-  | 'waterfall'
-  | 'metro'
-  | 'loop'
-  | 'state'
-  | 'crew'
-  | 'fleet'
-  | 'graph'
-  | 'org'
-  | 'tree'
-  | 'handoff'
-  | 'memory'
-  | 'overlap'
-  | 'queue'
-  | 'flame'
-
-/** Categorized top-level pill groups organizing the 15 views. */
-export type SwarmViewGroupId = 'liveFlow' | 'topologyCrew' | 'contextControl'
-
-/** Metadata for one categorized view group. */
-export interface SwarmViewGroup {
-  readonly id: SwarmViewGroupId
-  readonly labelKey: TeamKey
-  readonly views: readonly { readonly id: SwarmViewId; readonly labelKey: TeamKey }[]
-}
-
-/** Ordered registry of the 3 groups and all 15 Affect-UI views. */
-export const SWARM_VIEW_GROUPS: readonly SwarmViewGroup[] = [
-  {
-    id: 'liveFlow',
-    labelKey: 'group.liveFlow',
-    views: [
-      { id: 'lanes', labelKey: 'view.lanes' },
-      { id: 'waterfall', labelKey: 'view.waterfall' },
-      { id: 'metro', labelKey: 'view.metro' },
-      { id: 'loop', labelKey: 'view.loop' },
-      { id: 'state', labelKey: 'view.state' },
-    ],
-  },
-  {
-    id: 'topologyCrew',
-    labelKey: 'group.topologyCrew',
-    views: [
-      { id: 'crew', labelKey: 'view.crew' },
-      { id: 'fleet', labelKey: 'view.fleet' },
-      { id: 'graph', labelKey: 'view.graph' },
-      { id: 'org', labelKey: 'view.org' },
-      { id: 'tree', labelKey: 'view.tree' },
-    ],
-  },
-  {
-    id: 'contextControl',
-    labelKey: 'group.contextControl',
-    views: [
-      { id: 'handoff', labelKey: 'view.handoff' },
-      { id: 'memory', labelKey: 'view.memory' },
-      { id: 'overlap', labelKey: 'view.overlap' },
-      { id: 'queue', labelKey: 'view.queue' },
-      { id: 'flame', labelKey: 'view.flame' },
-    ],
-  },
-]
-
-/** Flat ordered list of all 15 view identifiers. */
-export const ALL_SWARM_VIEW_IDS: readonly SwarmViewId[] = SWARM_VIEW_GROUPS.flatMap(
-  group => group.views.map(view => view.id),
-)
-
 /** Live status overlaid onto a durable member or Org Resident row. */
 export type LiveMemberStatus = 'running' | 'inactive' | 'provisioning' | 'failed'
 
@@ -124,6 +53,7 @@ export interface HumanGateWaitInfo {
 /** One tool/capability grant visible on an agent card or Memory Graph spoke. */
 export interface SwarmToolGrant {
   readonly id: string
+  /** A capability key the views translate (`content`, `terminal`, ...), else the plugin's own short name. */
   readonly label: string
   readonly access: 'read' | 'write' | 'ask'
 }
@@ -183,13 +113,38 @@ export interface SwarmAgentNode {
   readonly tools: readonly SwarmToolGrant[]
   readonly tokenIn: number
   readonly tokenOut: number
-  readonly contextFillRatio: number
   readonly fromOrg: boolean
   readonly inActiveSwarm: boolean
   /** Actor category distinguishing AI agents from human participants in mixed collaboration waves. */
   readonly actorKind?: 'agent' | 'human'
   /** Present when a human actor is currently paused on a confirmation / elicitation gate. */
   readonly waitingHumanGate?: HumanGateWaitInfo
+  /** Set for an agent known only from the records of a team other than the open one. */
+  readonly otherTeam?: true
+}
+
+/**
+ * The agents a record of another team means. Names such as `lead` repeat between teams, so they count only together
+ * with this list. Records of the open team have none.
+ */
+export interface OtherTeamAgents {
+  readonly agentIds?: readonly string[]
+}
+
+/** A handoff whose two agents were looked up; an agent that is not on the page has no id. */
+export interface HandoffEnds {
+  readonly ends?: { readonly from: string | undefined; readonly to: string | undefined }
+}
+
+/**
+ * Whether a record means an agent.
+ * @param record - a span or wave of the page.
+ * @param agent - the agent.
+ * @param named - whether the record names the agent by id or name; this decides for records of the open team.
+ * @returns true when the record belongs to the agent.
+ */
+export function meansAgent(record: OtherTeamAgents, agent: Pick<SwarmAgentNode, 'id' | 'otherTeam'>, named: boolean): boolean {
+  return record.agentIds === undefined ? named && agent.otherTeam !== true : record.agentIds.includes(agent.id)
 }
 
 /** Write-scope matrix cell linking an agent to a workspace prefix. */
@@ -208,13 +163,8 @@ export interface SwarmOrgCounts {
   readonly activeRuns: number
 }
 
-/** Trace span enriched with optional client-side end estimation and human-gate metadata. */
-export interface NormalizedSwarmSpan extends SwarmSpanSnapshot {
-  /**
-   * True when `endMs` was estimated from a subsequent boundary or token-proportional bound
-   * because the recorded span lacked an explicit end timestamp.
-   */
-  readonly estimatedEnd?: boolean
+/** Trace span enriched with human-gate metadata. */
+export interface NormalizedSwarmSpan extends SwarmSpanSnapshot, OtherTeamAgents {
   /** Actor category for mixed agent/human collaboration waves. */
   readonly actorKind?: 'agent' | 'human'
   /** Step-level collaboration status when distinct from span status (e.g. `'input-required'` for human gates). */
@@ -233,11 +183,11 @@ export interface CrossSurfaceSwarmEntry {
   readonly sourceId: string
   /** Human-readable label for selector pills and headers. */
   readonly sourceLabel: string
-  /** Optional wave identifier for `dsh:open-swarm-wave` matching. */
+  /** Optional wave identifier for `orsus:open-swarm-wave` matching. */
   readonly waveId?: string
-  /** Optional Messages group identifier for `dsh:open-swarm-wave` matching. */
+  /** Optional Messages group identifier for `orsus:open-swarm-wave` matching. */
   readonly groupId?: string
-  /** Optional task/goal run identifier for `dsh:open-swarm-wave` matching. */
+  /** Optional task/goal run identifier for `orsus:open-swarm-wave` matching. */
   readonly runId?: string
   /** True when the entry currently has an active running or awaiting-human-gate step. */
   readonly running: boolean
@@ -268,9 +218,9 @@ export interface SwarmViewModel {
   readonly orgRoles: readonly OrgRoleRecord[]
   readonly agents: readonly SwarmAgentNode[]
   readonly tasks: readonly TeamTaskView[]
-  readonly waves: readonly SwarmWaveSnapshot[]
+  readonly waves: readonly (SwarmWaveSnapshot & OtherTeamAgents)[]
   readonly spans: readonly NormalizedSwarmSpan[]
-  readonly handoffs: readonly SwarmHandoffSnapshot[]
+  readonly handoffs: readonly (SwarmHandoffSnapshot & HandoffEnds)[]
   readonly insights: readonly SwarmInsightSnapshot[]
   readonly stateTransitions: readonly SwarmStateTransitionSnapshot[]
   readonly scopeMatrix: readonly ScopeOverlapEntry[]
@@ -348,17 +298,31 @@ export function summarizeSpanLabel(raw: string, maxChars = 48): string {
   return `${candidate.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
 }
 
+/** Plugin ids that reach the person as one capability, keyed by the capability's locale key suffix. */
+const CAPABILITY_OF_PLUGIN: Readonly<Record<string, string>> = {
+  'fs': 'content', 'fs-search': 'content', 'workspace-knowledge': 'content',
+  'bash': 'terminal', 'pwsh': 'terminal',
+  'web': 'web', 'browser-use': 'browser', 'mcp:github': 'github',
+  'schedule': 'calendar', 'agent-bus': 'agents', 'memory': 'memory',
+}
+
+const ACCESS_RANK = { read: 0, ask: 1, write: 2 } as const
+
 function toolsFromPerms(perms: OrgPersonRecord['perms']): SwarmToolGrant[] {
   if (perms === undefined) return []
-  const out: SwarmToolGrant[] = []
+  const out = new Map<string, SwarmToolGrant>()
   for (const [pluginId, level] of Object.entries(perms)) {
     if (level === 'off') continue
-    const short = pluginId
-      .replace(/^@moonweaveai\/orsus-(?:experimental-)?(?:tool-)?/u, '')
-      .replace(/^mcp:/u, 'mcp:')
-    out.push({ id: pluginId, label: short, access: level })
+    const short = pluginId.replace(/^@moonweaveai\/orsus-(?:experimental-)?(?:tool-)?/u, '')
+    const label = CAPABILITY_OF_PLUGIN[short] ?? short.charAt(0).toUpperCase() + short.slice(1).replaceAll('-', ' ')
+    const held = out.get(label)
+    if (held === undefined || ACCESS_RANK[level] > ACCESS_RANK[held.access])
+      out.set(label, { id: held?.id ?? pluginId, label, access: level })
   }
-  return out
+  // Named capabilities lead, in one order for every agent, so a card's first tiles compare.
+  const order = [...new Set(Object.values(CAPABILITY_OF_PLUGIN))]
+  const rank = (grant: SwarmToolGrant): number => order.includes(grant.label) ? order.indexOf(grant.label) : order.length
+  return [...out.values()].sort((a, b) => rank(a) - rank(b))
 }
 
 function statusFromOrgPerson(person: OrgPersonRecord): LiveMemberStatus {
@@ -464,22 +428,7 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
   const handoffs = team?.handoffs ?? []
   const insights = team?.insights ?? []
 
-  const rawSpans: readonly SwarmSpanSnapshot[] = team?.spans !== undefined && team.spans.length > 0
-    ? team.spans
-    : tasks.map((task, idx) => ({
-      id: `derived-span-${task.id}` as TeamSpanId,
-      agentId: task.ownerName ?? 'lead',
-      agentName: task.ownerName ?? 'lead',
-      kind: task.ownerName === undefined || task.ownerName === 'lead' ? 'orchestrator' : 'worker',
-      label: task.subject,
-      startMs: idx * 1200,
-      endMs: idx * 1200 + 900,
-      durationMs: 900,
-      tokenIn: 400 + idx * 120,
-      tokenOut: 180 + idx * 60,
-      status: task.status === 'completed' ? 'ok' : 'running',
-      depth: task.ownerName === undefined || task.ownerName === 'lead' ? 0 : 1,
-    }))
+  const rawSpans: readonly SwarmSpanSnapshot[] = team?.spans ?? []
   const baseSpans: readonly SwarmSpanSnapshot[] = rawSpans.map((span) => {
     const label = summarizeSpanLabel(span.label)
     return label === span.label ? span : { ...span, label }
@@ -571,7 +520,8 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
     const avatarSeed = member.avatarSeed ?? residentId ?? member.name
     const roleTitle = member.roleTitle ?? meta?.role?.name
     const teamId = member.teamId ?? meta?.orgTeam?.id
-    const teamName = member.teamName ?? meta?.orgTeam?.name
+    const currentTeam = teamId === undefined ? undefined : teamsById.get(teamId)
+    const teamName = currentTeam?.isDefault === true ? currentTeam.name : member.teamName ?? meta?.orgTeam?.name
     const ownerId = member.ownerId ?? meta?.owner?.id
     const ownerName = meta?.owner?.name ?? (ownerId === undefined ? undefined : peopleById.get(ownerId)?.name)
     displayNameByMemberId.set(member.id, displayName)
@@ -799,145 +749,34 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
   const isLiveRun = (options.activeRunCount === undefined ? true : options.activeRunCount > 0)
     && (team !== undefined ? anySwarmMemberActive : orgAgents.some(a => statusFromOrgPerson(a) === 'running'))
 
-  // Compute durable latest timestamps across the session and per member (never using Date.now()).
-  let sessionEndMs = 0
-  const bumpSessionEnd = (candidate: number | undefined): void => {
-    if (candidate !== undefined && Number.isFinite(candidate) && candidate > sessionEndMs) {
-      sessionEndMs = candidate
-    }
-  }
-  for (const span of normalizedSpans) {
-    bumpSessionEnd(span.endMs)
-    if (span.durationMs !== undefined) bumpSessionEnd(span.startMs + span.durationMs)
-    bumpSessionEnd(span.startMs)
-  }
-  for (const wave of normalizedWaves) {
-    bumpSessionEnd(wave.endedAt)
-    bumpSessionEnd(wave.startedAt)
-  }
-  for (const handoff of normalizedHandoffs) bumpSessionEnd(handoff.timestamp)
-  for (const insight of normalizedInsights) bumpSessionEnd(insight.timestamp)
-  for (const tr of normalizedTransitions) bumpSessionEnd(tr.timestamp)
-
-  const matchesResolvedEntry = (entry: ResolvedMemberEntry, agentId: string | undefined, agentName: string): boolean =>
-    (agentId !== undefined && entry.member.id === agentId)
-    || entry.displayName === agentName
-    || (!entry.disambiguated && entry.member.name === agentName)
-
-  const memberLastEventMs = new Map<SessionId, number>()
-  const bumpMemberEnd = (id: SessionId, candidate: number | undefined): void => {
-    if (candidate === undefined || !Number.isFinite(candidate)) return
-    const prev = memberLastEventMs.get(id) ?? 0
-    if (candidate > prev) memberLastEventMs.set(id, candidate)
-  }
-  for (const entry of resolvedEntries) {
-    const id = entry.member.id
-    for (const span of normalizedSpans) {
-      if (!matchesResolvedEntry(entry, span.agentId, span.agentName)) continue
-      bumpMemberEnd(id, span.endMs)
-      if (span.durationMs !== undefined) bumpMemberEnd(id, span.startMs + span.durationMs)
-      bumpMemberEnd(id, span.startMs)
-    }
-    for (const tr of normalizedTransitions) {
-      if (matchesResolvedEntry(entry, undefined, tr.agentName)) bumpMemberEnd(id, tr.timestamp)
-    }
-    for (const ho of normalizedHandoffs) {
-      if (matchesResolvedEntry(entry, undefined, ho.fromAgent) || matchesResolvedEntry(entry, undefined, ho.toAgent)) {
-        bumpMemberEnd(id, ho.timestamp)
-      }
-    }
-    for (const insight of normalizedInsights) {
-      if (matchesResolvedEntry(entry, undefined, insight.authorAgent)) bumpMemberEnd(id, insight.timestamp)
-    }
-  }
-
-  const findEarliestSubsequentBoundaryMs = (
-    startMs: number,
-    ownerEntry: ResolvedMemberEntry | undefined,
-    agentName: string,
-  ): number | undefined => {
-    let earliest = Number.POSITIVE_INFINITY
-    const consider = (ts: number | undefined): void => {
-      if (ts !== undefined && Number.isFinite(ts) && ts > startMs && ts < earliest) {
-        earliest = ts
-      }
-    }
-    for (const candidate of normalizedSpans) {
-      if (candidate.kind === 'synthesis' || candidate.kind === 'orchestrator') {
-        consider(candidate.startMs)
-      }
-    }
-    for (const wave of normalizedWaves) {
-      consider(wave.startedAt)
-    }
-    for (const tr of normalizedTransitions) {
-      if (tr.to !== 'done' && tr.to !== 'error' && tr.to !== 'idle') continue
-      const matches = ownerEntry !== undefined
-        ? matchesResolvedEntry(ownerEntry, undefined, tr.agentName)
-        : tr.agentName === agentName
-      if (matches) consider(tr.timestamp)
-    }
-    return Number.isFinite(earliest) ? earliest : undefined
-  }
-
-  // Self-heal stale running/unbounded spans whenever the swarm session ended or the owning agent is inactive.
+  // A span of an ended Session or an inactive agent is closed; without a recorded end it keeps no duration.
   const clampedSpans: readonly NormalizedSwarmSpan[] = normalizedSpans.map((span) => {
-    const ownerIdx = resolvedEntries.findIndex(entry => matchesResolvedEntry(entry, span.agentId, span.agentName))
-    const ownerEntry = ownerIdx >= 0 ? resolvedEntries[ownerIdx] : undefined
+    const ownerIdx = resolvedEntries.findIndex(entry =>
+      entry.member.id === span.agentId
+      || entry.displayName === span.agentName
+      || (!entry.disambiguated && entry.member.name === span.agentName))
     const ownerStatus = ownerIdx >= 0 ? memberStatuses[ownerIdx] : undefined
-    const ownerWaiting = (ownerEntry?.matchedOrg?.waiting?.length ?? 0) > 0
+    const ownerWaiting = ownerIdx >= 0 && (resolvedEntries[ownerIdx]?.matchedOrg?.waiting?.length ?? 0) > 0
     const ownerInactive = ownerStatus !== undefined
       && ownerStatus !== 'running'
       && ownerStatus !== 'provisioning'
       && !ownerWaiting
-    const shouldClamp = !isLiveRun || ownerInactive
-
-    if (shouldClamp && (span.status === 'running' || span.endMs === undefined)) {
-      const clampedStatus = ownerStatus === 'failed'
-        ? 'error'
-        : (span.status === 'error' ? 'error' : 'ok')
-      const memberEnd = ownerEntry === undefined ? 0 : (memberLastEventMs.get(ownerEntry.member.id) ?? 0)
-      let clampedEndMs: number
-      let estimatedEnd = false
-      if (span.endMs !== undefined && span.endMs > span.startMs) {
-        clampedEndMs = span.endMs
-      } else if (span.durationMs !== undefined && span.durationMs > 0) {
-        clampedEndMs = span.startMs + span.durationMs
-      } else if (memberEnd > span.startMs) {
-        clampedEndMs = memberEnd
-      } else {
-        estimatedEnd = true
-        const subsequentBoundary = findEarliestSubsequentBoundaryMs(span.startMs, ownerEntry, span.agentName)
-        if (subsequentBoundary !== undefined) {
-          clampedEndMs = subsequentBoundary
-        } else {
-          const tokenEstimateMs = Math.max(1_200, Math.min(15_000, Math.round((span.tokenIn + span.tokenOut) * 18)))
-          const sessionBudgetMs = sessionEndMs > span.startMs
-            ? Math.min(15_000, Math.max(1_200, sessionEndMs - span.startMs))
-            : 15_000
-          clampedEndMs = span.startMs + Math.min(tokenEstimateMs, sessionBudgetMs)
-        }
-      }
-      const clampedDurationMs = Math.max(1, clampedEndMs - span.startMs)
-      return {
-        ...span,
-        status: clampedStatus,
-        endMs: clampedEndMs,
-        durationMs: clampedDurationMs,
-        ...estimatedEnd ? { estimatedEnd: true } : {},
-      }
+    const endMs = span.endMs ?? (span.durationMs === undefined ? undefined : span.startMs + span.durationMs)
+    const durationMs = span.durationMs ?? (endMs === undefined ? undefined : Math.max(1, endMs - span.startMs))
+    const closed = (!isLiveRun || ownerInactive) && (span.status === 'running' || span.endMs === undefined)
+    return {
+      ...span,
+      ...closed ? { status: ownerStatus === 'failed' || span.status === 'error' ? 'error' as const : 'ok' as const } : {},
+      ...endMs === undefined ? {} : { endMs },
+      ...durationMs === undefined ? {} : { durationMs },
     }
-    if (span.endMs !== undefined && span.durationMs === undefined) {
-      return { ...span, durationMs: Math.max(1, span.endMs - span.startMs) }
-    }
-    return span
   })
 
   let minMs = Number.POSITIVE_INFINITY
   let maxMs = 0
   for (const span of clampedSpans) {
     if (span.startMs < minMs) minMs = span.startMs
-    const end = span.endMs ?? (span.startMs + (span.durationMs ?? 800))
+    const end = span.endMs ?? (span.startMs + (span.durationMs ?? 0))
     if (end > maxMs) maxMs = end
   }
   if (!Number.isFinite(minMs)) {
@@ -1014,7 +853,6 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
       tr.agentName === displayName || (allowRawName && tr.agentName === member.name))
     const iteration = Math.max(1, memberSpans.length, memberTransitions.length)
     const model = liveModels.get(member.id) ?? member.model ?? matchedOrg?.model
-    const contextFillRatio = Math.min(0.96, (tokenIn + tokenOut) / 32_000)
     const tools = toolsFromPerms(matchedOrg?.perms)
 
     agents.push({
@@ -1043,7 +881,6 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
       tools,
       tokenIn,
       tokenOut,
-      contextFillRatio,
       fromOrg: matchedOrg !== undefined,
       inActiveSwarm: true,
     })
@@ -1079,7 +916,6 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
       tools: toolsFromPerms(orgAgent.perms),
       tokenIn: 0,
       tokenOut: 0,
-      contextFillRatio: 0,
       fromOrg: true,
       inActiveSwarm: false,
     })
@@ -1096,9 +932,7 @@ export function deriveUnifiedSwarmModel(options: DeriveUnifiedSwarmOptions): Swa
     return true
   })
 
-  const finalAgents = scopedAgents.length > 0 || (options.filterTeamId === undefined && (options.filterAgentIds?.length ?? 0) === 0)
-    ? scopedAgents
-    : agents
+  const finalAgents = scopedAgents
 
   const scopeSet = new Set<string>()
   for (const task of normalizedTasks) {
@@ -1300,42 +1134,6 @@ function normalizeStepStatus(
   return 'running'
 }
 
-const MAX_CACHED_START_ANCHORS = 128
-const firstSeenStartMs = new Map<string, number>()
-const completedStartAnchorKeys = new Set<string>()
-
-function pruneStartAnchors(): void {
-  if (firstSeenStartMs.size <= MAX_CACHED_START_ANCHORS) return
-  for (const key of completedStartAnchorKeys) {
-    firstSeenStartMs.delete(key)
-    completedStartAnchorKeys.delete(key)
-    if (firstSeenStartMs.size <= MAX_CACHED_START_ANCHORS) return
-  }
-  while (firstSeenStartMs.size > MAX_CACHED_START_ANCHORS) {
-    const oldest = firstSeenStartMs.keys().next().value
-    if (oldest === undefined) break
-    firstSeenStartMs.delete(oldest)
-  }
-}
-
-function resolveAnchoredStartMs(
-  key: string,
-  explicitStartMs: number | undefined,
-  fallbackMs?: number,
-): number {
-  if (explicitStartMs !== undefined && Number.isFinite(explicitStartMs)) {
-    firstSeenStartMs.set(key, explicitStartMs)
-    pruneStartAnchors()
-    return explicitStartMs
-  }
-  const cached = firstSeenStartMs.get(key)
-  if (cached !== undefined) return cached
-  const initial = fallbackMs !== undefined && Number.isFinite(fallbackMs) ? fallbackMs : Date.now()
-  firstSeenStartMs.set(key, initial)
-  pruneStartAnchors()
-  return initial
-}
-
 function projectGroupWaveEntry(
   group: OrgGroupWaveRecord,
   org: OrgSnapshot,
@@ -1344,16 +1142,6 @@ function projectGroupWaveEntry(
   const wave = group.activeWave
   const waveId = wave?.waveId ?? wave?.id ?? `wave-${group.id}`
   const typingSet = new Set(group.typingAgents ?? [])
-  const waveAnchorKey = `wave:${group.id}:${waveId}`
-  const usedAnchorKeys: string[] = [waveAnchorKey]
-  const firstActivityStartedAt = group.liveActivities
-    ?.map(item => (item as { readonly startedAt?: number }).startedAt)
-    .find((ts): ts is number => ts !== undefined && Number.isFinite(ts))
-  const explicitBaseMs = wave?.startedAt
-    ?? firstActivityStartedAt
-    ?? group.handoffs?.find(item => item.timestamp !== undefined)?.timestamp
-  const fallbackBaseMs = resolveAnchoredStartMs(waveAnchorKey, explicitBaseMs)
-
   const spans: NormalizedSwarmSpan[] = []
   const actorOrder: string[] = []
   const actorKindById = new Map<string, 'agent' | 'human'>()
@@ -1388,30 +1176,33 @@ function projectGroupWaveEntry(
     const waitingHumanGate: HumanGateWaitInfo | undefined = stepStatus === 'input-required'
       ? { waveId, stepId, ...prompt === undefined ? {} : { humanPrompt: prompt } }
       : undefined
-    const startMs = step.startMs ?? step.startedAt ?? (fallbackBaseMs + idx * 1_500)
-    const rawEndMs = step.endMs ?? step.endedAt
-    const durationMs = step.durationMs ?? (rawEndMs !== undefined && rawEndMs >= startMs ? Math.max(1, rawEndMs - startMs) : (stepStatus === 'ok' ? 1_200 : 1_500))
-    const endMs = rawEndMs ?? (stepStatus === 'ok' || stepStatus === 'error' ? startMs + durationMs : undefined)
+    const startMs = step.startMs ?? step.startedAt
+    const endMs = step.endMs ?? step.endedAt
+    const durationMs = step.durationMs
+      ?? (startMs !== undefined && endMs !== undefined && endMs >= startMs ? Math.max(1, endMs - startMs) : undefined)
     const spanKind = step.kind ?? (actorKind === 'human' ? 'handoff' : (actorId === group.lead || idx === 0 ? 'orchestrator' : 'worker'))
     const spanLabel = summarizeSpanLabel(step.label ?? step.title ?? step.objective ?? step.summary ?? prompt ?? displayName)
 
-    spans.push({
-      id: `grp-${group.id}-${stepId}` as TeamSpanId,
-      agentId: `group:${group.id}:${actorId}`,
-      agentName: displayName,
-      kind: spanKind,
-      label: spanLabel,
-      startMs,
-      ...endMs === undefined ? {} : { endMs },
-      durationMs,
-      tokenIn: step.tokenIn ?? 0,
-      tokenOut: step.tokenOut ?? 0,
-      status: stepStatus === 'input-required' ? 'running' : stepStatus,
-      depth: actorId === group.lead || idx === 0 ? 0 : 1,
-      actorKind,
-      stepStatus,
-      ...waitingHumanGate === undefined ? {} : { waitingHumanGate },
-    })
+    // A step without a recorded start has no place on the timeline.
+    if (startMs !== undefined) {
+      spans.push({
+        id: `grp-${group.id}-${stepId}` as TeamSpanId,
+        agentId: `group:${group.id}:${actorId}`,
+        agentName: displayName,
+        kind: spanKind,
+        label: spanLabel,
+        startMs,
+        ...endMs === undefined ? {} : { endMs },
+        ...durationMs === undefined ? {} : { durationMs },
+        tokenIn: step.tokenIn ?? 0,
+        tokenOut: step.tokenOut ?? 0,
+        status: stepStatus === 'input-required' ? 'running' : stepStatus,
+        depth: actorId === group.lead || idx === 0 ? 0 : 1,
+        actorKind,
+        stepStatus,
+        ...waitingHumanGate === undefined ? {} : { waitingHumanGate },
+      })
+    }
 
     recordGroupActorStatus(
       actorId,
@@ -1439,31 +1230,24 @@ function projectGroupWaveEntry(
     const waitingHumanGate: HumanGateWaitInfo | undefined = stepStatus === 'input-required'
       ? { waveId: actWaveId, stepId: actStepId, ...prompt === undefined ? {} : { humanPrompt: prompt } }
       : undefined
-    const actAnchorKey = `${actWaveId}:${actorId}`
-    usedAnchorKeys.push(actAnchorKey)
-    const explicitStartedAt = (act as { readonly startedAt?: number }).startedAt
-    const startMs = resolveAnchoredStartMs(
-      actAnchorKey,
-      explicitStartedAt,
-      stepStatus === 'ok' || stepStatus === 'error' ? fallbackBaseMs + idx * 1_000 : undefined,
-    )
-
-    spans.push({
-      id: `grp-${group.id}-act-${actStepId}` as TeamSpanId,
-      agentId: `group:${group.id}:${actorId}`,
-      agentName: displayName,
-      kind: actorKind === 'human' ? 'handoff' : 'worker',
-      label: summarizeSpanLabel(act.label ?? act.stepTitle ?? act.currentToolLabel ?? act.summary ?? prompt ?? displayName),
-      startMs,
-      durationMs: 1_200,
-      tokenIn: 0,
-      tokenOut: 0,
-      status: stepStatus === 'input-required' ? 'running' : stepStatus,
-      depth: 1,
-      actorKind,
-      stepStatus,
-      ...waitingHumanGate === undefined ? {} : { waitingHumanGate },
-    })
+    const startMs = (act as { readonly startedAt?: number }).startedAt
+    if (startMs !== undefined) {
+      spans.push({
+        id: `grp-${group.id}-act-${actStepId}` as TeamSpanId,
+        agentId: `group:${group.id}:${actorId}`,
+        agentName: displayName,
+        kind: actorKind === 'human' ? 'handoff' : 'worker',
+        label: summarizeSpanLabel(act.label ?? act.stepTitle ?? act.currentToolLabel ?? act.summary ?? prompt ?? displayName),
+        startMs,
+        tokenIn: 0,
+        tokenOut: 0,
+        status: stepStatus === 'input-required' ? 'running' : stepStatus,
+        depth: 1,
+        actorKind,
+        stepStatus,
+        ...waitingHumanGate === undefined ? {} : { waitingHumanGate },
+      })
+    }
 
     recordGroupActorStatus(
       actorId,
@@ -1486,14 +1270,15 @@ function projectGroupWaveEntry(
       id: (ho.id ?? ho.threadId ?? `grp-${group.id}-ho-${idx + 1}`) as TeamHandoffId,
       fromAgent: fromName,
       toAgent: toName,
-      timestamp: ho.timestamp ?? (fallbackBaseMs + idx * 1_000),
+      // Zero stands for an unrecorded time.
+      timestamp: ho.timestamp ?? 0,
       packet: {
         objective: ho.objective ?? ho.summary ?? `${fromName} → ${toName}`,
         constraints: [],
         keyFacts: [],
         artifactPaths: [],
         tokenBudget: 0,
-        compressionRatio: 1,
+        compressionRatio: 0,
       },
     }
   })
@@ -1514,16 +1299,17 @@ function projectGroupWaveEntry(
   let maxMs = 0
   for (const span of spans) {
     if (span.startMs < minMs) minMs = span.startMs
-    const end = span.endMs ?? (span.startMs + (span.durationMs ?? 1_000))
+    const end = span.endMs ?? (span.startMs + (span.durationMs ?? 0))
     if (end > maxMs) maxMs = end
   }
   for (const ho of handoffs) {
+    if (ho.timestamp === 0) continue
     if (ho.timestamp < minMs) minMs = ho.timestamp
     if (ho.timestamp > maxMs) maxMs = ho.timestamp
   }
   if (!Number.isFinite(minMs)) {
-    minMs = fallbackBaseMs
-    maxMs = fallbackBaseMs + 1_000
+    minMs = wave?.startedAt ?? wave?.updatedAt ?? 0
+    maxMs = wave?.updatedAt ?? minMs
   }
   const timelineStartMs = minMs
   const timelineEndMs = Math.max(timelineStartMs + 1, maxMs)
@@ -1535,13 +1321,7 @@ function projectGroupWaveEntry(
     || typingSet.size > 0
     || wave?.status === 'running'
     || wave?.status === 'input-required'
-  if (isRunningWave) {
-    for (const key of usedAnchorKeys) completedStartAnchorKeys.delete(key)
-  } else {
-    for (const key of usedAnchorKeys) completedStartAnchorKeys.add(key)
-    pruneStartAnchors()
-  }
-  const sessionEnded = !isRunningWave && spans.length > 0
+  const sessionEnded = !isRunningWave && (spans.length > 0 || wave !== undefined)
 
   const agents: SwarmAgentNode[] = actorOrder.map((actorId, idx) => {
     const person = meta.peopleById.get(actorId)
@@ -1584,7 +1364,6 @@ function projectGroupWaveEntry(
       tools: actorKind === 'agent' ? toolsFromPerms(person?.perms) : [],
       tokenIn,
       tokenOut,
-      contextFillRatio: Math.min(0.96, (tokenIn + tokenOut) / 32_000),
       fromOrg: person !== undefined,
       inActiveSwarm: true,
       actorKind,
@@ -1601,8 +1380,8 @@ function projectGroupWaveEntry(
       taskIds: [],
       memberNames: agents.map(agent => agent.displayName),
       parentAgent: actorNameById.get(wave.lead ?? group.lead ?? actorOrder[0] ?? '') ?? group.name,
-      startedAt: timelineStartMs,
-      ...isRunningWave ? {} : { endedAt: wave.endedAt ?? timelineEndMs },
+      startedAt: wave.startedAt ?? timelineStartMs,
+      ...isRunningWave || wave.endedAt === undefined ? {} : { endedAt: wave.endedAt },
     }]
 
   const totalTokens = spans.reduce((sum, span) => sum + span.tokenIn + span.tokenOut, 0)
@@ -1694,18 +1473,11 @@ function projectRunEntry(
         ? 'error'
         : 'done'
 
-  const runAnchorKey = `run:${run.id}`
-  const startMs = resolveAnchoredStartMs(runAnchorKey, run.startedAt)
-  if (isRunning) {
-    completedStartAnchorKeys.delete(runAnchorKey)
-  } else {
-    completedStartAnchorKeys.add(runAnchorKey)
-    pruneStartAnchors()
-  }
-  const endMs = run.endedAt ?? (isRunning ? undefined : startMs + 2_000)
-  const durationMs = endMs !== undefined && endMs >= startMs ? Math.max(1, endMs - startMs) : 1_500
-  const timelineStartMs = startMs
-  const timelineEndMs = Math.max(timelineStartMs + 1, endMs ?? (startMs + durationMs))
+  const startMs = run.startedAt
+  const endMs = run.result?.endedAt ?? run.endedAt
+  const durationMs = startMs !== undefined && endMs !== undefined && endMs >= startMs ? Math.max(1, endMs - startMs) : undefined
+  const timelineStartMs = startMs ?? endMs ?? 0
+  const timelineEndMs = Math.max(timelineStartMs + 1, endMs ?? timelineStartMs)
   const spanMs = Math.max(1, timelineEndMs - timelineStartMs)
 
   const agentNodeId = (run.session ?? `run:${run.id}:${run.agent}`) as SessionId
@@ -1721,21 +1493,23 @@ function projectRunEntry(
     ready: !isRunning,
     writeScopeWarnings: [],
   }
-  const span: NormalizedSwarmSpan = {
-    id: `run-span-${run.id}` as TeamSpanId,
-    agentId: agentNodeId,
-    agentName: displayName,
-    kind: 'worker',
-    label: summarizeSpanLabel(run.title),
-    startMs,
-    ...endMs === undefined ? {} : { endMs },
-    durationMs,
-    tokenIn: 0,
-    tokenOut: 0,
-    status: isRunning ? 'running' : (memberStatus === 'failed' ? 'error' : 'ok'),
-    depth: 0,
-    actorKind,
-  }
+  const spans: readonly NormalizedSwarmSpan[] = startMs === undefined
+    ? []
+    : [{
+      id: `run-span-${run.id}` as TeamSpanId,
+      agentId: agentNodeId,
+      agentName: displayName,
+      kind: 'worker',
+      label: summarizeSpanLabel(run.title),
+      startMs,
+      ...endMs === undefined ? {} : { endMs },
+      ...durationMs === undefined ? {} : { durationMs },
+      tokenIn: 0,
+      tokenOut: 0,
+      status: isRunning ? 'running' : (memberStatus === 'failed' ? 'error' : 'ok'),
+      depth: 0,
+      actorKind,
+    }]
   const agentNode: SwarmAgentNode = {
     id: agentNodeId,
     ...run.session === undefined ? {} : { sessionId: run.session as SessionId },
@@ -1758,7 +1532,6 @@ function projectRunEntry(
     tools: actorKind === 'agent' ? toolsFromPerms(person?.perms) : [],
     tokenIn: 0,
     tokenOut: 0,
-    contextFillRatio: 0,
     fromOrg: person !== undefined,
     inActiveSwarm: true,
     actorKind,
@@ -1772,7 +1545,7 @@ function projectRunEntry(
     agents: [agentNode],
     tasks: [taskView],
     waves: [],
-    spans: [span],
+    spans,
     handoffs: [],
     insights: [],
     stateTransitions: [],
@@ -1814,7 +1587,7 @@ function projectRunEntry(
  * @param orgSnapshot - live workspace Org snapshot including optional `groups`, `runs`, and `goals`.
  * @param existingSessionsData - optional work-session Swarm projections to include alongside Org surfaces.
  * @param t - optional localized translator bound to `agent-team`.
- * @returns ordered array of {@link CrossSurfaceSwarmEntry} ready for SwarmWorkbench selection and rendering.
+ * @returns ordered array of {@link CrossSurfaceSwarmEntry} for the run list of the Agent cluster page.
  */
 export function synthesizeCrossSurfaceSwarmData(
   orgSnapshot: OrgSnapshot,
@@ -1925,343 +1698,6 @@ export function deriveSwarmViewModel(
   })
 }
 
-/**
- * Construct an opt-in simulated live wave preview populated strictly with the workspace's
- * REAL Org agents and human owners (never invented strangers) so users can inspect telemetry-rich
- * views like Flame, Lanes, and Waterfall before launching their first live Swarm run.
- * @param t - localized translation function bound to the `agent-team` namespace.
- * @param org - live workspace Org snapshot supplying real agent names, seeds, models, and owners.
- * @returns a simulated {@link SwarmViewModel} with `isPreview: true`.
- */
-export function buildPreviewSwarmModel(
-  t: TranslateNS<typeof NS>,
-  org: OrgSnapshot = EMPTY_ORG_SNAPSHOT,
-): SwarmViewModel {
-  const baseTime = Date.now() - 12 * 60_000
-  const realOrgAgents = org.people.filter(person => person.kind === 'agent' && person.status !== 'retired')
-
-  const leadAgent = realOrgAgents[0]
-  const workerA = realOrgAgents[1]
-  const workerB = realOrgAgents[2]
-
-  const leadId = (leadAgent ? `org:${leadAgent.id}` : 'preview-lead') as SessionId
-  const leadName = leadAgent?.id ?? 'lead'
-  const leadDisplay = leadAgent?.name ?? t('role.lead')
-
-  const workerAId = (workerA ? `org:${workerA.id}` : 'preview-worker-1') as SessionId
-  const workerAName = workerA?.id ?? (leadAgent ? `${leadAgent.id}-branch-1` : 'branch-1')
-  const workerADisplay = workerA?.name ?? (leadAgent ? `${leadAgent.name} · ${t('preview.slot1')}` : t('preview.slot1'))
-
-  const workerBId = (workerB ? `org:${workerB.id}` : 'preview-worker-2') as SessionId
-  const workerBName = workerB?.id ?? (leadAgent ? `${leadAgent.id}-branch-2` : 'branch-2')
-  const workerBDisplay = workerB?.name ?? (leadAgent ? `${leadAgent.name} · ${t('preview.slot2')}` : t('preview.slot2'))
-
-  const task1 = 'task-1' as TeamTaskId
-  const task2 = 'task-2' as TeamTaskId
-  const task3 = 'task-3' as TeamTaskId
-  const spanRoot = 'span-orch-1' as TeamSpanId
-  const spanA = 'span-work-1' as TeamSpanId
-  const spanB = 'span-work-2' as TeamSpanId
-  const spanHandoff = 'span-ho-1' as TeamSpanId
-  const spanTool = 'span-tool-1' as TeamSpanId
-  const spanSynth = 'span-synth-1' as TeamSpanId
-
-  const workerAModel = workerA?.model ?? leadAgent?.model
-  const workerBModel = workerB?.model ?? leadAgent?.model
-
-  const members: TeamMemberProjection[] = [
-    {
-      id: leadId,
-      name: leadName,
-      role: 'lead',
-      phase: 'active',
-      displayName: leadDisplay,
-      ...leadAgent === undefined ? {} : { residentId: leadAgent.id, avatarSeed: leadAgent.id },
-      ...leadAgent?.model === undefined ? {} : { model: leadAgent.model },
-    },
-    {
-      id: workerAId,
-      name: workerAName,
-      role: 'teammate',
-      phase: 'active',
-      displayName: workerADisplay,
-      ...workerA === undefined
-        ? (leadAgent === undefined ? {} : { avatarSeed: `${leadAgent.id}-1` })
-        : { residentId: workerA.id, avatarSeed: workerA.id },
-      ...workerAModel === undefined ? {} : { model: workerAModel },
-    },
-    {
-      id: workerBId,
-      name: workerBName,
-      role: 'teammate',
-      phase: 'active',
-      displayName: workerBDisplay,
-      ...workerB === undefined
-        ? (leadAgent === undefined ? {} : { avatarSeed: `${leadAgent.id}-2` })
-        : { residentId: workerB.id, avatarSeed: workerB.id },
-      ...workerBModel === undefined ? {} : { model: workerBModel },
-    },
-  ]
-
-  const projection: TeamProjection = {
-    members,
-    tasks: [
-      {
-        id: task1,
-        revision: 2,
-        subject: t('preview.task1Subject'),
-        description: t('preview.task1Desc'),
-        status: 'in_progress',
-        ownerName: workerAName,
-        blockedBy: [],
-        writeScopes: ['packages/experimental/agent-team', 'packages/shared/schema.ts'],
-        ready: false,
-        writeScopeWarnings: ['write scopes overlap with task-3'],
-      },
-      {
-        id: task2,
-        revision: 2,
-        subject: t('preview.task2Subject'),
-        description: t('preview.task2Desc'),
-        status: 'completed',
-        ownerName: workerBName,
-        blockedBy: [],
-        writeScopes: ['packages/experimental/client-ui-agent-team'],
-        ready: false,
-        writeScopeWarnings: [],
-      },
-      {
-        id: task3,
-        revision: 1,
-        subject: t('preview.task3Subject'),
-        description: t('preview.task3Desc'),
-        status: 'pending',
-        ownerName: leadName,
-        blockedBy: [task1, task2],
-        writeScopes: ['packages/shared/schema.ts', 'packages/client/ui-theme'],
-        ready: false,
-        writeScopeWarnings: ['write scopes overlap with task-1'],
-      },
-    ],
-    waves: [
-      {
-        id: 'wave-1' as TeamWaveId,
-        label: t('preview.wave1'),
-        status: 'running',
-        taskIds: [task1, task2],
-        memberNames: [workerAName, workerBName],
-        parentAgent: leadName,
-        startedAt: baseTime,
-      },
-      {
-        id: 'wave-2' as TeamWaveId,
-        label: t('preview.wave2'),
-        status: 'queued',
-        taskIds: [task3],
-        memberNames: [leadName],
-        parentAgent: leadName,
-        startedAt: baseTime + 420_000,
-      },
-    ],
-    spans: [
-      {
-        id: spanRoot,
-        agentId: leadId,
-        agentName: leadName,
-        kind: 'orchestrator',
-        label: t('preview.spanOrchestrator'),
-        startMs: baseTime,
-        endMs: baseTime + 110_000,
-        durationMs: 1_120,
-        tokenIn: 1_420,
-        tokenOut: 540,
-        status: 'ok',
-        depth: 0,
-      },
-      {
-        id: spanA,
-        parentSpanId: spanRoot,
-        agentId: workerAId,
-        agentName: workerAName,
-        kind: 'worker',
-        label: t('preview.spanApi'),
-        startMs: baseTime + 90_000,
-        endMs: baseTime + 520_000,
-        durationMs: 4_180,
-        tokenIn: 3_850,
-        tokenOut: 1_920,
-        status: 'running',
-        depth: 1,
-      },
-      {
-        id: spanB,
-        parentSpanId: spanRoot,
-        agentId: workerBId,
-        agentName: workerBName,
-        kind: 'worker',
-        label: t('preview.spanUi'),
-        startMs: baseTime + 110_000,
-        endMs: baseTime + 430_000,
-        durationMs: 3_150,
-        tokenIn: 4_120,
-        tokenOut: 2_680,
-        status: 'ok',
-        depth: 1,
-      },
-      {
-        id: spanHandoff,
-        parentSpanId: spanB,
-        agentId: workerBId,
-        agentName: workerBName,
-        kind: 'handoff',
-        label: t('preview.spanHandoff'),
-        startMs: baseTime + 430_000,
-        endMs: baseTime + 475_000,
-        durationMs: 450,
-        tokenIn: 780,
-        tokenOut: 210,
-        status: 'ok',
-        depth: 2,
-      },
-      {
-        id: spanTool,
-        parentSpanId: spanA,
-        agentId: workerAId,
-        agentName: workerAName,
-        kind: 'tool',
-        label: t('preview.spanTool'),
-        startMs: baseTime + 480_000,
-        endMs: baseTime + 640_000,
-        durationMs: 1_650,
-        tokenIn: 1_940,
-        tokenOut: 890,
-        status: 'ok',
-        depth: 2,
-      },
-      {
-        id: spanSynth,
-        parentSpanId: spanRoot,
-        agentId: leadId,
-        agentName: leadName,
-        kind: 'synthesis',
-        label: t('preview.spanSynth'),
-        startMs: baseTime + 640_000,
-        endMs: baseTime + 720_000,
-        durationMs: 900,
-        tokenIn: 1_680,
-        tokenOut: 720,
-        status: 'ok',
-        depth: 0,
-      },
-    ],
-    handoffs: [
-      {
-        id: 'handoff-1' as TeamHandoffId,
-        fromAgent: leadName,
-        toAgent: workerAName,
-        timestamp: baseTime + 88_000,
-        taskId: task1,
-        packet: {
-          objective: t('preview.handoff1Obj'),
-          constraints: [t('preview.handoff1Constraint1'), t('preview.handoff1Constraint2')],
-          keyFacts: [t('preview.handoff1Fact1'), t('preview.handoff1Fact2')],
-          artifactPaths: ['packages/experimental/agent-team/src/roster.ts', 'packages/experimental/agent-team/src/org-bridge.ts'],
-          tokenBudget: 4_000,
-          compressionRatio: 0.84,
-          droppedNoiseSummary: t('preview.handoff1Noise'),
-        },
-      },
-      {
-        id: 'handoff-2' as TeamHandoffId,
-        fromAgent: workerBName,
-        toAgent: leadName,
-        timestamp: baseTime + 435_000,
-        taskId: task3,
-        packet: {
-          objective: t('preview.handoff2Obj'),
-          constraints: [t('preview.handoff2Constraint1')],
-          keyFacts: [t('preview.handoff2Fact1')],
-          artifactPaths: ['packages/experimental/client-ui-agent-team/src/client/SwarmWorkbench.tsx'],
-          tokenBudget: 3_000,
-          compressionRatio: 0.91,
-          droppedNoiseSummary: t('preview.handoff2Noise'),
-        },
-      },
-    ],
-    insights: [
-      {
-        id: 'insight-1' as TeamInsightId,
-        key: 'org.unified-identity',
-        kind: 'decision',
-        summary: t('preview.insight1Summary'),
-        authorAgent: workerAName,
-        confidence: 0.96,
-        tags: ['org', 'swarm'],
-        linksTo: ['schema.shared-contention'],
-        timestamp: baseTime + 210_000,
-        revision: 1,
-      },
-      {
-        id: 'insight-2' as TeamInsightId,
-        key: 'ui.locale-routing',
-        kind: 'fact',
-        summary: t('preview.insight2Summary'),
-        authorAgent: workerBName,
-        confidence: 0.99,
-        tags: ['i18n', 'ui'],
-        linksTo: ['artifact.gate-report'],
-        timestamp: baseTime + 320_000,
-        revision: 1,
-      },
-      {
-        id: 'insight-3' as TeamInsightId,
-        key: 'artifact.gate-report',
-        kind: 'artifact',
-        summary: t('preview.insight3Summary'),
-        authorAgent: leadName,
-        confidence: 0.94,
-        tags: ['verify', 'ci'],
-        linksTo: ['org.unified-identity'],
-        timestamp: baseTime + 540_000,
-        revision: 1,
-      },
-      {
-        id: 'insight-4' as TeamInsightId,
-        key: 'schema.shared-contention',
-        kind: 'risk',
-        summary: t('preview.insight4Summary'),
-        authorAgent: leadName,
-        confidence: 0.88,
-        tags: ['scope', 'dag'],
-        linksTo: ['org.unified-identity', 'artifact.gate-report'],
-        timestamp: baseTime + 590_000,
-        revision: 2,
-      },
-    ],
-    stateTransitions: [
-      { agentName: leadName, from: 'idle', to: 'planning', timestamp: baseTime, reason: t('preview.reasonPlan') },
-      { agentName: leadName, from: 'planning', to: 'executing', timestamp: baseTime + 80_000, reason: t('preview.reasonExec') },
-      { agentName: workerAName, from: 'idle', to: 'executing', timestamp: baseTime + 90_000, reason: t('preview.reasonExec') },
-      { agentName: workerBName, from: 'executing', to: 'handoff', timestamp: baseTime + 430_000, reason: t('preview.reasonHandoff') },
-      { agentName: workerBName, from: 'handoff', to: 'done', timestamp: baseTime + 475_000, reason: t('preview.reasonVerify') },
-      { agentName: leadName, from: 'executing', to: 'verifying', timestamp: baseTime + 640_000, reason: t('preview.reasonVerify') },
-    ],
-  }
-
-  const liveRunning = new Map<SessionId, boolean>([
-    [leadId, true],
-    [workerAId, true],
-    [workerBId, false],
-  ])
-  return deriveUnifiedSwarmModel({
-    team: projection,
-    org,
-    liveRunning,
-    isPreview: true,
-    activeRunCount: 1,
-  })
-}
-
 const VALID_AGENT_STATES = new Set<SwarmAgentState>([
   'idle',
   'planning',
@@ -2331,6 +1767,30 @@ function mapHistoryTaskStatus(status: string): TeamTaskView['status'] {
   return 'pending'
 }
 
+/**
+ * The id a recorded team event has in the live team: the store puts `team:<session>:` in front of it.
+ * Without this, an event that is both live and recorded would count twice.
+ */
+function liveEventId(record: { readonly source: string; readonly sessionId?: string }, id: string): string {
+  const prefix = `team:${record.sessionId ?? ''}:`
+  return record.source === 'team' && id.startsWith(prefix) ? id.slice(prefix.length) : id
+}
+
+/** Lead Session of the team a record belongs to, when that is not the team the page has open. */
+function otherTeamOf(
+  record: { readonly source: string; readonly sessionId?: string }, ownSessionId: string | undefined,
+): string | undefined {
+  return record.source === 'team' && record.sessionId !== ownSessionId ? record.sessionId : undefined
+}
+
+/** Task ids start at `task-1` in every team, so tasks of other teams carry their Session in the id. */
+function historyTaskId(
+  record: { readonly source: string; readonly sessionId?: string }, taskId: string, ownSessionId: string | undefined,
+): TeamTaskId {
+  const otherTeam = otherTeamOf(record, ownSessionId)
+  return (otherTeam === undefined ? taskId : `${otherTeam}:${taskId}`) as TeamTaskId
+}
+
 function convertHistorySpan(
   record: SwarmHistorySpanRecord,
   playheadMs: number | null,
@@ -2347,8 +1807,8 @@ function convertHistorySpan(
     : Math.max(1, record.durationMs ?? 1)
 
   return {
-    id: record.id as TeamSpanId,
-    ...record.parentSpanId === undefined ? {} : { parentSpanId: record.parentSpanId as TeamSpanId },
+    id: liveEventId(record, record.id) as TeamSpanId,
+    ...record.parentSpanId === undefined ? {} : { parentSpanId: liveEventId(record, record.parentSpanId) as TeamSpanId },
     agentId: record.agentId,
     agentName: record.agentName,
     kind: mapHistorySpanKind(record.kind),
@@ -2364,12 +1824,12 @@ function convertHistorySpan(
   }
 }
 
-function convertHistoryWave(record: SwarmHistoryWaveRecord): SwarmWaveSnapshot {
+function convertHistoryWave(record: SwarmHistoryWaveRecord, ownSessionId: string | undefined): SwarmWaveSnapshot {
   return {
-    id: record.id as TeamWaveId,
+    id: liveEventId(record, record.id) as TeamWaveId,
     label: record.label || record.sourceLabel || record.id,
     status: mapHistoryWaveStatus(record.status),
-    taskIds: (record.taskIds ?? []).map(id => id as TeamTaskId),
+    taskIds: (record.taskIds ?? []).map(id => historyTaskId(record, id, ownSessionId)),
     memberNames: [...(record.memberNames ?? [])],
     parentAgent: record.coordinatorAgentId ?? record.memberNames?.[0] ?? 'lead',
     startedAt: record.startedAt,
@@ -2378,13 +1838,13 @@ function convertHistoryWave(record: SwarmHistoryWaveRecord): SwarmWaveSnapshot {
   }
 }
 
-function convertHistoryHandoff(record: SwarmHistoryHandoffRecord): SwarmHandoffSnapshot {
+function convertHistoryHandoff(record: SwarmHistoryHandoffRecord, ownSessionId: string | undefined): SwarmHandoffSnapshot {
   return {
-    id: record.id as TeamHandoffId,
+    id: liveEventId(record, record.id) as TeamHandoffId,
     fromAgent: record.fromAgent,
     toAgent: record.toAgent,
     timestamp: record.timestamp,
-    ...record.taskId === undefined ? {} : { taskId: record.taskId as TeamTaskId },
+    ...record.taskId === undefined ? {} : { taskId: historyTaskId(record, record.taskId, ownSessionId) },
     packet: {
       objective: record.objective,
       constraints: [],
@@ -2410,22 +1870,25 @@ function materializeTasksFromHistoryEvents(
   events: readonly SwarmHistoryTaskEventRecord[],
   fromMs: number | null,
   cutoffMs: number | null,
+  ownSessionId: string | undefined,
 ): readonly TeamTaskView[] {
-  const latestByTaskId = new Map<string, SwarmHistoryTaskEventRecord>()
+  const latestByTaskId = new Map<TeamTaskId, SwarmHistoryTaskEventRecord>()
   for (const event of events) {
+    const id = historyTaskId(event, event.taskId, ownSessionId)
     if (cutoffMs !== null && event.timestamp > cutoffMs) continue
-    if (fromMs !== null && event.timestamp < fromMs && latestByTaskId.has(event.taskId)) continue
-    const prev = latestByTaskId.get(event.taskId)
+    if (fromMs !== null && event.timestamp < fromMs && latestByTaskId.has(id)) continue
+    const prev = latestByTaskId.get(id)
     if (prev === undefined || event.revision > prev.revision || (event.revision === prev.revision && event.timestamp >= prev.timestamp)) {
-      latestByTaskId.set(event.taskId, event)
+      latestByTaskId.set(id, event)
     }
   }
   const tasks: TeamTaskView[] = []
-  for (const record of latestByTaskId.values()) {
-    const blockedBy = (record.blockedBy ?? []).map(id => id as TeamTaskId)
+  for (const [id, record] of latestByTaskId) {
+    if (record.status === 'deleted') continue
+    const blockedBy = (record.blockedBy ?? []).map(blocker => historyTaskId(record, blocker, ownSessionId))
     const status = mapHistoryTaskStatus(record.status)
     tasks.push({
-      id: record.taskId as TeamTaskId,
+      id,
       revision: record.revision,
       subject: record.subject,
       description: '',
@@ -2440,24 +1903,26 @@ function materializeTasksFromHistoryEvents(
   return tasks
 }
 
-function buildScopeMatrixFromTasks(tasks: readonly TeamTaskView[]): {
+/** Files and folders by the tasks that write them. Agents of different teams can share a name, so their ids tell them apart. */
+function buildScopeMatrixFromTasks(tasks: readonly TeamTaskView[], ownerIds: ReadonlyMap<string, string>): {
   readonly scopeMatrix: readonly ScopeOverlapEntry[]
   readonly conflictCount: number
 } {
-  const scopeEntries = new Map<string, { owners: Set<string>; taskIds: Set<TeamTaskId>; activeOwners: Set<string> }>()
+  const scopeEntries = new Map<string, { owners: Map<string, string>; taskIds: Set<TeamTaskId>; activeOwners: Set<string> }>()
   for (const task of tasks) {
     for (const rawScope of task.writeScopes) {
       const scope = rawScope.trim()
       if (scope.length === 0) continue
       const existing = scopeEntries.get(scope) ?? {
-        owners: new Set<string>(),
+        owners: new Map<string, string>(),
         taskIds: new Set<TeamTaskId>(),
         activeOwners: new Set<string>(),
       }
       existing.taskIds.add(task.id)
       if (task.ownerName !== undefined && task.ownerName.length > 0) {
-        existing.owners.add(task.ownerName)
-        if (task.status !== 'completed') existing.activeOwners.add(task.ownerName)
+        const ownerId = ownerIds.get(task.id) ?? task.ownerName
+        existing.owners.set(ownerId, task.ownerName)
+        if (task.status !== 'completed') existing.activeOwners.add(ownerId)
       }
       scopeEntries.set(scope, existing)
     }
@@ -2486,7 +1951,7 @@ function buildScopeMatrixFromTasks(tasks: readonly TeamTaskView[]): {
     if (conflict) conflictCount += 1
     scopeMatrix.push({
       scope,
-      owners: [...entry.owners],
+      owners: [...entry.owners.values()],
       taskIds: [...entry.taskIds],
       conflict,
     })
@@ -2494,9 +1959,39 @@ function buildScopeMatrixFromTasks(tasks: readonly TeamTaskView[]): {
   return { scopeMatrix, conflictCount }
 }
 
+/** The member name the Host gives an agent with this display name. */
+function memberNameOf(displayName: string): string {
+  return displayName.trim().toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '')
+}
+
+/** Which recorded events belong on a page that shows less than the whole Space. */
+export interface SwarmHistoryScope {
+  /** Show only agents the live model holds; events of other agents add neither agents nor tokens. */
+  readonly agentsOnly?: boolean
+  /** Show only events of this Session and of its member Sessions. */
+  readonly sessionId?: string
+  /** Lead Session of the team the page has open, needed when the shown agents may leave out its lead. */
+  readonly openSessionId?: string
+  /** Teams of the Space by lead Session; their members say which agent a record of another team names. */
+  readonly teams?: readonly { readonly id: string; readonly team: Pick<TeamProjection, 'members'> }[]
+}
+
+/** An agent of another team, as its trace spans name it. */
+interface OtherTeamAgent {
+  readonly id: string
+  readonly name: string
+}
+
 interface PreindexedHistoryWindow {
   readonly baseModel: SwarmViewModel
   readonly isHistorical: boolean
+  readonly sessionId: string | undefined
+  readonly ownSessionId: string | undefined
+  /** Lead Session of the other team that recorded a span, wave or handoff (by id) or a transition (the object). */
+  readonly otherTeams: ReadonlyMap<unknown, string>
+  /** The agent that a record of another team names by Session id, display name or member name. */
+  readonly otherAgent: (teamSessionId: string, raw: string) => OtherTeamAgent
+  readonly teams: SwarmHistoryScope['teams']
   readonly wavesRef: readonly SwarmHistoryWaveRecord[]
   readonly handoffsRef: readonly SwarmHistoryHandoffRecord[]
   readonly transitionsRef: readonly SwarmHistoryStateTransitionRecord[]
@@ -2532,40 +2027,43 @@ function getOrgLookups(org: OrgSnapshot): OrgLookupCache {
   return next
 }
 
-function lowerBoundTime<T>(items: readonly T[], targetMs: number, timeOf: (item: T) => number): number {
+/** Index of the first item of a time-ordered list that `before` rejects. */
+function partitionPoint<T>(items: readonly T[], before: (item: T) => boolean): number {
   let lo = 0
   let hi = items.length
   while (lo < hi) {
     const mid = (lo + hi) >>> 1
     const item = items[mid]
-    if (item !== undefined && timeOf(item) < targetMs) lo = mid + 1
+    if (item !== undefined && before(item)) lo = mid + 1
     else hi = mid
   }
   return lo
 }
 
+function lowerBoundTime<T>(items: readonly T[], targetMs: number, timeOf: (item: T) => number): number {
+  return partitionPoint(items, item => timeOf(item) < targetMs)
+}
+
 function upperBoundTime<T>(items: readonly T[], targetMs: number, timeOf: (item: T) => number): number {
-  let lo = 0
-  let hi = items.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    const item = items[mid]
-    if (item !== undefined && timeOf(item) <= targetMs) lo = mid + 1
-    else hi = mid
-  }
-  return lo
+  return partitionPoint(items, item => timeOf(item) <= targetMs)
 }
 
 function getPreindexedHistoryWindow(
   baseModel: SwarmViewModel,
   history: SwarmTimelineState,
   isHistorical: boolean,
+  { sessionId, openSessionId, teams }: SwarmHistoryScope,
 ): PreindexedHistoryWindow {
+  const ownSessionId = sessionId ?? openSessionId
+    ?? baseModel.agents.find(agent => agent.role === 'lead' && agent.sessionId !== undefined)?.sessionId
   const cached = preindexedHistoryCache.get(history.spans)
   if (
     cached !== undefined
     && cached.baseModel === baseModel
     && cached.isHistorical === isHistorical
+    && cached.sessionId === sessionId
+    && cached.ownSessionId === ownSessionId
+    && cached.teams === teams
     && cached.wavesRef === history.waves
     && cached.handoffsRef === history.handoffs
     && cached.transitionsRef === history.stateTransitions
@@ -2575,10 +2073,44 @@ function getPreindexedHistoryWindow(
   }
 
   // Build and sort merged arrays ONCE per fetched window so 16ms RAF playhead ticks avoid O(N log N) sorts.
+  const memberSessions = new Set<string>(baseModel.agents.flatMap(agent => agent.sessionId ?? []))
+  const inScope = (record: { readonly sessionId?: string }): boolean => sessionId === undefined
+    || record.sessionId === sessionId
+    || (record.sessionId !== undefined && memberSessions.has(record.sessionId))
+  const otherTeams = new Map<unknown, string>()
+  const markOtherTeam = (record: { readonly source: string; readonly sessionId?: string }, key: unknown): void => {
+    const otherTeam = otherTeamOf(record, ownSessionId)
+    if (otherTeam !== undefined) otherTeams.set(key, otherTeam)
+  }
+  const namedOnly = (record: SwarmHistorySpanRecord): boolean => normalizeKey(record.agentId) === normalizeKey(record.agentName)
+  const teamAgents = new Map<string, OtherTeamAgent>()
+  const addTeamAgent = (teamSessionId: string, agent: OtherTeamAgent, memberName: string): void => {
+    for (const raw of [agent.id, agent.name, memberName]) {
+      const key = `${teamSessionId}:${normalizeKey(raw)}`
+      if (raw !== '' && !teamAgents.has(key)) teamAgents.set(key, agent)
+    }
+  }
+  for (const { id, team } of teams ?? []) {
+    for (const member of team.members) addTeamAgent(id, { id: member.id, name: member.displayName ?? member.name }, member.name)
+  }
+  // A deleted Session has no member list any more; its member names follow from the display names in its spans.
+  for (const record of history.spans) {
+    if (record.sessionId === undefined || namedOnly(record)) continue
+    addTeamAgent(record.sessionId, { id: record.agentId, name: record.agentName }, memberNameOf(record.agentName))
+  }
+  const otherAgent = (teamSessionId: string, raw: string): OtherTeamAgent => {
+    const key = `${teamSessionId}:${normalizeKey(raw)}`
+    return teamAgents.get(key) ?? { id: normalizeKey(raw) === 'lead' ? teamSessionId : key, name: raw }
+  }
+
   const spanMap = new Map<string, NormalizedSwarmSpan>()
   for (const record of history.spans) {
+    if (!inScope(record)) continue
     const converted = convertHistorySpan(record, null)
-    spanMap.set(converted.id, converted)
+    markOtherTeam(record, converted.id)
+    const otherTeam = otherTeams.get(converted.id)
+    const named = otherTeam === undefined || !namedOnly(record) ? undefined : otherAgent(otherTeam, record.agentName)
+    spanMap.set(converted.id, named === undefined ? converted : { ...converted, agentId: named.id, agentName: named.name })
   }
   if (!isHistorical) {
     for (const liveSpan of baseModel.spans) spanMap.set(liveSpan.id, liveSpan)
@@ -2597,7 +2129,9 @@ function getPreindexedHistoryWindow(
 
   const waveMap = new Map<string, SwarmWaveSnapshot>()
   for (const record of history.waves) {
-    const wave = convertHistoryWave(record)
+    if (!inScope(record)) continue
+    const wave = convertHistoryWave(record, ownSessionId)
+    markOtherTeam(record, wave.id)
     waveMap.set(wave.id, wave)
   }
   for (const liveWave of baseModel.waves) {
@@ -2607,7 +2141,9 @@ function getPreindexedHistoryWindow(
 
   const handoffMap = new Map<string, SwarmHandoffSnapshot>()
   for (const record of history.handoffs) {
-    const ho = convertHistoryHandoff(record)
+    if (!inScope(record)) continue
+    const ho = convertHistoryHandoff(record, ownSessionId)
+    markOtherTeam(record, ho.id)
     handoffMap.set(ho.id, ho)
   }
   for (const liveHo of baseModel.handoffs) {
@@ -2623,15 +2159,25 @@ function getPreindexedHistoryWindow(
     transitionKeys.add(key)
     sortedTransitions.push(tr)
   }
-  for (const record of history.stateTransitions) addTransition(convertHistoryTransition(record))
+  for (const record of history.stateTransitions) {
+    if (!inScope(record)) continue
+    const transition = convertHistoryTransition(record)
+    markOtherTeam(record, transition)
+    addTransition(transition)
+  }
   for (const liveTr of baseModel.stateTransitions) addTransition(liveTr)
   sortedTransitions.sort((a, b) => a.timestamp - b.timestamp)
 
-  const sortedTaskEvents = [...history.taskEvents].sort((a, b) => a.timestamp - b.timestamp || a.revision - b.revision)
+  const sortedTaskEvents = history.taskEvents.filter(inScope).sort((a, b) => a.timestamp - b.timestamp || a.revision - b.revision)
 
   const built: PreindexedHistoryWindow = {
     baseModel,
     isHistorical,
+    sessionId,
+    ownSessionId,
+    otherTeams,
+    otherAgent,
+    teams,
     wavesRef: history.waves,
     handoffsRef: history.handoffs,
     transitionsRef: history.stateTransitions,
@@ -2653,12 +2199,14 @@ function getPreindexedHistoryWindow(
  * @param baseModel - live unified model derived from active sessions and Org entities.
  * @param history - reactive timeline state from {@link SwarmTimelineController}.
  * @param org - live workspace Org snapshot used to enrich historical agents with canonical avatars/roles.
+ * @param scope - which recorded events belong on the page; all of the Space when omitted.
  * @returns merged view-model filtered to the active historical window or live view.
  */
 export function mergeSwarmHistoryIntoModel(
   baseModel: SwarmViewModel,
   history: SwarmTimelineState | undefined,
   org: OrgSnapshot = EMPTY_ORG_SNAPSHOT,
+  scope: SwarmHistoryScope = {},
 ): SwarmViewModel {
   if (history === undefined || baseModel.isPreview) return baseModel
   const hasHistoryRecords = history.waves.length > 0
@@ -2671,13 +2219,13 @@ export function mergeSwarmHistoryIntoModel(
 
   const fromMs = isHistorical ? history.windowFromMs : null
   const cutoffMs = history.playheadMs ?? (isHistorical ? history.windowToMs : null)
-  const indexed = getPreindexedHistoryWindow(baseModel, history, isHistorical)
+  const indexed = getPreindexedHistoryWindow(baseModel, history, isHistorical, scope)
 
   // 1. Slice pre-sorted spans in O(log N + K) without re-sorting
   const spanStop = cutoffMs !== null
     ? upperBoundTime(indexed.sortedSpans, cutoffMs, span => span.startMs)
     : indexed.sortedSpans.length
-  const mergedSpans: NormalizedSwarmSpan[] = []
+  const slicedSpans: NormalizedSwarmSpan[] = []
   const playheadMs = history.playheadMs
   for (let i = 0; i < spanStop; i += 1) {
     const span = indexed.sortedSpans[i]
@@ -2689,14 +2237,14 @@ export function mergeSwarmHistoryIntoModel(
       && span.startMs <= playheadMs
       && (span.endMs === undefined || span.endMs > playheadMs)
     ) {
-      mergedSpans.push({
+      slicedSpans.push({
         ...span,
         endMs: playheadMs,
         durationMs: Math.max(1, playheadMs - span.startMs),
         status: 'running',
       })
     } else {
-      mergedSpans.push(span)
+      slicedSpans.push(span)
     }
   }
 
@@ -2718,7 +2266,7 @@ export function mergeSwarmHistoryIntoModel(
   const hoStop = cutoffMs !== null
     ? upperBoundTime(indexed.sortedHandoffs, cutoffMs, ho => ho.timestamp)
     : indexed.sortedHandoffs.length
-  const mergedHandoffs = hoStart < hoStop ? indexed.sortedHandoffs.slice(hoStart, hoStop) : []
+  const slicedHandoffs = hoStart < hoStop ? indexed.sortedHandoffs.slice(hoStart, hoStop) : []
 
   // 4. Slice pre-sorted state transitions in O(log N) via lower/upper binary search
   const trStart = fromMs !== null ? lowerBoundTime(indexed.sortedTransitions, fromMs, tr => tr.timestamp) : 0
@@ -2734,13 +2282,24 @@ export function mergeSwarmHistoryIntoModel(
   const taskSlice = taskStop < indexed.sortedTaskEvents.length
     ? indexed.sortedTaskEvents.slice(0, taskStop)
     : indexed.sortedTaskEvents
-  const historicalTasks = materializeTasksFromHistoryEvents(taskSlice, fromMs, cutoffMs)
+  const historicalTasks = materializeTasksFromHistoryEvents(taskSlice, fromMs, cutoffMs, indexed.ownSessionId)
   const taskMap = new Map<string, TeamTaskView>()
   for (const task of historicalTasks) taskMap.set(task.id, task)
-  if (!isHistorical || taskMap.size === 0) {
+  if (!isHistorical || indexed.sortedTaskEvents.length === 0) {
     for (const liveTask of baseModel.tasks) taskMap.set(liveTask.id, liveTask)
   }
-  const mergedTasks = [...taskMap.values()]
+  // The open team lists all its tasks, so a recorded one it no longer lists was deleted after the last query.
+  const openTeam = scope.sessionId ?? scope.openSessionId
+  if (!isHistorical && openTeam !== undefined) {
+    const listed = new Set<string>(baseModel.tasks.map(task => task.id))
+    for (const event of taskSlice) {
+      if (event.source === 'team' && event.sessionId === openTeam && !listed.has(event.taskId)) taskMap.delete(event.taskId)
+    }
+  }
+  const otherTeamOfTask = new Map<string, string>(indexed.sortedTaskEvents.flatMap((event) => {
+    const otherTeam = otherTeamOf(event, indexed.ownSessionId)
+    return otherTeam === undefined ? [] : [[historyTaskId(event, event.taskId, indexed.ownSessionId), otherTeam] as const]
+  }))
 
   // 6. Materialize and enrich agents referenced by historical telemetry
   const { peopleById, peopleByName, rolesById, teamsById } = getOrgLookups(org)
@@ -2755,11 +2314,33 @@ export function mergeSwarmHistoryIntoModel(
   }
   agentList.forEach((agent, idx) => { registerAgentIndex(agent, idx) })
 
-  const ensureAgent = (rawId: string, rawName: string, isHuman = false): number => {
+  /** Find a known agent. Names repeat between teams, so another team's event finds only Org agents by name. */
+  const findAgent = (rawId: string, rawName: string, otherTeam: boolean): number | undefined => {
     const byId = agentLookup.get(rawId)
-    if (byId !== undefined) return byId
-    const byName = agentLookup.get(normalizeKey(rawName))
-    if (byName !== undefined) return byName
+    const nameKey = normalizeKey(rawName)
+    const byName = agentLookup.get(nameKey)
+    if (!otherTeam) return byId ?? byName
+    const holder = byId === undefined ? undefined : agentList[byId]
+    if (holder !== undefined && (holder.id === rawId || holder.residentId === rawId)) return byId
+    return byName !== undefined && nameKey !== 'lead' && agentList[byName]?.fromOrg === true ? byName : undefined
+  }
+
+  /** Find the agent that another team's record names by id, role or name. */
+  const findInTeam = (teamSessionId: string, raw: string): number | undefined => {
+    const agent = indexed.otherAgent(teamSessionId, raw)
+    return findAgent(agent.id, agent.name, true) ?? findAgent(raw, raw, true)
+  }
+
+  /** Ids of the known agents that another team's record names. */
+  const idsInTeam = (teamSessionId: string, names: readonly string[]): readonly string[] => [...new Set(names.flatMap((name) => {
+    const idx = findInTeam(teamSessionId, name)
+    return idx === undefined ? [] : agentList[idx]?.id ?? []
+  }))]
+
+  /** The agent of an event; an unknown one joins the list unless the page is limited to the agents it has. */
+  const ensureAgent = (rawId: string, rawName: string, isHuman: boolean, otherTeam: boolean): number | undefined => {
+    const known = findAgent(rawId, rawName, otherTeam)
+    if (known !== undefined || scope.agentsOnly === true) return known
     const person = peopleById.get(rawId) ?? peopleByName.get(normalizeKey(rawName))
     const role = person?.roleId === undefined ? org.roles.find(r => r.holder === person?.id) : rolesById.get(person.roleId)
     const orgTeam = role === undefined ? undefined : teamsById.get(role.team)
@@ -2785,22 +2366,32 @@ export function mergeSwarmHistoryIntoModel(
       tools: toolsFromPerms(person?.perms),
       tokenIn: 0,
       tokenOut: 0,
-      contextFillRatio: 0,
       fromOrg: person !== undefined,
       inActiveSwarm: true,
       ...isHuman || person?.kind === 'human' ? { actorKind: 'human' as const } : {},
+      ...otherTeam && person === undefined ? { otherTeam: true as const } : {},
     }
     const idx = agentList.length
     agentList.push(node)
-    registerAgentIndex(node, idx)
+    // A name that is taken stays with the agent that had it first; the names of another team count only inside it.
+    const names = node.otherTeam === true ? [] : [normalizeKey(node.name), normalizeKey(node.displayName)]
+    for (const key of [node.id, node.residentId, ...names]) {
+      if (key !== undefined && !agentLookup.has(key)) agentLookup.set(key, idx)
+    }
+    agentLookup.set(rawId, idx)
     return idx
   }
 
   // Group spans, tasks, and transitions per agent in a single O(N) pass
   const spansByAgentIdx = new Map<number, NormalizedSwarmSpan[]>()
   const tokensByAgentIdx = new Map<number, { tokenIn: number; tokenOut: number }>()
-  for (const span of mergedSpans) {
-    const idx = ensureAgent(span.agentId, span.agentName, span.actorKind === 'human')
+  const mergedSpans: NormalizedSwarmSpan[] = []
+  for (const span of slicedSpans) {
+    const ofOtherTeam = indexed.otherTeams.has(span.id)
+    const idx = ensureAgent(span.agentId, span.agentName, span.actorKind === 'human', ofOtherTeam)
+    const agent = idx === undefined ? undefined : agentList[idx]
+    if (idx === undefined || agent === undefined) continue
+    mergedSpans.push(ofOtherTeam ? { ...span, agentIds: [agent.id] } : span)
     const bucket = spansByAgentIdx.get(idx) ?? []
     bucket.push(span)
     spansByAgentIdx.set(idx, bucket)
@@ -2810,23 +2401,40 @@ export function mergeSwarmHistoryIntoModel(
     tokensByAgentIdx.set(idx, tok)
   }
 
-  for (const ho of mergedHandoffs) {
-    ensureAgent(ho.fromAgent, ho.fromAgent)
-    ensureAgent(ho.toAgent, ho.toAgent)
-  }
+  // Another team's handoffs name its agents by role; its spans bring those agents in under their own ids.
+  const mergedHandoffs = slicedHandoffs.flatMap((ho) => {
+    const otherTeam = indexed.otherTeams.get(ho.id)
+    if (otherTeam !== undefined && scope.agentsOnly === true) return []
+    const [from, to] = [ho.fromAgent, ho.toAgent].map((name) => {
+      const idx = otherTeam === undefined ? ensureAgent(name, name, false, false) : findInTeam(otherTeam, name)
+      return idx === undefined ? undefined : agentList[idx]?.id
+    })
+    return otherTeam === undefined && from === undefined && to === undefined ? [] : [{ ...ho, ends: { from, to } }]
+  })
 
   const tasksByAgentIdx = new Map<number, TeamTaskView[]>()
-  for (const task of mergedTasks) {
-    if (task.ownerName === undefined || task.ownerName.length === 0) continue
-    const idx = ensureAgent(task.ownerName, task.ownerName)
+  const ownerIdOfTask = new Map<string, string>()
+  const mergedTasks = [...taskMap.values()].map((task): TeamTaskView => {
+    if (task.ownerName === undefined || task.ownerName.length === 0) return task
+    const otherTeam = otherTeamOfTask.get(task.id)
+    const idx = otherTeam === undefined
+      ? ensureAgent(task.ownerName, task.ownerName, false, false)
+      : findInTeam(otherTeam, task.ownerName)
+    const owner = idx === undefined ? undefined : agentList[idx]
+    if (idx === undefined || owner === undefined) return task
+    ownerIdOfTask.set(task.id, owner.id)
+    // Recorded tasks name their owner by Session id; the page finds and shows agents by name.
+    const named = otherTeam !== undefined || task.ownerName === owner.id ? { ...task, ownerName: owner.name } : task
     const bucket = tasksByAgentIdx.get(idx) ?? []
-    bucket.push(task)
+    bucket.push(named)
     tasksByAgentIdx.set(idx, bucket)
-  }
+    return named
+  })
 
   const lastTransitionByAgentIdx = new Map<number, SwarmStateTransitionSnapshot>()
   for (const tr of mergedTransitions) {
-    const idx = agentLookup.get(normalizeKey(tr.agentName))
+    const otherTeam = indexed.otherTeams.get(tr)
+    const idx = otherTeam === undefined ? findAgent(tr.agentName, tr.agentName, false) : findInTeam(otherTeam, tr.agentName)
     if (idx !== undefined) lastTransitionByAgentIdx.set(idx, tr)
   }
 
@@ -2870,14 +2478,14 @@ export function mergeSwarmHistoryIntoModel(
       assignedTasks: agentTasks,
       tokenIn,
       tokenOut,
-      contextFillRatio: Math.min(1, (tokenIn + tokenOut) / 128_000),
       inActiveSwarm: agent.inActiveSwarm || agentSpans.length > 0 || agentTasks.length > 0,
     }
   })
 
   // 7. Recompute scope matrix & timeline bounds
-  const { scopeMatrix, conflictCount } = mergedTasks.length > 0
-    ? buildScopeMatrixFromTasks(mergedTasks)
+  // Files a finished team once wrote to do not collide with the live team's work.
+  const { scopeMatrix, conflictCount } = isHistorical || (mergedTasks.length > 0 && baseModel.tasks.length === 0)
+    ? buildScopeMatrixFromTasks(mergedTasks, ownerIdOfTask)
     : { scopeMatrix: baseModel.scopeMatrix, conflictCount: baseModel.conflictCount }
 
   let minMs = Number.POSITIVE_INFINITY
@@ -2901,13 +2509,16 @@ export function mergeSwarmHistoryIntoModel(
     ...baseModel,
     agents: mergedAgents,
     tasks: mergedTasks,
-    waves: mergedWaves,
+    waves: mergedWaves.map((wave) => {
+      const otherTeam = indexed.otherTeams.get(wave.id)
+      return otherTeam === undefined ? wave : { ...wave, agentIds: idsInTeam(otherTeam, [wave.parentAgent, ...wave.memberNames]) }
+    }),
     spans: mergedSpans,
     handoffs: mergedHandoffs,
     stateTransitions: mergedTransitions,
     scopeMatrix,
     conflictCount,
-    totalTokens: Math.max(totalTokens, isHistorical ? 0 : baseModel.totalTokens),
+    totalTokens: Math.max(totalTokens, isHistorical || scope.agentsOnly === true ? 0 : baseModel.totalTokens),
     timeBounds: { minMs, maxMs, spanMs },
     timelineStartMs: minMs,
     timelineEndMs: maxMs,

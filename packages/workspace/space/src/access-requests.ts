@@ -10,12 +10,22 @@ const id = z.string().min(1)
 /** Access a requester asks for; `read` admits comments no more than the grant actions say. */
 export const accessRequestLevel = z.enum(['read', 'comment', 'write'])
 
+/** What a request asks access to. */
+export const accessTargetKind = z.enum(['page', 'session', 'file'])
+
+/** Value of {@link accessTargetKind}. */
+export type AccessTargetKind = z.infer<typeof accessTargetKind>
+
 /**
- * One request for page access. It names the page by id only; the page title is read for deciders at list time so the
- * request never carries it to the requester's notices.
+ * One request for access to a page, a Session, or a file. It names the target by id only; the title is read for
+ * deciders at list time so the request never carries it to the requester's notices. An approved Session or file
+ * request is itself the grant: withdrawing it takes the access back.
  */
 export const accessRequestRecord = z.object({
   spaceId: id,
+  /** What `pageId` names; a stored request without the field names a page. */
+  kind: accessTargetKind.default('page'),
+  /** Id of the requested page, Session, or file. */
   pageId: id,
   requesterId: id,
   level: accessRequestLevel,

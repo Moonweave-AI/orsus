@@ -1,3 +1,5 @@
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import {
@@ -15,12 +17,17 @@ import { RO_CRATE_CONTEXT, RO_CRATE_DESCRIPTOR_ID, RO_CRATE_SPECIFICATION } from
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   Config,
+  DefaultReleasePackager,
   RELEASE_UPLOAD_TARGETS,
   ResearchLoopError,
   buildArxivPackage,
   buildReproRepository,
   createResearchLoopPlugin,
+  createSubprocessArxivCleanerPort,
+  createSubprocessArxivCompilerPort,
+  createSubprocessLatexpandPort,
   scanArxivPackage,
+  resolveResearchLoopSettings,
   stripLatexComments,
   validateRoCrateDocument,
   type ArxivCompileRequest,
@@ -33,6 +40,8 @@ import {
   type ReleaseUploadTransportRequest,
   type ReleaseUploaderPort,
 } from '../src/index.ts'
+import type { EvidenceService } from '@moonweaveai/orsus-experimental-evidence'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
   TEST_ACTOR,
   TEST_AGENT_REF,
@@ -347,6 +356,55 @@ describe('arXiv release package builder, cleaner, TeX Live compiler, and hygiene
     )
     expect(called).toEqual(['latexpand:main.tex', 'alc-ng:main.tex'])
     expect(result.hygiene.clean).toBe(true)
+  })
+
+  it('runs latexpand, the comment cleaner, and the TeX compiler over real files through the subprocess runtime', async () => {
+    const commands: (readonly string[])[] = []
+    const workDirs: string[] = []
+    // Stands in for the three programs: each reads or writes the files of its working directory as the real one does.
+    const runtime = (program: (argv: readonly string[], cwd: string) => Promise<string>) => () => ({
+      resolveExecutable: (name: string) => Promise.resolve(`/opt/tex/${name}`),
+      spawn(options: { readonly argv: readonly string[]; readonly cwd: string }) {
+        commands.push(options.argv.map(arg => arg.replace(options.cwd, '.')))
+        workDirs.push(options.cwd)
+        const output = program(options.argv, options.cwd)
+        let stdout = ''
+        return {
+          done: output.then((text) => { stdout = text; return { exitCode: 0, signal: null, timedOut: false, aborted: false } }),
+          waitForExit: () => Promise.resolve(),
+          collected: { stdout: { readFrom: () => ({ text: stdout }) } },
+        } as never
+      },
+    })
+    const signal = new AbortController().signal
+
+    const flattener = createSubprocessLatexpandPort(runtime((_argv, cwd) => readFile(join(cwd, 'parts/body.tex'), 'utf8')))
+    await expect(flattener.flatten({ entrypoint: 'main.tex', files: new Map([['parts/body.tex', 'Expanded body']]), signal }))
+      .resolves.toBe('Expanded body')
+
+    const cleaner = createSubprocessArxivCleanerPort(runtime(async (argv, cwd) => {
+      const source = await readFile(join(argv[1]!, 'paper/main.tex'), 'utf8')
+      await mkdir(join(cwd, 'src_arXiv/paper'), { recursive: true })
+      await writeFile(join(cwd, 'src_arXiv/paper/main.tex'), source.replace(' % private', ''), 'utf8')
+      return ''
+    }), 'alc-ng')
+    await expect(cleaner.clean({ filePath: 'paper/main.tex', tex: 'Result % private', signal })).resolves.toBe('Result')
+
+    const compiler = createSubprocessArxivCompilerPort(runtime(async (_argv, cwd) => {
+      await writeFile(join(cwd, 'main.log'), `compiled ${await readFile(join(cwd, 'main.tex'), 'utf8')}`, 'utf8')
+      return ''
+    }))
+    await expect(compiler.compile({
+      entrypoint: 'main.tex', files: [{ path: 'main.tex', content: 'the paper' }], compilerCommand: ['pdflatex', '-halt-on-error'],
+      texImage: 'texlive/texlive:TL2023-historic', timeoutMs: 30_000, signal,
+    })).resolves.toMatchObject({ exitCode: 0, logText: 'compiled the paper', pdfPath: 'main.pdf' })
+
+    expect(commands).toEqual([
+      ['/opt/tex/latexpand', '--keep-comments', 'main.tex'],
+      ['/opt/tex/alc-ng', './src'],
+      ['/opt/tex/pdflatex', '-halt-on-error', 'main.tex'],
+    ])
+    await Promise.all(workDirs.map(dir => expect(stat(dir)).rejects.toThrow('ENOENT')))
   })
 
   it('scanArxivPackage catches deliberately injected % comments, .DS_Store / .git / \\pdfinfo / XMP metadata, and unreferenced files with RESEARCH_LOOP_PACKAGE_DIRTY', () => {
@@ -808,6 +866,23 @@ describe('end-to-end release packaging, RO-Crate 1.2 validation, and gated uploa
     expect(serializedNode).not.toContain('owner-record-github-secret')
     expect(serializedNode).not.toContain('owner-grant-hf-secret')
     expect((storedPackageNode.metadata?.uploads as readonly unknown[]).length).toBe(5)
+  })
+
+  it('the built-in packager also serves as a releasePackager port, titling a release after its campaign', async () => {
+    const mounted: { evidence?: EvidenceService | undefined } = {}
+    const packager = new DefaultReleasePackager({
+      settings: resolveResearchLoopSettings(Config({})),
+      clock: createFakeClock(new Date(1_720_000_000_000)),
+      getEvidence: () => mounted.evidence,
+    })
+    const booted = await bootResearchLoop({ ports: { releasePackager: packager } })
+    fixtures.push(booted)
+    mounted.evidence = booted.evidence
+    const campaign = await booted.researchLoop.createCampaign({
+      title: 'Ported Campaign', question: 'Does the port work?', createdBy: TEST_ACTOR, session: TEST_SESSION,
+    })
+    const built = await booted.researchLoop.packageCampaign({ campaignId: campaign.campaign.id, actor: TEST_ACTOR })
+    expect(JSON.stringify(built)).toContain('Release: Ported Campaign')
   })
 
   it('rejects disallowed upload targets, supports custom ReleasePackagerPort overrides, and validates new release config fields loudly', async () => {

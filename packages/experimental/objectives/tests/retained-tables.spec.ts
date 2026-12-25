@@ -32,7 +32,7 @@ async function mount(backend: 'json' | 'sqlite', root: string): Promise<Context>
 
 describe.each(['json', 'sqlite'] as const)('stored north star rows on the %s backend', (backend) => {
   it('survive later objective writes and restarts', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-objectives-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-objectives-'))
     roots.push(root)
 
     const seeding = await mount(backend, root)

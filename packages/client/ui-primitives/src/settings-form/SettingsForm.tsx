@@ -11,13 +11,17 @@
  */
 
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Button } from '../Button.tsx'
+import { EmptyState } from '../ds/EmptyState.tsx'
 import type { SettingsFormShell } from './form-model.ts'
 import css from './SettingsForm.module.css'
 
 /** The copy the form frame renders, from the owning plugin's dictionary. */
 export interface SettingsFormLabels {
-  /** Shown in place of the controls while the namespace is not served. */
+  /** Text of the view in place of the controls while the namespace is not served. */
   unavailable: string
+  /** Title above that text; without it the text is the title. */
+  unavailableTitle?: string
   /** Shown over the controls while the document is read-only. */
   readOnly: string
   /** Shown beside the save after a save the Host did not accept. */
@@ -40,19 +44,32 @@ export interface SettingsFormProps {
   onDiscard: () => void
   /** The plugin's controls. */
   children: ReactNode
+  /** The form is one part of a page, such as a plugin's details, rather than a settings page of its own. */
+  compact?: boolean
 }
 
 /**
  * Render one plugin's settings form.
- * @param props - the form's copy and state, its controls, and the save and discard actions.
- * @returns the form, or the unavailable line while the namespace is not served.
+ * @param props - the form's copy and state, its controls, the save and discard actions, and compact mode.
+ * @returns the form, or an empty view while the namespace is not served.
  */
 export function SettingsForm(props: SettingsFormProps) {
   const { state, labels } = props
   const discard = useRef(props.onDiscard)
   discard.current = props.onDiscard
   useEffect(() => () => { discard.current() }, [])
-  if (!state.available) return <p className={css.unavailable} role="status">{labels.unavailable}</p>
+  if (!state.available) {
+    return (
+      <div role="status">
+        <EmptyState
+          illustration="missing"
+          title={labels.unavailableTitle ?? labels.unavailable}
+          body={labels.unavailableTitle === undefined ? undefined : labels.unavailable}
+          compact={props.compact === true}
+        />
+      </div>
+    )
+  }
   const blocked = !state.dirty || state.invalid || state.saving
   return (
     <div className={css.form}>
@@ -60,14 +77,14 @@ export function SettingsForm(props: SettingsFormProps) {
       {props.children}
       <div className={css.footer}>
         {state.failed ? <p className={css.failed} role="status">{labels.saveFailed}</p> : null}
-        <button
-          type="button"
+        <Button
+          variant="primary"
           className={css.save}
           disabled={blocked}
           onClick={props.onSave}
         >
           {state.saving ? labels.saving : labels.save}
-        </button>
+        </Button>
       </div>
     </div>
   )

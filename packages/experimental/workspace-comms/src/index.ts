@@ -32,7 +32,7 @@ import {
   type ResidentView,
 } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-experimental-space-chat'
-import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { WorkspaceActor, WorkspaceEntity } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type {} from '@moonweaveai/orsus-user-questions'
@@ -45,17 +45,19 @@ import { GROUP_KIND, registerGroups } from './groups.ts'
 import { registerInbox } from './inbox.ts'
 import { createJitProvisioner, type JitProvisioner } from './jit-provisioner.ts'
 import { registerMessages } from './messages.ts'
-import { createMissionScheduler, type UnifiedMissionCoordinator } from './mission-scheduler.ts'
+import { createMissionScheduler, type EndedWorkRun, type UnifiedMissionCoordinator } from './mission-scheduler.ts'
 import { createProactiveChatTools } from './proactive-tools.ts'
 import { registerScheduleReminderPolicy } from './reminder-policy.ts'
 import { RevisionBook } from './revisions.ts'
 import { workspaceCommsSpec } from './schema.ts'
 import { registerSessions, SESSION_KIND } from './sessions.ts'
+import { registerStartCheckpoints, type StartCheckpointLimits } from './start-checkpoint.ts'
 import {
   registerSwarmHistoryActions,
   swarmHistoryDomainSpec,
   SwarmHistoryStore,
   type SwarmTeamEventType,
+  type SwarmBackfillChatMessage,
 } from './swarm-history.ts'
 import { watchChanges } from './sync.ts'
 
@@ -69,7 +71,7 @@ export { ALLOWANCE_KIND, CAPABILITIES } from './allowances.ts'
 export { createChatReplyBridge, extractAssistantText, type ChatReplyBridge, type ChatSessionRoute } from './chat-reply-bridge.ts'
 export {
   lookupCollabCoordinator,
-  type CollabCoordinatorHandle, type CollabDispatchOptions, type UnifiedMissionCoordinator,
+  type CollabCoordinatorHandle, type CollabDispatchOptions, type EndedWorkRun, type UnifiedMissionCoordinator,
 } from './mission-scheduler.ts'
 export {
   MAX_FANOUT_AGENTS, planCollabWave, splitRequestIntoSlices, toGroupActiveWave, validateWaveDag,
@@ -133,7 +135,7 @@ export const name = 'workspace-comms'
 export const inject = ['workspaceDomain', 'spaceChat', 'humanInbox', 'autonomyAllowances', 'residents', 'spaceRegistry', 'storageDomain']
 
 /** Configuration of the communication kinds. */
-export interface Config {
+export interface Config extends StartCheckpointLimits {
   /** Most recent messages of a conversation that `query` lists. */
   readonly historyWindow: number
   /** Most Inbox items `query` lists for a member. */
@@ -147,6 +149,11 @@ export type ConfigInput = Partial<Config>
 export const Config: z<ConfigInput, Config> = z.object({
   historyWindow: z.number().step(1).min(1).default(200),
   inboxWindow: z.number().step(1).min(1).default(500),
+  startCheckpointTimeoutMs: z.number().step(1).min(1).default(30_000),
+  startCheckpointMaxFiles: z.number().step(1).min(1).default(100_000),
+  startCheckpointMaxBytes: z.number().step(1).min(1).default(1024 * 1024 * 1024),
+  startCheckpointKeep: z.number().step(1).min(1).default(200),
+  startCheckpointKeepDays: z.number().step(1).min(1).default(30),
 })
 
 /** Structural view of the Agent-scoped system-prompt registry. */
@@ -278,17 +285,6 @@ function appendSessionModelSelection(session: Agent['session'], selection: Sessi
 }
 
 /** Concise presentation guidance registered when `ctx.systemPrompt` is mounted. */
-const INTELLIGENT_UI_SYSTEM_PROMPT = [
-  '## Intelligent UI & Rich Markdown Presentation',
-  'Both Work Sessions and Messages render Intelligent Markdown. When structured visual layout or interactivity helps the user decide faster, emit a compact valid JSON block inside a ```ui fence:',
-  '- `spatial-map`: `{ "type": "spatial-map", "title": "...", "legend": [{ "label": "...", "tone": "accent"|"neutral" }], "items": [{ "label": "...", "sublabel": "...", "icon": "monitor"|"tablet"|"keyboard"|"mouse"|"trackpad"|"controller"|"box"|"node", "x": 10, "y": 15, "width": 26, "height": 34, "highlight": "accent"|"neutral", "detail": "..." }] }` for desk/hardware/topology layouts.',
-  '- `flow-stack`: `{ "type": "flow-stack", "title": "...", "direction": "vertical"|"horizontal", "layers": [{ "title": "...", "subtitle": "...", "badge": "...", "items": [{ "title": "...", "icon": "windows"|"macos"|"linux"|"web"|"api"|"db"|"agent" }] }], "caption": "..." }` for architecture and pipeline flows.',
-  '- `entity-cards`: `{ "type": "entity-cards", "title": "...", "items": [{ "title": "...", "subtitle": "...", "price": "...", "bullets": ["..."], "url": "https://...", "linkLabel": "...", "sources": [{ "label": "...", "url": "https://..." }] }] }` for product/paper/tool recommendations and comparisons.',
-  '- `interactive-selector`: `{ "type": "interactive-selector", "title": "...", "variant": "radio"|"segmented", "options": [{ "id": "...", "label": "...", "result": { "title": "...", "price": "...", "summary": "...", "bullets": ["..."], "url": "https://..." } }] }` for budget filters, tradeoffs, or tabbed choices (or `calculator` with `sliders` and `outputs`).',
-  '- `stat-grid`: `{ "type": "stat-grid", "title": "...", "stats": [{ "label": "...", "value": "...", "delta": "+12%", "trend": "up" }], "chart": { "kind": "bar"|"horizontal-bar"|"line", "series": [{ "label": "...", "value": 42 }] } }` for metrics and comparisons.',
-  'You may also emit ```mermaid, ```svg, or self-contained ```html blocks when a diagram or live preview clarifies the answer. For paper/video/product roundups, use Markdown lists starting with `**[Title](https://...)**` followed by `Published:`, `Author:`, `Summary:`, and `Tags:` lines, and cite sources inline as `([Source](https://...))` — they automatically upgrade into cards and citation pills. Use plain prose when no visual block is needed, and ensure every ```ui fence contains strictly valid JSON.',
-].join('\n')
-
 function formatBoundIdentity(
   view: ResidentView,
   roleTitles: readonly string[] | undefined,
@@ -320,45 +316,52 @@ interface SessionProjectionCacheReadFace {
   cachedSnapshot?(meta: unknown, keys?: readonly string[]): { readonly values: Record<string, unknown> } | undefined
 }
 
+/** The live Space whose folder holds a working directory. */
+function spaceOfDirectory(ctx: Context, cwd: string | undefined): string | undefined {
+  if (cwd === undefined) return undefined
+  const normalized = cwd.replace(/\\/gu, '/')
+  return ctx.spaceRegistry.listSpaces().find(space => !space.deleted
+    && (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`)))?.id
+}
+
+function endedWorkRun(spaceId: string, entity: WorkspaceEntity, endedAt: number | undefined): EndedWorkRun | undefined {
+  const { status, startedAt, task, session, result } = entity
+  if ((status !== 'done' && status !== 'stopped') || typeof startedAt !== 'number') return undefined
+  const sourceId = typeof task === 'string' ? task : String(entity.id)
+  const recorded = typeof result === 'object' && result !== null ? result as { readonly endedAt?: unknown; readonly summary?: unknown } : {}
+  const end = endedAt ?? (typeof recorded.endedAt === 'number' ? recorded.endedAt : undefined)
+  return {
+    spaceId, sourceId, status, startedAt,
+    threadId: typeof session === 'string' ? session : sourceId,
+    ...(end === undefined ? {} : { endedAt: end }),
+    ...(typeof recorded.summary === 'string' ? { summary: recorded.summary } : {}),
+  }
+}
+
+/** One run as the harness scheduler reports it. */
+interface HarnessRunView {
+  readonly runId: string
+  readonly fanOutId?: string
+  readonly harnessId: string
+  readonly family?: string
+  readonly label: string
+  readonly prompt?: string
+  readonly status: string
+  readonly createdAt: number
+  readonly startedAt?: number
+  readonly endedAt?: number
+  readonly cwd?: string
+  readonly telemetry?: {
+    readonly inputTokens?: number
+    readonly outputTokens?: number
+    readonly totalTokens?: number
+    readonly durationMs?: number
+  }
+}
+
 interface HarnessSchedulerObserveFace {
-  listRuns?(): readonly {
-    readonly runId: string
-    readonly fanOutId?: string
-    readonly harnessId: string
-    readonly family?: string
-    readonly label: string
-    readonly prompt?: string
-    readonly status: string
-    readonly createdAt: number
-    readonly startedAt?: number
-    readonly endedAt?: number
-    readonly cwd?: string
-    readonly telemetry?: {
-      readonly inputTokens?: number
-      readonly outputTokens?: number
-      readonly totalTokens?: number
-      readonly durationMs?: number
-    }
-  }[]
-  getRun?(runId: string): {
-    readonly runId: string
-    readonly fanOutId?: string
-    readonly harnessId: string
-    readonly family?: string
-    readonly label: string
-    readonly prompt?: string
-    readonly status: string
-    readonly createdAt: number
-    readonly startedAt?: number
-    readonly endedAt?: number
-    readonly cwd?: string
-    readonly telemetry?: {
-      readonly inputTokens?: number
-      readonly outputTokens?: number
-      readonly totalTokens?: number
-      readonly durationMs?: number
-    }
-  } | undefined
+  listRuns?(): readonly HarnessRunView[]
+  getRun?(runId: string): HarnessRunView | undefined
   onEvent?(listener: (event: { readonly runId: string; readonly harnessId: string }) => void): () => void
 }
 
@@ -489,8 +492,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return [...found]
   }
 
-  const syncWorkSessionPermission = (agent: Agent, view: ResidentView): void => {
-    const wantedAutonomy = normalizeAutonomyMode(autonomyVectorOf(view.charter.autonomy))
+  const syncWorkSessionPermission = (agent: Agent, view: ResidentView, custom?: AutonomyMode): void => {
+    const wantedAutonomy = normalizeAutonomyMode(autonomyVectorOf(view.charter.autonomy)) ?? custom
     if (wantedAutonomy === undefined) return
     const targetPreset = autonomyModeToPreset(wantedAutonomy)
     const presets = ctx.get('permissionPresets' as string) as {
@@ -508,6 +511,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     } finally {
       release()
     }
+  }
+
+  /** Start a resident's own thread at the resident's level. A custom matrix never starts at Full access. */
+  const syncThreadPermission = (agent: Agent, view: ResidentView): void => {
+    const presets = ctx.get('permissionPresets' as string) as { current?(session: Agent['session']): string } | undefined
+    const custom = presets?.current?.(agent.session) === 'danger-full-access' ? 'auto' : undefined
+    syncWorkSessionPermission(agent, view, custom)
   }
 
   const attachResidentCharter = (agent: Agent, residentId: ResidentId): void => {
@@ -761,7 +771,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerSwarmHistoryActions(c.workspace, swarmHistory)
     yield (ctx as Context & { on(event: 'llm/adapters-updated', listener: () => void): () => void })
       .on('llm/adapters-updated', () => { void primeResidentModelCache(ctx) })
+    // Values written while a session is being created are its start values, not a person's choice.
+    const startingSessions = new Set<string>()
+    yield ctx.on('session/created', (session) => {
+      startingSessions.add(session.id)
+      queueMicrotask(() => { startingSessions.delete(session.id) })
+    }, { prepend: true })
     yield ctx.on('agent/created', ({ agent }) => {
+      const threadResident = ctx.get('residentBindings')?.boundResidentId(agent.id)
+      const threadView = threadResident === undefined ? undefined : ctx.get('residents')?.get(threadResident)
+      if (threadView?.state === 'active') syncThreadPermission(agent, threadView)
       const residentId = resolveResidentForSession(agent.id)
       if (residentId !== undefined) {
         attachResidentCharter(agent, residentId)
@@ -855,6 +874,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
                 await ctx.humanInbox.post({
                   kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: draftBody,
                   section: AGENT_APPROVAL_SECTION, spaceId: managerActor.spaceId, basis: { trigger },
+                  activity: {
+                    verb: 'agentChange', actor: nameOf(c, managerActor.id), title: view.name,
+                    meta: { summary: canonicalizeJson(amendment) },
+                  },
                 })
                 return
               }
@@ -882,7 +905,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           ? readStringField(event.data, 'preset')
           : readStringField(event.data, 'mode')
         const wantedAutonomy = presetToAutonomyMode(rawValue)
-        if (wantedAutonomy === undefined) return
+        if (wantedAutonomy === undefined || startingSessions.has(session.id)) return
         const residentId = resolveResidentForSession(session.id) ?? ctx.get('residentBindings')?.boundResidentId(session.id)
         if (residentId === undefined) return
         const guardKey = `${session.id}\0${wantedAutonomy}`
@@ -953,6 +976,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerGroups(c, c.workspace)
     yield registerMessages(c, c.workspace)
     yield registerSessions(c, c.workspace, { onRenameSession })
+    yield registerStartCheckpoints(ctx, c, config)
     yield registerInbox(c, c.workspace)
     yield registerAllowances(c, c.workspace)
     floorController = createFloorController(ctx, c)
@@ -1001,7 +1025,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       for (const patch of change.patches) {
         if (patch.kind !== 'run' || patch.op === 'drop') continue
         const entity = c.workspace.get('run', patch.id, manager)
-        if (entity !== undefined) swarmHistory.recordWorkRun(change.spaceId, entity)
+        if (entity === undefined) continue
+        const endedAt = swarmHistory.recordWorkRun(change.spaceId, entity, c.now())
+        const run = endedAt === undefined ? undefined : endedWorkRun(change.spaceId, entity, endedAt)
+        if (run !== undefined) missionScheduler?.endRunWaves(run)
       }
     })
     yield c.workspace.onSettled(async (settled) => { await grantSettled(c, settled) })
@@ -1034,16 +1061,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         const mappedSpace = channelSpaceMap.get(hint.channelId)
         if (mappedSpace !== undefined) return mappedSpace
       }
-      if (hint.cwd !== undefined) {
-        const normalized = hint.cwd.replace(/\\/gu, '/')
-        for (const space of ctx.spaceRegistry.listSpaces()) {
-          if (space.deleted) continue
-          if (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`)) {
-            return space.id
-          }
-        }
-      }
-      return undefined
+      return spaceOfDirectory(ctx, hint.cwd)
     }
 
     const commsSessionRows = [...domain.table('session').entries()].map(([, row]) => ({
@@ -1057,23 +1075,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       teamId: row.swarmMode?.teamId,
     }))
     const seenChannelIds = new Set<string>()
-    const chatMessages: Array<{
-      readonly id: string
-      readonly channelId: string
-      readonly spaceId?: string | undefined
-      readonly authorId?: string | undefined
-      readonly authorKind?: 'human' | 'agent' | undefined
-      readonly content: string
-      readonly createdAt: number
-      readonly runs?: readonly { readonly resident: string; readonly sessionId: string; readonly via?: string }[] | undefined
-      readonly traceSteps?: readonly {
-        readonly tool: string
-        readonly summary?: string | undefined
-        readonly durationMs?: number | undefined
-        readonly workSessionId?: string | undefined
-        readonly status?: 'done' | 'error' | undefined
-      }[] | undefined
-    }> = []
+    const chatMessages: SwarmBackfillChatMessage[] = []
     const collectChannelsFor = (member: { readonly kind: 'agent'; readonly resident: ResidentId } | { readonly kind: 'human'; readonly principal: string }): void => {
       for (const channel of c.chat.channels(member)) {
         if (seenChannelIds.has(channel.id)) continue
@@ -1117,19 +1119,23 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     // Backfill existing workspace `run` entities after sibling plugins finish registering kinds.
     queueMicrotask(() => {
       if (closed) return
-      const workRuns: Array<{ readonly spaceId: string; readonly entity: import('@moonweaveai/orsus-experimental-workspace-domain').WorkspaceEntity }> = []
+      const workRuns: Array<{ readonly spaceId: string; readonly entity: WorkspaceEntity }> = []
       for (const space of ctx.spaceRegistry.listSpaces()) {
         if (space.deleted) continue
         const manager = managerActorFor(space.id)
         if (manager === undefined) continue
+        const first = workRuns.length
         try {
-          const page = c.workspace.query('run', {}, manager)
-          for (const entity of page.items) {
-            workRuns.push({ spaceId: space.id, entity })
+          for (let cursor: string | null | undefined; cursor !== null;) {
+            const page = c.workspace.query('run', cursor === undefined ? {} : { cursor }, manager)
+            for (const entity of page.items) workRuns.push({ spaceId: space.id, entity })
+            cursor = page.nextCursor
           }
         } catch {
           // `run` kind may not be mounted in minimal unit tests; skip cleanly.
         }
+        missionScheduler?.endInterruptedWaves(space.id, workRuns.slice(first)
+          .flatMap(item => endedWorkRun(item.spaceId, item.entity, undefined) ?? []))
       }
       if (workRuns.length > 0) {
         swarmHistory.backfillFromRecords({
@@ -1242,15 +1248,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
                 if (row.sessionId === hint.sessionId || row.id === hint.sessionId) return row.spaceId
               }
             }
-            if (hint.cwd !== undefined) {
-              const normalized = hint.cwd.replace(/\\/gu, '/')
-              for (const space of ctx.spaceRegistry.listSpaces()) {
-                if (!space.deleted && (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`))) {
-                  return space.id
-                }
-              }
-            }
-            return undefined
+            return spaceOfDirectory(ctx, hint.cwd)
           },
         })
       }
@@ -1261,19 +1259,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.inject(['harnessScheduler'], (scope) => {
     const scheduler = scope.get('harnessScheduler' as string) as HarnessSchedulerObserveFace | undefined
     if (scheduler === undefined) return
-    const resolveHarnessSpaceId = (cwd: string | undefined): string | undefined => {
-      if (cwd !== undefined) {
-        const normalized = cwd.replace(/\\/gu, '/')
-        for (const space of ctx.spaceRegistry.listSpaces()) {
-          if (!space.deleted && (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`))) {
-            return space.id
-          }
-        }
-      }
-      return undefined
-    }
-    const recordRun = (run: NonNullable<ReturnType<NonNullable<HarnessSchedulerObserveFace['getRun']>>>): void => {
-      const spaceId = resolveHarnessSpaceId(run.cwd)
+    const recordRun = (run: HarnessRunView): void => {
+      const spaceId = spaceOfDirectory(ctx, run.cwd)
       if (spaceId === undefined) return
       swarmHistory.recordHarnessRun(spaceId, run)
     }
@@ -1312,15 +1299,5 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         })
       }
     }, 'workspace-comms:proactive-tools')
-  })
-  ctx.inject(['systemPrompt'], (scope) => {
-    const systemPrompt = scope.get('systemPrompt') as SystemPromptFace | undefined
-    if (systemPrompt === undefined) return
-    scope.effect(() => systemPrompt.section({
-      name: 'workspace-comms:intelligent-ui',
-      order: systemPrompt.getSectionOrder('WEB_SURFACE'),
-      interpolate: false,
-      text: () => INTELLIGENT_UI_SYSTEM_PROMPT,
-    }), 'workspace-comms:intelligent-ui')
   })
 }

@@ -2,7 +2,7 @@
 
 [English](sandbox.md) | 中文
 
-[dsh-sandbox](../../packages/sandbox/sandbox) 的进程沙箱 seam 将与配套子进程提供方共享执行环境的子进程 argv 包装在文件效果策略中，而不将消费方耦合到特定平台运行器。[dsh-sandbox-local](../../packages/sandbox/sandbox-local) 提供 Linux bwrap/Landlock、macOS Seatbelt 与 Windows ACL 受限令牌后端；[dsh-bash-sandbox](../../packages/shell/bash-sandbox) 和 [dsh-pwsh-sandbox](../../packages/shell/pwsh-sandbox) 是其消费方。[dsh-sandbox-remote-helper](../../packages/ssh/sandbox-remote-helper/README.zh.md) 通过与 remote-helper 文件系统及子进程提供方配套的远端后端执行同一策略。
+[orsus-sandbox](../../packages/sandbox/sandbox) 的进程沙箱 seam 将与配套子进程提供方共享执行环境的子进程 argv 包装在文件效果策略中，而不将消费方耦合到特定平台运行器。[orsus-sandbox-local](../../packages/sandbox/sandbox-local) 提供 Linux bwrap/Landlock、macOS Seatbelt 与 Windows ACL 受限令牌后端；[orsus-bash-sandbox](../../packages/shell/bash-sandbox) 和 [orsus-pwsh-sandbox](../../packages/shell/pwsh-sandbox) 是其消费方。[orsus-sandbox-remote-helper](../../packages/ssh/sandbox-remote-helper/README.zh.md) 通过与 remote-helper 文件系统及子进程提供方配套的远端后端执行同一策略。
 
 源码：[`packages/sandbox/sandbox/src/index.ts`](../../packages/sandbox/sandbox/src/index.ts)
 
@@ -54,7 +54,13 @@ interface SandboxExecutionPolicy {
   /** Absolute root directory `workspace-write` may write under. */
   workspaceRoot: string
   /**
-   * Opaque identity of the calling session (the branded `dsh-session`
+   * Canonical folders outside the workspace that a person added for this
+   * Session; `workspace-write` may write under them. A provider that cannot
+   * grant them leaves them read-only.
+   */
+  writableFolders?: readonly string[]
+  /**
+   * Opaque identity of the calling session (the branded `orsus-session`
    * SessionId). Backends key per-session state off it (e.g. windows-acl gives
    * each live session/workspace pair a random private temp directory and SID,
    * while the workspace SID and standing grant remain per-workspace); absent
@@ -240,6 +246,16 @@ The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment default mo
  * @returns the fully resolved per-call mode and absolute workspace root.
  */
 resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy
+
+/**
+ * Add one folder outside the workspace to the Session's writable folders. A
+ * person asks for this; no tool reaches it.
+ * @param session - the Session that gains the folder.
+ * @param requested - absolute or `~/` path of an existing directory.
+ * @returns the canonical folder that was recorded.
+ * @throws {@link WritableFolderError} when the folder is refused or the Session runs elsewhere.
+ */
+async allowWritableFolder(session: Session, requested: string): Promise<string>
 
 /**
  * Install the owner of per-Session read restrictions. Every later

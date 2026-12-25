@@ -12,10 +12,10 @@
   width: 100%;
   max-width: var(--dsw-chat-content-width);
   max-height: min(65vh, 560px);
-  border: 1px solid var(--dsw-alias-accent-fill);
-  border-radius: var(--dsw-radius-xl);
-  background: var(--dsw-specific-input-major);
-  color: var(--dsw-alias-label-primary);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-16);
+  background: var(--dsw-bg-raised);
+  color: var(--dsw-text-1);
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
@@ -33,11 +33,9 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-accent-soft);
-  color: var(--dsw-alias-accent-text);
+  width: 20px;
+  height: 20px;
+  color: var(--dsw-text-3);
 }
 
 .heading {
@@ -47,18 +45,14 @@
 
 .eyebrow {
   margin: 0;
-  color: var(--dsw-alias-accent-text);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption-strong);
 }
 
 .title {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 22px;
+  font: var(--dsw-type-heading);
 }
 
 .previewActions {
@@ -71,9 +65,9 @@
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 22px;
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
 }
 
 .document :global(li) {
@@ -82,7 +76,7 @@
 
 .document :global(ol) > :global(li)::marker,
 .document :global(ul) > :global(li)::marker {
-  color: var(--dsw-alias-accent-text);
+  color: var(--dsw-text-3);
 }
 
 .note {
@@ -91,9 +85,9 @@
   margin: 8px 16px 0;
   padding: 8px 10px;
   resize: vertical;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-overlay);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-sunken);
   color: inherit;
   font: inherit;
 }
@@ -110,9 +104,9 @@
 .feedback {
   flex: 1;
   overflow-wrap: anywhere;
-  color: var(--dsw-alias-state-error-primary);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--dsw-danger-fg);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .feedback:empty {

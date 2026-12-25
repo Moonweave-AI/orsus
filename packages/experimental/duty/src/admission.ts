@@ -5,7 +5,7 @@
  */
 
 import type { Charter, ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import type { ResidentService, ResidentThreadRecord } from '@moonweaveai/orsus-experimental-resident'
 
 /** Result of admission check evaluation. */
 export type AdmissionCheckResult =
@@ -19,10 +19,11 @@ export type AdmissionCheckResult =
  * @param charter - resident charter.
  * @param isPaused - predicate indicating if the target or deployment is paused.
  * @param residents - resident service to inspect active threads.
- * @param maxConcurrentThreads - maximum concurrent open work threads allowed per resident.
+ * @param maxConcurrentThreads - maximum work threads one resident works on at the same time.
  * @param tokensUsedToday - token count consumed by this resident today.
  * @param work - prospective work topic and other work topics being opened for this resident.
  * @param triggerBudget - optional token ceiling from the trigger. Zero allows no spend; a positive ceiling is enforced while the work runs.
+ * @param isWorking - whether an open thread's Agent is working. An idle open thread takes no place; omission counts every open thread.
  * @returns admission check result.
  */
 export function evaluateAdmissionCheck(
@@ -34,6 +35,7 @@ export function evaluateAdmissionCheck(
   tokensUsedToday = 0,
   work?: { readonly topicKey: TopicKey; readonly pendingTopics: Iterable<TopicKey> },
   triggerBudget?: number,
+  isWorking: (sessionId: ResidentThreadRecord['sessionId']) => boolean = () => true,
 ): AdmissionCheckResult {
   // 1. Paused check
   if (isPaused(residentId)) {
@@ -59,10 +61,10 @@ export function evaluateAdmissionCheck(
     }
   }
 
-  // 3. Concurrency check (open work threads)
+  // 3. Concurrency check (work threads whose Agent is working)
   const openTopics = new Set(work?.pendingTopics)
   for (const thread of residents.threads(residentId)) {
-    if (thread.state === 'open' && thread.kind === 'work') openTopics.add(thread.topicKey)
+    if (thread.state === 'open' && thread.kind === 'work' && isWorking(thread.sessionId)) openTopics.add(thread.topicKey)
   }
   const addsThread = work === undefined || !openTopics.has(work.topicKey)
   if (addsThread && maxConcurrentThreads > 0 && openTopics.size >= maxConcurrentThreads) {

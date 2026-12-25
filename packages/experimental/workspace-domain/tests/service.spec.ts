@@ -2,7 +2,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { AUTONOMY_VECTORS } from '@moonweaveai/orsus-experimental-resident'
-import { EntityId, WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown, type ActResult } from '../src/index.ts'
+import {
+  EntityId, WorkspaceActionInvalid, WorkspaceActivityLost, WorkspaceKindUnknown,
+  type ActionDefinition, type ActResult, type WorkspaceDomainService,
+} from '../src/index.ts'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
+import type { workspaceDomainSpec } from '../src/schema.ts'
 import { registerNotes, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -185,9 +190,13 @@ describe('agent authority', () => {
       kind: 'approval', section: 'workspace-action', from: { kind: 'agent', resident: 'ask' }, to: [owner],
     })
     expect(inbox.items[0]!.basis.trigger).toMatch(/^workspace-action:/)
+    expect(inbox.items[0]!.title).toBe('Approval requested: note.drop-ask')
     expect(inbox.items[0]!.body).toContain('note.drop-ask')
     expect(inbox.items[0]!.body).toContain('id: a')
     expect(inbox.items[0]!.body).toContain('note.drop-consequence')
+    expect(inbox.items[0]!.request).toEqual({
+      action: 'note.drop', text: { key: 'note.drop-ask', params: { id: 'a' } }, consequence: { key: 'note.drop-consequence' },
+    })
     expect(domain.activity({ result: 'pending' }, human(owner)).items).toMatchObject([{ actor: { kind: 'agent', id: 'ask' }, kind: 'sensitive', item: 'item-1', text: { key: 'note.drop-ask' } }])
     const before = changes.length
     inbox.settle(0, 'approved', { kind: 'human', principal: owner })
@@ -199,6 +208,38 @@ describe('agent authority', () => {
     inbox.settle(0, 'approved', { kind: 'human', principal: owner })
     await domain.flush()
     expect(domain.activity({ op: 'note.drop' }, human(owner)).items).toHaveLength(2)
+  })
+
+  it('lets an agent that lives in the Space, without being a member, read the team activity', async () => {
+    const { domain, owner, human, agent } = await fixture()
+    ok(await domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    expect(domain.activity({ op: 'note.write' }, agent('ask')).items).toMatchObject([{ op: 'note.write', actor: { id: owner } }])
+  })
+
+  it('applies an allowed stored request from a person without waking any Session', async () => {
+    const host = await fixture()
+    const { ctx, owner, member, human, agent, inbox, restart } = host
+    ok(await host.domain.act('note.write', { id: 'a', text: 'hi' }, human(owner)))
+    await host.domain.act('note.drop', { id: 'a' }, agent('ask'))
+    const open = ctx.storageDomain.open.bind(ctx.storageDomain)
+    const stores: Awaited<ReturnType<typeof ctx.storageDomain.open<typeof workspaceDomainSpec>>>[] = []
+    vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec: Parameters<typeof open>[0]) => {
+      const opened = await open(spec)
+      if (spec.name === 'workspace_domain') stores.push(opened)
+      return opened
+    })
+    const restarted = await restart()
+    const notes = registerNotes({ ...host, domain: restarted })
+    notes.notes.set('a', { text: 'hi', rev: 1 })
+    const [key, stored] = [...stores[0]!.table('pending').entries()][0]!
+    await stores[0]!.transaction((tx) => { tx.table('pending').put(key, { ...stored, actor: human(member) }) })
+    const read = vi.spyOn(inbox, 'get')
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await restarted.flush()
+    expect(notes.notes.has('a')).toBe(false)
+    expect(restarted.activity({ op: 'note.drop', result: 'applied' }, human(owner)).items)
+      .toMatchObject([{ actor: { kind: 'human', id: member }, allowedBy: owner }])
+    expect(read).not.toHaveBeenCalled()
   })
 
   it('records a denial or expiry and applies nothing', async () => {
@@ -278,6 +319,54 @@ describe('agent authority', () => {
     await domain.flush()
     expect(notes.notes.has('a')).toBe(true)
     expect(domain.activity({ result: 'refused' }, human(owner)).items[0]).toMatchObject({ text: { key: 'act.replay-failed', params: { action: 'note.drop', detail: 'act.frozen' } } })
+  })
+})
+
+describe('secret values of a waiting request', () => {
+  const secret = z.object({ name: z.string(), secret: z.string().optional() })
+  const store = (domain: WorkspaceDomainService, stored: string[]) => domain.registerAction('secret.store', {
+    managerDecides: true, authority: 'routine', input: secret, summary: 'Store a secret.',
+    withoutSecrets: input => input.secret === undefined ? input : { ...input, secret: 'hidden' },
+    plan: input => ({
+      target: { kind: 'note', id: EntityId(input.name), label: input.name }, text: { key: 'secret.stored', params: { name: input.name } },
+      apply: () => { stored.push(input.secret ?? 'none'); return Promise.resolve({ value: null, patches: [] }) },
+    }),
+  } satisfies ActionDefinition<z.infer<typeof secret>>)
+
+  it('stores and shows the request without them and applies the approved action with them', async () => {
+    const { domain, owner, human, agent, inbox } = await fixture()
+    const stored: string[] = []
+    store(domain, stored)
+    expect(await domain.act('secret.store', { name: 'Mail', secret: 'sk-1' }, agent('full'))).toMatchObject({ status: 'pending' })
+    await domain.act('secret.store', { name: 'Plain' }, agent('full'))
+    expect(inbox.items[0]!.title).toBe('Approval requested: Store a secret (Mail)')
+    expect(inbox.items[0]!.toolCall?.arguments).toBe('{"name":"Mail","secret":"hidden"}')
+    expect(inbox.items[1]!.toolCall?.arguments).toBe('{"name":"Plain"}')
+    expect(JSON.stringify([inbox.items, domain.activity({}, human(owner))])).not.toContain('sk-1')
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    inbox.settle(1, 'approved', { kind: 'human', principal: owner })
+    await domain.flush()
+    expect(stored.toSorted()).toEqual(['none', 'sk-1'])
+  })
+
+  it('leaves a manager-only request to the Inbox, and lets anyone named on another item decide it', async () => {
+    const { domain, guest, agent, inbox } = await fixture()
+    store(domain, [])
+    expect(await domain.inspectApproval!('secret.store', { name: 'Mail' }, agent('full'))).toBeUndefined()
+    expect(inbox.policies[0]!({ section: 'collab-wave', basis: {} } as never, guest)).toBe(true)
+  })
+
+  it('refuses the approval after a restart, because the values are gone', async () => {
+    const { domain, owner, human, agent, inbox, restart } = await fixture()
+    const stored: string[] = []
+    store(domain, stored)
+    await domain.act('secret.store', { name: 'Mail', secret: 'sk-1' }, agent('full'))
+    const restarted = await restart()
+    store(restarted, stored)
+    inbox.settle(0, 'approved', { kind: 'human', principal: owner })
+    await restarted.flush()
+    expect(stored).toEqual([])
+    expect(restarted.activity({ result: 'refused' }, human(owner)).items[0]).toMatchObject({ text: { key: 'act.secrets-lost', params: { action: 'secret.store' } } })
   })
 })
 
@@ -404,8 +493,8 @@ describe('undo', () => {
     expect(await domain.undo(made.id, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'undo.not-undoable' } })
   })
 
-  it('executes undo with force so bindings do not block reversing an unedited action, and reports other refusals as undo.blocked', async () => {
-    const { domain, owner, human, notes } = await fixture()
+  it('executes undo with force so bindings do not block reversing an unedited action, and returns the reason of a refused inverse', async () => {
+    const { domain, owner, human, notes, registry } = await fixture()
     const made = ok(await domain.act('note.write', { id: 'n', text: 'a' }, human(owner)))
     notes.used.add('n')
     const forced = await domain.undo(made.id, human(owner))
@@ -434,8 +523,168 @@ describe('undo', () => {
     })
     const bad = ok(await domain.act('note.with-bad-inverse', { id: 'b' }, human(owner)))
     const blocked = await domain.undo(bad.id, human(owner))
-    expect(blocked).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.blocked' } })
-    expect(JSON.stringify(blocked)).toContain('note.locked')
+    const batch = await domain.actBatch([{ id: 'one', action: 'note.with-bad-inverse', input: { id: 'c' } }], human(owner))
+    if (!batch.ok) throw new Error('expected a committed batch')
+    expect(await domain.undo(String(batch.undoId), human(owner))).toEqual({ ok: false, status: 'invalid', reason: { key: 'note.locked' } })
+    expect(blocked).toEqual({ ok: false, status: 'invalid', reason: { key: 'note.locked' } })
+    vi.spyOn(registry, 'undoActivity').mockRejectedValueOnce(new SpaceStateError('page/forbidden', 'closed'))
+    expect(await domain.undo(bad.id, human(owner))).toMatchObject({ status: 'refused', reason: { key: 'undo.blocked', params: { detail: 'closed' } } })
+  })
+
+  it('applies the reversed steps of a batch again when a later one is refused, and says when that is impossible', async () => {
+    const { domain, owner, human, notes } = await fixture()
+    const idInput = domain.schemaKit.object({ id: domain.schemaKit.string() })
+    domain.registerAction('note.locked', {
+      authority: 'routine', input: idInput,
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id) }, text: { key: 'note.locked' },
+        apply: () => { throw new WorkspaceActionInvalid({ key: 'note.locked' }) },
+      }),
+    })
+    domain.registerAction('note.lock', {
+      authority: 'routine', input: idInput,
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id) }, text: { key: 'note.lock' },
+        apply: () => Promise.resolve({ value: input.id, patches: [] }),
+        inverse: () => ({ action: 'note.locked', input: { id: input.id } }),
+      }),
+    })
+    ok(await domain.act('note.write', { id: 'kept', text: 'one' }, human(owner)))
+    const batchUndo = async (id: string, text: string): Promise<string> => {
+      const batch = await domain.actBatch([
+        { id: 'lock', action: 'note.lock', input: { id: 'l' } }, { id: 'write', action: 'note.write', input: { id, text } },
+      ], human(owner))
+      if (!batch.ok) throw new Error('expected a committed batch')
+      return String(batch.undoId)
+    }
+    const first = await batchUndo('kept', 'two')
+    expect(await domain.undo(first, human(owner))).toEqual({ ok: false, status: 'invalid', reason: { key: 'note.locked' } })
+    expect(notes.notes.get('kept')?.text).toBe('two')
+    // Reversing the creation of a note drops it, and a drop has no way back.
+    const second = await batchUndo('fresh', 'new')
+    expect(await domain.undo(second, human(owner))).toMatchObject({
+      status: 'refused', reason: { key: 'undo.blocked', params: { detail: '1 of 1 reversed steps stayed reversed' } },
+    })
+  })
+
+  it('can undo a refused batch later, and still refuses when someone changed an entity in between', async () => {
+    const { domain, owner, human, notes } = await fixture()
+    let blocked = true
+    const write = (id: string, text: string) => {
+      const rev = (notes.notes.get(id)?.rev ?? 0) + 1
+      notes.notes.set(id, { text, rev })
+      return { kind: 'note', id: EntityId(id), rev, op: 'put' as const }
+    }
+    domain.registerAction('note.guard', {
+      authority: 'routine', input: z.object({}),
+      plan: () => ({
+        target: { kind: 'note', id: EntityId('g') }, text: { key: 'note.guard' },
+        apply: () => Promise.resolve({ value: null, patches: [write('g', 'guarded')] }),
+        inverse: () => ({ action: 'note.unguard', input: {} }),
+      }),
+    })
+    domain.registerAction('note.unguard', {
+      authority: 'routine', input: z.object({}),
+      plan: () => ({
+        target: { kind: 'note', id: EntityId('g') }, text: { key: 'note.unguard' },
+        apply: () => {
+          if (blocked) throw new WorkspaceActionInvalid({ key: 'note.locked' })
+          return Promise.resolve({ value: null, patches: [write('g', 'free')] })
+        },
+      }),
+    })
+    domain.registerAction('note.pair', {
+      authority: 'routine', input: z.object({ p: z.string(), q: z.string() }),
+      plan: (input) => {
+        const before = { p: notes.notes.get('p')!.text, q: notes.notes.get('q')!.text }
+        return {
+          target: { kind: 'note', id: EntityId('p') }, text: { key: 'note.pair' },
+          apply: () => Promise.resolve({ value: null, patches: [write('p', input.p), write('q', input.q)] }),
+          inverse: () => ({ action: 'note.pair', input: before }),
+        }
+      },
+    })
+    ok(await domain.act('note.write', { id: 'p', text: 'p1' }, human(owner)))
+    ok(await domain.act('note.write', { id: 'q', text: 'q1' }, human(owner)))
+    ok(await domain.act('label.create', { name: 'before', id: 'mixed' }, human(owner)))
+    const batchUndo = async (name: string, text: string): Promise<string> => {
+      const batch = await domain.actBatch([
+        { id: 'guard', action: 'note.guard', input: {} },
+        { id: 'label', action: 'label.rename', input: { id: 'mixed', name } },
+        { id: 'pair', action: 'note.pair', input: { p: text, q: text } },
+      ], human(owner))
+      if (!batch.ok) throw new Error('expected a committed batch')
+      return String(batch.undoId)
+    }
+    const refused = { ok: false, status: 'invalid', reason: { key: 'note.locked' } }
+    const first = await batchUndo('after', 'two')
+    expect(await domain.undo(first, human(owner))).toEqual(refused)
+    expect(await domain.undo(first, human(owner))).toEqual(refused)
+    blocked = false
+    expect(await domain.undo(first, human(owner))).toMatchObject({ ok: true })
+    expect(domain.get('label', EntityId('mixed'), human(owner))).toMatchObject({ name: 'before' })
+    expect([notes.notes.get('p')?.text, notes.notes.get('q')?.text]).toEqual(['p1', 'q1'])
+
+    blocked = true
+    const second = await batchUndo('later', 'three')
+    expect(await domain.undo(second, human(owner))).toEqual(refused)
+    ok(await domain.act('note.write', { id: 'q', text: 'theirs' }, human(owner)))
+    blocked = false
+    expect(await domain.undo(second, human(owner))).toMatchObject({ status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(notes.notes.get('q')?.text).toBe('theirs')
+    expect(domain.get('label', EntityId('mixed'), human(owner))).toMatchObject({ name: 'later' })
+  })
+
+  it('undoes a batch that changed one entity twice, unless someone changed it afterwards', async () => {
+    const { domain, owner, human, notes } = await fixture()
+    ok(await domain.act('note.write', { id: 'n', text: 'before' }, human(owner)))
+    const twice = async (): Promise<string> => {
+      const batch = await domain.actBatch([
+        { id: 'a', action: 'note.write', input: { id: 'n', text: 'first' } },
+        { id: 'b', action: 'note.write', input: { id: 'n', text: 'second' } },
+      ], human(owner))
+      if (!batch.ok) throw new Error('expected a committed batch')
+      return String(batch.undoId)
+    }
+    expect(await domain.undo(await twice(), human(owner))).toMatchObject({ ok: true })
+    expect(notes.notes.get('n')?.text).toBe('before')
+    const overtaken = await twice()
+    ok(await domain.act('note.write', { id: 'n', text: 'theirs' }, human(owner)))
+    expect(await domain.undo(overtaken, human(owner))).toMatchObject({ status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(notes.notes.get('n')?.text).toBe('theirs')
+  })
+
+  it('counts a reversed step whose second run fails as lost', async () => {
+    const { domain, owner, human } = await fixture()
+    const idInput = domain.schemaKit.object({ id: domain.schemaKit.string() })
+    let runs = 0
+    for (const [name, back] of [['note.there', 'note.back'], ['note.back', 'note.there'], ['note.stuck', 'note.never']] as const) {
+      domain.registerAction(name, {
+        authority: 'routine', input: idInput,
+        plan: input => ({
+          target: { kind: 'note', id: EntityId(input.id) }, text: { key: name },
+          apply: () => {
+            if (name === 'note.there' && (runs += 1) > 1) throw new Error('disk is full')
+            return Promise.resolve({ value: input.id, patches: [] })
+          },
+          inverse: () => ({ action: back, input: { id: input.id } }),
+        }),
+      })
+    }
+    domain.registerAction('note.never', {
+      authority: 'routine', input: idInput,
+      plan: input => ({
+        target: { kind: 'note', id: EntityId(input.id) }, text: { key: 'note.never' },
+        apply: () => { throw new WorkspaceActionInvalid({ key: 'note.locked' }) },
+      }),
+    })
+    const batch = await domain.actBatch([
+      { id: 'one', action: 'note.stuck', input: { id: 's' } }, { id: 'two', action: 'note.there', input: { id: 't' } },
+    ], human(owner))
+    if (!batch.ok) throw new Error('expected a committed batch')
+    expect(await domain.undo(String(batch.undoId), human(owner))).toMatchObject({
+      status: 'refused', reason: { key: 'undo.blocked', params: { detail: '1 of 1 reversed steps stayed reversed' } },
+    })
   })
 
   it('rethrows an unexpected ledger failure', async () => {
@@ -612,5 +861,66 @@ describe('activity that cannot be recorded', () => {
     } finally {
       for (const d of disposeCustom) d()
     }
+  })
+})
+
+describe('a manager-only action in a Full Session', () => {
+  it('runs at once on the prompt of its manager, records why, and still waits for anyone else', async () => {
+    const { ctx, domain, owner, human, agent, inbox } = await fixture()
+    const stored: string[] = []
+    domain.registerAction('setting.change', {
+      managerDecides: true, authority: 'routine', input: z.object({}), summary: 'Change a setting.',
+      plan: () => ({
+        target: { kind: 'note', id: EntityId('s') }, text: { key: 'setting.changed' },
+        apply: () => { stored.push('changed'); return Promise.resolve({ value: null, patches: [] }) },
+      }),
+    })
+    ctx.provide('sessions' as never, { get: (id: string) => ({ id }) } as never)
+    ctx.provide('sandboxPolicy' as never, {
+      resolve: ({ session }: { session: { id: string } }) => ({ mode: session.id === 'ask' ? 'workspace-write' : 'danger-full-access' }),
+    } as never)
+    ctx.provide('autonomy' as never, { promptedByOwner: (session: { id: string }) => session.id !== 'members' } as never)
+
+    for (const sessionId of ['ask', 'members']) {
+      expect(await domain.act('setting.change', {}, agent('full'), { sessionId })).toMatchObject({ status: 'pending' })
+    }
+    expect(await domain.act('setting.change', {}, agent('full'))).toMatchObject({ status: 'pending' })
+    expect(await domain.act('setting.change', {}, agent('capped'), { sessionId: 'own' })).toMatchObject({ status: 'pending' })
+    expect(stored).toEqual([])
+    const waiting = inbox.items.length
+
+    ok(await domain.act('setting.change', {}, agent('ask'), { sessionId: 'own' }))
+    expect(stored).toEqual(['changed'])
+    expect(inbox.items).toHaveLength(waiting)
+    expect(domain.activity({ result: 'applied' }, human(owner)).items[0]).toMatchObject({
+      allowedBy: owner, text: { key: 'setting.changed', params: { allowedReason: 'manager-full-session' } },
+    })
+
+    // A signed-in account is the person who prompted the turn; signed out, nobody is; two owners leave it open.
+    const scope = vi.spyOn(ctx.spaceRegistry, 'getAccountScope')
+    scope.mockReturnValue({ mode: 'account', principalId: owner } as never)
+    ok(await domain.act('setting.change', {}, agent('ask'), { sessionId: 'own' }))
+    scope.mockReturnValue({ mode: 'signed-out' } as never)
+    expect(await domain.act('setting.change', {}, agent('ask'), { sessionId: 'own' })).toMatchObject({ status: 'pending' })
+    scope.mockReturnValue({ mode: 'unrestricted' } as never)
+    const members = ctx.spaceRegistry.listMembers(human(owner).spaceId)
+    vi.spyOn(ctx.spaceRegistry, 'listMembers').mockReturnValue(
+      [...members, { ...members.find(member => member.principalId === owner)!, principalId: 'second-owner' }])
+    expect(await domain.act('setting.change', {}, agent('ask'), { sessionId: 'own' })).toMatchObject({ status: 'pending' })
+    expect(stored).toEqual(['changed', 'changed'])
+  })
+})
+
+describe('approval questions about calls that may not run', () => {
+  it('asks nothing for an agent that is not a Resident of the Space', async () => {
+    const { domain, agent } = await fixture()
+    domain.registerAction('note.wipe', {
+      authority: 'sensitive', input: z.object({}), summary: 'Wipe a note.',
+      plan: () => ({
+        target: { kind: 'note', id: EntityId('a') }, text: { key: 'note.wiped' },
+        apply: () => Promise.resolve({ value: null, patches: [] }),
+      }),
+    })
+    expect(await domain.inspectApproval?.('note.wipe', {}, agent('stranger'))).toBeUndefined()
   })
 })

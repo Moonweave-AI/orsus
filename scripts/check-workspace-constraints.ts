@@ -18,8 +18,8 @@ import {
   PRIVATE_EXPERIMENTAL_PACKAGE_DIRECTORIES,
 } from './experimental-package-policy.ts'
 import { hasTypertRemoteNavigation, isForbiddenPublicationFile } from './publication-payload.ts'
-import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
-import { OPTIONAL_BUNDLES, bundlePatchFiles } from '../packages/boot/app-boot/src/profile.ts'
+import type { OrsusBundleManifest } from '../packages/util/package-manifest/src/types.ts'
+import { OPTIONAL_BUNDLES, WORKSPACE_BUNDLES, bundlePatchFiles } from '../packages/boot/app-boot/src/profile.ts'
 import { collectProjectReferenceFaceViolations } from './project-reference-faces.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -100,7 +100,7 @@ export interface PackageManifest {
   dependencies?: Record<string, string>
   optionalDependencies?: Record<string, string>
   orsus?: {
-    bundle?: DshBundleManifest
+    bundle?: OrsusBundleManifest
   }
 }
 
@@ -187,10 +187,12 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // The scholar MCP server is a self-contained bundle that environment MCP entries launch by path.
   '@moonweaveai/orsus-experimental-scholar': ['lib/mcp-server.js'],
   // The bench proactive suites read the labelled scenario files committed beside the emitted suite modules,
-  // and cordis.bench.yml is the declarative dsh overlay patch for benchmark campaigns.
+  // and cordis.bench.yml is the declarative orsus overlay patch for benchmark campaigns.
   '@moonweaveai/orsus-experimental-bench': ['data', 'cordis.bench.yml'],
   // The ComfyUI provider loads its workflow templates from the package directory at run time.
   '@moonweaveai/orsus-experimental-media-comfyui': ['templates/*.json'],
+  // The directory of known apps is read from the package directory at run time.
+  '@moonweaveai/orsus-experimental-integrations': ['catalogue.json'],
   // The Stage 2 market catalog JSON is loaded synchronously from the package directory at run time.
   '@moonweaveai/orsus-experimental-plugin-market-bundle': ['market/*.json'],
   '@moonweaveai/orsus-webhook-github': ['examples/github-review/cordis.yml', 'examples/github-review/github-ready-review-rule.mjs'],
@@ -267,6 +269,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // through a hashed chunk. The committed bin.js is the link target pnpm can
   // resolve at install time, before the build produces lib/bin.js.
   '@moonweaveai/orsus-experimental-webworker-packer': ['bin.js', 'lib/repository-*.js'],
+  // The browser Worker reads the SQLite engine from beside its own bundle; the engine's license ships with it.
+  '@moonweaveai/orsus-experimental-webworker-runtime': ['lib/sqlite3.wasm', 'lib/sqlite-wasm.LICENSE.md'],
   // Startup and runtime share the advertised URL parser.
   '@moonweaveai/orsus-web-app': ['lib/public-url-*.js'],
   // The headless entry and its startup row share the JSON projection code
@@ -283,7 +287,7 @@ function sameStringList(actual: readonly string[] | undefined, expected: readonl
  * @param manifest - workspace package manifest.
  * @returns the icon and deduplicated locale targets followed by runtime and declaration payloads.
  */
-export function expectedDshPackageFiles(manifest: PackageManifest): readonly string[] {
+export function expectedOrsusPackageFiles(manifest: PackageManifest): readonly string[] {
   const localeFiles = new Set<string>()
   for (const resource of Object.keys(manifest.exports ?? {})) {
     if (!/^\.\/(?:.+\/)?locale\/[^/]+\.json$/u.test(resource)) continue
@@ -432,19 +436,19 @@ function isReleaseMemberDirectory(dir: string): boolean {
 }
 
 /**
- * Require a dsh-family manifest to carry the workspace version.
+ * Require an orsus-family manifest to carry the workspace version.
  *
- * The dsh release sequence publishes packages/ and apps/ members and every
- * private dsh package on one shared version, written by `release:dsh` and
+ * The orsus release sequence publishes packages/ and apps/ members and every
+ * private orsus package on one shared version, written by `release:orsus` and
  * shared with the workspace root. This name test is that boundary: it covers
  * the family wherever the manifest lives, so apps/ members cannot drift with
  * only the release lane noticing.
  * @param manifest - the workspace package manifest.
- * @param expected - the version every dsh-family manifest must carry (the root's).
+ * @param expected - the version every orsus-family manifest must carry (the root's).
  * @returns one violation naming the manifest and the expected version, or
  * undefined when the manifest is compliant or not in the family.
  */
-export function checkDshFamilyVersion(manifest: PackageManifest, expected: string | undefined): string | undefined {
+export function checkOrsusFamilyVersion(manifest: PackageManifest, expected: string | undefined): string | undefined {
   const name = manifest.name
   if (name !== '@moonweaveai/orsus' && name?.startsWith('@moonweaveai/orsus-') !== true) return undefined
   if (manifest.version !== expected) {
@@ -454,14 +458,14 @@ export function checkDshFamilyVersion(manifest: PackageManifest, expected: strin
 }
 
 /**
- * Check one workspace manifest against publication and dsh-package policy.
+ * Check one workspace manifest against publication and orsus-package policy.
  * @param workspace - package directory and parsed manifest.
  * @returns path-qualified policy violations.
  */
 export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): string[] {
   const errors = checkExperimentalManifest({ dir, manifest })
   const label = manifest.name ?? dir
-  const familyVersionError = checkDshFamilyVersion(manifest, repositoryVersion)
+  const familyVersionError = checkOrsusFamilyVersion(manifest, repositoryVersion)
   if (familyVersionError !== undefined) errors.push(familyVersionError)
   const isNativePackageDir = dir.startsWith('native/system/packages/')
   const isPublicNativePackage = isNativePackageDir
@@ -488,7 +492,7 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     //
     // Access is per release sequence, not per scope: the vendored framework and
     // the Landlock packages publish publicly because outside consumers install
-    // them, and the dsh family published publicly with its own sequence on
+    // them, and the orsus family published publicly with its own sequence on
     // 2026-08-13. No publish path passes `--access`; each packed manifest declares
     // it, and this gate requires every release member to be public.
     if (manifest.private === true) {
@@ -497,10 +501,8 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     if (manifest.publishConfig?.access !== 'public') {
       errors.push(`${label}: release member must set publishConfig.access to "public"`)
     }
-    const validVendorUrl = manifest.name !== undefined && vendoredPackages.has(manifest.name)
-      && manifest.repository?.url === 'git+https://github.com/Moonweave-AI/cantilune.git'
     if (manifest.repository?.type !== 'git'
-      || (manifest.repository.url !== publishedRepositoryUrl && !validVendorUrl)
+      || manifest.repository.url !== publishedRepositoryUrl
       || manifest.repository.directory !== dir) {
       errors.push(`${label}: release member repository must use ${publishedRepositoryUrl} with directory ${dir}`)
     }
@@ -564,7 +566,7 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     if (rootEntry?.default !== './lib/index.js') {
       errors.push(`${label}: package.json exports["."].default must be "./lib/index.js"`)
     }
-    const expectedFiles = expectedDshPackageFiles(manifest)
+    const expectedFiles = expectedOrsusPackageFiles(manifest)
     if (!sameStringList(manifest.files, expectedFiles)) {
       errors.push(`${label}: package.json files must be ${JSON.stringify(expectedFiles)}`)
     }
@@ -600,8 +602,8 @@ function checkHierarchyShape(): string[] {
 }
 
 function checkRepositoryVersion(): string[] {
-  // The root carries the dsh release family's version, so a prerelease such as
-  // 0.0.1-rc.1 is a valid state between `release:dsh` and its publication.
+  // The root carries the orsus release family's version, so a prerelease such as
+  // 0.0.1-rc.1 is a valid state between `release:orsus` and its publication.
   if (repositoryVersion && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(repositoryVersion)) return []
   return ['package.json: version must be X.Y.Z with an optional prerelease segment']
 }
@@ -612,15 +614,16 @@ const dependencySections = ['dependencies', 'devDependencies', 'peerDependencies
 const runtimeDependencySections = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
 
 /**
- * Prevent an official runtime from requiring an experimental package. The dsh installation's `dependencies`
- * may hold the bundles the launcher's `OPTIONAL_BUNDLES` names: shipped switched off, they are not a requirement
- * ([rationale](../.agents/notes/implemented/process/2026-09-15-shipped-optional-bundles.md)).
+ * Prevent an official runtime from requiring an experimental package. The orsus installation's `dependencies`
+ * may hold the bundles the launcher names: `OPTIONAL_BUNDLES`, shipped switched off
+ * ([rationale](../.agents/notes/implemented/process/2026-09-15-shipped-optional-bundles.md)), and `WORKSPACE_BUNDLES`,
+ * selected by the Web template ([rationale](../.agents/notes/implemented/architecture/2026-12-24-one-orsus-composition.md)).
  * @param manifests - release, private experimental, and deployment-root manifests.
- * @param optionalBundles - the bundles the installation ships switched off; the launcher's list by default.
+ * @param declaredBundles - the experimental bundles the installation may ship; the launcher's lists by default.
  * @returns One error for each forbidden runtime dependency.
  */
 export function checkExperimentalDependencyIsolation(
-  manifests: readonly WorkspaceManifest[], optionalBundles: readonly string[] = OPTIONAL_BUNDLES,
+  manifests: readonly WorkspaceManifest[], declaredBundles: readonly string[] = [...OPTIONAL_BUNDLES, ...WORKSPACE_BUNDLES],
 ): string[] {
   const experimentalNames = new Set(manifests
     .filter(entry => experimentalPackageDirectory.test(entry.dir))
@@ -629,7 +632,7 @@ export function checkExperimentalDependencyIsolation(
   const errors: string[] = []
   for (const { dir, manifest } of manifests) {
     if (!standardReleaseMemberDirectory.test(dir) && dir !== 'python/sdk-runtime') continue
-    const offered = manifest.name === '@moonweaveai/orsus' ? new Set(optionalBundles) : new Set<string>()
+    const offered = manifest.name === '@moonweaveai/orsus' ? new Set(declaredBundles) : new Set<string>()
     for (const section of runtimeDependencySections) {
       for (const [name, range] of Object.entries(manifest[section] ?? {})) {
         const experimental = experimentalNames.has(name) || isExperimentalPackageName(name)
@@ -644,7 +647,7 @@ export function checkExperimentalDependencyIsolation(
 }
 
 /**
- * Require exact DSH ranges, tilde vendor/native ranges, and the workspace protocol elsewhere.
+ * Require exact Orsus ranges, tilde vendor/native ranges, and the workspace protocol elsewhere.
  *
  * A hand-written range says nothing about the version the workspace actually
  * carries, and `pnpm pack` leaves it alone: `^0.0.1` published from version

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-mcp-client` 让模型使用外部 MCP（Model Context Protocol）服务器的工具与资源。每台服务器配置一条记录；其工具使用 `mcp__github__create_issue` 这样的名称。默认不启用任何服务器。随附 profile 已提供[共享资源发现与读取](../mcp-resources/README.zh.md)。调用方作用域为空时，不添加 MCP 工具或提示词文本。服务器指令作为字面文本加入已记录的系统提示词；MCP 提示词模板不受支持。缓慢或崩溃的服务器可能延迟启动，或让调用失败直至恢复。
+`orsus-mcp-client` 让模型使用外部 MCP（Model Context Protocol）服务器的工具与资源。每台服务器配置一条记录；其工具使用 `mcp__github__create_issue` 这样的名称。默认不启用任何服务器。随附 profile 已提供[共享资源发现与读取](../mcp-resources/README.zh.md)。调用方作用域为空时，不添加 MCP 工具或提示词文本。服务器指令作为字面文本加入已记录的系统提示词；MCP 提示词模板不受支持。缓慢或崩溃的服务器可能延迟启动，或让调用失败直至恢复。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-当模型需要像调用原生工具一样调用外部 MCP 服务器时，添加 `dsh-mcp-client`。为每台服务器指定唯一名称和传输方式。客户端固定使用 MCP 规范版本 2026-07-28，不会回退到会话握手；要求 `initialize` 的服务器无法连接。本地程序使用 stdio，远端服务使用 Streamable HTTP；stdio 协商会先启动临时探测进程，再启动实际服务进程。
+当模型需要像调用原生工具一样调用外部 MCP 服务器时，添加 `orsus-mcp-client`。为每台服务器指定唯一名称和传输方式。客户端先尝试 MCP 规范版本 2026-07-28，对只有更早版本的服务器改用 `initialize` 握手；连接状态和连接测试会报告正在使用的版本。本地程序使用 stdio，远端服务使用 Streamable HTTP；stdio 协商会先启动临时探测进程，再启动实际服务进程。
 
 ### 最小配置
 
@@ -61,7 +61,7 @@ kind: "package-reference"
 | `toolCallTimeoutMs` | `60,000` | 同步工具调用、单次资源请求或单次 Tasks RPC（`tasks/get`、`tasks/update`、`tasks/cancel`）的超时 |
 | `taskPollIntervalMs` | `1,000` | 未设置 `tasks.initialPollIntervalMs` 时的正整数初始 Tasks 轮询间隔；最大 2,147,483,647 毫秒 |
 | `tasks` | 解析默认值 | Tasks 轮询退避与上限（`initialPollIntervalMs` 1,000、`maxPollIntervalMs` 30,000、`backoffMultiplier` 2、`maxPollAttempts` 300、`maxDurationMs` 3,600,000、`inputTimeoutMs` 120,000）；所有默认值仅在解析阶段生效 |
-| `protocolVersion` | `2026-07-28` | 固定的规范版本；其他值在加载时失败 |
+| `protocolVersion` | 未设置 | 设为 `2026-07-28` 时拒绝没有该版本的服务器；其他值在加载时失败 |
 | `maxInputRounds` | `10` | 每次调用的多轮往返请求最大轮数；服务器索取更多轮时调用失败 |
 | `maxInstructionBytes` | `32,768` | 包括服务器归属信息在内的服务器指令 UTF-8 字节上限；超出时连接失败 |
 | `failOnStartupError` | `false` | 初始连接或工具同步失败时拒绝插件激活 |
@@ -154,7 +154,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 
 ### 协议版本与 Tasks
 
-客户端固定 `protocolVersion`（`2026-07-28`），SDK 在每次请求的 `_meta` 中发送版本与客户端能力；不初始化会话，仅应答 `initialize` 的服务器会使连接尝试失败。列表结果带有 `ttlMs` 与 `cacheScope`；SDK 在新鲜期内用每连接缓存响应重复的列表请求，`list_changed` 通知使其失效。请求由 SDK 的 `Mcp-Method` 与 `Mcp-Name` 头路由。现有同步工具与资源结果仍由 SDK 校验。 固定版本 SDK 的结果解码器尚不支持现代 Tasks，因此桥接器在协商完成后直接通过该连接的传输发送 Tasks 请求，并在将最终工具结果交还 SDK 前校验回复。
+每次连接先用 `server/discover` 探测。支持 2026-07-28 的服务器在每个请求的 `_meta` 中收到版本与客户端能力，不建立会话。其他明确的答复，或 stdio 服务器没有应答时，经 SDK 的旧版路径执行 `initialize` 握手：服务器可以保持 Streamable HTTP 会话（`Mcp-Session-Id`），无需订阅即可发送通知，并接收 `notifications/cancelled`。服务器无法访问、返回 HTTP 5xx 或拒绝登录时，本次尝试直接失败，不做握手。此类会话丢失（HTTP 404）或其通知流无法恢复时，连接会重连并重新初始化；卸载时用 `DELETE` 结束会话。stdio 服务器收到探测即退出时，会为握手再启动一次，放在环境中的服务器也一样；若再次退出，本次尝试以该错误失败。2026-07-28 的列表结果带有 `ttlMs` 与 `cacheScope`；SDK 在新鲜期内用每连接缓存响应重复的列表请求，`list_changed` 通知使其失效。请求由 SDK 的 `Mcp-Method` 与 `Mcp-Name` 头路由。现有同步工具与资源结果仍由 SDK 校验。固定版本 SDK 的结果解码器尚不支持现代 Tasks，因此桥接器在协商完成后直接通过该连接的传输发送 Tasks 请求，并在将最终工具结果交还 SDK 前校验回复。
 
 客户端能力声明 [Tasks 扩展](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks)。挂载 `ctx.jobs` 且声明支持的服务端为 `tools/call` 返回任务句柄时，桥接器将其注册为 `mcp` 后台任务并立即返回任务 ID，使智能体可结束当前轮次并在稍后用 `job_output` 收取结果或用 `job_kill` 取消。未挂载 `ctx.jobs` 时，轮询在工具截止时间内前台执行。轮询按 `tasks.backoffMultiplier` 从 `tasks.initialPollIntervalMs`（或 `taskPollIntervalMs`）指数退避至 `tasks.maxPollIntervalMs`，在不超出该上限的前提下尊重服务端 `pollIntervalMs`，并在达到 `tasks.maxPollAttempts`、`tasks.maxDurationMs` 或任务 `ttlMs` 过期时停止。TTL 自服务端 `createdAt` 起算（`createdAt` 晚于首次本地观察时说明服务端时钟更快，此时改从首次观察起算），因此在提升前等待过的句柄会与服务端同时过期。无效任务数据、任务 ID 改变、远端失败和服务端错误都会以类型化 `McpTaskError` 结束任务。
 
@@ -239,9 +239,9 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 - **重连处理协商失败与传输关闭**——初始探测失败或 stdio 子进程崩溃都会使用配置的重连预算。HTTP 建立连接后，请求失败使用 SDK 传输的恢复机制，而非重新创建连接。
 - **图片是唯一的持久丰富结果桥接**——PNG、JPEG、WebP 与 GIF 在确切能力得到证明后进入 Native 上下文。音频与嵌入资源载荷仍只存在于执行局部并带明确诊断，资源链接只以文本保留名称与 URI。
 - **无效的协议结果或输出 schema 由 SDK 拒绝**——桥接器不接受旧式 `toolResult` 替代结果，也不绕过已声明的 schema 校验。
-- **拒绝会话握手服务器**——只实现 2026-07-28 之前版本的服务器无法连接；请升级服务器。同步多轮往返请求中的 elicitation 仍被拒绝；Tasks 中途输入通过 `ctx.userQuestions`（前台）与 `'mcp/task-input'`（无人值守）支持交互式应答。
+- **旧版服务器没有 2026-07-28 的功能**——Tasks 与多轮往返请求需要该版本。两种版本下同步 elicitation 都被拒绝；Tasks 中途输入通过 `ctx.userQuestions`（前台）与 `'mcp/task-input'`（无人值守）支持交互式应答。
 - **后台任务结果为文本**——`job_output` 无法承载图片块，因此已完成任务结果中的图片只显示为一行诊断；图片本身重要时，请同步调用工具，或使用不带 Tasks 的服务器。
-- **不支持旧版核心 Tasks**——要求使用任务的 2025-11-25 工具在调用时被拒绝。现代 Tasks 在挂载 `ctx.jobs` 时提升为进程内后台任务（`dsh-jobs-local`），使用 `tasks/get`、`tasks/update` 与 `tasks/cancel`；由于 `dsh-jobs-local` 仅在内存中维护运行中任务，活跃的 MCP 任务在卸载时会取消，且不会在进程重启或重连后恢复。
+- **不支持旧版核心 Tasks**——要求使用任务的 2025-11-25 工具在调用时被拒绝。现代 Tasks 在挂载 `ctx.jobs` 时提升为进程内后台任务（`orsus-jobs-local`），使用 `tasks/get`、`tasks/update` 与 `tasks/cancel`；由于 `orsus-jobs-local` 仅在内存中维护运行中任务，活跃的 MCP 任务在卸载时会取消，且不会在进程重启或重连后恢复。
 
 <a id="dev-note"></a>
 ### 开发备注
@@ -252,7 +252,7 @@ SDK 通过旧版通知或现代协议订阅接收工具列表变化。监督器�
 本开发备注是维护者的工作上下文：开放设计问题与尚未决定的探索方向。它明确不具权威性——已交付行为、限制与既定理由以上文、包代码与所链接的 Agent Note 为准。
 
 - 公开名称算法是由测试固定的 v1 约定；发布后更改会破坏会话历史与权限规则。
-- 由 DSH 显式拥有的连接与发现超时是开放的探索方向；SDK 的 60 秒默认值约束着启动请求。
+- 由 Orsus 显式拥有的连接与发现超时是开放的探索方向；SDK 的 60 秒默认值约束着启动请求。
 - Streamable HTTP 的重连归属仍未决定：按请求重试是 SDK 行为，supervisor 也可以拥有 HTTP 世代。
 - MCP 提示词模板需要独立的用户选择和模板调用机制。
 - 固定的 MCP SDK 仍在演化；上游破坏性变更需要更新桥接。

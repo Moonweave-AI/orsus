@@ -165,6 +165,32 @@ function walkJsonValue(value: unknown, detach: boolean): JsonValue | true | unde
 }
 
 /**
+ * List the own enumerable keys of a plain object that `allowed` does not name, for rejecting unknown configuration keys.
+ * @param value - candidate object; `null`, arrays, and non-objects have no keys to report.
+ * @param allowed - accepted key names.
+ * @returns the unknown keys in `Object.keys` order.
+ */
+export function unknownKeys(value: unknown, allowed: readonly string[]): string[] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
+  return Object.keys(value).filter(key => !allowed.includes(key))
+}
+
+/**
+ * Read the non-blank string properties of a plain object, for untrusted call arguments.
+ * @param value - candidate object; `null`, arrays, and non-objects have no properties to read.
+ * @param keys - property names to read.
+ * @returns the trimmed strings in the order of `keys`; absent, blank, and non-string properties are left out.
+ */
+export function nonBlankStringFields(value: unknown, keys: readonly string[]): string[] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
+  const fields = value as Readonly<Record<string, unknown>>
+  return keys.flatMap((key) => {
+    const raw = fields[key]
+    return typeof raw === 'string' && raw.trim() !== '' ? [raw.trim()] : []
+  })
+}
+
+/**
  * Validate and detach lossless JSON in one read per property.
  * @param value - candidate value to validate and detach.
  * @returns the detached snapshot, or `undefined` when the value is not losslessly JSON-serializable.
@@ -180,6 +206,29 @@ export function snapshotJsonValue<T>(value: T): T | undefined {
  */
 export function isJsonValue(value: unknown): boolean {
   return walkJsonValue(value, false) === true
+}
+
+/**
+ * Serialize a JSON-compatible value deterministically with sorted object keys and `undefined` object fields omitted.
+ * @param value - JSON-compatible value (including `Date`, which serializes as its ISO string).
+ * @returns canonical JSON text suitable for stable content hashing across processes and browsers.
+ * @throws TypeError for a function, symbol, or bigint, which have no JSON form.
+ */
+export function canonicalizeJson(value: unknown): string {
+  if (value instanceof Date) return JSON.stringify(value.toISOString())
+  if (value === null || typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(item => (item === undefined ? 'null' : canonicalizeJson(item))).join(',')}]`
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([, entryValue]) => entryValue !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalizeJson(entryValue)}`).join(',')}}`
+  }
+  throw new TypeError(`Cannot canonicalize value of type ${typeof value}`)
 }
 
 /**
@@ -306,3 +355,18 @@ export class WeakMapWithValues<Key extends object, Value> {
 }
 
 export { PartialArguments, type LengthReadOptions } from './partial-json.ts'
+export { HIDDEN_VALUE, hideAuthorizationValues, hideTextSecrets } from './secret-text.ts'
+
+/**
+ * Compare two sets by membership.
+ * @param left - first set.
+ * @param right - second set.
+ * @returns true when both hold exactly the same members.
+ */
+export function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
+  if (left.size !== right.size) return false
+  for (const item of left) {
+    if (!right.has(item)) return false
+  }
+  return true
+}

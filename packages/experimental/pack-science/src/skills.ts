@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/orsus-skill'
+import { bundledSkillFromText, type SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackScienceError } from './errors.ts'
 
 /** Names of the four bundled skills shipped under `skills/<name>/SKILL.md`. */
@@ -31,22 +31,11 @@ export function loadBundledScienceSkill(file: URL): SkillRegistration {
   } catch (error: unknown) {
     throw new PackScienceError('A bundled science pack skill file cannot be read.', 'PACK_SCIENCE_CONFIG', { cause: error })
   }
-  const normalized = text.replaceAll('\r\n', '\n')
-  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(normalized)
-  const field = (key: string): string | undefined => new RegExp(`^${key}:\\s*(.+)$`, 'mu').exec(match?.[1] ?? '')?.[1]?.trim()
-  const name = field('name')
-  const description = field('description')
-  const content = (match?.[2] ?? '').trim()
-  if (match === null || name === undefined || name === '' || description === undefined || description === '' || content === '') {
+  const skill = bundledSkillFromText(text.replaceAll('\r\n', '\n'))
+  if (skill === undefined || skill.name === '' || skill.description === '' || skill.content === '') {
     throw new PackScienceError('A bundled science pack skill file lacks front matter with name, description, and body.', 'PACK_SCIENCE_CONFIG')
   }
-  return {
-    name,
-    description,
-    content,
-    source: 'bundled',
-    invocation: { modelInvocable: true, userInvocable: true },
-  }
+  return skill
 }
 
 /**

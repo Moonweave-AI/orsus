@@ -7,7 +7,7 @@ export type ShellSettingsLocaleKey =
   | 'title' | 'description' | 'executor' | 'bash' | 'pwsh'
   | 'sandboxAndApproval' | 'sessionPermissions'
   | 'timeoutMs' | 'timeoutMsHint' | 'maxOutputBytes' | 'maxOutputBytesHint'
-  | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
+  | 'overridden' | 'reset' | 'readOnly' | 'unavailable' | 'unavailableTitle'
   | 'save' | 'saving' | 'saveFailed' | 'invalidNumber'
 
 /** English copy. */
@@ -19,13 +19,14 @@ export const en: Record<ShellSettingsLocaleKey, string> = {
   sandboxAndApproval: 'Sandbox and approval',
   sessionPermissions: 'Set by Session permissions',
   description: 'Limit how long each command may run and how much it may output.',
-  timeoutMs: 'Command timeout (ms)',
-  timeoutMsHint: 'How long one command may run before it is terminated.',
-  maxOutputBytes: 'Output cap per stream (bytes)',
-  maxOutputBytesHint: 'Output beyond this spills to a temporary file rather than being lost.',
+  timeoutMs: 'Time limit per command (ms)',
+  timeoutMsHint: 'A command that runs longer is stopped.',
+  maxOutputBytes: 'Output limit (bytes)',
+  maxOutputBytesHint: 'Longer output is saved to a temporary file.',
   overridden: 'Overridden',
   reset: 'Reset to default',
   readOnly: 'This deployment stores settings read-only.',
+  unavailableTitle: 'These settings are not available',
   unavailable: 'This plugin is not loaded, so it cannot be configured right now.',
   save: 'Save',
   saving: 'Saving…',
@@ -44,11 +45,12 @@ export const zh: Record<ShellSettingsLocaleKey, string> = {
   description: '限制每条命令最多能跑多久、最多输出多少内容。',
   timeoutMs: '命令超时（毫秒）',
   timeoutMsHint: '单条命令允许运行多久，超时即终止。',
-  maxOutputBytes: '单流输出上限（字节）',
-  maxOutputBytesHint: '超出部分会转存到临时文件，而不是被丢弃。',
+  maxOutputBytes: '输出上限（字节）',
+  maxOutputBytesHint: '超出的部分会存到临时文件里。',
   overridden: '已覆盖',
   reset: '恢复默认',
   readOnly: '本部署的设置为只读。',
+  unavailableTitle: '这些设置暂时不可用',
   unavailable: '该插件当前未加载，暂时无法配置。',
   save: '保存',
   saving: '保存中…',
@@ -62,5 +64,8 @@ export const zh: Record<ShellSettingsLocaleKey, string> = {
  * @returns the labels the shared settings form renders.
  */
 export function formLabels(t: (key: ShellSettingsLocaleKey) => string): SettingsFormLabels {
-  return { unavailable: t('unavailable'), readOnly: t('readOnly'), saveFailed: t('saveFailed'), save: t('save'), saving: t('saving') }
+  return {
+    unavailableTitle: t('unavailableTitle'), unavailable: t('unavailable'), readOnly: t('readOnly'),
+    saveFailed: t('saveFailed'), save: t('save'), saving: t('saving'),
+  }
 }

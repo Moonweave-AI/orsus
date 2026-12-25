@@ -3,8 +3,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import {
-  Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconClockOutlineRegular, IconInfoOutlineRegular,
-  IconWarningOutlineRegular, StateDot, Tooltip,
+  Button, EmptyState, ErrorState,
+  IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconClockOutlineRegular, IconInfoOutlineRegular,
+  StateDot, Tooltip,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult } from '@moonweaveai/orsus-schedule/client'
 import { formatScheduleNextRun } from './schedule-format.ts'
@@ -37,6 +38,9 @@ type Props = DeliveryHistoryInjected & PropsLocale<'schedule.manager'> & {
  * @param props - Saved prompt text and locale.
  * @returns The prompt paragraph and, when its text exceeds two lines, the expand or collapse toggle.
  */
+const retryKey = (key: Failure['key']): 'delivery.refresh' | 'delivery.retry' =>
+  key === 'delivery.cursorError' ? 'delivery.refresh' : 'delivery.retry'
+
 function SavedPrompt({ prompt, t }: { prompt: string } & PropsLocale<'schedule.manager'>) {
   const ref = useRef<HTMLParagraphElement>(null)
   const id = useId()
@@ -124,7 +128,7 @@ export function DeliveryHistory({ id, sessionId, latestMessageId, timeZone, load
   const hasRecords = page !== undefined && page.records.length > 0
   return <div className={css.deliveryHistory} aria-busy={loading}>
     <div className={css.detailScroll}>
-      {loading && !hasRecords && <div className={css.empty} role="status" aria-label={t('delivery.loading')}>
+      {loading && !hasRecords && <div className={css.failure} role="status" aria-label={t('delivery.loading')}>
         <StateDot state="ongoing" />
       </div>}
       {/* The compact form concerns records already on screen; a failure with
@@ -132,22 +136,19 @@ export function DeliveryHistory({ id, sessionId, latestMessageId, timeZone, load
       {failure !== undefined && (hasRecords
         ? <div className={css.notice}>
           <p role="alert">{t(failure.key)}</p>
-          <Button variant="outline" size="sm" onClick={() => { void load(failure.before) }}>
-            {t(failure.key === 'delivery.cursorError' ? 'delivery.refresh' : 'delivery.retry')}
-          </Button>
+          <Button variant="secondary" size="sm" onClick={() => { void load(failure.before) }}>{t(retryKey(failure.key))}</Button>
         </div>
-        : <div className={css.empty}>
-          <IconWarningOutlineRegular size={24} className={css.emptyGlyph} />
-          <p role="alert" className={css.emptyTitle}>{t(failure.key)}</p>
-          <Button variant="outline" className={css.emptyAction} onClick={() => { void load(failure.before) }}>
-            {t(failure.key === 'delivery.cursorError' ? 'delivery.refresh' : 'delivery.retry')}
-          </Button>
-        </div>)}
-      {!loading && failure === undefined && page?.records.length === 0
-        && <div className={css.empty} role="status">
-          <IconClockOutlineRegular size={24} className={css.emptyGlyph} />
-          <h3>{t('delivery.empty')}</h3>
-        </div>}
+        : <ErrorState
+          compact
+          illustration={failure.key === 'delivery.notFound' ? 'missing' : 'history'}
+          title={t('delivery.errorTitle')}
+          desc={t(failure.key)}
+          retryLabel={t(retryKey(failure.key))}
+          onRetry={() => { void load(failure.before) }}
+        />)}
+      {!loading && failure === undefined && page?.records.length === 0 && <div role="status">
+        <EmptyState compact illustration="history" title={t('delivery.empty')} body={t('delivery.emptyBody')} />
+      </div>}
       {page?.records.map(record => <section key={record.messageId} className={css.delivery} aria-label={t('delivery.label')}>
         <IconClockOutlineRegular className={css.deliveryGlyph} />
         <div className={css.deliveryBody}>
@@ -157,7 +158,7 @@ export function DeliveryHistory({ id, sessionId, latestMessageId, timeZone, load
           {record.prompt !== undefined && <SavedPrompt prompt={record.prompt} t={t} />}
         </div>
       </section>)}
-      {page?.nextBefore !== undefined && failure === undefined && <Button variant="outline" disabled={loading}
+      {page?.nextBefore !== undefined && failure === undefined && <Button variant="secondary" size="sm" disabled={loading}
         onClick={() => { void load(page.nextBefore) }}>
         {t('delivery.loadMore')}
       </Button>}

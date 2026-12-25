@@ -19,7 +19,7 @@ import type {
   HarnessExecutionRequest,
   HarnessFamily,
 } from '@moonweaveai/orsus-subagent'
-import { assertUsableCwd, forwardHarnessApproval } from '@moonweaveai/orsus-subagent'
+import { harnessHandleOf, assertUsableCwd, forwardHarnessApproval } from '@moonweaveai/orsus-subagent'
 import {
   acpConfigurationFailure,
   DEFAULT_DISPOSE_EOF_GRACE_MS,
@@ -234,25 +234,7 @@ export async function launchAcpHarnessRun(
     signal: request.signal,
   }, spec)
 
-  return {
-    result: handle.result.then((res) => {
-      const text = res.output
-        .filter((block): block is { readonly type: 'text'; readonly text: string } => block.type === 'text')
-        .map(block => block.text)
-        .join('')
-      return {
-        output: text,
-        stopReason: res.stopReason,
-        ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
-        telemetry: handle.telemetry(),
-      }
-    }),
-    steer: message => handle.steer(message),
-    pause: () => handle.pause(),
-    resume: () => handle.resume(),
-    interrupt: () => { handle.interrupt() },
-    dispose: () => handle.dispose(),
-  }
+  return harnessHandleOf(handle)
 }
 
 /**

@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 import { loadDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
 
 async function withPreset(run: (root: string) => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-windows-preset-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-windows-preset-'))
   try {
     await mkdir(join(root, 'presets'))
     await mkdir(join(root, 'secrets'))

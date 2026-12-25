@@ -7,9 +7,7 @@
 import { useEffect, useState } from 'react'
 import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import {
-  IconChevronDownOutlineRegular, Menu, RiskConfirmation,
-} from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Menu, RiskConfirmation, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PermissionSettingsState } from './settings-store.ts'
 import type { PermissionSettingsKey } from './locales.ts'
 import { displayPermissionPreset, FULL_ACCESS_PRESET } from './presentation.ts'
@@ -89,8 +87,8 @@ export function PermissionRow({ load, select, usePermission, t, fullPage }: Perm
           align="end"
           portal
           anchor={(
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               className={css.selector}
               aria-label={fullPage ? `${title} · ${label}` : undefined}
               aria-haspopup="menu"
@@ -100,7 +98,7 @@ export function PermissionRow({ load, select, usePermission, t, fullPage }: Perm
             >
               {label}
               <IconChevronDownOutlineRegular className={css.chevron} />
-            </button>
+            </Button>
           )}
         />
       </div>

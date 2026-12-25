@@ -117,7 +117,7 @@ export interface DesktopUpdatePresentation {
 }
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
-export interface DshDesktopProductApi {
+export interface OrsusDesktopProductApi {
   readonly protocolVersion: 1
   readonly feeds: DesktopFeedBridge
   readonly browser: DesktopBrowserBridge
@@ -188,9 +188,9 @@ export const SCHEME = 'orsus-app'
  */
 export function assertDesktopSender(event: IpcMainInvokeEvent, hostnames: readonly string[]): void {
   const senderFrame = event.senderFrame
-  if (senderFrame === null) throw new Error('dsh desktop: rejected IPC without a sender frame')
+  if (senderFrame === null) throw new Error('orsus desktop: rejected IPC without a sender frame')
   const url = new URL(senderFrame.url)
   if (url.protocol !== `${SCHEME}:` || !hostnames.includes(url.hostname)) {
-    throw new Error('dsh desktop: rejected IPC from an unowned renderer')
+    throw new Error('orsus desktop: rejected IPC from an unowned renderer')
   }
 }

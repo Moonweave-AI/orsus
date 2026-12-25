@@ -339,6 +339,12 @@ export class InMemoryExecution {
       || kernel.policy.sessionId !== spec.sandboxPolicy.sessionId)) {
       throw new Error('persistent PTC: release the retained environment before changing its sandbox policy')
     }
+    // A kernel's file grants are fixed at launch, so one started before a folder was added cannot write it.
+    if (kernel && !kernel.closed && spec.stateOwner !== undefined
+      && String(kernel.policy.writableFolders ?? []) !== String(spec.sandboxPolicy.writableFolders ?? [])) {
+      await this.release(spec.stateOwner)
+      kernel = undefined
+    }
     let code: string
     try { code = stripTypeScriptTypes(spec.program) } catch (error: unknown) {
       const output = persistentOutput(this.config.maxOutputBytes)

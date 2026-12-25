@@ -1,12 +1,5 @@
 # Document preview
 
-## Sidebar tabs
-
-- Default tab: Files
-- Files close buttons (alone -> with guide -> restored): 1 -> 1 -> 1
-- Manual guide close buttons: 1
-- Add buttons (Files -> guide -> Files): 1 -> 0 -> 1
-
 ## Markdown
 
 - Heading: Markdown smoke
@@ -37,7 +30,7 @@
 ## PDF
 
 - Viewer menu hidden: true
-- Worker: dsh-pdf
+- Worker: orsus-pdf
 - Continuous pages: 2
 - Zoom reveal: hidden -> bottom hover -> delayed hidden
 - Zoom modes: fit width -> 100% -> 150% -> fit width

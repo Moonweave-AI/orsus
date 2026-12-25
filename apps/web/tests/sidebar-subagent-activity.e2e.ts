@@ -19,7 +19,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, saveFailureShot, sidebarRows } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/sidebar-subagent-activity', import.meta.url))
 const RUNNING_OWNER_EXPECTED = join(SNAPSHOT_DIR, 'owner-running.expected.md')
@@ -136,18 +136,20 @@ describe('web e2e: sidebar subagent activity', () => {
 
   it('pins a running descendant on its visible idle owner row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-subagent-activity'))
-    const sidebar = page.getByRole('tree', { name: 'Work sessions' })
-    const ownerRow = sidebar.getByRole('treeitem', { name: /1 subagent running Delegate a background job/ })
+    const sidebar = page.getByRole('group', { name: 'Work sessions' })
+    const ownerRow = sidebarRows(sidebar, { name: /1 subagent running Delegate a background job/ })
     await ownerRow.waitFor({ timeout: 10_000 })
+    // The row is listed under "Ungrouped" until the Workspace attachment reaches the page.
+    await sidebar.getByRole('button', { name: /^Ungrouped/ }).waitFor({ state: 'detached', timeout: 10_000 })
     expect(parentHandle.agent.status).toBe('idle')
     await compareOrRefreshGolden(
       RUNNING_OWNER_EXPECTED,
-      await captureStableAria(page, '[role="tree"][aria-label="Work sessions"]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[role="group"][aria-label="Work sessions"]', scaffold.workspaceCwd),
       MODE,
     )
     expect(await ownerRow.locator('[data-state="ongoing"]').count()).toBe(1)
     await ownerRow.click()
-    const runningTrigger = page.getByRole('button', { name: '1 subagent running' })
+    const runningTrigger = page.getByRole('button', { name: '1 subagent running', exact: true })
     await runningTrigger.waitFor({ timeout: 10_000 })
     expect(await runningTrigger.locator('[data-state="ongoing"]').count()).toBe(1)
     await assertFixtureInventory(SNAPSHOT_DIR, ['owner-running.expected.md'])

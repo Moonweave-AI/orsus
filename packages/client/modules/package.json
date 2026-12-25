@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-client-modules",
-  "description": "Client module system, dual-face: node half composes the __ORSUS_BOOT__ entry graph (incremental dsh.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam",
+  "description": "Client module system, dual-face: node half composes the __ORSUS_BOOT__ entry graph (incremental orsus.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"

@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/heartbeat.md
 /resident-heartbeat:
-  en: 0937e17c3adabb1a
-  zh: 7fe31e3aa325e961
+  en: f6556fdf6df3129a
+  zh: 13d3efa6a315e3a7
 /resident-heartbeat/charter-section:
-  en: 69e37350e258d54f
-  zh: 8df47de3397dad7e
+  en: a42cd2ea644066f0
+  zh: d3d4fa4927bafb37
 /resident-heartbeat/agenda-classes:
   en: d1da36fcc1dceb36
   zh: b7fddf96e59eeb30

@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en as commonEn, zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/index.ts'
 import { ContextMeter, type ContextMeterProps } from '../src/client/skeleton/ContextMeter.tsx'
 import { contextOccupancy } from '../src/client/context-occupancy.ts'
-import css from '../src/client/skeleton/ContextMeter.module.css'
 import { en, zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -14,10 +13,10 @@ afterEach(cleanup)
 const t = makeTranslate(zh, commonZh) as ContextMeterProps['t']
 const tEn = makeTranslate(en, commonEn) as ContextMeterProps['t']
 
-const BREAKDOWN = { systemTokens: 120, toolsTokens: 21_500, messageTokens: 477_000 }
+const BREAKDOWN = { systemTokens: 120, toolsTokens: 21_500, messageTokens: 477_000, filesTokens: 0 }
 
-const segmentClass = css.segment
-if (segmentClass === undefined) throw new Error('segment class missing from ContextMeter.module.css')
+/** The coloured parts of the one bar; the free part is the last. */
+const barParts = (panel: HTMLElement): number => panel.querySelectorAll('figure > [aria-hidden] > i').length
 
 function projections(values: Record<string, unknown>): ContextMeterProps['useProjection'] {
   return (key: string) => values[key]
@@ -51,10 +50,10 @@ describe('ContextMeter', () => {
     })
     fireEvent.click(view.getByRole('button', { name: '上下文已用 47%' }))
     const panel = view.queryByRole('dialog')!
-    expect(panel.getElementsByClassName(segmentClass)).toHaveLength(4)
-    expect(panel.textContent).toContain('文件~20K')
-    expect(panel.textContent).toContain('对话消息~35K')
-    expect(panel.textContent).not.toContain('对话消息~55K')
+    expect(barParts(panel)).toBe(5)
+    expect(panel.textContent).toContain('文件20K')
+    expect(panel.textContent).toContain('对话消息35K')
+    expect(panel.textContent).not.toContain('对话消息55K')
   })
 
   it('recalculates occupancy immediately across model-window switches', () => {
@@ -93,34 +92,27 @@ describe('ContextMeter', () => {
     expect(view.queryByRole('dialog')).toBeNull()
     fireEvent.click(trigger)
     const panel = view.queryByRole('dialog')!
-    expect(panel.textContent).toContain('~32K / 128K')
-    expect(panel.textContent).toContain('25%')
-    expect(panel.textContent).toContain('上下文已用')
-    expect(panel.textContent).toContain('系统提示词~120')
-    expect(panel.textContent).toContain('工具定义~21.5K')
-    expect(panel.textContent).toContain('对话消息~477K')
-    // The occupancy bar splits into one colored segment per composition row.
-    expect(panel.getElementsByClassName(segmentClass)).toHaveLength(3)
+    expect(panel.textContent).toContain('32K / 128K')
+    expect(panel.textContent).toContain('系统提示词1200.0%')
+    expect(panel.textContent).toContain('系统工具21.5K1.1%')
+    expect(panel.textContent).toContain(zh['context.estimate'])
+    expect(panel.textContent).toContain('对话消息477K')
+    expect(panel.textContent).toContain('可用空间96K75.0%')
+    // One part per composition row, then the free part.
+    expect(barParts(panel)).toBe(4)
     // Clicking the trigger again toggles the panel shut.
     fireEvent.click(trigger)
     expect(view.queryByRole('dialog')).toBeNull()
   })
 
-  it('lets each locale own the headline word order around the reading', () => {
+  it('states the reading and the panel name in the active locale', () => {
     const values = {
       contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 },
       contextBreakdown: BREAKDOWN,
     }
-    const zhView = meter(values)
-    fireEvent.click(zhView.getByRole('button', { name: '上下文已用 25%' }))
-    // The reading follows the label in Chinese and leads it in English; both
-    // headers read as one sentence rather than a concatenated fragment.
-    expect(zhView.queryByRole('dialog')!.textContent)
-      .toMatch(/^上下文已用25%/)
     const enView = meter(values, tEn)
     fireEvent.click(enView.getByRole('button', { name: '25% of context used' }))
-    expect(enView.queryByRole('dialog', { name: 'of context used' })!.textContent)
-      .toMatch(/^25%of context used/)
+    expect(enView.getByRole('dialog', { name: 'Context' }).textContent).toContain(en['context.estimate'])
   })
 
   it('draws no bar segment at zero occupancy', () => {
@@ -130,10 +122,9 @@ describe('ContextMeter', () => {
     })
     fireEvent.click(view.getByRole('button', { name: '上下文已用 0%' }))
     const panel = view.queryByRole('dialog')!
-    // `.segment` carries a min-width, so a zero-width part would still paint a
-    // filled sliver over an empty context.
-    expect(panel.getElementsByClassName(segmentClass)).toHaveLength(0)
-    expect(panel.textContent).toContain('~0 / 128K')
+    // A part carries a minimum width, so an empty context draws only the free part.
+    expect(barParts(panel)).toBe(1)
+    expect(panel.textContent).toContain('0 / 128K')
   })
 
   it('reads the ring from the projected figure so a compaction shows at once', () => {
@@ -145,18 +136,18 @@ describe('ContextMeter', () => {
     })
     const trigger = view.getByRole('button', { name: '上下文已用 2%' })
     fireEvent.click(trigger)
-    expect(view.queryByRole('dialog')!.textContent).toContain('~3K / 128K')
+    expect(view.queryByRole('dialog')!.textContent).toContain('3K / 128K')
   })
 
   it('omits the composition rows while the contextBreakdown projection is absent', () => {
     const view = meter({ contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 } })
     fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
     const panel = view.queryByRole('dialog')!
-    expect(panel.textContent).toContain('~32K / 128K')
+    expect(panel.textContent).toContain('32K / 128K')
     expect(panel.textContent).not.toContain('系统提示词')
     expect(panel.textContent).not.toContain('对话消息')
-    // Without composition shares, the bar falls back to one plain segment.
-    expect(panel.getElementsByClassName(segmentClass)).toHaveLength(1)
+    // Without composition shares, the bar is the used and the free part.
+    expect(barParts(panel)).toBe(2)
   })
 
   it('closes when capacity disappears and stays closed when it returns', () => {
@@ -197,9 +188,101 @@ describe('ContextMeter', () => {
     expect(view.queryByRole('dialog')).not.toBeNull()
     fireEvent.pointerDown(document.body)
     expect(view.queryByRole('dialog')).toBeNull()
-    // Escape.
+    // Escape consumes the event so higher-level shortcuts do not also fire.
     openPanel()
-    fireEvent.keyDown(document, { key: 'Escape' })
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    fireEvent(document, esc)
+    expect(esc.defaultPrevented).toBe(true)
     expect(view.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('ContextMeter sources and compaction threshold', () => {
+  const values = (compactAt: number | null, compactedAt: number | null = null) => ({
+    contextPressure: { pressureTokens: 100_000, contextWindow: 400_000 },
+    contextBreakdown: {
+      systemTokens: 8_000, toolsTokens: 30_000, messageTokens: 60_000, filesTokens: 0,
+      detail: {
+        mcpTools: [{ name: 'docs · find', tokens: 10_000 }], deferredMcpTools: [{ name: 'docs · read', tokens: 2_000 }],
+        deferredSystemTokens: 1_500_000, skills: [{ name: 'review', tokens: 3_000 }], skillsTokens: 3_000,
+        memory: [{ name: 'AGENTS.md', tokens: 700 }], memoryTokens: 700, compactedAt, compactAt,
+      },
+    },
+  })
+  const access = (recorded = true) => ({
+    read: vi.fn(() => Promise.resolve({ auto: 320_000, choices: [300_000, 200_000], serverInstructionTokens: 1_000 })),
+    choose: vi.fn(() => Promise.resolve(recorded)),
+  })
+
+  async function open(compactAt: number | null, budget = access(), locked = false) {
+    const view = render(<ContextMeter useProjection={projections(values(compactAt))} t={t} budget={budget} locked={locked} />)
+    fireEvent.click(view.getByRole('button', { name: /上下文已用/ }))
+    await view.findByRole('button', { name: '自动压缩阈值' })
+    return view
+  }
+
+  it('lists each source and expands its entries', async () => {
+    const view = await open(null)
+    const panel = view.getByRole('dialog')
+    for (const text of ['MCP 工具10K', '系统工具20K', '系统提示词7K', 'MCP 服务器指令1K', '技能3K', '记忆文件700', '1.5M']) {
+      expect(panel.textContent).toContain(text)
+    }
+    const list = view.getByRole('button', { name: /^记忆文件\s*1$/ })
+    fireEvent.click(list)
+    expect(panel.textContent).toContain('AGENTS.md')
+    fireEvent.click(list)
+    expect(panel.textContent).not.toContain('AGENTS.md')
+  })
+
+  it('records a chosen threshold and measures against it', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const budget = access()
+    const view = await open(200_000, budget)
+    expect(view.getByRole('button', { name: '上下文已用 50%' })).toBeTruthy()
+    const trigger = view.getByRole('button', { name: '自动压缩阈值' })
+    fireEvent.click(trigger)
+    fireEvent.click(view.getByRole('option', { name: '300K' }))
+    expect(budget.choose).toHaveBeenCalledWith(300_000)
+    expect(view.queryByRole('listbox')).toBeNull()
+  })
+
+  it('moves through the choices by keyboard and closes on Escape or focus loss', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const view = await open(null, access(false))
+    const trigger = view.getByRole('button', { name: '自动压缩阈值' })
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    const options = view.getAllByRole('option')
+    for (const [key, index] of [['ArrowDown', 1], ['End', 2], ['Home', 0], ['ArrowUp', 2]] as const) {
+      fireEvent.keyDown(document.activeElement!, { key })
+      expect(document.activeElement).toBe(options[index])
+    }
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(view.queryByRole('listbox')).toBeNull()
+    expect(view.queryByRole('dialog')).not.toBeNull()
+    fireEvent.click(trigger)
+    fireEvent.blur(view.getByRole('listbox'), { relatedTarget: null })
+    expect(view.queryByRole('listbox')).toBeNull()
+    fireEvent.click(trigger)
+    fireEvent.click(view.getByRole('option', { name: /200K/ }))
+    expect((await view.findByRole('alert')).textContent).toBe(zh['context.compactFailed'])
+  })
+
+  it('takes no choice while locked', async () => {
+    const view = await open(null, access(), true)
+    expect(view.getByRole('button', { name: '自动压缩阈值' })).toHaveProperty('disabled', true)
+    fireEvent.keyDown(view.getByRole('button', { name: '自动压缩阈值' }), { key: 'ArrowDown' })
+    expect(view.queryByRole('listbox')).toBeNull()
+  })
+
+  it.each([
+    [1_000, '上次压缩于刚刚'],
+    [5 * 60_000, '5'],
+    [3 * 3_600_000, '3'],
+    [2 * 86_400_000, '2'],
+    [90 * 86_400_000, '90'],
+  ])('states the age of the last compaction %i ms ago', async (age, text) => {
+    const view = render(<ContextMeter useProjection={projections(values(null, Date.now() - age))} t={t} />)
+    fireEvent.click(view.getByRole('button', { name: /上下文已用/ }))
+    expect(view.getByRole('dialog').textContent).toContain(age === 1_000 ? zh['context.compacted.now'] : text)
   })
 })

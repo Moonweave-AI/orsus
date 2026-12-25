@@ -54,7 +54,8 @@ export class ComposerBlockRegistry implements ComposerBlocks {
   }
 
   private resolve(sessionId: SessionId): ComposerBlock | undefined {
-    return this.sharedBlocks.values().next().value ?? this.sessionBlocks.get(sessionId)
+    return [...this.sharedBlocks].find(block => block.exceptSessions?.includes(sessionId) !== true)
+      ?? this.sessionBlocks.get(sessionId)
   }
 
   private refresh(): void {

@@ -1,4 +1,4 @@
-/** Immutable task evidence selections, independent of mutable working-page heads. @module dsh-space/task-candidate */
+/** Immutable task evidence selections, independent of mutable working-page heads. @module orsus-space/task-candidate */
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'

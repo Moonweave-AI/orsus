@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-client-ui-primitives/kit/shared/PersonPicker
  */
 
+import { Button } from '../../Button.tsx'
 import { Fragment, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, Search, User, UserX } from 'lucide-react'
 import { MenuSurface } from '../../MenuSurface.tsx'
@@ -15,6 +16,7 @@ import { I } from '../Icon.tsx'
 import { useLabT } from './copy.ts'
 import { Popover } from './Popover.tsx'
 import css from '../kit.module.css'
+import { isComposingKey } from '../../keyboard-composition.ts'
 
 /** One selectable human or agent entry in {@link PersonPicker}. */
 export interface PersonPickerItem {
@@ -77,6 +79,8 @@ interface PersonPickerBaseProps {
   readonly size?: 'sm' | undefined
   /** Show a localized Agent badge next to agent names (default `true`). */
   readonly showAgentBadge?: boolean | undefined
+  /** Show the state dot of agents while they are idle too, as {@link PersonAvatar} `presence` does. */
+  readonly presence?: boolean | undefined
   /** Optional localized Agent badge text override. */
   readonly agentBadgeLabel?: string | undefined
   /** Optional localized heading for the Humans section. */
@@ -143,6 +147,7 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
     align = 'start',
     size,
     showAgentBadge = true,
+    presence,
     agentBadgeLabel,
     humansLabel,
     agentsLabel,
@@ -240,6 +245,7 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
             kind={first.kind}
             avatar={first.avatar}
             online={first.online}
+            presence={presence}
             size={18}
           />
           <span className={css.trunc}>{first.name}</span>
@@ -249,7 +255,7 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
     }
     return (
       <span className={cx(css.row, css.gap2, css.grow, css.trunc)}>
-        <AvatarStack people={selectedItems} max={3} size={18} />
+        <AvatarStack people={selectedItems} max={3} size={18} presence={presence} />
         <span className={css.trunc}>{t('selected', { length: selectedItems.length })}</span>
       </span>
     )
@@ -304,7 +310,7 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
                 value={query}
                 onChange={(event) => { setQuery(event.target.value) }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  if (event.key === 'Enter' && !isComposingKey(event)) {
                     event.preventDefault()
                     if (firstEnabledPerson !== undefined) pickPerson(firstEnabledPerson)
                     else if (showUnassigned) pickUnassigned()
@@ -370,6 +376,7 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
                         kind={person.kind}
                         avatar={person.avatar}
                         online={person.online}
+                        presence={presence}
                         size={20}
                       />
                       <span className={cx(css.grow, css.col)} style={{ minWidth: 0 }}>
@@ -391,13 +398,9 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
           {(footer !== undefined || (isMultiple && selectedIds.length > 0)) && (
             <div className={css.selFoot}>
               {isMultiple && selectedIds.length > 0 && (
-                <button
-                  type="button"
-                  className={cx(css.selClear, css.tCaption, css.c2)}
-                  onClick={() => { props.onChange([]) }}
-                >
+                <Button size="xs" className={css.selClear} onClick={() => { props.onChange([]) }}>
                   {clearLabel ?? t('clear')} ({selectedIds.length})
-                </button>
+                </Button>
               )}
               <span className={css.grow} />
               {footer}

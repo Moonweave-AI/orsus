@@ -16,4 +16,4 @@ if [ -x "$resources/../MacOS/Orsus" ]; then
 else
   binary="$resources/../orsus"
 fi
-ELECTRON_RUN_AS_NODE=1 exec "$binary" --expose-internals "$resources/app.asar/dsh/node_modules/@moonweaveai/orsus-desktop-host/lib/cli.js" "$@"
+ELECTRON_RUN_AS_NODE=1 exec "$binary" --expose-internals "$resources/app.asar/orsus/node_modules/@moonweaveai/orsus-desktop-host/lib/cli.js" "$@"

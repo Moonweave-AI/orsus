@@ -69,11 +69,11 @@ interface RowAnchor {
 
 async function openSeed(page: Page): Promise<void> {
   // Search collapsed into a header action; expand it before filling.
-  const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+  const searchButton = page.getByRole('button', { name: 'Find sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByRole('textbox', { name: 'Search work session names', exact: true })
+  const search = page.getByRole('textbox', { name: 'Session, workspace or agent', exact: true })
   await search.fill(FIXTURE.markers.user(1))
-  const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  const result = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
   await expect.poll(() => result.count(), { timeout: 60_000 }).toBe(1)
   await result.click()
   await page.getByRole('tab', { name: 'Trajectory', exact: true }).waitFor({ timeout: 30_000 })
@@ -186,7 +186,7 @@ describe('web e2e: Trajectory virtualization over tail-paged history', () => {
   let replayDir: string
 
   beforeAll(async () => {
-    replayDir = await mkdtemp(join(tmpdir(), 'dsh-trajectory-virtualization-'))
+    replayDir = await mkdtemp(join(tmpdir(), 'orsus-trajectory-virtualization-'))
     const replayFixture = join(replayDir, sessionFixtureName(0, SESSION_FORMAT_VERSION))
     const replayOverride = join(replayDir, 'replay.override.json')
     await writeFile(replayFixture, FIXTURE.log)

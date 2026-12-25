@@ -7,13 +7,14 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  Check, Copy, Download, ExternalLink, FileSpreadsheet, FileText, Minus, Plus, Presentation,
+  Check, Copy, Download, ExternalLink, FileSpreadsheet, Minus, Plus, Presentation,
 } from 'lucide-react'
 import {
   FileTypeIcon, MarkdownText, defaultIntelligentMarkdownLabels,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PeekOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import { Button, EmptyState, IconButton } from './kit.ts'
 import { k } from './cx.ts'
 import { fmtSize, pathStr, type FNode } from './data.ts'
 import { EditorSkeleton, ImageView } from './Editor.tsx'
@@ -162,7 +163,7 @@ function CsvTablePreview({ text, delimiter, t }: {
   const parsed = useMemo(() => parseDelimitedTable(text, delimiter), [text, delimiter])
   const header = parsed.rows[0]
   if (header === undefined) {
-    return <div className={k('fl-peek-empty')}>{t('entity.emptyPreview')}</div>
+    return <EmptyState compact illustration="docs" title={t('entity.emptyPreview')} body={t('peek.noTextBody')} />
   }
   const bodyRows = parsed.rows.slice(1)
   const colCount = Math.max(header.length, ...bodyRows.map(r => r.length))
@@ -210,9 +211,8 @@ function OfficePreviewBody({ preview, t }: {
         {sheets.length > 1 && (
           <div className={k('fl-peek-sheet-tabs')} role="tablist">
             {sheets.map((entry, idx) => (
-              <button
+              <Button variant="ghost" size="xs"
                 key={`${entry.name}-${idx}`}
-                type="button"
                 role="tab"
                 aria-selected={idx === activeSheet}
                 className={k('fl-peek-seg-btn')}
@@ -221,7 +221,7 @@ function OfficePreviewBody({ preview, t }: {
               >
                 <FileSpreadsheet size={12} aria-hidden="true" />
                 <span>{entry.name}</span>
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -247,7 +247,7 @@ function OfficePreviewBody({ preview, t }: {
         {preview.slides.map(slide => (
           <section key={slide.index} className={k('fl-peek-slide')}>
             <div className={k('fl-peek-slide-head')}>
-              <Presentation size={13} aria-hidden="true" />
+              <Presentation size={14} aria-hidden="true" />
               <span>{t('peek.slideIndex', { index: slide.index })}</span>
             </div>
             {slide.lines.map((line, li) => (
@@ -270,7 +270,7 @@ function OfficePreviewBody({ preview, t }: {
     )
   }
 
-  return <div className={k('fl-peek-empty')}>{t('peek.binaryUnavailable')}</div>
+  return <EmptyState compact illustration="docs" title={t('peek.noPreview')} body={t('peek.binaryUnavailable')} />
 }
 
 function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
@@ -419,8 +419,11 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
     return () => { cancelled = true }
   }, [binary, format, node])
 
+  // The file that the system app could not open.
+  const [notOpened, setNotOpened] = useState<string | null>(null)
+
   if (node === undefined) {
-    return <div className={k('fl-peek-empty')}>{t('peek.notFound')}</div>
+    return <EmptyState compact illustration="missing" title={t('peek.notFound')} body={t('peek.notFoundBody')} />
   }
 
   const textBody = node.body
@@ -456,13 +459,27 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
     }
   }
 
-  const openSystemApp = (): void => {
+  const openSystemApp = async (): Promise<void> => {
+    let opened: boolean | undefined
     try {
-      void runtime().openWithSystemApp?.(relPath)
-    } catch (_unbound: unknown) {
-      // No bound runtime.
+      opened = await runtime().openWithSystemApp?.(relPath)
+    } catch (_unavailable: unknown) {
+      // No bound runtime, or the Host refused; both read as not opened.
     }
+    setNotOpened(opened === true ? null : node.id)
   }
+
+  /** What a preview shows when the page cannot render the file itself. */
+  const fileFallback = (message: 'peek.binaryUnavailable' | 'peek.mediaUnavailable'): ReactNode => (
+    <EmptyState
+      compact
+      illustration="docs"
+      title={t(message === 'peek.mediaUnavailable' ? 'peek.mediaFailed' : 'peek.noPreview')}
+      body={t(message)}
+      hint={notOpened === node.id ? <span role="alert">{t('openInAppUnavailable')}</span> : undefined}
+      action={<Button variant="primary" onClick={() => { void openSystemApp() }}>{t('openWithSystemApp')}</Button>}
+    />
+  )
 
   return (
     <div className={k('fl-peek')} data-file-peek={node.id} data-file-peek-format={format}>
@@ -480,8 +497,7 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
         <div className={k('fl-peek-actions')}>
           {hasModeToggle && (
             <div className={k('fl-peek-seg')} role="tablist">
-              <button
-                type="button"
+              <Button variant="ghost" size="xs"
                 role="tab"
                 aria-selected={mode === 'preview'}
                 className={k('fl-peek-seg-btn')}
@@ -489,9 +505,8 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
                 onClick={() => { setMode('preview') }}
               >
                 {t('peek.modePreview')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="ghost" size="xs"
                 role="tab"
                 aria-selected={mode === 'raw'}
                 className={k('fl-peek-seg-btn')}
@@ -499,111 +514,93 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
                 onClick={() => { setMode('raw') }}
               >
                 {t('peek.modeRaw')}
-              </button>
+              </Button>
             </div>
           )}
-          {isTextFormat && textBody !== undefined && (
-            <button type="button" className={k('fl-peek-btn')} onClick={handleCopy} aria-label={copied ? t('peek.copied') : t('peek.copy')}>
-              {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+          {isTextFormat && (
+            <Button variant="ghost" size="xs" disabled={textBody === undefined} onClick={handleCopy} aria-label={copied ? t('peek.copied') : t('peek.copy')}>
+              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
               <span>{copied ? t('peek.copied') : t('peek.copy')}</span>
-            </button>
+            </Button>
           )}
-          {(textBody !== undefined || binary !== null) && (
-            <button type="button" className={k('fl-peek-btn')} onClick={handleDownload} aria-label={t('download')}>
-              <Download size={13} aria-hidden="true" />
-              <span>{t('download')}</span>
-            </button>
-          )}
-          <button type="button" className={k('fl-peek-btn')} onClick={() => { openInFiles(node.id) }}>
-            <ExternalLink size={13} aria-hidden="true" />
+          <Button variant="ghost" size="xs" disabled={textBody === undefined && binary === null} onClick={handleDownload} aria-label={t('download')}>
+            <Download size={14} aria-hidden="true" />
+            <span>{t('download')}</span>
+          </Button>
+          <Button variant="secondary" size="xs" onClick={() => { openInFiles(node.id) }}>
+            <ExternalLink size={14} aria-hidden="true" />
             <span>{t('peek.openInFiles')}</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       <div className={k('fl-peek-body')}>
-        {isTextFormat ? (
-          loadingText && textBody === undefined ? (
-            <EditorSkeleton />
-          ) : textBody === undefined ? (
-            <div className={k('fl-peek-empty')}>{t('entity.emptyPreview')}</div>
-          ) : format === 'markdown' && mode === 'preview' ? (
-            <div className={k('fl-peek-md')} data-file-peek-markdown="">
-              <MarkdownText text={textBody} labels={defaultIntelligentMarkdownLabels} variant="compact" />
-            </div>
-          ) : format === 'html' && mode === 'preview' ? (
-            <iframe className={k('fl-peek-iframe')} title={node.name} sandbox="" srcDoc={textBody} />
-          ) : format === 'csv' && mode === 'preview' ? (
-            <CsvTablePreview text={textBody} delimiter={node.name.toLowerCase().endsWith('.tsv') ? '\t' : ','} t={t} />
-          ) : (
-            <CodeBlockPreview node={node} text={textBody} />
-          )
-        ) : format === 'image' ? (
-          <ImageView file={node} src={binary?.url} />
-        ) : loadingBinary || loadingOffice ? (
-          <EditorSkeleton />
-        ) : format === 'pdf' ? (
-          binary !== null ? (
-            <div className={k('fl-peek-pdf')} data-file-peek-pdf="">
-              <div className={k('fl-peek-pdf-bar')}>
-                <button type="button" className={k('fl-peek-btn')} aria-label={t('peek.zoomOut')} onClick={() => { setPdfZoom(z => Math.max(50, z - 15)) }}><Minus size={13} /></button>
-                <span className={k('fl-peek-zoom-txt')}>{`${pdfZoom}%`}</span>
-                <button type="button" className={k('fl-peek-btn')} aria-label={t('peek.zoomIn')} onClick={() => { setPdfZoom(z => Math.min(200, z + 15)) }}><Plus size={13} /></button>
-                <button type="button" className={k('fl-peek-btn')} onClick={() => { setPdfZoom(100) }}>{t('peek.zoomReset')}</button>
+        <div className={k('fl-peek-stage')} data-file-peek-stage="">
+          {isTextFormat ? (
+            loadingText && textBody === undefined ? (
+              <EditorSkeleton />
+            ) : textBody === undefined ? (
+              <EmptyState compact illustration="docs" title={t('entity.emptyPreview')} body={t('peek.noTextBody')} />
+            ) : format === 'markdown' && mode === 'preview' ? (
+              <div className={k('fl-peek-md')} data-file-peek-markdown="">
+                <MarkdownText text={textBody} labels={defaultIntelligentMarkdownLabels} variant="compact" />
               </div>
-              <iframe
-                src={binary.url}
-                title={node.name}
-                className={k('fl-peek-iframe')}
-                style={pdfZoom === 100 ? undefined : { transform: `scale(${pdfZoom / 100})`, transformOrigin: 'top center' }}
-              />
-            </div>
+            ) : format === 'html' && mode === 'preview' ? (
+              <iframe className={k('fl-peek-iframe')} title={node.name} sandbox="" srcDoc={textBody} />
+            ) : format === 'csv' && mode === 'preview' ? (
+              <CsvTablePreview text={textBody} delimiter={node.name.toLowerCase().endsWith('.tsv') ? '\t' : ','} t={t} />
+            ) : (
+              <CodeBlockPreview node={node} text={textBody} />
+            )
+          ) : loadingBinary || loadingOffice ? (
+            <EditorSkeleton />
+          ) : format === 'image' ? (
+            <ImageView file={node} src={binary?.url} />
+          ) : format === 'pdf' ? (
+            binary !== null ? (
+              <div className={k('fl-peek-pdf')} data-file-peek-pdf="">
+                <div className={k('fl-peek-pdf-bar')}>
+                  <IconButton size="xs" icon={Minus} label={t('peek.zoomOut')} onClick={() => { setPdfZoom(z => Math.max(50, z - 15)) }} />
+                  <span className={k('fl-peek-zoom-txt')}>{`${pdfZoom}%`}</span>
+                  <IconButton size="xs" icon={Plus} label={t('peek.zoomIn')} onClick={() => { setPdfZoom(z => Math.min(200, z + 15)) }} />
+                  <Button variant="ghost" size="xs" onClick={() => { setPdfZoom(100) }}>{t('peek.zoomReset')}</Button>
+                </div>
+                <iframe
+                  src={binary.url}
+                  title={node.name}
+                  className={k('fl-peek-iframe')}
+                  style={pdfZoom === 100 ? undefined : { transform: `scale(${pdfZoom / 100})`, transformOrigin: 'top center' }}
+                />
+              </div>
+            ) : (
+              fileFallback('peek.binaryUnavailable')
+            )
+          ) : format === 'office' ? (
+            officePreview !== null && officePreview.format !== 'unsupported' ? (
+              <OfficePreviewBody preview={officePreview} t={t} />
+            ) : (
+              fileFallback('peek.binaryUnavailable')
+            )
+          ) : format === 'audio' ? (
+            binary !== null ? (
+              <div className={k('fl-peek-media')} data-file-peek-audio="">
+                <audio controls src={binary.url} className={k('fl-peek-audio')} />
+              </div>
+            ) : (
+              fileFallback('peek.mediaUnavailable')
+            )
+          ) : format === 'video' ? (
+            binary !== null ? (
+              <div className={k('fl-peek-media')} data-file-peek-video="">
+                <video controls src={binary.url} className={k('fl-peek-video')} />
+              </div>
+            ) : (
+              fileFallback('peek.mediaUnavailable')
+            )
           ) : (
-            <div className={k('fl-peek-empty')}>
-              <FileText size={20} aria-hidden="true" />
-              <span>{t('peek.binaryUnavailable')}</span>
-              <button type="button" className={k('fl-peek-btn')} onClick={openSystemApp}>{t('openWithSystemApp')}</button>
-            </div>
-          )
-        ) : format === 'office' ? (
-          officePreview !== null && officePreview.format !== 'unsupported' ? (
-            <OfficePreviewBody preview={officePreview} t={t} />
-          ) : (
-            <div className={k('fl-peek-empty')}>
-              <FileText size={20} aria-hidden="true" />
-              <span>{t('peek.binaryUnavailable')}</span>
-              <button type="button" className={k('fl-peek-btn')} onClick={openSystemApp}>{t('openWithSystemApp')}</button>
-            </div>
-          )
-        ) : format === 'audio' ? (
-          binary !== null ? (
-            <div className={k('fl-peek-media')} data-file-peek-audio="">
-              <audio controls src={binary.url} className={k('fl-peek-audio')} />
-            </div>
-          ) : (
-            <div className={k('fl-peek-empty')}>
-              <span>{t('peek.mediaUnavailable')}</span>
-              <button type="button" className={k('fl-peek-btn')} onClick={openSystemApp}>{t('openWithSystemApp')}</button>
-            </div>
-          )
-        ) : format === 'video' ? (
-          binary !== null ? (
-            <div className={k('fl-peek-media')} data-file-peek-video="">
-              <video controls src={binary.url} className={k('fl-peek-video')} />
-            </div>
-          ) : (
-            <div className={k('fl-peek-empty')}>
-              <span>{t('peek.mediaUnavailable')}</span>
-              <button type="button" className={k('fl-peek-btn')} onClick={openSystemApp}>{t('openWithSystemApp')}</button>
-            </div>
-          )
-        ) : (
-          <div className={k('fl-peek-empty')}>
-            <FileText size={20} aria-hidden="true" />
-            <span>{t('peek.binaryUnavailable')}</span>
-            <button type="button" className={k('fl-peek-btn')} onClick={openSystemApp}>{t('openWithSystemApp')}</button>
-          </div>
-        )}
+            fileFallback('peek.binaryUnavailable')
+          )}
+        </div>
       </div>
     </div>
   )

@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-24-bounded-session-log-upload.md
 /agent-note-bounded-deepseek-session-log-upload:
-  en: d35839d24f5704a7
-  zh: 8bc7e460fd3bd936
+  en: d648847fd55d7fa9
+  zh: 5c6376a51d28c5b8
 /agent-note-bounded-deepseek-session-log-upload/problem:
   en: b6b54d7ee8810f7e
   zh: b0fdfa6c2c3cc224
 /agent-note-bounded-deepseek-session-log-upload/decision:
-  en: 4d79a52380765b19
-  zh: 308db89cabf37e11
+  en: 3cfbf9bfdda22f63
+  zh: c50f93f9c2f2ff93
 /agent-note-bounded-deepseek-session-log-upload/alternatives-considered:
   en: 88985b4e1f5c7a4f
   zh: 32617f7ff75ee825

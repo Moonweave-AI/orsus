@@ -5,6 +5,7 @@
  * and clears temporary styles.
  */
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { requestNextFrame } from '@moonweaveai/orsus-client-store'
 import { useSearchableHidden, type HiddenTransition } from './searchable-hidden.ts'
 
 const FADE_OUT_MS = 70
@@ -144,7 +145,7 @@ export function createFlowMotion(driver: () => InputFoldDriver | null, foldingCh
   const foldIdleListeners = new Set<() => void>()
   let batchScheduled = false
   const boxes = new Map<HTMLElement, OwnedBox>()
-  let frameRequest: number | null = null
+  let cancelFrame: (() => void) | null = null
   let batch = false
   let cancelled = false
   let clearEpoch = 0
@@ -242,14 +243,14 @@ export function createFlowMotion(driver: () => InputFoldDriver | null, foldingCh
     }
     cancelEmptyBatch = () => {
       if (members.some(box => box.closing && boxes.get(box.element) === box)) return
-      if (frameRequest !== null) cancelAnimationFrame(frameRequest)
-      frameRequest = null
+      cancelFrame?.()
+      cancelFrame = null
       settle(true)
     }
     const tick = (now: number): void => {
-      frameRequest = null
+      cancelFrame = null
       started ??= now
-      const elapsed = reduced ? CLOSE_DELAY_MS + CLOSE_MS : now - started
+      const elapsed = reduced ? CLOSE_DELAY_MS + CLOSE_MS : Math.max(0, now - started)
       const linear = Math.min(1, Math.max(0, (elapsed - CLOSE_DELAY_MS) / CLOSE_MS))
       const progress = linear * linear * (3 - 2 * linear)
       current.prepare(progress, cancelled)
@@ -277,13 +278,13 @@ export function createFlowMotion(driver: () => InputFoldDriver | null, foldingCh
         } else removedBefore -= (box.height - box.fromHeight + box.marginTop - box.fromMarginTop) * progress
       }
       if (linear < 1) {
-        frameRequest = requestAnimationFrame(tick)
+        cancelFrame = requestNextFrame(tick)
         return
       }
       settle(cancelled)
     }
     if (reduced) tick(0)
-    else frameRequest = requestAnimationFrame(tick)
+    else cancelFrame = requestNextFrame(tick)
   }
 
   function foldActive(): boolean { return folding > 0 }
@@ -463,8 +464,8 @@ export function createFlowMotion(driver: () => InputFoldDriver | null, foldingCh
     batchScheduled = false
     batch = false
     cancelled = false
-    if (frameRequest !== null) cancelAnimationFrame(frameRequest)
-    frameRequest = null
+    cancelFrame?.()
+    cancelFrame = null
     batchCleanup?.()
     batchCleanup = null
     cancelEmptyBatch = null

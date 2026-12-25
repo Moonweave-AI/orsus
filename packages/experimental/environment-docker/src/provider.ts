@@ -56,6 +56,7 @@ import {
 import { EngineClient } from './engine.ts'
 import { volumeOwnershipContainerBody } from './volume-ownership.ts'
 import { EngineError, TunnelError } from './errors.ts'
+import { createSubnettedNetwork, type Ipv4Block } from './network-subnets.ts'
 import { engineLabel } from './runtime.ts'
 import { probeContainerRuntimeDetailed, type DetailedContainerRuntimeProbe } from './runtime-detection.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
@@ -214,6 +215,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   readonly isolation = 'container' as const
 
   private readonly instances = new Map<string, DockerInstance>()
+  private readonly reservedSubnets = new Set<Ipv4Block>()
   private readonly docker: DockerSpec
   private readonly engine: EngineClient
   private readonly injectedEngine: EngineClient | undefined
@@ -229,6 +231,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly warn: (message: string) => void
   private storageQuotaSupported = false
   private disposed = false
+
+  private registryMirror = ''
 
   /**
    * @param options - settings, Engine client, helper factory and egress seam.
@@ -246,6 +250,19 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     this.pathExists = options.pathExists
     this.probeEngineFactory = options.probeEngineFactory
     this.warn = options.warn ?? (() => undefined)
+  }
+
+  /**
+   * Pull missing images through a registry mirror.
+   * @param mirror - registry address with or without `https://`; blank removes the mirror.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the value is not a registry address.
+   */
+  useRegistryMirror(mirror: string): void {
+    const address = mirror.trim().replace(/^https?:\/\//iu, '').replace(/\/+$/u, '')
+    if (address !== '' && !/^[a-z0-9.-]+(?::\d{1,5})?(?:\/[a-z0-9._-]+)*$/iu.test(address)) {
+      throw new EnvironmentError(`'${mirror}' is not a container registry address.`, 'ENVIRONMENT_INPUT_INVALID', { provider: this.kind })
+    }
+    this.registryMirror = address
   }
 
   /**
@@ -375,8 +392,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
           undo.push(() => removeSocketDirectory(this.docker.socketRoot, id))
         }
         if (fallbackNetwork === undefined) {
-          await this.engine.createInternalNetwork(names.network, labelsOf(this.docker.namePrefix, id), signal)
-          undo.push(() => this.engine.removeNetwork(names.network))
+          const remove = (): Promise<void> => this.engine.removeNetwork(names.network)
+          await this.createNetwork(id, () => undo.push(remove), signal)
+          undo.push(remove)
         }
         for (const volume of effectiveVolumes(this.docker, spec)) {
           const name = volumeNameOf(this.docker.namePrefix, id, volume)
@@ -721,11 +739,11 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       await this.ensureImage(spec.image)
       const networkName = namesOf(this.docker.namePrefix, instance.id).network
       let createdNetwork = false
-      if (fallbackNetwork === undefined && instance.usingFallbackNetwork) {
-        await this.engine.createInternalNetwork(networkName, labelsOf(this.docker.namePrefix, instance.id))
-        createdNetwork = true
-      }
       try {
+        if (fallbackNetwork === undefined && instance.usingFallbackNetwork) {
+          await this.createNetwork(instance.id, () => { createdNetwork = true })
+          createdNetwork = true
+        }
         for (const volume of effectiveVolumes(this.docker, spec)) {
           await this.engine.createVolume(
             volumeNameOf(this.docker.namePrefix, instance.id, volume),
@@ -927,6 +945,19 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     )
   }
 
+  /** Create the environment's internal network on a free subnet; `mayExist` reports a request left unanswered. */
+  private createNetwork(id: EnvironmentId, mayExist: () => void, signal?: AbortSignal): Promise<void> {
+    return createSubnettedNetwork(this.engine, {
+      docker: this.docker,
+      id,
+      name: namesOf(this.docker.namePrefix, id).network,
+      labels: labelsOf(this.docker.namePrefix, id),
+      reserved: this.reservedSubnets,
+      mayExist,
+      signal,
+    })
+  }
+
   private async afterFailedCreate(error: unknown, undo: readonly (() => Promise<void>)[], id: EnvironmentId): Promise<unknown> {
     const cleanup: unknown[] = []
     for (const step of [...undo].reverse()) await attempt(cleanup, step)
@@ -942,6 +973,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     if (await this.engine.hasImage(ref, signal)) return ref
     const localTag = localBuildImageTag(ref)
     if (localTag !== undefined && await this.engine.hasImage(localTag, signal)) return localTag
+    const source = this.registryMirror === '' ? ref : mirroredImageRef(ref, this.registryMirror)
+    if (source !== ref && await this.engine.hasImage(source, signal)) return source
     if (this.docker.pull === 'never') {
       throw new EnvironmentError(
         `Image '${ref}' is not present on the container engine and \`pull\` is \`never\`; load it first.`,
@@ -949,8 +982,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         { provider: this.kind },
       )
     }
-    await this.engine.pullImage(ref, this.docker.platform, this.docker.pullTimeoutMs, signal)
-    return ref
+    await this.engine.pullImage(source, this.docker.platform, this.docker.pullTimeoutMs, signal)
+    return source
   }
 
   private currentEgress(): EgressSeam | undefined {
@@ -1391,6 +1424,13 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
 function unavailable(reason: string): ProbeResult {
   return { available: false, isolation: 'container', reason }
+}
+
+/** The same image below a mirror's address: the registry host is replaced, and Docker Hub's short names gain their namespace. */
+function mirroredImageRef(ref: string, mirror: string): string {
+  const [first = '', ...rest] = ref.split('/')
+  if (rest.length === 0) return `${mirror}/library/${ref}`
+  return first === 'localhost' || /[.:]/u.test(first) ? `${mirror}/${rest.join('/')}` : `${mirror}/${ref}`
 }
 
 function localBuildImageTag(ref: string): string | undefined {

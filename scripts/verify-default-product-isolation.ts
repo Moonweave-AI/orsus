@@ -1,7 +1,8 @@
 /**
  * Keep experimental packages outside default installations, runtime imports, and shipped compositions.
- * The one declared exception is a bundle the launcher names in `OPTIONAL_BUNDLES`: shipped for the person to
- * switch on, selected by no shipped template, its own dependency graph outside the default product's.
+ * The declared exceptions are the bundles the launcher names, each with its own dependency graph outside the base
+ * product's: `OPTIONAL_BUNDLES`, shipped for the person to switch on and selected by no shipped template, and
+ * `WORKSPACE_BUNDLES`, which the Web template selects for every start that shows the Web interface.
  */
 
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
@@ -13,7 +14,7 @@ import { applyEntryPatches, type PatchOptions } from '@moonweaveai/cordis-plugin
 import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import { loadOverlayPatches } from '../packages/boot/app-boot/src/index.ts'
 import { bundlePatchPaths, composeEntries } from '../packages/boot/app-boot/src/profile.ts'
-import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
+import type { OrsusBundleManifest } from '../packages/util/package-manifest/src/types.ts'
 import { isAgentPresetEntry, isCordisGroupEntry, loadCordisYaml } from './cordis-yaml.ts'
 import {
   collectRuntimeLocalSourceSpecifiers,
@@ -35,7 +36,7 @@ interface Manifest {
   optionalDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   devDependencies?: Record<string, string>
-  orsus?: { bundle?: DshBundleManifest; configTrees?: Array<{ path: string }> }
+  orsus?: { bundle?: OrsusBundleManifest; configTrees?: Array<{ path: string }> }
 }
 
 interface Package {
@@ -81,24 +82,33 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
   if (cli?.manifest.name !== '@moonweaveai/orsus') {
     failures.push('apps/cli/package.json must identify @moonweaveai/orsus')
   }
-  // The bundles the launcher ships switched off: each a runtime dependency of the installation that is a bundle
-  // with an icon and locale display metadata for the plugin manager's Official group, none a default.
+  // The bundles the launcher names: each a runtime dependency of the installation that is a bundle with an icon and
+  // locale display metadata for the plugin manager. Optional ones are no default; workspace ones are in the Web template.
   const profilePath = resolve(root, PROFILE_SOURCE)
   const selection = existsSync(profilePath) ? profilePackages(readFileSync(profilePath, 'utf8')) : undefined
   const optionalBundles = new Set(selection?.optionalBundles ?? [])
-  for (const name of optionalBundles) {
+  const workspaceBundles = new Set(selection?.workspaceBundles ?? [])
+  const declaredBundles = new Map([
+    ...[...optionalBundles].map(name => [name, 'optional'] as const),
+    ...[...workspaceBundles].map(name => [name, 'workspace'] as const),
+  ])
+  for (const name of workspaceBundles) {
+    if (selection?.webBundles.includes(name) !== true) failures.push(`${PROFILE_SOURCE}: workspace bundle ${name} must be selected by the Web template`)
+    if (optionalBundles.has(name)) failures.push(`${PROFILE_SOURCE}: workspace bundle ${name} must not be an optional bundle`)
+  }
+  for (const [name, kind] of declaredBundles) {
     if (cli?.manifest.dependencies?.[name] === undefined) {
-      failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must be a runtime dependency of apps/cli`)
+      failures.push(`${PROFILE_SOURCE}: ${kind} bundle ${name} must be a runtime dependency of apps/cli`)
     }
     const manifest = packages.get(name)?.manifest
     if (manifest?.orsus?.bundle?.patch === undefined) {
-      failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must declare orsus.bundle.patch`)
+      failures.push(`${PROFILE_SOURCE}: ${kind} bundle ${name} must declare orsus.bundle.patch`)
     }
     if (typeof manifest?.icon !== 'string' && manifest?.exports?.['./icon'] == null) {
-      failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must declare icon or export ./icon`)
+      failures.push(`${PROFILE_SOURCE}: ${kind} bundle ${name} must declare icon or export ./icon`)
     }
     if (manifest?.exports?.['./locale/*.json'] === undefined) {
-      failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must export ./locale/*.json display metadata`)
+      failures.push(`${PROFILE_SOURCE}: ${kind} bundle ${name} must export ./locale/*.json display metadata`)
     }
   }
 
@@ -246,6 +256,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
   }
   if (selection !== undefined) {
     for (const name of selection.packages) {
+      if (workspaceBundles.has(name)) continue
       reference(name, PROFILE_SOURCE)
       const pkgManifest = packages.get(name)?.manifest
       if (pkgManifest?.orsus?.bundle?.patch === undefined) {
@@ -253,13 +264,15 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       }
       if (optionalBundles.has(name)) failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must not be a default bundle`)
     }
-    const webLayers = selection.webBundles.flatMap((name) => {
+    // The base and interface layers must work and stay free of experimental packages without the workspace layer.
+    const baseWebBundles = selection.webBundles.filter(name => !workspaceBundles.has(name))
+    const webLayers = baseWebBundles.flatMap((name) => {
       const pkg = packages.get(name)
       const bundle = pkg?.manifest.orsus?.bundle
       if (pkg === undefined || bundle === undefined) return []
       return [bundlePatchPaths(pkg.directory, bundle).flatMap(file => loadOverlayPatches('verify-default-product-isolation', file))]
     })
-    if (webLayers.length !== selection.webBundles.length) {
+    if (webLayers.length !== baseWebBundles.length) {
       failures.push(`${PROFILE_SOURCE}: default Web bundle layers are incomplete`)
     } else {
       const entries = composeEntries(webLayers)
@@ -299,7 +312,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     for (const section of RUNTIME_SECTIONS) {
       for (const [name, range] of Object.entries(manifest[section] ?? {})) {
         const target = packages.get(name)
-        if (pkg === cli && section === 'dependencies' && optionalBundles.has(name) && target !== undefined && isExperimental(target)) continue
+        if (pkg === cli && section === 'dependencies' && declaredBundles.has(name) && target !== undefined && isExperimental(target)) continue
         dependency(name, range, pkg, `${manifest.name} ${section}`)
       }
     }
@@ -362,16 +375,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Read the literal package lists that define installation-owned profile defaults and the optional bundles it ships. */
-function profilePackages(source: string): { packages: string[]; webBundles: string[]; optionalBundles: string[] } {
+function profilePackages(
+  source: string,
+): { packages: string[]; webBundles: string[]; optionalBundles: string[]; workspaceBundles: string[] } {
   const file = ts.createSourceFile(PROFILE_SOURCE, source, ts.ScriptTarget.Latest, true)
   const required = new Set(['PROFILE_TEMPLATES', 'DEFAULT_PROFILE_BUNDLES'])
   const found = new Set<string>()
   const packages: string[] = []
   const webBundles: string[] = []
   const optionalBundles: string[] = []
+  const workspaceBundles: string[] = []
   const literals = (node: ts.Node, path: string[]): void => {
     if (ts.isStringLiteralLike(node)) {
       if (path[0] === 'OPTIONAL_BUNDLES') optionalBundles.push(node.text)
+      else if (path[0] === 'WORKSPACE_BUNDLES') workspaceBundles.push(node.text)
       else if (node.text.startsWith('@')) packages.push(node.text)
       if (path.join('.') === 'PROFILE_TEMPLATES.web.bundles') webBundles.push(node.text)
     } else if (ts.isArrayLiteralExpression(node)) node.elements.forEach((child) => { literals(child, path) })
@@ -391,19 +408,19 @@ function profilePackages(source: string): { packages: string[]; webBundles: stri
     for (const declaration of statement.declarationList.declarations) {
       if (!ts.isIdentifier(declaration.name)
         || !required.has(declaration.name.text) && declaration.name.text !== 'INSTALLATION_OWNED_PROFILE_TUPLES'
-        && declaration.name.text !== 'OPTIONAL_BUNDLES') continue
+        && declaration.name.text !== 'OPTIONAL_BUNDLES' && declaration.name.text !== 'WORKSPACE_BUNDLES') continue
       if (declaration.initializer === undefined) continue
       if (required.has(declaration.name.text)) found.add(declaration.name.text)
       const before = packages.length
       literals(declaration.initializer, [declaration.name.text])
-      if (declaration.name.text !== 'OPTIONAL_BUNDLES' && packages.length === before) {
+      if (declaration.name.text !== 'OPTIONAL_BUNDLES' && declaration.name.text !== 'WORKSPACE_BUNDLES' && packages.length === before) {
         throw new Error(`${PROFILE_SOURCE}: ${declaration.name.text} has no default bundles`)
       }
     }
   }
   if (found.size !== required.size) throw new Error(`${PROFILE_SOURCE}: missing default profile declarations`)
   if (webBundles.length === 0) throw new Error(`${PROFILE_SOURCE}: missing default Web bundle list`)
-  return { packages, webBundles, optionalBundles }
+  return { packages, webBundles, optionalBundles, workspaceBundles }
 }
 
 if (import.meta.main) {
@@ -414,6 +431,6 @@ if (import.meta.main) {
   } else {
     console.log(`verify-default-product-isolation: ${String(result.packageCount)} packages, `
       + `${String(result.sourceCount)} runtime sources, ${String(result.configCount)} configurations, `
-      + `${String(result.webPluginCount)} composed Web plugins exclude experimental packages.`)
+      + `${String(result.webPluginCount)} composed base Web plugins exclude experimental packages.`)
   }
 }

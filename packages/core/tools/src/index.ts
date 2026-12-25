@@ -46,7 +46,7 @@ declare module '@moonweaveai/orsus-llm' {
  * at. The `satisfies` clause pins this table's key set to that union, which
  * the flavor table is checked against too, so any of the three left out is a
  * typecheck failure. What no check reaches is the prose that names the values
- * instead of deriving them: the seam's `dsh-ptc-runtime` README pair, its
+ * instead of deriving them: the seam's `orsus-ptc-runtime` README pair, its
  * `PtcRuntime.language` JSDoc, and `docs/subsystems/ptc-runtime.md`
  * with its zh pair, plus this package's own README pair and the
  * {@link Config.mode} JSDoc.
@@ -65,6 +65,7 @@ const SDK_RENDERERS: Record<string, (schemas: ToolSdkSchema[], programFormat: 'f
 
 export {
   defineTool,
+  jsonTextOutput,
   valueSchemaSpecToJsonSchema,
   parameterSchemaSpecToJsonSchema,
   validateArgs,
@@ -909,7 +910,7 @@ export class ToolRuntime extends Service {
     maxParallelSubCalls: z.natural().min(1).default(10),
   })
 
-  /** Internal staged view consumed by `dsh-agent-loop`'s parallel scheduler. */
+  /** Internal staged view consumed by `orsus-agent-loop`'s parallel scheduler. */
   readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler = {
     prepare: exec => this.prepareScheduledExecution(exec),
     dispatch: exec => this.dispatchScheduledExecution(exec),
@@ -1012,7 +1013,7 @@ export class ToolRuntime extends Service {
         // otherwise resolve an inherited Object.prototype member as a renderer.
         const render = SDK_RENDERERS[runtime.language]
         /* v8 ignore next -- requirePtcRuntime rejects an unknown language before this runs. */
-        if (render === undefined) throw new Error(`dsh-tools: no SDK renderer for ${runtime.language}`)
+        if (render === undefined) throw new Error(`orsus-tools: no SDK renderer for ${runtime.language}`)
         return render(this.sdkSchemas(context.scope), runtime.programFormat)
       },
     }
@@ -1053,14 +1054,14 @@ export class ToolRuntime extends Service {
         // and unowned programs can run without this service.
         if (exec.agent === undefined) return undefined
         const directories = this.ctx.get('workingDirectory')
-        if (directories === undefined) throw new Error('dsh-tools: run_code with an Agent requires workingDirectory')
+        if (directories === undefined) throw new Error('orsus-tools: run_code with an Agent requires workingDirectory')
         return directories.ensure(exec.agent, exec.signal)
       },
       requireRuntime: () => this.requirePtcRuntime(this.defaultMode),
       peekApprover: () => this.ctx.get('approval'),
       resolveSandboxPolicy: (exec) => {
         const policy = this.ctx.get('sandboxPolicy')
-        if (policy === undefined) throw new Error('dsh-tools: confined PTC runtime requires sandboxPolicy')
+        if (policy === undefined) throw new Error('orsus-tools: confined PTC runtime requires sandboxPolicy')
         return policy.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
       },
       // The language-aware description/parameters getters read the runtime
@@ -1155,11 +1156,11 @@ export class ToolRuntime extends Service {
   private requirePtcRuntime(mode: ToolPresentationMode): PtcRuntime {
     const runtime = this.ctx.get('ptcRuntime')
     if (!runtime) {
-      throw new Error(`dsh-tools: mode "${mode}" requires a PTC runtime — load a ctx.ptcRuntime implementation (e.g. @moonweaveai/orsus-ptc-runtime-node) or set tools mode to "native"`)
+      throw new Error(`orsus-tools: mode "${mode}" requires a PTC runtime — load a ctx.ptcRuntime implementation (e.g. @moonweaveai/orsus-ptc-runtime-node) or set tools mode to "native"`)
     }
     if (!Object.hasOwn(SDK_RENDERERS, runtime.language)) {
       const known = Object.keys(SDK_RENDERERS).map(name => JSON.stringify(name)).join(', ')
-      throw new Error(`dsh-tools: no SDK renderer registered for runtime language ${JSON.stringify(runtime.language)} (known: ${known})`)
+      throw new Error(`orsus-tools: no SDK renderer registered for runtime language ${JSON.stringify(runtime.language)} (known: ${known})`)
     }
     return runtime
   }
@@ -1560,7 +1561,7 @@ export class ToolRuntime extends Service {
    *
    * Resolved through {@link modeFor}, NOT `defaultMode`: an agent given `ptc`
    * by an agent preset under a native deployment is the composition
-   * `dsh-agent-tool-presentation` exists for, and reading the deployment default would
+   * `orsus-agent-tool-presentation` exists for, and reading the deployment default would
    * leave exactly that agent uncollapsed — announcing one surface while
    * executing another, which is the bypass this collapse closes.
    * @param name - the tool name as registered.
@@ -2151,7 +2152,7 @@ function protectToolExecution(exec: MutableToolRunContext): MutableToolRunContex
 
 /** Mint a same-process correlation token whose identity is its value. */
 function createExecutionToken(): ToolExecutionToken {
-  return Symbol('dsh.tool.execution') as ToolExecutionToken
+  return Symbol('orsus.tool.execution') as ToolExecutionToken
 }
 
 function toolErrorResult(error: unknown): ToolExecutionResult {

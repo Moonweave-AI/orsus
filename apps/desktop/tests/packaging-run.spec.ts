@@ -109,7 +109,7 @@ describe('packaging run records', () => {
 })
 
 it('allows parallel Mac stages, attributes their output, and refuses finish until both settle', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-parallel-log-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-parallel-log-'))
   try {
     const run = createPackagingRun(root, { target: 'mac-fixture' }, { parallel: true, secrets: ['removed-p12-password'] })
     const script = "process.stdout.write(process.argv[1]+' removed-p12-password')"

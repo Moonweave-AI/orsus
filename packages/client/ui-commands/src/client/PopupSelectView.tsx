@@ -10,11 +10,11 @@
  * null; the overlay slot stays mounted. The card height clamps to the space
  * above the composer.
  */
-import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, MenuGroup, MenuSurface, observeStickyMenuGroups, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import { IconCheckOutlineRegular, RiskConfirmation, useAnchoredMaxHeight } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCheckOutlineRegular, isDomNode, RiskConfirmation, useAnchoredMaxHeight, windowOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { filterOptions } from './popup.ts'
 import type { SelectOption } from './contract.ts'
@@ -75,11 +75,12 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
   useEffect(() => {
     if (!state.open || state.confirming !== null) return
     const onPointerDown = (ev: PointerEvent): void => {
-      if (cardRef.current !== null && ev.target instanceof Node && cardRef.current.contains(ev.target)) return
+      if (cardRef.current !== null && isDomNode(ev.target) && cardRef.current.contains(ev.target)) return
       popup.dismiss()
     }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    return () => { document.removeEventListener('pointerdown', onPointerDown, true) }
+    const owner = windowOf(cardRef.current).document
+    owner.addEventListener('pointerdown', onPointerDown, true)
+    return () => { owner.removeEventListener('pointerdown', onPointerDown, true) }
   }, [state.open, state.confirming, popup])
 
   // Focus the search input after it mounts (separate effect so the ref is populated).
@@ -174,11 +175,11 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
             <div className={css.error} role="alert">
               <span className={css.errorText}>{state.error}</span>
               {state.status === 'failed' && (
-                <button type="button" className={css.retry} onClick={() => { popup.retry() }}>{t('retry')}</button>
+                <Button variant="secondary" size="xs" onClick={() => { popup.retry() }}>{t('retry')}</Button>
               )}
             </div>
           )}
-          {state.status === 'pending' && <div className={css.status}>{t('status.loading')}</div>}
+          {state.status === 'pending' && <SkeletonRows rows={3} label={t('status.loading')} />}
           {state.submitting && <div className={css.status}>{t('status.applying')}</div>}
           {state.status === 'ready' && rows.length === 0 && <div className={css.status}>{emptyLabel}</div>}
           {state.status === 'ready' && (

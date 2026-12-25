@@ -30,6 +30,25 @@ import {
   validateStructuredOutput,
 } from './validator.ts'
 
+/** The structured intent classification that both doctor router probes send. */
+const ROUTER_PROBE = {
+  tenantId: 'doctor',
+  role: 'router_llm',
+  systemPrompt: 'Classify the query intent into JSON {"intent": "fact_lookup" | "history" | "other"}.',
+  userContent: '项目 Atlas 目前用什么语言？',
+  schema: {
+    name: 'router_intent',
+    version: 'router.v1',
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { intent: { enum: ['fact_lookup', 'history', 'other'] } },
+      required: ['intent'],
+    },
+  },
+  promptVersion: 'router.v1',
+} as const
+
 /** Options configuring a live {@link runDoctor} diagnostic pass. */
 export interface RunDoctorOptions {
   readonly profile?: NamedProfileId | undefined
@@ -453,24 +472,7 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
             },
           })
 
-          const routerGen = await geminiGateway.generateStructured({
-            tenantId: 'doctor',
-            taskType: 'doctor_gemini_router_probe',
-            role: 'router_llm',
-            systemPrompt: 'Classify the query intent into JSON {"intent": "fact_lookup" | "history" | "other"}.',
-            userContent: '项目 Atlas 目前用什么语言？',
-            schema: {
-              name: 'router_intent',
-              version: 'router.v1',
-              schema: {
-                type: 'object',
-                additionalProperties: false,
-                properties: { intent: { enum: ['fact_lookup', 'history', 'other'] } },
-                required: ['intent'],
-              },
-            },
-            promptVersion: 'router.v1',
-          })
+          const routerGen = await geminiGateway.generateStructured({ ...ROUTER_PROBE, taskType: 'doctor_gemini_router_probe' })
 
           const judgeGen = await geminiGateway.generateStructured({
             tenantId: 'doctor',
@@ -595,24 +597,7 @@ export async function runDoctor(options?: RunDoctorOptions): Promise<DoctorRepor
             },
           })
 
-          const routerGen = await gateway.generateStructured({
-            tenantId: 'doctor',
-            taskType: 'doctor_router_probe',
-            role: 'router_llm',
-            systemPrompt: 'Classify the query intent into JSON {"intent": "fact_lookup" | "history" | "other"}.',
-            userContent: '项目 Atlas 目前用什么语言？',
-            schema: {
-              name: 'router_intent',
-              version: 'router.v1',
-              schema: {
-                type: 'object',
-                additionalProperties: false,
-                properties: { intent: { enum: ['fact_lookup', 'history', 'other'] } },
-                required: ['intent'],
-              },
-            },
-            promptVersion: 'router.v1',
-          })
+          const routerGen = await gateway.generateStructured({ ...ROUTER_PROBE, taskType: 'doctor_router_probe' })
 
           resolvedRevisions[`deepseek:${gen.modelId}`] = gen.resolvedModel
           resolvedRevisions[`deepseek:${routerGen.modelId}`] = routerGen.resolvedModel

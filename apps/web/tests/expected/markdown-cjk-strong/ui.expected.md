@@ -1,48 +1,50 @@
-- banner:
-  - navigation "Session hierarchy": CJK strong emphasis
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": CJK strong emphasis
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Render adjacent CJK strong emphasis. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- heading "CJK strong emphasis" [level=2]
-- paragraph:
-  - strong: 注意：
-  - text: 内容
-- paragraph:
-  - strong: "Notice:"
-  - text: 内容
-- paragraph:
-  - strong: 事件中间件（waterfall）
-  - text: 实现
-- paragraph:
-  - strong: 事件中间件(waterfall)
-  - text: 实现
-- paragraph:
-  - strong: 句号。
-  - text: 后续
-- paragraph:
-  - strong: Period.
-  - text: 后续
-- paragraph:
-  - strong: 提醒！
-  - text: 继续
-- paragraph:
-  - strong: Warning!
-  - text: 继续
-- paragraph: CJK_STRONG_DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps"
+  - text: Render adjacent CJK strong emphasis. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - heading "CJK strong emphasis" [level=2]
+  - paragraph:
+    - strong: 注意：
+    - text: 内容
+  - paragraph:
+    - strong: "Notice:"
+    - text: 内容
+  - paragraph:
+    - strong: 事件中间件（waterfall）
+    - text: 实现
+  - paragraph:
+    - strong: 事件中间件(waterfall)
+    - text: 实现
+  - paragraph:
+    - strong: 句号。
+    - text: 后续
+  - paragraph:
+    - strong: Period.
+    - text: 后续
+  - paragraph:
+    - strong: 提醒！
+    - text: 继续
+  - paragraph:
+    - strong: Warning!
+    - text: 继续
+  - paragraph: CJK_STRONG_DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 1 step"
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

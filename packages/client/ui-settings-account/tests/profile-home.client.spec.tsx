@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { ProfileHome } from '../src/client/ProfileHome.tsx'
 import { en, zh, type AccountKey } from '../src/client/locales.ts'
@@ -63,6 +63,34 @@ it('shows lifetime totals, edits the local name, and switches the heatmap', asyn
 
 }, 15_000)
 
+it('saves a chosen picture after cropping it and keeps the old one on cancel', async () => {
+  cleanup()
+  const updateProfile = vi.fn(async () => {})
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(400)
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(300)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,Y3JvcA==')
+  try {
+    render(<ProfileHome loadUsage={async () => report} name="Ada" contact={null} avatar={undefined}
+      avatarFailed={() => {}} updateProfile={updateProfile} t={t(en)} />)
+    const choose = async (): Promise<HTMLElement> => {
+      fireEvent.change(screen.getByLabelText(en.usageEditAvatar), { target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] } })
+      const dialog = await screen.findByRole('dialog', { name: en.usageCropTitle })
+      fireEvent.load(dialog.querySelector('img')!)
+      return dialog
+    }
+    fireEvent.click(within(await choose()).getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(updateProfile).not.toHaveBeenCalled()
+    const dialog = await choose()
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: en.usageCropConfirm })) })
+    expect(updateProfile).toHaveBeenCalledExactlyOnceWith({ avatar: 'data:image/png;base64,Y3JvcA==' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
 it('uses Chinese units, a handle without an at-sign, and an empty report', async () => {
   const updateProfile = vi.fn(async () => {})
   render(<ProfileHome loadUsage={async () => { throw new Error('offline') }} name={null} contact="ada" avatar={undefined}
@@ -120,16 +148,30 @@ it('renders the optional Space member profile card with rename and sign-out', as
   expect(onRename).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: en.signOut }))
   expect(onSignOut).toHaveBeenCalledOnce()
+  cleanup()
+
+  render(<ProfileHome
+    loadUsage={async () => ({ points: [], calls: [], messages: [] })}
+    name="Guest User"
+    contact="guest@acme.dev"
+    avatar={undefined}
+    avatarFailed={() => {}}
+    spaceMember={{ name: 'Guest User', email: 'guest@acme.dev', role: 'Guest' }}
+    t={t(en)}
+  />)
+  expect(screen.queryByRole('textbox', { name: en.displayName })).toBeNull()
+  expect(screen.queryByText(en.verified)).toBeNull()
+  expect(screen.getAllByText('Guest User').length).toBeGreaterThanOrEqual(2)
+  expect(screen.getByText('Guest')).toBeTruthy()
 })
 
 it('uses perceptual OKLCH color-mix ramp across all heatmap levels in CSS', () => {
   const css = readFileSync(resolve(import.meta.dirname, '../src/client/ProfileHome.module.css'), 'utf8')
-  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 0%, var(--dsw-bg-surface))')
-  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 22%, var(--dsw-bg-surface))')
-  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 42%, var(--dsw-bg-surface))')
-  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 62%, var(--dsw-bg-surface))')
-  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 82%, var(--dsw-bg-surface))')
-  expect(css).toContain('color-mix(in oklch, var(--dsw-accent) 100%, var(--dsw-bg-surface))')
+  const fill = (level: number): string | undefined =>
+    new RegExp(`\\.heatSwatch\\[data-level='${level}'\\]\\s*\\{\\s*background:\\s*([^;]+);`, 'u').exec(css)?.[1]
+  const mix = (share: number): string => `color-mix(in oklch, var(--dsw-accent) ${share}%, var(--dsw-bg-surface))`
+  expect([0, 1, 2, 3, 4, 5].map(fill))
+    .toEqual(['var(--dsw-control-fill)', mix(22), mix(42), mix(62), mix(82), 'var(--dsw-accent)'])
 })
 
 it('renders compact heatmap legend and aligns week columns to data-week-start', async () => {
@@ -163,4 +205,56 @@ it('renders compact heatmap legend and aligns week columns to data-week-start', 
   } finally {
     delete document.documentElement.dataset.weekStart
   }
+})
+
+it('keeps the heatmap to one tab stop and moves between days with the arrow keys', async () => {
+  cleanup()
+  render(<ProfileHome loadUsage={async () => report} name="Ada" contact="ada@example.com" avatar={undefined}
+    avatarFailed={() => {}} t={t(en)} />)
+  await screen.findByText(en.usageHeatLess)
+  const cells = [...document.querySelectorAll<HTMLButtonElement>('button[data-level]')]
+  const stops = cells.filter(cell => cell.tabIndex === 0)
+  expect(stops).toHaveLength(1)
+  const start = cells.indexOf(stops[0]!)
+  stops[0]!.focus()
+  fireEvent.keyDown(stops[0]!, { key: 'ArrowLeft' })
+  expect(document.activeElement).toBe(cells[start - 7])
+  fireEvent.keyDown(cells[start - 7]!, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(cells[start - 6])
+  expect(cells[start - 6]!.tabIndex).toBe(0)
+  expect(cells[start - 6]!.getAttribute('aria-label')).toContain(en.usageHeatLevel)
+})
+
+it('offers a retry when usage cannot be read', async () => {
+  cleanup()
+  const loadUsage = vi.fn(() => Promise.resolve(report)).mockRejectedValueOnce(new Error('offline'))
+  render(<ProfileHome loadUsage={loadUsage} name="Ada" contact="ada@example.com" avatar={undefined}
+    avatarFailed={() => {}} t={t(en)} />)
+  expect((await screen.findByRole('alert')).textContent).toContain(en.usageActivityFailed)
+  fireEvent.click(screen.getByRole('button', { name: en.usageRetry }))
+  expect(await screen.findByText(en.usageHeatLess)).toBeTruthy()
+  expect(loadUsage).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['saved', () => Promise.resolve(), en.nameUpdated],
+  ['failed', () => Promise.reject(new Error('offline')), en.profileSaveFailed],
+])('reports a %s rename', async (_case, updateProfile, message) => {
+  cleanup()
+  render(<ProfileHome loadUsage={async () => report} name="Ada" contact="ada@example.com" avatar={undefined}
+    avatarFailed={() => {}} updateProfile={updateProfile} t={t(en)} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Ada' }))
+  const input = screen.getByRole('textbox', { name: en.usageEditName })
+  fireEvent.change(input, { target: { value: 'Grace' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(await screen.findByText(message)).toBeTruthy()
+})
+
+it('leaves other keys on the heatmap to the page', async () => {
+  cleanup()
+  render(<ProfileHome loadUsage={async () => report} name="Ada" contact="ada@example.com" avatar={undefined}
+    avatarFailed={() => {}} t={t(en)} />)
+  await screen.findByText(en.usageHeatLess)
+  const stop = document.querySelector<HTMLButtonElement>('button[data-level][tabindex="0"]')!
+  expect(fireEvent.keyDown(stop, { key: 'Tab' })).toBe(true)
 })

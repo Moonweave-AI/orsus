@@ -1,6 +1,14 @@
 /* Shell-owned mount defaults. Theme tokens arrive with the ui-theme client
  * plugin before the loader roster activates. */
 
+/* Declared sizes include padding and borders, so a fixed control height is the
+   height on screen. Zero specificity lets any component choose otherwise. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body,
 #root {
@@ -28,7 +36,7 @@ body {
      Firefox macOS equivalent; other engines ignore both lines. */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: var(--dsw-alias-label-primary, #0f1115);
+  color: var(--dsw-alias-label-primary, #222227);
   background: var(--dsw-alias-bg-base, #fff);
   /* Supporting browsers insert CJK/Latin spacing in inherited prose. */
   text-autospace: normal;

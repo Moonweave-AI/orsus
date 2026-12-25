@@ -10,7 +10,7 @@ let home: string
 let work: string
 
 beforeEach(() => {
-  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-read-deny-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-read-deny-')))
   home = join(base, 'Home')
   work = join(base, 'work')
   for (const dir of [join(home, 'skills'), join(home, 'sessions'), join(home, 'workspaces', 'own'), work]) {

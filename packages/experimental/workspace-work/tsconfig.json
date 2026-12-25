@@ -9,6 +9,7 @@
   ],
   "references": [
     { "path": "../workspace-domain" },
+    { "path": "../../workspace/space" },
     { "path": "../../../vendor/cosmokit" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },

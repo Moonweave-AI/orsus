@@ -1,5 +1,5 @@
 .block {
-  --dsl-terminal-radius: var(--dsw-radius-lg);
+  --dsl-terminal-radius: var(--dsw-radius-8);
   --dsl-terminal-line-height: 22px;
   /* Rebindable by consumers (CodeBlock's --dsl-code-block-content-font
      pattern): a surface wanting the smaller code size rebinds this together
@@ -51,7 +51,7 @@
 .header::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   background-clip: padding-box;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-4);
 }
 
 .header::-webkit-scrollbar-track {
@@ -62,7 +62,7 @@
    divider the IN/OUT card draws between its sections. A banner-only card (a
    running command that has printed nothing yet) draws none. */
 .block[data-body] .header {
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
 }
 
 /* One row per command line. The prompt column is the only element allowed to
@@ -129,20 +129,13 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
-.copyButton {
-  flex: none;
+.header .copyButton {
   position: sticky;
   top: 0;
+  height: var(--dsl-terminal-line-height);
   /* Card surface, not transparent: the control is sticky over the banner's
      own scroll, so scrolled command text must not bleed through it. */
   background-color: var(--dsw-alias-markdown-code-block);
-  border: none;
-  padding: 0;
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  font: var(--dsw-font-xs-13);
-  line-height: var(--dsl-terminal-line-height);
 }
 
 /* Vertical scrolling lives on the OUTPUT, not the card root: a root scroller
@@ -163,7 +156,7 @@
 .output::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   background-clip: padding-box;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-4);
 }
 
 /* Track end-margins keep the thumb's travel out of the card's rounded
@@ -192,9 +185,11 @@
   cursor: pointer;
   font: inherit;
   text-align: left;
+  border-radius: var(--dsw-radius-6);
 }
 
 .expand:hover {
+  background-color: var(--dsw-state-hover);
   color: var(--dsw-alias-label-secondary);
 }
 

@@ -53,7 +53,7 @@ export const VFS_EXAMPLE_SCHEDULE_IDS = {
   once: 'preview-release-window',
 } as const
 
-const WORKSPACE = '/dsh/workspace'
+const WORKSPACE = '/orsus/workspace'
 const CREATED_AT = 1_787_472_000_000
 const HISTORICAL_TURNS = 28
 
@@ -92,6 +92,17 @@ description: Inspect the bundled Preview workspace and its deterministic Session
 # Preview tour
 
 Read the workspace files, inspect the tool gallery, open both subagent histories, and load the earlier conversation page.
+`
+
+// Skills in a project folder load only from trusted roots, so the catalog's example is the user's own skill.
+const USER_SKILL = `---
+name: preview-basics
+description: Explain what the browser-only Preview can and cannot do.
+---
+
+# Preview basics
+
+Files, settings and Sessions live in browser memory. Reloading the page restores the bundled image.
 `
 
 interface EventDraft {
@@ -552,6 +563,7 @@ export function buildVfsExampleFiles(): ReadonlyMap<string, string> {
     ['workspace/src/preview.ts', PREVIEW_SOURCE],
     ['workspace/data/tasks.json', TASKS],
     ['workspace/.agents/skills/preview-tour/SKILL.md', SKILL],
+    ['home/skills/preview-basics/SKILL.md', USER_SKILL],
     ['home/storages/session_projcache.json', projectionCache],
     [sessionPath(VFS_EXAMPLE_SESSION_IDS.main), renderLog(
       header(VFS_EXAMPLE_SESSION_IDS.main, CREATED_AT),

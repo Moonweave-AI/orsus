@@ -176,6 +176,16 @@ describe('ScreenGlobalShortcuts', () => {
     manager.dispose()
   })
 
+  it('releases the toggle shortcut while full-screen use is switched off and registers it again afterwards', () => {
+    const fake = createFakeBackend()
+    const manager = new ScreenGlobalShortcuts({ backend: fake.backend, onShortcut: vi.fn() })
+    manager.start()
+    expect(manager.disable()).toEqual({ accelerator: DEFAULT_SCREEN_SHORTCUT_ACCELERATOR, registered: false, conflict: false })
+    expect(fake.callbacks.has(DEFAULT_SCREEN_SHORTCUT_ACCELERATOR)).toBe(false)
+    expect(manager.configure(DEFAULT_SCREEN_SHORTCUT_ACCELERATOR).registered).toBe(true)
+    expect(fake.callbacks.has(DEFAULT_SCREEN_SHORTCUT_ACCELERATOR)).toBe(true)
+  })
+
   it('registers Escape ONLY in working state and immediately unregisters it in every other state', () => {
     const fake = createFakeBackend()
     const shortcuts: ScreenShortcutMessage[] = []

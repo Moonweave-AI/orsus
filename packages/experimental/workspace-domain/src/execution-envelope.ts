@@ -11,6 +11,7 @@ import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { Session } from '@moonweaveai/orsus-session'
 import type { ToolRunContext } from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-space'
+import { localDayOf } from '@moonweaveai/orsus-util-time'
 import type { WorkspaceActor } from './types.ts'
 
 /** Originating entity reference that launched the current turn or delegated session. */
@@ -230,10 +231,14 @@ export class ExecutionEnvelopeService {
       spaceId = explicitSpace ?? chainSpace ?? this.defaultSpaceId()
       if (spaceId === undefined) throw new Error('No active workspace Space is available.')
       const activeMembers = this.ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
-      const principal = activeMembers.find(member => member.role === 'owner')
-        ?? activeMembers.find(member => member.role === 'admin')
-        ?? activeMembers.find(member => member.role === 'member')
-        ?? activeMembers[0]
+      const account = this.ctx.spaceRegistry.getAccountScope()
+      // A signed-in account is the person at this computer: the Space's owner never stands in for them.
+      const principal = account.mode === 'account'
+        ? activeMembers.find(member => member.principalId === account.principalId)
+        : activeMembers.find(member => member.role === 'owner')
+          ?? activeMembers.find(member => member.role === 'admin')
+          ?? activeMembers.find(member => member.role === 'member')
+          ?? activeMembers[0]
       if (principal === undefined) throw new Error(`No active member found in workspace Space '${spaceId}'.`)
       actor = { kind: 'human', id: principal.principalId, spaceId }
     }
@@ -279,14 +284,14 @@ export class ExecutionEnvelopeService {
   formatSubagentAnchor(envelope: ExecutionEnvelope): string {
     const space = this.ctx.spaceRegistry.getSpace(envelope.spaceId)
     if (space === undefined || space.archived) return ''
-    const nowMs = Date.now()
+    const today = localDayOf(Date.now())
     const payload = {
       space: { id: space.id, title: space.title, rootDir: envelope.rootDir },
       actor: envelope.actor,
       delegationDepth: envelope.delegationDepth,
       ...(envelope.parentSessionId === undefined ? {} : { parentSessionId: envelope.parentSessionId }),
-      todayUtcDay: Math.floor(nowMs / 86_400_000),
-      todayIso: new Date(nowMs).toISOString().slice(0, 10),
+      todayUtcDay: today,
+      todayIso: new Date(today * 86_400_000).toISOString().slice(0, 10),
     }
     return `Delegated Space execution anchor: ${JSON.stringify(payload)}`
   }

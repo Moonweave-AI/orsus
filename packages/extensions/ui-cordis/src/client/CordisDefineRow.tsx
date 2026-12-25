@@ -1,7 +1,7 @@
 /** Read-only `cordis_define` card with Host and Client source tabs. */
 
 import { useId, useState } from 'react'
-import {
+import { Button,
   CodeBlock, DisclosureRow, IconCodeOutlineRegular, IconInspectOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -160,10 +160,10 @@ function StartedCordisDefineRow({
           )}
           {card.pluginId !== null && <div className={css.panelHint}>{t('panel.hint')}</div>}
           {inspect !== undefined && (
-            <button type="button" className={css.inspectButton} onClick={inspect}>
+            <Button variant="secondary" size="xs" className={css.inspectButton} onClick={inspect}>
               <IconInspectOutlineRegular />
               {t('action.inspect')}
-            </button>
+            </Button>
           )}
         </div>
       </DisclosureRow>

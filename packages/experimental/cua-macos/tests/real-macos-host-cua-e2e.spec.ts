@@ -1,6 +1,6 @@
 /**
  * Mandatory real live global macOS host CUA end-to-end test.
- * Exercises the compiled release `dsh-cua-native` binary, shared Unix-socket daemon,
+ * Exercises the compiled release `orsus-cua-native` binary, shared Unix-socket daemon,
  * `.accessory` non-focus-stealing policy, non-hijacking virtual cursor overlay,
  * `getCapabilities`, `listApps`, `getApp`, `listWindows`, `getState` (`[btn_xxxx]` compression),
  * `screenshot` + POSIX `mmap` `SharedMemoryFrameBuffer`, and live `cuaRouter` (L0/L1/L2) +
@@ -249,14 +249,14 @@ describe.skipIf(process.platform !== 'darwin')('real live global macOS host CUA 
     await access(helperPath, constants.X_OK)
     const resolvedHelper = await realpath(helperPath)
     runtimeKey = createHash('sha256').update(await readFile(resolvedHelper)).digest('hex')
-    runtimeDir = `/tmp/dsh-cua-${userInfo().uid}`
-    tempRoot = await mkdtemp(join(tmpdir(), 'dsh-cua-real-macos-e2e-'))
+    runtimeDir = `/tmp/orsus-cua-${userInfo().uid}`
+    tempRoot = await mkdtemp(join(tmpdir(), 'orsus-cua-real-macos-e2e-'))
 
     ctx = new Context()
     await mountAgentLoopTestDependencies(ctx)
     await ctx.plugin(ComputerUseRegistry)
     await ctx.plugin(Subprocess)
-    await ctx.plugin(LocalAttachmentStore, { dshHome: join(tempRoot, 'home') })
+    await ctx.plugin(LocalAttachmentStore, { orsusHome: join(tempRoot, 'home') })
     await ctx.plugin(UserQuestions)
     ctx.on('user-questions/request', async () => ({
       answers: [{ id: 'cua-app-access', selected: ['Allow for this task'] }],
@@ -297,7 +297,7 @@ describe.skipIf(process.platform !== 'darwin')('real live global macOS host CUA 
     }
   }, 20_000)
 
-  it('spawns the real dsh-cua-native binary under .accessory activation policy and reports live macOS capabilities', async () => {
+  it('spawns the real orsus-cua-native binary under .accessory activation policy and reports live macOS capabilities', async () => {
     const result = await executeCua('getCapabilities', {})
     expect(result.isError, JSON.stringify(result.content)).toBe(false)
     capabilities = CapabilitiesResult.parse(result.value)
@@ -393,7 +393,7 @@ describe.skipIf(process.platform !== 'darwin')('real live global macOS host CUA 
       activityEvents.push(payload)
     })
 
-    // Verify the live dsh-cua-native socket accepts multi-agent virtual cursor identity fields.
+    // Verify the live orsus-cua-native socket accepts multi-agent virtual cursor identity fields.
     const identityChannel = createSharedNativeChannel(ctx, {
       helperPath,
       cwd: process.cwd(),
@@ -496,7 +496,7 @@ describe.skipIf(process.platform !== 'darwin')('real live global macOS host CUA 
     expect(selectedApp).toBeDefined()
     expect(primaryWindow).toBeDefined()
 
-    // 1. Live getState JSON-RPC round-trip against dsh-cua-native.
+    // 1. Live getState JSON-RPC round-trip against orsus-cua-native.
     const stateRes = await executeCua('getState', {
       appHandle: selectedApp!.appHandle,
       compressed: true,
@@ -658,7 +658,7 @@ describe.skipIf(process.platform !== 'darwin')('real live global macOS host CUA 
         const live = await observeLiveNodes()
         return {
           handled: true,
-          detail: `Observed ${live.nodes.length} nodes on "${live.windowTitle}" via dsh-cua-native`,
+          detail: `Observed ${live.nodes.length} nodes on "${live.windowTitle}" via orsus-cua-native`,
           stateChanged: false,
           stateHash: live.stateHash,
         }

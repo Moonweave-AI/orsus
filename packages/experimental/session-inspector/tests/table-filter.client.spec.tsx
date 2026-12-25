@@ -81,4 +81,12 @@ it('filters only on confirmation, preserves contextual ancestors, and reveals pi
   expect(trigger.getAttribute('aria-pressed')).toBe('false')
   expect(ui.getByRole('button', { name: 'tool/call' })).toBeTruthy()
   expect(ui.queryByRole('button', { name: 'reasoning-delta' })).toBeNull()
+
+  await act(async () => { fireEvent.click(trigger) })
+  await act(async () => { fireEvent.change(ui.getByRole('combobox'), { target: { value: 'nothing-like-this' } }) })
+  fireEvent.keyDown(ui.getByRole('combobox'), { key: 'Enter' })
+  expect(ui.getByText(en['table.noMatch'])).toBeTruthy()
+  fireEvent.click(ui.getByRole('button', { name: en['table.clearFilter'] }))
+  expect(trigger.getAttribute('aria-pressed')).toBe('false')
+  expect(ui.getByRole('button', { name: 'tool/call' })).toBeTruthy()
 })

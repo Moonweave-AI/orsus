@@ -61,16 +61,14 @@ export function insertionIndex(tabRects: readonly Rect[], x: number): number {
   return index
 }
 
-/** What one pane's strip measured, for the room rule. */
+/** What the room rule measures for one pane. */
 export interface PaneMeasure {
-  /** The pane's box, borders included. */
+  /** The pane's box. */
   readonly pane: Rect
-  /** The strip's box, inside the borders; its height is what a vertical half must carry. */
+  /** The surface's one strip over all docked panes. */
   readonly strip: Rect
   /** Width of the chip box, the strip's one shrinking part. */
   readonly chipsWidth: number
-  /** Width of the fill: free space, not a control. */
-  readonly fillWidth: number
   /**
    * Footprint of the rendered split control (its width plus the strip's gap)
    * for embedders that hide blocked split controls: a half too narrow to
@@ -90,50 +88,45 @@ export interface SplitMinimums {
   readonly divider: number
   /** One chip at its minimum: the smallest strip that still names a tab. */
   readonly chip: number
-  /** The smallest body under a strip: one secondary text line inside 12px of the body's own insets. */
+  /** The smallest body: one secondary text line inside 12px of the body's own insets. */
   readonly body: number
 }
 
 /**
  * The minimums where no computed style can be read, mirroring
  * `dockkit.module.css`: `.splitRow > .divider` takes no layout width (its
- * hairline is painted over the seam); `.tab` is 80px of content plus
- * 10px + 10px of padding (content-box), 100px; 12px above and below one 13px
- * secondary line at 1.6 line-height — the inset a body draws for itself, as
+ * hairline is painted over the seam); `.tab` prefers at least 98px; 12px above
+ * and below one 13px secondary line at 1.6 line-height — the inset a body draws for itself, as
  * `.empty` does — is 45px, held to 48px.
  */
-export const SPLIT_MINIMUMS: SplitMinimums = { divider: 0, chip: 100, body: 48 }
+export const SPLIT_MINIMUMS: SplitMinimums = { divider: 0, chip: 98, body: 48 }
 
 /** Whether a pane's two halves after an equal split would each still work. */
 export interface HalvesFit {
   /** A row split: each half holds the strip's fixed controls and one minimum chip. */
   readonly row: boolean
-  /** A column split: each half holds the strip and a minimum body. */
+  /** A column split: each half holds a minimum body. */
   readonly column: boolean
 }
 
 /**
  * The room rule. After an equal split each half must hold what cannot shrink:
- * horizontally the strip's fixed part — its width minus the chip box, the
- * fill, and `splitControlWidth`, which is the padding, the gaps, and every
- * control a half would still draw — plus one chip at its minimum; vertically
- * the strip plus a minimum body. The
- * borders are what the pane's box exceeds the strip's by. An unmeasured pane
+ * horizontally the width of the strip's fixed part — its width minus the chip
+ * box and `splitControlWidth`, which is the padding, the gaps, and every
+ * control — plus one chip at its minimum; vertically a minimum body, the strip
+ * being above all panes. An unmeasured pane
  * (no layout, as under jsdom) fits: the rule only blocks on a positive reading.
- * @param measure - the pane's rectangles.
+ * @param measure - the pane's and the strip's rectangles.
  * @param minimums - the pixel minimums; defaults to the stylesheet's.
  * @returns whether a row and a column split each leave two working halves.
  */
 export function halvesFit(measure: PaneMeasure, minimums: SplitMinimums = SPLIT_MINIMUMS): HalvesFit {
   const { pane, strip } = measure
   if (!(pane.width > 0) || !(pane.height > 0) || !(strip.width > 0)) return { row: true, column: true }
-  const borders = Math.max(0, pane.width - strip.width)
-  const fixed = Math.max(0, strip.width - measure.chipsWidth - measure.fillWidth - (measure.splitControlWidth ?? 0))
-  const halfWidth = (pane.width - minimums.divider) / 2 - borders
-  const halfHeight = (pane.height - minimums.divider) / 2 - borders
+  const fixed = Math.max(0, strip.width - measure.chipsWidth - (measure.splitControlWidth ?? 0))
   return {
-    row: halfWidth >= fixed + minimums.chip,
-    column: halfHeight >= strip.height + minimums.body,
+    row: (pane.width - minimums.divider) / 2 >= fixed + minimums.chip,
+    column: (pane.height - minimums.divider) / 2 >= minimums.body,
   }
 }
 

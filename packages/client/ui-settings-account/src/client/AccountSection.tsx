@@ -47,7 +47,7 @@ export interface AccountSnapshot {
     readonly name: string
     readonly email: string
     readonly verified?: boolean
-    readonly role: 'owner' | 'admin' | 'member'
+    readonly role: 'owner' | 'admin' | 'member' | 'guest'
   } | null
 }
 
@@ -139,14 +139,20 @@ export function AccountSection({
     : attempt?.phase === 'expired' ? t('expired')
       : active ? t(attempt.phase === 'initializing' ? 'initializing' : attempt.phase === 'waiting-browser' ? 'waiting' : 'completing')
         : signedIn ? profile?.contact ?? t(details?.profile === undefined ? 'loading' : 'profileUnavailable') : t('signInDescription')
-  if (!signedIn && !active) {
+  if (state === undefined || (!signedIn && !active)) {
     const memberCard = spaceProfile == null ? null : (
       <SpaceMemberProfileCard
         member={{
           name: spaceProfile.name,
           email: spaceProfile.email,
           ...(spaceProfile.verified === undefined ? {} : { verified: spaceProfile.verified }),
-          role: spaceProfile.role === 'owner' ? t('roleOwner') : spaceProfile.role === 'admin' ? t('roleAdmin') : t('roleMember'),
+          role: spaceProfile.role === 'owner'
+            ? t('roleOwner')
+            : spaceProfile.role === 'admin'
+              ? t('roleAdmin')
+              : spaceProfile.role === 'guest'
+                ? t('roleGuest')
+                : t('roleMember'),
         }}
         t={t}
       />
@@ -167,19 +173,26 @@ export function AccountSection({
       return (
         <section className={css.section} aria-label={t('nav')}>
           {memberCard}
-          <div className={css.signedOut}>{signInCard}</div>
+          <div className={css.signedOutCard}>{signInCard}</div>
+          <UsageBoard loadUsage={loadUsage} t={t} />
         </section>
       )
     }
     return (
-      <section className={css.signedOut} aria-label={t('nav')}>
-        {signInCard}
+      <section className={css.section} aria-label={t('nav')}>
+        <div className={css.signedOutCard}>{signInCard}</div>
+        <UsageBoard loadUsage={loadUsage} t={t} />
       </section>
     )
   }
   const showProfile = signedIn && !active
   const bonus = !onboarding && !desktopOnboardingVisible ? notices?.[0] : undefined
   const balance = details?.balance
+  // The hosted usage page: the Desktop's native Platform view where it exists, otherwise a browser link.
+  const usageUrl = state.links.usageUrl
+  const usageEntry = openPlatformPage !== undefined
+    ? <Button variant="secondary" size="sm" onClick={() => { openPlatformPage('usage') }}>{t('usage')}</Button>
+    : usageUrl !== '' && <a className={css.usageLink} href={usageUrl} target="_blank" rel="noreferrer">{t('usage')}</a>
   const walletRows = balance?.status === 'ready' ? [
     { id: 'recharge', label: t('balance'), wallets: balance.value },
     { id: 'bonus', label: t('bonusBalance'), wallets: balance.bonusWallets },
@@ -201,31 +214,54 @@ export function AccountSection({
         {attempt.authorizeUrl && (
           <a
             className={css.linkButton}
-            href={authorizeUrlWithTheme(attempt.authorizeUrl, colorScheme, state?.links.usageUrl)}
+            href={authorizeUrlWithTheme(attempt.authorizeUrl, colorScheme, state.links.usageUrl)}
             target="_blank"
             rel="noreferrer"
           >
             {t('open')}
           </a>
         )}
-        <Button variant="outline" disabled={busy || attempt.phase === 'committing'}
+        <Button variant="ghost" size="sm" disabled={busy || attempt.phase === 'committing'}
           onClick={() => { void run(() => cancel(attempt.id)) }}>{t('cancel')}</Button>
       </div>}
       {signedIn && <>
         <ProfileHome loadUsage={loadUsage} name={profile?.name ?? null} contact={profile?.contact ?? null}
           avatar={avatar} avatarFailed={avatarFailed} {...(updateProfile === undefined ? {} : { updateProfile })} t={t} />
+        {fullPage && <div className={`${css.row} ${css.sessionRow}`}>
+          <div className={css.rowCopy}>
+            <span className={css.rowTitle}>{t('sessionRowTitle')}</span>
+            <span className={css.rowDescription}>{profile?.contact ?? t('signOutRowDescription')}</span>
+          </div>
+          <div className={css.actions}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => { showLogin(true) }}>
+              {t('switchAccount')}
+            </Button>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => {
+              void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
+            }}>{t('signOut')}</Button>
+          </div>
+        </div>}
         {bonus !== undefined && <InlineAccountNotice key={bonus.orderId} notice={bonus} title={t('bonusNoticeTitle')}
           dismissLabel={t('bonusNoticeDismiss')} onShown={bonusNoticeShown} onDismiss={bonusNoticeDismissed} />}
-        {balance?.status === 'not-provided' && <div className={css.status} role="status">{t('balanceNotProvided')}</div>}
+        {balance?.status === 'not-provided' && <div className={css.walletHead}>
+          <span className={css.status} role="status">{t('balanceNotProvided')}</span>
+          {usageEntry}
+        </div>}
         {balance?.status === 'failed' && <div className={css.walletHead}>
           <span className={css.status} role="status">{t('walletFailed')}</span>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => { void run(refreshAccount) }}>{t('usageRetry')}</Button>
+          <span className={css.actions}>
+            {usageEntry}
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void run(refreshAccount) }}>{t('usageRetry')}</Button>
+          </span>
         </div>}
         {balance?.status === 'ready' && <section className={css.balance} aria-label={t('walletTitle')}>
           <header className={css.walletHead}>
             <div><h3>{t('walletTitle')}</h3><p>{t('walletDescription')}</p></div>
-            {(openPlatformPage !== undefined || state.links.topUpUrl !== '') &&
-              <Button variant="ghost" size="sm" onClick={() => { setTopUpOpen(true) }}>{t('topUp')}</Button>}
+            <span className={css.actions}>
+              {usageEntry}
+              {(openPlatformPage !== undefined || state.links.topUpUrl !== '') &&
+                <Button variant="secondary" size="sm" onClick={() => { setTopUpOpen(true) }}>{t('topUp')}</Button>}
+            </span>
           </header>
           {walletRows.length === 0 ? <p className={css.status}>{t('walletEmpty')}</p> : <dl className={css.walletKpis}>
             {walletRows.map(row => <div key={row.id} className={css.row}><dt>{row.label}</dt>
@@ -246,20 +282,6 @@ export function AccountSection({
               <a className={`${css.linkButton} ${css.topUpConfirm}`} href={state.links.topUpUrl} target="_blank" rel="noreferrer"
                 onClick={() => { setTopUpOpen(false) }}>{t('topUpOpenBrowser')}</a>}
           </>} />
-        {fullPage && <div className={css.row}>
-          <div className={css.rowCopy}>
-            <span className={css.rowTitle}>{t('sessionRowTitle')}</span>
-            <span className={css.rowDescription}>{t('signOutRowDescription')}</span>
-          </div>
-          <div className={css.actions}>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => { showLogin(true) }}>
-              {t('switchAccount')}
-            </Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => {
-              void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
-            }}>{t('signOut')}</Button>
-          </div>
-        </div>}
         {signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}
           close={() => { setSignOutImpact(undefined) }} t={t} />}
       </>}

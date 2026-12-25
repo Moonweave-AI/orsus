@@ -42,6 +42,8 @@ export interface ContainerRuntimeServiceOptions {
   readonly detect: (signal?: AbortSignal) => Promise<ContainerRuntimeDetectionResult>
   /** Lists provider kinds currently registered on `ctx.environments`. */
   readonly listProviders: () => readonly EnvironmentProviderKind[]
+  /** Directs image pulls of the provider at a registry mirror. */
+  readonly useRegistryMirror: (mirror: string) => void
 }
 
 /**
@@ -80,6 +82,7 @@ export class ContainerRuntimeServiceImpl implements ContainerRuntimeService {
   private readonly host: HostFacts
   private readonly detectImpl: (signal?: AbortSignal) => Promise<ContainerRuntimeDetectionResult>
   private readonly listProviders: () => readonly EnvironmentProviderKind[]
+  private readonly mirrorImages: (mirror: string) => void
   private readonly disposeController = new AbortController()
   private readonly activeProbes = new Set<Promise<undefined>>()
   private lastDetection: ContainerRuntimeDetectionResult | undefined
@@ -94,7 +97,10 @@ export class ContainerRuntimeServiceImpl implements ContainerRuntimeService {
     this.host = options.host
     this.detectImpl = options.detect
     this.listProviders = options.listProviders
+    this.mirrorImages = options.useRegistryMirror
   }
+
+  useRegistryMirror(mirror: string): void { this.mirrorImages(mirror) }
 
   /**
    * Perform a live ordered container runtime probe and cache the result on this service instance.

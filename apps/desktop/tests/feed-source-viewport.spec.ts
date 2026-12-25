@@ -122,7 +122,7 @@ it('creates private login, actual actor probes, and private or anonymous capture
     expect(navigations.every(load => load.width === 400 && load.height === 800 && load.ua === engine)).toBe(true)
     expect(navigations.filter(load => load.url === page).length).toBeGreaterThanOrEqual(2)
     expect(navigations.some(load => load.url === 'about:blank')).toBe(true)
-    expect([...state.sessions.keys()].some(partition => partition.startsWith('dsh-feed-anonymous-'))).toBe(true)
+    expect([...state.sessions.keys()].some(partition => partition.startsWith('orsus-feed-anonymous-'))).toBe(true)
     expect({ size: viewport, userAgent: engine, connection: 'saved-session', privateRead: 'ok', anonymousRead: 'ok' }).toMatchSnapshot()
   } finally { await browser.dispose() }
   expect(state.windows.every(window => window.destroyed)).toBe(true)

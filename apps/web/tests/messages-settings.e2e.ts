@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
+import { ensurePersonalSpace, openPlugin, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { newEnglishPage } from './support.ts'
 
 it('loads the message bundle page, persists settings, and keeps the native runtime disabled', async () => {
   const root = fileURLToPath(new URL('../../../packages/experimental/', import.meta.url))
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
+    ...ORGANIZATION_PROFILE,
     profile: { packages: [
       { dir: join(root, 'messages-profile'), enabled: true },
       { dir: join(root, 'messages') },
@@ -19,22 +20,23 @@ it('loads the message bundle page, persists settings, and keeps the native runti
   })
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
   try {
+    await ensurePersonalSpace(scaffold)
     browser = await chromium.launch()
     const page = await newEnglishPage(browser)
     const consoleWatch = watchConsole(page)
     const open = async () => {
-      await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-      const panel = page.locator('[data-plugin-panel]')
-      await panel.getByRole('button', { name: 'View Messages', exact: true }).click()
-      await panel.getByRole('button', { name: /^Configure / }).first().click()
+      const panel = await openPlugin(page, 'WeChat & QQ Messaging')
+      await panel.getByRole('tab', { name: 'Settings', exact: true }).click()
       await panel.getByLabel('Private storage directory', { exact: true }).waitFor()
       return panel
     }
+    // The webhook address carries the port this run listens on.
+    const replacements = [[scaffold.harnessHome, '{{home}}'], [new URL(scaffold.authenticatedUrl).origin, '{{origin}}']] as const
     await page.goto(scaffold.authenticatedUrl)
     let panel = await open()
     expect([...scaffold.ctx.loader.entries()].find(entry => entry.options.id === 'messages')?.fiber).toBeDefined()
     expect(await panel.getByRole('switch', { name: 'Allow message queries' }).getAttribute('aria-checked')).toBe('false')
-    await panel.getByText('Configured WeChat text sources can run continuously after native key authorization.', { exact: false }).waitFor()
+    await panel.getByText('Configured WeChat sources can run continuously when their existing Keychain credentials are accessible.', { exact: false }).waitFor()
     await panel.getByText('Message runtime is disabled.', { exact: true }).waitFor()
     await panel.getByLabel('Private storage directory', { exact: true }).fill(join(scaffold.harnessHome, 'private-messages'))
     await panel.getByLabel('Authorized account IDs', { exact: true }).fill('test-account')
@@ -68,7 +70,7 @@ it('loads the message bundle page, persists settings, and keeps the native runti
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     expect([...scaffold.ctx.loader.entries()].find(entry => entry.options.id === 'messages')?.fiber).toBeDefined()
     expect(await panel.getByRole('switch', { name: 'Allow message queries' }).getAttribute('aria-checked')).toBe('false')
-    await compareOrRefreshGolden(fileURLToPath(new URL('./expected/messages-settings.expected.md', import.meta.url)), await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd, { replacements: [[scaffold.harnessHome, '{{home}}']] }), webSnapshotMode())
+    await compareOrRefreshGolden(fileURLToPath(new URL('./expected/messages-settings.expected.md', import.meta.url)), await captureStableAria(page, '[data-plugin-page]', scaffold.workspaceCwd, { replacements }), webSnapshotMode())
     const entry = [...scaffold.ctx.loader.entries()].find(row => row.options.id === 'messages')
     if (entry === undefined) throw new Error('message_entry_missing')
     await scaffold.ctx.settings.update('messages', { qqBridge: {
@@ -80,7 +82,7 @@ it('loads the message bundle page, persists settings, and keeps the native runti
     await panel.getByRole('switch', { name: 'Local QQ capture', exact: true }).waitFor()
     expect(await panel.getByRole('link', { name: 'Open provider signature-service authorization' }).count()).toBe(0)
     expect(await panel.getByRole('button', { name: 'Open QQ login window', exact: true }).isDisabled()).toBe(true)
-    await compareOrRefreshGolden(fileURLToPath(new URL('./expected/messages-local-qq.expected.md', import.meta.url)), await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd, { replacements: [[scaffold.harnessHome, '{{home}}']] }), webSnapshotMode())
+    await compareOrRefreshGolden(fileURLToPath(new URL('./expected/messages-local-qq.expected.md', import.meta.url)), await captureStableAria(page, '[data-plugin-page]', scaffold.workspaceCwd, { replacements }), webSnapshotMode())
     expect(consoleWatch.pageErrors).toEqual([])
   } finally {
     await browser?.close()

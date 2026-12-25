@@ -9,7 +9,7 @@ kind: "package-reference"
 
 桌面端产品事件使用可选的[产品埋点服务](../product-analytics/README.zh.md)，不包含普通 Web 交互。
 
-共享输入限制禁用编辑和提交，同时保留草稿以及各会话原有的输入限制。
+共享输入限制禁用编辑和提交，同时保留草稿以及各会话原有的输入限制。设置了 `lockStop` 的限制同时关闭停止控件和停止快捷键，用于无权结束运行中轮次的成员。共享限制可在 `exceptSessions` 中列出会话，这些会话的输入框在该限制下仍可使用。
 
 ## 概述
 
@@ -73,11 +73,11 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 <a id="shell-and-standard-props"></a>
 ## Shell 与标准 props
 
-空白会话在输入框上方显示工作区和智能体预设。点击建议任务会填入草稿，不会发送。最近列表按更新时间显示最多三个未归档的工作区会话，点击可打开。活动会话的标题、状态、会话操作和对话及轨迹切换位于同一行。
+空白会话在输入框上方显示智能体预设。配置档向 `conversation.composer.location` 注册控件时，空白会话的工作区选择器位于输入框下方。会话中底栏显示项目名称；填充 `conversation.composer.project` 的插件可将其变为控件。已开始的会话在该行显示项目文件夹、注册的控件、模型和上下文用量。点击建议任务会填入草稿，不会发送。最近列表按更新时间显示最多三个未归档的工作区会话，点击可打开。活动会话的标题、状态、会话操作和对话及轨迹切换位于同一行。
 
 对话标题栏的前置席位用于导航，包括返回业务来源的控件。该控件与会话标题共享 macOS 标题栏留白。[ui-workspace](../ui-workspace/README.zh.md#managing-sessions) 负责返回来源与会话操作。
 
-嵌入式功能可通过 `conversation.content` 请求对话正文或输入区域。通过 `chatOrigin` 传入已授权的频道和消息标识，即可选择对应的对话正文。输入区域使用原生待处理交互链，并以调用者提供的频道输入框作为默认内容。交互处理器可在提交决定前调用传入的 `allowPendingInteraction`。
+嵌入式功能可通过 `conversation.content` 请求对话正文或输入区域。通过 `chatOrigin` 传入已授权的频道和消息标识，即可选择对应的对话正文。输入区域使用原生待处理交互链，并以调用者提供的输入框（`composerFallback`）作为默认内容。完整的对话内容也接受 `composerFallback`；Session 不接受消息时，仍显示自带的输入框。交互处理器可在提交决定前调用传入的 `allowPendingInteraction`。
 
 外部导航可在 Session 外壳挂载前请求已注册的 View。外壳观察每个 Session 的最新请求，在 View 可用时打开它，并确认该条请求，不清除更新的请求。发起功能负责目标授权，以及目标特有的加载和定位。
 
@@ -87,7 +87,9 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 
 上下文占用率入口遵循[统计控件圆角规则](../../../docs/ui-radius.zh.md#radius-scale)。
 
-上下文占用按钮在输入卡片下方、会话统计右侧显示圆环和百分比。点击按钮可在视口内的面板查看 token 构成，没有统计项时面板也不会越界；上下文用量和容量尚不可用时，按钮保持隐藏。
+上下文占用按钮在注册了位置控件时显示于输入框底栏，其他 profile 中显示于会话页头，内容为胶囊进度条与百分比。点击后打开保持在视口内的面板，依次显示已用比例、已用与总 token、分段进度条，以及各类别和可用空间的行及占比；取得上下文用量与容量之前按钮不显示。
+
+已归档的会话，以及查看者缺少 `session/prompt` 权限的会话保持可读：对话上方的横幅说明原因，输入框被阻止并显示对应占位文字；归档横幅的“恢复会话”取消归档，失败时以浮层提示。页头列表槽 `conversation.session.header.status` 排在内置状态标签之后，供其他功能放置自己的标签。无法展示当前会话的功能注册到 `conversation.unavailable`，其内容替换首屏与输入框。`ctx.conversation.agentNames` 接收按会话提供智能体名称的来源，用于输入框文案；没有名称时文案称“智能体”。输入区的 `pickFiles()` 打开已挂载输入框的文件对话框，没有可接收文件的输入框时返回 false。列表 slot `conversation.session.archivedNote` 让持有引用记录的功能替换归档横幅的说明文字。列表 slot `conversation.session.viewerActions` 在只读查看者的横幅中放置操作，例如申请编辑权限。列表 slot `conversation.session.notice` 在对话记录上方渲染针对整个会话的提示。会话运行中，输入框沿用常规占位文字；插话发送由排队行和空草稿提示提供。
 
 关闭代码工作工具时，外壳仅隐藏 Trajectory；其他插件贡献的 View 仍然可用。可用 View 少于两个时隐藏 View 标签栏。在 Trajectory 激活时关闭代码工作工具会返回 Chat；已保存的 View 偏好和 Session 记录保持不变。开启后，Trajectory 恢复可用。View 所有者接收可用列表，使导航操作跟随相同的可见性。
 
@@ -97,7 +99,7 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 
 粘贴通过已安装来源的解析器识别显式引用，在一次撤销操作内插入结构化引用胶囊。周围文字及未识别的内容保持原样；提交沿用菜单所选引用的授权与序列化流程。
 
-草稿中的普通文字及文件、目录、Session 引用胶囊在切换 Session 和刷新后保留。公开输入方法接受文本；内部恢复和工作区携带保留结构化引用。输入模型在首次对外读取前导入保存内容；React 只挂载同一编辑器并绑定现有 Conversation store 写入回调。原存储 key 兼容旧字符串，新写入保存不含运行时节点 ID 的语义快照。等待 skill 目录不会阻塞编辑：斜杠名称保持普通文字，直到匹配的目录项到达。目录到达只重匹配当前文字，不改变胶囊、选区或 Undo 历史。浏览器持有的附件 File 对象不由这一机制持久化。[草稿初始化决策](../../../.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md)规定所有权与恢复流程。
+草稿中的普通文字及文件、目录、Session 引用胶囊在切换 Session 和刷新后保留。公开输入方法接受文本；内部恢复和工作区携带保留结构化引用。输入模型在首次对外读取前导入保存内容；React 只挂载同一编辑器并绑定现有 Conversation store 写入回调。原存储 key 兼容旧字符串，新写入保存不含运行时节点 ID 的语义快照。等待 skill 目录不会阻塞编辑：斜杠名称保持普通文字，直到匹配的目录项到达。目录到达只重匹配当前文字，不改变胶囊、选区或 Undo 历史。浏览器持有的附件 File 对象不由这一机制持久化。[草稿初始化决策](../../../.agents/notes/implemented/architecture/2026-09-30-structured-draft-initialization.zh.md)规定所有权与恢复流程。删除 Session 会在每个窗口丢弃其草稿，删除之后才打开的窗口也一样；归档则保留草稿。
 
 Desktop 退出确认可向所属产品文档查询非空会话草稿的保存数量。产品文档仅返回数量，并通过同一存储解码器读取旧版文本草稿和结构化草稿。
 
@@ -113,13 +115,15 @@ View 选择规则固定：有效且已注册的持久化选择优先，其次是
 
 Session 首次绑定或缓存的 Session 成为 current 时，shell 会在渲染前读取持久化 View 偏好，激活已注册的偏好 View 或 Chat fallback，并在后续 tab 或 focus 选择写入 store 前先激活对应 target。blank Session 仍不渲染 `conversation.view` slot；未选中的 target 不会激活。
 
-主对话的阅读列默认宽 688px，窗口变窄时会限制已保存的宽度。 主 occurrence 的活跃 transcript 只在未被内容覆盖的两侧沟槽中提供正文宽度拖拽条；嵌入式 occurrence 省略这些拖拽条。View 如果绘制进沟槽，只将具体的可见元素提到拖拽条上方；透明的全宽包装层保持在下方，不会占用空白沟槽。该规则要求此元素与 Conversation body 之间不能引入中间堆叠上下文；浏览器场景固定了交付 Chromium 的行为。Chat 将该规则用于表格元素，其限定在阅读列内的工具卡片无需提高层级。指针位于拖拽条上时，滚轮仍会滚动 transcript，Ctrl+滚轮则保留为浏览器缩放手势。粘滞 composer 刻意拥有完整的底部区带，该区域不是宽度调整目标；已捕获的拖拽会将指示线提高到松开为止（[拖动手柄样式](src/client/skeleton/ConversationRoot.module.css)）。
+主对话的阅读列默认宽 688px，窗口变窄时会限制已保存的宽度。 主 occurrence 的活跃 transcript 只在未被内容覆盖的两侧沟槽中提供正文宽度拖拽条；嵌入式 occurrence 省略这些拖拽条。View 如果绘制进沟槽，只将具体的可见元素提到拖拽条上方；透明的全宽包装层保持在下方，不会占用空白沟槽。该规则要求此元素与 Conversation body 之间不能引入中间堆叠上下文；浏览器场景固定了交付 Chromium 的行为。Chat 将该规则用于表格元素，其限定在阅读列内的工具卡片无需提高层级。指针位于拖拽条上时，滚轮仍会滚动 transcript，Ctrl+滚轮则保留为浏览器缩放手势。粘滞 composer 刻意拥有完整的底部区带，该区域不是宽度调整目标；已捕获的拖拽会将指示线提高到松开为止（[拖动手柄样式](src/client/skeleton/ConversationRoot.module.css)）。 标题栏间距、两侧留白和标题栏状态标签按对话列宽度在 720、600、540px 处调整；对话区高度不超过 375px 时，草稿高度受限，待处理审批随对话记录滚动。
 
 宽度拖拽条的指示线只在已捕获指针的拖拽期间跟随指针，普通悬停不改变其位置。
 
 从其他界面打开的空会话可以显示该功能提供的双语任务说明和可编辑的草稿建议。任务提示使用已选工作区，文案跟随该客户端的会话绑定。
 
-常驻 composer 在无 Session 与有 Session 之间保持挂载。全高的轨迹页隐藏仍保持挂载的 composer。会话头部的待办入口可返回对话处理待处理请求。输入空白字符会隐藏占位提示；没有附件的纯空白草稿无法发送。无 Session 时，同一个编辑器表面保持 inert，Workspace picker 连接 blank Session。该表面是 shell 所有的 Lexical 编辑器：引用 chip 是携带 owner 序列化身份的原子 decorator 节点（提交时经 owner codec 展开），已认领的 slash command 是携带认领的行首原子 chip，文件夹文本引用以图标前缀携带文件夹图形，草稿文字和引用语义字段由逐 Session Conversation store 持久化。QueueDock 从 Session 的 `inbox` 投影读取 `next-turn`，包含从冷状态恢复的消息，仅排除仍由本地 transcript 提交承接的 requestId。其他排队行保留正常展示和操作。Queue 操作通过 scoped `ctx.conversation` service 寻址准确的 queue occurrence；queue 预览使用 [UserText Factory](#sent-user-text)（wire 会话形式折叠为其标签），并按原始附件顺序展示本地或持久化的图片和文件。图片使用缩略图，文件使用紧凑的名称与大小卡片。编辑态在 ui-primitives 的 `InlineEditor` 中展示字面发送文本，因此重新编辑不会丢失换行。持久化缩略图通过会话图片 URL 缓存解析。繁忙时 Enter 行为保存在 Host-backed `ui-conversation` settings namespace。 composer 键盘映射经斜杠流水线裁决触发菜单的按键——Tab 确认高亮补全项（可下钻项则下钻），Escape 与 Shift+Tab 离开菜单且不选定——其余按键交给编辑器自身。 接管键盘的浮层通过 `SessionInput.focus()` 把键盘还回来，该路径走 Lexical 自己的 focus，因此光标回到草稿原来的位置而不是开头。
+常驻 composer 在无 Session 与有 Session 之间保持挂载。全高的轨迹页隐藏仍保持挂载的 composer。会话头部的待办入口可返回对话处理待处理请求。输入空白字符会隐藏占位提示；没有附件的纯空白草稿无法发送。无 Session 时，同一个编辑器表面保持 inert，Workspace picker 连接 blank Session。该表面是 shell 所有的 Lexical 编辑器：引用 chip 是携带 owner 序列化身份的原子 decorator 节点（提交时经 owner codec 展开），已认领的 slash command 是携带认领的行首原子 chip，文件夹文本引用以图标前缀携带文件夹图形，草稿文字和引用语义字段由逐 Session Conversation store 持久化。QueueDock 从 Session 的 `inbox` 投影读取 `next-turn`，包含从冷状态恢复的消息，仅排除仍由本地 transcript 提交承接的 requestId；已归档的会话还会略去并非由人发送的条目。其他排队行保留正常展示和操作。Queue 操作通过 scoped `ctx.conversation` service 寻址准确的 queue occurrence；queue 预览使用 [UserText Factory](#sent-user-text)（wire 会话形式折叠为其标签），并按原始附件顺序展示本地或持久化的图片和文件。图片使用缩略图，文件使用紧凑的名称与大小卡片。编辑态在 ui-primitives 的 `InlineEditor` 中展示字面发送文本，因此重新编辑不会丢失换行。持久化缩略图通过会话图片 URL 缓存解析。繁忙时 Enter 行为保存在 Host-backed `ui-conversation` settings namespace。 composer 键盘映射经斜杠流水线裁决触发菜单的按键——Tab 确认高亮补全项（可下钻项则下钻），Escape 与 Shift+Tab 离开菜单且不选定——其余按键交给编辑器自身。 接管键盘的浮层通过 `SessionInput.focus()` 把键盘还回来，该路径走 Lexical 自己的 focus，因此光标回到草稿原来的位置而不是开头。
+
+未指定工作区启动的空白会话在项目标签上显示“无工作区”，composer 保持可用；工作区被移除的空白会话仍要求选择工作区。选择器仅在常驻对话中提供该选项，自带 `openWorkspace` 的界面不提供。
 
 普通 Enter 使用已配置的投递模式，严格的 Ctrl+Enter 或 Cmd+Enter 使用互补模式，Shift+Enter 插入换行。带 Alt、AltGraph、同时带 Ctrl 与 Cmd，或 Shift 与 Ctrl/Cmd 的 Enter 保持草稿和指令菜单不变，并将 DOM 事件留给应用快捷键。Conversation 插件注册发送、换行、互补投递、命令菜单和引用菜单的固定条目，并在卸载前保留这些键位。
 
@@ -135,7 +139,7 @@ Send 和 Stop 按钮禁用时不显示提示气泡，轮次结束后由 Stop 切
 
 文件标签和可编辑的 skill 引用共用覆盖整个引用的悬停背景，并跟随输入框的行高与文字基线。首次点击立即由已注册的引用来源负责打开预览，包括双击序列的第一次点击。后续点击保留原生文本选择行为；已有非折叠选区时，指针点击不打开预览。预览不改变草稿、剪贴板文本或提交内容。
 
-当会话被其他写句柄占用时，发送失败的 toast 提示用户退出其他正在运行的 DSH 后重试。
+当会话被其他写句柄占用时，发送失败的 toast 提示用户退出其他正在运行的 Orsus 后重试。
 
 在获得焦点的 Chat 或 Composer 中连续独立按下两次 Esc，可停止当前运行轮次并保留排队消息。间隔由 shortcuts 插件的 `stopSequenceMs` 配置决定，默认 500 ms。菜单、审批、模态层、终端、内嵌网页、输入法、重复按键，以及输入区域、Session 或轮次变化会清空序列。快捷键与 Stop 按钮调用同一作用域取消操作。插件将 Stop 注册为 `input` 展示分组中的固定操作。该注册使普通 Esc 不能分配给可编辑快捷键，并为 Stop 按钮的悬停和键盘聚焦提示提供 `Esc Esc` 序列。
 

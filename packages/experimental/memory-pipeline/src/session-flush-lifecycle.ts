@@ -20,7 +20,7 @@ import type { QualifiedNamespace } from './types.ts'
 export type RetainFlushTimerHandle = ReturnType<typeof setTimeout>
 
 /** Trigger reason that initiated a lifecycle retain flush. */
-export type RetainFlushTrigger = 'idle' | 'session_close' | 'trailing'
+export type RetainFlushTrigger = 'idle' | 'session_close' | 'trailing' | 'retry'
 
 /** Injectable timer and clock surface for deterministic fake-clock tests. */
 export interface RetainFlushTimerHost {
@@ -51,6 +51,8 @@ export interface SessionFlushLifecycleOptions {
   readonly idleFlushMs: number
   /** Maximum wait budget in milliseconds for one lifecycle flush before recording a timeout diagnostic. */
   readonly flushDeadlineMs: number
+  /** Delay in milliseconds before repeating a flush the model could not serve; it doubles with each further failure. */
+  readonly retryMs: number
   /** Bounded capacity for tracked sessions and health diagnostics (from `config.retain.session_hint_capacity`). */
   readonly maxTrackedSessions: number
   /** Execute one `flushSession` call for the resolved resident, session, and scope. */
@@ -68,6 +70,9 @@ export interface SessionFlushLifecycleOptions {
   /** Optional timer host override (defaults to `globalThis` timers with `unref()`). */
   readonly timerHost?: RetainFlushTimerHost | undefined
 }
+
+/** Longest delay that `setTimeout` accepts. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
 
 const DEFAULT_TIMER_HOST: RetainFlushTimerHost = {
   setTimeout(callback, delayMs) {
@@ -138,6 +143,7 @@ export class SessionFlushLifecycleController {
   private readonly inFlight = new Map<string, Promise<void>>()
   private readonly dirtyWhileInFlight = new Map<string, { readonly target: RetainFlushTarget; readonly sessionId: string }>()
   private readonly failures = new Map<string, RetainFlushFailureRecord>()
+  private readonly retries = new Map<string, { readonly handle: RetainFlushTimerHandle; readonly delayMs: number }>()
   private lastSuccessAt: string | undefined
   private accepting = true
   private stopListeners: readonly (() => void)[] = []
@@ -238,6 +244,7 @@ export class SessionFlushLifecycleController {
       return
     }
     this.failures.delete(targetKey)
+    this.clearRetry(targetKey)
     this.lastSuccessAt = new Date(this.timerHost.now()).toISOString()
   }
 
@@ -306,6 +313,8 @@ export class SessionFlushLifecycleController {
       this.timerHost.clearTimeout(handle)
     }
     this.idleTimers.clear()
+    for (const { handle } of this.retries.values()) this.timerHost.clearTimeout(handle)
+    this.retries.clear()
     this.dirtyWhileInFlight.clear()
     this.activeTurnSessions.clear()
 
@@ -452,47 +461,74 @@ export class SessionFlushLifecycleController {
           trigger,
           deadlineMs: this.options.flushDeadlineMs,
         })
+        // The flush keeps running past its wait budget; its result replaces the timeout record.
+        void flushPromise.then((result) => { this.settleFlush(targetKey, target, sessionId, trigger, result) }, () => undefined)
         return
       }
 
       if (outcome.kind === 'error') {
         const { code, message } = describeError(outcome.error)
         const detail = `Background retain flush (${trigger}) for session ${sessionId} failed (${code}): ${message}`
-        this.recordFailure(targetKey, {
-          sessionId,
-          scope: target.scope,
-          trigger,
-          code,
-          detail,
-          failedAt: new Date(this.timerHost.now()).toISOString(),
-        })
-        this.options.reportWarning(detail, { sessionId, scope: target.scope, trigger, code })
+        this.reportFlushFailure(targetKey, sessionId, target.scope, trigger, code, detail)
         return
       }
 
-      if (outcome.result.derivationFailure !== undefined) {
-        const code = outcome.result.derivationFailure.code
-        const detail = `Background retain flush (${trigger}) for session ${sessionId} deferred derivation (${code}).`
-        this.recordFailure(targetKey, {
-          sessionId,
-          scope: target.scope,
-          trigger,
-          code,
-          detail,
-          failedAt: new Date(this.timerHost.now()).toISOString(),
-        })
-        this.options.reportWarning(detail, { sessionId, scope: target.scope, trigger, code })
-        return
-      }
-
-      this.failures.delete(targetKey)
-      this.lastSuccessAt = new Date(this.timerHost.now()).toISOString()
+      this.settleFlush(targetKey, target, sessionId, trigger, outcome.result)
     } finally {
       if (deadlineHandle !== undefined) {
         this.timerHost.clearTimeout(deadlineHandle)
         this.activeDeadlineTimers.delete(deadlineHandle)
       }
     }
+  }
+
+  private settleFlush(
+    targetKey: string, target: RetainFlushTarget, sessionId: string, trigger: RetainFlushTrigger, result: EngineFlushSessionResult,
+  ): void {
+    const code = result.derivationFailure?.code
+    if (code === undefined) {
+      this.failures.delete(targetKey)
+      this.clearRetry(targetKey)
+      this.lastSuccessAt = new Date(this.timerHost.now()).toISOString()
+      return
+    }
+    const detail = `Background retain flush (${trigger}) for session ${sessionId} deferred derivation (${code}).`
+    this.reportFlushFailure(targetKey, sessionId, target.scope, trigger, code, detail)
+    if (code === 'MODEL_UNAVAILABLE') this.scheduleRetry(targetKey, target, sessionId)
+  }
+
+  private clearRetry(targetKey: string): void {
+    const retry = this.retries.get(targetKey)
+    if (retry === undefined) return
+    this.timerHost.clearTimeout(retry.handle)
+    this.retries.delete(targetKey)
+  }
+
+  private scheduleRetry(targetKey: string, target: RetainFlushTarget, sessionId: string): void {
+    if (!this.accepting) return
+    const previousMs = this.retries.get(targetKey)?.delayMs
+    this.clearRetry(targetKey)
+    const delayMs = Math.min(previousMs === undefined ? this.options.retryMs : previousMs * 2, MAX_TIMER_DELAY_MS)
+    const handle = this.timerHost.setTimeout(() => {
+      // An active turn or a running flush derives the same interval when it ends.
+      if (!this.accepting || this.activeTurnSessions.has(sessionId) || this.inFlight.has(targetKey)) return
+      this.launchTargetFlush(targetKey, target, sessionId, 'retry')
+    }, delayMs)
+    setBounded(this.retries, targetKey, { handle, delayMs }, this.options.maxTrackedSessions)
+  }
+
+  private reportFlushFailure(
+    targetKey: string, sessionId: string, scope: MemoryScope, trigger: RetainFlushTrigger, code: string, detail: string,
+  ): void {
+    this.recordFailure(targetKey, {
+      sessionId,
+      scope,
+      trigger,
+      code,
+      detail,
+      failedAt: new Date(this.timerHost.now()).toISOString(),
+    })
+    this.options.reportWarning(detail, { sessionId, scope, trigger, code })
   }
 
   private recordFailure(targetKey: string, record: RetainFlushFailureRecord): void {

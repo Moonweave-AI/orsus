@@ -117,6 +117,7 @@ export function environmentsOf(
   const inputLeases = new InputLeaseController(clock)
   const supervisedBrowsers = new SupervisedBrowserRegistry()
   const service = fakeOf<Context['environments']>({
+    setIdleSuspendDefault: () => undefined,
     acquireInputLease: (id: EnvironmentId, op: { provider: string; holderId?: string }) =>
       inputLeases.acquireInputLease(id, op),
     beginExclusiveInput: (

@@ -9,35 +9,54 @@
  * `<iframe sandbox="allow-scripts">` with zero same-origin privileges.
  */
 
+import {
+  ArrowDown, ArrowRight, Bot, Box, Cloud, Cpu, Database, Gamepad2, Globe, Keyboard, Laptop, LayoutGrid, Monitor, Mouse,
+  Smartphone, SquareTerminal, Tablet, Touchpad, type LucideIcon,
+} from 'lucide-react'
+import { ProgressTrack } from '../ds/ProgressTrack.tsx'
+import { RankBars } from '../ds/Shares.tsx'
+import { Spark } from '../ds/Spark.tsx'
+import { StatCard } from '../ds/StatCard.tsx'
+import { TrendChart } from '../ds/TrendChart.tsx'
+import { useCountUp } from './count-up.ts'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { MouseEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type * as Md from 'mdast'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import { Button } from '../Button.tsx'
 import { writeClipboard } from '../clipboard.ts'
+import { IconButton } from '../IconButton.tsx'
+import { IconCloseOutlineRegular } from '../icons/index.tsx'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { CodeBlock } from './CodeBlock.tsx'
 import { useMarkdownDelegate, type MarkdownActionPromptHandler } from './MarkdownDelegate.tsx'
-import { resolveDomainBrand, type IntelligentUiLabels } from './locales.ts'
+import { genericTitleBrand, resolveDomainBrand, type DomainBrandInfo, type IntelligentUiLabels } from './locales.ts'
 import {
   HTML_PREVIEW_DEFAULT_HEIGHT,
   HTML_PREVIEW_MAX_HEIGHT,
   HTML_THEME_MESSAGE_TYPE,
   buildHardenedHtmlSrcdoc,
   collectOrsusThemeVars,
+  themeSvgMarkup,
   parseHtmlHeightMessage,
 } from './html-preview.ts'
 import { renderMermaidSvg } from './mermaid.tsx'
 import {
   AccordionWidget,
-  ActionButtonsBar,
   ActionsWidget,
   CalloutWidget,
+  CardFooter,
+  CardHead,
   CarouselWidget,
   DataTableWidget,
   DiffWidget,
+  ExternalArrow,
   GridWidget,
   MAX_WIDGET_DEPTH,
+  SafeExternalAnchor,
   TimelineWidget,
+  WidgetRemoteImage,
+  applyWidgetUrlFilter,
   parseAccordion,
   parseActionItems,
   parseActionsWidget,
@@ -48,6 +67,7 @@ import {
   parseGrid,
   parseTimeline,
   renderInlineProse,
+  useExternalClick,
   type AccordionSpec,
   type ActionItemSpec,
   type ActionsSpec,
@@ -59,215 +79,31 @@ import {
   type TimelineSpec,
 } from './rich-widgets.tsx'
 import css from './IntelligentWidgets.module.css'
+import { asBoolean, asNumber, asString, asStringArray, isRecord, safeHttpUrl, type JsonRecord } from './widget-values.ts'
 
-/* -------------------------------------------------------------------------- */
-/*  Safe value & URL helpers (no `as unknown` casts)                          */
-/* -------------------------------------------------------------------------- */
-
-type JsonRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
-}
-
-function asNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function asBoolean(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined
-}
-
-function asStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined
-  const out: string[] = []
-  for (const item of value) {
-    if (typeof item === 'string' && item.trim() !== '') out.push(item.trim())
-  }
-  return out.length > 0 ? out : undefined
-}
-
-/** Validate that a URL uses an absolute `http:` or `https:` protocol. */
-function safeHttpUrl(raw: string | undefined): string | undefined {
-  if (raw === undefined) return undefined
-  const trimmed = raw.trim()
-  if (trimmed === '') return undefined
-  try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : undefined
-  } catch {
-    // Reject relative, malformed, and non-HTTP(S) schemes.
-    return undefined
-  }
-}
-
-/** Hook for opening external HTTP(S) links via MarkdownDelegate when mounted. */
-function useExternalClick(href: string | undefined): ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined {
-  const { openExternalLink } = useMarkdownDelegate()
-  return useMemo(() => {
-    if (href === undefined || openExternalLink === undefined) return undefined
-    return (event: MouseEvent<HTMLAnchorElement>) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      openExternalLink(href)
-    }
-  }, [href, openExternalLink])
+function brandForUrl(url: string | undefined, fallbackTitle: string): DomainBrandInfo {
+  return url !== undefined ? resolveDomainBrand(url).brand : genericTitleBrand(fallbackTitle)
 }
 
 /* -------------------------------------------------------------------------- */
 /*  Shared icons & citation pills                                             */
 /* -------------------------------------------------------------------------- */
 
-function DeviceSilhouette({ kind }: { readonly kind?: string | undefined }) {
-  const k = (kind ?? 'box').toLowerCase()
-  const common = {
-    width: 22,
-    height: 22,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.6,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    className: css.spatialIcon,
-    'aria-hidden': true as const,
-  }
-  switch (k) {
-    case 'monitor':
-    case 'display':
-    case 'screen':
-      return (
-        <svg {...common}>
-          <rect x="2" y="3" width="20" height="14" rx="2" />
-          <path d="M8 21h8M12 17v4" />
-        </svg>
-      )
-    case 'tablet':
-    case 'ipad':
-    case 'phone':
-      return (
-        <svg {...common}>
-          <rect x="4" y="2" width="16" height="20" rx="2" />
-          <line x1="12" y1="18" x2="12.01" y2="18" />
-        </svg>
-      )
-    case 'keyboard':
-      return (
-        <svg {...common}>
-          <rect x="2" y="6" width="20" height="12" rx="2" />
-          <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
-        </svg>
-      )
-    case 'mouse':
-      return (
-        <svg {...common}>
-          <rect x="6" y="3" width="12" height="18" rx="6" />
-          <path d="M12 7v4" />
-        </svg>
-      )
-    case 'trackpad':
-      return (
-        <svg {...common}>
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <path d="M3 16h18" />
-        </svg>
-      )
-    case 'controller':
-    case 'gamepad':
-      return (
-        <svg {...common}>
-          <rect x="2" y="7" width="20" height="11" rx="4" />
-          <path d="M6 12h4M8 10v4M15 11h.01M17 13h.01" />
-        </svg>
-      )
-    case 'node':
-    case 'cpu':
-    case 'agent':
-    case 'bot':
-      return (
-        <svg {...common}>
-          <rect x="5" y="5" width="14" height="14" rx="3" />
-          <circle cx="9.5" cy="12" r="1" fill="currentColor" />
-          <circle cx="14.5" cy="12" r="1" fill="currentColor" />
-          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-        </svg>
-      )
-    case 'windows':
-      return (
-        <svg {...common}>
-          <rect x="3" y="3" width="8" height="8" rx="1" />
-          <rect x="13" y="3" width="8" height="8" rx="1" />
-          <rect x="3" y="13" width="8" height="8" rx="1" />
-          <rect x="13" y="13" width="8" height="8" rx="1" />
-        </svg>
-      )
-    case 'macos':
-    case 'apple':
-      return (
-        <svg {...common}>
-          <rect x="3" y="4" width="18" height="13" rx="2" />
-          <path d="M2 20h20" />
-        </svg>
-      )
-    case 'linux':
-    case 'terminal':
-      return (
-        <svg {...common}>
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <path d="m7 10 3 2-3 2M12 14h5" />
-        </svg>
-      )
-    case 'web':
-    case 'globe':
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-        </svg>
-      )
-    case 'api':
-    case 'cloud':
-      return (
-        <svg {...common}>
-          <path d="M6.5 19h11a4.5 4.5 0 0 0 .9-8.9A6 6 0 0 0 6.8 8.3 4 4 0 0 0 6.5 19Z" />
-        </svg>
-      )
-    case 'db':
-    case 'database':
-      return (
-        <svg {...common}>
-          <ellipse cx="12" cy="5" rx="8" ry="3" />
-          <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5" />
-          <path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
-        </svg>
-      )
-    default:
-      return (
-        <svg {...common}>
-          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-          <path d="m3.3 7 8.7 5 8.7-5M12 22V12" />
-        </svg>
-      )
-  }
+const DEVICE_ICONS: Readonly<Record<string, LucideIcon>> = {
+  monitor: Monitor, display: Monitor, screen: Monitor, tablet: Tablet, ipad: Tablet, phone: Smartphone, keyboard: Keyboard,
+  mouse: Mouse, trackpad: Touchpad, controller: Gamepad2, gamepad: Gamepad2, node: Cpu, cpu: Cpu, agent: Bot, bot: Bot,
+  windows: LayoutGrid, macos: Laptop, apple: Laptop, linux: SquareTerminal, terminal: SquareTerminal, web: Globe, globe: Globe,
+  api: Cloud, cloud: Cloud, db: Database, database: Database,
 }
 
-function ExternalArrow() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 3h7v7" />
-      <path d="M13 3 3 13" />
-    </svg>
-  )
+function DeviceSilhouette({ kind }: { readonly kind?: string | undefined }) {
+  const Glyph = DEVICE_ICONS[(kind ?? '').toLowerCase()] ?? Box
+  return <Glyph size={20} className={css.spatialIcon} aria-hidden="true" />
 }
 
 interface SourceRef {
   readonly label: string
   readonly url?: string | undefined
-  readonly domain?: string | undefined
   readonly count?: number | undefined
 }
 
@@ -277,11 +113,11 @@ function parseSources(value: unknown): SourceRef[] {
   for (const entry of value) {
     if (!isRecord(entry)) continue
     const url = safeHttpUrl(asString(entry['url']) ?? asString(entry['href']))
-    const domain = asString(entry['domain']) ?? (url !== undefined ? resolveDomainBrand(url).host : undefined)
-    const label = asString(entry['label']) ?? asString(entry['name']) ?? domain
+    const verifiedHost = url !== undefined ? resolveDomainBrand(url).host : undefined
+    const label = asString(entry['label']) ?? asString(entry['name']) ?? verifiedHost ?? asString(entry['domain'])
     if (label === undefined) continue
     const count = asNumber(entry['count']) ?? asNumber(entry['extra'])
-    out.push({ label, url, domain, count })
+    out.push({ label, url, count })
   }
   return out
 }
@@ -304,10 +140,13 @@ export interface InlineCitationPillProps {
  * @returns Clickable citation anchor element.
  */
 export function InlineCitationPill({ href, label, count, ariaPrefix }: InlineCitationPillProps) {
-  const safe = safeHttpUrl(href)
+  const { filterUrl } = useMarkdownDelegate()
+  const safe = applyWidgetUrlFilter(safeHttpUrl(href), filterUrl)
   const onClick = useExternalClick(safe)
-  const { host, brand } = resolveDomainBrand(safe ?? href)
-  const text = label !== undefined && label.trim() !== '' ? label.trim() : host
+  const { host, brand } = safe !== undefined
+    ? resolveDomainBrand(safe)
+    : { host: '', brand: genericTitleBrand(label) }
+  const text = label !== undefined && label.trim() !== '' ? label.trim() : (host || brand.name)
   if (safe === undefined) {
     return (
       <span className={css.citationPill} data-citation-pill="true">
@@ -350,7 +189,7 @@ function SourcePillsRow({ sources, ariaPrefix }: { readonly sources: readonly So
             />
           )
         }
-        const { brand } = resolveDomainBrand(src.domain ?? src.label)
+        const brand = genericTitleBrand(src.label)
         return (
           <span key={`${src.label}-${index}`} className={css.citationPill} data-citation-pill="true">
             <span className={css.brandBadge} data-tone={brand.tone}>{brand.monogram}</span>
@@ -360,18 +199,6 @@ function SourcePillsRow({ sources, ariaPrefix }: { readonly sources: readonly So
         )
       })}
     </div>
-  )
-}
-
-function SafeExternalAnchor({
-  href, label, className,
-}: { readonly href: string; readonly label: string; readonly className?: string | undefined }) {
-  const onClick = useExternalClick(href)
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className} onClick={onClick}>
-      <span>{label}</span>
-      <ExternalArrow />
-    </a>
   )
 }
 
@@ -596,14 +423,12 @@ function SpatialMapWidget({
                 {selected.label}
                 {selected.sublabel !== undefined ? ` · ${selected.sublabel}` : ''}
               </span>
-              <button
-                type="button"
-                className={css.spatialPopoverClose}
-                aria-label={labels.closeDetail}
+              <IconButton
+                icon={IconCloseOutlineRegular}
+                size="xs"
+                label={labels.closeDetail}
                 onClick={() => { setSelectedId(undefined) }}
-              >
-                ×
-              </button>
+              />
             </div>
             {selected.detail !== undefined && <p className={css.spatialPopoverDetail}>{selected.detail}</p>}
             {selected.specs !== undefined && selected.specs.length > 0 && (
@@ -614,8 +439,7 @@ function SpatialMapWidget({
           </div>
         )}
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -706,18 +530,6 @@ function parseFlowStack(raw: JsonRecord): FlowStackSpec | undefined {
   }
 }
 
-function WidgetCardHeader({ title, subtitle }: { readonly title?: string | undefined; readonly subtitle?: string | undefined }) {
-  if (title === undefined && subtitle === undefined) return null
-  return (
-    <div className={css.cardHeader}>
-      <div className={css.cardTitleGroup}>
-        {title !== undefined && <h4 className={css.cardTitle}>{title}</h4>}
-        {subtitle !== undefined && <p className={css.cardSubtitle}>{subtitle}</p>}
-      </div>
-    </div>
-  )
-}
-
 function FlowStackWidget({
   spec,
   labels,
@@ -730,22 +542,14 @@ function FlowStackWidget({
   const horizontal = spec.direction === 'horizontal'
   return (
     <section className={css.card} data-intelligent-widget="flow-stack">
-      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
+      <CardHead title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         <div className={css.flowStack} data-direction={spec.direction}>
           {spec.layers.map((layer, idx) => (
             <div key={layer.id} style={{ display: 'contents' }}>
               {idx > 0 && (
                 <div className={css.flowConnector} aria-hidden="true">
-                  {horizontal ? (
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 10h12M12 6l4 4-4 4" />
-                    </svg>
-                  ) : (
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M10 3v14M6 13l4 4 4-4" />
-                    </svg>
-                  )}
+                  {horizontal ? <ArrowRight size={20} /> : <ArrowDown size={20} />}
                 </div>
               )}
               <div className={css.flowLayer} data-tone={layer.tone}>
@@ -778,8 +582,7 @@ function FlowStackWidget({
           ))}
         </div>
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -795,7 +598,6 @@ interface EntityCardSpec {
   readonly price?: string | undefined
   readonly badge?: string | undefined
   readonly image?: string | undefined
-  readonly domain?: string | undefined
   readonly summary?: string | undefined
   readonly bullets: readonly string[]
   readonly tags: readonly string[]
@@ -827,7 +629,6 @@ function parseEntityItem(entry: JsonRecord, index: number): EntityCardSpec | und
     price: asString(entry['price']) ?? asString(entry['metric']) ?? asString(entry['callout']),
     badge: asString(entry['badge']),
     image: safeHttpUrl(asString(entry['image']) ?? asString(entry['thumbnail'])),
-    domain: asString(entry['domain']) ?? (url !== undefined ? resolveDomainBrand(url).host : undefined),
     summary: asString(entry['summary']) ?? asString(entry['description']),
     bullets: asStringArray(entry['bullets']) ?? asStringArray(entry['points']) ?? asStringArray(entry['pros']) ?? [],
     tags: asStringArray(entry['tags']) ?? [],
@@ -874,16 +675,16 @@ function EntityCardsWidget({
 }) {
   return (
     <section className={css.card} data-intelligent-widget="entity-cards">
-      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
+      <CardHead title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         <div className={css.entityGrid} data-cols={spec.columns}>
           {spec.items.map((item) => {
-            const { brand } = resolveDomainBrand(item.domain ?? item.url ?? item.title)
+            const brand = brandForUrl(item.url, item.title)
             return (
               <article key={item.id} className={css.entityCard} data-highlight={item.highlight || undefined}>
                 <div className={css.entityTop}>
                   {item.image !== undefined ? (
-                    <img className={css.entityThumb} src={item.image} alt={item.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                    <WidgetRemoteImage className={css.entityThumb} src={item.image} alt={item.title} />
                   ) : (
                     <div className={css.entityTile} data-tone={brand.tone} aria-hidden="true">
                       {brand.monogram}
@@ -931,8 +732,7 @@ function EntityCardsWidget({
         </div>
         <SourcePillsRow sources={spec.sources} ariaPrefix={labels.citationAria} />
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1224,11 +1024,11 @@ function InteractiveSelectorWidget({
   const active = spec.options.find(opt => opt.id === selectedId) ?? spec.options[0]
   if (active === undefined) return null
   const res = active.result
-  const brand = res !== undefined ? resolveDomainBrand(res.domain ?? res.url ?? res.title).brand : undefined
+  const brand = res !== undefined ? brandForUrl(res.url, res.title) : undefined
 
   return (
     <section className={css.card} data-intelligent-widget="interactive-selector">
-      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
+      <CardHead title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         {spec.variant === 'segmented' ? (
           <div className={css.selectorTabs} role="tablist" aria-label={spec.title ?? labels.optionsAria}>
@@ -1296,12 +1096,12 @@ function InteractiveSelectorWidget({
           {active.items !== undefined && active.items.length > 0 && (
             <div className={css.entityGrid} data-cols={Math.min(3, active.items.length)}>
               {active.items.map((item) => {
-                const itemBrand = resolveDomainBrand(item.domain ?? item.url ?? item.title).brand
+                const itemBrand = brandForUrl(item.url, item.title)
                 return (
                   <article key={item.id} className={css.entityCard} data-highlight={item.highlight || undefined}>
                     <div className={css.entityTop}>
                       {item.image !== undefined ? (
-                        <img className={css.entityThumb} src={item.image} alt={item.title} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                        <WidgetRemoteImage className={css.entityThumb} src={item.image} alt={item.title} />
                       ) : (
                         <div className={css.entityTile} data-tone={itemBrand.tone} aria-hidden="true">
                           {itemBrand.monogram}
@@ -1382,8 +1182,7 @@ function InteractiveSelectorWidget({
           )}
         </div>
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1432,7 +1231,7 @@ function CalculatorWidget({
 
   return (
     <section className={css.card} data-intelligent-widget="calculator">
-      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
+      <CardHead title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         {spec.sliders.map((slider) => {
           const val = values[slider.id] ?? slider.defaultValue
@@ -1474,8 +1273,7 @@ function CalculatorWidget({
           })}
         </div>
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1517,24 +1315,51 @@ interface StatGridSpec {
   readonly actions: readonly ActionItemSpec[]
 }
 
+const MAX_CHART_SERIES_POINTS = 200
+
+function parseChartPoint(entry: unknown): ChartPointSpec | undefined {
+  if (!isRecord(entry)) return undefined
+  const label = asString(entry['label']) ?? asString(entry['name']) ?? asString(entry['x'])
+  const value = asNumber(entry['value']) ?? asNumber(entry['y'])
+  if (label === undefined || value === undefined) return undefined
+  const toneRaw = asString(entry['tone'])?.toLowerCase()
+  const tone = toneRaw === 'success' || toneRaw === 'warn' || toneRaw === 'danger' || toneRaw === 'neutral'
+    ? toneRaw
+    : 'accent'
+  return {
+    label,
+    value,
+    displayValue: asString(entry['displayValue']),
+    tone,
+  }
+}
+
 function parseChartSeries(rawSeries: unknown): ChartPointSpec[] {
-  if (!Array.isArray(rawSeries)) return []
+  if (!Array.isArray(rawSeries) || rawSeries.length === 0) return []
   const out: ChartPointSpec[] = []
-  for (const entry of rawSeries) {
-    if (!isRecord(entry)) continue
-    const label = asString(entry['label']) ?? asString(entry['name']) ?? asString(entry['x'])
-    const value = asNumber(entry['value']) ?? asNumber(entry['y'])
-    if (label === undefined || value === undefined) continue
-    const toneRaw = asString(entry['tone'])?.toLowerCase()
-    const tone = toneRaw === 'success' || toneRaw === 'warn' || toneRaw === 'danger' || toneRaw === 'neutral'
-      ? toneRaw
-      : 'accent'
-    out.push({
-      label,
-      value,
-      displayValue: asString(entry['displayValue']),
-      tone,
-    })
+  if (rawSeries.length <= MAX_CHART_SERIES_POINTS) {
+    for (const entry of rawSeries) {
+      const pt = parseChartPoint(entry)
+      if (pt !== undefined) out.push(pt)
+    }
+    return out
+  }
+  const stride = (rawSeries.length - 1) / (MAX_CHART_SERIES_POINTS - 1)
+  let lastIndex = -1
+  for (let slot = 0; slot < MAX_CHART_SERIES_POINTS; slot += 1) {
+    const idx = Math.max(lastIndex + 1, Math.min(rawSeries.length - 1, Math.round(slot * stride)))
+    lastIndex = idx
+    const pt = parseChartPoint(rawSeries[idx])
+    if (pt !== undefined) out.push(pt)
+  }
+  if (out.length > 0) return out
+  const fallbackCap = Math.min(rawSeries.length, MAX_CHART_SERIES_POINTS * 4)
+  for (let idx = 0; idx < fallbackCap; idx += 1) {
+    const pt = parseChartPoint(rawSeries[idx])
+    if (pt !== undefined) {
+      out.push(pt)
+      if (out.length >= MAX_CHART_SERIES_POINTS) break
+    }
   }
   return out
 }
@@ -1595,98 +1420,94 @@ function parseStatGrid(raw: JsonRecord): StatGridSpec | undefined {
   }
 }
 
-function chartToneColor(tone: ChartPointSpec['tone']): string {
-  switch (tone) {
-    case 'success': return 'var(--dsw-success-fg)'
-    case 'warn': return 'var(--dsw-warn-fg)'
-    case 'danger': return 'var(--dsw-danger-fg)'
-    case 'neutral': return 'var(--dsw-text-3)'
-    default: return 'var(--dsw-accent)'
-  }
+/** A written value with its unit after the number; a percent or degree sign stays on the number. */
+function withUnit(value: number, unit: string | undefined): string {
+  const written = value.toLocaleString('en-US')
+  if (unit === undefined) return written
+  return /^[%°]/.test(unit) ? `${written}${unit}` : `${written} ${unit}`
 }
 
-function StatChartView({ chart }: { readonly chart: ChartSpec }) {
-  const maxValue = chart.max ?? Math.max(1, ...chart.series.map(pt => pt.value))
-  if (chart.kind === 'horizontal-bar' || chart.kind === 'progress') {
+function progressTone(tone: ChartPointSpec['tone']): 'data' | 'success' | 'warning' | 'danger' {
+  return tone === 'success' || tone === 'danger' ? tone : tone === 'warn' ? 'warning' : 'data'
+}
+
+/** The smallest round number at or above a value. */
+function ceiling(value: number): number {
+  if (value <= 0) return 1
+  const unit = 10 ** Math.floor(Math.log10(value))
+  return ([1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(step => step * unit >= value) ?? 10) * unit
+}
+
+/** Most columns that are still read as named rows. */
+const NAMED_ROWS = 12
+
+function StatChartView({ chart, title }: { readonly chart: ChartSpec; readonly title: string }) {
+  const shown = chart.series.map(pt => ({ ...pt, written: pt.displayValue ?? withUnit(pt.value, chart.unit) }))
+  const summary = `${title} ${shown.map(pt => `${pt.label} ${pt.written}`).join(', ')}`.trim()
+  const first = shown[0]?.label
+  const last = shown.at(-1)?.label
+  if (chart.kind === 'progress' || (chart.kind === 'horizontal-bar' && chart.max !== undefined && chart.max > 0)) {
+    const max = chart.max !== undefined && chart.max > 0 ? chart.max : Math.max(1, ...shown.map(pt => pt.value))
     return (
       <div className={css.hbarList}>
-        {chart.series.map((pt, i) => {
-          const pct = Math.max(0, Math.min(100, (pt.value / maxValue) * 100))
-          return (
-            <div key={`${pt.label}-${i}`} className={css.hbarRow}>
-              <span className={css.hbarLabel}>{pt.label}</span>
-              <div className={css.progressTrack}>
-                <div className={css.progressFill} style={{ width: `${pct}%`, background: chartToneColor(pt.tone) }} />
-              </div>
-              <span className={css.hbarValue}>{pt.displayValue ?? `${pt.value}${chart.unit ?? ''}`}</span>
-            </div>
-          )
-        })}
+        {shown.map((pt, i) => (
+          <div key={`${pt.label}-${i}`} className={css.hbarRow}>
+            <span className={css.hbarLabel} title={pt.label}>{pt.label}</span>
+            <ProgressTrack value={pt.value / max} tone={progressTone(pt.tone)} label={pt.label} valueText={pt.written} />
+            <span className={css.hbarValue}>{pt.written}</span>
+          </div>
+        ))}
       </div>
     )
   }
-
-  const width = Math.max(320, chart.series.length * 76)
-  const height = 164
-  const padX = 24
-  const padTop = 22
-  const padBottom = 28
-  const plotW = width - padX * 2
-  const plotH = height - padTop - padBottom
-
-  if (chart.kind === 'line') {
-    const step = chart.series.length > 1 ? plotW / (chart.series.length - 1) : 0
-    const pts = chart.series.map((pt, i) => ({
-      x: padX + (chart.series.length > 1 ? i * step : plotW / 2),
-      y: padTop + plotH - (Math.max(0, pt.value) / maxValue) * plotH,
-      pt,
-    }))
-    const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+  if (chart.kind === 'line' && shown.length > 1) {
+    const low = Math.min(0, ...shown.map(pt => pt.value))
+    const top = low + ceiling(Math.max(chart.max ?? 0, ...shown.map(pt => pt.value)) - low)
+    const across = (i: number) => i / (shown.length - 1)
     return (
       <div className={css.chartWrap}>
-        <svg className={css.chartSvg} viewBox={`0 0 ${width} ${height}`} role="img">
-          <line x1={padX} y1={padTop + plotH} x2={width - padX} y2={padTop + plotH} stroke="var(--dsw-border-default)" strokeWidth="1" />
-          <path d={pathD} fill="none" stroke="var(--dsw-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          {pts.map((p, i) => (
-            <g key={`${p.pt.label}-${i}`}>
-              <circle cx={p.x} cy={p.y} r="4" fill="var(--dsw-bg-surface)" stroke={chartToneColor(p.pt.tone)} strokeWidth="2.2" />
-              <text x={p.x} y={p.y - 8} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="11">
-                {p.pt.displayValue ?? `${p.pt.value}${chart.unit ?? ''}`}
-              </text>
-              <text x={p.x} y={height - 8} textAnchor="middle" fill="var(--dsw-text-3)" fontSize="11">
-                {p.pt.label}
-              </text>
-            </g>
-          ))}
-        </svg>
+        <TrendChart
+          height={140}
+          label={summary}
+          points={shown.map((pt, i) => ({ x: across(i), y: (pt.value - low) / (top - low), text: `${pt.label}: ${pt.written}` }))}
+          scale={[0, 0.5, 1].map(at => ({ at, label: withUnit(low + (top - low) * at, chart.unit) }))}
+          ticks={[...new Set([0, Math.floor((shown.length - 1) / 2), shown.length - 1])]
+            .map(i => ({ at: across(i), label: shown[i]?.label ?? '' }))}
+        />
       </div>
     )
   }
+  if (chart.kind === 'bar' && shown.length > NAMED_ROWS) {
+    return (
+      <div className={css.chartWrap}>
+        <Spark height={120} label={summary} from={first} to={last}
+          points={shown.map(pt => ({ value: pt.value, text: `${pt.label}: ${pt.written}` }))} />
+      </div>
+    )
+  }
+  return <RankBars label={summary} rows={shown.map((pt, i) => ({ id: `${i}`, name: pt.label, value: pt.value, text: pt.written }))} />
+}
 
-  const slot = plotW / Math.max(1, chart.series.length)
-  const barW = Math.min(44, Math.max(18, slot * 0.54))
+/** A figure written as "1,782 calls": the words after the number are its unit. */
+const FIGURE_UNIT = /^([^\d\s]*\d[\d.,]*%?[KMBkmb]?)\s+(\S.*)$/
+
+function StatTileView({ stat }: { readonly stat: StatItemSpec }) {
+  const value = useCountUp(stat.value)
+  const unit = FIGURE_UNIT.exec(value)
+  const trend = stat.trend === 'up' || stat.trend === 'down' ? stat.trend : 'flat'
   return (
-    <div className={css.chartWrap}>
-      <svg className={css.chartSvg} viewBox={`0 0 ${width} ${height}`} role="img">
-        <line x1={padX} y1={padTop + plotH} x2={width - padX} y2={padTop + plotH} stroke="var(--dsw-border-default)" strokeWidth="1" />
-        {chart.series.map((pt, i) => {
-          const barH = Math.max(2, (Math.max(0, pt.value) / maxValue) * plotH)
-          const cx = padX + i * slot + slot / 2
-          const y = padTop + plotH - barH
-          return (
-            <g key={`${pt.label}-${i}`}>
-              <rect x={cx - barW / 2} y={y} width={barW} height={barH} rx="6" fill={chartToneColor(pt.tone)} />
-              <text x={cx} y={y - 6} textAnchor="middle" fill="var(--dsw-text-2)" fontSize="11">
-                {pt.displayValue ?? `${pt.value}${chart.unit ?? ''}`}
-              </text>
-              <text x={cx} y={height - 8} textAnchor="middle" fill="var(--dsw-text-3)" fontSize="11">
-                {pt.label}
-              </text>
-            </g>
-          )
-        })}
-      </svg>
-    </div>
+    <StatCard
+      label={stat.label}
+      parts={[unit === null ? { value } : { value: unit[1] ?? value, unit: unit[2] }]}
+      change={stat.delta === undefined ? undefined : {
+        trend, text: stat.delta, label: stat.delta,
+        sentiment: trend === 'up' ? 'positive' : trend === 'down' ? 'negative' : 'neutral',
+      }}
+      note={stat.sublabel}
+    >
+      {stat.progress === undefined ? undefined
+        : <ProgressTrack value={stat.progress / 100} label={stat.label} valueText={`${stat.progress}%`} />}
+    </StatCard>
   )
 }
 
@@ -1701,33 +1522,16 @@ function StatGridWidget({
 }) {
   return (
     <section className={css.card} data-intelligent-widget="stat-grid">
-      <WidgetCardHeader title={spec.title} subtitle={spec.subtitle} />
+      <CardHead title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>
         {spec.stats.length > 0 && (
           <div className={css.statGrid}>
-            {spec.stats.map((stat, idx) => (
-              <div key={`${stat.label}-${idx}`} className={css.statTile}>
-                <span className={css.statLabel}>{stat.label}</span>
-                <div className={css.statValueRow}>
-                  <span className={css.statValue}>{stat.value}</span>
-                  {stat.delta !== undefined && (
-                    <span className={css.statDelta} data-trend={stat.trend}>{stat.delta}</span>
-                  )}
-                </div>
-                {stat.sublabel !== undefined && <span className={css.statLabel}>{stat.sublabel}</span>}
-                {stat.progress !== undefined && (
-                  <div className={css.progressTrack}>
-                    <div className={css.progressFill} style={{ width: `${stat.progress}%` }} />
-                  </div>
-                )}
-              </div>
-            ))}
+            {spec.stats.map((stat, idx) => <StatTileView key={`${stat.label}-${idx}`} stat={stat} />)}
           </div>
         )}
-        {spec.chart !== undefined && <StatChartView chart={spec.chart} />}
+        {spec.chart !== undefined && <StatChartView chart={spec.chart} title={spec.title ?? ''} />}
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1950,12 +1754,48 @@ const DISALLOWED_SVG_TAGS = new Set([
   'base',
   'audio',
   'video',
+  'image',
+  'feimage',
+  'set',
+  'animate',
+  'animatemotion',
+  'animatetransform',
+  'animatecolor',
+  'mpath',
+  'discard',
+  'handler',
+  'listener',
 ])
 
+const SVG_FRAGMENT_REF_RE = /^#[A-Za-z0-9_.:-]+$/
+const SVG_URL_FUNC_RE = /url\s*\(\s*(['"]?)([^)'"]*)\1\s*\)/gi
+
+function hasDisallowedSvgUrlFunction(value: string): boolean {
+  const compact = value.replace(/[\u0000-\u0020]+/g, '')
+  if (!/url\(/i.test(compact)) return false
+  SVG_URL_FUNC_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = SVG_URL_FUNC_RE.exec(value)) !== null) {
+    const target = (match[2] ?? '').trim()
+    if (!SVG_FRAGMENT_REF_RE.test(target)) return true
+  }
+  return false
+}
+
+/** Style rules that stay inside the drawing: no import, no outside address, and no escape that could hide one. */
+function isLocalStyleSheet(rules: string): boolean {
+  return !rules.includes('\\') && !/@import|javascript:|expression\s*\(/i.test(rules.replace(/\/\*[\s\S]*?\*\//g, ''))
+    && !hasDisallowedSvgUrlFunction(rules)
+}
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
+
 /**
- * Sanitize untrusted SVG markup via DOMParser, stripping executable tags,
- * inline event handlers, and unsafe URI protocols.
- * @param source - Raw SVG markup string.
+ * Sanitize untrusted SVG markup via DOMParser, stripping executable, SMIL
+ * animation, and external-image tags, style sheets that import or address
+ * outside resources, inline event handlers, and non-HTTP(S)/non-fragment URIs.
+ * Kept style rules would apply to a whole document, so display the result only as an image.
+ * @param source - Raw SVG markup string; a root without a namespace gets the SVG one.
  * @returns Sanitized serialized `<svg>` markup, or undefined if invalid.
  */
 export function sanitizeSvgMarkup(source: string): string | undefined {
@@ -1964,34 +1804,58 @@ export function sanitizeSvgMarkup(source: string): string | undefined {
   if (!trimmed.toLowerCase().includes('<svg')) return undefined
   try {
     const parser = new DOMParser()
-    const doc = parser.parseFromString(trimmed, 'image/svg+xml')
+    let doc = parser.parseFromString(trimmed, 'image/svg+xml')
     if (doc.querySelector('parsererror') !== null) return undefined
+    // Answers often leave the namespace out; a standalone SVG image without it does not load.
+    if (doc.documentElement.namespaceURI === null) {
+      doc = parser.parseFromString(trimmed.replace(/<svg\b/i, `<svg xmlns="${SVG_NAMESPACE}"`), 'image/svg+xml')
+    }
     const root = doc.documentElement
+    if (root.namespaceURI !== SVG_NAMESPACE) return undefined
     if (root.tagName.toLowerCase() !== 'svg') return undefined
 
     const cleanElement = (el: Element): void => {
       for (const child of [...el.children]) {
-        if (DISALLOWED_SVG_TAGS.has(child.tagName.toLowerCase())) {
+        const childTag = child.tagName.toLowerCase()
+        if (DISALLOWED_SVG_TAGS.has(childTag) || childTag === 'style' && !isLocalStyleSheet(child.textContent)) {
           child.remove()
         } else {
           cleanElement(child)
         }
       }
+      const tag = el.tagName.toLowerCase()
       for (const attr of [...el.attributes]) {
         const lowerName = attr.name.toLowerCase()
-        const lowerVal = attr.value.trim().toLowerCase()
+        const rawVal = attr.value.trim()
+        const compactLower = rawVal.replace(/[\u0000-\u0020]+/g, '').toLowerCase()
         if (lowerName.startsWith('on')) {
           el.removeAttribute(attr.name)
           continue
         }
-        if (
-          (lowerName === 'href' || lowerName === 'xlink:href' || lowerName === 'src' || lowerName === 'action')
-          && (/^(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(lowerVal))
-        ) {
+        if (lowerName === 'src' || lowerName === 'action' || lowerName === 'formaction') {
           el.removeAttribute(attr.name)
           continue
         }
-        if (lowerName === 'style' && /(?:javascript:|expression\s*\(|@import)/i.test(lowerVal)) {
+        if (lowerName === 'href' || lowerName === 'xlink:href') {
+          if (SVG_FRAGMENT_REF_RE.test(rawVal)) continue
+          if (tag === 'a') {
+            const safeUrl = safeHttpUrl(rawVal)
+            if (safeUrl !== undefined) {
+              el.setAttribute(attr.name, safeUrl)
+              continue
+            }
+          }
+          el.removeAttribute(attr.name)
+          continue
+        }
+        if (
+          compactLower.includes('javascript:')
+          || compactLower.includes('vbscript:')
+          || compactLower.includes('data:text/html')
+          || compactLower.includes('expression(')
+          || compactLower.includes('@import')
+          || hasDisallowedSvgUrlFunction(rawVal)
+        ) {
           el.removeAttribute(attr.name)
         }
       }
@@ -2053,6 +1917,12 @@ export function IntelligentArtifactBlock({
     [kind, code, reactId],
   )
   const sanitizedSvg = useMemo(() => (kind === 'svg' ? sanitizeSvgMarkup(code) : undefined), [kind, code])
+  const [svgTheme, setSvgTheme] = useState(() => collectOrsusThemeVars(null))
+  const svgAddress = useMemo(
+    () => sanitizedSvg === undefined ? undefined
+      : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(themeSvgMarkup(sanitizedSvg, svgTheme))}`,
+    [sanitizedSvg, svgTheme],
+  )
   const htmlDoc = useMemo(() => {
     if (kind !== 'html') return undefined
     const theme = collectOrsusThemeVars(hostRef.current)
@@ -2070,10 +1940,11 @@ export function IntelligentArtifactBlock({
     return () => { window.removeEventListener('message', onMessage) }
   }, [kind, mode, htmlToken])
 
-  // Live theme bridge: forward updated Orsus CSS custom properties into the sandboxed HTML iframe.
+  // Live theme bridge: forward updated Orsus CSS custom properties into the sandboxed HTML iframe or the drawing.
   useEffect(() => {
-    if (kind !== 'html' || mode !== 'preview' || typeof MutationObserver === 'undefined') return
+    if (kind === 'mermaid' || mode !== 'preview' || typeof MutationObserver === 'undefined') return
     const pushTheme = (): void => {
+      if (kind === 'svg') { setSvgTheme(collectOrsusThemeVars(hostRef.current)); return }
       const targetWindow = iframeRef.current?.contentWindow
       if (targetWindow === null || targetWindow === undefined) return
       const snapshot = collectOrsusThemeVars(hostRef.current)
@@ -2130,51 +2001,40 @@ export function IntelligentArtifactBlock({
         <div className={css.artifactControls}>
           {kind === 'mermaid' && effectiveMode === 'preview' && previewAvailable && (
             <div className={css.zoomGroup} role="group" data-mermaid-zoom={zoom}>
-              <button
-                type="button"
-                className={css.zoomBtn}
+              <Button
+                size="xs"
                 aria-label={labels.zoomOut}
                 disabled={zoom <= MERMAID_ZOOM_MIN}
                 onClick={() => { setZoom(z => Math.max(MERMAID_ZOOM_MIN, z - MERMAID_ZOOM_STEP)) }}
               >
                 −
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="xs"
                 className={css.zoomResetBtn}
                 aria-label={labels.zoomReset}
                 onClick={() => { setZoom(100) }}
               >
                 {`${zoom}%`}
-              </button>
-              <button
-                type="button"
-                className={css.zoomBtn}
+              </Button>
+              <Button
+                size="xs"
                 aria-label={labels.zoomIn}
                 disabled={zoom >= MERMAID_ZOOM_MAX}
                 onClick={() => { setZoom(z => Math.min(MERMAID_ZOOM_MAX, z + MERMAID_ZOOM_STEP)) }}
               >
                 +
-              </button>
+              </Button>
             </div>
           )}
           {kind === 'html' && effectiveMode === 'preview' && previewAvailable && (
             <div className={css.htmlActionGroup}>
-              <button
-                type="button"
-                className={css.artifactCopyBtn}
-                aria-pressed={htmlExpanded}
-                onClick={() => { setHtmlExpanded(cur => !cur) }}
-              >
+              <Button size="xs" aria-pressed={htmlExpanded} onClick={() => { setHtmlExpanded(cur => !cur) }}>
                 {htmlExpanded ? labels.htmlCollapse : labels.htmlExpand}
-              </button>
-              <button
-                type="button"
-                className={css.artifactCopyBtn}
-                onClick={onResetHtml}
-              >
+              </Button>
+              <Button size="xs" onClick={onResetHtml}>
                 {labels.htmlReset}
-              </button>
+              </Button>
             </div>
           )}
           <div className={css.segmentedPill} role="group">
@@ -2196,9 +2056,9 @@ export function IntelligentArtifactBlock({
               {labels.code}
             </button>
           </div>
-          <button type="button" className={css.artifactCopyBtn} onClick={onCopy}>
+          <Button size="xs" variant="secondary" onClick={onCopy}>
             {copied ? copiedLabel : copyLabel}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -2226,8 +2086,14 @@ export function IntelligentArtifactBlock({
               </div>
             </div>
           )}
-          {kind === 'svg' && sanitizedSvg !== undefined && (
-            <div className={css.artifactSvgHost} dangerouslySetInnerHTML={{ __html: sanitizedSvg }} />
+          {kind === 'svg' && svgAddress !== undefined && (
+            <div className={css.artifactSvgHost}>
+              <img
+                className={css.artifactSvgImage}
+                src={svgAddress}
+                alt={labels.svgBadge}
+              />
+            </div>
           )}
           {kind === 'html' && htmlDoc !== undefined && (
             <iframe
@@ -2322,9 +2188,30 @@ const META_LINE_RE = new RegExp(
   'i',
 )
 
+/** Whether {@link flattenText} keeps everything the node says; further links, code blocks, tables, and pictures would be lost. */
+function isPlainText(node: Md.RootContent): boolean {
+  switch (node.type) {
+    case 'text':
+    case 'inlineCode':
+    case 'break':
+      return true
+    case 'paragraph':
+    case 'list':
+    case 'listItem':
+    case 'strong':
+    case 'emphasis':
+    case 'delete':
+      return node.children.every(isPlainText)
+    default:
+      return false
+  }
+}
+
 function parseResearchListItem(item: Md.ListItem): ResearchListItem | undefined {
   const firstBlock = item.children[0]
   if (firstBlock === undefined || firstBlock.type !== 'paragraph') return undefined
+  // Behind its leading link a card shows text lines only.
+  if (![...firstBlock.children.slice(1), ...item.children.slice(1)].every(isPlainText)) return undefined
   const lead = extractLeadLink(firstBlock)
   if (lead === undefined) return undefined
 
@@ -2404,21 +2291,17 @@ function parseResearchListItem(item: Md.ListItem): ResearchListItem | undefined 
 /**
  * Inspect an mdast list to determine whether it represents a structured list of
  * research papers, media videos, repositories, or products suitable for
- * automatic card upgrading.
+ * automatic card upgrading. Cards replace the list, so every item must fit one.
  * @param list - Parsed mdast `list` node.
- * @returns Parsed list items when the list qualifies, or undefined to keep standard list rendering.
+ * @returns One parsed entry per list item, or undefined to keep standard list rendering.
  */
 export function tryParseResearchList(list: Md.List): readonly ResearchListItem[] | undefined {
   if (list.children.length === 0) return undefined
   const parsed: ResearchListItem[] = []
   for (const child of list.children) {
     const item = parseResearchListItem(child)
-    if (item !== undefined) parsed.push(item)
-  }
-  if (parsed.length === 0) return undefined
-  const ratio = parsed.length / list.children.length
-  if (list.children.length <= 2 ? parsed.length !== list.children.length : ratio < 0.6) {
-    return undefined
+    if (item === undefined) return undefined
+    parsed.push(item)
   }
   return parsed
 }
@@ -2460,7 +2343,9 @@ function ResearchCardRow({
   readonly brandTone: string
   readonly ariaPrefix: string
 }) {
-  const onTitleClick = useExternalClick(item.url)
+  const { filterUrl } = useMarkdownDelegate()
+  const allowedUrl = applyWidgetUrlFilter(item.url, filterUrl)
+  const onTitleClick = useExternalClick(allowedUrl)
   const metaBits = [item.author, item.published].filter((v): v is string => v !== undefined)
   return (
     <article className={css.researchCard} data-research-card="true">
@@ -2476,15 +2361,19 @@ function ResearchCardRow({
           {item.price !== undefined && <span className={css.entityPrice}>{item.price}</span>}
         </div>
       </div>
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={css.researchTitle}
-        onClick={onTitleClick}
-      >
-        {item.title}
-      </a>
+      {allowedUrl !== undefined ? (
+        <a
+          href={allowedUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={css.researchTitle}
+          onClick={onTitleClick}
+        >
+          {item.title}
+        </a>
+      ) : (
+        <span className={css.researchTitle}>{item.title}</span>
+      )}
       {item.summary !== undefined && <p className={css.researchSummary}>{item.summary}</p>}
       <div className={css.researchFoot}>
         <div className={css.tagRow}>

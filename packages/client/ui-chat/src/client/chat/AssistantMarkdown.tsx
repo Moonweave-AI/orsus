@@ -1,14 +1,17 @@
-import { Fragment, memo, useMemo } from 'react'
+import { Fragment, memo, useCallback, useMemo } from 'react'
 import { fileMediaUrl } from '@moonweaveai/orsus-util-workspace-path'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { ReactNode } from 'react'
-import { JsonBlock, MarkdownText } from '@moonweaveai/orsus-client-ui-primitives'
-import type { MarkdownFileMentions, MarkdownPathImages } from '@moonweaveai/orsus-client-ui-primitives'
+import { CodeBlock, JsonBlock, MarkdownText } from '@moonweaveai/orsus-client-ui-primitives'
+import type { MarkdownFence, MarkdownFileMentions, MarkdownPathImages } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ChatNodeOwnerProps, ChatViewSlotProps, UseDisclosure, UsePresentation, UseGroupAction } from '../contract/slots.ts'
 import type { AssistantBlock } from '../contract/snapshot.ts'
 import { markdownLabels } from '../markdown-labels.ts'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import css from './AssistantMarkdown.module.css'
+
+/** Fence languages offered to the `conversation.chat.fence` slot. */
+const FENCE_LANGS: ReadonlySet<string> = new Set(['openui', 'openui-lang'])
 
 /**
  * Standalone fallback for image destinations (query/fragment suffixes are ignored).
@@ -28,7 +31,9 @@ export function localPathMediaUrl(base: string, value: string): string | undefin
 }
 
 export interface AssistantMarkdownProps extends
-  Pick<PropsRenderSlots<'conversation.chat.reasoning.body' | 'conversation.chat.message.images'>, 'renderSlot'>,
+  Pick<PropsRenderSlots<
+    'conversation.chat.reasoning.body' | 'conversation.chat.message.images' | 'conversation.chat.fence'
+  >, 'renderSlot'>,
   Pick<ChatNodeOwnerProps, 'loadImage'> {
   /** Render only the requested business portion, preserving original block indexes. */
   groupPart?: string | undefined
@@ -36,8 +41,6 @@ export interface AssistantMarkdownProps extends
   useDisclosure: UseDisclosure
   blocks: readonly AssistantBlock[]
   streaming: boolean
-  /** Frozen partial of an aborted turn: rendered with a stopped marker. */
-  interrupted?: boolean | undefined
   /** Hide reasoning that belongs to the Turn-level process disclosure. */
   reasoningHidden?: boolean | undefined
   /** Process hiding bound by the node slot to its current viewport. */
@@ -50,12 +53,14 @@ export interface AssistantMarkdownProps extends
   mentions?: MarkdownFileMentions | undefined
   /** The owning view's locale seat, passed down as a plain prop. */
   t: ChatViewSlotProps['t']
+  /** Presents each text block around its Markdown; `last` marks the node's last text. */
+  answer?: ((text: string, markdown: ReactNode, last: boolean) => ReactNode) | undefined
 }
 
 /** Renders non-blank reasoning blocks as independent disclosures alongside the response. */
 export const AssistantMarkdown = memo(function AssistantMarkdown({
-  blocks, streaming, interrupted, loadImage, groupPart, useDisclosure,
-  reasoningHidden = false, usePresentation, revealProcess, mentions, renderSlot, useGroupAction, t,
+  blocks, streaming, loadImage, groupPart, useDisclosure,
+  reasoningHidden = false, usePresentation, revealProcess, mentions, renderSlot, useGroupAction, t, answer,
 }: AssistantMarkdownProps) {
   // Stable per locale revision (t identity changes on switch): a fresh object
   // per render would rebuild MarkdownText's component table every chunk.
@@ -64,12 +69,22 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
   const pathImages = useMemo<MarkdownPathImages>(() => {
     return { resolve: value => localPathMediaUrl(document.baseURI, value) }
   }, [])
+  // Reference-stable for the same reason as the labels: MarkdownText caches rendered blocks.
+  const renderFence = useCallback(({ lang, code, streaming: writing, closed }: MarkdownFence) => {
+    if (!FENCE_LANGS.has(lang)) return undefined
+    return renderSlot('conversation.chat.fence', { lang, code, streaming: writing, closed }, {
+      entryKey: lang,
+      fallback: (
+        <CodeBlock code={code} lang={lang} streaming={writing} copyLabel={labels.code.copyLabel}
+          copiedLabel={labels.code.copiedLabel} toolbarLabels={labels.code.toolbarLabels} />
+      ),
+    })
+  }, [labels, renderSlot])
   const last = blocks.length - 1
   // Tool-call heads render as tool rows in the chat view's grouping pass, so
   // a node that is only those heads (or empty) would paint an empty root
   // between tool groups — skip the shell unless something visible remains.
   const hasVisible = streaming
-    || interrupted === true
     || blocks.some(block => block.kind !== 'tool-call')
   if (!hasVisible) return null
   const rendered: ReactNode[] = []
@@ -79,8 +94,8 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
     if (groupPart === 'reasoning' && block.kind !== 'reasoning') continue
     if (groupPart === 'response' && block.kind === 'reasoning') continue
     switch (block.kind) {
-      case 'text':
-        rendered.push(
+      case 'text': {
+        const markdown = (
           <MarkdownText
             key={i}
             text={block.text}
@@ -89,9 +104,14 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             fileMentions={mentions}
             pathImages={pathImages}
             intelligentUi
-          />,
+            renderFence={renderFence}
+          />
         )
+        rendered.push(answer === undefined
+          ? markdown
+          : <Fragment key={i}>{answer(block.text, markdown, !blocks.slice(i + 1).some(next => next.kind === 'text'))}</Fragment>)
         break
+      }
       case 'reasoning':
         if (block.text.trim() === '') break
         rendered.push(
@@ -101,8 +121,8 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             reveal={revealProcess}
             useGroupAction={useGroupAction}
           >
-            <ReasoningRow text={block.text} running={streaming && i === last} usePresentation={usePresentation}
-              useDisclosure={useDisclosure} renderSlot={renderSlot} t={t} />
+            <ReasoningRow text={block.text} durationMs={block.durationMs} running={streaming && i === last}
+              usePresentation={usePresentation} useDisclosure={useDisclosure} renderSlot={renderSlot} t={t} />
           </ProcessReasoning>,
         )
         break
@@ -147,9 +167,6 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
     <div className={css.root} data-streaming={streaming || undefined}>
       <div className={css.body}>
         {rendered}
-        {interrupted && (groupPart === undefined || groupPart === 'response'
-          || !blocks.some(block => block.kind !== 'reasoning' && block.kind !== 'tool-call'))
-          && <span className={css.stopped}>{t('message.stopped')}</span>}
       </div>
     </div>
   )

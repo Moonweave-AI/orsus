@@ -20,9 +20,8 @@
 }
 
 .title {
-  font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   font-weight: var(--dsw-font-weight-medium);
   color: var(--dsw-text-1);
 }
@@ -43,7 +42,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-text-3);
 }
 
@@ -57,7 +56,7 @@
   margin-left: var(--dsw-space-1);
   white-space: nowrap;
   font-size: var(--dsw-content-font-size-secondary, var(--dsw-font-size-13));
-  line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px));
+  line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta));
 }
 
 /* Diff-row +/- totals: the code font, matching the diff body the numbers
@@ -99,7 +98,7 @@
   font: inherit;
   text-align: left;
   font-size: var(--dsw-content-font-size-secondary, var(--dsw-font-size-13));
-  line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px));
+  line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta));
   color: inherit;
   text-decoration: underline dotted;
   text-decoration-color: currentColor;
@@ -130,24 +129,17 @@
    revealing never shifts layout); revealed by hovering anywhere on the tool
    call — title row included — or by keyboard focus. */
 .inspectButton {
-  display: inline-flex;
   align-self: flex-start;
-  align-items: center;
-  gap: var(--dsw-space-1);
   margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
-  padding: var(--dsw-space-1) var(--dsw-space-2);
-  border: var(--dsw-border-width) solid var(--dsw-border-default);
-  border-radius: var(--dsw-radius-full);
-  corner-shape: round;
-  /* Base background, not bg-overlay: the overlay token is a raised dark
-     surface and reads too heavy for a quiet in-flow affordance. */
-  background: var(--dsw-bg-canvas);
-  color: var(--dsw-text-2);
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
-  cursor: pointer;
   opacity: 0;
   transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
+}
+
+/* No hover on touch: the action stays visible. */
+@media (hover: none) {
+  .inspectButton {
+    opacity: 1;
+  }
 }
 
 .root:hover .inspectButton,
@@ -167,11 +159,6 @@
 }
 
 /* Solid hover fill (a translucent token would let content bleed through). */
-.inspectButton:hover {
-  background: var(--dsw-bg-elevated);
-  color: var(--dsw-text-1);
-}
-
 /* Expanded-body scroll wrapper for the run_code CodeBlock; the IN/OUT card
    and the terminal card scroll INSIDE their own surface instead, so the
    scrollbar sits within the rounded card. */
@@ -192,11 +179,6 @@
   border-radius: var(--dsw-radius-6);
   background: var(--dsw-bg-sunken);
   font: var(--dsw-type-mono);
-}
-
-.root[data-tool="web_fetch"][data-state="error"] .ioCard {
-  border-color: transparent;
-  background: var(--dsw-bg-sunken);
 }
 
 /* One card section (IN or OUT): the gutter-label grid, capped and scrolling
@@ -235,9 +217,9 @@
   top: 0;
   align-self: start;
   font-family: var(--dsw-font-family);
-  font-size: 11px;
-  line-height: 18px;
-  font-weight: 600;
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
+  font-weight: 500;
   color: var(--dsw-text-3);
 }
 
@@ -287,7 +269,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-text-3);
 }
 
@@ -311,7 +293,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-text-3);
 }
 
@@ -342,27 +324,23 @@
 .notice {
   margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-5);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-warn-fg);
 }
 
 /* Card row: compact 36px desktop header (touch height on coarse pointers); status sits on the right. */
 .root {
-  padding: 0;
-  border: 1px solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-8);
-  background: var(--dsw-bg-raised);
+  border-radius: var(--dsw-radius-6);
 }
 
-.root[data-state='error'] {
-  border-color: var(--dsw-danger-border);
+.root .leading {
+  margin-right: 10px;
 }
 
 .root[data-state='error'] .ioCard,
 .root[data-state='error'] .terminalBody {
   border: 0;
-  border-left: 2px solid var(--dsw-danger-fg);
-  border-radius: 0 var(--dsw-radius-6) var(--dsw-radius-6) 0;
+  border-radius: var(--dsw-radius-6);
   background: var(--dsw-bg-sunken);
 }
 
@@ -386,18 +364,4 @@
 .showAll {
   align-self: flex-start;
   margin: 0 0 var(--dsw-space-2) var(--dsw-space-4);
-  padding: var(--dsw-space-1) var(--dsw-space-2);
-  border: 0;
-  border-radius: var(--dsw-radius-6);
-  background: none;
-  color: var(--dsw-text-2);
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
-  cursor: pointer;
-  transition: background var(--dsw-dur-color) var(--dsw-ease-standard);
-}
-
-.showAll:hover,
-.showAll:focus-visible {
-  background: var(--dsw-state-hover);
 }

@@ -1,12 +1,29 @@
-- banner:
-  - button "Open right sidebar"
-- text: A new crescent Preview
-- button "Choose workspace": workspace
-- button "Standard mode"
-- textbox "Describe what you want to build, / commands, @ files or sessions":
-  - paragraph: "Use the bash tool to run exactly: echo WEB_E2E_OK. Then reply with the single word DONE and stop."
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Start recording"
-- button "Send message"
+- main:
+  - navigation "Session hierarchy": New session
+  - text: Orsus
+  - tablist:
+    - tab "Chat" [selected]
+    - tab "Trajectory"
+  - heading "What should Orsus work on?" [level=1]
+  - paragraph: Orsus reads code, edits files and runs commands in workspace, and pauses to ask when it needs you.
+  - button "Choose workspace": workspace
+  - button "Choose agent": Orsus
+  - list "Suggestions":
+    - listitem:
+      - 'button "Fix a bug: login times out on slow networks"'
+    - listitem:
+      - button "Add the missing tests to the auth module"
+    - listitem:
+      - button "Read this repo and write an architecture overview"
+  - button "Attach files or run commands"
+  - textbox "Describe your goal or pick a task…":
+    - paragraph: "Use the bash tool to run exactly: echo WEB_E2E_OK. Then reply with the single word DONE and stop."
+  - button "Turn on plan mode": Plan
+  - button "Toggle multi-agent Swarm mode": Cluster
+  - button "Start recording"
+  - button "Send"
+  - button "Project files · Personal": Personal
+  - button "Work in · This computer": Local
+  - button "Branches": Branch 1
+  - 'button "Access mode, current: Approve for me"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/adapters/model-gateway
  */
 
+import { embedPortResult, rerankPortScores } from '@moonweaveai/orsus-experimental-memory-models'
 import {
   asEmbeddingSpaceId,
   estimateTokensConservative,
@@ -14,7 +15,7 @@ import {
 import { MemoryPipelineError } from '../errors.ts'
 import type { MemoryModelPort } from '../ports.ts'
 import type { HealthReadinessReport } from '../types.ts'
-import { allowsStructuredSyntaxRepair, describeStructuredTask, structuredTaskSystemPrompt } from './structured-task.ts'
+import { allowsStructuredSyntaxRepair, describeRequestedTask, describeStructuredTask, structuredTaskSystemPrompt } from './structured-task.ts'
 
 export { resolveV3TaskJsonSchema } from './structured-task.ts'
 
@@ -56,15 +57,7 @@ export function createModelGatewayAdapter(options: ModelGatewayAdapterOptions): 
         normalize: true,
         ...(input.bypass_cache === undefined ? {} : { bypassCache: input.bypass_cache }),
       })
-      return {
-        vectors: res.vectors,
-        embedding_space_id: String(res.embeddingSpaceId),
-        model_id: res.modelId,
-        model_revision: res.modelRevision,
-        tokens_used: res.tokenCounts.reduce((acc, n) => acc + n, 0),
-        latency_ms: res.latencyMs,
-        cache_hit: res.cacheHit,
-      }
+      return embedPortResult(res)
     },
 
     async rerank(input) {
@@ -77,11 +70,7 @@ export function createModelGatewayAdapter(options: ModelGatewayAdapterOptions): 
         degradeToInputOrderOnTimeout: false,
       })
       return {
-        scores: res.items.map(item => ({
-          id: item.id,
-          raw_logit: item.rawScore,
-          normalized_score: item.sigmoidScore ?? (1 / (1 + Math.exp(-item.rawScore))),
-        })),
+        scores: rerankPortScores(res.items),
         score_type: 'raw_logit_difference',
         model_id: res.modelId,
         model_revision: res.modelRevision,
@@ -91,17 +80,7 @@ export function createModelGatewayAdapter(options: ModelGatewayAdapterOptions): 
     },
 
     async planStructuredRequest(input) {
-      const schema = describeStructuredTask({
-        role: input.role,
-        task_type: input.task_type,
-        prompt_version: input.prompt_version,
-        schema_version: input.schema_version,
-        system: input.system,
-        user: input.user,
-        input_source_ids: [],
-        ...(input.response_schema === undefined ? {} : { response_schema: input.response_schema }),
-        ...(input.max_output_tokens === undefined ? {} : { max_output_tokens: input.max_output_tokens }),
-      })
+      const schema = describeRequestedTask(input)
       const maxOutputTokens = input.max_output_tokens ?? options.defaultMaxOutputTokens
       const binding = gateway.profile.roles[input.role]
       const providerConstrainsSchema = binding?.supportsStrictJsonSchema === true
@@ -186,6 +165,7 @@ export function createModelGatewayAdapter(options: ModelGatewayAdapterOptions): 
           throw new MemoryPipelineError({
             code: 'DEPENDENCY_UNAVAILABLE',
             message: 'The configured model did not complete the memory request.',
+            details: { repeat_later: false },
           })
         }
         if (error.code === 'TRUNCATED_OUTPUT' || error.code === 'VALIDATION_FAILED') {

@@ -46,6 +46,7 @@ import {
   type ReactomePathwayResult,
   type ReactomeSearchResult,
   type ScienceConnectorsService,
+  type ScienceHttpResponse,
   type ScienceTransport,
   type UniProtEntryResult,
   type UniProtHit,
@@ -832,13 +833,7 @@ export class ScienceConnectorsServiceImpl implements ScienceConnectorsService {
   }): Promise<GalaxyHistoriesResult> {
     const limit = resolveLimit(request?.limit, this.spec)
     const url = `${this.spec.baseUrls.galaxy}/api/histories`
-    const { response, retrievedAt } = await this.http.get({
-      connector: 'galaxy',
-      url,
-      headers: this.galaxyHeaders(),
-      signal: request?.signal,
-    })
-    const payload = parseJsonBody('galaxy', response.body)
+    const { response, retrievedAt, payload } = await this.galaxyGet(url, request?.signal)
     if (!Array.isArray(payload)) throw new PackScienceError('Galaxy histories response must be a JSON array', 'PACK_SCIENCE_PARSE')
     const histories: GalaxyHistorySummary[] = payload.filter(isRecord).slice(0, limit).flatMap((item) => {
       const id = readString(item, 'id')
@@ -870,13 +865,7 @@ export class ScienceConnectorsServiceImpl implements ScienceConnectorsService {
     const params = new URLSearchParams({ in_panel: 'false' })
     if (query !== undefined && query !== '') params.set('q', query)
     const url = `${this.spec.baseUrls.galaxy}/api/tools?${params.toString()}`
-    const { response, retrievedAt } = await this.http.get({
-      connector: 'galaxy',
-      url,
-      headers: this.galaxyHeaders(),
-      signal: request?.signal,
-    })
-    const payload = parseJsonBody('galaxy', response.body)
+    const { response, retrievedAt, payload } = await this.galaxyGet(url, request?.signal)
     if (!Array.isArray(payload)) throw new PackScienceError('Galaxy tools response must be a JSON array', 'PACK_SCIENCE_PARSE')
     const needle = query?.toLowerCase()
     const tools: GalaxyToolSummary[] = payload
@@ -913,13 +902,7 @@ export class ScienceConnectorsServiceImpl implements ScienceConnectorsService {
   }): Promise<GalaxyDatasetResult> {
     const datasetId = GalaxyDatasetId(requirePattern('datasetId', request.datasetId, GALAXY_ID_PATTERN))
     const url = `${this.spec.baseUrls.galaxy}/api/datasets/${encodeURIComponent(datasetId)}`
-    const { response, retrievedAt } = await this.http.get({
-      connector: 'galaxy',
-      url,
-      headers: this.galaxyHeaders(),
-      signal: request.signal,
-    })
-    const payload = parseJsonBody('galaxy', response.body)
+    const { response, retrievedAt, payload } = await this.galaxyGet(url, request.signal)
     if (!isRecord(payload)) throw new PackScienceError('Galaxy dataset response must be a JSON object', 'PACK_SCIENCE_PARSE')
     const name = readString(payload, 'name') ?? datasetId
     const extension = readString(payload, 'extension') ?? 'data'
@@ -957,13 +940,7 @@ export class ScienceConnectorsServiceImpl implements ScienceConnectorsService {
   }): Promise<GalaxyWorkflowResult> {
     const workflowId = GalaxyWorkflowId(requirePattern('workflowId', request.workflowId, GALAXY_ID_PATTERN))
     const url = `${this.spec.baseUrls.galaxy}/api/workflows/${encodeURIComponent(workflowId)}`
-    const { response, retrievedAt } = await this.http.get({
-      connector: 'galaxy',
-      url,
-      headers: this.galaxyHeaders(),
-      signal: request.signal,
-    })
-    const payload = parseJsonBody('galaxy', response.body)
+    const { response, retrievedAt, payload } = await this.galaxyGet(url, request.signal)
     if (!isRecord(payload)) throw new PackScienceError('Galaxy workflow response must be a JSON object', 'PACK_SCIENCE_PARSE')
     const name = readString(payload, 'name') ?? workflowId
     const steps = isRecord(payload.steps) ? Object.keys(payload.steps).length : 0
@@ -1000,6 +977,25 @@ export class ScienceConnectorsServiceImpl implements ScienceConnectorsService {
     const headers: Record<string, string> = { accept: 'application/json' }
     if (this.spec.galaxyApiKey !== '') headers['x-api-key'] = this.spec.galaxyApiKey
     return headers
+  }
+
+  /**
+   * Fetch one Galaxy API resource with the Galaxy headers and decode its JSON body.
+   * @param url - full Galaxy API URL.
+   * @param signal - optional cancellation signal.
+   * @returns the response, its retrieval time, and the parsed body.
+   */
+  private async galaxyGet(
+    url: string,
+    signal: AbortSignal | undefined,
+  ): Promise<{ readonly response: ScienceHttpResponse; readonly retrievedAt: number; readonly payload: unknown }> {
+    const { response, retrievedAt } = await this.http.get({
+      connector: 'galaxy',
+      url,
+      headers: this.galaxyHeaders(),
+      signal,
+    })
+    return { response, retrievedAt, payload: parseJsonBody('galaxy', response.body) }
   }
 }
 

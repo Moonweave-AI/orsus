@@ -2,17 +2,29 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 24px;
-  min-height: 52px;
-  padding: 10px 0;
-}
-
-.row + .row {
-  box-shadow: 0 -1px 0 var(--dsw-border-subtle);
+  gap: 8px 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--dsw-border-subtle);
 }
 
 .row[data-layout='stacked'] {
   grid-template-columns: 1fr;
+  padding: 10px 0;
+  border: 0;
+}
+
+[data-dialog-part='body'] .row {
+  gap: 4px 24px;
+  min-height: 52px;
+  padding: 10px 0;
+  border-bottom: 0;
+}
+
+[data-dialog-part='body'] .row + .row {
+  box-shadow: 0 -1px 0 var(--dsw-border-subtle);
+}
+
+[data-dialog-part='body'] .row[data-layout='stacked'] {
   padding: 12px 0 14px;
 }
 
@@ -51,8 +63,12 @@
 .control {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
+}
+
+[data-dialog-part='body'] .control {
+  gap: 8px;
 }
 
 .row[data-layout='stacked'] .control {
@@ -61,14 +77,6 @@
 
 .row[data-layout='stacked'] .control > * {
   flex: 1;
-}
-
-.saved {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font: var(--dsw-type-caption);
-  color: var(--dsw-success-fg);
 }
 
 .error {
@@ -103,7 +111,7 @@
   opacity: 0.55;
 }
 
-.row[data-click] {
+.row.row[data-click] {
   margin: 0 -12px;
   padding-inline: 12px;
   border-radius: var(--dsw-radius-sm);
@@ -115,31 +123,31 @@
 }
 
 .row[data-selected] {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
+  background: var(--dsw-accent-soft);
 }
 
 .row[data-click]:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
-.row[data-layout='inline'] .control > input {
+[data-dialog-part='body'] .row[data-layout='inline'] .control > input {
   width: 220px;
 }
 
-.row[data-layout='inline'] .control > textarea {
+[data-dialog-part='body'] .row[data-layout='inline'] .control > textarea {
   width: 280px;
 }
 
 @media (max-width: 519px) {
-  .row[data-layout='inline'] .control > :is(input, textarea) {
+  [data-dialog-part='body'] .row[data-layout='inline'] .control > :is(input, textarea) {
     width: 100%;
   }
 
-  .row[data-layout='inline'] {
+  [data-dialog-part='body'] .row[data-layout='inline'] {
     grid-template-columns: 1fr;
   }
 
-  .row[data-layout='inline'] .control {
+  [data-dialog-part='body'] .row[data-layout='inline'] .control {
     width: 100%;
   }
 }

@@ -13,7 +13,6 @@ import {
   Skeleton,
   SkeletonRows,
   StatusChip,
-  hueOf,
   initialsOf,
 } from '../src/index.ts'
 
@@ -25,8 +24,8 @@ describe('v5 shared DS primitives', () => {
     expect(initialsOf('   ')).toBe('?')
     expect(initialsOf('张明远')).toBe('张')
     expect(initialsOf('Ada Lovelace')).toBe('AL')
-    expect(initialsOf('Nova')).toBe('NO')
-    expect(hueOf('Ada Lovelace')).toBe(hueOf('Ada Lovelace'))
+    expect(initialsOf('mira')).toBe('M')
+    expect(initialsOf('Nova')).toBe('N')
   })
 
   it('renders human, agent, image, status, and stacked avatars', () => {

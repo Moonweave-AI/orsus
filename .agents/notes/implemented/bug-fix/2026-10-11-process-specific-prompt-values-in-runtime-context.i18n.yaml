@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-10-11-process-specific-prompt-values-in-runtime-context.md
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context:
-  en: 711ce3e3afb1f905
-  zh: 2d4e4aea44043c4a
+  en: f03be33cadfd2d18
+  zh: b7993b5faeb9c9b2
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/problem:
-  en: 8e12f9b9e2d984ab
-  zh: 3bad3699e70ed9af
+  en: 22828c06740251dd
+  zh: b6f13e9fc877612b
 /agent-note-process-specific-checkout-path-and-web-url-move-to-runtime-context/decision:
   en: 5222f00fd05d3801
   zh: fcfa430a0fa5588c

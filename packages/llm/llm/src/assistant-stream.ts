@@ -341,6 +341,27 @@ export function assistantStreamFirstTokenTime(stream: readonly AssistantStreamRe
 }
 
 /**
+ * Time each reasoning block took to stream, from its block-start or first fragment to its last fragment.
+ * @param stream - compact records from one durable Assistant settlement.
+ * @returns milliseconds by content block index; a block that streamed no reasoning text has no entry.
+ */
+export function assistantStreamReasoningDurations(stream: readonly AssistantStreamRecord[]): ReadonlyMap<number, number> {
+  const starts = new Map<number, number>()
+  const spans = new Map<number, number>()
+  for (const record of stream) {
+    if (record.type === 'chunk') {
+      if (record.chunk.type === 'block-start') starts.set(record.chunk.index, record.time)
+      continue
+    }
+    if (record.type !== 'reasoning-chunks') continue
+    const start = starts.get(record.index) ?? record.time0
+    starts.set(record.index, start)
+    spans.set(record.index, record.dt.reduce((time, delta) => time + delta, record.time0) - start)
+  }
+  return spans
+}
+
+/**
  * Whether one compact stream carries any reader-visible content per {@link isVisibleChunk},
  * stopping at the first qualifying member.
  * @param stream - compact records from one durable Assistant settlement.

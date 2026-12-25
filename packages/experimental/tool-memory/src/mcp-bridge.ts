@@ -702,7 +702,6 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
             ...(v.invalidAt === undefined ? {} : { invalidAt: v.invalidAt.toISOString() }),
             ...(v.supersedesFactId === undefined ? {} : { supersedesFactId: v.supersedesFactId }),
           })),
-          lifecycleEvents: history.lifecycleEvents,
         })
       }
 

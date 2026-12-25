@@ -27,6 +27,7 @@ function registerUi(ctx: Context): void {
   const actions: VoiceInputInjected = {
     openSettings: () => { ctx.pluginNavigation.openBundle('@moonweaveai/orsus-experimental-voice-input-bundle') },
     hooks: { speechReadiness: readiness.state, microphoneDevice: microphone },
+    retryReadiness: () => { readiness.retry() },
     selectMicrophone: (device) => { microphone.set(device) },
     createRecording: () => {
       const recording = new Recording(() => { recordings.delete(recording) }, microphone.getSnapshot().id)

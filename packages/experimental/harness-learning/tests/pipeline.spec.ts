@@ -281,6 +281,15 @@ describe('harness-learning gated pipeline', () => {
     expect(approvalSpy).toHaveBeenCalledTimes(1)
     expect(result.outcomes[0]?.status).toBe('rejected-by-human')
     expect(context.harnessLearning.listVersions('skill', 'triage-bugs')).toEqual([])
+
+    // The same proposal and gate can be reviewed again, and only a matching pair reaches the reviewer.
+    const { proposal, gate } = result.outcomes[0]!
+    expect(await rejectedCode(context.harnessLearning.reviewAndPublish(proposal, { ...gate, proposalId: 'other' as never })))
+      .toBe('HARNESS_LEARNING_INVALID_INPUT')
+    expect(await context.harnessLearning.reviewAndPublish(proposal, { ...gate, passed: false })).toMatchObject({ status: 'rejected-by-gate' })
+    approvalSpy.mockResolvedValueOnce(sampleApproval())
+    expect(await context.harnessLearning.reviewAndPublish(proposal, gate)).toMatchObject({ status: 'published' })
+    expect(approvalSpy).toHaveBeenCalledTimes(2)
   })
 
   it('loudly refuses any learner proposal targeting the agent loop or plugins before evaluation or approval', async () => {

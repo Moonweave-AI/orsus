@@ -1,4 +1,5 @@
 /** In-memory Engine API server on a Unix socket owned by the test; `close()` removes the socket and every connection. */
+import { once } from 'node:events'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
 import type { Socket } from 'node:net'
@@ -10,7 +11,7 @@ export interface FakeRequest {
   /** API version prefix of the request, such as `/v1.44`; empty when the request had none. */
   readonly prefix: string
   readonly query: URLSearchParams
-  readonly body: unknown
+  body: unknown
 }
 
 export interface FakeContainer {
@@ -130,7 +131,7 @@ export class FakeEngine {
 
   static async start(customSocketPath?: string): Promise<FakeEngine> {
     // Unix socket paths are limited to about 100 bytes, so avoid the long macOS temp root.
-    const directory = customSocketPath === undefined ? await mkdtemp('/tmp/dsh-docker-') : undefined
+    const directory = customSocketPath === undefined ? await mkdtemp('/tmp/orsus-docker-') : undefined
     const socketPath = customSocketPath ?? join(directory as string, 'engine.sock')
     const server = createServer()
     const engine = new FakeEngine(socketPath, directory, server)
@@ -183,8 +184,25 @@ export class FakeEngine {
     return rule
   }
 
-  private async upgrade(incoming: IncomingMessage, socket: Socket, head: Buffer): Promise<void> {
+  /**
+   * Read the body of an upgrade request. Later Node versions deliver it with the request; Node 24 leaves it in `head`
+   * and on the socket, in front of the upgraded stream.
+   */
+  private async upgradeBody(incoming: IncomingMessage, request: FakeRequest, socket: Socket, head: Buffer): Promise<Buffer> {
+    const length = Number(incoming.headers['content-length'] ?? 0)
+    if (request.body !== undefined || length === 0) return head
+    let bytes = head
+    while (bytes.length < length) {
+      const [chunk] = await once(socket, 'data') as [Buffer]
+      bytes = Buffer.concat([bytes, chunk])
+    }
+    request.body = JSON.parse(bytes.subarray(0, length).toString('utf8'))
+    return bytes.subarray(length)
+  }
+
+  private async upgrade(incoming: IncomingMessage, socket: Socket, received: Buffer): Promise<void> {
     const request = await this.read(incoming)
+    const head = await this.upgradeBody(incoming, request, socket, received)
     const match = /^\/exec\/([^/]+)\/start$/u.exec(request.path)
     const exec = this.execs.get(match?.[1] ?? '')
     const rule = this.failure(request)
@@ -263,11 +281,18 @@ export class FakeEngine {
     if (method === 'POST' && path === '/networks/create') {
       const name = body?.Name as string
       if (this.networks.has(name)) return reply(409, { message: 'network exists' })
+      const subnetOf = (document: Record<string, unknown> | undefined): string | undefined =>
+        (document?.IPAM as { Config?: { Subnet?: string }[] | null } | undefined)?.Config?.[0]?.Subnet
+      const subnet = subnetOf(body)
+      if (subnet !== undefined && [...this.networks.values()].some(network => subnetOf(network.body) === subnet)) {
+        return reply(403, { message: 'Pool overlaps with other one on this address space' })
+      }
       this.networks.set(name, { labels: (body?.Labels ?? {}) as Record<string, string>, body: body ?? {} })
       return reply(201, { Id: `net-${this.nextId++}` })
     }
     if (method === 'GET' && path === '/networks') {
-      return reply(200, [...this.networks].filter(([, network]) => matches(network.labels)).map(([name]) => ({ Name: name })))
+      const listed = [...this.networks].filter(([, network]) => matches(network.labels))
+      return reply(200, listed.map(([name, network]) => ({ Name: name, IPAM: network.body.IPAM })))
     }
     if (method === 'DELETE' && (m = /^\/networks\/(.+)$/u.exec(path)) !== null) {
       return this.networks.delete(m[1] as string) ? reply(204) : reply(404, { message: 'no such network' })

@@ -2,6 +2,7 @@ import { Context } from '@moonweaveai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
+import { FILES_PANEL_ID as SHARED_FILES_PANEL_ID } from '@moonweaveai/orsus-client-ui-slots'
 import { apply as applyHost } from '../src/index.ts'
 import { apply, FILES_PANEL_ID, inject } from '../src/client/index.ts'
 import { runtime } from '../src/client/runtime.tsx'
@@ -17,6 +18,7 @@ async function mounted(get: (request: unknown) => unknown, provide?: (ctx: Conte
   ctx.provide('workspaceStore', { view: () => ({ items: [] }), act: wsAct, load: wsLoad } as never)
   ctx.provide('remote', { workspace: { get: (request: unknown) => Promise.resolve(get(request)) } } as never)
   ctx.provide('remote.workspace', {} as never)
+  ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => ({ revision: 0, signal: undefined }), subscribe: () => () => {} } as never)
   provide?.(ctx)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
@@ -40,7 +42,8 @@ describe('Files registration', () => {
   it('registers the panel, its breadcrumb, the sidebar section and the toast stack', async () => {
     applyHost()
     const { fork, locale, seats, registered, registeredProps } = await mounted(() => ({ ok: true, value: { body: 'x' } }))
-    expect(registered).toEqual([FILES_PANEL_ID])
+    expect(FILES_PANEL_ID).toBe(SHARED_FILES_PANEL_ID)
+    expect(registered).toEqual([SHARED_FILES_PANEL_ID])
     expect(seats).toEqual(['main', 'sidebar.navigation', 'shell.overlay'])
     expect(registeredProps).toEqual([{}, {}, {}])
     locale.setLocale('zh')
@@ -53,12 +56,16 @@ describe('Files registration', () => {
     const { fork, selectPanel } = await mounted((request) => {
       requests.push(request)
       const id = (request as { id: string }).id
-      return id === 'a' ? { ok: true, value: { body: 'text' } } : id === 'b' ? { ok: true, value: { size: 1 } } : { ok: false }
+      return id === 'a'
+        ? { ok: true, value: { body: 'text' } }
+        : id === 'b'
+          ? { ok: true, value: { size: 1 } }
+          : { ok: false, error: { message: 'Disk read failed' } }
     })
     const rt = runtime()
     expect(await rt.readBody('a')).toBe('text')
     expect(await rt.readBody('b')).toBeUndefined()
-    expect(await rt.readBody('c')).toBeUndefined()
+    await expect(rt.readBody('c')).rejects.toThrow('Disk read failed')
     expect(requests[0]).toEqual({ kind: 'file', id: 'a' })
     rt.openFilesPage()
     expect(selectPanel).toHaveBeenCalledWith(FILES_PANEL_ID)
@@ -146,6 +153,40 @@ describe('Files registration', () => {
       })
       expect(await runtime().hasMounts?.()).toBeUndefined()
       await refused.fork.dispose()
+    }
+  })
+
+  it('previews an office document through the workspace action, and nothing when it cannot', async () => {
+    const { fork, wsAct } = await mounted(() => ({ ok: false }))
+    wsAct.mockResolvedValueOnce({ ok: true, value: { format: 'docx', text: 'Minutes' } } as never)
+    expect(await runtime().previewOffice?.('a.docx', 'application/msword', 'UEs=')).toEqual({ format: 'docx', text: 'Minutes' })
+    expect(wsAct).toHaveBeenLastCalledWith('previewDocAsset', { name: 'a.docx', mediaType: 'application/msword', dataBase64: 'UEs=' })
+    for (const reply of [{ ok: true, value: { format: 'rtf' } }, { ok: false }]) {
+      wsAct.mockResolvedValueOnce(reply)
+      expect(await runtime().previewOffice?.('a.docx', 'application/msword', 'UEs=')).toBeNull()
+    }
+    wsAct.mockRejectedValueOnce(new Error('offline'))
+    expect(await runtime().previewOffice?.('a.docx', 'application/msword', 'UEs=')).toBeNull()
+    await fork.dispose()
+  })
+
+  it('asks for write access to a file as the signed-in member of the Space', async () => {
+    const requestPageAccess = vi.fn(async () => ({ ok: true }))
+    const directory = { spaceId: 'sp1', members: [{ self: true, principalId: 'me' }] }
+    const known = await mounted(() => ({ ok: false }), (ctx) => {
+      ctx.provide('uiSpaceMembers', { getSnapshot: () => directory } as never)
+      ctx.provide('remote.space', { requestPageAccess } as never)
+    })
+    expect(await runtime().requestEditAccess?.('f1')).toBe(true)
+    expect(requestPageAccess).toHaveBeenCalledWith({ spaceId: 'sp1', kind: 'file', pageId: 'f1', actorId: 'me', level: 'write' })
+    await known.fork.dispose()
+
+    for (const members of [undefined, { spaceId: null, members: [] }, { spaceId: 'sp1', members: [] }, directory]) {
+      const unable = await mounted(() => ({ ok: false }), (ctx) => {
+        if (members !== undefined) ctx.provide('uiSpaceMembers', { getSnapshot: () => members } as never)
+      })
+      expect(await runtime().requestEditAccess?.('f1')).toBe(false)
+      await unable.fork.dispose()
     }
   })
 

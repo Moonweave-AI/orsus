@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/testing.md
 /testing-policy:
-  en: 0d7399a58529b9eb
-  zh: 7f445b06430f21a4
+  en: ba30634ed2ef436b
+  zh: 145ae9f902811c27
 /testing-policy/tiers:
-  en: f9bdc6ac95038dbf
-  zh: 349e3620b2fd350c
+  en: 85212f88b1dc49b8
+  zh: c39e77655e406ce3
 /testing-policy/how-specs-execute:
-  en: 022c534e72e23142
-  zh: c07a20994224f37c
+  en: e3ac2d90c36d5e90
+  zh: eb437f785858dbee
 /testing-policy/the-with-key-policy-inference-is-cheap-here:
-  en: b91b2f385bf49a78
-  zh: 1079ed07f57a5f20
+  en: 89432cd2a0dd78cb
+  zh: de8b68064b241c98
 /testing-policy/prefer-the-real-implementation-over-a-mock:
   en: 96a5bdcea4960b25
   zh: 98ad9d468e55a5ed
@@ -24,11 +24,11 @@
   en: 002e4c4a1bcbef50
   zh: c3dd3820c0b2164f
 /testing-policy/test-resolution-source-plane-only:
-  en: 8a142fe4cbd196d7
-  zh: 0f8c682cd8c654de
+  en: 7a01804b9e379acc
+  zh: e62b7b616d9c219a
 /testing-policy/test-subprocess-launch-modes:
   en: 5ea1c7ff7a9a5728
   zh: bbae70e0cd2d5cbf
 /testing-policy/when-a-snapshot-test-is-required:
-  en: 3ce51424e69ba837
-  zh: 6a2f086981e70ea6
+  en: 5c64f189a478e964
+  zh: 328e5116531372a3

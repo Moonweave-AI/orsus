@@ -114,7 +114,7 @@ const neurips = ctx.researchLoop.venueTemplates.neurips
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-**持久状态图与 Space 镜像。** `schema.ts` 在 `campaign` 存储域（`CAMPAIGN_SCHEMA_VERSION = 1`）中声明三张经 Zod 校验的表（`campaigns`、`campaign_nodes`、`campaign_edges`），使用带品牌的 `CampaignId`、`CampaignNodeId`、`CampaignEdgeId`、`CheckpointId` 及规范化的 `PathFingerprint`。所有写操作通过有序队列串行化并在 `domain.transaction()` 内提交。挂载 `ctx.workspaceDomain`（或注入自定义 `SpaceMirrorPort`）后，每次提交都会将活动同步到 Space 项目、世界模型页面及节点/边数据库；无头单测环境未挂载 Space 时自动退化为 `noopSpaceMirror`。
+**持久状态图与 Space 镜像。** `schema.ts` 在 `campaign` 存储域（`CAMPAIGN_SCHEMA_VERSION = 1`）中声明三张经 Zod 校验的表（`campaigns`、`campaign_nodes`、`campaign_edges`），使用带品牌的 `CampaignId`、`CampaignNodeId`、`CampaignEdgeId`、`CheckpointId` 及规范化的 `PathFingerprint`。所有写操作通过有序队列串行化并在 `domain.transaction()` 内提交。挂载 `ctx.workspaceDomain`（或注入自定义 `SpaceMirrorPort`）后，带有 `spaceId` 的研究活动每次提交后，都会通过 Space 自身的操作更新一个 Space 项目、一个世界模型页面以及节点与边各一个数据库，因此访问规则与活动日志照常生效。页面中的“Research state”部分以及带有节点或边 id 的行归镜像所有；其他文字和行从不改动，被人移除的部分也不会重新创建。被拒绝、失败或等待审批的调用记录在 `spaceMirror.failures` 中，在研究活动使该调用发生变化之前不会重复。没有 Space 服务的宿主会记录 `unavailable`。
 
 **算子与不变量。** `pivotFraming` 创建新的活跃 `frame` 并以 `supersedes` 边指向旧框架，将已证伪分支转换为 `negative-result` 节点，并写入 `excludes` 边；`proposeCandidates`、`addNode` 与 `selectNextCandidate` 都会检查排除边，确保已排除路径不会再被提出或选中。`spawnAblationFromManuscript` 强制要求同时具备 `baseline` 与 `ablation` 角色，将目标 `manuscript-section` 置为 `suspended` 并挂接阻塞实验；`resumeManuscriptSection`（及 `runExperimentSuite` 的自动恢复）仅在全部阻塞实验完成且关联声明均已验证为 `supported` 后才恢复该章节。`targetedLiteratureProbe` 可在任意节点下挂接 `survey` 子节点，在 `frame.asOf` 约束下执行检索并将结果写回父节点。`retract` 通过 `ctx.evidence` 撤回关联声明、将运行与节点标记为 `retracted`，并沿依赖图将所有受影响的 `manuscript-section` 和下游节点级联标记为 `stale`。
 
@@ -163,7 +163,7 @@ const neurips = ctx.researchLoop.venueTemplates.neurips
 
 #### 模型可见内容
 
-挂载 `ctx.tools` 后，模型可见单个名为 `campaign` 的工具，支持 `status`、`transition`（`advance`、`pivot_framing`、`spawn_ablation_from_manuscript`、`targeted_literature_probe`、`retract`）、`checkpoint` 与 `package` 四类操作。挂载 `ctx.skills` 后，七个内置会议风格技能（`venue-neurips`、`venue-icml`、`venue-iclr`、`venue-acl`、`venue-cvpr`、`venue-ieee`、`venue-acm`）会出现在技能目录中供按需加载。绑定到设置了 `frame.asOf` 的研究活动的会话在每次激活时会通过 `agent.inject()` 收到一条带截断日期和披露说明的记录上下文，违规工具调用会返回结构化的 `CUTOFF_VIOLATION` 错误。挂载 `ctx.autonomy` 后，`action: 'package'` 会被分类为敏感的 `publish` 动作类别并要求人类审批。
+挂载 `ctx.tools` 后，模型可见单个名为 `campaign` 的工具，支持 `status`、`create`、`transition`（`add_node`、`advance`、`pivot_framing`、`spawn_ablation_from_manuscript`、`targeted_literature_probe`、`retract`）、`checkpoint` 与 `package` 五类操作。`create` 会把研究活动关联到调用会话所在的 Space，并以该会话的居民或人员的名义写入；`status` 会给出 Space 项目以及所有未能写入的部分。挂载 `ctx.skills` 后，七个内置会议风格技能（`venue-neurips`、`venue-icml`、`venue-iclr`、`venue-acl`、`venue-cvpr`、`venue-ieee`、`venue-acm`）会出现在技能目录中供按需加载。绑定到设置了 `frame.asOf` 的研究活动的会话在每次激活时会通过 `agent.inject()` 收到一条带截断日期和披露说明的记录上下文，违规工具调用会返回结构化的 `CUTOFF_VIOLATION` 错误。挂载 `ctx.autonomy` 后，`action: 'package'` 会被分类为敏感的 `publish` 动作类别并要求人类审批。
 
 #### Token 影响
 

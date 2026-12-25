@@ -90,10 +90,10 @@ async function setup(fakeEnv: Record<string, string> = {}, config: Partial<sdk.C
   await mountWorkingDirectoryFixture(ctx)
   await ctx.plugin(SubagentRuntime)
   const configInput = {
-    providerName: 'dsh-sdk',
+    providerName: 'orsus-sdk',
     profile: 'sdk',
     patches: [],
-    dshHome: process.cwd(),
+    orsusHome: process.cwd(),
     ...(!defaultRoute && { provider: 'fake-provider', model: 'fake-model' }),
     env: fakeEnv,
     ...config,
@@ -108,7 +108,7 @@ function text(blocks: readonly { type: string; text?: string }[]): string {
 }
 
 function expectedFailure(fields: string): string {
-  return `Subagent failure (provider: DSH SDK; ${fields})`
+  return `Subagent failure (provider: Orsus SDK; ${fields})`
 }
 
 /**
@@ -154,8 +154,8 @@ describe('sdkChildOutcome', () => {
   })
 })
 
-describe('dsh-subagent-orsus-sdk provider', () => {
-  it('constructs the production dsh-backed harness lazily', async () => {
+describe('orsus-subagent-orsus-sdk provider', () => {
+  it('constructs the production orsus-backed harness lazily', async () => {
     const harness = defaultCreateHarness({})
     expect(harness).toBeInstanceOf((await import('@moonweaveai/orsus-sdk-client')).OrsusHarness)
     await harness.close()
@@ -163,7 +163,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('runs a child turn end to end with a parent-unique run id', async () => {
     const ctx = await setup({ FAKE_TEXT: 'hello from sdk child' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request('do X'))
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request('do X'))
     expect(ctx.sessions.get(run.childId)).toBeUndefined()
     const result = await run.result
     expect(result.stopReason).toBe('completed')
@@ -174,7 +174,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     expect(run.dispose()).toBe(disposal)
     await disposal
 
-    const nextRun = await startExternalActivation(ctx, 'dsh-sdk', request('again'))
+    const nextRun = await startExternalActivation(ctx, 'orsus-sdk', request('again'))
     expect(nextRun.childId).not.toBe(run.childId)
     await nextRun.result
     await nextRun.dispose()
@@ -182,14 +182,14 @@ describe('dsh-subagent-orsus-sdk provider', () => {
   })
 
   it('resolves relative launch files at load and forwards absolute paths', async () => {
-    const ctx = await setup({ FAKE_TEXT: 'explicit dsh child' }, {
-      dshBin: relative(process.cwd(), fakeRuntime),
+    const ctx = await setup({ FAKE_TEXT: 'explicit orsus child' }, {
+      orsusBin: relative(process.cwd(), fakeRuntime),
       patches: [relative(process.cwd(), existingPatch)],
     })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
-    expect(text((await run.result).output)).toBe('explicit dsh child')
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
+    expect(text((await run.result).output)).toBe('explicit orsus child')
     expect(createdHarnessOptions[0]).toMatchObject({
-      dshBin: fakeRuntime,
+      orsusBin: fakeRuntime,
       patches: [existingPatch],
     })
     await run.dispose()
@@ -206,7 +206,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       const ctx = await setup({ FAKE_RECORD_INIT: recordFile }, {
         ...(name === 'configured' && route), maxTokens: 4096,
       }, name === 'default')
-      const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+      const run = await startExternalActivation(ctx, 'orsus-sdk', request())
       await run.result
       await run.dispose()
       const { readFileSync } = await import('node:fs')
@@ -227,7 +227,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     const recordFile = join(tmp, 'init.jsonl')
     try {
       const ctx = await setup({ FAKE_RECORD_INIT: recordFile }, { maxTokens: 4096 })
-      const run = await startExternalActivation(ctx, 'dsh-sdk', request('partial', new AbortController().signal, {
+      const run = await startExternalActivation(ctx, 'orsus-sdk', request('partial', new AbortController().signal, {
         reasoningEffort: ReasoningEffortId('high'),
       }))
       await run.result
@@ -252,13 +252,13 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     try {
       const ctx = await setup({ FAKE_RECORD_INIT: recordFile }, { maxTokens: 4096 })
       const runs = await Promise.all([
-        startExternalActivation(ctx, 'dsh-sdk', request('first', new AbortController().signal, {
+        startExternalActivation(ctx, 'orsus-sdk', request('first', new AbortController().signal, {
           provider: 'provider-a',
           model: 'model-a',
           reasoningEffort: ReasoningEffortId('high'),
           maxTokens: 111,
         })),
-        startExternalActivation(ctx, 'dsh-sdk', request('second', new AbortController().signal, {
+        startExternalActivation(ctx, 'orsus-sdk', request('second', new AbortController().signal, {
           provider: 'provider-b',
           model: 'model-b',
           reasoningEffort: ReasoningEffortId('max'),
@@ -301,7 +301,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
         ORSUS_API_KEY: 'explicit-child-key',
         FAKE_TEXT: 'done',
       })
-      const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+      const run = await startExternalActivation(ctx, 'orsus-sdk', request())
       const result = await run.result
       const answer = text(result.output)
       expect(answer).toContain('ORSUS_TEST_AMBIENT_SECRET_KEY=\n')
@@ -315,7 +315,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('maps a max-tokens child turn end', async () => {
     const ctx = await setup({ FAKE_REASON_KIND: 'max-tokens', FAKE_STATUS: 'error' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('max-tokens')
     expect(result.diagnostic).toBeUndefined()
@@ -325,7 +325,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('flattens a child turn error into stopReason error and keeps partial text', async () => {
     const ctx = await setup({ FAKE_REASON_KIND: 'error', FAKE_STATUS: 'error', FAKE_TEXT: 'partial answer' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('error')
     expect(result.diagnostic).toBe(
@@ -338,7 +338,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('keeps durable attempt text when a malformed final message prevents completion', async () => {
     const ctx = await setup({ FAKE_MALFORMED_MESSAGE: '1', FAKE_TEXT: 'stream-only answer' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
 
     expect(result.stopReason).toBe('error')
@@ -349,7 +349,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('classifies a malformed child turn reason as a protocol failure', async () => {
     const ctx = await setup({ FAKE_MALFORMED_REASON: '1', FAKE_TEXT: 'partial before bad reason' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
 
     expect(result).toEqual({
@@ -366,7 +366,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     // max-tokens attempt commits only an empty usage anchor. The empty message
     // is not Assistant output and must not erase the durable attempt fallback.
     const ctx = await setup({ FAKE_EMPTY_MESSAGE: '1', FAKE_REASON_KIND: 'max-tokens' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('max-tokens')
     expect(text(result.output)).toBe('hello from fake runtime')
@@ -376,7 +376,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('reports a settled-without-turn child as an error', async () => {
     const ctx = await setup({ FAKE_REASON_KIND: 'none', FAKE_STATUS: 'error' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     expect(await run.result).toMatchObject({
       stopReason: 'error',
       diagnostic: expectedFailure('stage: session-run; category: missing-terminal'),
@@ -387,7 +387,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('maps a blocked child turn to the shared refusal stop reason', async () => {
     const ctx = await setup({ FAKE_REASON_KIND: 'blocked' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('refusal')
     expect(result.diagnostic).toBeUndefined()
@@ -404,7 +404,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     })
     try {
       const ctx = await setup({ FAKE_MALFORMED: '1' })
-      const error = await startExternalActivation(ctx, 'dsh-sdk', request()).catch((cause: unknown) => cause)
+      const error = await startExternalActivation(ctx, 'orsus-sdk', request()).catch((cause: unknown) => cause)
       expect(error).toBeInstanceOf(AggregateError)
       expect((error as Error).message).toBe(
         `subagent-orsus-sdk: ${expectedFailure('stage: initialize; category: protocol')}; `
@@ -429,7 +429,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       const pending = startSdkRun(request('p', controller.signal), {
         profile: 'sdk',
         patches: [],
-        dshHome: process.cwd(),
+        orsusHome: process.cwd(),
         cwd: process.cwd(),
         provider: 'p',
         model: 'm',
@@ -460,7 +460,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       const pending = startSdkRun(request('p', controller.signal), {
         profile: 'sdk',
         patches: [],
-        dshHome: process.cwd(),
+        orsusHome: process.cwd(),
         cwd: process.cwd(),
         provider: 'p',
         model: 'm',
@@ -482,7 +482,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('preserves a disposed child cancellation without treating it as local cancellation', async () => {
     const ctx = await setup({ FAKE_REASON_KIND: 'aborted', FAKE_ABORT_REASON_KIND: 'disposed' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('aborted')
     expect(result.diagnostic).toBe(
@@ -494,7 +494,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('keeps an ordinary child abort diagnostic-free', async () => {
     const ctx = await setup({ FAKE_REASON_KIND: 'aborted', FAKE_ABORT_REASON_KIND: 'user' })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('aborted')
     expect(result.diagnostic).toBeUndefined()
@@ -505,7 +505,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
   it('uses a fixed fallback for an unknown child terminal reason', async () => {
     const rawReason = 'private/path/SECRET_TOKEN'
     const ctx = await setup({ FAKE_REASON_KIND: rawReason })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('error')
     expect(result.diagnostic).toBe(
@@ -519,7 +519,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
   it('disposing the activation settles a hung child as aborted', async () => {
     const ctx = await setup({ FAKE_HANG_PROMPT: '1' }, { disposeEofGraceMs: 200, disposeGraceMs: 200 })
     const controller = new AbortController()
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request('p', controller.signal))
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request('p', controller.signal))
     void run.dispose()
     const result = await run.result
     expect(result.stopReason).toBe('aborted')
@@ -545,7 +545,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       const spec: SdkRunSpec = {
         profile: 'sdk',
         patches: [],
-        dshHome: process.cwd(),
+        orsusHome: process.cwd(),
         cwd: process.cwd(),
         provider: 'p',
         model: 'm',
@@ -582,7 +582,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     // needed to establish this run's durable inbox receipt. The text therefore
     // lies outside an owned activity interval and cannot become its output.
     const ctx = await setup({ FAKE_STREAM_THEN_MALFORMED: '1' }, { shutdownTimeoutMs: 100, disposeEofGraceMs: 200, disposeGraceMs: 200 })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('error')
     expect(result.diagnostic).toBe(
@@ -600,7 +600,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       FAKE_TEXT: 'partial before transport exit',
       FAKE_STDERR: stderr,
     })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     const result = await run.result
     expect(result.stopReason).toBe('error')
     expect(result.output).toEqual([{ type: 'text', text: 'partial before transport exit' }])
@@ -618,7 +618,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       .mockRejectedValue(new Error(rawMessage))
     try {
       const ctx = await setup()
-      const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+      const run = await startExternalActivation(ctx, 'orsus-sdk', request())
       const result = await run.result
       expect(result.diagnostic).toBe(
         expectedFailure('stage: session-run; category: unknown'),
@@ -635,7 +635,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     const start = (reason: 'error' | 'unknown-reason') => startSdkRun(request(), {
       profile: 'sdk',
       patches: [],
-      dshHome: process.cwd(),
+      orsusHome: process.cwd(),
       cwd: process.cwd(),
       provider: 'p',
       model: 'm',
@@ -657,7 +657,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
   it('dispose cancels a hung child locally and reaps it', async () => {
     const ctx = await setup({ FAKE_HANG_PROMPT: '1' }, { shutdownTimeoutMs: 100, disposeEofGraceMs: 200, disposeGraceMs: 200 })
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     await run.dispose()
     expect((await run.result).stopReason).toBe('aborted')
     await ctx.fiber.dispose()
@@ -674,7 +674,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
         {
           profile: 'sdk',
           patches: [],
-          dshHome: sentinel,
+          orsusHome: sentinel,
           cwd: tmp,
           provider: 'p',
           model: 'm',
@@ -695,7 +695,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     const controller = new AbortController()
     controller.abort()
     const parent = { id: 'parent', session: { header: {} } } as unknown as Agent
-    const provider = ctx.subagents.getProvider('dsh-sdk')!
+    const provider = ctx.subagents.getProvider('orsus-sdk')!
     await expect(Promise.resolve().then(() => provider.start!({
       label: 'p',
       prompt: [{ type: 'text' as const, text: 'p' }],
@@ -717,10 +717,10 @@ describe('dsh-subagent-orsus-sdk provider', () => {
 
       }
       rmSync(cwd, { recursive: true })
-      expect(() => ctx.subagents.getProvider('dsh-sdk')!.start!(resolved))
+      expect(() => ctx.subagents.getProvider('orsus-sdk')!.start!(resolved))
         .toThrow(expectedFailure('stage: initialize; category: configuration'))
       expect(createdHarnessOptions).toEqual([])
-      expect(warn).toHaveBeenCalledWith('subagent-orsus-sdk "dsh-sdk": child start failed: %o', expect.any(Error))
+      expect(warn).toHaveBeenCalledWith('subagent-orsus-sdk "orsus-sdk": child start failed: %o', expect.any(Error))
     } finally {
       warn.mockRestore()
       await ctx.fiber.dispose()
@@ -731,7 +731,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
   it('rejects after reaping when the child dies before the handshake', async () => {
     const rawStderr = 'scripted boot failure at /private/path SECRET_TOKEN'
     const ctx = await setup({ FAKE_EXIT_BEFORE_INIT: '1', FAKE_STDERR: rawStderr })
-    const failure = await startExternalActivation(ctx, 'dsh-sdk', request()).then(
+    const failure = await startExternalActivation(ctx, 'orsus-sdk', request()).then(
       () => { throw new Error('start unexpectedly succeeded') },
       (error: unknown) => error,
     )
@@ -747,7 +747,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     [{ FAKE_INIT_ERROR: '1' }, 'protocol'],
   ] as const)('rejects an initialize failure with safe %s facts', async (env, category) => {
     const ctx = await setup({ ...env })
-    await expect(startExternalActivation(ctx, 'dsh-sdk', request())).rejects.toThrow(
+    await expect(startExternalActivation(ctx, 'orsus-sdk', request())).rejects.toThrow(
       `subagent-orsus-sdk: ${expectedFailure(`stage: initialize; category: ${category}`)}`,
     )
     await ctx.fiber.dispose()
@@ -758,7 +758,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     const spec: SdkRunSpec = {
       profile: 'sdk',
       patches: [],
-      dshHome: process.cwd(),
+      orsusHome: process.cwd(),
       cwd: process.cwd(),
       provider: 'p',
       model: 'm',
@@ -777,7 +777,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     const spec: SdkRunSpec = {
       profile: 'sdk',
       patches: [],
-      dshHome: process.cwd(),
+      orsusHome: process.cwd(),
       cwd: process.cwd(),
       provider: 'p',
       model: 'm',
@@ -805,13 +805,13 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     const ctx = await setup({ FAKE_MALFORMED_PROMPT: '1' })
     const warnings: string[] = []
     ctx.logger.warn = ((message: unknown) => { warnings.push(String(message)) }) as typeof ctx.logger.warn
-    const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+    const run = await startExternalActivation(ctx, 'orsus-sdk', request())
     expect(await run.result).toMatchObject({
       stopReason: 'error',
       diagnostic: expectedFailure('stage: session-run; category: protocol'),
     })
     expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toContain('subagent-orsus-sdk "dsh-sdk": child run failed (error)')
+    expect(warnings[0]).toContain('subagent-orsus-sdk "orsus-sdk": child run failed (error)')
     await run.dispose()
     await ctx.fiber.dispose()
   })
@@ -825,7 +825,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       throw new Error(rawCleanup)
     })
     try {
-      const run = await startExternalActivation(ctx, 'dsh-sdk', request())
+      const run = await startExternalActivation(ctx, 'orsus-sdk', request())
       await run.result
       const error = await run.dispose().catch((cause: unknown) => cause)
       expect(error).toBeInstanceOf(Error)
@@ -848,7 +848,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       providerName: 'sdk-hmr',
       profile: 'sdk',
       patches: [],
-      dshHome: process.cwd(),
+      orsusHome: process.cwd(),
       provider: 'p',
       model: 'm',
       env: {},
@@ -871,14 +871,14 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     await ctx.plugin(SessionProjectionRegistry)
     await mountWorkingDirectoryFixture(ctx)
     await ctx.plugin(SubagentRuntime)
-    const base = { providerName: 'sdk', profile: 'sdk', patches: [], dshHome: process.cwd(), provider: 'p', model: 'm', env: {} }
+    const base = { providerName: 'sdk', profile: 'sdk', patches: [], orsusHome: process.cwd(), provider: 'p', model: 'm', env: {} }
     await expect(ctx.plugin(sdk, { ...base, shutdownTimeoutMs: 0 })).rejects.toThrow('shutdownTimeoutMs must be a positive finite number')
     await expect(ctx.plugin(sdk, { ...base, disposeEofGraceMs: -1 })).rejects.toThrow('disposeEofGraceMs must be a positive finite number')
     await expect(ctx.plugin(sdk, { ...base, disposeGraceMs: Number.NaN })).rejects.toThrow('disposeGraceMs must be a positive finite number')
     await ctx.fiber.dispose()
   })
 
-  it('requires an explicit absolute Harness home for nested dsh runtimes', async () => {
+  it('requires an explicit absolute Harness home for nested orsus runtimes', async () => {
     const ctx = new Context()
     await mountWorkingDirectoryFixture(ctx)
     await ctx.plugin(SubagentRuntime)
@@ -886,17 +886,17 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       providerName: 'sdk',
       profile: 'sdk',
       patches: [],
-      dshHome: './personal-home',
+      orsusHome: './personal-home',
       provider: 'p',
       model: 'm',
       env: {},
-    })).rejects.toThrow('dshHome must be an absolute path')
+    })).rejects.toThrow('orsusHome must be an absolute path')
     await ctx.fiber.dispose()
   })
 
   it.each([
-    { field: 'dshBin', override: { dshBin: './missing-dsh-bin' } },
-    { field: 'dshBin', override: { dshBin: '.' } },
+    { field: 'orsusBin', override: { orsusBin: './missing-orsus-bin' } },
+    { field: 'orsusBin', override: { orsusBin: '.' } },
     { field: 'patches[0]', override: { patches: ['./missing-child-patch.yml'] } },
   ])('rejects an invalid $field at load', async ({ field, override }) => {
     const ctx = new Context()
@@ -906,7 +906,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
       providerName: 'sdk',
       profile: 'sdk',
       patches: [],
-      dshHome: process.cwd(),
+      orsusHome: process.cwd(),
       provider: 'p',
       model: 'm',
       env: {},
@@ -926,7 +926,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
         providerName: 'sdk',
         profile: 'sdk',
         patches: [],
-        dshHome: process.cwd(),
+        orsusHome: process.cwd(),
         provider: 'p',
         model: 'm',
         maxTokens,
@@ -947,7 +947,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
         providerName: 'sdk',
         profile: 'sdk',
         patches: [],
-        dshHome: process.cwd(),
+        orsusHome: process.cwd(),
         provider: 'p',
         model: 'm',
         maxTokens,
@@ -964,7 +964,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'subagent-orsus-sdk-cwd-'))
     try {
       const ctx = await setup({ FAKE_ECHO_CWD: '1', FAKE_TEXT: 'done' })
-      const run = await startExternalActivation(ctx, 'dsh-sdk', { ...request(), cwd: tmp })
+      const run = await startExternalActivation(ctx, 'orsus-sdk', { ...request(), cwd: tmp })
       const result = await run.result
       const { realpathSync } = await import('node:fs')
       expect(text(result.output)).toContain(`cwd=${realpathSync(tmp)}`)
@@ -979,7 +979,7 @@ describe('dsh-subagent-orsus-sdk provider', () => {
   it('uses the runtime directory when the parent has no origin', async () => {
     const ctx = await setup()
     const parent = { id: 'parent', session: { header: {} } } as unknown as Agent
-    const run = await startExternalActivation(ctx, 'dsh-sdk', { ...request(), parent })
+    const run = await startExternalActivation(ctx, 'orsus-sdk', { ...request(), parent })
     expect((await run.result).stopReason).toBe('completed')
     await run.dispose()
     await ctx.fiber.dispose()

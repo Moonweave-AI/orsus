@@ -31,7 +31,11 @@ Mount the package in the Web profile after the workspace store. The organization
 - name: '@moonweaveai/orsus-experimental-client-ui-work'
 ```
 
-It adds the main panels `work-projects` and `work-calendar` with sidebar entries. The Planner calendar and the Space project pages keep their own panels until the migration replaces them.
+Projects & tasks has four tabs with shareable URLs. Tasks uses `#/projects`, Projects uses `#/projects/overview`, Goals uses `#/projects/goals`, and Calendar uses `#/projects/calendar`. Saved `#/goals` and `#/calendar` links open the corresponding tab in the same workspace. Reload and browser history restore the tab from the URL. A task opens in the side peek from `#/projects/<task id>` or `#/projects/task/<task id>`. A task's "Detail options" menu offers labels, link copy, duplicate, cancel and delete. The task panel lists the recorded changes of its task under Activity, after the comments. The task panel keeps showing an approval that is still waiting on the task's agent session, also after a Host restart stops the run that asked for it. People without edit access cannot use the list's New task row.
+
+The Calendar's people filter offers Unassigned and the active members and agents. The Calendar's to-schedule tray opens pinned beside the grid, and a task opened from the Calendar uses the workspace side column. A window the Host binds to no Space member shows a no-access notice with a sign-in action on both pages. A CSV or JSON export writes member and project ids and label names; an import resolves ids before names, so exported owner, labels, and due date survive the round trip. The importer refuses rows whose status is done or canceled.
+
+A new change withdraws the earlier Undo notice. Text in blur-saving fields is stored if the field closes without losing focus first; Escape discards it. CSV export prefixes `'` to formula-like text and import removes it.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -47,6 +51,8 @@ It adds the main panels `work-projects` and `work-calendar` with sidebar entries
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese dictionaries |
 
 Days are UTC epoch days, so a block shows on the same day for every viewer.
+
+For a Space viewer (`spaceRole` `guest`), which the Host refuses to let change anything, both pages show a view-only banner and disable editing; a task row keeps opening the task and copying its link, and offers no run start, duplicate, delete, selection or property picker. While the change stream reconnects or is closed they show an offline banner with a retry button; changes are not queued.
 
 </details>
 

@@ -33,17 +33,6 @@ describe('tails', () => {
     expect(view.getByText('思考')).toBeTruthy()
     expect(view.getByText('thinking hard')).toBeTruthy()
     expect(view.getByText(/未知内容块/)).toBeTruthy()
-    const stopped = render(
-      <AssistantMarkdown renderSlot={() => null} useDisclosure={useDisclosure} useGroupAction={useSearchableHidden}
-        usePresentation={useDetailedPresentation}
-        t={t}
-        blocks={[{ kind: 'text', text: 'partial words' }]}
-        streaming={false}
-        interrupted
-        loadImage={unusedImageLoader}
-      />,
-    )
-    expect(stopped.getByText('已停止')).toBeTruthy()
   })
 
   it('AssistantMarkdown skips the root shell when only tool-call heads remain', () => {

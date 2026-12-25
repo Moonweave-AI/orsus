@@ -28,6 +28,7 @@ import { MutableSessionEventSource } from '../contract/events.ts'
 import type {
   SessionEventLike, SessionEventLikeEntry, SessionLiveEventEntry,
 } from '../contract/events.ts'
+import { requestNextFrame } from '@moonweaveai/orsus-client-store'
 import { Notifier } from './notifier.ts'
 import { isRemoteFailure } from '@moonweaveai/orsus-api-gateway/client'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
@@ -921,7 +922,7 @@ export class Session implements SessionFace {
 
 /** Run one callback on the next animation frame, or a macrotask where no frame clock exists. */
 function scheduleFrame(fn: () => void): void {
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { fn() })
+  if (typeof requestAnimationFrame === 'function') requestNextFrame(fn)
   else setTimeout(fn, 0)
 }
 

@@ -7,7 +7,7 @@
 
 import type { ScheduleTiming } from './next-fire.ts'
 import type {
-  AutonomyLevel, AutomationAction, AutomationRule, NewAutomationRule, OverlapPolicy, PrincipalId, ResidentId,
+  AutonomyLevel, AutomationAction, NewAutomationRule, OverlapPolicy, PrincipalId, ResidentId,
 } from './types.ts'
 
 /** Fields of a rule that asks an owner agent to work on a schedule. */
@@ -80,6 +80,6 @@ export function recurringTaskRule(spec: RecurringTaskSpec): NewAutomationRule {
  * @param rule - any rule.
  * @returns true when the rule is the shape {@link recurringTaskRule} builds.
  */
-export function isRecurringTask(rule: Pick<AutomationRule, 'trigger' | 'actions'>): boolean {
+export function isRecurringTask(rule: Pick<NewAutomationRule, 'trigger' | 'actions'>): boolean {
   return rule.trigger.kind === 'schedule' && rule.actions.some(action => action.kind === 'create-record' && action.recordKind === 'task')
 }

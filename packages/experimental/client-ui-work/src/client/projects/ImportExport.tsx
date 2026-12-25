@@ -2,11 +2,11 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Copy, Download, FileUp, TriangleAlert } from 'lucide-react'
-import { Dialog, PropertyPill, QuietArea, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, PropertyPill, QuietArea, kit, Button, fromSpreadsheetText, toSpreadsheetText } from '@moonweaveai/orsus-client-ui-primitives'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { discardLabels } from './Flows.tsx'
 import { STATUSES } from './parts.tsx'
-import { actions, useDo, useT, useWork, type Prio, type Task, type TaskDef } from './model.tsx'
+import { actions, storeResultError, useDo, useT, useWork, type Prio, type Task, type TaskDef } from './model.tsx'
 import css from './projects.module.css'
 
 const { cx } = kit
@@ -18,7 +18,10 @@ type Col = (typeof COLS)[number]
 const FORMATS = ['csv', 'json'] as const
 /** Example rows shown in the empty CSV field. */
 const SAMPLE_CSV = ['title,status,priority,assignee,labels,due', 'Fix the footer,todo,2,atlas,bug;ui,2026-12-10'].join('\n')
-const quote = (s: string) => (/[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+const quote = (value: string) => {
+  const s = toSpreadsheetText(value)
+  return /[",\r\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
 
 /**
  * Parse CSV text into rows of cells, honoring quotes and doubled quotes.
@@ -54,8 +57,12 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
   const t = useT(); const work = useWork(); const push = kit.useLabToast()
   const [fmt, setFmt] = useState<'csv' | 'json'>('csv')
   const [cols, setCols] = useState<Set<Col>>(new Set(COLS))
+  const [exportErr, setExportErr] = useState('')
   const cell = (x: Task, c: Col): string => ({
-    id: x.id, title: x.title[0], status: x.status, priority: String(x.prio), assignee: x.assignee ?? '', project: x.project,
+    // Member and project ids, not display names: two members may share a name, and the importer resolves ids first.
+    // A record the Space no longer has exports empty, since no import could resolve it.
+    id: x.id, title: x.title[0], status: x.status, priority: String(x.prio), assignee: work.people.find(y => y.id === x.assignee)?.id ?? '',
+    project: work.projects.find(y => y.id === x.project)?.id ?? '',
     labels: x.labels.map(k => work.labels.find(y => y.id === k)?.name[0] ?? k).join(';'), due: x.due === null ? '' : isoOf(work.today, x.due),
   })[c]
   const text = useMemo(() => {
@@ -65,10 +72,24 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
   // `cell` reads only `work`, which changes with `tasks`.
   }, [tasks, fmt, cols])
   const save = () => {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-    a.download = `tasks.${fmt}`
-    a.click()
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      setExportErr(t('exportFailed'))
+      return
+    }
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `tasks.${fmt}`
+      a.click()
+      if (typeof URL.revokeObjectURL === 'function') {
+        window.setTimeout(() => { URL.revokeObjectURL(url) }, 1_000)
+      }
+    } catch (_exportErr) {
+      setExportErr(t('exportFailed'))
+      return
+    }
+    setExportErr('')
     push({ v: 'success', title: t('exportedTasks', { length: tasks.length }) })
     onClose()
   }
@@ -76,11 +97,17 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
     <Dialog title={t('exportTasks')} description={t('exportsTheTasksInThe', { length: tasks.length })} width={560} closeLabel={t('close')} onClose={onClose}
       onSubmit={() => { if (cols.size > 0 && tasks.length > 0) save() }}
       footer={<>
-        <Button variant="ghost" icon={<Copy size={16} />} onClick={() => { void navigator.clipboard.writeText(text).catch(() => undefined); push({ v: 'success', title: t('copied') }) }}>{t('copy2')}</Button>
+        <Button variant="ghost" icon={<Copy size={16} />} onClick={() => {
+          void navigator.clipboard.writeText(text).then(
+            () => { setExportErr(''); push({ v: 'success', title: t('copied') }) },
+            () => { setExportErr(t('copyFailed')) },
+          )
+        }}>{t('copy2')}</Button>
         <span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
         <Button variant="primary" icon={<Download size={16} />} disabled={cols.size === 0 || tasks.length === 0} onClick={save}>{t('download')}</Button>
       </>}>
-      <kit.SettingRow label={t('format')} control={<kit.Segmented variant="light" aria-label={t('format')} value={fmt} onChange={setFmt} items={FORMATS.map(id => ({ id, label: id.toUpperCase() }))} />} />
+      {exportErr !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{exportErr}</p>}
+      <kit.SettingRow label={t('format')} control={<kit.Segmented aria-label={t('format')} value={fmt} onChange={setFmt} items={FORMATS.map(id => ({ id, label: id.toUpperCase() }))} />} />
       <kit.SettingRow layout="stacked" label={t('columns')} control={
         <div className={cx(css['row'], css['pj-wrap'], css['gap2'])} role="group" aria-label={t('columns')}>
           {COLS.map(c => (
@@ -118,11 +145,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     const head = (rows[0] ?? []).map(h => h.trim().toLowerCase())
     const ti = head.indexOf('title')
     if (ti < 0) return { fatal: t('theFirstRowNeedsA') }
-    const g = (r: string[], n: string): string => (head.indexOf(n) >= 0 ? (r[head.indexOf(n)] ?? '').trim() : '')
+    const g = (r: string[], n: string): string => (head.indexOf(n) >= 0 ? fromSpreadsheetText((r[head.indexOf(n)] ?? '').trim()) : '')
     const list = rows.slice(1).map((r, i): ImportRow => {
       const errors: string[] = []
       const def: TaskDef = {}
-      const title = (r[ti] ?? '').trim()
+      const title = fromSpreadsheetText((r[ti] ?? '').trim())
       if (title === '') errors.push(t('emptyTitle'))
       const s = g(r, 'status')
       if (s !== '') {
@@ -132,9 +159,9 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       const p = g(r, 'priority')
       if (p !== '') { const n = Number(p); if (![0, 1, 2, 3, 4].includes(n)) errors.push(t('priorityMustBeTo', { p })); else def.prio = n as Prio }
       const a = g(r, 'assignee')
-      if (a !== '') { const m = work.people.find(x => x.id === a.toLowerCase() || x.name[0].toLowerCase() === a.toLowerCase()); if (m === undefined) errors.push(t('unknownAssignee', { a })); else def.assignee = m.id }
+      if (a !== '') { const key = a.toLowerCase(); const m = work.people.find(x => x.id.toLowerCase() === key) ?? work.people.find(x => x.name[0].toLowerCase() === key); if (m === undefined) errors.push(t('unknownAssignee', { a })); else def.assignee = m.id }
       const pr = g(r, 'project')
-      if (pr !== '') { const m = projects.find(x => x.id === pr || x.name[0].toLowerCase() === pr.toLowerCase()); if (m === undefined) errors.push(t('unknownProject', { pr })); else def.project = m.id }
+      if (pr !== '') { const m = projects.find(x => x.id === pr) ?? projects.find(x => x.name[0].toLowerCase() === pr.toLowerCase()); if (m === undefined) errors.push(t('unknownProject', { pr })); else def.project = m.id }
       const due = g(r, 'due')
       if (due !== '') { if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || Number.isNaN(Date.parse(due))) errors.push(t('dateMustBeYyyyMm', { d: due })); else def.due = offsetOf(work.today, due) }
       return { line: i + 2, title, def, errors, labels: g(r, 'labels').split(';').map(x => x.trim()).filter(x => x !== ''), dupe: title !== '' && work.tasks.some(x => x.title[0].toLowerCase() === title.toLowerCase()) }
@@ -146,27 +173,46 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const known = (n: string) => work.labels.find(x => x.name[0].toLowerCase() === n.toLowerCase())
   const missing = [...new Set(list.flatMap(r => r.labels).filter(n => known(n) === undefined))]
   const tooMany = list.length > MAX_IMPORT
+  const [importing, setImporting] = useState(false)
   const run = async () => {
-    const made: Record<string, string> = {}
-    if (mkLabels) {
-      for (const n of missing) {
-        const r = await d.act(() => actions['label.create']({ name: n }))
-        if (r.ok && typeof r.value === 'string') made[n] = r.value
+    if (importing || good.length === 0) return
+    setImporting(true)
+    setFileErr('')
+    try {
+      const made: Record<string, string> = {}
+      if (mkLabels) {
+        for (const n of missing) {
+          const r = await d.act(() => actions['label.create']({ name: n }))
+          if (r.ok && typeof r.value === 'string') made[n] = r.value
+        }
       }
+      const idOf = (n: string) => known(n)?.id ?? made[n]
+      const labelsOf = (r: ImportRow): string[] => r.labels.map(idOf).filter((x): x is string => x !== undefined)
+      const results = await Promise.all(good.map(r => d.create(r.title, { ...r.def, labels: labelsOf(r) }, { quiet: true })))
+      const imported = results.filter(r => r.ok).length
+      const failedCount = results.length - imported
+      if (imported === 0) {
+        const firstFail = results.find((r): r is Exclude<typeof r, { ok: true }> => !r.ok)
+        if (firstFail !== undefined) setFileErr(storeResultError(firstFail, t))
+        return
+      }
+      if (failedCount === 0) {
+        push({ v: 'success', title: t('importedTasks', { length: imported }) })
+      } else {
+        push({ v: 'warning', title: t('importedTasksPartial', { ok: imported, failed: failedCount }) })
+      }
+      onClose()
+    } finally {
+      setImporting(false)
     }
-    const idOf = (n: string) => known(n)?.id ?? made[n]
-    const labelsOf = (r: ImportRow): string[] => r.labels.map(idOf).filter((x): x is string => x !== undefined)
-    await Promise.all(good.map(r => d.create(r.title, { ...r.def, labels: labelsOf(r) }, { quiet: true })))
-    push({ v: 'success', title: t('importedTasks', { length: good.length }) })
-    onClose()
   }
   return (
-    <Dialog title={t('importTasks')} description={t('csvWithAHeaderRow', { MAX_IMPORT })} width={620} closeLabel={t('close')} onClose={onClose} dirty={src.trim() !== ''} discard={discardLabels(t)}
-      onSubmit={() => { if (good.length > 0 && !tooMany) void run() }}
+    <Dialog title={t('importTasks')} description={t('csvWithAHeaderRow', { MAX_IMPORT })} width={680} closeLabel={t('close')} onClose={onClose} dirty={src.trim() !== ''} discard={discardLabels(t)}
+      onSubmit={() => { if (good.length > 0 && !tooMany && !importing) void run() }}
       footer={<>
         <span className={cx(css['t-caption'], css['c3'], css['grow'], css['tnum'])}>{parsed !== null && 'list' in parsed ? t('readyWithErrorsDuplicates', { length: good.length, p2: list.filter(r => r.errors.length > 0).length, p3: list.filter(r => r.dupe).length }) : ''}</span>
         <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-        <Button variant="primary" disabled={good.length === 0 || tooMany} onClick={() => { void run() }}>{t('importTasks2', { length: good.length })}</Button>
+        <Button variant="primary" disabled={good.length === 0 || tooMany || importing} onClick={() => { void run() }}>{t('importTasks2', { length: good.length })}</Button>
       </>}>
       <div className={cx(css['row'], css['gap2'])}>
         <Button variant="secondary" size="sm" icon={<FileUp size={16} />} onClick={() => { file.current?.click() }}>{t('chooseACsvFile')}</Button>
@@ -180,7 +226,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         <span className={cx(css['t-caption'], css['c3'])}>{t('orPasteBelow')}</span>
       </div>
       {fileErr !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{fileErr}</p>}
-      <QuietArea value={src} onChange={setSrc} rows={6} maxRows={12} label={t('csvContent')} placeholder={SAMPLE_CSV} />
+      <QuietArea autoFocus value={src} onChange={setSrc} rows={6} maxRows={12} label={t('csvContent')} placeholder={SAMPLE_CSV} />
       {parsed !== null && 'fatal' in parsed && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{parsed.fatal}</p>}
       {tooMany && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{t('atMostRowsPerImport', { MAX_IMPORT, length: list.length })}</p>}
       {list.some(r => r.errors.length > 0) && (

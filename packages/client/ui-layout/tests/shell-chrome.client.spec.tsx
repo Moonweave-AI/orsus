@@ -61,6 +61,9 @@ it('shows the Space root before the breadcrumb path and omits it for Space-globa
   const root = container.querySelector('[data-shell-space-root]')
   expect(root?.textContent).toBe('Field notes')
   expect(root?.nextElementSibling?.textContent).toBe('Review')
+  expect(root?.getAttribute('data-shell-space-root')).toBe('always')
+  act(() => { path.set([{ id: 'page', label: 'Plan', omitSpaceRoot: 'phone' }]) })
+  expect(container.querySelector('[data-shell-space-root]')?.getAttribute('data-shell-space-root')).toBe('wide')
   act(() => { path.set([{ id: 'space:all', label: 'All Spaces' }]) })
   expect(container.querySelector('[data-shell-space-root]')).toBeNull()
   expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('All Spaces')
@@ -215,15 +218,15 @@ it('keeps the shown body mounted when an entry below it is dropped', () => {
   expect(screen.getByText('Body a')).toBe(body)
 })
 
-it('hides non-dialog ancestor crumbs and clips segments inside narrow center columns', () => {
+it('hides ancestor crumbs but not the Space root and clips segments inside narrow center columns', () => {
   const styles = readFileSync(join(process.cwd(), 'packages/client/ui-layout/src/client/AppFrame.module.css'), 'utf8')
   expect(styles).toContain('container: center-main / inline-size;')
   expect(styles).toMatch(/\.trailCrumbs\s*\{[^}]*overflow:\s*hidden;/s)
   expect(styles).toMatch(/\.trailSegment\s*\{[^}]*overflow:\s*hidden;/s)
   expect(styles).toMatch(/\.trailCurrent\s*\{[^}]*flex:\s*1 1 4rem;[^}]*min-inline-size:\s*0;/s)
   const narrow = new RegExp([
-    '@container center-main \\(max-width: 720px\\)\\s*\\{',
-    '\\s*\\.trailBar:not\\(\\[data-dialog-trail\\]\\) \\.trailSegment\\s*\\{\\s*display:\\s*none;',
+    '@container center-main \\(max-width: 654px\\)\\s*\\{',
+    '\\s*\\.trailBar:not\\(\\[data-dialog-trail\\]\\) \\.trailSegment:not\\(\\[data-shell-space-root\\]\\)\\s*\\{\\s*display:\\s*none;',
   ].join(''), 's')
   expect(styles).toMatch(narrow)
 })

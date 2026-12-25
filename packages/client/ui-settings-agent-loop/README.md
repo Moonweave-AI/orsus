@@ -1,5 +1,5 @@
 ---
-description: "The agent loop's settings page on the dsh web client's Plugins page: the parallel tool-call cap of the agent-loop namespace."
+description: "The agent loop's settings page on the web client's Customize page: the parallel tool-call cap of the agent-loop namespace."
 kind: "package-reference"
 ---
 
@@ -25,7 +25,7 @@ Open **Plugins** in the sidebar and select **Agent loop** in the Official group 
 <a id="use-this-package"></a>
 ## Use this package
 
-The Agent loop tab in Built-in plugins displays the same Host configuration form as the Agent loop card on Plugins.
+The Customize page shows the Host configuration of the agent loop as a card.
 
 The **Agent loop** card in the Official group opens the page. **Parallel tool calls** bounds the calls the loop runs at once within one step; the field renders the effective value, and once overridden carries an **Overridden** badge with **Reset to default** beside it. Nothing is written until **Save**; leaving the page drops the draft, an empty field saves as a reset, and text that is not a number blocks the save and says so under the field.
 
@@ -37,7 +37,7 @@ The **Agent loop** card in the Official group opens the page. **Parallel tool ca
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `agent-loop` namespace through `ctx.configForms.get`, keeps the staged form in `AgentLoopCardController` over the shared `SettingsFormModel` of `ui-primitives`, and registers `AgentLoopCard` into the Plugins page's `plugins.item` slot through `ctx.configForms.whileServed`. The page's copy lives in this package's `settings.agentLoop` dictionary.
+The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `agent-loop` namespace through `ctx.configForms.get`, keeps the staged form in `AgentLoopCardController` over the shared `SettingsFormModel` of `ui-primitives`, and registers `AgentLoopCard` into the Customize page's `plugins.item` slot through `ctx.configForms.whileServed`. The page's copy lives in this package's `settings.agentLoop` dictionary.
 
 </details>
 
@@ -46,7 +46,7 @@ The Host half is an empty `apply`, present only so the package holds a Loader ro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-plugin-manager](../ui-plugin-manager/README.md) — the Plugins page and the `plugins.item` slot the page registers into.
+- [client-ui-customize](../../experimental/client-ui-customize/README.md) — the Customize page, which renders the `plugins.item` slot this page registers into.
 - [ui-settings](../ui-settings/README.md) — the settings scope and the served-namespace watch the page rides.
 - [ui-primitives](../ui-primitives/README.md) — the settings form model and fields the page renders.
 - [agent-loop](../../core/agent-loop/README.md) — the loop that registers the `agent-loop` namespace.

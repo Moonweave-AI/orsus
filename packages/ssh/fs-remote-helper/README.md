@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-fs-remote-helper` provides `ctx.fs` in a remote helper’s filesystem. File tools read and mutate the same files that remote Bash, terminals, language servers and Node programs see. Remote canonicalization, version guards and atomic mutations use the local filesystem implementations installed beside the helper.
+`orsus-fs-remote-helper` provides `ctx.fs` in a remote helper’s filesystem. File tools read and mutate the same files that remote Bash, terminals, language servers and Node programs see. Remote canonicalization, version guards and atomic mutations use the local filesystem implementations installed beside the helper.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this provider with a named connection from [`dsh-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`dsh-ssh`](../ssh/README.md)) and `sandboxPolicy`; use its paired remote-helper subprocess and sandbox providers for execution. Set `connection` (defaults to `'ssh'`) to select the connection name; transport credentials and the default workspace belong to the connection owner, while file-effect mode belongs to `sandboxPolicy`.
+Mount this provider with a named connection from [`orsus-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`orsus-ssh`](../ssh/README.md)) and `sandboxPolicy`; use its paired remote-helper subprocess and sandbox providers for execution. Set `connection` (defaults to `'ssh'`) to select the connection name; transport credentials and the default workspace belong to the connection owner, while file-effect mode belongs to `sandboxPolicy`.
 
 `resolve()` canonicalizes paths on the remote host. `processPath()` and `fileUrl()` name files in that same remote namespace; they do not grant host-side access. File URLs encode literal percent signs, backslashes and newlines without changing the filename. `processPathFromHostPath()` returns `undefined`, so consumers requiring an installed executable or bootstrap must supply a remote artifact explicitly.
 

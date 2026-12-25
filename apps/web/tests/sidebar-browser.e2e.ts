@@ -66,7 +66,7 @@ describe.skipIf(MODE === 'record')('web e2e: Sidebar Browser', () => {
     await settled
     await page.getByText('LIGHTHOUSE', { exact: true }).waitFor({ timeout: 15_000 })
     const column = page.locator('[data-rightbar-col]')
-    await page.locator('[data-sidebar-right-expand]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
     await column.locator('[data-sidebar-right-guide-entry="browser"]').click()
     const input = column.getByRole('textbox', { name: 'Enter an HTTP(S) address' })
     await input.fill('https://browser.test/one')

@@ -29,7 +29,6 @@ import { projectGraphFileReference } from './project-graph-presentation.ts'
 import type { DataReference } from '@moonweaveai/orsus-data-tree/types'
 import type {} from '@moonweaveai/orsus-client-resources/client'
 import { SpaceRootCrumb, SpaceSidebar, SpaceSwitcher } from './SpaceSidebar.tsx'
-import { FILES_PANEL_ID } from './files-panel.ts'
 import { spaceBreadcrumbs } from './breadcrumbs.ts'
 import { readSpaceCardPeekId, SPACE_CARD_PEEK, spaceCard, spaceCardCrumbs, spaceCardPeekId } from './card-peek.ts'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
@@ -43,8 +42,9 @@ import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversat
 import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
 import { SpacePage, TurnFiles } from './SpacePage.tsx'
 import type { SaveMemberDescription } from './SpaceMembers.tsx'
-import { createSpaceMemberDirectory, type UiSpaceMembers } from './member-directory.ts'
+import { createSpaceMemberDirectory, resolveSpaceViewer, type UiSpaceMembers } from './member-directory.ts'
 import { SpaceSignInOverlay } from './SpaceSignInOverlay.tsx'
+import { SpaceSessionAccess, SpaceSessionAccessAction, type SpaceSessionAccessInjected } from './SpaceSessionAccess.tsx'
 import type { PublicLinkActions } from './SpacePublicLink.tsx'
 import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './SpaceConversationIdentity.tsx'
 import { en, zh, type SpaceKey } from './locales.ts'
@@ -54,7 +54,7 @@ import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, UiSpaceMemberAcces
 import { createLocalOwnerSwitch, createSpaceMemberAccess } from './member-access.ts'
 import { createSpaceActions } from './space-actions.ts'
 import { createSpaceSsoBrowser, spaceSsoResource, waitForSpaceSsoConnection } from './space-sso.ts'
-import type { HostObservable, InjectFace } from '@moonweaveai/orsus-client-ui-slots'
+import { FILES_PANEL_ID, type HostObservable, type InjectFace } from '@moonweaveai/orsus-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
 import { displayPermissionPreset, type PermissionCatalog } from '@moonweaveai/orsus-permission-presets/client'
 import type {} from '@moonweaveai/orsus-client-ui-permission-presets/client'
@@ -115,8 +115,11 @@ declare module '@moonweaveai/cordis' {
      */
     uiSpaceShowPage: (pageId: string) => void
     /** Open the owning setup page in the active Space; `home` is where a person creates or chooses a Space. */
-    uiSpaceNavigateSetup: (destination: 'home' | 'members' | 'settings' | 'settings-folders' | 'project' | 'mounts') => void
-    /** Open the real Directory Picker (Desktop native or Web in-app browser) and link the chosen folder into the active Space. */
+    uiSpaceNavigateSetup: (destination: 'home' | 'members' | 'members-invite' | 'settings' | 'settings-folders' | 'project' | 'mounts') => void
+    /**
+     * Open the real Directory Picker (Desktop native or Web in-app browser) and link the chosen folder into the active Space.
+     * Null means that the person cancelled; a folder that could not be linked rejects with the reason.
+     */
     uiSpaceMountDirectory: () => Promise<{ readonly id: string; readonly title: string; readonly path: string } | null>
     /** Members of the active Space and the membership commands offered to the viewer. */
     uiSpaceMembers: UiSpaceMembers
@@ -170,7 +173,7 @@ const PANEL_ID = 'spaces' as MainPanelId
 
 /** Services required to open the space page. */
 export const inject = ['slots', 'locale', 'remote', 'remote.space', 'remote.session', 'remote.permissionPresets',
-  'resources', 'remote.teams', 'layout', 'breadcrumbs', 'sidePeek', 'rightPanel', 'navigationTrail', 'uiWorkspace', 'sessions', 'workspaces', 'inputTriggers', 'uiConversation', 'conversation', 'chatNavigation', 'sidebarRight']
+  'resources', 'remote.teams', 'layout', 'breadcrumbs', 'sidePeek', 'rightPanel', 'navigationTrail', 'uiWorkspace', 'sessions', 'workspaces', 'inputTriggers', 'uiConversation', 'conversation', 'sidebarRight']
 
 /**
  * Register the sidebar entry, the page, and the conversation badge.
@@ -185,9 +188,12 @@ export function apply(ctx: ClientContext): void {
   const store = new SpaceScreenStore(ctx.remote.space, {
     binding: () => ctx.get('spaceMemberPeerBinding'),
     bindingFailureMessage: () => t('member.peerBindingFailed'),
+    signInRefusedMessage: () => t('space.joinFailed'),
     parentUnavailableMessage: () => t('page.parentUnavailable'),
     onSelectSpace: spaceId => localOwner.selectSpace?.(spaceId) ?? Promise.resolve(),
+    localOwner,
   })
+  ctx.effect(() => localOwner.subscribe(() => { store.syncLocalOwner() }), 'ui-space: local owner screen sync')
   const signInLifetime = new AbortController()
   ctx.effect(() => () => { signInLifetime.abort(); store.clearMemberSignIn() }, 'ui-space: Space sign-in')
   const browserSso = createSpaceSsoBrowser(window)
@@ -240,11 +246,15 @@ export function apply(ctx: ClientContext): void {
     const accountProfile = createSnapshotStore<{
       readonly name: string
       readonly email: string
-      readonly verified?: boolean
-      readonly role: 'owner' | 'admin' | 'member'
+      readonly verified: boolean
+      readonly role: 'owner' | 'admin' | 'member' | 'guest'
     } | null>(null)
+    let shownPresentation: number | undefined
     const syncAccountName = (): void => {
-      const { signal } = access.getSnapshot()
+      const { signal, presentationRevision } = access.getSnapshot()
+      // The local owner's name outlives a dropped connection; it grants no access.
+      if (signal === undefined && presentationRevision !== undefined && presentationRevision === shownPresentation) return
+      shownPresentation = undefined
       const { actorId, spaceId, snapshot, status } = store.getSnapshot()
       if (signal === undefined || signal.aborted || status !== 'ready' || spaceId === null || snapshot?.space.id !== spaceId) {
         accountName.set(null)
@@ -257,6 +267,7 @@ export function apply(ctx: ClientContext): void {
       const principal = snapshot.principals.find(item => item.id === principalId)
       const displayName = principal?.displayName ?? null
       accountName.set(displayName)
+      shownPresentation = displayName === null ? undefined : presentationRevision
       if (displayName === null) {
         accountProfile.set(null)
         return
@@ -264,14 +275,14 @@ export function apply(ctx: ClientContext): void {
       const credential = snapshot.credentials.find(item => item.principalId === principalId)
       const member = snapshot.members.find(item => item.principalId === principalId)
       const email = credential?.email?.trim() ?? ''
-      if (email.length === 0) {
+      if (email.length === 0 || member?.status !== 'active') {
         accountProfile.set(null)
         return
       }
-      const role: 'owner' | 'admin' | 'member' = member?.role === 'admin' ? 'admin' : member?.role === 'member' ? 'member' : 'owner'
+      const role = member.role
       const prev = accountProfile.getSnapshot()
-      if (prev?.name === displayName && prev.email === email && prev.role === role) return
-      accountProfile.set({ name: displayName, email, role })
+      if (prev?.name === displayName && prev.email === email && prev.role === role && !prev.verified) return
+      accountProfile.set({ name: displayName, email, verified: false, role })
     }
     const stopNameAccess = access.subscribe(syncAccountName)
     const stopNameSpace = store.subscribe(syncAccountName)
@@ -308,12 +319,12 @@ export function apply(ctx: ClientContext): void {
     return true
   })), 'ui-space: open Work task form')
   ctx.effect(() => ctx.provide('uiSpaceNewProject', () => settle(() => {
-    const { spaceId, actorId, snapshot } = store.getSnapshot()
+    const current = store.getSnapshot()
+    const { spaceId, snapshot } = current
     if (spaceId === null || snapshot?.space.id !== spaceId || !snapshot.canCreateRoot) return false
     const member = store.memberPeerSignal()
     if (member !== undefined && !member.aborted) return false
-    if (actorId !== null && actorId !== 'owner'
-      && !snapshot.members.some(row => row.principalId === actorId && row.status === 'active' && row.role === 'owner')) return false
+    if (resolveSpaceViewer(current, localOwner).role !== 'owner') return false
     store.setTeamSelection({ projectCreationRequest: beginCreationLaunch() })
     ctx.layout.selectPanel(workPanelId)
     return true
@@ -324,7 +335,8 @@ export function apply(ctx: ClientContext): void {
       ctx.layout.selectPanel(workPanelId)
       return
     }
-    if (destination === 'members' && store.openAdoptedMemberPage()) return
+    if ((destination === 'members' || destination === 'members-invite')
+      && store.openAdoptedMemberPage(destination === 'members-invite')) return
     if (destination === 'mounts' || destination === 'settings-folders') {
       store.navigate('settings-folders')
       ctx.layout.selectPanel(PANEL_ID)
@@ -402,6 +414,7 @@ export function apply(ctx: ClientContext): void {
     }]), 'ui-space: palette New page')
   })
   const teamAssistant = createSnapshotStore<TeamAssistantSelection | null>(null)
+  const accessChanges = createSnapshotStore(0)
   const selectConversationContext = async (sessionId: SessionId, associate = false): Promise<void> => {
     const screen = store.getSnapshot()
     const panelId = ctx.layout.panelInfo.getSnapshot().activePanelId
@@ -444,6 +457,21 @@ export function apply(ctx: ClientContext): void {
       dismiss: () => { teamAssistant.set(null) },
     }),
   }, SpaceTeamContext))
+  const sessionAccess = (): SpaceSessionAccessInjected => ({
+    hooks: { space: { getSnapshot: () => store.getSnapshot(), subscribe: listener => store.subscribe(listener) }, accessChanges },
+    accessState: async ({ spaceId, sessionId, actorId }) => {
+      const result = await ctx.remote.space.accessState({ spaceId, kind: 'session', pageId: sessionId, actorId })
+      return result.ok ? result.value : undefined
+    },
+    requestAccess: async ({ spaceId, sessionId, actorId }) =>
+      (await ctx.remote.space.requestPageAccess({ spaceId, kind: 'session', pageId: sessionId, actorId, level: 'write' })).ok,
+  })
+  ctx.slots.inject('conversation.session.notice', () => ctx.slots.register({
+    name: 'conversation.session.notice', id: 'session-view-only', order: 10, locale: NS, inject: sessionAccess,
+  }, SpaceSessionAccess))
+  ctx.slots.inject('conversation.session.viewerActions', () => ctx.slots.register({
+    name: 'conversation.session.viewerActions', id: 'session-request-edit', locale: NS, inject: sessionAccess,
+  }, SpaceSessionAccessAction))
   ctx.effect(() => ctx.resources.register(teamResourceProvider({
     overview: request => ctx.remote.teams.overview(request), tasks: request => ctx.remote.teams.tasks(request),
     task: request => ctx.remote.teams.task(request), history: request => ctx.remote.teams.history(request),
@@ -493,10 +521,11 @@ export function apply(ctx: ClientContext): void {
     const refresh = (): void => {
       void store.refresh()
     }
-    const disposers = [ctx.remote.$on('space/changed', ({ spaceId, reason, rename }) => {
+    const disposers = [ctx.remote.$on('space/changed', ({ spaceId, reason, rename, accessKept }) => {
       // Open tabs follow a rename made from any device before the refreshed listing replaces their paths.
       if (rename !== undefined) store.projects.followProjectMove(spaceId, rename)
-      store.invalidateReferenceAccess(reason)
+      store.invalidateReferenceAccess(reason, accessKept)
+      if (reason.startsWith('access-')) accessChanges.set(accessChanges.getSnapshot() + 1)
       refresh()
     }), ctx.on('connection/reset', () => {
       store.clearMemberSignIn()
@@ -568,7 +597,9 @@ export function apply(ctx: ClientContext): void {
     return result.value
   }
   const openSession = (sessionId: string, seq?: number, source?: import('@moonweaveai/orsus-client-ui-layout/client').NavigationDestination): void => {
-    if (seq !== undefined) ctx.chatNavigation.openMessage(sessionId as SessionId, seq as SessionSeq)
+    // Without the chat view there is no message to scroll to, so the Session opens as a whole.
+    const chat = seq === undefined ? undefined : ctx.get('chatNavigation')
+    if (chat !== undefined) chat.openMessage(sessionId as SessionId, seq as SessionSeq)
     else if (source === undefined) ctx.uiWorkspace.openSession(sessionId as SessionId)
     else ctx.uiWorkspace.openSession(sessionId as SessionId, { source })
   }
@@ -650,7 +681,9 @@ export function apply(ctx: ClientContext): void {
     referenceError.set(error instanceof Error ? error.message : t('reference.openFailed'))
   }
   ctx.effect(() => ctx.inputTriggers.registerSource(createSpaceReferenceSource({
-    section: t('reference.section'), earlier: t('reference.earlier'), nonText: t('reference.nonText'), invalid: t('reference.invalid'),
+    section: t('reference.section'), untitled: t('reference.untitledSession'), earlier: t('reference.earlier'),
+    messages: t('reference.conversationMessages'),
+    nonText: t('reference.nonText'), invalid: t('reference.invalid'),
     candidates: loadContentReferences, resolve: resolveContentReference, open: openContentReference, reportError: reportReferenceError,
   })), 'ui-space: conversation references')
   ctx.uiConversation.userText.register(workspaceReferenceRule)
@@ -662,21 +695,24 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.input.overlay', id: 'workspace-reference-error', locale: NS,
     inject: () => ({ hooks: { referenceError }, dismiss: () => { referenceError.set(null) } }),
   }, SpaceReferenceFeedback))
-  ctx.effect(() => ctx.chatNavigation.registerContentLinks((url) => {
-    if (parseContentReferenceLink(url) === null) return false
-    void openContentReference(url).catch(reportReferenceError)
-    return true
-  }), 'ui-space: content link navigation')
+  ctx.inject(['chatNavigation'], (scope) => {
+    scope.effect(() => scope.chatNavigation.registerContentLinks((url) => {
+      if (parseContentReferenceLink(url) === null) return false
+      void openContentReference(url).catch(reportReferenceError)
+      return true
+    }), 'ui-space: content link navigation')
+  })
   const viewRendererKinds = viewRendererKindsSource(ctx.slots)
   const publicLinks = (pageId: string): PublicLinkActions | undefined => {
     const namespace = ctx.get('remote.spacePublicLinks') as {
       getPublicLink(request: { pageId: string }): ReturnType<PublicLinkActions['get']>
-      publishPageLink(request: { pageId: string; expectedRevisionId: string; expectedTitle: string }): ReturnType<PublicLinkActions['publish']>
+      publishPageLink(request: { pageId: string; expectedRevisionId: string; expectedTitle: string; comments: boolean }): ReturnType<PublicLinkActions['publish']>
     } | undefined
     if (namespace === undefined) return
     return {
       get: () => namespace.getPublicLink({ pageId }),
-      publish: (expectedRevisionId, expectedTitle) => namespace.publishPageLink({ pageId, expectedRevisionId, expectedTitle }),
+      publish: (expectedRevisionId, expectedTitle, comments) =>
+        namespace.publishPageLink({ pageId, expectedRevisionId, expectedTitle, comments }),
       scope: async (audience) => {
         const result = await ctx.remote.space.setAudience({ pageId, audience, actorId: store.getSnapshot().actorId })
         if (!result.ok) return result
@@ -698,7 +734,7 @@ export function apply(ctx: ClientContext): void {
   const signInOpen = createSnapshotStore(false)
   ctx.effect(() => ctx.provide('uiSpaceMembers', createSpaceMemberDirectory(store, {
     saveDescription: saveMemberDescription, openSignIn: () => { signInOpen.set(true) },
-  })), 'ui-space: member directory')
+  }, localOwner)), 'ui-space: member directory')
   const signInFace = {
     t, actions: createSpaceActions(store), startSso, close: () => { signInOpen.set(false) },
     hooks: { space: store, signInOpen },
@@ -725,10 +761,11 @@ export function apply(ctx: ClientContext): void {
     return { id: workspace.workspaceId, title: workspace.title, path: workspace.path }
   }
   ctx.effect(() => ctx.provide('uiSpaceMountDirectory', async () => {
+    if (store.getSnapshot().spaceId === null) throw new Error(t('mount.noSpace'))
     const selected = await pickDirectory()
     if (selected === null) return null
-    const mounted = await store.mountDirectory(selected.id, selected.title)
-    return mounted ? selected : null
+    if (await store.mountDirectory(selected.id, selected.title)) return selected
+    throw new Error(store.getSnapshot().error ?? t('mount.unavailable'))
   }), 'ui-space: mount directory picker')
   const injection = {
     t,
@@ -864,7 +901,8 @@ export function apply(ctx: ClientContext): void {
       await store.refresh()
     },
     navigate: (destination: Parameters<SpaceScreenStore['navigate']>[0]) => {
-      if ((destination === 'members' || destination === 'members-invite') && store.openAdoptedMemberPage()) return
+      if ((destination === 'members' || destination === 'members-invite')
+        && store.openAdoptedMemberPage(destination === 'members-invite')) return
       if (destination === 'mounts') {
         store.navigate('settings-folders')
         ctx.layout.selectPanel(PANEL_ID)
@@ -873,6 +911,7 @@ export function apply(ctx: ClientContext): void {
       store.navigate(destination)
       ctx.layout.selectPanel(PANEL_ID)
     },
+    openDocument: (pageId: string): boolean => ctx.get('uiSpaceDocsOpener')?.(pageId) === true,
     openFiles: (): void => {
       store.cancelReferenceNavigation()
       ctx.layout.selectPanel(FILES_PANEL_ID)
@@ -1057,6 +1096,8 @@ export type SpaceInjected = InjectFace<{
   navigate: (destination: Parameters<SpaceScreenStore['navigate']>[0]) => void
   /** Show the Files workbench panel. */
   openFiles?: () => void
+  /** Open a page in Docs; false where no Docs page is registered. */
+  openDocument?: (pageId: string) => boolean
   startChat: () => void
   /** Read configured permission choices from the current Host. */
   loadPermissionPresets: () => Promise<PermissionCatalog>

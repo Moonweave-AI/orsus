@@ -67,7 +67,7 @@ await ctx.agentBrowserTabs.close(agent)
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**隔离的 Electron 标签页。** 桌面主进程在 `DesktopAgentTabViews` 中以 `persist:agent-${sha256(partitionKey).slice(0, 24)}` 分区管理每个标签页，与侧边栏 webview 访客（`dsh-sidebar-browser-*`）和 Electron 默认会话严格分离。不可见的标签页托管在隐藏离屏宿主 `BrowserWindow` 中，启用 `backgroundThrottling: false`、`sandbox: true`、`contextIsolation: true`、`nodeIntegration: false` 与 `webviewTag: false`，使页面在折叠期间持续渲染。分区会话一次性配置默认拒绝权限，禁用拼写检查/NTLM/支付/凭据提示，将下载限定到 `<workspaceDir>/downloads/` 并拒绝 `..` 路径穿越，同时拦截 `chrome://`、`devtools://`、`file://`、`javascript:` 与 Orsus 宿主机回环来源。
+**隔离的 Electron 标签页。** 桌面主进程在 `DesktopAgentTabViews` 中以 `persist:agent-${sha256(partitionKey).slice(0, 24)}` 分区管理每个标签页，与侧边栏 webview 访客（`orsus-sidebar-browser-*`）和 Electron 默认会话严格分离。不可见的标签页托管在隐藏离屏宿主 `BrowserWindow` 中，启用 `backgroundThrottling: false`、`sandbox: true`、`contextIsolation: true`、`nodeIntegration: false` 与 `webviewTag: false`，使页面在折叠期间持续渲染。分区会话一次性配置默认拒绝权限，禁用拼写检查/NTLM/支付/凭据提示，将下载限定到 `<workspaceDir>/downloads/` 并拒绝 `..` 路径穿越，同时拦截 `chrome://`、`devtools://`、`file://`、`javascript:` 与 Orsus 宿主机回环来源。
 
 **单目标 CDP 中继。** 桌面主进程为每个标签页附加 `webContents.debugger.attach('1.3')`，并通过带类型的桌面宿主机 IPC 协议中继 `agentTab.cdpCommand` 和 `agentTab.cdpEvent`，从不启用 `--remote-debugging-port`。宿主机侧的 `AgentTabCdpGateway` 监听 `127.0.0.1:listenPort`，校验回环 `Host` 头，对携带 `Origin` 头的请求返回 `403`，对缺失或错误 Bearer 令牌的请求返回 `401`，并仅针对该标签页提供 `/json/version`、`/json/list` 和 `/devtools/page/<targetId>`。`CdpTabScope` 拒绝 `Browser.close`、`Browser.crash`、`Target.createBrowserContext`、`Target.disposeBrowserContext`、`Target.createTarget`、跨目标的 `Target.attachToTarget` 和 `Target.closeTarget`、非当前源的 `Storage.getCookies` 以及违反站点策略的 `Page.navigate`。
 

@@ -296,7 +296,7 @@ export interface BootEgressOptions {
 
 export async function bootEgressHarness(options: BootEgressOptions = {}): Promise<BootedEgressHarness> {
   // Use a short /tmp prefix so Unix socket paths never exceed macOS/Linux sun_path limits (104 bytes).
-  const tempRoot = await mkdtemp(join(tmpdir(), 'dsh-eg-'))
+  const tempRoot = await mkdtemp(join(tmpdir(), 'orsus-eg-'))
   const socketRoot = join(tempRoot, 'sock')
   const ctx = new Context()
   const clock = createFakeClock(new Date(1_700_000_000_000))

@@ -17,7 +17,7 @@ import { pageAddress } from '../src/client/contract/seed.ts'
 const SESSION = 's-test'
 
 function harness() {
-  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start' })).create()
+  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start', contentId: 'sidebar://guide' })).create()
   instance.actions.open(SESSION)
   const surface = () => {
     const held = instance.getSnapshot().bySession[SESSION]
@@ -41,7 +41,7 @@ describe('createSidebarRightStore — the sequence', () => {
     const { actions, layout, entries, guide, expand } = harness()
     expand()
     actions.openContent(SESSION, {
-      kind: 'text', contentId: 'dsh-resource://file/session/s-test/a.txt', title: 'a',
+      kind: 'text', contentId: 'orsus-resource://file/session/s-test/a.txt', title: 'a',
     }, () => {})
     const text = Object.values(layout().tabs).find(tab => tab.kind === 'text')
     if (text === undefined) throw new Error('expected the text tab')
@@ -196,7 +196,7 @@ describe('createSidebarRightStore — the sequence', () => {
 
   it('closes a tab once: a second close of a record already gone records nothing and throws nothing', () => {
     const { actions, layout, entries } = harness()
-    actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
+    actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
     const tab = Object.values(layout().tabs).find(record => record.title === 'a')
     if (tab === undefined) throw new Error('expected the opened tab')
     actions.closeTab(SESSION, tab.id)
@@ -223,21 +223,20 @@ describe('createSidebarRightStore — the sequence', () => {
 })
 
 describe('createSidebarRightStore — the last docked tab', () => {
-  it('refuses to close the guide standing as the docked surface\'s only tab, recording nothing', () => {
-    const { actions, surface, layout, entries, guide } = harness()
-    actions.setExpanded(SESSION, true)
-    const before = surface()
-    const recorded = entries()
-    actions.closeTab(SESSION, guide())
-    expect(surface()).toBe(before)
-    expect(entries()).toBe(recorded)
-    expect(layout().tabs[guide()]).toBeDefined()
-  })
-
-  it('closes the last non-guide tab together with the column, leaving it empty until the next expansion seeds', () => {
+  it('closes a lone guide together with the column', () => {
     const { actions, layout, entries, expand, guide } = harness()
     expand()
-    actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
+    const recorded = entries()
+    actions.closeTab(SESSION, guide())
+    expect(layout().tabs).toEqual({})
+    expect(layout().expanded).toBe(false)
+    expect(entries()).toBe(recorded + 1)
+  })
+
+  it('closes the last tab together with the column, leaving it empty until the next expansion seeds', () => {
+    const { actions, layout, entries, expand, guide } = harness()
+    expand()
+    actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
     const text = Object.values(layout().tabs).find(tab => tab.kind === 'text')
     if (text === undefined) throw new Error('expected the text tab beside the guide')
     // Two tabs: closing the guide is an ordinary close, and the column stays open.
@@ -274,7 +273,7 @@ describe('createSidebarRightStore — the last docked tab', () => {
   it('closes a floating tab without touching the column: floats do not count as the last docked tab', () => {
     const { actions, layout, guide } = harness()
     actions.setExpanded(SESSION, true)
-    actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
+    actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
     const text = Object.values(layout().tabs).find(tab => tab.kind === 'text')
     if (text === undefined) throw new Error('expected the text tab')
     actions.floatTab(SESSION, text.id, { x: 10, y: 20, width: 300, height: 200 })
@@ -304,10 +303,10 @@ describe('createSidebarRightStore — floating panels and dividers', () => {
     expect(entries()).toBe(recorded + 1)
 
     const docked = getPane(layout(), layout().rootId).tabs[0]!
-    const retained = layout()
     actions.closeTab(SESSION, docked)
-    expect(layout()).toBe(retained)
-    expect(entries()).toBe(recorded + 1)
+    expect(layout().tabs).toEqual({})
+    expect(layout().expanded).toBe(false)
+    expect(entries()).toBe(recorded + 2)
   })
 
   it('moves and resizes a floating panel, one entry each', () => {
@@ -376,7 +375,7 @@ describe('createSidebarRightStore — focus', () => {
   it('records a focus only when it changes which tab or pane is active, docked or floating', () => {
     const { actions, layout, entries, guide, expand } = harness()
     expand()
-    actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
+    actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
     const text = Object.values(layout().tabs).find(tab => tab.kind === 'text')
     if (text === undefined) throw new Error('expected the text tab')
     const home = layout().activePaneId
@@ -423,7 +422,7 @@ describe('createSidebarRightStore — page uniqueness', () => {
   it('places and drops any other tab as the kit plans it, guides in the target pane or not', () => {
     const { actions, layout, expand } = harness()
     expand()
-    actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
+    actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
     const text = Object.values(layout().tabs).find(tab => tab.kind === 'text')
     if (text === undefined) throw new Error('expected the text tab')
     actions.splitPane(SESSION)
@@ -443,7 +442,7 @@ describe('createSidebarRightStore — page uniqueness', () => {
     const { actions, layout, guide, expand } = harness()
     expand()
     const pane = layout().activePaneId
-    actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
+    actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s-test/a.txt', title: 'a' }, () => {})
     expect(getPane(layout(), pane).tabs[0]).toBe(guide())
     actions.placeTab(SESSION, guide(), pane, 2)
     expect(getPane(layout(), pane).tabs.at(-1)).toBe(guide())

@@ -22,7 +22,6 @@ describe('ui-theme client styles', () => {
     expect(styles.map(style => style.dataset.pluginCss)).toEqual([
       `${PLUGIN_ID}/tokens.css`,
       `${PLUGIN_ID}/base.css`,
-      `${PLUGIN_ID}/corner-shape.css`,
       `${PLUGIN_ID}/design-platform.css`,
       `${PLUGIN_ID}/focus.css`,
       `${PLUGIN_ID}/onboarding.css`,

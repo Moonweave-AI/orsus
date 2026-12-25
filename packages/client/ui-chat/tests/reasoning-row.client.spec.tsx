@@ -96,11 +96,10 @@ describe('AssistantMarkdown reasoning blocks', () => {
     expect(tailToggle.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it.each(['Partial thought', '', ' \t\r\n'])('retains the stopped marker with blank reasoning around %j', (text) => {
+  it.each(['Partial thought', '', ' \t\r\n'])('renders a disclosure only for non-blank reasoning around %j', (text) => {
     const blocks = ['', text, ' \t\r\n'].map(text => ({ kind: 'reasoning' as const, text }))
-    const view = render(<AssistantMarkdown {...props} blocks={blocks} groupPart="reasoning" streaming={false} interrupted />)
+    const view = render(<AssistantMarkdown {...props} blocks={blocks} groupPart="reasoning" streaming={false} />)
     expect(view.queryAllByRole('button')).toHaveLength(text.trim() === '' ? 0 : 1)
-    expect(view.getByText(t('message.stopped'))).toBeTruthy()
     expect(view.queryByText('运行中')).toBeNull()
   })
 
@@ -185,7 +184,8 @@ describe('ReasoningRow', () => {
     for (const next of ['compact', 'standard', 'detailed', 'verbose', 'compact'] as const) {
       act(() => { mode.set(next) })
       expect(view.getByText('First line')).toBe(summary)
-      expect(root.hasAttribute('data-preview')).toBe(next !== 'compact')
+      // Standard and Verbose preview settled reasoning.
+      expect(root.hasAttribute('data-preview')).toBe(next === 'standard' || next === 'verbose')
       expect(root.querySelector('[data-markdown-variant]')).toBeNull()
     }
     fireEvent.click(toggle)
@@ -454,7 +454,7 @@ describe('ReasoningRow observed thinking time', () => {
   afterEach(() => { vi.useRealTimers() })
 
   it.each([
-    [1400, '思考了 1秒'],
+    [1400, '思考了 1 秒'],
     [90_000, '思考了 1分30秒'],
     [200, '思考'],
   ])('titles a block that streamed for %i ms as %s', (ms, title) => {
@@ -464,6 +464,20 @@ describe('ReasoningRow observed thinking time', () => {
     act(() => { vi.advanceTimersByTime(ms) })
     view.rerender(<ReasoningRow {...rowProps} text="plan" running={false} />)
     expect(view.getByText(title)).toBeTruthy()
+  })
+
+  it('prefers the recorded thinking time over the time this client observed', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const view = render(<ReasoningRow {...rowProps} text="plan" running />)
+    act(() => { vi.advanceTimersByTime(9_000) })
+    view.rerender(<ReasoningRow {...rowProps} text="plan" durationMs={3_000} running={false} />)
+    expect(view.getByText('思考了 3 秒')).toBeTruthy()
+  })
+
+  it('titles a reloaded block from its recorded thinking time', () => {
+    const view = render(<ReasoningRow {...rowProps} text="plan" durationMs={4_000} running={false} />)
+    expect(view.getByText('思考了 4 秒')).toBeTruthy()
   })
 
   it('keeps the plain title for a block that never streamed in this client', () => {

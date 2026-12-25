@@ -9,7 +9,7 @@
 - **单一真源（SSOT）**：每项领域事实（实体身份与头像、`orsus://` URI 渲染、动作输入 schema、权限策略、工作区作用域、执行目标、记忆记录、harness 描述符）仅保留一个权威存储或编解码器以及一个共享 UI 原语。
 - **零并行临时方案**：废弃并替换历史碎片化实现（`FolderPage`、重复的不透明 ID 正则、分散的人员选择器、重复的 `week-start` 配置行、未统一的悬浮卡片、独占单槽 CUA 锁、`SourceDialog`），全部收敛到权威层。
 - **严格作用域隔离**：所有查询、缓存、订阅、侧边栏助手、记忆库与执行绑定均强制执行显式的 `spaceId` / `workspaceId` / `agentId` 边界，并在作用域切换时原子重置。
-- **根因治理与真实运行时验证**：每项改动都配套基于 schema 的单元与集成测试，以及真实端到端运行验证（真实 Chromium CDP、真实 macOS `dsh-cua-native`、真实 Colima Docker `orsus/env-gui:local`、真实 OpenSSH `sshd`、真实落盘 SQLite 多轮记忆与实机 `Orsus Dev` Stage-2 桌面启动），完整记录在 [goal-execution-ledger.zh.md](goal-execution-ledger.zh.md)。
+- **根因治理与真实运行时验证**：每项改动都配套基于 schema 的单元与集成测试，以及真实端到端运行验证（真实 Chromium CDP、真实 macOS `orsus-cua-native`、真实 Colima Docker `orsus/env-gui:local`、真实 OpenSSH `sshd`、真实落盘 SQLite 多轮记忆与实机 `Orsus Dev` Stage-2 桌面启动），完整记录在 [goal-execution-ledger.zh.md](goal-execution-ledger.zh.md)。
 
 ## 权威子系统 1：统一实体、身份与工作区作用域引擎
 
@@ -53,7 +53,7 @@
 - **浏览器 CDP 可靠性与三表面 CUA（Google Antigravity + `trycua/cua` + OpenAI CUA）**：
   - 透出精确的 `BrowserEnvironmentError` 诊断信息（消除不透明的 HTTP 502），当 Docker 缺少 `orsus/env-gui` 镜像时保留宿主机绑定，按会话隔离 Chromium 配置目录，在 `Relays.getJson` 中关闭复用的 `http.globalAgent`，强制 Bearer 鉴权，并通过多目标 `ComputerUseRouter` 统一支持全部 **3 个 CUA 执行表面**：
     1. **浏览器内 CUA**：真实 Chromium CDP 截屏流 + OpenAI Operator 迷你浏览器地址栏（`navigate`/`back`/`forward`/`reload`/标签页）+ Antigravity 控制光晕（`data-control-glow="agent"|"step-in"|"human"|"paused"`）+ 人工接管验证横幅 + 直接鼠标/键盘/文本接管。
-    2. **宿主机全局桌面 CUA**：以 `.accessory` 激活策略（`1`）运行的预编译 Swift 驱动 `dsh-cua-native`（`native/bin/darwin-arm64/dsh-cua-native`，由 `packages/experimental/cua-macos/src/native-build.ts` 构建），集成 ScreenCaptureKit 采帧、POSIX `mmap` `SharedMemoryFrameBuffer`、`AXObserverCache`、不劫持物理光标的 `SLEventPostToPid` 输入、`trycua/cua` SVG 预测轨迹与角框 `VirtualCursorOverlay`、L0/L1/L2 `cuaRouter`、`mcp-server.ts` CUA MCP 桥接以及 L5 零 token 编译 skill（技能）回放。
+    2. **宿主机全局桌面 CUA**：以 `.accessory` 激活策略（`1`）运行的预编译 Swift 驱动 `orsus-cua-native`（`native/bin/darwin-arm64/orsus-cua-native`，由 `packages/experimental/cua-macos/src/native-build.ts` 构建），集成 ScreenCaptureKit 采帧、POSIX `mmap` `SharedMemoryFrameBuffer`、`AXObserverCache`、不劫持物理光标的 `SLEventPostToPid` 输入、`trycua/cua` SVG 预测轨迹与角框 `VirtualCursorOverlay`、L0/L1/L2 `cuaRouter`、`mcp-server.ts` CUA MCP 桥接以及 L5 零 token 编译 skill（技能）回放。
     3. **容器桌面 CUA**：在各 agent 专属容器内持久运行 `:99` Xvfb + XFCE4 + `x11vnc`（`:5900`）+ 有头 Chromium CDP（`:9222`）+ `/opt/orsus/helper`（`:17700`）REST/MCP 守护进程。
 - **端到端 SSH 流程（Google Antigravity + ChatGPT Codex）**：
   - `packages/experimental/environment-ssh` 提供 `parseSshCommandString` 快速粘贴解析、`~/.ssh/config` 导入、加密密钥/密码/口令（基于 `ELECTRON_RUN_AS_NODE=1` 的 `SSH_ASKPASS`）凭证库配置、`@Remote listRemoteDirectories`，以及通过 `SshEnvironmentProvider` 引导 `REMOTE_NODE_HELPER_SOURCE` 实现远程 `sandbox`、collect 模式 `process`、远程 `WorkspaceFiles` 读写与交互式 PTY `terminal`。
@@ -72,7 +72,7 @@
   - 权威 `scope-resolver.ts`（`Global/User` -> `Space/Org` -> `Project` -> `Agent` -> `Session`）、SQLite v7 增量迁移（`paused_at`、`memory_lifecycle_events`、`memory_governance_proposals`、`memory_ingestion_watermarks`、`entity_summaries`）、RRF+MMR+PPR 混合检索、Label Propagation 社区聚类、确定性 `ADD|UPDATE|DELETE|NOOP` 调和、双时态边失效与 `asOf` 时间旅行查询、将暂停事实从召回与 `<layered_memory>` 实时提示词注入（同时覆盖工作会话与常驻 agent）排除的 `Paused` 开关、按客户端/harness 的访问归因与分析、零依赖 `createMemoryMcpServer`（`clientId: 'mcp'`），以及精简的三视图 `MemoryExplorer.tsx`、交互式 `MemoryGraphView.tsx` 与 `Ask Memory`。
 - **Paradev + Paseo 多 Harness 编排器（`subagent/*`、`worktree`、`resident`、`workspace-people`、`client-ui-agent-team`、`ui-conversation`）**：原生 `orsus` 适配器（`harness-native.ts`）、真实 `agy`/`codex`/`claude-code`/`opencode`/`gemini-cli` 探针、统一权限路由、持久化按 agent（`workspace-people` `harnessId`）与按会话的 harness 绑定、以工作区为中心的 Paradev/Paseo 单栏启动器（`自动执行` / `双引擎并行对比` / `独立评审`）、隔离 `git worktree` 差异审查/采纳/丢弃，以及实时流式 `HarnessFleetView`。
 - **零卡顿运行时、启动完全停稳、凭证保留与空间文档呈现（`cua-macos`、`client/modules`、`client/web`、`storage-sqlite`、`credentials-local`、`session-persistence-jsonl`、`plugin-manager`、`workspace-knowledge`、`client-ui-docs`、`apps/desktop/scripts/dev.ts`）**：
-  - 预编译 `dsh-cua-native` 新鲜度快路径（`tryFreshSourceExecutable`）与 `.dev-runtime-stamp.json` 跳过重复冒烟，消除 25 秒启动卡顿；`ClientEntries.whenIdle()` 与 `awaitBootQuiescence()` 消除 `web boot: ...: loading` 过早判定竞态。
+  - 预编译 `orsus-cua-native` 新鲜度快路径（`tryFreshSourceExecutable`）与 `.dev-runtime-stamp.json` 跳过重复冒烟，消除 25 秒启动卡顿；`ClientEntries.whenIdle()` 与 `awaitBootQuiescence()` 消除 `web boot: ...: loading` 过早判定竞态。
   - `reconcileWorkspaceUnitInvariants()` 在历史库合并后维护 `u_workspace_workspaces` 与 `unit_globals` 注册表不变量；`LocalCredentialProvider` 的历史主用户（`legacyOwnerId`）凭证继承与 `ORSUS_API_KEY` 别名映射在不削弱多用户隔离的前提下完整保留升级前 API 密钥。
   - `JsonlSessionPersistence` 的版本键 `headerCache`、有界并发冷会话扫描、`MemoryExplorerController` 并行读取以及 `PluginManager` 基于 `statSync` 的组合包与配置补丁缓存消除数秒级 Host 阻塞（将 `记忆` 加载从 4,658ms 降至 71ms，SidePeek 水合从 12.7s 降至 240ms）。
   - `workspace-knowledge` 在列表查询中投影 `page.cover` 回退（`data:image/...` 与渐变预设）和纯文本 `excerpt`；`SpaceDocHeader` 支持封面预设与图片上传，`DocPeekBody` 即时渲染摘要并无缝水合完整 Markdown 正文。

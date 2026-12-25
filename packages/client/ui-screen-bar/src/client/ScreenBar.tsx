@@ -1,5 +1,5 @@
 /**
- * Floating 560 px pill + `<= 360 px` attached sheet UI (`CU-8`, `CU-14`, `CU-15`).
+ * Floating 390 px bar + `<= 360 px` attached sheet UI (`CU-8`, `CU-14`, `CU-15`).
  * Renders every full-screen session state (`ready`, `teaching`, `working`, `paused`, `review`,
  * `finished`), collapsed orb mode, first-use live permissions sheet, 3-position transform snap,
  * 30 Hz audio waveform, and strict non-stealing focus discipline.
@@ -16,23 +16,8 @@ import {
   type ReactElement,
 } from 'react'
 import {
-  AlertCircle,
-  AppWindow,
-  ArrowUp,
-  Check,
-  CircleCheck,
-  Cloud,
-  GripVertical,
-  Hand,
-  HelpCircle,
-  Lightbulb,
-  Mic,
-  MicOff,
-  Minus,
-  Pause,
-  Play,
-  Square,
-  X,
+  CircleAlert, ArrowUp, Check, ChevronDown, Cloud, HelpCircle, Lightbulb, Mic, MicOff, Pause, Play, RotateCcw,
+  Square, X,
 } from 'lucide-react'
 import type {
   ResolvedScreenBarConfig,
@@ -75,6 +60,10 @@ export interface ScreenBarVoiceStatus {
 export interface ScreenBarProps {
   /** Localized command failure, visible across task states. */
   readonly commandError?: string | undefined
+  /** An instruction that did not reach the agent; it returns to the text field once the bar shows one. */
+  readonly undelivered?: string | undefined
+  /** The text field took {@link undelivered} back. */
+  readonly onUndeliveredRestored?: (() => void) | undefined
   /** Current full-screen session state. */
   readonly state: ScreenBarState
   /** Latest task, thought, and operation, shown under the pill while the agent works or is paused. */
@@ -163,9 +152,10 @@ export interface ScreenBarProps {
   readonly onSheetHeightChange?: (height: number) => void
 }
 
+/** Pointer travel that turns a grip press into a move. */
+const DRAG_SLOP_PX = 3
+
 const SNAP_ORDER: readonly ScreenBarSnapPosition[] = ['left', 'center', 'right']
-const RING_RADIUS = 11
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 /**
  * Name one computer operation in the bar's language.
@@ -248,6 +238,8 @@ export function ScreenBar({
   showFirstUse = false,
   permissionsReport,
   commandError,
+  undelivered = '',
+  onUndeliveredRestored,
   reducedMotion,
   now = () => Date.now(),
   onSubmit,
@@ -288,6 +280,12 @@ export function ScreenBar({
   const [pauseProgress, setPauseProgress] = useState(0)
   const [pauseRemainingSec, setPauseRemainingSec] = useState(() => Math.ceil(config.pauseResumeMs / 1000))
 
+  // `undefined` follows the state: the sheet rests closed, and opens while the person holds control.
+  const [detailsChoice, setDetailsChoice] = useState<boolean | undefined>(undefined)
+  const [hiddenReview, setHiddenReview] = useState<string | undefined>(undefined)
+  const draggedRef = useRef(false)
+  useEffect(() => { setDetailsChoice(undefined) }, [state.kind])
+
   const inputRef = useRef<HTMLInputElement | null>(null)
   const sheetHostRef = useRef<HTMLDivElement | null>(null)
   const dragOriginX = useRef<number | null>(null)
@@ -322,12 +320,27 @@ export function ScreenBar({
     onHoldChange?.(held)
   }, [held, onHoldChange])
 
-  // Clear stale draft when transitioning to finished or idle.
+  // The draft as last restored from an undelivered instruction.
+  const restoredRef = useRef('')
+
+  // Clear stale draft when transitioning to finished or idle. An unedited restored instruction was never
+  // delivered, so it stays for the next task.
   useEffect(() => {
     if (state.kind === 'finished' || state.kind === 'idle') {
-      setDraft('')
+      setDraft(current => current === restoredRef.current ? current : '')
     }
   }, [state.kind])
+
+  // Declared after the clear above, so a restored instruction outlasts the state change that brings the field back.
+  // A finished task has no field; the sheet shows the text until the person starts a new task.
+  useEffect(() => {
+    if (undelivered === '' || state.kind === 'finished') return
+    setDraft((current) => {
+      restoredRef.current = current === '' ? undelivered : `${undelivered} ${current}`
+      return restoredRef.current
+    })
+    onUndeliveredRestored?.()
+  }, [onUndeliveredRestored, state.kind, undelivered])
 
   // Paused 2.5 s stillness countdown ring + screen-reader remaining seconds.
   useEffect(() => {
@@ -378,7 +391,11 @@ export function ScreenBar({
   // Local double-Esc handling inside the bar window; strictly inert during `review`.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
+      if (event.isComposing || event.keyCode === 229) return
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      // A held key repeats; the stop chord takes two presses.
+      if (event.repeat) return
       // Safety invariant: Esc NEVER approves, denies, or cancels a pending review.
       if (state.kind === 'review') {
         event.preventDefault()
@@ -424,6 +441,7 @@ export function ScreenBar({
 
   const handleGripPointerDown = (event: ReactPointerEvent<HTMLButtonElement>): void => {
     dragOriginX.current = event.clientX
+    draggedRef.current = false
     if (onDragMoveScreen !== undefined && onDragEndScreen !== undefined) {
       const winLeft = typeof window.screenX === 'number' && Number.isFinite(window.screenX) ? window.screenX : 0
       const rawOffset = event.screenX - winLeft
@@ -442,6 +460,8 @@ export function ScreenBar({
 
   const handleGripPointerMove = (event: ReactPointerEvent<HTMLButtonElement>): void => {
     if (dragOriginX.current === null) return
+    if (Math.abs(event.clientX - dragOriginX.current) > DRAG_SLOP_PX) draggedRef.current = true
+    if (!draggedRef.current) return
     if (dragGrabOffsetX.current !== null && onDragMoveScreen !== undefined) {
       onDragMoveScreen(event.screenX, dragGrabOffsetX.current)
       return
@@ -451,11 +471,13 @@ export function ScreenBar({
 
   const handleGripPointerUp = (event: ReactPointerEvent<HTMLButtonElement>): void => {
     if (dragOriginX.current === null) return
+    if (Math.abs(event.clientX - dragOriginX.current) > DRAG_SLOP_PX) draggedRef.current = true
     const grabOffset = dragGrabOffsetX.current
     dragOriginX.current = null
     dragGrabOffsetX.current = null
     setDragging(false)
     setDragDx(0)
+    if (!draggedRef.current) return
     if (grabOffset !== null && onDragEndScreen !== undefined) {
       onDragEndScreen(event.screenX, grabOffset)
       return
@@ -475,7 +497,10 @@ export function ScreenBar({
   }
 
   const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+    // Enter and Escape that act on an input-method candidate belong to the input method.
+    // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (event.key === 'Enter') {
       event.preventDefault()
       submitPrompt(draft.length > 0 ? draft : voice.interimText)
       return
@@ -518,20 +543,28 @@ export function ScreenBar({
     { id: 'do', kind: 'do', prompt: t('bar.suggestionDo') },
   ]
 
+  const gripProgress = state.kind === 'paused' && !state.pinned ? pauseProgress : 0
   const gripControl = (
     <button
       type="button"
       className={css.grip}
       aria-label={t('bar.gripLabel')}
-      title={t('bar.gripLabel')}
+      title={t('bar.gripHint')}
       data-screen-bar-grip="true"
+      data-working={state.kind === 'working' ? 'true' : undefined}
+      data-tone={state.kind === 'review' || state.kind === 'paused' ? 'review' : undefined}
+      style={{ '--screen-bar-progress': `${gripProgress * 360}deg` } as CSSProperties}
+      onClick={() => {
+        if (!draggedRef.current) onCollapseOrb()
+        draggedRef.current = false
+      }}
       onPointerDown={handleGripPointerDown}
       onPointerMove={handleGripPointerMove}
       onPointerUp={handleGripPointerUp}
       onPointerCancel={handleGripPointerUp}
       onKeyDown={handleGripKeyDown}
     >
-      <GripVertical size={14} strokeWidth={1.6} aria-hidden="true" />
+      <span className={css.avatar} aria-hidden="true">{avatarGlyph}</span>
     </button>
   )
 
@@ -542,33 +575,97 @@ export function ScreenBar({
       aria-label={t('bar.cloudSpeechTitle', { provider: cloudProvider.name })}
       data-cloud-speech="true"
     >
-      <Cloud size={12} strokeWidth={1.75} aria-hidden="true" />
+      <Cloud size={12} aria-hidden="true" />
       <span>{t('bar.cloudSpeechBadge')}</span>
     </span>
   ) : null
 
+  const micLabel = voice.listening ? t('bar.micListening')
+    : cloudProvider === undefined ? t('bar.micMuted') : t('bar.micMutedCloud')
   const micToggleControl = (
     <button
       type="button"
-      className={css.micButton}
+      className={css.iconButton}
       aria-pressed={voice.listening}
-      aria-label={voice.listening ? t('bar.micListening') : t('bar.micMuted')}
-      title={t('bar.micTitle')}
+      aria-label={micLabel}
+      title={micLabel}
       data-screen-bar-mic="true"
       onClick={() => { onToggleInputMode(voice.listening ? 'text' : 'voice') }}
     >
       {voice.listening
-        ? <Mic size={14} strokeWidth={1.75} aria-hidden="true" />
-        : <MicOff size={14} strokeWidth={1.75} aria-hidden="true" />}
-      {voice.listening && (
-        <VoiceWaveform
-          level={voice.level}
-          active={voice.listening}
-          fps={config.waveformFps}
-          reducedMotion={isReduced}
-        />
-      )}
+        ? <MicOff size={16} aria-hidden="true" />
+        : <Mic size={16} aria-hidden="true" />}
     </button>
+  )
+
+  const waveform = voice.listening ? (
+    <VoiceWaveform level={voice.level} active={voice.listening} fps={config.waveformFps} reducedMotion={isReduced} />
+  ) : null
+
+  /** One icon button of the bar. */
+  const barButton = (label: string, onClick: (() => void) | undefined, icon: ReactElement, data?: { readonly tone?: 'primary'; readonly disabled?: boolean; readonly reason?: string }) => (
+    <button
+      type="button"
+      className={css.iconButton}
+      data-tone={data?.tone}
+      disabled={data?.disabled}
+      aria-label={label}
+      title={data?.reason ?? label}
+      onClick={onClick}
+    >
+      {icon}
+    </button>
+  )
+  const stopControl = barButton(t('bar.stop'), onStop, <Square size={12} fill="currentColor" aria-hidden="true" />)
+  const returnControl = barButton(t('bar.showInOrsus'), onOpenConversation, <X size={16} aria-hidden="true" />)
+  const closeControl = barButton(t('bar.close'), onClose, <X size={16} aria-hidden="true" />)
+  const pauseControl = barButton(t('bar.pause'), () => { onPin(true) }, <Pause size={12} fill="currentColor" aria-hidden="true" />)
+  /** The Host pauses only a working session, so the button states why it is unavailable elsewhere. */
+  const unavailablePause = (reason: string) => barButton(
+    t('bar.pause'), undefined, <Pause size={12} fill="currentColor" aria-hidden="true" />, { disabled: true, reason },
+  )
+  const sendControl = (value: string) => barButton(
+    t('bar.send'),
+    () => { submitPrompt(value) },
+    <ArrowUp size={16} aria-hidden="true" />,
+    { tone: 'primary', disabled: value.trim().length === 0 },
+  )
+
+  /** The instruction field every state but `finished` keeps in the bar. */
+  const instructionField = (value: string, placeholder: string, ref?: typeof inputRef) => (
+    <input
+      ref={ref}
+      type="text"
+      autoComplete="off"
+      className={css.input}
+      value={value}
+      placeholder={placeholder}
+      aria-label={t('bar.inputLabel')}
+      title={placeholder}
+      onChange={(event) => { setDraft(event.target.value) }}
+      onKeyDown={handleInputKeyDown}
+      onFocus={() => { setInputFocused(true) }}
+      onBlur={() => { setInputFocused(false) }}
+    />
+  )
+
+  const detailsOpen = detailsChoice ?? state.kind === 'paused'
+  /** Disclosure between the field and the buttons. */
+  const statusControl = (label: string, expanded: boolean, onToggle: () => void, summary?: string, progress?: string) => (
+    <button type="button" className={css.status} aria-expanded={expanded} aria-label={label} title={label} onClick={onToggle}>
+      {summary !== undefined && <span className={css.statusSummary} role="status">{summary}</span>}
+      {progress !== undefined && (
+        <span className={css.meter} role="progressbar" aria-label={t('bar.progress')} aria-valuetext={progress} />
+      )}
+      <ChevronDown size={14} aria-hidden="true" />
+    </button>
+  )
+  const detailsControl = (summary?: string, progress?: string) => statusControl(
+    detailsOpen ? t('bar.detailsHide') : t('bar.detailsShow'),
+    detailsOpen,
+    () => { setDetailsChoice(!detailsOpen) },
+    summary,
+    progress,
   )
 
   if (orbMode && state.kind !== 'review' && !onboardingVisible) {
@@ -599,10 +696,10 @@ export function ScreenBar({
             <span className={css.dockGlyph} aria-hidden="true">{avatarGlyph}</span>
             {dock.badge !== undefined && (
               <span className={css.dockBadge} data-badge={dock.badge} aria-hidden="true">
-                {dock.badge === 'paused' && <Pause size={9} strokeWidth={2.5} />}
-                {dock.badge === 'done' && <Check size={9} strokeWidth={2.75} />}
+                {dock.badge === 'paused' && <Pause size={12} strokeWidth={2.5} />}
+                {dock.badge === 'done' && <Check size={12} strokeWidth={2.75} />}
                 {dock.badge === 'stopped' && <Square size={7} strokeWidth={2.75} />}
-                {dock.badge === 'failed' && <AlertCircle size={10} strokeWidth={2.5} />}
+                {dock.badge === 'failed' && <CircleAlert size={12} strokeWidth={2.5} />}
               </span>
             )}
             {state.kind === 'working' && <span className={css.dockDot} aria-hidden="true" />}
@@ -615,6 +712,7 @@ export function ScreenBar({
   let pillTone: 'default' | 'review' | 'paused' = 'default'
   let pillContent: ReactElement
   let sheetContent: ReactElement | null = null
+  let heard: { readonly speaker: 'user' | 'agent'; readonly text: string } | undefined
 
   switch (state.kind) {
     case 'idle':
@@ -628,58 +726,21 @@ export function ScreenBar({
       pillContent = (
         <>
           {gripControl}
-          <span className={css.avatar} aria-hidden="true">{avatarGlyph}</span>
-          <input
-            ref={inputRef}
-            type="text"
-            className={css.input}
-            value={effectiveInputValue}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            onChange={(event) => { setDraft(event.target.value) }}
-            onKeyDown={handleInputKeyDown}
-            onFocus={() => { setInputFocused(true) }}
-            onBlur={() => { setInputFocused(false) }}
-          />
+          {instructionField(effectiveInputValue, placeholder, inputRef)}
           {voice.speculativeText !== undefined && (
             <span className={css.speculativeBadge} data-speculative-active="true">
               {t('bar.speculativeBadge')}
             </span>
           )}
+          {waveform}
           {cloudSpeechBadge}
-          {canSendText ? (
-            <button
-              type="button"
-              className={css.iconButton}
-              data-tone="primary"
-              aria-label={t('bar.send')}
-              title={t('bar.send')}
-              onClick={() => { submitPrompt(effectiveInputValue) }}
-            >
-              <ArrowUp size={15} strokeWidth={2} aria-hidden="true" />
-            </button>
-          ) : micToggleControl}
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.howItWorksButton')}
-            title={t('bar.howItWorksButton')}
-            onClick={onShowFirstUseAgain}
-          >
-            <HelpCircle size={15} strokeWidth={1.6} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.close')}
-            title={t('bar.close')}
-            onClick={onClose}
-          >
-            <X size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          {detailsControl()}
+          {micToggleControl}
+          {sendControl(effectiveInputValue)}
+          {closeControl}
         </>
       )
-      sheetContent = state.kind === 'ready' ? (
+      sheetContent = state.kind === 'ready' && detailsOpen ? (
         <div className={css.sheet} data-kind="suggestions">
           {suggestions.map(item => (
             <button
@@ -689,19 +750,16 @@ export function ScreenBar({
               onClick={() => { submitPrompt(item.prompt) }}
             >
               {item.kind === 'teach'
-                ? <Lightbulb size={14} strokeWidth={1.6} className={css.suggestionIcon} aria-hidden="true" />
-                : <Play size={14} strokeWidth={1.6} className={css.suggestionIcon} aria-hidden="true" />}
+                ? <Lightbulb size={14} className={css.suggestionIcon} aria-hidden="true" />
+                : <Play size={14} className={css.suggestionIcon} aria-hidden="true" />}
               <span>{item.prompt}</span>
             </button>
           ))}
-          {voice.errorMessage !== undefined && (
-            <div className={css.voiceError} role="alert">
-              {t('bar.voiceError', { message: voice.errorMessage })}
-            </div>
-          )}
-          <span className={css.hint}>
-            {activeEscHint ? t('bar.escOnceHint') : t('bar.readyHint')}
-          </span>
+          <button type="button" className={css.suggestionButton} onClick={onShowFirstUseAgain}>
+            <HelpCircle size={14} className={css.suggestionIcon} aria-hidden="true" />
+            <span>{t('bar.howItWorksButton')}</span>
+          </button>
+          <span className={css.hint}>{t('bar.readyHint')}</span>
         </div>
       ) : null
       break
@@ -711,54 +769,17 @@ export function ScreenBar({
       const placeholder = inputMode === 'voice' && voice.listening
         ? t('bar.placeholderListening', { agent: agentName })
         : t('bar.placeholderTyping', { agent: agentName })
-      const followUp = state.followUpPrompt ?? t('bar.suggestionDo')
+      const followUp = state.followUpPrompt ?? t('bar.teachingDoItPrompt')
       pillContent = (
         <>
           {gripControl}
-          <span className={css.avatar} aria-hidden="true">{avatarGlyph}</span>
-          <input
-            ref={inputRef}
-            type="text"
-            className={css.input}
-            value={effectiveInputValue}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            onChange={(event) => { setDraft(event.target.value) }}
-            onKeyDown={handleInputKeyDown}
-            onFocus={() => { setInputFocused(true) }}
-            onBlur={() => { setInputFocused(false) }}
-          />
+          {instructionField(effectiveInputValue, placeholder, inputRef)}
+          {waveform}
           {cloudSpeechBadge}
-          {canSendText ? (
-            <button
-              type="button"
-              className={css.iconButton}
-              data-tone="primary"
-              aria-label={t('bar.send')}
-              title={t('bar.send')}
-              onClick={() => { submitPrompt(effectiveInputValue) }}
-            >
-              <ArrowUp size={15} strokeWidth={2} aria-hidden="true" />
-            </button>
-          ) : micToggleControl}
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.pause')}
-            title={t('bar.pause')}
-            onClick={() => { onPin(true) }}
-          >
-            <Hand size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.stop')}
-            title={t('bar.stop')}
-            onClick={onStop}
-          >
-            <Square size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          {stopControl}
+          {micToggleControl}
+          {canSendText ? sendControl(effectiveInputValue) : unavailablePause(t('bar.pauseUnavailableTeaching'))}
+          {returnControl}
         </>
       )
       sheetContent = (
@@ -794,7 +815,7 @@ export function ScreenBar({
               data-variant="primary"
               onClick={() => { submitPrompt(followUp) }}
             >
-              <Play size={13} strokeWidth={1.75} aria-hidden="true" />
+              <Play size={14} aria-hidden="true" />
               <span>{state.followUpPrompt ?? t('bar.teachingDoIt')}</span>
             </button>
             <button
@@ -813,187 +834,72 @@ export function ScreenBar({
 
     case 'working': {
       const stepCount = state.stepCount ?? state.step?.stepIndex
-      const liveText = activeEscHint
-        ? t('bar.escOnceHint')
-        : voice.interimText.length > 0
-          ? voice.interimText
-          : state.heardEcho !== undefined
-            ? state.heardEcho.text
-            : live?.task ?? state.step?.label ?? t('bar.starting')
-      const showUserTag = !activeEscHint && (voice.interimText.length > 0 || state.heardEcho?.speaker === 'user')
-      const showAgentTag = !activeEscHint && voice.interimText.length === 0 && state.heardEcho?.speaker === 'agent'
+      const step = stepCount !== undefined && stepCount > 0 ? t('bar.stepCount', { count: stepCount }) : undefined
+      const activity = live?.task ?? state.step?.label ?? t('bar.starting')
+      if (voice.interimText.length > 0) heard = { speaker: 'user', text: voice.interimText }
+      else if (state.heardEcho !== undefined) heard = state.heardEcho
       pillContent = (
         <>
           {gripControl}
-          <span className={css.avatar} data-working="true" aria-hidden="true">{avatarGlyph}</span>
-          {inputMode === 'text' ? (
-            <input
-              type="text"
-              className={css.input}
-              value={draft}
-              placeholder={t('bar.placeholderSteer', { agent: agentName })}
-              aria-label={t('bar.placeholderSteer', { agent: agentName })}
-              onChange={(event) => { setDraft(event.target.value) }}
-              onKeyDown={handleInputKeyDown}
-              onFocus={() => { setInputFocused(true) }}
-              onBlur={() => { setInputFocused(false) }}
-            />
-          ) : (
-            <div
-              className={css.caption}
-              role="status"
-              aria-live={activeEscHint ? 'assertive' : 'polite'}
-            >
-              {showUserTag && <span className={css.speakerTag}>{t('bar.speakerYou')}</span>}
-              {showAgentTag && <span className={css.speakerTag}>{agentName}</span>}
-              <span className={css.captionText}>{liveText}</span>
-              {stepCount !== undefined && stepCount > 0 && !activeEscHint && (
-                <span className={css.stepBadge}>{t('bar.stepCount', { count: stepCount })}</span>
-              )}
-            </div>
-          )}
+          {instructionField(draft, activity)}
+          {waveform}
           {cloudSpeechBadge}
-          {inputMode === 'text' ? (
-            canSendText ? (
-              <button
-                type="button"
-                className={css.iconButton}
-                data-tone="primary"
-                aria-label={t('bar.send')}
-                title={t('bar.send')}
-                onClick={() => { submitPrompt(draft) }}
-              >
-                <ArrowUp size={15} strokeWidth={2} aria-hidden="true" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={css.iconButton}
-                aria-label={t('bar.useVoice')}
-                title={t('bar.useVoice')}
-                onClick={() => { onToggleInputMode('voice') }}
-              >
-                <Mic size={14} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            )
-          ) : micToggleControl}
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.pause')}
-            title={t('bar.pause')}
-            onClick={() => { onPin(true) }}
-          >
-            <Hand size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.stop')}
-            title={t('bar.stop')}
-            onClick={onStop}
-          >
-            <Square size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.hide', { shortcut: resolvedShortcut })}
-            title={t('bar.hide', { shortcut: resolvedShortcut })}
-            onClick={onCollapseOrb}
-          >
-            <Minus size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.showInOrsus')}
-            title={t('bar.showInOrsus')}
-            onClick={onOpenConversation}
-          >
-            <AppWindow size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          {detailsControl(step, step ?? activity)}
+          {stopControl}
+          {micToggleControl}
+          {draft.trim().length > 0 ? sendControl(draft) : pauseControl}
+          {returnControl}
         </>
       )
-      sheetContent = liveSheet
+      sheetContent = detailsOpen ? liveSheet : null
       break
     }
 
     case 'paused': {
       pillTone = 'paused'
-      const dashOffset = RING_CIRCUMFERENCE * (1 - (state.pinned ? 0 : pauseProgress))
       const countdownLabel = t('bar.pausedCountdown', { seconds: pauseRemainingSec })
       pillContent = (
         <>
           {gripControl}
-          <span
-            className={css.countdownWrap}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round((state.pinned ? 0 : pauseProgress) * 100)}
-            aria-valuetext={state.pinned ? t('bar.pausedPinned', { agent: agentName }) : countdownLabel}
-            data-countdown-ring="true"
-            data-pinned={state.pinned ? 'true' : 'false'}
-          >
-            {!isReduced && (
-              <svg className={css.countdownSvg} viewBox="0 0 28 28" aria-hidden="true">
-                <circle className={css.countdownTrack} cx={14} cy={14} r={RING_RADIUS} />
-                <circle
-                  className={css.countdownProgress}
-                  cx={14}
-                  cy={14}
-                  r={RING_RADIUS}
-                  strokeDasharray={RING_CIRCUMFERENCE}
-                  strokeDashoffset={dashOffset}
-                />
-              </svg>
-            )}
-            <Hand size={13} strokeWidth={1.75} aria-hidden="true" />
-          </span>
-          <div className={css.caption} role="status" aria-live="assertive">
-            <span className={css.captionText}>
-              {activeEscHint
-                ? t('bar.escOnceHint')
-                : state.pinned
-                  ? t('bar.pausedPinned', { agent: agentName })
-                  : t('bar.pausedControl', { agent: agentName })}
-            </span>
-          </div>
-          {!state.pinned && isReduced && (
-            <span className={css.countdownText}>{countdownLabel}</span>
-          )}
-          {state.pinned ? (
-            <button
-              type="button"
-              className={css.actionButton}
-              data-variant="primary"
-              onClick={() => { onPin(false) }}
-            >
-              {t('bar.resume')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={css.actionButton}
-              data-variant="ghost"
-              onClick={() => { onPin(true) }}
-            >
-              {t('bar.stayPaused')}
-            </button>
-          )}
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.stop')}
-            title={t('bar.stop')}
-            onClick={onStop}
-          >
-            <Square size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          {instructionField(draft, t('bar.paused'))}
+          {waveform}
+          {cloudSpeechBadge}
+          {detailsControl()}
+          {stopControl}
+          {micToggleControl}
+          {draft.trim().length > 0 ? sendControl(draft)
+            : barButton(t('bar.resume'), () => { onPin(false) }, <Play size={12} fill="currentColor" aria-hidden="true" />)}
+          {returnControl}
         </>
       )
-      sheetContent = liveSheet
+      sheetContent = detailsOpen ? (
+        <>
+          <div className={css.sheet} data-kind="paused">
+            <span role="status" aria-live="assertive">
+              {state.pinned ? t('bar.pausedPinned', { agent: agentName }) : t('bar.pausedControl', { agent: agentName })}
+            </span>
+            {!state.pinned && (
+              <span
+                className={isReduced ? css.countdownText : css.meter}
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(pauseProgress * 100)}
+                aria-valuetext={countdownLabel}
+                data-countdown-ring="true"
+              >
+                {isReduced ? countdownLabel : null}
+              </span>
+            )}
+            {!state.pinned && (
+              <button type="button" className={css.actionButton} data-variant="ghost" onClick={() => { onPin(true) }}>
+                {t('bar.stayPaused')}
+              </button>
+            )}
+          </div>
+          {liveSheet}
+        </>
+      ) : null
       break
     }
 
@@ -1005,25 +911,27 @@ export function ScreenBar({
         whatGoesOut: { summary: t('bar.reviewBarTitle') },
         canDecide: false,
       }
+      const reviewOpen = hiddenReview !== state.approval
       pillContent = (
         <>
           {gripControl}
-          <span className={css.avatar} data-tone="review" aria-hidden="true">{avatarGlyph}</span>
-          <div className={css.caption} role="status" aria-live="assertive">
-            <span className={css.captionText}>{t('bar.reviewBarTitle')}</span>
-          </div>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.showInOrsus')}
-            title={t('bar.showInOrsus')}
-            onClick={onOpenConversation}
-          >
-            <AppWindow size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          {instructionField(draft, fallbackReview.whatGoesOut.fileName ?? t('bar.reviewBarTitle'))}
+          {waveform}
+          {cloudSpeechBadge}
+          {statusControl(
+            reviewOpen ? t('bar.reviewHide') : t('bar.reviewShow'),
+            reviewOpen,
+            () => { setHiddenReview(reviewOpen ? state.approval : undefined) },
+            t('bar.reviewPending'),
+            fallbackReview.question,
+          )}
+          {stopControl}
+          {micToggleControl}
+          {draft.trim().length > 0 ? sendControl(draft) : unavailablePause(t('bar.pauseUnavailableReview'))}
+          {returnControl}
         </>
       )
-      sheetContent = (
+      sheetContent = reviewOpen ? (
         <ReviewCard
           approvalId={state.approval}
           review={fallbackReview}
@@ -1034,7 +942,7 @@ export function ScreenBar({
           onIllDoIt={onIllDoIt}
           onDetails={onOpenConversation}
         />
-      )
+      ) : null
       break
     }
 
@@ -1046,36 +954,14 @@ export function ScreenBar({
           : state.outcome === 'stopped'
             ? t('bar.finishedStopped')
             : t('bar.finishedFailed')
-      const outcomeIcon = state.outcome === 'done'
-        ? <CircleCheck size={18} strokeWidth={1.75} className={css.doneIcon} aria-hidden="true" />
-        : state.outcome === 'failed'
-          ? <AlertCircle size={18} strokeWidth={1.75} className={css.failedIcon} aria-hidden="true" />
-          : <Square size={16} strokeWidth={1.75} className={css.stoppedIcon} aria-hidden="true" />
       pillContent = (
         <>
           {gripControl}
-          {outcomeIcon}
-          <div className={css.caption} role="status" aria-live="polite">
+          <div className={css.caption} role="status" aria-live="polite" data-outcome={state.outcome}>
             <span className={css.captionText}>{outcomeHeadline}</span>
           </div>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.collapseOrb')}
-            title={t('bar.collapseOrb')}
-            onClick={onCollapseOrb}
-          >
-            <Minus size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label={t('bar.closeFinished')}
-            title={t('bar.closeFinished')}
-            onClick={onClose}
-          >
-            <X size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          {barButton(t('bar.newTask'), onNewTask, <RotateCcw size={16} aria-hidden="true" />)}
+          {closeControl}
         </>
       )
       sheetContent = (
@@ -1087,12 +973,13 @@ export function ScreenBar({
             <ul className={css.checksList}>
               {state.checks.map(check => (
                 <li key={check.id} className={css.checkItem}>
-                  <Check size={14} strokeWidth={1.75} className={css.checkIcon} aria-hidden="true" />
+                  <Check size={14} className={css.checkIcon} aria-hidden="true" />
                   <span>{check.text}</span>
                 </li>
               ))}
             </ul>
           )}
+          {undelivered !== '' && <p className={css.unverifiedNotice}>{undelivered}</p>}
           <div className={css.actionRow}>
             <button
               type="button"
@@ -1101,14 +988,6 @@ export function ScreenBar({
               onClick={onOpenConversation}
             >
               {t('bar.openConversation')}
-            </button>
-            <button
-              type="button"
-              className={css.actionButton}
-              data-variant="ghost"
-              onClick={onNewTask}
-            >
-              {t('bar.newTask')}
             </button>
           </div>
         </div>
@@ -1125,7 +1004,7 @@ export function ScreenBar({
     || state.kind === 'teaching'
     || state.kind === 'review'
 
-  // Design Lab `Screen.tsx`: during a review, dodge the bar away from the marked target so it stays unobstructed.
+  // During a review the bar moves away from the marked target so that it stays unobstructed.
   const reviewCenterX = state.kind === 'review' ? state.review?.targetCenterRatioX : undefined
   const effectiveSnapPosition: ScreenBarSnapPosition = reviewCenterX !== undefined && reviewCenterX > 0.6
     ? 'left'
@@ -1158,6 +1037,18 @@ export function ScreenBar({
         </div>
         <div ref={sheetHostRef} className={css.sheetHost}>
           {commandError && <div role="alert" className={css.untrustedNotice}>{commandError}</div>}
+          {!onboardingVisible && activeEscHint && (
+            <div className={css.feedback} role="status" aria-live="assertive">{t('bar.escOnceHint')}</div>
+          )}
+          {!onboardingVisible && !activeEscHint && heard !== undefined && (
+            <div className={css.feedback} role="status" aria-live="polite">
+              <span className={css.speakerTag}>{heard.speaker === 'user' ? t('bar.speakerYou') : agentName}</span>
+              <span>{heard.text}</span>
+            </div>
+          )}
+          {!onboardingVisible && voice.errorMessage !== undefined && (
+            <div className={css.voiceError} role="alert">{t('bar.voiceError', { message: voice.errorMessage })}</div>
+          )}
           {onboardingVisible ? (
             <FirstUseSheet
               agentName={agentName}

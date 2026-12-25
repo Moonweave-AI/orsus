@@ -93,7 +93,7 @@ describe('Menu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
     rerender(
       <Menu open anchor={<span>trigger</span>} items={items} selectedId="a" onSelect={onSelect} onClose={() => {}} />)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Alpha' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Alpha' }))
     expect(onSelect).toHaveBeenCalledWith('a')
   })
 
@@ -192,9 +192,9 @@ describe('Menu', () => {
     expect((container.firstElementChild as HTMLElement).classList.contains('x')).toBe(true)
     const menu = screen.getByRole('menu')
     expect(menu.className).toMatch(/sideTop|alignEnd/)
-    const selected = screen.getByRole('menuitem', { name: 'Alpha' })
+    const selected = screen.getByRole('menuitemradio', { name: 'Alpha' })
     expect(selected.querySelector('svg')).not.toBeNull()
-    const other = screen.getByRole('menuitem', { name: 'Beta' })
+    const other = screen.getByRole('menuitemradio', { name: 'Beta' })
     expect(other.querySelector('svg')).toBeNull()
     fireEvent.keyDown(document, { key: 'a' })
   })
@@ -210,11 +210,88 @@ describe('Menu', () => {
         onSelect={() => {}}
         onClose={() => {}}
       />)
-    const selected = screen.getByRole('menuitem', { name: 'Alpha' })
+    const selected = screen.getByRole('menuitemradio', { name: 'Alpha' })
     expect(selected.querySelector('svg')).toBeNull()
     expect(selected.className).toMatch(/selectedFill/)
-    const other = screen.getByRole('menuitem', { name: 'Beta' })
+    const other = screen.getByRole('menuitemradio', { name: 'Beta' })
     expect(other.className).not.toMatch(/selectedFill/)
+  })
+
+  it('keeps plain menu entries as menuitem without aria-checked', () => {
+    render(
+      <Menu
+        open
+        anchor={<span>trigger</span>}
+        items={[
+          { id: 'copy', label: 'Copy' },
+          { id: 'share', label: 'Share', submenu: [{ id: 'link', label: 'Copy link' }] },
+        ]}
+        onSelect={() => {}}
+        onClose={() => {}}
+      />)
+    const copy = screen.getByRole('menuitem', { name: 'Copy' })
+    const share = screen.getByRole('menuitem', { name: 'Share' })
+    expect(copy.hasAttribute('aria-checked')).toBe(false)
+    expect(share.hasAttribute('aria-checked')).toBe(false)
+  })
+
+  it('gives single-choice entries menuitemradio with aria-checked and keeps footer actions plain', () => {
+    const onSelect = vi.fn()
+    render(
+      <Menu
+        open
+        autoFocus
+        anchor={<button type="button">trigger</button>}
+        items={[
+          { id: 'a', label: 'Alpha' },
+          { id: 'b', label: 'Beta' },
+          { id: 'sub', label: 'More', submenu: [{ id: 'nested', label: 'Nested' }] },
+        ]}
+        footer={[{ id: 'add', label: 'Add workspace' }]}
+        selectedId="a"
+        onSelect={onSelect}
+        onClose={() => {}}
+      />)
+    const alpha = screen.getByRole('menuitemradio', { name: 'Alpha' })
+    const beta = screen.getByRole('menuitemradio', { name: 'Beta' })
+    const more = screen.getByRole('menuitem', { name: 'More' })
+    const add = screen.getByRole('menuitem', { name: 'Add workspace' })
+    expect(alpha.getAttribute('aria-checked')).toBe('true')
+    expect(beta.getAttribute('aria-checked')).toBe('false')
+    expect(more.hasAttribute('aria-checked')).toBe(false)
+    expect(add.hasAttribute('aria-checked')).toBe(false)
+    expect(fireEvent.keyDown(alpha, { key: 'Tab' })).toBe(false)
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('a')
+  })
+
+  it('gives multi-choice entries menuitemcheckbox with aria-checked and honors mixed explicit roles', () => {
+    const onSelect = vi.fn()
+    render(
+      <Menu
+        open
+        anchor={<button type="button">trigger</button>}
+        items={[
+          { id: 'ws', label: 'By workspace', role: 'menuitemradio' },
+          { id: 'flat', label: 'Recent', role: 'menuitemradio' },
+          { id: 'manual', label: 'Manual order' },
+          { id: 'pin', label: 'Show pinned' },
+          { id: 'manage', label: 'Manage', role: 'menuitem' },
+        ]}
+        selectedIds={['ws', 'manual']}
+        onSelect={onSelect}
+        onClose={() => {}}
+      />)
+    expect(screen.getByRole('menuitemradio', { name: 'By workspace' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('menuitemradio', { name: 'Recent' }).getAttribute('aria-checked')).toBe('false')
+    const manual = screen.getByRole('menuitemcheckbox', { name: 'Manual order' })
+    const pin = screen.getByRole('menuitemcheckbox', { name: 'Show pinned' })
+    const manage = screen.getByRole('menuitem', { name: 'Manage' })
+    expect(manual.getAttribute('aria-checked')).toBe('true')
+    expect(pin.getAttribute('aria-checked')).toBe('false')
+    expect(manage.hasAttribute('aria-checked')).toBe(false)
+    manual.focus()
+    expect(fireEvent.keyDown(manual, { key: 'Tab' })).toBe(false)
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('manual')
   })
 
   it('renders a leading icon and a separator between groups', () => {
@@ -243,9 +320,9 @@ describe('Menu', () => {
     // autoFocus parks the keyboard on the first row; Tab settles it like Enter.
     const alpha = screen.getByRole('menuitem', { name: 'Alpha' })
     expect(document.activeElement).toBe(alpha)
-    expect(alpha.getAttribute('data-dsh-automatic-focus')).toBe('')
+    expect(alpha.getAttribute('data-orsus-automatic-focus')).toBe('')
     expect(fireEvent.keyDown(alpha, { key: 'Tab' })).toBe(false)
-    expect(alpha.getAttribute('data-dsh-automatic-focus')).toBeNull()
+    expect(alpha.getAttribute('data-orsus-automatic-focus')).toBeNull()
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('a')
 
     // Shift+Tab leaves like Escape: closed, with the trigger taking the keyboard.

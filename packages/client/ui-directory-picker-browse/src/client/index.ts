@@ -64,6 +64,10 @@ export function apply(ctx: ClientContext): void {
         'browser.editPath': '编辑路径',
         'browser.loading': '加载中…',
         'browser.truncated': '文件夹过多，仅显示开头部分。',
+        'browser.empty': '这里没有文件夹',
+        'browser.emptyBody': '此文件夹中没有可显示的子文件夹。',
+        'browser.noMatches': '没有匹配的文件夹',
+        'browser.noMatchesBody': '这里没有以所输入内容开头的文件夹。',
         'browser.showHidden': '显示隐藏文件',
       }],
       ['en', {
@@ -79,6 +83,10 @@ export function apply(ctx: ClientContext): void {
         'browser.editPath': 'Edit path',
         'browser.loading': 'Loading…',
         'browser.truncated': 'Too many folders to list; only the beginning is shown.',
+        'browser.empty': 'No folders here',
+        'browser.emptyBody': 'There are no folders to show inside this folder.',
+        'browser.noMatches': 'No matching folders',
+        'browser.noMatchesBody': 'No folder name here starts with what you typed.',
         'browser.showHidden': 'Show hidden files',
       }],
     ]

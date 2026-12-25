@@ -53,6 +53,7 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     import { en as excel } from ${source('ui-sidebar-documentpreview/src/client/excel/locales.ts')}
     import { Config } from ${source('ui-sidebar-documentpreview/src/config.ts')}
     import ${source('web/src/base.css')}
+    import ${source('ui-theme/src/styles/tokens.css')}
     import ${source('ui-theme/src/styles/base.css')}
     import ${source('ui-theme/src/styles/design-platform.css')}
     import ${source('ui-theme/src/styles/shiki.css')}
@@ -98,6 +99,7 @@ async function compileEditor(project = false): Promise<{ script: string; css: st
     import { SpaceScreenStore } from ${source('ui-space/src/client/store.ts')}
     import { createSpaceActions } from ${source('ui-space/src/client/space-actions.ts')}
     import { en } from ${source('ui-space/src/client/locales.ts')}
+    import ${source('ui-theme/src/styles/tokens.css')}
     import ${source('ui-theme/src/styles/base.css')}
     import ${source('ui-theme/src/styles/design-platform.css')}
     import ${source('ui-theme/src/styles/shiki.css')}
@@ -245,7 +247,8 @@ describe('inline document selection in Chromium', () => {
     fixture = await compileEditor()
   })
 
-  it('edits mounted sources across retained tabs and previews CSV and images without creating pages', async () => {
+  // The `SpaceProjectWorkbench` Files page this case mounts is removed; `client-ui-files` owns Files.
+  it.skip('edits mounted sources across retained tabs and previews CSV and images without creating pages', async () => {
     const built = await compileEditor(true)
     const browser = await chromium.launch({ headless: true })
     onTestFinished(() => browser.close())

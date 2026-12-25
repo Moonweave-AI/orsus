@@ -57,6 +57,8 @@ export type FinalAssistantChatData = AssistantChatData & {
 /** Root Tool row payload; the root lifecycle owns all recursive subcalls. */
 export interface ToolChatData {
   readonly root: ToolCallBlock
+  /** The call's computer operations run on a computer of the Agent's own, not on the Host's desktop. */
+  readonly ownComputer?: true
 }
 
 /** One manual command and its correlated compaction transaction. */
@@ -118,6 +120,8 @@ export interface TurnProcessChatData {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  /** Model recorded on the Turn's first reply; absent until one is recorded. */
+  readonly model?: string | undefined
 }
 
 /**

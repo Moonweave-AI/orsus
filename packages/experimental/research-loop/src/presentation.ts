@@ -4,20 +4,14 @@
  * @module @moonweaveai/orsus-experimental-research-loop/presentation
  */
 
+import { toolResultMetaField } from '@moonweaveai/orsus-experimental-evidence'
 import type { ToolCallView, ToolResult, ToolResultView } from '@moonweaveai/orsus-tools'
-import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 const TITLE_CHARS = 64
 
 function clip(text: string): string {
   const flat = text.split(/\s+/u).filter(word => word !== '').join(' ')
   return flat.length > TITLE_CHARS ? `${flat.slice(0, TITLE_CHARS - 1)}…` : flat
-}
-
-function metaField(result: ToolResult, key: string): JsonValue | undefined {
-  const meta = result.isError ? undefined : result.meta
-  if (meta === undefined || meta === null || typeof meta !== 'object' || Array.isArray(meta)) return undefined
-  return meta[key]
 }
 
 /** Minimal arguments read by {@link presentCampaignCall} and {@link presentCampaignResult}. */
@@ -45,6 +39,14 @@ export function presentCampaignCall(args: CampaignPresentationArgs): ToolCallVie
       title: `Inspect campaign status${target}`,
       kind: 'search',
       rawInput: args.campaignId ?? 'all',
+    }
+  }
+  if (args.action === 'create') {
+    return {
+      card: 'generic',
+      title: args.title === undefined ? 'Start a research campaign' : `Start campaign: ${clip(args.title)}`,
+      kind: 'edit',
+      rawInput: args.title ?? 'create',
     }
   }
   if (args.action === 'transition') {
@@ -79,29 +81,29 @@ export function presentCampaignCall(args: CampaignPresentationArgs): ToolCallVie
  * @returns concise status card, or `undefined` to fall back to the raw result.
  */
 export function presentCampaignResult(args: CampaignPresentationArgs, result: ToolResult): ToolResultView | undefined {
-  const action = metaField(result, 'action')
+  const action = toolResultMetaField(result, 'action')
   if (typeof action !== 'string') return undefined
   if (action === 'status') {
-    const nodeCount = metaField(result, 'nodeCount')
+    const nodeCount = toolResultMetaField(result, 'nodeCount')
     if (typeof nodeCount === 'number') {
       return { card: 'generic', title: `Campaign status (${nodeCount} nodes)` }
     }
-    const count = metaField(result, 'campaignCount')
+    const count = toolResultMetaField(result, 'campaignCount')
     return typeof count === 'number' ? { card: 'generic', title: `Listed ${count} campaigns` } : undefined
   }
   if (action === 'transition') {
-    const operator = metaField(result, 'operator')
+    const operator = toolResultMetaField(result, 'operator')
     return typeof operator === 'string'
       ? { card: 'generic', title: `Applied ${clip(operator)}` }
       : { card: 'generic', title: `Applied ${clip(args.operator ?? 'transition')}` }
   }
   if (action === 'checkpoint') {
-    const status = metaField(result, 'checkpointStatus')
+    const status = toolResultMetaField(result, 'checkpointStatus')
     return typeof status === 'string'
       ? { card: 'generic', title: `Checkpoint ${status}` }
       : { card: 'generic', title: 'Checkpoint updated' }
   }
-  const included = metaField(result, 'includedClaims')
+  const included = toolResultMetaField(result, 'includedClaims')
   return typeof included === 'number'
     ? { card: 'generic', title: `Release package built (${included} verified claims)` }
     : { card: 'generic', title: 'Release package built' }

@@ -1,4 +1,4 @@
-/** Orsus Files API transport. @module dsh-llm-orsus/files-api */
+/** Orsus Files API transport. @module orsus-llm-orsus/files-api */
 
 import { attributionHeaders, LlmError } from '@moonweaveai/orsus-llm'
 import type { ImageMediaType } from '@moonweaveai/orsus-attachment'

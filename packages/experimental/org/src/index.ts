@@ -18,11 +18,13 @@ import {
 import { OrgRegistry } from './service.ts'
 import type { OrgDomains } from './service.ts'
 import type { OrgService } from './types.ts'
+import { readRegisteredSpaces } from './registered-spaces.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
 export * from './decisions.ts'
+export * from './registered-spaces.ts'
 export { OrgRegistry } from './service.ts'
 export type { OrgDomains, OrgRegistryOptions } from './service.ts'
 
@@ -133,14 +135,8 @@ async function start(ctx: Context, config: Config, options: OrgPluginOptions): P
   }, 'org.service')
 }
 
-interface OptionalSpaceRegistryPort {
-  listSpaces?(): readonly { readonly id: string; readonly archived?: boolean }[]
-}
-
 function readDefaultSpaceId(ctx: Context): string | undefined {
-  const raw: unknown = ctx.get('spaceRegistry')
-  if (typeof raw !== 'object' || raw === null) return undefined
-  const spaces = (raw as OptionalSpaceRegistryPort).listSpaces?.()
+  const spaces = readRegisteredSpaces(ctx)
   if (spaces === undefined) return undefined
   const active = spaces.filter(space => space.archived !== true && typeof space.id === 'string' && space.id.trim() !== '')
   return active.length === 1 ? active[0]?.id : undefined

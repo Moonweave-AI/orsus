@@ -30,21 +30,21 @@ export function observeEnvironments(
   environments: EnvironmentReader,
   onStatsFailure: StatsFailureSink,
 ): () => void {
-  const cpu = meter.createObservableCounter('dsh.environment.cpu.time', {
+  const cpu = meter.createObservableCounter('orsus.environment.cpu.time', {
     description: 'Cumulative CPU time of a running environment.', unit: 's',
   })
-  const memory = meter.createObservableGauge('dsh.environment.memory.usage', {
+  const memory = meter.createObservableGauge('orsus.environment.memory.usage', {
     description: 'Memory in use by a running environment.', unit: 'By',
   })
-  const disk = meter.createObservableGauge('dsh.environment.disk.usage', {
+  const disk = meter.createObservableGauge('orsus.environment.disk.usage', {
     description: 'Disk in use by a running environment, when the provider can measure it.', unit: 'By',
   })
   const read: BatchObservableCallback = async (result) => {
     for (const record of environments.list({ state: 'running' })) {
       const attributes: Attributes = {
-        'dsh.environment.id': record.id,
-        'dsh.environment.owner.kind': record.owner.kind,
-        'dsh.environment.provider': record.provider,
+        'orsus.environment.id': record.id,
+        'orsus.environment.owner.kind': record.owner.kind,
+        'orsus.environment.provider': record.provider,
       }
       try {
         const stats = await environments.stats(record.id)
@@ -66,15 +66,15 @@ export function observeEnvironments(
  * @returns the function that counts one audit event; the event's target and reason are not recorded.
  */
 export function createEgressDecisionCounter(meter: Meter): (event: EgressAuditEvent) => void {
-  const decisions: Counter = meter.createCounter('dsh.environment.egress.decisions', {
+  const decisions: Counter = meter.createCounter('orsus.environment.egress.decisions', {
     description: 'Egress policy decisions for an environment.', unit: '{decision}',
   })
   return (event) => {
     decisions.add(1, {
-      'dsh.environment.id': event.environmentId,
-      'dsh.egress.decision': event.decision,
-      'dsh.egress.component': event.component,
-      'dsh.egress.posture': event.posture,
+      'orsus.environment.id': event.environmentId,
+      'orsus.egress.decision': event.decision,
+      'orsus.egress.component': event.component,
+      'orsus.egress.posture': event.posture,
     })
   }
 }

@@ -61,4 +61,4 @@ Windows x64、macOS arm64 和 Linux x64 采集器需要明确客户端版本、�
 
 ## 开发备注
 
-Rust crate 单独构建，其 Cordis 消费方使用支持的 dsh profile 启动器，不修改现有 Session 格式。
+Rust crate 单独构建，其 Cordis 消费方使用支持的 orsus profile 启动器，不修改现有 Session 格式。

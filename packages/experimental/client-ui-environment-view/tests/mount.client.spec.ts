@@ -11,12 +11,16 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import { apply } from '../src/client/index.ts'
 import { ENVIRONMENT_ID, ENVIRONMENT_KIND, inject, mountEnvironmentView } from '../src/client/mount.ts'
+import type { EnvironmentTargetPillInjected } from '../src/client/EnvironmentTargetPill.tsx'
 import type { EnvironmentTabInjected } from '../src/client/EnvironmentTab.tsx'
+import type { SignInHandoffBannerInjected } from '../src/client/SignInHandoffBanner.tsx'
 import { fakeOf, FakeRemote, SESSION, sid } from './support/client-fakes.client.ts'
 
 const contribution: TypertRemoteContribution = { package: '@moonweaveai/orsus-experimental-client-ui-environment-view', descriptors: [] }
 
-async function fixture(mounted: boolean, autoMount = true, extraRootChildren: Record<string, unknown> = {}) {
+async function fixture(
+  mounted: boolean, autoMount = true, extraRootChildren: Record<string, unknown> = {}, workspace: Record<string, unknown> = {},
+) {
   const ctx = new Context()
   const unmount = vi.fn(async () => {})
   class TestRemote extends Service {
@@ -36,7 +40,7 @@ async function fixture(mounted: boolean, autoMount = true, extraRootChildren: Re
   }
   ctx.provide('sidebarRight', fakeOf<Context['sidebarRight']>(sidebar))
   const openSession = vi.fn()
-  ctx.provide('uiWorkspace', fakeOf<Context['uiWorkspace']>({ openSession }))
+  ctx.provide('uiWorkspace', fakeOf<Context['uiWorkspace']>({ openSession, ...workspace }))
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({
     name: 'root',
@@ -74,13 +78,82 @@ describe('mountEnvironmentView', () => {
     expect(inject).toEqual(['remote', 'slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'uiWorkspace'])
   })
 
-  it('shares the Browser guide entry and registers a localized title', async () => {
+  it('offers the desktop in the add-tool menu and registers a localized title', async () => {
     const b = await fixture(true)
     const [definition] = b.definitions
     expect(definition).toMatchObject({ id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin' })
     expect(definition?.title('')).toBe('Browser')
-    expect(definition?.guide).toBeUndefined()
+    const [entry, ...others] = definition?.guide ?? []
+    expect(others).toEqual([])
+    expect(entry).toMatchObject({ id: 'desktop', commandId: 'pane.open.environment' })
+    expect(entry?.title()).toBe('Desktop')
     expect(b.ctx.slots.entries('sidebar.right.pane.tab.title')[0]?.options).toMatchObject({ key: ENVIRONMENT_ID })
+    await b.dispose()
+  })
+
+  it('binds the desktop shortcut to the mounted Session', async () => {
+    const b = await fixture(true, false)
+    const commands: Array<{ id: string; label: () => string; resolve: () => { status: string; run?: () => void } }> = []
+    b.ctx.provide('shortcuts' as never, { register: (command: typeof commands[number]) => { commands.push(command); return () => {} } } as never)
+    const dispose = await mountEnvironmentView(b.ctx, contribution)
+    await vi.waitFor(() => { expect(commands.some(command => command.id === 'pane.open.environment')).toBe(true) })
+    const command = commands.find(item => item.id === 'pane.open.environment')!
+    expect(command.label()).toBe('Desktop')
+    command.resolve().run?.()
+    expect(b.sidebar.openTab).toHaveBeenCalledWith(ENVIRONMENT_KIND)
+    b.sidebar.mounted.set(undefined)
+    expect(command.resolve().status).toBe('pass')
+    await dispose()
+  })
+
+  it('steps between the desks of the mounted Session by shortcut, and passes with fewer than two', async () => {
+    const b = await fixture(true, false)
+    const desk = (id: string) => ({ id, place: 'agent', label: id, provider: 'docker', status: 'running', runState: 'idle' })
+    Object.assign(b.remote, {
+      listDesks: async () => ({ ok: true, value: { desks: [desk('vm:a'), desk('vm:b')], activeDeskId: 'vm:a' } }),
+    })
+    const commands: Array<{ id: string; label: () => string; resolve: () => { status: string; run?: () => void } }> = []
+    b.ctx.provide('shortcuts' as never, { register: (command: typeof commands[number]) => { commands.push(command); return () => {} } } as never)
+    const dispose = await mountEnvironmentView(b.ctx, contribution)
+    await vi.waitFor(() => { expect(commands.some(command => command.id === 'computer.desk.next')).toBe(true) })
+    const next = commands.find(item => item.id === 'computer.desk.next')!
+    const previous = commands.find(item => item.id === 'computer.desk.previous')!
+    expect([previous.label(), next.label()]).toEqual(['Previous desk', 'Next desk'])
+    expect(next.resolve().status).toBe('pass')
+    const entry = b.ctx.slots.entries('sidebar.right.pane.tab')[0]
+    assert(typeof entry?.inject === 'function')
+    const { model } = Reflect.apply(entry.inject, undefined, [SESSION]) as EnvironmentTabInjected
+    model.start()
+    await vi.waitFor(() => { expect(model.state.getSnapshot().desks).toBeDefined() })
+    const step = next.resolve()
+    expect(step.status).toBe('handled')
+    step.run?.()
+    expect(model.state.getSnapshot().activeDeskId).toBe('vm:b')
+    previous.resolve().run?.()
+    expect(model.state.getSnapshot().activeDeskId).toBe('vm:a')
+    model.dispose()
+    await dispose()
+  })
+
+  it('keeps only the recorded step positions that are pixels of the screenshot', async () => {
+    const b = await fixture(true)
+    window.dispatchEvent(new CustomEvent('orsus:computer-dock:focus-frame', { detail: {
+      sessionId: SESSION, callId: 'call-marks', surface: 'computer', method: 'click',
+      marks: [
+        { kind: 'target', label: 'click', bounds: { x: 40, y: 20, w: 0, h: 0 } },
+        { kind: 'target', label: 'Send', bounds: { x: 900, y: 500, w: 80, h: 24 } },
+        { kind: 'annotate', label: 'Here', n: 2, bounds: { x: 1, y: 2, w: 3, h: 4 } },
+        { kind: 'target', label: 'bad' },
+      ],
+    } }))
+    const entry = b.ctx.slots.entries('sidebar.right.pane.tab')[0]
+    assert(typeof entry?.inject === 'function')
+    const injected = Reflect.apply(entry.inject, undefined, [SESSION]) as EnvironmentTabInjected
+    await vi.waitFor(() => { expect(injected.model.state.getSnapshot().focusedStepFrame).not.toBeNull() })
+    expect(injected.model.state.getSnapshot().focusedStepFrame?.marks).toEqual([
+      { kind: 'point', x: 40, y: 20, w: 0, h: 0 },
+      { kind: 'annotate', x: 1, y: 2, w: 3, h: 4, n: 2 },
+    ])
     await b.dispose()
   })
 
@@ -121,6 +194,68 @@ describe('mountEnvironmentView', () => {
     await none.dispose()
   })
 
+  it('replaces a computer address with the Session and opens the tab on the named surface', async () => {
+    const b = await fixture(true, false)
+    const hash = createSnapshotStore('#/computer/vm/approve')
+    const panelInfo = createSnapshotStore(0)
+    const setHash = vi.fn((next: string) => { hash.set(next) })
+    b.ctx.provide('layout' as never, { hash, panelInfo, setHash } as never)
+    const dispose = await mountEnvironmentView(b.ctx, contribution)
+    await vi.waitFor(() => { expect(b.sidebar.openTab).toHaveBeenCalledWith(ENVIRONMENT_KIND) })
+    expect(setHash).toHaveBeenCalledWith('#/session', 'replace')
+    hash.set('#/computers')
+    await Promise.resolve()
+    expect(setHash).toHaveBeenCalledOnce()
+    await dispose()
+  })
+
+  it('opens the computer Session a computer address has, and starts one only when there is none', async () => {
+    for (const existing of [true, false]) {
+      const startSession = vi.fn((_workspace: unknown, options: { onPrepared: (id: SessionId) => void }) => { options.onPrepared(sid('new')) })
+      const b = await fixture(false, false, {}, {
+        startSession,
+        newSessionTarget: createSnapshotStore({ workspaceId: 'w', label: 'w', path: '/w' }),
+        spaceScope: { filterSessions: (list: unknown) => list },
+      })
+      const { openSession } = b
+      const sessions = createSnapshotStore({ phase: 'pending', ids: [] as SessionId[], byId: {}, projectionsBySession: {} })
+      b.ctx.provide('sessions' as never, { list: sessions } as never)
+      b.ctx.provide('workspaces' as never, { list: createSnapshotStore({ phase: 'ready', items: [], archivedSessionIds: [] }) } as never)
+      const hash = createSnapshotStore('#/computer')
+      b.ctx.provide('layout' as never, { hash, panelInfo: createSnapshotStore(0), setHash: (next: string) => { hash.set(next) } } as never)
+      const dispose = await mountEnvironmentView(b.ctx, contribution)
+      await vi.waitFor(() => { expect(hash.getSnapshot()).toBe('#/session') })
+      expect(openSession).not.toHaveBeenCalled()
+      expect(startSession).not.toHaveBeenCalled()
+      sessions.set(existing
+        ? { phase: 'ready', ids: [sid('vm')], byId: { vm: { updatedAt: 1 } }, projectionsBySession: { vm: { values: { computerUse: 'own' } } } }
+        : { phase: 'ready', ids: [], byId: {}, projectionsBySession: {} })
+      await vi.waitFor(() => { expect(b.sidebar.openSessionTab).toHaveBeenCalledWith(existing ? 'vm' : 'new', ENVIRONMENT_KIND) })
+      expect(openSession.mock.calls).toEqual(existing ? [['vm']] : [])
+      expect(startSession).toHaveBeenCalledTimes(existing ? 0 : 1)
+      await dispose()
+    }
+  })
+
+  it('shows only the computer Session of a computer address in a narrow window', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    try {
+      const b = await fixture(false, false, {}, { spaceScope: { filterSessions: (list: unknown) => list } })
+      b.ctx.provide('sessions' as never, { list: createSnapshotStore({
+        phase: 'ready', ids: [sid('tab')], byId: { tab: { updatedAt: 1 } }, projectionsBySession: { tab: { values: { computerUse: 'tab' } } },
+      }) } as never)
+      b.ctx.provide('workspaces' as never, { list: createSnapshotStore({ phase: 'ready', items: [], archivedSessionIds: [] }) } as never)
+      const hash = createSnapshotStore('#/computer')
+      b.ctx.provide('layout' as never, { hash, panelInfo: createSnapshotStore(0), setHash: (next: string) => { hash.set(next) } } as never)
+      const dispose = await mountEnvironmentView(b.ctx, contribution)
+      await vi.waitFor(() => { expect(b.openSession).toHaveBeenCalledWith('tab') })
+      expect(b.sidebar.openSessionTab).not.toHaveBeenCalled()
+      await dispose()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('withdraws the tab before the Remote when the plugin leaves', async () => {
     const b = await fixture(true)
     await b.dispose()
@@ -155,9 +290,89 @@ describe('mountEnvironmentView', () => {
     expect(b.unmount).toHaveBeenCalledTimes(2)
   })
 
-  it('registers EnvironmentTargetPill once in the header and keeps close scoped to the selected session', async () => {
+  it('opens the composer device manager on the desktop surface for its own session', async () => {
+    const b = await fixture(true, true, { 'conversation.composer.location': { kind: 'list', scope: 'session' } })
+    try {
+      const entry = b.ctx.slots.entries('conversation.composer.location')[0]
+      assert(typeof entry?.inject === 'function')
+      const otherSession = sid('other-session')
+      const injected = Reflect.apply(entry.inject, undefined, [otherSession]) as EnvironmentTargetPillInjected
+      injected.model.setDockSize('chip')
+      injected.onOpenWorkstation()
+      expect(injected.model.state.getSnapshot().dockSize).toBe('docked')
+      await vi.waitFor(() => { expect(b.sidebar.openSessionTab).toHaveBeenCalledWith(otherSession, ENVIRONMENT_KIND) })
+
+      expect(injected.model.state.getSnapshot().surface).toBe('desktop')
+      injected.model.setDockSize('expanded')
+      injected.onOpenWorkstation()
+      expect(injected.model.state.getSnapshot().dockSize).toBe('expanded')
+      await vi.waitFor(() => { expect(b.sidebar.openSessionTab).toHaveBeenCalledTimes(2) })
+    } finally {
+      await b.dispose()
+    }
+  })
+
+  it('feeds the sign-in card and the approval caption from the Session projections and Conversation', async () => {
+    const cancel = vi.fn(() => Promise.reject(new Error('refused')))
+    const faces: Record<string, unknown> = { computerSignIn: true, sessionActivity: { openApprovals: 1 } }
+    const b = await fixture(true, false, { 'conversation.input.dock': { kind: 'list', scope: 'session' } })
+    b.ctx.provide('sessions' as never, {
+      binding: () => ({ session: { projections: { faceOf: (key: string) => ({
+        subscribe: () => () => {}, getSnapshot: () => faces[key],
+      }) } } }),
+      scope: () => ({ get: () => ({ cancel }) }),
+    } as never)
+    const dispose = await mountEnvironmentView(b.ctx, contribution)
+    const injectOf = (slot: 'conversation.input.dock' | 'sidebar.right.pane.tab') => {
+      const entry = b.ctx.slots.entries(slot)[0]
+      assert(typeof entry?.inject === 'function')
+      return Reflect.apply(entry.inject, undefined, [SESSION]) as Record<string, unknown>
+    }
+    const card = injectOf('conversation.input.dock') as never as SignInHandoffBannerInjected
+    expect(card.hooks.loggedSignIn.getSnapshot()).toBe(true)
+    card.hooks.loggedSignIn.subscribe(() => {})()
+    card.onStopTask()
+    expect(cancel).toHaveBeenCalledOnce()
+    card.onOpenTab()
+    await vi.waitFor(() => { expect(b.sidebar.openSessionTab).toHaveBeenCalledWith(SESSION, ENVIRONMENT_KIND) })
+    await card.onHandBack()
+    const tab = injectOf('sidebar.right.pane.tab') as never as EnvironmentTabInjected
+    expect(tab.pendingApproval?.getSnapshot()).toBe(true)
+    faces['sessionActivity'] = undefined
+    expect(tab.pendingApproval?.getSnapshot()).toBe(false)
+    await dispose()
+  })
+
+  it('counts a stored suspended call as waiting for approval and reports an operation on this computer', async () => {
+    const faces: Record<string, unknown> = { computerUse: 'mine' }
+    const off = vi.fn()
+    const status = createSnapshotStore(new Map<SessionId, { pendingInteraction?: { kind: string } }>())
+    const b = await fixture(true, false)
+    b.ctx.provide('sessions' as never, {
+      binding: () => ({ session: { projections: { faceOf: (key: string) => ({
+        subscribe: () => off, getSnapshot: () => faces[key],
+      }) } } }),
+    } as never)
+    b.ctx.provide('uiSession' as never, { sessionStatus: status } as never)
+    const dispose = await mountEnvironmentView(b.ctx, contribution)
+    const entry = b.ctx.slots.entries('sidebar.right.pane.tab')[0]
+    assert(typeof entry?.inject === 'function')
+    const tab = Reflect.apply(entry.inject, undefined, [SESSION]) as EnvironmentTabInjected
+    const changed = vi.fn()
+    const unsubscribe = tab.pendingApproval?.subscribe(changed)
+    expect(tab.pendingApproval?.getSnapshot()).toBe(false)
+    status.set(new Map([[SESSION, { pendingInteraction: { kind: 'stored-approval' } }]]))
+    await vi.waitFor(() => { expect(changed).toHaveBeenCalled() })
+    expect(tab.pendingApproval?.getSnapshot()).toBe(true)
+    expect(tab.operatesThisComputer?.getSnapshot()).toBe(true)
+    unsubscribe?.()
+    await dispose()
+  })
+
+  it('registers EnvironmentTargetPill once in the composer footer and keeps close scoped to the selected session', async () => {
     const b = await fixture(true, false, {
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
+      'conversation.composer.location': { kind: 'list', scope: 'session' },
       'conversation.input.left': { kind: 'list', scope: 'session' },
     })
     const closeIn = vi.fn()
@@ -176,13 +391,19 @@ describe('mountEnvironmentView', () => {
 
     const dispose = await mountEnvironmentView(b.ctx, contribution)
     const headerEntries = b.ctx.slots.entries('conversation.session.header.actions')
-    expect(headerEntries).toHaveLength(2)
-    expect(headerEntries.map(entry => (entry.options as { readonly id?: string }).id)).toEqual([
-      'environment-target-pill',
-      'computer-dock-header-chip',
-    ])
+    expect(headerEntries.map(entry => (entry.options as { readonly id?: string }).id)).toEqual(['computer-dock-header-chip'])
+    const footerEntries = b.ctx.slots.entries('conversation.composer.location')
+    expect(footerEntries.map(entry => (entry.options as { readonly id?: string }).id)).toEqual(['environment-target-pill'])
     expect(b.ctx.slots.entries('conversation.input.left')).toHaveLength(0)
     expect(b.ctx.get('screenSessionEntry')).toBeDefined()
+    expect(b.ctx.screenSessionEntry.available).toBe(false)
+    Object.assign(b.remote, {
+      openFullScreen: vi.fn(async () => ({
+        ok: true as const,
+        value: { opened: false, errorCode: 'SCREEN_SESSION_UNAVAILABLE', message: 'No screen shell' },
+      })),
+    })
+    await expect(b.ctx.screenSessionEntry.open()).rejects.toThrow('No screen shell')
     expect(b.ctx.get('computerDock')).toBeDefined()
 
     // Focus a recorded step frame via computerDock service -> opens Environment tab and sets focusedStepFrame.
@@ -219,6 +440,7 @@ describe('mountEnvironmentView', () => {
     await vi.waitFor(() => { expect(b.sidebar.openTab).toHaveBeenCalledWith(ENVIRONMENT_KIND) })
 
     await dispose()
+    expect(b.ctx.slots.entries('conversation.composer.location')).toHaveLength(0)
     expect(disposeProvider).toHaveBeenCalledOnce()
   })
 })

@@ -101,6 +101,12 @@ describe('GanttView', () => {
     expect(link?.getAttribute('data-critical')).toBe('true')
     const quiet = document.querySelector('path[data-from="e"][data-to="f"]')
     expect(quiet?.getAttribute('data-critical')).toBe('false')
+    fireEvent.focus(bar('Alpha'))
+    expect(link?.getAttribute('data-active')).toBe('true')
+    expect(quiet?.getAttribute('data-dim')).toBe('true')
+    fireEvent.blur(bar('Alpha'))
+    expect(link?.getAttribute('data-active')).toBeNull()
+    expect(quiet?.getAttribute('data-dim')).toBeNull()
     fireEvent.click(bar('Alpha'))
     expect(onOpen).toHaveBeenCalledWith('a')
   })
@@ -130,7 +136,7 @@ describe('GanttView', () => {
 
   it('shows an empty schedule and ignores project-graph blockers when a property carries them', () => {
     render(<GanttView {...make({ rows: [], values: [], blockedBy: [{ pageId: 'a', blockerIds: ['b'] }] })} />)
-    expect(screen.getByText('This view has no records.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'No records in this view' })).toBeTruthy()
     expect(document.querySelector(`.${css.links} path`)).toBeNull()
   })
 
@@ -334,11 +340,11 @@ describe('GanttView', () => {
     expect(source).toContain('@media (hover: hover)')
     expect(source).toContain('overflow: hidden')
     expect(source).toContain('overflow: auto')
-    expect(source).toMatch(/\.schedule \{[\s\S]*background: var\(--dsw-specific-bubble\)/)
-    expect(source).toMatch(/\.bar \{[\s\S]*background: var\(--dsw-alias-bg-overlay\)/)
-    expect(source).toMatch(/\.bar \{[\s\S]*border: 1px solid var\(--dsw-alias-label-tertiary\)/)
-    expect(source).not.toMatch(/\.bar \{[\s\S]*background: var\(--dsw-alias-bg-layer-2\)/)
-    expect(source).not.toMatch(/\.bar \{[\s\S]*background: var\(--dsw-specific-bubble\)/)
+    expect(source).toMatch(/\.schedule \{[^}]*background: var\(--dsw-bg-canvas\)/)
+    expect(source).toMatch(/\.bar \{[^}]*background: var\(--dsw-bg-raised\)/)
+    // The bar outline is a text tone, which keeps 3:1 against the schedule in both themes.
+    expect(source).toMatch(/\.bar \{[^}]*border: 1px solid var\(--dsw-text-3\)/)
+    expect(source).not.toMatch(/\.bar \{[^}]*background: var\(--dsw-bg-canvas\)/)
     expect(source).not.toMatch(/font-weight\s*:/)
     expect(source).not.toMatch(/border:\s*0\.5px/)
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}/)

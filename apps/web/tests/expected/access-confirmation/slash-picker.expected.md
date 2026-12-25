@@ -1,9 +1,9 @@
 - textbox "筛选选项":
   - /placeholder: 搜索…
 - listbox "/permission 匹配项":
-  - option "先询问"
-  - option "自动接受编辑" [selected]
-  - option "完全访问"
+  - option "请求批准 编辑外部文件和使用互联网时始终询问"
+  - option "帮我批准 Agent 自行判断和批准，仅对检测到的风险操作请求批准" [selected]
+  - option "完全访问权限 可以不受限制地访问互联网和电脑上的任何文件"
   - option "自动审查 EXP":
     - text: 自动审查
     - superscript: EXP

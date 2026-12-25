@@ -2,6 +2,7 @@
 // @vitest-environment jsdom
 /** Coverage tests for lab InlineText, BlockEditor, marks, slash menu and block operations. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IconPlusOutlineRegular, kit } from '../src/index.ts'
@@ -131,6 +132,57 @@ describe('lab InlineText', () => {
     rerender(<kit.InlineText value="Fixed" readOnly ariaLabel="RO" />)
     expect(screen.getByRole('textbox', { name: 'RO' }).getAttribute('contenteditable')).toBe('false')
   })
+
+  it('leaves Enter and Escape to an input method while it composes a candidate', () => {
+    const onCommit = vi.fn()
+    const onCancel = vi.fn()
+    render(<kit.InlineText value="Draft" onCommit={onCommit} onCancel={onCancel} ariaLabel="Title" />)
+    const box = screen.getByRole('textbox', { name: 'Title' })
+    act(() => { box.focus() })
+    box.textContent = 'にほん'
+    fireEvent.input(box)
+    for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+      expect(fireEvent.keyDown(box, { key: 'Enter', ...ime })).toBe(true)
+      expect(fireEvent.keyDown(box, { key: 'Escape', ...ime })).toBe(true)
+    }
+    expect(document.activeElement).toBe(box)
+    expect(box.textContent).toBe('にほん')
+    expect(onCommit).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith('にほん')
+  })
+
+  it('keeps uncommitted text when a new value arrives, and saves the text on blur', () => {
+    const onCommit = vi.fn()
+    const { rerender } = render(<kit.InlineText value="Draft" onCommit={onCommit} ariaLabel="Title" />)
+    const box = screen.getByRole('textbox', { name: 'Title' })
+    act(() => { box.focus() })
+    box.textContent = 'My text'
+    fireEvent.input(box)
+    rerender(<kit.InlineText value="Renamed elsewhere" onCommit={onCommit} ariaLabel="Title" />)
+    expect(box.textContent).toBe('My text')
+    act(() => { box.blur() })
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith('My text')
+    rerender(<kit.InlineText value="My text, saved" onCommit={onCommit} ariaLabel="Title" />)
+    expect(box.textContent).toBe('My text, saved')
+  })
+
+  it('returns to the newest value on Escape, and shows a new value while nothing was typed', () => {
+    const onCommit = vi.fn()
+    const { rerender } = render(<kit.InlineText value="Draft" onCommit={onCommit} ariaLabel="Title" />)
+    const box = screen.getByRole('textbox', { name: 'Title' })
+    act(() => { box.focus() })
+    rerender(<kit.InlineText value="Second" onCommit={onCommit} ariaLabel="Title" />)
+    expect(box.textContent).toBe('Second')
+    box.textContent = 'Half a word'
+    fireEvent.input(box)
+    rerender(<kit.InlineText value="Third" onCommit={onCommit} ariaLabel="Title" />)
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box.textContent).toBe('Third')
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith('Third')
+  })
 })
 
 describe('lab BlockEditor', () => {
@@ -177,11 +229,11 @@ describe('lab BlockEditor', () => {
     const grips = screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })
     fireEvent.click(grips[0] as HTMLElement)
     fireEvent.click(screen.getByRole('menuitem', { name: kit.en.turnInto }))
-    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.kToDo }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: kit.en.kToDo }))
 
     fireEvent.click(screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement)
     fireEvent.click(screen.getByRole('menuitem', { name: kit.en.turnInto }))
-    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.kHeading1 }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: kit.en.kHeading1 }))
 
     fireEvent.click(screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement)
     fireEvent.click(screen.getByRole('menuitem', { name: kit.en.duplicate }))
@@ -277,6 +329,48 @@ describe('lab BlockEditor', () => {
     cleanup()
     render(<kit.BlockEditor value={[{ id: 'r1', type: 'p', text: 'RO' }]} onChange={() => undefined} readOnly initialSlashOpen />)
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('inserts a block below from the block menu as one change', () => {
+    const changes: (readonly { readonly text: string }[])[] = []
+    render(<kit.BlockEditor value={[{ id: 'a', type: 'p', text: 'First' }, { id: 'b', type: 'p', text: 'Last' }]} onChange={(next) => { changes.push(next) }} />)
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement)
+    const entries = screen.getAllByRole('menuitem')
+    expect(entries[0]?.textContent).toContain(kit.en.insertBelow)
+    fireEvent.click(entries[0] as HTMLElement)
+    expect(changes).toHaveLength(1)
+    expect(changes[0]?.map(block => block.text)).toEqual(['First', '/', 'Last'])
+  })
+
+  it.each([0, 1])('puts the cursor into the block inserted below row %i from its menu', (row) => {
+    function Owner() {
+      const [value, setValue] = useState<kit.Block[]>([{ id: 'a', type: 'bullet', text: 'First', indent: 1 }, { id: 'b', type: 'p', text: 'Last' }])
+      return <kit.BlockEditor value={value} onChange={setValue} />
+    }
+    const view = render(<Owner />)
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[row] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('menuitem')[0] as HTMLElement)
+    const rows = view.container.querySelectorAll('[data-be-row]')
+    expect(rows).toHaveLength(3)
+    expect(rows[row + 1]?.contains(document.activeElement)).toBe(true)
+    expect(screen.getByRole('listbox')).toBeTruthy()
+  })
+
+  it('offers no block menu on a read-only page', () => {
+    render(<kit.BlockEditor value={[{ id: 'a', type: 'p', text: 'First' }]} onChange={() => undefined} readOnly />)
+    expect(screen.queryByRole('button', { name: kit.en.dragOrOpenBlockMenu })).toBeNull()
+  })
+
+  it('keeps a to-do of a read-only page as it is', () => {
+    const onChange = vi.fn()
+    const view = render(<kit.BlockEditor value={[{ id: 't1', type: 'todo', text: 'Sign' }]} onChange={onChange} readOnly />)
+    const box = screen.getByRole('checkbox', { name: 'Sign' })
+    expect(box.getAttribute('aria-readonly')).toBe('true')
+    fireEvent.click(box)
+    expect(onChange).not.toHaveBeenCalled()
+    view.rerender(<kit.BlockEditor value={[{ id: 't1', type: 'todo', text: 'Sign' }]} onChange={onChange} />)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sign' }))
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ id: 't1', checked: true })])
   })
 
   it('handles beforeinput editing: split, markdown shortcuts, paste, cut, backward/forward delete and input', () => {
@@ -555,5 +649,65 @@ describe('lab BlockEditor', () => {
     getSelection()?.addRange(nr)
     act(() => { document.dispatchEvent(new Event('selectionchange')) })
     expect(onRange).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe('lab BlockEditor [[ and @ lists without workspace objects', () => {
+  it.each([[10, 'above the fold'], [700, 'near the window bottom']])('offers pages and people with the caret at y=%i (%s)', (top) => {
+    vi.stubGlobal('innerHeight', 768)
+    Range.prototype.getBoundingClientRect = () => mkRect(top, top + 16, 20, 30, 10, 16)
+    function Host() {
+      const [blocks, setBlocks] = useState<kit.Block[]>([{ id: 'w', type: 'p', text: '' }])
+      return (
+        <>
+          <kit.BlockEditor
+            value={blocks}
+            onChange={setBlocks}
+            wikilinkItems={[{ id: 'd1', title: 'Plan', kind: 'doc' }, { id: 'd2', title: 'Tracker', kind: 'db' }]}
+            mentionItems={[{ id: 'ana', name: 'Ana', kind: 'human' }, { id: 'bo', name: 'Bo', kind: 'agent' }]}
+          />
+          <output>{blocks[0]?.text}</output>
+        </>
+      )
+    }
+    render(<Host />)
+    const type = (value: string) => {
+      const block = document.querySelector<HTMLElement>('[data-be-row][data-id="w"] [data-be-text]')!
+      block.textContent = value
+      setCaret('w', value.length)
+      fireEvent.input(block)
+    }
+    const listTop = (option: HTMLElement) => option.closest<HTMLElement>('[style*="position: fixed"]')!.style.top
+    type('[[')
+    const pages = screen.getAllByRole('option')
+    expect(pages.map(option => option.textContent)).toEqual(['Plan', 'Tracker'])
+    expect(Number.parseInt(listTop(pages[0]!), 10) < top).toBe(top > 500)
+    type('@a')
+    const person = screen.getByRole('option', { name: 'Ana' })
+    expect(Number.parseInt(listTop(person), 10) < top).toBe(top > 500)
+    fireEvent.mouseDown(person)
+    expect(screen.queryByRole('option')).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('Ana')
+  })
+
+  it('puts the slash entry named by the query first, ahead of looser matches in earlier sections', () => {
+    const slashItems = [
+      { type: 'h1', section: 'basic', icon: Plus, label: 'Heading 1', description: 'Big section heading with a title' },
+      { type: 'insert_date', section: 'advanced', icon: Plus, label: 'Insert date' },
+      { type: 'reminder', section: 'advanced', icon: Plus, label: 'Date' },
+    ] as const
+    function Host() {
+      const [blocks, setBlocks] = useState<kit.Block[]>([{ id: 'r', type: 'p', text: '' }])
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} slashItems={[...slashItems]} />
+    }
+    render(<Host />)
+    const block = document.querySelector<HTMLElement>('[data-be-row][data-id="r"] [data-be-text]')!
+    block.textContent = '/date'
+    setCaret('r', 5)
+    fireEvent.input(block)
+    const options = screen.getAllByRole('option')
+    expect(options[0]!.textContent).toContain('Date')
+    expect(options[0]!.textContent).not.toContain('Insert')
+    expect(options[0]!.getAttribute('aria-selected')).toBe('true')
   })
 })

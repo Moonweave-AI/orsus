@@ -3,32 +3,32 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/sdk/client/README.md
 /:
-  en: b307b92df6de5e93
+  en: b87fb17915043635
   zh: 6aa20010d051249a
 /moonweaveai-orsus-sdk-client:
-  en: c11eab00e85234aa
-  zh: 146b231e7d3c14ee
+  en: abf0ed8e6b55ddc8
+  zh: 70a083cf5bbc8015
 /moonweaveai-orsus-sdk-client/summary:
-  en: 0337d233201fd7f8
-  zh: bfd4eb8211a894c9
+  en: 9911f1ec9390f3bf
+  zh: e7618499afb55bda
 /moonweaveai-orsus-sdk-client/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-sdk-client/use-this-package:
-  en: e0b6f477893aed2c
-  zh: 53f46cad096e116e
+  en: e1858925958ae469
+  zh: c9041e2397ec0c3d
 /moonweaveai-orsus-sdk-client/use-this-package/running-agent-turns-with-orsusharness:
   en: b573cb35ddf909de
   zh: 0f61ed210e77b90b
 /moonweaveai-orsus-sdk-client/use-this-package/lower-level-control-with-harnessclient:
-  en: 8dde1fae9f418546
-  zh: 90b956d4c8a7e373
+  en: 02df8870779f3ccf
+  zh: ddd526075ee1f31b
 /moonweaveai-orsus-sdk-client/understand-the-implementation:
   en: 8773f50c51da85f0
   zh: 4649ebc69357deb0
 /moonweaveai-orsus-sdk-client/understand-the-implementation/design-concept:
-  en: bf82adfcfacf600c
-  zh: 8ed135d00200d844
+  en: 27f18ad656d61254
+  zh: 93eccf4d8f0cb206
 /moonweaveai-orsus-sdk-client/understand-the-implementation/source-map:
   en: 2eafc3486452608f
   zh: 8be95e8aecf91191
@@ -39,8 +39,8 @@
   en: 165364de2cee0a9f
   zh: c4dc37b44e1e621e
 /moonweaveai-orsus-sdk-client/further-exploration:
-  en: 223f80cd8cecf112
-  zh: 061b9540a10ea75e
+  en: 8a3481ddf492d567
+  zh: 0933653aea5dea21
 /moonweaveai-orsus-sdk-client/model-experience:
   en: e82a55513d3cd30e
   zh: ecd8c0875ff2fb87
@@ -48,8 +48,8 @@
   en: 7abe0be104a791e7
   zh: 445311f78b1069ca
 /moonweaveai-orsus-sdk-client/known-limitations-and-deferred-work:
-  en: 9411b7522fccfd0c
-  zh: 6ea33a4d72827c5d
+  en: da5bb5869e9bd898
+  zh: 27d868c43953dfe8
 /moonweaveai-orsus-sdk-client/known-limitations-and-deferred-work/dev-note:
   en: 6177a56f053936a4
   zh: 0f4b20228c2d15da

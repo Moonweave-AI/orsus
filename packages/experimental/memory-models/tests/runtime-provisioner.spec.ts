@@ -10,11 +10,12 @@
 import { type ChildProcess, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import {
+  ModelGatewayError,
   type LocalDownloadProgress,
   type LocalModelAssetSpec,
   type LocalRuntimeManifest,
@@ -436,6 +437,11 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
         model_revision: embedAsset.revision,
       }
       expect(qEmb).toMatchObject(expectedEncoder)
+      const ranked = await managed.rerank?.({
+        query: 'release', candidates: [{ id: 'a', text: 'other' }, { id: 'b', text: 'note' }, { id: 'c', text: 'change' }],
+        deadline_ms: 5_000,
+      })
+      expect(ranked?.scores.map(score => score.id)).toEqual(['b', 'c', 'a'])
       expect(dEmb).toMatchObject(expectedEncoder)
       expect(qEmb.vectors[0]).toEqual([0.6, 0.8, 0])
       expect(dEmb.vectors[0]).toEqual([0.6, 0.8, 0])
@@ -483,5 +489,38 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
     } finally {
       rmSync(tmpDir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('runtime download failures and pack removal', () => {
+  const emptyStorage = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-runtime-fail-'))
+    onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
+    return dir
+  }
+  const manager = (storageDir: string) => new OrsusLocalModelManager({
+    storageDir, target: 'darwin-arm64', fetchImpl: async () => new Response(null, { status: 404 }),
+    totalMemBytesImpl: () => 32 * 1024 * 1024 * 1024, freeDiskBytesImpl: () => 50 * 1024 * 1024 * 1024,
+  })
+
+  it('reports a failed runtime download in its status, whatever was thrown', async () => {
+    const mgr = manager(emptyStorage())
+    await expect(mgr.provisionRuntime()).rejects.toBeInstanceOf(ModelGatewayError)
+    expect((await mgr.getStatus()).downloadState).toBe('error')
+    await expect(mgr.provisionRuntime({ onProgress: () => { throw 'stopped by the caller' } }))
+      .rejects.toBe('stopped by the caller')
+    expect((await mgr.getStatus()).lastError).toBe('stopped by the caller')
+  })
+
+  it('removes the runtime with the last pack, and says when it cannot', async () => {
+    const dir = emptyStorage()
+    const runtime = join(dir, 'runtime')
+    mkdirSync(runtime)
+    chmodSync(dir, 0o500)
+    onTestFinished(() => { chmodSync(dir, 0o700) })
+    await expect(manager(dir).removeTierPack('eco', { removeRuntimeIfUnused: true })).rejects.toThrow()
+    chmodSync(dir, 0o700)
+    expect(await manager(dir).removeTierPack('eco', { removeRuntimeIfUnused: true })).toEqual([runtime])
+    expect(await manager(dir).removeTierPack('eco', { removeRuntimeIfUnused: true })).toEqual([])
   })
 })

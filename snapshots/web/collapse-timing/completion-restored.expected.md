@@ -1,10 +1,12 @@
 - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
 - button "Copy"
+- button "Edit and resend"
+- button "Branch into a new conversation"
 - status: Completed
-- button "Completed in {{duration}}"
+- button "Used 2 tools · {{duration}}"
 - paragraph: DONE
 - button "Copy"
+- button "Branch into a new conversation"
 - button "Good response"
 - button "Bad response"
-- button "Branch into a new conversation"
 - text: {{clock}}

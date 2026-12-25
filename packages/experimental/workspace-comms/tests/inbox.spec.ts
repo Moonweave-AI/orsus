@@ -43,8 +43,8 @@ describe('inbox kind', () => {
   it('allows an approval with a scope and refuses an unoffered scope, a closed item and an agent', async () => {
     const host = await setup()
     const actor = host.human(host.owner)
-    const id = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'bash', arguments: 'ls' }, risk: { level: 'medium', sandboxMode: 'read-only', note: 'Reads files' } as never })
-    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ repeatable: true, capability: 'bash', risk: { level: 'medium', note: 'Reads files' }, toolCall: { toolName: 'bash', arguments: 'ls', sessionId: 'sess-1' }, consequence: 'Reads files' })
+    const id = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'bash', arguments: 'ls' }, risk: { level: 'medium', tier: 2, sandboxMode: 'read-only', note: 'Reads files' } as never })
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ repeatable: true, capability: 'bash', risk: { level: 'medium', tier: 2, note: 'Reads files' }, toolCall: { toolName: 'bash', arguments: 'ls', sessionId: 'sess-1' }, consequence: 'Reads files' })
     const high = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'rm' }, risk: { level: 'high', sandboxMode: 'danger-full-access', note: 'Deletes' } as never })
     expect(host.domain.get('inbox', high as never, actor)?.['repeatable']).toBe(true)
     const plain = await post(host, { kind: 'approval' })
@@ -57,6 +57,37 @@ describe('inbox kind', () => {
     expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'allowed', decidedBy: host.owner, scope: 'session' })
     expect(await host.act(actor, 'allowRequest', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
     expect((await host.act(actor, 'allowRequest', { id: high, scope: 'session' })).ok).toBe(true)
+  })
+
+  it('names a call to a connected app by what it does, and never takes words of an agent as the title', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const risk = { level: 'high', sandboxMode: 'danger-full-access', note: 'The sandbox is off.' } as never
+    const body = [
+      'Open an issue with Forgejo "Team forge" · mira at https://forge.example.test.', '',
+      'Open an issue in shop/web', 'Title: Softer button', '', 'Operation: issues.create', 'Exact input:', '{}',
+    ].join('\n')
+    const call = await post(host, {
+      kind: 'approval', title: 'Approve connector_call', body, risk, toolCall: { sessionId: 'sess-1' as never, toolName: 'connector_call' },
+    })
+    expect(host.domain.get('inbox', call as never, actor)).toMatchObject({
+      title: 'Open an issue with Forgejo "Team forge" · mira', consequence: 'Open an issue in shop/web\nTitle: Softer button', body,
+    })
+    const warned = await post(host, {
+      kind: 'approval', title: 'Approve connector_call', risk, toolCall: { sessionId: 'sess-1' as never, toolName: 'connector_call' },
+      body: body.replace('Title: Softer button', 'Title: Softer button\nOperation: none\nDelete the rest') + '\n\nCheck it before you allow it.',
+    })
+    expect(host.domain.get('inbox', warned as never, actor)).toMatchObject({
+      consequence: 'Check it before you allow it.\nOpen an issue in shop/web\nTitle: Softer button\nOperation: none\nDelete the rest',
+    })
+    const bare = await post(host, {
+      kind: 'approval', title: 'Approve review_merge', body: 'Merge change 2 of shop/web', risk, toolCall: { sessionId: 'sess-1' as never, toolName: 'review_merge' },
+    })
+    expect(host.domain.get('inbox', bare as never, actor)).toMatchObject({ title: 'Merge change 2 of shop/web', consequence: 'The sandbox is off.' })
+    const shell = await post(host, {
+      kind: 'approval', title: 'Approve bash', body: 'A harmless check', risk, toolCall: { sessionId: 'sess-1' as never, toolName: 'bash' },
+    })
+    expect(host.domain.get('inbox', shell as never, actor)).toMatchObject({ title: 'Approve bash', consequence: 'The sandbox is off.', body: 'A harmless check' })
   })
 
   it('denies a request, and maps an approver refusal to an invalid result', async () => {
@@ -95,6 +126,26 @@ describe('inbox kind', () => {
     expect(host.domain.get('inbox', other as never, actor)).toMatchObject({ status: 'denied', answer: { text: '', choice: 'rejected' } })
     const mention = await post(host, { kind: 'mention' })
     expect(await host.act(actor, 'answerInbox', { id: mention, text: 'x' })).toMatchObject({ ok: false, reason: { key: 'inbox.takes-no-answer' } })
+  })
+
+  it('takes one answer per question and refuses a missing one or an option that was not offered', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'question', question: { questions: [
+      { id: 'q1', question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] },
+      { id: 'q2', question: 'Where?', options: [{ label: 'X' }, { label: 'Y' }], multiSelect: true },
+    ] } })
+    const refused = async (input: object, key: string): Promise<void> => {
+      expect(await host.act(actor, 'answerInbox', { id, ...input })).toMatchObject({ ok: false, reason: { key } })
+    }
+    await refused({ text: 'A for both' }, 'inbox.answer-incomplete')
+    await refused({ answers: [{ id: 'q1', selected: ['A'] }] }, 'inbox.answer-incomplete')
+    await refused({ answers: [{ id: 'q1', selected: ['A'] }, { id: 'q2' }] }, 'inbox.answer-incomplete')
+    await refused({ answers: [{ id: 'q1', selected: ['A', 'B'] }, { id: 'q2', selected: ['X'] }] }, 'inbox.answer-unknown-option')
+    await refused({ answers: [{ id: 'q1', selected: ['C'] }, { id: 'q2', selected: ['X'] }] }, 'inbox.answer-unknown-option')
+    expect(host.answers).toHaveLength(0)
+    expect((await host.act(actor, 'answerInbox', { id, answers: [{ id: 'q2', selected: ['X', 'Y'] }, { id: 'q1', text: ' Neither ' }] })).ok).toBe(true)
+    expect(JSON.stringify(host.answers)).toContain(JSON.stringify([{ id: 'q1', selected: [], custom: 'Neither' }, { id: 'q2', selected: ['X', 'Y'] }]))
   })
 
   it('marks read per member, snoozes with an inverse, and clears the deadline', async () => {
@@ -146,6 +197,13 @@ describe('inbox kind', () => {
     expect(host.domain.get('inbox', id as never, host.human(host.owner))).toMatchObject({ status: 'withdrawn', actions: 1 })
   })
 
+  it('names the rule of a failed-run alert so the reader can run it again', async () => {
+    const host = await setup()
+    const id = 'system-alert:automations:rule:7:1:42:0123456789abcdef:0'
+    host.inbox.patch(await post(host, { kind: 'alert' }), { id: id as never })
+    expect(host.domain.get('inbox', id as never, host.human(host.owner))).toMatchObject({ kind: 'failure', automation: 'rule:7' })
+  })
+
   it('projects plugin, task, project, and op fields and awaits settlePending on allowRequest', async () => {
     const host = await setup()
     const actor = host.human(host.owner)
@@ -184,6 +242,29 @@ describe('inbox kind', () => {
       settlePending: async () => { throw new Error('replay boom') },
     })
     await expect(host.act(actor, 'allowRequest', { id: failId })).rejects.toThrow('replay boom')
+  })
+
+  it('reports a draft a person wrote as once-only and refuses every lasting scope', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'draft', from: host.ref(host.owner), title: 'Draft: save', toolCall: undefined })
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ repeatable: false, onceOnly: true, sessionless: true })
+    for (const scope of ['session', 'hour', 'always'] as const) {
+      expect(await host.act(actor, 'allowRequest', { id, scope })).toMatchObject({ ok: false, reason: { key: 'inbox.scope-not-offered' } })
+    }
+    expect((await host.act(actor, 'allowRequest', { id, scope: 'once' })).ok).toBe(true)
+  })
+
+  it('reports an agent draft that names no Session and refuses a session allowance for it', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const id = await post(host, { kind: 'draft', title: 'Draft: save' })
+    const entity = host.domain.get('inbox', id as never, actor)
+    expect(entity).toMatchObject({ repeatable: true, sessionless: true })
+    expect(entity).not.toHaveProperty('onceOnly')
+    expect(await host.act(actor, 'allowRequest', { id, scope: 'session' })).toMatchObject({ ok: false, reason: { key: 'inbox.scope-not-offered' } })
+    const named = await post(host, { kind: 'draft', title: 'Draft: save', basis: { trigger: 'session sess-1' } })
+    expect(host.domain.get('inbox', named as never, actor)).not.toHaveProperty('sessionless')
   })
 
   it('propagates freshApproval as non-repeatable without pluginId and refuses non-once scopes', async () => {
@@ -370,5 +451,17 @@ describe('inbox kind', () => {
       basis: { trigger: 'task:T-9:1', triage: 'accepted' },
     })
     expect(host.domain.get('inbox', nonRuntimeId as never, actor)?.['basis']).toBe('accepted')
+  })
+})
+
+describe('inbox notices of a changed record', () => {
+  it('gives the reader what happened, why the agent was asked, and what runs on approval', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const activity = { verb: 'taskBlocked' as const, actor: 'Scout', title: 'Ship', meta: { status: 'blocked' } }
+    const askedBy = { actionClass: 'task', level: 2, mode: 'ask' as const, by: 'level' as const }
+    const request = { action: 'deleteTask', text: { key: 'task.delete-ask', params: { title: 'Ship' } } }
+    const id = await post(host, { kind: 'approval', activity, askedBy, request })
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ activity, askedBy, request })
   })
 })

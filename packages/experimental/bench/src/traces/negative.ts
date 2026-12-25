@@ -35,7 +35,7 @@ export type NegativeTrace = TraceFinding extends infer F
 /** The export document: one entry per finding. */
 export interface NegativeTraceExport {
   /** Constant format marker. */
-  readonly format: 'dsh-negative-traces'
+  readonly format: 'orsus-negative-traces'
   /** Export format version. */
   readonly version: 1
   /** Epoch milliseconds when the export was made. */
@@ -71,7 +71,7 @@ export function toNegativeTrace(finding: TraceFinding, origin?: NegativeTraceOri
  */
 export function exportNegativeTraces(sessions: readonly FindingsOfSession[], exportedAt: number): NegativeTraceExport {
   return {
-    format: 'dsh-negative-traces',
+    format: 'orsus-negative-traces',
     version: 1,
     exportedAt,
     traces: sessions.flatMap(session => session.findings.map(finding => toNegativeTrace(finding, session.origin))),
@@ -113,7 +113,7 @@ const traceSchema = z.discriminatedUnion('grader', [
 ])
 
 const exportSchema = z.strictObject({
-  format: z.literal('dsh-negative-traces'),
+  format: z.literal('orsus-negative-traces'),
   version: z.literal(1),
   exportedAt: z.number().int().min(0),
   traces: z.array(traceSchema),

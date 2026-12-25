@@ -19,6 +19,7 @@ import {
   CuaConfig,
   installCua,
   projectCuaPresentationMeta,
+  buildCuaResultMeta,
   renderResult,
   type CuaBeforeAction,
   type CuaBeforeActionResult,
@@ -113,7 +114,7 @@ async function setupHarness(options: {
   await ctx.plugin(UserQuestions)
   if (attachmentRoot !== undefined) {
     ctx.llm.registerAdapter(['fixture'], new ImageFixtureAdapter())
-    await ctx.plugin(LocalAttachmentStore, { dshHome: attachmentRoot })
+    await ctx.plugin(LocalAttachmentStore, { orsusHome: attachmentRoot })
   }
   if (options.residentId !== undefined) {
     ctx.provide('residentBindings' as never, {
@@ -162,7 +163,7 @@ async function setupHarness(options: {
   const fake = createFakeChannel(options.nativeHandler ?? defaultHandler)
   const cfg = CuaConfig({ allowedApps: [APP_GRANT] })
   installCua(ctx, cfg, {
-    helperPath: '/fixture/dsh-cua-native',
+    helperPath: '/fixture/orsus-cua-native',
     createChannel: fake.createChannel,
     guidance: 'fixture guidance',
     description: 'fixture description',
@@ -281,7 +282,8 @@ describe('CU-6 fullDisplay capability and enforcement', () => {
       method: 'drag',
       tier: 3,
       intent: 'none',
-      marks: [{ kind: 'drag', bounds: { x: 100, y: 200, w: 400, h: 400 }, label: 'drag' }],
+      // Thousandths of the 200x100 screenshot, in its pixels.
+      marks: [{ kind: 'drag', bounds: { x: 20, y: 20, w: 80, h: 40 }, label: 'drag' }],
     })
 
     // Display scroll, typeText, and pressKey work without appHandle.
@@ -401,6 +403,11 @@ describe('CU-6 annotate method and persisted result metadata', () => {
     expect(renderResult({ method: 'click', params: {} }, { dispatched: true, verified: false, meta: { method: 'click', marks: [], tier: 1 } }))
       .toEqual([{ type: 'text', text: '{"dispatched":true,"verified":false}' }])
     expect(projectCuaPresentationMeta({ method: 'listApps', params: {} }, [])).toBeNull()
+    // Thousandths of a frame whose pixel size is unknown have no place to mark.
+    for (const request of [
+      { method: 'click', params: { x: 500, y: 500, relative: true } },
+      { method: 'drag', params: { fromX: 100, fromY: 100, toX: 500, toY: 500, relative: true } },
+    ] as const) expect(buildCuaResultMeta({ request, tier: 3 })).toEqual({ method: request.method, marks: [], tier: 3 })
   })
 })
 
@@ -552,6 +559,24 @@ describe('CU-3 host-scope priority delegation', () => {
     expect(h.fake.calls.map(call => call.method)).toEqual(['getApp'])
   })
 
+  it('tells the autonomy policy which desktop calls only read and which change the desktop', async () => {
+    const h = await setupHarness()
+    type Classifier = (call: { toolName: string; input: unknown }) => { kind: 'class'; actionClass: string } | undefined
+    const classifiers: Classifier[] = []
+    const dispose = vi.fn()
+    h.ctx.provide('autonomy' as never, {
+      registerClassifier: (classifier: Classifier) => { classifiers.push(classifier); return dispose },
+    } as never)
+    await vi.waitFor(() => { expect(classifiers).toHaveLength(1) })
+
+    const classify = (toolName: string, method: string) => classifiers[0]?.({ toolName, input: { method, params: {} } })
+    expect(classify('cua', 'getState')).toEqual({ kind: 'class', actionClass: 'read' })
+    expect(classify('cua', 'click')).toEqual({ kind: 'class', actionClass: 'write-domain' })
+    expect(classify('bash', 'click')).toBeUndefined()
+    await h.ctx.fiber.dispose()
+    expect(dispose).toHaveBeenCalledOnce()
+  })
+
   it('keeps routine tools mounted while another provider owns the shared cua slot and after handover', async () => {
     const h = await setupHarness({ otherToolOwner: true })
     const store = h.ctx.cuaSkillStore
@@ -566,7 +591,7 @@ describe('CU-3 host-scope priority delegation', () => {
     expect((await h.execute('getCapabilities')).isError).toBe(false)
   })
 
-  it('delegates host-scope calls to a higher-priority host provider even when dsh-cua owns the tool slot', async () => {
+  it('delegates host-scope calls to a higher-priority host provider even when orsus-cua owns the tool slot', async () => {
     const h = await setupHarness({ fullDisplay: false })
     const delegatedCalls: Array<Record<string, unknown>> = []
     const disposeHostScreen = h.ctx.computerUse.register(ComputerUseProviderName('computer-use-host-screen'), {

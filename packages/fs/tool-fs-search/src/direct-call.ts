@@ -1,4 +1,4 @@
-/** Shared top-level-call post-policy selection for search result spill. @module dsh-tool-fs-search/direct-call */
+/** Shared top-level-call post-policy selection for search result spill. @module orsus-tool-fs-search/direct-call */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'

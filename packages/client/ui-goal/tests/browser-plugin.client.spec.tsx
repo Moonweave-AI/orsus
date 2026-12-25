@@ -197,7 +197,11 @@ describe('ui-goal browser plugin', () => {
       expect(warn).toHaveBeenCalledWith('[ui-goal] goal activation read failed:', expect.objectContaining({
         message: reported ? 'history unavailable' : 'session "s1" is not open',
       }))
-      expect(source.getSnapshot()).toEqual({ id: GOAL_ID, revision: 3 })
+      expect(source.getSnapshot()).toEqual({
+        id: GOAL_ID,
+        revision: 3,
+        error: reported ? 'history unavailable' : 'session "s1" is not open',
+      })
       expect(b.calls).toEqual([])
       expect(b.sessions.retainInfo(sid('s1')).getSnapshot().referenceCount).toBe(1)
     } finally {

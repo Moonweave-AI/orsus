@@ -1,5 +1,5 @@
 /** Credit and setup confirmations with contained keyboard focus. */
-import { Button, IconCloseOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconButton, IconCloseOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import css from './DesktopOnboarding.module.css'
 
@@ -23,12 +23,12 @@ export function OnboardingConfirmation({ kind, t, busy, canRecharge, onClose, on
   return <Modal open headless title={title} onClose={onClose}>
     <div className={css.confirmation}>
       <div className={css.confirmationHeading}><h2>{title}</h2>
-        <button type="button" className={css.confirmationClose} aria-label={t('close')} onClick={onClose}><IconCloseOutlineRegular size={14} /></button>
+        <IconButton icon={IconCloseOutlineRegular} label={t('close')} onClick={onClose} />
       </div>
       <p>{t(credit ? 'onboardingNoCreditDescription' : 'onboardingSkipDescription')}</p>
       <div className={css.confirmationActions}>
-        <Button className={css.dialogButton} variant="outline" disabled={busy} onClick={kind === 'credit-skip' ? onSkip : kind === 'credit' ? onContinue : onContinueSetup}>{t(credit ? 'onboardingUnderstood' : 'onboardingKeepSetting')}</Button>
-        <Button className={css.dialogButton} variant="primary" disabled={busy || (credit && !canRecharge)} onClick={credit ? onRecharge : onSkip}>{t(credit ? 'onboardingGoTopUp' : 'onboardingEnter')}</Button>
+        <Button variant="ghost" disabled={busy} onClick={kind === 'credit-skip' ? onSkip : kind === 'credit' ? onContinue : onContinueSetup}>{t(credit ? 'onboardingUnderstood' : 'onboardingKeepSetting')}</Button>
+        <Button variant="primary" disabled={busy || (credit && !canRecharge)} onClick={credit ? onRecharge : onSkip}>{t(credit ? 'onboardingGoTopUp' : 'onboardingEnter')}</Button>
       </div>
     </div>
   </Modal>

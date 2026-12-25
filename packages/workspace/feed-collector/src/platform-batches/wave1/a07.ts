@@ -1,6 +1,6 @@
 /** Public feeds for wave 1 group a07. */
 import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
-import { JSDOM } from 'jsdom'
+import { htmlParser } from '../../html-parser.ts'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { FeedRoute } from '../../routes.ts'
 import type { FeedFlow, ParsedFeedItem } from '../../types.ts'
@@ -53,7 +53,7 @@ function parseYahooQuotes(body: string): readonly ParsedFeedItem[] {
 }
 
 function parseYahooMostActive(body: string): readonly ParsedFeedItem[] {
-  const { window } = new JSDOM(body, { url: YAHOO_MOST_ACTIVE })
+  const { window } = new (htmlParser().JSDOM)(body, { url: YAHOO_MOST_ACTIVE })
   try {
     const { document } = window
     if (document.querySelector('[data-testid="screener-header"] h2')?.textContent.trim() !== 'Most Active Stocks') {
@@ -177,7 +177,7 @@ function parseBandcampDiscography(body: unknown): readonly ParsedFeedItem[] {
 }
 
 function parseHatenaRecommendations(body: string): readonly ParsedFeedItem[] {
-  const { window } = new JSDOM(body, { url: 'https://b.hatena.ne.jp/' })
+  const { window } = new (htmlParser().JSDOM)(body, { url: 'https://b.hatena.ne.jp/' })
   try {
     const section = window.document.querySelector('#btop-recommended-issue-1')
     if (!section?.querySelector('h2 .entrylist-title')?.textContent.includes('おすすめ特集')) throw new Error('Invalid Hatena recommendations')

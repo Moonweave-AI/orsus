@@ -46,9 +46,6 @@
         "@moonweaveai/orsus-client-ui-sidebar-right",
         "@moonweaveai/orsus-client-ui-workspace"
       ],
-      "external": [
-        "@moonweaveai/orsus-api-session-controller/client"
-      ],
       "platform": "web"
     }
   },
@@ -91,6 +88,8 @@
     "@moonweaveai/orsus-client-ui-workspace": "workspace:*",
     "@moonweaveai/orsus-experimental-environment": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-worktree": "workspace:*",
+    "@moonweaveai/orsus-jobs": "workspace:*",
     "@moonweaveai/orsus-remote-helper": "workspace:*",
     "@moonweaveai/orsus-sandbox-policy": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
@@ -99,6 +98,9 @@
     "@moonweaveai/orsus-subagent": "workspace:*",
     "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-tool-todo": "workspace:*",
+    "@moonweaveai/orsus-util-workspace-path": "workspace:*",
+    "@moonweaveai/orsus-working-directory": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "lucide-react": "1.76.0",
     "react": "^18.2.0",

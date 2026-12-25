@@ -36,14 +36,13 @@ import type {} from '@moonweaveai/orsus-token-meter'
 
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const { boot } = createRequire(import.meta.url)(join(REPO_ROOT, 'packages/boot/app-boot/lib/index.js')) as typeof import('@moonweaveai/orsus-app-boot')
-/** The shipped Web surface: the dsh-base and dsh-web-app bundle patches over an empty profile. */
+/** The shipped Web surface: the orsus-base and orsus-web-app bundle patches over an empty profile. */
 const BASE_PATCH = join(REPO_ROOT, 'packages/bundle/base/cordis.patch.yml')
 const WEB_BUNDLE = join(REPO_ROOT, 'packages/bundle/web-app')
 const webManifest = JSON.parse(readFileSync(join(WEB_BUNDLE, 'package.json'), 'utf8')) as {
   orsus?: { bundle: { patch: string[] } }
-  dsh?: { bundle: { patch: string[] } }
 }
-const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, (webManifest.orsus ?? webManifest.dsh)!.bundle)
+const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, webManifest.orsus!.bundle)
 const webPatches = (label: string): PatchOptions[] => WEB_PATCHES.flatMap(file => loadOverlayPatches(label, file))
 const CODEX_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-codex')
 const CLAUDE_CODE_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-claude-code')
@@ -92,6 +91,12 @@ class MinimalImageAdapter extends LlmAdapter {
     yield { type: 'finish', reason: { kind: first ? 'tool-calls' : 'stop' } }
   }
 }
+/** Tools every Agent except `minimal` inherits from the Host composition. */
+const GLOBAL_TOOLS = [
+  'canti_feed_read', 'canti_feed_search', 'feed_list', 'feed_read', 'feed_search', 'feed_sources',
+  'feed_subscribe', 'working_directory',
+]
+
 const MINIMAL_BASH_DESCRIPTION = `Run commands in a bash shell
 * When invoking this tool, the contents of the "command" parameter does NOT need to be XML-escaped.
 * Network access depends on the task environment. Prefer configured mirrors/proxies when they are available.
@@ -115,13 +120,13 @@ async function bootWeb(
   const storageRoot = join(profileHome, 'storages')
   const overrides: PatchOptions[] = [
     // storage-json's root is anchored to the real $ORSUS_HOME. Unpinned, this
-    // file writes the developer's own `~/.dsh/storages/` — and then reads it
+    // file writes the developer's own `~/.orsus/storages/` — and then reads it
     // back on the next run, so a stored document from any other build decides
     // this test's boot.
     { id: 'storage-json', config: { root: storageRoot } },
     // Fixed Session IDs must stay inside this boot's temporary profile root.
     { id: 'session-persistence-jsonl', config: { root: join(profileHome, 'sessions') } },
-    { id: 'attachment-local', config: { dshHome: profileHome } },
+    { id: 'attachment-local', config: { orsusHome: profileHome } },
     // Host rows with side effects outside this process: a bound port, a served
     // asset tree, a telemetry exporter. `api-gateway` and `directory-picker`
     // stay ENABLED on purpose — the api-proxy is the host row that injects
@@ -174,7 +179,7 @@ async function bootWeb(
   await mkdir(profileDir, { recursive: true })
   if (surface === 'desktop') createPluginProfile(profileDir)
   else if (profileBundles === undefined) initProfile(profileDir, ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'])
-  // Product Bundles are installed into the Profile, not the dsh app. Model
+  // Product Bundles are installed into the Profile, not the orsus app. Model
   // pnpm's package link for only the selected products; their own production
   // dependencies resolve from the linked workspace packages, while shared
   // peers still resolve through the installation fallback above.
@@ -192,34 +197,33 @@ async function bootWeb(
     patches: [],
   }
   let bundlePatches: PatchOptions[] = [
-    ...loadOverlayPatches('dsh-test', BASE_PATCH),
-    ...webPatches('dsh-test'),
+    ...loadOverlayPatches('orsus-test', BASE_PATCH),
+    ...webPatches('orsus-test'),
   ]
   if (profileBundles !== undefined) {
     await writeFile(join(profileDir, 'package.json'), JSON.stringify({
       private: true,
       dependencies: Object.fromEntries(profileBundles.map(name => [name, 'workspace:*'])),
-      dsh: { profile: { bundles: profileBundles } },
+      orsus: { profile: { bundles: profileBundles } },
     }, null, 2) + '\n')
-    profile = loadProfile('dsh-test', surface, INSTALL_ANCHOR, home, { userLayer: false })
+    profile = loadProfile('orsus-test', surface, INSTALL_ANCHOR, home, { userLayer: false })
     bundlePatches = profile.layers.flatMap(layer => layer.patches)
   }
   // Deployment defaults live in a bundle beneath the profile patch, so Settings writes are not shadowed by overlays.
-  const fixtureName = 'dsh-web-presets-defaults'
+  const fixtureName = 'orsus-web-presets-defaults'
   const fixtureDir = join(profileDir, 'node_modules', fixtureName)
   await mkdir(fixtureDir, { recursive: true })
-  await writeFile(join(fixtureDir, 'package.json'), JSON.stringify({ name: fixtureName, version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
+  await writeFile(join(fixtureDir, 'package.json'), JSON.stringify({ name: fixtureName, version: '1.0.0', orsus: { bundle: { patch: 'cordis.patch.yml' } } }))
   await writeFile(join(fixtureDir, 'cordis.patch.yml'), JSON.stringify(overrides))
   const manifest = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8')) as {
     orsus?: { profile: { bundles: string[] } }
-    dsh?: { profile: { bundles: string[] } }
   }
-  ;(manifest.orsus ?? manifest.dsh)!.profile.bundles.push(fixtureName)
+  manifest.orsus!.profile.bundles.push(fixtureName)
   await writeFile(join(profileDir, 'package.json'), JSON.stringify(manifest))
   const resolution = await createRuntimeResolution({ installAnchor: INSTALL_ANCHOR, home, profile })
   const rootConfig = join(profileDir, 'cordis.yml')
   await writeFile(rootConfig, '[]\n')
-  return await boot('dsh-test', rootConfig, [...bundlePatches, ...overrides], async (bootCtx) => {
+  return await boot('orsus-test', rootConfig, [...bundlePatches, ...overrides], async (bootCtx) => {
     bootCtx.provide('profileContext', { name: surface, dir: profileDir, patchPath: profile.patchPath,
       installAnchor: INSTALL_ANCHOR, home, cwd: home,
       startedBundles: profileBundles ?? ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'],
@@ -248,13 +252,13 @@ function toolParameterNames(ctx: Context, agent: Agent, toolName: string): strin
 
 let ctx: Context
 beforeAll(async () => {
-  ctx = await bootWeb(await mkdtemp(join(tmpdir(), 'dsh-web-presets-')))
+  ctx = await bootWeb(await mkdtemp(join(tmpdir(), 'orsus-web-presets-')))
 }, 120_000)
 
 describe('the shipped Web composition', () => {
-  it('exposes only the directory tool in the global layer', () => {
-    // Directory selection is global; action tools belong to their Agent presets.
-    expect(toolNames(ctx)).toEqual(['working_directory'])
+  it('exposes only the directory and feed tools in the global layer', () => {
+    // Directory selection and the Host feed collector are global; other action tools belong to their Agents.
+    expect(toolNames(ctx)).toEqual(GLOBAL_TOOLS)
   })
 
   it('keeps the token meter and its context-meter projections on the host plane', async () => {
@@ -284,10 +288,13 @@ describe('the shipped Web composition', () => {
     }
   })
 
-  it('supplies both shipped presets, and only those, from the system root', async () => {
+  it('supplies the shipped presets, and only those, from the system root', async () => {
     const listed = await ctx.agentPresets.list()
 
-    expect(listed.map(preset => preset.id).sort()).toEqual(['cordis', 'minimal', 'ptc', 'standard'])
+    expect(listed.map(preset => preset.id).sort()).toEqual(['automation-schedule', 'cordis', 'minimal', 'ptc', 'standard'])
+    // The reminder-drafting preset is opened by the schedule page and is not offered for selection.
+    expect((await ctx.agentPresets.remoteExportList()).presets.map(preset => preset.id).sort())
+      .toEqual(['cordis', 'minimal', 'ptc', 'standard'])
     expect(listed.every(preset => !('path' in preset))).toBe(true)
     expect(ctx.agentPresets.defaultId).toBe('standard')
   })
@@ -304,12 +311,21 @@ describe('the shipped Web composition', () => {
       // excluded for the reason the TUI composition e2e excludes them — they
       // depend on ripgrep being present on the machine.
       expect(toolNames(ctx, handle.agent).filter(name => name !== 'glob' && name !== 'grep')).toEqual([
-        'ask_user_question', 'bash', 'create_goal', 'edit', 'exit_plan_mode',
-        'get_goal', 'interrupt_agent', 'job_kill', 'job_list', 'job_output', 'list_agents', 'present', 'read', 'read_image',
-        'schedule_create', 'schedule_delete', 'schedule_list', 'schedule_update',
-        'send_message', 'skill',
-        'subagent', 'subagent_fork', 'todo_write', 'update_goal', 'web_fetch', 'web_search',
-        'workflow', 'working_directory', 'write',
+        'ask_user_question', 'bash', 'canti_activity_undo', 'canti_agent_control', 'canti_agent_dispatch',
+        'canti_agent_observe', 'canti_artifact_submit', 'canti_content_edit', 'canti_content_find',
+        'canti_content_organize', 'canti_content_read', 'canti_feed_read', 'canti_feed_search', 'canti_project_apply',
+        'canti_project_plan', 'canti_project_query', 'canti_project_run', 'canti_review_decide',
+        'canti_review_request', 'canti_space_apply', 'canti_space_query', 'canti_task_apply', 'canti_task_plan',
+        'canti_task_query', 'canti_task_transition', 'canti_team_apply', 'canti_team_query', 'create_goal',
+        'data_change_apply', 'data_change_observe', 'data_history_query', 'data_object_read',
+        'data_reference_resolve', 'data_snapshot_create', 'data_tree_query', 'dispatch_harness', 'edit',
+        'exit_plan_mode', 'fan_out_harnesses', 'feed_list', 'feed_read', 'feed_search', 'feed_sources',
+        'feed_subscribe', 'get_goal', 'harness_run_control', 'interrupt_agent', 'job_kill', 'job_list', 'job_output',
+        'list_agents', 'list_harnesses', 'present', 'project_checkpoint', 'project_command', 'project_execution_next',
+        'project_graph_changes', 'project_graph_expand', 'project_graph_inspect', 'project_graph_overview',
+        'project_graph_path', 'project_review_request', 'read', 'read_image', 'schedule_create', 'schedule_delete',
+        'schedule_list', 'schedule_update', 'send_message', 'skill', 'subagent', 'subagent_fork', 'todo_write',
+        'update_goal', 'web_fetch', 'web_search', 'workflow', 'working_directory', 'write',
       ])
       expect(ctx.commands.find(handle.agent, 'goal')).toBeDefined()
     } finally {
@@ -380,7 +396,7 @@ describe('the shipped Web composition', () => {
   })
 
   it('reads an image in minimal mode and carries its durable reference into the next request', async () => {
-    const cwd = await mkdtemp(join(tmpdir(), 'dsh-minimal-image-'))
+    const cwd = await mkdtemp(join(tmpdir(), 'orsus-minimal-image-'))
     onTestFinished(() => rm(cwd, { recursive: true, force: true }))
     await writeFile(join(cwd, 'red.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64'))
     const adapter = new MinimalImageAdapter()
@@ -491,7 +507,7 @@ describe('the shipped Web composition', () => {
 
       // Tearing the minimal session down leaves the full one whole.
       expect(toolNames(ctx, full.agent).length).toBeGreaterThan(10)
-      expect(toolNames(ctx)).toEqual(['working_directory'])
+      expect(toolNames(ctx)).toEqual(GLOBAL_TOOLS)
     } finally {
       await full.dispose()
     }
@@ -596,9 +612,9 @@ describe('the shipped Web composition', () => {
   })
 
   it('merges the global skill layer into a preset agent\'s catalog, keeping local discovery preset-side', async () => {
-    const proj = await mkdtemp(join(tmpdir(), 'dsh-preset-skill-proj-'))
-    await mkdir(join(proj, '.dsh', 'skills', 'project-proof'), { recursive: true })
-    await writeFile(join(proj, '.dsh', 'skills', 'project-proof', 'SKILL.md'), [
+    const proj = await mkdtemp(join(tmpdir(), 'orsus-preset-skill-proj-'))
+    await mkdir(join(proj, '.orsus', 'skills', 'project-proof'), { recursive: true })
+    await writeFile(join(proj, '.orsus', 'skills', 'project-proof', 'SKILL.md'), [
       '---',
       'name: project-proof',
       'description: Proves the preset layer discovers project skills beside global ones.',
@@ -609,7 +625,7 @@ describe('the shipped Web composition', () => {
     ].join('\n'))
 
     const handle = await ctx.agents.create({
-      // Unique per run: the composition persists into the ambient DSH home,
+      // Unique per run: the composition persists into the ambient Orsus home,
       // and a fixed id would collide with a log an earlier run left there.
       sessionId: SessionId(`preset-skills-standard-${randomUUID()}`),
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
@@ -623,7 +639,8 @@ describe('the shipped Web composition', () => {
       // own local discovery over the session cwd.
       const scoped = (await ctx.skills.list({ cwd: proj, scope: handle.agent })).map(skill => skill.name)
       expect(scoped).toContain('orsus-badge')
-      expect(scoped).toContain('project-proof')
+      // Project skill roots load only from a trusted root, which the shipped preset declares none of.
+      expect(scoped).not.toContain('project-proof')
 
       // The preset's own loader tool resolves the global-layer skill.
       const loaded = await ctx.tools.execute({
@@ -634,9 +651,34 @@ describe('the shipped Web composition', () => {
         agent: handle.agent,
       })
       expect(loaded.isError).toBe(false)
-      expect(JSON.stringify(loaded.content)).toContain('powered by dsh')
+      expect(JSON.stringify(loaded.content)).toContain('powered by orsus')
     } finally {
       await handle.dispose()
+    }
+
+    // The same preset rows with this root trusted discover its skill beside the global one.
+    const standard = composeEntries([webPatches('test')]).find(row => row.id === 'preset-standard')!.config as import('@moonweaveai/orsus-agent-preset-registry').PresetDefinition
+    const trust = (rows: typeof standard.plugins): typeof standard.plugins =>
+      rows.map(row => row.group === true && Array.isArray(row.config)
+        ? { ...row, config: trust(row.config) }
+        : row.name === '@moonweaveai/orsus-skill-filesystem' ? { ...row, config: { trustedProjectRoots: [proj] } } : row)
+    const trustedCtx = await bootWeb(await mkdtemp(join(tmpdir(), 'orsus-preset-skill-trusted-')), [{ insert: [{
+      id: 'preset-standard-trusted', name: '@moonweaveai/orsus-agent-preset',
+      config: { ...standard, id: 'standard-trusted', name: 'Standard trusted', plugins: trust(standard.plugins) },
+    }] }])
+    try {
+      const trusted = await trustedCtx.agents.create({
+        sessionId: SessionId(`preset-skills-trusted-${randomUUID()}`),
+        setup: agentCtx => trustedCtx.agentPresets.mount(agentCtx, 'standard-trusted').then(() => undefined),
+      })
+      try {
+        const scoped = (await trustedCtx.skills.list({ cwd: proj, scope: trusted.agent })).map(skill => skill.name)
+        expect(scoped).toEqual(expect.arrayContaining(['orsus-badge', 'project-proof']))
+      } finally {
+        await trusted.dispose()
+      }
+    } finally {
+      await trustedCtx.fiber.dispose()
     }
   })
 
@@ -686,7 +728,7 @@ describe.each(['web', 'desktop'] as const)('%s native subagent bundles', (surfac
   const toolName = (product: Product): string => `subagent_${product.replaceAll('-', '_')}`
 
   async function bootSelected(installed: readonly Product[], extra: PatchOptions[] = []): Promise<Context> {
-    const root = await mkdtemp(join(tmpdir(), `dsh-${surface}-native-bundles-`))
+    const root = await mkdtemp(join(tmpdir(), `orsus-${surface}-native-bundles-`))
     onTestFinished(async () => { await rm(root, { recursive: true, force: true }) })
     return await bootWeb(root, extra, installed.map(packageDir), [
       '@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', ...installed.map(product => `@moonweaveai/orsus-subagent-${product}`),
@@ -762,7 +804,7 @@ describe('a user preset declared from the shipped cordis rows', () => {
     // host composition (`@moonweaveai/orsus-tool-cordis/host`); each preset's
     // `tool-cordis` row only registers the tools. Before that split the copy
     // failed to mount: its row re-registered provider "Service".
-    const root = await mkdtemp(join(tmpdir(), 'dsh-copied-preset-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-copied-preset-'))
     const cordis = composeEntries([webPatches('test')]).find(row => row.id === 'preset-cordis')!.config as import('@moonweaveai/orsus-agent-preset-registry').PresetDefinition
     const copyCtx = await bootWeb(root, [{ insert: [{
       id: 'preset-cordis-copy', name: '@moonweaveai/orsus-agent-preset',
@@ -807,11 +849,11 @@ describe('a user preset declared from the shipped cordis rows', () => {
           agent: copied.agent,
         })
         expect(queried.isError).toBe(false)
-        // The whole-table answer can pass the inline token budget once the
-        // preset's tool table grows, and the spill policy then replaces its
-        // middle with a gap plus a spill footer. What this case proves is the
-        // provider's answer, so assert the names it must carry.
-        const queriedText = resultText(queried)
+        // The whole-table answer can pass the inline token budget, and the spill policy then keeps
+        // the complete text in the file its footer names.
+        const inline = resultText(queried)
+        const spilled = /Full formatted result stored at: (.+?)\. Use read/.exec(inline)?.[1]
+        const queriedText = spilled === undefined ? inline : await readFile(spilled, 'utf8')
         for (const toolName of ['bash', 'cordis_inspect_list', 'cordis_inspect_query', 'plugin_manager']) {
           expect(queriedText).toContain(`"name": "${toolName}"`)
         }
@@ -969,7 +1011,8 @@ describe('a delegated child', () => {
       meta: { agentPreset: 'standard' },
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
     })
-    await ctx.agentPresets.recompose(parent.agent.ctx, 'minimal')
+    await ctx.agentPresets.select(parent.agent, 'minimal')
+    expect(toolNames(ctx, parent.agent)).toEqual(['bash', 'read_image', 'working_directory'])
     const child = await parent.agent.ctx.agents.create({
       sessionId: SessionId('preset-child-switch'),
       meta: childSessionMeta(parent.agent, 1, false),
@@ -1042,7 +1085,7 @@ describe('a profile patch stored before Developer tools owned preset selection',
     // Settings projects the declared fields, so the retired key is neither
     // shown nor rewritten; the user's saved default is.
     expect(legacy.settings.describe().find(row => row.ns === SETTINGS_NAMESPACE)?.value)
-      .toEqual({ selectedDefault: 'minimal' })
+      .toEqual({ selectedDefault: 'minimal', managedPresets: [] })
 
     const handle = await legacy.agents.create({
       sessionId: SessionId('preset-legacy-patch'),

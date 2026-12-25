@@ -1,7 +1,7 @@
 /**
  * Derives the workspace browser tree from caller-projected Workspace and
- * Session order. Unassigned Sessions trail under Ungrouped; only the selected
- * blank Session remains visible.
+ * Session order. Unassigned Sessions trail under Ungrouped; a Session is listed
+ * from its first message.
  */
 import {
   type SessionListState, type SessionSearchResultItem, type SessionSummary,
@@ -44,6 +44,40 @@ export function owningGroupKey(
     ?.workspaceId as string | undefined) ?? UNGROUPED_KEY
 }
 
+/** Group key for Sessions in which an Agent operates a computer. */
+export const COMPUTER_GROUP_KEY = 'computer'
+
+/** Where a Session's Agent operates a computer: its browser tab, this computer, or its own computer. */
+export type ComputerPlace = 'tab' | 'mine' | 'own'
+
+/**
+ * Read the computer a Session's Agent operates from the Session's `computerUse` projection.
+ * @param list - sessions list snapshot carrying per-Session projection values.
+ * @param sessionId - Session to classify.
+ * @returns the place, or undefined when the Session's log records no computer operation.
+ */
+export function computerPlaceOf(list: SessionListState, sessionId: SessionId): ComputerPlace | undefined {
+  // The projection belongs to an optional plugin, so its wire value is read untyped and checked here.
+  const values: Readonly<Record<string, unknown>> | undefined = list.projectionsBySession[sessionId]?.values
+  const value = values?.['computerUse']
+  return value === 'tab' || value === 'mine' || value === 'own' ? value : undefined
+}
+
+/**
+ * Resolve the browser group that lists one Session.
+ * @param list - sessions list snapshot carrying per-Session projection values.
+ * @param workspaces - authoritative Workspace membership.
+ * @param sessionId - Session whose listing group is required.
+ * @returns {@link COMPUTER_GROUP_KEY} for a Session operating a computer, otherwise its {@link owningGroupKey}.
+ */
+export function listedGroupKey(
+  list: SessionListState,
+  workspaces: readonly WorkspaceView[],
+  sessionId: SessionId,
+): string {
+  return computerPlaceOf(list, sessionId) === undefined ? owningGroupKey(workspaces, sessionId) : COMPUTER_GROUP_KEY
+}
+
 /** Pending interaction kinds with dedicated Workspace-row presentation. */
 export type SessionPendingInteractionStatus = 'approval' | 'plan-review' | 'question'
 type SessionStatuses = SessionStatusSnapshot
@@ -56,10 +90,8 @@ function mainSessionId(list: SessionListState): SessionId | undefined {
 /** One top-level session row in a group or the flat list. */
 export interface SessionNode {
   id: SessionId
-  /** Stored title, or empty; the renderer localizes blank and unnamed row labels. */
+  /** Stored title, or empty; the renderer localizes unnamed row labels. */
   title: string
-  /** The provisional blank session (renderer shows the localized New Session title). */
-  blank: boolean
   /** A Session-scoped UI consumer is awaiting this user. */
   pendingInteraction?: SessionPendingInteractionStatus
   running: boolean
@@ -74,6 +106,8 @@ export interface SessionNode {
   updatedAt: number
   /** Child sessions are indented under their parent. */
   depth?: number
+  /** Present on Sessions of the computer group. */
+  computer?: ComputerPlace
 }
 
 /** Session order selected by the Workspace browser. */
@@ -81,7 +115,7 @@ export type SessionOrderBy = 'manual' | 'updated'
 
 /** One workspace group section: header row facts + visible top-level session rows. */
 export interface GroupNode {
-  /** Group key: the workspace id or {@link UNGROUPED_KEY}. */
+  /** Group key: the workspace id, {@link UNGROUPED_KEY}, or {@link COMPUTER_GROUP_KEY}. */
   key: string
   /** Backing Workspace id; absent only for the ungrouped bucket. */
   workspaceId: WorkspaceId | undefined
@@ -92,7 +126,7 @@ export interface GroupNode {
   /** Total visible sessions in the group. */
   sessionCount: number
   expanded: boolean
-  /** The group contains the selected session (active folder tint; supplied here so the renderer never scans). */
+  /** The group contains the selected session. */
   containsCurrent: boolean
   /** Visible session rows (empty while the group is folded). */
   sessions: readonly SessionNode[]
@@ -225,20 +259,6 @@ export function reconcileManualOrder(
 }
 
 /**
- * Keep the selected provisional New Session ahead of either base order.
- * @param order - recency or reconciled manual order.
- * @param currentBlank - selected blank Session in this account, when present.
- * @returns a copy with the selected blank first and no duplicate slot.
- */
-export function pinCurrentBlank(
-  order: readonly SessionId[],
-  currentBlank: SessionId | undefined,
-): SessionId[] {
-  if (currentBlank === undefined) return [...order]
-  return [currentBlank, ...order.filter(id => id !== currentBlank)]
-}
-
-/**
  * Archived-row visibility choice: the default hides archived rows, `show`
  * mixes them into their kept slots, and `only` restricts the view (and
  * search) to archived rows.
@@ -246,21 +266,20 @@ export function pinCurrentBlank(
 export type ArchivedFilter = 'default' | 'show' | 'only' | 'pinned'
 
 /**
- * Ordinary sessions are visible; among blank sessions, only the current one
- * is visible. Subagent children use their parent header catalog; archived
+ * Ordinary sessions are visible; a session without its first message is not
+ * listed. Subagent children use their parent header catalog; archived
  * sessions follow the archived filter, while their accounting slots remain
  * either way so unarchiving restores position.
  */
 function sessionVisible(
   session: SessionSummary,
-  current: SessionId | undefined,
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   pinned?: ReadonlySet<SessionId>,
 ): boolean {
   if (session.origin === 'subagent') return false
   if (session.id.startsWith('resident-')) return false
-  if (session.blank && session.id !== current) return false
+  if (session.blank) return false
   switch (archivedFilter) {
     case 'default':
       return !archived.has(session.id)
@@ -286,34 +305,23 @@ export interface SessionRowState {
   archivedFilter: ArchivedFilter
 }
 
-/**
- * Keep the visible New Session placeholder first, then partition pinned and
- * ordinary rows without changing either partition's caller order.
- */
+/** Pinned rows lead; both partitions keep the caller's order. */
 function sectionMembers(
   members: readonly SessionSummary[],
   pinned: ReadonlySet<SessionId>,
   archived: ReadonlySet<SessionId>,
 ): SessionSummary[] {
-  const placeholders: SessionSummary[] = []
   const leading: SessionSummary[] = []
   const rest: SessionSummary[] = []
   for (const member of members) {
-    if (member.blank) placeholders.push(member)
-    else if (!archived.has(member.id) && pinned.has(member.id)) leading.push(member)
+    if (!archived.has(member.id) && pinned.has(member.id)) leading.push(member)
     else rest.push(member)
   }
-  return [...placeholders, ...leading, ...rest]
+  return [...leading, ...rest]
 }
 
-/**
- * A blank session is the selected Workspace's provisional New Session row;
- * its canonical title never enters search (blank rows are query-excluded)
- * and the renderer localizes its display label. Unnamed history also yields an
- * empty title for localization and does not match a directory-name title search.
- */
+/** Stored title of a session; unnamed history yields an empty title, which the renderer localizes and search skips. */
 function sessionTitle(session: SessionSummary): string {
-  if (session.blank) return ''
   const trimmed = session.title?.trim() ?? ''
   return trimmed === '' || OPAQUE_STORED_TITLE_RE.test(trimmed) ? '' : trimmed
 }
@@ -347,11 +355,27 @@ function orderedUngrouped(
   })
 }
 
+/** Visible Sessions of the computer group, newest first. */
+function computerMembers(
+  list: SessionListState,
+  archived: ReadonlySet<SessionId>,
+  archivedFilter: ArchivedFilter,
+  pinned: ReadonlySet<SessionId>,
+): SessionSummary[] {
+  const operating = list.ids.filter((id) => {
+    const session = list.byId[id]
+    return session !== undefined && computerPlaceOf(list, id) !== undefined
+      && sessionVisible(session, archived, archivedFilter, pinned)
+  })
+  return orderByRecency(operating, list.byId).map(id => list.byId[id] as SessionSummary)
+}
+
 /**
  * Group Sessions by Workspace: one group per caller-ordered entity, with
  * members resolved from caller-ordered sessionIds. Sessions outside every
  * Workspace trail in the browser-local Ungrouped order, which falls back to
- * recency before that order is initialized.
+ * recency before that order is initialized. Sessions operating a computer
+ * form one last group instead.
  */
 function groupByWorkspace(
   list: SessionListState,
@@ -361,7 +385,6 @@ function groupByWorkspace(
   ungroupedOrder: readonly string[] | undefined,
   pinned: ReadonlySet<SessionId>,
 ): Group[] {
-  const current = mainSessionId(list)
   const groups: Group[] = []
   const accounted = new Set<SessionId>()
   for (const workspace of workspaces) {
@@ -370,7 +393,8 @@ function groupByWorkspace(
       const summary = list.byId[id]
       if (summary === undefined) continue // account may lead the list pull; the row appears when the summary lands
       accounted.add(id)
-      if (!sessionVisible(summary, current, archived, archivedFilter, pinned)) continue
+      if (!sessionVisible(summary, archived, archivedFilter, pinned)) continue
+      if (computerPlaceOf(list, id) !== undefined) continue
       members.push(summary)
     }
     // The archived-only view lists archives, not the Workspace inventory, so
@@ -384,7 +408,8 @@ function groupByWorkspace(
   const stray = list.ids
     .map(id => list.byId[id])
     .filter((s): s is SessionSummary =>
-      s !== undefined && !accounted.has(s.id) && sessionVisible(s, current, archived, archivedFilter, pinned))
+      s !== undefined && !accounted.has(s.id) && computerPlaceOf(list, s.id) === undefined
+      && sessionVisible(s, archived, archivedFilter, pinned))
   if (stray.length > 0) {
     groups.push(buildGroup(
       UNGROUPED_KEY,
@@ -394,6 +419,10 @@ function groupByWorkspace(
       '',
       orderedUngrouped(stray, ungroupedOrder, list.byId),
     ))
+  }
+  const operating = computerMembers(list, archived, archivedFilter, pinned)
+  if (operating.length > 0) {
+    groups.push(buildGroup(COMPUTER_GROUP_KEY, undefined, undefined, undefined, '', operating))
   }
   return groups
 }
@@ -405,6 +434,9 @@ function visiblePendingKind(kind: string | undefined): SessionPendingInteraction
     case 'plan-review':
     case 'question':
       return kind
+    // An approval kept in the Inbox waits for the same decision as a live one.
+    case 'stored-approval':
+      return 'approval'
     default:
       return undefined
   }
@@ -433,10 +465,11 @@ function sessionNode(
 ): SessionNode {
   const status = statuses.get(s.id)
   const pendingInteraction = visiblePendingKind(status?.pendingInteraction?.kind)
+  const computer = computerPlaceOf(list, s.id)
   return {
+    ...(computer === undefined ? {} : { computer }),
     id: s.id,
     title: sessionTitle(s),
-    blank: s.blank,
     running: status?.running ?? s.running,
     runningSubagentCount: runningChildCount(list, s.id, statuses),
     completed: status?.completionUnread === true,
@@ -453,9 +486,8 @@ function sessionNode(
  *
  * Every group shows, except that the archived-only filter drops groups
  * without visible members; sessions populate under expanded groups with
- * pinned rows leading in the selected local order. Blank sessions are
- * excluded except for the selected provisional New Session row; archived
- * sessions keep their slots and appear per the archived filter. Content
+ * pinned rows leading in the selected local order. Sessions without a first
+ * message are excluded; archived sessions keep their slots and appear per the archived filter. Content
  * search lives outside this derivation (see {@link deriveSearchResults}).
  * @param list - sessions list snapshot (`mainView` retention feeds containsCurrent).
  * @param workspaces - real Workspaces in Host group order with caller-projected Session order.
@@ -477,7 +509,7 @@ export function deriveGroups(
   const current = mainSessionId(list)
   const currentGroup = current === undefined
     ? undefined
-    : owningGroupKey(workspaces, current)
+    : listedGroupKey(list, workspaces, current)
   const groups: GroupNode[] = []
   for (const g of groupByWorkspace(list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder, pinned)) {
     const expanded = expandedGroups.has(g.key)
@@ -502,7 +534,7 @@ export function deriveGroups(
 /**
  * Select complete flat-list membership, independently of archive visibility.
  * @param list - sessions list snapshot.
- * @returns known ordinary Session ids, including archives and only the current blank.
+ * @returns known ordinary Session ids, including archives.
  */
 export function sessionMemberIds(list: SessionListState): SessionId[] {
   return visibleSessionIds(list, [], 'show')
@@ -514,7 +546,7 @@ export function sessionMemberIds(list: SessionListState): SessionId[] {
  * @param archivedSessionIds - registry-global archive set.
  * @param archivedFilter - archived-row visibility choice.
  * @param pinnedSessionIds - registry-global pin set for the pinned filter.
- * @returns known visible Session ids in list order, including ordinary forks and only the current blank.
+ * @returns known visible Session ids in list order, including ordinary forks.
  */
 export function visibleSessionIds(
   list: SessionListState,
@@ -524,10 +556,9 @@ export function visibleSessionIds(
 ): SessionId[] {
   const archived = new Set(archivedSessionIds)
   const pinned = new Set(pinnedSessionIds)
-  const current = mainSessionId(list)
   return list.ids.filter((id) => {
     const s = list.byId[id]
-    return s !== undefined && sessionVisible(s, current, archived, archivedFilter, pinned)
+    return s !== undefined && sessionVisible(s, archived, archivedFilter, pinned)
   })
 }
 
@@ -538,7 +569,7 @@ export function visibleSessionIds(
  * @param sessionIds - complete account members in the selected order, including hidden archives.
  * @param rowState - registry-global pin and archive sets plus the archived filter.
  * @param statuses - unified UI status by Session.
- * @returns flat rows in sectioned order with current status indicators.
+ * @returns flat rows in sectioned order with current status indicators, without the computer group's Sessions.
  */
 export function deriveFlat(
   list: SessionListState,
@@ -548,15 +579,49 @@ export function deriveFlat(
 ): SessionNode[] {
   const archived = new Set(rowState.archivedSessionIds)
   const pinned = new Set(rowState.pinnedSessionIds)
-  const current = mainSessionId(list)
   const members = sessionIds.flatMap((id) => {
     const session = list.byId[id]
-    return session !== undefined && sessionVisible(session, current, archived, rowState.archivedFilter, pinned)
+    return session !== undefined && computerPlaceOf(list, id) === undefined
+      && sessionVisible(session, archived, rowState.archivedFilter, pinned)
       ? [session]
       : []
   })
   return sectionMembers(members, pinned, archived)
     .map(session => sessionNode(session, list, statuses, pinned, archived))
+}
+
+/**
+ * Derive the computer group listed under the flat list.
+ * @param list - sessions list snapshot.
+ * @param rowState - registry-global pin and archive sets plus the archived filter.
+ * @param statuses - unified UI status by Session.
+ * @param expanded - whether the group is unfolded.
+ * @returns the group, or undefined when no visible Session operates a computer.
+ */
+export function deriveComputerGroup(
+  list: SessionListState,
+  rowState: SessionRowState,
+  statuses: SessionStatuses,
+  expanded: boolean,
+): GroupNode | undefined {
+  const archived = new Set(rowState.archivedSessionIds)
+  const pinned = new Set(rowState.pinnedSessionIds)
+  const members = computerMembers(list, archived, rowState.archivedFilter, pinned)
+  if (members.length === 0) return undefined
+  const current = mainSessionId(list)
+  return {
+    key: COMPUTER_GROUP_KEY,
+    workspaceId: undefined,
+    cwd: undefined,
+    createdAt: undefined,
+    label: '',
+    sessionCount: members.length,
+    expanded,
+    containsCurrent: current !== undefined && members.some(session => session.id === current),
+    sessions: expanded
+      ? sectionMembers(members, pinned, archived).map(session => sessionNode(session, list, statuses, pinned, archived))
+      : [],
+  }
 }
 
 /**
@@ -589,7 +654,6 @@ export function deriveSearchResults(
   if (q === '') return { items: [], hasMore: false }
   const archived = new Set(archivedSessionIds)
   const pinned = new Set(pinnedSessionIds)
-  const current = mainSessionId(list)
 
   const workspaceBySession = new Map<SessionId, string>()
   for (const workspace of workspaces) {
@@ -607,9 +671,7 @@ export function deriveSearchResults(
   const local: SessionSummary[] = []
   for (const id of list.ids) {
     const summary = list.byId[id]
-    // Blank placeholders never match a query (their canonical title displays
-    // localized, so matching it would tie search to one language).
-    if (summary === undefined || summary.blank || !sessionVisible(summary, current, archived, archivedFilter, pinned)) continue
+    if (summary === undefined || !sessionVisible(summary, archived, archivedFilter, pinned)) continue
     if (
       sessionTitle(summary).toLowerCase().includes(q)
       || labelOf(summary).toLowerCase().includes(q)
@@ -631,7 +693,7 @@ export function deriveSearchResults(
   for (const summary of orderedLocal) include(summary)
   for (const item of content.items) {
     const summary = list.byId[item.sessionId]
-    if (summary !== undefined && !summary.blank && sessionVisible(summary, current, archived, archivedFilter, pinned)) include(summary)
+    if (summary !== undefined && sessionVisible(summary, archived, archivedFilter, pinned)) include(summary)
   }
 
   return {

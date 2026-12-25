@@ -7,8 +7,8 @@ import { CloudRealtimeSpeechProvider } from './cloud-provider.ts'
 import { LocalStreamingSpeechProvider } from './local-provider.ts'
 
 export { Config, resolveConfig, type ResolvedConfig } from './config.ts'
+export { classifyDownloadFailure as classifyStreamDownloadFailure } from '@moonweaveai/orsus-experimental-speech-to-text'
 export {
-  classifyStreamDownloadFailure,
   downloadArtifact,
   inspectModels,
   loadModelManifest,

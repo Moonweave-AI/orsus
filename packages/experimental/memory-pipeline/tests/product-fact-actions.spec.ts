@@ -4,7 +4,7 @@ import { conflictingGroups, FactId, ResidentId, type MemoryScope } from '@moonwe
 import { SessionId } from '@moonweaveai/orsus-session'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { applyMemoryPipelineBridge } from '../src/cordis-bridge.ts'
-import { createTestPipeline } from './helpers.ts'
+import { createTestPipeline, makePrincipal } from './helpers.ts'
 
 const owner = ResidentId('operator')
 const space = { layer: 'space', id: 'work' } as const
@@ -38,6 +38,8 @@ it('edits the selected scope and keeps metadata, source links and explicit contr
   const fact = await add(space)
   const list = async () => (await memory.listFacts({ resident: owner, scopes: [space], limit: 20 })).items
   expect(await list()).toMatchObject([{ id: fact, pinned: true, paused: false }])
+  const [created] = (await memory.getFactHistory(owner, fact, [space])).versions
+  expect(created?.firstRecordedFrom).toEqual(created?.recordedFrom)
   await memory.setFactPinned(owner, fact, false, [space])
   await memory.pauseFact(owner, fact, true, 'orsus', [space])
   const statement = 'Keep project files in the blue folder.'
@@ -56,6 +58,7 @@ it('edits the selected scope and keeps metadata, source links and explicit contr
   for (const id of [fact, edited, verified]) {
     const history = await memory.getFactHistory(owner, id, [space, session])
     expect(history.versions.map(row => row.id)).toEqual([verified, edited, fact])
+    expect(history.versions[2]).toMatchObject({ revision: 2, firstRecordedFrom: created?.recordedFrom })
     expect(history.sourceObservations?.map(row => row.content).sort())
       .toEqual([statement, 'Keep project files in the green folder.'].sort())
   }
@@ -262,4 +265,109 @@ it.each([
   const { items } = await memory.listFacts({ resident: owner, scopes: [space], limit: 10 })
   expect(items).toMatchObject([{ statement: expected, epistemicStatus: 'supported' }])
   await expect(engine.resolveConflict(owner, { ...request, scope: space })).rejects.toMatchObject({ code: 'MEMORY_FACT_NOT_FOUND' })
+})
+
+async function disputed() {
+  const host = await fixture()
+  const folder = (statement: string) => host.memory.remember({
+    resident: owner, scope: space, statement, entities: ['Project'], entity: 'Project',
+    predicate: 'folder', source, validFrom: then, trust: 'internal',
+  })
+  const older = await folder('Green folder')
+  const newer = await folder('Blue folder')
+  const statements = async () => (await host.memory.listFacts({ resident: owner, scopes: [space], limit: 10 })).items
+  return { ...host, older, newer, statements }
+}
+
+it('keeps the fact shown as known when a person keeps it', async () => {
+  const { engine, older, statements } = await disputed()
+  const [item] = await engine.listConflicts(owner, [space])
+  expect(item?.existingFactId).toBe(older)
+  await engine.resolveConflict(owner, { targetFactId: item!.existingFactId, resolution: 'keep_fact', scope: space })
+  expect(await statements()).toMatchObject([{ statement: 'Green folder', epistemicStatus: 'supported' }])
+})
+
+it('keeps a disputed fact whose counterpart was forgotten', async () => {
+  const { engine, older, newer, statements } = await disputed()
+  await engine.forgetWithClosure(owner, { scope: space, factIds: [older] })
+  const [item] = await engine.listConflicts(owner, [space])
+  expect(item).toMatchObject({ targetFactId: newer, existingFactId: newer, existingStatement: 'Blue folder' })
+  expect(item?.candidateStatement).toBeUndefined()
+  await engine.resolveConflict(owner, { targetFactId: item!.existingFactId, resolution: 'keep_fact', scope: space })
+  expect(await statements()).toMatchObject([{ statement: 'Blue folder', epistemicStatus: 'supported' }])
+})
+
+it.each([false, true])('calls the later recorded of two supported facts new, listed reversed: %s', async (reversed) => {
+  const { engine, storage, older, newer } = await disputed()
+  const list = storage.listFacts.bind(storage)
+  vi.spyOn(storage, 'listFacts').mockImplementation(async (input) => {
+    const rows = (await list(input)).map(row => ({ ...row, epistemic_status: 'supported' as const }))
+    return rows.toSorted((a, b) => (a.fact_id === older ? -1 : b.fact_id === older ? 1 : 0) * (reversed ? -1 : 1))
+  })
+  expect(await engine.listConflicts(owner, [space])).toMatchObject([{
+    targetFactId: newer, existingFactId: older, existingStatement: 'Green folder', candidateStatement: 'Blue folder',
+  }])
+})
+
+const single = (statement: string) => ({
+  resident: owner, scope: space, statement, entities: ['Project'], entity: 'Project', predicate: 'folder',
+  source, validFrom: then, trust: 'internal' as const,
+})
+
+it('makes an edited fact single-valued when the edit names its entity and predicate', async () => {
+  const { memory, add, storage } = await fixture()
+  const fact = await add(space)
+  const edited = await memory.updateFact(owner, fact, {
+    statement: 'Blue folder', entity: 'Project', predicate: 'folder', scope: space, at: later,
+  })
+  const [row] = await storage.listFacts({ tenant_id: 'default', namespaces: ['team:work'], fact_id: edited })
+  expect(row).toMatchObject({ cardinality: 'single', subject_id: 'Project', predicate: 'folder' })
+})
+
+it('corrects a multiple-valued fact without naming a claim slot', async () => {
+  const { add, pipeline, storage } = await fixture()
+  const fact = await add(space)
+  const principal = makePrincipal('default', ['team:work'])
+  const receipt = await pipeline.ingest(principal, {
+    namespace: 'team:work', idempotency_key: 'fix', source_event_id: 'fix', session_id: 'fix', source_id: 'fixture',
+    speaker_id: 'owner', speaker_role: 'user', content: 'Use the red folder.', event_time: later.toISOString(),
+  })
+  const corrected = await pipeline.correctMemory(principal, {
+    namespace: 'team:work', target_fact_id: fact, corrected_statement: 'Use the red folder.', reason: 'fixture',
+    source_observation_ids: [receipt.observation_id],
+  })
+  const successor = corrected.committed_facts.at(-1)!
+  expect(await storage.listFacts({ tenant_id: 'default', namespaces: ['team:work'], fact_id: successor.fact_id }))
+    .toMatchObject([{ cardinality: 'multiple', statement: 'Use the red folder.' }])
+})
+
+it('lists no conflict for one value and leaves it when a person keeps it', async () => {
+  const { memory, engine, add } = await fixture()
+  const only = await memory.remember(single('Green folder'))
+  const many = await add(space)
+  expect(await engine.listConflicts(owner, [space])).toEqual([])
+  for (const targetFactId of [only, many]) {
+    await expect(engine.resolveConflict(owner, { targetFactId, resolution: 'keep_fact', scope: space }))
+      .resolves.toEqual({ ok: true, factId: targetFactId })
+  }
+  expect((await memory.listFacts({ resident: owner, scopes: [space], limit: 5 })).items.map(item => item.id).toSorted())
+    .toEqual([only, many].toSorted())
+})
+
+it('withdraws a disputed value when a person resolves the contradiction for the supported one', async () => {
+  const { memory, engine } = await fixture()
+  const current = await memory.remember(single('Green folder'))
+  const candidate = await memory.remember(single('Blue folder'))
+  await memory.resolveContradiction(owner, current, [candidate], later, actor, [space])
+  expect(await engine.listConflicts(owner, [space])).toEqual([])
+  expect((await memory.listFacts({ resident: owner, scopes: [space], limit: 5 })).items).toMatchObject([{ id: current }])
+})
+
+it('reports a verified restatement the store does not confirm', async () => {
+  const { memory, storage } = await fixture()
+  await memory.remember(single('Green folder'))
+  const commit = storage.commitConsolidation.bind(storage)
+  vi.spyOn(storage, 'commitConsolidation').mockImplementationOnce(commit).mockResolvedValueOnce([])
+  await expect(memory.remember({ ...single('Green folder'), source: { ...source, seq: 10 }, trust: 'verified' }))
+    .rejects.toThrow('The fact could not be confirmed.')
 })

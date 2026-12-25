@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/right-panel-column/guide.md
+/:
+  en: 2fc8d13616d21436
+  zh: 37769c6c19a6f3e0
+/the-right-panel-is-a-column-beside-the-conversation-and-no-longer-covers-the-window:
+  en: 655a126197a6505a
+  zh: a7366438e5f8ef46
+/the-right-panel-is-a-column-beside-the-conversation-and-no-longer-covers-the-window/change:
+  en: 5b3b10b4fc84f762
+  zh: 7dc55acca5646563
+/the-right-panel-is-a-column-beside-the-conversation-and-no-longer-covers-the-window/migration:
+  en: c5f25bf5fbabfb9d
+  zh: cde35e6a72ed57f7

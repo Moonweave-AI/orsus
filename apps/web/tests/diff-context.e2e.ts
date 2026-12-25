@@ -7,7 +7,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandTurnProcesses, newEnglishPage, saveFailureShot } from './support.ts'
+import { expandTurnProcesses, newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const ROOT = fileURLToPath(new URL('../../../snapshots', import.meta.url))
 const MODE = webSnapshotMode()
@@ -42,10 +42,10 @@ describe.skipIf(MODE === 'record').each(CASES)('web e2e: $name', (scenario) => {
 
   it('keeps collapsed and expanded counts consistent with the displayed diff', async () => {
     onTestFailed(() => saveFailureShot(page, `web-e2e-${scenario.name}`))
-    const group = page.locator('[role="treeitem"]').first()
+    const group = page.locator('[data-row-key] > [role="button"]').first()
     await group.waitFor({ timeout: 15_000 })
-    await group.click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(group)
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     await page.getByText('DONE', { exact: true }).waitFor({ timeout: 15_000 })
     await expandTurnProcesses(page)
     const edit = page.locator('[data-variant="edit"]')

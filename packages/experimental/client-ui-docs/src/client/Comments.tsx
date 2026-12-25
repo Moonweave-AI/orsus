@@ -3,23 +3,21 @@
  * canonical PersonAvatar, `orsus://` EntityRichText rendering, and `@` mention autocomplete.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pencil } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
 import {
-  EntityRichText, IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular,
-  QuietField, kit, Button, EmptyState,
+  EntityRichText, IconCloseOutlineRegular, QuietField, kit, EmptyState, isComposingKey, useUnmountSave,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
-import { ago, personOf } from './people.ts'
+import { personOf } from './people.ts'
 import type { CommentAnchor, CommentEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, IconButton, PersonAvatar, Segmented } = kit
+const { Badge, IconButton, Menu, PeekFrame, PersonAvatar, Segmented } = kit
 
-/** Props of {@link CommentsPanel}. */
+/** Props of {@link CommentsPanel} and {@link CommentThreads}. */
 export interface CommentsPanelProps {
   readonly t: DocsT
-  readonly lang: string
   readonly now: number
   readonly commands: DocsController
   readonly docId: string
@@ -29,19 +27,31 @@ export interface CommentsPanelProps {
   readonly report: (outcome: Outcome, done?: string) => void
 }
 
-/** One input row: text field, optional `@` mention autocomplete inserting canonical `orsus://` links, and send on Enter. */
-function Composer({
+/**
+ * One input row: text field, optional `@` mention autocomplete inserting canonical `orsus://` links, and send on Enter.
+ * @param props - copy, the people to mention, the writing member and their avatar size, and the send command, which
+ * answers whether the text was stored.
+ * @returns the row.
+ */
+export function CommentComposer({
   t,
   label,
   placeholder,
   people,
   onSend,
+  self,
+  avatarSize = 22,
+  autoFocus,
 }: {
   readonly t: DocsT
   readonly label: string
   readonly placeholder: string
   readonly people: readonly Person[]
   readonly onSend: (text: string) => Promise<boolean>
+  /** The member writing, shown beside the field. */
+  readonly self?: Person | undefined
+  readonly avatarSize?: number | undefined
+  readonly autoFocus?: boolean | undefined
 }): ReactNode {
   const [text, setText] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
@@ -90,7 +100,8 @@ function Composer({
               onMouseDown={(event) => { event.preventDefault(); pickMention(person) }}
               onClick={() => { pickMention(person) }}
             >
-              <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} online={person.online} size={18} />
+              <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar}
+                online={person.kind === 'agent' && person.online} size={18} presence />
               <span className={css.grow}>{person.name}</span>
               {person.kind === 'agent' ? <Badge>{t('person.agent')}</Badge> : null}
             </button>
@@ -98,13 +109,17 @@ function Composer({
         </div>
       )}
       <div className={css.composer}>
+        {self === undefined ? null : <PersonAvatar id={self.id} name={self.name} kind={self.kind} avatar={self.avatar}
+          size={avatarSize} presence />}
         <input
+          autoFocus={autoFocus}
           value={text}
           aria-label={label}
           placeholder={placeholder}
           aria-expanded={mentionCandidates.length > 0}
           onChange={(event) => { setText(event.target.value) }}
           onKeyDown={(event) => {
+            if (isComposingKey(event)) return
             if (mentionCandidates.length > 0) {
               if (event.key === 'ArrowDown') {
                 event.preventDefault()
@@ -131,118 +146,163 @@ function Composer({
             if (event.key === 'Enter') { event.preventDefault(); void send() }
           }}
         />
-        <Button size="sm" variant="ghost" disabled={text.trim() === ''} onClick={() => { void send() }}>{t('comments.send')}</Button>
       </div>
     </div>
   )
 }
 
+const commentsOf = (comments: readonly CommentEntity[], docId: string): readonly CommentEntity[] =>
+  comments.filter(comment => comment.on.kind === 'doc' && comment.on.id === docId)
+
+const countOf = (mine: readonly CommentEntity[], threads: readonly CommentEntity[]): number =>
+  threads.length + mine.filter(reply => threads.some(item => item.id === reply.parent)).length
+
 /**
- * Render the comments of one doc.
+ * Render the comments of one doc in the page's side panel.
  * @param props - the doc's comments, the selection to anchor to, and the commands.
- * @returns the column.
+ * @returns the panel.
  */
-export function CommentsPanel({ t, lang, now, commands, docId, comments, people, anchor, report }: CommentsPanelProps): ReactNode {
+export function CommentsPanel(props: CommentsPanelProps): ReactNode {
+  const { t, commands, docId, comments } = props
+  const mine = commentsOf(comments, docId)
+  const open = mine.filter(comment => comment.parent === undefined && comment.resolved !== true)
+  return (
+    <aside className={css.commentsPanel} aria-label={t('comments.title')}>
+      <PeekFrame variant="panel" title={`${t('comments.title')} ${countOf(mine, open)}`} onClose={() => { commands.toggleComments() }}>
+        <CommentThreads {...props} />
+      </PeekFrame>
+    </aside>
+  )
+}
+
+/**
+ * Render comment threads and the field that adds one. Inside a page (`inline`) an empty list draws nothing, and the
+ * open and resolved tabs appear once a thread is resolved.
+ * @param props - the doc's comments, the selection to anchor to, the commands, and the placement.
+ * @returns the threads.
+ */
+export function CommentThreads({
+  t, now, commands, docId, comments, people, anchor, report, inline = false,
+}: CommentsPanelProps & { readonly inline?: boolean }): ReactNode {
   const [tab, setTab] = useState<'open' | 'resolved'>('open')
   const [editing, setEditing] = useState<{ readonly id: string; readonly value: string } | null>(null)
-  const mine = comments.filter(comment => comment.on.kind === 'doc' && comment.on.id === docId)
+  const [replyingTo, setReplyingTo] = useState<string | null>(null)
+  const mine = commentsOf(comments, docId)
   const top = mine.filter(comment => comment.parent === undefined)
   const open = top.filter(comment => comment.resolved !== true)
   const resolved = top.filter(comment => comment.resolved === true)
   const shown = tab === 'open' ? open : resolved
+  const avatarSize = inline ? 20 : 22
   const person = (id: string): Person => personOf(people, id)
   const send = async (text: string, extra: Record<string, string | CommentAnchor>): Promise<boolean> => {
     const outcome = await commands.run('createComment', { on: { kind: 'doc', id: docId }, text, ...extra })
     report(outcome)
     return outcome.ok
   }
+  const owed = useUnmountSave()
   const commitEdit = async (comment: CommentEntity, next: string): Promise<void> => {
+    owed.drop()
     setEditing(null)
     const trimmed = next.trim()
     if (trimmed === '' || trimmed === comment.text) return
     report(await commands.run('editComment', { id: comment.id, text: trimmed }))
   }
   const entry = (comment: CommentEntity, thread: boolean): ReactNode => {
-    const who = person(comment.by)
+    const visitor = comment.publicVisitor === true
+    const who: Person = visitor
+      ? { id: comment.by, name: comment.visitorName ?? t('comments.visitor'), kind: 'human', self: false }
+      : person(comment.by)
     const isEditing = editing?.id === comment.id
     return (
       <div key={comment.id} className={css.comment}>
-        <PersonAvatar id={who.id} name={who.name} kind={who.kind} avatar={who.avatar} online={who.online} size={24} />
+        <PersonAvatar id={who.id} name={who.name} kind={who.kind} avatar={who.avatar}
+          online={who.kind === 'agent' && who.online} size={avatarSize} presence />
         <div className={css.commentBody}>
           <div className={css.commentHead}>
-            <span className={css.name}>{who.name}</span>
-            {who.kind === 'agent' ? <Badge>{t('person.agent')}</Badge> : null}
-            <span className={css.caption}>{ago(lang, comment.at, now)}{comment.edited === true ? ` · ${t('comments.edited')}` : ''}</span>
-            <span className={css.grow} />
-            <span className={css.commentActions}>
-              {who.self && (
-                <IconButton icon={Pencil} size="xs" label={t('comments.edit')} onClick={() => { setEditing({ id: comment.id, value: comment.text }) }} />
-              )}
-              {thread ? <IconButton icon={IconCheckOutlineRegular} size="xs" label={t(comment.resolved === true ? 'comments.reopen' : 'comments.resolve')}
-                onClick={() => { void commands.run('resolveComment', { id: comment.id, resolved: comment.resolved !== true }).then(report) }} /> : null}
-              <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('comments.delete')} onClick={() => { void commands.run('deleteComment', { id: comment.id }).then(report) }} />
-            </span>
+            <b className={css.commentName}>{who.name}</b>
+            {who.kind === 'agent' ? <> <Badge>{t('person.agent')}</Badge></> : null}
+            {visitor ? <> <Badge>{t('comments.publicVisitor')}</Badge></> : null}
+            <span className={css.commentWhen}> · {kit.relativeAgeText(t, comment.at, now)}{comment.edited === true ? ` · ${t('comments.edited')}` : ''}</span>
           </div>
           {isEditing ? (
-            <QuietField
-              autoFocus
-              value={editing.value}
-              label={t('comments.edit')}
-              width="100%"
-              onChange={(value) => { setEditing({ id: comment.id, value }) }}
-              onBlur={() => { void commitEdit(comment, editing.value) }}
-            />
+            <span onKeyDown={(event) => {
+              if (event.key !== 'Escape' || isComposingKey(event)) return
+              event.preventDefault()
+              event.stopPropagation()
+              owed.drop()
+              setEditing(null)
+            }}
+            >
+              <QuietField
+                autoFocus
+                value={editing.value}
+                label={t('comments.edit')}
+                width="100%"
+                onChange={(value) => { setEditing({ id: comment.id, value }); owed.hold(() => { void commitEdit(comment, value) }) }}
+                onBlur={() => { void commitEdit(comment, editing.value) }}
+              />
+            </span>
           ) : (
-            <p className={css.commentText}><EntityRichText text={comment.text} size="sm" /></p>
+            <p className={css.commentText}>{visitor ? comment.text : <EntityRichText text={comment.text} size="sm" />}</p>
+          )}
+          {!thread || comment.anchor === undefined ? null : (
+            <span className={css.caption} data-detached={comment.detached === true || undefined}>
+              <EntityRichText text={comment.detached === true ? t('comments.detached', { quote: comment.anchor.quote }) : `“${comment.anchor.quote}”`} size="sm" />
+            </span>
           )}
         </div>
+        <span className={css.commentActions}>
+          <Menu align="end" label={t('comments.actions')}
+            trigger={p => <IconButton ref={p.ref} icon={Ellipsis} size="xs" label={t('comments.actions')} aria-expanded={p.open} onClick={p.onClick} />}
+            items={[
+              ...(visitor ? [] : thread && comment.resolved !== true ? [{ id: 'reply', label: t('comments.reply'), onSelect: () => { setReplyingTo(comment.id) } }] : []),
+              ...(thread && !visitor ? [{ id: 'resolve', label: t(comment.resolved === true ? 'comments.reopen' : 'comments.resolve'), onSelect: () => { void commands.run('resolveComment', { id: comment.id, resolved: comment.resolved !== true }).then(report) } }] : []),
+              ...(who.self ? [{ id: 'edit', label: t('comments.edit'), onSelect: () => { setEditing({ id: comment.id, value: comment.text }) } }] : []),
+              ...(visitor ? [] : [{ type: 'sep' as const }]),
+              { id: 'delete', label: t('comments.delete'), danger: true, onSelect: () => { void commands.run('deleteComment', { id: comment.id }).then(report) } },
+            ]} />
+        </span>
       </div>
     )
   }
   const thread = (comment: CommentEntity): ReactNode => (
     <div key={comment.id} className={css.thread} data-resolved={comment.resolved === true || undefined}>
-      {comment.anchor === undefined ? null : <blockquote className={css.quoteRef} data-detached={comment.detached === true || undefined}>
-        <span className={css.caption}>
-          <EntityRichText text={comment.detached === true ? t('comments.detached', { quote: comment.anchor.quote }) : comment.anchor.quote} size="sm" />
-        </span></blockquote>}
       {entry(comment, true)}
       {mine.filter(reply => reply.parent === comment.id).map(reply => entry(reply, false))}
-      {comment.resolved === true ? null : <Composer t={t} label={t('comments.reply')} placeholder={t('comments.reply')} people={people} onSend={text => send(text, { parent: comment.id })} />}
+      {comment.resolved === true || replyingTo !== comment.id ? null : <CommentComposer t={t} autoFocus label={t('comments.reply')} placeholder={t('comments.reply')} people={people}
+        onSend={async (text) => {
+          const ok = await send(text, { parent: comment.id })
+          if (ok) setReplyingTo(null)
+          return ok
+        }} />}
     </div>
   )
   return (
-    <aside className={css.commentsPanel} aria-label={t('comments.title')}>
-      <header className={css.commentsHead}>
-        <span className={css.commentsTitle}>{t('comments.title')}</span>
-        <span className={css.caption}>{open.length}</span>
-        <span className={css.grow} />
-        <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('close')} onClick={() => { commands.toggleComments() }} />
-      </header>
-      <div className={css.commentsScroll}>
+    <div className={css.commentsBody} data-inline={inline || undefined}>
+      {inline && resolved.length === 0 ? null : (
         <Segmented
-          variant="light"
           value={tab}
           onChange={setTab}
           aria-label={t('comments.title')}
           items={[
-            { id: 'open', label: t('comments.openTab', { count: open.length }) },
-            { id: 'resolved', label: t('comments.resolvedTab', { count: resolved.length }) },
+            { id: 'open', label: t('comments.openTab', { count: countOf(mine, open) }) },
+            { id: 'resolved', label: t('comments.resolvedTab', { count: countOf(mine, resolved) }) },
           ]}
         />
-        {shown.length === 0
-          ? <EmptyState icon={<IconMessagesOutlineRegular size={20} />} title={t('comments.empty.title')} body={t('comments.empty.desc')} />
-          : shown.map(thread)}
-      </div>
-      <footer className={css.commentsFoot}>
-        {anchor === null ? null : <div className={css.quoteRef}><span className={css.caption}><EntityRichText text={anchor.quote} size="sm" /></span>
-          <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('comments.clearAnchor')} onClick={() => { commands.setAnchor(null) }} /></div>}
-        <Composer t={t} label={t('comments.add')} placeholder={anchor === null ? t('comments.mentionPlaceholder') : t('comments.addAnchored')} people={people}
+      )}
+      {shown.length > 0 ? shown.map(thread) : inline ? null
+        : <EmptyState compact illustration="messages" title={t('comments.empty.title')} body={t('comments.empty.desc')} />}
+      {anchor === null ? null : <div className={css.quoteRef}><span className={css.caption}><EntityRichText text={anchor.quote} size="sm" /></span>
+        <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('comments.clearAnchor')} onClick={() => { commands.setAnchor(null) }} /></div>}
+      <div className={css.commentsAdd}>
+        <CommentComposer t={t} self={people.find(item => item.self)} avatarSize={avatarSize} label={t('comments.add')}
+          placeholder={inline ? t('db.commentPh') : anchor === null ? t('comments.mentionPlaceholder') : t('comments.addAnchored')} people={people}
           onSend={async (text) => {
             const ok = await send(text, anchor === null ? {} : { anchor })
             if (ok) commands.setAnchor(null)
             return ok
           }} />
-      </footer>
-    </aside>
+      </div>
+    </div>
   )
 }

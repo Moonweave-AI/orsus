@@ -1,0 +1,4 @@
+# Register the standalone Auto preset, which the auto-review row leaves off by default.
+- id: auto-review
+  config:
+    registerAutoPreset: true

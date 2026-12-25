@@ -68,7 +68,7 @@ function remoteHelperOf(connection: RemoteHelperConnection): Extract<RemoteHelpe
 
 describe.skipIf(skipReason !== undefined)('Apple container owner-local expected acceptance', () => {
   it('provisions two isolated VMs, verifies helper RPC, passes all isolation probes, and cleans up', async () => {
-    const tempRoot = await mkdtemp('/tmp/dsh-ac-e2e-')
+    const tempRoot = await mkdtemp('/tmp/orsus-ac-e2e-')
     const volumesDir = join(tempRoot, 'vol')
     const socketsDir = join(tempRoot, 'sock')
     const clock = createFakeClock(new Date())

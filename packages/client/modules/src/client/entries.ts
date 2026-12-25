@@ -8,12 +8,20 @@ import { ReleaseChangeGate, type ClientReleaseChange } from './release-change.ts
 import { notifySubscribers } from './notify.ts'
 import { removeOwnedStyles, tearDownEntryFiber } from './entry-lifecycle.ts'
 
+/** One package that is not active on this page. */
+export interface ClientEntryFailure {
+  readonly id: string
+  readonly message: string
+  /** Loaded without an error, but a service it needs is absent on this page. */
+  readonly waiting?: true
+}
+
 /** Page-local failures do not change the Host's bundle enablement. */
 export interface ClientEntryState {
   /** True while a snapshot, retry or code replacement is being applied. */
   readonly syncing: boolean
   /** Package ids and errors from the latest reconciliation. */
-  readonly failures: readonly { readonly id: string; readonly message: string }[]
+  readonly failures: readonly ClientEntryFailure[]
 }
 
 /** Module-table capabilities used within serialized entry operations. */
@@ -235,7 +243,7 @@ export class ClientEntries {
     if (loader === undefined) throw new Error('client-modules: entries have not started')
     const manifest = this.desired
     this.publish({ syncing: true, failures: [] })
-    const failures: { id: string; message: string }[] = []
+    const failures: ClientEntryFailure[] = []
     this.index.update(manifest, this.managed.keys())
     const wanted = new Set(manifest.plugins.map(row => row.id))
     for (const [id, entry] of this.managed) {
@@ -276,7 +284,7 @@ export class ClientEntries {
       try {
         if (entry.fiber === undefined) throw new Error(`client-modules: ${id} import failed (see console)`)
         await entry.fiber.await()
-        failures.push({ id, message: `client-modules: ${id} is waiting for activation` })
+        failures.push({ id, message: `client-modules: ${id} is waiting for activation`, waiting: true })
       } catch (error) {
         failures.push({ id, message: String(error) })
       }

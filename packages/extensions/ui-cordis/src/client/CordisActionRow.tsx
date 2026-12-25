@@ -1,11 +1,10 @@
 /** Localized cards for `cordis_stop` and `cordis_undefine`. */
 
-import {
-  IconInspectOutlineRegular, IconStopFillRegular, IconTrashOutlineRegular,
-} from '@moonweaveai/orsus-client-ui-primitives'
+import { IconStopFillRegular, IconTrashOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import { cordisActionCard } from './card-model.ts'
+import { CordisInspectButton } from './CordisInspectButton.tsx'
 import css from './CordisRunRow.module.css'
 import { CordisPreparingRow } from './CordisPreparingRow.tsx'
 
@@ -38,11 +37,7 @@ function StartedCordisActionRow({ callId, toolName, block, inspect, t }: Exclude
         <span className={css.title}>{t(remove ? 'row.removeTitle' : 'row.stopTitle')}</span>
         <span className={css.separator} aria-hidden />
         <span className={card.errorSummary === null ? css.summary : css.error}>{summary}</span>
-        {inspect !== undefined && (
-          <button type="button" className={css.inspect} aria-label={t('action.inspect')} onClick={inspect}>
-            <IconInspectOutlineRegular />
-          </button>
-        )}
+        <CordisInspectButton inspect={inspect} t={t} />
       </div>
       {card.output !== null && <pre className={css.output}>{card.output}</pre>}
     </div>

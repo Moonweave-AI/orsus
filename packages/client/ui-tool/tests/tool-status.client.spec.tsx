@@ -9,7 +9,7 @@ import type { StartedToolCall, ToolResultNode } from '@moonweaveai/orsus-client-
 import { useDisclosure } from '@moonweaveai/orsus-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { ToolRow } from '../src/client/tool/components/ToolRow.tsx'
 import { ToolStatus, formatToolDuration } from '../src/client/tool/components/ToolStatus.tsx'
-import { toolTiming } from '../src/client/tool/models/tool-call-model.ts'
+import { toolRowModel, toolTiming } from '../src/client/tool/models/tool-call-model.ts'
 
 afterEach(() => {
   cleanup()
@@ -51,6 +51,17 @@ describe('toolTiming', () => {
 })
 
 describe('ToolStatus', () => {
+  it('reads a call that waits for approval as waiting, never failed or running', () => {
+    const call = { args: PartialArguments.fromText('{}'), callId: 'c', name: 'bash', subCalls: [] }
+    const open = toolRowModel('bash', { ...call, phase: 'start', awaitingApproval: true, argsRaw: '{}', turn: 1, step: 1, time: 5000 })
+    const held = toolRowModel('bash', {
+      ...call, kind: 'tool-result', seq: 1, time: 7000, call: null, callTime: 5000, content: [], isError: false, heldForApproval: true,
+    })
+    expect([open.state, held.state]).toEqual(['waiting', 'waiting'])
+    const view = render(<ToolStatus state="waiting" timing={{ startTime: 8000, endTime: null }} t={t} />)
+    expect(view.getByText('等待批准')).toBeTruthy()
+  })
+
   it('ticks while running and freezes the recorded duration once settled', () => {
     vi.useFakeTimers()
     vi.setSystemTime(10_000)

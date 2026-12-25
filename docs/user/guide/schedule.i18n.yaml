@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/schedule.md
 /schedule-reminders:
-  en: c3cb91d1d53b7603
-  zh: 715ced3f1a2e9dd5
+  en: 4a260c4ffd92f389
+  zh: 411f9060760ba1ca
 /schedule-reminders/summary:
   en: 4495ffc8505bb2c8
   zh: afa8b72d965a6367
@@ -24,8 +24,8 @@
   en: 9d1b7cac576c2733
   zh: 0048f235056532b6
 /schedule-reminders/further-exploration:
-  en: 1c0ffe5841b8d0e2
-  zh: 61c348f351b98c21
+  en: c304adf671225a0a
+  zh: 3c4e89bf4d729cd6
 /schedule-reminders/dev-note:
   en: b75c8458928b72b9
   zh: 003ba4e17b4b5269

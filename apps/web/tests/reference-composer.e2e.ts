@@ -31,7 +31,9 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, pinBrowserClock, saveFailureShot, WEB_FIXTURE_TIME, writeComposerDraft } from './support.ts'
+import {
+  connectFreshWorkspace, newEnglishPage, pinBrowserClock, saveFailureShot, WEB_FIXTURE_TIME, writeComposerDraft, sidebarRows,
+} from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/reference-composer', import.meta.url))
 const MENU_EXPECTED = join(SNAPSHOT_DIR, 'menu.expected.md')
@@ -39,13 +41,16 @@ const ORDER_EXPECTED = join(SNAPSHOT_DIR, 'order.expected.md')
 const MODE = webSnapshotMode()
 const SOURCE_SESSION_ID = 'reference-source-session'
 const TARGET_SESSION_ID = 'reference-order-target-session'
+// The menu and the chip never show a raw Session id: a Session the Host has no title for is "New session".
+const UNTITLED_SESSION = 'New session'
 
 async function settledSourceOption(menu: Locator): Promise<Locator> {
   await expect.poll(
     () => menu.getByRole('option', { name: new RegExp(TARGET_SESSION_ID) }).count(),
     { timeout: 15_000 },
   ).toBe(0)
-  const source = menu.getByRole('option', { name: new RegExp(SOURCE_SESSION_ID) })
+  // The query is the source Session's id, so its row is the only dated Session row left.
+  const source = menu.getByRole('option', { name: new RegExp(`^${UNTITLED_SESSION} .+ · `) })
   await expect.poll(() => source.count(), { timeout: 15_000 }).toBe(1)
   return source
 }
@@ -183,6 +188,8 @@ describe.skipIf(MODE === 'record')('web e2e: file and session references through
 
     await writeComposerDraft(page, input, '@')
     await expect.poll(() => menu.getByRole('option').count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+    // Each source answers on its own; the last one replaces the loading row.
+    await menu.getByRole('status', { name: 'Loading…' }).waitFor({ state: 'detached', timeout: 15_000 })
     // Session rows are dated from the live Host list, so their age bucket
     // advances while the suite runs.
     const snapshot = await captureStableAria(
@@ -197,10 +204,11 @@ describe.skipIf(MODE === 'record')('web e2e: file and session references through
     expect(snapshot).not.toContain('text: reference Files & folders')
     expect(snapshot).toContain('reference.txt')
     // A seed reaches disk as a log alone, and the Host labels a session from
-    // its projections: no checkpoint, so the row is its id. The fixture's own
+    // its projections: no checkpoint, so the row is untitled. The fixture's own
     // title (`Research notes`) is unreachable here by construction, and the
     // package suite owns the titled paths.
-    expect(snapshot).toContain(SOURCE_SESSION_ID)
+    expect(snapshot).toContain(`option "${UNTITLED_SESSION} {{cwd}}`)
+    expect(snapshot).not.toContain(SOURCE_SESSION_ID)
     expect(snapshot).not.toContain('Research notes')
     expect(snapshot).not.toContain('text: Subagents')
 
@@ -223,9 +231,9 @@ describe.skipIf(MODE === 'record')('web e2e: file and session references through
     await writeComposerDraft(page, input, '@reference-source')
     await (await settledSourceOption(menu)).click()
     const sessionReference = page.locator('[data-composer-chip]').last()
-    await expect.poll(() => sessionReference.textContent()).toBe(SOURCE_SESSION_ID)
+    await expect.poll(() => sessionReference.textContent()).toBe(UNTITLED_SESSION)
     await expect.poll(() => sessionReference.locator('svg').count()).toBe(1)
-    await expect.poll(() => input.textContent()).toBe(`${SOURCE_SESSION_ID} `)
+    await expect.poll(() => input.textContent()).toBe(`${UNTITLED_SESSION} `)
 
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
@@ -254,9 +262,9 @@ describe.skipIf(MODE === 'record')('web e2e: file and session references through
     // the intact file chip.
     const chips = input.locator('[data-composer-chip]')
     await expect.poll(() => chips.count()).toBe(2)
-    await expect.poll(() => chips.first().textContent()).toBe(SOURCE_SESSION_ID)
+    await expect.poll(() => chips.first().textContent()).toBe(UNTITLED_SESSION)
     await expect.poll(() => chips.last().textContent()).toBe('reference.txt')
-    await expect.poll(() => input.textContent()).toBe(`${SOURCE_SESSION_ID} reference.txt `)
+    await expect.poll(() => input.textContent()).toBe(`${UNTITLED_SESSION} reference.txt `)
 
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
@@ -396,14 +404,14 @@ describe.skipIf(MODE === 'record')('web e2e: file and session references through
 
   it('renders the direct message while retaining the following recall only in the log', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-reference-order'))
-    const group = page.getByRole('treeitem', { name: /Ungrouped/ })
+    const group = sidebarRows(page, { name: /Ungrouped/ })
     await group.waitFor({ timeout: 15_000 })
     if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
     // Both logs were written behind the running Host and have no cache rows, so
     // cold listing uses their shared Workspace fallback. Explicit creation
     // times keep the target first without opening either body for a title.
     const groupSection = group.locator('xpath=ancestor::*[contains(@class, "groupSection")][1]')
-    const target = groupSection.locator('[role="treeitem"]').nth(1)
+    const target = groupSection.locator('[data-row-key] > [role="button"]').nth(1)
     await target.waitFor({ timeout: 15_000 })
     await target.click()
     await page.locator('[data-chat-flow-kind="user"]').filter({ hasText: 'Research notes' }).waitFor({ timeout: 15_000 })

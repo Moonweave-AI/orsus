@@ -35,7 +35,8 @@ function mount() {
   return props
 }
 const more = (item: RegExp): void => {
-  fireEvent.click(screen.getByRole('button', { name: 'More' }))
+  // The page's own menu comes before the rows' menus of the same name.
+  fireEvent.click(screen.getAllByRole('button', { name: 'More' })[0]!)
   fireEvent.click(screen.getByRole('menuitem', { name: item }))
 }
 const called = (props: ReturnType<typeof mount>, action: string) => (
@@ -78,10 +79,23 @@ describe('More menu dialogs', () => {
     fireEvent.change(field, { target: { value: 'Public beta' } })
     fireEvent.blur(field)
     await waitFor(() => { expect(called(props, 'updateMilestone')[0]).toMatchObject({ id: 'm1', patch: { title: 'Public beta' } }) })
-    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Date' })[1] as HTMLElement)
-    fireEvent.click(screen.getAllByRole('gridcell')[10] as HTMLElement)
+    fireEvent.change(within(dialog).getAllByLabelText('Date')[1] as HTMLElement, { target: { value: '2026-12-11' } })
     fireEvent.click(within(dialog).getByLabelText('Delete milestone'))
     await waitFor(() => { expect(called(props, 'deleteMilestone')[0]).toEqual({ id: 'm1' }) })
+  })
+
+  it.each([
+    [/Milestones/, 'Milestones', 'New milestone name', 'createMilestone'],
+    [/Manage labels/, 'Manage labels', 'New label name', 'label.create'],
+  ])('sends one new record when Enter is pressed again in %s', (item, title, label, action) => {
+    const props = mount()
+    more(item)
+    props.act.mockReturnValue(new Promise(() => undefined))
+    const field = within(screen.getByRole('dialog', { name: title })).getByLabelText(label)
+    fireEvent.change(field, { target: { value: 'GA' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(called(props, action)).toHaveLength(1)
   })
 
   it('restores and purges trashed tasks', async () => {
@@ -167,8 +181,7 @@ describe('More menu dialogs', () => {
     fireEvent.change(within(dialog).getByLabelText('Project name'), { target: { value: 'Launch 2' } })
     fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'About' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'At risk' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Due date' }))
-    fireEvent.click(screen.getAllByRole('gridcell')[15] as HTMLElement)
+    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: '2026-12-16' } })
     fireEvent.click(within(dialog).getByText('Save'))
     await waitFor(() => { expect(called(props, 'updateProject')[0]).toMatchObject({ id: 'launch', patch: { health: 'risk', description: 'About' } }) })
     expect(called(props, 'renameProject')[0]).toEqual({ id: 'launch', name: 'Launch 2' })
@@ -217,7 +230,7 @@ describe('More menu dialogs', () => {
   it('cancels a task with a reason and merges two selected tasks', async () => {
     const props = mount()
     fireEvent.contextMenu(document.querySelector('[data-row="CAN-1"]') as HTMLElement)
-    fireEvent.click(await screen.findByText('Cancel task'))
+    fireEvent.click(await screen.findByText('Cancel task…'))
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'dup' } })
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel task' }))
     await waitFor(() => { expect(called(props, 'cancelTask')[0]).toMatchObject({ id: 'CAN-1', reason: 'dup' }) })
@@ -228,5 +241,32 @@ describe('More menu dialogs', () => {
     fireEvent.click(within(dialog).getAllByRole('radio')[1] as HTMLElement)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }))
     await waitFor(() => { expect(called(props, 'mergeTasks')).toHaveLength(1) })
+  })
+})
+
+describe('a dialog of the page', () => {
+  it('closes when an address change shows another tab', () => {
+    const props = containerProps({ project: ready([project()]), task: ready(tasks), label: ready(labels) })
+    const page = (tab: 'tasks' | 'projects') => (
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <ProjectsContainer {...props} useWorkTab={select => select(tab)} />
+      </kit.LabToastContext.Provider>
+    )
+    const { rerender } = render(page('tasks'))
+    more(/Manage labels/)
+    expect(screen.getByRole('dialog', { name: 'Manage labels' })).toBeDefined()
+    rerender(page('projects'))
+    expect(screen.queryByRole('dialog', { name: 'Manage labels' })).toBeNull()
+  })
+})
+
+describe('a label name closed without a blur', () => {
+  it('is stored', async () => {
+    const props = mount()
+    more(/Manage labels/)
+    const dialog = screen.getByRole('dialog', { name: 'Manage labels' })
+    fireEvent.change(within(dialog).getAllByLabelText('Label name')[0] as HTMLElement, { target: { value: 'Defect' } })
+    cleanup()
+    await waitFor(() => { expect(called(props, 'label.rename')[0]).toEqual({ id: 'bug', name: 'Defect' }) })
   })
 })

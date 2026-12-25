@@ -1,32 +1,21 @@
 /**
- * Antigravity-style `Start` Workbench Home replacing `sidebar.right.tab.guide`.
- * Provides the unified URL/file search bar, six-entry workbench launcher, and live Session context sections.
+ * New-tab page replacing `sidebar.right.tab.guide`: a search bar for files and addresses, the four tools, and
+ * suggestions from the Session's running background tasks and working tree.
  * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/StartGuide
  */
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import {
-  FileCode2,
-  GitCompareArrows,
-  Globe,
-  MessageSquarePlus,
-  Puzzle,
-  Search,
-  Terminal,
-  Cpu,
-  Layers,
-} from 'lucide-react'
-import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/client'
-import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import type {} from '@moonweaveai/orsus-client-ui-sidebar-browser/client'
-import type { SidebarRightOpenTab, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { FileCode2, Folder, GitCompareArrows, Globe, MessageSquare, Search, SquareTerminal } from 'lucide-react'
 import type { JobsSnapshot } from '@moonweaveai/orsus-api-job-controller/client'
+import type {} from '@moonweaveai/orsus-client-ui-sidebar-browser/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { JobView } from '@moonweaveai/orsus-jobs/view'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { fetchGitStatus, type WorkbenchFetch } from './api.ts'
 import type { NS } from './locales.ts'
-import css from './Workbench.module.css'
+import css from './StartGuide.module.css'
+import { Button, isComposingKey, SearchField } from '@moonweaveai/orsus-client-ui-primitives'
 
 const WEB_TLD_PATTERN = /\.(?:com|org|net|io|dev|ai|app|co|gov|edu|local|me|xyz|gg|sh|so|cloud|tech|site|page)(?:\/|$)/i
 const CODE_EXT_PATTERN = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|css|scss|html|yml|yaml|toml|py|rs|go|java|rb|sh|sql|txt)$/i
@@ -61,21 +50,35 @@ export function classifyStartQuery(raw: string): StartQueryTarget | undefined {
   return { kind: 'file', query: trimmed }
 }
 
+// Terminal color sequences start with the escape character.
+const ANSI_SEQUENCE = /\u001b\[[0-9;]*m/g
+const LOCAL_SITE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+[^\s"'<>)\]]*/g
+
+/**
+ * The address a running background task last printed for a site served on this device.
+ * @param output - printed output of the running tasks, in roster order.
+ * @returns the last loopback address with a port, or `undefined` when no task printed one.
+ */
+export function runningSite(output: readonly string[]): string | undefined {
+  for (let index = output.length - 1; index >= 0; index -= 1) {
+    const found = output[index]?.replace(ANSI_SEQUENCE, '').match(LOCAL_SITE)?.at(-1)
+    // A server that listens on every interface is reached through the loopback name.
+    if (found !== undefined) return found.replace(/[.,;:]+$/, '').replace('//0.0.0.0', '//localhost')
+  }
+  return undefined
+}
+
 /** Services injected into the Start guide chain entry. */
 export interface StartGuideInjected {
-  /** Navigate to the Customize / Plugins panel. */
-  readonly openPlugins: () => void
-  /** Focus an existing right-sidebar tab inside the active Session. */
-  readonly focusTab: (sessionId: SessionId, tabId: TabId) => void
-  /** Open a child subagent session for inspection. */
-  readonly openSubagent: (address: SubagentAddress) => void
+  /** Workspace paths matching a term, ranked by the Host's file search; empty when the search fails. */
+  readonly searchFiles: (sessionId: SessionId, query: string, signal: AbortSignal) => Promise<readonly string[]>
+  /** Keep the Session's background tasks current; returns the release. */
+  readonly watchJobs: (sessionId: SessionId) => () => void
+  /** Follow one task's printed output; returns the release. */
+  readonly observeJob: (sessionId: SessionId, job: JobView['id']) => () => void
+  readonly hooks: { readonly jobs: ObservableSnapshot<JobsSnapshot> }
   /** Optional HTTP carrier override for unit tests. */
   readonly fetcher?: WorkbenchFetch
-  /** Reactive sidebar tab inventory and optional background job snapshot. */
-  readonly hooks: {
-    readonly openTabs: ObservableSnapshot<readonly SidebarRightOpenTab[]>
-    readonly jobs: ObservableSnapshot<JobsSnapshot>
-  }
 }
 
 /** Full props received by {@link StartGuide}. */
@@ -84,252 +87,161 @@ export type StartGuideProps =
   & PropsLocale<typeof NS>
   & InjectFace<StartGuideInjected>
 
-/**
- * Render the Session right-sidebar Start workbench home.
- * @param props - runtime Session/tab hooks, localized copy, and workbench callbacks.
- * @returns the Start launcher and live Session context sections.
- */
-export function StartGuide(props: StartGuideProps): ReactNode {
-  const {
-    sessionId,
-    useTabInfo,
-    useOpenTabs,
-    useJobs,
-    useProjection,
-    openPlugins,
-    focusTab,
-    openSubagent,
-    fetcher,
-    t,
-  } = props
+const TOOLS = [
+  { kind: 'files', icon: Folder, label: 'guide.tool.files' },
+  { kind: 'browser', icon: Globe, label: 'guide.tool.browser' },
+  { kind: 'side-chat', icon: MessageSquare, label: 'guide.tool.sideChat' },
+  { kind: 'terminal', icon: SquareTerminal, label: 'guide.tool.terminal' },
+] as const
 
+/** Changed files suggested before anything is typed. */
+const SUGGESTED_FILES = 2
+/** Matching files listed for a term. */
+const MATCHED_FILES = 8
+
+/** One suggestion row: a glyph, a name, and what it is. */
+function Suggestion({ icon: Icon, name, detail, launcher, open }: {
+  readonly icon: typeof Folder
+  readonly name: string
+  readonly detail: string
+  readonly launcher: string
+  readonly open: () => void
+}): ReactNode {
+  return (
+    <button type="button" className={css.suggestion} data-workbench-suggestion={launcher} onClick={open}>
+      <Icon size={16} aria-hidden="true" />
+      <span className={css.suggestionText}>{name}<small>{detail}</small></span>
+    </button>
+  )
+}
+
+/**
+ * Render the new-tab page of the right sidebar.
+ * @param props - Session and tab hooks, localized copy and the optional HTTP carrier.
+ * @returns the search bar, tools and suggestions.
+ */
+export function StartGuide({
+  sessionId, useTabInfo, searchFiles, watchJobs, observeJob, useJobs, fetcher, t,
+}: StartGuideProps): ReactNode {
   const { tab } = useTabInfo()
-  const openTabs = useOpenTabs(tabs => tabs.filter(entry => entry.sessionId === sessionId))
-  const jobRows = useJobs(snapshot => snapshot.rows[sessionId] ?? [])
-  const subagentCatalog = useProjection('subagentCatalog')
+  useEffect(() => watchJobs(sessionId), [sessionId, watchJobs])
+  const running = useJobs(snapshot => (snapshot.rows[sessionId] ?? [])
+    .filter(job => job.status === 'running').map(job => job.id).join('\n'))
+  useEffect(() => {
+    const releases = running === '' ? [] : running.split('\n').map(id => observeJob(sessionId, id as JobView['id']))
+    return () => { for (const release of releases) release() }
+  }, [observeJob, running, sessionId])
+  const site = useJobs(snapshot => runningSite(running.split('\n').map(id => snapshot.observed[id]?.text ?? '')))
   const [query, setQuery] = useState('')
-  const [changedCount, setChangedCount] = useState(0)
+  const [changed, setChanged] = useState<readonly string[]>([])
 
   useEffect(() => {
     const controller = new AbortController()
-    void fetchGitStatus(sessionId, controller.signal, fetcher)
-      .then((status) => {
-        if (!status.ok || !status.isRepo) {
-          setChangedCount(0)
-          return
-        }
-        const unique = new Set<string>([
-          ...status.staged.map(item => item.path),
-          ...status.unstaged.map(item => item.path),
-          ...status.untracked.map(item => item.path),
-        ])
-        setChangedCount(unique.size)
-      })
-      .catch(() => {
-        // Non-repo or aborted requests quietly omit the badge count.
-      })
+    setChanged([])
+    fetchGitStatus(sessionId, controller.signal, fetcher).then((status) => {
+      if (controller.signal.aborted || !status.ok || !status.isRepo) return
+      const entries = [...status.unstaged, ...status.staged, ...status.untracked]
+      setChanged([...new Set(entries.filter(entry => entry.status !== 'D').map(entry => entry.path))])
+    }, (_unavailable: unknown) => {
+      // Suggestions are optional: without a Git answer the page offers the tools alone.
+    })
     return () => { controller.abort() }
   }, [sessionId, fetcher])
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault()
-    const target = classifyStartQuery(query)
+  const [found, setFound] = useState<{ readonly term: string; readonly paths: readonly string[] } | null>(null)
+
+  const term = query.trim().toLowerCase()
+  const fileTerm = classifyStartQuery(query)?.kind === 'url' ? '' : query.trim()
+  useEffect(() => {
+    if (fileTerm === '') return
+    const controller = new AbortController()
+    searchFiles(sessionId, fileTerm, controller.signal).then((paths) => {
+      if (!controller.signal.aborted) setFound({ term: fileTerm, paths })
+    }, (_unavailable: unknown) => {
+      // The changed files that match are still listed, and the Files tab can search the tree.
+      if (!controller.signal.aborted) setFound({ term: fileTerm, paths: [] })
+    })
+    return () => { controller.abort() }
+  }, [fileTerm, searchFiles, sessionId])
+  const target = classifyStartQuery(query)
+  const url = target?.kind === 'url' ? target.url : undefined
+  const matches = found?.term === fileTerm ? found.paths : []
+  const files = url !== undefined ? [] : term === '' ? changed.slice(0, SUGGESTED_FILES)
+    : [...new Set([...changed.filter(path => path.toLowerCase().includes(term)), ...matches])].slice(0, MATCHED_FILES)
+  const review = term === '' && changed.length > 0
+  const siteName = site === undefined ? '' : site.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  const shownSite = url === undefined && siteName.toLowerCase().includes(term) ? site : undefined
+
+  const openFile = (path: string): void => { tab.actions.openTab('files', { replaceTab: true, params: { path } }) }
+  const openAddress = (address: string): void => { tab.actions.openTab('browser', { replaceTab: true, params: { url: address } }) }
+  const findFiles = (text: string): void => { tab.actions.openTab('files', { replaceTab: true, params: { query: text } }) }
+
+  // The Enter that commits an input-method composition must not reach the field's submit.
+  const holdComposing = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (isComposingKey(event)) event.stopPropagation()
+  }
+  const submit = (): void => {
     if (target === undefined) return
-    if (target.kind === 'url') {
-      tab.actions.openTab('browser', { replaceTab: true, params: { url: target.url } })
-    } else {
-      tab.actions.openTab('files', { replaceTab: true, params: { query: target.query } })
-    }
+    if (target.kind === 'url') openAddress(target.url)
+    else if (files[0] !== undefined) openFile(files[0])
+    else if (shownSite !== undefined) openAddress(shownSite)
+    else findFiles(target.query)
   }
 
-  const sideChatTabs = openTabs.filter(entry => entry.kind === 'side-chat')
-  const terminalTabs = openTabs.filter(entry => entry.kind === 'terminal')
-  const subagentEntries = Array.isArray(subagentCatalog) ? subagentCatalog : []
-
   return (
-    <div className={css.startRoot} data-workbench-start="">
-      <form className={css.searchForm} onSubmit={handleSubmit} role="search">
-        <Search size={15} className={css.searchIcon} aria-hidden="true" />
-        <input
-          type="text"
-          className={css.searchInput}
-          value={query}
-          onChange={(event) => { setQuery(event.target.value) }}
-          placeholder={t('guide.searchPlaceholder')}
-          aria-label={t('guide.searchAria')}
-          data-workbench-start-input=""
-        />
-      </form>
-
-      <div className={css.launcherList} role="list" aria-label={t('guide.launcherAria')}>
-        <button
-          type="button"
-          className={css.launcherRow}
-          data-workbench-launcher="review"
-          onClick={() => { tab.actions.openTab('review', { replaceTab: true }) }}
-        >
-          <span className={css.launcherIcon} aria-hidden="true"><GitCompareArrows size={16} /></span>
-          <span className={css.launcherText}>
-            <span className={css.launcherTitle}>{t('guide.review.title')}</span>
-            <span className={css.launcherDesc}>{t('guide.review.description')}</span>
-          </span>
-          {changedCount > 0 && (
-            <span className={css.badge} data-workbench-review-badge="">
-              {t('guide.badge.changes', { count: changedCount })}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          className={css.launcherRow}
-          data-workbench-launcher="files"
-          onClick={() => { tab.actions.openTab('files', { replaceTab: true }) }}
-        >
-          <span className={css.launcherIcon} aria-hidden="true"><FileCode2 size={16} /></span>
-          <span className={css.launcherText}>
-            <span className={css.launcherTitle}>{t('guide.files.title')}</span>
-            <span className={css.launcherDesc}>{t('guide.files.description')}</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={css.launcherRow}
-          data-workbench-launcher="terminal"
-          onClick={() => { tab.actions.openTab('terminal', { replaceTab: true }) }}
-        >
-          <span className={css.launcherIcon} aria-hidden="true"><Terminal size={16} /></span>
-          <span className={css.launcherText}>
-            <span className={css.launcherTitle}>{t('guide.terminal.title')}</span>
-            <span className={css.launcherDesc}>{t('guide.terminal.description')}</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={css.launcherRow}
-          data-workbench-launcher="browser"
-          onClick={() => { tab.actions.openTab('browser', { replaceTab: true }) }}
-        >
-          <span className={css.launcherIcon} aria-hidden="true"><Globe size={16} /></span>
-          <span className={css.launcherText}>
-            <span className={css.launcherTitle}>{t('guide.browser.title')}</span>
-            <span className={css.launcherDesc}>{t('guide.browser.description')}</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={css.launcherRow}
-          data-workbench-launcher="side-chat"
-          onClick={() => { tab.actions.openTab('side-chat', { replaceTab: true }) }}
-        >
-          <span className={css.launcherIcon} aria-hidden="true"><MessageSquarePlus size={16} /></span>
-          <span className={css.launcherText}>
-            <span className={css.launcherTitle}>{t('guide.sideChat.title')}</span>
-            <span className={css.launcherDesc}>{t('guide.sideChat.description')}</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={css.launcherRow}
-          data-workbench-launcher="plugins"
-          onClick={() => { openPlugins() }}
-        >
-          <span className={css.launcherIcon} aria-hidden="true"><Puzzle size={16} /></span>
-          <span className={css.launcherText}>
-            <span className={css.launcherTitle}>{t('guide.plugins.title')}</span>
-            <span className={css.launcherDesc}>{t('guide.plugins.description')}</span>
-          </span>
-        </button>
+    <div className={css.root} data-workbench-start="">
+      <div className={css.launchpad}>
+        <div onKeyDownCapture={holdComposing}
+          ref={(node) => { node?.querySelector('input')?.setAttribute('data-workbench-start-input', '') }}>
+          <SearchField className={css.omni ?? ''} value={query} onChange={setQuery} onSubmit={submit}
+            ariaLabel={t('guide.search')} clearLabel={t('search.clear')} />
+        </div>
+        {term === '' && (
+          <section>
+            <h3>{t('guide.open')}</h3>
+            <div className={css.tools}>
+              {TOOLS.map(({ kind, icon: Icon, label }) => (
+                <button key={kind} type="button" data-workbench-launcher={kind}
+                  onClick={() => { tab.actions.openTab(kind, { replaceTab: true }) }}>
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{t(label)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        {(term !== '' || files.length > 0 || review || shownSite !== undefined) && (
+          <section className={css.suggested}>
+            <h3>{t(term === '' ? 'guide.suggested' : 'guide.results')}</h3>
+            {url !== undefined && (
+              <Suggestion icon={Globe} launcher="address" name={url} detail={t('guide.openInBrowser')} open={() => { openAddress(url) }} />
+            )}
+            {shownSite !== undefined && (
+              <Suggestion icon={Globe} launcher="site" name={siteName} detail={t('guide.website')}
+                open={() => { openAddress(shownSite) }} />
+            )}
+            {files.map((path) => {
+              const slash = path.lastIndexOf('/')
+              return (
+                <Suggestion key={path} icon={FileCode2} launcher="file" name={path.slice(slash + 1)}
+                  detail={path.slice(0, slash + 1)} open={() => { openFile(path) }} />
+              )
+            })}
+            {review && (
+              <Button size="xs" className={css.reviewLink} data-workbench-suggestion="review"
+                icon={<GitCompareArrows size={14} aria-hidden="true" />}
+                onClick={() => { tab.actions.openTab('review', { replaceTab: true }) }}>
+                {t('guide.review.title')}
+                <small>{t('guide.badge.changes', { count: changed.length })}</small>
+              </Button>
+            )}
+            {url === undefined && files.length === 0 && shownSite === undefined && term !== '' && (
+              <Suggestion icon={Search} launcher="find" name={t('guide.findInFiles', { query: query.trim() })}
+                detail={t('guide.tool.files')} open={() => { findFiles(query.trim()) }} />
+            )}
+          </section>
+        )}
       </div>
-
-      {subagentEntries.length > 0 && (
-        <section className={css.section} data-workbench-section="subagents">
-          <h3 className={css.sectionHeading}>{t('guide.section.subagents')}</h3>
-          <div className={css.contextList}>
-            {subagentEntries.map(entry => (
-              <button
-                key={entry.id}
-                type="button"
-                className={css.contextItem}
-                title={t('guide.inspectSubagent')}
-                onClick={() => {
-                  openSubagent({
-                    parentSessionId: sessionId,
-                    childSessionId: entry.id,
-                    mode: entry.mode === 'external' ? 'unknown' : entry.mode,
-                  })
-                }}
-              >
-                <Cpu size={14} aria-hidden="true" />
-                <span className={css.contextItemLabel}>{formatReadableSessionTitle(entry.label, t('overview.subagentFallback'))}</span>
-                <span className={css.contextItemMeta}>{entry.mode}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {sideChatTabs.length > 0 && (
-        <section className={css.section} data-workbench-section="side-questions">
-          <h3 className={css.sectionHeading}>{t('guide.section.sideQuestions')}</h3>
-          <div className={css.contextList}>
-            {sideChatTabs.map((entry, idx) => (
-              <button
-                key={entry.tabId}
-                type="button"
-                className={css.contextItem}
-                title={t('guide.openTab')}
-                onClick={() => { focusTab(sessionId, entry.tabId) }}
-              >
-                <MessageSquarePlus size={14} aria-hidden="true" />
-                <span className={css.contextItemLabel}>
-                  {`${t('tab.sideChat')} #${idx + 1}`}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {(terminalTabs.length > 0 || jobRows.length > 0) && (
-        <section className={css.section} data-workbench-section="background-tasks">
-          <h3 className={css.sectionHeading}>{t('guide.section.backgroundTasks')}</h3>
-          <div className={css.contextList}>
-            {terminalTabs.map((entry, idx) => (
-              <button
-                key={entry.tabId}
-                type="button"
-                className={css.contextItem}
-                title={t('guide.openTab')}
-                onClick={() => { focusTab(sessionId, entry.tabId) }}
-              >
-                <Terminal size={14} aria-hidden="true" />
-                <span className={css.contextItemLabel}>
-                  {`${t('guide.task.terminal')} #${idx + 1}`}
-                </span>
-              </button>
-            ))}
-            {jobRows.map(job => (
-              <button
-                key={job.id}
-                type="button"
-                className={css.contextItem}
-                onClick={() => { tab.actions.openTab('terminal') }}
-              >
-                <Layers size={14} aria-hidden="true" />
-                <span className={css.contextItemLabel}>{job.label || t('guide.task.job')}</span>
-                <span className={css.contextItemMeta}>
-                  {job.status === 'running' ? t('guide.status.running') : t('guide.status.idle')}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   )
 }

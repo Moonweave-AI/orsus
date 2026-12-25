@@ -1,6 +1,6 @@
 /** Public company job lists, keyword search and exact detail from Chinese recruitment sites. */
 import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
-import { JSDOM } from 'jsdom'
+import { htmlParser } from '../html-parser.ts'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../public-api.ts'
 import type { FeedRoute } from '../routes.ts'
@@ -23,7 +23,7 @@ const bossJobPath = /^\/job_detail\/([A-Za-z0-9_-]{8,128}~{0,2})\.html$/
 const maimaiBrandPath = /^\/(?:n\/online\/)?brand\/home\/([A-Za-z0-9]{6,24})\/?$/
 
 function readDocument<T>(body: string, parse: (document: Document) => T): T {
-  const { window } = new JSDOM(body)
+  const { window } = new (htmlParser().JSDOM)(body)
   try {
     return parse(window.document)
   } finally {

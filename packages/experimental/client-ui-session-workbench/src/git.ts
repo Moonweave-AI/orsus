@@ -7,7 +7,7 @@
 import { readFile, rm, stat } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
-import { confinePath, PathConfinementError, resolveSessionCwd } from './cwd.ts'
+import { confinePath, PathConfinementError, resolveRecordedSessionCwd, resolveSessionCwd } from './cwd.ts'
 import type {
   WorkbenchDiffHunk,
   WorkbenchDiffLine,
@@ -332,6 +332,7 @@ interface GitExecResult {
   readonly stderr: string
 }
 
+/** Run Git in `cwd`. Path arguments are taken literally, so a name such as `[id].tsx` selects only that file. */
 async function runGit(
   subprocess: SubprocessRuntime,
   cwd: string,
@@ -340,7 +341,7 @@ async function runGit(
 ): Promise<GitExecResult> {
   const gitBin = await subprocess.resolveExecutable('git', undefined, signal)
   const handle = subprocess.spawn({
-    argv: [gitBin, ...args],
+    argv: [gitBin, '--literal-pathspecs', ...args],
     cwd,
     stdio: {
       stdin: 'ignore',
@@ -354,6 +355,15 @@ async function runGit(
   const stdout = handle.collected.stdout?.readFrom(0).text ?? ''
   const stderr = handle.collected.stderr?.readFrom(0).text ?? ''
   return { exitCode: outcome.exitCode, stdout, stderr }
+}
+
+/** Rewrite entry paths from the repository root to the workspace folder at `prefix` inside it. */
+function insideWorkspace(entries: readonly WorkbenchGitFileEntry[], prefix: string): WorkbenchGitFileEntry[] {
+  return entries.map(entry => ({
+    ...entry,
+    path: entry.path.slice(prefix.length),
+    ...(entry.oldPath === undefined ? {} : { oldPath: entry.oldPath.slice(prefix.length) }),
+  }))
 }
 
 async function countUntrackedLines(cwd: string, relativePath: string): Promise<{ added: number; binary: boolean }> {
@@ -375,7 +385,8 @@ async function countUntrackedLines(cwd: string, relativePath: string): Promise<{
 }
 
 /**
- * Handle `GET /api/workbench.git.status?sessionId=...`.
+ * Handle `GET /api/workbench.git.status?sessionId=...`. Only files inside the Session's workspace folder are
+ * reported, with paths relative to it, also when the repository starts above that folder.
  * @param request - authenticated incoming HTTP request.
  * @param ctx - Host Cordis context with `subprocess`.
  * @returns JSON status response with branch and per-file numstat counts.
@@ -387,7 +398,7 @@ export async function handleWorkbenchGitStatus(request: Request, ctx: Context): 
     return jsonResponse({ ok: false, error: 'session workspace directory not found' } satisfies WorkbenchGitStatusResponse, 404)
   }
   try {
-    const statusRun = await runGit(ctx.subprocess, cwd, ['status', '--porcelain=v2', '--branch', '-z'], request.signal)
+    const statusRun = await runGit(ctx.subprocess, cwd, ['status', '--porcelain=v2', '--branch', '-z', '--', '.'], request.signal)
     if (statusRun.exitCode !== 0) {
       if (/not a git repository/i.test(statusRun.stderr)) {
         return jsonResponse({
@@ -405,16 +416,21 @@ export async function handleWorkbenchGitStatus(request: Request, ctx: Context): 
       return jsonResponse({ ok: false, error: statusRun.stderr.trim() || 'git status failed' } satisfies WorkbenchGitStatusResponse, 500)
     }
 
-    const [unstagedNumstat, stagedNumstat] = await Promise.all([
-      runGit(ctx.subprocess, cwd, ['diff', '--numstat', '-z'], request.signal),
-      runGit(ctx.subprocess, cwd, ['diff', '--cached', '--numstat', '-z'], request.signal),
+    const [unstagedNumstat, stagedNumstat, prefixRun] = await Promise.all([
+      runGit(ctx.subprocess, cwd, ['diff', '--numstat', '-z', '--', '.'], request.signal),
+      runGit(ctx.subprocess, cwd, ['diff', '--cached', '--numstat', '-z', '--', '.'], request.signal),
+      runGit(ctx.subprocess, cwd, ['rev-parse', '--show-prefix'], request.signal),
     ])
+    if (prefixRun.exitCode !== 0) {
+      return jsonResponse({ ok: false, error: prefixRun.stderr.trim() || 'git rev-parse failed' } satisfies WorkbenchGitStatusResponse, 500)
+    }
+    const prefix = prefixRun.stdout.replace(/\n$/u, '')
     const parsed = parsePorcelainV2Status(
       statusRun.stdout,
       stagedNumstat.exitCode === 0 ? parseNumstatZ(stagedNumstat.stdout) : new Map(),
       unstagedNumstat.exitCode === 0 ? parseNumstatZ(unstagedNumstat.stdout) : new Map(),
     )
-    const untracked = await Promise.all(parsed.untracked.map(async (entry) => {
+    const untracked = await Promise.all(insideWorkspace(parsed.untracked, prefix).map(async (entry) => {
       const counts = await countUntrackedLines(cwd, entry.path)
       return {
         ...entry,
@@ -430,8 +446,8 @@ export async function handleWorkbenchGitStatus(request: Request, ctx: Context): 
       upstream: parsed.upstream,
       ahead: parsed.ahead,
       behind: parsed.behind,
-      staged: parsed.staged,
-      unstaged: parsed.unstaged,
+      staged: insideWorkspace(parsed.staged, prefix),
+      unstaged: insideWorkspace(parsed.unstaged, prefix),
       untracked,
     } satisfies WorkbenchGitStatusResponse)
   } catch (error: unknown) {
@@ -567,7 +583,8 @@ export async function handleWorkbenchGitAct(request: Request, ctx: Context): Pro
   if (sessionId.length === 0 || !isGitAction(action)) {
     return jsonResponse({ ok: false, error: 'sessionId and valid action are required' } satisfies WorkbenchGitActResponse, 400)
   }
-  const cwd = await resolveSessionCwd(ctx, sessionId)
+  // These actions change files, so they need the directory the Session itself records.
+  const cwd = await resolveRecordedSessionCwd(ctx, sessionId)
   if (cwd === undefined) {
     return jsonResponse({ ok: false, error: 'session workspace directory not found' } satisfies WorkbenchGitActResponse, 404)
   }
@@ -575,12 +592,12 @@ export async function handleWorkbenchGitAct(request: Request, ctx: Context): Pro
   try {
     switch (action) {
       case 'stage-all': {
-        const res = await runGit(ctx.subprocess, cwd, ['add', '-A'], request.signal)
+        const res = await runGit(ctx.subprocess, cwd, ['add', '-A', '--', '.'], request.signal)
         if (res.exitCode !== 0) return jsonResponse({ ok: false, error: res.stderr.trim() || 'git add failed' }, 500)
         return jsonResponse({ ok: true } satisfies WorkbenchGitActResponse)
       }
       case 'unstage-all': {
-        const res = await runGit(ctx.subprocess, cwd, ['restore', '--staged', '.'], request.signal)
+        const res = await runGit(ctx.subprocess, cwd, ['restore', '--staged', '--', '.'], request.signal)
         if (res.exitCode !== 0) {
           const fallback = await runGit(ctx.subprocess, cwd, ['rm', '--cached', '-r', '--', '.'], request.signal)
           if (fallback.exitCode !== 0) {

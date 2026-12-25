@@ -1,8 +1,10 @@
-- dialog "确认启用完全访问？":
-  - heading "确认启用完全访问？" [level=2]
-  - button "关闭"
-  - paragraph: 启用完全访问后，智能体将减少确认步骤，并且可以直接执行更多操作，包括敏感操作、文件修改或外部命令。仅建议在你信任当前任务时使用。
+- dialog "确认启用完全访问权限？":
+  - banner:
+    - heading "确认启用完全访问权限？" [level=2]
+    - button "关闭"
+  - paragraph: 启用完全访问权限后，智能体将可以不受限制地访问互联网和电脑上的任何文件，不再弹出确认步骤。仅建议在你信任当前任务时使用。
   - checkbox "我已了解风险，并愿意继续"
   - text: 我已了解风险，并愿意继续
-  - button "取消"
-  - button "启用完全访问" [disabled]
+  - contentinfo:
+    - button "取消"
+    - button "启用完全访问权限" [disabled]

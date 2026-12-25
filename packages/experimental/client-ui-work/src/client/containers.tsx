@@ -1,19 +1,18 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
 import { createElement, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, ErrorState, kit, localDayOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-store'
 import type { PeekId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Translate } from './locales.ts'
-import { dayOf } from './model.ts'
 import { CancelTaskDialog } from './projects/Dialogs.tsx'
 import { DeleteTaskDialog, taskDrawerMenuItems } from './projects/Flows.tsx'
 import { Peek } from './projects/Peek.tsx'
 import { ProjectsPage } from './projects/Projects.tsx'
 import type { WorkTab } from './projects/Workspace.tsx'
-import { WorkProvider, actions, buildModel, useDo, usePersonOf, useT, type Call, type Task, type WorkModel } from './projects/model.tsx'
+import { WorkProvider, actions, buildModel, useDo, usePersonOf, useT, useWork, type Call, type Task, type WorkModel } from './projects/model.tsx'
 import type { PageState, WorkNavigationProps } from './types.ts'
 import entityCss from './entity-cards.module.css'
 
@@ -47,18 +46,26 @@ export interface ContainerProps extends WorkNavigationProps {
   readonly openCalendar?: (() => void) | undefined
   /** Optional embedded Goals renderer boxed in an object (so snapshot stores never invoke it as an updater). */
   readonly useGoalsEmbed?: SnapshotSelectorHook<{
-    readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null
+    readonly component: ((props: { readonly toolbarHost: HTMLElement | null; readonly peekHost: HTMLElement | null }) => ReactNode) | null
   }> | undefined
-  /** Optional external subscription to switch the active workspace tab. */
-  readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
+  /** Renderer-supplied selector for the tab resolved from the shell URL. */
+  readonly useWorkTab?: SnapshotSelectorHook<WorkTab> | undefined
+  /** Navigate to the selected tab's URL. */
+  readonly onTabChange?: ((tab: WorkTab) => void) | undefined
+  /** Navigate from another tab to a task detail. */
+  readonly openTask?: ((taskId: string) => void) | undefined
   /** Optional external subscription to clear open task and project side peeks. */
   readonly onClearPeek?: ((listener: () => void) => () => void) | undefined
   /** Initial active tab for unified workspace entry points (defaults to `'tasks'`). */
   readonly initialTab?: WorkTab | undefined
   /** Optional callback to create/bind and open a Conversation Session for a task run. */
   readonly openTaskSession?: WorkModel['openTaskSession'] | undefined
+  /** Optional opener of the agents section of Settings. */
+  readonly openAgentSettings?: (() => void) | undefined
   /** Optional reactive selector hook reading whether the workspace week starts on Sunday. */
   readonly useWeekStartsOnSunday?: SnapshotSelectorHook<boolean> | undefined
+  /** Optional reactive selector hook reading whether the shell is showing its own connection bar. */
+  readonly useHostBanner?: SnapshotSelectorHook<boolean> | undefined
 }
 
 function readDocumentWeekStartsSunday(): boolean {
@@ -99,6 +106,21 @@ export function useKinds(
   return views.every(status => status === 'ready') ? 'ready' : 'loading'
 }
 
+/** How often an open page checks whether a new day began. */
+const DAY_CHECK_MS = 60_000
+
+/** Local calendar day, renewed when midnight passes while the page is open. */
+function useToday(now: () => number): number {
+  const [today, setToday] = useState(() => localDayOf(now()))
+  useEffect(() => {
+    const check = (): void => { setToday(localDayOf(now())) }
+    check()
+    const timer = setInterval(check, DAY_CHECK_MS)
+    return () => { clearInterval(timer) }
+  }, [now])
+  return today
+}
+
 /**
  * Projects page bound to the store.
  * @param props - container props.
@@ -107,38 +129,53 @@ export function useKinds(
 function useWorkModel(props: ContainerProps, snapshot: Parameters<typeof buildModel>[0]) {
   const {
     act, t, locale, now, activity, undo,
-    openInboxItem, openProjects, openCalendar, openDoc, openTaskSession, useWeekStartsOnSunday,
+    openInboxItem, openProjects, openCalendar, openDoc, openAgentSettings, openTaskSession, useWeekStartsOnSunday, useHostBanner,
   } = props
   const docWeekStartsSunday = useDocumentWeekStartsSunday()
   const injectedWeekStartsSunday = useWeekStartsOnSunday?.(value => value)
   const weekStartsOnSunday = injectedWeekStartsSunday ?? docWeekStartsSunday
+  const hostBanner = useHostBanner?.(value => value) === true
   const run = useCallback(
     (call: Call, force: boolean): Promise<StoreResult> => act(call.action, call.input as JsonValue, force ? { force } : undefined),
     [act],
   )
+  const today = useToday(now)
   return useMemo(
-    () => buildModel(snapshot, dayOf(now()), run, t, locale, {
+    () => buildModel(snapshot, today, run, t, locale, {
       activity,
       undo,
       weekStartsOnSunday,
+      hostBanner,
       ...(openInboxItem === undefined ? {} : { openInboxItem }),
       ...(openProjects === undefined ? {} : { openProjects }),
       ...(openCalendar === undefined ? {} : { openCalendar }),
       ...(openDoc === undefined ? {} : { openDoc }),
+      ...(openAgentSettings === undefined ? {} : { openAgentSettings }),
       ...(openTaskSession === undefined ? {} : { openTaskSession }),
     }),
     [
-      snapshot, now, run, t, locale, activity, undo, weekStartsOnSunday,
-      openInboxItem, openProjects, openCalendar, openDoc, openTaskSession,
+      snapshot, today, run, t, locale, activity, undo, weekStartsOnSunday, hostBanner,
+      openInboxItem, openProjects, openCalendar, openDoc, openAgentSettings, openTaskSession,
     ],
   )
 }
 
+/**
+ * Bind the workspace store and the shell's selected tab to the Projects page.
+ * @param props - workspace selectors and commands.
+ * @returns the workspace page.
+ */
 export function ProjectsContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal', 'block'])
-  const calendarState = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal'])
+  const state = useKinds(
+    props,
+    snapshot,
+    ['project', 'task', 'label', 'view', 'milestone', 'person'],
+    ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal', 'block', 'schedule', 'automation'],
+  )
+  const calendarState = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal', 'schedule'])
   const goalsComponent = props.useGoalsEmbed?.(value => value.component) ?? null
+  const tab = props.useWorkTab?.(value => value)
   const model = useWorkModel(props, snapshot)
   return (
     <WorkProvider model={model}>
@@ -146,16 +183,18 @@ export function ProjectsContainer(props: ContainerProps) {
         state={state}
         calendarState={calendarState}
         initialTab={props.initialTab}
+        tab={tab}
+        onTabChange={props.onTabChange}
         onRetry={props.refetch}
         onCreateRequest={props.onCreateRequest}
         onFocusTask={props.onFocusTask}
         onFocusProject={props.onFocusProject}
-        onSelectTabRequest={props.onSelectTabRequest}
+        openTask={props.openTask}
         onClearPeek={props.onClearPeek}
         onProjectCrumb={props.onProjectCrumb}
         openDoc={props.openDoc}
-        openGoals={props.openGoals}
-        renderGoals={goalsComponent === null ? undefined : toolbarHost => createElement(goalsComponent, { toolbarHost })}
+        renderGoals={goalsComponent === null ? undefined : (toolbarHost, peekHost) =>
+          createElement(goalsComponent, { toolbarHost, peekHost })}
       />
     </WorkProvider>
   )
@@ -183,10 +222,12 @@ function WorkTaskPeekBody({
   const t = useT()
   const d = useDo()
   const personOf = usePersonOf()
+  const { labels } = useWork()
   const push = kit.useLabToast()
   const [del, setDel] = useState(false)
   const [cancel, setCancel] = useState(false)
   const menu = taskDrawerMenuItems(task, {
+    patch: (change) => { void d.patch(task.id, change) },
     dup: () => {
       void d.create(t('p1Copy', { p1: task.title[0] }), { project: task.project, status: task.status, assignee: task.assignee, labels: task.labels, prio: task.prio, due: task.due, start: task.start }, { quiet: true })
     },
@@ -194,7 +235,7 @@ function WorkTaskPeekBody({
     archive: () => { void d.act(() => actions.archiveTask({ id: task.id }), { ok: t('taskArchived') }) },
     del: () => { setDel(true) },
     onCopy: () => { push({ v: 'success', title: t('linkCopied') }) },
-  }, { t, personOf })
+  }, { t, personOf, labels })
   return (
     <>
       <Peek
@@ -225,7 +266,7 @@ function WorkTaskPeekBody({
 /**
  * Shell SidePeek body for one task (`WORK_TASK_PEEK`).
  * @param props - container props plus the previewed task id.
- * @returns the task detail peek or a localized empty notice when absent.
+ * @returns the task detail peek, or a loading, failed, or not-found view.
  */
 export function WorkTaskPeekContainer(props: ContainerProps & { readonly id: PeekId }) {
   const snapshot = props.useSnapshot(state => state)
@@ -240,10 +281,25 @@ export function WorkTaskPeekContainer(props: ContainerProps & { readonly id: Pee
     if (next !== undefined) props.openTaskPeek?.(next.id)
   }, [props, task, tasks])
   if (task === undefined) {
+    if (state === 'loading') return <div className={entityCss.peekEmpty} role="status">{props.t('loading.label')}</div>
+    if (state === 'error') {
+      return (
+        <ErrorState compact title={props.t('entity.taskLoadFailed')} desc={props.t('error.desc')}
+          retryLabel={props.t('error.retry')} onRetry={props.refetch} />
+      )
+    }
+    const { openProjects, closePeek } = props
     return (
-      <div className={entityCss.peekEmpty} role="status">
-        {state === 'loading' ? props.t('loading.label') : props.t('entity.taskNotFound')}
-      </div>
+      <EmptyState
+        compact
+        illustration="missing"
+        title={props.t('entity.taskNotFoundTitle')}
+        body={props.t('entity.taskNotFound')}
+        action={openProjects === undefined ? undefined : (
+          <Button variant="primary" size="md" onClick={() => { openProjects() }}>{props.t('entity.openProjects')}</Button>
+        )}
+        secondary={closePeek === undefined ? undefined : <Button size="md" onClick={() => { closePeek() }}>{props.t('close')}</Button>}
+      />
     )
   }
   return (

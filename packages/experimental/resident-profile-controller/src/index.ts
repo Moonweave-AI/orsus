@@ -554,6 +554,8 @@ export class ResidentProfileController extends TypertRemoteService {
   }
 
   private canReadPersona(member: VerifiedSpaceMember, resident: ResidentView): boolean {
+    // An agent whose persona page is gone stays listed, as in `resolve`; one missing page must not hide every agent.
+    if (this.ctx.spaceRegistry.getPage(resident.charter.personaPage.pageId) === undefined) return true
     try {
       this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
       return true

@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-07-24-single-harness-home-resolver.md
 /agent-note-one-harness-home-resolver:
-  en: 4177acbdd51411da
-  zh: 53f10d4c54b431b2
+  en: b93d1e31a6a1db2b
+  zh: a72b398b4ec40415
 /agent-note-one-harness-home-resolver/problem:
-  en: 8b4c7b1909074b68
-  zh: ab8d1116f782734d
+  en: 3e7e1cc4b5e47319
+  zh: 93c8b252bae8db50
 /agent-note-one-harness-home-resolver/decision:
-  en: 56e718cbf1902eba
-  zh: ed821ac80db0189d
+  en: beda926b14417263
+  zh: c4c0612e5427c8af
 /agent-note-one-harness-home-resolver/alternatives-considered:
-  en: 7d7a1b2e5138b6da
-  zh: ac9888373dbb990a
+  en: 9f543abb43079c28
+  zh: 767097c6ac2f7127
 /agent-note-one-harness-home-resolver/consequences:
-  en: 7d0f569b98feadf5
-  zh: 5c84624e7cc8d1d4
+  en: f613055e9fff0c7f
+  zh: bddf697595749356

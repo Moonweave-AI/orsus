@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-11-08-space-all-in-one-work-platform.md
 /agent-note-space-as-an-all-in-one-work-platform:
-  en: 9ee1233126cc0567
-  zh: cb94c5f1f1724758
+  en: 87b19e2db227861e
+  zh: f61c2d966db215c8
 /agent-note-space-as-an-all-in-one-work-platform/problem:
-  en: 0411f13ebe10e1b1
-  zh: 57d30d7a7b35361a
+  en: c19e7205c60b68e6
+  zh: 891255cb9f66e816
 /agent-note-space-as-an-all-in-one-work-platform/proposal:
   en: 6bffb5904b30aa7b
   zh: b28a1aad270786bd

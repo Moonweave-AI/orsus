@@ -9,6 +9,7 @@
   ],
   "references": [
     { "path": "../workspace-domain" },
+    { "path": "../human-inbox" },
     { "path": "../../../vendor/cosmokit" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
@@ -17,6 +18,9 @@
     { "path": "../../util/time" },
     { "path": "../../util/values" },
     { "path": "../../storage/storage-domain" },
+    { "path": "../../fs/fs" },
+    { "path": "../../core/session" },
+    { "path": "../../core/tools" },
     { "path": "../../workspace/space" },
     { "path": "../../workspace/workspace" }
   ]

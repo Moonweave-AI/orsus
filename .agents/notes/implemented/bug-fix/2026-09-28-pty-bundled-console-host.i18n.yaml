@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-28-pty-bundled-console-host.md
 /agent-note-windows-persistent-ptys-use-the-console-host-node-pty-ships:
-  en: 5d0101a130154663
-  zh: 9fe1948abd4b6576
+  en: 1ee2434d3d3a3326
+  zh: a7be92b4a05cc16b
 /agent-note-windows-persistent-ptys-use-the-console-host-node-pty-ships/problem:
-  en: d5e9c94b6a210a8e
-  zh: e2e15aac77dd34ee
+  en: 6890223c8cf007dd
+  zh: a7a1ca06eb82c987
 /agent-note-windows-persistent-ptys-use-the-console-host-node-pty-ships/decision:
-  en: 1b4f56354db760c5
-  zh: f467d13f84872e66
+  en: b2ad756bbf75f0f5
+  zh: 533399a9eebe7a8e
 /agent-note-windows-persistent-ptys-use-the-console-host-node-pty-ships/alternatives-considered:
-  en: c65cbf2fa36636a3
-  zh: fdf846dd4c8a39cb
+  en: cac24b13658b1c94
+  zh: 5da91def16cf08fb
 /agent-note-windows-persistent-ptys-use-the-console-host-node-pty-ships/consequences:
   en: 5af486852c78125e
   zh: 68215646a34b4412

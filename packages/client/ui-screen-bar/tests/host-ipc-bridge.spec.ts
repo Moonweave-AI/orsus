@@ -73,6 +73,58 @@ describe('DesktopScreenHostBridge', () => {
     await ctx.fiber.dispose()
   })
 
+  it('hands an instruction that did not reach the agent back to the bar with its text', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    const send = (text: string) => { ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'send', text } }) }
+    const failure = (code: string, text: string) => ({ type: 'screen.voice', event: { kind: 'error', code, message: code, text } })
+
+    send('No screen')
+    await vi.waitFor(() => { expect(ipc.sent).toContainEqual(failure('screen-unavailable', 'No screen')) })
+
+    // A command that carries no instruction reports the missing screen without text to return.
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'hide' } })
+    await vi.waitFor(() => { expect(ipc.sent).toContainEqual({
+      type: 'screen.voice', event: { kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' },
+    }) })
+
+    let active: { id: string; spec: { session: string }; state: { kind: string }; hidden: boolean } | undefined
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      list: () => active === undefined ? [] : [active],
+      resolveWithModelCheck: async (request: { session: string }) => request,
+      open: async (spec: { session: string }) => {
+        active = { id: 'screen-1', spec, state: { kind: 'ready' }, hidden: false }
+        return { id: 'screen-1' }
+      },
+      startWorking: () => { if (active !== undefined) active = { ...active, state: { kind: 'working' } } },
+      finish: () => { if (active !== undefined) active = { ...active, state: { kind: 'finished' } } },
+      close: async () => { active = undefined },
+    } as never)
+    send('No controller')
+    await vi.waitFor(() => { expect(ipc.sent).toContainEqual(failure('prompt-failed', 'No controller')) })
+
+    let refuseCreate = true
+    ctx.provide('sessionController' as never, {
+      create: async () => {
+        if (refuseCreate) throw new Error('refused')
+        return { sessionId: 'sess-1' }
+      },
+      prompt: async () => { throw new Error('refused') },
+      cancel: () => {},
+    } as never)
+    send('No session')
+    await vi.waitFor(() => { expect(ipc.sent).toContainEqual(failure('prompt-failed', 'No session')) })
+
+    refuseCreate = false
+    send('  Prompt refused  ')
+    await vi.waitFor(() => { expect(ipc.sent).toContainEqual(failure('prompt-failed', 'Prompt refused')) })
+
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
   it('opens screen session on toggle-bar, dispatches prompts, pins, stops, resolves approvals, and cleans up on dispose', async () => {
     const ctx = new Context()
 
@@ -176,6 +228,8 @@ describe('DesktopScreenHostBridge', () => {
 
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'send', text: 'Only the first page' } })
     await vi.waitFor(() => { expect(prompts[1]?.mode).toBe('steer') })
+    // A delivered instruction reports nothing back to the bar.
+    expect(ipc.sent).not.toContainEqual(expect.objectContaining({ type: 'screen.voice' }))
     const bus: { emit(event: string, session: { id: string }, data: object): void } = ctx.root
     const ended = { type: 'turn/end', data: { reason: { kind: 'completed' } } }
     bus.emit('session/event', { id: 'another' }, ended)
@@ -281,6 +335,8 @@ describe('DesktopScreenHostBridge', () => {
     })
     expect(ipc.sent).toContainEqual({ type: 'screen.first-use.reset' })
     expect(ipc.sent).toContainEqual({ type: 'screen.shortcut.configure', accelerator: 'Control+Alt+K' })
+    emitRoot(ctx, 'screen/shortcut-configure', { accelerator: 'Control+Alt+K', enabled: false })
+    expect(ipc.sent.at(-1)).toEqual({ type: 'screen.shortcut.configure', accelerator: 'Control+Alt+K', enabled: false })
 
     // Dispose releases the IPC listener.
     await bridge.dispose()
@@ -290,16 +346,23 @@ describe('DesktopScreenHostBridge', () => {
 
   it('streams OAF1 screen.audio packets into ctx.speechToText.openStream and returns screen.voice events', async () => {
     const ctx = new Context()
+    const resolvedRequests: Array<{ readonly providerId?: string }> = []
 
     const fakeSpeech: ScreenBarSpeechServiceFacade = {
-      resolveStream: () => ({
-        provider: {
-          info: { id: 'fake-local' as never, name: 'Fake Local', location: 'host-local', streaming: true },
-        } as never,
-        sampleRate: 16000,
-        language: 'en',
-        endpointingMs: 400,
-      } as never),
+      resolveStream: (request) => {
+        resolvedRequests.push(request)
+        if (request.providerId !== 'sherpa-streaming-local') {
+          throw new Error(`Speech provider ${request.providerId ?? 'sensevoice-local'} does not support streaming`)
+        }
+        return {
+          provider: {
+            info: { id: 'sherpa-streaming-local' as never, name: 'Sherpa Streaming', location: 'host-local', streaming: true },
+          } as never,
+          sampleRate: 16000,
+          language: 'en',
+          endpointingMs: 400,
+        } as never
+      },
       openStream: () => {
         const events = [
           { kind: 'partial' as const, text: 'export deck' },
@@ -318,7 +381,10 @@ describe('DesktopScreenHostBridge', () => {
     ctx.provide('speechToText' as never, fakeSpeech as never)
 
     const ipc = createFakeChannel()
-    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    const bridge = new DesktopScreenHostBridge(ctx, {
+      channel: ipc.channel,
+      speechProviderId: 'sherpa-streaming-local',
+    })
     const packet = encodeOaf1Frame({
       streamId: 1,
       sequence: 0,
@@ -335,6 +401,7 @@ describe('DesktopScreenHostBridge', () => {
     await vi.waitFor(() => {
       expect(ipc.sent.some(m => (m as { readonly type?: string; readonly event?: { readonly kind?: string } }).event?.kind === 'final')).toBe(true)
     })
+    expect(resolvedRequests).toEqual([expect.objectContaining({ providerId: 'sherpa-streaming-local' })])
     expect(ipc.sent).toContainEqual({
       type: 'screen.voice',
       event: { kind: 'partial', text: 'export deck' },
@@ -638,5 +705,25 @@ describe('DesktopScreenHostBridge', () => {
     const afterDispose = ipc.sent.length
     emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'After dispose.' } })
     expect(ipc.sent).toHaveLength(afterDispose)
+  })
+})
+
+describe('DesktopScreenHostBridge without an injected channel', () => {
+  it('talks to the process that started the Host', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'send')
+    const send = vi.fn(() => true)
+    Object.defineProperty(process, 'send', { value: send, configurable: true, writable: true })
+    const before = process.listenerCount('message')
+    const ctx = new Context()
+    const bridge = new DesktopScreenHostBridge(ctx)
+    try {
+      expect(process.listenerCount('message')).toBe(before + 1)
+    } finally {
+      await bridge.dispose()
+      await ctx.fiber.dispose()
+      if (original === undefined) Reflect.deleteProperty(process, 'send')
+      else Object.defineProperty(process, 'send', original)
+    }
+    expect(process.listenerCount('message')).toBe(before)
   })
 })

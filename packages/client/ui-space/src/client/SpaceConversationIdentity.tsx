@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-client-ui-space/client/SpaceConversationIdentity
  */
 
-import { Avatar as DsAvatar, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { Avatar as DsAvatar, ProgressTrack, PropertyPill, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { AgentRecord } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceInjected } from './index.ts'
@@ -84,6 +84,7 @@ export function PlanMeter({
   const planned = items.reduce((sum, item) => sum + item.weight, 0)
   if (run === undefined || planned === 0) return null
   const accepted = items.reduce((sum, item) => sum + (item.state === 'accepted' ? item.weight : 0), 0)
+  const countText = t('plan.count', { done: accepted, total: planned })
   return (
     <button
       type="button"
@@ -92,12 +93,13 @@ export function PlanMeter({
         openPage(run.taskPageId)
       }}
     >
-      <progress
-        value={accepted}
-        max={planned}
-        aria-label={t('plan.progress', { ratio: Math.round((accepted / planned) * 100) })}
+      <ProgressTrack
+        className={css.planTrack}
+        value={accepted / planned}
+        label={t('plan.progress', { ratio: Math.round((accepted / planned) * 100) })}
+        valueText={countText}
       />
-      <span>{t('plan.count', { done: accepted, total: planned })}</span>
+      <span>{countText}</span>
     </button>
   )
 }
@@ -117,20 +119,19 @@ export function AgentBadge({
   const binding = screen.bindings.find(item => item.sessionId === sessionId)
   if (binding === undefined) return null
   return (
-    <button
-      type="button"
-      className={css.badge}
+    <PropertyPill
+      label={t('agent.badge', { name: binding.name })}
       onClick={() => {
         openPage(binding.pageId)
       }}
-    >
-      <Avatar
+      icon={<Avatar
         avatar={binding.avatar}
         name={binding.name}
         src={binding.avatar.kind === 'image' ? screen.avatars[binding.avatar.blobId] : undefined}
-      />
-      <span>{t('agent.badge', { name: binding.name })}</span>
-    </button>
+      />}
+    >
+      {t('agent.badge', { name: binding.name })}
+    </PropertyPill>
   )
 }
 

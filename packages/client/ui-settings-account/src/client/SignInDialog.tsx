@@ -1,6 +1,6 @@
 /** Account authorization dialog; errors allow retry after cancelling any active attempt. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconButton, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountSnapshot } from './AccountSection.tsx'
 import type { AccountOAuthProvider, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import type { AccountKey } from './locales.ts'
@@ -302,15 +302,13 @@ export function SignInDialog({
     <div className={css.content}>
       <div className={css.header}>
         <h2 className={css.title}>{title}</h2>
-        <button type="button" className={css.close} aria-label={t('close')} onClick={dismiss}>
-          <IconCloseOutlineRegular size={14} />
-        </button>
+        <IconButton icon={IconCloseOutlineRegular} label={t('close')} onClick={dismiss} />
       </div>
       {waiting ? deviceCode !== undefined ? <div className={css.deviceBox}>
         <p className={css.description}>{t('deviceFlowPrompt')}</p>
         <div className={css.deviceCodeRow}>
           <code className={css.deviceCodeText}>{deviceCode.userCode}</code>
-          <Button variant="outline" size="sm" onClick={() => { void copyUserCode(deviceCode.userCode) }}>
+          <Button variant="secondary" size="sm" onClick={() => { void copyUserCode(deviceCode.userCode) }}>
             {t(copiedDeviceCode ? 'deviceFlowCopiedCode' : 'deviceFlowCopyCode')}
           </Button>
         </div>
@@ -334,7 +332,7 @@ export function SignInDialog({
         {setupProvider === null && <>
           <p className={css.description}>{t(reauthenticating && intent === 'login' ? 'sessionExpiredDescription' : 'loginDescription')}</p>
           {start !== undefined && <>
-            <Button variant="primary" type="button" className={css.browserPrimaryButton}
+            <Button variant="secondary" type="button" className={css.browserPrimaryButton}
               icon={<IconLinkOutlineRegular size={14} />} disabled={busy}
               onClick={() => { void run(() => start()) }}>
               {t('continueInBrowser')}
@@ -356,7 +354,7 @@ export function SignInDialog({
           {passwordRetry > 0 && <p className={css.description} role="status">{t('passwordLimited').replace('{seconds}', String(passwordRetry))}</p>}
           {formError !== null && <p className={css.description} role="alert">{t(formError)}</p>}
           <div className={css.providers}>
-            {visibleProviders.map(provider => <Button key={provider} variant="outline" className={`${css.secondaryButton} ${css.providerButton}`}
+            {visibleProviders.map(provider => <Button key={provider} variant="secondary" className={`${css.secondaryButton} ${css.providerButton}`}
               icon={<ProviderMark provider={provider} />} disabled={busy}
               onClick={() => { clickProvider(provider) }}>
               <span className={css.providerLabel}>{t(provider)}</span></Button>)}
@@ -376,7 +374,7 @@ export function SignInDialog({
           </div>
           <div className={css.setupProviderSwitch} role="group" aria-label={t('customOAuthOrToken')}>
             {(['google', 'github'] as const).map(provider => (
-              <Button key={provider} size="sm" type="button" variant={setupProvider === provider ? 'primary' : 'outline'}
+              <Button key={provider} size="sm" type="button" variant={setupProvider === provider ? 'secondary' : 'ghost'} aria-pressed={setupProvider === provider}
                 disabled={busy} onClick={() => { openCustomSetup(provider) }}>
                 {providerDisplayName(provider)}
               </Button>
@@ -387,7 +385,7 @@ export function SignInDialog({
             <span>{t('oauthCallbackUrlLabel')}</span>
             <div className={css.callbackRow}>
               <code className={css.callbackCode}>{callbackUrl}</code>
-              <Button variant="outline" size="sm" type="button" onClick={() => { void copyCallbackUrl(callbackUrl) }}>
+              <Button variant="secondary" size="sm" type="button" onClick={() => { void copyCallbackUrl(callbackUrl) }}>
                 {t(copiedCallback ? 'oauthCopiedCallback' : 'oauthCopyCallback')}
               </Button>
             </div>
@@ -400,7 +398,7 @@ export function SignInDialog({
             <input type="password" value={oauthClientSecret} disabled={busy} placeholder={t('oauthClientSecretPlaceholder')}
               onChange={(event) => { setOauthClientSecret(event.target.value); setSetupError(null) }} />
           </label>
-          <Button variant="outline" type="button" disabled={busy || (configureAndStartOAuth === undefined && configureOAuthProvider === undefined)}
+          <Button variant="secondary" type="button" disabled={busy || (configureAndStartOAuth === undefined && configureOAuthProvider === undefined)}
             onClick={() => { void submitOAuthSetup() }}>
             {t('oauthSaveAndSignIn').replace('{provider}', providerDisplayName(setupProvider))}
           </Button>
@@ -411,7 +409,7 @@ export function SignInDialog({
                 placeholder={t(setupProvider === 'google' ? 'oauthTokenPlaceholderGoogle' : 'oauthTokenPlaceholderGitHub')}
                 onChange={(event) => { setVerifiedToken(event.target.value); setSetupError(null) }} />
             </label>
-            <Button variant="primary" type="button" disabled={busy || signInWithVerifiedToken === undefined}
+            <Button variant="secondary" type="button" disabled={busy || signInWithVerifiedToken === undefined}
               onClick={() => { void submitVerifiedToken() }}>
               {t('oauthVerifyTokenAction')}
             </Button>
@@ -430,7 +428,7 @@ export function SignInDialog({
       </p>}
     </div>
     <div className={css.actions}>
-      <Button variant="outline" className={css.secondaryButton} disabled={committing || busy}
+      <Button variant="ghost" className={css.secondaryButton} disabled={committing || busy}
         onClick={active || reauthenticating ? dismiss : useApiKey}>{t(active ? 'cancel' : reauthenticating ? 'later' : 'addApiKey')}</Button>
       <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined || passwordRetry > 0}
         aria-label={waiting ? t('waiting') : undefined}

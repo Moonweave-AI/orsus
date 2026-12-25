@@ -29,11 +29,17 @@ export type BlockType =
 
 const DIRECTIVE_SET: ReadonlySet<string> = new Set(DIRECTIVE_BLOCK_TYPES)
 
-/** Marker that opens a callout or toggle in a quote line: `> [!note] text`, `> [!info|💡] text`, `> [!toggle] text`. */
-const CALLOUT = /^\[!([a-zA-Z]+)(?:\|([^\]]+))?\] ?(.*)$/
+/**
+ * Marker that opens a callout or toggle in a quote line: `> [!note] text`, `> [!note@agent] text`,
+ * `> [!info|💡] text`, `> [!toggle] text`.
+ */
+const CALLOUT = /^\[!([a-zA-Z]+)(?:@([\w-]+))?(?:\|([^\]]+))?\] ?(.*)$/
 
 /** HTML details/summary single-line toggle representation. */
 const DETAILS_TOGGLE = /^<details(?:\s+open)?><summary>(.*)<\/summary><\/details>$/
+
+/** Line break inside a callout. A callout is one Markdown line, because a following `>` line is a quote block of its own. */
+const CALLOUT_LINE_BREAK = '<br/>'
 
 /** HTML details open tag for multi-line rich toggle blocks. */
 const DETAILS_OPEN = /^<details(\s+open)?>$/
@@ -243,7 +249,8 @@ export function tableHasHeader(text: string): boolean {
 export function parseTable(text: string): string[][] {
   return text.split('\n')
     .filter(line => line.trim() !== TABLE_NO_HEADER_MARKER && !/^[\s:|-]*-[\s:|-]*$/.test(line))
-    .map(line => line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(cell => cell.trim()))
+    .map(line => line.replace(/^\s*\|/, '').replace(/(?<!\\)\|\s*$/, '').split(/(?<!\\)\|/)
+      .map(cell => cell.trim().replaceAll('\\|', '|')))
 }
 
 /**
@@ -280,6 +287,8 @@ export interface Block {
   readonly open?: boolean | undefined
   /** Optional list nesting depth (0..6). */
   readonly indent?: number | undefined
+  /** Id of the agent that wrote a callout; the editor marks its row. */
+  readonly agent?: string | undefined
 }
 
 const PREFIX: Readonly<Record<'h1' | 'h2' | 'h3' | 'h4' | 'bullet' | 'quote', string>> = {
@@ -323,6 +332,28 @@ export function parseBlockPayload<T extends Record<string, unknown>>(text: strin
 }
 
 /**
+ * Find the text a comment quotes. Blocks are numbered by position when a page loads, so an anchor made before a block was
+ * added above names the wrong block; its quote is then looked up in the blocks around it.
+ * @param blocks - the page's blocks in order.
+ * @param anchor - stored block id, offsets, and quoted text.
+ * @returns the anchor in the present blocks, or null when the quote is nowhere on the page.
+ */
+export function placeAnchor<T extends { readonly block: string; readonly from: number; readonly to: number; readonly quote: string }>(
+  blocks: readonly { readonly id: string; readonly text: string }[], anchor: T,
+): T | null {
+  const home = blocks.findIndex(block => block.id === anchor.block)
+  if (blocks[home]?.text.slice(anchor.from, anchor.to) === anchor.quote) return anchor
+  if (anchor.quote === '') return null
+  const near = [...blocks.entries()].sort(([a], [b]) => Math.abs(a - home) - Math.abs(b - home))
+  for (const [, block] of near) {
+    const starts = [...block.text.matchAll(new RegExp(anchor.quote.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map(match => match.index)
+    const from = starts.sort((a, b) => Math.abs(a - anchor.from) - Math.abs(b - anchor.from))[0]
+    if (from !== undefined) return { ...anchor, block: block.id, from, to: from + anchor.quote.length }
+  }
+  return null
+}
+
+/**
  * Parse Markdown into blocks. Preserves 4-level headings, code fence language, callout tone/icon,
  * rich collapsible toggle blocks, math fences, standalone images, tables (including no-header tables),
  * and `:::<kind> <json>` directive blocks losslessly.
@@ -335,7 +366,7 @@ export function parseBlocks(markdown: string): Block[] {
   const push = (
     type: BlockType,
     text: string,
-    extra?: { checked?: boolean; lang?: string; tone?: string; icon?: string; body?: string; open?: boolean },
+    extra?: { checked?: boolean; lang?: string; tone?: string; icon?: string; agent?: string; body?: string; open?: boolean },
   ): void => {
     blocks.push({
       id: `b${blocks.length}`,
@@ -345,6 +376,7 @@ export function parseBlocks(markdown: string): Block[] {
       ...(extra?.lang === undefined || extra.lang === '' ? {} : { lang: extra.lang }),
       ...(extra?.tone === undefined || extra.tone === '' ? {} : { tone: extra.tone }),
       ...(extra?.icon === undefined || extra.icon === '' ? {} : { icon: extra.icon }),
+      ...(extra?.agent === undefined ? {} : { agent: extra.agent }),
       ...(extra?.body === undefined ? {} : { body: extra.body }),
       ...(extra?.open === undefined ? {} : { open: extra.open }),
     })
@@ -431,12 +463,14 @@ export function parseBlocks(markdown: string): Block[] {
       if (callout === null) push('quote', quote[1] as string)
       else {
         const tone = (callout[1] as string).toLowerCase()
-        const icon = callout[2]?.trim() || undefined
-        const bodyText = callout[3] as string
+        const agent = callout[2]
+        const icon = callout[3]?.trim() || undefined
+        const bodyText = (callout[4] as string).replaceAll(CALLOUT_LINE_BREAK, '\n')
         if (tone === 'toggle') push('toggle', bodyText)
         else {
           push('callout', bodyText, {
             ...(tone === 'note' ? {} : { tone }),
+            ...(agent === undefined ? {} : { agent }),
             ...(icon === undefined ? {} : { icon }),
           })
         }
@@ -466,10 +500,11 @@ export function serializeBlocks(blocks: readonly Block[]): string {
       case 'code': return `\`\`\`${block.lang ?? ''}\n${block.text}\n\`\`\``
       case 'divider': return '---'
       case 'callout': {
+        const kind = `${block.tone ?? 'note'}${block.agent === undefined ? '' : `@${block.agent}`}`
         const tag = block.icon !== undefined && block.icon !== ''
-          ? `${block.tone ?? 'note'}|${block.icon}`
-          : (block.tone ?? 'note')
-        return `> [!${tag}] ${block.text}`
+          ? `${kind}|${block.icon}`
+          : kind
+        return `> [!${tag}] ${block.text.replaceAll('\n', CALLOUT_LINE_BREAK)}`
       }
       case 'toggle': {
         if (block.body !== undefined && block.body !== '') {

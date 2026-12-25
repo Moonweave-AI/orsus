@@ -7,7 +7,7 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
-import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { DocumentPreviewSheet, DocumentPreviewSlide, DocumentPreviewView, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { FilesKey } from './locales.ts'
 import { en as enDict } from './locales.ts'
 
@@ -25,27 +25,14 @@ export interface FileBinaryPayload {
   readonly revoke?: (() => void) | undefined
 }
 
-/** One extracted spreadsheet sheet for Office/CSV previews. */
-export interface FilePreviewSheet {
-  readonly name: string
-  readonly rows: readonly (readonly string[])[]
-}
+/** One extracted spreadsheet sheet for Office previews. */
+export type FilePreviewSheet = DocumentPreviewSheet
 
 /** One extracted presentation slide for Office previews. */
-export interface FilePreviewSlide {
-  readonly index: number
-  readonly lines: readonly string[]
-}
+export type FilePreviewSlide = DocumentPreviewSlide
 
 /** Structured preview payload extracted from an Office document (.docx, .xlsx, .pptx). */
-export interface FileOfficePreview {
-  readonly format: 'docx' | 'xlsx' | 'pptx' | 'csv' | 'markdown' | 'json' | 'text' | 'unsupported'
-  readonly text?: string | undefined
-  readonly html?: string | undefined
-  readonly sheets?: readonly FilePreviewSheet[] | undefined
-  readonly slides?: readonly FilePreviewSlide[] | undefined
-  readonly truncated?: boolean | undefined
-}
+export type FileOfficePreview = DocumentPreviewView
 
 /** One toast the page shows. */
 export interface FilesToast extends kit.LabToast {
@@ -84,6 +71,8 @@ export interface FilesRuntime {
   readonly getMountedFolder?: (() => Promise<MountedLocalFolder | null>) | undefined
   /** Active space id used to scope remembered browser state. */
   readonly spaceId?: () => string | null
+  /** Ask for edit access to one file; resolves false where the Space Remote or the member is missing. */
+  readonly requestEditAccess?: ((fileId: string) => Promise<boolean>) | undefined
   /** Active locale code of the page, `zh` or `en`. */
   locale: () => 'zh' | 'en'
   /** Latest translator; refreshed by {@link FilesProvider} on every render. */
@@ -151,6 +140,13 @@ export function dismissToast(id: number): void {
   toastListeners.forEach((listener) => { listener() })
 }
 
+/** Remove the notices that offer to take an earlier action back; a new action starts. */
+export function retireActionToasts(): void {
+  if (!toasts.some(toast => toast.action !== undefined)) return
+  toasts = toasts.filter(toast => toast.action === undefined)
+  toastListeners.forEach((listener) => { listener() })
+}
+
 /**
  * Observe the toast stack.
  * @returns the toasts, oldest first.
@@ -170,7 +166,7 @@ export function reasonText(text: I18nText): string {
   return runtime().t(key, text.params === undefined ? undefined : Object.fromEntries(Object.entries(text.params).map(([name, value]) => [name, String(value)])))
 }
 
-const TContext = createContext<Translate>((key, params) => enDict[key].replace(/\{(\w+)\}/g, (_m, name: string) => String(params?.[name] ?? '')))
+const TContext = createContext<Translate>((key, params) => params === undefined ? enDict[key] : kit.fmt(enDict[key], params))
 
 /**
  * Supply the translator and the lab kit's toast and copy contexts to a page.

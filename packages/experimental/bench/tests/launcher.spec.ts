@@ -22,7 +22,7 @@ afterEach(async () => {
 })
 
 async function tempDir(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-bench-launcher-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-bench-launcher-'))
   created.push(directory)
   return directory
 }
@@ -132,7 +132,7 @@ describe('runBenchCampaign', () => {
 
     const written = JSON.parse(await readFile(exportPath, 'utf8')) as BenchExport
     expect(written).toEqual(result.dashboard)
-    expect(written.format).toBe('dsh-bench-export')
+    expect(written.format).toBe('orsus-bench-export')
     expect(written.runs).toHaveLength(2)
   })
 

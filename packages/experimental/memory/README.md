@@ -58,9 +58,11 @@ Pass the authorized scope in `updateFact` and the authorized scopes to `confirmF
 
 The pipeline applies `forgetByFilter` to unpinned facts matching every supplied criterion. Supply an entity, source Session, client ID or exclusive `before` date. Each scope on a page commits separately. If a selected fact becomes pinned before commit, its batch fails and earlier batches remain archived. Use `restoreFact` while the evidence remains available.
 
-`getFactHistory(resident, factId, scopes?)` restricts every version to the resident by default. Pass authorized scopes to read shared project, Space and global history across contributors. Keep private agent and Session reads restricted to their owners. An empty scope list or an unreadable root yields empty history. The pipeline returns the readable chain from newest descendant to oldest predecessor, with cited observations in `sourceObservations`. A missing or withdrawn link ends traversal. Providers may bound chain depth and event count.
+`getFactHistory(resident, factId, scopes?)` restricts every version to the resident by default. Pass authorized scopes to read shared project, Space and global history across contributors. Keep private agent and Session reads restricted to their owners. An empty scope list or an unreadable root yields empty history. The pipeline returns the readable chain from newest descendant to oldest predecessor, with cited observations in `sourceObservations`. `firstRecordedFrom` dates the first record of each version; `recordedFrom` dates its latest revision, such as the one that ended it. A missing or withdrawn link ends traversal. Providers may bound chain depth and event count.
 
 Use `ctx.memoryEngine.getBitemporalHistory` for the authorized versions of an exact fact ID. Omit both dates for the full retained history. A supplied `recordedAt` selects the recorded interval, and `validAt` independently selects the validity interval. Both intervals include their start and exclude their end. When only `validAt` is supplied, the recorded cutoff is the invocation time. A timed read can return empty after a source is withdrawn. Pass either `scope` or `scopes` to restrict the read. Callers such as Studio supply the readable scope list obtained from the authenticated request. An empty list yields no results.
+
+`ctx.memoryEngine.listDeletionReceipts` returns the recorded deletions of the readable scopes, newest first, as fact ids and counts; a receipt holds no deleted text and no actor.
 
 For a timed read, set `includeLineage` to follow linked edits in the same authorized scope. A withdrawn link ends traversal. The default read stays on the requested identifier.
 
@@ -72,7 +74,7 @@ A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom`
 
 Every fact names its source: the Session and the event sequence number it was derived from.
 
-Supply both `entity` and `predicate` to declare a single-valued relationship. The pipeline records competing values in the same slot as disputed candidates for review. Independent statements about an entity can coexist. When `compile` reports a conflict, it prefers the most trusted fact, then the latest.
+Supply both `entity` and `predicate` to declare a single-valued relationship. The pipeline records competing values in the same slot as disputed candidates for review, and replaces a value without review only when the person states the change themself in a conversation. Independent statements about an entity can coexist. When `compile` reports a conflict, it prefers the most trusted fact, then the latest. The pipeline provider names no preferred fact while a person has not decided the conflict, and marks both statements as open in the recalled text; `EngineConflictItem` carries both statements with their recording times and citations, and `resolveConflict` accepts `keep_fact` or `keep_both`.
 
 ### Trust levels
 

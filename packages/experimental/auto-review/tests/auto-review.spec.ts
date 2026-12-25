@@ -25,6 +25,7 @@ import SessionStore, {
   SessionId,
   SessionLogOffset,
   type Session,
+  type SessionEvent,
 } from '@moonweaveai/orsus-session'
 import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import SubagentRuntime, {
@@ -1520,6 +1521,28 @@ describe('cancellation and integration teardown', () => {
     expect(ctx.permissionPresets.current(first.session)).toBe('read-only')
     expect(ctx.permissionPresets.current(second.session)).toBe('read-only')
     expect(ctx.permissionPresets.names).not.toContain(AUTO_PRESET)
+  })
+
+  it('withdraws Auto and keeps asking when a Session refuses the sandbox change', async () => {
+    const { ctx, auto } = await harness([])
+    const warn = vi.spyOn(ctx.logger, 'warn')
+    const held = autoSession(ctx, 'dispose-open-terminal')
+    const mute = autoSession(ctx, 'dispose-plain-message')
+    const free = autoSession(ctx, 'dispose-no-terminal')
+    ctx.on('internal/dispatch', (_mode, eventName, args) => {
+      const [session, event] = args as [Session, SessionEvent]
+      if (eventName === 'session/event' && session === held.session && event.type === 'sandbox/mode') throw new Error('a terminal is open')
+      if (eventName === 'session/event' && session === mute.session && event.type === 'sandbox/mode') throw 'refused'
+    }, { global: true })
+
+    await auto.dispose()
+
+    expect(ctx.permissionPresets.names).not.toContain(AUTO_PRESET)
+    expect(ctx.permissionPresets.current(held.session)).toBe('custom')
+    expect(ctx.approval.overrideOf(held.session)).toBe('ask')
+    expect(ctx.permissionPresets.current(free.session)).toBe('read-only')
+    expect(warn.mock.calls.flat().join(' ')).toContain('Session "dispose-open-terminal" keeps its sandbox mode: a terminal is open')
+    expect(warn.mock.calls.flat().join(' ')).toContain('Session "dispose-plain-message" keeps its sandbox mode: refused')
   })
 
   it('cancels an allowed review when disposal starts during a downstream guard', async () => {

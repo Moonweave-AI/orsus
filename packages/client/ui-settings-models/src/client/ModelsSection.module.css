@@ -13,31 +13,29 @@
 
 .title {
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
+  font: var(--dsw-type-heading);
   color: var(--dsw-alias-label-primary);
 }
 
 .intro {
   margin: 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-alias-label-tertiary);
 }
 
 .notice {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-state-warn-label);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
 }
 
 .savedNotice {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-state-success-primary);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
 }
 
 .rows {
@@ -52,7 +50,7 @@
 
 /* Provider cards share the settings material; editors use the inset module fill. */
 .rowCard {
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border: var(--dsw-border-width) solid var(--dsw-alias-settings-card-stroke);
   background: var(--dsw-alias-settings-card-fill);
   border-radius: var(--dsw-radius-xl);
   padding: 12px 14px;
@@ -75,24 +73,10 @@
 }
 
 .rowName {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
-}
-
-/* Reads as an annotation on the name, not as a second name: caption size and
-   the secondary label tone, so it never competes with the row's own title. It
-   sits inside `rowIdentity` with the credential dot, which is what keeps it
-   beside the name rather than drifting toward the actions. */
-.rowTag {
-  flex: none;
-  padding: 1px 6px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-xs);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-secondary);
 }
 
 .credentialDot {
@@ -102,7 +86,6 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  corner-shape: round;
 }
 
 .credentialDotConfigured {
@@ -121,7 +104,7 @@
   gap: var(--dsw-space-3);
   margin: 0;
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-text-3);
 }
 
@@ -129,25 +112,9 @@
   opacity: 0.6;
 }
 
-.primaryAction {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--dsw-control-h-md);
-  padding: 0 var(--dsw-space-3);
-  border: var(--dsw-border-width) solid var(--dsw-border-strong);
-  border-radius: var(--dsw-radius-8);
-  background: transparent;
-  color: var(--dsw-text-1);
-  font: inherit;
-  font-size: var(--dsw-font-size-13);
-  cursor: pointer;
-  transition: background var(--dsw-dur-color) var(--dsw-ease-standard);
-}
-
-.primaryAction:hover:not(:disabled) {
-  background: var(--dsw-state-hover);
+.credentialStatus {
+  font: var(--dsw-type-caption);
+  color: var(--dsw-text-3);
 }
 
 .accountStatus {
@@ -155,9 +122,9 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-state-success-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-2);
 }
 
 .rowActions {
@@ -167,103 +134,9 @@
   margin-left: auto;
 }
 
-/* `box-sizing` on every control here: the app has no global border-box reset,
-   so without it the outlined variants stand 2px taller than the filled ones
-   they sit beside (Cancel next to Apply, Edit next to Delete). */
-.primaryButton,
-.secondaryButton,
-.addButton {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  height: 36px;
-  padding: 0 14px;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  cursor: pointer;
-}
-
-.primaryButton {
-  background: var(--dsw-accent);
-  color: var(--dsw-accent-fg);
-}
-
-.primaryButton:hover:not(:disabled) {
-  background: var(--dsw-accent-hover);
-}
-
-.secondaryButton,
-.addButton {
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-}
-
-.secondaryButton:hover:not(:disabled),
-.addButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.secondaryButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-}
-
-.dangerButton {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 36px;
-  padding: 0 14px;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  background: transparent;
-  color: var(--dsw-alias-state-error-primary);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  cursor: pointer;
-}
-
-.dangerButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-danger);
-}
-
-/* Provider-row controls use the compact Button size. */
-.rowActions .secondaryButton,
-.rowActions .dangerButton {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--dsw-radius-sm);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.primaryButton:disabled,
-.secondaryButton:disabled,
-.dangerButton:disabled,
-.addButton:disabled,
-.linkButton:disabled,
-.addModelButton:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.primaryButton:focus-visible,
-.secondaryButton:focus-visible,
-.dangerButton:focus-visible,
-.addButton:focus-visible,
-.linkButton:focus-visible,
-.addModelButton:focus-visible,
-.iconButton:focus-visible,
 .customizedSummary:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color);
 }
 
 /* Editing surface: a filled module on the panel, matching the settings
@@ -284,15 +157,15 @@
 }
 
 .editorTitle {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
 }
 
 .editorRoute {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -306,8 +179,8 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
 }
@@ -316,14 +189,13 @@
   width: 16px;
   height: 16px;
   padding: 0;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  border: 0;
   border-radius: 50%;
-  corner-shape: round;
-  background: transparent;
+  background: var(--dsw-control-fill);
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 11px;
-  line-height: 15px;
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   text-align: center;
   cursor: help;
 }
@@ -334,31 +206,10 @@
   border-color: var(--dsw-alias-label-tertiary);
 }
 
-.linkButton {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  cursor: pointer;
-}
-
-.linkButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
-}
-
 .advancedHint {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -374,22 +225,9 @@
   gap: 12px;
 }
 
-/* The one entry to the add card, spanning the same width as the rows above. */
-.addActions {
-  display: flex;
-}
-
 .addButton {
-  /* Overrides the shared button base above: this is not a pill sitting in a
-     footer but the last slot of the provider list, so it fills the row and
-     repeats the row cards' corner. Dashed, like every other "nothing here yet"
-     affordance on this page, to read as a place rather than a command. */
   flex: 1 1 0;
   min-width: 180px;
-  gap: 6px;
-  height: 44px;
-  border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-lg);
 }
 
 /* The add card's mode switch with the one-line purpose of the chosen mode
@@ -433,7 +271,7 @@
 }
 
 .customized {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
   padding-top: 10px;
 }
 
@@ -448,8 +286,8 @@
   margin-left: -4px;
   border-radius: var(--dsw-radius-sm);
   cursor: pointer;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
   list-style: none;
@@ -489,7 +327,7 @@
   flex-direction: column;
   gap: 10px;
   padding-top: 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
 }
 
 .connectionTest { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -501,8 +339,8 @@
 }
 
 .modelCatalogTitle {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
 }
@@ -511,8 +349,8 @@
 .modelEmpty {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .modelList {
@@ -529,7 +367,7 @@
 }
 
 .modelEntry {
-  border: 0.5px solid var(--dsw-alias-border-l4);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-lg);
   padding: 6px;
 }
@@ -539,38 +377,6 @@
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
-}
-
-/* Square, label-free affordances: the row's own inputs carry the meaning, so
-   the actions stay glyphs and announce themselves through aria-label. */
-.iconButton {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-}
-
-.iconButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.iconButton:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-/* The delete glyph keeps the danger tint the rest of the section uses. */
-.iconButtonDanger:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-danger);
-  color: var(--dsw-alias-state-error-primary);
 }
 
 .modelAdvanced {
@@ -610,8 +416,8 @@
 
 .modelFieldLabel {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .modelReasoning {
@@ -649,7 +455,7 @@
 
 .modelReasoningValueInput {
   font-family: var(--dsw-font-mono);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
 }
 
 .modelEmpty {
@@ -660,25 +466,7 @@
 }
 
 .addModelButton {
-  box-sizing: border-box;
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  cursor: pointer;
-}
-
-.addModelButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .input {
@@ -686,11 +474,11 @@
   width: 100%;
   height: 32px;
   padding: 0 10px;
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border: var(--dsw-border-width) solid transparent;
   border-radius: var(--dsw-radius-md);
   font: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   background: var(--dsw-field);
   color: var(--dsw-alias-label-primary);
   transition: background var(--dsw-dur-color) var(--dsw-ease-standard), border-color var(--dsw-dur-color) var(--dsw-ease-standard);
@@ -709,7 +497,7 @@ select.input {
 
 .input:focus {
   outline: none;
-  border-color: var(--dsw-accent);
+  border-color: var(--dsw-border-strong);
 }
 
 .input::placeholder {
@@ -766,22 +554,13 @@ select.input {
 
 .error {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-alias-state-error-primary);
 }
 
 .deleteDialog {
   width: min(480px, 100%);
-}
-
-.deleteConfirm:not(:disabled) {
-  border-color: var(--dsw-alias-state-error-primary);
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.deleteConfirm:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-danger);
 }
 
 /* Icon-button label seat: named for assistive tech and for the tests that
@@ -852,7 +631,7 @@ select.input {
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--dsw-font-mono);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -861,14 +640,15 @@ select.input {
 .candidateEmpty {
   margin: 24px 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   text-align: center;
 }
 
 .section[data-full-page] { max-width: none; gap: var(--dsw-space-3); }
 .section[data-full-page] .rows { gap: 0; margin-block: 0; }
 .section[data-full-page] .rowCard {
+  box-sizing: border-box;
   min-height: 56px;
   padding: var(--dsw-space-2) 0;
   border: 0;
@@ -886,9 +666,7 @@ select.input {
 .providerHeader h2,
 .providerHeader h3 {
   margin: 0;
-  font-size: var(--dsw-font-size-14);
-  line-height: var(--dsw-leading-20);
-  font-weight: var(--dsw-font-weight-medium);
+  font: var(--dsw-type-body-strong);
   color: var(--dsw-text-1);
 }
 .providerMark {
@@ -905,10 +683,19 @@ select.input {
   font-weight: var(--dsw-font-weight-medium);
 }
 
-.providerHeader .intro { margin-top: var(--dsw-space-1); }
+.providerHeader .intro { margin-top: 2px; }
 
 .providerRow {
   min-width: 0;
+}
+
+/* The row's own inset is taken outside the column, so its mark starts under the headings. */
+.section[data-full-page] .providerRow {
+  margin-inline: calc(-1 * var(--dsw-space-2));
+}
+
+.section[data-full-page] .addBlock:empty {
+  display: none;
 }
 
 /* Inside a Sheet the panel itself carries the surface and footer chrome; drop the nested module card. */
@@ -919,20 +706,11 @@ select.input {
   border-radius: 0;
 }
 
-.emptyCard {
-  background: var(--dsw-bg-raised);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
-}
-
 .defaultModelCard {
   display: flex;
   flex-direction: column;
   gap: var(--dsw-space-2);
-  padding: var(--dsw-space-4);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
-  background: var(--dsw-bg-raised);
+  padding-bottom: var(--dsw-space-3);
 }
 
 .defaultModelHeader {
@@ -951,26 +729,17 @@ select.input {
 .defaultModelCopy h2,
 .defaultModelCopy h3 {
   margin: 0;
-  font-size: var(--dsw-font-size-14);
-  line-height: var(--dsw-leading-20);
-  font-weight: var(--dsw-font-weight-medium);
+  font: var(--dsw-type-body-strong);
   color: var(--dsw-text-1);
 }
 
 .defaultModelCopy .intro {
-  margin-top: var(--dsw-space-1);
+  margin-top: 2px;
 }
 
 .defaultModelSelect {
   flex: 0 1 260px;
   min-width: 200px;
-}
-
-.defaultModelEmpty {
-  margin: 0;
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
-  color: var(--dsw-text-3);
 }
 
 .skeletonList {

@@ -40,7 +40,7 @@ function describeSelection(state: Awaited<ReturnType<typeof selectionState>>): s
 }
 
 /**
- * Exercise the card's top, inter-row gap, toolbar gap and bottom padding.
+ * Exercise the card's top padding, both gaps beside the draft and its bottom padding.
  * @param page - Page containing an editable composer.
  * @returns Stable behavior observations for the expected-output file.
  */
@@ -73,23 +73,25 @@ async function exerciseComposer(page: Page): Promise<string[]> {
 
   const points = await page.locator('[data-composer-card]').evaluate((card) => {
     const box = card.getBoundingClientRect()
-    const scroll = card.querySelector('[data-input-scroll]')!.getBoundingClientRect()
-    const rowElement = card.querySelector('[data-input-scroll]')!.nextElementSibling!
+    // The draft shares one row with the controls around it.
+    const scrollElement = card.querySelector('[data-input-scroll]')!
+    const scroll = scrollElement.getBoundingClientRect()
+    const rowElement = scrollElement.parentElement!
     const row = rowElement.getBoundingClientRect()
-    const tools = rowElement.firstElementChild!.getBoundingClientRect()
+    const tools = scrollElement.previousElementSibling!.getBoundingClientRect()
     const trailing = rowElement.lastElementChild!.getBoundingClientRect()
-    if (trailing.left <= tools.right) throw new Error('Composer toolbar has no unused gap')
+    if (scroll.left <= tools.right || trailing.left <= scroll.right) throw new Error('Composer row has no unused gap')
     return [
-      { name: 'top padding', x: box.x + box.width / 2, y: (box.top + scroll.top) / 2 },
-      { name: 'row gap', x: box.x + box.width / 2, y: (scroll.bottom + row.top) / 2 },
-      { name: 'toolbar gap', x: (tools.right + trailing.left) / 2, y: row.top + row.height / 2 },
+      { name: 'top padding', x: box.x + box.width / 2, y: (box.top + row.top) / 2 },
+      { name: 'leading gap', x: (tools.right + scroll.left) / 2, y: row.top + row.height / 2 },
+      { name: 'trailing gap', x: (scroll.right + trailing.left) / 2, y: row.top + row.height / 2 },
       { name: 'bottom padding', x: box.x + box.width / 2, y: box.bottom - 2 },
     ]
   })
   const observations: string[] = []
   for (const point of points) {
     await page.mouse.click(point.x, point.y)
-    await expect.poll(() => selectionState(page)).toEqual(selected)
+    await expect.poll(() => selectionState(page), { message: point.name }).toEqual(selected)
     observations.push(`- ${point.name}: ${describeSelection(await selectionState(page))}`)
   }
 
@@ -133,9 +135,9 @@ it('restores the previous caret or selection in fresh and existing sessions', as
   await connectFreshWorkspace(page, scaffold.workspaceCwd, 'composer-focus')
   const hero = await exerciseComposer(page)
 
-  await page.getByRole('button', { name: 'Search work sessions' }).click()
-  await page.getByRole('textbox', { name: 'Search work session names', exact: true }).fill(fixture.markers.user(1))
-  const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  await page.getByRole('button', { name: 'Find sessions' }).click()
+  await page.getByRole('textbox', { name: 'Session, workspace or agent', exact: true }).fill(fixture.markers.user(1))
+  const result = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
   await expect.poll(() => result.count(), { timeout: 60_000 }).toBe(1)
   await result.click()
   await page.getByText(fixture.markers.assistant(1), { exact: false }).last().waitFor()

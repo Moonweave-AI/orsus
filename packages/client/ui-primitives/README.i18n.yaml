@@ -3,41 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-primitives/README.md
 /:
-  en: 6da33cc935e210c4
-  zh: 752948e68a6e2c32
+  en: 93a7aa78ef44083d
+  zh: 439bc6575cccfeb0
 /moonweaveai-orsus-client-ui-primitives:
-  en: 7364fe514e561158
-  zh: d1713baceb4ea837
+  en: 4960419608ae1c66
+  zh: 6a20367bad52659d
 /moonweaveai-orsus-client-ui-primitives/summary:
-  en: 4fc8c29516df3154
-  zh: 7fce39cb8dfc8e14
+  en: 8d29e9dd38e26173
+  zh: 42c653e1eab9b269
 /moonweaveai-orsus-client-ui-primitives/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-ui-primitives/use-this-package:
-  en: 89dacb6d66488e51
-  zh: 4f9ad5dd61ba78e3
+  en: 63451659626502ac
+  zh: 48c8adef2c68de54
 /moonweaveai-orsus-client-ui-primitives/use-this-package/component-catalog:
-  en: 15d77992e04c9ba6
-  zh: 5d643cf49931d013
+  en: 3634bc11a737906f
+  zh: 586c19e17a03da33
 /moonweaveai-orsus-client-ui-primitives/use-this-package/controls-and-icons:
-  en: 73988a76771b67ae
-  zh: 93044dc3f02a82a9
+  en: d960c26305a678a1
+  zh: 0f8e1eb269571f0a
 /moonweaveai-orsus-client-ui-primitives/use-this-package/rendering-agent-output:
-  en: f97a26681d199613
-  zh: 9d0de39972c76ba0
+  en: 06265b9a45ca009c
+  zh: 2e7dc0e1bed5a77b
 /moonweaveai-orsus-client-ui-primitives/use-this-package/localizing-copy:
   en: 4aef65dea11de083
   zh: abc22cd7c65cdf38
 /moonweaveai-orsus-client-ui-primitives/understand-the-implementation:
-  en: 0b2418ba89867a5c
-  zh: 9457d9caa8b5b938
+  en: 9cd87551d0e4be5b
+  zh: 03142ac9473e04f8
 /moonweaveai-orsus-client-ui-primitives/understand-the-implementation/source-map:
   en: 44eb32370cbeafe8
   zh: 728009c66375c6bb
 /moonweaveai-orsus-client-ui-primitives/understand-the-implementation/input-modality:
-  en: cb61e1a37d6c27e5
-  zh: 1f3fa79dd5ab2e45
+  en: fd9508ba91f8963d
+  zh: 58e6f8b2c26cf590
 /moonweaveai-orsus-client-ui-primitives/understand-the-implementation/streaming-markdown:
   en: 8bbfa14c27f3bfd7
   zh: 88f7548ac3a114e1
@@ -45,8 +45,8 @@
   en: 45f4cd1ef96bb6d2
   zh: f264d25b780ad1dc
 /moonweaveai-orsus-client-ui-primitives/further-exploration:
-  en: e82b713cdb2f954b
-  zh: a877f34b148f433f
+  en: 22e7580a0c5438f6
+  zh: 63f4730ef4e0b938
 /moonweaveai-orsus-client-ui-primitives/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
@@ -54,8 +54,8 @@
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
 /moonweaveai-orsus-client-ui-primitives/known-limitations-and-deferred-work:
-  en: 22fc14aa3a224552
-  zh: aa6309e84ad8c2a3
+  en: c635026d2fa24413
+  zh: 27fcc5e867443e57
 /moonweaveai-orsus-client-ui-primitives/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -6,17 +6,17 @@
   en: b6bcf3c8b941d336
   zh: 28b5d2aa43fdd026
 /moonweaveai-orsus-agent:
-  en: 4d58aaafb5e8b325
-  zh: 538156bf51fdb980
+  en: 151bfc770806a5da
+  zh: ad0cf2266ce44e9e
 /moonweaveai-orsus-agent/summary:
-  en: 717e7d19a6f72e56
-  zh: 152c18689fe4f377
+  en: 88960230ff82a31e
+  zh: 11e5fa7b8e77b98f
 /moonweaveai-orsus-agent/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-agent/use-this-package:
-  en: b48322540e229083
-  zh: 05aec0854397f4c3
+  en: 8d9087f7aeddc934
+  zh: 8fbd72700c5c04df
 /moonweaveai-orsus-agent/use-this-package/create-or-resume-an-agent:
   en: e305441a5a4a9b44
   zh: 3e997b12ce0ce04c
@@ -27,35 +27,35 @@
   en: 2594a1e02adea801
   zh: cae8860369728efb
 /moonweaveai-orsus-agent/use-this-package/intercept-or-observe-work-in-flight:
-  en: fb42e501ef88a040
-  zh: 8822f29727d14bef
+  en: 19d09ae3413a5069
+  zh: f2b41d532fcfd694
 /moonweaveai-orsus-agent/understand-the-implementation:
   en: ce7e776e9d516bdb
   zh: 59d2751743db7795
 /moonweaveai-orsus-agent/understand-the-implementation/design-concept:
-  en: 7c850051d2857bfa
-  zh: 4cab817553114e15
+  en: 6aa2d7b40dec8b42
+  zh: baa1c72c47092da1
 /moonweaveai-orsus-agent/understand-the-implementation/step-admission:
   en: 348b9ecd0890c585
   zh: d0f73d28d0d2c6f1
 /moonweaveai-orsus-agent/understand-the-implementation/durable-inbox:
-  en: f6802c7f94f623b3
-  zh: cc3885db80765970
+  en: f771cd2503c8b6bb
+  zh: ffdf2c949594c73e
 /moonweaveai-orsus-agent/understand-the-implementation/source-map:
   en: 7e09b94c79dc97ca
   zh: 3f9c5455c4dc563a
 /moonweaveai-orsus-agent/understand-the-implementation/registry-and-lifecycle:
-  en: af61ad9a04ec6222
-  zh: 468fc1478b2e51c7
+  en: d118910098c7ec2b
+  zh: e3c657049dc5848e
 /moonweaveai-orsus-agent/understand-the-implementation/initiator-scope:
-  en: 3ca29c07144b36db
-  zh: 93580213b3de2004
+  en: aec6eee50b847456
+  zh: 558400e3408b0dfa
 /moonweaveai-orsus-agent/understand-the-implementation/ownership-invariants:
   en: e48eae6c7de88cf8
   zh: 1f5b37bdb0e53788
 /moonweaveai-orsus-agent/further-exploration:
-  en: 4ef57cfafa344581
-  zh: 73575876bfdc7a18
+  en: f5e6eb5714a3772f
+  zh: aea657a9c9aa9159
 /moonweaveai-orsus-agent/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

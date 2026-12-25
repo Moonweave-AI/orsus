@@ -50,11 +50,26 @@ describe('Activity', () => {
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull() })
   })
 
+  it('keeps member telemetry out of the organization log and pages past it', async () => {
+    const noise = row('n', { op: 'reportPresence', target: { kind: 'proactive', id: 'yuki' } as ActivityEntry['target'], text: { key: 'proactive.presence-updated' } })
+    const chat = row('m', { actor: { kind: 'agent', id: 'scout' }, op: 'sendMessage', target: { kind: 'message', id: 'm' } as ActivityEntry['target'], text: { key: 'comms.message-sent' } })
+    const activity = vi.fn(async (_id?: string, cursor?: string) => cursor === undefined
+      ? { ok: true as const, items: [noise, chat], nextCursor: 'c1' }
+      : { ok: true as const, items: [row('1'), row('2', { actor: { kind: 'agent', id: 'scout' }, target: { kind: 'goal', id: 'g' } as ActivityEntry['target'], op: 'createGoal', text: { key: 'goals.created' } })], nextCursor: null })
+    render(<Activity t={t} commands={controller({ activity })} people={people} />)
+    await waitFor(() => { expect(screen.getByText('Created agent Scout')).toBeTruthy() })
+    expect(screen.getAllByText('Created agent Scout')).toHaveLength(1)
+    expect(screen.getByText('Scout', { selector: 'span span' })).toBeTruthy()
+    expect(screen.queryByText('reportPresence')).toBeNull()
+    expect(screen.queryByText('Sent a message')).toBeNull()
+    expect(activity).toHaveBeenLastCalledWith(undefined, 'c1')
+  })
+
   it('shows the empty state, and the compact empty and error lines', async () => {
     const empty = controller()
     const { unmount } = render(<Activity t={t} commands={empty} people={people} />)
     expect(screen.getByLabelText('Loading the activity')).toBeTruthy()
-    await waitFor(() => { expect(screen.getByText('No changes recorded yet.')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText('No changes recorded yet')).toBeTruthy() })
     unmount()
     render(<Activity t={t} commands={empty} people={people} entityId="scout" compact />)
     await waitFor(() => { expect(screen.getByText('No changes yet.')).toBeTruthy() })
@@ -64,12 +79,12 @@ describe('Activity', () => {
   it('reports a failed read and retries it', async () => {
     const activity = vi.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValue({ ok: true, items: [row('1')], nextCursor: null })
     const { unmount } = render(<Activity t={t} commands={controller({ activity })} people={people} />)
-    await waitFor(() => { expect(screen.getByText('Could not read the activity.')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText('Could not read the activity')).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => { expect(screen.getAllByText('Yuki Lin').length).toBeGreaterThan(0) })
     unmount()
     render(<Activity t={t} commands={controller({ activity: vi.fn(async () => ({ ok: false })) })} people={people} compact />)
-    await waitFor(() => { expect(screen.getByText('Could not read the activity.')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText('Could not read the activity')).toBeTruthy() })
   })
 
   it('surfaces undo success and failure via onNotice and standalone Toast', async () => {

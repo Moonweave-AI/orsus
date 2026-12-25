@@ -34,7 +34,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, sidebarRows } from './support.ts'
 
 const SIDEBAR_SESSION_COUNT = 1_000
 const LONG_SESSION_ID = 'perf-long-history'
@@ -615,18 +615,18 @@ async function startMutationProbe(page: Page): Promise<void> {
       childList: true,
       subtree: true,
     })
-    Reflect.set(globalThis, '__dshPerfMutationProbe', probe)
+    Reflect.set(globalThis, '__orsusPerfMutationProbe', probe)
   })
 }
 
 async function stopMutationProbe(page: Page): Promise<MutationProbeResult> {
   return page.evaluate(() => {
-    const probe = Reflect.get(globalThis, '__dshPerfMutationProbe') as
+    const probe = Reflect.get(globalThis, '__orsusPerfMutationProbe') as
       | { batches: number; records: number; observer: MutationObserver }
       | undefined
     if (probe === undefined) throw new Error('stream mutation probe was not started')
     probe.observer.disconnect()
-    Reflect.deleteProperty(globalThis, '__dshPerfMutationProbe')
+    Reflect.deleteProperty(globalThis, '__orsusPerfMutationProbe')
     return { batches: probe.batches, records: probe.records }
   })
 }
@@ -635,7 +635,7 @@ async function startUserRenderProbe(
   page: Page,
   marker: string,
 ): Promise<void> {
-  const send = page.getByRole('button', { name: 'Send message', exact: true })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
   await send.waitFor({ timeout: 15_000 })
   await expect.poll(() => send.isEnabled(), { timeout: 15_000 }).toBe(true)
   await page.evaluate((expectedMarker) => {
@@ -697,11 +697,11 @@ async function startUserRenderProbe(
       childList: true,
       subtree: true,
     })
-    Reflect.set(globalThis, '__dshPerfUserRenderProbe', probe)
+    Reflect.set(globalThis, '__orsusPerfUserRenderProbe', probe)
   }, marker)
   await send.evaluate((button) => {
     button.addEventListener('click', (event) => {
-      const probe = Reflect.get(globalThis, '__dshPerfUserRenderProbe') as
+      const probe = Reflect.get(globalThis, '__orsusPerfUserRenderProbe') as
         | { sendAt?: number; trustedClick?: boolean; pollForMarker?: () => void }
         | undefined
       if (probe?.pollForMarker === undefined) throw new Error('user render probe was not started')
@@ -713,7 +713,7 @@ async function startUserRenderProbe(
 }
 
 async function triggerUserRenderProbe(page: Page): Promise<void> {
-  const send = page.getByRole('button', { name: 'Send message', exact: true })
+  const send = page.getByRole('button', { name: 'Send', exact: true })
   await send.click()
 }
 
@@ -723,14 +723,14 @@ async function stopUserRenderProbe(
 ): Promise<UserRenderProbeResult> {
   try {
     await page.waitForFunction(() => {
-      const probe = Reflect.get(globalThis, '__dshPerfUserRenderProbe') as
+      const probe = Reflect.get(globalThis, '__orsusPerfUserRenderProbe') as
         | { paintAt?: number }
         | undefined
       return probe?.paintAt !== undefined
     }, undefined, { timeout: 15_000 })
   } catch (error) {
     const diagnostic = await page.evaluate((expectedMarker) => {
-      const probe = Reflect.get(globalThis, '__dshPerfUserRenderProbe') as
+      const probe = Reflect.get(globalThis, '__orsusPerfUserRenderProbe') as
         | {
           sendAt?: number
           domAt?: number
@@ -763,7 +763,7 @@ async function stopUserRenderProbe(
     throw new Error(`user render probe timed out: ${JSON.stringify(diagnostic)}`, { cause: error })
   }
   return page.evaluate(() => {
-    const probe = Reflect.get(globalThis, '__dshPerfUserRenderProbe') as
+    const probe = Reflect.get(globalThis, '__orsusPerfUserRenderProbe') as
       | {
         sendAt?: number
         domAt?: number
@@ -773,7 +773,7 @@ async function stopUserRenderProbe(
         records: number
       }
       | undefined
-    Reflect.deleteProperty(globalThis, '__dshPerfUserRenderProbe')
+    Reflect.deleteProperty(globalThis, '__orsusPerfUserRenderProbe')
     if (
       probe?.trustedClick !== true
       || probe.sendAt === undefined
@@ -842,7 +842,7 @@ async function launchPerformanceWorld(
     if (options.replay === undefined) {
       scaffold = await launchWebScaffold()
     } else {
-      replayDir = await mkdtemp(join(tmpdir(), 'dsh-web-perf-replay-'))
+      replayDir = await mkdtemp(join(tmpdir(), 'orsus-web-perf-replay-'))
       const replayOverride = join(replayDir, 'replay.override.json')
       await writeFile(replayOverride, JSON.stringify(options.replay))
       scaffold = await launchWebScaffold({
@@ -924,7 +924,7 @@ async function openPerformancePage(
 ): Promise<Locator> {
   await world.page.goto(world.scaffold.authenticatedUrl, { waitUntil: 'load' })
   await world.page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-  const group = world.page.getByRole('treeitem').first()
+  const group = sidebarRows(world.page).first()
   await expect.poll(() => group.textContent(), { timeout: 30_000 })
     .toContain(`${String(expectedSessions)} ${expectedSessions === 1 ? 'session' : 'sessions'}`)
   return group
@@ -933,7 +933,7 @@ async function openPerformancePage(
 async function openLongHistory(page: Page): Promise<number> {
   await page.getByRole('textbox', { name: 'Search name, keywords...', exact: true })
     .fill('LONG_PERF_SENTINEL')
-  const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  const results = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
   await expect.poll(() => results.count(), { timeout: 60_000 }).toBe(1)
   await results.first().click()
   await page.getByRole('tab', { name: 'Chat', exact: true }).waitFor({ timeout: 30_000 })
@@ -972,7 +972,7 @@ async function continueConversation(
     const streamBefore = await chromiumMetrics(cdp)
     const streamStarted = performance.now()
     const settled = world.scaffold.whenTurnSettled(60_000)
-    await world.page.getByRole('button', { name: 'Send message', exact: true }).click()
+    await world.page.getByRole('button', { name: 'Send', exact: true }).click()
     await world.page.getByText(spec.userMarker, { exact: false }).last().waitFor({ timeout: 15_000 })
     const clickToUserEchoMs = performance.now() - streamStarted
     await world.page.getByText(spec.firstMarker, { exact: false }).last().waitFor({ timeout: 15_000 })
@@ -1226,18 +1226,18 @@ describe('manual web performance: complex workspace and history', () => {
       const sidebar = await measure(cdp, async () => {
         await group.click()
         return stableCount(
-          page.getByRole('treeitem'),
+          sidebarRows(page),
           count => count === SIDEBAR_SESSION_COUNT + 2,
         )
       })
       expect(sidebar.value).toBe(SIDEBAR_SESSION_COUNT + 2)
       await group.click()
-      await expect.poll(() => page.getByRole('treeitem').count()).toBe(1)
+      await expect.poll(() => sidebarRows(page).count()).toBe(1)
 
       const contentSearch = await measure(cdp, async () => {
         await page.getByRole('textbox', { name: 'Search name, keywords...', exact: true })
           .fill('LONG_PERF_SENTINEL')
-        const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+        const results = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
         await expect.poll(() => results.count(), { timeout: 60_000 }).toBe(1)
         await results.first().waitFor({ timeout: 60_000 })
         return results.first()

@@ -196,7 +196,8 @@ function readRegisteredProfiles(root: string): Set<string> {
   const text = safeReadText(root, PROFILE_SOURCE)
   if (text === undefined) return new Set()
   const names = new Set<string>()
-  const blockPattern = /export const (?:DEFAULT_PROFILE_BUNDLES|OPTIONAL_BUNDLES)[^=]*=\s*\[([\s\S]*?)\]/g
+  const registeredSets = 'DEFAULT_PROFILE_BUNDLES|OPTIONAL_BUNDLES|WORKSPACE_BUNDLES|COVERED_BY_WORKSPACE_BUNDLES'
+  const blockPattern = new RegExp(`(?:export )?const (?:${registeredSets})[^=]*=\\s*(?:new Set\\()?\\s*\\[([\\s\\S]*?)\\]`, 'g')
   for (const match of text.matchAll(blockPattern)) {
     const body = match[1] ?? ''
     for (const item of body.matchAll(/['"](@[^'"]+)['"]/g)) {
@@ -265,7 +266,8 @@ function checkManifestRules(
           rule: 'U0-G02',
           key: `unlisted-profile:${dir}`,
           path: rel,
-          message: `profile bundle "${name}" is not listed in DEFAULT_PROFILE_BUNDLES or OPTIONAL_BUNDLES`,
+          message: `profile bundle "${name}" is not listed in DEFAULT_PROFILE_BUNDLES, `
+            + 'OPTIONAL_BUNDLES, WORKSPACE_BUNDLES or COVERED_BY_WORKSPACE_BUNDLES',
         })
       }
     }

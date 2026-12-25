@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-experimental-scholar/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
+import { defineTool, jsonTextOutput, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { ScholarService } from './types.ts'
 
 /** Registered tool name for searching scholarly literature across polite-pool sources. */
@@ -68,16 +68,7 @@ export function createScholarTools(service: ScholarService): readonly ToolDefini
         description: 'Optional YYYY-MM-DD point-in-time cutoff date.',
       },
     },
-    output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          json: { type: 'string', required: true },
-        },
-      },
-      render: (_args, value) => [{ type: 'text', text: value.json }],
-    },
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.search({
@@ -110,16 +101,7 @@ export function createScholarTools(service: ScholarService): readonly ToolDefini
         description: 'Optional YYYY-MM-DD point-in-time cutoff date.',
       },
     },
-    output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          json: { type: 'string', required: true },
-        },
-      },
-      render: (_args, value) => [{ type: 'text', text: value.json }],
-    },
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = await service.lookup({

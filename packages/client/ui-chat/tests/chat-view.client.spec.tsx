@@ -24,7 +24,7 @@ import type {
   MessageImagesOwnerProps, NodeKey, TurnLocation,
 } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { WorkspaceSnapshot } from '@moonweaveai/orsus-api-workspace-controller/client'
-import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
+import { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import type { KeyedSnapshotSelectorHook, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
@@ -42,9 +42,9 @@ import { en, zh } from '../src/client/locale.ts'
 import { AssistantNodeView } from '../src/client/chat/AssistantNodeView.tsx'
 import { CommandNodeView, ManualCompactionNodeView } from '../src/client/chat/CommandNodeView.tsx'
 import {
-  CompactionNodeView, ContextMessageNodeView, RetryNodeView, TurnErrorNodeView,
-  TurnMaxTokensNodeView, UnknownNodeView, UserMessageNodeView,
+  CompactionNodeView, ContextMessageNodeView, RetryNodeView, UnknownNodeView, UserMessageNodeView,
 } from '../src/client/chat/MessageItem.tsx'
+import { TurnErrorNodeView, TurnMaxTokensNodeView } from '../src/client/chat/TurnNotice.tsx'
 import { TurnTailNodeView } from '../src/client/chat/TurnTailNodeView.tsx'
 import { TurnProcessNodeView } from '../src/client/chat/TurnProcessNodeView.tsx'
 import { SystemPromptNodeView } from '../src/client/chat/SystemPromptRow.tsx'
@@ -259,9 +259,7 @@ function bindKeyedSnapshotSelector<Value>(
 }
 
 declare const nodeDispatch: PropsRenderSlots<'conversation.chat.node'>['renderSlot']
-declare const flowDispatch: ChatViewSlotProps['renderSlot']
 type NodeRenderer = typeof nodeDispatch<'conversation.chat.node'>
-type FlowRenderer = typeof flowDispatch<'conversation.chat.flow'>
 type ImageRenderer = (owner: MessageImagesOwnerProps) => React.ReactNode
 type HarnessStandardProps = ChatViewSlotProps & PropsRenderFactories
 
@@ -296,7 +294,9 @@ function HarnessChatFlow({ standard, owner, hookContext, renderSlot }: {
 
 function HarnessChatNode({
   standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderTurnProcessSlot,
+  resume,
 }: {
+  readonly resume: () => void
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
   readonly hookContext: ChatNodeHookContext
@@ -331,7 +331,9 @@ function HarnessChatNode({
     case 'model-retry':
       return <RetryNodeView {...nodeProps} node={owner.node} />
     case 'turn-error':
-      return <TurnErrorNodeView {...nodeProps} node={owner.node} />
+      return <TurnErrorNodeView {...nodeProps} node={owner.node} resume={resume}
+        useArchived={bindSnapshotSelector(createSnapshotStore(false))}
+        useAgentName={bindSnapshotSelector(createSnapshotStore<string | undefined>(undefined))} />
     case 'turn-max-tokens':
       return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} />
     case 'turn-process':
@@ -340,7 +342,8 @@ function HarnessChatNode({
       return <SystemPromptNodeView {...nodeProps} node={owner.node} />
     case 'turn-tail':
       return <TurnTailNodeView {...nodeProps} node={owner.node}
-        usePerformanceUsage={usePerformanceUsage} renderSlot={renderTurnTailSlot} />
+        usePerformanceUsage={usePerformanceUsage} renderSlot={renderTurnTailSlot}
+        useArchived={standard.useArchived} />
     case 'unknown':
       return <UnknownNodeView {...nodeProps} node={owner.node} />
     case 'tool-call': {
@@ -367,6 +370,7 @@ function makeHarness(
   init: HarnessUpdate = {},
   sessionOverrides: Partial<TestSessionSnapshot> = {},
   chatSnapshot?: ChatSnapshot,
+  agentName?: string,
 ) {
   const {
     chat: initialChat, nodes, partial, runningCalls, turnTimings, turnEnds, turnUsages,
@@ -415,7 +419,8 @@ function makeHarness(
     save: (position) => { savedScroll = position },
     read: () => savedScroll,
   }
-  const forkAt = vi.fn()
+  const forkAt = vi.fn(async (_seq: number) => SessionId('branch'))
+  const openBranch = vi.fn(async () => {})
   // Rows and the harness must observe the same chat-store instance.
   const chat = createChatStore().create()
   const messageNavigation = createSnapshotStore<import('../src/client/navigation.ts').ChatMessageDestination | null>(null)
@@ -435,14 +440,17 @@ function makeHarness(
   }
   const renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot'] = (name, owner, options) =>
     name === 'conversation.chat.message.images' ? renderImages(name, owner, options) : renderReasoningSlot(name, owner, options)
+  // A provided identity gives every Turn header a non-empty Seat, as the composed product does.
+  let turnIdentity: React.ReactNode = null
   const renderTurnProcessSlot: React.ComponentProps<typeof TurnProcessNodeView>['renderSlot'] = (_name, _owner, options) =>
-    options?.fallback ?? null
+    turnIdentity ?? options?.fallback ?? null
+  const resume = vi.fn()
   const renderNodeSlot: NodeRenderer = (key, owner, opts) => {
     if (nodeSlotOverride !== undefined) return nodeSlotOverride(key, owner, opts)
     return <HarnessChatNode standard={props} owner={owner}
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
-      renderTurnProcessSlot={renderTurnProcessSlot} />
+      renderTurnProcessSlot={renderTurnProcessSlot} resume={resume} />
   }
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
@@ -457,12 +465,14 @@ function makeHarness(
     if (name !== 'conversation.chat.user.content') throw new Error(`Unexpected Chat Factory: ${name}`)
     return renderUserContent(owner as UserContentInput, renderImages, props.t)
   }
-  const renderSlot: FlowRenderer = (key, owner, opts) => {
+  const renderSlot = (key: string, owner: object, opts?: object) => {
+    if (key === 'conversation.chat.branch.workspace') return null
     if (key !== 'conversation.chat.flow') throw new Error(`Undeclared ChatView child: ${key}`)
     if ('renderSlot' in owner || 'useStore' in owner || 'actions' in owner) {
       throw new Error('Flow owner data must not replace its rendering or store authority')
     }
-    return <HarnessChatFlow standard={props} owner={owner} hookContext={opts.hookContext} renderSlot={renderFlowSlot} />
+    const { hookContext } = opts as { hookContext: ChatFlowHookContext }
+    return <HarnessChatFlow standard={props} owner={owner as ChatFlowOwnerProps} hookContext={hookContext} renderSlot={renderFlowSlot} />
   }
   // SessionProvider seat arrives with the session-scope child declaration;
   // ChatView never invokes it (pass-through stub).
@@ -507,6 +517,8 @@ function makeHarness(
     usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming)),
     useMessageNavigation: bindSnapshotSelector(messageNavigation),
     useDeepLinkAnchor: selector => selector(null),
+    useArchived: selector => selector(false),
+    useAgentName: selector => selector(agentName),
     acknowledgeNavigation: (destination) => {
       if (messageNavigation.getSnapshot() === destination) messageNavigation.set(null)
     },
@@ -525,6 +537,8 @@ function makeHarness(
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
     chatScroll,
     forkAt,
+    openBranch,
+    sessionTitle: () => '修复登录超时',
     // Absent-service default; mention tests override with a real resolver.
     fileMentions: () => undefined,
     t,
@@ -551,7 +565,8 @@ function makeHarness(
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
     openFile, openUserFile, loadOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
-    chatScroll, forkAt, toolOwners,
+    chatScroll, forkAt, toolOwners, resume,
+    provideTurnIdentity: () => { turnIdentity = <span data-testid="turn-identity" /> },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
     setGrouped: (value: ConversationGroupedView<ProcessGroupData> | undefined) => {
       grouped = value
@@ -565,10 +580,11 @@ function makeHarness(
 }
 
 function makeCompletionHarness(mode: TranscriptViewMode, timing: CollapseTiming = 'completion') {
+  const tool = (seq: number, id: string, turn: number) => ({ ...toolResult(seq, id), turn })
   const nodes = [
-    userInTurn(1, 'old question', 1), reasoningAssistant(2, 'old analysis', 1, 1),
+    userInTurn(1, 'old question', 1), reasoningAssistant(2, 'old analysis', 1, 1), tool(2.5, 'old-work', 1),
     assistant(3, 'old answer', 1, 2),
-    userInTurn(5, 'current question', 2), reasoningAssistant(6, 'current analysis', 2, 1),
+    userInTurn(5, 'current question', 2), reasoningAssistant(6, 'current analysis', 2, 1), tool(6.5, 'current-work', 2),
   ]
   const builder = new ChatSnapshotBuilder()
   const groups = new ConversationGroupStore<ProcessGroupData>()
@@ -608,10 +624,6 @@ function readerScroll(element: HTMLElement, top: number): void {
 
 function turnProcessControl(container: HTMLElement): HTMLButtonElement | null {
   return container.querySelector<HTMLButtonElement>('[data-turn-process]')
-}
-
-function runningTurnPill(container: HTMLElement): HTMLButtonElement | null {
-  return container.querySelector<HTMLButtonElement>('[data-turn-process-running]')
 }
 
 function withClock(time: number, run: () => void): () => void {
@@ -681,6 +693,41 @@ function formatRunDuration(ms: number, t: Parameters<typeof durationParts>[1]): 
 }
 
 describe('Chat node rendering', () => {
+
+  it('names the working agent in the queued line, and drops it once the Turn ends', () => {
+    const queued = { id: 'queued-named' as never, role: 'user' as const, source: { kind: 'user' as const },
+      content: [{ type: 'text' as const, text: 'later' }], preview: 'later', text: 'later' }
+    const h = makeHarness({ nodes: [assistant(1, 'working')] },
+      { testInbox: { 'next-turn': [queued], 'next-step': [] }, running: true }, undefined, 'Atlas')
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.container.querySelector('[data-chat-queued]')?.textContent).toBe('已排队，Atlas 完成当前轮次后处理')
+    act(() => { h.setSession({ running: false }) })
+    expect(view.container.querySelector('[data-chat-queued]')).toBeNull()
+  })
+
+  it('shows no queued line for the message that starts the running Turn', () => {
+    const starting = { id: 'starts-turn' as never, role: 'user' as const, source: { kind: 'user' as const },
+      content: [{ type: 'text' as const, text: 'begin' }], preview: 'begin', text: 'begin' }
+    const h = makeHarness({ nodes: [] },
+      { testInbox: { 'next-turn': [starting], 'next-step': [] }, running: true }, undefined, 'Atlas')
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.container.querySelector('[data-chat-queued]')).toBeNull()
+    act(() => { h.setChat({ nodes: [assistant(1, 'working')] }) })
+    expect(view.container.querySelector('[data-chat-queued]')?.textContent).toBe('已排队，Atlas 完成当前轮次后处理')
+  })
+
+  it('shows no queued line while the Inbox still lists a message whose row is shown', () => {
+    const source = { kind: 'user' as const, rpcId: 'sent-1' as never }
+    const starting = { id: 'starts-turn' as never, role: 'user' as const, source,
+      content: [{ type: 'text' as const, text: 'begin' }], preview: 'begin', text: 'begin' }
+    const later = { ...starting, id: 'later' as never, source: { ...source, rpcId: 'sent-2' as never } }
+    const h = makeHarness({ nodes: [{ ...user(1, 'begin'), source }, assistant(2, 'working')] },
+      { testInbox: { 'next-turn': [starting], 'next-step': [] }, running: true }, undefined, 'Atlas')
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.container.querySelector('[data-chat-queued]')).toBeNull()
+    act(() => { h.setSession({ testInbox: { 'next-turn': [starting, later], 'next-step': [] } }) })
+    expect(view.container.querySelector('[data-chat-queued]')).not.toBeNull()
+  })
 
   it('opens Markdown references to unmodified files with line navigation', () => {
     const h = makeHarness({
@@ -826,11 +873,12 @@ describe('ChatView', () => {
   })
 
   it('expands only the running Turn groups when switching work-details modes', () => {
+    const tool = (seq: number, id: string, turn: number) => ({ ...toolResult(seq, id), turn })
     const nodes = [
-      userInTurn(1, 'old question', 1), reasoningAssistant(2, 'old analysis', 1, 1),
+      userInTurn(1, 'old question', 1), reasoningAssistant(2, 'old analysis', 1, 1), tool(2.5, 'first-work', 1),
       assistant(3, 'old progress', 1, 2), steering(4, 'old direction', 1),
-      reasoningAssistant(5, 'old follow-up analysis', 1, 3), assistant(6, 'old answer', 1, 4),
-      userInTurn(8, 'current question', 2), reasoningAssistant(9, 'current analysis', 2, 1),
+      reasoningAssistant(5, 'old follow-up analysis', 1, 3), tool(5.5, 'follow-up-work', 1), assistant(6, 'old answer', 1, 4),
+      userInTurn(8, 'current question', 2), reasoningAssistant(9, 'current analysis', 2, 1), tool(9.5, 'current-work', 2),
     ]
     const builder = new ChatSnapshotBuilder()
     const groups = new ConversationGroupStore<ProcessGroupData>()
@@ -858,8 +906,8 @@ describe('ChatView', () => {
     }
 
     act(() => { h.set({ chat: project(true), running: false }) })
-    const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
-    expect(control.disabled).toBe(true)
+    // Detailed offers no fold control; the groups themselves stay as they were.
+    expect(view.container.querySelector('[data-turn-process="2"]')).toBeNull()
     expect(roots[2]!.closest('[hidden]')).toBeNull()
     expect(headers[2]!.closest('[hidden]')).toBeNull()
     expect(bodies[2]!.hasAttribute('hidden')).toBe(true)
@@ -870,11 +918,34 @@ describe('ChatView', () => {
     expect(roots.every(root => root.closest('[hidden]') === null)).toBe(true)
     expect(headers.every(header => header.closest('[hidden]') !== null)).toBe(true)
     expect(bodies.every(body => !body.hasAttribute('hidden'))).toBe(true)
-    expect(control.disabled).toBe(true)
-    expect(control.textContent).toContain(`${h.props.t('message.turnProcess.thought')}${h.props.t('message.turnProcess.separator')}${formatRunDuration(3_000, h.props.t)}`)
-    fireEvent.click(control)
-    expect(bodies.every(body => !body.hasAttribute('hidden'))).toBe(true)
+    expect(view.container.querySelector('[data-turn-process="2"]')).toBeNull()
     expect([...view.container.querySelectorAll<HTMLElement>('[data-chat-group-key]')]).toEqual(roots)
+
+    act(() => { h.setTranscriptView('compact') })
+    const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
+    expect(control.textContent).toBe(`${h.props.t('message.turnProcess.usedTools.one', { count: 1 })}${h.props.t('message.turnProcess.separator')}${formatRunDuration(3_000, h.props.t)}`)
+    expect(roots[2]!.getAttribute('hidden')).toBe('until-found')
+    fireEvent.click(control)
+    expect(roots[2]!.hasAttribute('hidden')).toBe(false)
+    expect([...view.container.querySelectorAll<HTMLElement>('[data-chat-group-key]')]).toEqual(roots)
+  })
+
+  it('lets a finished range that only reasoned stand without a group header', () => {
+    const builder = new ChatSnapshotBuilder()
+    const groups = new ConversationGroupStore<ProcessGroupData>()
+    const state = new ProcessState()
+    const h = makeHarness({ chat: installGroupedSnapshot(builder, state, groups, chatSnapshotFixture({
+      nodes: [userInTurn(1, 'question', 1), reasoningAssistant(2, 'analysis', 1, 1), assistant(3, 'answer', 1, 2)],
+      turnEnds: new Map([[1, 4]]),
+    })) })
+    h.setGrouped(groups)
+    const view = render(<h.ChatView {...h.props} />)
+    fireEvent.click(turnProcessControl(view.container)!)
+    const root = view.container.querySelector<HTMLElement>('[data-chat-group-key]')!
+    expect(root.closest('[hidden]')).toBeNull()
+    expect(root.querySelector('[data-process-activity]')!.closest('[hidden]')).not.toBeNull()
+    expect(root.querySelector('[data-step-process-body]')!.hasAttribute('hidden')).toBe(false)
+    expect(within(root).getByRole('button', { name: /^思考/ }).closest('[hidden]')).toBeNull()
   })
 
   it.each(['compact', 'standard', 'detailed', 'verbose'] as const)(
@@ -890,9 +961,9 @@ describe('ChatView', () => {
       expect(roots.map(root => root.hasAttribute('hidden'))).toEqual([folds, folds])
       expect(roots.map(root => root.querySelector('[data-step-process-body]')?.hasAttribute('hidden')))
         .toEqual([mode !== 'verbose', mode !== 'verbose'])
-      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
-      expect(control.disabled).toBe(!folds)
-      if (folds) expect(control.getAttribute('aria-expanded')).toBe('false')
+      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')
+      expect(control !== null).toBe(folds)
+      if (folds) expect(control?.getAttribute('aria-expanded')).toBe('false')
       expect(view.getByText('current answer').closest('[hidden]')).toBeNull()
       expect(view.container.querySelector('[data-chat-motion]')).toBeNull()
     },
@@ -913,9 +984,9 @@ describe('ChatView', () => {
       const grouped = mode === 'compact' || mode === 'standard'
       expect(roots[1]!.querySelector('[data-step-process-body]')?.hasAttribute('hidden')).toBe(grouped)
       expect(roots[1]!.querySelector('[data-process-activity]')?.closest('[hidden]') !== null).toBe(!grouped)
-      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
-      expect(control.disabled).toBe(!folds)
-      if (folds) expect(control.getAttribute('aria-expanded')).toBe('true')
+      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')
+      expect(control !== null).toBe(folds)
+      if (folds) expect(control?.getAttribute('aria-expanded')).toBe('true')
       expect(view.getByText('current answer').closest('[hidden]')).toBeNull()
     },
   )
@@ -927,12 +998,13 @@ describe('ChatView', () => {
       act(() => { h.complete() })
       const folds = mode === 'compact' || mode === 'standard'
       const previous = view.container.querySelector<HTMLElement>('[data-chat-group-key][data-chat-turn="2"]')!
-      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
+      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')
+      expect(control !== null).toBe(folds)
       expect(previous.closest('[hidden]')).toBeNull()
       act(() => { h.sendNext() })
       expect(view.getByText('next question').closest('[data-submission-echo]')).not.toBeNull()
       expect(previous.hasAttribute('hidden')).toBe(folds)
-      if (folds) expect(control.getAttribute('aria-expanded')).toBe('false')
+      if (folds) expect(control?.getAttribute('aria-expanded')).toBe('false')
       act(() => { h.startNext() })
       expect(view.getAllByText('next question')).toHaveLength(1)
       expect(view.container.querySelector('[data-submission-echo]')).toBeNull()
@@ -976,14 +1048,15 @@ describe('ChatView', () => {
       act(() => { h.complete() })
       const folds = mode === 'compact' || mode === 'standard'
       const root = view.container.querySelector<HTMLElement>('[data-chat-group-key][data-chat-turn="2"]')!
-      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')!
+      const control = view.container.querySelector<HTMLButtonElement>('[data-turn-process="2"]')
+      expect(control !== null).toBe(folds)
       expect(root.closest('[hidden]')).toBeNull()
       act(() => { h.setCollapseTiming('completion') })
       expect(view.container.querySelector('[data-chat-motion]')).toBeNull()
       expect(view.container.querySelector('[data-chat-group-key][data-chat-turn="2"]')).toBe(root)
       expect(root.hasAttribute('hidden')).toBe(folds)
       expect(root.querySelector('[data-step-process-body]')?.hasAttribute('hidden')).toBe(mode !== 'verbose')
-      if (folds) expect(control.getAttribute('aria-expanded')).toBe('false')
+      if (folds) expect(control?.getAttribute('aria-expanded')).toBe('false')
       expect(view.getByText('current answer').closest('[hidden]')).toBeNull()
     },
   )
@@ -1008,7 +1081,7 @@ describe('ChatView', () => {
     const groups = new ConversationGroupStore<ProcessGroupData>()
     const group: GroupSnapshot<ProcessGroupData> = {
       key, members: [{ kind: 'node', key: snapshot.order[0] as NodeKey }],
-      data: { turn: 1, closed, summary: { counts: [], running: undefined, runningDetail: '' } },
+      data: { turn: 1, closed, summary: { counts: [], running: undefined, runningDetail: '', tools: { calls: 1, errors: 0 } } },
     }
     groups.prepareAndInstall({
       entries: [{ kind: 'group', key }],
@@ -1568,9 +1641,10 @@ describe('ChatView', () => {
       h.setGrouped(groups)
       h.setTranscriptView(mode)
       const view = render(<h.ChatView {...h.props} />)
-      const control = turnProcessControl(view.container)!
-      const controlSeat = control.closest<HTMLElement>('[data-chat-flow-key]')!
-      fireEvent.click(control)
+      const control = turnProcessControl(view.container)
+      const controlSeat = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:turn-process:1"]')!
+      expect(control !== null).toBe(mode !== 'detailed')
+      if (control !== null) fireEvent.click(control)
       const group = view.container.querySelector<HTMLElement>('[data-chat-group-key]')!
       const header = group.querySelector<HTMLButtonElement>('[data-process-activity]')!
       if (anchor === 'node') fireEvent.click(header)
@@ -1611,7 +1685,8 @@ describe('ChatView', () => {
       expect(scroller.scrollTop).toBe(expectedScroll)
       expect(view.container.querySelector('[data-chat-node-key="fixture:tool:retained"]')).toBe(old)
       expect(old.closest('[data-chat-group-key]')).toBe(group)
-      expect(control.disabled).toBe(true)
+      // The newly loaded steering input leaves the Turn with nothing it may fold.
+      expect(turnProcessControl(view.container)).toBeNull()
       expect(group.hasAttribute('hidden')).toBe(false)
       expect(header.getAttribute('aria-expanded')).toBe(String(anchor === 'node'))
       expect(view.container.querySelector('[data-chat-flow-kind="steering"]')?.closest('[data-chat-group-key]')).toBeNull()
@@ -1648,6 +1723,7 @@ describe('ChatView', () => {
     const h = makeHarness({ chat: installGroupedSnapshot(builder, state, groups, source), hasMore: true })
     h.setGrouped(groups)
     h.setTranscriptView(mode)
+    h.provideTurnIdentity()
     const view = render(<h.ChatView {...h.props} />)
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement!
     const column = scroller.querySelector<HTMLElement>('[data-chat-flow]')!
@@ -1690,7 +1766,8 @@ describe('ChatView', () => {
     expect(rows.indexOf(control)).toBeLessThan(rows.indexOf(steer))
     expect(rows.indexOf(steer)).toBeLessThan(rows.indexOf(answer))
     expect(first.getBoundingClientRect().top).toBe(top)
-    expect(scroller.scrollTop).toBe(hasSteering ? 160 : hasProcess ? (mode === 'detailed' ? 80 : 120) : 160)
+    // The Turn header Seat is already in the flow, so it adds room only when it moves above retained steering.
+    expect(scroller.scrollTop).toBe(hasSteering ? 160 : hasProcess && mode === 'detailed' ? 80 : 120)
     expect([...column.querySelectorAll('[data-chat-group-key]')].every(group => !group.hasAttribute('hidden'))).toBe(true)
     expect(h.chatScroll.read()?.anchorKey).toBe(first.dataset.chatAnchorKey)
     expect(first.isConnected).toBe(true)
@@ -1842,13 +1919,14 @@ describe('ChatView', () => {
 
     expect(view.getByText('interrupt now').closest('[data-pending-steering]')).not.toBeNull()
     expect(view.queryByText('later')).toBeNull()
+    expect(view.container.querySelector('[data-chat-queued]')?.textContent).toBe('已排队，完成当前步骤后处理')
     const pendingBubble = view.getByText('interrupt now').closest('[data-pending-steering]')
     expect(pendingBubble).not.toBeNull()
     fireEvent.click(within(pendingBubble as HTMLElement).getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith('interrupt now')
     expect(within(pendingBubble as HTMLElement).queryByRole('button', { name: '在新对话中分支' })).toBeNull()
-    expect(runningTurnPill(view.container)?.textContent).toMatch(/^思考中 · \d+秒$/)
-    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
+    expect(turnProcessControl(view.container)).toBeNull()
+    expect(view.container.querySelector('[data-chat-flow] [data-chat-running]')).toBeNull()
 
     act(() => {
       h.setSession({ testInbox: { 'next-turn': [queued], 'next-step': [] } })
@@ -1863,6 +1941,8 @@ describe('ChatView', () => {
         ],
       })
     })
+    // With only queued input left, the line waits for the Turn rather than the step.
+    expect(view.container.querySelector('[data-chat-queued]')?.textContent).toBe('已排队，完成当前轮次后处理')
     expect(view.getAllByText('interrupt now')).toHaveLength(1)
     expect(view.container.querySelector('[data-pending-steering]')).toBeNull()
     // Only the durable steering bubble: the turn is still running, so its
@@ -1882,6 +1962,8 @@ describe('ChatView', () => {
     expect(branchButtons).toHaveLength(1)
     expect(branchButtons[0]!.getAttribute('aria-disabled')).toBeNull()
     fireEvent.click(branchButtons[0]!)
+    expect(h.forkAt).not.toHaveBeenCalled()
+    fireEvent.click(view.getByRole('button', { name: /创建分支/ }))
     // The branch action sends the real turn/end seq (the exact inclusive
     // Host boundary), not the assistant node seq.
     expect(h.forkAt).toHaveBeenCalledWith(3)
@@ -2379,19 +2461,20 @@ describe('ChatView', () => {
       turnError(6, 'INTERRUPTED'),
     ] })
     const view = render(<h.ChatView {...h.props} />)
-    const statuses = view.getAllByRole('status')
+    const statuses = view.getAllByRole('alert')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '本轮运行失败API 密钥无效AUTH',
-      '本轮运行失败plugin exploded',
-      '本轮运行失败当前请求的额度已用尽QUOTA',
-      '本轮运行失败当前请求的额度已用尽ACCOUNT_QUOTA',
-      '任务已停止Orsus 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
+      '本轮运行失败API 密钥无效AUTH继续',
+      '本轮运行失败plugin exploded继续',
+      '本轮运行失败当前请求的额度已用尽QUOTA继续',
+      '本轮运行失败当前请求的额度已用尽ACCOUNT_QUOTA继续',
+      '任务已停止Orsus 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。继续',
     ])
     // The transient notice is the frame-wide host's job; the failure row keeps
     // neither a recharge affordance nor a toast of its own.
-    expect(view.queryByRole('alert')).toBeNull()
     expect(view.queryByRole('dialog')).toBeNull()
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
+    fireEvent.click(view.getAllByRole('button', { name: '继续' })[0]!)
+    expect(h.resume).toHaveBeenCalledTimes(1)
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {
@@ -2434,11 +2517,11 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 4], [2, 6]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    // Branch renders only under assistant answers; user bubbles keep copy alone.
+    // Both user messages and both settled answers offer a branch.
     expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(4)
     const branchButtons = view.getAllByRole('button', { name: '在新对话中分支' })
-    expect(branchButtons).toHaveLength(2)
-    expect(branchButtons.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null])
+    expect(branchButtons).toHaveLength(4)
+    expect(branchButtons.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null, null, null])
   })
 
   it('folds Think and Tool rows before the final answer without unmounting them', () => {
@@ -2534,8 +2617,8 @@ describe('ChatView', () => {
     const h = makeHarness({ chat: initial }, { running: true })
     const view = render(<h.ChatView {...h.props} />)
     expect(renderedFlowKinds(view.container)).toEqual(['user', 'turn-process'])
-    expect(runningTurnPill(view.container)?.textContent).toMatch(/^思考中 · \d+秒$/)
-    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
+    expect(turnProcessControl(view.container)).toBeNull()
+    expect(view.container.querySelector('[data-chat-flow] [data-chat-running]')).toBeNull()
     expect(view.container.querySelector('[data-chat-flow-kind="system-prompt"]')).toBeNull()
 
     act(() => {
@@ -2623,15 +2706,19 @@ describe('ChatView', () => {
 
   it.each(['compact', 'standard', 'detailed'] as const)(
     'preserves steering-separated process groups in %s mode after Turn completion', (mode) => {
+      const tool = (seq: number, id: string) => ({ ...toolResult(seq, id), turn: 1 })
       const nodes = [
         userInTurn(1, 'question', 1),
         reasoningAssistant(2, 'first analysis', 1, 1),
+        tool(2.5, 'first-work'),
         assistant(3, 'first progress', 1, 2),
         steering(4, 'first direction', 1),
         reasoningAssistant(5, 'second analysis', 1, 3),
+        tool(5.5, 'second-work'),
         assistant(6, 'second progress', 1, 4),
         steering(7, 'second direction', 1),
         reasoningAssistant(8, 'third analysis', 1, 5),
+        tool(8.5, 'third-work'),
         assistant(9, 'final answer', 1, 6),
       ]
       const builder = new ChatSnapshotBuilder()
@@ -2653,7 +2740,7 @@ describe('ChatView', () => {
       act(() => { h.set({ chat: project(true), running: false }) })
 
       expect(roots.map(root => root.closest('[hidden]'))).toEqual([null, null, null])
-      expect(turnProcessControl(view.container)?.disabled).toBe(true)
+      expect(turnProcessControl(view.container)).toBeNull()
       const visibleOrder = (): HTMLElement[] => [...view.container.querySelectorAll<HTMLElement>(
         '[data-chat-group-key], [data-chat-flow-kind="steering"], [data-chat-group-part="response"]',
       )].filter(row => row.closest('[hidden]') === null)
@@ -2710,8 +2797,8 @@ describe('ChatView', () => {
       turnTimings: new Map([[1, { startTime: 0 }]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    expect(runningTurnPill(view.container)?.textContent).toMatch(/^思考中 · \d+秒$/)
-    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
+    expect(turnProcessControl(view.container)).toBeNull()
+    expect(view.container.querySelector('[data-chat-flow] [data-chat-running]')).toBeNull()
     const processRow = view.getByText('inspect').closest('[data-chat-flow-kind="assistant-step"]') as HTMLElement
     expect(processRow.getAttribute('hidden')).toBeNull()
 
@@ -2724,9 +2811,7 @@ describe('ChatView', () => {
       })
     })
     const toggle = turnProcessControl(view.container)!
-    expect(runningTurnPill(view.container)).toBeNull()
     expect(toggle.textContent).toBe('已思考 · 5秒')
-    expect(toggle.disabled).toBe(false)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(processRow.getAttribute('hidden')).toBe('until-found')
     fireEvent.click(toggle)
@@ -2749,23 +2834,21 @@ describe('ChatView', () => {
     expect(turnProcessControl(view.container)?.getAttribute('aria-expanded')).toBe('false')
     expect(processRow.getAttribute('hidden')).toBe('until-found')
 
-    const toggle = turnProcessControl(view.container)!
     for (const mode of ['standard', 'detailed', 'compact'] as const) {
       act(() => { h.setTranscriptView(mode) })
-      expect(turnProcessControl(view.container)).toBe(toggle)
       if (mode === 'detailed') {
-        expect(toggle.disabled).toBe(true)
+        expect(turnProcessControl(view.container)).toBeNull()
         expect(processRow.getAttribute('hidden')).toBeNull()
       } else {
-        expect(toggle.getAttribute('aria-expanded')).toBe('false')
+        expect(turnProcessControl(view.container)?.getAttribute('aria-expanded')).toBe('false')
         expect(processRow.getAttribute('hidden')).toBe('until-found')
       }
     }
-    fireEvent.click(toggle)
+    fireEvent.click(turnProcessControl(view.container)!)
     for (const mode of ['standard', 'detailed', 'compact'] as const) {
       act(() => { h.setTranscriptView(mode) })
-      expect(turnProcessControl(view.container)).toBe(toggle)
-      if (mode !== 'detailed') expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      if (mode === 'detailed') expect(turnProcessControl(view.container)).toBeNull()
+      else expect(turnProcessControl(view.container)?.getAttribute('aria-expanded')).toBe('true')
       expect(processRow.getAttribute('hidden')).toBeNull()
     }
   })
@@ -2849,7 +2932,7 @@ describe('ChatView', () => {
       running: true,
     })
     const view = render(<h.ChatView {...h.props} />)
-    expect(runningTurnPill(view.container)).not.toBeNull()
+    expect(turnProcessControl(view.container)).toBeNull()
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement as HTMLDivElement
     Object.defineProperty(scroller, 'scrollHeight', { value: 1_000, writable: true })
     Object.defineProperty(scroller, 'clientHeight', { value: 300, writable: true })
@@ -2971,16 +3054,20 @@ describe('ChatView', () => {
     const h = makeHarness({ chat: snapshot, hasMore: true })
     if (grouped) h.setGrouped(groups)
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: h.props.t('message.turnProcess.usedTools.one', { count: 1 }) })
+    const toggleName = h.props.t('message.turnProcess.usedTools.one', { count: 1 })
+    expect(view.getByRole('button', { name: toggleName })).toBeTruthy()
     let row = view.container.querySelector<HTMLElement>('[data-chat-node-key="fixture:tool:partial"]')!
     let group = view.container.querySelector<HTMLElement>('[data-chat-group-key]')
     act(() => { h.setTranscriptView('detailed') })
-    expect((toggle as HTMLButtonElement).disabled).toBe(true)
+    expect(turnProcessControl(view.container)).toBeNull()
     expect(row.getAttribute('hidden')).toBeNull()
     if (grouped) expect(group?.getAttribute('hidden')).toBeNull()
     expect(view.getByText('loaded final answer')).toBeTruthy()
+    act(() => { h.setTranscriptView('compact') })
+    const toggle = view.getByRole('button', { name: toggleName })
     for (const mode of ['compact', 'standard'] as const) {
       act(() => { h.setTranscriptView(mode) })
+      expect(turnProcessControl(view.container)).toBe(toggle)
       expect(toggle.getAttribute('aria-expanded')).toBe('false')
       expect(row.getAttribute('hidden')).toBe('until-found')
       if (grouped) expect(group?.getAttribute('hidden')).toBe('until-found')
@@ -3120,11 +3207,8 @@ describe('ChatView', () => {
     })
     const h = makeHarness({ chat: partial, hasMore: true })
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = turnProcessControl(view.container)!
     const processRow = view.getByText('working').closest('[data-chat-flow-kind="assistant-step"]')!
-    expect(toggle.textContent).toBe('已思考 · 5秒')
-    expect(toggle.disabled).toBe(true)
-    expect(toggle.getAttribute('aria-expanded')).toBeNull()
+    expect(turnProcessControl(view.container)).toBeNull()
     expect(processRow.hasAttribute('hidden')).toBe(false)
 
     const beforeKeys = partial.locations.getTurn(1)
@@ -3146,8 +3230,8 @@ describe('ChatView', () => {
       builder.publish()
       h.set({ chat: complete, hasMore: false })
     })
-    expect(turnProcessControl(view.container)).toBe(toggle)
-    expect(toggle.disabled).toBe(false)
+    const toggle = turnProcessControl(view.container)!
+    expect(toggle.textContent).toBe('已思考 · 5秒')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(processRow.getAttribute('hidden')).toBe('until-found')
     expect(view.getByText('final answer').closest('[hidden]')).toBeNull()
@@ -3281,7 +3365,7 @@ describe('ChatView', () => {
     expect(view.getByRole('button', { name: /用量/ })).toBeTruthy()
   })
 
-  it('summarizes an interrupted turn as stopped, without elapsed time, and keeps it open', () => {
+  it('reports an interrupted turn as stopped, offers no fold, and keeps it open', () => {
     const answer: AssistantMessageNode = {
       kind: 'assistant', seq: 2, time: 2_000, turn: 1, step: 1, blocks: [{ kind: 'text', text: 'answer' }],
     }
@@ -3292,9 +3376,8 @@ describe('ChatView', () => {
       turnEndReasons: new Map([[1, { kind: 'interrupted' }]]),
     }) })
     const view = render(<h.ChatView {...h.props} />)
-    const control = turnProcessControl(view.container)
-    expect(control?.textContent).toBe('已停止')
-    expect(control?.disabled).toBe(true)
+    expect(turnProcessControl(view.container)).toBeNull()
+    expect(view.getByText('answer').closest('[hidden]')).toBeNull()
     expect(view.getByText('任务已停止')).toBeTruthy()
   })
 
@@ -3331,7 +3414,7 @@ describe('ChatView', () => {
     expect(view.queryByText(/首 token|tok\/s/)).toBeNull()
   })
 
-  it('keeps only the latest turn tail actions permanently visible', () => {
+  it('reveals every turn tail actions row on hover, including the latest', () => {
     const h = makeHarness({
       nodes: [
         user(1, 'hi'),
@@ -3349,7 +3432,7 @@ describe('ChatView', () => {
     const tails = view.container.querySelectorAll('[data-turn-tail]')
     expect(new Map([...tails].map(tail => [
       tail.getAttribute('data-turn-tail'), tail.getAttribute('data-actions-reveal'),
-    ]))).toEqual(new Map([['1', 'hover'], ['2', 'always']]))
+    ]))).toEqual(new Map([['1', 'hover'], ['2', 'hover']]))
     expect(view.container.querySelectorAll('[data-chat-flow-kind="user"]')).toHaveLength(2)
   })
 
@@ -3362,18 +3445,22 @@ describe('ChatView', () => {
     expect(view.queryByText(/用时/)).toBeNull()
   })
 
-  it('enables fork only on the finalized assistant at the completed transcript tail', () => {
+  it('enables fork only on the finalized assistant at the completed transcript tail', async () => {
     const h = makeHarness({
       nodes: [user(1, 'question'), assistant(2, 'answer')],
       turnEnds: new Map([[1, 3]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    // The user bubble offers no branch; the settled answer's is live.
+    // The user message branches at itself, the settled answer at its turn end.
     const buttons = view.getAllByRole('button', { name: '在新对话中分支' })
-    expect(buttons).toHaveLength(1)
-    expect(buttons[0]!.getAttribute('aria-disabled')).toBeNull()
-    fireEvent.click(buttons[0]!)
-    expect(h.forkAt.mock.calls).toEqual([[3]])
+    expect(buttons).toHaveLength(2)
+    expect(buttons.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null])
+    for (const button of buttons) {
+      fireEvent.click(button)
+      fireEvent.click(view.getByRole('button', { name: /创建分支/ }))
+      await waitFor(() => { expect(view.queryByRole('dialog')).toBeNull() })
+    }
+    expect(h.forkAt.mock.calls).toEqual([[1], [3]])
   })
 
   it('disables fork when the indexed Turn has a later steering Node', () => {
@@ -3393,7 +3480,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByText('change direction')).toBeTruthy()
     expect(chat.locations.getTurn(1)).toContain(later.key)
-    const branch = view.getByRole('button', { name: '在新对话中分支' })
+    const branch = view.getAllByRole('button', { name: '在新对话中分支' }).at(-1)!
     expect(branch.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(branch)
     expect(h.forkAt).not.toHaveBeenCalled()
@@ -3411,9 +3498,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(2)
     const buttons = view.getAllByRole('button', { name: '在新对话中分支' })
-    expect(buttons).toHaveLength(1)
-    expect(buttons[0]!.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(buttons[0]!)
+    expect(buttons).toHaveLength(2)
+    expect(buttons[1]!.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(buttons[1]!)
     expect(h.forkAt).not.toHaveBeenCalled()
   })
 
@@ -3426,6 +3513,14 @@ describe('ChatView', () => {
     expect(view.getAllByRole('button', { name: '复制' }).length).toBeGreaterThan(0)
     expect(view.queryByRole('button', { name: '在新对话中分支' })).toBeNull()
     expect(useAccess).toHaveBeenCalledWith('session/fork')
+  })
+
+  it('offers no branch on an archived Session, at the Turn tail or on the message', () => {
+    const h = makeHarness({ nodes: [user(1, 'question'), assistant(2, 'answer')], turnEnds: new Map([[1, 3]]) })
+    Object.assign(h.props, { useArchived: (selector: (archived: boolean) => unknown) => selector(true) })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getAllByRole('button', { name: '复制' }).length).toBeGreaterThan(0)
+    expect(view.queryByRole('button', { name: '在新对话中分支' })).toBeNull()
   })
 
   it('renders assistant Markdown across history, streaming, final, and interrupted states while user text stays literal', () => {
@@ -3462,8 +3557,18 @@ describe('ChatView', () => {
         ],
       })
     })
-    expect(view.getByText('已停止')).toBeTruthy()
+    // The turn notice reports a stop; the frozen partial keeps its content without a marker of its own.
+    expect(view.queryByText('已停止')).toBeNull()
     expect(view.container.querySelectorAll('h1')).toHaveLength(2)
+  })
+
+  it('keeps the elements of an answer when its Turn ends', () => {
+    const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'The **answer**')], turnEnds: new Map() })
+    const view = render(<h.ChatView {...h.props} />)
+    const written = view.getByText('answer')
+    act(() => { h.setChat({ turnEnds: new Map([[1, 3]]) }) })
+    expect(view.getAllByRole('button', { name: '在新对话中分支' })).toHaveLength(2)
+    expect(view.getByText('answer')).toBe(written)
   })
 
   it('streaming partial frames update the tail without replacing a sibling Tool row', () => {
@@ -3517,9 +3622,8 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByTestId('tool-seat-r1')).toBeTruthy()
     expect(h.toolOwners[0]?.block).toMatchObject({ callId: 'r1', argsRaw: '{"command":"cmd-r1"}' })
-    expect(view.getByRole('status').textContent).toBe('正在调用 bash')
-    expect(runningTurnPill(view.container)?.textContent).toMatch(/^正在调用 bash · \d+秒$/)
-    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
+    expect(turnProcessControl(view.container)).toBeNull()
+    expect(view.container.querySelector('[data-chat-flow] [data-chat-running]')).toBeNull()
   }))
 
   it('keeps the Tool renderer mounted when a running call settles into log order', () => {
@@ -3568,73 +3672,6 @@ describe('ChatView', () => {
     expect(mounted).toHaveBeenCalledTimes(1)
     expect(unmounted).not.toHaveBeenCalled()
   })
-
-  it('the running clock uses turn/start, ignores steering, and stays out of the live region', withClock(126_000, () => {
-    const startTime = 1_000
-    const trigger = { ...userInTurn(1, 'go', 1), time: 120_000 }
-    const h = makeHarness(
-      { nodes: [trigger], turnTimings: new Map([[1, { startTime }]]) },
-      { running: true },
-    )
-    const view = render(<h.ChatView {...h.props} />)
-    const status = view.getByRole('status')
-    const content = runningTurnPill(view.container)!
-    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
-    expect(view.container.querySelector('[data-chat-running]')).toBeNull()
-    expect(status.textContent).toBe('思考中')
-    expect(status.getAttribute('aria-live')).toBe('polite')
-    expect(status.getAttribute('aria-atomic')).toBe('true')
-    expect(content.closest('[aria-live]')).toBeNull()
-    expect(view.container.querySelector('[data-chat-flow-kind="assistant-step"]')).toBeNull()
-    act(() => {
-      h.setSession({ testInbox: { 'next-turn': [], 'next-step': [{
-        id: 'steering-occurrence' as never,
-        content: [{ type: 'text', text: 'also' }],
-
-        role: 'user', source: { kind: 'user' },
-      }] } })
-    })
-    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
-    const beforeTick = content.textContent
-    act(() => { vi.advanceTimersByTime(2_000) })
-    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
-    expect(content.textContent).not.toBe(beforeTick)
-    expect(view.getByRole('status')).toBe(status)
-    expect(status.textContent).toBe('思考中')
-    act(() => {
-      h.setSession({ testInbox: { 'next-turn': [], 'next-step': [] } })
-      h.setChat({ nodes: [trigger, { ...steering(2, 'also', 1), time: 128_000 }] })
-    })
-    expect(runningTurnPill(view.container)).toBe(content)
-    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
-    expect(view.getByText('also').closest('[data-pending-steering]')).toBeNull()
-    act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
-    expect(status.textContent).toBe('思考中')
-    view.unmount()
-    expect(vi.getTimerCount()).toBe(0)
-  }))
-
-  it('the running clock reads hours once the turn passes an hour', withClock(3_600_000, () => {
-    const startTime = 1_000
-    const trigger = { ...userInTurn(1, 'go', 1), time: startTime + 1 }
-    const h = makeHarness(
-      { nodes: [trigger], turnTimings: new Map([[1, { startTime }]]) },
-      { running: true },
-    )
-    const view = render(<h.ChatView {...h.props} />)
-    const content = runningTurnPill(view.container)!
-    expect(content.textContent).toMatch(/^思考中 · \d+分\d+秒$/)
-    act(() => { vi.advanceTimersByTime(1_000) })
-    expect(content.textContent).toMatch(/^思考中 · \d+小时\d+分\d+秒$/)
-    const hourlyText = content.textContent
-    act(() => { vi.advanceTimersByTime(303_000) })
-    expect(content.textContent).toMatch(/^思考中 · \d+小时\d+分\d+秒$/)
-    expect(content.textContent).not.toBe(hourlyText)
-    expect(view.getByRole('status').textContent).toBe('思考中')
-    view.unmount()
-    expect(vi.getTimerCount()).toBe(0)
-  }))
 
   it('hands each ordered root call to the keyed business-node slot', () => {
     const block = toolResult(3, 'a')
@@ -4408,15 +4445,22 @@ describe('ChatView', () => {
     expect(failedView.container.querySelector('[data-state="error"]')).not.toBeNull()
   })
 
-  it('renders the inline running turn pill instead of the bottom RunningStatus row while the Session runs', () => {
+  it('shows no fold control or bottom status row while the Turn runs', () => {
     const h = makeHarness({ nodes: [user(1, 'do the thing'), assistant(2, 'working')] }, { running: true })
     const view = render(<h.ChatView {...h.props} />)
     const column = view.container.querySelector('[data-chat-flow]')!
     expect(column.querySelector('[data-chat-running]')).toBeNull()
-    const pill = runningTurnPill(column as HTMLElement)
-    expect(pill).not.toBeNull()
-    expect(pill?.textContent).toContain('思考中')
+    expect(turnProcessControl(column as HTMLElement)).toBeNull()
+  })
+
+  it('announces a running Turn through a polite live region', () => {
+    const h = makeHarness(
+      { nodes: [user(1, 'do the thing')], turnTimings: new Map([[1, { startTime: 0 }]]) },
+      { running: true },
+    )
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByRole('status').textContent).toBe('智能体正在运行')
     act(() => { h.setSession({ running: false }) })
-    expect(runningTurnPill(column as HTMLElement)).toBeNull()
+    expect(view.queryByRole('status')).toBeNull()
   })
 })

@@ -1,4 +1,4 @@
-/** Native task and independent-review callbacks over the authorized Space ledger. @module dsh-workspace-tools/work */
+/** Native task and independent-review callbacks over the authorized Space ledger. @module orsus-workspace-tools/work */
 
 import { createHash } from 'node:crypto'
 import type { Branded } from '@moonweaveai/orsus-brand'

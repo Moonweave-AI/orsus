@@ -8,9 +8,11 @@ import { credentialKey, type CredentialRecord } from '@moonweaveai/orsus-credent
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { appleNewsChannelId, AppleNewsCachedChannelAccount, AppleNewsCacheError, createAppleNewsCacheSystem,
   decodeAppleNewsCacheBlobs, parseAppleNewsCachedItems, type AppleNewsCacheSystem, type AppleNewsChannelId } from '../src/apple-news-cache-provider.ts'
+import { DECODER_LIMIT_MS, startOsascriptOnce } from './apple-news-osascript.ts'
 
 vi.mock('node:os', async () => ({ ...await vi.importActual<typeof import('node:os')>('node:os'), userInfo: vi.fn() }))
-const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 15_000 }
+startOsascriptOnce()
+const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: DECODER_LIMIT_MS }
 const channel = 'Tabcdefghijklmnopqrstuv'
 const article = 'Aabcdefghijklmnopqrstuv'
 // Produced by the installed News 12.1 NTPBFeedItem writer from these four synthetic fields.

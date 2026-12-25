@@ -125,7 +125,7 @@ describe('N1: another listener cannot answer a tainted sink call in place of the
 
 /** Whether the temporary directory's volume treats letter case as the same name. */
 function caseInsensitiveVolume(): boolean {
-  const directory = mkdtempSync(join(tmpdir(), 'dsh-taint-case-'))
+  const directory = mkdtempSync(join(tmpdir(), 'orsus-taint-case-'))
   try {
     writeFileSync(join(directory, 'probe.txt'), '')
     return existsSync(join(directory, 'PROBE.TXT'))
@@ -195,7 +195,7 @@ describe('N2: letter case does not move a file out of the skill gate or its labe
   })
 
   it.runIf(CASE_INSENSITIVE)('canonicalizes an existing path to the on-disk case and a missing tail as written', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'dsh-taint-canon-'))
+    const directory = mkdtempSync(join(tmpdir(), 'orsus-taint-canon-'))
     try {
       writeFileSync(join(directory, 'Notes.md'), '')
       const base = canonicalPath(directory)

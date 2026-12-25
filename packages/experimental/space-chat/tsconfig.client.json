@@ -5,7 +5,7 @@
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
   },
-  "files": ["src/ids.ts"],
+  "files": ["src/ids.ts", "src/notice.ts"],
   "references": [
     { "path": "../../util/brand" }
   ]

@@ -1,62 +1,34 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import {
-  EntityChip, EntityEmbedCard,
-  IconCloseOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
-  IconPinOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconStopFillRegular,
-  IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, IntelligentMarkdown, MarkdownDelegateProvider,
-  fileSizeText, kit, type MarkdownLabels,
+  Fragment, useCallback, useEffect, useMemo, useRef, useState,
+  type ClipboardEvent, type KeyboardEvent, type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowUp, AtSign, SquareTerminal, UserPlus, WifiOff } from 'lucide-react'
+import {
+  EntityChip, EntityEmbedCard, FileTypeIcon, IconChevronDownOutlineMedium, IconCloseOutlineMedium,
+  IconPanelLeftOutlineRegular, IconPanelRightOutlineRegular, IconPaperclipOutlineRegular, IconPinOutlineRegular,
+  IconPersonalizationOutlineRegular, IconStopFillRegular, IconWarningTriangleOutlineRegular,
+  IconRefreshOutlineRegular, IntelligentMarkdown, MarkdownDelegateProvider, Menu, kit,
+  type MarkdownLabels, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { Badge, Button, IconButton } from './ui.ts'
+import { Badge, Button, EmptyState, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import type { GroupWaveStepView } from '../kinds.ts'
-import { dmPeer, hhmm, leadOf, repliesOf, type Directory } from './model.ts'
+import { dayKey, dayLabel, dmPeer, hhmm, leadOf, personText, repliesOf, type Directory, isOpenHandoff } from './model.ts'
 import { ConvFace, PersonAvatar } from './Faces.tsx'
 import {
-  EditBox, ElicitationGateCard, ExecutionTraceBar, LiveStreamBubble, MsgActions, MsgMarks, Reactions, renderTextWithMentions, Tomb,
+  EditBox, ElicitationGateCard, ExecutionTraceBar, LiveStreamBubble, messageMenu, MsgActions, MsgMarks, Reactions,
+  renderTextWithMentions, Tomb, useMessageProse,
   WaveActivityCapsule, isWaveActive, type CollabStepResponseInput,
 } from './Msgx.tsx'
+import { AttachPicker, MAX_ATTACHMENT_BYTES, type ReferenceSession } from './AttachPicker.tsx'
+import type { CommsMessagesKey } from './locales.ts'
+import { AttachmentCard, formatBytesSpaced, type AttachmentItem } from './Attachments.tsx'
+import { failureText } from './failure.ts'
 import css from './Messages.module.css'
 
-export { renderTextWithMentions }
-
-function PanelRightIcon({ size = 16 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect width="18" height="18" x="3" y="3" rx="2" />
-      <path d="M15 3v18" />
-    </svg>
-  )
-}
-
-function SquareTerminalIcon({ size = 16 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m7 11 2-2-2-2" />
-      <path d="M11 13h4" />
-      <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-    </svg>
-  )
-}
-
-function AtSignIcon({ size = 16 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
-    </svg>
-  )
-}
-
-function ArrowUpIcon({ size = 16 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m5 12 7-7 7 7" />
-      <path d="M12 19V5" />
-    </svg>
-  )
-}
+export { failureText, renderTextWithMentions }
 
 /** Props of {@link ThreadHeader}. */
 export interface ThreadHeaderProps {
@@ -69,30 +41,26 @@ export interface ThreadHeaderProps {
   /** Number of pinned messages. */
   readonly pinned: number
   readonly onPins: () => void
-  readonly onSearch: () => void
-  /** True while the docked conversation search bar is open. */
-  readonly searchOpen?: boolean | undefined
-  readonly onSettings: () => void
-  readonly onEscalate?: () => void
+  /** Opens group settings; a direct message has none. */
+  readonly onSettings?: (() => void) | undefined
+  readonly onEscalate?: (() => void) | undefined
   /** Opens the slide-over conversation rail on narrow viewports. */
   readonly onOpenRail?: () => void
-  /** Optional unified permission control rendered in the thread header. */
-  readonly permissionControl?: ReactNode | undefined
 }
 
 /**
- * Thread header: face, name, subtitle, pinned count, escalate, settings and details toggle.
+ * Thread header: face, name, subtitle, pinned count, escalate, group settings and details toggle.
  * @param props - conversation, viewer and callbacks.
  * @returns the header.
  */
 export function ThreadHeader({
-  t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSearch, searchOpen, onSettings, onEscalate, onOpenRail, permissionControl,
+  t, dir, self, group, detailsOpen, onDetails, pinned, onPins, onSettings, onEscalate, onOpenRail,
 }: ThreadHeaderProps) {
   const peer = dmPeer(group, self)
   const name = peer !== undefined ? dir.name(peer) : group.name
-  const peerKind = peer === undefined ? undefined : dir.person(peer)?.kind
+  const person = peer === undefined ? undefined : dir.person(peer)
   return (
-    <header className={css.th}>
+    <header className={css.th} data-window-drag>
       <div className={css.thLead}>
         {onOpenRail !== undefined && (
           <span className={css.railToggle}>
@@ -102,31 +70,53 @@ export function ThreadHeader({
         <span className={css.thFace}><ConvFace group={group} dir={dir} self={self} large /></span>
         <div className={`${css.grow} ${css.col}`} style={{ gap: 1 }}>
           <div className={css.ttl}>
-            <span className={css.trunc}>{name}</span>{peerKind === 'agent' && <Badge v="outline">{t('agent')}</Badge>}
+            <span className={css.trunc}>{name}</span>
           </div>
           <div className={`${css.sub} ${css.trunc}`}>
             {group.kind === 'group'
-              ? t('membersLeads', { length: group.members.length, p2: dir.name(leadOf(group)) })
-              : peerKind === 'human' ? t('member') : t('direct')}
+              ? t('membersLeads', { length: group.members.filter(id => id !== self).length, p2: dir.name(leadOf(group)) })
+              : [personText(person, 'title'), peerState(t, dir, group, peer)].filter(part => part !== '').join(' · ')}
           </div>
         </div>
       </div>
       <div className={css.thActions}>
-        {permissionControl}
         {pinned > 0 && (
-          <button type="button" className={css.pinsBtn} onClick={onPins} aria-label={t('pinned2', { pinned })}>
+          <Button size="xs" variant="ghost" onClick={onPins} aria-label={t('pinned2', { pinned })}>
             <IconPinOutlineRegular size={12} />{t('pinned2', { pinned })}
-          </button>
+          </Button>
         )}
-        <span data-comms-search-trigger="">
-          <IconButton icon={IconSearchOutlineRegular} label={t('searchThisConversation')} pressed={searchOpen} onClick={onSearch} />
-        </span>
-        {onEscalate !== undefined && <IconButton icon={SquareTerminalIcon} label={t('openAsWorkSession')} onClick={onEscalate} />}
-        <IconButton icon={IconSlidersTwoOutlineRegular} label={t('settings')} onClick={onSettings} />
-        <IconButton icon={PanelRightIcon} label={t('details')} pressed={detailsOpen} onClick={onDetails} />
+        {onEscalate !== undefined && <IconButton icon={SquareTerminal} label={t('openAsWorkSession')} onClick={onEscalate} />}
+        {onSettings !== undefined && <IconButton icon={IconPersonalizationOutlineRegular} label={t('settings')} onClick={onSettings} />}
       </div>
+      <span data-page-panel-toggle="">
+        <IconButton icon={IconPanelRightOutlineRegular} label={t('details')} pressed={detailsOpen} onClick={onDetails} />
+      </span>
     </header>
   )
+}
+
+const BUS_ACT_KEYS: Readonly<Record<string, CommsMessagesKey>> = {
+  inform: 'busAct.inform', request: 'busAct.request', accept: 'busAct.accept', reject: 'busAct.reject', handoff: 'busAct.handoff',
+  cfp: 'busAct.cfp', bid: 'busAct.bid', award: 'busAct.award', escalate: 'busAct.escalate', meeting: 'busAct.meeting',
+}
+
+/** Name of a bus act in the reader's language; an act this client does not know keeps its own name. */
+function actLabel(t: MessagesT, act: string): string {
+  const key = BUS_ACT_KEYS[act]
+  return key === undefined ? act : t(key)
+}
+
+/** Live state line of the other side of a direct message. */
+function peerState(t: MessagesT, dir: Directory, group: GroupEntity, peer: string | undefined): string {
+  if (peer === undefined) return ''
+  if (group.needs && group.attn === peer) return t('waitingForYou')
+  if (group.typingAgents?.includes(peer) === true) return t('thinking')
+  // The server reports no presence for people.
+  if (dir.human(peer)) return ''
+  const person = dir.person(peer)
+  if (person?.status === 'retired' || group.readOnly) return t('retired')
+  if (person?.paused === true) return t('paused')
+  return ''
 }
 
 /** Props of {@link ThreadBody}. */
@@ -143,18 +133,32 @@ export interface ThreadBodyProps {
   readonly editing: string | undefined
   /** Id of a message momentarily highlighted after a deep-link jump. */
   readonly highlightedMessageId?: string | undefined
-  /** Conversation of the agent that needs the viewer, opened from the strip. */
-  readonly needsDm: string | undefined
-  readonly onOpenConv: (id: string) => void
+  /** Group agents waiting on the viewer; the strip names the first and counts the rest. */
+  readonly needing: readonly string[]
+  /** Open the direct message of one waiting agent. */
+  readonly onOpenNeed: (agent: string) => void
+  /** The agent of this direct message and what it waits for, when it waits for the viewer. */
+  readonly directNeed?: { readonly agent: string; readonly title: string | undefined } | undefined
+  /** The member is a viewer of the Space: messages read, with no way to change them. */
+  readonly viewer?: boolean | undefined
   readonly onReact: (id: string, emoji: string) => void
   readonly onPin: (message: MessageEntity) => void
   readonly onEdit: (id: string) => void
+  readonly onQuote: (text: string) => void
+  /** Opens the forward dialog for a message. */
+  readonly onForward?: ((message: MessageEntity) => void) | undefined
+  /** Opens the task dialog for a message. */
+  readonly onTask?: ((message: MessageEntity) => void) | undefined
+  /** Opens a work session about one message; absent when work sessions cannot be opened. */
+  readonly onStartSession?: ((message: MessageEntity) => void) | undefined
   readonly onSaveEdit: (id: string, text: string) => void
   readonly onCancelEdit: () => void
   readonly onDelete: (id: string) => void
   readonly onRestore: (id: string) => void
   readonly onThread: (id: string) => void
   readonly onStopHandoff?: (threadId: string) => void
+  /** Let one capped thread continue; offered only while the handoff says a grant still fits. */
+  readonly onAllowHandoffs?: (threadId: string) => void
   /** Submit a human response to an open `input-required` collaboration wave step. */
   readonly onRespondCollabStep?: ((input: CollabStepResponseInput) => Promise<ActOutcome> | void) | undefined
   /** Jump to a linked user-visible Work Session from an Agent execution trace bar. */
@@ -167,6 +171,9 @@ export interface ThreadBodyProps {
   readonly onOpenLocalFile?: ((path: string) => void) | undefined
 }
 
+/** Messages rendered before the reader asks for earlier ones. */
+const EARLIER_PAGE = 200
+
 /**
  * Scrollable message list of one conversation.
  * @param props - messages, edit state and per-message callbacks.
@@ -174,7 +181,7 @@ export interface ThreadBodyProps {
  */
 export function ThreadBody(props: ThreadBodyProps) {
   const {
-    t, dir, self, group, messages, all, needsDm, onOpenConv, onStopHandoff, onRespondCollabStep,
+    t, dir, self, group, messages, all, needing, directNeed, onOpenNeed, onStopHandoff, onAllowHandoffs, onRespondCollabStep,
     onOpenWorkSession, onActionPrompt, onOpenExternalUrl, onOpenLocalFile,
   } = props
   const handleExternalLink = useCallback((url: string): void => {
@@ -184,13 +191,34 @@ export function ThreadBody(props: ThreadBodyProps) {
   const handleOpenFile = useCallback((path: string): void => {
     onOpenLocalFile?.(path)
   }, [onOpenLocalFile])
-  const mdLabels = useMemo<MarkdownLabels>(() => ({
-    code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
-    footnotes: t('md.footnotes'),
-  }), [t])
-  const renderMentions = useMemo(() => (text: string) => renderTextWithMentions(text, dir), [dir])
-  const attn = group.needs ? group.attn : undefined
-  const activeHandoffs = (group.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
+  const { mdLabels, renderMentions } = useMessageProse(t, dir)
+  const [waiting] = needing
+  const [limit, setLimit] = useState(EARLIER_PAGE)
+  // What this viewer pressed, so the banner can confirm it once the record shows the result.
+  const [pressed, setPressed] = useState<ReadonlyMap<string, 'allow' | 'take'>>(new Map())
+  const press = (threadId: string, what: 'allow' | 'take') => { setPressed(held => new Map(held).set(threadId, what)) }
+  const listed = group.handoffs ?? []
+  const capped = listed.filter(handoff => handoff.state === 'capped').at(-1)
+  const taken = capped === undefined && listed.some(handoff => pressed.get(handoff.threadId) === 'take' && handoff.state === 'stopped')
+  const allowed = capped !== undefined ? undefined
+    : listed.filter(handoff => handoff.granted > 0 && (isOpenHandoff(handoff) || pressed.get(handoff.threadId) === 'allow')).at(-1)
+  const activeHandoffs = (group.handoffs ?? []).filter(isOpenHandoff)
+  const shownMessages = props.highlightedMessageId === undefined ? messages.slice(-limit) : messages
+  const menuFor = (target: HTMLElement): kit.MenuEntry[] => {
+    // Text fields keep the browser's own menu.
+    if (target.closest('textarea,input,[contenteditable]') !== null) return []
+    const id = target.closest<HTMLElement>('[data-mid]')?.dataset['mid']
+    const message = shownMessages.find(row => row.id === id && !row.deleted)
+    if (message === undefined) return []
+    const viewer = props.viewer === true
+    const { onQuote, onTask, onStartSession } = props
+    return messageMenu({
+      t, text: message.text,
+      onQuote: viewer ? undefined : () => { onQuote(message.text) },
+      onTask: viewer || onTask === undefined ? undefined : () => { onTask(message) },
+      onSession: viewer || onStartSession === undefined ? undefined : () => { onStartSession(message) },
+    })
+  }
   const typingAgents = (group.typingAgents ?? []).filter(id => id !== self)
   const visibleActivities = (group.liveActivities ?? []).filter(activity =>
     activity.agentId !== self
@@ -229,7 +257,14 @@ export function ThreadBody(props: ThreadBodyProps) {
   const trailingElicitationSteps = openElicitationSteps.filter(step => !matchedStepIds.has(step.stepId))
   return (
     <>
-      {(attn !== undefined || activeHandoffs.length > 0) && (
+      {directNeed !== undefined && (
+        <a className={css.needLink} href="#/inbox">
+          <PersonAvatar dir={dir} id={directNeed.agent} size={16} />
+          <span className={`${css.grow} ${css.trunc}`}>{directNeed.title ?? t('waitingForYou')}</span>
+          <span className={`${css.caption} ${css.c3}`}>{t('decideInInbox')}</span>
+        </a>
+      )}
+      {(waiting !== undefined || activeHandoffs.length > 0) && (
         <div className={css.strip} role="status" aria-live="polite">
           {activeHandoffs.map(handoff => (
             <span key={handoff.threadId} className={css.handoffRow}>
@@ -243,12 +278,13 @@ export function ThreadBody(props: ThreadBodyProps) {
               )}
             </span>
           ))}
-          {attn !== undefined && (
-            <button type="button" className={css.quiet} onClick={() => { if (needsDm !== undefined) onOpenConv(needsDm) }}
-              aria-label={t('needsYouOpenDm', { p1: dir.name(attn) })}>
-              <span className={css.dot} data-v="warning" />{t('needsYou2', { p1: dir.name(attn) })}
+          {waiting !== undefined && (
+            <Button size="xs" variant="ghost" onClick={() => { onOpenNeed(waiting) }}
+              aria-label={t('needsYouOpenDm', { p1: dir.name(waiting) })}>
+              <span className={css.dot} data-v="warning" />
+              {needing.length > 1 ? t('needYouMany', { p1: dir.name(waiting), count: needing.length, others: needing.length - 1 }) : t('needsYou2', { p1: dir.name(waiting) })}
               <span className={css.c3}> · {t('openDm')}</span>
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -261,16 +297,24 @@ export function ThreadBody(props: ThreadBodyProps) {
               <EntityChip kind="session" id={link.sessionId} size="sm" label={t('entity.sessionFallback')} />
             </div>
           ))}
-          <div className={css.day}>{t('today')}</div>
           <MarkdownDelegateProvider
             openExternalLink={handleExternalLink}
             openFile={handleOpenFile}
             {...(onActionPrompt === undefined ? {} : { onActionPrompt })}
           >
-            {messages.map((message) => {
+            {messages.length > limit && (
+              <div className={css.earlier} role="status">
+                <span className={css.grow}>{t('earlierMessages', { count: messages.length - limit })}</span>
+                <Button size="xs" onClick={() => { setLimit(limit + EARLIER_PAGE) }}>{t('loadEarlier')}</Button>
+              </div>
+            )}
+            <kit.ContextMenu items={menuFor} width={264}>{shownMessages.map((message, index) => {
               const attachedSteps = elicitationByMessage.get(message.id)
+              const prevMessage = index > 0 ? shownMessages[index - 1] : undefined
+              const showDay = prevMessage === undefined || dayKey(prevMessage.at) !== dayKey(message.at)
               return (
                 <Fragment key={message.id}>
+                  {showDay && <div className={css.day}>{dayLabel(t, message.at)}</div>}
                   <Bubble
                     {...props}
                     message={message}
@@ -290,7 +334,7 @@ export function ThreadBody(props: ThreadBodyProps) {
                   ))}
                 </Fragment>
               )
-            })}
+            })}</kit.ContextMenu>
             {activeWave !== undefined && trailingElicitationSteps.map(step => (
               <ElicitationGateCard
                 key={`${activeWave.waveId}:${step.stepId}`}
@@ -313,6 +357,31 @@ export function ThreadBody(props: ThreadBodyProps) {
               />
             ))}
           </MarkdownDelegateProvider>
+          {capped !== undefined && (
+            <div className={css.capBanner} role="status">
+              <IconWarningTriangleOutlineRegular size={16} />
+              <span className={`${css.grow} ${css.col}`}>
+                <span className={`${css.ui} ${css.c1}`}>{t('handoffLimitReached', { cap: capped.cap, name: dir.name(capped.from) })}</span>
+                <span className={`${css.caption} ${css.c3}`}>{t('handoffChain', { chain: `${dir.name(capped.from)} → ${dir.name(capped.to)}` })}</span>
+                {capped.grantable === 0 && capped.cap >= capped.ceiling && (
+                  <span className={`${css.caption} ${css.c3}`}>{t('handoffAtCeiling', { cap: capped.ceiling })}</span>
+                )}
+              </span>
+              {onAllowHandoffs !== undefined && capped.grantable > 0 && (
+                <Button size="xs" variant="outline" onClick={() => { press(capped.threadId, 'allow'); onAllowHandoffs(capped.threadId) }}>{t('allowMoreHandoffs', { count: capped.grantable })}</Button>
+              )}
+              {onStopHandoff !== undefined && (
+                <Button size="xs" variant="ghost" onClick={() => { press(capped.threadId, 'take'); onStopHandoff(capped.threadId) }}>{t('takeOver')}</Button>
+              )}
+            </div>
+          )}
+          {allowed !== undefined && (
+            <div className={css.capBanner} role="status">
+              <IconWarningTriangleOutlineRegular size={16} />
+              <span className={`${css.grow} ${css.ui} ${css.c1}`}>{t('handoffsAllowed', { count: allowed.granted })}</span>
+            </div>
+          )}
+          {taken && <div className={css.capBanner} role="status">{t('handoffTaken')}</div>}
           {remainingTyping.length > 0 && (
             <div className={css.runRow} role="status" aria-live="polite" data-testid="typing-indicator">
               {remainingTyping.slice(0, 2).map(id => (
@@ -322,9 +391,15 @@ export function ThreadBody(props: ThreadBodyProps) {
               <span>{t('agentsThinking', { names: remainingTyping.map(id => dir.name(id)).join(t('copy')) })}</span>
             </div>
           )}
-          {messages.length === 0 && remainingTyping.length === 0 && visibleActivities.length === 0 && openElicitationSteps.length === 0 && (
-            <p className={`${css.uiReg} ${css.c3}`} style={{ textAlign: 'center' }}>{t('noMessagesYetSendThe')}</p>
-          )}
+          {messages.length === 0
+            && remainingTyping.length === 0
+            && visibleActivities.length === 0
+            && openElicitationSteps.length === 0
+            && (
+              <div className={css.emptyThread} role="status">
+                <EmptyState compact illustration="messages" title={t('noMessagesYet')} body={t('messagesSentHereStay')} />
+              </div>
+            )}
         </div>
       </div>
     </>
@@ -343,23 +418,72 @@ function isUserWorkSessionId(sessionId: string): boolean {
   return trimmed !== '' && !trimmed.startsWith('resident-')
 }
 
+function messageAttachmentsOf(message: MessageEntity): readonly AttachmentItem[] {
+  const attachments = (message.attachments as MessageEntity['attachments'] | undefined) ?? []
+  if (attachments.length > 0) return attachments
+  return ((message.files as MessageEntity['files'] | undefined) ?? []).map(f => ({ name: f.name, mediaType: f.mediaType, size: 0 }))
+}
+
+function renderMessageAttachmentsAndRefs(t: MessagesT, message: MessageEntity): {
+  readonly hasExtra: boolean
+  readonly node: ReactNode
+} {
+  const files = messageAttachmentsOf(message)
+  const entityRefs = ((message.refs as MessageEntity['refs'] | undefined) ?? []).filter(
+    ref => ref.id.trim() !== '' && !ref.id.startsWith('elicitation:'),
+  )
+  const docRefs = entityRefs.filter(ref => ref.kind === 'page' || ref.kind === 'doc')
+  const inlineRefs = entityRefs.filter(ref => ref.kind !== 'page' && ref.kind !== 'doc')
+  const hasExtra = docRefs.length > 0 || inlineRefs.length > 0 || files.length > 0
+  return {
+    hasExtra,
+    node: hasExtra
+      ? (
+        <>
+          {docRefs.length > 0 && (
+            <div className={css.spaceRefList}>
+              {docRefs.map(ref => (
+                <EntityEmbedCard
+                  key={`${ref.kind}:${ref.id}`}
+                  kind="doc"
+                  id={ref.id}
+                  label={t('spaceDocument')}
+                />
+              ))}
+            </div>
+          )}
+          {inlineRefs.length > 0 && (
+            <div className={css.fileRow}>
+              {inlineRefs.map(ref => (
+                <EntityChip
+                  key={`${ref.kind}:${ref.id}`}
+                  kind={ref.kind}
+                  id={ref.id}
+                  size="sm"
+                />
+              ))}
+            </div>
+          )}
+          {files.length > 0 && (
+            <div className={css.attachGrid}>
+              {files.map(file => <AttachmentCard key={file.id ?? file.name} t={t} messageId={message.id} file={file} />)}
+            </div>
+          )}
+        </>
+      )
+      : null,
+  }
+}
+
 function renderMessageContent(
   t: MessagesT,
   dir: Directory,
   message: MessageEntity,
   mdLabels: MarkdownLabels,
   renderMentions: (text: string) => ReactNode,
-  onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void)  ,
+  onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void),
 ): ReactNode {
-  const attachments = (message.attachments as MessageEntity['attachments'] | undefined) ?? []
-  const files = attachments.length > 0
-    ? attachments
-    : ((message.files as MessageEntity['files'] | undefined) ?? []).map(f => ({ id: f.name, name: f.name, mediaType: f.mediaType, size: 0 }))
-  const entityRefs = ((message.refs as MessageEntity['refs'] | undefined) ?? []).filter(
-    ref => ref.id.trim() !== '' && !ref.id.startsWith('elicitation:'),
-  )
-  const docRefs = entityRefs.filter(ref => ref.kind === 'page' || ref.kind === 'doc')
-  const inlineRefs = entityRefs.filter(ref => ref.kind !== 'page' && ref.kind !== 'doc')
+  const { node: attachmentsNode } = renderMessageAttachmentsAndRefs(t, message)
   const isAgentMessage = !dir.human(message.from)
   const explicitTraceSteps = message.traceSteps ?? []
   const legacyRunSteps = isAgentMessage && explicitTraceSteps.length === 0
@@ -377,7 +501,7 @@ function renderMessageContent(
           {message.handoff.from !== undefined && <PersonAvatar dir={dir} id={message.handoff.from} size={18} />}
           {message.handoff.from !== undefined && message.handoff.to !== undefined && <span>→</span>}
           {message.handoff.to !== undefined && <PersonAvatar dir={dir} id={message.handoff.to} size={18} />}
-          {message.handoff.act !== undefined && <Badge v="outline">{message.handoff.act}</Badge>}
+          {message.handoff.act !== undefined && <Badge>{actLabel(t, message.handoff.act)}</Badge>}
         </div>
       )}
       {traceSteps.length > 0 && (
@@ -386,90 +510,69 @@ function renderMessageContent(
       <div className={css.prose}>
         <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
       </div>
-      {docRefs.length > 0 && (
-        <div className={css.spaceRefList}>
-          {docRefs.map(ref => (
-            <EntityEmbedCard
-              key={`${ref.kind}:${ref.id}`}
-              kind="doc"
-              id={ref.id}
-              label={t('spaceDocument')}
-            />
-          ))}
-        </div>
-      )}
-      {inlineRefs.length > 0 && (
-        <div className={css.fileRow}>
-          {inlineRefs.map(ref => (
-            <EntityChip
-              key={`${ref.kind}:${ref.id}`}
-              kind={ref.kind}
-              id={ref.id}
-              size="sm"
-            />
-          ))}
-        </div>
-      )}
-      {files.length > 0 && (
-        <div className={css.fileRow}>
-          {files.map(file => (
-            <kit.Chip key={file.id}>
-              {file.name}{file.size > 0 ? ` · ${fileSizeText(file.size)}` : ''}
-            </kit.Chip>
-          ))}
-        </div>
-      )}
+      {attachmentsNode}
     </>
   )
 }
 
 function Bubble(props: BubbleProps) {
-  const { t, dir, self, message, replies, mine, highlighted, editing, onReact, onPin, onEdit, onSaveEdit } = props
+  const {
+    t, dir, self, message, replies, mine, highlighted, editing, onReact, onPin, onEdit, onSaveEdit, onForward,
+  } = props
   const { onCancelEdit, onDelete, onRestore, onThread, onOpenWorkSession } = props
-  const mdLabels = useMemo<MarkdownLabels>(() => ({
-    code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
-    footnotes: t('md.footnotes'),
-  }), [t])
-  const renderMentions = useMemo(() => (text: string) => renderTextWithMentions(text, dir), [dir])
-  if (message.deleted) return <Tomb t={t} onRestore={() => { onRestore(message.id) }} />
+  const { mdLabels, renderMentions } = useMessageProse(t, dir)
+  if (message.deleted) return <Tomb t={t} onRestore={props.viewer === true ? undefined : () => { onRestore(message.id) }} />
   const actions = (author?: string) => (
-    <MsgActions t={t} message={message} mine={mine} {...(author === undefined ? {} : { author })}
+    <MsgActions t={t} message={message} readOnly={props.viewer} mine={mine} {...(author === undefined ? {} : { author })}
       onReact={(emoji) => { onReact(message.id, emoji) }} onThread={() => { onThread(message.id) }}
       onPin={() => { onPin(message) }} onEdit={() => { onEdit(message.id) }}
-      onDelete={() => { onDelete(message.id) }} />
+      onDelete={() => { onDelete(message.id) }}
+      onForward={onForward === undefined ? undefined : () => { onForward(message) }} />
   )
   const reactions = (
-    <Reactions t={t} dir={dir} self={self} message={message} replies={replies} onToggle={(emoji) => { onReact(message.id, emoji) }}
+    <Reactions t={t} dir={dir} self={self} message={message} replies={replies}
+      onToggle={(emoji) => { onReact(message.id, emoji) }}
+      locked={props.viewer === true ? t('viewerCannotSend') : undefined}
       onOpenThread={() => { onThread(message.id) }} />
   )
   if (mine) {
     const editingThis = editing === message.id
+    const { hasExtra, node: attachmentsNode } = renderMessageAttachmentsAndRefs(t, message)
+    const showBubble = message.text.trim() !== '' || !hasExtra
     return (
-      <div className={`${css.msg} ${css.msgUser}`} data-mid={message.id} data-highlighted={highlighted ? 'true' : undefined}>
+      <div className={`${css.msg} ${css.msgUser}`} data-mid={message.id}
+        data-highlighted={highlighted ? 'true' : undefined} tabIndex={0}>
         {editingThis
           ? <EditBox t={t} dir={dir} initial={message.text} onSave={(text) => { onSaveEdit(message.id, text) }} onCancel={onCancelEdit} />
           : (
-            <div className={css.bubble}>
-              <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
+            <div className={css.userCol}>
+              {showBubble && (
+                <div className={css.bubble}>
+                  <IntelligentMarkdown text={message.text} labels={mdLabels} renderInlineText={renderMentions} />
+                </div>
+              )}
+              {attachmentsNode}
+              <MsgMarks t={t} dir={dir} message={message} />
+              {reactions}
             </div>
           )}
-        {!editingThis && <div className={css.uacts}><MsgMarks t={t} dir={dir} message={message} />{reactions}{actions()}</div>}
+        {!editingThis && actions()}
       </div>
     )
   }
   return (
-    <div className={css.msg} data-mid={message.id} data-highlighted={highlighted ? 'true' : undefined}>
+    <div className={css.msg} data-mid={message.id} data-highlighted={highlighted ? 'true' : undefined} tabIndex={0}>
       <PersonAvatar dir={dir} id={message.from} size={28} live={false} />
       <div className={css.msgBody}>
         <div className={css.msgMeta}>
           <span className={`${css.ui} ${css.c1}`}>{dir.name(message.from)}</span>
-          <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{hhmm(message.at)}</span>
+          <span className={`${css.caption} ${css.c3}`}>{hhmm(message.at)}</span>
           <MsgMarks t={t} dir={dir} message={message} />
         </div>
         {renderMessageContent(t, dir, message, mdLabels, renderMentions, onOpenWorkSession)}
         {reactions}
-        {actions(dir.human(message.from) ? undefined : dir.name(message.from))}
       </div>
+      {actions(dir.human(message.from) ? undefined : dir.name(message.from))}
     </div>
   )
 }
@@ -477,11 +580,21 @@ function Bubble(props: BubbleProps) {
 /** Props of {@link ThreadComposer}. */
 export interface ThreadComposerProps {
   readonly t: MessagesT
+  /** The connection is lost: the draft stays editable and cannot be sent. */
+  readonly offline?: boolean | undefined
+  /** The signed-in member may only read, so the composer takes nothing. */
+  readonly viewer?: boolean | undefined
   readonly dir: Directory
   readonly self: string
   readonly group: GroupEntity
   /** Send a message; `route` is the agent list chosen to answer, absent for automatic routing. */
-  readonly onSend: (conv: string, text: string, route?: readonly string[]) => Promise<ActOutcome>
+  readonly onSend: (
+    conv: string, text: string, route?: readonly string[], files?: readonly ComposerFile[],
+  ) => Promise<ActOutcome>
+  /** Open work sessions the reference picker can name. */
+  readonly sessions?: readonly ReferenceSession[]
+  /** Workspace files offered by the reference picker. */
+  readonly workspaceFiles?: readonly { readonly id: string; readonly name: string; readonly size: number }[]
   readonly onInvite?: (person: string) => Promise<ActOutcome> | void
   readonly onStopAll?: () => void
   /** Optional floating approval bar rendered inside `.footIn` directly above the progress capsule and composer. */
@@ -491,7 +604,10 @@ export interface ThreadComposerProps {
   /** Optional centered floating control anchored directly above the footer stack (including any open approval bar). */
   readonly floatingControl?: ReactNode | undefined
   /** Optional external prompt injection (e.g. from an interactive Markdown widget button) to populate and focus the composer. */
-  readonly draftPrompt?: { readonly text: string; readonly nonce: number } | null | undefined
+  /** Text placed in the composer; `append` keeps what is already typed. */
+  readonly draftPrompt?: { readonly text: string; readonly nonce: number; readonly append?: boolean } | null | undefined
+  /** Called once `draftPrompt` is in the composer, so its owner can clear it. */
+  readonly onDraftInserted?: (() => void) | undefined
 }
 
 interface MountedMentionChip {
@@ -512,6 +628,26 @@ interface SerializedComposer {
   readonly text: string
   readonly mentionedIds: readonly string[]
   readonly hasChips: boolean
+}
+
+/** One attached file with its bytes in base64, as `sendMessage` takes it. */
+export interface ComposerFile {
+  readonly name: string
+  readonly mediaType: string
+  readonly data: string
+}
+
+function readComposerFile(file: File): Promise<ComposerFile> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      // `readAsDataURL` loads a string.
+      const url = reader.result as string
+      resolve({ name: file.name, mediaType: file.type || 'application/octet-stream', data: url.slice(url.indexOf(',') + 1) })
+    }
+    reader.onerror = () => { reject(reader.error ?? new Error(file.name)) }
+    reader.readAsDataURL(file)
+  })
 }
 
 const COMPOSER_MENTION = /(?:^|[\s(（【「『,，.。!！?？:：;；])@([^@\n]*)$/u
@@ -636,7 +772,9 @@ function isSingleSpaceTextNode(node: Node | null): node is Text {
  * @returns the composer.
  */
 export function ThreadComposer({
-  t, dir, self, group, onSend, onInvite, onStopAll, approvalBar, floorBar, floatingControl, draftPrompt,
+  t, dir, self, group, offline, viewer = false, sessions = [], workspaceFiles = [], onSend, onInvite, onStopAll, approvalBar, floorBar,
+  floatingControl,
+  draftPrompt, onDraftInserted,
 }: ThreadComposerProps) {
   const [serialized, setSerialized] = useState<SerializedComposer>({ text: '', mentionedIds: [], hasChips: false })
   const [mountedChips, setMountedChips] = useState<readonly MountedMentionChip[]>([])
@@ -644,21 +782,29 @@ export function ThreadComposer({
   const [mentionDismissed, setMentionDismissed] = useState(false)
   const [activeMentionIdx, setActiveMentionIdx] = useState(0)
   const [error, setError] = useState('')
+  const [unsent, setUnsent] = useState(false)
   const [files, setFiles] = useState<readonly File[]>([])
+  // The ref refuses a second Enter in the same frame, before the state below has rendered.
+  const sendingRef = useRef(false)
+  const [sending, setSending] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const [references, setReferences] = useState<readonly string[]>([])
+  const [pickerOpen, setPickerOpen] = useState(false)
   const editorRef = useRef<HTMLDivElement>(null)
   const chipSeqRef = useRef(0)
   const composingRef = useRef(false)
   const isGroup = group.kind === 'group'
   const peer = dmPeer(group, self)
   const activeAgentMembers = group.members.filter(id => !dir.human(id) && (dir.person(id)?.status ?? 'active') === 'active')
-  const quickMentionMembers = useMemo(
-    () => group.members
-      .filter(id => id !== self && (dir.person(id)?.status ?? 'active') === 'active')
-      .map(id => dir.person(id))
-      .filter((person): person is PersonEntity => person !== undefined),
-    [dir, group.members, self],
-  )
+  // `auto` leaves the choice to the group's reply rule; an agent id routes the next messages to that agent.
+  const [route, setRoute] = useState('auto')
+  const [routeOpen, setRouteOpen] = useState(false)
+  const chosen = activeAgentMembers.includes(route) ? route : 'auto'
+  const replier = chosen === 'auto' ? leadOf(group) : chosen
+  const routeLabel = chosen !== 'auto'
+    ? dir.name(chosen)
+    : group.replyMode === 'mention' ? t('routeMentioned')
+      : group.replyMode === 'all' ? t('routeAll') : t('routeLead', { p1: dir.name(replier) })
   const mentionQuery = mentionMatch === null ? '' : mentionMatch.query.toLowerCase()
   const mentionable = useMemo(() => {
     if (mentionMatch === null) return []
@@ -666,14 +812,11 @@ export function ThreadComposer({
     const candidates = dir.all.filter(person =>
       person.status === 'active'
       && person.id !== self
-      && (mentionQuery === '' || person.name.toLowerCase().includes(mentionQuery)))
+      && (mentionQuery === '' || person.name.toLowerCase().startsWith(mentionQuery)))
     return [...candidates].sort((left, right) => {
       const leftInGroup = isGroup && memberSet.has(left.id) ? 0 : 1
       const rightInGroup = isGroup && memberSet.has(right.id) ? 0 : 1
-      if (leftInGroup !== rightInGroup) return leftInGroup - rightInGroup
-      const leftPrefix = left.name.toLowerCase().startsWith(mentionQuery) ? 0 : 1
-      const rightPrefix = right.name.toLowerCase().startsWith(mentionQuery) ? 0 : 1
-      return leftPrefix - rightPrefix
+      return leftInGroup - rightInGroup
     })
   }, [dir.all, group.members, isGroup, mentionMatch, mentionQuery, self])
   const mentionOpen = mentionMatch !== null && !mentionDismissed && mentionable.length > 0
@@ -685,11 +828,15 @@ export function ThreadComposer({
     ? dir.all.find(person => person.status === 'active' && !group.members.includes(person.id)
       && (serialized.mentionedIds.includes(person.id) || composedText.includes(`@${person.name}`)))
     : undefined
-  const activeHandoffs = (group.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
-  const locked = group.readOnly
-  const placeholder = locked
+  const activeHandoffs = (group.handoffs ?? []).filter(isOpenHandoff)
+  const locked = group.readOnly || viewer
+  // Text typed while files upload would be cleared with the sent draft, so the draft holds still until the outcome.
+  const uploading = sending && files.length > 0
+  const held = locked || uploading
+  const recipient = isGroup ? group.name : dir.name(peer ?? self)
+  const placeholder = viewer ? t('viewerCannotSend') : locked
     ? t('readOnlyHistoryNoNew')
-    : isGroup ? t('describeTheNextStepOr') : t('message2', { p1: dir.name(peer ?? self) })
+    : offline ? t('offlineDraftSaved', { name: recipient }) : isGroup ? t('describeTheNextStepOr') : t('message2', { p1: dir.name(peer ?? self) })
 
   const syncFromDom = useCallback((options?: { readonly resetDismiss?: boolean }): void => {
     const editor = editorRef.current
@@ -814,6 +961,7 @@ export function ThreadComposer({
     setSerialized({ text: '', mentionedIds: [], hasChips: false })
     setMentionMatch(null)
     setFiles([])
+    setReferences([])
     setMentionDismissed(false)
     setActiveMentionIdx(0)
   }
@@ -824,29 +972,74 @@ export function ThreadComposer({
     if (editor === null) return
     const trimmed = draftPrompt.text.trim()
     if (trimmed === '') return
-    editor.innerHTML = ''
+    if (draftPrompt.append !== true) editor.innerHTML = ''
+    else if (editor.textContent !== '') editor.appendChild(document.createTextNode('\n'))
     const textNode = document.createTextNode(trimmed)
     editor.appendChild(textNode)
     placeCaret(editor, textNode, textNode.data.length)
     setMountedChips([])
     syncFromDom({ resetDismiss: true })
+    onDraftInserted?.()
   }, [draftPrompt, locked, syncFromDom])
+
+  const skipMention = (person: { readonly id: string; readonly name: string }): void => {
+    // The button that calls this is rendered beside the editor.
+    const editor = editorRef.current as HTMLDivElement
+    for (const chip of editor.querySelectorAll<HTMLElement>('[data-mention-chip]')) {
+      if (chip.dataset['mentionChip'] === person.id) chip.remove()
+    }
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = node as Text
+      text.data = text.data.replaceAll(`@${person.name}`, '')
+    }
+    syncFromDom()
+  }
 
   const send = (): void => {
     const editor = editorRef.current
     const current = editor === null ? serialized : serializeEditor(editor)
     const text = current.text.trim()
-    if (text === '' || locked) return
+    if ((text === '' && references.length === 0) || locked || offline || sendingRef.current) return
+    if (files.some(file => file.size > MAX_ATTACHMENT_BYTES)) {
+      setError(t('attachmentTooLarge'))
+      return
+    }
     let sendRoute: readonly string[] | undefined
     if (isGroup) {
       const chipTargets = current.mentionedIds.filter(id => activeAgentMembers.includes(id))
       if (chipTargets.length > 0) sendRoute = chipTargets
+      else if (chosen !== 'auto') sendRoute = [chosen]
     }
-    void onSend(group.id, text, sendRoute).then((outcome) => {
+    const deliver = async (): Promise<void> => {
+      let attached: readonly ComposerFile[] | undefined
+      if (files.length > 0) {
+        try {
+          attached = await Promise.all(files.map(readComposerFile))
+        } catch (failure) {
+          void failure // The browser could not read a picked file; the draft stays for another try.
+          setError(t('attachmentUnreadable'))
+          return
+        }
+      }
+      const body = [text, ...references.map(name => t('referenceLine', { name }))].filter(Boolean).join('\n')
+      const outcome = await (attached === undefined
+        ? onSend(group.id, body, sendRoute)
+        : onSend(group.id, body, sendRoute, attached))
       if (outcome.ok) {
         setError('')
+        setUnsent(false)
         clearEditor()
+      } else if (outcome.status === 'unavailable') {
+        setError('')
+        setUnsent(true)
       } else setError(failureText(t, outcome))
+    }
+    sendingRef.current = true
+    setSending(true)
+    void deliver().finally(() => {
+      sendingRef.current = false
+      setSending(false)
     })
   }
 
@@ -952,217 +1145,221 @@ export function ThreadComposer({
   }
 
   return (
-    <div className={css.foot}>
-      {floatingControl}
-      <div className={css.footIn}>
-        {approvalBar}
-        {floorBar}
-        {activeHandoffs.length > 0 && (
-          <div className={css.runRow}>
-            <span className={css.dot} data-v="info" />
-            <span className={css.grow}>{t('workingSummary', { n: activeHandoffs.length })}</span>
-            {onStopAll !== undefined && <Button size="xs" variant="ghost" onClick={onStopAll}>{t('stopAll')}</Button>}
-          </div>
-        )}
-        <WaveActivityCapsule
-          t={t}
-          dir={dir}
-          groupId={group.id}
-          activeWave={group.activeWave}
-          liveActivities={group.liveActivities}
-        />
-        {outsider !== undefined && onInvite !== undefined && (
-          <div className={css.outsiderBar}>
-            <span className={css.grow}>{t('outsiderNotice', { name: outsider.name })}</span>
-            <Button size="xs" variant="primary" onClick={() => {
-              void Promise.resolve(onInvite(outsider.id)).then((outcome) => {
-                if (outcome === undefined || outcome.ok) send()
-                else setError(failureText(t, outcome))
-              })
-            }}>{t('inviteAndSend')}</Button>
-          </div>
-        )}
-        <div className={css.composer} data-s={locked ? 'disabled' : undefined}>
-          {files.length > 0 && (
-            <div className={css.attachRow}>
-              {files.map((file, index) => (
-                <kit.Chip key={`${file.name}:${index}`} onX onRemove={() => { setFiles(current => current.filter((_, i) => i !== index)) }}>
-                  {file.name}
-                </kit.Chip>
-              ))}
+    <>
+      {/* Placed beside the footer so the picker is positioned against the conversation column. */}
+      {pickerOpen && !locked && (
+        <AttachPicker t={t} dir={dir} self={self} sessions={sessions} workspaceFiles={workspaceFiles}
+          onPickFile={() => { setPickerOpen(false); fileInput.current?.click() }}
+          onPick={(name) => {
+            setPickerOpen(false)
+            setReferences(current => current.includes(name) ? current : [...current, name])
+          }}
+          onClose={() => { setPickerOpen(false) }} />
+      )}
+      <div className={css.foot}>
+        {floatingControl}
+        <div className={css.footIn}>
+          {approvalBar}
+          {floorBar}
+          {activeHandoffs.length > 0 && (
+            <div className={css.runRow}>
+              <span className={css.dot} data-v="info" />
+              <span className={css.grow}>{t('workingSummary', { n: activeHandoffs.length })}</span>
+              {onStopAll !== undefined && <Button size="xs" variant="ghost" onClick={onStopAll}>{t('stopAll')}</Button>}
             </div>
           )}
-          {mentionOpen && (
-            <div className={`${css.pop} ${css.mentionList}`} role="listbox" aria-label={t('mention')}>
-              {mentionable.map((person, index) => (
-                <button key={person.id} type="button" className={css.popItem} role="option"
-                  aria-selected={index === clampedMentionIdx}
-                  data-active={index === clampedMentionIdx || undefined}
-                  onMouseEnter={() => { setActiveMentionIdx(index) }}
-                  onMouseDown={(event) => { event.preventDefault() }}
-                  onClick={() => { pickMention(person) }}>
-                  <PersonAvatar dir={dir} id={person.id} size={24} />
-                  <span className={css.grow}>{person.name}</span>
-                  <Badge v="outline">{person.kind === 'human' ? t('member') : t('agent')}</Badge>
-                  {isGroup && !group.members.includes(person.id) && <Badge v="warning">{t('notInGroup')}</Badge>}
-                </button>
-              ))}
-            </div>
-          )}
-          <div
-            ref={editorRef}
-            className={css.composerEditor}
-            role="textbox"
-            aria-multiline="true"
-            aria-label={t('message')}
-            aria-disabled={locked || undefined}
-            contentEditable={!locked}
-            suppressContentEditableWarning
-            data-placeholder={placeholder}
-            data-empty={isEmpty ? 'true' : undefined}
-            tabIndex={locked ? -1 : 0}
-            onInput={() => { syncFromDom({ resetDismiss: true }) }}
-            onCompositionStart={() => { composingRef.current = true }}
-            onCompositionEnd={() => { composingRef.current = false; syncFromDom({ resetDismiss: true }) }}
-            onPaste={handlePaste}
-            onKeyDown={(event) => {
-              // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 is the IME keydown signal after compositionend
-              const isComposing = event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229
-              if (mentionOpen) {
-                if (event.key === 'ArrowDown') { event.preventDefault(); setActiveMentionIdx(i => (i + 1) % mentionable.length); return }
-                if (event.key === 'ArrowUp') { event.preventDefault(); setActiveMentionIdx(i => (i - 1 + mentionable.length) % mentionable.length); return }
-                if ((event.key === 'Enter' && !event.shiftKey && !isComposing) || event.key === 'Tab') {
-                  event.preventDefault()
-                  const picked = mentionable[clampedMentionIdx]
-                  if (picked !== undefined) pickMention(picked)
-                  return
-                }
-                if (event.key === 'Escape') { event.preventDefault(); setMentionDismissed(true); return }
-              }
-              if (event.key === 'Backspace' && !isComposing && handleBackspace(event)) {
-                return
-              }
-              if (event.key === 'Enter' && !event.shiftKey && !isComposing) {
-                event.preventDefault()
-                send()
-              }
-            }}
+          <WaveActivityCapsule
+            t={t}
+            dir={dir}
+            groupId={group.id}
+            activeWave={group.activeWave}
+            liveActivities={group.liveActivities}
           />
-          {mountedChips.map(chip => createPortal(
-            <>
-              <PersonAvatar dir={dir} id={chip.id} size={16} live={false} />
-              <span>{chip.name}</span>
-              <button
-                type="button"
-                className={css.composerMentionRemove}
-                aria-label={t('remove2', { p1: chip.name })}
-                disabled={locked}
-                onMouseDown={(event) => { event.preventDefault() }}
-                onClick={(event) => { event.stopPropagation(); removeChipByKey(chip.key) }}
-              >
-                <IconCloseOutlineRegular size={10} />
-              </button>
-            </>,
-            chip.host,
-            chip.key,
-          ))}
-          {error !== '' && <div className={`${css.caption}`} style={{ color: 'var(--dsw-danger-fg)' }} role="alert">{error}</div>}
-          <div className={`${css.row} ${css.gap1}`}>
-            <input ref={fileInput} type="file" multiple hidden
-              onChange={(event) => {
-                const picked = event.target.files === null ? [] : Array.from(event.target.files)
-                event.target.value = ''
-                if (picked.length > 0) setFiles(current => [...current, ...picked])
-              }} />
-            <IconButton icon={IconPaperclipOutlineRegular} label={t('attach')} disabled={locked}
-              onClick={() => { fileInput.current?.click() }} />
-            <IconButton icon={AtSignIcon} label={t('mention')} disabled={locked}
-              onClick={insertAtTrigger} />
-            {isGroup && (
-              <div className={css.quickBar} role="group" aria-label={t('quickMentionBarAria')}>
-                {quickMentionMembers.length > 0 && (
-                  <div className={css.quickPills}>
-                    {quickMentionMembers.slice(0, 5).map(member => (
-                      <button
-                        key={member.id}
-                        type="button"
-                        className={css.quickPill}
-                        disabled={locked}
-                        data-quick-mention={member.id}
-                        aria-label={t('quickMentionMember', { name: member.name })}
-                        onMouseDown={(event) => { event.preventDefault() }}
-                        onClick={() => { pickMention(member) }}
-                      >
-                        <PersonAvatar dir={dir} id={member.id} size={16} live={false} />
-                        <span>{member.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <span className={css.autoHint}>{t('autoCoordinateHint')}</span>
+          {unsent && offline !== true && <ErrorBar t={t} name={recipient} onRetry={send} />}
+          <div className={css.composer} data-s={locked ? 'disabled' : undefined}>
+            {outsider !== undefined && onInvite !== undefined && (
+              <div className={css.outsiderBar} role="status">
+                <span className={`${css.grow} ${css.col}`}>
+                  <span className={css.outsiderTitle}>{t('outsiderTitle', { name: outsider.name })}</span>
+                  <span className={`${css.caption} ${css.c3}`}>{t('outsiderDesc')}</span>
+                </span>
+                <Button size="xs" variant="secondary" icon={<UserPlus size={14} />} onClick={() => {
+                  void Promise.resolve(onInvite(outsider.id)).then((outcome) => {
+                    if (outcome !== undefined && !outcome.ok) setError(failureText(t, outcome))
+                  })
+                }}>{t('inviteAndMention')}</Button>
+                <Button size="xs" variant="ghost" onClick={() => { skipMention(outsider) }}>{t('skipMention')}</Button>
               </div>
             )}
-            {!isGroup && peer !== undefined && !dir.human(peer) && (
-              <span className={css.rchip}>
-                <PersonAvatar dir={dir} id={peer} size={18} />
-                <span>{dir.name(peer)}</span>
-              </span>
+            {(files.length > 0 || references.length > 0) && (
+              <div className={css.attachRow}>
+                {references.map(name => (
+                  <span key={name} className={css.attCard}>
+                    <FileTypeIcon path={name} size={16} />
+                    <span className={css.trunc}>{name}</span>
+                    <IconButton size="xs" icon={IconCloseOutlineMedium} label={t('remove2', { p1: name })}
+                      onClick={() => { if (!uploading) setReferences(current => current.filter(other => other !== name)) }} />
+                  </span>
+                ))}
+                {files.map((file, index) => {
+                  const tooLarge = file.size > MAX_ATTACHMENT_BYTES
+                  return (
+                    <span key={`${file.name}:${index}`} className={css.attCard} data-err={tooLarge || undefined}>
+                      {tooLarge
+                        ? <IconWarningTriangleOutlineRegular size={16} />
+                        : <FileTypeIcon path={file.name} size={16} />}
+                      <span className={css.trunc}>{file.name}</span>
+                      <span className={css.c3}>{tooLarge ? t('over25Mb') : formatBytesSpaced(file.size)}</span>
+                      <IconButton size="xs" icon={IconCloseOutlineMedium} label={t('remove2', { p1: file.name })}
+                        onClick={() => { if (!uploading) setFiles(current => current.filter((_, i) => i !== index)) }} />
+                    </span>
+                  )
+                })}
+              </div>
             )}
-            {!isGroup && <span className={css.grow} />}
-            {activeHandoffs.length > 0 && !hasText && onStopAll !== undefined
-              ? (
-                <button type="button" className={css.send} onClick={onStopAll} aria-label={t('stopAll')}>
-                  <IconStopFillRegular size={12} />
+            {mentionOpen && (
+              <div className={`${css.pop} ${css.mentionList}`} role="listbox" aria-label={t('mention')}>
+                {mentionable.map((person, index) => (
+                  <button key={person.id} type="button" className={css.popItem} role="option"
+                    aria-selected={index === clampedMentionIdx}
+                    data-active={index === clampedMentionIdx || undefined}
+                    onMouseEnter={() => { setActiveMentionIdx(index) }}
+                    onMouseDown={(event) => { event.preventDefault() }}
+                    onClick={() => { pickMention(person) }}>
+                    <PersonAvatar dir={dir} id={person.id} size={24} presence={false} />
+                    <span className={`${css.grow} ${css.col}`}>
+                      <span className={`${css.ui} ${css.c1}`}>{person.name}</span>
+                      {personText(person, person.kind === 'human' ? 'title' : 'model') !== '' && (
+                        <span className={`${css.caption} ${css.c3}`}>{personText(person, person.kind === 'human' ? 'title' : 'model')}</span>
+                      )}
+                    </span>
+                    {isGroup && !group.members.includes(person.id) && <Badge v="warning">{t('notInGroup')}</Badge>}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div
+              ref={editorRef}
+              className={css.composerEditor}
+              role="textbox"
+              aria-multiline="true"
+              aria-label={t('message')}
+              aria-disabled={held || undefined}
+              aria-busy={uploading || undefined}
+              contentEditable={!held}
+              suppressContentEditableWarning
+              data-placeholder={placeholder}
+              data-empty={isEmpty ? 'true' : undefined}
+              tabIndex={locked ? -1 : 0}
+              onInput={() => { syncFromDom({ resetDismiss: true }) }}
+              onCompositionStart={() => { composingRef.current = true }}
+              onCompositionEnd={() => { composingRef.current = false; syncFromDom({ resetDismiss: true }) }}
+              onPaste={handlePaste}
+              onKeyDown={(event) => {
+                const isComposing = composingRef.current || isComposingKey(event)
+                if (mentionOpen) {
+                  if (event.key === 'ArrowDown') { event.preventDefault(); setActiveMentionIdx(i => (i + 1) % mentionable.length); return }
+                  if (event.key === 'ArrowUp') { event.preventDefault(); setActiveMentionIdx(i => (i - 1 + mentionable.length) % mentionable.length); return }
+                  if ((event.key === 'Enter' && !event.shiftKey && !isComposing) || event.key === 'Tab') {
+                    event.preventDefault()
+                    // An open list has a person at the clamped index.
+                    pickMention(mentionable[clampedMentionIdx] as PersonEntity)
+                    return
+                  }
+                  if (event.key === 'Escape' && !isComposing) { event.preventDefault(); setMentionDismissed(true); return }
+                }
+                if (event.key === 'Backspace' && !isComposing && handleBackspace(event)) {
+                  return
+                }
+                if (event.key === 'Enter' && !event.shiftKey && !isComposing) {
+                  event.preventDefault()
+                  send()
+                }
+              }}
+            />
+            {mountedChips.map(chip => createPortal(
+              <>
+                <PersonAvatar dir={dir} id={chip.id} size={16} live={false} />
+                <span>{chip.name}</span>
+                <button
+                  type="button"
+                  className={css.composerMentionRemove}
+                  aria-label={t('remove2', { p1: chip.name })}
+                  disabled={locked}
+                  onMouseDown={(event) => { event.preventDefault() }}
+                  onClick={(event) => { event.stopPropagation(); removeChipByKey(chip.key) }}
+                >
+                  <IconCloseOutlineMedium size={12} />
                 </button>
-              )
-              : (
-                <button type="button" className={css.send} disabled={!hasText || locked} onClick={send} aria-label={t('send')}>
-                  <ArrowUpIcon size={16} />
-                </button>
+              </>,
+              chip.host,
+              chip.key,
+            ))}
+            {uploading && <div className={`${css.caption} ${css.c3}`} role="status">{t('sending')}</div>}
+            {error !== '' && (
+              <div className={css.composerError} role="alert">
+                <IconWarningTriangleOutlineRegular size={14} />
+                <span>{error}</span>
+              </div>
+            )}
+            <div className={`${css.row} ${css.gap1}`}>
+              <input ref={fileInput} type="file" multiple hidden
+                onChange={(event) => {
+                  const picked = event.target.files === null ? [] : Array.from(event.target.files)
+                  event.target.value = ''
+                  if (picked.length > 0) setFiles(current => [...current, ...picked])
+                }} />
+              <IconButton icon={IconPaperclipOutlineRegular} label={t('attach')} disabled={locked} aria-expanded={pickerOpen}
+                onClick={() => { setPickerOpen(!pickerOpen) }} />
+              <IconButton icon={AtSign} label={t('mention')} disabled={locked}
+                onClick={insertAtTrigger} />
+              {isGroup && !locked && activeAgentMembers.length > 0 && (
+                <Menu open={routeOpen} onClose={() => { setRouteOpen(false) }} align="start" side="top"
+                  selectedId={chosen}
+                  items={[
+                    { type: 'label', id: 'who', text: t('whoReplies') },
+                    { id: 'auto', label: t(group.replyMode === 'mention' ? 'routeAutoMentioned' : group.replyMode === 'all' ? 'routeAutoAll' : 'routeAuto') },
+                    ...activeAgentMembers.map(id => ({ id, label: dir.name(id) })),
+                  ]}
+                  onSelect={(id) => { setRouteOpen(false); setRoute(id) }}
+                  anchor={(
+                    <Button size="sm" variant="ghost" className={css.rchip} aria-haspopup="menu" aria-expanded={routeOpen}
+                      aria-label={t('replyWho', { p1: dir.name(replier) })} onClick={() => { setRouteOpen(!routeOpen) }}>
+                      <PersonAvatar dir={dir} id={replier} size={18} />
+                      <span className={css.rchipPrefix}>{t('reply')}</span>
+                      <span className={css.trunc}>{routeLabel}</span>
+                      <IconChevronDownOutlineMedium size={12} />
+                    </Button>
+                  )} />
               )}
+              {!isGroup && peer !== undefined && !dir.human(peer) && (
+                <span className={css.rchip}>
+                  <PersonAvatar dir={dir} id={peer} size={18} />
+                  <span>{personText(dir.person(peer), 'model') || dir.name(peer)}</span>
+                </span>
+              )}
+              <span className={css.grow} />
+              {activeHandoffs.length > 0 && !hasText && onStopAll !== undefined
+                ? (
+                  <Button size="sm" variant="secondary" className={css.send} onClick={onStopAll} aria-label={t('stopAll')} icon={<IconStopFillRegular size={12} />} />
+                )
+                : (
+                  <Button size="sm" variant="primary" className={css.send}
+                    disabled={(!hasText && references.length === 0) || locked || offline === true || sending}
+                    onClick={send} aria-label={t('send')} icon={<ArrowUp size={16} />} />
+                )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </>
   )
-}
-
-/**
- * Localized text of a failed action.
- * @param t - page translate.
- * @param outcome - the failed outcome.
- * @returns the message to show.
- */
-export function failureText(t: MessagesT, outcome: Extract<ActOutcome, { ok: false }>): string {
-  const reason = outcome.reason
-  const detail = typeof reason.params?.['detail'] === 'string' && reason.params['detail'].trim() !== ''
-    ? reason.params['detail'].trim()
-    : typeof reason.params?.['message'] === 'string' && reason.params['message'].trim() !== ''
-      ? reason.params['message'].trim()
-      : undefined
-  switch (reason.key) {
-    case 'group.dm-self': return t('err.dmSelf')
-    case 'group.not-a-group': return t('err.notAGroup')
-    case 'group.inactive-person': return t('err.inactivePerson')
-    case 'group.already-member': return t('err.alreadyMember')
-    case 'chat.members-invalid': return detail ?? t('err.membersInvalid')
-    case 'chat.delivery-failed': return detail === undefined ? t('err.deliveryFailed') : t('err.deliveryFailedDetail', { detail })
-    case 'act.invalid-input': return detail === undefined ? t('theInputIsNotValid') : t('err.invalidInputDetail', { detail })
-    default:
-      if (detail !== undefined) return detail
-  }
-  switch (outcome.status) {
-    case 'pending': return t('sentToTheInboxFor')
-    case 'in-use': return t('itIsStillInUse')
-    case 'refused': return t('thisActionWasRefused')
-    case 'invalid': return t('theInputIsNotValid')
-    case 'forbidden': return t('youDoNotHavePermission')
-    case 'unavailable': return t('cannotReachTheWorkspaceTry')
-  }
 }
 
 /** Props of {@link ErrorBar}. */
 export interface ErrorBarProps {
+  /** Display name of the open conversation. */
+  readonly name: string
   readonly t: MessagesT
   readonly onRetry: () => void
 }
@@ -1172,11 +1369,11 @@ export interface ErrorBarProps {
  * @param props - retry callback.
  * @returns the notice.
  */
-export function ErrorBar({ t, onRetry }: ErrorBarProps) {
+export function ErrorBar({ t, name, onRetry }: ErrorBarProps) {
   return (
-    <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">
-      <IconWarningTriangleOutlineRegular size={16} />
-      <span className={css.grow}>{t('couldNotRefreshShowingWhat')}</span>
+    <div className={`${css.notice} ${css.errBar}`} data-v="danger" role="alert">
+      <WifiOff size={16} />
+      <span className={css.grow}><strong>{t('cannotReach', { name })}</strong> <span className={css.c2}>· {t('runtimeDidNotRespond')}</span></span>
       <Button variant="secondary" size="xs" icon={<IconRefreshOutlineRegular size={14} />} onClick={onRetry}>{t('retry')}</Button>
     </div>
   )

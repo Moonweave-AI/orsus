@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi, onTestFinished } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import ShortcutsService from '../src/client/index.ts'
@@ -197,4 +197,39 @@ it('propagates catalog publication failures after a successful preference save',
   await expect(service.edit({ type: 'reset-all' }, service.config.getSnapshot().revision))
     .rejects.toThrow('Command label unavailable')
   expect(f.api.edit).toHaveBeenCalledOnce()
+})
+
+it('releases the second windows that are still attached when it stops', async () => {
+  const { service, dispose } = mount()
+  const extra = document.body.appendChild(document.createElement('iframe')).contentWindow!
+  const removed = vi.spyOn(extra.document, 'removeEventListener')
+  const removedFromWindow = vi.spyOn(extra, 'removeEventListener')
+  service.attachWindow(extra)
+  await dispose()
+  expect(removed.mock.calls.length + removedFromWindow.mock.calls.length).toBeGreaterThan(0)
+  document.body.replaceChildren()
+})
+
+it('dispatches its commands from an attached second window until it is released', async () => {
+  onTestFinished(() => { vi.restoreAllMocks() })
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  const { service } = mount()
+  const run = vi.fn()
+  service.register({ id: 'test.second' as ShortcutCommandId, label: () => 'Second', aliases: [], regions: ['page'], modals: [],
+    defaults: { 'web:windows': { code: 'KeyB', modifiers: ['primary', 'alt'] },
+      'web:macos': { code: 'KeyB', modifiers: ['primary', 'alt'] } },
+    resolve: () => ({ status: 'handled', run }) })
+  const extra = document.body.appendChild(document.createElement('iframe')).contentWindow!
+  const press = (): boolean => !extra.document.body.dispatchEvent(new (extra as Window & typeof globalThis).KeyboardEvent('keydown',
+    { code: 'KeyB', key: 'b', altKey: true, metaKey: true, bubbles: true, cancelable: true }))
+  expect(press()).toBe(false)
+  const release = service.attachWindow(extra)
+  await vi.waitFor(() => { expect(press()).toBe(true) })
+  expect(run).toHaveBeenCalled()
+  release()
+  release()
+  run.mockClear()
+  expect(press()).toBe(false)
+  expect(run).not.toHaveBeenCalled()
+  document.body.replaceChildren()
 })

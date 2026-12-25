@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/bench.md
 /bench-runner:
-  en: 69042eb2ddfd079e
-  zh: 6eca0ffcad5297d5
+  en: 82f3d67b4f5cee46
+  zh: 6f529db981579cbb
 /bench-runner/suites-and-tasks:
   en: 18d3a3ad01d00a18
   zh: 10ab59767bb7ffe7
 /bench-runner/environments-and-the-runner:
-  en: 941c41f0a496e4c2
-  zh: dec72cad14d4a0dc
+  en: 6abae2a3213ecacb
+  zh: 85bfbf11f38d3e3a
 /bench-runner/results-and-storage:
   en: 0b87c2b641cce618
   zh: 02bca4ca99236dd7
@@ -21,20 +21,20 @@
   en: 790c7e874f5ec1dd
   zh: 6fa087ffe8a76b34
 /bench-runner/json-export:
-  en: 34a435f800149424
-  zh: 284d1d6b76a0ca34
+  en: 3c186d95bae4697a
+  zh: 0e5aebc2c77f8cf7
 /bench-runner/pack-evaluations:
-  en: 1129799fe5ba52a8
-  zh: 6f5d2aeb6baa5834
+  en: e9504c48db66b97a
+  zh: e907172fff95fe7d
 /bench-runner/proactive-evaluation:
-  en: 2e449da018c4c570
-  zh: 0c9752fddf7d7042
+  en: fba4d49bc0d19d6f
+  zh: 7e3eeb4db579c33f
 /bench-runner/external-benchmark-suites:
-  en: e17b317ac4d42571
-  zh: 4892e8f27aa016e5
+  en: d64d2c26138f00f6
+  zh: e75213b25f31e694
 /bench-runner/trace-graders:
-  en: 6ba9cf4114dd8a9f
-  zh: 014936efbabe1217
+  en: 9e8ea10d52e35e66
+  zh: b675334c51a5347a
 /bench-runner/error-codes:
   en: 1758c4be6b32bd76
   zh: 8c7e8aa09c41f708

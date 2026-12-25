@@ -42,9 +42,13 @@ export const en = {
   next: 'Next',
   unpinFloatOverPage: 'Unpin (float over page)',
   pinBesidePage: 'Pin beside page',
+  detailOptions: 'Detail options',
+  floatOverPage: 'Float over page',
+  pinPanel: 'Pin beside page',
   openAsPage: 'Open as page',
   copyLink: 'Copy link',
   close: 'Close',
+  dismissToast: 'Dismiss notification',
   saved: 'Saved',
   decisions: 'Decisions',
   needYourInput: '{length} need your decision',
@@ -106,6 +110,7 @@ export const en = {
   createNamed: 'Create "{name}"',
   resize: 'Resize panel',
   backToList: 'Back to list',
+  menuBack: 'Back',
   unpin: 'Unpin (float over page)',
   pinBeside: 'Pin beside page',
   select: 'Navigate',
@@ -187,6 +192,7 @@ export const en = {
   selectRow: 'Select',
   toggleTree: 'Toggle',
   addTree: 'Add',
+  pageLoading: 'Loading page',
   signInAction: 'Sign in',
   signInRequiredDesc: 'Verify your Space member identity to view and edit shared workspace pages.',
   avatarTitle: 'Appearance',
@@ -207,8 +213,8 @@ export const en = {
   avatarNoSeats: 'No matching avatars',
   avatarReset: 'Reset',
   avatarLicenseBadge: 'Orsus Original · {license}',
-  avatarDigestBadge: '{id} · sha256:{digest}',
-  avatarRosterLabel: 'Original anime avatars',
+  avatarRosterLabel: 'Anime characters',
+  avatarCharacterCredit: 'Character rights belong to their respective owners',
   avatarSeriesFilterLabel: 'Series filter',
   avatarUseZhLabels: 'English',
   avatarShapeController: 'Controller',
@@ -288,9 +294,13 @@ export const zh: LabCopy = {
   next: '下一项',
   unpinFloatOverPage: '取消固定,浮在页面上',
   pinBesidePage: '固定到侧边,与页面并排',
+  detailOptions: '详情选项',
+  floatOverPage: '浮在页面上',
+  pinPanel: '固定到侧边',
   openAsPage: '作为页面打开',
   copyLink: '复制链接',
   close: '关闭',
+  dismissToast: '关闭通知',
   saved: '已保存',
   decisions: '需要你的决定',
   needYourInput: '{length} 项需要你的决定',
@@ -352,6 +362,7 @@ export const zh: LabCopy = {
   createNamed: '创建“{name}”',
   resize: '调整宽度',
   backToList: '返回列表',
+  menuBack: '返回上一级',
   unpin: '取消固定,浮在页面上',
   pinBeside: '固定到侧边,与页面并排',
   select: '选择',
@@ -433,6 +444,7 @@ export const zh: LabCopy = {
   selectRow: '选择',
   toggleTree: '展开或收起',
   addTree: '添加',
+  pageLoading: '正在载入页面',
   signInAction: '登录',
   signInRequiredDesc: '验证空间成员身份后，即可查看和编辑共享工作区内容。',
   avatarTitle: '形象与配色',
@@ -446,15 +458,15 @@ export const zh: LabCopy = {
   avatarLiveMotion: '动态预览',
   avatarReducedMotion: '已减弱动效',
   avatarNoStates: '没有匹配的状态',
-  avatarTabAnime: '原创动漫 (40)',
+  avatarTabAnime: '动漫角色 (40)',
   avatarTabClassic: '经典几何 (10)',
   avatarAllSeries: '全部',
   avatarSearchRoster: '搜索系列、名称、编号或特征…',
   avatarNoSeats: '没有匹配的头像',
   avatarReset: '重置',
   avatarLicenseBadge: 'Orsus 原创 · {license}',
-  avatarDigestBadge: '{id} · 摘要 sha256:{digest}',
-  avatarRosterLabel: '原创动漫头像',
+  avatarRosterLabel: '动漫角色头像',
+  avatarCharacterCredit: '角色版权归各原权利人所有',
   avatarSeriesFilterLabel: '系列筛选',
   avatarUseZhLabels: '中文',
   avatarShapeController: '手柄',
@@ -502,14 +514,34 @@ export function useLabCopy(): LabCopy {
   return useContext(LabCopyContext)
 }
 
+/** English nouns that follow a number in the dictionaries, with their form after 1. Regular plurals only drop their `s`. */
+const COUNTED = new Set(('agents apps automations blocks bytes calls changes characters checks comments commits days descendants episodes '
+  + 'errors events facts failures files goals groups hours images items jobs labels lines links members memories messages milestones minutes '
+  + 'models names pages participants paths people points projects questions records reminders replies requests results roles rows rules runs '
+  + 'seconds sessions sources spans spaces steps subagents subtasks summaries tabs tasks teams times tokens tools turns versions views '
+  + 'waves weeks workspaces').split(' '))
+/** Verbs right after such a noun, with their form after 1. */
+const VERBS: Readonly<Record<string, string>> = { are: 'is', were: 'was', have: 'has', need: 'needs', wait: 'waits', do: 'does', use: 'uses' }
+const singular = (noun: string): string => noun === 'people' ? 'person' : noun.endsWith('ies') ? `${noun.slice(0, -3)}y` : noun.slice(0, -1)
+
 /**
- * Expand `{name}` placeholders.
+ * Expand `{name}` placeholders. An English noun right after a number, or one word later, is written in the singular
+ * when the number is 1 (`{count} open tasks` gives "1 open task"), so dictionaries need no second text for that.
  * @param template - dictionary text.
  * @param params - values by placeholder name; a missing name stays as written.
  * @returns the expanded text.
  */
-export function fmt(template: string, params: Readonly<Record<string, string | number>>): string {
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? String(params[name]) : whole))
+export function fmt(template: string, params: Readonly<Record<string, unknown>>): string {
+  return template.replace(/\{(\w+)\}(?:( (?:[a-z-]+ )?)([a-z]+)\b)?/g, (
+    whole, name: string, gap: string | undefined, noun: string | undefined,
+  ) => {
+    const value = name in params ? String(params[name]) : `{${name}}`
+    if (gap === undefined || noun === undefined) return value
+    const [near] = gap.trim().split(' ')
+    if (value !== '1') return `${value}${whole.slice(name.length + 2)}`
+    if (near !== undefined && COUNTED.has(near)) return `1 ${singular(near)} ${VERBS[noun] ?? noun}`
+    return `1${gap}${COUNTED.has(noun) ? singular(noun) : noun}`
+  })
 }
 
 /** Translator returned by {@link useLabT}. */

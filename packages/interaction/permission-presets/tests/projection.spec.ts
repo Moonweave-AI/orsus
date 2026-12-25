@@ -17,6 +17,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import { createScope } from '@moonweaveai/orsus-scope'
 import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import CommandRuntime from '@moonweaveai/orsus-commands'
+import { CommandId } from '@moonweaveai/orsus-commands/brand'
 import PermissionPresetService from '@moonweaveai/orsus-permission-presets'
 import { AUTO_PRESET } from '@moonweaveai/orsus-permission-presets'
 import ApprovalService from '@moonweaveai/orsus-user-approval'
@@ -60,8 +61,20 @@ describe('permissions projection unit', () => {
   it('serves only the pinned new-session current value', async () => {
     const { ctx, session } = await harness()
     const value = ctx.sessionProjections.snapshot(session).values.permissions
-    expect(value).toEqual({ currentValue: 'workspace-write', source: 'session_override' })
+    expect(value).toEqual({ currentValue: 'workspace-write', source: 'workspace_default' })
     expect(value).not.toHaveProperty('options')
+  })
+
+  it('announces only the default preset while a new Session records its first settings', async () => {
+    const { ctx } = await harness({ config: { defaultPreset: 'danger-full-access' } })
+    const announced: unknown[] = []
+    ctx.on('session/created', (session) => {
+      announced.push(ctx.sessionProjections.snapshot(session).values.permissions)
+    }, { prepend: true })
+    ctx.sessionProjections.onChanged((_session, key, value) => { if (key === 'permissions') announced.push(value) })
+    ctx.sessions.create(SessionId('perm-first-values'))
+    expect(announced).toHaveLength(4)
+    expect(new Set(announced.map(value => (value as { currentValue: string }).currentValue))).toEqual(new Set(['danger-full-access']))
   })
 
   it('folds the knob events and notifies the change feed per knob append', async () => {
@@ -82,7 +95,66 @@ describe('permissions projection unit', () => {
     const { ctx, session } = await harness()
     session.append('sandbox/mode', { mode: 'read-only' })
     const value = ctx.sessionProjections.snapshot(session).values.permissions
-    expect(value).toEqual({ currentValue: 'custom', source: 'session_override' })
+    expect(value).toEqual({ currentValue: 'custom', source: 'agent_override' })
+  })
+
+  it('names who changed the permission after the Session was created', async () => {
+    const { ctx, session } = await harness()
+    const { agent } = await agentFor(ctx, session)
+    const source = () => ctx.sessionProjections.snapshot(session).values.permissions?.source
+    await ctx.commands.execute(agent, '/permission', [], new AbortController().signal)
+    expect(source()).toBe('workspace_default')
+    ctx.permissionPresets.set(session, 'danger-full-access')
+    expect(source()).toBe('agent_override')
+    await ctx.commands.execute(agent, '/permission read-only', [], new AbortController().signal)
+    expect(source()).toBe('session_override')
+    ctx.permissionPresets.set(session, 'workspace-write')
+    expect(source()).toBe('session_override')
+  })
+
+  it('counts a preset a person names as their choice, also the one in effect, and not a refused one', async () => {
+    const { ctx, session } = await harness()
+    const { agent } = await agentFor(ctx, session)
+    const source = () => ctx.sessionProjections.snapshot(session).values.permissions?.source
+    await ctx.commands.execute(agent, '/permission nonsense', [], new AbortController().signal)
+    expect(source()).toBe('workspace_default')
+    await ctx.commands.execute(agent, '/permission workspace-write', [], new AbortController().signal)
+    expect(source()).toBe('session_override')
+  })
+
+  it('does not report the Host restoring a preset policy on an earlier Session as an override', async () => {
+    const { ctx } = await harness({ withPermission: false })
+    const session = ctx.sessions.create(SessionId('perm-realigned'))
+    session.append('permission/preset', { preset: 'workspace-write' })
+    session.append('sandbox/mode', { mode: 'workspace-write' })
+    session.append('approval/policy', { policy: 'ask' })
+    await ctx.plugin(PermissionPresetService, {})
+    expect(ctx.sessionProjections.snapshot(session).values.permissions)
+      .toEqual({ currentValue: 'workspace-write', source: 'workspace_default' })
+  })
+
+  it('forgets a permission command that never settled before a seed boundary', async () => {
+    const { ctx, session } = await harness()
+    session.append('command/run', {
+      commandId: CommandId('cut-off'), name: 'permission', args: 'read-only', source: { kind: 'user' },
+    })
+    session.append('session/end-seed', {})
+    session.append('sandbox/mode', { mode: 'read-only' })
+    expect(ctx.sessionProjections.snapshot(session).values.permissions?.source).toBe('agent_override')
+  })
+
+  it('reports a policy captured at delegation as an agent override', async () => {
+    const { ctx } = await harness({ withPermission: false })
+    const session = ctx.sessions.create(SessionId('perm-delegated'))
+    session.append('approval/policy', { policy: 'never', source: 'delegation' })
+    await ctx.plugin(PermissionPresetService, {})
+    expect(ctx.sessionProjections.snapshot(session).values.permissions?.source).toBe('agent_override')
+    // A child's delegated policy replaces the person's choice its fork seed carried.
+    const forked = ctx.sessions.create(SessionId('perm-delegated-fork'))
+    const { agent } = await agentFor(ctx, forked)
+    await ctx.commands.execute(agent, '/permission read-only', [], new AbortController().signal)
+    forked.append('sandbox/mode', { mode: 'read-only', source: 'delegation' })
+    expect(ctx.sessionProjections.snapshot(forked).values.permissions?.source).toBe('agent_override')
   })
 
   it('publishes Auto only through the process catalog and never changes Session seq or projection', async () => {

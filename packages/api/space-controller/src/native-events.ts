@@ -1,4 +1,4 @@
-/** Attempt-bounded live and persisted native Session observations. @module dsh-api-space-controller/native-events */
+/** Attempt-bounded live and persisted native Session observations. @module orsus-api-space-controller/native-events */
 
 import type { NativeAgencyContext } from '@moonweaveai/orsus-workspace-tools'
 import { NativeAgencyError } from '@moonweaveai/orsus-workspace-tools'

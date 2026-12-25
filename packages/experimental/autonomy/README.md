@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 ### When to choose it
 
-Choose it to keep resident tool calls under current Host authorization. An archived resident’s bound Session stays subject to policy and cannot run tools. Ordinary Agents without a resident binding and agent-less calls continue through the tool runtime.
+Choose it to keep resident tool calls under current Host authorization. An archived resident’s bound Session stays subject to policy and cannot run tools. With permission presets mounted, ordinary Work Sessions also use the risk policy. Mandatory confirmations require a fresh human decision for each call, including under Full access with approval policy `never`. Remembered patterns and stored allowances cannot cover these calls, and confirmation grants no standing scope. Agent-less calls continue through the tool runtime.
 
 ### Minimal configuration
 
@@ -44,7 +44,7 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 | `mergeDeployPatterns` | git push/merge, `gh pr merge`/`release`/`workflow run`, package publish, `docker push`, `kubectl apply/rollout/delete`, `terraform apply`, `deploy` | Case-insensitive regular expressions. A shell command matching one is `merge-deploy`. An invalid expression fails at load with `AutonomyConfigInvalid`. |
 | `fallbackApprovers` | none | Principals that receive drafts and reports of a resident whose charter escalation names no human. |
 | `maxArgumentChars` | 2000 | Longest argument JSON text stored in a draft or report body; longer text is truncated with its original length. |
-| `maxApprovalArgumentChars` | 100000 | Longest argument JSON text a human can be asked to approve. An approval item carries the whole text, so a longer call fails with `AUTONOMY_APPROVAL_UNREVIEWABLE`. |
+| `maxApprovalArgumentChars` | 100000 | Longest argument JSON text a human can be asked to approve. An approval item and the draft of a high-risk call carry the whole text, so a longer call fails with `AUTONOMY_APPROVAL_UNREVIEWABLE`. |
 | `continuationTtlMinutes` | 1440 | Minutes an unanswered inbox item of a suspended activation stays open before it expires. See [Continuations](#continuations). |
 | `verifyHumanPrompts` | `false` | Whether a prompt the Host owner submits in a resident's own thread lifts the untrusted-input limit for that turn while the Session log holds no unverified input. See [Input trust](#input-trust). |
 
@@ -54,7 +54,7 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 
 ### Using the service
 
-`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` stores a persistent L1 cap after rechecking the exact observed Session binding and live resident. Every action admission and tool body rechecks the current cap, including previously approved calls. `capOf(residentId)` reads it. `release(residentId, approval)` requires a verified human editor of the current persona page; failed verification keeps the cap. Caps survive Host restarts in the `autonomy_cap` storage domain. Descendant Sessions resolve the nearest bound ancestor for the charter and cap at both pre-execute and body entry; an unavailable or cyclic parent chain refuses authorization.
+`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` stores a persistent L1 cap after rechecking the exact observed Session binding and live resident. Every action admission and tool body rechecks the current cap, including previously approved calls. `capOf(residentId)` reads it. `release(residentId, approval)` requires a verified human editor of the current persona page; failed verification keeps the cap. Caps survive Host restarts in the `autonomy_cap` storage domain. Descendant Sessions resolve the nearest bound ancestor for the charter and cap at both pre-execute and body entry; an unavailable or cyclic parent chain refuses authorization. A run whose trigger, budget, or persistent cap sets a ceiling is never treated as Full access: the matrix and the lowest ceiling decide.
 
 `ctx.autonomy` is an `AutonomyService`:
 
@@ -74,7 +74,11 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 | `evaluate(agent, toolName, input, charter, effect?)` | Returns every level that produced the effective level. An attested `read` uses the read class; an attested `write` never does. |
 | `inbox()` | Returns the registered inbox port, if any. |
 
-Allowances (`ctx.autonomyAllowances`) are stored grants with `once`, `session` and `hour` scopes, kept in the `autonomy_allowances` table of the `autonomy_cap` domain (version 2). The gate consults them before `describeApproval`. A human decision that carries `scope` creates one, bound to the operation the human approved: calls whose top-level `operation` or `action` argument has the approved value, or else only calls with the approved arguments. A `session` or `hour` allowance is refused for a sensitive call, so external sends, messages to humans, merges and deploys, spending, workforce changes, shell commands, and terminal input stay approved one call at a time; the call itself still runs, and the refusal is logged. A call that a sink gate (`registerSinkGate`, used by taint) names is asked once with the gate's reason and the whole call, no allowance covers it, and the answer stores none; a refusal policy is left to the gate and changes no charter. `always` instead changes the charter permission from `ask` to `write` through the resident charter compare-and-set, with the decision as the approval reference. `Remote` `autonomy-allowance` lists and revokes allowances for Space owners and admins, and an expiry sweep ends lapsed hour allowances. The agent profile in `experimental/client-ui-people` shows the list with a revoke action.
+Allowances (`ctx.autonomyAllowances`) are stored grants with `once`, `session` and `hour` scopes, kept in the `autonomy_allowances` table of the `autonomy_cap` domain (version 2). The gate consults them before `describeApproval`. A human decision that carries `scope` creates one, bound to the operation the human approved: calls whose top-level `operation` or `action` argument has the approved value, or else only calls with the approved arguments. A `session` or `hour` allowance is refused for a sensitive call, so external sends, messages to humans, merges and deploys, spending, workforce changes, shell commands, and terminal input stay approved one call at a time; the call itself still runs, and the refusal is logged. A call that a sink gate (`registerSinkGate`, used by taint) names is asked once with the gate's reason and the whole call, no allowance covers it, and the answer stores none; a refusal policy is left to the gate and changes no charter. `always` instead changes the charter permission from `ask` to `write` through the resident charter compare-and-set, with the decision as the approval reference. `Remote` `autonomy-allowance` lists and revokes allowances for Space owners and admins, and an expiry sweep ends lapsed hour allowances. The agent profile in `experimental/client-ui-people` shows the list with a revoke action. A `once` allowance of an approved draft that names no Session covers one call in any Session of the agent.
+
+A high-risk call (tier 3) is asked every time. A saved `session`, `hour`, or `always` allowance stays stored but does not cover it; only a `once` allowance bound to the exact arguments does.
+
+Every call a lasting choice answers is logged on the Session with `source: 'allowance'` and, when known, `by`: the person who granted it. That is the person the answerer reported, else the Session's sole owner when a card answered without naming anyone. An open inbox approval that a new allowance covers is recorded as approved by that allowance and its grantor. When no member can be named, the allowance stores no `by`, the log entry carries none, and the allowance closes no open inbox item.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -155,7 +159,7 @@ The effective level is the lowest of the charter, duty, task, and persistent res
 | Level | Result |
 |---|---|
 | L0 | Deny with `AUTONOMY_L0`. |
-| L1 | Save a draft with `AUTONOMY_DRAFTED` when the inbox is available. A missing inbox or write failure denies execution. |
+| L1 | Save a draft with `AUTONOMY_DRAFTED` when the inbox is available. A missing inbox or write failure denies execution. The approval policy `never` denies it with `AUTONOMY_POLICY_DENIED`, because it accepts no approval. |
 | L2 | Request one-time approval for an attested call. |
 | L3 | Execute an attested call after the body check and post a `brief` report to the inbox. Without an inbox the call is denied before it starts. A report that cannot be stored is logged and noted in the tool result. If a wrapper throws after the body and skips post-execute, the `tools/result` observer posts the report or logs `AUTONOMY_REPORT_FAILED` at error level. |
 | L4 | Execute an attested call after the body check. An `ask` write still needs its approval. |

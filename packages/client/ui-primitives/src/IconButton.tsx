@@ -1,10 +1,11 @@
 /** Tooltip-labelled icon-only button atom. */
 import { forwardRef, type ReactNode } from 'react'
+import { keyHint } from './ShortcutKeys.tsx'
 import { Tooltip, type TooltipSide } from './Tooltip.tsx'
 import css from './IconButton.module.css'
 
 /** Icon component accepted by {@link IconButton}. */
-export type IconButtonGlyph = (props: { size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }) => ReactNode
+export type IconButtonGlyph = (props: { size?: number; strokeWidth?: number; 'aria-hidden'?: boolean | 'true' | 'false' }) => ReactNode
 
 /** Props of {@link IconButton}. */
 export interface IconButtonProps {
@@ -20,7 +21,7 @@ export interface IconButtonProps {
   pressed?: boolean | undefined
   /** Activation handler. */
   onClick?: (() => void) | undefined
-  /** Shortcut hint shown in the tooltip. */
+  /** Shortcut hint shown in the tooltip, in macOS symbols; see {@link keyHint}. */
   kbd?: string | undefined
   /** Whether the control is inert. */
   disabled?: boolean | undefined
@@ -45,11 +46,11 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     <Tooltip
       label={label} side={side} delayMs={500} portal
       {...(align === undefined ? {} : { align })}
-      {...(kbd === undefined ? {} : { shortcutKeys: [kbd] })}
+      {...(kbd === undefined ? {} : { shortcutKeys: [keyHint(kbd)] })}
     >
       <button ref={ref} type="button" className={css.ibtn} data-size={size} data-s={s} aria-label={label}
         aria-pressed={pressed} disabled={disabled} onClick={onClick} {...rest}>
-        <Icon size={16} aria-hidden="true" />
+        <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
     </Tooltip>
   )

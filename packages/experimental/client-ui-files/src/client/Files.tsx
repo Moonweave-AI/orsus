@@ -1,17 +1,19 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion, typescript/no-confusing-void-expression -- Markup and handlers ported from the design lab stay single-expression lines and return state-setter calls; each assertion follows a lookup in the same expression. */
+import { Illustration, isAppleDevice, keyHint, ViewOnlyBar, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { k } from './cx.ts'
-import { AgentAvatar, ApprovalBanner, BrandMark, Button, EmptyState, I, PageFrame } from './kit.ts'
+import { AgentAvatar, ApprovalBanner, Button, EmptyState, I, PageFrame } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
 import { reasonText, runtime, useT, useToasts } from './runtime.tsx'
 import { useViewportWidth } from './viewport.ts'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { CornerDownLeft, FilePlus2, FolderOpen, FolderPlus, LayoutList, Search, Trash2 } from 'lucide-react'
+import { FilePlus2, FolderOpen, FolderPlus, LayoutList, Search, Trash2 } from 'lucide-react'
 
-import { fuzzy, langOf, pathStr, ancestors, type FNode } from './data.ts'
+import { MAX_EDIT, fuzzy, langOf, pathStr, ancestors, type FNode } from './data.ts'
 import { EditorGroup, type Bench, type Phase } from './Group.tsx'
 import { FIcon, copyText } from './parts.tsx'
-import { CreateNodeDialog, ReviewDialog, SearchFiles, UploadDialog, useMountFolder } from './Extra.tsx'
-import { activate, agentDisplayName, closeStoreTab, closeTabs, discardDraft, dismissNotice, focusGroup, isDirty, keepMine, moveTab, openFileOp, openRight, openStoreTab, openTab, pinTab, prune, previewSide, reloadFromDisk, reorderTab, resizeGroups, restoreNode, saveFile, setFsState, splitRight, tabOf, textOf, useFs, useOpenDirs, useSidebarOpen, useWb, type Group, type Tab, type WB } from './store.ts'
+import { FilesDialogs } from './Explorer.tsx'
+import { ReviewDialog, SearchFiles, UploadDialog, useMountFolder } from './Extra.tsx'
+import { activate, agentDisplayName, closeStoreTab, closeTabs, discardDraft, dismissNotice, focusGroup, isDirty, keepMine, moveTab, openFileOp, openRight, openStoreTab, openTab, pinTab, prune, previewSide, reloadFromDisk, reorderTab, resizeGroups, restoreNode, saveFile, setFsState, splitRight, tabOf, textOf, useFs, useOpenDirs, useWb, type Group, type Tab, type WB, stopWriter } from './store.ts'
 
 const F = (id: string): Tab => tabOf('file', id)
 const D = (ref: string): Tab => tabOf('dir', ref)
@@ -21,7 +23,7 @@ const mk = (groups: Group[], recent: string[] = []): WB => ({ groups, focus: gro
 /** Workbench: editor groups (up to 3) with their own tab strips, breadcrumb, status bar, quick open and the empty watermark. The explorer is the shell sidebar Files tree (see Explorer.tsx). */
 export function Files() {
   const t = useT(); const { push } = useToasts()
-  const [wb, setWb] = useWb(); const [, setDirs] = useOpenDirs(); const [, setSidebarOpen] = useSidebarOpen()
+  const [wb, setWb] = useWb(); const [, setDirs] = useOpenDirs()
   const openIds = useMemo(() => [...new Set([...wb.groups.flatMap(g => g.tabs.filter(x => x.kind !== 'dir').map(x => x.ref))])], [wb])
   const s = useFs(openIds)
   const rt = runtime()
@@ -32,7 +34,6 @@ export function Files() {
   const [closing, setClosing] = useState<{ gid: string; keys: string[]; files: string[] } | null>(null)
   const [quick, setQuick] = useState(false); const [compare, setCompare] = useState<string | null>(null)
   const [search, setSearch] = useState<string | null>(null); const [upload, setUpload] = useState<{ dir: string | null } | null>(null); const [reviewFile, setReviewFile] = useState<string | null>(null)
-  const [createKind, setCreateKind] = useState<'file' | 'folder' | null>(null)
   const [jump, setJump] = useState<{ file: string; line: number; seq: number } | null>(null)
   const [cursors, setCursors] = useState<Record<string, { ln: number; col: number } | undefined>>({})
   const [noMount, setNoMount] = useState(false)
@@ -73,6 +74,7 @@ export function Files() {
 
   useEffect(() => {
     void rt.ws.load('file')
+    void rt.ws.load('file_access')
     void rt.ws.load('tab')
     void rt.ws.load('notice')
     void (rt.ws.load as (kind: string) => Promise<void>)('inbox')
@@ -117,6 +119,17 @@ export function Files() {
     })
     hydratedFromStore.current = true
   }, [s.fs, phase, tabView.status, storeTabs])
+  // `#/files/folder` deep-links the root folder view; it opens after the shared tabs so it lands behind them.
+  const ready = phase === 'ok' && tabView.status === 'ready'
+  useEffect(() => {
+    if (!ready) return undefined
+    const open = (): void => {
+      if (/^#\/files\/folder\/?(?:\?|$)/.test(window.location.hash)) setWb(w => openTab(w, D('')))
+    }
+    open()
+    window.addEventListener('hashchange', open)
+    return () => { window.removeEventListener('hashchange', open) }
+  }, [ready])
   /* Open file tabs are shared state: mirror them into the store only after initial hydration completes. */
   useEffect(() => {
     if (firstSync.current) { firstSync.current = false; return }
@@ -140,9 +153,14 @@ export function Files() {
     const files = [...new Set(g.tabs.filter(x => keys.includes(x.key) && x.kind === 'file' && isDirty(s, x.ref) && !stay(x.ref)).map(x => x.ref))]
     if (files.length) setClosing({ gid, keys, files }); else startLeave(gid, keys)
   }
+  // The tree holds the name field; while it is not mounted (narrow window, rail) the folder view holds it.
+  const startNew = (type: 'file' | 'folder') => {
+    if (!narrow && s.tree) { setFsState({ edit: { kind: 'new', type, parent: null } }); return }
+    setFsState({ edit: { kind: 'new', type, parent: null, in: 'folder' } })
+    setWb(w => openTab(w, D('')))
+  }
   const reveal = (id: string) => {
     setDirs(d => [...new Set([...d, ...ancestors(s.fs, id)])])
-    setSidebarOpen(true)
     window.setTimeout(() => { const el = document.querySelector<HTMLElement>(`[data-fid="${CSS.escape(id)}"]`); if (!el) return; el.scrollIntoView({ block: 'center' }); el.dataset.flash = '1'; window.setTimeout(() => { delete el.dataset.flash }, 1400) }, 120)
   }
   const copyPath = async (id: string) => { const p = pathStr(s.fs, id); push({ v: 'success', title: (await copyText(p)) ? t('pathCopied') : t('clipboardBlocked') + p }) }
@@ -167,13 +185,13 @@ export function Files() {
     }),
     reorder: (gid, fromKey, toKey) => setWb(w => reorderTab(w, gid, fromKey, toKey)),
     jump,
-    setCursor: (file, c) => setCursors(p => (p[file]?.ln === c.ln && p[file].col === c.col ? p : { ...p, [file]: c })), compare: setCompare, review: setReviewFile, upload: dir => setUpload({ dir }), stopAgent: () => setFsState({ agent: null }), retry: () => { void rt.ws.refetch('file') },
+    setCursor: (file, c) => setCursors(p => (p[file]?.ln === c.ln && p[file].col === c.col ? p : { ...p, [file]: c })), compare: setCompare, review: setReviewFile, upload: dir => setUpload({ dir }), stopAgent: (file) => { void stopWriter(file) }, retry: () => { void rt.ws.refetch('file') },
   }
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey; if (!mod) return; const k = e.key.toLowerCase()
-      if (!e.shiftKey && (e.code === 'Backslash' || e.key === '\\')) { e.preventDefault(); e.stopPropagation(); if (focusG && focusTab) b.split(focusG.id, focusTab.key); return }
+      if (e.altKey && !e.shiftKey && e.code === 'Backslash') { e.preventDefault(); e.stopPropagation(); if (focusG && focusTab) b.split(focusG.id, focusTab.key); return }
       if (e.altKey && e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); if (focusG && focusFile && (focusFile.kind === 'md' || focusFile.kind === 'html')) b.previewSide(focusG.id, focusFile.id); return }
       if (e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); e.stopPropagation(); setSearch(''); return }
       if (e.altKey || e.shiftKey) return
@@ -196,7 +214,15 @@ export function Files() {
   useEffect(() => { groups.forEach(g => known.current.add(g.id)) }, [groups.length])
 
   const lang = focusFile ? langOf(focusFile) : null; const ownFile = focusTab?.kind === 'file' ? focusFile : undefined
-  const state = !ownFile || phase !== 'ok' ? null : s.agent?.file === ownFile.id ? 'agent' : s.disk[ownFile.id] != null ? 'disk' : isDirty(s, ownFile.id) ? 'dirty' : 'saved'
+  const { requestEditAccess } = runtime()
+  // The editor's conflict note reports a change on disk; the status bar does not repeat it.
+  const conflicted = ownFile !== undefined && s.disk[ownFile.id] != null
+  const readableFile = ownFile !== undefined && ownFile.kind !== 'image' && ownFile.size <= MAX_EDIT
+    && s.readErrors[ownFile.id] === undefined && s.loaded.has(ownFile.id) && ownFile.body !== undefined
+    ? ownFile
+    : undefined
+  const state = !ownFile || phase !== 'ok' ? null : s.agent?.file === ownFile.id ? 'agent' : isDirty(s, ownFile.id) ? 'dirty' : conflicted || readableFile === undefined ? null : 'saved'
+  const viewOnly = s.accessReady && s.role === 'viewer' && !(ownFile !== undefined && s.writable.includes(ownFile.id))
   const closeFiles = closing?.files ?? []
   const closeDlg = () => setClosing(null)
   const doClose = (mode: 'save' | 'discard') => {
@@ -220,9 +246,15 @@ export function Files() {
 
   return (
     <PageFrame width="bleed" className={k('fl-frame')}><div className={k('fl')}>
-      {(s.role === 'viewer' || fileApprovals.length > 0 || notices.length > 0) && (
+      {(viewOnly || fileApprovals.length > 0 || notices.length > 0) && (
         <div className={k('fl-bars')}>
-          {s.role === 'viewer' && <div className={k('dx-bar')} role="status"><span className={k('grow')}>{t('youAreAViewerIn')}</span></div>}
+          {viewOnly && <ViewOnlyBar
+            key={ownFile?.id ?? ''}
+            message={t('youAreAViewerIn')}
+            request={ownFile === undefined || requestEditAccess === undefined ? undefined : {
+              label: t('requestEditAccess'), pendingLabel: t('editAccessRequested'), failedText: t('editAccessRequestFailed'),
+              pending: s.requested.includes(ownFile.id), send: () => requestEditAccess(ownFile.id),
+            }} />}
           {fileApprovals.map(a => <ApprovalBanner key={a.id} actor={{ name: a.actorName, avatar: <AgentAvatar agentId={a.agent} name={a.actorName} size={18} presence={false} /> }} text={a.title} itemId={a.id} />)}
           {notices.map(n => <div key={n.id} className={k('dx-bar')} role="status"><span className={k('grow trunc')}>{reasonText(n.text)}</span>{n.target && fsAll.some(f => f.id === n.target && f.trashed) && <Button size="xs" variant="ghost" onClick={() => { void restoreNode(n.target!).then(() => dismissNotice(n.id)) }}>{t('restoreFile')}</Button>}<Button size="xs" variant="ghost" onClick={() => { void dismissNotice(n.id) }}>{t('dismiss2')}</Button></div>)}
         </div>)}
@@ -232,10 +264,12 @@ export function Files() {
             ? (
               <div className={k('fl-center')}>
                 <EmptyState
-                  icon={<FolderOpen size={20} />}
+                  illustration="folder"
                   title={t('file.no-directory')}
                   body={t('noLinkedFolderDesc')}
-                  action={canMountFolder ? <Button variant="primary" icon={<FolderOpen size={16} />} onClick={() => { void mountFolder() }}>{t('linkLocalFolder')}</Button> : undefined}
+                  action={canMountFolder && s.role !== 'viewer'
+                    ? <Button variant="primary" icon={<FolderOpen size={16} />} onClick={() => { void mountFolder() }}>{t('linkLocalFolder')}</Button>
+                    : undefined}
                 />
               </div>
             )
@@ -246,8 +280,8 @@ export function Files() {
                 b={b}
                 canMountFolder={canMountFolder}
                 onMountFolder={() => { void mountFolder() }}
-                onNewFile={() => { setCreateKind('file') }}
-                onNewFolder={() => { setCreateKind('folder') }}
+                onNewFile={() => { startNew('file') }}
+                onNewFolder={() => { startNew('folder') }}
                 onQuick={() => setQuick(true)}
                 onSearch={() => setSearch('')}
               />
@@ -257,38 +291,25 @@ export function Files() {
               {i > 0 && <div className={k('fl-sash')} role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('resizeEditorGroups')} aria-valuenow={Math.round((groups[i - 1]!.w / (groups[i - 1]!.w + g.w)) * 100)} aria-valuemin={18} aria-valuemax={82}
                 onPointerDown={e => dragSash(i - 1, e)} onDoubleClick={() => setWb(w => ({ ...w, groups: w.groups.map((x, k) => (k === i || k === i - 1 ? { ...x, w: 1 } : x)) }))}
                 onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWb(w => resizeGroups(w, i - 1, (e.key === 'ArrowLeft' ? -0.05 : 0.05) * sum * (e.shiftKey ? 3 : 1))) } }} />}
-              <div className={k('fl-gcell')} style={{ flex: `${g.w} 1 0` }}><EditorGroup g={g} b={b} focused={g.id === focusG!.id} isNew={newGroupIds.has(g.id)} /></div>
+              <div className={k('fl-gcell')} style={{ flex: `${g.w} 1 0` }}><EditorGroup g={g} b={{ ...b, viewOnlySaid: viewOnly }} focused={g.id === focusG!.id} isNew={newGroupIds.has(g.id)} /></div>
             </Fragment>))}
       </div>
       <div className={k('fl-status')} role="status" aria-label={t('statusBar')}>
-        <span className={k('fl-st-i')} data-state={state ?? undefined}>{state && <span className={k('fl-st-dot')} />}{state === 'saved' ? t('saved2') : state === 'dirty' ? t('unsavedChanges') : state === 'agent' ? t('isEditing', { name: s.agent!.name }) : state === 'disk' ? t('changedOnDisk2') : focusTab?.kind === 'pv' ? t('previewFollowsTheSource') : focusTab?.kind === 'dir' ? t('folderView') : t('files')}</span>
+        <span className={k('fl-st-i')} data-state={state ?? undefined}>{state && <span className={k('fl-st-dot')} />}{state === 'saved' ? t('saved2') : state === 'dirty' ? t('unsavedChanges') : state === 'agent' ? t('isEditing', { name: s.agent!.name }) : conflicted ? null : focusTab?.kind === 'pv' ? t('previewFollowsTheSource') : focusTab?.kind === 'dir' ? t('folderView') : t('files')}</span>
         <span className={k('grow')} />
         {s.offline && <span className={k('fl-st-i')} data-state="disk"><span className={k('fl-st-dot')} />{t('offlineChangesStayAsDrafts')}</span>}
-        {ownFile && ownFile.kind !== 'image' && phase === 'ok' && <span className={k('fl-st-i tnum')}>{t('lnCol', { ln: cursors[ownFile.id]?.ln ?? 1, col: cursors[ownFile.id]?.col ?? 1 })}</span>}
-        {(!ownFile || ownFile.kind !== 'image') && <span className={k('fl-st-i')}>{t('spacesIndent', { count: 2 })}</span>}
-        {(!ownFile || ownFile.kind !== 'image') && <span className={k('fl-st-i')}>{t('encodingUtf8')}</span>}
+        {readableFile !== undefined && phase === 'ok' && <span className={k('fl-st-i tnum')}>{t('lnCol', { ln: cursors[readableFile.id]?.ln ?? 1, col: cursors[readableFile.id]?.col ?? 1 })}</span>}
         {lang && <span className={k('fl-st-i')}>{t(lang)}</span>}
       </div>
 
       {search !== null && <SearchFiles s={s} q0={search} onClose={() => setSearch(null)} onOpen={(id, line) => { setSearch(null); b.openFile(id, true); if (line !== undefined) setJump(prev => ({ file: id, line, seq: (prev?.seq ?? 0) + 1 })) }} />}
       {upload && <UploadDialog s={s} dir={upload.dir} onClose={() => setUpload(null)} />}
-      {createKind !== null && (
-        <CreateNodeDialog
-          s={s}
-          type={createKind}
-          dir={null}
-          onClose={() => { setCreateKind(null) }}
-          onCreated={(id, kind) => {
-            if (kind === 'file') b.openFile(id, true)
-            else b.openDir(id)
-          }}
-        />
-      )}
+      {!s.tree && <FilesDialogs />}
       {reviewFile && <ReviewDialog s={s} file={reviewFile} onClose={() => setReviewFile(null)} />}
       {quick && <QuickOpen s={s} recent={wb.recent} onClose={() => setQuick(false)} onPick={(id, pin) => { setQuick(false); b.openFile(id, pin) }} />}
       {closing && (
         <Dialog title={closeFiles.length === 1 ? t('saveChangesTo', { name: s.fs.find(f => f.id === closeFiles[0])?.name ?? '' }) : t('filesHaveUnsavedChanges', { length: closeFiles.length })} description={t('ifYouDonTSave')} size="sm" onClose={closeDlg} onSubmit={() => doClose('save')}
-          footer={<><Button variant="danger-text" onClick={() => doClose('discard')}>{t('donTSave')}</Button><span className={k('grow')} /><Button variant="ghost" onClick={closeDlg}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" onClick={() => doClose('save')}>{t('save')}</Button></>}>{null}</Dialog>)}
+          footer={<><Button variant="danger-text" className={k('fl-edge-start')} onClick={() => doClose('discard')}>{t('donTSave')}</Button><span className={k('grow')} /><Button variant="ghost" onClick={closeDlg}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" onClick={() => doClose('save')}>{t('save')}</Button></>}>{null}</Dialog>)}
       {cmp && (
         <Dialog title={t('compare', { name: cmp.name })} size="lg" onClose={() => setCompare(null)}
           footer={<><Button variant="ghost" onClick={() => setCompare(null)}>{t('close')}</Button><Button variant="secondary" onClick={() => { keepMine(cmp.id); setCompare(null) }}>{t('keepMine')}</Button><Button variant="primary" onClick={() => { reloadFromDisk(cmp.id); setCompare(null) }}>{t('reload')}</Button></>}>
@@ -308,19 +329,23 @@ function Watermark({ recent, s, b, canMountFolder, onMountFolder, onNewFile, onN
   return (
     <div className={k('fl-wm')} onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-fl-file')) e.preventDefault() }} onDrop={(e) => { const id = e.dataTransfer.getData('application/x-fl-file'); if (id) { e.preventDefault(); b.openFile(id, true) } }}>
       <div className={k('fl-wm-in')}>
-        <span className={k('fl-wm-mark')} aria-hidden><BrandMark size={72} /></span>
+        <div className={k('fl-wm-head')}>
+          <Illustration variant="folder" size={124} trim />
+          <h2 className={k('fl-wm-title')}>{t('start.title')}</h2>
+          <p className={k('fl-wm-body')}>{t('start.body')}</p>
+        </div>
         <div className={k('fl-wm-list')}>
-          {row(Search, t('openFile'), ['⌘', 'P'], onQuick)}
+          {row(Search, t('openFile'), isAppleDevice() ? ['⌘', 'P'] : [keyHint('⌘P')], onQuick)}
           {canMountFolder && row(FolderOpen, t('mountFolder'), null, onMountFolder, ro)}
           {row(FolderPlus, t('newFolder'), null, onNewFolder, ro)}
           {row(FilePlus2, t('newFile'), null, onNewFile, ro)}
-          {row(Search, t('searchInFiles'), ['⇧', '⌘', 'F'], onSearch)}
+          {row(Search, t('searchInFiles'), isAppleDevice() ? ['⇧', '⌘', 'F'] : [keyHint('⇧⌘F')], onSearch)}
           {row(LayoutList, t('openFolderView'), null, () => b.openDir(''))}
           {row(Trash2, t('recentlyDeleted'), null, () => setFsState({ dlg: { kind: 'trash', id: '' } }))}
         </div>
         {recent.length > 0 && (
           <div className={k('fl-wm-rec')}><div className={k('t-caption c3 fl-wm-h')}>{t('recent')}</div>
-            {recent.map((id) => { const f = s.fs.find(x => x.id === id)!; return <button key={id} className={k('fl-wm-row')} onClick={() => b.openFile(id, true)}><FIcon file={f} size={14} /><span className={k('trunc')}>{f.name}</span><span className={k('grow t-caption c3 trunc fl-wm-p')}>{pathStr(s.fs, f.parent)}</span></button> })}
+            {recent.map((id) => { const f = s.fs.find(x => x.id === id)!; return <button key={id} className={k('fl-wm-row')} onClick={() => b.openFile(id, true)}><FIcon file={f} size={16} /><span className={k('trunc')}>{f.name}</span><span className={k('grow t-caption c3 trunc fl-wm-p')}>{pathStr(s.fs, f.parent)}</span></button> })}
           </div>)}
       </div>
     </div>
@@ -340,7 +365,7 @@ function QuickOpen({ s, recent, onClose, onPick }: { s: ReturnType<typeof useFs>
   return (
     <div className={k('scrim')} data-pos="top" onClick={onClose}>
       <div className={k('cmd')} role="dialog" aria-label={t('quickOpen')} onClick={e => e.stopPropagation()}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setI(v => Math.min(v + 1, results.length - 1)) } else if (e.key === 'ArrowUp') { e.preventDefault(); setI(v => Math.max(v - 1, 0)) } else if (e.key === 'Enter') { e.preventDefault(); const f = results[i]; if (f) onPick(f.id, false) } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
+        onKeyDown={(e) => { if (isComposingKey(e)) return; if (e.key === 'ArrowDown') { e.preventDefault(); setI(v => Math.min(v + 1, results.length - 1)) } else if (e.key === 'ArrowUp') { e.preventDefault(); setI(v => Math.max(v - 1, 0)) } else if (e.key === 'Enter') { e.preventDefault(); const f = results[i]; if (f) onPick(f.id, false) } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
         <div className={k('cmd-in')}><I icon={Search} size={16} /><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={t('openAFileByName')} aria-label={t('openAFileByName2')} /></div>
         <div className={k('cmd-list')} ref={list} role="listbox">
           {results.length === 0 && <div className={k('c2 t-ui-reg')} style={{ textAlign: 'center', padding: '20px 8px' }}>{t('noFileMatches', { q })}</div>}
@@ -353,7 +378,6 @@ function QuickOpen({ s, recent, onClose, onPick }: { s: ReturnType<typeof useFs>
               </button>
             </Fragment>))}
         </div>
-        <div className={k('cmd-foot')}><span><span className={k('kbd')}>↑</span><span className={k('kbd')}>↓</span>{t('navigate')}</span><span><span className={k('kbd')}><CornerDownLeft size={10} /></span>{t('open')}</span><span><span className={k('kbd')}>{t('kbdEsc')}</span>{t('close')}</span></div>
       </div>
     </div>
   )

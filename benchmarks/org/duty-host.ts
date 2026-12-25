@@ -104,7 +104,7 @@ export async function mountDutyHost(
   residents: readonly ResidentView[],
   duty: Partial<DutyConfig> = {},
 ): Promise<DutyHost> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-org-bench-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-org-bench-'))
   const ctx = new Context()
   const clock = createFakeClock(HOST_EPOCH)
   const counters: HostCounters = { triageTurns: 0, threadOpens: 0, followups: 0 }

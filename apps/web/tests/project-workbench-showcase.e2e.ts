@@ -1,92 +1,69 @@
-/** Built workbench editing and board navigation use persisted Space records. */
+/** Projects pages edit a project and open the same task from its timeline and board, over persisted workspace records. */
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
-import type {} from '@moonweaveai/orsus-api-space-controller'
+import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { ORGANIZATION_PROFILE } from './customize-support.ts'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 
 it('renders the project overview, persists edits, and opens the same task from the board', async () => {
-  const scaffold = await launchWebScaffold()
+  const scaffold = await launchWebScaffold(ORGANIZATION_PROFILE)
   try {
-    const { spaceController, spaceRegistry } = scaffold.ctx
-    const { space } = await spaceController.createSpace({ title: 'Product delivery' })
-    const { project } = await spaceController.applyProject({
-      spaceId: space.id, action: 'create', requestId: 'showcase-project',
-      project: { title: 'Release preparation', description: 'Publish the handoff with independently reviewed evidence.' },
+    const { space, principalId } = await scaffold.ctx.spaceRegistry.ensureCleanPersonalSpace('Test owner')
+    const actor = { kind: 'human' as const, id: principalId, spaceId: space.id }
+    const { workspaceDomain } = scaffold.ctx
+    const create = async (action: 'createProject' | 'createTask', input: Record<string, unknown>) => {
+      expect(await workspaceDomain.act(action, input, actor)).toMatchObject({ ok: true })
+    }
+    await create('createProject', {
+      id: 'release', name: 'Release preparation', description: 'Publish the handoff with independently reviewed evidence.',
     })
-    await spaceController.applyProject({
-      spaceId: space.id, action: 'create', requestId: 'showcase-project-second',
-      project: { title: 'Research backlog', description: 'Record sources and follow-up questions.', health: 'at_risk' },
-    })
+    await create('createProject', { id: 'research', name: 'Research backlog', description: 'Record sources and follow-up questions.' })
+    const today = Math.floor(Date.now() / 86_400_000)
     const titles = ['Review deployment checklist', 'Verify requirements', 'Draft release notes']
     for (const [index, title] of titles.entries()) {
-      const { page } = await spaceController.createPage({
-        spaceId: space.id, actorId: 'owner', title, kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', text: '',
-      })
-      await spaceRegistry.relateTask({ taskPageId: page.id, actorId: 'owner', requestId: `showcase-task-${index}`, expectedRevision: 0, projectIds: [project.projectId] })
-      await spaceRegistry.transitionTask(page.id, 'queued', 'owner')
-      if (index === 1) await spaceRegistry.transitionTask(page.id, 'running', 'owner')
-      await spaceRegistry.updatePage(page.id, { dueAt: `2026-12-0${index + 1}T09:00:00.000Z` })
+      const status = index === 1 ? 'progress' : 'todo'
+      await create('createTask', { title, project: 'release', status, start: today + index, due: today + index + 2 })
     }
     const browser = await chromium.launch()
     try {
       const page = await browser.newPage({ viewport: { width: 1249, height: 820 }, locale: 'en-US', colorScheme: 'light', reducedMotion: 'reduce' })
       const console = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      const projects = page.getByRole('button', { name: 'Projects & tasks', exact: true })
-      const work = page.getByRole('button', { name: 'Team features', exact: true })
-      if (!await projects.isVisible() && await work.isVisible()) await work.click()
-      await projects.click()
-      const workbench = page.locator('[data-team-workbench]')
-      const tabs = workbench.getByRole('tablist', { name: 'Projects & tasks', exact: true }).getByRole('tab')
-      await expect.poll(() => tabs.allTextContents()).toEqual(['Tasks', 'Projects'])
+      await page.evaluate(() => { window.location.hash = '#/projects' })
+      const tabs = page.getByRole('tablist', { name: 'Projects & tasks', exact: true }).getByRole('tab')
+      await expect.poll(() => tabs.allTextContents()).toEqual(['Tasks', 'Projects', 'Goals', 'Calendar'])
       await tabs.first().focus()
       await page.keyboard.press('ArrowRight')
       await expect.poll(() => tabs.nth(1).getAttribute('aria-selected')).toBe('true')
       await page.keyboard.press('Home')
       await expect.poll(() => tabs.first().getAttribute('aria-selected')).toBe('true')
       await tabs.nth(1).click()
-      await workbench.getByRole('button', { name: /^Release preparation/u }).click()
-      const name = workbench.getByRole('textbox', { name: 'Project name', exact: true })
+      await page.getByRole('button', { name: 'Release preparation', exact: true }).click()
+      const name = page.getByRole('textbox', { name: 'Project name', exact: true })
       await name.fill('Release preparation revised')
       await name.blur()
-      await expect.poll(() => spaceRegistry.projectOverview(project.projectId, 'owner').title).toBe('Release preparation revised')
+      await expect.poll(() => workspaceDomain.get('project', 'release' as EntityId, actor)).toMatchObject({ name: 'Release preparation revised' })
       const shots = process.env.ORSUS_SHOWCASE_SHOTS
       if (shots !== undefined) {
         await mkdir(shots, { recursive: true })
-        await workbench.evaluate(element => element.querySelector('main')?.scrollTo(0, 0))
         await page.screenshot({ path: join(shots, 'projects-overview-web.png'), animations: 'disabled' })
       }
-      const workModes = workbench.getByRole('tablist', { name: 'Projects', exact: true })
-      await workModes.getByRole('tab', { name: 'Timeline', exact: true }).click()
-      const timelinePanel = workbench.getByRole('tabpanel', { name: 'Timeline', exact: true })
-      const calendar = timelinePanel.getByRole('region', { name: 'Timeline', exact: true })
-      await calendar.waitFor()
-      const previousMonth = calendar.getByTitle('November 2026', { exact: true })
-      await expect.poll(() => previousMonth.textContent()).toBe('Nov')
-      expect(await previousMonth.evaluate(element => getComputedStyle(element).overflow)).toBe('hidden')
-      expect(await calendar.getByTitle('December 2026', { exact: true }).textContent()).toBe('December 2026')
-      if (shots !== undefined) await page.screenshot({ path: join(shots, 'projects-timeline-web.png'), animations: 'disabled' })
-      await workModes.getByRole('tab', { name: 'Graph', exact: true }).click()
-      const graphPanel = workbench.getByRole('tabpanel', { name: 'Graph', exact: true })
-      const relationships = graphPanel.getByRole('region', { name: 'Relationships', exact: true })
-      await expect.poll(() => relationships.getAttribute('aria-busy')).toBe('false')
-      await expect.poll(() => relationships.locator('svg').count()).toBeGreaterThan(0)
-      if (shots !== undefined) {
-        await relationships.scrollIntoViewIfNeeded()
-        await page.screenshot({ path: join(shots, 'projects-graph-web.png'), animations: 'disabled' })
+      await page.getByRole('button', { name: 'View project tasks', exact: true }).click()
+      await expect.poll(() => tabs.first().getAttribute('aria-selected')).toBe('true')
+      await page.getByRole('button', { name: 'Timeline', exact: true }).click()
+      for (const title of titles) {
+        await page.getByRole('button', { name: new RegExp(`^${title}, `, 'u') }).waitFor()
       }
-      await workbench.getByRole('button', { name: 'View tasks', exact: true }).click()
-      await workbench.getByRole('tab', { name: 'Board', exact: true }).click()
-      const board = workbench.getByRole('tabpanel', { name: 'Board', exact: true })
-      const task = board.getByRole('button', { name: /^Review deployment checklist/u })
+      if (shots !== undefined) await page.screenshot({ path: join(shots, 'projects-timeline-web.png'), animations: 'disabled' })
+      await page.getByRole('button', { name: 'Board', exact: true }).click()
+      const task = page.getByRole('group', { name: 'Todo', exact: true }).getByText('Review deployment checklist', { exact: true })
       await task.waitFor()
       if (shots !== undefined) await page.screenshot({ path: join(shots, 'projects-board-web.png'), animations: 'disabled' })
       await task.click()
-      const details = page.getByRole('dialog', { name: 'Review deployment checklist', exact: true })
-      await details.getByRole('tab', { name: 'History', exact: true }).click()
-      await details.getByRole('heading', { name: 'Activity timeline', exact: true }).waitFor()
+      await page.getByText('Activity', { exact: true }).waitFor()
+      await expect.poll(() => page.getByText('Review deployment checklist', { exact: true }).count()).toBeGreaterThan(1)
       if (shots !== undefined) await page.screenshot({ path: join(shots, 'task-detail-web.png'), animations: 'disabled' })
       expect(console.pageErrors).toEqual([])
     } finally {
@@ -96,3 +73,6 @@ it('renders the project overview, persists edits, and opens the same task from t
     await scaffold.close()
   }
 })
+
+// Skipped: the Projects pages have no relationship graph of a project's tasks.
+it.skip('draws the relationship graph of a project', () => {})

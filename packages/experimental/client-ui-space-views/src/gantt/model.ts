@@ -239,6 +239,36 @@ export function durationOf(start: number, due: number): number {
   return span > 0 ? span : 1
 }
 
+/**
+ * Links that close a cycle, found depth first in the order of the ids.
+ * The walk keeps its own stack, so a dependency chain of any length does not overflow the call stack.
+ */
+function backEdgesOf(ids: readonly string[], adjacent: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> {
+  const color = new Map<string, number>(ids.map(id => [id, 0]))
+  const closing = new Set<string>()
+  const walk = (root: string): void => {
+    const stack: { readonly id: string; next: number }[] = [{ id: root, next: 0 }]
+    color.set(root, 1)
+    for (let frame = stack.at(-1); frame !== undefined; frame = stack.at(-1)) {
+      const target = listed(adjacent.get(frame.id))[frame.next]
+      if (target === undefined) {
+        color.set(frame.id, 2)
+        stack.pop()
+        continue
+      }
+      frame.next += 1
+      const state = storedNumber(color.get(target), 0)
+      if (state === 1) closing.add(`${frame.id}${SEPARATOR}${target}`)
+      else if (state === 0) {
+        color.set(target, 1)
+        stack.push({ id: target, next: 0 })
+      }
+    }
+  }
+  for (const id of ids) if (storedNumber(color.get(id), 0) === 0) walk(id)
+  return closing
+}
+
 interface CriticalWalk {
   readonly ids: ReadonlySet<string>
   readonly cycle: boolean
@@ -247,7 +277,6 @@ interface CriticalWalk {
 /**
  * Bars with zero total slack on the finish-to-start graph.
  * A back edge is dropped and reported as a cycle so the walk finishes.
- * The cycle walk keeps its own stack, so a dependency chain of any length does not overflow the call stack.
  * Slack uses each bar's inclusive duration, not its calendar position.
  * @param bars - dated bars.
  * @param links - blocker-to-blocked links. Unknown ends and self-links are ignored.
@@ -265,31 +294,7 @@ export function criticalIds(
     if (!known.has(link.fromId) || !known.has(link.toId) || link.fromId === link.toId) continue
     appendId(adjacent.get(link.fromId), link.toId)
   }
-  const color = new Map<string, number>(ids.map(id => [id, 0]))
-  const dropped = new Set<string>()
-  let cycle = false
-  const walk = (root: string): void => {
-    const stack: { readonly id: string; next: number }[] = [{ id: root, next: 0 }]
-    color.set(root, 1)
-    for (let frame = stack.at(-1); frame !== undefined; frame = stack.at(-1)) {
-      const target = listed(adjacent.get(frame.id))[frame.next]
-      if (target === undefined) {
-        color.set(frame.id, 2)
-        stack.pop()
-        continue
-      }
-      frame.next += 1
-      const state = storedNumber(color.get(target), 0)
-      if (state === 1) {
-        cycle = true
-        dropped.add(`${frame.id}${SEPARATOR}${target}`)
-      } else if (state === 0) {
-        color.set(target, 1)
-        stack.push({ id: target, next: 0 })
-      }
-    }
-  }
-  for (const id of ids) if (storedNumber(color.get(id), 0) === 0) walk(id)
+  const dropped = backEdgesOf(ids, adjacent)
 
   const succ = new Map<string, string[]>(ids.map(id => [id, []]))
   const pred = new Map<string, string[]>(ids.map(id => [id, []]))
@@ -338,7 +343,7 @@ export function criticalIds(
     const earliest = storedNumber(earliestFinish.get(id), 0) - storedNumber(duration.get(id), 1)
     if (earliest === storedNumber(latestStart.get(id), earliest)) critical.add(id)
   }
-  return { ids: critical, cycle }
+  return { ids: critical, cycle: dropped.size > 0 }
 }
 
 /**
@@ -470,6 +475,54 @@ interface DatedDraft {
 }
 
 /**
+ * Drop implied transitive dependency edges (`u -> w` when a multi-step forward path `u -> v -> ... -> w` exists).
+ * Cycle back-edges are ignored during the reachability check so cyclic graphs terminate cleanly.
+ * @param ids - dated bar ids in schedule order.
+ * @param links - deduplicated blocker-to-blocked links.
+ * @returns reduced links without implied shortcuts.
+ */
+export function dropTransitiveLinks(ids: readonly string[], links: readonly GanttLink[]): GanttLink[] {
+  if (links.length < 2) return [...links]
+  const known = new Set(ids)
+  const adjacent = new Map<string, string[]>(ids.map(id => [id, []]))
+  const inDegree = new Map<string, number>(ids.map(id => [id, 0]))
+  for (const link of links) {
+    if (!known.has(link.fromId) || !known.has(link.toId) || link.fromId === link.toId) continue
+    if (appendId(adjacent.get(link.fromId), link.toId)) {
+      inDegree.set(link.toId, storedNumber(inDegree.get(link.toId), 0) + 1)
+    }
+  }
+  const backEdges = backEdgesOf(ids, adjacent)
+
+  const implied = new Set<string>()
+  for (const id of ids) {
+    const outgoing = listed(adjacent.get(id)).filter(target => !backEdges.has(`${id}${SEPARATOR}${target}`))
+    if (outgoing.length < 2) continue
+    const candidates = new Set(outgoing.filter(target => storedNumber(inDegree.get(target), 0) >= 2))
+    if (candidates.size === 0) continue
+    const seen = new Set<string>()
+    const queue: string[] = []
+    for (const first of outgoing) {
+      for (const second of listed(adjacent.get(first))) {
+        if (backEdges.has(`${first}${SEPARATOR}${second}`) || seen.has(second)) continue
+        seen.add(second)
+        queue.push(second)
+      }
+    }
+    for (const current of queue) {
+      if (candidates.has(current)) implied.add(`${id}${SEPARATOR}${current}`)
+      for (const next of listed(adjacent.get(current))) {
+        if (backEdges.has(`${current}${SEPARATOR}${next}`) || seen.has(next)) continue
+        seen.add(next)
+        queue.push(next)
+      }
+    }
+  }
+  if (implied.size === 0) return [...links]
+  return links.filter(link => !implied.has(`${link.fromId}${SEPARATOR}${link.toId}`))
+}
+
+/**
  * Add a finish-to-start link when both ends are dated bars and the link is new.
  * @param links - links collected so far.
  * @param seen - keys of links already collected.
@@ -537,7 +590,8 @@ export function buildGantt(input: GanttBuildInput): GanttModel {
       for (const blockerId of blockerIds(text)) pushLink(links, linkKeys, datedIds, blockerId, bar.id)
     }
   }
-  const critical = criticalIds(dated, links)
+  const reducedLinks = dropTransitiveLinks(dated.map(bar => bar.id), links)
+  const critical = criticalIds(dated, reducedLinks)
   let rangeStart = today
   let rangeEnd = today
   for (const bar of dated) {
@@ -565,6 +619,6 @@ export function buildGantt(input: GanttBuildInput): GanttModel {
     rangeStart,
     rangeEnd,
     rows: rowsOut,
-    links,
+    links: reducedLinks,
   }
 }

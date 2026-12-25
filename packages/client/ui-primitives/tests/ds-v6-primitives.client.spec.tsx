@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Avatar, Card, EmptyState, FilterChips, ListRow, PageFrame, PageHeader, SearchField, Select, Skeleton,
-  SkeletonRows, SKELETON_DELAY_MS, StatTile, Tabs, TreeRow, useTreeKeys,
+  SkeletonRows, SKELETON_DELAY_MS, Tabs, TreeRow, useTreeKeys,
 } from '../src/index.ts'
 
 // jsdom has no CSS.escape, which react-aria's selection and popover code calls.
@@ -147,40 +147,6 @@ describe('SearchField', () => {
   })
 })
 
-describe('StatTile', () => {
-  it('shows label and value only when no delta or series is given', () => {
-    const { container } = render(<StatTile label="Tasks" value="42" />)
-    expect(screen.getByText('Tasks')).toBeTruthy()
-    expect(screen.getByText('42')).toBeTruthy()
-    expect(container.querySelector('svg')).toBeNull()
-  })
-
-  it('draws a sparkline only from two or more finite samples', () => {
-    const none = render(<StatTile label="A" value="1" series={[5]} />)
-    expect(none.container.querySelector('svg')).toBeNull()
-    none.unmount()
-    const bad = render(<StatTile label="A" value="1" series={[1, Number.NaN]} />)
-    expect(bad.container.querySelector('svg')).toBeNull()
-    bad.unmount()
-    const flat = render(<StatTile label="A" value="1" series={[2, 2, 2]} />)
-    expect(flat.container.querySelector('polyline')?.getAttribute('points')).toBe('0.0,14.0 48.0,14.0 96.0,14.0')
-    flat.unmount()
-    const real = render(<StatTile label="A" value="1" series={[0, 10]} />)
-    expect(real.container.querySelector('polyline')?.getAttribute('points')).toBe('0.0,28.0 96.0,0.0')
-  })
-
-  it('renders the delta with its trend glyph and sentiment', () => {
-    const { container } = render(<StatTile label="A" value="1" delta={{ text: '+12%', trend: 'up', sentiment: 'positive', ariaLabel: 'up 12 percent' }} />)
-    const delta = container.querySelector('[data-sentiment]')!
-    expect(delta.getAttribute('data-sentiment')).toBe('positive')
-    expect(delta.getAttribute('aria-label')).toBe('up 12 percent')
-    expect(delta.textContent).toContain('↑')
-    cleanup()
-    const neutral = render(<StatTile label="A" value="1" delta={{ text: '0%', trend: 'flat' }} />)
-    expect(neutral.container.querySelector('[data-sentiment]')?.getAttribute('data-sentiment')).toBe('neutral')
-  })
-})
-
 describe('Card', () => {
   it('renders children with an optional header and padding variants', () => {
     const { container, rerender } = render(<Card>body</Card>)
@@ -263,11 +229,30 @@ describe('EmptyState', () => {
 })
 
 describe('EmptyState illustration', () => {
+  it('states what a filter hides and offers to show it', () => {
+    const onAction = vi.fn()
+    render(<EmptyState illustration="search-none" title="No matching tasks" filtered={{ count: '3 tasks', text: 'hidden by filters', action: 'Show', onAction }} />)
+    expect(screen.getByText('3 tasks').parentElement?.textContent).toBe('3 tasks hidden by filters')
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(onAction).toHaveBeenCalledOnce()
+  })
+
   it('sizes a compact illustration smaller than a full one', () => {
     const compact = render(<EmptyState illustration="tasks" title="None" compact />)
     const full = render(<EmptyState illustration="tasks" title="None" />)
-    expect(compact.container.querySelector('svg')?.getAttribute('width')).toBe('104')
-    expect(full.container.querySelector('svg')?.getAttribute('width')).toBe('144')
+    expect(compact.container.querySelector('svg')?.getAttribute('width')).toBe('70')
+    expect(full.container.querySelector('svg')?.getAttribute('width')).toBe('94')
+    expect(full.container.querySelector('svg')?.getAttribute('viewBox')).toBe('-60 -80 121 115')
+  })
+
+  it('explains the place, shows another way with its keys, and offers one main and one quiet action', () => {
+    render(
+      <EmptyState illustration="tasks" title="Views" body="Save filters as a view." hint={<>Or press <kbd>V</kbd></>}
+        action={<button type="button">New view</button>} secondary={<button type="button">All tasks</button>} />,
+    )
+    expect(screen.getByText('Save filters as a view.')).toBeTruthy()
+    expect(screen.getByText('V').parentElement?.textContent).toBe('Or press V')
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['New view', 'All tasks'])
   })
 })
 

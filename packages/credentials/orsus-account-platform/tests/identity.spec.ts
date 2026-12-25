@@ -38,7 +38,7 @@ async function fixture(config: {
   passwordMaxFailures?: number
   passwordWindowMs?: number
 } = {}) {
-  const home = await mkdtemp(join(tmpdir(), 'dsh-identity-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-identity-'))
   cleanups.push(() => rm(home, { recursive: true, force: true }))
   let initBody: Record<string, string> = {}
   const server = createServer((req, res) => { void handle(req, res) })

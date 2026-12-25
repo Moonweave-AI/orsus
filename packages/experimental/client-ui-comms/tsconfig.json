@@ -19,6 +19,8 @@
     { "path": "../../client/ui-settings-general/tsconfig.client.json" },
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
+    { "path": "../client-ui-home-inbox/tsconfig.client.json" },
+    { "path": "../client-ui-session-workbench/tsconfig.client.json" },
     { "path": "../client-workspace-store" },
     { "path": "../workspace-comms" },
     { "path": "../workspace-domain" },

@@ -1,14 +1,24 @@
-- dialog "设置":
-  - navigation:
-    - text: 设置
-    - button "通用设置"
-    - button "模型"
-    - button "内置插件"
-    - button "Agent 预设"
-  - button "打开配置文件"
-  - button "关闭"
-  - heading "Agent 预设" [level=2]
-  - paragraph: 选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 DSH 的能力用「创造模式」。
+- region "设置":
+  - navigation "设置":
+    - heading "设置" [level=1]
+    - group "个人":
+      - button "账号与用量统计"
+      - button "外观"
+      - button "语言与地区"
+      - button "通知"
+      - button "快捷键"
+      - button "通用设置"
+    - group "工作区":
+      - button "模型"
+      - button "会话预设"
+      - button "Agent 循环"
+      - button "终端"
+      - button "网页搜索"
+      - button "会话日志"
+      - button "隐私"
+      - button "受信任的文件夹"
+  - heading "会话预设" [level=1]
+  - text: 选择智能体的工具和工作方式。
   - heading "内置" [level=3]
   - list:
     - listitem:
@@ -18,30 +28,31 @@
         - text: 处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。
       - 'button "模式说明: 标准模式"': 模式说明
       - 'button "如何使用: 标准模式"': 如何使用
-      - 'button "查看配置: 标准模式"': 查看配置
+      - button "标准模式的操作"
     - listitem:
       - 'button "设为新任务默认: PTC 模式"':
-        - text: PTC 模式 内置
+        - text: PTC 模式
         - code: ptc
         - text: 包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。
       - 'button "模式说明: PTC 模式"': 模式说明
       - 'button "如何使用: PTC 模式"': 如何使用
-      - 'button "查看配置: PTC 模式"': 查看配置
+      - button "PTC 模式的操作"
     - listitem:
       - 'button "设为新任务默认: 极简模式"':
-        - text: 极简模式 内置
+        - text: 极简模式
         - code: minimal
         - text: Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。
       - 'button "模式说明: 极简模式"': 模式说明
       - 'button "如何使用: 极简模式"': 如何使用
-      - 'button "查看配置: 极简模式"': 查看配置
+      - button "极简模式的操作"
     - listitem:
       - 'button "设为新任务默认: 创造模式"':
-        - text: 创造模式 内置
+        - text: 创造模式
         - code: cordis
-        - text: 用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。
+        - text: 用对话定制 Orsus：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。
       - 'button "模式说明: 创造模式"': 模式说明
       - 'button "如何使用: 创造模式"': 如何使用
-      - 'button "查看配置: 创造模式"': 查看配置
+      - button "创造模式的操作"
   - heading "自定义" [level=3]
-  - button "让 Agent 帮我创建预设模式"
+  - button "新建会话预设"
+  - button "让 Agent 帮我创建会话预设"

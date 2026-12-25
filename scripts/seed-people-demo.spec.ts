@@ -47,7 +47,7 @@ function fakeHost(options: { providers?: readonly { id: string }[]; cookie?: boo
   const person: Row[] = [{ id: 'owner', name: DEMO_MEMBERS[0].name }]
   const role: Row[] = (options.noRoles === true ? [] : DEMO_ROLES).map((row, index) => ({ id: `r${index}`, name: row.name }))
   const http: HostFetch = async (_url, init) => {
-    const empty = { getSetCookie: () => (options.cookie === false ? [] : ['dsh-auth-x=abc; Path=/', 'other=1']), get: () => null }
+    const empty = { getSetCookie: () => (options.cookie === false ? [] : ['orsus-auth-x=abc; Path=/', 'other=1']), get: () => null }
     if (init?.method === 'GET') return { headers: empty, json: async () => ({}) }
     const body = JSON.parse(init?.body ?? '{}') as { method: string; payload: { args: Record<string, unknown> } }
     const { method, payload: { args } } = body

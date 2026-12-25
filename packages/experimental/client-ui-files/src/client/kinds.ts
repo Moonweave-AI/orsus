@@ -16,6 +16,12 @@ export interface FileEntity {
   readonly mod: number
   /** Agent that wrote the file last. */
   readonly by?: string
+  /** Agent whose running turn wrote the file. */
+  readonly writing?: string
+  /** The Host lets the signed-in member stop that turn. */
+  readonly stoppable?: boolean
+  /** Agent write of a finished turn, with the text the file had before it. */
+  readonly written?: { readonly by: string; readonly before?: string }
   readonly trashed?: true
   /** Root of the trashed subtree this row belongs to. */
   readonly trashedWith?: string
@@ -41,6 +47,15 @@ export interface NoticeEntity {
   readonly target?: string
 }
 
+/** What the signed-in member may do with the Space's files. */
+export interface FileAccessEntity {
+  readonly role: 'owner' | 'viewer'
+  /** Files a viewer was given edit access to. */
+  readonly writable?: readonly string[]
+  /** Files a viewer asked to edit and is still waiting for. */
+  readonly requested?: readonly string[]
+}
+
 declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {
     /** Files and folders of the Space directory. */
@@ -49,5 +64,7 @@ declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
     tab: TabEntity
     /** File-closed notices of the signed-in member. */
     notice: NoticeEntity
+    /** The signed-in member's own file access. */
+    file_access: FileAccessEntity
   }
 }

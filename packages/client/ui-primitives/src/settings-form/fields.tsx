@@ -6,6 +6,7 @@
  * single point where a draft becomes a document mutation.
  */
 
+import { Button } from '../Button.tsx'
 import { useState, type ReactNode } from 'react'
 import { IconInfoOutlineRegular } from '../icons/index.tsx'
 import { Tag } from '../Tag.tsx'
@@ -68,11 +69,9 @@ export function SettingsValueField(props: Omit<SettingsFieldProps, 'hint'> & {
           <label className={css.label} htmlFor={props.id}>{props.label}</label>
           {props.help !== undefined
             ? (
-              <button type="button" className={css.helpButton}
+              <Button size="xs" className={css.helpButton}
                 aria-label={props.help.label} aria-expanded={helpOpen} aria-controls={helpId}
-                onClick={() => { setHelpOpen(!helpOpen) }}>
-                <IconInfoOutlineRegular size={12} />
-              </button>
+                onClick={() => { setHelpOpen(!helpOpen) }} icon={<IconInfoOutlineRegular size={12} />} />
             )
             : null}
         </div>
@@ -80,14 +79,9 @@ export function SettingsValueField(props: Omit<SettingsFieldProps, 'hint'> & {
           ? (
             <span className={css.badges}>
               <Tag tone="neutral">{props.overriddenLabel}</Tag>
-              <button
-                type="button"
-                className={css.reset}
-                disabled={props.disabled}
-                onClick={props.onReset}
-              >
+              <Button size="xs" disabled={props.disabled} onClick={props.onReset}>
                 {props.resetLabel}
-              </button>
+              </Button>
             </span>
           )
           : null}

@@ -98,7 +98,7 @@ async function sourceFacts(
   manifest: Partial<PackageDependencyManifest> = {},
   role: PackageDependencyRole = 'client-host',
 ): Promise<PackageDependencyFacts> {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-dependency-source-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-dependency-source-'))
   roots.push(root)
   const subject = pkg('@f/probe', 'packages/g/probe/package.json', manifest)
   for (const [path, source] of Object.entries(files)) {
@@ -110,7 +110,7 @@ async function sourceFacts(
 }
 
 function generatedHostFixture(mode: 'schema' | 'object'): { root: string; manifestPath: string; source: string } {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-generated-host-dependencies-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-generated-host-dependencies-'))
   roots.push(root)
   const manifestPath = 'packages/client/probe/package.json'
   const source = `/** @typert ${mode} */\nexport interface Payload { value: string }\n`
@@ -187,7 +187,7 @@ function workspaceFixture(manifests: Readonly<Record<string, PackageDependencyMa
   rootManifest: PackageDependencyManifest
   packages: WorkspacePackageManifest[]
 } {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-root-type-packages-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-root-type-packages-'))
   roots.push(root)
   for (const [path, manifest] of Object.entries(manifests)) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -346,7 +346,7 @@ describe('package dependency scope', () => {
 
 /** Write a temporary repository whose files are JSON-encoded unless given as strings. */
 function writeWorkspace(files: Readonly<Record<string, string | object>>): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-dependency-workspace-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-dependency-workspace-'))
   roots.push(root)
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -914,7 +914,7 @@ describe('dependency sections', () => {
   })
 
   it('validates every third-party range before writing any manifest in a repair batch', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-dependency-batch-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-dependency-batch-'))
     roots.push(root)
     const valid = { ...facts({ name: '@moonweaveai/orsus-first' }), manifestPath: 'first.json' }
     const base = facts({ name: '@moonweaveai/orsus-second' })

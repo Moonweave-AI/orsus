@@ -6,7 +6,7 @@ import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
-  IconEditOutlineRegular, IconNewChatOutlineRegular, MarkdownText,
+  IconEditOutlineRegular, IconNewChatOutlineRegular, MarkdownText, isComposingKey, IconButton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { planReviewOf, type QuestionAnswer, type QuestionCardSnapshot, type QuestionComposerProps } from './contract/slots.ts'
 import type { PendingQuestion } from './contract/slots.ts'
@@ -59,12 +59,6 @@ function isQuestionDraftProgress(value: unknown, questionCount: number): value i
     return Array.isArray(draft.selected) && draft.selected.every((label: unknown) => typeof label === 'string')
       && typeof draft.custom === 'string' && typeof draft.skipped === 'boolean'
   })
-}
-
-/** Return whether a text-field key event belongs to an active IME composition. */
-function isComposing(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
-  // keyCode 229 is the legacy IME-composition signal engines emit without isComposing.
-  return event.nativeEvent.isComposing || Reflect.get(event.nativeEvent, 'keyCode') === 229
 }
 
 /** The free-text answer field shared by both question variants. */
@@ -271,23 +265,25 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
   }
 
   useEffect(() => {
+    const doc = answerSurface.current?.ownerDocument ?? document
+    const win = doc.defaultView ?? window
     const release = (): void => { pending.releaseFocus() }
     const refocus = (): void => {
       if (waitDisposition.current === 'editing') {
         pending.engage()
         return
       }
-      if (answerSurface.current?.contains(document.activeElement) === true) pending.holdFocus()
+      if (answerSurface.current?.contains(doc.activeElement) === true) pending.holdFocus()
     }
-    const visibilityChanged = (): void => { if (document.hidden) release(); else refocus() }
-    window.addEventListener('blur', release)
-    window.addEventListener('focus', refocus)
-    document.addEventListener('visibilitychange', visibilityChanged)
+    const visibilityChanged = (): void => { if (doc.hidden) release(); else refocus() }
+    win.addEventListener('blur', release)
+    win.addEventListener('focus', refocus)
+    doc.addEventListener('visibilitychange', visibilityChanged)
     return () => {
       release()
-      window.removeEventListener('blur', release)
-      window.removeEventListener('focus', refocus)
-      document.removeEventListener('visibilitychange', visibilityChanged)
+      win.removeEventListener('blur', release)
+      win.removeEventListener('focus', refocus)
+      doc.removeEventListener('visibilitychange', visibilityChanged)
     }
   }, [pending])
 
@@ -411,7 +407,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
   }
 
   const continueFromCustom = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (event.key !== 'Enter' || event.shiftKey || isComposing(event)) return
+    if (event.key !== 'Enter' || event.shiftKey || isComposingKey(event)) return
     event.preventDefault()
     continueFlow()
   }
@@ -430,10 +426,14 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
   }
 
   const chooseByNumber = (event: KeyboardEvent<HTMLElement>): void => {
-    // oxlint-disable-next-line typescript/no-deprecated -- Safari reports an IME-composing keydown only through keyCode 229.
-    if (minimized || locked || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
+    const target: EventTarget = event.target
+    const targetElement = 'nodeType' in target && (target as { readonly nodeType: unknown }).nodeType === 1
+      && 'closest' in target && typeof (target as Element).closest === 'function'
+      ? target as Element
+      : null
+    if (minimized || locked || event.defaultPrevented || isComposingKey(event)
       || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
-      || !(event.target instanceof HTMLElement) || event.target.closest('input, textarea, select, [contenteditable]') !== null
+      || targetElement === null || targetElement.closest('input, textarea, select, [contenteditable]') !== null
       || !/^[1-9]$/.test(event.key)) return
     const option = question.options?.[Number(event.key) - 1]
     if (option === undefined) return
@@ -465,7 +465,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
               </span>
             )}
             {countdown !== undefined && card.waitState !== 'waiting' && card.waitState !== 'editing' && card.waitState !== 'continued' && (
-              <Button variant="outline" className={css.waitButton} onClick={takeTime}>
+              <Button variant="secondary" size="sm" onClick={takeTime}>
                 {t('wait.takeTime')}
               </Button>
             )}
@@ -476,24 +476,18 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
               <span className={css.waitStatus}>{t('wait.held')}</span>
             )}
             {review !== undefined && <span className={css.waitStatus}>{t('review.status')}</span>}
-            <button
-              type="button" className={css.iconButton}
-              aria-label={t(minimized ? 'nav.maximize' : 'nav.minimize')}
-              title={t(minimized ? 'nav.maximize' : 'nav.minimize')}
+            <IconButton
+              icon={minimized ? IconChevronUpOutlineRegular : IconChevronDownOutlineRegular}
+              label={t(minimized ? 'nav.maximize' : 'nav.minimize')}
               aria-expanded={!minimized}
               disabled={busy !== null}
               onClick={() => { setMinimized(current => !current) }}
-            >
-              {minimized ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
-            </button>
-            <button
-              type="button" className={css.iconButton}
-              aria-label={t(pending.dismissal === 'hide' ? 'nav.close' : 'nav.cancel')}
-              title={t(pending.dismissal === 'hide' ? 'nav.close' : 'nav.cancel')}
+            />
+            <IconButton
+              icon={IconCloseOutlineRegular}
+              label={t(pending.dismissal === 'hide' ? 'nav.close' : 'nav.cancel')}
               disabled={busy !== null} onClick={dismissFlow}
-            >
-              <IconCloseOutlineRegular />
-            </button>
+            />
           </div>
         </header>
 
@@ -547,6 +541,9 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
                           )}
                         </span>
                       </span>
+                      {selected && question.multiSelect !== true && (
+                        <span className={css.chosen} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>
+                      )}
                     </button>
                   )
                 })}
@@ -610,21 +607,17 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
 
             <footer className={css.footer}>
               <div className={css.pager}>
-                <button
-                  type="button" className={css.iconButton} aria-label={t('nav.prev')}
+                <IconButton
+                  icon={IconChevronLeftOutlineRegular} label={t('nav.prev')}
                   disabled={index === 0 || busy !== null}
                   onClick={() => { replaceProgress(index - 1, drafts); setError(null) }}
-                >
-                  <IconChevronLeftOutlineRegular />
-                </button>
+                />
                 <span className={css.progress}>{index + 1} / {questions.length}</span>
-                <button
-                  type="button" className={css.iconButton} aria-label={t('nav.next')}
+                <IconButton
+                  icon={IconChevronRightOutlineRegular} label={t('nav.next')}
                   disabled={index === questions.length - 1 || busy !== null}
                   onClick={() => { replaceProgress(index + 1, drafts); setError(null) }}
-                >
-                  <IconChevronRightOutlineRegular />
-                </button>
+                />
               </div>
               <div className={css.feedback} role="status">
                 {error === null ? null : 'key' in error ? t(error.key) : error.text}
@@ -632,11 +625,12 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
               {/* A review card has nothing to send: the pager alone walks the record. */}
               {review === undefined && (
                 <div className={css.footerActions}>
-                  <Button variant="ghost" disabled={busy !== null} onClick={skipQuestion}>
+                  <Button variant="ghost" size="sm" disabled={busy !== null} onClick={skipQuestion}>
                     {t('action.skip')}
                   </Button>
                   <Button
-                    variant="accent"
+                    variant="primary"
+                    size="sm"
                     disabled={busy !== null || !answered(draft) || (index === questions.length - 1 && !canSubmit)}
                     onClick={continueFlow}
                   >

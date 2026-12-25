@@ -53,7 +53,7 @@ describe('Docker 4-layer Sandbox Manager lifecycle', () => {
   beforeEach(async () => {
     engine = await FakeEngine.start()
     engine.images.add(IMAGE)
-    root = await mkdtemp('/tmp/dsh-p2-life-')
+    root = await mkdtemp('/tmp/orsus-p2-life-')
     ctx = new Context()
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
     await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date('2026-12-07T00:00:00Z')) }), EnvironmentConfig({
@@ -304,7 +304,7 @@ describe('Dynamic Docker socket re-probing without restart', () => {
   let lateEngine: FakeEngine | undefined
 
   beforeEach(async () => {
-    socketDir = await mkdtemp('/tmp/dsh-p2-dyn-')
+    socketDir = await mkdtemp('/tmp/orsus-p2-dyn-')
     lateEngine = undefined
   })
 

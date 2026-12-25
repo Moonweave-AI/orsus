@@ -156,6 +156,56 @@ it('does not install native org tools on minimal-preset sessions', async () => {
   expect(ctx.tools.schemas(agent)).toEqual([])
 })
 
+it('adds and removes the native tools when a blank Session switches its preset', async () => {
+  const { ctx, agent } = await fixture()
+  let preset = 'minimal'
+  ctx.provide('agentPresets', { composedPreset: () => preset })
+  const names = () => ctx.tools.schemas(agent).map(tool => tool.name)
+  expect(names()).toContain('canti_project_apply')
+
+  ctx.emit('agent-preset/selected', SessionId('unknown-session'), 'minimal')
+  const unannounced: Agent = { ...agent, id: SessionId('unannounced'), session: Session.create(SessionId('unannounced')) }
+  const detach = ctx.agents.enter(unannounced, agent)
+  ctx.emit('agent-preset/selected', unannounced.id, 'minimal')
+  expect(names()).toContain('canti_project_apply')
+  detach()
+
+  ctx.emit('agent-preset/selected', agent.id, 'minimal')
+  await vi.waitFor(() => { expect(names()).toEqual([]) })
+  // Selecting the minimal preset again finds nothing left to remove.
+  ctx.emit('agent-preset/selected', agent.id, 'minimal')
+  preset = 'standard'
+  ctx.emit('agent-preset/selected', agent.id, 'standard')
+  expect(names()).toContain('canti_project_apply')
+})
+
+it('reports native tools that a preset switch could not remove', async () => {
+  const { ctx, agent } = await fixture({ agentPreset: 'minimal' })
+  let preset = 'standard'
+  ctx.provide('agentPresets', { composedPreset: () => preset })
+  const failure = new Error('fixture removal failure')
+  vi.spyOn(ctx.orsusTools, 'install').mockReturnValueOnce(async () => { throw failure })
+  const logged = vi.spyOn(ctx.logger, 'error')
+  ctx.emit('agent-preset/selected', agent.id, 'standard')
+  preset = 'minimal'
+  ctx.emit('agent-preset/selected', agent.id, 'minimal')
+  await vi.waitFor(() => {
+    expect(logged).toHaveBeenCalledWith('Native tools could not be removed after a preset switch.', failure)
+  })
+})
+
+it('reports a Session as settling until every ended turn is recorded', async () => {
+  const { ctx, session } = await fixture()
+  const sessionId = String(session.id)
+  expect(ctx.spaceController.isSettling(sessionId)).toBe(false)
+  for (const turn of [1, 2]) {
+    session.append('turn/start', { turn })
+    ctx.emit('session/event', session, session.append('turn/end', { turn, reason: { kind: 'completed' } }))
+    expect(ctx.spaceController.isSettling(sessionId)).toBe(true)
+  }
+  await vi.waitFor(() => { expect(ctx.spaceController.isSettling(sessionId)).toBe(false) })
+})
+
 it('rejects absent, remote, and child authorization without creating application records', async () => {
   const { ctx, agent, prompt, run } = await fixture()
   const input = { action: 'create', changes: { title: 'Unauthorized' }, requestId: 'unauthorized' }

@@ -122,7 +122,6 @@ enum VirtualCursorGeometry {
         screenCount: Int? = nil
     ) -> Bool {
         if environment["ORSUS_CUA_HEADLESS"] == "1"
-            || environment["DSH_CUA_HEADLESS"] == "1"
             || environment["ORSUS_CUA_DISABLE_OVERLAY"] == "1" {
             return true
         }

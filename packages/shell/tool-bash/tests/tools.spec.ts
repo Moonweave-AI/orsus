@@ -39,7 +39,7 @@ const silentReader = { readFrom: (fromByte: number) => ({ text: '', nextOffset: 
 
 const testToolSignal = new AbortController().signal
 
-const spillDir = mkdtempSync(join(tmpdir(), 'dsh-tool-bash-spec-'))
+const spillDir = mkdtempSync(join(tmpdir(), 'orsus-tool-bash-spec-'))
 
 afterAll(() => {
   rmSync(spillDir, { recursive: true, force: true })
@@ -170,7 +170,7 @@ class RecordingSandboxExecutor extends ShellExecutor {
       stderr: { text: '', truncated: false },
       sandbox: {
         mode: spec.sandboxPolicy?.mode ?? 'read-only',
-        denied: false,
+        denied: spec.command === 'blocked by the sandbox',
         ...spec.command === 'without optional sandbox facts'
           ? {}
           : { enforcement: 'full' as const, runnerFailed: false },
@@ -208,6 +208,20 @@ class CountingStartExecutor extends ShellExecutor {
     })
   }
 }
+
+describe('sandbox denial record', () => {
+  it('records on the result that the sandbox blocked the command, and nothing otherwise', async () => {
+    const { ctx } = await setupSandboxed()
+    try {
+      const blocked = await call(ctx, 'bash', { command: 'blocked by the sandbox', description: 'Write outside' })
+      expect(blocked.meta).toEqual({ cwd: expect.any(String) as string, sandboxDenied: true })
+      const allowed = await call(ctx, 'bash', { command: 'true', description: 'Write inside' })
+      expect(allowed.meta).toEqual({ cwd: expect.any(String) as string })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+})
 
 async function setupSandboxed(withApproval = false) {
   const ctx = new Context()
@@ -334,7 +348,7 @@ describe('bash tool', () => {
 
   it('surfaces spawn failures as isError', async () => {
     const ctx = await setup()
-    const result = await call(ctx, 'bash', { command: 'true', description: 'test command', workdir: '/nonexistent-dsh' })
+    const result = await call(ctx, 'bash', { command: 'true', description: 'test command', workdir: '/nonexistent-orsus' })
     expect(result.isError).toBe(true)
     expect(text(result)).toMatch(/ENOENT/)
   })
@@ -1284,7 +1298,7 @@ describe('tool-owned UI presentation (presentCall / presentResult)', () => {
 })
 
 describe('the model-facing bash tool builds its request from named args only (no {...args} forward)', () => {
-  const recordingDshHome = join(spillDir, 'dsh-home')
+  const recordingOrsusHome = join(spillDir, 'orsus-home')
 
   /**
    * Records every {@link ShellExecRequest} the consumer hands to `resolve()`, so a
@@ -1295,7 +1309,7 @@ describe('the model-facing bash tool builds its request from named args only (no
    * future refactor that blindly forwards `...args` — which would silently thread
    * model input into the post-scrub `env` merge or per-run capture budget — NOT
    * to defend a trust boundary
-   * (the credential scrub in dsh-bash-local is the security control; see the
+   * (the credential scrub in orsus-bash-local is the security control; see the
    * bash-stdin-env Agent Note). Foreground `run()` returns a canned result; `start()`
    * hands back an already-settled fake handle so the task registration completes.
    */
@@ -1312,7 +1326,7 @@ describe('the model-facing bash tool builds its request from named args only (no
         ...request.signal ? { signal: request.signal } : {},
         ...request.stdin !== undefined ? { stdin: request.stdin } : {},
         ...request.env !== undefined ? { env: request.env } : {},
-        ...request.dshEnv !== undefined ? { dshEnv: request.dshEnv } : {},
+        ...request.orsusEnv !== undefined ? { orsusEnv: request.orsusEnv } : {},
         sandboxPolicy: request.sandboxPolicy,
       }
     }
@@ -1340,7 +1354,7 @@ describe('the model-facing bash tool builds its request from named args only (no
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     await ctx.plugin(ToolJobs)
-    await ctx.plugin(BashEnvPlugin, { dshHome: recordingDshHome })
+    await ctx.plugin(BashEnvPlugin, { orsusHome: recordingOrsusHome })
     await ctx.plugin(RecordingBashExecutor)
     await ctx.plugin(ToolBash)
     return { ctx, bash: ctx.shell as RecordingBashExecutor }
@@ -1365,8 +1379,8 @@ describe('the model-facing bash tool builds its request from named args only (no
       agent,
     })
 
-    expect(bash.requests[0]?.dshEnv).toEqual({
-      ORSUS_HOME: recordingDshHome,
+    expect(bash.requests[0]?.orsusEnv).toEqual({
+      ORSUS_HOME: recordingOrsusHome,
       ORSUS_SESSION_ID: 'request-fg',
       ORSUS_SHELL: '1',
     })
@@ -1391,8 +1405,8 @@ describe('the model-facing bash tool builds its request from named args only (no
     })
 
     expect(bash.requests[0]?.env).toBeUndefined()
-    expect(bash.requests[0]?.dshEnv).toEqual({
-      ORSUS_HOME: recordingDshHome,
+    expect(bash.requests[0]?.orsusEnv).toEqual({
+      ORSUS_HOME: recordingOrsusHome,
       ORSUS_SESSION_ID: 'request-bg',
       ORSUS_SHELL: '1',
     })
@@ -1413,14 +1427,14 @@ describe('the model-facing bash tool builds its request from named args only (no
       })
     }
 
-    expect(bash.requests.map(request => request.dshEnv)).toEqual([
+    expect(bash.requests.map(request => request.orsusEnv)).toEqual([
       {
-        ORSUS_HOME: recordingDshHome,
+        ORSUS_HOME: recordingOrsusHome,
         ORSUS_SESSION_ID: 'request-parent',
         ORSUS_SHELL: '1',
       },
       {
-        ORSUS_HOME: recordingDshHome,
+        ORSUS_HOME: recordingOrsusHome,
         ORSUS_SESSION_ID: 'request-child',
         ORSUS_SHELL: '1',
       },
@@ -1489,7 +1503,7 @@ describe('resolved launch directory metadata', () => {
     { background: true, workdir: 'relative' },
   ])('records the executor directory for background=$background and workdir=$workdir', async ({ background, workdir }) => {
     const ctx = await setupWithJobs()
-    const directory = mkdtempSync(join(tmpdir(), 'dsh-bash-cwd-meta-'))
+    const directory = mkdtempSync(join(tmpdir(), 'orsus-bash-cwd-meta-'))
     const current = join(directory, 'current')
     const ensure = vi.spyOn(ctx.workingDirectory, 'ensure').mockResolvedValue(current)
     const resolve = ctx.shell.resolve.bind(ctx.shell)

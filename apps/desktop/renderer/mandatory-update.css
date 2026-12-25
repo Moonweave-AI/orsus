@@ -3,16 +3,16 @@ body.mandatory-update::before { background: var(--chrome-canvas); }
 .mandatory-update header { margin-top: 16px; padding: 0; }
 .mandatory-update p { margin-top: 16px; font-size: 14px; }
 .mandatory-update ul { margin-top: 16px; }
-#badge { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0 6px; min-height: 22px; border: 1px solid var(--chrome-warn-border); border-radius: 5px; background: var(--chrome-warn-soft); color: var(--chrome-warn); font-size: 12px; font-weight: 600; }
-#badge [aria-hidden] { font-size: 8px; }
+#badge { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0 6px; min-height: 22px; border: 1px solid var(--chrome-warn-border); border-radius: 999px; background: var(--chrome-warn-soft); color: var(--chrome-warn); font-size: 12px; font-weight: 500; }
+#badge [aria-hidden] { font-size: 11px; }
 #status:empty, #version:empty { display: none; }
 #error { color: var(--chrome-danger); }
-#address { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--chrome-border); border-radius: 8px; background: var(--chrome-canvas); font: 12px/20px monospace; color: var(--chrome-secondary); resize: vertical; }
+#address { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--chrome-border); border-radius: 8px; background: var(--chrome-sunken); font: 12px/20px monospace; color: var(--chrome-secondary); resize: vertical; }
 .mandatory-update #actions { margin-top: 32px; margin-bottom: 18px; }
 #quit { margin-inline-end: auto; }
 #fallback { border-top: 1px solid var(--chrome-border); margin-top: 12px; padding-top: 12px; }
 #fallback p, #manual-copy { font-size: 12px; line-height: 20px; color: var(--chrome-secondary); }
-#copy { padding: 3px 4px; color: var(--chrome-accent); font-size: 12px; }
+#copy { padding: 3px 4px; color: var(--chrome-accent-text); font-size: 12px; }
 #copy-message { color: var(--chrome-danger); }
 #manual-copy { display: block; margin-top: 8px; }
 @media (min-height: 480px) {

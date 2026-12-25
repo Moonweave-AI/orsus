@@ -5,8 +5,9 @@
  * menu; the browser raises the same request from a title double-click.
  */
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import clsx from 'clsx'
 import { useRef, useState } from 'react'
-import { Button, IconEditOutlineRegular, MenuItemButton, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconEditOutlineRegular, MenuItemButton, Modal, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   RenameSessionInjected, SessionMenuItemProps, SessionRenameDialogInjected, SessionRenameDialogProps, SessionRenameTarget,
 } from '../contract/slots.ts'
@@ -17,11 +18,12 @@ type HeaderTitleProps = PropsRuntime<'conversation.session.header.title'> & Prop
   & InjectFace<Pick<SessionRenameDialogInjected, 'renameSession'>>
 
 /**
- * Rename the current ordinary Session in its header.
- * @param props - Current Session identity and name, persistence callback, and locale.
+ * Rename the current ordinary Session in its header; an archived Session is read-only and shows its plain name.
+ * @param props - Current Session identity and name, Workspace snapshot, persistence callback, and locale.
  * @returns The title or its single-line editor.
  */
-export function SessionHeaderTitle({ sessionId, displayTitle, renameSession, t }: HeaderTitleProps) {
+export function SessionHeaderTitle({ sessionId, displayTitle, useWorkspaces, renameSession, t }: HeaderTitleProps) {
+  const archived = useWorkspaces(state => state.archivedSessionIds.includes(sessionId))
   const [draft, setDraft] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
@@ -37,12 +39,17 @@ export function SessionHeaderTitle({ sessionId, displayTitle, renameSession, t }
     }).finally(() => { setSaving(false) })
   }
 
+  if (archived) {
+    return <span className={clsx(headerCss.title, headerCss.fixed)}><span className={headerCss.name}>{displayTitle || t('session.untitled')}</span></span>
+  }
   return (
     <>
       {draft === undefined ? (
-        <button type="button" className={headerCss.title} title={t('rename')} disabled={saving}
+        <button type="button" className={headerCss.title} title={displayTitle || t('session.untitled')}
+          aria-label={t('rename.session.title')} disabled={saving}
           onClick={() => { cancelled.current = false; setError(undefined); setDraft(displayTitle) }}>
-          {displayTitle || t('session.untitled')}
+          <span className={headerCss.name}>{displayTitle || t('session.untitled')}</span>
+          <span className={headerCss.pencil} data-title-pencil><IconEditOutlineRegular size={12} /></span>
         </button>
       ) : (
         <input className={headerCss.input} aria-label={t('field.sessionName')} autoFocus value={draft}
@@ -50,7 +57,7 @@ export function SessionHeaderTitle({ sessionId, displayTitle, renameSession, t }
           onChange={(event) => { setDraft(event.currentTarget.value) }}
           onBlur={(event) => { finish(event.currentTarget.value) }}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return
+            if (isComposingKey(event)) return
             if (event.key !== 'Escape' && event.key !== 'Enter') return
             event.preventDefault()
             event.stopPropagation()
@@ -110,6 +117,40 @@ export function SessionRenameDialog({ useRenameRequest, settleSessionRename, ren
   )
 }
 
+/**
+ * The name field of a rename dialog. Its text is selected on focus, and Enter confirms unless it commits an IME composition.
+ * @param props - Draft name, accessible label, whether a save runs, and the change and confirm callbacks.
+ * @returns The input.
+ */
+export function RenameInput({ value, label, disabled, onChange, onConfirm }: {
+  value: string
+  label: string
+  disabled: boolean
+  onChange: (value: string) => void
+  onConfirm: () => void
+}) {
+  const composingRef = useRef(false)
+  return (
+    <input
+      className={css.renameInput}
+      value={value}
+      aria-label={label}
+      data-modal-autofocus
+      disabled={disabled}
+      onFocus={(e) => { e.target.select() }}
+      onChange={(e) => { onChange(e.target.value) }}
+      onCompositionStart={() => { composingRef.current = true }}
+      onCompositionEnd={() => { composingRef.current = false }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !composingRef.current && !isComposingKey(e)) {
+          e.preventDefault()
+          onConfirm()
+        }
+      }}
+    />
+  )
+}
+
 /** One request's dialog: the draft seeds from the request on mount; in-flight and error state die with it. */
 function RenameForm({ request, renameSession, onSettle, t }: {
   request: SessionRenameTarget
@@ -120,8 +161,6 @@ function RenameForm({ request, renameSession, onSettle, t }: {
   const [draft, setDraft] = useState(request.currentTitle)
   const [renaming, setRenaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // IME composition: Enter that commits a composition must not submit.
-  const composingRef = useRef(false)
   const trimmed = draft.trim()
   const blocked = renaming || trimmed === ''
   const close = () => {
@@ -148,27 +187,14 @@ function RenameForm({ request, renameSession, onSettle, t }: {
       title={t('rename.session.title')}
       footer={(
         <>
-          <Button variant="outline" disabled={renaming} onClick={close}>{t('cancel')}</Button>
+          <Button variant="ghost" disabled={renaming} onClick={close}>{t('cancel')}</Button>
           <Button variant="primary" disabled={blocked} onClick={confirm}>{t('rename')}</Button>
         </>
       )}
     >
-      <input
-        className={css.renameInput}
-        value={draft}
-        aria-label={t('field.sessionName')}
-        data-modal-autofocus
-        disabled={renaming}
-        onFocus={(e) => { e.target.select() }}
-        onChange={(e) => { setDraft(e.target.value); setError(null) }}
-        onCompositionStart={() => { composingRef.current = true }}
-        onCompositionEnd={() => { composingRef.current = false }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !composingRef.current) {
-            e.preventDefault()
-            confirm()
-          }
-        }}
+      <RenameInput
+        value={draft} label={t('field.sessionName')} disabled={renaming}
+        onChange={(value) => { setDraft(value); setError(null) }} onConfirm={confirm}
       />
       {error !== null && <div className={css.renameError} role="alert">{error}</div>}
     </Modal>

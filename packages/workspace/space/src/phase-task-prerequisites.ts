@@ -1,4 +1,4 @@
-/** Explicit phase prerequisites for task evidence and project progression. @module dsh-space/phase-task-prerequisites */
+/** Explicit phase prerequisites for task evidence and project progression. @module orsus-space/phase-task-prerequisites */
 import type { StructuredPlan } from './workstreams.ts'
 
 /** Required mapped contributions and formal milestone acceptances of one prerequisite phase. */

@@ -17,7 +17,7 @@ import type {
   RetrievalCandidate,
 } from '../src/types.ts'
 import { codePointLength, sha256Hex } from '../src/utils.ts'
-import { createTestPipeline, makePrincipal, modelFixtureRows } from './helpers.ts'
+import { createTestPipeline, keepSecondStatements, makePrincipal, modelFixtureRows } from './helpers.ts'
 
 const NS: QualifiedNamespace = 'project:atlas'
 
@@ -114,6 +114,8 @@ describe('v3 Primitive 3 (Recall), Primitive 4 (Compose), Lifecycle & Multi-Agen
       content: 'Project Vega director changed from Clara Lin to Mina Takahashi.',
     })
     await pipeline.flushSession(alice, { namespace: NS, session_id: 's_vega_2' })
+    const [clara] = await pipeline.storage.listFacts({ tenant_id: alice.tenant_id, namespaces: [NS], activeOnly: true })
+    expect(await keepSecondStatements(pipeline.storage, pipeline, alice, alice.tenant_id, NS)).toBe(1)
 
     const retrieval = await pipeline.search(alice, {
       namespace: NS,
@@ -122,9 +124,6 @@ describe('v3 Primitive 3 (Recall), Primitive 4 (Compose), Lifecycle & Multi-Agen
     expect(retrieval.candidates.some(c => c.text.includes('Mina Takahashi'))).toBe(true)
     // Active-only search does NOT pollute top results with superseded Clara fact
     expect(retrieval.candidates.filter(c => c.object_kind === 'fact').some(c => c.text.includes('Clara Lin'))).toBe(false)
-    // Genuine same-fact `updates` chain is captured cleanly
-    expect((retrieval.chronological_chains ?? []).some(ch => ch.current.statement.includes('Mina Takahashi'))).toBe(true)
-
     const pack = await pipeline.buildContext(alice, {
       namespace: NS,
       retrieval,
@@ -133,9 +132,8 @@ describe('v3 Primitive 3 (Recall), Primitive 4 (Compose), Lifecycle & Multi-Agen
     expect(pack.abstention_required).toBe(false)
     expect(pack.rendered_untrusted_section).toContain('Mina Takahashi')
     expect(pack.rendered_untrusted_section).not.toContain('Clara Lin')
-    const earlier = retrieval.chronological_chains?.[0]?.superseded_entries[0]
-    if (!earlier) throw new Error('Expected the stored predecessor')
-    const earlierRef = `F:${earlier.fact_id}:v${earlier.revision}`
+    if (clara === undefined) throw new Error('Expected the stored predecessor')
+    const earlierRef = `F:${clara.fact_id}:v${String(clara.revision)}`
     expect(pack.reader_presented_ids).not.toContain(earlierRef)
     const unshown = await pipeline.verifyAnswer(alice, {
       namespace: NS, context_pack: pack,

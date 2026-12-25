@@ -15,7 +15,7 @@ it('ships install metadata with the built web application', async () => {
   // each mount its own identity. `public-mount.e2e.ts` reads the resolved form.
   expect(manifest).toEqual({
     name: 'Orsus',
-    short_name: 'DSH',
+    short_name: 'Orsus',
     start_url: './',
     scope: './',
     display: 'fullscreen',
@@ -34,8 +34,9 @@ it('ships fixed-color favicons selected by document media queries', async () => 
   expect(index).toContain('<link rel="icon" type="image/svg+xml" href="./favicon.svg" media="(prefers-color-scheme: light)" />')
   const light = await readFile(join(DIST_ROOT, 'favicon.svg'), 'utf8')
   const dark = await readFile(join(DIST_ROOT, 'favicon-dark.svg'), 'utf8')
+  // The Orsus mark carries its own dark tile, so one set of colors reads on both schemes.
   expect(light).not.toContain('<style>')
-  expect(light).toContain('fill="#000"')
-  expect(dark).toContain('fill="#fff"')
-  expect(dark.replace('fill="#fff"', 'fill="#000"')).toBe(light)
+  expect(light).toContain('fill="#1c1b20"')
+  expect(light).toContain('fill="#ffffff"')
+  expect(dark).toBe(light)
 })

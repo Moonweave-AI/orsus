@@ -1,0 +1,28 @@
+.failure {
+  margin: 8px 0 0;
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-danger-fg);
+}
+
+/* The start point is at most as wide as the name field; a longer turn summary ends in an ellipsis. */
+.point { min-width: 0; max-width: 260px; }
+
+/* The start point reads as plain text in its row until it is pointed at. */
+.point > button:not([data-hovered], [data-pressed]) {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* The dialog's rows are 28px controls; the padding counts the 1px transparent border. */
+.point > button {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 5px 0 9px;
+  border-radius: var(--dsw-radius-6);
+}
+
+.point > button > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--dsw-text-3);
+}

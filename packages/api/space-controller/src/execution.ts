@@ -1,4 +1,4 @@
-/** Confined model capabilities over a session's space work set. @module dsh-api-space-controller/execution */
+/** Confined model capabilities over a session's space work set. @module orsus-api-space-controller/execution */
 
 import type { ShellRunResult } from '@moonweaveai/orsus-shell'
 import type { Context } from '@moonweaveai/cordis'

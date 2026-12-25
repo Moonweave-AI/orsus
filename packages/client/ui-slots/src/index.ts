@@ -14,6 +14,7 @@
  * consumer merges keys in and the intersection is what keeps them string-typed.
  * The rule fires on the empty-map view, not on real redundancy. */
 import type { ReactNode } from 'react'
+import type { Branded } from '@moonweaveai/orsus-brand'
 import type {
   BoundActions, HandleOf, PropsStore, SnapshotSelectorHook, StoreDecl,
 } from '@moonweaveai/orsus-client-store'
@@ -21,6 +22,15 @@ import type { HostObservable, KeyedStandardSource } from './renderer.ts'
 
 export * from './store.ts'
 export * from './renderer.ts'
+
+/** Identity shared by a sidebar panel entry and its main-slot occupant. */
+export type MainPanelId = Branded<'MainPanelId'>
+
+/** Files panel selected by Space navigation and the `#/files` route. */
+export const FILES_PANEL_ID = 'space-files' as MainPanelId
+
+/** Customize panel selected by sidebar navigation and the `#/customize` route. */
+export const CUSTOMIZE_PANEL_ID = 'customize' as MainPanelId
 
 /** Slot contract table. Owners extend via declaration merging; entries are {@link SlotEntryDef}. */
 export interface SlotMap {}
@@ -42,7 +52,7 @@ export interface LocaleNamespaceMap {}
  * Resource protocol (URL scheme) → the value its provider streams. Declared
  * empty here, the zero-dependency merge point; each protocol owner merges its
  * own member (`file`, later `chat`), and `useResource<P>(address)` narrows its
- * value by `P`. The resource service itself lives in `dsh-client-resources`.
+ * value by `P`. The resource service itself lives in `orsus-client-resources`.
  */
 export interface ResourceProtocolMap {}
 

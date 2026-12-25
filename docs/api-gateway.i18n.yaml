@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/api-gateway.md
 /api-gateway:
-  en: 735eb4f22d5f6f71
-  zh: 697eef269b133039
+  en: cc9c1c0417447e4a
+  zh: 59de518f88aab5a6
 /api-gateway/programming-model:
-  en: c2cea3835b1f24cf
-  zh: 0cc2598894868ea8
+  en: acf0357b6a5b4cf8
+  zh: 9e6d5e26fb3adb7f
 /api-gateway/component-responsibilities:
   en: a650ffd097bab5ee
   zh: e2b60c0c0cac67ab
 /api-gateway/strict-generation-pipeline:
-  en: e38e2866abd5034e
-  zh: a887af5828481a06
+  en: 4b446d180a611825
+  zh: c1749d149f887267
 /api-gateway/runtime-invocation:
   en: 37b4858fa48a61b6
   zh: 9a296a2171f1ab7d
@@ -21,11 +21,11 @@
   en: 9570ffe7a348e5ac
   zh: 2b70b61b1ff1fbb0
 /api-gateway/development-mode:
-  en: 23ae422bd65300da
-  zh: 67dd9c02f4ffec53
+  en: 642d2999498f3882
+  zh: 55883e7b0aa64d40
 /api-gateway/boundaries:
-  en: e6befc5f8c90f97b
-  zh: 4ace4a493fd2b41f
+  en: a7723f7cc6f394a0
+  zh: 3f28e08737a9ba24
 /api-gateway/boundaries/business-ownership:
-  en: 980ef04e501a3896
-  zh: d2f6db14e5135b68
+  en: cb07da487b3cefdd
+  zh: 27ca60357557bfab

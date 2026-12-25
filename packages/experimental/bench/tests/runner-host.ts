@@ -89,6 +89,8 @@ export async function runnerHost(options: RunnerHostOptions = {}): Promise<Runne
   ctx.baseUrl = import.meta.url
   const clock = createFakeClock(new Date('2026-12-04T08:00:00.000Z'))
   await ctx.plugin(Loader)
+  // Vitest then imports the rows from source; Node's own loader reads built files.
+  ctx.loader.internal = undefined
   ctx.loader.builtins.group = Group
   await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: '' } })
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })

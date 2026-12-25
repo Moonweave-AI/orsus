@@ -4,58 +4,32 @@
  * @module @moonweaveai/orsus-experimental-deep-research/extractor
  */
 
+import { ANTONYM_PAIRS, FUNCTION_WORDS, NEGATION_WORDS } from './lexicon.ts'
 import type { ClaimExtractorPort } from './ports.ts'
 import type { ExtractedClaimCandidate } from './types.ts'
 
 const EXTRACTOR_STOPWORDS: ReadonlySet<string> = new Set([
-  'the', 'and', 'for', 'that', 'with', 'from', 'this', 'these', 'those', 'are', 'was', 'were',
-  'been', 'being', 'have', 'has', 'had', 'does', 'did', 'will', 'would', 'could', 'should',
-  'may', 'might', 'can', 'into', 'onto', 'over', 'under', 'about', 'above', 'below', 'between',
-  'through', 'during', 'before', 'after', 'while', 'where', 'when', 'which', 'what', 'whose',
-  'than', 'then', 'also', 'such', 'more', 'most', 'very', 'only', 'some', 'many', 'each',
-  'both', 'their', 'there', 'they', 'them', 'its', 'our', 'your', 'his', 'her', 'she', 'him',
-  'who', 'whom', 'how', 'why', 'all', 'any', 'but', 'per', 'via', 'using', 'used', 'based',
+  ...FUNCTION_WORDS,
   'not', 'never', 'none', 'without', 'no', 'neither', 'nor', 'cannot', 'failed', 'fails',
   'increase', 'increased', 'increases', 'decrease', 'decreased', 'decreases', 'higher', 'lower',
   'faster', 'slower', 'larger', 'smaller', 'greater', 'less', 'improved', 'degraded', 'true', 'false',
 ])
 
-const POLARITY_NEGATION_WORDS = [
-  'no', 'not', 'never', 'none', 'neither', 'nor', 'cannot', "can't", "won't",
-  "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't",
-  'without', 'lack', 'lacks', 'failed', 'fails', 'refute', 'refutes', 'refuted',
-  'false', 'incorrect', 'unsupported', 'absent', 'disprove', 'disproves', 'disproved',
-]
+/** Verifier negations that do not flip a claim's polarity for contradiction clustering. */
+const NON_POLARITY_NEGATIONS: ReadonlySet<string> = new Set(["hasn't", "haven't", "hadn't", "wouldn't", "couldn't", "shouldn't", 'lacking', 'contrary', 'unlike'])
+const POLARITY_NEGATION_WORDS = NEGATION_WORDS.filter(word => !NON_POLARITY_NEGATIONS.has(word))
 const POLARITY_NEGATION = new RegExp(`\\b(?:${POLARITY_NEGATION_WORDS.join('|')})\\b`, 'i')
 
-const POLARITY_ANTONYMS: readonly (readonly [string, string])[] = [
-  ['increase', 'decrease'],
-  ['increased', 'decreased'],
-  ['increases', 'decreases'],
-  ['higher', 'lower'],
-  ['faster', 'slower'],
-  ['larger', 'smaller'],
-  ['greater', 'less'],
-  ['improved', 'degraded'],
-  ['improves', 'degrades'],
-  ['enable', 'disable'],
-  ['enabled', 'disabled'],
-  ['supported', 'unsupported'],
-  ['accepted', 'rejected'],
-  ['allow', 'forbid'],
-  ['allowed', 'forbidden'],
-  ['present', 'absent'],
-  ['true', 'false'],
-  ['pass', 'fail'],
-  ['passed', 'failed'],
-  ['passes', 'fails'],
-  ['outperform', 'underperform'],
-  ['outperforms', 'underperforms'],
-  ['rise', 'fall'],
-  ['rose', 'fell'],
-]
+/** First words of verifier antonym pairs that the extractor's polarity check leaves out. */
+const NON_POLARITY_ANTONYMS: ReadonlySet<string> = new Set(['include', 'included', 'outperformed', 'gain'])
+const POLARITY_ANTONYMS = ANTONYM_PAIRS.filter(([word]) => !NON_POLARITY_ANTONYMS.has(word))
 
-function stem(token: string): string {
+/**
+ * Reduce an English word to a comparison stem by dropping one plural, `-ing`, or `-ed` suffix.
+ * @param token - lowercase word.
+ * @returns the stem; `-ies` becomes `-y`, and words too short for a suffix are returned unchanged.
+ */
+export function stemToken(token: string): string {
   if (token.length > 4 && token.endsWith('ies')) return `${token.slice(0, -3)}y`
   if (token.length > 5 && token.endsWith('ing')) return token.slice(0, -3)
   if (token.length > 4 && token.endsWith('ed')) return token.slice(0, -2)
@@ -69,7 +43,7 @@ function topicTokens(text: string): string[] {
   const tokens: string[] = []
   for (const word of words) {
     if (word.length < 3 || EXTRACTOR_STOPWORDS.has(word)) continue
-    tokens.push(stem(word))
+    tokens.push(stemToken(word))
   }
   return [...new Set(tokens)]
 }

@@ -24,7 +24,7 @@ beforeAll(() => { restoreGitCommandLineConfig = isolateGitCommandLineConfig() })
 afterAll(() => { restoreGitCommandLineConfig() })
 
 async function fixture() {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-github-check-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-github-check-'))
   onTestFinished(() => rm(dir, { recursive: true, force: true }))
   const controller = new AbortController()
   const tasks: Promise<unknown>[] = []
@@ -106,7 +106,7 @@ it('ends a silent proxy connection and its Git child at the connection deadline'
   await transport.connected
   const result = await running
   expect(result?.kind).toBe('timeout')
-  expect(result!.output).toContain('connection to github.com timed out after 3000ms')
+  expect(result!.output).toContain('orsus: connection to github.com timed out after 3000ms')
   await transport.disconnected
   expect(transport.sockets.size).toBe(0)
 })

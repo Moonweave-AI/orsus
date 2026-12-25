@@ -8,6 +8,7 @@
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { ResolvedConfig } from '../../config.ts'
 import { HostScreenDriverError, type HostScreenDriver } from '../../types.ts'
+import type { LinuxDriverTuningOptions } from './driver-base.ts'
 import {
   createLiveWaylandPortalBackend,
   createLiveX11NativeBackend,
@@ -82,6 +83,7 @@ export type {
   FileRestoreTokenStoreOptions,
   LinuxDegradedNotice,
   LinuxDriverMode,
+  LinuxDriverTuningOptions,
   LinuxLiveAdapterOptions,
   LinuxOverlayVisibilityController,
   LinuxRawCapturedFrame,
@@ -111,7 +113,7 @@ export interface LinuxHostScreenDriver extends HostScreenDriver {
 }
 
 /** Optional overrides accepted by {@link createLinuxHostScreenDriver} for live integration and cross-platform tests. */
-export interface LinuxHostScreenDriverOptions {
+export interface LinuxHostScreenDriverOptions extends LinuxDriverTuningOptions {
   /** Explicit session type override bypassing environment auto-detection. */
   readonly sessionType?: LinuxSessionType | undefined
   /** Environment mapping inspected by {@link detectLinuxSessionType} and passed (scrubbed) to live adapters. */
@@ -124,22 +126,10 @@ export interface LinuxHostScreenDriverOptions {
   readonly x11Backend?: X11NativeBackend | undefined
   /** Injectable Wayland portal backend overriding the live Linux Wayland adapter. */
   readonly waylandBackend?: WaylandPortalBackend | undefined
-  /** Desktop-shell overlay hide/restore hook used around display captures on X11 and Wayland. */
-  readonly overlayVisibilityController?: LinuxOverlayVisibilityController | undefined
-  /** Warning threshold in milliseconds for overlay hide-capture-restore duration (default `20` ms). */
-  readonly overlayHideBudgetMs?: number | undefined
   /** Persistent Wayland portal restore-token store (defaults to {@link FileRestoreTokenStore}). */
   readonly restoreTokenStore?: RestoreTokenStore | undefined
   /** Optional pre-seeded virtual XTEST slave device IDs for X11 XInput2 filtering. */
   readonly xtestDeviceIds?: readonly number[] | undefined
-  /** Optional monotonic millisecond clock used for overlay hide timing (defaults to `performance.now`). */
-  readonly monotonicNowMs?: (() => number) | undefined
-  /** Optional epoch millisecond clock used for frame and display-change timestamps (defaults to `Date.now`). */
-  readonly epochNowMs?: (() => number) | undefined
-  /** Optional callback receiving hide-to-restore timing measurements after each capture with an overlay controller. */
-  readonly onOverlayHideTiming?: ((timing: OverlayHideTiming) => void) | undefined
-  /** Optional diagnostic log sink (never receives captured frame bytes). */
-  readonly log?: ((message: string) => void) | undefined
 }
 
 /**

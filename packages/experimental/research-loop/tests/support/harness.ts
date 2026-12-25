@@ -159,7 +159,7 @@ export async function bootResearchLoop(options: BootOptions = {}): Promise<Boote
 
   let agent: Agent | undefined
   if (options.withAgentLoop === true) {
-    root = await mkdtemp(join(tmpdir(), 'dsh-research-loop-'))
+    root = await mkdtemp(join(tmpdir(), 'orsus-research-loop-'))
     await mountAgentLoopTestDependencies(ctx)
     provideWorkingDirectoryFixture(ctx, root)
     await ctx.plugin(AgentLoop, { agents: [] })

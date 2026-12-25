@@ -26,6 +26,30 @@ export function classifyApproval(toolName: string): { action: ApprovalAction; ri
   return { action: 'other', risk: 'low' }
 }
 
+const DISCARD_COMMAND = /\bgit\s+(?:restore(?![^;&|]*--staged)|checkout\s+(?:\S+\s+)?--\s|reset\s[^;&|]*--hard|clean\s+-\S*f)/u
+
+/**
+ * Read the command of a call that throws away uncommitted work (`git restore`, `git checkout --`,
+ * `git reset --hard`, `git clean -f`). The result only selects the card that presents the request: it never
+ * changes what is asked of, or granted by, the decision.
+ * @param toolName - wire tool name from the approval request.
+ * @param argumentsJson - arguments text of the call, when known.
+ * @returns the complete command, or `undefined` for every other call.
+ */
+export function discardingCommand(toolName: string, argumentsJson: string | undefined): string | undefined {
+  if (argumentsJson === undefined || classifyApproval(toolName).action !== 'commands') return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(argumentsJson)
+  } catch {
+    // Arguments that are not JSON name no command; the ordinary card shows their text.
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || !('command' in parsed)) return undefined
+  const { command } = parsed
+  return typeof command === 'string' && DISCARD_COMMAND.test(command) ? command : undefined
+}
+
 /**
  * Resolve the effective display risk and action kind for a pending approval, preferring
  * Host-provided `riskLevel` and `riskTier` before falling back to {@link classifyApproval}.

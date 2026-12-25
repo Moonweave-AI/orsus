@@ -8,9 +8,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Browser, Page, Route } from 'playwright'
 import { chromium } from 'playwright'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import type { StreamChunk } from '@moonweaveai/orsus-llm'
-import { ToolCallId, createAssistantMessage, createUserMessage } from '@moonweaveai/orsus-llm'
+import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@moonweaveai/orsus-llm'
 import type { AssistantStreamFrame } from '@moonweaveai/orsus-agent'
 import type { ReplayEntry, ReplayOverrideDoc } from '@moonweaveai/orsus-llm-replay'
 import type { SessionEvent } from '@moonweaveai/orsus-session'
@@ -24,7 +24,7 @@ import {
   webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, openSettings, saveFailureShot } from './support.ts'
+import { expandOwningTurnProcess, newEnglishPage, saveFailureShot, openGeneralSettings } from './support.ts'
 
 const MODE = webSnapshotMode()
 const HISTORY_SESSION_ID = 'chat-scroll-history-e2e'
@@ -190,7 +190,7 @@ async function launchScrollWorld(options: ScrollWorldOptions): Promise<ScrollWor
   let page: Page | undefined
   try {
     if (options.replay !== undefined) {
-      replayDir = await mkdtemp(join(tmpdir(), 'dsh-chat-scroll-replay-'))
+      replayDir = await mkdtemp(join(tmpdir(), 'orsus-chat-scroll-replay-'))
       const replayOverride = join(replayDir, 'replay.override.json')
       await writeFile(replayOverride, JSON.stringify(options.replay))
       scaffold = await launchWebScaffold({
@@ -309,16 +309,19 @@ async function loadedFlowRows(page: Page): Promise<number> {
 }
 
 async function openSeed(page: Page, fixture: ChatScrollFixture, tailMarker?: string): Promise<void> {
+  // A narrow window keeps the session list in a drawer, and choosing a session closes it.
+  const drawer = page.getByRole('button', { name: 'Expand sidebar', exact: true })
+  if (await drawer.count() > 0) await drawer.first().click()
   // Search collapsed into a header action; expand it before filling.
-  const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+  const searchButton = page.getByRole('button', { name: 'Find sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByRole('textbox', { name: 'Search work session names', exact: true })
+  const search = page.getByRole('textbox', { name: 'Session, workspace or agent', exact: true })
   // Cold summaries initially show the temporary workspace basename, so the
   // persisted first-prompt marker is the stable user-facing identity. The
   // query itself triggers lazy content-index reconciliation; no transient
   // empty-state paint is used as a barrier.
   await search.fill(fixture.markers.user(1))
-  const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  const results = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
   await expect.poll(() => results.count(), { timeout: 60_000 }).toBe(1)
   await results.click()
   await page.getByRole('tab', { name: 'Chat', exact: true }).waitFor({ timeout: 30_000 })
@@ -486,7 +489,7 @@ async function loadEarlierWithAnchor(page: Page): Promise<void> {
   ), { timeout: 30_000 }).toBe(true)
   await nextPaint(page)
   if (await page.getByRole('button', { name: 'Load earlier', exact: true }).count() === 0) {
-    expect(await page.locator('[data-turn-process][aria-expanded="false"]').count()).toBeGreaterThan(0)
+    expect(await page.locator('[data-chat-group-key] [data-process-activity][aria-expanded="false"]').count()).toBeGreaterThan(0)
     return
   }
   await expectSameFlowTop(page, anchor)
@@ -556,14 +559,17 @@ describe('web e2e: long Chat scroll contract', () => {
       const base = createChatScrollFixture({ markerPrefix: 'VISIBLE_FOLD', title: `CHAT_VISIBLE_FOLD_${scenario.name}`, turns: 8 })
       const parsed = parseSeedFixture(base.log)
       const boundary = parsed.events.findIndex(event => event.type === 'turn/start' && event.data.turn === 8)
-      const drafts: (SessionEvent | { type: string; data: object; surfaceOp?: 'append' })[] = [
+      const drafts: (SessionEvent | { type: string; data: object; surfaceOp?: 'append'; sourceEventSeqs?: number[] })[] = [
         ...parsed.events.slice(0, boundary),
         { type: 'turn/start', data: { turn: 8 } },
         { type: 'user/message', data: createUserMessage({
           content: [{ type: 'text', text: 'VISIBLE_FOLD_EARLIER_ANCHOR' }], source: { kind: 'user' },
         }), surfaceOp: 'append' },
       ]
+      // A stretch of pure reasoning keeps its own rows; only a stretch with a tool call folds under one title.
       for (let step = 1; step <= 6; step++) {
+        const callId = ToolCallId(`visible-fold-${step}`)
+        const args = JSON.stringify({ command: `printf ${step}`, description: `VISIBLE_FOLD_TOOL_${step}` })
         drafts.push({ type: 'step/start', data: { turn: 8, step } })
         drafts.push({ type: 'assistant/message', surfaceOp: 'append', data: {
           turn: 8, step, stream: [], message: createAssistantMessage({
@@ -571,8 +577,13 @@ describe('web e2e: long Chat scroll contract', () => {
               { type: 'reasoning', text: `VISIBLE_FOLD_STEP_${step}\n\n${Array.from({ length: 18 }, (_, line) =>
                 `Reasoning stage ${step}, paragraph ${line}: retained work details explain this intermediate decision.`).join('\n\n')}` },
               { type: 'text', text: `VISIBLE_FOLD_PROGRESS_${step}` },
+              { type: 'tool-call', id: callId, name: 'bash', arguments: args },
             ], source: { provider: 'fixture', model: 'fixture' },
           }),
+        } })
+        drafts.push({ type: 'tool/call', data: { turn: 8, step, callId, name: 'bash', arguments: args } })
+        drafts.push({ type: 'tool/result', surfaceOp: 'append', sourceEventSeqs: [drafts.length - 1], data: {
+          turn: 8, step, message: createToolResultMessage({ callId, content: [{ type: 'text', text: String(step) }], isError: false }),
         } })
         drafts.push({ type: 'step/end', data: { turn: 8, step } })
       }
@@ -604,15 +615,14 @@ describe('web e2e: long Chat scroll contract', () => {
         await page.setViewportSize({ width: 1280, height: 720 })
         await page.emulateMedia({ reducedMotion: scenario.reduced ? 'reduce' : 'no-preference' })
         await openSeed(page, fixture, bodyMarker)
-        await openSettings(page, 'en')
-        const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+        const dialog = await openGeneralSettings(page, 'en')
         const timing = dialog.getByText('When to Collapse Work Details', { exact: true }).locator('../..')
         await timing.getByRole('button').click()
-        await page.getByRole('menuitem', { name: 'On next message', exact: true }).click()
+        await page.getByRole('menuitemradio', { name: 'On next message', exact: true }).click()
         const details = dialog.getByText('Work details', { exact: true }).locator('../..')
         await details.getByRole('button').click()
-        await page.getByRole('menuitem', { name: 'Detailed', exact: true }).click()
-        await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await page.getByRole('menuitemradio', { name: 'Detailed', exact: true }).click()
+        await page.keyboard.press('Escape')
         const thoughts = page.locator('[data-chat-turn="8"] [data-variant="think"]')
         await expect.poll(() => thoughts.count()).toBe(6)
         for (let index = 0; index < 6; index++) {
@@ -640,8 +650,8 @@ describe('web e2e: long Chat scroll contract', () => {
           const composer = host.querySelector<HTMLElement>('[data-composer-seat]')!
           const body = [...host.querySelectorAll<HTMLElement>('[data-chat-turn="8"][data-chat-group-part="response"]')].at(-1)!
           const groups = [...host.querySelectorAll<HTMLElement>('[data-chat-turn="8"][data-chat-group-key]')]
-          const candidates = [...host.querySelectorAll<HTMLElement>('[data-chat-turn="8"][data-chat-group-key], [data-chat-turn="8"][data-turn-process-member="true"]')]
-            .filter(element => !element.parentElement?.closest('[data-chat-turn="8"][data-chat-group-key], [data-chat-turn="8"][data-turn-process-member="true"]'))
+          // The first stretch is reasoning alone, which keeps its rows; every later one folds its body.
+          const candidates = groups.slice(1).map(group => group.querySelector<HTMLElement>('[data-step-process-body]')!)
           return { top: host.scrollTop, height: host.scrollHeight, viewportTop: viewport.top,
             removed: candidates.map((element) => {
               const rect = element.getBoundingClientRect()
@@ -661,11 +671,14 @@ describe('web e2e: long Chat scroll contract', () => {
         expect(before.groupHeight).toBeGreaterThan(before.visibleHeight * 3)
         if (scenario.bodyParagraphs === 32) expect(before.visibleSteps).toBe(0)
         else expect(before.visibleSteps).toBeGreaterThan(0)
-        if (scenario.name === 'cancel-all-during-fold') {
-          await openSettings(page, 'en')
-          const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+        // Settings replaces the conversation in its own window, so a second window changes the view during the fold.
+        const settingsPage = scenario.name === 'cancel-all-during-fold' ? await newEnglishPage(browser, 900) : null
+        if (settingsPage !== null) {
+          onTestFinished(() => settingsPage.context().close())
+          await settingsPage.goto(world.scaffold.authenticatedUrl, { waitUntil: 'load' })
+          const settings = await openGeneralSettings(settingsPage, 'en')
           await settings.getByText('Work details', { exact: true }).locator('../..').getByRole('button').click()
-          await page.getByRole('menuitem', { name: 'Verbose', exact: true }).waitFor()
+          await settingsPage.getByRole('menuitemradio', { name: 'Verbose', exact: true }).waitFor()
         }
         const release = holdTextAfter(world, 0)
         const finishGate = Promise.withResolvers<undefined>()
@@ -700,7 +713,7 @@ describe('web e2e: long Chat scroll contract', () => {
           let raceApplied = false
           let closingHeight: number | undefined
           const markGrowth = (): void => { ordinaryGrowth = true }
-          host.addEventListener('dsh-test-fold-growth', markGrowth)
+          host.addEventListener('orsus-test-fold-growth', markGrowth)
           const stepPosition = (): number | null => {
             if (visibleStep === undefined || !visibleStep.isConnected || visibleStep.closest('[hidden]') !== null) return null
             const rect = visibleStep.getBoundingClientRect()
@@ -720,14 +733,8 @@ describe('web e2e: long Chat scroll contract', () => {
             const height = closing.reduce((sum, element) => sum + element.getBoundingClientRect().height, 0)
             if (closing.length > 0) closingHeight ??= height
             if (!raceApplied && closingHeight !== undefined && height > 0 && height < closingHeight - 1) {
-              if (race === 'cancel-all-during-fold') {
-                const verbose = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-                  .find(element => element.textContent?.trim() === 'Verbose')
-                if (verbose !== undefined) {
-                  raceApplied = true
-                  verbose.click()
-                }
-              } else if (race === 'content-growth-during-fold') {
+              if (race === 'cancel-all-during-fold') raceApplied = true
+              else if (race === 'content-growth-during-fold') {
                 // Controlled layout growth exercises ResizeObserver overlap, not Session-event delivery.
                 raceApplied = true
                 column.style.paddingBottom = '320px'
@@ -746,9 +753,9 @@ describe('web e2e: long Chat scroll contract', () => {
               composerTop: host.querySelector<HTMLElement>('[data-composer-seat]')!.getBoundingClientRect().top })
           }
           const tick = (): void => { sample(); frame = requestAnimationFrame(tick) }
-          host.addEventListener('dsh-test-fold-stop', () => {
+          host.addEventListener('orsus-test-fold-stop', () => {
             cancelAnimationFrame(frame); sample()
-            host.removeEventListener('dsh-test-fold-growth', markGrowth)
+            host.removeEventListener('orsus-test-fold-growth', markGrowth)
             host.removeAttribute('data-fold-race-applied')
             host.removeAttribute('data-fold-probe-ready'); resolveTrace(samples)
           }, { once: true })
@@ -763,7 +770,7 @@ describe('web e2e: long Chat scroll contract', () => {
             // Advance every animation frame so the race cannot miss the intermediate fold height.
             await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
             try {
-              await page.getByRole('button', { name: 'Send message', exact: true }).evaluate((button) => {
+              await page.getByRole('button', { name: 'Send', exact: true }).evaluate((button) => {
                 if (!(button instanceof HTMLButtonElement)) throw new Error('Send control is not a button')
                 button.click()
               })
@@ -771,6 +778,18 @@ describe('web e2e: long Chat scroll contract', () => {
                 await page.clock.runFor(16)
                 return page.locator('[data-fold-race-applied]').count()
               }, { timeout: 10_000 }).toBe(1)
+              if (settingsPage !== null) {
+                await settingsPage.getByRole('menuitemradio', { name: 'Verbose', exact: true }).click()
+                // The new view arrives over the connection; the page clock creeps so the fold cannot end by itself first.
+                // Verbose reopens the closing steps at once and then closes the group titles, which it does not show.
+                let elapsed = 0
+                await expect.poll(async () => {
+                  await page.clock.runFor(1)
+                  elapsed += 1
+                  return page.locator('[data-step-process-body][data-chat-motion="collapse"]').count()
+                }, { timeout: 10_000, interval: 10 }).toBe(0)
+                expect(elapsed).toBeLessThan(70)
+              }
               await expect.poll(async () => {
                 await page.clock.runFor(16)
                 return page.locator('[data-chat-motion="collapse"]').count()
@@ -778,7 +797,7 @@ describe('web e2e: long Chat scroll contract', () => {
             } finally {
               await page.clock.resume()
             }
-          } else await page.getByRole('button', { name: 'Send message', exact: true }).click()
+          } else await page.getByRole('button', { name: 'Send', exact: true }).click()
           await promptBlocked.promise
           await page.getByText(input, { exact: true }).waitFor()
           await expect.poll(() => page.locator('[data-chat-motion="collapse"]').count()).toBe(0)
@@ -797,7 +816,7 @@ describe('web e2e: long Chat scroll contract', () => {
               requestAnimationFrame(check)
             })
           })
-          await page.locator('[data-conversation-scroll]').evaluate(host => host.dispatchEvent(new Event('dsh-test-fold-growth')))
+          await page.locator('[data-conversation-scroll]').evaluate(host => host.dispatchEvent(new Event('orsus-test-fold-growth')))
           promptGate.resolve(undefined)
           release()
           await finishBlocked.promise
@@ -808,7 +827,7 @@ describe('web e2e: long Chat scroll contract', () => {
           promptGate.resolve(undefined)
           release()
           await page.unroute('**/api/session/prompt', holdPrompt)
-          await page.locator('[data-conversation-scroll]').evaluate(host => host.dispatchEvent(new Event('dsh-test-fold-stop')))
+          await page.locator('[data-conversation-scroll]').evaluate(host => host.dispatchEvent(new Event('orsus-test-fold-stop')))
           samples = await trace
           finishGate.resolve(undefined)
           holdFinish()
@@ -822,8 +841,10 @@ describe('web e2e: long Chat scroll contract', () => {
         const closedBoxesHeight = before.removed.reduce((sum, box) => sum + box.height, 0)
         const removedHeight = first.bodyY + first.top - last.bodyY - last.top
         const boundaryGrowth = closedBoxesHeight - removedHeight
-        const aboveRemoved = Math.min(removedHeight,
-          before.removed.reduce((sum, box) => sum + Math.min(box.height, Math.max(0, -box.top)), 0))
+        // Every closed body leaves a title row in its place, which counts where the body started.
+        const titleHeight = boundaryGrowth / before.removed.length
+        const aboveRemoved = before.removed.reduce((sum, box) =>
+          sum + (box.top < 0 ? Math.min(box.height, -box.top) - titleHeight : 0), 0)
         const remainingHeight = last.height - last.spacer
         const newHeight = remainingHeight - before.height + removedHeight
         const baseTop = Math.max(0, before.top - aboveRemoved)
@@ -865,7 +886,7 @@ describe('web e2e: long Chat scroll contract', () => {
           expect(samples.some(sample => sample.raceApplied)).toBe(true)
           expect(last.folding).toBe(false)
           expect(last.spacer).toBeLessThanOrEqual(GEOMETRY_TOLERANCE)
-          expect(await page.getByRole('dialog', { name: 'Settings', exact: true })
+          expect(await settingsPage!.getByRole('region', { name: 'Settings', exact: true })
             .getByText('Work details', { exact: true }).locator('../..')
             .getByRole('button', { name: 'Verbose', exact: true }).count()).toBe(1)
           expect(await page.locator('[data-input-fold]').count()).toBe(0)
@@ -925,17 +946,16 @@ describe('web e2e: long Chat scroll contract', () => {
       await page.setViewportSize({ width: 1280, height: 720 })
       await page.emulateMedia({ reducedMotion: 'no-preference' })
       const selectPreference = async (title: string, choice: string): Promise<void> => {
-        await openSettings(page, 'en')
-        const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+        const dialog = await openGeneralSettings(page, 'en')
         const row = dialog.getByText(title, { exact: true }).locator('../..')
         await row.getByRole('button').click()
-        await page.getByRole('menuitem', { name: choice, exact: true }).click()
+        await page.getByRole('menuitemradio', { name: choice, exact: true }).click()
         await row.getByRole('button', { name: choice, exact: true }).waitFor()
         if (title === 'Work details') {
           await expect.poll(() => world.scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value)
             .toMatchObject({ transcriptView: choice.toLowerCase() })
         }
-        await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await page.keyboard.press('Escape')
         await expect.poll(() => page.locator('[data-chat-motion="collapse"], [data-chat-motion="reveal"]').count()).toBe(0)
         await nextPaint(page)
       }
@@ -956,7 +976,7 @@ describe('web e2e: long Chat scroll contract', () => {
       let replyStarted = false
       try {
         await page.locator('[data-composer-input][contenteditable="true"]').last().fill('CHAT_MODE_NEXT_INPUT')
-        await page.getByRole('button', { name: 'Send message', exact: true }).click()
+        await page.getByRole('button', { name: 'Send', exact: true }).click()
         await page.getByText('CHAT_MODE_REPLY', { exact: false }).waitFor()
         replyStarted = true
         await selectPreference('When to Collapse Work Details', 'On next message')
@@ -1021,18 +1041,17 @@ describe('web e2e: long Chat scroll contract', () => {
       const { page } = world
       await page.setViewportSize({ width: 1280, height: 720 })
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await openSettings(page, 'en')
-      const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+      const dialog = await openGeneralSettings(page, 'en')
       for (const [title, choice] of [
         ['Work details', 'Standard'],
         ['When to Collapse Work Details', 'On next message'],
       ] as const) {
         await dialog.getByText(title, { exact: true }).locator('../..').getByRole('button').click()
-        await page.getByRole('menuitem', { name: choice, exact: true }).click()
+        await page.getByRole('menuitemradio', { name: choice, exact: true }).click()
       }
       await expect.poll(() => world.scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value)
         .toMatchObject({ transcriptView: 'standard' })
-      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await page.keyboard.press('Escape')
       await openSeed(page, fixtureA, fixtureA.markers.assistant(fixtureA.turns))
       await expectBottom(page)
 
@@ -1055,8 +1074,10 @@ describe('web e2e: long Chat scroll contract', () => {
       }
       const sampleReturn = async (marker: string): Promise<ReturnFrame[]> => {
         await openSeed(page, fixtureB, fixtureB.markers.assistant(fixtureB.turns))
-        await page.getByRole('textbox', { name: 'Search work session names', exact: true }).fill(fixtureA.markers.user(1))
-        const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+        const searchButton = page.getByRole('button', { name: 'Find sessions' })
+        if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
+        await page.getByRole('textbox', { name: 'Session, workspace or agent', exact: true }).fill(fixtureA.markers.user(1))
+        const result = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
         await expect.poll(() => result.count()).toBe(1)
         // Start before the click; the first visible A frame is part of the assertion, not a setup wait.
         const trace = page.evaluate(({ marker, identity }) => new Promise<ReturnFrame[]>((resolve) => {
@@ -1068,7 +1089,7 @@ describe('web e2e: long Chat scroll contract', () => {
           const finish = (): void => {
             cancelAnimationFrame(frame)
             window.clearTimeout(timer)
-            document.removeEventListener('dsh-test-return-stop', finish)
+            document.removeEventListener('orsus-test-return-stop', finish)
             document.documentElement.dataset.returnProbe = 'done'
             resolve(samples)
           }
@@ -1104,7 +1125,7 @@ describe('web e2e: long Chat scroll contract', () => {
           }
           // A zero-delay task samples after this frame's animation callbacks, including native scrolling.
           const tick = (): void => { timer = window.setTimeout(sample, 0) }
-          document.addEventListener('dsh-test-return-stop', finish, { once: true })
+          document.addEventListener('orsus-test-return-stop', finish, { once: true })
           document.documentElement.dataset.returnProbe = 'ready'
           frame = requestAnimationFrame(tick)
         }), { marker, identity: 'CHAT_SCROLL_RETURN_A_' })
@@ -1113,7 +1134,7 @@ describe('web e2e: long Chat scroll contract', () => {
           await result.click()
           await page.locator('html[data-return-probe="done"]').waitFor({ timeout: 15_000 })
         } finally {
-          await page.evaluate(() => { document.dispatchEvent(new Event('dsh-test-return-stop')) })
+          await page.evaluate(() => { document.dispatchEvent(new Event('orsus-test-return-stop')) })
           await trace
           await page.evaluate(() => { delete document.documentElement.dataset.returnProbe })
         }
@@ -1138,7 +1159,7 @@ describe('web e2e: long Chat scroll contract', () => {
       await page.context().tracing.start({ screenshots: true, snapshots: true })
       try {
         await page.locator('[data-composer-input][contenteditable="true"]').last().fill('CHAT_RUNNING_RETURN_NEXT_INPUT')
-        await page.getByRole('button', { name: 'Send message', exact: true }).click()
+        await page.getByRole('button', { name: 'Send', exact: true }).click()
         await expect.poll(() => held[0]).toBe(true)
         await page.getByText(heldMarker, { exact: true }).waitFor()
         await page.locator('[data-chat-running]').waitFor()
@@ -1154,7 +1175,7 @@ describe('web e2e: long Chat scroll contract', () => {
         await page.screenshot({ path: join(evidence, 'running-held.png') })
         expect(chunksAfterReturn).toBe(heldChunks)
         expect(world.events.some(event => event.type === 'turn/end')).toBe(false)
-        await page.getByRole('button', { name: 'Stop generating', exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Stop', exact: true }).waitFor()
 
         const beforeGrowth = await scrollGeometry(page)
         gates[0]!.resolve(undefined)
@@ -1164,7 +1185,7 @@ describe('web e2e: long Chat scroll contract', () => {
         const afterGrowth = await scrollGeometry(page)
         expect(afterGrowth.scrollTop - beforeGrowth.scrollTop).toBeGreaterThan(200)
         expect(await page.locator('[data-chat-following-tail]').count()).toBe(1)
-        await page.getByRole('button', { name: 'Stop generating', exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Stop', exact: true }).waitFor()
         await expectMarkerAboveComposer(page, grownMarker)
         settled = world.scaffold.whenTurnSettled()
         gates[1]!.resolve(undefined)
@@ -1235,7 +1256,7 @@ describe('web e2e: long Chat scroll contract', () => {
           return Math.max(
             Math.abs((railBox.top + railBox.bottom) / 2 - (top + composerBox.top) / 2),
             Math.abs(viewport.left + element.clientLeft + element.clientWidth - railBox.right - 12),
-            Math.abs(composerBox.top - buttonBox.bottom - 16),
+            Math.abs(composerBox.top - buttonBox.bottom - 12),
           )
         }), { timeout: 10_000 }).toBeLessThanOrEqual(GEOMETRY_TOLERANCE)
       }
@@ -1318,7 +1339,7 @@ describe('web e2e: long Chat scroll contract', () => {
       try {
         const composer = world.page.locator('[data-composer-input][contenteditable="true"]').last()
         await composer.fill(LIVE_TEXT_PROMPT)
-        await world.page.getByRole('button', { name: 'Send message', exact: true }).click()
+        await world.page.getByRole('button', { name: 'Send', exact: true }).click()
         await world.page.getByText(LIVE_TEXT_FIRST, { exact: false }).last().waitFor({ timeout: 15_000 })
         await wheelToHistoryStart(world.page)
         const beforeRows = await loadedFlowRows(world.page)
@@ -1390,11 +1411,11 @@ describe('web e2e: long Chat scroll contract', () => {
     }, async (world) => {
       await world.page.emulateMedia({ reducedMotion: 'no-preference' })
       await openSeed(world.page, HISTORY_FIXTURE, HISTORY_FIXTURE.markers.assistant(HISTORY_FIXTURE.turns))
-      await openSettings(world.page, 'en')
-      await world.page.getByRole('dialog', { name: 'Settings', exact: true })
+      const preferences = await openGeneralSettings(world.page, 'en')
+      await preferences
         .getByText('Work details', { exact: true }).locator('../..')
         .getByRole('button', { name: 'Detailed', exact: true }).click()
-      await world.page.getByRole('menuitem', { name: 'Standard', exact: true }).click()
+      await world.page.getByRole('menuitemradio', { name: 'Standard', exact: true }).click()
       await expect.poll(() => world.scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value)
         .toMatchObject({ transcriptView: 'standard' })
       await world.page.keyboard.press('Escape')
@@ -1411,7 +1432,7 @@ describe('web e2e: long Chat scroll contract', () => {
         await world.page.locator('[data-composer-input][contenteditable="true"]').last().fill(
           'Inspect the recorded operations while I scroll the conversation.',
         )
-        await world.page.getByRole('button', { name: 'Send message', exact: true }).click()
+        await world.page.getByRole('button', { name: 'Send', exact: true }).click()
         const group = world.page.locator('[data-step-process]:has([data-variant="think"][data-state="running"])')
         await group.locator('[data-process-activity]').click()
         await group.locator('[data-variant="think"][data-state="running"] [data-disclosure-row]').click()
@@ -1603,7 +1624,7 @@ describe('web e2e: long Chat scroll contract', () => {
       try {
         const composer = world.page.locator('[data-composer-input][contenteditable="true"]').last()
         await composer.fill(LIVE_TOOL_PROMPT)
-        await world.page.getByRole('button', { name: 'Send message', exact: true }).click()
+        await world.page.getByRole('button', { name: 'Send', exact: true }).click()
         await expect.poll(() => fileExists(readyPath), { timeout: 15_000 }).toBe(true)
         const liveRow = world.page.locator(`[data-chat-call-id="${LIVE_TOOL_CALL_ID}"] [data-sample="bash"]`)
         await expandOwningTurnProcess(world.page, liveRow)
@@ -1700,9 +1721,7 @@ describe('web e2e: long Chat scroll contract', () => {
       await world.page.getByRole('tab', { name: 'Trajectory', exact: true }).click()
       await world.page.getByLabel('Trajectory timeline').waitFor({ timeout: 30_000 })
       await world.page.setViewportSize({ width: 700, height: 900 })
-      // The narrow breakpoint auto-collapses the sidebar. Re-open it because
-      // this scenario switches sessions while pinning the narrow Chat scroll owner.
-      await world.page.getByRole('button', { name: 'Open sidebar', exact: true }).click()
+      // This scenario switches Sessions while the narrow Chat owns the scroll position.
       await world.page.getByRole('tab', { name: 'Chat', exact: true }).click()
       await nextPaint(world.page)
       await expectSameFlowTop(world.page, sessionAnchor, RESPONSIVE_REFLOW_TOLERANCE)
@@ -1840,7 +1859,7 @@ describe('web e2e: long Chat scroll contract', () => {
       try {
         const composer = world.page.locator('[data-composer-input][contenteditable="true"]').last()
         await composer.fill(LIVE_FLING_PROMPT)
-        await world.page.getByRole('button', { name: 'Send message', exact: true }).click()
+        await world.page.getByRole('button', { name: 'Send', exact: true }).click()
         await expect.poll(() => fileExists(readyPath), { timeout: 15_000 }).toBe(true)
         await expectBottom(world.page)
 

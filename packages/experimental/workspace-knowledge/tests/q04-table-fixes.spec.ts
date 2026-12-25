@@ -103,6 +103,9 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
 
     ok(await domain.act('updateDbRow', { docId: dbId, rowId: 'r-dup', patch: { title: 'First Updated' } }, actor))
     expect(readRows(domain, dbId, actor).map(row => row.title)).toEqual(['First Updated', 'Second'])
+    // Row activity is listed by row id, so entries of rows with equal titles stay apart.
+    expect(domain.activity({}, actor).items.filter(item => item.text.key.startsWith('doc.db-row-')).map(item => item.text.params?.['rowId']))
+      .toEqual(['r-dup', 'r-dup'])
 
     ok(await domain.act('deleteDbRows', { docId: dbId, rowIds: ['r-dup'] }, actor))
     expect(readRows(domain, dbId, actor).map(row => row.title)).toEqual(['Second'])
@@ -196,7 +199,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(reconciled).toHaveLength(0)
     expect(readRows(domain, dbId, actor)).toHaveLength(2)
@@ -210,7 +213,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(pageId)).toBeUndefined()
     expect(readRows(domain, dbId, actor)).toHaveLength(2)
@@ -405,7 +408,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(pageId)).toBeUndefined()
     const rows = readRows(domain, dbId, actor)
@@ -429,7 +432,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(secondRun).toHaveLength(0)
 
@@ -558,7 +561,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
         domain: knowledge(),
         now: () => Date.now(),
         rootOf: () => undefined,
-        limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+        limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
       }, actor.spaceId, dbId, { id: otherId, rowPageId: pageId })
     }).toThrow()
     // Re-insert snapshot if the queued observer already reconciled, then verify actions never let otherId claim pageId.
@@ -582,7 +585,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(pageId)).toBeUndefined()
     expect(readRows(domain, dbId, actor).find(row => row.id === rowId)).toMatchObject({
@@ -606,7 +609,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
 
     const rows = readRows(domain, dbId, actor)
@@ -798,7 +801,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await new Promise(resolve => setImmediate(resolve))
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(readRows(domain, db1, actor).find(row => row.id === 'r-agent')?.rowPageId).toBeUndefined()
     expect(readRows(domain, db1, actor).find(row => row.id === 'r-human')?.rowPageId).toBe(child.page.id)
@@ -808,7 +811,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await new Promise(resolve => setImmediate(resolve))
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(readRows(domain, db1, actor).find(row => row.id === 'r-human')?.rowPageId).toBe(child.page.id)
     expect(readRows(domain, db2, actor).some(row => row.rowPageId === child.page.id)).toBe(false)
@@ -824,7 +827,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(knowledge().table('doc_db').get(db2)?.unlinkedPageIds).toContain(v1Child.page.id)
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(readRows(domain, db2, actor).some(row => row.rowPageId === v1Child.page.id)).toBe(false)
   })
@@ -844,7 +847,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await new Promise(resolve => setImmediate(resolve))
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(rootPage)).toBeUndefined()
     expect(readRows(domain, db1, actor).find(row => row.id === rowId)).toMatchObject({
@@ -1224,6 +1227,13 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     const trashDb = ok<{ id: string }>(await domain.act('createDoc', { title: 'Trash DB', kind: 'db' }, actor)).value.id
     ok(await domain.act('createDbRow', { docId: trashDb, title: 'Stored row' }, actor))
     ok(await domain.act('setDocMeta', { id: trashDb, cover: 'amber' }, actor))
+    const nameHead = async (id: string, name: string): Promise<string> => {
+      const revisionId = registry.getPage(id)!.headRevisionId
+      ok(await domain.act('nameDocRevision', { id, revisionId, name }, actor))
+      return revisionId
+    }
+    const keptName = await nameHead(trashDb, 'Before cleanup')
+    const otherName = await nameHead(rootId, 'Other page')
     ok(await domain.act('deleteDoc', { id: trashDb }, actor))
     vi.spyOn(registry, 'deletePage').mockRejectedValueOnce(new Error('deletePage abort'))
     await expect(domain.act('purgeDoc', { id: trashDb }, actor, { force: true })).rejects.toThrow('deletePage abort')
@@ -1231,7 +1241,10 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(knowledge().table('doc_db').get(trashDb)).toBeDefined()
     expect(knowledge().table('doc_meta').get(trashDb)?.cover).toBe('amber')
     expect(knowledge().table('doc_trash').get(trashDb)).toBeDefined()
+    expect(knowledge().table('doc_revision_name').get(keptName)?.name).toBe('Before cleanup')
     ok(await domain.act('purgeDoc', { id: trashDb }, actor, { force: true }))
+    expect(knowledge().table('doc_revision_name').get(keptName)).toBeUndefined()
+    expect(knowledge().table('doc_revision_name').get(otherName)?.name).toBe('Other page')
     expect(registry.getPage(trashDb)).toBeUndefined()
     expect(knowledge().table('doc_db').get(trashDb)).toBeUndefined()
   })
@@ -1348,5 +1361,27 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(obsDelete.seenCounts.length).toBeGreaterThan(0)
     expect(obsDelete.seenCounts.every(count => count === 1)).toBe(true)
     expect(readRows(domain, dbId, actor).map(row => row.id)).toEqual(['r-agent'])
+  })
+})
+
+describe('activity text of an unnamed row', () => {
+  it('names a row without a title Untitled when it is added and when it is opened', async () => {
+    const host = await setup()
+    try {
+      const { domain, owner, human } = host
+      const actor = human(owner)
+      const docId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Table', kind: 'db' }, actor)).value.id
+      ok(await domain.act('createDbRow', { docId, rowId: 'r-1' }, actor))
+      ok(await domain.act('createDbRow', { docId, rowId: 'r-2', title: '' }, actor))
+      ok(await domain.act('openDbRowPage', { docId, rowId: 'r-2' }, actor))
+      const named = domain.activity({}, actor).items
+        .filter(item => item.text.params?.['rowId'] !== undefined)
+        .map(item => [item.text.key, item.text.params?.['rowId'], item.text.params?.['title']])
+      expect(named).toEqual(expect.arrayContaining([
+        ['doc.db-row-created', 'r-1', 'Untitled'], ['doc.db-row-opened', 'r-2', 'Untitled'],
+      ]))
+    } finally {
+      await host.cleanup()
+    }
   })
 })

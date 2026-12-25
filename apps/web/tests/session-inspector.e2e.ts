@@ -9,7 +9,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts, launchWebScaffold,
   seedSession, selectedSessionFixture, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, sidebarRows, expandSidebarGroup } from './support.ts'
 
 const directory = fileURLToPath(new URL('../../../snapshots/web/session-inspector', import.meta.url))
 const fixture = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v4.jsonl', import.meta.url))
@@ -42,7 +42,7 @@ it.skipIf(webSnapshotMode() === 'record')('inspects a replayed Session log and C
   await input.press('Enter')
   await settled
   await page.getByText('DONE', { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
+  await page.getByRole('button', { name: 'Tool panel', exact: true }).click()
   await page.locator('[data-sidebar-right-guide-entry="session-inspector-log"]').click()
   const mode = page.getByRole('combobox', { name: 'Presentation', exact: true })
   expect(await mode.inputValue()).toBe('session-log')
@@ -99,10 +99,10 @@ it.skipIf(webSnapshotMode() === 'record')('highlights nearby Chat content when t
   const page = await newEnglishPage(browser)
   const tripwire = watchConsole(page)
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await page.getByRole('treeitem').first().click()
-  await page.getByRole('treeitem').nth(1).click()
+  await expandSidebarGroup(sidebarRows(page).first())
+  await sidebarRows(page).nth(1).click()
   await page.getByText('DONE', { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
+  await page.getByRole('button', { name: 'Tool panel', exact: true }).click()
   await page.locator('[data-sidebar-right-guide-entry="session-inspector-log"]').click()
   const table = page.getByRole('table', { name: 'Raw Log', exact: true })
   await table.getByRole('button', { name: 'Filter types', exact: true }).click()

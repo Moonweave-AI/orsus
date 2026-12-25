@@ -13,7 +13,7 @@ The setup tutorial takes a new contributor from prerequisites to a checked check
 - Corepack-enabled pnpm. The repo pins `pnpm@11.28.5` in `package.json`; run `corepack enable` if `pnpm --version` does not resolve through Corepack.
 - Git 2.26 or newer; hook setup enables Git's worktree-specific configuration extension.
 - [uv](https://docs.astral.sh/uv/) with uv-managed CPython 3.12 (`uv python install 3.12`) for `ptc-runtime-python` and `pnpm run test:snapshot`. The package requires CPython 3.10 or newer and resolves its default interpreter through `uv python find --system --managed-python --no-project --no-config --no-python-downloads 3.12`; it never falls back to the system `python3` or a workspace virtual environment, so macOS system CPython 3.9 is not enough. Set the package's `pythonBin` config to use another CPython 3.10+ executable.
-- Optional: a Orsus API key for the Web, headless, and ACP automation demos and real-API e2e tests.
+- Optional: an Orsus API key for the Web, headless, and ACP automation demos and real-API e2e tests.
 
 ### Windows and WSL 2
 
@@ -124,14 +124,13 @@ pnpm run build
 
 ### Environment variables
 
-The real Orsus adapter and key-backed agent demos read credentials from the environment or from a gitignored `.env` at the repo root:
+Set `ORSUS_API_KEY` in the launch environment or in a gitignored `.env` at the repo root for the real Orsus adapter and key-backed agent demos.
 
 ```sh
 ORSUS_API_KEY=sk-...
-ORSUS_BASE_URL=https://... # optional
 ```
 
-`ORSUS_BASE_URL` is optional and defaults to the public API. Never commit real credentials. The real-API e2e suites self-skip when `ORSUS_API_KEY` is not set.
+To override the default public API endpoint, export `ORSUS_BASE_URL` in the environment that launches Orsus. Never commit real credentials. The real-API e2e suites self-skip when `ORSUS_API_KEY` is not set.
 
 ### Git integrations
 
@@ -157,7 +156,7 @@ Outside CI (`CI` other than `true`), default worker counts follow the [local wor
 
 The keyless [CI workflow](../.github/workflows/ci.yml) groups independent gates into broad lanes and runs a smaller compatibility signal across supported Node versions. Artifact consumers wait for one build within their lane. Coverage partitions reuse file timings scoped to their platform and runner pool to balance work within the configured worker limit. Required benchmarks run separately on standard GitHub-hosted Linux; the [benchmark runner reference](../benchmarks/AGENTS.md) owns routing and the job timeout. The separate real-API workflow runs `pnpm run test:e2e` with its configured worker bound. See [scripts/run-gates.ts](../scripts/run-gates.ts) and the workflow files for the current gate and job inventory.
 
-The credential-free dsh dependency-layout and dsh/vendor pack rehearsals use the existing Linux self-hosted pool only when `ORSUS_CI_FAILOVER_LINUX=selfhosted` and the event is a trusted master push or same-repository, non-fork, non-Dependabot pull request. All other cases, including manual dispatch, use `ubuntu-24.04`; manual publication stays hosted. See the [release rehearsal runner reference](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md) for persistent-store isolation and fallback limits.
+The credential-free orsus dependency-layout and orsus/vendor pack rehearsals use the existing Linux self-hosted pool only when `ORSUS_CI_FAILOVER_LINUX=selfhosted` and the event is a trusted master push or same-repository, non-fork, non-Dependabot pull request. All other cases, including manual dispatch, use `ubuntu-24.04`; manual publication stays hosted. See the [release rehearsal runner reference](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md) for persistent-store isolation and fallback limits.
 
 ### Daily commands
 
@@ -174,7 +173,7 @@ pnpm run build
 The one-shot Headless coding agent needs `ORSUS_API_KEY` in the environment or repo-root `.env`:
 
 ```sh
-pnpm dsh --profile headless "summarize this workspace"
+pnpm orsus --profile headless "summarize this workspace"
 ```
 
 The PTC mode demo runs the same headless profile with code presentation enabled:
@@ -188,13 +187,13 @@ pnpm run demo:ptc -- "summarize this workspace"
 Web and Desktop share one command pair. `start:*` launches the artifacts of a prior `pnpm run build` or `build:artifacts`; `dev:*` runs `build:artifacts` first and then launches. Web additionally keeps client bundles rebuilt on source edits, because its Host runs from source while the browser loads built bundles:
 
 ```sh
-pnpm run start:web       # serve built Web artifacts through the source launcher (the same launch as pnpm dsh web)
+pnpm run start:web       # serve built Web artifacts through the source launcher (the same launch as pnpm orsus web)
 pnpm run dev:web         # build, serve, and rebuild Web client bundles on source edits
 pnpm run start:desktop   # launch built Desktop artifacts
 pnpm run dev:desktop     # build, then launch Desktop
 ```
 
-Arguments after a Web command reach `dsh web`, for example `pnpm run dev:web --no-open --port 3081`; `dev:web` also accepts `--skip-build` to reuse the existing artifact tree and `--no-serve` to run only the rebuild watchers beside a server started elsewhere. Both Web commands use the normal Harness home, while the Desktop commands use the isolated development home described in the [Desktop README](../apps/desktop/README.md). The root `Makefile` names the same commands as `make web`, `make dev-web`, `make desktop`, `make dev-desktop`, and `make build`; `ARGS='--no-open'` forwards options.
+Arguments after a Web command reach `orsus web`, for example `pnpm run dev:web --no-open --port 3081`; `dev:web` also accepts `--skip-build` to reuse the existing artifact tree and `--no-serve` to run only the rebuild watchers beside a server started elsewhere. Both Web commands use the normal Harness home, while the Desktop commands use the isolated development home described in the [Desktop README](../apps/desktop/README.md). The root `Makefile` names the same commands as `make web`, `make dev-web`, `make desktop`, `make dev-desktop`, and `make build`; `ARGS='--no-open'` forwards options.
 
 ### TODO markers
 

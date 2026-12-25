@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import SpaceRegistry from '@moonweaveai/orsus-space'
-import type { HumanInboxItem, InboxChange, InboxChangeListener, NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { HumanInboxItem, InboxChange, InboxApproverPolicy, InboxChangeListener, NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { z } from 'zod'
 import * as plugin from '../src/index.ts'
 import { WorkspaceActionForbidden, WorkspaceActionInvalid, EntityId, type ActionDefinition, type WorkspaceActor, type WorkspaceChange, type WorkspaceDomainService } from '../src/index.ts'
@@ -26,6 +26,11 @@ export class FakeInbox {
     return this.items.find(item => item.id === id)
   }
 
+  readonly policies: InboxApproverPolicy[] = []
+  registerApproverPolicy(policy: InboxApproverPolicy): () => void {
+    this.policies.push(policy)
+    return () => { this.policies.splice(this.policies.indexOf(policy), 1) }
+  }
   onChange(listener: InboxChangeListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
@@ -81,7 +86,8 @@ export async function setup() {
   ctx.provide('verifiedSpaceMember', (peer: { member?: { spaceId: string; principalId: string } }) => peer.member as never)
   let invocation: { peer: object } | undefined
   ctx.root.accessor('invocation', { get: () => invocation })
-  await ctx.plugin(plugin, plugin.Config({ approvalTtlMinutes: 60, activityPageSize: 3, activityScanLimit: 10 }))
+  const mount = () => ctx.plugin(plugin, plugin.Config({ approvalTtlMinutes: 60, activityPageSize: 3, activityScanLimit: 10 }))
+  let mounted = await mount()
   const domain: WorkspaceDomainService = ctx.workspaceDomain
   const changes: WorkspaceChange[] = []
   domain.watch(change => changes.push(change))
@@ -90,6 +96,12 @@ export async function setup() {
   return {
     ctx, registry, space, owner, member, guest, stranger, other, inbox, residents, resident, domain, changes, human, agent,
     setInvocation: (value: typeof invocation) => { invocation = value },
+    /** Unmount and mount the plugin over the same storage, as a Host restart does. */
+    restart: async (): Promise<WorkspaceDomainService> => {
+      await mounted.dispose()
+      mounted = await mount()
+      return ctx.workspaceDomain
+    },
   }
 }
 

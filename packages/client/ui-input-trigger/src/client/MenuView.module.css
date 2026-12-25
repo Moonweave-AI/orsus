@@ -1,10 +1,10 @@
 .menu {
   position: absolute;
-  bottom: calc(100% + 4px);
-  /* The overlay anchor is exactly the composer card's width; both insets pin
-     the menu edge to edge with border and padding kept inside. */
-  left: 0;
-  right: 0;
+  bottom: calc(100% + 4px + var(--dsw-border-width));
+  /* The overlay anchor spans the composer card inside its border; both insets
+     reach over that border so the outer edges of menu and card line up. */
+  left: calc(-1 * var(--dsw-border-width));
+  right: calc(-1 * var(--dsw-border-width));
   z-index: 100;
   box-sizing: border-box;
   /* Fits the built-in rows without scrolling and still clamps at runtime to
@@ -24,7 +24,7 @@
   display: flex;
   flex-direction: column;
   border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  --dsw-elevation-stroke-color: var(--dsw-border-subtle);
   box-shadow: var(--dsw-elevation-prominent);
 }
 
@@ -37,7 +37,7 @@
   bottom: 4px;
   left: 4px;
   height: 16px;
-  background: linear-gradient(to bottom, transparent, var(--dsw-specific-menu));
+  background: linear-gradient(to bottom, transparent, var(--dsw-bg-elevated));
   pointer-events: none;
 }
 
@@ -56,29 +56,29 @@
   min-height: 34px;
   padding: 6px 8px;
   border: none;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-text-1);
   text-align: left;
 }
 
 /* One shared highlight: pointer motion parks it here through the hover event,
    so there is no separate :hover tint competing with the keyboard's. */
 .item.active {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 .sectionTitle {
   flex: none;
   min-height: 23px;
   padding: 5px 8px 2px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-11);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--dsw-leading-11);
 }
 
 .sectionTitle:not(:first-child) {
@@ -116,9 +116,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 /* Right-aligned so every description ends at the same edge and the titles
@@ -130,9 +130,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: right;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 /* Trailing seat on drillable rows (directories): the Tab keycap hint plus the
@@ -150,21 +150,21 @@
    quiet. */
 .drillHintText {
   display: none;
-  color: var(--dsw-alias-label-caption);
-  font-size: 10px;
-  line-height: 16px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   white-space: nowrap;
 }
 
 .drillHint {
   display: none;
   padding: 0 4px;
-  border-radius: var(--dsw-radius-xs);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-caption);
+  border-radius: var(--dsw-radius-4);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-3);
   font-family: inherit;
-  font-size: 10px;
-  line-height: 16px;
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
 }
 
 .item.active .drillHintText,
@@ -180,22 +180,22 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-4);
   color: var(--dsw-alias-menu-icon);
 }
 
 .drill:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 /* Heading row above a source group: non-interactive small grey text,
  * padding aligned with items (mirrors ui-primitives Menu .label). */
 .groupTitle {
   padding: 6px 8px;
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
+  color: var(--dsw-text-3);
 }
 
 /* Pending-source skeleton rows: item cell metrics around a breathing bar
@@ -212,12 +212,12 @@
 
 .skeletonBar {
   height: 18px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-4);
   background: var(--dsw-alias-bg-skeleton);
-  animation: dsh-menu-skeleton 2s cubic-bezier(0.36, 0, 0.64, 1) infinite;
+  animation: orsus-menu-skeleton 2s cubic-bezier(0.36, 0, 0.64, 1) infinite;
 }
 
-@keyframes dsh-menu-skeleton {
+@keyframes orsus-menu-skeleton {
   0% { opacity: 1; }
   40% { opacity: 0.6; }
   80%, 100% { opacity: 1; }
@@ -236,7 +236,7 @@
   margin-bottom: 2px;
   /* l1, not border-inverted (the menu frame's dark-only stroke): the divider
      needs to survive light mode too; in dark both resolve to white/0.06. */
-  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 /* Crumbs sit outside the listbox and take no keyboard highlight, so unlike
    .item they carry their own :hover tint with nothing to compete with. */
@@ -246,25 +246,25 @@
   overflow: hidden;
   padding: 2px 5px;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   cursor: pointer;
   font-family: inherit;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .crumb:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 /* The step the list is already showing reads as a label, not an action. */
 .crumbCurrent,
 .crumbCurrent:hover {
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   cursor: default;
 }
 .crumbSeparator {

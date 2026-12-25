@@ -53,7 +53,7 @@ async function waitForFile(file: string): Promise<void> {
 
 /** Run one assertion against a private Harness home and remove it afterwards. */
 function withHome(assertion: (home: string) => void): void {
-  const home = mkdtempSync(join(tmpdir(), 'dsh-profile-from-default-'))
+  const home = mkdtempSync(join(tmpdir(), 'orsus-profile-from-default-'))
   try {
     assertion(home)
   } finally {
@@ -70,7 +70,7 @@ describe('initializeProfileFromDefault', () => {
         const dir = resolveProfileDir('custom', home)
         const manifest = readProfileManifest('test', dir)
         expect(manifest).toEqual({
-          name: 'dsh-profile-custom',
+          name: 'orsus-profile-custom',
           private: true,
           dependencies: {},
           orsus: { profile: { bundles: [...template.bundles] } },
@@ -95,7 +95,7 @@ describe('initializeProfileFromDefault', () => {
       const targetDir = resolveProfileDir('rescue', home)
       const target = readProfileManifest('test', targetDir)
       expect(target.dependencies).toEqual({})
-      expect((target.orsus ?? target.dsh)?.profile).toEqual({
+      expect(target.orsus?.profile).toEqual({
         bundles: [...PROFILE_TEMPLATES.web!.bundles],
       })
       expect(readFileSync(join(targetDir, PROFILE_PATCH_FILENAME), 'utf8')).not.toContain('local-only')
@@ -115,7 +115,7 @@ describe('initializeProfileFromDefault', () => {
       initializeProfileFromDefault('rescue', 'web', home)
 
       expect(readProfileManifest('test', dir)).toEqual({
-        name: 'dsh-profile-rescue',
+        name: 'orsus-profile-rescue',
         private: true,
         dependencies: {},
         orsus: { profile: { bundles: [...PROFILE_TEMPLATES.web!.bundles] } },
@@ -136,7 +136,7 @@ describe('initializeProfileFromDefault', () => {
 
       expect(existsSync(join(dir, 'residual'))).toBe(false)
       const manifest = readProfileManifest('test', dir)
-      expect((manifest.orsus ?? manifest.dsh)?.profile).toEqual(PROFILE_TEMPLATES.web)
+      expect(manifest.orsus?.profile).toEqual(PROFILE_TEMPLATES.web)
     })
   })
 
@@ -199,7 +199,7 @@ describe('initializeProfileFromDefault', () => {
         initializeProfileFromDefault('rescue', 'web', home)
       }).toThrow('profile "rescue" was recreated concurrently')
       const recreated = readProfileManifest('test', dir)
-      expect((recreated.orsus ?? recreated.dsh)?.profile).toEqual({ bundles: ['concurrent-bundle'] })
+      expect(recreated.orsus?.profile).toEqual({ bundles: ['concurrent-bundle'] })
       expect(readdirSync(dirname(dir))).toEqual(['rescue'])
     })
   })
@@ -238,7 +238,7 @@ describe('initializeProfileFromDefault', () => {
   })
 
   it('leaves one complete template copy after two synchronized processes replace the target', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'dsh-profile-from-default-race-'))
+    const home = mkdtempSync(join(tmpdir(), 'orsus-profile-from-default-race-'))
     const gate = join(home, 'start')
     const ready = [join(home, 'ready-1'), join(home, 'ready-2')]
     const children = ready.map(marker => execa(
@@ -256,7 +256,7 @@ describe('initializeProfileFromDefault', () => {
       }
       const dir = resolveProfileDir('rescue', home)
       const manifest = readProfileManifest('test', dir)
-      expect((manifest.orsus ?? manifest.dsh)?.profile).toEqual(PROFILE_TEMPLATES.web)
+      expect(manifest.orsus?.profile).toEqual(PROFILE_TEMPLATES.web)
       expect(readdirSync(dirname(dir))).toEqual(['rescue'])
     } finally {
       for (const child of children) child.kill('SIGKILL')

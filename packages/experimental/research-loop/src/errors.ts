@@ -36,28 +36,11 @@ export type ResearchLoopErrorCode =
   | 'RESEARCH_LOOP_UPLOAD_TARGET_DISALLOWED'
   | 'CUTOFF_VIOLATION'
 
-/** Optional structured details carried by {@link ResearchLoopError}. */
-export interface ResearchLoopErrorDetails {
-  /** Related campaign id, when known. */
-  readonly campaignId?: CampaignId | undefined
-  /** Related node id, when known. */
-  readonly nodeId?: CampaignNodeId | undefined
-  /** Related checkpoint id, when known. */
-  readonly checkpointId?: CheckpointId | undefined
-  /** Related evidence claim id, when known. */
-  readonly claimId?: ClaimId | undefined
-  /** Excluded path fingerprint that caused rejection. */
-  readonly pathKey?: PathFingerprint | undefined
-  /** Active `YYYY-MM-DD` cutoff when a point-in-time violation occurred. */
-  readonly cutoff?: string | undefined
-  /** Violating date or URL reported by a cutoff check. */
-  readonly offendingSource?: string | undefined
-  /** Tool name that triggered a cutoff refusal. */
-  readonly toolName?: string | undefined
-  /** Release upload target associated with a publish or credential error. */
-  readonly target?: string | undefined
-  /** Credential reference or key associated with a credential refusal (never the secret value). */
-  readonly credentialId?: string | undefined
+/** Optional structured details carried by {@link ResearchLoopError}: its identifier fields and the underlying cause. */
+export type ResearchLoopErrorDetails = Partial<Pick<
+  ResearchLoopError,
+  'campaignId' | 'nodeId' | 'checkpointId' | 'claimId' | 'pathKey' | 'cutoff' | 'offendingSource' | 'toolName' | 'target' | 'credentialId'
+>> & {
   /** Underlying error cause. */
   readonly cause?: unknown
 }

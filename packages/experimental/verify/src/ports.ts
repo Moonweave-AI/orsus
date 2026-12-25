@@ -110,17 +110,52 @@ export interface ProcessPortLimits {
   readonly maxOutputBytes: number
 }
 
+/** Errors a {@link createProcessPort} port raises, built in its owner's error class. */
+export interface ProcessPortErrors {
+  /**
+   * Error for a program the subprocess runtime cannot find.
+   * @param program - last path segment of the program, so messages never carry a directory.
+   * @param options - the lookup failure as `cause`.
+   * @returns the error to throw.
+   */
+  unavailable(program: string, options: ErrorOptions): Error
+  /**
+   * Error for a run whose signal fired.
+   * @param options - the interrupted lookup failure as `cause`; absent when the signal is found aborted between steps.
+   * @returns the error to throw.
+   */
+  aborted(options?: ErrorOptions): Error
+}
+
 /**
- * Run processes through a subprocess runtime.
+ * Run processes through a subprocess runtime, raising lookup and cancellation failures through `errors`.
+ * Each run resolves the program, spawns it with tail-bounded output and the request timeout, and waits for exit.
  * @param subprocess - `ctx.subprocess` or an equivalent provider.
  * @param limits - termination grace and output bound.
+ * @param errors - builds the owner's unavailable-program and aborted errors.
  * @returns the process port.
  */
-export function processPortOver(subprocess: Pick<SubprocessRuntime, 'resolveExecutable' | 'spawn'>, limits: ProcessPortLimits): ProcessPort {
+export function createProcessPort(
+  subprocess: Pick<SubprocessRuntime, 'resolveExecutable' | 'spawn'>,
+  limits: ProcessPortLimits,
+  errors: ProcessPortErrors,
+): ProcessPort {
+  const assertLive = (signal: AbortSignal): void => {
+    if (signal.aborted) throw errors.aborted()
+  }
+  const resolveProgram = async (program: string, signal: AbortSignal): Promise<string> => {
+    try {
+      return await subprocess.resolveExecutable(program, undefined, signal)
+    } catch (cause) {
+      if (cause instanceof SubprocessExecutableNotFoundError) throw errors.unavailable(program.replace(/^.*[\\/]/, ''), { cause })
+      if (signal.aborted) throw errors.aborted({ cause })
+      throw cause
+    }
+  }
   return {
     async run(request) {
       const [program, ...args] = request.argv
-      const executable = await resolveProgram(subprocess, program, request.signal)
+      const executable = await resolveProgram(program, request.signal)
       assertLive(request.signal)
       const timeout = new AbortController()
       const timer = setTimeout(() => {
@@ -157,25 +192,17 @@ export function processPortOver(subprocess: Pick<SubprocessRuntime, 'resolveExec
   }
 }
 
-function assertLive(signal: AbortSignal): void {
-  if (signal.aborted) throw new VerifyError('verification was aborted', 'VERIFY_ABORTED')
-}
-
-async function resolveProgram(subprocess: Pick<SubprocessRuntime, 'resolveExecutable'>, program: string, signal: AbortSignal): Promise<string> {
-  try {
-    return await subprocess.resolveExecutable(program, undefined, signal)
-  } catch (cause) {
-    if (cause instanceof SubprocessExecutableNotFoundError) {
-      throw new VerifyError(`program "${bareName(program)}" is not available in the environment`, 'VERIFY_TOOL_UNAVAILABLE', { cause })
-    }
-    if (signal.aborted) throw new VerifyError('verification was aborted', 'VERIFY_ABORTED', { cause })
-    throw cause
-  }
-}
-
-/** Last path segment of a program name, so messages never carry a directory. */
-function bareName(program: string): string {
-  return program.replace(/^.*[\\/]/, '')
+/**
+ * Run processes through a subprocess runtime.
+ * @param subprocess - `ctx.subprocess` or an equivalent provider.
+ * @param limits - termination grace and output bound.
+ * @returns the process port.
+ */
+export function processPortOver(subprocess: Pick<SubprocessRuntime, 'resolveExecutable' | 'spawn'>, limits: ProcessPortLimits): ProcessPort {
+  return createProcessPort(subprocess, limits, {
+    unavailable: (program, options) => new VerifyError(`program "${program}" is not available in the environment`, 'VERIFY_TOOL_UNAVAILABLE', options),
+    aborted: options => new VerifyError('verification was aborted', 'VERIFY_ABORTED', options),
+  })
 }
 
 /**

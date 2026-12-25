@@ -47,7 +47,7 @@ kind: "package-reference"
 | `retainConversationTurns` | `true` | 把普通工作会话每个完成的回合交给记忆提供方以提取事实 |
 | `recallIntoPrompt` | `true` | 在普通工作会话每条提示词的请求之前，把召回的记忆记入日志，条数与估算 token 分别受 `defaultRecallLimit` 和 `defaultTokenBudget` 限制 |
 
-`defaultRecallLimit` 大于 `maxRecallLimit`，或 `defaultTokenBudget` 大于 `maxTokenBudget` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)是这些字段的完整来源。
+`defaultRecallLimit` 大于 `maxRecallLimit`，或 `defaultTokenBudget` 大于 `maxTokenBudget` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)是这些字段的完整来源。启用 `retainConversationTurns` 时，如果提供方缺少 `retainConversationTurn`，插件会在加载时记录 `MEMORY_TOOL_RETENTION_UNAVAILABLE` 并关闭自动保留。召回和显式工具仍可用。若有意使用不支持回合保留的提供方，请设置 `retainConversationTurns: false`。
 
 ### 工具的行为
 
@@ -60,7 +60,7 @@ kind: "package-reference"
 
 ### 每轮记忆
 
-在普通的顶层工作会话中，本包无需工具调用即可保存和召回记忆。回合完成时，它把所有者输入的提示词文本交给 `ctx.memory.retainConversationTurn`；若该回合没有运行工具、也没有收到附加上下文，还会一并交出最终回复。resident 片段采用同一条准入规则，符合已知凭据格式的文本会被丢弃。属于某个 Space 的会话保存到该 Space，其他会话保存到所有者的全局作用域。提供方稍后在会话空闲或关闭时提取事实。当某一步领取了人的提示词时，本包按会话的读取作用域为该提示词编译记忆，并以 `memory-recall` 上下文消息追加，Session 日志会记录这条消息。任一召回条目为 `untrusted` 时，该消息的信任为 `untrusted`，否则为 `internal`，且从不算作所有者输入。resident 会话与子代理会话不在此列，resident 记忆由 [resident 包](../resident/README.zh.md)负责。保存或召回失败只记录警告，不会让回合失败。没有 `retainConversationTurn` 的提供方仍可提供召回。
+在普通的顶层工作会话中，本包无需工具调用即可保存和召回记忆。轮次完成时，它把所有者输入的提示词文本交给 `ctx.memory.retainConversationTurn`。若该轮次未调用工具且未收到附加上下文，还会一并交出最终回复。resident 片段采用同一条准入规则，符合已知凭据格式的文本会被丢弃。通过外部绑定关联到处于活跃状态且未被冻结的 resident 的工作会话，保存到该 resident 的私有 agent 作用域。未绑定的会话保存到所属 Space，没有所属 Space 时保存到所有者的全局作用域。提供方稍后在会话空闲或关闭时提取事实。某一步领取人的提示词时，本包从会话的读取作用域编译记忆，其中包括已绑定 resident 的 agent 作用域，并将记忆以 `memory-recall` 上下文消息记入日志。任一召回条目为 `untrusted` 时，该消息的信任为 `untrusted`，否则为 `internal`，且从不算作所有者输入。[resident 包](../resident/README.zh.md)负责已登记的 resident 线程。子代理会话和外部绑定指向不可用 resident 的会话不参与此流程。保存或召回失败只记录警告，不会让轮次失败。没有 `retainConversationTurn` 的提供方仍可提供召回。
 
 ### MCP 访问与遗忘申请
 

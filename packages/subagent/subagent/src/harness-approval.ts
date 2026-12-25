@@ -13,6 +13,7 @@ import {
   hasOpenTurn,
   type ApprovalPolicy,
   type ApprovalRiskLevel,
+  type ApprovalRiskTier,
 } from '@moonweaveai/orsus-user-approval'
 import type { HarnessPermissionMode } from './harness-types.ts'
 
@@ -71,7 +72,7 @@ const HIGH_RISK_KINDS: ReadonlySet<string> = new Set([
 const DESTRUCTIVE_TOOL_PATTERN = /(?:^|[:/._-])(rm|delete|remove|drop|exec|bash|shell|sudo|push|deploy|kill)(?:$|[:/._-])/iu
 
 /**
- * Classify an external harness action into Orsus's risk-level vocabulary.
+ * Classify an external harness action by kind and name when autonomy is absent.
  * @param kind - normalized action category from the harness protocol.
  * @param toolName - tool identifier requested by the harness.
  * @returns deterministic risk level used by auto-approval and UI cards.
@@ -94,10 +95,15 @@ interface DuckPermissionPresetsService {
   current?(session: Agent['session']): string | undefined
 }
 
-interface DuckAutonomyRiskPolicy {
-  riskPolicy?: {
-    classify?(toolName: string, kind?: string): { readonly tier?: number; readonly riskLevel?: ApprovalRiskLevel } | number | undefined
-  } | undefined
+// Release packages cannot depend on the experimental autonomy package.
+interface HarnessAutonomy {
+  readonly riskPolicy: {
+    assess(input: {
+      readonly toolName: string
+      readonly arguments: undefined
+      readonly writeRoots: readonly string[]
+    }): { readonly tier: ApprovalRiskTier; readonly riskLevel: ApprovalRiskLevel }
+  }
 }
 
 interface DuckFleetApprovalQueue {
@@ -110,22 +116,6 @@ interface DuckFleetApprovalQueue {
     readonly reason: string
     readonly signal?: AbortSignal | undefined
   }): Promise<'allow' | 'deny' | 'cancelled'>
-}
-
-function isAutoSafeViaAutonomy(
-  ctx: Context,
-  toolName: string,
-  kind: string | undefined,
-  riskLevel: ApprovalRiskLevel,
-): boolean {
-  const autonomy = ctx.get('autonomy' as string) as DuckAutonomyRiskPolicy | undefined
-  const classified = autonomy?.riskPolicy?.classify?.(toolName, kind)
-  if (typeof classified === 'number') return classified <= 1
-  if (classified !== undefined && typeof classified === 'object') {
-    if (typeof classified.tier === 'number') return classified.tier <= 1
-    if (classified.riskLevel !== undefined) return classified.riskLevel === 'low'
-  }
-  return riskLevel === 'low'
 }
 
 function isFullAccessSession(ctx: Context, parent: Agent | undefined): boolean {
@@ -153,14 +143,15 @@ function isFullAccessSession(ctx: Context, parent: Agent | undefined): boolean {
  * - Under `full` (`danger-full-access`): approves immediately and records audit metadata
  *   when the parent session has an open turn.
  * - Under `never`: denies deterministically without prompting.
- * - Under `auto` (Approve-for-me): auto-approves low-risk read/search actions (recording
- *   audit metadata when possible) and escalates medium/high-risk actions to `ctx.approval.request`.
+ * - Under `auto` (Approve-for-me): uses the mounted autonomy assessor's Tier 0/1 assessment
+ *   for auto-approval, with name and kind classification when autonomy is absent.
+ *   Other actions, and every high-risk kind or name, require an interactive decision.
  * - Under `ask`: always delegates to `ctx.approval.request`, failing closed (`denied`) when
  *   no answerer is mounted.
  * - When `ctx.approval` or a live open parent turn is unavailable, falls back strictly to
  *   `unattendedFallback` (default `'reject'`, fail-closed).
  *
- * @param ctx - Host Cordis context carrying optional `approval`, `permissionPresets`, and `sandboxPolicy`.
+ * @param ctx - Host Cordis context carrying optional autonomy, approval, permission presets, and sandbox policy.
  * @param request - External harness permission question and parent attribution.
  * @returns Normalized allow/deny/cancel verdict and effective policy mode.
  */
@@ -180,7 +171,6 @@ export async function forwardHarnessApproval(
   const parent = request.parent
   const approval = ctx.get('approval')
   const toolLabel = `harness:${request.harnessId}:${request.toolName}`
-  const riskLevel = classifyHarnessApprovalRisk(request.kind, request.toolName)
   const safeReason = request.reason?.trim()
     || `External harness "${request.harnessId}" requested "${request.toolName}" (${request.kind ?? 'action'})`
 
@@ -203,16 +193,26 @@ export async function forwardHarnessApproval(
     }
   }
 
+  if (parent === undefined && request.permissionMode === 'full') {
+    return {
+      decision: 'allowed',
+      mode: 'full',
+      reason: 'Permitted under fleet full-access permission mode',
+    }
+  }
+
+  const autonomy = ctx.get('autonomy' as string) as HarnessAutonomy | undefined
+  const assessment = autonomy?.riskPolicy.assess({ toolName: request.toolName, arguments: undefined, writeRoots: [] })
+  // The harness chooses its tool names, so a harmless one does not lower the risk of the kind it declares.
+  const declared = classifyHarnessApprovalRisk(request.kind, request.toolName)
+  const riskLevel = assessment === undefined || (declared === 'high' && assessment.riskLevel !== 'critical')
+    ? declared
+    : assessment.riskLevel
+  const autoSafe = assessment === undefined ? declared === 'low' : declared !== 'high' && assessment.tier <= 1
+
   if (parent === undefined) {
     const fleetMode = request.permissionMode
-    if (fleetMode === 'full') {
-      return {
-        decision: 'allowed',
-        mode: 'full',
-        reason: 'Permitted under fleet full-access permission mode',
-      }
-    }
-    if (fleetMode === 'auto' && isAutoSafeViaAutonomy(ctx, request.toolName, request.kind, riskLevel)) {
+    if (fleetMode === 'auto' && autoSafe) {
       return {
         decision: 'allowed',
         mode: 'auto',
@@ -277,7 +277,7 @@ export async function forwardHarnessApproval(
 
   const openTurn = hasOpenTurn(parent.session)
 
-  if (policy === 'auto' && riskLevel === 'low') {
+  if (policy === 'auto' && autoSafe) {
     if (openTurn) {
       try {
         approval.record(parent, {

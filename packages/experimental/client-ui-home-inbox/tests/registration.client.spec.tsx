@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Browser registration of the Home main panel and its sidebar entry. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import * as clientEntry from '../src/client/index.ts'
@@ -17,6 +17,7 @@ import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { MainPanelId, PanelInfo } from '@moonweaveai/orsus-client-ui-layout/client'
 import { peekId, peekPaths, registerPagePath, type PeekPaths, type ShowDetailCrumb } from '../src/client/paths.ts'
 import { home } from './home.support.client.ts'
+import { ShortcutRegistry } from '../../../client/shortcuts/src/client/registry.ts'
 import { workspaceStoreStub } from './workspace-store.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
@@ -72,6 +73,8 @@ async function setup(
     'sidebar.onboarding': { kind: 'single', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
     'shell.peek': { kind: 'keyed', scope: 'root' },
+    'shell.topbar': { kind: 'list', scope: 'root' },
+    'sidebar.right.chrome.leading': { kind: 'list', scope: 'root' },
   })
   const handle = withEntrypoint
     ? await runtime.mount(clientEntry)
@@ -225,34 +228,47 @@ describe('home shell commands', () => {
     stopFocus()
   })
 
-  it('routes non-workspace approvals via owned uiCommsOpenInboxItem to channel or session instead of Inbox', async () => {
+  it('opens any item on the Inbox page through uiCommsOpenInboxItem, holding the focus until the page listens', async () => {
     const shell = shellServices()
     const openChannel = vi.fn()
-    const openSession = vi.fn()
-    const store = workspaceStoreStub()
-    const base = {
-      rev: 1, agent: 'scout', body: 'body', status: 'open' as const, at: 1000, unread: true,
-      later: false, repeatable: true, dismissed: false, questions: [], actions: 0,
-    }
-    const items: InboxEntity[] = [
-      { ...base, id: 'in-chan' as never, kind: 'approval', title: 'Approve wave', channelId: 'ch-swarm', toolCall: { toolName: 'dispatch', sessionId: 'ses-sub-ch' } },
-      { ...base, id: 'in-cold' as never, kind: 'approval', title: 'Approve write', toolCall: { toolName: 'write_file', sessionId: 'ses-cold-1' } },
-      { ...base, id: 'in-sub' as never, kind: 'approval', title: 'Approve sub', toolCall: { toolName: 'dispatch', sessionId: 'ses-sub-1' } },
-      { ...base, id: 'in-task' as never, kind: 'review', title: 'Review task', category: 'task', task: 'T-1' },
-    ]
-    shell.sessions.set({ byId: { 'ses-sub-1': { origin: 'subagent', parentId: 'ses-parent-1' } as never } })
-    store.publish('inbox', { status: 'ready', refreshing: false, items, byId: new Map(items.map(item => [item.id, item])) })
-    const { runtime } = await setup(false, { ...shell.services(), uiCommsOpenChannel: openChannel, uiWorkspace: { openSession } }, store)
+    const { runtime } = await setup(false, { ...shell.services(), uiCommsOpenChannel: openChannel })
     const openInboxItem = runtime.ctx.get('uiCommsOpenInboxItem') as (id: string) => void
     openInboxItem('in-chan')
-    expect(openChannel).toHaveBeenCalledWith('ch-swarm')
-    openInboxItem('in-cold')
-    expect(shell.selectPanel).toHaveBeenLastCalledWith(null)
-    expect(openSession).toHaveBeenLastCalledWith('ses-cold-1')
-    openInboxItem('in-sub')
-    expect(openSession).toHaveBeenLastCalledWith({ parentSessionId: 'ses-parent-1', childSessionId: 'ses-sub-1', mode: 'continuable' })
-    openInboxItem('in-task')
     expect(shell.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
+    expect(openChannel).not.toHaveBeenCalled()
+    const entry = runtime.slots.entries('main').find(candidate => 'key' in candidate.options && candidate.options.key === INBOX_PANEL)
+    const inject = entry?.inject as () => {
+      onFocusItem: (listener: (id: string) => void) => () => void
+      onOpenSource: (item: InboxEntity) => void
+      onOpenAgentSettings?: () => void
+    }
+    const focused: string[] = []
+    const stop = inject().onFocusItem((id) => { focused.push(id) })
+    openInboxItem('in-task')
+    expect(focused).toEqual(['in-chan', 'in-task'])
+    inject().onOpenSource({ id: 'in-chan', channelId: 'ch-swarm' } as InboxEntity)
+    expect(openChannel).toHaveBeenCalledWith('ch-swarm')
+    expect(inject().onOpenAgentSettings).toBeUndefined()
+    stop()
+  })
+
+  it('hands the Inbox panel the Space member directory, empty without one', async () => {
+    const members = [{ principalId: 'p-1', name: 'Ming', human: true }]
+    const stop = vi.fn()
+    const directory = { getSnapshot: () => ({ members }), subscribe: () => stop }
+    const source = async (services: Record<string, unknown>) => {
+      const { runtime } = await setup(false, services)
+      const entry = runtime.slots.entries('main').find(candidate => 'key' in candidate.options && candidate.options.key === INBOX_PANEL)
+      return (entry!.inject!() as {
+        hooks: { members: { getSnapshot: () => unknown; subscribe: (listener: () => void) => () => void } }
+      }).hooks.members
+    }
+    const held = await source({ uiSpaceMembers: directory })
+    expect(held.getSnapshot()).toBe(members)
+    expect(held.subscribe(() => undefined)).toBe(stop)
+    const none = await source({})
+    expect(none.getSnapshot()).toEqual([])
+    expect(() => { none.subscribe(() => undefined)() }).not.toThrow()
   })
 
   it('hands the Home panel a sign-in opener that uses the members service', async () => {
@@ -274,10 +290,10 @@ describe('home shell commands', () => {
     const navigateSetup = vi.fn()
     const noLayout = await setup(false, { uiSpaceNavigateSetup: navigateSetup })
     act(() => { noLayout.store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [{ id: 'invite', done: false }] } })) })
-    const pillNoLayout = noLayout.runtime.renderSlot('sidebar.onboarding', { wide: true })
-    fireEvent.click(await pillNoLayout.view.findByRole('button', { name: /1/ }))
+    const pillNoLayout = noLayout.runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    fireEvent.click(await pillNoLayout.view.findByRole('button', { name: en['onboarding.title'] }))
     fireEvent.click(pillNoLayout.view.getByRole('button', { name: en['step.invite'] }))
-    expect(navigateSetup).toHaveBeenCalledWith('members')
+    expect(navigateSetup).toHaveBeenCalledWith('members-invite')
     cleanup()
     // Onboarding with work-projects panel and layout
     const shell = shellServices()
@@ -286,10 +302,120 @@ describe('home shell commands', () => {
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'work-projects' as MainPanelId }, () => null))
     } })
     act(() => { withProj.store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [{ id: 'project', done: false }] } })) })
-    const pillProj = withProj.runtime.renderSlot('sidebar.onboarding', { wide: true })
-    fireEvent.click(await pillProj.view.findByRole('button', { name: /1/ }))
+    const pillProj = withProj.runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    fireEvent.click(await pillProj.view.findByRole('button', { name: en['onboarding.title'] }))
     fireEvent.click(pillProj.view.getByRole('button', { name: en['step.project'] }))
     expect(shell.selectPanel).toHaveBeenCalledWith('work-projects')
+  })
+
+  it('clears the recently opened pages from the command palette and restores them on Undo', async () => {
+    window.localStorage.setItem('orsus.home.recent-pages', JSON.stringify({ me: [{ to: '#/work-projects', label: 'Projects' }] }))
+    const items: { id: string; onSelect: () => void }[] = []
+    const { runtime, store } = await setup(false, {
+      commandPalette: { registerItem: (item: { id: string; onSelect: () => void }) => { items.push(item); return () => {} } },
+    })
+    act(() => { store.publish('home', readyHome()) })
+    await vi.waitFor(() => { expect(items.map(item => item.id)).toContain('home:clear-recent') })
+    runtime.renderSlot('shell.overlay', {})
+    act(() => { items.find(item => item.id === 'home:clear-recent')!.onSelect() })
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['recent.undo'] }))
+    expect(window.localStorage.getItem('orsus.home.recent-pages')).toContain('#/work-projects')
+    window.localStorage.clear()
+  })
+
+  it('records the pages a member opens, offers them on Home, and leaves the list alone when there is nothing to clear', async () => {
+    window.localStorage.clear()
+    const items: { id: string; onSelect: () => void }[] = []
+    const openSection = vi.fn()
+    const { runtime, store, showPanel } = await setup(false, {
+      commandPalette: { registerItem: (item: { id: string; onSelect: () => void }) => { items.push(item); return () => {} } },
+      settingsNavigation: { openSection },
+    })
+    await vi.waitFor(() => { expect(items.map(item => item.id)).toContain('home:clear-recent') })
+    const clear = () => { act(() => { items.find(item => item.id === 'home:clear-recent')!.onSelect() }) }
+    runtime.renderSlot('shell.overlay', {})
+    // Before Home has loaded there is no member whose pages could be cleared or recorded.
+    window.location.hash = '#/work-projects'
+    await act(async () => { showPanel(PANEL_ID); await Promise.resolve() })
+    clear()
+    act(() => { store.publish('home', readyHome({ layout: { order: ['recent'], hidden: [] } })) })
+    clear()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => { showPanel(INBOX_PANEL); await Promise.resolve() })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    window.location.hash = '#/home'
+    fireEvent.click(await slot.view.findByRole('button', { name: /Inbox/ }))
+    expect(window.location.hash).toBe('#/work-projects')
+
+    vi.useFakeTimers()
+    try {
+      clear()
+      expect(screen.getByRole('alert').textContent).toContain(en['recent.cleared'])
+      expect(slot.view.getByText(en['pickup.empty'])).toBeTruthy()
+      act(() => { vi.advanceTimersByTime(4_000) })
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      window.localStorage.clear()
+      window.location.hash = ''
+    }
+
+    const inbox = runtime.slots.entries('main').find(entry => 'key' in entry.options && entry.options.key === INBOX_PANEL)
+    ;(inbox!.inject!() as { onOpenAgentSettings: () => void }).onOpenAgentSettings()
+    expect(openSection).toHaveBeenCalledWith(expect.any(String))
+  })
+
+  it('titles notices and requests in the reader language on Home', async () => {
+    const { runtime, store } = await setup()
+    const from = { id: 'a1', name: 'Ada', kind: 'agent' as const }
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    act(() => { store.publish('home', readyHome({ needs: [
+      { id: 'n1', title: 'stored', kind: 'decision', from, at: 1, snoozable: true, activity: { verb: 'taskCreated', actor: 'Ada', title: 'Ship' } },
+      { id: 'n2', title: 'stored', kind: 'approval', from, at: 1, snoozable: false,
+        request: { action: 'x', text: { key: 'people.plugin-enabled', params: { name: 'Mail', on: true } } } },
+    ] })) })
+    expect(await slot.view.findByText('Turn on the plugin "Mail"')).toBeTruthy()
+    expect(slot.view.getAllByText(/Created task.*Ship/).length).toBeGreaterThan(0)
+  })
+
+  it('opens an Inbox entry of the activity panel on the Inbox page and a Session entry in that Session', async () => {
+    const shell = shellServices()
+    const openSession = vi.fn()
+    const { runtime } = await setup(false, { ...shell.services(), uiWorkspace: { openSession } })
+    const entry = await vi.waitFor(() => {
+      const found = runtime.slots.entries('sidebar.right.chrome.leading')[0]
+      expect(found).toBeDefined()
+      return found!
+    })
+    const props = entry.inject!() as {
+      onOpenTarget: (target: { kind: 'inbox'; itemId: string } | { kind: 'session'; sessionId: string }) => void
+    }
+    props.onOpenTarget({ kind: 'session', sessionId: 's-7' })
+    expect(openSession).toHaveBeenCalledWith('s-7')
+    props.onOpenTarget({ kind: 'inbox', itemId: 'item-9' })
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
+    const inbox = runtime.slots.entries('main').find(candidate => 'key' in candidate.options && candidate.options.key === INBOX_PANEL)
+    const focused: string[] = []
+    ;(inbox!.inject!() as { onFocusItem: (listener: (id: string) => void) => () => void }).onFocusItem((id) => { focused.push(id) })()
+    expect(focused).toEqual(['item-9'])
+  })
+
+  it('loads person records so stored portraits show before the Inbox opens', async () => {
+    const { store } = await setup()
+    await vi.waitFor(() => { expect(store.load).toHaveBeenCalledWith('person') })
+  })
+
+  it('lists the quick capture shortcut under its translated name', async () => {
+    const registry = new ShortcutRegistry('web', 'macos')
+    const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
+    await setup(false, {
+      shortcuts: { register: registry.register.bind(registry), catalog: registry.catalog },
+      layout: { panelInfo, selectPanel: () => {} },
+    })
+    await vi.waitFor(() => {
+      expect(registry.catalog.getSnapshot().map(row => row.label)).toContain(en['capture.label'])
+    })
   })
 
   it('files a captured task through the capture action, under a live member access only', async () => {
@@ -323,10 +449,10 @@ describe('home shell commands', () => {
     act(() => { store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [
       { id: 'agent', done: false }, { id: 'task', done: false }, { id: 'invite', done: false }, { id: 'project', done: false }, { id: 'folder', done: false },
     ] } })) })
-    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
-    fireEvent.click(await pill.view.findByRole('button', { name: new RegExp(en['onboarding.left'].replace('{count}', '5')) }))
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    fireEvent.click(await pill.view.findByRole('button', { name: en['onboarding.title'] }))
     for (const step of ['invite', 'folder', 'project', 'task', 'agent'] as const) fireEvent.click(pill.view.getByRole('button', { name: en[`step.${step}`] }))
-    expect(shell.navigateSetup.mock.calls.map(call => call[0])).toEqual(['members', 'settings', 'project'])
+    expect(shell.navigateSetup.mock.calls.map(call => call[0])).toEqual(['members-invite', 'settings', 'project'])
     expect(shell.selectPanel.mock.calls.map(call => call[0])).toEqual([PANEL_ID, 'org-chart'])
     expect(shell.visits).toHaveLength(5)
     shell.visits[0]!.restore()
@@ -336,8 +462,8 @@ describe('home shell commands', () => {
   it('leaves out the step destinations the Host cannot reach, and sends the agent step to Home without an org chart', async () => {
     const { runtime, store } = await setup()
     act(() => { store.publish('home', readyHome()) })
-    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
-    fireEvent.click(await pill.view.findByRole('button', { name: new RegExp(en['onboarding.left'].replace('{count}', '4')) }))
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    fireEvent.click(await pill.view.findByRole('button', { name: en['onboarding.title'] }))
     expect(pill.view.getByRole('button', { name: en['step.task'] }).hasAttribute('disabled')).toBe(true)
     expect(pill.view.getByRole('button', { name: en['step.invite'] }).hasAttribute('disabled')).toBe(true)
   })
@@ -346,8 +472,8 @@ describe('home shell commands', () => {
     const shell = shellServices()
     const { runtime, store } = await setup(false, shell.services())
     act(() => { store.publish('home', readyHome({ onboarding: { dismissed: false, steps: [{ id: 'agent', done: false }] } })) })
-    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
-    fireEvent.click(await pill.view.findByRole('button', { name: /1/ }))
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    fireEvent.click(await pill.view.findByRole('button', { name: en['onboarding.title'] }))
     fireEvent.click(pill.view.getByRole('button', { name: en['step.agent'] }))
     expect(shell.selectPanel).toHaveBeenLastCalledWith(PANEL_ID)
   })
@@ -435,10 +561,10 @@ describe('header paths', () => {
       getSnapshot: () => ({ signal: undefined, revision }),
       subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     })
-    let group = 'Group'
+    let group: string | undefined = 'Group'
     let commands!: { show: ShowDetailCrumb; headings: PeekPaths }
     await runtime.mount({ inject: ['locale', 'breadcrumbs', 'uiSpaceMemberAccess'], apply: (ctx) => {
-      const labels = () => ({ group, panel: 'Inbox' })
+      const labels = () => ({ ...group === undefined ? {} : { group }, panel: 'Inbox' })
       commands = { show: registerPagePath(ctx, 'inbox' as MainPanelId, labels), headings: peekPaths(ctx, labels, () => 'Item') }
     } })
     const labels = () => breadcrumbs.current.getSnapshot().map(crumb => crumb.label)
@@ -463,9 +589,13 @@ describe('header paths', () => {
     revision += 1
     for (const listener of listeners) listener()
     expect(names().at(-1)).toBe('Item')
+    // A page that belongs to no sidebar group has no group crumb.
+    group = undefined
+    act(() => { locale.setLocale('en') })
+    expect(names()).toEqual(['Inbox', 'Item'])
   })
 
-  it('routes Home needs clicks directly to Messages channel, cold Work Session, subagent Session, or Inbox', async () => {
+  it('opens every Home need on the Inbox page', async () => {
     const selectPanel = vi.fn()
     const openChannel = vi.fn()
     const openSession = vi.fn()
@@ -530,23 +660,28 @@ describe('header paths', () => {
     expect(injected).toBeDefined()
 
     injected!.openItem('n-chan')
-    expect(openChannel).toHaveBeenCalledWith('ch-swarm')
-    expect(focused).toEqual([])
-
-    injected!.openItem('n-cold')
-    expect(selectPanel).toHaveBeenCalledWith(null)
-    expect(openSession).toHaveBeenCalledWith('ses-cold')
-
-    injected!.openItem('n-sub')
-    expect(openSession).toHaveBeenCalledWith({
-      parentSessionId: 'ses-parent',
-      childSessionId: 'ses-sub',
-      mode: 'continuable',
-    })
-
     injected!.openItem('n-domain')
     expect(selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
-    expect(focused).toEqual(['n-domain'])
+    expect(focused).toEqual(['n-chan', 'n-domain'])
+    expect(openChannel).not.toHaveBeenCalled()
+    expect(openSession).not.toHaveBeenCalled()
     stopFocus?.()
+  })
+
+  it('registers Customize Home in shell.topbar and opens the customize dialog on Home', async () => {
+    const selectPanel = vi.fn()
+    const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: PANEL_ID })
+    const { runtime, store } = await setup(false, { layout: { selectPanel, panelInfo } })
+    const hasHomeTopbar = runtime.slots.entries('shell.topbar').some(
+      entry => entry.locale === 'home' && 'id' in entry.options && entry.options.id === 'home.actions',
+    )
+    expect(hasHomeTopbar).toBe(true)
+    act(() => {
+      store.publish('home', { status: 'ready', refreshing: false, byId: new Map(), items: [{ id: 'me', ...home() }] })
+    })
+    const topbar = runtime.renderSlot('shell.topbar', {})
+    runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await topbar.view.findByRole('button', { name: en.customize }))
+    expect(await screen.findByRole('dialog', { name: en.customize })).toBeTruthy()
   })
 })

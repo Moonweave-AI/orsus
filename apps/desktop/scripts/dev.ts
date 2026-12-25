@@ -50,7 +50,7 @@ const REQUIRED_DEV_BUNDLES = [
   '@moonweaveai/orsus-web-app',
   ORG_PROFILE_PACKAGE,
 ] as const
-const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this dsh profile, applied after every bundle layer:
+const PROFILE_PATCH_TEMPLATE = `# Your patch layer for this orsus profile, applied after every bundle layer:
 # a top-level YAML array of loader patch entries (id-targeted config
 # overrides, disables, and insert lists; \`!!js\` expressions allowed).
 []
@@ -449,7 +449,7 @@ export function ensureDevelopmentOrgProfile(home: string, repositoryRoot: string
     }
     manifest = { ...parsed }
   } else {
-    manifest = { name: 'dsh-profile-desktop', private: true }
+    manifest = { name: 'orsus-profile-desktop', private: true }
   }
   const normalizeBundleName = (name: string): string => (
     name === '@moonweaveai/dsh'
@@ -655,9 +655,7 @@ async function main(): Promise<void> {
       )
     }
   }
-  if (process.env.ORSUS_DESKTOP_MINIMAL !== '1') {
-    ensureDevelopmentOrgProfile(locations.home, REPOSITORY_ROOT)
-  }
+  ensureDevelopmentOrgProfile(locations.home, REPOSITORY_ROOT)
   await launchElectron(locations, projectDir)
 }
 

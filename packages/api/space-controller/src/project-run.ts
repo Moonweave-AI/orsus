@@ -1,4 +1,4 @@
-/** Durable native project execution and scoped runtime admission. @module dsh-api-space-controller/project-run */
+/** Durable native project execution and scoped runtime admission. @module orsus-api-space-controller/project-run */
 
 import { createHash } from 'node:crypto'
 import { Context, Service } from '@moonweaveai/cordis'
@@ -985,6 +985,8 @@ export class NativeProjectRuns extends Service {
         .every(dependency => registry.isTaskDependencySatisfied(dependency, record.authorizer))
       const missingWorker = open !== undefined && (open.phase === 'running' || open.phase === 'starting')
         && (open.sessionId === null || this.ctx.agents.get(SessionId(open.sessionId)) === undefined
+          // A finished worker can unload before the outcome of its last turn is stored.
+          && !this.ctx.spaceController.isSettling(open.sessionId)
           && !this.producerContinuations.hasPendingDelivery(record.id, open.id, open.sessionId))
       const reviewSource = this.reviewSource(record, id, state)
       const reviewing = this.ctx.nativeReviews.list(id).some(review =>

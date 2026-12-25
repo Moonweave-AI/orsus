@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { inspectDshPackageLicenses } from './verify-orsus-package-licenses.ts'
+import { inspectOrsusPackageLicenses } from './verify-orsus-package-licenses.ts'
 
 const roots: string[] = []
 
@@ -27,8 +27,8 @@ function createWorkspace(): string {
   return root
 }
 
-describe('DSH package license gate', () => {
-  it('checks root, unhyphenated CLI, and dsh-prefixed package names while ignoring other families', () => {
+describe('Orsus package license gate', () => {
+  it('checks root, unhyphenated CLI, and orsus-prefixed package names while ignoring other families', () => {
     const root = createWorkspace()
     writeManifest(root, 'apps/cli/package.json', { name: '@moonweaveai/orsus', license: 'MIT' })
     writeManifest(root, 'packages/core/agent/package.json', {
@@ -40,7 +40,7 @@ describe('DSH package license gate', () => {
       license: 'BSD-3-Clause',
     })
 
-    expect(inspectDshPackageLicenses(root)).toEqual({
+    expect(inspectOrsusPackageLicenses(root)).toEqual({
       packageCount: 3,
       failures: [
         'packages/core/agent/package.json: @moonweaveai/orsus-agent must declare "license": "MIT"; found "BSD-3-Clause".',
@@ -52,7 +52,7 @@ describe('DSH package license gate', () => {
     const root = createWorkspace()
     writeManifest(root, 'packages/core/agent/package.json', { name: '@moonweaveai/orsus-agent' })
 
-    expect(inspectDshPackageLicenses(root).failures).toEqual([
+    expect(inspectOrsusPackageLicenses(root).failures).toEqual([
       'packages/core/agent/package.json: @moonweaveai/orsus-agent must declare "license": "MIT"; found undefined.',
     ])
   })

@@ -35,8 +35,7 @@ const LONG_MODEL = 'Orsus-V4-Flash-Vision-Exp'
 /** Observe painted controls rather than the composer's internal compact flag. */
 async function controlLayout(page: Page) {
   return page.getByRole('button', { name: /Select model/ }).evaluate((trigger) => {
-    const card = trigger.closest('[data-composer-card]')
-    const row = Array.from(card?.children ?? []).find(child => child.contains(trigger))
+    const row = trigger.closest('[data-composer-footer]')
     if (!(row instanceof HTMLElement)) throw new Error('composer control row is missing')
     const visible = (element: Element): boolean => {
       const style = getComputedStyle(element)
@@ -51,7 +50,8 @@ async function controlLayout(page: Page) {
       .map(button => button.getBoundingClientRect())
     return {
       width: rect.width,
-      text: visible(label),
+      fullName: visible(label) && label.scrollWidth <= label.clientWidth,
+      name: visible(label),
       icon: visible(icon),
       singleLine: controls.length > 1
         && Math.max(...controls.map(box => box.top)) < Math.min(...controls.map(box => box.bottom)),
@@ -71,7 +71,8 @@ async function resizeControls(page: Page, width: number): Promise<void> {
       await new Promise<void>((resolve) => { requestAnimationFrame(() => { resolve() }) })
       const current = card.getBoundingClientRect().width
       stable = Math.abs(current - previous) < 0.01 ? stable + 1 : 0
-      if (stable >= 5) return
+      // The sidebar leaves its column some frames after the window passes a layout width.
+      if (stable >= 20) return
       previous = current
     }
     throw new Error('composer width did not settle')
@@ -87,9 +88,9 @@ async function selectModel(page: Page, name: string): Promise<void> {
   await expect.poll(() => trigger.getAttribute('title')).toMatch(new RegExp(`^${name}(?: ·|$)`))
 }
 
-/** A compact decision must remain stable across observer deliveries and paints. */
-async function expectControlLayout(page: Page, compact: boolean): Promise<void> {
-  const expected = { text: !compact, icon: compact, singleLine: true, contained: true }
+/** The layout must remain stable across observer deliveries and paints. */
+async function expectControlLayout(page: Page, shortened: boolean): Promise<void> {
+  const expected = { name: true, icon: false, fullName: !shortened, singleLine: true, contained: true }
   await expect.poll(() => controlLayout(page), { timeout: 10_000 }).toMatchObject(expected)
   for (let frame = 0; frame < 6; frame += 1) {
     await page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => { resolve() }) }))
@@ -125,7 +126,7 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     await scaffold?.close()
   })
 
-  it('keeps controls clickable and collapses model text only when the row needs space', async () => {
+  it('keeps controls clickable and shortens the model name only when the line needs space', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plan-narrow-viewport'))
     const input = page.locator('[data-composer-input]').first()
     await input.waitFor({ timeout: 10_000 })
@@ -198,22 +199,21 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     await selectModel(page, LONG_MODEL)
     await expectControlLayout(page, false)
 
-    // Find the content-dependent transition on this platform's fonts, never a
-    // committed pixel threshold. The old 360px rule cannot satisfy this case.
+    // Find the content-dependent transition on this platform's fonts, never a committed pixel threshold.
     let narrowViewport: number | undefined
-    for (let width = 1100; width >= 650; width -= 10) {
+    for (let width = 700; width >= 420; width -= 10) {
       await resizeControls(page, width)
       const layout = await controlLayout(page)
-      if (layout.width > 360 && layout.icon && !layout.text) {
+      if (layout.name && !layout.fullName) {
         narrowViewport = width
         break
       }
     }
-    expect(narrowViewport, 'long model collapses while the row is wider than 360px').toBeDefined()
-    if (narrowViewport === undefined) throw new Error('no content-driven collapse above 360px')
+    expect(narrowViewport, 'a long model name is shortened once the line runs out of space').toBeDefined()
+    if (narrowViewport === undefined) throw new Error('the model name was never shortened')
     await expectControlLayout(page, true)
-    const collapsed = await controlLayout(page)
-    const narrowRowWidth = collapsed.width
+    const narrow = await controlLayout(page)
+    const narrowRowWidth = narrow.width
     expect(await trigger.getAttribute('aria-label')).toContain(LONG_MODEL)
     expect(await trigger.getAttribute('title')).toContain(LONG_MODEL)
     expect(await trigger.getAttribute('aria-label')).toMatch(/high/i)
@@ -232,7 +232,9 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     await expectControlLayout(page, true)
     await chip.click()
     await expect.poll(() => chip.count()).toBe(0)
-    await expectControlLayout(page, false)
+    // The control stays in the row to turn Plan mode on again, so switching Plan mode off frees no room.
+    await page.getByRole('button', { name: 'Turn on plan mode', exact: true }).waitFor()
+    await expectControlLayout(page, true)
     const withoutPlan = await controlLayout(page)
     await input.fill('/plan ')
     await input.press('Enter')
@@ -243,13 +245,13 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     const golden = [
       ...layoutGolden,
       '',
-      '## Content-driven model collapse',
+      '## Long model name in a narrow line',
       '',
-      `- Model icon replaces text above a 360px row: ${String(collapsed.width > 360 && collapsed.icon && !collapsed.text)}`,
-      `- Compact controls share a line and stay within the row: ${String(collapsed.singleLine && collapsed.contained)}`,
-      `- Shorter model restores text at the same width: ${String(shorter.width === collapsed.width && shorter.text && !shorter.icon)}`,
-      `- Widening restores model text: ${String(widened.text && !widened.icon)}`,
-      `- Removing the plan chip restores model text: ${String(withoutPlan.text && !withoutPlan.icon)}`,
+      `- The name is shortened, never replaced by an icon: ${String(narrow.name && !narrow.fullName && !narrow.icon)}`,
+      `- The controls share one line and stay within it: ${String(narrow.singleLine && narrow.contained)}`,
+      `- A shorter name shows in full at the same width: ${String(shorter.width === narrow.width && shorter.fullName)}`,
+      `- Widening shows the long name in full: ${String(widened.fullName)}`,
+      `- Turning Plan mode off leaves the line as it is: ${String(withoutPlan.name && !withoutPlan.fullName && withoutPlan.singleLine)}`,
     ].join('\n').trimEnd()
     await compareOrRefreshGolden(LAYOUT_EXPECTED, golden, MODE)
     expect(tripwire.pageErrors).toEqual([])

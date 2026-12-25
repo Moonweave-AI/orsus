@@ -108,7 +108,8 @@ async function mountEngine(options: { readonly withLlm?: boolean } = {}): Promis
               ? { sufficient: true, gap_queries: [] }
               : { episodes: [], assertions: [] }
           yield { type: 'text-delta', text: JSON.stringify(reply) }
-          yield { type: 'finish', reason: { kind: 'stop' }, usage: { inputTokens: 10, outputTokens: 8 } }
+          yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 8 } }
+          yield { type: 'finish', reason: { kind: 'stop' } }
         },
       }),
     })

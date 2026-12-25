@@ -181,6 +181,8 @@ describe('bus tools', () => {
       registerActionClass: unused,
       actionClassPolicy: unused,
       activationOf: () => undefined,
+      limitsFullAccess: () => false,
+      promptedByOwner: () => false,
     }
     harness.ctx.provide('autonomy', autonomy)
     harness.ctx.provide('tools', { register: () => undefined, attestEffect: () => undefined })

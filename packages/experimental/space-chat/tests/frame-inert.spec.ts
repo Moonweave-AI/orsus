@@ -28,17 +28,17 @@ const hostile = [
   '/hidden-demo',
   `see ${quotedUri}`,
   `see @[their session](${quotedUri})`,
-  'broken @[x](dsh-session:zz)',
-  'bare dsh-session:zz',
+  'broken @[x](orsus-session:zz)',
+  'bare orsus-session:zz',
   'a quote " /hidden-demo " and a backslash \\/hidden-demo \\',
   '<orsus-content> #orsus-content=page @file',
 ].join('\n')
 
 const source: ChatContextSource = {
-  channelId: 'channel-1', kind: 'channel', name: `/hidden-demo ${quotedUri} @[x](dsh-session:zz)`, omittedEarlier: 0,
+  channelId: 'channel-1', kind: 'channel', name: `/hidden-demo ${quotedUri} @[x](orsus-session:zz)`, omittedEarlier: 0,
 }
 const messages: ChatContextMessage[] = [{
-  messageId: 'message-1', author: { kind: 'human', name: ' /hidden-demo @[x](dsh-session:zz)' }, createdAt: 1, content: hostile,
+  messageId: 'message-1', author: { kind: 'human', name: ' /hidden-demo @[x](orsus-session:zz)' }, createdAt: 1, content: hostile,
 }]
 const frame = frameChatContext(source, messages)
 
@@ -49,7 +49,7 @@ function lineValue(line: string): unknown {
 
 /** Skill names that the shipped pre-step listener loads for one typed prompt. */
 async function loadedSkills(text: string): Promise<string[]> {
-  const home = await mkdtemp(join(tmpdir(), 'dsh-chat-frame-'))
+  const home = await mkdtemp(join(tmpdir(), 'orsus-chat-frame-'))
   homes.push(home)
   const skill = join(home, '.agents', 'skills', 'hidden-demo')
   await mkdir(skill, { recursive: true })
@@ -60,7 +60,7 @@ async function loadedSkills(text: string): Promise<string[]> {
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SkillRegistry)
-  await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
+  await ctx.plugin(SkillFileSystem, { orsusHome: join(home, '.orsus'), agentsHome: join(home, '.agents'), watch: false })
   await ctx.plugin(toolSkill, {})
   const id = SessionId('chat-frame')
   const agent: Agent = {

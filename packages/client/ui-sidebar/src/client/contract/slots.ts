@@ -24,6 +24,8 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     'sidebar.actions': { kind: 'list'; scope: 'root'; owner: SidebarSettingsOwnerProps }
     /** Non-interactive notification inside the collapsed sidebar expand button. */
     'sidebar.toggle.badge': { kind: 'single'; scope: 'root'; owner: Record<never, never> }
+    /** Non-interactive notification inside the frame-leading button that reopens a hidden sidebar. */
+    'shell.leading.badge': { kind: 'single'; scope: 'root'; owner: Record<never, never> }
     /**
      * Brand mark rendered in the expanded brand row and collapsed rail.
      * Declared by this package's `sidebar` entry; deployments may replace
@@ -60,10 +62,10 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
      */
     'sidebar.recent': { kind: 'single'; scope: 'root'; owner: SidebarSectionOwnerProps }
     /**
-     * Getting-started progress, pinned above the account row. The occupant renders its own collapsed pill and
-     * expanded checklist and nothing when setup is complete or dismissed.
+     * Getting-started entry beside Settings in the account row. The occupant renders its own button there, its
+     * expanded checklist into `checklistHost`, and nothing when setup is complete or dismissed.
      */
-    'sidebar.onboarding': { kind: 'single'; scope: 'root'; owner: SidebarSettingsOwnerProps }
+    'sidebar.onboarding': { kind: 'single'; scope: 'root'; owner: SidebarOnboardingOwnerProps }
     /**
      * Navigation sections below Work in the global sidebar column. Each registrant
      * owns its section content and uses the supplied geometry to render its rail control.
@@ -141,7 +143,7 @@ export interface SidebarPanelViewOwnerProps {
 export interface SidebarSectionOwnerProps {
   /** Shell fold-state output: wide renders the full browser, rail the icon column. */
   wide: boolean
-  /** Rail icons request expansion; the browser rides the wide flip for focus. */
+  /** Expands a collapsed sidebar, also while it is still fading out; does nothing when it is expanded. */
   expandSidebar: () => void
   /** Dismiss the responsive drawer after activating a route inside it. */
   dismissDrawer?: () => void
@@ -154,6 +156,12 @@ export interface SidebarSectionOwnerProps {
 export interface SidebarSettingsOwnerProps {
   /** Whether the sidebar renders wide content. */
   wide: boolean
+}
+
+/** Owner share of the getting-started seat: the column state and the place for the expanded checklist. */
+export interface SidebarOnboardingOwnerProps extends SidebarSettingsOwnerProps {
+  /** Element above the account row that holds the expanded checklist; null until the sidebar mounts. */
+  checklistHost: HTMLElement | null
 }
 
 /** The command launcher receives the sidebar width and the drawer dismissal when present. */
@@ -192,6 +200,12 @@ export type SidebarPlacesInjected = {
   }
 }
 
+/** Accessible name and hover text of the search the Session search shortcut opens. */
+export interface SidebarSearchEntry {
+  readonly label: () => string
+  readonly tooltip: () => string
+}
+
 /**
  * Registrant-private injected share (arrives via the register inject
  * factory). The renderer binds the panel metadata source to usePanels.
@@ -199,12 +213,14 @@ export type SidebarPlacesInjected = {
 export type SidebarRootInjected = {
   /**
    * Start a New Session: with a workspace, reuse-or-create its blank session
-   * and open it; without one, inherit the current Session Workspace, then the
-   * recent Workspace, or clear into the New Session pure view when none exist.
+   * and open it; without one, use `sessionTarget`, or clear into the New Session
+   * pure view when there is none.
    */
   startSession: (workspaceId?: WorkspaceId) => void
   /** Toggle the sidebar column through the layout service. */
   toggleSidebar: () => void
+  /** Open the search that the Session search shortcut opens. */
+  openSearch: () => void
   /** Select the global panel addressed by a sidebar row. */
   selectPanel: (id: MainPanelId) => void
   /**
@@ -218,6 +234,12 @@ export type SidebarRootInjected = {
     panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
     shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
     navIds: ObservableSnapshot<readonly string[]>
+    /** Workspace a New Session starts in, named beside the command; undefined while none is available. */
+    sessionTarget: ObservableSnapshot<{ readonly label: string; readonly path: string } | undefined>
+    /** Wording of the registered search; undefined until one is named. */
+    searchEntry: ObservableSnapshot<SidebarSearchEntry | undefined>
+    /** Session search was asked for and the Session list has not opened it yet. */
+    searchRequested: ObservableSnapshot<boolean>
   }
 }
 

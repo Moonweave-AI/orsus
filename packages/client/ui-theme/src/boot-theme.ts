@@ -3,29 +3,42 @@
  * render embeds the current durable built-in preference, font sizes, and
  * font-family lists. Head CSS colors the document canvas before script
  * execution; the body script installs the palette selector and font variables
- * that the client presenters adopt.
+ * that the client presenters adopt. A member's own mode is known only to the
+ * browser at this point, from its last visit.
  */
 
 import type { IndexInjection } from '@moonweaveai/orsus-host-webserver'
 import { appearanceTokens } from './appearance-tokens.ts'
+import { MEMBER_APPEARANCE_CACHE_KEY } from './member-appearance.ts'
 import {
-  DEFAULT_ACCENT, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable, normalizeFontFamily,
+  DEFAULT_ACCENT, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, THEME_PREFERENCES,
+  fontFamilyVariable, normalizeFontFamily,
   type FontFamilies, type FontSizes, type ThemeAccent, type ThemeDensity, type ThemePreference,
 } from './theme-settings.ts'
 
-const LIGHT_BACKGROUND = '#f4f4f6'
-const DARK_BACKGROUND = '#09090b'
+/** The window frame (`--dsw-bg-chrome`) of each default palette, so the first paint equals the mounted shell. */
+const LIGHT_BACKGROUND = '#f6f6f8'
+const DARK_BACKGROUND = '#0b0b0d'
 
 /** CSS that colors the document canvas before any script executes. */
 function bootThemeStyle(preference: ThemePreference): string {
   const light = `:root{color-scheme:light}body{background-color:${LIGHT_BACKGROUND};--dsw-boot-bg:${LIGHT_BACKGROUND}}`
   const dark = `:root{color-scheme:dark}body{background-color:${DARK_BACKGROUND};--dsw-boot-bg:${DARK_BACKGROUND}}`
-  if (preference === 'light') return light
-  if (preference === 'dark') return dark
-  return `${light}@media(prefers-color-scheme:dark){${dark}}`
+  // The body script names the scheme it resolved; `:where` keeps these rules as weak as the ones above.
+  const resolved = (['light', 'dark'] as const).map((scheme) => {
+    const background = scheme === 'dark' ? DARK_BACKGROUND : LIGHT_BACKGROUND
+    const root = `:where([data-ds-boot-scheme=${scheme}])`
+    return `${root}:root{color-scheme:${scheme}}${root} body{background-color:${background};--dsw-boot-bg:${background}}`
+  }).join('')
+  if (preference === 'light') return light + resolved
+  if (preference === 'dark') return dark + resolved
+  return `${light}@media(prefers-color-scheme:dark){${dark}}${resolved}`
 }
 
-/** Build the body script that installs the palette selector, layout width, and font variables. */
+/**
+ * Build the body script that installs the palette selector, layout width, and font variables.
+ * The mode this browser last applied for a member replaces the Host preference; blocked or unreadable storage keeps it.
+ */
 function bootThemeBodyScript(
   preference: ThemePreference, fontSizes: FontSizes, fontFamilies: FontFamilies,
   density: ThemeDensity, accent: ThemeAccent, fullWidth: boolean,
@@ -56,12 +69,17 @@ function bootThemeBodyScript(
   }
   document.body.dataset.layoutFullWidth = layoutFullWidth ? 'true' : 'false'`
   return `(() => {
-  const preference = ${JSON.stringify(preference)}
+  let preference = ${JSON.stringify(preference)}
+  try {
+    const mode = JSON.parse(localStorage.getItem(${JSON.stringify(MEMBER_APPEARANCE_CACHE_KEY)}) ?? 'null')?.appearance?.mode
+    if (${JSON.stringify(THEME_PREFERENCES)}.includes(mode)) preference = mode
+  } catch {}
   const systemDark = preference === 'system'
     && typeof matchMedia !== 'undefined'
     && matchMedia('(prefers-color-scheme: dark)').matches
   const dark = preference === 'dark' || systemDark
   document.documentElement.dataset.dsThemeSource = preference
+  document.documentElement.dataset.dsBootScheme = dark ? 'dark' : 'light'
   document.body.toggleAttribute('data-ds-dark-theme', dark)${layoutWidth}${sizes}${scaleLines}${families}${appearance}
 })()`
 }

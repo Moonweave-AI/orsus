@@ -19,6 +19,7 @@ import { HarnessError } from '@moonweaveai/orsus-llm'
  *   or approver is available; nothing was deleted.
  * - `MEMORY_TOOL_FORGET_DENIED`: the human reviewer rejected or cancelled the memory forget request; nothing was deleted.
  * - `MEMORY_TOOL_INVALID_CONFIG`: the plugin configuration is inconsistent; raised at load, before any tool exists.
+ * - `MEMORY_TOOL_RETENTION_UNAVAILABLE`: the mounted provider cannot publish completed turns; logged at load when retention is enabled.
  */
 export type MemoryToolErrorCode =
   | 'MEMORY_TOOL_NO_AGENT'
@@ -31,6 +32,7 @@ export type MemoryToolErrorCode =
   | 'MEMORY_TOOL_APPROVAL_UNAVAILABLE'
   | 'MEMORY_TOOL_FORGET_DENIED'
   | 'MEMORY_TOOL_INVALID_CONFIG'
+  | 'MEMORY_TOOL_RETENTION_UNAVAILABLE'
 
 /** Typed memory-tool failure whose `code` is one closed taxonomy member. */
 export class MemoryToolError extends HarnessError {

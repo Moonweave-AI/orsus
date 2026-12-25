@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-12-peer-principal-and-remote-access.md
 /agent-note-peer-principals-and-method-level-remote-access-control:
-  en: 0c0fd0f567bd5c89
-  zh: 464e34d05737a7bc
+  en: aa34aadbe865df4b
+  zh: 9e810cdce1af73b3
 /agent-note-peer-principals-and-method-level-remote-access-control/problem:
   en: f5b70ee2c0a3e32a
   zh: 68776a916cb41f11
@@ -27,8 +27,8 @@
   en: a01ac57fc71a84f0
   zh: 3e488ef3da5e4b8c
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control:
-  en: 5bb64c084a65cab3
-  zh: 025b37e9c5a8b987
+  en: 2fd353f1c843f50c
+  zh: 3c7efdb0c08d86d7
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/method-level-access-control/correspondence-with-rbac:
   en: a78a2410eb52f777
   zh: a868bf1b0e690c9f
@@ -60,20 +60,20 @@
   en: 6c102b5a0203eb5a
   zh: 0f0401569cde14d1
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/security-invariants:
-  en: 2094587c320b6ccc
-  zh: 3a1d2a6b343500f4
+  en: e28cff9ed08afe7c
+  zh: 2542b96eeb9d01ec
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/recording-the-message-source:
-  en: 4a8285dca085ef08
-  zh: 12f9c5fa2f66866c
+  en: 526d14a0c33873b7
+  zh: 8a3fc556a796d817
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/code-review-rule-and-documentation:
-  en: e9a2e0d1534b8fe7
-  zh: 085813c0b2b3c0d8
+  en: 64a66b6e1c0b327f
+  zh: dfadd72fe2abb480
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/out-of-scope-and-future-work:
-  en: a84e07716719e3b5
-  zh: 9649ccb4a035a1df
+  en: 3b29ee94e7c5b5b5
+  zh: 584431157072c033
 /agent-note-peer-principals-and-method-level-remote-access-control/decision/relation-to-existing-notes:
-  en: 305ec45a7cd85ed7
-  zh: d2cd4209a56b1d0c
+  en: 5a7979a0cf07fefb
+  zh: 4cecff6930b359e8
 /agent-note-peer-principals-and-method-level-remote-access-control/alternatives-considered:
   en: 130df2981ba550df
   zh: e9a0a89af6fb50a3

@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { formatEntityMarkdownLink, parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import {
-  ConfirmDialog, EntityChip, IntelligentMarkdown, Menu, MenuSurface, type MarkdownLabels,
-  IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
-  IconLikeOutlineRegular, IconMessagesOutlineRegular, IconPinOutlineRegular, IconRefreshOutlineRegular,
-  IconTrashOutlineRegular,
+  Copy, CornerDownRight, Ellipsis, Forward, ListTodo, MessageSquareQuote, MessageSquareReply, Pencil, Pin, PinOff, SmilePlus,
+  SquareTerminal, Trash2, Undo2, Zap,
+} from 'lucide-react'
+import {
+  ConfirmDialog, EntityChip, IntelligentMarkdown, MenuSurface, kit, type MarkdownLabels,
+  IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconPinOutlineRegular, IconTrashOutlineRegular,
+  isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { MessageEntity, PersonEntity } from './entities.ts'
 import type { GroupActiveWave, GroupLiveActivity, GroupWaveStatus, GroupWaveStepView, MessageTraceStep } from '../kinds.ts'
-import { EMOJI, hhmm, reactionsOf, type Directory } from './model.ts'
+import { EMOJI, dayKey, dayLabel, hhmm, reactionsOf, type Directory } from './model.ts'
 import { PersonAvatar } from './Faces.tsx'
+import { AttachmentCard } from './Attachments.tsx'
 import css from './Messages.module.css'
 
 function escapeRegExp(value: string): string {
@@ -62,6 +66,21 @@ export function renderTextWithMentions(text: string, dir: Directory): ReactNode 
   return nodes
 }
 
+/**
+ * Markdown labels and mention renderer shared by the views that draw message text.
+ * @param t - the messages dictionary.
+ * @param dir - member directory resolving mentions.
+ * @returns memoized `mdLabels` and `renderMentions`.
+ */
+export function useMessageProse(t: MessagesT, dir: Directory) {
+  const mdLabels = useMemo<MarkdownLabels>(() => ({
+    code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
+    footnotes: t('md.footnotes'),
+  }), [t])
+  const renderMentions = useMemo(() => (text: string) => renderTextWithMentions(text, dir), [dir])
+  return { mdLabels, renderMentions }
+}
+
 /** Props of {@link Reactions}. */
 export interface ReactionsProps {
   readonly t: MessagesT
@@ -72,6 +91,8 @@ export interface ReactionsProps {
   readonly replies: readonly MessageEntity[]
   readonly onToggle: (emoji: string) => void
   readonly onOpenThread: () => void
+  /** Why this member cannot react; the chips are then read only. */
+  readonly locked?: string | undefined
 }
 
 /**
@@ -79,7 +100,7 @@ export interface ReactionsProps {
  * @param props - message, thread replies and callbacks.
  * @returns the chip row, or null when there is nothing to show.
  */
-export function Reactions({ t, dir, self, message, replies, onToggle, onOpenThread }: ReactionsProps) {
+export function Reactions({ t, dir, self, message, replies, onToggle, onOpenThread, locked }: ReactionsProps) {
   const chips = reactionsOf(message)
   if (chips.length === 0 && replies.length === 0) return null
   const last = replies[replies.length - 1]
@@ -88,15 +109,17 @@ export function Reactions({ t, dir, self, message, replies, onToggle, onOpenThre
       {chips.map(([emoji, ids]) => {
         const names = ids.map(id => dir.name(id)).join(t('copy'))
         return (
-          <button key={emoji} type="button" className={css.rxc} aria-pressed={ids.includes(self)} title={names}
+          <button key={emoji} type="button" className={css.rxc} aria-pressed={ids.includes(self)}
+            title={locked ?? names} disabled={locked !== undefined}
             aria-label={t('copy2', { emoji, length: ids.length, names })} onClick={() => { onToggle(emoji) }}>
-            <span>{emoji}</span><span className={css.tnum}>{ids.length}</span>
+            <span>{emoji}</span><span>{ids.length}</span>
           </button>
         )
       })}
       {last !== undefined && (
-        <button type="button" className={`${css.rxc} ${css.thr}`} onClick={onOpenThread}>
-          <IconMessagesOutlineRegular size={12} />{t('replies', { length: replies.length })}
+        <button type="button" className={css.replyPill} onClick={onOpenThread}>
+          <CornerDownRight size={12} />
+          <span>{t(replies.length === 1 ? 'oneReply' : 'replies', { length: replies.length })}</span>
           <span className={css.c3}>{hhmm(last.at)}</span>
         </button>
       )}
@@ -121,7 +144,7 @@ export function ReactPicker({ t, onPick, onClose }: ReactPickerProps) {
   useEffect(() => { ref.current?.querySelector('button')?.focus() }, [])
   return (
     <div ref={ref} className={`${css.pop} ${css.rpick}`} role="dialog" aria-label={t('addReaction')}
-      onKeyDown={(event) => { if (event.key === 'Escape') onClose() }}>
+      onKeyDown={(event) => { if (event.key === 'Escape' && !isComposingKey(event)) onClose() }}>
       {EMOJI.map(emoji => (
         <button key={emoji} type="button" aria-label={emoji} onClick={() => { onPick(emoji); onClose() }}>{emoji}</button>
       ))}
@@ -142,42 +165,74 @@ export interface MsgActionsProps {
   readonly onPin: () => void
   readonly onEdit: () => void
   readonly onDelete: () => void
+  /** Opens the forward dialog; the item is absent without it. */
+  readonly onForward?: (() => void) | undefined
+  /** The member is a viewer of the Space: the toolbar only names the author. */
+  readonly readOnly?: boolean | undefined
+}
+
+/** Props of {@link messageMenu}. */
+export interface MessageMenuProps {
+  readonly t: MessagesT
+  readonly text: string
+  /** Puts the message into the composer as a quotation; absent for a viewer of the Space, who may only copy. */
+  readonly onQuote?: (() => void) | undefined
+  /** Opens a work session from this message; the item is absent without it. */
+  readonly onSession?: (() => void) | undefined
+  /** Opens the task dialog; the item is absent without it. */
+  readonly onTask?: (() => void) | undefined
 }
 
 /**
- * Toolbar of one message: react, reply in thread, pin, and an overflow menu with edit and delete. A card projected
- * from the agent bus cannot be edited or deleted.
+ * Rows of a message's right-click menu: quote, copy, task and work session.
+ * @param props - message text and callbacks.
+ * @returns the menu rows.
+ */
+export function messageMenu({ t, text, onQuote, onSession, onTask }: MessageMenuProps): kit.MenuEntry[] {
+  return [
+    ...(onQuote === undefined ? [] : [{ id: 'quote', label: t('quoteInComposer'), icon: MessageSquareQuote, onSelect: onQuote }]),
+    // A refused clipboard write leaves the message on screen for manual selection.
+    { id: 'copy', label: t('copyMessage'), icon: Copy, onSelect: () => { void navigator.clipboard.writeText(text) } },
+    ...(onTask === undefined && onSession === undefined ? [] : [{ type: 'sep' as const }]),
+    ...(onTask === undefined ? [] : [{ id: 'task', label: t('makeThisATask'), icon: ListTodo, onSelect: onTask }]),
+    ...(onSession === undefined ? [] : [{ id: 'session', label: t('startSessionFromHere'), icon: SquareTerminal, onSelect: onSession }]),
+  ]
+}
+
+/**
+ * Toolbar of one message: react, reply in thread, pin, and an overflow menu (thread, pin, forward, edit, delete).
+ * A card projected from the agent bus cannot be edited or deleted.
  * @param props - message, ownership and callbacks.
  * @returns the toolbar.
  */
-export function MsgActions({ t, message, mine, author, onReact, onThread, onPin, onEdit, onDelete }: MsgActionsProps) {
+export function MsgActions({
+  t, message, mine, author, onReact, onThread, onPin, onEdit, onDelete, onForward, readOnly,
+}: MsgActionsProps) {
   const [picking, setPicking] = useState(false)
-  const [menu, setMenu] = useState(false)
+  const by = author !== undefined && <span className={`${css.caption} ${css.c4} ${css.actor}`}>{t('by', { author })}</span>
+  if (readOnly === true) return <div className={css.acts}>{by}</div>
   const pinned = message.pinnedBy !== undefined
-  const items = message.card ? [] : [
-    ...(mine ? [{ id: 'edit', label: t('edit'), icon: <IconEditOutlineRegular size={16} /> }] : []),
-    { id: 'delete', label: t('delete'), icon: <IconTrashOutlineRegular size={16} />, danger: true },
+  const items: kit.MenuEntry[] = [
+    { id: 'thread', label: t('replyInThread'), icon: MessageSquareReply, onSelect: onThread },
+    { id: 'pin', label: pinned ? t('unpin') : t('pinMessage'), icon: pinned ? PinOff : Pin, onSelect: onPin },
+    ...(onForward === undefined ? [] : [{ id: 'forward', label: t('forwardTo2'), icon: Forward, onSelect: onForward }]),
+    ...(message.card ? [] : [
+      { type: 'sep' as const },
+      ...(mine && message.forwardedFrom === undefined ? [{ id: 'edit', label: t('edit'), icon: Pencil, onSelect: onEdit }] : []),
+      { id: 'delete', label: t('delete'), icon: Trash2, danger: true, onSelect: onDelete },
+    ]),
   ]
-  const choose = (id: string): void => {
-    setMenu(false)
-    if (id === 'edit') onEdit()
-    if (id === 'delete') onDelete()
-  }
   return (
-    <div className={css.acts} data-show={picking || menu || undefined}>
-      <span style={{ position: 'relative' }}>
-        <IconButton icon={IconLikeOutlineRegular} label={t('addReaction')} size="xs" onClick={() => { setPicking(!picking) }} />
-        {picking && <ReactPicker t={t} onPick={onReact} onClose={() => { setPicking(false) }} />}
-      </span>
-      <IconButton icon={IconMessagesOutlineRegular} label={t('replyInThread')} size="xs" onClick={onThread} />
-      <IconButton icon={IconPinOutlineRegular} label={pinned ? t('unpin') : t('pin')} size="xs" pressed={pinned}
+    <div className={css.acts} data-show={picking || undefined}>
+      <IconButton icon={SmilePlus} label={t('addReaction')} size="xs" onClick={() => { setPicking(!picking) }} />
+      {picking && <ReactPicker t={t} onPick={onReact} onClose={() => { setPicking(false) }} />}
+      <IconButton icon={MessageSquareReply} label={t('replyInThread')} size="xs" onClick={onThread} />
+      <IconButton icon={pinned ? PinOff : Pin} label={pinned ? t('unpin') : t('pin')} size="xs" pressed={pinned}
         onClick={onPin} />
-      {items.length > 0 && (
-        <Menu open={menu} onClose={() => { setMenu(false) }} align="end" items={items} onSelect={choose}
-          anchor={<IconButton icon={IconEllipsisOutlineRegular} label={t('more')} size="xs" aria-expanded={menu}
-            onClick={() => { setMenu(!menu) }} />} />
-      )}
-      {author !== undefined && <span className={`${css.caption} ${css.c4} ${css.actor}`}>{t('by', { author })}</span>}
+      <kit.Menu align="end" label={t('more')} items={items} trigger={props => (
+        <IconButton icon={Ellipsis} label={t('more')} size="xs" ref={props.ref} onClick={props.onClick} aria-expanded={props['aria-expanded']} />
+      )} />
+      {by}
     </div>
   )
 }
@@ -199,7 +254,7 @@ export function MsgMarks({ t, dir, message }: MsgMarksProps) {
   return (
     <div className={css.marks}>
       {message.pinnedBy !== undefined && (
-        <span className={css.pinmark}><IconPinOutlineRegular size={11} />{t('pinnedBy', { p1: dir.name(message.pinnedBy) })}</span>
+        <span className={css.pinmark}><IconPinOutlineRegular size={12} />{t('pinnedBy', { p1: dir.name(message.pinnedBy) })}</span>
       )}
       {message.edited && <span className={`${css.caption} ${css.c4}`}>{t('edited')}</span>}
     </div>
@@ -209,7 +264,8 @@ export function MsgMarks({ t, dir, message }: MsgMarksProps) {
 /** Props of {@link Tomb}. */
 export interface TombProps {
   readonly t: MessagesT
-  readonly onRestore: () => void
+  /** Absent for a member who cannot restore the message. */
+  readonly onRestore?: (() => void) | undefined
 }
 
 /**
@@ -220,10 +276,12 @@ export interface TombProps {
 export function Tomb({ t, onRestore }: TombProps) {
   return (
     <div className={css.tomb}>
-      <IconTrashOutlineRegular size={13} />
+      <IconTrashOutlineRegular size={14} />
       {t('messageDeletedAgentsThatAlready')}
       <span className={css.grow} />
-      <Button size="xs" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />} onClick={onRestore}>{t('undo')}</Button>
+      {onRestore !== undefined && (
+        <Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={onRestore}>{t('undo')}</Button>
+      )}
     </div>
   )
 }
@@ -336,6 +394,7 @@ export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
           setCaret(event.currentTarget.selectionStart)
         }}
         onKeyDown={(event) => {
+          if (isComposingKey(event)) return
           if (mentionOpen) {
             if (event.key === 'ArrowDown') { event.preventDefault(); setMentionIdx(i => (i + 1) % mentionCandidates.length); return }
             if (event.key === 'ArrowUp') { event.preventDefault(); setMentionIdx(i => (i - 1 + mentionCandidates.length) % mentionCandidates.length); return }
@@ -357,8 +416,8 @@ export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
             ? t('aMessageCannotBeEmpty')
             : t('agentsThatAlreadyRepliedAre')}
         </span>
-        <Button size="xs" variant="ghost" onClick={onCancel}>{t('cancel')}</Button>
-        <Button size="xs" variant="primary" disabled={empty} onClick={save}>{t('save')}</Button>
+        <Button size="xs" variant="ghost" onClick={onCancel} kbd="Esc">{t('cancel')}</Button>
+        <Button size="xs" variant="primary" disabled={empty} onClick={save} kbd="⌘↵">{t('save')}</Button>
       </div>
     </div>
   )
@@ -401,6 +460,8 @@ export interface ThreadPanelProps {
   readonly replies: readonly MessageEntity[]
   readonly onReply: (text: string) => void
   readonly onClose: () => void
+  /** Why this member cannot reply; replaces the reply field. */
+  readonly locked?: string | undefined
 }
 
 /**
@@ -408,13 +469,9 @@ export interface ThreadPanelProps {
  * @param props - parent, replies and callbacks.
  * @returns the panel.
  */
-export function ThreadPanel({ t, dir, parent, replies, onReply, onClose }: ThreadPanelProps) {
+export function ThreadPanel({ t, dir, parent, replies, onReply, onClose, locked }: ThreadPanelProps) {
   const [value, setValue] = useState('')
-  const mdLabels = useMemo<MarkdownLabels>(() => ({
-    code: { copyLabel: t('md.copy'), copiedLabel: t('md.copied') },
-    footnotes: t('md.footnotes'),
-  }), [t])
-  const renderMentions = useMemo(() => (text: string) => renderTextWithMentions(text, dir), [dir])
+  const { mdLabels, renderMentions } = useMessageProse(t, dir)
   const send = (): void => { if (value.trim() !== '') { onReply(value.trim()); setValue('') } }
   return (
     <aside className={css.threadp} aria-label={t('thread')}>
@@ -436,44 +493,53 @@ export function ThreadPanel({ t, dir, parent, replies, onReply, onClose }: Threa
             )
             : <span className={`${css.uiReg} ${css.c3}`}>{t('messageDeleted')}</span>}
         </div>
-        <div className={`${css.caption} ${css.c3}`}>
-          {replies.length > 0 ? t('replies', { length: replies.length }) : t('noRepliesYet')}
+        <div className={`${css.caption} ${css.c3} ${css.threadpCount}`}>
+          {replies.length > 0 ? t(replies.length === 1 ? 'oneReply' : 'replies', { length: replies.length }) : t('noRepliesYet')}
         </div>
-        {replies.map(reply => (
-          <div className={css.reply} key={reply.id}>
-            <PersonAvatar dir={dir} id={reply.from} size={24} />
-            <span className={`${css.col} ${css.grow}`}>
-              <span className={`${css.row} ${css.gap2}`}>
-                <span className={`${css.ui} ${css.c1}`}>{dir.name(reply.from)}</span>
-                <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{hhmm(reply.at)}</span>
-              </span>
-              {reply.deleted
-                ? <span className={`${css.uiReg} ${css.c1}`}>{t('messageDeleted')}</span>
-                : (
-                  <div className={css.threadProse}>
-                    <IntelligentMarkdown text={reply.text} labels={mdLabels} variant="compact" renderInlineText={renderMentions} />
-                  </div>
-                )}
-            </span>
+        {replies.map((reply, index) => {
+          const prevReply = index > 0 ? replies[index - 1] : undefined
+          const showDay = index === 0
+            ? parent !== undefined && dayKey(parent.at) !== dayKey(reply.at)
+            : prevReply !== undefined && dayKey(prevReply.at) !== dayKey(reply.at)
+          return (
+            <Fragment key={reply.id}>
+              {showDay && <div className={css.day}>{dayLabel(t, reply.at)}</div>}
+              <div className={css.reply}>
+                <PersonAvatar dir={dir} id={reply.from} size={24} />
+                <span className={`${css.col} ${css.grow}`}>
+                  <span className={css.replyMeta}>
+                    <span className={`${css.ui} ${css.c1}`}>{dir.name(reply.from)}</span>
+                    <span className={`${css.caption} ${css.c3}`}>{hhmm(reply.at)}</span>
+                  </span>
+                  {reply.deleted
+                    ? <span className={`${css.uiReg} ${css.c1}`}>{t('messageDeleted')}</span>
+                    : (
+                      <div className={css.threadProse}>
+                        <IntelligentMarkdown text={reply.text} labels={mdLabels} variant="compact" renderInlineText={renderMentions} />
+                        {(reply.attachments as MessageEntity['attachments'] | undefined)?.map(file => (
+                          <AttachmentCard key={file.id} t={t} messageId={reply.id} file={file} />
+                        ))}
+                      </div>
+                    )}
+                </span>
+              </div>
+            </Fragment>
+          )
+        })}
+      </div>
+      {locked !== undefined
+        ? <div className={css.threadpFoot}><div className={`${css.caption} ${css.c3}`} role="status">{locked}</div></div>
+        : (
+          <div className={css.threadpFoot}>
+            <div className={css.field}>
+              <input value={value} placeholder={t('replyInThread2')} aria-label={t('replyInThread3')}
+                onChange={(event) => { setValue(event.target.value) }}
+                onKeyDown={(event) => { if (event.key === 'Enter' && !isComposingKey(event)) send() }} />
+            </div>
+            <div className={`${css.caption} ${css.c4} ${css.threadpNote}`}>{t('threadReplyRouting')}</div>
           </div>
-        ))}
-      </div>
-      <div className={css.threadpFoot}>
-        <div className={css.field}>
-          <input value={value} placeholder={t('replyInThread2')} aria-label={t('replyInThread3')}
-            onChange={(event) => { setValue(event.target.value) }}
-            onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) send() }} />
-        </div>
-      </div>
+        )}
     </aside>
-  )
-}
-
-function BoltIcon({ size = 14 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M13 2 3 14h8l-1 8 11-12h-8l0-8Z" />
-    </svg>
   )
 }
 
@@ -568,7 +634,7 @@ export function WaveActivityCapsule({ t, dir, groupId, activeWave, liveActivitie
   }
 
   const openSwarmLane = (): void => {
-    window.dispatchEvent(new CustomEvent('dsh:open-swarm-wave', {
+    window.dispatchEvent(new CustomEvent('orsus:open-swarm-wave', {
       detail: { waveId: activeWave?.waveId, groupId },
     }))
   }
@@ -582,7 +648,7 @@ export function WaveActivityCapsule({ t, dir, groupId, activeWave, liveActivitie
         aria-label={t('wave.expandAria')}
         onClick={() => { setExpanded(open => !open) }}
       >
-        <span className={css.waveBolt}><BoltIcon size={14} /></span>
+        <span className={css.waveBolt}><Zap size={14} /></span>
         <span className={`${css.grow} ${css.trunc}`}>{capsuleParts.join(' · ')}</span>
         <IconChevronDownOutlineRegular size={12} className={css.chev} />
       </button>

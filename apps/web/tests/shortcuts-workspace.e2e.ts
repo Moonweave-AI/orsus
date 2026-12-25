@@ -11,7 +11,7 @@ import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, readPersistedEvents,
   seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace } from './support.ts'
+import { connectFreshWorkspace, sidebarRows, expandSidebarGroup } from './support.ts'
 
 const root = fileURLToPath(new URL('./expected/shortcuts-workspace', import.meta.url))
 const seed = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
@@ -32,7 +32,7 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
     await context.addInitScript(() => {
       Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })
-      localStorage.setItem('dsh.open-in-app.choice', JSON.stringify('vscode'))
+      localStorage.setItem('orsus.open-in-app.choice', JSON.stringify('vscode'))
     })
     page = await context.newPage()
     // OS application discovery and launch are the external boundary; the command and HTTP carrier stay real.
@@ -43,10 +43,10 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     })
     const startup = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    const group = page.getByRole('treeitem').first()
+    const group = sidebarRows(page).first()
     await group.waitFor({ timeout: 10_000 }).catch((error: unknown) => { throw new Error(JSON.stringify(startup), { cause: error }) })
-    if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
-    await page.getByRole('treeitem').nth(1).click()
+    if (await group.getAttribute('aria-expanded') !== 'true') await expandSidebarGroup(group)
+    await sidebarRows(page).nth(1).click()
     await page.getByText('DONE', { exact: true }).waitFor()
   })
   afterAll(async () => { await browser?.close(); await scaffold?.close() })
@@ -75,11 +75,11 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
 
   it('runs seven owner operations with saved bindings and preserves the completed fork prefix', async () => {
     const console = watchConsole(page)
-    await bind('Search work sessions')
+    await bind('Find sessions')
     await page.keyboard.press('Meta+Shift+Comma')
-    const search = page.getByPlaceholder('Search work session names', { exact: true })
+    const search = page.getByPlaceholder('Session, workspace or agent', { exact: true })
     await expect.poll(() => search.evaluate(element => element === document.activeElement)).toBe(true)
-    expect(await page.getByRole('button', { name: 'Search work sessions', exact: true }).getAttribute('aria-keyshortcuts')).toBe('Shift+Meta+,')
+    expect(await page.getByRole('button', { name: 'Find sessions', exact: true }).getAttribute('aria-keyshortcuts')).toBe('Shift+Meta+,')
     await page.keyboard.press('Escape')
 
     await bind('Rename session')
@@ -100,26 +100,26 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     await expect.poll(async () => (await readPersistedEvents(scaffold, childId)).some(event => event.type === 'session/title' && event.data.title === 'T4 source (1)')).toBe(true)
     const copied = await readPersistedEvents(scaffold, childId)
     expect(copied.slice(0, lastEnd + 1)).toEqual(original.slice(0, lastEnd + 1))
-    const sourceRow = page.getByRole('treeitem').filter({ has: page.getByText('T4 source', { exact: true }) })
-    const childRow = page.getByRole('treeitem').filter({ has: page.getByText('T4 source (1)', { exact: true }) })
+    const sourceRow = sidebarRows(page).filter({ has: page.getByText('T4 source', { exact: true }) })
+    const childRow = sidebarRows(page).filter({ has: page.getByText('T4 source (1)', { exact: true }) })
     await childRow.waitFor()
-    expect(await sourceRow.getAttribute('aria-selected')).toBe('true')
-    expect(await childRow.getAttribute('aria-selected')).toBe('false')
+    expect(await sourceRow.getAttribute('aria-current')).toBe('page')
+    expect(await childRow.getAttribute('aria-current')).toBeNull()
     await compareOrRefreshGolden(join(root, 'fork.expected.md'),
       await captureStableAria(page, '[data-slot="sidebar.workspaces"]', scaffold.workspaceCwd), mode)
 
     await childRow.click()
-    await expect.poll(() => childRow.getAttribute('aria-selected')).toBe('true')
+    await expect.poll(() => childRow.getAttribute('aria-current')).toBe('page')
     await bind('Archive session')
     await sourceRow.hover()
-    await page.getByRole('button', { name: 'Session actions for T4 source', exact: true }).click()
+    await page.getByRole('button', { name: 'Session options · T4 source', exact: true }).click()
     await page.getByRole('menu').waitFor()
     await compareOrRefreshGolden(join(root, 'session-menu.expected.md'),
       await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd), mode)
     expect(await page.getByRole('menuitem', { name: /^Archive session/ }).getAttribute('aria-keyshortcuts')).toBe('Shift+Meta+,')
     await page.keyboard.press('Escape')
     await page.getByRole('menu').waitFor({ state: 'hidden' })
-    await page.getByRole('treeitem', { selected: true }).filter({ hasText: 'T4 source (1)' }).waitFor()
+    await sidebarRows(page).and(page.locator('[aria-current="page"]')).filter({ hasText: 'T4 source (1)' }).waitFor()
     await page.keyboard.press('Meta+Shift+Comma')
     await expect.poll(() => scaffold.ctx.workspaceRegistry.archivedSessionIds).toContain(childId)
     expect(scaffold.ctx.workspaceRegistry.archivedSessionIds).not.toContain(sourceId)
@@ -140,12 +140,12 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     const workspace = (await scaffold.ctx.workspaceRegistry.resolveByPath(join(scaffold.workspaceCwd, 'keyboard-project')))!
 
     const workspaceLabel = basename(workspace.path)
-    const workspaceRow = page.locator('[role="treeitem"][aria-expanded]')
+    const workspaceRow = page.locator('[data-row-key] > [role="button"][aria-expanded]')
       .filter({ has: page.getByText(workspaceLabel, { exact: true }) })
     const details = page.getByRole('button', { name: `Copy: ${workspace.path}`, exact: true })
     await workspaceRow.getByText(workspaceLabel, { exact: true }).hover()
     await details.waitFor()
-    await workspaceRow.getByRole('button', { name: `New session in ${workspaceLabel}`, exact: true }).hover()
+    await workspaceRow.locator('..').getByRole('button', { name: `New session · ${workspaceLabel}`, exact: true }).hover()
     const newSessionTooltip = page.getByRole('tooltip').filter({ hasText: 'New Session' })
     await newSessionTooltip.waitFor()
     expect(await details.isVisible()).toBe(true)
@@ -163,40 +163,16 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     const newSessionBody = await newSessionResponse.json() as { result: { ok: boolean; value: { sessionId: string } } }
     expect(newSessionBody.result.ok).toBe(true)
     const newSessionId = newSessionBody.result.value.sessionId
-    expect(previousSessionIds).not.toContain(newSessionId)
+    // Adding the Workspace left it one blank Session, which New Session shows again. A blank Session has no row.
+    expect(previousSessionIds).toEqual([newSessionId])
     await page.locator(`[data-conversation-session="${newSessionId}"]`).waitFor()
-    await expect.poll(() => page.getByRole('treeitem', { selected: true }).textContent()).toContain('New Session')
-    await expect.poll(() => workspace.sessionIds).toHaveLength(previousSessionIds.length + 1)
-    expect(workspace.sessionIds).toEqual(expect.arrayContaining([...previousSessionIds, newSessionId]))
+    await expect.poll(() => sidebarRows(page).and(page.locator('[aria-current="page"]')).count()).toBe(0)
+    expect(workspace.sessionIds).toEqual(previousSessionIds)
 
     await bind('Open locally')
     await page.keyboard.press('Meta+Shift+Comma')
     await expect.poll(() => launched).toEqual([{ app: 'vscode', path: workspace.path }])
 
-    await page.keyboard.press('Meta+Alt+P')
-    const files = page.locator('[data-files-state="tree"]')
-    await files.locator('[data-files-row="empty"]').waitFor()
-    const opener = files.locator('[data-open-target="directory"]')
-    await opener.getByRole('button', { name: 'Open in VS Code', exact: true }).click()
-    await expect.poll(() => launched).toEqual([
-      { app: 'vscode', path: workspace.path }, { app: 'vscode', path: workspace.path },
-    ])
-    await opener.getByRole('button', { name: 'More ways to open', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Finder', exact: true }).click()
-    await expect.poll(() => launched.at(-1)).toEqual({ app: 'finder', path: workspace.path })
-    await opener.getByRole('button', { name: 'Open in Finder', exact: true }).waitFor()
-    await page.keyboard.press('Meta+Shift+Comma')
-    await expect.poll(() => launched).toEqual([
-      { app: 'vscode', path: workspace.path }, { app: 'vscode', path: workspace.path },
-      { app: 'finder', path: workspace.path }, { app: 'finder', path: workspace.path },
-    ])
-    await expect.poll(() => opener.getAttribute('data-state')).toBe('idle')
-    await compareOrRefreshGolden(join(root, 'files-open.expected.md'),
-      await captureStableAria(page, '[data-files-state="tree"]', scaffold.workspaceCwd), mode)
-    await opener.getByRole('button', { name: 'More ways to open', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Finder (default)', exact: true }).waitFor()
-    await page.keyboard.press('Escape')
-    await page.getByRole('menu').waitFor({ state: 'hidden' })
     expect(console.pageErrors).toEqual([])
   })
 })
@@ -224,7 +200,7 @@ it.skipIf(mode === 'record')('explains a first-turn fork refusal and retries fro
     source.session.append('session/title', { title: 'First turn', messageSeqs: [user.seq], source: { kind: 'fallback' } })
     await scaffold.ctx.sessions.flush(source.session)
     await page.getByText('The first turn has not ended.', { exact: true }).waitFor()
-    const selected = page.getByRole('treeitem', { selected: true })
+    const selected = sidebarRows(page).and(page.locator('[aria-current="page"]'))
     await selected.filter({ hasText: 'First turn' }).waitFor()
     await page.keyboard.press('Meta+Slash')
     const reference = page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true })
@@ -253,9 +229,9 @@ it.skipIf(mode === 'record')('explains a first-turn fork refusal and retries fro
     await page.keyboard.press('Meta+Shift+Comma')
     await expect.poll(() => scaffold.ctx.agents.list().find(agent => agent.session.header.parentSession === source.id)).toBeDefined()
     const child = scaffold.ctx.agents.list().find(agent => agent.session.header.parentSession === source.id)!
-    const childRow = page.getByRole('treeitem').filter({ has: page.getByText('First turn (1)', { exact: true }) })
+    const childRow = sidebarRows(page).filter({ has: page.getByText('First turn (1)', { exact: true }) })
     await childRow.waitFor()
-    expect(await childRow.getAttribute('aria-selected')).toBe('false')
+    expect(await childRow.getAttribute('aria-current')).toBeNull()
     expect(await selected.getByText('First turn', { exact: true }).count()).toBe(1)
     expect((await readPersistedEvents(scaffold, child.id)).slice(0, completed.length)).toEqual(completed)
     await page.getByText('The second turn has not ended.', { exact: true }).waitFor()
@@ -281,10 +257,10 @@ it.skipIf(mode === 'record').each([
     const page = await context.newPage()
     const console = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    const group = page.getByRole('treeitem').first()
+    const group = sidebarRows(page).first()
     await group.waitFor()
-    if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
-    await page.getByRole('treeitem').nth(1).click()
+    if (await group.getAttribute('aria-expanded') !== 'true') await expandSidebarGroup(group)
+    await sidebarRows(page).nth(1).click()
     await page.getByText('DONE', { exact: true }).waitFor()
     // Synthetic input observes browser ownership without navigating the fixture away.
     expect(await page.evaluate((primary) => {
@@ -303,7 +279,7 @@ it.skipIf(mode === 'record').each([
     await page.keyboard.press('Escape')
     await rename.waitFor({ state: 'hidden' })
     await page.keyboard.press(`${primary}+Alt+Comma`)
-    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const settings = page.getByRole('region', { name: 'Settings', exact: true })
     await settings.waitFor()
     await page.keyboard.press(`${primary}+Alt+G`)
     expect(await rename.count()).toBe(0)
@@ -316,8 +292,8 @@ it.skipIf(mode === 'record').each([
       await captureStableAria(page, '[data-shortcut-modal="shortcuts"]', scaffold.workspaceCwd), mode)
     await page.keyboard.press('Escape')
     await reference.waitFor({ state: 'hidden' })
-    await page.keyboard.press(`${primary}+Alt+K`)
-    const search = page.getByPlaceholder('Search work session names', { exact: true })
+    await page.keyboard.press(`${primary}+K`)
+    const search = page.getByPlaceholder('Session, workspace or agent', { exact: true })
     await expect.poll(() => search.evaluate(element => element === document.activeElement)).toBe(true)
     const searchAppearance = await search.evaluate((element) => {
       const input = getComputedStyle(element)
@@ -328,24 +304,25 @@ it.skipIf(mode === 'record').each([
     expect(searchAppearance).toEqual({ outline: 'none', shadow: 'none', surfaceOutline: 'none', surfaceShadow: 'none' })
     await page.keyboard.press('Escape')
     expect(await search.evaluate(element => getComputedStyle(element).boxShadow)).toBe(searchAppearance.shadow)
-    await page.keyboard.press(`${primary}+Alt+B`)
-    await page.getByRole('button', { name: 'Open sidebar', exact: true }).waitFor()
-    await page.keyboard.press(`${primary}+Alt+B`)
+    await page.keyboard.press(`${primary}+Backslash`)
+    await page.locator('button[data-sidebar-toggle][aria-label="Expand sidebar"]').waitFor()
+    await page.keyboard.press(`${primary}+Backslash`)
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).waitFor()
     await page.keyboard.press(`${primary}+Slash`)
-    await reference.getByRole('button', { name: 'Edit shortcut for Toggle left sidebar', exact: true }).click()
+    await reference.getByRole('button', { name: 'Edit shortcut for Toggle sidebar', exact: true }).click()
     await page.keyboard.press(custom)
     await reference.getByRole('group').waitFor({ state: 'hidden' })
     await page.keyboard.press('Escape')
     await page.keyboard.press(custom)
-    await page.getByRole('button', { name: 'Open sidebar', exact: true }).waitFor()
+    await page.locator('button[data-sidebar-toggle][aria-label="Expand sidebar"]').waitFor()
     await page.keyboard.press(custom)
     await page.keyboard.press(`${primary}+Slash`)
-    await reference.getByRole('button', { name: 'Edit shortcut for Toggle left sidebar', exact: true }).click()
+    await reference.getByRole('button', { name: 'Edit shortcut for Toggle sidebar', exact: true }).click()
     await reference.getByRole('button', { name: 'Restore default', exact: true }).click()
     await reference.getByRole('group').waitFor({ state: 'hidden' })
     await page.keyboard.press('Escape')
-    expect(await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).getAttribute('aria-keyshortcuts')).toBe(primary === 'Meta' ? 'Alt+Meta+B' : 'Control+Alt+B')
+    expect(await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).getAttribute('aria-keyshortcuts'))
+      .toBe(primary === 'Meta' ? 'Meta+\\' : 'Control+\\')
     if (platform === 'MacIntel') {
       await page.keyboard.press('Meta+Slash')
       await reference.getByRole('button', { name: 'Edit shortcut for New Session', exact: true }).click()
@@ -370,7 +347,7 @@ it.skipIf(mode === 'record').each([
       await page.keyboard.press(`${primary}+Alt+N`)
     }
     await page.getByText('DONE', { exact: true }).waitFor({ state: 'hidden' })
-    await expect.poll(() => page.getByRole('treeitem', { selected: true }).count()).toBe(0)
+    await expect.poll(() => sidebarRows(page).and(page.locator('[aria-current="page"]')).count()).toBe(0)
     await page.locator('[data-composer-input]').first().waitFor()
     await page.keyboard.press(`${primary}+Alt+G`)
     expect(await rename.count()).toBe(0)

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-messages` exposes authorized, read-only message queries over a native SQLCipher journal. Persistent configurations require a verified Rust executable and an available system credential store; `:memory:` selects isolated synthetic Node storage. Configured WCDB4 text readers run continuously; the managed QQ provider supplies live text observations and resumable retained-history sweeps. The package does not summarize, plan a calendar, or send chat messages.
+`orsus-experimental-messages` exposes authorized, read-only message queries over a native SQLCipher journal. Persistent configurations require a verified Rust executable and an available system credential store; `:memory:` selects isolated synthetic Node storage. Configured WCDB4 text readers run continuously; the managed QQ provider supplies live text observations and resumable retained-history sweeps. The package does not summarize, plan a calendar, or send chat messages.
 
 ## Table of Contents
 

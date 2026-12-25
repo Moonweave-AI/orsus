@@ -1,2 +1,2 @@
 - menu:
-  - menuitem "Close"
+  - menuitem "Close tab"

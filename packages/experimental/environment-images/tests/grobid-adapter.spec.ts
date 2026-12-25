@@ -180,7 +180,7 @@ describe('run and main', () => {
   let options: AdapterOptions
 
   beforeEach(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-grobid-')))
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orsus-grobid-')))
     await writeFile(join(root, 'in.pdf'), '%PDF-fake')
     await mkdir(join(root, 'out'))
     server = createServer((request, response) => {
@@ -237,7 +237,7 @@ describe('run and main', () => {
 describe.skipIf(process.platform === 'win32')('startGrobid', () => {
   let root: string
   beforeEach(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-grobid-svc-')))
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orsus-grobid-svc-')))
     await mkdir(join(root, 'grobid-service/bin'), { recursive: true })
   })
   afterEach(() => rm(root, { recursive: true, force: true }))

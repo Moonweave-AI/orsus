@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
+import { credentialRef } from '@moonweaveai/orsus-credentials'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold,
   watchConsole, webSnapshotMode, type WebScaffold,
@@ -20,6 +21,8 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: Orsus Messages setting
 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({ orsusMissingCredential: true })
+    // The Models page lists this route only once its key is stored.
+    await scaffold.ctx.credentials.set(credentialRef('ORSUS_API_KEY'), 'sk-messages-stored')
     browser = await chromium.launch()
     page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     tripwire = watchConsole(page)
@@ -36,32 +39,27 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: Orsus Messages setting
 
   it('offers one Orsus card and saves Messages settings using the existing credential reference', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-orsus-messages-settings'))
-    expect(scaffold.ctx.llm.listProviders()).toContainEqual({ id: 'orsus-official', name: 'DeepSeek' })
+    expect(scaffold.ctx.llm.listProviders()).toContainEqual({ id: 'orsus-official', name: 'Messages API' })
     expect(scaffold.ctx.llm.listProviders().filter(provider => provider.id === 'orsus-official')).toHaveLength(1)
     expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'orsus-official', model: 'deepseek-flash' })
-    await page.getByRole('dialog', { name: '开始使用', exact: true }).getByRole('button', { name: '添加 API Key', exact: true }).click()
-    const onboarding = page.getByRole('dialog', { name: '添加一个 API Key 开始使用' })
-    await onboarding.getByLabel('API 密钥', { exact: true }).fill('sk-messages-onboarding')
-    await onboarding.getByRole('button', { name: '保存并继续' }).click()
-    await onboarding.waitFor({ state: 'detached' })
     await openSettings(page, 'zh')
-    const dialog = page.getByRole('dialog', { name: '设置', exact: true })
+    const dialog = page.getByRole('region', { name: '设置', exact: true })
     await dialog.getByRole('button', { name: '模型', exact: true }).click()
-    await dialog.getByText('Orsus', { exact: true }).waitFor()
-    expect(await dialog.getByText('Orsus', { exact: true }).count()).toBe(1)
-    await dialog.getByText('Orsus', { exact: true }).locator('xpath=ancestor::li').getByRole('button', { name: '编辑' }).click()
-    const messages = dialog
-    await messages.getByText('自定义设置', { exact: true }).click()
+    const edit = dialog.getByRole('button', { name: '编辑 Messages API (orsus-official)', exact: true })
+    await edit.waitFor()
+    expect(await dialog.getByText('Messages API', { exact: true }).count()).toBe(1)
+    await edit.click()
+    const messages = page.getByRole('dialog', { name: '编辑 Messages API (orsus-official)', exact: true })
     expect(await messages.getByLabel('API 地址', { exact: true }).getAttribute('placeholder'))
       .toBe('https://api.example.com/v1（默认使用环境 ORSUS_BASE_URL）')
     await compareOrRefreshGolden(join(EXPECTED, 'cards.expected.md'),
-      await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd), webSnapshotMode())
+      await captureStableAria(page, '[role="dialog"][aria-label="编辑 Messages API (orsus-official)"]', scaffold.workspaceCwd), webSnapshotMode())
     await messages.getByLabel('API 密钥', { exact: true }).fill('sk-e2e-messages')
     await messages.getByLabel('API 地址', { exact: true }).fill('https://messages.example/anthropic')
     expect(await messages.getByLabel('模型 ID 1').inputValue()).toBe('deepseek-flash')
     await messages.getByLabel('显示名称 1', { exact: true }).fill('Messages Flash')
     await messages.getByRole('button', { name: '保存', exact: true }).click()
-    await dialog.getByText('已保存 Orsus (orsus-official)。', { exact: true }).waitFor()
+    await dialog.getByText('已保存 Messages API (orsus-official)。', { exact: true }).waitFor()
 
     const settings = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     expect(settings).toContain('https://messages.example/anthropic')
@@ -96,18 +94,21 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: Orsus Messages setting
     await page.keyboard.press('Escape')
     await scaffold.ctx.agentDefaultModel.saveSelection({ provider: 'orsus-official', model: 'orsus-v4-flash' })
     await page.reload({ waitUntil: 'load' })
+    await page.locator('[aria-keyshortcuts][aria-label="新建会话"]').click()
     const input = page.locator('[data-composer-input]').first()
-    const trigger = page.getByRole('button', { name: '请选择模型', exact: true })
+    // A blank Session opens on the first available model while the saved default stays unchanged.
+    const trigger = page.getByRole('button', { name: /Messages Flash/ })
     await trigger.waitFor()
     expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({
       provider: 'orsus-official', model: 'orsus-v4-flash',
     })
     await expect.poll(() => input.getAttribute('contenteditable')).toBe('true')
     await trigger.click()
-    await page.getByRole('menuitemradio', { name: 'Messages Flash', exact: true }).click()
+    await page.getByRole('menuitem', { name: /模型/ }).click()
+    await page.getByRole('menuitemradio', { name: 'DeepSeek-V4-Pro', exact: true }).click()
     await expect.poll(() => input.getAttribute('contenteditable')).toBe('true')
     await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toMatchObject({
-      provider: 'orsus-official', model: 'deepseek-flash',
+      provider: 'orsus-official', model: 'deepseek-v4-pro',
     })
     const settings = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     expect(settings).toContain('provider: orsus-official')

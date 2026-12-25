@@ -51,8 +51,8 @@ Choose this package on macOS 26 or later on Apple silicon when residents or isol
 | `helperLaunch` | `{ kind: 'executable' }` | `{ kind: 'executable' }` or `{ kind: 'node-script', node, bootstrapPath?, bootstrapHash? }`. |
 | `workspace` | `'/workspace'` | Absolute POSIX default workspace inside containers. |
 | `readOnlyRootfs` | `true` | Mounts the container root filesystem read-only with a writable `/tmp` tmpfs. |
-| `volumesDirectory` | `~/.dsh/environments/apple-container/volumes` | Host root directory storing per-environment persistent volume subdirectories; rejected if it equals or encloses the Host home directory. |
-| `socketDirectory` | `'/tmp/dsh-ac-<uid>'` | Short host directory (at most 64 bytes) storing per-environment `/run/orsus-helper` Unix socket mounts. |
+| `volumesDirectory` | `~/.orsus/environments/apple-container/volumes` | Host root directory storing per-environment persistent volume subdirectories; rejected if it equals or encloses the Host home directory. |
+| `socketDirectory` | `'/tmp/orsus-ac-<uid>'` | Short host directory (at most 64 bytes) storing per-environment `/run/orsus-helper` Unix socket mounts. |
 | `defaultCpus`, `defaultMemoryMiB` | `2`, `1024` | Validated resource defaults for the provider configuration. |
 | `commandTimeoutMs`, `stopTimeoutSeconds`, `killGraceMs`, `maxOutputBytes` | `30000`, `10`, `3000`, `1048576` | Control CLI timeout, graceful stop window, `SIGTERM`-to-`SIGKILL` escalation grace, and per-stream output cap. |
 | `requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `30000`, `67108864`, `128`, `30000` | Remote-helper RPC deadline, frame limit, concurrency limit, and heartbeat lease window. |

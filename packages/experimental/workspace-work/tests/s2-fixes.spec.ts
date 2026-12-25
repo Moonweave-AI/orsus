@@ -7,6 +7,7 @@ import { DomainFacility, scopedTxTable } from '@moonweaveai/orsus-storage-domain
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { computeTaskBlocked, normalizeLegacyTaskActors, reconcileProjectGoalLinks } from '../src/index.ts'
 import { workDomainSpec } from '../src/schema.ts'
+import { ACCESS, rewriteBySpace } from '../src/kernel.ts'
 import { ok, setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -81,6 +82,35 @@ describe('S2 work fixes', () => {
     expect(get('task', thirdChildId)?.['blocked']).toBe(false)
   })
 
+  it('counts a dependency recorded without the mark only once a blocker closes and reopens or a link is edited', async () => {
+    const { act, get } = await fixture()
+    ok(await act('createProject', { name: 'Alpha', id: 'alpha' }))
+    ok(await act('createTask', { id: 'CAN-1', title: 'Blocker', project: 'alpha' }))
+    ok(await act('createTask', { id: 'CAN-2', title: 'Planned after it', project: 'alpha', blockedBy: ['CAN-1'], blocked: false }))
+
+    ok(await act('updateTask', { id: 'CAN-2', patch: { title: 'Renamed' } }))
+    ok(await act('updateTask', { id: 'CAN-1', patch: { status: 'review' } }))
+    expect(get('task', 'CAN-2')?.['blocked']).toBe(false)
+
+    ok(await act('updateTask', { id: 'CAN-2', patch: { blocked: true } }))
+    expect(get('task', 'CAN-2')?.['blocked']).toBe(true)
+    ok(await act('updateTask', { id: 'CAN-2', patch: { blockedBy: ['CAN-1'], blocked: false } }))
+    expect(get('task', 'CAN-2')?.['blocked']).toBe(false)
+    ok(await act('updateTask', { id: 'CAN-2', patch: { blockedBy: ['CAN-1'] } }))
+    expect(get('task', 'CAN-2')?.['blocked']).toBe(true)
+
+    // A hand-set mark without any link stays through later edits.
+    ok(await act('createTask', { id: 'CAN-3', title: 'Waiting on an audit', project: 'alpha', blocked: true }))
+    ok(await act('updateTask', { id: 'CAN-3', patch: { title: 'Audit' } }))
+    expect(get('task', 'CAN-3')?.['blocked']).toBe(true)
+
+    // Removing a finished blocker leaves an unmarked dependent unmarked.
+    ok(await act('createTask', { id: 'CAN-4', title: 'Finished', project: 'alpha', status: 'done' }))
+    ok(await act('createTask', { id: 'CAN-5', title: 'Follower', project: 'alpha', blockedBy: ['CAN-4', 'CAN-1'], blocked: false }))
+    ok(await act('deleteTask', { id: 'CAN-4' }))
+    expect(get('task', 'CAN-5')).toMatchObject({ blocked: false, blockedBy: ['CAN-1'] })
+  })
+
   it('normalizes display-name assignee/by on write and via startup migration', async () => {
     const { host, actor, act, get } = await fixture()
     ok(await act('createProject', { name: 'Norm', id: 'norm' }))
@@ -135,8 +165,8 @@ describe('S2 work fixes', () => {
 
   it('reconciles migrated objective->project links and unlinks migrated goals on updateProject(goalId: null)', async () => {
     const { host, actor, act, get } = await fixture()
-    ok(await act('createProject', { name: 'Cantilune', id: 'cantilune' }))
-    const objectiveProjects = new Map<string, string[]>([['goal-migrated', ['cantilune']]])
+    ok(await act('createProject', { name: 'Orsus', id: 'orsus' }))
+    const objectiveProjects = new Map<string, string[]>([['goal-migrated', ['orsus']]])
     const unlinked: Array<{ readonly id: string; readonly project: string }> = []
     const linked: Array<{ readonly id: string; readonly project: string }> = []
     const mockObjectives = {
@@ -155,24 +185,24 @@ describe('S2 work fixes', () => {
     host.ctx.provide('objectives' as never, mockObjectives as never)
     // Wait a tick for ctx.inject(['objectives']) startup reconciliation to finish
     await new Promise(resolve => setTimeout(resolve, 15))
-    expect(get('project', 'cantilune')?.['goalId']).toBe('goal-migrated')
+    expect(get('project', 'orsus')?.['goalId']).toBe('goal-migrated')
 
     // Verify updateProject({ goalId: null }) unlinks migrated objective
-    ok(await act('updateProject', { id: 'cantilune', patch: { goalId: null } }))
-    expect(unlinked).toContainEqual({ id: 'goal-migrated', project: 'cantilune' })
+    ok(await act('updateProject', { id: 'orsus', patch: { goalId: null } }))
+    expect(unlinked).toContainEqual({ id: 'goal-migrated', project: 'orsus' })
     expect(objectiveProjects.get('goal-migrated')).toEqual([])
     expect(linked).toEqual([])
-    expect(get('project', 'cantilune')?.['goalId']).toBeNull()
+    expect(get('project', 'orsus')?.['goalId']).toBeNull()
 
     // Verify startup reconciliation stamps goalId onto migrated project rows even without objective.spaceId
     const { ctx: memCtx, workDomain } = await openIsolatedWorkDomain()
     try {
       await workDomain.transaction((tx) => {
-        scopedTxTable(tx.table('project'), actor.spaceId).put('cantilune', {
-          id: 'cantilune',
+        scopedTxTable(tx.table('project'), actor.spaceId).put('orsus', {
+          id: 'orsus',
           spaceId: actor.spaceId,
           rev: 1,
-          name: 'Cantilune',
+          name: 'Orsus',
           lead: null,
           members: [],
           health: 'on',
@@ -185,14 +215,48 @@ describe('S2 work fixes', () => {
       const reconciled = await reconcileProjectGoalLinks(
         { announce: (_spaceId: string, patches: unknown[]) => { announced.push(...patches) } } as never,
         workDomain,
-        { objectives: () => [{ id: 'goal-migrated', projects: ['cantilune'] }] },
+        { objectives: () => [{ id: 'goal-migrated', projects: ['orsus'] }] },
       )
       expect(reconciled).toBe(1)
-      expect(workDomain.table('project').get(`${actor.spaceId}\0cantilune`)?.goalId).toBe('goal-migrated')
+      expect(workDomain.table('project').get(`${actor.spaceId}\0orsus`)?.goalId).toBe('goal-migrated')
       expect(announced).toHaveLength(1)
     } finally {
       await memCtx.fiber.dispose()
     }
     expect(computeTaskBlocked({ status: 'done', blockedBy: ['x'] }, () => undefined)).toBe(false)
+  })
+})
+
+describe('blocked marks and startup rewrites', () => {
+  it('keeps a task blocked while another of its blockers is open, and marks a reopened task blocked again', async () => {
+    const { act, get } = await fixture()
+    ok(await act('createProject', { name: 'Gamma', id: 'gamma' }))
+    const make = async (title: string, blockedBy?: string[]) =>
+      ok(await act('createTask', { title, project: 'gamma', ...blockedBy && { blockedBy } })).value as string
+    const first = await make('First')
+    const second = await make('Second')
+    const child = await make('Child', [first, second])
+    ok(await act('updateTask', { id: first, patch: { status: 'done' } }))
+    expect(get('task', child)).toMatchObject({ blocked: true })
+    ok(await act('updateTask', { id: child, patch: { status: 'done' } }))
+    expect(get('task', child)).toMatchObject({ blocked: false })
+    ok(await act('updateTask', { id: child, patch: { status: 'todo' } }))
+    expect(get('task', child)).toMatchObject({ blocked: true })
+  })
+
+  it('skips a row that changed since the rewrite was planned, and reports any other failure', async () => {
+    const { ctx, workDomain } = await openIsolatedWorkDomain()
+    try {
+      const row = { id: 'CAN-1', spaceId: 's', rev: 2, title: 'Row', project: 'p', status: 'todo', prio: 2, labels: [], created: 1 }
+      await workDomain.transaction((tx) => { scopedTxTable(tx.table('task'), 's').put('CAN-1', row as never) })
+      const plan = (rev: number) => new Map([['s', [{ before: { ...row, rev }, after: { ...row, rev: rev + 1 } } as never]]])
+      const announce = vi.fn()
+      await expect(rewriteBySpace({ announce } as never, workDomain, 'task', ACCESS.task, plan(1))).resolves.toBe(0)
+      expect(announce).not.toHaveBeenCalled()
+      announce.mockImplementation(() => { throw new Error('listener failed') })
+      await expect(rewriteBySpace({ announce } as never, workDomain, 'task', ACCESS.task, plan(2))).rejects.toThrow('listener failed')
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 })

@@ -27,7 +27,6 @@ import {
   type CompileQuery,
   type MemoryBundle,
   type MemoryActor,
-  type MemoryClientAnalytics,
   type MemoryEdge,
   type MemoryEdgeQuery,
   type MemoryEdgeWrite,
@@ -40,8 +39,6 @@ import {
   type MemoryGovernanceQuery,
   type MemoryGovernanceResolutionAction,
   type MemoryItem,
-  type MemoryLifecycleEvent,
-  type MemoryLifecycleQuery,
   type MemoryListQuery,
   type RecallWithTraceResult,
   type MemoryPage,
@@ -102,7 +99,6 @@ class InMemoryLayeredMemory extends MemoryService {
   private readonly procedures: MemoryProcedure[] = []
   private readonly edges: MemoryEdge[] = []
   private readonly runs: { readonly resident: ResidentId; readonly record: ConsolidationRunRecord }[] = []
-  private readonly lifecycle: MemoryLifecycleEvent[] = []
   readonly proposals: MemoryGovernanceProposal[] = []
 
   override async recall(_query: RecallQuery): Promise<readonly MemoryItem[]> {
@@ -218,50 +214,12 @@ class InMemoryLayeredMemory extends MemoryService {
     entry.fact = { ...entry.fact, pinned }
   }
 
-  override async pauseFact(resident: ResidentId, fact: FactId, paused: boolean, clientId = 'orsus'): Promise<void> {
+  override async pauseFact(resident: ResidentId, fact: FactId, paused: boolean): Promise<void> {
     const entry = this.facts.get(fact)
     if (entry === undefined || entry.resident !== resident) {
       throw new MemoryError('missing', 'MEMORY_FACT_NOT_FOUND', { fact })
     }
     entry.fact = { ...entry.fact, paused, ...(paused ? { pausedAt: new Date() } : { pausedAt: undefined }) }
-    this.lifecycle.unshift({
-      id: `ev-${++this.seq}`,
-      scopeLayer: entry.fact.scope?.layer ?? 'agent',
-      scopeId: entry.fact.scope?.id ?? resident,
-      factId: fact,
-      operation: paused ? 'PAUSE' : 'RESUME',
-      clientId,
-      previousStatement: entry.fact.statement,
-      newStatement: entry.fact.statement,
-      recordedAt: new Date().toISOString(),
-    })
-  }
-
-  override async listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]> {
-    return this.lifecycle.slice(0, query.limit)
-  }
-
-  override async getClientAccessAnalytics(): Promise<readonly MemoryClientAnalytics[]> {
-    const map = new Map<string, MemoryClientAnalytics>()
-    for (const ev of this.lifecycle) {
-      const cur = map.get(ev.clientId) ?? {
-        clientId: ev.clientId,
-        totalEvents: 0,
-        adds: 0,
-        updates: 0,
-        deletes: 0,
-        noops: 0,
-        pauses: 0,
-        recalls: 0,
-        lastActivityAt: ev.recordedAt,
-      }
-      map.set(ev.clientId, {
-        ...cur,
-        totalEvents: cur.totalEvents + 1,
-        pauses: cur.pauses + (ev.operation === 'PAUSE' || ev.operation === 'RESUME' ? 1 : 0),
-      })
-    }
-    return [...map.values()]
   }
 
   override async listGovernanceProposals(query: MemoryGovernanceQuery): Promise<readonly MemoryGovernanceProposal[]> {
@@ -578,7 +536,8 @@ async function createHostFixture() {
   await ctx.plugin(Space)
   const space = ctx.spaceRegistry
   const { id: spaceId } = await space.createSpace('Orsus HQ')
-  const alice = await space.inviteMember(spaceId, 'owner', 'Alice', 'member', 'fixture-password')
+  // Alice is the Space owner: the Host's unattributed records (unbound Sessions, `global:default`) are hers to read.
+  const alice = await space.inviteMember(spaceId, 'owner', 'Alice', 'owner', 'fixture-password')
   const persona = await space.createPage({
     spaceId, kind: 'content', title: 'Persona', text: 'Knowledge assistant persona', bodyKind: 'prose', mediaType: 'text/plain',
   })
@@ -622,7 +581,23 @@ async function createHostFixture() {
     return run(strangerPeer.signal)
   }
 
-  return { ctx, spaceId, resident, memory, controller, asAlice, asStranger, readTitles, revoke: () => verified.delete(alicePeer) }
+  /** Add another human member and return a caller bound to them. */
+  const asMember = async (name: string, role: 'member' | 'guest') => {
+    const member = await space.inviteMember(spaceId, 'owner', name, role, 'fixture-password')
+    const peer = makePeer(ctx, `peer-${name}`)
+    verified.set(peer, {
+      kind: 'space-member',
+      spaceId: brandString<VerifiedSpaceMember['spaceId']>(spaceId),
+      principalId: brandString<VerifiedSpaceMember['principalId']>(member.principalId),
+    })
+    return async <T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+      currentInvocation = invocationFor(peer)
+      return run(peer.signal)
+    }
+  }
+
+  const revoke = () => verified.delete(alicePeer)
+  return { ctx, spaceId, resident, memory, controller, alice, asAlice, asMember, asStranger, readTitles, revoke }
 }
 
 describe('KnowledgeController Memory Explorer RPCs', () => {
@@ -630,6 +605,25 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const { controller, asStranger } = await createHostFixture()
     await expect(asStranger(signal => controller.listMemories({}, signal)))
       .rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
+  })
+
+  it.each(['member', 'guest'] as const)('keeps the owner\'s personal and unattributed records from another %s', async (role) => {
+    const { ctx, controller, asAlice, asMember, alice, memory, resident, spaceId } = await createHostFixture()
+    ctx.provide('sessions', { list: () => [{ id: brandString<SessionId>('ses-owner-local') }] } as never)
+    const remember = (statement: string, scope: MemoryScope) => memory.remember({
+      resident: resident.id, scope, statement, entities: [], trust: 'internal', validFrom: new Date(),
+      source: { session: brandString<SessionId>('ses-owner-local'), seq: 1 },
+    })
+    await remember('Owner personal preference', { layer: 'global', id: alice.principalId })
+    await remember('Unattributed personal preference', { layer: 'global', id: 'default' })
+    await remember('Local conversation note', { layer: 'session', id: 'ses-owner-local' })
+    await remember('Shared Space fact', { layer: 'space', id: spaceId })
+    const statements = async (as: typeof asAlice) =>
+      (await as(signal => controller.listMemories({}, signal))).facts.map(fact => fact.statement).sort()
+
+    await expect(statements(asAlice)).resolves.toEqual(
+      ['Local conversation note', 'Owner personal preference', 'Shared Space fact', 'Unattributed personal preference'])
+    await expect(statements(await asMember('Bob', role))).resolves.toEqual(['Shared Space fact'])
   })
 
   it('forwards browsing filters before pagination and rejects malformed paused inclusion', async () => {
@@ -901,17 +895,132 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(trace.tokenBudgetUsed).toBeGreaterThan(0)
   })
 
-  it('rejects malformed requests with knowledge/bad-request', async () => {
+  it('keeps traceRecall to the one chosen scope, with and without the engine', async () => {
+    const { ctx, controller, memory, resident, spaceId, asAlice } = await createHostFixture()
+    for (const [scope, statement] of [
+      [{ layer: 'agent', id: String(resident.id) }, 'Atlas agent note.'],
+      [{ layer: 'space', id: spaceId }, 'Atlas space note.'],
+    ] as const) {
+      await memory.remember({
+        resident: resident.id, scope, statement, entities: ['Atlas'], validFrom: new Date('2026-11-03T00:00:00Z'),
+        source: { session: brandString<SessionId>('ses-alice-1'), seq: 1 }, trust: 'internal',
+      })
+    }
+    const request = { query: 'Atlas note', layer: 'space' as const, scopeId: spaceId }
+    const plain = await asAlice(signal => controller.traceRecall(request, signal))
+    expect(plain.scopesSearched).toEqual([{ layer: 'space', id: spaceId }])
+    expect(plain.scoreBreakdown.map(item => item.statement)).toEqual(['Atlas space note.'])
+    const hinted = await asAlice(signal => controller.traceRecall({ ...request, entities: ['Atlas'] }, signal))
+    expect(hinted.scoreBreakdown.map(item => item.statement)).toEqual(['Atlas space note.'])
+    const wholeLayer = await asAlice(signal => controller.traceRecall({ query: 'Atlas note', layer: 'space', entities: ['Atlas'] }, signal))
+    expect(wholeLayer.scoreBreakdown.map(item => item.statement)).toEqual(['Atlas space note.'])
+
+    const searchWithEvidenceGaps = vi.fn(async (_resident: unknown, _request: unknown) => {
+      throw new Error('captured')
+    })
+    ctx.provide('memoryEngine', { searchWithEvidenceGaps } as never)
+    await expect(asAlice(signal => controller.traceRecall(request, signal))).rejects.toThrow()
+    expect(searchWithEvidenceGaps.mock.calls[0]?.[1]).toMatchObject({ scopes: [{ layer: 'space', id: spaceId }] })
+
+    await expect(asAlice(signal => controller.traceRecall({ ...request, scopeId: 'someone-else' }, signal)))
+      .rejects.toMatchObject({ code: 'knowledge/not-found' })
+    await expect(asAlice(signal => controller.traceRecall({ query: 'Atlas', scopeId: spaceId }, signal)))
+      .rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    expect(searchWithEvidenceGaps).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a governance resolution that is not an object', async () => {
     const { controller, asAlice } = await createHostFixture()
+    await expect(asAlice(signal => controller.resolveGovernance('gov-1' as never, signal)))
+      .rejects.toMatchObject({ code: 'knowledge/bad-request' })
+  })
+
+  it('returns the versions of a remembered fact', async () => {
+    const { controller, asAlice, memory, spaceId } = await createHostFixture()
+    const factId = 'fact-kept'
+    vi.spyOn(memory, 'getFactHistory').mockResolvedValue({
+      factId: FactId(factId),
+      versions: [{
+        id: FactId(factId), statement: 'Atlas ships weekly.', entities: [], scope: { layer: 'space', id: spaceId }, kind: 'fact',
+        trust: 'verified', pinned: false, accessCount: 0, validFrom: new Date('2026-11-01T00:00:00Z'),
+        source: { session: brandString<SessionId>('ses-alice-1'), seq: 1 },
+      } as never],
+    })
+    const history = await asAlice(signal => controller.getFactHistory({ factId }, signal))
+    expect(history.versions.map(version => version.statement)).toEqual(['Atlas ships weekly.'])
+  })
+
+  it('labels the agents of this Space by persona page or record name, and leaves out an unknown Space title', async () => {
+    const { ctx, controller, asAlice, resident, spaceId } = await createHostFixture()
+    const agent = `agent:${resident.id}`
+    const names = async () => (await asAlice(signal => controller.listMemories({}, signal))).scopeNames
+    expect(await names()).toMatchObject({ [`space:${spaceId}`]: 'Orsus HQ', [agent]: 'Persona' })
+    const listed = ctx.residents.list()
+    const list = vi.spyOn(ctx.residents, 'list')
+    list.mockReturnValue(listed.map(item => ({ ...item, state: 'archived' as const })))
+    expect(await names()).not.toHaveProperty(agent)
+    list.mockRestore()
+    vi.spyOn(ctx.spaceRegistry, 'getPage').mockReturnValue(undefined)
+    vi.spyOn(ctx.spaceRegistry, 'getSpace').mockReturnValue(undefined)
+    const unnamed = await names()
+    expect(unnamed).toMatchObject({ [agent]: resident.name })
+    expect(unnamed).not.toHaveProperty(`space:${spaceId}`)
+  })
+
+  it('names the projects the asker may read, and the Space for work outside any project', async () => {
+    const { ctx, controller, asAlice, spaceId } = await createHostFixture()
+    const project = await ctx.spaceRegistry.applyProject({
+      spaceId, actorId: 'owner', requestId: 'named-project', action: 'create', project: { title: 'Launch' },
+    })
+    const names = async () => (await asAlice(signal => controller.listMemories({}, signal))).scopeNames
+    expect(await names()).toMatchObject({
+      [`project:${project.projectId}`]: 'Launch', [`project:${spaceId}`]: 'Orsus HQ', 'project:default': 'Orsus HQ',
+    })
+    const listProjects = vi.spyOn(ctx.spaceRegistry, 'listProjects').mockReturnValue([])
+    expect(await names()).not.toHaveProperty(`project:${project.projectId}`)
+    expect(listProjects).toHaveBeenCalledWith(spaceId, expect.not.stringMatching(/^owner$/u))
+  })
+
+  it('reports engine status without backup files for a database that has no local path', async () => {
+    const { ctx, controller, asAlice } = await createHostFixture()
+    const getEngineStatus = vi.fn(async () => ({
+      storageMode: 'postgres', postgresConfigured: true,
+      llm: { configured: false, availableModels: [], roleOverrides: {}, offlineFallbackActive: false },
+      localModel: { tier: 'tier0_bm25', diskMb: 0, ramMb: 0, maxRecommendedDiskMb: 1, maxRecommendedRamMb: 1, lowRamProtected: false, state: 'ready' },
+      doctor: { status: 'ready', checkedAt: '2026-11-05T00:00:00.000Z', database: { ready: true, detail: '' }, models: { ready: true, detail: '' }, indexes: { ready: true, detail: '' } },
+    }))
+    ctx.provide('memoryEngine', { getEngineStatus } as never)
+    const status = await asAlice(signal => controller.getEngineStatus({}, signal))
+    expect(status.storageMode).toBe('postgres')
+    expect(status).not.toHaveProperty('backups')
+  })
+
+  it('rejects malformed requests with knowledge/bad-request and does not swallow invalid episode graph relations', async () => {
+    const { controller, memory, asAlice } = await createHostFixture()
     await expect(asAlice(signal => controller.createMemory({
       statement: '   ',
       layer: 'project',
       kind: 'fact',
       entities: [],
     }, signal))).rejects.toBeInstanceOf(RemoteError)
+
+    vi.spyOn(memory, 'recordEdge').mockRejectedValueOnce(
+      new MemoryError('memory: invalid relation', 'MEMORY_INVALID_REQUEST'),
+    )
+    await expect(asAlice(signal => controller.createMemory({
+      statement: 'Incident postmortem completed.',
+      layer: 'session',
+      kind: 'episode',
+      entities: ['Incident'],
+      relationSource: 'Incident',
+      relationName: 'caused_by',
+      relationTarget: 'Deploy',
+    }, signal))).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    const afterFailedEpisode = await asAlice(signal => controller.listMemories({ layer: 'all' }, signal))
+    expect(afterFailedEpisode.episodes).toHaveLength(0)
   })
 
-  it('populates 5 Sovereign Vaults, communities, pauseMemory, resolveGovernance, and lifecycle analytics', async () => {
+  it('populates 5 Sovereign Vaults, communities, pauseMemory, and resolveGovernance', async () => {
     const { controller, memory, resident, spaceId, asAlice } = await createHostFixture()
     const created = await asAlice(signal => controller.createMemory({
       statement: 'Atlas runs on PostgreSQL 16.',
@@ -950,9 +1059,9 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(snap.vaults?.find(v => v.layer === 'project')?.protectedCount).toBe(1)
     expect(snap.communities?.length ?? 0).toBeGreaterThanOrEqual(1)
     expect(snap.governanceQueue?.some(item => item.id === 'gov-1')).toBe(true)
-    expect(snap.lifecycleEvents?.some(ev => ev.operation === 'PAUSE')).toBe(true)
-    expect(snap.clientAnalytics?.some(c => c.clientId === 'orsus')).toBe(true)
+    expect('lifecycleEvents' in snap).toBe(false)
 
+    await expect(asAlice(signal => controller.resolveGovernance({ itemId: 'conflict:gov-1', action: 'keep-both' }, signal))).rejects.toThrow()
     const resolved = await asAlice(signal => controller.resolveGovernance({ itemId: 'gov-1', action: 'approve' }, signal))
     expect(resolved.ok).toBe(true)
     expect(resolved.factId).toBeDefined()
@@ -1078,6 +1187,9 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const exportedJson = await asAlice(signal => controller.exportMemories({ format: 'json' }, signal))
     expect(exportedJson.format).toBe('json')
     expect(exportedJson.filename).toMatch(/^orsus-memory-.*\.json$/u)
+    const today = new Date()
+    const localDay = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(part => String(part).padStart(2, '0')).join('-')
+    expect(exportedJson.filename).toBe(`orsus-memory-${localDay}.json`)
     expect(exportedJson.factCount).toBeGreaterThanOrEqual(2)
     expect(exportedJson.content).toContain('Atlas deploys on Cloudflare Workers.')
 
@@ -1162,6 +1274,30 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const expected: unknown = JSON.parse(recorded.replaceAll('__SPACE_ID__', spaceId).replaceAll('__FACT_ID__', factId))
     const response: unknown = JSON.parse(JSON.stringify({ before, after, afterForget }))
     expect(response).toEqual(expected)
+  })
+
+  it('verifies an unverified fact that a person corrects, and leaves a verified one as it is', async () => {
+    const { ctx, controller, asAlice, memory, spaceId } = await createHostFixture()
+    const scope = { layer: 'project' as const, id: spaceId }
+    let trust: 'untrusted' | 'verified' = 'untrusted'
+    ctx.provide('memoryEngine', { getBitemporalHistory: (async (_owner, id) => ({
+      factId: id, sourceObservations: [],
+      versions: [{
+        factId: id, revision: 1, statement: 'Launch is in May.', subjectId: 'Launch', predicate: 'date', scope, trust,
+        epistemicKind: 'reported_fact', epistemicStatus: 'supported', retentionStatus: 'active',
+        validFrom: '2026-01-01T00:00:00.000Z', validTo: null, recordedFrom: '2026-01-01T00:00:00.000Z', recordedTo: null,
+        supersedesFactId: null, mandatoryConstraint: false, sourceCitations: [],
+      }],
+    })) satisfies OrsusMemoryEngineService['getBitemporalHistory'] })
+    const update = vi.spyOn(memory, 'updateFact').mockResolvedValue(FactId('corrected'))
+    const confirm = vi.spyOn(memory, 'confirmFact').mockResolvedValue(FactId('verified'))
+    const correct = () => asAlice(signal => controller.updateMemory({ factId: 'fact-1', statement: 'Launch is in June.' }, signal))
+    expect(await correct()).toEqual({ ok: true, factId: 'verified' })
+    expect(confirm.mock.calls[0]?.[1]).toBe('corrected')
+    trust = 'verified'
+    expect(await correct()).toEqual({ ok: true, factId: 'corrected' })
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(confirm).toHaveBeenCalledTimes(1)
   })
 
   it('refuses to report working storage or completed settings without an engine', async () => {
@@ -1288,12 +1424,15 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       listConflicts: vi.fn<OrsusMemoryEngineService['listConflicts']>(async () => [{
         id: 'c1',
         targetFactId: 'fact-conflict-1',
+        existingFactId: 'fact-conflict-2',
         slotKey: 'orsus:region',
         subjectId: 'Orsus',
         predicate: 'region',
         scope: { layer: 'space', id: spaceId },
         epistemicStatus: 'disputed',
         existingStatement: 'Orsus uses us-west.',
+        existingRecordedAt: '2026-11-02T00:00:00.000Z',
+        existingCitations: [{ ref: 'minutes', excerpt: 'Region chosen.' }],
         candidateStatement: 'Orsus uses eu-central.',
         competingFactIds: ['fact-conflict-1', 'fact-conflict-2'],
         sourceCitations: [{ ref: 'ops', excerpt: 'Region update.' }],
@@ -1346,6 +1485,17 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
         tokenBudgetMax: req.tokenBudget ?? 1200,
         durationMs: 3,
       })),
+      listDeletionReceipts: vi.fn<NonNullable<OrsusMemoryEngineService['listDeletionReceipts']>>(async () => {
+        const record = {
+          deletionEpoch: 7, purgedFactsCount: 1, purgedEpisodesCount: 0, purgedChunksCount: 0, purgedEdgesCount: 0,
+          purgedObservationsCount: 0, revalidatedSurvivorsCount: 0,
+        }
+        // A restore records the same fact again; the first deletion is the one shown.
+        return [
+          { ...record, deletionReceiptId: 'del-replay', completedAt: '2026-12-10T00:00:00.000Z', factIds: ['gone'] },
+          { ...record, deletionReceiptId: 'del-first', completedAt: '2026-12-09T00:00:00.000Z', factIds: ['gone'] },
+        ]
+      }),
       forgetWithClosure: vi.fn<OrsusMemoryEngineService['forgetWithClosure']>(async () => ({
         deletionReceiptId: 'del-1',
         deletionEpoch: 7,
@@ -1402,8 +1552,26 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(asOfList.governanceQueue?.some(i => i.kind === 'disputed-fact')).toBe(true)
     expect(asOfList.governanceQueue?.some(i => i.kind === 'skill-contract')).toBe(true)
 
-    await asAlice(signal => controller.resolveGovernance({ itemId: 'conflict:fact-conflict-1', action: 'approve' }, signal))
-    expect(resolveConflictSpy).toHaveBeenCalled()
+    expect(asOfList.governanceQueue?.find(i => i.id === 'conflict:fact-conflict-1')).toMatchObject({
+      existingRecordedAt: '2026-11-02T00:00:00.000Z',
+      existingCitations: [{ ref: 'minutes', excerpt: 'Region chosen.' }],
+    })
+
+    const settled = async (action: 'approve' | 'keep-existing' | 'keep-both' | 'reject') => {
+      await asAlice(signal => controller.resolveGovernance({ itemId: 'conflict:fact-conflict-1', action }, signal))
+      return resolveConflictSpy.mock.lastCall?.[1]
+    }
+    expect(await settled('approve')).toMatchObject({ resolution: 'keep_fact', targetFactId: 'fact-conflict-1' })
+    expect(await settled('keep-existing')).toMatchObject({ resolution: 'keep_fact', targetFactId: 'fact-conflict-2' })
+    expect(await settled('reject')).toMatchObject({ resolution: 'invalidate_fact', targetFactId: 'fact-conflict-1' })
+    expect(await settled('keep-both')).toMatchObject({ resolution: 'keep_both', targetFactId: 'fact-conflict-1' })
+    await expect(asAlice(signal => controller.resolveGovernance({ itemId: 'skill:proc-1', action: 'keep-both' }, signal))).rejects.toThrow()
+    await asAlice(signal => controller.resolveGovernance({ itemId: 'conflict:fact-conflict-1', action: 'approve', statement: 'Orsus uses eu-north.' }, signal))
+    expect(resolveConflictSpy).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ resolution: 'supersede_with_statement', statement: 'Orsus uses eu-north.' }))
+    await expect(asAlice(signal => controller.resolveGovernance({ itemId: 'skill:proc-1', action: 'approve', statement: 'x' }, signal))).rejects.toThrow()
+    await expect(asAlice(signal => controller.resolveGovernance({ itemId: 'conflict:fact-conflict-1', action: 'reject', statement: 'x' }, signal))).rejects.toThrow()
+    const lite = await asAlice(signal => controller.listMemories({ lite: true }, signal))
+    expect(lite.deletionReceipts).toBeUndefined()
 
     await asAlice(signal => controller.resolveGovernance({ itemId: 'skill:proc-1', action: 'approve' }, signal))
     expect(reviewSkillSpy).toHaveBeenCalled()
@@ -1415,6 +1583,10 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const trace = await asAlice(signal => controller.traceRecall({ query: 'storage and backups' }, signal))
     expect(trace.unresolvedGaps).toEqual(['Backup encryption rotation schedule is unknown.'])
     expect(trace.verifiedEvidenceCount).toBe(1)
+
+    const withForgets = await asAlice(signal => controller.listMemories({}, signal))
+    expect(withForgets.deletionReceipts).toEqual([expect.objectContaining({ factId: 'gone', at: '2026-12-09T00:00:00.000Z' })])
+    expect(withForgets.deletionReceipts?.[0]?.receipt.deletionReceiptId).toBe('del-first')
 
     const forgotFact = await asAlice(signal => controller.forgetMemory({ factId: 'fact-asof-1' }, signal))
     expect(forgotFact.deletionReceipt?.purgedFactsCount).toBe(2)
@@ -1454,6 +1626,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const { ctx, spaceId, asAlice } = await createHostFixture()
     let doctorStatus: 'ready' | 'degraded' = 'degraded'
     let llmConfigured = true
+    let unusableAnswer = false
 
     const makeStatus = () => ({
       storageMode: 'embedded' as const,
@@ -1566,6 +1739,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
         const err = Object.assign(new Error('LLM_NOT_CONFIGURED: configure an Orsus model'), { code: 'LLM_NOT_CONFIGURED' })
         throw err
       }
+      if (unusableAnswer) throw Object.assign(new Error('The answer has no summary_text'), { code: 'VALIDATION_FAILED' })
       return {
         scope: { layer: 'space' as const, id: spaceId },
         updatedModels: [{ ...sampleModels[0]!, version: 3 }],
@@ -1715,6 +1889,10 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(unconfiguredReflect.llmNotConfigured).toBe(true)
     expect(unconfiguredReflect.updatedModels).toEqual([])
     llmConfigured = true
+    // An answer of the model without the summary format is told apart from a refused request.
+    unusableAnswer = true
+    expect(await asAlice(signal => controller.triggerReflect({ force: true }, signal))).toEqual({ updatedModels: [], unusableAnswer: true })
+    unusableAnswer = false
 
     // 3-tier local runtime download passes tier + provisionRuntimeIfMissing; invalid tier rejected
     const downloaded = await asAlice(signal => controller.manageLocalModel({
@@ -1751,6 +1929,65 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(repairSpy).toHaveBeenCalledWith({ action: 'reindex_storage' })
     expect(repaired.doctor.status).toBe('ready')
     expect(repaired.doctor.remediationAction).toBeUndefined()
+  })
+
+  it('refuses a replacement statement for anything but an approved conflict, and unknown decisions', async () => {
+    const { controller, asAlice } = await createHostFixture()
+    for (const request of [
+      { itemId: 'conflict:one', action: 'discard' },
+      { itemId: 'conflict:one', action: 'reject', statement: 'Other.' },
+      { itemId: 'gov-1', action: 'approve', statement: 'Other.' },
+    ]) {
+      await expect(asAlice(signal => controller.resolveGovernance(request as never, signal)))
+        .rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    }
+  })
+
+  it('lists past consolidation runs beside a recall trace', async () => {
+    const { controller, asAlice, memory } = await createHostFixture()
+    const at = new Date('2026-11-05T00:00:00.000Z')
+    vi.spyOn(memory, 'listConsolidationRuns').mockResolvedValue([{
+      id: ConsolidationRunId('run-1'), scopeKey: 'space:s1', startedAt: at, finishedAt: at, promotedCount: 1,
+      mergedCount: 2, invalidatedCount: 0, contradictions: [], summary: 'Merged two memories.',
+    }])
+    const trace = await asAlice(signal => controller.traceRecall({ query: 'Atlas' }, signal))
+    expect(trace.recentConsolidations).toEqual([expect.objectContaining({ id: 'run-1', summary: 'Merged two memories.' })])
+  })
+
+  it('names a memory by the reference its statement carried when no conversation title is known', async () => {
+    const { controller, asAlice, memory } = await createHostFixture()
+    vi.spyOn(memory, 'listFacts').mockResolvedValue({ items: [{
+      id: FactId('fact-ref'), statement: 'Ship [Release checklist](orsus://task/t-1) on Friday.', entities: [], trust: 'internal',
+      validFrom: new Date('2026-11-01T00:00:00Z'), source: { session: brandString<SessionId>('ses-gone'), seq: 1 },
+      metadata: { origin: 'import' },
+    }] })
+    const snap = await asAlice(signal => controller.listMemories({ layer: 'all' }, signal))
+    expect(snap.facts[0]).toMatchObject({
+      sourceTitle: 'Release checklist',
+      metadata: { origin: 'import', refKind: 'task', refLabel: 'Release checklist' },
+    })
+  })
+
+  it.each([
+    ['a JSON record with blank and mistyped fields', '{"os":" ","platform":"linux","arch":7,"scale":"1.5x"}',
+      { os: 'linux', displayScale: '1.5x' }],
+    ['key and value pairs', 'os=macOS; arch:arm64 | scale=0', { os: 'macOS', arch: 'arm64', displayScale: '0' }],
+    ['unreadable JSON', '{not json}', {}],
+    ['a blank value', '   ', undefined],
+  ])('reads the environment of a learned procedure from %s', async (_name, environmentFingerprint, read) => {
+    const { ctx, spaceId, asAlice, controller } = await createHostFixture()
+    ctx.provide('memoryEngine', {
+      listConflicts: vi.fn(async () => []),
+      listProceduralSkills: vi.fn(async () => [{
+        procedureId: 'proc-env', revision: 1, goalType: 'Export', scope: { layer: 'space' as const, id: spaceId },
+        preconditions: [], steps: [], postconditions: [], failureSignals: [], recovery: [], environmentFingerprint,
+        validationStatus: 'candidate' as const, validatedByPrincipalId: null, supportRunsCount: 0, counterexamplesCount: 0,
+        sourceCitations: [], createdAt: '2026-11-04T00:00:00.000Z', updatedAt: '2026-11-04T00:00:00.000Z',
+      }]),
+    } as never)
+    const skill = (await asAlice(signal => controller.listMemories({ layer: 'all' }, signal))).proceduralSkills?.[0]
+    expect(skill?.procedureId).toBe('proc-env')
+    expect(skill?.parsedEnvironment).toEqual(read === undefined ? undefined : { ...read, raw: environmentFingerprint.trim() })
   })
 
   it('wires flushSession, CUA procedure review/environmentFingerprint, doctor.retainFlush, PostgreSQL SSL/pool credential redaction, and local pack lifecycle actions', async () => {

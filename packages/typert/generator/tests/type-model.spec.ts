@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
@@ -1153,7 +1154,7 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
       .toEqual(['@fixture/host'])
   })
 
-  it('keeps both runtime faces for an ordinary dsh.client project', () => {
+  it('keeps both runtime faces for an ordinary orsus.client project', () => {
     const root = copyFixture('typert-dual-runtime-')
     configureDualRuntimeClient(root, false)
 
@@ -1178,7 +1179,7 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
     ])
   })
 
-  it('uses explicit compiler files to discover shared exports without dsh.client metadata', () => {
+  it('uses explicit compiler files to discover shared exports without orsus.client metadata', () => {
     const root = copyFixture('typert-neutral-exports-')
     const shared = join(root, 'packages/neutral')
     mkdirSync(join(shared, 'src'), { recursive: true })
@@ -1547,10 +1548,10 @@ function configureDualRuntimeClient(root: string, splitProjects: boolean): void 
   const packageRoot = join(root, 'packages/client')
   const manifestPath = join(packageRoot, 'package.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-    dsh?: { client?: object }
+    orsus?: { client?: object }
     exports: Record<string, unknown>
   }
-  manifest.dsh = { client: {} }
+  manifest.orsus = { client: {} }
   manifest.exports['./client'] = {
     types: './lib/types/client.d.ts',
     default: './lib/client.js',
@@ -1698,9 +1699,10 @@ describe('FaceModelEmitter', { timeout: 60_000 }, () => {
     expect(artifact.js).toMatchSnapshot()
     expect(artifact.dts).toMatchSnapshot()
 
-    // The one case that runs generated code against the real zod package resolves it from beside this directory.
-    const root = mkdtempSync(join(import.meta.dirname, '.generated-model-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-generated-model-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+    // Both Node and the TypeScript consumer resolve the installed zod package from this fixture.
+    symlinkSync(join(import.meta.dirname, '../node_modules'), join(root, 'node_modules'), 'junction')
     const modulePath = join(root, 'host.mjs')
     writeFileSync(modulePath, artifact.js)
     const generated = await import(`${pathToFileURL(modulePath).href}?test=${Date.now()}`) as {

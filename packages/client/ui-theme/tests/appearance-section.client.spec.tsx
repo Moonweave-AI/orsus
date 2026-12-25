@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { AppearanceSection, type AppearanceEffects } from '../src/client/AppearanceSection.tsx'
+import { AppearanceSection, type AppearanceEffects, type HostAppearance } from '../src/client/AppearanceSection.tsx'
+import type { ThemeSnapshot } from '../src/client/index.ts'
+import type { ThemeAccent } from '../src/theme-settings.ts'
 import { MemberAppearanceService, mergeAppearance, type MemberPort, type MemberView, type Outcome, type StoredTheme } from '../src/client/member-service.ts'
 import { DEFAULT_APPEARANCE } from '../src/member-appearance.ts'
 import { DEFAULT_THEME_SPEC, encodeThemeString, type ThemeSpec } from '../src/theme-spec.ts'
@@ -24,7 +26,47 @@ function view(over: Partial<MemberView> = {}): MemberView {
   return { revision: 1, appearance: DEFAULT_APPEARANCE, themes: [], ...over }
 }
 
-function setup(initial: MemberView | 'unavailable' = view(), effectOver: Partial<AppearanceEffects> = {}) {
+/** Host fields stub: writes apply to the snapshot when accepted. */
+function hostStub(access: ReturnType<HostAppearance['access']> = 'writable', accepts = true) {
+  const listeners = new Set<() => void>()
+  let textList = ''
+  let snapshot = {
+    appearance: { density: 'default', accent: 'indigo', writable: access === 'writable' },
+    fontSizes: { text: 14, code: 11, terminal: 13 },
+    fontFamilies: { text: '', code: '', terminal: '' },
+  } as ThemeSnapshot
+  const publish = (next: Partial<ThemeSnapshot>): void => {
+    snapshot = { ...snapshot, ...next }
+    for (const listener of listeners) listener()
+  }
+  const write = (next: () => void) => async (): Promise<boolean> => {
+    if (accepts) act(next)
+    return accepts
+  }
+  return {
+    publish,
+    subscribe: vi.fn((listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    }),
+    getSnapshot: () => snapshot,
+    access: () => access,
+    textFontList: () => textList,
+    setAccent: vi.fn((accent: ThemeAccent) => write(() => {
+      publish({ appearance: { density: 'default', accent, writable: true } })
+    })()),
+    setFontSize: vi.fn<HostAppearance['setFontSize']>((role, px) => write(() => {
+      publish({ fontSizes: { ...snapshot.fontSizes, [role]: px } })
+    })()),
+    setFontFamily: vi.fn<HostAppearance['setFontFamily']>((role, value) => write(() => {
+      if (role === 'text') textList = value
+      publish({ fontFamilies: { ...snapshot.fontFamilies, [role]: value } })
+    })()),
+    reset: vi.fn<HostAppearance['reset']>(write(() => {})),
+  }
+}
+
+function setup(initial: MemberView | 'unavailable' = view(), effectOver: Partial<AppearanceEffects> = {}, host = hostStub()) {
   let current = initial === 'unavailable' ? view() : initial
   const port = {
     get: vi.fn<MemberPort['get']>(async () => initial === 'unavailable'
@@ -51,8 +93,8 @@ function setup(initial: MemberView | 'unavailable' = view(), effectOver: Partial
   const effects: AppearanceEffects = {
     copyText: vi.fn(async () => true), downloadText: vi.fn(), translucentSidebar: true, ...effectOver,
   }
-  render(<AppearanceSection t={t} service={service} effects={effects} />)
-  return { port, service, effects, load: () => act(async () => { await service.load() }) }
+  render(<AppearanceSection t={t} service={service} effects={effects} host={host} />)
+  return { port, service, effects, host, load: () => act(async () => { await service.load() }) }
 }
 
 const tab = (name: string) => screen.getByRole('tab', { name })
@@ -64,13 +106,14 @@ describe('AppearanceSection', () => {
     const { load } = setup('unavailable')
     expect(screen.getByRole('status').textContent).toBe('member.loading')
     await load()
-    expect(screen.getByRole('status').textContent).toBe('member.unavailable')
+    expect(screen.getByRole('status').textContent).toBe('member.unavailableTitlemember.unavailable')
   })
 
   it('switches the color mode and shows the theme slots only while following the system', async () => {
     const { port, load } = setup()
     await load()
     expect(screen.getByRole('button', { name: 'member.slot.light' })).toBeTruthy()
+    expect(screen.getByText('member.scope')).toBeTruthy()
     fireEvent.click(tab('member.mode.dark'))
     await waitFor(() => { expect(port.update).toHaveBeenCalledWith({ appearance: { mode: 'dark' } }, 1) })
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'member.slot.light' })).toBeNull() })
@@ -192,6 +235,7 @@ describe('AppearanceSection', () => {
     expect(copyText).toHaveBeenCalledWith(encodeThemeString(DEFAULT_THEME_SPEC, 'Day'))
     copyText.mockResolvedValueOnce(false)
     fireEvent.click(action('copy', 'Day'))
+    await waitFor(() => { expect(screen.getByText('member.theme.copyFailed')).toBeTruthy() })
     await waitFor(() => { expect(screen.queryByText('member.theme.copied')).toBeNull() })
   })
 
@@ -323,5 +367,97 @@ describe('AppearanceSection', () => {
     expect(document.body.getAttribute('data-layout-full-width')).toBe('true')
     fireEvent.click(toggle)
     expect(document.body.getAttribute('data-layout-full-width')).toBe('false')
+  })
+})
+
+describe('AppearanceSection Host fields', () => {
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+  const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name })
+  const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { name })
+
+  it('picks an accent and returns to the theme default', async () => {
+    const { host, load } = setup()
+    await load()
+    expect(screen.getByText('accent.default')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'accent.reset' })).toBeNull()
+    await act(async () => { fireEvent.click(button('accent.teal')) })
+    expect(host.setAccent).toHaveBeenLastCalledWith('teal')
+    expect(button('accent.teal').getAttribute('aria-pressed')).toBe('true')
+    await act(async () => { fireEvent.click(button('accent.reset')) })
+    expect(host.setAccent).toHaveBeenLastCalledWith('indigo')
+  })
+
+  it('writes the text font list, the code size, and the terminal font and size', async () => {
+    const { host, load } = setup()
+    await load()
+    const text = field('member.typography.textFont')
+    fireEvent.blur(text)
+    expect(host.setFontFamily).not.toHaveBeenCalled()
+    fireEvent.change(text, { target: { value: 'Iosevka' } })
+    await act(async () => { fireEvent.blur(text) })
+    expect(host.setFontFamily).toHaveBeenLastCalledWith('text', 'Iosevka')
+    const terminal = field('fontFamily.terminal.title')
+    terminal.focus()
+    fireEvent.change(terminal, { target: { value: 'Menlo' } })
+    fireEvent.keyDown(terminal, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(terminal, { key: 'a' })
+    expect(document.activeElement).toBe(terminal)
+    await act(async () => { fireEvent.keyDown(terminal, { key: 'Enter' }) })
+    expect(host.setFontFamily).toHaveBeenLastCalledWith('terminal', 'Menlo')
+    await act(async () => { fireEvent.change(slider('fontSize.code.title'), { target: { value: '15' } }) })
+    expect(host.setFontSize).toHaveBeenLastCalledWith('code', 15)
+    await act(async () => { fireEvent.change(slider('fontSize.terminal.title'), { target: { value: '18' } }) })
+    expect(host.setFontSize).toHaveBeenLastCalledWith('terminal', 18)
+  })
+
+  it('shows a size changed elsewhere, such as by the desktop keys', async () => {
+    const { host, load } = setup()
+    await load()
+    act(() => { host.publish({ fontSizes: { text: 14, code: 12, terminal: 14 } }) })
+    expect(slider('fontSize.code.title').value).toBe('12')
+    expect(slider('fontSize.terminal.title').value).toBe('14')
+  })
+
+  it('clears the text font list when an interface font is chosen, and restores the Host fields on reset', async () => {
+    const { host, port, load } = setup()
+    await load()
+    fireEvent.click(tab('member.typography.uiFont.serif'))
+    expect(host.setFontFamily).not.toHaveBeenCalled()
+    fireEvent.change(field('member.typography.textFont'), { target: { value: 'Iosevka' } })
+    await act(async () => { fireEvent.blur(field('member.typography.textFont')) })
+    await act(async () => { fireEvent.click(tab('member.typography.uiFont.system')) })
+    expect(host.setFontFamily).toHaveBeenLastCalledWith('text', '')
+    fireEvent.click(button('member.reset'))
+    await act(async () => { fireEvent.click(button('member.reset.confirm')) })
+    expect(host.reset).toHaveBeenCalledOnce()
+    expect(port.reset).toHaveBeenCalledOnce()
+  })
+
+  it('reports a change the Host refused', async () => {
+    const { load } = setup(view(), {}, hostStub('writable', false))
+    await load()
+    await act(async () => { fireEvent.click(button('accent.rose')) })
+    expect(screen.getByRole('alert').textContent).toBe('member.host.saveFailed')
+  })
+
+  it('locks the fields of a read-only Host and writes nothing to it', async () => {
+    const { host, load } = setup(view(), {}, hostStub('readonly'))
+    await load()
+    expect(button('accent.teal').disabled).toBe(true)
+    expect(field('member.typography.textFont').disabled).toBe(true)
+    expect(slider('fontSize.code.title').disabled).toBe(true)
+    fireEvent.click(tab('member.typography.uiFont.serif'))
+    fireEvent.click(button('member.reset'))
+    await act(async () => { fireEvent.click(button('member.reset.confirm')) })
+    expect(host.reset).not.toHaveBeenCalled()
+    expect(host.setFontFamily).not.toHaveBeenCalled()
+  })
+
+  it('leaves the fields out for a Host that does not offer them', async () => {
+    const { load } = setup(view(), {}, hostStub('hidden'))
+    await load()
+    expect(screen.queryByRole('group', { name: 'accent.title' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'member.typography.textFont' })).toBeNull()
+    expect(screen.queryByRole('slider', { name: 'fontSize.code.title' })).toBeNull()
   })
 })

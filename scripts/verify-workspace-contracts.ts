@@ -6,9 +6,10 @@
  * @module scripts/verify-workspace-contracts
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isTypeScriptSource, walkFiles } from './walk-files.ts'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 
@@ -33,18 +34,6 @@ const KIND_PROVIDER_PACKAGES = [
   'packages/experimental/client-ui-goals-dashboards/src/goals',
   'packages/experimental/client-ui-home-inbox/src/home',
 ] as const
-
-function walkTsFiles(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  const out: string[] = []
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry)
-    const st = statSync(full)
-    if (st.isDirectory()) out.push(...walkTsFiles(full))
-    else if (entry.endsWith('.ts') && !entry.endsWith('.d.ts')) out.push(full)
-  }
-  return out
-}
 
 /**
  * Inspect `tools.ts` text for forbidden procedural action normalization ladders.
@@ -108,7 +97,7 @@ export function verifyWorkspaceContracts(rootDir: string = ROOT): WorkspaceContr
     violations.push(...checkToolsSource(readFileSync(toolsFile, 'utf8'), relative(rootDir, toolsFile)))
   }
   for (const relDir of KIND_PROVIDER_PACKAGES) {
-    for (const absFile of walkTsFiles(join(rootDir, relDir))) {
+    for (const absFile of walkFiles(join(rootDir, relDir), isTypeScriptSource)) {
       violations.push(...checkKindRegistrationsSource(readFileSync(absFile, 'utf8'), relative(rootDir, absFile)))
     }
   }

@@ -2,7 +2,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import * as modulesClient from '@moonweaveai/orsus-client-modules/client'
 import type {
-  ClientBundleRegistration, ClientModuleCreateOptions, ClientModuleLoaderTarget, DshWindow,
+  ClientBundleRegistration, ClientModuleCreateOptions, ClientModuleLoaderTarget, OrsusWindow,
   WebBootEntry,
 } from '@moonweaveai/orsus-client-modules/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import { AppWebEntry } from '../src/boot.ts'
 const MODULES_ID = '@moonweaveai/orsus-client-modules'
 const PROVIDER_CLIENT_ID = 'provider/client'
 const RUNTIME_CLIENT_ID = 'runtime/client'
-const win = globalThis as DshWindow
+const win = globalThis as OrsusWindow
 const transportGlobal = globalThis as {
   __ORSUS_TRANSPORT__?: { loadBundle(url: string): Promise<void> }
 }
@@ -66,7 +66,7 @@ describe('bootstrap failure rendering', () => {
     expect(failure).toHaveBeenCalledWith(new Error('web boot: window.__ModuleLoader__ bootstrap facade is missing'))
     expect(container.textContent).toContain('Loading plugins')
     expect(container.textContent).not.toContain('Failed to load plugins')
-    expect(container.querySelector('[data-dsh-boot-spinner]')).not.toBeNull()
+    expect(container.querySelector('[data-orsus-boot-spinner]')).not.toBeNull()
     await entry.dispose()
   })
 
@@ -91,7 +91,7 @@ describe('bootstrap failure rendering', () => {
       if (carrier) {
         expect(report).toHaveBeenCalledOnce()
         expect(String(report.mock.calls[0]![0])).toContain('broken')
-        expect(container.querySelector('[data-dsh-boot-spinner]')).not.toBeNull()
+        expect(container.querySelector('[data-orsus-boot-spinner]')).not.toBeNull()
         expect(container.textContent).not.toContain('Failed to load plugins')
       } else {
         expect(report).not.toHaveBeenCalled()
@@ -276,8 +276,8 @@ it('draws the shared boot page before Host injections and resumes without replac
   const entry = new AppWebEntry(container)
   const boot = entry.run()
   try {
-    const page = container.querySelector('[data-dsh-boot]')
-    const spinner = container.querySelector('[data-dsh-boot-spinner]')
+    const page = container.querySelector('[data-orsus-boot]')
+    const spinner = container.querySelector('[data-orsus-boot-spinner]')
     expect(spinner).not.toBeNull()
     await Promise.resolve()
     expect(create).not.toHaveBeenCalled()
@@ -286,7 +286,7 @@ it('draws the shared boot page before Host injections and resumes without replac
     gate.resolve(undefined)
     await boot
     expect(create).toHaveBeenCalledOnce()
-    expect(container.querySelector('[data-dsh-boot]')).toBe(page)
+    expect(container.querySelector('[data-orsus-boot]')).toBe(page)
     expect(container.textContent).toContain('injections consumed')
   } finally {
     gate.resolve(undefined)

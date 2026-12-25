@@ -5,35 +5,13 @@
  * @module @moonweaveai/orsus-experimental-render/tool
  */
 
-import { AttachmentId } from '@moonweaveai/orsus-attachment'
+import { IMAGE_ATTACHMENT_REF_SCHEMA, AttachmentId } from '@moonweaveai/orsus-attachment'
 import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import { defineTool } from '@moonweaveai/orsus-tools'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
 import { RENDER_KINDS } from './defaults.ts'
 import type { RenderService } from './service-types.ts'
 import type { LookRequest, LookResult, LookTargetKind, RenderKind, RenderOptions, RenderResult } from './types.ts'
-
-const IMAGE_REF_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: true,
-  properties: {
-    attachmentId: { type: 'string', required: true },
-    mediaType: { type: 'string', enum: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], required: true },
-    bytes: { type: 'integer', required: true },
-    width: { type: 'integer', required: true },
-    height: { type: 'integer', required: true },
-    name: { type: 'string' },
-    originalDimensions: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        width: { type: 'integer', required: true },
-        height: { type: 'integer', required: true },
-      },
-    },
-  },
-} as const
 
 const FILE_REF_SCHEMA = {
   type: 'object',
@@ -66,7 +44,7 @@ const OUTPUT_SCHEMA = {
           attachment: {
             required: true,
             oneOf: [
-              { type: 'object', additionalProperties: false, properties: { kind: { type: 'string', const: 'image', required: true }, ref: IMAGE_REF_SCHEMA } },
+              { type: 'object', additionalProperties: false, properties: { kind: { type: 'string', const: 'image', required: true }, ref: IMAGE_ATTACHMENT_REF_SCHEMA } },
               { type: 'object', additionalProperties: false, properties: { kind: { type: 'string', const: 'file', required: true }, ref: FILE_REF_SCHEMA } },
             ],
           },
@@ -227,7 +205,7 @@ const LOOK_OUTPUT_SCHEMA = {
     fullWidth: { type: 'integer', required: true },
     fullHeight: { type: 'integer', required: true },
     cropped: { type: 'boolean', required: true },
-    image: IMAGE_REF_SCHEMA,
+    image: IMAGE_ATTACHMENT_REF_SCHEMA,
   },
 } as const
 

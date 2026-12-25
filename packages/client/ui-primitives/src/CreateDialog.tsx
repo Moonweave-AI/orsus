@@ -1,8 +1,9 @@
 // CreateDialog and SettingsDialog: the two dialog patterns composed from Dialog.
 
-import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
-import { Dialog, DiscardConfirmDialog } from './Dialog.tsx'
+import { Dialog } from './Dialog.tsx'
+import { DiscardQuestion, useDiscardQuestion } from './DiscardQuestion.tsx'
 import type { DialogDirty, DialogSize, DialogTabs } from './Dialog.tsx'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
 import { Button as LabButton } from './Button.tsx'
@@ -12,6 +13,7 @@ import { QuietArea } from './QuietField.tsx'
 import { SettingRow } from './SettingRow.tsx'
 import dialogCss from './Dialog.module.css'
 import css from './CreateDialog.module.css'
+import { isComposingKey } from './keyboard-composition.ts'
 
 /**
  * Create dialog in the Linear pattern: context chip, borderless 20px title, borderless growing description,
@@ -24,9 +26,10 @@ import css from './CreateDialog.module.css'
  * @param props.createLabel - localized primary action.
  * @param props.cancelLabel - localized cancel action.
  * @param props.closeLabel - localized accessible name of the close button.
+ * @param props.soft - see the `soft` property of `Dialog`.
  * @returns the dialog.
  */
-export function CreateDialog({ heading, context, title, onTitle, titlePlaceholder, titleLabel, titleError, desc, onDesc, descPlaceholder, descLabel, pills, children, more, onMore, moreLabel, createLabel, cancelLabel, closeLabel, onCreate, onClose, disabled, onFiles, dropLabel, static: inline, size = 'lg', ...dirtyProps }: {
+export function CreateDialog({ heading, context, title, onTitle, titlePlaceholder, titleLabel, titleError, desc, onDesc, descPlaceholder, descLabel, pills, children, more, onMore, moreLabel, createLabel, cancelLabel, closeLabel, onCreate, onClose, disabled, onFiles, dropLabel, static: inline, size = 'lg', soft, ...dirtyProps }: {
   heading: string
   context?: ReactNode
   title: string
@@ -54,12 +57,14 @@ export function CreateDialog({ heading, context, title, onTitle, titlePlaceholde
   dropLabel?: string
   static?: boolean
   size?: DialogSize
+  soft?: boolean
 } & DialogDirty) {
   return (
     <Dialog
       {...dirtyProps}
       title={heading}
       size={size}
+      soft={soft}
       static={inline ?? false}
       closeLabel={closeLabel}
       onClose={onClose}
@@ -97,11 +102,13 @@ export function CreateDialog({ heading, context, title, onTitle, titlePlaceholde
   )
 }
 
-/** One danger-zone action: a description on the left and a text-style danger button on the right. */
+/** One action of the last section: a description on the left and a text-style button on the right, red unless `reversible`. */
 export interface DangerItem {
   title: string
   desc?: string
   label: string
+  /** The action can be taken back from the same place, such as archiving; its button keeps the neutral color. */
+  reversible?: boolean
   onClick: () => void
 }
 
@@ -113,16 +120,27 @@ export type SettingsDialogProps = {
   onTitle?: (value: string) => void
   /** Called when the inline title input loses focus, so callers can commit renames once instead of per keystroke. */
   onTitleBlur?: () => void
+  /** Puts the initial focus on the inline title input instead of the first body field. */
+  titleFocus?: boolean
   /** Localized accessible name of the inline title input; required with `onTitle`. */
   nameLabel?: string
   /** Art left of the title or editable name (avatar, icon). */
   leading?: ReactNode
   /** Optional muted subtitle below the title. */
   description?: string
-  /** Navigation tabs; when non-empty, renders a fixed-height two-column left-rail layout. */
+  /** Section tabs, placed by `layout`. */
   tabs?: DialogTabs
-  /** Optional trailing header controls rendered beside the close button in the split layout. */
+  /**
+   * Where `tabs` go: underlined below the header (`'tabs'`, the default), or in a left rail beside a content pane
+   * of fixed height (`'rail'`), for a dialog whose sections differ too much in height.
+   */
+  layout?: 'tabs' | 'rail'
+  /** Optional trailing header controls rendered beside the close button in the rail layout. */
   headerExtra?: ReactNode
+  /** Class of the dialog element. */
+  className?: string | undefined
+  /** See the `soft` property of `Dialog`. */
+  soft?: boolean
   /** Active section body rows. */
   children: ReactNode
   /** Danger-zone actions rendered below the body rows. */
@@ -135,7 +153,7 @@ export type SettingsDialogProps = {
   onClose: () => void
   /** Localized accessible name of the close button. */
   closeLabel: string
-  /** Width preset for single-column dialogs (default `'lg'`). */
+  /** Width preset of the `'tabs'` layout and of dialogs without tabs (default `'lg'`). */
   size?: DialogSize
   /** Render inline without a portal or scrim. */
   static?: boolean
@@ -143,22 +161,17 @@ export type SettingsDialogProps = {
 
 /**
  * Settings and configure dialog. The first row is the thing's name, edited inline (`onTitle`); everything
- * else is `SettingRow`s. When `tabs` is supplied, renders a fixed-height left-rail + right-content split
- * layout so tab switches produce zero height jump. `danger` items form the last section, separated by
+ * else is `SettingRow`s. The `'rail'` layout keeps one height for all its tabs. `danger` items form the last section, separated by
  * space and never boxed; each opens its own ConfirmDialog from the caller.
  * @param props - Dialog title, optional inline rename handler, tabs, body rows, danger items, and close handler.
  * @returns the dialog.
  */
 export function SettingsDialog(props: SettingsDialogProps) {
   const {
-    title, onTitle, onTitleBlur, nameLabel, leading, description, tabs, headerExtra, children, danger, dangerTitle,
-    footer, onClose, closeLabel, size = 'lg', static: inline, dirty, discard,
+    title, onTitle, onTitleBlur, titleFocus, nameLabel, leading, description, tabs, layout = 'tabs', headerExtra, children, danger, dangerTitle,
+    footer, onClose, closeLabel, size = 'lg', static: inline, dirty, discard, className, soft,
   } = props
-  const [asking, setAsking] = useState(false)
-  const requestClose = useCallback(() => {
-    if (dirty === true) setAsking(true)
-    else onClose()
-  }, [dirty, onClose])
+  const { request: requestClose, question } = useDiscardQuestion(dirty === true ? discard : undefined, onClose)
   const dirtyProps = (dirty === true ? { dirty, discard } : {}) as DialogDirty
   const bodyContent = (
     <>
@@ -170,7 +183,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
               key={item.title}
               label={item.title}
               {...(item.desc === undefined ? {} : { desc: item.desc })}
-              control={<LabButton variant="danger-text" size="sm" className={css.dangerButton} onClick={item.onClick}>{item.label}</LabButton>}
+              control={<LabButton variant={item.reversible === true ? 'ghost' : 'danger-text'} size="sm" className={css.dangerButton} onClick={item.onClick}>{item.label}</LabButton>}
             />
           ))}
         </section>
@@ -184,17 +197,17 @@ export function SettingsDialog(props: SettingsDialogProps) {
       <input
         className={css.nameInput}
         aria-label={nameLabel}
+        data-autofocus={titleFocus === true ? '' : undefined}
         value={title}
         onChange={(event) => { onTitle(event.target.value) }}
         onBlur={onTitleBlur}
         onKeyDown={(event) => {
-          // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) event.currentTarget.blur()
+          if (event.key === 'Enter' && !isComposingKey(event)) event.currentTarget.blur()
         }}
       />
     )
 
-  if (tabs !== undefined && tabs.items.length > 0) {
+  if (layout === 'rail' && tabs !== undefined && tabs.items.length > 0) {
     const activeTab = tabs.items.find(item => item.id === tabs.value) ?? tabs.items[0]
     const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
@@ -214,7 +227,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       }
     }
     const splitContent = (
-      <div className={dialogCss.splitLayout}>
+      <div className={dialogCss.splitLayout} hidden={question !== undefined}>
         <aside className={dialogCss.splitRail}>
           <div className={dialogCss.splitIdentity}>
             {leading}
@@ -243,33 +256,30 @@ export function SettingsDialog(props: SettingsDialogProps) {
           <header className={dialogCss.splitHeader} data-dialog-part="header">
             <h2 className={dialogCss.splitTitle}>{activeTab?.label ?? title}</h2>
             {headerExtra !== undefined && <div className={dialogCss.splitHeaderExtra}>{headerExtra}</div>}
-            <button type="button" className={dialogCss.close} aria-label={closeLabel} onClick={requestClose}>
-              <IconCloseOutlineRegular size={14} />
-            </button>
+            <LabButton size="sm" className={dialogCss.close} aria-label={closeLabel} onClick={requestClose} icon={<IconCloseOutlineRegular size={14} />} />
           </header>
           <div className={dialogCss.splitBody} data-dialog-part="body">{bodyContent}</div>
           {footer != null && <footer className={dialogCss.splitFooter} data-dialog-part="footer">{footer}</footer>}
         </div>
-        {asking && discard !== undefined && (
-          <DiscardConfirmDialog
-            discard={discard}
-            closeLabel={closeLabel}
-            onCancel={() => { setAsking(false) }}
-            onConfirm={() => { setAsking(false); onClose() }}
-          />
-        )}
       </div>
     )
+    const splitClass = clsx(
+      dialogCss.dialog, soft === true && dialogCss.soft, question === undefined ? dialogCss.splitDialog : dialogCss.asking,
+      css.settings, className,
+    )
+    const asked = question === undefined ? undefined : <DiscardQuestion {...question} />
     if (inline === true) {
       return (
-        <div className={clsx(dialogCss.dialog, dialogCss.splitDialog, css.settings)} role="dialog" aria-label={title} data-static>
+        <div className={splitClass} role="dialog" aria-label={question?.labels.title ?? title} data-static>
           {splitContent}
+          {asked}
         </div>
       )
     }
     return (
-      <Modal open headless title={title} onClose={requestClose} className={clsx(dialogCss.dialog, dialogCss.splitDialog, css.settings)}>
+      <Modal open headless title={question?.labels.title ?? title} onClose={requestClose} className={splitClass}>
         {splitContent}
+        {asked === undefined ? undefined : <div className={dialogCss.card}>{asked}</div>}
       </Modal>
     )
   }
@@ -280,11 +290,13 @@ export function SettingsDialog(props: SettingsDialogProps) {
       title={title}
       {...(onTitle === undefined && description !== undefined ? { description } : {})}
       size={size}
+      soft={soft}
       static={inline ?? false}
       closeLabel={closeLabel}
       onClose={onClose}
       {...(footer === undefined ? {} : { footer })}
-      className={css.settings}
+      {...(tabs === undefined ? {} : { tabs })}
+      className={clsx(css.settings, className)}
       {...(onTitle === undefined ? {} : {
         head: (
           <div className={css.name}>

@@ -49,7 +49,7 @@ class FakeWebSocket extends EventTarget {
 
 const bootstrap: InspectorClientBootstrap = {
   endpoint: 'ws://127.0.0.1:9230/ingest',
-  protocol: 'dsh-inspector-v0-token',
+  protocol: 'orsus-inspector-v0-token',
   maxQueuedRecords: 16,
   maxQueuedBytes: 16_384,
   maxRecordsPerFrame: 8,
@@ -269,7 +269,7 @@ describe('experimental Inspector Client plugin', () => {
 
       first.close()
       await vi.waitFor(() => { expect(held.size).toBe(1) })
-      sessionStorage.setItem('dsh.experimental-inspector.client-source-id.v0', first.sourceId)
+      sessionStorage.setItem('orsus.experimental-inspector.client-source-id.v0', first.sourceId)
       refreshed = await ClientRealmSource.claim('refreshed')
       expect(refreshed.sourceId).toBe(first.sourceId)
     } finally {
@@ -470,8 +470,8 @@ describe('experimental Inspector Client plugin', () => {
     vi.stubGlobal('WebSocket', FakeWebSocket)
     const fetch = vi.fn(async (url: string) => {
       expect(url).toBe(INSPECTOR_BOOTSTRAP_ROUTE)
-      expect(new URL(url, 'https://host.example/tools/dsh/').pathname)
-        .toBe('/tools/dsh/api/experimental-inspector/bootstrap')
+      expect(new URL(url, 'https://host.example/tools/orsus/').pathname)
+        .toBe('/tools/orsus/api/experimental-inspector/bootstrap')
       return Response.json(bootstrap)
     })
     vi.stubGlobal('fetch', fetch)
@@ -501,11 +501,11 @@ describe('experimental Inspector Client plugin', () => {
       ctx.emit('connection/reset')
       await vi.waitFor(() => { expect(FakeWebSocket.sockets).toHaveLength(1) })
       const first = FakeWebSocket.sockets[0]!
-      response = Response.json({ ...bootstrap, protocol: 'dsh-inspector-v0-new-worker' })
+      response = Response.json({ ...bootstrap, protocol: 'orsus-inspector-v0-new-worker' })
       ctx.emit('connection/reset')
       await vi.waitFor(() => { expect(FakeWebSocket.sockets).toHaveLength(2) })
       expect(first.readyState).toBe(FakeWebSocket.CLOSED)
-      expect(FakeWebSocket.sockets[1]!.protocol).toBe('dsh-inspector-v0-new-worker')
+      expect(FakeWebSocket.sockets[1]!.protocol).toBe('orsus-inspector-v0-new-worker')
     } finally { await ctx.fiber.dispose() }
   })
 
@@ -523,7 +523,7 @@ describe('experimental Inspector Client plugin', () => {
       ctx.emit('connection/reset')
       await vi.waitFor(() => { expect(fetch).toHaveBeenCalledOnce() })
       const disposed = fiber.dispose()
-      respond(Response.json({ ...bootstrap, protocol: 'dsh-inspector-v0-late-worker' }))
+      respond(Response.json({ ...bootstrap, protocol: 'orsus-inspector-v0-late-worker' }))
       await disposed
       expect(FakeWebSocket.sockets).toHaveLength(1)
       expect(FakeWebSocket.sockets[0]!.readyState).toBe(FakeWebSocket.CLOSED)

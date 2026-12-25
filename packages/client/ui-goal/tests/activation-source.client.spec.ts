@@ -140,7 +140,7 @@ describe('goal activation source', () => {
     expect(emitReset).toBeUndefined()
   })
 
-  it('leaves the ref unarmed when an authoritative read fails', async () => {
+  it('records the failure and leaves the ref unarmed when an authoritative read fails or rejects', async () => {
     const projectionStore = createSnapshotStore<GoalProjection | null | undefined>(projection())
     const session = createSnapshotStore({ running: false })
     const source = createGoalActivationSource({
@@ -156,8 +156,7 @@ describe('goal activation source', () => {
     const dispose = source.subscribe(() => {})
     await Promise.resolve()
     await Promise.resolve()
-    expect(source.getSnapshot()).toMatchObject({ id: 'g-1', revision: 1 })
-    expect(source.getSnapshot().activation).toBeUndefined()
+    expect(source.getSnapshot()).toEqual({ id: 'g-1', revision: 1, error: 'no' })
     dispose()
   })
 

@@ -1,25 +1,28 @@
 /** Live sidebar browser and isolated desktop. The pane owns its title and window controls. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, useSyncExternalStore } from 'react'
 import {
-  ArrowLeft, ArrowRight, Camera, ChevronRight, FolderOpen, Globe, History, Monitor, MoreHorizontal,
-  Plus, RotateCw, ShieldAlert, Sparkles, Terminal,
+  ArrowLeft, ArrowRight, Camera, ChevronRight, FolderOpen, Globe, History, Laptop, Monitor, Ellipsis, Hand,
+  MonitorUp, Plus, RefreshCw, ShieldAlert, Sparkles, Terminal,
 } from 'lucide-react'
-import { Button, MenuSurface } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button, MenuSurface, isComposingKey, EmptyState, ErrorState, IconButton, SkeletonRows,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import { MAX_BROWSER_VIEWPORT_EDGE, type ExecutionTargetSummary } from '../types.ts'
 import { DeskStrip } from './DeskStrip.tsx'
 import { DockChip } from './DockChip.tsx'
 import { MIN_CONVERSATION_COLUMN_PX } from './dock-layout.ts'
-import { hasNativeSignIn, type EnvironmentViewModel, type EnvironmentViewState } from './model.ts'
+import { FULL_SCREEN_OFF, hasNativeSignIn, type EnvironmentViewModel, type EnvironmentViewState, type FocusedStepFrame } from './model.ts'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import { ScreencastSurface } from './ScreencastSurface.tsx'
-import { SignInHandoffBanner } from './SignInHandoffBanner.tsx'
+import { signInSite, SignInViewportSlot } from './SignInHandoffBanner.tsx'
 import { SshProfileModal, type EnvironmentTranslate } from './SshProfileModal.tsx'
 import type { SshProfilesRemote } from './ssh-profiles.ts'
 import type { VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import { VncSurface, type VncViewerFactory } from './VncSurface.tsx'
+import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
 import css from './environment-view.module.css'
 
 /** Values injected per Session into {@link EnvironmentTab}. */
@@ -40,6 +43,14 @@ export interface EnvironmentTabInjected {
   readonly onClose?: (() => void) | undefined
   /** Optional callback opening another right-sidebar tab (`terminal` or `files`) from the workstation dock. */
   readonly onOpenSidebarTab?: ((kind: 'terminal' | 'files') => void) | undefined
+  /** Whether the Session waits on an unanswered approval; absent without a Session activity projection. */
+  /** Whether the Session's latest computer operation ran on this computer; the tab then opens on it. */
+  readonly operatesThisComputer?: HostObservable<boolean> | undefined
+  readonly pendingApproval?: HostObservable<boolean> | undefined
+  /** Whether the Session's computer task ended completed; absent without the projection. */
+  readonly finishedTask?: HostObservable<boolean> | undefined
+  /** Whether the Session's computer task was cut short; absent without the projection. */
+  readonly stoppedTask?: HostObservable<boolean> | undefined
   /** Reactive state read through `useView`. */
   readonly hooks: { readonly view: HostObservable<EnvironmentViewState> }
 }
@@ -52,18 +63,29 @@ export type EnvironmentTabProps =
 
 type EnvironmentTitleProps = PropsRuntime<'sidebar.right.pane.tab.title'> & PropsLocale<typeof NS>
   & InjectFace<Pick<EnvironmentTabInjected, 'hooks'>>
+  & Partial<Pick<EnvironmentTargetPillInjected, 'model' | 'sshProfiles' | 'onOpenWorkstation' | 'onOpenBrowser'>>
 
 /**
- * Show the active page title in the pane tab, withholding private sign-in details.
+ * Name the surface in the pane tab; the page title is shown in the status row.
  * @param props - Session view and translator.
  * @returns The current surface icon and label.
  */
-export function EnvironmentTitle({ useView, t }: EnvironmentTitleProps): ReactNode {
+export function EnvironmentTitle({
+  useView, t, sessionId, model, sshProfiles, onOpenWorkstation, onOpenBrowser,
+}: EnvironmentTitleProps): ReactNode {
   const browser = useView(state => state.surface === 'browser' && !state.previewOnly)
-  const title = useView(state => hasNativeSignIn(state) || state.browserMeta?.url === 'about:blank' ? '' : state.browserMeta?.title)
-  return browser
-    ? <><Globe size={14} aria-hidden="true" />{title || t('surface.browser')}</>
-    : <><Monitor size={14} aria-hidden="true" />{t('surface.desktop')}</>
+  const local = useView(state => state.status?.environment?.provider === 'host')
+  const label = browser
+    ? <><Globe size={16} aria-hidden="true" /><span className={css.targetPillLabel} data-dockkit-tab-narrow="">{t('surface.browser')}</span></>
+    : <>{local ? <Laptop size={16} aria-hidden="true" /> : <Monitor size={16} aria-hidden="true" />}<span className={css.targetPillLabel} data-dockkit-tab-narrow="">{t(local ? 'targetPill.local' : 'surface.desktop')}</span></>
+  if (model === undefined || onOpenWorkstation === undefined) return label
+  return (
+    <EnvironmentTargetPill
+      sessionId={sessionId} model={model} sshProfiles={sshProfiles} useView={useView} title={label}
+      onOpenWorkstation={onOpenWorkstation} onOpenBrowser={onOpenBrowser}
+      t={(key, params) => t(key, params)}
+    />
+  )
 }
 
 function targetKindLabel(target: ExecutionTargetSummary, t: EnvironmentTranslate): string {
@@ -93,6 +115,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   } = props
   const translate = useCallback<EnvironmentTranslate>((key: EnvironmentViewKey, params) => t(key, params), [t])
   const state = props.useView(value => value)
+  const deskError = state.deskError === FULL_SCREEN_OFF ? t('dock.fullScreenOff') : state.deskError
   const [sshOpen, setSshOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -112,6 +135,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       if (event.target instanceof Node && !menuRef.current?.contains(event.target)) dismiss()
     }
     const escape = (event: KeyboardEvent): void => {
+      if (isComposingKey(event)) return
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       dismiss()
@@ -126,6 +150,27 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   }, [menuOpen])
 
   useEffect(() => model.retain(), [model])
+  const { operatesThisComputer } = props
+  const onThisComputer = useSyncExternalStore(
+    useCallback((listener: () => void) => operatesThisComputer?.subscribe(listener) ?? (() => {}), [operatesThisComputer]),
+    () => operatesThisComputer?.getSnapshot() ?? false,
+  )
+  useEffect(() => { model.followThisComputer(onThisComputer) }, [model, onThisComputer])
+  const { pendingApproval } = props
+  const awaitingApproval = useSyncExternalStore(
+    useCallback((listener: () => void) => pendingApproval?.subscribe(listener) ?? (() => {}), [pendingApproval]),
+    () => pendingApproval?.getSnapshot() ?? false,
+  )
+  const { finishedTask } = props
+  const taskFinished = useSyncExternalStore(
+    useCallback((listener: () => void) => finishedTask?.subscribe(listener) ?? (() => {}), [finishedTask]),
+    () => finishedTask?.getSnapshot() ?? false,
+  )
+  const { stoppedTask } = props
+  const taskStopped = useSyncExternalStore(
+    useCallback((listener: () => void) => stoppedTask?.subscribe(listener) ?? (() => {}), [stoppedTask]),
+    () => stoppedTask?.getSnapshot() ?? false,
+  )
 
   const browserMetaUrl = state.browserMeta?.url === 'about:blank' ? '' : state.browserMeta?.url ?? ''
   useEffect(() => {
@@ -176,7 +221,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   }, [state.desks, state.browserMeta, state.signIn])
   const activeDeskId = state.activeDeskId ?? desksSnapshot?.activeDeskId ?? 'mine'
   const activeDesk = desksSnapshot?.desks.find(item => item.id === activeDeskId)
-  const viewingThisComputer = state.previewOnly ? activeDesk?.place === 'mine'
+  const viewingThisComputer = state.previewOnly ? activeDeskId === 'mine'
     : state.surface === 'desktop' && environment?.provider === 'host'
   const preview = activeDesk === undefined ? undefined : state.thumbnails[activeDesk.id] ?? activeDesk.thumbnail
   const signingIn = hasNativeSignIn(state)
@@ -186,6 +231,9 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const tabs = browserMeta?.tabs ?? []
   const showBrowser = state.surface === 'browser' && !state.previewOnly && !signingIn
 
+  const blankTab = showBrowser && connected && state.stepIn?.active !== true
+    && !browserMeta?.canGoBack && !browserMeta?.canGoForward && browserMetaUrl === ''
+    && (browserMeta !== undefined || (environment?.provider === 'host' && state.screen === undefined))
   const fitBrowser = showBrowser && connected && browserMeta?.agentTab !== undefined
   useEffect(() => {
     const stage = stageRef.current
@@ -233,7 +281,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         </div>
         {step.imageSrc !== undefined && (
           <div className={css.recordedStepPreview}>
-            <img className={css.recordedStepImage} src={step.imageSrc} alt={step.caption} />
+            <RecordedStepPicture key={step.imageSrc} src={step.imageSrc} step={step} initial={displayAgentName.slice(0, 1)} />
           </div>
         )}
       </div>
@@ -250,7 +298,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       visible
       thumbnails={state.thumbnails}
       busy={state.deskBusy}
-      error={state.deskError}
+      error={deskError}
       onSelectDesk={(deskId) => {
         if (!model.selectDesk(deskId)) return
         setMenuOpen(false)
@@ -263,20 +311,18 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     />
   )
 
-  const renderThisComputerCard = (): ReactNode => (
+  // The card carries the screen action only where the pane has no status row.
+  const renderThisComputerCard = (withAction: boolean): ReactNode => (
     <div className={css.thisComputerCard} role="region" aria-label={t('dock.thisComputer.emptyTitle')} data-this-computer-card="">
-      <div className={css.startMark}><Monitor size={28} strokeWidth={1.5} aria-hidden="true" /></div>
-      <p className={css.emptyTitle}>{t('dock.thisComputer.emptyTitle')}</p>
-      <p className={css.emptyBody}>{t('dock.thisComputer.emptyBody')}</p>
-      <Button
-        size="sm"
-        variant="primary"
-        disabled={state.deskBusy}
-        data-this-computer-open=""
-        onClick={() => { void model.openFullScreen() }}
-      >
-        {state.deskBusy ? t('dock.thisComputer.opening') : t('dock.thisComputer.openCta')}
-      </Button>
+      <EmptyState
+        compact illustration="computer" title={t('dock.thisComputer.emptyTitle')} body={t('dock.thisComputer.emptyBody')}
+        action={withAction ? (
+          <Button size="sm" variant="primary" disabled={state.deskBusy} data-this-computer-open=""
+            onClick={() => { void model.openFullScreen() }}>
+            {state.deskBusy ? t('dock.thisComputer.opening') : t('dock.thisComputer.openCta')}
+          </Button>
+        ) : undefined}
+      />
     </div>
   )
 
@@ -299,12 +345,12 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     )
   }
 
-  if (state.phase === 'loading') return <Empty title={t('loading')} loading />
+  if (state.phase === 'loading') return <SkeletonRows className={css.loadingRows ?? ''} label={t('loading')} />
   if (state.phase === 'error') {
     return (
-      <Empty
-        title={t('error.status')}
-        action={<Button size="sm" variant="ghost" onClick={() => { model.reload() }}>{t('action.retry')}</Button>}
+      <ErrorState
+        compact illustration="computer" title={t('error.status')} desc={t('error.statusBody')} retryLabel={t('action.retry')}
+        onRetry={() => { model.reload() }}
       />
     )
   }
@@ -324,9 +370,9 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             {controlPlane.targets.map((target) => {
               const meta = targetMetaText(target)
               return (
-                <button
+                <Button
                   key={target.id}
-                  type="button"
+                  size="xs"
                   className={css.targetChip}
                   data-target-id={target.id}
                   data-target-kind={target.kind}
@@ -338,7 +384,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
                   <span className={css.targetDot} aria-hidden="true" />
                   <span className={css.targetName}>{targetKindLabel(target, translate)}</span>
                   {meta !== undefined && <span className={css.targetMeta}>{meta}</span>}
-                </button>
+                </Button>
               )
             })}
           </div>
@@ -356,6 +402,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             </Button>
             {snapshots.length > 0 && (
               <>
+                {/* Native: the menu closes on a press outside itself, which a portaled list would be. */}
                 <select
                   className={css.snapshotSelect}
                   aria-label={t('container.snapshotsLabel')}
@@ -396,13 +443,88 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     )
   }
 
+  const handleOmniboxSubmit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    const target = urlDraft.trim()
+    if (target === '') return
+    if (!connected || state.busy || state.awaitingInput) return
+    setUrlEditing(false)
+    model.navigate(target)
+  }
+
+  const renderAddressForm = (): ReactNode => (
+    <form className={css.omniboxForm} onSubmit={handleOmniboxSubmit} data-browser-omnibox="">
+      {blankTab && <Globe size={16} aria-hidden="true" />}
+      <input
+        type="text"
+        className={css.omniboxInput}
+        aria-label={t('omnibox.urlLabel')}
+        placeholder={t('omnibox.urlPlaceholder')}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={urlDraft}
+        onFocus={() => { setUrlEditing(!blankTab) }}
+        onBlur={() => { setUrlEditing(false) }}
+        onChange={(event) => { setUrlDraft(event.target.value) }}
+      />
+      {blankTab && (
+        <Button
+          type="submit"
+          variant="primary"
+          size="sm"
+          className={css.startGo}
+          aria-label={t('omnibox.go')}
+          disabled={urlDraft.trim() === '' || state.busy || state.awaitingInput}
+          icon={<ArrowRight size={16} aria-hidden="true" />}
+        />
+      )}
+    </form>
+  )
+
+  const renderOmnibox = (): ReactNode => (
+    <div className={css.omniboxRow} role="region" aria-label={t('omnibox.aria')}>
+      <div className={css.navGroup}>
+        <IconButton icon={ArrowLeft} size="xs" label={t('omnibox.back')}
+          disabled={!connected || browserMeta?.canGoBack !== true} onClick={() => { model.browserNav('back') }} />
+        <IconButton icon={ArrowRight} size="xs" label={t('omnibox.forward')}
+          disabled={!connected || browserMeta?.canGoForward !== true} onClick={() => { model.browserNav('forward') }} />
+        <IconButton icon={RefreshCw} size="xs" label={t('omnibox.reload')}
+          disabled={!connected} onClick={() => { model.browserNav('reload') }} />
+      </div>
+      {renderAddressForm()}
+    </div>
+  )
+
+  const renderTabPills = (): ReactNode => tabs.length <= 1 ? null : (
+    <div className={css.omniboxTabs} role="group" aria-label={t('omnibox.tabsLabel')} data-omnibox-tabs="">
+      {tabs.map(tab => (
+        <Button key={tab.targetId} size="xs" className={css.omniboxTabPill}
+          data-active={tab.active ? '' : undefined} aria-pressed={tab.active} title={tab.url || tab.title}
+          onClick={() => { model.selectTab(tab.targetId) }}>
+          <span className={css.omniboxTabTitle}>{tab.title || tab.url || t('omnibox.untitledTab')}</span>
+        </Button>
+      ))}
+    </div>
+  )
+
+  const renderSurfaceSwitch = (): ReactNode => {
+    if (!canSwitchSurface) return null
+    const next = t(showBrowser ? 'surface.desktop' : 'surface.browser')
+    return (
+      <IconButton icon={showBrowser ? Monitor : Globe} label={next} data-surface-switch=""
+        disabled={takenOver || state.busy || state.deskBusy}
+        onClick={() => { model.select(showBrowser ? 'desktop' : 'browser') }} />
+    )
+  }
+
   const menuAvailable = controlPlane !== undefined || sshProfiles !== undefined || desksSnapshot !== undefined
     || onOpenSidebarTab !== undefined || state.paused || (showBrowser && (browserMeta?.agentTab === undefined || browserMetaUrl !== ''))
   const renderOverflowMenu = (): ReactNode => !menuAvailable ? null : (
     <div className={css.headerActions}>
       <div className={css.menuWrap} ref={menuRef}>
         <Button
-          size="sm"
+          size="xs"
           variant="ghost"
           aria-label={t('header.moreActions')}
           aria-expanded={menuOpen}
@@ -412,10 +534,16 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             if (menuOpen) setAdvancedOpen(false)
           }}
         >
-          <MoreHorizontal size={15} aria-hidden="true" />
+          <Ellipsis size={16} aria-hidden="true" />
         </Button>
         {menuOpen && (
           <MenuSurface className={css.menuPopover} role="menu" compact data-environment-menu="">
+            {showBrowser && !blankTab && browserMeta?.agentTab !== undefined && (
+              <>
+                {renderOmnibox()}
+                {renderTabPills()}
+              </>
+            )}
             {showBrowser && browserMeta?.agentTab !== undefined && browserMetaUrl !== '' && (
               <button
                 type="button"
@@ -472,6 +600,10 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     </div>
   )
 
+  // A refused desk action is listed by the desk strip; without the strip on screen the pane reports it.
+  const deskFailure = deskError === undefined || (advancedOpen && desksSnapshot !== undefined) ? null
+    : <p className={css.notice} role="alert" data-desk-action-error="">{deskError}</p>
+
   const handleConnectSshProfile = async (profileId: string): Promise<void> => {
     if (sshProfiles?.bindSession !== undefined) {
       await sshProfiles.bindSession(props.sessionId, profileId)
@@ -479,24 +611,28 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       model.reload()
       return
     }
-    await model.switchTarget(`ssh:${profileId}`)
+    const failure = await model.switchTarget(`ssh:${profileId}`)
+    if (failure !== undefined) throw new Error(failure)
   }
 
   if (environment === null || surfaces.length === 0) {
     const emptyBody = environment === null ? t('empty.body') : t('noDisplay.body')
     const body = returnError ?? (state.notice === 'takeover-failed' ? t('error.takeover') : emptyBody)
+    const emptyState = (
+      <Empty
+        title={environment === null ? t('empty.title') : t('noDisplay.title')}
+        body={body}
+        action={takenOver ? (
+          <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => { void model.giveBack() }}>
+            {t('action.return')}
+          </Button>
+        ) : environment === null && sshProfiles !== undefined ? (
+          <Button size="sm" variant="primary" onClick={() => { setSshOpen(true) }}>{t('targets.manageSsh')}</Button>
+        ) : undefined}
+      />
+    )
     if (controlPlane === undefined && sshProfiles === undefined && desksSnapshot === undefined) {
-      return (
-        <Empty
-          title={environment === null ? t('empty.title') : t('noDisplay.title')}
-          body={body}
-          action={takenOver ? (
-            <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => { void model.giveBack() }}>
-              {t('action.return')}
-            </Button>
-          ) : undefined}
-        />
-      )
+      return emptyState
     }
     return (
       <section
@@ -507,10 +643,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       >
         <header className={css.toolbar}>{renderOverflowMenu()}</header>
         {state.signIn?.active === true && (
-          <SignInHandoffBanner
+          <SignInViewportSlot
             signIn={state.signIn}
-            busy={state.deskBusy}
-            onHandBack={() => model.handBackBrowserTabSignIn()}
             onDockBoundsChange={(bounds) => { void model.updateBrowserTabSignInBounds(bounds) }}
             t={translate}
           />
@@ -520,19 +654,12 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             {t('targets.dockerMissing')}
           </p>
         )}
+        {deskFailure}
         {renderRecordedStepBanner()}
         {viewingThisComputer ? (
-          renderThisComputerCard()
+          renderThisComputerCard(true)
         ) : (
-          <Empty
-            title={environment === null ? t('empty.title') : t('noDisplay.title')}
-            body={body}
-            action={takenOver ? (
-              <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => { void model.giveBack() }}>
-                {t('action.return')}
-              </Button>
-            ) : undefined}
-          />
+          emptyState
         )}
         <SshProfileModal
           open={sshOpen}
@@ -588,24 +715,24 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         <div className={css.dockModes}>
           {onOpenSidebarTab !== undefined && (
             <>
-              <button
-                type="button"
-                className={css.dockModeBtn}
+              <Button
+                variant="ghost"
+                size="xs"
+                icon={<Terminal size={12} aria-hidden="true" />}
                 data-dock-mode="terminal"
                 onClick={() => { onOpenSidebarTab('terminal') }}
               >
-                <Terminal size={12} aria-hidden="true" />
-                <span>{t('surface.terminal')}</span>
-              </button>
-              <button
-                type="button"
-                className={css.dockModeBtn}
+                {t('surface.terminal')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                icon={<FolderOpen size={12} aria-hidden="true" />}
                 data-dock-mode="files"
                 onClick={() => { onOpenSidebarTab('files') }}
               >
-                <FolderOpen size={12} aria-hidden="true" />
-                <span>{t('surface.files')}</span>
-              </button>
+                {t('surface.files')}
+              </Button>
             </>
           )}
         </div>
@@ -617,97 +744,83 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           )}
           {showContainerControls && (
             <>
-              <button
-                type="button"
-                className={css.dockActionBtn}
+              <Button
+                variant="secondary"
+                size="xs"
+                icon={<Camera size={12} aria-hidden="true" />}
                 disabled={state.controlBusy}
                 aria-label={t('dock.quickSnapshot')}
                 title={t('dock.quickSnapshot')}
                 data-quick-snapshot=""
                 onClick={() => { void model.runContainerAction('snapshot') }}
               >
-                <Camera size={12} aria-hidden="true" />
-                <span>{t('dock.quickSnapshot')}</span>
-              </button>
+                {t('dock.quickSnapshot')}
+              </Button>
               {snapshots.length > 0 && (
-                <button
-                  type="button"
-                  className={css.dockActionBtn}
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  icon={<History size={12} aria-hidden="true" />}
                   disabled={state.controlBusy || selectedSnapshot === ''}
                   aria-label={t('dock.quickRestore')}
                   title={t('dock.quickRestore')}
                   data-quick-restore=""
                   onClick={() => { void model.runContainerAction('restore', { snapshotId: selectedSnapshot }) }}
                 >
-                  <History size={12} aria-hidden="true" />
-                  <span>{t('dock.quickRestore')}</span>
-                </button>
+                  {t('dock.quickRestore')}
+                </Button>
               )}
             </>
           )}
           {controlPlane !== undefined && (
-            <button
-              type="button"
-              className={css.dockActionBtn}
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={<Sparkles size={12} aria-hidden="true" />}
               disabled={state.controlBusy}
               data-compile-routine=""
               onClick={() => { void model.compileRoutine() }}
             >
-              <Sparkles size={12} aria-hidden="true" />
-              <span>{t(state.controlBusy ? 'dock.compilingRoutine' : 'dock.compileRoutine')}</span>
-            </button>
+              {t(state.controlBusy ? 'dock.compilingRoutine' : 'dock.compileRoutine')}
+            </Button>
           )}
         </div>
       </div>
     )
   }
 
-  const blankTab = showBrowser && connected && !stepInActive && !browserMeta?.canGoBack && !browserMeta?.canGoForward
-    && browserMetaUrl === '' && (browserMeta !== undefined || (environment.provider === 'host' && state.screen === undefined))
   const agentBusy = state.cursor !== undefined && state.cursor.status !== 'idle'
   const showControl = !viewingThisComputer && !state.previewOnly && !signingIn && !stepInActive
     && (takenOver || state.paused || (connected && !blankTab && (environment.provider !== 'host' || agentBusy)))
 
-  const inlineControl = showBrowser && environment.provider === 'host' && showControl && !blankTab
-    && claimableTakeover === undefined && !state.paused
-
-  const handleOmniboxSubmit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault()
-    const target = urlDraft.trim()
-    if (target === '') return
-    if (!connected || state.busy || state.awaitingInput) return
-    setUrlEditing(false)
-    model.navigate(target)
-  }
-
-  const renderAddressForm = (): ReactNode => (
-    <form className={css.omniboxForm} onSubmit={handleOmniboxSubmit} data-browser-omnibox="">
-      {blankTab && <Globe size={16} aria-hidden="true" />}
-      <input
-        type="text"
-        className={css.omniboxInput}
-        aria-label={t('omnibox.urlLabel')}
-        placeholder={t('omnibox.urlPlaceholder')}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        value={urlDraft}
-        onFocus={() => { setUrlEditing(!blankTab) }}
-        onBlur={() => { setUrlEditing(false) }}
-        onChange={(event) => { setUrlDraft(event.target.value) }}
-      />
-      {blankTab && (
-        <button
-          type="submit"
-          className={css.startGo}
-          aria-label={t('omnibox.go')}
-          disabled={urlDraft.trim() === '' || state.busy || state.awaitingInput}
-        >
-          <ArrowRight size={16} aria-hidden="true" />
-        </button>
-      )}
-    </form>
-  )
+  // The built-in agent tab has no address bar of its own; navigation sits in the status row's menu.
+  const headerOmnibox = showBrowser && !blankTab && browserMeta?.agentTab === undefined
+  const footerControls = !signingIn && !headerOmnibox && !blankTab
+  const pageTitle = showBrowser ? browserMeta?.title ?? '' : ''
+  const signIn = state.signIn?.active === true ? state.signIn : undefined
+  const signInHost = signIn === undefined ? undefined : signInSite(signIn)
+  // An approval for something else leaves this computer ready while the Session has not operated it.
+  const approvalPending = awaitingApproval && !takenOver && signIn === undefined && !(viewingThisComputer && !onThisComputer)
+  const pageSignIn = state.takeover?.signin === true && state.surface === 'browser'
+  // The log's ending outranks a cursor left working by the last operation.
+  const ended = (taskFinished || taskStopped) && !takenOver && !state.paused && signIn === undefined && !approvalPending
+  const pageUrl = browserMeta?.url ?? ''
+  const pageSignInHost = URL.canParse(pageUrl) ? new URL(pageUrl).host : ''
+  const caption = signIn !== undefined || (pageSignIn && !controlling)
+    ? (signInHost ?? (pageSignInHost || undefined)) === undefined
+      ? t('control.signInNeeded')
+      : t('control.signInNeededAt', { site: signInHost ?? pageSignInHost })
+    : approvalPending ? t('control.awaitingApproval')
+      : ended ? t(taskFinished ? 'control.done' : 'control.stopped')
+        : showControl
+          ? controlling ? t('control.human')
+            : takenOver ? t('control.paused')
+              : state.paused ? t('control.standalonePaused')
+                : agentBusy ? t('control.agentOwns', { agent: displayAgentName }) : t('control.agent')
+          : viewingThisComputer ? t('control.thisComputerReady') : pageTitle
+  const tone = signIn !== undefined || approvalPending || (pageSignIn && !controlling) ? 'warning'
+    : ended ? taskFinished ? 'success' : undefined
+      : controlling ? 'info' : takenOver || state.paused || stepInActive ? 'warning' : agentBusy ? 'info' : undefined
 
   const hostDesktopNotice = state.hostDesktopStatus?.code === 'HOST_SCREEN_PERMISSION_REQUIRED'
     ? t('dockSize.hostPermissionRequired')
@@ -723,51 +836,16 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
       data-controlling={controlling ? '' : undefined}
     >
-      {!signingIn && (canSwitchSurface || menuAvailable || showBrowser) && (
-        <header className={css.toolbar} data-environment-header="" data-compact={!showBrowser || blankTab || undefined}>
-          {showBrowser && !blankTab && (
-            <div className={css.omniboxRow} role="region" aria-label={t('omnibox.aria')}>
-              <div className={css.navGroup}>
-                <button type="button" className={css.omniboxNavBtn} aria-label={t('omnibox.back')}
-                  disabled={!connected || browserMeta?.canGoBack !== true} onClick={() => { model.browserNav('back') }}>
-                  <ArrowLeft size={15} aria-hidden="true" />
-                </button>
-                <button type="button" className={css.omniboxNavBtn} aria-label={t('omnibox.forward')}
-                  disabled={!connected || browserMeta?.canGoForward !== true} onClick={() => { model.browserNav('forward') }}>
-                  <ArrowRight size={15} aria-hidden="true" />
-                </button>
-                <button type="button" className={css.omniboxNavBtn} aria-label={t('omnibox.reload')}
-                  disabled={!connected} onClick={() => { model.browserNav('reload') }}>
-                  <RotateCw size={14} aria-hidden="true" />
-                </button>
-              </div>
-              {renderAddressForm()}
-            </div>
-          )}
-          {inlineControl && (
-            <Button size="sm" variant={takenOver ? 'outline' : 'primary'} className={css.inlineControl}
-              aria-pressed={takenOver} disabled={state.busy || (!takenOver && !connected)}
-              data-environment-control-bar="" onClick={() => { void (takenOver ? model.giveBack() : model.takeOver()) }}>
-              {t(takenOver ? 'action.return' : 'action.takeover')}
-            </Button>
-          )}
-          {canSwitchSurface && (
-            <button type="button" className={css.omniboxNavBtn} data-surface-switch=""
-              aria-label={t(showBrowser ? 'surface.desktop' : 'surface.browser')}
-              title={t(showBrowser ? 'surface.desktop' : 'surface.browser')}
-              disabled={takenOver || state.busy || state.deskBusy}
-              onClick={() => { model.select(showBrowser ? 'desktop' : 'browser') }}>
-              {showBrowser ? <Monitor size={16} aria-hidden="true" /> : <Globe size={16} aria-hidden="true" />}
-            </button>
-          )}
+      {!signingIn && (headerOmnibox || (blankTab && (canSwitchSurface || menuAvailable))) && (
+        <header className={css.toolbar} data-environment-header="" data-compact={!headerOmnibox || undefined}>
+          {headerOmnibox && renderOmnibox()}
+          {renderSurfaceSwitch()}
           {renderOverflowMenu()}
         </header>
       )}
       {state.signIn?.active === true && (
-        <SignInHandoffBanner
+        <SignInViewportSlot
           signIn={state.signIn}
-          busy={state.deskBusy}
-          onHandBack={() => model.handBackBrowserTabSignIn()}
           onDockBoundsChange={(bounds) => { void model.updateBrowserTabSignInBounds(bounds) }}
           t={translate}
         />
@@ -777,17 +855,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           {hostDesktopNotice}
         </p>
       )}
-      {showBrowser && tabs.length > 1 && (
-        <div className={css.omniboxTabs} role="group" aria-label={t('omnibox.tabsLabel')} data-omnibox-tabs="">
-          {tabs.map(tab => (
-            <button key={tab.targetId} type="button" className={css.omniboxTabPill}
-              data-active={tab.active ? '' : undefined} aria-pressed={tab.active} title={tab.url || tab.title}
-              onClick={() => { model.selectTab(tab.targetId) }}>
-              <span className={css.omniboxTabTitle}>{tab.title || tab.url || t('omnibox.untitledTab')}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {headerOmnibox && renderTabPills()}
       {showDockerBanner && (
         <p className={css.dockerBanner} role="status" data-docker-banner="">
           {t('targets.dockerMissing')}
@@ -795,23 +863,33 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       )}
       {routineNotice !== undefined && <p className={css.notice} role="status" data-routine-status="">{routineNotice}</p>}
       {notice !== undefined && <p className={css.notice} role="status">{notice}</p>}
+      {deskFailure}
       {renderRecordedStepBanner()}
       <div ref={stageRef} className={css.stage} data-control-glow={controlGlow} data-native-signin={signingIn || undefined}>
         {signingIn ? null : blankTab ? (
           <div className={css.browserStart} data-browser-start="" role="region" aria-label={t('omnibox.aria')}>
-            <div className={css.startMark} aria-hidden="true"><Globe size={30} strokeWidth={1.5} /></div>
+            <div className={css.startMark} aria-hidden="true"><Globe size={30} /></div>
             <h2>{t('header.agentBrowser', { agent: displayAgentName })}</h2>
             {renderAddressForm()}
           </div>
         ) : state.previewOnly && !viewingThisComputer ? (
           <div role="status" className={css.deskPreview} data-readonly-preview="">
             {preview === undefined
-              ? <p>{t(activeDesk?.runState === 'asleep' ? 'strip.state.asleep' : 'strip.emptyThumb')}</p>
-              : <img className={css.frame} src={`data:${preview.mimeType};base64,${preview.data}`} alt={activeDesk?.label ?? ''} />}
-            <span>{t('strip.previewOnly')}</span>
+              ? (
+                <EmptyState
+                  compact illustration="computer" body={t('strip.previewOnly')}
+                  title={t(activeDesk?.runState === 'asleep' ? 'strip.state.asleep' : 'strip.emptyThumb')}
+                />
+              )
+              : (
+                <>
+                  <img className={css.frame} src={`data:${preview.mimeType};base64,${preview.data}`} alt={activeDesk?.label ?? ''} />
+                  <span>{t('strip.previewOnly')}</span>
+                </>
+              )}
           </div>
         ) : viewingThisComputer && state.screen === undefined && state.connection !== 'live'
-          ? renderThisComputerCard()
+          ? renderThisComputerCard(false)
           : state.surface === 'browser' || state.vnc === undefined
             ? (
               <ScreencastSurface
@@ -832,7 +910,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         {activeStepIn !== undefined && (
           <div className={css.stepInBanner} role="region" aria-label={t('stepIn.aria')} data-step-in-banner="">
             <div className={css.stepInLead}>
-              <ShieldAlert size={15} className={css.stepInIcon} aria-hidden="true" />
+              <ShieldAlert size={16} className={css.stepInIcon} aria-hidden="true" />
               <div className={css.stepInCopy}>
                 <strong className={css.stepInTitle}>{t('stepIn.title')}</strong>
                 <p className={css.stepInReason}>{activeStepIn.reason ?? t('stepIn.defaultReason')}</p>
@@ -866,47 +944,65 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         {(!signingIn && !blankTab && !state.previewOnly && connection !== undefined && !(state.connection === 'waiting' && state.screen !== undefined)
           && !(viewingThisComputer && state.screen === undefined && state.connection !== 'live')) && (
           <div className={css.overlay}>
-            <p>{connection}</p>
-            {failed && <Button size="sm" variant="ghost" onClick={() => { model.reconnect() }}>{t('action.reconnect')}</Button>}
+            {state.screen === undefined && failed ? (
+              <ErrorState
+                compact illustration="offline" title={t('connection.lostTitle')} desc={connection} retryLabel={t('action.reconnect')}
+                onRetry={() => { model.reconnect() }}
+              />
+            ) : state.screen === undefined && state.connection === 'unavailable' ? (
+              <EmptyState compact illustration="offline" title={t('connection.lostTitle')} body={connection} />
+            ) : (
+              <>
+                <p>{connection}</p>
+                {failed && <Button size="sm" variant="ghost" onClick={() => { model.reconnect() }}>{t('action.reconnect')}</Button>}
+              </>
+            )}
           </div>
         )}
       </div>
-      {showControl && !inlineControl && (
-        <footer className={css.controlBar} data-environment-control-bar="">
-          <span className={css.control} role="status" data-state={takenOver || state.paused ? 'human' : 'agent'}>
-            <span className={css.dot} aria-hidden="true" />
-            {controlling
-              ? t('control.human')
-              : takenOver
-                ? t('control.paused')
-                : state.paused
-                  ? t('control.standalonePaused')
-                  : injectedAgentName !== undefined
-                    ? t('control.agentOwns', { agent: displayAgentName })
-                    : t('control.agent')}
-          </span>
-          <div className={css.controlBarActions}>
-            {claimableTakeover !== undefined && (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={state.busy || !connected || claimableTakeover.surface !== state.surface}
-                onClick={() => { void model.takeOver() }}
-              >
-                {t('action.takeover')}
-              </Button>
-            )}
+      {(showControl || viewingThisComputer || signIn !== undefined || approvalPending || ended
+        || (footerControls && (menuAvailable || canSwitchSurface))) && (
+        <footer className={css.controlBar} data-environment-control-bar={showControl ? '' : undefined}>
+          <span className={css.dot} data-tone={tone} aria-hidden="true" />
+          <span className={css.control} role="status" title={caption}>{caption}</span>
+          {/* Before the actions, so the state's primary action stays at the bar's end. */}
+          {footerControls && renderSurfaceSwitch()}
+          {footerControls && renderOverflowMenu()}
+          {pageSignIn && (
+            <Button size="xs" variant="primary" disabled={state.busy || !connected || (!controlling && claimableTakeover === undefined)}
+              onClick={() => { void (controlling ? model.giveBack() : model.takeOver()) }}>
+              {t(controlling ? 'signIn.finish' : 'signIn.begin')}
+            </Button>
+          )}
+          {showControl && !pageSignIn && claimableTakeover !== undefined && (
             <Button
-              className={css.toggle}
-              size="sm"
-              variant={takenOver ? 'outline' : 'primary'}
+              size="xs"
+              variant="primary"
+              disabled={state.busy || !connected || claimableTakeover.surface !== state.surface}
+              onClick={() => { void model.takeOver() }}
+            >
+              {t('action.takeover')}
+            </Button>
+          )}
+          {showControl && !pageSignIn && (
+            <Button
+              size="xs"
+              variant={takenOver ? 'outline' : 'ghost'}
               aria-pressed={takenOver}
               disabled={state.busy || (!takenOver && !connected)}
               onClick={() => { void (takenOver ? model.giveBack() : model.takeOver()) }}
             >
+              {!takenOver && <Hand size={14} aria-hidden="true" />}
               {t(takenOver ? 'action.return' : 'action.takeover')}
             </Button>
-          </div>
+          )}
+          {viewingThisComputer && (
+            <Button size="xs" variant="ghost" disabled={state.deskBusy} data-this-computer-open=""
+              onClick={() => { void model.openFullScreen() }}>
+              <MonitorUp size={14} aria-hidden="true" />
+              {state.deskBusy ? t('dock.thisComputer.opening') : t(onThisComputer ? 'dock.thisComputer.openControls' : 'dock.thisComputer.openCta')}
+            </Button>
+          )}
         </footer>
       )}
       <SshProfileModal
@@ -921,13 +1017,52 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   )
 }
 
-/** Centered state with a title, optional body and action. */
-function Empty({ title, body, action, loading }: { title: string; body?: string; action?: ReactNode; loading?: boolean }): ReactNode {
+/**
+ * The recorded screenshot with the positions its step recorded on it, placed in the screenshot's own pixels.
+ * A position outside the picture draws nothing.
+ */
+function RecordedStepPicture({ src, step, initial }: { src: string; step: FocusedStepFrame; initial: string }): ReactNode {
+  const [size, setSize] = useState<{ readonly width: number; readonly height: number }>()
+  const marks = size === undefined ? []
+    : (step.marks ?? []).filter(mark => mark.x >= 0 && mark.y >= 0 && mark.x + mark.w <= size.width && mark.y + mark.h <= size.height)
   return (
-    <div className={css.empty} role="status" aria-busy={loading === true ? true : undefined}>
-      <p className={css.emptyTitle}>{title}</p>
-      {body !== undefined && <p className={css.emptyBody}>{body}</p>}
-      {action}
+    <div className={css.recordedStepPicture}>
+      <img className={css.recordedStepImage} src={src} alt={step.caption}
+        onLoad={(event) => {
+          const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+          if (width > 0 && height > 0) setSize({ width, height })
+        }} />
+      {size !== undefined && marks.map((mark, index) => {
+        const left = `${(mark.x / size.width) * 100}%`
+        const top = `${(mark.y / size.height) * 100}%`
+        if (mark.kind !== 'point') {
+          return (
+            <span key={index} className={css.stepBox} data-step-mark={mark.kind} style={{
+              left, top, width: `${(mark.w / size.width) * 100}%`, height: `${(mark.h / size.height) * 100}%`,
+            }}>
+              {mark.n !== undefined && <b className={css.stepNumber}>{mark.n}</b>}
+            </span>
+          )
+        }
+        return (
+          <span key={index} data-step-mark="point">
+            {/click/i.test(step.method) && <span className={css.stepRipple} style={{ left, top }} aria-hidden="true" />}
+            <span className={css.stepPointer} style={{ left, top }} data-end={mark.x > size.width * 0.75 || undefined} aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="M2 1.5 13.5 8.2 8.4 9.3 6 14.5Z" /></svg>
+              <b>{initial}</b>
+            </span>
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Centered state with a title, optional body and action. */
+function Empty({ title, body, action }: { title: string; body?: string; action?: ReactNode }): ReactNode {
+  return (
+    <div className={css.empty} role="status">
+      <EmptyState compact illustration="computer" title={title} body={body} action={action} />
     </div>
   )
 }

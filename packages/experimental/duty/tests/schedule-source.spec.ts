@@ -295,9 +295,9 @@ describe('schedule event routing', () => {
 
   it('activates only the duty trigger that owns the rule key', () => {
     const ref = dutyScheduleRuleKey(resident, DutyId('standup'), 1)
-    expect(routeTriggerEvent(event(ref, [resident]), residents).map(c => c.duty.id)).toEqual(['standup'])
-    expect(routeTriggerEvent(event(ref), residents).map(c => c.duty.id)).toEqual(['standup'])
-    expect(routeTriggerEvent(event(dutyScheduleRuleKey(resident, DutyId('standup'), 0), [resident]), residents)).toEqual([])
-    expect(routeTriggerEvent(event(dutyScheduleRuleKey(resident, DutyId('report'), 0)), residents).map(c => c.duty.id)).toEqual(['report'])
+    expect(routeTriggerEvent(event(ref, [resident]), residents, { automationRunsPerDay: 100 }).map(c => c.duty.id)).toEqual(['standup'])
+    expect(routeTriggerEvent(event(ref), residents, { automationRunsPerDay: 100 }).map(c => c.duty.id)).toEqual(['standup'])
+    expect(routeTriggerEvent(event(dutyScheduleRuleKey(resident, DutyId('standup'), 0), [resident]), residents, { automationRunsPerDay: 100 })).toEqual([])
+    expect(routeTriggerEvent(event(dutyScheduleRuleKey(resident, DutyId('report'), 0)), residents, { automationRunsPerDay: 100 }).map(c => c.duty.id)).toEqual(['report'])
   })
 })

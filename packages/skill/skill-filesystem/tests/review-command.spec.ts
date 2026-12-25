@@ -28,7 +28,7 @@ interface Mounted {
 
 /** Mount the registry, provider, and the command registry over one unreviewed third-party skill. */
 async function mount(options: { commands?: boolean; thirdParty?: boolean } = {}): Promise<Mounted> {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-review-command-')))
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'orsus-review-command-')))
   tempDirs.push(home)
   const third = join(home, 'third')
   await mkdir(join(third, 'acme-skill'), { recursive: true })
@@ -36,9 +36,9 @@ async function mount(options: { commands?: boolean; thirdParty?: boolean } = {})
   const ctx = new Context()
   if (options.commands !== false) await ctx.plugin(CommandRuntime)
   await ctx.plugin(SkillRegistry)
-  const ledger = join(home, '.dsh', 'skill-reviews.jsonl')
+  const ledger = join(home, '.orsus', 'skill-reviews.jsonl')
   await ctx.plugin(SkillFileSystem, {
-    dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
+    orsusHome: join(home, '.orsus'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
     thirdPartySkillDirs: options.thirdParty === false ? [] : [third],
   })
   const [pending] = await ctx.skills.pendingReviews()

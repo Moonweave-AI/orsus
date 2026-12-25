@@ -77,11 +77,32 @@ describe('menuReduce source-settled', () => {
     expect(s.highlight).toEqual({ source: 'skill', index: 0 })
   })
 
-  it('keeps an existing valid highlight when a later group settles', () => {
+  it('highlights the first row whichever group answers first', () => {
     let s = open(['command', 'skill'])
     s = menuReduce(s, { type: 'source-settled', generation: 1, source: 'skill', items: [item('commit')] })
     s = menuReduce(s, { type: 'source-settled', generation: 1, source: 'command', items: [item('goal')] })
+    expect(s.highlight).toEqual({ source: 'command', index: 0 })
+  })
+
+  it.each([
+    ['a pointer', { type: 'hover', source: 'skill', index: 0 }],
+    ['a key', { type: 'move', dir: 1 }],
+  ] as const)('keeps a highlight placed by %s when an earlier group settles later', (_input, placed) => {
+    let s = open(['command', 'skill'])
+    s = menuReduce(s, { type: 'source-settled', generation: 1, source: 'skill', items: [item('commit')] })
+    s = menuReduce(s, placed)
+    s = menuReduce(s, { type: 'source-settled', generation: 1, source: 'command', items: [item('goal')] })
     expect(s.highlight).toEqual({ source: 'skill', index: 0 })
+  })
+
+  it('returns to the first row when a placed highlight is gone, and on the next opening', () => {
+    let s = menuReduce(ready(), { type: 'hover', source: 'skill', index: 0 })
+    s = menuReduce(s, { type: 'hit', hit: hit('g') })
+    s = menuReduce(s, { type: 'source-settled', generation: 2, source: 'skill', items: [] })
+    s = menuReduce(s, { type: 'source-settled', generation: 2, source: 'command', items: [item('goal')] })
+    expect(s.highlight).toEqual({ source: 'command', index: 0 })
+    const reopened = seedGroups(menuReduce(s, { type: 'close' }), [{ name: 'command' }])
+    expect(reopened.highlightPlaced).toBeUndefined()
   })
 
   it('drops settlements from a stale generation by reference', () => {
@@ -197,6 +218,8 @@ describe('menuReduce move', () => {
     expect(menuReduce(pending, { type: 'move', dir: 1 })).toBe(pending)
     let single = open(['command'])
     single = menuReduce(single, { type: 'source-settled', generation: 1, source: 'command', items: [item('goal')] })
+    single = menuReduce(single, { type: 'move', dir: 1 })
+    expect(single.highlight).toEqual({ source: 'command', index: 0 })
     expect(menuReduce(single, { type: 'move', dir: 1 })).toBe(single)
   })
 })
@@ -210,7 +233,7 @@ describe('menuReduce hover', () => {
   it('is a no-op reference when closed, on invalid targets, and on the current highlight', () => {
     const closed = menuReduce(ready(), { type: 'close' })
     expect(menuReduce(closed, { type: 'hover', source: 'command', index: 0 })).toBe(closed)
-    const s = ready()
+    const s = menuReduce(ready(), { type: 'hover', source: 'command', index: 0 })
     expect(menuReduce(s, { type: 'hover', source: 'ghost', index: 0 })).toBe(s)
     expect(menuReduce(s, { type: 'hover', source: 'command', index: 5 })).toBe(s)
     expect(menuReduce(s, { type: 'hover', source: 'command', index: 0 })).toBe(s)

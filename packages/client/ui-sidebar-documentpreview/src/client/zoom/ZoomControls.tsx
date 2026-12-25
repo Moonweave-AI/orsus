@@ -1,6 +1,6 @@
 /** Floating controls shared by every zoomable document renderer. */
 import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular, IconPlusOutlineRegular, Menu, Tooltip,
+import { Button, IconChevronDownOutlineRegular, IconMinusOutlineRegular, IconPlusOutlineRegular, Menu, Tooltip,
   type MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
 import { MAX_FIXED_ZOOM, MIN_FIXED_ZOOM, ZOOM_OPTIONS, ZOOM_STEP, type ZoomLabels } from './types.ts'
 import css from './ZoomControls.module.css'
@@ -37,9 +37,10 @@ export const ZoomControls = forwardRef<ZoomControlsHandle, {
   useImperativeHandle(ref, () => ({ showZoom: setDisplayZoom }), [])
   useEffect(() => { onActiveChange(open || hovered || focused) }, [focused, hovered, onActiveChange, open])
   const items: readonly MenuEntry[] = [
-    { id: 'fit-width', label: labels.fitWidth },
+    // The role is stated because a zoom level between the options selects none of them.
+    { id: 'fit-width', label: labels.fitWidth, role: 'menuitemradio' },
     { type: 'separator', id: 'fit-scale' },
-    ...ZOOM_OPTIONS.map(value => ({ id: String(value), label: labels.value(value * 100) })),
+    ...ZOOM_OPTIONS.map(value => ({ id: String(value), label: labels.value(value * 100), role: 'menuitemradio' as const })),
   ]
   const selectedId = fitWidth ? 'fit-width'
     : ZOOM_OPTIONS.includes(displayZoom as typeof ZOOM_OPTIONS[number]) ? String(displayZoom) : undefined
@@ -51,9 +52,7 @@ export const ZoomControls = forwardRef<ZoomControlsHandle, {
       <span className={css.controlAnchor}><Button size="sm" className={css.zoomButton} aria-label={labels.out}
         disabled={displayZoom <= MIN_FIXED_ZOOM} onMouseDown={(event) => { event.preventDefault() }}
         onClick={() => { onZoom(steppedZoom(displayZoom, -1)) }}>
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2 8h12" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
+        <IconMinusOutlineRegular size={14} />
       </Button></span>
     </Tooltip>
     <Menu open={open} side="top" align="start" portal compact listClassName={css.zoomMenu}

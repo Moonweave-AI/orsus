@@ -82,6 +82,7 @@ async function bootHost(
     get: () => undefined,
     audit: () => [],
     onChange: () => () => undefined,
+    registerApproverPolicy: () => () => undefined,
   } as never)
   ctx.provide('residents', { list: () => [], get: () => undefined, amendCharter: async () => ({}), onChange: () => () => undefined } as never)
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)

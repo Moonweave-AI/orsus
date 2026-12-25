@@ -285,34 +285,34 @@ describe('ScreenBarWindow', () => {
       },
     })
 
-    // Default snap on display 1 is center: (1920 - 560) / 2 = 680, y = 24 + 16 = 40.
-    expect(bar.bounds).toEqual({ x: 680, y: 40, width: 560, height: 56 })
+    // Default snap on display 1 is center: (1920 - 406) / 2 = 757, y = 24 + 16 = 40.
+    expect(bar.bounds).toEqual({ x: 757, y: 40, width: 406, height: 56 })
 
     // Sheet height caps at 360 px -> 56 + 360 = 416.
     expect(bar.setSheetHeight(999)).toEqual({
-      x: 680,
+      x: 757,
       y: 40,
-      width: 560,
+      width: 406,
       height: DEFAULT_SCREEN_BAR_PILL_HEIGHT + DEFAULT_SCREEN_BAR_MAX_SHEET_HEIGHT,
     })
     expect(bar.setSheetHeight(120).height).toBe(176)
 
     // Snap left on display 1, snap right on display 2.
-    expect(bar.setSnapPosition('left', 1)).toEqual({ x: 16, y: 40, width: 560, height: 176 })
+    expect(bar.setSnapPosition('left', 1)).toEqual({ x: 16, y: 40, width: 406, height: 176 })
     bar.setSnapPosition('right', 2)
     expect(bar.snapPositionForDisplay(1)).toBe('left')
     expect(bar.snapPositionForDisplay(2)).toBe('right')
 
-    // Moving to display 2 applies display 2's remembered right snap: 1920 + 2560 - 560 - 16 = 3904.
-    expect(bar.moveToDisplay(2)).toEqual({ x: 3904, y: 16, width: 560, height: 176 })
+    // Moving to display 2 applies display 2's remembered right snap: 1920 + 2560 - 406 - 16 = 4058.
+    expect(bar.moveToDisplay(2)).toEqual({ x: 4058, y: 16, width: 406, height: 176 })
     expect(bar.currentDisplayId).toBe(2)
 
     // Removing display 2 returns cleanly to primary display 1 with its remembered left snap.
     screen.displays = [DISPLAY_PRIMARY]
     screen.emit('display-removed', {}, DISPLAY_SECONDARY)
     expect(bar.currentDisplayId).toBe(1)
-    expect(bar.bounds).toEqual({ x: 16, y: 40, width: 560, height: 176 })
-    expect(win.setBounds).toHaveBeenLastCalledWith({ x: 16, y: 40, width: 560, height: 176 })
+    expect(bar.bounds).toEqual({ x: 16, y: 40, width: 406, height: 176 })
+    expect(win.setBounds).toHaveBeenLastCalledWith({ x: 16, y: 40, width: 406, height: 176 })
 
     bar.dispose()
   })
@@ -438,26 +438,26 @@ describe('ScreenBarWindow', () => {
     })
 
     // Top-docked at y = workArea.y (24) + topMargin (8) = 32.
-    expect(bar.bounds).toEqual({ x: 680, y: 32, width: 560, height: 56 })
+    expect(bar.bounds).toEqual({ x: 757, y: 32, width: 406, height: 56 })
 
     // Drag along the top rail on display 1 -> y stays locked at 32, x clamps inside display 1.
-    expect(bar.dragAlongTopRail(150, 20)).toEqual({ x: 130, y: 32, width: 560, height: 56 })
+    expect(bar.dragAlongTopRail(150, 20)).toEqual({ x: 130, y: 32, width: 406, height: 56 })
     // Release on the left third -> snaps to left slot (x = 16, y = 32).
     expect(bar.finishTopRailDrag(150, 20)).toBe('left')
-    expect(bar.bounds).toEqual({ x: 16, y: 32, width: 560, height: 56 })
+    expect(bar.bounds).toEqual({ x: 16, y: 32, width: 406, height: 56 })
     expect(commands.at(-1)?.command).toEqual({ action: 'snapPosition', position: 'left', displayId: 1 })
 
     // Drag across onto secondary display (workArea x = 1920..4480) right third -> snaps to right of display 2 at y = 0 + 8 = 8.
     expect(bar.finishTopRailDrag(4100, 20)).toBe('right')
     expect(bar.currentDisplayId).toBe(2)
-    expect(bar.bounds).toEqual({ x: 3904, y: 8, width: 560, height: 56 })
+    expect(bar.bounds).toEqual({ x: 4058, y: 8, width: 406, height: 56 })
 
     // Collapsing to orb mode shrinks window to 56x56 snapped to top-right so rest of top edge is click-through.
     bar.show()
     bar.setState({ kind: 'working' })
     expect(bar.setOrbMode(true)).toEqual({ x: 4408, y: 8, width: 56, height: 56 })
     // Expanding restores full 560px width.
-    expect(bar.setOrbMode(false)).toEqual({ x: 3904, y: 8, width: 560, height: 56 })
+    expect(bar.setOrbMode(false)).toEqual({ x: 4058, y: 8, width: 406, height: 56 })
 
     bar.dispose()
   })
@@ -498,7 +498,7 @@ describe('ScreenBarWindow', () => {
       poll?.()
     }
     const ICON = { x: 932, y: 40, width: 56, height: 56 }
-    const FULL = { x: 680, y: 40, width: 560, height: 56 }
+    const FULL = { x: 757, y: 40, width: 406, height: 56 }
     const ON_BAR = { x: 950, y: 60 }
     const AWAY = { x: 10, y: 900 }
 

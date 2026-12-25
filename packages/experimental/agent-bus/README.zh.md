@@ -51,6 +51,7 @@ kind: "package-reference"
 | `send(sender, draft, origin?)` | 投递一封信封。草稿中的 `from`、`hop` 和 `causedBy` 会被拒绝。 |
 | `freeze(threadId, reason, actor)` | 冻结一个打开的线程。人、发起者或发起者的协调人可以调用。 |
 | `unfreeze(threadId, actor)` | 重新打开一个冻结的线程。同一类调用者可以调用。 |
+| `hopLimit()` | 返回配置的跳数上限，超过后发送会被升级处理。 |
 | `isResidentRevoked(resident)` | 检查离职或重新录用后的常驻智能体是否仍被禁止接收新的总线任务。 |
 | `thread(threadId)` | 读取一个线程，不存在时为 `undefined`。 |
 | `threads(participant)` | 列出该成员的线程，最新的在前。 |
@@ -58,6 +59,7 @@ kind: "package-reference"
 | `activity(threadIds)` | 读取所选线程的最新送达记录和配置的跳数上限。Host 消费者须核验每个线程和端点的查看权限。 |
 | `triggering(sessionId, sender)` | 该会话可以回复的信封，前提是发送者曾被成功投递。 |
 | `onEnvelope(listener)` | 投递记录写入后调用。 |
+| `registerHopLimit(source)` | 添加一个从线程到所选跳数上限或 `undefined` 的函数。线程的上限取 `maxHop` 与所有答复中的最大值，因此只有来源给出答复的线程会被放宽；space-chat 为自行选择上限的群组注册一个。 |
 | `registerTrustSource(source)` | 添加一个从发送会话 id 到 `internal`、`untrusted` 或 undefined 的函数。带 `origin` 会话的 `send` 把第一个答复作为 `trust` 写在存储的信封上；污点包会注册一个。 |
 | `registerDirectory(directory)` | 提供 `members`、`coordinatorOf` 和 `owner`。 |
 | `observe(session, event)` | 插件把它注册到 `session/event` 上，用于计入 token。 |
@@ -69,7 +71,7 @@ kind: "package-reference"
 
 域 `bus_thread` 和 `bus_envelope` 彼此分开。一个事务不会同时写两者。`bus_thread` 保存 `id`、`topic`、`participants`、`starter`、`budgetRef`、`state`（`open`、`frozen` 或 `closed`）、`tokensUsed`、`createdAt`，以及冻结时的原因。`bus_envelope` 保存信封、其可选的 `trust` 标记、投递回执和 token 记账。
 
-对每个常驻接收者，服务以主题键 `bus:` 加线程 id 调用 `ctx.residents.openThread(recipient, topicKey)`，然后放入固定框的消息。正在运行的 Agent 用 `steer` 接收。空闲的 Agent 用 `followup` 接收，从而唤醒已恢复的会话。人类接收者从 `ctx.humanInbox` 得到一条收件箱事项。`hop` 从 0 开始。回复使用引发它的信封的 hop 加一，并把 `causedBy` 设为那封信封。 AgentLoop 的运行时上下文快照会保留回复来源和 token 归属。
+对每个常驻接收者，服务以主题键 `bus:` 加线程 id 调用 `ctx.residents.openThread(recipient, topicKey)`，然后放入固定框的消息。正在运行的 Agent 用 `steer` 接收。空闲的 Agent 用 `followup` 接收，从而唤醒已恢复的会话。人类接收者从 `ctx.humanInbox` 得到一条收件箱事项：标题是消息的第一行，正文补充其余内容、截止时间和引用。`hop` 从 0 开始。回复使用引发它的信封的 hop 加一，并把 `causedBy` 设为那封信封。 AgentLoop 的运行时上下文快照会保留回复来源和 token 归属。
 
 服务拒绝引发动作是 `inform` 或 `accept` 的回复、超过 `perPairMessagesPerHour` 的有向对，以及带有 `from`、`hop` 或 `causedBy` 的草稿。因果链中重复的有向对会冻结线程。跳数高于 `maxHop` 的信封不会按原目标投递；服务向发起者的协调人、目录中的所有者，或人类发起者发送一封 `escalate` 信封。token 合计来自用户消息来源为 `bus_envelope` 的回合中的助手步骤。超过 `perThreadTokenBudget` 会冻结线程。
 

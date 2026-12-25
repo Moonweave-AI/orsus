@@ -15,6 +15,8 @@ import { CalendarContainer, ProjectsContainer, WorkTaskPeekContainer, type Conta
 import type { WorkTab } from './projects/Workspace.tsx'
 import { registerWorkEntityAdapters } from './entity-adapters.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
+import type {} from '@moonweaveai/orsus-client-ui-space/client'
+import { memberGate } from './member-gate.ts'
 
 export type {
   AttachmentEntity, AutomationEntity, BlockEntity, MilestoneEntity, ProjectEntity, RunEntity, RunLogEntry, ScheduleEntity, TaskEntity,
@@ -33,7 +35,7 @@ declare module '@moonweaveai/cordis' {
     /** Open the unified workspace directly on the Calendar tab. */
     uiWorkOpenCalendar?: () => boolean
     /** Embedded Goals renderer provided by client-ui-goals-dashboards for the unified 4-tab workspace. */
-    uiGoalsWorkspaceComponent?: (props: { readonly toolbarHost: HTMLElement | null }) => ReactNode
+    uiGoalsWorkspaceComponent?: (props: { readonly toolbarHost: HTMLElement | null; readonly peekHost: HTMLElement | null }) => ReactNode
     /** Optional Inbox item opener provided by client-ui-comms. */
     uiCommsOpenInboxItem?: (id: string) => void
     /** Optional Comms channel opener provided by client-ui-comms, with optional message anchor. */
@@ -55,6 +57,13 @@ export const PROJECTS_PANEL = 'work-projects' as MainPanelId
 
 /** Main panel id of the Calendar page. */
 export const CALENDAR_PANEL = 'work-calendar' as MainPanelId
+
+const TAB_HASH: Readonly<Record<WorkTab, string>> = {
+  tasks: '#/projects',
+  projects: '#/projects/overview',
+  goals: '#/projects/goals',
+  calendar: '#/projects/calendar',
+}
 
 /** Side-peek kind id of a work task preview (`shell.peek` key). */
 export const WORK_TASK_PEEK = 'work-task' as PeekKind
@@ -102,8 +111,9 @@ export function apply(ctx: ClientContext): void {
     }
     return () => { taskFocusListeners.delete(listener) }
   }
-  const focusTask = (taskId: string): void => {
-    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+  const showTask = (taskId: string): void => {
+    pendingProjectFocus = undefined
+    pendingClearPeek = false
     if (taskFocusListeners.size === 0) pendingTaskFocus = taskId
     else for (const listener of taskFocusListeners) listener(taskId)
   }
@@ -118,8 +128,9 @@ export function apply(ctx: ClientContext): void {
     }
     return () => { projectFocusListeners.delete(listener) }
   }
-  const focusProject = (projectId: string): void => {
-    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+  const showProject = (projectId: string): void => {
+    pendingTaskFocus = undefined
+    pendingClearPeek = false
     if (projectFocusListeners.size === 0) pendingProjectFocus = projectId
     else for (const listener of projectFocusListeners) listener(projectId)
   }
@@ -143,26 +154,15 @@ export function apply(ctx: ClientContext): void {
     return () => { clearPeekListeners.delete(listener) }
   }
   const clearPeek = (): void => {
+    pendingTaskFocus = undefined
+    pendingProjectFocus = undefined
     closePeek()
     if (clearPeekListeners.size === 0) pendingClearPeek = true
     else for (const listener of clearPeekListeners) listener()
   }
-  const tabListeners = new Set<(tab: WorkTab) => void>()
-  let pendingTab: WorkTab | undefined
-  const onSelectTabRequest = (listener: (tab: WorkTab) => void): () => void => {
-    tabListeners.add(listener)
-    if (pendingTab !== undefined) {
-      const next = pendingTab
-      pendingTab = undefined
-      listener(next)
-    }
-    return () => { tabListeners.delete(listener) }
-  }
-  const selectWorkTab = (tab: WorkTab): void => {
-    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
-    if (tabListeners.size === 0) pendingTab = tab
-    else for (const listener of tabListeners) listener(tab)
-  }
+  const workTab = createSnapshotStore<WorkTab>('tasks')
+  let lastHash: string | undefined
+  const firstSegment = (value: string): string => value.replace(/\/.*/su, '').trim()
   const safeDecodeHashSegment = (value: string): string => {
     try {
       return decodeURIComponent(value)
@@ -171,53 +171,66 @@ export function apply(ctx: ClientContext): void {
       return value
     }
   }
-  const syncWorkRouteFromHash = (): void => {
-    if (typeof window === 'undefined') return
-    const rawHash = window.location.hash.split('?')[0]?.trim() ?? ''
-    const lower = rawHash.toLowerCase()
-    if (lower === '#/projects' || lower === '#/projects/') {
+  const syncWorkRouteFromHash = (hash: string, reopen = false): void => {
+    if (hash === lastHash && !reopen) return
+    lastHash = hash
+    const rawHash = hash.replace(/\?.*/su, '').trim()
+    const lower = rawHash.toLowerCase().replace(/^#\/(goals|calendar)(?=\/|$)/, '#/projects/$1')
+    const path = lower.replace(/\/+$/, '')
+    if (path === TAB_HASH.tasks || path === TAB_HASH.projects) {
       clearPeek()
-      selectWorkTab('tasks')
+      workTab.set(path === TAB_HASH.tasks ? 'tasks' : 'projects')
       return
     }
-    if (!lower.startsWith('#/projects/')) return
-    if (lower === '#/projects/overview' || lower === '#/projects/overview/') {
-      clearPeek()
-      selectWorkTab('projects')
+    if (path === TAB_HASH.tasks + '/tasks') {
+      workTab.set('tasks')
       return
     }
-    if (lower === '#/projects/tasks' || lower === '#/projects/tasks/') {
-      selectWorkTab('tasks')
+    if (lower === TAB_HASH.goals || lower.startsWith(TAB_HASH.goals + '/')) {
+      workTab.set('goals')
       return
     }
-    if (lower === '#/projects/goals' || lower === '#/projects/goals/') {
-      selectWorkTab('goals')
-      return
-    }
-    if (lower === '#/projects/calendar' || lower === '#/projects/calendar/') {
-      selectWorkTab('calendar')
+    if (lower === TAB_HASH.calendar || lower.startsWith(TAB_HASH.calendar + '/')) {
+      workTab.set('calendar')
       return
     }
     if (lower.startsWith('#/projects/project/')) {
-      const rawProjectId = rawHash.slice('#/projects/project/'.length).split('/')[0]?.trim() ?? ''
-      if (rawProjectId !== '') focusProject(safeDecodeHashSegment(rawProjectId))
+      const rawProjectId = firstSegment(rawHash.slice('#/projects/project/'.length))
+      if (rawProjectId !== '') {
+        workTab.set('projects')
+        showProject(safeDecodeHashSegment(rawProjectId))
+      }
       return
     }
-    const rawTaskId = rawHash.slice('#/projects/'.length).split('/')[0]?.trim() ?? ''
-    if (rawTaskId !== '') focusTask(safeDecodeHashSegment(rawTaskId))
-  }
-  ctx.effect(() => {
-    if (typeof window === 'undefined') return () => {}
-    syncWorkRouteFromHash()
-    window.addEventListener('hashchange', syncWorkRouteFromHash)
-    window.addEventListener('popstate', syncWorkRouteFromHash)
-    return () => {
-      window.removeEventListener('hashchange', syncWorkRouteFromHash)
-      window.removeEventListener('popstate', syncWorkRouteFromHash)
+    if (lower.startsWith('#/projects/')) {
+      const prefix = lower.startsWith('#/projects/task/') ? '#/projects/task/' : '#/projects/'
+      const rawTaskId = firstSegment(rawHash.slice(prefix.length))
+      if (rawTaskId !== '') {
+        workTab.set('tasks')
+        showTask(safeDecodeHashSegment(rawTaskId))
+      }
     }
-  }, 'client-ui-work: hash deep-link routing')
+  }
+  ctx.inject(['layout'], (scope) => {
+    const hash = scope.layout.hash
+    if (hash === undefined) return
+    const sync = (): void => { syncWorkRouteFromHash(hash.getSnapshot()) }
+    sync()
+    scope.effect(() => hash.subscribe(sync), 'client-ui-work: workspace route')
+  })
+  const navigate = (hash: string): void => {
+    if (typeof window !== 'undefined' && window.location.hash !== hash) window.location.hash = hash
+  }
+  const selectWorkTab = (tab: WorkTab): void => { navigate(TAB_HASH[tab]) }
+  const focusEntity = (hash: string): void => {
+    navigate(hash)
+    syncWorkRouteFromHash(hash, true)
+    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+  }
+  const focusTask = (taskId: string): void => { focusEntity(`#/projects/${encodeURIComponent(taskId)}`) }
+  const focusProject = (projectId: string): void => { focusEntity(`#/projects/project/${encodeURIComponent(projectId)}`) }
   const goalsEmbedStore = createSnapshotStore<{
-    readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null
+    readonly component: ((props: { readonly toolbarHost: HTMLElement | null; readonly peekHost: HTMLElement | null }) => ReactNode) | null
   }>({ component: null })
   ctx.inject(['uiGoalsWorkspaceComponent'], (scope) => {
     const component = scope.get('uiGoalsWorkspaceComponent')
@@ -253,12 +266,27 @@ export function apply(ctx: ClientContext): void {
     syncWeekStart()
     scope.effect(() => pref.value?.subscribe(syncWeekStart) ?? (() => {}), 'client-ui-work: week start preference')
   })
+  // The shell shows its connection bar while the Host state is known and not `connected`.
+  const hostBanner = createSnapshotStore(false)
+  ctx.inject(['connection'], (scope) => {
+    const state = (kit.optionalService(scope, 'connection') as {
+      readonly state?: { getSnapshot: () => string | undefined; subscribe: (listener: () => void) => () => void }
+    } | undefined)?.state
+    if (state === undefined) return
+    const sync = (): void => {
+      const current = state.getSnapshot()
+      hostBanner.set(current !== undefined && current !== 'connected')
+    }
+    sync()
+    scope.effect(() => state.subscribe(sync), 'client-ui-work: host connection bar')
+  })
   const projectsCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: PROJECTS_PANEL, label: t('panel.projects') }])
   const calendarCrumbs = createSnapshotStore<readonly Crumb[]>([{ id: CALENDAR_PANEL, label: t('panel.calendar') }])
   const resetProject = (): void => {
     activeProject = null
     syncCrumbs()
     resetEpoch.set(resetEpoch.getSnapshot() + 1)
+    selectWorkTab('tasks')
     ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
   }
   const syncCrumbs = (): void => {
@@ -281,6 +309,8 @@ export function apply(ctx: ClientContext): void {
     const unregisterCalendar = ctx.breadcrumbs.register(CALENDAR_PANEL, calendarCrumbs)
     return () => { stop(); unregisterProjects(); unregisterCalendar() }
   }, 'client-ui-work: breadcrumbs')
+  const settingsNavigation = (): { readonly openSection: (id: string) => void } | undefined =>
+    kit.optionalService(ctx, 'settingsNavigation') as { readonly openSection: (id: string) => void } | undefined
   const injected = () => {
     const store = ctx.workspaceStore
     return {
@@ -288,7 +318,9 @@ export function apply(ctx: ClientContext): void {
         snapshot: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
         resetEpoch,
         weekStartsOnSunday,
+        hostBanner,
         goalsEmbed: goalsEmbedStore,
+        workTab,
       },
       load: (kind: KindName) => {
         void store.load(kind)
@@ -302,7 +334,8 @@ export function apply(ctx: ClientContext): void {
       onCreateRequest,
       onFocusTask,
       onFocusProject,
-      onSelectTabRequest,
+      openTask: focusTask,
+      onTabChange: selectWorkTab,
       onClearPeek,
       openTaskPeek,
       closePeek,
@@ -314,7 +347,7 @@ export function apply(ctx: ClientContext): void {
       },
       openProjects: () => { ctx.get('layout')?.selectPanel(PROJECTS_PANEL) },
       openCalendar: () => { selectWorkTab('calendar') },
-      openGoals: () => { ctx.get('layout')?.selectPanel('goals' as MainPanelId) },
+      ...settingsNavigation() === undefined ? {} : { openAgentSettings: () => { settingsNavigation()?.openSection('agents') } },
       openDoc: (ref: string) => {
         const opener = ctx.get('uiSpaceDocsOpener')
         if (opener === undefined) return
@@ -527,25 +560,30 @@ export function apply(ctx: ClientContext): void {
 
         if (request.runId !== undefined) {
           await store.act('updateRun', { id: request.runId, session: createdSessionId })
-        } else if (request.task !== '') {
+        } else if (request.task !== '' || request.blockId !== undefined) {
           await store.act('startRun', {
-            task: request.task,
+            ...(request.blockId === undefined ? {} : { block: request.blockId }),
+            ...(request.task === '' ? {} : { task: request.task }),
             ...(request.project === '' ? {} : { project: request.project }),
             ...(agent === undefined ? {} : { agent }),
             title: sessionTitle,
             session: createdSessionId,
           })
         }
-        if (request.blockId !== undefined) {
-          await store.act('updateBlock', { id: request.blockId, patch: { session: createdSessionId, state: 'running' } })
-        }
       },
       t, locale: ctx.locale.getLocale().active, now: () => Date.now(),
     }
   }
+  const noAccess = {
+    title: () => t('noAccess.title'),
+    body: () => t('noAccess.body'),
+    signIn: () => t('noAccess.signIn'),
+    onSignIn: kit.signInOpener(name => kit.optionalService(ctx, name)),
+  }
+  const access = (): ClientContext['uiSpaceMemberAccess'] | undefined => kit.optionalService(ctx, 'uiSpaceMemberAccess') as ClientContext['uiSpaceMemberAccess'] | undefined
   const panels = [
-    { id: PROJECTS_PANEL, order: 20, label: 'panel.projects', page: ProjectsPanel, icon: IconFolderKanbanOutlineRegular },
-    { id: CALENDAR_PANEL, order: 26, label: 'panel.calendar', page: CalendarContainer, icon: IconCalendarOutlineRegular },
+    { id: PROJECTS_PANEL, order: 20, label: 'panel.projects', page: memberGate(access, ProjectsPanel, noAccess), icon: IconFolderKanbanOutlineRegular },
+    { id: CALENDAR_PANEL, order: 26, label: 'panel.calendar', page: memberGate(access, CalendarContainer, noAccess), icon: IconCalendarOutlineRegular },
   ] as const
   for (const panel of panels) {
     ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: panel.id, locale: NS, inject: injected }, panel.page))

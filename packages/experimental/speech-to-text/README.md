@@ -43,6 +43,8 @@ Providers advertise preparation origins through `downloadSources`. `prepare(id, 
 
 The `./wave` helper validates canonical 16 kHz mono PCM16 WAV for the Remote consumer and native recognition processes. The `./fake-stream` entry (also re-exported from the package root) provides `FakeSpeechStreamProvider`, a deterministic scripted and interactively controlled streaming provider for keyless tests.
 
+Providers which download and load local resources share three root exports. `SpeechPreparationProgress` holds the preparation state, derives step progression from each published phase, and limits progress notifications for one unfinished download. `orderSourceUrls()` puts the first mirror that answers a HEAD probe ahead of the others, which stay as fallbacks. `classifyDownloadFailure()` reduces a transport or filesystem error to a reason and a recognized code without its message.
+
 </details>
 
 -----

@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
+import { canonicalizeJson } from '@moonweaveai/orsus-util-values'
 import { NativeError } from './native-client.ts'
 import { CuaActionIntentSchema } from './protocol.ts'
 import {
@@ -431,15 +432,6 @@ const StoredProcedurePayloadSchema = z.object({
 })
 
 type StoredProcedurePayload = z.output<typeof StoredProcedurePayloadSchema>
-
-function canonicalizeJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value)
-  if (Array.isArray(value)) return `[${value.map(canonicalizeJson).join(',')}]`
-  const entries = Object.entries(value)
-    .filter(([, entryValue]) => entryValue !== undefined)
-    .sort(([left], [right]) => left.localeCompare(right))
-  return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalizeJson(entryValue)}`).join(',')}}`
-}
 
 function resolveMemoryEngine(ctx: Context): MemoryEngineAdapterPort | undefined {
   const raw: unknown = ctx.get('memoryEngine' as string)

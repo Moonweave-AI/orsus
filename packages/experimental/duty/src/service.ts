@@ -16,7 +16,7 @@ import { classifyTopicKey, residentBindingForSession, type ResidentService } fro
 import type { MemoryService } from '@moonweaveai/orsus-experimental-memory'
 import { TopicKey, type AutonomyLevel, type Charter, type DutyId, type MemberRef, type ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { DutyError } from './errors.ts'
-import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
+import { AUTOMATION_ROUTE_ID, currentDutyOf, routeTriggerEvent, type CandidateDuty } from './routing.ts'
 import { evaluateDirectMessageRule, evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
 import { evaluateAdmissionCheck, type AdmissionCheckResult } from './admission.ts'
 import { carriesOwnContext, deriveTopicKey, executeAdmission, queueOnThread, recallForThread } from './execution.ts'
@@ -39,6 +39,8 @@ export interface DutyServiceOptions {
   readonly globalDailyActivationCap: number
   /** Maximum direct messages one resident takes per UTC day. */
   readonly directMessagesPerDay: number
+  /** Maximum automation runs one resident takes per UTC day through the built-in automation route. */
+  readonly automationRunsPerDay: number
   /** Maximum concurrent open work threads per resident. */
   readonly maxConcurrentThreads: number
   /** Maximum memory recall items injected into newly activated threads. */
@@ -286,8 +288,16 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     return evaluateAdmissionCheck(
       residentId, charter, id => this.isPaused(id), this.residents, this.options.maxConcurrentThreads,
       charter.budget.dailyTokenLimit === undefined ? 0 : this.tokensUsed(residentId, dayKey),
-      { topicKey, pendingTopics }, triggerBudget,
+      { topicKey, pendingTopics }, triggerBudget, sessionId => this.isWorking(sessionId),
     )
+  }
+
+  /** Whether a thread's Agent is live and working; without the agents service every open thread counts. */
+  private isWorking(sessionId: Agent['id']): boolean {
+    const agents = this.ctx.get('agents')
+    if (agents === undefined) return true
+    const agent = agents.get(sessionId)
+    return agent !== undefined && agent.status !== 'idle'
   }
 
   private recordDedupe(residentId: ResidentId, dutyId: DutyId, dedupeKey: string, timeMs: number): void {
@@ -631,7 +641,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
 
     // Stage 2: Route
-    const candidates = routeTriggerEvent(submitted, this.residents)
+    const candidates = routeTriggerEvent(submitted, this.residents, this.options)
     if (candidates.length === 0) {
       stageOutcomes.route = { status: 'drop', detail: 'No candidate resident duties matched' }
       const decision: AdmissionDecision = {
@@ -719,7 +729,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     // Stage 4: Triage
     const ownContext = carriesOwnContext(event)
-    const handler = ownContext ? undefined : this.triageHandler ?? this.defaultTriageHandler
+    const chosen = duty.id === AUTOMATION_ROUTE_ID
+    const handler = ownContext || chosen ? undefined : this.triageHandler ?? this.defaultTriageHandler
     let triageDecision: TriageDecision | undefined
     let triageError: string | undefined
     if (handler !== undefined) {
@@ -751,12 +762,13 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       return decision
     }
     stageOutcomes.triage = handler === undefined
-      ? { status: 'skip', detail: ownContext ? 'The producer built the agenda in code' : 'No triage handler configured' }
+      ? { status: 'skip', detail: ownContext ? 'The producer built the agenda in code'
+        : chosen ? 'An automation named this resident' : 'No triage handler configured' }
       : { status: 'pass' }
 
     // Reserve against the current charter, clock, and in-flight admissions before opening a thread.
     const currentResident = this.residents.get(residentId)
-    const currentDuty = currentResident?.charter.duties.find(spec => spec.id === duty.id)
+    const currentDuty = currentResident && currentDutyOf(currentResident.charter, duty.id, event, this.options)
     if (currentResident === undefined || currentResident.state === 'archived' || currentDuty === undefined
       || currentResident.charterRevision !== resident.charterRevision) {
       const message = 'The resident or duty is no longer available for this triage decision.'
@@ -820,7 +832,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
         const early = this.checkDelivery(event, revision, pending)
         if (early !== undefined) return early
         /* v8 ignore next -- the check above already refused a resident without this duty */
-        const fresh = afterHooks.resident?.charter.duties.find(spec => spec.id === duty.id) ?? currentDuty
+        const fresh = (afterHooks.resident && currentDutyOf(afterHooks.resident.charter, duty.id, event, this.options)) ?? currentDuty
         /* v8 ignore next -- the check above already refused an unreadable resident */
         const deliverySpaceId = (afterHooks.resident ?? currentResident).charter.personaPage.spaceId
         const deliveredEvent = withAdmissionTrust(event, {
@@ -958,7 +970,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     const target = this.checkTarget(residentId, charterRevision, gone, agent)
     if ('stage' in target) return target
     const resident = target
-    const duty = resident.charter.duties.find(spec => spec.id === dutyId)
+    const duty = dutyId === undefined ? undefined : currentDutyOf(resident.charter, dutyId, event, this.options)
     if (duty === undefined) return { stage: 'execute', reason: 'no-route', message: gone }
     const now = this.options.clock.now()
     const rule = evaluateRuleFilter(

@@ -46,7 +46,13 @@ export interface EvidenceRetrievalLimits {
   readonly rerunOutputMaxBytes: number
 }
 
-function actorOfAgent(ctx: Context): (agent: Agent) => Promise<EvidenceActor> {
+/**
+ * Resolve the evidence actor of a calling Agent: its owning resident when `ctx.residentMemory` links one, otherwise
+ * its Session.
+ * @param ctx - Cordis context for the optional `residentMemory` lookup.
+ * @returns async actor resolver.
+ */
+export function evidenceActorResolver(ctx: Context): (agent: Agent) => Promise<EvidenceActor> {
   return async (agent) => {
     const resident = await ctx.get('residentMemory')?.residentOf(agent.session.id)
     return resident === undefined
@@ -103,7 +109,13 @@ export function mountEvidenceTools(ctx: Context, evidence: EvidenceService, limi
   const calls = new CallSeqs()
   void ctx.inject(['tools'], (scope) => {
     scope.effect(() => scope.on('session/event', (session, event) => { calls.observe(session, event) }), 'evidence.call-seqs')
-    const tools = createEvidenceTools({ evidence, limits, calls, actorOf: actorOfAgent(scope), readersOf: readersOfAgent(scope, limits) })
+    const tools = createEvidenceTools({
+      evidence,
+      limits,
+      calls,
+      actorOf: evidenceActorResolver(scope),
+      readersOf: readersOfAgent(scope, limits),
+    })
     for (const tool of tools) {
       scope.tools.register(tool)
       scope.tools.attestEffect(tool, { plugin, effect: tool.name === 'evidence_query' ? 'read' : 'write' })

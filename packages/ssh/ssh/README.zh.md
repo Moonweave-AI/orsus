@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在自定义 `dsh` 配置组合中，将本服务与 [`fs-remote-helper`](../fs-remote-helper/README.zh.md)、[`subprocess-remote-helper`](../subprocess-remote-helper/README.zh.md) 和 [`sandbox-remote-helper`](../sandbox-remote-helper/README.zh.md) 组合。主机运行 Harness、模型传输和 Session 存储；远端机器提供文件与进程。headless 配置组合支持这种安排。
+在自定义 `orsus` 配置组合中，将本服务与 [`fs-remote-helper`](../fs-remote-helper/README.zh.md)、[`subprocess-remote-helper`](../subprocess-remote-helper/README.zh.md) 和 [`sandbox-remote-helper`](../sandbox-remote-helper/README.zh.md) 组合。主机运行 Harness、模型传输和 Session 存储；远端机器提供文件与进程。headless 配置组合支持这种安排。
 
 ### 部署前提
 
@@ -45,7 +45,7 @@ kind: "package-reference"
 | `maxPending` | `128` | 普通未完成请求的数量上限；心跳与有界清理请求使用预留容量 |
 | `leaseMs` | `30000` | 辅助进程心跳租期，范围为 3000 至 600000 毫秒 |
 
-将验证后的 `ctx.ssh.ptcLaunch` 作为 [`NodePtcRuntime`](../../ptc-runtime/ptc-runtime-node/README.zh.md) 的 `launch` 配置。可执行文件部署包含 worker；脚本部署使用 PTC 时需要两个引导字段，仅使用文件系统和 Bash 时可以省略。脚本引导未配置时，getter 会拒绝访问。客户端在就绪前拒绝不匹配的协议版本、运行形式和 helper 摘要。
+将验证后的 `ctx.ssh.ptcLaunch` 作为 [`NodePtcRuntime`](../../ptc-runtime/ptc-runtime-node/README.zh.md) 的 `launch` 配置。可执行文件部署包含 worker；脚本部署使用 PTC 时需要两个引导字段，仅使用文件系统和 Bash 时可以省略。脚本引导未配置时，getter 会拒绝访问。调用方提供 `ptcBootstrap` 时，`bootstrapRemoteHelper` 会填写这两个字段：它把 worker 源码上传到 `~/.cache/orsus` 中的 helper 旁边，并在握手时校验其摘要。客户端在就绪前拒绝不匹配的协议版本、运行形式和 helper 摘要。
 
 -----
 
@@ -93,7 +93,7 @@ OpenSSH 主连接承载私有管理 RPC。每条程序流使用独立转发的 U
 <a id="known-limitations-and-deferred-work"></a>
 
 - 在途不可逆操作绝不会跨重连自动重放；调用方必须显式对账未知结果。
-- 辅助程序自动引导仅面向 POSIX（`linux`/`darwin`）远端主机。
+- 辅助程序自动引导仅面向 POSIX（`linux`/`darwin`）远端主机。既没有 Node 也没有已安装辅助程序的主机使用仅支持文件操作的回退方式；命令、终端和 PTC 在该主机上会失败。
 - Web 工作区界面的路径仍假定可访问主机文件系统；请使用 headless 或所有消费方都遵守提供方路径语义的自定义组合。
 - TLS 流密钥不防御远端操作系统级进程内存检查或调试。文件效果策略保留所选沙箱后端的限制。
 

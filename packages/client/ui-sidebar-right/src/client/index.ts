@@ -1,19 +1,14 @@
 /**
- * Browser half: fill the frame's right column with the panel, put the expand
- * button in the conversation header, and own the seats a tab type registers
- * into.
+ * Browser half: fill the frame's right column with the panel, put its toggle in
+ * the window's top-right corner, and own the seats a tab type registers into.
  *
- * Two seats share one session-scoped store, which the slot runtime allows
- * because both are session-scoped (a handle may not span scopes). The panel seat
- * in the frame draws the surface normally or fullscreen, retaining the track
- * on wide viewports; the header's corner seat draws the way back in
- * while the panel is hidden. The store is the layout's only source of truth; the docking
+ * The panel seat draws one session-scoped store. The store is the layout's only source of truth; the docking
  * kit's pure planners compute every change and the store records them, one
  * history entry per intent.
  *
  * The frame is a base package and never injects this one. What it needs —
- * whether the panel is shown and whether it wants a track — arrives through its
- * own `ctx.layout` action face, reported by the seat that knows both facts.
+ * whether the panel is shown and whether it is expanded — arrives through its
+ * own `ctx.layout` action face, reported by the seat.
  *
  * Tab types register in two stages: the type itself into `ctx.sidebarRightTabs`,
  * its body into the keyed `sidebar.right.pane.tab` seat under the same kind. The
@@ -58,7 +53,6 @@ export type { SidebarRightTarget } from './focus.ts'
 export type { RightbarSeatProps, SidebarRightInjected, SidebarRightPresentation } from './shell/SidebarRight.tsx'
 export type { SidebarRightChromeInjected, SidebarRightChromeProps } from './shell/SidebarRightChrome.tsx'
 export type { GuideBodyProps, GuideInjected } from './tabs/guide/GuideBody.tsx'
-export type { ExpandButtonProps } from './shell/ExpandButton.tsx'
 export type { SidebarRightState, SurfaceState } from './stores.ts'
 export type {
   ISidebarRight, SidebarRightOpenResourceOptions, SidebarRightOpenTabOptions,
@@ -324,15 +318,11 @@ export function apply(ctx: ClientContext): void {
     sync()
     return () => { for (const dispose of disposers) dispose(); views.dispose() }
   }, 'ui-sidebar-right: retained Session views')
-  // The automatic fullscreen rule as the seats last rendered it: the frame
-  // hands them its width as owner props, and every seat reports the same rule.
-  let autoFullscreen = false
   const expandedState = createSnapshotStore<boolean>(false)
   const { controller, adopt, forget, show, measure } = createSidebarRightController(
     tabs,
     (address, signal) => { ctx.resources.pin(address, signal) },
     {
-      autoFullscreen: () => autoFullscreen,
       openWithFocus: (sessionId, open) => { openWithPaneFocus(document, sessionId, open) },
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
       resolveOrCreateSession: () => resolveOrCreateSidebarSession(ctx, spaceScope),
@@ -426,10 +416,11 @@ export function apply(ctx: ClientContext): void {
     const dock = createDockClaim(ctx.rightPanel, sessionId => adoptedActions.get(sessionId)?.setExpanded(sessionId, false))
     const injected: Omit<SidebarRightInjected,
       'syncPresentation' | 'keyedHooks' | 'occurrence' | 'closeTab' | 'focusTab' | 'measureRoom' | 'commitAssistantOpen'> = {
-      reportAutoFullscreen: (value) => { autoFullscreen = value },
       splitPane: (paneId) => { controller.split(paneId) },
       toggleFullscreen: () => { const target = controller.commandTarget(); if (target !== undefined) controller.toggleFullscreen(target) },
       openTab: (kind, options) => { controller.openTab(kind, options) },
+      openTool: (kind, split, paneId) => { controller.openTool(kind, split, paneId) },
+      attachWindow: child => ctx.shortcuts.attachWindow(child),
       hooks: {
         shortcuts: ctx.shortcuts.catalog,
         tabTypes: { subscribe: listener => tabs.subscribe(listener), getSnapshot: () => tabs.entries() },
@@ -460,10 +451,10 @@ export function apply(ctx: ClientContext): void {
         store,
         inject: (sessionId): SidebarRightInjected => ({
           ...injected,
-          syncPresentation: ({ shown, track, fullscreen }) => {
+          syncPresentation: ({ shown, wide }) => {
             const selected = controller.mounted.getSnapshot()
             if (selected !== sessionId && (selected !== undefined || shown)) return
-            if (shown) layout.openRightbar(track, fullscreen)
+            if (shown) layout.openRightbar(wide)
             else layout.closeRightbar()
             dock.report(shown ? sessionId : undefined)
           },
@@ -675,8 +666,8 @@ export function apply(ctx: ClientContext): void {
       const selected = controller.mounted.getSnapshot()
       if (selected === pendingTabOpen.sessionId && adoptions.has(selected)) commitAssistantOpen(selected)
     })
-    const disposeLauncher = ctx.slots.inject('shell.topbar', () => ctx.slots.register({
-      name: 'shell.topbar', id: 'sidebar.assistant', locale: NS,
+    const disposeLauncher = ctx.slots.inject('sidebar.right.chrome.leading', () => ctx.slots.register({
+      name: 'sidebar.right.chrome.leading', id: 'sidebar.assistant', order: 10, locale: NS,
       inject: () => ({ openAssistant: () => controller.openAssistant(), hooks: { shortcuts: ctx.shortcuts.catalog, assistant } }),
     }, AssistantLauncher))
     const disposeGuideTitle = ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(

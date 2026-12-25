@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
+import { Button, EmptyState, Select, Tag, type TagTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
 import { databaseSystemFields, formatMemberValue, memberRefKey, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/orsus-space/types'
@@ -29,6 +30,12 @@ type Translate = BoardViewProps['t']
 
 const NO_MEMBERS: readonly BoardMemberInput[] = []
 const NO_SET: ReadonlySet<string> = new Set()
+/** Select id of the empty choice. */
+const NONE = '$none'
+
+const STATUS_TONES: Readonly<Record<string, TagTone>> = {
+  running: 'info', waiting: 'warning', review: 'warning', rework: 'warning', failed: 'danger', done: 'success',
+}
 
 const STATUS_LABELS: Readonly<Record<string, SpaceBoardKey>> = {
   draft: 'status.draft', queued: 'status.queued', running: 'status.running', waiting: 'status.waiting',
@@ -237,27 +244,27 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
     <section className={css.board} aria-label={t('board.label')}>
       <div className={css.toolbar}>
         <div className={css.controls}>
-          <label className={css.field}>
+          <div className={css.field}>
             <span>{t('board.columnBy')}</span>
-            <select
-              className={css.select}
+            <Select
+              ariaLabel={t('board.columnBy')}
+              placeholder={t('board.columnBy')}
               value={columnBy}
-              onChange={(e) => { setColumnBy(e.target.value) }}
-            >
-              {columnOptions.map(opt => <option key={opt.id} value={opt.id}>{opt.name}</option>)}
-            </select>
-          </label>
+              options={columnOptions.map(opt => ({ id: opt.id, label: opt.name }))}
+              onChange={setColumnBy}
+            />
+          </div>
 
-          <label className={css.field}>
+          <div className={css.field}>
             <span>{t('board.swimlaneBy')}</span>
-            <select
-              className={css.select}
-              value={swimlaneBy ?? ''}
-              onChange={(e) => { setSwimlaneBy(e.target.value === '' ? null : e.target.value) }}
-            >
-              {swimlaneOptions.map(opt => <option key={opt.id} value={opt.id}>{opt.name}</option>)}
-            </select>
-          </label>
+            <Select
+              ariaLabel={t('board.swimlaneBy')}
+              placeholder={t('board.swimlaneNone')}
+              value={swimlaneBy ?? NONE}
+              options={swimlaneOptions.map(opt => ({ id: opt.id === '' ? NONE : opt.id, label: opt.name }))}
+              onChange={(id) => { setSwimlaneBy(id === NONE ? null : id) }}
+            />
+          </div>
         </div>
 
         {normalizedMembers.length > 0 && (
@@ -269,8 +276,8 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
                 const isOver = dragOverMember === key
                 return (
                   <li key={key}>
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
                       className={css.memberTarget}
                       data-drag-over={isOver}
                       aria-label={t('board.assignSuccess', { name: member.name })}
@@ -285,7 +292,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
                         {...(member.ref.kind === 'agent' ? { agentId: member.ref.resident } : { agentId: member.ref.principal })}
                       />
                       <span className={css.memberName}>{member.name}</span>
-                    </button>
+                    </Button>
                   </li>
                 )
               })}
@@ -297,23 +304,25 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
       {saveFailed && (
         <div className={css.notice} role="alert">
           <span>{t('board.saveFailed')}</span>
-          <button type="button" className={css.button} onClick={() => { setSaveFailed(false) }}>
+          <Button size="xs" onClick={() => { setSaveFailed(false) }}>
             {t('board.saveDismiss')}
-          </button>
+          </Button>
         </div>
       )}
 
       {notice !== null && (
         <div className={css.notice} role="status">
           <span>{notice}</span>
-          <button type="button" className={css.button} onClick={() => { setNotice(null) }}>
+          <Button size="xs" onClick={() => { setNotice(null) }}>
             {t('board.saveDismiss')}
-          </button>
+          </Button>
         </div>
       )}
 
       {board.total === 0 ? (
-        <p className={css.empty} role="status">{t('board.empty')}</p>
+        <div role="status">
+          <EmptyState compact illustration="tasks" title={t('board.emptyTitle')} body={t('board.empty')} />
+        </div>
       ) : (
         <div
           ref={setCanvasRef}
@@ -326,8 +335,8 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
               <div key={swimlane.key} className={css.swimlane}>
                 {isCollapsible && (
                   <div className={css.swimlaneHeader}>
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
                       className={css.swimlaneToggle}
                       onClick={() => { toggleSwimlane(swimlane.key) }}
                       aria-expanded={!swimlane.collapsed}
@@ -340,7 +349,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
                           count: String(swimlane.count),
                         })}
                       </span>
-                    </button>
+                    </Button>
                   </div>
                 )}
 
@@ -467,9 +476,7 @@ function CardItem({
 
       <div className={css.cardFooter}>
         {row.status !== null && (
-          <span className={css.tag}>
-            {statusLabel(t, row.status)}
-          </span>
+          <Tag tone={STATUS_TONES[row.status] ?? 'neutral'}>{statusLabel(t, row.status)}</Tag>
         )}
 
         {assignedMember !== null && (

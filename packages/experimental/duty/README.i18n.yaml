@@ -6,8 +6,8 @@
   en: c7719cc4de356f93
   zh: b2aa9b36a37e5e1c
 /moonweaveai-orsus-experimental-duty:
-  en: 34e219c0bfa6ef41
-  zh: d82dc419a8311541
+  en: 1fcb16b714d79600
+  zh: be4f10d313764c85
 /moonweaveai-orsus-experimental-duty/summary:
   en: f0a046a8840e0960
   zh: d52aa198b459f609
@@ -21,20 +21,23 @@
   en: 0b2ce365e23e78d2
   zh: cc5b78aeafeab64b
 /moonweaveai-orsus-experimental-duty/use-this-package/minimal-configuration:
-  en: e0544489bf56b43a
-  zh: 7fe3de2d55ad01c5
+  en: d840e20dadfa6374
+  zh: 87e91395f42c5321
 /moonweaveai-orsus-experimental-duty/use-this-package/using-the-service:
   en: 1f0aa72862278524
   zh: 9caf15edbaf2d1a1
 /moonweaveai-orsus-experimental-duty/use-this-package/direct-message-route:
-  en: 61db257d40021187
-  zh: 2e4f15ceece3494f
+  en: 748c5e132333bfb0
+  zh: a51a413447ff36c2
+/moonweaveai-orsus-experimental-duty/use-this-package/automation-route:
+  en: 662050515dd243e6
+  zh: eff6d1ddcea8483c
 /moonweaveai-orsus-experimental-duty/use-this-package/interruption-score-and-briefs:
   en: 5656572879f32057
   zh: 36aeae6d98601b28
 /moonweaveai-orsus-experimental-duty/understand-the-implementation:
-  en: 5531eafb7eba4b33
-  zh: b2028417839c7f2b
+  en: b0411fbe25f0c203
+  zh: 1d7344ba874a18db
 /moonweaveai-orsus-experimental-duty/understand-the-implementation/admission-pipeline-stages:
   en: 180613946c4b6d6e
   zh: 2015b7ca88c8f017
@@ -48,8 +51,8 @@
   en: a779a38e4a509ada
   zh: a32d6d3c3e085293
 /moonweaveai-orsus-experimental-duty/known-limitations-and-deferred-work:
-  en: dede19180b580ab8
-  zh: d7ff53e6e4dda8a1
+  en: 85acf4700ec86cf3
+  zh: 17a6cd009e881e97
 /moonweaveai-orsus-experimental-duty/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: b23ea3e6cbd56734

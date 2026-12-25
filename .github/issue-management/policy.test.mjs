@@ -1,19 +1,45 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test from 'node:test'
+import test, { after } from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { api, graphql, initializeIssueStartDate, issueSnapshot } from './github.mjs'
-import { auditIssue, initializePullRequestStartDates, repairIssueLabels, runLifecycle } from './lifecycle.mjs'
-import {
+import config from './config.json' with { type: 'json' }
+import * as configured from './github.mjs'
+
+// Independent of config.json: the repository named by the Git remote, the Desktop package homepage, and the release updater.
+const ORSUS_REPOSITORY = 'Moonweave-AI/orsus'
+const POLICY_MODULES = ['github.mjs', 'lifecycle.mjs', 'policy.mjs', 'pull-request.mjs', 'rules.mjs']
+const FIXTURE_REPOSITORY = { owner: 'fixture-owner', name: 'fixture-repo' }
+const FIXTURE_PROJECT = { owner: 'fixture-org', number: 7, title: 'Fixture Project' }
+const repo = '/repos/fixture-owner/fixture-repo'
+const fixtureRoot = mkdtempSync(join(tmpdir(), 'orsus-issue-policy-'))
+after(() => rmSync(fixtureRoot, { recursive: true, force: true }))
+
+// Copies the policy modules beside a fixture config.json, so Project-backed behavior runs without a live Project.
+const moduleCopy = (name, fixtureConfig) => {
+  const directory = join(fixtureRoot, name)
+  mkdirSync(directory)
+  for (const file of POLICY_MODULES) copyFileSync(new URL(file, import.meta.url), join(directory, file))
+  writeFileSync(join(directory, 'config.json'), JSON.stringify(fixtureConfig))
+  return directory
+}
+const fixtureDirectory = moduleCopy('project', { ...config, repository: FIXTURE_REPOSITORY, project: FIXTURE_PROJECT })
+const load = (file) => import(pathToFileURL(join(fixtureDirectory, file)).href)
+
+const { api, graphql, initializeIssueStartDate, issueSnapshot } = await load('github.mjs')
+const { auditIssue, initializePullRequestStartDates, repairIssueLabels, runLifecycle } = await load('lifecycle.mjs')
+const {
   lifecyclePullRequestSnapshot,
   pullRequestSnapshot,
   runPullRequestCheck,
   runPullRequestPreflight,
-} from './pull-request.mjs'
-import {
+} = await load('pull-request.mjs')
+const {
+  LIFECYCLE_ISSUE_ACTIONS,
+  configErrors,
   nextResolvingIssueStatus,
   parseReferences,
   projectDate,
@@ -22,7 +48,7 @@ import {
   requiresPullRequestPolicy,
   validateIssue,
   validatePullRequest,
-} from './rules.mjs'
+} = await load('rules.mjs')
 
 const projectGraphqlData = ({
   projectItem = true,
@@ -38,7 +64,7 @@ const projectGraphqlData = ({
   organization: {
     projectV2: {
       id: 'project-id',
-      title: 'DSH Issue Management',
+      title: FIXTURE_PROJECT.title,
       fields: {
         nodes: [
           {
@@ -285,11 +311,11 @@ test('removes reserved labels from Issues before validation', async (t) => {
   assert.deepEqual(validateIssue(repaired), [])
   assert.deepEqual(requests, [
     {
-      url: 'https://api.github.com/repos/deepseek-harness/deepseek-harness/issues/42/labels/kind%2Fbug-fix',
+      url: `https://api.github.com${repo}/issues/42/labels/kind%2Fbug-fix`,
       method: 'DELETE',
     },
     {
-      url: 'https://api.github.com/repos/deepseek-harness/deepseek-harness/issues/42/labels/bug-fix',
+      url: `https://api.github.com${repo}/issues/42/labels/bug-fix`,
       method: 'DELETE',
     },
   ])
@@ -321,7 +347,7 @@ test('deletes a stale audit comment after repairing its only violation', async (
         {
           id: 99,
           user: { type: 'Bot' },
-          body: '<!-- dsh-issue-policy -->\nold audit',
+          body: '<!-- orsus-issue-policy -->\nold audit',
         },
       ])
     }
@@ -333,18 +359,18 @@ test('deletes a stale audit comment after repairing its only violation', async (
   assert.deepEqual(
     requests.map(({ url, method }) => ({ path: new URL(url).pathname + new URL(url).search, method })),
     [
-      { path: '/repos/Moonweave-AI/orsus/issues/42', method: 'GET' },
+      { path: `${repo}/issues/42`, method: 'GET' },
       { path: '/graphql', method: 'POST' },
       {
-        path: '/repos/Moonweave-AI/orsus/issues/42/labels/kind%2Fbug-fix',
+        path: `${repo}/issues/42/labels/kind%2Fbug-fix`,
         method: 'DELETE',
       },
       {
-        path: '/repos/Moonweave-AI/orsus/issues/42/comments?per_page=100',
+        path: `${repo}/issues/42/comments?per_page=100`,
         method: 'GET',
       },
       {
-        path: '/repos/Moonweave-AI/orsus/issues/comments/99',
+        path: `${repo}/issues/comments/99`,
         method: 'DELETE',
       },
     ],
@@ -371,8 +397,8 @@ test('keeps terminal Status aligned with the native close reason', () => {
 test('separates resolving and informational references', () => {
   assert.deepEqual(
     parseReferences({
-      body: 'Fixes #12\nRelated to #4\nRefs orsusharness/dsh-test#7',
-      repository: 'orsusharness/dsh-test',
+      body: 'Fixes #12\nRelated to #4\nRefs orsusharness/orsus-test#7',
+      repository: 'orsusharness/orsus-test',
     }),
     { all: [4, 7, 12], resolving: [12], related: [4, 7] },
   )
@@ -446,7 +472,7 @@ test('reads Priority and Status from Project custom fields', async (t) => {
   assert.equal(issue.priority, 'P1')
   assert.equal(issue.status, 'Inbox')
   assert.deepEqual(urls, [
-    'https://api.github.com/repos/deepseek-harness/deepseek-harness/issues/42',
+    `https://api.github.com${repo}/issues/42`,
     'https://api.github.com/graphql',
   ])
 })
@@ -464,6 +490,10 @@ test('writes an empty Project Start Date with the configured field', async (t) =
   assert.doesNotMatch(requests[0].query, /issueField\s*\{/)
   assert.match(requests[0].query, /priorityValue: fieldValueByName/)
   assert.equal(requests[0].variables.priorityField, 'Priority')
+  assert.deepEqual(
+    [requests[0].variables.projectOwner, requests[0].variables.project, requests[0].variables.repositoryOwner, requests[0].variables.repositoryName],
+    ['fixture-org', 7, 'fixture-owner', 'fixture-repo'],
+  )
   assert.match(requests[0].query, /ProjectV2ItemFieldDateValue/)
   assert.match(requests[1].query, /updateProjectV2ItemFieldValue/)
   assert.match(requests[1].query, /value: \{date: \$date\}/)
@@ -535,6 +565,17 @@ test('rejects a missing, non-select, or Issue-level Priority field', async (t) =
     /Priority 字段必须为 Project custom field/,
   )
   assert.equal(requests.length, 3)
+})
+
+test('rejects a Project number that resolves to another title or to no Project', async (t) => {
+  const project = projectGraphqlData().organization.projectV2
+  let response = { ...projectGraphqlData(), organization: { projectV2: { ...project, title: 'DSH Issue Management' } } }
+  const requests = mockGraphql(t, () => response)
+
+  await assert.rejects(initializeIssueStartDate(42, '2026-08-28'), /目标 Project 不存在或标题不匹配/)
+  response = { ...projectGraphqlData(), organization: { projectV2: null } }
+  await assert.rejects(initializeIssueStartDate(42, '2026-08-28'), /目标 Project 不存在或标题不匹配/)
+  assert.equal(requests.length, 2)
 })
 
 test('does not treat pull request references as Issue associations', () => {
@@ -766,10 +807,10 @@ test('rejects multiple, unknown, legacy, and Issue-source PR labels', () => {
   )
 })
 
-const mockPolicyApi = (t, { pull = {}, requested = true, reviews = [], issues = {}, priority = 'P1', projectError = false } = {}) => {
+const mockPolicyApi = (t, { pull = {}, requested = true, reviews = [], issues = {}, priority = 'P1', projectError = false, projectToken } = {}) => {
   const environment = ['GH_TOKEN', 'GITHUB_TOKEN', 'PROJECT_TOKEN', 'GITHUB_API_URL', 'GITHUB_OUTPUT']
   const previous = new Map(environment.map((key) => [key, process.env[key]]))
-  const directory = mkdtempSync(join(tmpdir(), 'dsh-policy-'))
+  const directory = mkdtempSync(join(tmpdir(), 'orsus-policy-'))
   t.after(() => {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key]
@@ -779,6 +820,7 @@ const mockPolicyApi = (t, { pull = {}, requested = true, reviews = [], issues = 
   })
   for (const key of environment) delete process.env[key]
   process.env.GITHUB_TOKEN = 'repository-token'
+  if (projectToken) process.env.PROJECT_TOKEN = projectToken
   process.env.GITHUB_OUTPUT = join(directory, 'output')
   const requests = []
   const output = []
@@ -786,6 +828,7 @@ const mockPolicyApi = (t, { pull = {}, requested = true, reviews = [], issues = 
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const path = new URL(url).pathname + new URL(url).search
     requests.push(path)
+    if (path !== '/graphql') assert.equal(options.headers.Authorization, 'Bearer repository-token', path)
     if (path.endsWith('/pulls/10')) return Response.json({
       draft: false, user: { type: 'User' }, body: 'Refs #2',
       labels: [{ name: 'kind/cleanup' }, { name: 'area/infra' }], ...pull,
@@ -795,7 +838,7 @@ const mockPolicyApi = (t, { pull = {}, requested = true, reviews = [], issues = 
     }
     if (path.endsWith('/reviews?per_page=100')) return Response.json(reviews)
     if (path === '/graphql') {
-      assert.equal(options.headers.Authorization, 'Bearer repository-token')
+      assert.equal(options.headers.Authorization, `Bearer ${projectToken ?? 'repository-token'}`)
       if (projectError) return Response.json({ errors: [{ message: 'Project access denied' }] })
       return Response.json({ data: projectGraphqlData({ priority }) })
     }
@@ -867,6 +910,7 @@ test('fails closed on missing referenced numbers and unavailable Project access'
   const fixture = mockPolicyApi(t, { pull: { body: 'Fixes #2' }, issues: { 2: null } })
   await assert.rejects(runPullRequestPreflight({ pull_request: { number: 10 } }), /404/)
   assert.equal(fixture.requests.length, 4)
+  assert.throws(() => fixture.workflowOutput(), { code: 'ENOENT' })
 })
 
 test('fails closed when current resolving Issues need a Project token preflight did not mint', async (t) => {
@@ -891,85 +935,123 @@ test('performs no lifecycle requests for removed signals or title-only edits', a
   assert.deepEqual(fixture.requests, [])
 })
 
-test('keeps trusted preflight before token minting and required policy unconditional', () => {
-  const source = readFileSync(new URL('../workflows/issue-policy.yml', import.meta.url), 'utf8')
-  const job = source.slice(source.indexOf('  policy:'))
-  assert.ok(job.includes('    name: Issue policy'))
-  assert.ok(!job.slice(0, job.indexOf('    steps:')).includes('    if:'))
-  assert.ok(source.includes('types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review, review_requested]'))
-  const steps = job.split('      - name: ').slice(1)
-  assert.equal(steps.length, 4)
-  assert.ok(steps[0].includes('ref: ${{ github.event.repository.default_branch }}'))
-  assert.ok(steps[0].includes('persist-credentials: false'))
-  assert.doesNotMatch(source, /pull_request\.head|pull_request_target/)
-  assert.ok(steps[1].includes('id: preflight'))
-  assert.ok(steps[1].includes('GITHUB_TOKEN: ${{ github.token }}'))
-  assert.ok(steps[1].includes('node .github/issue-management/policy.mjs pr-preflight'))
-  assert.ok(steps[1].includes('if [ -f .github/issue-management/selective-preflight.json ]; then'))
-  assert.doesNotMatch(steps[1], /secrets\.|PROJECT_TOKEN|if:/)
-  assert.ok(steps[2].includes("if: ${{ steps.preflight.outputs.needs-project == 'true' }}"))
-  assert.ok(steps[2].includes('permission-organization-projects: read'))
-  assert.ok(steps[3].includes('PROJECT_TOKEN: ${{ steps.app-token.outputs.token }}'))
-  assert.ok(steps[3].includes('run: node .github/issue-management/policy.mjs pr'))
-  assert.ok(steps[3].includes("if: ${{ steps.preflight.outputs.legacy-automated != 'true' }}"))
+test('reads PR state with the repository token and uses the Project token only to validate resolving Issues', async (t) => {
+  const fixture = mockPolicyApi(t, {
+    pull: { body: 'Fixes #2', labels: [{ name: 'kind/cleanup' }, { name: 'area/infra' }, { name: 'p1' }] },
+    issues: { 2: {} },
+    projectToken: 'project-token',
+  })
+  const event = { pull_request: { number: 10 } }
+  assert.deepEqual(await runPullRequestPreflight(event), { eligible: true, needsProject: true })
+  assert.ok(!fixture.requests.includes('/graphql'))
+  await runPullRequestCheck(event)
+  assert.equal(fixture.requests.filter((path) => path === '/graphql').length, 1)
+  assert.match(fixture.output.join(''), /Issue policy 通过/)
 })
 
-test('runs trusted rollout selection with absent and present capability markers', { skip: process.platform === 'win32' ? 'The policy workflow executes under hosted Ubuntu bash' : false }, (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'dsh-policy-rollout-'))
-  t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const source = readFileSync(new URL('../workflows/issue-policy.yml', import.meta.url), 'utf8')
-  const script = source.split('        run: |\n')[1].split('      - name: Create Project read token')[0]
-    .split('\n').map((line) => line.slice(10)).join('\n')
-  assert.deepEqual(JSON.parse(readFileSync(new URL('./selective-preflight.json', import.meta.url), 'utf8')), { version: 1 })
-  const cases = [
-    { name: 'legacy human draft', type: 'User', draft: true, marker: false, expected: 'legacy-automated=false\nneeds-project=true\n' },
-    { name: 'legacy human ready', type: 'User', draft: false, marker: false, expected: 'legacy-automated=false\nneeds-project=true\n' },
-    { name: 'legacy bot', type: 'Bot', marker: false, expected: 'legacy-automated=true\nneeds-project=false\n' },
-    { name: 'legacy app', type: 'App', marker: false, expected: 'legacy-automated=true\nneeds-project=false\n' },
-    { name: 'modern exempt', type: 'Bot', marker: true, expected: 'exempt=true\nneeds-project=false\n' },
-    { name: 'modern failure', type: 'User', marker: true, failure: true, expected: '' },
+test('needs no Project token for eligible PRs with only informational references', async (t) => {
+  const fixture = mockPolicyApi(t, { pull: { body: 'Refs #2' }, issues: { 2: {} } })
+  const event = { pull_request: { number: 10 } }
+  assert.deepEqual(await runPullRequestPreflight(event), { eligible: true, needsProject: false })
+  assert.equal(fixture.workflowOutput(), 'eligible=true\nexempt=false\nneeds-project=false\n')
+  await runPullRequestCheck(event)
+  assert.ok(!fixture.requests.includes('/graphql'))
+  assert.match(fixture.output.join(''), /Issue policy 通过/)
+})
+
+test('handles only lifecycle Issue actions and ignores other events without requests', async (t) => {
+  const handled = ['opened', 'edited', 'labeled', 'unlabeled', 'closed', 'reopened', 'typed', 'untyped', 'field_added', 'field_removed']
+  assert.deepEqual([...LIFECYCLE_ISSUE_ACTIONS], handled)
+  const requests = mockGraphql(t, () => {
+    throw new Error('stop after the first Project read')
+  })
+  for (const action of ['assigned', 'unassigned', 'milestoned', 'demilestoned', 'pinned', 'unpinned', 'locked', 'unlocked', 'transferred', 'deleted']) {
+    await runLifecycle('issues', { action, issue: { number: 42 } })
+  }
+  await runLifecycle('issue_comment', { action: 'created', issue: { number: 42 } })
+  await runLifecycle('push', {})
+  assert.equal(requests.length, 0)
+  for (const action of handled) {
+    await assert.rejects(runLifecycle('issues', { action, issue: { number: 42, state_reason: null } }), /stop after the first Project read/)
+  }
+  assert.equal(requests.length, handled.length)
+})
+
+test('names the Orsus repository and leaves Project access unconfigured in the checked-in configuration', async (t) => {
+  assert.deepEqual(configErrors(config), [])
+  assert.equal(configured.repositoryName(), ORSUS_REPOSITORY)
+  assert.equal(configured.repositoryPath('/issues/1'), `/repos/${ORSUS_REPOSITORY}/issues/1`)
+  const desktop = JSON.parse(readFileSync(new URL('../../apps/desktop/package.json', import.meta.url), 'utf8'))
+  assert.equal(desktop.homepage, `https://github.com/${ORSUS_REPOSITORY}`)
+  assert.equal(config.project, null)
+  const fixture = mockPolicyApi(t, { issues: { 42: { node_id: 'issue-id', labels: [], type: null, state: 'open', state_reason: null } } })
+  await assert.rejects(configured.issueSnapshot(42), /config\.project 未配置/)
+  await assert.rejects(configured.projectContext(42), /config\.project 未配置/)
+  assert.deepEqual(fixture.requests, [`/repos/${ORSUS_REPOSITORY}/issues/42`])
+})
+
+test('rejects configurations without one repository identity, a complete Project, or usable lifecycle fields', () => {
+  const broken = [
+    [{ ...config, repository: ORSUS_REPOSITORY }, /config\.repository/],
+    [{ ...config, repository: { owner: 'Moonweave-AI/orsus', name: 'orsus' } }, /config\.repository/],
+    [{ ...config, repository: { owner: 'Moonweave-AI' } }, /config\.repository/],
+    [{ ...config, repository: undefined, organization: 'orsus' }, /config\.repository/],
+    [{ ...config, project: undefined }, /config\.project/],
+    [{ ...config, project: { owner: 'fixture-org', number: 0, title: 'Fixture Project' } }, /config\.project/],
+    [{ ...config, project: { number: 7, title: 'Fixture Project' } }, /config\.project/],
+    [{ ...config, statuses: ['Inbox', 'Done'] }, /config\.statuses 缺少 In progress/],
+    [{ ...config, lifecycleActor: '' }, /config\.lifecycleActor 未设置/],
+    [{ ...config, projectTimeZone: 'Mars/Olympus_Mons' }, /config\.projectTimeZone 无效/],
   ]
-  for (const [index, fixture] of cases.entries()) {
-    const cwd = join(directory, String(index))
-    const policyDirectory = join(cwd, '.github', 'issue-management')
-    mkdirSync(policyDirectory, { recursive: true })
-    const eventPath = join(cwd, 'event.json')
-    const outputPath = join(cwd, 'output')
-    writeFileSync(eventPath, JSON.stringify({ pull_request: { user: { type: fixture.type }, draft: fixture.draft } }))
-    writeFileSync(outputPath, '')
-    if (fixture.marker) writeFileSync(join(policyDirectory, 'selective-preflight.json'), '{"version":1}\n')
-    writeFileSync(join(policyDirectory, 'policy.mjs'), fixture.marker && !fixture.failure
-      ? "import fs from 'node:fs'; if (process.argv[2] !== 'pr-preflight') throw Error('wrong command'); fs.appendFileSync(process.env.GITHUB_OUTPUT, 'exempt=true\\nneeds-project=false\\n')\n"
-      : "throw new Error('preflight unavailable or failed')\n")
-    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
-      cwd,
-      env: { PATH: process.env.PATH, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
+  for (const [candidate, error] of broken) assert.match(configErrors(candidate).join('\n'), error)
+  assert.deepEqual(configErrors({ ...config, project: FIXTURE_PROJECT }), [])
+
+  const directory = moduleCopy('broken', { ...config, repository: { owner: 'Moonweave-AI' } })
+  const result = spawnSync(process.execPath, [join(directory, 'policy.mjs'), 'pr'], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH },
+    timeout: 30_000,
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /config\.repository 必须为/)
+})
+
+test('fails commands before any GitHub request without a command, event file, token, or Project', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'orsus-issue-policy-cli-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const eventPath = join(directory, 'event.json')
+  const run = (args, event, environment = {}) => {
+    writeFileSync(eventPath, JSON.stringify(event))
+    // An unreachable API origin keeps an unexpected request offline and visible as a connection failure.
+    return spawnSync(process.execPath, [fileURLToPath(new URL('policy.mjs', import.meta.url)), ...args], {
       encoding: 'utf8',
+      env: { PATH: process.env.PATH, GITHUB_API_URL: 'http://127.0.0.1:9', GITHUB_EVENT_PATH: eventPath, ...environment },
       timeout: 30_000,
     })
-    assert.equal(result.error, undefined, fixture.name)
-    assert.equal(result.signal, null, fixture.name)
-    assert.equal(result.status, fixture.failure ? 1 : 0, fixture.name + ': ' + result.stderr)
-    assert.equal(readFileSync(outputPath, 'utf8'), fixture.expected, fixture.name)
-    if (fixture.marker) assert.doesNotMatch(result.stdout, /preserving legacy/)
-    else assert.match(result.stdout, /preserving legacy policy enforcement/)
+  }
+  const pull = { pull_request: { number: 10 } }
+  const cases = [
+    [run([], pull), 1, /用法：policy\.mjs pr-preflight\|pr\|lifecycle/],
+    [run(['deploy'], pull), 1, /用法/],
+    [run(['pr'], pull, { GITHUB_EVENT_PATH: '' }), 1, /GITHUB_EVENT_PATH 未设置/],
+    [run(['pr-preflight'], pull), 1, /GH_TOKEN 或 GITHUB_TOKEN 未设置/],
+    [run(['lifecycle'], { action: 'opened', issue: { number: 42 } }, { GITHUB_EVENT_NAME: 'issues', GITHUB_TOKEN: 'unused' }), 1, /config\.project 未配置/],
+    [run(['lifecycle'], { action: 'assigned', issue: { number: 42 } }, { GITHUB_EVENT_NAME: 'issues' }), 0, /^$/],
+  ]
+  for (const [result, status, stderr] of cases) {
+    assert.equal(result.status, status, result.stderr)
+    assert.match(result.stderr, stderr)
   }
 })
 
-test('allocates lifecycle runners only for relevant reviews and PR body edits', () => {
-  const source = readFileSync(new URL('../workflows/issue-lifecycle.yml', import.meta.url), 'utf8')
-  const issues = source.split('  issues:')[1].split('  pull_request:')[0]
-  const pulls = source.split('  pull_request:')[1].split('  pull_request_review:')[0]
-  const actions = (block) => [...block.matchAll(/^      - (\w+)$/gm)].map((match) => match[1])
-  assert.deepEqual(actions(issues), ['opened', 'edited', 'labeled', 'unlabeled', 'closed', 'reopened', 'typed', 'untyped', 'field_added', 'field_removed'])
-  assert.deepEqual(actions(pulls), ['opened', 'edited', 'reopened', 'review_requested'])
-  const job = source.slice(source.indexOf('  lifecycle:'))
-  const beforeSteps = job.slice(0, job.indexOf('    steps:'))
-  assert.ok(beforeSteps.includes('    if: >-'))
-  assert.ok(beforeSteps.includes("(github.event_name != 'pull_request_review' || github.event.review.state == 'changes_requested') &&"))
-  assert.ok(beforeSteps.includes("(github.event_name != 'pull_request' || github.event.action != 'edited' || github.event.changes.body != null)"))
-  assert.ok(source.includes('ref: ${{ github.event.repository.default_branch }}'))
-  assert.ok(source.includes('persist-credentials: false'))
+test('keeps the policy commands out of every workflow while enforcement on GitHub is inactive', () => {
+  const scripts = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).scripts
+  assert.equal(scripts['test:issue-management'], 'node .github/issue-management/policy.test.mjs')
+  const workflows = new URL('../workflows/', import.meta.url)
+  for (const file of readdirSync(workflows)) {
+    // README.md documents the inactive enforcement; update both when a workflow runs these commands.
+    assert.doesNotMatch(readFileSync(new URL(file, workflows), 'utf8'), /issue-management\/policy\.mjs/, file)
+  }
 })
 
 test('keeps REST headers, null responses, and transport errors unchanged', async (t) => {
@@ -996,7 +1078,7 @@ test('keeps REST headers, null responses, and transport errors unchanged', async
       Accept: 'application/vnd.github+json',
       Authorization: 'Bearer preferred-token',
       'X-GitHub-Api-Version': '2026-03-10',
-      'User-Agent': 'dsh-issue-policy',
+      'User-Agent': 'orsus-issue-policy',
     } },
   })
   assert.equal(await api('/empty'), null)
@@ -1024,7 +1106,6 @@ test('reads policy snapshots in reference order and only resolving Project prior
     references: { all: [2, 4], resolving: [2], related: [4] },
     issues: new Map([[2, { priority: 'P1' }], [4, { priority: null }]]),
   })
-  const repo = '/repos/Moonweave-AI/orsus'
   assert.deepEqual(fixture.requests, [
     repo + '/pulls/10',
     repo + '/pulls/10/requested_reviewers',
@@ -1048,7 +1129,6 @@ test('reads lifecycle references for draft Bot PRs without review or Project req
     issues: new Map([[2, { priority: null }], [4, { priority: null }]]),
     createdAt: '2026-08-27T16:00:00Z',
   })
-  const repo = '/repos/Moonweave-AI/orsus'
   assert.deepEqual(fixture.requests, [repo + '/pulls/10', repo + '/issues/2', repo + '/issues/4'])
   assert.deepEqual(fixture.output, [])
 })

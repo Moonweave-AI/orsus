@@ -66,16 +66,16 @@ beforeEach(() => {
 
 describe('Workspace Space Isolation (#16a)', () => {
   it('switches Work Sessions cleanly between Test (primary) and Personal (clean) in WorkspaceBrowser and SessionManager', () => {
-    const wsTest = ws('ws-test', '/home/.dsh/workspaces/test', ['sess-test'], 'Test Root')
-    const wsPersonal = ws('ws-personal', '/home/.dsh/workspaces/personal', ['sess-personal'], 'Personal Root')
+    const wsTest = ws('ws-test', '/home/.orsus/workspaces/test', ['sess-test'], 'Test Root')
+    const wsPersonal = ws('ws-personal', '/home/.orsus/workspaces/personal', ['sess-personal'], 'Personal Root')
     const wsLegacy = ws('ws-legacy', '/Users/me/legacy-repo', ['sess-legacy'], 'Legacy Repo')
 
     const sessions = createSnapshotStore<SessionListState>({
       ids: [sid('sess-test'), sid('sess-test-child'), sid('sess-personal'), sid('sess-legacy')],
       byId: {
-        [sid('sess-test')]: summary('sess-test', 400, { displayTitle: 'Test Work', cwd: '/home/.dsh/workspaces/test/' }),
+        [sid('sess-test')]: summary('sess-test', 400, { displayTitle: 'Test Work', cwd: '/home/.orsus/workspaces/test/' }),
         [sid('sess-test-child')]: summary('sess-test-child', 350, { displayTitle: 'Test Child', parentId: sid('sess-test') }),
-        [sid('sess-personal')]: summary('sess-personal', 300, { displayTitle: 'Personal Note', cwd: '/home/.dsh/workspaces/personal' }),
+        [sid('sess-personal')]: summary('sess-personal', 300, { displayTitle: 'Personal Note', cwd: '/home/.orsus/workspaces/personal' }),
         [sid('sess-legacy')]: summary('sess-legacy', 200, { displayTitle: 'Legacy Chat', cwd: '/Users/me/legacy-repo' }),
       },
       phase: 'ready',
@@ -136,17 +136,17 @@ describe('Workspace Space Isolation (#16a)', () => {
       }),
       useSpaceScope: bindSnapshotSelector(spaceScope),
       retrySessionHierarchy: vi.fn(),
-      requestSearch: controls.search,
+      requestSearch: controls.search, searchOpened: controls.searchOpened,
       requestAddWorkspace: controls.add,
       closeAddWorkspace: controls.closeAdd,
       setDirectoryBusy: controls.directoryBusy,
       requestSessionRename: controls.rename,
       startSession: vi.fn(),
+      startUnfiledSession: vi.fn(),
       open: vi.fn(),
       openSessionManager: vi.fn(),
       searchSessions: vi.fn(async () => ({ items: [], hasMore: false })),
       searchResultLimit: 20,
-      notifyArchivedNotOpenable: vi.fn(),
       renameWorkspace: vi.fn(async () => {}),
       deleteWorkspace: vi.fn(async () => {}),
       unarchiveSession: vi.fn(async () => {}),
@@ -171,7 +171,7 @@ describe('Workspace Space Isolation (#16a)', () => {
       sessions.set({
         ids: [sid('sess-test'), sid('sess-test-child'), sid('sess-legacy')],
         byId: {
-          [sid('sess-test')]: summary('sess-test', 400, { displayTitle: 'Test Work', cwd: '/home/.dsh/workspaces/test/' }),
+          [sid('sess-test')]: summary('sess-test', 400, { displayTitle: 'Test Work', cwd: '/home/.orsus/workspaces/test/' }),
           [sid('sess-test-child')]: summary('sess-test-child', 350, { displayTitle: 'Test Child', parentId: sid('sess-test') }),
           [sid('sess-legacy')]: summary('sess-legacy', 200, { displayTitle: 'Legacy Chat', cwd: '/Users/me/legacy-repo' }),
         },
@@ -179,7 +179,7 @@ describe('Workspace Space Isolation (#16a)', () => {
         projectionsBySession: {},
       })
       workspaces.set({
-        items: [wsTest, ws('ws-personal', '/home/.dsh/workspaces/personal', [], 'Personal Root'), wsLegacy],
+        items: [wsTest, ws('ws-personal', '/home/.orsus/workspaces/personal', [], 'Personal Root'), wsLegacy],
         archivedSessionIds: [],
         pinnedSessionIds: [],
         state: 'idle',
@@ -254,8 +254,8 @@ describe('Workspace Space Isolation (#16a)', () => {
     ctx.provide('layout', { selectPanel, panelInfo, beginNavigation: () => new AbortController().signal })
     ctx.provide('breadcrumbs', new BreadcrumbRegistry(panelInfo))
 
-    const wsTest = ws('ws-test', '/home/.dsh/workspaces/test', ['sess-test'], 'Test Root')
-    const wsPersonal = ws('ws-personal', '/home/.dsh/workspaces/personal', [], 'Personal Root')
+    const wsTest = ws('ws-test', '/home/.orsus/workspaces/test', ['sess-test'], 'Test Root')
+    const wsPersonal = ws('ws-personal', '/home/.orsus/workspaces/personal', [], 'Personal Root')
     const workspacesList = createSnapshotStore<WorkspaceSnapshot>({
       items: [wsTest, wsPersonal],
       archivedSessionIds: [],
@@ -266,7 +266,7 @@ describe('Workspace Space Isolation (#16a)', () => {
     })
     const sessionsList = createSnapshotStore<SessionListState>({
       ids: [sid('sess-test')],
-      byId: { [sid('sess-test')]: summary('sess-test', 100, { cwd: '/home/.dsh/workspaces/test' }) },
+      byId: { [sid('sess-test')]: summary('sess-test', 100, { cwd: '/home/.orsus/workspaces/test' }) },
       phase: 'ready',
       projectionsBySession: {},
     })
@@ -275,7 +275,7 @@ describe('Workspace Space Isolation (#16a)', () => {
       sessionsList.set({
         ...sessionsList.getSnapshot(),
         ids: [...sessionsList.getSnapshot().ids, id],
-        byId: { ...sessionsList.getSnapshot().byId, [id]: summary(id, 200, { cwd: '/home/.dsh/workspaces/personal' }) },
+        byId: { ...sessionsList.getSnapshot().byId, [id]: summary(id, 200, { cwd: '/home/.orsus/workspaces/personal' }) },
       })
       return id
     })
@@ -487,14 +487,14 @@ describe('Workspace Space Isolation (#16a)', () => {
     )
     const sessions: SessionListState = {
       ids: [
-        sid('sess-cantilune-default'),
+        sid('sess-orsus-default'),
         sid('sess-home-default'),
         sid('sess-sibling-worktree'),
         sid('sess-other-space-worktree'),
       ],
       byId: {
-        [sid('sess-cantilune-default')]: summary('sess-cantilune-default', 500, {
-          displayTitle: '', title: '', blank: false, cwd: '/Users/me/Documents/cantilune/default-workspace',
+        [sid('sess-orsus-default')]: summary('sess-orsus-default', 500, {
+          displayTitle: '', title: '', blank: false, cwd: '/Users/me/Documents/orsus/default-workspace',
         }),
         [sid('sess-home-default')]: summary('sess-home-default', 400, {
           displayTitle: '', title: '', blank: false, cwd: '/repo/home/workspaces/default',
@@ -522,7 +522,7 @@ describe('Workspace Space Isolation (#16a)', () => {
 
     const filtered = filterSessionsForSpace(sessions, [wsActive], primaryScope)
     expect(filtered.ids).toEqual([
-      sid('sess-cantilune-default'),
+      sid('sess-orsus-default'),
       sid('sess-home-default'),
       sid('sess-sibling-worktree'),
     ])

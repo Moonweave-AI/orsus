@@ -27,7 +27,7 @@ afterEach(async () => {
  * @returns absolute directory path.
  */
 export async function makeRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-resident-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-resident-'))
   roots.push(root)
   return root
 }

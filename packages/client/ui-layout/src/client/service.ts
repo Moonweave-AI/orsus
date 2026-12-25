@@ -8,12 +8,10 @@
  * right-panel show/hide from ui-sidebar-right) — writes stay inside the
  * store's declared action set, shared with the root registration.
  */
-import type { BoundActions, HostObservable } from '@moonweaveai/orsus-client-ui-slots'
-import type { Branded } from '@moonweaveai/orsus-brand'
+import type { BoundActions, HostObservable, MainPanelId } from '@moonweaveai/orsus-client-ui-slots'
 import type { createLayoutStore } from './stores.ts'
 
-/** Identity shared by a sidebar panel entry and its main-slot occupant. */
-export type MainPanelId = Branded<'MainPanelId'>
+export type { MainPanelId } from '@moonweaveai/orsus-client-ui-slots'
 
 /** Root-scoped navigation state exposed to panel-aware components. */
 export interface PanelInfo {
@@ -30,6 +28,15 @@ export type PanelActions = BoundActions<ReturnType<typeof createLayoutStore>>
 export interface ILayout {
   /** Selected central panel from the same root store used by `usePanelInfo`. */
   readonly panelInfo: HostObservable<PanelInfo>
+  /** Current URL fragment, including its leading `#`, when the layout has browser routing. */
+  readonly hash?: HostObservable<string> | undefined
+  /**
+   * Write the shown panel's own route to the address and publish it through `hash`.
+   * Without browser routing the call does nothing.
+   * @param hash - fragment including its leading `#`.
+   * @param mode - `push` adds a history entry; `replace` rewrites the current one.
+   */
+  setHash?(hash: string, mode: 'push' | 'replace'): void
   /**
    * Select a global central panel without changing the current Session.
    * @param panelId - registered main key, or null to show the Conversation.
@@ -45,16 +52,14 @@ export interface ILayout {
   toggleSidebar(): void
   /**
    * Report the right panel's presentation without changing its expanded state.
-   * @param track - whether the normal panel width reserves a grid track,
-   *   including beneath a fullscreen overlay.
-   * @param fullscreen - whether the panel covers the frame and hides its outer
-   *   resize handle; independent of the underlying grid track.
+   * @param wide - whether the member expanded the panel: it takes all but a narrow Conversation column and
+   *   cannot be resized. In the row under the Conversation it makes that row taller instead.
    */
-  openRightbar(track: boolean, fullscreen: boolean): void
+  openRightbar(wide: boolean): void
   /** Report the right panel as hidden: no track, no handle. */
   closeRightbar(): void
   /**
-   * Set an explicit right-panel width in px (clamped by `computeColumns` to keep `>= 400 px` center) or `null` to restore default.
+   * Set an explicit right-panel width in px (clamped by `computeColumns` to keep the Conversation readable) or `null` to restore default.
    * @param px - explicit right-panel width in px, or `null` to restore the default width.
    */
   setRightbarWidth?(px: number | null): void
@@ -69,13 +74,22 @@ export class LayoutController implements ILayout {
    * @param hasMainPanel - checks the live main-slot registry for a panel id.
    * @param panelInfo - root store's shared central-panel selection source.
    * @param onNavigate - runs on every accepted or pending panel navigation.
+   * @param hash - optional browser fragment source for panel subroutes.
+   * @param writeHash - optional browser fragment writer behind `setHash`.
    */
   constructor(
     private readonly panels: PanelActions,
     private readonly hasMainPanel: (id: MainPanelId) => boolean,
     readonly panelInfo: HostObservable<PanelInfo>,
     private readonly onNavigate: () => void = () => {},
+    readonly hash?: HostObservable<string>,
+    private readonly writeHash: (hash: string, mode: 'push' | 'replace') => void = () => {},
   ) {}
+
+  /** Write the shown panel's own route to the address. */
+  setHash(hash: string, mode: 'push' | 'replace'): void {
+    this.writeHash(hash, mode)
+  }
 
   /** Select a global panel or return to the Conversation. */
   selectPanel(panelId: MainPanelId | null): void {
@@ -105,9 +119,9 @@ export class LayoutController implements ILayout {
     this.panels.toggleSidebar()
   }
 
-  /** Report the right panel's track and fullscreen presentation. */
-  openRightbar(track: boolean, fullscreen: boolean): void {
-    this.panels.openRightbar(track, fullscreen)
+  /** Report the right panel as shown, at its own width or expanded. */
+  openRightbar(wide: boolean): void {
+    this.panels.openRightbar(wide)
   }
 
   /** Report the right panel as hidden: no track, no handle. */

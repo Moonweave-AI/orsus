@@ -19,11 +19,11 @@ function declarationsFrom(source: string, selector: string): string[] {
 }
 
 describe('chat flow font-size axis', () => {
-  it('think text reads the secondary tier (one step under the body size)', () => {
+  it('think text reads one step under the secondary tier', () => {
     const css = read('ReasoningRow.module.css')
     expect(declarationsFrom(css, '.summary')).toEqual(expect.arrayContaining([
-      'font-size: var(--dsw-content-font-size-secondary, 13px)',
-      'line-height: calc(20px + var(--dsw-content-font-delta-secondary, 0px))',
+      'font-size: calc(var(--dsw-content-font-size-secondary) - 1px)',
+      'line-height: calc(18px + var(--dsw-content-font-delta))',
       'white-space: nowrap',
     ]))
     expect(declarationsFrom(css, '.summaryText')).toEqual(expect.arrayContaining([
@@ -34,31 +34,40 @@ describe('chat flow font-size axis', () => {
 
   it('command and context summaries read the secondary tier on the shared row line', () => {
     expect(declarationsFrom(read('GenericCommandCard.module.css'), '.summary')).toEqual(expect.arrayContaining([
-      'font-size: var(--dsw-content-font-size-secondary, 13px)',
-      'line-height: calc(24px + var(--dsw-content-font-delta, 0px))',
+      'font-size: var(--dsw-content-font-size-secondary)',
+      'line-height: calc(24px + var(--dsw-content-font-delta))',
     ]))
     const context = read('ContextInjectionRow.module.css')
     for (const selector of ['.source', '.summary']) {
       expect(declarationsFrom(context, selector)).toEqual(expect.arrayContaining([
-        'font-size: var(--dsw-content-font-size-secondary, 13px)',
-        'line-height: calc(24px + var(--dsw-content-font-delta, 0px))',
+        'font-size: var(--dsw-content-font-size-secondary)',
+        'line-height: calc(24px + var(--dsw-content-font-delta))',
       ]))
+    }
+  })
+
+  it('defines the axis variables the rows read without a fallback', () => {
+    const theme = readFileSync(
+      fileURLToPath(new URL('../../ui-theme/src/styles/gradient-shadow-text.css', import.meta.url)),
+      'utf8',
+    )
+    for (const name of ['font-delta', 'font-size-secondary', 'font-delta-secondary']) {
+      expect(theme).toMatch(new RegExp(`--dsw-content-${name}:`))
     }
   })
 
   it('the message clock and action glyphs scale with the text they serve', () => {
     const actions = read('MessageIconActions.module.css')
-    // The user clock reads the secondary tier. The assistant tail is one
-    // further pixel down, matching its usage trigger and supporting metadata.
+    // The user clock, the assistant tail clock, and the usage trigger share the secondary tier.
     expect(declarationsFrom(actions, '.timeStart')).toEqual(expect.arrayContaining([
-      'font-size: var(--dsw-content-font-size-secondary, 13px)',
+      'font-size: var(--dsw-content-font-size-secondary)',
     ]))
     expect(declarationsFrom(actions, '.timeEnd')).toEqual(expect.arrayContaining([
-      'font-size: calc(var(--dsw-content-font-size-secondary, 13px) - 1px)',
+      'font-size: var(--dsw-content-font-size-secondary)',
     ]))
-    expect(declarationsFrom(actions, '.action svg')).toEqual(expect.arrayContaining([
-      'width: calc(15px + var(--dsw-content-font-delta, 0px))',
-      'height: calc(15px + var(--dsw-content-font-delta, 0px))',
+    expect(declarationsFrom(actions, '.actions .action svg')).toEqual(expect.arrayContaining([
+      'width: calc(15px + var(--dsw-content-font-delta))',
+      'height: calc(15px + var(--dsw-content-font-delta))',
     ]))
   })
 
@@ -66,22 +75,23 @@ describe('chat flow font-size axis', () => {
     const css = read('MessageItem.module.css')
     for (const selector of ['.compactionTitle', '.compactionSummary', '.compactionBody']) {
       expect(declarationsFrom(css, selector)).toEqual(expect.arrayContaining([
-        'font-size: var(--dsw-content-font-size-secondary, 13px)',
-        'line-height: calc(24px + var(--dsw-content-font-delta, 0px))',
+        'font-size: var(--dsw-content-font-size-secondary)',
+        'line-height: calc(24px + var(--dsw-content-font-delta))',
       ]))
     }
     expect(declarationsFrom(css, '.compactionLeading svg')).toEqual(expect.arrayContaining([
-      'width: calc(14px + var(--dsw-content-font-delta, 0px))',
-      'height: calc(14px + var(--dsw-content-font-delta, 0px))',
+      'width: calc(14px + var(--dsw-content-font-delta))',
+      'height: calc(14px + var(--dsw-content-font-delta))',
     ]))
   })
 
   it('expanded bodies indent by 22px + delta so content stays under the shifted title start', () => {
     // The DisclosureRow title starts at leading (16 + delta) + gap 6; a fixed
     // 22px indent would misalign at every non-default size.
-    const indent = 'calc(22px + var(--dsw-content-font-delta, 0px))'
+    const indent = 'calc(22px + var(--dsw-content-font-delta))'
+    // The reasoning title carries no icon, so its body stays flush with the title.
     expect(declarationsFrom(read('ReasoningRow.module.css'), '.thinkBody'))
-      .toEqual(expect.arrayContaining([`padding: 4px 0 4px ${indent}`]))
+      .toEqual(expect.arrayContaining(['padding: 4px 0']))
     expect(declarationsFrom(read('MessageItem.module.css'), '.compactionBody'))
       .toEqual(expect.arrayContaining([`padding: 4px 0 4px ${indent}`]))
     expect(declarationsFrom(read('ContextInjectionRow.module.css'), '.body'))
@@ -91,8 +101,8 @@ describe('chat flow font-size axis', () => {
   it('the usage-details trigger reads the secondary tier like its clock label', () => {
     const css = read('TurnUsagePanel.module.css')
     expect(declarationsFrom(css, '.trigger')).toEqual(expect.arrayContaining([
-      'font-size: calc(var(--dsw-content-font-size-secondary, 13px) - 1px)',
-      'line-height: calc(24px + var(--dsw-content-font-delta, 0px))',
+      'font-size: var(--dsw-content-font-size-secondary)',
+      'line-height: calc(24px + var(--dsw-content-font-delta))',
     ]))
   })
 
@@ -102,13 +112,13 @@ describe('chat flow font-size axis', () => {
     // stays one height at every font size.
     const css = read('TurnUsagePanel.module.css')
     expect(declarationsFrom(css, '.trigger')).toEqual(expect.arrayContaining([
-      'height: calc(28px + var(--dsw-content-font-delta, 0px))',
+      'height: calc(28px + var(--dsw-content-font-delta))',
       'white-space: nowrap',
       'min-width: 0',
     ]))
     expect(declarationsFrom(css, '.trigger svg')).toEqual(expect.arrayContaining([
-      'width: calc(15px + var(--dsw-content-font-delta, 0px))',
-      'height: calc(15px + var(--dsw-content-font-delta, 0px))',
+      'width: calc(15px + var(--dsw-content-font-delta))',
+      'height: calc(15px + var(--dsw-content-font-delta))',
     ]))
     // A narrow column trims the pill label to an ellipsis instead of letting
     // it overflow or widen the chat column.
@@ -127,17 +137,14 @@ describe('chat flow font-size axis', () => {
     const css = read('TurnUsagePanel.module.css')
     const narrow = /@media \(max-width: 480px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
     expect(narrow).toMatch(/\.trigger \{[^}]*justify-content: center/)
-    expect(narrow).toMatch(/\.trigger \{[^}]*width: calc\(28px \+ var\(--dsw-content-font-delta, 0px\)\)/)
+    expect(narrow).toMatch(/\.trigger \{[^}]*width: calc\(28px \+ var\(--dsw-content-font-delta\)\)/)
     expect(narrow).toMatch(/\.trigger \{[^}]*padding: 6px/)
     expect(narrow).toMatch(/\.trigger \.label \{[^}]*display: none/)
     expect(narrow).toMatch(/\.root \+ \.root \{[^}]*margin-left: 0/)
   })
 
-  it('non-latest turn tails hide the whole actions row until hover or focus', () => {
-    // TurnTailNodeView tags its root data-actions-reveal='hover' for every
-    // turn but the latest; the gate lives under @media (hover: hover) so
-    // no-hover devices keep the row visible. 'always' has no rule at all —
-    // absence, not an override, keeps the latest turn's row shown.
+  it('turn tails hide the whole actions row until hover or focus', () => {
+    // The gate lives under @media (hover: hover), so no-hover devices keep the row visible.
     const css = read('MessageIconActions.module.css')
     expect(css).toContain("[data-actions-reveal='hover'] .actions,")
     expect(css).toMatch(/\) \.actions \{\s*opacity: 0/)
@@ -147,12 +154,13 @@ describe('chat flow font-size axis', () => {
     expect(css).not.toContain("[data-actions-reveal='always']")
   })
 
-  it('uses flow sibling selectors to reveal only the latest user-authored row', () => {
+  it('hides every user-authored row actions until hover or focus', () => {
     const css = read('MessageIconActions.module.css')
     const userKinds = ":is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])"
-    expect(css).toContain(`${userKinds}:has(\n    ~ ${userKinds}\n  ) .actions`)
-    expect(css).toContain('):hover .actions')
-    expect(css).toContain('):focus-within .actions')
+    expect(css).toContain(`${userKinds} .actions {\n    opacity: 0`)
+    expect(css).toContain(`${userKinds}:hover .actions`)
+    expect(css).toContain(`${userKinds}:focus-within .actions {\n    opacity: 1`)
+    expect(css).not.toContain(':has(')
   })
 
   it('keeps empty outer Seats in flow without adding height or sibling gaps', () => {
@@ -165,12 +173,10 @@ describe('chat flow font-size axis', () => {
     expect(css).toContain(`~ :not([hidden]):not(${emptySelector})`)
   })
 
-  it('the interrupted-turn tag stays fixed like the dense token variants', () => {
-    // 11px would fall to an illegible 9px at the 12px floor; the tag is
-    // exempt from the axis the same way small/code tokens are.
-    expect(declarationsFrom(read('AssistantMarkdown.module.css'), '.stopped')).toEqual(expect.arrayContaining([
-      'font-size: 11px',
-      'line-height: 18px',
+  it('turn notices read the secondary tier', () => {
+    expect(declarationsFrom(read('TurnNotice.module.css'), '.notice')).toEqual(expect.arrayContaining([
+      'font-size: var(--dsw-content-font-size-secondary)',
+      'line-height: calc(20px + var(--dsw-content-font-delta-secondary))',
     ]))
   })
 })

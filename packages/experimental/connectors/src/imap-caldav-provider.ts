@@ -333,6 +333,7 @@ async function raceAbort<T>(
 
 // ---- RFC 5322 / MIME decoding helpers ----
 
+/* jscpd:ignore-start -- connectors and integration-apps do not depend on each other in package.json, so each parses RFC 5322 mail. */
 function decodeQuotedPrintable(input: string): string {
   const unfolded = input.replace(/=\r?\n/g, '')
   const bytes: number[] = []
@@ -418,6 +419,7 @@ function parseImapMessage(fetched: FetchMessageObject, snippetChars: number): Im
   const from = firstFrom?.address ?? firstFrom?.name ?? ''
   const to = (envelope?.to ?? []).flatMap(entry => entry.address !== undefined && entry.address !== '' ? [entry.address] : [])
   const cc = (envelope?.cc ?? []).flatMap(entry => entry.address !== undefined && entry.address !== '' ? [entry.address] : [])
+  /* jscpd:ignore-end */
   const body = extractPlainBody(fetched.source)
   const snippet = truncate(body.replace(/\s+/g, ' ').trim(), snippetChars)
   return {

@@ -1,10 +1,10 @@
 version: 1
 scenario: subagent-orsus-sdk-dynamic-route
 profile: sdk
-composition: sdk-dsh-sdk-dynamic-route
+composition: sdk-orsus-sdk-dynamic-route
 recording: authored
 header:
-  class: sdk-dsh-sdk-dynamic-route
+  class: sdk-orsus-sdk-dynamic-route
   pin: true
   childSystemPrompts: [1]
   childToolSchemas: [1]

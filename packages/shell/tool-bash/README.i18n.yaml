@@ -6,32 +6,32 @@
   en: aa0f6a31440050d2
   zh: 388fc575115b9a4f
 /moonweaveai-orsus-tool-bash:
-  en: 7c40015dcd2903c1
-  zh: 83a65485d619378b
+  en: c78ed6b9c70fba10
+  zh: 3d27df1214d9368e
 /moonweaveai-orsus-tool-bash/summary:
-  en: 12fb7cf91270a2c0
-  zh: 3a44f9ec2fde75a6
+  en: 35d17655c755c26d
+  zh: 971aad09b978e943
 /moonweaveai-orsus-tool-bash/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-tool-bash/use-this-package:
-  en: b38c1a304e18185c
-  zh: 05275ff8d127c9c0
+  en: 80d339d01deaf961
+  zh: c46df233f2245d27
 /moonweaveai-orsus-tool-bash/use-this-package/minimal-configuration:
-  en: af78a34077c686cc
-  zh: 77b556e59230516b
+  en: 09bd868c9b03d446
+  zh: 7a1240f059d5be9c
 /moonweaveai-orsus-tool-bash/use-this-package/running-a-command:
   en: 7610fa7c373e339a
   zh: e3001ca072f53734
 /moonweaveai-orsus-tool-bash/use-this-package/running-long-commands-in-the-background:
-  en: a5eecea7bb7a75e8
-  zh: fae7f08e0e11594e
+  en: e6ed276494efb6e6
+  zh: 74c791e737df1ec1
 /moonweaveai-orsus-tool-bash/use-this-package/foreground-commands-as-jobs:
   en: 5eef538028ca60d6
   zh: dc1c8ec24c81d2ca
 /moonweaveai-orsus-tool-bash/use-this-package/sandboxed-execution-and-escalation:
-  en: 292f487e228871b4
-  zh: 9057b5c98d9f7ffa
+  en: 7653d948d82c4ff8
+  zh: eecd9eee8c97d9e0
 /moonweaveai-orsus-tool-bash/use-this-package/what-can-go-wrong:
   en: 4051cebac8c2bfef
   zh: 22805d3d4fbbc1fd
@@ -39,8 +39,8 @@
   en: 165313776a851b51
   zh: 828f48807036aff0
 /moonweaveai-orsus-tool-bash/understand-the-implementation/design-philosophy:
-  en: 9332353fda6ac7be
-  zh: 45c17e5e83478032
+  en: 942168cdd0bd73d5
+  zh: 2490f0ca86b0f34c
 /moonweaveai-orsus-tool-bash/understand-the-implementation/source-map:
   en: 0547d68864628d08
   zh: 5adb79f945b17a0d
@@ -48,11 +48,11 @@
   en: 56dae7757fab0a79
   zh: 7930235dc0490c73
 /moonweaveai-orsus-tool-bash/understand-the-implementation/rendering-story:
-  en: 167c045d6a6278cc
-  zh: 3f17ee8d31e0bbad
+  en: 885ea2900a784697
+  zh: ae2ee550e0dbfcda
 /moonweaveai-orsus-tool-bash/further-exploration:
-  en: 5425781280e8d093
-  zh: c9cf48c84b4f24f8
+  en: a3d9ff4f6cdf8b44
+  zh: 78f583499ab6d4d7
 /moonweaveai-orsus-tool-bash/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -75,8 +75,8 @@
   en: 3039bc5e7a796b21
   zh: 6b7a9eaf69c9ea53
 /moonweaveai-orsus-tool-bash/model-experience/tool-schemas/what-the-model-sees:
-  en: bfc76c7bc330c05a
-  zh: b0520ccfc0bd21be
+  en: 157a086174513f77
+  zh: 1c5b7393b802bf24
 /moonweaveai-orsus-tool-bash/model-experience/tool-schemas/token-effect:
   en: cdbd4262314e6856
   zh: e8c12c0cf5492386
@@ -87,8 +87,8 @@
   en: d83f1f25a3719c54
   zh: 445ca808e28dc936
 /moonweaveai-orsus-tool-bash/model-experience/foreground-result/what-the-model-sees:
-  en: 1cf435133078b803
-  zh: 3e7eb766a62b7e77
+  en: dac386659ffd9750
+  zh: 54bfd80a71fc6038
 /moonweaveai-orsus-tool-bash/model-experience/foreground-result/token-effect:
   en: b2018adbda15b8a7
   zh: 79521073a45c7f80
@@ -99,8 +99,8 @@
   en: 38ce70c1818a5694
   zh: ed3ad10f12ed1b8e
 /moonweaveai-orsus-tool-bash/model-experience/background-job-context-and-results/what-the-model-sees:
-  en: b2586ae30256dda7
-  zh: 03000224da9a68d1
+  en: 0efc38980d2a9354
+  zh: 0f75c1a6f1664670
 /moonweaveai-orsus-tool-bash/model-experience/background-job-context-and-results/token-effect:
   en: 3a0d2d43640158d6
   zh: 45ae711aedaa1d41
@@ -120,8 +120,8 @@
   en: f5d5f97a153f7c70
   zh: 31911b4f3506d6c8
 /moonweaveai-orsus-tool-bash/known-limitations-and-deferred-work:
-  en: ccf18075dcff3d1f
-  zh: 3f4cf9e14465f3d8
+  en: 45d75966bbf59978
+  zh: 897f2d41e0402f77
 /moonweaveai-orsus-tool-bash/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

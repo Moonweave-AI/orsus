@@ -5,9 +5,12 @@ import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright'
 import type { LaunchOptions } from './scaffold.ts'
 
-/** The same private bundle patch installed by the source Web CLI. */
+/** The private bundle patch installed by the source Web CLI, with the standalone Auto preset registered. */
 export const AUTO_REVIEW_FIXTURE = {
-  extraOverlayPath: fileURLToPath(new URL('../../../packages/experimental/auto-review/cordis.patch.yml', import.meta.url)),
+  extraOverlayPath: [
+    fileURLToPath(new URL('../../../packages/experimental/auto-review/cordis.patch.yml', import.meta.url)),
+    fileURLToPath(new URL('./auto-review.overlay.yml', import.meta.url)),
+  ],
   extraInstallAnchors: [fileURLToPath(new URL('../../../packages/experimental/auto-review/package.json', import.meta.url))],
 } satisfies Pick<LaunchOptions, 'extraOverlayPath' | 'extraInstallAnchors'>
 

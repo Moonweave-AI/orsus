@@ -41,23 +41,22 @@ describe('navigation without a selected Session', () => {
       const sessionHeader = page.locator('[data-slot="conversation.session.header"]')
       expect(await sessionHeader.count()).toBe(0)
       const header = page.locator('[data-slot="conversation.header"] > header')
-      expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBe(platform === 'darwin' ? 40 : 0)
+      expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBe(platform === 'darwin' ? 36 : 44)
       await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
       const reopen = platform === 'darwin'
-        ? page.locator('[data-shell-leading]').getByRole('button', { name: 'Open sidebar', exact: true })
-        : page.getByRole('button', { name: 'Open sidebar', exact: true })
-      await reopen.waitFor({ state: 'visible' })
-      expect(await sessionHeader.count()).toBe(0)
-      expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBe(platform === 'darwin' ? 40 : 0)
-      if (platform === 'darwin') {
-        expect(await page.locator('[data-shell-leading]').getByRole('button', { name: 'New session', exact: true }).isVisible()).toBe(true)
-      }
-      // The open label precedes both the column slide and the rail's mount animation.
-      // Reverse the pointer action only after the rendered sidebar has settled.
+        ? page.locator('[data-shell-leading]').getByRole('button', { name: 'Expand sidebar', exact: true })
+        : page.getByRole('button', { name: 'Expand sidebar', exact: true })
+      // While the column slides out, its own toggle carries the open label beside the header's.
       const sidebarSettled = () => page.locator('[data-sidebar-collapsed]').evaluate((frame: HTMLElement) =>
         Number.parseFloat(getComputedStyle(frame).gridTemplateColumns) === Number.parseFloat(frame.style.gridTemplateColumns)
         && frame.getAnimations({ subtree: true }).every(animation => animation.playState === 'finished' || animation.playState === 'idle'))
       await expect.poll(sidebarSettled, { timeout: 30_000 }).toBe(true)
+      await reopen.waitFor({ state: 'visible' })
+      expect(await sessionHeader.count()).toBe(0)
+      expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBe(platform === 'darwin' ? 36 : 44)
+      if (platform === 'darwin') {
+        expect(await page.locator('[data-shell-leading]').getByRole('button', { name: 'New session', exact: true }).isVisible()).toBe(true)
+      }
       await reopen.click()
       await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).waitFor({ state: 'visible' })
       expect(await sessionHeader.count()).toBe(0)

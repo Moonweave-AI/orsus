@@ -1,7 +1,7 @@
 /** Space creation review and protected deletion through the shipped Web client. */
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { chromium, type Page } from 'playwright'
+import { chromium, type Locator, type Page } from 'playwright'
 import { expect, it } from 'vitest'
 import type {} from '@moonweaveai/orsus-api-space-controller'
 import type { spacePublicDocuments } from '@moonweaveai/orsus-space'
@@ -13,9 +13,9 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
   try {
     const { spaceController, spaceRegistry } = scaffold.ctx
     const { space } = await spaceController.createSpace({ title: '交付证据' })
-    const owner = await spaceRegistry.provisionLocalOwner(space.id, '本机所有者')
-    if (owner === undefined) throw new Error('The fixture Space has no owner')
     const { principalId } = await spaceRegistry.inviteMember(space.id, 'owner', '审阅人', 'member', 'isolated-test-password')
+    // An invited owner publishes the link: a local-owner principal would need the experimental binding to sign the browser in as it.
+    const publisher = await spaceRegistry.inviteMember(space.id, 'owner', '发布人', 'owner', 'isolated-test-password')
     const text = 'Retained revision for the deletion test.'
     const { page: retainedPage } = await spaceController.createPage({ spaceId: space.id, actorId: 'owner', title: '交付记录',
       kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text })
@@ -29,7 +29,7 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
     if (ledgerKey === undefined) throw new Error('The Space registry exposes no publication ledger')
     const links = spaceRegistry[ledgerKey as typeof spacePublicDocuments]()
     const publication = await links.publish(retainedPage.id, retainedPage.headRevisionId, retainedPage.title,
-      { spaceId: space.id, principalId: owner.principalId }, () => {})
+      { spaceId: space.id, principalId: publisher.principalId }, () => {})
     expect(links.read(publication.token)?.text).toBe(text)
     const memberCanList = () => spaceRegistry.visibleSpaces(principalId, true).some(item => item.id === space.id)
     expect(memberCanList()).toBe(true)
@@ -48,30 +48,41 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
       })
       const capture = (name: string) => page.screenshot({ path: join(out, `${name}.png`), animations: 'disabled' })
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'domcontentloaded' })
-      const switcher = page.getByRole('button', { name: '切换 Space', exact: true })
+      const switcher = page.getByRole('button', { name: /^切换空间 · / })
       await switcher.click()
-      await page.getByRole('menuitem', { name: space.title, exact: true }).click()
+      await page.getByRole('menuitemradio', { name: new RegExp(`^${space.title}`, 'u') }).click()
       await switcher.click()
-      await page.getByRole('menuitem', { name: 'Space 设置', exact: true }).click()
+      await page.getByRole('menuitem', { name: '空间设置', exact: true }).click()
       await page.getByRole('tab', { name: '危险操作', exact: true }).click()
-      const danger = page.getByRole('region', { name: '删除此 Space', exact: true })
-      const deleteAction = danger.getByRole('button', { name: '删除 Space', exact: true })
-      const dangerInk = await deleteAction.evaluate((node) => {
-        const probe = document.createElement('span')
-        probe.style.color = 'var(--dsw-alias-state-error-primary)'
-        node.append(probe)
-        const expected = getComputedStyle(probe).color
-        probe.remove()
-        return { fill: getComputedStyle(node).backgroundColor, expected }
+      const danger = page.getByRole('region', { name: '删除此空间', exact: true })
+      const deleteAction = danger.getByRole('button', { name: '删除空间', exact: true })
+      /** Computed ink and fill of a button next to the resolved danger roles. */
+      type Paint = { ink: string; fill: string; quietInk: string; solidFill: string }
+      const dangerPaint = (button: Locator): Promise<Paint> => button.evaluate((node) => {
+        const resolve = (role: string): string => {
+          const probe = document.createElement('span')
+          probe.style.color = `var(${role})`
+          node.append(probe)
+          const color = getComputedStyle(probe).color
+          probe.remove()
+          return color
+        }
+        const { color: ink, backgroundColor: fill } = getComputedStyle(node)
+        return { ink, fill, quietInk: resolve('--dsw-danger-fg'), solidFill: resolve('--dsw-danger-solid') }
       })
-      expect(dangerInk.fill).toBe(dangerInk.expected)
+      // On the page the action is quiet red text; only the button that confirms the deletion is filled.
+      // The action starts disabled until the signed-in role is known, and its ink fades to red once enabled.
+      await expect.poll(async () => {
+        const quiet = await dangerPaint(deleteAction)
+        return { red: quiet.ink === quiet.quietInk, fill: quiet.fill }
+      }).toEqual({ red: true, fill: 'rgba(0, 0, 0, 0)' })
       await capture('danger-zone')
       await deleteAction.click()
       const dialog = page.getByRole('dialog', { name: `删除${space.title}？`, exact: true })
-      await dialog.getByText('此 Space 将立即从成员导航中隐藏', { exact: true }).waitFor()
-      await dialog.getByText('通知显示时可选择「撤销」，恢复 Space 及其中的内容。已发布的链接仍会失效。', { exact: true }).waitFor()
+      await dialog.getByText('此空间将立即从成员导航中隐藏', { exact: true }).waitFor()
+      await dialog.getByText('通知显示时可选择「撤销」，恢复空间及其中的内容。已发布的链接仍会失效。', { exact: true }).waitFor()
       const name = dialog.getByRole('textbox', { name: `输入${space.title}以确认`, exact: true })
-      const submit = dialog.getByRole('button', { name: '删除 Space', exact: true })
+      const submit = dialog.getByRole('button', { name: '删除空间', exact: true })
       expect(await submit.isDisabled()).toBe(true)
       await capture('delete-confirmation')
       await name.fill(`${space.title} `)
@@ -84,6 +95,11 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
       await capture('delete-name-mismatch')
       await name.fill(space.title)
       expect(await submit.isEnabled()).toBe(true)
+      // The fill fades in once the button is enabled.
+      await expect.poll(async () => {
+        const solid = await dangerPaint(submit)
+        return solid.fill === solid.solidFill
+      }).toBe(true)
       await dialog.getByRole('button', { name: '取消', exact: true }).last().click()
       await dialog.waitFor({ state: 'detached' })
       expect(deleteRequests).toBe(0)
@@ -116,19 +132,19 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
       expect(links.read(publication.token)).toBeUndefined()
 
       await switcher.click()
-      await page.getByRole('menuitem', { name: '创建 Space', exact: true }).click()
-      const wizard = page.getByRole('form', { name: '创建 Space', exact: true })
+      await page.getByRole('menuitem', { name: '创建空间', exact: true }).click()
+      const wizard = page.getByRole('form', { name: '创建空间', exact: true })
       const title = '审阅工作室'
-      await wizard.getByRole('textbox', { name: 'Space 名称', exact: true }).fill(title)
+      await wizard.getByRole('textbox', { name: '空间名称', exact: true }).fill(title)
       await wizard.getByRole('button', { name: '继续', exact: true }).click()
-      await wizard.getByPlaceholder('这个 Space 用来做什么？', { exact: true }).fill('整理每次发布的审阅材料。')
+      await wizard.getByPlaceholder('这个空间用来做什么？', { exact: true }).fill('整理每次发布的审阅材料。')
       await wizard.getByRole('button', { name: '继续', exact: true }).click()
-      await wizard.getByText('名称、图标、强调色和用途都可在 Space 设置中更改。', { exact: true }).waitFor()
+      await wizard.getByText('名称、图标、强调色和用途都可在空间设置中更改。', { exact: true }).waitFor()
       await wizard.getByText('整理每次发布的审阅材料。', { exact: true }).waitFor()
       await wizard.getByText('所有者', { exact: true }).waitFor()
       expect(spaceRegistry.listSpaces().find(item => item.title === title)).toBeUndefined()
       await capture('wizard-review')
-      await wizard.getByRole('button', { name: '创建 Space', exact: true }).click()
+      await wizard.getByRole('button', { name: '创建空间', exact: true }).click()
       await page.getByRole('heading', { name: `${title} 已就绪`, exact: true }).waitFor()
       expect(spaceRegistry.listSpaces().filter(item => item.title === title)).toMatchObject([{ settings: { purpose: '整理每次发布的审阅材料。' } }])
       expect(tripwire.pageErrors).toEqual([])

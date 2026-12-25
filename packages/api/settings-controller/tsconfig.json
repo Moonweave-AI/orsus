@@ -39,6 +39,18 @@
       "path": "../../util/native-command"
     },
     {
+      "path": "../../util/home-paths"
+    },
+    {
+      "path": "../../util/values"
+    },
+    {
+      "path": "../../skill/skill-filesystem"
+    },
+    {
+      "path": "../../workspace/workspace"
+    },
+    {
       "path": "../../settings/settings"
     },
     {

@@ -6,7 +6,6 @@
 import type { ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { FileTypeIcon, classifyFileType } from '@moonweaveai/orsus-client-ui-primitives'
-import css from './TextPreview.module.css'
 
 /**
  * The title as the chip and a floating panel's header show it.
@@ -17,8 +16,8 @@ export function TextTitle({ useTabInfo }: PropsRuntime<'sidebar.right.pane.tab.t
   const { tab } = useTabInfo()
   return (
     <>
-      <FileTypeIcon kind={classifyFileType(tab.title)} size={16} className={css.titleIcon} />
-      {tab.title}
+      <FileTypeIcon kind={classifyFileType(tab.title)} size={15} />
+      <span>{tab.title}</span>
     </>
   )
 }

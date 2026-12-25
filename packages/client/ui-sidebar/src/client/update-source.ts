@@ -1,6 +1,7 @@
 /** Reactive shell update source observing the Desktop preload carrier or optional Host status endpoint. */
 
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { isUpdateBusy, isWebUrl, parseHostUpdateStatus } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Classified failure kind reported by the Desktop updater carrier. */
 export type ShellUpdateFailureKind =
@@ -44,6 +45,8 @@ export interface ShellUpdateView {
   readonly currentVersion?: string
   readonly canOneClickUpdate: boolean
   readonly failed: boolean
+  readonly failure?: ShellUpdateFailureKind
+  readonly checked?: boolean
   readonly busy: boolean
 }
 
@@ -64,45 +67,6 @@ export interface ShellUpdateSourceOptions {
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 30 * 60 * 1_000
-const BUSY_PHASES: ReadonlySet<ShellUpdatePresentation['phase']> = new Set([
-  'checking',
-  'downloading',
-  'verifying',
-  'installing',
-])
-
-function isSafeHttpUrl(url: string | undefined): url is string {
-  if (url === undefined || url === '') return false
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
-  } catch (_error) {
-    // Reject malformed release URLs before opening external navigation.
-    return false
-  }
-}
-
-function parseHostStatus(raw: unknown): { readonly presentation: ShellUpdatePresentation; readonly currentVersion?: string } | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined
-  const record = raw as Record<string, unknown>
-  if (record.phase !== 'idle' && record.phase !== 'available' && record.phase !== 'error') return undefined
-  const notes = Array.isArray(record.notes)
-    ? record.notes.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
-    : undefined
-  const presentation: ShellUpdatePresentation = {
-    phase: record.phase,
-    ...(typeof record.version === 'string' && record.version !== '' ? { version: record.version } : {}),
-    ...(notes !== undefined && notes.length > 0 ? { notes } : {}),
-    ...(typeof record.publishedAt === 'string' && record.publishedAt !== '' ? { publishedAt: record.publishedAt } : {}),
-    ...(typeof record.releaseUrl === 'string' && record.releaseUrl !== '' ? { releaseUrl: record.releaseUrl } : {}),
-    ...(record.phase === 'error' ? { failure: 'check' as const } : {}),
-  }
-  return {
-    presentation,
-    ...(typeof record.currentVersion === 'string' && record.currentVersion !== '' ? { currentVersion: record.currentVersion } : {}),
-  }
-}
-
 /**
  * Read the optional Electron preload update bridge from `globalThis.orsusDesktop`.
  * @returns The carrier updates bridge when running inside Orsus Desktop protocol v1, otherwise `undefined`.
@@ -134,6 +98,7 @@ export class ShellUpdateSource {
   readonly store
   private live = true
   private received = false
+  private sawChecking = false
   private readonly bridge: ShellUpdateBridge | undefined
   private readonly hostStatusEndpoint: string | undefined
   private readonly hostCheckEndpoint: string | undefined
@@ -155,6 +120,7 @@ export class ShellUpdateSource {
       ...(options.currentVersion === undefined ? {} : { currentVersion: options.currentVersion }),
       canOneClickUpdate: this.bridge !== undefined,
       failed: false,
+      checked: false,
       busy: false,
     })
 
@@ -162,11 +128,15 @@ export class ShellUpdateSource {
       this.unsubscribe = this.bridge.subscribe((presentation) => {
         if (!this.live) return
         this.received = true
+        if (presentation.phase === 'checking') this.sawChecking = true
+        const prev = this.store.getSnapshot()
         this.store.set({
-          ...this.store.getSnapshot(),
+          ...prev,
           presentation,
-          failed: false,
-          busy: BUSY_PHASES.has(presentation.phase),
+          failed: presentation.phase === 'error',
+          ...(presentation.failure === undefined ? {} : { failure: presentation.failure }),
+          checked: presentation.phase === 'idle' && (prev.checked === true || this.sawChecking),
+          busy: isUpdateBusy(presentation.phase),
         })
       })
       void this.bridge.status().then((presentation) => {
@@ -174,12 +144,14 @@ export class ShellUpdateSource {
         this.store.set({
           ...this.store.getSnapshot(),
           presentation,
-          failed: false,
-          busy: BUSY_PHASES.has(presentation.phase),
+          failed: presentation.phase === 'error',
+          ...(presentation.failure === undefined ? {} : { failure: presentation.failure }),
+          checked: false,
+          busy: isUpdateBusy(presentation.phase),
         })
       }, () => {
         if (!this.live || this.received) return
-        this.store.set({ ...this.store.getSnapshot(), failed: true, busy: false })
+        this.store.set({ ...this.store.getSnapshot(), failed: true, checked: false, busy: false })
       })
     } else if (this.hostStatusEndpoint !== undefined && this.fetchImpl !== undefined) {
       void this.pollHost(this.hostStatusEndpoint, 'GET')
@@ -192,6 +164,47 @@ export class ShellUpdateSource {
     }
   }
 
+  // Run a Desktop update action; a shell without it opens its own update surface.
+  private runDesktopAction(
+    current: ShellUpdateView,
+    bridge: ShellUpdateBridge,
+    request: ShellUpdateBridge['check'],
+    failureKind?: ShellUpdateFailureKind,
+    markChecked = false,
+  ): void {
+    this.store.set({ ...current, busy: true, failed: false })
+    const action = request !== undefined
+      ? request().then((presentation) => {
+        if (!this.live) return
+        this.received = true
+        this.store.set({
+          ...this.store.getSnapshot(),
+          presentation,
+          failed: presentation.phase === 'error',
+          ...(presentation.failure === undefined ? {} : { failure: presentation.failure }),
+          checked: markChecked && presentation.phase === 'idle',
+          busy: isUpdateBusy(presentation.phase),
+        })
+      })
+      : bridge.open()
+    void action.catch(() => {
+      if (!this.live) return
+      this.store.set({
+        ...this.store.getSnapshot(),
+        failed: true,
+        ...(failureKind === undefined ? {} : { failure: failureKind }),
+        checked: false,
+        busy: false,
+      })
+    }).finally(() => {
+      if (!this.live) return
+      const latest = this.store.getSnapshot()
+      if (latest.presentation === undefined || !isUpdateBusy(latest.presentation.phase)) {
+        this.store.set({ ...latest, busy: false })
+      }
+    })
+  }
+
   /**
    * Run a one-click update and restart on Desktop, or open the release page on Web/CLI.
    */
@@ -200,33 +213,11 @@ export class ShellUpdateSource {
     const current = this.store.getSnapshot()
     if (current.busy) return
     if (this.bridge !== undefined) {
-      this.store.set({ ...current, busy: true, failed: false })
-      const action = this.bridge.updateAndRestart !== undefined
-        ? this.bridge.updateAndRestart().then((presentation) => {
-          if (!this.live) return
-          this.received = true
-          this.store.set({
-            ...this.store.getSnapshot(),
-            presentation,
-            failed: false,
-            busy: BUSY_PHASES.has(presentation.phase),
-          })
-        })
-        : this.bridge.open()
-      void action.catch(() => {
-        if (!this.live) return
-        this.store.set({ ...this.store.getSnapshot(), failed: true, busy: false })
-      }).finally(() => {
-        if (!this.live) return
-        const latest = this.store.getSnapshot()
-        if (latest.presentation === undefined || !BUSY_PHASES.has(latest.presentation.phase)) {
-          this.store.set({ ...latest, busy: false })
-        }
-      })
+      this.runDesktopAction(current, this.bridge, this.bridge.updateAndRestart?.bind(this.bridge))
       return
     }
     const releaseUrl = current.presentation?.releaseUrl
-    if (isSafeHttpUrl(releaseUrl) && typeof window !== 'undefined') {
+    if (isWebUrl(releaseUrl) && typeof window !== 'undefined') {
       window.open(releaseUrl, '_blank', 'noopener,noreferrer')
     }
   }
@@ -239,34 +230,12 @@ export class ShellUpdateSource {
     const current = this.store.getSnapshot()
     if (current.busy) return
     if (this.bridge !== undefined) {
-      this.store.set({ ...current, busy: true, failed: false })
-      const action = this.bridge.check !== undefined
-        ? this.bridge.check().then((presentation) => {
-          if (!this.live) return
-          this.received = true
-          this.store.set({
-            ...this.store.getSnapshot(),
-            presentation,
-            failed: false,
-            busy: BUSY_PHASES.has(presentation.phase),
-          })
-        })
-        : this.bridge.open()
-      void action.catch(() => {
-        if (!this.live) return
-        this.store.set({ ...this.store.getSnapshot(), failed: true, busy: false })
-      }).finally(() => {
-        if (!this.live) return
-        const latest = this.store.getSnapshot()
-        if (latest.presentation === undefined || !BUSY_PHASES.has(latest.presentation.phase)) {
-          this.store.set({ ...latest, busy: false })
-        }
-      })
+      this.runDesktopAction(current, this.bridge, this.bridge.check?.bind(this.bridge), 'check', true)
       return
     }
     const endpoint = this.hostCheckEndpoint ?? this.hostStatusEndpoint
     if (endpoint !== undefined) {
-      void this.pollHost(endpoint, this.hostCheckEndpoint !== undefined ? 'POST' : 'GET')
+      void this.pollHost(endpoint, this.hostCheckEndpoint !== undefined ? 'POST' : 'GET', true)
     }
   }
 
@@ -286,28 +255,56 @@ export class ShellUpdateSource {
     return this.live
   }
 
-  private async pollHost(endpoint: string, method: 'GET' | 'POST'): Promise<void> {
+  private async pollHost(endpoint: string, method: 'GET' | 'POST', manual = false): Promise<void> {
     if (!this.live || this.fetchImpl === undefined) return
     this.controller?.abort()
     const controller = new AbortController()
     this.controller = controller
+    if (manual) {
+      this.store.set({ ...this.store.getSnapshot(), busy: true, failed: false })
+    }
     try {
       const response = await this.fetchImpl(endpoint, { method, signal: controller.signal })
-      if (!this.isLive() || !response.ok) return
+      if (!this.isLive()) return
+      if (!response.ok) {
+        if (manual) {
+          this.store.set({ ...this.store.getSnapshot(), failed: true, failure: 'check', checked: false, busy: false })
+        }
+        return
+      }
       const payload: unknown = await response.json()
-      const parsed = parseHostStatus(payload)
-      if (!this.isLive() || parsed === undefined) return
+      const parsed = parseHostUpdateStatus(payload)
+      if (!this.isLive()) return
+      if (parsed === undefined) {
+        if (manual) {
+          this.store.set({ ...this.store.getSnapshot(), failed: true, failure: 'check', checked: false, busy: false })
+        }
+        return
+      }
       this.store.set({
         ...this.store.getSnapshot(),
         presentation: parsed.presentation,
         ...(parsed.currentVersion === undefined ? {} : { currentVersion: parsed.currentVersion }),
-        failed: false,
+        failed: parsed.presentation.phase === 'error',
+        ...(parsed.presentation.failure === undefined ? {} : { failure: parsed.presentation.failure }),
+        checked: manual && parsed.presentation.phase === 'idle',
         busy: false,
       })
     } catch (_error) {
-      // Optional Web/CLI Host update polling degrades silently when offline or unsupported.
+      if (manual && this.isLive()) {
+        this.store.set({
+          ...this.store.getSnapshot(),
+          failed: true,
+          failure: 'check-network',
+          checked: false,
+          busy: false,
+        })
+      }
     } finally {
       if (this.controller === controller) this.controller = undefined
+      if (manual && this.isLive() && this.store.getSnapshot().busy) {
+        this.store.set({ ...this.store.getSnapshot(), busy: false })
+      }
     }
   }
 }

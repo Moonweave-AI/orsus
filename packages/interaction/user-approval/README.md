@@ -49,13 +49,15 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 
 ### Requesting a decision
 
-`request(req)` names the agent, tool, optional call id and reason, and an abort signal. Optional `displayReason` supplies localized presentation text without changing the logged reason. Optional `freshApproval: true` — or an active `requireFreshApproval(sessionId, callId)` registration — marks the request as requiring a fresh human decision, excluding it from policy-widening unblocks (`danger-full-access` or `setPolicy('never')`) and signaling UIs and answerers not to offer or persist standing grants. It requires an open turn: an idle or between-turn caller throws before auditing anything. Aborting withdraws the question — the request settles `cancelled` and a late answer is discarded. A failure that prevents either audit append from committing rejects instead of returning an unlogged decision.
+`request(req)` names the agent, tool, optional call id and reason, and an abort signal. Optional `displayReason` supplies localized presentation text without changing the logged reason. Optional `freshApproval: true` — or an active `requireFreshApproval(sessionId, callId)` registration — marks the request as requiring a fresh human decision, excluding it from policy-widening unblocks (`danger-full-access` or `setPolicy('never')`) and signaling UIs and answerers not to offer or persist standing grants. It requires an open turn: an idle or between-turn caller throws before auditing anything. Aborting withdraws the question — the request settles `cancelled` and a late answer is discarded. A failure that prevents either audit append from committing rejects instead of returning an unlogged decision. `originOf(req)` returns who or what the answerer reported for that request, so a caller that stores a lasting choice can name the person who made it.
 
 ### What the model and user see
 
 The model sees only the asking consumer's eventual tool outcome — allowed, rejected, cancelled, or unavailable — plus the current policy in the runtime-context snapshot; the audit events and the human permission UI are not model context. A `never` switch is announced to the model by a sourced user message, and both policies contribute their complete current meaning to the snapshot.
 
 -----
+
+A high-risk request (risk tier 3, or risk level `high` or `critical`) is approved one time only. The Host dispatches it with `freshApproval`, `resolvePending` returns false for a `session`, `hour`, or `always` answer and keeps the request waiting, and an answerer that grants one of those scopes settles it as `unavailable`. The `never` policy still rejects a high-risk request that did not itself demand a fresh decision.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

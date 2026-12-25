@@ -165,7 +165,7 @@ export interface SidebarRightTabActions {
   bindCommands(commands: SidebarRightTabCommands): () => void
   /**
    * Open a resource from this tab; see `ISidebarRight.openResource`.
-   * @param address - a `dsh-resource://` address.
+   * @param address - an `orsus-resource://` address.
    * @param options - placement and the resource's navigation parameters.
    */
   openResource(address: string, options?: SidebarRightTabPlacement & { readonly params?: SidebarRightResourceParams }): void
@@ -183,8 +183,6 @@ export interface SidebarRightTabActions {
 export interface SidebarRightTabInfo {
   readonly sidebar: {
     readonly expanded: boolean
-    /** Presentation selected by manual mode or viewport width; preserved while collapsed. */
-    readonly fullscreen: boolean
   }
   readonly panel: { readonly id: PaneId }
   readonly tab: TabRecord & {
@@ -195,6 +193,8 @@ export interface SidebarRightTabInfo {
      * expanded titles include inactive tabs. Floats survive collapse.
      */
     readonly visible: boolean
+    /** Whether the body is shown in its own window rather than in the panel. */
+    readonly detached: boolean
     readonly navigation: SidebarRightTabNavigation
     /** Aborted only when the record disappears or this plugin unloads, not on hide or session switch. */
     readonly signal: AbortSignal

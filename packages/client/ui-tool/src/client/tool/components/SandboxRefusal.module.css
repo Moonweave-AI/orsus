@@ -1,0 +1,23 @@
+.refusal {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.refusal > div:has(> button) {
+  display: flex;
+}
+
+/* The refusal looks like the output block of a refused command. */
+.reason {
+  padding-left: var(--dsw-space-3);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-label-regular);
+  overflow-wrap: anywhere;
+}
+
+.status {
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+}

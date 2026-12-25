@@ -19,7 +19,7 @@ import {
 } from './budget_and_cache.ts'
 import {
   type ChatMessage,
-  type EmbeddingSpaceId,
+  type EmbedBatchResult,
   type GenerativeModelRole,
   type JsonSchemaDefinition,
   type JsonSchemaNode,
@@ -167,6 +167,7 @@ export async function fetchJsonWithRetry(params: {
             json = JSON.parse(rawText)
           } catch (cause) {
             throw new ModelGatewayError('HTTP_ERROR', 'Model endpoint returned a non-JSON success response', {
+              status: response.status,
               cause,
             })
           }
@@ -885,25 +886,8 @@ export class LocalWorkerAdapter {
     readonly returnSparse?: boolean | undefined
     readonly rejectOverlong?: boolean | undefined
     readonly deadlineMs?: number | undefined
-  }): Promise<{
-    readonly modelId: string
-    readonly modelRevision: string
-    readonly tokenizerRevision: string
-    readonly chatTemplateHash: string
-    readonly embeddingSpaceId: EmbeddingSpaceId
+  }): Promise<Omit<EmbedBatchResult, 'runId' | 'role' | 'cacheHit' | 'pooling'> & {
     readonly pooling: 'last_valid_token' | 'cls_token'
-    readonly dimensions: number
-    readonly rawDimensions: number
-    readonly normalize: boolean
-    readonly dtype: string
-    readonly device: string
-    readonly vectors: readonly (readonly number[])[]
-    readonly rawNorms: readonly number[]
-    readonly tokenCounts: readonly number[]
-    readonly truncatedIndices: readonly number[]
-    readonly sparseType: 'bge_m3_learned_lexical' | null
-    readonly sparseWeights: readonly Readonly<Record<string, number>>[] | null
-    readonly latencyMs: number
   }> {
     const body: Record<string, unknown> = {
       request_id: params.requestId,
@@ -1229,6 +1213,92 @@ export class LocalWorkerAdapter {
   }
 }
 
+/** Embedding vectors of an OpenAI-compatible response, in the order of their `index` fields. */
+function orderedEmbeddingVectors(json: unknown, endpoint: string, server: string): number[][] {
+  if (!isRecord(json) || !Array.isArray(json.data)) {
+    throw new ModelGatewayError('EMBEDDING_INVARIANT_FAILED', `Invalid ${endpoint} response`)
+  }
+  const rawEntries: readonly unknown[] = json.data
+  const ordered = [...rawEntries].sort((a, b) => {
+    const ia = isRecord(a) && typeof a.index === 'number' ? a.index : 0
+    const ib = isRecord(b) && typeof b.index === 'number' ? b.index : 0
+    return ia - ib
+  })
+  return ordered.map((item) => {
+    if (!isRecord(item) || !Array.isArray(item.embedding)) {
+      throw new ModelGatewayError('EMBEDDING_INVARIANT_FAILED', `Missing embedding vector in ${server} response`)
+    }
+    return item.embedding.map(v => (typeof v === 'number' ? v : Number.NaN))
+  })
+}
+
+/** One cross-encoder score attributed to the candidate at `candIdx`. */
+function crossEncoderItem(candidates: readonly RerankCandidateInput[], candIdx: number, score: number): RerankItemResult {
+  const cand = candidates[candIdx]
+  return {
+    id: cand !== undefined ? cand.id : String(candIdx),
+    rawScore: score,
+    sigmoidScore: 1 / (1 + Math.exp(-score)),
+    yesLogit: null,
+    noLogit: null,
+    truncated: false,
+    pairTokens: 0,
+  }
+}
+
+/** Sort rerank items in place by `(-rawScore, id)`. */
+function sortByScore(items: RerankItemResult[]): void {
+  items.sort((a, b) => (b.rawScore !== a.rawScore ? b.rawScore - a.rawScore : a.id.localeCompare(b.id)))
+}
+
+/**
+ * Project rerank items to the score rows of the memory model port.
+ * @param items - scored candidates.
+ * @returns one row per item, deriving the normalized score when the item carries none.
+ */
+export function rerankPortScores(
+  items: readonly RerankItemResult[],
+): { id: string; raw_logit: number; normalized_score: number }[] {
+  return items.map(item => ({
+    id: item.id,
+    raw_logit: item.rawScore,
+    normalized_score: item.sigmoidScore ?? 1 / (1 + Math.exp(-item.rawScore)),
+  }))
+}
+
+/**
+ * Project a gateway embedding batch onto the retrieval port result.
+ * @param res - Batch returned by the gateway.
+ * @returns Vectors with the space, model and usage they came from.
+ */
+export function embedPortResult(res: {
+  readonly vectors: readonly (readonly number[])[]
+  readonly embeddingSpaceId: string
+  readonly modelId: string
+  readonly modelRevision: string
+  readonly tokenCounts: readonly number[]
+  readonly latencyMs: number
+  readonly cacheHit: boolean
+}): {
+  readonly vectors: readonly (readonly number[])[]
+  readonly embedding_space_id: string
+  readonly model_id: string
+  readonly model_revision: string
+  readonly tokens_used: number
+  readonly latency_ms: number
+  readonly cache_hit: boolean
+} {
+  return {
+    vectors: res.vectors,
+    embedding_space_id: res.embeddingSpaceId,
+    model_id: res.modelId,
+    model_revision: res.modelRevision,
+    tokens_used: res.tokenCounts.reduce((acc, n) => acc + n, 0),
+    latency_ms: res.latencyMs,
+    cache_hit: res.cacheHit,
+  }
+}
+
 /**
  * Call vLLM's `/v1/embeddings` pooling endpoint (Spec Section 9.7.1 [M14]) with client-side vector validation.
  * @param params - vLLM base URL, model ID, input texts, expected dimension, and optional API key.
@@ -1253,21 +1323,7 @@ export async function invokeVllmEmbeddings(params: {
     deadlineMs: params.deadlineMs ?? 30_000,
     transport: params.transport,
   })
-  if (!isRecord(json) || !Array.isArray(json.data)) {
-    throw new ModelGatewayError('EMBEDDING_INVARIANT_FAILED', 'Invalid vLLM /embeddings response')
-  }
-  const rawEntries: readonly unknown[] = json.data
-  const ordered = [...rawEntries].sort((a, b) => {
-    const ia = isRecord(a) && typeof a.index === 'number' ? a.index : 0
-    const ib = isRecord(b) && typeof b.index === 'number' ? b.index : 0
-    return ia - ib
-  })
-  const vectors = ordered.map((item) => {
-    if (!isRecord(item) || !Array.isArray(item.embedding)) {
-      throw new ModelGatewayError('EMBEDDING_INVARIANT_FAILED', 'Missing embedding vector in vLLM response')
-    }
-    return item.embedding.map(v => (typeof v === 'number' ? v : Number.NaN))
-  })
+  const vectors = orderedEmbeddingVectors(json, 'vLLM /embeddings', 'vLLM')
   validateDenseVectors(vectors, params.expectedDim, false)
   return { vectors, latencyMs }
 }
@@ -1308,19 +1364,9 @@ export async function invokeVllmScore(params: {
     if (!isRecord(entry) || typeof entry.score !== 'number' || !Number.isFinite(entry.score)) {
       throw new ModelGatewayError('HTTP_ERROR', 'Invalid score value in vLLM /score response')
     }
-    const candIdx = typeof entry.index === 'number' ? entry.index : idx
-    const cand = params.candidates[candIdx]
-    return {
-      id: cand?.id ?? String(candIdx),
-      rawScore: entry.score,
-      sigmoidScore: 1 / (1 + Math.exp(-entry.score)),
-      yesLogit: null,
-      noLogit: null,
-      truncated: false,
-      pairTokens: 0,
-    }
+    return crossEncoderItem(params.candidates, typeof entry.index === 'number' ? entry.index : idx, entry.score)
   })
-  items.sort((a, b) => (b.rawScore !== a.rawScore ? b.rawScore - a.rawScore : a.id.localeCompare(b.id)))
+  sortByScore(items)
   return { items, latencyMs }
 }
 
@@ -1372,21 +1418,7 @@ export async function invokeLlamaCppEmbeddings(params: {
     transport: params.transport,
   })
 
-  if (!isRecord(json) || !Array.isArray(json.data)) {
-    throw new ModelGatewayError('EMBEDDING_INVARIANT_FAILED', 'Invalid llama-server /v1/embeddings response')
-  }
-  const rawEntries: readonly unknown[] = json.data
-  const ordered = [...rawEntries].sort((a, b) => {
-    const ia = isRecord(a) && typeof a.index === 'number' ? a.index : 0
-    const ib = isRecord(b) && typeof b.index === 'number' ? b.index : 0
-    return ia - ib
-  })
-  const rawVectors = ordered.map((item) => {
-    if (!isRecord(item) || !Array.isArray(item.embedding)) {
-      throw new ModelGatewayError('EMBEDDING_INVARIANT_FAILED', 'Missing embedding vector in llama-server response')
-    }
-    return item.embedding.map(v => (typeof v === 'number' ? v : Number.NaN))
-  })
+  const rawVectors = orderedEmbeddingVectors(json, 'llama-server /v1/embeddings', 'llama-server')
   if (rawVectors.length !== params.texts.length) {
     throw new ModelGatewayError(
       'EMBEDDING_INVARIANT_FAILED',
@@ -1467,18 +1499,8 @@ export async function invokeLlamaCppRerank(params: {
     if (!Number.isFinite(score)) {
       throw new ModelGatewayError('HTTP_ERROR', 'Non-finite score in llama-server /v1/rerank response')
     }
-    const candIdx = typeof entry.index === 'number' ? entry.index : idx
-    const cand = params.candidates[candIdx]
-    return {
-      id: cand !== undefined ? cand.id : String(candIdx),
-      rawScore: score,
-      sigmoidScore: 1 / (1 + Math.exp(-score)),
-      yesLogit: null,
-      noLogit: null,
-      truncated: false,
-      pairTokens: 0,
-    }
+    return crossEncoderItem(params.candidates, typeof entry.index === 'number' ? entry.index : idx, score)
   })
-  items.sort((a, b) => (b.rawScore !== a.rawScore ? b.rawScore - a.rawScore : a.id.localeCompare(b.id)))
+  sortByScore(items)
   return { items, latencyMs }
 }

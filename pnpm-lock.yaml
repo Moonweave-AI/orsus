@@ -317,12 +317,6 @@ importers:
       '@moonweaveai/orsus-cordis-client-runner':
         specifier: workspace:*
         version: link:../../packages/extensions/cordis-client-runner
-      '@moonweaveai/orsus-experimental-agent-team-profile':
-        specifier: workspace:*
-        version: link:../../packages/experimental/agent-team-profile
-      '@moonweaveai/orsus-experimental-auto-review':
-        specifier: workspace:*
-        version: link:../../packages/experimental/auto-review
       '@moonweaveai/orsus-experimental-badge-skill-bundle':
         specifier: workspace:*
         version: link:../../packages/experimental/badge-skill-bundle
@@ -338,9 +332,6 @@ importers:
       '@moonweaveai/orsus-experimental-org-system-profile':
         specifier: workspace:*
         version: link:../../packages/experimental/org-system-profile
-      '@moonweaveai/orsus-experimental-plugin-market-bundle':
-        specifier: workspace:*
-        version: link:../../packages/experimental/plugin-market-bundle
       '@moonweaveai/orsus-experimental-ralph-bundle':
         specifier: workspace:*
         version: link:../../packages/experimental/ralph-bundle
@@ -1653,6 +1644,9 @@ importers:
       '@moonweaveai/orsus-commands':
         specifier: workspace:*
         version: link:../../interaction/commands
+      '@moonweaveai/orsus-compaction':
+        specifier: workspace:*
+        version: link:../../compaction/compaction
       '@moonweaveai/orsus-credentials':
         specifier: workspace:*
         version: link:../../credentials/credentials
@@ -1677,6 +1671,9 @@ importers:
       '@moonweaveai/orsus-remote-mock':
         specifier: workspace:*
         version: link:../../test-support/remote-mock
+      '@moonweaveai/orsus-sandbox-policy':
+        specifier: workspace:*
+        version: link:../../sandbox/sandbox-policy
       '@moonweaveai/orsus-scope':
         specifier: workspace:*
         version: link:../../core/scope
@@ -1719,6 +1716,9 @@ importers:
       '@moonweaveai/orsus-subagent':
         specifier: workspace:*
         version: link:../../subagent/subagent
+      '@moonweaveai/orsus-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
       '@moonweaveai/orsus-tool-present':
         specifier: workspace:*
         version: link:../../deliverables/tool-present
@@ -1758,6 +1758,9 @@ importers:
 
   packages/api/settings-controller:
     dependencies:
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -1780,6 +1783,9 @@ importers:
       '@moonweaveai/orsus-credentials':
         specifier: workspace:*
         version: link:../../credentials/credentials
+      '@moonweaveai/orsus-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
       '@moonweaveai/orsus-mcp-resources':
         specifier: workspace:*
         version: link:../../mcp/mcp-resources
@@ -1795,9 +1801,15 @@ importers:
       '@moonweaveai/orsus-settings':
         specifier: workspace:*
         version: link:../../settings/settings
+      '@moonweaveai/orsus-skill-filesystem':
+        specifier: workspace:*
+        version: link:../../skill/skill-filesystem
       '@moonweaveai/orsus-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
+      '@moonweaveai/orsus-workspace':
+        specifier: workspace:*
+        version: link:../../workspace/workspace
 
   packages/api/space-controller:
     dependencies:
@@ -3217,6 +3229,9 @@ importers:
       '@moonweaveai/orsus-client-ui-sidebar-documentpreview':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-documentpreview
+      '@moonweaveai/orsus-client-ui-sidebar-files':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar-files
       '@moonweaveai/orsus-client-ui-sidebar-right':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-right
@@ -3775,6 +3790,10 @@ importers:
         version: 4.5.7(@types/react@18.3.31)(immer@10.2.0)(react@18.3.1)
 
   packages/client/ui-agent-preset:
+    dependencies:
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -3827,6 +3846,9 @@ importers:
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/orsus-settings':
+        specifier: workspace:*
+        version: link:../../settings/settings
       '@moonweaveai/orsus-util-values':
         specifier: workspace:*
         version: link:../../util/values
@@ -4234,6 +4256,9 @@ importers:
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/orsus-session-turn-outline':
+        specifier: workspace:*
+        version: link:../../session/session-turn-outline
       '@moonweaveai/orsus-settings':
         specifier: workspace:*
         version: link:../../settings/settings
@@ -5127,6 +5152,9 @@ importers:
       '@moonweaveai/orsus-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -5349,9 +5377,6 @@ importers:
       '@moonweaveai/orsus-client-ui-layout':
         specifier: workspace:*
         version: link:../ui-layout
-      '@moonweaveai/orsus-client-ui-plugin-manager':
-        specifier: workspace:*
-        version: link:../ui-plugin-manager
       '@moonweaveai/orsus-client-ui-primitives':
         specifier: workspace:*
         version: link:../ui-primitives
@@ -5416,6 +5441,9 @@ importers:
       '@moonweaveai/orsus-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@moonweaveai/orsus-native-command':
+        specifier: workspace:*
+        version: link:../../util/native-command
       '@moonweaveai/orsus-user-approval':
         specifier: workspace:*
         version: link:../../interaction/user-approval
@@ -6118,6 +6146,69 @@ importers:
         specifier: ^2.9.0
         version: 2.9.0
 
+  packages/client/ui-sidebar-files:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
+      '@moonweaveai/orsus-api-workspace-files':
+        specifier: workspace:*
+        version: link:../../api/workspace-files
+      '@moonweaveai/orsus-client-locale':
+        specifier: workspace:*
+        version: link:../locale
+      '@moonweaveai/orsus-client-shortcuts':
+        specifier: workspace:*
+        version: link:../shortcuts
+      '@moonweaveai/orsus-client-store':
+        specifier: workspace:*
+        version: link:../store
+      '@moonweaveai/orsus-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@moonweaveai/orsus-client-ui-dockkit':
+        specifier: workspace:*
+        version: link:../ui-dockkit
+      '@moonweaveai/orsus-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../ui-primitives
+      '@moonweaveai/orsus-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../ui-renderer
+      '@moonweaveai/orsus-client-ui-session':
+        specifier: workspace:*
+        version: link:../ui-session
+      '@moonweaveai/orsus-client-ui-sidebar-right':
+        specifier: workspace:*
+        version: link:../ui-sidebar-right
+      '@moonweaveai/orsus-client-ui-slots':
+        specifier: workspace:*
+        version: link:../ui-slots
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/orsus-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@moonweaveai/orsus-util-workspace-path':
+        specifier: workspace:*
+        version: link:../../util/workspace-path
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      clsx:
+        specifier: ^2.0.0
+        version: 2.1.1
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
+
   packages/client/ui-sidebar-right:
     devDependencies:
       '@moonweaveai/cordis':
@@ -6288,6 +6379,9 @@ importers:
       '@moonweaveai/orsus-client-locale':
         specifier: workspace:*
         version: link:../locale
+      '@moonweaveai/orsus-client-store':
+        specifier: workspace:*
+        version: link:../store
       '@moonweaveai/orsus-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
@@ -6303,6 +6397,9 @@ importers:
       '@moonweaveai/orsus-client-ui-renderer':
         specifier: workspace:*
         version: link:../ui-renderer
+      '@moonweaveai/orsus-client-ui-settings':
+        specifier: workspace:*
+        version: link:../ui-settings
       '@moonweaveai/orsus-client-ui-sidebar-right':
         specifier: workspace:*
         version: link:../ui-sidebar-right
@@ -6339,6 +6436,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
       '@moonweaveai/orsus-client-store':
         specifier: workspace:*
         version: link:../store
@@ -6516,6 +6616,9 @@ importers:
       '@moonweaveai/orsus-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/orsus-workspace':
         specifier: workspace:*
         version: link:../../workspace/workspace
@@ -6694,6 +6797,9 @@ importers:
       '@moonweaveai/orsus-host-webserver':
         specifier: workspace:*
         version: link:../../host/webserver
+      '@moonweaveai/orsus-member-preferences':
+        specifier: workspace:*
+        version: link:../../settings/member-preferences
       '@moonweaveai/orsus-settings':
         specifier: workspace:*
         version: link:../../settings/settings
@@ -8461,6 +8567,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
       '@moonweaveai/orsus-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
@@ -8476,9 +8585,15 @@ importers:
       '@moonweaveai/orsus-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/orsus-experimental-taint':
+        specifier: workspace:*
+        version: link:../taint
       '@moonweaveai/orsus-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule
@@ -8729,6 +8844,9 @@ importers:
 
   packages/experimental/browser-use-electron-tab:
     dependencies:
+      '@moonweaveai/orsus-native-command':
+        specifier: workspace:*
+        version: link:../../util/native-command
       '@moonweaveai/orsus-util-values':
         specifier: workspace:*
         version: link:../../util/values
@@ -9332,6 +9450,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
       '@moonweaveai/orsus-api-session-controller':
         specifier: workspace:*
         version: link:../../api/session-controller
@@ -9377,12 +9498,27 @@ importers:
       '@moonweaveai/orsus-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
+      '@moonweaveai/orsus-experimental-resident-profile-controller':
+        specifier: workspace:*
+        version: link:../resident-profile-controller
+      '@moonweaveai/orsus-experimental-workspace-comms':
+        specifier: workspace:*
+        version: link:../workspace-comms
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/orsus-subagent':
+        specifier: workspace:*
+        version: link:../../subagent/subagent
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      lucide-react:
+        specifier: 1.76.0
+        version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -9434,6 +9570,69 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
+
+  packages/experimental/client-ui-code-review:
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
+      '@moonweaveai/orsus-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@moonweaveai/orsus-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
+      '@moonweaveai/orsus-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@moonweaveai/orsus-client-ui-layout':
+        specifier: workspace:*
+        version: link:../../client/ui-layout
+      '@moonweaveai/orsus-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@moonweaveai/orsus-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@moonweaveai/orsus-client-ui-sidebar':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar
+      '@moonweaveai/orsus-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@moonweaveai/orsus-client-ui-space':
+        specifier: workspace:*
+        version: link:../../client/ui-space
+      '@moonweaveai/orsus-experimental-client-workspace-store':
+        specifier: workspace:*
+        version: link:../client-workspace-store
+      '@moonweaveai/orsus-experimental-code-review':
+        specifier: workspace:*
+        version: link:../code-review
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
+      '@moonweaveai/orsus-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      lucide-react:
+        specifier: 1.76.0
+        version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -9554,9 +9753,18 @@ importers:
       '@moonweaveai/orsus-entity-ref':
         specifier: workspace:*
         version: link:../../context/entity-ref
+      '@moonweaveai/orsus-experimental-client-ui-home-inbox':
+        specifier: workspace:*
+        version: link:../client-ui-home-inbox
+      '@moonweaveai/orsus-experimental-client-ui-session-workbench':
+        specifier: workspace:*
+        version: link:../client-ui-session-workbench
       '@moonweaveai/orsus-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
+      '@moonweaveai/orsus-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
       '@moonweaveai/orsus-experimental-workspace-comms':
         specifier: workspace:*
         version: link:../workspace-comms
@@ -9572,6 +9780,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      lucide-react:
+        specifier: 1.76.0
+        version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -9702,12 +9913,27 @@ importers:
       '@moonweaveai/orsus-client-ui-sidebar':
         specifier: workspace:*
         version: link:../../client/ui-sidebar
+      '@moonweaveai/orsus-client-ui-sidebar-right':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar-right
+      '@moonweaveai/orsus-client-ui-skill':
+        specifier: workspace:*
+        version: link:../../client/ui-skill
       '@moonweaveai/orsus-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
       '@moonweaveai/orsus-client-ui-space':
         specifier: workspace:*
         version: link:../../client/ui-space
+      '@moonweaveai/orsus-client-ui-tool':
+        specifier: workspace:*
+        version: link:../../client/ui-tool
+      '@moonweaveai/orsus-experimental-automations':
+        specifier: workspace:*
+        version: link:../automations
+      '@moonweaveai/orsus-experimental-client-ui-comms':
+        specifier: workspace:*
+        version: link:../client-ui-comms
       '@moonweaveai/orsus-experimental-client-ui-people':
         specifier: workspace:*
         version: link:../client-ui-people
@@ -9717,9 +9943,15 @@ importers:
       '@moonweaveai/orsus-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
       '@moonweaveai/orsus-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/orsus-experimental-workspace-people':
+        specifier: workspace:*
+        version: link:../workspace-people
       '@moonweaveai/orsus-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
@@ -9783,15 +10015,24 @@ importers:
       '@moonweaveai/orsus-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/orsus-experimental-workspace-knowledge':
+        specifier: workspace:*
+        version: link:../workspace-knowledge
       '@moonweaveai/orsus-util-values':
         specifier: workspace:*
         version: link:../../util/values
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@types/papaparse':
+        specifier: ^5.5.2
+        version: 5.5.2
       lucide-react:
         specifier: 1.76.0
         version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
+      papaparse:
+        specifier: 5.5.3
+        version: 5.5.3
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -9826,6 +10067,9 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/cosmokit':
+        specifier: link:../../../vendor/cosmokit
+        version: link:../../../vendor/cosmokit
       '@moonweaveai/orsus-agent':
         specifier: workspace:*
         version: link:../../core/agent
@@ -9967,6 +10211,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       lucide-react:
         specifier: 1.76.0
         version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
@@ -10140,6 +10387,9 @@ importers:
       '@moonweaveai/orsus-client-locale':
         specifier: workspace:*
         version: link:../../client/locale
+      '@moonweaveai/orsus-client-shortcuts':
+        specifier: workspace:*
+        version: link:../../client/shortcuts
       '@moonweaveai/orsus-client-store':
         specifier: workspace:*
         version: link:../../client/store
@@ -10224,6 +10474,9 @@ importers:
       '@moonweaveai/orsus-user-questions':
         specifier: workspace:*
         version: link:../../interaction/user-questions
+      '@moonweaveai/orsus-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
       '@moonweaveai/orsus-util-values':
         specifier: workspace:*
         version: link:../../util/values
@@ -10282,6 +10535,9 @@ importers:
       '@moonweaveai/orsus-experimental-client-ui-command-palette':
         specifier: workspace:*
         version: link:../client-ui-command-palette
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
       '@moonweaveai/orsus-experimental-memory':
         specifier: workspace:*
         version: link:../memory
@@ -10318,6 +10574,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      lucide-react:
+        specifier: 1.76.0
+        version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -10529,6 +10788,12 @@ importers:
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/orsus-experimental-worktree':
+        specifier: workspace:*
+        version: link:../worktree
+      '@moonweaveai/orsus-jobs':
+        specifier: workspace:*
+        version: link:../../jobs/jobs
       '@moonweaveai/orsus-remote-helper':
         specifier: workspace:*
         version: link:../../ssh/remote-helper
@@ -10553,6 +10818,15 @@ importers:
       '@moonweaveai/orsus-subprocess-local':
         specifier: workspace:*
         version: link:../../subprocess/subprocess-local
+      '@moonweaveai/orsus-tool-todo':
+        specifier: workspace:*
+        version: link:../../todo/tool-todo
+      '@moonweaveai/orsus-util-workspace-path':
+        specifier: workspace:*
+        version: link:../../util/workspace-path
+      '@moonweaveai/orsus-working-directory':
+        specifier: workspace:*
+        version: link:../../session/working-directory
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -10792,6 +11066,97 @@ importers:
         specifier: workspace:*
         version: link:../../util/values
 
+  packages/experimental/code-review:
+    dependencies:
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/orsus-agent-loop':
+        specifier: workspace:*
+        version: link:../../core/agent-loop
+      '@moonweaveai/orsus-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/orsus-agent-preset-registry':
+        specifier: workspace:*
+        version: link:../../preset/agent-preset-registry
+      '@moonweaveai/orsus-api-session-controller':
+        specifier: workspace:*
+        version: link:../../api/session-controller
+      '@moonweaveai/orsus-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
+      '@moonweaveai/orsus-experimental-evidence':
+        specifier: workspace:*
+        version: link:../evidence
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
+      '@moonweaveai/orsus-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
+      '@moonweaveai/orsus-experimental-taint':
+        specifier: workspace:*
+        version: link:../taint
+      '@moonweaveai/orsus-experimental-workspace-domain':
+        specifier: workspace:*
+        version: link:../workspace-domain
+      '@moonweaveai/orsus-experimental-worktree':
+        specifier: workspace:*
+        version: link:../worktree
+      '@moonweaveai/orsus-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/orsus-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
+      '@moonweaveai/orsus-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@moonweaveai/orsus-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+      '@moonweaveai/orsus-subprocess-local':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess-local
+      '@moonweaveai/orsus-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      '@moonweaveai/orsus-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@moonweaveai/orsus-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
+      '@moonweaveai/orsus-working-directory':
+        specifier: workspace:*
+        version: link:../../session/working-directory
+      '@moonweaveai/orsus-workspace':
+        specifier: workspace:*
+        version: link:../../workspace/workspace
+      '@moonweaveai/orsus-workspace-changes':
+        specifier: workspace:*
+        version: link:../../deliverables/workspace-changes
+
   packages/experimental/computer-use-cua-driver-mcp:
     dependencies:
       '@moonweaveai/orsus-mcp-client':
@@ -10978,6 +11343,9 @@ importers:
       '@moonweaveai/orsus-agent':
         specifier: workspace:*
         version: link:../../core/agent
+      '@moonweaveai/orsus-agent-loop':
+        specifier: workspace:*
+        version: link:../../core/agent-loop
       '@moonweaveai/orsus-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
@@ -11008,6 +11376,9 @@ importers:
       '@moonweaveai/orsus-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
+      '@moonweaveai/orsus-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@moonweaveai/orsus-user-approval':
         specifier: workspace:*
         version: link:../../interaction/user-approval
@@ -11869,6 +12240,9 @@ importers:
       '@moonweaveai/orsus-home-paths':
         specifier: workspace:*
         version: link:../../util/home-paths
+      '@moonweaveai/orsus-ptc-runtime-node':
+        specifier: workspace:*
+        version: link:../../ptc-runtime/ptc-runtime-node
       '@moonweaveai/orsus-ssh':
         specifier: workspace:*
         version: link:../../ssh/ssh
@@ -12317,6 +12691,9 @@ importers:
       '@moonweaveai/orsus-util-time':
         specifier: workspace:*
         version: link:../../util/time
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -12485,6 +12862,149 @@ importers:
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2
+
+  packages/experimental/integration-apps:
+    dependencies:
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
+      fast-xml-parser:
+        specifier: 5.11.1
+        version: 5.11.1
+      imapflow:
+        specifier: 2.12.2
+        version: 2.12.2
+      nodemailer:
+        specifier: 10.6.3
+        version: 10.6.3
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      tsdav:
+        specifier: 2.5.2
+        version: 2.5.2(supports-color@10.2.2)
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
+  packages/experimental/integrations:
+    dependencies:
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-timeout':
+        specifier: workspace:*
+        version: link:../../util/timeout
+      '@moonweaveai/orsus-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/cordis-plugin-loader':
+        specifier: workspace:~
+        version: link:../../../vendor/loader
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/orsus-agent-loop':
+        specifier: workspace:*
+        version: link:../../core/agent-loop
+      '@moonweaveai/orsus-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/orsus-authorization':
+        specifier: workspace:*
+        version: link:../../credentials/authorization
+      '@moonweaveai/orsus-client-connection':
+        specifier: workspace:*
+        version: link:../../client/connection
+      '@moonweaveai/orsus-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@moonweaveai/orsus-credentials-local':
+        specifier: workspace:*
+        version: link:../../credentials/credentials-local
+      '@moonweaveai/orsus-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
+      '@moonweaveai/orsus-experimental-duty':
+        specifier: workspace:*
+        version: link:../duty
+      '@moonweaveai/orsus-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/orsus-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
+      '@moonweaveai/orsus-experimental-taint':
+        specifier: workspace:*
+        version: link:../taint
+      '@moonweaveai/orsus-experimental-workspace-domain':
+        specifier: workspace:*
+        version: link:../workspace-domain
+      '@moonweaveai/orsus-host-webserver':
+        specifier: workspace:*
+        version: link:../../host/webserver
+      '@moonweaveai/orsus-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/orsus-schedule':
+        specifier: workspace:*
+        version: link:../../schedule/schedule
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/orsus-settings':
+        specifier: workspace:*
+        version: link:../../settings/settings
+      '@moonweaveai/orsus-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
+      '@moonweaveai/orsus-storage':
+        specifier: workspace:*
+        version: link:../../storage/storage
+      '@moonweaveai/orsus-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@moonweaveai/orsus-storage-sqlite':
+        specifier: workspace:*
+        version: link:../../storage/storage-sqlite
+      '@moonweaveai/orsus-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      '@moonweaveai/orsus-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@moonweaveai/orsus-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
 
   packages/experimental/intervention:
     dependencies:
@@ -12875,6 +13395,10 @@ importers:
         version: link:../../util/values
 
   packages/experimental/memory-embedded:
+    dependencies:
+      '@moonweaveai/orsus-experimental-memory-math':
+        specifier: workspace:*
+        version: link:../memory-math
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -12901,6 +13425,9 @@ importers:
 
   packages/experimental/memory-pg:
     dependencies:
+      '@moonweaveai/orsus-experimental-memory-math':
+        specifier: workspace:*
+        version: link:../memory-math
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -12954,6 +13481,9 @@ importers:
       '@moonweaveai/orsus-experimental-screen-session':
         specifier: workspace:*
         version: link:../screen-session
+      '@moonweaveai/orsus-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -13084,6 +13614,70 @@ importers:
         specifier: ^5.8.2
         version: 5.9.3
 
+  packages/experimental/openui:
+    dependencies:
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      '@openuidev/lang-core':
+        specifier: 1.3.1
+        version: 1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(zod@4.4.3)
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
+      '@moonweaveai/orsus-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@moonweaveai/orsus-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
+      '@moonweaveai/orsus-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@moonweaveai/orsus-client-ui-chat':
+        specifier: workspace:*
+        version: link:../../client/ui-chat
+      '@moonweaveai/orsus-client-ui-conversation':
+        specifier: workspace:*
+        version: link:../../client/ui-conversation
+      '@moonweaveai/orsus-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@moonweaveai/orsus-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@moonweaveai/orsus-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
+      '@moonweaveai/orsus-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@openuidev/react-lang':
+        specifier: 1.3.1
+        version: 1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(zod@4.4.3)
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
+
   packages/experimental/org:
     dependencies:
       '@moonweaveai/orsus-brand':
@@ -13195,6 +13789,9 @@ importers:
       '@moonweaveai/orsus-experimental-client-ui-agent-team':
         specifier: workspace:*
         version: link:../client-ui-agent-team
+      '@moonweaveai/orsus-experimental-client-ui-code-review':
+        specifier: workspace:*
+        version: link:../client-ui-code-review
       '@moonweaveai/orsus-experimental-client-ui-command-palette':
         specifier: workspace:*
         version: link:../client-ui-command-palette
@@ -13237,6 +13834,9 @@ importers:
       '@moonweaveai/orsus-experimental-client-workspace-store':
         specifier: workspace:*
         version: link:../client-workspace-store
+      '@moonweaveai/orsus-experimental-code-review':
+        specifier: workspace:*
+        version: link:../code-review
       '@moonweaveai/orsus-experimental-computer-use-env':
         specifier: workspace:*
         version: link:../computer-use-env
@@ -13288,6 +13888,12 @@ importers:
       '@moonweaveai/orsus-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
+      '@moonweaveai/orsus-experimental-integration-apps':
+        specifier: workspace:*
+        version: link:../integration-apps
+      '@moonweaveai/orsus-experimental-integrations':
+        specifier: workspace:*
+        version: link:../integrations
       '@moonweaveai/orsus-experimental-intervention':
         specifier: workspace:*
         version: link:../intervention
@@ -13303,6 +13909,9 @@ importers:
       '@moonweaveai/orsus-experimental-objectives':
         specifier: workspace:*
         version: link:../objectives
+      '@moonweaveai/orsus-experimental-openui':
+        specifier: workspace:*
+        version: link:../openui
       '@moonweaveai/orsus-experimental-org':
         specifier: workspace:*
         version: link:../org
@@ -13683,9 +14292,6 @@ importers:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
-      zod:
-        specifier: 4.4.3
-        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
@@ -13793,6 +14399,9 @@ importers:
       '@moonweaveai/orsus-util-time':
         specifier: workspace:*
         version: link:../../util/time
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -13824,6 +14433,9 @@ importers:
 
   packages/experimental/pack-hardware:
     dependencies:
+      '@modelcontextprotocol/server':
+        specifier: 2.2.0
+        version: 2.2.0
       '@moonweaveai/orsus-experimental-bench':
         specifier: workspace:*
         version: link:../bench
@@ -13837,9 +14449,6 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
-      '@modelcontextprotocol/server':
-        specifier: 2.2.0
-        version: 2.2.0
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
@@ -13976,6 +14585,9 @@ importers:
       '@moonweaveai/orsus-util-time':
         specifier: workspace:*
         version: link:../../util/time
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -14268,6 +14880,12 @@ importers:
       '@moonweaveai/orsus-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/orsus-experimental-workspace-knowledge':
+        specifier: workspace:*
+        version: link:../workspace-knowledge
+      '@moonweaveai/orsus-experimental-workspace-work':
+        specifier: workspace:*
+        version: link:../workspace-work
       '@moonweaveai/orsus-fs':
         specifier: workspace:*
         version: link:../../fs/fs
@@ -14283,6 +14901,9 @@ importers:
       '@moonweaveai/orsus-skill':
         specifier: workspace:*
         version: link:../../skill/skill
+      '@moonweaveai/orsus-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/orsus-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
@@ -14967,6 +15588,9 @@ importers:
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/orsus-timeout':
+        specifier: workspace:*
+        version: link:../../util/timeout
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -16158,6 +16782,9 @@ importers:
       '@noble/hashes':
         specifier: ^2.4.0
         version: 2.4.0
+      '@sqlite.org/sqlite-wasm':
+        specifier: 3.55.0-build1
+        version: 3.55.0-build1
       '@yarnpkg/parsers':
         specifier: ^3.1.0
         version: 3.1.0
@@ -16341,6 +16968,9 @@ importers:
       '@moonweaveai/orsus-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/orsus-experimental-client-ui-session-workbench':
+        specifier: workspace:*
+        version: link:../client-ui-session-workbench
       '@moonweaveai/orsus-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
@@ -16499,12 +17129,30 @@ importers:
       '@moonweaveai/orsus-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain
+      '@moonweaveai/orsus-fs':
+        specifier: workspace:*
+        version: link:../../fs/fs
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@moonweaveai/orsus-space':
         specifier: workspace:*
         version: link:../../workspace/space
+      '@moonweaveai/orsus-storage':
+        specifier: workspace:*
+        version: link:../../storage/storage
       '@moonweaveai/orsus-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
+      '@moonweaveai/orsus-storage-json':
+        specifier: workspace:*
+        version: link:../../storage/storage-json
+      '@moonweaveai/orsus-storage-sqlite':
+        specifier: workspace:*
+        version: link:../../storage/storage-sqlite
+      '@moonweaveai/orsus-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@moonweaveai/orsus-workspace':
         specifier: workspace:*
         version: link:../../workspace/workspace
@@ -16682,6 +17330,9 @@ importers:
       '@moonweaveai/orsus-session-projection':
         specifier: workspace:*
         version: link:../../session/session-projection
+      '@moonweaveai/orsus-subagent':
+        specifier: workspace:*
+        version: link:../../subagent/subagent
       '@moonweaveai/orsus-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
@@ -19103,6 +19754,9 @@ importers:
       '@moonweaveai/orsus-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/orsus-client-ui-workspace':
+        specifier: workspace:*
+        version: link:../../client/ui-workspace
       '@moonweaveai/orsus-commands':
         specifier: workspace:*
         version: link:../../interaction/commands
@@ -25686,6 +26340,45 @@ packages:
     resolution: {integrity: sha512-eSYWTm620tTk45EKSedaUL8MFYI8hW164hIXsgIHyxu3VobUB3fFCu5t0hQby6OoWRPsG1KkKUG2M5UadiLiVg==}
     engines: {node: '>=14'}
 
+  '@openuidev/devtools@0.3.2':
+    resolution: {integrity: sha512-ToTW6bDbCrz5pmPmtZ7tXddTBcE5R4D+pRyuyuF1cT3T2XhbwYfwMWF+Fpq+Fl9USNwUxWkMSSeiajtNbRbkOQ==}
+    peerDependencies:
+      '@openuidev/observability': '>=0.0.4 <0.1.0'
+      '@openuidev/react-lang': '>=1.0.0 <2.0.0'
+      react: ^18.3.1 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@openuidev/react-lang':
+        optional: true
+
+  '@openuidev/lang-core@1.3.1':
+    resolution: {integrity: sha512-WHUbbaW6DCOYY6Zsf9bSqfF94L9uGv5brqU/6yo1bdoeIfrSuI0S67E+yDgWI/BqYiEaT84tLtCJOQssWoFZRw==}
+    peerDependencies:
+      '@modelcontextprotocol/sdk': '>=1.0.0'
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/sdk':
+        optional: true
+
+  '@openuidev/observability@0.0.4':
+    resolution: {integrity: sha512-4fjIrWu3TqTlfDE/m7cG10CH1vV7wQk5GPwMOmXeF9vJtkg92dg4Bdk3AjKgud7H7Xypwwjgt52VcLGZCE2CJQ==}
+
+  '@openuidev/react-lang@1.3.1':
+    resolution: {integrity: sha512-KifCc57L4b982XMKE6FZqFCX8d5n/BlC6sk22gj9ZrC3r3YBKa4Xfgamd9hslPT8poKARTvwbpYQfJB+JLg2wA==}
+    peerDependencies:
+      '@modelcontextprotocol/sdk': '>=1.0.0'
+      react: '*'
+      react-dom: '*'
+      react-native: '*'
+      zod: ^3.25.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/sdk':
+        optional: true
+      react-dom:
+        optional: true
+      react-native:
+        optional: true
+
   '@oxc-project/types@0.135.0':
     resolution: {integrity: sha512-wR+xRdFkUBMvcAjBJ2q2kcZM6d+DKu2NgoOyxZgYwZdLhmiv6+rnO8PZ/P68kMiZtIKm+pW7zyEJ4kSOs0vo+Q==}
 
@@ -26569,6 +27262,10 @@ packages:
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
+
+  '@sqlite.org/sqlite-wasm@3.55.0-build1':
+    resolution: {integrity: sha512-2ajHNbyUy2uYQRSRJzHOV/AofeV2Cf0EuXg/3oCvlvJa7QXurx2BEn5YiDsCpnUcilXbtc178Tf5um1ZpYZ5BA==}
+    engines: {node: '>=22'}
 
   '@stablelib/base64@1.0.1':
     resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
@@ -27504,6 +28201,9 @@ packages:
 
   aws4@1.13.2:
     resolution: {integrity: sha512-lHe62zvbTB5eEABUVi/AwVh0ZKY9rMMDhmm+eeyuuUQbQ3+J+fONVQOZyj+DdrvD4BY33uYniyRJ4UJIaSKAfw==}
+
+  aws4fetch@1.0.20:
+    resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
 
   axios@1.21.0:
     resolution: {integrity: sha512-YCzXMB53Q9PZBsh7yN7wtapit4WepwcHS2fP8QhGsBxSz5YtgYobV7GGlWlAJi+RxfU77GQTQi2DSLUma42EYA==}
@@ -29664,6 +30364,11 @@ packages:
   lru-cache@6.0.0:
     resolution: {integrity: sha512-Jo6dJ04CmSjuznwJSS3pUeWmd/H0ffTlkXXgwZi+eq1UCmqQwCh+eLsYOYCwY991i2Fah4h1BEMCx4qThGbsiA==}
     engines: {node: '>=10'}
+
+  lucide-react@0.575.0:
+    resolution: {integrity: sha512-VuXgKZrk0uiDlWjGGXmKV6MSk9Yy4l10qgVvzGn2AWBx1Ylt0iBexKOAoA6I7JO3m+M9oeovJd3yYENfkUbOeg==}
+    peerDependencies:
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   lucide-react@1.76.0:
     resolution: {integrity: sha512-wRVHt2Xf64GXndB4rQOY9+3Wy9oJ59HDMYv6vwhT0hpSwUxQhG/RM9YijnOmvmIQ+VI/n+1V/FKd6gP4XL2aBQ==}
@@ -34265,6 +34970,34 @@ snapshots:
 
   '@opentelemetry/semantic-conventions@1.43.0': {}
 
+  '@openuidev/devtools@0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(zod@4.4.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      '@openuidev/observability': 0.0.4
+      lucide-react: 0.575.0(react@18.3.1)
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+    optionalDependencies:
+      '@openuidev/react-lang': 1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(zod@4.4.3)
+
+  '@openuidev/lang-core@1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(zod@4.4.3)':
+    dependencies:
+      zod: 4.4.3
+    optionalDependencies:
+      '@modelcontextprotocol/sdk': 1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3)
+
+  '@openuidev/observability@0.0.4': {}
+
+  '@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(zod@4.4.3)':
+    dependencies:
+      '@openuidev/devtools': 0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(zod@4.4.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@openuidev/lang-core': 1.3.1(@modelcontextprotocol/sdk@1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(zod@4.4.3)
+      '@openuidev/observability': 0.0.4
+      react: 18.3.1
+      zod: 4.4.3
+    optionalDependencies:
+      '@modelcontextprotocol/sdk': 1.31.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3)
+      react-dom: 18.3.1(react@18.3.1)
+
   '@oxc-project/types@0.135.0': {}
 
   '@oxc-project/types@0.148.0': {}
@@ -34842,6 +35575,8 @@ snapshots:
       tslib: 2.8.1
 
   '@speed-highlight/core@1.2.24': {}
+
+  '@sqlite.org/sqlite-wasm@3.55.0-build1': {}
 
   '@stablelib/base64@1.0.1': {}
 
@@ -35999,6 +36734,8 @@ snapshots:
   aws-sign2@0.7.0: {}
 
   aws4@1.13.2: {}
+
+  aws4fetch@1.0.20: {}
 
   axios@1.21.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
@@ -38405,6 +39142,10 @@ snapshots:
     dependencies:
       yallist: 4.0.0
 
+  lucide-react@0.575.0(react@18.3.1):
+    dependencies:
+      react: 18.3.1
+
   lucide-react@1.76.0(@types/react@18.3.31)(react@18.3.1):
     dependencies:
       react: 18.3.1
@@ -40454,6 +41195,13 @@ snapshots:
   tsconfck@3.1.6(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
+
+  tsdav@2.5.2(supports-color@10.2.2):
+    dependencies:
+      debug: 4.4.3(supports-color@10.2.2)
+      xml-js: 1.6.11
+    transitivePeerDependencies:
+      - supports-color
 
   tsdav@2.5.2(supports-color@9.4.0):
     dependencies:

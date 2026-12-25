@@ -10,9 +10,11 @@ import type { AppleNewsArticleId } from '../src/apple-news-native-provider.ts'
 import { AppleNewsCachedFollowingAccount, AppleNewsNotFollowedError, createAppleNewsFollowingCacheSystem,
   decodeAppleNewsFollowingStore, parseAppleNewsFollowingMembership,
   type AppleNewsFollowingCacheSystem } from '../src/apple-news-following-cache-provider.ts'
+import { DECODER_LIMIT_MS, startOsascriptOnce } from './apple-news-osascript.ts'
 
 vi.mock('node:os', async () => ({ ...await vi.importActual<typeof import('node:os')>('node:os'), userInfo: vi.fn() }))
-const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 15_000 }
+startOsascriptOnce()
+const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: DECODER_LIMIT_MS }
 const channel = brandString<AppleNewsChannelId>('Tabcdefghijklmnopqrstuv')
 const article = brandString<AppleNewsArticleId>('Aabcdefghijklmnopqrstuv')
 const signal = () => new AbortController().signal

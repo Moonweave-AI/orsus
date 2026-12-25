@@ -19,7 +19,7 @@ it('carries selected instances and private account scopes through the built Host
   if (selected === undefined) throw new Error('Missing Discourse catalog source')
   const source = brandString<FeedSourceId>(selected.id)
   const instances = ['https://alpha.example', 'https://beta.example']
-  const root = await mkdtemp(join(tmpdir(), 'dsh-built-feed-host-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-built-feed-host-'))
   let host: DesktopHostProcess | undefined
   try {
     const directory = join(root, 'node_modules', '@moonweaveai', 'orsus-desktop-host')

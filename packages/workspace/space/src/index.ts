@@ -14,7 +14,7 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { posix, win32 } from 'node:path'
 import { hostname } from 'node:os'
 import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
-import { Context, Service } from '@moonweaveai/cordis'
+import { Context, Service, symbols } from '@moonweaveai/cordis'
 import type { Domain, DomainTransaction, KvTable } from '@moonweaveai/orsus-storage-domain'
 import { readNativeCommand, runNativeCommand as executeNativeCommand, type NativeCommandRequest, type NativeCommandRecord } from './native-commands.ts'
 import type { RunExecutionResource, RunArtifactRecord, RunArtifactInput, RunWritePreconditions, RunRevalidationPreconditions } from './run-resources.ts'
@@ -40,16 +40,16 @@ import { VerificationTargetId, type VerificationAttemptId, type VerificationCase
 import { currentTaskAcceptance, acceptanceRequirementDigest, historicalTaskAcceptance, taskWorkingCopyDrift, taskEvidenceBindingMatches,
   type TaskWorkingCopyDrift, type TaskAcceptanceInput, type TaskAcceptanceState, type TaskHistoricalAcceptanceState, type TaskAcceptanceBaselineResolver, sameEvidencePins } from './task-acceptance.ts'
 import { WorkstreamLedger } from './workstream-ledger.ts'
-import { PublicDocumentLinks, revokeDocumentLinks, revokeSpaceDocumentLinks, spacePublicDocuments } from './public-document-links.ts'
+import { deletePublicComments, type PublicComment, PublicDocumentLinks, revokeDocumentLinks, revokeSpaceDocumentLinks, spacePublicDocuments } from './public-document-links.ts'
 export { PublicDocumentLinkError, spacePublicDocuments } from './public-document-links.ts'
-import type { PublicDocumentLinkRecord } from './public-document-link-record.ts'
+import type { PublicCommentRecord, PublicDocumentLinkRecord } from './public-document-link-record.ts'
 import { phaseTaskEvidencePrerequisites } from './phase-task-prerequisites.ts'
 import type { ProjectApplyRequest, ProjectOverview, ProjectRecord, PlanApplyRequest, StructuredPlanRequestReceipt,
   StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
 import { mentionedAgent } from './mention.ts'
 import { DEFAULT_TRASH_RETENTION_DAYS, DocsStateError, blockAuthors as attributeBlockAuthors, normalizeSpaceName,
   type BlockAuthor } from './page-docs.ts'
-import { ACCESS_LEVEL_ACTIONS, type AccessRequestRecord } from './access-requests.ts'
+import { ACCESS_LEVEL_ACTIONS, type AccessRequestRecord, type AccessTargetKind } from './access-requests.ts'
 import { introducedReferences, pageReferenceOccurrences, parseContentReferenceLink, spaceContentAnchor } from './references.ts'
 import { removeSpaceBlob, writeSpaceBlob } from './blob-file.ts'
 import { UndoOperations, pageInverseInput, type UndoCommand, type UndoHandler } from './undo.ts'
@@ -129,7 +129,7 @@ import type { ActivityEntry, BulkTaskItemResult, BulkTaskRequest, BulkTaskResult
   PropertyOptionRemoveRequest, PropertyOptionResult, PropertyOptionSaveRequest, StopAttemptRequest } from './work-types.ts'
 import { ViewKindRegistry, type ViewKindSpec } from './view-config.ts'
 import type { RecordRunReview, RecordRunPreparation, PropertyDefinitionResult, RemovePropertyDefinitionResult, PropertyValueResult,
-  PageRevisionsPage, TeamMessageRequest, TeamActivityPage, ActivityOriginAccess, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
+  PageRevisionsPage, TeamMessageRequest, TeamActivity, TeamActivityPage, ActivityOriginAccess, ActivityQuoteRule, PropertyDefinitionRequest, RemovePropertyDefinitionRequest, ReadResult, SessionBinding, SessionLocation, SpaceSnapshot, SpaceStats } from './public-types.ts'
 
 export type { AgentAvatar, AgentRecord, BlobRecord, CommentRecord, GrantRecord, MemberRecord, PageRecord, RevisionRecord,
   SpaceRecord } from './spec.ts'
@@ -173,7 +173,9 @@ export { pageMutationRevision } from './mutation.ts'
 export { STANDARD_TASK_PROPERTIES, STANDARD_TASK_PROPERTY_IDS } from './standard-task-properties.ts'
 export type { UndoCommand, UndoHandler } from './undo.ts'
 export type { PageWritePreconditions, SpaceWritePreconditions } from './mutation.ts'
+export { mayActInSession, mayRestoreSession, mayStopSession } from './session-rights.ts'
 export { SpaceRootService, sanitizeSpaceRootSegment } from './space-root.ts'
+export { workspaceRecordId, workspaceRecordPath, type WorkspaceRecordFields } from './workspace-record.ts'
 export type {
   ResolvedSpaceRoot, ResolveSpaceDirSyncOptions, SpaceFsTouchedEvent, SpaceRootPathMatch, SpaceRootSpacePort,
 } from './space-root.ts'
@@ -338,6 +340,21 @@ export interface CommentMentioned {
   readonly page: PageRecord & { readonly id: string }
 }
 
+/** A message that a person wrote in a chat group. Direct messages are private and are not announced. */
+export interface GroupMessagePosted {
+  readonly messageId: string
+  readonly groupId: string
+  /** Name of the group. */
+  readonly groupName: string
+  /** Principal of the author. */
+  readonly authorId: string
+  readonly text: string
+  /** Epoch milliseconds. */
+  readonly at: number
+  /** Ids of the people and agents in the group now. Only they may learn the text. */
+  readonly memberIds: readonly string[]
+}
+
 /** One durable record change that automation engines may react to. */
 export interface SpaceRecordEvent {
   /** Space that owns the page. */
@@ -424,16 +441,27 @@ declare module '@moonweaveai/cordis' {
     'space/comment-mentioned'(payload: CommentMentioned): void
     /**
      * A space record changed after a durable write.
-     * @param payload - the space and why it changed.
+     * @param payload - the space and why it changed; `accessKept` when a page update left who may open the page unchanged.
      * @mode emit
      */
-    'space/changed'(payload: { readonly spaceId: string; readonly reason: string; readonly rename?: ProjectRename }): void
+    'space/changed'(payload: {
+      readonly spaceId: string
+      readonly reason: string
+      readonly rename?: ProjectRename
+      readonly accessKept?: true
+    }): void
     /**
      * A page was created, changed status, changed a property, or received a comment. Emitted after the durable write.
      * @param payload - the change and its actor.
      * @mode emit
      */
     'space/record-event'(payload: SpaceRecordEvent): void
+    /**
+     * A person wrote a message in a chat group. Emitted after the durable write.
+     * @param payload - the message and who may read it.
+     * @mode emit
+     */
+    'space/group-message'(payload: GroupMessagePosted): void
     /**
      * Membership was durably removed. Listeners start immediately and cannot block removal.
      * @param payload - the removed membership identity.
@@ -492,6 +520,7 @@ export interface DeletedPageSnapshot {
   readonly grants: readonly (readonly [string, GrantRecord])[]
   readonly publicLinks: readonly (readonly [string, PublicDocumentLinkRecord])[]
   readonly publicLinkPointers: readonly (readonly [string, string])[]
+  readonly publicComments: readonly (readonly [string, PublicCommentRecord])[]
 }
 
 /** A new project link whose target is missing, or whose owning service is not installed. Nothing was stored. */
@@ -558,6 +587,15 @@ interface RevisionOptions {
 }
 
 /**
+ * The registry behind the proxy that Cordis gives each caller. The proxy rebinds `ctx` on every property read, which
+ * costs far more than the read itself. A synchronous read of stored rows needs no caller context.
+ */
+function registryOf(registry: SpaceRegistry): SpaceRegistry {
+  const original: unknown = Reflect.get(registry, symbols.original)
+  return original instanceof SpaceRegistry ? original : registry
+}
+
+/**
  * Durable pages, revisions, comments, agents, grants, and blobs for product spaces.
  */
 export default class SpaceRegistry extends Service {
@@ -565,6 +603,7 @@ export default class SpaceRegistry extends Service {
 
   private domain?: Domain<typeof spaceDomainSpec>
   private publicDocuments?: PublicDocumentLinks
+  private readonly accessTargets = new Map<'file' | 'session', (spaceId: string, id: string) => string | undefined>()
 
   private nativeCommands?: KvTable<string, NativeCommandRecord>
   private acceptanceOutbox?: AcceptanceOutbox
@@ -590,6 +629,7 @@ export default class SpaceRegistry extends Service {
   private acceptances?: KvTable<string, AcceptanceRecord>
   private readonly acceptanceBaselines = new Set<TaskAcceptanceBaselineResolver>()
   private readonly activityOriginReaders = new Set<ActivityOriginAccess>()
+  private readonly activityQuoteRules = new Set<ActivityQuoteRule>()
   private readonly undoOperations = (() => {
     const operations = new UndoOperations()
     const page = (restore: boolean): UndoHandler => {
@@ -657,7 +697,7 @@ export default class SpaceRegistry extends Service {
   protected async [Service.init](): Promise<void> {
     const domain = await this.ctx.storageDomain.open(spaceDomainSpec, spaceReferenceMigration)
     this.domain = domain
-    this.publicDocuments = new PublicDocumentLinks(domain)
+    this.publicDocuments = new PublicDocumentLinks(domain, (spaceId) => { this.changed(spaceId, 'public-comment') })
     this.ctx.effect(() => async () => {
       this.stopping = true
       await this.acceptanceOutbox?.close()
@@ -1478,7 +1518,8 @@ export default class SpaceRegistry extends Service {
           await this.settleAssignment(page.spaceId, pageId, { shared: next.title })
         }
         if (input.title !== undefined && input.title !== page.title) await this.addNotice(page.spaceId, pageId, 'update', input.title)
-        this.changed(page.spaceId, 'page-updated')
+        this.changed(page.spaceId, 'page-updated', next.parentId === page.parentId && next.aclMode === page.aclMode
+          && next.assigneeAgentId === page.assigneeAgentId)
         return { id: pageId, ...stored }
       } catch (error) {
         try {
@@ -2016,6 +2057,7 @@ export default class SpaceRegistry extends Service {
           purgedAt: revision.createdAt, headRevisionId: revision.id }
         await this.requireDomain().transaction((tx) => {
           revokeDocumentLinks(tx, pageId, true)
+          deletePublicComments(tx, pageId)
           tx.table('pages').put(pageId, next)
         })
         if (parentWrites === undefined) {
@@ -2077,7 +2119,9 @@ export default class SpaceRegistry extends Service {
       const link = domain.table('public_document_links').get(digest)
       if (link !== undefined) publicLinks.push([digest, structuredClone(link)])
     }
-    return { pageId, page: structuredClone(page), agents, revisions, comments, grants, publicLinks, publicLinkPointers }
+    const publicComments = [...domain.table('public_comments').entries()].filter(([, row]) => row.pageId === pageId)
+      .map(([id, row]) => [id, structuredClone(row)] as const)
+    return { pageId, page: structuredClone(page), agents, revisions, comments, grants, publicLinks, publicLinkPointers, publicComments }
   }
 
   /**
@@ -2093,6 +2137,7 @@ export default class SpaceRegistry extends Service {
       for (const [grantId, grant] of snapshot.grants) tx.table('grants').put(grantId, structuredClone(grant))
       for (const [digest, link] of snapshot.publicLinks) tx.table('public_document_links').put(digest, structuredClone(link))
       for (const [docPageId, digest] of snapshot.publicLinkPointers) tx.table('public_document_links_by_page').put(docPageId, digest)
+      for (const [commentId, comment] of snapshot.publicComments) tx.table('public_comments').put(commentId, structuredClone(comment))
     })
     this.changed(snapshot.page.spaceId, 'page-restored')
   }
@@ -2129,6 +2174,7 @@ export default class SpaceRegistry extends Service {
       }
       for (const grantId of grantIds) tx.table('grants').delete(grantId)
       revokeDocumentLinks(tx, pageId, true)
+      deletePublicComments(tx, pageId)
       tx.table('pages').delete(pageId)
     })
     this.changed(page.spaceId, 'page-deleted')
@@ -2195,11 +2241,12 @@ export default class SpaceRegistry extends Service {
    * List manual actions for a human assignment under current membership and page access.
    * Assignment delegates status updates only; explicit restrictions and revoked membership still apply.
    * @param pageId - visible human-owned task without a native execution history.
-   * @param actorId - assigned person or independent reviewer.
+   * @param requested - assigned person or independent reviewer.
    * @returns actions permitted by the current task stage and permissions.
    */
-  humanTaskActions(pageId: string, actorId: string): readonly ('start' | 'submit' | 'accept')[] {
+  humanTaskActions(pageId: string, requested: string): readonly ('start' | 'submit' | 'accept')[] {
     const page = this.requirePage(pageId)
+    const actorId = this.localPrincipal(requested, page.spaceId)
     const meta = this.requireTaskMeta().get(pageId)
     const ownerId = meta?.ownerPrincipalId
     const owner = ownerId == null ? undefined : this.getPrincipal(ownerId)
@@ -2284,16 +2331,20 @@ export default class SpaceRegistry extends Service {
    * Explicit directory mentions take precedence over legacy `@name` matching.
    * A removed AI member cannot be selected or trigger a reply through text matching.
    * @param input - comment, fixed attachment revisions, and optional parent/selection.
+   * @param accessId - principal whose page access is checked, for a trusted Host caller whose author has no page
+   * access of its own; `input.authorId` stays the stored author.
    * @returns the stored comment and whether an AI reply was requested.
    */
-  async addComment(input: AddCommentInput): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }> {
+  async addComment(
+    input: AddCommentInput, accessId: string = input.authorId,
+  ): Promise<{ comment: Stored<CommentRecord>; mentioned: boolean }> {
     return this.exclusive(`comments:${input.pageId}`, async () => {
       const { page, agents, mentionedPrincipalIds, agent, stored } = await this.ready(this.domain).transaction((tx) => {
         const page = this.requirePage(input.pageId)
         if (page.lifecycle !== 'active') throw new SpaceStateError('page/forbidden', 'the discussion page is not active')
         this.requireRevisionOnPage(input.revisionId, input.pageId)
-        this.assertPageAction(input.pageId, input.authorId, 'comment')
-        this.assertPageAction(input.pageId, input.authorId, 'read', input.revisionId)
+        this.assertPageAction(input.pageId, accessId, 'comment')
+        this.assertPageAction(input.pageId, accessId, 'read', input.revisionId)
         const parent = input.parentId == null ? null : this.requireComment(input.parentId)
         if (parent !== null && (parent.pageId !== input.pageId || parent.revisionId !== input.revisionId)) {
           throw new SpaceStateError('page/forbidden', 'a reply must retain its parent page and revision')
@@ -2309,7 +2360,7 @@ export default class SpaceRegistry extends Service {
             throw new SpaceStateError('page/forbidden', 'a comment attachment must be available in this space')
           }
           this.requireRevisionOnPage(attachment.revisionId, attachment.pageId)
-          this.assertPageAction(attachment.pageId, input.authorId, 'read', attachment.revisionId)
+          this.assertPageAction(attachment.pageId, accessId, 'read', attachment.revisionId)
         }
         const sourceSelection = parent?.selection ?? input.selection ?? null
         const selection = sourceSelection === null ? null : { quote: sourceSelection.quote,
@@ -2336,14 +2387,15 @@ export default class SpaceRegistry extends Service {
         }
         const agent = agents.find(item => this.isCommentReplyAgent(page.spaceId, item)
           && (mentionedPrincipalIds.includes(item.id) || item.id === named?.id))
-        if (agent !== undefined) this.assertPageAction(agent.pageId, input.authorId, 'comment')
+        if (agent !== undefined) this.assertPageAction(agent.pageId, accessId, 'comment')
         if (agent !== undefined && !mentionedPrincipalIds.includes(agent.id)) mentionedPrincipalIds.push(agent.id)
         const id = randomUUID()
         const comment: CommentRecord = {
           pageId: input.pageId, revisionId: input.revisionId,
           anchor: parent?.anchor ?? input.anchor,
           anchorUnit: parent?.anchorUnit ?? input.anchorUnit ?? (input.anchor === 'page' ? 'page' : 'char'),
-          body: input.body, authorId: input.authorId, attachments, mentionedPrincipalIds, selection,
+          body: input.body, authorId: input.authorId, ...accessId === input.authorId ? {} : { accessPrincipalId: accessId },
+          attachments, mentionedPrincipalIds, selection,
           mentionAgentId: agent?.id ?? null, parentId: input.parentId ?? null,
           sessionId: null, replyState: agent === undefined ? 'none' : 'pending', replyError: null,
           replyOwner: agent === undefined ? null : this.replyOwner,
@@ -2418,10 +2470,11 @@ export default class SpaceRegistry extends Service {
         if (!this.commentDiscussionOpen(parent)) {
           throw new SpaceStateError('page/forbidden', 'the discussion no longer accepts a reply')
         }
-        this.assertPageAction(parent.pageId, parent.authorId, 'comment')
-        this.assertPageAction(parent.pageId, parent.authorId, 'read', parent.revisionId)
+        const accessId = parent.accessPrincipalId ?? parent.authorId
+        this.assertPageAction(parent.pageId, accessId, 'comment')
+        this.assertPageAction(parent.pageId, accessId, 'read', parent.revisionId)
         if (parent.mentionAgentId !== null) {
-          this.assertCommentReplyAgent(page.spaceId, parent.mentionAgentId, parent.authorId)
+          this.assertCommentReplyAgent(page.spaceId, parent.mentionAgentId, accessId)
         }
         const id = randomUUID()
         const comment: CommentRecord = {
@@ -2638,11 +2691,20 @@ export default class SpaceRegistry extends Service {
    * @param request - viewer, optional member filter, page size, and last returned activity id.
    * @returns newest activity with readable page and project-file targets.
    */
-  teamActivity(request: { spaceId: string; actorId: string; memberId?: string; limit: number; cursor: string | null }): TeamActivityPage {
-    const visible = this.snapshot(request.spaceId, request.actorId)
+  teamActivity(request: {
+    spaceId: string
+    actorId: string
+    memberId?: string
+    limit: number
+    cursor: string | null
+    /** Person or agent whose read access decides what rows may quote; defaults to `actorId`. */
+    readerId?: string
+  }): TeamActivityPage {
+    const actorId = this.localPrincipal(request.actorId, request.spaceId)
+    const visible = this.snapshot(request.spaceId, actorId)
     const allowed = new Map(visible.pages.map(page => [page.id, page]))
     const principals = new Map(visible.principals.map(principal => [principal.id, principal.displayName]))
-    const isMember = request.actorId === 'owner' || visible.members.some(member => member.principalId === request.actorId && member.status === 'active')
+    const isMember = actorId === 'owner' || visible.members.some(member => member.principalId === actorId && member.status === 'active')
     if (!isMember) throw new SpaceStateError('page/forbidden', 'activity requires current space membership')
     const rows = this.rows(this.requireAudits(), row => row.spaceId === request.spaceId
       && (request.memberId === undefined || row.actorId === request.memberId)
@@ -2650,14 +2712,15 @@ export default class SpaceRegistry extends Service {
       .toSorted((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
     const start = request.cursor === null ? 0 : Math.max(0, rows.findIndex(row => row.id === request.cursor) + 1)
     const page = rows.slice(start, start + request.limit)
-    const viewer = { spaceId: request.spaceId, actorId: request.actorId }
+    const viewer = { spaceId: request.spaceId, actorId }
     const readerFailure = { logged: false }
-    const administrator = request.actorId === 'owner' || visible.members.some(member => member.principalId === request.actorId
+    const administrator = actorId === 'owner' || visible.members.some(member => member.principalId === actorId
       && member.status === 'active' && (member.role === 'owner' || member.role === 'admin'))
     const items = page.map((row) => {
       const target = row.pageId === null ? undefined : allowed.get(row.pageId)
       const readable = row.origin?.kind !== 'resident-ledger' ? undefined : this.readableActivityOrigin(row.origin, viewer, readerFailure)
       const origin = readable === undefined ? {} : { origin: readable }
+      const quoted = this.quotedFields(row, { spaceId: request.spaceId, actorId: request.readerId ?? request.actorId })
       const toolCall = row.origin?.kind === 'session-tool-call' && (administrator || row.actorId === request.actorId)
         ? { toolCall: { sessionId: row.origin.sessionId, toolCallId: row.origin.toolCallId } } : {}
       return { ...origin, ...toolCall, id: row.id, actorId: row.actorId, actorName: principals.get(row.actorId) ?? row.actorId,
@@ -2666,13 +2729,45 @@ export default class SpaceRegistry extends Service {
         ...row.kind === undefined ? {} : { kind: row.kind },
         ...row.allowedBy === undefined ? {} : { allowedBy: row.allowedBy },
         ...row.source === undefined ? {} : { source: row.source },
-        ...row.entity === undefined ? {} : { entity: row.entity },
-        ...row.text === undefined ? {} : { text: row.text },
+        ...quoted,
         ...row.itemId === undefined ? {} : { itemId: row.itemId },
         target: target === undefined ? null : { pageId: target.id, title: target.title,
           kind: target.bodyKind === 'mount-file' ? 'project-file' as const : 'page' as const, relativePath: target.mountRelativePath } }
     })
     return { items, nextCursor: start + page.length < rows.length ? page.at(-1)?.id ?? null : null }
+  }
+
+  /**
+   * Register a rule that withholds what activity rows quote from an entity. Every `teamActivity` read applies all
+   * registered rules; one true answer, or a rule that throws, withholds the label and the excerpt. A producer
+   * registers inside `ctx.effect()` so the disposer runs with its plugin.
+   * @param rule - owned by the package that owns the quoted entity kind; runs synchronously for every row.
+   * @returns disposer that removes the rule.
+   */
+  registerActivityQuoteRule(rule: ActivityQuoteRule): () => void {
+    this.activityQuoteRules.add(rule)
+    return () => { this.activityQuoteRules.delete(rule) }
+  }
+
+  private quotedFields(
+    row: Pick<TeamActivity, 'entity' | 'text'>, viewer: { readonly spaceId: string; readonly actorId: string },
+  ): Pick<TeamActivity, 'entity' | 'text'> {
+    const { entity, text } = row
+    const withheld = entity !== undefined && [...this.activityQuoteRules].some((rule) => {
+      try {
+        return rule(entity, viewer)
+      } catch (error) {
+        this.ctx.logger.error('An activity quote rule failed; the quote is withheld.', error)
+        return true
+      }
+    })
+    if (!withheld) return { ...entity === undefined ? {} : { entity }, ...text === undefined ? {} : { text } }
+    return {
+      entity: { kind: entity.kind, id: entity.id },
+      ...text === undefined ? {} : {
+        text: text.params?.['excerpt'] === undefined ? text : { ...text, params: { ...text.params, excerpt: '' } },
+      },
+    }
   }
 
   /**
@@ -2718,7 +2813,9 @@ export default class SpaceRegistry extends Service {
     return this.runNativeCommand({ spaceId, actorId, operation: 'activity.undo', requestId: input.requestId, input: { activityId } },
       () => { this.requireEditor(spaceId, actorId) }, async () => {
         const { row, inverse, handler, command } = stored()
-        await handler.run(command)
+        await handler.run(command, async (restated) => {
+          await this.requireAudits().put(activityId, { ...row, inverse: { ...inverse, input: restated } })
+        })
         await this.requireAudits().put(activityId, { ...row, result: 'undone' })
         const undoActivityId = await this.recordActivity({ spaceId, actorId, action: `undo:${row.action}`, pageId: row.pageId,
           detail: `Undid ${row.action}`, kind: row.kind ?? 'routine', source: input.source, result: 'applied',
@@ -3727,6 +3824,18 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Whether an active member who was invited by email has replaced the temporary password.
+   * @param spaceId - Space the member belongs to.
+   * @param principalId - invited member.
+   * @returns false while the temporary password is still valid, and for members without an email invitation.
+   */
+  hasAcceptedInvitation(spaceId: string, principalId: string): boolean {
+    const credential = this.requireCredentials().get(principalId)
+    return credential?.spaceId === spaceId && credential.email !== undefined && !credential.passwordHash.startsWith(invitationHashPrefix)
+      && this.requireMembers().get(`${spaceId}\0${principalId}`)?.status === 'active'
+  }
+
+  /**
    * Sign in with an existing password or replace a verified temporary password before signing in.
    * @param spaceId - space id.
    * @param name - credential name or invited email address.
@@ -3749,7 +3858,7 @@ export default class SpaceRegistry extends Service {
         await this.note(spaceId, 'login', credential.principalId, 'denied', [
           { targetId: credential.principalId, result: 'denied', message: 'password' },
         ])
-        throw new SpaceStateError('not-member', 'password does not match an active member')
+        throw new SpaceStateError('not-member', 'The login or password does not match an active member.')
       }
       if (temporary) {
         if (replacement === undefined || replacement.length < 8 || replacement.length > 128 || replacement === password) {
@@ -6675,9 +6784,25 @@ export default class SpaceRegistry extends Service {
   /** Directory agents anchored in this Space, before viewer filtering. A Space agent's id always takes precedence. */
   private spaceDirectoryAgents(spaceId: string): SpaceDirectoryAgent[] {
     return [...this.agentDirectories].flatMap(directory => directory.list(spaceId)
-      .filter(agent => this.getAgent(agent.id) === undefined && this.requirePages().get(agent.pageId)?.spaceId === spaceId)
+      .filter(agent => this.isAnchoredHere(agent, spaceId))
       .map(agent => ({ id: agent.id, name: agent.name, pageId: agent.pageId, status: agent.status,
         runnable: directory.runs !== undefined && agent.status === 'active' })))
+  }
+
+  /**
+   * Name the directory agents among comment authors. An agent's anchor page gates its name; an agent whose page this
+   * ledger does not hold has no page access to check.
+   */
+  private directoryCommentAuthors(spaceId: string, viewerPrincipalId: string,
+    authorIds: ReadonlySet<string>): { id: string; name: string }[] {
+    return [...this.agentDirectories].flatMap(directory => directory.list(spaceId))
+      .filter(agent => authorIds.has(agent.id)
+        && (!this.requirePages().get(agent.pageId) || this.principalCan(agent.pageId, viewerPrincipalId, 'read')))
+      .map(agent => ({ id: agent.id, name: agent.name }))
+  }
+
+  private isAnchoredHere(agent: { readonly id: string; readonly pageId: string }, spaceId: string): boolean {
+    return this.getAgent(agent.id) === undefined && this.requirePages().get(agent.pageId)?.spaceId === spaceId
   }
 
   private directoryAgent(spaceId: string, agentId: string): SpaceDirectoryAgent | undefined {
@@ -7229,10 +7354,15 @@ export default class SpaceRegistry extends Service {
   /**
    * Read the durable projection of one space.
    * @param spaceId - space id.
-   * @param viewerPrincipalId - principal whose current grants filter the returned records.
+   * @param requestedViewer - principal whose current grants filter the returned records.
    * @returns pages, their readable heads and displayed pins, agents, comments, links, and task progress. Full history is paged separately.
    */
-  snapshot(spaceId: string, viewerPrincipalId: string = 'owner'): SpaceSnapshot {
+  snapshot(spaceId: string, requestedViewer: string = 'owner'): SpaceSnapshot {
+    return registryOf(this).readSnapshot(spaceId, requestedViewer)
+  }
+
+  private readSnapshot(spaceId: string, requestedViewer: string): SpaceSnapshot {
+    const viewerPrincipalId = this.localPrincipal(requestedViewer, spaceId)
     const space = this.requireSpace(spaceId)
     const member = this.requireMembers().get(`${spaceId}\0${viewerPrincipalId}`)
     const privileged = viewerPrincipalId === 'owner' || (member?.status === 'active' && (member.role === 'owner'
@@ -7339,6 +7469,7 @@ export default class SpaceRegistry extends Service {
       agents,
       directoryAgents: this.directoryAgents(spaceId, viewerPrincipalId),
       comments,
+      commentAuthors: this.directoryCommentAuthors(spaceId, viewerPrincipalId, new Set(comments.map(comment => comment.authorId))),
       references,
       referenceSources: groupReferenceSources(references, id => this.requirePage(id).title),
       grants,
@@ -7409,8 +7540,8 @@ export default class SpaceRegistry extends Service {
     }
   }
 
-  private changed(spaceId: string, reason: string): void {
-    this.ctx.emit('space/changed', { spaceId, reason })
+  private changed(spaceId: string, reason: string, accessKept = false): void {
+    this.ctx.emit('space/changed', { spaceId, reason, ...accessKept ? { accessKept } : {} })
     this.dirtyIndexes.add(spaceId)
     if (this.stopping) return
     void this.startIndex(spaceId)
@@ -7722,28 +7853,39 @@ export default class SpaceRegistry extends Service {
    * @param body - next text; an attached file permits empty text.
    * @param actorId - current author or administrator.
    * @param expectedBody - exact text loaded before editing.
+   * @param accessId - principal whose page access is checked; authorship and moderation still follow `actorId`.
    * @returns the committed comment with its original revision and attachments.
    */
-  async editComment(commentId: string, body: string, actorId: string, expectedBody: string): Promise<Stored<CommentRecord>> {
+  async editComment(commentId: string, body: string, actorId: string, expectedBody: string,
+    accessId: string = actorId): Promise<Stored<CommentRecord>> {
+    return this.changeComment(commentId, actorId, accessId, 'comment-edited', (current) => {
+      if (current.body !== expectedBody) throw new SpaceStateError('page/revision-conflict', 'the comment changed while it was being edited')
+      this.assertCommentText(body, current.attachments.length)
+      return { ...current, body, editedAt: new Date().toISOString() }
+    })
+  }
+
+  /** Store what `change` makes of a comment that `actorId` may edit, and announce it. */
+  private changeComment(commentId: string, actorId: string, accessId: string, announced: 'comment-edited' | 'comment-deleted',
+    change: (current: CommentRecord) => CommentRecord): Promise<Stored<CommentRecord>> {
     const pageId = this.requireComment(commentId).pageId
     return this.exclusive(`comments:${pageId}`, async () => {
       const current = this.requireComment(commentId)
-      this.assertCommentEditor(current, actorId)
-      if (current.body !== expectedBody) throw new SpaceStateError('page/revision-conflict', 'the comment changed while it was being edited')
-      this.assertCommentText(body, current.attachments.length)
-      const next = { ...current, body, editedAt: new Date().toISOString() }
+      this.assertCommentEditor(current, actorId, accessId)
+      const next = change(current)
       await this.requireComments().put(commentId, next)
-      this.changed(this.requirePage(pageId).spaceId, 'comment-edited')
+      this.changed(this.requirePage(pageId).spaceId, announced)
       return { id: commentId, ...next }
     })
   }
 
-  private assertCommentEditor(comment: CommentRecord, actorId: string): void {
-    this.assertPageAction(comment.pageId, actorId, 'comment')
-    this.assertPageAction(comment.pageId, actorId, 'read', comment.revisionId)
+  private assertCommentEditor(comment: CommentRecord, actorId: string, accessId: string): void {
+    this.assertPageAction(comment.pageId, accessId, 'comment')
+    this.assertPageAction(comment.pageId, accessId, 'read', comment.revisionId)
     if (comment.deletedAt !== null) throw new SpaceStateError('page/forbidden', 'the comment has been deleted')
     if (comment.authorId === actorId || actorId === 'owner') return
-    const role = this.roleOf(this.requirePage(comment.pageId).spaceId, actorId)
+    // Access borrowed from another principal carries no moderation role.
+    const role = actorId === accessId ? this.roleOf(this.requirePage(comment.pageId).spaceId, actorId) : null
     if (role !== 'owner' && role !== 'admin') throw new SpaceStateError('page/forbidden', 'only the author or an administrator may edit this comment')
   }
 
@@ -7751,17 +7893,19 @@ export default class SpaceRegistry extends Service {
    * Resolve or reopen the root discussion without changing its revision anchor.
    * @param commentId - any comment in the discussion.
    * @param resolved - whether the discussion is complete.
-   * @param actorId - principal with comment access.
+   * @param actorId - who resolves it; stored as `resolvedBy`.
+   * @param accessId - principal whose page access is checked.
    * @returns the updated root comment.
    */
-  async resolveComment(commentId: string, resolved: boolean, actorId: string): Promise<Stored<CommentRecord>> {
+  async resolveComment(commentId: string, resolved: boolean, actorId: string,
+    accessId: string = actorId): Promise<Stored<CommentRecord>> {
     const pageId = this.requireComment(commentId).pageId
     return this.exclusive(`comments:${pageId}`, async () => {
-      this.assertPageAction(pageId, actorId, 'comment')
+      this.assertPageAction(pageId, accessId, 'comment')
       let rootId = commentId
       let current = this.requireComment(rootId)
       while (current.parentId !== null) { rootId = current.parentId; current = this.requireComment(rootId) }
-      this.assertPageAction(pageId, actorId, 'read', current.revisionId)
+      this.assertPageAction(pageId, accessId, 'read', current.revisionId)
       if (current.deletedAt !== null) throw new SpaceStateError('page/forbidden', 'the comment has been deleted')
       const next = { ...current, resolvedAt: resolved ? new Date().toISOString() : null, resolvedBy: resolved ? actorId : null }
       await this.requireComments().put(rootId, next)
@@ -7774,19 +7918,14 @@ export default class SpaceRegistry extends Service {
    * Remove a comment's content while retaining the thread identity and child replies.
    * @param commentId - comment to delete.
    * @param actorId - current author or space administrator.
+   * @param accessId - principal whose page access is checked; authorship and moderation still follow `actorId`.
    * @returns the retained tombstone.
    */
-  async deleteComment(commentId: string, actorId: string): Promise<Stored<CommentRecord>> {
-    const pageId = this.requireComment(commentId).pageId
-    return this.exclusive(`comments:${pageId}`, async () => {
-      const current = this.requireComment(commentId)
-      this.assertCommentEditor(current, actorId)
-      const next: CommentRecord = { ...current, body: '', attachments: [], mentionedPrincipalIds: [],
-        selection: null, deletedAt: new Date().toISOString(), replyState: 'none', replyError: null }
-      await this.requireComments().put(commentId, next)
-      this.changed(this.requirePage(pageId).spaceId, 'comment-deleted')
-      return { id: commentId, ...next }
-    })
+  async deleteComment(commentId: string, actorId: string, accessId: string = actorId): Promise<Stored<CommentRecord>> {
+    return this.changeComment(commentId, actorId, accessId, 'comment-deleted', current => ({
+      ...current, body: '', attachments: [], mentionedPrincipalIds: [],
+      selection: null, deletedAt: new Date().toISOString(), replyState: 'none', replyError: null,
+    }))
   }
 
   /**
@@ -8071,11 +8210,26 @@ export default class SpaceRegistry extends Service {
   private isActiveSpaceAgent(spaceId: string, actorId: string): boolean {
     const member = this.requireMembers().get(`${spaceId}\0${actorId}`)
     if (member?.status === 'removed') return false
-    return this.spaceDirectoryAgents(spaceId).some(agent => agent.id === actorId && agent.status === 'active')
+    // Permission checks run once per page, so only the matching agent's anchor is read.
+    return [...this.agentDirectories].some(directory => directory.list(spaceId)
+      .some(agent => agent.id === actorId && agent.status === 'active' && this.isAnchoredHere(agent, spaceId)))
   }
 
-  private roleOf(spaceId: string, actorId: string | null): CredentialRecord['role'] {
-    if (actorId === null || actorId === 'owner') return 'owner'
+  /**
+   * The identity a request stands for in one Space. `owner` names the person at this Host's computer. While an account
+   * that does not own the Space is signed in, that person is the account, with the account's role; otherwise `owner`
+   * keeps the Space owner's rights.
+   */
+  private localPrincipal(actorId: string, spaceId: string): string {
+    if (actorId !== 'owner' || this.accountScope.mode !== 'account') return actorId
+    const { principalId } = this.accountScope
+    const member = this.requireMembers().get(`${spaceId}\0${principalId}`)
+    return member?.status === 'active' && member.role === 'owner' ? 'owner' : principalId
+  }
+
+  private roleOf(spaceId: string, requested: string | null): CredentialRecord['role'] {
+    const actorId = this.localPrincipal(requested ?? 'owner', spaceId)
+    if (actorId === 'owner') return 'owner'
     const member = this.requireMembers().get(`${spaceId}\0${actorId}`)
     if (member !== undefined && member.status === 'active') return member.role
     if (this.isActiveSpaceAgent(spaceId, actorId)) return 'member'
@@ -9183,34 +9337,45 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
-   * Ask the people who manage a page for access. The request names the page by id and carries no title, and a requester who
-   * already has the access, or asks about a page outside the Space, learns only the refusal.
-   * @param input - page, requester, wanted level and an optional note.
+   * Ask the people who can grant it for access to a page, a Session, or a file. The request names its target by id and
+   * carries no title, and a requester who already has the access, or asks about something outside the Space, learns only
+   * the refusal.
+   * @param input - target (`pageId` is the id of the page, Session, or file), requester, wanted level and an optional note.
+   * Sessions and files are asked for at `write`.
    * @returns the open request; asking again returns the same request.
    */
   async requestPageAccess(input: {
     readonly spaceId: string
+    readonly kind?: AccessTargetKind
     readonly pageId: string
     readonly requesterId: string
     readonly level: AccessRequestRecord['level']
     readonly note?: string
   }): Promise<Stored<AccessRequestRecord>> {
+    const kind = input.kind ?? 'page'
     return this.exclusive(`access-requests:${input.spaceId}`, async () => {
-      this.roleOf(input.spaceId, input.requesterId)
-      const page = this.requirePages().get(input.pageId)
-      if (page === undefined || page.spaceId !== input.spaceId || page.lifecycle !== 'active') {
-        throw new DocsStateError('access-request/not-found', 'The page is unavailable.')
-      }
-      const actions = ACCESS_LEVEL_ACTIONS[input.level]
-      if (actions.every(action => this.principalCan(input.pageId, input.requesterId, action))) {
-        throw new DocsStateError('access-request/already-readable', 'You already have this access.')
+      const role = this.roleOf(input.spaceId, input.requesterId)
+      const unavailable = (): DocsStateError => new DocsStateError('access-request/not-found', `The ${kind} is unavailable.`)
+      if (kind === 'page') {
+        const page = this.requirePages().get(input.pageId)
+        if (page === undefined || page.spaceId !== input.spaceId || page.lifecycle !== 'active') throw unavailable()
+        const actions = ACCESS_LEVEL_ACTIONS[input.level]
+        if (actions.every(action => this.principalCan(input.pageId, input.requesterId, action))) {
+          throw new DocsStateError('access-request/already-readable', 'You already have this access.')
+        }
+      } else {
+        if (input.level !== 'write') throw new DocsStateError('access-request/forbidden', `A ${kind} is asked for with write access.`)
+        if (role !== 'guest' || this.hasAccessGrant(input.spaceId, kind, input.pageId, input.requesterId)) {
+          throw new DocsStateError('access-request/already-readable', 'You already have this access.')
+        }
+        if (this.accessTargetTitle(input.spaceId, kind, input.pageId, input.requesterId) === undefined) throw unavailable()
       }
       const table = this.requireDomain().table('access_requests')
-      const open = [...table.entries()].find(([, row]) => row.pageId === input.pageId
+      const open = [...table.entries()].find(([, row]) => row.kind === kind && row.pageId === input.pageId
         && row.requesterId === input.requesterId && row.state === 'open')
       if (open !== undefined) return { id: open[0], ...open[1] }
       const id = randomUUID()
-      const record: AccessRequestRecord = { spaceId: input.spaceId, pageId: input.pageId, requesterId: input.requesterId,
+      const record: AccessRequestRecord = { spaceId: input.spaceId, kind, pageId: input.pageId, requesterId: input.requesterId,
         level: input.level, note: input.note ?? '', state: 'open', decidedBy: null, grantedLevel: null, decidedAt: null,
         createdAt: new Date().toISOString() }
       await table.put(id, record)
@@ -9220,24 +9385,107 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
-   * List open access requests the actor may decide, with the page title that only deciders see.
+   * Name the Sessions or files of a Space for access requests. The Sessions are known to the ledger itself; the owner
+   * of another kind registers how to name its records.
+   * @param kind - target kind the resolver serves.
+   * @param title - returns the current title of a record of the Space, or undefined when it has none.
+   * @returns a disposer that removes the resolver.
+   */
+  registerAccessTarget(kind: 'file' | 'session', title: (spaceId: string, id: string) => string | undefined): () => void {
+    this.accessTargets.set(kind, title)
+    return () => { if (this.accessTargets.get(kind) === title) this.accessTargets.delete(kind) }
+  }
+
+  /**
+   * Whether an approved request lets an active member write one Session or file.
    * @param spaceId - containing Space.
-   * @param actorId - human who owns the Space or administers the requested page.
-   * @returns open requests, oldest first.
+   * @param kind - granted target kind.
+   * @param targetId - Session or file id.
+   * @param principalId - member.
+   * @returns true while the grant stands.
+   */
+  hasAccessGrant(spaceId: string, kind: 'session' | 'file', targetId: string, principalId: string): boolean {
+    if (this.requireMembers().get(`${spaceId}\0${principalId}`)?.status !== 'active') return false
+    return [...this.requireDomain().table('access_requests').entries()].some(([, row]) => row.spaceId === spaceId
+      && row.kind === kind && row.pageId === targetId && row.requesterId === principalId && row.state === 'approved')
+  }
+
+  /**
+   * One member's standing on one target, for the request control.
+   * @param spaceId - containing Space.
+   * @param kind - target kind.
+   * @param targetId - page, Session, or file id.
+   * @param principalId - member.
+   * @returns whether the member only reads it, and whether their request is waiting.
+   */
+  accessState(spaceId: string, kind: AccessTargetKind, targetId: string, principalId: string): {
+    readonly viewOnly: boolean
+    readonly pending: boolean
+  } {
+    const role = this.roleOf(spaceId, principalId)
+    const viewOnly = kind === 'page'
+      ? this.requirePages().get(targetId)?.spaceId === spaceId && !this.principalCan(targetId, principalId, 'write')
+      : role === 'guest' && this.accessTargetTitle(spaceId, kind, targetId, principalId) !== undefined
+        && !this.hasAccessGrant(spaceId, kind, targetId, principalId)
+    const pending = [...this.requireDomain().table('access_requests').entries()].some(([, row]) => row.spaceId === spaceId
+      && row.kind === kind && row.pageId === targetId && row.requesterId === principalId && row.state === 'open')
+    return { viewOnly, pending }
+  }
+
+  /**
+   * List every access request of a Space for a Host adapter that tells the people involved.
+   * @param spaceId - containing Space.
+   * @returns requests in every state, without titles.
+   */
+  accessRequests(spaceId: string): readonly Stored<AccessRequestRecord>[] {
+    return [...this.requireDomain().table('access_requests').entries()]
+      .flatMap(([id, row]) => row.spaceId === spaceId ? [{ id, ...row }] : [])
+  }
+
+  /**
+   * Name the target of a request for one reader.
+   * @param spaceId - containing Space.
+   * @param kind - target kind.
+   * @param targetId - page, Session, or file id.
+   * @param readerId - member the title is read for.
+   * @returns the title, or undefined when the reader has no such target.
+   */
+  accessTargetTitle(spaceId: string, kind: AccessTargetKind, targetId: string, readerId: string): string | undefined {
+    switch (kind) {
+      case 'page': {
+        const page = this.requirePages().get(targetId)
+        return page?.spaceId === spaceId && page.lifecycle === 'active' ? page.title : undefined
+      }
+      case 'session':
+        return this.sessionBindings(readerId).find(row => row.sessionId === targetId && row.spaceId === spaceId)?.name
+          ?? this.accessTargets.get(kind)?.(spaceId, targetId)
+      case 'file': return this.accessTargets.get(kind)?.(spaceId, targetId)
+      default: return assertNever(kind)
+    }
+  }
+
+  /**
+   * List the requests the actor may decide: open ones, and approved Session or file requests whose access can be taken
+   * back. Each carries the title of its target, which only deciders see.
+   * @param spaceId - containing Space.
+   * @param actorId - human who owns or administers the Space, or administers the requested page.
+   * @returns requests, oldest first.
    */
   listAccessRequests(spaceId: string, actorId: string): readonly (Stored<AccessRequestRecord> & { readonly pageTitle: string })[] {
     this.roleOf(spaceId, actorId)
-    return [...this.requireDomain().table('access_requests').entries()].flatMap(([id, row]) => {
-      const page = this.requirePages().get(row.pageId)
-      return row.spaceId === spaceId && row.state === 'open' && page?.lifecycle === 'active'
-        && this.canDecideAccess(row.pageId, actorId)
-        ? [{ id, ...row, pageTitle: page.title }] : []
+    return this.accessRequests(spaceId).flatMap((row) => {
+      if (row.state !== 'open' && !(row.state === 'approved' && row.kind !== 'page')) return []
+      if (!this.canDecideAccess(row, actorId)) return []
+      // A Session is named as its requester sees it: its conversation may not be listed for the decider.
+      const pageTitle = this.accessTargetTitle(spaceId, row.kind, row.pageId, row.kind === 'session' ? row.requesterId : actorId)
+      return pageTitle === undefined ? [] : [{ ...row, pageTitle }]
     }).toSorted((left, right) => left.createdAt.localeCompare(right.createdAt))
   }
 
   /**
-   * Approve or deny an open access request. Approval stores a page grant for the requester; no agent decides, and nobody
-   * decides their own request.
+   * Approve or deny an open access request. Approval of a page request stores a page grant; approval of a Session or file
+   * request is the grant. Denying an approved Session or file request takes that access back. No agent decides, and
+   * nobody decides their own request.
    * @param input - request, deciding human, outcome and the level granted on approval (at most the requested one).
    * @returns the closed request.
    */
@@ -9252,17 +9500,23 @@ export default class SpaceRegistry extends Service {
     return this.exclusive(`access-requests:${spaceId}`, async () => {
       const row = this.requireAccessRequest(input.requestId)
       this.roleOf(row.spaceId, input.actorId)
-      if (input.actorId === row.requesterId || !this.canDecideAccess(row.pageId, input.actorId)) {
-        throw new DocsStateError('access-request/forbidden', 'Only a person who manages this page can decide, and not on their own request.')
+      if (input.actorId === row.requesterId || !this.canDecideAccess(row, input.actorId)) {
+        throw new DocsStateError('access-request/forbidden', 'Only a person who manages this can decide, and not on their own request.')
       }
-      if (row.state !== 'open') throw new DocsStateError('access-request/closed', 'The request was already decided or withdrawn.')
+      const withdraws = row.state === 'approved' && row.kind !== 'page' && input.decision === 'denied'
+      if (row.state !== 'open' && !withdraws) {
+        throw new DocsStateError('access-request/closed', 'The request was already decided or withdrawn.')
+      }
       const grantedLevel = input.decision === 'approved' ? input.level ?? row.level : null
-      if (grantedLevel !== null && ACCESS_LEVEL_ACTIONS[grantedLevel].length > ACCESS_LEVEL_ACTIONS[row.level].length) {
+      if (grantedLevel !== null && (ACCESS_LEVEL_ACTIONS[grantedLevel].length > ACCESS_LEVEL_ACTIONS[row.level].length
+        || row.kind !== 'page' && grantedLevel !== row.level)) {
         throw new DocsStateError('access-request/forbidden', 'The granted access cannot exceed the requested access.')
       }
-      if (grantedLevel !== null) await this.grantPrincipal(row.pageId, row.requesterId, ACCESS_LEVEL_ACTIONS[grantedLevel], null, null)
-      const next: AccessRequestRecord = { ...row, state: input.decision, decidedBy: input.actorId, grantedLevel,
-        decidedAt: new Date().toISOString() }
+      if (grantedLevel !== null && row.kind === 'page') {
+        await this.grantPrincipal(row.pageId, row.requesterId, ACCESS_LEVEL_ACTIONS[grantedLevel], null, null)
+      }
+      const next: AccessRequestRecord = { ...row, state: withdraws ? 'withdrawn' : input.decision, decidedBy: input.actorId,
+        grantedLevel, decidedAt: new Date().toISOString() }
       await table.put(input.requestId, next)
       this.changed(row.spaceId, 'access-decided')
       return { id: input.requestId, ...next }
@@ -9286,20 +9540,53 @@ export default class SpaceRegistry extends Service {
     return { id: requestId, ...next }
   }
 
+  /**
+   * List a page's public visitor comments for a Host adapter that already checked the reader may read the page.
+   * @param pageId - commented page.
+   * @returns comments, oldest first.
+   */
+  publicComments(pageId: string): readonly PublicComment[] {
+    return this[spacePublicDocuments]().commentsOf(pageId)
+  }
+
+  /**
+   * Delete a public visitor's comment. Any member who may comment on the page can, except a guest; no agent can.
+   * @param commentId - public comment.
+   * @param actorId - deleting person.
+   * @returns the removed comment's page and time.
+   */
+  async deletePublicComment(commentId: string, actorId: string): Promise<{ readonly pageId: string }> {
+    const table = this.requireDomain().table('public_comments')
+    const row = table.get(commentId)
+    if (row === undefined) throw new SpaceStateError('page/not-found', 'The comment is unavailable.')
+    const kind = this.requirePrincipals().get(actorId)?.kind
+    if (this.roleOf(row.spaceId, actorId) === 'guest' || kind === 'agent' || kind === 'automation') {
+      throw new SpaceStateError('forbidden', 'Only a member can delete a public comment.')
+    }
+    this.assertPageAction(row.pageId, actorId, 'comment')
+    await table.delete(commentId)
+    this.changed(row.spaceId, 'public-comment')
+    return { pageId: row.pageId }
+  }
+
   private requireAccessRequest(requestId: string): AccessRequestRecord {
     const row = this.requireDomain().table('access_requests').get(requestId)
     if (row === undefined) throw new DocsStateError('access-request/not-found', 'The request is unavailable.')
     return row
   }
 
-  /** Agents never decide; a human decides as Space owner or admin, except on another person's private draft, or as page admin. */
-  private canDecideAccess(pageId: string, actorId: string): boolean {
+  /**
+   * Agents never decide. A human decides as Space owner or admin, except on another person's private draft, or as page
+   * admin; a Session or a file is decided by the Space owner or an admin.
+   */
+  private canDecideAccess(row: AccessRequestRecord, actorId: string): boolean {
     const kind = this.requirePrincipals().get(actorId)?.kind
     if (kind === 'agent' || kind === 'automation') return false
-    const page = this.requirePage(pageId)
-    const role = this.requireMembers().get(`${page.spaceId}\0${actorId}`)?.role
-    const privateDraft = this.requirePageMeta().get(pageId)?.audience === 'private' && page.createdBy !== actorId
-    return role === 'owner' || (role === 'admin' && !privateDraft) || this.principalCan(pageId, actorId, 'admin')
+    const role = this.requireMembers().get(`${row.spaceId}\0${actorId}`)?.role
+    if (row.kind !== 'page') return role === 'owner' || role === 'admin'
+    const page = this.requirePage(row.pageId)
+    const privateDraft = this.requirePageMeta().get(row.pageId)?.audience === 'private' && page.createdBy !== actorId
+    return role === 'owner' || (role === 'admin' && !privateDraft) || this.principalCan(row.pageId, actorId, 'admin')
   }
 
   /**
@@ -10399,18 +10686,19 @@ export default class SpaceRegistry extends Service {
    * @param revisionId - exact revision being read; omitted means the current head.
    */
   assertPageAction(pageId: string, actorId: string, action: GrantAction, revisionId?: string): void {
-    if (!this.principalCan(pageId, actorId, action, revisionId)) throw new SpaceStateError('page/forbidden',
+    if (!registryOf(this).principalCan(pageId, actorId, action, revisionId)) throw new SpaceStateError('page/forbidden',
       'the page grant does not allow that')
   }
 
   private principalCan(
     pageId: string,
-    actorId: string,
+    requested: string,
     action: GrantAction,
     revisionId?: string,
     allowSpaceAgent = true,
   ): boolean {
     const original = this.requirePage(pageId)
+    const actorId = this.localPrincipal(requested, original.spaceId)
     if (actorId === 'owner') return true
     const member = this.requireMembers().get(`${original.spaceId}\0${actorId}`)
     if (member?.status === 'removed') return false
@@ -10461,7 +10749,7 @@ export default class SpaceRegistry extends Service {
    * @returns the authorized revision, or undefined.
    */
   resolveReadableRevision(pageId: string, actorId: string | null, preferredRevisionId?: string): Stored<RevisionRecord> | undefined {
-    return this.resolveReadableRevisionWithOptions(pageId, actorId, preferredRevisionId, true)
+    return registryOf(this).resolveReadableRevisionWithOptions(pageId, actorId, preferredRevisionId, true)
   }
 
   private resolveReadableRevisionWithOptions(
@@ -10474,13 +10762,15 @@ export default class SpaceRegistry extends Service {
     if (page === undefined) return undefined
     const actor = actorId ?? 'owner'
     let revisionId = preferredRevisionId ?? page.headRevisionId
-    if (preferredRevisionId === undefined && !this.principalCan(pageId, actor, 'read', revisionId, allowSpaceAgent)) {
+    const headReadable = preferredRevisionId === undefined && this.principalCan(pageId, actor, 'read', revisionId, allowSpaceAgent)
+    if (preferredRevisionId === undefined && !headReadable) {
       const grant = this.requireGrants().get(`${pageId}\0${actor}`)
       if (grant === undefined || !this.grantOpen(grant) || grant.pinRevisionId === null) return undefined
       revisionId = grant.pinRevisionId
     }
     const revision = this.requireRevisions().get(revisionId)
-    if (revision === undefined || revision.pageId !== pageId || !this.principalCan(pageId, actor, 'read', revisionId, allowSpaceAgent)) return undefined
+    if (revision === undefined || revision.pageId !== pageId) return undefined
+    if (!headReadable && !this.principalCan(pageId, actor, 'read', revisionId, allowSpaceAgent)) return undefined
     return { id: revisionId, ...revision }
   }
 

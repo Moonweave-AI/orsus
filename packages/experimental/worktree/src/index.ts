@@ -1,6 +1,7 @@
 /** Creates, inspects, merges, and disposes isolated Git worktrees under the mounted filesystem and sandbox providers. */
 
 import { randomUUID } from 'node:crypto'
+import { join, normalize } from 'node:path'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -9,13 +10,18 @@ import type { SandboxExecutionPolicy } from '@moonweaveai/orsus-sandbox'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-working-directory'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
+import { parseGitDiffStat } from '@moonweaveai/orsus-subagent/git-diff-stat'
 import { PREPARE_DIRECTORY } from './directory.ts'
 import { runCommand } from './process.ts'
+import {
+  leaveSessionCheckout, openSessionCheckout, removeSessionCheckout, sessionCheckout, sessionWorktreeState,
+  type SessionWorktreeGit, type SessionWorktreeRemoval, type SessionWorktreeRemoved, type SessionWorktreeRequest,
+  type SessionWorktreeState,
+} from './session.ts'
 import type { ProcessConfig } from './process.ts'
 import type {
   CreatedWorktree,
   CreateWorktreeRequest,
-  WorktreeDiffFile,
   WorktreeDiffOptions,
   WorktreeDiffSummary,
   WorktreeListEntry,
@@ -37,6 +43,12 @@ export type {
   WorktreeRemoveOptions,
   WorktreeTarget,
 } from './types.ts'
+
+export {
+  sessionFolderName, WorktreeRefused,
+  type SessionWorktreeRemoval, type SessionWorktreeRemoved, type SessionWorktreeRequest, type SessionWorktreeState,
+  type WorktreeRefusalCode,
+} from './session.ts'
 
 /** Worktree location, generated names, executables, and subprocess resource limits. */
 export interface Config {
@@ -81,47 +93,13 @@ function isAgentTarget(value: Agent | WorktreeTarget): value is Agent {
   return 'session' in value && 'id' in value
 }
 
-function parseNumstat(
-  numstat: string,
-  nameStatus: string,
-): { readonly files: WorktreeDiffFile[]; readonly insertions: number; readonly deletions: number } {
-  const statusByPath = new Map<string, WorktreeDiffFile['status']>()
-  for (const line of nameStatus.split(/\r?\n/u)) {
-    const trimmed = line.trim()
-    if (trimmed.length === 0) continue
-    const parts = trimmed.split('\t')
-    const code = parts[0]?.[0]
-    const filePath = parts[parts.length - 1]
-    if (filePath === undefined || filePath.length === 0) continue
-    if (code === 'A') statusByPath.set(filePath, 'added')
-    else if (code === 'D') statusByPath.set(filePath, 'deleted')
-    else if (code === 'R') statusByPath.set(filePath, 'renamed')
-    else statusByPath.set(filePath, 'modified')
-  }
-
-  const files: WorktreeDiffFile[] = []
-  let insertions = 0
-  let deletions = 0
-  for (const line of numstat.split(/\r?\n/u)) {
-    if (line.trim().length === 0) continue
-    const parts = line.split('\t')
-    if (parts.length < 3) continue
-    const ins = parts[0] === '-' ? 0 : Number.parseInt(parts[0] ?? '0', 10) || 0
-    const del = parts[1] === '-' ? 0 : Number.parseInt(parts[1] ?? '0', 10) || 0
-    const filePath = parts.slice(2).join('\t')
-    insertions += ins
-    deletions += del
-    files.push({
-      path: filePath,
-      insertions: ins,
-      deletions: del,
-      status: statusByPath.get(filePath) ?? 'modified',
-    })
-  }
-  return { files, insertions, deletions }
-}
-
-function parsePorcelainWorktreeList(output: string): WorktreeListEntry[] {
+/**
+ * Read `git worktree list --porcelain`.
+ * @param output - standard output of the command.
+ * @param toPlatform - writes a path in the platform's own notation; Git prints forward slashes on Windows too.
+ * @returns the registered checkouts in their listed order.
+ */
+export function parsePorcelainWorktreeList(output: string, toPlatform: (path: string) => string = normalize): WorktreeListEntry[] {
   const entries: WorktreeListEntry[] = []
   let current: {
     path?: string
@@ -150,7 +128,7 @@ function parsePorcelainWorktreeList(output: string): WorktreeListEntry[] {
     }
     if (line.startsWith('worktree ')) {
       flush()
-      current = { path: line.slice('worktree '.length).trim(), detached: false, bare: false }
+      current = { path: toPlatform(line.slice('worktree '.length).trim()), detached: false, bare: false }
       continue
     }
     if (current === undefined) continue
@@ -186,6 +164,7 @@ export class WorktreeService extends Service {
   private readonly config: ResolvedConfig
   private readonly lifetime = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
+  private tail: Promise<unknown> = Promise.resolve()
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'worktrees')
@@ -281,7 +260,7 @@ export class WorktreeService extends Service {
           ? git(['rev-parse', '--abbrev-ref', 'HEAD'], [0, 1])
           : Promise.resolve({ stdout: options.branch, exitCode: 0 }),
       ])
-      const parsed = parseNumstat(numstatOut.stdout, statusOut.stdout)
+      const parsed = parseGitDiffStat(numstatOut.stdout, statusOut.stdout)
       const files = [...parsed.files]
       let insertions = parsed.insertions
       let patch = patchOut.stdout
@@ -450,6 +429,136 @@ export class WorktreeService extends Service {
     return this.track(operation)
   }
 
+  /**
+   * The checkout a Session was moved to by {@link openForSession}.
+   * @param project - project directory of the Session.
+   * @param sessionId - product Session.
+   * @returns the checkout folder while it exists.
+   */
+  sessionDirectory(project: string, sessionId: string): Promise<string | undefined> {
+    return sessionCheckout(this.sessionPool(project), sessionId)
+  }
+
+  /**
+   * Describe the branches of a project and the Session's worktree.
+   * @param project - project directory of the Session.
+   * @param sessionId - product Session.
+   * @returns the current checkout and the local branches.
+   */
+  sessionState(project: string, sessionId: string): Promise<SessionWorktreeState> {
+    return this.track(sessionWorktreeState(this.sessionGit(project), project, this.sessionPool(project), sessionId))
+  }
+
+  /**
+   * Open a branch in its own checkout for a Session. The caller moves the Session to the returned directory.
+   * @param project - project directory of the Session.
+   * @param sessionId - product Session.
+   * @param request - branch and whether to create it.
+   * @param signal - cancellation.
+   * @returns the checkout and the directory in it that matches the project directory.
+   */
+  openForSession(
+    project: string, sessionId: string, request: SessionWorktreeRequest, signal?: AbortSignal,
+  ): Promise<{ readonly path: string; readonly directory: string }> {
+    return this.serialized(() => openSessionCheckout(
+      this.sessionGit(project, signal), project, this.sessionPool(project), sessionId, request,
+    ))
+  }
+
+  /**
+   * Forget the Session's checkout; the folder stays.
+   * @param project - project directory of the Session.
+   * @param sessionId - product Session.
+   */
+  leaveSession(project: string, sessionId: string): Promise<void> {
+    return this.serialized(() => leaveSessionCheckout(this.sessionPool(project), sessionId))
+  }
+
+  /**
+   * Remove the Session's checkout without losing work. The branch stays.
+   * @param project - project directory of the Session.
+   * @param sessionId - product Session.
+   * @param removal - confirmation and facts about other Sessions.
+   * @param signal - cancellation.
+   * @returns success, a refusal, or a request to confirm.
+   */
+  removeForSession(
+    project: string, sessionId: string, removal: SessionWorktreeRemoval, signal?: AbortSignal,
+  ): Promise<SessionWorktreeRemoved> {
+    return this.serialized(() => removeSessionCheckout(
+      this.sessionGit(project, signal), project, this.sessionPool(project), sessionId, removal,
+    ))
+  }
+
+  private sessionPool(project: string): string {
+    return join(project, this.config.directory)
+  }
+
+  /** Run changes to Session checkouts one at a time. */
+  private serialized<T>(run: () => Promise<T>): Promise<T> {
+    const next = this.tail.then(run)
+    this.tail = next.then(() => undefined, () => undefined)
+    return this.track(next)
+  }
+
+  /** Git access for a member's own action, which runs outside the Agent's sandbox like the workbench Git actions. */
+  private sessionGit(project: string, signal?: AbortSignal): SessionWorktreeGit {
+    const operationSignal = this.bindSignal(signal)
+    const policy: SandboxExecutionPolicy = { mode: 'danger-full-access', workspaceRoot: project }
+    const run: SessionWorktreeGit['run'] = (cwd, args, allowed) => this.runGit(policy, cwd, args, operationSignal, allowed)
+    return {
+      run,
+      list: async cwd => parsePorcelainWorktreeList((await run(cwd, ['worktree', 'list', '--porcelain'])).stdout),
+      add: async (repositoryRoot, path, branch, base) => {
+        const source = base === undefined ? [path, branch] : ['-b', branch, path, base]
+        await this.runGit(
+          policy, repositoryRoot, ['worktree', 'add', '--no-checkout', ...source], operationSignal, undefined,
+          await this.disablePrograms(policy, repositoryRoot, operationSignal),
+        )
+        try {
+          await this.runGit(
+            policy, path, ['--work-tree', path, 'reset', '--hard', '--no-recurse-submodules'], operationSignal, undefined,
+            await this.disablePrograms(policy, path, operationSignal),
+          )
+        } catch (error: unknown) {
+          // The checkout was made just now and holds no work.
+          await run(repositoryRoot, ['worktree', 'remove', '--force', '--', path])
+          throw error
+        }
+      },
+    }
+  }
+
+  /** Hooks named in configuration run despite `core.hooksPath`, including the ref hooks of `worktree add`. */
+  private async disablePrograms(
+    policy: SandboxExecutionPolicy, directory: string, signal: AbortSignal,
+  ): Promise<NodeJS.ProcessEnv> {
+    const configured = await this.runGit(
+      policy, directory, ['config', '--null', '--name-only', '--get-regexp', '^(filter|hook)\\.'], signal, [0, 1],
+    )
+    const settings = new Map<string, string>()
+    for (const key of configured.stdout.split('\0')) {
+      const separator = key.lastIndexOf('.')
+      const section = key.slice(0, key.indexOf('.'))
+      const subsection = key.slice(section.length + 1, separator)
+      if (separator <= section.length) continue
+      if (section === 'hook') settings.set(`hook.${subsection}.enabled`, 'false')
+      else if (['clean', 'smudge', 'process', 'required'].includes(key.slice(separator + 1))) {
+        for (const attribute of ['clean', 'smudge', 'process', 'required']) {
+          settings.set(`filter.${subsection}.${attribute}`, attribute === 'required' ? 'false' : '')
+        }
+      }
+    }
+    const overrides: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(settings.size) }
+    let index = 0
+    for (const [key, value] of settings) {
+      overrides[`GIT_CONFIG_KEY_${index}`] = key
+      overrides[`GIT_CONFIG_VALUE_${index}`] = value
+      index++
+    }
+    return overrides
+  }
+
   private bindSignal(signal: AbortSignal | undefined): AbortSignal {
     const bound = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
     bound.throwIfAborted()
@@ -545,42 +654,17 @@ export class WorktreeService extends Service {
         this.ctx, this.config, policy, repositoryRoot,
         [this.config.nodeCommand, '--input-type=module', '-e', PREPARE_DIRECTORY, poolPath, path], signal,
       )
-      // Hooks named in configuration run despite `core.hooksPath`, including the ref hooks of `worktree add`.
-      const disablePrograms = async (directory: string): Promise<NodeJS.ProcessEnv> => {
-        const configured = await run(directory, ['config', '--null', '--name-only', '--get-regexp', '^(filter|hook)\\.'], [0, 1])
-        const settings = new Map<string, string>()
-        for (const key of configured.stdout.split('\0')) {
-          const separator = key.lastIndexOf('.')
-          const section = key.slice(0, key.indexOf('.'))
-          const subsection = key.slice(section.length + 1, separator)
-          if (separator <= section.length) continue
-          if (section === 'hook') settings.set(`hook.${subsection}.enabled`, 'false')
-          else if (['clean', 'smudge', 'process', 'required'].includes(key.slice(separator + 1))) {
-            for (const attribute of ['clean', 'smudge', 'process', 'required']) {
-              settings.set(`filter.${subsection}.${attribute}`, attribute === 'required' ? 'false' : '')
-            }
-          }
-        }
-        const overrides: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(settings.size) }
-        let index = 0
-        for (const [key, value] of settings) {
-          overrides[`GIT_CONFIG_KEY_${index}`] = key
-          overrides[`GIT_CONFIG_VALUE_${index}`] = value
-          index++
-        }
-        return overrides
-      }
       await run(
         repositoryRoot,
         ['--work-tree', repositoryRoot, 'worktree', 'add', '--no-checkout', '-b', branch, '--', path, baseCommit],
         undefined,
-        await disablePrograms(repositoryRoot),
+        await this.disablePrograms(policy, repositoryRoot, signal),
       )
       await run(
         path,
         ['--work-tree', path, 'reset', '--hard', '--no-recurse-submodules', baseCommit],
         undefined,
-        await disablePrograms(path),
+        await this.disablePrograms(policy, path, signal),
       )
       const finalPath = publishAgent === undefined
         ? path

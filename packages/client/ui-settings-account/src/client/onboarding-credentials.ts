@@ -6,8 +6,8 @@
  */
 export async function readOnboardingApiKeyPresence(): Promise<boolean> {
   const bridge = (globalThis as typeof globalThis & {
-    dshOnboarding?: { hasApiKey(): Promise<boolean> }
-  }).dshOnboarding
+    orsusOnboarding?: { hasApiKey(): Promise<boolean> }
+  }).orsusOnboarding
   if (bridge === undefined) throw new Error('desktop login bridge unavailable')
   return bridge.hasApiKey()
 }

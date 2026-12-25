@@ -221,11 +221,12 @@ describe('Automations page with a rule provider', () => {
     expect(screen.getByTestId('rule-detail').dataset.rule).toBe('new')
   })
 
-  it('reports approvals as unknown while no rule list is read', () => {
+  it('omits approvals while no rule list is read', () => {
     const registry = new AutomationRuleRegistry()
     registry.register(fakeSource({ status: 'failed', message: () => 'unavailable' }).source)
     mount({ rules: registry })
-    expect(screen.getByText(en['catalog.approvals']).parentElement?.querySelector('dd')?.textContent).toBe('—')
+    expect(screen.queryByRole('region', { name: en['catalog.approvals'] })).toBeNull()
+    expect(screen.getByRole('region', { name: en['catalog.active'] })).toBeTruthy()
   })
 
   it('lists tasks and rules together and filters them by type', () => {
@@ -368,6 +369,26 @@ describe('Automations page with a rule provider', () => {
     expect(screen.queryByRole('button', { name: en['list.retry'] })).toBeNull()
   })
 
+  it('gives an unreadable rule list the whole view when no row stands beside it', () => {
+    const { provider } = withSource({ status: 'failed', message: () => 'Rules could not load.' }, [])
+    expect(screen.getByRole('heading', { name: en['rules.failedTitle'] })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['list.retry'] }))
+    expect(provider.refresh).toHaveBeenCalledTimes(1)
+    provider.set({ status: 'locked', message: () => 'Sign in as a Space member.' })
+    expect(screen.getByRole('heading', { name: en['rules.lockedTitle'] })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['list.retry'] })).toBeNull()
+  })
+
+  it('opens the schedule builder and clears an inactive filter from the empty views', () => {
+    withSource({ status: 'ready', rows: [] }, [])
+    const statuses = screen.getByRole<HTMLSelectElement>('combobox', { name: en['statusFilter.label'] })
+    fireEvent.change(statuses, { target: { value: 'inactive' } })
+    fireEvent.click(screen.getByRole('button', { name: en['list.showAll'] }))
+    expect(statuses.value).toBe('all')
+    fireEvent.click(screen.getByRole('button', { name: en['empty.schedule'] }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
   it('does not call a loading provider empty', () => {
     const { provider } = withSource({ status: 'loading' }, [])
     expect(screen.queryByText(en['list.empty'])).toBeNull()
@@ -403,5 +424,25 @@ describe('Automations page with a rule provider', () => {
     const status = screen.getByRole('combobox', { name: en['statusFilter.label'] })
     fireEvent.change(status, { target: { value: 'inactive' } })
     expect(screen.getByRole('heading', { level: 2, name: en['list.emptyInactive'] })).toBeTruthy()
+  })
+
+  it('renders schedule delivery receipts as delivered ticks without fabricating a 100% success rate', () => {
+    const deliveredTask: ScheduleCatalogEntry = {
+      ...task,
+      lastDelivery: {
+        scheduledAt: '2099-08-31T09:00:00.000Z',
+        deliveredAt: '2099-08-31T09:00:02.000Z',
+        messageId: 'msg-delivered-1' as NonNullable<ScheduleCatalogEntry['lastDelivery']>['messageId'],
+      },
+      recentDeliveries: [{
+        scheduledAt: '2099-08-31T09:00:00.000Z',
+        deliveredAt: '2099-08-31T09:00:02.000Z',
+        messageId: 'msg-delivered-1' as NonNullable<ScheduleCatalogEntry['lastDelivery']>['messageId'],
+      }],
+    }
+    const { view } = mount({ records: [deliveredTask] })
+    expect(screen.queryByRole('region', { name: en['catalog.success'] })).toBeNull()
+    const ticks = view.container.querySelectorAll('[data-outcome]')
+    expect(Array.from(ticks).map(node => node.getAttribute('data-outcome'))).toEqual(['delivered'])
   })
 })

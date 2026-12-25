@@ -2,30 +2,30 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/ui-radius.md
-/dsh-unified-corner-radius-standard:
-  en: e29e91bf80386fff
-  zh: 0bfca32865bcdfff
-/dsh-unified-corner-radius-standard/summary:
-  en: 9f7d83fc6c1e56ff
-  zh: 1bfd616392982482
-/dsh-unified-corner-radius-standard/table-of-contents:
+/orsus-unified-corner-radius-standard:
+  en: 5d3660da634fadee
+  zh: 189194e1042e6ddd
+/orsus-unified-corner-radius-standard/summary:
+  en: e34235dc8459d181
+  zh: 5d4ceb5047d3993a
+/orsus-unified-corner-radius-standard/table-of-contents:
   en: aad65e4a8399adbb
   zh: e76b80d421b17992
-/dsh-unified-corner-radius-standard/scope-and-authority:
-  en: cd8120cba5566e19
-  zh: 65359436088c8bc5
-/dsh-unified-corner-radius-standard/select-the-radius:
-  en: 70d9ba91746a9439
-  zh: dafa3cb57f12fa82
-/dsh-unified-corner-radius-standard/reuse-tokens-and-preserve-deliberate-shapes:
-  en: fb6d50f3139ad186
-  zh: 668cb0c02bd22167
-/dsh-unified-corner-radius-standard/nested-geometry-and-hover:
-  en: a5b49a49857d6d5e
-  zh: e1ffee7a6852fe34
-/dsh-unified-corner-radius-standard/settings-card-materials:
-  en: 85e7e63183df06d1
-  zh: 1da2b44083d7ebe2
-/dsh-unified-corner-radius-standard/apply-and-verify:
-  en: 2f6f10e45b27c19b
-  zh: 9eb5fd964c643be6
+/orsus-unified-corner-radius-standard/scope-and-authority:
+  en: 19e45b7967d3bcbc
+  zh: 240ccee9fc16d939
+/orsus-unified-corner-radius-standard/select-the-radius:
+  en: 4218eb84dc4a6d35
+  zh: 2731f10502d9fd58
+/orsus-unified-corner-radius-standard/reuse-tokens-and-preserve-deliberate-shapes:
+  en: 0a86b62facee8bd7
+  zh: 0f9cc2c2165926ff
+/orsus-unified-corner-radius-standard/nested-geometry-and-hover:
+  en: 201611a451431499
+  zh: 6099808770013f2b
+/orsus-unified-corner-radius-standard/settings-card-materials:
+  en: bd849cfee1577a0e
+  zh: 5ea6bab518142f93
+/orsus-unified-corner-radius-standard/apply-and-verify:
+  en: ec4ba8ff08ed097a
+  zh: 446473242a81552f

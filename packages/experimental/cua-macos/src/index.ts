@@ -37,7 +37,7 @@ const description = 'Inspect macOS permissions, select an application and window
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   if (config.helperPath !== undefined) {
-    if (!isAbsolute(config.helperPath)) throw new Error('dsh-cua helperPath must be absolute')
+    if (!isAbsolute(config.helperPath)) throw new Error('orsus-cua helperPath must be absolute')
     installCua(ctx, config, {
       helperPath: config.helperPath,
       createChannel: createSharedNativeChannel,
@@ -72,7 +72,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     controller.abort()
     // The Loader receives preparation failures through apply; disposal only awaits quiescence.
     await prepared.catch(() => {})
-  }, 'dsh-cua.native-preparation')
+  }, 'orsus-cua.native-preparation')
   const executable = await prepared
   controller.signal.throwIfAborted()
   installCua(ctx, config, {

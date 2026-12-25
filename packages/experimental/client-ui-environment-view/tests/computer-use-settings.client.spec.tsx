@@ -6,13 +6,18 @@ import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { SidebarRightTabDefinition } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComputerUseSettingsSnapshot } from '../src/types.ts'
 import { ComputerUseSettingsSection } from '../src/client/ComputerUseSettings.tsx'
 import { en, NS, zh, type EnvironmentViewKey } from '../src/client/locales.ts'
 import type { EnvironmentViewRemote } from '../src/client/model.ts'
 import { mountEnvironmentView } from '../src/client/mount.ts'
 import { fakeOf, FakeRemote, ok, SESSION, sid } from './support/client-fakes.client.ts'
+
+// jsdom has no CSS.escape, which the shared Select's popover needs.
+beforeEach(() => {
+  if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+})
 
 afterEach(() => {
   cleanup()
@@ -36,7 +41,7 @@ function makeSettingsSnapshot(): ComputerUseSettingsSnapshot {
   return {
     browser: {
       mode: 'builtin-tab',
-      separateProfile: true,
+      modes: ['builtin-tab', 'external-browser'],
       sitePolicyMode: 'any',
       allowedOrigins: ['github.com'],
       blockedOrigins: ['bank.example.com'],
@@ -54,13 +59,11 @@ function makeSettingsSnapshot(): ComputerUseSettingsSnapshot {
         { id: 'microphone', granted: false, required: false },
       ],
       speed: 'balanced',
-      confirmationPosture: 'always-confirm-sensitive',
       preferencesText: 'Keep terminal on the right display.',
       voiceMode: 'local',
       voiceModes: ['local', 'cloud'],
       voiceModelStatus: 'ready',
       voiceModelLabel: 'Offline streaming provider',
-      firstUseSheetSeen: true,
     },
     agentsComputers: {
       containerRuntime: {
@@ -80,7 +83,6 @@ function makeSettingsSnapshot(): ComputerUseSettingsSnapshot {
       defaultSource: 'local-docker',
       registryMirror: '',
       idleSleep: '15m',
-      keepFilesAndSignIns: true,
       agents: [
         {
           residentId: 'res-scout',
@@ -157,13 +159,14 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(labelFn?.()).toBe(zh['settings.sectionTitle'])
 
     expect(registeredShortcuts.map(cmd => cmd.id)).toEqual([
+      'pane.open.environment',
       'computer.dock.toggle',
       'computer.desk.previous',
       'computer.desk.next',
     ])
-    expect(registeredShortcuts[0]?.defaults['desktop:macos']).toEqual({ code: 'Backslash', modifiers: ['primary', 'shift'] })
-    expect(registeredShortcuts[1]?.defaults['desktop:linux']).toEqual({ code: 'PageUp', modifiers: ['control', 'alt'] })
-    expect(registeredShortcuts[2]?.defaults['desktop:linux']).toEqual({ code: 'PageDown', modifiers: ['control', 'alt'] })
+    expect(registeredShortcuts[1]?.defaults).toEqual({})
+    expect(registeredShortcuts[2]?.defaults['desktop:linux']).toEqual({ code: 'PageUp', modifiers: ['control', 'alt'] })
+    expect(registeredShortcuts[3]?.defaults['desktop:linux']).toEqual({ code: 'PageDown', modifiers: ['control', 'alt'] })
 
     await dispose()
     await ctx.fiber.dispose()
@@ -316,6 +319,27 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     }
   })
 
+  it.each([
+    ['closed', en['settings.saveFailed']],
+    [new Error('Only a manager can remove it'), 'Only a manager can remove it'],
+  ])('says why removing an agent computer failed: %s', async (thrown, shown) => {
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockResolvedValue(ok(makeSettingsSnapshot()))
+    const deskLifecycle = vi.fn<NonNullable<EnvironmentViewRemote['deskLifecycle']>>().mockRejectedValue(thrown)
+    const view = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(SESSION)}
+        remote={Object.assign(new FakeRemote(), { getComputerUseSettings, deskLifecycle })}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(en)}
+      />,
+    )
+    fireEvent.click(await view.findByRole('switch', { name: 'Scout' }))
+    fireEvent.click(await view.findByRole('button', { name: en['settings.computers.removeAgentConfirm'] }))
+    await view.findByText(shown)
+    expect(view.queryByText(en['settings.saved'])).toBeNull()
+  })
+
   it('disables unavailable voice modes and never claims a failed provider change was saved', async () => {
     const snap = makeSettingsSnapshot()
     const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
@@ -332,16 +356,22 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
       />
     )
     const view = render(section(SESSION))
+    await view.findAllByText(en['settings.fullScreen.voiceLabel'])
+    fireEvent.click(view.container.querySelector('[data-cu-voice-mode] button')!)
     const option = await view.findByRole('option', { name: en['settings.fullScreen.voice.cloud'] })
-    expect(option).toHaveProperty('disabled', true)
+    expect(option.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.keyDown(option, { key: 'Escape' })
     expect(updateComputerUseSettings).not.toHaveBeenCalled()
     getComputerUseSettings.mockResolvedValue(ok(snap))
     const next = sid('with-cloud')
     view.rerender(section(next))
-    const mode = await view.findByLabelText(en['settings.fullScreen.voiceLabel'])
-    fireEvent.change(mode, { target: { value: 'cloud' } })
+    await view.findAllByText(en['settings.fullScreen.voiceLabel'])
+    const mode = view.container.querySelector('[data-cu-voice-mode] button')!
+    fireEvent.click(mode)
+    fireEvent.click(await view.findByRole('option', { name: en['settings.fullScreen.voice.cloud'] }))
     await view.findByText(en['settings.fullScreen.voiceSaveFailed'])
-    expect(mode).toHaveProperty('value', 'local')
+    expect(mode.textContent).toContain(en['settings.fullScreen.voice.local'])
+    expect(mode.textContent).not.toContain(en['settings.fullScreen.voice.cloud'])
     expect(updateComputerUseSettings).toHaveBeenCalledWith(next, { fullScreen: { voiceMode: 'cloud' } }, expect.any(AbortSignal))
     expect(view.queryByText(en['settings.saved'])).toBeNull()
   })
@@ -392,6 +422,7 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
         activeDeskId: 'mine',
         agentsWithoutComputer: [],
         containerRuntime: state.agentsComputers.containerRuntime,
+        newComputer: { sizePreset: 'medium', source: 'local-docker', registryMirror: '' },
         thumbnailIntervalMs: 2000,
         thumbnailWidth: 152,
         thumbnailHeight: 95,
@@ -428,7 +459,7 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     fireEvent.change(prefsArea, { target: { value: ' Ask before sending email. ' } })
     // 1. Browser (BT-3): site policy, origins, downloads path, partition clear.
     expect(view.container.querySelector('[data-cu-downloads-folder]')?.textContent).toBe('/Users/demo/workspace/downloads')
-    fireEvent.change(view.container.querySelector('[data-cu-site-policy]')!, { target: { value: 'listed-only' } })
+    fireEvent.change(view.container.querySelector('[data-cu-site-policy] select')!, { target: { value: 'listed-only' } })
     await vi.waitFor(() => {
       expect(updateComputerUseSettings).toHaveBeenCalledWith(SESSION, { browser: { sitePolicyMode: 'listed-only' } }, expect.any(AbortSignal))
     })
@@ -476,9 +507,30 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
       expect(reprobeContainerRuntime).toHaveBeenCalledWith(SESSION, expect.any(AbortSignal))
     })
 
-    fireEvent.change(view.container.querySelector('[data-cu-default-size]')!, { target: { value: 'large' } })
+    fireEvent.change(view.container.querySelector('[data-cu-default-size] select')!, { target: { value: 'large' } })
     await vi.waitFor(() => {
       expect(updateComputerUseSettings).toHaveBeenCalledWith(SESSION, { agentsComputers: { defaultSizePreset: 'large' } }, expect.any(AbortSignal))
+    })
+
+    // The Host always keeps these two on; switching one off says why and changes nothing.
+    const calls = updateComputerUseSettings.mock.calls.length
+    for (const [name, reason] of [
+      [en['settings.browser.profileLabel'], en['settings.browser.profileAlways']],
+      [en['settings.computers.keepFilesLabel'], en['settings.computers.keepFilesAlways']],
+    ] as const) {
+      fireEvent.click(view.getByRole('switch', { name }))
+      expect(view.getAllByRole('status').map(notice => notice.textContent)).toContain(reason)
+      expect(view.getByRole('switch', { name }).getAttribute('aria-checked')).toBe('true')
+    }
+    expect(updateComputerUseSettings.mock.calls).toHaveLength(calls)
+
+    const mirror = view.container.querySelector<HTMLInputElement>('[data-cu-registry-mirror]')!
+    fireEvent.blur(mirror)
+    expect(updateComputerUseSettings).toHaveBeenCalledTimes(calls)
+    fireEvent.change(mirror, { target: { value: ' mirror.example.com ' } })
+    fireEvent.blur(mirror)
+    await vi.waitFor(() => {
+      expect(updateComputerUseSettings).toHaveBeenLastCalledWith(SESSION, { agentsComputers: { registryMirror: 'mirror.example.com' } }, expect.any(AbortSignal))
     })
 
     // Toggling off Scout's computer opens ConfirmDialog instead of deleting immediately.
@@ -528,5 +580,47 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(banner.textContent).toContain(en['settings.fullScreen.permBannerMissing'])
     fireEvent.click(view.container.querySelector('[data-cu-perm-banner-open]')!)
     expect(onOpenSystemSettings).toHaveBeenCalledWith('screen-recording')
+  })
+
+  it('shows Status unavailable without warning banners or dead buttons when permissions are unknown and surfaces Try it failures', async () => {
+    const baseSnapshot = makeSettingsSnapshot()
+    const webSnapshot: ComputerUseSettingsSnapshot = {
+      ...baseSnapshot,
+      browser: { ...baseSnapshot.browser, partitions: [] },
+      fullScreen: {
+        ...baseSnapshot.fullScreen,
+        permissions: [
+          { id: 'screen-recording', granted: false, status: 'unknown', required: true },
+          { id: 'accessibility', granted: false, status: 'unknown', required: true },
+        ],
+      },
+    }
+    const remote: EnvironmentViewRemote = Object.assign(new FakeRemote(), {
+      getComputerUseSettings: vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>(() => Promise.resolve(ok(webSnapshot))),
+    })
+    const onTryFullScreen = vi.fn(async () => {
+      throw new Error('Full-screen mode unavailable')
+    })
+    const view = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(SESSION)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        onTryFullScreen={onTryFullScreen}
+        t={makeTranslator(en)}
+      />,
+    )
+    await view.findByTestId('settings-computer-use-section')
+    await waitFor(() => {
+      expect(view.getAllByText(en['settings.fullScreen.perm.unknown']).length).toBeGreaterThanOrEqual(2)
+    })
+    expect(view.container.querySelector('[data-cu-perm-banner]')).toBeNull()
+    expect(view.container.querySelector('[data-open-system-settings]')).toBeNull()
+    expect(view.queryByText(en['settings.browser.partitionsLabel'])).toBeNull()
+
+    fireEvent.click(view.container.querySelector('[data-cu-try-it]')!)
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toBe('Full-screen mode unavailable')
+    })
   })
 })

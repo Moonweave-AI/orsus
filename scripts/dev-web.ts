@@ -1,14 +1,14 @@
 /**
- * The Web development loop: build once, serve through `dsh web`, and keep every
+ * The Web development loop: build once, serve through `orsus web`, and keep every
  * browser-side artifact rebuilt on source edits, in one terminal.
  *
  * Stages, in order: `pnpm run build:artifacts` (skipped by `--skip-build`), three
- * long-lived watchers, then `dsh web` (skipped by `--no-serve`). The watchers
+ * long-lived watchers, then `orsus web` (skipped by `--no-serve`). The watchers
  * exist because the compile shell links built lib products rather than
  * sources: `tsc -b tsconfig.client.json --watch` emits `lib/types` (the tsdown
  * lib entries are that emit, not `src`), tsdown watch bundles `lib/index.js`
  * and `lib/client.js`, and `vite build --watch` rewrites `apps/web/dist`, which
- * `dsh web` serves. A missing watcher does not fail — it silently shows the
+ * `orsus web` serves. A missing watcher does not fail — it silently shows the
  * previous artifact, so an edit appears to do nothing; any stage exiting on its
  * own therefore stops the loop with exit code 1.
  *
@@ -19,11 +19,11 @@
  * MUST NOT run beside `pnpm run build` or `build:artifacts`: they write the same `lib/` and
  * `apps/web/dist/` trees. The build stage here finishes before any watcher starts.
  *
- * Usage: `pnpm run dev:web [--skip-build] [--no-serve] [--poll[=ms]] [dsh web arguments]`.
+ * Usage: `pnpm run dev:web [--skip-build] [--no-serve] [--poll[=ms]] [orsus web arguments]`.
  * `--skip-build` requires the artifact tree from a prior `build` or `build:artifacts`: every
  * watcher is incremental over the previous stage's output and none of them
  * bootstraps a missing tree. `--no-serve` keeps only the watchers, for a
- * `dsh web` started elsewhere. `--poll` switches the source watchers to polling
+ * `orsus web` started elsewhere. `--poll` switches the source watchers to polling
  * (default 500ms): network mounts (weka) deliver no inotify events, so native
  * watching sees the initial build only and never a source change. Polling has
  * to reach tsc too — a native-watching tsc never re-emits `lib/types`, which
@@ -44,7 +44,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execa } from 'execa'
 import { build } from 'tsdown'
 import type { TsdownBundle } from 'tsdown'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { initProfile, PROFILE_TEMPLATES } from '@moonweaveai/orsus-app-boot'
 import {
   CLIENT_BUILD_PROFILE_SELECTOR,
@@ -58,7 +58,7 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 /** Client-face type emit feeding every tsdown lib entry in the watch set. */
 const CLIENT_TYPE_PROGRAM = 'tsconfig.client.json'
 
-/** Compile-shell workspace whose dist `dsh web` serves. */
+/** Compile-shell workspace whose dist `orsus web` serves. */
 const SHELL_PACKAGE = '@moonweaveai/orsus-web-frontend'
 
 /**
@@ -80,15 +80,15 @@ export function devWebBuildEnvironment(
   return clientBuildProcessEnvironment(environment, repositoryClientBuildEnvironment(root, environment))
 }
 
-/** Resolved `dev-web` command line: the script's own flags plus the arguments forwarded to `dsh web`. */
+/** Resolved `dev-web` command line: the script's own flags plus the arguments forwarded to `orsus web`. */
 export interface DevWebArguments {
   /** Skip the `pnpm run build:artifacts` that otherwise precedes the watchers. */
   readonly skipBuild: boolean
-  /** Start `dsh web`; false keeps only the rebuild watchers beside an already running server. */
+  /** Start `orsus web`; false keeps only the rebuild watchers beside an already running server. */
   readonly serve: boolean
   /** Source-watcher polling interval in milliseconds; undefined selects native watching. */
   readonly pollInterval: number | undefined
-  /** Arguments forwarded verbatim to `dsh web`, in order. */
+  /** Arguments forwarded verbatim to `orsus web`, in order. */
   readonly appArgs: readonly string[]
 }
 
@@ -98,11 +98,11 @@ const DEFAULT_POLL_INTERVAL = 500
 /**
  * Parse the script's command line. `--skip-build`, `--no-serve`, and `--poll[=ms]`
  * belong to this script; a bare `--` is dropped; every other token is forwarded
- * to `dsh web`.
+ * to `orsus web`.
  * @param argv - arguments after the script path.
  * @returns the resolved flags and forwarded arguments.
  * @throws Error when `--poll` carries a non-positive or non-integer interval, or
- * when `--no-serve` leaves forwarded arguments without a `dsh web` process.
+ * when `--no-serve` leaves forwarded arguments without an `orsus web` process.
  */
 export function parseDevWebArguments(argv: readonly string[]): DevWebArguments {
   let skipBuild = false
@@ -120,14 +120,14 @@ export function parseDevWebArguments(argv: readonly string[]): DevWebArguments {
     } else appArgs.push(arg)
   }
   if (!serve && appArgs.length > 0) {
-    throw new Error(`dev-web: --no-serve leaves no dsh web process for ${appArgs[0] ?? ''}`)
+    throw new Error(`dev-web: --no-serve leaves no orsus web process for ${appArgs[0] ?? ''}`)
   }
   return { skipBuild, serve, pollInterval, appArgs }
 }
 
 /**
  * Discover the watch workspace by declaration: every packages/<group>/<name>
- * whose package.json carries `dsh.client` with platform "web" is a client
+ * whose package.json carries `orsus.client` with platform "web" is a client
  * plugin bundle emitter. Scanned once at startup — a package added while
  * watching means restarting this script.
  * @param root - repository root containing the grouped package directories.
@@ -147,7 +147,7 @@ export function discoverPluginDirs(root = repoRoot): string[] {
 /**
  * Discover the statically linked library packages: the other half of the same
  * partition {@link discoverPluginDirs} takes. A package that builds through the
- * client preset without declaring `dsh.client` has no loader-delivered browser
+ * client preset without declaring `orsus.client` has no loader-delivered browser
  * half, so the compile shell links its `lib/index.js` instead — and an edit to
  * its source reaches the browser only once that bundle is rewritten. Deriving
  * the set from the build preset rather than a hand list keeps it correct when
@@ -285,7 +285,7 @@ export class StageSupervisor {
 }
 
 /**
- * Grace period per escalation step. `dsh web` gives its plugin tree five seconds
+ * Grace period per escalation step. `orsus web` gives its plugin tree five seconds
  * to dispose after the first signal; escalating earlier would turn the graceful
  * drain into a forced exit.
  */
@@ -339,7 +339,7 @@ if (isMain) {
     options = parseDevWebArguments(process.argv.slice(2))
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
-    console.error('dev-web: usage: pnpm run dev:web [--skip-build] [--no-serve] [--poll[=ms]] [dsh web arguments]')
+    console.error('dev-web: usage: pnpm run dev:web [--skip-build] [--no-serve] [--poll[=ms]] [orsus web arguments]')
     process.exit(1)
   }
 
@@ -385,7 +385,7 @@ if (isMain) {
   const pluginDirs = discoverPluginDirs()
   const libraryDirs = discoverLibraryDirs()
   if (pluginDirs.length === 0) {
-    console.error('dev-web: no dsh.client (platform "web") packages found under packages/')
+    console.error('dev-web: no orsus.client (platform "web") packages found under packages/')
     process.exit(1)
   }
   if (libraryDirs.length === 0) {
@@ -417,14 +417,14 @@ if (isMain) {
     // running vite from anywhere but apps/web silently switches which react copy
     // the bundle gets.
     spawnStage(supervisor, 'vite build --watch', 'pnpm', ['--filter', SHELL_PACKAGE, 'run', 'watch'], false)
-    // The same launch vector as the root `dsh` script, so the served Host runs
-    // from source exactly as `pnpm dsh web` would.
+    // The same launch vector as the root `orsus` script, so the served Host runs
+    // from source exactly as `pnpm orsus web` would.
     if (options.serve) {
       const baseWebBundles = PROFILE_TEMPLATES.web?.bundles
       if (process.env.ORSUS_WEB_MINIMAL !== '1' && baseWebBundles !== undefined) {
         const orgBundle = '@moonweaveai/orsus-experimental-org-system-profile'
         const webBundles = [...baseWebBundles, orgBundle]
-        const profileDir = join(resolveDshHome(), 'profiles', 'web')
+        const profileDir = join(resolveOrsusHome(), 'profiles', 'web')
         mkdirSync(profileDir, { recursive: true })
         initProfile(profileDir, webBundles)
         const manifestPath = join(profileDir, 'package.json')
@@ -450,16 +450,16 @@ if (isMain) {
           }
         }
       }
-      spawnStage(supervisor, 'dsh web', process.execPath, [
+      spawnStage(supervisor, 'orsus web', process.execPath, [
         '--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'web', ...options.appArgs,
       ], false)
     }
     console.log(
-      `dev-web: watching ${String(pluginDirs.length)} dsh.client plugin packages`
+      `dev-web: watching ${String(pluginDirs.length)} orsus.client plugin packages`
       + ` and ${String(libraryDirs.length)} statically linked library packages`
       + (options.pollInterval !== undefined ? ` (polling ${String(options.pollInterval)}ms)` : '')
       + `, plus tsc -b ${CLIENT_TYPE_PROGRAM} and the ${SHELL_PACKAGE} dist build`
-      + (options.serve ? ', serving through dsh web' : '')
+      + (options.serve ? ', serving through orsus web' : '')
       + ':\n  '
       + [...pluginDirs, ...libraryDirs].join('\n  '),
     )

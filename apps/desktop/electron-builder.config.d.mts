@@ -10,8 +10,8 @@ export interface DesktopElectronBuilderConfig {
   }
   readonly files: readonly [
     ...string[],
-    { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] },
-    { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] },
+    { readonly from: string, readonly to: 'orsus', readonly filter: readonly ['**/*'] },
+    { readonly from: string, readonly to: 'orsus/node_modules', readonly filter: readonly ['**/*'] },
   ]
   readonly extraMetadata: {
     readonly orsusDesktopAppId: string

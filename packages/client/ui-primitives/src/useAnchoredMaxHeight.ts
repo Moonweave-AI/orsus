@@ -7,6 +7,7 @@
 import { useLayoutEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { overlayTopMargin } from './overlay-top-margin.ts'
+import { windowOf } from './overlay-document.ts'
 
 /**
  * Safe distance kept between the overlay and the viewport top edge (mirrors
@@ -30,15 +31,16 @@ export function useAnchoredMaxHeight(ref: RefObject<HTMLElement>, cap: number, s
   useLayoutEffect(() => {
     const el = ref.current
     if (el === null) return
+    const view = windowOf(el)
     const fit = () => {
-      setMaxHeight(Math.min(cap, Math.max(0, el.getBoundingClientRect().bottom - overlayTopMargin(margin))))
+      setMaxHeight(Math.min(cap, Math.max(0, el.getBoundingClientRect().bottom - overlayTopMargin(margin, view.document))))
     }
     fit()
-    window.addEventListener('resize', fit)
-    window.addEventListener('scroll', fit, true)
+    view.addEventListener('resize', fit)
+    view.addEventListener('scroll', fit, true)
     return () => {
-      window.removeEventListener('resize', fit)
-      window.removeEventListener('scroll', fit, true)
+      view.removeEventListener('resize', fit)
+      view.removeEventListener('scroll', fit, true)
     }
   }, [ref, cap, signal, margin])
   return maxHeight

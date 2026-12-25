@@ -15,6 +15,7 @@ import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import z from '@moonweaveai/schemastery'
 import { createOrsusNativeAdapter } from './harness-native.ts'
+import { harnessOutputText } from './harness-registry.ts'
 import type {
   HarnessAcceptWinnerResult,
   HarnessApprovalDecision,
@@ -22,7 +23,6 @@ import type {
   HarnessCapabilityKey,
   HarnessCollaborationMode,
   HarnessDescriptor,
-  HarnessDiffFile,
   HarnessDiffSummary,
   HarnessDispatchRequest,
   HarnessFanOutGroup,
@@ -39,6 +39,7 @@ import type {
   HarnessTelemetry,
   HarnessWorkspaceOption,
 } from './harness-types.ts'
+import { parseGitDiffStat } from './git-diff-stat.ts'
 import type {
   HarnessAdapterRunResult,
   HarnessExecutionHandle,
@@ -397,46 +398,6 @@ function runGit(
   })
 }
 
-function parseNumstatOutput(
-  numstat: string,
-  nameStatus: string,
-): { readonly files: HarnessDiffFile[]; readonly insertions: number; readonly deletions: number } {
-  const statusMap = new Map<string, HarnessDiffFile['status']>()
-  for (const line of nameStatus.split(/\r?\n/u)) {
-    const trimmed = line.trim()
-    if (trimmed.length === 0) continue
-    const parts = trimmed.split('\t')
-    const code = parts[0]?.[0]
-    const path = parts[parts.length - 1]
-    if (path === undefined || path.length === 0) continue
-    if (code === 'A') statusMap.set(path, 'added')
-    else if (code === 'D') statusMap.set(path, 'deleted')
-    else if (code === 'R') statusMap.set(path, 'renamed')
-    else statusMap.set(path, 'modified')
-  }
-
-  const files: HarnessDiffFile[] = []
-  let insertions = 0
-  let deletions = 0
-  for (const line of numstat.split(/\r?\n/u)) {
-    if (line.trim().length === 0) continue
-    const parts = line.split('\t')
-    if (parts.length < 3) continue
-    const ins = parts[0] === '-' ? 0 : Number.parseInt(parts[0] ?? '0', 10) || 0
-    const del = parts[1] === '-' ? 0 : Number.parseInt(parts[1] ?? '0', 10) || 0
-    const path = parts.slice(2).join('\t')
-    insertions += ins
-    deletions += del
-    files.push({
-      path,
-      insertions: ins,
-      deletions: del,
-      status: statusMap.get(path) ?? 'modified',
-    })
-  }
-  return { files, insertions, deletions }
-}
-
 function truncatePatch(patch: string): string {
   if (patch.length <= MAX_PATCH_CHARS) return patch
   return `${patch.slice(0, MAX_PATCH_CHARS)}\n[diff truncated]`
@@ -478,7 +439,7 @@ function createGitFallbackWorktreePool(orsusHome: string): HarnessWorktreePool {
         runGit(worktreePath, ['diff', baseRef], signal),
         runGit(worktreePath, ['ls-files', '--others', '--exclude-standard'], signal),
       ])
-      const parsed = parseNumstatOutput(numstatRes.stdout, statusRes.stdout)
+      const parsed = parseGitDiffStat(numstatRes.stdout, statusRes.stdout)
       const files = [...parsed.files]
       let insertions = parsed.insertions
       let patch = patchRes.stdout
@@ -909,15 +870,7 @@ export class HarnessScheduler extends Service {
       permissionMode: request.permissionMode ?? 'auto',
       parent: context.parent,
       ...(reroutedFrom === undefined ? {} : { failoverFrom: reroutedFrom }),
-      output: '',
-      telemetry: emptyTelemetry(),
-      steeredCount: 0,
-      paused: false,
-      toolCalls: [],
-      triedHarnesses: new Set(),
-      pendingSteers: [],
-      settled: Promise.withResolvers<HarnessRunRecord>(),
-      sequence: ++this.sequenceCounter,
+      ...this.freshRunProgress(),
     }
     this.runs.set(runId, run)
     this.enqueue(run)
@@ -1020,15 +973,7 @@ export class HarnessScheduler extends Service {
         budgetUsd: request.budgetUsd,
         permissionMode: request.permissionMode ?? 'auto',
         parent: context.parent,
-        output: '',
-        telemetry: emptyTelemetry(),
-        steeredCount: 0,
-        paused: false,
-        toolCalls: [],
-        triedHarnesses: new Set(),
-        pendingSteers: [],
-        settled: Promise.withResolvers<HarnessRunRecord>(),
-        sequence: ++this.sequenceCounter,
+        ...this.freshRunProgress(),
       }
       this.runs.set(runId, run)
       group.runIds.push(runId)
@@ -2034,14 +1979,7 @@ export class HarnessScheduler extends Service {
         run.status = 'failed'
         run.diagnostic = outcome.diagnostic ?? `Harness stopped with reason "${outcome.stopReason}"`
       }
-      run.endedAt = this.now()
-      run.telemetry = {
-        ...run.telemetry,
-        durationMs: Math.max(0, run.endedAt - (run.startedAt ?? run.createdAt)),
-      }
-      this.releaseSlot(currentHarnessId, run.runId)
-      this.finalizeRun(run)
-      this.pumpQueue()
+      this.settleRun(run, currentHarnessId)
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
       if (!controller.signal.aborted && this.tryFailover(run, currentHarnessId, message)) {
@@ -2051,15 +1989,37 @@ export class HarnessScheduler extends Service {
         run.status = controller.signal.aborted ? 'cancelled' : 'failed'
         run.diagnostic = message
       }
-      run.endedAt = this.now()
-      run.telemetry = {
-        ...run.telemetry,
-        durationMs: Math.max(0, run.endedAt - (run.startedAt ?? run.createdAt)),
-      }
-      this.releaseSlot(currentHarnessId, run.runId)
-      this.finalizeRun(run)
-      this.pumpQueue()
+      this.settleRun(run, currentHarnessId)
     }
+  }
+
+  /** Execution state of a run that has not started yet. */
+  private freshRunProgress(): Pick<MutableRunState,
+    'output' | 'telemetry' | 'steeredCount' | 'paused' | 'toolCalls' | 'triedHarnesses' | 'pendingSteers' | 'settled' | 'sequence'> {
+    return {
+      output: '',
+      telemetry: emptyTelemetry(),
+      steeredCount: 0,
+      paused: false,
+      toolCalls: [],
+      triedHarnesses: new Set(),
+      pendingSteers: [],
+      settled: Promise.withResolvers<HarnessRunRecord>(),
+      sequence: ++this.sequenceCounter,
+    }
+  }
+
+  /** Stamp the end of a settled run, free its slot, and start the next queued run. */
+  private settleRun(run: MutableRunState, harnessId: string): void {
+    run.endedAt = this.now()
+    run.telemetry = {
+      ...run.telemetry,
+      // Only a started run settles.
+      durationMs: Math.max(0, run.endedAt - (run.startedAt as number)),
+    }
+    this.releaseSlot(harnessId, run.runId)
+    this.finalizeRun(run)
+    this.pumpQueue()
   }
 
   private tryFailover(
@@ -2172,12 +2132,8 @@ export class HarnessScheduler extends Service {
       const parent = run.parent
       return {
         result: activation.result.then((res): HarnessAdapterRunResult => {
-          const text = res.output
-            .filter((block): block is { readonly type: 'text'; readonly text: string } => block.type === 'text')
-            .map(block => block.text)
-            .join('')
           return {
-            output: text,
+            output: harnessOutputText(res.output),
             stopReason: res.stopReason,
             ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
           }

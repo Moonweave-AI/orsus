@@ -110,7 +110,7 @@ function toLibBin(srcBin: string): string {
 export function resolveExampleLaunch(options: ExampleLaunchOptions): ExampleLaunch {
   const mode = options.mode ?? resolveExampleMode()
   const configArgs = options.configArgs ?? []
-  // A smoke launches a real `dsh` against local fixtures, so it must not inherit the machine's
+  // A smoke launches a real `orsus` against local fixtures, so it must not inherit the machine's
   // network policy: the harness honors the proxy environment, and a runner that exports one would
   // send a fixture-server request to a proxy that cannot resolve the fixture host. `undefined`
   // removes the name from the child rather than setting it empty. The launcher falls back to the
@@ -149,7 +149,7 @@ interface LoaderSmokeBaseOptions {
   readonly mode?: ExampleMode
   /** Source hook selection; see {@link ExampleLaunchOptions.sourceImport}. */
   readonly sourceImport?: 'tsx/esm'
-  /** Environment overrides layered over the parent and isolated DSH homes. */
+  /** Environment overrides layered over the parent and isolated Orsus homes. */
   readonly env?: Readonly<NodeJS.ProcessEnv>
   /** Process deadline override for harness tests. */
   readonly processTimeoutMs?: number
@@ -227,7 +227,7 @@ export async function runLoaderSmoke(options: LoaderSmokeOptions): Promise<Loade
       ...options.sourceImport !== undefined ? { sourceImport: options.sourceImport } : {},
       tsconfigPath: options.tsconfigPath,
       env: {
-        ORSUS_HOME: join(cwd, '.dsh'),
+        ORSUS_HOME: join(cwd, '.orsus'),
         ORSUS_AGENTS_HOME: join(cwd, '.agents'),
         ...options.env,
       },

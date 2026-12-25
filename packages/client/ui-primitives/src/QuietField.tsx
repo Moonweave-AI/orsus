@@ -28,7 +28,7 @@ export function QuietField({ value, onChange, placeholder, label, size, width, m
   align?: 'end'
   type?: 'text' | 'url' | 'email' | 'password'
   maxLength?: number
-  /** Prefer `data-autofocus` on a Dialog field; this is for fields outside dialogs. */
+  /** Focus the field when it mounts. */
   autoFocus?: boolean
   invalid?: boolean
   onBlur?: () => void
@@ -60,9 +60,12 @@ export function QuietField({ value, onChange, placeholder, label, size, width, m
  * @param props.rows - initial rows.
  * @param props.maxRows - growth limit before the field scrolls.
  * @param props.bare - remove the fill (a description under a Create title).
+ * @param props.autoFocus - focus the field when it mounts.
  * @returns the textarea element.
  */
-export function QuietArea({ value, onChange, placeholder, label, rows = 2, maxRows = 10, bare, maxLength, onKeyDown, className }: {
+export function QuietArea({
+  value, onChange, placeholder, label, rows = 2, maxRows = 10, bare, autoFocus, maxLength, onKeyDown, className,
+}: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
@@ -70,6 +73,7 @@ export function QuietArea({ value, onChange, placeholder, label, rows = 2, maxRo
   rows?: number
   maxRows?: number
   bare?: boolean
+  autoFocus?: boolean
   maxLength?: number
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
   className?: string
@@ -79,7 +83,9 @@ export function QuietArea({ value, onChange, placeholder, label, rows = 2, maxRo
     const element = area.current
     /* v8 ignore next -- the ref is attached before any layout effect runs. */
     if (element === null) return
-    element.style.height = 'auto'
+    // An empty field keeps its rows: a placeholder that wraps does not grow it.
+    element.style.height = value === '' ? '' : 'auto'
+    if (value === '') return
     const line = parseFloat(getComputedStyle(element).lineHeight) || 20
     element.style.height = `${Math.min(element.scrollHeight, line * maxRows + 16)}px`
   }, [value, maxRows])
@@ -92,6 +98,7 @@ export function QuietArea({ value, onChange, placeholder, label, rows = 2, maxRo
       value={value}
       placeholder={placeholder}
       aria-label={label}
+      autoFocus={autoFocus}
       maxLength={maxLength}
       onKeyDown={onKeyDown}
       onChange={(event) => { onChange(event.target.value) }}

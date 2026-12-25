@@ -54,6 +54,7 @@ describe('loading', () => {
     const states: string[] = []
     store.subscribe(() => { states.push(store.view('label').status) })
     await attach(store)
+    await settled(store)
     const loading = store.load('label')
     expect(store.view('label')).toMatchObject({ status: 'loading', refreshing: false })
     await loading
@@ -152,6 +153,44 @@ describe('loading', () => {
 })
 
 describe('change stream', () => {
+  it('caches the default team provisioned during the initial query alongside its first role', async () => {
+    const remote = new FakeRemote()
+    remote.autoReady = false
+    remote.lists.set('team', [])
+    remote.lists.set('role', [])
+    const team = { id: EntityId('default-team'), rev: 2, name: '默认', isDefault: true }
+    const role = { id: EntityId('first-role'), rev: 2, name: 'Release captain', team: team.id }
+    const query = remote.query
+    remote.query = (request) => {
+      const snapshot = query(request)
+      if (request.kind === 'team' && remote.lists.get('team')?.length === 0) {
+        remote.lists.set('team', [team])
+        remote.generations[0]?.push(batch(1, [{ kind: 'team', id: team.id, rev: team.rev, op: 'put', value: team }]))
+      }
+      return snapshot
+    }
+    remote.act = () => {
+      remote.lists.set('role', [role])
+      return { ok: true, value: {
+        ok: true, id: ActivityId('created-role'), value: role.id,
+        patches: [{ kind: 'role', id: role.id, rev: role.rev, op: 'put' }],
+      } }
+    }
+    const store = createWorkspaceStore(remote, () => 'req-1', { preloadKinds: ['team', 'role'] })
+    stores.push(store)
+
+    await attach(store)
+    expect(store.getState().link).toBe('connecting')
+    expect(remote.queries).toEqual([])
+    applied(remote, 0, batch(0, [], ''))
+    await settled(store)
+    await expect(store.act('createRole', { name: role.name })).resolves.toMatchObject({ ok: true })
+
+    expect(store.getState().kinds['team']?.items).toEqual([team])
+    expect(store.getState().kinds['role']?.items).toEqual([role])
+    expect(remote.queries.map(query => query.kind)).toEqual(['team', 'role'])
+  })
+
   it('applies newer revisions in order and ignores older and duplicate ones', async () => {
     const { remote, store } = await live()
     applied(remote, 0, batch(1, [put('a', 3, 'three'), put('c', 1)]))
@@ -288,6 +327,58 @@ describe('change stream', () => {
     expect(names(store)).toEqual(['a@7:after outage'])
     applied(remote, 1, batch(1, [put('b', 1)], 'e2'))
     await vi.waitFor(() => { expect(store.find('label', 'b')).toBeDefined() })
+  })
+
+  it('waits for the replacement generation to confirm its subscription before reloading after a reconnect', async () => {
+    const { remote, store } = await live()
+    remote.autoReady = false
+    const seen = remote.queries.length
+    remote.lists.set('label', [label('a', 8, 'confirmed later')])
+    remote.generations[0]!.fail(new CarrierDrop('lost'))
+    await vi.waitFor(() => { expect(remote.generations).toHaveLength(2) })
+    await vi.waitFor(() => { expect(store.getState().link).toBe('connecting') })
+    expect(remote.queries).toHaveLength(seen)
+    applied(remote, 1, batch(0, [], ''))
+    await settled(store)
+    expect(remote.queries.length).toBeGreaterThan(seen)
+    expect(names(store)).toEqual(['a@8:confirmed later'])
+    applied(remote, 1, batch(1, [put('c', 1)], 'e2'))
+    await vi.waitFor(() => { expect(store.find('label', 'c')).toBeDefined() })
+  })
+
+  it('reloads again on a repeated confirmation and keeps the next batch in order', async () => {
+    const { remote, store } = await live()
+    applied(remote, 0, batch(1, [put('c', 1)], 'e1'))
+    await vi.waitFor(() => { expect(store.find('label', 'c')).toBeDefined() })
+    const seen = remote.queries.length
+    remote.lists.set('label', [label('a', 1), label('b', 1), label('c', 1), label('d', 1)])
+    applied(remote, 0, batch(0, [], ''))
+    await vi.waitFor(() => { expect(remote.queries.length).toBeGreaterThan(seen) })
+    await vi.waitFor(() => { expect(store.find('label', 'd')).toBeDefined() })
+    applied(remote, 0, batch(1, [put('c', 2, 'again')], 'e1'))
+    await vi.waitFor(() => { expect(store.find('label', 'c')?.name).toBe('again') })
+  })
+
+  it('stops the confirmation reload when the store is disposed and stays unavailable', async () => {
+    const remote = new FakeRemote()
+    remote.autoReady = false
+    remote.lists.set('label', [label('a', 1)])
+    const gate = Promise.withResolvers<undefined>()
+    const query = remote.query
+    remote.query = async (request) => {
+      await gate.promise
+      return query(request)
+    }
+    const store = createWorkspaceStore(remote, () => 'req-1', { preloadKinds: ['label'] })
+    await attach(store)
+    applied(remote, 0, batch(0, [], ''))
+    await vi.waitFor(() => { expect(remote.queries).toHaveLength(1) })
+    await store.dispose()
+    gate.resolve(undefined)
+    await Promise.resolve()
+    expect(remote.generations[0]!.signal.aborted).toBe(true)
+    expect(store.all('label')).toEqual([])
+    expect(store.getState().link).not.toBe('live')
   })
 
   it('shows reconnecting between the drop and the replacement', async () => {
@@ -634,5 +725,85 @@ describe('agent avatar look sync', () => {
     } finally {
       spy.mockRestore()
     }
+  })
+})
+
+describe('a member whose change stream the Host refuses', () => {
+  it('loads the requested kinds with single calls and reports the store as live', async () => {
+    const { remote, store } = setup()
+    remote.autoReady = false
+    await store.load('label')
+    await attach(store)
+    await vi.waitFor(() => { expect(remote.generations).toHaveLength(1) })
+    remote.generations[0]!.fail(Object.assign(new Error('member peer required'), { code: 'workspace/unauthenticated' }))
+    await settled(store)
+    expect(names(store)).toEqual(['a@1:a', 'b@1:b'])
+    expect(store.getState().linkError).toBeUndefined()
+  })
+})
+
+describe('a held cache', () => {
+  const person = (id: string, self: boolean): WorkspaceEntity => ({ id, rev: 1, kind: 'human', name: id, status: 'active', ...self ? { self: true } : {} }) as never
+
+  /** A live store with labels loaded, held after its lease ended. */
+  async function held(persons: readonly WorkspaceEntity[] | undefined): Promise<{ remote: FakeRemote; store: WorkspaceStore }> {
+    const { remote, store } = setup()
+    remote.pageSize = 1
+    if (persons !== undefined) {
+      remote.lists.set('person', [...persons])
+      await store.load('person')
+    }
+    await store.load('label')
+    const lease = await attach(store)
+    await settled(store)
+    const holding = store.hold()
+    lease.abort()
+    await holding
+    remote.autoReady = false
+    return { remote, store }
+  }
+
+  it('refuses an undo and keeps entities for the same member on a later page', async () => {
+    const { remote, store } = await held([person('other', false), person('me', true)])
+    expect(await store.undo(ActivityId('act-1'))).toMatchObject({ ok: false, status: 'unavailable' })
+    expect(remote.undos).toEqual([])
+    await attach(store)
+    expect(names(store)).toEqual(['a@1:a', 'b@1:b'])
+  })
+
+  it('drops entities when the member cannot be confirmed', async () => {
+    const unknown = await held(undefined)
+    await attach(unknown.store)
+    expect(names(unknown.store)).toEqual([])
+    const unread = await held([person('me', true)])
+    unread.remote.query = () => failure()
+    await attach(unread.store)
+    expect(names(unread.store)).toEqual([])
+  })
+
+  it('has nothing to hold once disposed', async () => {
+    const { store } = await live()
+    await store.dispose()
+    await store.hold()
+    expect(store.getState().link).toBe('closed')
+  })
+
+  it('stays detached when the lease ends while the single calls load', async () => {
+    const { remote, store } = setup()
+    remote.autoReady = false
+    await store.load('label')
+    await attach(store)
+    await vi.waitFor(() => { expect(remote.generations).toHaveLength(1) })
+    let answer = (): void => {}
+    remote.query = request => new Promise((resolve) => {
+      answer = () => { resolve({ ok: true, value: { items: remote.lists.get(request.kind) ?? [], nextCursor: null } }) }
+    })
+    const asked = remote.queries.length
+    remote.generations[0]!.fail(Object.assign(new Error('member peer required'), { code: 'workspace/unauthenticated' }))
+    await vi.waitFor(() => { expect(remote.queries.length).toBeGreaterThan(asked) })
+    await store.attach(undefined)
+    answer()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(store.getState().link).toBe('idle')
   })
 })

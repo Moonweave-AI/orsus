@@ -270,6 +270,18 @@ describe('campaign model tool, autonomy publish classification, config validatio
       content: [],
       meta: { action: 'package', includedClaims: 3 },
     })?.title).toContain('3 verified claims')
+    const titled = (action: 'status' | 'transition' | 'checkpoint', meta: Record<string, string | number>, operator?: string) =>
+      presentCampaignResult({ action, ...operator === undefined ? {} : { operator } }, {
+        isError: false, content: [], meta: { action, ...meta },
+      })
+    expect(titled('status', { nodeCount: 4 })).toMatchObject({ title: 'Campaign status (4 nodes)' })
+    expect(titled('status', { campaignCount: 2 })).toMatchObject({ title: 'Listed 2 campaigns' })
+    expect(titled('status', {})).toBeUndefined()
+    expect(titled('transition', { operator: 'refine' })).toMatchObject({ title: 'Applied refine' })
+    expect(titled('transition', {}, 'retract')).toMatchObject({ title: 'Applied retract' })
+    expect(titled('transition', {})).toMatchObject({ title: 'Applied transition' })
+    expect(titled('checkpoint', { checkpointStatus: 'approved' })).toMatchObject({ title: 'Checkpoint approved' })
+    expect(titled('checkpoint', {})).toMatchObject({ title: 'Checkpoint updated' })
   })
 
   it('fails loud on invalid config before opening storage and cleans up cleanly on Cordis disposal', async () => {

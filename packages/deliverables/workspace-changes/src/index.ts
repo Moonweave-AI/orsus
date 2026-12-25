@@ -12,13 +12,14 @@ import { homedir, tmpdir } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/orsus-agent'
+import { createUserMessage } from '@moonweaveai/orsus-llm'
 import type { Session, SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-subprocess'
 import type {} from '@moonweaveai/orsus-tools'
 import type { FsTarget } from '@moonweaveai/orsus-fs'
 import { GitRunner } from './git.ts'
 import { TurnRecorder } from './recorder.ts'
-import type { WorkspaceChanges } from './types.ts'
+import type { WorkspaceChanges, WorkspaceRestorePoint } from './types.ts'
 
 export type {
   WorkspaceChangedFile, WorkspaceChanges, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff,
@@ -26,6 +27,16 @@ export type {
   WorkspaceTestRun,
 } from './types.ts'
 export { restoreApprovalReason } from './types.ts'
+
+declare module '@moonweaveai/orsus-llm' {
+  interface MessageSourceMap {
+    /**
+     * The workspace files of a Session were returned to one of its restore points.
+     * @persistenceAttribution
+     */
+    'workspace-restored': { readonly kind: 'workspace-restored'; readonly form: 'notice'; readonly summary: string }
+  }
+}
 
 /** Stable Loader identity. */
 export const name = 'workspace-changes'
@@ -116,13 +127,34 @@ export function apply(ctx: Context, config: Config): void {
     lifetime.abort()
     await Promise.all([...recorders.keys()].map(forget))
   })
+  // The restore event is not part of a model request, so the agent would keep relying on files that are gone.
+  const tellAgent = (sessionId: SessionId, target: WorkspaceRestorePoint): void => {
+    const summary = target.kind === 'turn-start'
+      ? `The workspace files were restored to their state before turn ${target.turn}.`
+      : 'An earlier restore of the workspace files was undone.'
+    try {
+      ctx.get('agents')?.get(sessionId)?.inject(createUserMessage({
+        content: [{
+          type: 'text',
+          text: `${summary} File contents you read or wrote earlier in this conversation may no longer be on disk: read a file again before you rely on it or edit it.`,
+        }],
+        source: { kind: 'workspace-restored', form: 'notice', summary },
+      }))
+    } catch (error: unknown) {
+      ctx.logger.warn(`workspace-changes: could not tell the agent of ${sessionId} that its files were restored: ${String(error)}`)
+    }
+  }
   const service: WorkspaceChanges = {
     summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
     diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(undefined),
     restorePoints: sessionId => byId.get(sessionId)?.restorePoints(),
-    restore: (sessionId, point, authority, signal) => {
+    restore: async (sessionId, point, authority, signal) => {
       const recorder = byId.get(sessionId)
-      return recorder === undefined ? Promise.resolve({ kind: 'refused', reason: 'unknown-point' }) : recorder.restore(point, authority, signal)
+      if (recorder === undefined) return { kind: 'refused', reason: 'unknown-point' }
+      const target = recorder.restorePoints().find(item => item.seq === point)
+      const result = await recorder.restore(point, authority, signal)
+      if (result.kind === 'restored' && target !== undefined) tellAgent(sessionId, target)
+      return result
     },
   }
   ctx.provide('workspaceChanges', service)

@@ -1,16 +1,16 @@
 /* oxlint-disable typescript/no-non-null-assertion -- Every lookup follows the insertion of the same key. */
 /**
- * Seed one isolated DSH home with unified Design Lab v7 demo data across People, Work, Knowledge, Comms, Inbox,
+ * Seed one isolated Orsus home with unified Design Lab v7 demo data across People, Work, Knowledge, Comms, Inbox,
  * Sessions, Customize, Settings, and Goals, plus Desktop/Web profile manifests wired to `org-system-profile`.
  *
  * Usage: `node --import tsx/esm scripts/seed-v7-demo.ts --home <empty directory> --password <owner password>`
  *
- * Refuses the default home (`~/.dsh` / `ORSUS_HOME`) and any home that already holds a Space.
+ * Refuses the default home (`~/.orsus` / `ORSUS_HOME`) and any home that already holds a Space.
  * @module scripts/seed-v7-demo
  */
 
 import { execFile } from 'node:child_process'
-import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -26,13 +26,14 @@ import SessionProjectionCache from '@moonweaveai/orsus-session-projection-cache'
 import SessionTitleService from '@moonweaveai/orsus-session-title'
 import type {} from '@moonweaveai/orsus-tool-todo'
 import * as sessionPersistenceJsonl from '@moonweaveai/orsus-session-persistence-jsonl'
-import { MessageId, ToolCallId } from '@moonweaveai/orsus-llm/brand'
+import type { AssistantStreamRecord } from '@moonweaveai/orsus-llm'
+import { MessageId, ReasoningEffortId, ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import WorkspaceRegistry from '@moonweaveai/orsus-workspace'
 import SpaceRegistry from '@moonweaveai/orsus-space'
 import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
 import * as resident from '@moonweaveai/orsus-experimental-resident'
 import { ResidentId, type MemberRef, type PluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
-import * as humanInbox from '@moonweaveai/orsus-experimental-human-inbox'
+import { createHumanInboxPlugin } from '@moonweaveai/orsus-experimental-human-inbox'
 import * as agentBus from '@moonweaveai/orsus-experimental-agent-bus'
 import * as spaceChat from '@moonweaveai/orsus-experimental-space-chat'
 import * as autonomy from '@moonweaveai/orsus-experimental-autonomy'
@@ -40,19 +41,24 @@ import * as automations from '@moonweaveai/orsus-experimental-automations'
 import * as org from '@moonweaveai/orsus-experimental-org'
 import * as objectives from '@moonweaveai/orsus-experimental-objectives'
 import { GoalsDomain } from '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'
+import { createSessionSnapshots } from '@moonweaveai/orsus-experimental-client-ui-session-workbench'
+import SubprocessLocal from '@moonweaveai/orsus-subprocess-local'
 import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import * as peoplePlugin from '@moonweaveai/orsus-experimental-workspace-people'
 import * as workPlugin from '@moonweaveai/orsus-experimental-workspace-work'
+import { workDomainMigration, workDomainSpec } from '../packages/experimental/workspace-work/src/schema.ts'
 import * as knowledgePlugin from '@moonweaveai/orsus-experimental-workspace-knowledge'
 import * as commsPlugin from '@moonweaveai/orsus-experimental-workspace-comms'
-import { resolveCanonicalMemoryScopes } from '@moonweaveai/orsus-experimental-memory'
-import { OrsusMemoryEnginePlugin } from '@moonweaveai/orsus-experimental-memory-pipeline'
+import { localDayOf, systemClock } from '@moonweaveai/orsus-util-time'
+import { seedV7Memory } from './seed-v7-memory.ts'
 import { parseDemoSeedArgs } from './seed-demo-helpers.ts'
 import { DEMO_SKILLS, DEMO_TEAMS } from './seed-people-demo.ts'
 import { seedSteps } from './seed-work-demo.ts'
 import { DEMO_DOCS, DEMO_FILES } from './seed-knowledge-demo.ts'
 import { DEMO_AGENTS as COMMS_AGENTS, DEMO_CONVERSATIONS, DEMO_HUMANS } from './seed-comms-demo.ts'
+import { computerUseProjection } from '@moonweaveai/orsus-experimental-client-ui-environment-view'
+import { buildComputerDemoEvents, COMPUTER_DEMO_SESSIONS, pendingCallId } from './seed-computer-demo.ts'
 
 const DAY_MS = 86_400_000
 const MIN_MS = 60_000
@@ -88,6 +94,8 @@ interface AgentSeedSpec {
   readonly duties?: readonly { readonly id: string; readonly text: string; readonly cadence: string; readonly on: boolean }[]
   readonly perms?: Readonly<Record<string, 'read' | 'ask' | 'write'>>
   readonly retired?: boolean
+  /** `false` leaves the resident without a computer of its own. */
+  readonly computer?: boolean
 }
 
 const V7_AGENTS: readonly AgentSeedSpec[] = [
@@ -109,6 +117,7 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
   {
     key: 'atlas',
     name: 'Atlas',
+    computer: false,
     model: 'Opus 5',
     roleTitle: 'Engineering lead',
     about: 'Owns code, review and releases',
@@ -124,7 +133,7 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
   {
     key: 'ledger',
     name: 'Ledger',
-    model: 'Sonnet 5.5',
+    model: 'Haiku 4.5',
     roleTitle: 'Finance analyst',
     about: 'Handles books and reports',
     prompt: 'You are the finance analyst. Work only on Acme’s books, keep two decimals and name the currency; hand every payment or renewal to an owner first.',
@@ -146,8 +155,22 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     perms: { content: 'write', terminal: 'read', web: 'write', browser: 'read', github: 'read', calendar: 'read', agents: 'ask' },
   },
   {
+    key: 'relay',
+    name: 'Relay',
+    computer: false,
+    model: 'Haiku 4.5',
+    roleTitle: 'Support triage',
+    about: 'Sorts customer mail',
+    prompt: 'You sort inbound customer mail and route it to the right person. Do not reply to customers yet.',
+    accountabilities: ['Classify inbound customer inquiries by urgency', 'Route escalations to the owning team'],
+    skills: ['mail-triage'],
+    duties: [{ id: 'd1', text: 'Sort and route each new customer email', cadence: 'event', on: false }],
+    perms: { content: 'read', terminal: 'read', web: 'read', browser: 'read', github: 'read', calendar: 'read', agents: 'read' },
+  },
+  {
     key: 'sage',
     name: 'Sage',
+    computer: false,
     model: 'Haiku 4.5',
     roleTitle: 'Docs steward',
     about: 'Docs writer',
@@ -156,18 +179,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     skills: ['changelog-curation', 'doc-sync'],
     duties: [],
     perms: { content: 'write', terminal: 'read', web: 'read', browser: 'read', github: 'read', calendar: 'read', agents: 'read' },
-  },
-  {
-    key: 'relay',
-    name: 'Relay',
-    model: 'Sonnet 5.5',
-    roleTitle: 'Support triage',
-    about: 'Sorts customer mail',
-    prompt: 'You sort inbound customer mail and route it to the right person. Do not reply to customers yet.',
-    accountabilities: ['Classify inbound customer inquiries by urgency', 'Route escalations to the owning team'],
-    skills: ['mail-triage'],
-    duties: [{ id: 'd1', text: 'Sort and route each new customer email', cadence: 'event', on: false }],
-    perms: { content: 'read', terminal: 'read', web: 'read', browser: 'read', github: 'read', calendar: 'read', agents: 'read' },
   },
   {
     key: 'pixel',
@@ -179,6 +190,7 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     accountabilities: ['Maintain brand icon consistency', 'Audit release screenshots and preview crops'],
     skills: ['asset-optimization'],
     duties: [],
+    retired: true,
     perms: { content: 'write', terminal: 'read', web: 'read', browser: 'ask', github: 'read', calendar: 'read', agents: 'read' },
   },
   {
@@ -207,9 +219,9 @@ const V7_ROLES: readonly { readonly name: string; readonly team: string; readonl
 ]
 
 const V7_CREDENTIALS: readonly { readonly name: string; readonly provider: string; readonly ageDays: number }[] = [
-  { name: 'ANTHROPIC_API_KEY', provider: 'Anthropic', ageDays: 40 },
-  { name: 'GITHUB_TOKEN', provider: 'GitHub', ageDays: 12 },
-  { name: 'SLACK_BOT_TOKEN', provider: 'Slack', ageDays: 90 },
+  { name: 'GitHub token', provider: 'github', ageDays: 40 },
+  { name: 'Slack OAuth', provider: 'slack', ageDays: 12 },
+  { name: 'Spare API key', provider: 'custom', ageDays: 90 },
 ]
 
 const SEED_SUPPORT_PLUGINS = ['@moonweaveai/orsus-skill-filesystem'] as const
@@ -274,6 +286,8 @@ function buildCharter(spaceId: string, owner: string, agent: AgentSeedSpec) {
     presetId: 'resident',
     personaPage: { spaceId, pageId: `persona-${agent.key}` },
     kpis: [],
+    // Without this section provisioning gives the resident its own computer.
+    ...agent.computer === false ? { environment: { mode: 'host' as const } } : {},
     capabilities: {
       model: agent.model,
       systemPrompt: agent.prompt ?? '',
@@ -299,100 +313,74 @@ async function runSeedGit(cwd: string, args: readonly string[]): Promise<void> {
 }
 
 async function seedAcmeWebGitRepo(acmeWebRoot: string): Promise<void> {
-  await mkdir(join(acmeWebRoot, 'src', 'auth'), { recursive: true })
-  await mkdir(join(acmeWebRoot, 'tests'), { recursive: true })
+  await mkdir(join(acmeWebRoot, 'auth'), { recursive: true })
+  await mkdir(join(acmeWebRoot, 'api'), { recursive: true })
 
-  await writeFile(join(acmeWebRoot, 'package.json'), `${JSON.stringify({
-    name: '@acme/web',
-    version: '2.0.0-beta.4',
-    private: true,
-    type: 'module',
-    scripts: {
-      test: 'vitest run',
-      dev: 'vite --port 4173',
-      build: 'vite build',
-    },
-  }, undefined, 2)}\n`)
-
-  await writeFile(join(acmeWebRoot, 'README.md'), [
-    '# Acme Web',
-    '',
-    'Customer web application and authentication client for Orsus 2.0.',
-    '',
-    '## Auth SLA',
-    '',
-    '- Handshake plus up to 3 retries must complete within 20s on 3G networks.',
-    '- Run `pnpm test --filter auth` to execute auth regression coverage.',
+  await writeFile(join(acmeWebRoot, 'api', 'request.ts'), [
+    'export const post = (url: string, body: unknown, ctrl: AbortController): Promise<Response> =>',
+    "  fetch(url, { method: 'POST', body: JSON.stringify(body), signal: ctrl.signal })",
     '',
   ].join('\n'))
 
-  await writeFile(join(acmeWebRoot, 'src', 'auth', 'retry.ts'), [
-    'export interface RetryOptions {',
-    '  readonly maxRetries: number',
-    '  readonly baseDelayMs: number',
+  await writeFile(join(acmeWebRoot, 'auth', 'client.ts'), [
+    "import { post } from './http'",
+    "import type { Credentials, Session } from './types'",
+    '',
+    "const url = '/api/session/login'",
+    '',
+    '/** Read the signed-in session, if there is one. */',
+    'export async function current(): Promise<Session | null> {',
+    "  const response = await fetch('/api/session')",
+    '  return response.ok ? await response.json() as Session : null',
     '}',
     '',
-    'export const DEFAULT_RETRY: RetryOptions = {',
-    '  maxRetries: 3,',
-    '  baseDelayMs: 600,',
-    '}',
-    '',
-    'export function backoffDelayMs(attempt: number, baseDelayMs = DEFAULT_RETRY.baseDelayMs): number {',
-    '  return baseDelayMs * Math.pow(2, attempt)',
-    '}',
-    '',
-  ].join('\n'))
-
-  await writeFile(join(acmeWebRoot, 'src', 'auth', 'login.ts'), [
-    "import { backoffDelayMs, DEFAULT_RETRY } from './retry.ts'",
-    '',
-    'export interface LoginCredentials {',
-    '  readonly email: string',
-    '  readonly password: string',
-    '}',
-    '',
-    'export interface LoginSession {',
-    '  readonly token: string',
-    '  readonly expiresAt: number',
-    '}',
-    '',
-    'const FIXED_TIMEOUT_MS = 8_000',
-    '',
-    'export async function login(creds: LoginCredentials): Promise<LoginSession> {',
-    '  const ctrl = new AbortController()',
-    '  const timer = setTimeout(() => ctrl.abort(), FIXED_TIMEOUT_MS)',
+    '/**',
+    ' * Sign a person in.',
+    ' * @param creds - email and password from the login form.',
+    ' * @returns the new session.',
+    ' */',
+    'export async function login(creds: Credentials): Promise<Session> {',
+    '  const ctrl = new AbortController();',
+    '  const timer = setTimeout(() => ctrl.abort(), 8_000);',
     '  try {',
-    '    for (let attempt = 0; attempt <= DEFAULT_RETRY.maxRetries; attempt += 1) {',
-    '      const response = await fetch(\'/api/session/login\', {',
-    '        method: \'POST\',',
-    '        headers: { \'content-type\': \'application/json\' },',
-    '        body: JSON.stringify(creds),',
-    '        signal: ctrl.signal,',
-    '      })',
-    '      if (response.ok) return (await response.json()) as LoginSession',
-    '      if (attempt < DEFAULT_RETRY.maxRetries) {',
-    '        await new Promise(resolve => setTimeout(resolve, backoffDelayMs(attempt)))',
-    '      }',
-    '    }',
-    '    throw new Error(\'Login failed after retries\')',
+    '    return await post(url, creds, { signal: ctrl.signal });',
     '  } finally {',
-    '    clearTimeout(timer)',
+    '    clearTimeout(timer);',
     '  }',
     '}',
     '',
+    '/** End the session on this device. */',
+    'export async function logout(): Promise<void> {',
+    "  await fetch('/api/session', { method: 'DELETE' })",
+    '}',
+    '',
+    '/** Explain a failed sign-in to the person who tried. */',
+    'export function describeFailure(error: unknown): string {',
+    "  return error instanceof Error ? error.message : 'Sign-in failed.'",
+    '}',
+    '',
   ].join('\n'))
 
-  await writeFile(join(acmeWebRoot, 'tests', 'login.spec.ts'), [
-    "import { describe, expect, it } from 'vitest'",
-    "import { DEFAULT_RETRY, backoffDelayMs } from '../src/auth/retry.ts'",
+  await writeFile(join(acmeWebRoot, 'auth', 'retry.ts'), [
+    '/** Time allowed for the TLS handshake on a slow network. */',
+    'export const HANDSHAKE_MS = 5_000;',
     '',
-    "describe('auth retry schedule', () => {",
-    "  it('backs off exponentially across retry attempts', () => {",
-    '    expect(DEFAULT_RETRY.maxRetries).toBe(3)',
-    '    expect(backoffDelayMs(0)).toBe(600)',
-    '    expect(backoffDelayMs(1)).toBe(1200)',
-    '  })',
-    '})',
+    '/** Time allowed for one login attempt. */',
+    'export const ATTEMPT_MS = 2_000;',
+    '',
+    '/** Attempts after the first one fails. */',
+    'export const RETRIES = 1;',
+    '',
+    '/** Run a request again when it fails. */',
+    'export async function withRetry<T>(request: () => Promise<T>): Promise<T> {',
+    '  for (let left = RETRIES; ; left -= 1) {',
+    '    try {',
+    '      return await request();',
+    '    } catch (error) {',
+    '      if (left === 0) throw error;',
+    '    }',
+    '  }',
+    '}',
     '',
   ].join('\n'))
 
@@ -402,94 +390,90 @@ async function seedAcmeWebGitRepo(acmeWebRoot: string): Promise<void> {
   await runSeedGit(acmeWebRoot, ['config', 'user.email', 'atlas@acme.co'])
   await runSeedGit(acmeWebRoot, ['add', '-A'])
   await runSeedGit(acmeWebRoot, ['commit', '-m', 'chore: initial acme/web auth module'])
+  await runSeedGit(acmeWebRoot, ['checkout', '-b', 'fix/login-timeout'])
 
-  // Staged modification: add budget helper and jitter cap to retry.ts.
-  await writeFile(join(acmeWebRoot, 'src', 'auth', 'retry.ts'), [
-    'export interface RetryOptions {',
-    '  readonly maxRetries: number',
-    '  readonly baseDelayMs: number',
-    '  readonly maxDelayMs: number',
-    '}',
+  // The regression test is new on this branch and already staged.
+  await writeFile(join(acmeWebRoot, 'auth', 'client.test.ts'), [
+    "import { describe, expect, it } from 'vitest'",
+    "import { login } from './client'",
     '',
-    'export const DEFAULT_RETRY: RetryOptions = {',
-    '  maxRetries: 3,',
-    '  baseDelayMs: 600,',
-    '  maxDelayMs: 3_000,',
-    '}',
-    '',
-    'export function backoffDelayMs(attempt: number, options: RetryOptions = DEFAULT_RETRY): number {',
-    '  return Math.min(options.maxDelayMs, options.baseDelayMs * Math.pow(2, attempt))',
-    '}',
-    '',
-    'export function totalRetryBackoffMs(options: RetryOptions = DEFAULT_RETRY): number {',
-    '  let total = 0',
-    '  for (let i = 0; i < options.maxRetries; i += 1) total += backoffDelayMs(i, options)',
-    '  return total',
-    '}',
+    "describe('login', () => {",
+    "  it('resolves within the retry budget', async () => {",
+    "    await expect(login({ email: 'chika@acme.co', password: 'test' })).resolves.toBeDefined()",
+    '  })',
+    '})',
     '',
   ].join('\n'))
-  await runSeedGit(acmeWebRoot, ['add', 'src/auth/retry.ts'])
 
-  // Unstaged modification (+12 / -4 style diff): replace fixed 8s timeout with handshake + retry budget.
-  await writeFile(join(acmeWebRoot, 'src', 'auth', 'login.ts'), [
-    "import { backoffDelayMs, DEFAULT_RETRY, totalRetryBackoffMs } from './retry.ts'",
-    "import { ATTEMPT_MS, HANDSHAKE_MS, assertBudgetWithinSla } from './timeout.ts'",
+  await runSeedGit(acmeWebRoot, ['add', 'auth/client.test.ts'])
+
+  // Unstaged changes of the login fix: +9 -3 in client.ts and +3 -1 in retry.ts.
+  await writeFile(join(acmeWebRoot, 'auth', 'client.ts'), [
+    "import { post } from './http'",
+    "import type { Credentials, Session } from './types'",
     '',
-    'export interface LoginCredentials {',
-    '  readonly email: string',
-    '  readonly password: string',
+    "const url = '/api/session/login'",
+    '',
+    '/** Read the signed-in session, if there is one. */',
+    'export async function current(): Promise<Session | null> {',
+    "  const response = await fetch('/api/session')",
+    '  return response.ok ? await response.json() as Session : null',
     '}',
     '',
-    'export interface LoginSession {',
-    '  readonly token: string',
-    '  readonly expiresAt: number',
-    '}',
-    '',
-    'export function computeLoginBudgetMs(): number {',
-    '  const attemptsBudget = (DEFAULT_RETRY.maxRetries + 1) * ATTEMPT_MS',
-    '  const budget = HANDSHAKE_MS + attemptsBudget + totalRetryBackoffMs(DEFAULT_RETRY)',
-    '  return assertBudgetWithinSla(budget)',
-    '}',
-    '',
-    'export async function login(creds: LoginCredentials): Promise<LoginSession> {',
-    '  const ctrl = new AbortController()',
-    '  const budgetMs = computeLoginBudgetMs()',
-    '  const timer = setTimeout(() => ctrl.abort(), budgetMs)',
+    '/**',
+    ' * Sign a person in.',
+    ' * @param creds - email and password from the login form.',
+    ' * @returns the new session.',
+    ' */',
+    'export async function login(creds: Credentials): Promise<Session> {',
+    '  const ctrl = new AbortController();',
+    '  // Budget covers the handshake plus every retry, not one attempt.',
+    '  const budget = HANDSHAKE_MS + RETRIES * (ATTEMPT_MS + BACKOFF_MS);',
+    '  const timer = setTimeout(() => ctrl.abort(), budget);',
     '  try {',
-    '    for (let attempt = 0; attempt <= DEFAULT_RETRY.maxRetries; attempt += 1) {',
-    '      const response = await fetch(\'/api/session/login\', {',
-    '        method: \'POST\',',
-    '        headers: { \'content-type\': \'application/json\' },',
-    '        body: JSON.stringify(creds),',
-    '        signal: ctrl.signal,',
-    '      })',
-    '      if (response.ok) return (await response.json()) as LoginSession',
-    '      if (attempt < DEFAULT_RETRY.maxRetries) {',
-    '        await new Promise(resolve => setTimeout(resolve, backoffDelayMs(attempt, DEFAULT_RETRY)))',
-    '      }',
-    '    }',
-    '    throw new Error(\'Login failed after retries\')',
+    '    return await withRetry(() => post(url, creds, { signal: ctrl.signal }));',
     '  } finally {',
-    '    clearTimeout(timer)',
+    '    clearTimeout(timer);',
     '  }',
     '}',
     '',
+    '/** End the session on this device. */',
+    'export async function logout(): Promise<void> {',
+    "  await fetch('/api/session', { method: 'DELETE' })",
+    '}',
+    '',
+    '/** Explain a failed sign-in to the person who tried. */',
+    'export function describeFailure(error: unknown): string {',
+    "  if (error instanceof DOMException && error.name === 'AbortError') {",
+    "    return 'The network is slow. Try again in a moment.'",
+    '  }',
+    "  const reason = error instanceof Error ? error.message : ''",
+    "  return reason === '' ? 'Sign-in failed.' : reason",
+    '}',
+    '',
   ].join('\n'))
 
-  // Untracked file: timeout budget constants and SLA guard.
-  await writeFile(join(acmeWebRoot, 'src', 'auth', 'timeout.ts'), [
-    '/** TLS + cold-start handshake allowance on slow 3G connections. */',
-    'export const HANDSHAKE_MS = 3_500',
+  await writeFile(join(acmeWebRoot, 'auth', 'retry.ts'), [
+    '/** Time allowed for the TLS handshake on a slow network. */',
+    'export const HANDSHAKE_MS = 5_000;',
     '',
-    '/** Per-attempt HTTP response timeout budget. */',
-    'export const ATTEMPT_MS = 3_000',
+    '/** Time allowed for one login attempt. */',
+    'export const ATTEMPT_MS = 2_000;',
     '',
-    '/** Maximum end-to-end login SLA ceiling on throttled networks. */',
-    'export const LOGIN_SLA_CEILING_MS = 20_000',
+    '/** Attempts after the first one fails. */',
+    'export const RETRIES = 3;',
+    '/** Pause between two attempts. */',
+    'export const BACKOFF_MS = 1_000;',
     '',
-    '/** Clamp a computed timeout budget to the documented login SLA ceiling. */',
-    'export function assertBudgetWithinSla(budgetMs: number): number {',
-    '  return Math.min(LOGIN_SLA_CEILING_MS, Math.max(HANDSHAKE_MS, budgetMs))',
+    '/** Run a request again when it fails. */',
+    'export async function withRetry<T>(request: () => Promise<T>): Promise<T> {',
+    '  for (let left = RETRIES; ; left -= 1) {',
+    '    try {',
+    '      return await request();',
+    '    } catch (error) {',
+    '      if (left === 0) throw error;',
+    '    }',
+    '  }',
     '}',
     '',
   ].join('\n'))
@@ -499,7 +483,7 @@ async function writeProfileManifest(home: string, profile: 'desktop' | 'web', sp
   const dir = join(home, 'profiles', profile)
   await mkdir(join(dir, 'node_modules', '@moonweaveai'), { recursive: true })
   const manifest = {
-    name: `dsh-profile-${profile}`,
+    name: `orsus-profile-${profile}`,
     private: true,
     dependencies: { [ORG_PROFILE_PKG]: `link:${ORG_PROFILE_DIR}` },
     orsus: { profile: { bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', ORG_PROFILE_PKG] } },
@@ -548,7 +532,7 @@ async function writeProfileManifest(home: string, profile: 'desktop' | 'web', sp
     `    spaceId: ${JSON.stringify(spaceId)}`,
     '',
   ].join('\n'))
-  const linkPath = join(dir, 'node_modules', '@moonweaveai', 'dsh-experimental-org-system-profile')
+  const linkPath = join(dir, 'node_modules', '@moonweaveai', 'orsus-experimental-org-system-profile')
   await symlink(ORG_PROFILE_DIR, linkPath, 'dir').catch(() => {})
 }
 
@@ -564,25 +548,46 @@ function rewritePrincipals(input: Record<string, unknown>, principals: ReadonlyM
   return out
 }
 
+/** Sequence and time source of one seeded log; each call advances the time by `elapsedMs`. */
 function createEventClock(startAt: number) {
   let seq = 0
   let time = startAt
-  return () => {
+  return (elapsedMs = 0) => {
     const cur = SessionSeq(seq)
     seq += 1
-    time += 1_000
+    time += elapsedMs
     return { seq: cur, time }
   }
 }
 
-function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
-  const next = createEventClock(startAt)
+type EventClock = ReturnType<typeof createEventClock>
+
+/** The recorded stream of one reasoning block that finished `durationMs` after it started at `endedAt - durationMs`. */
+function reasoningStream(text: string, endedAt: number, durationMs: number): AssistantStreamRecord[] {
+  const time0 = endedAt - durationMs
+  const half = Math.ceil(text.length / 2)
+  return [
+    { type: 'chunk', time: time0, chunk: { type: 'block-start', index: 0, blockType: 'reasoning' } },
+    { type: 'reasoning-chunks', time0, index: 0, dt: [durationMs], texts: [text.slice(0, half), text.slice(half)] },
+    { type: 'chunk', time: endedAt, chunk: { type: 'block-end', index: 0, block: { type: 'reasoning', text } } },
+  ]
+}
+
+function buildLoginTimeoutEvents(next: EventClock, startAt: number): readonly SessionEvent[] {
   const cRead = ToolCallId('call-s1-read')
   const cGrep = ToolCallId('call-s1-grep')
   const cFetch = ToolCallId('call-s1-fetch')
   const cBash1 = ToolCallId('call-s1-bash-1')
   const cEdit = ToolCallId('call-s1-edit')
   const cBash2 = ToolCallId('call-s1-bash-2')
+  const thought = 'The timeout may be shorter than the handshake plus every retry.'
+  const thoughtMs = 14_000
+  const recalled = [
+    'Recalled memory:',
+    '- [fact] Login requests retry three times before failing.',
+    '- [fact] The auth handshake budget is set in auth/client.ts.',
+    '- [fact] Slow networks are reproduced with browser throttling.',
+  ].join('\n')
 
   return [
     {
@@ -613,6 +618,27 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
     },
     {
       ...next(),
+      type: 'user/message',
+      surfaceOp: 'append',
+      data: {
+        id: MessageId('msg-s1-recall'),
+        role: 'user',
+        source: { kind: 'memory-recall', trust: 'internal', form: 'snapshot', sections: [{ name: 'memory-recall', text: recalled }] },
+        content: [{ type: 'text', text: recalled }],
+      },
+    },
+    {
+      ...next(),
+      type: 'request/header',
+      data: { header: { config: { provider: 'anthropic', model: 'claude-opus-5', reasoningEffort: ReasoningEffortId('medium') } }, reason: 'initial' },
+    },
+    {
+      ...next(),
+      type: 'request/context',
+      data: { provider: 'anthropic', model: 'claude-opus-5', contextWindow: 400_000 },
+    },
+    {
+      ...next(thoughtMs),
       type: 'assistant/message',
       surfaceOp: 'append',
       data: {
@@ -623,6 +649,7 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
           role: 'assistant',
           source: { kind: 'model', provider: 'anthropic', model: 'claude-opus-5' },
           content: [
+            { type: 'reasoning', text: thought },
             { type: 'text', text: 'I will read the timeout and retry code first, then reproduce it with throttling.' },
             { type: 'tool-call', id: cRead, name: 'read_file', arguments: JSON.stringify({ path: 'auth/client.ts' }) },
             { type: 'tool-call', id: cGrep, name: 'grep', arguments: JSON.stringify({ pattern: 'timeout', path: 'auth' }) },
@@ -630,7 +657,8 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
             { type: 'tool-call', id: cBash1, name: 'bash', arguments: JSON.stringify({ command: 'pnpm test --filter auth' }) },
           ],
         },
-        stream: [],
+        stream: reasoningStream(thought, startAt + thoughtMs, thoughtMs),
+        usage: { inputTokens: 148_000, outputTokens: 0 },
       },
     },
     {
@@ -639,7 +667,7 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
       data: { turn: 1, step: 1, callId: cRead, name: 'read_file', arguments: JSON.stringify({ path: 'auth/client.ts' }) },
     },
     {
-      ...next(),
+      ...next(200),
       type: 'tool/result',
       surfaceOp: 'append',
       data: {
@@ -661,7 +689,7 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
       data: { turn: 1, step: 1, callId: cGrep, name: 'grep', arguments: JSON.stringify({ pattern: 'timeout', path: 'auth' }) },
     },
     {
-      ...next(),
+      ...next(400),
       type: 'tool/result',
       surfaceOp: 'append',
       data: {
@@ -683,7 +711,7 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
       data: { turn: 1, step: 1, callId: cFetch, name: 'fetch_page', arguments: JSON.stringify({ url: 'internal-wiki/login-sla' }) },
     },
     {
-      ...next(),
+      ...next(1_100),
       type: 'tool/result',
       surfaceOp: 'append',
       data: {
@@ -705,7 +733,7 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
       data: { turn: 1, step: 1, callId: cBash1, name: 'bash', arguments: JSON.stringify({ command: 'pnpm test --filter auth' }) },
     },
     {
-      ...next(),
+      ...next(4_600),
       type: 'tool/result',
       surfaceOp: 'append',
       data: {
@@ -749,23 +777,11 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
           source: { kind: 'model', provider: 'anthropic', model: 'claude-opus-5' },
           content: [{
             type: 'text',
-            text: 'Root cause: `login()` uses a fixed 8s timeout, but on a slow network the handshake plus 3 retries takes about 14s, so the request is always aborted before retries finish. I am changing the timeout to a budget that covers the handshake and every retry.',
+            text: '`login()` used an 8-second timeout. The handshake and three retries take about 14 seconds on a slow network. The new timeout covers both.',
           }],
         },
         stream: [],
-      },
-    },
-    {
-      ...next(),
-      type: 'todo/write',
-      data: {
-        todos: [
-          { content: 'Reproduce the login timeout on a slow network', status: 'completed' },
-          { content: 'Find the root cause', status: 'completed' },
-          { content: 'Change the timeout and retry policy', status: 'in_progress' },
-          { content: 'Add a regression test', status: 'pending' },
-          { content: 'Run the auth test suite', status: 'pending' },
-        ],
+        usage: { inputTokens: 158_000, outputTokens: 0 },
       },
     },
     {
@@ -779,7 +795,7 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
       data: { turn: 1, reason: { kind: 'completed' } },
     },
     {
-      ...next(),
+      ...next(3 * MIN_MS - 20_300),
       type: 'turn/start',
       data: { turn: 2 },
     },
@@ -787,6 +803,19 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
       ...next(),
       type: 'step/start',
       data: { turn: 2, step: 1 },
+    },
+    {
+      ...next(),
+      type: 'todo/write',
+      data: {
+        todos: [
+          { content: 'Reproduce the login timeout on a slow network', status: 'completed' },
+          { content: 'Find the root cause', status: 'completed' },
+          { content: 'Change the timeout and retry policy', status: 'in_progress' },
+          { content: 'Add a regression test', status: 'pending' },
+          { content: 'Run the auth test suite', status: 'pending' },
+        ],
+      },
     },
     {
       ...next(),
@@ -813,7 +842,7 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
       data: { turn: 2, step: 1, callId: cEdit, name: 'edit_file', arguments: JSON.stringify({ path: 'auth/client.ts' }) },
     },
     {
-      ...next(),
+      ...next(800),
       type: 'tool/result',
       surfaceOp: 'append',
       data: {
@@ -840,8 +869,15 @@ function buildLoginTimeoutEvents(startAt: number): readonly SessionEvent[] {
   ]
 }
 
-function buildQ4ReportEvents(startAt: number): readonly SessionEvent[] {
-  const next = createEventClock(startAt)
+/** The events that end the only step and turn of a completed one-turn session. */
+function closeFirstTurn(next: EventClock): readonly SessionEvent[] {
+  return [
+    { ...next(), type: 'step/end', data: { turn: 1, step: 1 } },
+    { ...next(), type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+}
+
+function buildQ4ReportEvents(next: EventClock): readonly SessionEvent[] {
   return [
     { ...next(), type: 'turn/start', data: { turn: 1 } },
     {
@@ -852,7 +888,7 @@ function buildQ4ReportEvents(startAt: number): readonly SessionEvent[] {
         id: MessageId('msg-s2-u1'),
         role: 'user',
         source: { kind: 'user' },
-        content: [{ type: 'text', text: 'Tidy the Q4 report and highlight any missing November invoices.' }],
+        content: [{ type: 'text', text: 'Prepare the quarterly report and flag unreconciled invoices.' }],
       },
     },
     {
@@ -861,6 +897,7 @@ function buildQ4ReportEvents(startAt: number): readonly SessionEvent[] {
       data: { title: 'Tidy Q4 report', messageSeqs: [], source: { kind: 'user' } },
     },
     { ...next(), type: 'step/start', data: { turn: 1, step: 1 } },
+    { ...next(), type: 'request/context', data: { provider: 'anthropic', model: 'claude-haiku-4-5', contextWindow: 200_000 } },
     {
       ...next(),
       type: 'assistant/message',
@@ -871,17 +908,82 @@ function buildQ4ReportEvents(startAt: number): readonly SessionEvent[] {
         message: {
           id: MessageId('msg-s2-a1'),
           role: 'assistant',
-          source: { kind: 'model', provider: 'anthropic', model: 'claude-opus-5' },
+          source: { kind: 'model', provider: 'anthropic', model: 'claude-haiku-4-5' },
           content: [{
             type: 'text',
-            text: 'I consolidated the Q4 figures and flagged Vendor 1042 as missing its November invoice.',
+            text: 'Vendor 1042 has a missing invoice. Wait for the receipt or mark this entry for review?',
           }],
         },
         stream: [],
+        usage: { inputTokens: 58000, outputTokens: 0 },
       },
     },
-    { ...next(), type: 'step/end', data: { turn: 1, step: 1 } },
-    { ...next(), type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+    ...closeFirstTurn(next),
+  ]
+}
+
+function buildDependencyReviewEvents(next: EventClock): readonly SessionEvent[] {
+  return [
+    { ...next(), type: 'turn/start', data: { turn: 1 } },
+    {
+      ...next(),
+      type: 'user/message',
+      surfaceOp: 'append',
+      data: {
+        id: MessageId('msg-s3-u1'),
+        role: 'user',
+        source: { kind: 'user' },
+        content: [{ type: 'text', text: 'Map out the module dependencies in this project.' }],
+      },
+    },
+    {
+      ...next(),
+      type: 'session/title',
+      data: { title: 'Review project dependencies', messageSeqs: [], source: { kind: 'user' } },
+    },
+    { ...next(), type: 'step/start', data: { turn: 1, step: 1 } },
+    { ...next(), type: 'request/context', data: { provider: 'anthropic', model: 'claude-sonnet-5-5', contextWindow: 300_000 } },
+    {
+      ...next(),
+      type: 'assistant/message',
+      surfaceOp: 'append',
+      data: {
+        turn: 1,
+        step: 1,
+        message: {
+          id: MessageId('msg-s3-a1'),
+          role: 'assistant',
+          source: { kind: 'model', provider: 'anthropic', model: 'claude-sonnet-5-5' },
+          content: [{ type: 'text', text: 'Dependencies are grouped by module. Start with login or report exports?' }],
+        },
+        stream: [],
+        usage: { inputTokens: 52000, outputTokens: 0 },
+      },
+    },
+    ...closeFirstTurn(next),
+  ]
+}
+
+/** The model and permission preset a seeded session was last used with. */
+interface SessionSettings {
+  readonly model: string
+  readonly preset: 'read-only' | 'workspace-write' | 'danger-full-access'
+}
+
+/** Sandbox mode and approval policy bundled by each preset of the org-system profile. */
+const PRESET_KNOBS = {
+  'read-only': { mode: 'read-only', policy: 'ask' },
+  'workspace-write': { mode: 'workspace-write', policy: 'auto' },
+  'danger-full-access': { mode: 'danger-full-access', policy: 'never' },
+} as const
+
+function settingsEvents(next: EventClock, { model, preset }: SessionSettings): readonly SessionEvent[] {
+  const { mode, policy } = PRESET_KNOBS[preset]
+  return [
+    { ...next(), type: 'model/selection', data: { provider: 'anthropic', model, reasoningEffort: ReasoningEffortId('medium') } },
+    { ...next(), type: 'permission/preset', data: { preset } },
+    { ...next(), type: 'sandbox/mode', data: { mode } },
+    { ...next(), type: 'approval/policy', data: { policy } },
   ]
 }
 
@@ -890,7 +992,8 @@ async function persistDurableSession(
   id: string,
   cwd: string,
   createdAt: number,
-  events: readonly SessionEvent[],
+  settings: SessionSettings,
+  buildEvents: (next: EventClock, startAt: number) => readonly SessionEvent[],
 ): Promise<ReturnType<typeof SessionId>> {
   const sessionId = SessionId(id)
   const header: SessionHeader = {
@@ -902,7 +1005,8 @@ async function persistDurableSession(
   }
   const handle = await ctx.sessionPersistence.create(header)
   try {
-    await handle.append(events)
+    const next = createEventClock(createdAt)
+    await handle.append([...settingsEvents(next, settings), ...buildEvents(next, createdAt)])
     await handle.flush()
   } finally {
     await handle.close()
@@ -918,8 +1022,43 @@ async function persistDurableSession(
 }
 
 /**
- * Seed one isolated DSH home with unified v7 demo entities and Desktop/Web profiles.
- * @param home - isolated target home directory (must not be `~/.dsh` or `ORSUS_HOME`).
+ * Store a finished run with its result on a task that is already done. The work plugin must be disposed first, which
+ * releases its storage domain.
+ */
+async function seedFinishedRunResult(home: string, spaceId: string): Promise<void> {
+  const ctx = new Context()
+  try {
+    await ctx.plugin(Storage)
+    await ctx.plugin(storageSqlite, { path: join(home, 'storages', 'orsus.sqlite') })
+    await ctx.plugin(storageDomain, { backend: 'sqlite', routes: {} })
+    const domain = await ctx.storageDomain.open(workDomainSpec, workDomainMigration)
+    try {
+      await domain.table('run').update(storageDomain.scopedKey(spaceId, 'run-expenses'), run => ({
+        ...run,
+        status: 'done',
+        rev: run.rev + 1,
+        result: {
+          endedAt: run.startedAt + 252_000,
+          summary: 'Categorized the October expenses and matched them to invoices. Vendor 1042 has no receipt, so that entry stays flagged.',
+          files: [
+            { path: 'finance/october-expenses.csv', added: 14, deleted: 14 },
+            { path: 'finance/unmatched-invoices.md', added: 6, deleted: 0 },
+          ],
+          filesTotal: 2,
+          tests: { passed: 12, failed: 0, skipped: 0, command: 'pnpm test finance' },
+        },
+      }))
+    } finally {
+      await domain.close()
+    }
+  } finally {
+    await ctx.fiber.dispose()
+  }
+}
+
+/**
+ * Seed one isolated Orsus home with unified v7 demo entities and Desktop/Web profiles.
+ * @param home - isolated target home directory (must not be `~/.orsus` or `ORSUS_HOME`).
  * @param password - local throwaway password for seeded members.
  * @param ownerName - display name of the Space owner.
  * @param now - epoch milliseconds used for relative due dates and file timestamps.
@@ -935,7 +1074,6 @@ export async function seedV7Demo(
   const forbidden = new Set([
     resolve(homedir(), '.orsus'),
     resolve(homedir(), '.dsh'),
-    ...process.env.ORSUS_HOME === undefined ? [] : [resolve(process.env.ORSUS_HOME)],
     ...process.env.ORSUS_HOME === undefined ? [] : [resolve(process.env.ORSUS_HOME)],
   ])
   if (forbidden.has(resolved)) throw new Error(`seed-v7-demo: refusing to seed default home ${resolved}`)
@@ -953,6 +1091,8 @@ export async function seedV7Demo(
   await ctx.plugin(sessionPersistenceJsonl, sessionPersistenceJsonl.Config({ root: join(resolved, 'sessions') }))
   ctx.provide('sessions', { get: () => undefined, list: () => [], assertPersistenceWrite: () => undefined } as never)
   await ctx.plugin(SessionProjectionRegistry)
+  // Listed Sessions need the computer-use value in their cached snapshot.
+  ctx.sessionProjections.register(computerUseProjection)
   await ctx.plugin(SessionTitleService, { fallbackMaxWords: 8, fallbackMaxBytes: 80, maxTitleBytes: 120 })
   await ctx.plugin(SessionProjectionCache, { writeEveryEvents: 200, writeIntervalMs: 60_000 })
   ctx.provide('tools', { register: () => () => undefined, attestEffect: () => () => undefined } as never)
@@ -1006,8 +1146,24 @@ export async function seedV7Demo(
   await ctx.plugin(WorkspaceRegistry)
   await ctx.plugin(SpaceRegistry)
   await ctx.plugin(memberPreferences)
-  await ctx.plugin(objectives)
-  for (const plugin of [resident, humanInbox, agentBus, spaceChat, autonomy] as const) {
+  // Goal check-ins carry the Lab's ages; `undefined` is the wall clock.
+  let checkInAt: number | undefined
+  await ctx.plugin(objectives.createObjectivesPlugin({
+    clock: { ...systemClock, now: () => new Date(checkInAt ?? Date.now()) },
+  }))
+  // The waiting decisions arrived ten minutes before `now`.
+  const seedStartedAt = Date.now()
+  const inboxPlugin = createHumanInboxPlugin({
+    clock: { ...systemClock, now: () => new Date(now - 10 * MIN_MS + Date.now() - seedStartedAt) },
+  })
+  await ctx.plugin(inboxPlugin, inboxPlugin.Config({}))
+  // Each conversation gets its own message times; `undefined` is the wall clock.
+  let chatAt: number | undefined
+  const chatPlugin = spaceChat.createSpaceChatPlugin({
+    clock: { ...systemClock, now: () => new Date(chatAt ?? Date.now()) },
+  })
+  await ctx.plugin(chatPlugin, chatPlugin.Config({}))
+  for (const plugin of [resident, agentBus, autonomy] as const) {
     await ctx.plugin(plugin, plugin.Config({}))
   }
   // Seeded demos persist schedules, automations, and runs in real SQLite via `automations`; `duties` is stubbed for offline seeding.
@@ -1019,18 +1175,24 @@ export async function seedV7Demo(
     setPaused: () => Promise.resolve(),
     list: () => [],
   } as never)
-  await ctx.plugin(automations, automations.Config({}))
+  await ctx.plugin(automations, {})
 
   const registry = ctx.spaceRegistry
   if (registry.listSpaces().length > 0) throw new Error(`seed-v7-demo: ${resolved} already holds a Space`)
-  const demoWorkspace = await ctx.workspaceRegistry.create(filesRoot, 'Demo')
-  const acmeWorkspace = await ctx.workspaceRegistry.create(acmeWebRoot, 'acme/web')
+  const demoWorkspace = await ctx.workspaceRegistry.create(filesRoot, 'billing')
+  const acmeWorkspace = await ctx.workspaceRegistry.create(acmeWebRoot, 'web')
   const space = await registry.createSpace('Acme', demoWorkspace.id)
   await registry.attachMount(space.id, demoWorkspace.id, null, null, 'demo')
+  await registry.attachMount(space.id, acmeWorkspace.id, null, demoWorkspace.id, 'demo')
 
   // Humans: Chika Komari (owner), Yuki Lin (admin), Sam Chen, Ming, Mira, plus pending invite Jo Park
   const owner = (await registry.inviteMember(space.id, null, ownerName, 'owner', password)).principalId
   const principals = new Map<string, string>([['me', owner], ['chika', owner]])
+  // v7's appearance input is the dark mode; the token-signed window reads the `owner` profile until a member signs in.
+  // The lab's Home lists what agents did lately, which the product shows for runs ended since the last visit.
+  for (const member of ['owner', owner]) {
+    await ctx.memberPreferences.update(member, { appearance: { mode: 'dark' }, home: { lastVisitAt: now - 86_400_000 } })
+  }
   for (const member of DEMO_HUMANS) {
     const role = member.key === 'yuki' ? 'admin' : 'member'
     const invited = await registry.inviteMember(space.id, owner, member.name, role, `${password}-${member.key}`)
@@ -1044,6 +1206,13 @@ export async function seedV7Demo(
   await ctx.plugin(peoplePlugin, peoplePlugin.Config({}))
   await ctx.plugin(workPlugin, workPlugin.Config({}))
   await ctx.plugin(knowledgePlugin, knowledgePlugin.Config({}))
+  // The workbench's snapshot service without its HTTP routes, so seeded checkpoints capture the demo repository.
+  // Seeded Sessions never ran, so no Agent binding says where their files are; a context holding only the stored
+  // Session headers states that they are on this Host.
+  const snapshotContext = new Context()
+  await snapshotContext.plugin(SubprocessLocal)
+  snapshotContext.provide('sessionPersistence', ctx.get('sessionPersistence'))
+  ctx.provide('sessionSnapshots', createSessionSnapshots(snapshotContext))
   await ctx.plugin(commsPlugin, commsPlugin.Config({}))
   await ctx.plugin(GoalsDomain, { spaceId: space.id })
 
@@ -1092,10 +1261,16 @@ export async function seedV7Demo(
     const holder = role.holder === undefined ? undefined : principals.get(role.holder)
     await act('createRole', { name: role.name, team: teamIds.get(role.team), ...holder === undefined ? {} : { holder } })
   }
+  // v7 draws each agent's face from its name; the product derives it from the immutable id, so the demo stores it.
+  const faces: Readonly<Record<string, string>> = {
+    scout: 'sprout:slate', atlas: 'lightbulb:amber', ledger: 'sprout:violet', quill: 'mug:teal',
+    pixel: 'sprout:lavender', relay: 'barbell:sky', sage: 'lightbulb:emerald', echo: 'watering-can:lavender',
+  }
   for (const agent of V7_AGENTS) {
     await act('updateAgent', {
       id: agent.key,
       patch: {
+        ...faces[agent.key] === undefined ? {} : { avatar: faces[agent.key] },
         ...agent.about === undefined ? {} : { about: agent.about },
         ...agent.prompt === undefined ? {} : { prompt: agent.prompt },
         ...agent.duties === undefined ? {} : { duties: agent.duties },
@@ -1111,10 +1286,20 @@ export async function seedV7Demo(
       }
     }
   }
+  await act('setDefaultAutonomy', { autonomy: 'ask' })
   await act('setAutonomy', { agent: 'scout', autonomy: 'full' })
-  for (const skill of DEMO_SKILLS) {
-    await act('createSkill', { name: skill.name, desc: [skill.desc, skill.desc], body: skill.body, scope: skill.scope })
+  // The Lab lists the two Space skills, with customer mail triage under communication.
+  // `SKILL.md` files are written under ORSUS_HOME, which must be this home for the Host to read them back.
+  const priorOrsusHome = process.env.ORSUS_HOME
+  process.env.ORSUS_HOME = resolved
+  for (const skill of DEMO_SKILLS.filter(item => item.scope === 'space')) {
+    await act('createSkill', {
+      name: skill.name, desc: [skill.desc, skill.desc], body: skill.body, scope: skill.scope,
+      ...(skill.name === 'support-triage' ? { category: 'communication' } : {}),
+    })
   }
+  if (priorOrsusHome === undefined) delete process.env.ORSUS_HOME
+  else process.env.ORSUS_HOME = priorOrsusHome
   for (const credential of V7_CREDENTIALS) {
     await act('createCredential', {
       name: credential.name,
@@ -1124,24 +1309,33 @@ export async function seedV7Demo(
   }
 
   // Work: labels, projects, tasks, milestones, blocks, views, schedules, automations, comments, attachments
-  const steps = seedSteps(Math.floor(now / DAY_MS))
+  const steps = seedSteps(localDayOf(now))
   for (const step of steps) {
     const rawAssignee = step.name === 'createTask' ? step.input['assignee'] : undefined
     const actor = typeof rawAssignee === 'string' && AGENT_KEYS.has(rawAssignee)
       ? { kind: 'agent' as const, id: rawAssignee, spaceId: space.id }
       : human
-    await act(step.name, rewritePrincipals(step.input, principals), actor)
+    // v7's milestone days (from the demo day) and label colors.
+    const day = step.name === 'createMilestone' ? { m1: 7, m4: 13, m5: 14 }[String(step.input['id'])] : undefined
+    const color = step.name === 'label.create'
+      ? {
+        bug: 'var(--dsw-danger-dot)', feature: 'var(--dsw-accent-dot)', docs: 'var(--dsw-info-dot)',
+        ops: 'var(--dsw-warn-dot)', design: 'var(--dsw-success-dot)',
+      }[String(step.input['id'])]
+      : undefined
+    const at = day === undefined ? {} : { at: localDayOf(now) + day }
+    const input = { ...step.input, ...at, ...color === undefined ? {} : { color } }
+    await act(step.name, rewritePrincipals(input, principals), actor)
   }
   await act('createView', { id: 'v-bugs', name: 'Bugs', owner, labels: ['bug'] })
   await act('createView', { id: 'v-docs-ops', name: 'Docs and ops', owner, labels: ['docs', 'ops'] })
-  const sc1 = await act('createSchedule', { id: 'sc1', title: 'Scout weekly competitor digest', owner: 'scout', every: 'Mondays', project: 'onboard', paused: false }) as { id: string }
-  await act('createSchedule', { id: 'sc2', title: 'Ledger monthly income report', owner: 'ledger', every: '1st of the month', project: 'finance', paused: false })
-  const sc3 = await act('createSchedule', { id: 'sc3', title: 'Atlas daily CI check', owner: 'atlas', every: 'Daily 09:00', project: 'launch', paused: false }) as { id: string }
+  const sc1 = await act('createSchedule', { id: 'sc1', title: 'Scout weekly competitor digest', owner: 'scout', every: 'Mondays', project: 'onboard', paused: false, instruction: 'Summarize last week’s news and releases about competitors, ranked by impact with source links, and post it to the Research space.' }) as { id: string }
+  await act('createSchedule', { id: 'sc2', title: 'Ledger monthly income report', owner: 'ledger', every: '1st of the month', project: 'finance', paused: false, instruction: 'Match today’s bank transactions against the general ledger, list unmatched items and a likely cause for each.' })
+  const sc3 = await act('createSchedule', { id: 'sc3', title: 'Atlas daily CI check', owner: 'atlas', every: 'Daily 09:00', project: 'launch', paused: false, instruction: 'Check the release tracker for blockers and stale review requests; nudge owners when needed.', triggerSpec: { kind: 'schedule', weekly: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 }, utcOffsetMinutes: 0 } }) as { id: string }
   await act('createAutomation', { id: 'au1', title: 'Relay sorts customer mail', owner: 'relay', trigger: 'New customer email', on: false })
-  const au2 = await act('createAutomation', { id: 'au2', title: 'Run tests when a PR asks for review', owner: 'atlas', trigger: 'PR review requested', project: 'launch', on: true }) as { id: string }
+  await act('createAutomation', { id: 'au2', title: 'Run tests when a PR asks for review', owner: 'atlas', trigger: 'PR review requested', project: 'launch', on: true })
   await act('runNow', { kind: 'schedule', id: sc1.id, durationMs: 4_200 })
   await act('runNow', { kind: 'schedule', id: sc3.id, durationMs: 1_850 })
-  await act('runNow', { kind: 'automation', id: au2.id, durationMs: 6_100 })
   await act('createComment', { id: 'cm1', on: { kind: 'task', id: 'CAN-142' }, text: 'Can we reproduce this on staging?' }, actorOf('sam'))
   await act('createComment', { id: 'cm2', on: { kind: 'task', id: 'CAN-142' }, text: 'Yes, 30 minutes idle is enough.' }, actorOf('atlas'))
   await act('addAttachment', { id: 'at1', on: { kind: 'task', id: 'CAN-142' }, name: 'trace.har', size: 52_000 }, actorOf('atlas'))
@@ -1155,6 +1349,12 @@ export async function seedV7Demo(
     const at = new Date(now - file.ageDays * DAY_MS)
     await utimes(filePath, at, at)
   }
+  // The Lab's export dump is too large to edit; a sparse file has its size without its bytes.
+  const dump = join(filesRoot, 'archive', 'export-dump-2026-11.log')
+  await writeFile(dump, '')
+  await truncate(dump, 48 * 1024 * 1024)
+  const dumpAt = new Date(now - 2 * DAY_MS)
+  await utimes(dump, dumpAt, dumpAt)
   await act('syncFiles', {})
   const fileIds = new Map<string, string>()
   const indexFiles = (parent: string | null, prefix: string): void => {
@@ -1174,7 +1374,11 @@ export async function seedV7Demo(
     const at = new Date(now - file.ageDays * DAY_MS)
     await utimes(join(filesRoot, file.path), at, at)
   }
-  await act('deleteFile', { id: fileIds.get('archive/q3-report.csv')! })
+  // Folder times follow the demo days too; writing their files moved them to now.
+  for (const [folder, ageDays] of [['archive', 40], ['design', 1], ['docs', 3], ['logs', 1], ['src', 9]] as const) {
+    const at = new Date(now - ageDays * DAY_MS)
+    await utimes(join(filesRoot, folder), at, at)
+  }
   for (const path of ['README.md', 'src/auth/login.ts']) {
     const id = fileIds.get(path)
     if (id !== undefined) await act('openTab', { fileId: id })
@@ -1183,7 +1387,10 @@ export async function seedV7Demo(
   const docIds = new Map<string, string>()
   for (const doc of DEMO_DOCS) {
     const parent = doc.parent === null ? null : docIds.get(doc.parent)!
-    const made = await act('createDoc', { title: doc.title, kind: doc.kind, parent }) as { id: string }
+    // Scout wrote the first draft of the plan; its later versions follow below.
+    const made = await (doc.key === 'plan' && doc.body !== undefined
+      ? act('createDoc', { title: doc.title, kind: doc.kind, parent, text: doc.body.split('\n').slice(0, 6).join('\n') }, actorOf('scout'))
+      : act('createDoc', { title: doc.title, kind: doc.kind, parent })) as { id: string }
     docIds.set(doc.key, made.id)
   }
   for (const doc of DEMO_DOCS) {
@@ -1191,17 +1398,57 @@ export async function seedV7Demo(
     if (doc.icon !== undefined) await act('setDocIcon', { id, icon: doc.icon })
     if (doc.body !== undefined) {
       const body = doc.body
-        .replace(/\{file:([^}]+)\}/g, (_, path: string) => `dsh-file:${fileIds.get(path)!}`)
+        .replace(/\{file:([^}]+)\}/g, (_, path: string) => `orsus://file/${fileIds.get(path)!}`)
         .replace(/\{doc:([^}]+)\}/g, (_, key: string) => `page:${docIds.get(key)!}`)
+        .replace(/\{id:([^}]+)\}/g, (_, key: string) => docIds.get(key)!)
         .replace(/\{owner\}/g, owner)
+      if (doc.key === 'plan') {
+        // Earlier versions of the plan, so its history lists several authors and two named versions.
+        const lines = body.split('\n')
+        const beforeLast = body
+          .replace(/(90%[^\n]*?) ?[(（][^)）\n]*[)）]$/mu, '$1')
+          .replace(/\| 90%[^|\n]*\|/u, '| 90% |')
+          .replace(/^(> .*?[.。]).*$/mu, '$1')
+        const beforeMove = beforeLast.replace(/^> .*$/mu, line => line.replace('9', '7'))
+        const name = async (title: string): Promise<void> => {
+          await act('nameDocRevision', { id, revisionId: registry.getPage(id)!.headRevisionId, name: title })
+        }
+        await name('First draft')
+        await act('writeDoc', { id, text: lines.slice(0, 10).join('\n') }, actorOf('yuki'))
+        await act('writeDoc', { id, text: beforeMove }, actorOf('atlas'))
+        await act('writeDoc', { id, text: beforeLast })
+        await name('Beta freeze moved')
+      }
+      // The owner writes last: a page an agent changed last opens with that agent's review bar.
       await act('writeDoc', { id, text: body })
     }
     if (doc.fav === true) await registry.updatePage(id, { favorite: true })
   }
+  // The lab's trash: a page, a database, a folder, and a page whose folder is trashed after it.
+  const trashSeeds = [
+    { title: 'Old release plan', kind: 'page', parent: 'roadmap' },
+    { title: 'Q3 reconciliation', kind: 'db', parent: 'fin' },
+    { title: 'Interviews', kind: 'folder', parent: 'notes' },
+  ] as const
+  const trashed: string[] = []
+  for (const seed of trashSeeds) {
+    const made = await act('createDoc', { title: seed.title, kind: seed.kind, parent: docIds.get(seed.parent)! }) as { id: string }
+    trashed.push(made.id)
+  }
+  for (const [title, body, used] of [
+    ['Weekly sync', '## Agenda\n\n## Decisions\n\n## Action items\n', 14],
+    ['Launch retro', '## What went well\n\n## What did not\n\n## Next steps\n', 3],
+    ['My 1:1 notes', '## Notes\n', 6],
+  ] as const) {
+    const made = await act('saveDocTemplate', { title, body }) as { id: string }
+    for (let i = 0; i < used; i++) await act('useDocTemplate', { id: made.id })
+  }
+  const draft = await act('createDoc', { title: 'Customer interview draft', kind: 'page', parent: trashed[2]! }) as { id: string }
+  for (const id of [draft.id, ...trashed.toReversed()]) await act('deleteDoc', { id })
   const planId = docIds.get('plan')!
-  await act('setDocMeta', { id: planId, owner, status: 'progress', project: 'v2.0', goal: 'Ship v2.0 by Dec 20' })
+  await act('setDocMeta', { id: planId, owner, agent: 'scout', status: 'progress', project: 'launch' })
   await act('shareDoc', { doc: planId, who: 'scout', role: 'edit' })
-  await act('shareDoc', { doc: planId, who: 'atlas', role: 'view' })
+  await act('shareDoc', { doc: planId, who: principals.get('yuki')!, role: 'view' })
   await act('shareDoc', { doc: docIds.get('invoices')!, who: 'ledger', role: 'view' })
   await act('shareDoc', { doc: docIds.get('close')!, who: 'ledger', role: 'edit' })
   await act('shareDoc', { doc: docIds.get('postmortem')!, who: 'atlas', role: 'view' })
@@ -1222,16 +1469,26 @@ export async function seedV7Demo(
     readonly task?: string
     readonly hue: number
   }[] = [
-    { id: 'r1', title: 'Fix login timeout on slow networks', status: 'review', owner: 'atlas', date: dbDate(2), area: ['Auth', 'Core'], risk: 'high', note: 'Replaced fixed 8s timeout with handshake + retry budget; waiting on CI sign-off.', task: 'CAN-142', hue: 220 },
-    { id: 'r2', title: 'Export migration dry run', status: 'blocked', owner: 'atlas', date: dbDate(3), area: ['Data'], risk: 'high', note: 'Blocked on staging API key rotation before running full backfill.', task: 'CAN-139', hue: 25 },
-    { id: 'r3', title: 'Desktop installer notarization & smoke test', status: 'progress', owner: 'ming', date: dbDate(5), area: ['Desktop'], risk: 'medium', note: 'macOS arm64 passes; verifying Windows signing pipeline.', task: 'CAN-165', hue: 265 },
-    { id: 'r4', title: 'v2.0 release notes & customer announcement', status: 'progress', owner: 'quill', date: dbDate(6), area: ['Docs', 'Growth'], risk: 'low', note: 'Drafted under 300 words with change list attached.', task: 'CAN-130', hue: 155 },
-    { id: 'r5', title: '90% beta pass-rate verification', status: 'done', owner: 'scout', date: dbDate(-1), area: ['QA', 'Metrics'], risk: 'low', note: 'Measured per user (96.1% crash-free), matching Goals KR 2.', task: 'CAN-145', hue: 145 },
-    { id: 'r6', title: 'Status page & rollback drill', status: 'todo', owner: owner, date: dbDate(9), area: ['Ops'], risk: 'medium', note: 'Confirm rollback command against v1.9.4 snapshot before launch.', task: 'CAN-147', hue: 40 },
-    { id: 'r7', title: 'Onboarding checklist walkthrough', status: 'done', owner: 'sam', date: dbDate(-3), area: ['Growth'], risk: 'low', note: 'Lifted 7-day activation by 8% in beta cohort.', task: 'CAN-153', hue: 190 },
+    { id: 'r1', title: 'Login timeout fix', status: 'progress', owner: 'atlas', date: dbDate(2), area: ['Auth'], risk: 'high', note: 'Token expires after idle while the UI still looks signed in.', task: 'CAN-142', hue: 282 },
+    { id: 'r2', title: 'v2.0 release notes', status: 'progress', owner: 'scout', date: dbDate(3), area: ['Docs'], risk: 'low', note: 'Roll up beta feedback and the change list.', task: 'CAN-139', hue: 235 },
+    { id: 'r3', title: 'Desktop installer', status: 'todo', owner: 'atlas', date: dbDate(9), area: ['Desktop'], risk: 'medium', note: 'Smoke test the signed macOS and Windows builds.', task: 'CAN-165', hue: 155 },
+    { id: 'r4', title: 'Sandbox security review', status: 'blocked', owner: 'sam', date: dbDate(5), area: ['Security'], risk: 'high', note: 'Waiting on the external audit result.', task: 'CAN-130', hue: 25 },
+    { id: 'r5', title: 'Billing webhooks v3', status: 'todo', owner: 'atlas', date: dbDate(8), area: ['Billing'], risk: 'medium', note: 'The old event format stays until the end of December.', task: 'CAN-145', hue: 78 },
+    { id: 'r6', title: 'Inbox empty states', status: 'review', owner: 'yuki', date: dbDate(1), area: ['Design'], risk: 'low', note: 'Three empty states, each with a next action.', task: 'CAN-147', hue: 330 },
+    { id: 'r7', title: 'Retire legacy export', status: 'todo', owner: 'atlas', date: dbDate(12), area: ['API'], risk: 'medium', note: 'Three active customers need notice first.', task: 'CAN-153', hue: 190 },
+    { id: 'r8', title: 'Permission prompt copy', status: 'done', owner: 'sam', date: dbDate(-3), area: ['Design'], risk: 'low', note: 'Merged, reviewed in both languages.', hue: 305 },
+    { id: 'r9', title: 'Staging seed data', status: 'done', owner: 'atlas', date: dbDate(-5), area: ['Ops'], risk: 'low', note: 'Reset automatically every night.', hue: 155 },
   ]
-  for (const row of trackerRows) {
-    await act('createDbRow', { docId: trackerId, ...row, owner: principals.get(row.owner) ?? row.owner })
+  for (const { id: rowId, ...row } of trackerRows) {
+    // Atlas opened the first row and Scout started it, so its panel lists two authors.
+    const first = rowId === 'r1'
+    await act('createDbRow', { docId: trackerId, rowId, ...row, ...(first ? { status: 'todo' } : {}), owner: principals.get(row.owner) ?? row.owner }, first ? actorOf('atlas') : human)
+    if (!first) continue
+    await act('updateDbRow', { docId: trackerId, rowId, patch: { status: row.status } }, actorOf('scout'))
+    const { pageId } = await act('openDbRowPage', { docId: trackerId, rowId }) as { pageId: string }
+    const steps = ['Confirm the owner and target date', 'Write the acceptance criteria', 'Notify affected customers']
+    await act('writeDoc', { id: pageId, text: `${row.note}\n${steps.map((step, i) => `- [${i === 0 ? 'x' : ' '}] ${step}`).join('\n')}\n` })
+    await act('createComment', { on: { kind: 'doc', id: pageId }, text: 'Align on the API behavior with Atlas before locking the date.' }, actorOf('sam'))
   }
 
   const invoicesId = docIds.get('invoices')!
@@ -1253,8 +1510,8 @@ export async function seedV7Demo(
     { id: 'inv-1043', title: 'GitHub Enterprise & Actions ($980.00)', status: 'progress', owner: 'ledger', date: dbDate(2), area: ['Engineering'], risk: 'low', note: 'Invoice received; matching Actions minutes against CI optimization.', hue: 195 },
     { id: 'inv-1044', title: 'Stripe billing & tax advisory ($1,200.00)', status: 'todo', owner: 'mira', date: dbDate(4), area: ['Finance', 'Legal'], risk: 'medium', note: 'Pending Q4 close schedule confirmation.', hue: 45 },
   ]
-  for (const row of invoiceRows) {
-    await act('createDbRow', { docId: invoicesId, ...row, owner: principals.get(row.owner) ?? row.owner })
+  for (const { id: rowId, ...row } of invoiceRows) {
+    await act('createDbRow', { docId: invoicesId, rowId, ...row, owner: principals.get(row.owner) ?? row.owner })
   }
   const planRevisionId = registry.getPage(planId)!.headRevisionId
   const planRevision = registry.listRevisions(planId).find(rev => rev.id === planRevisionId)!
@@ -1286,6 +1543,7 @@ export async function seedV7Demo(
     readonly owner: string
     readonly by?: string
     readonly people: readonly string[]
+    readonly start?: string
     readonly end: string
     readonly projects: readonly string[]
     readonly krs: readonly {
@@ -1294,8 +1552,15 @@ export async function seedV7Demo(
       readonly current: number
       readonly target: number
       readonly unit?: string
+      /** Earlier values as [days ago, value], oldest first; the last one is the current value. */
+      readonly past?: readonly (readonly [number, number])[]
     }[]
-    readonly checkins: readonly { readonly who: string; readonly health: 'on' | 'risk' | 'off'; readonly text: string }[]
+    readonly checkins: readonly {
+      readonly who: string
+      readonly health: 'on' | 'risk' | 'off'
+      readonly text: string
+      readonly daysAgo?: number
+    }[]
     readonly done?: boolean
   }) => {
     const creator = actorOf(spec.by ?? spec.owner)
@@ -1304,23 +1569,33 @@ export async function seedV7Demo(
       ...spec.desc === undefined ? {} : { desc: spec.desc },
       owner: principals.get(spec.owner)!,
       people: spec.people.map(key => principals.get(key)!),
+      ...spec.start === undefined ? {} : { start: spec.start },
       end: spec.end,
     }, creator) as { id: string }
     for (const project of spec.projects) {
       await act('linkProject', { goal: created.id, project }, human)
     }
-    for (const kr of spec.krs) {
-      await act('createKeyResult', {
+    for (const [index, kr] of spec.krs.entries()) {
+      // The values were recorded over the weeks, so the curves and "Moved this week" show a real course.
+      checkInAt = kr.past === undefined || spec.start === undefined ? undefined : Date.parse(spec.start) + (9 * 60 + index) * MIN_MS
+      const result = await act('createKeyResult', {
         goal: created.id,
         name: kr.name,
         start: kr.start,
-        current: kr.current,
+        current: kr.past === undefined ? kr.current : kr.start,
         target: kr.target,
         ...kr.unit === undefined || kr.unit === '' ? {} : { unit: kr.unit },
-      }, human)
+      }, human) as { id: string }
+      for (const [daysAgo, current] of kr.past ?? []) {
+        checkInAt = goalBase - daysAgo * DAY_MS
+        await act('updateKeyResult', { goal: created.id, kr: result.id, patch: { current } }, human)
+      }
+      checkInAt = undefined
     }
     for (const checkin of spec.checkins) {
+      checkInAt = checkin.daysAgo === undefined ? undefined : goalBase - checkin.daysAgo * DAY_MS
       await act('checkIn', { goal: created.id, health: checkin.health, text: checkin.text }, actorOf(checkin.who))
+      checkInAt = undefined
     }
     if (spec.done === true) {
       await act('updateGoal', { id: created.id, patch: { done: true } }, human)
@@ -1328,60 +1603,64 @@ export async function seedV7Demo(
     return created.id
   }
   await seedGoal({
+    title: 'Bring CI under 8 minutes',
+    owner: 'atlas',
+    by: 'atlas',
+    people: ['scout'],
+    start: goalEnd(-12),
+    end: goalEnd(18),
+    projects: ['launch'],
+    krs: [{ name: 'Main-branch CI duration (min)', start: 14, current: 11, target: 8, past: [[9, 13.2], [6, 12.4], [3, 11.6], [1, 11]] }],
+    checkins: [
+      { who: 'atlas', health: 'on', text: 'Caching dependencies cut the average from 14 to 11 minutes; next I split the slow tests.' },
+    ],
+  })
+  const shipGoal = await seedGoal({
     title: 'Ship Orsus 2.0',
     desc: '2.0 ships stable by year end: login, export and the announcement all have to close.',
     owner: 'yuki',
     people: ['atlas', 'quill', 'sam', 'ming'],
-    end: goalEnd(31),
+    start: goalEnd(-31),
+    end: goalEnd(29),
     projects: ['launch'],
     krs: [
-      { name: 'Crash-free beta sessions', start: 90, current: 96.1, target: 99.5, unit: '%' },
-      { name: 'Open P1 bugs', start: 14, current: 5, target: 0 },
-      { name: 'Release docs and notes published', start: 0, current: 1, target: 3 },
+      { name: 'Crash-free beta sessions', start: 90, current: 96.1, target: 99.5, unit: '%', past: [[25, 92], [18, 93.8], [11, 95.4], [6, 96.1]] },
+      { name: 'Open P1 bugs', start: 14, current: 5, target: 0, past: [[27, 12], [21, 9], [14, 7], [4, 5]] },
+      { name: 'Release docs and notes published', start: 0, current: 1, target: 3, past: [[9, 1]] },
     ],
     checkins: [
-      { who: 'atlas', health: 'on', text: 'Login-timeout root cause found, fix in review; P1 bugs down from 14 to 5.' },
-      { who: 'yuki', health: 'risk', text: 'The export migration is stuck on an API key and may slip 3 days. Protect the login fix and notes; move the migration to a second batch.' },
+      { who: 'atlas', health: 'on', text: 'Login-timeout root cause found, fix in review; P1 bugs down from 14 to 5.', daysAgo: 4 },
+      { who: 'yuki', health: 'risk', text: 'The export migration is stuck on an API key and may slip 3 days. Protect the login fix and notes; move the migration to a second batch.', daysAgo: 2 },
     ],
   })
   await seedGoal({
     title: 'Lift activation to 40%',
     owner: 'sam',
     people: ['scout', 'ming', 'quill'],
-    end: goalEnd(62),
-    projects: ['onboard', 'kb'],
+    start: goalEnd(-17),
+    end: goalEnd(60),
+    projects: ['onboard'],
     krs: [
-      { name: '7-day activation of new users', start: 31, current: 34.5, target: 40, unit: '%' },
-      { name: 'Onboarding experiments shipped', start: 0, current: 1, target: 3 },
+      { name: '7-day activation of new users', start: 31, current: 34.5, target: 40, unit: '%', past: [[13, 31.8], [9, 32.9], [5, 33.8], [2, 34.5]] },
+      { name: 'Onboarding experiments shipped', start: 0, current: 1, target: 3, past: [[7, 1]] },
     ],
     checkins: [
-      { who: 'sam', health: 'on', text: 'The first onboarding test lifted activation 8% in the test group; preparing the full rollout.' },
+      { who: 'sam', health: 'on', text: 'The first onboarding test lifted activation 8% in the test group; preparing the full rollout.', daysAgo: 3 },
     ],
   })
   await seedGoal({
     title: 'Close the Q4 books',
     owner: 'yuki',
     people: ['ledger'],
-    end: goalEnd(15),
+    start: goalEnd(-14),
+    end: goalEnd(13),
     projects: ['finance'],
     krs: [
-      { name: 'Accounts reconciled', start: 0, current: 9, target: 12 },
-      { name: 'Uncategorised transactions', start: 120, current: 18, target: 0 },
+      { name: 'Accounts reconciled', start: 0, current: 9, target: 12, past: [[11, 2], [8, 4], [4, 7], [1, 9]] },
+      { name: 'Uncategorised transactions', start: 120, current: 18, target: 0, past: [[10, 88], [6, 47], [2, 18]] },
     ],
     checkins: [
       { who: 'ledger', health: 'on', text: 'Nine accounts reconciled a day early; the last three wait for bank statements.' },
-    ],
-  })
-  await seedGoal({
-    title: 'Bring CI under 8 minutes',
-    owner: 'atlas',
-    by: 'atlas',
-    people: ['scout'],
-    end: goalEnd(20),
-    projects: ['launch'],
-    krs: [{ name: 'Main-branch CI duration (min)', start: 14, current: 11, target: 8 }],
-    checkins: [
-      { who: 'atlas', health: 'on', text: 'Caching dependencies cut the average from 14 to 11 minutes; next I split the slow tests.' },
     ],
   })
   await seedGoal({
@@ -1389,7 +1668,7 @@ export async function seedV7Demo(
     owner: 'sam',
     people: ['scout', 'ledger'],
     end: goalEnd(7),
-    projects: ['finance'],
+    projects: [],
     krs: [
       { name: 'Competitors benchmarked', start: 0, current: 8, target: 8 },
       { name: 'Pricing review approved', start: 0, current: 1, target: 1 },
@@ -1400,8 +1679,12 @@ export async function seedV7Demo(
     done: true,
   })
 
+  await act('setDocMeta', { id: docIds.get('plan')!, goal: shipGoal })
+
   // Comms: conversations, retired agents, durable JSONL sessions, checkpoints, runs, inbox items, allowances
-  for (const conv of DEMO_CONVERSATIONS) {
+  // The newest line of each conversation is twenty minutes after the next one; its history is hours older.
+  for (const [order, conv] of DEMO_CONVERSATIONS.entries()) {
+    chatAt = now - (order + 3) * 60 * MIN_MS
     const id = conv.dm !== undefined
       ? await act('createDM', { with: principals.get(conv.dm) }) as string
       : await act('createGroup', {
@@ -1410,48 +1693,108 @@ export async function seedV7Demo(
         lead: principals.get(conv.lead!),
         outcome: conv.outcome,
       }) as string
-    for (const [speaker, text] of conv.lines) await act('sendMessage', { conv: id, text }, actorOf(speaker))
-    if (conv.pinned === true || conv.hidden === true) {
-      await ctx.spaceChat.setPreference(id as never, { pinned: conv.pinned === true, hidden: conv.hidden === true }, { kind: 'human', principal: owner })
+    // The Lab's Q4 group caps handoffs at 4; a group without a choice shows the Host default.
+    if (conv.key === 'q4') await act('updateGroup', { id, maxHops: 4 })
+    for (const [line, [speaker, text]] of conv.lines.entries()) {
+      chatAt = line === conv.lines.length - 1
+        ? now - (order + 1) * 20 * MIN_MS
+        : now - (order + 3) * 60 * MIN_MS + line * MIN_MS
+      await act('sendMessage', { conv: id, text }, actorOf(speaker))
+    }
+    // The Lab counts one unread message in each waiting direct message and three in the release group; the rest are read.
+    if (conv.key !== 'atlas' && conv.key !== 'ledger' && conv.key !== 'v24') await act('markGroupRead', { id })
+    const pinned = conv.pinned === true
+    if (pinned || conv.hidden === true) {
+      await ctx.spaceChat.setPreference(id as never, { pinned, hidden: conv.hidden === true }, { kind: 'human', principal: owner })
     }
   }
+  chatAt = undefined
   for (const agent of V7_AGENTS) {
     if (agent.retired === true) await ctx.residents.archive(ResidentId(agent.key), approval)
   }
 
-  const s1ProductId = await persistDurableSession(ctx, 'product-s1', acmeWorkspace.path, now - 24 * MIN_MS, buildLoginTimeoutEvents(now - 24 * MIN_MS))
-  const s2ProductId = await persistDurableSession(ctx, 'product-s2', acmeWorkspace.path, now - 180 * MIN_MS, buildQ4ReportEvents(now - 180 * MIN_MS))
+  const s1ProductId = await persistDurableSession(ctx, 'product-s1', acmeWorkspace.path, now - 29 * MIN_MS, { model: 'claude-opus-5', preset: 'read-only' }, buildLoginTimeoutEvents)
+  const s2ProductId = await persistDurableSession(ctx, 'product-s2', demoWorkspace.path, now - 180 * MIN_MS, { model: 'claude-haiku-4-5', preset: 'read-only' }, buildQ4ReportEvents)
   await acmeWorkspace.attachSession(s1ProductId)
-  await acmeWorkspace.attachSession(s2ProductId)
+  await demoWorkspace.attachSession(s2ProductId)
+  const notesRoot = join(resolved, 'acme', 'notes')
+  await mkdir(notesRoot, { recursive: true })
+  const s3ProductId = await persistDurableSession(ctx, 'product-s3', notesRoot, now - 540 * MIN_MS, { model: 'claude-sonnet-5-5', preset: 'danger-full-access' }, buildDependencyReviewEvents)
 
   const s1 = await act('createSession', { agent: 'atlas', title: 'Fix login timeout', sessionId: s1ProductId, task: 'CAN-142', project: 'launch' }) as string
-  await act('createCheckpoint', { session: s1, title: 'After reproducing' })
-  await act('createCheckpoint', { session: s1, title: 'Before the fix' })
+  await act('createCheckpoint', { session: s1, title: 'After reproducing' }, actorOf('atlas'))
+  await act('createCheckpoint', { session: s1, title: 'Before the fix' }, actorOf('atlas'))
   await act('createSession', { agent: 'ledger', title: 'Tidy Q4 report', sessionId: s2ProductId, project: 'finance' })
-  await act('startRun', { id: 'run-b2', agent: 'atlas', task: 'CAN-142', project: 'launch', session: s1, title: 'Atlas run: login timeout' })
+  await act('createSession', { agent: 'scout', title: 'Review project dependencies', sessionId: s3ProductId })
+  // Computer tasks belong to no project: their working directory holds only the files of those Sessions.
+  const computerFilesRoot = join(resolved, 'computer', 'Session files')
+  await mkdir(computerFilesRoot, { recursive: true })
+  for (const [order, demo] of COMPUTER_DEMO_SESSIONS.entries()) {
+    const sessionId = await persistDurableSession(ctx, demo.id, computerFilesRoot, now - (200 + order) * MIN_MS,
+      { model: 'claude-haiku-4-5', preset: 'read-only' }, next => buildComputerDemoEvents(demo, next))
+    await act('createSession', { agent: 'ledger', title: demo.title, sessionId })
+  }
+  await act('startRun', { id: 'run-b2', agent: 'atlas', task: 'CAN-142', project: 'launch', session: s1ProductId, title: 'Atlas run: login timeout' })
+  await act('startRun', { id: 'run-expenses', agent: 'ledger', task: 'CAN-163', project: 'finance', session: s2ProductId, title: 'Ledger run: October expenses' })
+  // The calendar captures hold no block for this run.
+  const expensesBlock = ctx.workspaceDomain.query('block', {}, human).items.find(item => item['run'] === 'run-expenses')
+  if (expensesBlock !== undefined) await act('deleteBlock', { id: expensesBlock.id })
 
   const postInbox = async (kind: string, agent: string, title: string, body: string, extra: Record<string, unknown> = {}) =>
     (await ctx.humanInbox.post({ kind, to: [owner], from: memberRef(agent), title, body, ...extra } as never)).id
-  const risk = (level: 'low' | 'medium' | 'high', note: string) => ({ risk: { level, sandboxMode: 'workspace-write', note } })
+  const risk = (level: 'low' | 'medium' | 'high', note: string, tier?: 3) => ({ risk: { level, sandboxMode: 'workspace-write', note, tier } })
   const pause = () => new Promise(done => setTimeout(done, 4))
 
-  const o2 = await postInbox('brief', 'ledger', 'Scheduled run finished', 'The monthly report was refreshed.')
+  // An approval of a suspended call stays open across the Host restart; a live call's approval would expire with it.
+  const suspendApproval = async (
+    agent: string, title: string, body: string,
+    call: {
+      sessionId: ReturnType<typeof SessionId>
+      toolName: string
+      arguments: string
+      callId?: ReturnType<typeof ToolCallId>
+      freshApproval?: boolean
+    },
+    extra: Record<string, unknown>,
+  ) => {
+    if (ctx.humanInbox.suspendToolCall === undefined) throw new Error('seed-v7-demo: the Human Inbox service cannot suspend a tool call')
+    return ctx.humanInbox.suspendToolCall({
+      item: { kind: 'approval', to: [owner], from: memberRef(agent), title, body, ...extra } as never,
+      activationId: `seed-${agent}-${call.toolName}` as never,
+      call,
+    })
+  }
+
+  // Settle historical work-update briefs produced while seeding tasks/goals so Other starts at the 2 demo briefs.
+  for (const item of ctx.humanInbox.list(owner, 'work-updates', { states: ['open'], limit: 200 }).items) {
+    await ctx.humanInbox.decide(item.id, 'done', { kind: 'human', principal: owner })
+  }
+  // Ledger's computer Sessions wait on stored continuations, so each approval card survives the restart.
+  // Post them ahead of the newer Inbox items so the primary Priority rows stay at the top in seed order.
+  // They are snoozed: still open for their Sessions, and outside the Lab's Priority list and sidebar count.
+  for (const demo of COMPUTER_DEMO_SESSIONS) {
+    const held = await suspendApproval('ledger', demo.pending.consequence, demo.pending.caption, {
+      sessionId: SessionId(demo.id), toolName: demo.pending.tool, arguments: JSON.stringify(demo.pending.args),
+      callId: pendingCallId(demo), freshApproval: true,
+    }, risk('high', demo.pending.consequence, 3))
+    await ctx.humanInbox.snooze(held.id, Date.now() + 365 * 86_400_000, { kind: 'human', principal: owner })
+    await pause()
+  }
+
+  await postInbox('brief', 'ledger', 'Scheduled run finished', '')
   await pause()
-  const o1 = await postInbox('brief', 'scout', 'Competitor research finished', 'Three competitors compared.')
+  await postInbox('brief', 'scout', 'Competitor research finished', '')
   await pause()
-  await postInbox('mention', 'sage', 'Sage mentioned you in Ship v2.4', 'Changelog draft is ready for your review.')
-  await pause()
-  await postInbox('approval', 'atlas', 'Atlas wants to add the 2.0 release to the calendar', 'Adds one calendar event.', {
+  await postInbox('approval', 'atlas', 'Atlas wants to add the 2.0 release to the calendar', '', {
     basis: { trigger: 'project:launch' },
-    ...risk('high', 'Modifies the shared launch calendar.'),
+    askedBy: { actionClass: 'external', level: 1, mode: 'ask', by: 'mode' },
   })
   await pause()
-  await postInbox('approval', 'quill', 'Quill wants to write the weekly draft', 'Writes one page.', {
-    toolCall: { sessionId: SessionId('product-s3'), callId: ToolCallId('call-write-quill'), toolName: 'plugin-write', arguments: '{"title":"Weekly draft"}' },
-    ...risk('medium', 'Writes inside the Space.'),
-  })
+  // The Q4 Session holds the unattributed approvals, so it shows as waiting and the dependency review stays idle.
+  await suspendApproval('quill', 'Quill wants to write the weekly draft', '',
+    { sessionId: s2ProductId, toolName: 'plugin-write', arguments: '{"title":"Weekly draft"}' }, {})
   await pause()
-  await postInbox('alert', 'quill', 'Access to the sales sheet was denied', 'The Sheets connector needs to be authorized again.', {
+  await postInbox('alert', 'quill', 'Access to the sales sheet was denied', '', {
     actions: [{ kind: 'reauth', provider: 'google' }],
   })
   await pause()
@@ -1459,7 +1802,7 @@ export async function seedV7Demo(
     review: { spaceId: space.id, taskId: 'CAN-142', attemptId: 'attempt-1', sessionId: s1ProductId },
   })
   await pause()
-  await postInbox('draft', 'quill', 'Release moves to Dec 3; notify customers?', 'Quill drafted a notice for the customer list.', {
+  await postInbox('draft', 'quill', 'Release moves to Dec 3; notify customers?', '', {
     basis: { trigger: 'task:CAN-139' },
     draft: {
       to: ['customers@acme.co'],
@@ -1484,133 +1827,29 @@ export async function seedV7Demo(
     },
   })
   await pause()
-  await postInbox('approval', 'atlas', 'Atlas wants to push to main', '18 tests pass; touches only the auth folder.', {
-    basis: { trigger: 'task:CAN-142' },
-    toolCall: { sessionId: s1ProductId, callId: ToolCallId('call-s1-bash-2'), toolName: 'bash', arguments: '{"command":"git push origin main"}' },
-    ...risk('high', 'Pushes to the protected branch.'),
-  })
+  await suspendApproval('atlas', 'Atlas wants to push to main', '18 tests pass; touches only the auth folder.',
+    { sessionId: s1ProductId, toolName: 'git push', arguments: '{"command":"git push origin main"}', freshApproval: true },
+    { basis: { trigger: 'task:CAN-142' }, ...risk('high', '18 tests pass; touches only the auth folder.', 3),
+      askedBy: { actionClass: 'git', level: 1, mode: 'ask', by: 'mode' } })
   await pause()
-  await postInbox('approval', 'scout', 'Scout wants to run the core package tests', 'Runs in the sandbox for up to 5 minutes.', {
-    toolCall: { sessionId: SessionId('product-s3'), callId: ToolCallId('call-test-scout'), toolName: 'run-code', arguments: '{"command":"pnpm test --filter core"}' },
-    ...risk('medium', 'Runs in the sandbox for up to 5 minutes.'),
-  })
-  for (const id of [o1, o2]) await ctx.humanInbox.decide(id, 'done', { kind: 'human', principal: owner })
+  await suspendApproval('scout', 'Scout wants to run the core package tests', 'Runs in the sandbox for up to 5 minutes.',
+    { sessionId: s2ProductId, toolName: 'run-code', arguments: '{"command":"pnpm test --filter core"}' },
+    { ...risk('medium', 'Runs in the sandbox for up to 5 minutes.'),
+      askedBy: { actionClass: 'other', level: 1, mode: 'ask', by: 'mode' } })
 
-  await act('grantAllowance', { agent: 'atlas', capability: 'git.status', label: 'Read repository status and diffs', scope: 'hour' })
+  await act('grantAllowance', { agent: 'atlas', capability: 'git.status', label: 'Read repository status and diffs', scope: 'session', session: s1 })
   await act('grantAllowance', { agent: 'scout', capability: 'vitest.run', label: 'Run package test suites', scope: 'hour' })
   await act('grantAllowance', { agent: 'ledger', capability: 'fs.read', label: 'Read invoice and ledger files', scope: 'hour' })
 
+  const inboxItems = ctx.humanInbox.list(owner, undefined, { states: ['open'], limit: 200 }).total
   await domain.flush()
   await ctx.fiber.dispose()
+  await seedFinishedRunResult(resolved, space.id)
 
-  // Seed representative OrsusMem records (pipeline.v9 / memory-system.v3 / schema v21) at the exact path
-  // wired by org-system-profile/cordis.patch.yml so Memory renders populated data immediately on --state=seeded.
-  const memoryDbPath = join(resolved, 'memory', 'agent-memory.sqlite')
-  await mkdir(join(resolved, 'memory'), { recursive: true })
-  const memCtx = new Context()
-  const memOwner = ResidentId('scout')
-  const memScopes = resolveCanonicalMemoryScopes({
-    principalId: owner,
-    spaceId: space.id,
-    projectId: space.id,
-    residentId: memOwner,
-    sessionId: s1ProductId,
+  // Seed OrsusMem at the exact path wired by org-system-profile/cordis.patch.yml so Memory renders populated data.
+  const seededMemories = await seedV7Memory({
+    home: resolved, owner, spaceId: space.id, loginSession: s1ProductId, reportSession: s2ProductId,
   })
-  let seededMemories = 0
-  try {
-    await memCtx.plugin(OrsusMemoryEnginePlugin, {
-      storageMode: 'embedded',
-      path: memoryDbPath,
-      legacySqlitePath: join(resolved, 'memory', 'no-legacy.sqlite'),
-      localModelDir: join(resolved, 'models', 'memory'),
-    })
-    const memory = memCtx.get('memory')
-    if (memory !== undefined) {
-      await memory.remember({
-        resident: memOwner,
-        scope: memScopes.writeScopes.space,
-        kind: 'fact',
-        statement: 'Acme v2.0 ships on December 20 with embedded SQLite as the default local memory store.',
-        entities: ['Acme', 'v2.0', 'Embedded SQLite'],
-        entity: 'Acme',
-        predicate: 'default_memory_storage',
-        validFrom: new Date(now - 6 * DAY_MS),
-        source: { session: s1ProductId, seq: 1 },
-        trust: 'verified',
-        pinned: true,
-        relations: [{ sourceEntity: 'Acme', relation: 'uses', targetEntity: 'Embedded SQLite' }],
-      })
-      seededMemories += 1
-      await memory.remember({
-        resident: memOwner,
-        scope: memScopes.writeScopes.project,
-        kind: 'fact',
-        statement: 'Launch 2.0 release date moved from December 1 to December 20 after export QA findings.',
-        entities: ['Launch 2.0', 'Export QA'],
-        entity: 'Launch 2.0',
-        predicate: 'target_date',
-        validFrom: new Date(now - 2 * DAY_MS),
-        source: { session: s1ProductId, seq: 2 },
-        trust: 'verified',
-        relations: [{ sourceEntity: 'Launch 2.0', relation: 'depends_on', targetEntity: 'Export QA' }],
-      })
-      seededMemories += 1
-      await memory.remember({
-        resident: memOwner,
-        scope: memScopes.writeScopes.space,
-        kind: 'preference',
-        statement: 'Release notes should stay concise, under 300 words, with direct links to changed packages.',
-        entities: ['Release notes', 'Quill'],
-        entity: 'Release notes',
-        predicate: 'style',
-        validFrom: new Date(now - 10 * DAY_MS),
-        source: { session: s2ProductId, seq: 1 },
-        trust: 'internal',
-        relations: [{ sourceEntity: 'Quill', relation: 'authors', targetEntity: 'Release notes' }],
-      })
-      seededMemories += 1
-      await memory.remember({
-        resident: memOwner,
-        scope: memScopes.writeScopes.global,
-        kind: 'fact',
-        statement: 'Atlas requires tests to pass locally before opening a release pull request to main.',
-        entities: ['Atlas', 'Release PR'],
-        entity: 'Atlas',
-        predicate: 'review_policy',
-        validFrom: new Date(now - 14 * DAY_MS),
-        source: { session: s1ProductId, seq: 3 },
-        trust: 'verified',
-        relations: [{ sourceEntity: 'Atlas', relation: 'enforces', targetEntity: 'Release PR' }],
-      })
-      seededMemories += 1
-      await memory.remember({
-        resident: memOwner,
-        scope: memScopes.writeScopes.project,
-        kind: 'fact',
-        statement: 'ParadeDB PG17 serves as the optional shared multi-user memory backend.',
-        entities: ['Acme', 'ParadeDB PG17'],
-        entity: 'Acme',
-        predicate: 'shared_memory_backend',
-        validFrom: new Date(now - 4 * DAY_MS),
-        source: { session: s2ProductId, seq: 2 },
-        trust: 'verified',
-        relations: [{ sourceEntity: 'Acme', relation: 'supports', targetEntity: 'ParadeDB PG17' }],
-      })
-      seededMemories += 1
-      await memory.recordEpisode({
-        resident: memOwner,
-        scope: memScopes.writeScopes.space,
-        session: s1ProductId,
-        fromSeq: 1,
-        toSeq: 3,
-        summary: 'Reproduced the login timeout issue, added regression coverage, and aligned the v2.0 launch plan.',
-        commitments: [],
-        trust: 'verified',
-      })
-    }
-  } finally {
-    await memCtx.fiber.dispose()
-  }
 
   await writeProfileManifest(resolved, 'desktop', space.id, owner)
   await writeProfileManifest(resolved, 'web', space.id, owner)
@@ -1625,8 +1864,8 @@ export async function seedV7Demo(
     files: DEMO_FILES.length,
     conversations: DEMO_CONVERSATIONS.length,
     goals: 5,
-    sessions: 2,
-    inboxItems: 11,
+    sessions: 6,
+    inboxItems,
     memories: seededMemories,
   }
 }

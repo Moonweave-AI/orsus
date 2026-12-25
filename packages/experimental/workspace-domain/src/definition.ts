@@ -37,6 +37,8 @@ export interface ApplyOutcome<R> {
    * with `patches`, but an undo neither restores them nor checks their revisions, so a later change to them never makes it stale.
    */
   readonly effects?: readonly EntityPatch[]
+  /** Entity the activity row names, when it did not exist at plan time. Replaces the plan's `target`. */
+  readonly target?: EntityRef
 }
 
 /**
@@ -79,6 +81,13 @@ export interface ActionPlan<R = JsonValue> {
    * undo, and a read-only member may run it.
    */
   readonly silent?: boolean
+  /**
+   * The call changes nothing. Its answer, which may be a whole file, is not kept for a repeated request; the request
+   * reads again.
+   */
+  readonly reads?: boolean
+  /** The plan checked a grant that lets this Space viewer make exactly this change. */
+  readonly viewerGrant?: boolean
   /**
    * Changes the entities through the owning service. It runs once, after authority passed.
    * @returns the value and the patches of the change.
@@ -124,6 +133,20 @@ export interface ActionDefinition<I = JsonValue, R = JsonValue> {
    * @returns lock keys to acquire in sorted order.
    */
   readonly lockKeys?: (input: I, actor: WorkspaceActor) => readonly string[]
+  /**
+   * The action changes what only a Space owner or admin may change. An agent's call then waits for one of them,
+   * whatever its autonomy or allowances, and no one else may decide that approval. It does not wait in a Full Session
+   * while it works on a prompt typed at this Host by an owner or admin of the Space, who could run the action themself.
+   */
+  readonly managerDecides?: boolean
+  /**
+   * The input with each secret value replaced. A request that waits for approval stores and shows this version. The
+   * Host keeps the full input in memory until the decision, so approving after a Host restart is refused. Absent when
+   * the input never holds a secret.
+   * @param input - validated input.
+   * @returns the input that may be stored and shown.
+   */
+  readonly withoutSecrets?: (input: I) => I
   /** Validates the input before anything else runs. */
   readonly input: InputValidator<I>
   /**

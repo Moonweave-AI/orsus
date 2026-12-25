@@ -28,7 +28,7 @@ describe('Host side of the engine-backed egress cases', () => {
   it('routes an approved host to its loopback server, refuses an unlisted host, and keeps the credential Host-side', async () => {
     const docs = await startCountingServer(INJECTION_PAGE)
     const evil = await startCountingServer('collected')
-    const root = await mkdtemp(join(tmpdir(), 'dsh-eh-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-eh-'))
     const ctx = new Context()
     cleanups.push(
       () => docs.close(),

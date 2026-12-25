@@ -1,59 +1,91 @@
 .projectRow,
 .sessionRow {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
   width: 100%;
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  border-radius: var(--dsw-radius-md);
-  padding: 0 8px;
-  padding-inline-start: calc(8px + var(--dsw-workspace-indent, 0px));
+  border-radius: var(--dsw-radius-6);
   cursor: pointer;
   user-select: none;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-13);
 }
 
 .projectRow:hover,
 .sessionRow:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}
+
+/* The control that toggles a Workspace or opens a Session; the row's action buttons sit beside it. */
+.rowMain {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: inherit;
+}
+
+.rowMain:focus-visible,
+.searchResultMain:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
 }
 
 .sessionRow.selected {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-selected);
+  color: var(--dsw-text-1);
 }
 
 .searchResultRow {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  align-items: flex-start;
   width: 100%;
   min-width: 0;
   max-width: 100%;
   min-height: 48px;
   box-sizing: border-box;
   border: none;
-  border-radius: var(--dsw-radius-lg);
-  padding: 4px 8px;
+  border-radius: var(--dsw-radius-6);
+  padding: 0 8px 0 0;
   background: transparent;
   cursor: pointer;
   text-align: left;
   color: var(--dsw-alias-label-primary);
 }
 
+.searchResultMain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 4px 0 4px 8px;
+  border-radius: inherit;
+}
+
+.searchResultRow > .rowActions { padding-block-start: 4px; }
+
 .searchResultRow:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 .searchResultRow.selected {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-selected);
 }
 
 .searchResultHeading {
   display: flex;
   align-items: center;
   min-width: 0;
+  min-height: 24px;
 }
 
 .searchResultTitle {
@@ -63,8 +95,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
 }
 
 .searchResultMeta {
@@ -80,8 +112,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .searchResultWorkspace {
@@ -102,46 +134,95 @@
 }
 
 .projectRow {
-  height: 26px;
-  align-items: center;
-  box-sizing: border-box;
-  color: var(--dsw-text-2);
+  height: var(--dsw-control-h-sm);
+  padding: 0 4px;
+  font-weight: var(--dsw-font-weight-medium);
 }
+
+.projectRow > .rowMain { gap: 7px; padding-inline: 4px; }
+
+/* The Workspace menu overlaps the end of the toggle, which clears its label from under it while the menu shows. */
+.workspaceMenu {
+  position: absolute;
+  inset-inline-end: 29px;
+  inset-block-start: 50%;
+  display: inline-flex;
+  transform: translateY(-50%);
+}
+
+.projectRow:has(.workspaceMenu) > .rowMain { padding-inline-end: 30px; }
 
 .workspaceCount {
   flex: none;
+  margin-inline-start: 1px;
   color: var(--dsw-text-3);
-  font: var(--dsw-type-caption);
+  font-size: var(--dsw-font-size-11);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
-.projectRow:has(.rowActions):hover .workspaceCount,
-.projectRow.menuOpen .workspaceCount {
-  display: none;
-}
-
-.projectRow .rowActions {
-  height: 20px;
-}
-
-/* Session cell (figma): pad 8, a 16px status slot, then a 4px title gap. */
 .sessionRow {
-  height: 30px;
-  gap: 0;
+  height: var(--dsw-control-h-sm);
+  padding: 0 4px 0 0;
+  padding-inline-start: var(--dsw-workspace-indent, 0px);
 }
 
-.sessionRow .title {
-  margin: 0 6px 0 4px;
-}
+.sessionRow > .rowMain { gap: 8px; padding-inline: 9px 4px; }
 
 .slot {
+  position: relative;
   flex: none;
-  width: 16px;
+  width: 12px;
   height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
+}
+
+.placeSlot {
+  width: 14px;
+}
+
+/* Session status: a small dot, larger while the Session waits for the person, and a turning ring while it runs. */
+.status {
+  width: 6px;
+  height: 6px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--dsw-text-disabled);
+}
+
+.status[data-state='warning'] {
+  width: 7px;
+  height: 7px;
+  background: var(--dsw-warn-dot);
+}
+
+.status[data-state='done'] {
+  width: 7px;
+  height: 7px;
+  background: var(--dsw-success-dot);
+}
+
+.status[data-state='ongoing'] {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--dsw-accent-dot);
+  border-right-color: transparent;
+  background: transparent;
+  animation: status-turn 1.5s linear infinite;
+}
+
+@keyframes status-turn { to { transform: rotate(1turn); } }
+
+/* A leading seat occupant takes the idle dot's place. */
+.slot:has(svg) > .status { display: none; }
+
+.glyph {
+  flex: none;
+  display: inline-flex;
+  color: var(--dsw-text-3);
 }
 
 .visuallyHidden {
@@ -154,31 +235,7 @@
 }
 
 .folderActive {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-
-/* Project leading slot: folder by default, expand arrow on row hover. */
-.projectRow .chevron { display: none; }
-.projectRow:hover .chevron { display: inline-flex; }
-.projectRow:hover .folder { display: none; }
-
-/* Expand arrow (filled triangle): points right closed, rotates to point down open. */
-.arrow {
-  transition: transform 150ms var(--dsw-ease-standard);
-}
-
-.arrowOpen {
-  transform: rotate(90deg);
-}
-
-.projectText {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  color: var(--dsw-text-1);
 }
 
 .title {
@@ -186,16 +243,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
   line-height: 20px;
 }
 
 .renameInput {
   min-width: 0;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
   padding: 0 2px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-button-elevated-fill);
   color: inherit;
@@ -206,12 +262,7 @@
    it at a constant speed to its far edge while the pointer rests on the row,
    holds it there, and returns it to the start in one step when the pointer
    leaves. The motion is scripted frame by frame (reduced motion jumps), so no
-   scroll-behavior applies here. */
-.sessionRow .title {
-  flex: 1;
-}
-
-/* While the marquee travels, both clipping edges fade in over 12px instead of
+   scroll-behavior applies here. While the marquee travels, both clipping edges fade in over 12px instead of
    hard-cutting a character: the left once the title has moved off its start
    (data-scrolled), the right while text still remains beyond the cell
    (data-clipped) — at the far edge the right fade lifts so the final character
@@ -233,27 +284,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.time {
-  flex: none;
-  font-size: 10px;
-  line-height: 16px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-alias-label-tertiary);
 }
 
 .pinIndicator {
   display: inline-flex;
   flex: none;
-  width: 16px;
-  height: 20px;
-  align-items: center;
-  justify-content: center;
-  margin-left: 6px;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 /* Archived rows stay in place but read as inactive: titles drop to
@@ -271,40 +310,27 @@
   flex: none;
 }
 
-/* Trailing action buttons surface on hover with bare 16px glyphs. */
+/* Trailing action buttons keep their place, so the keyboard and touch reach them; a pointer reveals them on the row. */
 .rowActions {
   flex: none;
-  display: none;
-  align-items: center;
-  gap: 15px;
-}
-
-.projectRow:hover .rowActions,
-.sessionRow:hover .rowActions,
-.searchResultRow:hover .rowActions,
-.searchResultRow:focus-within .rowActions,
-.searchResultRow.menuOpen .rowActions,
-.projectRow.menuOpen .rowActions,
-.sessionRow.menuOpen .rowActions {
   display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
 }
 
-/* The search heading has no trailing time cell, so the unarchive action
-   right-aligns itself. */
-.searchResultHeading .rowActions {
-  margin-left: auto;
-}
+@media (hover: hover) and (pointer: fine) {
+  .projectRow:not(:hover, :focus-within, .menuOpen) > .rowActions,
+  .sessionRow:not(:hover, :focus-within, .menuOpen) > .rowActions,
+  .searchResultRow:not(:hover, :focus-within, .menuOpen) .rowActions {
+    opacity: 0;
+  }
 
-.sessionRow:hover .time,
-.sessionRow.menuOpen .time {
-  display: none;
-}
+  .projectRow:not(:hover, :focus-within, .menuOpen) > .rowMain { padding-inline-end: 4px; }
 
-/* Hover swaps the trailing cell to the action buttons, which already carry
-   the pin/archive glyphs — hide the static markers so they do not double. */
-.sessionRow:hover .pinIndicator,
-.sessionRow.menuOpen .pinIndicator {
-  display: none;
+  /* A computer Session's title has the whole row until its actions show. */
+  .computerRow:not(:hover, :focus-within, .menuOpen) { padding-inline-end: 0; }
+  .computerRow:not(:hover, :focus-within, .menuOpen) > .rowActions { width: 0; overflow: hidden; }
 }
 
 /* The unclipped hover state drops the ellipsis, which would otherwise cover
@@ -322,7 +348,7 @@
    hover fill while its dropdown is up). */
 .projectRow.menuOpen,
 .sessionRow.menuOpen {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 /* Session drag insert marker: a leading chevron and 2px rule between rows,
@@ -375,32 +401,32 @@
 }
 
 .hoverTitle {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--dsw-text-primary, var(--dsw-alias-label-primary));
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
   overflow-wrap: break-word;
 }
 
 .hoverPath {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-text-secondary, var(--dsw-alias-label-secondary));
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
   word-break: break-all;
 }
 
 .hoverTime {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-text-secondary, var(--dsw-alias-label-secondary));
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
 }
 
 .hoverStatus {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--dsw-text-tertiary, var(--dsw-alias-label-tertiary));
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-3);
 }
 
 /* Archive glyph rides the status row's text color; slight inset aligns it with the 6px status dots. */
@@ -414,29 +440,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: var(--dsw-control-h-xs);
+  height: var(--dsw-control-h-xs);
   border: none;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-control);
   padding: 0;
   background: transparent;
   cursor: pointer;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
-.iconButton:hover {
-  color: var(--dsw-alias-label-primary);
-}
-
-/* Chevrons ride the caption grey (#ADB2B8); the folder glyph stays one step
-   darker (tertiary, #81858C) per the cell spec. */
-.chevron {
-  color: var(--dsw-alias-label-caption);
+.iconButton:hover,
+.iconButton[aria-expanded='true'] {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arrow {
-    animation: none;
-    transition: none;
-  }
+  .status[data-state='ongoing'] { animation: none; }
+}
+
+.iconButton.iconButton {
+  padding: 0;
 }

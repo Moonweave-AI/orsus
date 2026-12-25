@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Client unit tests for StartGuide URL/file routing, launcher items, live context sections,
+ * Client unit tests for StartGuide tools, suggestions and URL/file routing,
  * and ReviewTab diff rendering, split mode, and Comment-to-Chat actions.
  */
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
-import type { SidebarRightOpenTab, SidebarRightTabInfo, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import type { SidebarRightTabInfo, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { JobsSnapshot } from '@moonweaveai/orsus-api-job-controller/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildSplitRows,
@@ -39,7 +37,7 @@ function makeTranslator() {
 
 function makeTabInfo(openTab: (kind: string, options?: unknown) => void): SidebarRightTabInfo {
   return {
-    sidebar: { expanded: true, fullscreen: false },
+    sidebar: { expanded: true },
     panel: { id: 'pane-1' as never },
     tab: {
       id: 'tab-1' as TabId,
@@ -47,6 +45,7 @@ function makeTabInfo(openTab: (kind: string, options?: unknown) => void): Sideba
       contentId: 'sidebar://guide',
       title: 'Start',
       visible: true,
+      detached: false,
       navigation: { address: 'sidebar://guide', params: undefined, revision: 0 },
       signal: new AbortController().signal,
       actions: {
@@ -71,73 +70,162 @@ describe('classifyStartQuery', () => {
 })
 
 describe('StartGuide', () => {
-  it('renders all six launchers, live changed badge, and routes search inputs', async () => {
-    const openTab = vi.fn()
-    const openPlugins = vi.fn()
-    const focusTab = vi.fn()
-    const openSubagent = vi.fn()
-    const openTabsStore = createSnapshotStore<readonly SidebarRightOpenTab[]>([
-      { sessionId: 's1' as SessionId, tabId: 'side-1' as TabId, kind: 'side-chat', contentId: 'sidebar://side-chat/1' },
-      { sessionId: 's1' as SessionId, tabId: 'term-1' as TabId, kind: 'terminal', contentId: 'sidebar://terminal/1' },
-    ])
-    const jobsStore = createSnapshotStore<JobsSnapshot>({ rows: {}, observed: {} })
-    const fetcher: WorkbenchFetch = async () => new Response(JSON.stringify({
-      ok: true,
-      isRepo: true,
-      branch: 'main',
-      upstream: null,
-      ahead: 0,
-      behind: 0,
-      staged: [{ path: 'src/auth/retry.ts', status: 'M', added: 5, deleted: 1 }],
-      unstaged: [{ path: 'src/auth/login.ts', status: 'M', added: 12, deleted: 4 }],
-      untracked: [{ path: 'src/auth/timeout.ts', status: '?', added: 10, deleted: 0 }],
-    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  const status = {
+    ok: true, isRepo: true, branch: 'main', upstream: null, ahead: 0, behind: 0,
+    staged: [{ path: 'src/auth/retry.ts', status: 'M', added: 5, deleted: 1 }],
+    unstaged: [{ path: 'src/auth/login.ts', status: 'M', added: 12, deleted: 4 }, { path: 'gone.ts', status: 'D', added: 0, deleted: 3 }],
+    untracked: [{ path: 'src/auth/timeout.ts', status: '?', added: 10, deleted: 0 }],
+  }
 
+  function mount(body: unknown, output?: string) {
+    const jobs = output === undefined
+      ? { rows: {}, observed: {} }
+      : { rows: { s1: [{ id: 'job-1', status: 'running' }] }, observed: { 'job-1': { text: output } } }
+    const observeJob = vi.fn(() => () => undefined)
+    const openTab = vi.fn()
     const tabInfo = makeTabInfo(openTab)
     const props = {
       sessionId: 's1' as SessionId,
       useTabInfo: () => tabInfo,
-      useOpenTabs: <T,>(selector: (tabs: readonly SidebarRightOpenTab[]) => T) => selector(openTabsStore.getSnapshot()),
-      useJobs: <T,>(selector: (snapshot: JobsSnapshot) => T) => selector(jobsStore.getSnapshot()),
-      useProjection: () => undefined,
-      openPlugins,
-      focusTab,
-      openSubagent,
-      fetcher,
+      fetcher: async () => new Response(JSON.stringify(body), { status: 200 }),
+      searchFiles: async (_session: SessionId, query: string) => query === 'readme' ? ['docs/readme.md'] : [],
+      watchJobs: () => () => undefined,
+      observeJob,
+      useJobs: <T,>(select: (snapshot: typeof jobs) => T): T => select(jobs),
       t: makeTranslator(),
     } as never as StartGuideProps
-
     const view = render(<StartGuide {...props} />)
-
-    await waitFor(() => {
-      expect(view.container.querySelector('[data-workbench-review-badge]')?.textContent).toBe('3 changed')
-    })
-
-    for (const key of ['review', 'files', 'terminal', 'browser', 'side-chat', 'plugins']) {
-      expect(view.container.querySelector(`[data-workbench-launcher="${key}"]`)).not.toBeNull()
-    }
-
+    const row = (kind: string) => view.container.querySelectorAll<HTMLElement>(`[data-workbench-suggestion="${kind}"]`)
     const input = view.container.querySelector('[data-workbench-start-input]') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'localhost:4173' } })
-    fireEvent.submit(input.closest('form')!)
-    expect(openTab).toHaveBeenCalledWith('browser', { replaceTab: true, params: { url: 'http://localhost:4173' } })
+    return { view, openTab, row, input, observeJob }
+  }
 
-    fireEvent.change(input, { target: { value: 'login.ts' } })
-    fireEvent.submit(input.closest('form')!)
-    expect(openTab).toHaveBeenCalledWith('files', { replaceTab: true, params: { query: 'login.ts' } })
+  it('offers the four tools, review and the first changed files', async () => {
+    const { view, openTab, row } = mount(status)
+    await waitFor(() => { expect(row('file')).toHaveLength(2) })
+    expect([...view.container.querySelectorAll('[data-workbench-launcher]')].map(tool => tool.textContent))
+      .toEqual(['Files', 'Browser', 'Side chat', 'Terminal'])
+    expect(row('review')[0]!.textContent).toContain('3 changed')
+    fireEvent.click(row('file')[0]!)
+    expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { path: 'src/auth/login.ts' } })
+    fireEvent.click(view.container.querySelector('[data-workbench-launcher="terminal"]')!)
+    expect(openTab).toHaveBeenLastCalledWith('terminal', { replaceTab: true })
+  })
 
-    fireEvent.click(view.container.querySelector('[data-workbench-launcher="plugins"]')!)
-    expect(openPlugins).toHaveBeenCalledTimes(1)
+  it('opens an address, a matching file, or a file search on Enter, and clears on Escape', async () => {
+    const { openTab, row, input } = mount(status)
+    await waitFor(() => { expect(row('file')).toHaveLength(2) })
+    const submit = (value: string): void => {
+      fireEvent.change(input, { target: { value } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+    }
+    submit('localhost:4173')
+    expect(openTab).toHaveBeenLastCalledWith('browser', { replaceTab: true, params: { url: 'http://localhost:4173' } })
+    submit('timeout')
+    expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { path: 'src/auth/timeout.ts' } })
+    submit('missing')
+    expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { query: 'missing' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('')
+  })
 
-    // Live Side Questions and Background Tasks sections focus existing tabs.
-    const sideSection = view.container.querySelector('[data-workbench-section="side-questions"]')
-    expect(sideSection).not.toBeNull()
-    fireEvent.click(sideSection!.querySelector('button')!)
-    expect(focusTab).toHaveBeenCalledWith('s1', 'side-1')
+  it('lists workspace files the search finds for a term', async () => {
+    const { openTab, row, input } = mount(status)
+    fireEvent.change(input, { target: { value: 'readme' } })
+    await waitFor(() => { expect(row('file')).toHaveLength(1) })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { path: 'docs/readme.md' } })
+  })
+
+  it('suggests the site a running task serves before the files', async () => {
+    const { view, openTab, row, observeJob } = mount(status, '\u001b[32mLocal\u001b[0m  http://0.0.0.0:5173/login.\n')
+    await waitFor(() => { expect(row('file')).toHaveLength(2) })
+    expect(observeJob).toHaveBeenCalledWith('s1', 'job-1')
+    expect([...view.container.querySelectorAll('[data-workbench-suggestion]')].map(node => node.getAttribute('data-workbench-suggestion')))
+      .toEqual(['site', 'file', 'file', 'review'])
+    expect(row('site')[0]!.textContent).toBe('localhost:5173/loginWebsite')
+    fireEvent.click(row('site')[0]!)
+    expect(openTab).toHaveBeenLastCalledWith('browser', { replaceTab: true, params: { url: 'http://localhost:5173/login' } })
+  })
+
+  it('keeps the query through other keys, finds a running site by name and falls back to a file search', async () => {
+    const { openTab, row, input, view } = mount(status, 'Local http://0.0.0.0:5173/')
+    await waitFor(() => { expect(row('site')).toHaveLength(1) })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(openTab).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '5173' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(openTab).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(openTab).toHaveBeenLastCalledWith('browser', { replaceTab: true, params: { url: 'http://localhost:5173/' } })
+    fireEvent.change(input, { target: { value: 'nothing-here' } })
+    fireEvent.click(view.container.querySelector('[data-workbench-suggestion="find"]')!)
+    expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { query: 'nothing-here' } })
+    fireEvent.change(input, { target: { value: 'https://example.com' } })
+    fireEvent.click(view.container.querySelector('[data-workbench-suggestion="address"]')!)
+    expect(openTab).toHaveBeenLastCalledWith('browser', { replaceTab: true, params: { url: 'https://example.com' } })
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.click(view.container.querySelector('[data-workbench-suggestion="review"]')!)
+    expect(openTab).toHaveBeenLastCalledWith('review', { replaceTab: true })
+  })
+
+  it('shows the tools when Git or the file search cannot answer, and drops answers after closing', async () => {
+    const answers = { fetcher: (): Promise<Response> => Promise.reject(new Error('offline')),
+      search: (): Promise<string[]> => Promise.reject(new Error('offline')) }
+    const tabInfo = makeTabInfo(vi.fn())
+    const props = () => ({
+      sessionId: 's1' as SessionId, useTabInfo: () => tabInfo,
+      fetcher: () => answers.fetcher(), searchFiles: () => answers.search(),
+      watchJobs: () => () => undefined, observeJob: () => () => undefined,
+      useJobs: <T,>(select: (snapshot: unknown) => T): T => select({ rows: {}, observed: {} }),
+      t: makeTranslator(),
+    } as never as StartGuideProps)
+    const failed = render(<StartGuide {...props()} />)
+    const field = (view: typeof failed): HTMLInputElement => view.container.querySelector('[data-workbench-start-input]')!
+    fireEvent.change(field(failed), { target: { value: 'readme' } })
+    await waitFor(() => { expect(failed.container.querySelector('[data-workbench-suggestion="find"]')).not.toBeNull() })
+    failed.unmount()
+
+    for (const settle of ['resolve', 'reject'] as const) {
+      const pendingGit = Promise.withResolvers<Response>()
+      const pendingSearch = Promise.withResolvers<string[]>()
+      answers.fetcher = () => pendingGit.promise
+      answers.search = () => pendingSearch.promise
+      const closed = render(<StartGuide {...props()} />)
+      fireEvent.change(field(closed), { target: { value: 'readme' } })
+      closed.unmount()
+      await act(async () => {
+        if (settle === 'resolve') {
+          pendingGit.resolve(Response.json(status))
+          pendingSearch.resolve(['late.md'])
+        } else {
+          pendingGit.reject(new Error('late'))
+          pendingSearch.reject(new Error('late'))
+        }
+      })
+    }
+    expect(document.body.textContent).toBe('')
+  })
+
+  it('shows the tools alone outside a repository', async () => {
+    const { view, row } = mount({ ok: true, isRepo: false })
+    expect(view.container.querySelectorAll('[data-workbench-launcher]')).toHaveLength(4)
+    await waitFor(() => { expect(row('file')).toHaveLength(0) })
   })
 })
 
 describe('ReviewTab', () => {
+  it('reads the repository again from a failed load', async () => {
+    const fetcher = vi.fn<WorkbenchFetch>(async () => new Response(JSON.stringify({ ok: false, error: 'index.lock exists' }), { status: 200 }))
+    const props = { sessionId: 's1' as SessionId, fetcher, t: makeTranslator() } as never as ReviewTabProps
+    const view = render(<ReviewTab {...props} />)
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('index.lock exists') })
+    fireEvent.click(view.getByRole('button', { name: en['review.retry'] }))
+    await waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(2) })
+  })
+
   it('renders branch, file groups, unified/split diff, and sends comments to chat', async () => {
     const sendToChat = vi.fn(async () => undefined)
     const insertIntoDraft = vi.fn()
@@ -208,6 +296,130 @@ describe('ReviewTab', () => {
     await waitFor(() => {
       expect(sendToChat).toHaveBeenCalledWith('s1', '`src/auth/login.ts:12`\nShould this cap at 20s?')
     })
+  })
+
+  it('discards a file only after a confirmation that names what is lost', async () => {
+    const actions: unknown[] = []
+    const fetcher: WorkbenchFetch = async (input, init) => {
+      if (input.startsWith('api/workbench.git.status')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          isRepo: true,
+          branch: 'main',
+          upstream: null,
+          ahead: 0,
+          behind: 0,
+          staged: [],
+          unstaged: [
+            { path: 'src/login.ts', status: 'M', added: 12, deleted: 4 },
+            { path: 'logo.png', status: 'M', added: 0, deleted: 0, binary: true },
+          ],
+          untracked: [{ path: 'notes.txt', status: '?', added: 3, deleted: 0 }],
+        }), { status: 200 })
+      }
+      if (input.startsWith('api/workbench.git.act')) actions.push(JSON.parse(init?.body as string))
+      return new Response(JSON.stringify({ ok: true, hunks: [] }), { status: 200 })
+    }
+    const props = {
+      sessionId: 's1' as SessionId,
+      sendToChat: vi.fn(),
+      insertIntoDraft: vi.fn(),
+      fetcher,
+      t: makeTranslator(),
+    } as never as ReviewTabProps
+    const view = render(<ReviewTab {...props} />)
+    const discardButtons = await waitFor(() => {
+      const found = view.getAllByRole('button', { name: en['review.action.discard'] })
+      expect(found).toHaveLength(3)
+      return found
+    })
+    const dialog = (): HTMLElement | null => document.querySelector('[role="dialog"]')
+
+    fireEvent.click(discardButtons[0]!)
+    expect(dialog()?.textContent).toContain('src/login.ts')
+    expect(dialog()?.textContent).toContain('+12 −4')
+    fireEvent.click(view.getAllByRole('button', { name: en['review.discard.cancel'] }).at(-1)!)
+    expect(dialog()).toBeNull()
+
+    fireEvent.click(discardButtons[1]!)
+    expect(dialog()?.textContent).toContain('binary file logo.png')
+    fireEvent.keyDown(dialog()!, { key: 'Escape' })
+    expect(dialog()).toBeNull()
+    expect(actions).toEqual([])
+
+    fireEvent.click(discardButtons[2]!)
+    expect(dialog()?.textContent).toContain('notes.txt is not tracked by Git')
+    fireEvent.click(view.getByRole('button', { name: en['review.discard.delete'] }))
+    expect(dialog()).toBeNull()
+    await waitFor(() => {
+      expect(actions).toEqual([{ sessionId: 's1', action: 'discard', path: 'notes.txt' }])
+    })
+  })
+
+  it('keeps a comment that could not be sent and drops the difference of the previous file', async () => {
+    const fetcher: WorkbenchFetch = async (input) => {
+      if (input.startsWith('api/workbench.git.status')) {
+        return Response.json({
+          ok: true, isRepo: true, branch: 'main', upstream: null, ahead: 0, behind: 0, staged: [], untracked: [],
+          unstaged: [{ path: 'a.ts', status: 'M', added: 1, deleted: 0 }, { path: 'b.ts', status: 'M', added: 1, deleted: 0 }],
+        })
+      }
+      if (input.includes('path=b.ts')) throw new Error('offline')
+      return Response.json({
+        ok: true, path: 'a.ts', staged: false, raw: '',
+        hunks: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, header: '@@', lines: [{ type: 'add', newNo: 1, text: 'line of a' }] }],
+      })
+    }
+    const props = {
+      sessionId: 's1' as SessionId,
+      sendToChat: vi.fn(async () => { throw new Error('not sent') }),
+      insertIntoDraft: vi.fn(),
+      fetcher,
+      t: makeTranslator(),
+    } as never as ReviewTabProps
+    const view = render(<ReviewTab {...props} />)
+    await view.findByText('line of a')
+    const input = view.container.querySelector('[data-workbench-comment-input]') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'Why this line?' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('not sent') })
+    expect(input.value).toBe('Why this line?')
+    fireEvent.click(view.getByRole('button', { name: 'b.ts' }))
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('offline') })
+    expect(view.queryByText('line of a')).toBeNull()
+  })
+
+  async function commentField(sendToChat: ReviewTabProps['sendToChat']) {
+    const fetcher: WorkbenchFetch = async input => Response.json(input.startsWith('api/workbench.git.status')
+      ? { ok: true, isRepo: true, branch: 'main', upstream: null, ahead: 0, behind: 0, staged: [], untracked: [],
+        unstaged: [{ path: 'a.ts', status: 'M', added: 1, deleted: 0 }] }
+      : { ok: true, path: 'a.ts', staged: false, raw: '', hunks: [] })
+    const props = { sessionId: 's1' as SessionId, sendToChat, insertIntoDraft: vi.fn(), fetcher, t: makeTranslator() } as never as ReviewTabProps
+    const view = render(<ReviewTab {...props} />)
+    const input = await waitFor(() => {
+      const found = view.container.querySelector<HTMLInputElement>('[data-workbench-comment-input]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    return { view, input }
+  }
+
+  it('names a comment that could not be sent for no stated reason', async () => {
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- A rejection may carry any value.
+    const { view, input } = await commentField(() => Promise.reject('closed'))
+    fireEvent.change(input, { target: { value: 'Why?' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain(en['review.error.action']) })
+  })
+
+  it('keeps the comment typed while an earlier one failed to send', async () => {
+    const sent = Promise.withResolvers<undefined>()
+    const { input } = await commentField(() => sent.promise)
+    fireEvent.change(input, { target: { value: 'First' } })
+    fireEvent.submit(input.closest('form')!)
+    fireEvent.change(input, { target: { value: 'Second' } })
+    await act(async () => { sent.reject(new Error('offline')) })
+    expect(input.value).toBe('Second')
   })
 
   it('pairs del and add runs cleanly in buildSplitRows', () => {

@@ -1,13 +1,14 @@
 /** Saved workload view: people by hours against capacity, agents by daily budget and concurrency. */
 
-import { useId, useMemo, type CSSProperties, type ReactNode } from 'react'
+import { useId, useMemo, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
 import { WORKLOAD_NS } from './locales.ts'
 import {
-  buildWorkload, formatQuantity, percent, workloadSettings,
+  buildWorkload, formatQuantity, workloadSettings,
   type AgentRow, type PersonRow, type WorkloadAgent, type WorkloadMeasure, type WorkloadPerson,
 } from './model.ts'
+import { EmptyState, ErrorState, ProgressTrack, Skeleton } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './WorkloadView.module.css'
 
 export type { WorkloadAgent, WorkloadPerson } from './model.ts'
@@ -55,21 +56,27 @@ export function WorkloadView({
   let status: string
   if (model.problem !== null) {
     status = t('workload.invalid')
-    body = null
+    body = <EmptyState compact illustration="missing" title={t('workload.invalidTitle')} body={t('workload.invalid')} />
   } else if (error) {
     status = ''
     body = (
-      <div className={css.notice} role="alert">
-        <span className={css.noticeText}>{t('workload.error')}</span>
-        {onRetry === undefined ? null : <button type="button" className={css.retry} onClick={onRetry}>{t('workload.retry')}</button>}
-      </div>
+      <ErrorState compact title={t('workload.errorTitle')} desc={t('workload.error')} retryLabel={t('workload.retry')}
+        {...(onRetry === undefined ? {} : { onRetry })} />
     )
   } else if (loading) {
     status = t('workload.loading')
-    body = null
+    body = (
+      <div className={css.skeleton}>
+        <Skeleton width="62%" />
+        <Skeleton width="48%" />
+        <Skeleton width="55%" />
+      </div>
+    )
   } else {
     status = t('workload.summary', { people: model.people.length, agents: model.agents.length })
-    body = (
+    body = model.people.length === 0 && model.agents.length === 0 ? (
+      <EmptyState compact illustration="people" title={t('workload.emptyTitle')} body={t('workload.empty')} />
+    ) : (
       <>
         {model.showPeople
           ? (
@@ -97,7 +104,7 @@ export function WorkloadView({
   return (
     <section className={css.workload} aria-label={t('workload.label')} aria-busy={loading && model.problem === null && !error}>
       <div className={css.toolbar}>
-        <p className={css.status} role="status">{status}</p>
+        <p className={model.problem !== null || (loading && !error) ? css.srOnly : css.status} role="status">{status}</p>
         {model.problem === null ? <span className={css.window}>{t(`workload.window.${model.window}`)}</span> : null}
       </div>
       {body}
@@ -145,10 +152,8 @@ function Measure({ heading, label, text, measure, t }: {
 }): ReactNode {
   const { ratio } = measure
   const unbounded = ratio === Infinity
-  const shown = ratio === null ? 0 : Math.min(percent(ratio), 100)
-  const style: CSSProperties & Record<'--workload-fill', string> = {
-    '--workload-fill': `${shown}%`,
-  }
+  const tone = measure.over ? 'danger' : ratio !== null && ratio >= 0.85 ? 'warning' : 'data'
+  const stateLabel = measure.over ? t('workload.over') : t('workload.within')
   return (
     <div className={css.measure} data-over={measure.over ? 'true' : 'false'}>
       {heading === undefined ? null : <span className={css.heading2}>{heading}</span>}
@@ -157,25 +162,14 @@ function Measure({ heading, label, text, measure, t }: {
         ? null
         : (
           <>
-            <div
-              className={css.meter}
-              role="meter"
-              aria-label={label}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={shown}
-              aria-valuetext={unbounded ? t('workload.over') : `${t('workload.percent', { percent: percent(ratio) })}, ${measure.over ? t('workload.over') : t('workload.within')}`}
-              style={style}
-            >
-              <span className={css.fill} />
-            </div>
-            <span className={css.state}>
-              {unbounded
-                ? t('workload.over')
-                : measure.over
-                  ? t('workload.overPercent', { percent: percent(ratio) })
-                  : t('workload.percent', { percent: percent(ratio) })}
-            </span>
+            {measure.over ? <span className={css.state}>{t('workload.over')}</span> : null}
+            <ProgressTrack
+              className={css.track}
+              value={unbounded ? 1 : ratio}
+              tone={tone}
+              label={label}
+              valueText={unbounded ? t('workload.over') : `${text}, ${stateLabel}`}
+            />
           </>
         )}
     </div>

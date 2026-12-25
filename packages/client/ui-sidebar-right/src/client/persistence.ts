@@ -71,7 +71,8 @@ export function readSidebarLayout(sessionId: string): SurfaceState | undefined {
   catch (_storageUnavailable) { return undefined }
   if (raw === null) return undefined
   try {
-    const saved = envelope.parse(JSON.parse(raw)).bySession[sessionId]
+    // Layouts saved by earlier releases name tab contents as `dsh-resource://` addresses.
+    const saved = envelope.parse(JSON.parse(raw.replaceAll('dsh-resource://', 'orsus-resource://'))).bySession[sessionId]
     if (saved === undefined) return undefined
     const parsed = surface.parse(saved)
     validateReferences(parsed)

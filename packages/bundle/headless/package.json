@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-headless",
-  "description": "The dsh one-shot bundle: a direct core Agent/Session runner over dsh-base with no Host, HTTP, or browser layer",
+  "description": "The orsus one-shot bundle: a direct core Agent/Session runner over orsus-base with no Host, HTTP, or browser layer",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"

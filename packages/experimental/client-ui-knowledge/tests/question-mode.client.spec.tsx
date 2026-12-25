@@ -100,6 +100,24 @@ describe('knowledge questions', () => {
     }
   })
 
+  it('leaves a key that an input method reports only as code 229 to the input method', () => {
+    const ask = vi.fn(port().ask)
+    setup(port({ ask }))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search' }), { key: 'Enter', keyCode: 229 })
+    expect(ask).not.toHaveBeenCalled()
+    submit()
+    expect(ask).toHaveBeenCalledOnce()
+  })
+
+  it('submits on Enter from the palette input only', () => {
+    const ask = vi.fn(port().ask)
+    setup(port({ ask }))
+    fireEvent.keyDown(screen.getByRole('button', { name: en['example.launch'] }), { key: 'Enter' })
+    expect(ask).not.toHaveBeenCalled()
+    submit()
+    expect(ask).toHaveBeenCalledOnce()
+  })
+
   it('submits an example and opens the real IDs returned by save and task', async () => {
     const { remote, open } = setup(port(), '')
     fireEvent.click(screen.getByRole('button', { name: en['example.launch'] }))

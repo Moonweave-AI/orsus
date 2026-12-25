@@ -120,6 +120,19 @@ export type ViewNotice =
   | 'container-failed'
   | 'pause-failed'
 
+/** A position recorded for one step, in pixels of that step's screenshot. */
+export interface RecordedStepMark {
+  /** `point` is the coordinate a pointer action used, `drag` its swept box, `annotate` a numbered overlay box. */
+  readonly kind: 'point' | 'drag' | 'annotate'
+  readonly x: number
+  readonly y: number
+  /** Box size; zero for a point. */
+  readonly w: number
+  readonly h: number
+  /** Number the agent gave an annotate mark. */
+  readonly n?: number | undefined
+}
+
 /** Historical CUA step frame focused from the conversation transcript inside the Computer Dock. */
 export interface FocusedStepFrame {
   /** Originating tool call identifier. */
@@ -140,7 +153,12 @@ export interface FocusedStepFrame {
   readonly targetLabel?: string | undefined
   /** Optional capture timestamp in epoch milliseconds. */
   readonly timestamp?: number | undefined
+  /** Positions recorded on the screenshot; absent when the step records none. */
+  readonly marks?: readonly RecordedStepMark[] | undefined
 }
+
+/** Host code for a full-screen request refused because a person switched full-screen control off. */
+export const FULL_SCREEN_OFF = 'SCREEN_SESSION_DISABLED'
 
 /** Observable state of the Environment tab. */
 export interface EnvironmentViewState {
@@ -198,7 +216,7 @@ export interface EnvironmentViewState {
   readonly signIn: DeskSignInState | undefined
   /** Whether a desk lifecycle, sign-in handoff, or full-screen action is currently in flight. */
   readonly deskBusy: boolean
-  /** Latest desk or full-screen error message, if any. */
+  /** Latest desk or full-screen error message, or {@link FULL_SCREEN_OFF}, which the view words itself. */
   readonly deskError: string | undefined
   /** Historical CUA step frame currently inspected inside the Computer Dock, or `null` when showing live view. */
   readonly focusedStepFrame: FocusedStepFrame | null
@@ -277,12 +295,23 @@ export class EnvironmentViewModel {
   private controlPlaneAbort: AbortController | undefined
   private viewers = 0
 
+  /** Signal of one remote call: aborted when the model is disposed. */
+  private callSignal(): AbortSignal {
+    const controller = new AbortController()
+    return this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+  }
+
   /**
    * @param sessionId - the Session whose environment the tab shows.
    * @param remote - generated Client namespace of the Host service.
    * @param surface - surface to open first.
    * @param remember - records the surface the human chose, so the next tab opens on it.
    */
+  private wantsThisComputer = false
+  private followsThisComputer = false
+
   constructor(
     private readonly sessionId: SessionId,
     private readonly remote: EnvironmentViewRemote,
@@ -475,6 +504,7 @@ export class EnvironmentViewModel {
     if (desk === undefined || desk.place === 'mine' || snap.takeover !== null || snap.busy || snap.deskBusy || hasNativeSignIn(snap)) return false
     const environment = snap.status?.environment
     const target = desk.place === 'tab' ? 'browser' : 'desktop'
+    this.wantsThisComputer = false
     const bound = desk.place === 'own' ? desk.activeSessionId === this.sessionId : environment?.provider === 'host'
     if (!bound || environment?.surfaces.includes(target) !== true) {
       this.detach()
@@ -509,10 +539,7 @@ export class EnvironmentViewModel {
    */
   async runDeskLifecycle(request: DeskLifecycleRequest): Promise<boolean> {
     if (this.remote.deskLifecycle === undefined) return false
-    const controller = new AbortController()
-    const signal = this.lifetime === undefined
-      ? controller.signal
-      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    const signal = this.callSignal()
     this.patch({ deskBusy: true, deskError: undefined })
     try {
       const result = await this.remote.deskLifecycle(this.sessionId, request, signal)
@@ -548,10 +575,7 @@ export class EnvironmentViewModel {
    */
   async reprobeContainerRuntime(): Promise<void> {
     if (this.remote.reprobeContainerRuntime === undefined) return
-    const controller = new AbortController()
-    const signal = this.lifetime === undefined
-      ? controller.signal
-      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    const signal = this.callSignal()
     this.patch({ deskBusy: true, deskError: undefined })
     try {
       const result = await this.remote.reprobeContainerRuntime(this.sessionId, signal)
@@ -574,10 +598,7 @@ export class EnvironmentViewModel {
     if (this.remote.openFullScreen === undefined) {
       return { opened: false, errorCode: 'SCREEN_SESSION_UNAVAILABLE' }
     }
-    const controller = new AbortController()
-    const signal = this.lifetime === undefined
-      ? controller.signal
-      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    const signal = this.callSignal()
     this.patch({ deskBusy: true, deskError: undefined })
     try {
       const result = await this.remote.openFullScreen(this.sessionId, signal)
@@ -585,7 +606,11 @@ export class EnvironmentViewModel {
         this.patch({ deskBusy: false, deskError: result.error.message })
         return { opened: false, errorCode: result.error.code, message: result.error.message }
       }
-      this.patch({ deskBusy: false, ...(result.value.opened ? {} : { deskError: result.value.message }) })
+      this.patch({
+        deskBusy: false,
+        ...(result.value.opened ? {}
+          : { deskError: result.value.errorCode === FULL_SCREEN_OFF ? FULL_SCREEN_OFF : result.value.message }),
+      })
       return result.value
     } catch (error) {
       const errorDetail = error instanceof Error ? error.message : undefined
@@ -600,10 +625,7 @@ export class EnvironmentViewModel {
    */
   async beginBrowserTabSignIn(bounds: DockBoundsRect | null): Promise<void> {
     if (this.remote.browserTabSignIn === undefined) return
-    const controller = new AbortController()
-    const signal = this.lifetime === undefined
-      ? controller.signal
-      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    const signal = this.callSignal()
     this.patch({ deskBusy: true, deskError: undefined })
     try {
       const result = await this.remote.browserTabSignIn(this.sessionId, 'begin', bounds, signal)
@@ -623,10 +645,7 @@ export class EnvironmentViewModel {
    */
   async updateBrowserTabSignInBounds(bounds: DockBoundsRect): Promise<void> {
     if (this.remote.browserTabSignIn === undefined || this.state.getSnapshot().signIn?.active !== true) return
-    const controller = new AbortController()
-    const signal = this.lifetime === undefined
-      ? controller.signal
-      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    const signal = this.callSignal()
     await this.remote.browserTabSignIn(this.sessionId, 'bounds', bounds, signal).catch(() => undefined)
   }
 
@@ -634,11 +653,13 @@ export class EnvironmentViewModel {
    * Complete BT-2 browser-tab sign-in handoff (`"Hand back"`), detaching the view back offscreen and resuming the agent.
    */
   async handBackBrowserTabSignIn(): Promise<void> {
+    // A sign-in on the supervised browser page is an ordinary takeover; only the Desktop tab reparents its view.
+    if (this.state.getSnapshot().takeover?.signin === true) {
+      await this.giveBack()
+      return
+    }
     if (this.remote.browserTabSignIn === undefined) return
-    const controller = new AbortController()
-    const signal = this.lifetime === undefined
-      ? controller.signal
-      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    const signal = this.callSignal()
     this.patch({ deskBusy: true, deskError: undefined })
     try {
       const result = await this.remote.browserTabSignIn(this.sessionId, 'handback', null, signal)
@@ -675,10 +696,45 @@ export class EnvironmentViewModel {
   }
 
   /**
+   * Show this computer without reading its screen: the card with the control-bar entry. It applies to a Session in the
+   * Host world, now or when its status arrives, and yields to a takeover or a sign-in.
+   */
+  showThisComputer(): void {
+    this.wantsThisComputer = true
+    if (this.state.getSnapshot().phase === 'ready') this.applyThisComputer()
+  }
+
+  /**
+   * Show the desktop the person asked for: this computer's card for a Session in the Host world, else the desktop surface.
+   */
+  showDesktop(): void {
+    this.selectOnOpen('desktop')
+    this.showThisComputer()
+  }
+
+  /**
+   * Show this computer once when the Session starts to operate it. A surface the human picks afterwards stays.
+   * @param operating - whether the latest computer operation ran on this computer.
+   */
+  followThisComputer(operating: boolean): void {
+    if (operating && !this.followsThisComputer) this.showThisComputer()
+    this.followsThisComputer = operating
+  }
+
+  private applyThisComputer(): void {
+    const snap = this.state.getSnapshot()
+    if (!this.wantsThisComputer || snap.takeover !== null || hasNativeSignIn(snap)
+      || snap.status?.environment?.provider !== 'host') return
+    this.detach()
+    this.patch({ previewOnly: true, activeDeskId: 'mine', connection: 'idle' })
+  }
+
+  /**
    * Switch to another surface. Wakes up a disposed/unstarted model automatically.
    * @param surface - the surface to show; ignored while the human controls the current one.
    */
   select(surface: ViewSurface): void {
+    if (surface === 'browser') this.wantsThisComputer = false
     const snap = this.state.getSnapshot()
     const { takeover, status, surface: current, previewOnly, desks } = snap
     if (takeover !== null || hasNativeSignIn(snap)) return
@@ -820,25 +876,29 @@ export class EnvironmentViewModel {
    * Switch the Session's active execution target (`host`, container id, or SSH target id).
    * Wakes up a disposed/unstarted model automatically.
    * @param targetId - target identifier from `controlPlane.targets`.
+   * @returns why the Host refused the switch, or `undefined` when it did not.
    */
-  async switchTarget(targetId: string): Promise<void> {
+  async switchTarget(targetId: string): Promise<string | undefined> {
     if (this.lifetime === undefined) this.start()
     const lifetime = this.lifetime
-    if (lifetime === undefined || this.remote.switchTarget === undefined || this.state.getSnapshot().controlBusy) return
+    if (lifetime === undefined || this.remote.switchTarget === undefined || this.state.getSnapshot().controlBusy) return undefined
     this.patch({ controlBusy: true, notice: undefined })
     try {
       const result = await this.remote.switchTarget(this.sessionId, targetId, lifetime.signal)
-      if (this.lifetime !== lifetime) return
+      if (this.lifetime !== lifetime) return undefined
       if (result.ok) {
         this.controlPlaneFetchedAt = Date.now()
         this.patch({ controlBusy: false, controlPlane: result.value, paused: result.value.paused })
         this.reload()
       } else {
         this.patch({ controlBusy: false, notice: 'switch-failed' })
+        return result.error.message
       }
-    } catch {
+    } catch (error) {
       if (this.lifetime === lifetime) this.patch({ controlBusy: false, notice: 'switch-failed' })
+      return error instanceof Error ? error.message : String(error)
     }
+    return undefined
   }
 
   /**
@@ -1055,6 +1115,7 @@ export class EnvironmentViewModel {
       ? 'browser' : this.state.getSnapshot().surface
     const wanted = status.takeover?.surface ?? preferred
     this.patch({ phase: 'ready', status, takeover: status.takeover, surface: surfaces.includes(wanted) ? wanted : (surfaces[0] ?? wanted) })
+    this.applyThisComputer()
     if (surfaces.length > 0 && this.state.getSnapshot().dockSize !== 'chip') this.attach(lifetime)
     if (this.remote.controlPlane !== undefined) void this.refreshControlPlane()
     if (this.remote.listDesks !== undefined) void this.refreshDesks()
@@ -1180,6 +1241,8 @@ export class EnvironmentViewModel {
             signIn: tab.active ? tab : undefined,
             ...(tab.active ? { screen: undefined } : {}),
           }),
+          // A cursor marks a place on the page it was recorded on.
+          ...(current.browserMeta !== undefined && current.browserMeta.url !== frame.url ? { cursor: undefined } : {}),
           browserMeta: {
             ...(tab === undefined ? {} : { agentTab: tab }),
             url: frame.url,

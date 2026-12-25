@@ -39,7 +39,9 @@ async function createRuntime(): Promise<SlotTestRuntime> {
   const runtime = await SlotTestRuntime.create()
   runtime.ctx.provide('shortcuts', { register: () => () => {}, catalog: createSnapshotStore([]) })
   runtime.ctx.provide('breadcrumbs', { register: () => () => {} })
-  runtime.ctx.provide('layout', { selectPanel: vi.fn(), beginNavigation: () => new AbortController().signal })
+  runtime.ctx.provide('layout', {
+    panelInfo: createSnapshotStore({ activePanelId: null }), selectPanel: vi.fn(), beginNavigation: () => new AbortController().signal,
+  })
   runtime.releaseWorkspaceSource()
   // The rename flow never picks a directory; the namespace only has to be there
   // for ui-workspace's inject to settle.
@@ -120,8 +122,8 @@ describe('session rename through the assembled browser', () => {
     registerAction('last', 600, -2, 'Last action')
     const view = runtime.renderRoot()
 
-    const row = (await view.findByText('Persisted title')).closest('[role="treeitem"]')!
-    const trigger = within(row as HTMLElement).getByLabelText('会话“Persisted title”的操作')
+    const row = (await view.findByText('Persisted title')).closest('[data-row-key]')!
+    const trigger = within(row as HTMLElement).getByLabelText('会话选项 · Persisted title')
     fireEvent.click(trigger)
     expect(view.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
       '置顶会话', '重命名', '分叉会话', '归档会话', '复制 Session ID', 'Export action', '删除会话', 'Last action',
@@ -176,8 +178,8 @@ describe('session rename through the assembled browser', () => {
     const view = runtime.renderRoot()
 
     // The current session's group auto-expands; open the row's action menu.
-    const row = (await view.findByText('旧标题')).closest('[role="treeitem"]')!
-    fireEvent.click(within(row as HTMLElement).getByLabelText('会话“旧标题”的操作'))
+    const row = (await view.findByText('旧标题')).closest('[data-row-key]')!
+    fireEvent.click(within(row as HTMLElement).getByLabelText('会话选项 · 旧标题'))
     fireEvent.click(view.getByRole('menuitem', { name: '重命名', hidden: true }))
     // The rename row dismissed the menu; the dialog lives in the overlay list.
     expect(view.queryByRole('menu')).toBeNull()
@@ -218,8 +220,8 @@ describe('session rename through the assembled browser', () => {
     const view = runtime.renderRoot()
     await runtime.flush()
 
-    const row = (await view.findByText('旧标题')).closest('[role="treeitem"]')!
-    fireEvent.click(within(row as HTMLElement).getByLabelText('会话“旧标题”的操作'))
+    const row = (await view.findByText('旧标题')).closest('[data-row-key]')!
+    fireEvent.click(within(row as HTMLElement).getByLabelText('会话选项 · 旧标题'))
     fireEvent.click(view.getByRole('menuitem', { name: '重命名', hidden: true }))
     const input = await view.findByLabelText('会话名称')
     fireEvent.change(input, { target: { value: '新名' } })

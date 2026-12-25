@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { chromium, type WebSocketRoute } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot, writeComposerDraft } from './support.ts'
+import { newEnglishPage, saveFailureShot, writeComposerDraft, sidebarRows } from './support.ts'
 
 it.each([false, true])('retains the mounted application across WebSocket recovery with an active Session: %s', async (activeSession) => {
   const scaffold = await launchWebScaffold({
@@ -52,7 +52,7 @@ it.each([false, true])('retains the mounted application across WebSocket recover
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   const composer = page.locator('[data-composer-input][contenteditable="true"]')
   if (activeSession) {
-    await page.getByRole('treeitem').filter({ has: page.getByText(title, { exact: true }) }).click({ timeout: 20_000 })
+    await sidebarRows(page).filter({ has: page.getByText(title, { exact: true }) }).click({ timeout: 20_000 })
     await writeComposerDraft(page, composer, draft)
     await expect.poll(() => sessionBaselines).toBeGreaterThan(0)
   } else {

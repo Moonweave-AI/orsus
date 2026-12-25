@@ -7,7 +7,7 @@
   max-height: 134px;
   margin: 0;
   padding: 4px 10px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-md);
   outline: none;
   background: var(--dsw-alias-bg-layer-1);
@@ -23,6 +23,6 @@
 }
 
 .editor:focus {
-  border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-border-strong);
+  box-shadow: inset 0 0 0 1px var(--dsw-border-strong);
 }

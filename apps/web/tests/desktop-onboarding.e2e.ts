@@ -52,9 +52,9 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
         bonusReads++
         response.setHeader('content-type', 'application/json')
         response.end(JSON.stringify({ code: 0, data: { biz_code: 0, biz_data: bonusOffered ? [{
-          order_id: '88888888-8888-4888-8888-888888888888', campaign: 'dsh_login_bonus',
+          order_id: '88888888-8888-4888-8888-888888888888', campaign: 'orsus_login_bonus',
           amount: '5.00', currency: 'CNY', granted_at: new Date().toISOString(),
-          expires_at: new Date(Date.now() + 86_400_000).toISOString(), msg: '已赠送您 5.00 元 DSH 体验赠金。',
+          expires_at: new Date(Date.now() + 86_400_000).toISOString(), msg: '已赠送您 5.00 元 Orsus 体验赠金。',
         }] : [] } }))
         return
       }
@@ -109,12 +109,12 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     const welcome = await connectDesktopWelcome(scaffold.authenticatedUrl, (input, init) => scaffold.hostFetch(input, init))
     await opened.exposeFunction('__onboardingHasApiKey', async () => (await welcome.read()).hasApiKey)
     await opened.addInitScript(() => {
-      Object.defineProperty(globalThis, 'dshOnboarding', { value: {
+      Object.defineProperty(globalThis, 'orsusOnboarding', { value: {
         hasApiKey: () => (globalThis as typeof globalThis & { __onboardingHasApiKey(): Promise<boolean> }).__onboardingHasApiKey(),
         setActive: () => {},
       } })
       Object.defineProperty(globalThis, 'orsusDesktop', { value: { protocolVersion: 1 } })
-      Object.defineProperty(globalThis, 'dshPlatform', { value: {
+      Object.defineProperty(globalThis, 'orsusPlatform', { value: {
         open: async () => {}, setBounds: async () => {}, close: async () => {},
       } })
     })
@@ -234,9 +234,18 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     await snapshot('credit')
     const laterButton = page.getByRole('button', { name: '下一步', exact: true })
     const restingFill = await laterButton.evaluate(element => getComputedStyle(element).backgroundColor)
-    expect(restingFill).toBe('rgba(0, 0, 0, 0)')
+    // The secondary button rests on the flat neutral control fill.
+    expect(restingFill).toBe(await laterButton.evaluate((element) => {
+      const probe = document.createElement('span')
+      probe.style.background = 'var(--dsw-control-fill)'
+      element.after(probe)
+      const fill = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return fill
+    }))
     await laterButton.hover()
-    expect(await laterButton.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(restingFill)
+    // The hover fill is transitioned.
+    await expect.poll(() => laterButton.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(restingFill)
     if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'credit-later-hover.png') })
     const warningsBefore = tripwire.warnings.length
     const [balanceResponse] = await Promise.all([
@@ -298,6 +307,9 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     const back = page.getByRole('button', { name: '上一步', exact: true })
     const restingBackColor = await back.evaluate(element => getComputedStyle(element).color)
     await back.hover()
+    // The hover colour is transitioned.
+    await expect.poll(() => back.evaluate(element => getComputedStyle(element).color)).not.toBe(restingBackColor)
+    await back.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
     const hoverBack = await back.evaluate(element => ({
       text: getComputedStyle(element).color,
       arrow: getComputedStyle(element.querySelector('span')!).backgroundColor,
@@ -334,11 +346,18 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       expect(await selected.evaluate(element => document.activeElement === element)).toBe(true)
     }
     await page.getByRole('button', { name: '继续', exact: true }).waitFor()
-    const programChoices = await page.getByRole('radio').evaluateAll(rows => rows.map(row => ({
-      checked: row.getAttribute('aria-checked'),
-      tabIndex: (row as HTMLElement).tabIndex,
-      selectedMark: getComputedStyle(row).boxShadow !== 'none',
-    })))
+    const programChoices = await page.getByRole('radio').evaluateAll(rows => rows.map((row) => {
+      const probe = document.createElement('span')
+      probe.style.background = 'var(--dsw-accent-soft)'
+      row.after(probe)
+      const selectedFill = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return {
+        checked: row.getAttribute('aria-checked'),
+        tabIndex: (row as HTMLElement).tabIndex,
+        selectedMark: getComputedStyle(row).backgroundColor === selectedFill,
+      }
+    }))
     expect(programChoices).toEqual([
       { checked: 'false', tabIndex: -1, selectedMark: false },
       { checked: 'false', tabIndex: -1, selectedMark: false },
@@ -391,7 +410,7 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     await page.getByRole('heading', { name: 'Add credits', exact: true }).waitFor()
     expect(await page.locator('body').getAttribute('data-ds-dark-theme')).not.toBeNull()
     expect(await page.getByRole('button', { name: 'Next', exact: true })
-      .evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+      .evaluate(element => getComputedStyle(element).backgroundColor)).toBe('color(srgb 0.94902 0.94902 0.964706 / 0.07)')
     await snapshot('credit-en-dark')
     expect(await page.locator('[class*="backIcon"]').evaluate(element => getComputedStyle(element).maskImage)).toContain('data:image/svg+xml')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
@@ -415,7 +434,7 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       if (!reopen) await page.getByRole('button', { name: '开始设置', exact: true }).click()
       await expect.poll(() => bonusReads).toBeGreaterThan(readsBefore)
       await page.getByRole('heading', { name: '准备可用额度', exact: true }).waitFor()
-      expect(await page.getByText('已赠送您 5.00 元 DSH 体验赠金。', { exact: true }).count()).toBe(0)
+      expect(await page.getByText('已赠送您 5.00 元 Orsus 体验赠金。', { exact: true }).count()).toBe(0)
       expect(bonusAcks).toBe(0)
       observations.push(`${reopen ? 'reopened' : 'initial'}.onboarding notice=false acks=${bonusAcks}`)
       if (!reopen) {
@@ -428,7 +447,7 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     await page.getByRole('button', { name: '跳过', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: '进入应用', exact: true }).click()
     await page.locator('[data-desktop-onboarding]').waitFor({ state: 'detached' })
-    const notice = page.getByText('已赠送您 5.00 元 DSH 体验赠金。', { exact: true })
+    const notice = page.getByText('已赠送您 5.00 元 Orsus 体验赠金。', { exact: true })
     await notice.waitFor({ state: 'visible' })
     await expect.poll(() => bonusAcks).toBe(1)
     observations.push(`workspace.notice=${await notice.innerText()} acks=${bonusAcks}`)

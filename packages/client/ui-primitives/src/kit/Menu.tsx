@@ -17,7 +17,7 @@ export interface MenuItemProps {
   checked?: boolean | undefined
   active?: boolean | undefined
   onClick?: (() => void) | undefined
-  role?: 'menuitem' | 'option' | undefined
+  role?: 'menuitem' | 'menuitemcheckbox' | 'menuitemradio' | 'option' | undefined
 }
 
 /**
@@ -25,9 +25,14 @@ export interface MenuItemProps {
  * @param props - icon, label, shortcut, state flags and activation handler.
  * @returns the row button.
  */
-export function MenuItem({ icon: Icon, children, sc, s, danger, checked, active, onClick, role = 'menuitem' }: MenuItemProps) {
+export function MenuItem({ icon: Icon, children, sc, s, danger, checked, active, onClick, role }: MenuItemProps) {
+  const resolvedRole = role ?? (checked !== undefined ? 'menuitemcheckbox' : 'menuitem')
+  const checkable = resolvedRole === 'menuitemcheckbox' || resolvedRole === 'menuitemradio'
   return (
-    <button type="button" role={role} tabIndex={-1} aria-selected={role === 'option' ? checked === true : undefined} className={css.menuItem}
+    <button type="button" role={resolvedRole} tabIndex={-1}
+      aria-selected={resolvedRole === 'option' ? checked === true : undefined}
+      aria-checked={checkable ? checked === true : undefined}
+      className={css.menuItem}
       data-s={s} data-danger={danger} data-active={active} disabled={s === 'disabled'} onClick={onClick}>
       {Icon !== undefined && <I icon={Icon} size={16} />}
       <span className={cx(css.grow, css.trunc)}>{children}</span>

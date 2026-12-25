@@ -1,4 +1,4 @@
-/** Agent-scoped Data Tree operations and pure persisted tool summaries. @module dsh-workspace-tools/data */
+/** Agent-scoped Data Tree operations and pure persisted tool summaries. @module orsus-workspace-tools/data */
 
 import type DataTree from '@moonweaveai/orsus-data-tree'
 import type { DataAccess, DataFailureCode } from '@moonweaveai/orsus-data-tree'

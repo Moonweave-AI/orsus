@@ -4,6 +4,7 @@ import { memberRefKey } from '@moonweaveai/orsus-space/types'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from '../client/locales.ts'
 import { MemberAvatar } from './MemberAvatar.tsx'
+import { SearchField } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './member.module.css'
 
 /** A member the picker can choose. */
@@ -48,13 +49,11 @@ export function MemberPicker({ t, options, value, multiple, onChange }: MemberPi
 
   return (
     <div className={css.picker}>
-      <input
-        className={css.search}
-        type="search"
+      <SearchField
         value={query}
-        aria-label={t('member.search')}
-        placeholder={t('member.search')}
-        onChange={(event) => { setQuery(event.target.value) }}
+        ariaLabel={t('member.search')}
+        clearLabel={t('member.clearSearch')}
+        onChange={setQuery}
       />
       <ul className={css.list}>
         {shown.map((option) => {

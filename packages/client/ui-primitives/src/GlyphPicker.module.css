@@ -1,0 +1,152 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  width: min(376px, calc(100vw - 40px));
+  max-width: 100%;
+  min-height: 0;
+  color: var(--dsw-text-1);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  padding: 0 var(--dsw-space-2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+
+/* The head draws the hairline, so the tab list drops its own. */
+.tabs { flex: 1; }
+.tabs [data-variant='line'] { box-shadow: none; }
+
+.colors {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--dsw-space-2) var(--dsw-space-2) 0;
+}
+
+.color {
+  display: inline-grid;
+  place-items: center;
+  width: var(--dsw-control-h-xs);
+  height: var(--dsw-control-h-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-full);
+  background: transparent;
+  cursor: pointer;
+}
+
+.color[aria-checked='true'] { box-shadow: 0 0 0 var(--dsw-focus-ring-width) var(--dsw-accent); }
+
+.dot {
+  width: var(--dsw-space-4);
+  height: var(--dsw-space-4);
+  border-radius: var(--dsw-radius-full);
+}
+
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  padding: var(--dsw-space-2) var(--dsw-space-2) var(--dsw-space-1);
+}
+
+.search { flex: 1; }
+
+.tones {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--dsw-space-2);
+}
+
+.scroll {
+  max-height: 280px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--dsw-space-1) var(--dsw-space-2) var(--dsw-space-2);
+}
+
+/* Room for emoji whose drawing is wider than its cell. */
+.scroll .grid { padding-inline: 2px; }
+
+.section + .section { margin-top: var(--dsw-space-2); }
+
+.heading {
+  padding: var(--dsw-space-1) 0;
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption-strong);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 0;
+  height: var(--dsw-control-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-20);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.searchRow > .cell,
+.tones > .cell { width: var(--dsw-control-h-sm); }
+
+.cell:hover { background: var(--dsw-state-hover); }
+.cell[aria-pressed='true'],
+.cell[aria-checked='true'] { background: var(--dsw-state-selected); }
+
+.cell:focus-visible,
+.color:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--dsw-space-4) 0;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-13);
+  text-align: center;
+}
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-2);
+  padding: var(--dsw-space-3) var(--dsw-space-2);
+}
+
+.hint {
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+}
+
+.urlRow {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+}
+
+.urlRow > :first-child { flex: 1; min-width: 0; }
+
+.error {
+  color: var(--dsw-danger-fg);
+  font-size: var(--dsw-font-size-12);
+}
+
+@media (pointer: coarse) {
+  .grid { grid-template-columns: repeat(auto-fill, minmax(var(--dsw-control-h-touch), 1fr)); }
+  .cell { height: var(--dsw-control-h-touch); }
+}

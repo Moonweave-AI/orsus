@@ -114,7 +114,7 @@ export function DesktopOnboarding({
           <div className={css.mark}><span aria-hidden="true"><OrsusMark size={20} className={css.markIcon} /></span><strong>{t('onboardingBrand')}</strong></div>
           <ol className={css.steps}>
             {stepLabels.map((label, index) => <li key={label} aria-current={index + 1 === stepNumber ? 'step' : undefined}>
-              <span aria-hidden="true">{index + 1 < stepNumber ? <IconCheckOutlineRegular size={13} /> : index + 1}</span>{label}
+              <span aria-hidden="true">{index + 1 < stepNumber ? <IconCheckOutlineRegular size={14} /> : index + 1}</span>{label}
             </li>)}
           </ol>
           <div className={css.pitch}><h2>{t('onboardingPanelTitle')}</h2><p>{t('onboardingPanelDescription')}</p></div>
@@ -141,14 +141,14 @@ export function DesktopOnboarding({
             {step === 'process' && <OnboardingProcessStep t={t} heading={heading} busy={busy} process={progress.process}
               onSelect={(process) => { void update({ process }) }} onComplete={() => { click('next'); setReview(true) }} />}
           </>}
-          {state.error !== null && <div className={css.status} role="alert">{t('onboardingSaveFailed')}<Button disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></div>}
+          {state.error !== null && <div className={css.status} role="alert">{t('onboardingSaveFailed')}<Button variant="secondary" size="sm" disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></div>}
           {step !== 'welcome' && <footer className={css.navigation}>
-            <button type="button" disabled={busy} onClick={() => {
+            <Button disabled={busy} onClick={() => {
               click('back')
               if (review) setReview(false)
               else go(step === 'credit' ? 'welcome' : step === 'purpose' ? 'credit' : 'purpose')
-            }}><span className={css.backIcon} style={{ maskImage: `url(${backIcon})` }} aria-hidden="true" />{t('onboardingBack')}</button>
-            <button type="button" disabled={busy} onClick={() => { click('skip'); setDialog(step === 'credit' ? 'credit-skip' : 'skip') }}>{t('onboardingSkip')}</button>
+            }}><span className={css.backIcon} style={{ maskImage: `url(${backIcon})` }} aria-hidden="true" />{t('onboardingBack')}</Button>
+            <Button disabled={busy} onClick={() => { click('skip'); setDialog(step === 'credit' ? 'credit-skip' : 'skip') }}>{t('onboardingSkip')}</Button>
           </footer>}
         </div>
       </section>

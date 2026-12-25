@@ -30,7 +30,7 @@
   align-items: center;
   margin-top: -3%;
   padding: 0 40px;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   text-align: center;
 }
 
@@ -47,6 +47,6 @@
 .desc {
   margin-top: 16px;
   font: var(--dsw-font-s-14);
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   white-space: pre-wrap;
 }

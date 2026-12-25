@@ -88,14 +88,13 @@ export function docIcon(doc: Pick<DocEntity, 'kind' | 'icon'>, size = 14): React
       const IconComp = VECTOR_ICON_MAP[parsed.name] ?? KIND_ICON[doc.kind]
       return createElement(IconComp, {
         size,
-        strokeWidth: 1.65,
         'aria-hidden': true,
         ...(parsed.hex === undefined ? {} : { style: { color: parsed.hex } }),
       })
     }
     return parsed.value
   }
-  return createElement(KIND_ICON[doc.kind], { size, strokeWidth: 1.5, 'aria-hidden': true })
+  return createElement(KIND_ICON[doc.kind], { size, 'aria-hidden': true })
 }
 
 /** A live doc with its children, siblings ordered by `order`. */

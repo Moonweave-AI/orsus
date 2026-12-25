@@ -1,7 +1,6 @@
-- banner:
-  - navigation "Session hierarchy": Use the read tool twice
-  - button "More actions"
-  - button "Open right sidebar"
-  - tablist:
-    - tab "Chat" [selected]
-    - tab "Trajectory"
+- navigation "Session hierarchy":
+  - button "Rename session": Use the read tool twice
+- text: Idle
+- tablist:
+  - tab "Chat" [selected]
+  - tab "Trajectory"

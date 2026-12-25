@@ -48,7 +48,7 @@ describe('W03 files hardening', () => {
     expect(await host.domain.act('createFile', { name: 'too-big.md', body: 'z'.repeat(50_000) }, actor))
       .toMatchObject({ ok: false, status: 'invalid', reason: { key: 'file.too-large' } })
 
-    const entries = (await readdir(host.directory)).filter(name => name !== '.dsh-trash').toSorted()
+    const entries = (await readdir(host.directory)).filter(name => name !== '.orsus-trash').toSorted()
     expect(entries).toEqual([nfc, 'other.md'].toSorted())
     expect(created.value.id).toBeTruthy()
 

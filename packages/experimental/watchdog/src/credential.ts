@@ -12,7 +12,7 @@ import { WATCHDOG_METHODS } from './types.ts'
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/
 const BEARER_PATTERN = /^Bearer ([a-f0-9]{64})$/
 
-/** The watchdog subnamespace of the ambient DSH variables stripped from subprocesses. */
+/** The watchdog subnamespace of the ambient Orsus variables stripped from subprocesses. */
 export const WatchdogTokenEnv = z.string().pattern(/^ORSUS_WATCHDOG_[A-Z0-9_]+$/).default('ORSUS_WATCHDOG_TOKEN')
 
 /**

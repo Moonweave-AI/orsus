@@ -325,7 +325,8 @@
             "contextBreakdown": {
               "systemTokens": 17,
               "toolsTokens": 0,
-              "messageTokens": 4427
+              "messageTokens": 4427,
+              "filesTokens": 0
             },
             "sessionStats": {
               "turns": 75,
@@ -390,7 +391,8 @@
             "contextBreakdown": {
               "systemTokens": 0,
               "toolsTokens": 0,
-              "messageTokens": 0
+              "messageTokens": 0,
+              "filesTokens": 0
             },
             "sessionStats": {
               "turns": 0,
@@ -455,7 +457,8 @@
             "contextBreakdown": {
               "systemTokens": 0,
               "toolsTokens": 0,
-              "messageTokens": 0
+              "messageTokens": 0,
+              "filesTokens": 0
             },
             "sessionStats": {
               "turns": 0,
@@ -5730,7 +5733,8 @@
         "contextBreakdown": {
           "systemTokens": 17,
           "toolsTokens": 0,
-          "messageTokens": 4427
+          "messageTokens": 4427,
+          "filesTokens": 0
         },
         "sessionStats": {
           "turns": 75,

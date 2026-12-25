@@ -25,7 +25,7 @@ const open = (): AbortSignal => new AbortController().signal
 let home: string
 let cleanup: (() => Promise<void>)[] = []
 
-beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'dsh-look-')) })
+beforeEach(async () => { home = await mkdtemp(join(tmpdir(), 'orsus-look-')) })
 afterEach(async () => {
   vi.useRealTimers()
   for (const close of cleanup.reverse()) await close()
@@ -35,7 +35,7 @@ afterEach(async () => {
 
 function boot(script: RendererScript = () => ({}), config: Config = {}, attachments: AttachmentConfig = {}) {
   const environment = createEnvironment(script)
-  const store = new LocalAttachmentStore(environment.ctx, { dshHome: home, ...attachments })
+  const store = new LocalAttachmentStore(environment.ctx, { orsusHome: home, ...attachments })
   const service = new RenderServiceImpl(environment.ctx, resolveSettings(config))
   service.registerWorld({ world: () => Promise.resolve({ fs: environment.fs, subprocess: environment.processes, workspace: WORKSPACE }) })
   cleanup.push(async () => { await service.dispose(); await environment.ctx.fiber.dispose() })
@@ -375,7 +375,7 @@ describe('render results', () => {
 describe('execution world and lifecycle', () => {
   it('never reads on the Host: with no world registered the look is refused', async () => {
     const environment = createEnvironment(() => ({}))
-    void new LocalAttachmentStore(environment.ctx, { dshHome: home })
+    void new LocalAttachmentStore(environment.ctx, { orsusHome: home })
     const service = new RenderServiceImpl(environment.ctx, resolveSettings({}))
     cleanup.push(async () => { await service.dispose(); await environment.ctx.fiber.dispose() })
     await expect(service.look({ target: 'a.png' }, { signal: open() })).rejects.toMatchObject({ code: 'RENDER_ENVIRONMENT_UNAVAILABLE' })

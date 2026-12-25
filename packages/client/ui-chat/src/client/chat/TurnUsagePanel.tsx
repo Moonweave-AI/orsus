@@ -1,7 +1,7 @@
 /** Completed-Turn token usage action and its accounting details dialog. */
 
 import { createPortal } from 'react-dom'
-import { IconDatabaseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconDatabaseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TurnTokenUsage } from '../contract/chat-nodes.ts'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
@@ -29,7 +29,7 @@ function formatExactCount(value: number, t: ChatViewSlotProps['t']): string {
  * @returns The trigger and, while open, its portaled dialog anchored above the trigger.
  */
 export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
-  const { open, setOpen, rootRef, panelRef, pos } = useStatDialog()
+  const { open, setOpen, rootRef, panelRef, pos, overlayDocument } = useStatDialog()
 
   const cacheHit = usage.cacheReadTokens === undefined
     ? null
@@ -39,8 +39,7 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
 
   return (
     <span ref={rootRef} className={css.root}>
-      <button
-        type="button"
+      <Button variant="ghost" size="xs"
         className={css.trigger}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -48,7 +47,7 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
       >
         <IconDatabaseOutlineRegular />
         <span className={css.label}>{t('message.turnUsage.consumed', { total })}</span>
-      </button>
+      </Button>
       {open && createPortal(
         <div
           ref={panelRef}
@@ -103,7 +102,7 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
             </dd>
           </dl>
         </div>,
-        document.body,
+        (overlayDocument ?? document).body,
       )}
     </span>
   )

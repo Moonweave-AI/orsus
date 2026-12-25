@@ -53,7 +53,7 @@ export function resolveDevelopmentLocations(directory: string, environment: Node
 }
 
 /**
- * Prepare a development .app in its staging directory. Only the canonical app registers the dsh URL scheme.
+ * Prepare a development .app in its staging directory. Only the canonical app registers the orsus URL scheme.
  * @param options - Current workspace, Electron binary, and private development locations.
  * @returns executable used by the supported desktop development launcher.
  */
@@ -62,7 +62,7 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
   const name = options.isolated ? 'Orsus Dev (Isolated)' : 'Orsus Dev'
   const bundle = join(options.directory, `${name}.app`)
   const executable = join(bundle, 'Contents', 'MacOS', 'HarnessDev')
-  const stamp = join(bundle, 'Contents', 'Resources', 'dsh-development.json')
+  const stamp = join(bundle, 'Contents', 'Resources', 'orsus-development.json')
   const launcher = developmentLauncher(options, bundle)
   const identity = JSON.stringify({ ...options, launcher, plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8') })
   if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== identity) {

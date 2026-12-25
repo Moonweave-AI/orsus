@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-pack-build/templates/validate
  */
 
+import { packTemplateChecks } from '@moonweaveai/orsus-experimental-bench'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { PackBuildError } from '../errors.ts'
 import { BUILD_NEVER_ACTIONS } from '../safety/guard.ts'
@@ -15,19 +16,7 @@ function fail(subject: string, rule: string): never {
   throw new PackBuildError(`pack-build template ${subject}: ${rule}`, 'PACK_BUILD_INVALID_TEMPLATE')
 }
 
-function nonEmpty(subject: string, field: string, value: string): void {
-  if (value.trim() === '') fail(subject, `${field} must not be empty`)
-}
-
-function uniqueStrings(subject: string, field: string, values: readonly string[], requireNonEmpty: boolean): void {
-  if (requireNonEmpty && values.length === 0) fail(subject, `${field} must not be empty`)
-  const seen = new Set<string>()
-  for (const item of values) {
-    if (item.trim() === '') fail(subject, `${field} must not contain blank entries`)
-    if (seen.has(item)) fail(subject, `${field} repeats "${item}"`)
-    seen.add(item)
-  }
-}
+const { text: nonEmpty, list: uniqueStrings, catalog } = packTemplateChecks(fail)
 
 function validateNeverActions(subject: string, neverActions: readonly string[]): void {
   const set = new Set(neverActions)
@@ -101,22 +90,5 @@ export function validateBuildTemplateCatalog(
   roles: readonly BuildRoleTemplate[],
   duties: readonly BuildDutyTemplate[],
 ): void {
-  const roleIds = new Set<string>()
-  for (const role of roles) {
-    validateBuildRoleTemplate(role)
-    if (roleIds.has(role.id)) fail(`role "${role.id}"`, 'duplicate role id')
-    roleIds.add(role.id)
-  }
-  const dutyIds = new Set<string>()
-  for (const duty of duties) {
-    validateBuildDutyTemplate(duty)
-    if (dutyIds.has(duty.id)) fail(`duty "${duty.id}"`, 'duplicate duty id')
-    dutyIds.add(duty.id)
-    if (!roleIds.has(duty.defaultRole)) fail(`duty "${duty.id}"`, `defaultRole "${duty.defaultRole}" is not in the catalog`)
-  }
-  for (const role of roles) {
-    for (const dutyId of role.duties) {
-      if (!dutyIds.has(dutyId)) fail(`role "${role.id}"`, `references unknown duty "${dutyId}"`)
-    }
-  }
+  catalog(roles, duties, validateBuildRoleTemplate, validateBuildDutyTemplate)
 }

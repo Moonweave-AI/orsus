@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 /* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** New agent, Retire, Restore, and Delete permanently dialogs. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
-import { NewAgentDialog, PurgeDialog, RestoreDialog, RetireDialog, TeamEditDialog } from '../src/client/Dialogs.tsx'
+import { NewAgentDialog, PurgeDialog, RestoreDialog, RetireDialog, RoleDialog, TeamEditDialog, TeamsDialog, QuickDialog } from '../src/client/Dialogs.tsx'
 import { applied, controller, people, roles, t, teams } from './support.client.tsx'
+
+/** A button name with or without the keyboard hint the Button appends to it. */
+const hinted = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*Ctrl\\+Enter|\\s*N)?$`)
 
 afterEach(cleanup)
 
@@ -34,19 +37,35 @@ describe('NewAgentDialog', () => {
         onDone={vi.fn()}
       />,
     )
-    const createBtn = screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement
+    const createBtn = screen.getByRole('button', { name: hinted('Create') }) as HTMLButtonElement
     expect(createBtn.disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Configure Model Provider…' }))
     expect(onClose).toHaveBeenCalled()
     expect(openModelSettings).toHaveBeenCalled()
     cleanup()
     render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))
     expect(commands.createAgent).not.toHaveBeenCalled()
     expect(screen.getByText('Required')).toBeTruthy()
   })
 
-  it('creates an agent with its fields and closes after a success', async () => {
+  it('opens with focus on the name field below the avatar picker and returns focus to its opener', async () => {
+    const opener = document.createElement('button')
+    opener.textContent = 'New'
+    document.body.append(opener)
+    opener.focus()
+    const view = render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={controller()} onClose={vi.fn()} onDone={vi.fn()} />)
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await waitFor(() => { expect(document.activeElement).toBe(name) })
+    const picker = document.querySelector('[data-avatar-tab]')
+    expect(picker).not.toBeNull()
+    expect(name.compareDocumentPosition(picker!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    view.unmount()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('creates an agent with its fields and previewed automatic look, then closes after a success', async () => {
     const commands = controller()
     const onDone = vi.fn()
     const onClose = vi.fn()
@@ -57,9 +76,15 @@ describe('NewAgentDialog', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Release captain/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Permission mode' }))
     fireEvent.click(await screen.findByRole('option', { name: /Full access/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const confirmation = screen.getByRole('dialog', { name: 'Give the new agent Full access?' })
+    fireEvent.click(within(confirmation).getByRole('checkbox', { name: 'I understand the risks and want to continue' }))
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Choose Full access' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))
     await waitFor(() => { expect(onClose).toHaveBeenCalled() })
-    expect(commands.createAgent).toHaveBeenCalledWith({ name: 'Echo', model: 'p/sonnet', about: 'Listens', duties: [], roleId: 'r-release', autonomy: 'full' })
+    const autoLook = kit.botLook('Echo', 'dark')
+    expect(commands.createAgent).toHaveBeenCalledWith({
+      name: 'Echo', model: 'p/sonnet', about: 'Listens', duties: [], avatar: kit.encodeBotAvatar(autoLook.shapeId, autoLook.colorId), roleId: 'r-release', autonomy: 'full',
+    })
     expect(onDone).toHaveBeenCalledWith(applied, 'Echo')
   })
 
@@ -73,12 +98,12 @@ describe('NewAgentDialog', () => {
     const onDone = vi.fn()
     render(<NewAgentDialog t={t} roles={[]} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={onClose} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Echo' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))
     await waitFor(() => { expect(onDone).toHaveBeenCalledTimes(1) })
     expect(screen.getByRole('alert').textContent).toBe('Plugin not grantable on this Host')
     expect(onClose).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))
     await waitFor(() => { expect(onDone).toHaveBeenCalledTimes(2) })
     expect(screen.getByRole('alert').textContent).toBe(t('reason.error.resident-profile/agent-limit'))
     expect(onClose).not.toHaveBeenCalled()
@@ -100,7 +125,7 @@ describe('NewAgentDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
     fireEvent.click(screen.getByRole('button', { name: 'Coral' }))
     fireEvent.change(screen.getByLabelText('Persona', { exact: false }), { target: { value: 'Respond concisely.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))
     await waitFor(() => { expect(onClose).toHaveBeenCalled() })
     expect(commands.createAgent).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Comet',
@@ -116,6 +141,7 @@ describe('NewAgentDialog', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Classic (10)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
     fireEvent.click(screen.getByRole('button', { name: 'Coral' }))
+    fireEvent.click(screen.getByRole('button', { name: 'State preview' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Thinking' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -170,13 +196,13 @@ describe('RestoreDialog and PurgeDialog', () => {
     const commands = controller()
     const onClose = vi.fn()
     render(<RestoreDialog t={t} agent={{ ...scout, status: 'retired' }} commands={commands} onClose={onClose} onDone={vi.fn()} />)
-    expect(screen.getByText(/Full access; 1 plugin\(s\) writable, 1 read-only/)).toBeTruthy()
-    expect(screen.getByText(/1 duty\(ies\)/)).toBeTruthy()
+    expect(screen.getByText(/Full access; plugins: 1 writable, 1 read-only/)).toBeTruthy()
+    expect(screen.getByText(/Persona, model and duties: 1/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await waitFor(() => { expect(commands.restore).toHaveBeenCalledWith('scout') })
     cleanup()
     render(<RestoreDialog t={t} agent={relay} commands={commands} onClose={onClose} onDone={vi.fn()} />)
-    expect(screen.getByText(/Approve for me; 0 plugin/)).toBeTruthy()
+    expect(screen.getByText(/Approve for me; plugins: 0 writable/)).toBeTruthy()
   })
 
   it('deletes a retired or active agent permanently in one confirmed step with force: true', async () => {
@@ -190,7 +216,163 @@ describe('RestoreDialog and PurgeDialog', () => {
 
   it('shows workspace defaultAutonomy in RestoreDialog instead of hardcoded Approve for me', () => {
     render(<RestoreDialog t={t} agent={relay} defaultAutonomy="ask" commands={controller()} onClose={vi.fn()} onDone={vi.fn()} />)
-    expect(screen.getByText(/Ask for approval; 0 plugin/)).toBeTruthy()
+    expect(screen.getByText(/Ask for approval; plugins: 0 writable/)).toBeTruthy()
+  })
+})
+
+describe('RoleDialog and TeamsDialog', () => {
+  const defaultTeam = { ...teams[0]!, name: '默认', isDefault: true, nameKey: 'team.default' } as const
+
+  it('selects a role team by its localized label and saves the team id', async () => {
+    const commands = controller()
+    const role = roles[1]!
+    render(<RoleDialog t={t} role={role} roles={roles} people={people} teams={[defaultTeam, teams[1]!]}
+      commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Team' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Default' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Save role') }))
+    await waitFor(() => {
+      expect(commands.updateRole).toHaveBeenCalledWith(role.id, { name: role.name, desc: role.desc, team: defaultTeam.id })
+    })
+    expect(commands.assign).not.toHaveBeenCalled()
+  })
+
+  it('assigns the chosen holder and empties the role', async () => {
+    const commands = controller()
+    const role = roles[1]!
+    render(
+      <RoleDialog t={t} role={role} roles={roles} people={people} teams={teams} commands={commands} onClose={vi.fn()} onDone={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Holder' }))
+    fireEvent.click(await screen.findByRole('option', { name: role.holder === undefined ? 'Yuki Lin' : 'Vacant' }))
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+    await waitFor(() => { expect(commands.assign).toHaveBeenCalledWith(role.id, role.holder === undefined ? 'yuki' : null) })
+    expect(commands.updateRole).not.toHaveBeenCalled()
+  })
+
+  it('deletes a role only after the confirmation, and cancelling returns to the editor', async () => {
+    const commands = controller()
+    const onClose = vi.fn()
+    render(
+      <RoleDialog
+        t={t} role={roles[1]!} roles={roles} people={people} teams={teams} commands={commands} onClose={onClose} onDone={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    expect(screen.getByRole('dialog', { name: 'Delete this role?' })).toBeTruthy()
+    expect(commands.deleteRole).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete this role?' })).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog', { name: 'Delete this role?' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete role' })) })
+    expect(commands.deleteRole).toHaveBeenCalledWith(roles[1]!.id)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('saves a renamed role with a new holder, names the role the holder leaves, and keeps the holder when the edit is refused', async () => {
+    const commands = controller({ updateRole: vi.fn(async () => ({ ok: false, key: 'reason.generic' })) })
+    const onClose = vi.fn()
+    const onDone = vi.fn()
+    const role = { rev: 1, id: roles[2]!.id, team: 'product', name: 'Release captain', desc: '' }
+    render(
+      <RoleDialog t={t} role={role} roles={roles} people={people} teams={teams} commands={commands} onClose={onClose} onDone={onDone} />,
+    )
+    // Nothing changed yet, so the save shortcut does nothing.
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'a', ctrlKey: true })
+    expect(commands.updateRole).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    expect(screen.getAllByText('This role is vacant.').length).toBeGreaterThan(0)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete this role?' })).getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Holder' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Ming' }))
+    expect(screen.getByText(/Ming.*Designer/)).toBeTruthy()
+    const title = screen.getByRole('textbox', { name: 'Role name' })
+    const rename = (value: string): void => {
+      fireEvent.focus(title)
+      if (title instanceof HTMLInputElement || title instanceof HTMLTextAreaElement) fireEvent.change(title, { target: { value } })
+      else { title.textContent = value; fireEvent.input(title) }
+      fireEvent.blur(title)
+    }
+    rename(' ')
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+    expect(screen.getByRole('alert')).toBeTruthy()
+    rename('Designer')
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+    expect(screen.getByRole('alert').textContent).toContain('already')
+    rename('Release lead')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: hinted('Save role') })) })
+    expect(commands.updateRole).toHaveBeenCalledWith(role.id, { name: 'Release lead', desc: '', team: 'product' })
+    expect(commands.assign).not.toHaveBeenCalled()
+    expect(onDone).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+    cleanup()
+
+    const moving = controller()
+    render(<RoleDialog t={t} role={role} roles={roles} people={people} teams={teams} commands={moving} onClose={onClose} onDone={onDone} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Holder' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Ming' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: hinted('Save role') })) })
+    expect(moving.assign).toHaveBeenCalledWith(role.id, 'ming')
+    expect(moving.updateRole).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('creates the new team first, then the role inside it, and stops when the team is refused', async () => {
+    const onClose = vi.fn()
+    const create = async (commands: ReturnType<typeof controller>): Promise<void> => {
+      render(<QuickDialog t={t} kind="role" teams={teams} roles={roles} people={people} commands={commands} onClose={onClose} onDone={vi.fn()} />)
+      fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Analyst' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Team' }))
+      fireEvent.click(await screen.findByRole('option', { name: 'Growth' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Team' }))
+      fireEvent.click(await screen.findByRole('option', { name: /Create team/ }))
+      fireEvent.change(screen.getByLabelText('New team name'), { target: { value: 'Ops' } })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: hinted('Create role') })) })
+      cleanup()
+    }
+    const refused = controller({ createTeam: vi.fn(async () => ({ ok: false, key: 'reason.generic' })) })
+    await create(refused)
+    expect(refused.createRole).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    const made = controller({ createTeam: vi.fn(async () => ({ ok: true, value: 'ops' })) })
+    await create(made)
+    expect(made.createRole).toHaveBeenCalledWith({ name: 'Analyst', team: 'ops' })
+    // A success that names no team id leaves the role in the picked team.
+    const unnamed = controller()
+    await create(unnamed)
+    expect(unnamed.createRole).toHaveBeenCalledWith({ name: 'Analyst', team: 'growth' })
+  })
+
+  it('keeps the localized default name on no-op edits and uses it in team action reports', async () => {
+    const commands = controller()
+    const onDone = vi.fn()
+    render(<TeamsDialog t={t} teams={[defaultTeam]} people={people} commands={commands}
+      onClose={vi.fn()} onDone={onDone} />)
+    const dialog = screen.getByRole('dialog', { name: 'Manage teams' })
+    const name = within(dialog).getByRole('textbox', { name: 'Team name' })
+    expect(name.textContent).toBe('Default')
+    for (const next of ['   ', '默认', 'Default ']) {
+      fireEvent.focus(name)
+      name.textContent = next
+      fireEvent.blur(name)
+    }
+    expect(commands.renameTeam).not.toHaveBeenCalled()
+    fireEvent.focus(name)
+    name.textContent = ' Platform '
+    fireEvent.blur(name)
+    await waitFor(() => { expect(onDone).toHaveBeenCalledWith(applied, 'Updated team Platform') })
+    expect(commands.renameTeam).toHaveBeenCalledExactlyOnceWith(defaultTeam.id, 'Platform')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Coordinator' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Ming/ }))
+    await waitFor(() => { expect(onDone).toHaveBeenCalledWith(applied, 'Updated team Default') })
+    expect(commands.setTeamOwner).toHaveBeenCalledWith(defaultTeam.id, 'ming')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete team' }))
+    await waitFor(() => { expect(onDone).toHaveBeenCalledWith(applied, 'Deleted team Default') })
+    expect(commands.deleteTeam).toHaveBeenCalledWith(defaultTeam.id)
   })
 })
 
@@ -214,7 +396,7 @@ describe('TeamEditDialog', () => {
     fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'Platform' } })
     fireEvent.click(screen.getByRole('button', { name: 'Coordinator' }))
     fireEvent.click(await screen.findByRole('option', { name: /Ming/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save team' }))
+    fireEvent.click(screen.getByRole('button', { name: hinted('Save team') }))
     await waitFor(() => { expect(onClose).toHaveBeenCalled() })
     expect(commands.renameTeam).toHaveBeenCalledWith('product', 'Platform')
     expect(commands.setTeamOwner).toHaveBeenCalledWith('product', 'ming')

@@ -1,6 +1,6 @@
 /** Per-page fields and inherited database fields share their value editors and explicit schema owner. */
 import { useState } from 'react'
-import { Button, Input, Menu, MenuItemButton, IconPlusOutlineRegular, IconEllipsisOutlineRegular, IconChevronDownOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Input, Menu, MenuItemButton, IconPlusOutlineRegular, IconEllipsisOutlineRegular, IconChevronDownOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceSnapshot, PageRecord } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -110,7 +110,7 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
       open={editing !== null} onClose={() => { setEditing(null) }}
       anchor={<Button size="sm" variant="ghost" onClick={() => {
         setEditing({ pageId: page.id, scope: ownScope, property: null, expectedRevision: ownRevision })
-      }}><IconPlusOutlineRegular size={15} />{t('property.add')}</Button>}
+      }}><IconPlusOutlineRegular size={16} />{t('property.add')}</Button>}
     >
       {editing === null ? null : definitionForm(editing)}
     </Menu>}
@@ -162,7 +162,7 @@ function DefinitionForm({ editing, inline, t, onSubmit }: {
       <Input autoFocus value={query} aria-label={t('property.searchType')} placeholder={t('property.searchType')}
         onChange={(event) => { setQuery(event.target.value) }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !isComposingKey(event)) {
             event.preventDefault()
             const first = matchingTypes[0]
             if (first !== undefined) selectType(first)
@@ -177,7 +177,7 @@ function DefinitionForm({ editing, inline, t, onSubmit }: {
       </div>
     </div> : null}
     <Button type="submit" size="sm" variant={inline ? 'primary' : 'ghost'} disabled={pending || name.trim() === ''}>
-      {!inline && <IconPlusOutlineRegular size={15} />}{t(editing.property === null ? 'property.add' : 'property.apply')}
+      {!inline && <IconPlusOutlineRegular size={16} />}{t(editing.property === null ? 'property.add' : 'property.apply')}
     </Button>
   </form>
 }

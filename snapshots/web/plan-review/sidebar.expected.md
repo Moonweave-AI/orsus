@@ -1,1 +1,3 @@
-- 'treeitem "Plan awaiting review Plan a small change: add" [selected]'
+- 'button "Plan awaiting review Plan a small change: add"':
+  - img "Plan awaiting review"
+  - text: "Plan a small change: add"

@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-07-prebuilt-system-primitives.md
 /agent-note-prebuilt-system-primitives:
-  en: eb306b6649dcf8a0
-  zh: eab9d3d896e40603
+  en: f45b93ac61e69d35
+  zh: 9bf72f7ec7568cb7
 /agent-note-prebuilt-system-primitives/problem:
   en: 1d7458b11272d21a
   zh: 534ac9709711f964
 /agent-note-prebuilt-system-primitives/decision:
-  en: 672c6eef22d32578
-  zh: 03cf9d170acc499d
+  en: 066aa26bc19161c7
+  zh: 74d8064a11cca301
 /agent-note-prebuilt-system-primitives/alternatives-considered:
   en: 8dc5c0319fe6c7eb
   zh: 26722ae58a788d0b

@@ -106,7 +106,7 @@ describe('SandboxPolicyService', () => {
   })
 
   it.skipIf(process.platform === 'win32')('preserves symlink-sensitive session cwd for its enforcing provider', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-policy-cwd-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-policy-cwd-'))
     try {
       const lexical = join(root, 'lexical')
       const physical = join(root, 'physical')
@@ -182,9 +182,9 @@ describe('sandbox:policy request context', () => {
     ctx.provide('sandbox', { hostSecretProtectionStatus: () => 'enforced' } as never)
     const workspaceRoot = '/projects/../projects/current'
     const expected = {
-      'read-only': 'Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.',
-      'workspace-write': `Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(workspaceRoot)}. Some platform temporary areas may also be writable.`,
-      'danger-full-access': 'Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.\nHarness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.',
+      'read-only': 'Current Orsus file policy: read-only. Any available operation enforced by the Orsus file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.',
+      'workspace-write': `Current Orsus file policy: workspace-write. Any available operation enforced by the Orsus file sandbox may modify files under the session workspace: ${JSON.stringify(workspaceRoot)}. Some platform temporary areas may also be writable.`,
+      'danger-full-access': 'Current Orsus file policy: danger-full-access. The Orsus file sandbox does not restrict file modifications by available operations.\nHarness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.',
     } as const
 
     expect(await policyContext(ctx, session(`sess-${mode}`, '/projects/../projects/current'))).toBe(expected[mode])
@@ -219,11 +219,11 @@ describe('sandbox:policy request context', () => {
 
     setSandboxMode(active, 'danger-full-access')
     const danger = await policyContext(ctx, active)
-    expect(danger).toBe('Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.\nHarness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.')
+    expect(danger).toBe('Current Orsus file policy: danger-full-access. The Orsus file sandbox does not restrict file modifications by available operations.\nHarness secret read protection is absent for shell commands under this policy: they can read Harness secret and state files. File tools still refuse those files.')
     expect(await policyContext(ctx, active)).toBe(danger)
 
     setSandboxMode(active, 'workspace-write')
-    expect(await policyContext(ctx, active)).toBe(`Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify('/projects/current')}. Some platform temporary areas may also be writable.`)
+    expect(await policyContext(ctx, active)).toBe(`Current Orsus file policy: workspace-write. Any available operation enforced by the Orsus file sandbox may modify files under the session workspace: ${JSON.stringify('/projects/current')}. Some platform temporary areas may also be writable.`)
   })
 
   it('reconstructs resumed policy from the session log and omits diagnostics without an agent', async () => {
@@ -284,7 +284,7 @@ describe('Host-secret protection of ordinary Sessions', () => {
   })
 
   it('allows reading $ORSUS_HOME/workspaces while keeping secrets and state directories denied', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'dsh-home-workspaces-'))
+    const home = mkdtempSync(join(tmpdir(), 'orsus-home-workspaces-'))
     const previous = process.env.ORSUS_HOME
     try {
       process.env.ORSUS_HOME = home

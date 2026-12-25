@@ -9,7 +9,14 @@ import LocalSubprocessRuntime from '@moonweaveai/orsus-subprocess-local'
 import LocalFileSystem from '@moonweaveai/orsus-fs-local'
 import { ApprovalRequestId } from '@moonweaveai/orsus-user-approval/types'
 import * as WorkspaceChanges from '../src/index.ts'
+import { snapshotTree } from '../src/git.ts'
+import type * as Git from '../src/git.ts'
 import { endTurn, git, mutate, scratchDir, settle, startTurn, toolCall } from './support.ts'
+
+vi.mock('../src/git.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof Git>()
+  return { ...actual, snapshotTree: vi.fn(actual.snapshotTree) }
+})
 
 const cleanups: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -31,7 +38,7 @@ async function boot(config: Partial<WorkspaceChanges.Config> = {}) {
 }
 
 async function repository(): Promise<string> {
-  const cwd = await scratchDir('dsh-workspace-restore-', cleanups)
+  const cwd = await scratchDir('orsus-workspace-restore-', cleanups)
   git(cwd, 'init', '-q', '-b', 'main')
   await writeFile(join(cwd, 'a.txt'), 'l1\nl2\n')
   await writeFile(join(cwd, 'gone.txt'), 'gone\n')
@@ -92,7 +99,7 @@ describe('restore points', () => {
   })
 
   it('records no point without a repository snapshot', async () => {
-    const cwd = await scratchDir('dsh-workspace-restore-plain-', cleanups)
+    const cwd = await scratchDir('orsus-workspace-restore-plain-', cleanups)
     const ctx = await boot()
     const session = ctx.sessions.create(SessionId('plain'), { meta: { cwd } })
     startTurn(session, 1)
@@ -104,6 +111,33 @@ describe('restore points', () => {
 })
 
 describe('restore', () => {
+  it('tells the live agent which state its files were returned to, and restores without one', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const session = ctx.sessions.create(SessionId('told'), { meta: { cwd } })
+    await editingTurn(ctx, session, cwd, 1)
+    const [first] = ctx.workspaceChanges.restorePoints(session.id)!
+    const summaries: string[] = []
+    let live = true
+    const get: (name: string) => unknown = ctx.get.bind(ctx)
+    vi.spyOn(ctx, 'get').mockImplementation(((name: string) => name !== 'agents'
+      ? get(name)
+      : {
+        get: () => live
+          ? { inject: (message: { source: { summary: string } }) => { summaries.push(message.source.summary) } }
+          : { inject: () => { throw new Error('disposed') } },
+      }) as never)
+    const result = await ctx.workspaceChanges.restore(session.id, first!.seq, { kind: 'owner' }, signal)
+    if (result.kind !== 'restored') throw new Error('expected a restore')
+    await ctx.workspaceChanges.restore(session.id, result.saved, { kind: 'owner' }, signal)
+    expect(summaries).toEqual([
+      'The workspace files were restored to their state before turn 1.',
+      'An earlier restore of the workspace files was undone.',
+    ])
+    live = false
+    expect(await ctx.workspaceChanges.restore(session.id, first!.seq, { kind: 'owner' }, signal)).toMatchObject({ kind: 'restored' })
+  })
+
   it('returns every file the turns changed to the point, covered or ignored, and saves the current state first', async () => {
     const cwd = await repository()
     await writeFile(join(cwd, '.env'), 'A=0\n')
@@ -160,8 +194,12 @@ describe('restore', () => {
     endTurn(session, 1)
     await settle(ctx, session)
     const [point] = ctx.workspaceChanges.restorePoints(session.id)!
-    expect(await ctx.workspaceChanges.restore(session.id, point!.seq, { kind: 'owner' }, signal)).toMatchObject({ kind: 'restored', files: 0 })
+    const result = await ctx.workspaceChanges.restore(session.id, point!.seq, { kind: 'owner' }, signal)
+    expect(result).toMatchObject({ kind: 'restored', files: 0 })
     expect((await stat(join(cwd, '.env.x'))).isDirectory()).toBe(true)
+    // The directory counts as no file on both sides, so it does not block undoing the restore.
+    if (result.kind !== 'restored') throw new Error('expected a restore')
+    expect(await ctx.workspaceChanges.restore(session.id, result.saved, { kind: 'owner' }, signal)).toMatchObject({ kind: 'restored' })
   })
 
   it('removes an ignored file the turn created and ignores paths whose content already matches', async () => {
@@ -192,6 +230,25 @@ describe('restore', () => {
     const [point] = ctx.workspaceChanges.restorePoints(session.id)!
     expect(await ctx.workspaceChanges.restore(session.id, point!.seq, { kind: 'owner' }, signal)).toMatchObject({ kind: 'restored', files: 0, unrestorable: 1 })
     expect(await readFile(join(cwd, '.env'), 'utf8')).toBe('small\n')
+  })
+
+  it('undoes a restore without comparing a file too large to capture', async () => {
+    const cwd = await repository()
+    await writeFile(join(cwd, '.env'), 'x'.repeat(200))
+    const ctx = await boot({ maxFileBytes: 64 })
+    const session = ctx.sessions.create(SessionId('oversized-undo'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(ctx, session)
+    await mutate(ctx, session, 1, 'write', { file_path: '.env' }, '.env', () => writeFile(join(cwd, '.env'), 'y'.repeat(200)))
+    endTurn(session, 1)
+    await settle(ctx, session)
+    const [point] = ctx.workspaceChanges.restorePoints(session.id)!
+    const result = await ctx.workspaceChanges.restore(session.id, point!.seq, { kind: 'owner' }, signal)
+    if (result.kind !== 'restored') throw new Error('expected a restore')
+    await writeFile(join(cwd, '.env'), 'z'.repeat(200))
+    expect(await ctx.workspaceChanges.restore(session.id, result.saved, { kind: 'owner' }, signal))
+      .toMatchObject({ kind: 'restored', files: 0, unrestorable: 1 })
+    expect(await readFile(join(cwd, '.env'), 'utf8')).toBe('z'.repeat(200))
   })
 
   it('recreates directories and restores a symbolic link and a file the turn replaced with a directory', async () => {
@@ -322,6 +379,45 @@ describe('restore', () => {
     await expect(ctx.workspaceChanges.restore(session.id, point!.seq, { kind: 'owner' }, controller.signal)).rejects.toThrow()
     expect(session.snapshotEvents().some(event => event.type === 'workspace/restored')).toBe(false)
   })
+
+  it('records a restore that is cancelled after its files were written', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const session = ctx.sessions.create(SessionId('cancelled-late'), { meta: { cwd } })
+    await editingTurn(ctx, session, cwd, 1)
+    const [point] = ctx.workspaceChanges.restorePoints(session.id)!
+    const controller = new AbortController()
+    const real = (await vi.importActual<typeof Git>('../src/git.ts')).snapshotTree
+    // The first snapshot saves the current state; the second records what the restore left.
+    vi.mocked(snapshotTree).mockImplementationOnce(real).mockImplementationOnce((git, workspace, cancel) => {
+      controller.abort()
+      return real(git, workspace, cancel)
+    })
+    const result = await ctx.workspaceChanges.restore(session.id, point!.seq, { kind: 'owner' }, controller.signal)
+    if (result.kind !== 'restored') throw new Error('expected a restore')
+    expect(session.snapshotEvents().filter(event => event.type === 'workspace/restored')).toHaveLength(1)
+    // The end state was recorded, so an edit made afterwards still refuses the Undo of this restore.
+    await writeFile(join(cwd, 'a.txt'), 'edited outside\n')
+    expect(await ctx.workspaceChanges.restore(session.id, result.saved, { kind: 'owner' }, signal))
+      .toEqual({ kind: 'refused', reason: 'changed' })
+  })
+
+  it('logs a restore whose end state cannot be recorded, warns, and lets it be undone', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
+    const session = ctx.sessions.create(SessionId('unrecorded'), { meta: { cwd } })
+    await editingTurn(ctx, session, cwd, 1)
+    const [point] = ctx.workspaceChanges.restorePoints(session.id)!
+    const real = (await vi.importActual<typeof Git>('../src/git.ts')).snapshotTree
+    vi.mocked(snapshotTree).mockImplementationOnce(real).mockImplementationOnce(() => Promise.reject(new Error('index unwritable')))
+    const result = await ctx.workspaceChanges.restore(session.id, point!.seq, { kind: 'owner' }, signal)
+    if (result.kind !== 'restored') throw new Error('expected a restore')
+    expect(session.snapshotEvents().filter(event => event.type === 'workspace/restored')).toHaveLength(1)
+    expect(warn).toHaveBeenCalledWith('workspace-changes: restore result was not recorded: Error: index unwritable')
+    expect(await ctx.workspaceChanges.restore(session.id, result.saved, { kind: 'owner' }, signal)).toMatchObject({ kind: 'restored' })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe('l1\nturn 1\n')
+  })
 })
 
 describe('test runs', () => {
@@ -371,5 +467,21 @@ describe('test runs', () => {
     await settle(ctx, quiet)
     const quietEvent = quiet.snapshotEvents().filter(event => event.type === 'workspace/changes').at(-1)!
     expect(ctx.workspaceChanges.summary(quiet.id, quietEvent.seq)).not.toHaveProperty('tests')
+  })
+})
+
+describe('undoing a restore after further edits', () => {
+  it.each(['a.txt', '.env'])('refuses once %s was edited, and overwrites nothing', async (edited) => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const session = ctx.sessions.create(SessionId(`edited-${edited}`), { meta: { cwd } })
+    await editingTurn(ctx, session, cwd, 1)
+    const [first] = ctx.workspaceChanges.restorePoints(session.id)!
+    const result = await ctx.workspaceChanges.restore(session.id, first!.seq, { kind: 'owner' }, signal)
+    if (result.kind !== 'restored') throw new Error('expected a restore')
+    await writeFile(join(cwd, edited), 'edited outside\n')
+    expect(await ctx.workspaceChanges.restore(session.id, result.saved, { kind: 'owner' }, signal))
+      .toEqual({ kind: 'refused', reason: 'changed' })
+    expect(await readFile(join(cwd, edited), 'utf8')).toBe('edited outside\n')
   })
 })

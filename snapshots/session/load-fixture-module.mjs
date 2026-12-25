@@ -1,5 +1,5 @@
 /**
- * Load a workspace module from the same build plane as the snapshot's `dsh` subprocess
+ * Load a workspace module from the same build plane as the snapshot's `orsus` subprocess
  * (`lib/` under `ORSUS_EXAMPLE_MODE=lib`, `src/` otherwise).
  * @param {string} srcPath - Repository-root-relative path to a `.ts` module under `packages/` or `vendor/`.
  * @returns {Promise<Record<string, any>>}

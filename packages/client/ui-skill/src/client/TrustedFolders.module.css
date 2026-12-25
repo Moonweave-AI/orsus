@@ -1,0 +1,15 @@
+.root { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.root:empty { display: none; }
+
+/* The row's control drops below the path where the column is too narrow for both. */
+.row { flex-wrap: wrap; }
+
+.path { overflow-wrap: anywhere; }
+
+.note { margin: 0; color: var(--dsw-text-2); overflow-wrap: anywhere; }
+
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.failure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--dsw-danger-fg); }
+
+.plain { display: flex; flex-direction: column; gap: 12px; }

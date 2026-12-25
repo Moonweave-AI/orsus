@@ -1,4 +1,5 @@
 import { memo, useState } from 'react'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import css from './ToolRow.module.css'
 
@@ -30,10 +31,10 @@ export const ToolOutputSection = memo(function ToolOutputSection({ label, text, 
         <span className={css.ioText} data-error={error === true || undefined}>{text}</span>
       </div>
       {long && (
-        <button type="button" className={css.showAll} aria-expanded={all}
+        <Button variant="ghost" size="xs" className={css.showAll} aria-expanded={all}
           onClick={() => { setAll(value => !value) }}>
           {all ? t('row.showLess') : t('row.showAll')}
-        </button>
+        </Button>
       )}
     </>
   )

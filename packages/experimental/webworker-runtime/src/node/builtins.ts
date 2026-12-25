@@ -35,6 +35,7 @@ import * as nodeModule from './builtin_modules/implemented/module.ts'
 import * as nodeOs from './builtin_modules/implemented/os.ts'
 import * as nodePath from './builtin_modules/implemented/path.ts'
 import * as nodePerfHooks from './builtin_modules/implemented/perf_hooks.ts'
+import * as nodeSea from './builtin_modules/implemented/sea.ts'
 import * as nodeStream from './builtin_modules/implemented/stream.ts'
 import * as nodeStreamPromises from './builtin_modules/implemented/stream/promises.ts'
 import * as nodeTimersPromises from './builtin_modules/implemented/timers/promises.ts'
@@ -45,7 +46,9 @@ import * as nodeUtilTypes from './builtin_modules/implemented/util/types.ts'
 import * as nodeZlib from './builtin_modules/implemented/zlib.ts'
 import * as nodeChildProcess from './builtin_modules/implemented/child_process.ts'
 import * as nodeNet from './builtin_modules/mock/net.ts'
-import * as nodeSqlite from './builtin_modules/mock/sqlite.ts'
+import * as nodeReadline from './builtin_modules/mock/readline.ts'
+import * as nodeSqlite from './builtin_modules/implemented/sqlite.ts'
+import * as nodeTls from './builtin_modules/mock/tls.ts'
 import * as nodeVm from './builtin_modules/mock/vm.ts'
 import * as nodeWorkerThreads from './builtin_modules/mock/worker_threads.ts'
 import * as systemFlock from './external_packages/node-addon-system-flock.ts'
@@ -54,6 +57,7 @@ import * as libreofficeKit from './external_packages/libreoffice-kit.ts'
 import * as nodePty from './external_packages/node-pty.ts'
 import * as execa from './external_packages/execa.ts'
 import * as got from './external_packages/got.ts'
+import * as pg from './external_packages/pg.ts'
 import * as nodeAddonRequireBuiltin from './external_packages/node-addon-require-builtin.ts'
 import * as piAi from './external_packages/pi-ai.ts'
 import * as ripgrep from './external_packages/ripgrep.ts'
@@ -81,10 +85,13 @@ const BUILTINS: Record<string, StaticModuleFactory> = {
   path: () => nodePath,
   'path/posix': () => nodePath,
   perf_hooks: () => nodePerfHooks,
+  readline: () => nodeReadline,
+  sea: () => nodeSea,
   sqlite: () => nodeSqlite,
   stream: () => nodeStream,
   'stream/promises': () => nodeStreamPromises,
   'timers/promises': () => nodeTimersPromises,
+  tls: () => nodeTls,
   tty: () => nodeTty,
   url: () => nodeUrl,
   util: () => nodeUtil,
@@ -103,6 +110,7 @@ const EXTERNALS: Record<string, StaticModuleFactory> = {
   'node-pty': () => nodePty,
   'execa': () => execa,
   'got': () => got,
+  'pg': () => pg,
   'node-addon-require-builtin': () => nodeAddonRequireBuiltin,
   'ws': () => ws,
   '@vscode/ripgrep': () => ripgrep,

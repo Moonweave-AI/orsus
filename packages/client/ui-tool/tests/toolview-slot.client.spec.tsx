@@ -206,7 +206,7 @@ describe('keyed toolview hole through the real machinery', () => {
     // names its act and carries the package id rather than falling back to the
     // generic "Tool call · <name> · <id>" row.
     const rowText = (name: string) => view.container.querySelector(`[data-tool="${name}"]`)?.textContent
-    expect(rowText('cordis_runtime_inspect')).toContain('Query Cordis environment')
+    expect(rowText('cordis_runtime_inspect')).toContain('Look at the running system')
     expect(rowText('cordis_run')).toContain('Run Cordis Plugindyn-2')
     expect(rowText('cordis_stop')).toContain('Stop Cordis Plugindyn-2')
     expect(rowText('cordis_undefine')).toContain('Remove Cordis Plugindyn-2')
@@ -221,7 +221,7 @@ describe('keyed toolview hole through the real machinery', () => {
     const view = b.runtime.renderRoot()
     view.getByText('src/a.ts').click()
     await vi.waitFor(() => {
-      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1/src/a.ts')
+      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('orsus-resource://file/session/s1/src/a.ts')
     })
     // Nothing on this path reaches the local machine any more.
     expect(b.openWorkspacePath).not.toHaveBeenCalled()

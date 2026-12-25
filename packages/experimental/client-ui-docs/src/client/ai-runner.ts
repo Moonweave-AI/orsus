@@ -21,6 +21,8 @@ export interface DocsAiRequest {
   readonly docBody: string
   readonly lang: string
   readonly signal: AbortSignal
+  /** Resident whose identity and instructions the run uses; the default assistant when absent. */
+  readonly agentId?: string
   /** Invoked incrementally as streamed text arrives from the Host model. */
   readonly onChunk?: (accumulatedText: string) => void
 }
@@ -94,6 +96,10 @@ interface MinimalKnowledgePort {
     readonly value?: { readonly answer?: string }
     readonly error?: { readonly code?: string; readonly message?: string }
   }>
+}
+
+interface MinimalActStore {
+  act(action: string, input: { readonly sessionId: string; readonly agent: string }): Promise<{ readonly ok: boolean }>
 }
 
 const MAX_CONTEXT_CHARS = 12_000
@@ -255,6 +261,16 @@ export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
           ref.release()
           await cleanupEphemeralSession(createdSessionId)
           return { ok: false, reason: 'aborted' }
+        }
+        if (request.agentId !== undefined) {
+          const store = kit.optionalService(ctx, 'workspaceStore') as MinimalActStore | undefined
+          const bound = await store?.act('bindSessionAgent', { sessionId, agent: request.agentId })
+          // The run is offered under this agent's name, so it must not proceed as another one.
+          if (bound?.ok !== true) {
+            ref.release()
+            await cleanupEphemeralSession(createdSessionId)
+            return { ok: false, reason: 'failed', detail: 'agent not bound' }
+          }
         }
         const events = binding.events
         const startIndex = events ? events.getSnapshot().entries.length : 0

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Ellipsis,
   FileCode2,
   FilePlus2,
   Folder,
@@ -18,14 +19,18 @@ import {
   RefreshCw,
   Save,
   Trash2,
+  Undo2,
   Upload,
+  X,
 } from 'lucide-react'
+import {
+  Button, ConfirmDialog, Dialog, EmptyState, ErrorState, IconButton, Input, SearchField, SkeletonRows, kit,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   WorkspaceCreateDirectoryResult,
   WorkspaceDeleteEntryResult,
   WorkspaceDirectoryListing,
   WorkspaceFileBytes,
-  WorkspaceFileText,
   WorkspaceRenameEntryResult,
   WorkspaceUploadBytesResult,
   WorkspaceWriteFileOptions,
@@ -33,7 +38,9 @@ import type {
 } from '@moonweaveai/orsus-api-workspace-files/types'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import { fetchEnvironmentList, fetchEnvironmentRead, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
+import { fetchEnvironmentList, fetchEnvironmentRead, fetchGitStatus, postWorkbenchFile, type WorkbenchFetch } from './api.ts'
+import type { DraftStore } from './drafts.ts'
+import { applyEditorText, toEditorText } from './editor-text.ts'
 import { useSessionEnvironment } from './environment.ts'
 import type { NS } from './locales.ts'
 import css from './Workbench.module.css'
@@ -46,13 +53,67 @@ interface TreeNode {
   readonly depth: number
 }
 
+/** Git change letter drawn at the end of a changed file's row: modified, added or unmerged. */
+type ChangeMark = 'M' | 'A' | 'U'
+
+const NO_MARKS: ReadonlyMap<string, ChangeMark> = new Map()
+
+/** Text of one file as the editor received it. */
+export type WorkspaceFileContent =
+  /** Every byte of the file, decoded; `version` guards the save where the source reports one. */
+  | { readonly complete: true; readonly text: string; readonly version?: string }
+  /** The file is too large to edit: `text` holds its first `lines` lines, or nothing when `lines` is 0. */
+  | { readonly complete: false; readonly text: string; readonly lines: number }
+
+/** A save refused because the file changed after it was read. */
+export class StaleFileError extends Error {}
+
+/** A rename or upload refused because something already has that name. */
+export class FileExistsError extends Error {}
+
+/** One chosen file whose name is taken, held until the member says what to do with it. */
+interface TakenUpload {
+  readonly folder: string
+  readonly name: string
+  readonly base64: string
+}
+
+/** Most numbered names "Keep both" tries before it reports the upload as failed. */
+const NUMBERED_NAMES = 1000
+
+function joinPath(folder: string, name: string): string {
+  return folder.length > 0 ? `${folder}/${name}` : name
+}
+
+/** `report.csv` numbered 2 is `report (2).csv`; a leading dot starts the name, not an extension. */
+function numberedName(name: string, number: number): string {
+  const dot = name.lastIndexOf('.')
+  const end = dot > 0 ? dot : name.length
+  return `${name.slice(0, end)} (${number})${name.slice(end)}`
+}
+
+/** The open file of one Files tab, kept while the tab is open but its body is not mounted. */
+export interface FilesView {
+  /** Open file, or `null` for none. */
+  readonly path: string | null
+  /** Navigation revision already applied to `path`. */
+  readonly revision: number
+  /** File system `path` belongs to, once known. */
+  readonly world: string | undefined
+}
+
 /** Services injected into {@link WorkspaceFilesTab}. */
 export interface WorkspaceFilesInjected {
   /** List direct children of a workspace directory via Host `workspaceFiles.list`. */
   readonly listDirectory: (sessionId: SessionId, path: string, signal: AbortSignal) => Promise<WorkspaceDirectoryListing>
-  /** Read UTF-8 file text via Host `workspaceFiles.read`. */
-  readonly readFileText: (sessionId: SessionId, path: string, signal: AbortSignal) => Promise<WorkspaceFileText>
-  /** Write or create a UTF-8 file via Host `workspaceFiles.writeFile` (works across Host, SSH, and Container). */
+  /** Read a file's exact UTF-8 text from the Host; `undefined` when the file is not text. */
+  readonly readFileText: (sessionId: SessionId, path: string, signal: AbortSignal) => Promise<WorkspaceFileContent | undefined>
+  /** Show a file that is not text, such as an image or a workbook, in its own preview tab. */
+  readonly openPreview: (sessionId: SessionId, path: string) => void
+  /**
+   * Write or create a UTF-8 file via Host `workspaceFiles.writeFile` (works across Host, SSH, and Container).
+   * Rejects with {@link StaleFileError} when `expectedVersion` no longer matches.
+   */
   readonly writeFile?: (
     sessionId: SessionId,
     path: string,
@@ -80,12 +141,16 @@ export interface WorkspaceFilesInjected {
     recursive: boolean,
     signal: AbortSignal,
   ) => Promise<WorkspaceDeleteEntryResult>
-  /** Upload binary bytes via Host `workspaceFiles.uploadBytes`. */
+  /**
+   * Upload binary bytes via Host `workspaceFiles.uploadBytes`.
+   * Rejects with {@link FileExistsError} when the path is taken and `replace` is not set.
+   */
   readonly uploadBytes?: (
     sessionId: SessionId,
     path: string,
     base64: string,
     signal: AbortSignal,
+    replace?: boolean,
   ) => Promise<WorkspaceUploadBytesResult>
   /** Download binary bytes via Host `workspaceFiles.downloadBytes`. */
   readonly downloadBytes?: (
@@ -93,6 +158,10 @@ export interface WorkspaceFilesInjected {
     path: string,
     signal: AbortSignal,
   ) => Promise<WorkspaceFileBytes>
+  /** Unsaved edits, shared by every Files tab of this window. */
+  readonly drafts: DraftStore
+  /** View of each open tab, keyed by the signal that spans the tab's life. */
+  readonly views: WeakMap<AbortSignal, FilesView>
   /** Optional HTTP carrier override for unit tests. */
   readonly fetcher?: WorkbenchFetch
 }
@@ -126,6 +195,15 @@ function readFilesNavParams(params: unknown): { readonly query?: string; readonl
   }
 }
 
+function changeMark(status: string): ChangeMark {
+  if (status === 'A' || status === '?') return 'A'
+  return status === 'U' ? 'U' : 'M'
+}
+
+function parentOf(path: string): string {
+  return path.slice(0, Math.max(0, path.lastIndexOf('/')))
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = ''
   for (let i = 0; i < bytes.length; i += 1) {
@@ -145,25 +223,46 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     useTabInfo,
     listDirectory,
     readFileText,
+    openPreview,
     writeFile,
     createDirectory,
     renameEntry,
     deleteEntry,
     uploadBytes,
     downloadBytes,
+    drafts,
+    views,
     fetcher,
     t,
   } = props
   const { tab } = useTabInfo()
+  const { actions } = tab
   const navParams = readFilesNavParams(tab.navigation.params)
 
+  // A body belongs to one tab occurrence for as long as it is mounted.
+  const [{ viewKey, restored }] = useState(() => ({ viewKey: tab.signal, restored: views.get(tab.signal) }))
+  // A navigation that arrived while the body was not mounted wins over the kept view.
+  const applied = restored?.revision === tab.navigation.revision ? restored : undefined
   const [filter, setFilter] = useState(navParams.query ?? '')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(['.']))
   const [listings, setListings] = useState<Readonly<Record<string, WorkspaceDirectoryListing>>>({})
   const [loadingTree, setLoadingTree] = useState(true)
-  const [selectedPath, setSelectedPath] = useState<string | null>(navParams.path ?? null)
-  const [savedContent, setSavedContent] = useState('')
-  const [draftContent, setDraftContent] = useState('')
+  const [selectedPath, setSelectedPath] = useState<string | null>(
+    applied !== undefined ? applied.path : navParams.path ?? restored?.path ?? null,
+  )
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [reverting, setReverting] = useState(false)
+  const [taken, setTaken] = useState<readonly TakenUpload[]>([])
+  // Text of one file; it is shown only while that file is the selected one.
+  const [doc, setDoc] = useState<{
+    readonly path: string
+    readonly saved: string
+    readonly draft: string
+    readonly base: string
+    readonly version: string | undefined
+    /** Lines of a file too large to edit, which is shown read-only; `undefined` for a complete file. */
+    readonly partial: number | undefined
+  } | null>(null)
   const [loadingFile, setLoadingFile] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
@@ -173,6 +272,14 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   const [renaming, setRenaming] = useState(false)
   const [renameTarget, setRenameTarget] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
+  const [saveTick, setSaveTick] = useState(0)
+  // `null` until Git answers, so the folder opened by default can be the first one with changes.
+  const [marks, setMarks] = useState<ReadonlyMap<string, ChangeMark> | null>(null)
+  const openedDefault = useRef(false)
+  // The text file in the editor, which stays open when a file chosen next has no text.
+  const editing = useRef<string | null>(restored?.path ?? null)
+  const appliedRevision = useRef(restored?.revision)
+  const uploadFolder = useRef('')
   const uploadInputRef = useRef<HTMLInputElement | null>(null)
   const environmentState = useSessionEnvironment(sessionId, `${reloadTick}:${tab.visible}`, fetcher)
   const environment = environmentState.status === 'environment' ? environmentState.environment : undefined
@@ -182,17 +289,26 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     ? t('files.error.environmentNotRunning')
     : environmentState.status === 'error' ? (environmentState.message || t('files.error.environment')) : null
   const worldKey = environment !== undefined ? environment.environmentId : environmentState.status === 'host' ? 'host' : undefined
-  const previousWorld = useRef<string | undefined>(undefined)
+  const previousWorld = useRef(restored?.world)
   const canMakeFolders = environment === undefined || environment.capabilities.mkdir || createDirectory !== undefined
   const canDelete = environment === undefined || environment.capabilities.delete || deleteEntry !== undefined
   const canRename = renameEntry !== undefined
   const canUpload = uploadBytes !== undefined
   const canDownload = downloadBytes !== undefined
 
-  const isDirty = selectedPath !== null && draftContent !== savedContent
+  const shown = doc !== null && doc.path === selectedPath ? doc : null
+  const isDirty = shown !== null && shown.draft !== shown.saved
+  const draftKey = useCallback((path: string): string => `${sessionId}\n${worldKey ?? ''}\n${path}`, [sessionId, worldKey])
+  const hasDraft = (path: string): boolean => drafts.get(draftKey(path)) !== undefined
+  const unstored = shown !== null && drafts.held(draftKey(shown.path))
+  const crowding = unstored ? drafts.oldest(draftKey(shown.path)) : []
+
+  useEffect(() => actions.bindCommands({ refresh: () => { setReloadTick(tick => tick + 1) } }), [actions])
 
   // Apply updated navigation params (e.g. from Start search bar or Document Preview Edit action).
   useEffect(() => {
+    if (appliedRevision.current === tab.navigation.revision) return
+    appliedRevision.current = tab.navigation.revision
     const next = readFilesNavParams(tab.navigation.params)
     if (next.query !== undefined) setFilter(next.query)
     if (next.path !== undefined) setSelectedPath(next.path)
@@ -204,11 +320,14 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     if (previousWorld.current !== undefined && previousWorld.current !== worldKey) {
       setListings({})
       setSelectedPath(null)
-      setSavedContent('')
-      setDraftContent('')
+      setDoc(null)
     }
     previousWorld.current = worldKey
   }, [worldKey])
+
+  useEffect(() => {
+    views.set(viewKey, { path: selectedPath, revision: tab.navigation.revision, world: previousWorld.current })
+  })
 
   const loadDirectory = useCallback(async (dirPath: string, signal: AbortSignal): Promise<void> => {
     let listing: WorkspaceDirectoryListing
@@ -241,6 +360,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   }, [expanded, loadDirectory, lookupReady, reloadTick, t])
 
   useEffect(() => {
+    if (selectedPath === null) editing.current = null
     if (selectedPath === null || !lookupReady) return
     const controller = new AbortController()
     setLoadingFile(true)
@@ -248,15 +368,33 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     setSavedNotice(false)
     const read = environment === undefined
       ? readFileText(sessionId, selectedPath, controller.signal)
-      : fetchEnvironmentRead(sessionId, selectedPath, controller.signal, fetcher).then((response) => {
-        if (!response.ok) throw new Error(response.error)
-        return response
-      })
+      : fetchEnvironmentRead(sessionId, selectedPath, controller.signal, fetcher)
+        .then((response): WorkspaceFileContent => {
+          if (response.ok) return { complete: true, text: response.text }
+          if (response.code === 'file-too-large') return { complete: false, text: '', lines: 0 }
+          throw new Error(response.error)
+        })
     void read
       .then((file) => {
         if (controller.signal.aborted) return
-        setSavedContent(file.text)
-        setDraftContent(file.text)
+        if (file === undefined) {
+          setSelectedPath(editing.current)
+          // The preview tab can replace this body before the state above is committed. The effect above has recorded
+          // the view on every commit, so there is one to correct.
+          views.set(viewKey, { ...(views.get(viewKey) as FilesView), path: editing.current })
+          openPreview(sessionId, selectedPath)
+          return
+        }
+        const stored = file.complete ? drafts.get(draftKey(selectedPath)) : undefined
+        editing.current = selectedPath
+        setDoc({
+          path: selectedPath,
+          saved: file.text,
+          draft: stored?.text ?? file.text,
+          base: stored?.base ?? file.text,
+          version: file.complete ? file.version : undefined,
+          partial: file.complete ? undefined : file.lines,
+        })
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
@@ -266,7 +404,57 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         if (!controller.signal.aborted) setLoadingFile(false)
       })
     return () => { controller.abort() }
-  }, [environment, fetcher, lookupReady, readFileText, sessionId, selectedPath, reloadTick, t])
+  }, [
+    draftKey, drafts, environment, fetcher, lookupReady, openPreview, readFileText, sessionId, selectedPath, reloadTick, t, viewKey, views,
+  ])
+
+  useEffect(() => {
+    if (!lookupReady) return undefined
+    if (environment !== undefined) {
+      setMarks(NO_MARKS)
+      return undefined
+    }
+    const controller = new AbortController()
+    fetchGitStatus(sessionId, controller.signal, fetcher).then((status) => {
+      if (controller.signal.aborted) return
+      if (!status.ok || !status.isRepo) {
+        setMarks(NO_MARKS)
+        return
+      }
+      const found = new Map<string, ChangeMark>()
+      for (const entry of [...status.staged, ...status.unstaged, ...status.untracked]) {
+        // A staged addition with later edits stays an addition.
+        if (found.get(entry.path) !== 'A') found.set(entry.path, changeMark(entry.status))
+      }
+      setMarks(found)
+    }, (_unavailable: unknown) => {
+      // Change letters are an annotation: without a Git answer the tree lists the files unmarked.
+      if (!controller.signal.aborted) setMarks(NO_MARKS)
+    })
+    return () => { controller.abort() }
+  }, [environment, fetcher, lookupReady, reloadTick, saveTick, sessionId, tab.visible])
+
+  useEffect(() => {
+    const root = listings['.']
+    if (openedDefault.current || root === undefined || marks === null) return
+    openedDefault.current = true
+    const folders = root.entries.filter(entry => entry.type === 'directory' && entry.name !== '.git')
+      .map(entry => entry.name).sort((left, right) => left.localeCompare(right))
+    const changed = [...marks.keys()]
+    const first = folders.find(name => changed.some(path => path.startsWith(`${name}/`))) ?? folders[0]
+    if (first !== undefined) setExpanded(prev => new Set([...prev, first]))
+  }, [listings, marks])
+
+  // The open file's folders are open, so its row is visible.
+  useEffect(() => {
+    if (selectedPath === null) return
+    const parts = selectedPath.split('/').slice(0, -1)
+    if (parts.length === 0) return
+    setExpanded((prev) => {
+      const folders = parts.map((_, index) => parts.slice(0, index + 1).join('/'))
+      return folders.every(folder => prev.has(folder)) ? prev : new Set([...prev, ...folders])
+    })
+  }, [selectedPath])
 
   const toggleDir = (dirPath: string): void => {
     setExpanded((prev) => {
@@ -278,33 +466,42 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   }
 
   const handleSave = useCallback(async (): Promise<void> => {
-    if (selectedPath === null || saving) return
+    if (shown === null || saving || shown.partial !== undefined) return
+    const { path, draft, version } = shown
     setSaving(true)
     setError(null)
     setSavedNotice(false)
     try {
+      let written: string | undefined
       if (writeFile !== undefined) {
-        await writeFile(sessionId, selectedPath, draftContent, {}, new AbortController().signal)
+        const options = version === undefined ? {} : { expectedVersion: version }
+        written = (await writeFile(sessionId, path, draft, options, new AbortController().signal)).version
       } else {
         const res = await postWorkbenchFile({
           sessionId,
           op: 'write',
-          path: selectedPath,
-          content: draftContent,
+          path,
+          content: draft,
         }, undefined, fetcher)
         if (!res.ok) {
           setError(res.error || t('files.error.save'))
           return
         }
       }
-      setSavedContent(draftContent)
+      // Text typed while the write was in flight stays a draft over the written text.
+      const later = drafts.get(draftKey(path))
+      if (later === undefined || later.text === draft) drafts.delete(draftKey(path))
+      else drafts.set(draftKey(path), { text: later.text, base: draft })
+      setDoc(current => current?.path === path ? { ...current, saved: draft, base: draft, version: written } : current)
       setSavedNotice(true)
+      setSaveTick(tick => tick + 1)
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('files.error.save'))
+      if (cause instanceof StaleFileError) setError(t('files.error.stale'))
+      else setError(cause instanceof Error ? cause.message : t('files.error.save'))
     } finally {
       setSaving(false)
     }
-  }, [draftContent, fetcher, saving, selectedPath, sessionId, t, writeFile])
+  }, [draftKey, drafts, fetcher, saving, sessionId, shown, t, writeFile])
 
   const handleEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
@@ -360,30 +557,78 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
       const renamed = await renameEntry(sessionId, selectedPath, nextPath, new AbortController().signal)
       setRenaming(false)
       setRenameTarget('')
-      setSelectedPath(renamed.path || nextPath)
+      // The renamed file is the same file, so its unsaved edits move with it.
+      const to = renamed.path || nextPath
+      const held = drafts.get(draftKey(selectedPath))
+      if (held !== undefined) {
+        drafts.set(draftKey(to), held)
+        drafts.delete(draftKey(selectedPath))
+      }
+      setSelectedPath(to)
       setReloadTick(tick => tick + 1)
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('files.error.rename'))
+      if (cause instanceof FileExistsError) setError(t('files.error.exists', { path: nextPath }))
+      else setError(cause instanceof Error ? cause.message : t('files.error.rename'))
     }
   }
 
+  const uploadFailure = (cause: unknown): void => {
+    setError(cause instanceof Error ? cause.message : t('files.error.upload'))
+  }
+
   const handleUploadChange = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const file = event.target.files?.[0]
+    // Clearing the field empties its live file list, so the files are copied first.
+    const files = [...event.target.files ?? []]
     event.target.value = ''
-    if (file === undefined || uploadBytes === undefined) return
+    if (files.length === 0 || uploadBytes === undefined) return
     setError(null)
-    try {
-      const buffer = await file.arrayBuffer()
-      const base64 = bytesToBase64(new Uint8Array(buffer))
-      const parentDir = selectedPath !== null && selectedPath.includes('/')
-        ? selectedPath.slice(0, selectedPath.lastIndexOf('/'))
-        : ''
-      const destination = parentDir.length > 0 ? `${parentDir}/${file.name}` : file.name
-      await uploadBytes(sessionId, destination, base64, new AbortController().signal)
-      setReloadTick(tick => tick + 1)
-    } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('files.error.upload'))
+    const folder = uploadFolder.current
+    const clashes: TakenUpload[] = []
+    let uploaded = false
+    for (const file of files) {
+      let base64: string | undefined
+      try {
+        base64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+        await uploadBytes(sessionId, joinPath(folder, file.name), base64, new AbortController().signal)
+        uploaded = true
+      } catch (cause: unknown) {
+        if (cause instanceof FileExistsError && base64 !== undefined) clashes.push({ folder, name: file.name, base64 })
+        else uploadFailure(cause)
+      }
     }
+    if (uploaded) setReloadTick(tick => tick + 1)
+    // An earlier selection may still be uploading or waiting for its answer.
+    if (clashes.length > 0) setTaken(held => [...held, ...clashes])
+  }
+
+  /** Upload under the first numbered name that is free. */
+  const uploadBeside = async (upload: NonNullable<typeof uploadBytes>, file: TakenUpload): Promise<void> => {
+    for (let number = 2; number <= NUMBERED_NAMES; number += 1) {
+      try {
+        const path = joinPath(file.folder, numberedName(file.name, number))
+        await upload(sessionId, path, file.base64, new AbortController().signal)
+        return
+      } catch (cause: unknown) {
+        if (!(cause instanceof FileExistsError)) throw cause
+      }
+    }
+    throw new Error(t('files.error.upload'))
+  }
+
+  const resolveTaken = async (choice: 'replace' | 'keepBoth'): Promise<void> => {
+    const files = taken
+    setTaken([])
+    if (uploadBytes === undefined) return
+    setError(null)
+    for (const file of files) {
+      try {
+        if (choice === 'keepBoth') await uploadBeside(uploadBytes, file)
+        else await uploadBytes(sessionId, joinPath(file.folder, file.name), file.base64, new AbortController().signal, true)
+      } catch (cause: unknown) {
+        uploadFailure(cause)
+      }
+    }
+    setReloadTick(tick => tick + 1)
   }
 
   const handleDownload = async (): Promise<void> => {
@@ -403,26 +648,25 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     }
   }
 
-  const handleDelete = async (): Promise<void> => {
-    if (selectedPath === null) return
+  const handleDelete = async (path: string): Promise<void> => {
     setError(null)
     try {
       if (deleteEntry !== undefined) {
-        await deleteEntry(sessionId, selectedPath, false, new AbortController().signal)
+        await deleteEntry(sessionId, path, false, new AbortController().signal)
       } else {
         const res = await postWorkbenchFile({
           sessionId,
           op: 'delete',
-          path: selectedPath,
+          path,
         }, undefined, fetcher)
         if (!res.ok) {
           setError(res.error || t('files.error.delete'))
           return
         }
       }
+      drafts.delete(draftKey(path))
       setSelectedPath(null)
-      setSavedContent('')
-      setDraftContent('')
+      setDoc(null)
       setReloadTick(tick => tick + 1)
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : t('files.error.delete'))
@@ -441,6 +685,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         return left.name.localeCompare(right.name)
       })
       for (const entry of sorted) {
+        if (entry.name === '.git') continue
         const entryPath = dirPath === '.' ? entry.name : `${dirPath}/${entry.name}`
         if (needle.length === 0 || entryPath.toLowerCase().includes(needle)) {
           out.push({ path: entryPath, name: entry.name, type: entry.type, depth })
@@ -454,231 +699,330 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
     return out
   }, [expanded, filter, listings])
 
+  const startCreate = (mode: 'file' | 'folder', folder: string): void => {
+    setCreateMode(mode)
+    setCreatePath(folder === '' ? '' : `${folder}/`)
+  }
+  const startUpload = (folder: string): void => {
+    uploadFolder.current = folder
+    uploadInputRef.current?.click()
+  }
+  const rootListing = listings['.']
+  // Without a root listing the tree has nothing to keep on screen, so the failure takes its place.
+  const unlisted = rootListing === undefined && (lookupError !== null || (error !== null && !loadingTree))
+    ? lookupError ?? error
+    : null
+  const emptyRoot = rootListing !== undefined && rootListing.entries.every(entry => entry.name === '.git')
+  const treeActions = (folder: string): kit.MenuEntry[] => [
+    { id: 'new-file', label: t('files.newFile'), icon: FilePlus2, onSelect: () => { startCreate('file', folder) } },
+    ...canMakeFolders
+      ? [{ id: 'new-folder', label: t('files.newFolder'), icon: FolderPlus, onSelect: () => { startCreate('folder', folder) } }]
+      : [],
+    ...canUpload ? [{ id: 'upload', label: t('files.upload'), icon: Upload, onSelect: () => { startUpload(folder) } }] : [],
+    { id: 'refresh', label: t('files.refresh'), icon: RefreshCw, onSelect: () => { setReloadTick(tick => tick + 1) } },
+  ]
+  /** Actions for a row act inside its folder; elsewhere they act beside the open file. */
+  const menuFor = (target: HTMLElement): kit.MenuEntry[] => {
+    // A text field keeps the browser's own menu.
+    if (target.closest('input') !== null) return []
+    const row = target.closest<HTMLElement>('[data-tree-path]')
+    const path = row?.dataset['treePath']
+    if (path === undefined) return treeActions(selectedPath === null ? '' : parentOf(selectedPath))
+    return treeActions(row?.dataset['treeType'] === 'directory' ? path : parentOf(path))
+  }
+  const editorValue = useMemo(() => toEditorText(shown?.draft ?? ''), [shown?.draft])
+  const draftLines = useMemo(() => editorValue.split('\n'), [editorValue])
+
   return (
     <div className={css.tabShell} data-workbench-files="">
-      <div className={css.toolbar}>
-        <div className={css.toolbarGroup}>
-          {lookupReady && (
-            <span className={css.branchPill} data-workbench-files-root={environment === undefined ? 'host' : 'environment'}>
-              {environment === undefined ? t('files.rootLabel') : t('files.environmentRoot', { provider: environment.provider, path: environment.workspacePath })}
-            </span>
-          )}
-        </div>
-        <div className={css.toolbarGroup}>
-          <button
-            type="button"
-            className={css.iconBtn}
-            title={t('files.newFile')}
-            aria-label={t('files.newFile')}
-            onClick={() => { setCreateMode('file'); setCreatePath('') }}
-          >
-            <FilePlus2 size={14} />
-          </button>
-          {canMakeFolders && (
-            <button
-              type="button"
-              className={css.iconBtn}
-              title={t('files.newFolder')}
-              aria-label={t('files.newFolder')}
-              onClick={() => { setCreateMode('folder'); setCreatePath('') }}
-            >
-              <FolderPlus size={14} />
-            </button>
-          )}
-          {canUpload && (
+      {deleting !== null && (
+        <ConfirmDialog
+          title={t('files.deleteTitle')}
+          confirmLabel={t('files.delete')}
+          cancelLabel={t('files.createCancel')}
+          closeLabel={t('files.createCancel')}
+          onClose={() => { setDeleting(null) }}
+          onConfirm={() => {
+            setDeleting(null)
+            void handleDelete(deleting)
+          }}
+        >
+          {t('files.deleteConsequence', { path: deleting })}
+        </ConfirmDialog>
+      )}
+      {reverting && shown !== null && (
+        <ConfirmDialog
+          title={t('files.leaveTitle')}
+          confirmLabel={t('files.leaveConfirm')}
+          cancelLabel={t('files.createCancel')}
+          closeLabel={t('files.createCancel')}
+          onClose={() => { setReverting(false) }}
+          onConfirm={() => {
+            setReverting(false)
+            drafts.delete(draftKey(shown.path))
+            setDoc({ ...shown, draft: shown.saved, base: shown.saved })
+          }}
+        >
+          {t('files.leaveConsequence', { path: shown.path })}
+        </ConfirmDialog>
+      )}
+
+      {taken.length > 0 && (
+        <Dialog
+          title={t('files.upload.takenTitle')}
+          closeLabel={t('files.createCancel')}
+          onClose={() => { setTaken([]) }}
+          footer={(
             <>
+              <Button variant="ghost" onClick={() => { setTaken([]) }}>{t('files.createCancel')}</Button>
+              <Button variant="danger-text" onClick={() => { void resolveTaken('replace') }}>{t('files.upload.replace')}</Button>
+              <Button variant="primary" data-autofocus onClick={() => { void resolveTaken('keepBoth') }}>
+                {t('files.upload.keepBoth')}
+              </Button>
+            </>
+          )}
+        >
+          {t('files.upload.takenBody', { files: taken.map(file => joinPath(file.folder, file.name)).join(', ') })}
+        </Dialog>
+      )}
+
+      {environment !== undefined && (
+        <div className={css.contextLine} data-workbench-files-root="environment">
+          {t('files.environmentRoot', { provider: environment.provider, path: environment.workspacePath })}
+        </div>
+      )}
+
+      {unlisted === null && (error ?? lookupError) !== null && <div className={css.errorBanner} role="alert">{error ?? lookupError}</div>}
+
+      <div className={css.filesBody} data-has-file={selectedPath !== null}
+        data-workbench-files-root={environmentState.status === 'host' ? 'host' : undefined}>
+        <kit.ContextMenu items={menuFor}>
+          <div className={css.treePane}>
+            <div className={css.searchRow}>
+              <SearchField
+                className={css.fileSearch ?? ''}
+                value={filter}
+                onChange={setFilter}
+                placeholder={t('files.filterPlaceholder')}
+                ariaLabel={t('files.filterAria')}
+                clearLabel={t('search.clear')}
+              />
+              {/* Touch screens have no right click or menu key. */}
+              <span className={css.touchActions}>
+                <kit.Menu
+                  items={treeActions(selectedPath === null ? '' : parentOf(selectedPath))}
+                  trigger={({ ref, ...trigger }) => (
+                    <Button ref={ref} size="xs" aria-label={t('files.actions')} {...trigger}
+                      icon={<Ellipsis size={16} aria-hidden="true" />} />
+                  )}
+                />
+              </span>
+            </div>
+            {canUpload && (
               <input
                 ref={uploadInputRef}
                 type="file"
+                multiple
                 hidden
                 onChange={(event) => { void handleUploadChange(event) }}
               />
-              <button
-                type="button"
-                className={css.iconBtn}
-                title={t('files.upload')}
-                aria-label={t('files.upload')}
-                onClick={() => { uploadInputRef.current?.click() }}
-              >
-                <Upload size={14} />
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            className={css.iconBtn}
-            title={t('files.refresh')}
-            aria-label={t('files.refresh')}
-            onClick={() => { setReloadTick(tick => tick + 1) }}
-          >
-            <RefreshCw size={14} />
-          </button>
-        </div>
-      </div>
+            )}
 
-      {(error ?? lookupError) !== null && <div className={css.errorBanner} role="alert">{error ?? lookupError}</div>}
+            {createMode !== null && (
+              <form className={css.createBar} onSubmit={(event) => { void handleCreateSubmit(event) }}>
+                <Input
+                  type="text"
+                  autoFocus
+                  className={css.filterInput ?? ''}
+                  value={createPath}
+                  onChange={(event) => { setCreatePath(event.target.value) }}
+                  placeholder={createMode === 'file' ? t('files.createPlaceholderFile') : t('files.createPlaceholderFolder')}
+                  aria-label={createMode === 'file' ? t('files.newFile') : t('files.newFolder')}
+                />
+                <Button type="submit" variant="secondary" size="xs">{t('files.createConfirm')}</Button>
+                <Button size="xs" onClick={() => { setCreateMode(null); setCreatePath('') }}>
+                  {t('files.createCancel')}
+                </Button>
+              </form>
+            )}
 
-      <div className={css.filesBody}>
-        <div className={css.treePane}>
-          <div className={css.filterBar}>
-            <input
-              type="text"
-              className={css.filterInput}
-              value={filter}
-              onChange={(event) => { setFilter(event.target.value) }}
-              placeholder={t('files.filterPlaceholder')}
-              aria-label={t('files.filterAria')}
-            />
+            {unlisted !== null
+              ? (
+                <ErrorState
+                  compact illustration="folder" title={t('files.listErrorTitle')} desc={unlisted} retryLabel={t('files.retry')}
+                  onRetry={() => { setReloadTick(tick => tick + 1) }}
+                />
+              )
+              : loadingTree && Object.keys(listings).length === 0
+                ? <SkeletonRows label={t('files.loading')} />
+                : treeNodes.length === 0
+                  ? filter.trim().length > 0 || !emptyRoot
+                    ? <p className={css.treeNote} tabIndex={0}>{filter.trim().length > 0 ? t('files.noMatches') : t('files.emptyDir')}</p>
+                    : (
+                      <div tabIndex={0}>
+                        <EmptyState
+                          compact illustration="folder" title={t('files.emptyDir')} body={t('files.emptyDirBody')}
+                          action={(
+                            <Button variant="primary" size="sm" onClick={() => { startCreate('file', '') }}>{t('files.newFile')}</Button>
+                          )}
+                          secondary={canUpload
+                            ? <Button size="sm" onClick={() => { startUpload('') }}>{t('files.upload')}</Button>
+                            : undefined}
+                        />
+                      </div>
+                    )
+                  : treeNodes.map((node) => {
+                    const isFolder = node.type === 'directory'
+                    const isOpen = isFolder && expanded.has(node.path)
+                    const mark = isFolder ? undefined : marks?.get(node.path)
+                    return (
+                      <button
+                        key={node.path}
+                        type="button"
+                        className={css.treeItem}
+                        // A file's row has no chevron; its glyph starts where a sibling folder's name would.
+                        style={{ paddingLeft: `${8 + node.depth * 22}px` }}
+                        aria-expanded={isFolder ? isOpen : undefined}
+                        aria-current={selectedPath === node.path || undefined}
+                        data-tree-path={node.path}
+                        data-tree-type={node.type}
+                        onClick={() => {
+                          if (isFolder) toggleDir(node.path)
+                          else setSelectedPath(node.path)
+                        }}
+                      >
+                        {isFolder
+                          ? (
+                            <>
+                              {isOpen ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+                              {isOpen ? <FolderOpen size={14} aria-hidden="true" /> : <Folder size={14} aria-hidden="true" />}
+                            </>
+                          )
+                          : <FileCode2 size={14} aria-hidden="true" />}
+                        <span className={css.treeLabel}>{node.name}</span>
+                        {!isFolder && hasDraft(node.path) && <span className={css.dirtyDot} title={t('files.unsaved')} />}
+                        {mark !== undefined && <span className={css.changeMark} data-mark={mark}>{mark}</span>}
+                      </button>
+                    )
+                  })}
           </div>
-
-          {createMode !== null && (
-            <form className={css.createBar} onSubmit={(event) => { void handleCreateSubmit(event) }}>
-              <input
-                type="text"
-                className={css.filterInput}
-                value={createPath}
-                onChange={(event) => { setCreatePath(event.target.value) }}
-                placeholder={createMode === 'file' ? t('files.createPlaceholderFile') : t('files.createPlaceholderFolder')}
-                aria-label={createMode === 'file' ? t('files.newFile') : t('files.newFolder')}
-              />
-              <button type="submit" className={css.toolbarBtn}>{t('files.createConfirm')}</button>
-              <button
-                type="button"
-                className={css.toolbarBtn}
-                onClick={() => { setCreateMode(null); setCreatePath('') }}
-              >
-                {t('files.createCancel')}
-              </button>
-            </form>
-          )}
-
-          <div className={css.treeScroll}>
-            {loadingTree && Object.keys(listings).length === 0
-              ? <div className={css.emptyState}>{t('files.loading')}</div>
-              : treeNodes.length === 0
-                ? <div className={css.emptyState}>{filter.trim().length > 0 ? t('files.noMatches') : t('files.emptyDir')}</div>
-                : treeNodes.map((node) => {
-                  const isOpen = expanded.has(node.path)
-                  return (
-                    <button
-                      key={node.path}
-                      type="button"
-                      className={css.treeItem}
-                      style={{ paddingLeft: `${8 + node.depth * 14}px` }}
-                      data-selected={selectedPath === node.path ? 'true' : undefined}
-                      onClick={() => {
-                        if (node.type === 'directory') toggleDir(node.path)
-                        else setSelectedPath(node.path)
-                      }}
-                    >
-                      {node.type === 'directory'
-                        ? (
-                          <>
-                            {isOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-                            {isOpen ? <FolderOpen size={14} aria-hidden="true" /> : <Folder size={14} aria-hidden="true" />}
-                          </>
-                        )
-                        : <FileCode2 size={14} aria-hidden="true" />}
-                      <span className={css.treeLabel}>{node.name}</span>
-                    </button>
-                  )
-                })}
-          </div>
-        </div>
+        </kit.ContextMenu>
 
         <div className={css.editorPane}>
           {selectedPath === null
-            ? <div className={css.emptyState}>{t('files.selectFile')}</div>
+            ? unlisted === null && !emptyRoot && (
+              <EmptyState compact illustration="docs" title={t('files.emptyTitle')} body={t('files.selectFile')} />
+            )
             : (
               <>
                 <div className={css.editorHeader}>
+                  <FileCode2 size={14} aria-hidden="true" />
                   <span className={css.editorPath}>
                     {isDirty && <span className={css.dirtyDot} title={t('files.unsaved')} />}
                     <span>{selectedPath}</span>
                   </span>
                   <div className={css.toolbarGroup}>
                     {savedNotice && !isDirty && <span className={css.statusText}>{t('files.saved')}</span>}
-                    <button
-                      type="button"
-                      className={css.toolbarBtn}
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      icon={<Save size={12} aria-hidden="true" />}
                       disabled={!isDirty || saving}
                       onClick={() => { void handleSave() }}
                       data-workbench-file-save=""
                     >
-                      <Save size={12} aria-hidden="true" />
-                      <span>{saving ? t('files.saving') : t('files.save')}</span>
-                    </button>
+                      {saving ? t('files.saving') : t('files.save')}
+                    </Button>
                     {canRename && (
-                      <button
-                        type="button"
-                        className={css.iconBtn}
-                        title={t('files.rename')}
-                        aria-label={t('files.rename')}
-                        onClick={() => { setRenaming(true); setRenameTarget(selectedPath) }}
-                      >
-                        <Pencil size={13} />
-                      </button>
+                      <IconButton icon={Pencil} size="xs" label={t('files.rename')}
+                        onClick={() => { setRenaming(true); setRenameTarget(selectedPath) }} />
                     )}
                     {canDownload && (
-                      <button
-                        type="button"
-                        className={css.iconBtn}
-                        title={t('files.download')}
-                        aria-label={t('files.download')}
-                        onClick={() => { void handleDownload() }}
-                      >
-                        <Download size={13} />
-                      </button>
+                      <IconButton icon={Download} size="xs" label={t('files.download')}
+                        onClick={() => { void handleDownload() }} />
                     )}
                     {canDelete && (
-                      <button
-                        type="button"
-                        className={css.iconBtn}
-                        title={t('files.delete')}
-                        aria-label={t('files.delete')}
-                        onClick={() => { void handleDelete() }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <IconButton icon={Trash2} size="xs" label={t('files.delete')}
+                        onClick={() => { setDeleting(selectedPath) }} />
                     )}
+                    {isDirty && (
+                      <IconButton icon={Undo2} size="xs" label={t('files.revert')} onClick={() => { setReverting(true) }} />
+                    )}
+                    <IconButton icon={X} size="xs" label={t('files.close')} onClick={() => { setSelectedPath(null) }} />
                   </div>
                 </div>
                 {renaming && (
                   <form className={css.createBar} onSubmit={(event) => { void handleRenameSubmit(event) }}>
-                    <input
+                    <Input
                       type="text"
-                      className={css.filterInput}
+                      className={css.filterInput ?? ''}
                       value={renameTarget}
                       onChange={(event) => { setRenameTarget(event.target.value) }}
                       placeholder={t('files.renamePlaceholder')}
                       aria-label={t('files.rename')}
                     />
-                    <button type="submit" className={css.toolbarBtn}>{t('files.renameConfirm')}</button>
-                    <button
-                      type="button"
-                      className={css.toolbarBtn}
-                      onClick={() => { setRenaming(false); setRenameTarget('') }}
-                    >
+                    <Button type="submit" variant="secondary" size="xs">{t('files.renameConfirm')}</Button>
+                    <Button size="xs" onClick={() => { setRenaming(false); setRenameTarget('') }}>
                       {t('files.createCancel')}
-                    </button>
+                    </Button>
                   </form>
                 )}
 
-                {loadingFile
-                  ? <div className={css.emptyState}>{t('files.loadingFile')}</div>
+                {unstored && (
+                  <div className={css.errorBanner} role="status">
+                    {crowding.length === 0
+                      ? t('files.draftHeld')
+                      : t('files.draftFull', { files: crowding.map(key => key.split('\n').at(-1)).join(', ') })}
+                    {crowding.length > 0 && (
+                      <Button variant="secondary" size="xs" onClick={() => {
+                        drafts.makeRoom(crowding, draftKey(shown.path))
+                        setDoc({ ...shown })
+                      }}>
+                        {t('files.draftDrop')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {!loadingFile && shown?.partial !== undefined && (
+                  <div className={css.errorBanner} role="status">
+                    {shown.partial === 0 ? t('files.tooLarge') : t('files.tooLargeReadOnly', { lines: shown.partial })}
+                  </div>
+                )}
+                {shown !== null && shown.base !== shown.saved && (
+                  <div className={css.errorBanner} role="status">{t('files.draftStale')}</div>
+                )}
+                {loadingFile || shown === null || shown.partial === 0
+                  ? <div className={css.emptyState}>{loadingFile && <SkeletonRows label={t('files.loadingFile')} />}</div>
                   : (
-                    <textarea
-                      className={css.editorTextarea}
-                      value={draftContent}
-                      onChange={(event) => {
-                        setDraftContent(event.target.value)
-                        if (savedNotice) setSavedNotice(false)
-                      }}
-                      onKeyDown={handleEditorKeyDown}
-                      aria-label={t('files.editorAria')}
-                      spellCheck={false}
-                      data-workbench-file-editor=""
-                    />
+                    <div className={css.editor}>
+                      <div className={css.editorSheet}>
+                        {/* The hidden copy gives each numbered line the height its text wraps to in the field above it. */}
+                        <div aria-hidden="true">
+                          {draftLines.map((line, index) => (
+                            <div key={index} className={css.editorLine}>
+                              <span className={css.lineNumber}>{index + 1}</span>
+                              <span className={css.lineMirror}>{line === '' ? ' ' : line}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <textarea
+                          className={css.editorTextarea}
+                          value={editorValue}
+                          readOnly={shown.partial !== undefined}
+                          onChange={(event) => {
+                            const draft = applyEditorText(shown.draft, event.target.value)
+                            if (draft === shown.saved) drafts.delete(draftKey(shown.path))
+                            else drafts.set(draftKey(shown.path), { text: draft, base: shown.base })
+                            setDoc({ ...shown, draft, base: draft === shown.saved ? shown.saved : shown.base })
+                            if (savedNotice) setSavedNotice(false)
+                          }}
+                          onKeyDown={handleEditorKeyDown}
+                          aria-label={t('files.editorAria')}
+                          spellCheck={false}
+                          data-workbench-file-editor=""
+                        />
+                      </div>
+                    </div>
                   )}
               </>
             )}
@@ -695,7 +1039,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
  */
 export function WorkspaceFilesTitle(props: PropsRuntime<'sidebar.right.pane.tab.title'> & PropsLocale<typeof NS>): ReactNode {
   const { t } = props
-  return <><FileCode2 size={14} aria-hidden="true" /><span>{t('tab.files')}</span></>
+  return <><Folder size={16} aria-hidden="true" /><span>{t('tab.files')}</span></>
 }
 
 /**
@@ -706,15 +1050,14 @@ export function WorkspaceFilesTitle(props: PropsRuntime<'sidebar.right.pane.tab.
 export function EditDocumentAction(props: EditDocumentActionProps): ReactNode {
   const { sessionId, absolutePath, openInFilesEditor, t } = props
   return (
-    <button
-      type="button"
-      className={css.toolbarBtn}
+    <Button
+      size="xs"
+      icon={<Pencil size={12} aria-hidden="true" />}
       title={t('files.action.editTooltip')}
       aria-label={t('files.action.editTooltip')}
       onClick={() => { openInFilesEditor(sessionId, absolutePath) }}
     >
-      <Pencil size={12} aria-hidden="true" />
-      <span>{t('files.action.edit')}</span>
-    </button>
+      {t('files.action.edit')}
+    </Button>
   )
 }

@@ -26,7 +26,7 @@ const dirs: string[] = []
 afterEach(async () => { for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true }) })
 
 async function freshDbPath(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-'))
   dirs.push(dir)
   return join(dir, 'storage.db')
 }
@@ -49,6 +49,57 @@ const DESCRIPTOR: KvUnitDescriptor = {
 }
 
 describe('sqlite backend specifics', () => {
+  it('takes over saved reminders once, so a deleted one never returns', async () => {
+    const path = join(await freshDbPath(), '..', 'orsus.sqlite')
+    const dump = (id: string) => JSON.stringify({ unit: { name: 'schedule', version: 1 }, global: null, tables: { tasks: { [id]: { id } } } })
+    const schedule: KvUnitDescriptor = { name: 'schedule', version: 1, tables: ['tasks'], hasGlobal: false }
+    await writeFile(join(path, '..', 'schedule.json'), dump('daily'))
+    const first = backendAt(path)
+    const unit = await first.kv.open(schedule)
+    expect(await unit.loadAll()).toMatchObject({ tables: { tasks: { daily: { id: 'daily' } } } })
+    await unit.deleteRecord('tasks', 'daily')
+    await first.close()
+
+    await writeFile(join(path, '..', 'schedule.json'), dump('from-the-old-file'))
+    const second = backendAt(path)
+    expect((await (await second.kv.open(schedule)).loadAll()).tables['tasks']).toEqual({})
+    await second.close()
+  })
+
+  it('takes over reminders that orsus web saved beside a database that Desktop already used, and keeps both', async () => {
+    const path = join(await freshDbPath(), '..', 'orsus.sqlite')
+    const schedule: KvUnitDescriptor = { name: 'schedule', version: 1, tables: ['tasks'], hasGlobal: false }
+    const feeds: KvUnitDescriptor = { name: 'feed_subscriptions', version: 1, tables: ['subscriptions'], hasGlobal: false }
+    const desktop = backendAt(path)
+    const used = await desktop.kv.open(schedule)
+    await used.putRecord('tasks', 'desktop', { from: 'desktop' })
+    await used.putRecord('tasks', 'shared', { from: 'desktop' })
+    await desktop.kv.open(feeds)
+    await desktop.close()
+
+    const dump = (name: string, table: string, records: Record<string, unknown>, version = 1) =>
+      writeFile(join(path, '..', `${name}.json`), JSON.stringify({ unit: { name, version }, global: null, tables: { [table]: records } }))
+    await dump('schedule', 'tasks', { web: { from: 'web' }, shared: { from: 'web' } })
+    await dump('feed_subscriptions', 'subscriptions', { news: { source: 'news' } })
+    const upgraded = backendAt(path)
+    expect((await (await upgraded.kv.open(schedule)).loadAll()).tables['tasks'])
+      .toEqual({ desktop: { from: 'desktop' }, shared: { from: 'desktop' }, web: { from: 'web' } })
+    expect((await (await upgraded.kv.open(feeds)).loadAll()).tables['subscriptions']).toEqual({ news: { source: 'news' } })
+    await upgraded.close()
+  })
+
+  it('leaves a saved file alone when its unit version differs from the stored one', async () => {
+    const path = join(await freshDbPath(), '..', 'orsus.sqlite')
+    const schedule: KvUnitDescriptor = { name: 'schedule', version: 2, tables: ['tasks'], hasGlobal: false }
+    const first = backendAt(path)
+    await first.kv.open(schedule)
+    await first.close()
+    await writeFile(join(path, '..', 'schedule.json'), JSON.stringify({ unit: { name: 'schedule', version: 1 }, global: null, tables: { tasks: { old: {} } } }))
+    const second = backendAt(path)
+    expect((await (await second.kv.open(schedule)).loadAll()).tables['tasks']).toEqual({})
+    await second.close()
+  })
+
   it('quarantines all units after rollback failure and recovers only after reopening the backend', async () => {
     const path = await freshDbPath()
     const backend = backendAt(path)
@@ -309,7 +360,7 @@ describe('sqlite backend specifics', () => {
 
   it('propagates filesystem errors other than an existing database file', async () => {
     if (process.platform === 'win32') return
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-'))
     dirs.push(dir)
     await chmod(dir, 0o500)
     const backend = backendAt(join(dir, 'storage.db'))
@@ -372,7 +423,7 @@ describe('sqlite backend specifics', () => {
   })
 
   it('migrates a v1 database to v2 with a pre-migration backup and zero data loss', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-migrate-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-migrate-'))
     dirs.push(dir)
     const path = join(dir, 'orsus.sqlite')
     const legacyDb = new DatabaseSync(path)
@@ -434,7 +485,7 @@ describe('sqlite backend specifics', () => {
   })
 
   it('rolls back and restores the pre-migration backup file when a migration step throws', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-rollback-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-rollback-'))
     dirs.push(dir)
     const path = join(dir, 'orsus.sqlite')
     const legacyDb = new DatabaseSync(path)
@@ -482,7 +533,7 @@ describe('sqlite backend specifics', () => {
   })
 
   it('refuses future schema versions and incomplete migration registries without creating backups', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-future-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-future-'))
     dirs.push(dir)
     const futurePath = join(dir, 'future.sqlite')
     const futureDb = new DatabaseSync(futurePath)
@@ -518,7 +569,7 @@ describe('sqlite backend specifics', () => {
   })
 
   it('migrates a populated sibling cantilune.sqlite (including WAL data) when orsus.sqlite does not yet exist', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-legacy-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-legacy-'))
     dirs.push(dir)
     const legacyPath = join(dir, 'cantilune.sqlite')
     const legacyBackend = new SqliteStorageBackend(new Config({ path: legacyPath }))
@@ -542,7 +593,7 @@ describe('sqlite backend specifics', () => {
   })
 
   it('merges missing rows from sibling cantilune.sqlite and dsh.sqlite into an existing orsus.sqlite without overwriting newer edits', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-merge-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-merge-'))
     dirs.push(dir)
 
     // Pre-initialize orsus.sqlite with a newer edit for 'shared' and an exclusive 'local-only' row.
@@ -609,7 +660,7 @@ describe('sqlite backend specifics', () => {
   })
 
   it('imports missing entries from legacy sibling storages/*.json dumps idempotently without overwriting existing rows', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-json-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-json-'))
     dirs.push(dir)
     const orsusPath = join(dir, 'orsus.sqlite')
 
@@ -668,7 +719,7 @@ describe('sqlite backend specifics', () => {
   })
 
   it('reconciles workspace registry order, duplicate paths, disjoint sessionIds, and archived/pinned lists after legacy JSON merge', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-storage-sqlite-ws-reconcile-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-storage-sqlite-ws-reconcile-'))
     dirs.push(dir)
     const orsusPath = join(dir, 'orsus.sqlite')
 

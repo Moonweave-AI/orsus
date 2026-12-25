@@ -84,7 +84,7 @@ type WorkforceState =
 
 ### Packaging
 
-New experimental packages: `agent-bus` (`ctx.agentBus`, `tool-agent-bus`), `org` (`ctx.org`), `task-market` (project-graph extension and tools), `rituals` (`ctx.rituals`), `budget` (`ctx.budget`), and `workforce` (`ctx.workforce`, `tool-workforce` with drafting operations only). An `org-profile` bundle composes them after `dsh-base`.
+New experimental packages: `agent-bus` (`ctx.agentBus`, `tool-agent-bus`), `org` (`ctx.org`), `task-market` (project-graph extension and tools), `rituals` (`ctx.rituals`), `budget` (`ctx.budget`), and `workforce` (`ctx.workforce`, `tool-workforce` with drafting operations only). An `org-profile` bundle composes them after `orsus-base`.
 
 ## Alternatives considered
 

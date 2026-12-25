@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/session-start-checkpoint/guide.md
+/:
+  en: 61d64a2a146bfa79
+  zh: 0adcdd6a115f365c
+/sessions-save-a-checkpoint-when-they-start:
+  en: b98bdb69799738ba
+  zh: 033251233d146c96
+/sessions-save-a-checkpoint-when-they-start/change:
+  en: 257a98858ae12cbe
+  zh: 3171aae6b5dc9652
+/sessions-save-a-checkpoint-when-they-start/migration:
+  en: 0ee410c08f77fc9c
+  zh: 59ddd435cc35f682

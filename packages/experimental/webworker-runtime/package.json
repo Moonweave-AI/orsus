@@ -30,6 +30,7 @@
   "dependencies": {
     "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@noble/hashes": "^2.4.0",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@yarnpkg/parsers": "^3.1.0",
     "acorn": "^8.18.0",
     "buffer": "^6.0.3",
@@ -70,6 +71,8 @@
     "lib/index.js",
     "lib/worker.js",
     "lib/client.js",
+    "lib/sqlite3.wasm",
+    "lib/sqlite-wasm.LICENSE.md",
     "lib/types/**/*.d.ts"
   ]
 }

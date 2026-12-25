@@ -16,7 +16,7 @@ export interface IntelligentUiLabels {
   readonly streamingHint: string
   /** Badge label for Mermaid diagram artifacts. */
   readonly diagramBadge: string
-  /** Badge label for SVG graphic artifacts. */
+  /** Badge label for SVG drawings. */
   readonly svgBadge: string
   /** Badge label for sandboxed HTML interactive artifacts. */
   readonly htmlBadge: string
@@ -98,6 +98,10 @@ export interface IntelligentUiLabels {
   readonly htmlReset: string
   /** Notice shown when a nested layout exceeds maximum recursion depth. */
   readonly nestedLimitNotice: string
+  /** Count of additional rows or diff lines currently hidden below the fold. */
+  readonly hiddenRows: (count: number) => string
+  /** Button label to reveal the next batch of hidden table or diff rows. */
+  readonly showMoreRows: string
 }
 
 /** Simplified Chinese dictionary for Intelligent UI surfaces. */
@@ -107,7 +111,7 @@ export const intelligentUiZh: IntelligentUiLabels = {
   streamingCard: '正在生成交互视图…',
   streamingHint: '内容流式传输完成后将自动呈现',
   diagramBadge: '图表',
-  svgBadge: 'SVG 图形',
+  svgBadge: '图形',
   htmlBadge: 'HTML 预览',
   htmlSandboxTitle: '沙箱 HTML 预览',
   renderFallback: '无法预览此内容，已切换为源代码视图。',
@@ -148,6 +152,8 @@ export const intelligentUiZh: IntelligentUiLabels = {
   htmlCollapse: '收起',
   htmlReset: '重置',
   nestedLimitNotice: '已达到嵌套布局最大深度',
+  hiddenRows: count => `还有 ${count} 行未显示`,
+  showMoreRows: '显示更多',
 }
 
 /** English dictionary for Intelligent UI surfaces. */
@@ -157,7 +163,7 @@ export const intelligentUiEn: IntelligentUiLabels = {
   streamingCard: 'Generating interactive view…',
   streamingHint: 'The interactive card will appear as soon as data settles',
   diagramBadge: 'Diagram',
-  svgBadge: 'SVG Graphic',
+  svgBadge: 'Drawing',
   htmlBadge: 'HTML Preview',
   htmlSandboxTitle: 'Sandboxed HTML preview',
   renderFallback: 'Preview unavailable; showing source code instead.',
@@ -198,6 +204,8 @@ export const intelligentUiEn: IntelligentUiLabels = {
   htmlCollapse: 'Collapse',
   htmlReset: 'Reset',
   nestedLimitNotice: 'Maximum nested layout depth reached',
+  hiddenRows: count => `${count} more rows hidden`,
+  showMoreRows: 'Show more',
 }
 
 /**
@@ -226,6 +234,17 @@ const DOMAIN_BRAND_TABLE: ReadonlyArray<readonly [RegExp, DomainBrandInfo]> = [
 ]
 
 /**
+ * Build generic brand metadata from a plain title without domain matching.
+ * @param fallbackTitle - Optional title or label used for the monogram.
+ * @returns Generic brand metadata with neutral tone.
+ */
+export function genericTitleBrand(fallbackTitle?: string): DomainBrandInfo {
+  const clean = fallbackTitle?.trim() ?? ''
+  const monogram = clean.charAt(0).toUpperCase() || 'W'
+  return { name: clean || 'web', monogram, tone: 'generic' }
+}
+
+/**
  * Resolve brand metadata for a URL or hostname.
  * @param urlOrHost - Full HTTP(S) URL or bare domain string.
  * @returns Matched brand metadata and normalized hostname.
@@ -233,9 +252,16 @@ const DOMAIN_BRAND_TABLE: ReadonlyArray<readonly [RegExp, DomainBrandInfo]> = [
 export function resolveDomainBrand(urlOrHost: string): { readonly host: string; readonly brand: DomainBrandInfo } {
   let host = urlOrHost.trim()
   try {
-    host = new URL(urlOrHost).hostname
+    const parsed = new URL(urlOrHost)
+    if (parsed.username !== '' || parsed.password !== '') {
+      return { host: '', brand: { name: 'web', monogram: 'W', tone: 'generic' } }
+    }
+    host = parsed.hostname
   } catch {
     // Bare hostname inputs are not full URLs; strip leading protocol/path fragments defensively.
+    if (host.includes('@')) {
+      return { host: '', brand: { name: 'web', monogram: 'W', tone: 'generic' } }
+    }
     host = host.replace(/^https?:\/\//i, '').split(/[/?#]/u)[0] ?? host
   }
   const normalized = host.replace(/^www\./i, '')

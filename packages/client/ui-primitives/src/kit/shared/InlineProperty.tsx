@@ -1,4 +1,5 @@
 /* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
+import { Button } from '../../Button.tsx'
 import { PersonAvatar } from '../../ds/Avatar.tsx'
 import { Badge } from '../Badge.tsx'
 import { cx } from '../cx.ts'
@@ -115,10 +116,10 @@ export function InlineProperty(p: InlinePropertyProps) {
     const str = p.kind === 'text' ? p.value : p.value == null ? '' : String(p.value)
     body = editing ? <InlineText autoFocus selectAll value={str} className={css.ipEdit} ariaLabel={p.label}
       onCommit={(v) => { setEditing(false); if (p.kind === 'text') p.onChange(v.trim()); else { const n = v.trim() === '' ? null : Number(v); p.onChange(n != null && Number.isNaN(n) ? p.value : n) } }} onCancel={() =>{  setEditing(false) }} />
-      : <button type="button" className={css.ipVal} disabled={p.readOnly} onClick={() =>{  setEditing(true) }}>{p.display ?? (str ? <>{str}{p.kind === 'number' && p.unit ? <span className={css.c3}> {p.unit}</span> : null}</> : empty)}</button>
+      : <button type="button" className={css.ipVal} aria-label={`${p.label} · ${str || ph}`} disabled={p.readOnly} onClick={() =>{  setEditing(true) }}>{p.display ?? (str ? <>{str}{p.kind === 'number' && p.unit ? <span className={css.c3}> {p.unit}</span> : null}</> : empty)}</button>
   } else if (p.kind === 'date') {
     body = <><button ref={ref} type="button" className={css.ipVal} disabled={p.readOnly} aria-haspopup="dialog" aria-expanded={open} onClick={(e) =>{ e.stopPropagation(); setOpen(o => !o) }}>{p.display ?? (p.value ?? empty)}</button>
-      <Popover anchor={ref} open={open} onClose={() =>{  setOpen(false) }} width={248} role="menu" label={p.label}><DatePicker {...(p.locale === undefined ? {} : { locale: p.locale })} value={p.value} onPick={(iso) => { p.onChange(iso); setOpen(false) }} /><div style={{ padding: '4px 4px 0' }}>{p.value && <button type="button" className={cx(css.dpkClear, css.tCaption, css.c2)} onClick={() => { p.onChange(null); setOpen(false) }}>{t('clearDate')}</button>}</div></Popover></>
+      <Popover anchor={ref} open={open} onClose={() =>{  setOpen(false) }} width={248} role="menu" label={p.label}><DatePicker {...(p.locale === undefined ? {} : { locale: p.locale })} value={p.value} onPick={(iso) => { p.onChange(iso); setOpen(false) }} /><div style={{ padding: '4px 4px 0' }}>{p.value && <Button size="xs" onClick={() => { p.onChange(null); setOpen(false) }}>{t('clearDate')}</Button>}</div></Popover></>
   } else if (p.kind === 'person') {
     const people: PersonPickerItem[] = p.options.map(o => ({
       id: o.id,
@@ -136,6 +137,7 @@ export function InlineProperty(p: InlinePropertyProps) {
         ref={tp.ref}
         type="button"
         className={css.ipVal}
+        aria-label={[p.label, ...tp.selected.map(person => person.name)].join(' · ')}
         disabled={p.readOnly}
         aria-readonly={p.readOnly || undefined}
         onClick={p.readOnly ? undefined : tp.onClick}
@@ -185,7 +187,7 @@ export function InlineProperty(p: InlinePropertyProps) {
     const val = p.value ? [p.value] : []
     const chosen = val.map(id => p.options.find(o => o.id === id)).filter(Boolean) as InlineOption[]
     body = <Picker disabled={p.readOnly} searchable={p.options.length > 6} value={val} onChange={(v) =>{ p.onChange(v[0] as string) }} options={p.options} width={260} matchWidth={false}
-      trigger={tp => <button ref={tp.ref} type="button" className={css.ipVal} disabled={p.readOnly} aria-readonly={p.readOnly || undefined} onClick={p.readOnly ? undefined : tp.onClick} aria-haspopup="listbox" aria-expanded={tp.open}>{p.display ?? (chosen.length ? <span className={css.ipChips}>{chosen.map(o => <span key={o.id} className={css.ipChip}>{o.art}{o.label}</span>)}</span> : empty)}</button>} />
+      trigger={tp => <button ref={tp.ref} type="button" className={css.ipVal} aria-label={[p.label, ...chosen.length > 0 ? chosen.map(o => o.label) : val].join(' · ')} disabled={p.readOnly} aria-readonly={p.readOnly || undefined} onClick={p.readOnly ? undefined : tp.onClick} aria-haspopup="listbox" aria-expanded={tp.open}>{p.display ?? (chosen.length ? <span className={css.ipChips}>{chosen.map(o => <span key={o.id} className={css.ipChip}>{o.art}{o.label}</span>)}</span> : empty)}</button>} />
   }
   return p.hideLabel ? <div className={cx(css.v, css.ipV)}>{body}</div> : <><span className={css.k}>{p.label}</span><div className={cx(css.v, css.ipV)}>{body}</div></>
 }

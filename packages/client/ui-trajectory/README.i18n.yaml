@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-trajectory/README.md
 /:
-  en: b9065ee3da8927c2
-  zh: 36a38fa86d552b46
+  en: b26d0e7637351d06
+  zh: 07ddb08e582e25a0
 /moonweaveai-orsus-client-ui-trajectory:
-  en: c768af505b193615
-  zh: 9d19d3d50fb93af7
+  en: 761f62781edc4357
+  zh: 0d3865ab8c2adb8e
 /moonweaveai-orsus-client-ui-trajectory/summary:
   en: dc75677138d05dc6
   zh: 6e11553a5caf4716
@@ -33,8 +33,8 @@
   en: 1a2927db8d95cb27
   zh: 286ed20beb224d9e
 /moonweaveai-orsus-client-ui-trajectory/further-exploration:
-  en: a324740cfbe62c1e
-  zh: 53077c3ffc69b510
+  en: 2949dca6bc0679ce
+  zh: 954d6283b0e814ff
 /moonweaveai-orsus-client-ui-trajectory/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a

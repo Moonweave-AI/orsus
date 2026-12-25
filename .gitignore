@@ -20,6 +20,8 @@ coverage/
 .oxlint-contract-*/
 .oxlintrc.contract-*.json
 oxlint-contract-*.ts
+/packages/typert/generator/tests/.generated-model-*/
+/website/.vitepress/config.ts.timestamp-*.mjs
 .humanize/
 tmp/
 .claude/commands/
@@ -41,7 +43,7 @@ memory-system/**/.pytest_cache/
 apps/web/dist/
 .artifacts/
 .orsus-build/
-.dsh-report/
+.orsus-report/
 .playwright-mcp/
 .orig
 .worktrees/

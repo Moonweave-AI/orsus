@@ -6,10 +6,10 @@
 - Model trigger fully in viewport: true
 - Click areas disjoint: true
 
-## Content-driven model collapse
+## Long model name in a narrow line
 
-- Model icon replaces text above a 360px row: true
-- Compact controls share a line and stay within the row: true
-- Shorter model restores text at the same width: true
-- Widening restores model text: true
-- Removing the plan chip restores model text: true
+- The name is shortened, never replaced by an icon: true
+- The controls share one line and stay within it: true
+- A shorter name shows in full at the same width: true
+- Widening shows the long name in full: true
+- Turning Plan mode off leaves the line as it is: true

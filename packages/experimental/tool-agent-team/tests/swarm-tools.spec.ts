@@ -45,7 +45,7 @@ async function setup(script: ConstructorParameters<typeof MockAdapter>[0]) {
   contexts.add(ctx)
   await mountAgentLoopTestDependencies(ctx)
   await mountWorkingDirectoryFixture(ctx)
-  const storageRoot = mkdtempSync(join(tmpdir(), 'dsh-swarm-tools-'))
+  const storageRoot = mkdtempSync(join(tmpdir(), 'orsus-swarm-tools-'))
   roots.push(storageRoot)
   await ctx.plugin(JsonlSessionPersistence, { root: storageRoot })
   await ctx.plugin(TestSessionQuery)
@@ -166,7 +166,7 @@ describe('tool-agent-team swarm tools and effect attestations', () => {
       objective: 'Add unit tests for all 15 views',
       constraints: ['Zero hardcoded strings'],
       key_facts: ['Vitest jsdom suite is configured'],
-      artifact_paths: ['packages/experimental/client-ui-agent-team/src/client/SwarmWorkbench.tsx'],
+      artifact_paths: ['packages/experimental/client-ui-agent-team/src/client/SwarmPage.tsx'],
       dropped_noise_summary: 'Dropped 9 exploratory shell outputs',
     })
     expect(handoffRes.isError, text(handoffRes)).toBe(false)

@@ -138,6 +138,44 @@ export interface ShadowReadComparisonResult {
   readonly shadowLatencyMs: number
 }
 
+interface EmbeddingSpaceDbRow {
+  tenant_id: string
+  embedding_space_id: string
+  model_id: string
+  model_revision: string
+  tokenizer_revision: string
+  dimensions: number
+  storage_type: EmbeddingStorageType
+  pooling: string
+  normalize: boolean
+  query_template_version: string
+  document_template_version: string
+  max_input_tokens: number
+  output_dtype: EmbeddingSpaceRecord['outputDtype']
+  distance_metric: EmbeddingSpaceRecord['distanceMetric']
+  status: EmbeddingSpaceRecord['status']
+}
+
+function mapEmbeddingSpaceRow(row: EmbeddingSpaceDbRow): EmbeddingSpaceRecord {
+  return {
+    tenantId: row.tenant_id,
+    embeddingSpaceId: row.embedding_space_id,
+    modelId: row.model_id,
+    modelRevision: row.model_revision,
+    tokenizerRevision: row.tokenizer_revision,
+    dimensions: row.dimensions,
+    storageType: row.storage_type,
+    pooling: row.pooling,
+    normalize: row.normalize,
+    queryTemplateVersion: row.query_template_version,
+    documentTemplateVersion: row.document_template_version,
+    maxInputTokens: row.max_input_tokens,
+    outputDtype: row.output_dtype,
+    distanceMetric: row.distance_metric,
+    status: row.status,
+  }
+}
+
 /**
  * Repository owning real ParadeDB BM25 lexical search (`pg_search`), pgvector space-isolated
  * HNSW with bounded candidate reranking and dual-index
@@ -192,23 +230,7 @@ export class SearchRepository {
     }
 
     return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const res = await client.query<{
-        tenant_id: string
-        embedding_space_id: string
-        model_id: string
-        model_revision: string
-        tokenizer_revision: string
-        dimensions: number
-        storage_type: EmbeddingStorageType
-        pooling: string
-        normalize: boolean
-        query_template_version: string
-        document_template_version: string
-        max_input_tokens: number
-        output_dtype: EmbeddingSpaceRecord['outputDtype']
-        distance_metric: EmbeddingSpaceRecord['distanceMetric']
-        status: EmbeddingSpaceRecord['status']
-      }>(
+      const res = await client.query<EmbeddingSpaceDbRow>(
         `INSERT INTO memory.embedding_spaces (
            tenant_id, embedding_space_id, model_id, model_revision, tokenizer_revision,
            dimensions, storage_type, pooling, normalize,
@@ -253,23 +275,7 @@ export class SearchRepository {
           { embeddingSpaceId: input.embeddingSpaceId },
         )
       }
-      return {
-        tenantId: row.tenant_id,
-        embeddingSpaceId: row.embedding_space_id,
-        modelId: row.model_id,
-        modelRevision: row.model_revision,
-        tokenizerRevision: row.tokenizer_revision,
-        dimensions: row.dimensions,
-        storageType: row.storage_type,
-        pooling: row.pooling,
-        normalize: row.normalize,
-        queryTemplateVersion: row.query_template_version,
-        documentTemplateVersion: row.document_template_version,
-        maxInputTokens: row.max_input_tokens,
-        outputDtype: row.output_dtype,
-        distanceMetric: row.distance_metric,
-        status: row.status,
-      }
+      return mapEmbeddingSpaceRow(row)
     })
   }
 
@@ -536,8 +542,9 @@ export class SearchRepository {
       ? toUtcDate(input.recordedTo, 'recordedTo')
       : null
 
-    await this.#conn.withTenantTransaction(ctx, async (client) => {
-      await client.query(
+    // One revision chunk holds one row, and the writer of its first version chose the row's id.
+    return await this.#conn.withTenantTransaction(ctx, async (client) => {
+      const stored = await client.query<{ doc_id: string }>(
         `INSERT INTO memory.search_documents (
            doc_id, tenant_id, scope_id, object_type, object_id, object_revision, chunk_index,
            title, search_text, search_text_code, entity_ids, status, epistemic_status,
@@ -548,7 +555,7 @@ export class SearchRepository {
            $8, $9, $10, $11::text[], $12, $13,
            $14, $15, $16, $17, clock_timestamp()
          )
-         ON CONFLICT (doc_id) DO UPDATE SET
+         ON CONFLICT (tenant_id, object_type, object_id, object_revision, chunk_index) DO UPDATE SET
            title = EXCLUDED.title,
            search_text = EXCLUDED.search_text,
            search_text_code = EXCLUDED.search_text_code,
@@ -559,7 +566,8 @@ export class SearchRepository {
            valid_to = EXCLUDED.valid_to,
            recorded_from = EXCLUDED.recorded_from,
            recorded_to = EXCLUDED.recorded_to,
-           updated_at = clock_timestamp()`,
+           updated_at = clock_timestamp()
+         RETURNING doc_id`,
         [
           docId,
           ctx.tenantId,
@@ -580,8 +588,8 @@ export class SearchRepository {
           recordedTo,
         ],
       )
+      return stored.rows[0]?.doc_id ?? docId
     })
-    return docId
   }
 
   /**
@@ -653,43 +661,11 @@ export class SearchRepository {
    */
   async listEmbeddingSpaces(ctx: TenantContext): Promise<EmbeddingSpaceRecord[]> {
     return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const res = await client.query<{
-        tenant_id: string
-        embedding_space_id: string
-        model_id: string
-        model_revision: string
-        tokenizer_revision: string
-        dimensions: number
-        storage_type: EmbeddingStorageType
-        pooling: string
-        normalize: boolean
-        query_template_version: string
-        document_template_version: string
-        max_input_tokens: number
-        output_dtype: EmbeddingSpaceRecord['outputDtype']
-        distance_metric: EmbeddingSpaceRecord['distanceMetric']
-        status: EmbeddingSpaceRecord['status']
-      }>(
+      const res = await client.query<EmbeddingSpaceDbRow>(
         'SELECT * FROM memory.embedding_spaces WHERE tenant_id = $1 ORDER BY embedding_space_id ASC',
         [ctx.tenantId],
       )
-      return res.rows.map(row => ({
-        tenantId: row.tenant_id,
-        embeddingSpaceId: row.embedding_space_id,
-        modelId: row.model_id,
-        modelRevision: row.model_revision,
-        tokenizerRevision: row.tokenizer_revision,
-        dimensions: row.dimensions,
-        storageType: row.storage_type,
-        pooling: row.pooling,
-        normalize: row.normalize,
-        queryTemplateVersion: row.query_template_version,
-        documentTemplateVersion: row.document_template_version,
-        maxInputTokens: row.max_input_tokens,
-        outputDtype: row.output_dtype,
-        distanceMetric: row.distance_metric,
-        status: row.status,
-      }))
+      return res.rows.map(mapEmbeddingSpaceRow)
     })
   }
 

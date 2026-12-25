@@ -1,0 +1,47 @@
+/* One row above the transcript, aligned to the chat column; the transcript keeps its own top padding. */
+.banner {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(100% - 48px, var(--dsw-chat-content-width, 768px));
+  margin-block: calc(var(--dsw-chat-transcript-pad-block, 16px) + 8px) calc(26px - var(--dsw-chat-transcript-pad-block, 16px));
+  margin-inline: auto;
+  padding: 12px 16px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-info-bg);
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+}
+
+.banner > svg { flex: none; }
+
+.copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title { color: var(--dsw-text-1); font-weight: 500; }
+
+.text {
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+}
+
+/* A contributed caption replaces the default one; an empty one takes no line. */
+.note:empty {
+  display: none;
+}
+
+.note:not(:empty) + .text {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .banner { width: calc(100% - 30px); }
+}

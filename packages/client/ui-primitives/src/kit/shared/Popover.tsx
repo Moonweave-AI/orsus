@@ -1,10 +1,15 @@
 /** Portal popover anchored to an element, and the Dropdown button built on it. */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { useOverlayDocument, windowOf } from '../../overlay-document.ts'
 import { cx } from '../cx.ts'
 import css from '../kit.module.css'
+import { isComposingKey } from '../../keyboard-composition.ts'
 
-const ITEMS = '[role="menuitem"]:not([data-s="disabled"]),[role="option"]:not([data-s="disabled"])'
+const MENU_ROLES = '[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]'
+const ITEMS = '[role="menuitem"]:not([data-s="disabled"]):not([data-menu-back]),[role="menuitemradio"]:not([data-s="disabled"]):not([data-menu-back]),[role="menuitemcheckbox"]:not([data-s="disabled"]):not([data-menu-back]),[role="option"]:not([data-s="disabled"])'
+const OVERLAY_LAYERS = '[data-popover-portal], [role="dialog"][aria-modal="true"]'
+const EDITABLE_FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 
 /** Props of {@link Popover}. */
 export interface PopoverProps {
@@ -25,42 +30,49 @@ export interface PopoverProps {
 
 /**
  * Popover anchored to an element. It flips above when it would overflow; arrow keys, Home and End move focus between items;
- * Escape and outside pointer presses close it, and Escape returns focus to the anchor.
+ * outside pointer presses close it; Escape returns one submenu level, then closes it and returns focus to the anchor.
  * @param props - anchor, open state, close handler, alignment, size and content.
  * @returns the portal element, or null while closed.
  */
 export function Popover({ anchor, open, onClose, align = 'start', width, matchWidth, children, role = 'menu', label, numberKeys }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const scrimRef = useRef<HTMLDivElement>(null)
+  const pressInside = useRef<PointerEvent | null>(null)
+  const overlayDocument = useOverlayDocument()
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const [pos, setPos] = useState<{ top: number; left: number; w: number | undefined; origin: string } | null>(null)
   useLayoutEffect(() => {
     if (!open || anchor.current === null || ref.current === null) return
+    const view = windowOf(anchor.current)
     const place = () => {
       if (anchor.current === null || ref.current === null) return
       const a = anchor.current.getBoundingClientRect()
-      const p = ref.current.getBoundingClientRect()
-      const maxW = Math.max(120, innerWidth - 16)
       const rawW = matchWidth === true ? a.width : width
-      const w = rawW === undefined ? undefined : Math.min(rawW, maxW)
-      const popWidth = Math.min(w ?? p.width, maxW)
-      const left = Math.max(8, Math.min(align === 'end' ? a.right - popWidth : a.left, innerWidth - popWidth - 8))
+      const w = rawW === undefined ? undefined : Math.min(rawW, Math.max(0, view.innerWidth - 16))
+      // Layout size: the opening animation scales the rendered box.
+      const popWidth = w ?? ref.current.offsetWidth
+      const height = ref.current.offsetHeight
+      const left = Math.max(8, Math.min(align === 'end' ? a.right - popWidth : a.left, view.innerWidth - popWidth - 8))
       const below = a.bottom + 4
-      const flip = below + p.height > innerHeight - 8 && a.top - 4 - p.height > 8
-      const top = Math.max(8, flip ? a.top - 4 - p.height : below)
+      const flip = below + height > view.innerHeight - 8 && a.top > view.innerHeight - a.bottom
+      const top = Math.max(8, Math.min(flip ? a.top - 4 - height : below, view.innerHeight - height - 8))
       setPos({ top, left, w, origin: `${flip ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}` })
     }
+    // Moving between menu levels changes the popover's size while it stays open.
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place)
+    observer?.observe(ref.current)
+    observer?.observe(anchor.current)
     place()
-    addEventListener('resize', place)
-    addEventListener('scroll', place, true)
-    return () => { removeEventListener('resize', place); removeEventListener('scroll', place, true) }
+    view.addEventListener('resize', place)
+    view.addEventListener('scroll', place, true)
+    return () => { observer?.disconnect(); view.removeEventListener('resize', place); view.removeEventListener('scroll', place, true) }
   }, [open, anchor, align, width, matchWidth])
   useEffect(() => {
     if (!open) return
     const trigger = anchor.current
     const focusFirst = () => {
-      const target = ref.current?.querySelector<HTMLElement>('[data-sel-search] input') ?? ref.current?.querySelector<HTMLElement>('[aria-selected="true"],[role="menuitem"],[role="option"]')
+      const target = ref.current?.querySelector<HTMLElement>('[data-sel-search] input') ?? ref.current?.querySelector<HTMLElement>(`[aria-selected="true"],${MENU_ROLES},[role="option"]`)
       target?.focus()
     }
     const raf = requestAnimationFrame(() => {
@@ -70,27 +82,40 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
     const down = (event: PointerEvent) => {
       const target = event.target as Node
       if (scrimRef.current?.contains(target) === true) return
+      // A menu or dialog opened from this popover stands elsewhere in the document but belongs to it.
+      if (pressInside.current === event) return
       if (ref.current?.contains(target) !== true && trigger?.contains(target) !== true) onCloseRef.current()
     }
     const key = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || isComposingKey(event) || event.defaultPrevented) return
+      const current = ref.current
+      const layers = owner.body.querySelectorAll(OVERLAY_LAYERS)
+      if (layers.length > 0 && layers[layers.length - 1] !== current) return
+      const active = owner.activeElement
+      if (active !== null && current?.contains(active) === true && active.closest(EDITABLE_FIELD) !== null
+        && active.closest('[data-sel-search]') === null) {
+        return
+      }
       event.preventDefault()
       event.stopPropagation()
+      // Inside a submenu, Escape returns one level before it closes the menu.
+      const back = current?.querySelector<HTMLElement>('[data-menu-back]')
+      if (back != null) { back.click(); return }
       onCloseRef.current()
-      trigger?.focus()
+      trigger?.focus({ preventScroll: true })
     }
-    document.addEventListener('pointerdown', down)
-    document.addEventListener('keydown', key, true)
-    return () => { cancelAnimationFrame(raf); document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key, true) }
+    const owner = windowOf(trigger).document
+    owner.addEventListener('pointerdown', down)
+    owner.addEventListener('keydown', key, true)
+    return () => { cancelAnimationFrame(raf); owner.removeEventListener('pointerdown', down); owner.removeEventListener('keydown', key, true) }
   }, [open, anchor, numberKeys])
   if (!open) return null
   const onKeyDown = (event: ReactKeyboardEvent) => {
     event.stopPropagation()
-    // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (isComposingKey(event)) return
     const inField = (event.target as HTMLElement | null)?.closest('input, textarea') !== null
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEMS)]
-    const index = items.indexOf(document.activeElement as HTMLElement)
+    const index = items.indexOf(event.currentTarget.ownerDocument.activeElement as HTMLElement)
     if (numberKeys === true && /^[1-9]$/.test(event.key) && !inField && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const item = items[Number(event.key) - 1]
       if (item !== undefined) { event.preventDefault(); item.click() }
@@ -101,7 +126,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
     else if (event.key === 'ArrowUp') go(index < 0 ? items.length - 1 : index - 1)
     else if (event.key === 'Home' && !inField) go(0)
     else if (event.key === 'End' && !inField) go(items.length - 1)
-    else if (event.key === 'Tab') onCloseRef.current()
+    else if (event.key === 'Tab' && (role === 'menu' || role === 'listbox') && !inField) onCloseRef.current()
   }
   return createPortal(
     <>
@@ -123,6 +148,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
       <div
         ref={ref} className={cx(css.pop, css.popoverPortal)} data-popover-portal="" data-nk={numberKeys === true ? true : undefined} role={role}
         aria-label={role === 'presentation' ? undefined : label} onKeyDown={onKeyDown}
+        onPointerDownCapture={(event) => { pressInside.current = event.nativeEvent }}
         onClick={(event) => { event.stopPropagation() }}
         style={{
           position: 'fixed',
@@ -137,7 +163,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
         {children}
       </div>
     </>,
-    document.body,
+    (overlayDocument ?? document).body,
   )
 }
 
@@ -177,7 +203,7 @@ export function Dropdown({ trigger, children, align, width, label, numberKeys }:
         anchor={ref} open={open} onClose={close} width={width ?? 220} {...(align === undefined ? {} : { align })}
         {...(label === undefined ? {} : { label })} {...(numberKeys === undefined ? {} : { numberKeys })}
       >
-        <div onClick={(event) => { if ((event.target as HTMLElement).closest('[role="menuitem"]') !== null) close() }}>{typeof children === 'function' ? children(close) : children}</div>
+        <div onClick={(event) => { if ((event.target as HTMLElement).closest(MENU_ROLES) !== null) close() }}>{typeof children === 'function' ? children(close) : children}</div>
       </Popover>
     </>
   )

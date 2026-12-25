@@ -9,9 +9,11 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { sshAliasOfImage } from '@moonweaveai/orsus-experimental-environment-ssh'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
+import { DESK_SIZE_RESOURCES } from './computer-charter.ts'
 import { EnvironmentViewError } from './errors.ts'
 import { probeHostDesktopAvailability, type HostDesktopAvailability } from './host-desktop.ts'
 import type {
@@ -21,32 +23,20 @@ import type {
   DeskItem,
   DeskLifecycleRequest,
   DeskListSnapshot,
-  DeskProviderSource,
   DeskSignInState,
   DeskSizePreset,
   DeskThumbnailBatch,
   DeskThumbnailFrame,
   DockBoundsRect,
+  FullScreenSpeedSetting,
   OpenFullScreenResult,
   ViewInput,
 } from './types.ts'
-
-/** Preset resource map for Small / Medium / Large agent computers (`DK-3` / `DK-4`). */
-export const DESK_SIZE_RESOURCES: Readonly<Record<DeskSizePreset, {
-  readonly cpus: number
-  readonly memoryMiB: number
-  readonly summary: string
-}>> = {
-  small: { cpus: 2, memoryMiB: 4096, summary: '2 vCPU · 4 GiB' },
-  medium: { cpus: 4, memoryMiB: 8192, summary: '4 vCPU · 8 GiB' },
-  large: { cpus: 8, memoryMiB: 16384, summary: '8 vCPU · 16 GiB' },
-}
 
 interface ResidentRecordLike {
   readonly id: string
   readonly name?: string
   readonly state?: string
-  readonly revision: number
   readonly charter: {
     readonly name?: string
     readonly role?: string
@@ -57,6 +47,7 @@ interface ResidentRecordLike {
       readonly request?: {
         readonly provider?: string
         readonly resources?: { readonly cpus?: number; readonly memoryMiB?: number }
+        readonly image?: string
         readonly idleSuspendMinutes?: number
       }
     }
@@ -66,7 +57,6 @@ interface ResidentRecordLike {
 interface ResidentsServiceLike {
   list(): readonly ResidentRecordLike[]
   get(id: string): ResidentRecordLike | undefined
-  amendCharter?(id: string, patch: Record<string, unknown>, expectedRevision: number): Promise<unknown>
 }
 
 interface DetectedContainerRuntimeLike {
@@ -111,6 +101,7 @@ interface ContainerRuntimeServiceLike {
     readonly defaultSizePreset?: string
   }>
   reprobe?(signal?: AbortSignal): Promise<unknown>
+  useRegistryMirror?(mirror: string): void
 }
 
 interface ScreenSessionServiceLike {
@@ -118,6 +109,7 @@ interface ScreenSessionServiceLike {
   list(): readonly { readonly id: string; readonly state: { readonly kind: string } }[]
   resolveWithModelCheck(request: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>>
   open(spec: Record<string, unknown>, actor: { readonly kind: 'human'; readonly id: string }): Promise<{ readonly id: string }>
+  configure?(choices: { readonly enabled: boolean; readonly speed: FullScreenSpeedSetting }): Promise<void>
 }
 
 /** Structural contract for `ctx.agentBrowserTabs`. */
@@ -243,7 +235,12 @@ export function resolveScreenSessionService(ctx: Context): ScreenSessionServiceL
   return raw as ScreenSessionServiceLike
 }
 
-function resolveContainerRuntimeService(ctx: Context): ContainerRuntimeServiceLike | undefined {
+/**
+ * Resolve the optional `ctx.containerRuntime` service.
+ * @param ctx - Host Cordis context.
+ * @returns the service when mounted.
+ */
+export function resolveContainerRuntimeService(ctx: Context): ContainerRuntimeServiceLike | undefined {
   const raw: unknown = ctx.get('containerRuntime' as string)
   if (typeof raw !== 'object' || raw === null) return undefined
   const rec = raw as Record<string, unknown>
@@ -442,9 +439,11 @@ export class DeskCoordinator {
       this.hostDesktopVisible(agent) ? probeHostDesktopAvailability(this.ctx, this.config.deskThumbnailQuality, signal, false) : undefined,
     ])
     signal.throwIfAborted()
+    const choices = this.config.computerUse.get()
     return {
       ...this.describeDesks(agent, hostAvailability),
       containerRuntime,
+      newComputer: { sizePreset: choices.defaultSizePreset, source: choices.defaultSource, registryMirror: choices.registryMirror },
       thumbnailIntervalMs: this.config.deskThumbnailIntervalMs,
       thumbnailWidth: this.config.deskThumbnailWidth,
       thumbnailHeight: this.config.deskThumbnailHeight,
@@ -469,7 +468,7 @@ export class DeskCoordinator {
         label: title,
         provider: 'electron-tab',
         status: 'running',
-        runState: signIn.active ? 'signin' : 'working',
+        runState: signIn.active ? 'signin' : 'idle',
         url: openTab.inputLocked ? signIn.siteOrigin ?? '' : openTab.url,
         title,
         signIn,
@@ -527,6 +526,10 @@ export class DeskCoordinator {
                 : 'suspended'
         const deskId = `vm:${resident.id}`
         const cachedThumb = matchedRecord === undefined ? undefined : this.thumbnailCache.get(matchedRecord.id)
+        // The Session log records the bound computer's owner, which outlives the registry record.
+        const bound = binding !== undefined && binding.data.isolation !== 'same-world'
+          && (binding.data.environmentId === matchedRecord?.id
+            || (binding.data.owner.kind === 'resident' && binding.data.owner.id === resident.id))
         desks.push({
           id: deskId,
           place: 'own',
@@ -534,7 +537,7 @@ export class DeskCoordinator {
           agentName: name,
           residentId: resident.id,
           ...(matchedRecord === undefined ? {} : { environmentId: matchedRecord.id }),
-          ...(matchedRecord !== undefined && binding?.data.environmentId === matchedRecord.id ? { activeSessionId: agent.id } : {}),
+          ...(bound ? { activeSessionId: agent.id } : {}),
           provider: matchedRecord?.provider ?? charterEnv?.request?.provider ?? 'docker',
           sizePreset: preset,
           specSummary: DESK_SIZE_RESOURCES[preset].summary,
@@ -555,19 +558,26 @@ export class DeskCoordinator {
     for (const rec of records) {
       if (seenEnvIds.has(rec.id) || rec.provider === 'host' || rec.isolation === 'same-world' || rec.state === 'destroyed') continue
       const deskId = `vm:${rec.id}`
-      const envStatus = rec.state === 'running' ? 'running' : rec.state === 'provisioning' ? 'provisioning' : 'suspended'
+      const envStatus = rec.state === 'running'
+        ? 'running'
+        : rec.state === 'provisioning'
+          ? 'provisioning'
+          : rec.state === 'failed'
+            ? 'unavailable'
+            : 'suspended'
+      const recResources = (rec as { readonly resources?: { readonly cpus?: number; readonly memoryMiB?: number } }).resources
+      const recPreset = recResources?.cpus !== undefined ? inferPresetFromResources(recResources) : undefined
       const cachedThumb = this.thumbnailCache.get(rec.id)
       desks.push({
         id: deskId,
         place: 'own',
-        label: `${rec.provider} (${rec.id.slice(0, 8)})`,
+        label: sshAliasOfImage(rec.image) ?? `${rec.provider} (${rec.id.slice(0, 8)})`,
         environmentId: rec.id,
         ...(binding?.data.environmentId === rec.id ? { activeSessionId: agent.id } : {}),
         provider: rec.provider,
-        sizePreset: 'medium',
-        specSummary: DESK_SIZE_RESOURCES.medium.summary,
+        ...(recPreset === undefined ? {} : { sizePreset: recPreset, specSummary: DESK_SIZE_RESOURCES[recPreset].summary }),
         status: envStatus,
-        runState: envStatus === 'running' ? 'idle' : 'asleep',
+        runState: envStatus === 'running' ? 'idle' : envStatus === 'unavailable' ? 'unavailable' : 'asleep',
         ...(cachedThumb === undefined ? {} : { thumbnail: envStatus === 'running' ? cachedThumb : { ...cachedThumb, stale: true } }),
       })
     }
@@ -695,32 +705,20 @@ export class DeskCoordinator {
             'ENVIRONMENT_PROVIDER_UNAVAILABLE',
           )
         }
-        const preset = DESK_SIZE_RESOURCES[request.sizePreset]
-        const provider = resolveProviderForSource(request.source, readiness)
-        const residents = resolveResidentsService(this.ctx)
-        const resident = residents?.get(request.residentId)
-        if (resident !== undefined && typeof residents?.amendCharter === 'function') {
-          await residents.amendCharter(
-            resident.id,
-            {
-              environment: {
-                mode: 'own',
-                profile: 'gui',
-                persistentVolumes: true,
-                autoFallbackToHost: false,
-                request: {
-                  provider,
-                  resources: { cpus: preset.cpus, memoryMiB: preset.memoryMiB },
-                },
-              },
-            },
-            resident.revision,
+        // The member's own workspace action wrote the charter; this provisions what it says and amends nothing.
+        const charter = resolveResidentsService(this.ctx)?.get(request.residentId)?.charter.environment
+        const provider = charter?.request?.provider
+        if (charter?.mode !== 'own' || provider === undefined) {
+          throw new EnvironmentViewError(
+            'The agent\'s charter does not give it its own computer. A member with editor rights changes that first.',
+            'ENVIRONMENT_NOT_IN_CHARTER',
           )
         }
         const spec = await envService.resolve({
           provider,
           desktopProfile: 'gui',
-          resources: { cpus: preset.cpus, memoryMiB: preset.memoryMiB },
+          ...(charter.request?.resources === undefined ? {} : { resources: charter.request.resources }),
+          ...(charter.request?.image === undefined ? {} : { image: charter.request.image }),
         }, signal)
         const provisioned = await envService.provision(spec, { kind: 'resident', id: request.residentId }, actor, signal)
         await envService.ensureGui(provisioned.id, signal).catch(() => undefined)
@@ -756,13 +754,17 @@ export class DeskCoordinator {
       case 'reset': {
         const envId = brandString<EnvironmentId>(request.environmentId)
         const existing = envService.get(envId)
+        // Resolved before the old computer is destroyed, so a refused request leaves it in place.
+        const spec = existing === undefined ? undefined : await envService.resolve({
+          provider: existing.provider,
+          desktopProfile: 'gui',
+          resources: existing.resources,
+          // An SSH reference names the host; other providers start from the current desktop image.
+          ...(sshAliasOfImage(existing.image) === undefined ? {} : { image: existing.image }),
+        }, signal)
         await envService.destroy(envId, actor, { keepVolumes: false }, signal)
         this.thumbnailCache.delete(envId)
-        if (existing !== undefined) {
-          const spec = await envService.resolve({
-            provider: existing.provider,
-            desktopProfile: 'gui',
-          }, signal)
+        if (existing !== undefined && spec !== undefined) {
           const owner = existing.owner
           const recreated = await envService.provision(spec, owner, actor, signal)
           await envService.ensureGui(recreated.id, signal).catch(() => undefined)
@@ -771,16 +773,12 @@ export class DeskCoordinator {
       }
       case 'remove': {
         const envId = brandString<EnvironmentId>(request.environmentId)
-        const residents = resolveResidentsService(this.ctx)
-        if (request.residentId !== undefined) {
-          const resident = residents?.get(request.residentId)
-          if (resident !== undefined && typeof residents?.amendCharter === 'function') {
-            await residents.amendCharter(
-              resident.id,
-              { environment: { mode: 'host' } },
-              resident.revision,
-            )
-          }
+        const resident = request.residentId === undefined ? undefined : resolveResidentsService(this.ctx)?.get(request.residentId)
+        if (resident?.charter.environment?.mode === 'own') {
+          throw new EnvironmentViewError(
+            'The agent\'s charter still gives it its own computer. A member with editor rights changes that first.',
+            'ENVIRONMENT_STILL_IN_CHARTER',
+          )
         }
         this.thumbnailCache.delete(envId)
         await envService.destroy(envId, actor, { keepVolumes: request.keepVolumes ?? false }, signal)
@@ -870,19 +868,5 @@ export class DeskCoordinator {
       default:
         return assertNever(action, 'browserTabSignIn action')
     }
-  }
-}
-
-function resolveProviderForSource(source: DeskProviderSource, readiness: ContainerRuntimeReadiness): string {
-  switch (source) {
-    case 'local-docker':
-      return readiness.runtime?.toLowerCase().includes('apple') === true ? 'apple-container' : 'docker'
-    case 'remote-ssh':
-      return 'ssh'
-    case 'cloud':
-      return readiness.otherProviders.find(p => p.includes('cloud')) ?? 'cloud'
-    /* v8 ignore next 2 -- closed union exhaustiveness guard */
-    default:
-      return assertNever(source, 'DeskProviderSource')
   }
 }

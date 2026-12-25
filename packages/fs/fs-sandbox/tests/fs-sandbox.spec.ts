@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
@@ -39,7 +39,7 @@ async function boot(mode: SandboxMode): Promise<void> {
 
 beforeEach(async ({ onTestFinished }) => {
   // Both siblings must be outside automatic temp grants for containment denials to be meaningful.
-  const directory = await mkdtemp(join(outsideTempWorkspaceParent(), '.dsh-fssbx-'))
+  const directory = await mkdtemp(join(outsideTempWorkspaceParent(), '.orsus-fssbx-'))
   onTestFinished(async () => { await rm(directory, { recursive: true, force: true }) })
   base = directory
   assertWorkspaceOutsideTemp(base)
@@ -99,7 +99,7 @@ describe('workspace-write containment', () => {
   })
 
   it('a write to the platform temp area lands (parity with the bash runner grant)', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-fssbx-tmp-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-fssbx-tmp-'))
     try {
       const path = join(dir, 'temp.txt')
       await fs.writeText(await target(path), 'temp')
@@ -239,5 +239,21 @@ describe('FsError identity', () => {
     const error = await fs.writeText(await target(join(workspace, 'x.txt')), 'x').catch((e: unknown) => e)
     expect(error).toBeInstanceOf(FsError)
     expect((error as FsError).code).toBe('FS_SANDBOX_DENIED')
+  })
+})
+
+describe('an added folder', () => {
+  it('is writable until a link replaces it, and the link target stays closed', async () => {
+    await boot('workspace-write')
+    const folder = join(await realpath(base), 'out')
+    const secret = join(await realpath(base), 'secret')
+    await mkdir(secret)
+    const policy = { mode: 'workspace-write' as const, workspaceRoot: workspace, writableFolders: [folder] }
+    await fs.writeText(await target(join(folder, 'a.txt')), 'a', undefined, undefined, policy)
+    await rm(folder, { recursive: true })
+    await symlink(secret, folder)
+    await expect(fs.writeText(await target(join(folder, 'b.txt')), 'b', undefined, undefined, policy))
+      .rejects.toMatchObject({ code: 'FS_SANDBOX_DENIED' })
+    expect(existsSync(join(secret, 'b.txt'))).toBe(false)
   })
 })

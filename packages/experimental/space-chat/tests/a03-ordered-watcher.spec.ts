@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_MAX_HOP } from '@moonweaveai/orsus-experimental-agent-bus'
 import type { BusEnvelope } from '../src/index.ts'
-import { Config, createOrderedProjectionWatcher } from '../src/index.ts'
+import { Config, resolveHandoffHops, createOrderedProjectionWatcher } from '../src/index.ts'
 
 describe('space-chat ordered projection watcher and hop-cap alignment', () => {
-  it('aligns Config.maxHandoffHops default with agent-bus DEFAULT_MAX_HOP', () => {
-    expect(Config({}).maxHandoffHops).toBe(DEFAULT_MAX_HOP)
+  it('gives a group that chose no limit agent-bus DEFAULT_MAX_HOP', () => {
+    expect(resolveHandoffHops(Config({})).defaultHandoffHops).toBe(DEFAULT_MAX_HOP)
   })
 
   it('serializes concurrent envelope projections per thread in FIFO order and replays gaps', async () => {

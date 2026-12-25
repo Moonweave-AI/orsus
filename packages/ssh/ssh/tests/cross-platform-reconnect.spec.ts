@@ -6,21 +6,29 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { createConnection } from 'node:net'
 import { join } from 'node:path'
+import type { TLSSocket } from 'node:tls'
 import { promisify } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
 import {
   RemoteHelperService,
   SSH_PROTOCOL_VERSION,
   SshRpcPeer,
+  authenticateStream,
   deleteResultSchema,
+  helloSchema,
   mkdirResultSchema,
+  preparedSchema,
   renameResultSchema,
   targetSchema,
   writeBytesResultSchema,
   type HelperHello,
+  type SshStreamEndpoint,
 } from '@moonweaveai/orsus-remote-helper'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
@@ -230,6 +238,39 @@ describe('automatic remote helper bootstrap', () => {
     }
     expect(calls[1]?.stdin).toBe(REMOTE_NODE_HELPER_SOURCE)
 
+    const uploads: string[] = []
+    const withWorker = await bootstrapRemoteHelper({ host: 'host-b', ptcBootstrap: 'export {}' }, undefined, async (_bin, args, opts) => {
+      if (opts.stdin !== undefined) uploads.push(opts.stdin)
+      const name = /\$dir\/([\w-]+\.mjs)/u.exec(args.at(-1) ?? '')?.[1]
+      return { exitCode: 0, stderr: '', stdout: name === undefined ? 'orsus-ok\nLinux x86_64\n/usr/local/bin/node\n' : `/home/alice/.cache/orsus/${name}\n` }
+    })
+    const workerHash = createHash('sha256').update('export {}').digest('hex')
+    expect(uploads).toEqual([REMOTE_NODE_HELPER_SOURCE, 'export {}'])
+    expect(withWorker).toMatchObject({
+      mode: 'bootstrapped-node',
+      launch: {
+        kind: 'node-script',
+        node: '/usr/local/bin/node',
+        bootstrapPath: `/home/alice/.cache/orsus/ptc-worker-${workerHash.slice(0, 16)}.mjs`,
+        bootstrapHash: workerHash,
+      },
+    })
+
+    const installedScript = async (node: string) => {
+      const target = { host: 'host-a', remoteWorkdir: '/srv/work', helperPath: '/opt/orsus/helper.mjs', helperHash: 'b'.repeat(64) }
+      return (await bootstrapRemoteHelper(target, undefined, async () => ({
+        exitCode: 0, stdout: `orsus-ok\nLinux x86_64\n${node}\norsus-helper-ok\n`, stderr: '',
+      })))
+    }
+    expect(await installedScript('/usr/local/bin/node')).toMatchObject({
+      mode: 'installed', launch: { kind: 'node-script', node: '/usr/local/bin/node' },
+    })
+    expect(await installedScript('')).toMatchObject({ mode: 'installed', launch: { kind: 'node-script', node: '/usr/bin/node' } })
+
+    await expect(bootstrapRemoteHelper({ host: 'host-b', remoteWorkdir: '/home/alice' }, undefined, async (_bin, _args, opts) => ({
+      exitCode: 0, stderr: '', stdout: opts.stdin === undefined ? 'orsus-ok\nLinux x86_64\n/usr/local/bin/node\n' : 'Welcome\n',
+    }))).rejects.toThrow('did not return an absolute remote script path')
+
     const posixOnlyExec: SshCommandExecutor = async () => ({
       exitCode: 0,
       stdout: 'orsus-ok\nLinux armv7l\n\n',
@@ -296,6 +337,59 @@ describe('automatic remote helper bootstrap', () => {
     }, deleteResultSchema)).rejects.toMatchObject({ code: 'FS_SANDBOX_DENIED' })
 
     await peer.request('close', {}, z.null())
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('processes of the uploaded helper', () => {
+  async function started() {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'orsus-boot-control-')))
+    const script = join(dir, 'helper.mjs')
+    await writeFile(script, REMOTE_NODE_HELPER_SOURCE, 'utf8')
+    const child = spawn(process.execPath, [script], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const peer = new SshRpcPeer(child.stdout, child.stdin, 4 * 1024 * 1024, 16, async () => null)
+    onTestFinished(async () => {
+      peer.close()
+      child.kill('SIGTERM')
+      await rm(dir, { recursive: true, force: true })
+    })
+    const prepare = async (argv: readonly string[]) => await peer.request('process.prepare', {
+      argv, cwd: dir, env: {}, graceMs: 1000, stdio: { stdin: 'ignore', stdout: { maxBytes: 4096 }, stderr: { maxBytes: 4096 }, control: 'pipe' },
+    }, preparedSchema)
+    const connect = async (name: string, endpoint: SshStreamEndpoint): Promise<TLSSocket> => {
+      const socket = await authenticateStream(createConnection({ path: endpoint.path, allowHalfOpen: true }), endpoint.capability, 5000)
+      return name === 'control' ? socket : socket.resume()
+    }
+    return { dir, peer, prepare, connect }
+  }
+
+  it('reports the digest of the PTC worker and connects a child to its control channel', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    const bootstrapPath = join(dir, 'worker.mjs')
+    const worker = `import { Socket } from 'node:net'
+      const channel = new Socket({ fd: 7, readable: true, writable: true })
+      channel.once('data', (chunk) => { channel.end(process.env.ORSUS_SUBPROCESS_CONTROL + ':' + chunk) })`
+    await writeFile(bootstrapPath, worker, 'utf8')
+    const hello = await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000, bootstrapPath }, helloSchema)
+    expect(hello.bootstrapHash).toBe(createHash('sha256').update(worker).digest('hex'))
+
+    const { id, streams } = await prepare([process.execPath, bootstrapPath])
+    const sockets = Object.fromEntries(await Promise.all(Object.entries(streams)
+      .map(async ([name, endpoint]) => [name, await connect(name, endpoint)] as const)))
+    await peer.request('process.start', { id }, z.object({}))
+    const received = once(sockets.control!, 'data')
+    sockets.control!.resume().write('ping')
+    expect(String((await received)[0])).toBe('pipe:ping')
+    for (const socket of Object.values(sockets)) socket.destroy()
+  })
+
+  it('refuses a program that cannot start and keeps serving', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare([join(dir, 'missing')])
+    const sockets = await Promise.all(Object.entries(streams).map(([name, endpoint]) => connect(name, endpoint)))
+    await expect(peer.request('process.start', { id }, z.object({}))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await peer.request('heartbeat', {}, z.null())).toBeNull()
+    for (const socket of sockets) socket.destroy()
   })
 })
 

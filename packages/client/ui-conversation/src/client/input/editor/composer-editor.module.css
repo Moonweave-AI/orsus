@@ -1,10 +1,10 @@
 /* Shared inline reference treatment; hover does not change text metrics. */
 .reference {
   padding: 0 4px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   line-height: inherit;
   vertical-align: baseline;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-accent);
   background: transparent;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;

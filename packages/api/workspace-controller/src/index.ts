@@ -274,7 +274,13 @@ export class WorkspaceController extends TypertRemoteService {
         visibleSessions(value.archivedSessionIds),
         visibleSessions(value.pinnedSessionIds),
       ])
-      return { items: filteredItems, archivedSessionIds, pinnedSessionIds }
+      return { items: filteredItems, archivedSessionIds, pinnedSessionIds,
+        ...await visibleDeleted(value.deletedSessionIds) }
+    }
+    /** The optional deleted field, holding only the Sessions this caller may see. */
+    async function visibleDeleted(ids: WorkspaceBaseline['deletedSessionIds']): Promise<Pick<WorkspaceBaseline, 'deletedSessionIds'>> {
+      const visible = ids === undefined ? [] : await visibleSessions(ids)
+      return visible.length === 0 ? {} : { deletedSessionIds: visible }
     }
     for await (const frame of this.feed.follow(signal)) {
       switch (frame.type) {
@@ -308,7 +314,8 @@ export class WorkspaceController extends TypertRemoteService {
           break
         }
         case 'archived':
-          yield { type: 'archived', archivedSessionIds: await visibleSessions(frame.archivedSessionIds) }
+          yield { type: 'archived', archivedSessionIds: await visibleSessions(frame.archivedSessionIds),
+            ...await visibleDeleted(frame.deletedSessionIds) }
           break
         case 'pinned':
           yield { type: 'pinned', pinnedSessionIds: await visibleSessions(frame.pinnedSessionIds) }

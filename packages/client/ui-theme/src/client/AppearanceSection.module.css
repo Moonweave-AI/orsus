@@ -1,7 +1,7 @@
-.page { display: flex; flex-direction: column; gap: var(--dsw-space-4); padding-block: var(--dsw-space-2); }
+.page { display: flex; flex-direction: column; gap: var(--dsw-space-6); padding-block: var(--dsw-space-2); }
 .status { color: var(--dsw-text-3); font-size: var(--dsw-font-size-13); }
 .scope { margin: 0; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); }
-.group { display: flex; flex-direction: column; gap: var(--dsw-space-2); padding-bottom: var(--dsw-space-4); border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.group { display: flex; flex-direction: column; gap: var(--dsw-space-3); padding-bottom: var(--dsw-space-6); border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
 .group h2,
 .group h3 { margin: 0; font-size: var(--dsw-font-size-14); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 .group h2 small,
@@ -16,18 +16,20 @@
 .textField { width: min(100%, 240px); }
 .actions, .cardActions { display: inline-flex; gap: var(--dsw-space-1); flex-wrap: wrap; }
 .subGallery { display: flex; flex-direction: column; gap: var(--dsw-space-2); margin-top: var(--dsw-space-2); }
-.subHeading { margin: 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-3); }
+.group .subHeading { margin: 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-3); }
+/* Gallery previews mark selection with the accent in use, so cards differ by surface only. */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--dsw-space-3); margin: 0; padding: 0; list-style: none; }
-.card { display: flex; flex-direction: column; gap: var(--dsw-space-1); padding: var(--dsw-space-2); border: var(--dsw-border-width) solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-surface); }
+.card { --dsw-card-fill: var(--dsw-bg-raised); position: relative; padding: var(--dsw-space-2); border: var(--dsw-border-width) solid transparent; border-radius: var(--dsw-radius-12); background: var(--dsw-card-fill); }
 .card[data-active] { border-color: var(--dsw-accent); box-shadow: none; }
-.pick { display: flex; flex-direction: column; gap: var(--dsw-space-1); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.name { display: flex; align-items: center; justify-content: space-between; gap: var(--dsw-space-1); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); }
-.name em { color: var(--dsw-success-fg); font-style: normal; font-size: var(--dsw-font-size-12); }
-.cardActions { opacity: 0.0001; }
+.pick { display: flex; flex-direction: column; gap: var(--dsw-space-2); width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.name { display: flex; align-items: center; justify-content: space-between; gap: var(--dsw-space-2); min-height: var(--dsw-control-h-sm); padding-inline: var(--dsw-space-1); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); }
+.name em { color: var(--dsw-text-3); font-style: normal; font-size: var(--dsw-font-size-12); }
+/* The actions lie over the name line, so a card keeps its height; touch screens show them on a line of their own. */
+.card .cardActions { position: absolute; right: var(--dsw-space-2); bottom: var(--dsw-space-2); gap: 0; background: var(--dsw-card-fill); opacity: 0.0001; }
 .card:hover .cardActions, .card:focus-within .cardActions { opacity: 1; }
-@media (pointer: coarse) { .cardActions { opacity: 1; } }
+@media (pointer: coarse) { .card .cardActions { position: static; opacity: 1; } }
 .range { display: inline-flex; align-items: center; gap: var(--dsw-space-2); }
-.range input { accent-color: var(--dsw-accent, currentColor); }
+.range input { accent-color: var(--dsw-accent); }
 .notice { color: var(--dsw-success-fg); }
 .error { margin: 0; color: var(--dsw-danger-fg); font-size: var(--dsw-font-size-12); }
 .footer { display: flex; justify-content: flex-end; }

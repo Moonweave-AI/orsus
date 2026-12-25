@@ -1,4 +1,4 @@
-"""Drive the repo-source dsh SDK profile through the SDK and a keyless mock SSE server.
+"""Drive the repo-source orsus SDK profile through the SDK and a keyless mock SSE server.
 
 Requires ``pnpm install`` but no build. This manual test is not collected by
 pytest; run ``python tests/manual_sdk_agent_smoke.py``.
@@ -48,8 +48,8 @@ class MockCompletionHandler(BaseHTTPRequestHandler):
 
 
 def run_smoke(repo_root: Path, keep_sessions: bool) -> None:
-    dsh_home = Path(tempfile.mkdtemp(prefix="dsh-sdk-smoke-home-"))
-    session_root = dsh_home / "sessions"
+    orsus_home = Path(tempfile.mkdtemp(prefix="orsus-sdk-smoke-home-"))
+    session_root = orsus_home / "sessions"
     runtime_entry = repo_root / "apps/cli/src/bin.ts"
     server = ThreadingHTTPServer(("127.0.0.1", 0), MockCompletionHandler)
     thread = threading.Thread(target=server.serve_forever, name="mock-messages-server", daemon=True)
@@ -57,7 +57,7 @@ def run_smoke(repo_root: Path, keep_sessions: bool) -> None:
     base_url = f"http://127.0.0.1:{server.server_address[1]}"
 
     print(f"repo_root={repo_root}")
-    print(f"dsh_home={dsh_home}")
+    print(f"orsus_home={orsus_home}")
     print(f"mock_base_url={base_url}")
 
     try:
@@ -74,7 +74,7 @@ def run_smoke(repo_root: Path, keep_sessions: bool) -> None:
                 "sdk",
             ),
             env={
-                "ORSUS_HOME": str(dsh_home),
+                "ORSUS_HOME": str(orsus_home),
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
                 "ORSUS_TELEMETRY_DISABLED": "1",
                 "ORSUS_BASE_URL": base_url,
@@ -107,10 +107,10 @@ def run_smoke(repo_root: Path, keep_sessions: bool) -> None:
         server.server_close()
 
     if keep_sessions:
-        print(f"kept_dsh_home={dsh_home}")
+        print(f"kept_orsus_home={orsus_home}")
     else:
-        shutil.rmtree(dsh_home)
-        print("removed temporary dsh home")
+        shutil.rmtree(orsus_home)
+        print("removed temporary orsus home")
 
 
 def main() -> None:

@@ -1,0 +1,9 @@
+.controls, .swatches { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.swatch { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--swatch-fill); color: var(--dsw-static-neutral-00); font: inherit; cursor: pointer; }
+.swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--dsw-bg-surface), 0 0 0 4px var(--dsw-text-1); }
+.swatch:focus-visible, .reset:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); outline-offset: 2px; }
+.current { color: var(--dsw-text-3); font: var(--dsw-type-caption); }
+.reset { min-height: 28px; padding: 2px 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: var(--dsw-font-size-13); cursor: pointer; }
+.reset:hover:enabled { background: var(--dsw-alias-interactive-bg-hover); }
+.swatch:disabled, .reset:disabled { opacity: 0.6; cursor: default; }
+@media (pointer: coarse) { .swatch { width: 40px; height: 40px; } }

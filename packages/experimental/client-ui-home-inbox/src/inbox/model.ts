@@ -4,10 +4,14 @@ import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
   isRuntimePermissionItem, scopesOf, type AllowScope,
 } from '@moonweaveai/orsus-client-ui-approval/client'
+import type { InboxActivity } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { InboxEntity } from './kinds.ts'
 import type { CommsInboxKey, NS } from './locales.ts'
+import { isAck, isInboxItemDone, isSnoozed, requestOf, tabOf, type InboxTab } from './priority.ts'
+import { requestWords, wordedText } from './request.ts'
 
 export { isRuntimePermissionItem, scopesOf, type AllowScope }
+export { isAck, isInboxItemDone, isSnoozed, tabOf, type InboxTab }
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -28,9 +32,6 @@ export type InboxCategory = 'task' | 'project' | 'goal' | 'calendar'
 /** Ordered Inbox domain categories shown as filter pills. */
 export const INBOX_CATEGORIES: readonly InboxCategory[] = ['task', 'project', 'goal', 'calendar']
 
-/** The three status lists of the Inbox: active items, Snoozed (Later), and Done. */
-export type InboxTab = 'needs' | 'updates' | 'later' | 'done'
-
 /** Order of the list outside Later and Done. */
 export type InboxSort = 'newest' | 'oldest' | 'risk'
 
@@ -49,6 +50,48 @@ export interface InboxAnswer {
   readonly text?: string | undefined
   /** Chosen option label, or `approved` / `rejected` for a decision or review. */
   readonly choice?: string | undefined
+  /** One answer per question; required when the item asks several questions. */
+  readonly answers?: readonly InboxQuestionAnswer[] | undefined
+}
+
+/** The member's answer to one question of an item. */
+export interface InboxQuestionAnswer {
+  readonly id: string
+  /** Labels of the chosen options. */
+  readonly selected: readonly string[]
+  /** Free-text reply. */
+  readonly text?: string | undefined
+}
+
+/**
+ * An answer as input of the `answerInbox` action, without absent fields.
+ * @param answer - the member's answer.
+ * @returns JSON fields next to the item id.
+ */
+export function answerFields(answer: InboxAnswer): {
+  text?: string
+  choice?: string
+  answers?: { id: string; selected: string[]; text?: string }[]
+} {
+  const { text, choice, answers } = answer
+  return {
+    ...(text === undefined ? {} : { text }),
+    ...(choice === undefined ? {} : { choice }),
+    ...(answers === undefined ? {} : {
+      answers: answers.map(entry => ({
+        id: entry.id, selected: [...entry.selected], ...(entry.text === undefined ? {} : { text: entry.text }),
+      })),
+    }),
+  }
+}
+
+/**
+ * Whether a question item needs an answer form: one text or one option cannot answer it.
+ * @param questions - questions of the item.
+ * @returns true for several questions, or a question that allows several options.
+ */
+export function needsAnswerForm(questions: readonly { readonly multiSelect?: boolean }[] | undefined): boolean {
+  return questions !== undefined && (questions.length > 1 || questions[0]?.multiSelect === true)
 }
 
 /** Item kinds in the order the filter row lists them. */
@@ -79,16 +122,6 @@ export function inboxCategoryOf(item: InboxEntity): InboxCategory | undefined {
 }
 
 /**
- * Whether an Inbox entity belongs in the domain-focused Inbox page, badge, and notifications
- * (strictly Tasks, Projects, Calendar, and Goals; never permission approvals or chat mentions).
- * @param item - Inbox entity to test.
- * @returns true when the item belongs in Inbox.
- */
-export function isWorkspaceInboxItem(item: InboxEntity): boolean {
-  return inboxCategoryOf(item) !== undefined
-}
-
-/**
  * Localized label of one Inbox domain category.
  * @param category - domain category.
  * @param t - Inbox translate.
@@ -114,55 +147,21 @@ export function isBulkDeny(kind: InboxItemKind): boolean {
 }
 
 /**
- * Whether an item kind only needs acknowledging.
- * @param kind - item kind.
- * @returns true for updates and mentions, which are marked done instead of decided.
- */
-export function isAck(kind: InboxItemKind): boolean {
-  return kind === 'info' || kind === 'mention'
-}
-
-/**
  * Risk shown for an item. An approval without a sandbox verdict is medium when repeatable and high otherwise.
  * @param item - Inbox item.
  * @returns the risk of an approval, or undefined for other kinds.
  */
 export function riskOf(item: InboxEntity): InboxRisk | undefined {
-  if (item.kind !== 'approval') return undefined
+  return item.kind === 'approval' ? approvalRisk(item) : undefined
+}
+
+/**
+ * Risk of an approval request. Without a sandbox verdict it is medium when repeatable and high otherwise.
+ * @param item - Inbox item that waits for a decision.
+ * @returns the risk.
+ */
+export function approvalRisk(item: InboxEntity): InboxRisk {
   return item.risk?.level ?? (item.repeatable ? 'medium' : 'high')
-}
-
-/**
- * Whether the viewer put an item in Later and its wake time has not passed.
- * @param item - Inbox item.
- * @param now - epoch milliseconds.
- * @returns true while the item waits in Later.
- */
-export function isSnoozed(item: InboxEntity, now: number): boolean {
-  return item.later || (item.snoozedUntil ?? 0) > now
-}
-
-/**
- * Whether an Inbox item has already been handled (resolved, allowed, denied, withdrawn, or dismissed).
- * Handles both personal acknowledgements and multi-recipient settled items uniformly.
- * @param item - Inbox item.
- * @returns true when the item belongs in the Done list.
- */
-export function isInboxItemDone(item: InboxEntity): boolean {
-  return item.status !== 'open' || item.dismissed
-}
-
-/**
- * The list an item belongs to now. Decided, answered, resolved, withdrawn, and dismissed items are Done; snoozed items
- * return to their list when the wake time passes.
- * @param item - Inbox item.
- * @param now - epoch milliseconds.
- * @returns the tab.
- */
-export function tabOf(item: InboxEntity, now: number): InboxTab {
-  if (isInboxItemDone(item)) return 'done'
-  if (isSnoozed(item, now)) return 'later'
-  return isAck(item.kind) ? 'updates' : 'needs'
 }
 
 /**
@@ -242,6 +241,34 @@ export interface SnoozePreset {
   readonly until: number
 }
 
+/** Epoch milliseconds of `hour`:00 on the local day `days` after `now`. */
+function localHour(now: number, days: number, hour: number): number {
+  const date = new Date(now)
+  date.setDate(date.getDate() + days)
+  date.setHours(hour, 0, 0, 0)
+  return date.getTime()
+}
+
+/**
+ * The first upcoming daytime reminder, which the H shortcut uses: today at 16:00 while it is more than 30 minutes away,
+ * otherwise tomorrow at 09:00.
+ * @param now - epoch milliseconds.
+ * @returns epoch milliseconds of the reminder.
+ */
+export function nextReminder(now: number): number {
+  const today = localHour(now, 0, 16)
+  return today - now > 1_800_000 ? today : localHour(now, 1, 9)
+}
+
+/**
+ * The next day's morning reminder.
+ * @param now - epoch milliseconds.
+ * @returns 09:00 local time on the day after `now`.
+ */
+export function tomorrowMorning(now: number): number {
+  return localHour(now, 1, 9)
+}
+
 /**
  * Snooze choices counted from `now` in local time: one hour, later today, tomorrow morning, and next Monday morning.
  * Later today is offered only while 16:00 is more than 30 minutes away.
@@ -250,20 +277,106 @@ export interface SnoozePreset {
  * @returns the presets in time order.
  */
 export function snoozePresets(now: number, t: InboxTranslate): readonly SnoozePreset[] {
-  const at = (days: number, hour: number): number => {
-    const date = new Date(now)
-    date.setDate(date.getDate() + days)
-    date.setHours(hour, 0, 0, 0)
-    return date.getTime()
-  }
   const toMonday = ((8 - new Date(now).getDay()) % 7) || 7
   const presets: SnoozePreset[] = [{ id: 'hour', label: t('inHour'), until: now + 3_600_000 }]
-  if (at(0, 16) - now > 1_800_000) presets.push({ id: 'today', label: t('today'), until: at(0, 16) })
-  presets.push({ id: 'tomorrow', label: t('tomorrow'), until: at(1, 9) })
-  presets.push({ id: 'monday', label: t('nextMonday'), until: at(toMonday, 9) })
+  if (localHour(now, 0, 16) - now > 1_800_000) presets.push({ id: 'today', label: t('today'), until: localHour(now, 0, 16) })
+  presets.push({ id: 'tomorrow', label: t('tomorrow'), until: tomorrowMorning(now) })
+  presets.push({ id: 'monday', label: t('nextMonday'), until: localHour(now, toMonday, 9) })
   return presets
+}
+
+/**
+ * Date and time of a reminder, as the list and the confirmation show it.
+ * @param at - epoch milliseconds.
+ * @param locale - active UI locale when available.
+ * @returns month, day, hour, and minute on a 24-hour clock.
+ */
+export function reminderLabel(at: number, locale: string | undefined): string {
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
 }
 
 function assertNever(value: never): never {
   throw new Error(`unhandled Inbox value: ${String(value)}`)
+}
+
+type ActivityStatus = 'backlog' | 'todo' | 'progress' | 'review' | 'done' | 'canceled' | 'active' | 'archived' | 'planned' | 'running' | 'blocked'
+const ACTIVITY_STATUS: ReadonlySet<string> = new Set<ActivityStatus>([
+  'backlog', 'todo', 'progress', 'review', 'done', 'canceled', 'active', 'archived', 'planned', 'running', 'blocked',
+])
+const isActivityStatus = (value: string): value is ActivityStatus => ACTIVITY_STATUS.has(value)
+
+/**
+ * Title of a host notice in the reader's language.
+ * @param activity - structured content of the notice.
+ * @param t - Inbox translate.
+ * @returns the localized title.
+ */
+export function activityTitle(activity: InboxActivity, t: InboxTranslate): string {
+  const { verb, actor } = activity
+  if (verb === 'waveGate') return t('wave.gateTitle', { name: actor })
+  if (verb === 'waveReview' || verb === 'waveRequest') return t('wave.confirmTitle', { name: actor })
+  return t('activityTitle', { verb: t(`activity.${activity.verb}`), title: recordTitle(activity, t) })
+}
+
+/** Title of the changed record; only a Session is stored without one. */
+function recordTitle(activity: InboxActivity, t: InboxTranslate): string {
+  return activity.title === '' ? t('untitledSession') : activity.title
+}
+
+/** Localized body of a host notice: who did what, then the stored values it repeats. */
+function activityBody(activity: InboxActivity, t: InboxTranslate): string {
+  const { verb, actor, title, meta } = activity
+  if (verb === 'waveGate' || verb === 'waveReview' || verb === 'waveRequest') {
+    const prompt = verb === 'waveGate'
+      ? t('wave.gatePrompt', { request: title })
+      : verb === 'waveReview' ? t('wave.reviewPrompt', { names: title }) : title
+    const lines = (activity.slices ?? []).map(({ who, summary, state }) => state === undefined
+      ? `- ${who}: ${summary}`
+      : `- ${who} (${t(`wave.${state}`)}): ${summary || t(`wave.${state}`)}`)
+    const done = lines.length === 0 ? '' : `\n\n${t('wave.completed')}\n${lines.join('\n')}`
+    return `@${actor} ${prompt}${done}`
+  }
+  const health = meta?.health
+  const status = meta?.status
+  const facts = [
+    health === undefined ? undefined : t('activityHealth', {
+      value: health === 'on' || health === 'risk' || health === 'off' ? t(`activityHealth.${health}`) : health,
+    }),
+    status === undefined ? undefined : t('activityStatus', { value: isActivityStatus(status) ? t(`activityStatus.${status}`) : status }),
+    meta?.priority === undefined ? undefined : t('activityPriority', { value: meta.priority }),
+    meta?.summary,
+  ].filter(part => part !== undefined)
+  const line = t('activityLine', { actor, verb: t(`activity.${verb}`), title: recordTitle(activity, t) })
+  return facts.length > 0 ? `${line}\n${facts.join(' · ')}` : line
+}
+
+/**
+ * An item with host-written title and body in the reader's language: notices with an activity and tool approvals.
+ * Workspace requests are worded from their keys. Other items keep their stored text.
+ * @param item - Inbox item.
+ * @param t - Inbox translate.
+ * @param nameOf - name of a person or agent id, when the page can resolve it.
+ * @returns the item to show.
+ */
+export function localizedItem(
+  item: InboxEntity, t: InboxTranslate, nameOf?: (id: string) => string | undefined,
+): InboxEntity {
+  const { activity, toolCall } = item
+  if (activity !== undefined) return { ...item, title: activityTitle(activity, t), body: activityBody(activity, t) }
+  const request = requestOf(item.title, item.request)
+  if (request !== undefined) {
+    const { title, detail } = requestWords(request, t, nameOf)
+    // The stored consequence and capability of a request are keys and tool names, so neither is shown.
+    const { consequence: _note, capability: _tool, ...rest } = item
+    return { ...rest, request, title, body: detail ?? '', ...detail === undefined ? {} : { consequence: detail } }
+  }
+  const worded = wordedText(item.wording?.title, t)
+  if (worded !== undefined) return { ...item, title: worded, body: wordedText(item.wording?.body, t) ?? item.body }
+  if (toolCall === undefined || item.title !== `Approve ${toolCall.toolName}`) return item
+  const tool = toolCall.toolName
+  return {
+    ...item,
+    title: t('approveTool', { tool }),
+    body: item.body === `Tool '${tool}' needs approval.` ? t('toolNeedsApproval', { tool }) : item.body,
+  }
 }

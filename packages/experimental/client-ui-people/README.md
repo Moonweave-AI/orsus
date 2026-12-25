@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 The Org & agents page shows the people, agents, teams, and roles of a Space and runs organization commands from one panel. It reads and writes through the workspace store. The Host half of this package registers nothing.
 
+A member whose Space role is guest is offered no control that adds an agent, role, team, or invitation.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -27,9 +29,11 @@ The Org & agents page shows the people, agents, teams, and roles of a Space and 
 
 Mount the Client entry with the workspace store, slots, locale, layout, breadcrumbs, and side peek. It registers the main panel `org-chart`, a side peek for people, agents, and vacant roles, a sidebar entry, and breadcrumbs. The panel reads the person, team, role, and allowance kinds of the workspace store.
 
-The panel has five views. Chart shows the owners, an escalation row of agents that wait on an Inbox answer, team columns, and an Unassigned column that includes invited members. Graph draws the reporting links. Roles lists role definitions and vacancies. Roster lists every member and agent. Activity lists recent organization changes. Selecting a person, agent, or vacant role opens the side peek, and an agent also opens its profile and configuration.
+The panel has five views. Chart shows the owners, an escalation row of agents that wait on an Inbox answer, team columns, and an Unassigned column that includes invited members. Graph draws the reporting links. Roles lists role definitions and vacancies. Roster lists every member and agent; **Retire** on a selection asks once, names every selected agent, retires them one at a time, and leaves the ones it could not retire selected and named (people are not changed). Activity lists recent organization changes. It leaves out presence telemetry, chat messages, and members' own work entries, which the workspace log also records. Selecting a person, agent, or vacant role opens a detail panel beside the page (below it when narrow); other surfaces show the same detail in the shell side peek. An agent also opens its profile and configuration, and deleting a role asks for confirmation. The commands of an agent or team are in the ⋯ menu beside its name. The addresses `#/org/new-agent`, `#/org/invite`, `#/org/configure/<id>`, and `#/org/peek/<id>` open the matching dialog or panel; a member name or email local part works in place of the id.
 
-Dialogs create an agent, a role, or a team, and invite people. The invite dialog shows each one-time temporary password once. Retire, Restore, and Delete permanently confirm before they run.
+The page actions include **Sign in** (**Switch member** once a member is signed in), which opens the Space member sign-in dialog. Dialogs create an agent, a role, or a team, and invite people. The invite dialog shows each one-time temporary password once. When an owner or admin types the address of a removed member, the dialog names that person and offers **Restore** (`restoreMember`), which brings back their former role and password instead of creating a second account. Retire, Restore, and Delete permanently confirm before they run. Choosing Full access in the New agent dialog or an agent's profile asks for a risk acknowledgement unless the agent already has Full access; cancelling keeps the previous choice.
+
+The Org & agents page shows the default team label in the interface language while the team has a provisioning name. After a rename, it shows the chosen name. The header formats counts in the interface language.
 
 Each command runs as a workspace action: `assignRole`, `createAgent`, `createRole`, `createTeam`, `inviteMember`, `retireAgent`, `restoreAgent`, `purge`, `setAutonomy`, `setAccess`, `updateAgent`, and `revokeAllowance`. The Host may answer `pending`, which sends the request to the Inbox for approval. The page then shows the request as pending and keeps the current state.
 
@@ -39,6 +43,8 @@ To load demo data, run `pnpm tsx scripts/seed-people-demo.ts --home <isolated di
 
 -----
 
+A change a person starts takes the earlier notice and its Undo away, on the page and in the side peek, before the Host answers.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -46,6 +52,8 @@ To load demo data, run `pnpm tsx scripts/seed-people-demo.ts --home <isolated di
 <summary>Implementation internals — click to expand</summary>
 
 `src/client/index.ts` declares `PANEL_ID` and registers each slot as an effect. `controller.ts` maps workspace-store entities to view models and sends commands. The Graph layout is a pure function of those view models.
+
+Stored model routes are shown by their catalog name; two providers that offer the same name are told apart by the provider name. A route the catalog does not list is shown as stored.
 
 | File | Role |
 |---|---|

@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/i18n/README.md
 /bilingual-documentation:
-  en: f9829ce537be0f72
-  zh: 5ab1c534d35fb0b3
+  en: 4d105dd3f8f6443b
+  zh: e6d12492499acbdb
 /bilingual-documentation/the-pairing-contract:
-  en: 1fef197f482d666f
-  zh: 8c980a725951cb99
+  en: 2e0904d46a094d4b
+  zh: 95ae33d49d7060b3
 /bilingual-documentation/the-gate-verify-translation-pairing:
-  en: 08386e96eebf06d9
-  zh: c6d2b41199b0c466
+  en: 7d7189b7cb86cdce
+  zh: e82645f567fd9bd2
 /bilingual-documentation/scope-and-exclusions:
-  en: 46de59561f5da7b4
-  zh: ceea63e6a37b055c
+  en: 0ed56c6f452e800d
+  zh: 5b1bc4952936872e
 /bilingual-documentation/division-of-labor:
-  en: 88097c97cb72f3ba
-  zh: 78a18000626cc818
+  en: 624b270f3134ba1f
+  zh: a27307c30f581f2b

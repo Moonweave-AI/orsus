@@ -51,6 +51,7 @@ A non-integer or non-positive value fails when the loader validates the config. 
 | `send(sender, draft, origin?)` | Delivers one envelope. `from`, `hop`, and `causedBy` on the draft are rejected. |
 | `freeze(threadId, reason, actor)` | Freezes an open thread. A human, the starter, or the starter's coordinator may call it. |
 | `unfreeze(threadId, actor)` | Opens a frozen thread. The same actors may call it. |
+| `hopLimit()` | Returns the configured hop limit, past which a send is escalated. |
 | `isResidentRevoked(resident)` | Reads whether offboarding still bars new Bus work for this resident. |
 | `thread(threadId)` | Reads one thread, or `undefined`. |
 | `threads(participant)` | Lists that member's threads, newest first. |
@@ -58,6 +59,7 @@ A non-integer or non-positive value fails when the loader validates the config. 
 | `activity(threadIds)` | Reads the latest delivery metadata and configured hop limit for selected threads. Host consumers authorize each thread and endpoint before disclosure. |
 | `triggering(sessionId, sender)` | The envelope that session may reply to, if the sender was a delivered recipient. |
 | `onEnvelope(listener)` | Called after delivery records are stored. |
+| `registerHopLimit(source)` | Adds a function from a thread to a chosen hop limit or `undefined`. A thread's limit is the highest of `maxHop` and every answer, so only the threads a source answers for are extended; space-chat registers one for groups that chose their own limit. |
 | `registerTrustSource(source)` | Adds a function from a sending Session id to `internal`, `untrusted`, or undefined. `send` with an `origin` Session stamps the first answer on the stored envelope as `trust`; the taint package registers one. |
 | `registerDirectory(directory)` | Supplies `members`, `coordinatorOf`, and `owner`. |
 | `observe(session, event)` | The plugin registers this on `session/event` to charge tokens. |
@@ -69,7 +71,7 @@ A non-integer or non-positive value fails when the loader validates the config. 
 
 Domains `bus_thread` and `bus_envelope` are separate. A transaction never writes both. `bus_thread` stores `id`, `topic`, `participants`, `starter`, `budgetRef`, `state` (`open`, `frozen`, or `closed`), `tokensUsed`, `createdAt`, and the freeze reason when the thread is frozen. `bus_envelope` stores the envelope, its optional `trust` stamp, delivery receipts, and token charges.
 
-For each resident recipient the service calls `ctx.residents.openThread(recipient, topicKey)` with topic key `bus:` plus the thread id, then queues the framed message. A running agent receives it with `steer`. An idle agent receives it with `followup`, which wakes a resumed session. A human recipient gets an inbox item from `ctx.humanInbox`. `hop` starts at 0. A reply uses the causing envelope's hop plus one and sets `causedBy` from that envelope. AgentLoop runtime-context snapshots preserve the reply cause and token attribution.
+For each resident recipient the service calls `ctx.residents.openThread(recipient, topicKey)` with topic key `bus:` plus the thread id, then queues the framed message. A running agent receives it with `steer`. An idle agent receives it with `followup`, which wakes a resumed session. A human recipient gets an inbox item from `ctx.humanInbox`: its title is the first line of the message, and its body adds the rest, the deadline, and the references. `hop` starts at 0. A reply uses the causing envelope's hop plus one and sets `causedBy` from that envelope. AgentLoop runtime-context snapshots preserve the reply cause and token attribution.
 
 The service rejects a reply whose causing act is `inform` or `accept`, a directed pair over `perPairMessagesPerHour`, and a draft that includes `from`, `hop`, or `causedBy`. A causal chain that repeats a directed pair freezes the thread. A hop above `maxHop` is not delivered; the service sends an `escalate` envelope to the starter's coordinator, the directory owner, or a human starter. Token totals come from assistant steps of turns whose user message source is `bus_envelope`. Crossing `perThreadTokenBudget` freezes the thread.
 

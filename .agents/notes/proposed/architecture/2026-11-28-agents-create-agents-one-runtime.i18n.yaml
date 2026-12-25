@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-28-agents-create-agents-one-runtime.md
 /agent-note-agents-create-agents-on-one-resident-runtime:
-  en: 19f36257eb870ba3
-  zh: 1f93aa83a2c84786
+  en: 206c20ffdae9ddfa
+  zh: 8e148685ead7476d
 /agent-note-agents-create-agents-on-one-resident-runtime/problem:
   en: c292eb3bdc8b0d37
   zh: 210326e1e7b5083b

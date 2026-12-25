@@ -92,6 +92,13 @@ Replay owner for one service-wide estimator and isolated per-session folds.
 measure(session: Session, requestHeader?: EpochHeader): TokenMeasurement
 
 /**
+ * Read the Session's own automatic compaction threshold.
+ * @param session - session whose log holds the choice.
+ * @returns the chosen token threshold, or undefined to follow the backend policy.
+ */
+compactionThreshold(session: Session): number | undefined
+
+/**
  * Heuristically price one model-visible message (instance face of the pure
  * `estimateMessage` export from `estimate.ts`).
  * @param message - message to price without mutation.

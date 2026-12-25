@@ -1,6 +1,6 @@
 /** Editable non-text blocks retain their typed payloads and explicit navigation or execution targets. */
 import { useEffect, useRef, useState } from 'react'
-import {
+import { PropertyPill,
   Button,
   Input,
   MarkdownText,
@@ -20,7 +20,7 @@ import {
   IconPlusOutlineRegular,
   IconLinkOutlineRegular,
   IconEllipsisOutlineRegular,
-  IconNewChatOutlineRegular,
+  IconNewChatOutlineRegular, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PageRecord } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceBlock } from './store.ts'
@@ -232,7 +232,7 @@ export function SpaceDocumentBlock({
         : action.kind === 'open-page' ? () => { onOpen(action.pageId) } : () => { onRun(action.taskPageId) }
       return (
         <div className={css.reference}>
-          <Button
+          <Button size="sm" variant="secondary"
             disabled={perform === undefined}
             onClick={perform}
           >
@@ -457,7 +457,7 @@ function EquationBlock({
             setEditing(false)
           }}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+            if (isComposingKey(event) || (event.key !== 'Enter' && event.key !== 'Escape')) return
             if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) return
             event.preventDefault()
             event.stopPropagation()
@@ -494,20 +494,24 @@ export function SpaceValuePicker<Id extends string = string>({ value, label, opt
     setQuery('')
   }
   if (locked) return <span className={css.pickerValue}>{selected?.icon}{selected?.label ?? label}</span>
-  const anchor = <button type="button" className={css.picker} aria-label={label} aria-haspopup="menu" aria-expanded={open}
+  // An unset property is the dashed add pill; PropertyPill forwards extra attributes such as aria-haspopup.
+  const unset = value === ''
+  const text = selected?.label ?? label
+  const anchor = <PropertyPill variant={unset ? 'add' : 'value'} label={label} placeholder={text} aria-expanded={open}
+    {...(unset || selected?.icon == null ? {} : { icon: selected.icon })} {...{ 'aria-haspopup': 'menu' }}
     onClick={() => { setOpen(!open); setQuery('') }}>
-    {selected?.icon ?? <IconDeliverDocRegular />}<span>{selected?.label ?? label}</span><IconChevronDownOutlineRegular size={14} />
-  </button>
+    {unset ? null : text}
+  </PropertyPill>
   const choices = <div className={css.pickerChoices}>
     <Input autoFocus value={query} aria-label={t('picker.search')} placeholder={t('picker.search')}
       onChange={(event) => { setQuery(event.target.value) }}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        if (event.key === 'Enter' && !isComposingKey(event)) {
           event.preventDefault()
           const first = matching[0]
           if (first !== undefined) choose(first.id)
         }
-        if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) }
+        if (event.key === 'Escape' && !isComposingKey(event)) { event.stopPropagation(); setOpen(false) }
       }} />
     <div className={css.pickerList}>
       {matching.map(option => <MenuItemButton key={option.id} icon={option.icon} onSelect={() => { choose(option.id) }}>

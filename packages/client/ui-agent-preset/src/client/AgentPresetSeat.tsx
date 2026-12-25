@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import {
+  Button,
   IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconWarningOutlineRegular, Menu, Toast,
 } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: pulls the ui-conversation SlotMap merge (the hero seat).
@@ -187,8 +188,9 @@ export function AgentPresetSeat({
         portal
         className={css.menuAnchor}
         anchor={(
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             className={css.seat}
             aria-haspopup="menu"
             aria-expanded={open && options.length > 0 && !state.locked}
@@ -199,7 +201,7 @@ export function AgentPresetSeat({
             <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />
             <span className={css.seatLabel}>{shownLabel}</span>
             <IconChevronDownOutlineRegular className={css.chevron} />
-          </button>
+          </Button>
         )}
       />}
       {toast !== null && (

@@ -1,10 +1,10 @@
 /** Dialogs of the page: saved views, milestones, trash, cancel, merge, and project settings. */
 
-import { useEffect, useRef, useState } from 'react'
-import { Archive, Calendar, Diamond, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { useEffect, useState } from 'react'
+import { Archive, Diamond, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
+import { ConfirmDialog, Dialog, EmptyState, QuietArea, QuietField, SettingsDialog, kit, Button, isComposingKey, useUnmountSave } from '@moonweaveai/orsus-client-ui-primitives'
 import { discardLabels } from './Flows.tsx'
-import { StatusIcon } from './parts.tsx'
+import { projectIcon, StatusIcon } from './parts.tsx'
 import { actions, storeResultError, useDo, useName, useT, useWork, type Id, type Project, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
@@ -30,58 +30,37 @@ export const offsetOf = (today: number, iso: string): number => Math.round(Date.
 export function CommitField({ value, label, onCommit }: { value: string; label: string; onCommit: (v: string) => void }) {
   const [v, setV] = useState(value)
   const [seen, setSeen] = useState(value)
-  if (seen !== value) { setSeen(value); setV(value) }
+  const owed = useUnmountSave()
+  // A value stored elsewhere replaces the typed text, so no save of that text is owed.
+  if (seen !== value) { setSeen(value); setV(value); owed.drop() }
+  const type = (next: string) => {
+    setV(next)
+    if (next === value) owed.drop()
+    else owed.hold(() => { onCommit(next) })
+  }
   return (
     <span style={{ flex: 1, minWidth: 0, display: 'flex' }}
       onKeyDown={(e) => {
-        // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (isComposingKey(e)) return
         if (e.key === 'Enter') (e.target as HTMLElement).blur()
-        if (e.key === 'Escape' && v !== value) { e.stopPropagation(); setV(value) }
+        if (e.key === 'Escape' && v !== value) { e.stopPropagation(); type(value) }
       }}>
-      <QuietField value={v} onChange={setV} label={label} size="sm" onBlur={() => { if (v !== value) onCommit(v) }} />
+      <QuietField value={v} onChange={type} label={label} size="sm" onBlur={() => { owed.drop(); if (v !== value) onCommit(v) }} />
     </span>
   )
 }
 
 /**
- * Date field backed by a `lab.DatePicker` popover trigger.
+ * The platform's date input, sized for a settings row.
  * @param props - offset from today, accessible label, change handler, and optional disabled flag.
- * @returns the date picker trigger and popover.
+ * @returns the input. Clearing it keeps the previous date.
  */
 export function DateField(props: { days: number; label: string; onChange: (days: number) => void; disabled?: boolean }) {
   const { days, label, onChange, disabled } = props
-  const { today, locale } = useWork()
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const iso = isoOf(today, days)
+  const { today } = useWork()
   return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={css['pj-datebtn']}
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        disabled={disabled === true}
-        onClick={() => { setOpen(prev => !prev) }}
-      >
-        <Calendar size={13} aria-hidden="true" />
-        <span className={css['tnum']}>{iso}</span>
-      </button>
-      <kit.Popover anchor={triggerRef} open={open} onClose={() => { setOpen(false) }} width={248} role="listbox" label={label}>
-        <kit.DatePicker
-          value={iso}
-          locale={locale}
-          today={new Date(today * DAY_MS)}
-          onPick={(pickedIso) => {
-            onChange(offsetOf(today, pickedIso))
-            setOpen(false)
-          }}
-        />
-      </kit.Popover>
-    </>
+    <input type="date" className={css['pj-datein']} value={isoOf(today, days)} aria-label={label} disabled={disabled === true}
+      onChange={(event) => { if (event.target.value !== '') onChange(offsetOf(today, event.target.value)) }} />
   )
 }
 
@@ -103,8 +82,16 @@ export function SaveViewDialog({ draft, onClose, onSaved }: {
   const submit = () => {
     const n = name.trim()
     if (views.some(v => v.name[0].toLowerCase() === n.toLowerCase())) { setErr(t('aViewWithThisName')); return }
-    void d.act(() => actions.createView({ name: n, layout: draft.view, group: draft.by, filters: draft.filters, q: draft.q }), { ok: t('savedView', { n }), onOk: (r) => { if (typeof r.value === 'string') onSaved(r.value) } })
-    onClose()
+    setErr('')
+    void d.act(() => actions.createView({ name: n, layout: draft.view, group: draft.by, filters: draft.filters, q: draft.q }), {
+      ok: t('savedView', { n }),
+      onOk: (r) => {
+        if (typeof r.value === 'string') onSaved(r.value)
+        onClose()
+      },
+    }).then((res) => {
+      if (!res.ok) setErr(storeResultError(res, t))
+    })
   }
   return (
     <Dialog title={t('saveView')} description={t('savesTheCurrentLayoutGrouping')} width={440} closeLabel={t('close')} onClose={onClose}
@@ -125,8 +112,8 @@ export function ManageViewsDialog({ onClose }: { onClose: () => void }) {
   const t = useT(); const d = useDo(); const { views } = useWork()
   const [err, setErr] = useState<Record<string, string>>({})
   return (
-    <Dialog title={t('manageViews')} width={560} closeLabel={t('close')} onClose={onClose}>
-      {views.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noSavedViewsYetSet')}</p>}
+    <Dialog title={t('manageViews')} width={560} closeLabel={t('close')} onClose={onClose} footer={<><span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('done')}</Button></>}>
+      {views.length === 0 && <EmptyState compact illustration="tasks" title={t('views.emptyTitle')} body={t('views.emptyDesc')} />}
       {views.map(v => (
         <div key={v.id} className={cx(css['col'], css['gap1'])}>
           <div className={css['pj-agrow']}>
@@ -156,28 +143,34 @@ export function ManageViewsDialog({ onClose }: { onClose: () => void }) {
 export function MilestonesDialog({ project: initial, onClose }: { project: Id; onClose: () => void }) {
   const t = useT(); const d = useDo(); const work = useWork()
   const projects = work.projects.filter(p => p.status === 'active')
-  const [pid, setPid] = useState(initial)
+  const [chosen, setChosen] = useState(initial)
+  // The dialog can open before the projects have loaded.
+  const pid = work.projects.some(p => p.id === chosen) ? chosen : projects[0]?.id ?? ''
   const [name, setName] = useState('')
   const [at, setAt] = useState(14)
   const [err, setErr] = useState('')
+  const [adding, setAdding] = useState(false)
   const list = work.milestones.filter(m => m.project === pid).sort((a, b) => a.at - b.at)
   const add = () => {
+    if (adding) return
     if (name.trim() === '') { setErr(t('aMilestoneNeedsAName')); return }
+    setAdding(true)
     void d.act(() => actions.createMilestone({ project: pid, title: name.trim(), at }), { ok: t('createdMilestone', { p1: name.trim() }), onOk: () => { setName(''); setErr('') } })
+      .finally(() => { setAdding(false) })
   }
   return (
-    <Dialog title={t('milestones')} description={t('milestonesShowOnTheTimeline')} width={560} closeLabel={t('close')} onClose={onClose}>
+    <Dialog title={t('milestones')} description={t('milestonesShowOnTheTimeline')} width={560} closeLabel={t('close')} onClose={onClose} footer={<><span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('done')}</Button></>}>
       <div className={cx(css['row'], css['pj-wrap'], css['gap2'])} role="group" aria-label={t('project')}>
         {projects.map(p => (
-          <kit.Chip key={p.id} on={pid === p.id} icon={G.folder} onClick={() => { setPid(p.id); setErr('') }}>{p.name[0]}</kit.Chip>
+          <kit.Chip key={p.id} on={pid === p.id} icon={projectIcon(p.id)} onClick={() => { setChosen(p.id); setErr('') }}>{p.name[0]}</kit.Chip>
         ))}
       </div>
       <div className={css['pj-lbnew']}>
-        <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') add() }}>
+        <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) add() }}>
           <QuietField value={name} onChange={(v) => { setName(v); setErr('') }} label={t('newMilestoneName')} invalid={err !== ''} placeholder={t('newMilestoneNameEnterTo')} size="sm" />
         </span>
         <DateField days={at} label={t('date')} onChange={setAt} />
-        <Button variant="primary" size="sm" icon={<Plus size={16} />} onClick={add}>{t('add')}</Button>
+        <Button variant="secondary" size="sm" icon={<Plus size={16} />} loading={adding} onClick={add}>{t('add')}</Button>
       </div>
       {err !== '' && <Err text={err} />}
       {list.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('thisProjectHasNoMilestones')}</p>}
@@ -188,7 +181,7 @@ export function MilestonesDialog({ project: initial, onClose }: { project: Id; o
             <Diamond size={14} />
             <CommitField value={m.title[0]} label={t('milestoneName')} onCommit={(nv) => { const v = nv.trim(); if (v !== '') void d.act(() => actions.updateMilestone({ id: m.id, patch: { title: v } })) }} />
             <DateField days={m.at} label={t('date')} onChange={(v) => { void d.act(() => actions.updateMilestone({ id: m.id, patch: { at: v } })) }} />
-            <span className={cx(css['t-caption'], css['c3'], css['tnum'])} style={{ minWidth: 70 }}>{t('tasks', { n })}</span>
+            <span className={cx(css['t-caption'], css['c3'], css['tnum'])} style={{ minWidth: 70 }}>{t(n === 1 ? 'tasks.one' : 'tasks', { n })}</span>
             <kit.IconButton icon={G.trash} size="xs" label={t('deleteMilestone')} onClick={() => { void d.act(() => actions.deleteMilestone({ id: m.id }), { ok: t('deletedTasksNoLongerBelong', { p1: m.title[0], n }) }) }} />
           </div>
         )
@@ -208,9 +201,9 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
   const [sure, setSure] = useState(false)
   return (
     <>
-      <Dialog title={t('trash')} description={t('deletedTasksStayInThe')} width={520} closeLabel={t('close')} onClose={onClose}
-        {...(trash.length > 0 ? { footer: <Button variant="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</Button> } : {})}>
-        {trash.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])} role="status">{t('theTrashIsEmpty')}</p>}
+      <Dialog title={t('trash')} description={t('deletedTasksStayInThe')} width={560} closeLabel={t('close')} onClose={onClose}
+        footer={<>{trash.length > 0 && <Button variant="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</Button>}<span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('done')}</Button></>}>
+        {trash.length === 0 && <div role="status"><EmptyState compact illustration="trash" title={t('theTrashIsEmpty')} body={t('trash.emptyDesc')} /></div>}
         {trash.map(x => (
           <div key={x.id} className={css['pj-agrow']}>
             <StatusIcon status={x.status} size={14} /><span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{x.title[0]}</span>
@@ -241,9 +234,9 @@ export function CancelTaskDialog({ tasks, onClose, onDone }: { tasks: Task[]; on
     const finish = () => { onClose(); onDone?.() }
     void Promise.all(tasks.map(x => d.act(
       () => actions.cancelTask({ id: x.id, ...(reason === '' ? {} : { reason }) }),
-      { ok: t('canceledP1Tasks', { p1: 1 }), onForced: finish },
+      { ok: t('canceledP1Tasks.one', { p1: 1 }), onForced: finish },
     ))).then((results) => {
-      if (results.every(r => r.ok || r.status !== 'in-use')) finish()
+      if (results.every(r => r.ok)) finish()
     })
   }
   const first = tasks[0]
@@ -252,7 +245,7 @@ export function CancelTaskDialog({ tasks, onClose, onDone }: { tasks: Task[]; on
       <ConfirmDialog title={tasks.length === 1 && first !== undefined ? t('cancel2', { id: first.id }) : t('cancelTasks', { length: tasks.length })} cancelLabel={t('back')} confirmLabel={t('cancelTask')}
         closeLabel={t('close')} onClose={onClose} onConfirm={go}>
         <div className={css['col']} style={{ gap: 12 }}>
-          <p className={cx(css['t-ui-reg'], css['c2'])} style={{ margin: 0 }}>{tasks.length === 1 && first !== undefined ? `“${first.title[0]}”` : tasks.map(x => x.id).join(', ')}。{t('canceledTasksStayInThe')}</p>
+          <p className={cx(css['t-ui-reg'], css['c2'])} style={{ margin: 0 }}>{t('canceledTasksStayInThe', { names: tasks.length === 1 && first !== undefined ? `“${first.title[0]}”` : tasks.map(x => x.id).join(', ') })}</p>
           <QuietArea value={why} onChange={setWhy} label={t('reason')} placeholder={t('reasonOptionalTheAssigneeAnd')} rows={2} />
         </div>
       </ConfirmDialog>
@@ -280,7 +273,7 @@ export function MergeTasksDialog({ ids, tasks, onClose, onDone }:
   }
   return (
     <>
-      <Dialog title={t('mergeTasks')} description={t('keepOneTaskTheOther')} width={500} closeLabel={t('close')} onClose={onClose}
+      <Dialog title={t('mergeTasks')} description={t('keepOneTaskTheOther')} width={560} closeLabel={t('close')} onClose={onClose}
         footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon={<Archive size={16} />} onClick={merge}>{t('merge')}</Button></>}>
         <div className={cx(css['col'], css['gap2'])} role="radiogroup" aria-label={t('keepWhich')}>
           {pair.map(x => x !== undefined && (
@@ -318,6 +311,8 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
   const [lead, setLead] = useState<string>(p.lead ?? '')
   const [members, setMembers] = useState<string[]>(p.members)
   const [descr, setDescr] = useState(p.description ?? '')
+  const [goalId, setGoalId] = useState<string>(p.goalId ?? '')
+  const goals = work.goals.filter(goal => goal.archived !== true || goal.id === p.goalId)
   const n = tasks.length
   const archived = p.status === 'archived'
   const pickerPeople = work.people.map(x => ({
@@ -325,13 +320,13 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
     name: personName(x),
     kind: x.kind,
     ...(x.avatar === undefined ? {} : { avatar: x.avatar }),
-    ...(x.online === true ? { online: true } : {}),
   }))
   const [busy, setBusy] = useState(false)
   const save = () => {
     const patch = {
       ...(health !== p.health ? { health } : {}), ...(due !== p.due ? { due } : {}), ...(lead !== (p.lead ?? '') ? { lead: lead === '' ? null : lead } : {}),
       ...(JSON.stringify(members) !== JSON.stringify(p.members) ? { members } : {}), ...(descr.trim() !== (p.description ?? '') ? { description: descr.trim() } : {}),
+      ...(goalId !== (p.goalId ?? '') ? { goalId: goalId === '' ? null : goalId } : {}),
     }
     const finish = async (): Promise<void> => {
       if (Object.keys(patch).length > 0) {
@@ -358,23 +353,38 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
     })()
   }
   const remove = () => {
-    const run = () => d.act(() => actions.deleteProject({ id: p.id }), { ok: t('deletedProject', { p1: p.name[0] }), onOk: onClose })
-    if (dest === 'trash') { void run(); return }
-    void Promise.all(tasks.map(x => d.act(() => actions.moveTask({ id: x.id, project: dest })))).then(run)
+    const runDelete = () => {
+      void d.act(() => actions.deleteProject({ id: p.id }), { ok: t('deletedProject', { p1: p.name[0] }), onOk: onClose }).then((res) => {
+        if (!res.ok && res.status !== 'in-use') {
+          setDel(false)
+          setErr(storeResultError(res, t))
+        }
+      })
+    }
+    if (dest === 'trash') { runDelete(); return }
+    void Promise.all(tasks.map(x => d.act(() => actions.moveTask({ id: x.id, project: dest })))).then((results) => {
+      const failed = results.find((r): r is Exclude<typeof r, { ok: true }> => !r.ok)
+      if (failed !== undefined) {
+        setDel(false)
+        setErr(storeResultError(failed, t))
+        return
+      }
+      runDelete()
+    })
   }
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !del) { e.preventDefault(); save() } }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Enter' && !isComposingKey(e) && (e.metaKey || e.ctrlKey) && !del) { e.preventDefault(); save() } }
     window.addEventListener('keydown', k)
     return () => { window.removeEventListener('keydown', k) }
   })
-  const dirty = name !== p.name[0] || health !== p.health || due !== p.due || lead !== (p.lead ?? '') || JSON.stringify(members) !== JSON.stringify(p.members) || descr.trim() !== (p.description ?? '')
+  const dirty = name !== p.name[0] || health !== p.health || due !== p.due || lead !== (p.lead ?? '') || JSON.stringify(members) !== JSON.stringify(p.members) || descr.trim() !== (p.description ?? '') || goalId !== (p.goalId ?? '')
   return (
     <>
-      <SettingsDialog title={name} onTitle={(v) => { setName(v); setErr('') }} nameLabel={t('projectName')} description={t('tasksMilestones', { n, length: ms.length })} onClose={onClose} closeLabel={t('close')}
+      <SettingsDialog title={name} onTitle={(v) => { setName(v); setErr('') }} titleFocus nameLabel={t('projectName')} description={t('tasksMilestones', { n, length: ms.length })} onClose={onClose} closeLabel={t('close')}
         dirty={dirty} discard={discardLabels(t)} size="md"
         footer={<><span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy} onClick={save}>{t('save')}</Button></>}
         danger={[
-          { title: archived ? t('unarchive') : t('archiveProject'), desc: archived ? t('theProjectShowsInPickers') : t('itNoLongerShowsIn'), label: archived ? t('unarchive') : t('archive'),
+          { title: archived ? t('unarchive') : t('archiveProject'), desc: archived ? t('theProjectShowsInPickers') : t('itNoLongerShowsIn'), label: archived ? t('unarchive') : t('archive'), reversible: true,
             onClick: () => {
               void d.act(() => (archived ? actions.restoreProject({ id: p.id }) : actions.archiveProject({ id: p.id })), { ok: archived ? t('unarchived') : t('archivedItNoLongerShows') }).then((res) => {
                 if (res.ok) onClose()
@@ -385,42 +395,21 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
         ]}>
         {err !== '' && <Err text={err} />}
         <kit.SettingRow layout="stacked" label={t('description')} desc={t('whatTheProjectAchievesAnd')} control={<QuietArea value={descr} onChange={setDescr} rows={2} label={t('description')} placeholder={t('addADescription')} />} />
+        <kit.SettingRow label={t('lead')} desc={t('whoAnswersForTheProject')} control={<kit.SelectMenu<string> quiet value={lead} ariaLabel={t('lead')} placeholder={t('noLead')} options={[{ id: '', label: t('noLead') }, ...pickerPeople.map(x => ({ id: x.id, label: x.name }))]} onChange={setLead} />} />
+        <kit.SettingRow label={t('members')} desc={t('peopleAndAgentsWhoCan')} control={<kit.Picker<string> quiet multiple searchable ariaLabel={t('members')} value={members} onChange={setMembers} options={pickerPeople.map(x => ({ id: x.id, label: x.name }))} summary={selected => t('members2', { length: selected.length })} />} />
         <kit.SettingRow
-          label={t('lead')}
-          desc={t('whoAnswersForTheProject')}
+          label={t('linkedGoal')}
+          desc={t('projectProgressRollsUpTo')}
           control={(
-            <kit.PersonPicker
-              people={pickerPeople}
-              value={lead === '' ? null : lead}
-              onChange={(next) => { setLead(next ?? '') }}
-              allowUnassigned
-              unassignedLabel={t('noLead')}
-              placeholder={t('noLead')}
-              ariaLabel={t('lead')}
-              size="sm"
-            />
+            <kit.SelectMenu<string> quiet value={goalId} ariaLabel={t('linkedGoal')} placeholder={t('noGoal')} onChange={setGoalId}
+              options={[{ id: '', label: t('noGoal') }, ...goals.map(goal => ({ id: goal.id, label: goal.title }))]} />
           )}
         />
-        <kit.SettingRow
-          label={t('members')}
-          desc={t('peopleAndAgentsWhoCan')}
-          control={(
-            <kit.PersonPicker
-              people={pickerPeople}
-              multiple
-              value={members}
-              onChange={setMembers}
-              ariaLabel={t('members')}
-              placeholder={t('members2', { length: members.length })}
-              size="sm"
-            />
-          )}
-        />
-        <kit.SettingRow label={t('health')} control={<kit.Segmented variant="light" aria-label={t('health')} value={health} onChange={setHealth} items={[{ id: 'on', label: t('onTrack') }, { id: 'risk', label: t('atRisk') }, { id: 'off', label: t('attention') }]} />} />
-        <kit.SettingRow label={t('dueDate')} control={<DateField days={due} label={t('dueDate')} onChange={setDue} />} />
+        <kit.SettingRow label={t('health')} control={<kit.Segmented aria-label={t('health')} value={health} onChange={setHealth} items={[{ id: 'on', label: t('onTrack') }, { id: 'risk', label: t('atRisk') }, { id: 'off', label: t('attention') }]} />} />
+        <kit.SettingRow label={t('dueDate')} control={<span className={css['pj-contents']}><DateField days={due} label={t('dueDate')} onChange={setDue} /></span>} />
       </SettingsDialog>
       {del && (
-        <ConfirmDialog title={t('delete2', { p1: p.name[0] })} confirmLabel={t('deleteProject')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={() => { setDel(false) }} onConfirm={remove}>
+        <ConfirmDialog title={t('proj.deleteTitle', { name: p.name[0] })} confirmLabel={t('deleteProject')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={() => { setDel(false) }} onConfirm={remove}>
           <div className={css['col']} style={{ gap: 12 }}>
             <p style={{ margin: 0 }}>{t('tasksAndMilestonesMilestonesAre', { n, length: ms.length })}</p>
             <kit.SelectMenu<string> value={dest} ariaLabel={t('whereTasksGo')} onChange={setDest}

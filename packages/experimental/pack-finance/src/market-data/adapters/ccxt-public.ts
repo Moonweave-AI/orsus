@@ -20,6 +20,7 @@ import {
   utcEndOfDayMs,
   utcStartOfDayMs,
 } from '../pit.ts'
+import { asRecord, numberOf, parsePayloadJson, parsePayloadObject } from '../payload.ts'
 import type {
   CcxtCandle,
   CcxtOhlcvRequest,
@@ -31,7 +32,6 @@ import type {
   CcxtTradesResult,
 } from '../types.ts'
 
-const DECODER = new TextDecoder()
 const EXCHANGE_PATTERN = /^[a-z0-9_-]{2,32}$/u
 const PAIR_PATTERN = /^[A-Za-z0-9]{2,16}[/_-][A-Za-z0-9]{2,16}$/u
 const ALLOWED_TIMEFRAMES = new Set(['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'])
@@ -99,19 +99,37 @@ function normalizeExchangeAndSymbol(
   return { exchange: cleanExchange, symbol: cleanSymbol, compactSymbol }
 }
 
-function numberOf(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return undefined
+/**
+ * Fetch one CCXT public endpoint and decode its JSON body.
+ * @param client - shared rate-limited HTTP client.
+ * @param url - endpoint URL with its query.
+ * @param subject - message prefix of malformed-body errors, for example `CCXT public trades`.
+ * @param signal - optional cancellation signal.
+ * @returns the response, its retrieval time, and the parsed body.
+ * @throws PackFinanceError `FINANCE_HTTP` when the body is not JSON.
+ */
+async function getCcxtJson(
+  client: FinanceHttpClient,
+  url: URL,
+  subject: string,
+  signal: AbortSignal | undefined,
+): Promise<{ readonly body: Uint8Array; readonly retrievedAt: number; readonly parsed: unknown }> {
+  const { response, retrievedAt } = await client.get({
+    adapter: 'ccxt-public',
+    url: url.href,
+    signal,
+  })
+  return { body: response.body, retrievedAt, parsed: parsePayloadJson(response.body, subject) }
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
+/**
+ * Read the candle columns of an object-form kline in array-form order.
+ * @param obj - kline object, or `undefined` for a non-object entry.
+ * @returns `[timestamp, open, high, low, close, volume]` raw values; `undefined` when `obj` is `undefined`.
+ */
+function candleColumns(obj: Record<string, unknown> | undefined): readonly unknown[] | undefined {
+  if (obj === undefined) return undefined
+  return [obj['timestamp'] ?? obj['openTime'], obj['open'], obj['high'], obj['low'], obj['close'], obj['volume']]
 }
 
 /**
@@ -145,18 +163,7 @@ export async function queryCcxtPublicOhlcv(
   if (bounds.startDate !== undefined) url.searchParams.set('startTime', String(utcStartOfDayMs(bounds.startDate)))
   url.searchParams.set('limit', String(limit))
 
-  const { response, retrievedAt } = await client.get({
-    adapter: 'ccxt-public',
-    url: url.href,
-    signal: request.signal,
-  })
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(DECODER.decode(response.body))
-  } catch (error: unknown) {
-    throw new PackFinanceError('CCXT public klines returned malformed JSON', 'FINANCE_HTTP', { cause: error })
-  }
+  const { body, retrievedAt, parsed } = await getCcxtJson(client, url, 'CCXT public klines', request.signal)
   const rawList = Array.isArray(parsed)
     ? parsed
     : Array.isArray(asRecord(parsed)?.['candles']) ? (asRecord(parsed)?.['candles'] as unknown[]) : []
@@ -168,35 +175,20 @@ export async function queryCcxtPublicOhlcv(
 
   const candidates: CandidateCandle[] = []
   for (const entry of rawList) {
-    if (Array.isArray(entry)) {
-      const ts = numberOf(entry[0])
-      const open = numberOf(entry[1])
-      const high = numberOf(entry[2])
-      const low = numberOf(entry[3])
-      const close = numberOf(entry[4])
-      const volume = numberOf(entry[5])
-      if (open === undefined || high === undefined || low === undefined || close === undefined || volume === undefined) continue
-      const date = ts !== undefined ? new Date(ts).toISOString().slice(0, 10) : ''
-      candidates.push({
-        rawTimestamp: ts,
-        candle: { timestamp: ts ?? 0, date, open, high, low, close, volume },
-      })
-    } else {
-      const obj = asRecord(entry)
-      if (obj === undefined) continue
-      const ts = numberOf(obj['timestamp'] ?? obj['openTime'])
-      const open = numberOf(obj['open'])
-      const high = numberOf(obj['high'])
-      const low = numberOf(obj['low'])
-      const close = numberOf(obj['close'])
-      const volume = numberOf(obj['volume'])
-      if (open === undefined || high === undefined || low === undefined || close === undefined || volume === undefined) continue
-      const date = ts !== undefined ? new Date(ts).toISOString().slice(0, 10) : ''
-      candidates.push({
-        rawTimestamp: ts,
-        candle: { timestamp: ts ?? 0, date, open, high, low, close, volume },
-      })
-    }
+    const columns = Array.isArray(entry) ? entry : candleColumns(asRecord(entry))
+    if (columns === undefined) continue
+    const ts = numberOf(columns[0])
+    const open = numberOf(columns[1])
+    const high = numberOf(columns[2])
+    const low = numberOf(columns[3])
+    const close = numberOf(columns[4])
+    const volume = numberOf(columns[5])
+    if (open === undefined || high === undefined || low === undefined || close === undefined || volume === undefined) continue
+    const date = ts !== undefined ? new Date(ts).toISOString().slice(0, 10) : ''
+    candidates.push({
+      rawTimestamp: ts,
+      candle: { timestamp: ts ?? 0, date, open, high, low, close, volume },
+    })
   }
 
   const { kept, audit } = filterPointInTime(candidates, asOf, item => item.rawTimestamp)
@@ -211,7 +203,7 @@ export async function queryCcxtPublicOhlcv(
     evidence: createFinanceEvidenceSource({
       adapter: 'ccxt-public',
       url: url.href,
-      payload: response.body,
+      payload: body,
       asOf,
       retrievedAt,
       title: `CCXT public OHLCV ${exchange}:${symbol} ${timeframe} (as of ${asOf})`,
@@ -243,18 +235,7 @@ export async function queryCcxtPublicTrades(
   url.searchParams.set('symbol', compactSymbol)
   url.searchParams.set('limit', String(limit))
 
-  const { response, retrievedAt } = await client.get({
-    adapter: 'ccxt-public',
-    url: url.href,
-    signal: request.signal,
-  })
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(DECODER.decode(response.body))
-  } catch (error: unknown) {
-    throw new PackFinanceError('CCXT public trades returned malformed JSON', 'FINANCE_HTTP', { cause: error })
-  }
+  const { body, retrievedAt, parsed } = await getCcxtJson(client, url, 'CCXT public trades', request.signal)
   const rawList = Array.isArray(parsed)
     ? parsed
     : Array.isArray(asRecord(parsed)?.['trades']) ? (asRecord(parsed)?.['trades'] as unknown[]) : []
@@ -303,7 +284,7 @@ export async function queryCcxtPublicTrades(
     evidence: createFinanceEvidenceSource({
       adapter: 'ccxt-public',
       url: url.href,
-      payload: response.body,
+      payload: body,
       asOf,
       retrievedAt,
       title: `CCXT public trades ${exchange}:${symbol} (as of ${asOf})`,
@@ -341,16 +322,7 @@ export async function queryCcxtPublicSnapshot(
     url: url.href,
     signal: request.signal,
   })
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(DECODER.decode(response.body))
-  } catch (error: unknown) {
-    throw new PackFinanceError(`CCXT public ${request.operation} returned malformed JSON`, 'FINANCE_HTTP', { cause: error })
-  }
-  const payload = asRecord(parsed)
-  if (payload === undefined) {
-    throw new PackFinanceError(`CCXT public ${request.operation} response must be a JSON object`, 'FINANCE_HTTP')
-  }
+  const payload = parsePayloadObject(response.body, `CCXT public ${request.operation}`)
   const timestamp = numberOf(payload['timestamp'] ?? payload['closeTime']) ?? retrievedAt
   const date = new Date(timestamp).toISOString().slice(0, 10)
   return {

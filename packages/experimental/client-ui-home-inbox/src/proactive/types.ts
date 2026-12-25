@@ -154,6 +154,7 @@ export type ProactiveAgentPresence = {
   readonly name: string
   readonly role?: string
   readonly avatar?: string
+  /** Whether a background task of the Agent runs; a started container alone is not work. */
   readonly running: boolean
   readonly lastActiveAt?: number
   readonly residentSessionId?: string
@@ -162,6 +163,7 @@ export type ProactiveAgentPresence = {
   readonly browserSessionId?: string
   readonly containerId?: string
   readonly containerState?: ProactiveContainerPowerState
+  readonly executionSurface?: ProactiveDeviceEntry['kind']
   readonly channels: ProactiveAgentChannelPill[]
 }
 

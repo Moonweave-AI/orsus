@@ -10,7 +10,7 @@
  * ephemeral `/tmp` mount, launcher-owned flags) — the honest per-runner
  * differences recorded in the sandbox RFC — with parity pinned by test.
  *
- * @module dsh-sandbox/roots
+ * @module orsus-sandbox/roots
  */
 
 import { realpathSync } from 'node:fs'
@@ -41,9 +41,30 @@ export function canonicalPath(path: string): string {
 }
 
 /**
+ * The added folders a confined execution may write under now. A recorded folder
+ * is canonical; one that is missing or resolves elsewhere (it was replaced by a
+ * link) grants nothing, so a link cannot redirect the grant.
+ * @param policy - the file-effect policy carrying the recorded folders.
+ * @returns the recorded folders that still resolve to themselves.
+ */
+export function grantedFolders(policy: SandboxExecutionPolicy): string[] {
+  return (policy.writableFolders ?? []).filter(resolvesToItself)
+}
+
+function resolvesToItself(folder: string): boolean {
+  try {
+    return realpathSync.native(folder) === folder
+  } catch {
+    // Missing or unreadable, including a dangling link: nothing to grant.
+    return false
+  }
+}
+
+/**
  * The roots one confined execution may WRITE under — the mode's meaning as a
  * canonical, deduplicated allow-list. `read-only` allows nothing;
- * `workspace-write` allows the policy's workspace root, the host `/tmp`, and
+ * `workspace-write` allows the policy's workspace root, the folders a person
+ * added for the Session, the host `/tmp`, and
  * the per-user platform temp dir (`os.tmpdir()` — the real temp area for
  * mkstemp-family tools; omitting it would deny what the mode promises).
  * @param policy - the file-effect policy to derive the allow-list from.
@@ -51,5 +72,7 @@ export function canonicalPath(path: string): string {
  */
 export function writableRoots(policy: SandboxExecutionPolicy): string[] {
   if (policy.mode !== 'workspace-write') return []
-  return [...new Set([policy.workspaceRoot, '/tmp', tmpdir()].map(canonicalPath))]
+  return [...new Set([
+    canonicalPath(policy.workspaceRoot), ...grantedFolders(policy), canonicalPath('/tmp'), canonicalPath(tmpdir()),
+  ])]
 }

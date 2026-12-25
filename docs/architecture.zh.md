@@ -6,47 +6,47 @@
 
 ## Cordis
 
-[Cordis](cordis-primer.zh.md) 插件向共享上下文提供服务、类型化事件和可逆的副作用。配置可以替换任意插件，包括模型适配器、工具注册表、Session 日志和 agent loop。通过挂载插件扩展 dsh，卸载时撤销各项注册。
+[Cordis](cordis-primer.zh.md) 插件向共享上下文提供服务、类型化事件和可逆的副作用。配置可以替换任意插件，包括模型适配器、工具注册表、Session 日志和 agent loop。通过挂载插件扩展 orsus，卸载时撤销各项注册。
 
 ## Profile 与组合包
 
-`dsh` 启动时按顺序叠加各层，组成插件树。
+`orsus` 启动时按顺序叠加各层，组成插件树。
 
 **profile** 是存放在 Harness home 中的具名组装。它列出自己叠放的组合包，存放自己安装的树外插件，并保存用户自己的 `cordis.patch.yml`。`web`、`headless`、`sdk`、`sdk-minimal` 和 `acp` 作为模板随发行版交付。
 
 **组合包**分发 Cordis 配置项及其挂载的代码。后续层可以对其配置项应用 patch。
 
-两者都在各自的 `package.json` 中通过 `dsh` 字段声明自己：`dsh.profile` 列出一个 profile 的组合包，`dsh.bundle` 指向一个组合包的 patch 文件。
+两者都在各自的 `package.json` 中通过 `orsus` 字段声明自己：`orsus.profile` 列出一个 profile 的组合包，`orsus.bundle` 指向一个组合包的 patch 文件。
 
-[`dsh-base`](../packages/bundle/base/README.zh.md) 是 `web`、`headless`、`sdk` 与 `acp` profile 的共享第一层：模型适配器、工具、持久化、沙箱与审批策略、设置、凭据、遥测。[`dsh-web-app`](../packages/bundle/web-app/README.zh.md) 增加浏览器应用，[`dsh-headless`](../packages/bundle/headless/README.zh.md) 增加不带服务器的一次性运行器，[`dsh-sdk-app`](../packages/bundle/sdk-app/README.zh.md) 增加 SDK JSON-RPC 服务器，[`dsh-acp-app`](../packages/bundle/acp-app/README.zh.md) 增加仅用于自动化的 ACP 服务器。[`dsh-sdk-minimal`](../packages/bundle/sdk-minimal/README.zh.md) 是刻意保留的例外：一个组合包拥有完整的显式 SDK 配置树，不应用 `dsh-base`。
+[`orsus-base`](../packages/bundle/base/README.zh.md) 是 `web`、`headless`、`sdk` 与 `acp` profile 的共享第一层：模型适配器、工具、持久化、沙箱与审批策略、设置、凭据、遥测。[`orsus-web-app`](../packages/bundle/web-app/README.zh.md) 增加浏览器应用，[`orsus-experimental-org-system-profile`](../packages/experimental/org-system-profile/README.zh.md)（`WORKSPACE_BUNDLES`）为每次 Web 与 Desktop 启动增加工作区与组织系统层；[`orsus-headless`](../packages/bundle/headless/README.zh.md) 增加不带服务器的一次性运行器，[`orsus-sdk-app`](../packages/bundle/sdk-app/README.zh.md) 增加 SDK JSON-RPC 服务器，[`orsus-acp-app`](../packages/bundle/acp-app/README.zh.md) 增加仅用于自动化的 ACP 服务器。[`orsus-sdk-minimal`](../packages/bundle/sdk-minimal/README.zh.md) 是刻意保留的例外：一个组合包拥有完整的显式 SDK 配置树，不应用 `orsus-base`。
 
 各层依次应用在空条目列表之上：profile 中有序的组合包、其 `cordis.patch.yml`、home patch，最后是 `--patch` overlay。一条 patch 按 id 定位某个条目并替换其整个 config，或插入新条目。`preset` patch 在目标声明的 `config.plugins` 内应用这些操作，沿用相同的层优先级。
 
-YAML 控制 HMR：base 启用仅监视配置的 `dsh-hmr`；Headless、SDK 和 ACP 禁用它；`sdk-minimal` 不包含它。Profile patch 覆盖这些默认值。HMR 协调监听和重载；启动器提供 profile 数据和就绪信号。
+YAML 控制 HMR：base 启用仅监视配置的 `orsus-hmr`；Headless、SDK 和 ACP 禁用它；`sdk-minimal` 不包含它。Profile patch 覆盖这些默认值。HMR 协调监听和重载；启动器提供 profile 数据和就绪信号。
 
 base 提供用于 Web 和 Agent 的[插件管理器](../packages/boot/plugin-manager/README.zh.md)。
 
 应用自己的 patch 前，可查看组合后的配置树。
 
 ```sh
-dsh --profile web --dump-config
+orsus --profile web --dump-config
 ```
 
 组装机制见 [app-boot](../packages/boot/app-boot/README.zh.md#profiles)；配置字段见生成的[配置目录](config-catalog.zh.md)。
 
 ## 应用启动
 
-受支持的 Node 应用通过具名 `dsh` profile 启动。随附 profile 为 `web`、`headless`、`sdk`、`sdk-minimal` 和 `acp`，可通过 `dsh --profile <name>` 或 `dsh <name>` 选择。`plugin` 表示管理命令；同名 profile 必须用 `--profile plugin` 选择。TypeScript SDK 会解析其同版本 `dsh` 依赖并选择 `sdk`；自定义插件组合继续由 profile 与有序 patch 文件表达，而不是另一个可执行文件或内联应用树。`sdk-minimal` 是位于同一 launcher 后的仓库自有独立组合包，而不是由调用方提供的 Cordis 配置树。
+受支持的 Node 应用通过具名 `orsus` profile 启动。随附 profile 为 `web`、`headless`、`sdk`、`sdk-minimal` 和 `acp`，可通过 `orsus --profile <name>` 或 `orsus <name>` 选择。`plugin` 表示管理命令；同名 profile 必须用 `--profile plugin` 选择。TypeScript SDK 会解析其同版本 `orsus` 依赖并选择 `sdk`；自定义插件组合继续由 profile 与有序 patch 文件表达，而不是另一个可执行文件或内联应用树。`sdk-minimal` 是位于同一 launcher 后的仓库自有独立组合包，而不是由调用方提供的 Cordis 配置树。
 
-Vendored CLI、仅用于构建和测试的可执行文件、进程内直接挂载插件以及私有浏览器 WebWorker 预览都不属于 Harness 应用启动器。[`verify-application-entrypoints`](../scripts/verify-application-entrypoints.ts)将每个包 bin、可执行源码、根 demo 以及根脚本 `start:web` 与 `dev:web` 归入显式类别，并拒绝任何绕过 `dsh` 的 Node 应用路径。
+Vendored CLI、仅用于构建和测试的可执行文件、进程内直接挂载插件以及私有浏览器 WebWorker 预览都不属于 Harness 应用启动器。[`verify-application-entrypoints`](../scripts/verify-application-entrypoints.ts)将每个包 bin、可执行源码、根 demo 以及根脚本 `start:web` 与 `dev:web` 归入显式类别，并拒绝任何绕过 `orsus` 的 Node 应用路径。
 
-实验性 [watchdog 监视器](../packages/experimental/watchdog-profile/README.zh.md)是以 `dsh --profile sdk-minimal` 加其 patch 启动的独立进程；它没有 bin。
+实验性 [watchdog 监视器](../packages/experimental/watchdog-profile/README.zh.md)是以 `orsus --profile sdk-minimal` 加其 patch 启动的独立进程；它没有 bin。
 
-Python SDK 遵循相同的应用架构。其运行时 wheel 把普通 `dsh` CLI 打包为 `orsus-sdk-runtime-<platform>-<arch>`，客户端默认以显式 Harness home 启动 `dsh --profile sdk`。极简示例选择随附的 `sdk-minimal` profile。Python 暴露 profile 选择与有序 patch 文件，而不是完整 Cordis 树；持久外部插件通过 `dsh plugin` 安装。
+Python SDK 遵循相同的应用架构。其运行时 wheel 把普通 `orsus` CLI 打包为 `orsus-sdk-runtime-<platform>-<arch>`，客户端默认以显式 Harness home 启动 `orsus --profile sdk`。极简示例选择随附的 `sdk-minimal` profile。Python 暴露 profile 选择与有序 patch 文件，而不是完整 Cordis 树；持久外部插件通过 `orsus plugin` 安装。
 
 ## 桌面应用
 
-[Electron 桌面应用](../apps/desktop/README.zh.md)在签名资源中携带精确匹配的 dsh 生产运行时，并拥有保留的 `$ORSUS_HOME/profiles/desktop`。共享 helper 初始化 profile 文件、协调 bundle，并解析安装与 bundle 的依赖而不替换 pnpm 拥有的包。Desktop 与 npm CLI 共享产品数据，但包、启用选择与锁文件保持独立。Desktop 内置 CLI 管理其已初始化的插件。
+[Electron 桌面应用](../apps/desktop/README.zh.md)在签名资源中携带精确匹配的 orsus 生产运行时，并拥有保留的 `$ORSUS_HOME/profiles/desktop`。共享 helper 初始化 profile 文件、协调 bundle，并解析安装与 bundle 的依赖而不替换 pnpm 拥有的包。Desktop 与 npm CLI 共享产品数据，但包、启用选择与锁文件保持独立。Desktop 内置 CLI 管理其已初始化的插件。
 
 Electron 使用 Electron Node 模式启动私有 Desktop Host。Host 调用共享 CLI profile runner 与完整 Web 应用。窗口立即加载打包 Web 资源，等待启动注入后在同一文档中激活客户端插件。Web 负责 RPC 与流；桌面载体将本地页面连接到已认证的 Host。Node IPC 承载启动注入、就绪、致命错误与关闭。Desktop 默认监听系统分配的端口，profile 配置可覆盖。壳拥有的 UI 通过内置 pnpm 执行插件事务，并遵循正常用户与 profile 配置。
 
@@ -127,7 +127,7 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 
 **模型可见即已记录。** 每个模型请求都必须能从日志重建。新增模型可见输入需要会话事件。修改现有消息内容的插件注册[纯消息投影](subsystems/session.zh.md#plugin-owned-message-projections)，独立读取器显式传入相同的处理器。 工具变更不依赖能力；[Session 工具历史](../packages/core/session/README.zh.md)提供提供方声明。
 
-**投影 seam。** `dsh-session-projection` 提供 `ctx.sessionProjections`：已注册单元增量折叠已提交事件，host 消费方通过 `stateOf()` 读取单个类型化状态，载体通过 `snapshot()` 批量取得裁剪后的客户端视图。host 读取方要么在激活时要求该服务，要么在注册表或必需 key 缺席时明确失败。贡献方可以保留 `ctx.inject(['sessionProjections'], ...)` 注册，但不能为缺失的 host 值静默提供默认值。agent loop 为读取方注册共享的 `turnBoundary` 状态（[决策](../.agents/notes/implemented/architecture/2026-08-19-session-projection-mandatory-seam.zh.md)）。
+**投影 seam。** `orsus-session-projection` 提供 `ctx.sessionProjections`：已注册单元增量折叠已提交事件，host 消费方通过 `stateOf()` 读取单个类型化状态，载体通过 `snapshot()` 批量取得裁剪后的客户端视图。host 读取方要么在激活时要求该服务，要么在注册表或必需 key 缺席时明确失败。贡献方可以保留 `ctx.inject(['sessionProjections'], ...)` 注册，但不能为缺失的 host 值静默提供默认值。agent loop 为读取方注册共享的 `turnBoundary` 状态（[决策](../.agents/notes/implemented/architecture/2026-08-19-session-projection-mandatory-seam.zh.md)）。
 
 [工作目录](subsystems/working-directory.zh.md) 提供用户上下文和执行路径，不改变原始项目标识、沙箱写入根目录或已有进程目录。
 
@@ -137,9 +137,9 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 
 文件系统与子进程提供方共享同一个执行环境。把它们指向远程沙箱即可一并迁移 Bash、PTY 和 LSP，无需维护提供方分支。[Subagent 提供方](subsystems/subagent.zh.md)共用一个接口，既能新建子 agent，也能把轮次委派给其他产品。
 
-[实验性 Agent Teams](subsystems/agent-team.zh.md) 通过显式启用的 `ctx.agentTeams`，在可继续 subagent 之上提供持久 roster、任务状态和直接 inbox 消息协作。
+[实验性 Agent Teams](subsystems/agent-team.zh.md) 通过 `ctx.agentTeams`，在可继续 subagent 之上提供持久 roster、任务状态和直接 inbox 消息协作；Web 与 Desktop 通过 `org-system-profile` 挂载它，其他 profile 可显式添加 `agent-team-profile`。
 
-实验性的组织系统插件需显式启用，可组合持久[常驻 Agent](subsystems/resident.zh.md)、[职责准入](subsystems/duty.zh.md)、[Agent 消息](subsystems/agent-bus.zh.md)、[用工生命周期](subsystems/workforce.zh.md)、[组织记录](subsystems/org.zh.md)和 [Space 自动化](subsystems/space-platform.zh.md)。
+实验性的组织系统插件在 Web 与 Desktop 中通过 `org-system-profile` 默认挂载（`headless`、`sdk`、`sdk-minimal` 与 `acp` 不包含），可组合持久[常驻 Agent](subsystems/resident.zh.md)、[职责准入](subsystems/duty.zh.md)、[Agent 消息](subsystems/agent-bus.zh.md)、[用工生命周期](subsystems/workforce.zh.md)、[组织记录](subsystems/org.zh.md)和 [Space 自动化](subsystems/space-platform.zh.md)。
 
 实验性 Stage 2 能力 seam 在不新增产品页面、不改动工具 schema 的前提下扩展同一套运行时。[环境](subsystems/environments.zh.md)通过共享的 [remote-helper](subsystems/ssh.zh.md) 传输层与宿主机凭据/SNI 出站网关，将 Agent 或常驻智能体绑定到隔离执行世界（Docker、Apple `container`、SSH 或宿主机），把文件系统、子进程、沙箱、终端、LSP、PTC、[浏览器](subsystems/browser-use.zh.md)、[桌面](subsystems/computer-use.zh.md)与 MCP 部署位置整体迁移。显式启用的原子能力进一步提供[媒体生成](subsystems/media.zh.md)、[渲染与视觉自检](subsystems/render.zh.md)、[能力发现与审批安装](subsystems/capabilities.zh.md)、MCP Apps、[证据账本](subsystems/evidence.zh.md)、[学术检索](subsystems/scholar.zh.md)、[用户模型](subsystems/user-model.zh.md)、[心跳](subsystems/heartbeat.zh.md)、[打扰策略](subsystems/intervention.zh.md)、[外部通道](subsystems/channels.zh.md)、[生活领域包](subsystems/life.zh.md)、[验证器与演化引擎](subsystems/verify.zh.md)、[信任污点治理](subsystems/autonomy.zh.md)以及[基准测试与声明式领域包](subsystems/bench.zh.md)。
 
@@ -153,7 +153,7 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 | 添加面向模型的能力 | 在 `ctx.tools` 上注册；其 schema 加入提示词组装 |
 | 让某个会话拥有不同的能力集合 | 组装一个 agent preset；其中的服务行需要 `isolate` realm |
 | 添加 shell 执行 | 注册 `ctx.shell` 后端；本地后端通过 `ctx.subprocess` spawn 进程 |
-| 添加持久化终端执行 | 注册 `ctx.terminals` 后端和 `dsh-tool-terminal` |
+| 添加持久化终端执行 | 注册 `ctx.terminals` 后端和 `orsus-tool-terminal` |
 | 添加用户命令 | 在 `ctx.commands` 上注册；它无需模型轮次即可分派 |
 | 管理后台任务 | 在 `ctx.jobs` 上注册；`job_*` 工具读取或停止任务 |
 | 从外部 webhook 启动 Session | 在 `ctx.webhookRuntime` 上注册可信规则，并挂载提供方适配器 |

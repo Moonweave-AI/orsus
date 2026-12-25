@@ -44,7 +44,7 @@ export interface AutomationRuleRow {
   readonly recentRuns?: readonly AutomationCatalogRun[]
 }
 
-/** One authoritative run outcome as displayed in a catalog row. */
+/** One authoritative run or delivery receipt as displayed in a catalog row. */
 export interface AutomationCatalogRun {
   readonly id: string
   readonly at: number

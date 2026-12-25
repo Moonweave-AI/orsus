@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { formatEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import { z } from 'zod'
 import { scopedKey, type Domain } from '@moonweaveai/orsus-storage-domain'
+import { pageAfterCursor } from './cursor-page.ts'
 import type { ActionDefinition, ApplyOutcome, WorkspaceDomainService } from './definition.ts'
 import { WorkspaceActionInvalid } from './errors.ts'
 import type { LabelRecord, workspaceDomainSpec } from './schema.ts'
@@ -27,6 +28,8 @@ const createInput = z.object({
   hue: hueSchema.optional(),
   /** Revision of a restored label; the inverse of a delete sets it past the removal, so a later undo cannot mistake it for the original. */
   rev: z.number().int().positive().optional(),
+  /** Creation time of a restored label, which returns to its place in the list. */
+  createdAt: z.number().int().nonnegative().optional(),
 })
 const renameInput = z.object({ id: z.string().min(1), name: z.string().trim().min(1).max(60) })
 const recolorInput = z.object({
@@ -49,6 +52,21 @@ function entityOf(label: LabelRecord): WorkspaceEntity {
     ...color === undefined ? {} : { color },
     ...hue === undefined ? {} : { hue },
   }
+}
+
+/** Labels of a Space in creation order; labels without a creation time come first, by id. */
+function inOrder(domain: LabelDomain, spaceId: string): LabelRecord[] {
+  return [...domain.table('label').entries()].map(([, label]) => label).filter(label => label.spaceId === spaceId)
+    .toSorted((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.id.localeCompare(b.id))
+}
+
+/** List position of a label, as the page cursor. */
+const cursorOf = (label: LabelRecord): string => JSON.stringify([label.createdAt ?? 0, label.id])
+
+/** Whether `label` follows the position a cursor names. The label at that position may be gone. */
+function isAfter(label: LabelRecord, cursor: string): boolean {
+  const [at, id] = JSON.parse(cursor) as [number, string]
+  return (label.createdAt ?? 0) > at || ((label.createdAt ?? 0) === at && label.id.localeCompare(id) > 0)
 }
 
 function nameTaken(domain: LabelDomain, spaceId: string, candidate: string, except?: string): boolean {
@@ -103,7 +121,7 @@ async function remove(domain: LabelDomain, planned: LabelRecord): Promise<ApplyO
 }
 
 /**
- * Register the `label` kind and its actions (both the `label.*` names and the design lab's camelCase names, plus `mergeLabel`).
+ * Register the `label` kind and its actions (both the `label.*` names and camelCase aliases, plus `mergeLabel`).
  * @param workspace - the domain to register with.
  * @param domain - the open workspace storage domain.
  * @returns one disposer that removes every registration.
@@ -123,6 +141,7 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
         spaceId: actor.spaceId,
         name: input.name,
         rev: input.rev ?? 1,
+        createdAt: input.createdAt ?? Math.max(Date.now(), (inOrder(domain, actor.spaceId).at(-1)?.createdAt ?? 0) + 1),
         ...color === undefined ? {} : { color },
         ...hue === undefined ? {} : { hue },
       }
@@ -194,6 +213,7 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
             id: before.id, name: before.name, rev: before.rev + 2,
             ...before.color === undefined ? {} : { color: before.color },
             ...before.hue === undefined ? {} : { hue: before.hue },
+            createdAt: before.createdAt ?? 0,
           },
         }),
       }
@@ -219,6 +239,7 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
             id: source.id, name: source.name, rev: source.rev + 2,
             ...source.color === undefined ? {} : { color: source.color },
             ...source.hue === undefined ? {} : { hue: source.hue },
+            createdAt: source.createdAt ?? 0,
           },
         }),
       }
@@ -241,14 +262,8 @@ export function registerLabels(workspace: WorkspaceDomainService, domain: LabelD
       },
       list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
         const name = filter.where?.['name']
-        const rows = [...domain.table('label').entries()].map(([, label]) => label)
-          .filter(label => label.spaceId === actor.spaceId && (name === undefined || label.name === name))
-          .toSorted((a, b) => a.id.localeCompare(b.id))
-        const after = filter.cursor
-        const rest = after === undefined ? rows : rows.filter(label => label.id > after)
-        const page = rest.slice(0, filter.limit ?? rest.length)
-        const last = page.at(-1)
-        return { items: page.map(entityOf), nextCursor: last !== undefined && page.length < rest.length ? last.id : null }
+        const rows = inOrder(domain, actor.spaceId).filter(label => name === undefined || label.name === name)
+        return pageAfterCursor(rows, filter, { cursorOf, isAfter }, entityOf)
       },
       get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
         const label = getLabel(domain, actor.spaceId, id)

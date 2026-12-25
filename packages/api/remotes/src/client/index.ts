@@ -162,7 +162,7 @@ export type {
 // Connector and plugin-configuration views for the mcp and pluginConfig namespaces (no token or secret rides them).
 export type {
   McpConnectionView, McpOAuthBeginView, McpOAuthRevokeView, McpOAuthStatusView, McpServerView, McpTestView,
-  PluginConfigEntryView, PluginConfigView,
+  PluginConfigEntryView, PluginConfigView, SkillFoldersView,
 } from '@moonweaveai/orsus-api-settings-controller/types'
 // Reference-discovery result vocabulary for the fileReferences and
 // sessionReferenceResolver namespaces.
@@ -172,7 +172,7 @@ export type { SessionReferenceMentionCandidate } from '@moonweaveai/orsus-sessio
 // The Remote failure vocabulary, re-exported so business packages keep naming
 // this assembly alone. Types only: a value export would make spec imports load
 // this module's owner /remote artifacts; specs take RemoteError from
-// dsh-client-test-runtime instead.
+// orsus-client-test-runtime instead.
 export type {
   RemoteErrorCode, RemoteErrorDetailsMap, RemoteFailure, RemoteResult,
 } from '@moonweaveai/orsus-typert-protocol'

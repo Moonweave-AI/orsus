@@ -43,7 +43,7 @@ function props(path = 'asset.png', data: Uint8Array<ArrayBuffer> = new Uint8Arra
     return selector(useSyncExternalStore(subscribe, snapshot))
   }
   return {
-    resourceAddress: `dsh-resource://file/session/image/${path}`,
+    resourceAddress: `orsus-resource://file/session/image/${path}`,
     content: { kind: 'bytes', data },
     wrap: false,
     sessionId: 'image' as SessionId,
@@ -103,14 +103,14 @@ describe('ImageBody', () => {
     const view = render(<ImageBody {...initial} />)
     const first = await screen.findByRole('img', { hidden: true })
     fireEvent.error(first)
-    expect(screen.getByRole('alert').textContent).toBe(en.failed)
+    expect(screen.getByRole('alert').textContent).toBe(`${en.failedTitle}${en.failed}`)
     const changed = props('asset.png', new Uint8Array([4, 5, 6]))
     view.rerender(<ImageBody {...changed} />)
     await screen.findByRole('img', { hidden: true })
     expect(revoke).toHaveBeenCalledWith('blob:https://preview.invalid/1')
     create.mockImplementationOnce(() => { throw new Error('Blob unavailable') })
     view.rerender(<ImageBody {...props('changed.png', new Uint8Array([7]))} />)
-    expect((await screen.findByRole('alert')).textContent).toBe(en.failed)
+    expect((await screen.findByRole('alert')).textContent).toBe(`${en.failedTitle}${en.failed}`)
     view.unmount()
     expect(revoke).toHaveBeenCalledWith('blob:https://preview.invalid/2')
   })
@@ -118,9 +118,9 @@ describe('ImageBody', () => {
   it('rejects text delivery and an unregistered suffix without creating a Blob', () => {
     const initial = props()
     const view = render(<ImageBody {...initial} content={{ kind: 'text', text: 'plain', pages: [], eof: true }} />)
-    expect(screen.getByRole('alert').textContent).toBe(en.unsupported)
+    expect(screen.getByRole('alert').textContent).toBe(`${en.failedTitle}${en.unsupported}`)
     view.rerender(<ImageBody {...props('asset.unknown')} />)
-    expect(screen.getByRole('alert').textContent).toBe(en.unsupported)
+    expect(screen.getByRole('alert').textContent).toBe(`${en.failedTitle}${en.unsupported}`)
     expect(create).not.toHaveBeenCalled()
   })
 
@@ -139,7 +139,7 @@ describe('ImageBody', () => {
     fireEvent.load(image)
     expect(screen.getByRole('button', { name: 'Choose zoom' }).textContent).toContain('38%')
     fireEvent.click(screen.getByRole('button', { name: 'Choose zoom' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '150%' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '150%' }))
     expect(instance.getSnapshot().byTab['image-tab' as TabId]).toEqual({ kind: 'fixed', scale: 1.5 })
     expect(screen.getByRole('img')).toBe(image)
     expect(create).toHaveBeenCalledOnce()
@@ -147,7 +147,7 @@ describe('ImageBody', () => {
     expect(screen.getByRole('img')).toBe(image)
     expect(screen.getByRole('button', { name: 'Choose zoom' }).textContent).toContain('150%')
     fireEvent.click(screen.getByRole('button', { name: 'Choose zoom' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Fit width' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fit width' }))
     expect(instance.getSnapshot().byTab['image-tab' as TabId]).toEqual({ kind: 'fit-width' })
   })
 })

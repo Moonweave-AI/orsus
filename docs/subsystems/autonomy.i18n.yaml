@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/autonomy.md
 /autonomy:
-  en: 563a3d03aca3f182
-  zh: b9b30918d4ed37f3
+  en: 0ae2c0e3f0ab5a8c
+  zh: cfd91c09dd6a15d6
 /autonomy/scope:
   en: fc951526dca559c5
   zh: 16ff13ffdfb635b1
 /autonomy/action-classes-and-levels:
-  en: 47e2cbbd1b0b5ee6
-  zh: 57922b5ef24ebafa
+  en: a4c222a939db91d3
+  zh: 62354e7d0702e5c9
 /autonomy/effective-level:
-  en: b0b3b900e6836562
-  zh: ae85df211d2e3bb1
+  en: de0685188bbcb864
+  zh: 4b109a8dfa1bd9eb
 /autonomy/results:
-  en: c50997b9bed9dd9d
-  zh: 95916651ea9e7f9b
+  en: 102f791970246709
+  zh: b1f53f9580fdfb76
 /autonomy/inbox-continuations:
   en: f95629957e112924
   zh: 03e3082c52f82940
@@ -24,5 +24,5 @@
   en: bdeabb73a35abac8
   zh: 4e879d098d331446
 /autonomy/taint-and-sinks:
-  en: d283d83f29e3acc0
-  zh: f44bc94806781d86
+  en: 980b627c5ec150c5
+  zh: 486191754a182b2d

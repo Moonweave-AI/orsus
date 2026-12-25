@@ -53,7 +53,7 @@ function make(patch: Partial<WorkloadViewProps> = {}): WorkloadViewProps {
 }
 
 describe('WorkloadView', () => {
-  it('draws people by hours and agents by budget and concurrency with text and meters', () => {
+  it('draws people by hours and agents by budget and concurrency with text and ProgressTrack bars', () => {
     render(<WorkloadView {...make()} />)
     const region = screen.getByRole('region', { name: 'Workload view' })
     expect(region.getAttribute('aria-busy')).toBe('false')
@@ -62,21 +62,22 @@ describe('WorkloadView', () => {
     const people = screen.getByRole('region', { name: 'People by hours' })
     const names = within(people).getAllByRole('listitem').map(item => item.querySelector('span')?.textContent)
     expect(names).toEqual(['Noor', 'Mina'])
-    const noor = screen.getByRole('meter', { name: 'Noor: hours against capacity' })
+    const noor = screen.getByRole('progressbar', { name: 'Noor: hours against capacity' })
     expect(noor.getAttribute('aria-valuenow')).toBe('100')
-    expect(noor.getAttribute('aria-valuetext')).toBe('131%, Over capacity')
+    expect(noor.getAttribute('aria-valuetext')).toBe('52.5 of 40 hours, Over capacity')
     expect(screen.getByText('52.5 of 40 hours')).toBeTruthy()
-    expect(screen.getByText('131% Over capacity')).toBeTruthy()
-    const mina = screen.getByRole('meter', { name: 'Mina: hours against capacity' })
+    expect(screen.getAllByText('Over capacity').length).toBe(2)
+    const mina = screen.getByRole('progressbar', { name: 'Mina: hours against capacity' })
     expect(mina.getAttribute('aria-valuenow')).toBe('75')
-    expect(mina.getAttribute('aria-valuetext')).toBe('75%, Within capacity')
+    expect(mina.getAttribute('aria-valuetext')).toBe('30 of 40 hours, Within capacity')
+    expect(screen.getByText('30 of 40 hours')).toBeTruthy()
     expect(screen.getByText('4.5 of 10 USD used today')).toBeTruthy()
-    expect(screen.getByRole('meter', { name: 'Scout: daily budget used' }).getAttribute('aria-valuenow')).toBe('45')
-    expect(screen.getByRole('meter', { name: 'Scout: concurrency used' }).getAttribute('aria-valuenow')).toBe('50')
+    expect(screen.getByRole('progressbar', { name: 'Scout: daily budget used' }).getAttribute('aria-valuenow')).toBe('45')
+    expect(screen.getByRole('progressbar', { name: 'Scout: concurrency used' }).getAttribute('aria-valuenow')).toBe('50')
     expect(screen.getByText('5 of 4 running')).toBeTruthy()
     expect(screen.getByText('3 used today, no daily budget set')).toBeTruthy()
     expect(screen.getByText('0 running, no concurrency limit set')).toBeTruthy()
-    expect(screen.queryByRole('meter', { name: 'Free: concurrency used' })).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: 'Free: concurrency used' })).toBeNull()
     expect(screen.getAllByText('Budget').length).toBe(3)
     expect(screen.getAllByText('Concurrency').length).toBe(3)
   })
@@ -90,7 +91,7 @@ describe('WorkloadView', () => {
     expect(screen.getByText('12 hours, no capacity set')).toBeTruthy()
     expect(screen.getByText('40 of 40 hours')).toBeTruthy()
     expect(screen.getByText('Per month')).toBeTruthy()
-    expect(screen.queryByRole('meter', { name: 'Mina: hours against capacity' })).toBeNull()
+    expect(screen.queryByRole('progressbar', { name: 'Mina: hours against capacity' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Agents' })).toBeNull()
   })
 
@@ -106,16 +107,16 @@ describe('WorkloadView', () => {
     })} />)
     const names = within(screen.getByRole('region', { name: 'People by hours' })).getAllByRole('listitem').map(item => item.querySelector('span')?.textContent)
     expect(names).toEqual(['Leave', 'Mina', 'Off'])
-    const leave = screen.getByRole('meter', { name: 'Leave: hours against capacity' })
+    const leave = screen.getByRole('progressbar', { name: 'Leave: hours against capacity' })
     expect(leave.getAttribute('aria-valuenow')).toBe('100')
     expect(leave.getAttribute('aria-valuetext')).toBe('Over capacity')
     expect(screen.getByText('9 of 0 hours')).toBeTruthy()
     expect(screen.getAllByText('Over capacity', { selector: 'span' }).length).toBe(3)
     expect(screen.getByText('0 of 0 hours')).toBeTruthy()
-    expect(screen.getByRole('meter', { name: 'Off: hours against capacity' }).getAttribute('aria-valuetext')).toBe('0%, Within capacity')
+    expect(screen.getByRole('progressbar', { name: 'Off: hours against capacity' }).getAttribute('aria-valuetext')).toBe('0 of 0 hours, Within capacity')
     expect(screen.getByText('2 of 0 used today')).toBeTruthy()
     expect(screen.getByText('1 of 0 running')).toBeTruthy()
-    expect(screen.getByRole('meter', { name: 'Frozen: concurrency used' }).getAttribute('aria-valuetext')).toBe('Over capacity')
+    expect(screen.getByRole('progressbar', { name: 'Frozen: concurrency used' }).getAttribute('aria-valuetext')).toBe('Over capacity')
   })
 
   it('hides the people group for an agents-only view', () => {
@@ -126,9 +127,14 @@ describe('WorkloadView', () => {
 
   it('shows each empty group', () => {
     render(<WorkloadView {...make({ people: undefined, agents: undefined })} />)
-    expect(screen.getByText('No people in this window.')).toBeTruthy()
-    expect(screen.getByText('No agents.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'No workload figures yet' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Agents' })).toBeNull()
     expect(screen.getByRole('status').textContent).toBe('0 people, 0 agents')
+  })
+
+  it('keeps a one-line notice in the empty half of a filled view', () => {
+    render(<WorkloadView {...make({ agents: undefined })} />)
+    expect(screen.getByText('No agents.')).toBeTruthy()
   })
 
   it('explains an unreadable configuration', () => {
@@ -166,10 +172,13 @@ describe('WorkloadView', () => {
 
   it('keeps the stylesheet inside the view and wraps at narrow widths', () => {
     const source = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-space-views/src/workload/WorkloadView.module.css'), 'utf8')
-    expect(source).toContain('@media (hover: hover)')
-    expect(source).toContain('minmax(min(100%, 280px), 1fr)')
-    expect(source).toMatch(/\.meter \{[\s\S]*border: 1px solid var\(--dsw-alias-label-tertiary\)/)
-    expect(source).not.toMatch(/font-weight\s*:/)
+    // The view draws no hover state of its own; its buttons are the shared ones.
+    expect(source).not.toContain(':hover')
+    expect(source).toContain('minmax(min(100%, 200px), 1fr)')
+    expect(source).not.toContain('.meter')
+    expect(source).not.toContain('.fill')
+    // Weights come from the theme tokens.
+    expect(source).not.toMatch(/font-weight\s*:(?!\s*var\(--dsw-font-weight-)/)
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}/)
     expect(css).toBeDefined()
   })

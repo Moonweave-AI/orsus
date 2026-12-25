@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-为 Web profile 当前会话权限选择器添加 Auto review。每次原生或 PTC inner 工具调用前，当前 agent 的 provider 与模型会评估待执行动作；获准调用以 Full access 执行，被拒绝调用会请求用户审批。dsh 安装随附此层但默认关闭；在 Web 侧栏插件页开启或显式安装之前，默认 Web 保持三种权限模式。Auto review 是实验功能：它可能误放行不安全动作、误拒绝有用操作，并消耗额外 token。
+每次原生或 PTC inner 工具调用执行前，使用当前 agent 的 provider 与模型评估待执行动作。在随附的 Web 与 Desktop 组合中，[`org-system-profile`](../org-system-profile/README.zh.md) 默认挂载本包以审查「帮我批准」模式下的操作；设置 `registerAutoPreset: true` 还会暴露独立的「自动审查」权限预设。获准调用立即执行，被拒绝调用会请求用户审批。Auto review 是实验功能：它可能误放行不安全动作、误拒绝有用操作，并消耗额外 token。
 
 ## 目录
 
@@ -29,18 +29,18 @@ kind: "package-bundle"
 
 ### 安装到 profile
 
-从源码 checkout 通过既有 CLI 将包安装到 Web profile：
+随附的 `web` 与 Desktop profile 已通过 `@moonweaveai/orsus-experimental-org-system-profile` 挂载 `auto-review`，并从启用工作区层的 profile 组合包列表中移除重复的 `@moonweaveai/orsus-experimental-auto-review` 条目。对于未包含工作区层的自定义 Web profile，可从源码 checkout 安装本包：
 
 ```sh
-pnpm dsh plugin --profile web add ./packages/experimental/auto-review
+pnpm orsus plugin --profile custom-web add ./packages/experimental/auto-review
 ```
 
-CLI 会在需要时初始化 profile，并将本包声明的 patch 追加到 base 与 Web 层之后。Reconciliation 将 patch 激活为 profile 层；没有 `dsh.bundle.patch` 的包只是已安装依赖。在 composer 菜单或 `/permission` 选择器中选择带 `EXP` 标记的「自动审查」，并确认当前会话风险对话框。显式 `/permission auto` 命令直接切换。通用设置与未来会话默认值不提供 Auto。
+Reconciliation 将声明的 patch 激活为 profile 层；没有 `orsus.bundle.patch` 的包只是已安装依赖。在随附 Web 组合中，`auto-review` 审查处于「帮我批准」模式的会话（`registerAutoPreset: false`）；如需把自动审查作为单独模式提供，在 `auto-review` 行覆盖 `registerAutoPreset: true`。然后在 composer 菜单或 `/permission` 选择器中选择带 `EXP` 标记的「自动审查」，并确认当前会话风险对话框。显式 `/permission auto` 命令直接切换。通用设置与未来会话默认值不提供 Auto。
 
-通过同一 CLI 移除此层：
+通过同一 CLI 从自定义 profile 移除此层：
 
 ```sh
-pnpm dsh plugin --profile web remove @moonweaveai/orsus-experimental-auto-review
+pnpm orsus plugin --profile custom-web remove @moonweaveai/orsus-experimental-auto-review
 ```
 
 ### 获得的能力
@@ -61,7 +61,7 @@ Auto 在每个受支持调用的 body 执行前审查一次，包括每个已开
 
 Reviewer 从当前 Session surface 与待执行调用重建五个分区：固定策略、仅 cwd 的环境、带来源的项目约束、过滤后带来源的历史，以及完整待审动作。原生 schema 来自最新 request header。PTC binding 冻结其 schema，经由调度器传入临时执行元数据；开始与结算事件都不序列化描述或参数 schema。主 agent 的 `system/message` 节点、assistant 正文与 reasoning、tool results 全部排除。外层评审输入是冻结的 `RequestUserInput`，不含持久身份或来源；保留历史在评审文本中仍携带原始来源。在人类指令和直接父级指令中，从 `[CHAT CONTEXT]` 到恰好为 `[END CHAT CONTEXT]` 的一行之间的文本是聊天引用，角色为 `fact`。起始标记无论出现在何处都会开启引用；同一行中在它之前键入的文字保留指令角色。只有换行符（其前可带回车符）能结束收尾行；缺少该结束行时，消息的其余部分为 `fact`。[决策记录](../../../.agents/notes/implemented/feature/2026-08-28-auto-review.zh.md)拥有权威、生命周期与 child 继承的理由。
 
-卸载时先关闭选择与 review admission，经由既有 preset writer 将存活 Auto Session 迁移到 Full access，再中止并等待在途 review 结清，最后撤回 listener 与 contribution。迁移通过 Session writer 写入 `never` 审批策略，不排入策略变更通知；模型在下一次 runtime-context 快照中看到新策略。沙箱值与持久终端在迁移中保持不变。持久 Auto Session 缺少完整 integration 时不能发布；安装后重新打开需要用户显式操作。重装只恢复选项，不把存活 Session 切回 Auto。
+卸载时先关闭选择与 review admission，经由既有 preset writer 将存活 Auto Session 切换到会请求批准的 `read-only` preset，再中止并等待在途 review 结清，最后撤回 listener 与 contribution。切换不排入策略变更通知；模型在下一次 runtime-context 快照中看到新策略。有持久终端正在打开或启动的 Session 保留终端与沙箱值，每次操作前请求批准，并在警告中列出。持久 Auto Session 缺少完整 integration 时不能发布；安装后重新打开需要用户显式操作。重装只恢复选项，不把存活 Session 切回 Auto。
 
 </details>
 
@@ -112,7 +112,7 @@ Reviewer 使用最新 `request/header.config` 的 provider 与模型，并沿用
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Auto 需要开启此 Web 层；默认 Web、Headless、通用设置与新会话默认值都不包含它。
+- 随附 Web 与 Desktop 以 `registerAutoPreset: false` 挂载 `auto-review` 服务「帮我批准」模式；Headless、SDK、ACP、通用设置与新会话默认值不包含独立的 `Auto review` 预设。
 - Auto 不提供文件沙箱。外层 `run_code` transport 及PTC 程序内直接 Node 效果不经过 inner-tool review。
 - 模型分类可能出错。不提供确定性工具豁免、持久 grant、可配置策略或重试层。
 - 进程内 Auto child 独立审查自身调用。进程外 child 在父委派调用获准后保留原生权限系统。

@@ -23,9 +23,11 @@ it('stores a rename, checks the exact Space name before deletion, and restores i
     if (id === null) throw new Error('The fixture did not create a Space')
     const actions = createSpaceActions(store)
     const exit = vi.fn<(undo: () => Promise<boolean>, message: string) => void>()
+    const started = vi.fn<() => void>()
     function Settings() {
       const state = useSyncExternalStore(store.subscribe.bind(store), store.getSnapshot.bind(store))
       return <SpaceSettings space={state.snapshot?.space} actions={actions} t={t} canManage folders={null} onExit={exit}
+        onLifecycleStart={started}
         onOpenMembers={() => {}} onBrowseFiles={() => {}} />
     }
     render(<Settings />)
@@ -46,7 +48,10 @@ it('stores a rename, checks the exact Space name before deletion, and restores i
     fireEvent.change(field, { target: { value: 'Observation' } })
     expect(submit.disabled).toBe(true)
     fireEvent.change(field, { target: { value: 'Observation notes' } })
+    expect(started).not.toHaveBeenCalled()
     fireEvent.click(submit)
+    // Announced before the Host answers, so an earlier Undo offer leaves at once.
+    expect(started).toHaveBeenCalledOnce()
     await waitFor(() => { expect(exit).toHaveBeenCalledTimes(1) })
     expect(host.space.getSpace(id)?.deleted).toMatchObject({ wasArchived: false })
     expect(store.getSnapshot().spaces.some(space => space.id === id)).toBe(false)

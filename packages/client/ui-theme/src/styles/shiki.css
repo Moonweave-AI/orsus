@@ -1,10 +1,10 @@
 /* Syntax-highlight token palette: the values behind shiki's css-variables
    theme (--shiki-* custom properties emitted by the ui-primitives CodeBlock).
-   Light values on :root, dark overrides on the body attribute — the same
+   Light values on body, where the aliases resolve, and dark overrides on the body attribute — the same
    cascade as every other token sheet. Background/foreground deliberately
    alias the markdown code-block tokens so highlighted and plain blocks agree. */
 
-:root {
+body {
   --shiki-foreground: var(--dsw-alias-label-primary);
   --shiki-background: var(--dsw-alias-markdown-code-block);
   --shiki-token-constant: #1c7ed6;

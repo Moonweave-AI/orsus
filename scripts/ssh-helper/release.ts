@@ -33,7 +33,7 @@ async function report(path: string, manifest: ArtifactManifest, checks: readonly
  * @returns the exact archive and checksum files permitted for upload.
  */
 export async function prepareSshRelease(directory: string, version: string, commit: string): Promise<string[]> {
-  const temporary = await mkdtemp(join(tmpdir(), 'dsh-helper-release-'))
+  const temporary = await mkdtemp(join(tmpdir(), 'orsus-helper-release-'))
   const archives: string[] = []
   const sums: string[] = []
   try {

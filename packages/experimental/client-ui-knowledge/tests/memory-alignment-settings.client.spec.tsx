@@ -11,7 +11,7 @@
 
 import type { ComponentType } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/orsus-brand'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
@@ -114,6 +114,11 @@ const baseSnapshot: MemoryExplorerSnapshot = {
   ],
 }
 
+function choose(label: string, option: string): void {
+  fireEvent.click(screen.getByRole('button', { name: label }))
+  fireEvent.click(screen.getByRole('option', { name: option }))
+}
+
 describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt, deep-link, reflect errors)', () => {
   it('surfaces CUA learned procedures with environmentFingerprint chips and full review actions', async () => {
     const reviewProcedure = vi.fn(async ({ procedureId, decision }: { procedureId: string; decision: string }) => ({
@@ -173,6 +178,9 @@ describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt
     })
 
     fireEvent.click(await screen.findByRole('button', { name: en['memory.procedures.delete'] }))
+    const question = await screen.findByRole('dialog', { name: en['memory.forget.procedure'] })
+    expect(reviewProcedure).not.toHaveBeenCalledWith(expect.objectContaining({ decision: 'delete' }), expect.anything())
+    fireEvent.click(within(question).getByRole('button', { name: en['memory.map.confirmForget'] }))
     await waitFor(() => {
       expect(reviewProcedure).toHaveBeenCalledWith(
         { procedureId: 'proc-cua-safari', decision: 'delete' },
@@ -180,15 +188,14 @@ describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt
       )
     })
 
-    // Structured deletion closure receipt banner renders with receipt ID, epoch, and dismiss action
+    // The deletion message names its number and leaves out engine internals.
     const receiptBanner = await waitFor(() => {
       const el = document.querySelector('[data-deletion-receipt]')
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
     expect(receiptBanner.textContent).toContain('rcpt-del-proc')
-    expect(receiptBanner.textContent).toContain('Epoch 9')
-    expect(receiptBanner.textContent).toContain('facts, vectors')
+    expect(receiptBanner.textContent).not.toContain('facts, vectors')
     fireEvent.click(screen.getByRole('button', { name: en['memory.receipt.dismiss'] }))
     expect(document.querySelector('[data-deletion-receipt]')).toBeNull()
   })
@@ -219,9 +226,10 @@ describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt
     await screen.findByText(baseFact.statement)
 
     // Explicit Flush session button
-    fireEvent.click(document.querySelector('[data-memory-flush-session]')!)
+    fireEvent.click(screen.getAllByRole('button', { name: en['memory.toolbar.more'] })[0]!)
+    fireEvent.click(screen.getByRole('menuitem', { name: en['memory.toolbar.flushSession'] }))
     await waitFor(() => { expect(flushSession).toHaveBeenCalledWith({}, expect.any(AbortSignal)) })
-    expect(await screen.findByText(/Flushed 2 session\(s\): 3 episodes, 5 facts extracted\./)).toBeTruthy()
+    expect(await screen.findByText('Sessions saved: 2. Episodes: 3. Memories: 5.')).toBeTruthy()
 
     // Summaries inline error banner + Retry
     fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
@@ -231,7 +239,7 @@ describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
-    expect(errBanner.textContent).toContain('Reflect worker busy')
+    expect(errBanner.textContent).toContain(en['error.unavailable'])
 
     fireEvent.click(screen.getByRole('button', { name: en.retry }))
     await waitFor(() => { expect(triggerReflect).toHaveBeenCalledTimes(2) })
@@ -249,7 +257,6 @@ describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt
       value: {
         factId,
         versions: factId === 'fact-deep-42' ? [remoteFact] : [baseFact],
-        lifecycleEvents: [],
       },
     }))
     const port = makeStubKnowledgePort({ getFactHistory }, { snapshot: baseSnapshot })
@@ -265,7 +272,7 @@ describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt
     await waitFor(() => {
       expect(inspector.textContent).toContain('Deep-linked recalled fact from earlier sprint.')
     })
-    expect(document.querySelector('[data-recalled-banner]')?.textContent).toContain('2 recalled memory')
+    expect(document.querySelector('[data-recalled-banner]')?.textContent).toContain('Memories recalled in the conversation, highlighted: 2')
     expect(document.querySelector('[data-memory-card="fact-main-1"]')?.getAttribute('data-recalled')).toBe('true')
 
     fireEvent.click(screen.getByRole('button', { name: en['memory.focus.clearRecalled'] }))
@@ -445,7 +452,8 @@ describe('MU-3 + MM-7 + MM-8 Settings -> Memory slot and standalone MemorySettin
     expect(await screen.findByText(en['memory.settings.doctorRetainFlush'])).toBeTruthy()
     expect(screen.getByText('1 pending session flush')).toBeTruthy()
     expect(screen.getByText(t('memory.settings.tierEstimate', { disk: 1013, ram: 1100 }))).toBeTruthy()
-    expect(screen.getByText(en['memory.settings.usageCostUnavailable'])).toBeTruthy()
+    expect(screen.getByText(t('memory.settings.usageTokensCount', { count: '604' }))).toBeTruthy()
+    expect(screen.queryByText(en['memory.settings.usageCost'])).toBeNull()
     expect(document.querySelector('[data-local-reindex-status="running"]')).not.toBeNull()
 
     // Verify pack SHA-256 & cancel background reindex
@@ -463,7 +471,7 @@ describe('MU-3 + MM-7 + MM-8 Settings -> Memory slot and standalone MemorySettin
     const urlInput = screen.getByLabelText(en['memory.settings.storagePostgresUrl']) as HTMLInputElement
     expect(urlInput.type).toBe('password')
     fireEvent.change(urlInput, { target: { value: 'postgresql://memory_app:topsecret@pg.example.internal:5439/orsus_memory' } })
-    fireEvent.change(screen.getByLabelText(en['memory.settings.storagePostgresSsl']), { target: { value: 'require' } })
+    choose(en['memory.settings.storagePostgresSsl'], en['memory.settings.sslMode.require'])
     fireEvent.change(screen.getByLabelText(en['memory.settings.storagePostgresPool']), { target: { value: '16' } })
     fireEvent.click(screen.getByRole('button', { name: en['memory.settings.testConnection'] }))
     await waitFor(() => {
@@ -513,14 +521,14 @@ describe('Memory engine settings responses', () => {
     for (let i = 0; i < 4; i++) show().unmount()
     const final = show()
     expect(getEngineStatus).toHaveBeenCalledOnce()
-    expect(screen.getByText(en['memory.loading'])).toBeTruthy()
+    expect(screen.getByRole('status', { name: en['memory.loading'] })).toBeTruthy()
     await act(async () => { first.resolve(result) })
     expect(screen.getByText(en['memory.settings.storageEmbedded'])).toBeTruthy()
     final.unmount()
     show()
     expect(getEngineStatus).toHaveBeenCalledTimes(2)
     expect(screen.getByText(en['memory.settings.storageEmbedded'])).toBeTruthy()
-    expect(screen.queryByText(en['memory.loading'])).toBeNull()
+    expect(screen.queryByRole('status', { name: en['memory.loading'] })).toBeNull()
     await act(async () => { check.reject(new Error('offline')) })
     expect(screen.getByRole('button', { name: en.retry })).toBeTruthy()
     getEngineStatus.mockResolvedValueOnce(result)
@@ -569,6 +577,37 @@ describe('Memory engine settings responses', () => {
     expect(getEngineStatus).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    { kept: false, shown: true },
+    { kept: true, shown: false },
+  ])('says the storage choice ends at restart only when it is not kept (kept: $kept)', async ({ kept, shown }) => {
+    const port = makeStubKnowledgePort({
+      getEngineStatus: vi.fn(async () => ({
+        ok: true as const, value: { ...DEFAULT_STUB_ENGINE_STATUS, storageChoiceKept: kept },
+      })),
+    })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText(en['memory.settings.storageEmbedded'])
+    expect(screen.queryByText(en['memory.settings.runtimeScope']) !== null).toBe(shown)
+  })
+
+  it('shows one sentence instead of zero rows when memory has used no model', async () => {
+    const port = makeStubKnowledgePort({
+      getEngineStatus: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          ...DEFAULT_STUB_ENGINE_STATUS,
+          tokenUsage: { totalCalls: 0, totalPromptTokens: 0, totalCompletionTokens: 0, estimatedCostUsd: 0 },
+        },
+      })),
+    })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    expect(await screen.findByText(en['memory.settings.usageNone'])).toBeTruthy()
+    expect(screen.queryByText(en['memory.settings.usageCalls'])).toBeNull()
+    expect(screen.queryByText(en['memory.settings.usageTokens'])).toBeNull()
+    expect(screen.queryByText(en['memory.settings.usageCost'])).toBeNull()
+  })
+
   it('displays active model fallbacks and lets users clear an unlisted role without changing other bindings', async () => {
     const status: MemoryExplorerEngineStatus = {
       ...DEFAULT_STUB_ENGINE_STATUS,
@@ -585,12 +624,12 @@ describe('Memory engine settings responses', () => {
       })),
     })
     render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
-    const writer = await screen.findByLabelText(en['memory.settings.llmRoleWriter']) as HTMLSelectElement
+    const writer = await screen.findByRole('button', { name: en['memory.settings.llmRoleWriter'] })
     expect(screen.queryByText(en['memory.settings.llmOfflineLabel'])).toBeNull()
-    expect(writer.value).toBe('old/removed')
+    expect(writer.textContent).toContain('old/removed')
     expect(screen.getByText(t('memory.settings.llmUseResolver', { model: 'local/first' }))).toBeTruthy()
-    fireEvent.change(writer, { target: { value: '' } })
-    await waitFor(() => { expect(writer.value).toBe('') })
+    choose(en['memory.settings.llmRoleWriter'], en['memory.settings.llmCatalogFallback'])
+    await waitFor(() => { expect(writer.textContent).toContain(en['memory.settings.llmCatalogFallback']) })
     expect(port.updateEngineSettings).toHaveBeenCalledWith(
       { llmRoleOverrides: { resolver: 'local/first' } }, expect.any(AbortSignal),
     )
@@ -712,13 +751,13 @@ describe('Memory engine settings responses', () => {
       updateEngineSettings: vi.fn(async () => ({ ok: true as const, value: { ...status, postgresSslMode: 'verify-full' as const } })),
     })
     render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
-    const ssl = await screen.findByLabelText(en['memory.settings.storagePostgresSsl']) as HTMLSelectElement
+    const ssl = await screen.findByRole('button', { name: en['memory.settings.storagePostgresSsl'] })
     const pool = screen.getByLabelText(en['memory.settings.storagePostgresPool']) as HTMLInputElement
-    expect(ssl.value).toBe('disable')
+    expect(ssl.textContent).toContain(en['memory.settings.sslMode.disable'])
     expect(pool.value).toBe('8')
     const url = 'postgresql://db.example.test/two?sslmode=verify-full'
     fireEvent.change(screen.getByLabelText(en['memory.settings.storagePostgresUrl']), { target: { value: url } })
-    expect(ssl.value).toBe('')
+    expect(ssl.textContent).toContain(en['memory.settings.sslMode.fromUrl'])
     expect(pool.value).toBe('')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['memory.settings.testConnection'] })) })
     expect(port.testPostgresConnection).toHaveBeenCalledWith({ connectionString: url }, expect.any(AbortSignal))
@@ -726,7 +765,7 @@ describe('Memory engine settings responses', () => {
     expect(port.updateEngineSettings).toHaveBeenCalledWith(
       { storageMode: 'postgres', postgresUrl: url }, expect.any(AbortSignal),
     )
-    expect(ssl.value).toBe('verify-full')
+    expect(ssl.textContent).toContain(en['memory.settings.sslMode.verify-full'])
   })
 
   it('rejects failed backup receipts and restores that cannot confirm the deletion barrier', async () => {
@@ -834,12 +873,15 @@ describe('Memory engine settings responses', () => {
     await waitFor(() => { expect(screen.getAllByText(baseFact.statement)).toHaveLength(2) })
     const path = await screen.findByLabelText(en['memory.settings.restorePathLabel'])
     fireEvent.change(path, { target: { value: '/tmp/data.sqlite' } })
+    // Each workspace reads its list, then once more for the sidebar counts.
+    await waitFor(() => { expect(other.listMemories).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(port.listMemories).toHaveBeenCalledTimes(2) })
     const before = vi.mocked(port.listMemories).mock.calls.length
     const unrelated = vi.mocked(other.listMemories).mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: en['memory.settings.restoreAction'] }))
     await screen.findAllByText(t('memory.toast.backupRestored', { purged: 0 }))
     expect(screen.queryByText('Backup restored')).toBeNull()
-    expect(port.listMemories).toHaveBeenCalledTimes(before + 1)
+    await waitFor(() => { expect(port.listMemories).toHaveBeenCalledTimes(before + 2) })
     expect(other.listMemories).toHaveBeenCalledTimes(unrelated)
   })
 

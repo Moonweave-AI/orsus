@@ -1,0 +1,70 @@
+/* Connectors tab and plugin configuration section: server rows, dialogs and schema-driven fields. */
+
+.section { display: flex; flex-direction: column; gap: 16px; container-type: inline-size; }
+.toolbar { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.title { margin: 0; font-size: var(--dsw-font-size-16); line-height: var(--dsw-leading-16); font-weight: 600; color: var(--dsw-text-1); }
+.list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 4px;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+
+.loading { display: flex; flex-direction: column; gap: 8px; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.name { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); font-weight: 500; color: var(--dsw-text-1); overflow-wrap: anywhere; }
+.strong { margin: 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); font-weight: 500; color: var(--dsw-text-1); }
+.meta { margin: 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); overflow-wrap: anywhere; }
+.error { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); overflow-wrap: anywhere; }
+.error::before, .ok::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: var(--dsw-radius-full); background: var(--dsw-danger-dot); }
+.ok { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); }
+.ok::before { background: var(--dsw-success-dot); }
+.warning {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-warn-bg);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  color: var(--dsw-warn-fg);
+}
+
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.callback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--dsw-bg-sunken);
+  border-radius: var(--dsw-radius-8);
+}
+
+.form { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.label { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: 500; color: var(--dsw-text-2); }
+
+.textarea {
+  min-height: 64px;
+  padding: 6px 8px;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
+  background: transparent;
+  font: inherit;
+  font-size: var(--dsw-font-size-13);
+  color: var(--dsw-text-1);
+  resize: vertical;
+}
+
+.configFields { display: flex; flex-direction: column; gap: 12px; }
+.configRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); align-items: center; gap: 4px 24px; min-height: 32px; }
+.configRow[data-wide] { grid-template-columns: minmax(0, 1fr); }
+.configText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.configKey { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); }
+.configControl { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+.configControl > :not(button) { width: 100%; }
+@container (max-width: 480px) { .configRow { grid-template-columns: minmax(0, 1fr); } .configControl { align-items: flex-start; } }

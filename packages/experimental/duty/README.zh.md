@@ -50,9 +50,10 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。[heartbeat](../heartbeat/README.zh.md) 插件有自己的 `Config`。 |
 | `heartbeatJitterMinutes` | `5` | 心跳抖动；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `directMessagesPerDay` | `200` | 一个常驻智能体每个 UTC 日最多接收的[私信](#direct-message-route)数。 |
+| `automationRunsPerDay` | `100` | 自动化指定某个常驻智能体、但不匹配其章程职责时，该智能体每个 UTC 日最多接收的运行次数。 |
 | `globalDailyActivationCap` | `400` | 所有常驻智能体每个 UTC 日的配置准入上限，职责和私信都计入。并发准入可能在各自记录激活前读到相同的进程内计数。 |
 | `digestOnlyDays` | `14` | 创建后除审批外不立即发送任何条目的天数。经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
-| `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
+| `maxConcurrentThreads` | `2` | 每个常驻智能体同时处理的最大工作线程数，超过后针对其他线程的触发会被丢弃。智能体空闲的已打开线程不占名额。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |
 | `memoryRecallLimit` | `10` | 空闲线程收到触发消息时召回的事实数上限。 |
 
@@ -96,6 +97,11 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 重复判定窗口和 `directMessagesPerDay` 计数按进程保存：重启会清空两者，因此同一消息 id 可能再次被接受，当日计数从零开始。
 
 这些检查在打开线程之前运行，并在召回记忆之后、消息入队之前立即再运行一次。每个决定都以 `route: 'direct-message'`、不带职责 id 写入账本。除非范围设置 `directMessages`，`ledger` 不返回这些记录，因此职责报告和试验只统计职责。版本 3 存储可打开版本 1 和版本 2 的存储并保留其行。入队前，该路由根据自己核验的所有者身份重写 `chat` 来源的 `trust`，不依赖调用方的标记。
+
+<a id="automation-route"></a>
+### 自动化路由
+
+`automation` 事件只指定一个常驻智能体并给出上限（`limits`）时，不需要章程职责：规则已由人授权。当该智能体没有任何章程职责接受此事件时，准入使用内置职责 `builtin:automation`。同一规则的所有运行共用工作线程 `automation:<规则 id>`。规则的自主权限上限、免打扰时段、暂停、预算、`beforeDelivery` 钩子、线程上限、`automationRunsPerDay` 和 `globalDailyActivationCap` 仍然适用。分诊会被跳过，因为规则已经选定智能体并写好指令。
 
 <a id="interruption-score-and-briefs"></a>
 ### 打扰分与简报

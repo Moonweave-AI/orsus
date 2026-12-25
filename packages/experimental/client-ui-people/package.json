@@ -28,6 +28,9 @@
   },
   "orsus": {
     "client": {
+      "external": [
+        "@moonweaveai/orsus-experimental-client-workspace-store/client"
+      ],
       "inject": [
         "@moonweaveai/orsus-api-remotes",
         "@moonweaveai/orsus-client-locale",

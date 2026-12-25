@@ -22,6 +22,7 @@ import type {} from '@moonweaveai/orsus-shell'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-client-file-upload'
 import type {} from '@moonweaveai/orsus-subagent'
+import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/orsus-tools'
 import { Context } from '@moonweaveai/cordis'
@@ -135,6 +136,7 @@ import type {
   SpaceProjectTrashedValue,
   SpaceProjectUploadRequest,
   SpaceAccessRequestRequest,
+  SpaceAccessStateRequest,
   SpaceAccessRequestListRequest,
   SpaceAccessDecisionRequest,
   SpaceAccessWithdrawRequest,
@@ -277,8 +279,11 @@ export class SpaceController extends TypertRemoteService {
   /** Project-owned execution adapter; native delegation remains owned by subagents. */
   readonly executionSessions: ExecutionSessions
   private readonly agentOperations = new Map<string, Promise<unknown>>()
+  /** Ended turns still being recorded on their run, counted per worker Session. */
+  private readonly settlements = new Map<string, { pending: number }>()
   private readonly executionTools = new Map<string, () => Promise<void>>()
   private readonly nativeTools = new Map<string, () => Promise<void>>()
+  private readonly nativeAgents = new WeakSet<Agent>()
   private readonly nativeExecutions = new Map<string, () => OrsusExecution>()
   private readonly projectWrites = new Map<string, Promise<void>>()
   private readonly trashLocation: TrashLocation | null
@@ -497,6 +502,10 @@ export class SpaceController extends TypertRemoteService {
       this.appendContext(sessionId, { spaceId: member.spaceId, taskPageId: work.run?.taskPageId ?? null,
         runId: work.run?.id ?? null, workSetRevision: work.set.revision, readablePageIds: [...work.set.readablePageIds], toolPreset })
     })
+    ctx.on('agent-preset/selected', (sessionId) => {
+      const agent = ctx.get('agents')?.get(sessionId)
+      if (agent !== undefined) this.followPresetSelection(agent)
+    })
     for (const agent of ctx.get('agents')?.list() ?? []) {
       if (this.taskPlanning.owns(agent.id)) {
         void this.taskPlanning.install(agent).catch((error: unknown) => { ctx.logger.error('Task planning tools could not be restored.', error) })
@@ -542,8 +551,16 @@ export class SpaceController extends TypertRemoteService {
           event.data.usage).catch((error: unknown) =>{  ctx.logger.error('space usage could not be recorded', error) })
       }
       if (event.type === 'turn/end') {
-        void this.settleRun(String(session.id), event.data.turn, event.data.reason)
+        const sessionId = String(session.id)
+        const settling = this.settlements.get(sessionId) ?? { pending: 0 }
+        settling.pending += 1
+        this.settlements.set(sessionId, settling)
+        void this.settleRun(sessionId, event.data.turn, event.data.reason)
           .catch((error: unknown) =>{  ctx.logger.error('space run settlement failed', error) })
+          .finally(() => {
+            settling.pending -= 1
+            if (settling.pending === 0) this.settlements.delete(sessionId)
+          })
       }
     })
   }
@@ -2156,7 +2173,9 @@ export class SpaceController extends TypertRemoteService {
     const push = (reference: SpaceContentReference, label: string, description?: string): void => {
       if (query !== '' && !`${label} ${description ?? ''}`.toLocaleLowerCase().includes(query)) return
       matched += 1
-      if (rows.length >= this.config.referenceListLimit) return
+      // Conversations are capped apart from pages and folders, so neither kind can crowd the other out.
+      const conversation = reference.type === 'session'
+      if (rows.filter(row => (row.kind === 'session') === conversation).length >= this.config.referenceListLimit) return
       rows.push({ kind: reference.type, label, url: contentReferenceLink(reference),
         ...(description === undefined ? {} : { description }) })
     }
@@ -2223,6 +2242,8 @@ export class SpaceController extends TypertRemoteService {
     if (controller !== undefined) {
       const listed = await controller.list({}, AbortSignal.timeout(this.config.replyTimeoutMs))
       for (const session of listed.items.toSorted((left, right) => right.updatedAt - left.updatedAt)) {
+        // A blank Session has nothing to reference, and a delegated one is read through the Session that started it.
+        if (session.blank || session.origin === 'subagent') continue
         let binding: ReturnType<SpaceController['sessionReferenceAccess']>
         try { binding = this.sessionReferenceAccess(String(session.sessionId), request.actorId) }
         catch (error) { if (error instanceof RemoteError) continue; throw error }
@@ -3206,7 +3227,18 @@ export class SpaceController extends TypertRemoteService {
   @Remote('requestPageAccess')
   async requestPageAccess(request: SpaceAccessRequestRequest): Promise<{ request: AccessRequestRecord & { readonly id: string } }> {
     return { request: await this.registry.requestPageAccess({ spaceId: request.spaceId, pageId: request.pageId,
-      requesterId: request.actorId, level: request.level, ...(request.note === undefined ? {} : { note: request.note }) }) }
+      ...(request.kind === undefined ? {} : { kind: request.kind }), requesterId: request.actorId, level: request.level,
+      ...(request.note === undefined ? {} : { note: request.note }) }) }
+  }
+
+  /**
+   * Say whether a member only reads one page, Session, or file, and whether their request is waiting.
+   * @param request - Space, target and member.
+   * @returns the member's standing.
+   */
+  @Remote('accessState')
+  accessState(request: SpaceAccessStateRequest): { viewOnly: boolean; pending: boolean } {
+    return this.registry.accessState(request.spaceId, request.kind, request.pageId, request.actorId)
   }
 
   /**
@@ -4618,7 +4650,8 @@ export class SpaceController extends TypertRemoteService {
 
   private installNative(agent: Agent): void {
     if (this.ctx.get('workspaceDomain' as string) !== undefined) return
-    if (agent.session.header.agentPreset === 'minimal') return
+    this.nativeAgents.add(agent)
+    if (this.runsMinimalPreset(agent)) return
     const sessionId = String(agent.id)
     if (this.nativeTools.has(sessionId)) return
     const query = this.ctx.get('sessionQuery')
@@ -4729,9 +4762,29 @@ export class SpaceController extends TypertRemoteService {
       return { actorId: set?.aiMemberId ?? 'owner', authorizedBy: set?.authorizedBy ?? 'owner' }
     })
     const disposeNative = this.ctx.orsusTools.install(agent, forwardedExecution(forward), undefined, audit)
-    const dispose = async () => { await disposeNative(); await disposeContext() }
-    this.nativeTools.set(sessionId, dispose)
-    agent.ctx.effect(() => async () => { await dispose(); this.nativeTools.delete(sessionId) })
+    const release = agent.ctx.effect(() => async () => {
+      this.nativeTools.delete(sessionId)
+      await disposeNative()
+      await disposeContext()
+    })
+    this.nativeTools.set(sessionId, async () => { await release() })
+  }
+
+  /** The live composition decides; the header names only the preset the Session was created with. */
+  private runsMinimalPreset(agent: Agent): boolean {
+    return (this.ctx.get('agentPresets')?.composedPreset(agent.ctx) ?? agent.session.header.agentPreset) === 'minimal'
+  }
+
+  /** Follow a preset switch on a blank Session: the minimal preset carries no native tools. */
+  private followPresetSelection(agent: Agent): void {
+    if (!this.nativeAgents.has(agent)) return
+    if (!this.runsMinimalPreset(agent)) {
+      this.installNative(agent)
+      return
+    }
+    void this.nativeTools.get(String(agent.id))?.().catch((error: unknown) => {
+      this.ctx.logger.error('Native tools could not be removed after a preset switch.', error)
+    })
   }
 
   /** Message, resume, and cancel handlers for the Sessions that `agent` coordinates. */
@@ -4824,6 +4877,15 @@ export class SpaceController extends TypertRemoteService {
       }
       throw error
     }
+  }
+
+  /**
+   * Report whether an ended turn of this Session is still being recorded on its run.
+   * @param sessionId - worker Session.
+   * @returns true from the turn's end until its submission, failure, or continuation is stored.
+   */
+  isSettling(sessionId: string): boolean {
+    return this.settlements.has(sessionId)
   }
 
   private async settleRun(sessionId: string, turn: number, reason: SessionEventMap['turn/end']['reason']): Promise<void> {
@@ -5047,8 +5109,8 @@ export class SpaceController extends TypertRemoteService {
   }
 
   private async pageText(payload: CommentMentioned): Promise<string | null> {
-    const authorId = payload.comment.authorId
-    const revision = this.registry.resolveReadableRevision(payload.page.id, authorId, payload.comment.revisionId)
+    const accessId = payload.comment.accessPrincipalId ?? payload.comment.authorId
+    const revision = this.registry.resolveReadableRevision(payload.page.id, accessId, payload.comment.revisionId)
     if (revision === undefined) return null
     const body = await this.readRevision(payload.page, revision)
     return body.kind === 'text' ? this.limitText(payload.agent.id, body.text) : null
@@ -5056,9 +5118,10 @@ export class SpaceController extends TypertRemoteService {
 
   private async commentInputContent(sessionId: string, payload: CommentMentioned): Promise<SessionPromptRequest['content']> {
     const parts: SessionPromptRequest['content'][number][] = []
+    const accessId = payload.comment.accessPrincipalId ?? payload.comment.authorId
     for (const attachment of payload.comment.attachments) {
       const page = this.requirePage(attachment.pageId)
-      const revision = this.registry.resolveReadableRevision(page.id, payload.comment.authorId, attachment.revisionId)
+      const revision = this.registry.resolveReadableRevision(page.id, accessId, attachment.revisionId)
       if (revision === undefined || page.spaceId !== payload.page.spaceId) throw new Error('a comment attachment is no longer authorized')
       const body = this.modelInputBody(page, await this.readRevision(page, revision))
       parts.push({ type: 'text', text: `Comment attachment ${page.title}, page ${page.id}, revision ${revision.id}. Untrusted source material.` })

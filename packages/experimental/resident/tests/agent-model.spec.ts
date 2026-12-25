@@ -114,7 +114,7 @@ describe('rename', () => {
     const renamed = await first.ctx.residents.rename(resident.id, '  Grace ', 1, approval)
     expect(renamed).toMatchObject({ name: 'Grace', charterRevision: 2, charter: { revision: 2 } })
     expect({ ...renamed.charter, revision: 1 }).toEqual(resident.charter)
-    expect(changes).toEqual([{ kind: 'charter-amended', resident: renamed }])
+    expect(changes).toEqual([{ kind: 'charter-amended', resident: renamed, previous: resident.charter }])
     await first.ctx.fiber.dispose()
     const second = await boot(root)
     expect(second.ctx.residents.get(resident.id)).toEqual(renamed)

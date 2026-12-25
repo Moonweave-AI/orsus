@@ -109,7 +109,7 @@ private func displayReconfigurationCallback(
 /// Manages active display discovery, PID-excluding ScreenCaptureKit screenshots, bounded in-memory frame cache,
 /// zero-recapture zoom crops, and display reconfiguration tracking.
 final class DisplayCapture: @unchecked Sendable {
-    private static let encoderQueue = DispatchQueue(label: "dsh.cua.display-encode")
+    private static let encoderQueue = DispatchQueue(label: "orsus.cua.display-encode")
     private let lock = NSLock()
     private var cacheOrder: [String] = []
     private var cachedFrames: [String: CachedDisplayFrame] = [:]

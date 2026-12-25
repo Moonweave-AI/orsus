@@ -26,7 +26,7 @@
   border: 0;
   border-radius: var(--dsw-radius-lg);
   box-shadow: var(--dsw-elevation-prominent);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 1.6;
 }
 
@@ -39,7 +39,7 @@
 
 .panelHeader h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   font-weight: 600;
 }
 
@@ -50,7 +50,7 @@
 
 .count {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -63,5 +63,5 @@
 
 .fonts li {
   padding: 8px 0;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: var(--dsw-border-width) solid var(--dsw-alias-border-l2);
 }

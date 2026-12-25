@@ -4,6 +4,7 @@ import type { ChatScrollPosition } from '../contract/slots.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { createFlowMotion, type InputFoldBox, type InputFoldDriver } from './flow-motion.ts'
 import { scrollMetrics, ScrollFollow, type ViewportMetrics } from './use-scroll-follow.ts'
+import { isDomElement, isHtmlElement } from '@moonweaveai/orsus-client-ui-primitives'
 export type { ViewportMetrics } from './use-scroll-follow.ts'
 
 /** Scroll geometry attributed against the last acknowledged position. */
@@ -280,7 +281,12 @@ export class ChatViewport {
         aim()
         // This reserve only prevents an intermediate clamp; the final frame installs the exact deficit.
         this.setSpacer(Math.max(originalRoom, finalRoom, removed))
-        if (tail) follow.setFollowing(true)
+        if (tail) {
+          follow.setFollowing(true)
+          // A composer that shrank as its message left can move the scrollport before this batch.
+          // The scroll event of that move arrives later and is not the reader's.
+          this.observation = { top: start, landing: null }
+        }
         // A newer tail request also takes over a batch whose target a reading gesture cancelled.
         this.retarget = () => {
           tail = true
@@ -489,12 +495,12 @@ export class ChatViewport {
     const viewport = scroller.getBoundingClientRect()
     const bottom = composer?.getBoundingClientRect().top ?? viewport.bottom
     let anchor: HTMLElement | null = null
-    if (typeof document.elementsFromPoint === 'function' && bottom > viewport.top) {
+    if (typeof list.ownerDocument.elementsFromPoint === 'function' && bottom > viewport.top) {
       const content = list.getBoundingClientRect()
       const left = Math.max(viewport.left, content.left)
       const right = Math.min(viewport.right, content.right)
-      for (const element of document.elementsFromPoint(left + Math.max(0, right - left) / 2, viewport.top + 1)) {
-        const row = element instanceof HTMLElement ? element.closest<HTMLElement>('[data-chat-anchor-key]') : null
+      for (const element of list.ownerDocument.elementsFromPoint(left + Math.max(0, right - left) / 2, viewport.top + 1)) {
+        const row = isHtmlElement(element) ? element.closest<HTMLElement>('[data-chat-anchor-key]') : null
         if (row !== null && row.dataset.chatFlowKind !== 'turn-process' && list.contains(row)) {
           // An open group's header stays put while older members enter above its body content.
           anchor = row.dataset.chatGroupKey === undefined ? row
@@ -774,13 +780,14 @@ export class ChatViewport {
     if (event.target === this.elements?.scroller) {
       this.events?.scrollEnd(true)
       this.reclaimBelow()
-    } else if (event.target instanceof HTMLElement && event.target.hasAttribute('data-step-process-body')) this.events?.scrollEnd(false)
+    } else if (isHtmlElement(event.target) && event.target.hasAttribute('data-step-process-body')) this.events?.scrollEnd(false)
   }
 
   private readonly onIntent = (event: Event): void => {
     if (event.type === 'keydown' || event.type === 'pointerdown') {
-      if (event.target instanceof Element && event.target.closest('[data-composer-seat]') !== null) return
-      if (event.type === 'keydown' && (!(event instanceof KeyboardEvent) || !SCROLL_KEYS.has(event.key))) return
+      if (isDomElement(event.target) && event.target.closest('[data-composer-seat]') !== null) return
+      // A second window's events are not instances of this window's classes, so the type names them.
+      if (event.type === 'keydown' && !SCROLL_KEYS.has((event as KeyboardEvent).key)) return
     }
     this.events?.intent?.()
     if (this.paging === null) return

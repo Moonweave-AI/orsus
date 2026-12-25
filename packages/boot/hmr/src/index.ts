@@ -275,8 +275,16 @@ class Hmr extends Service {
     return task
   }
 
+  /**
+   * Queue work that a file event asks for. The event can arrive while a transaction runs, and the browser worker, which
+   * only approximates async contexts, then reads that transaction's context. The request never belongs to it.
+   */
+  private queueFileEvent(operation: () => Promise<void>): Promise<void> {
+    return this.executing.exit(() => ({ queued: this.runExclusive(operation) })).queued
+  }
+
   private runReload(operation: () => Promise<void>): Promise<void> {
-    return this.runExclusive(async () => {
+    return this.queueFileEvent(async () => {
       if (await this.applicationReady) await operation()
     })
   }
@@ -436,7 +444,7 @@ class Hmr extends Service {
 
     const changed = new Set<string>()
     const dispatch = this.ctx.debounce(() => {
-      void this.runExclusive(async () => {
+      void this.queueFileEvent(async () => {
         if (!await this.applicationReady) return
         const batch = [...changed]
         changed.clear()
@@ -884,7 +892,7 @@ class Hmr extends Service {
   /**
    * Evict the loaded modules below the directories of mappings a recomposition dropped and expire their package
    * configuration, so a disabled or removed package that is installed or enabled again is imported afresh. Modules of
-   * DSH's own static graph, and those below a directory that is still mapped, stay loaded.
+   * Orsus's own static graph, and those below a directory that is still mapped, stay loaded.
    * @param dropped Real directories, with a trailing separator, of the dropped mappings.
    * @param kept Real directories, with a trailing separator, of the mappings that stay.
    */
@@ -935,7 +943,7 @@ class Hmr extends Service {
     let comparedAt = 0
     let pending: PendingModule[] = []
     try {
-      const patches = readProfilePatches('dsh', profile)
+      const patches = readProfilePatches('orsus', profile)
       comparedAt = this.files.now()
       // A failed comparison keeps every record, so the next recomposition compares the same modules again.
       comparison = await this.contained('comparing loaded modules with disk', () => {
@@ -967,7 +975,7 @@ class Hmr extends Service {
           return job !== undefined && namespaceOf(job) === undefined
         }))
       }, undefined)
-      const result = await recomposeProfile(this.ownerContext.root, patches, 'dsh', { requiredIds, running })
+      const result = await recomposeProfile(this.ownerContext.root, patches, 'orsus', { requiredIds, running })
       const restartReason = compared === undefined || unavailable ? 'module-comparison' : result.restartReason
       return { warnings: result.warnings, pending, ...restartReason === undefined ? {} : { restartReason } }
     } finally {

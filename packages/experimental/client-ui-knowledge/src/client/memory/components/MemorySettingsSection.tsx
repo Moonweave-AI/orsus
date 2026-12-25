@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { Toast } from '@moonweaveai/orsus-client-ui-primitives'
+import { Toast, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { failureKey } from '../../failure.ts'
 import type { KnowledgePort } from '../../port.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
@@ -79,9 +79,9 @@ export function MemorySettingsSection({
           <p className={css.settingsSectionDesc}>{t('memory.settings.sectionDesc')}</p>
         </div>
         {onOpenWorkspace !== undefined && (
-          <button type="button" className={css.actionBtn} onClick={onOpenWorkspace}>
+          <Button size="sm" variant="secondary" onClick={onOpenWorkspace}>
             {t('memory.settings.openWorkspace')}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -89,6 +89,7 @@ export function MemorySettingsSection({
         t={t}
         engine={engine}
         idPrefix="settings-mem"
+        page
         onExport={handleExport}
         onOpenOrsusModelSettings={onOpenOrsusModelSettings}
       />

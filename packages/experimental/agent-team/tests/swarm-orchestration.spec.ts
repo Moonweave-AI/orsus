@@ -33,7 +33,7 @@ async function setup(
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
   await mountWorkingDirectoryFixture(ctx)
-  const storageRoot = mkdtempSync(join(tmpdir(), 'dsh-swarm-'))
+  const storageRoot = mkdtempSync(join(tmpdir(), 'orsus-swarm-'))
   roots.push(storageRoot)
   await ctx.plugin(JsonlSessionPersistence, { root: storageRoot })
   await ctx.plugin(TestSessionQuery)
@@ -375,6 +375,26 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
 
     const feAgentId = dispatched.spawnedMembers[0]!.id
     await vi.waitFor(() => { expect(ctx.agents.get(feAgentId)).toBeUndefined() }, { timeout: 5_000 })
+
+    // A task's own identity fields win over what the organization would supply.
+    const identity = {
+      displayName: 'Vega',
+      roleTitle: 'Release Captain',
+      teamId: 'team-release',
+      teamName: 'Release Crew',
+      ownerId: 'owner-release',
+      avatarSeed: 'vega-seed',
+    }
+    const explicit = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Explicit identity wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [{ id: 't2', role: 'Release', objective: 'Ship it', model: 'release-model', ...identity }],
+    })
+    expect(explicit.spawnedMembers[0]).toMatchObject({ ...identity, model: 'release-model' })
+    const releaseAgentId = explicit.spawnedMembers[0]!.id
+    await vi.waitFor(() => { expect(ctx.agents.get(releaseAgentId)).toBeUndefined() }, { timeout: 5_000 })
   })
 
   it('falls back to workspaceDomain for Lead identity, uses human-readable slugs for UUID residents, inherits Lead model/selection, and settles worker spans with real tokens', async () => {

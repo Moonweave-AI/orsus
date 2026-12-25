@@ -32,6 +32,7 @@ export function registerPurge(env: PeopleEnv): () => void {
     id: sk.entityRef(undefined, { aliases: ['entityId'] }),
   })
   return ctx.workspaceDomain.registerAction('purge', {
+    managerDecides: true,
     authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
     summary: 'Permanently purge an agent, a removed member, or a trashed workspace entity.',
     input: purgeInput,

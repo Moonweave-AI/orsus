@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-web-search/README.md
 /:
-  en: 828730ba1aa5be7d
-  zh: c8987c3e830a381b
+  en: 631a61a6f8f0d164
+  zh: 08ec45b1fa7d22a6
 /moonweaveai-orsus-client-ui-settings-web-search:
-  en: 2664b093e7ef95c3
-  zh: 329220c11a2a67b0
+  en: 22aaf2962aad9c07
+  zh: f5337a813de807c0
 /moonweaveai-orsus-client-ui-settings-web-search/summary:
   en: d3e50a4e34f65b53
   zh: 32fa554371d3ac70
@@ -15,14 +15,14 @@
   en: d152484eb41ac6b4
   zh: 1caebc9485c1280c
 /moonweaveai-orsus-client-ui-settings-web-search/use-this-package:
-  en: 313374586eb6b76d
-  zh: 79b95744db7bff1e
+  en: 0d0d6b1cee6afd86
+  zh: 43a9aaa2a43683a0
 /moonweaveai-orsus-client-ui-settings-web-search/understand-the-implementation:
-  en: 597be10e2e4b12df
-  zh: 79131f6ef26d615c
+  en: 1da3df1dc568630d
+  zh: c94dd53dc17c4d9e
 /moonweaveai-orsus-client-ui-settings-web-search/further-exploration:
-  en: 4bbd525c8d6e92c0
-  zh: c9a46e09ef2c5252
+  en: 0ffbdb658e8c8f69
+  zh: bae71d6e00b2b58c
 /moonweaveai-orsus-client-ui-settings-web-search/model-experience:
   en: 6b7c6f82ab6c8435
   zh: 4fbfbb29bbbaa4af

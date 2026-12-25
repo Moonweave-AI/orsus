@@ -6,6 +6,7 @@ import type { ConversationContentProps, ConversationViewsProps, InputZone } from
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { HeroActions, HeroShell, TaskSuggestions, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
+import { ReadOnlyBanner } from './ReadOnlyBanner.tsx'
 import css from './ConversationRoot.module.css'
 
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
@@ -59,10 +60,13 @@ function EmbeddedTranscript({ sessionId, phase, chatOrigin, renderSlot }: Conver
 function FullConversationContent(props: ConversationContentProps) {
   const {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
-    useWorkspaces, useInput, useComposerBlock, renderSlot, renderSlotChain,
-    selectWorkspace, openWorkspace, openRecent, inputActions, t, useFactorySlot,
+    useWorkspaces, useInput, useComposerBlock, useSessionUnavailable,
+    renderSlot, renderSlotChain, useAccess, restoreSession,
+    selectWorkspace, selectNoWorkspace, useUnfiledSession, openWorkspace, openRecent, inputActions, t, useFactorySlot,
   } = props
+  const unfiledSessionId = useUnfiledSession(value => value.sessionId)
   const session = useSession(snapshot => snapshot)
+  const unavailable = useSessionUnavailable(value => value) && sessionId === undefined
   const Views = useFactorySlot('views', ConversationSessionView)
   const WidthControls = useFactorySlot('widthControls', NoConversationWidthControls)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
@@ -70,6 +74,9 @@ function FullConversationContent(props: ConversationContentProps) {
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const workspaces = useWorkspaces(s => s)
+  const archived = sessionId !== undefined && workspaces.archivedSessionIds.includes(sessionId)
+  const promptAllowed = useAccess('session/prompt')
+  const readOnly = promptAllowed === false ? 'viewer' as const : archived ? 'archived' as const : undefined
   // A plugin this package cannot import (ui-model-selection) says this session cannot
   // send; its reason is already localized by whoever raised it.
   const composerBlock = useComposerBlock(block => block)
@@ -78,7 +85,7 @@ function FullConversationContent(props: ConversationContentProps) {
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pendingWorkspaceId, setPendingWorkspaceId] = useState<WorkspaceId | undefined>()
-  const pickerAnchor = useRef<HTMLButtonElement>(null)
+  const pickerAnchor = useRef<HTMLButtonElement | null>(null)
 
   // Publishes the two live measurements floating View chrome reads off the
   // scroll body: the seat's height as --dsw-composer-height, so controls clear
@@ -151,47 +158,49 @@ function FullConversationContent(props: ConversationContentProps) {
   //   3. the blank session's workspace is in the list → its title;
   //   4. list still loading → cwd folder name bridges so the title does not
   //      flash on refresh (empty cwd → placeholder);
-  //   5. list ready but no owning workspace (deleted from the sidebar) →
+  //   5. list ready, membership of a just-created session not in it yet → the
+  //      title of the listed workspace at its cwd;
+  //   6. list ready but no such workspace (deleted from the sidebar) →
   //      placeholder, never the deleted folder's name via cwd.
   // A title still automatic reads in the reader's language, matching the
   // sidebar row the same Workspace has there.
-  const storedChipTitle = pendingWorkspace?.title
+  const noWorkspace = sessionId !== undefined && sessionId === unfiledSessionId
+    && sessionWorkspace === undefined && pendingWorkspace === undefined
+  const storedChipTitle = noWorkspace ? t('hero.noWorkspace') : pendingWorkspace?.title
     ?? (sessionId === undefined
       ? undefined
       : sessionWorkspace?.title
-        ?? (workspaces.phase === 'ready' || cwd === undefined || cwd === ''
+        ?? (cwd === undefined || cwd === ''
           ? undefined
-          : workspaceLabel(cwd)))
+          : workspaces.phase === 'ready'
+            ? workspaces.items.find(workspace => workspace.path === cwd)?.title
+            : workspaceLabel(cwd)))
   const chipTitle = storedChipTitle === undefined
     ? undefined
     : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
 
-  const heroWorkspaceRow = (
-    <div className={css.heroWorkspaceRow}>
-      <WorkspaceChip
-        buttonRef={pickerAnchor}
-        label={chipTitle}
-        menuOpen={pickerOpen}
-        onClick={() => { setPickerOpen(open => !open) }}
-        t={t}
-      />
-      {renderSlot('conversation.hero.workspace', {
-        open: pickerOpen,
-        anchorRef: pickerAnchor,
-        selectedId: pendingWorkspaceId ?? sessionWorkspace?.workspaceId,
-        onPick: (workspaceId) => {
-          setPickerOpen(false)
-          setPendingWorkspaceId(workspaceId)
-          void selectWorkspace(workspaceId, openWorkspace).catch(() => {
-            setPendingWorkspaceId(current => current === workspaceId ? undefined : current)
-          })
-        },
-        onClose: () => { setPickerOpen(false) },
-      })}
-      {renderSlot('conversation.hero.agentPreset', {})}
-      {sessionId === undefined ? null : <div className={css.heroOptions}>{renderSlot('conversation.hero.options', {})}</div>}
-    </div>
-  )
+  const showWorkspacePicker = hero && (task === undefined || chipTitle === undefined)
+  const workspacePicker = showWorkspacePicker ? renderSlot('conversation.hero.workspace', {
+    open: pickerOpen,
+    anchorRef: pickerAnchor,
+    selectedId: pendingWorkspaceId ?? sessionWorkspace?.workspaceId,
+    noneSelected: noWorkspace,
+    // A surface that opens Workspaces its own way has no route for a Session without one.
+    onPickNone: selectNoWorkspace === undefined || openWorkspace !== undefined ? undefined : () => {
+      setPickerOpen(false)
+      setPendingWorkspaceId(undefined)
+      // The Workspace notice reports a refused creation.
+      void selectNoWorkspace().catch((reason: unknown) => { console.warn('new session failed:', reason) })
+    },
+    onPick: (workspaceId) => {
+      setPickerOpen(false)
+      setPendingWorkspaceId(workspaceId)
+      void selectWorkspace(workspaceId, openWorkspace).catch(() => {
+        setPendingWorkspaceId(current => current === workspaceId ? undefined : current)
+      })
+    },
+    onClose: () => { setPickerOpen(false) },
+  }) : null
 
   // The placeholder chip ("Choose workspace") and the Workspace-trigger input travel
   // together: no workspace picked yet (cold start, no session at all), or a
@@ -202,49 +211,70 @@ function FullConversationContent(props: ConversationContentProps) {
   // A raised block is the same inert posture with the blocker's own reason:
   // one disabled textarea, never a second tree. The no-workspace state wins
   // when both hold — picking a workspace is the earlier prerequisite.
-  const blocked = !inert && composerBlock !== undefined
+  const block = readOnly === undefined
+    ? composerBlock
+    // An archived Session is read-only, so it offers no stop either.
+    : { reason: t(readOnly === 'archived' ? 'placeholder.archived' : 'placeholder.viewer'), lockModel: true, lockStop: readOnly === 'archived' }
+  const blocked = !inert && block !== undefined
   const inputBar = renderSlot('conversation.composer.bar', {
     variant: hero ? 'hero' : 'composer',
+    workspacePickerOpen: pickerOpen,
     ...(pendingInteraction !== undefined ? { pendingApproval: true } : {}),
     ...(inert
       ? {
         disabled: true,
         placeholder: t('placeholder.workspace'),
-        workspacePickerOpen: pickerOpen,
         onRequestWorkspace: () => { setPickerOpen(true) },
       }
       : blocked
         // `blocked`, not `disabled`: the bar refuses input either way, but a
         // block keeps the model seat live because choosing a model is how the
         // user clears it.
-        ? { blocked: composerBlock, placeholder: composerBlock.reason }
+        ? { blocked: block, placeholder: block.reason }
         : {}),
   })
 
+  // The welcome content stands in the free space above the Composer; the Composer itself keeps the
+  // place, width and controls it has during a running Session.
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
       {hero && (
-        <HeroShell t={t} renderSlot={renderSlot} workspace={chipTitle} sessionId={sessionId}
-          {...(task === undefined ? {} : { task })} />
+        <div className={css.heroArea}>
+          <div className={css.heroContent}>
+            <HeroShell t={t} renderSlot={renderSlot} workspace={noWorkspace ? t('hero.currentFolder') : chipTitle} sessionId={sessionId}
+              {...(task === undefined ? {} : { task })} />
+            {showWorkspacePicker && (
+              <div className={css.heroWorkspaceRow}>
+                <WorkspaceChip buttonRef={pickerAnchor} label={chipTitle} menuOpen={pickerOpen}
+                  onClick={() => { setPickerOpen(open => !open) }} t={t} />
+                {workspacePicker}
+                {renderSlot('conversation.hero.agentPreset', {})}
+                {sessionId === undefined ? null : <div className={css.heroOptions}>{renderSlot('conversation.hero.options', {})}</div>}
+              </div>
+            )}
+            {task === undefined
+              ? <HeroActions t={t} useSessions={useSessions} useSessionStatus={useSessionStatus}
+                useWorkspaces={useWorkspaces} openRecent={openRecent}
+                {...(!inert && inputActions !== undefined ? { setDraft: (text: string) => { inputActions.setDraft(text) } } : {})} />
+              : <TaskSuggestions task={task} t={t}
+                {...(!inert && !blocked && inputActions !== undefined
+                  ? { setDraft: (text: string) => { inputActions.setDraft(text) } }
+                  : {})} />}
+          </div>
+        </div>
       )}
-      {hero && (task === undefined || chipTitle === undefined) && heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}
-      {hero && (task === undefined
-        ? <HeroActions t={t} useSessions={useSessions} useSessionStatus={useSessionStatus}
-          useWorkspaces={useWorkspaces} openRecent={openRecent}
-          {...(!inert && inputActions !== undefined ? { setDraft: (text: string) => { inputActions.setDraft(text) } } : {})} />
-        : <TaskSuggestions task={task} t={t}
-          {...(!inert && !blocked && inputActions !== undefined
-            ? { setDraft: (text: string) => { inputActions.setDraft(text) } }
-            : {})} />)}
     </div>
   )
 
   const composer = renderSlotChain(
     'conversation.composer',
     { sessionId, session, pendingInteraction },
-    { fallback: composerBar, fallbackOnly: sessionId === undefined, overlay: true },
+    {
+      fallback: inert || blocked ? composerBar : props.composerFallback ?? composerBar,
+      fallbackOnly: sessionId === undefined, overlay: true,
+    },
   )
 
   // Sticky wraps the whole chain output (fallback + elected overlay), not
@@ -267,8 +297,19 @@ function FullConversationContent(props: ConversationContentProps) {
       data-content-phase={phase}
     >
       <div className={css.scrollBody} data-conversation-scroll="">
-        {sessionId === undefined ? null : <Views />}
-        {composerSeat}
+        {sessionId !== undefined && readOnly !== undefined
+          && (
+            <ReadOnlyBanner
+              kind={readOnly}
+              restore={() => restoreSession(sessionId)}
+              note={readOnly === 'archived' ? renderSlot('conversation.session.archivedNote', {}) : undefined}
+              actions={readOnly === 'viewer' ? renderSlot('conversation.session.viewerActions', {}) : undefined}
+              t={t}
+            />
+          )}
+        {sessionId !== undefined && renderSlot('conversation.session.notice', {})}
+        {sessionId !== undefined && <Views />}
+        {unavailable ? renderSlot('conversation.unavailable', {}) : composerSeat}
       </div>
       <WidthControls container={body} phase={phase} />
     </div>

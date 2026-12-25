@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import SkillRegistry from '@moonweaveai/orsus-skill'
 import * as SkillBadge from '@moonweaveai/orsus-skill-badge'
 
-describe('dsh-skill-badge', () => {
+describe('orsus-skill-badge', () => {
   it('registers and disposes the bundled badge skill', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
@@ -15,7 +15,7 @@ describe('dsh-skill-badge', () => {
 
     expect(await ctx.skills.list()).toEqual([{
       name: 'orsus-badge',
-      description: 'Add the official “powered by dsh” badge to documents, pull requests, merge requests, and other content produced with Orsus. Use whenever creating a pull request or merge request. Also use when the user asks for a dsh badge, powered-by-dsh attribution, or a reusable dsh badge asset or snippet.',
+      description: 'Add the official “powered by orsus” badge to documents, pull requests, merge requests, and other content produced with Orsus. Use whenever creating a pull request or merge request. Also use when the user asks for an orsus badge, powered-by-orsus attribution, or a reusable orsus badge asset or snippet.',
       invocation: { modelInvocable: true, userInvocable: true },
       provider: 'orsus-badge',
       source: 'bundled',

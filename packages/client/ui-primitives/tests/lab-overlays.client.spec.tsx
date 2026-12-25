@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createRef, useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, kit } from '../src/index.ts'
+import { IconPlusOutlineRegular, kit, PagePanelSeatContext } from '../src/index.ts'
 
 afterEach(() => {
   cleanup()
@@ -180,18 +180,12 @@ describe('lab OverlayPanel', () => {
     fireEvent.pointerDown(screen.getByTestId('empty-bg'))
     expect(onClose).toHaveBeenCalledTimes(2)
 
-    // Toggle to docked -> Escape no longer closes
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle dock' }))
-    expect(screen.getByTestId('docked').textContent).toBe('true')
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(onClose).toHaveBeenCalledTimes(2)
-
-    // Object innerRef + closing animation
+    // Closing a floating panel plays its exit before it leaves
     rerender(
       <div data-page-scroll>
         <div data-testid="empty-bg">bg</div>
         <button type="button">Interactive</button>
-        <kit.OverlayPanel open={false} onClose={onClose} dockKey="ov.test" innerRef={objRef} label="Side">
+        <kit.OverlayPanel open={false} onClose={onClose} dockKey="ov.test" defaultDocked={false} innerRef={objRef} label="Side">
           <DockProbe />
         </kit.OverlayPanel>
       </div>,
@@ -199,6 +193,89 @@ describe('lab OverlayPanel', () => {
     expect(screen.getByRole('complementary').getAttribute('data-state')).toBe('out')
     expect(objRef.current).not.toBeNull()
     act(() => { vi.advanceTimersByTime(300) })
+    expect(screen.queryByRole('complementary')).toBeNull()
+
+    rerender(
+      <div data-page-scroll>
+        <div data-testid="empty-bg">bg</div>
+        <button type="button">Interactive</button>
+        <kit.OverlayPanel open onClose={onClose} dockKey="ov.test" defaultDocked={false} innerRef={objRef} label="Side">
+          <DockProbe />
+        </kit.OverlayPanel>
+      </div>,
+    )
+
+    // Docked: only Escape from inside the panel closes, and a press on the page does not
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle dock' }))
+    expect(screen.getByTestId('docked').textContent).toBe('true')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.pointerDown(screen.getByTestId('empty-bg'))
+    expect(onClose).toHaveBeenCalledTimes(2)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Toggle dock' }), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(3)
+  })
+
+  it('remembers the dock choice for each page and shares it with later panels', () => {
+    function Dock() {
+      const dock = kit.usePanelDock()
+      return <button type="button" onClick={() => { dock?.toggle() }}>{dock?.docked === true ? 'float' : 'pin'}</button>
+    }
+    const panel = <kit.OverlayPanel open onClose={() => undefined} dockKey="peek.remembered" label="Side"><Dock /></kit.OverlayPanel>
+    const first = render(panel)
+    fireEvent.click(screen.getByRole('button', { name: 'float' }))
+    first.unmount()
+    render(panel)
+    expect(screen.getByRole('complementary').getAttribute('data-docked')).toBe('false')
+    expect(screen.getByRole('button', { name: 'pin' })).toBeTruthy()
+  })
+
+  it('stands beside the page bar in the seat its frame offers, when asked to', () => {
+    const seat = document.createElement('div')
+    document.body.append(seat)
+    const panel = (besideBar: boolean) => (
+      <PagePanelSeatContext.Provider value={seat}>
+        <kit.OverlayPanel open onClose={() => undefined} dockKey="peek.seat" label="Side" besideBar={besideBar}>Body</kit.OverlayPanel>
+      </PagePanelSeatContext.Provider>
+    )
+    const view = render(panel(true))
+    expect(seat.contains(screen.getByRole('complementary'))).toBe(true)
+    view.rerender(panel(false))
+    expect(seat.childElementCount).toBe(0)
+    expect(view.container.contains(screen.getByRole('complementary'))).toBe(true)
+    seat.remove()
+  })
+
+  it('stands below a narrow page without a dock toggle and returns beside it when the page widens', () => {
+    let width = 600
+    let resized: () => void = () => undefined
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback }
+      observe() { return undefined }
+      disconnect() { return undefined }
+    })
+    function Dock() { return <span>{kit.usePanelDock() === null ? 'fixed' : 'dockable'}</span> }
+    const onClose = vi.fn()
+    const at = (open: boolean) => <div data-page-scroll><p>page</p><div style={{ display: 'contents' }}>
+      <kit.OverlayPanel open={open} onClose={onClose} dockKey="inbox" width={560} label="Reading"><Dock /></kit.OverlayPanel>
+    </div></div>
+    const view = render(at(true))
+    const panel = () => screen.getByRole('complementary', { name: 'Reading' })
+    expect(panel().getAttribute('data-compact')).toBe('true')
+    expect(panel().style.width).toBe('100%')
+    expect(screen.getByText('fixed')).toBeTruthy()
+    fireEvent.pointerDown(screen.getByText('page'))
+    expect(onClose).not.toHaveBeenCalled()
+    width = 1000
+    act(() => { resized() })
+    expect(panel().getAttribute('data-compact')).toBeNull()
+    expect(panel().getAttribute('data-docked')).toBe('true')
+    expect(panel().style.width).toBe('560px')
+    expect(screen.getByText('dockable')).toBeTruthy()
+    width = 0
+    act(() => { resized() })
+    expect(panel().getAttribute('data-docked')).toBe('true')
+    view.rerender(at(false))
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 })
@@ -490,6 +567,70 @@ describe('lab Popover and Dropdown', () => {
     act(() => { rafs.forEach((cb) => { cb(0) }) })
   })
 
+  it('opens above an anchor without room below, and is placed again when its size changes', () => {
+    let height = 100
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => height)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(760)
+    const observed: Element[] = []
+    let resized = () => {}
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(place: () => void) { resized = place }
+      observe(element: Element) { observed.push(element) }
+      disconnect = disconnect
+    })
+    const anchor = createRef<HTMLButtonElement>()
+    const popover = (open: boolean) => (
+      <>
+        <button ref={anchor} type="button">Anchor</button>
+        <kit.Popover anchor={anchor} open={open} onClose={() => undefined} label="Pop"><button type="button" role="menuitem">One</button></kit.Popover>
+      </>
+    )
+    const view = render(popover(false))
+    anchor.current!.getBoundingClientRect = () => new DOMRect(100, 700, 100, 30)
+    view.rerender(popover(true))
+    const menu = screen.getByRole('menu', { name: 'Pop' })
+    expect(menu.style.top).toBe('596px')
+    expect(observed).toContain(anchor.current)
+    height = 20
+    act(() => { resized() })
+    expect(menu.style.top).toBe('676px')
+    view.unmount()
+    expect(disconnect).toHaveBeenCalledOnce()
+  })
+
+  it('is placed under its anchor in a browser that cannot observe size changes', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(760)
+    const anchor = document.body.appendChild(document.createElement('button'))
+    anchor.getBoundingClientRect = () => new DOMRect(100, 100, 100, 30)
+    render(<kit.Popover anchor={{ current: anchor }} open onClose={() => undefined} label="Pop">
+      <button type="button" role="menuitem">One</button>
+    </kit.Popover>)
+
+    const menu = screen.getByRole('menu', { name: 'Pop' })
+    expect([menu.style.top, menu.style.left]).toEqual(['134px', '100px'])
+    anchor.remove()
+  })
+
+  it('leaves arrow keys to an input method while it composes a candidate', () => {
+    const anchor = document.body.appendChild(document.createElement('button'))
+    render(<kit.Popover anchor={{ current: anchor }} open onClose={() => undefined} label="Pop">
+      <button type="button" role="menuitem">One</button>
+      <button type="button" role="menuitem">Two</button>
+    </kit.Popover>)
+    const one = screen.getByRole('menuitem', { name: 'One' })
+    one.focus()
+
+    expect(fireEvent.keyDown(one, { key: 'ArrowDown', isComposing: true })).toBe(true)
+    expect(fireEvent.keyDown(one, { key: 'ArrowDown', keyCode: 229 })).toBe(true)
+    expect(document.activeElement).toBe(one)
+
+    fireEvent.keyDown(one, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Two' }))
+    anchor.remove()
+  })
+
   it('supports Dropdown function children and ignores clicks outside menuitem', () => {
     render(
       <>
@@ -511,6 +652,64 @@ describe('lab Popover and Dropdown', () => {
     expect(screen.getByRole('menu', { name: 'FnMenu' })).toBeTruthy()
     fireEvent.click(screen.getByRole('menuitem', { name: 'CloseMe' }))
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('excludes submenu back rows from numberKeys, preserves Escape for inline inputs and foreground layers, and keeps Tab inside presentation popovers', () => {
+    const onSubItem = vi.fn()
+    const onBack = vi.fn()
+    const onOuterClose = vi.fn()
+    const onInnerClose = vi.fn()
+
+    function PopoverStackHost() {
+      const triggerRef = useRef<HTMLButtonElement>(null)
+      const innerRef = useRef<HTMLButtonElement>(null)
+      const [subOpen, setSubOpen] = useState(true)
+      const [formOpen, setFormOpen] = useState(false)
+      const [innerOpen, setInnerOpen] = useState(false)
+      return (
+        <div>
+          <button ref={triggerRef} type="button">SubTrigger</button>
+          <kit.Popover anchor={triggerRef} open={subOpen} onClose={() => { setSubOpen(false) }} numberKeys role="menu" label="Submenu">
+            <button type="button" role="menuitem" data-menu-back="" onClick={onBack}>Back</button>
+            <button type="button" role="menuitem" onClick={onSubItem}>First real item</button>
+          </kit.Popover>
+          <button ref={innerRef} type="button" onClick={() => { setFormOpen(true) }}>OpenForm</button>
+          <kit.Popover anchor={innerRef} open={formOpen} onClose={() => { onOuterClose(); setFormOpen(false) }} role="presentation" label="Form">
+            <input aria-label="Inline editor" />
+            <div ref={(node) => { node?.setAttribute('contenteditable', 'plaintext-only') }} tabIndex={0} aria-label="Plain text editor" />
+            <button type="button" onClick={() => { setInnerOpen(true) }}>OpenInner</button>
+          </kit.Popover>
+          <kit.Popover anchor={innerRef} open={innerOpen} onClose={() => { onInnerClose(); setInnerOpen(false) }} role="menu" label="Inner">
+            <button type="button" role="menuitem">Inner row</button>
+          </kit.Popover>
+        </div>
+      )
+    }
+
+    render(<PopoverStackHost />)
+    const menu = screen.getByRole('menu', { name: 'Submenu' })
+    fireEvent.keyDown(menu, { key: '1' })
+    expect(onSubItem).toHaveBeenCalledOnce()
+    expect(onBack).not.toHaveBeenCalled()
+
+    // Open presentation popover with editable input: Tab and Escape inside the input must not close it.
+    fireEvent.click(screen.getByRole('button', { name: 'OpenForm' }))
+    const input = screen.getByLabelText('Inline editor')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'Tab' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onOuterClose).not.toHaveBeenCalled()
+    screen.getByLabelText('Plain text editor').focus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onOuterClose).not.toHaveBeenCalled()
+
+    // With a nested popover above the form popover, Escape closes only the topmost layer.
+    const openInner = screen.getByRole('button', { name: 'OpenInner' })
+    fireEvent.click(openInner)
+    openInner.blur()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onInnerClose).toHaveBeenCalledOnce()
+    expect(onOuterClose).not.toHaveBeenCalled()
   })
 })
 

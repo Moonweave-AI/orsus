@@ -6,21 +6,21 @@
  * by the engine suites.
  *
  * jsdom lays nothing out, so the gesture specs hand the surface a layout: panes
- * of one width side by side, each 600px tall with a 36px strip and 100px chips.
+ * of one width side by side, each 600px tall, under one 36px strip of 100px chips.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { DockIntents } from '../src/contract/adapter.ts'
-import type { PaneId, TabId } from '../src/contract/types.ts'
+import type { LayoutState, PaneId, TabId } from '../src/contract/types.ts'
 import { DockController } from '../src/engine/controller.ts'
 import { applyOp } from '../src/engine/operations.ts'
 import { FLOAT_DEFAULT_SIZE, FLOAT_MIN_SIZE } from '../src/engine/constraints.ts'
 import { floatRectAt } from '../src/engine/geometry.ts'
 import { DockSurface, type DockSurfaceProps } from '../src/components/DockSurface.tsx'
 import type { TabMenuExtras } from '../src/contract/adapter.ts'
-import { FloatLayer, type FloatLayerProps } from '../src/components/FloatLayer.tsx'
+import { FloatLayer } from '../src/components/FloatLayer.tsx'
 import { dockPaneIds, getPane } from '../src/engine/tree.ts'
 import { TEST_LABELS, asPane, asTab, fileTab, seededController } from './fixtures.client.ts'
 
@@ -55,7 +55,7 @@ function renderSurface(
   intents: DockIntents,
   canSplit = true,
   renderTabMenuItems?: TabMenuExtras,
-  options: Pick<DockSurfaceProps, 'dropZones' | 'minPaneFraction' | 'canCloseTab'> = {},
+  options: Pick<DockSurfaceProps, 'dropZones' | 'minPaneFraction' | 'onTabDoubleClick' | 'renderAddMenu' | 'stackBelow'> = {},
 ) {
   const snapshot = controller.getSnapshot()
   return render(
@@ -82,32 +82,35 @@ const CHIP_WIDTH = 100
 
 /**
  * Lay the surface out: `panes` in visual order, each `paneWidth` wide, side by
- * side from the origin. Every pane's strip is 36px tall inside a 1px border,
- * its chips 100px wide from the strip's left edge, its fixed controls 104px.
- * Dividers are 4px wide; the surface and every split container span every
- * pane, except the split containers `splits` gives their own box.
+ * side from the origin, under one strip 36px tall spanning them all. Its chips
+ * are 100px wide from its left edge and its fixed controls take 104px. Dividers
+ * are 4px wide; the surface and every split container span every pane, except
+ * the split containers `splits` gives their own box.
  */
 function layOut(panes: readonly PaneId[], paneWidth: number, splits: Readonly<Record<string, DOMRect>> = {}): void {
+  const width = panes.length * paneWidth
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.hasAttribute('data-dockkit-split')) {
-      return splits[this.getAttribute('data-dockkit-split') ?? ''] ?? box(0, 0, panes.length * paneWidth, PANE_HEIGHT)
+      return splits[this.getAttribute('data-dockkit-split') ?? ''] ?? box(0, 0, width, PANE_HEIGHT)
     }
-    if (this.hasAttribute('data-dockkit-surface')) return box(0, 0, panes.length * paneWidth, PANE_HEIGHT)
+    if (this.hasAttribute('data-dockkit-surface')) return box(0, 0, width, PANE_HEIGHT)
     if (this.hasAttribute('data-dockkit-divider')) return box(0, 0, 4, PANE_HEIGHT)
-    const pane = this.closest<HTMLElement>('[data-dockkit-pane]')
-    const index = pane === null ? -1 : panes.indexOf(asPane(pane.dataset.dockkitPane ?? ''))
-    if (pane === null || index < 0) return box(0, 0, 0, 0)
-    const left = index * paneWidth
-    if (this === pane) return box(left, 0, paneWidth, PANE_HEIGHT)
-    const chips = [...pane.querySelectorAll('[data-dockkit-tab]')]
-    if (this.hasAttribute('data-dockkit-strip')) return box(left + 1, 1, paneWidth - 2, 36)
-    if (this.hasAttribute('data-dockkit-strip-tabs')) return box(left + 1, 1, chips.length * CHIP_WIDTH, 34)
-    if (this.hasAttribute('data-dockkit-strip-fill')) {
-      return box(left + 1 + chips.length * CHIP_WIDTH + 32, 1, Math.max(0, paneWidth - 2 - chips.length * CHIP_WIDTH - 104), 34)
+    if (this.hasAttribute('data-dockkit-strip')) return box(0, 0, width, 36)
+    if (this.hasAttribute('data-dockkit-strip-tabs')) return box(0, 0, width - 104, 34)
+    if (this.hasAttribute('data-dockkit-tab')) {
+      const chips = [...document.querySelectorAll('[data-dockkit-tab]')]
+      return box(1 + chips.indexOf(this) * CHIP_WIDTH, 1, CHIP_WIDTH, 34)
     }
-    if (this.hasAttribute('data-dockkit-tab')) return box(left + 1 + chips.indexOf(this) * CHIP_WIDTH, 1, CHIP_WIDTH, 34)
-    return box(0, 0, 0, 0)
+    const index = panes.indexOf(asPane(this.dataset.dockkitPane ?? ''))
+    return index < 0 ? box(0, 0, 0, 0) : box(index * paneWidth, 0, paneWidth, PANE_HEIGHT)
   })
+}
+
+/** The chip of a pane's visible tab. */
+function visibleChip(state: LayoutState, paneId: PaneId): Element {
+  const chip = document.querySelector(`[data-dockkit-tab="${getPane(state, paneId).activeTabId}"]`)
+  if (chip === null) throw new Error(`expected the visible chip of ${paneId}`)
+  return chip
 }
 
 /** Press `element` at a point and move to another, releasing there unless told not to. */
@@ -121,7 +124,7 @@ function drag(element: Element, from: readonly [number, number], to: readonly [n
 function twoPanes(
   paneWidth = 420,
   canSplit = true,
-  options: Pick<DockSurfaceProps, 'dropZones' | 'minPaneFraction'> = {},
+  options: Pick<DockSurfaceProps, 'dropZones' | 'minPaneFraction' | 'stackBelow'> = {},
 ): {
   intents: ReturnType<typeof spyIntents>
   first: PaneId
@@ -137,7 +140,7 @@ function twoPanes(
   const [first, second] = dockPaneIds(controller.getSnapshot().state)
   if (first === undefined || second === undefined) throw new Error('expected two docked panes')
   const fileTabId = controller.openContent({
-    contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file', paneId: first,
+    contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file', paneId: first,
   })
   const seedTabId = getPane(controller.getSnapshot().state, first).tabs[0]
   if (seedTabId === undefined) throw new Error('expected the seeded tab')
@@ -163,12 +166,12 @@ function gestureIntents(intents: ReturnType<typeof spyIntents>): string[] {
 describe('DockSurface', () => {
   it('renders each pane with its tabs and the active tab body', () => {
     const controller = seededController()
-    controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
     renderSurface(controller, spyIntents())
 
     // The chip's text is its title alone: the close control is an icon.
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Start', 'a.txt'])
-    expect(screen.getByTestId('body').textContent).toBe('dsh-resource://file/session/s/a.txt')
+    expect(screen.getByTestId('body').textContent).toBe('orsus-resource://file/session/s/a.txt')
     expect(screen.getByRole('tab', { name: /a\.txt/u }).getAttribute('aria-selected')).toBe('true')
   })
 
@@ -202,7 +205,7 @@ describe('DockSurface', () => {
 
   it('reports one focus intent when a tab is clicked, not when it is pressed, and none for the pane', () => {
     const controller = seededController()
-    controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
     const intents = spyIntents()
     renderSurface(controller, intents)
     const tab = screen.getByRole('tab', { name: /Start/u })
@@ -227,19 +230,14 @@ describe('DockSurface', () => {
     expect(state.activePaneId).toBe(second)
     const intents = spyIntents()
     renderSurface(controller, intents)
-    const selectedChip = (paneId: PaneId): Element => {
-      const chip = document.querySelector(`[data-dockkit-pane="${paneId}"] [data-dockkit-tab][aria-selected="true"]`)
-      if (chip === null) throw new Error(`expected a selected chip in ${paneId}`)
-      return chip
-    }
-    fireEvent.click(selectedChip(second))
+    fireEvent.click(visibleChip(state, second))
     expect(intents.focusTab).not.toHaveBeenCalled()
-    fireEvent.click(selectedChip(first))
+    fireEvent.click(visibleChip(state, first))
     expect(intents.focusTab).toHaveBeenCalledWith(getPane(state, first).activeTabId)
     expect(intents.focusPane).not.toHaveBeenCalled()
   })
 
-  it('focuses a pane when its body or strip is clicked, unless it is the active pane already', () => {
+  it('focuses a pane when its body is clicked, unless it is the active pane already', () => {
     const controller = seededController()
     controller.setExpanded(true)
     controller.splitPane()
@@ -256,13 +254,10 @@ describe('DockSurface', () => {
     }
     // The active pane: nothing would change, so nothing is recorded.
     fireEvent.click(body(second))
-    fireEvent.click(document.querySelector(`[data-dockkit-strip="${second}"]`) ?? body(second))
+    fireEvent.click(document.querySelector('[data-dockkit-strip]')!)
     expect(intents.focusPane).not.toHaveBeenCalled()
-    // The other pane: its body and its strip's blank area both focus it.
     fireEvent.click(body(first))
-    fireEvent.click(document.querySelector(`[data-dockkit-strip="${first}"]`) ?? body(first))
-    expect(intents.focusPane).toHaveBeenCalledTimes(2)
-    expect(intents.focusPane).toHaveBeenCalledWith(first)
+    expect(intents.focusPane).toHaveBeenCalledExactlyOnceWith(first)
     expect(intents.focusTab).not.toHaveBeenCalled()
   })
 
@@ -313,54 +308,53 @@ describe('DockSurface', () => {
     expect(view.container.querySelectorAll('[data-dockkit-pane]')).toHaveLength(2)
 
     view.rerender(<DockSurface {...props} canSplit />)
-    const buttons = screen.getAllByRole('button', { name: TEST_LABELS.splitPane })
-    expect(buttons).toHaveLength(2)
-    expect(buttons.every(button => !button.hasAttribute('disabled'))).toBe(true)
-    fireEvent.click(buttons[0]!)
-    expect(intents.splitPane).toHaveBeenCalledExactlyOnceWith(dockPaneIds(state)[0])
+    const button = screen.getByRole('button', { name: TEST_LABELS.splitPane })
+    expect(button.hasAttribute('disabled')).toBe(false)
+    fireEvent.click(button)
+    expect(intents.splitPane).toHaveBeenCalledExactlyOnceWith(state.activePaneId)
   })
 
   // jsdom lays nothing out, so the room rule reads the rectangles this spec
   // hands it: two panes, one wide enough for two halves and one not. The
-  // strip's fixed part is 104px in both (the chrome pane's controls), the chip
-  // minimum falls back to the stylesheet's 100px.
+  // strip's fixed part is 104px and the chip minimum is the stylesheet's 98px.
   it.each([false, true])('disables or hides the width-blocked split control with hideSplitWhenBlocked=%s', (hideSplitWhenBlocked) => {
     const controller = seededController()
     controller.setExpanded(true)
     controller.splitPane()
-    const snapshot = controller.getSnapshot()
-    const [wide, narrow] = dockPaneIds(snapshot.state)
+    const [wide, narrow] = dockPaneIds(controller.getSnapshot().state)
     if (wide === undefined || narrow === undefined) throw new Error('expected two docked panes')
     const widths: Record<string, number> = { [wide]: 520, [narrow]: 208 }
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const paneWidth = widths[this.closest<HTMLElement>('[data-dockkit-pane]')?.dataset.dockkitPane ?? ''] ?? 0
-      if (this.hasAttribute('data-dockkit-pane')) return box(0, 0, paneWidth, 600)
-      if (this.hasAttribute('data-dockkit-strip')) return box(0, 0, paneWidth - 2, 36)
+      if (this.hasAttribute('data-dockkit-pane')) return box(0, 0, widths[this.dataset.dockkitPane ?? ''] ?? 0, 600)
+      if (this.hasAttribute('data-dockkit-strip')) return box(0, 0, 164, 36)
       if (this.hasAttribute('data-dockkit-strip-tabs')) return box(0, 0, 60, 24)
-      if (this.hasAttribute('data-dockkit-strip-fill')) return box(0, 0, Math.max(0, paneWidth - 2 - 60 - 104), 24)
       return box(0, 0, 0, 0)
     })
-    render(
+    const surface = () => (
       <DockSurface
-        state={snapshot.state}
+        state={controller.getSnapshot().state}
         canSplit
         hideSplitWhenBlocked={hideSplitWhenBlocked}
         intents={controller}
         labels={TEST_LABELS}
         renderTab={tab => <p>{tab.contentId}</p>}
-      />,
+      />
     )
-    const wideButton = document.querySelector(`[data-dockkit-split-button="${wide}"]`)
-    const narrowButton = document.querySelector(`[data-dockkit-split-button="${narrow}"]`)
-    expect(wideButton?.hasAttribute('disabled')).toBe(false)
-    expect(wideButton?.hasAttribute('title')).toBe(false)
+    const control = (): Element | null => document.querySelector('[data-dockkit-split-button]')
+    // The focused pane is the narrow one.
+    const view = render(surface())
     if (hideSplitWhenBlocked) {
-      expect(narrowButton).toBeNull()
+      expect(control()).toBeNull()
     } else {
-      expect(narrowButton?.hasAttribute('disabled')).toBe(true)
-      expect(narrowButton?.parentElement?.getAttribute('aria-label')).toBe(TEST_LABELS.splitPaneNarrow)
-      expect(narrowButton?.getAttribute('data-dockkit-split-blocked')).toBe('width')
+      expect(control()?.hasAttribute('disabled')).toBe(true)
+      expect(control()?.parentElement?.getAttribute('aria-label')).toBe(TEST_LABELS.splitPaneNarrow)
+      expect(control()?.getAttribute('data-dockkit-split-blocked')).toBe('width')
     }
+    controller.focusPane(wide)
+    view.rerender(surface())
+    expect(control()?.getAttribute('data-dockkit-split-button')).toBe(wide)
+    expect(control()?.hasAttribute('disabled')).toBe(false)
+    expect(control()?.hasAttribute('title')).toBe(false)
   })
 
   it('reports the room readings through onRoom, and re-reads them when the surface resizes', () => {
@@ -387,9 +381,8 @@ describe('DockSurface', () => {
     let paneWidth = 520
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.hasAttribute('data-dockkit-pane')) return box(0, 0, paneWidth, 600)
-      if (this.hasAttribute('data-dockkit-strip')) return box(0, 0, paneWidth - 2, 36)
+      if (this.hasAttribute('data-dockkit-strip')) return box(0, 0, 164, 36)
       if (this.hasAttribute('data-dockkit-strip-tabs')) return box(0, 0, 60, 24)
-      if (this.hasAttribute('data-dockkit-strip-fill')) return box(0, 0, Math.max(0, paneWidth - 2 - 60 - 104), 24)
       return box(0, 0, 0, 0)
     })
     const onRoom = vi.fn()
@@ -422,10 +415,10 @@ describe('DockSurface', () => {
   })
 
   // The room reading must not flip with the hidden control's own footprint:
-  // hiding the width-blocked control widens the fill by the control plus the
+  // hiding the width-blocked control widens the chip box by the control plus the
   // strip's gap, and a reading that counted the control would fit again, show
   // it, and re-render forever (React's update-depth limit, which crashed the
-  // surface). The rule leaves the footprint out, so the fill the fake hands
+  // surface). The rule leaves the footprint out, so the chip box the fake hands
   // back here depends on whether the control is in the DOM — exactly the
   // feedback the fix breaks.
   it('reads the same room whether hideSplitWhenBlocked has hidden the split control or not', () => {
@@ -448,17 +441,15 @@ describe('DockSurface', () => {
     controller.setExpanded(true)
     const snapshot = controller.getSnapshot()
     // In the band where only the control's 28px footprint decides the fit:
-    // half 188px against 76px of other fixed controls plus the 100px chip.
+    // half 190px against 76px of other fixed controls plus the 98px chip.
     let paneWidth = 380
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const pane = this.closest<HTMLElement>('[data-dockkit-pane]')
       if (this.hasAttribute('data-dockkit-pane')) return box(0, 0, paneWidth, 600)
-      if (this.hasAttribute('data-dockkit-strip')) return box(0, 0, paneWidth - 2, 36)
-      if (this.hasAttribute('data-dockkit-strip-tabs')) return box(0, 0, 60, 24)
+      if (this.hasAttribute('data-dockkit-strip')) return box(0, 0, 380, 36)
       if (this.hasAttribute('data-dockkit-split-button')) return box(0, 0, 28, 28)
-      if (this.hasAttribute('data-dockkit-strip-fill')) {
-        const fixed = pane?.querySelector('[data-dockkit-split-button]') === null ? 76 : 104
-        return box(0, 0, Math.max(0, paneWidth - 2 - 60 - fixed), 24)
+      if (this.hasAttribute('data-dockkit-strip-tabs')) {
+        const fixed = document.querySelector('[data-dockkit-split-button]') === null ? 76 : 104
+        return box(0, 0, 380 - fixed, 24)
       }
       return box(0, 0, 0, 0)
     })
@@ -484,36 +475,18 @@ describe('DockSurface', () => {
     expect(document.querySelector('[data-dockkit-split-button]')).toBeNull()
   })
 
-  it.each([true, false])('names the chip box\'s hidden sides as it scrolls with resize observation: %s', (observed) => {
-    if (!observed) vi.stubGlobal('ResizeObserver', undefined)
-    let scrollLeft = 0
-    const descriptors = ['scrollLeft', 'scrollWidth', 'clientWidth'].map(name =>
-      [name, Object.getOwnPropertyDescriptor(Element.prototype, name)] as const)
-    const strip = (element: Element): boolean => element.hasAttribute('data-dockkit-strip-tabs')
-    Object.defineProperty(Element.prototype, 'scrollLeft', { configurable: true, get(this: Element) { return strip(this) ? scrollLeft : 0 } })
-    Object.defineProperty(Element.prototype, 'scrollWidth', { configurable: true, get(this: Element) { return strip(this) ? 400 : 0 } })
-    Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get(this: Element) { return strip(this) ? 200 : 0 } })
-    try {
-      const controller = seededController()
-      renderSurface(controller, spyIntents())
-      const box = document.querySelector<HTMLElement>('[data-dockkit-strip-tabs]')
-      if (box === null) throw new Error('expected the chip box')
-      expect(box.getAttribute('data-dockkit-strip-scroll')).toBe('end')
-      scrollLeft = 100
-      fireEvent.scroll(box)
-      expect(box.getAttribute('data-dockkit-strip-scroll')).toBe('start end')
-      scrollLeft = 200
-      fireEvent.scroll(box)
-      expect(box.getAttribute('data-dockkit-strip-scroll')).toBe('start')
-    } finally {
-      for (const [name, descriptor] of descriptors) {
-        if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, name)
-        else Object.defineProperty(Element.prototype, name, descriptor)
+  it.each([true, false])('scrolls the chip box to the selected chip past either edge, again after a resize: %s', (observed) => {
+    const observers: (() => void)[] = []
+    class FakeResizeObserver implements ResizeObserver {
+      readonly observe = vi.fn()
+      readonly unobserve = vi.fn()
+      private live = true
+      readonly disconnect = vi.fn(() => { this.live = false })
+      constructor(callback: ResizeObserverCallback) {
+        observers.push(() => { if (this.live) callback([], this) })
       }
     }
-  })
-
-  it('scrolls the chip box to the active chip when it lies past either edge, clearing the fade band', () => {
+    vi.stubGlobal('ResizeObserver', observed ? FakeResizeObserver : undefined)
     let scrollLeft = 0
     const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft')
     Object.defineProperty(Element.prototype, 'scrollLeft', {
@@ -521,11 +494,12 @@ describe('DockSurface', () => {
       get() { return scrollLeft },
       set(value: number) { scrollLeft = value },
     })
-    // The box spans 0..200; the seeded chip sits at 40..130 and the opened one where `openedAt` says.
+    // The box spans 0..boxWidth; the seeded chip sits at 40..130 and the opened one where `openedAt` says.
     let openedTab: TabId | undefined
     let openedAt = 250
+    let boxWidth = 200
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute('data-dockkit-strip-tabs')) return box(0, 0, 200, 28)
+      if (this.hasAttribute('data-dockkit-strip-tabs')) return box(0, 0, boxWidth, 28)
       if (this.getAttribute('data-dockkit-tab') === openedTab) return box(openedAt, 0, 90, 28)
       if (this.hasAttribute('data-dockkit-tab')) return box(40, 0, 90, 28)
       return box(0, 0, 0, 0)
@@ -546,68 +520,72 @@ describe('DockSurface', () => {
       const { rerender } = render(surface(controller))
       // The seeded chip is in view: nothing moves.
       expect(scrollLeft).toBe(0)
-      openedTab = controller.openContent({ contentId: 'dsh-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
+      openedTab = controller.openContent({ contentId: 'orsus-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
       rerender(surface(controller))
-      // Past the right edge by 140, plus the 24px fade.
-      expect(scrollLeft).toBe(164)
-      // Selected again once it lies 30 past the left edge: back by 30 plus the fade.
+      // Past the right edge by 140, plus the 2px margin.
+      expect(scrollLeft).toBe(142)
+      // Selected again once it lies 30 past the left edge: back by 30 plus the margin.
       openedAt = -30
       controller.focusTab(seededTab)
       rerender(surface(controller))
       controller.focusTab(openedTab)
       rerender(surface(controller))
-      expect(scrollLeft).toBe(164 - 30 - 24)
+      expect(scrollLeft).toBe(110)
+      if (!observed) return
+      // The box narrows under the selected chip: 90px of chip in 60px of box.
+      openedAt = 0
+      boxWidth = 60
+      act(() => { for (const fire of observers) fire() })
+      expect(scrollLeft).toBe(110 + 30 + 2)
     } finally {
       if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, 'scrollLeft')
       else Object.defineProperty(Element.prototype, 'scrollLeft', descriptor)
     }
   })
 
-  it('marks a chip title clipped while its text is wider than its box, re-reading on resize', () => {
-    class FakeResizeObserver implements ResizeObserver {
-      static readonly all: FakeResizeObserver[] = []
-      readonly observe = vi.fn()
-      readonly unobserve = vi.fn()
-      readonly disconnect = vi.fn()
-      constructor(private readonly callback: ResizeObserverCallback) {
-        FakeResizeObserver.all.push(this)
-      }
+  it('scrolls the chip box sideways with the wheel, leaving sideways and zooming wheels to the platform', () => {
+    let scrollLeft = 0
+    renderSurface(seededController(), spyIntents())
+    const chips = document.querySelector<HTMLElement>('[role="tablist"]')!
+    expect(chips.hasAttribute('data-dockkit-strip-tabs')).toBe(true)
+    Object.defineProperty(chips, 'scrollLeft', { configurable: true, get: () => scrollLeft, set: (value: number) => { scrollLeft = value } })
+    fireEvent.wheel(chips, { deltaY: 40 })
+    expect(scrollLeft).toBe(40)
+    fireEvent.wheel(chips, { deltaY: 40, deltaX: 5 })
+    fireEvent.wheel(chips, { deltaY: 40, ctrlKey: true })
+    expect(scrollLeft).toBe(40)
+  })
 
-      fire(): void {
-        this.callback([], this)
-      }
-    }
-    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-    let clientWidth = 200
-    const descriptors = ['scrollWidth', 'clientWidth'].map(name =>
-      [name, Object.getOwnPropertyDescriptor(Element.prototype, name)] as const)
-    const title = (element: Element): boolean => element.hasAttribute('data-dockkit-tab-title')
-    Object.defineProperty(Element.prototype, 'scrollWidth', { configurable: true, get(this: Element) { return title(this) ? 120 : 0 } })
-    Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get(this: Element) { return title(this) ? clientWidth : 0 } })
-    try {
-      const controller = seededController()
-      const { unmount } = renderSurface(controller, spyIntents())
-      const span = document.querySelector<HTMLElement>('[data-dockkit-tab-title]')
-      if (span === null) throw new Error('expected a chip title')
-      const observer = FakeResizeObserver.all.find(candidate => candidate.observe.mock.calls.some(([target]) => target === span))
-      if (observer === undefined) throw new Error('expected the title to observe its own size')
-      expect(span.hasAttribute('data-dockkit-tab-clipped')).toBe(false)
-      // The chip narrowed under the text.
-      clientWidth = 80
-      act(() => { observer.fire() })
-      expect(span.hasAttribute('data-dockkit-tab-clipped')).toBe(true)
-      clientWidth = 200
-      act(() => { observer.fire() })
-      expect(span.hasAttribute('data-dockkit-tab-clipped')).toBe(false)
-      unmount()
-      expect(observer.disconnect).toHaveBeenCalledTimes(1)
-    } finally {
-      for (const [name, descriptor] of descriptors) {
-        if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, name)
-        else Object.defineProperty(Element.prototype, name, descriptor)
-      }
-      vi.unstubAllGlobals()
-    }
+  it('ends a long title in an ellipsis inside the chip, the close control staying beside it', () => {
+    renderSurface(seededController(), spyIntents())
+    const chip = screen.getByRole('tab')
+    const title = chip.querySelector('[data-dockkit-tab-title] > span')
+    expect(title?.textContent).toBe('Start')
+    // The title text stands in its own span ahead of the close control, which the stylesheet truncates.
+    const close = chip.querySelector<HTMLElement>('[data-dockkit-tab-close]')!
+    expect(chip.lastElementChild === close || chip.lastElementChild?.contains(close)).toBe(true)
+    expect(close.tabIndex).toBe(-1)
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/components/dockkit.module.css'), 'utf8')
+    expect(/\.tabTitle span\s*\{[^}]*text-overflow:\s*ellipsis/.test(sheet)).toBe(true)
+  })
+
+  it('reports a double-click on a tab with that tab\'s pane, and ignores it without a listener', () => {
+    const controller = seededController()
+    controller.setExpanded(true)
+    controller.splitPane()
+    const [first] = dockPaneIds(controller.getSnapshot().state)
+    if (first === undefined) throw new Error('expected two docked panes')
+    const onTabDoubleClick = vi.fn()
+    const view = renderSurface(controller, spyIntents(), true, undefined, { onTabDoubleClick })
+    fireEvent.doubleClick(visibleChip(controller.getSnapshot().state, first))
+    expect(onTabDoubleClick).toHaveBeenCalledExactlyOnceWith(first)
+    // The close button may leave the tab open while it asks, so its double-click must not reach the chip.
+    fireEvent.doubleClick(within(visibleChip(controller.getSnapshot().state, first) as HTMLElement).getByRole('button'))
+    expect(onTabDoubleClick).toHaveBeenCalledOnce()
+    view.unmount()
+    renderSurface(controller, spyIntents())
+    fireEvent.doubleClick(visibleChip(controller.getSnapshot().state, first))
+    expect(onTabDoubleClick).toHaveBeenCalledOnce()
   })
 
   it('asks for the seeded tab from the strip\'s add control, naming the pane and nothing else', () => {
@@ -619,88 +597,46 @@ describe('DockSurface', () => {
     expect(intents.focusPane).not.toHaveBeenCalled()
   })
 
-  it('draws the add control only where the embedder\'s canAddTab allows, pane by pane', () => {
+  it('draws the add control only while the embedder\'s canAddTab allows the focused pane', () => {
     const controller = seededController()
     controller.setExpanded(true)
     controller.splitPane()
-    const snapshot = controller.getSnapshot()
-    const [first, second] = dockPaneIds(snapshot.state)
+    const [first, second] = dockPaneIds(controller.getSnapshot().state)
     if (first === undefined || second === undefined) throw new Error('expected two docked panes')
-    render(
+    const surface = () => (
       <DockSurface
-        state={snapshot.state}
+        state={controller.getSnapshot().state}
         canSplit
         canAddTab={paneId => paneId === second}
         intents={controller}
         labels={TEST_LABELS}
         renderTab={tab => <p>{tab.contentId}</p>}
         chrome={<button type="button">chrome</button>}
-      />,
+      />
     )
-    expect(document.querySelector(`[data-dockkit-pane="${first}"] [data-dockkit-add-tab]`)).toBeNull()
-    expect(document.querySelector(`[data-dockkit-pane="${second}"] [data-dockkit-add-tab]`)).not.toBeNull()
-    // The strip's end controls stay: only the add control is missing.
-    const strip = document.querySelector(`[data-dockkit-pane="${first}"] [data-dockkit-strip]`)
-    expect(strip?.querySelector('[data-dockkit-split-button]')).not.toBeNull()
-    expect(strip?.querySelector('[data-dockkit-strip-tabs]')).not.toBeNull()
+    const view = render(surface())
+    expect(document.querySelector('[data-dockkit-add-tab]')?.getAttribute('data-dockkit-add-tab')).toBe(second)
+    controller.focusPane(first)
+    view.rerender(surface())
+    expect(document.querySelector('[data-dockkit-add-tab]')).toBeNull()
+    // The strip's other controls stay: only the add control is missing.
+    expect(document.querySelector('[data-dockkit-strip] [data-dockkit-split-button]')).not.toBeNull()
   })
 
-  it('withholds a tab\'s close control and menu close item where the embedder\'s canCloseTab denies, tab by tab', () => {
+  it('closes the last tab: every tab has a close control and a close item', () => {
     const controller = seededController()
-    controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
-    const snapshot = controller.getSnapshot()
-    const seedTabId = getPane(snapshot.state, snapshot.state.activePaneId).tabs[0]
-    if (seedTabId === undefined) throw new Error('expected seeded tab')
-    render(
-      <DockSurface
-        state={snapshot.state}
-        canSplit
-        canCloseTab={tabId => tabId !== seedTabId}
-        intents={controller}
-        labels={TEST_LABELS}
-        renderTab={tab => <p>{tab.contentId}</p>}
-        renderTabMenuItems={(_, dismiss) => <button type="button" role="menuitem" onClick={dismiss}>embedder item</button>}
-      />,
-    )
-    const [seedChip, fileChip] = screen.getAllByRole('tab')
-    if (seedChip === undefined || fileChip === undefined) throw new Error('expected two chips')
-    expect(seedChip.querySelector('[data-dockkit-tab-close]')).toBeNull()
-    expect(fileChip.querySelector('[data-dockkit-tab-close]')).not.toBeNull()
-
-    // The menu still opens on the withheld chip: the embedder's items remain reachable.
-    fireEvent.contextMenu(seedChip)
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['embedder item'])
-    fireEvent.pointerDown(document.body)
-
-    fireEvent.contextMenu(fileChip)
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([TEST_LABELS.closeTab, 'embedder item'])
-  })
-
-  it('draws a lone unclosable chip quiet, and shows no menu on it when the embedder renders no item', () => {
-    const controller = seededController()
-    render(
-      <DockSurface
-        state={controller.getSnapshot().state}
-        canSplit
-        canCloseTab={() => false}
-        intents={controller}
-        labels={TEST_LABELS}
-        renderTab={tab => <p>{tab.contentId}</p>}
-        renderTabMenuItems={() => undefined}
-      />,
-    )
-    const [chip] = screen.getAllByRole('tab')
-    if (chip === undefined) throw new Error('expected the seeded chip')
-    // The lone unclosable chip draws quiet: no capsule, no hover fill.
-    expect(chip.getAttribute('data-dockkit-tab-quiet')).toBe('true')
-    // The menu would hold nothing, so it dismisses itself before painting.
-    fireEvent.contextMenu(chip)
-    expect(document.querySelector('[data-dockkit-tab-menu]')).toBeNull()
+    const intents = spyIntents()
+    renderSurface(controller, intents)
+    const tabId = getPane(controller.getSnapshot().state, controller.getSnapshot().state.activePaneId).activeTabId
+    fireEvent.click(screen.getByRole('button', { name: TEST_LABELS.closeTab }))
+    fireEvent.contextMenu(screen.getByRole('tab'))
+    fireEvent.click(screen.getByRole('menuitem', { name: TEST_LABELS.closeTab }))
+    expect(intents.closeTab.mock.calls).toEqual([[tabId], [tabId]])
   })
 
   it('lets the embedder render a chip\'s title, and shows the record\'s text when it does not', () => {
     const controller = seededController()
-    controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
     const snapshot = controller.getSnapshot()
     render(
       <DockSurface
@@ -742,72 +678,26 @@ describe('DockSurface', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('offers close only for tabs the embedder allows', () => {
-    const controller = seededController()
-    const allowed = controller.openContent({ contentId: 'resource:a', title: 'A', kind: 'test' })
-    const intents = spyIntents()
-    renderSurface(controller, intents, true, undefined, { canCloseTab: tabId => tabId === allowed })
-    expect(screen.getByRole('button', { name: TEST_LABELS.closeTab }).getAttribute('data-dockkit-tab-close')).toBe(allowed)
-    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Start' }))
-    expect(screen.queryByRole('menu')).toBeNull()
-    fireEvent.contextMenu(screen.getByRole('tab', { name: /A/u }))
-    fireEvent.click(screen.getByRole('menuitem', { name: TEST_LABELS.closeTab }))
-    expect(intents.closeTab).toHaveBeenCalledExactlyOnceWith(allowed)
-  })
-
   it.each([
     ['absent', undefined],
     ['null', null],
     ['conditional', false],
     ['empty array', []],
     ['empty text', ''],
-  ])('hides close and creates no popup when extras are %s', (_, extras) => {
-    const controller = seededController()
-    const intents = spyIntents()
-    renderSurface(controller, intents, true, extras === undefined ? undefined : () => extras, { canCloseTab: () => false })
-    expect(screen.queryByRole('button', { name: TEST_LABELS.closeTab })).toBeNull()
+  ])('offers close alone when extras are %s', (_, extras) => {
+    renderSurface(seededController(), spyIntents(), true, extras === undefined ? undefined : () => extras)
     fireEvent.contextMenu(screen.getByRole('tab'))
-    expect(screen.queryByRole('menuitem', { name: TEST_LABELS.closeTab })).toBeNull()
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(intents.closeTab).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([TEST_LABELS.closeTab])
   })
 
-  it('updates chip and open-menu close controls when eligibility props change', () => {
-    const controller = seededController()
-    const intents = spyIntents()
-    const props: DockSurfaceProps = {
-      state: controller.getSnapshot().state,
-      canSplit: true,
-      intents,
-      labels: TEST_LABELS,
-      renderTab: () => null,
-      canCloseTab: () => false,
-    }
-    const { rerender } = render(<DockSurface {...props} />)
-    expect(screen.queryByRole('button', { name: TEST_LABELS.closeTab })).toBeNull()
-    rerender(<DockSurface {...props} canCloseTab={() => true} />)
-    expect(screen.getByRole('button', { name: TEST_LABELS.closeTab })).toBeDefined()
-    fireEvent.contextMenu(screen.getByRole('tab'))
-    expect(screen.getByRole('menuitem', { name: TEST_LABELS.closeTab })).toBeDefined()
-    rerender(<DockSurface {...props} />)
-    expect(screen.queryByRole('button', { name: TEST_LABELS.closeTab })).toBeNull()
-    expect(screen.queryByRole('menu')).toBeNull()
-    rerender(<DockSurface {...props} canCloseTab={() => true} />)
-    fireEvent.click(screen.getByRole('menuitem', { name: TEST_LABELS.closeTab }))
-    expect(intents.closeTab).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('menu')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: TEST_LABELS.closeTab }))
-    expect(intents.closeTab).toHaveBeenCalledTimes(2)
-  })
-
-  it.each([false, true])('hides the popup when an extras component renders no content inside a wrapper: %s', (wrapped) => {
-    const EmptyExtras = () => null
-    renderSurface(seededController(), spyIntents(), true,
-      () => wrapped ? <div style={{ display: 'contents' }}><EmptyExtras /></div> : <EmptyExtras />,
-      { canCloseTab: () => false })
-    fireEvent.contextMenu(screen.getByRole('tab'))
+  it.each([false, true])('hides the add menu when its component renders no content inside a wrapper: %s', (wrapped) => {
+    const EmptyItems = () => null
+    renderSurface(seededController(), spyIntents(), true, undefined, {
+      renderAddMenu: () => wrapped ? <div style={{ display: 'contents' }}><EmptyItems /></div> : <EmptyItems />,
+    })
+    fireEvent.click(screen.getByRole('button', { name: TEST_LABELS.addTab }))
     const menu = document.querySelector<HTMLElement>('[data-dockkit-tab-menu]')
-    if (menu === null) throw new Error('expected the extras component menu')
+    if (menu === null) throw new Error('expected the add menu')
     // Vitest stubs CSS Modules; bind the real stylesheet's menu selector to its generated class.
     const style = document.createElement('style')
     style.textContent = readFileSync(resolve(import.meta.dirname, '../src/components/dockkit.module.css'), 'utf8')
@@ -816,6 +706,20 @@ describe('DockSurface', () => {
     onTestFinished(() => { style.remove() })
     expect(menu.querySelectorAll('[role^="menuitem"]')).toHaveLength(0)
     expect(getComputedStyle(menu).display).toBe('none')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('closes the add menu with a second press of its control and with a press outside', () => {
+    renderSurface(seededController(), spyIntents(), true, undefined, { renderAddMenu: () => <button role="menuitem">New tab</button> })
+    const add = screen.getByRole('button', { name: TEST_LABELS.addTab })
+    const press = (): void => { fireEvent.pointerDown(add); fireEvent.click(add) }
+    press()
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+    press()
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('menu')).toBeNull()
+    press()
+    fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
@@ -896,22 +800,26 @@ describe('DockSurface', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('hangs the menu below the chip\'s left edge, or from its right edge when it would run off the viewport', () => {
+  it('hangs the menu below the tab\'s left edge, and keeps it inside the viewport', () => {
     const controller = seededController()
-    let left = 10
+    let chip = box(10, 4, 60, 26)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-dockkit-tab') ? box(left, 4, 60, 26) : box(0, 0, 0, 0)
+      return this.hasAttribute('data-dockkit-tab') ? chip : box(0, 0, 0, 0)
     })
-    const { unmount } = renderSurface(controller, spyIntents())
-    fireEvent.contextMenu(screen.getByRole('tab'))
-    expect(screen.getByRole('menu').style.top).toBe('34px')
-    expect(screen.getByRole('menu').style.left).toBe('10px')
-    unmount()
-
-    left = window.innerWidth + 100
-    renderSurface(controller, spyIntents())
-    fireEvent.contextMenu(screen.getByRole('tab'))
-    expect(screen.getByRole('menu').style.left).toBe(`${left + 60}px`)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300)
+    const placedAt = (at: DOMRect): { top: string; left: string } => {
+      chip = at
+      const { unmount } = renderSurface(controller, spyIntents())
+      fireEvent.contextMenu(screen.getByRole('tab'))
+      const { top, left } = screen.getByRole('menu').style
+      unmount()
+      return { top, left }
+    }
+    expect(placedAt(box(10, 4, 60, 26))).toEqual({ top: '34px', left: '10px' })
+    // Against the right edge it moves left; low in the window it opens above the tab.
+    expect(placedAt(box(window.innerWidth - 60, 4, 60, 26)).left).toBe(`${window.innerWidth - 208}px`)
+    expect(placedAt(box(10, window.innerHeight - 40, 60, 26)).top).toBe(`${window.innerHeight - 344}px`)
   })
 
   it('offers no copy or float item: those gestures are the embedder\'s API and the drag', () => {
@@ -922,7 +830,7 @@ describe('DockSurface', () => {
     expect(document.querySelector('[data-dockkit-tab-more]')).toBeNull()
   })
 
-  it.each([true, false])('keeps embedder menu items and their tab and dismiss when close is allowed: %s', (canClose) => {
+  it('keeps embedder menu items after close, with their tab and dismiss', () => {
     const controller = seededController()
     const acted = vi.fn<(contentId: string) => void>()
     const extras: TabMenuExtras = (tab, dismiss) => (
@@ -936,15 +844,12 @@ describe('DockSurface', () => {
       </button>
     )
     const intents = spyIntents()
-    renderSurface(controller, intents, true, extras, { canCloseTab: () => canClose })
+    renderSurface(controller, intents, true, extras)
     fireEvent.contextMenu(screen.getByRole('tab'))
 
     // Order is contract: the kit's own item stays in the same place in every
     // menu, so an embedder item cannot displace it.
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(
-      canClose ? [TEST_LABELS.closeTab, 'embedder item'] : ['embedder item'],
-    )
-    expect(screen.queryByRole('button', { name: TEST_LABELS.closeTab }) !== null).toBe(canClose)
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([TEST_LABELS.closeTab, 'embedder item'])
 
     fireEvent.click(screen.getByTestId('extra'))
     expect(acted).toHaveBeenCalledWith('seed:start')
@@ -973,20 +878,29 @@ describe('tab drags', () => {
     // Left of the first chip's midpoint: slot 0.
     drag(chip(fileTabId), FILE_CHIP, [30, 18], false)
     expect(document.querySelector('[data-dockkit-caret]')?.getAttribute('data-dockkit-caret')).toBe('0')
-    // Past both chips: the slot after the last one, drawn at the strip's end.
-    fireEvent.pointerMove(window, { pointerId: 7, clientX: 300, clientY: 18 })
+    // Past the first pane's two chips but before the second pane's: the end of the first pane's run.
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 190, clientY: 18 })
     expect(document.querySelector('[data-dockkit-caret]')?.getAttribute('data-dockkit-caret')).toBe('2')
-    fireEvent.pointerUp(window, { pointerId: 7, clientX: 300, clientY: 18 })
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 190, clientY: 18 })
     // The slot counts the dragged chip itself; the planner turns it into a reorder.
     expect(intents.placeTab).toHaveBeenCalledWith(fileTabId, first, 2)
     expect(gestureIntents(intents)).toEqual(['placeTab'])
     expect(document.querySelector('[data-dockkit-caret]')).toBeNull()
   })
 
-  it('reports a slot in another pane\'s strip as a placement there', () => {
-    const { intents, second, fileTabId, chip } = twoPanes()
-    drag(chip(fileTabId), FILE_CHIP, [420 + 30, 18])
-    expect(intents.placeTab).toHaveBeenCalledWith(fileTabId, second, 0)
+  // One strip: the second pane's chip spans 201..301, after the first pane's two.
+  it.each([
+    { x: 230, pane: 'second', index: 0 },
+    { x: 290, pane: 'second', index: 1 },
+    { x: 400, pane: 'second', index: 1 },
+    { x: 201, pane: 'second', index: 0 },
+    { x: 200, pane: 'first', index: 2 },
+  ] as const)('reports a drop at x=$x in the strip as slot $index of the $pane pane, drawing one caret', ({ x, pane, index }) => {
+    const { intents, first, second, fileTabId, chip } = twoPanes()
+    drag(chip(fileTabId), FILE_CHIP, [x, 18], false)
+    expect(document.querySelectorAll('[data-dockkit-caret]')).toHaveLength(1)
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: x, clientY: 18 })
+    expect(intents.placeTab).toHaveBeenCalledExactlyOnceWith(fileTabId, pane === 'first' ? first : second, index)
   })
 
   it('shows the dock hint on the pane under the pointer and reports the zone on release', () => {
@@ -1062,8 +976,8 @@ describe('tab drags', () => {
     // The second press ends the first gesture: its preview clears and its release never reports.
     fireEvent.pointerDown(chip(seedTabId), { clientX: 51, clientY: 18, pointerId: 8, button: 0 })
     expect(document.querySelector('[data-dockkit-caret]')).toBeNull()
-    fireEvent.pointerMove(window, { pointerId: 8, clientX: 300, clientY: 18 })
-    fireEvent.pointerUp(window, { pointerId: 8, clientX: 300, clientY: 18 })
+    fireEvent.pointerMove(window, { pointerId: 8, clientX: 190, clientY: 18 })
+    fireEvent.pointerUp(window, { pointerId: 8, clientX: 190, clientY: 18 })
     expect(intents.placeTab).toHaveBeenCalledTimes(1)
     expect(intents.placeTab).toHaveBeenCalledWith(seedTabId, first, 2)
   })
@@ -1148,19 +1062,99 @@ describe('horizontal workbench drops', () => {
   })
 })
 
+describe('stacked panes on a narrow surface', () => {
+  it.each([
+    { y: 100, zone: 'left', drawn: 'top' },
+    { y: 590, zone: 'right', drawn: 'bottom' },
+  ] as const)('splits towards the $drawn half and keeps the model order $zone', ({ y, zone, drawn }) => {
+    const { intents, second, fileTabId, chip } = twoPanes(420, true, { dropZones: 'horizontal', stackBelow: 900 })
+    drag(chip(fileTabId), FILE_CHIP, [500, y], false)
+    const hints = document.querySelectorAll('[data-dockkit-dock-zone]')
+    expect([...hints].map(hint => hint.getAttribute('data-dockkit-dock-zone'))).toEqual(['top', 'bottom'])
+    expect(document.querySelector('[data-dockkit-drop-active]')?.getAttribute('data-dockkit-dock-zone')).toBe(drawn)
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 500, clientY: y })
+    expect(intents.dropTab).toHaveBeenCalledExactlyOnceWith(fileTabId, second, zone)
+  })
+
+  it('resizes by the vertical distance of a divider drag', () => {
+    const { intents } = twoPanes(420, false, { stackBelow: 900 })
+    const divider = document.querySelector('[data-dockkit-divider]')
+    if (divider === null) throw new Error('expected a divider')
+    drag(divider, [10, 300], [400, 420])
+    const sizes = intents.resizeSplit.mock.calls[0]?.[1] as readonly number[]
+    expect(sizes[0]).toBeCloseTo(0.7)
+    expect(sizes[1]).toBeCloseTo(0.3)
+  })
+})
+
 describe('keyboard tabs', () => {
   /** One pane holding the seed and two files, the last opened selected, with the chips by title. */
-  function threeChips(): { intents: ReturnType<typeof spyIntents>; chip: (title: string) => HTMLElement; ids: Record<string, TabId> } {
+  function threeChips(canSplit = true): {
+    intents: ReturnType<typeof spyIntents>
+    chip: (title: string) => HTMLElement
+    ids: Record<string, TabId>
+  } {
     const controller = seededController()
-    const a = controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
-    const b = controller.openContent({ contentId: 'dsh-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
+    const a = controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    const b = controller.openContent({ contentId: 'orsus-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
     const seed = getPane(controller.getSnapshot().state, controller.getSnapshot().state.rootId).tabs[0]
     if (seed === undefined) throw new Error('expected the seeded tab')
     const intents = spyIntents()
-    renderSurface(controller, intents)
+    renderSurface(controller, intents, canSplit)
     const chip = (title: string): HTMLElement => screen.getByRole('tab', { name: new RegExp(title.replace('.', '\\.'), 'u') })
     return { intents, chip, ids: { Start: seed, 'a.txt': a, 'b.txt': b } }
   }
+
+  it('closes the focused chip with Delete, and a chip clicked with the middle button', () => {
+    const { intents, chip, ids } = threeChips()
+    fireEvent.keyDown(chip('b.txt'), { key: 'Delete' })
+    expect(intents.closeTab).toHaveBeenLastCalledWith(ids['b.txt'])
+    fireEvent(chip('a.txt'), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
+    expect(intents.closeTab).toHaveBeenLastCalledWith(ids['a.txt'])
+    fireEvent(chip('a.txt'), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 2 }))
+    expect(intents.closeTab).toHaveBeenCalledTimes(2)
+  })
+
+  it('moves a chip with Alt+Shift and an arrow, past the other chips', () => {
+    const { intents, chip, ids } = threeChips()
+    fireEvent.keyDown(chip('a.txt'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+    expect(intents.placeTab).toHaveBeenLastCalledWith(ids['a.txt'], expect.anything(), 3)
+    fireEvent.keyDown(chip('a.txt'), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+    expect(intents.placeTab).toHaveBeenLastCalledWith(ids['a.txt'], expect.anything(), 0)
+  })
+
+  it('moves a chip at the end of its pane into the neighbouring pane, and stays put at the outer ends', () => {
+    const { intents, first, second, seedTabId, fileTabId, chip } = twoPanes()
+    fireEvent.keyDown(chip(fileTabId), { key: 'ArrowRight', altKey: true, shiftKey: true })
+    expect(intents.placeTab).toHaveBeenLastCalledWith(fileTabId, second, 0)
+    const other = [...document.querySelectorAll<HTMLElement>('[data-dockkit-tab]')].at(-1)!
+    fireEvent.keyDown(other, { key: 'ArrowLeft', altKey: true, shiftKey: true })
+    expect(intents.placeTab).toHaveBeenLastCalledWith(other.dataset.dockkitTab, first, 2)
+    intents.placeTab.mockClear()
+    fireEvent.keyDown(other, { key: 'ArrowRight', altKey: true, shiftKey: true })
+    fireEvent.keyDown(chip(seedTabId), { key: 'ArrowLeft', altKey: true, shiftKey: true })
+    expect(gestureIntents(intents)).toEqual([])
+  })
+
+  it.each([
+    { title: 'b.txt', key: 'ArrowRight', zone: 'right' },
+    { title: 'Start', key: 'ArrowLeft', zone: 'left' },
+  ] as const)('splits the only pane towards the $zone with a chip at that end', ({ title, key, zone }) => {
+    const { intents, chip, ids } = threeChips()
+    fireEvent.keyDown(chip(title), { key, altKey: true, shiftKey: true })
+    expect(intents.dropTab).toHaveBeenCalledExactlyOnceWith(ids[title], expect.anything(), zone)
+  })
+
+  it('does not split the only pane when it is blocked or holds one chip', () => {
+    const { intents, chip } = threeChips(false)
+    fireEvent.keyDown(chip('b.txt'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+    expect(gestureIntents(intents)).toEqual([])
+    cleanup()
+    const single = spyIntents()
+    renderSurface(seededController(), single)
+    fireEvent.keyDown(screen.getByRole('tab'), { key: 'ArrowRight', altKey: true, shiftKey: true })
+    expect(gestureIntents(single)).toEqual([])
+  })
 
   it('puts only the selected chip in the tab order', () => {
     const { chip } = threeChips()
@@ -1232,7 +1226,7 @@ describe('divider drags', () => {
     controller.splitPane()
     const [first, second] = dockPaneIds(controller.getSnapshot().state)
     if (first === undefined || second === undefined) throw new Error('expected two docked panes')
-    const opened = controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file', paneId: second })
+    const opened = controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file', paneId: second })
     controller.dropTab(opened, second, 'bottom')
     const state = controller.getSnapshot().state
     const root = state.nodes[state.rootId]
@@ -1321,7 +1315,7 @@ describe('FloatLayer', () => {
     root.setAttribute('data-windows-titlebar', '')
     root.toggleAttribute('data-fullscreen', fullscreen)
     root.style.setProperty('--dsw-windows-titlebar-height', '40px')
-    const { intents, paneId, panel } = floating(undefined, savedY)
+    const { intents, paneId, panel } = floating(savedY)
     const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
     const computedStyle = vi.spyOn(window, 'getComputedStyle')
     drag(panel.querySelector('[data-dockkit-float-grip]')!, [150, displayedY + 10], [170, displayedY + 30])
@@ -1341,8 +1335,8 @@ describe('FloatLayer', () => {
     part: (attribute: string, paneId: PaneId) => Element
   } {
     const controller = seededController()
-    const first = controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
-    const second = controller.openContent({ contentId: 'dsh-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
+    const first = controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    const second = controller.openContent({ contentId: 'orsus-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
     const lower = controller.floatTab(first, { x: 100, y: 80, width: 300, height: 200 })
     const upper = controller.floatTab(second, { x: 500, y: 80, width: 300, height: 200 })
     const intents = spyIntents()
@@ -1361,14 +1355,14 @@ describe('FloatLayer', () => {
   }
 
   /** One floating panel over a spied intent set. */
-  function floating(canCloseTab?: FloatLayerProps['canCloseTab'], y = 80): {
+  function floating(y = 80): {
     intents: ReturnType<typeof spyIntents>
     paneId: PaneId
     tabId: TabId
     panel: HTMLElement
   } {
     const controller = seededController()
-    const tabId = controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    const tabId = controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
     const paneId = controller.floatTab(tabId, { x: 100, y, width: 300, height: 200 })
     const intents = spyIntents()
     render(
@@ -1377,7 +1371,6 @@ describe('FloatLayer', () => {
         intents={intents}
         labels={TEST_LABELS}
         renderTab={tab => <p data-testid="float-body">{tab.title}</p>}
-        {...canCloseTab === undefined ? {} : { canCloseTab }}
       />,
     )
     const panel = document.querySelector<HTMLElement>(`[data-dockkit-float="${paneId}"]`)
@@ -1397,17 +1390,6 @@ describe('FloatLayer', () => {
     const { intents, tabId } = floating()
     fireEvent.click(screen.getByRole('button', { name: TEST_LABELS.closeTab }))
     expect(intents.closeTab).toHaveBeenCalledWith(tabId)
-  })
-
-  it('hides a floating tab close control when the embedder disallows it', () => {
-    const canCloseTab = vi.fn(() => false)
-    const { intents, tabId } = floating(canCloseTab)
-    expect(canCloseTab).toHaveBeenCalledWith(tabId)
-    expect(screen.queryByRole('button', { name: TEST_LABELS.closeTab })).toBeNull()
-    expect(screen.getByTestId('float-body').textContent).toBe('a.txt')
-    fireEvent.click(screen.getByRole('button', { name: TEST_LABELS.dockFloat }))
-    expect(intents.unfloatPane).toHaveBeenCalledTimes(1)
-    expect(intents.closeTab).not.toHaveBeenCalled()
   })
 
   it('raises a panel on a press on its body, but not from a press on its controls, grip, or corner', () => {
@@ -1434,8 +1416,8 @@ describe('FloatLayer', () => {
 
   it('raises the active panel when another has been drawn over it', () => {
     const controller = seededController()
-    const first = controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
-    const second = controller.openContent({ contentId: 'dsh-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
+    const first = controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    const second = controller.openContent({ contentId: 'orsus-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
     const lower = controller.floatTab(first, { x: 100, y: 80, width: 300, height: 200 })
     const upper = controller.floatTab(second, { x: 500, y: 80, width: 300, height: 200 })
     // Focus on the lower panel while the upper stays on top: only a recorded
@@ -1453,8 +1435,8 @@ describe('FloatLayer', () => {
 
   it('moves a panel by its grip as one intent, previewing the position and the panel on top', () => {
     const controller = seededController()
-    const first = controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
-    const second = controller.openContent({ contentId: 'dsh-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
+    const first = controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    const second = controller.openContent({ contentId: 'orsus-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
     const lower = controller.floatTab(first, { x: 100, y: 80, width: 300, height: 200 })
     controller.floatTab(second, { x: 500, y: 80, width: 300, height: 200 })
     const intents = spyIntents()
@@ -1505,8 +1487,8 @@ describe('FloatLayer', () => {
 
   it('stacks panels in the model z order', () => {
     const controller = seededController()
-    const first = controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
-    const second = controller.openContent({ contentId: 'dsh-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
+    const first = controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    const second = controller.openContent({ contentId: 'orsus-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file' })
     controller.floatTab(first)
     controller.floatTab(second)
     render(
@@ -1523,25 +1505,13 @@ describe('FloatLayer', () => {
 })
 
 describe('surface chrome', () => {
-  it('renders the embedder\'s controls once, at the end of the top-right pane\'s strip', () => {
+  it('renders the embedder\'s controls once, at the end of the one strip', () => {
     const controller = seededController()
     controller.setExpanded(true)
-    // A row split puts the new pane to the right; a bottom drop under it puts a
-    // pane below that. The top-right pane is the right column's upper one.
     controller.splitPane()
-    const right = controller.getSnapshot().state
-    const root = right.nodes[right.rootId]
-    const rightPaneId = root?.kind === 'split' ? root.children[1] : undefined
-    if (rightPaneId === undefined) throw new Error('expected a row split')
-    const seeded = controller.getSnapshot().state.nodes[rightPaneId]
-    if (seeded === undefined || seeded.kind !== 'pane' || seeded.tabs[0] === undefined) throw new Error('expected a seeded pane')
-    const opened = controller.openContent({ contentId: 'dsh-resource://file/session/s/b.txt', title: 'b.txt', kind: 'file', paneId: seeded.id })
-    controller.dropTab(opened, seeded.id, 'bottom')
-
-    const snapshot = controller.getSnapshot()
     render(
       <DockSurface
-        state={snapshot.state}
+        state={controller.getSnapshot().state}
         canSplit
         intents={controller}
         labels={TEST_LABELS}
@@ -1551,13 +1521,9 @@ describe('surface chrome', () => {
     )
     const hosts = screen.getAllByRole('button', { name: 'chrome' })
     expect(hosts).toHaveLength(1)
-    const pane = hosts[0]?.closest('[data-dockkit-pane]')
-    // The upper of the two right-hand panes, not the lower one the drop created.
-    expect(pane?.getAttribute('data-dockkit-pane')).toBe(rightPaneId)
-    // At the strip's end: after the split control.
-    const strip = pane?.querySelector('[data-dockkit-strip]')
-    const children = [...(strip?.children ?? [])]
-    expect(children.at(-1)?.hasAttribute('data-dockkit-strip-chrome')).toBe(true)
+    const strip = hosts[0]?.closest('[data-dockkit-strip]')
+    expect(strip?.lastElementChild?.hasAttribute('data-dockkit-strip-chrome')).toBe(true)
+    expect(hosts[0]?.closest('[data-dockkit-pane]')).toBeNull()
   })
 
   it('keeps a click on the chrome from focusing the pane: the embedder\'s controls report their own intents', () => {
@@ -1588,7 +1554,7 @@ describe('surface chrome', () => {
   // controls after it are the strip's own children, in this order.
   it('keeps the chips in their own box ahead of the add, split, and chrome controls', () => {
     const controller = seededController()
-    controller.openContent({ contentId: 'dsh-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
+    controller.openContent({ contentId: 'orsus-resource://file/session/s/a.txt', title: 'a.txt', kind: 'file' })
     const snapshot = controller.getSnapshot()
     render(
       <DockSurface
@@ -1606,11 +1572,99 @@ describe('surface chrome', () => {
       if (child.hasAttribute('data-dockkit-add-tab')) return 'add'
       if (child.hasAttribute('data-dockkit-split-button') || child.querySelector('[data-dockkit-split-button]')) return 'split'
       if (child.hasAttribute('data-dockkit-strip-chrome')) return 'chrome'
-      return 'fill'
+      return 'other'
     }
-    expect([...(strip?.children ?? [])].map(role)).toEqual(['tabs', 'add', 'fill', 'split', 'chrome'])
+    expect([...(strip?.children ?? [])].map(role)).toEqual(['tabs', 'add', 'split', 'chrome'])
     expect(strip?.querySelectorAll('[data-dockkit-strip-tabs] [data-dockkit-tab]')).toHaveLength(2)
     expect(strip?.querySelectorAll(':scope > [data-dockkit-tab]')).toHaveLength(0)
+  })
+})
+
+describe('one strip over split panes', () => {
+  /** A split along either axis: the first pane holds the seed and a file, the second, focused, its seed. */
+  function split(axis: 'row' | 'column') {
+    const controller = seededController()
+    controller.setExpanded(true)
+    controller.splitPane()
+    const [first, second] = dockPaneIds(controller.getSnapshot().state)
+    if (first === undefined || second === undefined) throw new Error('expected two docked panes')
+    if (axis === 'column') {
+      const moved = getPane(controller.getSnapshot().state, second).tabs[0]!
+      controller.placeTab(moved, first, 1)
+      controller.dropTab(moved, first, 'bottom')
+    }
+    const panes = dockPaneIds(controller.getSnapshot().state)
+    const file = controller.openContent({ contentId: 'resource:a', title: 'a.txt', kind: 'file', paneId: panes[0]! })
+    controller.focusPane(panes[1]!)
+    const state = controller.getSnapshot().state
+    const seeds = panes.map(id => getPane(state, id).tabs[0]!)
+    return { controller, state, panes, file, seeds }
+  }
+  const attribute = (name: string): (string | null)[] => screen.getAllByRole('tab').map(tab => tab.getAttribute(name))
+
+  it.each(['row', 'column'] as const)('draws one tablist for a %s split, selecting the focused pane\'s tab and ringing every visible one', (axis) => {
+    const { controller, panes, file, seeds } = split(axis)
+    renderSurface(controller, spyIntents())
+    expect(screen.getAllByRole('tablist')).toHaveLength(1)
+    expect(attribute('data-dockkit-tab')).toEqual([seeds[0], file, seeds[1]])
+    expect(attribute('data-dockkit-pane-of')).toEqual([panes[0], panes[0], panes[1]])
+    expect(attribute('aria-selected')).toEqual(['false', 'false', 'true'])
+    expect(attribute('data-dockkit-tab-shown')).toEqual([null, 'true', 'true'])
+    expect(screen.getAllByRole('tab').map(tab => tab.tabIndex)).toEqual([-1, -1, 0])
+    expect(document.querySelectorAll('[data-dockkit-strip]')).toHaveLength(1)
+    expect(document.querySelector('[data-dockkit-pane] [data-dockkit-strip]')).toBeNull()
+    // The focused pane carries the leading-edge mark.
+    expect([...document.querySelectorAll('[data-dockkit-pane-marked]')].map(el => el.getAttribute('data-dockkit-pane'))).toEqual([panes[1]])
+    // Each visible tab controls its own pane's panel, which it labels; a hidden tab controls none.
+    const tabs = screen.getAllByRole('tab')
+    for (const [chip, pane] of [[tabs[1]!, panes[0]!], [tabs[2]!, panes[1]!]] as const) {
+      const panel = document.getElementById(chip.getAttribute('aria-controls')!)
+      expect(panel?.getAttribute('role')).toBe('tabpanel')
+      expect(panel?.closest('[data-dockkit-pane]')?.getAttribute('data-dockkit-pane')).toBe(pane)
+      expect(panel?.getAttribute('aria-labelledby')).toBe(chip.id)
+    }
+    expect(tabs[0]!.hasAttribute('aria-controls')).toBe(false)
+  })
+
+  it('moves focus over all docked tabs with the arrows, Home and End', () => {
+    const { controller } = split('row')
+    renderSurface(controller, spyIntents())
+    const [seed, file, other] = screen.getAllByRole('tab')
+    other!.focus()
+    fireEvent.keyDown(other!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(file)
+    fireEvent.keyDown(file!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(other)
+    fireEvent.keyDown(other!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(seed)
+    fireEvent.keyDown(seed!, { key: 'End' })
+    expect(document.activeElement).toBe(other)
+    fireEvent.keyDown(other!, { key: 'Home' })
+    expect(document.activeElement).toBe(seed)
+  })
+
+  it('focuses a pane by selecting its tab', () => {
+    const { controller, file, panes } = split('row')
+    const surface = () => (
+      <DockSurface state={controller.getSnapshot().state} canSplit intents={controller} labels={TEST_LABELS} renderTab={() => null} />
+    )
+    const view = render(surface())
+    fireEvent.click(document.querySelector(`[data-dockkit-tab="${file}"]`)!)
+    expect(controller.getSnapshot().state.activePaneId).toBe(panes[0])
+    view.rerender(surface())
+    expect(screen.getByRole('tab', { name: /a\.txt/u }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('rings and marks nothing while one pane is docked', () => {
+    renderSurface(seededController(), spyIntents())
+    expect(document.querySelector('[data-dockkit-tab-shown]')).toBeNull()
+    expect(document.querySelector('[data-dockkit-pane-marked]')).toBeNull()
+  })
+
+  it('keeps one tab in the tab order when the focused pane is empty of a selection', () => {
+    renderSurface(new DockController(), spyIntents())
+    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.getByRole('tablist')).toBeDefined()
   })
 })
 
@@ -1628,6 +1682,6 @@ describe('a controller satisfies the intent contract', () => {
 
 describe('fileTab', () => {
   it('builds a content tab the kit treats as opaque', () => {
-    expect(fileTab(asTab('t1'), 'dsh-resource://file/session/s/x', 'x').kind).toBe('file')
+    expect(fileTab(asTab('t1'), 'orsus-resource://file/session/s/x', 'x').kind).toBe('file')
   })
 })

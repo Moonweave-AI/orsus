@@ -1,7 +1,7 @@
 /** Collapsible native summary for consecutive browser or computer step frames. */
 
 import { useState } from 'react'
-import {
+import { Button,
   IconChevronRightOutlineRegular, IconFollowsystemOutlineRegular, IconGlobeOutlineRegular,
   IconPlayOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -105,8 +105,8 @@ export function CuaToolGroupSummary({
         >
           <span className={css.icon} aria-hidden="true">
             {surface === 'browser'
-              ? <IconGlobeOutlineRegular size={13} />
-              : <IconFollowsystemOutlineRegular size={13} />}
+              ? <IconGlobeOutlineRegular size={14} />
+              : <IconFollowsystemOutlineRegular size={14} />}
           </span>
           <span className={css.label}>{label}</span>
           <span className={css.chevron} data-open={open ? 'true' : 'false'} aria-hidden="true">
@@ -115,9 +115,7 @@ export function CuaToolGroupSummary({
         </button>
 
         {focusedCallId !== null && (
-          <button
-            type="button"
-            className={css.liveButton}
+          <Button variant="ghost" size="xs" icon={<IconPlayOutlineRegular size={14} aria-hidden="true" />}
             data-cua-group-back-to-live
             onClick={() => {
               handleBackToLive({
@@ -126,9 +124,8 @@ export function CuaToolGroupSummary({
               })
             }}
           >
-            <IconPlayOutlineRegular size={11} aria-hidden="true" />
             <span>{tc('step.backToLive')}</span>
-          </button>
+          </Button>
         )}
       </div>
 

@@ -6,6 +6,7 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/adapters/orsus-ctx-llm
  */
 
+import type { ManagedLocalRetrievalPort } from '@moonweaveai/orsus-experimental-memory-models'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { EngineLlmRoleOverrides } from '@moonweaveai/orsus-experimental-memory'
@@ -23,7 +24,7 @@ import { MemoryPipelineError } from '../errors.ts'
 import type { MemoryModelPort } from '../ports.ts'
 import type { HealthReadinessReport } from '../types.ts'
 import { estimateTokensConservative, sha256Hex } from '../utils.ts'
-import { allowsStructuredSyntaxRepair, describeStructuredTask, structuredTaskSystemPrompt } from './structured-task.ts'
+import { allowsStructuredSyntaxRepair, describeRequestedTask, describeStructuredTask, structuredTaskSystemPrompt } from './structured-task.ts'
 
 /** Optional per-role `provider/model` selections referencing Orsus's existing configured models. */
 export type OrsusLlmRoleOverrides = EngineLlmRoleOverrides
@@ -56,34 +57,11 @@ export interface OrsusLocalRetrievalPort {
   /** Optional async readiness refresh synchronizing with a managed runtime before embed/health calls. */
   refresh?(): Promise<boolean>
   /** Generate L2-normalized dense vectors for documents or queries. */
-  embed(input: {
-    readonly texts: readonly string[]
-    readonly role: 'document' | 'query'
-    readonly embedding_space_id: string
-    readonly deadline_ms?: number | undefined
-  }): Promise<{
-    readonly vectors: readonly (readonly number[])[]
-    readonly embedding_space_id: string
-    readonly model_id: string
-    readonly model_revision: string
-    readonly tokens_used: number
-    readonly latency_ms: number
-    readonly cache_hit: boolean
-  }>
+  embed: ManagedLocalRetrievalPort['embed']
   /** Score query-candidate pairs using a local cross-encoder reranker. */
-  rerank?(input: {
-    readonly query: string
-    readonly candidates: readonly { readonly id: string; readonly text: string }[]
-    readonly deadline_ms?: number | undefined
-  }): Promise<{
-    readonly scores: readonly { readonly id: string; readonly raw_logit: number; readonly normalized_score: number }[]
-    readonly score_type: 'raw_logit_difference'
-    readonly model_id: string
-    readonly model_revision: string
-    readonly tokens_used: number
-    readonly latency_ms: number
-    readonly cache_hit?: boolean | undefined
-  }>
+  rerank?(input: Parameters<MemoryModelPort['rerank']>[0]): Promise<
+    Awaited<ReturnType<MemoryModelPort['rerank']>> & { readonly cache_hit?: boolean | undefined }
+  >
 }
 
 /** Configuration options for {@link createOrsusCtxLlmAdapter}. */
@@ -115,10 +93,10 @@ interface StreamChunkLike {
   readonly type: string
   readonly text?: string | undefined
   readonly usage?: {
-    readonly inputTokens?: number | undefined
+    readonly inputTokens: number
     readonly cacheReadTokens?: number | undefined
     readonly cacheWriteTokens?: number | undefined
-    readonly outputTokens?: number | undefined
+    readonly outputTokens: number
   } | undefined
   readonly reason?: {
     readonly kind?: string | undefined
@@ -128,9 +106,16 @@ interface StreamChunkLike {
 
 interface PreparedCallLike {
   readonly supportsJsonSchemaOutput?: true
+  /** Resolved call settings. {@link stream} rejects a request that changes any of them. */
   readonly config: Readonly<Record<string, unknown>>
   readonly context?: { readonly contextWindow?: number | undefined } | undefined
   stream(input: Readonly<Record<string, unknown>>): AsyncIterable<StreamChunkLike>
+}
+
+/** Model limits that bound one memory request. */
+interface ModelLimitsLike {
+  readonly context?: { readonly contextWindow?: number | undefined } | undefined
+  readonly defaultMaxTokens?: number | undefined
 }
 
 interface LlmRuntimeLike {
@@ -139,6 +124,7 @@ interface LlmRuntimeLike {
   prepareCall?(
     input: Readonly<Record<string, unknown>>,
     signal?: AbortSignal,
+    configure?: (controls: Readonly<Record<string, unknown>>, model: ModelLimitsLike) => Readonly<Record<string, unknown>>,
   ): Promise<PreparedCallLike>
   stream?(input: Readonly<Record<string, unknown>>): AsyncIterable<StreamChunkLike>
 }
@@ -296,22 +282,48 @@ async function resolveRouteForRole(
 
 const ORSUS_CTX_FRAMING_OVERHEAD_TOKENS = 24
 
-function negotiateOrsusCtxMaxTokens(
-  requestedMaxTokens: number,
-  prepared: PreparedCallLike | undefined,
-): { readonly effectiveMaxTokens: number; readonly contextWindow: number | undefined } {
-  const rawContext = prepared?.context?.contextWindow
-  const contextWindow = typeof rawContext === 'number' && Number.isFinite(rawContext) && rawContext > 0
-    ? Math.floor(rawContext) : undefined
-  const rawRouteMax = prepared?.config['maxTokens']
-  const routeMax = typeof rawRouteMax === 'number' && Number.isFinite(rawRouteMax) && rawRouteMax > 0
-    ? Math.floor(rawRouteMax) : undefined
+/**
+ * Failure codes after which the same request can succeed later: the provider was not reachable, or a person has to
+ * correct the credential, the quota, or the selected model. Every other code can be caused by the request itself.
+ */
+const REPEATABLE_FAILURE_CODES: ReadonlySet<string> = new Set([
+  'ABORTED', 'HTTP_408', 'RATE_LIMIT', 'SERVER', 'STREAM_CLOSED', 'TIMEOUT', 'TRANSPORT',
+  'ACCOUNT_QUOTA', 'AUTH', 'HTTP_404', 'INVALID_CREDENTIAL', 'MISSING_CREDENTIAL', 'QUOTA', 'UNKNOWN_MODEL',
+])
+
+/** Convert a failure of the model service into the error that memory callers classify. */
+function toMemoryError(error: unknown, signal: AbortSignal): MemoryPipelineError {
+  if (signal.aborted) {
+    return new MemoryPipelineError({ code: 'DEADLINE_EXCEEDED', message: 'The Orsus memory model request exceeded its deadline.' })
+  }
+  if (error instanceof MemoryPipelineError) return error
+  if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'NO_ADAPTER') return unavailableLlm()
+  return new MemoryPipelineError({
+    code: 'DEPENDENCY_UNAVAILABLE',
+    message: 'The configured Orsus model could not complete the memory request.',
+    cause: error,
+  })
+}
+
+function negotiateOrsusCtxMaxTokens(requestedMaxTokens: number, model: ModelLimitsLike): number {
+  const contextWindow = model.context?.contextWindow
+  const routeMax = model.defaultMaxTokens
   let effective = routeMax !== undefined && requestedMaxTokens > routeMax ? routeMax : requestedMaxTokens
   if (contextWindow !== undefined && effective >= Math.floor(contextWindow * 0.5)) {
     const safeCap = Math.max(256, Math.floor(contextWindow * 0.375))
     effective = Math.min(effective, routeMax !== undefined && routeMax < contextWindow ? Math.min(routeMax, safeCap) : safeCap)
   }
-  return { effectiveMaxTokens: effective, contextWindow }
+  return effective
+}
+
+/** Prepare one call whose output limit fits the route, so that the prepared settings can be dispatched unchanged. */
+async function prepareMemoryCall(llm: LlmRuntimeLike, route: ModelRoute, requestedMaxTokens: number, signal: AbortSignal) {
+  let maxTokens = requestedMaxTokens
+  const prepared = await llm.prepareCall?.({ ...route }, signal, (controls, model) => {
+    maxTokens = negotiateOrsusCtxMaxTokens(requestedMaxTokens, model)
+    return { ...controls, maxTokens }
+  })
+  return { prepared, maxTokens }
 }
 
 async function invokeOrsusLlmOnce(
@@ -324,10 +336,7 @@ async function invokeOrsusLlmOnce(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted()
-  // Omit maxTokens from prepareCall so the route's defaultMaxTokens and contextWindow materialize first.
-  const prepared = await llm.prepareCall?.({ ...route }, signal)
-  const { effectiveMaxTokens } = negotiateOrsusCtxMaxTokens(maxTokens, prepared)
-  const call = { ...route, maxTokens: effectiveMaxTokens }
+  const { prepared, maxTokens: effectiveMaxTokens } = await prepareMemoryCall(llm, route, maxTokens, signal)
   const wire = prepared?.supportsJsonSchemaOutput === true ? compileOpenAiSchema(schema) : undefined
   const system = wire === undefined
     ? structuredTaskSystemPrompt(taskSystem, schema)
@@ -347,9 +356,7 @@ Use null for optional output fields without a value.`
   }
 
   signal.throwIfAborted()
-  const actual: Readonly<Record<string, unknown>> = prepared?.config === undefined
-    ? call
-    : { ...prepared.config, maxTokens: effectiveMaxTokens }
+  const actual: Readonly<Record<string, unknown>> = prepared?.config ?? { ...route, maxTokens: effectiveMaxTokens }
   const chunks = prepared === undefined
     ? llm.stream?.({ ...actual, ...request })
     : prepared.stream({ ...actual, ...request })
@@ -357,21 +364,24 @@ Use null for optional output fields without a value.`
 
   for await (const chunk of chunks) {
     if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
+    if (chunk.type === 'usage' && chunk.usage !== undefined) {
+      const { usage } = chunk
+      inputTokens = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+      outputTokens = usage.outputTokens
+    }
     if (chunk.type !== 'finish') continue
 
-    const { usage, reason } = chunk
-    if (typeof usage?.inputTokens === 'number') {
-      inputTokens = usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
-    }
-    outputTokens = usage?.outputTokens
+    const { reason } = chunk
     finishReason = reason?.kind === 'max-tokens' ? 'length' : reason?.kind ?? 'incomplete'
     if (reason?.kind === 'error' || reason?.kind === 'aborted') {
-      if (reason.failure?.code === 'NO_ADAPTER') throw unavailableLlm()
+      const code = reason.failure?.code
+      if (code === 'NO_ADAPTER') throw unavailableLlm()
       signal.throwIfAborted()
       throw new MemoryPipelineError({
-        code: 'DEPENDENCY_UNAVAILABLE',
+        // The caller splits an oversized request, as it does for an answer that was cut off.
+        code: code === 'CONTEXT_WINDOW_EXCEEDED' ? 'VALIDATION_FAILED' : 'DEPENDENCY_UNAVAILABLE',
         message: 'The configured Orsus model could not complete the memory request.',
-        ...(reason.failure?.code === undefined ? {} : { details: { provider_code: reason.failure.code } }),
+        ...(code === undefined ? {} : { details: { provider_code: code, repeat_later: REPEATABLE_FAILURE_CODES.has(code) } }),
       })
     }
   }
@@ -386,7 +396,7 @@ Use null for optional output fields without a value.`
     model: typeof actual['model'] === 'string' ? actual['model'] : route.model,
     provider: typeof actual['provider'] === 'string' ? actual['provider'] : route.provider,
     temperature: typeof actual['temperature'] === 'number' ? actual['temperature'] : null,
-    maxTokens: typeof actual['maxTokens'] === 'number' ? actual['maxTokens'] : call.maxTokens,
+    maxTokens: effectiveMaxTokens,
   }
 }
 
@@ -462,21 +472,12 @@ export function createOrsusCtxLlmAdapter(options: OrsusCtxLlmAdapterOptions): Me
 
     async planStructuredRequest(input) {
       const { llm, route } = await requireRoute(input.role)
-      const schema = describeStructuredTask({
-        role: input.role,
-        task_type: input.task_type,
-        prompt_version: input.prompt_version,
-        schema_version: input.schema_version,
-        system: input.system,
-        user: input.user,
-        input_source_ids: [],
-        ...(input.response_schema === undefined ? {} : { response_schema: input.response_schema }),
-        ...(input.max_output_tokens === undefined ? {} : { max_output_tokens: input.max_output_tokens }),
-      })
+      const schema = describeRequestedTask(input)
       const maxTokens = input.max_output_tokens ?? defaultMaxOutputTokens
       const signal = AbortSignal.timeout(timeoutMs)
-      const prepared = await llm.prepareCall?.({ ...route }, signal)
-      const { effectiveMaxTokens, contextWindow } = negotiateOrsusCtxMaxTokens(maxTokens, prepared)
+      const { prepared, maxTokens: effectiveMaxTokens } = await prepareMemoryCall(llm, route, maxTokens, signal)
+        .catch((error: unknown) => { throw toMemoryError(error, signal) })
+      const contextWindow = prepared?.context?.contextWindow
       const wire = prepared?.supportsJsonSchemaOutput === true ? compileOpenAiSchema(schema) : undefined
       const system = wire === undefined
         ? structuredTaskSystemPrompt(input.system, schema)
@@ -537,7 +538,7 @@ ${repair}`)
           throw new MemoryPipelineError({
             code: incomplete ? 'DEPENDENCY_UNAVAILABLE' : 'VALIDATION_FAILED',
             message: `Orsus rejected structured model output (${validation.issues.map(issue => issue.code).join(', ')}).`,
-            details: { failed_layer: validation.failedLayer, finish_reason: final.finishReason, attempts: attempt },
+            details: { failed_layer: validation.failedLayer, finish_reason: final.finishReason, attempts: attempt, repeat_later: final.finishReason === 'incomplete' },
           })
         }
         return {
@@ -570,18 +571,7 @@ ${input.user}`
           },
         }
       } catch (error) {
-        if (signal.aborted) {
-          throw new MemoryPipelineError({ code: 'DEADLINE_EXCEEDED', message: 'The Orsus memory model request exceeded its deadline.' })
-        }
-        if (error instanceof MemoryPipelineError) throw error
-        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'NO_ADAPTER') {
-          throw unavailableLlm()
-        }
-        throw new MemoryPipelineError({
-          code: 'DEPENDENCY_UNAVAILABLE',
-          message: 'The configured Orsus model could not complete the memory request.',
-          cause: error,
-        })
+        throw toMemoryError(error, signal)
       }
     },
 

@@ -64,7 +64,7 @@ function tabInfo(params: unknown, revision = 1): SidebarRightTabInfo {
     bindCommands: vi.fn(() => vi.fn()), openResource: vi.fn(), openTab: vi.fn(), close: vi.fn(),
   }
   return {
-    sidebar: { expanded: true, fullscreen: false },
+    sidebar: { expanded: true },
     panel: { id: 'pane-1' as PaneId },
     tab: {
       ...TAB,
@@ -240,11 +240,11 @@ describe('task tab states', () => {
     // The centered loading state is a bare spinner whose copy is its accessible name.
     expect(screen.getByRole('status', { name: en['list.loading'] }).textContent).toBe('')
     loading.update({ status: 'error' })
-    expect(screen.getByRole('alert').textContent).toBe(en['list.error'])
+    expect(screen.getByRole('alert').textContent).toContain(en['list.errorTitle'])
     fireEvent.click(screen.getByRole('button', { name: en['list.retry'] }))
     expect(loading.props.onRetry).toHaveBeenCalledOnce()
     loading.update({ status: 'ready' })
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 
@@ -259,13 +259,24 @@ describe('task tab states', () => {
 
   it('shows the missing-task state only for a settled read without the task', () => {
     mount({ records: [], status: 'ready' })
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
     expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('closes the tab from the missing-task view', () => {
+    const close = vi.fn()
+    const actions: SidebarRightTabActions = { bindCommands: vi.fn(() => vi.fn()), openResource: vi.fn(), openTab: vi.fn(), close }
+    const info = tabInfo({ sessionId: SESSION, id: at.id })
+    mount({ records: [], status: 'ready' }, { sessionId: SESSION, id: at.id }, en, sessions, {
+      useTabInfo: () => ({ ...info, tab: { ...info.tab, actions } }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: en['detail.closeTab'] }))
+    expect(close).toHaveBeenCalledOnce()
   })
 
   it('shows the query failure, not the missing-task notice, when the read fails', () => {
     const h = mount({ records: [], status: 'error' })
-    expect(screen.getByRole('alert').textContent).toBe(en['list.error'])
+    expect(screen.getByRole('alert').textContent).toContain(en['list.errorTitle'])
     expect(screen.queryByText(en['detail.missing'])).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en['list.retry'] }))
     expect(h.props.onRetry).toHaveBeenCalledOnce()
@@ -277,14 +288,14 @@ describe('task tab states', () => {
     // The task is in the settled read; the restored record has no binding to match it against,
     // and a load that can never finish would be a false statement.
     h.update({ records: [at], status: 'ready' })
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
     expect(screen.queryByRole('status', { name: en['list.loading'] })).toBeNull()
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 
   it('keeps the query failure of a restored tab', () => {
     mount({ records: [], status: 'error' }, RESTORED)
-    expect(screen.getByRole('alert').textContent).toBe(en['list.error'])
+    expect(screen.getByRole('alert').textContent).toContain(en['list.errorTitle'])
     expect(screen.queryByText(en['detail.missing'])).toBeNull()
   })
 
@@ -316,7 +327,7 @@ describe('task tab states', () => {
     const h = mount({ records: [], status: 'loading' }, RESTORED, en, sessions, { taskBindings: boundTo(at.id) })
     expect(h.bindings.read(SESSION, TAB)).toEqual({ sessionId: SESSION, id: at.id })
     h.update({ status: 'error' })
-    expect(screen.getByRole('alert').textContent).toBe(en['list.error'])
+    expect(screen.getByRole('alert').textContent).toContain(en['list.errorTitle'])
     expect(screen.queryByText(en['detail.missing'])).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en['list.retry'] }))
     expect(h.props.onRetry).toHaveBeenCalledOnce()
@@ -325,7 +336,7 @@ describe('task tab states', () => {
 
   it('degrades a binding no settled read resolves to the missing-task state', () => {
     const h = mount({ records: [], status: 'ready' }, RESTORED, en, sessions, { taskBindings: boundTo(at.id) })
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
     expect(screen.queryByRole('status', { name: en['list.loading'] })).toBeNull()
     expect(screen.queryByRole('complementary')).toBeNull()
     expect(h.bindings.read(SESSION, TAB)).toBeUndefined()
@@ -390,7 +401,7 @@ describe('task tab states', () => {
       records: [], status: 'ready', deleting: [], settled: true, readRequest: 7, readSettled: 7,
     })
     expect(vi.mocked(h.props.onRetry)).toHaveBeenCalledOnce()
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
   })
 
   it('measures the answer for a reused tab from the navigation it now carries', () => {
@@ -444,7 +455,7 @@ describe('task tab states', () => {
     h.show({
       records: [], status: 'ready', deleting: [], settled: true, readRequest: 7, readSettled: 7,
     })
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
     expect(screen.queryByRole('status', { name: en['list.loading'] })).toBeNull()
     expect(h.bindings.read(SESSION, TAB)).toBeUndefined()
   })
@@ -453,7 +464,7 @@ describe('task tab states', () => {
     const h = mount({ records: [], status: 'ready' }, RESTORED, en, sessions, { taskBindings: boundTo(at.id) })
     // The settled read cannot resolve the restored binding, so the tab states that
     // it has no task and drops the binding instead of loading forever.
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
     expect(h.bindings.read(SESSION, TAB)).toBeUndefined()
 
     // A refresh republishes loading over the records of that read, and a failed
@@ -462,7 +473,7 @@ describe('task tab states', () => {
     for (const status of ['loading', 'error'] as const) {
       h.update({ status })
       expect([status, screen.getByRole('status').textContent])
-        .toEqual([status, en['detail.missing']])
+        .toEqual([status, expect.stringContaining(en['detail.missing'])])
       expect([status, screen.queryByRole('status', { name: en['list.loading'] })]).toEqual([status, null])
       expect([status, h.bindings.read(SESSION, TAB)]).toEqual([status, undefined])
     }
@@ -474,7 +485,7 @@ describe('task tab states', () => {
     h.updateTiming.mockReturnValue(pending.promise)
     fireEvent.click(within(screen.getByRole('region', { name: en['rule.title'] }))
       .getByRole('button', { name: new RegExp(`^${en['rule.repeat']}`) }))
-    fireEvent.click(screen.getByRole('menuitem', { name: en['rule.daily'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['rule.daily'] }))
     fireEvent.click(within(document.querySelector<HTMLElement>(`.${css.saveFooter}`)!)
       .getByRole('button', { name: en['rule.save'] }))
     h.update({ records: [] })
@@ -509,7 +520,7 @@ describe('task tab states', () => {
 
   it('ignores navigation parameters that belong to another tab type', () => {
     mount({ records: [at] }, { line: 12 })
-    expect(screen.getByRole('status').textContent).toBe(en['detail.missing'])
+    expect(screen.getByRole('status').textContent).toContain(en['detail.missing'])
     expect(screen.queryByRole('complementary')).toBeNull()
   })
 })

@@ -177,7 +177,7 @@ describe('computer-use-env plugin', () => {
 
   it('registers the provider, the cua tool, and prompt guidance', async () => {
     await mount()
-    expect(ctx.computerUse.providerName).toBe('dsh-computer-use-env')
+    expect(ctx.computerUse.providerName).toBe('orsus-computer-use-env')
     expect(tool?.name).toBe('cua')
     expect(tool?.description).toContain('inside the Agent')
     expect(tool?.parameters.type).toBe('object')
@@ -269,7 +269,7 @@ describe('computer-use-env plugin', () => {
     expect(ctx.computerUse.hasHostProvider()).toBe(false)
 
     const hostCalls: Array<{ args: Record<string, unknown>; agentId: string | undefined }> = []
-    const disposeHost = ctx.computerUse.register(ComputerUseProviderName('dsh-cua'), {
+    const disposeHost = ctx.computerUse.register(ComputerUseProviderName('orsus-cua'), {
       scope: 'host',
       execute: async (args, execution) => {
         const exec = execution as { agent?: Agent }

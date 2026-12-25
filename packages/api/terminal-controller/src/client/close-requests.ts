@@ -1,4 +1,5 @@
 /** Unfinished close requests survive reload independently of the removed sidebar tabs. */
+import { earlierStorageKey, removeStoredValue } from '@moonweaveai/orsus-client-store'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { WebTerminalId } from '../types.ts'
 
@@ -9,7 +10,8 @@ export interface TerminalCloseRequest {
   readonly title: string
 }
 
-const PREFIX = 'dsh.terminal.close.v1.'
+const PREFIX = 'orsus.terminal.close.v1.'
+const PREFIXES = [PREFIX, earlierStorageKey(PREFIX)].filter(prefix => prefix !== undefined)
 
 /** Each request has its own storage key, so other browser windows cannot overwrite its cleanup. */
 export class TerminalCloseRequests {
@@ -20,7 +22,7 @@ export class TerminalCloseRequests {
       if (typeof localStorage === 'undefined') return
       for (let index = 0; index < localStorage.length; index++) {
         const key = localStorage.key(index)
-        if (key?.startsWith(PREFIX)) this.load(key)
+        if (key !== null && PREFIXES.some(prefix => key.startsWith(prefix))) this.load(key)
       }
     } catch (error) { console.error('Terminal cleanup recovery failed:', error) }
   }
@@ -49,7 +51,7 @@ export class TerminalCloseRequests {
   remove(id: WebTerminalId): void {
     this.requests.delete(id)
     try {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(PREFIX + id)
+      if (typeof localStorage !== 'undefined') removeStoredValue(PREFIX + id)
     } catch (error) { console.error('Terminal cleanup persistence failed:', error) }
   }
 
@@ -58,7 +60,7 @@ export class TerminalCloseRequests {
       const raw = localStorage.getItem(key)
       if (raw === null) return
       const parsed: unknown = JSON.parse(raw)
-      if (!isRequest(parsed) || key !== PREFIX + parsed.id) throw new Error('Invalid terminal cleanup request')
+      if (!isRequest(parsed) || !PREFIXES.some(prefix => key === prefix + parsed.id)) throw new Error('Invalid terminal cleanup request')
       this.requests.set(parsed.id, parsed)
     } catch (error) { console.error('Terminal cleanup recovery failed:', error) }
   }

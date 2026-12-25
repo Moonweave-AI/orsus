@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Avatar, Toast, Menu, MenuItemButton,
-  IconChevronDownOutlineRegular, IconEllipsisOutlineMedium,
+  IconChevronDownOutlineMedium,
   IconSettingsOutlineMedium,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -82,9 +82,9 @@ export function AccountMenu(props: AccountMenuProps) {
             <AccountAvatar avatar={account.avatar} avatarFailed={avatarFailed} />
           </span>
           : identity !== null ? <Avatar kind="human" name={identity} size={24} />
-            : <span className={css.moreIcon}><IconEllipsisOutlineMedium size={16} /></span>}
-        {wide && <span className={css.label}>{identity ?? (signedIn ? null : t('more'))}</span>}
-        {wide && <IconChevronDownOutlineRegular size={14} className={css.chevron} />}
+            : <span className={css.moreIcon}><IconSettingsOutlineMedium size={16} /></span>}
+        {wide && <span className={css.label}>{identity ?? (signedIn ? null : t('settings'))}</span>}
+        {wide && <IconChevronDownOutlineMedium size={14} className={css.chevron} />}
       </button>}
       onClose={() => { setOpen(false) }}
     >

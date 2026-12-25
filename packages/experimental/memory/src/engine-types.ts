@@ -89,13 +89,20 @@ export interface EngineFactsAsOfResult {
 /** Disputed or conflicting fact item awaiting review in the Memory Studio Review Queue. */
 export interface EngineConflictItem {
   readonly id: string
+  /** The second statement; keeping it keeps this fact, and `invalidate_fact` withdraws it. */
   readonly targetFactId: string
+  /** The first statement, which `existingStatement` quotes. Equals `targetFactId` without a counterpart. */
+  readonly existingFactId: string
   readonly slotKey: string
   readonly subjectId: string
   readonly predicate: string
   readonly scope: MemoryScope
   readonly epistemicStatus: 'disputed' | 'supported'
   readonly existingStatement: string
+  /** When the first statement was recorded. */
+  readonly existingRecordedAt: string
+  /** Sources of the first statement; `sourceCitations` are those of the second. */
+  readonly existingCitations: readonly EngineSourceCitation[]
   readonly candidateStatement?: string | undefined
   readonly competingFactIds: readonly string[]
   readonly reason?: string | undefined
@@ -106,7 +113,8 @@ export interface EngineConflictItem {
 /** Human resolution applied to a conflicting or disputed fact. */
 export interface EngineConflictResolutionRequest {
   readonly targetFactId: string
-  readonly resolution: 'keep_fact' | 'invalidate_fact' | 'supersede_with_statement'
+  /** `keep_both` records that both statements hold, in different situations or at different times. */
+  readonly resolution: 'keep_fact' | 'keep_both' | 'invalidate_fact' | 'supersede_with_statement'
   readonly statement?: string | undefined
   readonly scope?: MemoryScope | undefined
   readonly reason?: string | undefined
@@ -233,6 +241,21 @@ export interface EngineDeletionClosureReceipt {
   readonly completedAt: string
 }
 
+/** One deletion the engine has recorded. The engine keeps no record of who asked for it. */
+export interface EngineDeletionRecord {
+  readonly deletionReceiptId: string
+  readonly deletionEpoch: number
+  readonly completedAt: string
+  /** Facts the deletion purged. */
+  readonly factIds: readonly string[]
+  readonly purgedFactsCount: number
+  readonly purgedEpisodesCount: number
+  readonly purgedChunksCount: number
+  readonly purgedEdgesCount: number
+  readonly purgedObservationsCount: number
+  readonly revalidatedSurvivorsCount: number
+}
+
 /** One model entry already configured in Orsus Settings (never carrying credentials). */
 export interface EngineConfiguredModelOption {
   readonly provider: string
@@ -325,6 +348,8 @@ export interface EngineRetainReceipt {
   readonly contentSha256: string
   readonly segmentationJobId?: string | null | undefined
   readonly governanceProposalId?: string | undefined
+  /** Statement a person kept when they decided against this claim. Present only with `NOOP`: nothing was written. */
+  readonly keptInstead?: string | undefined
 }
 
 /** Result returned by `ctx.memoryEngine.flushSession`. */
@@ -503,6 +528,8 @@ export interface EngineStatusSnapshot {
   readonly model_status?: 'OK' | 'MODEL_UNAVAILABLE' | undefined
   readonly embeddedPath?: string | undefined
   readonly postgresConfigured: boolean
+  /** True when a storage choice made in Memory Settings survives a restart. */
+  readonly storageChoiceKept?: boolean | undefined
   /** Sanitized PostgreSQL host/database display label without credentials. */
   readonly postgresHostDisplay?: string | undefined
   readonly postgresSslMode?: 'disable' | 'prefer' | 'require' | 'verify-full' | undefined
@@ -661,6 +688,17 @@ export interface OrsusMemoryEngineService {
    * @returns honest `D_closure` deletion and survivor revalidation receipt.
    */
   forgetWithClosure(resident: ResidentId, request: EngineDeletionClosureRequest): Promise<EngineDeletionClosureReceipt>
+
+  /**
+   * List recorded deletions whose namespaces the caller can read, newest first.
+   * @param resident - owning resident or scope anchor.
+   * @param options - scopes to read and the most records to return; an empty scope list reads none.
+   * @returns ids and counts of what each deletion removed, without any deleted text.
+   */
+  listDeletionReceipts?(
+    resident: ResidentId,
+    options: { readonly scopes: readonly MemoryScope[]; readonly limit: number },
+  ): Promise<readonly EngineDeletionRecord[]>
 
   /**
    * Read active storage mode, Orsus LLM bindings, local retrieval model status, doctor report, and toggles.

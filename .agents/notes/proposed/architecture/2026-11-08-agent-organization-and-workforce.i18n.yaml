@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-08-agent-organization-and-workforce.md
 /agent-note-agent-organization-and-workforce-lifecycle:
-  en: 84541f9f0a952f3b
-  zh: 4d714db219aa4b6d
+  en: 6856377439250946
+  zh: 8864525fdf7201e3
 /agent-note-agent-organization-and-workforce-lifecycle/problem:
-  en: c811f03f78309d21
-  zh: 21220f07a666a684
+  en: d93ef657e563ab2c
+  zh: b4ba9a9f33bb4025
 /agent-note-agent-organization-and-workforce-lifecycle/proposal:
   en: d7b8d1c0f2fd73a5
   zh: a5f893becfe1d689
@@ -21,8 +21,8 @@
   en: d30d1cca2a2b67ce
   zh: cd15f33121483a0b
 /agent-note-agent-organization-and-workforce-lifecycle/proposal/rituals:
-  en: 3c491a568772e496
-  zh: ecb1a890132ef747
+  en: 23b9d547b508c983
+  zh: 53fffd118bf48560
 /agent-note-agent-organization-and-workforce-lifecycle/proposal/budget-ledger:
   en: b262737300641ba5
   zh: bbaa3530e7a30715
@@ -33,8 +33,8 @@
   en: 918051cb636225bc
   zh: 18e1c0d87cfcdb9a
 /agent-note-agent-organization-and-workforce-lifecycle/proposal/packaging:
-  en: 1783c2ccb2f655b7
-  zh: 9b40f7ca9af44e50
+  en: f9dd12dbe643d78e
+  zh: 79b110244197d4b0
 /agent-note-agent-organization-and-workforce-lifecycle/alternatives-considered:
   en: 0ba0aa981e1463eb
   zh: a77a2e7de2128dfa

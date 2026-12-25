@@ -175,6 +175,14 @@ describe('tasks', () => {
     expect(failed(await act('createTask', { title: 'x', project }, host.human(host.guest))).status).toBe('forbidden')
   })
 
+  it('stamps tasks with a strictly increasing creation instant, whatever their keys', async () => {
+    const { act, get, project } = await withProject()
+    ok(await act('createTask', { title: 'First', project, id: 'CAN-142' }))
+    ok(await act('createTask', { title: 'Second', project, id: 'CAN-139' }))
+    const createdAt = (task: string): number => get('task', task)?.['createdAt'] as number
+    expect(createdAt('CAN-139')).toBeGreaterThan(createdAt('CAN-142'))
+  })
+
   it('updates fields, clears optional ones with null, and undoes the change', async () => {
     const { act, get, project, host, actor } = await withProject()
     ok(await act('createTask', { title: 'One', project, desc: 'text' }))
@@ -228,6 +236,24 @@ describe('tasks', () => {
     expect(restored.undo).toBeDefined()
   })
 
+  it('records when a task was completed and forgets it when the task is open again', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    ok(await act('createTask', { title: 'One', project }))
+    expect(get('task', 'CAN-1')).not.toHaveProperty('completedAt')
+    const done = ok(await act('updateTask', { id: 'CAN-1', patch: { status: 'done' } }))
+    const completedAt = get('task', 'CAN-1')?.['completedAt']
+    expect(completedAt).toEqual(expect.any(Number))
+    ok(await act('updateTask', { id: 'CAN-1', patch: { title: 'Renamed' } }))
+    expect(get('task', 'CAN-1')).toMatchObject({ status: 'done', completedAt })
+    ok(await act('updateTask', { id: 'CAN-1', patch: { status: 'doing' } }))
+    expect(get('task', 'CAN-1')).not.toHaveProperty('completedAt')
+    expect(done.undo).toBeDefined()
+    ok(await act('createTask', { title: 'Two', project, status: 'done' }))
+    expect(get('task', 'CAN-2')).toHaveProperty('completedAt')
+    ok(await host.domain.undo(ok(await act('cancelTask', { id: 'CAN-2' })).id, actor))
+    expect(get('task', 'CAN-2')).toMatchObject({ status: 'done' })
+  })
+
   it('cancels with a reason, archives and unarchives, and undoes both', async () => {
     const { act, get, project, host, actor } = await withProject()
     ok(await act('createTask', { title: 'One', project }))
@@ -242,6 +268,21 @@ describe('tasks', () => {
     ok(await host.domain.undo(archived.id, actor))
     expect(get('task', 'CAN-1')).toMatchObject({ archived: false })
     ok(await act('archiveTask', { id: 'CAN-1', archived: false }))
+  })
+
+  it('places tasks in the queue by hand, takes a place back, and undoes the whole order', async () => {
+    const { host, act, actor, get, project } = await withProject()
+    for (const title of ['One', 'Two', 'Three']) ok(await act('createTask', { title, project }))
+    ok(await act('orderTasks', { ranks: [{ id: 'CAN-2', rank: 0 }, { id: 'CAN-1', rank: 1 }] }))
+    expect(get('task', 'CAN-2')).toMatchObject({ queueRank: 0 })
+    expect(get('task', 'CAN-3')).not.toHaveProperty('queueRank')
+    const moved = ok(await act('orderTasks', { ranks: [{ id: 'CAN-1', rank: 0 }, { id: 'CAN-2', rank: null }] }))
+    expect(get('task', 'CAN-1')).toMatchObject({ queueRank: 0 })
+    expect(get('task', 'CAN-2')).not.toHaveProperty('queueRank')
+    ok(await host.domain.undo(moved.id, actor))
+    expect(get('task', 'CAN-1')).toMatchObject({ queueRank: 1 })
+    expect(get('task', 'CAN-2')).toMatchObject({ queueRank: 0 })
+    expect(await act('orderTasks', { ranks: [] })).toMatchObject({ ok: false })
   })
 
   it('merges tasks: labels, subtasks, links, blocks; the source is trashed', async () => {
@@ -540,6 +581,8 @@ describe('stream and isolation', () => {
         previewRunNow: () => ({ revision: 1, wouldRun: [], needsApproval: false, disabled: false }),
         runNow: async () => { throw new Error('unused') },
         test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+        dryRun: () => Promise.resolve({ actions: [] }),
+        webhookSecret: () => Promise.resolve(undefined),
         runs: () => [],
         onRun: () => () => {},
       }
@@ -646,6 +689,8 @@ describe('stream and isolation', () => {
       previewRunNow: () => ({ revision: 1, wouldRun: [], needsApproval: false, disabled: false }),
       runNow: async () => { throw new Error('unused') },
       test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+      dryRun: () => Promise.resolve({ actions: [] }),
+      webhookSecret: () => Promise.resolve(undefined),
       runs: () => [],
       onRun: () => () => {},
     })
@@ -788,6 +833,8 @@ describe('stream and isolation', () => {
       previewRunNow: () => ({ revision: 1, wouldRun: [], needsApproval: false, disabled: false }),
       runNow: async () => { throw new Error('unused') },
       test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+      dryRun: () => Promise.resolve({ actions: [] }),
+      webhookSecret: () => Promise.resolve(undefined),
       runs: () => [],
       onRun: () => () => {},
     }
@@ -924,7 +971,7 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
     // resolveEntityRef for task (case-insensitive CAN-*, URI, title), project (ID, name), milestone (ID, title)
     expect(host.domain.resolveEntityRef('task', taskId.toLowerCase(), actor)).toMatchObject({ status: 'exact', id: taskId })
     expect(host.domain.resolveEntityRef('task', `orsus://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
-    expect(host.domain.resolveEntityRef('task', `orsus://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
+    expect(host.domain.resolveEntityRef('task', `dsh://task/${taskId}`, actor)).toMatchObject({ status: 'exact', id: taskId })
     expect(host.domain.resolveEntityRef('task', 'Launch telemetry', actor)).toMatchObject({ status: 'exact', id: taskId })
     expect(host.domain.resolveEntityRef('project', 'Apollo Mission', actor)).toMatchObject({ status: 'exact', id: projId })
     expect(host.domain.resolveEntityRef('milestone', 'Orbit Insertion', actor)).toMatchObject({ status: 'exact', id: milestoneId })
@@ -1089,5 +1136,214 @@ describe('workspace-domain v2 descriptors, schemaKit, redirects, and backlinks',
     } finally {
       await v2.ctx.fiber.dispose()
     }
+  })
+})
+
+describe('creation time and run results', () => {
+  it('stamps strictly increasing creation times on projects', async () => {
+    const { act, get } = await fixture()
+    ok(await act('createProject', { name: 'B', id: 'b' }))
+    ok(await act('createProject', { name: 'A', id: 'a' }))
+    expect(Number(get('project', 'a')?.['createdAt'])).toBeGreaterThan(Number(get('project', 'b')?.['createdAt']))
+  })
+
+  it('stores what the settling turn produced on the run, and the acceptance basis', async () => {
+    const { act, get, host } = await withProject()
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    ok(await act('startRun', { id: 'run-1', agent: 'atlas', task, session: 'ses-1' }))
+    const emit = (host.ctx.emit as (name: string, ...args: unknown[]) => void).bind(host.ctx)
+    for (const event of [
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Done it.' }] } } },
+      { type: 'deliverables/presented', data: { files: [{ path: 'out.md' }] } },
+      { type: 'turn/end', time: 5000, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]) emit('session/event', { id: 'ses-1' }, event)
+    await vi.waitFor(() => { expect(get('run', 'run-1')).toMatchObject({ status: 'done', result: { endedAt: 5000, turn: 1, summary: 'Done it.', files: [{ path: 'out.md' }], filesTotal: 1 } }) })
+    expect(await host.domain.act('updateRun', { id: 'run-1', patch: { acceptance: 'Reviewed by me' } }, host.agent('full')))
+      .toMatchObject({ ok: false, status: 'forbidden' })
+    expect(get('run', 'run-1')).not.toHaveProperty('acceptance')
+    ok(await act('updateRun', { id: 'run-1', acceptance: 'Reviewed' }))
+    expect(get('run', 'run-1')).toMatchObject({ acceptance: 'Reviewed' })
+  })
+
+  it('adds a change summary announced after the turn, marks an aborted turn stopped, and survives a failing summary', async () => {
+    const { act, get, host } = await withProject()
+    let failing = false
+    host.ctx.provide('workspaceChanges' as never, {
+      summary: (_session: string, seq: number) => {
+        if (failing) throw new Error('summary unavailable')
+        return seq === 2 ? { files: [{ display: 'late.ts', added: 1, deleted: 0 }], total: 1 } : undefined
+      },
+    } as never)
+    ok(await act('startRun', { id: 'run-late', agent: 'atlas', session: 'ses-late', title: 'Late summary' }))
+    ok(await act('startRun', { id: 'run-cut', agent: 'atlas', session: 'ses-cut', title: 'Cut off' }))
+    const emit = (host.ctx.emit as (name: string, ...args: unknown[]) => void).bind(host.ctx)
+    const to = (id: string, event: unknown) => { emit('session/event', { id }, event) }
+    to('ses-late', { type: 'turn/start', data: { turn: 1 } })
+    to('ses-late', { type: 'deliverables/presented', data: { files: [{ path: 'outside/report.md' }] } })
+    to('ses-late', { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+    await vi.waitFor(() => { expect(get('run', 'run-late')).toMatchObject({ status: 'done' }) })
+    to('ses-late', { type: 'workspace/changes', seq: 1, data: { turn: 1 } })
+    to('ses-late', { type: 'workspace/changes', seq: 2, data: {} })
+    to('ses-late', { type: 'workspace/changes', seq: 2, data: { turn: 1 } })
+    await vi.waitFor(() => { expect(get('run', 'run-late')).toMatchObject({ result: { files: [{ path: 'late.ts', added: 1, deleted: 0 }, { path: 'outside/report.md' }], filesTotal: 2 } }) })
+    failing = true
+    to('ses-late', { type: 'workspace/changes', seq: 3, data: { turn: 1 } })
+    to('ses-cut', { type: 'turn/start', data: { turnSeq: 4 } })
+    to('ses-cut', { type: 'turn/start', data: { seq: 5 } })
+    to('ses-cut', { type: 'turn/start', data: {} })
+    to('ses-cut', { type: 'session/title', data: {} })
+    to('ses-cut', { type: 'team/task', data: {} })
+    to('ses-cut', { type: 'turn/end', data: { turn: 1, reason: { kind: 'aborted' } } })
+    await vi.waitFor(() => { expect(get('run', 'run-cut')).toMatchObject({ status: 'stopped' }) })
+    // A summary queued while the plugin shuts down is dropped.
+    to('ses-late', { type: 'workspace/changes', seq: 2, data: { turn: 1 } })
+    await host.ctx.fiber.dispose()
+  })
+
+  it('sends a rework note with the task prompt', async () => {
+    const { act, host } = await withProject()
+    const followup = vi.fn()
+    host.ctx.provide('agents' as never, { get: () => ({ id: 'ses-note', status: 'idle', followup }) } as never)
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    ok(await act('startRun', { id: 'run-note', agent: 'atlas', task, session: 'ses-note', note: 'Use the new totals' }))
+    await vi.waitFor(() => { expect(JSON.stringify(followup.mock.calls)).toContain('Requested changes:\\nUse the new totals') })
+  })
+
+  it('queues a rework note behind a running turn and records no run when the note cannot be delivered', async () => {
+    const { act, list, host } = await withProject()
+    const followup = vi.fn()
+    host.ctx.provide('agents' as never, { get: (id: string) => (id === 'ses-busy' ? { id, status: 'running', followup } : undefined) } as never)
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    ok(await act('startRun', { id: 'run-busy', agent: 'atlas', task, session: 'ses-busy', note: 'Check the totals' }))
+    expect(JSON.stringify(followup.mock.calls)).toContain('Requested changes:\\nCheck the totals')
+    expect(await act('startRun', { id: 'run-gone', agent: 'atlas', task, session: 'ses-gone', note: 'Check again' }))
+      .toMatchObject({ ok: false, status: 'invalid', reason: { key: 'run.note-undelivered' } })
+    expect(list('run').map(run => run.id)).toEqual(['run-busy'])
+  })
+
+  it('settles a queued rework only with the turn that receives its note', async () => {
+    const { act, get, host } = await withProject()
+    const sent: { source: { runId: string } }[] = []
+    host.ctx.provide('agents' as never, { get: (id: string) => ({ id, status: 'running', followup: (message: { source: { runId: string } }) => { sent.push(message) } }) } as never)
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    const emit = (host.ctx.emit as (name: string, ...args: unknown[]) => void).bind(host.ctx)
+    const to = (type: string, data: unknown) => { emit('session/event', { id: 'ses-q' }, { type, data }) }
+    const endTurn = async (turn: number, kind: string, marker: string) => {
+      to('turn/end', { turn, reason: { kind } })
+      // A run settled by the same turn shows the queue has drained.
+      await vi.waitFor(() => { expect(get('run', marker)).not.toMatchObject({ status: 'running' }) })
+    }
+    for (const [turn, kind] of [[1, 'completed'], [2, 'aborted'], [3, 'error']] as const) {
+      ok(await act('startRun', { id: `old-${turn}`, agent: 'atlas', session: 'ses-q', title: 'Older turn' }))
+      to('turn/start', { turn })
+      if (turn === 1) ok(await act('startRun', { id: 'rework', agent: 'atlas', task, session: 'ses-q', note: 'Check the totals' }))
+      await endTurn(turn, kind, `old-${turn}`)
+      expect(get('run', 'rework')).toMatchObject({ status: 'running' })
+    }
+    to('turn/start', { turn: 4 })
+    to('user/message', sent[0])
+    to('assistant/message', { message: { content: [{ type: 'text', text: 'Totals checked.' }] } })
+    to('turn/end', { turn: 4, reason: { kind: 'completed' } })
+    await vi.waitFor(() => { expect(get('run', 'rework')).toMatchObject({ status: 'done', result: { turn: 4, summary: 'Totals checked.' } }) })
+  })
+
+  it('stops an unread rework whose note is dropped or whose agent ends, and resumes it if the note is read later', async () => {
+    const { act, get, host } = await withProject()
+    const sent: { source: { runId: string } }[] = []
+    host.ctx.provide('agents' as never, { get: (id: string) => ({ id, status: 'running', followup: (message: { source: { runId: string } }) => { sent.push(message) } }) } as never)
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    const emit = (host.ctx.emit as (name: string, ...args: unknown[]) => void).bind(host.ctx)
+    const rework = (id: string) => act('startRun', { id, agent: 'atlas', task, session: `ses-${id}`, note: 'Again' })
+    ok(await rework('dropped'))
+    emit('agent/inbox/discarded', { message: sent[0] })
+    await vi.waitFor(() => { expect(get('run', 'dropped')).toMatchObject({ status: 'stopped' }) })
+    ok(await rework('restarted'))
+    emit('agent/disposed', { agent: { id: 'ses-restarted' } })
+    await vi.waitFor(() => { expect(get('run', 'restarted')).toMatchObject({ status: 'stopped', noteQueued: true }) })
+    emit('session/event', { id: 'ses-restarted' }, { type: 'user/message', data: sent[1] })
+    await vi.waitFor(() => { expect(get('run', 'restarted')).toMatchObject({ status: 'running' }) })
+    expect(get('run', 'restarted')).not.toHaveProperty('noteQueued')
+    ok(await rework('member'))
+    ok(await act('stopRun', { id: 'member' }))
+    emit('session/event', { id: 'ses-member' }, { type: 'user/message', data: sent[2] })
+    emit('session/event', { id: 'ses-member' }, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+    expect(get('run', 'member')).toMatchObject({ status: 'stopped' })
+  })
+
+  it('records no rework run when the Session refuses its note, and keeps a plain start whose prompt is refused', async () => {
+    const { act, list, host } = await withProject()
+    host.ctx.provide('agents' as never, {
+      get: (id: string) => ({ id, status: 'idle', followup: () => { throw new Error('inbox closed') } }),
+    } as never)
+    const warn = vi.spyOn(host.ctx.logger, 'warn')
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    expect(await act('startRun', { id: 'noted', agent: 'atlas', task, session: 'ses-a', note: 'Again' }))
+      .toMatchObject({ ok: false, status: 'invalid', reason: { key: 'run.note-undelivered' } })
+    expect(list('run')).toEqual([])
+    ok(await act('startRun', { id: 'plain', agent: 'atlas', task, session: 'ses-b' }))
+    expect(list('run').map(run => run.id)).toEqual(['plain'])
+    expect(warn.mock.calls.flat().join(' ')).toContain('task prompt dispatch failed for session ses-b')
+  })
+
+  it('ignores queued input that carries no rework note, and settles every run when the Session stops', async () => {
+    const { act, get, host } = await withProject()
+    const sent: { source: { runId: string } }[] = []
+    host.ctx.provide('agents' as never, {
+      get: (id: string) => ({ id, status: 'running', followup: (message: { source: { runId: string } }) => { sent.push(message) } }),
+    } as never)
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    const emit = (host.ctx.emit as (name: string, ...args: unknown[]) => void).bind(host.ctx)
+    ok(await act('startRun', { id: 'queued', agent: 'atlas', task, session: 'ses-s', note: 'Again' }))
+    emit('session/event', { id: 'ses-s' }, { type: 'user/message', data: { source: { kind: 'chat' } } })
+    emit('agent/inbox/discarded', { message: { source: { kind: 'chat' } } })
+    emit('agent/inbox/discarded', { message: { source: { kind: 'work', runId: 'another' } } })
+    emit('session/event', { id: 'ses-s' }, { type: 'session/stopped', data: {} })
+    await vi.waitFor(() => { expect(get('run', 'queued')).toMatchObject({ status: 'stopped', noteQueued: true }) })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('reports a rework note it cannot record', async () => {
+    const { act, host } = await withProject()
+    const sent: unknown[] = []
+    host.ctx.provide('agents' as never, {
+      get: (id: string) => ({ id, status: 'running', followup: (message: unknown) => { sent.push(message) } }),
+    } as never)
+    const task = ok(await act('createTask', { title: 'T', project: 'launch' })).value as string
+    ok(await act('startRun', { id: 'lost', agent: 'atlas', task, session: 'ses-l', note: 'Again' }))
+    vi.spyOn(host.ctx.workspaceDomain, 'announce').mockImplementation(() => { throw new Error('closed feed') })
+    const warn = vi.spyOn(host.ctx.logger, 'warn')
+    const emit = (host.ctx.emit as (name: string, ...args: unknown[]) => void).bind(host.ctx)
+    emit('session/event', { id: 'ses-l' }, { type: 'user/message', data: sent[0] })
+    await vi.waitFor(() => { expect(warn.mock.calls.flat().join(' ')).toContain('rework note update failed for run lost') })
+  })
+
+  it('applies no queued turn result or change summary once the plugin is closing', async () => {
+    const { act, host } = await withProject()
+    const summary = vi.fn(() => undefined)
+    host.ctx.provide('workspaceChanges' as never, { summary } as never)
+    ok(await act('startRun', { id: 'first', agent: 'atlas', session: 'ses-1', title: 'First' }))
+    ok(await act('startRun', { id: 'second', agent: 'atlas', session: 'ses-2', title: 'Second' }))
+    const announce = vi.spyOn(host.ctx.workspaceDomain, 'announce')
+    const emit = (host.ctx.emit as (name: string, ...args: unknown[]) => void).bind(host.ctx)
+    emit('session/event', { id: 'ses-1' }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+    emit('session/event', { id: 'ses-2' }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+    emit('session/event', { id: 'ses-2' }, { type: 'workspace/changes', seq: 3, data: { turn: 1 } })
+    await host.ctx.fiber.dispose()
+    expect(summary).not.toHaveBeenCalled()
+    expect(announce.mock.calls.length).toBeLessThan(2)
+  })
+
+  it('orders a new task after stored tasks that carry no creation time', async () => {
+    const { act, get, host } = await withProject()
+    ok(await act('createTask', { title: 'Old', project: 'launch', id: 'CAN-1' }))
+    const table = host.workDomain.table('task')
+    for (const [key, row] of [...table.entries()]) {
+      const { createdAt: _createdAt, ...older } = row
+      await table.put(key, older)
+    }
+    ok(await act('createTask', { title: 'New', project: 'launch', id: 'CAN-2' }))
+    expect(get('task', 'CAN-2')).toMatchObject({ createdAt: expect.any(Number) as number })
+    expect(get('task', 'CAN-1')).not.toHaveProperty('createdAt')
   })
 })

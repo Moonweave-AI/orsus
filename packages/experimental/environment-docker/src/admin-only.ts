@@ -51,7 +51,7 @@ export interface EngineStreamOptions<Session extends ExecSession = ExecSession> 
  * @returns the address to listen on and connect to.
  */
 export function bridgeAddress(platform: NodeJS.Platform, directory: string, index: number): string {
-  return platform === 'win32' ? `\\\\.\\pipe\\dsh-docker-${randomUUID()}` : join(directory, `b${index}`)
+  return platform === 'win32' ? `\\\\.\\pipe\\orsus-docker-${randomUUID()}` : join(directory, `b${index}`)
 }
 
 /** Create a connected pair of local sockets: the first goes to the caller, the second is fed by the exec. */
@@ -160,7 +160,7 @@ class StreamBridges<Session extends ExecSession> {
   }
 
   private async attach(session: Session, command: readonly string[], signal: AbortSignal): Promise<Socket> {
-    this.directory ??= mkdtemp(join(tmpdir(), 'dsh-bridge-'))
+    this.directory ??= mkdtemp(join(tmpdir(), 'orsus-bridge-'))
     const { near, far } = await localPair(bridgeAddress(this.options.platform, await this.directory, this.next++), signal)
     this.sockets.add(near)
     const released = Promise.withResolvers<void>()

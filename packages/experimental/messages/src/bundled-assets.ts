@@ -37,7 +37,7 @@ export async function loadBundledMessageAssets(
   if (profile?.name !== 'desktop' || host.platform !== 'darwin' || !host.versions.electron
     || (host.arch !== 'arm64' && host.arch !== 'x64') || !isAbsolute(host.execPath) || !isAbsolute(profile.installAnchor)) return undefined
   const resources = resolve(dirname(host.execPath), '..', 'Resources')
-  const anchor = join(resources, 'app.asar', 'dsh', 'node_modules', '@moonweaveai', 'dsh', 'package.json')
+  const anchor = join(resources, 'app.asar', 'orsus', 'node_modules', '@moonweaveai', 'orsus', 'package.json')
   if (resolve(profile.installAnchor) !== anchor) return undefined
   const directory = join(resources, 'runtime', 'messages')
   try {

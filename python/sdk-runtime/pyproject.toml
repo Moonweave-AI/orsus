@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "orsus-runtime-bin"
 version = "0.1.0b1"
-description = "Bundled dsh CLI runtime for the Orsus Python SDK"
+description = "Bundled orsus CLI runtime for the Orsus Python SDK"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -20,7 +20,7 @@ Source = "https://github.com/Moonweave-AI/orsus"
 [project.scripts]
 orsus = "orsus_runtime:main"
 
-# Include the injected dsh executable and sidecars; exclude the dev-only node closure.
+# Include the injected orsus executable and sidecars; exclude the dev-only node closure.
 [tool.hatch.build]
 artifacts = [
   "src/orsus_runtime/runtime/orsus-sdk-runtime-*",

@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import type { SkillRegistration } from '@moonweaveai/orsus-skill'
+import { bundledSkillFromText, type SkillRegistration } from '@moonweaveai/orsus-skill'
 import { PackSystemsError } from './errors.ts'
 
 /** Canonical names of the four skills bundled with `@moonweaveai/orsus-experimental-pack-systems`. */
@@ -31,20 +31,11 @@ export function loadBundledSkill(file: URL): SkillRegistration {
   } catch (error: unknown) {
     throw new PackSystemsError('A bundled systems-pack skill file cannot be read.', 'SYSTEMS_SKILL_INVALID', { cause: error })
   }
-  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(text)
-  const field = (key: string): string | undefined => new RegExp(`^${key}:\\s*(.+)$`, 'mu').exec(match?.[1] ?? '')?.[1]?.trim()
-  const name = field('name')
-  const description = field('description')
-  if (match === null || name === undefined || description === undefined) {
+  const skill = bundledSkillFromText(text)
+  if (skill === undefined) {
     throw new PackSystemsError('A bundled systems-pack skill file lacks YAML front matter with name and description.', 'SYSTEMS_SKILL_INVALID')
   }
-  return {
-    name,
-    description,
-    content: (match[2] ?? '').trim(),
-    source: 'bundled',
-    invocation: { modelInvocable: true, userInvocable: true },
-  }
+  return skill
 }
 
 /**

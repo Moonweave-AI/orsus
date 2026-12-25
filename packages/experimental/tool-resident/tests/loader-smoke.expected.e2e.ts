@@ -32,7 +32,7 @@ const original = appliedCharterRevisionSchema.parse({
 async function seedSession(cwd: string): Promise<void> {
   const ctx = new Context()
   try {
-    await ctx.plugin(JsonlSessionPersistence, { root: join(cwd, '.dsh', 'sessions'), compression: 'none' })
+    await ctx.plugin(JsonlSessionPersistence, { root: join(cwd, '.orsus', 'sessions'), compression: 'none' })
     const handle = await ctx.sessionPersistence.create({
       version: SESSION_FORMAT_VERSION, id: session, cwd, createdAt: 10, isSeeded: false, delegationDepth: 0,
     })
@@ -51,7 +51,7 @@ async function seedSession(cwd: string): Promise<void> {
 async function residentStorage<T>(
   cwd: string, use: (unit: Awaited<ReturnType<JsonStorageBackend['kv']['open']>>) => Promise<T>,
 ): Promise<T> {
-  const backend = new JsonStorageBackend(join(cwd, '.dsh', 'storages'))
+  const backend = new JsonStorageBackend(join(cwd, '.orsus', 'storages'))
   try {
     const unit = await backend.kv.open(descriptorOf(residentDomainSpec))
     try {
@@ -107,7 +107,7 @@ async function runCharterTurn(cwd: string, configPath: string, task: string): Pr
 }
 
 it('reads the stored applied charter before and after a cold headless reopen', async () => {
-  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-resident-charter-smoke-')))
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'orsus-resident-charter-smoke-')))
   try {
     const patchDirectory = join(cwd, '.patches')
     await mkdir(patchDirectory)

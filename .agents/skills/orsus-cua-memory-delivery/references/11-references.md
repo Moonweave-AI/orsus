@@ -66,17 +66,17 @@ Accessibility was checked on 2026-12-15. Some news sites block automated fetches
   - `apps/desktop/windows-signing/README.md`.
 - Benchmarks and snapshots: `benchmarks/AGENTS.md`, `snapshots/AGENTS.md`.
 - Skills:
-  - `.agents/skills/dsh-client-ui-ux/SKILL.md`;
-  - `.agents/skills/dsh-responsive-ui/SKILL.md`;
-  - `.agents/skills/dsh-error-handling/SKILL.md`;
-  - `.agents/skills/dsh-speed-up-perf/SKILL.md`;
-  - `.agents/skills/dsh-ci-test-reliability/SKILL.md`;
-  - `.agents/skills/dsh-pre-push-checks/SKILL.md`;
-  - `.agents/skills/dsh-create-upgrade-guide/SKILL.md`;
-  - `.agents/skills/dsh-prose-standard/SKILL.md`;
-  - `.agents/skills/dsh-doc/SKILL.md`;
+  - `.agents/skills/orsus-client-ui-ux/SKILL.md`;
+  - `.agents/skills/orsus-responsive-ui/SKILL.md`;
+  - `.agents/skills/orsus-error-handling/SKILL.md`;
+  - `.agents/skills/orsus-speed-up-perf/SKILL.md`;
+  - `.agents/skills/orsus-ci-test-reliability/SKILL.md`;
+  - `.agents/skills/orsus-pre-push-checks/SKILL.md`;
+  - `.agents/skills/orsus-create-upgrade-guide/SKILL.md`;
+  - `.agents/skills/orsus-prose-standard/SKILL.md`;
+  - `.agents/skills/orsus-doc/SKILL.md`;
   - `.agents/skills/record-browser-gif/SKILL.md`;
-  - `.agents/skills/dsh-code-review/SKILL.md`.
+  - `.agents/skills/orsus-code-review/SKILL.md`.
 
 **Design Lab (`/Users/chikakomari/MoonweaveAI/cantilune-org-worktrees/design-lab-v7`)**
 
@@ -95,7 +95,7 @@ Accessibility was checked on 2026-12-15. Some news sites block automated fetches
 
 **Earlier plans (main checkout, read only)**
 
-- `.agents/skills/dsh-stage2-delivery/references/plan.md`, sections 7 (agent computer), 8 (browser and desktop in containers) and 21 (decisions D1–D13).
+- `.agents/skills/orsus-stage2-delivery/references/plan.md`, sections 7 (agent computer), 8 (browser and desktop in containers) and 21 (decisions D1–D13).
 
 ## The experience reference: ChatGPT Skydive
 

@@ -28,7 +28,7 @@ vi.mock('node:timers/promises', async importOriginal => ({
   setTimeout: vi.fn(),
 }))
 
-const CHANNEL = 'dsh-0-2-1-alpha-1'
+const CHANNEL = 'orsus-0-2-1-alpha-1'
 const ABSENT: CommandResult = { status: 1, stdout: '', stderr: 'npm error code E404' }
 const SUCCESS: CommandResult = { status: 0, stdout: '', stderr: '' }
 const CONFLICT: CommandResult = { status: 1, stdout: '', stderr: 'npm error code E409 Failed to save packument' }
@@ -41,7 +41,7 @@ interface PackedFixture {
 }
 
 function packedRelease(versions: readonly string[]): { directory: string; packages: PackedFixture[] } {
-  const directory = mkdtempSync(join(tmpdir(), 'dsh-publish-channel-'))
+  const directory = mkdtempSync(join(tmpdir(), 'orsus-publish-channel-'))
   onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
   const packages = versions.map((version, index) => {
     const name = `@moonweaveai/release-fixture-${String(index)}`

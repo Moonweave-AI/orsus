@@ -4,7 +4,8 @@
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  background: var(--dsw-bg-surface);
+  /* The column the narrow header and gutter rules measure. */
+  container: column / inline-size;
 }
 
 .header {
@@ -13,42 +14,11 @@
   align-items: center;
   flex: none;
   box-sizing: border-box;
-  min-height: var(--dsw-topbar-h, 54px);
-  padding: 0 calc(12px + var(--dsw-frame-trailing-clearance, 0px)) 0 20px;
+  min-height: var(--dsw-topbar-h);
+  /* The leading clearance keeps the title clear of the frame's leading seat
+     (ui-layout AppFrame) while it is published. */
+  padding: 0 calc(12px + var(--dsw-frame-trailing-clearance, 0px)) 0 max(20px, var(--dsw-frame-leading-clearance, 0px));
   border-bottom: 1px solid var(--dsw-border-subtle);
-  background: var(--dsw-bg-surface);
-}
-
-:global([data-platform='darwin']) .header {
-  min-height: 36px;
-}
-
-:global([data-platform='darwin']) :global([data-drawer]) .header {
-  min-height: var(--dsw-topbar-h, 54px);
-}
-
-/* Blank Sessions retain navigation controls without conversation title or tabs. */
-.headerBlank {
-  min-height: 0;
-  padding-bottom: 0;
-  border-bottom: none;
-}
-
-.headerBlank .headerCorner {
-  margin-left: auto;
-}
-
-/* Only the macOS titlebar needs reserved drag space before a Session exists. */
-:global(html[data-platform='darwin']) .headerSessionless .titleRow {
-  min-height: 40px;
-}
-
-:global(html:not([data-platform='darwin'])) .headerSessionless {
-  padding-top: 0;
-}
-
-:global(html:not([data-platform='darwin'])) .headerSessionless .titleRow {
-  min-height: 0;
 }
 
 /* Interactive controls are excluded from the macOS drag region. */
@@ -68,16 +38,10 @@
      containment cannot collapse it. */
   container-type: inline-size;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0;
-  row-gap: 4px;
   min-height: 30px;
-  /* Clears the frame's window-chrome band (traffic lights + shell.leading
-     controls, ui-layout AppFrame) when it is published; the header already
-     pads 20px of it. Zero everywhere else (the fallback makes the max
-     negative). */
-  padding-inline-start: max(0px, calc(var(--dsw-frame-leading-clearance, 0px) - 20px));
 }
 
 .titleCluster {
@@ -86,12 +50,15 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  /* The title keeps its line when the state and actions around it come and go. */
+  min-height: 30px;
 }
 
 .titleDeck {
   display: flex;
   flex-direction: row;
   align-items: center;
+  min-height: 30px;
   gap: 8px;
   min-width: 0;
   flex: 1;
@@ -110,8 +77,8 @@
   flex: 0 1 auto;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-text-3);
   min-width: 0;
   white-space: nowrap;
@@ -140,7 +107,6 @@
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  corner-shape: round;
   background: var(--dsw-text-3);
   flex: none;
 }
@@ -174,13 +140,8 @@
   gap: 8px;
 }
 
-.headerLeading:not(:empty) {
-  padding-inline-start: max(0px, calc(var(--dsw-frame-leading-clearance, 0px) - 20px));
+.headerLeading:has(button, a) {
   padding-inline-end: 4px;
-}
-
-.headerLeading:not(:empty) + .titleRow {
-  padding-inline-start: 0;
 }
 
 .crumbs {
@@ -201,9 +162,9 @@
 
 .crumbSep {
   /* figma: "/" separators are 14px caption gray (75:7903), one tint lighter than crumb text. */
-  color: var(--dsw-alias-label-caption);
-  font-size: 14px;
-  line-height: 20px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
 }
 
 .crumb {
@@ -212,55 +173,81 @@
   overflow: hidden;
   padding: 4px 8px;
   border: none;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: transparent;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .crumbSubagent {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 button.crumb:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 .crumbCurrent {
   font-weight: 500;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   cursor: default;
 }
 
+/* The name of a new conversation starts where the title of an existing one does. */
+.crumbSeg:first-child > .crumbCurrent {
+  padding-inline: 0 4px;
+  font-weight: var(--dsw-font-weight-semibold);
+}
+
+/* The header state reads as tinted text after its dot, without a fill. */
 .sessionState {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   height: 20px;
-  padding: 0 8px 0 7px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-state-hover);
+  padding: 0 2px;
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
   color: var(--dsw-text-2);
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   font-weight: 500;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .runningState {
-  background: var(--dsw-info-bg, var(--dsw-state-hover));
-  color: var(--dsw-info-fg, var(--dsw-alias-state-business-primary));
+  color: var(--dsw-info-fg, var(--dsw-accent));
 }
 
 .needsAttention {
-  background: var(--dsw-warn-bg);
-  color: var(--dsw-warn-fg);
+  color: var(--dsw-text-2);
+}
+
+.stoppedState {
+  color: var(--dsw-text-2);
+}
+
+/* An idle Session shows a solid grey dot in place of the shared idle ring. */
+.sessionState.idleState > [data-state]::after {
+  background: var(--dsw-text-disabled);
+  box-shadow: none;
+}
+
+/* A contributed state that says how the work ended stands in for the idle label. Below this width it hides itself. */
+@media (min-width: 540.02px) {
+  .idleState:has(~ [data-session-outcome], ~ * [data-session-outcome]) { display: none; }
+}
+
+/* The shared state dot paints 60% of its box, so a 10px box gives the 6px
+   dot; the negative margin keeps the label where a 6px box would put it. */
+.sessionState > [data-state] {
+  margin-inline: -2px;
 }
 
 button.sessionState {
@@ -268,8 +255,11 @@ button.sessionState {
   cursor: pointer;
 }
 
-@container (width < 480px) {
-  span.sessionState { display: none; }
+/* The slot wrapper is always there, so a row counts as empty when the wrapper has no child. */
+.headerActions:not(:has(> [data-slot] > *)),
+.headerUtilities:not(:has(> [data-slot] > *)),
+.headerCorner:not(:has(> [data-slot] > *)) {
+  display: none;
 }
 
 .headerActions {
@@ -289,10 +279,6 @@ button.sessionState {
   margin-left: 20px;
 }
 
-.headerUtilities:empty {
-  display: none;
-}
-
 .headerCorner {
   display: flex;
   flex: none;
@@ -301,31 +287,28 @@ button.sessionState {
   margin-left: 8px;
 }
 
-.headerCorner:empty {
-  display: none;
-}
-
 .tabs {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 1px;
-  padding: 2px;
-  border-radius: calc(var(--dsw-radius-md) - 1px);
-  background: var(--dsw-bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--dsw-border-subtle);
+  gap: var(--dsw-space-1);
 }
 
 .tab {
-  min-height: 26px;
+  min-height: var(--dsw-control-h-sm);
   padding: 0 10px;
   border: 0;
-  border-radius: calc(var(--dsw-radius-sm) - 1px);
+  border-radius: var(--dsw-radius-control);
   background: transparent;
-  color: var(--dsw-text-2);
+  color: var(--dsw-text-3);
   font: var(--dsw-type-label);
   white-space: nowrap;
   cursor: pointer;
+}
+
+.tab:hover:not(.tabActive) {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 .tab:focus-visible {
@@ -334,8 +317,7 @@ button.sessionState {
 }
 
 .tabActive {
-  background: var(--dsw-bg-raised);
-  box-shadow: 0 0 0 1px var(--dsw-border-subtle), var(--dsw-elevation-xs);
+  background: var(--dsw-state-selected);
   color: var(--dsw-text-1);
 }
 
@@ -343,45 +325,6 @@ button.sessionState {
   .headerActions, .headerUtilities { gap: 2px; }
   .headerUtilities { margin-left: 4px; }
   .tab { padding-inline: 5px; }
-}
-
-@container (width < 860px) {
-  .titleCluster {
-    flex: 1 1 100%;
-    min-width: 0;
-    padding-block-start: 4px;
-  }
-
-  .titleDeck {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    overflow: visible;
-  }
-
-  .deckTop {
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-    row-gap: 4px;
-    overflow: visible;
-  }
-
-  .deckMeta {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-
-  .headerActions,
-  .headerUtilities,
-  .headerCorner {
-    flex-wrap: wrap;
-    margin-left: 0;
-  }
-
-  .headerActions,
-  .headerUtilities {
-    gap: 4px;
-  }
 }
 
 .viewArea {
@@ -494,14 +437,9 @@ button.sessionState {
   display: flex;
   flex: none;
   flex-direction: column;
-  /* One cap for every scrolling text region a composer seat can hold: the
-     InputBar draft (figma Input 75:8208 max 14 lines × 24px line) and the
-     takeover panels' bodies top out at the same height, so electing a
-     takeover never grows the footer past the card it replaces. Declared on
-     the seat because it is the chain's only shared ancestor — fallback and
-     elected overlay are siblings — and custom properties inherit down to
-     whichever entry is mounted. */
-  --dsw-composer-text-max-height: 336px;
+  /* The draft's height cap, declared on the seat so that the short-window rules
+     below can lower it for whichever composer is mounted. */
+  --dsw-composer-text-max-height: min(28dvh, 210px);
 }
 
 /* Keep the composer visible below inline approval cards instead of hiding the fallback. */
@@ -538,10 +476,10 @@ button.sessionState {
   /* Main width controls publish the default and any saved width within the available column. */
   --dsw-chat-content-width: var(
     --dsw-chat-user-width,
-    var(--dsw-chat-default-width, 688px)
+    var(--dsw-chat-default-width, 760px)
   );
-  --dsw-composer-card-max-width: calc(var(--dsw-chat-content-width) + 32px);
-  --dsw-composer-side-clearance: 16px;
+  --dsw-composer-card-max-width: var(--dsw-chat-content-width);
+  --dsw-composer-side-clearance: 24px;
   --dsw-composer-dock-inset: 8px;
 }
 
@@ -576,6 +514,89 @@ button.sessionState {
   margin: 2px;
 }
 
+/* Active Chat reserves the same offset and gutter on both sides so the transcript
+   and composer center on the column; the composer clearance gives back what they take.
+   The transcript shares the input card's edges and opens 22px below the header. */
+.root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not(:has([data-conversation-full-height-view])) {
+  margin-inline: 2px;
+  scrollbar-gutter: stable both-edges;
+  --dsw-composer-side-clearance: calc(22px - var(--dsw-scrollbar-width));
+  --dsw-chat-transcript-inset: 0px;
+  --dsw-chat-transcript-pad-block: 22px;
+}
+
+.root:is([data-phase='active'], [data-phase='hero']) .composerSeat {
+  --dsw-composer-side-clearance: calc(22px - var(--dsw-scrollbar-width));
+}
+
+/* The thread is measured for both width and height; an embedded transcript keeps its own layout. */
+.root .body {
+  container: thread / size;
+}
+
+@container column (max-width: 720px) {
+  .header {
+    padding-inline: max(20px, var(--dsw-frame-leading-clearance, 0px)) calc(var(--dsw-bar-end-inset, 16px) + var(--dsw-frame-trailing-clearance, 0px));
+  }
+
+  .root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not(:has([data-conversation-full-height-view])),
+  .root:is([data-phase='active'], [data-phase='hero']) .composerSeat {
+    --dsw-composer-side-clearance: calc(14px - var(--dsw-scrollbar-width));
+  }
+}
+
+/* With a right panel open beside or below the Conversation, the header drops its agent line. */
+@container column (max-width: 935px) {
+  :global([data-rightbar-below]) .deckMeta,
+  :global(body:has([data-sidebar-right-panel='push'][data-sidebar-right-open])) .deckMeta {
+    display: none;
+  }
+}
+
+@container column (max-width: 600px) {
+  .header :global([data-title-pencil]) {
+    display: none;
+  }
+
+  .root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not(:has([data-conversation-full-height-view])),
+  .root:is([data-phase='active'], [data-phase='hero']) .composerSeat {
+    --dsw-composer-side-clearance: calc(12px - var(--dsw-scrollbar-width));
+    --dsw-composer-bottom-clearance: 10px;
+    --dsw-composer-card-max-width: 100%;
+  }
+}
+
+@container column (max-width: 540px) {
+  .deckMeta,
+  .header :global([data-conversation-status]) {
+    display: none;
+  }
+}
+
+/* A phone-width header keeps the title and its controls. */
+@container column (max-width: 420px) {
+  span.sessionState {
+    display: none;
+  }
+}
+
+@media (max-height: 620px) {
+  .composerSeat {
+    --dsw-composer-text-max-height: 15dvh;
+  }
+}
+
+/* A short thread caps the draft, and a pending approval scrolls with the transcript instead of covering it. */
+@container thread (max-height: 375px) {
+  .root[data-phase='active'] .composerSeat {
+    --dsw-composer-text-max-height: clamp(32px, 100cqh - 160px, 72px);
+  }
+
+  .root[data-phase='active'] .composerSeat:has([data-approval-key]) {
+    position: static;
+  }
+}
+
 .root[data-phase='active'] .viewArea,
 .embeddedBody[data-content-phase='active'] .viewArea {
   flex: 1 0 auto;
@@ -594,17 +615,9 @@ button.sessionState {
      composer stays above the pinned header on the extreme small-viewport
      overlap and the pinned header stays above the rail. */
   z-index: 7;
-  /* Input mask (figma 1205:27463): transcript fades out under a FIXED 36px
-     band at the seat's top (the figma 24% of the resting ~150px composer),
-     solid below — px stops, not %, so a growing draft only widens the solid
-     region and the fade band never stretches. The 0px stop is bg-base at
-     zero alpha (not white, which the figma export hardcodes) so both themes
-     fade from their own base. */
-  background: linear-gradient(
-    180deg,
-    transparent 0px,
-    var(--dsw-bg-surface) 36px
-  );
+  /* The footer covers the transcript with a hard edge, so a long transcript
+     clips at the seat's top rather than fading into it. */
+  background: var(--dsw-bg-surface);
 }
 
 /* An open @/slash menu (data-trigger-menu, ui-input-trigger) renders inside
@@ -640,13 +653,31 @@ button.sessionState {
   left: 0;
 }
 
+/* A blank Session: the welcome content fills the room above the Composer, which stands where a running
+   Session has it. */
 .composerHero {
-  align-self: center;
-  gap: 20px;
-  margin-inline: auto;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* A window too short for the welcome content scrolls it, and the Composer stays in view. */
+.heroArea {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: safe center;
+  min-height: 0;
+  overflow-y: auto;
   padding-block: 24px;
-  width: min(100%, calc(640px + 2 * var(--dsw-composer-side-clearance)));
-  --dsw-composer-card-max-width: 640px;
+}
+
+.heroContent {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 20px;
+  align-self: center;
+  width: min(100%, calc(var(--dsw-composer-card-max-width) + 2 * var(--dsw-composer-side-clearance)));
 }
 
 .heroWorkspaceRow {
@@ -656,7 +687,6 @@ button.sessionState {
   gap: 8px;
   flex-wrap: wrap;
   min-width: 0;
-  margin-bottom: 4px;
   padding-inline: var(--dsw-composer-side-clearance);
 }
 
@@ -671,28 +701,40 @@ button.sessionState {
   display: none;
 }
 
-/* The blank header keeps its controls above the upper hero margin. */
-.root[data-phase='hero'] .headerBlank {
-  position: absolute;
-  z-index: 2;
-  inset: 0 0 auto;
-}
-
-.root[data-phase='hero'] .scrollBody {
-  margin-inline-end: 0;
-  scrollbar-gutter: stable both-edges;
-}
-
 .root[data-phase='hero'] .composerSeat,
 .embeddedBody[data-content-phase='hero'] .composerSeat {
-  margin-block: auto;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+@container column (max-width: 560px) {
+  .heroContent {
+    gap: 14px;
+  }
 }
 
 /* Settling (session replaying, hero/docked unknown): keep the composer seat
    mounted but invisible so no wrong layout flashes before the phase lands. */
 .root[data-phase='settling'] .composerSeat,
-.embeddedBody[data-content-phase='settling'] .composerSeat {
+.embeddedBody[data-content-phase='settling'] .composerSeat,
+.root[data-phase='settling'] .crumbsWithoutSession {
   visibility: hidden;
+}
+
+/* The conversation that replaces the welcome content fades in; the Composer does not move. The animation keeps no end
+   state: one would give the view its own stacking context and put its tooltips behind the Composer. */
+.root[data-phase='active'] .viewArea {
+  animation: viewEnter var(--dsw-dur-move-fast) var(--dsw-ease-out) backwards;
+}
+
+@keyframes viewEnter {
+  from { opacity: var(--dsw-enter-opacity-from); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root[data-phase='active'] .viewArea {
+    animation: none;
+  }
 }
 
 /* Workspace of the Session, mono path in Deck 2. */
@@ -705,7 +747,7 @@ button.sessionState {
   font-family: var(--dsw-font-family-code);
   color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
 }
 
 /* Compact message display density (Settings > Appearance > Message display). */
@@ -723,4 +765,9 @@ button.sessionState {
 :global(body[data-layout-full-width='true']) .embeddedBody {
   --dsw-chat-content-width: calc(100% - 32px);
   --dsw-composer-card-max-width: calc(100% - 16px);
+}
+
+/* The Session header names the title without the rename pencil. */
+.header :global([data-title-pencil]) {
+  display: none;
 }

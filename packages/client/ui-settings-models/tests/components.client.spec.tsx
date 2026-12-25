@@ -328,6 +328,7 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
   const injected: ModelsSectionProps = {
     controller,
     useSnapshot: bindSnapshotSelector(controller.store),
+    useCredentialsOnly: select => select(false),
     operations: operationsWith(face),
     schema: settingsSchema,
     t,
@@ -397,6 +398,7 @@ describe('ModelsSection', () => {
       render(<ModelsSection
         controller={controller}
         useSnapshot={bindSnapshotSelector(controller.store)}
+        useCredentialsOnly={select => select(false)}
         operations={operationsWith(face)}
         schema={settingsSchema}
         t={t}
@@ -771,6 +773,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -795,6 +798,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -817,6 +821,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -838,6 +843,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -1647,6 +1653,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -1686,14 +1693,14 @@ describe('ModelsSection', () => {
   it('surfaces a refused credential write on the card', async () => {
     await mountFirstRun({
       set: vi.fn(() => Promise.resolve(remoteFail(
-        'credentials-local: invalid document at /home/user/.dsh/.credentials.yaml: BAD_INDENT at line 3, column 1',
+        'credentials-local: invalid document at /home/user/.orsus/.credentials.yaml: BAD_INDENT at line 3, column 1',
       ))),
     })
     fireEvent.click(screen.getByRole('button', { name: en.add }))
     const key = screen.getByLabelText<HTMLInputElement>(en.keyInput)
     fireEvent.change(key, { target: { value: 'sk-live' } })
     fireEvent.click(screen.getByText(en.apply))
-    await screen.findByText(/invalid document at \/home\/user\/\.dsh\/\.credentials\.yaml/)
+    await screen.findByText(/invalid document at \/home\/user\/\.orsus\/\.credentials\.yaml/)
     expect(screen.queryByRole('status')).toBeNull()
   })
 
@@ -1773,6 +1780,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face.face)}
       schema={settingsSchema}
       t={t}
@@ -1796,6 +1804,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -2106,6 +2115,7 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -2495,6 +2505,7 @@ it('marks each provider row with its kind in the main pane and offers one add ac
   render(<ModelsSection
     controller={controller}
     useSnapshot={bindSnapshotSelector(controller.store)}
+    useCredentialsOnly={select => select(false)}
     operations={operationsWith(face)}
     schema={settingsSchema}
     t={t}
@@ -2524,6 +2535,7 @@ it('waits for a ready catalog before opening the editor from the add-key action'
   render(<ModelsSection
     controller={controller}
     useSnapshot={bindSnapshotSelector(controller.store)}
+    useCredentialsOnly={select => select(false)}
     operations={operationsWith(face)}
     schema={settingsSchema}
     t={t}
@@ -2603,6 +2615,7 @@ describe('connection checks and removal impact', () => {
     const { controller } = await mountFace(scripted)
     cleanup()
     render(<ModelsSection controller={controller} useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(scripted.face)} schema={settingsSchema} t={t} fullPage renderSlot={() => null} />)
     fireEvent.click(screen.getByRole('button', { name: orsusCopy(en.editProvider) }))
     fireEvent.change(await screen.findByLabelText(en.keyInput), { target: { value: 'sk-typed-key-123' } })
@@ -2628,6 +2641,7 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(scripted.face)}
       schema={settingsSchema}
       t={t}
@@ -2671,6 +2685,7 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     render(<ModelsSection
       controller={emptyController}
       useSnapshot={bindSnapshotSelector(emptyController.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(emptyScripted.face)}
       schema={settingsSchema}
       t={t}
@@ -2706,6 +2721,7 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     const mount = () => render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -2752,6 +2768,7 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
       operations={operationsWith(faceWithSession)}
       schema={settingsSchema}
       t={t}
@@ -2813,5 +2830,39 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     mutate.mockClear()
     await ops.promoteDefaultModel?.('deepseek')
     expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('surfaces credential and catalog read errors without falsely marking active providers inactive', async () => {
+    const scripted = scriptedFace()
+    const faceWithFailingCatalog = {
+      ...scripted.face,
+      credentials: {
+        ...scripted.face.credentials,
+        describe: vi.fn().mockResolvedValue(remoteFail('vault locked')),
+      },
+      session: {
+        modelCatalog: vi.fn().mockResolvedValue(remoteFail('catalog unreachable')),
+      },
+    }
+    const ctx = ctxWith(faceWithFailingCatalog)
+    const controller = new ModelsSettingsStore(ctx, settingsSchema, new SettingsDescribeMirror(ctx))
+    await controller.load()
+    render(<ModelsSection
+      controller={controller}
+      useSnapshot={bindSnapshotSelector(controller.store)}
+      useCredentialsOnly={select => select(false)}
+      operations={operationsWith(faceWithFailingCatalog)}
+      schema={settingsSchema}
+      t={t}
+      fullPage
+      renderSlot={() => null}
+    />)
+    const alerts = screen.getAllByRole('alert').map(node => node.textContent)
+    expect(alerts).toContain('Could not load model catalog: catalog unreachable')
+    expect(alerts).toContain('Could not check stored API keys: vault locked')
+    const openaiCard = screen.getByText('openai').closest('li')!
+    expect(openaiCard.getAttribute('data-unavailable')).toBeNull()
+    expect(within(openaiCard).queryByText(en.unavailableInactive)).toBeNull()
+    expect(screen.queryByText(en.defaultModelEmpty)).toBeNull()
   })
 })

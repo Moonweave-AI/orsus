@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sidebar/README.md
 /:
-  en: 7884381c2c554eca
-  zh: e6d7199a9bb2f0f8
+  en: 4d82e3c1ab5904a3
+  zh: a51b4fa2a306c862
 /moonweaveai-orsus-client-ui-sidebar:
-  en: 8904f61fa49288f8
-  zh: 6e1e4b7b104a2dc6
+  en: bdd54a0eb3723fe4
+  zh: dba4fd7e18867601
 /moonweaveai-orsus-client-ui-sidebar/summary:
   en: 88a1574128f42942
   zh: f67dc521e338fa12
@@ -15,8 +15,8 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-ui-sidebar/use-this-package:
-  en: 4d5a57909025d183
-  zh: bf109c1ef0c771f7
+  en: 50621d0d1f0d4b6c
+  zh: 0df3f4174479c1bc
 /moonweaveai-orsus-client-ui-sidebar/use-this-package/space-identity-and-new-session:
   en: 5650a1c9c7b6d053
   zh: 7fff42e275774a53
@@ -24,14 +24,14 @@
   en: 48452e174309f1f9
   zh: 14f9c0a58c27585d
 /moonweaveai-orsus-client-ui-sidebar/use-this-package/flat-navigation:
-  en: bd714d0c06406183
-  zh: dac66ecc7cd51391
+  en: 6c0c02b5136156ae
+  zh: 2a0115a0f9bbddec
 /moonweaveai-orsus-client-ui-sidebar/use-this-package/collapse-behavior:
-  en: 44d9865e841b8ac9
-  zh: 0ed2ac3251fa50cd
+  en: 711c867cdda3fdeb
+  zh: 18d24120d9899383
 /moonweaveai-orsus-client-ui-sidebar/use-this-package/macos-desktop:
-  en: 2e008a594334cedc
-  zh: df7237e1ef0b8fd2
+  en: e049e6d0133ffe49
+  zh: 255b730cd992db97
 /moonweaveai-orsus-client-ui-sidebar/use-this-package/scrollbars:
   en: b7ce800e5060c542
   zh: c5254c03939d1c46
@@ -42,8 +42,8 @@
   en: 6eefc5c45abe8a8f
   zh: 20b651e48a0ea903
 /moonweaveai-orsus-client-ui-sidebar/further-exploration:
-  en: 5083bbf74e47bb67
-  zh: 0236e569178756a2
+  en: ed83d9c37557be1b
+  zh: 2b7ec61c497313e1
 /moonweaveai-orsus-client-ui-sidebar/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a

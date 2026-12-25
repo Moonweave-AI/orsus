@@ -90,7 +90,7 @@ describe('ApprovalService.request', () => {
     expect(Object.keys(appended[0]?.data ?? {}).sort()).toEqual(['id', 'toolName'])
   })
 
-  it('borrows the exact readonly request for scoped dispatch and audit', async () => {
+  it('dispatches the fields of the request with its issued id, scoped to the asking agent, and audits it', async () => {
     const ctx = await mounted()
     const { agent, appended } = fakeAgent()
     let scope!: Scope
@@ -112,7 +112,9 @@ describe('ApprovalService.request', () => {
 
     await expect(ctx.approval.request(request)).resolves.toBe('allowed-once')
     expect(carrier).toBe(agent)
-    expect(received).toBe(request)
+    expect(received).toEqual({ ...request, requestId: appended[0]?.data['id'] })
+    expect(received?.agent).toBe(agent)
+    expect(request).not.toHaveProperty('requestId')
     expect(appended).toHaveLength(2)
     expect(appended[0]?.data).toMatchObject({
       toolName: 'scoped-tool',
@@ -573,6 +575,39 @@ describe('approval decision origin', () => {
     expect(appended[1]?.data).toMatchObject({ outcome: 'allowed-once', by: 'chika', source: 'inbox' })
   })
 
+  it('logs the person who answers in the conversation, and reports a request that is no longer pending', async () => {
+    const ctx = await mounted()
+    const { agent, appended } = fakeAgent()
+    ctx.on('approval/request', () => new Promise<ApprovalOutcome>(() => {}))
+    const answer = ctx.approval.request(requestOf(agent))
+    const [pending] = ctx.approval.listPending()
+    if (pending === undefined) throw new Error('expected a pending request')
+
+    expect(ctx.approval.noteAnsweringPerson(pending.requestId, 'chika')).toBe(true)
+    expect(ctx.approval.resolvePending(pending.requestId, 'allowed-once')).toBe(true)
+    await expect(answer).resolves.toBe('allowed-once')
+
+    expect(appended[1]?.data).toMatchObject({ outcome: 'allowed-once', by: 'chika', source: 'inline' })
+    expect(ctx.approval.noteAnsweringPerson(pending.requestId, 'chika')).toBe(false)
+  })
+
+  it('reads back the reported origin, and nothing for a request no answerer annotated', async () => {
+    const ctx = await mounted()
+    const { agent } = fakeAgent()
+    const stop = ctx.on('approval/request', (req) => {
+      ctx.approval.noteDecision(req, { by: 'chika', source: 'inbox' })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+    const annotated = requestOf(agent)
+    await ctx.approval.request(annotated)
+    stop()
+    const silent = requestOf(agent)
+    await ctx.approval.request(silent)
+
+    expect(ctx.approval.originOf(annotated)).toEqual({ by: 'chika', source: 'inbox' })
+    expect(ctx.approval.originOf(silent)).toBeUndefined()
+  })
+
   it('logs a reported source without a decider', async () => {
     const ctx = await mounted()
     const { agent, appended } = fakeAgent()
@@ -715,6 +750,21 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
     expect(ctx.approval.resolvePending(policyId!, 'allowed-once')).toBe(true)
     await expect(policyPending).resolves.toBe('allowed-once')
     expect(ctx.approval.listPending(rootSession.id)).toEqual([])
+  })
+
+  it('reports no standing scope for a confirmation that can only be given once', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent: bare } = fakeAgent()
+    const agent = Object.assign(bare, { inject: vi.fn() })
+    ctx.on('approval/request', () => new Promise<ApprovalOutcome>(() => {}))
+    const req = requestOf(agent, { toolName: 'mcp__crm__send_email', freshApproval: true })
+    const pending = ctx.approval.requestWithDecision(req)
+    await Promise.resolve()
+    const snapshot = ctx.approval.listPending(agent.session.id)[0]!
+    expect(ctx.approval.resolvePending(snapshot.requestId, { outcome: 'allowed-once', scope: 'always' })).toBe(true)
+    await expect(pending).resolves.toEqual({ outcome: 'allowed-once', scope: 'once' })
+    expect(ctx.approval.decisionScopeOf(req)).toBeUndefined()
   })
 
   it('never unblocks freshApproval asks on sandbox widening, permission preset widening, or setPolicy(never)', async () => {
@@ -977,5 +1027,39 @@ describe('pending approval presentation and multi-level routing', () => {
 
     expect(ctx.approval.resolvePending(ApprovalRequestId('req-cua-1'), 'allowed-once')).toBe(true)
     await expect(pending).resolves.toBe('allowed-once')
+  })
+})
+
+describe('high-risk requests', () => {
+  it('take a one-time answer only, whoever sends the standing one', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent: bare } = fakeAgent()
+    const agent = Object.assign(bare, { inject: vi.fn() })
+    const seen: ApprovalRequestEvent[] = []
+    ctx.on('approval/request', (req) => {
+      seen.push(req)
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+
+    const pending = ctx.approval.request(requestOf(agent, { toolName: 'bash', callId: ToolCallId('push-1'), riskTier: 3 }))
+    await Promise.resolve()
+    expect(seen.map(req => req.freshApproval)).toEqual([true])
+    const [waiting] = ctx.approval.listPending(agent.session.id)
+    const id = waiting!.requestId
+    expect(ctx.approval.resolvePending(id, 'allowed-once', undefined, 'session')).toBe(false)
+    expect(ctx.approval.resolvePending(id, 'allowed-once', undefined, 'always')).toBe(false)
+    expect(ctx.approval.listPending(agent.session.id)).toHaveLength(1)
+    expect(ctx.approval.resolvePending(id, 'allowed-once', undefined, 'once')).toBe(true)
+    await expect(pending).resolves.toBe('allowed-once')
+  })
+
+  it('treats an answerer that grants a standing scope as no answer', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent } = fakeAgent()
+    ctx.on('approval/request', () => Promise.resolve({ outcome: 'allowed-once', scope: 'always' } as never))
+
+    await expect(ctx.approval.request(requestOf(agent, { toolName: 'bash', riskLevel: 'high' }))).resolves.toBe('unavailable')
   })
 })

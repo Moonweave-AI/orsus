@@ -6,7 +6,8 @@
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { memberPreferencesDomain, profileSchema, themeSpecSchema, type ProfileRow, type ThemeRow } from './schema.ts'
 import type {
-  CustomTheme, MemberPreferencesChange, MemberPreferencesErrorCode, MemberPreferencesView, MemberProfile, MemberProfilePatch, ThemeSpec,
+  AppearancePatch, CustomTheme, MemberPreferencesChange, MemberPreferencesErrorCode, MemberPreferencesView, MemberProfile,
+  MemberProfilePatch, ThemeSpec,
 } from './types.ts'
 
 /** Open `member_preferences` storage. */
@@ -24,7 +25,10 @@ export class MemberPreferencesError extends Error {
   }
 }
 
-/** Profile of a member who has stored nothing. */
+/**
+ * Built-in profile: the starting point of a member who has stored nothing, unless
+ * {@link MemberPreferences.registerStartingAppearance} supplies another appearance.
+ */
 export const DEFAULT_PROFILE: MemberProfile = Object.freeze({
   appearance: Object.freeze({
     mode: 'system', lightThemeId: 'light', darkThemeId: 'dark',
@@ -44,6 +48,8 @@ const keyOf = (principalId: string, id: string): string => `${principalId}\u0000
 
 /** Service over the `member_preferences` domain; every write is atomic and emits one change. */
 export class MemberPreferences {
+  private startingAppearance: (() => AppearancePatch) | undefined
+
   /**
    * @param domain - open storage.
    * @param announce - called after each durable write with the new revision.
@@ -62,7 +68,18 @@ export class MemberPreferences {
    */
   get(principalId: string): MemberPreferencesView {
     const row = this.domain.table('profiles').get(principalId)
-    return { ...row ?? { ...DEFAULT_PROFILE, revision: 0 }, themes: this.themesOf(principalId) }
+    return { ...row ?? { ...this.startingProfile(), revision: 0 }, themes: this.themesOf(principalId) }
+  }
+
+  /**
+   * Start members who have stored nothing from Host-wide appearance values. The first write of any preference stores
+   * them with the member's profile; {@link reset} still returns to the built-in appearance.
+   * @param read - reads the current Host-wide values; called on each read and first write.
+   * @returns the disposer that returns new members to the built-in appearance.
+   */
+  registerStartingAppearance(read: () => AppearancePatch): () => void {
+    this.startingAppearance = read
+    return () => { if (this.startingAppearance === read) this.startingAppearance = undefined }
   }
 
   /**
@@ -173,7 +190,17 @@ export class MemberPreferences {
   }
 
   private profileIn(tx: Parameters<Parameters<MemberPreferencesDomain['transaction']>[0]>[0], principalId: string): MemberProfile {
-    return tx.table('profiles').get(principalId) ?? DEFAULT_PROFILE
+    return tx.table('profiles').get(principalId) ?? this.startingProfile()
+  }
+
+  private startingProfile(): MemberProfile {
+    const patch = this.startingAppearance?.()
+    if (patch === undefined) return DEFAULT_PROFILE
+    const { appearance } = DEFAULT_PROFILE
+    return this.parse({
+      ...DEFAULT_PROFILE,
+      appearance: { ...appearance, ...patch, typography: { ...appearance.typography, ...patch.typography } },
+    })
   }
 
   private parse(value: unknown): MemberProfile {

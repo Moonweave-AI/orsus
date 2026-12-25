@@ -22,6 +22,7 @@ import type {} from '@moonweaveai/orsus-skill'
 import { registerAutonomy } from './autonomy.ts'
 import { backfillLegacyResidentPermissions, type Autonomy } from './charterAutonomy.ts'
 import { DEFAULT_TEAM_NAME } from './orgEntities.ts'
+import { followInvitations } from './invitations.ts'
 import { personEntity, registerPeople } from './people.ts'
 import { registerPurge } from './purge.ts'
 import { registerCredentials } from './credentials.ts'
@@ -201,6 +202,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerExtensionNormalizer(env, plugins, skillRegistrar, skills, {}, extensionLifecycle)
     yield registerPurge(env)
     yield registerCredentials(env, plugins)
+    yield followInvitations(ctx, domain)
     const inboxItemAgentId = (
       item: { readonly from: { readonly kind: string; readonly resident?: string }; readonly agentId?: unknown },
     ): string | undefined => {

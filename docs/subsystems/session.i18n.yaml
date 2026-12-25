@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/session.md
 /sessions:
-  en: 28fb7eb8f758fdf0
-  zh: a36d6f03e331ad86
+  en: 0914cde3ccae45f9
+  zh: 625cff52cac90ea1
 /sessions/sessioneventmap-the-event-vocabulary:
-  en: 46c1205a327f8f02
-  zh: d9d231ec1f9af140
+  en: 03b16052bed5027a
+  zh: dd6ca1b968af4f97
 /sessions/sessioneventmap-the-event-vocabulary/the-request-header-event-request-header:
-  en: 6eb931fcb2f4ab8d
-  zh: d822a83384cc1fee
+  en: 8869b5db12876f77
+  zh: fd0652341d8cf4a8
 /sessions/sessioneventmap-the-event-vocabulary/the-route-capacity-event-request-context:
-  en: 7e21ea8bcdb16b7a
-  zh: a377774d3596dbeb
+  en: 136f164f8f99f3e7
+  zh: 2e6cdc2329cfd908
 /sessions/sessionevent-t-one-log-entry:
   en: 622d333d9d903795
   zh: fdc9ee663330f01e
 /sessions/surface-types:
-  en: 55fa7be0643afc08
-  zh: 0bc544886c68cdb3
+  en: 7f492bb784d9fd22
+  zh: 41cecc31f5500cbc
 /sessions/surface-types/surfaceeventtype-the-message-producing-subset-of-event-types:
   en: 2f1b6a16a4ee7cc1
   zh: 7f16b568c4aa940f
@@ -27,11 +27,11 @@
   en: 8fcc967516a13692
   zh: d3978d3b8d02c566
 /sessions/surface-types/surfaceintent-the-parameter-to-session-append:
-  en: c65cc976acad9005
-  zh: 3efd10779881cba5
+  en: 7f43afb55de37829
+  zh: 91af8dfbce74287e
 /sessions/surface-types/plugin-owned-message-projections:
-  en: f1f73607d650620f
-  zh: b3ef72f19fb5ee3d
+  en: 596c454b8984dea0
+  zh: f9430dcf65a4ef3f
 /sessions/surface-types/sessionsurface-the-live-readonly-surface-projection:
   en: 350259099d8d60c9
   zh: 7b25db461748c04e
@@ -45,26 +45,26 @@
   en: 45d1a9ee6d610ac5
   zh: 79c061252fde4ceb
 /sessions/live-session-fork-api:
-  en: c72c73ce4b4c697c
-  zh: 8a34785a92df0ad5
+  en: 8736f47d6c476ec9
+  zh: 4f1b71fd9a4b2148
 /sessions/why-a-turn-ended-turnendreasonmap:
-  en: 966cc60273fb3911
-  zh: de5123ea9dbb0df2
+  en: 31a40a39a665bcb5
+  zh: 94dba5e65a1bd6c0
 /sessions/execution-enclosure-and-standalone-events:
-  en: 9091c5446e8cb9a2
-  zh: 04c8c4fd5d0eaefc
+  en: 3005293ea79010c4
+  zh: f8f6878cbe6013d2
 /sessions/the-end-seed-boundary-session-end-seed:
   en: 63b4059793255ca3
   zh: 6bc7891c320249f4
 /sessions/plugin-contributed-log-only-events:
-  en: 752f05985cf7555d
-  zh: 52e4e3595fa2cc4e
+  en: 3e23fe2a3c12eb7f
+  zh: f08be43f715f502d
 /sessions/plugin-contributed-log-only-events/plugin-records:
-  en: 15102fd0b937fbf3
-  zh: 37ebf1d715db097c
+  en: 09ade6ef5389a417
+  zh: 6a062de0d97e7552
 /sessions/durability-contract:
-  en: 62e3e4fbcba292a3
-  zh: cb6dcaf531621e85
+  en: 6cccd63918e19a62
+  zh: 010398b63b5052ba
 /sessions/remote-catalog-and-workspace-opening:
   en: dd27307e0d7c893c
   zh: b77d2a749b7b641c

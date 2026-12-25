@@ -6,6 +6,7 @@
     "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
   },
   "include": [
+    "src/sender.tsx",
     "src/client",
     "src/home",
     "src/inbox",
@@ -22,6 +23,7 @@
     { "path": "../../api/gateway/tsconfig.client.json" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../../client/shortcuts/tsconfig.client.json" },
     { "path": "../../client/store" },
     { "path": "../client-workspace-store" },
     { "path": "../../client/ui-approval" },

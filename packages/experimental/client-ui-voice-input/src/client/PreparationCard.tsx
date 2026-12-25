@@ -1,6 +1,8 @@
 /** Provider-owned preparation steps and persisted recognition preferences. */
 import { useEffect, useState } from 'react'
-import { Button, DisclosureRow, IconChevronDownOutlineRegular, StateDot, type StateDotState } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button, DisclosureRow, ErrorState, IconChevronDownOutlineRegular, StateDot, type StateDotState,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpeechPreparationState, SpeechProviderId, SpeechProviderView, SpeechSelectionPatch } from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import type { VoiceInputInjected } from './VoiceInput.tsx'
@@ -119,7 +121,7 @@ export function PreparationCard({ provider, connected, prepare, cancelPreparatio
       <small className={css.metric}>{t(selectedSource === '' ? 'sourceAutoHelp' : 'sourceManualHelp')}</small>
     </div>}
     <div className={css.preparationActions}>
-      {canPrepare && <Button variant="outline" size="sm" disabled={!connected || submitting}
+      {canPrepare && <Button variant="secondary" size="sm" disabled={!connected || submitting}
         onClick={() => { void run(() => selectedSource === '' ? prepare(provider.id) : prepare(provider.id, { downloadSource: selectedSource })) }}>{t(state.phase === 'unprepared' ? 'prepare' : 'retryPrepare')}</Button>}
       {preparing && state.phase !== 'waking' && <Button variant="ghost" size="sm" disabled={!connected || submitting || state.phase === 'cancelling'}
         onClick={() => { void run(() => cancelPreparation(provider.id)) }}>{t('cancelPrepare')}</Button>}
@@ -130,7 +132,8 @@ export function PreparationCard({ provider, connected, prepare, cancelPreparatio
 
 /** Recognition preferences and preparation cards shared by plugin details and Settings. */
 export function VoicePreparation({ useSpeechReadiness, ...props }: Pick<InjectFace<VoiceInputInjected>,
-  'useSpeechReadiness' | 'configure' | 'prepare' | 'cancelPreparation' | 'createRecording' | 'useMicrophoneDevice' | 'selectMicrophone'> & PropsLocale<typeof NS>) {
+  'useSpeechReadiness' | 'retryReadiness' | 'configure' | 'prepare' | 'cancelPreparation' | 'createRecording' | 'useMicrophoneDevice'
+  | 'selectMicrophone'> & PropsLocale<typeof NS>) {
   const readiness = useSpeechReadiness(value => value), catalog = readiness.catalog
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
   const configure = async (patch: SpeechSelectionPatch): Promise<void> => {
@@ -159,7 +162,9 @@ export function VoicePreparation({ useSpeechReadiness, ...props }: Pick<InjectFa
     </div>}
     {catalog?.providers.map(provider =>
       <PreparationCard key={provider.id} provider={provider} connected={readiness.connected} {...props} />)}
-    {!catalog && <p role="status">{props.t('loading')}</p>}
-    {readiness.error && <p role="alert">{props.t('failed', { message: readiness.error })}</p>}
+    {!catalog && !readiness.error && <p role="status">{props.t('loading')}</p>}
+    {!catalog && readiness.error && <ErrorState compact illustration="offline" title={props.t('unreadable.title')}
+      desc={props.t('unreadable.body', { message: readiness.error })} retryLabel={props.t('unreadable.retry')} onRetry={props.retryReadiness} />}
+    {catalog && readiness.error && <p role="alert">{props.t('failed', { message: readiness.error })}</p>}
   </div>
 }

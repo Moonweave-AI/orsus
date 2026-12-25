@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { MenuSurface, useAnchoredPosition } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconFilterOutlineRegular, MenuSurface, useAnchoredPosition, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './inspector.module.css'
 
@@ -69,21 +69,18 @@ export function TypeFilter({ value, suggest, apply, t }: InspectorTypeFilterProp
     if (selected >= 0) panel.current?.querySelectorAll<HTMLElement>('[role="option"]')[selected]?.scrollIntoView({ block: 'nearest' })
   }, [selected])
   return <>
-    <button ref={anchor} type="button" className={css.typeFilterButton} aria-label={t('filter.title')}
+    <Button ref={anchor} size="xs" variant="ghost" aria-label={t('filter.title')}
       title={value === '' ? t('filter.title') : `${t('filter.title')}: *${value}*`}
       aria-haspopup="dialog" aria-expanded={open} aria-pressed={value !== ''}
       onClick={() => {
         if (open) { close(true); return }
         setDraft(value); setResult(undefined); setActive(-1); setOpen(true)
-      }}>
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-        <path d="M2 3h12L9.5 8v5l-3-1.5V8L2 3Z" />
-      </svg>
-    </button>
+      }}
+      icon={<IconFilterOutlineRegular size={14} />} />
     {open && createPortal(<MenuSurface compact ref={panel} className={css.typeFilterPanel} role="dialog" aria-label={t('filter.title')}
       style={position ?? { left: 0, top: 0, visibility: 'hidden' }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true) }
+        if (event.key === 'Escape' && !isComposingKey(event)) { event.preventDefault(); event.stopPropagation(); close(true) }
       }}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)
@@ -95,8 +92,7 @@ export function TypeFilter({ value, suggest, apply, t }: InspectorTypeFilterProp
           aria-activedescendant={selected < 0 ? undefined : `${id}-option-${selected}`}
           placeholder={t('filter.placeholder')} onChange={(event) => { setDraft(event.currentTarget.value); setActive(-1) }}
           onKeyDown={(event) => {
-            // oxlint-disable-next-line typescript/no-deprecated -- Safari reports IME confirmation with 229 after isComposing clears.
-            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+            if (isComposingKey(event)) return
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               setActive(items.length === 0 ? -1 : selected < 0 ? event.key === 'ArrowDown' ? 0 : items.length - 1
@@ -116,9 +112,9 @@ export function TypeFilter({ value, suggest, apply, t }: InspectorTypeFilterProp
         {current?.error !== undefined ? <div role="alert">{t('filter.failed')} {current.error}</div>
           : current !== undefined && items.length === 0 && <div role="status">{t('filter.noCandidates')}</div>}
         <div className={css.typeFilterActions}>
-          <button type="button" onClick={() => { setDraft(''); setActive(-1); input.current?.focus() }}>{t('filter.clear')}</button>
-          <button type="button" onClick={() => { close(true) }}>{t('filter.cancel')}</button>
-          <button type="button" onClick={() => { commit(draft) }}>{t('filter.apply')}</button>
+          <Button size="xs" variant="ghost" onClick={() => { setDraft(''); setActive(-1); input.current?.focus() }}>{t('filter.clear')}</Button>
+          <Button size="xs" variant="ghost" onClick={() => { close(true) }}>{t('filter.cancel')}</Button>
+          <Button size="xs" variant="primary" onClick={() => { commit(draft) }}>{t('filter.apply')}</Button>
         </div>
       </div>
     </MenuSurface>, document.body)}

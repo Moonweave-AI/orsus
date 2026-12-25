@@ -11,7 +11,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-13);
 }
 

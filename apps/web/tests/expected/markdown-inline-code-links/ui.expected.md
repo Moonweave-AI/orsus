@@ -1,38 +1,41 @@
-- banner:
-  - navigation "Session hierarchy": Inline code links
-  - button "More actions"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Inline code links
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Show the local preview URL. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- heading "Inline code links" [level=2]
-- paragraph:
-  - text: "Preview:"
-  - code:
-    - link "{{linkUrl}}":
+  - text: Show the local preview URL. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - heading "Inline code links" [level=2]
+  - paragraph:
+    - text: "Preview:"
+    - code:
+      - link "{{linkUrl}}":
+        - /url: {{linkUrl}}
+  - paragraph:
+    - text: "Standard:"
+    - link "Open preview":
       - /url: {{linkUrl}}
-- paragraph:
-  - text: "Standard:"
-  - link "Open preview":
-    - /url: {{linkUrl}}
-- paragraph:
-  - text: "Command:"
-  - code: curl {{linkUrl}}
-- paragraph:
-  - text: "Unsafe:"
-  - code: javascript:alert(1)
-- paragraph: INLINE_CODE_LINK_DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps"
+  - paragraph:
+    - text: "Command:"
+    - code: curl {{linkUrl}}
+  - paragraph:
+    - text: "Unsafe:"
+    - code: javascript:alert(1)
+  - paragraph: INLINE_CODE_LINK_DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 1 step"
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

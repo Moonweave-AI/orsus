@@ -24,13 +24,15 @@ import type { DraftInitializationOptions, EmptyHeroPresentation } from '@moonwea
 import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { SessionHierarchyRegistry } from './session-hierarchy.ts'
+import { CONVERSATION_HASH, newSessionHash, opensNewSession, parseSessionRoute, sessionHash, type SessionRoute } from './session-route.ts'
 import { createWorkspaceShortcutControls } from './shortcuts.ts'
 import {
   filterWorkspacesForSpace,
-  isSessionAdmittedInSpace,
+  canStartUnfiled, isSessionAdmittedInSpace,
   WorkspaceSpaceScopeRegistry,
-  type WorkspaceSpaceScope,
+  type WorkspaceSpaceScope, formatWorkspaceDisplayLabel,
 } from './space-scope.ts'
+import type { SearchEntry } from './shortcuts.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
 
 interface MainSelection {
@@ -56,6 +58,8 @@ export interface MainConversation {
   readonly sessionId?: SessionId
   /** Heading the opener supplied instead of the Session's title. */
   readonly label?: string
+  /** Whether the address names a Session the active Space does not offer. */
+  readonly unavailable?: true
 }
 
 /** Deep-link anchor targeting one turn or matching text fragment inside a Work Session. */
@@ -82,8 +86,30 @@ export interface SessionNavigationOptions {
   readonly highlightText?: string
 }
 
+/** Workspace a New Session without an explicit one starts in. */
+export interface NewSessionTarget {
+  /** Target Workspace. */
+  readonly workspaceId: WorkspaceId
+  /** Readable Workspace name; empty while the shown Session has no Workspace and New Session starts another such Session. */
+  readonly label: string
+  /** Workspace directory; empty whenever the name is. */
+  readonly path: string
+}
+
+/** The remembered Session that was started without a Workspace. */
+export interface UnfiledSession {
+  readonly sessionId?: SessionId
+}
+
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
+  /**
+   * Workspace `startSession` uses without an explicit one: the visible Conversation's Workspace, then the one
+   * with the latest Session, then the active Space's default. Undefined while none is available. While the visible
+   * Conversation has no Workspace, the name and directory are empty and a `startSession` call without arguments starts
+   * another Session without a Workspace.
+   */
+  readonly newSessionTarget: ObservableSnapshot<NewSessionTarget | undefined>
   /** Domain-owned, authorized sidebar group paths. */
   readonly sessionHierarchy: SessionHierarchyRegistry
   /** Active Space isolation scope restricting visible Workspaces and Sessions. */
@@ -105,10 +131,17 @@ export interface UiWorkspace {
    * Use an optional palette for the existing Session search shortcut.
    * The workspace search button continues to open workspace search.
    * @param launch - open or close the palette for the current keypress.
+   * @param entry - name of what `launch` opens, shown by search buttons outside the palette; without it they keep the workspace wording.
    * @returns disposer restoring the workspace search shortcut action.
    * @throws when a launcher is already registered.
    */
-  registerSearchLauncher(launch: () => void): () => void
+  registerSearchLauncher(launch: () => void, entry?: SearchEntry): () => void
+  /** Wording for a button that opens the same search as the Session search shortcut. */
+  readonly searchEntry: ObservableSnapshot<SearchEntry | undefined>
+  /** Whether workspace search was asked for and the workspace list has not opened it yet; the sidebar then shows that list. */
+  readonly searchRequested: ObservableSnapshot<boolean>
+  /** Open the search that the Session search shortcut opens: the registered palette, else workspace search. */
+  openSearch(): void
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
@@ -154,11 +187,21 @@ export interface UiWorkspace {
   /**
    * Create a fresh Session, or reuse a blank when preparing an explicit draft. A creation the Host
    * refuses is shown through the Workspace notice and leaves the selection as it was.
-   * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
+   * @param workspaceId - explicit target; absent uses {@link newSessionTarget}.
    * @param options - initial content and the reused blank's preset; existing text or attachments
    * are preserved unless clearPreviousDraft is true.
    */
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void
+  /** The blank Session a person last started without a Workspace; it persists across reloads. */
+  readonly unfiledSession: ObservableSnapshot<UnfiledSession>
+  /**
+   * Open a blank Session that belongs to no Workspace and runs in the Host's default directory,
+   * reusing the previous one while it is still blank. A refused creation is shown through the Workspace notice.
+   * @param beforeOpen - optional synchronous preparation for the selected Session.
+   * @returns completion; a superseded request may create a Session but does not open it.
+   * @throws on failure to create or prepare the Session.
+   */
+  openUnfiledSession(beforeOpen?: (sessionId: SessionId) => void): Promise<void>
   /* jscpd:ignore-start -- these signatures match the Workspace commands, but each documents its own selection and ordering effects. */
   /**
    * Archive a Session and clear it when it is the current selection.
@@ -235,6 +278,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   readonly spaceScope: WorkspaceSpaceScopeRegistry = new WorkspaceSpaceScopeRegistry()
   /** Latest pending deep-link anchor consumed by ChatView to scroll and pulse a target turn or message. */
   readonly deepLinkAnchor = createSnapshotStore<SessionDeepLinkAnchor | null>(null)
+  readonly newSessionTarget = createSnapshotStore<NewSessionTarget | undefined>(undefined)
   private deepLinkNonce = 0
   /** Shortcut requests consumed by the workspace browser and shortcut resolver. */
   readonly shortcutControls: ReturnType<typeof createWorkspaceShortcutControls> = createWorkspaceShortcutControls()
@@ -243,8 +287,14 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   /** The Session the native Conversation shows, which its breadcrumb names. */
   readonly mainConversation = createSnapshotStore<MainConversation>({})
 
-  registerSearchLauncher(launch: () => void): () => void {
-    return this.shortcutControls.registerSearchLauncher(launch)
+  get searchEntry(): ObservableSnapshot<SearchEntry | undefined> { return this.shortcutControls.searchEntry }
+
+  get searchRequested(): ObservableSnapshot<boolean> { return this.shortcutControls.searchRequested }
+
+  openSearch(): void { this.shortcutControls.openSearch() }
+
+  registerSearchLauncher(launch: () => void, entry?: SearchEntry): () => void {
+    return this.shortcutControls.registerSearchLauncher(launch, entry)
   }
 
   /** The latest in-flight connection per Workspace; a request joins it only when both name the same preset. */
@@ -254,13 +304,25 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }>()
   private readonly lifetime = new AbortController()
   private openingWorkspace: AbortSignal | undefined
+  /** Address written for a New Session page that is still being opened. */
+  private announced: string | undefined
   private readonly blankReuseGuards = new Set<(session: SessionSummary) => boolean>()
   /** Session ids in the last ready catalog. An open Session leaves when a later catalog drops it. */
   private listedIds = new Set<SessionId>()
-  private readonly selection = createSnapshotStore<MainSelection>(
-    {}, { persist: { name: 'dsh.sessions.current' } },
+  readonly unfiledSession = createSnapshotStore<UnfiledSession>(
+    {}, { persist: { name: 'orsus.sessions.unfiled' } },
   )
+  private creatingUnfiled: Promise<SessionId> | undefined
+  private readonly selection = createSnapshotStore<MainSelection>(
+    {}, { persist: { name: 'orsus.sessions.current' } },
+  )
+  /** Whether this page opened on a new Session: its address names one, or no Session was open before. Known before any catalog arrives. */
+  readonly opensNewSession = opensNewSession(this.ctx.layout.hash?.getSnapshot(), this.selection.getSnapshot().sessionId !== undefined)
   private mainReference: SessionReference | undefined
+  /** Fragment last written for the shown Conversation. */
+  private address: string | undefined
+  /** Address chosen while startup restoration was connecting; followed when it settles. */
+  private pendingRoute: SessionRoute | undefined
 
   /**
    * @param ctx - Client root Context.
@@ -269,6 +331,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    * @param sessions - pure Session Controller.
    * @param view - the browser's viewing-store write set (one instance shared with its registration).
    * @param notify - show one notice through the Workspace notice channel.
+   * @param withdrawUndo - take down a notice that offers Undo; every action a person starts here calls it first.
    */
   constructor(
     ctx: Context,
@@ -277,6 +340,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     private readonly sessions: ISessions,
     private readonly view: Pick<WorkspaceViewStoreActions, 'pinSessionOrder'>,
     private readonly notify: (toast: RowToast) => void,
+    private readonly withdrawUndo: () => void,
   ) {
     super(ctx, 'uiWorkspace')
     ctx.effect(() => {
@@ -421,6 +485,50 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     return this.openWorkspaceSession(workspaceId, beforeOpen, options)
   }
 
+  async openUnfiledSession(beforeOpen?: (sessionId: SessionId) => void): Promise<void> {
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    this.openingWorkspace = navigation
+    const moveEntered = this.followShownDraft()
+    try {
+      const sessionId = this.reusableUnfiledSession() ?? await this.createUnfiled()
+      if (navigation.aborted) return
+      this.replaceMain(sessionId, navigation, 'reveal', (id, opening) => {
+        beforeOpen?.(id)
+        moveEntered(opening)
+      })
+    } catch (error: unknown) {
+      if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+      throw error
+    } finally {
+      if (this.openingWorkspace === navigation) this.openingWorkspace = undefined
+    }
+  }
+
+  /** Create and remember the Session; requests made before the Host answers share it. */
+  private createUnfiled(): Promise<SessionId> {
+    this.creatingUnfiled ??= this.sessions.create({}).then((sessionId) => {
+      this.unfiledSession.set({ sessionId })
+      return sessionId
+    }).finally(() => { this.creatingUnfiled = undefined })
+    return this.creatingUnfiled
+  }
+
+  /** Whether this is the remembered Session without a Workspace in a scope that lists such Sessions. */
+  private reopensUnfiled(sessionId: SessionId, scope: WorkspaceSpaceScope): boolean {
+    return sessionId === this.unfiledSession.getSnapshot().sessionId && canStartUnfiled(scope)
+  }
+
+  private reusableUnfiledSession(): SessionId | undefined {
+    const { sessionId } = this.unfiledSession.getSnapshot()
+    if (sessionId === undefined) return undefined
+    const summary = this.sessions.list.getSnapshot().byId[sessionId]
+    const { items, archivedSessionIds } = this.workspaces.list.getSnapshot()
+    if (summary === undefined || !summary.blank || archivedSessionIds.includes(sessionId)
+      || items.some(item => item.sessionIds.includes(sessionId))) return undefined
+    for (const excludes of this.blankReuseGuards) if (excludes(summary)) return undefined
+    return sessionId
+  }
+
   private async openWorkspaceSession(
     workspaceId: WorkspaceId,
     beforeOpen: ((sessionId: SessionId) => void) | undefined,
@@ -428,19 +536,61 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   ): Promise<void> {
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
     this.openingWorkspace = navigation
+    const moveEntered = this.followShownDraft()
+    this.announceNewSession(workspaceId)
     try {
       let sessionId: SessionId
       try {
         sessionId = await this.connectBlank(workspaceId, options)
       } catch (error: unknown) {
         // Startup restoration calls connectWorkspace directly and reports to the console.
-        if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+        if (!navigation.aborted) {
+          this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+          this.withdrawAnnouncement()
+        }
         throw error
       }
-      if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'reveal', beforeOpen, options)
+      if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'reveal', (id, opening) => {
+        beforeOpen?.(id)
+        moveEntered(opening)
+      }, options)
     } finally {
-      if (this.openingWorkspace === navigation) this.openingWorkspace = undefined
+      if (this.openingWorkspace === navigation) {
+        this.openingWorkspace = undefined
+        this.announced = undefined
+      }
     }
+  }
+
+  /**
+   * The shown Conversation stays usable while the Host prepares the requested Session. Text entered into its empty
+   * message field in that time is meant for the requested one.
+   * @returns an action that moves such text into the opening Session.
+   */
+  private followShownDraft(): (opening: SessionBinding) => void {
+    const conversation = this.ctx.get('conversation')
+    if (conversation === undefined || this.mainReference === undefined) return () => undefined
+    return conversation.input.followDraft(this.mainReference.binding)
+  }
+
+  /**
+   * Name the Workspace's New Session page in the address while the Host is still preparing its Session, so the address
+   * does not name the Conversation being left. A selected global panel keeps its own address.
+   */
+  private announceNewSession(workspaceId: WorkspaceId): void {
+    const { layout } = this.ctx
+    if (layout.hash === undefined || layout.panelInfo.getSnapshot().activePanelId !== null) return
+    const address = newSessionHash(workspaceId)
+    this.announced = address
+    if (layout.hash.getSnapshot() !== address) layout.setHash?.(address, 'push')
+  }
+
+  /** Return the address to the shown Conversation when the announced page could not be opened. */
+  private withdrawAnnouncement(): void {
+    const { hash } = this.ctx.layout
+    const announced = this.announced
+    this.announced = undefined
+    if (announced !== undefined && hash?.getSnapshot() === announced) this.syncAddress('replace')
   }
 
   async forkSession(
@@ -456,45 +606,65 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     })
   }
 
-  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
-    const { agentPreset, fresh, source, label, onPrepared, emptyHero, ...draftOptions } = options ?? {}
-    const initializeDraft = draftOptions.prompt !== undefined || draftOptions.clearPreviousDraft === true
+  private resolveNewSessionTarget(): WorkspaceView | undefined {
     const workspace = this.workspaces.list.getSnapshot()
     const sessions = this.sessions.list.getSnapshot()
     const scope = this.spaceScope.getSnapshot()
-    let target: WorkspaceId | undefined
-    if (workspaceId !== undefined) {
-      target = workspaceId
-    } else if (scope.activeSpaceId !== null) {
-      if (scope.defaultWorkspaceId !== null) {
-        target = scope.defaultWorkspaceId
-      } else if (scope.primarySpaceId === scope.activeSpaceId) {
-        const eligible = workspace.items.filter(item => !scope.foreignWorkspaceIds.has(item.workspaceId))
-        const current = this.mainReference?.sessionId
-        const currentWorkspaceId = current === undefined
-          ? undefined
-          : eligible.find(item => item.sessionIds.includes(current))?.workspaceId
-        const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
-          ? recentWorkspace(eligible, sessions.byId)
-          : undefined
-        target = currentWorkspaceId ?? recent
-      }
-    } else {
-      const current = this.mainReference?.sessionId
-      const currentWorkspaceId = current === undefined
-        ? undefined
-        : workspace.items.find(item => item.sessionIds.includes(current))?.workspaceId
-      const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
-        ? recentWorkspace(workspace.items, sessions.byId)
-        : undefined
-      target = currentWorkspaceId ?? recent
+    // The primary Space also lists Workspaces that belong to no Space.
+    const eligible = scope.activeSpaceId !== null && scope.primarySpaceId === scope.activeSpaceId
+      ? workspace.items.filter(item => !scope.foreignWorkspaceIds.has(item.workspaceId))
+      : filterWorkspacesForSpace(workspace.items, scope)
+    const current = this.ctx.layout.panelInfo.getSnapshot().activePanelId === null ? this.mainReference?.sessionId : undefined
+    const showing = current === undefined ? undefined : eligible.find(item => item.sessionIds.includes(current))
+    if (showing !== undefined) return showing
+    const recent = workspace.phase === 'ready' && sessions.phase === 'ready' ? recentWorkspace(eligible, sessions.byId) : undefined
+    return recent ?? workspace.items.find(item => item.workspaceId === scope.defaultWorkspaceId)
+  }
+
+  /** Whether the visible Conversation has no Workspace and the active scope can start another such Session. */
+  private showsUnfiled(): boolean {
+    const current = this.ctx.layout.panelInfo.getSnapshot().activePanelId === null ? this.mainReference?.sessionId : undefined
+    const { items, phase } = this.workspaces.list.getSnapshot()
+    if (current === undefined || phase !== 'ready' || !canStartUnfiled(this.spaceScope.getSnapshot())) return false
+    const summary = this.sessions.list.getSnapshot().byId[current]
+    if (summary === undefined || summary.origin === 'subagent' || items.some(item => item.sessionIds.includes(current))) return false
+    // A new Session can be listed before its Workspace names it as a member; its directory names the Workspace then.
+    return current === this.unfiledSession.getSnapshot().sessionId || !items.some(item => item.path === summary.cwd)
+  }
+
+  /** Publish the New Session target after any of its inputs changes. */
+  private syncNewSessionTarget(): void {
+    const target = this.resolveNewSessionTarget()
+    const previous = this.newSessionTarget.getSnapshot()
+    if (target === undefined) {
+      if (previous !== undefined) this.newSessionTarget.set(undefined)
+      return
     }
+    const { activeSpaceTitle } = this.spaceScope.getSnapshot()
+    const unfiled = this.showsUnfiled()
+    const label = unfiled
+      ? ''
+      : formatWorkspaceDisplayLabel(target.title, this.ctx.locale.bind('workspace')('workspace.defaultName'), activeSpaceTitle)
+    const path = unfiled ? '' : target.path
+    if (previous?.workspaceId === target.workspaceId && previous.label === label && previous.path === path) return
+    this.newSessionTarget.set({ workspaceId: target.workspaceId, label, path })
+  }
+
+  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+    if (workspaceId === undefined && options === undefined && this.showsUnfiled()
+      && this.resolveNewSessionTarget() !== undefined) {
+      void this.openUnfiledSession().catch((reason: unknown) => { console.warn('new session failed:', reason) })
+      return
+    }
+    const { agentPreset, fresh, source, label, onPrepared, emptyHero, ...draftOptions } = options ?? {}
+    const initializeDraft = draftOptions.prompt !== undefined || draftOptions.clearPreviousDraft === true
+    const target = workspaceId ?? this.resolveNewSessionTarget()?.workspaceId
     if (target === undefined) {
       if (initializeDraft || onPrepared !== undefined || emptyHero !== undefined) {
         this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
         return
       }
-      this.clearMain()
+      this.clearMain('reveal')
       return
     }
     const beforeOpen = initializeDraft || onPrepared !== undefined || emptyHero !== undefined ? (id: SessionId): void => {
@@ -536,20 +706,25 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   async archiveSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<void> {
+    this.withdrawUndo()
     await this.workspaces.archiveSession(sessionId, options)
-    if (this.mainReference?.sessionId === sessionId) this.clearMain()
+    // An open Session stays in view, read-only; an archived blank one has nothing to read.
+    if (this.mainReference?.sessionId === sessionId) this.clearArchivedCurrent()
   }
 
   async deleteSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<void> {
+    this.withdrawUndo()
     await this.workspaces.deleteSession(sessionId, options)
     if (this.mainReference?.sessionId === sessionId) this.clearMain()
   }
 
   async unarchiveSession(sessionId: SessionId): Promise<void> {
+    this.withdrawUndo()
     await this.workspaces.unarchiveSession(sessionId)
   }
 
   async pinSession(sessionId: SessionId): Promise<void> {
+    this.withdrawUndo()
     await this.workspaces.pinSession(sessionId)
     const { items, pinnedSessionIds, archivedSessionIds } = this.workspaces.list.getSnapshot()
     this.view.pinSessionOrder(
@@ -560,6 +735,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   async unpinSession(sessionId: SessionId): Promise<void> {
+    this.withdrawUndo()
     await this.workspaces.unpinSession(sessionId)
   }
 
@@ -585,6 +761,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     let initial: 'waiting' | 'connecting' | 'done' = 'waiting'
     let lastActiveSpaceId: string | null = this.spaceScope.getSnapshot().activeSpaceId
     let clearedBySpaceSwitch = false
+    let catalogChanged = false
+    const { hash } = this.ctx.layout
     const isSelectedAdmitted = (scope: WorkspaceSpaceScope): boolean => {
       const current = this.mainReference?.sessionId
       if (current === undefined || scope.activeSpaceId === null) return true
@@ -604,7 +782,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       if (this.mainReference !== undefined && !isSelectedAdmitted(nextScope)) {
         clearedBySpaceSwitch = true
         initial = 'done'
-        this.clearMainSelection(false)
+        this.clearMain('keep-address')
+        this.syncAddress('replace')
       }
     }
     const reconcile = (): void => {
@@ -626,6 +805,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       else if (initial === 'done' && !clearedBySpaceSwitch && this.mainReference === undefined && sessions.phase === 'ready' && hasVisibleSessions) {
         initial = 'waiting'
       }
+      if (initial === 'connecting') catalogChanged = true
       if (initial !== 'waiting') return
       if (workspace.phase !== 'ready' || sessions.phase !== 'ready') return
       if (this.mainReference !== undefined) {
@@ -634,11 +814,19 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       }
       if (this.openingWorkspace?.aborted === false) return
       initial = 'connecting'
+      catalogChanged = false
       void this.restoreSelection(workspace, sessions).then(
-        () => { initial = 'done' },
+        () => {
+          initial = 'done'
+          const route = this.pendingRoute
+          this.pendingRoute = undefined
+          if (route !== undefined) this.followRoute(route)
+          else if (catalogChanged && this.mainConversation.getSnapshot().unavailable === true) reconcile()
+        },
         (reason: unknown) => {
           if (this.lifetime.signal.aborted) return
           initial = 'waiting'
+          this.pendingRoute = undefined
           console.warn('initial Session restoration failed:', reason)
         },
       )
@@ -648,8 +836,28 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const disposeSessions = this.sessions.list.subscribe(reconcile)
     const disposeSpaceScope = this.spaceScope.subscribe(handleSpaceScopeChange)
     reconcile()
+    const disposeRoute = hash?.subscribe(() => {
+      const route = parseSessionRoute(hash.getSnapshot())
+      if (initial === 'done') this.followRoute(route)
+      else if (initial === 'connecting' && hash.getSnapshot() !== this.address && hash.getSnapshot() !== this.announced) {
+        this.pendingRoute = route
+      }
+    })
+    // A blank Session's address names its Workspace until the first message gives the Session its own.
+    // A new Session can be listed before its Workspace names it as a member, so both catalogs re-address.
+    const disposeAddress = [this.sessions.list, this.workspaces.list].map(source => source.subscribe(() => {
+      if (hash !== undefined && this.address !== undefined && hash.getSnapshot() === this.address) this.syncAddress('replace')
+    }))
+    const syncTarget = (): void => { this.syncNewSessionTarget() }
+    const disposeTarget = [
+      this.workspaces.list, this.sessions.list, this.spaceScope, this.mainConversation, this.ctx.layout.panelInfo, this.ctx.locale,
+    ].map(source => source.subscribe(syncTarget))
+    syncTarget()
     return () => {
       this.lifetime.abort()
+      for (const dispose of disposeTarget) dispose()
+      for (const dispose of disposeAddress) dispose()
+      disposeRoute?.()
       disposeSpaceScope()
       disposeSessions()
       disposeWorkspaces()
@@ -660,6 +868,19 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const scope = this.spaceScope.getSnapshot()
     const scopedWorkspaces = filterWorkspacesForSpace(workspaces.items, scope)
     const saved = this.selection.getSnapshot()
+    const route = parseSessionRoute(this.ctx.layout.hash?.getSnapshot() ?? '')
+    if (route?.kind === 'session' && route.id !== saved.sessionId) {
+      this.openRoutedSession(route.id, 'preserve')
+      return
+    }
+    const routed = route?.kind === 'new' ? scopedWorkspaces.find(item => item.workspaceId === route.workspaceId) : undefined
+    if (routed !== undefined && !(saved.sessionId !== undefined && routed.sessionIds.includes(saved.sessionId)
+      && sessions.byId[saved.sessionId]?.blank === true)) {
+      const opening = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+      const blank = await this.connectWorkspace(routed.workspaceId)
+      if (!opening.aborted) this.replaceMain(blank, opening, 'preserve')
+      return
+    }
     if (saved.subagentAddress !== undefined) {
       if (scope.activeSpaceId === null
         || isSessionAdmittedInSpace(saved.subagentAddress.parentSessionId, sessions, workspaces.items, scope)) {
@@ -668,8 +889,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       }
     }
     const rawSummary = saved.sessionId === undefined ? undefined : sessions.byId[saved.sessionId]
+    // A blank Session without a Workspace is not listed in a Space; the person's own choice still reopens it.
     const summary = rawSummary !== undefined
-      && (scope.activeSpaceId === null || isSessionAdmittedInSpace(rawSummary.id, sessions, workspaces.items, scope))
+      && (scope.activeSpaceId === null || isSessionAdmittedInSpace(rawSummary.id, sessions, workspaces.items, scope)
+        || this.reopensUnfiled(rawSummary.id, scope))
       ? rawSummary
       : undefined
     const workspace = summary === undefined ? undefined
@@ -687,7 +910,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     let target = workspace?.workspaceId
       ?? (scope.activeSpaceId !== null
         ? (scope.defaultWorkspaceId ?? undefined)
-        : recentWorkspace(scopedWorkspaces, sessions.byId))
+        : recentWorkspace(scopedWorkspaces, sessions.byId)?.workspaceId)
     if (target === undefined && scope.activeSpaceId === null && workspaces.items.length === 0 && sessions.ids.length === 0) {
       const prepared = await this.initializeDefaultWorkspace(navigation)
       if (navigation.aborted) return
@@ -727,41 +950,112 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     return true
   }
 
-  /** @returns true when an archived current selection was cleared. */
+  /** @returns true when the current selection was a blank Session that got archived and was cleared. */
   private clearArchivedCurrent(): boolean {
     const current = this.mainReference?.sessionId
     if (current === undefined
-      || !this.workspaces.list.getSnapshot().archivedSessionIds.includes(current)) return false
+      || !this.workspaces.list.getSnapshot().archivedSessionIds.includes(current)
+      || this.sessions.list.getSnapshot().byId[current]?.blank !== true) return false
     this.clearMain()
     return true
   }
 
-  private clearMain(): void {
-    this.clearMainSelection(true)
-  }
-
-  private clearMainSelection(revealEmptyConversation: boolean): void {
+  /**
+   * Leave the open Session.
+   * @param panel - `preserve` keeps a selected page in front, `reveal` shows the empty Conversation, and
+   * `keep-address` also leaves the address as it is.
+   * @param conversation - what the Conversation reports instead of a Session.
+   */
+  private clearMain(panel: 'reveal' | 'preserve' | 'keep-address' = 'preserve', conversation: MainConversation = {}): void {
     const previous = this.mainReference
     this.mainReference = undefined
     this.selection.set({})
     this.conversationSource.set(undefined)
-    this.mainConversation.set({})
+    this.mainConversation.set(conversation)
+    if (panel === 'reveal') this.ctx.layout.selectPanel(null)
+    if (panel !== 'keep-address') this.syncAddress('replace')
+    // A release updates the Session catalog, which restores what the address names, so the address changes first.
     previous?.release()
-    if (revealEmptyConversation) this.ctx.layout.selectPanel(null)
+  }
+
+  /** Fragment of the shown Conversation. */
+  private currentAddress(): string {
+    const current = this.mainReference?.sessionId
+    if (current === undefined) return CONVERSATION_HASH
+    const summary = this.sessions.list.getSnapshot().byId[current]
+    const { items } = this.workspaces.list.getSnapshot()
+    // A new Session can be listed before its Workspace names it as a member; its directory names the Workspace then.
+    const workspace = summary?.blank === true
+      ? items.find(item => item.sessionIds.includes(current))
+        ?? (current === this.unfiledSession.getSnapshot().sessionId ? undefined : items.find(item => item.path === summary.cwd))
+      : undefined
+    return workspace === undefined ? sessionHash(current) : newSessionHash(workspace.workspaceId)
+  }
+
+  /** Name the shown Conversation in the address; an unavailable Session and a pending route keep the address that named them. */
+  private syncAddress(mode: 'push' | 'replace'): void {
+    const { layout } = this.ctx
+    if (layout.hash === undefined || this.pendingRoute !== undefined || layout.panelInfo.getSnapshot().activePanelId !== null
+      || this.mainConversation.getSnapshot().unavailable === true) return
+    const address = this.currentAddress()
+    this.address = address
+    if (layout.hash.getSnapshot() !== address) layout.setHash?.(address, mode)
+  }
+
+  /** Show what a changed address names; an address that already describes the Conversation changes nothing. */
+  private followRoute(route: SessionRoute | undefined): void {
+    if (route === undefined || this.lifetime.signal.aborted) return
+    // The address a running Workspace open wrote is not a request to open it again.
+    if (this.announced !== undefined && this.ctx.layout.hash?.getSnapshot() === this.announced) return
+    const { unavailable } = this.mainConversation.getSnapshot()
+    if (route.kind === 'conversation') {
+      if (unavailable === true) this.mainConversation.set({})
+      this.syncAddress('replace')
+      return
+    }
+    if (unavailable !== true && this.ctx.layout.hash?.getSnapshot() === this.currentAddress()) {
+      this.syncAddress('replace')
+      return
+    }
+    if (route.kind === 'session') this.openRoutedSession(route.id, 'reveal')
+    else this.startSession(this.workspaces.list.getSnapshot().items.find(item => item.workspaceId === route.workspaceId)?.workspaceId)
+  }
+
+  /** Open an addressed Session, or report that the active Space does not offer it. */
+  private openRoutedSession(id: string, panel: 'reveal' | 'preserve'): void {
+    const sessions = this.sessions.list.getSnapshot()
+    const { items } = this.workspaces.list.getSnapshot()
+    const scope = this.spaceScope.getSnapshot()
+    const sessionId = sessions.ids.find(item => item === id)
+    if (sessionId !== undefined
+      && (scope.activeSpaceId === null || isSessionAdmittedInSpace(sessionId, sessions, items, scope, true)
+        || this.reopensUnfiled(sessionId, scope))) {
+      this.replaceMain(sessionId, this.lifetime.signal, panel)
+      return
+    }
+    const subagent = this.sessions.subagentAddress(id as SessionId)
+    if (subagent !== undefined
+      && (scope.activeSpaceId === null || isSessionAdmittedInSpace(subagent.parentSessionId, sessions, items, scope, true))) {
+      this.replaceMain(subagent, this.lifetime.signal, panel)
+      return
+    }
+    // Catalog changes repeat the lookup; the notice that is already shown stays mounted.
+    if (this.mainConversation.getSnapshot().unavailable !== true) this.clearMain('keep-address', { unavailable: true })
+    if (panel === 'reveal') this.ctx.layout.selectPanel(null)
   }
 
   private replaceMain(
     target: SessionTarget,
     signal: AbortSignal,
     panel: 'reveal' | 'preserve',
-    beforeOpen?: (sessionId: SessionId) => void,
+    beforeOpen?: (sessionId: SessionId, opening: SessionBinding) => void,
     options?: SessionNavigationOptions,
   ): void {
     signal.throwIfAborted()
     const reference = this.sessions.retain(target, { source: 'mainView' })
     try {
       signal.throwIfAborted()
-      beforeOpen?.(reference.sessionId)
+      beforeOpen?.(reference.sessionId, reference.binding)
       if (signal.aborted) {
         reference.release()
         return
@@ -782,9 +1076,12 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     try {
       const label = options?.label
       this.mainConversation.set({ sessionId: reference.sessionId, ...label === undefined ? {} : { label } })
+      const shown = this.ctx.layout.panelInfo.getSnapshot().activePanelId === null
       if (panel === 'reveal') this.ctx.layout.selectPanel(null)
-      // A background selection changes the return control only while the Conversation is shown.
-      else if (this.ctx.layout.panelInfo.getSnapshot().activePanelId !== null) return
+      // A background selection changes the address and return control only while the Conversation is shown.
+      else if (!shown) return
+      // Leaving another panel already added a history entry.
+      this.syncAddress(panel === 'reveal' && shown ? 'push' : 'replace')
       this.conversationSource.set(options?.source)
     } finally {
       previous?.release()
@@ -816,18 +1113,18 @@ function creationFailureMessage(error: unknown): string {
 function recentWorkspace(
   workspaces: readonly WorkspaceView[],
   sessions: SessionListState['byId'],
-): WorkspaceId | undefined {
-  let selected: WorkspaceId | undefined
+): WorkspaceView | undefined {
+  let selected: WorkspaceView | undefined
   let selectedTime = Number.NEGATIVE_INFINITY
   for (const workspace of workspaces) {
     let latest = Number.NEGATIVE_INFINITY
     for (const sessionId of workspace.sessionIds) {
       const session = sessions[sessionId]
-      if (session !== undefined) latest = Math.max(latest, session.updatedAt)
+      if (session !== undefined && !session.blank) latest = Math.max(latest, session.updatedAt)
     }
     if (latest === Number.NEGATIVE_INFINITY) latest = Date.parse(workspace.createdAt)
     if (selected === undefined || latest > selectedTime) {
-      selected = workspace.workspaceId
+      selected = workspace
       selectedTime = latest
     }
   }

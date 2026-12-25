@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/llm-streaming.md
 /llm-streaming:
-  en: 989057ec9786a505
-  zh: 03e20367da473086
+  en: 8222dca876ff81fc
+  zh: f7916d723e4c548c
 /llm-streaming/content-blocks-and-messages:
-  en: 365ecc228f756098
-  zh: 396e68661a789854
+  en: 182b2cf2a32b6974
+  zh: f2a6e98463d4aaf9
 /llm-streaming/streamchunk-the-raw-protocol:
   en: a18fe401763efde4
   zh: ef59a76d9c694654
 /llm-streaming/compact-assistant-streams:
-  en: a2d35127e0b8ca72
-  zh: fb1ba6e5a69adef7
+  en: a5abf706749a68db
+  zh: 3e4f406108551c9b
 /llm-streaming/llmfailure:
   en: 13415501869b4ca9
   zh: 723c7533cce3d1d6
@@ -21,11 +21,11 @@
   en: b59c19ae8f23aaec
   zh: b35b6f075fe20f60
 /llm-streaming/the-adapter-contract:
-  en: 726aec523a56c6b3
-  zh: f9e7c5331228591d
+  en: ba88a65d62bde8dd
+  zh: 304609befb4f94b0
 /llm-streaming/resolvedretrypolicy:
-  en: cbab49d689311d4d
-  zh: 76246140eabaa55e
+  en: b734e51af354464a
+  zh: 05f4c991f9bba726
 /llm-streaming/appidentity-app-attribution:
   en: e053f18c7dc070a8
   zh: 90ded9a892ed2fd5
@@ -36,14 +36,14 @@
   en: 58dec2259b0b1c6f
   zh: fc99fe965acaabf3
 /llm-streaming/the-model-request:
-  en: c9a703b3fc3bce97
-  zh: 7fbe0958c4306370
+  en: f12f49196073246d
+  zh: 9ca9cc79ac1f2fa3
 /llm-streaming/the-model-request/the-request-envelope-llmcallconfig-and-the-logged-header:
-  en: f2e6932e211f179b
-  zh: 75112586a6f3f4aa
+  en: 8764e4e690e6a7c0
+  zh: 4ff910d3747f1cfe
 /llm-streaming/official-orsus-request-extensions:
-  en: a5022b5b311abfb6
-  zh: dcc131a15f5a22f0
+  en: d1728204d8bf2183
+  zh: 542608545c3ee9f7
 /llm-streaming/service-and-provider-contracts:
-  en: 8dc79d4cc82824c2
-  zh: 3ebabd3a117ad717
+  en: 79d8ce647f6abe06
+  zh: 7aac5b174e808597

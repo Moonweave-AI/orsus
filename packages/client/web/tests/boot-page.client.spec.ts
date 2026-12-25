@@ -13,7 +13,7 @@ function mount() {
 describe('BootPage', () => {
   it('draws the loading skeleton before any plugin state arrives', () => {
     const { el } = mount()
-    expect(el.firstElementChild?.getAttribute('data-dsh-boot')).toBe('')
+    expect(el.firstElementChild?.getAttribute('data-orsus-boot')).toBe('')
     expect(el.textContent).toContain('ORSUS')
     expect(el.textContent).toContain('Loading plugins…')
   })
@@ -21,12 +21,12 @@ describe('BootPage', () => {
   it('keeps loading while entries are active or loading', () => {
     const { el, page } = mount()
     page.setTotal(2)
-    const spinner = el.querySelector<HTMLElement>('[data-dsh-boot-spinner]')
+    const spinner = el.querySelector<HTMLElement>('[data-orsus-boot-spinner]')
     expect(spinner?.style.getPropertyValue('--dsw-boot-arc')).toBe('72deg')
     page.setState('a', 'active')
     expect(spinner?.style.getPropertyValue('--dsw-boot-arc')).toBe('180deg')
     page.setState('b', 'loading')
-    expect(el.querySelector('[data-dsh-boot-spinner]')).toBe(spinner)
+    expect(el.querySelector('[data-orsus-boot-spinner]')).toBe(spinner)
     page.setState('b', 'active')
     expect(spinner?.style.getPropertyValue('--dsw-boot-arc')).toBe('288deg')
     expect(el.textContent).toContain('Loading plugins…')

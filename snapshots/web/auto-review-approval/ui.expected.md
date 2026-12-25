@@ -1,53 +1,57 @@
 ## Collapsed
 
-- banner:
-  - navigation "Session hierarchy": {{workspace}}
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": New session
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Clean up the stale build log. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools" [expanded]
-- text: Failed
-- 'button "Tool call Error: the user rejected tool \"mystery\""'
-- text: Failed
-- 'button "Tool call Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable"'
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps"
+  - text: Clean up the stale build log. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 2 tools · 2 failed {{duration}}" [expanded]
+  - text: Failed
+  - 'button "Tool call Error: the user rejected tool \"mystery\" Failed {{duration}}"'
+  - text: Failed
+  - 'button "Tool call Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable Failed {{duration}}"'
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 2 steps"
+  - 'button "Access mode, current: Auto review (From workspace default)"': Auto review
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
 
 ## Expanded
 
-- banner:
-  - navigation "Session hierarchy": {{workspace}}
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": New session
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Clean up the stale build log. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools" [expanded]
-- text: Failed
-- 'button "Tool call Error: the user rejected tool \"mystery\"" [expanded]'
-- text: "IN { \"target\": \"old-build.log\" } OUT Error: the user rejected tool \"mystery\""
-- button "Inspect"
-- text: Failed
-- 'button "Tool call Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable" [expanded]'
-- text: "IN { \"target\": \"notes.txt\" } OUT Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable"
-- button "Inspect"
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps"
+  - text: Clean up the stale build log. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 2 tools · 2 failed {{duration}}" [expanded]
+  - text: Failed
+  - 'button "Tool call Error: the user rejected tool \"mystery\" Failed {{duration}}" [expanded]'
+  - text: "IN { \"target\": \"old-build.log\" } OUT Error: the user rejected tool \"mystery\""
+  - button "Inspect"
+  - text: Failed
+  - 'button "Tool call Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable Failed {{duration}}" [expanded]'
+  - text: "IN { \"target\": \"notes.txt\" } OUT Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable"
+  - button "Inspect"
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 2 steps"
+  - 'button "Access mode, current: Auto review (From workspace default)"': Auto review
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

@@ -1,24 +1,33 @@
-/** Header seat of the Session chrome: Plan/Output floating panels and distinct Grants and Branches popovers. */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+/** Session controls for the header and composer footer. */
+import { isSpaceViewer } from './SessionApprovalBar.tsx'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChecklistOutlineRegular, kit, useDismissOnOutsidePointer, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { KeyRound } from 'lucide-react'
+import {
+  Button, IconBranchOutlineMedium, IconCheckOutlineMedium, IconHistoryOutlineRegular, kit, useAnchoredPosition, useDismissOnOutsidePointer,
+  IconCopyOutlineRegular, IconGitCompareOutlineRegular, writeClipboard,
+  isComposingKey, Skeleton,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {
-  ConversationNode, ConversationSnapshot, RunningToolCall, ToolResultNode,
+  ConversationNode, ConversationSnapshot, RunningToolCall,
 } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { formatReadableSessionTitle, type SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { KindView } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
+import type { AllowanceEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { SessionContainer, SessionPluginItem } from './container.ts'
-import { CheckpointList } from './CheckpointList.tsx'
+import { checkpointFailure } from './checkpoint-failure.ts'
+import { FullAccessConfirmation } from './FullAccessConfirmation.tsx'
 import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from './GrantsPopover.tsx'
-import { BUILTIN_SESSION_AGENT_ID, resolveSessionAgent, runWithActionErrorToast, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
+import {
+  resolveSessionAgent, runWithActionErrorToast, type SessionAgentSelectionStore, type WorkspaceAgentOption,
+} from './SessionAgentSeat.tsx'
 import type { SessionTranslate } from './translate.ts'
+import { WorktreeDialogs, WorktreeRows, worktreeFailure, type WorktreeDialog } from './WorktreeSection.tsx'
+import type { WorktreeAction, WorktreeClient, WorktreeResult, WorktreeState } from './worktrees.ts'
 import css from './SessionPanel.module.css'
 
-const MAX_OUTPUT_LINES = 200
-const SHELL_TOOL_NAMES = new Set(['bash', 'pwsh'])
 const READ_TOOL_NAMES = new Set([
   'read', 'read_file', 'glob', 'grep', 'workspace_list', 'workspace_get', 'workspace_activity',
   'web_fetch', 'feed_list', 'feed_read', 'mcp_read_resource',
@@ -58,74 +67,10 @@ function assistantTextLength(nodes: readonly ConversationNode[] | undefined): nu
   return 0
 }
 
-function TerminalGlyph({ size = 16 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polyline points="4 17 10 11 4 5" />
-      <line x1="12" x2="20" y1="19" y2="19" />
-    </svg>
-  )
-}
-
-function KeyRound({ size = 15 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
-      <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
-    </svg>
-  )
-}
-
-function GitBranch({ size = 12 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <line x1="6" x2="6" y1="3" y2="15" />
-      <circle cx="18" cy="6" r="3" />
-      <circle cx="6" cy="18" r="3" />
-      <path d="M18 9a9 9 0 0 1-9 9" />
-    </svg>
-  )
-}
-
-function ChevronDown({ size = 12 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  )
-}
-
-function CheckGlyph({ size = 14 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  )
-}
-
-function CopyGlyph({ size = 13 }: { readonly size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-    </svg>
-  )
-}
-
-interface PlanStep {
-  readonly content: string
-  readonly status: 'pending' | 'in_progress' | 'completed'
-}
 
 interface ChatLegacySlice {
   readonly nodes: readonly ConversationNode[]
   readonly runningCalls: readonly RunningToolCall[]
-}
-
-interface LatestOutput {
-  readonly status: 'running' | 'done' | 'failed'
-  readonly command: string
-  readonly text: string
 }
 
 interface LineageBranch {
@@ -140,20 +85,6 @@ function readChatLegacy(snapshot: ConversationSnapshot): ChatLegacySlice | undef
   return (snapshot.views.get('chat') as { readonly legacy?: ChatLegacySlice } | undefined)?.legacy
 }
 
-function parsePlanSteps(value: unknown): readonly PlanStep[] {
-  if (!Array.isArray(value)) return []
-  const steps: PlanStep[] = []
-  for (const item of value) {
-    if (typeof item !== 'object' || item === null) continue
-    const candidate = item as { readonly content?: unknown; readonly status?: unknown }
-    if (typeof candidate.content !== 'string' || candidate.content.trim() === '') continue
-    const status = candidate.status === 'completed' || candidate.status === 'in_progress'
-      ? candidate.status
-      : 'pending'
-    steps.push({ content: candidate.content, status })
-  }
-  return steps
-}
 
 function readPermissionPreset(value: unknown): string | undefined {
   if (typeof value !== 'object' || value === null) return undefined
@@ -161,61 +92,6 @@ function readPermissionPreset(value: unknown): string | undefined {
   return typeof current === 'string' && current !== '' ? current : undefined
 }
 
-function commandOfCall(call: ToolResultNode | RunningToolCall): string {
-  const fromArgs = typeof (call.args as typeof call.args | undefined)?.text === 'function' ? call.args.text('command') : undefined
-  if (fromArgs !== undefined && fromArgs.trim() !== '') return fromArgs.trim()
-  if ('call' in call && call.call !== null) {
-    try {
-      const parsed = JSON.parse(call.call.argsRaw) as { readonly command?: unknown }
-      if (typeof parsed.command === 'string' && parsed.command.trim() !== '') return parsed.command.trim()
-    } catch {
-      // Malformed or partial JSON falls back to the tool name.
-    }
-  }
-  return call.name || 'tool'
-}
-
-function textOfToolResult(node: ToolResultNode): string {
-  const parts: string[] = []
-  for (const block of node.content) {
-    if (block.type === 'text' && block.text !== '') parts.push(block.text)
-  }
-  return parts.join('\n')
-}
-
-function tailLines(text: string): string {
-  const lines = text.split(/\r?\n/u)
-  return lines.length > MAX_OUTPUT_LINES ? lines.slice(-MAX_OUTPUT_LINES).join('\n') : text
-}
-
-function deriveLatestOutput(slice: ChatLegacySlice | undefined): LatestOutput | null {
-  if (slice === undefined) return null
-  for (let i = slice.runningCalls.length - 1; i >= 0; i -= 1) {
-    const running = slice.runningCalls[i]
-    if (running !== undefined && SHELL_TOOL_NAMES.has(running.name)) {
-      return { status: 'running', command: commandOfCall(running), text: '' }
-    }
-  }
-  let fallbackResult: LatestOutput | null = null
-  for (let i = slice.nodes.length - 1; i >= 0; i -= 1) {
-    const node = slice.nodes[i]
-    if (node === undefined || node.kind !== 'tool-result') continue
-    const text = tailLines(textOfToolResult(node))
-    const entry: LatestOutput = {
-      status: node.isError ? 'failed' : 'done',
-      command: commandOfCall(node),
-      text,
-    }
-    if (SHELL_TOOL_NAMES.has(node.name)) return entry
-    if (fallbackResult === null && text !== '') fallbackResult = entry
-  }
-  if (fallbackResult !== null) return fallbackResult
-  const lastRunning = slice.runningCalls.at(-1)
-  if (lastRunning !== undefined) {
-    return { status: 'running', command: commandOfCall(lastRunning), text: '' }
-  }
-  return null
-}
 
 function lineageRootOf(
   byId: Readonly<Record<SessionId, SessionSummary>>,
@@ -314,12 +190,12 @@ type EnrichedPerson = PersonEntity & {
 
 /** Props of {@link SessionChrome}: the seat's runtime props, container hook selectors, navigation callbacks, and translator. */
 export type SessionChromeProps =
-  & Pick<PropsRuntime<'conversation.session.header.utilities'>, 'sessionId' | 'useSession' | 'useSessions' | 'useProjection' | 'useConversation'>
+  & Pick<PropsRuntime<'conversation.composer.location'>, 'sessionId' | 'useSession' | 'useSessions' | 'useProjection' | 'useConversation'
+    | 'projectGit' | 'projectGitUnavailable' | 'refreshProjectGit'>
   & Pick<SessionContainer, 'act'>
   & {
-    readonly useSessionStatus?: PropsRuntime<'conversation.session.header.utilities'>['useSessionStatus'] | undefined
+    readonly useSessionStatus?: PropsRuntime<'conversation.composer.location'>['useSessionStatus'] | undefined
     readonly useWorkSessions: <T>(select: (view: KindView<SessionEntity>) => T) => T
-    readonly useCheckpoints: <T>(select: (items: readonly CheckpointEntity[]) => T) => T
     readonly useAllowances: <T>(select: (items: readonly AllowanceEntity[]) => T) => T
     readonly usePeople: <T>(select: (items: readonly PersonEntity[]) => T) => T
     readonly usePlugins?: (<T>(select: (items: readonly SessionPluginItem[]) => T) => T) | undefined
@@ -327,6 +203,12 @@ export type SessionChromeProps =
     readonly openAgentPermissions?: ((agentId: string) => void) | undefined
     readonly openSession?: (sessionId: SessionId) => void
     readonly forkSession?: (sessionId: SessionId) => Promise<void> | void
+    /** Show the Session's changes in the right sidebar's Review tab. */
+    readonly reviewChanges?: (sessionId: SessionId) => void
+    /** Worktree states per Session and the commands that change them; without them the branch menu has no worktree rows. */
+    readonly useWorktrees?: (<T>(select: (states: ReadonlyMap<string, WorktreeState>) => T) => T) | undefined
+    readonly refreshWorktree?: ((sessionId: string) => void) | undefined
+    readonly runWorktree?: WorktreeClient['run'] | undefined
     readonly selection?: SessionAgentSelectionStore
     readonly t: SessionTranslate
   }
@@ -341,109 +223,75 @@ export function workSessionOf(items: readonly SessionEntity[], sessionId: string
   return items.find(item => item.sessionId === sessionId)
 }
 
-function PlanFloatBody({ steps, t }: { readonly steps: readonly PlanStep[]; readonly t: SessionTranslate }): ReactNode {
-  if (steps.length === 0) return <div className={css.floatEmpty}>{t('noPlanYet')}</div>
-  const doneCount = steps.filter(step => step.status === 'completed').length
-  const percent = Math.round((doneCount / steps.length) * 100)
-  return (
-    <div className={css.planBody}>
-      <div
-        className={css.planBar}
-        role="progressbar"
-        aria-label={t('planProgress', { done: doneCount, total: steps.length })}
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <i className={css.planBarFill} style={{ width: `${percent}%` }} />
-      </div>
-      {steps.map((step, index) => (
-        <div className={css.planStep} data-s={step.status} key={`${step.content}-${index}`}>
-          <span className={css.planStepIcon}>
-            {step.status === 'completed'
-              ? <span className={css.planCheck}><CheckGlyph size={14} /></span>
-              : step.status === 'in_progress'
-                ? <span className={css.planDot} />
-                : <span className={css.planCirc} />}
-          </span>
-          <span className={css.planStepTitle}>{step.content}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
 
-function OutputFloatBody({ output, t }: { readonly output: LatestOutput | null; readonly t: SessionTranslate }): ReactNode {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = window.setTimeout(() => { setCopied(false) }, 1500)
-    return () => { window.clearTimeout(timer) }
-  }, [copied])
-  if (output === null) return <div className={css.floatEmpty}>{t('noOutputYet')}</div>
-  const badgeTone = output.status === 'failed' ? 'danger' : output.status === 'running' ? 'info' : 'success'
-  const badgeLabel = output.status === 'failed' ? t('failed') : output.status === 'running' ? t('running') : t('done')
-  const copy = (): void => {
-    const payload = output.text !== '' ? output.text : output.command
-    const { clipboard } = navigator as { readonly clipboard?: Clipboard }
-    if (clipboard !== undefined) {
-      void clipboard.writeText(payload).catch(() => undefined)
-    }
-    setCopied(true)
-  }
-  return (
-    <div className={css.outBody}>
-      <div className={css.outBar}>
-        <Button size="xs" variant="ghost" icon={<CopyGlyph size={14} />} onClick={copy}>
-          {copied ? t('copied') : t('copy')}
-        </Button>
-        <span className={css.grow} />
-        <span className={css.caption}>{t('last200Lines')}</span>
-      </div>
-      <div className={css.outMeta}>
-        <kit.Badge v={badgeTone}>{badgeLabel}</kit.Badge>
-        <span className={css.outCmd} title={output.command}>{output.command}</span>
-      </div>
-      <pre className={css.outPre}>{output.text !== '' ? output.text : output.command}</pre>
-    </div>
-  )
-}
 
 const EMPTY_SELECTION: ReadonlyMap<string, string> = new Map()
 const NOOP_SUBSCRIBE = () => () => {}
+const noWorktrees = <T,>(select: (states: ReadonlyMap<string, WorktreeState>) => T): T => select(new Map())
 
 /**
- * Render the header controls of the Session chrome: Plan/Output floating toggles on non-blank sessions,
- * plus distinct Grants and Branches popovers available on both empty and active sessions.
+ * Render the conversation-branch and permission controls below the composer.
  * @param props - the open Session id, runtime hooks, workspace-store hooks, actions, and translator.
- * @returns the header controls and their popovers/floating panels.
+ * @returns Footer controls and their anchored popovers.
  */
-export function SessionChrome(props: SessionChromeProps): ReactNode {
-  const { sessionId, act, openSession, forkSession, setSessionPermissionPreset, openAgentPermissions, selection, t } = props
+/** Sources that resolve which agent a Session runs as. */
+type SessionAgentSources = Pick<SessionChromeProps, 'sessionId' | 'useSession' | 'useWorkSessions' | 'usePeople' | 'selection'>
+
+/**
+ * Resolve the work session, its bound agent and the agent's display name for one Session.
+ * @param props - Session identity, container selectors and agent selection.
+ * @returns the resolved Session agent state shared by the footer seats.
+ */
+function useSessionAgent(props: SessionAgentSources) {
+  const { sessionId, selection } = props
   const isBlank = props.useSession(s => s.blank)
-  const sessionsById = props.useSessions(s => s.byId)
-  const liveStatus = props.useSessionStatus?.(s => s.get(sessionId))
-  const todosRaw = props.useProjection('todos')
-  const permissionsRaw = props.useProjection('permissions')
-  const chatLegacy = props.useConversation(readChatLegacy)
   const view = props.useWorkSessions(value => value)
-  const checkpoints = props.useCheckpoints(value => value)
-  const allowances = props.useAllowances(value => value)
   const people = props.usePeople(value => value as readonly EnrichedPerson[])
   const selectedOverrides = useSyncExternalStore(
     selection?.subscribe ?? NOOP_SUBSCRIBE,
     selection?.getSnapshot ?? (() => EMPTY_SELECTION),
     selection?.getSnapshot ?? (() => EMPTY_SELECTION),
   )
-  const [openPopover, setOpenPopover] = useState<'grants' | 'branch' | null>(null)
-  const [floats, setFloats] = useState<readonly ('plan' | 'output')[]>([])
-  const root = useRef<HTMLDivElement>(null)
-  useDismissOnOutsidePointer(root, openPopover !== null, (next) => { if (!next) setOpenPopover(null) })
-
   const workSession = workSessionOf(view.items, sessionId)
-  const planSteps = useMemo(() => parsePlanSteps(todosRaw), [todosRaw])
-  const latestOutput = useMemo(() => deriveLatestOutput(chatLegacy), [chatLegacy])
-  const permissionPreset = readPermissionPreset(permissionsRaw)
+  // With the built-in fallback an agent always resolves.
+  const resolvedAgent = resolveSessionAgent(selectedOverrides, sessionId, view.items, people, {
+    fallbackToFirst: isBlank || selection === undefined,
+    includeBuiltinFallback: true,
+  }) as WorkspaceAgentOption
+  const agentId = resolvedAgent.builtin === true ? workSession?.agent : resolvedAgent.id
+  const { id: motionAgentId, name: agentName } = resolvedAgent
+  return { isBlank, workSession, people, selectedOverrides, resolvedAgent, agentId, agentName, motionAgentId }
+}
+
+/**
+ * Render the composer footer's branch seat and drive the Session's agent binding and avatar activity.
+ * @param props - Session sources, container selectors, navigation callbacks and translator.
+ * @returns the branch control and its popover.
+ */
+export function SessionChrome(props: SessionChromeProps): ReactNode {
+  const { sessionId, act, openSession, forkSession, reviewChanges, selection, t } = props
+  const { isBlank, workSession, selectedOverrides, resolvedAgent, motionAgentId } = useSessionAgent(props)
+  const sessionsById = props.useSessions(s => s.byId)
+  const liveStatus = props.useSessionStatus?.(s => s.get(sessionId))
+  const chatLegacy = props.useConversation(readChatLegacy)
+  const [branchOpen, setBranchOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const branchTrigger = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const position = useAnchoredPosition({
+    open: branchOpen, anchorRef: branchTrigger, panelRef: panel,
+    side: 'top', align: 'end', gap: 6, margin: 12,
+  })
+  useDismissOnOutsidePointer(root, branchOpen, () => { setBranchOpen(false) }, panel)
+  const positioned = position !== null
+  useLayoutEffect(() => {
+    if (branchOpen && positioned) panel.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+  }, [branchOpen, positioned])
+  const closePopover = (): void => {
+    setBranchOpen(false)
+    branchTrigger.current?.focus()
+  }
+
   const branches = useMemo(
     () => deriveLineageBranches(
       sessionsById,
@@ -453,25 +301,22 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     [sessionsById, sessionId, workSession?.title, t],
   )
   const branchCount = Math.max(1, branches.length)
+  const worktreeState = (props.useWorktrees ?? noWorktrees)(states => states.get(sessionId))
+  const worktreeBranch = worktreeState?.ok === true ? worktreeState.current?.branch : undefined
+  const { refreshWorktree, runWorktree } = props
+  useEffect(() => { refreshWorktree?.(sessionId) }, [sessionId, refreshWorktree])
+  const [worktreeDialog, setWorktreeDialog] = useState<WorktreeDialog>()
+  const git = props.projectGit
+  // A Session in a worktree works on that checkout's branch, not on the project folder's.
+  const projectRef = worktreeBranch
+    ?? (git?.repository === true ? (git.detached ? t('detachedHead') : git.branch) : undefined)
+  // A detached head has no branch name to copy.
+  const copyableBranch = worktreeBranch ?? (git?.repository === true && !git.detached ? git.branch : undefined)
+  const projectRefLabel = projectRef === undefined
+    ? props.projectGitUnavailable === true ? t('workingBranchUnavailable') : undefined
+    : t('workingBranch', { branch: projectRef })
 
   const push = kit.useLabToast()
-  const nameOf = (id: string): string => people.find(person => person.id === id)?.name ?? id
-  const resolvedAgent = resolveSessionAgent(selectedOverrides, sessionId, view.items, people, {
-    fallbackToFirst: isBlank || selection === undefined,
-    includeBuiltinFallback: true,
-  })
-  const agentId = resolvedAgent?.builtin === true ? workSession?.agent : (resolvedAgent?.id ?? workSession?.agent)
-  const boundPerson = agentId === undefined ? undefined : people.find(person => person.id === agentId)
-  const unifiedMode: UnifiedPermissionMode = presetToMode(permissionPreset)
-    ?? (boundPerson?.autonomy === 'ask' || boundPerson?.autonomy === 'auto' || boundPerson?.autonomy === 'full'
-      ? boundPerson.autonomy
-      : 'auto')
-  const motionAgentId = resolvedAgent?.id ?? workSession?.agent ?? BUILTIN_SESSION_AGENT_ID
-  const agentName = resolvedAgent?.name ?? (agentId === undefined ? t('agent') : nameOf(agentId))
-  const activeAllowances = agentId === undefined ? [] : allowances.filter(allowance => allowance.agent === agentId && allowance.status === 'active')
-  const workCheckpoints = workSession === undefined
-    ? []
-    : checkpoints.filter(checkpoint => checkpoint.session === workSession.id)
 
   // Eagerly bind the selected/default Resident when a Session opens or is selected so Turn 1
   // already runs with the real Resident binding instead of racing with `isBlank: true -> false`.
@@ -484,7 +329,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
       if (
         selection !== undefined
         && workSession === undefined
-        && resolvedAgent !== undefined
         && resolvedAgent.builtin !== true
         && selectedOverrides.get(sessionId) === undefined
       ) {
@@ -564,139 +408,94 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     return () => { document.removeEventListener('input', onType, true) }
   }, [isRunning, motionAgentId, sessionId])
 
-  const run = (name: string, input: Parameters<SessionContainer['act']>[1]): void => {
-    runWithActionErrorToast(act(name, input), push, t('actionFailed'))
-  }
-  const toggleFloat = (kind: 'plan' | 'output'): void => {
-    setFloats(current => current.includes(kind) ? current.filter(item => item !== kind) : [...current, kind])
-  }
-  const togglePopover = (kind: 'grants' | 'branch'): void => {
-    setOpenPopover(current => current === kind ? null : kind)
+  const createCheckpoint = (session: string): void => {
+    act('createCheckpoint', { session }).then((result) => {
+      if (result.ok) push({ v: 'success', title: t('checkpointCreated') })
+      else push({ v: 'error', title: checkpointFailure('reason' in result ? result.reason : undefined, t) })
+    }, () => { push({ v: 'error', title: t('actionFailed') }) })
   }
 
-  const contentHost = typeof document === 'undefined'
-    ? null
-    : document.querySelector(`[data-conversation-content][data-conversation-session="${escapeAttrValue(sessionId)}"]`)
-      ?? document.querySelector('[data-conversation-content]')
+  const runOrReport = async (action: WorktreeAction): Promise<WorktreeResult> => (
+    await runWorktree?.(sessionId, action) ?? { ok: false, code: 'unavailable', detail: '' }
+  )
+  const removeWorktree = (confirm: boolean): void => {
+    void runOrReport({ action: 'remove', confirm }).then((result) => {
+      if (result.ok) push({ v: 'success', title: t('worktreeRemoved') })
+      else if (result.code === 'needs-confirmation') {
+        setWorktreeDialog({ kind: 'confirm', unpushed: result.unpushed ?? 0, ignored: result.ignored ?? [] })
+      } else push({ v: 'error', title: worktreeFailure(result, t) })
+    })
+  }
+  const leaveWorktree = (): void => {
+    void runOrReport({ action: 'leave' }).then((result) => {
+      if (!result.ok) push({ v: 'error', title: worktreeFailure(result, t) })
+    })
+  }
 
-  const floatLayer = floats.length > 0 ? (
-    <div className={contentHost !== null ? css.floatHost : css.floatHostFallback}>
-      <kit.FloatLayer>
-        {floats.includes('plan') && (
-          <kit.FloatingPanel
-            id="ss-plan"
-            title={t('plan')}
-            icon={IconChecklistOutlineRegular}
-            defaultCorner="br"
-            defaultCollapsed={false}
-            height={330}
-            onClose={() => { toggleFloat('plan') }}
-          >
-            <PlanFloatBody steps={planSteps} t={t} />
-          </kit.FloatingPanel>
-        )}
-        {floats.includes('output') && (
-          <kit.FloatingPanel
-            id="ss-output"
-            title={t('output')}
-            icon={TerminalGlyph}
-            defaultCorner="bl"
-            defaultCollapsed={false}
-            width={380}
-            height={300}
-            onClose={() => { toggleFloat('output') }}
-          >
-            <OutputFloatBody output={latestOutput} t={t} />
-          </kit.FloatingPanel>
-        )}
-      </kit.FloatLayer>
-    </div>
-  ) : null
+  // Outside every project there is no Git branch to name, so the seat shows only once the conversation itself has branches.
+  if (props.refreshProjectGit === undefined && projectRef === undefined && branches.length < 2) return null
 
   return (
-    <div className={css.chrome} ref={root}>
-      {!isBlank && (
-        <>
-          <kit.IconButton
-            icon={IconChecklistOutlineRegular}
-            label={t('planFloating')}
-            pressed={floats.includes('plan')}
-            onClick={() => { toggleFloat('plan') }}
-          />
-          <kit.IconButton
-            icon={TerminalGlyph}
-            label={t('outputFloating')}
-            pressed={floats.includes('output')}
-            onClick={() => { toggleFloat('output') }}
-          />
-        </>
-      )}
-      <button
-        type="button"
-        className={css.permChip}
-        aria-label={t('grantsAndAccess')}
-        aria-expanded={openPopover === 'grants'}
-        onClick={() => { togglePopover('grants') }}
-      >
-        <KeyRound size={14} />
-        <span className={css.permModeBadge} data-mode={unifiedMode}>{modeBadgeText(unifiedMode, t)}</span>
-      </button>
-      <button
-        type="button"
+    <div className={css.chrome} ref={root} data-session-seat="branch">
+      <Button size="sm" variant="ghost"
+        ref={branchTrigger}
         className={css.branchChip}
-        aria-label={t('branches')}
-        aria-expanded={openPopover === 'branch'}
-        onClick={() => { togglePopover('branch') }}
+        aria-label={projectRef === undefined ? t('branches') : t('branchSeat', { branch: projectRef })}
+        aria-description={projectRefLabel}
+        title={projectRefLabel}
+        aria-haspopup="dialog"
+        aria-expanded={branchOpen}
+        onClick={() => {
+          if (!branchOpen) {
+            props.refreshProjectGit?.()
+            refreshWorktree?.(sessionId)
+          }
+          setBranchOpen(open => !open)
+        }}
       >
-        <GitBranch size={13} />
-        <span>{t('branch')}</span>
-        <span className={css.branchCount}>{branchCount}</span>
-        <ChevronDown size={12} />
-      </button>
-
-      {openPopover === 'grants' && (
-        <div className={css.chromePop}>
-          <GrantsPopover
-            agentName={agentName}
-            allowances={activeAllowances}
-            now={Date.now()}
-            viewer={false}
-            t={t}
-            permissionMode={unifiedMode}
-            onSelectMode={(mode) => {
-              const targetPreset = modeToPreset(mode)
-              if (setSessionPermissionPreset !== undefined) {
-                void Promise.resolve(setSessionPermissionPreset(sessionId, targetPreset)).catch(() => {
-                  push({ v: 'error', title: t('actionFailed') })
-                })
-              }
-              if (agentId !== undefined) {
-                run('setAutonomy', { agent: agentId, autonomy: mode })
-              }
-            }}
-            onOpenAgentProfile={
-              agentId === undefined || openAgentPermissions === undefined
-                ? undefined
-                : () => { openAgentPermissions(agentId) }
-            }
-            onRevoke={(id) => { run('revokeAllowance', { id }) }}
-            onGrant={(choice) => { if (agentId !== undefined) run('grantAllowance', { agent: agentId, session: workSession?.id ?? sessionId, ...choice }) }}
-            onClose={() => { setOpenPopover(null) }}
-          />
-        </div>
-      )}
-
-      {openPopover === 'branch' && (
+        <IconBranchOutlineMedium size={14} />
+        <span className={css.branchLabel}>{projectRef ?? t('branch')}</span>
+        {projectRef === undefined && <span className={css.branchCount}>{branchCount}</span>}
+      </Button>
+      {branchOpen && createPortal(
         <div
+          ref={panel}
+          style={position ?? { visibility: 'hidden' }}
           className={`${css.chromePop} ${css.branchPop}`}
           role="dialog"
           aria-label={t('branches')}
-          onKeyDown={(event) => { if (event.key === 'Escape') setOpenPopover(null) }}
+          onKeyDown={(event) => { if (event.key === 'Escape' && !isComposingKey(event)) closePopover() }}
         >
+          {projectRefLabel !== undefined && <div className={css.menuLabel}>{projectRefLabel}</div>}
+          {(copyableBranch !== undefined || reviewChanges !== undefined) && (
+            <>
+              {copyableBranch !== undefined && <div className={css.branchAction}>
+                <button type="button" className={css.branchActionBtn} onClick={() => {
+                  void writeClipboard(copyableBranch).then((copied) => {
+                    push(copied ? { v: 'success', title: t('branchNameCopied') } : { v: 'error', title: t('branchNameCopyFailed') })
+                  })
+                  closePopover()
+                }}>
+                  <IconCopyOutlineRegular size={14} aria-hidden="true" />
+                  <span>{t('copyBranchName')}</span>
+                </button>
+              </div>}
+              {reviewChanges !== undefined && <div className={css.branchAction}>
+                <button type="button" className={css.branchActionBtn} onClick={() => {
+                  reviewChanges(sessionId)
+                  closePopover()
+                }}>
+                  <IconGitCompareOutlineRegular size={14} aria-hidden="true" />
+                  <span>{t('reviewChanges')}</span>
+                </button>
+              </div>}
+              <div className={css.sep} />
+            </>
+          )}
           <div className={css.menuLabel}>{t('branchesOfSession')}</div>
           {branches.map(branch => (
             <div className={css.row} key={branch.id} data-lineage-branch={branch.id}>
-              {branch.isCurrent ? <CheckGlyph size={14} /> : <GitBranch size={14} />}
+              {branch.isCurrent ? <IconCheckOutlineMedium size={14} /> : <IconBranchOutlineMedium size={14} />}
               <span className={css.grow}>
                 <span className={css.rowTitle}>{branch.title}</span>
                 <span className={css.caption}>
@@ -711,7 +510,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
                   variant="ghost"
                   onClick={() => {
                     openSession(branch.id)
-                    setOpenPopover(null)
+                    closePopover()
                   }}
                 >
                   {t('switchBranch')}
@@ -727,31 +526,154 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
               disabled={forkSession === undefined || isBlank}
               onClick={() => {
                 void forkSession?.(sessionId)
-                setOpenPopover(null)
+                closePopover()
               }}
             >
-              <GitBranch size={14} />
+              <IconBranchOutlineMedium size={14} />
               <span>{t('branchFromLatest')}</span>
             </button>
           </div>
           {workSession !== undefined && (
             <>
               <div className={css.sep} />
-              <CheckpointList
-                checkpoints={workCheckpoints}
-                nameOf={nameOf}
-                viewer={false}
-                t={t}
-                onCheckpoint={(request) => { run('createCheckpoint', { session: workSession.id, ...request }) }}
-                onRevert={(id) => { run('requestRevert', { checkpoint: id }) }}
-              />
+              <div className={css.branchAction}>
+                <button type="button" className={css.branchActionBtn}
+                  onClick={() => {
+                    createCheckpoint(workSession.id)
+                    closePopover()
+                  }}>
+                  <IconHistoryOutlineRegular size={14} aria-hidden="true" />
+                  <span>{t('createCheckpoint')}</span>
+                </button>
+              </div>
             </>
           )}
+          <WorktreeRows state={worktreeState} busy={isRunning} t={t}
+            onOpen={() => { setWorktreeDialog({ kind: 'open' }); closePopover() }}
+            onLeave={() => { leaveWorktree(); closePopover() }}
+            onRemove={() => { removeWorktree(false); closePopover() }} />
           <div className={css.note}>{t('deletingMainKeepsBranches')}</div>
-        </div>
+        </div>,
+        document.body,
       )}
+      <WorktreeDialogs dialog={worktreeDialog} state={worktreeState} t={t} run={runOrReport} remove={removeWorktree}
+        onClose={() => { setWorktreeDialog(undefined) }} />
+    </div>
+  )
+}
 
-      {floatLayer !== null && (contentHost !== null ? createPortal(floatLayer, contentHost) : floatLayer)}
+/** Props of {@link SessionPermissionSeat}: Session sources, agent selection, permission callbacks and translator. */
+export type SessionPermissionSeatProps =
+  & Pick<SessionChromeProps, 'sessionId' | 'useSession' | 'useProjection' | 'useWorkSessions' | 'useAllowances' | 'usePeople'
+    | 'act' | 'setSessionPermissionPreset' | 'openAgentPermissions' | 'selection' | 't'>
+  & { readonly locked?: boolean }
+
+/**
+ * Render the Session's single permission mode selector with its grants popover and Full access confirmation.
+ * Raising the mode to Full access asks for confirmation first; cancelling keeps the previous mode.
+ * @param props - Session sources, agent selection, permission callbacks and translator.
+ * @returns the permission chip and any popover or confirmation it opens.
+ */
+export function SessionPermissionSeat(props: SessionPermissionSeatProps): ReactNode {
+  const { sessionId, act, setSessionPermissionPreset, openAgentPermissions, t } = props
+  const { people, agentId, agentName } = useSessionAgent(props)
+  const permissionsRaw = props.useProjection('permissions')
+  const allowances = props.useAllowances(value => value)
+  const [open, setOpen] = useState(false)
+  const [confirmingFullAccess, setConfirmingFullAccess] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const position = useAnchoredPosition({ open, anchorRef: trigger, panelRef: panel, side: 'top', align: 'end', gap: 4, margin: 8 })
+  useDismissOnOutsidePointer(root, open, () => { setOpen(false) }, panel)
+  const positioned = position !== null
+  useLayoutEffect(() => {
+    if (open && positioned) panel.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+  }, [open, positioned])
+  const closePopover = (): void => {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+  const push = kit.useLabToast()
+  const run = (name: string, input: Parameters<SessionContainer['act']>[1]): void => {
+    runWithActionErrorToast(act(name, input), push, t('actionFailed'))
+  }
+  const boundPerson = agentId === undefined ? undefined : people.find(person => person.id === agentId)
+  const preset = readPermissionPreset(permissionsRaw)
+  const agentMode = boundPerson?.autonomy === 'ask' || boundPerson?.autonomy === 'full' ? boundPerson.autonomy : 'auto'
+  // A Session that has its own mode names none until that mode has arrived: the agent's could be stricter than the real one.
+  const loading = preset === undefined && setSessionPermissionPreset !== undefined
+  // Sandbox and approval settings that match no mode are named as such, never as one of the three modes.
+  const mode: UnifiedPermissionMode | undefined = loading ? undefined : preset === undefined ? agentMode : presetToMode(preset)
+  const modeName = mode !== undefined ? modeBadgeText(mode, t) : t(loading ? 'modeLoading' : 'modeCustom')
+  const activeAllowances = agentId === undefined ? [] : allowances.filter(allowance => allowance.agent === agentId && allowance.status === 'active')
+  const applyMode = (next: UnifiedPermissionMode): void => {
+    if (setSessionPermissionPreset !== undefined) {
+      void Promise.resolve(setSessionPermissionPreset(sessionId, modeToPreset(next))).catch(() => {
+        push({ v: 'error', title: t('actionFailed') })
+      })
+    }
+    if (agentId !== undefined) {
+      run('setAutonomy', { agent: agentId, autonomy: next })
+    }
+  }
+  const selectMode = (next: UnifiedPermissionMode): void => {
+    closePopover()
+    // The shown mode can be one update behind the Session, so a safer choice is applied even when it is already shown.
+    if (next !== 'full') applyMode(next)
+    else if (mode !== 'full') setConfirmingFullAccess(true)
+  }
+
+  return (
+    <div className={css.chrome} ref={root} data-session-seat="permission">
+      <Button size="sm" variant="ghost"
+        ref={trigger}
+        className={css.permChip}
+        aria-label={t('accessModeCurrent', { name: modeName })}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={props.locked === true}
+        onClick={() => { setOpen(current => !current) }}
+      >
+        <KeyRound size={14} aria-hidden="true" />
+        {loading
+          ? <><Skeleton width={72} height={12} /><span className={css.srOnly}>{modeName}</span></>
+          : <span className={css.permModeBadge} data-mode={mode}>{modeName}</span>}
+      </Button>
+      {open && createPortal(
+        <div ref={panel} className={`${css.chromePop} ${css.permPop}`} style={position ?? { visibility: 'hidden' }}>
+          <GrantsPopover
+            agentName={agentName}
+            allowances={activeAllowances}
+            now={Date.now()}
+            viewer={isSpaceViewer(people)}
+            t={t}
+            permissionMode={mode}
+            onSelectMode={selectMode}
+            onOpenAgentProfile={
+              agentId === undefined || openAgentPermissions === undefined
+                ? undefined
+                : () => { openAgentPermissions(agentId) }
+            }
+            // The mode view lists no allowance, so nothing in it revokes or grants one.
+            onRevoke={closePopover}
+            onGrant={closePopover}
+            onClose={closePopover}
+          />
+        </div>,
+        document.body,
+      )}
+      {confirmingFullAccess && (
+        <FullAccessConfirmation
+          scope={agentId === undefined ? { kind: 'session' } : { kind: 'agent', agentName, session: setSessionPermissionPreset !== undefined }}
+          t={t}
+          onCancel={() => { setConfirmingFullAccess(false) }}
+          onConfirm={() => {
+            setConfirmingFullAccess(false)
+            applyMode('full')
+          }}
+        />
+      )}
     </div>
   )
 }

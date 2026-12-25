@@ -1,5 +1,5 @@
 /** One-line record of the Session's latest answered approval, above the composer until dismissed. */
-import { IconCheckOutlineRegular, IconCloseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconButton, IconCheckOutlineRegular, IconCloseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ResolvedApprovals, ResolvedApprovalSnapshot } from './resolved-approvals.ts'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
@@ -37,10 +37,8 @@ export function ApprovalResolvedRow({ sessionId, useResolvedApprovals, dismiss, 
       <span className={css.text}>
         {t(allowed ? 'resolved.allowed' : 'resolved.rejected', { toolName: entry.toolName, time })}
       </span>
-      <button type="button" className={css.dismiss} aria-label={t('resolved.dismiss')}
-        onClick={() => { dismiss(sessionId) }}>
-        <IconCloseOutlineRegular size={12} />
-      </button>
+      <IconButton size="xs" icon={IconCloseOutlineRegular} label={t('resolved.dismiss')}
+        onClick={() => { dismiss(sessionId) }} />
     </div>
   )
 }

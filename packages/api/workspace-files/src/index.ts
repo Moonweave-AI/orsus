@@ -11,8 +11,8 @@
  * strictly confined to the Session's workspace root and active sandbox policy.
  */
 
-import { mkdir, rename, rm, writeFile as fsWriteFile } from 'node:fs/promises'
-import { dirname, posix, win32 } from 'node:path'
+import { link, lstat, mkdir, rename, rm, unlink, writeFile as fsWriteFile } from 'node:fs/promises'
+import { basename, dirname, join, posix, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/orsus-agent'
@@ -129,6 +129,55 @@ interface ExtendedFsMutations {
     target: FsTarget,
     opts?: { recursive?: boolean; signal?: AbortSignal; sandboxPolicy?: SandboxExecutionPolicy },
   ): Promise<boolean>
+}
+
+/** Link refusals that mean the filesystem cannot hard-link this file, so a plain rename has to move it. */
+const LINK_UNSUPPORTED: ReadonlySet<string> = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK'])
+
+function destinationExists(path: string, cause?: unknown): RemoteError<'workspace-file/already-exists'> {
+  return new RemoteError('workspace-file/already-exists', `"${path}" already exists`, { path }, { cause })
+}
+
+/** A name as a case-insensitive disk compares it. */
+function foldedName(path: string): string {
+  return basename(path).normalize('NFC').toLowerCase()
+}
+
+/**
+ * Move a Host entry without replacing another one. A file is linked to its new name and then unlinked, which the
+ * filesystem refuses atomically for a taken name. A directory, or a file on a filesystem without hard links, is
+ * renamed after the check, so an empty directory or a file created at the destination in between is replaced.
+ * @returns the path the entry has now.
+ */
+async function moveWithoutReplacing(from: string, to: string, requestedName: string, requestedPath: string): Promise<string> {
+  const moving = await lstat(from, { bigint: true })
+  const occupant = await lstat(to, { bigint: true }).catch((error: unknown) => {
+    if (errorCodeOf(error) === 'ENOENT') return undefined
+    throw error
+  })
+  if (occupant !== undefined) {
+    // The source found under a name that differs only in letter case is a change of case, not another entry.
+    const target = join(dirname(to), requestedName)
+    if (occupant.dev !== moving.dev || occupant.ino !== moving.ino || dirname(from) !== dirname(to)
+      || foldedName(from) !== foldedName(target)) throw destinationExists(requestedPath)
+    await rename(from, target)
+    return target
+  }
+  if (moving.isFile()) {
+    const linked = await link(from, to).then(() => true, (error: unknown) => {
+      if (LINK_UNSUPPORTED.has(errorCodeOf(error) ?? '')) return false
+      throw error
+    })
+    if (linked) {
+      await unlink(from).catch(async (error: unknown) => {
+        await unlink(to)
+        throw error
+      })
+      return to
+    }
+  }
+  await rename(from, to)
+  return to
 }
 
 /** The byte text never carries: its presence marks a page as binary. */
@@ -497,7 +546,8 @@ export class WorkspaceFiles extends TypertRemoteService {
 
   /**
    * Rename or move an entry within the Session's workspace under the active sandbox policy.
-   * Both source and destination paths must remain strictly inside the workspace root.
+   * Both source and destination paths must remain strictly inside the workspace root. An existing destination other
+   * than the source under another letter case is refused with `workspace-file/already-exists`.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param fromPath - existing source path inside the workspace.
    * @param toPath - destination path inside the workspace.
@@ -525,12 +575,19 @@ export class WorkspaceFiles extends TypertRemoteService {
     try {
       let renamed: FsTarget
       if (typeof extended.renameEntry === 'function') {
+        const occupied = await world.fs.lstat(toPath, { cwd: world.workspaceRoot }, signal)
+        if (occupied !== undefined
+          && (source.target.targetKey !== destination.target.targetKey || foldedName(fromPath) !== foldedName(toPath))) {
+          throw destinationExists(toPath)
+        }
         renamed = await extended.renameEntry(source.target, destination.target, signal, source.policy)
       } else if (this.isHostLocalFs(world)) {
         const destProcessPath = world.fs.processPath(destination.target)
         await mkdir(dirname(destProcessPath), { recursive: true })
-        await rename(world.fs.processPath(source.target), destProcessPath)
-        renamed = await world.fs.resolve(destProcessPath, { signal })
+        const moved = await moveWithoutReplacing(
+          world.fs.processPath(source.target), destProcessPath, basename(toPath), toPath,
+        )
+        renamed = await world.fs.resolve(moved, { signal })
       } else {
         throw new RemoteError('workspace-file/unsupported', 'Active filesystem does not support renameEntry', {
           path: fromPath, operation: 'renameEntry',
@@ -543,6 +600,8 @@ export class WorkspaceFiles extends TypertRemoteService {
       }
     } catch (error) {
       if (error instanceof RemoteError) throw error
+      const code = errorCodeOf(error)
+      if (code === 'EEXIST' || code === 'ENOTEMPTY') throw destinationExists(toPath, error)
       mapFsMutationError(error, fromPath)
     }
   }
@@ -593,10 +652,11 @@ export class WorkspaceFiles extends TypertRemoteService {
 
   /**
    * Upload binary bytes (base64-encoded over the Typert wire) into a file inside the Session's workspace.
-   * Enforces the configured `maxFileBytes` cap, sandbox policy, and workspace containment.
+   * Enforces the configured `maxFileBytes` cap, sandbox policy, and workspace containment. An existing file is refused
+   * with `workspace-file/already-exists` unless the payload says to replace it.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param path - destination file path inside the workspace.
-   * @param payload - base64-encoded bytes and optional session override.
+   * @param payload - base64-encoded bytes, optional replace consent, and optional session override.
    * @param signal - caller cancellation.
    * @returns file stat, create/update tag, and exact written byte count.
    */
@@ -622,6 +682,7 @@ export class WorkspaceFiles extends TypertRemoteService {
     if (existing !== undefined && existing.type !== 'file') {
       throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${existing.type}`, { path, kind: existing.type })
     }
+    if (existing !== undefined && payload.replace !== true) throw destinationExists(path)
     const extended = world.fs as FileSystem & ExtendedFsMutations
     try {
       if (typeof extended.writeBytes === 'function') {
@@ -636,7 +697,8 @@ export class WorkspaceFiles extends TypertRemoteService {
       if (this.isHostLocalFs(world)) {
         const targetPath = world.fs.processPath(target)
         await mkdir(dirname(targetPath), { recursive: true })
-        await fsWriteFile(targetPath, bytes)
+        // Exclusive creation also refuses a file that appeared after the check above.
+        await fsWriteFile(targetPath, bytes, { flag: payload.replace === true ? 'w' : 'wx' })
         const after = await world.fs.stat(target, signal)
         return {
           absolutePath: targetPath,
@@ -650,6 +712,7 @@ export class WorkspaceFiles extends TypertRemoteService {
       })
     } catch (error) {
       if (error instanceof RemoteError) throw error
+      if (errorCodeOf(error) === 'EEXIST') throw destinationExists(path, error)
       mapFsMutationError(error, path, this.config.maxFileBytes)
     }
   }
@@ -674,17 +737,9 @@ export class WorkspaceFiles extends TypertRemoteService {
     const world = this.resolveExecution(workspaceFileScope, options.sessionId)
     const window = options.range === undefined ? undefined : this.resolveWindow(options.range, path)
     const { root, workspaceRoot, entry } = await this.inspect(world, path, signal)
-    if (entry.type !== 'file') {
-      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${entry.type}`, { path, kind: entry.type })
-    }
+    this.requireFileKind(path, entry.type)
     const target = await this.confine(world.fs, root, workspaceRoot, path, signal)
-    const info = await world.fs.stat(target, signal)
-    if (info === undefined) {
-      throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
-    }
-    if (info.type !== 'file') {
-      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${info.type}`, { path, kind: info.type })
-    }
+    const info = await this.statFile(world.fs, target, path, signal)
     return this.readTargetBytes(world.fs, target, info, path, window, signal)
   }
 
@@ -848,18 +903,25 @@ export class WorkspaceFiles extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<{ target: FsTarget; info: FsInfo }> {
     const { workspaceRoot, entry } = await this.inspect(world, path, signal)
-    if (entry.type !== 'file') {
-      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${entry.type}`, { path, kind: entry.type })
-    }
+    this.requireFileKind(path, entry.type)
     const target = await world.fs.resolve(path, { cwd: workspaceRoot, signal })
-    const info = await world.fs.stat(target, signal)
+    const info = await this.statFile(world.fs, target, path, signal)
+    return { target, info }
+  }
+
+  private requireFileKind(path: string, kind: FsPathInfo['type']): void {
+    if (kind !== 'file') {
+      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${kind}`, { path, kind })
+    }
+  }
+
+  private async statFile(fs: FileSystem, target: FsTarget, path: string, signal: AbortSignal): Promise<FsInfo> {
+    const info = await fs.stat(target, signal)
     if (info === undefined) {
       throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
     }
-    if (info.type !== 'file') {
-      throw new RemoteError('workspace-file/not-regular-file', `"${path}" is a ${info.type}`, { path, kind: info.type })
-    }
-    return { target, info }
+    this.requireFileKind(path, info.type)
+    return info
   }
 
   private statOf(fs: FileSystem, target: FsTarget, info: FsInfo): WorkspaceFileStat {
@@ -885,7 +947,7 @@ export class WorkspaceFiles extends TypertRemoteService {
 
 /**
  * The backend's non-text refusal, recognized by its code alone: the error class
- * belongs to whichever `dsh-fs` instance the provider loaded, so no class
+ * belongs to whichever `orsus-fs` instance the provider loaded, so no class
  * identity is shared across the package boundary.
  */
 function isNotTextRefusal(error: unknown): boolean {

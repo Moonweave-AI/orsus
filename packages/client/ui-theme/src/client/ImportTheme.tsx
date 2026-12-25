@@ -6,6 +6,9 @@ import { decodeThemeString, generateTheme, parseThemeSpec, type ThemeSpec } from
 import { ThemePreview } from './ThemePreview.tsx'
 import css from './ThemeBuilder.module.css'
 
+/** Longest theme name the Host accepts. */
+const MAX_NAME_LENGTH = 60
+
 /** Props of {@link ImportTheme}. */
 export interface ImportThemeProps {
   /** Localized text. */
@@ -34,7 +37,7 @@ export function parseImport(text: string): { ok: true; spec: ThemeSpec; name?: s
     return { ok: false, error: error instanceof Error ? error.message : 'invalid JSON' }
   }
   const spec = parseThemeSpec('spec' in json ? json.spec : json)
-  const name = 'name' in json && typeof json.name === 'string' ? json.name.trim().slice(0, 60) : ''
+  const name = 'name' in json && typeof json.name === 'string' ? json.name.trim().slice(0, MAX_NAME_LENGTH) : ''
   return spec.ok && name !== '' ? { ...spec, name } : spec
 }
 
@@ -53,7 +56,10 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
   const chosen = name.trim() || ready?.name || t('member.import.defaultName')
   const unique = (base: string): string => {
     let candidate = base
-    for (let n = 2; takenNames.includes(candidate.toLowerCase()); n++) candidate = `${base} ${n}`
+    for (let n = 2; takenNames.includes(candidate.toLowerCase()); n++) {
+      const suffix = ` ${n}`
+      candidate = `${base.slice(0, MAX_NAME_LENGTH - suffix.length).trimEnd()}${suffix}`
+    }
     return candidate
   }
   const save = async (accepted: { spec: ThemeSpec }): Promise<void> => {
@@ -62,7 +68,7 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
     else setFailure(message)
   }
   return (
-    <Dialog onClose={onClose} title={t('member.import.title')} closeLabel={t('member.builder.cancel')}
+    <Dialog soft onClose={onClose} title={t('member.import.title')} closeLabel={t('member.builder.cancel')}
       footer={<>
         <Button onClick={onClose}>{t('member.builder.cancel')}</Button>
         <Button variant="primary" disabled={ready === undefined} onClick={ready === undefined ? undefined : () => { void save(ready) }}>{t('member.import.save')}</Button>
@@ -79,7 +85,7 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
         {ready !== undefined && <>
           <label className={css.field}>
             <span>{t('member.import.name')}</span>
-            <Input value={name} placeholder={chosen} maxLength={60} onChange={(event) => { setName(event.target.value) }} />
+            <Input value={name} placeholder={chosen} maxLength={MAX_NAME_LENGTH} onChange={(event) => { setName(event.target.value) }} />
           </label>
           <ThemePreview tokens={generateTheme(ready.spec).tokens} large />
         </>}

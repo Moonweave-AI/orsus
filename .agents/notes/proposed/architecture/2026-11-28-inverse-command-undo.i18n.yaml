@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-11-28-inverse-command-undo.md
 /agent-note-routine-undo-through-stored-inverse-commands:
-  en: f5c4b2c77db6b34b
-  zh: 9f1f0eda650867e0
+  en: f14cc664d099e170
+  zh: a3225556c9ef09c9
 /agent-note-routine-undo-through-stored-inverse-commands/problem:
   en: 7056520688fa37fc
   zh: a11bc90d8892fc34
 /agent-note-routine-undo-through-stored-inverse-commands/proposal:
-  en: dacdee6839cc09eb
-  zh: ffa989c68ef2d783
+  en: 2fb3d94948ebc1ed
+  zh: 35db6a387c3fb09f
 /agent-note-routine-undo-through-stored-inverse-commands/alternatives-considered:
   en: 7c2dba424209f26f
   zh: 1abec845ae9d6961

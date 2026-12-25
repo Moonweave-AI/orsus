@@ -1,4 +1,4 @@
-/** Current acceptance over retained task, run, and artifact evidence. @module dsh-space/task-acceptance */
+/** Current acceptance over retained task, run, and artifact evidence. @module orsus-space/task-acceptance */
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { AcceptanceRecord, PageRecord, PrincipalRecord, ProseBlock, RevisionRecord, RunRecord, TaskMetaRecord } from './spec.ts'

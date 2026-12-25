@@ -199,6 +199,27 @@ const LEGACY_JSON_STORAGE_FILES = [
   'member_preferences.json',
 ] as const
 
+/**
+ * Dumps imported once per database, whatever happens to the file later, so reminders and records deleted since never
+ * return. The database may already hold records of the same unit: `orsus web` kept these units in files while Desktop
+ * kept its own in the database of the same home.
+ */
+const ONE_TIME_JSON_STORAGE_FILES = [
+  'schedule.json',
+  'schedule_dispatch.json',
+  'data_tree.json',
+  'feed_subscriptions.json',
+  'project_graph.json',
+  'space_session_scope.json',
+  'project_dispatch_decisions.json',
+  'project_execution_sessions.json',
+  'task_planning_sessions.json',
+  'native_reviews.json',
+  'native_project_runs.json',
+  'native_producer_continuations.json',
+  'workspace_change_review.json',
+] as const
+
 const SAFE_UNIT_TABLE_RE = /^u_[a-z][a-z0-9_]*$/
 
 interface TableInfoRow {
@@ -488,13 +509,17 @@ async function mergeLegacySiblingDatabases(actual: string, db: DatabaseSync): Pr
  * Import missing key-value entries from sibling legacy file-storage JSON dumps (`storages/*.json`) into `db`.
  * Uses `INSERT OR IGNORE` so existing SQLite rows are never overwritten and records a per-file `(size, mtimeMs)`
  * watermark in `schema_migrations` so each dump is imported at most once.
+ * Reminders, data trees, subscriptions, and work records are taken over once per database, even when their file changes later.
+ * A dump whose unit version differs from the stored one is left alone, because its records may have another form.
  * @param storageDir - directory containing the SQLite database and sibling legacy `*.json` unit dumps.
  * @param db - open SQLite database handle with metadata tables initialized.
  * @returns number of record or global entries newly inserted from legacy JSON dumps.
  */
 export async function importLegacyJsonStorages(storageDir: string, db: DatabaseSync): Promise<number> {
   let importedCount = 0
-  for (const filename of LEGACY_JSON_STORAGE_FILES) {
+  const storedVersion = db.prepare('SELECT version FROM units WHERE name = ?')
+  const oneTime: ReadonlySet<string> = new Set(ONE_TIME_JSON_STORAGE_FILES)
+  for (const filename of [...LEGACY_JSON_STORAGE_FILES, ...ONE_TIME_JSON_STORAGE_FILES]) {
     const filePath = join(storageDir, filename)
     if (!existsSync(filePath)) continue
     let fileStat
@@ -505,7 +530,9 @@ export async function importLegacyJsonStorages(storageDir: string, db: DatabaseS
       continue
     }
     if (!fileStat.isFile() || fileStat.size === 0) continue
-    const marker = `legacy-json-import:${filename}:${String(fileStat.size)}:${String(Math.trunc(fileStat.mtimeMs))}`
+    const marker = oneTime.has(filename)
+      ? `legacy-json-import:${filename}:once`
+      : `legacy-json-import:${filename}:${String(fileStat.size)}:${String(Math.trunc(fileStat.mtimeMs))}`
     if (hasMigrationMarker(db, marker)) continue
 
     let parsed: unknown
@@ -522,6 +549,8 @@ export async function importLegacyJsonStorages(storageDir: string, db: DatabaseS
       || typeof unitVersion !== 'number' || !Number.isSafeInteger(unitVersion) || unitVersion < 1) {
       continue
     }
+    const stored = storedVersion.get(unitName) as { readonly version: number } | undefined
+    if (stored !== undefined && stored.version !== unitVersion) continue
     const tablesRaw = parsed['tables']
     const tables = isPlainRecord(tablesRaw) ? tablesRaw : {}
     const globalValue = parsed['global']

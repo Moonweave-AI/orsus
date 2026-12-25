@@ -3,41 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-10-03-pi-plugins-compatibility.md
 /agent-note-pi-plugins-compatibility-levels-of-support:
-  en: 68e63fd54584ecbc
-  zh: e1cedbf64975bc53
+  en: 5167c014f6ea9643
+  zh: 11e5b86ca699ea40
 /agent-note-pi-plugins-compatibility-levels-of-support/problem:
-  en: f98ddabdc0ea831b
-  zh: e695439507286576
+  en: cb5dccc0b416abf3
+  zh: 11ba05020b7985ed
 /agent-note-pi-plugins-compatibility-levels-of-support/proposal:
-  en: 37a27883d679bb6a
-  zh: 62c60e0cd06bf8fb
+  en: 0fce8ccd9f480d18
+  zh: 5b09b20b1509cd0d
 /agent-note-pi-plugins-compatibility-levels-of-support/what-a-pi-plugin-is:
   en: fd37c3aa5d6c092b
   zh: e39a84ef9aabaa48
 /agent-note-pi-plugins-compatibility-levels-of-support/level-1-session-facets:
-  en: 5e08e808af0a741a
-  zh: eae79e9c8f1fc301
+  en: 07eeb4b1dbc1395d
+  zh: 545f1067f6b2451f
 /agent-note-pi-plugins-compatibility-levels-of-support/level-2-presentation-facets-on-the-host:
-  en: 6a4b96426808d653
-  zh: c341dd2ba594ed45
+  en: 80324ea946d8c83c
+  zh: a54d839d4b73beeb
 /agent-note-pi-plugins-compatibility-levels-of-support/level-3-transcript-and-stored-selection:
-  en: defc273e0759bb9f
-  zh: 59a4cf0dd0b46faa
+  en: 198d9938f7a71205
+  zh: 9b2c6ce342cd4d3e
 /agent-note-pi-plugins-compatibility-levels-of-support/level-4-presentation-facets-in-the-browser:
-  en: 5b2fcfdb38eb6121
-  zh: 1d583d9a6486d2dd
+  en: 2c88186d3e4e94b1
+  zh: 375fba74a4a87c2e
 /agent-note-pi-plugins-compatibility-levels-of-support/level-5-parity:
-  en: 657aa240a06f663f
-  zh: 74ca5260a5a3d215
+  en: e956c2608a9c6a71
+  zh: fae74c7be7f12363
 /agent-note-pi-plugins-compatibility-levels-of-support/runtime-differences-the-plugin-model-exposes:
-  en: 114b54fae1ff94cd
-  zh: 0d0dde9f0563b27b
-/agent-note-pi-plugins-compatibility-levels-of-support/chord-mechanisms-to-evaluate-for-dsh:
-  en: e44ed4dcd7fc9eb9
-  zh: 825a41daa69931f9
+  en: 2e32e262eeb4feaf
+  zh: 317819063d4f8834
+/agent-note-pi-plugins-compatibility-levels-of-support/chord-mechanisms-to-evaluate-for-orsus:
+  en: 02f51a11c5e1854a
+  zh: 7bcb00adb73aac5f
 /agent-note-pi-plugins-compatibility-levels-of-support/alternatives-considered:
-  en: 390883362b220cfb
-  zh: 1c072dd19744a92e
+  en: 702fa7cc8554e9b7
+  zh: 7c3ed1663208e068
 /agent-note-pi-plugins-compatibility-levels-of-support/acceptance-criteria:
   en: 386ae81c30ec7cfc
   zh: 6f8bc4257fa8898c

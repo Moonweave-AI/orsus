@@ -48,7 +48,7 @@ describe.skipIf(!uvxAvailable())('RO-Crate export against the published roc-vali
   it('passes the RO-Crate 1.2 profile at REQUIRED severity', async () => {
     booted = await bootEvidence()
     await seedLedger(booted)
-    directory = await mkdtemp(join(tmpdir(), 'dsh-evidence-roc-'))
+    directory = await mkdtemp(join(tmpdir(), 'orsus-evidence-roc-'))
     const crate = join(directory, 'crate')
     const reportPath = join(directory, 'report.json')
     await mkdir(crate)

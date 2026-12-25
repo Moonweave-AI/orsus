@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import type { PropsLocale, PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
+import { EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ACTIVITY_NS } from './locales.ts'
 import { activitySettings } from './model.ts'
 
@@ -17,8 +18,18 @@ export type ActivityViewProps = Pick<SpaceViewOwnerProps, 'view' | 'activity' | 
  */
 export function ActivityView({ view, activity, onOpen, renderSlot, t }: ActivityViewProps): ReactNode {
   const filters = activitySettings(view.config)
-  if (filters === null) return <p role="status">{t('activity.invalidFilters')}</p>
-  const unavailable = <p role="status">{t('activity.unavailable')}</p>
+  if (filters === null) {
+    return (
+      <div role="status">
+        <EmptyState compact illustration="missing" title={t('activity.invalidTitle')} body={t('activity.invalidFilters')} />
+      </div>
+    )
+  }
+  const unavailable = (
+    <div role="status">
+      <EmptyState compact illustration="history" title={t('activity.unavailableTitle')} body={t('activity.unavailable')} />
+    </div>
+  )
   if (activity === undefined) return unavailable
   return renderSlot('space.activity.timeline', { ...activity, filters, viewId: view.id, openPage: onOpen }, { fallback: unavailable })
 }

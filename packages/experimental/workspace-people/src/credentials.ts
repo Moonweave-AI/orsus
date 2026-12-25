@@ -14,8 +14,10 @@ import { disableBundle, type Catalog } from './plugins.ts'
 import { slug } from './skills.ts'
 import {
   CREDENTIAL_KIND, bump, dropPatch, entityHref, humanTitle, invalid, putPatch, resolveFromEntities, revOf,
-  spaceTableKind, type PeopleContext, type PeopleDomain, type PeopleEnv,
+  requireManager, spaceTableKind,
+  type PeopleContext, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
+import { withoutSecrets } from './secret-input.ts'
 
 interface CredentialsPort {
   set(ref: string, value: string): Promise<void>
@@ -95,10 +97,13 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
   const labelOf = (spaceId: string, id: string): string => (catalog.rows(spaceId).find(row => row.id === id)?.['name'] as string | undefined) ?? id
   return [
     workspace.registerAction('createCredential', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: CREDENTIAL_KIND,
       summary: 'Create a credential inventory entry and optionally store its secret.',
       input: createInput,
+      withoutSecrets,
       plan(input, actor) {
+        requireManager(ctx, actor)
         const wanted = input.name.toLowerCase()
         const credsTable = scopedTable(domain.table('credential'), actor.spaceId)
         if ([...credsTable.entries()].some(([, row]) => row.name.toLowerCase() === wanted)) {
@@ -136,10 +141,13 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
       },
     }),
     workspace.registerAction('rotateCredential', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: CREDENTIAL_KIND,
       summary: 'Rotate a stored credential secret and update its rotation timestamp.',
       input: rotateInput,
+      withoutSecrets,
       plan(input, actor) {
+        requireManager(ctx, actor)
         const before = need(domain, actor, input.id)
         return {
           target: target(input.id, before.name),
@@ -160,10 +168,12 @@ function registerCredentialActions(env: PeopleEnv, catalog: Catalog): Array<() =
       },
     }),
     workspace.registerAction('deleteCredential', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: CREDENTIAL_KIND,
       summary: 'Delete a credential entry and disable dependent plugins when forced.',
       input: refInput,
       plan(input, actor) {
+        requireManager(ctx, actor)
         const before = need(domain, actor, input.id)
         const bindings: Binding[] = before.usedBy.map(plugin => ({ kind: 'plugin', id: EntityId(plugin), label: labelOf(actor.spaceId, plugin), why: 'credential' }))
         return {

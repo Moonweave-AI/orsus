@@ -106,6 +106,7 @@ describe('goal actions', () => {
     await refusal('createGoal', { title: 'x', projects: [h.foreign] }, 'goal.project-unknown')
     await refusal('createGoal', { title: 'x', projects: ['missing'] }, 'goal.project-unknown')
     await refusal('createGoal', { title: 'x', end: '2027-13-45' }, 'goal.date-invalid')
+    await refusal('createGoal', { title: 'x', start: '2027-13-45' }, 'goal.date-invalid')
     await refusal('updateGoal', { id: 'missing', patch: { title: 'x' } }, 'goal.not-found')
     await refusal('updateGoal', { id: 'missing', patch: {} }, 'act.invalid-input')
   })
@@ -227,6 +228,17 @@ describe('stored goals the actions did not make', () => {
 })
 
 describe('key results', () => {
+  it('serves goal progress as the mean of the key results, without counting linked projects', async () => {
+    const h = await fixture()
+    const id = await newGoal(h)
+    expect(h.goal(id)).toMatchObject({ progress: 0 })
+    await h.act('createKeyResult', { goal: id, name: 'Users', start: 0, target: 100, current: 40 }, h.human(h.owner))
+    await h.act('createKeyResult', { goal: id, name: 'Revenue', start: 10, target: 20, current: 12 }, h.human(h.owner))
+    await h.act('linkProject', { goal: id, project: h.atlas }, h.human(h.owner))
+    expect(h.goal(id)!.progress).toBeCloseTo(0.3, 5)
+    expect(h.goal(id)!.krs.map(kr => kr.progress)).toEqual([0.4, expect.closeTo(0.2, 5)])
+  })
+
   it('creates, edits, reorders, and deletes key results with undo', async () => {
     const h = await fixture()
     const id = await newGoal(h)
@@ -514,5 +526,103 @@ describe('shared task rate', () => {
     } finally {
       disposeProj()
     }
+  })
+})
+
+describe('goal start date', () => {
+  it('takes an optional start on create and update and refuses a start after the end', async () => {
+    const h = await fixture()
+    const id = await newGoal(h, { start: '2026-11-01', end: '2026-12-31' })
+    expect(h.goal(id)!.startsAt).toBe(Date.parse('2026-11-01T00:00:00.000Z'))
+    applied(await h.act('updateGoal', { id, patch: { start: '2026-11-15' } }, h.human(h.owner)))
+    expect(h.goal(id)!.startsAt).toBe(Date.parse('2026-11-15T00:00:00.000Z'))
+    expect(h.goal(id)!.endsAt).toBe(Date.parse('2026-12-31T23:59:59.999Z'))
+    expect(await h.act('updateGoal', { id, patch: { start: '2027-02-01' } }, h.human(h.owner))).toMatchObject({ status: 'invalid', reason: { key: 'goal.date-invalid' } })
+    expect(await h.act('createGoal', { title: 'x', start: '2027-02-01', end: '2027-01-01' }, h.human(h.owner))).toMatchObject({ status: 'invalid', reason: { key: 'goal.date-invalid' } })
+  })
+})
+
+describe('a goal created with its key results', () => {
+  it('arrives with them in the order given, set by the creator', async () => {
+    const h = await fixture()
+    const names = ['Users', 'Revenue', 'Uptime', 'Reviews', 'Docs', 'Churn']
+    const id = await newGoal(h, { keyResults: names.map(name => ({ name, start: 0, target: 10, unit: name === 'Users' ? '%' : '' })) })
+    expect(h.goal(id)!.krs.map(kr => kr.name)).toEqual(names)
+    expect(h.goal(id)!.krs[0]).toMatchObject({ start: 0, current: 0, target: 10, unit: '%' })
+    expect(h.goal(id)!.krs[1]).toMatchObject({ unit: '' })
+  })
+
+  it('keeps a given weight, defaults it to 1, and starts progress at the start value', async () => {
+    const h = await fixture()
+    const id = await newGoal(h, {
+      keyResults: [{ name: 'Users', start: 2, target: 10, weight: 3 }, { name: 'Docs', start: 0, target: 1 }],
+    })
+    expect(h.goal(id)!.krs).toMatchObject([{ weight: 3, start: 2, current: 2, progress: 0 }, { weight: 1 }])
+    const removed = applied(await h.act('deleteKeyResult', { goal: id, kr: h.goal(id)!.krs[0]!.id }, h.human(h.owner)))
+    await h.domain.undo(removed.undo!.id, h.human(h.owner))
+    expect(h.goal(id)!.krs.find(kr => kr.name === 'Users')).toMatchObject({ weight: 3 })
+    expect(await h.act('createGoal', { title: 'x', keyResults: [{ name: 'Zero', start: 0, target: 1, weight: 0 }] }, h.human(h.owner)))
+      .toMatchObject({ status: 'invalid', reason: { key: 'goal.rejected' } })
+  })
+
+  it('stores nothing when one key result is refused or there are too many', async () => {
+    const h = await fixture()
+    const create = (keyResults: unknown): Promise<unknown> => h.act('createGoal', { title: 'Half', keyResults }, h.human(h.owner))
+    const before = h.domain.query('goal', {}, h.human(h.owner)).items.length
+    expect(await create([{ name: 'Flat', start: 3, target: 3 }])).toMatchObject({ reason: { key: 'goal.start-equals-target' } })
+    expect(await create(Array.from({ length: 21 }, (_, n) => ({ name: `KR ${n}`, start: 0, target: 1 }))))
+      .toMatchObject({ reason: { key: 'goal.limit' } })
+    expect(await create(Array.from({ length: 201 }, () => ({ name: 'KR', start: 0, target: 1 })))).toMatchObject({ status: 'invalid' })
+    expect(h.domain.query('goal', {}, h.human(h.owner)).items).toHaveLength(before)
+  })
+})
+
+describe('key result history, update notes, and goal timestamps', () => {
+  it('delivers createdAt, updatedAt, startsAt, and newest 60 KR history points with notes', async () => {
+    const h = await fixture()
+    const id = await newGoal(h, { start: '2026-10-01', end: '2026-12-31' })
+    const initial = h.goal(id)!
+    expect(typeof initial.createdAt).toBe('number')
+    expect(typeof initial.updatedAt).toBe('number')
+    expect(initial.startsAt).toBe(Date.parse('2026-10-01T00:00:00.000Z'))
+
+    const kr = applied<{ id: string }>(
+      await h.act('createKeyResult', { goal: id, name: 'Accounts matched', start: 0, target: 100 }, h.human(h.owner)),
+    ).value.id
+
+    // Rejects a patch whose only field is a blank note
+    expect(await h.act('updateKeyResult', { goal: id, kr, patch: { note: '   ' } }, h.human(h.owner)))
+      .toMatchObject({ ok: false, status: 'invalid' })
+
+    // Accepts a note with a value change and a note at the same value
+    applied(await h.act('updateKeyResult', {
+      goal: id, kr, patch: { current: 12, note: '  Nine bank lines matched  ' },
+    }, h.human(h.owner)))
+    applied(await h.act('updateKeyResult', {
+      goal: id, kr, patch: { note: 'Waiting on statements' },
+    }, h.agent('scout')))
+
+    // Update start value of a numeric KR and refuse equal start/target
+    applied(await h.act('updateKeyResult', { goal: id, kr, patch: { start: 2 } }, h.human(h.owner)))
+    expect(await h.act('updateKeyResult', { goal: id, kr, patch: { start: 100 } }, h.human(h.owner)))
+      .toMatchObject({ ok: false, reason: { key: 'goal.start-equals-target' } })
+
+    const afterNotes = h.goal(id)!
+    expect((afterNotes.updatedAt as number) >= (initial.createdAt as number)).toBe(true)
+    expect(afterNotes.krs[0]!.history).toMatchObject([
+      { value: 12, note: 'Nine bank lines matched', by: h.owner },
+      { value: 12, note: 'Waiting on statements', by: 'scout' },
+    ])
+
+    // Caps projected history at newest 60 points in oldest-first order
+    for (let step = 1; step <= 65; step++) {
+      applied(await h.act('updateKeyResult', {
+        goal: id, kr, patch: { current: 12 + step, note: `Point ${step}` },
+      }, h.human(h.owner)))
+    }
+    const capped = h.goal(id)!.krs[0]!.history!
+    expect(capped).toHaveLength(60)
+    expect(capped[0]).toMatchObject({ value: 18, note: 'Point 6' })
+    expect(capped[59]).toMatchObject({ value: 77, note: 'Point 65' })
   })
 })

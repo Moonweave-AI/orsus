@@ -1,10 +1,10 @@
-/** Durable Orsus attachment-to-file-id index. @module dsh-llm-orsus/upload-index */
+/** Durable Orsus attachment-to-file-id index. @module orsus-llm-orsus/upload-index */
 
 import { createHash } from 'node:crypto'
 import { readFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { ImageVariantId } from '@moonweaveai/orsus-attachment'
 import type { AttachmentId, ImageVariantId as ImageVariantIdType } from '@moonweaveai/orsus-attachment'
 import { OrsusFileId, OrsusFileScope } from './file-id.ts'
@@ -108,7 +108,7 @@ function reusable(record: OrsusUploadRecord, now: number, refreshMarginMs: numbe
   return record.expiresAt - now > refreshMarginMs
 }
 
-/** Atomic local index shared by every Orsus session in this DSH home. */
+/** Atomic local index shared by every Orsus session in this Orsus home. */
 export class OrsusUploadIndex {
   /** Absolute owner-private JSON index path. */
   readonly path: string
@@ -116,7 +116,7 @@ export class OrsusUploadIndex {
   /**
    * @param path - explicit test path; omission uses `ORSUS_HOME/llm-orsus/files-v3.json`.
    */
-  constructor(path = join(resolveDshHome(), 'llm-orsus', 'files-v3.json')) {
+  constructor(path = join(resolveOrsusHome(), 'llm-orsus', 'files-v3.json')) {
     this.path = path
   }
 

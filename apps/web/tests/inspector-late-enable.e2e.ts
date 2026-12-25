@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
+import { ensurePersonalSpace, openCustomize, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
 import { PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot } from './support.ts'
 
@@ -14,10 +15,11 @@ it('opens bottom DevTools after the Developer Tools bundle is enabled on an alre
     try { await resources.browser?.close() } finally { await resources.scaffold?.close() }
   })
   const scaffold = await launchWebScaffold({
+    ...ORGANIZATION_PROFILE,
     profile: { packages: [{ dir: bundle, enabled: false }], hmr: true },
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   resources.scaffold = scaffold
+  await ensurePersonalSpace(scaffold)
   // Only a running HMR service applies the bundle switch to this page without a restart.
   expect(scaffold.ctx.get('hmr')).toBeDefined()
   // Full Chromium matches the other Inspector browser scenarios.
@@ -33,8 +35,7 @@ it('opens bottom DevTools after the Developer Tools bundle is enabled on an alre
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await page.evaluate(() => { Reflect.set(window, '__inspectorLateEnableMarker', 'same-document') })
 
-  await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-  const plugins = page.locator('[data-plugin-panel]')
+  const plugins = await openCustomize(page)
   const toggle = plugins.getByRole('switch', { name: 'Enable Developer Tools', exact: true })
   await toggle.waitFor()
   expect(await toggle.getAttribute('aria-checked')).toBe('false')

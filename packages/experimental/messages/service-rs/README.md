@@ -61,4 +61,4 @@ Windows x64, macOS arm64, and Linux x64 collectors require exact client versions
 
 ## Dev Note
 
-The Rust crate is built separately; its Cordis consumer uses the supported dsh profile launcher. Existing Session formats are unchanged.
+The Rust crate is built separately; its Cordis consumer uses the supported orsus profile launcher. Existing Session formats are unchanged.

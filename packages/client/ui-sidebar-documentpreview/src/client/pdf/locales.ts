@@ -14,6 +14,7 @@ export const zh = {
   password: '此 PDF 需要密码，暂不支持预览',
   workerFailed: 'PDF 渲染进程无法继续，请重试',
   unsupported: 'PDF 预览需要完整文件内容',
+  failedTitle: '无法显示 PDF',
   retry: '重试',
 } satisfies Record<string, string>
 
@@ -34,6 +35,7 @@ export const en = {
   password: 'This PDF requires a password; password-protected previews are not supported.',
   workerFailed: 'The PDF rendering process could not continue. Please retry.',
   unsupported: 'PDF preview requires the complete file contents.',
+  failedTitle: 'The PDF could not be displayed',
   retry: 'Retry',
 } satisfies Record<PdfLocaleKey, string>
 

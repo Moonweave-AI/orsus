@@ -28,6 +28,6 @@ export function AccountPlatformHost({ platform, usePage, closePage, t }: Account
   const claim = usePage(current => current)
   if (claim === null) return null
   return <PlatformOverlay bridge={platform} page={claim.page} backLabel={t('backToHarness')}
-    loadingLabel={t('loading')} failureLabel={t('platformFailed')} retryLabel={t('platformRetry')}
+    loadingLabel={t('loading')} failureTitle={t('platformFailedTitle')} failureLabel={t('platformFailed')} retryLabel={t('platformRetry')}
     onClose={closePage} />
 }

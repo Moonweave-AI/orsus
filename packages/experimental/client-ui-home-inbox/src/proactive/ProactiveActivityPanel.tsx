@@ -7,7 +7,10 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { EntityRichText, MenuSurface } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  EmptyState, EntityRichText, MenuSurface, Button, IconBanOutlineRegular, IconCheckCircleOutlineRegular, IconClockOutlineRegular,
+  IconCrossCircleOutlineRegular, IconLoadingOutlineRegular, conceptIcons,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeKey } from '../home/locales.ts'
 import type { HomeTranslate } from '../home/model.ts'
@@ -41,7 +44,7 @@ export interface ProactiveActivityPanelProps {
 interface ActivityCardItem {
   readonly id: string
   readonly title: string
-  readonly status: 'inProgress' | 'completed' | 'pending'
+  readonly status: 'inProgress' | 'completed' | 'pending' | 'failed' | 'cancelled'
   readonly statusLabel: string
   readonly summary: string
   readonly timestamp: number
@@ -85,37 +88,12 @@ function formatDayGroupLabel(t: HomeTranslate, dayMs: number, nowMs: number): st
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-function ActivityStatusGlyph({ status }: { readonly status: ActivityCardItem['status'] }): ReactNode {
-  if (status === 'completed') {
-    return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path d="M3.5 8.5L6.5 11.5L12.5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    )
-  }
-  if (status === 'pending') {
-    return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.4" />
-        <path d="M8 5V8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        <circle cx="8" cy="11" r="0.85" fill="currentColor" />
-      </svg>
-    )
-  }
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.4" strokeDasharray="18 10" strokeLinecap="round" />
-      <circle cx="8" cy="8" r="2" fill="currentColor" />
-    </svg>
-  )
-}
-
-function FilterGlyph(): ReactNode {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M2.5 4.25H13.5M4.5 8H11.5M6.5 11.75H9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-  )
+const STATUS_ICONS: Readonly<Record<ActivityCardItem['status'], typeof conceptIcons.run>> = {
+  completed: IconCheckCircleOutlineRegular,
+  failed: IconCrossCircleOutlineRegular,
+  cancelled: IconBanOutlineRegular,
+  pending: IconClockOutlineRegular,
+  inProgress: IconLoadingOutlineRegular,
 }
 
 function buildActivityItems(snapshot: ProactiveSnapshot, t: HomeTranslate): readonly ActivityCardItem[] {
@@ -136,16 +114,30 @@ function buildActivityItems(snapshot: ProactiveSnapshot, t: HomeTranslate): read
   }
 
   for (const task of snapshot.asyncTasks) {
-    const status: ActivityCardItem['status'] = task.state === 'running'
-      ? 'inProgress'
-      : task.state === 'paused'
-        ? 'pending'
-        : 'completed'
-    const statusLabel = task.state === 'running'
-      ? t('proactive.activity.status.inProgress')
-      : task.state === 'paused'
-        ? t('proactive.activity.status.paused')
-        : t('proactive.activity.status.completed')
+    let status: ActivityCardItem['status']
+    let statusLabel: string
+    switch (task.state) {
+      case 'running':
+        status = 'inProgress'
+        statusLabel = t('proactive.activity.status.inProgress')
+        break
+      case 'paused':
+        status = 'pending'
+        statusLabel = t('proactive.activity.status.paused')
+        break
+      case 'failed':
+        status = 'failed'
+        statusLabel = t('proactive.tasks.state.failed')
+        break
+      case 'cancelled':
+        status = 'cancelled'
+        statusLabel = t('proactive.tasks.state.cancelled')
+        break
+      case 'completed':
+        status = 'completed'
+        statusLabel = t('proactive.activity.status.completed')
+        break
+    }
     const firstArtifact = task.artifacts[0]
     items.push({
       id: `task:${task.id}`,
@@ -225,6 +217,7 @@ export function ProactiveActivityPanel({
   const [filter, setFilter] = useState<ActivityFilter>('all')
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [actionFailure, setActionFailure] = useState<{ readonly itemId: string; readonly key: HomeKey } | undefined>()
 
   const allItems = useMemo(() => buildActivityItems(snapshot, t), [snapshot, t])
   const filteredItems = useMemo(
@@ -264,11 +257,15 @@ export function ProactiveActivityPanel({
     }
   }
 
-  const invokeAction = async (action: string, input: JsonValue): Promise<void> => {
+  const invokeAction = async (itemId: string, action: string, input: JsonValue): Promise<void> => {
     if (busy) return
     setBusy(true)
+    setActionFailure(undefined)
     try {
-      await run(action, input)
+      const outcome = await run(action, input)
+      if (!outcome.ok) setActionFailure({ itemId, key: outcome.key })
+    } catch {
+      setActionFailure({ itemId, key: 'reason.generic' })
     } finally {
       setBusy(false)
     }
@@ -287,8 +284,9 @@ export function ProactiveActivityPanel({
       <header className={css.header}>
         <h2 className={css.title}>{t('proactive.activity.title')}</h2>
         <div className={css.filterWrap}>
-          <button
-            type="button"
+          <Button
+            size="xs"
+            variant="ghost"
             className={css.filterTrigger}
             aria-label={t('proactive.activity.filterAria')}
             aria-expanded={filterMenuOpen}
@@ -296,9 +294,9 @@ export function ProactiveActivityPanel({
             data-active={filter !== 'all' || filterMenuOpen ? 'true' : undefined}
             onClick={() => { setFilterMenuOpen(prev => !prev) }}
           >
-            <FilterGlyph />
+            <conceptIcons.filter size={14} />
             <span>{t(activeFilterKey)}</span>
-          </button>
+          </Button>
           {filterMenuOpen && (
             <MenuSurface className={css.filterMenu} role="menu" aria-label={t('proactive.activity.filterAria')}>
               {FILTER_OPTIONS.map(option => (
@@ -323,15 +321,24 @@ export function ProactiveActivityPanel({
       </header>
 
       <div className={css.scroll}>
-        {dayGroups.length === 0 && (
-          <p className={css.empty}>{t('proactive.activity.empty')}</p>
-        )}
+        {dayGroups.length === 0 && (allItems.length === 0
+          ? <EmptyState compact illustration="signals" title={t('proactive.activity.empty')} body={t('proactive.activity.emptyBody')} />
+          : (
+            <EmptyState
+              compact
+              illustration="search-none"
+              title={t('proactive.activity.noMatch')}
+              body={t('proactive.activity.noMatchBody')}
+              action={<Button size="md" variant="secondary" onClick={() => { setFilter('all') }}>{t('proactive.activity.showAll')}</Button>}
+            />
+          ))}
         {dayGroups.map(group => (
           <section key={group.dayMs} className={css.dayGroup} aria-label={group.label}>
             <h3 className={css.dayHeading}>{group.label}</h3>
             <div className={css.cardList}>
               {group.items.map((item) => {
                 const { confirmAction, dismissAction } = item
+                const StatusIcon = STATUS_ICONS[item.status]
                 return (
                   <article key={item.id} className={css.card} data-activity-status={item.status}>
                     <button
@@ -340,7 +347,7 @@ export function ProactiveActivityPanel({
                       onClick={() => { handleCardJump(item) }}
                     >
                       <span className={css.iconBadge} data-status={item.status}>
-                        <ActivityStatusGlyph status={item.status} />
+                        <StatusIcon size={14} />
                       </span>
                       <span className={css.cardContent}>
                         <span className={css.cardTitle}>{item.title}</span>
@@ -352,26 +359,29 @@ export function ProactiveActivityPanel({
                     {(confirmAction !== undefined || dismissAction !== undefined) && (
                       <div className={css.cardActions}>
                         {confirmAction !== undefined && (
-                          <button
-                            type="button"
-                            className={css.cardActionPrimary}
+                          <Button
+                            size="xs"
+                            variant="secondary"
                             disabled={busy}
-                            onClick={() => { void invokeAction(confirmAction.action, confirmAction.input) }}
+                            onClick={() => { void invokeAction(item.id, confirmAction.action, confirmAction.input) }}
                           >
                             {t('proactive.activity.confirm')}
-                          </button>
+                          </Button>
                         )}
                         {dismissAction !== undefined && (
-                          <button
-                            type="button"
-                            className={css.cardActionGhost}
+                          <Button
+                            size="xs"
+                            variant="ghost"
                             disabled={busy}
-                            onClick={() => { void invokeAction(dismissAction.action, dismissAction.input) }}
+                            onClick={() => { void invokeAction(item.id, dismissAction.action, dismissAction.input) }}
                           >
                             {t('proactive.activity.ignore')}
-                          </button>
+                          </Button>
                         )}
                       </div>
+                    )}
+                    {actionFailure?.itemId === item.id && (
+                      <p className={css.actionError} role="alert">{t(actionFailure.key)}</p>
                     )}
                   </article>
                 )

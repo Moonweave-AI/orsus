@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/ReviewTab
  */
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
   GitBranch,
   GitCompareArrows,
@@ -15,6 +15,9 @@ import {
   RotateCcw,
   Send,
 } from 'lucide-react'
+import {
+  Button, ConfirmDialog, EmptyState, ErrorState, IconButton, Input, SegmentedControl, SkeletonRows,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
@@ -124,6 +127,8 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
   const [commentNotice, setCommentNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [reloadTick, setReloadTick] = useState(0)
+  const modeId = useId()
+  const [discarding, setDiscarding] = useState<{ readonly entry: WorkbenchGitFileEntry; readonly group: FileGroup } | null>(null)
 
   const refresh = useCallback(() => {
     setReloadTick(tick => tick + 1)
@@ -183,6 +188,7 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
         setError(cause instanceof Error ? cause.message : t('review.error.diff'))
+        setDiff(null)
       })
       .finally(() => {
         if (!controller.signal.aborted) setDiffLoading(false)
@@ -218,12 +224,14 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
     event.preventDefault()
     if (comment.trim().length === 0 || selected === null) return
     const text = formatCommentText()
+    const written = comment
     setComment('')
     setCommentNotice(null)
     try {
       await sendToChat(sessionId, text)
       setCommentNotice(t('review.comment.sent'))
     } catch (cause: unknown) {
+      setComment(current => current === '' ? written : current)
       setError(cause instanceof Error ? cause.message : t('review.error.action'))
     }
   }
@@ -275,39 +283,30 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
               <span className={css.fileActions}>
                 {group === 'staged'
                   ? (
-                    <button
-                      type="button"
-                      className={css.iconBtn}
+                    <IconButton
+                      icon={Minus}
+                      size="xs"
+                      label={t('review.action.unstage')}
                       disabled={busy}
-                      title={t('review.action.unstage')}
-                      aria-label={t('review.action.unstage')}
                       onClick={() => { void runAction('unstage', entry.path) }}
-                    >
-                      <Minus size={13} />
-                    </button>
+                    />
                   )
                   : (
                     <>
-                      <button
-                        type="button"
-                        className={css.iconBtn}
+                      <IconButton
+                        icon={Plus}
+                        size="xs"
+                        label={t('review.action.stage')}
                         disabled={busy}
-                        title={t('review.action.stage')}
-                        aria-label={t('review.action.stage')}
                         onClick={() => { void runAction('stage', entry.path) }}
-                      >
-                        <Plus size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className={css.iconBtn}
+                      />
+                      <IconButton
+                        icon={RotateCcw}
+                        size="xs"
+                        label={t('review.action.discard')}
                         disabled={busy}
-                        title={t('review.action.discard')}
-                        aria-label={t('review.action.discard')}
-                        onClick={() => { void runAction('discard', entry.path) }}
-                      >
-                        <RotateCcw size={13} />
-                      </button>
+                        onClick={() => { setDiscarding({ entry, group }) }}
+                      />
                     </>
                   )}
               </span>
@@ -395,12 +394,35 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
     )
   }
 
+  // An untracked file is deleted; a tracked one only loses what is not staged.
+  const discardConsequence = (entry: WorkbenchGitFileEntry, group: FileGroup): string => {
+    if (group === 'untracked') return t('review.discard.untracked', { path: entry.path })
+    return entry.binary === true
+      ? t('review.discard.binary', { path: entry.path })
+      : t('review.discard.tracked', { path: entry.path, added: entry.added, deleted: entry.deleted })
+  }
+
   return (
     <div className={css.tabShell} data-workbench-review="">
+      {discarding !== null && (
+        <ConfirmDialog
+          title={t(discarding.group === 'untracked' ? 'review.discard.deleteTitle' : 'review.discard.title')}
+          confirmLabel={t(discarding.group === 'untracked' ? 'review.discard.delete' : 'review.action.discard')}
+          cancelLabel={t('review.discard.cancel')}
+          closeLabel={t('review.discard.cancel')}
+          onClose={() => { setDiscarding(null) }}
+          onConfirm={() => {
+            setDiscarding(null)
+            void runAction('discard', discarding.entry.path)
+          }}
+        >
+          {discardConsequence(discarding.entry, discarding.group)}
+        </ConfirmDialog>
+      )}
       <div className={css.toolbar}>
         <div className={css.toolbarGroup}>
-          <span className={css.branchPill} data-workbench-git-branch="">
-            <GitBranch size={13} aria-hidden="true" />
+          <span className={css.branchCrumb} data-workbench-git-branch="">
+            <GitBranch size={14} aria-hidden="true" />
             <span>{status?.branch ?? t('review.branchDetached')}</span>
           </span>
           {status !== null && (status.ahead > 0 || status.behind > 0) && (
@@ -411,135 +433,119 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
         </div>
 
         <div className={css.toolbarGroup}>
-          <button
-            type="button"
-            className={css.toolbarBtn}
+          <Button
+            size="sm"
             disabled={busy || status === null || (status.unstaged.length === 0 && status.untracked.length === 0)}
             onClick={() => { void runAction('stage-all') }}
           >
             {t('review.stageAll')}
-          </button>
-          <button
-            type="button"
-            className={css.toolbarBtn}
+          </Button>
+          <Button
+            size="sm"
             disabled={busy || status === null || status.staged.length === 0}
             onClick={() => { void runAction('unstage-all') }}
           >
             {t('review.unstageAll')}
-          </button>
-          <div className={css.segmented} role="group">
-            <button
-              type="button"
-              className={css.segmentedBtn}
-              data-active={diffMode === 'unified' ? 'true' : undefined}
-              onClick={() => { setDiffMode('unified') }}
-            >
-              {t('review.mode.unified')}
-            </button>
-            <button
-              type="button"
-              className={css.segmentedBtn}
-              data-active={diffMode === 'split' ? 'true' : undefined}
-              onClick={() => { setDiffMode('split') }}
-            >
-              {t('review.mode.split')}
-            </button>
-          </div>
-          <button
-            type="button"
-            className={css.iconBtn}
-            disabled={loading}
-            title={t('review.refresh')}
-            aria-label={t('review.refresh')}
-            onClick={refresh}
-          >
-            <RefreshCw size={14} />
-          </button>
+          </Button>
+          <SegmentedControl<DiffMode>
+            id={modeId}
+            label={t('review.title')}
+            value={diffMode}
+            onChange={setDiffMode}
+            options={[
+              { value: 'unified', label: t('review.mode.unified') },
+              { value: 'split', label: t('review.mode.split') },
+            ]}
+          />
+          <IconButton icon={RefreshCw} label={t('review.refresh')} disabled={loading} onClick={refresh} />
         </div>
       </div>
 
-      {error !== null && <div className={css.errorBanner} role="alert">{error}</div>}
+      {error !== null && status !== null && <div className={css.errorBanner} role="alert">{error}</div>}
 
       {loading && status === null
-        ? <div className={css.emptyState}>{t('review.loading')}</div>
-        : status !== null && !status.isRepo
-          ? <div className={css.emptyState}>{t('review.notRepo')}</div>
-          : status !== null && totalCount === 0
-            ? <div className={css.emptyState}>{t('review.clean')}</div>
-            : (
-              <div className={css.reviewBody}>
-                <div className={css.fileSidebar}>
-                  {status !== null && renderFileGroup('staged', t('review.group.staged', { count: status.staged.length }), status.staged)}
-                  {status !== null && renderFileGroup('unstaged', t('review.group.changes', { count: status.unstaged.length }), status.unstaged)}
-                  {status !== null && renderFileGroup('untracked', t('review.group.untracked', { count: status.untracked.length }), status.untracked)}
-                </div>
+        ? <SkeletonRows className={css.loadingRows ?? ''} label={t('review.loading')} />
+        : status === null && error !== null
+          ? <ErrorState compact title={t('review.error.title')} desc={error} retryLabel={t('review.retry')} onRetry={refresh} />
+          : status !== null && !status.isRepo
+            ? <EmptyState compact illustration="code" title={t('review.notRepo')} body={t('review.notRepoBody')} />
+            : status !== null && totalCount === 0
+              ? <EmptyState compact illustration="inbox-zero" title={t('review.clean')} body={t('review.cleanBody')} />
+              : (
+                <div className={css.reviewBody}>
+                  <div className={css.fileSidebar}>
+                    {status !== null && renderFileGroup('staged', t('review.group.staged', { count: status.staged.length }), status.staged)}
+                    {status !== null && renderFileGroup('unstaged', t('review.group.changes', { count: status.unstaged.length }), status.unstaged)}
+                    {status !== null && renderFileGroup('untracked', t('review.group.untracked', { count: status.untracked.length }), status.untracked)}
+                  </div>
 
-                <div className={css.diffPane}>
-                  {selected === null
-                    ? <div className={css.emptyState}>{t('review.selectFile')}</div>
-                    : (
-                      <>
-                        <div className={css.diffHeader}>
-                          <span>{selected.path}</span>
-                          {commentNotice !== null && <span className={css.statusText}>{commentNotice}</span>}
-                        </div>
-
-                        <div className={css.diffScroll} data-workbench-diff-view={diffMode}>
-                          {diffLoading
-                            ? <div className={css.emptyState}>{t('review.loadingDiff')}</div>
-                            : diff?.binary === true
-                              ? <div className={css.emptyState}>{t('review.binaryDiff')}</div>
-                              : diff === null || diff.hunks.length === 0
-                                ? <div className={css.emptyState}>{t('review.emptyDiff')}</div>
-                                : diff.hunks.map((hunk, index) => renderHunk(hunk, index))}
-                        </div>
-
-                        <form className={css.commentBox} onSubmit={(event) => { void handleSendComment(event) }}>
-                          <div className={css.commentHeader}>
-                            <span>{t('review.comment.heading')}</span>
-                            <span className={css.commentTarget}>
-                              {selectedLine === null
-                                ? t('review.comment.targetFile', { path: selected.path })
-                                : t('review.comment.target', { path: selected.path, line: selectedLine })}
-                            </span>
+                  <div className={css.diffPane}>
+                    {selected === null
+                      ? <EmptyState compact illustration="code" title={t('review.selectFile')} body={t('review.selectFileBody')} />
+                      : (
+                        <>
+                          <div className={css.diffHeader}>
+                            <span>{selected.path}</span>
+                            {commentNotice !== null && <span className={css.statusText}>{commentNotice}</span>}
                           </div>
-                          <div className={css.commentRow}>
-                            <input
-                              type="text"
-                              className={css.commentInput}
-                              value={comment}
-                              onChange={(event) => {
-                                setComment(event.target.value)
-                                if (commentNotice !== null) setCommentNotice(null)
-                              }}
-                              placeholder={t('review.comment.placeholder')}
-                              aria-label={t('review.comment.heading')}
-                              data-workbench-comment-input=""
-                            />
-                            <button
-                              type="button"
-                              className={css.toolbarBtn}
-                              disabled={comment.trim().length === 0}
-                              onClick={handleInsertComment}
-                            >
-                              {t('review.comment.insert')}
-                            </button>
-                            <button
-                              type="submit"
-                              className={css.toolbarBtn}
-                              disabled={comment.trim().length === 0}
-                              data-workbench-comment-send=""
-                            >
-                              <Send size={12} aria-hidden="true" />
-                              <span>{t('review.comment.send')}</span>
-                            </button>
+
+                          <div className={css.diffScroll} data-workbench-diff-view={diffMode}>
+                            {diffLoading
+                              ? <SkeletonRows className={css.loadingRows ?? ''} label={t('review.loadingDiff')} />
+                              : diff?.binary === true
+                                ? <div className={css.emptyState}>{t('review.binaryDiff')}</div>
+                                : diff === null || diff.hunks.length === 0
+                                  ? <div className={css.emptyState}>{t('review.emptyDiff')}</div>
+                                  : diff.hunks.map((hunk, index) => renderHunk(hunk, index))}
                           </div>
-                        </form>
-                      </>
-                    )}
+
+                          <form className={css.commentBox} onSubmit={(event) => { void handleSendComment(event) }}>
+                            <div className={css.commentHeader}>
+                              <span>{t('review.comment.heading')}</span>
+                              <span className={css.commentTarget}>
+                                {selectedLine === null
+                                  ? t('review.comment.targetFile', { path: selected.path })
+                                  : t('review.comment.target', { path: selected.path, line: selectedLine })}
+                              </span>
+                            </div>
+                            <div className={css.commentRow}>
+                              <Input
+                                type="text"
+                                className={css.commentInput ?? ''}
+                                value={comment}
+                                onChange={(event) => {
+                                  setComment(event.target.value)
+                                  if (commentNotice !== null) setCommentNotice(null)
+                                }}
+                                placeholder={t('review.comment.placeholder')}
+                                aria-label={t('review.comment.heading')}
+                                data-workbench-comment-input=""
+                              />
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={comment.trim().length === 0}
+                                onClick={handleInsertComment}
+                              >
+                                {t('review.comment.insert')}
+                              </Button>
+                              <Button
+                                type="submit"
+                                variant="primary"
+                                size="sm"
+                                icon={<Send size={14} aria-hidden="true" />}
+                                disabled={comment.trim().length === 0}
+                                data-workbench-comment-send=""
+                              >
+                                {t('review.comment.send')}
+                              </Button>
+                            </div>
+                          </form>
+                        </>
+                      )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
     </div>
   )
 }

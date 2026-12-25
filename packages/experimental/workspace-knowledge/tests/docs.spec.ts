@@ -165,6 +165,8 @@ describe('doc trash', () => {
     const root = ok<{ id: string }>(await domain.act('createDoc', { title: 'Root' }, human(owner))).value.id
     const kid = ok<{ id: string }>(await domain.act('createDoc', { title: 'Kid', parent: root }, human(owner))).value.id
     expect(await domain.act('purgeDoc', { id: root }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'doc.not-trashed' } })
+    const [revision] = ok<{ revisions: readonly { id: string }[] }>(await domain.act('listDocRevisions', { id: kid }, human(owner))).value.revisions
+    ok(await domain.act('nameDocRevision', { id: kid, revisionId: revision!.id, name: 'Kept' }, human(owner)))
     ok(await domain.act('deleteDoc', { id: root }, human(owner)))
     const purged = ok(await domain.act('purgeDoc', { id: root }, human(owner)))
     expect(purged.patches.map(patch => patch.op)).toEqual(['drop', 'drop'])
@@ -215,6 +217,19 @@ describe('doc sharing and access', () => {
     inbox.settle(0, 'approved', owner)
     await domain.flush()
     expect(domain.get('doc', EntityId(a), human(owner))).toMatchObject({ shares: expect.arrayContaining([{ who: owner, role: 'edit' }]) })
+  })
+
+  it('links a page to an existing project by id or name and refuses an unknown one', async () => {
+    const { domain, owner, human } = await fixture()
+    const actor = human(owner)
+    const launch = { id: EntityId('p-1'), rev: 1, name: 'Launch' }
+    domain.registerKind('project', { list: () => ({ items: [launch], nextCursor: null }), get: id => id === launch.id ? launch : undefined })
+    const id = ok<{ id: string }>(await domain.act('createDoc', { title: 'Plan' }, actor)).value.id
+    ok(await domain.act('setDocMeta', { id, project: 'launch' }, actor))
+    expect(domain.get('doc', EntityId(id), actor)).toMatchObject({ project: 'p-1' })
+    expect(await domain.act('setDocMeta', { id, project: 'Customer onboarding' }, actor))
+      .toMatchObject({ ok: false, status: 'invalid', reason: { key: 'project.not-found' } })
+    expect(domain.get('doc', EntityId(id), actor)).toMatchObject({ project: 'p-1' })
   })
 
   it('updates and clears doc metadata with legacy status normalization, fav, and undo support', async () => {
@@ -275,6 +290,58 @@ describe('doc sharing and access', () => {
     expect(domain.get('doc', EntityId(id), actor)!.rev).toBeGreaterThanOrEqual(metaRev)
   })
 
+  it('restricts a page and the pages below it to its share list, and opens them again', async () => {
+    const { domain, owner, member, human, registry, changes } = await fixture()
+    const made = ok<{ id: string }>(await domain.act('createDoc', { title: 'Pay' }, human(owner))).value.id
+    const child = ok<{ id: string }>(await domain.act('createDoc', { title: 'Bands', parent: made }, human(owner))).value.id
+    const read = (id: string, who: string) => domain.get('doc', EntityId(id), human(who))
+    expect(read(made, member)).toMatchObject({ title: 'Pay' })
+    expect(read(made, owner)).toMatchObject({ mayShare: true })
+    expect(read(made, member)).not.toHaveProperty('mayShare')
+    expect(await domain.act('setDocAccess', { doc: made, restricted: true }, human(member))).toMatchObject({ ok: false, status: 'invalid' })
+    changes.length = 0
+    const closed = ok(await domain.act('setDocAccess', { doc: made, restricted: true }, human(owner)))
+    expect(changes.at(-1)!.patches).toEqual([
+      expect.objectContaining({ id: made, op: 'put', access: true }), expect.objectContaining({ id: child, op: 'put', access: true }),
+    ])
+    expect([read(made, member), read(child, member)]).toEqual([undefined, undefined])
+    expect(read(made, owner)).toMatchObject({ restricted: true })
+    expect(read(child, owner)).toMatchObject({ restrictedBy: made })
+    expect(await domain.act('setDocAccess', { doc: child, restricted: false }, human(owner)))
+      .toMatchObject({ status: 'invalid', reason: { key: 'doc.parent-restricted', params: { title: 'Pay' } } })
+    ok(await domain.act('shareDoc', { doc: made, who: member, role: 'view' }, human(owner)))
+    expect(read(child, member)).toMatchObject({ title: 'Bands' })
+    ok(await domain.act('unshareDoc', { doc: made, who: member }, human(owner)))
+    expect(read(made, member)).toBeUndefined()
+    ok(await domain.undo(closed.undo!.id, human(owner)))
+    expect(read(child, member)).toMatchObject({ title: 'Bands' })
+    expect(registry.getPage(made)).toMatchObject({ aclMode: 'inherit' })
+  })
+
+  it('keeps the author and an administrator who restricts a page on its share list', async () => {
+    const { domain, owner, member, human, registry, space } = await fixture()
+    const admin = (await registry.inviteMember(space.id, owner, 'Ann', 'admin', 'password-ann')).principalId
+    const doc = ok<{ id: string }>(await domain.act('createDoc', { title: 'Draft' }, human(member))).value.id
+    ok(await domain.act('setDocAccess', { doc, restricted: true }, human(admin)))
+    expect(domain.get('doc', EntityId(doc), human(admin))).toMatchObject({
+      mayShare: true, restricted: true,
+      shares: expect.arrayContaining([{ who: member, role: 'edit' }, { who: admin, role: 'edit' }]),
+    })
+    expect(domain.get('doc', EntityId(doc), human(member))).toMatchObject({ title: 'Draft' })
+    ok(await domain.act('setDocAccess', { doc, restricted: false }, human(admin)))
+    expect(domain.get('doc', EntityId(doc), human(owner))).not.toHaveProperty('restricted')
+  })
+
+  it('tells other readers when a move changes who may read a page', async () => {
+    const { domain, owner, member, human, changes } = await fixture()
+    const box = ok<{ id: string }>(await domain.act('createDoc', { title: 'Box' }, human(owner))).value.id
+    const page = ok<{ id: string }>(await domain.act('createDoc', { title: 'Page' }, human(owner))).value.id
+    ok(await domain.act('setDocAccess', { doc: box, restricted: true }, human(owner)))
+    ok(await domain.act('moveDoc', { id: page, parent: box }, human(owner)))
+    expect(changes.at(-1)!.patches).toEqual([expect.objectContaining({ id: page, op: 'put', access: true })])
+    expect(domain.get('doc', EntityId(page), human(member))).toBeUndefined()
+  })
+
   it('classifies narrowing shareDoc as routine for agents and supports sharing with agents', async () => {
     const { domain, owner, member, human, agent, registry } = await fixture()
     const a = ok<{ id: string }>(await domain.act('createDoc', { title: 'Shared' }, human(owner))).value.id
@@ -333,6 +400,18 @@ describe('doc sharing and access', () => {
     const listed = ok<{ revisions: readonly { id: string; sequence: number; text: string }[] }>(await domain.act('listDocRevisions', { id: pageId }, actor))
     expect(listed.value.revisions.length).toBeGreaterThanOrEqual(2)
     const firstDraft = listed.value.revisions.find(rev => rev.text === 'First draft\n')!
+    const names = async (): Promise<unknown> => {
+      const outcome = ok<{ revisions: readonly { id: string; name?: string }[] }>(await domain.act('listDocRevisions', { id: pageId }, actor))
+      return outcome.value.revisions.find(rev => rev.id === firstDraft.id)?.name
+    }
+    const named = ok(await domain.act('nameDocRevision', { id: pageId, revisionId: firstDraft.id, name: ' Draft ' }, actor))
+    expect(await names()).toBe('Draft')
+    ok(await domain.act('nameDocRevision', { id: pageId, revisionId: firstDraft.id, name: null }, actor))
+    expect(await names()).toBeUndefined()
+    ok(await domain.undo(named.undo!.id, actor))
+    expect(await names()).toBeUndefined()
+    expect(await domain.act('nameDocRevision', { id: targetId, revisionId: firstDraft.id, name: 'Other page' }, actor))
+      .toMatchObject({ status: 'invalid', reason: { key: 'doc.not-found' } })
     ok(await domain.act('restoreDocRevision', { id: pageId, revisionId: firstDraft.id }, actor))
     expect(domain.get('doc', EntityId(pageId), actor)).toMatchObject({ body: 'First draft\n' })
 
@@ -677,5 +756,121 @@ describe('doc sharing and access', () => {
       title: 'Resident Note',
       body: 'Written by active Resident',
     })
+
+    // The owner's rights let the Resident write; the record still names the Resident.
+    const { id } = created.value
+    const listedRevisions = ok<{ revisions: readonly { authorId: string }[] }>(await domain.act('listDocRevisions', { id }, humanActor))
+    expect(listedRevisions.value.revisions[0]).toMatchObject({ authorId: 'full', current: true })
+  })
+})
+
+describe('undoing a restriction', () => {
+  it('removes the share entries it added and sets a widened one back', async () => {
+    const { domain, owner, member, human, registry, space } = await fixture()
+    const admin = (await registry.inviteMember(space.id, owner, 'Ann', 'admin', 'password-ann')).principalId
+    const doc = ok<{ id: string }>(await domain.act('createDoc', { title: 'Draft' }, human(member))).value.id
+    ok(await domain.act('shareDoc', { doc, who: admin, role: 'view' }, human(owner)))
+    const read = () => domain.get('doc', EntityId(doc), human(owner))
+    const closed = ok(await domain.act('setDocAccess', { doc, restricted: true }, human(admin)))
+    expect(read()?.['shares']).toEqual(expect.arrayContaining([{ who: member, role: 'edit' }, { who: admin, role: 'edit' }]))
+    ok(await domain.undo(closed.undo!.id, human(admin)))
+    expect(read()).not.toHaveProperty('restricted')
+    expect(read()?.['shares']).toEqual([{ who: admin, role: 'view' }])
+  })
+
+  it('sets back an edit entry that was widened to let its holder manage access', async () => {
+    const { domain, owner, human, registry, space } = await fixture()
+    const admin = (await registry.inviteMember(space.id, owner, 'Ann', 'admin', 'password-ann')).principalId
+    const doc = ok<{ id: string }>(await domain.act('createDoc', { title: 'Draft' }, human(owner))).value.id
+    ok(await domain.act('shareDoc', { doc, who: admin, role: 'edit' }, human(owner)))
+    const closed = ok(await domain.act('setDocAccess', { doc, restricted: true }, human(admin)))
+    expect(registry.grantsFor(doc)[0]?.actions).toContain('share')
+    ok(await domain.undo(closed.undo!.id, human(admin)))
+    expect(registry.grantsFor(doc).map(grant => [grant.granteePrincipalId, grant.actions]))
+      .toEqual([[admin, ['read', 'comment', 'write']]])
+  })
+})
+
+describe('what one reader may do with a page', () => {
+  it('reports view access to a viewer and comment access to a commenter', async () => {
+    const { domain, owner, guest, human, registry } = await fixture()
+    const doc = ok<{ id: string }>(await domain.act('createDoc', { title: 'Handout' }, human(owner))).value.id
+    const read = () => domain.get('doc', EntityId(doc), human(guest))
+    ok(await domain.act('shareDoc', { doc, who: guest, role: 'view' }, human(owner)))
+    expect(read()).toMatchObject({ access: 'comment' })
+    const preview = await registry.share({ pageId: doc, granteePrincipalId: guest, actions: ['read'], expiresAt: null, actorId: owner, previewId: null })
+    await registry.share({ pageId: doc, granteePrincipalId: guest, actions: ['read'], expiresAt: null, actorId: owner, previewId: preview })
+    expect(read()).toMatchObject({ access: 'view' })
+  })
+
+  it('reports a ledger failure instead of treating it as read-only access', async () => {
+    const { domain, owner, human, registry } = await fixture()
+    const doc = ok<{ id: string }>(await domain.act('createDoc', { title: 'Plan' }, human(owner))).value.id
+    const check = registry.assertPageAction.bind(registry)
+    vi.spyOn(registry, 'assertPageAction').mockImplementation((pageId, actorId, action, revisionId) => {
+      if (action === 'write') throw new Error('ledger unreadable')
+      check(pageId, actorId, action, revisionId)
+    })
+    expect(() => domain.get('doc', EntityId(doc), human(owner))).toThrow('ledger unreadable')
+  })
+
+  it('shows the text an agent replaced only to a reader who may read that revision', async () => {
+    const { domain, owner, guest, human, registry } = await fixture()
+    const id = ok<{ id: string }>(await domain.act('createDoc', { title: 'Plan' }, human(owner))).value.id
+    await registry.appendRevision(id, registry.getPage(id)!.headRevisionId, { text: null }, { authorPrincipalId: owner })
+    await registry.appendRevision(id, registry.getPage(id)!.headRevisionId, { text: 'two' }, { authorPrincipalId: 'full' })
+    expect(domain.get('doc', EntityId(id), human(owner))?.['agentChange']).toMatchObject({ by: 'full', before: '' })
+    const pinned = {
+      pageId: id, granteePrincipalId: guest, actions: ['read'] as const, expiresAt: null, actorId: owner,
+      pinRevisionId: registry.getPage(id)!.headRevisionId,
+    }
+    const preview = await registry.share({ ...pinned, previewId: null })
+    await registry.share({ ...pinned, previewId: preview })
+    const read = domain.get('doc', EntityId(id), human(guest))
+    expect(read).toMatchObject({ body: 'two', access: 'view' })
+    expect(read).not.toHaveProperty('agentChange')
+  })
+})
+
+describe('restricted pages at the edges of the tree', () => {
+  it('reads a page whose parent record is gone as unrestricted', async () => {
+    const { domain, owner, human, registry } = await fixture()
+    const parent = ok<{ id: string }>(await domain.act('createDoc', { title: 'Box' }, human(owner))).value.id
+    const child = ok<{ id: string }>(await domain.act('createDoc', { title: 'Page', parent }, human(owner))).value.id
+    await registry.deletePage(parent)
+    expect(domain.get('doc', EntityId(child), human(owner))).not.toHaveProperty('restrictedBy')
+  })
+
+  it('opens a private page to the Space, and tells the readers of a trashed subtree when it is shared', async () => {
+    const { domain, owner, member, human, registry, changes } = await fixture()
+    const box = ok<{ id: string }>(await domain.act('createDoc', { title: 'Box' }, human(owner))).value.id
+    const child = ok<{ id: string }>(await domain.act('createDoc', { title: 'Page', parent: box }, human(owner))).value.id
+    await registry.setAudience(box, 'private', owner)
+    expect(domain.get('doc', EntityId(box), human(member))).toBeUndefined()
+    ok(await domain.act('setDocAccess', { doc: box, restricted: false }, human(owner)))
+    expect(registry.pageAudience(box)).toBe('space')
+    expect(domain.get('doc', EntityId(box), human(member))).toMatchObject({ title: 'Box' })
+    ok(await domain.act('deleteDoc', { id: box }, human(owner)))
+    changes.length = 0
+    ok(await domain.act('shareDoc', { doc: box, who: member, role: 'view' }, human(owner)))
+    expect(changes.at(-1)!.patches.map(patch => patch.id)).toEqual(expect.arrayContaining([box, child]))
+  })
+})
+
+describe('the refusal to open a page below a restricted one', () => {
+  it('names the parent only for a caller who may read it', async () => {
+    const { domain, owner, member, human, registry } = await fixture()
+    const parent = ok<{ id: string }>(await domain.act('createDoc', { title: 'Pay' }, human(owner))).value.id
+    const child = ok<{ id: string }>(await domain.act('createDoc', { title: 'Bands', parent }, human(owner))).value.id
+    ok(await domain.act('setDocAccess', { doc: parent, restricted: true }, human(owner)))
+    const share = { pageId: child, granteePrincipalId: member, actions: ['read', 'share'] as const, expiresAt: null, actorId: owner }
+    const preview = await registry.share({ ...share, previewId: null })
+    await registry.share({ ...share, previewId: preview })
+    expect(domain.get('doc', EntityId(parent), human(member))).toBeUndefined()
+    const open = (who: string) => domain.act('setDocAccess', { doc: child, restricted: false }, human(who))
+    const refused = await open(member)
+    expect(refused).toMatchObject({ ok: false, reason: { key: 'doc.parent-restricted' } })
+    expect(JSON.stringify(refused)).not.toContain('Pay')
+    expect(await open(owner)).toMatchObject({ reason: { key: 'doc.parent-restricted', params: { title: 'Pay' } } })
   })
 })

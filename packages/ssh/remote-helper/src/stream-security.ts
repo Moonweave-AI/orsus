@@ -27,6 +27,7 @@ export async function authenticateStream(
   if (signal?.aborted) { socket.destroy(); signal.throwIfAborted() }
   const stream = connect({
     ...SSH_STREAM_TLS_OPTIONS, socket, rejectUnauthorized: true,
+    // Helpers inside environment images that are already built accept only this identity.
     pskCallback: () => ({ psk: Buffer.from(capability, 'hex'), identity: 'dsh-stream' }),
     // PSK proves peer identity without an X.509 certificate or hostname.
     checkServerIdentity: () => undefined,

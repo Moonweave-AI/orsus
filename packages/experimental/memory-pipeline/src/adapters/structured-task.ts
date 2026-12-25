@@ -59,8 +59,9 @@ export const EXTRACT_WINDOW_V9_SCHEMA: JsonSchemaNode = {
             type: 'array',
             items: { type: 'integer', minimum: 0 },
           },
+          change_unit_index: { type: ['integer', 'null'], minimum: 0 },
         },
-        required: ['statement', 'valid_from', 'valid_to', 'relations', 'unit_indices'],
+        required: ['statement', 'valid_from', 'valid_to', 'relations', 'unit_indices', 'change_unit_index'],
         additionalProperties: false,
       },
     },
@@ -185,6 +186,25 @@ export function describeStructuredTask(input: Parameters<MemoryModelPort['genera
     version: input.schema_version,
     schema: input.response_schema ?? resolveV3TaskJsonSchema(input.task_type),
   }
+}
+
+/**
+ * Describe the schema of a structured request before any source ids are bound to it.
+ * @param input - Request as the model port receives it.
+ * @returns Schema used for provider constraints and validation.
+ */
+export function describeRequestedTask(input: Parameters<NonNullable<MemoryModelPort['planStructuredRequest']>>[0]): JsonSchemaDefinition {
+  return describeStructuredTask({
+    role: input.role,
+    task_type: input.task_type,
+    prompt_version: input.prompt_version,
+    schema_version: input.schema_version,
+    system: input.system,
+    user: input.user,
+    input_source_ids: [],
+    ...(input.response_schema === undefined ? {} : { response_schema: input.response_schema }),
+    ...(input.max_output_tokens === undefined ? {} : { max_output_tokens: input.max_output_tokens }),
+  })
 }
 
 /**

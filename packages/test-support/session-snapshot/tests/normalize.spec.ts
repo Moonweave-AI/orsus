@@ -386,13 +386,13 @@ describe('normalizeSessionLog', () => {
   })
 
   it('scrubs the unprefixed spelling of a /private cwd', () => {
-    const resolved: NormalizeContext = { ...ctx, cwd: '/private/var/folders/2g/snapshot/T/dsh-log-snap-abc123' }
+    const resolved: NormalizeContext = { ...ctx, cwd: '/private/var/folders/2g/snapshot/T/orsus-log-snap-abc123' }
     const ev = JSON.stringify({
       type: 'tool/result', seq: 2, time: 5,
-      data: { content: [{ type: 'text', text: 'cwd /var/folders/2g/snapshot/T/dsh-log-snap-abc123/.dsh/workspaces/research' }] },
+      data: { content: [{ type: 'text', text: 'cwd /var/folders/2g/snapshot/T/orsus-log-snap-abc123/.orsus/workspaces/research' }] },
     })
     const out = normalizeSessionLog(`${header({ cwd: resolved.cwd })}\n${ev}\n`, resolved)
-    expect(out).toContain('cwd {{cwd}}/.dsh/workspaces/research')
+    expect(out).toContain('cwd {{cwd}}/.orsus/workspaces/research')
   })
 
   it('scrubs macOS /private prefix on cwd-rooted fs tool result paths', () => {
@@ -416,13 +416,13 @@ describe('normalizeSessionLog', () => {
       data: {
         content: [{
           type: 'text',
-          text: 'Full formatted result stored at: /tmp/dsh-acp-snapshot-spill/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.',
+          text: 'Full formatted result stored at: /tmp/orsus-acp-snapshot-spill/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.',
         }],
       },
     })
     const out = normalizeSessionLog(`${header({ cwd: ctx.cwd })}\n${ev}\n`, ctx)
     expect(out).toContain('{{spillLocator:bash.txt}}')
-    expect(out).not.toContain('/tmp/dsh-acp-snapshot-spill')
+    expect(out).not.toContain('/tmp/orsus-acp-snapshot-spill')
   })
 
   it('scrubs scenario-owned snapshot spill paths', () => {
@@ -431,13 +431,13 @@ describe('normalizeSessionLog', () => {
       data: {
         content: [{
           type: 'text',
-          text: 'Full formatted result stored at: /tmp/dsh-acp-snap-012345678/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.',
+          text: 'Full formatted result stored at: /tmp/orsus-acp-snap-012345678/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.',
         }],
       },
     })
     const out = normalizeSessionLog(`${header({ cwd: ctx.cwd })}\n${ev}\n`, ctx)
     expect(out).toContain('{{spillLocator:bash.txt}}')
-    expect(out).not.toContain('/tmp/dsh-acp-snap-012345678')
+    expect(out).not.toContain('/tmp/orsus-acp-snap-012345678')
   })
 
   it('scrubs scenario-owned snapshot spill paths with Windows drive and separators', () => {
@@ -446,13 +446,13 @@ describe('normalizeSessionLog', () => {
       data: {
         content: [{
           type: 'text',
-          text: String.raw`Full formatted result stored at: C:\t\dsh-acp-snap-012345678\session-c22bc3f1d2af\8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.`,
+          text: String.raw`Full formatted result stored at: C:\t\orsus-acp-snap-012345678\session-c22bc3f1d2af\8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.`,
         }],
       },
     })
     const out = normalizeSessionLog(`${header({ cwd: ctx.cwd })}\n${ev}\n`, ctx)
     expect(out).toContain('{{spillLocator:bash.txt}}')
-    expect(out).not.toContain('C:\\t\\dsh-acp-snap-012345678')
+    expect(out).not.toContain('C:\\t\\orsus-acp-snap-012345678')
   })
 
   it('shares cwd-rooted path handling with stdout normalization', () => {
@@ -1107,14 +1107,14 @@ describe('tokenizeSessionFixtureCwd', () => {
 
   it('tokenizes the workspace cwd even when a Session header names its own directory', () => {
     const raw = [
-      JSON.stringify({ type: 'session', id: 's', createdAt: 1, cwd: '/tmp/snapshot/.dsh/workspaces/research' }),
+      JSON.stringify({ type: 'session', id: 's', createdAt: 1, cwd: '/tmp/snapshot/.orsus/workspaces/research' }),
       JSON.stringify({ type: 'note', data: { text: '/tmp/snapshot/file' } }),
       '',
     ].join('\n')
     const [header, note] = tokenizeSessionFixtureCwd(raw, '/tmp/snapshot').split('\n')
       .filter(line => line.length > 0)
       .map(line => JSON.parse(line) as { cwd?: string; data?: { text: string } })
-    expect(header?.cwd).toBe('{{cwd}}/.dsh/workspaces/research')
+    expect(header?.cwd).toBe('{{cwd}}/.orsus/workspaces/research')
     expect(note?.data?.text).toBe('{{cwd}}/file')
   })
 
@@ -1131,7 +1131,7 @@ describe('extractSnapshotSpillPaths', () => {
     ['/tmp', String.fromCharCode(92)],
     ['C:/t', String.fromCharCode(92)],
   ])('recognizes %s locators with %s separators in nested JSON omissions without scrubbing byte counts', (root, separator) => {
-    const locator = `${root}/dsh-acp-snap-123456789/session-123456abcdef/abcdef123456-session-reference-1.txt`.replaceAll('/', separator)
+    const locator = `${root}/orsus-acp-snap-123456789/session-123456abcdef/abcdef123456-session-reference-1.txt`.replaceAll('/', separator)
     const notice = { sessionId: 'source', omittedBytes: 42, fullSnapshot: { status: 'saved', locator, bytes: 1234 } }
     const log = JSON.stringify({ type: 'user/message', data: { content: [{ type: 'text', text: JSON.stringify([notice]) }] } })
     const encodedLocator = JSON.stringify(JSON.stringify(locator).slice(1, -1)).slice(1, -1)
@@ -1158,13 +1158,13 @@ describe('extractSnapshotSpillPaths', () => {
 
   it('maps each spill filename to its full matched path, last match wins per name', () => {
     const log = [
-      'Full formatted result stored at: /tmp/dsh-acp-snapshot-spill/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.',
-      'stale copy at /tmp/dsh-acp-snap-012345678/session-aaaaaaaaaaaa/bbbbbbbbbbbb-grep.txt then',
-      'fresh copy at /tmp/dsh-acp-snap-012345678/session-cccccccccccc/dddddddddddd-grep.txt then',
+      'Full formatted result stored at: /tmp/orsus-acp-snapshot-spill/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt. Use read with offset/limit, or grep this path to search within it.',
+      'stale copy at /tmp/orsus-acp-snap-012345678/session-aaaaaaaaaaaa/bbbbbbbbbbbb-grep.txt then',
+      'fresh copy at /tmp/orsus-acp-snap-012345678/session-cccccccccccc/dddddddddddd-grep.txt then',
     ].join('\n')
     expect(extractSnapshotSpillPaths(log)).toEqual(new Map([
-      ['bash.txt', '/tmp/dsh-acp-snapshot-spill/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt'],
-      ['grep.txt', '/tmp/dsh-acp-snap-012345678/session-cccccccccccc/dddddddddddd-grep.txt'],
+      ['bash.txt', '/tmp/orsus-acp-snapshot-spill/session-c22bc3f1d2af/8a7b6c5d4e3f-bash.txt'],
+      ['grep.txt', '/tmp/orsus-acp-snap-012345678/session-cccccccccccc/dddddddddddd-grep.txt'],
     ]))
   })
 

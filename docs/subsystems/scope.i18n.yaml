@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/scope.md
 /scoped-registration:
-  en: b786b68190a93d3f
-  zh: d487dc4263d61a53
+  en: 2bcd7ff3950aa8f9
+  zh: 2cc0eca4fb04fc5d
 /scoped-registration/identity-and-dispatch-carrier:
   en: f4e1bdd96c43a845
   zh: c74409f7f81bd0e0

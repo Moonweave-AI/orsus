@@ -6,6 +6,7 @@
 
 import type { SpaceChatError } from './errors.ts'
 import type { ChatAttachmentId } from './ids.ts'
+import type { ChatNotice, ChatTraceStep } from './notice.ts'
 import type { Branded } from '@moonweaveai/orsus-brand'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { CircleId, EnvelopeId } from '@moonweaveai/orsus-experimental-agent-bus/types'
@@ -17,6 +18,7 @@ export type { BusEnvelope, BusThread, CircleId, EnvelopeId, SendReceipt, ThreadI
 export type { MemberRef, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 export type { TriggerEvent } from '@moonweaveai/orsus-experimental-duty/types'
 export { ChatAttachmentId } from './ids.ts'
+export type { ChatNotice, ChatTraceStep } from './notice.ts'
 
 /** Identifies one chat channel. */
 export type ChannelId = Branded<'ChannelId'>
@@ -69,12 +71,12 @@ export interface ChatRef {
 
 /**
  * Who answers a group message that names no agent. `lead`: the lead agent. `mention`: nobody; only a mention,
- * a reply target, or a per-message route reaches an agent. There is no mode in which every agent answers.
+ * a reply target, or a per-message route reaches an agent. `all`: every active agent member.
  */
-export type ChatReplyMode = 'lead' | 'mention'
+export type ChatReplyMode = 'lead' | 'mention' | 'all'
 
 /** Every {@link ChatReplyMode}. */
-export const CHAT_REPLY_MODES = ['lead', 'mention'] as const
+export const CHAT_REPLY_MODES = ['lead', 'mention', 'all'] as const
 
 /**
  * Reply rules of a group: the stated outcome the members work toward and the lead agent that decides who
@@ -91,7 +93,7 @@ export interface ChatGroup {
   readonly replyMode?: ChatReplyMode | undefined
   /**
    * Agent envelopes one handoff thread of this group may hold before it is frozen. At most the configured
-   * `maxHandoffHops`; absent means that configured value.
+   * `maxHandoffHops`; absent means the configured default.
    */
   readonly maxHops?: number | undefined
   /** Human who created the group. Absent on older rows: the first member. Any human member may delete or restore the group. */
@@ -125,6 +127,19 @@ export interface ChatChannel {
   readonly left?: readonly ChatDeparture[] | undefined
   /** Epoch milliseconds when a group was deleted. A deleted group is hidden and is restorable until its retention ends. */
   readonly deletedAt?: number | undefined
+  /** Extra handoffs members allowed single threads, oldest first. Absent means none. */
+  readonly handoffGrants?: readonly ChatHandoffGrant[] | undefined
+}
+
+/** One member's allowance of more handoffs to one bus thread. */
+export interface ChatHandoffGrant {
+  readonly threadId: string
+  /** Envelopes added to the group's limit for this thread. */
+  readonly hops: number
+  /** The member who allowed them. */
+  readonly by: MemberRef & { readonly kind: 'human' }
+  /** Epoch milliseconds of the grant. */
+  readonly at: number
 }
 
 /** A work Session started from a conversation. Readable only by members of that conversation. */
@@ -163,6 +178,14 @@ export interface ChatHandoff {
   readonly state: ChatHandoffState
   /** Envelopes agents sent in the thread. */
   readonly hops: number
+  /** Agent envelopes the thread may hold: the group's limit plus its grants. */
+  readonly cap: number
+  /** Envelopes members added to the group's limit for this thread. */
+  readonly granted: number
+  /** Envelopes a member can still add now; 0 unless capped, or when the limit equals the deployment's. */
+  readonly grantable: number
+  /** The deployment's hop limit, which no group limit or grant passes. */
+  readonly ceiling: number
 }
 
 /** Fields a caller supplies to create a group. */
@@ -183,8 +206,8 @@ export interface UpdateGroupRequest {
   /** Human member to lead the group; `null` clears it. */
   readonly humanLead?: Extract<MemberRef, { kind: 'human' }> | null
   readonly replyMode?: ChatReplyMode
-  /** Per-group handoff cap, 1 to the configured `maxHandoffHops`. */
-  readonly maxHops?: number
+  /** Per-group handoff cap, 1 to the configured `maxHandoffHops`; `null` returns to the configured default. */
+  readonly maxHops?: number | null
 }
 
 /** Result of removing a member from a group. */
@@ -256,26 +279,6 @@ export interface ChatAttachment extends ChatFile {
   readonly id: ChatAttachmentId
 }
 
-/** One persisted execution trace step attached to an Agent's chat reply. */
-export interface ChatTraceStep {
-  /** Tool or action name executed during the turn. */
-  readonly tool: string
-  /** Concise human-readable summary of what the step did or produced. */
-  readonly summary?: string | undefined
-  /** Referenced `orsus://` entity URIs touched or produced in this step. */
-  readonly entityUris?: readonly string[] | undefined
-  /** Step execution duration in milliseconds when measured. */
-  readonly durationMs?: number | undefined
-  /** Collaborating resident ids involved in this step, when applicable. */
-  readonly collaboratingResidents?: readonly string[] | undefined
-  /** Optional user-visible Work Session id (never an internal `resident-*` thread id). */
-  readonly workSessionId?: string | undefined
-  /** Optional durable message sequence or turn index inside `workSessionId`. */
-  readonly turnSeq?: number | undefined
-  /** Outcome status of this trace step. */
-  readonly status?: 'done' | 'error' | undefined
-}
-
 /** One stored chat message. */
 export interface ChatMessage {
   /** Successful deliveries; each Session keeps its own access and turn history. */
@@ -286,6 +289,14 @@ export interface ChatMessage {
   readonly channelId: ChannelId
   readonly author: MemberRef
   readonly content: string
+  /** Typed form of a Host-written request; an edited message reads as its content. */
+  readonly notice?: ChatNotice | undefined
+  /** Message this one is a forwarded copy of. */
+  readonly forwardedFrom?: ChatMessageId | undefined
+  /** Set while the original of a forwarded copy is deleted: the copy reads as empty. */
+  readonly originalDeleted?: boolean | undefined
+  /** Stored text and files of such a copy, kept for restoring the original and never returned by reads. */
+  readonly withheld?: Pick<ChatMessage, 'content' | 'attachments'> | undefined
   readonly refs: readonly ChatRef[]
   /** Canonical content links, all verified for the author at send time. */
   readonly referenceUrls?: readonly string[] | undefined
@@ -313,6 +324,8 @@ export interface ChatMessage {
 export interface PostMessageRequest {
   readonly channelId: ChannelId
   readonly content: string
+  /** Original of a forwarded copy; deleting it withholds the copy's text. */
+  readonly forwardedFrom?: ChatMessageId
   readonly refs?: readonly ChatRef[]
   /** Host-validated canonical content links. */
   readonly referenceUrls?: readonly string[]
@@ -322,6 +335,8 @@ export interface PostMessageRequest {
   readonly route?: readonly ResidentId[]
   /** Structured execution trace steps persisted onto an Agent reply message. */
   readonly traceSteps?: readonly ChatTraceStep[]
+  /** Typed form of `content` for a Host-written request to a person. */
+  readonly notice?: ChatNotice
 }
 
 /**
@@ -473,7 +488,12 @@ export interface SpaceChatService {
    * Read the configured group limits.
    * @returns the recipient cap, the handoff hop cap, and the days a deleted group stays restorable.
    */
-  groupLimits(): { readonly maxGroupRecipients: number; readonly maxHandoffHops: number; readonly groupRetentionDays: number }
+  groupLimits(): {
+    readonly maxGroupRecipients: number
+    readonly maxHandoffHops: number
+    readonly defaultHandoffHops: number
+    readonly groupRetentionDays: number
+  }
 
   /**
    * Create a group: a `group` scope channel whose reply rules are {@link ChatGroup}.
@@ -600,6 +620,14 @@ export interface SpaceChatService {
    * @throws SpaceChatError `message-forbidden` when `actor` may not restore it.
    */
   restoreMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage>
+  /**
+   * Remove a message its author has just posted, leaving no trace in the channel, so that a post to several channels
+   * can be taken back when one of them fails. Agents that already received the text keep it in their Session.
+   * @param messageId - message to remove; an id that is already gone changes nothing.
+   * @param actor - the author.
+   * @throws SpaceChatError `message-forbidden` when `actor` is not the author or it mirrors a bus envelope.
+   */
+  withdrawMessage(messageId: ChatMessageId, actor: MemberRef): Promise<void>
 
   /**
    * Add the actor's reaction, or remove it when it exists. A message holds at most eight distinct emoji.
@@ -671,6 +699,18 @@ export interface SpaceChatService {
    * @returns the frozen thread.
    */
   stopHandoff(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<BusThread>
+
+  /**
+   * Add up to two handoffs to one capped thread and open it again, recording who allowed them and when.
+   * The deployment's hop limit stays the upper bound.
+   * @param channelId - group channel.
+   * @param threadId - thread listed by {@link handoffs} as capped.
+   * @param actor - verified human channel member.
+   * @returns the thread as listed afterwards.
+   * @throws SpaceChatError `actor-not-human` for an agent.
+   * @throws SpaceChatError `group-invalid` when the thread is not capped or no further handoff fits under the deployment limit.
+   */
+  allowHandoffs(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<ChatHandoff>
 
   /**
    * Cancel the running turns of group agents in this channel. Queued work of those turns is cleared.

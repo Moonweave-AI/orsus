@@ -118,6 +118,29 @@ export interface CheckpointRecord {
   readonly resumedCount: number
 }
 
+/** Part of the Space that mirrors a campaign; `space` is the Space itself. */
+export type SpaceMirrorPart = 'space' | 'project' | 'worldModel' | 'nodes' | 'edges'
+
+/** Why one part of the Space does not follow the campaign at the moment. */
+export interface SpaceMirrorFailure {
+  readonly part: SpaceMirrorPart
+  /**
+   * `pending` waits for an approval; `removed` means that a person took the part away, so it is not made again;
+   * `unavailable` means that no Space service is mounted; the others repeat the result of the Space action.
+   */
+  readonly status: 'pending' | 'refused' | 'invalid' | 'forbidden' | 'in-use' | 'removed' | 'unavailable' | 'error'
+  /** Reason key of the Space action, or the message of an unexpected error. */
+  readonly reason: string
+  /** Fingerprint of the call, which is not repeated while it would be the same call. */
+  readonly operation?: string | undefined
+}
+
+/** Person or resident of the Space in whose name a campaign is mirrored. */
+export interface SpaceMirrorActor {
+  readonly kind: 'human' | 'agent'
+  readonly id: string
+}
+
 /** Space projection handles recorded on a campaign when a Space mirror is mounted. */
 export interface CampaignSpaceMirrorRefs {
   /** Space identifier owning the mirrored project. */
@@ -130,6 +153,10 @@ export interface CampaignSpaceMirrorRefs {
   readonly nodesDbDocId: string
   /** Mirrored edges database doc id. */
   readonly edgesDbDocId: string
+  /** Member in whose name the Space is written; without it, the creator of the campaign. */
+  readonly actor?: SpaceMirrorActor | undefined
+  /** Parts that could not follow the campaign at the last change; absent when everything was written. */
+  readonly failures?: readonly SpaceMirrorFailure[] | undefined
 }
 
 /** One row in the `campaigns` table of the `campaign` storage domain. */
@@ -246,6 +273,8 @@ export interface CreateCampaignInput {
   readonly asOf?: string | undefined
   /** Optional Space identifier for Space project mirroring. */
   readonly spaceId?: string | undefined
+  /** Member of that Space who writes the mirror; without it, `createdBy`. */
+  readonly spaceActor?: SpaceMirrorActor | undefined
   /** Principal creating the campaign. */
   readonly createdBy: EvidenceActor
   /** Originating Session id. */
@@ -695,7 +724,7 @@ export interface PackageCampaignResult {
 export interface SpaceMirrorPort {
   /**
    * Ensure a Space project, world-model page, and nodes/edges databases exist for a campaign,
-   * and return their references. Returns `undefined` when Space mirroring is unavailable.
+   * and return their references with what could not be written. Returns `undefined` for a campaign without a Space.
    * @param snapshot - current campaign snapshot.
    * @returns mirror references, or `undefined` when mirroring is skipped.
    */
@@ -775,6 +804,30 @@ export interface CheckpointInboxPort {
   ): Promise<InboxItemId>
 }
 
+/** Input of {@link ReleasePackagerPort.buildPackage}. */
+export interface ReleasePackageRequest {
+  /** Campaign snapshot the package describes. */
+  readonly snapshot: CampaignSnapshot
+  /** Claims the package includes. */
+  readonly includedClaimIds: readonly ClaimId[]
+  /** Retracted claims left out of the package. */
+  readonly excludedRetractedClaimIds?: readonly ClaimId[] | undefined
+  /** Optional package title. */
+  readonly title?: string | undefined
+  /** Optional upload target. */
+  readonly target?: string | undefined
+  /** Optional disclosure of the campaign's point-in-time cutoff. */
+  readonly cutoffDisclosure?: string | undefined
+  /** Optional arXiv submission input. */
+  readonly arxiv?: BuildArxivPackageInput | undefined
+  /** Optional reproduction repository input. */
+  readonly repro?: BuildReproRepoInput | undefined
+  /** Optional RO-Crate license. */
+  readonly license?: ReleaseRoCrateLicense | undefined
+  /** Optional cancellation signal. */
+  readonly signal?: AbortSignal | undefined
+}
+
 /** Optional port assembling release artifacts for `campaign` (`action: 'package'`). */
 export interface ReleasePackagerPort {
   /**
@@ -782,18 +835,7 @@ export interface ReleasePackagerPort {
    * @param request - campaign snapshot, included claim ids, optional target, cutoff disclosure, and optional arXiv/repro inputs.
    * @returns summary and structured manifest.
    */
-  buildPackage(request: {
-    readonly snapshot: CampaignSnapshot
-    readonly includedClaimIds: readonly ClaimId[]
-    readonly excludedRetractedClaimIds?: readonly ClaimId[] | undefined
-    readonly title?: string | undefined
-    readonly target?: string | undefined
-    readonly cutoffDisclosure?: string | undefined
-    readonly arxiv?: BuildArxivPackageInput | undefined
-    readonly repro?: BuildReproRepoInput | undefined
-    readonly license?: ReleaseRoCrateLicense | undefined
-    readonly signal?: AbortSignal | undefined
-  }): Promise<ReleasePackageArtifact>
+  buildPackage(request: ReleasePackageRequest): Promise<ReleasePackageArtifact>
 }
 
 /** Complete set of injectable ports accepted by `createResearchLoopPlugin`. */

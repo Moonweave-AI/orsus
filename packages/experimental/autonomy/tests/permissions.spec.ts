@@ -11,7 +11,7 @@ import ApprovalService from '@moonweaveai/orsus-user-approval'
 import { RUN_CODE_NAME, type PreToolDecision, type ToolDefinition, type ToolEffectAttestation } from '@moonweaveai/orsus-tools'
 import { createHumanInboxPlugin, Config as InboxConfig, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
 import { AUTONOMY_VECTORS, type ResidentService } from '@moonweaveai/orsus-experimental-resident'
-import { ResidentId, type Charter, type PluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
+import { DutyId, ResidentId, type Charter, type PluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
 import { agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 import { inputTrustOf, residentInputTrustProjection } from '../src/input-trust.ts'
 
@@ -205,6 +205,18 @@ describe('unattested tools and body guard', () => {
     await host.inbox.decide((await fullWaiting).id, 'approved', alice)
     expect((await fullWrite).isError).toBe(false)
     expect(mcpWrite.ran).toHaveBeenCalledTimes(3)
+  })
+
+  it('never lets Full access lift the limit of a run or of the resident', async () => {
+    const host = await bootPermissions()
+    const agent = residentWith(host, { ...granted({ [FS]: 'write' }), autonomy: AUTONOMY_VECTORS.full }, 's-limited')
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'internal')
+    const write = provide(host.ctx, 'limited_write', { plugin: FS, effect: 'write' })
+    expect((await host.run(agent, 'limited_write', { path: 'a.txt' })).isError).toBe(false)
+    host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('builtin:automation'), dutyAutonomy: 0, autonomyCap: 0, budgetCap: 1_000_000 })
+    expect((await host.run(agent, 'limited_write', { path: 'a.txt' })).isError).toBe(true)
+    expect(write.ran).toHaveBeenCalledTimes(1)
   })
 
   it('blocks a body replaced mid-flight during execution', async () => {
@@ -418,6 +430,12 @@ describe('in-flight approval through human inbox', () => {
     expect((await host.run(agent, 'save')).isError).toBe(true)
     expect(host.inbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
     expect(tools.save.ran).not.toHaveBeenCalled()
+
+    // A draft would wait for an approval this policy does not accept.
+    const draftLevel = residentWith(host, granted({ [FS]: 'write' }, { 'write-domain': 1 }), 's-draft')
+    const refused = await host.run(draftLevel, 'save')
+    expect(refused.error?.info?.code).toBe('AUTONOMY_POLICY_DENIED')
+    expect(host.inbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
   })
 
   it('never runs a call that was pending when the Host stopped, and closes its item at the next start', async () => {

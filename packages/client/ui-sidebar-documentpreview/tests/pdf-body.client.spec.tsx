@@ -89,12 +89,12 @@ function harness() {
   }) {
     const bytes = useMemo(() => new TextEncoder().encode(data), [data])
     // The PDF body reads these standard seats; the remaining framework seats are unused here.
-    const props = {
-      resourceAddress: 'dsh-resource://file/session/s/report.pdf',
+    const props = Object.assign(Object.create(null) as PdfBodyProps, {
+      resourceAddress: 'orsus-resource://file/session/s/report.pdf',
       content: kind === 'bytes' ? { kind, data: bytes } : { kind, text: '', pages: [], eof: true }, wrap: false,
       useTabInfo: () => ({ tab: { id: tabId, signal: controller.signal } }),
       useStore, actions: instance.actions, retainTab: vi.fn(), t: makeTranslate(en),
-    } as unknown as PdfBodyProps
+    })
     return <PdfBody {...props} loading={<LoadingIndicator label={en.loading} />} scrollportRef={scrollportRef}
       ZoomViewport={ZoomViewport} zoomSurfaceClass={zoomSurfaceClass} />
   }
@@ -107,7 +107,7 @@ describe('PDF body', () => {
   it('reports non-byte contents without starting PDF.js', () => {
     const h = harness()
     render(<h.View kind="text" />)
-    expect(screen.getByRole('alert').textContent).toBe(en.unsupported)
+    expect(screen.getByRole('alert').textContent).toBe(`${en.failedTitle}${en.unsupported}`)
     expect(engine.open).not.toHaveBeenCalled()
   })
 
@@ -168,9 +168,9 @@ describe('PDF body', () => {
     const menu = screen.getByRole('button', { name: 'Choose zoom' })
     expect(fireEvent.mouseDown(menu)).toBe(false)
     fireEvent.click(menu)
-    fireEvent.click(screen.getByRole('menuitem', { name: '100%' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '100%' }))
     fireEvent.click(menu)
-    fireEvent.click(screen.getByRole('menuitem', { name: '150%' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '150%' }))
     expect(h.instance.getSnapshot().byTab[h.tabId]).toEqual({ page: 1, zoom: { kind: 'fixed', scale: 1.5 } })
     expect((view.container.querySelector('[data-document-zoom-frame]') as HTMLElement)
       .style.getPropertyValue('--document-zoom')).toBe('1.5')
@@ -198,7 +198,7 @@ describe('PDF body', () => {
     view.rerender(<h.View />)
     expect(screen.getByRole('button', { name: 'Choose zoom' }).textContent).toContain('25%')
     fireEvent.click(menu)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Fit width' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fit width' }))
     expect(h.instance.getSnapshot().byTab[h.tabId]?.zoom).toEqual({ kind: 'fit-width' })
   })
 

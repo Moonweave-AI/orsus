@@ -88,7 +88,7 @@ const { contextId } = await browser.ready()
 
 #### What the model sees
 
-With `registerTools`, `browser_navigate`, `browser_snapshot`, `browser_click` and `browser_type` return the page address without query or fragment, title and visible text. Navigation waits for document commit and DOM readiness. Typing refuses sensitive fields and requests human sign-in on a built-in tab. During takeover the Agent waits for the user to return control. The `returned` record of `computer/takeover` carries the summary.
+With `registerTools`, `browser_navigate`, `browser_snapshot`, `browser_click` and `browser_type` return the page address without query or fragment, title and visible text. Navigation waits for document commit and DOM readiness. Typing refuses sensitive fields and requests human sign-in on a built-in tab. During takeover the Agent waits for the user to return control. The `returned` record of `computer/takeover` carries the summary. When the environment view is mounted and the browser is not a Desktop Agent tab, a `browser_navigate` that lands on a page with a visible password field, or a `browser_type` into a sensitive field, starts a `signin` takeover: the person signs in through the view and hands the browser back, and `browser_navigate` then returns the page that follows. A pending `browser_click` or `browser_type` publishes its target as `cua/activity`, which the view marks while the call waits for approval.
 
 #### Token effect
 

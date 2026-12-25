@@ -1,39 +1,33 @@
 /** Review tab sizing, file selector, and file action controls. */
 .root { height: 100%; }
 .selector { flex: 0 1 auto; min-width: 0; }
-.selectorLabel { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.selectorButton { display: inline-flex; gap: 4px; align-items: center; box-sizing: border-box; max-width: 100%; height: 28px; padding: 0 6px 0 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer; font: inherit; font-size: 12px; line-height: 20px; }
-.selectorButton:hover, .selectorButton[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
+.selectorLabel { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: var(--dsw-font-size-12); text-overflow: ellipsis; white-space: nowrap; }
+.selectorButton { min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .selectorButton svg { display: block; flex: none; }
 .item { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-width: 0; }
 .itemPath { min-width: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.itemCounts, .counts { display: inline-flex; flex: none; gap: 6px; align-items: center; font-family: var(--dsw-font-family-code); font-size: 12px; line-height: 20px; color: var(--dsw-alias-label-tertiary); }
+.itemCounts, .counts { display: inline-flex; flex: none; gap: 6px; align-items: center; font-family: var(--dsw-font-family-code); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); }
 .counts { min-width: 0; margin-right: auto; }
-.added { color: var(--dsw-alias-state-success-primary); }
-.deleted { color: var(--dsw-alias-state-error-primary); }
-.label { color: var(--dsw-alias-label-tertiary); }
-.tools { display: inline-flex; flex: none; gap: 2px; align-items: center; margin-left: auto; }
-.tool { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.label { color: var(--dsw-text-3); }
+.tools { display: inline-flex; flex: none; gap: 8px; align-items: center; margin-left: auto; }
+button.tool { width: var(--dsw-control-h-sm); padding: 0; color: var(--dsw-text-2); }
 .tool svg { width: 15px; height: 15px; }
-.tool:hover:not(:disabled) { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
-.tool[aria-pressed='true'] .compareIcon { transform: rotate(90deg); }
-.tool:disabled { cursor: progress; }
+button.tool[aria-pressed='true'] .compareIcon { transform: rotate(90deg); }
 .tool[data-error] { color: var(--dsw-alias-state-error-primary); }
-.checklist { display: flex; flex: 0 0 auto; flex-direction: column; max-height: max(38px, 30%); overflow: auto; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
-.checklistHeader { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 6px 10px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.reviewActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
-.progress { box-sizing: border-box; width: 80px; height: 6px; accent-color: var(--dsw-alias-state-success-primary); }
-.reviewAction { padding: 4px 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; cursor: pointer; }
-.reviewAction:hover:not(:disabled), .chooseFile:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.reviewAction:disabled, .mark:disabled { opacity: 0.55; cursor: default; }
-.checklistFiles { max-height: min(128px, 24dvh); margin: 0 6px 6px; padding: 0; overflow: auto; list-style: none; }
-.checklistFile { display: flex; gap: 4px; align-items: center; min-width: 0; padding-inline-end: 6px; border-radius: var(--dsw-radius-sm); }
-.checklistFile[data-selected='true'] { background: var(--dsw-accent-soft); }
+.checklist { display: flex; flex: 0 0 auto; flex-direction: column; max-height: max(38px, 30%); overflow: auto; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.checklistHeader { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 8px 16px; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); }
+.reviewActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
+.progress { flex: none; width: 80px; }
+.chooseFile:hover { background: var(--dsw-state-hover); }
+.mark:disabled { opacity: 0.55; cursor: default; }
+.checklistFiles { max-height: min(128px, 24dvh); margin: 0 8px 8px; padding: 0; overflow: auto; list-style: none; }
+.checklistFile { display: flex; gap: 8px; align-items: center; min-width: 0; padding-inline-end: 8px; border-radius: var(--dsw-radius-6); }
+.checklistFile[data-selected='true'] { background: var(--dsw-state-selected); }
 .checklistPath { display: flex; align-items: center; min-width: 0; gap: 6px; }
 .checklistPath > svg { flex: none; }
-.mark { width: 14px; height: 14px; margin: 0; accent-color: var(--dsw-alias-state-success-primary); cursor: pointer; }
-.chooseFile { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; font-size: 12px; text-align: start; cursor: pointer; }
-.reviewAction:focus-visible, .mark:focus-visible, .chooseFile:focus-visible {
+.mark { width: 14px; height: 14px; margin: 0; accent-color: var(--dsw-accent); cursor: pointer; }
+.chooseFile { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; font-size: var(--dsw-font-size-12); text-align: start; cursor: pointer; }
+.mark:focus-visible, .chooseFile:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -1px;
 }

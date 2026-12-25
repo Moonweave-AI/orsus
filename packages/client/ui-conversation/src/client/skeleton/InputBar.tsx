@@ -17,7 +17,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
-  IconPaperclipOutlineRegular, IconWarningOutlineRegular, Toast, Tooltip,
+  Button, IconFolderCloseMedium, IconPlusOutlineRegular, IconStopFillRegular, IconWarningOutlineRegular, Toast,
+  Tooltip, isDomElement, IconArrowUpOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
@@ -28,7 +29,8 @@ import type {} from '@moonweaveai/orsus-goal/client'
 // wire types: apiproxy's sessions contract declares it, and client-runtime's
 // api-remotes import already places it in every client program.
 import type { Translate } from '@moonweaveai/orsus-client-ui-slots'
-import type { ComposerBarProps } from '../contract/slots.ts'
+import type { ComposerBarProps, ComposerLocationOwnerProps } from '../contract/slots.ts'
+import { ContextMeter } from './ContextMeter.tsx'
 import { DraftEditor } from '../input/editor/DraftEditor.tsx'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeymap, installDraftWheel,
@@ -38,23 +40,56 @@ import { resolveSubmitMode } from '../input/submission-policy.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import { isImageMediaType } from '../service.ts'
 import { observeControlRow } from './control-row-layout.ts'
+import { workspaceHoverTitle, workspaceName } from './workspace-display.ts'
 import css from './InputBar.module.css'
 
+/** Props of the default composer bar. */
 export type InputBarProps = ComposerBarProps
 
+/**
+ * Render the resident draft editor, composer actions and Session controls.
+ * @param props - Session sources, locale, workspace picker, and composer slots.
+ * @returns The message card and its configured footer.
+ */
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
   retryFileUpload,
   toggleCommandMenu, stop, t,
-  renderSlot, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-  useProjection, sessionId, variant, disabled: inert = false, blocked,
+  renderSlot, useBusyEnter, useAgentName, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
+  useProjection, useSessions, useWorkspaces, useSpaceScope, readProjectGit, contextBudget,
+  sessionId, variant, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory, pendingApproval = false,
 }: InputBarProps) {
+  const cwd = useSessions(list => sessionId === undefined ? undefined : list.byId[sessionId]?.cwd)
+  const spaceScope = useSpaceScope(value => value)
+  const project = cwd === undefined || cwd === '' ? undefined : workspaceName(cwd, t('workspace.defaultName'), spaceScope)
+  const workspaceId = useWorkspaces(state => project === undefined || sessionId === undefined ? undefined
+    : state.items.find(workspace => workspace.path === cwd && workspace.sessionIds.includes(sessionId))?.workspaceId)
+  const [gitRevision, setGitRevision] = useState(0)
+  const refreshProjectGit = useCallback(() => { setGitRevision(revision => revision + 1) }, [])
+  const [gitRead, setGitRead] = useState<(Pick<ComposerLocationOwnerProps, 'projectGit' | 'projectGitUnavailable'> & {
+    readonly workspaceId: typeof workspaceId
+  }) | null>(null)
+  useEffect(() => {
+    if (workspaceId === undefined || readProjectGit === undefined) return
+    const controller = new AbortController()
+    const unavailable = () => {
+      if (!controller.signal.aborted) setGitRead({ workspaceId, projectGitUnavailable: true })
+    }
+    void readProjectGit(workspaceId, controller.signal).then((value) => {
+      if (controller.signal.aborted) return
+      if (value === undefined) unavailable()
+      else setGitRead({ workspaceId, projectGit: value })
+    }, unavailable)
+    return () => { controller.abort() }
+  }, [workspaceId, gitRevision, readProjectGit])
+  const currentGit = gitRead?.workspaceId === workspaceId ? gitRead : null
   const input = useInput(s => s)
   const notice = useNotices(s => s)
   const busyEnter = useBusyEnter(s => s)
   const stopKeys = useStopShortcut(keys => keys)
+  const agent = useAgentName(name => name)
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
   const commandMenuOpen = useMenuLauncher(source => source === 'command')
   const [activity, setActivity] = useState(false)
@@ -137,11 +172,10 @@ export const InputBar = memo(function InputBar({
   // adjudicating and submitting render read-only so the draft stays visible.
   const disabled = removed || inert || !live || blocked !== undefined || parentOffline
   const locked = disabled
-  // The model seat is the ONE control a block leaves live: every block this
-  // contract has is cleared by choosing a model, so locking it too would leave
-  // the composer asking for the only thing it prevents. The other reasons to
-  // be disabled do lock it — there is no session to choose a model for.
-  const modelSeatLocked = removed || inert || !live
+  // The model seat stays live for model-selection blocks (where picking a model
+  // clears the block), while read-only blocks (`lockModel`) and non-session
+  // disabled states lock it.
+  const modelSeatLocked = removed || inert || !live || blocked?.lockModel === true
   const machineBusy = input?.phase === 'adjudicating' || input?.phase === 'submitting'
   // The no-workspace surface remains the resident DOM node but acts as the
   // existing picker trigger. Message controls stay locked until a Session
@@ -170,15 +204,16 @@ export const InputBar = memo(function InputBar({
     revealDraftSelection(scrollRef)
   }
 
-  // Unlock (mount / session switch) returns focus to the box, and owns the
-  // reveal that comes with it. Lexical's focus() suppresses the browser's
+  // A new conversation starts in the box; an existing one keeps the reader's
+  // place in the transcript. Lexical's focus() suppresses the browser's
   // scroll walk (preventScroll inside), so the reveal in our own scrollport
   // is ours to perform — switching to a longer draft otherwise leaves the
   // caret (restored at the draft's end) off screen.
   useEffect(() => {
     if (locked || editor === null) return
-    focusDraftEditor(editor, revealSelection)
-  }, [locked, sessionId, editor])
+    if (variant === 'hero') focusDraftEditor(editor, revealSelection)
+    else revealSelection()
+  }, [locked, sessionId, editor, variant])
 
   // A persisted draft arrives AFTER the unlock effect: DefaultConversationViews
   // adopts it in its own mount effect, and a parent's mount effect runs after
@@ -278,7 +313,7 @@ export const InputBar = memo(function InputBar({
   const onCardMouseDown = (e: MouseEvent<HTMLDivElement>): void => {
     if (!editable || editor === null || e.button !== 0 || e.defaultPrevented) return
     const target = e.target
-    if (!(target instanceof Element) || !e.currentTarget.contains(target)) return
+    if (!isDomElement(target) || !e.currentTarget.contains(target)) return
     if (target.closest('[data-composer-overlay]') !== null) return
     if (scrollRef.current?.contains(target)) return
     const control = target.closest('button, a, input, select, textarea, [role="button"], [contenteditable], [tabindex]')
@@ -286,7 +321,7 @@ export const InputBar = memo(function InputBar({
     e.preventDefault()
     // Lexical's stored selection can lag behind native caret moves, so calling
     // editor.focus() on a focused editor can restore an older caret.
-    if (document.activeElement !== editor.getRootElement()) focusDraftEditor(editor, revealSelection)
+    if (e.currentTarget.ownerDocument.activeElement !== editor.getRootElement()) focusDraftEditor(editor, revealSelection)
   }
 
   const onToggleCommandMenu = (): void => {
@@ -319,8 +354,10 @@ export const InputBar = memo(function InputBar({
   // state keeps plain Send. A continuable child keeps Send primary and
   // exposes Stop independently.
   const primaryStops = (running || pendingApproval) && subagent === null && (empty || blocked !== undefined)
+  const halt = blocked?.lockStop === true ? undefined : stop
+  const lockedStop = blocked?.lockStop === true ? blocked.reason : undefined
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
-  const primaryDisabled = primaryStops ? stop === undefined : empty || disabled || machineBusy || uploadsPending
+  const primaryDisabled = primaryStops ? halt === undefined : empty || disabled || machineBusy || uploadsPending
   const interruptible = running && continuable
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
@@ -331,7 +368,7 @@ export const InputBar = memo(function InputBar({
       : t('input.send')
   const onPrimary = (): void => {
     if (primaryStops) {
-      stop?.()
+      halt?.()
       return
     }
     if (keyboard === undefined) return // absent machine: the button is disabled
@@ -367,12 +404,13 @@ export const InputBar = memo(function InputBar({
       // (the gate never consults plan mode), so the actionable hint wins.
       : canSteerQueue
         ? t('placeholder.steerQueue')
-        : (running || pendingApproval) && subagent === null
-          ? t('placeholder.steerDefault')
-          : planActive ? t('placeholder.plan') : t(variant === 'hero' ? 'placeholder.hero' : 'placeholder.default'))
+        : pendingApproval && subagent === null
+          ? t('placeholder.approvalPending')
+          : planActive ? t('placeholder.plan')
+            : variant === 'hero' ? t('placeholder.hero') : agent === undefined ? t('placeholder.defaultUnnamed') : t('placeholder.default', { agent }))
 
   return (
-    <div className={clsx(css.root, variant === 'hero' && css.hero)}>
+    <div className={css.root}>
       {toast !== null && (
         <Toast
           key={toast.seq}
@@ -416,31 +454,12 @@ export const InputBar = memo(function InputBar({
             size: imageSizeText(imageLimits.maxImageBytes),
           },
         })}
-        {/* One scrollport, one text surface: the contenteditable grows with
-            its content and .scroll — capped at 14 lines in CSS — is the only
-            thing that scrolls. Chips are decorator portals inside the same
-            surface, so wrapping, caret geometry, and scrolling are the
-            browser's own. */}
-        <DraftEditor
-          classNames={css}
-          editor={editor}
-          scrollRef={scrollRef}
-          editable={editable}
-          editorDisabled={editorDisabled}
-          phase={input?.phase ?? 'inert'}
-          placeholderText={placeholderText}
-          ariaLabel={workspaceTrigger ? t('hero.chooseWorkspace') : placeholderText}
-          workspaceTrigger={workspaceTrigger}
-          workspacePickerOpen={workspacePickerOpen}
-          onWorkspaceKeyDown={onWorkspaceKeyDown}
-          hint={hint}
-          showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
-        />
-        <div ref={rowRef} className={css.row}>
+        <div className={css.row}>
           <div className={css.tools} hidden={activity}>
             <Tooltip label={t('input.commands')} side="top" delayMs={500}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className={css.add}
                 aria-label={t('input.commands')}
                 aria-haspopup="listbox"
@@ -449,8 +468,8 @@ export const InputBar = memo(function InputBar({
                 onMouseDown={keepFocus}
                 onClick={onToggleCommandMenu}
               >
-                <IconPaperclipOutlineRegular size={16} />
-              </button>
+                <IconPlusOutlineRegular size={20} />
+              </Button>
             </Tooltip>
             <input
               ref={fileInputRef}
@@ -460,17 +479,41 @@ export const InputBar = memo(function InputBar({
               hidden
               onChange={onPickFiles}
             />
-            <div className={css.modes}>
-              {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
-              {sessionId === undefined ? null : renderSlot('conversation.input.permission', { locked })}
-              {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
-            </div>
-            {input === undefined || sessionId === undefined
-              ? null
-              : renderSlot('conversation.input.left', {})}
           </div>
+          {/* One scrollport, one text surface: the contenteditable grows with
+              its content and .scroll — height-capped in CSS — is the only
+              thing that scrolls. Chips are decorator portals inside the same
+              surface, so wrapping, caret geometry, and scrolling are the
+              browser's own. */}
+          <DraftEditor
+            classNames={css}
+            editor={editor}
+            scrollRef={scrollRef}
+            editable={editable}
+            editorDisabled={editorDisabled}
+            phase={input?.phase ?? 'inert'}
+            placeholderText={placeholderText}
+            // A lock or workspace reason stays whole; only the ordinary prompts shorten.
+            compactPlaceholderText={placeholder !== undefined || parentOffline || disabled || workspaceTrigger ? undefined : t('placeholder.compact')}
+            // A Session composer is named for its agent whatever the placeholder says about its state.
+            ariaLabel={workspaceTrigger ? t('hero.chooseWorkspace')
+              : variant === 'hero' || agent === undefined ? placeholderText : t('input.label', { agent })}
+            workspaceTrigger={workspaceTrigger}
+            workspacePickerOpen={workspacePickerOpen}
+            onWorkspaceKeyDown={onWorkspaceKeyDown}
+            hint={hint}
+            showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
+          />
           <div className={clsx(css.trailing, activity && css.trailingActive)}>
             <div className={css.standardControls} hidden={activity}>
+              {sessionId !== undefined && (
+                <div className={css.modes}>
+                  {renderSlot('conversation.input.plan', { locked })}
+                </div>
+              )}
+              {input === undefined || sessionId === undefined
+                ? null
+                : renderSlot('conversation.input.left', {})}
               {input === undefined || sessionId === undefined
                 ? null
                 : renderSlot('conversation.input.right', {})}
@@ -479,49 +522,91 @@ export const InputBar = memo(function InputBar({
               {renderSlot('conversation.input.activity', { locked, onActiveChange: setActivity })}
             </div>}
             {interruptible && (
-              <Tooltip label={t('input.stop')} shortcutKeys={stopKeys} side="top" delayMs={500} disabled={stop === undefined}>
-                <button
-                  type="button"
+              <Tooltip label={t('input.stop')} shortcutKeys={stopKeys} side="top" delayMs={500} disabled={halt === undefined}>
+                <Button
+                  variant="secondary"
                   className={css.primary}
                   aria-label={t('input.stop')}
-                  disabled={stop === undefined}
+                  disabled={halt === undefined}
+                  title={lockedStop}
+                  data-stop-locked={lockedStop === undefined ? undefined : ''}
                   onMouseDown={keepFocus}
-                  onClick={stop}
+                  onClick={halt}
                 >
-                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-                    <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
-                  </svg>
-                </button>
+                  <IconStopFillRegular size={16} />
+                </Button>
               </Tooltip>
             )}
             <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" delayMs={500} disabled={primaryDisabled}>
-              <button
-                type="button"
+              <Button
+                variant="primary"
                 className={css.primary}
                 aria-label={primaryLabel}
                 disabled={primaryDisabled}
+                title={primaryStops ? lockedStop : undefined}
+                data-stop-locked={primaryStops && lockedStop !== undefined ? '' : undefined}
                 onMouseDown={keepFocus}
                 onClick={onPrimary}
               >
                 {primaryStops ? (
-                  <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden>
-                    <rect x="0" y="0" width="10" height="10" rx="2" fill="currentColor" />
-                  </svg>
+                  <IconStopFillRegular size={12} />
                 ) : (
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="m5 12 7-7 7 7" />
-                    <path d="M12 19V5" />
-                  </svg>
+                  <IconArrowUpOutlineRegular size={16} />
                 )}
-              </button>
+              </Button>
             </Tooltip>
           </div>
         </div>
       </div>
-      <div className={css.dock} data-composer-dock data-statusline="">
-        {variant === 'composer' && input !== undefined && sessionId !== undefined
-          ? renderSlot('conversation.composer.dock', {})
-          : null}
+      {/* The status line is part of the Composer in every state, so the card never changes its place. */}
+      <div ref={rowRef} className={css.statusline} data-statusline="" data-composer-footer="">
+        <div className={css.location}>
+          {cwd !== undefined && project !== undefined ? (
+            <span className={css.seat} data-session-seat="project" data-session-workspace="" title={workspaceHoverTitle(cwd, project)}>
+              {(() => {
+                const owner = {
+                  name: project, title: workspaceHoverTitle(cwd, project), className: css.project, labelClassName: css.projectLabel,
+                }
+                const plain = (
+                  <span className={owner.className} title={owner.title}>
+                    <IconFolderCloseMedium size={16} />
+                    <span className={owner.labelClassName}>{project}</span>
+                  </span>
+                )
+                return sessionId === undefined ? plain : renderSlot('conversation.composer.project', owner, { fallback: plain })
+              })()}
+            </span>
+          ) : null}
+          {sessionId === undefined ? null : renderSlot('conversation.composer.location', {
+            projectGit: currentGit?.projectGit,
+            projectGitUnavailable: currentGit?.projectGitUnavailable,
+            refreshProjectGit: workspaceId === undefined ? undefined : refreshProjectGit,
+          })}
+        </div>
+        <div className={css.dock} data-composer-dock>
+          {variant === 'composer' && input !== undefined && sessionId !== undefined
+            ? renderSlot('conversation.composer.dock', {})
+            : null}
+        </div>
+        <div className={css.statusModes}>
+          {sessionId === undefined ? (
+            <>
+              <Button variant="ghost" size="xs" className={css.project} disabled>{t('input.permissionSeat')}</Button>
+              <Button variant="ghost" size="xs" className={css.project} disabled>{t('input.modelSeat')}</Button>
+            </>
+          ) : (
+            <>
+              {/* The reading arrives late, so it stands first: the controls after it keep their place. */}
+              <span className={css.seat} data-session-seat="context">
+                <ContextMeter useProjection={useProjection} t={t} side="top" budget={contextBudget} locked={locked} />
+              </span>
+              {renderSlot('conversation.input.permission', { locked })}
+              <span className={css.seat} data-session-seat="model">
+                {renderSlot('conversation.input.model', { locked: modelSeatLocked })}
+              </span>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

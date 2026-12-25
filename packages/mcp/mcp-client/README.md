@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-mcp-client` lets the model use tools and resources from external Model Context Protocol (MCP) servers. Configure one server per entry; its tools use names such as `mcp__github__create_issue`. No server is enabled by default. Shipped profiles already provide [shared resource discovery and reading](../mcp-resources/README.md). An empty caller scope adds no MCP tools or prompt text. Server instructions join the logged system prompt as literal text; MCP prompt templates are unsupported. Slow or crashed servers can delay startup or fail calls until recovery.
+`orsus-mcp-client` lets the model use tools and resources from external Model Context Protocol (MCP) servers. Configure one server per entry; its tools use names such as `mcp__github__create_issue`. No server is enabled by default. Shipped profiles already provide [shared resource discovery and reading](../mcp-resources/README.md). An empty caller scope adds no MCP tools or prompt text. Server instructions join the logged system prompt as literal text; MCP prompt templates are unsupported. Slow or crashed servers can delay startup or fail calls until recovery.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Add `dsh-mcp-client` when the model should call tools from an external MCP server as if they were native. Give each server a unique name and transport. The client is pinned to MCP specification revision 2026-07-28 and never falls back to a session handshake; a server that requires `initialize` fails to connect. Choose stdio for a local program and Streamable HTTP for a service; stdio negotiation starts a temporary probe process before the serving process.
+Add `orsus-mcp-client` when the model should call tools from an external MCP server as if they were native. Give each server a unique name and transport. The client tries MCP specification revision 2026-07-28 first and uses the `initialize` handshake with a server that only has an older revision; the connection state and the connection test report which revision is in use. Choose stdio for a local program and Streamable HTTP for a service; stdio negotiation starts a temporary probe process before the serving process.
 
 ### Minimal configuration
 
@@ -61,7 +61,7 @@ Add one entry per server; nothing else is required. After the harness starts, th
 | `toolCallTimeoutMs` | `60,000` | Timeout for a synchronous tool call, one resource request, or one Tasks RPC (`tasks/get`, `tasks/update`, `tasks/cancel`) |
 | `taskPollIntervalMs` | `1,000` | Positive integer minimum and fallback initial Tasks polling interval when `tasks.initialPollIntervalMs` is omitted; at most 2,147,483,647 ms |
 | `tasks` | resolved defaults | Tasks polling backoff and limits (`initialPollIntervalMs` 1,000, `maxPollIntervalMs` 30,000, `backoffMultiplier` 2, `maxPollAttempts` 300, `maxDurationMs` 3,600,000, `inputTimeoutMs` 120,000); every default applies only in resolve |
-| `protocolVersion` | `2026-07-28` | Pinned specification revision; any other value fails at load |
+| `protocolVersion` | unset | Set to `2026-07-28` to refuse servers without that revision; any other value fails at load |
 | `maxInputRounds` | `10` | Maximum Multi Round-Trip Request rounds per call; the call fails when a server asks for more |
 | `maxInstructionBytes` | `32,768` | Maximum UTF-8 bytes of server instructions including attribution; an oversized value rejects the connection |
 | `failOnStartupError` | `false` | Reject plugin activation when the initial connection or tool synchronization fails |
@@ -154,7 +154,7 @@ A tool call uses the SDK with the raw name, complete tool definition, JSON argum
 
 ### Protocol versions and Tasks
 
-The client pins `protocolVersion` (`2026-07-28`) and the SDK sends the version and client capabilities in `_meta` on every request; no session is initialized, and a server that only answers `initialize` fails the connection attempt. List results carry `ttlMs` and `cacheScope`; the SDK serves a repeated list from its per-connection cache while fresh, and `list_changed` notifications evict it. Requests are routed by the SDK's `Mcp-Method` and `Mcp-Name` headers. Existing synchronous tool and resource results retain SDK validation. The pinned SDK result decoder does not support modern Tasks, so the bridge sends Tasks requests directly over the negotiated connection transport and validates replies before returning the final tool result to the SDK.
+Each connection first probes with `server/discover`. A server with revision 2026-07-28 gets the version and client capabilities in `_meta` on every request and no session. Any other definite answer, or silence from a stdio server, leads to the `initialize` handshake on the SDK's legacy path: the server may keep a Streamable HTTP session (`Mcp-Session-Id`), sends notifications without a subscription, and receives `notifications/cancelled`. An unreachable server, an HTTP 5xx answer, or a refused sign-in fails the attempt without a handshake. When such a session is lost (HTTP 404) or its notification stream cannot be resumed, the connection reconnects and initializes again; disposal ends the session with `DELETE`. A stdio server that exits on the probe is started once more for the handshake, also when it is placed in an environment; if it exits again, the attempt fails with that error. List results carry `ttlMs` and `cacheScope` on 2026-07-28; the SDK serves a repeated list from its per-connection cache while fresh, and `list_changed` notifications evict it. Requests are routed by the SDK's `Mcp-Method` and `Mcp-Name` headers. Existing synchronous tool and resource results retain SDK validation. The pinned SDK result decoder does not support modern Tasks, so the bridge sends Tasks requests directly over the negotiated connection transport and validates replies before returning the final tool result to the SDK.
 
 The [Tasks extension](https://tasks.extensions.modelcontextprotocol.io/specification/2026-07-28/tasks) is advertised in client capabilities. When `ctx.jobs` is mounted and a declared server answers `tools/call` with a task handle, the bridge registers an `mcp` background job and returns the job id immediately so the agent can finish its turn and collect the result later with `job_output` or stop it with `job_kill`. Without `ctx.jobs`, polling runs in the foreground under the tool deadline. Polling uses exponential backoff from `tasks.initialPollIntervalMs` (or `taskPollIntervalMs`) by `tasks.backoffMultiplier` up to `tasks.maxPollIntervalMs`, honors server `pollIntervalMs` up to that cap, and stops at `tasks.maxPollAttempts`, `tasks.maxDurationMs`, or task `ttlMs` expiry. The TTL counts from the server's `createdAt` (a `createdAt` later than the first local observation, which means the server clock is ahead, counts from the first observation instead), so a handle that waited before promotion expires when the server expires it. Invalid task data, changed task IDs, remote failure, and server errors fail the job with a typed `McpTaskError`.
 
@@ -239,9 +239,9 @@ These limits describe what you cannot do with this plugin and when it needs oper
 - **Reconnect handles failed negotiation and transport close** — a failed initial probe or crashed stdio child uses the configured reconnect budget. Once HTTP is connected, request failures use the SDK transport's recovery rather than respawning the connection.
 - **Image is the only durable rich-result bridge** — PNG, JPEG, WebP, and GIF enter Native context after exact capability proof. Audio and embedded-resource payloads remain execution-local with explicit diagnostics, while resource links preserve only their name and URI as text.
 - **Invalid protocol results or output schemas fail through the SDK** — the bridge does not accept legacy `toolResult` substitutes or bypass advertised schema validation.
-- **Session-handshake servers are refused** — a server that implements only revisions before 2026-07-28 fails to connect; upgrade the server. Synchronous Multi Round-Trip Request elicitations are still declined; interactive elicitation is supported for Tasks mid-task input via `ctx.userQuestions` (foreground) and `'mcp/task-input'` (unattended).
+- **Older servers have no 2026-07-28 features** — Tasks and Multi Round-Trip Requests need that revision. Synchronous elicitations are declined in both; interactive elicitation is supported for Tasks mid-task input via `ctx.userQuestions` (foreground) and `'mcp/task-input'` (unattended).
 - **Background task results are text** — `job_output` cannot carry image blocks, so an image in a completed task result appears only as a diagnostic line; call the tool synchronously, or from a server without Tasks, when the image itself matters.
-- **Legacy core Tasks remain unsupported** — task-required 2025-11-25 tools reject at call time. Modern Tasks promote to process-local `ctx.jobs` jobs (`dsh-jobs-local`) when mounted, using `tasks/get`, `tasks/update`, and `tasks/cancel`; because `dsh-jobs-local` keeps live jobs in memory, active MCP task jobs cancel on disposal and do not resume across process restarts or reconnects.
+- **Legacy core Tasks remain unsupported** — task-required 2025-11-25 tools reject at call time. Modern Tasks promote to process-local `ctx.jobs` jobs (`orsus-jobs-local`) when mounted, using `tasks/get`, `tasks/update`, and `tasks/cancel`; because `orsus-jobs-local` keeps live jobs in memory, active MCP task jobs cancel on disposal and do not resume across process restarts or reconnects.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -252,7 +252,7 @@ These limits describe what you cannot do with this plugin and when it needs oper
 This Dev Note is working context for maintainers: open design questions and directions that are not decided. It is explicitly non-authoritative — shipped behavior, limits, and accepted rationale live in the sections above, the package code, and the linked Agent Notes.
 
 - The public-name algorithm is a v1 contract pinned by tests; changing it after release would break session history and permission rules.
-- An explicit DSH-owned connection and discovery timeout is an open direction; the SDK's 60-second default bounds startup requests.
+- An explicit Orsus-owned connection and discovery timeout is an open direction; the SDK's 60-second default bounds startup requests.
 - Reconnect ownership for Streamable HTTP is open: per-request retry is SDK behavior, and the supervisor could also own the HTTP generation.
 - MCP prompt templates need a separate user-selection and invocation mechanism.
 - The pinned MCP SDK is still evolving; a breaking upstream change requires updating the bridge.

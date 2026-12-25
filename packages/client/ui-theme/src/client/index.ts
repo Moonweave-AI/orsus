@@ -25,13 +25,15 @@ import { AppearanceRow } from './AppearanceRow.tsx'
 import type { FontSettingsInjected } from './FontSettingsGroup.tsx'
 import { FontSettingsGroup } from './FontSettingsGroup.tsx'
 import { createAppearanceRowStore, createFontRowStore, type PersonalAppearance } from './settings-store.ts'
-import { AppearanceSection, type AppearanceEffects } from './AppearanceSection.tsx'
+import { AppearanceSection, type AppearanceEffects, type HostAppearance } from './AppearanceSection.tsx'
 import { MemberAppearanceService, type MemberPort, type MemberView, type Outcome } from './member-service.ts'
 import { installThemeStyles } from './styles.ts'
 import { en, zh, type ThemeKey } from './locales.ts'
-import { appearanceTokens } from '../appearance-tokens.ts'
-import { appearancePresentation, normalizeAppearance, type AppearancePrefs } from '../member-appearance.ts'
-import { generateTheme, parseThemeSpec, THEME_PRESETS } from '../theme-spec.ts'
+import { ACCENT_SEEDS, ACCENT_TOKENS, appearanceTokens, isPickedAccent } from '../appearance-tokens.ts'
+import {
+  appearancePresentation, BASE_SIZE_MAX, BASE_SIZE_MIN, MEMBER_APPEARANCE_CACHE_KEY, normalizeAppearance, type AppearancePrefs,
+} from '../member-appearance.ts'
+import { generateTheme, parseThemeSpec, THEME_PRESETS, type ThemeSpec } from '../theme-spec.ts'
 import {
   DEFAULT_ACCENT, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
   fontFamilyVariable, isFontSize, isThemeAccent, isThemeDensity, isThemePreference, normalizeFontFamily, sectionFontSizes,
@@ -191,9 +193,16 @@ export class ThemeRuntime {
   private readonly overrides = new Map<string, { seq: number; tokens: ThemeTokenOverrides }>()
   private overrideSeq = 0
   /** The member's appearance when the Host serves member preferences; absent keeps the Host-wide settings. */
-  private member: { appearance: AppearancePrefs; tokens: ThemeTokens } | undefined
-  /** Ids of generated and custom themes registered on behalf of the member's preferences. */
-  private memberThemeIds = new Set<string>()
+  private member: {
+    appearance: AppearancePrefs
+    tokens: ThemeTokens
+    saveTextSize: ((px: number) => void) | undefined
+    saveMode: ((mode: ThemePreference) => void) | undefined
+  } | undefined
+  /** Specs of the generated and custom themes registered on behalf of the member's preferences, by theme id. */
+  private memberSpecs = new Map<string, ThemeSpec>()
+  /** The Host's text font list, which a member's interface font choice yields to. */
+  private textFontList: string
 
   /**
    * @param ctx - owning context (change events are emitted on it; the
@@ -203,6 +212,7 @@ export class ThemeRuntime {
   constructor(ctx: ClientContext, host: ConfigForm<ThemeSettings>) {
     this.ctx = ctx
     this.host = host
+    this.textFontList = this.fontFamilies.text
     this.preference = DEFAULT_PREFERENCE
     if (typeof document !== 'undefined') {
       const { dsBootAccent, dsBootDensity } = document.body.dataset
@@ -217,7 +227,7 @@ export class ThemeRuntime {
     if (this.media !== undefined) {
       const media = this.media
       const onChange = (): void => {
-        if (this.preference !== 'system') return
+        if ((this.member?.appearance.mode ?? this.preference) !== 'system') return
         this.publish()
       }
       ctx.effect(() => {
@@ -230,7 +240,7 @@ export class ThemeRuntime {
       const onReduceMotionChange = (): void => {
         if (this.member === undefined) return
         const presentation = appearancePresentation(this.member.appearance, reduceMotionMedia.matches)
-        this.member = { appearance: this.member.appearance, tokens: presentation.tokens }
+        this.member = { ...this.member, tokens: presentation.tokens }
         if (typeof document !== 'undefined') {
           for (const [name, value] of Object.entries(presentation.attributes)) document.body.setAttribute(name, value)
         }
@@ -283,9 +293,14 @@ export class ThemeRuntime {
     if (id !== 'system' && !this.themes.some(t => t.id === id)) {
       throw new Error(`theme "${id}" is not registered`)
     }
+    // A member's own mode decides what is shown, so the choice is saved there.
+    if (this.member?.saveMode !== undefined && isThemePreference(id)) {
+      if (this.member.appearance.mode !== id) this.member.saveMode(id)
+      return
+    }
     if (this.preference === id) return
     this.preference = id as ThemePreference
-    if (isThemePreference(id)) this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id))
+    if (isThemePreference(id)) void this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id))
     this.publish()
   }
 
@@ -296,19 +311,60 @@ export class ThemeRuntime {
   setDensity(density: ThemeDensity): void {
     if (this.appearanceAccess !== 'writable' || !isThemeDensity(density) || this.density === density) return
     this.density = density
-    this.write(() => this.host.set('density', density).catch(() => false))
+    void this.write(() => this.host.set('density', density))
     this.publish()
   }
 
   /**
    * Apply and save the personal accent when the Host accepts preference writes.
    * @param accent - preset used for emphasis in the active color scheme.
+   * @returns true once the accent is saved or was already set; false when it was refused or not saved.
    */
-  setAccent(accent: ThemeAccent): void {
-    if (this.appearanceAccess !== 'writable' || !isThemeAccent(accent) || this.accent === accent) return
+  setAccent(accent: ThemeAccent): Promise<boolean> {
+    if (this.appearanceAccess !== 'writable' || !isThemeAccent(accent)) return Promise.resolve(false)
+    if (this.accent === accent) return Promise.resolve(true)
     this.accent = accent
-    this.write(() => this.host.set('accent', accent).catch(() => false))
+    const saved = this.write(() => this.host.set('accent', accent))
     this.publish()
+    return saved
+  }
+
+  /**
+   * Whether the Host offers the appearance fields it stores itself: accent, fonts, and code and terminal sizes.
+   * @returns `hidden` until the Host section loads or when it lacks the fields.
+   */
+  hostAppearanceAccess(): 'hidden' | 'readonly' | 'writable' {
+    return this.appearanceAccess
+  }
+
+  /**
+   * The text font list stored on the Host.
+   * @returns the normalized list, `''` when the interface font choice applies.
+   */
+  getTextFontList(): string {
+    return this.textFontList
+  }
+
+  /**
+   * Return the accent, the code and terminal sizes, and the text and terminal fonts to their defaults in one write.
+   * @returns whether the Host accepted it.
+   */
+  resetHostAppearance(): Promise<boolean> {
+    if (this.appearanceAccess !== 'writable') return Promise.resolve(false)
+    const defaults: Record<string, string | number> = {
+      accent: DEFAULT_ACCENT,
+      [FONT_SIZE_SPECS.code.field]: FONT_SIZE_SPECS.code.default,
+      [FONT_SIZE_SPECS.terminal.field]: FONT_SIZE_SPECS.terminal.default,
+      [FONT_FAMILY_FIELDS.text]: '',
+      [FONT_FAMILY_FIELDS.terminal]: '',
+    }
+    this.accent = DEFAULT_ACCENT
+    this.textFontList = ''
+    this.fontSizes = Object.freeze({ ...this.fontSizes, code: DEFAULT_FONT_SIZES.code, terminal: DEFAULT_FONT_SIZES.terminal })
+    this.fontFamilies = Object.freeze({ ...this.fontFamilies, text: this.memberTextStack(), terminal: '' })
+    const saved = this.write(() => this.host.mutate(Object.entries(defaults).map(([field, value]) => ({ op: 'set', path: [field], value }))))
+    this.publish()
+    return saved
   }
 
   /**
@@ -316,35 +372,43 @@ export class ThemeRuntime {
    * values are written through the settings scope and emit `theme/change`.
    * @param role - font role.
    * @param px - integer px within the role's `FONT_SIZE_SPECS` range; out-of-range or fractional values throw.
+   * @returns true once the size is saved or was already set; false when it was not saved.
    */
-  setFontSize(role: FontRole, px: number): void {
+  setFontSize(role: FontRole, px: number): Promise<boolean> {
     const spec = FONT_SIZE_SPECS[role]
     if (!isFontSize(role, px)) throw new Error(`${role} font size ${px} is outside ${spec.min}..${spec.max}`)
-    if (this.fontSizes[role] === px) return
+    if (this.fontSizes[role] === px) return Promise.resolve(true)
     this.fontSizes = Object.freeze({ ...this.fontSizes, [role]: px })
-    this.write(() => this.host.set(spec.field, px))
+    const saved = this.write(() => this.host.set(spec.field, px))
     this.publish()
+    return saved
   }
 
   /**
-   * Step all font sizes within their own ranges and save changed fields in one mutation.
+   * Step all font sizes within their own ranges and save changed Host fields in one mutation. A member's appearance
+   * owns the text size and its range, so that step is saved with the member instead.
    * Emits one `theme/change`; no write or event occurs when every role is at its limit.
    * @param delta - one pixel to add or remove from each role's current size.
    */
   private adjustFontSizes(delta: 1 | -1): void {
     const fontSizes = { ...this.fontSizes }
     const fields: Record<string, number> = {}
+    let memberSize: number | undefined
     for (const role of FONT_ROLES) {
-      const { field, min, max } = FONT_SIZE_SPECS[role]
+      const { field } = FONT_SIZE_SPECS[role]
+      const memberOwned = this.member !== undefined && role === 'text'
+      const { min, max } = memberOwned ? { min: BASE_SIZE_MIN, max: BASE_SIZE_MAX } : FONT_SIZE_SPECS[role]
       const px = Math.max(min, Math.min(max, fontSizes[role] + delta))
       if (px === fontSizes[role]) continue
       fontSizes[role] = px
-      fields[field] = px
+      if (memberOwned) memberSize = px
+      else fields[field] = px
     }
     const ops = Object.entries(fields).map(([field, value]) => ({ op: 'set' as const, path: [field], value }))
-    if (ops.length === 0) return
+    if (ops.length === 0 && memberSize === undefined) return
     this.fontSizes = Object.freeze(fontSizes)
-    this.write(() => this.host.mutate(ops))
+    if (ops.length > 0) void this.write(() => this.host.mutate(ops))
+    if (memberSize !== undefined) this.member?.saveTextSize?.(memberSize)
     this.publish()
   }
 
@@ -354,19 +418,28 @@ export class ThemeRuntime {
    * when the normalized list differs.
    * @param role - font role.
    * @param value - comma-separated family names; a value without names restores the built-in stack.
+   * @returns true once the list is saved or was already set; false when it was not saved.
    */
-  setFontFamily(role: FontRole, value: string): void {
+  setFontFamily(role: FontRole, value: string): Promise<boolean> {
     const list = normalizeFontFamily(value)
-    if (this.fontFamilies[role] === list) return
-    this.fontFamilies = Object.freeze({ ...this.fontFamilies, [role]: list })
-    this.write(() => this.host.set(FONT_FAMILY_FIELDS[role], list))
+    if ((role === 'text' ? this.textFontList : this.fontFamilies[role]) === list) return Promise.resolve(true)
+    if (role === 'text') this.textFontList = list
+    this.fontFamilies = Object.freeze({ ...this.fontFamilies, [role]: role === 'text' ? list || this.memberTextStack() : list })
+    const saved = this.write(() => this.host.set(FONT_FAMILY_FIELDS[role], list))
     this.publish()
+    return saved
+  }
+
+  /** The font list of a member's interface font choice, `''` without a member or for the built-in stack. */
+  private memberTextStack(): string {
+    return normalizeFontFamily(this.member?.tokens['--dsw-font-family-text'] ?? '')
   }
 
   /** Queue one settings write, then adopt the durable section once no own write remains. */
-  private write(operation: () => Promise<boolean>): void {
+  private write(operation: () => Promise<boolean>): Promise<boolean> {
     this.pendingWrites += 1
-    void operation().finally(() => {
+    // A transport failure reads as a refusal: the durable section adopted below is what stands.
+    return operation().catch((_error: unknown) => false).finally(() => {
       this.pendingWrites -= 1
       this.adopt()
     })
@@ -374,15 +447,20 @@ export class ThemeRuntime {
 
   /** Adopt the scope's accepted durable preference without writing it back. */
   private adopt(): void {
-    if (this.pendingWrites > 0 || this.member !== undefined) return
+    if (this.pendingWrites > 0) return
     const { value: section, status, writable } = this.host.getSnapshot()
     if (section === undefined) return
     const appearanceAccess = status === 'ready' && isThemeDensity(section.density) && isThemeAccent(section.accent)
       ? (writable ? 'writable' : 'readonly') : 'hidden'
+    if (this.member !== undefined) {
+      this.adoptBesideMember(section, appearanceAccess)
+      return
+    }
     const density = isThemeDensity(section.density) ? section.density : 'default'
     const accent = isThemeAccent(section.accent) ? section.accent : DEFAULT_ACCENT
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
+    this.textFontList = fontFamilies.text
     if (this.preference === section.preference
       && this.appearanceAccess === appearanceAccess && this.density === density && this.accent === accent
       && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
@@ -395,6 +473,23 @@ export class ThemeRuntime {
     this.publish()
   }
 
+  /** Adopt the Host fields that a member's appearance does not carry: accent, text and terminal fonts, and code and terminal sizes. */
+  private adoptBesideMember(section: ThemeSettings, appearanceAccess: 'hidden' | 'readonly' | 'writable'): void {
+    const { code, terminal } = sectionFontSizes(section)
+    const families = durableFontFamilies(section)
+    const accent = isThemeAccent(section.accent) ? section.accent : DEFAULT_ACCENT
+    if (this.fontSizes.code === code && this.fontSizes.terminal === terminal && this.fontFamilies.terminal === families.terminal
+      && this.textFontList === families.text && this.accent === accent && this.appearanceAccess === appearanceAccess) return
+    this.accent = accent
+    this.appearanceAccess = appearanceAccess
+    this.textFontList = families.text
+    this.fontSizes = Object.freeze({ ...this.fontSizes, code, terminal })
+    this.fontFamilies = Object.freeze({
+      ...this.fontFamilies, text: families.text || this.memberTextStack(), terminal: families.terminal,
+    })
+    this.publish()
+  }
+
   /**
    * Apply one member's appearance preferences: register the generated
    * built-in and custom themes, resolve the mode and its light or dark slot,
@@ -403,27 +498,34 @@ export class ThemeRuntime {
    * is skipped so one bad theme cannot block the rest.
    * @param appearance - the member's appearance preferences.
    * @param customThemes - the member's custom themes.
+   * @param saveTextSize - save a text size chosen with the font-size keys in the member's preferences; absent, the size
+   * lasts until the preferences are applied again.
+   * @param saveMode - save the light, dark or system choice made through {@link setTheme} in the member's preferences.
    */
-  applyMember(appearance: AppearancePrefs, customThemes: readonly { id: string; spec: unknown }[]): void {
+  applyMember(
+    appearance: AppearancePrefs, customThemes: readonly { id: string; spec: unknown }[], saveTextSize?: (px: number) => void,
+    saveMode?: (mode: ThemePreference) => void,
+  ): void {
     const normalized = normalizeAppearance(appearance)
-    const generated: ThemeDefinition[] = []
+    const specs = new Map<string, ThemeSpec>()
     for (const preset of THEME_PRESETS) {
-      if (preset.spec !== undefined) generated.push({ id: preset.id, ...generateTheme(preset.spec) })
+      if (preset.stylesheet !== true) specs.set(preset.id, preset.spec)
     }
     for (const custom of customThemes) {
       const parsed = parseThemeSpec(custom.spec)
-      if (parsed.ok) generated.push({ id: custom.id, ...generateTheme(parsed.spec) })
+      if (parsed.ok) specs.set(custom.id, parsed.spec)
     }
-    this.themes = [...this.themes.filter(theme => !this.memberThemeIds.has(theme.id)), ...generated]
-    this.memberThemeIds = new Set(generated.map(theme => theme.id))
+    const generated: ThemeDefinition[] = [...specs].map(([id, spec]) => ({ id, ...generateTheme(spec) }))
+    this.themes = [...this.themes.filter(theme => !this.memberSpecs.has(theme.id)), ...generated]
+    this.memberSpecs = specs
     const reduces = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     const presentation = appearancePresentation(normalized, reduces)
-    this.member = { appearance: normalized, tokens: presentation.tokens }
+    this.member = { appearance: normalized, tokens: presentation.tokens, saveTextSize, saveMode }
     this.density = normalized.density
     this.fontSizes = Object.freeze({ ...this.fontSizes, text: normalized.typography.baseSize })
     this.fontFamilies = Object.freeze({
       ...this.fontFamilies,
-      text: normalizeFontFamily(presentation.tokens['--dsw-font-family-text'] ?? ''),
+      text: this.textFontList || this.memberTextStack(),
       code: normalizeFontFamily(normalized.typography.codeFont),
     })
     if (typeof document !== 'undefined') {
@@ -444,8 +546,8 @@ export class ThemeRuntime {
   /** Return to the Host-wide settings: unregister member themes and drop the member's presentation. */
   clearMember(): void {
     if (this.member === undefined) return
-    this.themes = this.themes.filter(theme => !this.memberThemeIds.has(theme.id))
-    this.memberThemeIds = new Set()
+    this.themes = this.themes.filter(theme => !this.memberSpecs.has(theme.id))
+    this.memberSpecs = new Map()
     this.member = undefined
     if (typeof document !== 'undefined') {
       for (const attr of ThemeRuntime.MEMBER_APPEARANCE_BODY_ATTRIBUTES) {
@@ -513,16 +615,15 @@ export class ThemeRuntime {
     const systemDark = this.media?.matches === true
     const slot = this.member === undefined ? mode : this.slotTheme(this.member.appearance, mode, systemDark)
     const resolvedId = slot === 'system' ? (systemDark ? 'dark' : 'light') : slot
-    // Both built-ins always exist; a registered preference id resolves or has
-    // been reset by its disposer, so the lookup cannot miss.
-    const active = this.themes.find(t => t.id === resolvedId)
-      ?? this.themes.find(t => t.id === (systemDark ? 'dark' : 'light'))
+    // A member slot can name a theme that no longer exists; the built-in palette of the requested mode stands in.
+    const fallbackId = mode === 'dark' || (mode !== 'light' && systemDark) ? 'dark' : 'light'
+    const active = this.themes.find(t => t.id === resolvedId) ?? this.themes.find(t => t.id === fallbackId)
     /* v8 ignore next 2 -- needs a registry without light/dark, which register()/dispose() cannot produce */
     if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
     return Object.freeze({
       preference: mode,
       ...(this.appearanceAccess === 'hidden' && this.member === undefined ? {} : {
-        appearance: Object.freeze({ density: this.density, accent: this.accent, writable: this.member === undefined && this.appearanceAccess === 'writable' }),
+        appearance: Object.freeze({ density: this.density, accent: this.accent, writable: this.appearanceAccess === 'writable' }),
       }),
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
@@ -542,8 +643,19 @@ export class ThemeRuntime {
     const personal = { ...appearanceTokens(this.density), ...this.member?.tokens }
     const fontVars = new Set(['--dsw-content-font-size', '--dsw-font-scale', '--dsw-font-family-text', '--dsw-font-family-code-user'])
     for (const name of fontVars) Reflect.deleteProperty(personal, name)
-    if (this.overrides.size === 0 && Object.keys(personal).length === 0) return active
+    const picked = isPickedAccent(this.accent) ? this.accent : undefined
+    if (this.overrides.size === 0 && Object.keys(personal).length === 0 && picked === undefined) return active
     const tokens: ThemeTokens = { ...personal, ...active.tokens }
+    if (picked !== undefined) {
+      // A generated theme gets the accent refitted to its own surfaces; other themes leave it to the stylesheet preset.
+      const spec = this.memberSpecs.get(active.id)
+      const refitted = spec === undefined ? {} : generateTheme({ ...spec, accent: ACCENT_SEEDS[picked], saturation: 100 }).tokens
+      for (const name of ACCENT_TOKENS) {
+        const value = refitted[name]
+        if (value === undefined) Reflect.deleteProperty(tokens, name)
+        else tokens[name] = value
+      }
+    }
     for (const layer of [...this.overrides.values()].sort((a, b) => a.seq - b.seq)) {
       for (const [name, modes] of Object.entries(layer.tokens)) {
         tokens[name] = modes[active.colorScheme]
@@ -714,7 +826,7 @@ export function apply(ctx: ClientContext): void {
     return {
       setTheme: (id) => { theme.setTheme(id) },
       setDensity: (density) => { theme.setDensity(density) },
-      setAccent: (accent) => { theme.setAccent(accent) },
+      setAccent: (accent) => { void theme.setAccent(accent) },
     }
   }
   const legacyRows: (() => void)[] = []
@@ -737,12 +849,12 @@ export function apply(ctx: ClientContext): void {
       fontBound = actions
       sync(theme.getTheme())
       return {
-        setFontFamily: (role, value) => { theme.setFontFamily(role, value) },
-        setFontSize: (role, px) => { theme.setFontSize(role, px) },
+        setFontFamily: (role, value) => { void theme.setFontFamily(role, value) },
+        setFontSize: (role, px) => { void theme.setFontSize(role, px) },
       }
     },
   }, FontSettingsGroup)))
-  installMemberAppearance(ctx, theme, legacyRows)
+  installMemberAppearance(ctx, theme, host, legacyRows)
 }
 
 /** Narrow one Remote answer to an {@link Outcome}, converting a thrown transport failure to a refusal. */
@@ -769,6 +881,27 @@ function viewOf(
   return { revision: raw.revision, appearance: normalizeAppearance(raw.appearance), themes }
 }
 
+/** The appearance this browser last applied for a member, or undefined when storage is blocked, empty, or unreadable. */
+function readCachedView(): MemberView | undefined {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MEMBER_APPEARANCE_CACHE_KEY) ?? 'null') as Partial<Parameters<typeof viewOf>[0]> | null
+    return raw === null ? undefined : viewOf({ revision: 0, appearance: raw.appearance, themes: raw.themes ?? [] })
+  } catch (_error: unknown) {
+    // Blocked storage or a damaged entry: the page starts with the Host settings.
+    return undefined
+  }
+}
+
+/** Keep the applied appearance for the next start, or drop it when the Host serves none. */
+function writeCachedView(view: MemberView | undefined): void {
+  try {
+    if (view === undefined) localStorage.removeItem(MEMBER_APPEARANCE_CACHE_KEY)
+    else localStorage.setItem(MEMBER_APPEARANCE_CACHE_KEY, JSON.stringify({ appearance: view.appearance, themes: view.themes }))
+  } catch (_error: unknown) {
+    // Blocked or full storage: only the next start shows the Host settings first.
+  }
+}
+
 /** Offer a text file for download through a temporary object URL. */
 function downloadText(fileName: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -782,9 +915,12 @@ function downloadText(fileName: string, text: string): void {
 /**
  * Mount the per-member Appearance page: load the member's preferences, follow
  * changes from other windows, apply them to the theme service, and retire the
- * Host-wide Appearance and font rows once the member's own are available.
+ * Host-wide Appearance and font rows once the member's own are available. The
+ * appearance of the last visit stands until the Host answers.
  */
-function installMemberAppearance(ctx: ClientContext, theme: ThemeRuntime, legacyRows: readonly (() => void)[]): void {
+function installMemberAppearance(
+  ctx: ClientContext, theme: ThemeRuntime, host: ConfigForm<ThemeSettings>, legacyRows: readonly (() => void)[],
+): void {
   const t = ctx.locale.bind(SETTINGS_NS)
   const remote = ctx.remote.memberPreferences
   const port: MemberPort = {
@@ -806,16 +942,28 @@ function installMemberAppearance(ctx: ClientContext, theme: ThemeRuntime, legacy
   }
   const service = new MemberAppearanceService(port)
   let retired = false
+  const saveTextSize = (baseSize: number): void => { void service.update({ typography: { baseSize } }) }
+  const saveMode = (mode: ThemePreference): void => { void service.update({ mode }) }
+  const cached = readCachedView()
+  if (cached !== undefined) theme.applyMember(cached.appearance, cached.themes, saveTextSize, saveMode)
   ctx.effect(() => service.subscribe(() => {
     const { view } = service.getSnapshot()
-    if (view === undefined) return
-    theme.applyMember(view.appearance, view.themes)
+    writeCachedView(view)
+    if (view === undefined) {
+      theme.clearMember()
+      return
+    }
+    theme.applyMember(view.appearance, view.themes, saveTextSize, saveMode)
     if (!retired) {
       retired = true
       for (const dispose of legacyRows) dispose()
     }
   }), 'ui-theme: member appearance to theme service')
   ctx.effect(() => ctx.remote.$on('member-preferences/changed', ({ revision }) => { service.changed(revision) }), 'ui-theme: member preference changes')
+  // A member who has stored nothing is shown the Host-wide appearance, so its changes are read again.
+  ctx.effect(() => host.subscribe(() => {
+    if (service.getSnapshot().view?.revision === 0) void service.load()
+  }), 'ui-theme: Host-wide appearance of a member without stored preferences')
   ctx.effect(() => () => { theme.clearMember() }, 'ui-theme: member appearance retraction')
   void service.load()
   const effects: AppearanceEffects = {
@@ -823,8 +971,18 @@ function installMemberAppearance(ctx: ClientContext, theme: ThemeRuntime, legacy
     downloadText,
     translucentSidebar: ctx.get('shortcuts')?.runtime === 'desktop',
   }
+  const hostAppearance: HostAppearance = {
+    subscribe: listener => ctx.on('theme/change', listener),
+    getSnapshot: () => theme.getTheme(),
+    access: () => theme.hostAppearanceAccess(),
+    textFontList: () => theme.getTextFontList(),
+    setAccent: accent => theme.setAccent(accent),
+    setFontSize: (role, px) => theme.setFontSize(role, px),
+    setFontFamily: (role, value) => theme.setFontFamily(role, value),
+    reset: () => theme.resetHostAppearance(),
+  }
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'appearance', order: -5, label: () => t('member.nav'), locale: SETTINGS_NS,
-    inject: () => ({ service, effects }),
+    inject: () => ({ service, effects, host: hostAppearance }),
   }, AppearanceSection))
 }

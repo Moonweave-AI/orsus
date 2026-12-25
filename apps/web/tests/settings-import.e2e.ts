@@ -11,7 +11,7 @@ import { WELCOME_NOTICE_VERSION, launchWebScaffold, watchConsole } from './scaff
 import { ZH_BROWSER_LOCALE } from './support.ts'
 
 it('imports settings.yaml into the profile once and applies the imported values', async () => {
-  const harnessHome = mkdtempSync(join(tmpdir(), 'dsh-settings-import-'))
+  const harnessHome = mkdtempSync(join(tmpdir(), 'orsus-settings-import-'))
   writeFileSync(join(harnessHome, 'settings.yaml'), [
     'ui-theme:', '  fontSize: 16',
     'ui-developer-tools:', '  enabled: false',

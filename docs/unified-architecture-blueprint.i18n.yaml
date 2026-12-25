@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/unified-architecture-blueprint.md
 /orsus-unified-architecture-blueprint:
-  en: a94dd73c50ec0ab0
-  zh: 614ffe0b1f612b33
+  en: c8e8cbfcce909936
+  zh: a5284172299e43ac
 /orsus-unified-architecture-blueprint/architectural-principles:
-  en: 5bbdf7898ba3332b
-  zh: 70013a71847d42ee
+  en: 723446dbadc7d4b1
+  zh: 24808071b6136ef3
 /orsus-unified-architecture-blueprint/canonical-subsystem-1-unified-entity-identity-workspace-scope-engine:
   en: 6619cc6ced883a5a
   zh: 26fdf005e49a5cc9
@@ -21,8 +21,8 @@
   en: 8a15d43945041c5a
   zh: 7f1e2b1da031f368
 /orsus-unified-architecture-blueprint/canonical-subsystem-5-unified-execution-fabric-3-surface-cua-antigravity-codex-ssh-grok-bot-dots-cloud-computer:
-  en: 414ee4a3603c7d52
-  zh: 54bd435a84406f33
+  en: 198347698bd5c924
+  zh: 8e9816d8cb5b9fd3
 /orsus-unified-architecture-blueprint/canonical-subsystem-6-proactive-runtime-isomorphic-extensions-lossless-updater-rich-output-deep-memory-multi-harness-fleet:
-  en: 08acf5bba19e8ef0
-  zh: ab5bc35692eefd96
+  en: ea57ac863a3ffd3d
+  zh: ff0e83bd07b85bb6

@@ -10,8 +10,7 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* Task rows inside the Session hover card (surface is #2C2C2E in both themes,
- * so these are the card's literal label colors, as in Rows.module.css). */
+/* Task rows inside the Session hover card use the tooltip surface pair; quieter lines fade that foreground. */
 .tasks {
   display: flex;
   flex-direction: column;
@@ -30,7 +29,8 @@
   display: inline-flex;
   align-items: center;
   height: 16px;
-  color: #CFD3D6;
+  color: var(--dsw-alias-tooltip-fg);
+  opacity: 0.8;
 }
 
 .taskBody {
@@ -42,30 +42,30 @@
 
 .taskName {
   font-size: var(--dsw-font-size-12);
-  line-height: 16px;
-  color: #FFFFFF;
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-alias-tooltip-fg);
   overflow-wrap: break-word;
 }
 
 .taskTiming {
   font-size: var(--dsw-font-size-12);
-  line-height: 16px;
-  color: #CFD3D6;
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-alias-tooltip-fg);
+  opacity: 0.8;
 }
 
-/* The distance beside the absolute next run. The card's surface is the fixed
-   #2C2C2E in both themes, so its label steps are literal light grays rather than
-   the theme tokens (which flip with the surface); this one is a step below
-   `.taskTiming`. The card is narrow, so a long stamp still wraps. */
+/* The distance beside the absolute next run is a step below `.taskTiming`; a long stamp wraps. */
 .taskRelative {
-  color: #ADB2B8;
+  color: var(--dsw-alias-tooltip-fg);
+  opacity: 0.8;
   overflow-wrap: anywhere;
 }
 
 .omitted {
   font-size: var(--dsw-font-size-12);
-  line-height: 16px;
-  color: #ADB2B8;
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-alias-tooltip-fg);
+  opacity: 0.64;
 }
 
 /* Accessible name of the icon-only mark (same pattern as the row's status

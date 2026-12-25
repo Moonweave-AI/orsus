@@ -6,23 +6,23 @@
   en: 3b12a77945c0d1e9
   zh: e9af32047e4f658b
 /moonweaveai-orsus-tools:
-  en: 7735581059c7b03c
-  zh: 6d4b4ded027e4146
+  en: 1977829dd49a1194
+  zh: c0626c63c923d301
 /moonweaveai-orsus-tools/summary:
-  en: 8c0a34155997a980
-  zh: ae6031db472b33e3
+  en: e1c853d4abac507f
+  zh: a725cb4ca8f689c8
 /moonweaveai-orsus-tools/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-tools/use-this-package:
-  en: dec8e6df8cc94bc2
-  zh: e2f1f15ea7afd7b3
+  en: b69c1e4907601002
+  zh: c84f7c33002ce6cd
 /moonweaveai-orsus-tools/use-this-package/register-a-tool:
   en: 9d2e6caa39c53d62
   zh: 096a777f828c7565
 /moonweaveai-orsus-tools/use-this-package/configure-the-presentation-mode:
-  en: da8e8d1abfe46d7e
-  zh: 14ad11ee1211ba23
+  en: 7f5415dc33d72301
+  zh: 5ff69853684d9fe0
 /moonweaveai-orsus-tools/use-this-package/restrict-tools-per-agent:
   en: 294f3c7a1e95c720
   zh: 1c568618e82fc661
@@ -30,8 +30,8 @@
   en: 8a0b12bfc03f862e
   zh: 95d2dcba5d3f11e4
 /moonweaveai-orsus-tools/use-this-package/host-presentation-descriptors:
-  en: 258e16bb367229e5
-  zh: 7c1eb91062b4e4ad
+  en: 7836cff32eb97e2f
+  zh: 2e642a1ba403597e
 /moonweaveai-orsus-tools/understand-the-implementation:
   en: ce7e776e9d516bdb
   zh: 59d2751743db7795
@@ -45,14 +45,14 @@
   en: dc44a88997777988
   zh: 56454aeace1c8b77
 /moonweaveai-orsus-tools/understand-the-implementation/ptc-mode:
-  en: 387700aa396f7ca2
-  zh: d440b283027e4fbd
+  en: 39736a4f480206d2
+  zh: 724f80a070a79942
 /moonweaveai-orsus-tools/understand-the-implementation/extension-points:
   en: b9b736f32576ed0a
   zh: 356b983c18af90a9
 /moonweaveai-orsus-tools/further-exploration:
-  en: bfe6ae7c441248df
-  zh: 14562ca7eff5b38f
+  en: 2b0f2c0cc74f366a
+  zh: 140e58b39e0925d2
 /moonweaveai-orsus-tools/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -60,8 +60,8 @@
   en: 483b01d9bb2cb49a
   zh: 1d95095e76fb0996
 /moonweaveai-orsus-tools/model-experience/normal-tool-schemas/what-the-model-sees:
-  en: ef392c1a39aee181
-  zh: b5ee8c1e6343dbe3
+  en: 955ddf4354baf243
+  zh: 8f7c95fe5e738997
 /moonweaveai-orsus-tools/model-experience/normal-tool-schemas/token-effect:
   en: d594b71ff5e4cc87
   zh: dcec1ea0dd2a0fa6
@@ -72,8 +72,8 @@
   en: eaefd7303f22977d
   zh: 9c425f9501128224
 /moonweaveai-orsus-tools/model-experience/ptc-mode-schema-and-system-prompt/what-the-model-sees:
-  en: f5d0d6ead48455f7
-  zh: 2b3f7bdfc027f3ad
+  en: 54e6bdbcc709ec74
+  zh: dbfbe418e42462a7
 /moonweaveai-orsus-tools/model-experience/ptc-mode-schema-and-system-prompt/what-the-model-sees/typescript-ptc-mode-sdk-instructions-with-bash:
   en: 3a8df15e4ae32f9e
   zh: fc4a800ba363e835
@@ -96,8 +96,8 @@
   en: 2fbf2175168e8244
   zh: ad59a120b54a0996
 /moonweaveai-orsus-tools/known-limitations-and-deferred-work:
-  en: 2cb0849732947dec
-  zh: 8f0435e2b94ae98c
+  en: fa76ac8f141e7728
+  zh: 3c485728274f0e4f
 /moonweaveai-orsus-tools/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

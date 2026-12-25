@@ -15,8 +15,12 @@ import type { DockZone, FloatRect, PaneId, SplitId, TabId, TabRecord } from './t
  * one, and the kit must not invent it.
  */
 export interface DockLabels {
-  /** Body of a pane holding no tabs. */
+  /** Accessible name of each pane's tab strip. */
+  readonly tabStrip: string
+  /** Title of a pane holding no tabs. */
   readonly emptyPane: string
+  /** Text under that title, saying how to fill the pane. */
+  readonly emptyPaneBody?: string
   /** The split control, while splitting is allowed. */
   readonly splitPane: string
   /** ARIA combination from the effective binding, when bound. */
@@ -27,8 +31,12 @@ export interface DockLabels {
   readonly splitPaneDisabled: string
   /** The split control, while the pane is too narrow for two working halves. */
   readonly splitPaneNarrow: string
+  /** Name of the divider between two panes. */
+  readonly resizeSplit?: string
   /** Destroy a tab: the chip's close control and the menu's close item. */
   readonly closeTab: string
+  /** The close control's accessible name when it names its tab. Omitted → {@link closeTab}. */
+  readonly closeTabNamed?: ((title: string) => string) | undefined
   /** Effective close combination, when bound. */
   readonly closeTabShortcut?: string | undefined
   /** Effective close keys shown as separate tooltip keycaps. */
@@ -71,6 +79,15 @@ export type TabMenuExtras = (tab: TabRecord, dismiss: () => void) => ReactNode
  * `DockController` satisfies this contract as-is; an embedder that routes
  * through its own store implements the same names.
  */
+/**
+ * The embedder's menu behind the strip's add control.
+ * @param paneId - pane whose control opened it.
+ * @param dismiss - closes the menu.
+ * @param splitBlock - why that pane cannot split right now, or undefined.
+ */
+export type AddMenu = (paneId: PaneId, dismiss: () => void, splitBlock: 'budget' | 'width' | undefined) => ReactNode
+
+/** User-driven layout mutations forwarded from DockKit chrome to the host controller. */
 export interface DockIntents {
   /** Focus a tab and its pane. */
   readonly focusTab: (tabId: TabId) => void

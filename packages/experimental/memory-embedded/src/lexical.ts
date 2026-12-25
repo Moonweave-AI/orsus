@@ -7,6 +7,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
+import { canonicalJsonText } from '@moonweaveai/orsus-experimental-memory-math'
 import {
   DEFAULT_FTS_TOKENIZER_SPEC,
   DEFAULT_VECTOR_GUARD_SPEC,
@@ -59,24 +60,8 @@ export function passageScopeToken(tenantId: string, namespace: string): string {
  * @returns Canonical JSON string.
  */
 export function canonicalJson(value: unknown): string {
-  if (value === null || value === undefined) return 'null'
-  if (typeof value === 'boolean' || typeof value === 'number') {
-    if (typeof value === 'number' && !Number.isFinite(value)) {
-      throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Non-finite numbers are forbidden in canonical JSON')
-    }
-    return JSON.stringify(value)
-  }
-  if (typeof value === 'string') return JSON.stringify(value)
-  if (Array.isArray(value)) {
-    return `[${value.map(v => canonicalJson(v)).join(',')}]`
-  }
-  if (typeof value === 'object') {
-    const entries = Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`
-  }
-  throw new EmbeddedMemoryError('VALIDATION_FAILED', `Unsupported value type: ${typeof value}`)
+  return canonicalJsonText(value, (reason, type) => new EmbeddedMemoryError('VALIDATION_FAILED', reason === 'non-finite'
+    ? 'Non-finite numbers are forbidden in canonical JSON' : `Unsupported value type: ${type}`))
 }
 
 /**

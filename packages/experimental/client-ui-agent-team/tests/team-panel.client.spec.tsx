@@ -14,8 +14,11 @@ import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
-import { TeamPanel, type TeamDrawerMode, type TeamPanelProps } from '../src/client/TeamPanel.tsx'
+import { TeamPanel, type TeamPanelProps } from '../src/client/TeamPanel.tsx'
 import { zh } from '../src/client/locales.ts'
+import { INITIAL_CLUSTER_PAGE_STATE } from '../src/client/cluster-store.ts'
+import type { ClusterPageActions, ClusterPageState } from '../src/client/cluster-types.ts'
+import { EMPTY_ORG_SNAPSHOT } from '../src/client/org-swarm-store.ts'
 
 afterEach(() => {
   cleanup()
@@ -91,7 +94,12 @@ function bench(options: {
   const useSessions = bindSnapshotSelector(sessions)
   const open = createSnapshotStore(false)
   lastOpen = open
-  const injected = { openTeammate: vi.fn() }
+  const clusterActions = {
+    setPageVisible: vi.fn(), decidePrompt: vi.fn().mockResolvedValue(true), selectAgent: vi.fn(),
+    openAgentSession: vi.fn(), sendPlanWish: vi.fn(), startNewMission: vi.fn(),
+  } as Partial<ClusterPageActions> as ClusterPageActions
+  const injected = { openTeammate: vi.fn(), openClusterPage: vi.fn(), clusterActions }
+  const cluster = createSnapshotStore<ClusterPageState>(INITIAL_CLUSTER_PAGE_STATE)
   const props: TeamPanelProps = {
     sessionId,
     useSession: bindSnapshotSelector(session),
@@ -105,10 +113,11 @@ function bench(options: {
     useSessionStatus: bindSnapshotSelector(statuses),
     ...injected,
     useOpen: bindSnapshotSelector(open),
+    useCluster: bindSnapshotSelector(cluster),
     setOpen: (value: boolean) => { act(() => { open.set(value) }) },
     t: makeTranslate(zh, commonZh),
   } as TeamPanelProps
-  return { props, injected, sessions, statuses, session }
+  return { props, injected, sessions, statuses, session, cluster }
 }
 
 function openPanel(): void {
@@ -146,7 +155,7 @@ describe('TeamPanel', () => {
     })
     expect(screen.getByText('Pushed task')).toBeTruthy()
     expect(screen.getByRole('button', { name: /worker-b/u })).toHaveProperty('disabled', true)
-    expect(screen.getByRole('heading', { name: '成员3' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /3$/u })).toBeTruthy()
   })
 
   it('overlays live Session status and the durable model selection on roster rows', () => {
@@ -168,8 +177,7 @@ describe('TeamPanel', () => {
     render(<TeamPanel {...b.props} />)
     openPanel()
     expect(screen.getByRole('button', { name: new RegExp(`lead.*${zh['memberStatus.running']}.*lead-model`, 'u') })).toBeTruthy()
-    const row = screen.getByRole('button', { name: new RegExp(`worker.*${zh['memberStatus.running']}.*worker-model`, 'u') })
-    expect(row.querySelector('[data-state="ongoing"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: new RegExp(`worker.*${zh['memberStatus.running']}.*worker-model`, 'u') })).toBeTruthy()
 
     act(() => { b.statuses.set(new Map([[WORKER, { running: false, pendingInteraction: undefined, completionUnread: false }]])) })
     expect(screen.getByRole('button', { name: /^worker.*未运行/u })).toBeTruthy()
@@ -200,12 +208,12 @@ describe('TeamPanel', () => {
     openPanel()
     expect(screen.getByRole('status').textContent).toBe(zh.loading)
     act(() => { b.session.set({ ...b.session.getSnapshot(), openState: 'open' }) })
-    expect(screen.getByRole('status').textContent).toBe(zh.unavailable)
+    expect(screen.getByRole('status').textContent).toContain(zh.unavailable)
     setProjectionSnapshot(b.sessions, SESSION, { state: 'idle', error: null, values: { agentTeam: team } })
     expect(screen.getByText('Implement runtime')).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
     setProjectionSnapshot(b.sessions, SESSION, { state: 'idle', error: null, values: {} })
-    expect(screen.getByRole('status').textContent).toBe(zh.unavailable)
+    expect(screen.getByRole('status').textContent).toContain(zh.unavailable)
     setProjection(b.sessions, SESSION, { members: [lead], tasks: [] })
     expect(screen.getByText(zh.empty)).toBeTruthy()
   })
@@ -261,7 +269,9 @@ describe('TeamPanel', () => {
     render(<TeamPanel {...b.props} />)
     openPanel()
     expect(screen.queryByText(zh.loading)).toBeNull()
-    expect(screen.getByRole('status').textContent).toBe('Team 暂不可用')
+    expect(screen.getByRole('status').textContent).toContain('Team 暂不可用')
+    fireEvent.click(screen.getByRole('button', { name: zh['cluster.openPage'] }))
+    expect(b.injected.openClusterPage).toHaveBeenCalledWith(SESSION, 'live')
   })
 
   it('surfaces a Team projection failure beside the last valid state', () => {
@@ -302,21 +312,10 @@ describe('TeamPanel', () => {
     render(<TeamPanel {...b.props} {...b.injected} />)
     openPanel()
     expect(screen.getByText('provider failed')).toBeTruthy()
-    expect(screen.getByText(zh.ready)).toBeTruthy()
-    expect(screen.getByText(zh.blocked)).toBeTruthy()
-    expect(screen.getAllByText('Owner: 未分配')).toHaveLength(2)
-    expect(screen.getByText('Owner: worker')).toBeTruthy()
-    const failedMember = screen.getByRole<HTMLButtonElement>('button', { name: /failed-worker/u })
-    const provisioningMember = screen.getByRole<HTMLButtonElement>('button', { name: /provisioning-worker/u })
-    expect(failedMember.disabled).toBe(true)
-    expect(failedMember.querySelector('[data-state="error"]')).not.toBeNull()
-    expect(provisioningMember.disabled).toBe(true)
-    expect(provisioningMember.querySelector('[data-state="ongoing"]')).not.toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /failed-worker/u }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /provisioning-worker/u }).disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /^lead/u }).disabled).toBe(true)
-    const tasks = [...document.querySelectorAll('article')]
-    expect(tasks.map(card => card.querySelector('[data-state]')?.getAttribute('data-state')))
-      .toEqual(['idle', 'warning', 'done'])
-    for (const card of tasks) expect(card.querySelector('button, input, select, textarea')).toBeNull()
+    expect([...document.querySelectorAll('li[data-status]')].map(step => step.getAttribute('data-status'))).toEqual(['pending', 'pending', 'completed'])
 
     fireEvent.click(screen.getByRole('button', { name: /^worker/u }))
     expect(screen.getByRole('alert').textContent).toBe('Error: navigation failed')
@@ -360,29 +359,22 @@ describe('TeamPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it.each([true, false])('clamps a long task description behind an expand toggle (ResizeObserver: %s)', async (resizeObserver) => {
-    if (!resizeObserver) vi.stubGlobal('ResizeObserver', undefined)
-    const scrollHeight = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(120)
-    const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(60)
-    try {
-      render(<TeamPanel {...bench().props} />)
-      openPanel()
-      const expand = await screen.findByRole('button', { name: zh['task.expand'] })
-      const description = screen.getByText('Build the Team runtime')
-      expect(expand.getAttribute('aria-expanded')).toBe('false')
-      expect(description.className).not.toBe('')
-
-      fireEvent.click(expand)
-      const collapse = screen.getByRole('button', { name: zh['task.collapse'] })
-      expect(collapse.getAttribute('aria-expanded')).toBe('true')
-      expect(screen.getByText('Build the Team runtime').className).toBe('')
-
-      fireEvent.click(collapse)
-      expect(screen.getByRole('button', { name: zh['task.expand'] })).toBeTruthy()
-    } finally {
-      scrollHeight.mockRestore()
-      clientHeight.mockRestore()
-    }
+  it('returns focus to the opening control when Escape closes the panel, and leaves a control focused outside alone', () => {
+    const b = bench()
+    render(<><button type="button">outside</button><TeamPanel {...b.props} /></>)
+    const opener = screen.getByRole('button', { name: zh['header.trigger'] })
+    opener.focus()
+    fireEvent.click(opener)
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    fireEvent.keyDown(document.body, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: zh['header.trigger'] }))
+    openPanel()
+    const outside = screen.getByRole('button', { name: 'outside' })
+    outside.focus()
+    fireEvent.keyDown(outside, { key: 'Escape' })
+    expect(document.activeElement).toBe(outside)
   })
 
   it('keeps projection updates live without polling while pinned', async () => {
@@ -395,134 +387,68 @@ describe('TeamPanel', () => {
     expect(screen.getByText('Pushed while pinned')).toBeTruthy()
   })
 
-  it('switches cleanly between summary and observatory tabs from header trigger, toggles closed on trigger click, and closes via header close button', () => {
+  it('loads cluster records only while open and uses the Org team name', () => {
+    const b = bench()
+    render(<TeamPanel {...b.props} />)
+    expect(b.injected.clusterActions.setPageVisible).not.toHaveBeenCalled()
+    openPanel()
+    expect(b.injected.clusterActions.setPageVisible).toHaveBeenLastCalledWith(true)
+    fireEvent.click(screen.getByRole('button', { name: zh['header.close'] }))
+    expect(b.injected.clusterActions.setPageVisible).toHaveBeenLastCalledWith(false)
+  })
+
+  it('answers a waiting request of a team member with its buttons and shows a failed answer', async () => {
+    const b = bench()
+    b.cluster.set({
+      ...INITIAL_CLUSTER_PAGE_STATE,
+      org: {
+        ...EMPTY_ORG_SNAPSHOT, connected: true,
+        people: [{ id: 'nova', kind: 'agent', name: 'Nova', status: 'active' }],
+        workSessions: [{ id: 'ws-1', agent: 'nova', sessionId: SESSION, status: 'waiting', title: 'Ship it' }],
+        inbox: [{ id: 'ask-1', kind: 'approval', title: 'Push the branch', agent: 'nova', status: 'open', at: 1 }],
+      },
+    })
+    render(<TeamPanel {...b.props} />)
+    openPanel()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh['cluster.allowOnce'] })) })
+    expect(b.injected.clusterActions.decidePrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'ask-1', source: 'inbox-approval' }), 'allow', undefined, undefined,
+    )
+    act(() => { b.cluster.set({ ...b.cluster.getSnapshot(), error: 'refused' }) })
+    expect(screen.getByRole('alert').textContent).toBe('refused')
+  })
+
+  it('lists steps after the steps they wait for and opens the cluster map for this chat', () => {
+    const b = bench()
+    render(<TeamPanel {...b.props} />)
+    openPanel()
+    setProjection(b.sessions, SESSION, { ...team, tasks: [{ ...task, id: TASK_2, subject: 'Review runtime', blockedBy: [TASK_1] }, task] })
+    const steps = [...document.querySelectorAll('li[data-status]')].map(step => step.textContent)
+    expect(steps).toHaveLength(2)
+    expect(steps[0]).toContain(task.subject)
+    expect(steps[1]).toContain(zh['step.after'].replace('{steps}', task.subject))
+    fireEvent.click(screen.getByRole('button', { name: zh['cluster.openPage'] }))
+    expect(b.injected.openClusterPage).toHaveBeenCalledWith(SESSION, 'map')
+  })
+
+  it('opens from the header button and closes by the same button or the close button', () => {
     const b = bench()
     render(<TeamPanel {...b.props} />)
     const trigger = screen.getByRole('button', { name: zh['header.trigger'] })
-
-    // Opening via header trigger starts in the live observatory workbench tab.
     fireEvent.click(trigger)
-    const dialog = screen.getByRole('dialog')
-    const summaryTab = screen.getByRole('tab', { name: zh['header.modeCompact'] })
-    const workbenchTab = screen.getByRole('tab', { name: zh['header.modeWorkbench'] })
-    expect(workbenchTab.getAttribute('aria-selected')).toBe('true')
-    expect(summaryTab.getAttribute('aria-selected')).toBe('false')
-    expect(dialog.querySelector('[data-swarm-workbench]')).not.toBeNull()
-
-    // Clicking 成员与任务 switches to summary; clicking 实时观测 switches back.
-    fireEvent.click(summaryTab)
-    expect(summaryTab.getAttribute('aria-selected')).toBe('true')
-    expect(workbenchTab.getAttribute('aria-selected')).toBe('false')
-    expect(dialog.querySelector('[data-swarm-workbench]')).toBeNull()
-    expect(screen.getByText('Implement runtime')).toBeTruthy()
-
-    fireEvent.click(workbenchTab)
-    expect(workbenchTab.getAttribute('aria-selected')).toBe('true')
-    expect(summaryTab.getAttribute('aria-selected')).toBe('false')
-    expect(dialog.querySelector('[data-swarm-workbench]')).not.toBeNull()
-
-    // Clicking the header trigger while open (pointerdown + click) closes without bouncing open.
     fireEvent.pointerDown(trigger)
     fireEvent.click(trigger)
     expect(screen.queryByRole('dialog')).toBeNull()
-
-    // Reopen and verify the explicit header close button closes the panel.
     fireEvent.click(trigger)
-    expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['header.close'] }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('allows switching tabs in both directions after external open following a session switch and via shared drawerMode store', () => {
-    const b = bench()
-    const rendered = render(<TeamPanel {...b.props} />)
-    // Open via header trigger first to leave mode in workbench, then switch sessions.
-    fireEvent.click(screen.getByRole('button', { name: zh['header.trigger'] }))
-    expect(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }).getAttribute('aria-selected')).toBe('true')
-
-    const nextSession = 'next-lead' as SessionId
-    const next = bench({
-      sessionId: nextSession,
-      projections: { [nextSession]: { state: 'ready', error: null, values: { agentTeam: team } } },
-    })
-    rendered.rerender(<TeamPanel {...next.props} />)
-    expect(screen.queryByRole('dialog')).toBeNull()
-
-    // Open externally (as composer openSplitPane or command palette triggers open.set(true)).
-    openPanel()
-    const dialog = screen.getByRole('dialog')
-    const summaryTab = screen.getByRole('tab', { name: zh['header.modeCompact'] })
-    const workbenchTab = screen.getByRole('tab', { name: zh['header.modeWorkbench'] })
-    expect(summaryTab.getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByText('Implement runtime')).toBeTruthy()
-
-    fireEvent.click(workbenchTab)
-    expect(workbenchTab.getAttribute('aria-selected')).toBe('true')
-    expect(dialog.querySelector('[data-swarm-workbench]')).not.toBeNull()
-
-    fireEvent.click(summaryTab)
-    expect(summaryTab.getAttribute('aria-selected')).toBe('true')
-    expect(dialog.querySelector('[data-swarm-workbench]')).toBeNull()
-    expect(screen.getByText('Implement runtime')).toBeTruthy()
-
-    // Verify shared drawerMode store (wired by mount.ts for composer openSplitPane) opens into workbench and switches cleanly.
-    rendered.unmount()
-    const modeStore = createSnapshotStore<TeamDrawerMode>('summary')
-    const shared = bench()
-    const sharedProps: TeamPanelProps = {
-      ...shared.props,
-      useDrawerMode: bindSnapshotSelector(modeStore),
-      setDrawerMode: (mode: TeamDrawerMode) => { act(() => { modeStore.set(mode) }) },
-    }
-    render(<TeamPanel {...sharedProps} />)
-    act(() => {
-      modeStore.set('workbench')
-      lastOpen.set(true)
-    })
-    expect(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('dialog').querySelector('[data-swarm-workbench]')).not.toBeNull()
-    fireEvent.click(screen.getByRole('tab', { name: zh['header.modeCompact'] }))
-    expect(modeStore.getSnapshot()).toBe('summary')
-    expect(screen.getByRole('tab', { name: zh['header.modeCompact'] }).getAttribute('aria-selected')).toBe('true')
-    fireEvent.click(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }))
-    expect(modeStore.getSnapshot()).toBe('workbench')
-    expect(screen.getByRole('tab', { name: zh['header.modeWorkbench'] }).getAttribute('aria-selected')).toBe('true')
-  })
-
-  it('clears Windows and macOS titlebar drag regions and disables app-region dragging on drawer controls', () => {
+  it('clears Windows and macOS titlebar drag regions and disables app-region dragging on the header', () => {
     const cssText = readFileSync(resolve(import.meta.dirname, '../src/client/TeamPanel.module.css'), 'utf8')
     expect(cssText).toMatch(/html\[data-windows-titlebar\]:not\(\[data-fullscreen\]\)\)\s*\.panel/)
     expect(cssText).toContain('--dsw-frame-chrome-top')
     expect(cssText).toMatch(/html\[data-platform='darwin'\]:not\(\[data-fullscreen\]\)\)\s*\.panel/)
-    expect(cssText).toMatch(/\.drawerHeader\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
-    expect(cssText).toMatch(/\.drawerSegBtn\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
-    expect(cssText).toMatch(/\.drawerCloseBtn\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
+    expect(cssText).toMatch(/\.header\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
   })
-})
-
-it('updates expansion availability on paragraph resize and disconnects its observer', () => {
-  const observers: TestResizeObserver[] = []
-  class TestResizeObserver implements ResizeObserver {
-    observe = vi.fn<ResizeObserver['observe']>()
-    unobserve = vi.fn<ResizeObserver['unobserve']>()
-    disconnect = vi.fn()
-    constructor(readonly callback: ResizeObserverCallback) { observers.push(this) }
-  }
-  vi.stubGlobal('ResizeObserver', TestResizeObserver)
-  const scrollHeight = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(36)
-  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(36)
-  const view = render(<TeamPanel {...bench().props} />)
-  openPanel()
-  const paragraph = screen.getByText('Build the Team runtime')
-  const observer = observers.find(item => item.observe.mock.calls.some(([target]) => target === paragraph))!
-  expect(observer).toBeDefined()
-  expect(screen.queryByRole('button', { name: zh['task.expand'] })).toBeNull()
-  scrollHeight.mockReturnValue(72)
-  act(() => { observer.callback([], observer) })
-  expect(screen.getByRole('button', { name: zh['task.expand'] })).toBeTruthy()
-  scrollHeight.mockReturnValue(36)
-  act(() => { observer.callback([], observer) })
-  expect(screen.queryByRole('button', { name: zh['task.expand'] })).toBeNull()
-  view.unmount()
-  expect(observer.disconnect).toHaveBeenCalledOnce()
 })

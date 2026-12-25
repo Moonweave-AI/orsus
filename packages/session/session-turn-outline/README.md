@@ -48,7 +48,7 @@ The wire value is the complete entry array, strictly increasing by `turn` (whole
 
 ### Failures and recovery
 
-The unit is inert without the projection registry: `inject` keeps the fiber pending and nothing registers, so other assemblies lack the `turnOutline` key. Unmounting the plugin removes the key, because registrations are effects on the mounting fiber. Persisted-cache rows are schema-validated on restore — including the strictly-increasing turn order — so a corrupt row is discarded instead of seeding a broken fold.
+The unit is inert without the projection registry: `inject` keeps the fiber pending and nothing registers, so other assemblies lack the `turnOutline` key. The same plugin serves `turnEnding`, a boolean that is true after a cancellation ended the last turn and false once the next turn starts; the Session header reads it to say Stopped. Unmounting the plugin removes the key, because registrations are effects on the mounting fiber. Persisted-cache rows are schema-validated on restore — including the strictly-increasing turn order — so a corrupt row is discarded instead of seeding a broken fold.
 
 -----
 

@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-experimental-pack-algorithms/tools
  */
 
-import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
+import { defineTool, jsonTextOutput, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { AlgorithmsPackService } from './index.ts'
 
 /** Registered tool name for parsing SAT, SMT, and MIP solver outputs. */
@@ -14,17 +14,6 @@ export const ALGORITHMS_COMPLEXITY_PLOT_TOOL = 'algorithms_complexity_plot'
 
 /** All read-only model tool names registered by the algorithms pack. */
 export const ALGORITHMS_TOOL_NAMES = [ALGORITHMS_PARSE_SOLVER_TOOL, ALGORITHMS_COMPLEXITY_PLOT_TOOL] as const
-
-const JSON_OUTPUT = {
-  schema: {
-    type: 'object' as const,
-    additionalProperties: false,
-    properties: {
-      json: { type: 'string' as const, required: true as const },
-    },
-  },
-  render: (_args: Record<string, unknown>, value: { json: string }) => [{ type: 'text' as const, text: value.json }],
-}
 
 /**
  * Create the attested read-only model tools backed by `ctx.algorithmsPack`.
@@ -39,7 +28,7 @@ export function createAlgorithmsTools(service: AlgorithmsPackService): readonly 
       kind: { type: 'string', required: true, enum: ['sat', 'smt', 'mip'], description: 'Solver output family.' },
       output: { type: 'string', required: true, description: 'Raw solver stdout text.' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     execute(args, exec) {
       exec.signal.throwIfAborted()
       const result = args.kind === 'sat'
@@ -88,7 +77,7 @@ export function createAlgorithmsTools(service: AlgorithmsPackService): readonly 
       },
       scale: { type: 'string', enum: ['log', 'linear'], description: 'Axis scale (default log).' },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     execute(args, exec) {
       exec.signal.throwIfAborted()
       const spec = service.buildComplexityPlotSpec({

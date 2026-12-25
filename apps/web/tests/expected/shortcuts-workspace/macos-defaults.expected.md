@@ -13,11 +13,14 @@
         - button "Edit shortcut for New Session"
         - text: New Session ⌥ ⌘ N
       - listitem:
-        - button "Edit shortcut for Toggle left sidebar"
-        - text: Toggle left sidebar ⌥ ⌘ B
+        - button "Edit shortcut for Toggle sidebar"
+        - text: Toggle sidebar ⌘ \
       - listitem:
-        - button "Edit shortcut for Search work sessions"
-        - text: Search work sessions ⌥ ⌘ K
+        - button "Edit shortcut for Find sessions"
+        - text: Find sessions ⌘ K
+      - listitem:
+        - button "Edit shortcut for Toggle assistant"
+        - text: Toggle assistant ⌘ J
       - listitem:
         - button "Edit shortcut for Add workspace"
         - text: Add workspace ⌥ ⌘ O
@@ -44,35 +47,67 @@
         - text: "New terminal ⌃ `"
       - listitem:
         - button "Edit shortcut for Split"
-        - text: Split ⌘ \
+        - text: Split ⇧ ⌘ \
       - listitem:
-        - button "Edit shortcut for Toggle panel fullscreen"
-        - text: Toggle panel fullscreen ⌥ ⌘ Enter
+        - button "Edit shortcut for Expand or restore sidebar"
+        - text: Expand or restore sidebar ⌥ ⌘ Enter
       - listitem:
         - button "Edit shortcut for Refresh current page"
         - text: Refresh current page No shortcut
       - listitem:
         - button "Edit shortcut for Close current page or window"
         - text: Close current page or window ⌥ ⌘ W
+      - listitem:
+        - button "Edit shortcut for Open Artifacts"
+        - text: Open Artifacts ⌥ ⌘ 6
+      - listitem:
+        - button "Edit shortcut for Open Browser"
+        - text: Open Browser ⌥ ⌘ 2
+      - listitem:
+        - button "Edit shortcut for Open Files"
+        - text: Open Files ⌥ ⌘ 3
+      - listitem:
+        - button "Edit shortcut for Open Side chat"
+        - text: Open Side chat ⌥ ⌘ 5
+      - listitem:
+        - button "Edit shortcut for Open Terminal"
+        - text: Open Terminal ⌥ ⌘ 4
+      - listitem:
+        - button "Edit shortcut for Open Artifacts in split"
+        - text: Open Artifacts in split ⌥ ⇧ ⌘ 6
+      - listitem:
+        - button "Edit shortcut for Open Browser in split"
+        - text: Open Browser in split ⌥ ⇧ ⌘ 2
+      - listitem:
+        - button "Edit shortcut for Open Files in split"
+        - text: Open Files in split ⌥ ⇧ ⌘ 3
+      - listitem:
+        - button "Edit shortcut for Open Side chat in split"
+        - text: Open Side chat in split ⌥ ⇧ ⌘ 5
+      - listitem:
+        - button "Edit shortcut for Open Terminal in split"
+        - text: Open Terminal in split ⌥ ⇧ ⌘ 4
+      - listitem: Open settings G ,
+      - listitem: Customize G U
   - region "Message input":
-    - heading "Message input" [level=3]
+    - heading "Message input" [level=2]
     - list:
+      - listitem: New line ⇧ Enter
+      - listitem: Send Enter
+      - listitem: Stop Esc Esc
       - listitem: Use the complementary Queue / Steer action ⌘ Enter
       - listitem: Open reference menu @
-      - listitem: New line ⇧ Enter
-      - listitem: Send message Enter
       - listitem: Open command menu /
-      - listitem: Stop generating Esc Esc
   - region "Menus and dialogs":
-    - heading "Menus and dialogs" [level=3]
+    - heading "Menus and dialogs" [level=2]
     - list:
       - listitem: Close menu or top dialog Esc
       - listitem: Move menu selection ↑ ↓
       - listitem: Select menu item Enter
   - region "Approval area":
-    - heading "Approval area" [level=3]
+    - heading "Approval area" [level=2]
     - list:
-      - listitem: Allow once Enter
-      - listitem: Reject Esc
+      - listitem: Allow once ⌘ Enter
+      - listitem: Reject D
   - contentinfo:
     - button "Restore all defaults" [disabled]

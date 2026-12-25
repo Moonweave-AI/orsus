@@ -62,10 +62,10 @@ The spans follow the OpenTelemetry GenAI semantic conventions, version `1.37.0` 
 
 | Span | Name | Source events | Main attributes |
 |---|---|---|---|
-| Agent turn | `invoke_agent <preset>` | `turn/start` to `turn/end` | `gen_ai.operation.name`, `gen_ai.conversation.id`, `gen_ai.agent.name`, `dsh.turn.number`, `dsh.turn.end_reason` |
-| Agent step | `dsh.agent.step` | `step/start` to `step/end` | `dsh.turn.number`, `dsh.step.number` |
+| Agent turn | `invoke_agent <preset>` | `turn/start` to `turn/end` | `gen_ai.operation.name`, `gen_ai.conversation.id`, `gen_ai.agent.name`, `orsus.turn.number`, `orsus.turn.end_reason` |
+| Agent step | `orsus.agent.step` | `step/start` to `step/end` | `orsus.turn.number`, `orsus.step.number` |
 | Model call | `chat <model>` | `step/start` to `assistant/message` | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` |
-| Tool call | `execute_tool <name>` | `tool/call` to `tool/result` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type`, `dsh.tool.effect_kind`, `error.type` |
+| Tool call | `execute_tool <name>` | `tool/call` to `tool/result` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type`, `orsus.tool.effect_kind`, `error.type` |
 
 `<name>` is the tool name only when it is registered in `ctx.tools`; a call to any other name is exported as `unknown_tool`, so model-emitted text never becomes a span name or attribute. `gen_ai.usage.input_tokens` counts uncached, cache-read, and cache-write input tokens together. A span that ends with an error has status `ERROR` and a low-cardinality `error.type` (the tool's failure code, `model_call_failed`, `turn_error`, or `session_closed`); the free-text failure reason is never exported.
 
@@ -75,10 +75,10 @@ All metrics are exported with delta temporality, so an environment that stops or
 
 | Metric | Unit | Source |
 |---|---|---|
-| `dsh.environment.cpu.time` | `s` | `ctx.environments.stats()` of each running environment |
-| `dsh.environment.memory.usage` | `By` | same |
-| `dsh.environment.disk.usage` | `By` | same, when the provider can measure it |
-| `dsh.environment.egress.decisions` | `{decision}` | `egress/audit` events, by `dsh.egress.decision`, `dsh.egress.component`, and `dsh.egress.posture` |
+| `orsus.environment.cpu.time` | `s` | `ctx.environments.stats()` of each running environment |
+| `orsus.environment.memory.usage` | `By` | same |
+| `orsus.environment.disk.usage` | `By` | same, when the provider can measure it |
+| `orsus.environment.egress.decisions` | `{decision}` | `egress/audit` events, by `orsus.egress.decision`, `orsus.egress.component`, and `orsus.egress.posture` |
 
 Attributes are the environment id, the owner kind, and the provider kind. Owner ids, images, egress targets, and Host paths are never attributes.
 
@@ -119,7 +119,7 @@ This package appends or modifies no model-visible messages, so an existing promp
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Egress is a decision count, not bytes.** The egress service records allow and deny decisions but no transferred bytes, so `dsh.environment.egress.decisions` is the only egress metric.
+- **Egress is a decision count, not bytes.** The egress service records allow and deny decisions but no transferred bytes, so `orsus.environment.egress.decisions` is the only egress metric.
 - **Convention version is pinned.** The GenAI conventions are in Development upstream; attribute names follow `1.37.0` and may need a revision when the conventions change.
 - **Capture is pattern-based.** A credential without a recognizable prefix or field name, or a path written without a leading separator or `file://`, can reach a span when `captureContent` is on; leave it off for sessions that handle unusual secrets.
 - **Tool names use the global registry view.** A tool registered only for one agent scope is exported as `unknown_tool`.

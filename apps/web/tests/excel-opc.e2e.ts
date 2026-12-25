@@ -24,6 +24,9 @@ describe.skipIf(mode === 'record')('web e2e: independent-writer Excel previews',
       developerTools: false,
       replayFixture: fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url)),
       compareReplaySession: false,
+      // The Files tool comes from the organization bundle's session workbench.
+      extraInstallAnchors: [fileURLToPath(new URL('../../../packages/experimental/org-system-profile/package.json', import.meta.url))],
+      extraOverlayPath: fileURLToPath(new URL('./fixtures/workspace-files.patch.yml', import.meta.url)),
     })
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
@@ -50,10 +53,10 @@ describe.skipIf(mode === 'record')('web e2e: independent-writer Excel previews',
     for (const name of excelXmlCases) await writeFile(join(cwd, `${name}.xlsx`), await excelXmlFixture(name))
 
     const column = page.locator('[data-rightbar-col]')
-    await page.locator('[data-sidebar-right-expand]').click()
-    await column.locator('[data-sidebar-right-guide-entry="files"]').click()
-    await column.locator('[data-files-state="tree"]').waitFor()
-    await column.locator('[data-files-reload]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
+    await column.locator('[data-workbench-launcher="files"]').click()
+    const tree = column.locator('[data-workbench-files]')
+    await tree.waitFor()
     const files = column.locator('[data-dockkit-tab]').filter({ has: page.getByText('Files', { exact: true }) })
     const preview = column.locator('[data-textpreview-url]')
     const excel = preview.locator('[data-excel-preview]')
@@ -63,7 +66,7 @@ describe.skipIf(mode === 'record')('web e2e: independent-writer Excel previews',
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
     for (const name of [...excelOpcCases, ...excelOpeningCases, ...excelXmlCases]) {
       await files.click()
-      await column.locator('[data-files-entry="file"]').getByRole('button', { name: `${name}.xlsx`, exact: true }).click()
+      await tree.locator('[data-tree-path]').getByText(`${name}.xlsx`, { exact: true }).click()
       await expect.poll(async () => (await preview.getAttribute('data-textpreview-url'))?.endsWith(`/${name}.xlsx`)).toBe(true)
       await sheets.getByText('数据', { exact: true }).waitFor()
       await excel.locator('.fortune-sheet-overlay').click({ position: { x: 70, y: 30 } })

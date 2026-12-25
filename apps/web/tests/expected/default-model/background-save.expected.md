@@ -1,5 +1,4 @@
-- textbox "描述你想要构建的内容, / 调用指令, @ 文件或对话"
 - button "添加文件或调用指令"
-- button "访问模式，当前：自动接受编辑": 自动接受编辑
-- button "选择模型，当前 Acme Large": Acme Large
-- button "发送消息" [disabled]
+- textbox "描述目标，或选择一个任务…"
+- button "开启计划模式": 计划
+- button "发送" [disabled]

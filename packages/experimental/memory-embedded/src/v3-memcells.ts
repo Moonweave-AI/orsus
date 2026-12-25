@@ -8,7 +8,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { searchAngularCandidates } from './angular-index.ts'
 import type { ResolvedEmbeddedMemorySpec } from './config.ts'
-import { EmbeddedMemoryError } from './errors.ts'
 import type { IsTombstonedFn } from './layer0.ts'
 import {
   buildCjkLexicalIndexText,
@@ -32,6 +31,7 @@ import {
   queryAllRows,
   queryOneRow,
 } from './row-parsers.ts'
+import { admitModelVector, admitSpaceVector, assertRegisteredSpaceDimension, type ModelVectorWrite } from './vector-admission.ts'
 import type {
   AdjacentMemCellsInput,
   CommitMemCellResult,
@@ -87,30 +87,6 @@ function isMentalModelLineageLive(
   return true
 }
 
-function assertRegisteredSpaceDimension(
-  db: DatabaseSync,
-  tenantId: string,
-  embeddingSpaceId: string,
-  actualDim: number,
-): void {
-  const spaceRow = queryOneRow(
-    db,
-    'SELECT dimensions FROM embedding_spaces WHERE tenant_id = ? AND embedding_space_id = ?',
-    tenantId,
-    embeddingSpaceId,
-  )
-  if (spaceRow !== undefined) {
-    const expectedDim = colNumber(spaceRow['dimensions'], -1)
-    if (expectedDim !== actualDim) {
-      throw new EmbeddedMemoryError(
-        'EMBEDDING_SPACE_ERROR',
-        `Embedding dimension mismatch for space "${embeddingSpaceId}": expected ${String(expectedDim)}, got ${String(actualDim)}`,
-        { embeddingSpaceId, expectedDim, actualDim },
-      )
-    }
-  }
-}
-
 function upsertMemCellFtsInTx(
   db: DatabaseSync,
   spec: ResolvedEmbeddedMemorySpec,
@@ -145,20 +121,11 @@ function upsertMentalModelFtsInTx(
 function upsertMemCellEmbeddingRowInTx(
   db: DatabaseSync,
   spec: ResolvedEmbeddedMemorySpec,
-  input: {
-    readonly tenantId: string
+  input: ModelVectorWrite & {
     readonly memcellId: string
-    readonly namespace: QualifiedNamespace
-    readonly embeddingSpaceId: string
-    readonly modelFingerprint: string
-    readonly vector: readonly number[]
-    readonly nowIso: string
   },
 ): void {
-  const norm = validateAndNormVector(input.vector, input.embeddingSpaceId, spec.vectorGuard)
-  assertRegisteredSpaceDimension(db, input.tenantId, input.embeddingSpaceId, input.vector.length)
-  const blob = encodeVectorFloat32Blob(input.vector)
-  const digest = sha256Hex(`${input.embeddingSpaceId}:${input.modelFingerprint}:${input.vector.join(',')}`)
+  const { norm, blob, digest } = admitModelVector(db, spec, input)
   db.prepare(
     `INSERT INTO memcell_embeddings (
        tenant_id, memcell_id, embedding_space_id, namespace, model_fingerprint,
@@ -198,9 +165,7 @@ function upsertMentalModelEmbeddingRowInTx(
     readonly updatedAt: string
   },
 ): void {
-  const norm = validateAndNormVector(input.vector, input.embeddingSpaceId, spec.vectorGuard)
-  assertRegisteredSpaceDimension(db, input.tenantId, input.embeddingSpaceId, input.vector.length)
-  const blob = encodeVectorFloat32Blob(input.vector)
+  const { norm, blob } = admitSpaceVector(db, spec, input.tenantId, input.embeddingSpaceId, input.vector)
   const digest = sha256Hex(`${input.embeddingSpaceId}:${input.vector.join(',')}`)
   db.prepare(
     `INSERT INTO mental_model_embeddings (

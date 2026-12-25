@@ -19,7 +19,7 @@ import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   EntityId, WorkspaceActionInvalid, type EntityFilter, type EntityPage, type EntityPatch, type EntityRefResolution,
-  type EntitySummary, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
+  resolveEntityRefAmong, type EntitySummary, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { FloorController } from './floor-controller.ts'
 import type { MissionScheduler } from './mission-scheduler.ts'
@@ -311,7 +311,7 @@ export function humanTitle(candidate: unknown, entityId: string, fallback: strin
 }
 
 /**
- * Resolve a reference query against a list of visible entities by exact id, `orsus://` (or legacy `orsus://`) URI, extra keys, or title match.
+ * Resolve a reference query against a list of visible entities by exact id, `orsus://` (or legacy `dsh://`) URI, extra keys, or title match.
  * @param kind - entity kind name.
  * @param entities - visible entities of that kind.
  * @param summarize - summary projector for matching entities.
@@ -326,45 +326,5 @@ export function resolveFromEntities(
   query: string,
   extraKeys?: (entity: WorkspaceEntity) => readonly string[],
 ): EntityRefResolution {
-  const trimmed = query.trim()
-  if (trimmed === '') return { status: 'none' }
-  let normalized = trimmed
-  for (const uriPrefix of [`orsus://${kind}/`, `cantilune://${kind}/`, `dsh://${kind}/`]) {
-    if (trimmed.startsWith(uriPrefix)) {
-      const rawId = trimmed.slice(uriPrefix.length)
-      try {
-        normalized = decodeURIComponent(rawId)
-      } catch (_err: unknown) {
-        // Keep raw suffix when URI percent-encoding is malformed.
-        normalized = rawId
-      }
-      break
-    }
-  }
-  const byId = entities.find(entity =>
-    String(entity.id) === normalized
-    || String(entity.id) === trimmed
-    || (extraKeys?.(entity).some(key => key === normalized || key === trimmed) ?? false))
-  if (byId !== undefined) {
-    return { status: 'exact', id: byId.id, summary: summarize(byId) }
-  }
-  const lower = normalized.toLowerCase()
-  const projected = entities.map(entity => ({ entity, summary: summarize(entity) }))
-  const exact = projected.filter(item =>
-    item.summary.title.toLowerCase() === lower
-    || (extraKeys?.(item.entity).some(key => key.toLowerCase() === lower) ?? false))
-  if (exact.length === 1 && exact[0] !== undefined) {
-    return { status: 'exact', id: exact[0].entity.id, summary: exact[0].summary }
-  }
-  if (exact.length > 1) {
-    return { status: 'ambiguous', candidates: exact.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
-  }
-  const partial = projected.filter(item => item.summary.title.toLowerCase().includes(lower))
-  if (partial.length === 1 && partial[0] !== undefined) {
-    return { status: 'exact', id: partial[0].entity.id, summary: partial[0].summary }
-  }
-  if (partial.length > 1) {
-    return { status: 'ambiguous', candidates: partial.slice(0, 8).map(item => ({ id: item.entity.id, summary: item.summary })) }
-  }
-  return { status: 'none' }
+  return resolveEntityRefAmong(kind, entities, summarize, query, { extraKeys })
 }

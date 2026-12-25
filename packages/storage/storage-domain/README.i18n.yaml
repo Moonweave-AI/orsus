@@ -6,8 +6,8 @@
   en: 6aefa593f50b7b9a
   zh: 013e3bd1d843e39b
 /moonweaveai-orsus-storage-domain:
-  en: 9b21656d4299b34a
-  zh: 8466cf2a559ae306
+  en: 0784304296c64f7b
+  zh: 1d60dac2fc769900
 /moonweaveai-orsus-storage-domain/summary:
   en: 2b76bd793d7b8f28
   zh: 3fe5c99abf1bd05e
@@ -21,14 +21,14 @@
   en: a96040b95821b5a9
   zh: 33bcd8ea7e3fa037
 /moonweaveai-orsus-storage-domain/use-this-package/declaring-a-domain:
-  en: 3c9626dcbc42c9d0
-  zh: e29ba23ab0c58e17
+  en: 7f4fae752c66b615
+  zh: 08bacaadadf8a397
 /moonweaveai-orsus-storage-domain/use-this-package/opening-and-using-a-domain:
   en: 9b218b7e23ea5ae0
   zh: 27aad9fbad287f3c
 /moonweaveai-orsus-storage-domain/use-this-package/routing-domains-to-backends:
-  en: 205b7480e49a87a5
-  zh: e707836dec3531a0
+  en: 3574541b05256eb7
+  zh: d0f726995b1d5758
 /moonweaveai-orsus-storage-domain/use-this-package/observable-behavior-and-failures:
   en: a786863251950a3a
   zh: 3ccbcd665db51d52
@@ -42,11 +42,11 @@
   en: 597ce99695a91f06
   zh: 0196b79a967731ac
 /moonweaveai-orsus-storage-domain/understand-the-implementation/source-map:
-  en: 9873d1ca9448625e
-  zh: 208da88a9bbc3ad3
+  en: cf72f6d0e7dbeb80
+  zh: e676424af0715490
 /moonweaveai-orsus-storage-domain/further-exploration:
-  en: 45403f2aa04996cf
-  zh: d9abd75cee7d413f
+  en: 1fc54ab1978b0e06
+  zh: 703ac42e1cdeef5e
 /moonweaveai-orsus-storage-domain/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -63,8 +63,8 @@
   en: 0e7d1c06d17c542f
   zh: ead94d355f161be1
 /moonweaveai-orsus-storage-domain/known-limitations-and-deferred-work:
-  en: ed9c1f2b44a8eb63
-  zh: 223ee7d29a2e7e39
+  en: 25dbe13908586813
+  zh: 322fdfec7dbd6e56
 /moonweaveai-orsus-storage-domain/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

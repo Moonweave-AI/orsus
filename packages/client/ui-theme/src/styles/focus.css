@@ -12,10 +12,16 @@
   outline-width: var(--dsw-focus-ring-width);
 }
 
-/* ui-primitives/input-modality publishes the attribute. Editable controls keep
- * their focus feedback on click; other controls reveal rings on keyboard
- * navigation. Only ring paint is suppressed, not elevation or selected borders. */
-html[data-input-modality='pointer'] body :focus-visible:not(:read-write) {
+/* A ring shows only while someone moves through controls with the keyboard: ui-primitives/input-modality
+ * publishes `keyboard` on such a key and `pointer` on a press, and nothing before the first of them. A dialog
+ * that focuses a control by itself therefore paints no ring. Only ring paint is suppressed, not elevation
+ * or selected borders; forced-colors mode still draws the transparent outline. */
+html:not([data-input-modality='keyboard']) body,
+html:not([data-input-modality='keyboard']) body :focus-visible {
   --dsw-focus-ring-color: transparent;
-  outline-color: transparent;
+}
+
+/* A focused text field already shows its caret, so its ring is a neutral line. */
+html body :read-write:focus-visible {
+  --dsw-focus-ring-color: var(--dsw-border-strong);
 }

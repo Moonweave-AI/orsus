@@ -17,7 +17,7 @@
  */
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ScheduleCatalogEntry } from '@moonweaveai/orsus-schedule/client'
 import type { CatalogSnapshot } from './catalog-source.ts'
@@ -117,11 +117,16 @@ export function ScheduleTaskTab(props: ScheduleTaskTabProps): ReactNode {
     const pending = catalog.status === 'ready' && !answered
     return <div className={css.tabBody}>
       {answered
-        ? <div className={css.empty} role="status">
-          <IconClockOutlineRegular size={24} className={css.emptyGlyph} />
-          <h3>{t('detail.missing')}</h3>
+        ? <div className={css.tabEmpty} role="status">
+          <EmptyState
+            illustration="missing"
+            compact
+            title={t('detail.missing')}
+            body={t('detail.missingBody')}
+            action={<Button variant="primary" size="sm" onClick={() => { tab.actions.close() }}>{t('detail.closeTab')}</Button>}
+          />
         </div>
-        : <CatalogFeedback status={pending ? 'loading' : catalog.status} populated={false} onRetry={onRetry} t={t} />}
+        : <CatalogFeedback status={pending ? 'loading' : catalog.status} populated={false} compact onRetry={onRetry} t={t} />}
     </div>
   }
 

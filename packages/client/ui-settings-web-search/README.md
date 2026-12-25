@@ -1,5 +1,5 @@
 ---
-description: "The SearXNG web-search settings page on the dsh web client's Plugins page: the instance address."
+description: "The SearXNG web-search settings page on the web client's Customize page: the instance address."
 kind: "package-reference"
 ---
 
@@ -25,7 +25,7 @@ Open **Plugins** in the sidebar and select **Web search** in the Official group 
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web search tab in Built-in plugins displays the same Host configuration form as the Web search card on Plugins.
+The Customize page shows the Host configuration of web search as a card.
 
 The **Web search** card in the Official group opens the page. **SearXNG base URL** renders the effective value, carries an **Overridden** badge with **Reset to default** once overridden, and saves as a reset when emptied. A blank value restores `http://127.0.0.1:8080`. Nothing is written until **Save**. See [web-search-searxng](../../web/web-search-searxng/README.md#use-this-package) for how that address is called.
 
@@ -37,7 +37,7 @@ The **Web search** card in the Official group opens the page. **SearXNG base URL
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `web-search-searxng` namespace through `ctx.configForms.get` and keeps one `SettingsFormModel` for `baseURL`. The page registers `WebSearchCard` into the Plugins page's `plugins.item` slot through `ctx.configForms.whileServed`.
+The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `web-search-searxng` namespace through `ctx.configForms.get` and keeps one `SettingsFormModel` for `baseURL`. The page registers `WebSearchCard` into the Customize page's `plugins.item` slot through `ctx.configForms.whileServed`.
 
 </details>
 
@@ -46,7 +46,7 @@ The Host half is an empty `apply`, present only so the package holds a Loader ro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-plugin-manager](../ui-plugin-manager/README.md) — the Plugins page and the `plugins.item` slot the page registers into.
+- [client-ui-customize](../../experimental/client-ui-customize/README.md) — the Customize page, which renders the `plugins.item` slot this page registers into.
 - [ui-settings](../ui-settings/README.md) — the settings scope and the served-namespace watch the page rides.
 - [ui-primitives](../ui-primitives/README.md) — the settings form model and fields the page renders.
 - [web-search-searxng](../../web/web-search-searxng/README.md) — the search provider whose namespace keeps the page served.

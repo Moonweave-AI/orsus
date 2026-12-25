@@ -1,5 +1,5 @@
 ---
-description: "使用并排查实验性 Web Agent Teams roster、共享任务板与 teammate 导航面板。"
+description: "使用与调试实验性的 Web Agent Teams 面板和智能体集群页面。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包向 Web 会话添加 Agent Teams 面板，让用户检查当前 roster 和共享任务板，并导航到 teammate 会话。面板从命令面板的“智能体团队”条目打开，没有页头按钮。它从共享 Session store 读取 Lead Session 的 `agentTeam` 投影，Host 投影 frame 使其保持最新而无需刷新控件，并让 child history 导航保持在稳定的 addressed-subagent 路径上。通过实验性 Agent Teams bundle 选用。它不扩展稳定 API Proxy、不存储 Team 状态，也不注册面向模型的输入。
+本包向 Web 会话添加 Agent Teams 面板，让用户检查当前 roster 和共享任务板，并导航到 teammate 会话。面板从命令面板的“智能体团队”条目打开；团队有 teammate 或任务后，也可从会话页头的“集群”按钮打开。它从共享 Session store 读取 Lead Session 的 `agentTeam` 投影，Host 投影 frame 使其保持最新而无需刷新控件，并让 child history 导航保持在稳定的 addressed-subagent 路径上。通过实验性 Agent Teams bundle 选用。它不扩展稳定 API Proxy、不存储 Team 状态，也不注册面向模型的输入。
 
 ## 目录
 
@@ -29,15 +29,25 @@ kind: "package-reference"
 
 ### 检查并导航 roster
 
-面板从共享 Session store 展示 Lead Session 的 roster 与任务板。面板保持打开时，任务和成员更新会直接出现。打开面板不发起投影请求。会话或 Session 列表正在加载时，面板显示加载提示；加载结束后仍无 Team 值时，显示不可用提示。
+面板展示一个会话的团队：等待答复的请求及其按钮、每个成员当前在做什么、团队任务，以及一个为本会话打开智能体集群页面的按钮。面板保持打开时，任务和成员更新会直接出现。请求背后的工作区记录只在面板或页面打开时读取。会话或 Session 列表正在加载时，面板显示加载提示；加载结束后仍无 Team 值时，显示不可用提示。
 
-Roster 行展示持久名称与阶段。provisioning 和 running 成员使用共享 ongoing loading，inactive 成员使用人物图标，failed 成员使用 error 红点。实时 Session 状态提供运行活动；共享 `modelSelection` 投影在可用时提供模型。当前会话带有“当前会话”标签且不可选择。在 teammate 会话中选择 Lead 会直接打开 Lead Session。选择 active teammate 会打开其普通 continuable 子会话地址。Host 在打开历史时校验 parent、child 与 mode；后续人类提示词使用同一 addressed-subagent 会话。
+Space 的默认团队仍使用预设名称时，面板和页面会根据工作区团队记录中的显示键，按界面语言显示团队名称。
+
+空间角色为查看者（guest）的成员无法发送消息，输入框中不显示“集群”开关。
+
+成员行展示持久名称、状态、当前步骤或角色，以及共享 `modelSelection` 投影在可用时提供的模型。当前会话带有“当前会话”标签且不可选择，provisioning 与 failed 成员同样不可选择。在 teammate 会话中选择 Lead 会直接打开 Lead Session。选择 active teammate 会打开其普通 continuable 子会话地址。Host 在打开历史时校验 parent、child 与 mode；后续人类提示词使用同一 addressed-subagent 会话。
+
+### 查看智能体集群
+
+“智能体集群”页面（`#/cluster`）展示每个智能体正在做什么，成员也可以在此操作。“实时”为每个智能体绘制一条泳道，显示当前工作已记录的步骤；`#/cluster/map` 把一项任务目标绘制为步骤地图；`#/cluster/queue` 列出每个智能体等待中的任务。任务目标依次取自带任务的团队批次、项目、单个任务或运行。
+
+成员可以答复请求、向正在工作的会话发送消息、暂停或恢复智能体、停止其工作、发起新目标、添加步骤以及调整队列顺序。含多个问题的请求，或仍由其会话持有的提问，改为在收件箱或该会话中打开。发送消息和停止作用于当前正在运行的工作所在的会话。详情栏还可以打开智能体的组织档案、把没有组织记录的团队成员加入组织，以及打开任务目标背后的项目。操作失败会显示在页面上。正在使用某个智能体的消息或回答输入框时，详情栏停留在该智能体；页面打开期间，未发送的文字按智能体分别保留。图谱上的计划调整按任务分别保留草稿；所选接收方不在该任务中时会提示失败，而不会改发给其他智能体。图谱上没有任务时，文字作为消息发给所选的智能体。文字正在发送的输入框保持锁定，离开后再次显示时也是如此。团队菜单可把页面限定到某个团队，“详情”展示发生过什么、交接内容、谁能改什么以及工具与副本。
 
 ### 查看任务板
 
-可开始的 pending 任务使用 idle 灰点，被依赖阻塞的 pending 任务使用 warning 橙点，in-progress 任务使用 ongoing loading，completed 任务使用 done 绿点。
+从两个任务起，面板用与智能体集群页面相同的地图绘制团队任务，包括依赖、折叠、平移和缩放。只有一个任务时显示一行及其状态，没有任务时直接说明。
 
-只读任务板展示任务标识、负责人、依赖、就绪状态、提示性写入范围与重叠警告。超过两行的描述提供展开按钮。分区标题显示成员与任务数量；空任务板显示简短描述，只有一名成员且无任务时采用单列面板。Team agent 通过工具创建和更新任务；面板不提供任务修改控件。当投影报告某条持久 Team 记录被拒绝时，面板在最后有效的 roster 与任务上方显示该失败。
+任务下方列出提示性写入范围的重叠警告。Team agent 通过工具创建和更新任务；面板不提供任务编辑控件。当投影报告某条持久 Team 记录被拒绝时，面板在最后有效的成员与任务上方显示该失败。
 
 -----
 
@@ -47,15 +57,16 @@ Roster 行展示持久名称与阶段。provisioning 和 running 成员使用共
 <details>
 <summary>实现细节——点击展开</summary>
 
-Client export 通过 Cordis effect 注册 locale dictionary 与一个 conversation-header slot；它不挂载任何 Remote namespace。Dispose plugin fiber 会移除这两项 registration。
+Client export 通过 Cordis effect 注册 locale dictionary、标题栏按钮与面板、输入框控件、智能体集群页面及其侧边栏入口，并挂载 resident profile Remote namespace。Dispose plugin fiber 会移除它们。
 
-面板渲染在会话容器外，固定在视口右上角。命令面板条目打开面板并把焦点移入其中；点击外部或按 Escape 关闭，切换会话也会关闭。组件从 `useSessions`、`useSessionStatus` 与 `useSession` 取得每一行：Lead 身份来自当前 Session 的 subagent 地址，Team 视图来自 `projectionsBySession[lead].values.agentTeam`，成员活动来自 Session 状态，列表摘要作为后备。
+面板渲染在会话容器外，固定在视口右侧。命令面板条目打开面板并把焦点移入其中；点击外部或按 Escape 关闭，焦点回到打开它的控件；切换会话也会关闭。成员与任务来自 `useSessions`、`useSessionStatus` 与 `useSession`：Lead 身份来自当前 Session 的 subagent 地址，Team 视图来自 `projectionsBySession[lead].values.agentTeam`。请求及其答复经由智能体集群页面的 store 与操作。
 
 | 文件 | 职责 |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | locale、导航与 slot registration |
-| [`src/client/TeamPanel.tsx`](src/client/TeamPanel.tsx) | 由投影派生的 roster 与任务板及面板交互状态 |
-| [`src/client/locales.ts`](src/client/locales.ts) | 中英文 panel 文案 |
+| [`src/client/TeamPanel.tsx`](src/client/TeamPanel.tsx) | 会话的团队面板：请求、成员、地图与面板交互状态 |
+| [`src/client/SwarmPage.tsx`](src/client/SwarmPage.tsx) | 智能体集群页面 |
+| [`src/client/locales.ts`](src/client/locales.ts) | 中英文文案 |
 | [`src/index.ts`](src/index.ts) | 不执行行为的 Host entry |
 
 </details>

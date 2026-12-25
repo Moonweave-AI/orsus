@@ -40,6 +40,8 @@ export interface McpServerState {
   readonly lastError?: string
   /** Unix milliseconds when the live generation finished connecting; absent while down. */
   readonly connectedAt?: number
+  /** MCP specification revision the live connection negotiated; absent while down. */
+  readonly protocolVersion?: string
 }
 
 /** Sign-in of one OAuth-protected server, driven by a connector page. */

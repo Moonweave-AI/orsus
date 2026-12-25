@@ -10,7 +10,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Session, SessionId } from '@moonweaveai/orsus-session'
 import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/orsus-tools'
-import type { InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { ApprovalSource, InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
 import type { ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
 import type { ContextualRiskReviewer, RiskAuditEntry, RiskRule } from './risk-policy.ts'
@@ -195,6 +195,8 @@ export interface AutonomyApprovalClaim {
 
 /** An out-of-level call, as handed to the inbox. */
 export interface AutonomyActionRecord {
+  /** True when the risk policy rated the call at its highest tier, so its approval covers that one call only. */
+  readonly highRisk?: boolean | undefined
   /** Resident that attempted the call. */
   readonly residentId: ResidentId
   /** Calling Session. */
@@ -284,6 +286,8 @@ export interface AutonomySuspension {
   readonly session: SessionId
   /** Whether the turn carried untrusted input, which the approver is told. */
   readonly untrusted: boolean
+  /** What made the policy ask, kept on the approval item. */
+  readonly askedBy?: ApprovalSource | undefined
   /** Optional SHA-256 (hex) digest binding the suspended tool definition and effect lease across restarts. */
   readonly toolDigest?: string | undefined
 }
@@ -387,6 +391,22 @@ export interface AutonomyService {
    * @returns the activation, or undefined for a foreground turn, no open turn, or unreadable turn state.
    */
   activationOf(session: Session): AutonomyActivation | undefined
+
+  /**
+   * Whether a ceiling below Full access binds the current turn: a trigger or duty limit, a persistent resident cap, a
+   * spent trigger budget, or unreadable turn state. Full access never lifts such a ceiling.
+   * @param session - Session of the resident.
+   * @param resident - the resident.
+   * @returns whether the matrix and its ceilings must be applied even at Full access.
+   */
+  limitsFullAccess(session: Session, resident: ResidentId): boolean
+  /**
+   * Whether the open turn of a Session works only on prompts the person at this Host typed.
+   * @param session - exact live Session.
+   * @returns false once a member, room, schedule, trigger, or other agent asked for work in the turn, and for no open
+   * turn or unreadable turn state.
+   */
+  promptedByOwner(session: Session): boolean
   /**
    * Add a dynamic classifier; the latest registration is asked first.
    * @param classifier - the classifier.
@@ -581,8 +601,9 @@ export interface AutonomyService {
    * Remember an approved Tier 2 pattern for one session so repeated safe calls do not re-prompt.
    * @param sessionId - Session id.
    * @param pattern - canonical pattern key or glob pattern.
+   * @param grantedBy - person whose lasting choice this is, when known; named on the approvals the pattern answers.
    */
-  rememberSessionPattern?(sessionId: SessionId, pattern: string): void
+  rememberSessionPattern?(sessionId: SessionId, pattern: string, grantedBy?: PrincipalId): void
   /**
    * List remembered Tier 2 patterns for one session.
    * @param sessionId - Session id.

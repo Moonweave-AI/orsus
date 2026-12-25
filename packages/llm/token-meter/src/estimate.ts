@@ -10,7 +10,7 @@ import type { ContentBlock, Message } from '@moonweaveai/orsus-llm'
 import type { EpochHeader } from '@moonweaveai/orsus-session'
 
 /** Fixed text-density estimate used until exact tokenization is needed. */
-const CHARS_PER_TOKEN = 4
+export const CHARS_PER_TOKEN = 4
 
 /** Per-block structural overhead for JSON framing and type tags. */
 const BLOCK_OVERHEAD = 4
@@ -88,6 +88,15 @@ export function estimateSystemMessage(message: Message): number {
 export function estimateMessage(message: Message): number {
   if (message.role === 'system') return estimateSystemMessage(message)
   return estimateContent(message.content) + ROLE_OVERHEAD
+}
+
+/**
+ * Price one tool declaration on its own, for per-tool attribution.
+ * @param tool - one tool of a canonical request envelope.
+ * @returns heuristic schema tokens.
+ */
+export function estimateToolTokens(tool: NonNullable<EpochHeader['tools']>[number]): number {
+  return Math.ceil(JSON.stringify(tool).length / CHARS_PER_TOKEN)
 }
 
 /**

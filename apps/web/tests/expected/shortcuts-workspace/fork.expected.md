@@ -1,9 +1,16 @@
-- text: Workspaces
-- button "Search work sessions"
-- textbox "Search work session names"
-- button "View options"
+- button "By workspace"
+- button "Find sessions"
+- button "Filter sessions"
 - button "Add workspace"
-- tree "Work sessions":
-  - treeitem "Ungrouped" [expanded]
-  - treeitem "T4 source (1) now"
-  - treeitem "T4 source 1min" [selected]
+- group "Work sessions":
+  - button "Ungrouped 2" [expanded]
+  - button "New session · Ungrouped"
+  - group:
+    - button "Idle T4 source (1)":
+      - img "Idle"
+      - text: T4 source (1)
+    - button "Session options · T4 source (1)"
+    - button "Idle T4 source":
+      - img "Idle"
+      - text: T4 source
+    - button "Session options · T4 source"

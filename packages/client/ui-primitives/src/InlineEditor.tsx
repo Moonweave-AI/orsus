@@ -3,12 +3,13 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import css from './InlineEditor.module.css'
+import { isComposingKey } from './keyboard-composition.ts'
 
 /**
  * Render an autofocused textarea that grows with its text up to six lines, then scrolls.
  * A textarea rather than an input: HTML strips newlines from single-line input values.
- * Enter saves, Shift+Enter breaks the line, Enter during IME composition does nothing,
- * and Escape cancels.
+ * Enter saves, Shift+Enter breaks the line, Escape cancels, and neither acts while an
+ * input method owns the key.
  * @param props.value - current draft text.
  * @param props.label - localized accessible name.
  * @param props.onChange - receives the edited text.
@@ -43,13 +44,12 @@ export function InlineEditor({ value, label, onChange, onSave, onCancel, classNa
   }, [value])
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (isComposingKey(event)) return
     if (event.key === 'Escape') {
       onCancel()
       return
     }
-    // keyCode 229 is the legacy IME-composition signal engines emit without isComposing.
-    const composing = event.nativeEvent.isComposing || Reflect.get(event.nativeEvent, 'keyCode') === 229
-    if (event.key !== 'Enter' || event.shiftKey || composing) return
+    if (event.key !== 'Enter' || event.shiftKey) return
     event.preventDefault()
     onSave()
   }

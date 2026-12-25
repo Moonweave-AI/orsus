@@ -16,14 +16,14 @@ Add `ctx.environments`: a named, persistent, isolated execution world that any a
 
 ### Service
 
-- `dsh-experimental-environment` owns the Service Definition: branded `EnvironmentId`, records with compare-and-swap revisions in the `environment` storage domain, owners (`resident`, `session`, `project`, `human`), reference-counted leases, idle suspend, destroy, snapshots and restore. `resolve(request): EnvironmentSpec` is the explicit defaulting step.
+- `orsus-experimental-environment` owns the Service Definition: branded `EnvironmentId`, records with compare-and-swap revisions in the `environment` storage domain, owners (`resident`, `session`, `project`, `human`), reference-counted leases, idle suspend, destroy, snapshots and restore. `resolve(request): EnvironmentSpec` is the explicit defaulting step.
 - A lease returns a remote-helper connection and the environment facts the model sees. The first lease starts or resumes the environment; the last release starts its idle timer.
 - Validated config sets host-wide limits, `maxRunningEnvironments` and `maxTotalMemoryMiB`. A lease that would exceed them waits in a queue, where heartbeat ticks yield to work turns, or fails with `ENVIRONMENT_CAPACITY`.
 - The package also contains the `host` provider, which represents the current Host world, and the `environment` tool family (`status`, `snapshot`, `restore`, `request_change`, `forward_port`).
 
 ### Remote-helper transports
 
-- `dsh-remote-helper` (not experimental) takes the helper protocol, stream security, artifact verification and lease expiry out of `dsh-ssh` and defines `HelperTransport` with three implementations: `ssh`, `exec-stdio` (administrative RPC over `docker exec -i` or `container exec -i`, data streams over a bind-mounted Unix socket directory) and `vsock`.
+- `orsus-remote-helper` (not experimental) takes the helper protocol, stream security, artifact verification and lease expiry out of `orsus-ssh` and defines `HelperTransport` with three implementations: `ssh`, `exec-stdio` (administrative RPC over `docker exec -i` or `container exec -i`, data streams over a bind-mounted Unix socket directory) and `vsock`.
 - `fs-ssh`, `subprocess-ssh` and `sandbox-ssh` become `fs-remote-helper`, `subprocess-remote-helper` and `sandbox-remote-helper` with no behavior change. The rename gets an upgrade guide and updates every consumer in the same change.
 - The helper ships at a fixed path inside every image, and the connection verifies its digest before readiness. Inside the environment the helper's sandbox is the Linux local backend, so sandbox modes still apply and the container is the outer wall.
 

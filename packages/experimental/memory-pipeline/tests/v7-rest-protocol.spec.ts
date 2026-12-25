@@ -121,6 +121,45 @@ describe('Memory REST protocol', () => {
     })
   })
 
+  it('answers an unexpected failure as an internal error', async () => {
+    const { pipeline, post } = await start()
+    vi.spyOn(pipeline, 'ingest').mockRejectedValue(new Error('storage driver failed'))
+    const response = await post('/v1/observations', {
+      namespace: NS, idempotency_key: 'obs', session_id: 'study', source_id: 'notes', source_event_id: 'obs',
+      speaker_id: 'alice', speaker_role: 'user', content: 'Note.',
+    })
+    expect(response.status).toBe(500)
+    expect(await response.json()).toMatchObject({ code: 'INTERNAL_INVARIANT', status: 500 })
+  })
+
+  it.each([
+    [['topic'], { committed_facts: [{ epistemic_status: 'supported' }] }],
+    [[], { code: 'SLOT_CONFLICT' }],
+  ] as const)('separates single-valued proposals by the applicability qualifiers %j', async (names, second) => {
+    const { post } = await start()
+    const ingested = await ingestIdentity(await post('/v1/observations', {
+      namespace: NS, idempotency_key: 'obs', session_id: 'study', source_id: 'notes', source_event_id: 'obs',
+      speaker_id: 'rin', speaker_role: 'user', content: TEXT, event_time: '2026-12-01T00:00:00.000Z',
+    }))
+    const base = proposal(ingested.observation_id)
+    const stored: unknown[] = []
+    for (const topic of ['spectra', 'orbits']) {
+      const response = await post('/v1/facts:propose', {
+        namespace: NS,
+        actions: [{
+          ...base, applicability_qualifiers: names,
+          proposition: {
+            ...base.proposition, value: topic, statement: `Rin studies ${topic}.`, polarity: 'positive',
+            cardinality: 'single', qualifiers: { topic },
+          },
+        }],
+      })
+      const body: unknown = await response.json()
+      stored.push(body)
+    }
+    expect(stored).toMatchObject([{ committed_facts: [{ epistemic_status: 'supported' }] }, second])
+  })
+
   it('rejects malformed proposal fields with their exact paths before invoking the pipeline', async () => {
     const { pipeline, post } = await start()
     const called = vi.spyOn(pipeline, 'proposeFacts')
@@ -147,6 +186,8 @@ describe('Memory REST protocol', () => {
       ['source_refs[0].required_for_derivation', { ...action, source_refs: [{ ...action.source_refs[0], required_for_derivation: false }] }],
       ['source_refs[0].passage_id', { ...action, source_refs: [{ ...action.source_refs[0], passage_id: null }] }],
       ['mandatory_constraint', { ...action, mandatory_constraint: 'false' }],
+      ['applicability_qualifiers', { ...action, applicability_qualifiers: 'topic' }],
+      ['applicability_qualifiers[0]', { ...action, applicability_qualifiers: [5] }],
       ['extra', { ...action, extra: true }],
     ] as const
     for (const [field, candidate] of malformed) {

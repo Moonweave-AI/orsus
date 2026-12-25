@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/approval-argument-secrets/guide.md
+/:
+  en: 9cf06853490f42b4
+  zh: 84cca8a9a42751a4
+/approvals-hide-secrets-in-command-arguments:
+  en: adff8ae7973c4d1c
+  zh: ddace1a459f6987e
+/approvals-hide-secrets-in-command-arguments/change:
+  en: 5ce00350867e3454
+  zh: 36f18ea5e833c143
+/approvals-hide-secrets-in-command-arguments/migration:
+  en: f663ccc799bbccaa
+  zh: 8541995a1ffe6e90

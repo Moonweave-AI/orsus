@@ -1,27 +1,46 @@
-- dialog "设置":
-  - navigation:
-    - text: 设置
-    - button "通用设置"
-    - button "模型"
-    - button "内置插件"
-    - button "Agent 预设"
-  - button "打开配置文件"
-  - button "关闭"
-  - heading "模型" [level=2]
+- region "设置":
+  - navigation "设置":
+    - heading "设置" [level=1]
+    - group "个人":
+      - button "账号与用量统计"
+      - button "外观"
+      - button "语言与地区"
+      - button "通知"
+      - button "快捷键"
+      - button "通用设置"
+    - group "工作区":
+      - button "模型"
+      - button "会话预设"
+      - button "Agent 循环"
+      - button "终端"
+      - button "网页搜索"
+      - button "会话日志"
+      - button "隐私"
+      - button "受信任的文件夹"
+  - heading "模型" [level=1]
+  - text: 选择智能体默认使用的模型，并管理可用的提供商。
+  - region "默认模型":
+    - heading "默认模型" [level=2]
+    - paragraph: 新建对话未指定模型时默认使用此模型。
+    - button "Orsus · Orsus-V4-Flash 默认模型": Orsus · Orsus-V4-Flash
+  - heading "服务商" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
+  - button "添加模型提供商"
   - list:
     - listitem:
-      - text: openrouter
-      - button "编辑 openrouter": 编辑
-      - button "删除 openrouter": 删除
+      - text: OpenRouter
+      - button "检查与 OpenRouter (openrouter) 的连接": 检查连接
+      - button "编辑 OpenRouter (openrouter)": 编辑
+      - button "删除 OpenRouter (openrouter)": 删除
       - alert: "llm-pi-ai: provider \"openrouter\" model \"111\" needs an api; the installed catalog does not describe it, so set the route's api to the wire protocol its endpoint speaks"
     - listitem:
       - text: zai
+      - button "检查与 zai 的连接": 检查连接
       - button "编辑 zai": 编辑
       - button "删除 zai": 删除
     - listitem:
       - text: acme-gateway 自定义
+      - button "检查与 acme-gateway 的连接": 检查连接
       - button "编辑 acme-gateway": 编辑
       - button "删除 acme-gateway": 删除
       - alert: "llm-pi-ai: provider \"acme-gateway\" model \"custom-model\" needs an api; the installed catalog does not describe it, so set the route's api to the wire protocol its endpoint speaks"
-  - button "添加模型提供商"

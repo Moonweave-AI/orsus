@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
-import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import { RemoteError, SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import { apply as nodeApply } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { CommandPalette } from '../src/client/CommandPalette.tsx'
@@ -420,7 +420,7 @@ describe('CommandPalette dialog', () => {
     act(() => { service.setFilter('create') })
     expect(service.getSnapshot().rows.some(row => row.recent === true)).toBe(false)
     cleanup()
-    localStorage.setItem('dsh.command-palette.recents', '{}')
+    localStorage.setItem('orsus.command-palette.recents', '{}')
     const stored = await mounted()
     act(() => { stored.service.open() })
     expect(stored.service.getSnapshot().rows.some(row => row.recent === true)).toBe(false)
@@ -527,6 +527,8 @@ describe('CommandPalette dialog', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(service.getSnapshot().mode?.text).toBe('plans')
     expect(service.isOpen()).toBe(true)
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
+    expect(service.getSnapshot().mode?.text).toBe('plans')
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(service.getSnapshot().mode?.text).toBe('')
     fireEvent.keyDown(input, { key: 'Tab' })
@@ -576,6 +578,7 @@ describe('Browser entry', () => {
     const { runtime } = await runtimeWithLocale('en', false)
     await runtime.declare({ 'sidebar.command': { kind: 'single', scope: 'root' }, 'shell.overlay': { kind: 'list', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' } })
     let launcher: (() => void) | undefined
+    let launcherName: { readonly label: () => string; readonly tooltip: () => string } | undefined
     interface RecordedCommand {
       name: string
       label?: () => string
@@ -599,8 +602,9 @@ describe('Browser entry', () => {
     let refreshHierarchy = (): void => {}
     const uiWorkspace = {
       startSession: vi.fn(), openSession: vi.fn(),
-      registerSearchLauncher: (launch: () => void) => {
+      registerSearchLauncher: (launch: () => void, name: { label: () => string; tooltip: () => string }) => {
         launcher = launch
+        launcherName = name
         return () => { launcher = undefined }
       },
       sessionHierarchy: {
@@ -651,7 +655,7 @@ describe('Browser entry', () => {
     })
     const handle = await runtime.mount({ inject: [...inject], apply })
     return {
-      runtime, handle, launcher: () => launcher, commands, layout, uiWorkspace, search, hideSession,
+      runtime, handle, launcher: () => launcher, launcherName: () => launcherName, commands, layout, uiWorkspace, search, hideSession,
       updateCommands, runPaletteCommand, updatePages, searchSpace,
     }
   }
@@ -682,6 +686,19 @@ describe('Browser entry', () => {
     expect(service.getRows().map(r => r.id)).not.toContain('search:session:d')
     await service.selectItem('search:session:a')
     expect(uiWorkspace.openSession).toHaveBeenCalledWith('a')
+  })
+
+  it('counts a failed message search, and not a deployment without one', async () => {
+    const { runtime, search } = await setup()
+    const service = runtime.ctx.commandPalette
+    search.mockResolvedValue({ ok: false, error: new RemoteError('session/search-disabled', 'no index', {}) })
+    service.open({ query: 'alp' })
+    await vi.waitFor(() => { expect(service.getSnapshot().searching).toBe(false) })
+    expect(service.getSnapshot().failedSources).toBe(0)
+    service.close()
+    search.mockResolvedValue({ ok: false, error: new RemoteError('gateway/internal', 'index unavailable', {}) })
+    service.open({ query: 'alp' })
+    await vi.waitFor(() => { expect(service.getSnapshot().failedSources).toBe(1) })
   })
 
   it('opens installed creation forms in order and keeps real utilities callable from both views', async () => {
@@ -763,7 +780,7 @@ describe('Browser entry', () => {
     expect(service.getSnapshot().failedSources).toBe(0)
     search.mockResolvedValueOnce({
       ok: false,
-      error: Object.assign(new Error('Search failed'), { code: 'gateway/internal' as const, details: {}, isDSHRemoteError: true as const }),
+      error: Object.assign(new Error('Search failed'), { code: 'gateway/internal' as const, details: {}, isOrsusRemoteError: true as const }),
     })
     service.setQuery('Alpha')
     await vi.waitFor(() => { expect(service.getSnapshot().failedSources).toBe(1) })
@@ -868,7 +885,8 @@ describe('Browser entry', () => {
   })
 
   it('toggles through the Workspace launcher and disposes the handoff', async () => {
-    const { runtime, handle, launcher } = await setup()
+    const { runtime, handle, launcher, launcherName } = await setup()
+    expect([launcherName()!.label(), launcherName()!.tooltip()]).toEqual(['Search or jump to', 'Search or jump to'])
     const launch = launcher()
     if (launch === undefined) throw new Error('expected a registered search launcher')
     launch()

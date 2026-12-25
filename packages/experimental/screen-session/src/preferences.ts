@@ -250,6 +250,23 @@ export class ScreenPreferencesStore {
     }
   }
 
+  private async requireActivePreference(
+    targetId: string,
+    scopeId: string,
+    options: Parameters<this['list']>[0],
+  ) {
+    const current = await this.list(options)
+    const existing = current.find(item => String(item.factId) === targetId)
+    if (existing === undefined) {
+      throw new ScreenSessionError(
+        `Computer-use preference "${targetId}" does not exist or is no longer active in global scope "${scopeId}".`,
+        'SCREEN_PREFERENCE_NOT_FOUND',
+        { factId: targetId },
+      )
+    }
+    return existing
+  }
+
   /**
    * Edit an active preference by superseding the prior fact in `ctx.memoryEngine`
    * (preserving full bitemporal history without mutating the prior fact in place).
@@ -268,15 +285,7 @@ export class ScreenPreferencesStore {
     const engine = requireMemoryEngine(this.ctx)
     const { resident, scope } = this.resolveScope(options)
 
-    const current = await this.list(options)
-    const existing = current.find(item => String(item.factId) === targetId)
-    if (existing === undefined) {
-      throw new ScreenSessionError(
-        `Computer-use preference "${targetId}" does not exist or is no longer active in global scope "${scope.id}".`,
-        'SCREEN_PREFERENCE_NOT_FOUND',
-        { factId: targetId },
-      )
-    }
+    const existing = await this.requireActivePreference(targetId, scope.id, options)
 
     const resolution = await engine.resolveConflict(resident, {
       targetFactId: targetId,
@@ -312,15 +321,7 @@ export class ScreenPreferencesStore {
     const engine = requireMemoryEngine(this.ctx)
     const { resident, scope } = this.resolveScope(options)
 
-    const current = await this.list(options)
-    const existing = current.find(item => String(item.factId) === targetId)
-    if (existing === undefined) {
-      throw new ScreenSessionError(
-        `Computer-use preference "${targetId}" does not exist or is no longer active in global scope "${scope.id}".`,
-        'SCREEN_PREFERENCE_NOT_FOUND',
-        { factId: targetId },
-      )
-    }
+    await this.requireActivePreference(targetId, scope.id, options)
 
     return await engine.forgetWithClosure(resident, {
       scope,

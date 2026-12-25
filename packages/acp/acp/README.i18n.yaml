@@ -6,11 +6,11 @@
   en: ff9c97ed09f9a952
   zh: a5aaf0b10cc0742c
 /moonweaveai-orsus-acp:
-  en: d745085ed0840962
-  zh: 8ce8a530c0cee79f
+  en: 92b05fcc537854a6
+  zh: d0977032516e796a
 /moonweaveai-orsus-acp/summary:
-  en: 3a9d504f7d3f640e
-  zh: 0b5c049e2273f745
+  en: 73e0338ee9a22017
+  zh: a221fd1bfba19ea3
 /moonweaveai-orsus-acp/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,14 +18,14 @@
   en: 014a5573a8c05663
   zh: e45302786655eea5
 /moonweaveai-orsus-acp/use-this-package/when-to-choose-it:
-  en: c3f5f144daf83157
-  zh: a65a64842fd35bef
+  en: 5393c31752212775
+  zh: 7f1a87c694055245
 /moonweaveai-orsus-acp/use-this-package/minimal-configuration:
-  en: e712fbb3e9058887
-  zh: b57618064b49d62f
+  en: 9f26f41ea93ac2b2
+  zh: 3f8bb0cdbb906162
 /moonweaveai-orsus-acp/use-this-package/start-a-server:
-  en: 2fad2b4f02360f82
-  zh: 53ac705d2dc2d0a2
+  en: 2d9d2f49c9ffa75f
+  zh: d68d855e96c7cf98
 /moonweaveai-orsus-acp/use-this-package/protocol-contract:
   en: 29099e63f9a173c6
   zh: 80d98e87f442d335
@@ -33,8 +33,8 @@
   en: ea8afe89dbdd1934
   zh: 6567979f92f34afd
 /moonweaveai-orsus-acp/understand-the-implementation/design-philosophy:
-  en: ad90a93d87b6caa4
-  zh: d7e90af3ea7a678c
+  en: 36bf89ab02a8f143
+  zh: 16a2999ecefe2073
 /moonweaveai-orsus-acp/understand-the-implementation/source-map:
   en: 9f85ae4ecdb5d022
   zh: dc2b911360768b9e
@@ -45,8 +45,8 @@
   en: 7e2be6a9e211d4d6
   zh: 3ba8482d3231b9d0
 /moonweaveai-orsus-acp/further-exploration:
-  en: 8238535f032b31c9
-  zh: c97975bfaf6eac4f
+  en: ba59002306830bb6
+  zh: d428edab847afb28
 /moonweaveai-orsus-acp/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -75,8 +75,8 @@
   en: 83120763a07c4b72
   zh: 6a1a181dc4da869d
 /moonweaveai-orsus-acp/known-limitations-and-deferred-work:
-  en: da83c6d3b9604f74
-  zh: d93d6f6d418bebdc
+  en: 76be0ebc49b63950
+  zh: fd65bd83a4cc8c20
 /moonweaveai-orsus-acp/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

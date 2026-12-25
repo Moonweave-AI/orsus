@@ -8,6 +8,7 @@ export const zh = {
   loading: '文档渲染中...',
   failed: '无法显示这张图片',
   unsupported: '图片预览需要完整文件内容',
+  failedTitle: '无法显示图片',
 } satisfies Record<string, string>
 
 /** Image renderer dictionary keys. */
@@ -21,6 +22,7 @@ export const en = {
   loading: 'Rendering document...',
   failed: 'This image could not be displayed.',
   unsupported: 'Image preview requires the complete file contents.',
+  failedTitle: 'The image could not be displayed',
 } satisfies Record<ImagePreviewKey, string>
 
 declare module '@moonweaveai/orsus-client-ui-slots' {

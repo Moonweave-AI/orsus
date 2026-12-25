@@ -30,7 +30,7 @@ import type { MainPanelId, PanelInfo } from '@moonweaveai/orsus-client-ui-layout
 
 const Empty = () => null
 /** The frame selects the Automations page, so the registry projects this plugin's path. */
-const SCHEDULES_PANEL = 'schedules' as MainPanelId
+const SCHEDULES_PANEL = 'automations' as MainPanelId
 
 /** Raw inject face of an ambient row seat: the shared Host catalog observable. */
 interface SessionCatalogFace {
@@ -93,6 +93,7 @@ async function baseContext(
 ): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
+  ctx.provide('layout', { selectPanel: vi.fn() } as never)
   ctx.provide('breadcrumbs', new BreadcrumbRegistry(createSnapshotStore<PanelInfo>({ activePanelId: SCHEDULES_PANEL })))
   new UiConversation(ctx, { binding: () => undefined } as never)
   ctx.provide('connection', { api: { settings: {} }, isLoopback: false } as never)
@@ -144,8 +145,8 @@ function declareTranscriptSeats(ctx: Context): () => void {
 describe('ui-schedule browser half', () => {
   it('declares only the services used by registration', () => {
     expect(inject).toEqual([
-      'slots', 'locale', 'remote', 'remote.schedule', 'conversation', 'uiConversation', 'uiWorkspace', 'sessions',
-      'workspaces', 'sidebarRightTabs', 'sidebarRight',
+      'slots', 'locale', 'layout', 'breadcrumbs', 'remote', 'remote.schedule', 'conversation', 'uiConversation', 'uiWorkspace',
+      'sessions', 'workspaces', 'sidebarRightTabs', 'sidebarRight',
     ])
   })
 
@@ -313,7 +314,7 @@ describe('ui-schedule browser half', () => {
       children: {
         'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
         'sidebar.right.pane.tab.title': { kind: 'keyed', scope: 'session' },
-        'plugins.tab': { kind: 'list', scope: 'root' },
+        'main': { kind: 'keyed', scope: 'root' },
       },
     } as never, Empty)
     const startSession = vi.spyOn(ctx.uiWorkspace, 'startSession')
@@ -335,18 +336,15 @@ describe('ui-schedule browser half', () => {
       ) as ScheduleTaskCatalogInjected & ScheduleTaskBindingInjected
       expect(chip.taskBindings).toBe(body.taskBindings)
       expect(chip.hooks.catalog).toBe(body.hooks.catalog)
+      const selectPanel = vi.spyOn(ctx.layout, 'selectPanel')
       // The panel starts a new reminder in a Session rather than opening a creation form.
-      const panel = injectedFace(ctx.slots.entries('plugins.tab')[0]!, undefined as never) as TaskManagerInjected
+      const panel = injectedFace(ctx.slots.entries('main')[0]!, undefined as never) as TaskManagerInjected
       panel.onNewTask()
       expect(startSession).toHaveBeenCalledOnce()
-      expect(startSession.mock.calls[0]![1]).not.toHaveProperty('source')
-      // With the Customize page present, returning from the creator reopens the Automations tab.
-      const openTab = vi.fn()
-      ctx.provide('pluginNavigation', { openBundle: vi.fn(), openTab })
-      panel.onNewTask()
-      const options = startSession.mock.calls[1]![1] as { source: { restore: () => void } }
+      // Returning from the creator reopens the Automations page.
+      const options = startSession.mock.calls[0]![1] as { source: { restore: () => void } }
       options.source.restore()
-      expect(openTab).toHaveBeenCalledWith('automations')
+      expect(selectPanel).toHaveBeenCalledWith('automations')
     } finally {
       await fiber.dispose()
       owner()
@@ -423,19 +421,25 @@ describe('ui-schedule browser half', () => {
     const openSession = vi.spyOn(ctx.uiWorkspace, 'openSession')
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    expect(ctx.slots.entries('plugins.tab')).toEqual([])
+    expect(ctx.slots.entries('main')).toEqual([])
     const owner = ctx.slots.register({
       name: 'root',
       children: {
-        'plugins.tab': { kind: 'list', scope: 'root' },
+        'sidebar.panellist': { kind: 'list', scope: 'root' },
+        'main': { kind: 'keyed', scope: 'root' },
       },
     } as never, Empty)
-    const entry = ctx.slots.entries('plugins.tab')[0]!
-    expect(entry.options.id).toBe('automations')
+    const entry = ctx.slots.entries('main')[0]!
+    expect(entry.options.key).toBe('automations')
+    const sidebarEntry = ctx.slots.entries('sidebar.panellist')[0]!
+    expect(sidebarEntry.options).toMatchObject({ id: 'automations', order: 40 })
     ctx.locale.setLocale('en')
-    expect(resolveSlotLabel(entry.options.label)).toBe('Automations')
+    expect(resolveSlotLabel(sidebarEntry.options.label)).toBe('Automations')
+    const breadcrumbs = ctx.get('breadcrumbs') as BreadcrumbRegistry
+    expect(breadcrumbs.current.getSnapshot()).toEqual([{ id: 'automations', label: 'Automations' }])
     ctx.locale.setLocale('zh')
-    expect(resolveSlotLabel(entry.options.label)).toBe('自动化')
+    expect(resolveSlotLabel(sidebarEntry.options.label)).toBe('自动化')
+    expect(breadcrumbs.current.getSnapshot()).toEqual([{ id: 'automations', label: '自动化' }])
     const face = injectedFace(entry, undefined as never) as TaskManagerInjected
     expect(face.rules).toBeInstanceOf(AutomationRuleRegistry)
     expect(ctx.scheduleAutomationRules).toBe(face.rules)
@@ -480,7 +484,7 @@ describe('ui-schedule browser half', () => {
     } finally {
       dispose()
       await fiber.dispose()
-      expect(ctx.slots.entries('plugins.tab')).toEqual([])
+      expect(ctx.slots.entries('main')).toEqual([])
       owner()
       await ctx.fiber.dispose()
     }
@@ -494,7 +498,7 @@ describe('ui-schedule browser half', () => {
       children: {
         'sidebar.session.row.leading': { kind: 'list', scope: 'root' },
         'sidebar.session.row.hover': { kind: 'list', scope: 'root' },
-        'plugins.tab': { kind: 'list', scope: 'root' },
+        'main': { kind: 'keyed', scope: 'root' },
       },
     } as never, Empty)
     const fiber = ctx.plugin({ inject: [...inject], apply })
@@ -511,7 +515,7 @@ describe('ui-schedule browser half', () => {
       // A root-scope list entry receives no owner values in `inject`. Both row
       // seats inject the one Host catalog the page reads, and neither creates a
       // per-Session Remote source, so N visible rows issue one query.
-      const page = injectedFace(ctx.slots.entries('plugins.tab')[0]!, undefined as never) as SessionCatalogFace
+      const page = injectedFace(ctx.slots.entries('main')[0]!, undefined as never) as SessionCatalogFace
       for (const entry of [mark, hover]) {
         const face = injectedFace(entry) as SessionCatalogFace
         expect(face.hooks.catalog).toBe(page.hooks.catalog)
@@ -574,9 +578,9 @@ describe('task timing Remote injection', () => {
       if (mode === 'reject') update.mockRejectedValue(error)
       else update.mockResolvedValue(replies[mode])
       const ctx = await baseContext({ schedule: { catalog, update }, $on: () => () => {} })
-      ctx.slots.register({ name: 'root', children: { 'plugins.tab': { kind: 'list', scope: 'root' } } } as never, Empty)
+      ctx.slots.register({ name: 'root', children: { 'main': { kind: 'keyed', scope: 'root' } } } as never, Empty)
       await ctx.plugin({ inject: [...inject], apply }).await()
-      const face = injectedFace(ctx.slots.entries('plugins.tab')[0]!, undefined as never) as TaskManagerInjected
+      const face = injectedFace(ctx.slots.entries('main')[0]!, undefined as never) as TaskManagerInjected
       const dispose = face.hooks.catalog.subscribe(vi.fn())
       try {
         await face.onRetry()
@@ -632,9 +636,9 @@ describe('task timing Remote injection', () => {
     const update = vi.fn<(input: ScheduleUpdateRequest) => Promise<RemoteResult<ScheduleUpdateResult>>>()
       .mockReturnValue(reply.promise)
     const ctx = await baseContext({ schedule: { catalog, update }, $on: () => () => {} })
-    ctx.slots.register({ name: 'root', children: { 'plugins.tab': { kind: 'list', scope: 'root' } } } as never, Empty)
+    ctx.slots.register({ name: 'root', children: { 'main': { kind: 'keyed', scope: 'root' } } } as never, Empty)
     await ctx.plugin({ inject: [...inject], apply }).await()
-    const face = injectedFace(ctx.slots.entries('plugins.tab')[0]!, undefined as never) as TaskManagerInjected
+    const face = injectedFace(ctx.slots.entries('main')[0]!, undefined as never) as TaskManagerInjected
     const dispose = face.hooks.catalog.subscribe(vi.fn())
     try {
       await face.onRetry()

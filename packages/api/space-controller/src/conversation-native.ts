@@ -1,7 +1,7 @@
 import { assertHelperScope } from './delegation.ts'
 import { nativeGraphCapabilities } from './native-graph.ts'
 import { nativeDataCapabilities, nativeDataReferenceReadable, type NativeDataAuthority } from './native-data.ts'
-/** Native application access authorized by the latest local-owner RPC prompt. @module dsh-api-space-controller/conversation-native */
+/** Native application access authorized by the latest local-owner RPC prompt. @module orsus-api-space-controller/conversation-native */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'

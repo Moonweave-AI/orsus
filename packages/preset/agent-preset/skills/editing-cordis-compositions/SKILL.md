@@ -9,7 +9,7 @@ Agent presets are ordinary `@moonweaveai/orsus-agent-preset` declarations carrie
 
 ## Where declarations live
 
-The shipped Web presets are `presets/<id>.patch.yml` files of the `@moonweaveai/orsus-web-app` bundle, ids `standard`, `ptc`, `minimal` and `cordis`. Installed, the bundle resolves from the dsh installation, not the profile; querying `Config.listConfigs` with the `entry` id of any `preset-<id>` row it declares returns that `packageDir`. In a source checkout of DSH it is `packages/bundle/web-app/`. Read one file with the file-read tool when you need a template; `minimal.patch.yml` is the shortest. In Desktop the bundle sits inside `app.asar`, which shell commands cannot open. Load `cordis-composition-reference` for the patch dialect and the list of plugin packages a preset can mount.
+The shipped Web presets are `presets/<id>.patch.yml` files of the `@moonweaveai/orsus-web-app` bundle, ids `standard`, `ptc`, `minimal` and `cordis`. Installed, the bundle resolves from the orsus installation, not the profile; querying `Config.listConfigs` with the `entry` id of any `preset-<id>` row it declares returns that `packageDir`. In a source checkout of Orsus it is `packages/bundle/web-app/`. Read one file with the file-read tool when you need a template; `minimal.patch.yml` is the shortest. In Desktop the bundle sits inside `app.asar`, which shell commands cannot open. Load `cordis-composition-reference` for the patch dialect and the list of plugin packages a preset can mount.
 
 A declaration row has these `config` fields: `id` (required, lowercase letters, digits and hyphens), `plugins` (required Cordis entry list), and optional `name`, `description` and `order` (roster position). The Loader row `id` is `preset-<id>` by convention.
 
@@ -21,11 +21,11 @@ Write a bundle directory in the workspace with exactly two files, then install i
 
 ```json
 {
-  "name": "@local/dsh-review-preset",
+  "name": "@local/orsus-review-preset",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "orsus": { "bundle": { "patch": "./cordis.patch.yml" } }
 }
 ```
 

@@ -89,6 +89,18 @@ export class InputHub implements SessionInputResolver {
     return this.shellFor(binding).requestDraftInitialization(options)
   }
 
+  followDraft(binding: SessionBinding): (target: SessionBinding) => boolean {
+    const shown = this.shellFor(binding)
+    if (shown.draftSnapshot.text !== '') return () => false
+    return (target) => {
+      const prompt = shown.draftSnapshot
+      if (target === binding || prompt.text === '' || shown.requestDraftInitialization({}) === 'blocked'
+        || this.requestDraftInitialization(target, { prompt }) !== 'applied') return false
+      shown.requestDraftInitialization({ clearPreviousDraft: true })
+      return true
+    }
+  }
+
   /**
    * Resolve the resident shell for an already-retained, addressable Session binding.
    * Draft import completes before return. The Session scope owns input listeners,
@@ -172,6 +184,18 @@ export class InputHub implements SessionInputResolver {
     })
     shell.setDraft(readConversationDraft(binding.sessionId))
     return shell
+  }
+
+  /**
+   * Empty the resident composer of a deleted Session and release its unsent attachments.
+   * @param id - deleted Session; one without a resident composer is left alone.
+   */
+  discard(id: SessionId): void {
+    const binding = this.sessionController?.binding(id)
+    const shell = binding === undefined ? undefined : this.shells.get(binding)
+    if (shell === undefined) return
+    const conversation = this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined
+    for (const attachmentId of shell.discardDraft()) conversation?.releaseDraftAttachment(attachmentId)
   }
 
   /**

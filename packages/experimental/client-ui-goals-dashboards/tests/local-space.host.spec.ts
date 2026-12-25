@@ -50,7 +50,8 @@ async function fixture(
     registerAction: () => () => {},
   } as never)
   ctx.provide('objectives', {
-    tree: () => [], objectives: () => objectivesList, keyResults: () => [], checkIns: () => [], registerResolver: () => () => {},
+    tree: () => [], objectives: () => objectivesList, keyResults: () => [], progress: () => 0, checkIns: () => [],
+    registerResolver: () => () => {},
   } as never)
   ctx.provide('residents', { get: () => undefined, list: () => [] } as never)
   ctx.provide('humanInbox', { list: () => ({ items: [], total: 0 }) } as never)

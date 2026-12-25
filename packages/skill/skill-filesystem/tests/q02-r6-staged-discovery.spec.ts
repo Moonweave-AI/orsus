@@ -57,10 +57,10 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
   it('blocks cached symlink aliases after retargeting into .skills-trash-staging on get and readResource', async () => {
     const home = await mkdtemp(join(tmpdir(), 'skill-r6-retarget-'))
     tempDirs.push(home)
-    const dshHome = join(home, '.orsus')
-    const skillsDir = join(dshHome, 'skills')
+    const orsusHome = join(home, '.orsus')
+    const skillsDir = join(orsusHome, 'skills')
     const liveDir = join(home, 'live-alpha')
-    const stagedDir = join(dshHome, '.skills-trash-staging', 'alpha-1234')
+    const stagedDir = join(orsusHome, '.skills-trash-staging', 'alpha-1234')
     await mkdir(skillsDir, { recursive: true })
     await mkdir(join(liveDir, 'references'), { recursive: true })
     await mkdir(join(stagedDir, 'references'), { recursive: true })
@@ -73,7 +73,7 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
 
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    await ctx.plugin(SkillFileSystem, { orsusHome, agentsHome: join(home, '.agents'), watch: false })
     try {
       expect((await ctx.skills.list()).map(item => item.name)).toEqual(['alpha'])
       expect((await ctx.skills.get('alpha'))?.content).toBe('Live body')
@@ -99,9 +99,9 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
   it('withholds candidates when sync realpathSync fails even if async realpath succeeds', async () => {
     const home = await mkdtemp(join(tmpdir(), 'skill-r6-sync-fail-'))
     tempDirs.push(home)
-    const dshHome = join(home, '.orsus')
-    const skillsDir = join(dshHome, 'skills')
-    const stagedDir = join(dshHome, '.skills-trash-staging', 'beta-9999')
+    const orsusHome = join(home, '.orsus')
+    const skillsDir = join(orsusHome, 'skills')
+    const stagedDir = join(orsusHome, '.skills-trash-staging', 'beta-9999')
     await mkdir(skillsDir, { recursive: true })
     await mkdir(stagedDir, { recursive: true })
     await writeFile(join(stagedDir, 'SKILL.md'), '---\nname: beta\ndescription: Staged\n---\n\nSecret\n', 'utf8')
@@ -111,7 +111,7 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
     fsHook.failRealpathSync = target => (target.includes('beta') ? Object.assign(new Error('EIO: simulated'), { code: 'EIO' }) : undefined)
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    await ctx.plugin(SkillFileSystem, { orsusHome, agentsHome: join(home, '.agents'), watch: false })
     try {
       expect(await ctx.skills.list()).toEqual([])
       expect(await ctx.skills.get('beta')).toBeUndefined()
@@ -123,8 +123,8 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
   it('marks ENOTDIR and transient EIO as incomplete so healthy skills recover without cache poisoning and avoids cache thrash on missing optional resources', async () => {
     const home = await mkdtemp(join(tmpdir(), 'skill-r7-recover-'))
     tempDirs.push(home)
-    const dshHome = join(home, '.orsus')
-    const skillsDir = join(dshHome, 'skills')
+    const orsusHome = join(home, '.orsus')
+    const skillsDir = join(orsusHome, 'skills')
     const goodDir = join(skillsDir, 'healthy')
     await mkdir(join(goodDir, 'references'), { recursive: true })
     await writeFile(join(goodDir, 'SKILL.md'), '---\nname: healthy\ndescription: Healthy\n---\n\nHealthy body\n', 'utf8')
@@ -134,7 +134,7 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
     fsHook.failRealpathSync = target => (target === skillsDir ? Object.assign(new Error('ENOTDIR: simulated'), { code: 'ENOTDIR' }) : undefined)
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    await ctx.plugin(SkillFileSystem, { orsusHome, agentsHome: join(home, '.agents'), watch: false })
     try {
       const snap1 = await ctx.skills.snapshot()
       expect(snap1.skills).toEqual([])
@@ -147,7 +147,7 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
       expect(snap2.skills.map(item => item.name)).toEqual(['healthy'])
 
       // 2. Resource-first lookup on a retargeted alias returns undefined.
-      const stagedDir = join(dshHome, '.skills-trash-staging', 'healthy-staged')
+      const stagedDir = join(orsusHome, '.skills-trash-staging', 'healthy-staged')
       await mkdir(join(stagedDir, 'references'), { recursive: true })
       await writeFile(join(stagedDir, 'references', 'ok.txt'), 'staged-secret', 'utf8')
       const healthyAlias = join(skillsDir, 'healthy-alias')
@@ -174,8 +174,8 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
   it('marks transient symlink stat EIO as incomplete and recovers without explicit invalidation while ignoring dangling ENOENT symlinks', async () => {
     const home = await mkdtemp(join(tmpdir(), 'skill-r8-sym-eio-'))
     tempDirs.push(home)
-    const dshHome = join(home, '.orsus')
-    const skillsDir = join(dshHome, 'skills')
+    const orsusHome = join(home, '.orsus')
+    const skillsDir = join(orsusHome, 'skills')
     const targetDir = join(home, 'alpha-target')
     await mkdir(skillsDir, { recursive: true })
     await mkdir(targetDir, { recursive: true })
@@ -189,7 +189,7 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
     fsHook.failStat = target => (fail && target === sym ? Object.assign(new Error('EIO: symlink stat'), { code: 'EIO' }) : undefined)
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    await ctx.plugin(SkillFileSystem, { orsusHome, agentsHome: join(home, '.agents'), watch: false })
     try {
       const snap1 = await ctx.skills.snapshot()
       expect(snap1.skills).toEqual([])
@@ -208,7 +208,7 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
   it('invalidates cached catalog when approval/digest verification withholds a changed third-party skill (Q02-R8-WITHHELD-SKILL-CACHE)', async () => {
     const home = await mkdtemp(join(tmpdir(), 'skill-r8-third-party-'))
     tempDirs.push(home)
-    const dshHome = join(home, '.orsus')
+    const orsusHome = join(home, '.orsus')
     const thirdPartyRoot = join(home, 'third-party')
     const skillDir = join(thirdPartyRoot, 'acme-tool')
     await mkdir(join(skillDir, 'references'), { recursive: true })
@@ -225,13 +225,13 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
       confirm: () => ({ kind: 'human', via: 'command', sessionId: 's1', commandId: 'c1' }),
     })
     await ctx.plugin(SkillFileSystem, {
-      dshHome,
+      orsusHome,
       agentsHome: join(home, '.agents'),
       watch: false,
       includeDefaultRoots: false,
       thirdPartySkillDirs: [thirdPartyRoot],
-      reviewLedgerPath: join(dshHome, 'ledger', 'reviews.jsonl'),
-      reviewKeyPath: join(dshHome, 'keys', 'review.key'),
+      reviewLedgerPath: join(orsusHome, 'ledger', 'reviews.jsonl'),
+      reviewKeyPath: join(orsusHome, 'keys', 'review.key'),
     })
     try {
       const [pending] = await ctx.skills.pendingReviews()
@@ -272,8 +272,8 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
   it('ignores stat failures on excluded symlinks without marking discovery incomplete (Q02-R9-IGNORED-SYMLINK-INCOMPLETE)', async () => {
     const home = await mkdtemp(join(tmpdir(), 'skill-r9-ignored-sym-'))
     tempDirs.push(home)
-    const dshHome = join(home, '.orsus')
-    const skillsDir = join(dshHome, 'skills')
+    const orsusHome = join(home, '.orsus')
+    const skillsDir = join(orsusHome, 'skills')
     const betaDir = join(skillsDir, 'beta')
     await mkdir(betaDir, { recursive: true })
     await writeFile(join(betaDir, 'SKILL.md'), '---\nname: beta\ndescription: Beta\n---\n\nBeta body\n', 'utf8')
@@ -292,7 +292,7 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
     }
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    await ctx.plugin(SkillFileSystem, { orsusHome, agentsHome: join(home, '.agents'), watch: false })
     try {
       const snap = await ctx.skills.snapshot()
       expect(snap.complete).toBe(true)

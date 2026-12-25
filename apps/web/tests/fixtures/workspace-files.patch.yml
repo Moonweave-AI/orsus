@@ -1,0 +1,4 @@
+# Adds the right panel's Files tool to the plain Web composition without the rest of the organization bundle.
+- insert:
+    - id: client-ui-session-workbench
+      name: '@moonweaveai/orsus-experimental-client-ui-session-workbench'

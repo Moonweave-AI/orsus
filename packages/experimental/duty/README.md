@@ -50,9 +50,10 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `heartbeatMinutes` | `30` | Heartbeat interval; the Host passes it to `createDutyHeartbeatSource`. The [heartbeat](../heartbeat/README.md) plugin has its own `Config`. |
 | `heartbeatJitterMinutes` | `5` | Heartbeat jitter; the Host passes it to `createDutyHeartbeatSource`. |
 | `directMessagesPerDay` | `200` | Maximum [direct messages](#direct-message-route) one resident takes per UTC day. |
+| `automationRunsPerDay` | `100` | Maximum runs one resident takes per UTC day from automations that name it and match none of its charter duties. |
 | `globalDailyActivationCap` | `400` | Configured admission cap across residents, duties, and direct messages per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
 | `digestOnlyDays` | `14` | Days after creation during which a resident sends no immediate item except an approval. Pass it through `interruptionConfigForDuty`; no admission stage reads it. |
-| `maxConcurrentThreads` | `2` | Maximum simultaneous open work threads per resident before triggers are dropped. |
+| `maxConcurrentThreads` | `2` | Maximum work threads one resident works on at the same time before triggers for another thread are dropped. An open thread whose Agent is idle takes no place. |
 | `ledgerRetentionDays` | `90` | Number of days admission ledger entries are retained before pruning. |
 | `memoryRecallLimit` | `10` | Maximum facts recalled when an idle thread receives a trigger. |
 
@@ -96,6 +97,11 @@ The duty plugin owns a Host `ScheduleDispatchService` child when no `scheduleDis
 The repeat window and the `directMessagesPerDay` count are held per process: a restart clears both, so one message id can be accepted again and the day's count starts at zero.
 
 The checks run before the thread opens and again after memory recall, immediately before the message is queued. Each decision is written to the ledger with `route: 'direct-message'` and no duty id. `ledger` leaves these records out unless the range sets `directMessages`, so duty reports and trials count duties only. The version 3 store opens version 1 and version 2 stores and keeps their rows. Before queueing, the route rewrites the `trust` of a `chat` source from owner standing it checks itself, so the caller's stamp is not relied on.
+
+<a id="automation-route"></a>
+### Automation route
+
+An `automation` event that names exactly one resident and states its ceilings (`limits`) needs no charter duty: a person authorized the rule. When no charter duty of that resident accepts the event, admission uses the built-in duty `builtin:automation`. All runs of one rule share the work thread `automation:<rule id>`. The rule's autonomy ceiling, quiet hours, pause, budget, `beforeDelivery` hooks, the thread limit, `automationRunsPerDay` and `globalDailyActivationCap` still apply. Triage is skipped, because the rule already chose the resident and wrote the instruction.
 
 <a id="interruption-score-and-briefs"></a>
 ### Interruption score and briefs

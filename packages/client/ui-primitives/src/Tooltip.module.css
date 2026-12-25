@@ -9,7 +9,7 @@
   width: max-content;
   max-width: min(320px, 50vw);
   padding: 5px 9px;
-  border: 1px solid var(--dsw-alias-tooltip-border, rgb(255 255 255 / 12%));
+  border: 1px solid var(--dsw-alias-tooltip-border);
   border-radius: var(--dsw-radius-6);
   box-shadow: var(--dsw-elevation-md);
   background: var(--dsw-alias-tooltip-bg);
@@ -19,10 +19,11 @@
   white-space: pre-line;
   overflow-wrap: break-word;
   pointer-events: none;
-  animation: tooltip-in var(--dsw-dur-menu-enter, 140ms) var(--dsw-ease-out, ease-out);
+  animation: tooltip-in var(--dsw-dur-menu-enter) var(--dsw-ease-out);
 }
 
-.bubble[data-portal] { z-index: 1100; }
+/* A tooltip names a control that may itself stand on a card, menu, or lightbox, so it is above all of them. */
+.bubble[data-portal] { z-index: 1310; }
 .bubble[data-pinned] { pointer-events: auto; }
 .label { min-width: 0; }
 
@@ -54,7 +55,7 @@
 }
 
 @keyframes tooltip-in {
-  from { opacity: var(--dsw-enter-opacity-from, 0.7); }
+  from { opacity: var(--dsw-enter-opacity-from); }
 }
 
 @media (prefers-reduced-motion: reduce) {

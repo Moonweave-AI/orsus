@@ -2,7 +2,7 @@
   {
     "name": "execute_tool read_file",
     "kind": 0,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000006,
     "end": 1800000000007,
     "status": 2,
@@ -18,29 +18,29 @@
   {
     "name": "chat",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000005,
     "end": 1800000000007,
     "status": 2,
     "attributes": {
-      "dsh.model.failed_attempts": 1,
       "error.type": "session_closed",
       "gen_ai.conversation.id": "s-3",
-      "gen_ai.operation.name": "chat"
+      "gen_ai.operation.name": "chat",
+      "orsus.model.failed_attempts": 1
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": "invoke_agent",
     "start": 1800000000005,
     "end": 1800000000007,
     "status": 2,
     "attributes": {
-      "dsh.step.number": 1,
-      "dsh.turn.number": 1,
       "error.type": "session_closed",
-      "gen_ai.conversation.id": "s-3"
+      "gen_ai.conversation.id": "s-3",
+      "orsus.step.number": 1,
+      "orsus.turn.number": 1
     }
   },
   {
@@ -51,10 +51,10 @@
     "end": 1800000000007,
     "status": 2,
     "attributes": {
-      "dsh.turn.number": 1,
       "error.type": "session_closed",
       "gen_ai.conversation.id": "s-3",
-      "gen_ai.operation.name": "invoke_agent"
+      "gen_ai.operation.name": "invoke_agent",
+      "orsus.turn.number": 1
     }
   },
   {
@@ -65,66 +65,66 @@
     "end": 1800000000021,
     "status": 2,
     "attributes": {
-      "dsh.turn.number": 1,
       "error.type": "turn_replaced",
       "gen_ai.conversation.id": "s-4",
-      "gen_ai.operation.name": "invoke_agent"
+      "gen_ai.operation.name": "invoke_agent",
+      "orsus.turn.number": 1
     }
   },
   {
     "name": "chat",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000022,
     "end": 1800000000023,
     "status": 2,
     "attributes": {
-      "dsh.model.failed_attempts": 0,
       "error.type": "step_replaced",
       "gen_ai.conversation.id": "s-4",
-      "gen_ai.operation.name": "chat"
+      "gen_ai.operation.name": "chat",
+      "orsus.model.failed_attempts": 0
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": "invoke_agent",
     "start": 1800000000022,
     "end": 1800000000023,
     "status": 2,
     "attributes": {
-      "dsh.step.number": 1,
-      "dsh.turn.number": 2,
       "error.type": "step_replaced",
-      "gen_ai.conversation.id": "s-4"
+      "gen_ai.conversation.id": "s-4",
+      "orsus.step.number": 1,
+      "orsus.turn.number": 2
     }
   },
   {
     "name": "chat",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000023,
     "end": 1800000000024,
     "status": 2,
     "attributes": {
-      "dsh.model.failed_attempts": 0,
       "error.type": "turn_error",
       "gen_ai.conversation.id": "s-4",
-      "gen_ai.operation.name": "chat"
+      "gen_ai.operation.name": "chat",
+      "orsus.model.failed_attempts": 0
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": "invoke_agent",
     "start": 1800000000023,
     "end": 1800000000024,
     "status": 2,
     "attributes": {
-      "dsh.step.number": 2,
-      "dsh.turn.number": 2,
       "error.type": "turn_error",
-      "gen_ai.conversation.id": "s-4"
+      "gen_ai.conversation.id": "s-4",
+      "orsus.step.number": 2,
+      "orsus.turn.number": 2
     }
   },
   {
@@ -135,17 +135,17 @@
     "end": 1800000000024,
     "status": 2,
     "attributes": {
-      "dsh.turn.end_reason": "error",
-      "dsh.turn.number": 2,
       "error.type": "turn_error",
       "gen_ai.conversation.id": "s-4",
-      "gen_ai.operation.name": "invoke_agent"
+      "gen_ai.operation.name": "invoke_agent",
+      "orsus.turn.end_reason": "error",
+      "orsus.turn.number": 2
     }
   },
   {
     "name": "chat mock-model-1",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000042,
     "end": 1800000000043,
     "status": 0,
@@ -179,7 +179,7 @@
   {
     "name": "execute_tool read_file",
     "kind": 0,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000044,
     "end": 1800000000046,
     "status": 2,
@@ -193,50 +193,50 @@
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": null,
     "start": 1800000000042,
     "end": 1800000000046,
     "status": 2,
     "attributes": {
-      "dsh.step.number": 1,
-      "dsh.turn.number": 1,
       "error.type": "step_replaced",
-      "gen_ai.conversation.id": "s-6"
+      "gen_ai.conversation.id": "s-6",
+      "orsus.step.number": 1,
+      "orsus.turn.number": 1
     }
   },
   {
     "name": "chat",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000046,
     "end": 1800000000047,
     "status": 2,
     "attributes": {
-      "dsh.model.failed_attempts": 0,
       "error.type": "model_call_failed",
       "gen_ai.conversation.id": "s-6",
-      "gen_ai.operation.name": "chat"
+      "gen_ai.operation.name": "chat",
+      "orsus.model.failed_attempts": 0
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": null,
     "start": 1800000000046,
     "end": 1800000000047,
     "status": 0,
     "attributes": {
-      "dsh.step.number": 2,
-      "dsh.turn.number": 1,
-      "gen_ai.conversation.id": "s-6"
+      "gen_ai.conversation.id": "s-6",
+      "orsus.step.number": 2,
+      "orsus.turn.number": 1
     }
   },
   {
     "name": "execute_tool late_tool",
     "kind": 0,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000049,
     "end": 1800000000050,
     "status": 2,
@@ -252,34 +252,34 @@
   {
     "name": "chat",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000048,
     "end": 1800000000050,
     "status": 2,
     "attributes": {
-      "dsh.model.failed_attempts": 0,
       "error.type": "model_call_failed",
       "gen_ai.conversation.id": "s-6",
-      "gen_ai.operation.name": "chat"
+      "gen_ai.operation.name": "chat",
+      "orsus.model.failed_attempts": 0
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": null,
     "start": 1800000000048,
     "end": 1800000000050,
     "status": 0,
     "attributes": {
-      "dsh.step.number": 3,
-      "dsh.turn.number": 1,
-      "gen_ai.conversation.id": "s-6"
+      "gen_ai.conversation.id": "s-6",
+      "orsus.step.number": 3,
+      "orsus.turn.number": 1
     }
   },
   {
     "name": "chat mock-model-1",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000051,
     "end": 1800000000052,
     "status": 0,
@@ -295,44 +295,44 @@
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": null,
     "start": 1800000000051,
     "end": 1800000000053,
     "status": 0,
     "attributes": {
-      "dsh.step.number": 4,
-      "dsh.turn.number": 1,
-      "gen_ai.conversation.id": "s-6"
+      "gen_ai.conversation.id": "s-6",
+      "orsus.step.number": 4,
+      "orsus.turn.number": 1
     }
   },
   {
     "name": "chat",
     "kind": 2,
-    "parent": "dsh.agent.step",
+    "parent": "orsus.agent.step",
     "start": 1800000000034,
     "end": 1800000000034,
     "status": 2,
     "attributes": {
-      "dsh.model.failed_attempts": 0,
       "error.type": "session_closed",
       "gen_ai.conversation.id": "s-5",
-      "gen_ai.operation.name": "chat"
+      "gen_ai.operation.name": "chat",
+      "orsus.model.failed_attempts": 0
     }
   },
   {
-    "name": "dsh.agent.step",
+    "name": "orsus.agent.step",
     "kind": 0,
     "parent": "invoke_agent",
     "start": 1800000000034,
     "end": 1800000000034,
     "status": 2,
     "attributes": {
-      "dsh.step.number": 1,
-      "dsh.turn.number": 1,
       "error.type": "session_closed",
-      "gen_ai.conversation.id": "s-5"
+      "gen_ai.conversation.id": "s-5",
+      "orsus.step.number": 1,
+      "orsus.turn.number": 1
     }
   },
   {
@@ -343,10 +343,10 @@
     "end": 1800000000034,
     "status": 2,
     "attributes": {
-      "dsh.turn.number": 1,
       "error.type": "session_closed",
       "gen_ai.conversation.id": "s-5",
-      "gen_ai.operation.name": "invoke_agent"
+      "gen_ai.operation.name": "invoke_agent",
+      "orsus.turn.number": 1
     }
   }
 ]

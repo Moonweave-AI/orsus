@@ -2,8 +2,8 @@
 import type { ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  Button, IconBrowseOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Input, Menu,
-  MenuItemButton, Modal, Sheet, Tag, Tooltip,
+  Button, EmptyState, ErrorState, Checkbox, IconBrowseOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Input, Menu,
+  MenuItemButton, Modal, Sheet, Skeleton, Tag, Tooltip,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { ManagedAgentPreset, ManagedAgentTool } from '@moonweaveai/orsus-agent-preset-registry/types'
@@ -149,21 +149,34 @@ export function AgentPresetSection({
   const creatorButton = creator === undefined
     ? null
     : (
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         className={css.creatorButton}
+        icon={<IconPlusOutlineRegular size={14} />}
         disabled={state.saving}
         onClick={() => { closeSettings(); creator() }}
       >
-        <IconPlusOutlineRegular size={14} />
         {t('creatorDraft')}
-      </button>
+      </Button>
     )
+  // With no roster to keep on screen, a failed read is the whole section.
+  const unread = state.status === 'error' && state.rows.length === 0
+  const nothingListed = state.status === 'ready' && managed === undefined && creator === undefined
+    && !state.rows.some(row => developerTools || !requiresCodingTools(row))
   return <section className={css.section} data-full-page={fullPage || undefined}>
     {!fullPage && <h2 className={css.title}>{t('nav')}</h2>}
-    <p className={css.intro}>{t('sectionIntro')}</p>
-    {state.error === null ? null : <p className={css.error} role="alert">{state.error}</p>}
-    {([true, false] as const).map((builtIn) => {
+    {!fullPage && <p className={css.intro}>{t('sectionIntro')}</p>}
+    {unread ? <ErrorState title={t('loadFailedTitle')} desc={t('loadFailedBody', { error: state.error ?? '' })} retryLabel={t('retry')}
+      onRetry={() => { void load() }} />
+      : state.error === null ? null : <p className={css.error} role="alert">{state.error}</p>}
+    {state.status === 'error' && !unread ? <Button variant="secondary" size="sm" onClick={() => { void load() }}>{t('retry')}</Button> : null}
+    {nothingListed && <EmptyState illustration="agents" title={t('emptyTitle')} body={t('emptyBody')} />}
+    {(state.status === 'idle' || state.status === 'loading') && state.rows.length === 0 ? <div className={css.loading} role="status">
+      <span className={css.srOnly}>{t('loadingPresets')}</span>
+      {[0, 1, 2].map(row => <Skeleton key={row} height={32} width="100%" />)}
+    </div> : null}
+    {!unread && ([true, false] as const).map((builtIn) => {
       const rows = state.rows.filter(row => isBuiltInPreset(row) === builtIn
         && (developerTools || !requiresCodingTools(row)))
       const entry = builtIn ? null : creatorButton
@@ -197,9 +210,10 @@ export function AgentPresetSection({
                     {row.broken === undefined ? null : <span className={css.brokenBadge}>
                       {t('brokenBadge')}<span className={css.brokenTip} aria-hidden="true">{row.broken}</span>
                     </span>}
-                    <Tag tone={row.isDefault ? 'solid' : 'outline'}>
+                    {/* On the full page the group heading already names the origin. */}
+                    {fullPage && !row.isDefault ? null : <Tag tone={row.isDefault ? 'solid' : 'outline'}>
                       {row.isDefault ? t('inUse') : t(builtIn ? 'builtInGroup' : 'customGroup')}
-                    </Tag>
+                    </Tag>}
                   </span>
                   <code className={css.cardId} title={row.id}>{row.id}</code>
                 </span>
@@ -208,16 +222,14 @@ export function AgentPresetSection({
               </button>
               <div className={css.cardFoot}>
                 {help === undefined ? null : <div className={css.cardHelp}>
-                  <Button variant="ghost" className={css.helpButton} aria-label={`${t('modeExplanation')}: ${display.name}`}
+                  <Button variant="ghost" size="xs" aria-label={`${t('modeExplanation')}: ${display.name}`}
                     onClick={() => { setGuide({ content: help, page: 'explanation' }) }}>{t('modeExplanation')}</Button>
-                  <Button variant="ghost" className={css.helpButton} aria-label={`${t('howToUse')}: ${display.name}`}
+                  <Button variant="ghost" size="xs" aria-label={`${t('howToUse')}: ${display.name}`}
                     onClick={() => { setGuide({ content: help, page: 'usage' }) }}>{t('howToUse')}</Button>
                 </div>}
-                {!fullPage ? <button type="button" className={css.iconButton} data-tip={t('view')} aria-label={`${t('view')}: ${display.name}`}
-                  onClick={(event) => { viewTrigger.current = event.currentTarget; void view(row.id) }}>
-                  <IconBrowseOutlineRegular />
-                </button> : <Menu open={actionMenu === row.id} align="end" portal autoFocus onClose={() => { setActionMenu(null) }}
-                  anchor={<button type="button" className={css.iconButton} aria-label={t('presetActions', { name: display.name })}
+                {!fullPage ? <Button variant="ghost" size="xs" icon={<IconBrowseOutlineRegular />} title={t('view')} aria-label={`${t('view')}: ${display.name}`}
+                  onClick={(event) => { viewTrigger.current = event.currentTarget; void view(row.id) }} /> : <Menu open={actionMenu === row.id} align="end" portal autoFocus onClose={() => { setActionMenu(null) }}
+                  anchor={<Button variant="ghost" size="xs" icon={<IconEllipsisOutlineRegular aria-hidden="true" />} aria-label={t('presetActions', { name: display.name })}
                     aria-haspopup="menu" aria-expanded={actionMenu === row.id}
                     onClick={(event) => {
                       menuTrigger.current = event.currentTarget
@@ -229,7 +241,7 @@ export function AgentPresetSection({
                         menuTrigger.current = event.currentTarget
                         setActionMenu(row.id)
                       }
-                    }}><IconEllipsisOutlineRegular aria-hidden="true" /></button>}>
+                    }} />}>
                   <MenuItemButton disabled={row.isDefault || row.broken !== undefined || state.saving}
                     onSelect={() => { setActionMenu(null); void makeDefault(row.id) }}>{t('setDefault')}</MenuItemButton>
                   {(owned !== undefined || creator !== undefined) && row.broken === undefined && <MenuItemButton
@@ -265,7 +277,7 @@ export function AgentPresetSection({
     <Sheet open={draft !== null} className={css.presetSheet as string} onClose={() => { if (!writing) setDraft(null) }}
       closeLabel={t('close')} title={t(draft?.preset.id === undefined ? 'newPreset' : 'editManaged')} footer={<>
         <Button variant="ghost" disabled={writing} onClick={() => { setDraft(null) }}>{t('cancel')}</Button>
-        <Button variant={draft?.direct === undefined ? 'accent' : 'primary'} disabled={writing || draft?.preset.name.trim() === ''}
+        <Button variant="primary" disabled={writing || draft?.preset.name.trim() === ''}
           onClick={saveDraft}>{t(draft?.direct === undefined ? 'reviewPreset' : 'savePreset')}</Button>
       </>}>
       {draft && <div className={css.authoringForm}>
@@ -285,20 +297,18 @@ export function AgentPresetSection({
         <p>{t(draft.direct === undefined ? 'reviewPresetDescription' : 'instructionsDescription')}</p>
         {draft.direct !== undefined && <fieldset className={css.tools} disabled={writing}>
           <legend>{t('presetTools')}</legend>
-          {MANAGED_TOOLS.map(tool => <label key={tool}>
-            <input type="checkbox" checked={draft.preset.tools.includes(tool)} onChange={(event) => {
-              const tools = event.target.checked ? [...draft.preset.tools, tool] : draft.preset.tools.filter(value => value !== tool)
-              setDraft({ ...draft, preset: { ...draft.preset, tools } })
-            }} />{t(`presetTool.${tool}`)}
-          </label>)}
+          {MANAGED_TOOLS.map(tool => <Checkbox key={tool} label={t(`presetTool.${tool}`)} checked={draft.preset.tools.includes(tool)} onChange={(checked) => {
+            const tools = checked ? [...draft.preset.tools, tool] : draft.preset.tools.filter(value => value !== tool)
+            setDraft({ ...draft, preset: { ...draft.preset, tools } })
+          }} />)}
           <p>{t('presetDefaults')}</p>
         </fieldset>}
       </div>}
     </Sheet>
     <Modal open={deleting !== undefined} onClose={closeDelete} closeLabel={t('close')}
       title={t('deletePreset')} footer={<>
-        <Button variant="outline" autoFocus disabled={writing} onClick={closeDelete}>{t('close')}</Button>
-        <Button variant="accent" disabled={writing} onClick={() => {
+        <Button variant="ghost" autoFocus disabled={writing} onClick={closeDelete}>{t('close')}</Button>
+        <Button variant={deleteTarget?.direct === undefined ? 'primary' : 'danger-solid'} disabled={writing} onClick={() => {
           if (deleting === undefined) return
           const direct = deleteTarget?.direct
           if (direct === undefined) beginAuthoring('delete', deleting.id)
@@ -320,7 +330,7 @@ export function AgentPresetSection({
         } else trapPresetReaderTab(event)
       }}
       title={viewed === null ? '' : `${t('view')} · ${viewedTitle}`} className={css.dialog as string}
-      footer={<Button variant="outline" autoFocus onClick={closeViewer}>{t('close')}</Button>}>
+      footer={<Button variant="ghost" autoFocus onClick={closeViewer}>{t('close')}</Button>}>
       {viewed === null ? null : <pre className={css.viewerCode}>{viewed.content}</pre>}
     </Modal>
   </section>

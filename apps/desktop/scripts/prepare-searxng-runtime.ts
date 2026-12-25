@@ -9,10 +9,14 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { mkdtemp, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { x as extractTar } from 'tar'
 
 /** SearXNG commit installed beside primary-runtime. */
-const SEARXNG_COMMIT = '10db664f14bc34565d4fd6ca6d846b6f932976aa'
+export const SEARXNG_COMMIT = '10db664f14bc34565d4fd6ca6d846b6f932976aa'
+
+/** Exact versions and checksums of SearXNG's direct and indirect dependencies. */
+const SEARXNG_REQUIREMENTS = fileURLToPath(new URL('searxng-requirements.txt', import.meta.url))
 
 const SEARXNG_ARCHIVE_URL = `https://github.com/searxng/searxng/archive/${SEARXNG_COMMIT}.tar.gz`
 
@@ -99,7 +103,7 @@ export function patchSearxngCrossPlatform(searxDirectory: string): void {
  * Install SearXNG into `<runtime>/searxng/packages` when that tree is absent.
  * A runtime built for another platform is left untouched because its interpreter cannot run here.
  * SearXNG's setup imports the package before its dependencies exist, so this copies the
- * package tree after installing the pinned requirements into the target directory.
+ * package tree after installing the versions locked in searxng-requirements.txt into the target directory.
  * A frozen version module keeps later imports from reading git metadata.
  * @param runtimeRoot - directory that contains `primary-runtime`.
  * @param platform - platform recorded for that runtime.
@@ -121,13 +125,12 @@ export async function prepareSearxngRuntime(runtimeRoot: string, platform: NodeJ
   try {
     const archivePath = await downloadSearxngArchive(archiveCache)
     await extractTar({ file: archivePath, cwd: source, strip: 1 })
-    const requirements = join(source, 'requirements.txt')
+    const install = (binaries: string): Promise<void> => run(python, ['-B', '-m', 'pip', 'install', '--disable-pip-version-check',
+      binaries, '--target', packages, '--require-hashes', '-r', SEARXNG_REQUIREMENTS], baseEnv)
     try {
-      await run(python, ['-B', '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:',
-        '--target', packages, '-r', requirements], baseEnv)
+      await install('--only-binary=:all:')
     } catch {
-      await run(python, ['-B', '-m', 'pip', 'install', '--disable-pip-version-check', '--prefer-binary',
-        '--target', packages, '-r', requirements], baseEnv)
+      await install('--prefer-binary')
     }
     writeFileSync(join(source, 'searx', 'version_frozen.py'), [
       'VERSION_STRING = "1.0.0"',

@@ -82,6 +82,20 @@ function firstClause(text: string, maxChars = 36): string {
   return `${clause.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
 }
 
+/** The optional identity fields a wave task passes on to the member it spawns. */
+function memberIdentityOf(spec: SwarmWaveTaskInput) {
+  return {
+    ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
+    ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
+    ...spec.roleTitle === undefined ? {} : { roleTitle: spec.roleTitle },
+    ...spec.teamId === undefined ? {} : { teamId: spec.teamId },
+    ...spec.teamName === undefined ? {} : { teamName: spec.teamName },
+    ...spec.ownerId === undefined ? {} : { ownerId: spec.ownerId },
+    ...spec.avatarSeed === undefined ? {} : { avatarSeed: spec.avatarSeed },
+    ...spec.model === undefined ? {} : { model: spec.model },
+  }
+}
+
 /** Compute a concise display title for a wave task card and its worker trace span. */
 function conciseWaveTitle(spec: SwarmWaveTaskInput): string {
   const explicit = spec.title?.trim()
@@ -451,14 +465,7 @@ export class TeamSwarmCoordinator {
     const planned = this.roster.planSpawnIdentity(root, {
       requestedName: desiredName,
       description: roleDescription,
-      ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
-      ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
-      ...spec.roleTitle === undefined ? {} : { roleTitle: spec.roleTitle },
-      ...spec.teamId === undefined ? {} : { teamId: spec.teamId },
-      ...spec.teamName === undefined ? {} : { teamName: spec.teamName },
-      ...spec.ownerId === undefined ? {} : { ownerId: spec.ownerId },
-      ...spec.avatarSeed === undefined ? {} : { avatarSeed: spec.avatarSeed },
-      ...spec.model === undefined ? {} : { model: spec.model },
+      ...memberIdentityOf(spec),
     }, undefined, extraMembers, existingNames, extraResidents)
     return {
       existingMember: undefined,
@@ -652,14 +659,7 @@ export class TeamSwarmCoordinator {
             prompt: [{ type: 'text', text: promptText }],
             context: contextMode,
             provider,
-            ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
-            ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
-            ...spec.roleTitle === undefined ? {} : { roleTitle: spec.roleTitle },
-            ...spec.teamId === undefined ? {} : { teamId: spec.teamId },
-            ...spec.teamName === undefined ? {} : { teamName: spec.teamName },
-            ...spec.ownerId === undefined ? {} : { ownerId: spec.ownerId },
-            ...spec.avatarSeed === undefined ? {} : { avatarSeed: spec.avatarSeed },
-            ...spec.model === undefined ? {} : { model: spec.model },
+            ...memberIdentityOf(spec),
             signal: request.signal,
           })
           spawnedMembers.push(spawned.member)

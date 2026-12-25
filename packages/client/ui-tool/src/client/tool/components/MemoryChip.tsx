@@ -1,8 +1,8 @@
 /** Quiet inline Memory chip deep-linking to Memory Studio from settled recall/remember results. */
 
 import type { KeyboardEvent, MouseEvent } from 'react'
-import {
-  IconDatabaseOutlineRegular, IconRightUpOutlineRegular, IconSparkleRegular,
+import { Button,
+  IconDatabaseOutlineMedium, IconSparkleRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
@@ -54,27 +54,24 @@ export function MemoryChip({ model, tm, onOpen }: MemoryChipProps) {
 
   return (
     <div className={css.wrap} data-memory-chip-container>
-      <button
-        type="button"
+      <Button variant="ghost" size="xs"
         className={css.chip}
         data-memory-chip={model.kind}
         data-memory-fact-id={target.factId}
         data-memory-fact-ids={target.factIds.join(',')}
-        aria-label={tm('chip.openMemoryAria', { label })}
-        title={label}
+        // A recall chip is named by its own text; a saved-fact chip also says where it opens.
+        aria-label={model.kind === 'recall' ? undefined : tm('chip.openMemoryAria', { label })}
+        title={tm('chip.openMemoryAria', { label })}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
       >
         <span className={css.icon} aria-hidden="true">
           {model.kind === 'recall'
-            ? <IconDatabaseOutlineRegular size={12} />
+            ? <IconDatabaseOutlineMedium size={12} />
             : <IconSparkleRegular size={12} />}
         </span>
         <span className={css.label}>{label}</span>
-        <span className={css.arrow} aria-hidden="true">
-          <IconRightUpOutlineRegular size={11} />
-        </span>
-      </button>
+      </Button>
     </div>
   )
 }

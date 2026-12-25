@@ -16,6 +16,7 @@ import type { ConfinedArgv, SandboxExecutionPolicy, SandboxMode, SandboxPolicy }
 import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
 import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import * as toolSkill from '@moonweaveai/orsus-tool-skill'
+import { observeHostSandboxModes } from '../src/confinement.ts'
 import { resolveScripts } from '../src/script.ts'
 
 const tempDirs: string[] = []
@@ -69,7 +70,7 @@ function wrapRuntime(runtime: SubprocessRuntime): SubprocessRuntime {
 }
 
 async function tempDir(): Promise<string> {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'dsh-skill-script-')))
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'orsus-skill-script-')))
   tempDirs.push(dir)
   return dir
 }
@@ -176,7 +177,7 @@ async function mount(
   await ctx.plugin(SkillRegistry)
   ctx.skills.registerReviewAuthority({ confirm: () => ({ kind: 'human', via: 'command', sessionId: 's1', commandId: 'cmd-1' }) })
   await ctx.plugin(SkillFileSystem, {
-    dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
+    orsusHome: join(home, '.orsus'), agentsHome: join(home, '.agents'), watch: false, includeDefaultRoots: false,
     customSkillDirs: [owner], thirdPartySkillDirs: [third],
   })
   const confined: Mounted['confined'] = []
@@ -707,5 +708,18 @@ describe('resolveScripts', () => {
     expect(() => resolveScripts({ enabled: true, maxOutputBytes: -1 })).toThrow('scripts.maxOutputBytes')
     expect(() => resolveScripts({ enabled: true, interpreters: { py: ['python3'] } })).toThrow('lowercase extension')
     expect(() => resolveScripts({ enabled: true, interpreters: { '.py': [] } })).toThrow('needs a program')
+  })
+})
+
+describe('observeHostSandboxModes', () => {
+  it('registers the sandbox mode projection once per context', async () => {
+    const ctx = new Context()
+    const register = vi.fn(() => () => {})
+    ctx.provide('sessionProjections' as never, { register, stateOf: () => undefined } as never)
+    observeHostSandboxModes(ctx)
+    observeHostSandboxModes(ctx)
+    await vi.waitFor(() => { expect(register).toHaveBeenCalled() })
+    expect(register).toHaveBeenCalledOnce()
+    await ctx.fiber.dispose()
   })
 })

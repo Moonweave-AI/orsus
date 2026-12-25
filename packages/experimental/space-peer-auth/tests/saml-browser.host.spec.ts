@@ -62,7 +62,7 @@ async function boot(metadataUrl?: string, basePath = '/') {
     const response = await post('start', { spaceId: space.id, verifier })
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(response.headers.get('set-cookie')).toMatch(/^__Host-dsh-saml-.+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=None$/)
+    expect(response.headers.get('set-cookie')).toMatch(/^__Host-orsus-saml-.+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=None$/)
     const { url } = await response.json() as { url?: unknown }
     expect(typeof url).toBe('string')
     const cookie = response.headers.get('set-cookie')?.split(';')[0]

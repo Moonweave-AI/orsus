@@ -1,13 +1,50 @@
 /** Day arithmetic, grouping, and recurrence of the work pages. */
 import { describe, expect, it } from 'vitest'
 import { dayOf, dueOn, formatDay, liveTasks, monthGrid, occursOn, shiftMonth, weekStartOf } from '../src/client/model.ts'
-import { buildModel, displayBlockTitle, storeResultError } from '../src/client/projects/model.tsx'
-import { block, milestone, stateOf, t, task, TODAY } from './support.client.ts'
+import { buildModel, displayBlockTitle, personFace, storeResultError } from '../src/client/projects/model.tsx'
+import { block, milestone, project, stateOf, t, task, TODAY } from './support.client.ts'
 
 const ready = <T>(items: readonly T[]) => ({ status: 'ready' as const, items })
 
 // 20_800 is 2026-12-14, a Monday.
 describe('work model', () => {
+  it('lists projects in creation order, keeping records without a creation time first', () => {
+    const state = stateOf({ project: { status: 'ready', items: [
+      project({ id: 'late' as never, createdAt: 2 }), project({ id: 'early' as never, createdAt: 1 }), project({ id: 'old' as never }),
+    ] } })
+    const model = buildModel(state, TODAY, async () => ({ ok: true, value: null, id: 'a1' as never, patches: [] }), t, 'en', {
+      activity: async () => ({ ok: true as const, value: { items: [], nextCursor: null } }),
+      undo: async () => ({ ok: true as const, value: null, id: 'a1' as never, patches: [] }),
+      openInboxItem: () => {},
+      openProjects: () => {},
+      openCalendar: () => {},
+      openDoc: () => {},
+      openAgentSettings: () => {},
+      openTaskSession: () => {},
+      weekStartsOnSunday: false,
+    })
+    expect(model.projects.map(item => item.id)).toEqual(['old', 'early', 'late'])
+  })
+
+  it('lists tasks in creation order, older records by creation day and then numbered key', () => {
+    const state = stateOf({ task: ready([
+      task({ id: 'CAN-9' as never, createdAt: 2 }), task({ id: 'CAN-139' as never, createdAt: 3 }), task({ id: 'CAN-10' as never, created: TODAY }),
+      task({ id: 'CAN-2' as never, created: TODAY }), task({ id: 'CAN-30' as never, created: TODAY - 1 }),
+    ]) })
+    const model = buildModel(state, TODAY, async () => ({ ok: true, value: null, id: 'a1' as never, patches: [] }), t, 'en', {
+      activity: async () => ({ ok: true as const, value: { items: [], nextCursor: null } }),
+      undo: async () => ({ ok: true as const, value: null, id: 'a1' as never, patches: [] }),
+      openInboxItem: () => {},
+      openProjects: () => {},
+      openCalendar: () => {},
+      openDoc: () => {},
+      openAgentSettings: () => {},
+      openTaskSession: () => {},
+      weekStartsOnSunday: false,
+    })
+    expect(model.tasks.map(item => item.id)).toEqual(['CAN-30', 'CAN-2', 'CAN-10', 'CAN-9', 'CAN-139'])
+  })
+
   it('maps timestamps to UTC days and formats them', () => {
     expect(dayOf(TODAY * 86_400_000 + 5)).toBe(TODAY)
     expect(formatDay(TODAY, 'en', { day: 'numeric', month: 'short' })).toBe('Dec 14')
@@ -124,5 +161,14 @@ describe('work model', () => {
     // displayBlockTitle falls back cleanly even for raw Block objects.
     expect(displayBlockTitle({ title: [`${agentUuid}: 测试`, `${agentUuid}: 测试`], kind: 'run', sessionTitle: '真实会话' })).toBe('真实会话')
     expect(displayBlockTitle({ title: [`${agentUuid}: 测试`, `${agentUuid}: 测试`], kind: 'run' })).toBe('测试')
+  })
+})
+
+describe('person face', () => {
+  it('shows an unknown person by id as a human, and a known one with its picture', () => {
+    const name = () => 'Ada'
+    expect(personFace('ghost', undefined, name)).toEqual({ id: 'ghost', name: 'ghost', kind: 'human' })
+    expect(personFace('p-ada', { id: 'p-ada', kind: 'agent', name: 'Ada', avatar: 'a.png' } as never, name))
+      .toEqual({ id: 'p-ada', name: 'Ada', kind: 'agent', avatar: 'a.png' })
   })
 })

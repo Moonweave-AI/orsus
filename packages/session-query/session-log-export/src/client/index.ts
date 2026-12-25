@@ -10,6 +10,7 @@ import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-message-feedback/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { SessionLogDownloadController } from './controller.ts'
+import { SessionLogDownloadOverlay, type SessionLogDownloadOverlayInjected } from './Dialog.tsx'
 import {
   SessionLogDownloadHeaderAction, SessionLogDownloadMenuItems,
   type SessionLogDownloadHeaderInjected, type SessionLogDownloadMenuItemInjected,
@@ -52,7 +53,9 @@ export function apply(ctx: ClientContext): void {
     if (commandName === 'export' && result.kind === 'success') void controller.download(sessionId)
   })
   const mergedInMenu = createSnapshotStore(false)
+  const overlayMounted = createSnapshotStore(false)
   const request = (sessionId: SessionId) => controller.download(sessionId)
+  const dismiss = (sessionId: SessionId) => { controller.dismiss(sessionId) }
   // The feedback plugin can unload between the menu render and this click.
   const openFeedback = (sessionId: SessionId) => { ctx.get('feedbackUi')?.openSession(sessionId) }
   ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
@@ -60,16 +63,32 @@ export function apply(ctx: ClientContext): void {
     id: 'session-log-download',
     locale: NS,
     inject: (): SessionLogDownloadHeaderInjected => ({
-      hooks: { sessionLogDownload: controller.store, feedbackAvailable, mergedInMenu },
+      hooks: { sessionLogDownload: controller.store, feedbackAvailable, mergedInMenu, overlayMounted },
       request,
-      dismiss: (sessionId: SessionId) => { controller.dismiss(sessionId) },
+      dismiss,
       openFeedback,
     }),
   }, SessionLogDownloadHeaderAction))
-  ctx.slots.inject('conversation.session.header.menu.item', () => {
+  ctx.slots.inject('shell.overlay', () => {
+    overlayMounted.set(true)
+    const dispose = ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'session-log-download.overlay',
+      locale: NS,
+      inject: (): SessionLogDownloadOverlayInjected => ({
+        hooks: { sessionLogDownload: controller.store },
+        dismiss,
+      }),
+    }, SessionLogDownloadOverlay)
+    return () => {
+      dispose()
+      overlayMounted.set(false)
+    }
+  })
+  ctx.slots.inject('sidebar.workspaces.session.menu.item', () => {
     mergedInMenu.set(true)
     const dispose = ctx.slots.register({
-      name: 'conversation.session.header.menu.item',
+      name: 'sidebar.workspaces.session.menu.item',
       id: 'session-log-download',
       order: 480,
       locale: NS,
@@ -86,5 +105,8 @@ export function apply(ctx: ClientContext): void {
   })
 }
 
-export type { SessionLogDownloadDialogInjected, SessionLogDownloadDialogProps } from './Dialog.tsx'
+export type {
+  SessionLogDownloadDialogInjected, SessionLogDownloadDialogProps,
+  SessionLogDownloadOverlayInjected, SessionLogDownloadOverlayProps,
+} from './Dialog.tsx'
 export type { SessionLogDownloadMenuItemInjected, SessionLogDownloadMenuItemsProps } from './HeaderAction.tsx'

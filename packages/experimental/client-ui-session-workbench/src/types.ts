@@ -60,9 +60,9 @@ export type WorkbenchEnvironmentListResponse =
 /** JSON response body for `GET /api/workbench.environment.read`. */
 export type WorkbenchEnvironmentReadResponse =
   | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly error: string }
+  | { readonly ok: false; readonly error: string; readonly code?: 'file-too-large' }
 
-/** One changed or untracked file entry in a Git working tree. */
+/** One changed or untracked file entry in a Git working tree; paths are relative to the Session's workspace folder. */
 export interface WorkbenchGitFileEntry {
   readonly path: string
   readonly oldPath?: string
@@ -131,3 +131,53 @@ export interface WorkbenchGitActRequest {
 export type WorkbenchGitActResponse =
   | { readonly ok: true }
   | { readonly ok: false; readonly error: string }
+
+/** Bounds on the unsaved file edits a browser keeps. */
+export interface DraftLimits {
+  /** Most files with stored unsaved edits. */
+  readonly maxFiles: number
+  /** Most bytes of browser storage those edits may take. */
+  readonly maxBytes: number
+}
+
+/** One local branch offered for a worktree. */
+export interface WorkbenchBranch {
+  readonly name: string
+  /** Set when the branch is checked out somewhere the Session cannot join. */
+  readonly checkedOutElsewhere?: boolean
+}
+
+/** `GET /api/workbench.worktree` */
+export type WorkbenchWorktreeState =
+  | {
+    readonly ok: true
+    /** The branch of the worktree the Session works in; absent in the project folder. */
+    readonly current?: { readonly branch: string; readonly path: string }
+    readonly branches: readonly WorkbenchBranch[]
+  }
+  | { readonly ok: false; readonly code: string; readonly detail: string }
+
+/** `POST /api/workbench.worktree` */
+export type WorkbenchWorktreeRequest =
+  | {
+    readonly sessionId: string
+    readonly action: 'open'
+    readonly branch: string
+    readonly create: boolean
+    /** Session whose current files the new branch's worktree receives as uncommitted changes; needs `create`. */
+    readonly carryFrom?: string
+  }
+  | { readonly sessionId: string; readonly action: 'leave' }
+  | { readonly sessionId: string; readonly action: 'remove'; readonly confirm?: boolean }
+
+/** Answer to a {@link WorkbenchWorktreeRequest}. */
+export type WorkbenchWorktreeResult =
+  | { readonly ok: true }
+  | {
+    readonly ok: false
+    readonly code: string
+    readonly detail: string
+    /** Set with `needs-confirmation`: what removing the folder would leave behind or delete. */
+    readonly unpushed?: number
+    readonly ignored?: readonly string[]
+  }

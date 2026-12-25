@@ -2,20 +2,21 @@
 
 .card {
   /* The overlay anchor is a zero-height strip on the composer card's top
-     edge; entries float themselves above it (same rule as MenuView). */
+     edge, inside its border; entries float themselves above it and reach over
+     the border on both sides (same rule as MenuView). */
   position: absolute;
-  bottom: calc(100% + 4px);
-  left: 0;
-  right: 0;
+  bottom: calc(100% + 4px + var(--dsw-border-width));
+  left: calc(-1 * var(--dsw-border-width));
+  right: calc(-1 * var(--dsw-border-width));
   box-sizing: border-box;
   z-index: 100;
   padding: 4px;
   display: flex;
   flex-direction: column;
   min-width: min(220px, 100%);
-  /* Never wider than the composer card (the overlay anchor's width): long
-     rows truncate instead of pushing the card past the composer's edge. */
-  max-width: 100%;
+  /* Never wider than the composer card (the overlay anchor and the border on
+     both sides): long rows truncate instead of pushing past the composer's edge. */
+  max-width: calc(100% + 2 * var(--dsw-border-width));
   /* Height cap: the 320px design maximum, clamped at runtime to the space
    * above the composer (inline max-height set in PopupSelectView.tsx). */
   max-height: 320px;
@@ -25,7 +26,7 @@
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  --dsw-elevation-stroke-color: var(--dsw-border-subtle);
   box-shadow: var(--dsw-elevation-prominent);
   outline: none;
 }
@@ -41,15 +42,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 7px;
-  border-radius: var(--dsw-radius-md);
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-8);
   cursor: pointer;
-  font-size: 12px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-1);
 }
 
 .rowActive {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
 }
 
 .label {
@@ -71,18 +72,17 @@
   flex: none;
   align-self: flex-start;
   margin-top: -1px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 8px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-11);
   line-height: 10px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
+  font-weight: 500;
 }
 
 .detail {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-11);
+  color: var(--dsw-text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -92,7 +92,7 @@
   display: inline-flex;
   flex: none;
   margin-left: auto;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
 }
 
 .check svg {
@@ -102,18 +102,18 @@
 
 .status {
   padding: 7px 8px;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-3);
 }
 
 .search {
   margin: 2px 2px 3px;
-  padding: 5px 7px;
-  border: 0.5px solid transparent;
-  border-radius: var(--dsw-radius-md);
+  padding: 6px 8px;
+  border: var(--dsw-border-width) solid transparent;
+  border-radius: var(--dsw-radius-8);
   background: transparent;
-  font-size: 12px;
-  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-1);
   outline: none;
 }
 
@@ -121,23 +121,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 7px;
-  font-size: 11px;
-  color: var(--dsw-alias-state-error-primary);
+  padding: 6px 8px;
+  font-size: var(--dsw-font-size-11);
+  color: var(--dsw-danger-fg);
 }
 
 .errorText {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.retry {
-  padding: 2px 7px;
-  border: 0.5px solid var(--dsw-alias-border-inverted);
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  font-size: 11px;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
 }

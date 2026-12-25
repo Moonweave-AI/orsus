@@ -11,7 +11,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import ts from 'typescript'
 import { afterAll, describe, expect, it } from 'vitest'
-import { collectPackageSources, EventRelationCollector, withMemoizedFileSystemProbes } from './gen-doc-graphs.ts'
+import {
+  collectPackageSources,
+  createEventRelationProject,
+  EventRelationCollector,
+  withMemoizedFileSystemProbes,
+} from './gen-doc-graphs.ts'
 import { TypeScriptProject } from './ts-project.ts'
 
 const FIXTURE: Record<string, string> = {
@@ -25,7 +30,8 @@ const FIXTURE: Record<string, string> = {
       skipLibCheck: true,
       types: [],
     },
-    include: ['vendor/**/*.ts', 'packages/**/*.ts'],
+    include: ['vendor/**/*.ts', 'packages/**/*.ts', 'scripts/check.ts'],
+    exclude: ['packages/fix/pkgd/src/indirect.ts'],
   }),
   'vendor/cordis/src/context.ts': 'export class Context { private brand!: void }\n',
   'vendor/cordis/src/events.ts': [
@@ -63,6 +69,23 @@ const FIXTURE: Record<string, string> = {
   'packages/fix/pkgc/src/helper.ts':
     "function scriptFire(args: [string]): void { void gEvents.dispatch('emit', args) }\n",
   'packages/fix/pkgc/src/caller.ts': "scriptFire(['pkgc/script-event'])\n",
+  'scripts/check.ts': [
+    "import './globals.ts'",
+    "import './unrelated-dependency.ts'",
+    "import '../packages/fix/pkgd/src/indirect.ts'",
+    '',
+  ].join('\n'),
+  'scripts/unrelated-dependency.ts': 'export const fixture = true\n',
+  'scripts/globals.ts': [
+    "import type { EventsService } from '../vendor/cordis/src/events.ts'",
+    'declare global { const checkEvents: EventsService }',
+    '',
+  ].join('\n'),
+  'packages/fix/pkgd/src/indirect.ts': [
+    'export {}',
+    "void checkEvents.dispatch('emit', ['pkgd/indirect-event'])",
+    '',
+  ].join('\n'),
 }
 
 const root = mkdtempSync(join(tmpdir(), 'gen-doc-graphs-'))
@@ -97,6 +120,15 @@ describe('event relation call-site indexing', () => {
     // proof would index helper.ts only and lose the caller.ts call site.
     expect(dispatchersOf(['pkgc'], 'pkgc/script-event')).toEqual(['pkgc'])
   })
+})
+
+it('binds indirectly loaded package sources and their augmentations without binding the test entry', () => {
+  const focused = createEventRelationProject(root)
+  const relations = new EventRelationCollector(focused, collectPackageSources(focused)).collect()
+  expect([...(relations.get('pkgd/indirect-event')?.dispatchers.keys() ?? [])]).toEqual(['pkgd'])
+  expect(focused.program.getSourceFile(join(root, 'scripts/globals.ts').replaceAll('\\', '/'))).toBeDefined()
+  expect(focused.program.getSourceFile(join(root, 'scripts/check.ts').replaceAll('\\', '/'))).toBeUndefined()
+  expect(focused.program.getSourceFile(join(root, 'scripts/unrelated-dependency.ts').replaceAll('\\', '/'))).toBeUndefined()
 })
 
 describe('memoized filesystem probes', () => {

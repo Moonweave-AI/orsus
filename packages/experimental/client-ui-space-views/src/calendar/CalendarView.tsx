@@ -11,6 +11,16 @@ import {
   type CalendarBuckets, type CalendarDay, type CalendarEntry, type CalendarMode, type CalendarModel,
 } from './model.ts'
 import css from './CalendarView.module.css'
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  IconChevronLeftOutlineRegular,
+  IconChevronRightOutlineRegular,
+  isComposingKey,
+  Tag,
+} from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Containers narrower than this many pixels draw the agenda list instead of the grid. */
 export const CALENDAR_COMPACT_WIDTH = 520
@@ -212,33 +222,36 @@ function CalendarBody({
   return (
     <section ref={setRoot} className={css.calendar} aria-label={t('calendar.label')} aria-busy={loading && !error && model.problem === null} data-compact={compact}>
       <div className={css.toolbar}>
-        <p className={css.status} role="status">{status}</p>
+        <p className={blocked === null ? css.status : css.srOnly} role="status">{status}</p>
         {ready
           ? (
             <div className={css.controls}>
-              <button type="button" className={css.iconButton} aria-label={t(`calendar.previous.${mode}`)} onClick={() => { step(-1) }}>
-                <IconChevron direction="previous" />
-              </button>
-              <button type="button" className={css.iconButton} aria-label={t(`calendar.next.${mode}`)} onClick={() => { step(1) }}>
-                <IconChevron direction="next" />
-              </button>
-              <button type="button" className={css.textButton} aria-label={t('calendar.jumpToday')} onClick={() => { move(clampDay(model.today)) }}>
+              <IconButton
+                icon={IconChevronLeftOutlineRegular}
+                label={t(`calendar.previous.${mode}`)}
+                onClick={() => { step(-1) }}
+              />
+              <IconButton
+                icon={IconChevronRightOutlineRegular}
+                label={t(`calendar.next.${mode}`)}
+                onClick={() => { step(1) }}
+              />
+              <Button size="sm" aria-label={t('calendar.jumpToday')} onClick={() => { move(clampDay(model.today)) }}>
                 {t('calendar.today')}
-              </button>
+              </Button>
               <div className={css.modes} role="group" aria-label={t('calendar.modeGroup')}>
-                <button type="button" className={css.textButton} aria-pressed={mode === 'month'} onClick={() => { choose('month') }}>{t('calendar.mode.month')}</button>
-                <button type="button" className={css.textButton} aria-pressed={mode === 'week'} onClick={() => { choose('week') }}>{t('calendar.mode.week')}</button>
+                <Button size="sm" className={css.modeButton} aria-pressed={mode === 'month'} onClick={() => { choose('month') }}>{t('calendar.mode.month')}</Button>
+                <Button size="sm" className={css.modeButton} aria-pressed={mode === 'week'} onClick={() => { choose('week') }}>{t('calendar.mode.week')}</Button>
               </div>
             </div>
           )
           : null}
       </div>
+      {blocked === null ? null : <EmptyState compact illustration="missing" title={t('calendar.blockedTitle')} body={blocked} />}
       {error && model.problem === null
         ? (
-          <div className={css.notice} role="alert">
-            <span className={css.noticeText}>{t('calendar.error')}</span>
-            {onRetry === undefined ? null : <button type="button" className={css.textButton} onClick={onRetry}>{t('calendar.retry')}</button>}
-          </div>
+          <ErrorState compact title={t('calendar.errorTitle')} desc={t('calendar.error')} retryLabel={t('calendar.retry')}
+            {...(onRetry === undefined ? {} : { onRetry })} />
         )
         : null}
       {ready && period !== null
@@ -317,14 +330,14 @@ function CalendarBody({
                         className={css.panel}
                         aria-labelledby={`${panelId}-title`}
                         onKeyDown={(event) => {
-                          if (event.key !== 'Escape') return
+                          if (event.key !== 'Escape' || isComposingKey(event)) return
                           event.stopPropagation()
                           closePanel()
                         }}
                       >
                         <div className={css.panelHead}>
                           <h4 id={`${panelId}-title`} data-panel-title="" className={css.panelTitle} tabIndex={-1}>{dayText(selectedDay)}</h4>
-                          <button type="button" className={css.textButton} onClick={closePanel}>{t('calendar.dayClose')}</button>
+                          <Button size="xs" onClick={closePanel}>{t('calendar.dayClose')}</Button>
                         </div>
                         <DayList day={cells.days.get(selectedDay) ?? EMPTY_DAY} onOpen={onOpen} t={t} />
                       </section>
@@ -373,7 +386,7 @@ function ListEntry({ entry, onOpen, t }: {
   const title = item.title === '' ? t('calendar.untitled') : item.title
   return (
     <li className={css.item}>
-      <span className={css.tag}>{t('calendar.rowTag')}</span>
+      <Tag>{t('calendar.rowTag')}</Tag>
       <button type="button" className={css.link} aria-label={t('calendar.open', { name: title })} onClick={() => { onOpen(item.id) }}>{title}</button>
       {item.endDay > item.startDay
         ? <span className={css.meta}>{t('calendar.span', { start: formatDay(item.startDay), end: formatDay(item.endDay) })}</span>
@@ -394,7 +407,9 @@ function Agenda({ buckets, today, dayText, onOpen, t }: {
   const days = [...buckets.days].sort((left, right) => left[0] - right[0])
   return (
     <section className={css.agenda} aria-label={t('calendar.agenda')}>
-      {days.length === 0 ? <p className={css.empty}>{t('calendar.agendaEmpty')}</p> : null}
+      {days.length === 0
+        ? <EmptyState compact illustration="calendar" title={t('calendar.agendaEmpty')} body={t('calendar.agendaEmptyBody')} />
+        : null}
       {days.map(([day, bucket]) => (
         <div key={day} className={css.agendaDay} data-today={day === today}>
           <h4 className={css.panelTitle}>
@@ -405,13 +420,5 @@ function Agenda({ buckets, today, dayText, onOpen, t }: {
         </div>
       ))}
     </section>
-  )
-}
-
-function IconChevron({ direction }: { readonly direction: 'previous' | 'next' }): ReactNode {
-  return (
-    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
-      <path d={direction === 'previous' ? 'M10 3 5 8l5 5' : 'm6 3 5 5-5 5'} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   )
 }

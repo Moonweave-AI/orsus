@@ -29,7 +29,7 @@ export const HARNESS_TIMEOUT_MS = 20_000
 
 async function privateDirectory(): Promise<string> {
   // Unix socket paths are limited to about 100 bytes, so avoid the long macOS temp root.
-  return mkdtemp('/tmp/dsh-conf-')
+  return mkdtemp('/tmp/orsus-conf-')
 }
 
 async function readEvents(path: string): Promise<string[]> {

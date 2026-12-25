@@ -69,16 +69,16 @@ function hookOf<T>(inst: { subscribe: (fn: () => void) => () => void; getSnapsho
 
 describe('review addresses', () => {
   it('round-trips coordinates and titles the tab by the turn', () => {
-    expect(ADDRESS).toBe('dsh-resource://changes-review/session/viewed/5/2')
+    expect(ADDRESS).toBe('orsus-resource://changes-review/session/viewed/5/2')
     expect(parseChangesReviewAddress(ADDRESS)).toEqual(COORDINATES)
     const definition = changesReviewDefinition(makeTranslate(zh))
-    expect(definition).toMatchObject({ kind: 'changes-review', priority: 'builtin', patterns: ['dsh-resource://changes-review/**'] })
+    expect(definition).toMatchObject({ kind: 'changes-review', priority: 'builtin', patterns: ['orsus-resource://changes-review/**'] })
     expect(definition.canOpen?.(ADDRESS)).toBe(true)
     expect(definition.title(ADDRESS)).toBe('第 2 轮改动')
     for (const bad of [
-      'dsh-resource://file/session/viewed/a.ts', 'dsh-resource://changes-review/session/viewed/5',
-      'dsh-resource://changes-review/session//5/2', 'dsh-resource://changes-review/session/viewed/x/2',
-      'dsh-resource://changes-review/session/viewed/5/0', 'dsh-resource://changes-review/session/%E0%A4%A/5/2',
+      'orsus-resource://file/session/viewed/a.ts', 'orsus-resource://changes-review/session/viewed/5',
+      'orsus-resource://changes-review/session//5/2', 'orsus-resource://changes-review/session/viewed/x/2',
+      'orsus-resource://changes-review/session/viewed/5/0', 'orsus-resource://changes-review/session/%E0%A4%A/5/2',
     ]) {
       expect(parseChangesReviewAddress(bad)).toBeUndefined()
       expect(definition.canOpen?.(bad)).toBe(false)
@@ -150,6 +150,8 @@ describe('ReviewTab', () => {
     revision?: number
     address?: string
     cwd?: string | undefined
+    /** Session whose Sidebar holds the tab. */
+    shownIn?: SessionId
   } = {}) {
     const summaries = options.summaries ?? new ChangesSummaryStore()
     const diffs = options.diffs ?? new ChangesDiffStore()
@@ -177,10 +179,10 @@ describe('ReviewTab', () => {
     const runtime = {
       renderSlot: renderFileActions,
       useTabInfo: () => ({
-        sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane-1' },
+        sidebar: { expanded: true }, panel: { id: 'pane-1' },
         tab: { id: TAB, kind: 'changes-review', contentId: options.address ?? ADDRESS, title: 'Review', visible: true, navigation, signal: aborter.signal, actions: tabActions },
       }),
-      sessionId: SESSION,
+      sessionId: options.shownIn ?? SESSION,
       useSessions: <T,>(select: (state: SessionListState) => T): T => select(sessions),
       useStore: hookOf(store),
       actions: store.actions,
@@ -197,6 +199,11 @@ describe('ReviewTab', () => {
       rerender: () => { view.rerender(<ReviewTab {...runtime} />) },
     }
   }
+
+  it('reads the Session in its address when another Session holds the tab, as for a side chat link', () => {
+    const { injected } = mount({ shownIn: SessionId('main') })
+    expect(injected.loadChangesSummary).toHaveBeenCalledExactlyOnceWith(SESSION, 5)
+  })
 
   it('reads the summary, opens on the navigated file, and switches files through the selector', () => {
     const summaries = new ChangesSummaryStore()
@@ -218,9 +225,9 @@ describe('ReviewTab', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     expect(view.getByRole('button', { name: en['review.selectFile'] }).getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(view.getByRole('button', { name: en['review.selectFile'] }))
-    const items = view.getAllByRole('menuitem')
+    const items = view.getAllByRole('menuitemradio')
     expect(items.map(item => item.textContent)).toEqual([
-      'src/app/main.ts+3-1', '~/out/big.bin' + en['changes.oversized'], 'notes.txt+1-1', 'logo.png' + en['changes.binary'],
+      'src/app/main.ts+3−1', '~/out/big.bin' + en['changes.oversized'], 'notes.txt+1−1', 'logo.png' + en['changes.binary'],
     ])
     fireEvent.click(items[0]!)
     expect(store.getSnapshot().byTab[TAB]?.index).toBe(0)
@@ -393,7 +400,7 @@ describe('ReviewTab', () => {
     const diffs = new ChangesDiffStore()
     const { view, injected } = mount({ summaries, diffs, locale: zh })
     const url = changesDiffUrl(SESSION, 5, 0)
-    expect(view.getByText(zh['diff.loading']).getAttribute('role')).toBe('status')
+    expect(view.getByRole('status', { name: zh['diff.loading'] })).toBeTruthy()
     act(() => { diffs.state.set({ [url]: 'error' }) })
     fireEvent.click(view.getByRole('button', { name: zh['presented.retry'] }))
     expect(injected.loadChangesDiff).toHaveBeenCalledTimes(2)
@@ -432,7 +439,7 @@ describe('ReviewTab', () => {
 
   it('refuses an address it did not mint', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(() => mount({ address: 'dsh-resource://file/session/viewed/a.ts' })).toThrow('not a review address')
+    expect(() => mount({ address: 'orsus-resource://file/session/viewed/a.ts' })).toThrow('not a review address')
     error.mockRestore()
   })
 })

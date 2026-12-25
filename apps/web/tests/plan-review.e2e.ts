@@ -22,7 +22,10 @@ import {
   compareOrRefreshGolden, fixtureUserPrompts,
   launchFilesystemReplay, launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
+import {
+  connectFreshWorkspace, newEnglishPage, saveFailureShot, openSettings,
+  expandSidebarGroup, sidebarRows,
+} from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/plan-review', import.meta.url))
 const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
@@ -54,7 +57,8 @@ describe('web e2e: plan review takeover round trip', () => {
   let reviewedSession: SessionId
 
   beforeAll(async () => {
-    scaffold = await launchFilesystemReplay(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
+    // The 52 recorded reasoning pieces must finish well within the second after which the row shows a duration.
+    scaffold = await launchFilesystemReplay(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 5, compareReplaySession: true })
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { sessionEvents.push(event) })
     browser = await chromium.launch()
     // English page: the decision copy is the surface under test, and the
@@ -95,16 +99,17 @@ describe('web e2e: plan review takeover round trip', () => {
     expect(await card.getByText('View full plan', { exact: true }).isVisible()).toBe(true)
     expect(await card.getByRole('listitem').count()).toBeGreaterThan(0)
 
-    const selectedRow = page.locator('[role="treeitem"][aria-selected="true"]')
+    const selectedRow = page.locator('[data-row-key] > [role="button"][aria-current="page"]')
     await expect.poll(() => selectedRow.locator('[data-state="warning"]').count(), { timeout: 10_000 }).toBe(1)
-    await expect.poll(() => selectedRow.getByText('Plan awaiting review', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-    await expect.poll(() => selectedRow.getByText('Plan review', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
+    await expect.poll(() => selectedRow.getByLabel('Plan awaiting review', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
+    // The row has no trailing status word; the full status is its dot's text and the hover card.
+    expect(await selectedRow.getByText('Plan review', { exact: true }).count()).toBe(0)
     expect(await selectedRow.getByText('now', { exact: true }).count()).toBe(0)
 
     if (MODE !== 'record') {
       const snapshot = await captureStableAria(page, '[data-plan-review-key]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(REVIEW_EXPECTED, snapshot, MODE)
-      const sidebar = await captureStableAria(page, '[role="treeitem"][aria-selected="true"]', scaffold.workspaceCwd)
+      const sidebar = await captureStableAria(page, '[data-row-key] > [role="button"][aria-current="page"]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(SIDEBAR_EXPECTED, sidebar, MODE)
     }
 
@@ -124,9 +129,13 @@ describe('web e2e: plan review takeover round trip', () => {
     await preview.waitFor({ state: 'hidden' })
     await card.getByRole('button', { name: 'Open plan in sidebar' }).click()
     await preview.waitFor({ state: 'visible' })
-    await page.getByRole('button', { name: 'Fullscreen', exact: true }).click()
-    await page.locator('[data-sidebar-right-panel="fullscreen"] [data-plan-preview]').waitFor({ state: 'visible' })
-    await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click()
+    await page.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
+    const conversationWidth = async () => Math.round(await page.locator('[class*="centerCol"]').first()
+      .evaluate(node => node.getBoundingClientRect().width))
+    await expect.poll(conversationWidth).toBe(368)
+    await page.locator('[data-sidebar-right-panel="push"] [data-plan-preview]').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'Restore sidebar', exact: true }).click()
+    await expect.poll(conversationWidth).toBeGreaterThan(368)
     await page.locator('[data-sidebar-right-panel="push"] [data-plan-preview]').waitFor({ state: 'visible' })
 
     await card.getByRole('button', { name: 'Approve' }).click()
@@ -189,10 +198,10 @@ describe('web e2e: plan review takeover round trip', () => {
     const outcome = asked.then((value) => { answered = true; return value }, (error: unknown) => ({ error }))
     try {
       const card = page.locator('[data-plan-review-key]')
-      const preview = page.locator('[data-plan-preview^="dsh-resource://plan-review/"]')
+      const preview = page.locator('[data-plan-preview^="orsus-resource://plan-review/"]')
       await preview.waitFor({ state: 'visible' })
       expect(await preview.getByText('Ask before implementation.').isVisible()).toBe(true)
-      await compareOrRefreshGolden(TEMPORARY_EXPECTED, await captureStableAria(page, '[data-plan-preview^="dsh-resource://plan-review/"]', scaffold.workspaceCwd), MODE)
+      await compareOrRefreshGolden(TEMPORARY_EXPECTED, await captureStableAria(page, '[data-plan-preview^="orsus-resource://plan-review/"]', scaffold.workspaceCwd), MODE)
       const tab = page.locator('[data-dockkit-tab]').filter({ hasText: 'Temporary review' })
       await card.getByRole('button', { name: 'Open plan in sidebar' }).click()
       expect(await tab.count()).toBe(1)
@@ -202,8 +211,8 @@ describe('web e2e: plan review takeover round trip', () => {
       await preview.waitFor({ state: 'visible' })
       expect(answered).toBe(false)
       const saved = await page.evaluate(() => Object.keys(localStorage)
-        .filter(key => key.startsWith('dsh.sidebar-right.v1.')).map(key => localStorage.getItem(key)).join('\n'))
-      expect(saved).toContain('dsh-resource://plan-review/')
+        .filter(key => key.startsWith('orsus.sidebar-right.v1.')).map(key => localStorage.getItem(key)).join('\n'))
+      expect(saved).toContain('orsus-resource://plan-review/')
       expect(saved).not.toContain('Ask before implementation.')
       await card.getByRole('button', { name: 'Approve', exact: true }).click()
       expect(await outcome).toEqual({ answers: [{ id: 'temporary', selected: ['Approve'] }] })
@@ -223,11 +232,11 @@ describe('web e2e: plan review takeover round trip', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plan-review-panel-return'))
     const agent = scaffold.ctx.agents.get(reviewedSession)
     if (agent === undefined) throw new Error('The reviewed Session has no active agent')
-    // The Plugins panel replaces the Conversation and its right Sidebar. The
+    // The Settings page replaces the Conversation and its right Sidebar. The
     // review arrives while neither is mounted; returning mounts both in one
     // commit, and the review's automatic open runs before the Sidebar's own
     // effects. A crash there retires the opener for the rest of the page.
-    await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+    await openSettings(page, 'en')
     await expect.poll(() => page.locator('[data-composer-input]').count()).toBe(0)
     const crashes: string[] = []
     const onConsole = (message: ConsoleMessage): void => {
@@ -238,20 +247,20 @@ describe('web e2e: plan review takeover round trip', () => {
     const asked = scaffold.ctx.userQuestions.ask({
       agent, signal: controller.signal,
       questions: [{ id: 'off-screen', question: 'Approve this plan?',
-        detail: '# Off-screen review\n\nSubmitted while the Plugins panel was open.',
+        detail: '# Off-screen review\n\nSubmitted while the Settings page was open.',
         options: [{ label: 'Approve' }, { label: 'Keep planning' }], intent: { kind: 'plan-review', approve: 'Approve' },
       }],
     })
     const outcome = asked.then(value => value, (error: unknown) => ({ error }))
     try {
-      const row = page.locator('[role="treeitem"]').filter({ has: page.locator('[data-state="warning"]') }).first()
+      const row = page.locator('[data-row-key] > [role="button"]').filter({ has: page.locator('[data-state="warning"]') }).first()
       await row.waitFor({ timeout: 10_000 })
       await row.click()
       const card = page.locator('[data-plan-review-key]')
       await card.waitFor({ timeout: 10_000 })
-      const preview = page.locator('[data-plan-preview^="dsh-resource://plan-review/"]')
+      const preview = page.locator('[data-plan-preview^="orsus-resource://plan-review/"]')
       await preview.waitFor({ state: 'visible', timeout: 10_000 })
-      expect(await preview.getByText('Submitted while the Plugins panel was open.').isVisible()).toBe(true)
+      expect(await preview.getByText('Submitted while the Settings page was open.').isVisible()).toBe(true)
       expect(await card.getByRole('button', { name: 'Open plan in sidebar' }).count()).toBe(1)
       expect(await page.locator('[data-slot-error]').count()).toBe(0)
       expect(crashes).toEqual([])
@@ -287,10 +296,8 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
 
   async function showSessions(): Promise<void> {
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    // Expand the Workspace group by its state, not by whether its rows have rendered yet.
-    const group = page.locator('[data-row-key^="workspace:"]').first()
-    await group.waitFor({ timeout: 15_000 })
-    if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
+    // The seeded Sessions belong to no registered Workspace.
+    await expandSidebarGroup(sidebarRows(page, { name: /^Ungrouped/ }))
     await row(planned).waitFor({ timeout: 15_000 })
   }
 
@@ -306,8 +313,8 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
     }
   }
 
-  async function showPlugins(): Promise<void> {
-    await page.getByRole('button', { name: 'Plugins', exact: true }).click()
+  async function showSettings(): Promise<void> {
+    await openSettings(page, 'en')
     await expect.poll(() => page.locator('[data-composer-input]').count(), { timeout: 10_000 }).toBe(0)
   }
 
@@ -336,7 +343,7 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
   async function expectOpened(text: string): Promise<void> {
     const card = page.locator('[data-plan-review-key]')
     await card.waitFor({ timeout: 10_000 })
-    const preview = page.locator('[data-plan-preview^="dsh-resource://plan-review/"]')
+    const preview = page.locator('[data-plan-preview^="orsus-resource://plan-review/"]')
     await preview.waitFor({ state: 'visible', timeout: 10_000 })
     expect(await preview.getByText(text).isVisible()).toBe(true)
     expect(await card.getByRole('button', { name: 'Open plan in sidebar' }).count()).toBe(1)
@@ -384,11 +391,11 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
     // one, and that store commit lands in the commit where the review opens.
     await open(other)
     const warningStart = tripwire.warnings.length
-    await page.evaluate((session) => { localStorage.removeItem(`dsh.sidebar-right.v1.${session}`) }, planned)
+    await page.evaluate((session) => { localStorage.removeItem(`orsus.sidebar-right.v1.${session}`) }, planned)
     await page.reload({ waitUntil: 'load' })
     await showSessions()
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
-    await showPlugins()
+    await showSettings()
     await whileReviewing(planned, '# Layout review\n\nSubmitted to a Session without a saved Sidebar layout.', async () => {
       await row(planned).click()
       await expectOpened('Submitted to a Session without a saved Sidebar layout.')
@@ -399,7 +406,7 @@ describe.skipIf(MODE === 'record')('web e2e: pending plan review across Sidebar 
 describe('web e2e: dismissed plan history', () => {
   it.skipIf(MODE === 'record')('reopens the permanent plan card after dismissing its review', async () => {
     // A dismissed review concludes the turn, so only the call presenting the plan replays.
-    const replayRoot = await mkdtemp(join(tmpdir(), 'dsh-plan-review-dismiss-replay-'))
+    const replayRoot = await mkdtemp(join(tmpdir(), 'orsus-plan-review-dismiss-replay-'))
     const replayOverride = join(replayRoot, 'replay.override.json')
     const script = deriveReplayScript(parseSessionLog(await readFile(FIXTURE, 'utf8')))
     await writeFile(replayOverride, JSON.stringify(script.slice(0, 1)))

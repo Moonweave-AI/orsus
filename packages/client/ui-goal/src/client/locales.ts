@@ -3,10 +3,12 @@
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'rounds.progress': '目标轮次用量',
-  'rounds.count': '{started} / {total} 轮',
+  'rounds.count': '第 {started} 轮，共 {total} 轮',
   'action.complete': '标记目标已完成',
   'action.error': '目标操作失败，请重试',
+  'activation.error': '无法读取目标状态：{message}',
   'phase.active': '进行中的目标',
+  'phase.active.unknown': '目标',
   'phase.active.disarmed': '已暂停的目标',
   'phase.paused': '已暂停的目标',
   'phase.blocked': '受阻的目标',
@@ -32,10 +34,12 @@ export type GoalKey = keyof typeof zh
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   'rounds.progress': 'Goal round usage',
-  'rounds.count': '{started} / {total} rounds',
+  'rounds.count': '{started} of {total} rounds',
   'action.complete': 'Mark goal complete',
   'action.error': 'Could not update the goal. Try again.',
+  'activation.error': 'Could not read goal status: {message}',
   'phase.active': 'Ongoing Goal',
+  'phase.active.unknown': 'Goal',
   'phase.active.disarmed': 'Inactive Goal',
   'phase.paused': 'Paused Goal',
   'phase.blocked': 'Blocked Goal',

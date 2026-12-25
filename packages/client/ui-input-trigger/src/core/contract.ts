@@ -43,6 +43,8 @@ export interface MenuState {
     readonly items: readonly InputTriggerCandidate[]
   }[]
   readonly highlight: { readonly source: string; readonly index: number } | null
+  /** Set once the person moved the highlight. Until then it follows the first row, whichever source answers first. */
+  readonly highlightPlaced?: true
 }
 
 /** Menu reduction events. Source failure = silent group removal (log only; no error UI tier). */

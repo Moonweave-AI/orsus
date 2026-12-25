@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/duty.md
 /duty-admission:
-  en: ca91eeeb420e7be5
-  zh: 18f13a8778ed7b6c
+  en: 1843f1c1d9259fd8
+  zh: 336db3b43744a6eb
 /duty-admission/events-and-sources:
-  en: 80d1760d6d237fee
-  zh: f4f1008cf615ca4e
+  en: 5238a9625dfee4bd
+  zh: eb885227cb089e02
 /duty-admission/trigger-source-adapters:
-  en: 130b0b86011fc0a3
-  zh: 0853412b250c4b22
+  en: 23fb8da507fbb720
+  zh: a2477bfad2d4c469
 /duty-admission/trigger-source-adapters/cloudevents-normalization:
   en: dfd4601a42a4dab5
   zh: 9ae72d70a90ffe77
 /duty-admission/admission-pipeline:
-  en: 6da11bc78eb9d204
-  zh: 9eae003632889a7e
+  en: 264816b25baf02be
+  zh: 22636529e599b7ba
 /duty-admission/decisions:
-  en: e1b3867d575862a6
-  zh: d01f5fac429316a8
+  en: 5533db3d101e4608
+  zh: 15b596681b8c2460
 /duty-admission/ledger:
-  en: db64da961294d4b9
-  zh: f90e0ae85b5a6771
+  en: 3ec302f30e1ab071
+  zh: 75f335145517b18a
 /duty-admission/pause-and-resume:
-  en: 4e827878e5f93d7a
-  zh: 39f711e2ee93b937
+  en: ba3c6e62eed13966
+  zh: 6f594955bfa9a7a6
 /duty-admission/failures:
   en: dc0f6f09888bd9d9
   zh: fa8024b1d200476a
 /duty-admission/interruption-score-and-briefs:
-  en: 25332bb96b3108b2
-  zh: a2ca1e45c0184b98
+  en: 27449a414537d406
+  zh: 87f7e3d03e8a044b
 /duty-admission/configuration:
   en: f8a92e885e1882dd
   zh: 09b44851a92c21de

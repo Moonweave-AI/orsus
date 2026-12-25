@@ -24,15 +24,15 @@ export function DoubanNativeLogin({ connection, connect, disconnect, onConnected
     <p>{t('doubanConnectHelp')}</p>
     {connection && <p role="status">{t('connected')} {connection.account}</p>}
     <div className={css.actions}>
-      <Button disabled={busy} onClick={() => {
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => {
         const controller = new AbortController()
         run(() => connect(connection !== null, controller.signal), onConnected, controller)
       }}>{t(connection ? 'reconnect' : 'connect')}</Button>
-      {connection && <Button disabled={busy} onClick={() => { run(disconnect, (removed) => {
+      {connection && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { run(disconnect, (removed) => {
         if (removed) onConnected(null)
         else { onUncertain?.(); setError('accountStorage') }
       }) }}>{t('disconnect')}</Button>}
-      {busy && active.current && <Button disabled={closing} onClick={abort}>{t('closeAuthorization')}</Button>}
+      {busy && active.current && <Button size="sm" variant="ghost" disabled={closing} onClick={abort}>{t('closeAuthorization')}</Button>}
     </div>
     {busy && <p role="status">{t('doubanConnecting')}</p>}
     {error && <p role="alert">{t(error)}</p>}

@@ -84,7 +84,7 @@ interface BenchOptions {
   subagent?: Exclude<SessionSnapshot['subagent'], null>
   disabled?: boolean
   inert?: boolean
-  blocked?: { readonly reason: string }
+  blocked?: { readonly reason: string; readonly lockStop?: boolean }
   workspacePickerOpen?: boolean
   onRequestWorkspace?: () => void
   promptError?: SessionSnapshot['promptError']
@@ -95,6 +95,7 @@ interface BenchOptions {
   steerQueue?: () => void
   variant?: 'hero' | 'composer'
   placeholder?: string
+  agentName?: string
   t?: InputBarProps['t']
   accessory?: React.ReactNode
   overlay?: React.ReactNode
@@ -102,6 +103,7 @@ interface BenchOptions {
   rightItems?: React.ReactNode
   activityEntry?: (owner: InputActivityOwnerProps) => React.ReactNode
   contextPressure?: ContextPressureProjection
+  locationItems?: React.ReactNode
   footer?: React.ReactNode
   attachments?: readonly ComposerAttachment[]
   /** Upload states served for file-kind drafts (absent = every file is ready). */
@@ -169,6 +171,7 @@ function bench(over?: BenchOptions) {
     if (key === 'conversation.input.overlay') return over?.overlay ?? null
     if (key === 'conversation.input.left') return over?.leftItems ?? null
     if (key === 'conversation.input.right') return over?.rightItems ?? null
+    if (key === 'conversation.composer.location') return over?.locationItems ?? null
     if (key === 'conversation.composer.dock') return over?.footer ?? null
     if (key === 'conversation.input.plan') return over?.planEntry ?? null
     if (key === 'conversation.input.permission') return over?.permissionEntry ?? null
@@ -177,6 +180,7 @@ function bench(over?: BenchOptions) {
     return null
   }) as never
   const props: InputBarProps = {
+    useSpaceScope: selector => selector({}),
     usePanelInfo: selector => selector({ activePanelId: null }),
     sessionId: SID,
     SessionProvider: ({ children }) => children,
@@ -212,6 +216,7 @@ function bench(over?: BenchOptions) {
     }),
     toggleCommandMenu: over?.toggleCommandMenu ?? vi.fn(),
     useBusyEnter: bindSnapshotSelector(busyEnter),
+    useAgentName: bindSnapshotSelector(createSnapshotStore<string | undefined>(over?.agentName)),
     useStopShortcut: bindSnapshotSelector(stopShortcut),
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
@@ -248,12 +253,12 @@ function bench(over?: BenchOptions) {
     attachment.kind === 'file' && over?.fileUploads?.[attachment.id]?.status !== 'ready')
   const plainMessageDraft = sendableDraft && !uploadsPending && !(over?.draft?.trimStart().startsWith('/') ?? false)
   const primaryLabel = primaryStops
-    ? '停止生成'
+    ? '停止'
     : over?.running === true && steeringAvailable && !composerLocked && plainMessageDraft
       ? (over.busyEnter === 'steer' ? '插话发送' : '排队发送')
-      : '发送消息'
+      : '发送'
   const button = view.container.querySelector<HTMLButtonElement>(`button[aria-label="${primaryLabel}"]`)!
-  const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]')
+  const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止"]')
   return {
     view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls,
     menuLauncher, busyEnter, stopShortcut,
@@ -297,6 +302,22 @@ describe('composer focus handoff', () => {
     expect(fireEvent.mouseDown(card, { button: 0 })).toBe(false)
     expect(document.activeElement).toBe(textarea)
     expect(lexicalFocus).toHaveBeenCalled()
+  })
+
+  it('focuses the editor for a press on an element of a second window', () => {
+    const { view, shell, textarea } = bench()
+    writeDraft(shell, 'draft text')
+    textarea.blur()
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const target = frame.contentDocument!.createElement('span')
+    view.container.querySelector('[data-composer-card]')!.append(target)
+    expect(target instanceof Element).toBe(false)
+
+    expect(fireEvent.mouseDown(target, { button: 0 })).toBe(false)
+    expect(document.activeElement).toBe(textarea)
+    target.remove()
+    frame.remove()
   })
 
   it('leaves editor selection, scrollport gestures, controls and canceled presses to their owners', () => {
@@ -651,7 +672,7 @@ describe('image draft rail', () => {
     ]
     const result = bench({ attachments })
     const { view, textarea, sink, removeAttachment } = result
-    expect((view.getByRole('button', { name: '发送消息' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((view.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(false)
     const owner = attachmentOwner(result.slotCalls)
     act(() => { owner.onRemoveAttachment('draft-2' as DraftAttachmentId) })
     expect(removeAttachment).toHaveBeenCalledWith('draft-2')
@@ -735,9 +756,10 @@ describe('Enter semantics', () => {
   })
 
   it('keeps the owning placeholder or ordinary guidance when whole-queue steering is unavailable', () => {
-    expect(bench({ running: true }).placeholder).toBe('转向智能体，或排队下一步…')
-    expect(bench({ queue: [row('q-1')] }).placeholder).toBe('发消息或创建任务, / 调用指令, @ 文件或对话')
-    expect(bench({ running: true, queue: [row('q-1')], draft: '消息' }).placeholder).toBe('转向智能体，或排队下一步…')
+    expect(bench({ running: true }).placeholder).toBe('给智能体发送消息…')
+    expect(bench({ running: true, pendingApproval: true }).placeholder).toBe('输入下一步，批准后继续…')
+    expect(bench({ queue: [row('q-1')] }).placeholder).toBe('给智能体发送消息…')
+    expect(bench({ running: true, queue: [row('q-1')], draft: '消息' }).placeholder).toBe('给智能体发送消息…')
     expect(bench({
       running: true,
       queue: [row('q-1')],
@@ -749,7 +771,7 @@ describe('Enter semantics', () => {
       running: true,
       queue: [row('q-1')],
       commandMenuOpen: true,
-    }).placeholder).toBe('转向智能体，或排队下一步…')
+    }).placeholder).toBe('给智能体发送消息…')
     // The steer hint intentionally outranks the plan placeholder: while it
     // shows, the whole-queue gesture is genuinely available in plan mode.
     expect(bench({
@@ -981,8 +1003,8 @@ describe('Enter semantics', () => {
 
 describe('running and lock semantics', () => {
   it.each([
-    { messages: zh, label: '停止生成', trigger: 'hover' },
-    { messages: en, label: 'Stop generating', trigger: 'focus' },
+    { messages: zh, label: '停止', trigger: 'hover' },
+    { messages: en, label: 'Stop', trigger: 'focus' },
   ])('shows the registered Stop sequence on $trigger and removes it when unavailable', ({ messages, label, trigger }) => {
     vi.useFakeTimers()
     try {
@@ -1009,12 +1031,12 @@ describe('running and lock semantics', () => {
       const { button, view, session } = bench({ running: true })
       fireEvent.mouseEnter(button)
       act(() => { vi.advanceTimersByTime(500) })
-      expect(view.getByRole('tooltip').getAttribute('aria-label')).toBe('停止生成 Esc Esc')
+      expect(view.getByRole('tooltip').getAttribute('aria-label')).toBe('停止 Esc Esc')
 
       // Disabling a hovered native button need not deliver mouseleave.
       act(() => { session.set(snapshotOf({ running: false })) })
       expect(button.disabled).toBe(true)
-      expect(button.getAttribute('aria-label')).toBe('发送消息')
+      expect(button.getAttribute('aria-label')).toBe('发送')
       expect(view.queryByRole('tooltip')).toBeNull()
     } finally {
       vi.useRealTimers()
@@ -1024,19 +1046,19 @@ describe('running and lock semantics', () => {
   it('running switches the primary between Stop and Queue Send with the draft', async () => {
     const { textarea, button, stop, sink, shell } = bench({ running: true })
     expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
-    expect(button.getAttribute('aria-label')).toBe('停止生成')
+    expect(button.getAttribute('aria-label')).toBe('停止')
     fireEvent.click(button)
     expect(stop).toHaveBeenCalledTimes(1)
 
     writeDraft(shell, '排队消息')
     expect(button.getAttribute('aria-label')).toBe('排队发送')
     writeDraft(shell, '   ')
-    expect(button.getAttribute('aria-label')).toBe('停止生成')
+    expect(button.getAttribute('aria-label')).toBe('停止')
     writeDraft(shell, '排队消息2')
     expect(button.getAttribute('aria-label')).toBe('排队发送')
     fireEvent.click(button)
     expect(sink).toHaveBeenCalledWith('排队消息2', [], 'queue', expect.any(AbortSignal))
-    await vi.waitFor(() => { expect(button.getAttribute('aria-label')).toBe('停止生成') })
+    await vi.waitFor(() => { expect(button.getAttribute('aria-label')).toBe('停止') })
     expect(stop).toHaveBeenCalledTimes(1)
   })
 
@@ -1060,7 +1082,7 @@ describe('running and lock semantics', () => {
     // An unclaimed `/` line adjudicates on submit; a claimed command executes
     // instead of delivering a message. Neither click is a Queue/Steer delivery.
     const slash = bench({ running: true, busyEnter: 'steer', draft: '/goal inspect' })
-    expect(slash.button.getAttribute('aria-label')).toBe('发送消息')
+    expect(slash.button.getAttribute('aria-label')).toBe('发送')
     expect(slash.button.disabled).toBe(false)
 
     const claimed = bench({ running: true, busyEnter: 'steer' })
@@ -1072,7 +1094,7 @@ describe('running and lock semantics', () => {
       )
     })
     expect(claimed.shell.snapshot.phase).toBe('claimed')
-    const button = claimed.view.container.querySelector<HTMLButtonElement>('button[aria-label="发送消息"]')
+    const button = claimed.view.container.querySelector<HTMLButtonElement>('button[aria-label="发送"]')
     expect(button).not.toBeNull()
     expect(claimed.view.container.querySelector('button[aria-label="插话发送"]')).toBeNull()
   })
@@ -1083,7 +1105,7 @@ describe('running and lock semantics', () => {
       running: true, busyEnter: 'steer', draft: '带附件', attachments: [file],
       fileUploads: { [file.id]: { status: 'uploading', loaded: 0 } },
     })
-    expect(pending.button.getAttribute('aria-label')).toBe('发送消息')
+    expect(pending.button.getAttribute('aria-label')).toBe('发送')
     expect(pending.button.disabled).toBe(true)
 
     // A failed upload holds the same gate until it is retried or removed.
@@ -1091,7 +1113,7 @@ describe('running and lock semantics', () => {
       running: true, busyEnter: 'steer', draft: '带附件', attachments: [file],
       fileUploads: { [file.id]: { status: 'error', message: 'upload failed' } },
     })
-    expect(failed.button.getAttribute('aria-label')).toBe('发送消息')
+    expect(failed.button.getAttribute('aria-label')).toBe('发送')
     expect(failed.button.disabled).toBe(true)
 
     const ready = bench({
@@ -1104,7 +1126,7 @@ describe('running and lock semantics', () => {
 
   it('idle Send keeps the plain label regardless of the busy-state preference', () => {
     const { button, sink } = bench({ busyEnter: 'steer', draft: '空闲发送' })
-    expect(button.getAttribute('aria-label')).toBe('发送消息')
+    expect(button.getAttribute('aria-label')).toBe('发送')
     fireEvent.click(button)
     expect(sink).toHaveBeenCalledWith('空闲发送', [], 'queue', expect.any(AbortSignal))
   })
@@ -1120,7 +1142,7 @@ describe('running and lock semantics', () => {
     expect(button.getAttribute('aria-label')).toBe('排队发送')
     fireEvent.click(button)
     expect(sink).toHaveBeenCalledWith('', ['draft-1'], 'queue', expect.any(AbortSignal))
-    await vi.waitFor(() => { expect(button.getAttribute('aria-label')).toBe('停止生成') })
+    await vi.waitFor(() => { expect(button.getAttribute('aria-label')).toBe('停止') })
   })
 
   it('running blocked composer keeps Stop with a retained draft', () => {
@@ -1132,7 +1154,7 @@ describe('running and lock semantics', () => {
     })
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
     expect(textarea.getAttribute('data-placeholder')).toBe('请选择可用模型')
-    expect(button.getAttribute('aria-label')).toBe('停止生成')
+    expect(button.getAttribute('aria-label')).toBe('停止')
     expect(button.disabled).toBe(false)
     fireEvent.click(button)
     expect(stop).toHaveBeenCalledTimes(1)
@@ -1202,7 +1224,7 @@ describe('running and lock semantics', () => {
     // No draft: the child has no Stop seat to fall back to, so its disabled
     // Send keeps the plain label instead of naming a delivery it cannot make.
     const empty = bench({ running: true, busyEnter: 'steer', subagent })
-    expect(empty.button.getAttribute('aria-label')).toBe('发送消息')
+    expect(empty.button.getAttribute('aria-label')).toBe('发送')
     expect(empty.button.disabled).toBe(true)
   })
 
@@ -1248,6 +1270,20 @@ describe('running and lock semantics', () => {
     expect(shell.pickFiles()).toBe(false)
   })
 
+  it('a block that locks stop leaves the running turn alone and says why', () => {
+    const { button, stop } = bench({ running: true, blocked: { reason: 'view only', lockStop: true } })
+    expect(button.disabled).toBe(true)
+    expect(button.title).toBe('view only')
+    fireEvent.click(button)
+    expect(stop).not.toHaveBeenCalled()
+  })
+
+  it('any other block keeps Stop usable', () => {
+    const { button, stop } = bench({ running: true, blocked: { reason: 'waiting' } })
+    fireEvent.click(button)
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
   it('parent-offline running continuable locks Send but keeps independent Stop usable', () => {
     const { button, interruptButton, textarea, stop, view } = bench({
       running: true,
@@ -1264,7 +1300,7 @@ describe('running and lock semantics', () => {
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
     expect(placeholderOf(view.container)).toBe('父会话已离线，无法继续发送；仍可停止当前运行')
     expect((view.getByLabelText('添加文件或调用指令') as HTMLButtonElement).disabled).toBe(true)
-    expect(button.getAttribute('aria-label')).toBe('发送消息')
+    expect(button.getAttribute('aria-label')).toBe('发送')
     expect(button.disabled).toBe(true)
     expect(interruptButton?.disabled).toBe(false)
     fireEvent.click(interruptButton!)
@@ -1284,7 +1320,7 @@ describe('running and lock semantics', () => {
         parentAvailable: true,
       },
     })
-    expect(button.getAttribute('aria-label')).toBe('发送消息')
+    expect(button.getAttribute('aria-label')).toBe('发送')
     expect(interruptButton).toBeNull()
     expect(stop).not.toHaveBeenCalled()
   })
@@ -1326,15 +1362,23 @@ describe('running and lock semantics', () => {
     expect(empty.button.disabled).toBe(true)
   })
 
-  it('unlock refocuses the surface; mousedown on the button keeps focus', () => {
-    const first = bench({ disabled: true, draft: 'x' })
+  it('unlock focuses the new-conversation surface; mousedown on the button keeps focus', () => {
+    const first = bench({ disabled: true, draft: 'x', variant: 'hero' })
     const textarea = first.view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
     const focused: (boolean | undefined)[] = []
     textarea.focus = (options?: FocusOptions) => { focused.push(options?.preventScroll) }
     act(() => { first.session.set(snapshotOf({ removed: false })) })
     expect(focused).toEqual([true])
-    fireEvent.mouseDown(first.view.container.querySelector('button[aria-label="发送消息"]')!)
+    fireEvent.mouseDown(first.view.container.querySelector('button[aria-label="发送"]')!)
     expect(focused).toEqual([true, true])
+  })
+
+  it('unlocking an existing conversation leaves focus where the reader put it', () => {
+    const first = bench({ disabled: true, draft: 'x' })
+    const textarea = first.view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
+    const focus = vi.spyOn(textarea, 'focus')
+    act(() => { first.session.set(snapshotOf({ removed: false })) })
+    expect(focus).not.toHaveBeenCalled()
   })
 
   it('a programmatic draft write echoes back through the state and the editor DOM', () => {
@@ -1342,6 +1386,23 @@ describe('running and lock semantics', () => {
     writeDraft(shell, 'typed')
     expect(wiring.state.getSnapshot().draft).toBe('typed')
     expect(textarea.textContent).toBe('typed')
+  })
+
+  it('reveals the caret again when the composer switches to another existing session', () => {
+    const { view, textarea, shell, props } = bench()
+    writeDraft(shell, 'a long restored draft')
+    const scrollport = view.container.querySelector<HTMLElement>('[data-input-scroll]')!
+    Object.defineProperty(scrollport, 'clientHeight', { value: 100, configurable: true })
+    Object.defineProperty(scrollport, 'scrollHeight', { value: 400, configurable: true })
+    scrollport.getBoundingClientRect = () => ({ top: 0, bottom: 100 }) as DOMRect
+    Range.prototype.getBoundingClientRect = () => ({ top: 180, bottom: 200, height: 20, width: 1 }) as DOMRect
+    onTestFinished(() => { Range.prototype.getBoundingClientRect = ZERO_RECT })
+    window.getSelection()!.selectAllChildren(textarea)
+    scrollport.scrollTop = 0
+
+    view.rerender(<InputBar {...props} sessionId={'s2' as SessionId} />)
+
+    expect(scrollport.scrollTop).toBe(100)
   })
 
   it('wheel over a non-overflowing draft forwards to the conversation host', () => {
@@ -1409,12 +1470,24 @@ describe('running and lock semantics', () => {
     expect(bench({ draft: 'a\nb' }).shell.snapshot.draft).toBe('a\nb')
   })
 
-  it('a session switch refocuses the editable surface with preventScroll', () => {
-    const { view, textarea, props } = bench({ draft: 'line one' })
+  it('switching sessions under the new-conversation composer refocuses with preventScroll', () => {
+    const { view, textarea, props } = bench({ draft: 'line one', variant: 'hero' })
     const focused: (boolean | undefined)[] = []
     textarea.focus = (options?: FocusOptions) => { focused.push(options?.preventScroll) }
     act(() => { view.rerender(<InputBar {...props} sessionId={'s2' as SessionId} />) })
     expect(focused).toEqual([true])
+  })
+
+  it('switching to an existing session does not take focus from another control', () => {
+    const { view, textarea, props } = bench({ draft: 'line one' })
+    const other = document.createElement('input')
+    document.body.appendChild(other)
+    onTestFinished(() => { other.remove() })
+    other.focus()
+    const focus = vi.spyOn(textarea, 'focus')
+    act(() => { view.rerender(<InputBar {...props} sessionId={'s2' as SessionId} />) })
+    expect(focus).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(other)
   })
 
   it('a persisted draft adopted after mount does not steal focus from another control', () => {
@@ -1428,10 +1501,30 @@ describe('running and lock semantics', () => {
     expect(shell.snapshot.draft).toBe('restored\n'.repeat(40))
   })
 
+  it.each([
+    [{}, '给智能体发送消息…'],
+    [{ agentName: 'Reviewer' }, '给 Reviewer 发送消息…'],
+    [{ running: true }, '给智能体发送消息…'],
+    [{ running: true, agentName: 'Reviewer' }, '给 Reviewer 发送消息…'],
+    [{ variant: 'hero' as const, agentName: 'Reviewer' }, '描述目标，或选择一个任务…'],
+  ])('names the working agent in the placeholder for %j', (options, placeholder) => {
+    expect(bench(options).placeholder).toBe(placeholder)
+  })
+
+  it('offers the short prompt for a narrow draft only while no lock or reason is shown', () => {
+    const compact = (options: Parameters<typeof bench>[0]) =>
+      bench(options).view.container.querySelector('[data-composer-placeholder]')?.getAttribute('data-compact')
+    expect(compact({})).toBe('输入消息…')
+    cleanup()
+    expect(compact({ disabled: true })).toBeNull()
+    cleanup()
+    expect(compact({ placeholder: '会话已归档' })).toBeNull()
+  })
+
   it('disabled state shows the unavailable placeholder; custom placeholder wins', () => {
     expect(bench({ disabled: true }).placeholder).toBe('会话不可用')
     const live = bench()
-    expect(live.placeholder).toBe('发消息或创建任务, / 调用指令, @ 文件或对话')
+    expect(live.placeholder).toBe('给智能体发送消息…')
     const custom = bench({ placeholder: 'Custom placeholder' })
     expect(custom.placeholder).toBe('Custom placeholder')
   })
@@ -1478,7 +1571,7 @@ describe('running and lock semantics', () => {
     expect(entering.placeholder).toBe('描述你的任务以生成计划')
     // Pending exit: target is default again.
     const leaving = bench({ plan: { active: true, pending: true } })
-    expect(leaving.placeholder).toBe('发消息或创建任务, / 调用指令, @ 文件或对话')
+    expect(leaving.placeholder).toBe('给智能体发送消息…')
     // Owner placeholder outranks the plan swap.
     const custom = bench({ plan: { active: true, pending: false }, placeholder: 'Custom placeholder' })
     expect(custom.placeholder).toBe('Custom placeholder')
@@ -1504,7 +1597,7 @@ describe('machine pending lock', () => {
     expect(shell.snapshot.phase).toBe('submitting')
     const textarea = view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
     expect(editableOf(textarea)).toBe(false)
-    expect(view.container.querySelector<HTMLButtonElement>('button[aria-label="发送消息"]')!.disabled).toBe(true)
+    expect(view.container.querySelector<HTMLButtonElement>('button[aria-label="发送"]')!.disabled).toBe(true)
   })
 })
 
@@ -1785,7 +1878,8 @@ describe('strips and variants', () => {
   it('hero variant adds the hero class and accessory row renders', () => {
     const { view } = bench({ variant: 'hero', accessory: <i data-testid="acc" /> })
     expect(view.getByTestId('acc')).toBeTruthy()
-    expect(view.container.querySelector('[class*="hero"]')).not.toBeNull()
+    // The hero variant changes wording only: no class of its own, so the card keeps the running Session's measures.
+    expect(view.container.querySelector('[class*="hero"]')).toBeNull()
   })
 
   it('renders overlay, left/right, and footer slots at their layout positions', () => {
@@ -1812,9 +1906,9 @@ describe('command launcher chrome and control seats', () => {
     // seat set is the contract).
     expect([...new Set(slotCalls.map(c => c.key))]).toEqual([
       'conversation.input.overlay', 'conversation.input.attachments',
-      'conversation.input.model', 'conversation.input.permission', 'conversation.input.plan', 'conversation.input.left',
-      'conversation.input.right', 'conversation.input.activity',
-      'conversation.composer.dock',
+      'conversation.input.plan', 'conversation.input.left', 'conversation.input.right', 'conversation.input.activity',
+      'conversation.composer.location', 'conversation.composer.dock', 'conversation.input.permission',
+      'conversation.input.model',
     ])
     expect(view.queryByLabelText('Plan mode')).toBeNull()
     expect(view.queryByLabelText('Model')).toBeNull()
@@ -1879,6 +1973,7 @@ describe('command launcher chrome and control seats', () => {
 
 it('lets a toolbar activity replace accessories without replacing the draft editor or send action', () => {
   const { view } = bench({ draft: 'keep this draft', modelEntry: <button>model choice</button>,
+    planEntry: <button>plan choice</button>,
     activityEntry: owner => <>
       <button onClick={() => { owner.onActiveChange(true) }}>expand activity</button>
       <button onClick={() => { owner.onActiveChange(false) }}>close activity</button>
@@ -1886,20 +1981,41 @@ it('lets a toolbar activity replace accessories without replacing the draft edit
   })
   const editor = view.getByRole('textbox')
   fireEvent.click(view.getByRole('button', { name: 'expand activity' }))
-  expect(view.queryByRole('button', { name: 'model choice' })).toBeNull()
+  expect(view.queryByRole('button', { name: 'plan choice' })).toBeNull()
+  // The model sits in the status line under the card, which the activity does not take over.
+  expect(view.getByRole('button', { name: 'model choice' }).closest('[data-composer-footer]')).not.toBeNull()
   expect(view.getByRole('textbox')).toBe(editor)
   expect(editor.textContent).toBe('keep this draft')
-  expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
+  expect(view.getByRole('button', { name: '发送' })).toBeTruthy()
   fireEvent.click(view.getByRole('button', { name: 'close activity' }))
-  expect(view.getByRole('button', { name: 'model choice' })).toBeTruthy()
+  expect(view.getByRole('button', { name: 'plan choice' })).toBeTruthy()
 })
 
-it('omits the context meter and keyboard shortcut bar from the composer dock', () => {
+it('shows device, permissions, model and context beneath the composer card', () => {
+  const { view } = bench({
+    locationItems: <button type="button">Work device</button>,
+    permissionEntry: <button type="button">Access mode</button>,
+    modelEntry: <button type="button">Model</button>,
+    contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 },
+  })
+  const footer = view.container.querySelector('[data-composer-footer]')
+  const card = view.container.querySelector('[data-composer-card]')
+  expect(card?.nextElementSibling).toBe(footer)
+  for (const name of ['Work device', 'Access mode', 'Model', '上下文已用 25%']) {
+    const control = view.getByRole('button', { name })
+    expect(control.closest('[data-composer-footer]')).toBe(footer)
+    expect(card?.contains(control)).toBe(false)
+  }
+})
+
+it('keeps the context meter in the status line and draws no keyboard shortcut bar', () => {
   const { view } = bench({
     draft: 'draft',
     contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 },
   })
-  expect(view.queryByRole('button', { name: '上下文已用 25%' })).toBeNull()
+  const meter = view.getByRole('button', { name: '上下文已用 25%' })
+  expect(meter.closest('[data-composer-footer]')).not.toBeNull()
+  expect(meter.closest('[data-composer-dock], [data-composer-card]')).toBeNull()
   expect(view.container.querySelector('kbd')).toBeNull()
 })
 

@@ -18,10 +18,12 @@ import { Docs } from './Docs.tsx'
 import { DocsSidebar } from './DocsSidebar.tsx'
 import { DocPeekBody, registerDocsEntityAdapters } from './entity-adapters.tsx'
 import { en, NS, zh, type DocsKey } from './locales.ts'
-import { memberPage } from './member-page.ts'
+import type { PageLinkRemote } from './page-link.ts'
+import { parseDocsHash } from './route.ts'
 import { DOCS_PANEL, DocsTopbar } from './Topbar.tsx'
 import { flatten, buildTree } from './tree.ts'
 import type { Person } from './types.ts'
+import { createElement, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -83,6 +85,22 @@ function mergePeople(
   return [...byId.values()]
 }
 
+/** The part of the Space Remote that files a page access request. */
+interface AccessRequestRemote {
+  requestPageAccess(request: {
+    readonly spaceId: string
+    readonly pageId: string
+    readonly actorId: string
+    readonly level: 'write'
+  }): Promise<{ readonly ok: boolean }>
+  accessState(request: {
+    readonly spaceId: string
+    readonly kind: 'page'
+    readonly pageId: string
+    readonly actorId: string
+  }): Promise<{ readonly ok: true; readonly value: { readonly pending: boolean } } | { readonly ok: false }>
+}
+
 /** Browser services required before the Docs panel is mounted. */
 export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceStore', 'uiSpaceMemberAccess', 'uiSpaceMembers']
 
@@ -119,23 +137,59 @@ export function apply(ctx: Context): void {
       return () => { stopMembers(); stopStore() }
     },
   }
-  const commands = new DocsController(ctx.workspaceStore, peopleSource, createHostDocsAiRunner(ctx))
+  /** The Space Remote and the signed-in member, or undefined while either is missing. */
+  const asking = (): { space: AccessRequestRemote; spaceId: string; actorId: string } | undefined => {
+    const { spaceId, members: entries } = members.getSnapshot()
+    const actorId = entries.find(member => member.self)?.principalId
+    const space = kit.optionalService(ctx, 'remote.space') as AccessRequestRemote | undefined
+    return spaceId === null || actorId === undefined || space === undefined ? undefined : { space, spaceId, actorId }
+  }
+  const requestEditAccess = async (pageId: string): Promise<boolean> => {
+    const at = asking()
+    if (at === undefined) return false
+    const result = await at.space.requestPageAccess({ spaceId: at.spaceId, pageId, actorId: at.actorId, level: 'write' })
+    return result.ok
+  }
+  const requestWaiting = async (pageId: string): Promise<boolean> => {
+    const at = asking()
+    if (at === undefined) return false
+    const result = await at.space.accessState({ spaceId: at.spaceId, kind: 'page', pageId, actorId: at.actorId })
+    return result.ok && result.value.pending
+  }
+  const commands = new DocsController(ctx.workspaceStore, peopleSource, createHostDocsAiRunner(ctx), requestEditAccess,
+    () => members.getSnapshot().spaceTitle, () => kit.optionalService(ctx, 'remote.spacePublicLinks') as PageLinkRemote | undefined, requestWaiting)
   ctx.effect(() => () => { commands.dispose() }, 'client-ui-docs: controller')
+  ctx.effect(() => {
+    const retainUnsaved = (event: BeforeUnloadEvent): void => {
+      if (commands.hasUnsavedChanges()) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', retainUnsaved)
+    return () => { window.removeEventListener('beforeunload', retainUnsaved) }
+  }, 'client-ui-docs: unsaved text protection')
   ctx.effect(() => {
     commands.start()
     const store = ctx.workspaceStore as { load(kind: string): Promise<void> }
     void store.load('person')
     void store.load('task')
     void store.load('file')
+    void store.load('project')
+    void store.load('goal')
     return () => undefined
   }, 'client-ui-docs: load docs and comments')
   const lang = (): string => ctx.locale.getLocale().active
   const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now() })
   const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
-  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), {
-    onSignIn: openSignIn,
-  })
+  const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), { onSignIn: openSignIn })
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
+  const access = ctx.uiSpaceMemberAccess
+  const canWrite = (): boolean => access.getSnapshot().signal?.aborted === false
+    && members.getSnapshot().members.find(member => member.self)?.role !== 'guest'
+  const watchMember = (listener: () => void): () => void => {
+    const stops = [access.subscribe(listener), members.subscribe(listener)]
+    return () => { for (const stop of stops) stop() }
+  }
+  const MemberSidebar = (props: ComponentProps<typeof DocsSidebar>): ReactNode =>
+    createElement(DocsSidebar, { ...props, canWrite: useSyncExternalStore(watchMember, canWrite) })
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation',
     id: 'docs-spaces',
@@ -145,13 +199,9 @@ export function apply(ctx: Context): void {
     inject: () => ({
       commands,
       hooks: { model: commands.source, panel: ctx.layout.panelInfo },
-      spaceName: () => {
-        const snapshot = ctx.uiSpaceMembers.getSnapshot() as { readonly spaceTitle?: string }
-        return snapshot.spaceTitle ?? t('crumb.space')
-      },
       onSelectPanel: () => { ctx.layout.selectPanel(PANEL_ID) },
     }),
-  }, DocsSidebar))
+  }, MemberSidebar))
   ctx.slots.inject('shell.topbar', () => ctx.slots.register({
     name: 'shell.topbar', id: 'docs.actions', locale: NS, order: -10,
     inject: () => ({ commands, hooks: { model: commands.source, panel: ctx.layout.panelInfo } }),
@@ -162,26 +212,51 @@ export function apply(ctx: Context): void {
       const rows = flatten(buildTree(model.docs))
       const row = rows.find(item => item.node.doc.id === model.ui.docId)
       if (row === undefined) return []
-      return [...row.parents, row.node].map(node => ({ id: `docs:${node.doc.id}`, label: node.doc.title, select: () => { commands.select(node.doc.id) } }))
+      return [...row.parents, row.node].map((node): Crumb => ({
+        id: `docs:${node.doc.id}`, label: node.doc.title, omitSpaceRoot: 'phone', select: () => { commands.select(node.doc.id) },
+      }))
     }, crumbs => JSON.stringify(crumbs.map(crumb => [crumb.id, crumb.label])), [
       listener => commands.source.subscribe(listener), listener => ctx.locale.subscribe(listener),
     ])
     const unregister = ctx.breadcrumbs.register(PANEL_ID, path.source)
     return () => { unregister(); path.dispose() }
   }, 'client-ui-docs: breadcrumbs')
-  const openFullDoc = (pageId: string): boolean => {
+  const openFullDoc = (pageId: string, rowId?: string): boolean => {
     const trimmed = pageId.trim()
     if (trimmed === '') return false
-    const found = commands.resolveDoc(trimmed)
-    if (found !== undefined) {
-      commands.select(found.id)
-      ctx.layout.selectPanel(PANEL_ID)
-      return true
-    }
-    commands.openOrQueue(trimmed)
+    commands.openOrQueue(trimmed, rowId)
     ctx.layout.selectPanel(PANEL_ID)
     return true
   }
+  ctx.effect(() => {
+    const applyHash = (): void => {
+      const parsed = parseDocsHash(window.location.hash)
+      if (parsed === null) return
+      if (parsed.kind === 'trash') {
+        if (commands.ui.getSnapshot().pendingDocId !== null) commands.select(null)
+        commands.openDialog('trash')
+        ctx.layout.selectPanel(PANEL_ID)
+        return
+      }
+      if (commands.ui.getSnapshot().dialog === 'trash') commands.openDialog(null)
+      if (parsed.kind === 'root') {
+        const ui = commands.ui.getSnapshot()
+        if (ui.docId !== null || ui.pendingDocId !== null) commands.select(null)
+        return
+      }
+      const ui = commands.ui.getSnapshot()
+      // The page writes the shown doc into the address; reading it back must not reload that doc.
+      if (parsed.kind === 'doc' && ui.docId === parsed.docId && ui.pendingDocId === null) return
+      openFullDoc(parsed.docId, parsed.kind === 'row' ? parsed.rowId : undefined)
+    }
+    applyHash()
+    window.addEventListener('hashchange', applyHash)
+    window.addEventListener('popstate', applyHash)
+    return () => {
+      window.removeEventListener('hashchange', applyHash)
+      window.removeEventListener('popstate', applyHash)
+    }
+  }, 'client-ui-docs: hash routing')
   ctx.effect(() => ctx.provide('uiSpaceDocsOpener', (pageId: string) => openFullDoc(pageId)), 'client-ui-docs: page opener')
 
   let sidePeekAvailable = false

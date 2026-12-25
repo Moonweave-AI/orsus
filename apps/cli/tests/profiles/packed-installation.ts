@@ -152,7 +152,8 @@ export async function createPackedInstallation(temporaryPrefix: string, extraPac
     for (const section of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
       const dependencies = member.manifest[section] as Record<string, string> | undefined
       for (const [name, range] of Object.entries(dependencies ?? {})) {
-        if (range.startsWith('workspace:')) continue
+        // A tarball URL already names one exact artifact, and its version may not exist in the registry.
+        if (range.startsWith('workspace:') || range.startsWith('https:')) continue
         const manifest = require.resolve.paths(name)?.map(path => join(path, name, 'package.json')).find(path => existsSync(path))
         if (manifest === undefined) continue
         const installed = JSON.parse(await readFile(manifest, 'utf8')) as { version: string }
@@ -171,6 +172,8 @@ export async function createPackedInstallation(temporaryPrefix: string, extraPac
   }))
   await writeFile(join(installation, 'pnpm-workspace.yaml'), yaml.dump({
     packages: ['.'], nodeLinker: 'hoisted', autoInstallPeers: false, allowUnusedPatches: true,
+    // As the Desktop installer does: product packages take SheetJS from its publisher's tarball URL.
+    blockExoticSubdeps: false,
     ignoredOptionalDependencies: closure.filter(member => !members.has(member.name)).map(member => member.name),
     allowBuilds: {
       ...workspaceSettings.allowBuilds,

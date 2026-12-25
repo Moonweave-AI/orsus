@@ -73,6 +73,8 @@ export function apply(ctx: ClientContext): void {
   const toolsSettings = ctx.configForms.get<{ enabled: boolean }>('ui-settings')
   const presetSettings = ctx.configForms.get<ManagedPresetSettings>(AGENT_PRESET_SETTINGS_NS)
   let active = true
+  // Entry id of this plugin's own composition row.
+  const surfaces = ctx.configForms.get<{ showInConversation: boolean }>('ui-agent-preset')
   // Host preferences start at false before their first accepted document.
   const codingToolsDisabled = (): boolean => active && toolsSettings.getSnapshot().value?.enabled === false
   const controller = new AgentPresetSettingsController(ctx)
@@ -205,24 +207,39 @@ export function apply(ctx: ClientContext): void {
       })
       void controller.load()
       creatorDraft = startCreatorDraft
-      const chip = scope.slots.register({
-        name: 'conversation.hero.agentPreset',
-        locale: 'settings.agentPreset',
-        inject: seatInjected,
-      }, AgentPresetSeat)
-      const label = scope.slots.register({
-        name: 'conversation.session.header.actions',
-        id: 'agent-preset',
-        // Static session context occupies the header's leading negative-order band.
-        order: -10,
-        locale: 'settings.agentPreset',
-        inject: labelInjected,
-      }, AgentPresetLabel)
+      // A composition with its own session identity turns both off; the Settings section stays.
+      let offered: (() => void)[] = []
+      const withdraw = (): void => {
+        for (const dispose of offered) dispose()
+        offered = []
+      }
+      const offer = (): void => {
+        if (surfaces.getSnapshot().value?.showInConversation === false) { withdraw(); return }
+        if (offered.length > 0) return
+        // Each surface waits for its own slot: the Session header and the start page declare theirs at different times.
+        offered = [
+          scope.slots.inject('conversation.hero.agentPreset', () => scope.slots.register({
+            name: 'conversation.hero.agentPreset',
+            locale: 'settings.agentPreset',
+            inject: seatInjected,
+          }, AgentPresetSeat)),
+          scope.slots.inject('conversation.session.header.actions', () => scope.slots.register({
+            name: 'conversation.session.header.actions',
+            id: 'agent-preset',
+            // Static session context occupies the header's leading negative-order band.
+            order: -10,
+            locale: 'settings.agentPreset',
+            inject: labelInjected,
+          }, AgentPresetLabel)),
+        ]
+      }
+      const stop = surfaces.subscribe(offer)
+      offer()
       return () => {
+        stop()
         disposeBlankGuard()
         creatorDraft = undefined
-        chip()
-        label()
+        withdraw()
       }
     }, 'ui-agent-preset: new-session chip and header label')
 

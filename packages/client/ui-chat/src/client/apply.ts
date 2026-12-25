@@ -1,8 +1,10 @@
 /** Register the Chat Conversation target, renderers, stats, and details surface. */
 import type {} from '@moonweaveai/orsus-client-product-analytics/client'
 import type { Context } from '@moonweaveai/cordis'
+import type { InboxState } from '@moonweaveai/orsus-agent/types'
 import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
+import { cutBeforeMessage } from './chat/edit-cut.ts'
 import type { SessionBinding } from '@moonweaveai/orsus-api-session-controller/client'
 import type { GroupKey } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
@@ -59,6 +61,14 @@ import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
 
+const ABSENT_AGENT_NAME: ObservableSnapshot<string | undefined> = {
+  getSnapshot: () => undefined,
+  subscribe: () => () => {},
+}
+const ABSENT_ARCHIVED: ObservableSnapshot<boolean> = {
+  getSnapshot: () => false,
+  subscribe: () => () => {},
+}
 const ABSENT_DEEP_LINK: ObservableSnapshot<SessionDeepLinkAnchor | null> = {
   getSnapshot: () => null,
   subscribe: () => () => {},
@@ -232,12 +242,29 @@ export function apply(ctx: Context): void {
       }),
     }, LinkOpeningRow))
   })
-  const transcriptView = new TranscriptViewPolicy(chatSettings, 'orsusDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
+  const transcriptView = new TranscriptViewPolicy(chatSettings, DEFAULT_TRANSCRIPT_VIEW_MODE)
   const presentation = derivePresentationPolicy(transcriptView.mode, transcriptView.collapseTiming)
   const performancePolicy = new PerformanceUsagePolicy(chatSettings)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
-  registerChatNodeRenderers(ctx, performanceUsage, presentation)
+  const archivedSource = (sessionId: SessionId): ObservableSnapshot<boolean> => {
+    const workspaceList = ctx.get('workspaces')?.list
+    return workspaceList === undefined ? ABSENT_ARCHIVED : {
+      getSnapshot: () => workspaceList.getSnapshot().archivedSessionIds.includes(sessionId),
+      subscribe: (listener: () => void) => workspaceList.subscribe(listener),
+    }
+  }
+  registerChatNodeRenderers(ctx, performanceUsage, presentation, sessionId => ({
+    resume: () => {
+      void ctx.sessions.binding(sessionId)?.session.prompt([{ type: 'text', text: t('message.resume') }], 'queue').catch(() => {
+        // Submission errors surface through the session snapshot's promptError state.
+      })
+    },
+    hooks: {
+      agentName: ctx.get('conversation')?.agentNames.observe(sessionId) ?? ABSENT_AGENT_NAME,
+      archived: archivedSource(sessionId),
+    },
+  }))
   ctx.slots.registerFactory({
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
     children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
@@ -301,6 +328,7 @@ export function apply(ctx: Context): void {
       locale: NS,
       children: {
         'conversation.chat.flow': { kind: 'single', scope: 'session', inject: CHAT_FLOW_INJECT },
+        'conversation.chat.branch.workspace': { kind: 'single', scope: 'session' },
       },
       store: chatStore,
       inject: (sessionId: SessionId): ChatViewInjected => {
@@ -313,6 +341,8 @@ export function apply(ctx: Context): void {
           hooks: {
             ...nodeSources(binding).hooks,
             messageNavigation: navigation.source(sessionId),
+            agentName: ctx.get('conversation')?.agentNames.observe(sessionId) ?? ABSENT_AGENT_NAME,
+            archived: archivedSource(sessionId),
             deepLinkAnchor: (
               ctx.uiWorkspace as { readonly deepLinkAnchor?: ObservableSnapshot<SessionDeepLinkAnchor | null> }
             ).deepLinkAnchor ?? ABSENT_DEEP_LINK,
@@ -324,7 +354,7 @@ export function apply(ctx: Context): void {
           // content stays in the product, beside the conversation that produced
           // it. A relative path, or an absolute one inside the session's
           // workspace, is addressed under this session's scope,
-          // `dsh-resource://file/session/<id>/<path>`; an absolute path
+          // `orsus-resource://file/session/<id>/<path>`; an absolute path
           // elsewhere keeps its absolute spelling in the same Session's address.
           // Which tab type claims the
           // address is the Sidebar's decision, not this call site's.
@@ -342,11 +372,25 @@ export function apply(ctx: Context): void {
           openInternalLink: href => navigation.openContentLink(href),
           onActionPrompt: (prompt) => {
             const trimmed = prompt.trim()
-            if (trimmed === '' || ctx.sessions.binding(sessionId) !== binding) return
+            // An archived Session takes no prompt, so a link in its transcript drafts none.
+            if (trimmed === '' || ctx.sessions.binding(sessionId) !== binding
+              || archivedSource(sessionId).getSnapshot()) return
             const conversation = ctx.get('conversation')
             if (conversation !== undefined) {
               const input = conversation.input.for(binding.ctx)
-              input.setDraft(trimmed)
+              // The prompt goes after what the person already typed.
+              const { draft, occurrences, claim } = input.state.getSnapshot()
+              if (draft.trim() === '') input.setDraft(trimmed)
+              else if (!draft.trimEnd().endsWith(trimmed)) {
+                // Chips are positions in the text, so the text before the prompt stays as it is, up to the last chip.
+                const chipsEnd = occurrences.reduce((end, chip) => Math.max(end, chip.offset + chip.length), 0)
+                const typed = draft.slice(0, Math.max(chipsEnd, draft.trimEnd().length))
+                input.setDraft({
+                  text: `${typed}\n\n${trimmed}`,
+                  references: occurrences,
+                  ...claim === undefined ? {} : { command: { token: claim.token } },
+                })
+              }
               input.focus()
               return
             }
@@ -374,17 +418,54 @@ export function apply(ctx: Context): void {
             },
             read: () => chatScrollPositions.get(sessionId) ?? null,
           },
-          forkAt: (seq) => {
+          editMessage: async (seq, text) => {
+            const atSeq = cutBeforeMessage(binding.eventSource.getSnapshot().entries, seq)
+            if (atSeq === undefined) return false
+            let childId: SessionId | undefined
+            try {
+              await ctx.sessions.fork({ sessionId, atSeq, increaseTitle: true, onCreated: (id) => { childId = id } })
+            } catch (error) {
+              // Either no branch exists, or the branch exists and only its title failed.
+              ctx.logger.warn(error, 'ui-chat: branching before an edited message failed')
+            }
+            if (childId === undefined) return false
+            ctx.uiWorkspace.openSession(childId)
+            using child = ctx.sessions.retain(childId, { source: 'controllerOperation' })
+            const sent = await child.ready
+              .then(async (branch) => {
+                // The branch inherits the messages that waited at the cut. They belong to the source Session,
+                // and one of them can be the unedited text, so none may reach the agent with the edited message.
+                const inbox = branch.session.projections.faceOf('inbox').getSnapshot() as InboxState | undefined
+                const waiting = inbox === undefined ? [] : [...inbox['next-turn'], ...inbox['next-step']]
+                for (const { id } of waiting.filter(message => message.source.kind === 'user')) {
+                  const removed = await branch.session.updateQueue(id, { kind: 'remove' })
+                  if (!removed.ok && removed.error.code !== 'session/queue-item-not-found') return { ok: false as const }
+                }
+                return branch.session.prompt([{ type: 'text', text }], 'queue')
+              })
+              .then(result => result.ok, (error: unknown) => {
+                ctx.logger.warn(error, 'ui-chat: sending an edited message failed')
+                return false
+              })
+            // The branch stays open; an unsent edit waits in its composer.
+            if (!sent) ctx.get('conversation')?.input.for(child.binding.ctx).setDraft(text)
+            return true
+          },
+          forkAt: async (seq) => {
             const turn = [...chat.getSnapshot().timeline.turns.values()].find(turn => turn.end?.seq === seq)
             const messageId = turn?.data.get('turn-tail')?.closing?.finalNode.messageId
-            ctx.sessions.fork({ sessionId, atSeq: seq, increaseTitle: true, onCreated: (childId) => {
+            return ctx.sessions.fork({ sessionId, atSeq: seq, onCreated: (childId) => {
               ctx.get('productAnalytics')?.track('branch_session_click', { session_id: childId, parent_session_id: sessionId, ...messageId === undefined ? {} : { parent_message_id: messageId }, click_position: 'footer' })
             } })
-              .then((childId) => { ctx.uiWorkspace.openSession(childId) })
-              .catch(() => {
-                // Fork or child-title failure leaves the source view unchanged.
-              })
           },
+          openBranch: async (childId, name) => {
+            using child = ctx.sessions.retain(childId, { source: 'controllerOperation' })
+            const branch = await child.ready
+            const renamed = await branch.session.rename(name)
+            if (!renamed.ok) throw new Error(renamed.error.message)
+            ctx.uiWorkspace.openSession(childId)
+          },
+          sessionTitle: () => ctx.sessions.list.getSnapshot().byId[sessionId]?.title,
         }
       },
     }, ChatView)

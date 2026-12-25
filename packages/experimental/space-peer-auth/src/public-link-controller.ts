@@ -8,23 +8,36 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typ
 import type {} from '@moonweaveai/orsus-web-app'
 import type { VerifiedSpaceMember } from './index.ts'
 import type { SpaceMemberSearchPageId } from './protocol.ts'
-import { publicDocumentPath, servePublicDocument } from './public-link-route.ts'
+import { HourlyLimiter, proxyList, publicDocumentPath, servePublicDocument, type PublicCommentLimits } from './public-link-route.ts'
 import type {
   PublicPageLinkReachability, PublicPageLinkRequest, PublicPageLinkStatus, PublishedPublicPageLink, PublishPublicPageLinkRequest,
+  SetPublicPageLinkCommentsRequest,
 } from './public-link-types.ts'
+
+const DAY_MS = 86_400_000
 
 /** Mount the public route only when this profile has an HTTP listener. */
 export class SpacePublicLinksController extends TypertRemoteService {
   static readonly inject = ['spaceRegistry', 'verifiedSpaceMember']
 
-  /** @param ctx - Host context with the Space ledger and verified member reader. */
-  constructor(ctx: Context) {
+  /**
+   * @param ctx - Host context with the Space ledger and verified member reader.
+   * @param limits - limits of public visitor comments.
+   */
+  constructor(ctx: Context, limits: PublicCommentLimits) {
     super(ctx, 'spacePublicLinks')
+    const route = { limits, proxies: proxyList(limits.trustedProxies), addresses: new HourlyLimiter(), links: new HourlyLimiter() }
     ctx.inject(['webServer'], (webCtx) => {
       webCtx.effect(() => webCtx.webServer.register({
         kind: 'prefix', path: publicDocumentPath,
-        handler: (req, res) => { servePublicDocument(webCtx, req, res) },
-      }), 'space-public-links: anonymous read route')
+        handler: (req, res) => {
+          servePublicDocument(webCtx, req, res, route).catch((error: unknown) => {
+            webCtx.logger.warn('a public document request failed: %o', error)
+            if (!res.headersSent) res.writeHead(500)
+            res.end()
+          })
+        },
+      }), 'space-public-links: anonymous document route')
     })
   }
 
@@ -47,7 +60,7 @@ export class SpacePublicLinksController extends TypertRemoteService {
   }
 
   /**
-   * Issue an anonymous read-only link for an exact saved narrative revision.
+   * Issue an anonymous link for an exact saved narrative revision.
    * @param request - page and the saved revision the owner confirmed.
    * @param signal - cancels before the transaction admits the write.
    * @returns new bearer URL, scope of the advertised address, and fixed revision.
@@ -59,10 +72,30 @@ export class SpacePublicLinksController extends TypertRemoteService {
     const delivery = this.delivery()
     if (delivery === undefined) throw refused('no-http-server')
     try {
+      const expiresAt = request.validDays === undefined ? undefined : Date.now() + request.validDays * DAY_MS
       const link = await this.ctx.spaceRegistry[spacePublicDocuments]().publish(request.pageId, request.expectedRevisionId,
-        request.expectedTitle, member, this.authorize(member, signal))
+        request.expectedTitle, member, this.authorize(member, signal), expiresAt, request.comments)
       const url = new URL(`.${publicDocumentPath}/${link.token}`, delivery.base).href
-      return { url, revisionId: link.revisionId, reachability: delivery.reachability }
+      return { url, revisionId: link.revisionId, reachability: delivery.reachability, ...(expiresAt === undefined ? {} : { expiresAt }) }
+    } catch (error: unknown) {
+      throw wireFailure(error)
+    }
+  }
+
+  /**
+   * Turn public comments on or off for the open link without changing its address.
+   * @param request - page and the wanted state.
+   * @param signal - cancels before the transaction admits the write.
+   * @returns whether an open link was changed.
+   */
+  @Remote({ resources: { 'space-page': addressedPage } })
+  async setPageLinkComments(request: SetPublicPageLinkCommentsRequest, signal: AbortSignal): Promise<{ readonly changed: boolean }> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    try {
+      const changed = await this.ctx.spaceRegistry[spacePublicDocuments]().setComments(request.pageId, request.comments, member,
+        this.authorize(member, signal))
+      return { changed }
     } catch (error: unknown) {
       throw wireFailure(error)
     }

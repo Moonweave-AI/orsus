@@ -8,12 +8,13 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useSyncExternalStore } from 'react'
-import { ApprovalPanel } from '../src/client/ApprovalPanel.tsx'
+import { ActiveCards } from '../src/client/active-cards.ts'
+import { ApprovalPanel, ApprovalRequestCard } from '../src/client/ApprovalPanel.tsx'
 import { ApprovalResolvedRow } from '../src/client/ApprovalResolvedRow.tsx'
 import { ResolvedApprovals } from '../src/client/resolved-approvals.ts'
 import type { ApprovalComposerProps, ApprovalInjected } from '../src/client/contract/slots.ts'
 import { PendingApproval } from '../src/client/contract/slots.ts'
-import { apply, inject } from '../src/client/index.ts'
+import { apply, discardingCommand, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
 type ApprovalListener = (
@@ -351,6 +352,7 @@ describe('approval Remote Event consumer', () => {
     const ctx = new Context()
     const pending = new Map<PendingApproval, () => Promise<void>>()
     let listListener: (() => void) | undefined
+    let activityListener: (() => void) | undefined
     const pendingApprovals = vi.fn(async (sessionId: SessionId) => ({
       ok: true as const,
       value: sessionId === id('s-recover')
@@ -382,7 +384,7 @@ describe('approval Remote Event consumer', () => {
             projections: {
               faceOf: () => ({
                 getSnapshot: () => ({ openApprovals: 1 }),
-                subscribe: () => () => {},
+                subscribe: (cb: () => void) => { activityListener = cb; return () => {} },
               }),
             },
           },
@@ -414,6 +416,10 @@ describe('approval Remote Event consumer', () => {
     await waitFor(() => { expect(pending.size).toBe(1) })
     const [card] = [...pending.keys()]
     expect(card).toMatchObject({ sessionId: id('s-recover'), toolName: 'bash', callId: 'call-42', reason: 'run migration' })
+    const queried = pendingApprovals.mock.calls.length
+    activityListener?.()
+    await waitFor(() => { expect(pendingApprovals.mock.calls.length).toBeGreaterThan(queried) })
+    expect([...pending.keys()]).toEqual([card])
 
     await card!.answer('allowed-once')
     expect(resolvePendingApproval).toHaveBeenCalledWith('req-42', 'allowed-once')
@@ -450,15 +456,18 @@ function panelProps(
     'what.network': 'Reads the internet.',
     'what.other': 'Uses a tool.',
     reject: 'Reject',
+    allow: 'Allow',
+    deny: 'Deny',
+    'key.deny': 'D',
     allowOnce: 'Allow once',
     allowSession: 'Allow for session',
     allowAlways: 'Always allow',
     details: 'Details',
     hideDetails: 'Hide details',
-    queueCount: '{current} / {total}',
   }
   return {
     matched: pending,
+    usePendingApprovals: (select: (list: readonly PendingApproval[]) => unknown) => select([pending]),
     renderSlot,
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
     ...(applyScopeGrant === undefined ? {} : { applyScopeGrant }),
@@ -468,6 +477,30 @@ function panelProps(
 }
 
 describe('ApprovalPanel', () => {
+  it('shows every request pending in the Session, with the keys and their hints on the first only', async () => {
+    const first = new PendingApproval(id('s1'), { toolName: 'git restore' })
+    const second = new PendingApproval(id('s1'), { toolName: 'git push' })
+    const elsewhere = new PendingApproval(id('s2'), { toolName: 'bash' })
+    const cards = new ActiveCards()
+    for (const [index, pending] of [first, second, elsewhere].entries()) {
+      cards.set(`c${index}`, { pending, remove: () => {}, source: 'waterfall' })
+    }
+    expect(cards.entries()).toHaveLength(3)
+    const view = render(<ApprovalPanel {...panelProps(second)}
+      usePendingApprovals={select => select(cards.getSnapshot())} />)
+    const rendered = [...view.container.querySelectorAll<HTMLElement>('[data-approval-key]')]
+    expect(rendered.map(card => card.getAttribute('data-approval-key'))).toEqual([first.key, second.key])
+    expect(rendered.map(card => card.textContent?.includes('Ctrl+Enter'))).toEqual([true, false])
+    const dialogs = view.getAllByRole('alertdialog')
+    expect(document.activeElement).toBe(dialogs[0])
+    dialogs[1]!.focus()
+    fireEvent.keyDown(dialogs[1]!, { key: 'd' })
+    expect(rendered[1]!.getAttribute('aria-busy')).toBe('false')
+    dialogs[0]!.focus()
+    fireEvent.keyDown(dialogs[0]!, { key: 'd' })
+    await expect(first.result).resolves.toBe('rejected')
+  })
+
   it('renders fallback copy without detail and returns rejection', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
     const props = panelProps(pending)
@@ -492,11 +525,10 @@ describe('ApprovalPanel', () => {
       pluginId: '@moonweaveai/orsus-tool-bash',
     })
     const renderSlot = vi.fn(() => <code>pnpm test</code>)
-    render(<ApprovalPanel {...panelProps(pending, renderSlot)} pendingCount={() => 3} />)
+    render(<ApprovalPanel {...panelProps(pending, renderSlot)} />)
 
     expect(screen.getByText('Scout')).toBeTruthy()
     expect(screen.queryByText('Atlas')).toBeNull()
-    expect(screen.getByText('1 / 3')).toBeTruthy()
     expect(screen.getByText('Run this exact command')).toBeTruthy()
     expect(screen.getByText('pnpm test')).toBeTruthy()
     expect(document.querySelector('[data-approval-details]')).toBeNull()
@@ -531,6 +563,112 @@ describe('ApprovalPanel', () => {
       expect(applyScopeGrant).toHaveBeenCalledWith(pending, scope)
       view.unmount()
     }
+  })
+
+  it('still allows the request once when the scope grant cannot be stored', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'write', capability: 'write' })
+    const applyScopeGrant = vi.fn(async () => { throw new Error('store offline') })
+    render(<ApprovalPanel {...panelProps(pending, vi.fn(() => null), applyScopeGrant)} />)
+    fireEvent.click(screen.getByRole('button', { name: /Always allow/ }))
+    await expect(pending.result).resolves.toBe('allowed-once')
+    expect(applyScopeGrant).toHaveBeenCalledWith(pending, 'always')
+  })
+
+  it('offers only the grants its presenter names and shows the presenter preview and action', () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', capability: 'bash' })
+    const { t } = panelProps(pending)
+    render(<ApprovalRequestCard pending={pending} reason="Push the branch" detail={null} preview={<code>git push</code>}
+      action={<button type="button">Open in takeover</button>} grants={['always']} locked={false} t={t} />)
+
+    expect(screen.getByText('git push')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open in takeover' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Always allow' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
+  })
+
+  it('shows a request its presenter asks to review as a card with the command and both answers', () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', capability: 'bash' })
+    const { t } = panelProps(pending)
+    const view = render(<ApprovalRequestCard pending={pending} reason="Discard the retry change" detail={null} preview={null}
+      grants={['always']} review={{ why: 'A checkpoint is saved first', command: 'git restore auth/retry.ts' }}
+      shortcuts={true} locked={false} t={t} />)
+
+    expect(view.container.querySelector('[data-approval-review]')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Discard the retry change' })).toBeTruthy()
+    expect(screen.getByText('A checkpoint is saved first')).toBeTruthy()
+    expect(screen.getByText('git restore auth/retry.ts')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Allow$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Always allow/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Deny$/ })).toBeTruthy()
+
+    view.rerender(<ApprovalRequestCard pending={pending} reason="Discard the retry change" detail={null} preview={null}
+      review={{}} locked={true} t={t} />)
+    expect(screen.queryByText('git restore auth/retry.ts')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Allow$/ })).toBeNull()
+  })
+
+  it('marks a reviewed request of medium risk with the warning tone', () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', capability: 'bash', riskLevel: 'medium' })
+    const { t } = panelProps(pending)
+    render(<ApprovalRequestCard pending={pending} reason="Push the branch" detail={null} preview={null} review={{}} locked={false} t={t} />)
+
+    expect(screen.getByText('Medium risk').getAttribute('data-risk')).toBe('medium')
+    const css = readFileSync(join(process.cwd(), 'packages/client/ui-approval/src/client/ApprovalPanel.module.css'), 'utf8')
+    expect(css).toMatch(/\.risk\[data-risk='medium'\]::before\s*\{\s*background:\s*var\(--dsw-warn-dot\);/u)
+  })
+
+  it.each([
+    [/Allow$/, 'allowed-once', 'once'],
+    ['Allow for session', 'allowed-once', 'session'],
+    ['Always allow', 'allowed-once', 'always'],
+    [/Deny$/, 'rejected', 'once'],
+  ] as const)('answers a reviewed request with %s, stating its consequence and high risk when it has no reason', async (name, outcome, scope) => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', capability: 'bash', riskLevel: 'high' })
+    const applyScopeGrant = vi.fn(async () => {})
+    const { t } = panelProps(pending)
+    render(<ApprovalRequestCard pending={pending} reason={undefined} detail={null} preview={null} review={{}} locked={false}
+      applyScopeGrant={applyScopeGrant} t={t} />)
+    expect(screen.getByRole('heading', { name: 'Runs a command.' })).toBeTruthy()
+    expect(screen.getByText('High risk')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name }))
+    await expect(pending.result).resolves.toBe(outcome)
+    if (scope === 'once') expect(applyScopeGrant).not.toHaveBeenCalled()
+    else expect(applyScopeGrant).toHaveBeenCalledExactlyOnceWith(pending, scope)
+  })
+
+  it('keeps showing the matched request ahead of the list that does not hold it yet', () => {
+    const matched = new PendingApproval(id('s1'), { toolName: 'git push' })
+    const other = new PendingApproval(id('s1'), { toolName: 'git restore' })
+    const cards = new ActiveCards()
+    const heard = vi.fn()
+    const off = cards.subscribe(heard)
+    cards.set('other', { pending: other, remove: () => {}, source: 'recovered' })
+    expect(heard).toHaveBeenCalledOnce()
+    cards.delete('unknown')
+    expect(heard).toHaveBeenCalledOnce()
+    const view = render(<ApprovalPanel {...panelProps(matched)} usePendingApprovals={select => select(cards.getSnapshot())} />)
+    expect([...view.container.querySelectorAll('[data-approval-key]')].map(card => card.getAttribute('data-approval-key')))
+      .toEqual([matched.key, other.key])
+    cards.delete('other')
+    expect(heard).toHaveBeenCalledTimes(2)
+    off()
+    cards.set('other', { pending: other, remove: () => {}, source: 'recovered' })
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('names the command of a tool call that discards work and no other', () => {
+    const call = (command: string): string => JSON.stringify({ command })
+    for (const command of [
+      'git restore auth/retry.ts', 'git checkout -- auth', 'git checkout HEAD -- auth', 'git reset --hard HEAD~1', 'git clean -fd',
+    ]) expect(discardingCommand('bash', call(command))).toBe(command)
+    for (const command of ['git restore --staged auth', 'git checkout main', 'git reset --soft HEAD~1', 'git push origin main']) {
+      expect(discardingCommand('bash', call(command))).toBeUndefined()
+    }
+    expect(discardingCommand('write', call('git clean -fd'))).toBeUndefined()
+    expect(discardingCommand('bash', undefined)).toBeUndefined()
+    expect(discardingCommand('bash', 'not json')).toBeUndefined()
+    expect(discardingCommand('bash', 'null')).toBeUndefined()
+    expect(discardingCommand('bash', '{"command":1}')).toBeUndefined()
   })
 
   it('keeps the audit reason intact and follows the UI language for presentation copy', () => {
@@ -766,12 +904,13 @@ describe('resolved approval row', () => {
     const card = view.container.querySelector('section[data-risk]')
     expect(card?.getAttribute('data-risk')).toBe('medium')
     expect(view.container.querySelector('[data-runtime-permission="true"]')).toBeTruthy()
-    expect(screen.getByText('T2')).toBeTruthy()
+    expect(screen.queryByText('T2')).toBeNull()
     expect(screen.getByText('Medium risk')).toBeTruthy()
     expect(screen.getByText('Installs external dependency lodash')).toBeTruthy()
 
     // Details expand to show impactScope and matchedRule.
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText('T2')).toBeTruthy()
     expect(screen.getByText('package-install')).toBeTruthy()
     expect(screen.getByText('tier2:package-install')).toBeTruthy()
 
@@ -858,10 +997,25 @@ describe('resolved approval row', () => {
     await ctx.fiber.dispose()
   })
 
-  it('keeps medium risk border stroke, weight <= 500, and narrow container reflow in ApprovalPanel.module.css', () => {
+  it('keeps a raised ringed card without risk strokes, right-aligned decisions, and container reflow in ApprovalPanel.module.css', () => {
     const css = readFileSync(join(process.cwd(), 'packages/client/ui-approval/src/client/ApprovalPanel.module.css'), 'utf8')
-    expect(css).toMatch(/\.card\[data-risk='medium'\] \{[^}]*--dsw-elevation-stroke-color:/u)
-    expect(css).toContain('@container (max-width: 440px)')
-    expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|bold)\b/u)
+    expect(css).toMatch(/\.inlineWrap\s*\{[^}]*container:\s*decision \/ inline-size;[^}]*border-radius:\s*var\(--dsw-radius-12\);/su)
+    expect(css).toMatch(new RegExp([
+      String.raw`\.card\s*\{[^}]*border:\s*var\(--dsw-border-width\) solid var\(--dsw-border-subtle\);`,
+      String.raw`[^}]*background:\s*var\(--dsw-bg-raised\);`,
+    ].join(''), 'su'))
+    expect(css).not.toMatch(/\.card\[data-risk=/u)
+    expect(css).not.toContain('--dsw-elevation-stroke-color')
+    expect(css).toMatch(/\.scopeActions\s*\{[^}]*justify-content:\s*flex-end;[^}]*gap:\s*var\(--dsw-space-2\);/su)
+    const reason = css.slice(css.indexOf('.reasonCompact {'), css.indexOf('.previewCompact {'))
+    expect(reason).toContain('overflow-wrap: anywhere;')
+    expect(reason).not.toContain('text-overflow')
+    // The reason sits above the command at every width.
+    expect(css).toMatch(/\.previewRow\s*\{[^}]*flex-direction:\s*column;/su)
+    // Narrow cards drop the key hints and keep the command.
+    expect(css).toMatch(/@container decision \(max-width: 565px\)\s*\{\s*\.key\s*\{\s*display:\s*none;/u)
+    expect(css).toMatch(/@container decision \(max-width: 423px\)\s*\{[^@]*\.headerRow\s*\{\s*display:\s*grid;/u)
+    // No type in this card is heavier than 500.
+    expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|900|bold|bolder)\b/u)
   })
 })

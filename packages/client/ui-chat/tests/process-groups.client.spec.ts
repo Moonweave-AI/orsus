@@ -193,7 +193,7 @@ describe('Definition-owned Chat process groups', () => {
       turn: 1, closed: true,
       summary: {
         counts: [{ kind: 'write', count: 1 }], running: undefined, runningDetail: '',
-        tools: { calls: 1, errors: 0, changedFiles: 0 },
+        tools: { calls: 1, errors: 0 },
       },
     })
   })
@@ -213,7 +213,7 @@ describe('Definition-owned Chat process groups', () => {
     const group = h.store.entries[0]!
     if (group.kind !== 'group') throw new Error('expected group')
     const source = h.store.groupSource(group.key)
-    const tools = { calls: 1, errors: 0, changedFiles: 0 }
+    const tools = { calls: 1, errors: 0 }
     expect(source.getSnapshot()?.data.summary).toEqual({
       counts: [{ kind, count: 1 }], running: kind, preparing: true, runningDetail: '', tools,
     })
@@ -237,6 +237,18 @@ describe('Definition-owned Chat process groups', () => {
     expect(source.getSnapshot()?.data.summary).toEqual({
       counts: [{ kind, count: 1 }], running: undefined, runningDetail: '', tools: { ...tools, elapsedMs: 1 },
     })
+  })
+
+  it.each([['ABORTED', 0], ['interrupted', 0], ['ASK_CANCELLED', 0], ['ASK_ABORTED', 0], ['EXIT_1', 1]] as const)('counts a call ending with %s as %i failures', (code, errors) => {
+    const settled: ChatNode<'tool-call'> = {
+      ...tool('call', 3),
+      data: { root: {
+        kind: 'tool-result', callId: 'call', seq: 3, time: 3, callTime: 2,
+        name: 'bash', args: PartialArguments.fromText('{}'), call: { name: 'bash', argsRaw: '{}' },
+        content: [], isError: true, error: { name: 'Error', code }, subCalls: [],
+      } },
+    }
+    expect(processActivity([settled]).tools?.errors).toBe(errors)
   })
 
   it.each(['process', 'turn', 'input'] as const)('ends the group at a Node declared at %s, whatever its kind', (position) => {

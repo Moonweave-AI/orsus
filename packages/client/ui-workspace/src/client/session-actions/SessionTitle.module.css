@@ -2,20 +2,44 @@
 .input {
   box-sizing: border-box;
   min-width: 0;
-  padding: 2px 6px;
+  margin-inline-start: -4px;
+  padding: 0 4px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   color: var(--dsw-text-1);
-  font: var(--dsw-type-heading);
+  font-size: var(--dsw-font-size-14);
+  font-weight: var(--dsw-font-weight-semibold);
+  line-height: var(--dsw-leading-14);
   text-align: start;
 }
 
 .title {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
+  cursor: text;
+}
+
+.fixed { cursor: default; }
+
+.name {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  cursor: text;
+}
+
+.pencil {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-text-3);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.title:hover .pencil,
+.title:focus-visible .pencil {
+  opacity: 1;
 }
 
 .title:hover:not(:disabled),

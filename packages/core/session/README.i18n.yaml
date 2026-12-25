@@ -6,32 +6,32 @@
   en: 54dedea99ec5492c
   zh: 23b29cb5d738dadb
 /moonweaveai-orsus-session:
-  en: 990c6b85b9d658e1
-  zh: 134edf2efaa0ce77
+  en: 390ae0abfa63be6d
+  zh: 99ef665fb8b5850e
 /moonweaveai-orsus-session/summary:
-  en: 311239677afd230a
-  zh: f2c575945baaa2a2
+  en: 4fdd54f297018272
+  zh: 1640affeabf3b0fe
 /moonweaveai-orsus-session/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-session/use-this-package:
-  en: 0882d4056c45aa75
-  zh: fcee78e9845b78b3
+  en: f0aeee91c0e299f5
+  zh: 247029de15ab228b
 /moonweaveai-orsus-session/use-this-package/create-and-inspect-sessions:
   en: f80dab583fa3939d
   zh: 5a9a79ebcef86119
 /moonweaveai-orsus-session/use-this-package/append-and-derive:
-  en: aa5f1951ecf3ac0c
-  zh: 62a599ace8f2bf15
+  en: 3710f8fae1685ed8
+  zh: 943a6000be053aca
 /moonweaveai-orsus-session/use-this-package/read-the-log:
-  en: c4bf3103b9762b6c
-  zh: 369c734bb20de2ea
+  en: 7bc3e331b0c51a28
+  zh: 5fcc95db5700a1ab
 /moonweaveai-orsus-session/use-this-package/write-experimental-plugin-records:
-  en: abb42a6908eec516
-  zh: f08ebf9a471d749d
+  en: 0ef9f0f8ba440872
+  zh: 622db4cfc2819864
 /moonweaveai-orsus-session/use-this-package/fork-a-session:
-  en: 1c40d17a786059d3
-  zh: 81320ce118977c65
+  en: a33b412ebfa964b8
+  zh: 71752c25a04c41a5
 /moonweaveai-orsus-session/use-this-package/preparing-agent-access:
   en: b8e387f0f8a15ab9
   zh: acabe1d6d40d8b17
@@ -45,17 +45,17 @@
   en: dabbe938e288c55a
   zh: 31c7ac2bee2a2846
 /moonweaveai-orsus-session/understand-the-implementation/request-headers:
-  en: bbfb53c50100ab13
-  zh: 303a8ee47f4f656a
+  en: 4015b4c742332063
+  zh: fdbb3b03be652d1a
 /moonweaveai-orsus-session/understand-the-implementation/source-map:
-  en: c596a8f74b4f1b79
-  zh: a29f23c4c1d1ff75
+  en: 0bb7f24d1da65671
+  zh: 5bf4cbd1babb6b3e
 /moonweaveai-orsus-session/understand-the-implementation/append-validation:
   en: 5c09583bc8e1ffc6
   zh: 3b25552de2d1f9b6
 /moonweaveai-orsus-session/understand-the-implementation/shared-recovery:
-  en: 160b35afd9d866e4
-  zh: cd1021e0ef567f87
+  en: 850941a7031a4852
+  zh: 92b92fccbe5769b1
 /moonweaveai-orsus-session/understand-the-implementation/derived-history:
   en: 4a9861492a8c3869
   zh: e9566de647206230
@@ -63,8 +63,8 @@
   en: 1349f47bea4dab00
   zh: 20cc03f2c87ec492
 /moonweaveai-orsus-session/further-exploration:
-  en: e23d6c8b31295044
-  zh: 5105ac9ce8c5d90d
+  en: 1fdcb99f34176082
+  zh: 679a3348f9755734
 /moonweaveai-orsus-session/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -96,8 +96,8 @@
   en: 5397f067293a55cd
   zh: 1dcc30d0c214f175
 /moonweaveai-orsus-session/model-experience/logged-request-header/what-the-model-sees:
-  en: cfb4fd90e1982948
-  zh: fefc01118b2a5c07
+  en: c6a8435e4bfeb685
+  zh: 6f5f5a1739665742
 /moonweaveai-orsus-session/model-experience/logged-request-header/token-effect:
   en: 310b8f36a86443e5
   zh: 906c4da8d03c5966
@@ -105,8 +105,8 @@
   en: 5eb30cfb410d52c0
   zh: da56365b8ab896da
 /moonweaveai-orsus-session/known-limitations-and-deferred-work:
-  en: 45afe96a4e252db9
-  zh: 920bcc011823817b
+  en: 1a6975a93811a003
+  zh: 8dd4ed63d65d04fa
 /moonweaveai-orsus-session/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

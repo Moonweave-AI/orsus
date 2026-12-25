@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
 import {
-  Button, EntityRichText, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, kit, writeClipboard,
+  Button, EntityRichText, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, isComposingKey, kit,
+  writeClipboard,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
@@ -51,7 +52,7 @@ export function QuestionMode({ text, thread, t, setText, close, open }: Question
   useEffect(() => {
     const dialog = root.current?.closest<HTMLElement>('[role="dialog"]')
     const onKey = (event: KeyboardEvent): void => {
-      if (event.isComposing || event.shiftKey || event.defaultPrevented) return
+      if (isComposingKey(event) || event.shiftKey || event.defaultPrevented) return
       if (!(event.target instanceof HTMLInputElement) || !event.target.hasAttribute('data-modal-autofocus')) return
       if (event.key === 'ArrowDown') {
         const action = root.current?.querySelector<HTMLElement>('button:not(:disabled), summary')

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { writeClipboard } from './clipboard.ts'
 import { usePointerGrace } from './pointer-grace.ts'
 import { overlayTopMargin } from './overlay-top-margin.ts'
+import { useOverlayDocument, windowOf } from './overlay-document.ts'
 import { HoverCardGroupContext } from './HoverCardGroup.tsx'
 import css from './HoverCard.module.css'
 
@@ -64,6 +65,7 @@ export function HoverCard({
   const copyEpochRef = useRef(0)
   const copyingRef = useRef(false)
   const mountedRef = useRef(true)
+  const overlayDocument = useOverlayDocument()
   const activationPoint = useRef<{ x: number; y: number }>()
   const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
   const open = phase !== 'closed'
@@ -151,14 +153,16 @@ export function HoverCard({
       cancelClose()
       close()
     }
-    window.addEventListener('keydown', dismiss, inline)
-    return () => { window.removeEventListener('keydown', dismiss, inline) }
+    const view = windowOf(rootRef.current)
+    view.addEventListener('keydown', dismiss, inline)
+    return () => { view.removeEventListener('keydown', dismiss, inline) }
   }, [open, variant, inline, cancelClose, close])
 
   // Fixed-position from the anchor rect before paint; track the anchor while
   // open (capture-phase scroll catches nested panes), as in Menu portal mode.
   useLayoutEffect(() => {
     if (!open) { setPos(null); return }
+    const view = windowOf(rootRef.current)
     const place = () => {
       const wrapper = rootRef.current
       /* v8 ignore next -- the ref is attached before the layout effect runs and the listeners die with it. */
@@ -168,16 +172,16 @@ export function HoverCard({
       if (variant === 'preview') {
         const bounds = widthAnchorRef?.current?.getBoundingClientRect() ?? r
         const preferredWidth = Math.min(bounds.width - VIEWPORT_MARGIN * 2, Math.max(300, bounds.width - PREVIEW_INSET * 2))
-        const width = Math.max(0, Math.min(preferredWidth, window.innerWidth - VIEWPORT_MARGIN * 2))
+        const width = Math.max(0, Math.min(preferredWidth, view.innerWidth - VIEWPORT_MARGIN * 2))
         const horizontalInset = Math.max(VIEWPORT_MARGIN, (bounds.width - width) / 2)
-        const topMargin = overlayTopMargin(VIEWPORT_MARGIN)
+        const topMargin = overlayTopMargin(VIEWPORT_MARGIN, view.document)
         const belowTop = Math.max(topMargin, r.bottom + ANCHOR_GAP)
         const above = Math.max(0, r.top - ANCHOR_GAP - topMargin)
-        const below = Math.max(0, window.innerHeight - belowTop - VIEWPORT_MARGIN)
+        const below = Math.max(0, view.innerHeight - belowTop - VIEWPORT_MARGIN)
         const onTop = above >= Math.min(PREVIEW_MAX_HEIGHT, below)
         const maxHeight = Math.min(PREVIEW_MAX_HEIGHT, onTop ? above : below)
         setPos({
-          left: Math.max(VIEWPORT_MARGIN, Math.min(bounds.left + horizontalInset, window.innerWidth - width - VIEWPORT_MARGIN)),
+          left: Math.max(VIEWPORT_MARGIN, Math.min(bounds.left + horizontalInset, view.innerWidth - width - VIEWPORT_MARGIN)),
           top: onTop ? Math.max(topMargin, r.top - Math.min(h, maxHeight) - ANCHOR_GAP) : belowTop,
           width, maxHeight,
         })
@@ -185,21 +189,21 @@ export function HoverCard({
       }
       if (inline) {
         const height = Math.max(h, cardRef.current?.scrollHeight ?? 0)
-        const width = Math.max(0, Math.min(INLINE_PREVIEW_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2))
-        const topMargin = overlayTopMargin(VIEWPORT_MARGIN)
+        const width = Math.max(0, Math.min(INLINE_PREVIEW_WIDTH, view.innerWidth - VIEWPORT_MARGIN * 2))
+        const topMargin = overlayTopMargin(VIEWPORT_MARGIN, view.document)
         const belowTop = Math.max(topMargin, r.bottom + ANCHOR_GAP)
         const above = Math.max(0, r.top - ANCHOR_GAP - topMargin)
-        const below = Math.max(0, window.innerHeight - belowTop - VIEWPORT_MARGIN)
+        const below = Math.max(0, view.innerHeight - belowTop - VIEWPORT_MARGIN)
         const onTop = height > below && above > below
         const maxHeight = onTop ? above : below
         setPos({
-          left: Math.max(VIEWPORT_MARGIN, Math.min(r.left, window.innerWidth - width - VIEWPORT_MARGIN)),
+          left: Math.max(VIEWPORT_MARGIN, Math.min(r.left, view.innerWidth - width - VIEWPORT_MARGIN)),
           top: onTop ? Math.max(topMargin, r.top - ANCHOR_GAP - Math.min(height, maxHeight)) : belowTop,
           width, maxHeight,
         })
         return
       }
-      const top = r.top + h > window.innerHeight - VIEWPORT_MARGIN ? window.innerHeight - h - VIEWPORT_MARGIN : r.top
+      const top = r.top + h > view.innerHeight - VIEWPORT_MARGIN ? view.innerHeight - h - VIEWPORT_MARGIN : r.top
       setPos({ left: r.right + ANCHOR_GAP, top })
     }
     place()
@@ -207,12 +211,12 @@ export function HoverCard({
     for (const element of [cardRef.current, rootRef.current, widthAnchorRef?.current]) {
       if (element !== null && element !== undefined) observer?.observe(element)
     }
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
+    view.addEventListener('scroll', place, true)
+    view.addEventListener('resize', place)
     return () => {
       observer?.disconnect()
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
+      view.removeEventListener('scroll', place, true)
+      view.removeEventListener('resize', place)
     }
   }, [open, variant, widthAnchorRef, positioned, inline])
 
@@ -223,8 +227,9 @@ export function HoverCard({
     if (!open || pos === null || variant === 'preview' || inline) return
     /* v8 ignore next -- the card is mounted whenever pos is set, so the ref is attached here. */
     const h = cardRef.current?.offsetHeight ?? 0
-    if (pos.top + h > window.innerHeight - VIEWPORT_MARGIN) {
-      setPos({ left: pos.left, top: window.innerHeight - h - VIEWPORT_MARGIN })
+    const viewportHeight = windowOf(rootRef.current).innerHeight
+    if (pos.top + h > viewportHeight - VIEWPORT_MARGIN) {
+      setPos({ left: pos.left, top: viewportHeight - h - VIEWPORT_MARGIN })
     }
   }, [open, pos, variant, inline])
 
@@ -275,7 +280,7 @@ export function HoverCard({
       aria-label={copyable ? `${copyLabel}: ${copyText}` : undefined}
       onClick={copyable
         ? (e) => {
-          const selection = window.getSelection()
+          const selection = windowOf(e.currentTarget).getSelection()
           if (selection !== null && !selection.isCollapsed) {
             for (let i = 0; i < selection.rangeCount; i += 1) {
               if (selection.getRangeAt(i).intersectsNode(e.currentTarget)) return
@@ -327,7 +332,7 @@ export function HoverCard({
     >
       {anchor}
       {open && copyable && <span className={css.status} role="status">{copied ? copiedLabel : ''}</span>}
-      {card !== false && createPortal(card, document.body)}
+      {card !== false && createPortal(card, (overlayDocument ?? document).body)}
     </span>
   )
 }

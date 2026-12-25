@@ -4,9 +4,11 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { formatEntityUri } from '@moonweaveai/orsus-entity-ref/types'
+import type { ActivityQuoteRule } from '@moonweaveai/orsus-space/types'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
-import type { HumanInboxService, InboxChange, InboxItemId, InboxToolCall, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { HumanInboxItem, HumanInboxService, InboxChange, InboxItemId, InboxToolCall, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { ResidentId, type ActionClass, type AutonomyLevel, type ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import { NativeCommandError, SpaceStateError, type default as SpaceRegistry, type UndoHandler } from '@moonweaveai/orsus-space'
 import type { TeamActivity } from '@moonweaveai/orsus-space/types'
@@ -51,6 +53,8 @@ function resolveDomainAutonomyMode(autonomy: Partial<Readonly<Record<ActionClass
 /** Inbox section and trigger prefix that mark an approval the domain replays. */
 export const WORKSPACE_ACTION_SECTION = 'workspace-action'
 const TRIGGER_PREFIX = 'workspace-action:'
+/** Prefix of a pending request id that only a Space owner or admin may decide. */
+const MANAGER_REQUEST_PREFIX = 'manager:'
 
 /** Name of the one undo operation the domain registers with the Space ledger. */
 export const WORKSPACE_INVERSE_OPERATION = 'workspace.inverse'
@@ -76,6 +80,8 @@ export interface WorkspaceDomainPorts {
   readonly capped: (id: ResidentId) => boolean
   /** Optional check for whether the originating agent Session is explicitly in Full (`danger-full-access`) mode. */
   readonly isSessionFull?: ((sessionId: string) => boolean) | undefined
+  /** The person whose own prompts are all that a Session's open turn works on, or undefined for any other turn. */
+  readonly turnPrompter?: ((sessionId: string, spaceId: string) => string | undefined) | undefined
   /** Delivers one batch of patches to every observer. */
   readonly publish: (change: WorkspaceChange) => void
   /** Observes the batches `publish` delivers; returns the function that stops it. */
@@ -130,6 +136,23 @@ const failure = (
   ? { ok: false, status, reason: text }
   : { ok: false, status, reason: text, remediation }
 
+/** A stored inverse the domain refused, carried through the ledger so `undo` returns its status and reason. */
+class InverseRefused extends SpaceStateError {
+  constructor(readonly failure: ActFailure) {
+    super('page/forbidden', `${failure.status}: ${failure.reason.key}`)
+  }
+}
+
+/** Run one step of taking back a partial batch undo; a step that fails leaves the others to run. */
+async function reapplied(run: () => Promise<{ readonly result: ActResult }>): Promise<boolean> {
+  try {
+    return (await run()).result.ok
+  } catch (_failedStep: unknown) {
+    // The caller counts the step as lost and reports it.
+    return false
+  }
+}
+
 function suggestActionsFor(query: string, names: readonly string[]): string[] {
   const lower = query.toLowerCase()
   const direct = names.filter(name => name.toLowerCase().includes(lower) || lower.includes(name.toLowerCase()))
@@ -164,7 +187,9 @@ function raised(registered: AuthKind, requested: AuthKind | undefined): AuthKind
   return requested !== undefined && AUTHORITY_ORDER.indexOf(requested) > AUTHORITY_ORDER.indexOf(registered) ? requested : registered
 }
 
-const refPatch = (patch: EntityPatch): EntityPatch => ({ kind: patch.kind, id: patch.id, rev: patch.rev, op: patch.op })
+const refPatch = (patch: EntityPatch): EntityPatch => ({
+  kind: patch.kind, id: patch.id, rev: patch.rev, op: patch.op, ...patch.access === true ? { access: true as const } : {},
+})
 
 /** The workspace domain engine behind `ctx.workspaceDomain`. */
 export class WorkspaceDomain implements WorkspaceDomainService {
@@ -178,6 +203,8 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   private readonly settlements = new Map<string, Promise<ActResult | undefined>>()
   private readonly settledObservers = new Set<(settled: SettledApproval) => Promise<void>>()
   private readonly epoch = randomUUID()
+  /** Full inputs of waiting requests whose stored input lacks its secret values, by request id. */
+  private readonly heldInputs = new Map<string, unknown>()
 
   /** @param ports - services and limits the engine reads. */
   constructor(private readonly ports: WorkspaceDomainPorts) {}
@@ -242,6 +269,8 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     const resolved = this.resolveActionEntry(name)
     if (resolved === undefined) return undefined
     const { definition } = resolved.entry
+    // A Session prompt may reach a member who is not a manager, so these go to the Inbox.
+    if (definition.managerDecides === true) return undefined
     const parsed = definition.input.safeParse(input)
     if (!parsed.success) return undefined
     let plan: ActionPlan
@@ -251,7 +280,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       if (error instanceof WorkspaceActionInvalid || error instanceof WorkspaceActionForbidden) return undefined
       throw error
     }
-    if (this.barred(actor, plan.silent === true) !== undefined) return undefined
+    if (this.barred(actor, plan.silent === true || plan.viewerGrant === true) !== undefined) return undefined
     if (plan.forbid !== undefined) return undefined
     const authority = raised(definition.authority, plan.authority)
     if (authority === 'never') return undefined
@@ -430,11 +459,11 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       check: (command) => {
         const parsed = storedBatchInverseSchema.safeParse(command.input)
         if (!parsed.success) throw new SpaceStateError('activity/not-undoable', 'the stored inverse is not a workspace batch inverse')
-        for (const step of parsed.data.steps) {
+        for (const step of atEndOfBatch(parsed.data.steps)) {
           this.verifyTouched(step, command.spaceId, command.actorId)
         }
       },
-      run: async (command) => {
+      run: async (command, restate) => {
         const parsed = storedBatchInverseSchema.safeParse(command.input)
         if (!parsed.success) throw new SpaceStateError('activity/not-undoable', 'the stored inverse is not a workspace batch inverse')
         const actor: WorkspaceActor = { kind: 'human', id: command.actorId, spaceId: command.spaceId }
@@ -448,19 +477,39 @@ export class WorkspaceDomain implements WorkspaceDomainService {
         }
         const runInverseSteps = async (): Promise<void> => {
           // Verify every touched entity inside the lock union before reversing any step so concurrent edits cannot be overwritten.
-          for (const step of parsed.data.steps) {
+          for (const step of atEndOfBatch(parsed.data.steps)) {
             this.verifyTouched(step, command.spaceId, command.actorId)
           }
-          for (let i = parsed.data.steps.length - 1; i >= 0; i -= 1) {
-            const step = parsed.data.steps[i]
-            if (step === undefined) continue
-            const res = (await this.execute(step.action, step.input, actor, {
+          /** The state the steps run here left each entity in. */
+          const left = new Map<string, Touched>()
+          const runStep = async (step: StoredInverse) => {
+            const done = await this.execute(step.action, step.input, actor, {
               force: true,
               record: false,
               isUndo: true,
               skipLocks: allLockKeys.size > 0,
-            })).result
-            if (!res.ok) throw new SpaceStateError('page/forbidden', `${res.status}: ${res.reason.key}`)
+            })
+            if (done.result.ok) for (const patch of done.result.patches) left.set(touchKey(patch), touchedOf(patch))
+            return done
+          }
+          /** For every step already reversed, the action that applies it again; undefined when it has none. */
+          const reversed: (StoredInverse | undefined)[] = []
+          try {
+            for (const step of [...parsed.data.steps].reverse()) {
+              const { result, inverse } = await runStep(step)
+              if (!result.ok) throw new InverseRefused(result)
+              reversed.push(inverse)
+            }
+          } catch (error) {
+            let lost = 0
+            for (const again of reversed.reverse()) {
+              if (again === undefined || !await reapplied(() => runStep(again))) lost += 1
+            }
+            if (lost > 0) throw new SpaceStateError('page/forbidden', `${lost} of ${reversed.length} reversed steps stayed reversed`, { cause: error })
+            // Reversing and applying again both raise revisions. The row takes the ones these steps left, not the ones read
+            // now, so another writer's later change still refuses.
+            await restate({ steps: withTouched(parsed.data.steps, left) })
+            throw error
           }
         }
         const lockKeys = [...allLockKeys]
@@ -527,7 +576,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
           isUndo: true,
           beforePlan: () => { this.verifyTouched(command.input, command.spaceId, command.actorId) },
         })).result
-        if (!result.ok) throw new SpaceStateError('page/forbidden', `${result.status}: ${result.reason.key}`)
+        if (!result.ok) throw new InverseRefused(result)
       },
     }
   }
@@ -543,6 +592,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       // The domain refuses an inverse before it changes anything, and the ledger reports that refusal as an unknown outcome.
       const error = caught instanceof NativeCommandError ? caught.cause : caught
       if (!(error instanceof SpaceStateError)) throw caught
+      if (error instanceof InverseRefused) return error.failure
       switch (error.code) {
         case 'activity/changed-since': return failure('refused', reason('undo.changed-since'))
         case 'activity/not-undoable': return failure('invalid', reason('undo.not-undoable'))
@@ -552,6 +602,18 @@ export class WorkspaceDomain implements WorkspaceDomainService {
         case 'forbidden': return failure('forbidden', reason('undo.forbidden'))
         default: return failure('refused', reason('undo.blocked', { detail: error.message }))
       }
+    }
+  }
+
+  /**
+   * The Space registry rule that keeps activity rows from quoting an entity its kind currently withholds, so the
+   * team page and `activity` follow one rule.
+   * @returns the rule to register with `registerActivityQuoteRule`.
+   */
+  quoteRule(): ActivityQuoteRule {
+    return (entity, viewer) => {
+      const kind = this.ports.resident(ResidentId(viewer.actorId)) === undefined ? 'human' : 'agent'
+      return this.kinds.get(entity.kind)?.withholds?.(EntityId(entity.id), { kind, id: viewer.actorId, spaceId: viewer.spaceId }) === true
     }
   }
 
@@ -573,10 +635,14 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     let cursor = filter.cursor ?? null
     let scanned = 0
     for (;;) {
-      const page = this.ports.space.teamActivity({ spaceId: actor.spaceId, actorId: viewerActorId, limit: activityPageSize, cursor })
+      const page = this.ports.space.teamActivity({
+        spaceId: actor.spaceId, actorId: viewerActorId, readerId: actor.id, limit: activityPageSize, cursor,
+      })
       for (const row of page.items) {
         scanned += 1
-        if (row.entity !== undefined && matches(row, row.entity, filter)) items.push(entryOf(row, row.entity))
+        if (row.entity !== undefined && matches(row, row.entity, filter)) {
+          items.push(entryOf(row, row.entity))
+        }
         if (items.length === limit || scanned >= activityScanLimit) {
           const last = row === page.items.at(-1) && page.nextCursor === null
           return { items, nextCursor: last ? null : row.id }
@@ -585,6 +651,19 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       if (page.nextCursor === null) return { items, nextCursor: null }
       cursor = page.nextCursor
     }
+  }
+
+  /**
+   * Whether `principal` may decide an inbox item. Items other than a manager-only workspace approval are not restricted here.
+   * @param item - inbox item being decided.
+   * @param principal - human deciding it.
+   * @returns false for a manager-only approval decided by anyone but an owner or admin of its Space.
+   */
+  mayDecide(item: Pick<HumanInboxItem, 'section' | 'basis'>, principal: string): boolean {
+    const trigger = item.basis.trigger
+    if (item.section !== WORKSPACE_ACTION_SECTION || trigger?.startsWith(TRIGGER_PREFIX + MANAGER_REQUEST_PREFIX) !== true) return true
+    const record = this.ports.domain.table('pending').get(trigger.slice(TRIGGER_PREFIX.length))
+    return record === undefined || this.approvers(record.spaceId).includes(principal)
   }
 
   /**
@@ -700,7 +779,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
         }
         throw error
       }
-      const barred = this.barred(actor, plan.silent === true)
+      const barred = this.barred(actor, plan.silent === true || plan.viewerGrant === true)
       if (barred !== undefined) {
         if (barred.status === 'invalid') return { result: barred }
         await this.log(canonical, actor, plan, { kind: 'never', result: 'refused', text: reason(barred.reason.key, { action: canonical }) }, options)
@@ -721,11 +800,25 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       }
       const kind: AuthKind = actor.kind === 'agent' && (bindings.length > 0 || plan.sensitive === true) ? 'sensitive' : authority
       let allowedBy = options.approvedBy
-      if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
+      const pend = (managerOnly = false): Promise<ActResult> => {
+        const storable = definition.withoutSecrets?.(parsedData)
+        const withheld = storable !== undefined && !isDeepStrictEqual(storable, parsedData)
+        const stored = withheld ? JSON.parse(JSON.stringify(storable)) as JsonValue : undefined
+        return this.pend(canonical, input, stored, actor, plan, options, managerOnly)
+      }
+      let managerSession = false
+      if (actor.kind === 'agent' && definition.managerDecides === true) {
+        if (allowedBy === undefined) {
+          allowedBy = this.managerPromptingFullSession(actor, options.sessionId)
+          if (allowedBy === undefined) return { result: await pend(true) }
+          managerSession = true
+        }
+        if (!this.approvers(actor.spaceId).includes(allowedBy)) return { result: failure('forbidden', reason('act.manager-decides')) }
+      } else if (actor.kind === 'agent' && kind === 'sensitive' && allowedBy === undefined) {
         const covered = await definition.preapproval?.(parsedData, actor)
         if (covered !== undefined) allowedBy = covered
         else if (this.isFull(actor, definition, options, canonical, plan)) allowedBy = actor.id
-        else return { result: await this.pend(canonical, input, actor, plan, options) }
+        else return { result: await pend() }
       }
       const outcome = await this.applyPlan(plan)
       if (outcome instanceof WorkspaceActionInvalid) return { result: failure('invalid', outcome.reason) }
@@ -738,8 +831,9 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       let activityId: ActivityId | undefined
       if (options.record && plan.silent !== true) {
         try {
-          activityId = await this.log(canonical, actor, plan, {
-            kind, result: 'applied', text: plan.text, allowedBy,
+          activityId = await this.log(canonical, actor, outcome.target === undefined ? plan : { target: outcome.target }, {
+            kind, result: 'applied', allowedBy,
+            text: managerSession ? { key: plan.text.key, params: { ...plan.text.params, allowedReason: 'manager-full-session' } } : plan.text,
             inverse: storedInverse,
           }, options)
         } catch (error) {
@@ -758,7 +852,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
           ? { ok: true, value, id: activityId, patches: published }
           : { ok: true, value, id: activityId, undo, patches: published }
       }
-      if (options.requestId !== undefined && receiptDigest !== undefined && this.ports.receipts !== undefined) {
+      if (plan.reads !== true && options.requestId !== undefined && receiptDigest !== undefined && this.ports.receipts !== undefined) {
         try {
           const snapshot = snapshotJsonValue(finalResult)
           await this.ports.receipts.record({
@@ -789,7 +883,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   }
 
   /** The reason an actor may not act at all, or undefined. A viewer or frozen agent is refused and logged; an unknown actor is invalid. */
-  private barred(actor: WorkspaceActor, silent: boolean): ActFailure | undefined {
+  private barred(actor: WorkspaceActor, viewerMay: boolean): ActFailure | undefined {
     if (actor.kind === 'agent') {
       const resident = this.ports.resident(ResidentId(actor.id))
       if (resident === undefined) return failure('invalid', reason('act.unknown-actor'))
@@ -802,7 +896,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     }
     const member = this.ports.space.listMembers(actor.spaceId).find(row => row.principalId === actor.id && row.status === 'active')
     if (member === undefined) return failure('invalid', reason('act.unknown-actor'))
-    return member.role === 'guest' && !silent ? failure('forbidden', reason('act.viewer')) : undefined
+    return member.role === 'guest' && !viewerMay ? failure('forbidden', reason('act.viewer')) : undefined
   }
 
   /**
@@ -838,35 +932,57 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     return autonomy[actionClass] >= FULL_AUTONOMY_LEVEL
   }
 
+  /**
+   * The manager whose own prompt an agent is working on in a Full Session: that person could run a manager-only action
+   * themself, so the agent does not wait. Undefined for any other turn, and for a capped agent.
+   */
+  private managerPromptingFullSession(actor: WorkspaceActor, sessionId: string | undefined): string | undefined {
+    if (sessionId === undefined || this.ports.capped(ResidentId(actor.id))
+      || this.ports.isSessionFull?.(sessionId) !== true) return undefined
+    const prompter = this.ports.turnPrompter?.(sessionId, actor.spaceId)
+    return prompter !== undefined && this.approvers(actor.spaceId).includes(prompter) ? prompter : undefined
+  }
+
   /** Approvers of a Space: its active owners and admins. */
   private approvers(spaceId: string): string[] {
     return this.ports.space.listMembers(spaceId)
       .filter(row => row.status === 'active' && (row.role === 'owner' || row.role === 'admin')).map(row => row.principalId)
   }
 
+  /** English title of a waiting request, for records and for the agent; pages word it from `request` instead. */
+  private requestTitle(name: string, plan: ActionPlan, ask: I18nText): string {
+    const summary = this.actions.get(name)?.definition.summary?.replace(/\.$/u, '') ?? ask.key
+    return `Approval requested: ${summary}${plan.target.label === undefined ? '' : ` (${plan.target.label})`}`
+  }
+
+  /** Store a waiting request and post its approval. `storable` replaces an input that holds secret values. */
   private async pend(
-    name: string, input: unknown, actor: WorkspaceActor, plan: ActionPlan, options: ExecuteOptions,
+    name: string, input: unknown, storable: JsonValue | undefined, actor: WorkspaceActor,
+    plan: ActionPlan, options: ExecuteOptions, managerOnly = false,
   ): Promise<ActResult> {
     const to = this.approvers(actor.spaceId)
     if (to.length === 0) return failure('refused', reason('act.no-approver'))
     const ask = plan.ask ?? plan.text
-    const requestId = randomUUID()
+    const requestId = `${managerOnly ? MANAGER_REQUEST_PREFIX : ''}${randomUUID()}`
     const now = this.ports.now()
-    const json = jsonInput.safeParse(input)
+    const json = jsonInput.safeParse(storable ?? input)
     if (!json.success) return failure('invalid', reason('act.invalid-input', { detail: json.error.message }))
     const record: PendingAction = {
       requestId, spaceId: actor.spaceId, action: name, input: json.data, actor, ask, target: plan.target, force: options.force, at: now,
       ...plan.capability === undefined ? {} : { capability: plan.capability },
       ...options.sessionId === undefined ? {} : { sessionId: options.sessionId },
+      ...storable === undefined ? {} : { secretsWithheld: true },
     }
     await this.ports.domain.transaction((tx) => { tx.table('pending').put(requestId, record) })
+    if (storable !== undefined) this.heldInputs.set(requestId, input)
     let itemId: ApprovalItemId
     try {
       const item = await this.ports.inbox.post({
-        kind: 'approval', to, from: { kind: 'agent', resident: ResidentId(actor.id) }, title: `Approval requested: ${ask.key}`,
+        kind: 'approval', to, from: { kind: 'agent', resident: ResidentId(actor.id) }, title: this.requestTitle(name, plan, ask),
         body: [ask.key, ...Object.entries(ask.params ?? {}).map(([key, value]) => `${key}: ${String(value)}`),
           ...plan.consequence === undefined ? [] : [plan.consequence.key]].join('\n'),
         basis: { trigger: `${TRIGGER_PREFIX}${requestId}` }, section: WORKSPACE_ACTION_SECTION,
+        request: { action: name, text: ask, ...plan.consequence === undefined ? {} : { consequence: plan.consequence } },
         expiresAt: now + this.ports.limits.approvalTtlMinutes * 60_000,
         ...plan.consequence === undefined ? {} : {
           risk: { level: 'medium' as const, sandboxMode: 'workspace-write' as const, note: plan.consequence.key },
@@ -880,6 +996,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       })
       itemId = ApprovalItemId(item.id)
     } catch (error) {
+      this.heldInputs.delete(requestId)
       await this.ports.domain.transaction((tx) => { tx.table('pending').delete(requestId) })
       throw error
     }
@@ -900,6 +1017,8 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       tx.table('pending').delete(requestId)
       return stored
     })
+    const held = this.heldInputs.get(requestId)
+    this.heldInputs.delete(requestId)
     if (record === undefined) return undefined
     const plan: Pick<ActionPlan, 'target'> = {
       target: {
@@ -931,7 +1050,13 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       await this.log(record.action, record.actor, plan, { kind: 'never', result: 'refused', text, itemId }, options)
       return failure('forbidden', text)
     }
-    const result = (await this.execute(record.action, record.input, record.actor, { ...options, approvedBy: decidedBy.principal })).result
+    if (record.secretsWithheld === true && held === undefined) {
+      const text = reason('act.secrets-lost', { action: record.action })
+      await this.log(record.action, record.actor, plan, { kind: 'sensitive', result: 'refused', text, itemId }, options)
+      return failure('refused', text)
+    }
+    const input = record.secretsWithheld === true ? held : record.input
+    const result = (await this.execute(record.action, input, record.actor, { ...options, approvedBy: decidedBy.principal })).result
     if (!result.ok) {
       const text = reason('act.replay-failed', { action: record.action, detail: result.reason.key })
       await this.log(record.action, record.actor, plan, { kind: 'sensitive', result: 'refused', text, itemId }, options)
@@ -1007,6 +1132,20 @@ export class WorkspaceDomain implements WorkspaceDomainService {
 
 function touchedOf(patch: EntityPatch): Touched {
   return { kind: patch.kind, id: patch.id, rev: patch.rev, op: patch.op }
+}
+
+function touchKey(entity: { readonly kind: string; readonly id: string }): string {
+  return JSON.stringify([entity.kind, entity.id])
+}
+
+/** The steps with each touched entity in its given state; an entity without one keeps the state the step recorded. */
+function withTouched(steps: readonly StoredInverse[], states: ReadonlyMap<string, Touched>): StoredInverse[] {
+  return steps.map(step => ({ ...step, touched: step.touched.map(touch => states.get(touchKey(touch)) ?? touch) }))
+}
+
+/** The steps of a batch with each touched entity as the last of them left it: a step records the state right after itself. */
+function atEndOfBatch(steps: readonly StoredInverse[]): StoredInverse[] {
+  return withTouched(steps, new Map(steps.flatMap(step => step.touched.map(touch => [touchKey(touch), touch] as const))))
 }
 
 function matches(row: TeamActivity, entity: { readonly kind: string; readonly id: string }, filter: ActivityFilter): boolean {

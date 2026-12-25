@@ -9,6 +9,7 @@ import type { GoalActivation, GoalRef, GoalSnapshot } from '@moonweaveai/orsus-g
 import {
   Button, IconCheckOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
   IconGoalOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular, IconTrashOutlineRegular, InlineEditor, Menu, Modal, Tooltip,
+  ProgressTrack,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { GoalActionResult, GoalBarActions, GoalBarInjected } from './slots.ts'
@@ -20,6 +21,8 @@ export interface GoalBarProps extends GoalBarActions {
   goal: GoalSnapshot | null | undefined
   /** Process-local continuation activation; absent while the live read is pending. */
   activation?: GoalActivation
+  /** Error message when reading live activation from the Host fails. */
+  activationError?: string
   /** Admitted goal rounds from the durable Session projection. */
   roundsStarted?: number
 }
@@ -34,15 +37,18 @@ const PHASE_LABELS = {
 
 /** Strip label for an active goal using its process-local activation. */
 function activeLabel(activation: GoalActivation | undefined, t: TranslateNS<'goal'>): string {
+  if (activation === 'armed') return t(PHASE_LABELS.active)
   if (activation === 'disarmed') return t('phase.active.disarmed')
-  return t(PHASE_LABELS.active)
+  return t('phase.active.unknown')
 }
 
 /** Render the current editable Session objective and its round budget.
  * @param props - projected goal, live activation, and exact mutation callbacks.
  * @returns the goal dock card while a goal is current.
  */
-export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onResume, onComplete, onClear, t }: GoalBarProps & PropsLocale<'goal'>) {
+export function GoalBar({
+  goal, activation, activationError, roundsStarted, onEdit, onPause, onResume, onComplete, onClear, t,
+}: GoalBarProps & PropsLocale<'goal'>) {
   const [editing, setEditing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [clearTarget, setClearTarget] = useState<GoalRef>()
@@ -98,6 +104,7 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
 
   if (goal === undefined || goal === null || goal.id === clearedGoalId) return null
   const complete = goal.phase === 'complete'
+  const visibleError = actionError ?? (activationError === undefined ? null : t('activation.error', { message: activationError }))
 
   if (editing && !complete) {
     return (
@@ -110,29 +117,27 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
             onSave={() => { void handleEdit() }}
             onCancel={() => { setEditing(false) }}
           />
-          {actionError !== null && <span className={css.error} role="alert">{actionError}</span>}
+          {visibleError !== null && <span className={css.error} role="alert">{visibleError}</span>}
           <div className={css.actions}>
             <Tooltip portal label={t('action.save')} side="bottom" delayMs={500}>
-              <button
-                type="button"
+              <Button variant="ghost" size="sm"
                 className={css.iconBtn}
                 onClick={() => { void handleEdit() }}
                 disabled={pending || draft.trim() === ''}
                 aria-label={t('action.save')}
               >
                 <IconCheckOutlineRegular size={14} />
-              </button>
+              </Button>
             </Tooltip>
             <Tooltip portal label={t('action.cancel')} side="bottom" delayMs={500}>
-              <button
-                type="button"
+              <Button variant="ghost" size="sm"
                 className={css.iconBtn}
                 onClick={() => { setEditing(false) }}
                 disabled={pending}
                 aria-label={t('action.cancel')}
               >
                 <IconCloseOutlineRegular size={14} />
-              </button>
+              </Button>
             </Tooltip>
           </div>
         </div>
@@ -157,15 +162,16 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
             <span className={css.label} aria-live="polite">{label}</span>
             {roundsStarted === undefined ? null : <>
               <span>{t('rounds.count', { started: roundsStarted, total: goal.maxGoalRounds })}</span>
-              <progress value={roundsStarted} max={goal.maxGoalRounds} aria-label={t('rounds.progress')} />
+              <ProgressTrack className={css.track} value={roundsStarted / goal.maxGoalRounds} label={t('rounds.progress')}
+                valueText={t('rounds.count', { started: roundsStarted, total: goal.maxGoalRounds })} />
             </>}
           </div>
         </div>
-        {actionError !== null && <span className={css.error} role="alert">{actionError}</span>}
+        {visibleError !== null && <span className={css.error} role="alert">{visibleError}</span>}
         <div className={css.actions}>
           {(showPause || showResume) && (
             <Tooltip portal label={t('action.pause')} side="bottom" delayMs={500} disabled={showResume}>
-              <Button size="sm" variant={showResume ? 'outline' : 'ghost'} className={showResume ? css.continueBtn : css.iconBtn}
+              <Button size="sm" variant={showResume ? 'secondary' : 'ghost'} className={showResume ? css.continueBtn : css.iconBtn}
                 disabled={pending} aria-label={t(showResume ? 'action.resume' : 'action.pause')}
                 icon={showResume ? <IconPlayOutlineRegular size={14} /> : <IconPauseOutlineRegular size={14} />}
                 onClick={() => { void runAction(showResume ? onResume : onPause) }}>
@@ -189,10 +195,10 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
               }
             }}
             anchor={<Tooltip portal label={t('action.more')} side="bottom" delayMs={500}>
-              <button ref={menuAnchor} type="button" className={css.iconBtn} disabled={pending} aria-label={t('action.more')}
+              <Button variant="ghost" size="sm" ref={menuAnchor} className={css.iconBtn} disabled={pending} aria-label={t('action.more')}
                 aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(value => !value) }}>
                 <IconEllipsisOutlineRegular size={14} />
-              </button>
+              </Button>
             </Tooltip>}
           />
         </div>
@@ -200,8 +206,8 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
       <Modal open={confirming !== undefined} title={t('action.clear')} description={t('confirm.clear.description')}
         closeLabel={t('close')} onClose={dismissClear}
         footer={<>
-          <Button variant="outline" data-modal-autofocus onClick={dismissClear}>{t('confirm.cancel')}</Button>
-          <Button variant="outline" className={css.removeBtn} disabled={pending || confirming === undefined}
+          <Button variant="ghost" data-modal-autofocus onClick={dismissClear}>{t('confirm.cancel')}</Button>
+          <Button variant="danger-solid" disabled={pending || confirming === undefined}
             onClick={() => { if (confirming !== undefined) void handleClear(confirming) }}>
             {t('confirm.clear.action')}
           </Button>
@@ -230,14 +236,17 @@ export function GoalDock({
   const goal = projection === undefined || projection === null ? projection : projection.goal
   const goalId = goal?.id
   const revision = goal?.revision
-  const activation = useGoalActivation(next => (
-    next.id === goalId && next.revision === revision ? next.activation : undefined
+  const matched = useGoalActivation(next => (
+    next.id === goalId && next.revision === revision ? next : undefined
   ))
+  const activation = matched?.activation
+  const activationError = matched?.error
 
   return (
     <GoalBar
       goal={goal}
       {...activation === undefined ? {} : { activation }}
+      {...activationError === undefined ? {} : { activationError }}
       {...projection == null ? {} : { roundsStarted: projection.roundsStarted }}
       {...onComplete === undefined ? {} : { onComplete }}
       onEdit={onEdit}

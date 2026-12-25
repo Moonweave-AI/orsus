@@ -6,9 +6,12 @@ import { Duplex } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { brandString } from '@moonweaveai/orsus-brand'
 import { Context } from '@moonweaveai/cordis'
+import { updateVolatile } from '@moonweaveai/cosmokit'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { createFakeClock, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import type { EnvironmentChangedData, EnvironmentLease } from '@moonweaveai/orsus-experimental-environment'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
+import type { ToolExecution } from '@moonweaveai/orsus-tools'
 import type { RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { Config } from '../src/config.ts'
 import EnvironmentViewController from '../src/index.ts'
@@ -57,7 +60,17 @@ describe('EnvironmentViewController', () => {
       touchGui: (id: string) => { touched.push(id) },
     }).service)
     if (withBrowserService) ctx.provide('browserEnvironment', fakeOf<Context['browserEnvironment']>({ open: () => openBrowser() }))
-    controller = new EnvironmentViewController(ctx, Config(config), { clock, vnc: () => vnc() })
+    const parsed = Config(config)
+    // The settings service writes the choices of Settings › Computer use into this plugin's profile entry.
+    Object.defineProperty(ctx.fiber, 'entry', { configurable: true, value: { options: { id: 'client-ui-environment-view' } } })
+    ctx.provide('settings', fakeOf<Context['settings']>({
+      update: (_entry: string, patch: { readonly computerUse: object }) => {
+        const saved = { ...parsed.computerUse.get(), ...patch.computerUse } as never
+        updateVolatile(parsed.computerUse, Config({ computerUse: saved }).computerUse)
+        return Promise.resolve()
+      },
+    }))
+    controller = new EnvironmentViewController(ctx, parsed, { clock, vnc: () => vnc() })
   }
 
   beforeEach(async () => {
@@ -425,6 +438,35 @@ describe('EnvironmentViewController', () => {
       expect(collector.error).toBeUndefined()
       await vi.waitFor(() => { expect(cdp().open).toBe(0) })
       expect(uplink.returned).toBe(1)
+    })
+
+    it('replays the pointer of a pending browser call to a view that attaches later, until the page changes', async () => {
+      const bus = ctx.root as Context & { emit(name: string, payload: unknown): void }
+      const click = { method: 'click', x: 4, y: 5, at: 1, retain: true }
+      bus.emit('cua/activity', click)
+      bus.emit('cua/activity', { ...click, sessionId: fake.agent.id })
+      const cursors = (collector: Collector<ViewFrame>) => collector.items.filter(frame => frame.type === 'cursor')
+      const first = attach('browser')
+      await vi.waitFor(() => { expect(cursors(first)).toMatchObject([{ cursor: { x: 4, y: 5 } }]) })
+      // A later report without a position keeps the last one.
+      bus.emit('cua/activity', { sessionId: fake.agent.id, method: 'typeText', at: 2 })
+      await vi.waitFor(() => { expect(cursors(first).at(-1)).toMatchObject({ cursor: { x: 4, y: 5, updatedAt: 2 } }) })
+
+      ctx.emit('session/event', fakeOf<Session>({ id: fake.agent.id }), fakeOf<SessionEvent>({ type: 'tool/call', data: { name: 'browser_snapshot' } }))
+      ctx.emit('session/event', fakeOf<Session>({ id: fake.agent.id }), fakeOf<SessionEvent>({ type: 'tool/call', data: { name: 'browser_navigate' } }))
+      const second = attach('browser')
+      await viewIdOf(second)
+      expect(cursors(second)).toEqual([])
+    })
+
+    it('holds web navigation to the site choices saved in Settings', async () => {
+      await ctx.fiber.dispose()
+      await mount({ computerUse: { blockedOrigins: ['bank.example'] } as never })
+      const decision = await ctx.waterfall(
+        'tools/pre-execute', fakeOf<ToolExecution>({ name: 'browser_navigate', arguments: { url: 'https://bank.example/pay' } }),
+        async () => ({ kind: 'allow' as const }),
+      )
+      expect(decision).toMatchObject({ kind: 'deny' })
     })
 
     it('shows an existing takeover in the ready frame', async () => {
@@ -906,6 +948,28 @@ describe('EnvironmentViewController', () => {
       expect(viewer.items.at(-1)).toEqual({ type: 'closed', reason: 'failed' })
       expect(lease).toHaveBeenCalledTimes(registered ? 1 : 0)
       expect(release).toHaveBeenCalledTimes(registered ? 1 : 0)
+    })
+
+    it('closes a sign-in handoff that a resumed Session log left open', async () => {
+      const bare = new Context()
+      bare.provide('environmentBindings', bindingsOf(places))
+      provideRequestContext(bare, () => ({ takeoverId: 'tk-lost', target: 'tab', startedAt: 0 }))
+      new EnvironmentViewController(bare, Config({}), { clock })
+      const append = vi.fn()
+      await bare.serial('agent/created', { agent: fakeOf<Agent>({ session: { append } }), source: 'resume' })
+      expect(append).toHaveBeenCalledExactlyOnceWith('computer/takeover', expect.objectContaining({
+        phase: 'returned', takeoverId: 'tk-lost', reason: 'signin', returnReason: 'released',
+      }))
+      await bare.fiber.dispose()
+
+      const idle = new Context()
+      idle.provide('environmentBindings', bindingsOf(places))
+      provideRequestContext(idle)
+      new EnvironmentViewController(idle, Config({}), { clock })
+      append.mockClear()
+      await idle.serial('agent/created', { agent: fakeOf<Agent>({ session: { append } }), source: 'resume' })
+      expect(append).not.toHaveBeenCalled()
+      await idle.fiber.dispose()
     })
 
     it('builds without options', () => {

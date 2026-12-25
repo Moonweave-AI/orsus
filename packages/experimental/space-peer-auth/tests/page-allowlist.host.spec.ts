@@ -20,7 +20,7 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
     'accountController', 'jobController', 'remoteAccess', 'credentialsController', 'settingsController', 'mcpController',
     'pluginConfigController', 'pluginManager', 'pluginMarket', 'pluginRegistryProbe', 'pluginInventory', 'llm',
     'permissionPresets', 'agentPresets', 'dynamicCordisRunner', 'claudeCodeMods', 'watchdogControl', 'productAnalytics',
-    'sshProfiles',
+    'sshProfiles', 'skillFoldersController',
   ],
   'Local Sessions, terminals, workspaces and files on the owner device': [
     'sessionController', 'sessionFileReferences', 'sessionSkillCatalog', 'sessionReferenceResolver', 'terminalController',
@@ -33,7 +33,19 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
   ],
 }
 
+/** Methods of one namespace that are excluded for the same reason. */
+const excluded = (namespace: string, reason: string, methods: readonly string[]): Record<string, string> =>
+  Object.fromEntries(methods.map(method => [`${namespace}/${method}`, reason]))
+
 const EXCLUDED: Readonly<Record<string, string>> = {
+  ...excluded('integrationsController', 'Uses accounts and sign-ins that were connected on the owner device.', [
+    'directory', 'connections', 'connect', 'check', 'update', 'disconnect', 'signInBegin', 'signInState', 'signInCancel',
+    'read', 'prepare', 'run', 'selection', 'select', 'receipts', 'webhook', 'settings',
+  ]),
+  ...excluded('codeReviewController', 'Reads and changes repositories through the accounts connected on the owner device.', [
+    'list', 'resolveLink', 'detail', 'files', 'comment', 'reply', 'resolve', 'submit', 'merge', 'setLabels', 'setReviewers',
+    'askAgent',
+  ]),
   [spaceLocalOwnerEndpoint]: 'Reports the automatic binding of the transport Peer. A member proof would replace that Peer.',
   'workspace/watch': 'A stream. The proof allowlist covers unary routes only.',
   'knowledgePage/setClientAcl': 'Mutates host-global OpenMemory per-client ACLs without Space scoping.',

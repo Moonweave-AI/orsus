@@ -5,6 +5,8 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/adapters/pg-storage
  */
 
+import { memcellCandidate, rawPassageCandidate, trajectoryCandidate } from '@moonweaveai/orsus-experimental-memory-embedded'
+import type { MemoryHistoryRecord } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { randomUUID } from 'node:crypto'
 import {
   commitWorkingState,
@@ -13,7 +15,7 @@ import {
   isSceneCueProjection,
   isMultimodalRefArray,
   isReaderEvidenceReceipt,
-  timelineSourcesFit,
+  timelineSourcesFit, claimApplicability, CLAIM_SOURCE_QUALIFIERS,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
 import type { EntityAliasResult, EntityAliasRow, ReaderFeedbackEffects } from '@moonweaveai/orsus-experimental-memory-embedded'
 import {
@@ -78,6 +80,7 @@ import type {
   MemCellDenseSearchInput,
   MemCellSearchHit,
   MemoryStoragePort,
+  StoredDeletionReceipt,
   MentalModelBm25SearchInput,
   MentalModelDenseSearchInput,
   MentalModelSearchHit,
@@ -379,6 +382,7 @@ function toPgV9Action(action: V9ReconcileCommitAction): PgV9ReconcileActionInput
         kind: 'UPDATE',
         factId: action.fact_id,
         targetFactIds: action.target_fact_ids,
+        ...(action.replaces_targets === undefined ? {} : { replacesTargets: action.replaces_targets }),
         statement: action.statement,
         validFrom: action.valid_from,
         validTo: action.valid_to,
@@ -1013,6 +1017,61 @@ function isMemCellVisibleInTime(
   return isPassageBitemporallyVisible(start, cell.time_end ?? start, cell.created_at, validFilter, recordedCutoffIso)
 }
 
+type PgJobRecord = NonNullable<Awaited<ReturnType<PgMemoryEngine['jobs']['getJob']>>>
+
+function toJobRecord(rec: PgJobRecord, jobType: MemoryJobRecord['job_type']): MemoryJobRecord {
+  return {
+    tenant_id: rec.tenantId,
+    job_id: rec.jobId,
+    job_type: jobType,
+    idempotency_key: rec.idempotencyKey,
+    payload: rec.payload,
+    status: rec.status,
+    available_at: rec.availableAt.toISOString(),
+    leased_until: rec.leasedUntil?.toISOString() ?? null,
+    lease_owner: rec.leaseOwner,
+    fence: rec.fence,
+    attempts: rec.attempts,
+    result_ref: rec.resultRef,
+    ...(rec.lastError === null ? {} : { last_error: rec.lastError }),
+  }
+}
+
+/** Scope, session, time and size filters shared by passage and MemCell searches. */
+function scopedSearchFilters(input: PassageBm25SearchInput | PassageDenseSearchInput | MemCellBm25SearchInput | MemCellDenseSearchInput) {
+  return {
+    scopeIds: input.namespaces,
+    ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
+    recordedAt: input.recorded_time_cutoff,
+    ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
+    topK: input.limit,
+  }
+}
+
+function mentalModelSearchFilters(input: MentalModelBm25SearchInput | MentalModelDenseSearchInput) {
+  return {
+    scopeIds: input.namespaces,
+    ...(input.model_kind === undefined ? {} : { modelKind: input.model_kind }),
+    ...(input.exclude_model_kinds === undefined ? {} : { excludeModelKinds: input.exclude_model_kinds }),
+    ...(input.scene_documents_only === true ? { sceneDocumentsOnly: true as const } : {}),
+    ...(input.exclude_scene_documents === true ? { excludeSceneDocuments: true as const } : {}),
+    recordedAt: input.recorded_time_cutoff,
+    topK: input.limit,
+  }
+}
+
+function v9SearchFilters(input: V9UnifiedDenseSearchInput | V9UnifiedBm25SearchInput | V9UnifiedTemporalSearchInput) {
+  return {
+    namespaces: input.namespaces,
+    temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
+    recordedCutoffIso: input.recorded_time_cutoff,
+    ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
+    ...(input.granularities === undefined ? {} : { granularities: input.granularities }),
+    ...(input.exclude_node_ids === undefined ? {} : { excludeNodeIds: input.exclude_node_ids }),
+    limit: input.limit,
+  }
+}
+
 function factSearchTime(valid: ValidTimeFilter, recordedAt: string): {
   readonly validAt?: string
   readonly factValidFrom?: string
@@ -1607,11 +1666,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     namespaces: readonly QualifiedNamespace[],
     memoryId: string,
     asOfUtc?: string,
-  ): Promise<{
-    readonly object_kind: 'fact' | 'episode' | 'procedure'
-    readonly versions: readonly (FactVersionRecord | EpisodeRecord | ProceduralMemoryRecord)[]
-    readonly source_observations: readonly ObservationRecord[]
-  } | null> {
+  ): Promise<MemoryHistoryRecord | null> {
     const ctx = this.#ctx(tenantId, namespaces)
     const factRows = await this.#engine.facts.getFactHistory(ctx, memoryId)
     if (factRows.length > 0) {
@@ -1689,7 +1744,15 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         }))
 
         if (action.kind === 'new' || (action.kind === 'update' && action.target_fact_id !== null)) {
+          const applicability = claimApplicability(action)
           const sharedFields = {
+            ...(applicability === undefined ? {} : {
+              claimApplicability: {
+                qualifiers: applicability,
+                sourceQualifiers: CLAIM_SOURCE_QUALIFIERS,
+                authoredHypothesis: entry.new_epistemic_status === 'hypothesis',
+              },
+            }),
             namespace: input.namespace,
             cardinality: action.proposition.cardinality,
             subjectId: action.proposition.subject_id,
@@ -1706,7 +1769,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
               || action.proposition.epistemic_kind === 'inference'
               || action.proposition.epistemic_kind === 'prediction'
               ? { epistemicStatus: 'deferred' as const }
-              : {}),
+              : entry.new_epistemic_status === 'disputed' ? { epistemicStatus: 'disputed' as const } : {}),
             statement: action.proposition.statement,
             timePrecision: action.time_precision,
             timeBasis: action.time_basis,
@@ -1756,6 +1819,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         } else if (action.kind === 'invalidate' && action.target_fact_id !== null) {
           pgActions.push({
             kind: 'invalidate',
+            ...(action.lost_to === undefined ? {} : { lostTo: action.lost_to }),
             targetFactId: action.target_fact_id,
             requireUnpinned: action.require_unpinned,
             expectedRevision: action.expected_target_revision,
@@ -2122,23 +2186,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         if (p === undefined || !isPgPassageTimeVisible(p, validTime, recordedCutoffIso)) continue
         const identity = observationById.get(p.observation_id)?.metadata['speaker_identity_kind']
         out.set(vid, {
-          memory_version_id: vid,
-          object_id: p.passage_id,
-          revision: 1,
-          object_kind: 'raw_passage',
-          namespace: p.namespace,
-          text: p.text,
-          epistemic_kind: 'source_record',
-          epistemic_status: 'unassessed',
-          valid_from: p.event_time,
-          valid_to: null,
-          recorded_from: p.recorded_at,
-          session_id: p.session_id,
-          sequence: p.sequence,
-          speaker_id: p.speaker_id,
-          speaker_identity_kind: identity === 'declared' || identity === 'role' || identity === 'unavailable' ? identity : undefined,
-          speaker_role: p.speaker_role,
-          epistemic_role: p.epistemic_role,
+          ...rawPassageCandidate(p, identity),
           ...citations.passage(p),
           mandatory_constraint: false,
           ...unrankedCandidateScores(),
@@ -2154,7 +2202,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
             domain: string
             goal: string
             action_taken: string
-            outcome: string
+            outcome: TrajectoryRecord['outcome']
             pitfall_or_constraint: string | null
             preconditions: readonly string[]
             source_refs: readonly unknown[]
@@ -2182,49 +2230,21 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         })
         const t = trajRows[0]
         if (t === undefined) continue
-        out.set(vid, {
-          memory_version_id: vid,
-          object_id: t.trajectory_id,
-          revision: 1,
-          object_kind: 'trajectory',
+        out.set(vid, trajectoryCandidate({
+          ...t,
           namespace: parseQualifiedNamespace(t.namespace),
-          text: `[env:${t.environment_id}] [${t.domain}] goal=${t.goal} action=${t.action_taken} outcome=${t.outcome}${t.pitfall_or_constraint === null ? '' : ` pitfall=${t.pitfall_or_constraint}`}`,
-          epistemic_kind: 'observed_fact',
-          epistemic_status: 'supported',
-          valid_from: t.event_time?.toISOString() ?? null,
-          valid_to: null,
-          recorded_from: t.recorded_at.toISOString(),
+          event_time: t.event_time?.toISOString() ?? null,
+          recorded_at: t.recorded_at.toISOString(),
           source_refs: parseSourceRefs(t.source_refs),
-          mandatory_constraint: false,
-          ...unrankedCandidateScores(),
-          environment_fingerprint: t.environment_id,
-          preconditions: t.preconditions,
-        })
+        }, unrankedCandidateScores()))
       } else if (prefix === 'MC') {
         if (vid !== `MC:${objectId}:v1`) continue
         const mc = memcellById.get(objectId)
         if (mc === undefined) continue
         if (!isMemCellVisibleInTime(mc, validTime, recordedCutoffIso)) continue
-        out.set(vid, {
-          memory_version_id: vid,
-          object_id: mc.memcell_id,
-          revision: 1,
-          object_kind: 'memcell',
-          namespace: mc.namespace,
-          text: mc.text,
-          epistemic_kind: 'observed_fact',
-          epistemic_status: 'supported',
-          valid_from: mc.time_start,
-          valid_to: mc.time_end,
-          recorded_from: mc.created_at,
-          ...citations.whole(mc.namespace, mc.observation_ids, mc.fragment_index === undefined),
-          mandatory_constraint: false,
-          ...unrankedCandidateScores(),
-          memcell_id: mc.memcell_id,
-          ...(mc.superseded_fact_ids !== undefined && mc.superseded_fact_ids.length > 0
-            ? { superseded_fact_ids: mc.superseded_fact_ids }
-            : {}),
-        })
+        out.set(vid, memcellCandidate(
+          mc, citations.whole(mc.namespace, mc.observation_ids, mc.fragment_index === undefined), unrankedCandidateScores(),
+        ))
       } else if (prefix === 'MM') {
         const mm = mentalModelById.get(objectId)
         if (mm === undefined || (revision !== 1 && mm.version !== revision)) continue
@@ -2951,21 +2971,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       payload: job.payload,
       ...(job.available_at === undefined ? {} : { availableAt: new Date(job.available_at) }),
     })
-    return {
-      tenant_id: rec.tenantId,
-      job_id: rec.jobId,
-      job_type: job.job_type,
-      idempotency_key: rec.idempotencyKey,
-      payload: rec.payload,
-      status: rec.status,
-      available_at: rec.availableAt.toISOString(),
-      leased_until: rec.leasedUntil?.toISOString() ?? null,
-      lease_owner: rec.leaseOwner,
-      fence: rec.fence,
-      attempts: rec.attempts,
-      result_ref: rec.resultRef,
-      ...(rec.lastError === null ? {} : { last_error: rec.lastError }),
-    }
+    return toJobRecord(rec, job.job_type)
   }
 
   /** @inheritdoc */
@@ -2973,21 +2979,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     if (input.namespaces.length === 0) return null
     const rec = await this.#engine.jobs.getJob(this.#ctx(input.tenant_id, input.namespaces), input.job_id)
     if (rec === null) return null
-    return {
-      tenant_id: rec.tenantId,
-      job_id: rec.jobId,
-      job_type: parseJobType(rec.jobType),
-      idempotency_key: rec.idempotencyKey,
-      payload: rec.payload,
-      status: rec.status,
-      available_at: rec.availableAt.toISOString(),
-      leased_until: rec.leasedUntil?.toISOString() ?? null,
-      lease_owner: rec.leaseOwner,
-      fence: rec.fence,
-      attempts: rec.attempts,
-      result_ref: rec.resultRef,
-      ...(rec.lastError === null ? {} : { last_error: rec.lastError }),
-    }
+    return toJobRecord(rec, parseJobType(rec.jobType))
   }
 
   /** @inheritdoc */
@@ -3004,22 +2996,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     if (rec === null) return null
     const namespace = input.namespaces.find(scope => scope === rec.scopeId)
     if (namespace === undefined) throw new MemoryPipelineError({ code: 'FORBIDDEN_SCOPE', message: 'Retain claim is outside the worker grant.' })
-    return {
-      namespace,
-      tenant_id: rec.tenantId,
-      job_id: rec.jobId,
-      job_type: parseJobType(rec.jobType),
-      idempotency_key: rec.idempotencyKey,
-      payload: rec.payload,
-      status: rec.status,
-      available_at: rec.availableAt.toISOString(),
-      leased_until: rec.leasedUntil?.toISOString() ?? null,
-      lease_owner: rec.leaseOwner,
-      fence: rec.fence,
-      attempts: rec.attempts,
-      result_ref: rec.resultRef,
-      ...(rec.lastError === null ? {} : { last_error: rec.lastError }),
-    }
+    return { namespace, ...toJobRecord(rec, parseJobType(rec.jobType)) }
   }
 
   /** @inheritdoc */
@@ -3161,6 +3138,44 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       cancelled_job_ids: receipt.cancelledJobIds ?? [],
       revalidated_fact_ids: receipt.revalidatedFactIds,
     }
+  }
+
+  /** @inheritdoc */
+  async listDeletionReceipts(
+    tenantId: string, namespaces: readonly QualifiedNamespace[], limit: number,
+  ): Promise<readonly StoredDeletionReceipt[]> {
+    if (namespaces.length === 0) return []
+    return this.#engine.conn.withTenantTransaction(this.#ctx(tenantId, namespaces), async (client) => {
+      const found = await client.query<{
+        receipt_id: string
+        deletion_epochs: Readonly<Record<string, number>>
+        created_at: Date
+        completed_at: Date | null
+        closure_fact_ids: readonly string[]
+        closure_episode_ids: readonly string[]
+        closure_observation_ids: readonly string[]
+        closure_relation_edge_ids: readonly string[]
+        revalidated_fact_ids: readonly string[]
+      }>(
+        `SELECT receipt_id, deletion_epochs, created_at, completed_at, closure_fact_ids, closure_episode_ids,
+                closure_observation_ids, closure_relation_edge_ids, revalidated_fact_ids
+         FROM memory.deletion_receipts
+         WHERE tenant_id = $1 AND scope_ids <@ $2::text[]
+         ORDER BY created_at DESC LIMIT $3`,
+        [tenantId, namespaces, limit],
+      )
+      return found.rows.map(row => ({
+        receipt_id: row.receipt_id,
+        deletion_epoch: Math.max(0, ...Object.values(row.deletion_epochs)),
+        completed_at: (row.completed_at ?? row.created_at).toISOString(),
+        fact_ids: row.closure_fact_ids,
+        episodes_count: row.closure_episode_ids.length,
+        chunks_count: 0,
+        edges_count: row.closure_relation_edge_ids.length,
+        observations_count: row.closure_observation_ids.length,
+        revalidated_count: row.revalidated_fact_ids.length,
+      }))
+    })
   }
 
   /** @inheritdoc */
@@ -3312,19 +3327,10 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     try {
       const hits = await this.#engine.passages.searchPassagesBm25(this.#ctx(input.tenant_id, input.namespaces), {
         query: input.query,
-        scopeIds: input.namespaces,
-        ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
-        recordedAt: input.recorded_time_cutoff,
-        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
-        topK: input.limit,
+        ...scopedSearchFilters(input),
         sourceAtomsOnly: input.source_atoms_only,
       })
-      const out: PassageSearchHit[] = []
-      for (const h of hits) {
-        const passage = mapPgPassageRow(h.passage)
-        out.push(passageSearchHit(passage, h.score, out.length + 1))
-      }
-      return out
+      return hits.map((h, index) => passageSearchHit(mapPgPassageRow(h.passage), h.score, index + 1))
     } catch (err: unknown) {
       mapPgError(err)
     }
@@ -3336,20 +3342,11 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       const hits = await this.#engine.passages.searchPassagesDense(this.#ctx(input.tenant_id, input.namespaces), {
         embeddingSpaceId: input.embedding_space_id,
         queryVector: input.query_vector,
-        scopeIds: input.namespaces,
-        ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
-        recordedAt: input.recorded_time_cutoff,
-        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
-        topK: input.limit,
+        ...scopedSearchFilters(input),
         sourceAtomsOnly: input.source_atoms_only,
         sourceModelFingerprint: input.source_model_fingerprint,
       })
-      const out: PassageSearchHit[] = []
-      for (const h of hits) {
-        const passage = mapPgPassageRow(h.passage)
-        out.push(passageSearchHit(passage, h.score, out.length + 1))
-      }
-      return out
+      return hits.map((h, index) => passageSearchHit(mapPgPassageRow(h.passage), h.score, index + 1))
     } catch (err: unknown) {
       mapPgError(err)
     }
@@ -3562,18 +3559,9 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     try {
       const hits = await this.#engine.v3.searchMemCellsBm25(this.#ctx(input.tenant_id, input.namespaces), {
         query: input.query,
-        scopeIds: input.namespaces,
-        ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
-        recordedAt: input.recorded_time_cutoff,
-        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
-        topK: input.limit,
+        ...scopedSearchFilters(input),
       })
-      const out: MemCellSearchHit[] = []
-      for (const h of hits) {
-        const mapped = mapPgMemCellRow(h.memcell)
-        out.push(memcellSearchHit(mapped, h.score, out.length + 1))
-      }
-      return out
+      return hits.map((h, index) => memcellSearchHit(mapPgMemCellRow(h.memcell), h.score, index + 1))
     } catch (err: unknown) {
       mapPgError(err)
     }
@@ -3585,18 +3573,9 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       const hits = await this.#engine.v3.searchMemCellsDense(this.#ctx(input.tenant_id, input.namespaces), {
         embeddingSpaceId: input.embedding_space_id,
         queryVector: input.query_vector,
-        scopeIds: input.namespaces,
-        ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
-        recordedAt: input.recorded_time_cutoff,
-        ...passageEventBounds(input.valid_time, input.recorded_time_cutoff),
-        topK: input.limit,
+        ...scopedSearchFilters(input),
       })
-      const out: MemCellSearchHit[] = []
-      for (const h of hits) {
-        const mapped = mapPgMemCellRow(h.memcell)
-        out.push(memcellSearchHit(mapped, h.score, out.length + 1))
-      }
-      return out
+      return hits.map((h, index) => memcellSearchHit(mapPgMemCellRow(h.memcell), h.score, index + 1))
     } catch (err: unknown) {
       mapPgError(err)
     }
@@ -3767,13 +3746,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     try {
       const hits = await this.#engine.v3.searchMentalModelsBm25(this.#ctx(input.tenant_id, input.namespaces), {
         query: input.query,
-        scopeIds: input.namespaces,
-        ...(input.model_kind === undefined ? {} : { modelKind: input.model_kind }),
-        ...(input.exclude_model_kinds === undefined ? {} : { excludeModelKinds: input.exclude_model_kinds }),
-        ...(input.scene_documents_only === true ? { sceneDocumentsOnly: true } : {}),
-        ...(input.exclude_scene_documents === true ? { excludeSceneDocuments: true } : {}),
-        recordedAt: input.recorded_time_cutoff,
-        topK: input.limit,
+        ...mentalModelSearchFilters(input),
       })
       return hits.map(h => mentalModelSearchHit(mapPgMentalModelRow(h.model), h.score, h.rank))
     } catch (err: unknown) {
@@ -3787,13 +3760,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       const hits = await this.#engine.v3.searchMentalModelsDense(this.#ctx(input.tenant_id, input.namespaces), {
         embeddingSpaceId: input.embedding_space_id,
         queryVector: input.query_vector,
-        scopeIds: input.namespaces,
-        ...(input.model_kind === undefined ? {} : { modelKind: input.model_kind }),
-        ...(input.exclude_model_kinds === undefined ? {} : { excludeModelKinds: input.exclude_model_kinds }),
-        ...(input.scene_documents_only === true ? { sceneDocumentsOnly: true } : {}),
-        ...(input.exclude_scene_documents === true ? { excludeSceneDocuments: true } : {}),
-        recordedAt: input.recorded_time_cutoff,
-        topK: input.limit,
+        ...mentalModelSearchFilters(input),
       })
       return hits.map(h => mentalModelSearchHit(mapPgMentalModelRow(h.model), h.score, h.rank))
     } catch (err: unknown) {
@@ -3999,14 +3966,9 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     if (input.namespaces.length === 0 || input.limit <= 0) return []
     try {
       const hits = await this.#engine.v9.searchUnifiedDense(this.#ctx(input.tenant_id, input.namespaces), {
-        namespaces: input.namespaces,
         queryVector: input.query_vector,
         embeddingSpaceId: input.embedding_space_id,
-        temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
-        recordedCutoffIso: input.recorded_time_cutoff,
-        ...(input.granularities === undefined ? {} : { granularities: input.granularities }),
-        ...(input.exclude_node_ids === undefined ? {} : { excludeNodeIds: input.exclude_node_ids }),
-        limit: input.limit,
+        ...v9SearchFilters(input),
       })
       return hits.map(mapPgV9UnifiedHit)
     } catch (err: unknown) {
@@ -4019,14 +3981,8 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     if (input.namespaces.length === 0 || input.limit <= 0) return []
     try {
       const hits = await this.#engine.v9.searchUnifiedBm25(this.#ctx(input.tenant_id, input.namespaces), {
-        namespaces: input.namespaces,
         query: input.query,
-        temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
-        recordedCutoffIso: input.recorded_time_cutoff,
-        ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
-        ...(input.granularities === undefined ? {} : { granularities: input.granularities }),
-        ...(input.exclude_node_ids === undefined ? {} : { excludeNodeIds: input.exclude_node_ids }),
-        limit: input.limit,
+        ...v9SearchFilters(input),
       })
       return hits.map(mapPgV9UnifiedHit)
     } catch (err: unknown) {
@@ -4039,13 +3995,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     if (input.namespaces.length === 0 || input.limit <= 0) return []
     try {
       const hits = await this.#engine.v9.searchUnifiedTemporal(this.#ctx(input.tenant_id, input.namespaces), {
-        namespaces: input.namespaces,
-        temporalWindow: { startUtc: input.temporal_window.start_utc, endUtc: input.temporal_window.end_utc },
-        recordedCutoffIso: input.recorded_time_cutoff,
-        ...(input.embedding_space_id === undefined ? {} : { embeddingSpaceId: input.embedding_space_id }),
-        ...(input.granularities === undefined ? {} : { granularities: input.granularities }),
-        ...(input.exclude_node_ids === undefined ? {} : { excludeNodeIds: input.exclude_node_ids }),
-        limit: input.limit,
+        ...v9SearchFilters(input),
       })
       return hits.map(mapPgV9UnifiedHit)
     } catch (err: unknown) {

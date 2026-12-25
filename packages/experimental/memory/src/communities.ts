@@ -105,12 +105,14 @@ function addUndirectedLink(graph: AdjacencyMap, aName: string, bName: string, we
  * @param nodes - node identifiers to cluster.
  * @param neighbors - symmetric weighted adjacency map (`node -> neighbor -> weight`).
  * @param maxIterations - maximum propagation passes; defaults to 20.
+ * @param compare - order of candidate labels when scores and sizes tie; defaults to locale collation.
  * @returns deterministic list of node clusters.
  */
 export function weightedLabelPropagation(
   nodes: readonly string[],
   neighbors: ReadonlyMap<string, ReadonlyMap<string, number>>,
   maxIterations: number = LABEL_PROP_MAX_ITERATIONS,
+  compare: (a: string, b: string) => number = (a, b) => a.localeCompare(b),
 ): readonly (readonly string[])[] {
   if (nodes.length === 0) return []
   const ordered = [...nodes].sort()
@@ -139,12 +141,12 @@ export function weightedLabelPropagation(
       let bestLabel = currentLabel
       let bestScore = -1
       let bestCommunitySize = -1
-      for (const [candidate, score] of [...labelScores.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      for (const [candidate, score] of [...labelScores.entries()].sort(([a], [b]) => compare(a, b))) {
         const communitySize = labelCounts.get(candidate) ?? 0
         if (
           score > bestScore + 1e-12
           || (Math.abs(score - bestScore) <= 1e-12 && communitySize > bestCommunitySize)
-          || (Math.abs(score - bestScore) <= 1e-12 && communitySize === bestCommunitySize && candidate.localeCompare(bestLabel) < 0)
+          || (Math.abs(score - bestScore) <= 1e-12 && communitySize === bestCommunitySize && compare(candidate, bestLabel) < 0)
         ) {
           bestScore = score
           bestCommunitySize = communitySize

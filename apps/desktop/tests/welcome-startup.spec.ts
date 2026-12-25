@@ -210,7 +210,7 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   vi.stubEnv('ORSUS_DESKTOP_DEV_PROJECT_DIR', '/development-profile')
   vi.stubEnv('ORSUS_DESKTOP_NODE_BINARY', '/runtime/node')
   vi.stubEnv('ORSUS_DESKTOP_PNPM_ENTRY', '/runtime/pnpm')
-  vi.stubEnv('ORSUS_DESKTOP_ORSUS_DIR', '/runtime/dsh')
+  vi.stubEnv('ORSUS_DESKTOP_ORSUS_DIR', '/runtime/orsus')
   vi.stubEnv('ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR', '/runtime/primary-runtime')
   vi.stubEnv('ORSUS_DESKTOP_HOST_INSPECT_PORT', undefined)
   vi.stubEnv('ORSUS_DESKTOP_OPEN_DEVTOOLS', '0')

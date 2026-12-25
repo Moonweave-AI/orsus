@@ -100,6 +100,8 @@ export interface EntityPatch {
   readonly id: EntityId
   readonly rev: number
   readonly op: 'put' | 'drop'
+  /** Who may read the entity changed too: the Remote sends a viewer who may not read it now a `drop` instead of nothing. */
+  readonly access?: true
   readonly value?: WorkspaceEntity
 }
 
@@ -349,14 +351,21 @@ export interface KindAdapter {
    * @returns the entity, or undefined when it does not exist or the viewer may not read it.
    */
   get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined
+  /**
+   * Whether activity rows about one entity must not quote it now, for example while its content is deleted.
+   * @param id - entity the row names.
+   * @param actor - viewer of the row.
+   * @returns true to serve the row without its label and excerpt.
+   */
+  withholds?(id: EntityId, actor: WorkspaceActor): boolean
 }
 
-/** One batch the change stream carries: every patch of one applied action or undo. */
+/** One applied change batch, or the Remote stream's initial subscription confirmation. */
 export interface WorkspaceChange {
   readonly spaceId: string
-  /** Identifies the Host process that numbered the batch; a different epoch means earlier batches were not seen. */
+  /** Identifies the Host process that numbered the batch. Empty on subscription confirmation. */
   readonly epoch: string
-  /** Position in the Space's stream, starting at 1 for each epoch. A gap means a missed batch. */
+  /** Position starting at 1 for each epoch. A gap means a missed batch. The Remote uses 0 for confirmation. */
   readonly seq: number
   /** Activity row that caused the batch. */
   readonly activityId?: ActivityId

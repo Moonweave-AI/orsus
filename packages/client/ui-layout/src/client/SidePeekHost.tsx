@@ -1,7 +1,12 @@
 /** Right-hand preview panel over the current page; its body comes from the `shell.peek` slot. */
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  IconChevronLeftOutlineRegular, IconCloseOutlineRegular, kit, SidePeekContext, useModalLayer,
+  IconChevronLeftOutlineRegular,
+  IconCloseOutlineRegular,
+  kit,
+  SidePeekContext,
+  useModalLayer,
+  Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { PeekTarget, SidePeekView } from './side-peek.ts'
@@ -39,8 +44,7 @@ export function SidePeekHost(props: SidePeekHostProps) {
     <kit.OverlayPanel
       open
       onClose={props.closePeek}
-      dockKey={`peek.${view.target.kind}`}
-      defaultDocked={false}
+      dockKey={`shell.${view.target.kind}`}
       width={resizable.size}
       innerRef={resizable.pane}
       label={label}
@@ -64,9 +68,9 @@ function PeekPanel({ view, target, backPeek, closePeek, guardPeek, renderPeek, a
       aria-label={view.crumbs.at(-1)?.label ?? t('peek.label')}>
       <div className={css.header}>
         {view.depth > 1 && (
-          <button type="button" className={css.control} onClick={backPeek}>
+          <Button size="sm" className={css.control} onClick={backPeek}>
             <IconChevronLeftOutlineRegular size={14} />{t('trail.back')}
-          </button>
+          </Button>
         )}
         <ol className={css.crumbs} aria-label={t('breadcrumbs.label')}>
           {view.crumbs.map((crumb, index) => (
@@ -75,9 +79,9 @@ function PeekPanel({ view, target, backPeek, closePeek, guardPeek, renderPeek, a
           ))}
         </ol>
         {headerActions}
-        <button type="button" data-modal-autofocus className={css.control} aria-label={t('peek.close')} onClick={closePeek}>
+        <Button size="sm" data-modal-autofocus className={css.control} aria-label={t('peek.close')} onClick={closePeek}>
           <IconCloseOutlineRegular size={14} />
-        </button>
+        </Button>
       </div>
       <div className={css.stage}>
         <SidePeekContext.Provider value={environment}>

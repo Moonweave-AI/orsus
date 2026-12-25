@@ -734,6 +734,12 @@ export const TrajectoryTimeline = memo(function TrajectoryTimeline({
           </div>
         </div>
       </div>
+      {model.spans.some(span => detailByIndex.get(span.index)?.ttftMs !== undefined) && (
+        <div className={css.legend}>
+          <span><i aria-hidden="true" />{t('timeline.firstToken')}</span>
+          <span><i data-part="writing" aria-hidden="true" />{t('timeline.writing')}</span>
+        </div>
+      )}
     </section>
   )
 })

@@ -35,7 +35,14 @@ export interface AllowanceEntity extends EntityBase, AllowanceFields {}
 /** One `checkpoint` entity. */
 export interface CheckpointEntity extends EntityBase, CheckpointFields {}
 /** One `person` entity, owned by the people area once it lands. */
-export interface PersonEntity extends EntityBase, PersonFields {}
+export interface PersonEntity extends EntityBase, PersonFields {
+  /** The person's role in the Space, as the people area serves it; `guest` is a viewer. */
+  readonly spaceRole?: string
+  /** Sessions a viewer may act in through an approved edit request; served on the viewer's own record only. */
+  readonly grantedSessions?: readonly string[]
+  /** Whether the agent is on hold, as the people area serves it. */
+  readonly paused?: boolean
+}
 
 declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {
   interface WorkspaceKinds {

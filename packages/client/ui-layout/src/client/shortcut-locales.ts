@@ -1,7 +1,9 @@
 /** Layout command labels. */
 export const zh = {
-  toggle: '展开／收起左侧栏',
+  toggle: '收起或展开侧栏',
   'drawer.label': '导航',
+  'column.resize': '调整宽度',
+  'rightbar.resize': '调整面板宽度',
   'drawer.close': '关闭导航',
   'trail.back': '返回',
   'trail.label': '导航路径',
@@ -19,8 +21,10 @@ export const zh = {
 }
 /** English labels for the same layout commands. */
 export const en: Record<keyof typeof zh, string> = {
-  toggle: 'Toggle left sidebar',
+  toggle: 'Toggle sidebar',
   'drawer.label': 'Navigation',
+  'column.resize': 'Resize panel',
+  'rightbar.resize': 'Resize panel',
   'drawer.close': 'Close navigation',
   'trail.back': 'Back',
   'trail.label': 'Navigation path',

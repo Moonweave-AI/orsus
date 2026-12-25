@@ -1,36 +1,34 @@
-- banner:
+- main:
   - navigation "Session hierarchy":
-    - button "Use the ask_user_question tool to"
+    - button "Rename session": Use the ask_user_question tool to
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More actions"
-  - button "Session actions for Use the ask_user_question tool to"
-  - button "Open right sidebar"
-- text: "Use the ask_user_question tool to ask me exactly one multi-select question with id \"color\", question \"Which color do you prefer?\", header \"Pick one\", and two options: label \"Blue\" with description \"A cool recessive hue that reads as calm and trustworthy in long reading sessions and dense dashboards.\", and label \"Green\" with description \"A restful mid-spectrum hue with the highest perceived brightness, easiest on the eye over long sessions.\" Set multi_select to true. After I answer, reply with the single word DONE and stop. {{clock}}"
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Asked questions" [expanded]
-- button "Think The user wants me to use the ask_user_question tool with specific parameters. Let me do exactly that."
-- button "Ask question" [expanded]
-- text: Ask question 1/1 answered
-- button "View answers"
-- term: Which color do you prefer?
-- definition: Green Answered after the timeout
-- button "Inspect"
-- list:
-  - listitem:
-    - text: "{\"kind\":\"answer_to_pending_question\",\"tool\":\"ask_user_question\",\"callId\":\"call_00_Cijldc88LYmVPCXYUsRq1617\",\"questions\":[{\"id\":\"color\",\"question\":\"Which color do you prefer?\",\"header\":\"Pick one\",\"multi_select\":true,\"options\":[{\"label\":\"Blue\",\"description\":\"A cool recessive hue that reads as calm and trustworthy in long reading sessions and dense dashboards.\"},{\"label\":\"Green\",\"description\":\"A restful mid-spectrum hue with the highest perceived brightness, easiest on the eye over long sessions.\"}]}],\"answers\":[{\"id\":\"color\",\"selected\":[\"Green\"],\"custom\":\"Answered after the timeout\"}]}"
-    - button "Edit queued message"
-    - button "Remove queued message"
-    - button "Steer queued message" [disabled]
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- button "Turn on plan mode": Plan
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current deepseek-v4-flash": deepseek-v4-flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps · {{throughput}} tok/s": 1 turns 1 steps{{throughput}} tok/s
-- button "4.4K tok · Cache hit 97%": 4.4K tokCache hit 97%
-- button "3% of context used": 3%
+  - text: "Use the ask_user_question tool to ask me exactly one multi-select question with id \"color\", question \"Which color do you prefer?\", header \"Pick one\", and two options: label \"Blue\" with description \"A cool recessive hue that reads as calm and trustworthy in long reading sessions and dense dashboards.\", and label \"Green\" with description \"A restful mid-spectrum hue with the highest perceived brightness, easiest on the eye over long sessions.\" Set multi_select to true. After I answer, reply with the single word DONE and stop. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Used 1 tool {{duration}}" [expanded]
+  - button "Think"
+  - button "Ask question" [expanded]
+  - text: Ask question 1/1 answered
+  - button "View answers"
+  - term: Which color do you prefer?
+  - definition: Green Answered after the timeout
+  - button "Inspect"
+  - list:
+    - listitem:
+      - text: "{\"kind\":\"answer_to_pending_question\",\"tool\":\"ask_user_question\",\"callId\":\"call_00_Cijldc88LYmVPCXYUsRq1617\",\"questions\":[{\"id\":\"color\",\"question\":\"Which color do you prefer?\",\"header\":\"Pick one\",\"multi_select\":true,\"options\":[{\"label\":\"Blue\",\"description\":\"A cool recessive hue that reads as calm and trustworthy in long reading sessions and dense dashboards.\"},{\"label\":\"Green\",\"description\":\"A restful mid-spectrum hue with the highest perceived brightness, easiest on the eye over long sessions.\"}]}],\"answers\":[{\"id\":\"color\",\"selected\":[\"Green\"],\"custom\":\"Answered after the timeout\"}]}"
+      - button "Edit queued message"
+      - button "Remove queued message"
+      - button "Steer queued message" [disabled]
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 1 step · {{throughput}} tok/s": 1 turn 1 step{{throughput}} tok/s
+  - button "4.4K tok · Cache hit 97%": 4.4K tokCache hit 97%
+  - button "3% of context used": 3%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current deepseek-v4-flash": deepseek-v4-flash

@@ -114,6 +114,51 @@ export interface HarnessExecutionHandle {
   dispose(): Promise<void>
 }
 
+/**
+ * Join the text blocks of a run's output.
+ * @param output - content blocks of the settled run.
+ * @returns the concatenated text.
+ */
+export function harnessOutputText(output: readonly { readonly type: string; readonly text?: string }[]): string {
+  return output
+    .filter((block): block is { readonly type: 'text'; readonly text: string } => block.type === 'text')
+    .map(block => block.text)
+    .join('')
+}
+
+/**
+ * Expose a protocol engine's run as a harness execution handle.
+ * @param handle - live run of an ACP or Codex engine.
+ * @returns a handle whose result carries the joined output text and the run telemetry.
+ */
+export function harnessHandleOf(handle: {
+  readonly result: Promise<{
+    readonly output: readonly { readonly type: string; readonly text?: string }[]
+    readonly stopReason: HarnessAdapterRunResult['stopReason']
+    readonly diagnostic?: string | undefined
+  }>
+  steer(message: string): Promise<boolean>
+  pause(): Promise<boolean>
+  resume(): Promise<boolean>
+  interrupt(): void
+  dispose(): Promise<void>
+  telemetry(): HarnessTelemetry | undefined
+}): HarnessExecutionHandle {
+  return {
+    result: handle.result.then(res => ({
+      output: harnessOutputText(res.output),
+      stopReason: res.stopReason,
+      ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
+      telemetry: handle.telemetry(),
+    })),
+    steer: message => handle.steer(message),
+    pause: () => handle.pause(),
+    resume: () => handle.resume(),
+    interrupt: () => { handle.interrupt() },
+    dispose: () => handle.dispose(),
+  }
+}
+
 /** Invocation context passed to a {@link HarnessExecutionAdapter}. */
 export interface HarnessExecutionRequest {
   /** Scheduler-minted run identifier. */
@@ -566,7 +611,8 @@ export class HarnessRegistry extends Service {
   private readonly adapters = new Map<string, HarnessExecutionAdapter>()
   private readonly inflightProbes = new Map<string, Promise<HarnessDescriptor>>()
   private inflightProbeAll: Promise<readonly HarnessDescriptor[]> | undefined
-  private dynamicAcpLauncher: DynamicAcpLauncher | undefined
+  /** Launchers of the mounted ACP plugins, oldest first. */
+  private readonly dynamicAcpLaunchers: { readonly launch: DynamicAcpLauncher }[] = []
   private customLoaded = false
 
   /**
@@ -887,16 +933,16 @@ export class HarnessRegistry extends Service {
   /**
    * Register the shared ACP dynamic launcher (owned by `subagent-acp`) so any
    * ACP preset or user-registered custom ACP harness executes on one unified protocol engine.
+   * The oldest registration serves; the next one takes over when it is disposed.
    * @param launcher - Dynamic ACP execution launcher.
    * @returns Cordis effect disposer.
    */
   registerDynamicAcpLauncher(launcher: DynamicAcpLauncher): () => Promise<void> {
     return this.ctx.effect(() => {
-      this.dynamicAcpLauncher = launcher
+      const registration = { launch: launcher }
+      this.dynamicAcpLaunchers.push(registration)
       return () => {
-        if (this.dynamicAcpLauncher === launcher) {
-          this.dynamicAcpLauncher = undefined
-        }
+        this.dynamicAcpLaunchers.splice(this.dynamicAcpLaunchers.indexOf(registration), 1)
       }
     }, 'harnessRegistry.registerDynamicAcpLauncher()')
   }
@@ -906,7 +952,7 @@ export class HarnessRegistry extends Service {
    * @returns Mounted dynamic ACP launcher, or `undefined`.
    */
   getDynamicAcpLauncher(): DynamicAcpLauncher | undefined {
-    return this.dynamicAcpLauncher
+    return this.dynamicAcpLaunchers[0]?.launch
   }
 
   /**

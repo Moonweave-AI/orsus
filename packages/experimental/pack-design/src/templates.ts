@@ -136,22 +136,23 @@ export function assetHygienePatrolDuty(timeZone: string = 'UTC'): DutySpec {
   }
 }
 
+/** Role-specific parts of a design charter draft; {@link designRoleCharter} supplies the rest. */
+type DesignRole = Pick<CharterDraft, 'purpose' | 'accountabilities' | 'duties' | 'kpis'> & { readonly title: string }
+
 /**
- * Compose a `product-designer` charter draft with least-privilege autonomy (shared-file publishing stays approval-gated).
+ * Compose a design role charter draft. Both design roles share least-privilege autonomy (outbound sends, merges, and
+ * workforce changes are refused; shared-file publishing stays approval-gated) and write access to every authorized scope.
  * @param input - preset id, persona page, and authorized workspace scopes.
+ * @param role - role title, purpose, accountabilities, duties, and KPIs.
  * @returns a fresh {@link CharterDraft} for the resident registry's approval flow.
  */
-export function productDesignerCharter(input: DesignRoleTemplateInput): CharterDraft {
+function designRoleCharter(input: DesignRoleTemplateInput, role: DesignRole): CharterDraft {
   return {
-    role: { title: 'product-designer' },
-    purpose: 'Produce brand-consistent visual assets, accessible design tokens, interactive HTML prototypes verified by screenshot critique, SVG icons, and presentation decks.',
+    role: { title: role.title },
+    purpose: role.purpose,
     domains: input.domains.map(domain => ({ ...domain })),
-    accountabilities: [
-      'Validate every token set against W3C DTCG rules and WCAG 2.1 / APCA contrast thresholds before delivery.',
-      'Inspect rendered pixels with render and look before signing off on HTML prototypes, icon sets, or slide decks.',
-      'Never publish directly to shared Penpot or Figma files without explicit human approval.',
-    ],
-    duties: [visualQaReviewDuty()],
+    accountabilities: role.accountabilities,
+    duties: role.duties,
     autonomy: {
       read: 3,
       'write-domain': 2,
@@ -169,11 +170,30 @@ export function productDesignerCharter(input: DesignRoleTemplateInput): CharterD
     quietHours: [],
     presetId: input.presetId,
     personaPage: { ...input.personaPage },
+    kpis: role.kpis,
+  }
+}
+
+/**
+ * Compose a `product-designer` charter draft with least-privilege autonomy (shared-file publishing stays approval-gated).
+ * @param input - preset id, persona page, and authorized workspace scopes.
+ * @returns a fresh {@link CharterDraft} for the resident registry's approval flow.
+ */
+export function productDesignerCharter(input: DesignRoleTemplateInput): CharterDraft {
+  return designRoleCharter(input, {
+    title: 'product-designer',
+    purpose: 'Produce brand-consistent visual assets, accessible design tokens, interactive HTML prototypes verified by screenshot critique, SVG icons, and presentation decks.',
+    accountabilities: [
+      'Validate every token set against W3C DTCG rules and WCAG 2.1 / APCA contrast thresholds before delivery.',
+      'Inspect rendered pixels with render and look before signing off on HTML prototypes, icon sets, or slide decks.',
+      'Never publish directly to shared Penpot or Figma files without explicit human approval.',
+    ],
+    duties: [visualQaReviewDuty()],
     kpis: [
       { metric: 'dtcg_token_validation_pass_rate', target: 1 },
       { metric: 'wcag_aa_contrast_pass_rate', target: 1 },
     ],
-  }
+  })
 }
 
 /**
@@ -183,36 +203,18 @@ export function productDesignerCharter(input: DesignRoleTemplateInput): CharterD
  */
 export function designSystemStewardCharter(input: DesignRoleTemplateInput): CharterDraft {
   const tz = input.timeZone ?? 'UTC'
-  return {
-    role: { title: 'design-systems-steward' },
+  return designRoleCharter(input, {
+    title: 'design-systems-steward',
     purpose: 'Steward shared W3C DTCG design tokens, color accessibility ratios, and vector icon asset standards.',
-    domains: input.domains.map(domain => ({ ...domain })),
     accountabilities: [
       'Keep DTCG token trees free of unresolved aliases, cycles, and malformed values.',
       'Enforce WCAG 2.1 AA and APCA perceptual contrast minimums across every semantic token pair.',
       'Keep SVG icon sets compliant with viewBox, currentColor, and SVGO optimization standards.',
     ],
     duties: [designTokenAuditDuty(tz), assetHygienePatrolDuty(tz)],
-    autonomy: {
-      read: 3,
-      'write-domain': 2,
-      task: 2,
-      'message-agent': 2,
-      'message-human': 2,
-      'external-send': 0,
-      'merge-deploy': 0,
-      spend: 1,
-      workforce: 0,
-    },
-    budget: {},
-    scopes: input.domains.map(scope => ({ scope: { ...scope }, access: 'write' })),
-    escalation: [],
-    quietHours: [],
-    presetId: input.presetId,
-    personaPage: { ...input.personaPage },
     kpis: [
       { metric: 'dtcg_token_validation_pass_rate', target: 1 },
       { metric: 'svg_hygiene_pass_rate', target: 1 },
     ],
-  }
+  })
 }

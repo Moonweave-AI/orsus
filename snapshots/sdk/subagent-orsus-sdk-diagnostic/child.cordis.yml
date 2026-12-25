@@ -11,7 +11,7 @@
 - id: system-prompt
   name: '@moonweaveai/orsus-system-prompt'
   config:
-    personaPrefix: 'Return the scripted DSH SDK failure.'
+    personaPrefix: 'Return the scripted Orsus SDK failure.'
 
 - insert:
     - id: child-mock-llm

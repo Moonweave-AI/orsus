@@ -1,6 +1,6 @@
-- textbox "Describe what you want to build, / commands, @ files or sessions":
+- textbox "Describe your goal or pick a task…":
   - paragraph: Use the bash tool to
 - button "Cancel"
 - img "Recording…"
 - button "Stop and transcribe"
-- button "Send message"
+- button "Send"

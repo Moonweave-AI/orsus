@@ -3,10 +3,14 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { StrictMode, useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { addFrameWindow } from '@moonweaveai/orsus-client-store'
 import {
   createFlowMotion, hiddenOrCollapsing, motionEnabled, useFlowHidden, useMotionHidden,
   type FlowMotion, type FlowMotionRows, type InputFoldBox, type InputFoldDriver,
 } from '../src/client/chat/flow-motion.ts'
+import { ChatReading } from '../src/client/chat/use-chat-reading.ts'
+import { ChatNavigation } from '../src/client/chat/use-chat-navigation.ts'
+import type { SessionSeq } from '@moonweaveai/orsus-session/types'
 
 const ownedRows = new Set<HTMLElement>()
 const subscriptions = new Set<() => void>()
@@ -631,5 +635,92 @@ describe.each([
     expect(row.hasAttribute('hidden')).toBe(false)
     expectCleared(row)
     expect(view.getByTestId('motion-row')).toBe(row)
+  })
+})
+
+describe('second-window animation frames', () => {
+  it('advances fold motion, reading probe, and turn navigation from a registered child window when main rAF is stalled', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const childFrames = new Map<number, FrameRequestCallback>()
+    let nextId = 1
+    const removeChild = addFrameWindow({
+      requestAnimationFrame: (callback) => {
+        const id = nextId++
+        childFrames.set(id, callback)
+        return id
+      },
+      cancelAnimationFrame: (id) => { childFrames.delete(id) },
+    })
+    const flushChild = (time: number): void => {
+      const pending = [...childFrames.values()]
+      childFrames.clear()
+      for (const callback of pending) callback(time)
+    }
+    try {
+      const calls = batchDriver()
+      const row = rowWithHeight(180)
+      const done = vi.fn(() => { row.setAttribute('hidden', '') })
+      motion.collapse(row, done)
+      await Promise.resolve()
+      expect(childFrames.size).toBe(1)
+      flushChild(0)
+      expect(childFrames.size).toBe(1)
+      flushChild(200)
+      expect(done).toHaveBeenCalledOnce()
+      expect(calls.finish).toHaveBeenCalledExactlyOnceWith(false)
+
+      const onReadingChange = vi.fn()
+      const reading = new ChatReading(
+        {
+          latestTurn: 2,
+          readScroll: () => ({ metrics: { top: 0, floor: 500 }, movedByReader: false }),
+          readVisibleTurn: () => 1,
+        } as never,
+        { read: () => null, save: vi.fn() },
+        { initialized: false, followingTail: false, activeTurn: null },
+        onReadingChange,
+        { animating: false, nearBottom: () => false, setFollowing: vi.fn() } as never,
+      )
+      reading.refreshActiveTurn()
+      expect(childFrames.size).toBe(1)
+      flushChild(216)
+      expect(onReadingChange).toHaveBeenCalledWith({ initialized: true, followingTail: false, activeTurn: 1 })
+      reading.dispose()
+
+      const onBusy = vi.fn()
+      const scrollToTurn = vi.fn(() => ({ metrics: { top: 0, floor: 500 }, turn: 1, position: null }))
+      const nav = new ChatNavigation(
+        {
+          preserving: false,
+          beginPreserving: vi.fn(),
+          stopPreserving: vi.fn(),
+          scrollToTurn,
+          scrollToTurnAtOrAfter: vi.fn(() => null),
+        } as never,
+        {
+          pending: false,
+          followingTail: false,
+          pauseFollowing: vi.fn(),
+          acceptNavigation: vi.fn(),
+        } as never,
+        {
+          firstSeq: 1,
+          hasMore: false,
+          loadingOlder: false,
+          loadOlder: vi.fn(),
+          loadThrough: vi.fn(() => Promise.resolve()),
+        },
+        onBusy,
+      )
+      nav.navigateToTurn({ turn: 1, anchor: { kind: 'unloaded', seq: 1 as SessionSeq }, prompt: 'hello', response: '' })
+      await Promise.resolve()
+      expect(childFrames.size).toBe(1)
+      flushChild(232)
+      expect(scrollToTurn).toHaveBeenCalledWith(1)
+      nav.dispose()
+    } finally {
+      removeChild()
+    }
   })
 })

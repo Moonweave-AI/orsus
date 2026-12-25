@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-reply-language` adds one `reply-language` section to the system prompt when the member chose a reply language. The section is part of the logged system message, so the model-visible text is reconstructable from the Session.
+`orsus-reply-language` adds one `reply-language` section to the system prompt when the member chose a reply language. The section is part of the logged system message, so the model-visible text is reconstructable from the Session.
 
 ## Table of Contents
 

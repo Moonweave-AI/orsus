@@ -5,15 +5,17 @@
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
+import { defineDomain, domainTable, type Domain, type DomainFacility, type DomainSpec } from '@moonweaveai/orsus-storage-domain'
+import { StorageError } from '@moonweaveai/orsus-storage'
 import { bindingSchema } from './binding.ts'
-import { cronProblem } from './next-fire.ts'
+import { cronProblem, isTimeZone } from './next-fire.ts'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
-  ACTION_KINDS, AutomationId, AutomationRunId, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, OVERLAP_POLICIES, PROPERTY_OPS, TRIGGER_KINDS,
+  ACTION_KINDS, AutomationId, AutomationRunId, EVENT_OPS, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, OVERLAP_POLICIES, PROPERTY_OPS,
+  TRIGGER_KINDS,
 } from './types.ts'
 import type {
-  AutomationAction, AutomationCondition, AutomationProposalDecision, AutomationRule, AutomationRun, AutomationTrigger,
+  AutomationAction, AutomationCondition, AutomationProposalDecision, AutomationRule, AutomationRuleStats, AutomationRun, AutomationTrigger,
   ExternalAction, JsonValue,
 } from './types.ts'
 
@@ -31,6 +33,8 @@ const jsonValue: z.ZodType<JsonValue> = z.lazy(() => z.union([
 
 const utcOffset = z.number().int().min(-840).max(840)
 
+const zone = z.string().min(1).max(100).refine(isTimeZone, 'not a known time zone')
+
 /** Schema of the three `schedule` timings: interval, weekly, and cron. */
 export const scheduleTriggerSchema = z.union([
   z.object({ kind: z.literal('schedule'), everyMinutes: z.number().int().min(1).max(525_600) }).strict(),
@@ -41,11 +45,13 @@ export const scheduleTriggerSchema = z.union([
       minute: z.number().int().min(0).max(1439),
     }).strict(),
     utcOffsetMinutes: utcOffset,
+    timeZone: zone.optional(),
   }).strict(),
   z.object({
     kind: z.literal('schedule'),
     cron: z.string().min(1).max(200).refine(expression => cronProblem(expression) === undefined, 'not a valid five-field cron expression'),
     utcOffsetMinutes: utcOffset,
+    timeZone: zone.optional(),
   }).strict(),
 ])
 
@@ -61,6 +67,7 @@ const eventTriggerSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('form.submitted'), formPageId: name.optional() }).strict(),
   z.object({ kind: z.literal('signal'), entity: name.optional() }).strict(),
   z.object({ kind: z.literal('webhook'), hook: name }).strict(),
+  z.object({ kind: z.literal('integration'), connection: name, trigger: name }).strict(),
 ])
 
 /** Schema of a trigger. Interval and lead values are positive integers. */
@@ -73,6 +80,12 @@ export const conditionSchema: z.ZodType<AutomationCondition> = z.lazy(() => z.di
     propertyId: name,
     op: z.enum(PROPERTY_OPS),
     value: z.union([z.string().max(MAX_NAME_CHARS * 5), z.number()]).optional(),
+  }).strict(),
+  z.object({
+    kind: z.literal('event'),
+    field: z.string().min(1).max(100),
+    op: z.enum(EVENT_OPS),
+    value: z.union([z.string().max(MAX_NAME_CHARS * 5), z.number(), z.boolean()]),
   }).strict(),
   z.object({ kind: z.literal('member'), field: z.enum(MEMBER_FIELDS), in: z.array(principal).max(1000) }).strict(),
   z.object({ kind: z.literal('label'), mode: z.enum(['any', 'all', 'none']), labels: z.array(name).min(1).max(100) }).strict(),
@@ -100,9 +113,13 @@ const a2aCallSchema = z.object({
   contextId: name.optional(),
 }).strict()
 
+const appCallSchema = z.object({
+  kind: z.literal('app-call'), connection: name, operation: name, input: z.record(z.string(), jsonValue),
+}).strict()
+
 /** Schema of an external action. */
 export const externalActionSchema: z.ZodType<ExternalAction> = z.discriminatedUnion('kind', [
-  mcpCallSchema, httpSchema, a2aCallSchema,
+  mcpCallSchema, httpSchema, a2aCallSchema, appCallSchema,
 ])
 
 /** Schema of an action. */
@@ -124,12 +141,14 @@ export const actionSchema: z.ZodType<AutomationAction> = z.discriminatedUnion('k
   mcpCallSchema,
   httpSchema,
   a2aCallSchema,
+  appCallSchema,
 ])
 
 const approval = z.object({ digest: z.string().min(1), by: principal, at: epochMs }).strict()
 
 /** Schema of a stored {@link AutomationRule}. */
 export const ruleSchema: z.ZodType<AutomationRule> = z.object({
+  origin: z.object({ sessionId: z.string().min(1).optional(), residentId: z.string().min(1).optional() }).strict().optional(),
   id: z.string().min(1).transform(value => AutomationId(value)),
   scopePage: name,
   authorizer: principal,
@@ -144,6 +163,7 @@ export const ruleSchema: z.ZodType<AutomationRule> = z.object({
   overlap: z.enum(OVERLAP_POLICIES).optional(),
   project: name.optional(),
   notify: z.boolean().optional(),
+  disabledReason: z.string().max(2000).optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
 }).strict()
@@ -212,7 +232,7 @@ export const pendingSchema: z.ZodType<PendingExternal> = z.object({
 /** Rules, their editor-attributed revisions, and proposal decisions share one transaction. */
 export const ruleDomainSpec = defineDomain({
   name: 'automation_rule',
-  version: 2,
+  version: 3,
   tables: {
     rules: domainTable<AutomationId, AutomationRule>(ruleSchema),
     revisions: domainTable<string, { rule: AutomationRule; savedBy: string }>(z.object({ rule: ruleSchema, savedBy: principal })),
@@ -223,24 +243,84 @@ export const ruleDomainSpec = defineDomain({
   },
 })
 
-/** Version 2 adds an empty proposal decision table and keeps every original rule and revision. */
+/**
+ * Version 3 adds the `integration` trigger, the `event` condition, and the `app-call` action, which an earlier
+ * release cannot read. Version 2 records carry over unchanged.
+ */
 export const ruleDomainMigration = {
-  fromVersion: 1,
+  fromVersion: 2,
   prepare: () => [],
 } satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
 
-/** Run domain. Tables: `runs` keyed by run id and `pending_external` keyed by inbox item id. */
+/** Stored counters of one rule's runs, keyed by rule id. `days` maps a local calendar day number to the runs started on it. */
+export interface RuleStatsRow {
+  readonly lastRun?: AutomationRuleStats['lastRun']
+  readonly days: Readonly<Record<string, number>>
+}
+
+const runOutcome = z.enum(['running', 'succeeded', 'partial', 'failed', 'skipped', 'denied', 'pending-approval', 'cancelled'])
+
+const ruleStatsSchema: z.ZodType<RuleStatsRow> = z.object({
+  lastRun: z.object({
+    id: z.string().min(1).transform(value => AutomationRunId(value)), at: epochMs, outcome: runOutcome,
+  }).strict().optional(),
+  days: z.record(z.string(), z.number().int().positive()),
+}).strict()
+
+/**
+ * Run domain. Tables: `runs` keyed by run id, `pending_external` keyed by inbox item id, and `rule_stats` keyed by
+ * rule id.
+ */
 export const runDomainSpec = defineDomain({
   name: 'automation_run',
-  version: 2,
+  version: 3,
   tables: {
     runs: domainTable<AutomationRunId, AutomationRun>(runSchema),
     pending_external: domainTable<string, PendingExternal>(pendingSchema),
+    rule_stats: domainTable<string, RuleStatsRow>(ruleStatsSchema),
   },
 })
 
-/** Version 2 only adds optional fields to `pending_external` rows, so version 1 rows carry over unchanged. */
+/**
+ * Version 3 adds the `rule_stats` table, which starts empty and is filled from stored runs when a rule runs, and the
+ * `app-call` action of a pending row. Version 2 rows carry over unchanged.
+ */
 export const runDomainMigration = {
-  fromVersion: 1,
+  fromVersion: 2,
   prepare: () => [],
 } satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
+
+/** Open the current version, upgrading a version 1 store through version 2 first. */
+async function openUpgraded<S extends DomainSpec>(
+  facility: Pick<DomainFacility, 'open'>, spec: S, latest: typeof ruleDomainMigration, previous: DomainSpec,
+): Promise<Domain<S>> {
+  try {
+    return await facility.open(spec, latest)
+  } catch (error: unknown) {
+    if (!(error instanceof StorageError) || error.code !== 'version-mismatch') throw error
+    const step = await facility.open(previous, { fromVersion: 1, prepare: () => [] })
+    await step.close()
+    return await facility.open(spec, latest)
+  }
+}
+
+/**
+ * Open the rule domain from any earlier version.
+ * @param facility - storage domains of the Host.
+ * @returns the open domain; the caller closes it.
+ */
+export function openRuleDomain(facility: Pick<DomainFacility, 'open'>): Promise<Domain<typeof ruleDomainSpec>> {
+  return openUpgraded(facility, ruleDomainSpec, ruleDomainMigration, defineDomain({ ...ruleDomainSpec, version: 2 }))
+}
+
+/**
+ * Open the run domain from any earlier version.
+ * @param facility - storage domains of the Host.
+ * @returns the open domain; the caller closes it.
+ */
+export function openRunDomain(facility: Pick<DomainFacility, 'open'>): Promise<Domain<typeof runDomainSpec>> {
+  const { runs, pending_external } = runDomainSpec.tables
+  return openUpgraded(facility, runDomainSpec, runDomainMigration, defineDomain({
+    name: runDomainSpec.name, version: 2, tables: { runs, pending_external },
+  }))
+}

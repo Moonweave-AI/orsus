@@ -4,7 +4,7 @@
 .requests li p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
 .templates li { display: flex; align-items: center; gap: var(--dsw-space-2); justify-content: space-between; min-width: 0; }
 .note, .hint { color: var(--dsw-text-2); }
-.error { color: var(--dsw-text-danger, var(--dsw-text-1)); overflow-wrap: anywhere; }
+.error { color: var(--dsw-danger-fg, var(--dsw-text-1)); overflow-wrap: anywhere; }
 .request { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsw-space-2); }
 .pending { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsw-space-2); margin: 0; }
 .authors ul { margin: 0; padding-inline-start: var(--dsw-space-5); }

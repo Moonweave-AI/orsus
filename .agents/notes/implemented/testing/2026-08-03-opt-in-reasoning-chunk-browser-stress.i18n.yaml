@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-08-03-opt-in-reasoning-chunk-browser-stress.md
 /agent-note-frame-coalesced-reasoning-chunk-publication-and-browser-stress-validation:
-  en: c63de146daf09530
-  zh: 5e117bc92e2ac783
+  en: bdc6a8c7c823eb47
+  zh: 6ff487f99d45a146
 /agent-note-frame-coalesced-reasoning-chunk-publication-and-browser-stress-validation/problem:
   en: 73673725b44538c9
   zh: 32027f7a457ee3ae

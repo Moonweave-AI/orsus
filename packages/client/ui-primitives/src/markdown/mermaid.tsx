@@ -9,6 +9,7 @@
  * browsers and JSDOM without external bundles or global DOM mutation.
  */
 
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 /** Normalized Mermaid diagram family identifier. */
@@ -51,18 +52,18 @@ interface NodeStyle {
   readonly strokeDasharray?: string | undefined
 }
 
+/** Categories take this fixed order: the data colour first, then category colours. */
 const CHART_PALETTE = [
-  'var(--dsw-accent)',
-  'var(--dsw-success-fg)',
-  'var(--dsw-warn-fg)',
-  'var(--dsw-danger-fg)',
-  'var(--dsw-accent-text)',
-  'var(--dsw-text-2)',
-  'var(--dsw-text-3)',
+  'var(--dsw-data)',
+  'var(--dsw-cat-orange)',
+  'var(--dsw-cat-violet)',
+  'var(--dsw-cat-amber)',
+  'var(--dsw-cat-fuchsia)',
+  'var(--dsw-cat-emerald)',
 ] as const
 
 function paletteColor(index: number): string {
-  return CHART_PALETTE[index % CHART_PALETTE.length] ?? 'var(--dsw-accent)'
+  return CHART_PALETTE[index % CHART_PALETTE.length] ?? 'var(--dsw-data)'
 }
 
 /** Estimate rendered label pixel width accounting for wide CJK glyphs. */
@@ -194,6 +195,25 @@ interface FlowSubgraph {
   readonly childSubgraphIds: string[]
 }
 
+
+/** The frame and title band of an entity or class box. */
+function HeadedBox({ box, headH }: { box: { x: number; y: number; w: number; h: number }; headH: number }) {
+  return (
+    <>
+      <rect x={box.x} y={box.y} width={box.w} height={box.h} rx="8" fill="var(--dsw-bg-surface)" stroke="var(--dsw-border-strong)" strokeWidth="1.4" />
+      <rect x={box.x} y={box.y} width={box.w} height={headH} rx="8" fill="var(--dsw-bg-elevated)" />
+    </>
+  )
+}
+
+/** Open a subgraph inside the innermost open one. */
+function openSubgraph(subgraphs: Map<string, FlowSubgraph>, sgStack: FlowSubgraph[], id: string, title: string): void {
+  const parent = sgStack[sgStack.length - 1]
+  const sg: FlowSubgraph = { id, title, parentId: parent?.id, depth: sgStack.length, nodeIds: [], childSubgraphIds: [] }
+  subgraphs.set(id, sg)
+  if (parent !== undefined) parent.childSubgraphIds.push(id)
+  sgStack.push(sg)
+}
 interface ParsedFlowNodeToken {
   readonly id: string
   readonly label: string
@@ -328,8 +348,17 @@ function renderFlowGraphSvg(model: FlowGraphModel, prefixId: string): RenderedMe
     bucket.push(node)
     layers.set(l, bucket)
   }
-  for (const bucket of layers.values()) {
-    bucket.sort((a, b) => (a.subgraphId ?? '').localeCompare(b.subgraphId ?? ''))
+  // Order each layer by where its predecessors stand, which keeps lines from crossing.
+  const rank = new Map<string, number>()
+  for (const layerNum of [...layers.keys()].sort((a, b) => a - b)) {
+    const bucket = layers.get(layerNum) ?? []
+    const weight = (node: FlowNode): number => {
+      const before = edges.flatMap(edge => edge.to === node.id ? rank.get(edge.from) ?? [] : [])
+      return before.length === 0 ? (bucket.indexOf(node) + 0.5) / bucket.length : before.reduce((a, b) => a + b, 0) / before.length
+    }
+    const weights = new Map(bucket.map(node => [node.id, weight(node)]))
+    bucket.sort((a, b) => (a.subgraphId ?? '').localeCompare(b.subgraphId ?? '') || (weights.get(a.id) ?? 0) - (weights.get(b.id) ?? 0))
+    bucket.forEach((node, index) => { rank.set(node.id, (index + 0.5) / bucket.length) })
   }
 
   const nodeDims = new Map<string, { w: number; h: number }>()
@@ -461,8 +490,33 @@ function renderFlowGraphSvg(model: FlowGraphModel, prefixId: string): RenderedMe
   }
   const shiftX = minAllX < 0 ? -minAllX : 0
   const shiftY = minAllY < 0 ? -minAllY : 0
-  const totalW = Math.ceil(maxAllX + shiftX)
-  const totalH = Math.ceil(maxAllY + shiftY)
+  // A line that would run through a card passes all cards in a free lane beside the diagram.
+  const lanes = new Map<number, number>()
+  edges.forEach((edge, index) => {
+    const from = positions.get(edge.from)
+    const to = positions.get(edge.to)
+    if (from === undefined || to === undefined || edge.from === edge.to) return
+    const span = (box: { x: number; y: number; w: number; h: number }) => horizontal
+      ? { main: box.x, size: box.w, cross: box.y, width: box.h }
+      : { main: box.y, size: box.h, cross: box.x, width: box.w }
+    const a = span(from)
+    const b = span(to)
+    const low = Math.min(a.main + a.size, b.main + b.size)
+    const high = Math.max(a.main, b.main)
+    const start = a.cross + a.width / 2
+    const end = b.cross + b.width / 2
+    const blocked = [...positions].some(([id, box]) => {
+      if (id === edge.from || id === edge.to) return false
+      const node = span(box)
+      return node.main < high && node.main + node.size > low
+        && node.cross < Math.max(start, end) + 2 && node.cross + node.width > Math.min(start, end) - 2
+    })
+    if (blocked) lanes.set(index, (horizontal ? maxAllY : maxAllX) + 6 + lanes.size * 10)
+  })
+  const laneEnd = lanes.size === 0 ? 0 : Math.max(...lanes.values()) + 14
+  const totalW = Math.ceil(Math.max(maxAllX, horizontal ? 0 : laneEnd) + shiftX)
+  const totalH = Math.ceil(Math.max(maxAllY, horizontal ? laneEnd : 0) + shiftY)
+  const labelBoxes: { x: number; y: number; w: number }[] = []
   const arrowId = `${prefixId}-arr`
   const arrowStartId = `${prefixId}-arr-start`
 
@@ -544,7 +598,26 @@ function renderFlowGraphSvg(model: FlowGraphModel, prefixId: string): RenderedMe
         let d: string
         let lx: number
         let ly: number
-        if (edge.from === edge.to) {
+        const lane = lanes.get(idx)
+        if (lane !== undefined) {
+          const forward = horizontal ? bx >= ax : by >= ay
+          const out = forward ? 16 : -16
+          if (horizontal) {
+            const x1 = forward ? ax + p1.w : ax
+            const x2 = forward ? bx : bx + p2.w
+            const y = lane + shiftY
+            d = `M ${x1} ${ay + p1.h / 2} H ${x1 + out} V ${y} H ${x2 - out} V ${by + p2.h / 2} H ${x2}`
+            lx = (x1 + x2) / 2
+            ly = y
+          } else {
+            const y1 = forward ? ay + p1.h : ay
+            const y2 = forward ? by : by + p2.h
+            const x = lane + shiftX
+            d = `M ${ax + p1.w / 2} ${y1} V ${y1 + out} H ${x} V ${y2 - out} H ${bx + p2.w / 2} V ${y2}`
+            lx = x
+            ly = (y1 + y2) / 2
+          }
+        } else if (edge.from === edge.to) {
           const sx = ax + p1.w
           const sy = ay + p1.h * 0.35
           const ex = ax + p1.w
@@ -566,13 +639,18 @@ function renderFlowGraphSvg(model: FlowGraphModel, prefixId: string): RenderedMe
         }
 
         const labelW = edge.label !== undefined ? Math.max(44, estimateTextWidth(edge.label, 6.6) + 16) : 0
+        if (edge.label !== undefined) {
+          const taken = () => labelBoxes.some(box => Math.abs(box.x - lx) < (box.w + labelW) / 2 && Math.abs(box.y - ly) < 22)
+          while (taken()) ly += 22
+          labelBoxes.push({ x: lx, y: ly, w: labelW })
+        }
         return (
           <g key={`edge-${idx}`}>
             <path
               d={d}
               fill="none"
               stroke="var(--dsw-text-3)"
-              strokeWidth={edge.thick ? '2.4' : '1.5'}
+              strokeWidth={edge.thick ? '2' : '1.25'}
               strokeDasharray={edge.dashed ? '4 4' : undefined}
               markerEnd={edge.arrowless ? undefined : `url(#${arrowId})`}
               markerStart={edge.bidirectional ? `url(#${arrowStartId})` : undefined}
@@ -607,9 +685,9 @@ function renderFlowGraphSvg(model: FlowGraphModel, prefixId: string): RenderedMe
         const clsName = nodeClasses.get(node.id) ?? node.className
         const merged = mergeNodeStyle(clsName !== undefined ? classDefs.get(clsName) : undefined, nodeStyles.get(node.id))
         const fill = merged.fill ?? 'var(--dsw-bg-elevated)'
-        const stroke = merged.stroke ?? (node.shape === 'diamond' ? 'var(--dsw-accent)' : 'var(--dsw-border-strong)')
+        const stroke = merged.stroke ?? 'var(--dsw-border-strong)'
         const textColor = merged.color ?? 'var(--dsw-text-1)'
-        const strokeWidth = merged.strokeWidth ?? '1.4'
+        const strokeWidth = merged.strokeWidth ?? '1.25'
         const strokeDasharray = merged.strokeDasharray
 
         if (node.shape === 'start-dot') {
@@ -788,18 +866,7 @@ function renderMermaidFlowchart(source: string, prefixId: string): RenderedMerma
         sgCounter += 1
         const id = idTitle?.[1] ?? `sg_${sgCounter}`
         const title = (idTitle?.[2] ?? rest).replace(/^["']|["']$/g, '').trim() || id
-        const parent = sgStack[sgStack.length - 1]
-        const sg: FlowSubgraph = {
-          id,
-          title,
-          parentId: parent?.id,
-          depth: sgStack.length,
-          nodeIds: [],
-          childSubgraphIds: [],
-        }
-        subgraphs.set(id, sg)
-        if (parent !== undefined) parent.childSubgraphIds.push(id)
-        sgStack.push(sg)
+        openSubgraph(subgraphs, sgStack, id, title)
         continue
       }
       const classDefMatch = /^classDef\s+([a-z0-9_-]+)\s+(.+)$/i.exec(stmt)
@@ -1323,18 +1390,7 @@ function renderMermaidState(source: string, prefixId: string): RenderedMermaidDi
     if (compositeMatch?.[2] !== undefined) {
       const id = compositeMatch[2]
       const title = compositeMatch[1]?.trim() ?? id
-      const parent = sgStack[sgStack.length - 1]
-      const sg: FlowSubgraph = {
-        id,
-        title,
-        parentId: parent?.id,
-        depth: sgStack.length,
-        nodeIds: [],
-        childSubgraphIds: [],
-      }
-      subgraphs.set(id, sg)
-      if (parent !== undefined) parent.childSubgraphIds.push(id)
-      sgStack.push(sg)
+      openSubgraph(subgraphs, sgStack, id, title)
       continue
     }
     const aliasMatch = /^state\s+"([^"]+)"\s+as\s+([a-z0-9_.-]+)$/i.exec(line)
@@ -1642,23 +1698,18 @@ function renderMermaidPie(source: string): RenderedMermaidDiagram | undefined {
     const frac = slice.value / total
     const sweep = frac * Math.PI * 2
     const endAngle = startAngle + sweep
-    const midAngle = startAngle + sweep / 2
     const x1 = cx + radius * Math.cos(startAngle)
     const y1 = cy + radius * Math.sin(startAngle)
     const x2 = cx + radius * Math.cos(endAngle)
     const y2 = cy + radius * Math.sin(endAngle)
     const largeArc = sweep > Math.PI ? 1 : 0
     const d = `M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} Z`
-    const lx = cx + radius * 0.62 * Math.cos(midAngle)
-    const ly = cy + radius * 0.62 * Math.sin(midAngle)
     startAngle = endAngle
     return {
       ...slice,
       pct: Math.round(frac * 1000) / 10,
       color: paletteColor(idx),
       d,
-      lx,
-      ly,
       fullCircle: slices.length === 1,
     }
   })
@@ -1677,11 +1728,7 @@ function renderMermaidPie(source: string): RenderedMermaidDiagram | undefined {
           ) : (
             <path d={arc.d} fill={arc.color} stroke="var(--dsw-bg-surface)" strokeWidth="2" />
           )}
-          {arc.pct >= 7 && (
-            <text x={arc.lx} y={arc.ly + 4} textAnchor="middle" fill="var(--dsw-accent-fg)" fontSize="10.5" fontWeight="600">
-              {`${arc.pct}%`}
-            </text>
-          )}
+          <title>{`${arc.label}: ${arc.value.toLocaleString('en-US')} (${arc.pct}%)`}</title>
         </g>
       ))}
       {arcs.map((arc, idx) => {
@@ -1693,7 +1740,7 @@ function renderMermaidPie(source: string): RenderedMermaidDiagram | undefined {
               {clampText(arc.label, 18)}
             </text>
             <text x={width - 14} y={y + 1} textAnchor="end" fill="var(--dsw-text-3)" fontSize="11">
-              {`${arc.value} (${arc.pct}%)`}
+              {`${arc.value.toLocaleString('en-US')} (${arc.pct}%)`}
             </text>
           </g>
         )
@@ -1859,24 +1906,7 @@ function renderMermaidEr(source: string): RenderedMermaidDiagram | undefined {
         if (box === undefined) return null
         return (
           <g key={ent.name} data-mermaid-entity={ent.name}>
-            <rect
-              x={box.x}
-              y={box.y}
-              width={box.w}
-              height={box.h}
-              rx="8"
-              fill="var(--dsw-bg-surface)"
-              stroke="var(--dsw-border-strong)"
-              strokeWidth="1.4"
-            />
-            <rect
-              x={box.x}
-              y={box.y}
-              width={box.w}
-              height={headH}
-              rx="8"
-              fill="var(--dsw-bg-elevated)"
-            />
+            <HeadedBox box={box} headH={headH} />
             <line x1={box.x} y1={box.y + headH} x2={box.x + box.w} y2={box.y + headH} stroke="var(--dsw-border-default)" />
             <text x={box.x + box.w / 2} y={box.y + 19} textAnchor="middle" fill="var(--dsw-text-1)" fontSize="12" fontWeight="700">
               {ent.name}
@@ -2111,17 +2141,7 @@ function renderMermaidClass(source: string, prefixId: string): RenderedMermaidDi
         const fieldsH = cls.fields.length > 0 ? cls.fields.length * lineH + 10 : 8
         return (
           <g key={cls.name} data-mermaid-class={cls.name}>
-            <rect
-              x={box.x}
-              y={box.y}
-              width={box.w}
-              height={box.h}
-              rx="8"
-              fill="var(--dsw-bg-surface)"
-              stroke="var(--dsw-border-strong)"
-              strokeWidth="1.4"
-            />
-            <rect x={box.x} y={box.y} width={box.w} height={headH} rx="8" fill="var(--dsw-bg-elevated)" />
+            <HeadedBox box={box} headH={headH} />
             {cls.stereotype !== undefined && (
               <text x={box.x + box.w / 2} y={box.y + 15} textAnchor="middle" fill="var(--dsw-accent-text)" fontSize="10">
                 {cls.stereotype}
@@ -2362,6 +2382,58 @@ function parseNumberList(raw: string): number[] {
   return out
 }
 
+/** The smallest round number at or above a positive value, for the top of a scale. */
+function roundUp(value: number): number {
+  const unit = 10 ** Math.floor(Math.log10(value))
+  return ([1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(step => step * unit >= value) ?? 10) * unit
+}
+
+/** A line that follows the pointer or the arrow keys over the plot and writes the exact values. */
+function PlotReader({ left, top, width, height, texts }: {
+  left: number
+  top: number
+  width: number
+  height: number
+  texts: readonly string[]
+}) {
+  const [at, setAt] = useState<number>()
+  const slot = width / texts.length
+  const x = at === undefined ? 0 : left + slot * (at + 0.5)
+  const after = at !== undefined && at < texts.length / 2
+  return (
+    <g>
+      {at !== undefined && (
+        <g data-xychart-reading="" pointerEvents="none">
+          <line x1={x} y1={top} x2={x} y2={top + height} stroke="var(--dsw-border-strong)" />
+          <text x={after ? x + 8 : x - 8} y={top + 12} textAnchor={after ? 'start' : 'end'} fill="var(--dsw-text-1)" fontSize="11.5"
+            paintOrder="stroke" stroke="var(--dsw-bg-canvas)" strokeWidth="4" role="status">
+            {texts[at]}
+          </text>
+        </g>
+      )}
+      <rect
+        x={left} y={top} width={width} height={height} fill="transparent" tabIndex={0} role="img"
+        aria-label={at === undefined ? texts.join('; ') : texts[at]}
+        onPointerMove={(event) => {
+          const box = event.currentTarget.getBoundingClientRect()
+          if (box.width === 0) return
+          setAt(Math.min(texts.length - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * texts.length))))
+        }}
+        onPointerLeave={() => { setAt(undefined) }}
+        onBlur={() => { setAt(undefined) }}
+        onKeyDown={(event) => {
+          const next = event.key === 'ArrowLeft' ? (at ?? texts.length) - 1
+            : event.key === 'ArrowRight' ? (at ?? -1) + 1
+              : event.key === 'Home' ? 0 : event.key === 'End' ? texts.length - 1 : undefined
+          if (next === undefined) return
+          event.preventDefault()
+          setAt(Math.min(texts.length - 1, Math.max(0, next)))
+        }}
+      />
+    </g>
+  )
+}
+
 function renderMermaidXyChart(source: string): RenderedMermaidDiagram | undefined {
   const lines = stripMermaidComments(source)
   if (!/^xychart-beta\b/i.test(lines[0] ?? '')) return undefined
@@ -2425,7 +2497,7 @@ function renderMermaidXyChart(source: string): RenderedMermaidDiagram | undefine
 
   const allVals = series.flatMap(s => s.values)
   const minVal = yMin ?? Math.min(0, ...allVals)
-  const maxVal = yMax ?? Math.max(minVal + 1, ...allVals)
+  const maxVal = yMax ?? minVal + roundUp(Math.max(minVal + 1, ...allVals) - minVal)
   const range = Math.max(1e-6, maxVal - minVal)
 
   const padLeft = yLabel !== undefined ? 64 : 48
@@ -2441,10 +2513,10 @@ function renderMermaidXyChart(source: string): RenderedMermaidDiagram | undefine
   const cxOf = (idx: number): number => padLeft + idx * slotW + slotW / 2
   const yOf = (val: number): number => padTop + plotH - ((val - minVal) / range) * plotH
 
-  const yTicks = 4
+  const yTicks = 2
   const barSeries = series.filter(s => s.kind === 'bar')
-  const barGroupW = Math.min(44, slotW * 0.62)
-  const singleBarW = barSeries.length > 0 ? Math.max(10, barGroupW / barSeries.length - 3) : 0
+  const barGroupW = Math.min(Math.max(1, barSeries.length) * 17, slotW * 0.62)
+  const singleBarW = barSeries.length > 0 ? Math.min(14, Math.max(4, barGroupW / barSeries.length - 3)) : 0
 
   const svg = (
     <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" data-mermaid-diagram="xychart">
@@ -2470,15 +2542,13 @@ function renderMermaidXyChart(source: string): RenderedMermaidDiagram | undefine
         const gy = yOf(val)
         return (
           <g key={`yt-${i}`}>
-            <line x1={padLeft} y1={gy} x2={padLeft + plotW} y2={gy} stroke="var(--dsw-border-subtle)" strokeDasharray={i === 0 ? undefined : '3 3'} />
+            <line x1={padLeft} y1={gy} x2={padLeft + plotW} y2={gy} stroke="var(--dsw-border-subtle)" />
             <text x={padLeft - 8} y={gy + 4} textAnchor="end" fill="var(--dsw-text-3)" fontSize="10.5">
               {Math.round(val * 10) / 10}
             </text>
           </g>
         )
       })}
-      <line x1={padLeft} y1={padTop} x2={padLeft} y2={padTop + plotH} stroke="var(--dsw-border-default)" />
-      <line x1={padLeft} y1={padTop + plotH} x2={padLeft + plotW} y2={padTop + plotH} stroke="var(--dsw-border-default)" />
 
       {barSeries.map((s, bIdx) => (
         <g key={`bar-s-${bIdx}`} data-xychart-series="bar">
@@ -2494,7 +2564,7 @@ function renderMermaidXyChart(source: string): RenderedMermaidDiagram | undefine
                 y={Math.min(top, base)}
                 width={singleBarW}
                 height={h}
-                rx="4"
+                rx="2"
                 fill={paletteColor(bIdx)}
               />
             )
@@ -2507,18 +2577,7 @@ function renderMermaidXyChart(source: string): RenderedMermaidDiagram | undefine
         const pathD = s.values.map((val, pIdx) => `${pIdx === 0 ? 'M' : 'L'} ${cxOf(pIdx)} ${yOf(val)}`).join(' ')
         return (
           <g key={`line-s-${lIdx}`} data-xychart-series="line">
-            <path d={pathD} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            {s.values.map((val, pIdx) => (
-              <circle
-                key={`pt-${pIdx}`}
-                cx={cxOf(pIdx)}
-                cy={yOf(val)}
-                r="4"
-                fill="var(--dsw-bg-surface)"
-                stroke={color}
-                strokeWidth="2"
-              />
-            ))}
+            <path d={pathD} fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
           </g>
         )
       })}
@@ -2528,6 +2587,11 @@ function renderMermaidXyChart(source: string): RenderedMermaidDiagram | undefine
           {clampText(lbl, 12)}
         </text>
       ))}
+      <PlotReader
+        left={padLeft} top={padTop} width={plotW} height={plotH}
+        texts={xLabels.map((lbl, idx) => `${lbl}: ${series
+          .flatMap(entry => entry.values[idx] === undefined ? [] : [entry.values[idx].toLocaleString('en-US')]).join(' / ')}`)}
+      />
     </svg>
   )
 

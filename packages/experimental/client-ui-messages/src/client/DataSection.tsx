@@ -47,8 +47,10 @@ export function AccountData(props: {
   }
   return <section aria-label={`${t('dataAccount')} ${props.account}`}>
     <h4>{props.account}</h4>
-    <Button size="sm" variant="outline" disabled={!props.ready || busy} onClick={() => { void run('export') }}>{t('dataExport')}</Button>
-    <Button size="sm" variant="outline" disabled={!props.ready || !props.paused || !props.writable || busy} onClick={() => { setAcknowledged(false); setConfirm(true) }}>{t('dataDelete')}</Button>
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--dsw-space-2)' }}>
+      <Button size="sm" variant="outline" disabled={!props.ready || busy} onClick={() => { void run('export') }}>{t('dataExport')}</Button>
+      <Button size="sm" variant="outline" disabled={!props.ready || !props.paused || !props.writable || busy} onClick={() => { setAcknowledged(false); setConfirm(true) }}>{t('dataDelete')}</Button>
+    </div>
     <label>{t('dataImport')}<input type="file" accept=".jsonl,application/x-ndjson" aria-label={t('dataImport')} disabled={!props.ready || !props.paused || !props.writable || busy} onChange={(event) => {
       const file = event.currentTarget.files?.[0]
       if (file !== undefined) void importFile(file)

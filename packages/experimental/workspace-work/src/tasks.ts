@@ -11,7 +11,7 @@ import {
 import { scopedKey, scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { freshId, slug } from './ids.ts'
 import { liveBlocks, PROJECT_KIND } from './projects.ts'
-import { ACCESS, Changes, adapterOf, applyPatch, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain, type WorkTaskActivityFields } from './kernel.ts'
+import { ACCESS, Changes, adapterOf, applyPatch, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain, type WorkTaskActivityFields, rewriteBySpace } from './kernel.ts'
 import { cleanHumanTitle } from './runs.ts'
 import { TASK_STATUS, type ProjectRecord, type TaskRecord } from './schema.ts'
 
@@ -51,8 +51,23 @@ function isTerminalTaskStatus(status: TaskRecord['status']): boolean {
 }
 
 /**
- * Compute whether a task is dynamically blocked: true only when the task itself is neither `done` nor `canceled`
+ * Keep the completion instant in step with the status: set when a task becomes done, removed when it is open again or canceled.
+ * @param before - the stored task.
+ * @param after - the same task with its new status.
+ * @param now - present instant in epoch milliseconds.
+ * @returns the task to store.
+ */
+function withCompletion(before: TaskRecord, after: TaskRecord, now: number): TaskRecord {
+  const { completedAt: _completedAt, ...rest } = after
+  if (after.status !== 'done') return rest
+  if (before.status !== 'done') return { ...rest, completedAt: now }
+  return before.completedAt === undefined ? rest : { ...rest, completedAt: before.completedAt }
+}
+
+/**
+ * Compute whether a task has a dependency that holds it: true only when the task itself is neither `done` nor `canceled`
  * AND at least one task listed in `blockedBy` exists, is not trashed, and is neither `done` nor `canceled`.
+ * A task counts as blocked by its stored `blocked` mark; this function decides when a change writes that mark.
  * @param task - task status and `blockedBy` dependency list.
  * @param lookupTask - resolver returning a task record by id in the same Space.
  * @returns true when at least one active unfinished blocker remains.
@@ -71,6 +86,27 @@ export function computeTaskBlocked(
     }
   }
   return false
+}
+
+/**
+ * The `blocked` mark of a task after one of its blockers changed. A blocker that closes clears the mark once no open
+ * blocker remains, a blocker that reopens sets it, and any other change keeps it, so a dependency that was recorded
+ * without the mark does not start to count.
+ * @param dependent - task that lists the changed blocker.
+ * @param wasOpen - whether the blocker was open before the change.
+ * @param isOpen - whether the blocker is open after the change.
+ * @param lookupTask - resolver returning the task records as they are after the change.
+ * @returns the mark to store.
+ */
+export function blockedAfterBlockerChange(
+  dependent: Pick<TaskRecord, 'status' | 'blocked' | 'blockedBy'>,
+  wasOpen: boolean,
+  isOpen: boolean,
+  lookupTask: (id: string) => TaskRecord | undefined,
+): boolean {
+  const marked = dependent.blocked === true
+  if (wasOpen === isOpen) return marked
+  return isOpen ? computeTaskBlocked(dependent, lookupTask) : marked && computeTaskBlocked(dependent, lookupTask)
 }
 
 /**
@@ -147,21 +183,7 @@ export async function normalizeLegacyTaskActors(
     list.push({ before: row, after })
     bySpace.set(row.spaceId, list)
   }
-  let updated = 0
-  for (const [spaceId, entries] of bySpace) {
-    const changes = new Changes(domain)
-    for (const entry of entries) {
-      changes.put(TASK_KIND, ACCESS.task, entry.before, entry.after)
-    }
-    try {
-      const outcome = await changes.apply(null)
-      workspace.announce(spaceId, outcome.patches)
-      updated += entries.length
-    } catch (error: unknown) {
-      if (!(error instanceof WorkspaceActionInvalid)) throw error
-    }
-  }
-  return updated
+  return rewriteBySpace(workspace, domain, TASK_KIND, ACCESS.task, bySpace)
 }
 
 /** Shape of a task key. */
@@ -364,6 +386,9 @@ export function registerTasks(
 
   const idInput = sk.object({ id: taskIdField })
   const cancelInput = sk.object({ id: taskIdField, reason: sk.optional(sk.string({ max: 500 })) })
+  const orderInput = sk.object({
+    ranks: sk.array(sk.struct({ id: taskIdField, rank: sk.nullable(sk.number()) })),
+  }, { description: 'Queue rank of each named task; null removes a hand-made place.' })
   const archiveInput = sk.object({ id: taskIdField, archived: sk.optional(sk.boolean()) })
   const mergeInput = sk.object({ from: sk.entityRef(TASK_KIND), into: sk.entityRef(TASK_KIND) })
   const unmergeInput = sk.object({
@@ -386,6 +411,25 @@ export function registerTasks(
     })),
     blocks: sk.array(idStr),
   })
+
+  /** Stage the `blocked` marks of the tasks that list a blocker whose state this write changes. */
+  const stageDependents = (changes: Changes, actor: WorkspaceActor, before: TaskRecord, after: TaskRecord): void => {
+    const lookupWithAfter = (id: string): TaskRecord | undefined =>
+      id === before.id ? after : ACCESS.task.get(domain, actor.spaceId, id)
+    for (const dependent of spaceRows(domain, ACCESS.task, actor)) {
+      if (dependent.id === before.id || dependent.trashed === true || dependent.blockedBy?.includes(before.id) !== true) continue
+      const blocked = blockedAfterBlockerChange(
+        dependent, !isTerminalTaskStatus(before.status), !isTerminalTaskStatus(after.status), lookupWithAfter,
+      )
+      if ((dependent.blocked === true) === blocked) continue
+      changes.put(TASK_KIND, ACCESS.task, dependent, {
+        ...dependent,
+        blocked,
+        lastBy: after.lastBy,
+        rev: dependent.rev + 1,
+      })
+    }
+  }
 
   const taskLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`task:${actor.spaceId}:${input.id}`]
 
@@ -483,6 +527,7 @@ export function registerTasks(
             ? inferredOrigin.originMessageId
             : undefined)
         const taskStatus = input.status ?? 'todo'
+        const latestCreatedAt = Math.max(0, ...spaceRows(domain, ACCESS.task, actor).map(row => row.createdAt ?? 0))
         const effectiveBlocked = isTerminalTaskStatus(taskStatus)
           ? (input.blocked !== undefined || (input.blockedBy?.length ?? 0) > 0 ? false : undefined)
           : input.blocked !== undefined
@@ -494,7 +539,9 @@ export function registerTasks(
           id: key, spaceId: actor.spaceId, title: input.title, status: taskStatus, prio: input.prio ?? 3,
           assignee: normalizedAssignee, project: projectId, labels: input.labels ?? [], start: input.start ?? null,
           due: input.due ?? null,
-          created: Math.floor(clock() / 86_400_000), by: normalizedBy, lastBy: normalizedBy, rev: input.rev ?? 1,
+          created: Math.floor(clock() / 86_400_000), createdAt: Math.max(clock(), latestCreatedAt + 1),
+          ...taskStatus === 'done' ? { completedAt: clock() } : {},
+          by: normalizedBy, lastBy: normalizedBy, rev: input.rev ?? 1,
           ...input.est === undefined ? {} : { est: input.est },
           ...effectiveBlocked === undefined ? {} : { blocked: effectiveBlocked },
           ...input.blockedBy === undefined ? {} : { blockedBy: input.blockedBy },
@@ -556,36 +603,24 @@ export function registerTasks(
           if (patched.blocked !== undefined || (patched.blockedBy?.length ?? 0) > 0) {
             recomputedBlocked = false
           }
-        } else if (normalizedPatch.blockedBy !== undefined || (patched.blockedBy?.length ?? 0) > 0) {
+        } else if (normalizedPatch.blockedBy !== undefined) {
+          recomputedBlocked = normalizedPatch.blocked !== false && computeTaskBlocked(patched, lookupWithPatched)
+        } else if (normalizedPatch.blocked === undefined && isTerminalTaskStatus(before.status) && (patched.blockedBy?.length ?? 0) > 0) {
           recomputedBlocked = computeTaskBlocked(patched, lookupWithPatched)
         }
-        const after: TaskRecord = {
+        const after = withCompletion(before, {
           ...patched,
           ...(recomputedBlocked === undefined ? {} : { blocked: recomputedBlocked }),
           lastBy: normalizePersonRef(resolvePersonId, actor.spaceId, actor.id),
           rev: before.rev + 1,
-        }
+        }, clock())
         const fields = Object.keys(input.patch)
         return {
           target: target(before),
           text: { key: 'task.updated', params: { id: before.id, fields: fields.join(', ') } },
           apply: async () => {
             const changes = new Changes(domain).put(TASK_KIND, ACCESS.task, before, after)
-            const lookupWithAfter = (id: string): TaskRecord | undefined =>
-              id === before.id ? after : ACCESS.task.get(domain, actor.spaceId, id)
-            for (const dependent of spaceRows(domain, ACCESS.task, actor)) {
-              if (dependent.id === before.id || dependent.trashed === true) continue
-              if (dependent.blockedBy?.includes(before.id) !== true) continue
-              const nextDepBlocked = computeTaskBlocked(dependent, lookupWithAfter)
-              if ((dependent.blocked === true) !== nextDepBlocked) {
-                changes.put(TASK_KIND, ACCESS.task, dependent, {
-                  ...dependent,
-                  blocked: nextDepBlocked,
-                  lastBy: after.lastBy,
-                  rev: dependent.rev + 1,
-                })
-              }
-            }
+            stageDependents(changes, actor, before, after)
             const outcome = await changes.apply(null)
             if (input.patch.desc !== undefined || (input.patch.title !== undefined && after.desc !== undefined)) {
               await workspace.indexEntityRefs(
@@ -707,7 +742,9 @@ export function registerTasks(
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
               if (task.blockedBy?.includes(before.id) !== true) continue
               const blockedBy = task.blockedBy.filter(other => other !== before.id)
-              const nextBlocked = computeTaskBlocked({ status: task.status, blockedBy }, lookupWithoutBefore)
+              const nextBlocked = blockedAfterBlockerChange(
+                { ...task, blockedBy }, !isTerminalTaskStatus(before.status), false, lookupWithoutBefore,
+              )
               changes.put(TASK_KIND, ACCESS.task, task, {
                 ...task,
                 blockedBy,
@@ -756,14 +793,14 @@ export function registerTasks(
       input: cancelInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
-        const after: TaskRecord = {
+        const after = withCompletion(before, {
           ...before,
           status: 'canceled',
           ...(before.blocked !== undefined || (before.blockedBy?.length ?? 0) > 0 ? { blocked: false } : {}),
           lastBy: actor.id,
           rev: before.rev + 1,
           ...input.reason === undefined ? {} : { canceledReason: input.reason },
-        }
+        }, clock())
         return {
           target: target(before),
           text: { key: 'task.canceled', params: { id: before.id } },
@@ -771,24 +808,40 @@ export function registerTasks(
           bindings: taskBindings(before, actor),
           apply: () => {
             const changes = new Changes(domain).put(TASK_KIND, ACCESS.task, before, after)
-            const lookupWithAfter = (id: string): TaskRecord | undefined =>
-              id === before.id ? after : ACCESS.task.get(domain, actor.spaceId, id)
-            for (const dependent of spaceRows(domain, ACCESS.task, actor)) {
-              if (dependent.id === before.id || dependent.trashed === true) continue
-              if (dependent.blockedBy?.includes(before.id) !== true) continue
-              const nextDepBlocked = computeTaskBlocked(dependent, lookupWithAfter)
-              if ((dependent.blocked === true) !== nextDepBlocked) {
-                changes.put(TASK_KIND, ACCESS.task, dependent, {
-                  ...dependent,
-                  blocked: nextDepBlocked,
-                  lastBy: actor.id,
-                  rev: dependent.rev + 1,
-                })
-              }
-            }
+            stageDependents(changes, actor, before, after)
             return changes.apply(null)
           },
           inverse: () => ({ action: 'updateTask', input: { id: before.id, patch: { status: before.status, canceledReason: before.canceledReason ?? null } } }),
+        }
+      },
+    }),
+    workspace.registerAction('orderTasks', {
+      authority: 'routine',
+      actionClass: 'task',
+      kind: TASK_KIND,
+      area: 'work',
+      summary: 'Place waiting tasks in the agents\' queue, lowest rank first.',
+      lockKeys: (input, actor) => input.ranks.map(entry => `task:${actor.spaceId}:${entry.id}`),
+      input: orderInput,
+      plan(input, actor) {
+        const rows = input.ranks.map(entry => ({ before: ownTask(entry.id, actor), rank: entry.rank }))
+        const first = rows[0]
+        if (first === undefined) throw new WorkspaceActionInvalid({ key: 'task.not-found' })
+        const moved = rows.filter(({ before, rank }) => before.queueRank !== (rank ?? undefined))
+        return {
+          target: target(first.before),
+          text: { key: 'task.queue-ordered', params: { count: String(rows.length) } },
+          apply: () => {
+            const changes = new Changes(domain)
+            for (const { before, rank } of moved) {
+              const { queueRank: _placed, ...rest } = before
+              changes.put(TASK_KIND, ACCESS.task, before, {
+                ...rest, ...(rank === null ? {} : { queueRank: rank }), lastBy: actor.id, rev: before.rev + 1,
+              })
+            }
+            return changes.apply(null)
+          },
+          inverse: () => ({ action: 'orderTasks', input: { ranks: rows.map(({ before }) => ({ id: before.id, rank: before.queueRank ?? null })) } }),
         }
       },
     }),

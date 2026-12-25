@@ -1,36 +1,28 @@
 {
   "card": {
-    "radius": "20px",
-    "border": "1px",
-    "stroke": "rgba(0, 0, 0, 0.16)",
-    "fill": "rgb(255, 255, 255)"
+    "radius": "12px",
+    "border": "0px",
+    "fill": "rgb(249, 250, 252)"
   },
   "selector": {
-    "radius": "12px",
+    "radius": "9999px",
     "border": "0px",
-    "stroke": "rgb(15, 17, 21)",
-    "fill": "rgb(245, 246, 247)",
-    "height": 36
-  },
-  "usage": {
-    "radius": "12px",
-    "border": "1px",
-    "stroke": "rgba(0, 0, 0, 0.12)",
-    "fill": "rgba(0, 0, 0, 0)",
-    "height": 36
+    "stroke": "rgb(34, 34, 39)",
+    "fill": "color(srgb 0.133333 0.133333 0.152941 / 0.07)",
+    "height": 32
   },
   "topUp": {
-    "radius": "12px",
-    "border": "1px",
-    "stroke": "rgba(0, 0, 0, 0)",
-    "fill": "rgb(15, 17, 21)",
-    "height": 36
+    "radius": "9999px",
+    "border": "0px",
+    "stroke": "rgb(34, 34, 39)",
+    "fill": "color(srgb 0.133333 0.133333 0.152941 / 0.07)",
+    "height": 28
   },
   "save": {
-    "radius": "12px",
+    "radius": "9999px",
     "border": "0px",
     "stroke": "rgb(255, 255, 255)",
-    "fill": "rgb(15, 17, 21)",
-    "height": 36
+    "fill": "rgb(91, 102, 214)",
+    "height": 32
   }
 }

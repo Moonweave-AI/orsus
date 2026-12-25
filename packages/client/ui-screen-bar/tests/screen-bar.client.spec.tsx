@@ -97,10 +97,11 @@ describe('ScreenBar states and accessibility', () => {
     const input = screen.getByRole('textbox')
     expect(document.activeElement).toBe(input)
     expect(screen.getByText('Cloud speech')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
     expect(screen.getByText('Or just talk · ⌘D to type · Esc twice to close')).toBeTruthy()
 
     // Clicking mic toggles to text mode.
-    fireEvent.click(screen.getByRole('button', { name: /Listening/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mute microphone' }))
     expect(onToggleInputMode).toHaveBeenCalledWith('text')
 
     // Typing swaps mic button to Send button; Esc once clears non-empty text instead of closing.
@@ -120,6 +121,13 @@ describe('ScreenBar states and accessibility', () => {
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('asks the agent to repeat the lesson itself when no follow-up was proposed', () => {
+    const onSubmit = vi.fn()
+    render(<ScreenBar {...buildProps({ state: { kind: 'teaching', marks: [{ n: 1, x: 64, y: 284, width: 292, height: 48, label: 'Export To' }] }, onSubmit })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Do it for me' }))
+    expect(onSubmit).toHaveBeenCalledWith('Now do it for me, the way you just showed me.')
   })
 
   it('renders teaching state with live annotated step list, Do it CTA, Got it dismiss, and pause/stop controls', () => {
@@ -150,10 +158,12 @@ describe('ScreenBar states and accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
     expect(onDismissTeaching).toHaveBeenCalledOnce()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pause and take over' }))
-    expect(onPin).toHaveBeenCalledWith(true)
+    const pause = screen.getByRole<HTMLButtonElement>('button', { name: 'Pause task' })
+    expect(pause.disabled).toBe(true)
+    expect(pause.title).toBe('Nothing is running while Orsus explains')
+    expect(onPin).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Stop (Esc twice)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop task' }))
     expect(onStop).toHaveBeenCalledOnce()
   })
 
@@ -180,15 +190,15 @@ describe('ScreenBar states and accessibility', () => {
     expect(document.activeElement).toBe(externalButton)
     expect(screen.getByRole('region')).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('Click File › Export To › PDF…')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Click File › Export To › PDF…')).toBeTruthy()
     expect(screen.getByText('Step 2')).toBeTruthy()
     expect(container.querySelector('[data-working="true"]')).not.toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hide (⌃⌥Space)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize controls' }))
     expect(onCollapseOrb).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: 'Show in Orsus' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Return to Orsus' }))
     expect(onOpenConversation).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: 'Stop (Esc twice)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop task' }))
     expect(onStop).toHaveBeenCalledOnce()
 
     externalButton.remove()
@@ -198,24 +208,115 @@ describe('ScreenBar states and accessibility', () => {
     const working: ScreenBarState = { kind: 'working', step: { label: 'Send' } }
     const live = { task: 'Email Yuki the deck', thought: 'Send is at the top right.', operation: { kind: 'click', target: 'Send' } } as const
     const view = render(<ScreenBar {...buildProps({ state: working, live })} />)
-    expect(screen.getByText('Email Yuki the deck')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Email Yuki the deck')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
     const group = screen.getByRole('group', { name: 'Latest progress' })
     expect(group.querySelector('[data-live="thought"]')?.textContent).toBe('ThinkingSend is at the top right.')
     expect(group.querySelector('[data-live="operation"]')?.textContent).toBe('DoingClick “Send”')
 
     view.rerender(<ScreenBar {...buildProps({ state: working })} />)
-    expect(screen.getByText('Send')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Send')).toBeTruthy()
     const empty = screen.getByRole('group', { name: 'Latest progress' })
     expect(empty.querySelector('[data-live="thought"]')?.textContent).toBe('ThinkingThinking…')
     expect(empty.querySelector('[data-live="operation"]')?.textContent).toBe('DoingNo action yet')
 
     view.rerender(<ScreenBar {...buildProps({ state: { kind: 'working' } })} />)
-    expect(screen.getByText('Starting…')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Starting…')).toBeTruthy()
 
     const paused: ScreenBarState = { kind: 'paused', by: 'mouse', pinned: true, since: 0 }
     view.rerender(<ScreenBar {...buildProps({ state: paused, live: { operation: { kind: 'look' } }, t: createScreenBarTranslator('zh') })} />)
     const zh = screen.getByRole('group', { name: '最新进展' })
     expect(zh.querySelector('[data-live="operation"]')?.textContent).toBe('操作查看屏幕')
+  })
+
+  it('turns the pause button into Send while an instruction is typed, in every state that takes one', () => {
+    const onSubmit = vi.fn()
+    const onPin = vi.fn()
+    const type = (state: ScreenBarState, text: string): void => {
+      render(<ScreenBar {...buildProps({ state, onSubmit, onPin })} />)
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: text } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }))
+      cleanup()
+    }
+    type({ kind: 'working' }, 'Use the blue template')
+    type({ kind: 'paused', by: 'mouse', pinned: true, since: 0 }, 'Skip the last slide')
+    type({ kind: 'review', approval: 'a1' }, 'Add Sam in copy')
+    type({ kind: 'teaching', question: 'How?', answer: 'So.', marks: [] }, 'And as a PDF?')
+    expect(onSubmit.mock.calls).toEqual([['Use the blue template'], ['Skip the last slide'], ['Add Sam in copy'], ['And as a PDF?']])
+    expect(onPin).not.toHaveBeenCalled()
+    render(<ScreenBar {...buildProps({ state: { kind: 'working' }, onPin })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pause task' }))
+    expect(onPin).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
+  it('clears a typed draft that was not sent when the task ends', () => {
+    const ready: ScreenBarState = { kind: 'ready', inputMode: 'text' }
+    const view = render(<ScreenBar {...buildProps({ state: ready, inputMode: 'text' })} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Half a thought' } })
+    view.rerender(<ScreenBar {...buildProps({ state: { kind: 'idle' }, inputMode: 'text' })} />)
+    view.rerender(<ScreenBar {...buildProps({ state: ready, inputMode: 'text' })} />)
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('')
+  })
+
+  it('puts an undelivered instruction ahead of the text typed since', () => {
+    const onUndeliveredRestored = vi.fn()
+    const state: ScreenBarState = { kind: 'ready', inputMode: 'text' }
+    const view = render(<ScreenBar {...buildProps({ state, inputMode: 'text', onUndeliveredRestored })} />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'for Sam' } })
+    view.rerender(<ScreenBar {...buildProps({ state, inputMode: 'text', onUndeliveredRestored, undelivered: 'Export the deck' })} />)
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('Export the deck for Sam')
+    expect(onUndeliveredRestored).toHaveBeenCalledOnce()
+  })
+
+  it('shows what the person says while working, else what the agent heard', () => {
+    const voice = { listening: true, level: 0.2, interimText: 'make it shorter' }
+    const state: ScreenBarState = { kind: 'working', heardEcho: { speaker: 'agent', text: 'Shortening it.' } }
+    const view = render(<ScreenBar {...buildProps({ state, voice })} />)
+    expect(screen.getByText('make it shorter').previousElementSibling?.textContent).toBe('You')
+    view.rerender(<ScreenBar {...buildProps({ state, voice: { ...voice, interimText: '' } })} />)
+    expect(screen.queryByText('make it shorter')).toBeNull()
+    expect(screen.getByText('Shortening it.').previousElementSibling?.textContent).toBe('Ledger')
+  })
+
+  it('hides a pending review behind its summary and shows it again, without deciding', () => {
+    const onApprove = vi.fn()
+    const onDeny = vi.fn()
+    const review = { approvalId: 'a1', question: 'Send to Yuki?', whatGoesOut: { summary: 'The deck' }, canDecide: true }
+    render(<ScreenBar {...buildProps({ state: { kind: 'review', approval: 'a1', review }, onApprove, onDeny })} />)
+    const decisions = () => screen.queryByRole('button', { name: /Deny/u })
+    expect(decisions()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide approval' }))
+    expect(decisions()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Review request' }))
+    expect(decisions()).not.toBeNull()
+    expect(onApprove).not.toHaveBeenCalled()
+    expect(onDeny).not.toHaveBeenCalled()
+  })
+
+  it('hides the paused details on request', () => {
+    render(<ScreenBar {...buildProps({ state: { kind: 'paused', by: 'mouse', pinned: true, since: 0 } })} />)
+    expect(screen.getByRole('group', { name: 'Latest progress' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
+    expect(screen.queryByRole('group', { name: 'Latest progress' })).toBeNull()
+  })
+
+  it('minimizes for a press that barely moves, and keeps the bar open after a drag', () => {
+    const onCollapseOrb = vi.fn()
+    const onSnapPosition = vi.fn()
+    render(<ScreenBar {...buildProps({ onCollapseOrb, onSnapPosition })} />)
+    const grip = screen.getByRole('button', { name: 'Minimize controls' })
+    const press = (to: number): void => {
+      fireEvent.pointerDown(grip, { clientX: 600, pointerId: 1 })
+      fireEvent.pointerMove(grip, { clientX: to, pointerId: 1 })
+      fireEvent.pointerUp(grip, { clientX: to, pointerId: 1 })
+      fireEvent.click(grip)
+    }
+    press(60)
+    expect(onSnapPosition).toHaveBeenCalledOnce()
+    expect(onCollapseOrb).not.toHaveBeenCalled()
+    press(601)
+    expect(onSnapPosition).toHaveBeenCalledOnce()
+    expect(onCollapseOrb).toHaveBeenCalledOnce()
   })
 
   it('renders paused state with 2.5 s countdown ring, Stay paused / Resume controls, reduced-motion text, and non-stealing focus', () => {
@@ -262,7 +363,7 @@ describe('ScreenBar states and accessibility', () => {
       />,
     )
     expect(screen.getByText("You're in control · Ledger paused")).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Resume task' }))
     expect(onPin).toHaveBeenCalledWith(false)
 
     // Reduced-motion mode replaces animated ring with explicit text countdown.
@@ -319,7 +420,8 @@ describe('ScreenBar states and accessibility', () => {
       />,
     )
 
-    expect(screen.getByText('Review before sending')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hide approval' }).textContent).toBe('Review')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pause task' }).title).toBe('Allow or deny the pending step first')
     expect(screen.getByText('Send to Yuki, cc Sam?')).toBeTruthy()
     expect(screen.getByAltText('Zoomed preview of Send')).toBeTruthy()
     expect(screen.getByText('Revenue grew 18% in Q4, led by APAC.')).toBeTruthy()
@@ -389,7 +491,7 @@ describe('ScreenBar states and accessibility', () => {
 
     // Grip drag snaps to left / right via pointer coordinates without layout thrash.
     Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true })
-    const grip = screen.getByRole('button', { name: /拖动控制栏/ })
+    const grip = screen.getByRole('button', { name: '最小化控制条' })
     fireEvent.pointerDown(grip, { clientX: 600, pointerId: 1 })
     fireEvent.pointerMove(grip, { clientX: 120, pointerId: 1 })
     fireEvent.pointerUp(grip, { clientX: 120, pointerId: 1 })
@@ -617,15 +719,37 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
     expect(onApprove).toHaveBeenCalledWith('appr-100')
   })
 
-  it('keeps Skydive bar pill geometry, sheet caps, font weights, and narrow media rules in ScreenBar.module.css', () => {
+  it('keeps the 390px bar with its attached tray, sheet caps, font weights, and narrow media rules in ScreenBar.module.css', () => {
     const css = readFileSync(join(process.cwd(), 'packages/client/ui-screen-bar/src/client/ScreenBar.module.css'), 'utf8')
     expect(css).toContain('min-height: 42px;')
     expect(css).toContain('border-radius: var(--dsw-radius-full);')
-    expect(css).toContain('max-width: 440px;')
+    expect(css).toContain('max-width: 390px;')
     expect(css).toContain('max-height: 367px;')
-    expect(css).toContain('border-radius: var(--dsw-radius-16);')
+    expect(css).toContain('border-radius: var(--dsw-radius-bar);')
     expect(css).toContain('@media (max-width: 480px)')
     expect(css).toContain('container-type: inline-size;')
     expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|bold)\b/u)
+  })
+})
+
+describe('ScreenBar keys that do not command', () => {
+  it('leaves input-method keys to the field and does not stop on a held Escape', () => {
+    const onSubmit = vi.fn()
+    const onStop = vi.fn()
+    render(<ScreenBar {...buildProps({ state: { kind: 'working' }, onSubmit, onStop })} />)
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'ni' } })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(input.value).toBe('ni')
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.keyDown(window, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(window, { key: 'Escape', keyCode: 229 })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(window, { key: 'Escape', repeat: true })
+    expect(onStop).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onStop).toHaveBeenCalledOnce()
   })
 })

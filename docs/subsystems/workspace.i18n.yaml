@@ -3,17 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/workspace.md
 /workspaces:
-  en: 183fd2f466e3279c
-  zh: 6e79009b7294c240
+  en: 6f5a9b6417a265d9
+  zh: 936adf320800a9df
 /workspaces/unified-data-tree:
-  en: b0c3e90087f5140c
-  zh: 8d779499c14d69ff
+  en: e3f62e7117a6a669
+  zh: 2bcc0206f6383b9b
 /workspaces/project-graph:
-  en: 158bcac4d29d6adc
-  zh: 036deb3b98f1ff93
+  en: 50ce441089a92696
+  zh: 6efffd5eb6bc2e62
 /workspaces/product-spaces:
-  en: 0dcdb9b9c4b8d94c
-  zh: 4fc5db56529e635b
+  en: fb868d719aece1de
+  zh: 3b3cec4e928672cc
 /workspaces/product-spaces/logical-work-requests-and-views:
   en: a9602343f78ac1f2
   zh: eb1ae5d989126d0f
@@ -21,35 +21,35 @@
   en: c366ae5b2a65fff1
   zh: 7da3840d70a04bde
 /workspaces/product-spaces/versioned-acceptance:
-  en: 75175cdf9a97a7a2
-  zh: f058665548c908c7
+  en: b757fe5b59cb836e
+  zh: 9533b190d0bad1dd
 /workspaces/product-spaces/execution-resources-and-candidate-inputs:
   en: 53875b96657a9624
   zh: 8a0721859e40e4aa
 /workspaces/product-spaces/native-capability-composition:
-  en: 6cd2f5321b1df3a6
-  zh: 154e0e85890c8dbb
+  en: fddc54bf525bb890
+  zh: 0752b37da76e5935
 /workspaces/identity:
-  en: d61a7e78bbc1fb56
-  zh: 8397869f70cd5b28
+  en: 4ab8fcdbe2cc807d
+  zh: 7c6e6465851db321
 /workspaces/the-workspace-entity:
   en: ce5b65fb4d0b0c7b
   zh: aa332a17810d583a
 /workspaces/the-registry-ctx-workspaceregistry:
-  en: 73b54ccf836b7f46
-  zh: 7ee93ba8bb0a616a
+  en: c53c5bd5c0e05e1f
+  zh: 70b93d3e15b26a7f
 /workspaces/default-workspace-initialization:
-  en: c4307480e504ba81
-  zh: dc8a98e1b447b900
+  en: d8b1dfc0e846bbab
+  zh: 19f17b3a0f967c12
 /workspaces/session-pinning:
   en: 2476ca433912f341
   zh: 3e8acc0968f8fb94
 /workspaces/archive-admission:
-  en: f4ae8ce5eb2ef329
-  zh: 333106e86263be40
+  en: e86c8edffeb98290
+  zh: 5c781d977ddbd959
 /workspaces/consumers:
-  en: bc31a70a5b1529ed
-  zh: 5055d16f76407251
+  en: 1666a64fee3dc6a3
+  zh: ab69f38d45e171ad
 /workspaces/native-feed-authorization-views:
-  en: 06367840de69ed57
-  zh: a4f9b85733d24d5a
+  en: fbda34a4a5d15d69
+  zh: 06c4c9791c2954c1

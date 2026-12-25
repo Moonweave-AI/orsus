@@ -480,6 +480,7 @@ describe('syncActivity live session gating', () => {
     const cleanups: (() => void)[] = []
 
     const store = {
+      select: vi.fn(() => ({ getSnapshot: () => false, subscribe: () => () => undefined })),
       load: vi.fn(() => Promise.resolve()),
       refetch: vi.fn(() => Promise.resolve()),
       act: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -613,6 +614,7 @@ describe('syncActivity live session gating', () => {
     const storeListeners = new Set<() => void>()
     const cleanups: (() => void)[] = []
     const store = {
+      select: vi.fn(() => ({ getSnapshot: () => false, subscribe: () => () => undefined })),
       load: vi.fn(() => Promise.resolve()),
       refetch: vi.fn(() => Promise.resolve()),
       act: vi.fn(() => Promise.resolve({ ok: true as const })),

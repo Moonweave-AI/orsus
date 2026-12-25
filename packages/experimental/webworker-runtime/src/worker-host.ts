@@ -35,6 +35,8 @@ import { TunnelServer, type TunnelPort } from './transport/tunnel.ts'
 import { inflateImage, inflateImageStream } from './storage/image-gzip.ts'
 import { loadVfsImage, loadVfsOverlay, MemoryVfs } from './storage/memory.ts'
 import { setActiveVfs } from './storage/active.ts'
+import type { SqliteEngine } from './sqlite/engine.ts'
+import { installSqlite } from './node/builtin_modules/implemented/sqlite.ts'
 import { setTextViewer } from './shell/process/xdg-open.ts'
 import {
   DEFAULT_ROOT, IMAGE_EMPTY_DIRECTORIES, IMAGE_HOME_DIRECTORY, IMAGE_MANIFEST_PATH, LOWERING_VERSION,
@@ -94,6 +96,10 @@ export interface WorkerHostOptions {
   readonly image: Uint8Array | string
   /** Ordered data overlays applied after the base image and before boot. */
   readonly overlays?: readonly (Uint8Array | string)[]
+  /**
+   * Loads the SQLite build behind `node:sqlite`, before the tree boots. Without it every database refuses to open.
+   */
+  readonly sqlite?: () => Promise<SqliteEngine>
   /** Virtual root; defaults to {@link DEFAULT_ROOT}. */
   readonly root?: string
   /**
@@ -187,9 +193,11 @@ export function createWorkerHost(options: WorkerHostOptions): WorkerHost {
       const home = join(root, IMAGE_HOME_DIRECTORY)
       const processShim = installProcessGlobal({ cwd: root, env: { ORSUS_HOME: home, HOME: home, ...options.env } })
 
-      const [bytes, overlays] = await Promise.all([
+      const [bytes, overlays, sqlite] = await Promise.all([
         readImage(options.image),
         Promise.all((options.overlays ?? []).map(readImage)),
+        // Loaded here because `node:sqlite` opens synchronously; alongside the image, which takes longer.
+        options.sqlite?.(),
       ])
       const mounted = loadVfsImage(bytes, root)
       for (const overlay of overlays) loadVfsOverlay(overlay, root, mounted)
@@ -200,6 +208,7 @@ export function createWorkerHost(options: WorkerHostOptions): WorkerHost {
       }
       setActiveVfs(mounted)
       vfs = mounted
+      if (sqlite !== undefined) installSqlite(sqlite)
 
       const manifestPath = options.manifestPath ?? join(root, IMAGE_MANIFEST_PATH)
       const manifest = readImageManifest(mounted, manifestPath)
@@ -342,7 +351,7 @@ export function installLogSink(ctx: HostContext, require: (specifier: string) =>
 }
 
 /** Diagnostic prefix the launcher passes to app-boot; the Worker boots the same profile code. */
-const BIN_NAME = 'dsh'
+const BIN_NAME = 'orsus'
 
 /** The app-boot members the Worker boots the tree with, as the image's own app-boot exports them. */
 interface AppBootFace {

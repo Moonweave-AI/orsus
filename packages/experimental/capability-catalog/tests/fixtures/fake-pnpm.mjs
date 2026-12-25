@@ -20,7 +20,7 @@ if (command === 'add') {
   } else {
     const path = join(dir, 'node_modules', name)
     mkdirSync(path, { recursive: true })
-    writeFileSync(join(path, 'package.json'), JSON.stringify({ name, version: env.FAKE_PNPM_VERSION, dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+    writeFileSync(join(path, 'package.json'), JSON.stringify({ name, version: env.FAKE_PNPM_VERSION, orsus: { bundle: { patch: './cordis.patch.yml' } } }))
     writeFileSync(join(path, 'cordis.patch.yml'), JSON.stringify([{ insert: [{ id: 'diagram-render', name: env.FAKE_PNPM_PLUGIN_URL }] }]))
     writeFileSync(manifestPath, JSON.stringify(next))
     writeFileSync(join(dir, 'pnpm-lock.yaml'), [

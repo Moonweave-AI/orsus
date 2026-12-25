@@ -22,6 +22,13 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
+export { classifyDownloadFailure, orderSourceUrls } from './download.ts'
+export {
+  isSettledPreparationPhase,
+  SpeechPreparationProgress,
+  type SpeechPreparationPlan,
+  type SteppedSpeechPreparationState,
+} from './preparation.ts'
 export {
   FakeSpeechStreamProvider,
   type FakeSpeechStreamController,

@@ -1,5 +1,7 @@
 /** Installed release version and inline update status card in General Settings for Web and Desktop. */
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button, formatPublishedDate, formatTransferSpeed, isUpdateBusy, isWebUrl, updateProgressPercent,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SidebarKey } from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type { DesktopUpdateFailureKind, DesktopUpdatePresentation, DesktopUpdateView } from '../types.ts'
@@ -22,6 +24,8 @@ export interface SettingsUpdateView {
   readonly currentVersion?: string
   readonly canOneClickUpdate: boolean
   readonly failed: boolean
+  readonly failure?: DesktopUpdateFailureKind
+  readonly checked?: boolean
   readonly busy: boolean
 }
 
@@ -37,19 +41,6 @@ export interface CurrentVersionRowFace {
   translateUpdate: (key: SidebarKey, params?: Record<string, string | number>) => string
 }
 
-const PROGRESS_PHASES: ReadonlySet<DesktopUpdatePresentation['phase']> = new Set([
-  'downloading',
-  'verifying',
-  'installing',
-])
-
-const BUSY_PHASES: ReadonlySet<DesktopUpdatePresentation['phase']> = new Set([
-  'checking',
-  'downloading',
-  'verifying',
-  'installing',
-])
-
 const SETTINGS_FAILURE_KEY_MAP = {
   check: 'desktop.update.checkFailed',
   'check-network': 'desktop.update.checkNetworkFailed',
@@ -61,50 +52,6 @@ const SETTINGS_FAILURE_KEY_MAP = {
   'tasks-changed': 'desktop.update.tasksChanged',
   'tasks-unavailable': 'desktop.update.tasksUnavailable',
 } as const satisfies Record<DesktopUpdateFailureKind, string>
-
-const SIDEBAR_FAILURE_KEY_MAP: Readonly<Record<DesktopUpdateFailureKind, SidebarKey>> = {
-  check: 'update.error.check',
-  'check-network': 'update.error.check-network',
-  download: 'update.error.download',
-  'download-network': 'update.error.download-network',
-  install: 'update.error.install',
-  'install-network': 'update.error.install-network',
-  'stop-failed': 'update.error.stop-failed',
-  'tasks-changed': 'update.error.tasks-changed',
-  'tasks-unavailable': 'update.error.tasks-unavailable',
-}
-
-function isSafeExternalUrl(url: string | undefined): url is string {
-  if (url === undefined || url === '') return false
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
-  } catch (_error) {
-    // Reject malformed or non-HTTP release URLs before rendering anchor links.
-    return false
-  }
-}
-
-function formatPublishedDate(raw: string | undefined): string | undefined {
-  if (raw === undefined || raw === '') return undefined
-  const parsed = new Date(raw)
-  if (Number.isNaN(parsed.getTime())) return undefined
-  return parsed.toISOString().slice(0, 10)
-}
-
-function formatTransferSpeed(bytesPerSecond: number | undefined): string | undefined {
-  if (bytesPerSecond === undefined || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return undefined
-  if (bytesPerSecond >= 1024 * 1024 * 1024) return `${(bytesPerSecond / (1024 * 1024 * 1024)).toFixed(1)} GB/s`
-  if (bytesPerSecond >= 1024 * 1024) return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`
-  if (bytesPerSecond >= 1024) return `${String(Math.round(bytesPerSecond / 1024))} KB/s`
-  return `${String(Math.round(bytesPerSecond))} B/s`
-}
-
-function resolveProgressValue(presentation: CurrentVersionUpdatePresentation | undefined): number | undefined {
-  if (presentation === undefined || !PROGRESS_PHASES.has(presentation.phase)) return undefined
-  if (presentation.phase === 'verifying' || presentation.phase === 'installing') return 100
-  return Math.min(100, Math.max(0, Math.round(presentation.percent ?? 0)))
-}
 
 /**
  * Render the installed version and inline update status card in General Settings.
@@ -138,8 +85,8 @@ export function CurrentVersionRow({
   const isError = desktopUpdate?.failed === true || hostUpdate?.failed === true || presentation?.phase === 'error'
   const isBusy = desktopUpdate?.opening === true
     || hostUpdate?.busy === true
-    || (presentation !== undefined && BUSY_PHASES.has(presentation.phase))
-  const progress = resolveProgressValue(presentation)
+    || (presentation !== undefined && isUpdateBusy(presentation.phase))
+  const progress = updateProgressPercent(presentation)
   const transferSpeed = presentation?.phase === 'downloading'
     ? formatTransferSpeed(presentation.bytesPerSecond)
     : undefined
@@ -156,9 +103,11 @@ export function CurrentVersionRow({
     return fallback
   }
 
-  const failureKind: DesktopUpdateFailureKind = presentation?.failure ?? 'download'
+  const failureKind: DesktopUpdateFailureKind | undefined = hostUpdate?.failure ?? presentation?.failure
   const failureText = isError
-    ? tSide(SIDEBAR_FAILURE_KEY_MAP[failureKind], t(SETTINGS_FAILURE_KEY_MAP[failureKind]))
+    ? (failureKind === undefined
+      ? tSide('update.error.generic', t('desktop.update.genericFailed'))
+      : tSide(`update.error.${failureKind}`, t(SETTINGS_FAILURE_KEY_MAP[failureKind])))
     : undefined
 
   const resolvePhaseSummary = (): string | undefined => {
@@ -199,7 +148,7 @@ export function CurrentVersionRow({
             }),
           )
       case 'idle':
-        return translateUpdate !== undefined ? tSide('update.card.upToDate', '') : undefined
+        return hostUpdate?.checked === true && translateUpdate !== undefined ? tSide('update.card.upToDate', '') : undefined
     }
   }
 
@@ -208,7 +157,7 @@ export function CurrentVersionRow({
   const onPrimaryUpdate = updateAndRestart ?? openUpdate
   const showCheckButton = onCheck !== undefined
   const showOneClickButton = (hasUpdate || isError) && canOneClickUpdate && onPrimaryUpdate !== undefined
-  const showReleaseLink = hasUpdate && isSafeExternalUrl(releaseUrl)
+  const showReleaseLink = hasUpdate && isWebUrl(releaseUrl)
 
   const actions = (showOneClickButton || showCheckButton || showReleaseLink) && (
     <div className={css.versionActions}>
@@ -220,7 +169,7 @@ export function CurrentVersionRow({
         </Button>
       )}
       {showCheckButton && (
-        <Button size="sm" variant="ghost" disabled={isBusy} onClick={onCheck}>
+        <Button size="sm" variant="secondary" disabled={isBusy} onClick={onCheck}>
           {t('general.checkUpdate')}
         </Button>
       )}
@@ -229,11 +178,7 @@ export function CurrentVersionRow({
           href={releaseUrl}
           target="_blank"
           rel="noopener noreferrer"
-          style={{
-            fontSize: 'var(--dsw-font-size-12)',
-            color: 'var(--dsw-accent-text, var(--dsw-text-1))',
-            textDecoration: 'none',
-          }}
+          className={css.releaseLink}
         >
           {tSide('update.action.releasePage', releaseUrl)}
         </a>

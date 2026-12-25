@@ -4,9 +4,10 @@
  * openTaskSession guards, ChangeNotice layout, @ mentions, blocked badges, and nextMonday math.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { apply, PROJECTS_PANEL } from '../src/client/index.ts'
 import { fieldSpec } from '../src/client/projects/cells.tsx'
 import { ChangeNotice, TaskComments, TaskRunCard } from '../src/client/projects/PeekParts.tsx'
@@ -62,7 +63,7 @@ describe('S2 client-ui-work fixes', () => {
       ...store,
       load: vi.fn(),
       act: vi.fn(),
-      activity: vi.fn(),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })),
       undo: vi.fn(),
       refetch: vi.fn(),
       view: () => ({ status: 'ready', items: [], byId: new Map() }),
@@ -83,6 +84,38 @@ describe('S2 client-ui-work fixes', () => {
     // 3. Direct session forwards turnSeq and highlightText
     await projectsInjected!.openTaskSession({ task: 'CAN-5', project: 'p1', title: 'Fix sync', sessionId: 'ses-42', turnSeq: 7, createIfMissing: false })
     expect(openSession).toHaveBeenCalledWith('ses-42', { turnSeq: 7, highlightText: 'CAN-5' })
+  })
+
+  it('keeps the change notice and says why when its Undo is refused, and closes it once the change is taken back', async () => {
+    const push = vi.fn(); const onSeen = vi.fn()
+    const undo = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 'refused', reason: { key: 'undo.blocked', params: { message: 'The file changed on disk' } } })
+      .mockResolvedValueOnce({ ok: true, value: null, id: 'u-1', patches: [] })
+    const work = {
+      t, locale: 'en', actor: 'human-1', selfActors: new Set(['human-1']), undo, projects: [], labels: [], runs: [], blocks: [], milestones: [], comments: [],
+      people: [{ id: 'bot-1', name: ['Scout', 'Scout'] as const, kind: 'agent' as const }],
+      activity: vi.fn(async () => ({
+        ok: true,
+        value: { items: [{ id: 'act-1', result: 'applied', op: 'task.update', undoable: true, at: 0, target: { kind: 'task', id: 't1' }, actor: { kind: 'agent', id: 'bot-1' }, text: { key: 'task.updated', params: { title: 'Task' } } }] },
+      })),
+      now: () => 0,
+    }
+    render(
+      <kit.LabToastContext.Provider value={push}>
+        <WorkProvider model={work as never}>
+          <ChangeNotice task={{ id: 't1', rev: 2, lastBy: 'bot-1', title: 'Task' } as never} seen={1} onSeen={onSeen} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    const button = await screen.findByRole('button', { name: t('undoChange') })
+    fireEvent.click(button)
+    await waitFor(() => { expect(push).toHaveBeenCalledWith({ v: 'error', title: 'The file changed on disk' }) })
+    expect(screen.queryByRole('status')).not.toBeNull()
+    expect(onSeen).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => { expect(onSeen).toHaveBeenCalledOnce() })
+    expect(push).toHaveBeenCalledWith({ v: 'success', title: t('undone2') })
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('wraps ChangeNotice text in .pj-noticeBody, suppresses multi-principal self edits, and inserts canonical @ mentions', async () => {
@@ -108,7 +141,7 @@ describe('S2 client-ui-work fixes', () => {
         ok: true,
         value: {
           items: [
-            { id: 'act-1', result: 'applied', actor: { kind: 'agent', id: 'bot-1' }, text: { key: 'task.updated', params: { title: 'Task' } }, at: Date.now(), undoable: false },
+            { id: 'act-1', result: 'applied', op: 'task.update', actor: { kind: 'agent', id: 'bot-1' }, text: { key: 'task.updated', params: { title: 'Task' } }, at: Date.now(), undoable: false },
           ],
         },
       })),

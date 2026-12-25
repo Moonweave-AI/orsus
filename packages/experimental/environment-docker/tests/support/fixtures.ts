@@ -8,11 +8,11 @@ export const DIGEST = `sha256:${'b'.repeat(64)}`
 export const IMAGE = ImageRef(`orsus/env-core@${DIGEST}`)
 export const ENV_ID = EnvironmentId('env_1')
 
-export const HOST: HostFacts = { dockerHost: undefined, homeDir: '/home/dsh', platform: 'linux' }
+export const HOST: HostFacts = { dockerHost: undefined, homeDir: '/home/orsus', platform: 'linux' }
 
 /** Private directory standing in for `socketRoot`; the caller removes it. */
 export async function privateRoot(): Promise<string> {
-  return mkdtemp('/tmp/dsh-sock-')
+  return mkdtemp('/tmp/orsus-sock-')
 }
 
 export async function removeRoot(root: string): Promise<void> {

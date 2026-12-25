@@ -91,8 +91,8 @@ export class WebRuntime extends Service {
 
   constructor(ctx: Context, private readonly config: WebRuntimeConfig) {
     super(ctx, 'web')
-    this.searchProviderEnv = process.env.ORSUS_WEB_SEARCH_PROVIDER ?? process.env.ORSUS_WEB_SEARCH_PROVIDER
-    this.fetchProviderEnv = process.env.ORSUS_WEB_FETCH_PROVIDER ?? process.env.ORSUS_WEB_FETCH_PROVIDER
+    this.searchProviderEnv = process.env.ORSUS_WEB_SEARCH_PROVIDER
+    this.fetchProviderEnv = process.env.ORSUS_WEB_FETCH_PROVIDER
   }
 
   /**

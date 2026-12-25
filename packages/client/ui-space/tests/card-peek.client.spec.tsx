@@ -172,4 +172,50 @@ describe('Space card peek', () => {
     expect(note().value).toBe('')
     expect(screen.queryByRole('button', { name: zh['editor.restoreServer'] })).toBeNull()
   })
+
+  it('withholds Trash in SpaceCardPeek for unbound or non-owner platform-account viewers when actorId is null', () => {
+    const anonymousTarget = { spaceId: 's1', actorId: null, pageId: 'row' }
+    const makeAnonScreen = (localOwnerPrincipalId: string | null): SpaceScreen => ({
+      ...screenOf({ actorId: null, localOwnerAttached: true, localOwnerPrincipalId }),
+      snapshot: {
+        ...screenOf().snapshot!,
+        members: [
+          { principalId: 'local-owner-s1', status: 'active', role: 'owner', spaceId: 's1', roleDescription: '' },
+          { principalId: 'account-owner:viewer', status: 'active', role: 'member', spaceId: 's1', roleDescription: '' },
+        ],
+      } as SpaceScreen['snapshot'],
+    })
+    const actions = {
+      updateTitleDraft: vi.fn<SpaceActions['updateTitleDraft']>(),
+      renamePage: vi.fn<SpaceActions['renamePage']>(async () => true),
+      discardTitleDraft: vi.fn<SpaceActions['discardTitleDraft']>(),
+      trash: vi.fn<SpaceActions['trash']>(async () => true),
+      updateCellDraft: vi.fn<SpaceActions['updateCellDraft']>(),
+      discardCellDraft: vi.fn<SpaceActions['discardCellDraft']>(),
+      setCell: vi.fn<SpaceActions['setCell']>(async () => true),
+    }
+    const unbound = makeAnonScreen(null)
+    const { rerender } = render(
+      <SpaceCardPeek id={spaceCardPeekId(anonymousTarget)} useSpace={sel => sel(unbound)}
+        actions={actions as Pick<SpaceActions, keyof typeof actions> as SpaceActions}
+        t={key => zh[key]} openPage={() => {}} closePeek={() => {}} />,
+    )
+    expect(screen.queryByRole('button', { name: zh.trash })).toBeNull()
+
+    const memberViewer = makeAnonScreen('account-owner:viewer')
+    rerender(
+      <SpaceCardPeek id={spaceCardPeekId(anonymousTarget)} useSpace={sel => sel(memberViewer)}
+        actions={actions as Pick<SpaceActions, keyof typeof actions> as SpaceActions}
+        t={key => zh[key]} openPage={() => {}} closePeek={() => {}} />,
+    )
+    expect(screen.queryByRole('button', { name: zh.trash })).toBeNull()
+
+    const ownerViewer = makeAnonScreen('local-owner-s1')
+    rerender(
+      <SpaceCardPeek id={spaceCardPeekId(anonymousTarget)} useSpace={sel => sel(ownerViewer)}
+        actions={actions as Pick<SpaceActions, keyof typeof actions> as SpaceActions}
+        t={key => zh[key]} openPage={() => {}} closePeek={() => {}} />,
+    )
+    expect(screen.getByRole('button', { name: zh.trash })).toBeTruthy()
+  })
 })

@@ -19,6 +19,7 @@ import z from '@moonweaveai/schemastery'
 import type Schema from '@moonweaveai/schemastery'
 
 export * from './spec.ts'
+export { bundledSkillFromText } from './bundled-skill.ts'
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const DEFAULT_COLLECT_CACHE_ENTRIES = 128
@@ -44,7 +45,7 @@ export type SkillSource =
   | 'project-dsh'
   | 'project-agents'
   | 'runtime'
-  | 'user-dsh'
+  | 'user-orsus'
   | 'user-agents'
   | 'custom'
   | 'bundled'

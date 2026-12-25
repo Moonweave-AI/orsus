@@ -1,7 +1,7 @@
 /** Fixtures for the Home page specs: a `home` aggregate, a view source, and a scripted action runner. */
 import { vi } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import type { HomeFields } from '../src/home/entity.ts'
+import { HOME_SECTION_IDS, type HomeFields } from '../src/home/entity.ts'
 import { en } from '../src/home/locales.ts'
 import type { HomeOutcome, HomeView } from '../src/home/outcome.ts'
 
@@ -28,7 +28,7 @@ export function home(patch: Partial<HomeFields> = {}): HomeFields {
     ],
     later: [{ id: 't3', type: 'task', title: 'Plan the launch', dueAt: NOW + 3 * 86_400_000, who: me, running: false, done: false }],
     openTitles: [{ id: 't1', title: 'Send the report' }],
-    layout: { order: ['needs', 'today', 'away'], hidden: [] },
+    layout: { order: [...HOME_SECTION_IDS], hidden: [] },
     onboarding: {
       dismissed: false,
       steps: [

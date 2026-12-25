@@ -63,8 +63,20 @@ export interface AsyncTaskRecord {
   readonly autoResumeOnIdle: boolean
 }
 
+/** Optional lifecycle hooks of one background task. */
+export interface AsyncTaskHooks {
+  /** Optional hook notified when the task is paused or interrupted. */
+  readonly onPause?: ((task: AsyncTaskRecord) => void) | undefined
+  /** Optional hook notified when the task resumes from its latest checkpoint. */
+  readonly onResume?: ((task: AsyncTaskRecord) => void) | undefined
+  /** Optional hook notified when steering guidance arrives. */
+  readonly onSteer?: ((task: AsyncTaskRecord, instruction: string) => void) | undefined
+  /** Optional hook notified when cancelled. */
+  readonly onCancel?: ((task: AsyncTaskRecord) => void) | undefined
+}
+
 /** Request accepted by {@link BackgroundTaskCoordinator.startAsyncTask}. */
-export interface StartAsyncTaskRequest {
+export interface StartAsyncTaskRequest extends AsyncTaskHooks {
   readonly title: string
   readonly residentId?: ResidentId | undefined
   /** Optional explicit sub-session id; defaults to a fresh isolated `bg-task:<uuid>` session id. */
@@ -80,14 +92,6 @@ export interface StartAsyncTaskRequest {
   } | undefined
   readonly artifacts?: readonly AsyncTaskArtifact[] | undefined
   readonly autoResumeOnIdle?: boolean | undefined
-  /** Optional hook notified when the task is paused or interrupted. */
-  readonly onPause?: ((task: AsyncTaskRecord) => void) | undefined
-  /** Optional hook notified when the task resumes from its latest checkpoint. */
-  readonly onResume?: ((task: AsyncTaskRecord) => void) | undefined
-  /** Optional hook notified when steering guidance arrives. */
-  readonly onSteer?: ((task: AsyncTaskRecord, instruction: string) => void) | undefined
-  /** Optional hook notified when cancelled. */
-  readonly onCancel?: ((task: AsyncTaskRecord) => void) | undefined
 }
 
 /** Input accepted by {@link BackgroundTaskCoordinator.checkpointTask}. */
@@ -122,13 +126,9 @@ export interface AsyncTaskFilter {
   readonly residentId?: ResidentId | undefined
 }
 
-interface InternalTask {
+interface InternalTask extends AsyncTaskHooks {
   record: AsyncTaskRecord
   controller: AbortController
-  readonly onPause?: ((task: AsyncTaskRecord) => void) | undefined
-  readonly onResume?: ((task: AsyncTaskRecord) => void) | undefined
-  readonly onSteer?: ((task: AsyncTaskRecord, instruction: string) => void) | undefined
-  readonly onCancel?: ((task: AsyncTaskRecord) => void) | undefined
 }
 
 /** Coordinates concurrent background proactive tasks with isolated sub-sessions and revision-guarded checkpoints. */

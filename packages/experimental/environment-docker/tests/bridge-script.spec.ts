@@ -188,9 +188,10 @@ describe.skipIf(process.platform === 'win32')('stream bridge script', () => {
     const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', 'marker-b'], { stdio: 'ignore' })
     try {
       const [program, ...args] = bridgeReapCommandOf(process.execPath, [process.execPath, '-e', 'setTimeout(() => {}, 60000)', 'marker-a'])
+      // The target can end before the reaper does, so both waits start before either is awaited.
+      const targetClosed = once(target, 'close')
       const reaper = spawn(program as string, args, { stdio: 'ignore' })
-      await once(reaper, 'close')
-      await once(target, 'close')
+      await Promise.all([once(reaper, 'close'), targetClosed])
       expect(target.signalCode).toBe('SIGKILL')
       expect(other.signalCode).toBeNull()
     } finally {

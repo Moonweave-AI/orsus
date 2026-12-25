@@ -87,7 +87,7 @@ export class EntityRefRegistry extends Service {
   }
 
   /**
-   * Scan text using all registered prefix rules alongside `orsus://` (and legacy `orsus://`) URIs, Markdown links, and wikilinks.
+   * Scan text using all registered prefix rules alongside `orsus://` (and legacy `dsh://`) URIs, Markdown links, and wikilinks.
    * @param text - prose or Markdown document.
    * @returns lossless non-overlapping matches.
    */
@@ -105,7 +105,7 @@ export class EntityRefRegistry extends Service {
   }
 
   /**
-   * Parse one `orsus://<kind>/<id>` (or legacy `orsus://`) URI.
+   * Parse one `orsus://<kind>/<id>` (or legacy `dsh://`) URI.
    * @param raw - raw URI string.
    * @returns parsed components, or undefined when invalid.
    */

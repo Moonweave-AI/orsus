@@ -1,24 +1,22 @@
 /**
  * Document-wide input tracking shared by tooltips and focus-ring styles.
- * Tooltips follow the last input; rings follow navigation or a key followed by
- * focus on a different control. Modifiers and refocusing alone keep rings silent.
+ * Tooltips follow the last input. Rings follow keys that move focus: Tab, arrows, Home, End, PageUp and
+ * PageDown. Typing, shortcuts and focus placed by a dialog or menu keep rings silent.
  * Module-level listeners live for the document lifetime; Node imports are inert.
  */
 
 /** Modality values published on the document element. */
 export const INPUT_MODALITY = { pointer: 'pointer', keyboard: 'keyboard' } as const
 
-/** Attribute carrying whether focus navigation last owned focus. */
+/** Attribute carrying the last focus input; absent until the first press or navigation key. */
 export const INPUT_MODALITY_ATTRIBUTE = 'data-input-modality'
 
 const FOCUS_NAVIGATION = new Set(['Tab', 'Home', 'End', 'PageUp', 'PageDown'])
 
 let pointer = false
-let pointerOwnsFocus = false
-let keyFocusOrigin: EventTarget | undefined
 
-function publish(): void {
-  document.documentElement.setAttribute(INPUT_MODALITY_ATTRIBUTE, pointerOwnsFocus ? INPUT_MODALITY.pointer : INPUT_MODALITY.keyboard)
+function publish(modality: 'pointer' | 'keyboard'): void {
+  document.documentElement.setAttribute(INPUT_MODALITY_ATTRIBUTE, modality)
 }
 
 /**
@@ -32,28 +30,11 @@ export function pointerModality(): boolean {
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => {
     pointer = true
-    pointerOwnsFocus = true
-    keyFocusOrigin = undefined
-    publish()
+    publish(INPUT_MODALITY.pointer)
   }, true)
   window.addEventListener('keydown', (event) => {
     pointer = false
-    if (event.isComposing) {
-      keyFocusOrigin = undefined
-      return
-    }
-    // composedPath preserves the real control inside an open shadow root.
-    keyFocusOrigin = event.composedPath()[0]
-    if (!FOCUS_NAVIGATION.has(event.key) && !event.key.startsWith('Arrow')) return
-    pointerOwnsFocus = false
-    publish()
+    if (event.isComposing || (!FOCUS_NAVIGATION.has(event.key) && !event.key.startsWith('Arrow'))) return
+    publish(INPUT_MODALITY.keyboard)
   }, true)
-  window.addEventListener('focusin', (event) => {
-    if (keyFocusOrigin === undefined || event.composedPath()[0] === keyFocusOrigin) return
-    keyFocusOrigin = undefined
-    if (!pointerOwnsFocus) return
-    pointerOwnsFocus = false
-    publish()
-  }, true)
-  window.addEventListener('blur', () => { keyFocusOrigin = undefined })
 }

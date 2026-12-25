@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/session-format-status.md
 /session-format-version-and-release-status:
-  en: 91b0700056e51bc2
-  zh: acf848640296be3a
+  en: 6d7c8c89b00c4f0f
+  zh: be439686989283eb
 /session-format-version-and-release-status/summary:
   en: 702f6c39cc29beca
   zh: 75cd72d886640bb5
@@ -12,17 +12,17 @@
   en: 4b723de0471eae1b
   zh: b308bf89ea47ae05
 /session-format-version-and-release-status/sources-of-truth:
-  en: 02d18ba8a66cfb10
-  zh: 54b753bbcb8f8a9e
+  en: c54048e47d7e4166
+  zh: 8275f1d525294a75
 /session-format-version-and-release-status/finalization-record:
-  en: c84a45a0489804c9
-  zh: 4f4474a678c90ffe
+  en: 14253b09e28a75fb
+  zh: 7a9f3f29e359651a
 /session-format-version-and-release-status/release-record:
   en: 76be5e92992bc789
   zh: 956cd266f9adc0f2
 /session-format-version-and-release-status/updating-the-record:
-  en: 0d6e8f65604b1394
-  zh: 0c8dd27ad4d37649
+  en: b22207bfd2a452dc
+  zh: 0fa175394770ab68
 /session-format-version-and-release-status/dev-note:
   en: b75c8458928b72b9
   zh: 003ba4e17b4b5269

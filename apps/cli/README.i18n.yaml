@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/cli/README.md
 /moonweaveai-orsus:
-  en: 2e792d256dd124ea
-  zh: 985b38b87c20d4e8
+  en: c423c8977142351b
+  zh: 07af0d02d81932c0
 /moonweaveai-orsus/entry-modes:
-  en: 0958596c00118496
-  zh: e3b379b15507b012
+  en: 2234e1104c8ede1b
+  zh: d1cb7c979c6f4cad
 /moonweaveai-orsus/app-arguments:
-  en: cc03e6b75206661b
-  zh: 99e41f4143198352
+  en: 8dfbd360026c8771
+  zh: 755b453b68e07ed4
 /moonweaveai-orsus/profiles:
-  en: 0d395268158f2913
-  zh: 2c57912efcb32f0e
+  en: c8c71c97a61ef36e
+  zh: b1d6f34f3eeff8a4
 /moonweaveai-orsus/optional-overlays:
-  en: 3a40ddc44e55f79c
-  zh: 8d3949132e1ef93c
+  en: 913e1657d70e6b9e
+  zh: 483ed1d6e3fb4204
 /moonweaveai-orsus/development:
-  en: 56b5e93f6a0e58ed
-  zh: a07369bfe6cd77b8
+  en: cc148b9827bf70aa
+  zh: 5304b0d260cb164f

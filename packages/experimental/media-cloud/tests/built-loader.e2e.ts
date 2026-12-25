@@ -16,7 +16,7 @@ it.skipIf(!hasArtifacts).each(['openai', 'google', 'bfl'])(
   'delivers an image through the published %s subpath in a real Loader composition',
   { retry: 0, timeout: 30_000 },
   async (provider) => {
-    const home = await mkdtemp(join(tmpdir(), 'dsh-media-cloud-loader-'))
+    const home = await mkdtemp(join(tmpdir(), 'orsus-media-cloud-loader-'))
     try {
       await execFileAsync(process.execPath, ['--expose-internals', fixture, provider], {
         cwd: home,

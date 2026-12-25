@@ -6,7 +6,7 @@
  */
 import { useId, useState } from 'react'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
-import { IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Menu, SegmentedControl, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-settings/client'
 import type { createLanguageRowStore } from './settings-store.ts'
 import css from './LanguageRow.module.css'
@@ -38,10 +38,9 @@ export function LanguageRow({ t, setLocale, useStore, fullPage }: LanguageRowCom
   return (
     <div className={css.row} data-full-page={fullPage || undefined}>
       <div className={css.rowText}>
-        <div className={css.title}>{t('language.title')}</div>
-        {fullPage && <p className={css.description}>{t('language.description')}</p>}
+        <div className={css.title}>{t(fullPage ? 'language.interface' : 'language.title')}</div>
       </div>
-      {segmented ? <SegmentedControl id={id} label={t('language.title')} value={active}
+      {segmented ? <SegmentedControl id={id} label={t('language.interface')} value={active}
         options={options.map(option => ({ value: option.id, label: option.label }))} onChange={setLocale} /> : <Menu
         open={open}
         onClose={() => { setOpen(false) }}
@@ -54,8 +53,8 @@ export function LanguageRow({ t, setLocale, useStore, fullPage }: LanguageRowCom
         align="end"
         portal
         anchor={(
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             className={css.selector}
             aria-haspopup="menu"
             aria-expanded={open}
@@ -63,7 +62,7 @@ export function LanguageRow({ t, setLocale, useStore, fullPage }: LanguageRowCom
           >
             {activeLabel}
             <IconChevronDownOutlineRegular className={css.chevron} />
-          </button>
+          </Button>
         )}
       />}
     </div>

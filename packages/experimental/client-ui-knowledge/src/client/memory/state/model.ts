@@ -1,12 +1,11 @@
 /**
  * Pure data projection and filtering model for the production Memory Workspace.
  * Converts live `MemoryExplorerSnapshot` (+ optional bi-temporal `MemoryExplorerGraphQueryResult`)
- * into unified nodes, aggregated edges, communities, adjacency maps, and filtered List/Graph slices.
+ * into unified nodes, aggregated edges, communities, adjacency maps, and the filtered list.
  */
 
 import type {
   MemoryExplorerClientAcl,
-  MemoryExplorerClientAnalytics,
   MemoryExplorerConsolidationRun,
   MemoryExplorerEdge,
   MemoryExplorerEntityAlias,
@@ -17,13 +16,13 @@ import type {
   MemoryExplorerGraphQueryResult,
   MemoryExplorerKind,
   MemoryExplorerLayer,
-  MemoryExplorerLifecycleEvent,
   MemoryExplorerProceduralSkill,
   MemoryExplorerSnapshot,
   MemoryExplorerTrust,
   MemoryExplorerVault,
 } from '../../../types.ts'
 import {
+  cleanFactFields,
   extractEmbeddedObjectReference,
   formatCleanMemoryText,
   isOpaqueIdentifier,
@@ -46,45 +45,11 @@ export type MemoryNavSection =
   | `layer:${MemoryExplorerLayer}`
   | `comm:${string}`
 
-/** Top-level workspace view mode (`List` or `Graph`). */
-export type MemoryViewMode = 'list' | 'graph'
-
-/** Graph exploration scope (`Global` overview or `Local` ego neighborhood). */
-export type GraphScopeMode = 'global' | 'local'
-
 /** List sorting criterion. */
 export type MemorySortBy = 'updated' | 'title' | 'connections'
 
 /** List grouping criterion. */
 export type MemoryGroupBy = 'none' | 'date' | 'type' | 'scope'
-
-/** Graph node color scheme. */
-export type GraphColorMode = 'community' | 'neutral'
-
-/** Graph node sizing mode. */
-export type GraphNodeScale = 'degree' | 'uniform'
-
-/** Camera transform snapshot preserved across Global/Local scope transitions. */
-export interface CameraSnapshot {
-  readonly tx: number
-  readonly ty: number
-  readonly zoom: number
-}
-
-/** Graph appearance settings managed in Settings Dialog. */
-export interface GraphAppearancePrefs {
-  readonly colorMode: GraphColorMode
-  readonly nodeScale: GraphNodeScale
-  readonly edgeOpacity: number
-  readonly showRelationLabels: boolean
-}
-
-/** Graph force-directed physics parameters managed in Settings Dialog. */
-export interface GraphPhysicsPrefs {
-  readonly repulsion: number
-  readonly linkDistance: number
-  readonly collisionGap: number
-}
 
 /** Unified entity node projected for the Knowledge Graph and Entities directory. */
 export interface MemoryGraphNode {
@@ -160,10 +125,8 @@ export interface MemoryWorkspaceModel {
   readonly proceduralSkills: readonly MemoryExplorerProceduralSkill[]
   readonly entityAliases: readonly MemoryExplorerEntityAlias[]
   readonly clientAcls: readonly MemoryExplorerClientAcl[]
-  readonly clientAnalytics: readonly MemoryExplorerClientAnalytics[]
   readonly vaults: readonly MemoryExplorerVault[]
   readonly consolidationRuns: readonly MemoryExplorerConsolidationRun[]
-  readonly lifecycleEvents: readonly MemoryExplorerLifecycleEvent[]
 }
 
 /** Active contextual selection driving the right Inspector. */
@@ -190,34 +153,18 @@ export interface MemoryWorkspaceFilters {
   readonly groupBy: MemoryGroupBy
 }
 
-/** Filtered List and Graph projection ready for rendering. */
+/** Filtered memories and names ready for rendering. */
 export interface DerivedWorkspaceView {
   readonly listFacts: readonly MemoryExplorerFact[]
-  readonly graphNodes: readonly MemoryGraphNode[]
-  readonly graphEdges: readonly MemoryGraphEdge[]
-  readonly matchedNodeIds: ReadonlySet<string>
-  readonly highlightedEdgeIds: ReadonlySet<string>
+  readonly nodes: readonly MemoryGraphNode[]
+  /** Relations between the listed names. */
+  readonly edgeCount: number
   readonly allCount: number
   readonly recentCount: number
   readonly pinnedCount: number
   readonly kindCounts: Readonly<Record<MemoryExplorerKind, number>>
   readonly layerCounts: Readonly<Record<MemoryExplorerLayer, number>>
   readonly communities: readonly MemoryGraphCommunity[]
-}
-
-/** Default physics tuning matching Cosmograph-style calm natural clustering. */
-export const DEFAULT_GRAPH_PHYSICS: GraphPhysicsPrefs = {
-  repulsion: 1.0,
-  linkDistance: 1.0,
-  collisionGap: 1.0,
-}
-
-/** Default appearance preferences. */
-export const DEFAULT_GRAPH_APPEARANCE: GraphAppearancePrefs = {
-  colorMode: 'community',
-  nodeScale: 'degree',
-  edgeOpacity: 0.72,
-  showRelationLabels: false,
 }
 
 /** Structured object reference chip metadata derived from a fact or episode source. */
@@ -276,23 +223,10 @@ export function extractFactReference(fact: MemoryExplorerFact): MemoryObjectRefe
  * @returns display-safe fact free of raw opaque UUIDs.
  */
 export function sanitizeFactForDisplay(fact: MemoryExplorerFact): MemoryExplorerFact {
-  const embedded = extractEmbeddedObjectReference(fact.statement)
-  const statement = formatCleanMemoryText(fact.statement)
-  const entities = fact.entities.filter(e => !isOpaqueIdentifier(e))
-  const entity = fact.entity !== undefined && !isOpaqueIdentifier(fact.entity) ? fact.entity : undefined
+  const { embedded, statement, entities, entity, metadata } = cleanFactFields(fact)
   const existingSourceTitle = fact.sourceTitle !== undefined && !isOpaqueIdentifier(fact.sourceTitle)
     ? fact.sourceTitle
     : undefined
-  const existingMetaKind = typeof fact.metadata?.['refKind'] === 'string' ? fact.metadata['refKind'] : undefined
-  const existingMetaLabel = typeof fact.metadata?.['refLabel'] === 'string' ? fact.metadata['refLabel'] : undefined
-
-  const metadata = embedded !== undefined && (existingMetaKind === undefined || existingMetaLabel === undefined)
-    ? {
-      ...fact.metadata,
-      ...(existingMetaKind === undefined ? { refKind: embedded.kind } : {}),
-      ...(existingMetaLabel === undefined && embedded.label !== undefined ? { refLabel: embedded.label } : {}),
-    }
-    : fact.metadata
 
   const sourceTitle = existingSourceTitle ?? embedded?.label
   return {
@@ -345,10 +279,8 @@ export function projectMemoryModel(
       proceduralSkills: [],
       entityAliases: [],
       clientAcls: [],
-      clientAnalytics: [],
       vaults: [],
       consolidationRuns: [],
-      lifecycleEvents: [],
     }
   }
 
@@ -638,15 +570,8 @@ export function projectMemoryModel(
     })),
     entityAliases: rawAliases,
     clientAcls: snapshot.clientAcls ?? [],
-    clientAnalytics: snapshot.clientAnalytics ?? [],
     vaults: snapshot.vaults ?? [],
     consolidationRuns: snapshot.consolidationRuns,
-    lifecycleEvents: (snapshot.lifecycleEvents ?? []).map(ev => ({
-      ...ev,
-      ...(ev.previousStatement === undefined ? {} : { previousStatement: formatCleanMemoryText(ev.previousStatement) }),
-      ...(ev.newStatement === undefined ? {} : { newStatement: formatCleanMemoryText(ev.newStatement) }),
-      ...(ev.reason === undefined ? {} : { reason: formatCleanMemoryText(ev.reason) }),
-    })),
   }
 }
 
@@ -666,26 +591,14 @@ export function hasActiveWorkspaceFilters(filters: MemoryWorkspaceFilters): bool
 }
 
 /**
- * Derive filtered List facts and Graph nodes/edges for the active section, filters, and Global/Local scope.
+ * Derive the listed memories and names for the active section and filters.
  * @param model - projected workspace model.
  * @param filters - active section, filters, and sort preferences.
- * @param graphScope - `global` or `local`.
- * @param localFocusId - center node id when in `local` scope.
- * @param localHops - BFS hop radius (`1`, `2`, or `3`) when in `local` scope.
- * @param expandedNodeIds - extra manually expanded neighbor node ids in `local` scope.
- * @param highlightedEntities - optional entity names activated by Ask Memory PPR.
- * @param highlightedPaths - optional entity chains activated by Ask Memory PPR.
- * @returns filtered view slice ready for List and Graph rendering.
+ * @returns filtered lists with their counts.
  */
 export function deriveWorkspaceView(
   model: MemoryWorkspaceModel,
   filters: MemoryWorkspaceFilters,
-  graphScope: GraphScopeMode,
-  localFocusId: string | null,
-  localHops: 1 | 2 | 3,
-  expandedNodeIds: ReadonlySet<string>,
-  highlightedEntities: readonly string[] = [],
-  highlightedPaths: readonly { readonly entities: readonly string[] }[] = [],
 ): DerivedWorkspaceView {
   const kindCounts: Record<MemoryExplorerKind, number> = { fact: 0, preference: 0, procedure: 0, episode: 0 }
   const layerCounts: Record<MemoryExplorerLayer, number> = { global: 0, space: 0, project: 0, agent: 0, session: 0 }
@@ -760,7 +673,7 @@ export function deriveWorkspaceView(
     return right.validFrom.localeCompare(left.validFrom)
   })
 
-  // Filter graph nodes according to section / layer / search
+  // Filter names according to section / layer / search
   const allowedFactIds = new Set(sortedFacts.map(f => f.id))
   const hasFactSlice = filters.section === 'pinned'
     || filters.section === 'recent'
@@ -780,79 +693,12 @@ export function deriveWorkspaceView(
     )
   }
 
-  // Local ego-graph BFS
-  let graphNodes = candidateNodes
-  if (graphScope === 'local' && localFocusId !== null && model.nodeById.has(localFocusId)) {
-    const keep = new Set<string>([localFocusId])
-    let frontier = [localFocusId]
-    for (let hop = 0; hop < localHops; hop++) {
-      const nextFrontier: string[] = []
-      for (const cur of frontier) {
-        const links = model.adjacency.get(cur) ?? []
-        for (const link of links) {
-          if (!keep.has(link.neighborId)) {
-            keep.add(link.neighborId)
-            nextFrontier.push(link.neighborId)
-          }
-        }
-      }
-      frontier = nextFrontier
-      if (frontier.length === 0) break
-    }
-    for (const extra of expandedNodeIds) {
-      if (model.nodeById.has(extra)) keep.add(extra)
-    }
-    graphNodes = model.nodes.filter(node => keep.has(node.id))
-  }
-
-  const keptIds = new Set(graphNodes.map(n => n.id))
-  const graphEdges = model.edges.filter(edge => keptIds.has(edge.source) && keptIds.has(edge.target))
-
-  // Compute highlighted / matched nodes from search query + Ask Memory PPR entities
-  const matchedNodeIds = new Set<string>()
-  if (needle.length > 0) {
-    for (const node of graphNodes) {
-      if (
-        node.title.toLowerCase().includes(needle)
-        || node.summary.toLowerCase().includes(needle)
-        || node.aliases.some(a => a.toLowerCase().includes(needle))
-      ) {
-        matchedNodeIds.add(node.id)
-      }
-    }
-  }
-  for (const entity of highlightedEntities) {
-    const key = normalizeEntityKey(entity)
-    const id = `ent:${key}`
-    if (keptIds.has(id)) matchedNodeIds.add(id)
-  }
-
-  const highlightedEdgeIds = new Set<string>()
-  if (highlightedPaths.length > 0) {
-    const pathPairs = new Set<string>()
-    for (const path of highlightedPaths) {
-      for (let i = 0; i + 1 < path.entities.length; i++) {
-        const a = `ent:${normalizeEntityKey(path.entities[i] ?? '')}`
-        const b = `ent:${normalizeEntityKey(path.entities[i + 1] ?? '')}`
-        pathPairs.add(`${a}|${b}`)
-        pathPairs.add(`${b}|${a}`)
-        if (keptIds.has(a)) matchedNodeIds.add(a)
-        if (keptIds.has(b)) matchedNodeIds.add(b)
-      }
-    }
-    for (const edge of graphEdges) {
-      if (pathPairs.has(`${edge.source}|${edge.target}`)) {
-        highlightedEdgeIds.add(edge.id)
-      }
-    }
-  }
+  const keptIds = new Set(candidateNodes.map(node => node.id))
 
   return {
     listFacts: sortedFacts,
-    graphNodes,
-    graphEdges,
-    matchedNodeIds,
-    highlightedEdgeIds,
+    nodes: candidateNodes,
+    edgeCount: model.edges.filter(edge => keptIds.has(edge.source) && keptIds.has(edge.target)).length,
     allCount: baseFacts.length,
     recentCount,
     pinnedCount,

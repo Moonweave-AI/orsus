@@ -1,4 +1,5 @@
 /** Complete image bytes rendered in a shared zoom viewport. */
+import { EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { PropsLocale, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
 import { pathPartsOf } from '@moonweaveai/orsus-util-workspace-path'
@@ -82,12 +83,18 @@ export function ImageBody(props: ImageBodyProps): ReactNode {
   }, [data, mediaType])
 
   if (data === undefined || mediaType === undefined) {
-    return <p className={css.status} role="alert">{t('unsupported')}</p>
+    return <div role="alert">
+      <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('unsupported')} />
+    </div>
   }
   if (source?.data !== data || source.mediaType !== mediaType) {
     return <LoadingIndicator label={t('loading')} />
   }
-  if (source.kind === 'failed') return <p className={css.status} role="alert">{t('failed')}</p>
+  if (source.kind === 'failed') {
+    return <div role="alert">
+      <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('failed')} />
+    </div>
+  }
   const { name } = pathPartsOf(path)
   const labels: ZoomLabels = {
     controls: t('zoomControls'), menu: t('zoomMenu'), out: t('zoomOut'), into: t('zoomIn'),
@@ -115,7 +122,9 @@ function LoadedImage({ url, name, preference, onPreference, labels, signal, scro
     labels={labels} signal={signal} scrollportRef={scrollportRef} onPreference={onPreference}>
     <div className={css.frame} data-image-preview>
       {state === 'loading' && <LoadingIndicator label={t('loading')} />}
-      {state === 'failed' && <p className={css.status} role="alert">{t('failed')}</p>}
+      {state === 'failed' && <div role="alert">
+        <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('failed')} />
+      </div>}
       <div className={`${css.surface} ${zoomSurfaceClass}`} data-document-zoom-surface
         style={{ '--document-zoom-width': `${width ?? 0}px` } as CSSProperties} hidden={state !== 'ready'}>
         <img

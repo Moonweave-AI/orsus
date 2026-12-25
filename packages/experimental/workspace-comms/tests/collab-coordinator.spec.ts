@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ChannelId, SpaceChat } from '@moonweaveai/orsus-experimental-space-chat'
+import { ChannelId, SpaceChat, type SpaceChatService } from '@moonweaveai/orsus-experimental-space-chat'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session/types'
 import type { CollabWaveSnapshot, CollabWaveStep } from '@moonweaveai/orsus-experimental-workspace-domain'
@@ -10,7 +10,9 @@ import {
 import {
   planCollabWave,
   splitRequestIntoSlices,
+  toGroupActiveWave,
   validateWaveDag,
+  waveRequestActivity,
 } from '../src/wave-planner.ts'
 import type { CommsContext } from '../src/core.ts'
 import { RevisionBook } from '../src/revisions.ts'
@@ -56,6 +58,31 @@ function deliveredTextsOf(host: Host): string[] {
 }
 
 describe('WavePlanner pure planning and DAG validation', () => {
+  it('shows recorded step and wave times, and none for a step that never started', () => {
+    const step = (stepId: string, times: { startedAt?: number; endedAt?: number }) => ({
+      stepId, title: stepId, assignee: { kind: 'agent' as const, resident: ResidentId('r2') }, objective: stepId,
+      dependsOn: [], status: 'todo' as const, ...times,
+    })
+    const view = toGroupActiveWave({
+      waveId: 'w', spaceId: 's', threadId: 't', sourceKind: 'group', sourceId: 't', sourceLabel: 'Room', mode: 'parallel-split',
+      coordinatorAgentId: 'r2', summary: 'sum', synthesisMode: 'per-member', status: 'running', createdAt: 10, updatedAt: 40,
+      steps: [step('a', { startedAt: 20, endedAt: 30 }), step('b', {})],
+    })
+    expect(view.startedAt).toBe(10)
+    expect(view.steps[0]).toMatchObject({ startedAt: 20, endedAt: 30 })
+    expect(view.steps[1]).not.toHaveProperty('startedAt')
+    expect(view.steps[1]).not.toHaveProperty('endedAt')
+  })
+
+  it('types the planner wordings of a person step and keeps a written prompt as it is', () => {
+    const gate = waveRequestActivity('Human gate: Mira', 'Please review and confirm before proceeding: ship it', 'Mira', [])
+    expect(gate).toEqual({ verb: 'waveGate', actor: 'Mira', title: 'ship it' })
+    expect(waveRequestActivity('Human confirmation: Mira', 'Review findings from Ada, Scout and confirm next steps.', 'Mira', [{ who: 'Ada', summary: 'done' }]))
+      .toEqual({ verb: 'waveReview', actor: 'Mira', title: 'Ada, Scout', slices: [{ who: 'Ada', summary: 'done' }] })
+    expect(waveRequestActivity('Human confirmation: Mira', 'Pick a date', 'Mira', [])?.verb).toBe('waveRequest')
+    expect(waveRequestActivity('Sign off', 'Pick a date', 'Mira', [])).toBeUndefined()
+  })
+
   it('uses the 1-node direct-single fast path when targeting one agent with no human gates', () => {
     const plan = planCollabWave({
       spaceId: 'sp-1',
@@ -312,6 +339,7 @@ describe('CollabCoordinator end-to-end mixed human-agent execution', () => {
       const finalSnap = attached.coordinator.listWaves(host.space.id).find(item => item.waveId === waiting!.waveId)
       expect(finalSnap?.status).toBe('done')
       expect(finalSnap?.steps.every(step => step.status === 'done')).toBe(true)
+      expect(finalSnap?.steps.every(step => step.startedAt !== undefined && step.endedAt !== undefined)).toBe(true)
       expect(updates.length).toBeGreaterThanOrEqual(4)
       stopWatch()
     } finally {
@@ -537,6 +565,118 @@ describe('CollabCoordinator end-to-end mixed human-agent execution', () => {
       const failedSnap = attached.coordinator.listWaves(host.space.id).find(item => item.waveId === totalFail.waveId)
       expect(failedSnap?.status).toBe('failed')
       expect(failedSnap?.steps.every(step => step.status === 'failed')).toBe(true)
+    } finally {
+      attached.dispose()
+    }
+  })
+
+  it('asks a person with their own step wording through a chat provider other than SpaceChat', async () => {
+    const posts: { content: string; notice?: unknown }[] = []
+    // A provider that is not the SpaceChat class, forwarding every call to it.
+    const host = await setup({
+      chat: inner => new Proxy({} as SpaceChatService, {
+        get: (_target, key): unknown => {
+          if (key === 'postMessage') {
+            return (...args: Parameters<SpaceChatService['postMessage']>) => {
+              posts.push(args[1])
+              return inner.postMessage(...args)
+            }
+          }
+          const value: unknown = Reflect.get(inner, key)
+          return typeof value === 'function' ? value.bind(inner) : value
+        },
+      }),
+    })
+    host.ctx.residents.openThread = ((id: ResidentId) => Promise.resolve({
+      id: SessionId(`sess-${id}`),
+      status: 'idle',
+      cancel: () => {},
+      steer: (message: unknown) => { host.delivered.push(message) },
+      followup: (message: unknown) => { host.delivered.push(message) },
+    })) as never
+    const attached = await attachCoordinator(host)
+    try {
+      const made = await host.act(host.human(host.owner), 'createGroup', { name: 'Gate', members: ['scout', 'maker'], lead: 'scout' })
+      const conv = (made as { value: string }).value
+      const wave = (title: string, sourceId: string) => attached.coordinator.executeWorkNode({
+        spaceId: host.space.id,
+        sourceKind: 'task',
+        sourceId,
+        sourceLabel: 'Gate',
+        threadId: conv,
+        title,
+        objective: title,
+        author: { kind: 'human', principal: host.owner },
+        assignees: [],
+        steps: [
+          { stepId: 'a', title: 'Draft', assignee: { kind: 'agent', resident: 'scout' }, objective: 'Draft it', dependsOn: [] },
+          { stepId: 'm', title: 'Check', assignee: { kind: 'agent', resident: 'maker' }, objective: 'Check it', dependsOn: [] },
+          { stepId: 'b', title, assignee: { kind: 'human', principal: host.owner }, objective: 'Pick the date', dependsOn: ['a', 'm'] },
+        ],
+      })
+      const fail = async (seq: number) => {
+        const emit = (resident: string, type: string, data: unknown) => {
+          host.ctx.emit('session/event', { id: SessionId(`sess-${resident}`) } as never, { seq, type, data } as never)
+        }
+        emit('scout', 'turn/end', { turn: seq, reason: { kind: 'error', error: '' } })
+        emit('maker', 'assistant/message', { message: { content: 'Checked.' } })
+        emit('maker', 'turn/end', { turn: seq, reason: { kind: 'completed' } })
+        await host.settle()
+      }
+      await wave('Sign off', 'custom')
+      await fail(1)
+      expect(posts.at(-1)?.content).toBe('@Ada Pick the date\n\nCompleted slices:\n- Scout (failed): failed\n- Maker: Checked.')
+      expect(posts.at(-1)?.notice).toBeUndefined()
+      expect(host.inbox.items.at(-1)).toMatchObject({ kind: 'approval', title: 'Sign off' })
+      expect(host.inbox.items.at(-1)?.activity).toBeUndefined()
+
+      await wave('Human gate: Ada', 'planned')
+      await fail(2)
+      expect(posts.at(-1)?.notice).toMatchObject({ verb: 'waveRequest', actor: 'Ada', title: 'Pick the date' })
+    } finally {
+      attached.dispose()
+    }
+  })
+
+  it('lists only teammates who reported something when it asks a person', async () => {
+    const host = await setup()
+    host.ctx.residents.openThread = ((id: ResidentId) => Promise.resolve({
+      id: SessionId(`sess-${id}`),
+      status: 'idle',
+      cancel: () => {},
+      steer: (message: unknown) => { host.delivered.push(message) },
+      followup: (message: unknown) => { host.delivered.push(message) },
+    })) as never
+    const attached = await attachCoordinator(host)
+    try {
+      const made = await host.act(host.human(host.owner), 'createGroup', { name: 'Gate', members: ['scout', 'maker'], lead: 'scout' })
+      const conv = (made as { value: string }).value
+      await attached.coordinator.executeWorkNode({
+        spaceId: host.space.id,
+        sourceKind: 'task',
+        sourceId: 'quiet',
+        sourceLabel: 'Gate',
+        threadId: conv,
+        title: 'Sign off',
+        objective: 'Sign off',
+        author: { kind: 'human', principal: host.owner },
+        assignees: [],
+        steps: [
+          { stepId: 'a', title: 'Draft', assignee: { kind: 'agent', resident: 'scout' }, objective: 'Draft it', dependsOn: [] },
+          { stepId: 'm', title: 'Check', assignee: { kind: 'agent', resident: 'maker' }, objective: 'Check it', dependsOn: [] },
+          { stepId: 'b', title: 'Sign off', assignee: { kind: 'human', principal: host.owner }, objective: 'Pick a date', dependsOn: ['a', 'm'] },
+        ],
+      })
+      const emit = (resident: string, type: string, data: unknown) => {
+        host.ctx.emit('session/event', { id: SessionId(`sess-${resident}`) } as never, { seq: 1, type, data } as never)
+      }
+      emit('scout', 'assistant/message', { message: { content: 'Drafted.' } })
+      emit('scout', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+      emit('maker', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+      await host.settle()
+      const posted = host.ctx.spaceChat.messages(ChannelId(conv), host.ref(host.owner)).at(-1)
+      expect(posted?.content).toBe('@Ada Pick a date\n\nCompleted slices:\n- Scout: Drafted.')
+      expect(posted?.notice).toBeUndefined()
     } finally {
       attached.dispose()
     }

@@ -49,7 +49,7 @@ describe('RemoteHelperService and transport primitives', () => {
       openExec: async (): Promise<ExecSession> => ({
         input: new PassThrough(), output: new PassThrough(), exited: Promise.resolve(), terminate: async () => {},
       }),
-      socketDirectory: '/tmp/dsh-built-in',
+      socketDirectory: '/tmp/orsus-built-in',
       requestTimeoutMs: 1000,
     })
     expect(builtExec).toBeInstanceOf(ExecStdioTransport)
@@ -405,8 +405,12 @@ describe('RemoteHelperService and transport primitives', () => {
     })
     const first = makeConn('first')
     const second = makeConn('second')
-    ctx.remoteHelper.registerConnection('ssh-env', first)
+    const disposeFirst = ctx.remoteHelper.registerConnection('ssh-env', first)
     const disposeReplaced = ctx.remoteHelper.replaceConnection('ssh-env', second)
+    expect(ctx.remoteHelper.getConnection('ssh-env')).toBe(second)
+    expect(changes).toEqual([first, second])
+    // The replaced registration no longer owns the name.
+    await disposeFirst()
     expect(ctx.remoteHelper.getConnection('ssh-env')).toBe(second)
     expect(changes).toEqual([first, second])
     await disposeReplaced()

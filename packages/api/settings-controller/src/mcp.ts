@@ -9,7 +9,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { ConfigEditor } from '@moonweaveai/orsus-config-editor'
 import type { McpServerListing } from '@moonweaveai/orsus-mcp-resources'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
-import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { hideTextSecrets, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { requireOwner } from './owner.ts'
 import type { McpOAuthBeginView, McpOAuthRevokeView, McpOAuthStatusView, McpServerView, McpTestView } from './types.ts'
@@ -27,6 +27,7 @@ const testResultSchema = z.union([
     ok: z.literal(true),
     tools: z.array(z.object({ name: z.string(), description: z.string().optional() })),
     protocolEra: z.string(),
+    protocolVersion: z.string().optional(),
     durationMs: z.number(),
   }),
   z.object({ ok: z.literal(false), error: z.string(), durationMs: z.number() }),
@@ -40,7 +41,7 @@ declare module '@moonweaveai/cordis' {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return hideTextSecrets(error instanceof Error ? error.message : String(error))
 }
 
 /** Profile entry id the page gives a server it adds. */
@@ -51,8 +52,8 @@ function entryIdOf(serverName: string): string {
 /**
  * Host service backing the generated `ctx.remote.mcp` namespace. Every method needs the owner session: a stdio
  * server starts a command and OAuth tokens belong to the Host's credential store. No method returns a token, a
- * header value or an environment value; a draft configuration is parsed here and handed to the MCP client plugin,
- * which validates it against its own schema.
+ * header value or an environment value, and a connection's last error is sent with its credentials hidden. A draft
+ * configuration is parsed here and handed to the MCP client plugin, which validates it against its own schema.
  */
 export class McpController extends TypertRemoteService {
   /** @param ctx - Host context where the MCP resource runtime and the configuration editor may be mounted. */
@@ -90,7 +91,7 @@ export class McpController extends TypertRemoteService {
     }
     const parsed = testResultSchema.safeParse(found)
     if (!parsed.success) throw new RemoteError('gateway/internal', 'the MCP client answered a test in an unknown format', {})
-    return parsed.data
+    return parsed.data.ok ? parsed.data : { ...parsed.data, error: hideTextSecrets(parsed.data.error) }
   }
 
   /**
@@ -244,7 +245,12 @@ export class McpController extends TypertRemoteService {
     return {
       name: listing.name,
       oauth: listing.oauth,
-      ...listing.state === undefined ? {} : { connection: { ...listing.state } },
+      ...listing.state === undefined ? {} : {
+        connection: {
+          ...listing.state,
+          ...listing.state.lastError === undefined ? {} : { lastError: hideTextSecrets(listing.state.lastError) },
+        },
+      },
       ...entry === undefined ? {} : { entryId: entry.options.id },
       removable: entry !== undefined && editor?.describe(entry).profileOwned === true,
     }

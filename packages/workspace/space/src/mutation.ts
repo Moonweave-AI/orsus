@@ -1,4 +1,4 @@
-/** Optimistic revisions for complete page metadata and body pointers. @module dsh-space/mutation */
+/** Optimistic revisions for complete page metadata and body pointers. @module orsus-space/mutation */
 
 import { createHash } from 'node:crypto'
 import type { PageRecord } from './spec.ts'

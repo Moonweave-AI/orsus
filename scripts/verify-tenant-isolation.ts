@@ -7,9 +7,10 @@
  * @module scripts/verify-tenant-isolation
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isTypeScriptSource, walkFiles } from './walk-files.ts'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 
@@ -43,18 +44,6 @@ const PARTITIONED_PACKAGES: readonly {
 ]
 
 const DIRECT_UNSCOPED_TABLE_OP_RE = /\b(?:domain|tx|source)\.table\(\s*['"]([a-z0-9_]+)['"]\s*\)\.(get|put|delete)\(\s*([^,)]+)/gu
-
-function walkTsFiles(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  const out: string[] = []
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry)
-    const st = statSync(full)
-    if (st.isDirectory()) out.push(...walkTsFiles(full))
-    else if (entry.endsWith('.ts') && !entry.endsWith('.d.ts')) out.push(full)
-  }
-  return out
-}
 
 /**
  * Check one TypeScript source file for forbidden `spaceId === undefined ||` wildcard bypasses.
@@ -124,7 +113,7 @@ export function verifyTenantIsolation(root = ROOT): TenantIsolationViolation[] {
   if (existsSync(expRoot)) {
     for (const pkg of readdirSync(expRoot)) {
       const srcDir = join(expRoot, pkg, 'src')
-      for (const filePath of walkTsFiles(srcDir)) {
+      for (const filePath of walkFiles(srcDir, isTypeScriptSource)) {
         const rel = relative(root, filePath).replaceAll('\\', '/')
         const source = readFileSync(filePath, 'utf8')
         violations.push(...checkSpaceWildcardSource(source, rel))
@@ -134,7 +123,7 @@ export function verifyTenantIsolation(root = ROOT): TenantIsolationViolation[] {
 
   for (const pkg of PARTITIONED_PACKAGES) {
     const absDir = join(root, pkg.dir)
-    for (const filePath of walkTsFiles(absDir)) {
+    for (const filePath of walkFiles(absDir, isTypeScriptSource)) {
       const rel = relative(root, filePath).replaceAll('\\', '/')
       if (rel.endsWith('/schema.ts')) continue
       const source = readFileSync(filePath, 'utf8')

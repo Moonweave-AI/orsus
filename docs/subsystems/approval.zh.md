@@ -2,7 +2,7 @@
 
 [English](approval.md) | 中文
 
-[dsh-user-approval](../../packages/interaction/user-approval) 的用户审批 seam 回答一个问题：这个具体操作是否可以继续？它拥有共享的请求/结果词汇、`ctx.approval` 分发服务、`approval/request` 应答者 waterfall（瀑布式事件）、仅记录日志的审计事件对，以及按会话的 `ask`/`never` 策略。UI 通道可以提供人类应答者；[ACP（Agent Client Protocol）自动化桥接层](../../packages/acp/acp)为其拥有的 agent（智能体）提供一次性机器决策。调用方如 [dsh-tools](../../packages/core/tools) 和 [dsh-tool-bash](../../packages/shell/tool-bash) 消费闭合的结果，除非结果为 `allowed-once`，否则一律拒绝。
+[orsus-user-approval](../../packages/interaction/user-approval) 的用户审批 seam 回答一个问题：这个具体操作是否可以继续？它拥有共享的请求/结果词汇、`ctx.approval` 分发服务、`approval/request` 应答者 waterfall（瀑布式事件）、仅记录日志的审计事件对，以及按会话的 `ask`/`never` 策略。UI 通道可以提供人类应答者；[ACP（Agent Client Protocol）自动化桥接层](../../packages/acp/acp)为其拥有的 agent（智能体）提供一次性机器决策。调用方如 [orsus-tools](../../packages/core/tools) 和 [orsus-tool-bash](../../packages/shell/tool-bash) 消费闭合的结果，除非结果为 `allowed-once`，否则一律拒绝。
 
 源码：[`packages/interaction/user-approval/src/index.ts`](../../packages/interaction/user-approval/src/index.ts)
 
@@ -194,6 +194,22 @@ async requestWithDecision( req: ApprovalRequest, ): Promise<{ readonly outcome: 
  * @returns `'once'`, `'session'`, or `'always'`, or `undefined` when no scope was reported.
  */
 decisionScopeOf(req: ApprovalRequestEvent): ApprovalDecisionScope | undefined
+
+/**
+ * Read who or what an answerer reported as deciding `req`, for a caller that stores a lasting choice made on it.
+ * @param req - the request object passed to {@link request} or received by an answerer.
+ * @returns the reported origin, or `undefined` when no answerer reported one.
+ */
+originOf(req: ApprovalRequestEvent): ApprovalDecisionOrigin | undefined
+
+/**
+ * Report which person answers a pending request in the conversation. The Host calls this when it admits the answer,
+ * because only the connection knows who is calling; the answer itself settles the request afterwards.
+ * @param requestId - identifier of the pending request.
+ * @param by - principal id of the answering person.
+ * @returns false when no such request is pending.
+ */
+noteAnsweringPerson(requestId: ApprovalRequestId, by: string): boolean
 
 /**
  * Report who or what decided a pending request. An answerer calls this with the request it received, before it
@@ -394,6 +410,14 @@ markAllRead(principal: PrincipalId, section?: string): Promise<number>
  * @returns disposer that removes the policy.
  */
 registerApproverPolicy(policy: InboxApproverPolicy): () => void
+
+/**
+ * Add a source that names the one person who may approve an item. That person decides the item like an approver.
+ * Everybody else, approvers included, may only reject it and is refused with `InboxDecisionForbidden` otherwise.
+ * @param owner - returns the person, or undefined when the item is not its own.
+ * @returns disposer that removes the source.
+ */
+registerApprovalOwner(owner: InboxApprovalOwner): () => void
 
 /**
  * Move an open item into or out of one human recipient's Later queue.

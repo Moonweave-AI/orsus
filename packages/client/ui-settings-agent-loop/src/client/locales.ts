@@ -5,18 +5,19 @@ import type { SettingsFormLabels } from '@moonweaveai/orsus-client-ui-primitives
 /** Locale keys the page renders. */
 export type AgentLoopSettingsLocaleKey =
   | 'title' | 'description' | 'maxParallel' | 'maxParallelHint'
-  | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
+  | 'overridden' | 'reset' | 'readOnly' | 'unavailable' | 'unavailableTitle'
   | 'save' | 'saving' | 'saveFailed' | 'invalidNumber'
 
 /** English copy. */
 export const en: Record<AgentLoopSettingsLocaleKey, string> = {
   title: 'Agent loop',
   description: 'Control how the Agent dispatches tool calls.',
-  maxParallel: 'Parallel tool calls',
-  maxParallelHint: 'Upper bound on parallel-safe calls running at once within one step.',
+  maxParallel: 'Tools at once',
+  maxParallelHint: 'How many tool calls can run at the same time in one step.',
   overridden: 'Overridden',
   reset: 'Reset to default',
   readOnly: 'This deployment stores settings read-only.',
+  unavailableTitle: 'These settings are not available',
   unavailable: 'This plugin is not loaded, so it cannot be configured right now.',
   save: 'Save',
   saving: 'Saving…',
@@ -28,11 +29,12 @@ export const en: Record<AgentLoopSettingsLocaleKey, string> = {
 export const zh: Record<AgentLoopSettingsLocaleKey, string> = {
   title: 'Agent 循环',
   description: '控制 Agent 派发工具调用的方式。',
-  maxParallel: '并行工具调用数',
-  maxParallelHint: '同一步内最多同时运行多少个可并行的调用。',
+  maxParallel: '同时运行的工具数',
+  maxParallelHint: '一步里最多同时运行几个工具调用。',
   overridden: '已覆盖',
   reset: '恢复默认',
   readOnly: '本部署的设置为只读。',
+  unavailableTitle: '这些设置暂时不可用',
   unavailable: '该插件当前未加载，暂时无法配置。',
   save: '保存',
   saving: '保存中…',
@@ -46,5 +48,8 @@ export const zh: Record<AgentLoopSettingsLocaleKey, string> = {
  * @returns the labels the shared settings form renders.
  */
 export function formLabels(t: (key: AgentLoopSettingsLocaleKey) => string): SettingsFormLabels {
-  return { unavailable: t('unavailable'), readOnly: t('readOnly'), saveFailed: t('saveFailed'), save: t('save'), saving: t('saving') }
+  return {
+    unavailableTitle: t('unavailableTitle'), unavailable: t('unavailable'), readOnly: t('readOnly'),
+    saveFailed: t('saveFailed'), save: t('save'), saving: t('saving'),
+  }
 }

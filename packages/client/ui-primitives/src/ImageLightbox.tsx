@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
+import { isHtmlElement, useOverlayDocument, windowOf } from './overlay-document.ts'
 import css from './ImageLightbox.module.css'
 
 /** Lightbox strings the owner resolves from its own locale namespace. */
@@ -32,17 +33,20 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
+  const overlayDocument = useOverlayDocument()
 
   useEffect(() => {
-    restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const view = windowOf(closeRef.current)
+    const active = view.document.activeElement
+    restoreRef.current = isHtmlElement(active) ? active : null
     closeRef.current?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') { event.stopPropagation(); onClose() }
       if (event.key === 'Tab') { event.preventDefault(); closeRef.current?.focus() }
     }
-    window.addEventListener('keydown', onKeyDown, true)
+    view.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('keydown', onKeyDown, true)
+      view.removeEventListener('keydown', onKeyDown, true)
       restoreRef.current?.focus()
     }
   }, [onClose])
@@ -62,6 +66,6 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
         </button>
       </div>
     </div>,
-    document.body,
+    (overlayDocument ?? document).body,
   )
 }

@@ -22,7 +22,7 @@ describe('OrsusUploadIndex', () => {
   })
 
   it('isolates API-key namespaces and reuses only records above the refresh margin', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const first = orsusFileScope('https://api.deepseek.com', 'first-key')
@@ -44,7 +44,7 @@ describe('OrsusUploadIndex', () => {
   })
 
   it('keeps a reusable cross-process winner and removes only an exact generation', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const scope = orsusFileScope('https://api.deepseek.com', 'key')
@@ -63,7 +63,7 @@ describe('OrsusUploadIndex', () => {
   })
 
   it('removes several exact generations in one update and keeps unlisted mappings', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const scope = orsusFileScope('https://api.deepseek.com', 'key')
@@ -87,7 +87,7 @@ describe('OrsusUploadIndex', () => {
   })
 
   it('treats a corrupt upload cache as empty and repairs it on the next commit', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const path = join(dir, 'index.json')
     await writeFile(path, '{bad', 'utf8')
@@ -160,7 +160,7 @@ describe('OrsusUploadIndex', () => {
       fileId: 'file-api-one', bytes: 3, createdAt: 1, expiresAt: 1.5,
     })}]}`,
   ])('treats an invalid persisted index as empty %#', async (text) => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const path = join(dir, 'index.json')
     await writeFile(path, text, 'utf8')
@@ -171,7 +171,7 @@ describe('OrsusUploadIndex', () => {
   })
 
   it('rejects duplicate persisted mappings as a corrupt cache', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const path = join(dir, 'index.json')
     const scope = orsusFileScope('https://api.deepseek.com', 'key')
@@ -185,7 +185,7 @@ describe('OrsusUploadIndex', () => {
   })
 
   it('drops expired records on commit and clears only the selected namespace', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const index = new OrsusUploadIndex(join(dir, 'index.json'))
     const first = orsusFileScope('https://api.deepseek.com', 'first')
@@ -206,7 +206,7 @@ describe('OrsusUploadIndex', () => {
   })
 
   it('propagates non-cache filesystem read failures', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-index-'))
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-upload-index-'))
     roots.push(dir)
     const path = join(dir, 'directory')
     await mkdir(path)

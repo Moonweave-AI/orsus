@@ -76,10 +76,60 @@ describe('unary calls', () => {
 })
 
 describe('change stream', () => {
+  it('confirms the subscription before delivering a change committed during the initial read', async () => {
+    const { controller, domain, owner, human, space } = await fixture()
+    const ended = new AbortController()
+    const stream = controller.watch(ended.signal)[Symbol.asyncIterator]()
+    try {
+      const first = stream.next()
+      await expect(controller.query({ kind: 'note' }, ended.signal)).resolves.toMatchObject({ items: [] })
+      await domain.act('note.write', { id: 'during-read', text: 'visible' }, human(owner))
+      expect(await first).toEqual({ done: false, value: { spaceId: space.id, epoch: '', seq: 0, patches: [] } })
+      expect(await stream.next()).toMatchObject({ done: false, value: {
+        seq: 1, patches: [{ id: 'during-read', op: 'put', value: { text: 'visible' } }],
+      } })
+    } finally {
+      ended.abort()
+      await stream.return?.()
+    }
+  })
+
+  it('releases its listeners when the call is cancelled after the confirmation, and numbers each subscription from 1', async () => {
+    const { controller, domain, owner, human } = await fixture()
+    const stops: Array<ReturnType<typeof vi.fn>> = []
+    const watch = domain.watch.bind(domain)
+    vi.spyOn(domain, 'watch').mockImplementation((listener) => {
+      const stop = vi.fn(watch(listener))
+      stops.push(stop)
+      return stop
+    })
+    const first = new AbortController()
+    const stream = controller.watch(first.signal)[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toMatchObject({ seq: 0, epoch: '', patches: [] })
+    const waiting = stream.next()
+    first.abort()
+    expect(await waiting).toEqual({ done: true, value: undefined })
+    expect(stops[0]).toHaveBeenCalledTimes(1)
+    await domain.act('note.write', { id: 'after-cancel', text: 'unseen' }, human(owner))
+
+    const second = new AbortController()
+    const again = controller.watch(second.signal)[Symbol.asyncIterator]()
+    try {
+      expect((await again.next()).value).toMatchObject({ seq: 0 })
+      const next = again.next()
+      await domain.act('note.write', { id: 'resubscribed', text: 'seen' }, human(owner))
+      expect(await next).toMatchObject({ value: { seq: 1, patches: [{ id: 'resubscribed' }] } })
+    } finally {
+      second.abort()
+      await again.return?.()
+    }
+  })
+
   it('streams batches of the caller\'s Space with each entity as the caller may read it', async () => {
     const { controller, domain, owner, human, stranger, other, space } = await fixture()
     const ended = new AbortController()
     const stream = controller.watch(ended.signal)[Symbol.asyncIterator]()
+    await stream.next()
     const first = stream.next()
     await domain.act('label.create', { name: 'x', id: 'l1' }, human(stranger, other.id))
     await domain.act('note.write', { id: 'shown', text: 'visible' }, human(owner))
@@ -89,6 +139,11 @@ describe('change stream', () => {
     const second = stream.next()
     await domain.act('note.drop', { id: 'shown' }, human(owner))
     expect(((await second).value as WorkspaceChange).patches).toEqual([{ kind: 'note', id: 'shown', rev: 2, op: 'drop' }])
+    const third = stream.next()
+    // Nothing is sent for an entity this caller cannot read, unless the change took the right to read it away.
+    domain.announce(space.id, [{ kind: 'note', id: EntityId('hidden'), rev: 3, op: 'put' }])
+    domain.announce(space.id, [{ kind: 'note', id: EntityId('withdrawn'), rev: 4, op: 'put', access: true }])
+    expect(((await third).value as WorkspaceChange).patches).toEqual([{ kind: 'note', id: 'withdrawn', rev: 4, op: 'drop' }])
     const last = stream.next()
     ended.abort()
     expect((await last).done).toBe(true)
@@ -97,6 +152,7 @@ describe('change stream', () => {
   it('drops patches the caller may not read, including kinds without an owner', async () => {
     const { controller, domain, owner, human } = await fixture()
     const stream = controller.watch(new AbortController().signal)[Symbol.asyncIterator]()
+    await stream.next()
     const next = stream.next()
     const get = vi.spyOn(domain, 'get').mockReturnValueOnce(undefined)
     await domain.act('note.write', { id: 'hidden', text: 'secret' }, human(owner))
@@ -116,12 +172,15 @@ describe('change stream', () => {
   it('ends when the member loses access, and rethrows read failures', async () => {
     const { controller, domain, owner, human, peer } = await fixture()
     const stream = controller.watch(new AbortController().signal)[Symbol.asyncIterator]()
+    await stream.next()
     const ends = stream.next()
     peer.member = undefined
     await domain.act('label.create', { name: 'n', id: 'l11' }, human(owner))
     expect((await ends).done).toBe(true)
     const again = await fixture()
-    const failing = again.controller.watch(new AbortController().signal)[Symbol.asyncIterator]().next()
+    const failedStream = again.controller.watch(new AbortController().signal)[Symbol.asyncIterator]()
+    await failedStream.next()
+    const failing = failedStream.next()
     vi.spyOn(again.domain, 'get').mockImplementation(() => { throw new Error('read failed') })
     await again.domain.act('label.create', { name: 'l', id: 'boom' }, again.human(again.owner))
     await expect(failing).rejects.toThrow('read failed')

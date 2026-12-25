@@ -269,16 +269,7 @@ export class RemoteHelperService extends Service {
     const normalized = name.trim()
     if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
     if (this.connections.has(normalized)) throw new Error(`Remote-helper connection "${normalized}" is already registered`)
-    const dispose = this.ctx.effect(() => {
-      this.connections.set(normalized, connection)
-      return () => {
-        if (this.connections.get(normalized) !== connection) return
-        this.connections.delete(normalized)
-        this.notifyConnectionChange(normalized)
-      }
-    })
-    this.notifyConnectionChange(normalized)
-    return dispose
+    return this.publishConnection(normalized, connection)
   }
 
   /**
@@ -292,15 +283,20 @@ export class RemoteHelperService extends Service {
   replaceConnection(name: string, connection: RemoteHelperConnection): () => Promise<void> {
     const normalized = name.trim()
     if (normalized.length === 0) throw new Error('Remote-helper connection name must be non-empty')
+    return this.publishConnection(normalized, connection)
+  }
+
+  /** Map `name` to `connection` until disposed; a disposer never removes a later replacement. */
+  private publishConnection(name: string, connection: RemoteHelperConnection): () => Promise<void> {
     const dispose = this.ctx.effect(() => {
-      this.connections.set(normalized, connection)
+      this.connections.set(name, connection)
       return () => {
-        if (this.connections.get(normalized) !== connection) return
-        this.connections.delete(normalized)
-        this.notifyConnectionChange(normalized)
+        if (this.connections.get(name) !== connection) return
+        this.connections.delete(name)
+        this.notifyConnectionChange(name)
       }
     })
-    this.notifyConnectionChange(normalized)
+    this.notifyConnectionChange(name)
     return dispose
   }
 

@@ -131,6 +131,23 @@ describe('EnvironmentTakeover', () => {
     })
   })
 
+  it('lets an attached view claim a page sign-in, but not a Desktop tab sign-in', async () => {
+    await mount({ allowHostBrowser: true })
+    const page = agentOf('s-page')
+    places.set(page.agent, { isolation: 'same-world', display: 'none' })
+    const record = service.start(page.agent, 'browser', undefined, { reason: 'signin' })
+    expect(service.view(page.agent.id)).toMatchObject({ signin: true, claimable: true })
+    const viewId = brandString<ViewId>('view-page')
+    expect(service.start(page.agent, 'browser', viewId)).toBe(record)
+
+    const tab = agentOf('s-native')
+    places.set(tab.agent, { isolation: 'same-world', display: 'none' })
+    service.start(tab.agent, 'browser', undefined, { target: 'tab', reason: 'signin' })
+    expect(service.view(tab.agent.id)).not.toHaveProperty('signin')
+    expect(service.view(tab.agent.id)).not.toHaveProperty('claimable')
+    expect(() => service.start(tab.agent, 'browser', viewId)).toThrow()
+  })
+
   it('tells start listeners about the new takeover, survives one that throws, and stops after disposal', () => {
     const seen: unknown[] = []
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})

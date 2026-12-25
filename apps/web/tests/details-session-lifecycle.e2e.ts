@@ -22,6 +22,19 @@ const SEED_FIXTURE = fileURLToPath(new URL('../../../snapshots/web/seeded-histor
 const PROMPT = 'Reply with the single word LIGHTHOUSE and stop.'
 const MODE = webSnapshotMode()
 
+/** Open a New tab page through the strip's add menu. */
+async function openNewTab(page: Page, add: Locator): Promise<void> {
+  await add.click()
+  await page.locator('[data-sidebar-right-add="guide"]').click()
+}
+
+/** Split a pane through the add menu; the new pane holds a New tab page. */
+async function splitPane(page: Page, scope: Locator): Promise<void> {
+  await scope.locator('[data-dockkit-add-tab]').first().click()
+  await page.locator('[data-sidebar-right-add-split]').click()
+  await page.locator('[data-sidebar-right-add="guide"]').click()
+}
+
 /** Last AppFrame grid track in CSS pixels. */
 async function detailsTrack(page: Page): Promise<number> {
   return await appFrame(page).evaluate((element) => {
@@ -82,7 +95,10 @@ async function paneSnapshot(page: Page) {
     .sort((left, right) => Number(left.getAttribute('data-dockkit-column')) - Number(right.getAttribute('data-dockkit-column')))
     .map(pane => ({
       active: pane.hasAttribute('data-dockkit-pane-active'),
-      tabs: [...pane.querySelectorAll('[data-dockkit-tab]')].map(tab => ({
+      // One tab strip stands over the split panes; each chip names the pane that owns it.
+      tabs: [...document.querySelectorAll(
+        `[data-rightbar-col] [data-dockkit-tab][data-dockkit-pane-of="${pane.getAttribute('data-dockkit-pane') ?? ''}"]`,
+      )].map(tab => ({
         title: tab.querySelector('[data-dockkit-tab-title]')?.textContent?.trim(),
         selected: tab.getAttribute('aria-selected') === 'true',
       })),
@@ -105,7 +121,9 @@ async function sidebarSnapshot(page: Page) {
     return {
       viewport: [window.innerWidth, window.innerHeight],
       columns: getComputedStyle(frame).gridTemplateColumns.split(' ').map(value => Math.round(Number.parseFloat(value))),
-      columnTransition: getComputedStyle(frame).transitionProperty,
+      // An element with no transition rule computes `all` over 0s, which eases nothing.
+      columnTransition: getComputedStyle(frame).transitionDuration.split(', ').every(value => value === '0s')
+        ? 'none' : getComputedStyle(frame).transitionProperty,
       expanded,
       mode: panel.getAttribute('data-sidebar-right-panel'),
       panelContentWidth: expanded ? Math.round(Number.parseFloat(style.width)) : 0,
@@ -113,7 +131,7 @@ async function sidebarSnapshot(page: Page) {
       coversViewport: expanded && rect.x === 0 && rect.y === 0
         && Math.round(rect.width) === window.innerWidth && Math.round(rect.height) === window.innerHeight,
       resizeHandleWidth: handle === null ? 0 : Math.round(handle.getBoundingClientRect().width),
-      expandedDirectories: [...panel.querySelectorAll('[data-files-entry="directory"] > button[aria-expanded="true"]')]
+      expandedDirectories: [...panel.querySelectorAll('[data-tree-type="directory"][aria-expanded="true"]')]
         .map(button => button.textContent?.trim()),
     }
   })
@@ -144,7 +162,12 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
   beforeAll(async () => {
     const fixture = await readFile(FIXTURE, 'utf8')
     expect(fixtureUserPrompts(fixture)).toEqual([PROMPT])
-    scaffold = await launchWebScaffold({ replayFixture: FIXTURE, paceMs: 5, compareReplaySession: false })
+    // The organization bundle's Files tool, which also supplies the New tab page.
+    scaffold = await launchWebScaffold({
+      replayFixture: FIXTURE, paceMs: 5, compareReplaySession: false,
+      extraInstallAnchors: [fileURLToPath(new URL('../../../packages/experimental/org-system-profile/package.json', import.meta.url))],
+      extraOverlayPath: fileURLToPath(new URL('./fixtures/workspace-files.patch.yml', import.meta.url)),
+    })
     await seedSession(scaffold, await readFile(SEED_FIXTURE, 'utf8'), 'details-session-lifecycle-seed')
     scaffold.ctx.on('session/event', (_session, event) => { sessionEvents.push(event.type) })
     browser = await chromium.launch()
@@ -152,7 +175,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await appFrame(page).waitFor({ timeout: 30_000 })
-    expect(await page.locator('[data-sidebar-right-expand]').count()).toBe(0)
+    expect(await page.locator('[data-sidebar-right-open]').count()).toBe(0)
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
   }, 120_000)
 
@@ -164,7 +187,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     }
   })
 
-  it('retains each Session sidebar and applies normal, fullscreen, and capacity-close geometry', async () => {
+  it('retains each Session sidebar and applies normal, expanded, and narrow-column geometry', async () => {
     onTestFailed(async () => {
       await mkdir(SHOT_DIR, { recursive: true })
       await saveFailureShot(page, `screenshots/0907-sidebar-rules/details-session-lifecycle-${MODE}-${process.pid}`)
@@ -172,41 +195,45 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     const blankColumn = page.locator('[data-rightbar-col]')
     const workspace = join(scaffold.workspaceCwd, 'workspace')
     await writeFile(join(workspace, 'before-chat.md'), '# Before the first message\n\nWorkspace preview is available.\n')
-    await page.locator('[data-sidebar-right-expand]').waitFor({ state: 'visible' })
+    await page.locator('[data-sidebar-right-toggle][aria-expanded="false"]').waitFor({ state: 'visible' })
     await page.screenshot({ path: join(SHOT_DIR, `blank-collapsed-${MODE}-${process.pid}.png`), fullPage: true })
-    await page.locator('[data-sidebar-right-expand]').click()
-    await blankColumn.locator('[data-sidebar-right-guide-entry="files"]').click()
-    await blankColumn.locator('[data-files-entry="file"]').getByRole('button', { name: 'before-chat.md', exact: true }).click()
-    await blankColumn.getByText('Workspace preview is available.', { exact: true }).waitFor()
+    await page.locator('[data-sidebar-right-toggle]').click()
+    await blankColumn.locator('[data-workbench-launcher="files"]').click()
+    await blankColumn.locator('[data-tree-path="before-chat.md"]').click()
+    // A text file opens in the Files tool's own editor, beside the tree.
+    const editor = blankColumn.locator('[data-workbench-file-editor]')
+    const expectFileShown = async (): Promise<void> => {
+      await editor.waitFor()
+      await expect.poll(() => editor.inputValue()).toContain('# Before the first message\n\nWorkspace preview is available.')
+    }
+    await expectFileShown()
     await page.getByText('What should we work on?', { exact: false }).waitFor()
     const blankPanes = await paneSnapshot(page)
-    expect(blankPanes.map(pane => pane.tabs.map(tab => tab.title))).toEqual([['Files', 'before-chat.md']])
+    expect(blankPanes.map(pane => pane.tabs.map(tab => tab.title))).toEqual([['Files']])
     await page.screenshot({ path: join(SHOT_DIR, `blank-preview-${MODE}-${process.pid}.png`), fullPage: true })
 
     const blankViewport = page.viewportSize()!
     try {
-      await blankColumn.locator('[data-sidebar-right-toggle]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await blankColumn.locator('[data-dockkit-pane]').first().waitFor({ state: 'hidden' })
-      await page.setViewportSize({ width: 767, height: blankViewport.height })
-      await expect.poll(() => columns(page)).toEqual([56, 711, 0])
-      await page.locator('[data-sidebar-right-expand]').click()
-      // The fullscreen shell keeps its viewport box while its docked content closes.
+      await page.setViewportSize({ width: 390, height: blankViewport.height })
+      await expect.poll(() => columns(page)).toEqual([0, 390, 0])
+      await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(() => blankColumn.locator('[data-sidebar-right-open]').count()).toBe(1)
       await expect.poll(() => blankColumn.locator('[data-dockkit-host="dock"]:not([hidden])').evaluate(element => getComputedStyle(element).transform))
         .toBe('none')
-      await expect.poll(() => blankColumn.locator('[data-sidebar-right-panel]').boundingBox())
-        .toEqual({ x: 0, y: 0, width: 767, height: blankViewport.height })
-      await blankColumn.getByText('Workspace preview is available.', { exact: true }).waitFor()
-      await blankColumn.locator('[data-sidebar-right-toggle]').click()
+      await expect.poll(() => blankColumn.locator('[data-sidebar-right-panel]').getAttribute('data-sidebar-right-panel'))
+        .toBe('bottom')
+      await expectFileShown()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await blankColumn.locator('[data-dockkit-pane]').first().waitFor({ state: 'hidden' })
     } finally {
       await page.setViewportSize(blankViewport)
     }
-    await expect.poll(() => columns(page)).toEqual([280, blankViewport.width - 280, 0])
-    await page.locator('[data-sidebar-right-expand]').click()
-    await blankColumn.locator('[data-dockkit-add-tab]').click()
-    await blankColumn.locator('[data-sidebar-right-guide-entry="terminal"]')
-      .getByRole('button', { name: /^New terminal/u }).click()
+    await expect.poll(() => columns(page)).toEqual([284, blankViewport.width - 284, 0])
+    await page.locator('[data-sidebar-right-toggle]').click()
+    await openNewTab(page, blankColumn.locator('[data-dockkit-add-tab]'))
+    await blankColumn.locator('[data-workbench-launcher="terminal"]').click()
     const agent = scaffold.ctx.agents.list().find(agent => agent.session.header.cwd === workspace)
     if (agent === undefined) throw new Error('Blank Session has no workspace Agent')
     await expect.poll(() => scaffold.ctx.terminalController.list(agent.id).map(terminal => terminal.state)).toEqual(['running'])
@@ -224,13 +251,15 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     ])
     expect(await closed.json()).toMatchObject({ result: { ok: true } })
     expect(scaffold.ctx.terminalController.list(agent.id)).toEqual([])
-    await blankColumn.locator('[data-dockkit-tab]').filter({ hasText: 'before-chat.md' }).click()
+    await blankColumn.locator('[data-dockkit-tab]').filter({ hasText: 'Files' }).click()
+    // Coming back to the Files tab must show the file that was open in it.
+    expect.soft(await editor.isVisible(), 'open file after returning to the Files tab').toBe(true)
     await compareOrRefreshGolden(BLANK_EXPECTED, [
       '# Blank Session workspace sidebar', '',
-      '- No selected Session: expand control absent',
-      '- Selected workspace before first message: expand control visible',
-      '- Files: before-chat.md opens as a Markdown preview',
-      '- Narrow viewport: reopened preview fills the viewport',
+      '- No selected Session: the panel is closed',
+      '- Selected workspace before first message: the toggle opens the panel',
+      '- Files: before-chat.md opens in the Files editor',
+      '- Narrow viewport: the reopened file fills the viewport',
       '- Terminal: writes a file in the selected workspace before any user message or turn', '',
       `\`\`\`json\n${JSON.stringify(await paneSnapshot(page), null, 2)}\n\`\`\``,
     ].join('\n'), MODE)
@@ -242,12 +271,11 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await settled
     await page.getByText('LIGHTHOUSE', { exact: true }).waitFor({ timeout: 15_000 })
     expect(await paneSnapshot(page)).toEqual(blankPanes)
-    await blankColumn.getByText('Workspace preview is available.', { exact: true }).waitFor()
-    for (const title of ['before-chat.md', 'Files']) {
-      const tab = blankColumn.locator('[data-dockkit-tab]').filter({ hasText: title })
-      await tab.hover()
-      await tab.locator('[data-dockkit-tab-close]').click()
-    }
+    // Soft, so that the geometry and per-Session state below are still judged when the file was closed.
+    expect.soft(await editor.isVisible(), 'open file after the first turn').toBe(true)
+    const filesTab = blankColumn.locator('[data-dockkit-tab]').filter({ hasText: 'Files' })
+    await filesTab.hover()
+    await filesTab.locator('[data-dockkit-tab-close]').click()
 
     await expect.poll(() => detailsTrack(page), { timeout: 5_000 }).toBe(0)
     expect(await page.getByText('Details', { exact: true }).isVisible()).toBe(false)
@@ -277,18 +305,18 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await expect.poll(() => detailsTrack(page), { timeout: 5_000 }).toBe(0)
     expect(await page.getByText('Details', { exact: true }).isVisible()).toBe(false)
 
-    const original = page.locator('[role="treeitem"][aria-selected]').filter({ hasText: 'Reply with the single word' }).first()
+    const original = page.locator('[data-row-key^="session:"] > [role="button"]').filter({ hasText: 'Reply with the single word' }).first()
     await original.click()
     await page.getByText('LIGHTHOUSE', { exact: true }).waitFor({ timeout: 15_000 })
     await expect.poll(() => detailsTrack(page), { timeout: 5_000 }).toBe(0)
     expect(await page.getByText('Details', { exact: true }).isVisible()).toBe(false)
 
     const ungrouped = page.getByText('Ungrouped', { exact: true })
-    const ungroupedRow = ungrouped.locator('..').locator('..')
+    const ungroupedRow = ungrouped.locator('..')
     if (await ungroupedRow.getAttribute('aria-expanded') !== 'true') await ungrouped.click()
     await expect.poll(() => ungroupedRow.getAttribute('aria-expanded')).toBe('true')
     // A cold Session's row may still show its cwd until its history loads.
-    const seeded = ungroupedRow.locator('..').locator('[role="treeitem"][aria-selected]')
+    const seeded = ungroupedRow.locator('..').locator('..').locator('[data-row-key^="session:"] > [role="button"]')
     await expect.poll(() => seeded.count()).toBe(1)
     await seeded.click()
     await page.getByText('DONE', { exact: true }).waitFor({ timeout: 15_000 })
@@ -299,27 +327,29 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     const column = page.locator('[data-rightbar-col]')
     const panel = column.locator('[data-sidebar-right-panel]')
     const panes = column.locator('[data-dockkit-pane]')
-    const normalWidth = Math.round(viewport.width * 0.45)
-    const normalColumns = [280, viewport.width - 280 - normalWidth, normalWidth]
+    // The panel's default width; the frame's track adds the 8px inset beside it.
+    const normalWidth = 408
+    const normalColumns = [284, viewport.width - 284 - normalWidth - 8, normalWidth + 8]
+    const expandedColumns = [284, 368, viewport.width - 284 - 368]
     const checkpoints: string[] = ['# Recorded-session Sidebar states']
     const checkpoint = async (label: string): Promise<void> => {
       checkpoints.push(`## ${label}\n\n\`\`\`json\n${JSON.stringify(await sidebarSnapshot(page), null, 2)}\n\`\`\``)
     }
     const select = async (row: Locator, reply: string): Promise<void> => {
       await row.click()
-      await expect.poll(() => row.getAttribute('aria-selected')).toBe('true')
+      await expect.poll(() => row.getAttribute('aria-current')).toBe('page')
       await page.getByText(reply, { exact: true }).waitFor({ timeout: 15_000 })
     }
-    const open = async (): Promise<void> => {
-      await page.locator('[data-sidebar-right-expand]').click()
+    const open = async (expected: number[] = normalColumns): Promise<void> => {
+      await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(() => column.locator('[data-sidebar-right-open]').count()).toBe(1)
-      await expect.poll(() => columns(page)).toEqual(normalColumns)
-      // The panel's slide completes independently of the frame's grid tracks.
+      await expect.poll(() => columns(page)).toEqual(expected)
+      // The panel takes its place without a slide.
       await expect.poll(() => panel.evaluate(element => getComputedStyle(element).transform))
         .toBe('none')
     }
     const close = async (): Promise<void> => {
-      await column.locator('[data-sidebar-right-toggle]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(() => column.locator('[data-sidebar-right-open]').count()).toBe(0)
       // Closing publishes state before the frame's grid transition finishes.
       await appFrame(page).evaluate(async (frame) => {
@@ -331,51 +361,49 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
 
     await select(original, 'LIGHTHOUSE')
     await open()
-    await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+    await column.locator('[data-workbench-launcher="files"]').click()
     // Pane borders stay inside the grid width; the shared panel owns no border.
     await expect.poll(() => sidebarSnapshot(page), { timeout: 5_000 })
-      .toMatchObject({ mode: 'push', panelContentWidth: normalWidth, panelOuterWidth: normalWidth, resizeHandleWidth: 8 })
+      .toMatchObject({ mode: 'push', panelContentWidth: normalWidth, panelOuterWidth: normalWidth, resizeHandleWidth: 7 })
     await expect.poll(async () => ({
-      filesVisible: await column.locator('[data-files-state="tree"]').isVisible(),
+      filesVisible: await column.locator('[data-workbench-files] [data-tree-path]').first().isVisible(),
       errors: tripwire.pageErrors,
     })).toEqual({ filesVisible: true, errors: [] })
-    await column.locator('[data-dockkit-add-tab]').click()
-    const split = column.locator('[data-dockkit-split-button]').first()
-    await expect.poll(() => split.isDisabled()).toBe(false)
-    await split.click()
+    await openNewTab(page, column.locator('[data-dockkit-add-tab]'))
+    await splitPane(page, column)
     await expect.poll(() => panes.count()).toBe(2)
-    await paneAt(column, 1).locator('[data-sidebar-right-guide-entry="files"]').click()
-    await paneAt(column, 0).locator('[data-dockkit-tab]').filter({ hasText: 'Files' }).click()
-    await expect.poll(() => paneAt(column, 0).locator('[data-files-state="tree"]').count()).toBe(1)
+    await paneAt(column, 1).locator('[data-workbench-launcher="files"]').click()
+    const firstPane = await paneAt(column, 0).getAttribute('data-dockkit-pane')
+    await column.locator(`[data-dockkit-tab][data-dockkit-pane-of="${firstPane ?? ''}"]`).filter({ hasText: 'Files' }).click()
+    await expect.poll(() => paneAt(column, 0).locator('[data-workbench-files]').count()).toBe(1)
     const retainedA = await paneSnapshot(page)
-    expect(retainedA.map(pane => pane.tabs.map(tab => tab.title))).toEqual([['Files', 'Start'], ['Files']])
+    // Splitting from a pane that already shows a New tab moves that page into the new pane, where Files then replaces it.
+    expect(retainedA.map(pane => pane.tabs.map(tab => tab.title))).toEqual([['Files'], ['Files']])
     await checkpoint('A normal: two panes')
 
     await column.locator('[data-sidebar-right-mode="fullscreen"]').click()
-    await expect.poll(() => panel.boundingBox()).toEqual({ x: 0, y: 0, ...viewport })
-    expect(await columns(page)).toEqual(normalColumns)
-    expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'fullscreen', resizeHandleWidth: 0, coversViewport: true })
+    await expect.poll(() => columns(page)).toEqual(expandedColumns)
+    expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'push', resizeHandleWidth: 0, coversViewport: false })
     expect(await paneSnapshot(page)).toEqual(retainedA)
-    await checkpoint('A manual fullscreen: underlying columns retained')
+    await checkpoint('A expanded: Conversation column at 368px')
 
-    // Closing the fullscreen panel exposes Session navigation without changing
-    // its manual mode; reopening after the round trip must restore that mode.
+    // Closing the expanded panel keeps its expanded mode; reopening after the
+    // round trip must restore that mode.
     await close()
     expect((await sidebarSnapshot(page)).columnTransition).toBe('none')
-    await checkpoint('A closed with manual fullscreen retained')
+    await checkpoint('A closed with the expanded mode retained')
     await select(seeded, 'DONE')
     await expect.poll(() => detailsTrack(page)).toBe(0)
     await open()
-    expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('push')
-    await column.locator('[data-sidebar-right-guide-entry="files"]').click()
-    await column.locator('[data-files-state="tree"]').waitFor({ timeout: 15_000 })
-    const workspaceDirectory = column.locator('[data-files-entry="directory"] > button').filter({ hasText: /^workspace$/ })
+    expect(await column.locator('[data-sidebar-right-mode="fullscreen"]').count()).toBe(1)
+    await column.locator('[data-workbench-launcher="files"]').click()
+    const workspaceDirectory = column.locator('[data-tree-type="directory"][data-tree-path="workspace"]')
     await workspaceDirectory.waitFor({ timeout: 15_000 })
+    // The tree opens only its first folder by itself; the child listing crosses the same Remote as the root listing.
     await workspaceDirectory.click()
     await expect.poll(() => workspaceDirectory.getAttribute('aria-expanded')).toBe('true')
-    // The child listing crosses the same Remote as the root listing above.
-    await column.locator('[data-files-row="loading"]').waitFor({ state: 'hidden', timeout: 15_000 })
-    expect(await column.locator('[data-files-row="failed"]').count()).toBe(0)
+    await column.locator('[data-tree-path^="workspace/"]').first().waitFor({ timeout: 15_000 })
+    expect(await column.locator('[data-workbench-files] [role="alert"]').count()).toBe(0)
     const retainedB = await paneSnapshot(page)
     expect(retainedB.map(pane => pane.tabs.map(tab => tab.title))).toEqual([['Files']])
     await close()
@@ -383,18 +411,17 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
 
     await select(original, 'LIGHTHOUSE')
     await expect.poll(() => detailsTrack(page)).toBe(0)
-    expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
+    expect(await column.locator('[data-sidebar-right-mode="push"]').count()).toBe(1)
     expect(await paneSnapshot(page)).toEqual(retainedA)
-    await open()
-    await expect.poll(() => panel.boundingBox()).toEqual({ x: 0, y: 0, ...viewport })
+    await open(expandedColumns)
     expect(await paneSnapshot(page)).toEqual(retainedA)
-    await checkpoint('A restored: manual fullscreen, tabs, and panes')
+    await checkpoint('A restored: expanded mode, tabs, and panes')
     await column.locator('[data-sidebar-right-mode="push"]').click()
     await expect.poll(async () => (await sidebarSnapshot(page)).panelContentWidth, { timeout: 5_000 }).toBe(normalWidth)
 
     await select(seeded, 'DONE')
     await expect.poll(() => detailsTrack(page)).toBe(0)
-    expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('push')
+    expect(await column.locator('[data-sidebar-right-mode="fullscreen"]').count()).toBe(1)
     expect(await paneSnapshot(page)).toEqual(retainedB)
     await open()
     await expect.poll(() => workspaceDirectory.getAttribute('aria-expanded')).toBe('false')
@@ -410,32 +437,31 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     try {
       await page.setViewportSize({ width: 1024, height: viewport.height })
       // Frame measurement and the grid transition can finish after setViewportSize returns.
-      await expect.poll(() => columns(page), { timeout: 5_000 }).toEqual([280, 400, 344])
+      await expect.poll(() => columns(page), { timeout: 5_000 }).toEqual([284, 388, 352])
       await dragSidebar(page, 420)
+      // The 596px Session column is below the side-by-side minimum, so the open panel takes the bottom row.
       await expect.poll(() => columns(page)).toEqual([420, 604, 0])
-      expect(await column.locator('[data-sidebar-right-open]').count()).toBe(0)
+      expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
+      expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('bottom')
       expect(await paneSnapshot(page)).toEqual(retainedA)
-      await checkpoint('A capacity-closed: wide left preference protected')
+      await checkpoint('A narrow column: panel under the Conversation')
       await page.setViewportSize(viewport)
-      await expect.poll(() => columns(page)).toEqual([420, viewport.width - 420, 0])
-      expect(await column.locator('[data-sidebar-right-open]').count()).toBe(0)
-      await checkpoint('A widened: remains closed')
+      await expect.poll(() => columns(page)).toEqual([420, viewport.width - 420 - normalWidth - 8, normalWidth + 8])
+      expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
+      await checkpoint('A widened: panel beside the Conversation')
 
-      await page.locator('[data-sidebar-right-expand]').click()
-      await expect.poll(() => columns(page)).toEqual([420, viewport.width - 420 - normalWidth, normalWidth])
-      await page.setViewportSize({ width: 767, height: viewport.height })
-      await expect.poll(() => panel.boundingBox()).toEqual({ x: 0, y: 0, width: 767, height: viewport.height })
-      await expect.poll(() => columns(page)).toEqual([56, 711, 0])
-      expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'fullscreen', resizeHandleWidth: 0, coversViewport: true })
-      await checkpoint('A automatic fullscreen at 767px')
-      await column.locator('[data-sidebar-right-mode="push"]').click()
+      await page.setViewportSize({ width: 390, height: viewport.height })
+      await expect.poll(() => columns(page)).toEqual([0, 390, 0])
+      expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'bottom', resizeHandleWidth: 0, coversViewport: false })
+      await checkpoint('A bottom row at 390px')
+      await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(() => column.locator('[data-sidebar-right-open]').count()).toBe(0)
       await page.setViewportSize(viewport)
       await expect.poll(() => columns(page)).toEqual([420, viewport.width - 420, 0])
       expect(await paneSnapshot(page)).toEqual(retainedA)
       expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('push')
       expect(await column.locator('[data-sidebar-right-open]').count()).toBe(0)
-      await checkpoint('A automatic fullscreen exited: widening does not reopen')
+      await checkpoint('A closed under the Conversation: widening does not reopen')
     } finally {
       await page.setViewportSize(viewport)
     }

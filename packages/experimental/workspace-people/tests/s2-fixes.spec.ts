@@ -24,7 +24,7 @@ describe('S2 workspace-people fixes', () => {
     const { domain, human, owner, inbox, space } = await fixture()
     const beforeRev = domain.get('person', EntityId('ask'), human(owner))?.rev ?? 0
     const item = await inbox.post({
-      kind: 'proposal',
+      kind: 'approval',
       title: 'Review release notes',
       to: [owner],
       from: { kind: 'human', principal: owner },

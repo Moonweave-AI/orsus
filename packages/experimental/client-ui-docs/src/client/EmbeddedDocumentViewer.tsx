@@ -5,12 +5,13 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/EmbeddedDocumentViewer
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import Papa from 'papaparse'
 import {
-  ChevronLeft, ChevronRight, Download, ExternalLink, FileSpreadsheet, FileText, Loader2,
-  Maximize2, Minus, Plus, Presentation,
+  Download, ExternalLink, FileSpreadsheet, FileText, Loader2, Presentation,
 } from 'lucide-react'
-import { MarkdownText, defaultIntelligentMarkdownLabels } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, MarkdownText, defaultIntelligentMarkdownLabels } from '@moonweaveai/orsus-client-ui-primitives'
+import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import type { DocsController } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import type { DocumentAssetPreview } from './types.ts'
@@ -84,12 +85,8 @@ function decodeDataUrlText(dataUrl: string): string | null {
 }
 
 function parseCsvPreviewRows(text: string, delimiter: string): readonly (readonly string[])[] {
-  return text
-    .replaceAll('\r\n', '\n')
-    .split('\n')
-    .filter(line => line.trim() !== '')
-    .slice(0, 80)
-    .map(line => line.split(delimiter).map(cell => cell.trim().replace(/^"|"$/g, '')))
+  return Papa.parse<string[]>(text, { delimiter, preview: 80, skipEmptyLines: 'greedy' }).data
+    .map(cells => cells.map(cell => cell.trim()))
 }
 
 function buildClientFallbackPreview(name: string, mime: string | undefined, resolvedUrl: string): DocumentAssetPreview | null {
@@ -133,9 +130,6 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
 
   const isPdf = isPdfDocument(name, mime, resolvedUrl || url)
   const isOffice = !isPdf && isOfficeDocument(name, mime)
-  const [page, setPage] = useState(1)
-  const [totalPages] = useState(1)
-  const [zoom, setZoom] = useState(100)
   const [activeSheet, setActiveSheet] = useState(0)
   const [preview, setPreview] = useState<DocumentAssetPreview | null>(() =>
     isPdf ? null : buildClientFallbackPreview(name, mime, resolvedUrl),
@@ -159,24 +153,23 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
       setPreview(localFallback)
       return
     }
-    const isAssetUri = /^(?:orsus|cantilune|dsh):\/\/(?:workspace\/)?doc_asset\//i.test(url)
-    if (!isAssetUri || typeof commands?.previewDocAsset !== 'function') return
+    const isAssetUri = parseEntityUri(url)?.kind === 'doc_asset'
+    if (!isAssetUri || typeof commands?.previewDocAsset !== 'function') {
+      setPreview(null)
+      return
+    }
     let cancelled = false
+    setPreview(null)
     setLoading(true)
     void commands.previewDocAsset(url).then((result) => {
-      if (!cancelled && result !== null) setPreview(result)
+      if (!cancelled) setPreview(result)
     }).finally(() => {
       if (!cancelled) setLoading(false)
     })
     return () => { cancelled = true }
   }, [commands, isPdf, mime, name, resolvedUrl, url])
 
-  const pdfIframeSrc = useMemo(() => {
-    if (!isPdf || resolvedUrl === '') return ''
-    if (resolvedUrl.startsWith('data:')) return resolvedUrl
-    const base = resolvedUrl.split('#')[0] ?? resolvedUrl
-    return `${base}#page=${page}&zoom=${zoom}&toolbar=0`
-  }, [isPdf, page, resolvedUrl, zoom])
+  const pdfIframeSrc = isPdf ? resolvedUrl : ''
 
   const startResizeHeight = (e: React.PointerEvent): void => {
     e.preventDefault()
@@ -240,7 +233,7 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
             title={t('block.download')}
             aria-label={t('block.download')}
           >
-            <Download size={13} />
+            <Download size={14} />
           </a>
         )}
         {downloadHref !== '' && !downloadHref.startsWith('data:') && (
@@ -252,7 +245,7 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
             title={t('block.embed.openOriginal')}
             aria-label={t('block.embed.openOriginal')}
           >
-            <ExternalLink size={13} />
+            <ExternalLink size={14} />
           </a>
         )}
       </div>
@@ -262,62 +255,11 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
           pdfIframeSrc === '' ? (
             <div className={css.nbMediaLoading}><Loader2 size={16} className={css.spin} /><span>{t('loading')}</span></div>
           ) : (
-            <>
-              <iframe
-                src={pdfIframeSrc}
-                title={name}
-                className={css.nbDocViewerFrame}
-                style={{ transform: zoom === 100 ? undefined : `scale(${zoom / 100})`, transformOrigin: 'top center' }}
-              />
-              <div className={css.nbPdfBar} data-pdf-controls="">
-                <button
-                  type="button"
-                  className={css.nbPdfBarBtn}
-                  disabled={page <= 1}
-                  aria-label={t('block.viewer.prevPage')}
-                  onClick={() => { setPage(p => Math.max(1, p - 1)) }}
-                >
-                  <ChevronLeft size={13} />
-                </button>
-                <span className={css.nbPdfBarText}>{t('block.viewer.pageOf', { page, total: totalPages })}</span>
-                <button
-                  type="button"
-                  className={css.nbPdfBarBtn}
-                  disabled={page >= totalPages}
-                  aria-label={t('block.viewer.nextPage')}
-                  onClick={() => { setPage(p => Math.min(totalPages, p + 1)) }}
-                >
-                  <ChevronRight size={13} />
-                </button>
-                <span className={css.nbPdfBarSep} aria-hidden="true" />
-                <button
-                  type="button"
-                  className={css.nbPdfBarBtn}
-                  aria-label={t('block.viewer.zoomOut')}
-                  onClick={() => { setZoom(z => Math.max(50, z - 15)) }}
-                >
-                  <Minus size={13} />
-                </button>
-                <span className={css.nbPdfBarText}>{`${zoom}%`}</span>
-                <button
-                  type="button"
-                  className={css.nbPdfBarBtn}
-                  aria-label={t('block.viewer.zoomIn')}
-                  onClick={() => { setZoom(z => Math.min(200, z + 15)) }}
-                >
-                  <Plus size={13} />
-                </button>
-                <button
-                  type="button"
-                  className={css.nbPdfBarBtn}
-                  aria-label={t('block.viewer.fitWidth')}
-                  title={t('block.viewer.fitWidth')}
-                  onClick={() => { setZoom(100) }}
-                >
-                  <Maximize2 size={12} />
-                </button>
-              </div>
-            </>
+            <iframe
+              src={pdfIframeSrc}
+              title={name}
+              className={css.nbDocViewerFrame}
+            />
           )
         ) : loading ? (
           <div className={css.nbMediaLoading}><Loader2 size={16} className={css.spin} /><span>{t('loading')}</span></div>
@@ -328,9 +270,8 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
                 {sheetList.length > 1 && (
                   <div className={css.nbOfficeSheetTabs} role="tablist">
                     {sheetList.map((sheet, idx) => (
-                      <button
+                      <Button variant="ghost" size="xs"
                         key={`${sheet.name}-${idx}`}
-                        type="button"
                         role="tab"
                         aria-selected={idx === activeSheet}
                         className={css.nbModeBtn}
@@ -339,7 +280,7 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
                       >
                         <FileSpreadsheet size={12} />
                         <span>{sheet.name}</span>
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
@@ -360,7 +301,7 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
                 {preview.slides.map(slide => (
                   <section key={slide.index} className={css.nbOfficeSlideCard}>
                     <div className={css.nbOfficeSlideHead}>
-                      <Presentation size={13} />
+                      <Presentation size={14} />
                       <span>{`#${slide.index}`}</span>
                     </div>
                     {slide.lines.map((line, li) => (
@@ -386,7 +327,7 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
                 )}
               </div>
             ) : (
-              <div className={css.nbMediaLoading}><FileText size={15} /><span>{t('block.viewer.emptyPreview')}</span></div>
+              <div className={css.nbMediaLoading}><FileText size={16} /><span>{t('block.viewer.emptyPreview')}</span></div>
             )}
             {preview.truncated === true && <div className={css.nbOfficeTruncated}>{t('block.viewer.truncated')}</div>}
           </div>

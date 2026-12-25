@@ -10,7 +10,7 @@ function fixture() {
   const run = { id: 42, run_attempt: 2, head_sha: 'a'.repeat(40), status: 'completed', conclusion: 'success',
     event: 'workflow_dispatch', path: '.github/workflows/macos-package.yml', repository: { full_name: 'owner/repo' } }
   const jobs = [{ name: 'package', runner_name: 'mini', conclusion: 'success' }]
-  const routes = { mini: { label: 'dsh-mini', target: 'mac-arm64' } }
+  const routes = { mini: { label: 'orsus-mini', target: 'mac-arm64' } }
   const calls: string[] = []
   const api = (path: string, paginate?: boolean) => {
     calls.push(path)
@@ -24,15 +24,15 @@ function fixture() {
 it('pins the latest successful attempt and finds the package job across pages', () => {
   const f = fixture()
   expect(selectDesktopPackage('owner/repo', { package_run_id: '42' }, f.routes, f.api))
-    .toMatchObject({ run: { run_attempt: 2 }, runnerName: 'mini', runnerLabel: 'dsh-mini' })
+    .toMatchObject({ run: { run_attempt: 2 }, runnerName: 'mini', runnerLabel: 'orsus-mini' })
   expect(f.calls).toContain('repos/owner/repo/actions/runs/42/attempts/2')
 })
 
 it('routes a Windows package through its own configured machine target', () => {
   const f = fixture()
   f.run.path = '.github/workflows/windows-package.yml'
-  const routes = { mini: { label: 'dsh-windows', target: 'win-x64' } }
-  expect(selectDesktopPackage('owner/repo', { package_run_id: '42' }, routes, f.api)).toMatchObject({ runnerLabel: 'dsh-windows' })
+  const routes = { mini: { label: 'orsus-windows', target: 'win-x64' } }
+  expect(selectDesktopPackage('owner/repo', { package_run_id: '42' }, routes, f.api)).toMatchObject({ runnerLabel: 'orsus-windows' })
   expect(() => selectDesktopPackage('owner/repo', { package_run_id: '42' }, f.routes, f.api)).toThrow(/no configured/u)
 })
 

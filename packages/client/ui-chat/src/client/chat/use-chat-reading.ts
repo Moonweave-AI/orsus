@@ -1,5 +1,6 @@
 /** Follow-tail ownership, saved-position restoration, and sampled reader movement. */
 import { useLayoutEffect, useState } from 'react'
+import { requestNextFrame } from '@moonweaveai/orsus-client-store'
 import type { ChatScrollPosition, ChatViewSlotProps } from '../contract/slots.ts'
 import type { ChatViewport, ViewportLanding, ViewportScroll } from './use-chat-viewport.ts'
 import { useScrollFollow, type ScrollFollow } from './use-scroll-follow.ts'
@@ -26,7 +27,7 @@ type PositionStore = ChatViewSlotProps['chatScroll']
 /** Owns reading policy and its cancellable sampling work, without DOM access. */
 export class ChatReading {
   private sampleTimer: number | null = null
-  private probeFrame: number | null = null
+  private cancelProbeFrame: (() => void) | null = null
   private sampled: ((sample: ReadingSample) => void) | null = null
 
   constructor(
@@ -202,9 +203,9 @@ export class ChatReading {
       this.publish({ ...this.state, initialized: true, activeTurn: this.viewport.latestTurn })
       return
     }
-    if (this.probeFrame !== null) return
+    if (this.cancelProbeFrame !== null) return
     if (typeof requestAnimationFrame !== 'function') this.probe()
-    else this.probeFrame = requestAnimationFrame(this.probe)
+    else this.cancelProbeFrame = requestNextFrame(this.probe)
   }
 
   private commit(
@@ -225,13 +226,13 @@ export class ChatReading {
 
   private cancelPending(): void {
     if (this.sampleTimer !== null) window.clearTimeout(this.sampleTimer)
-    if (this.probeFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.probeFrame)
+    this.cancelProbeFrame?.()
     this.sampleTimer = null
-    this.probeFrame = null
+    this.cancelProbeFrame = null
   }
 
   private readonly probe = (): void => {
-    this.probeFrame = null
+    this.cancelProbeFrame = null
     if (this.pending) return
     const scroll = this.viewport.readScroll()
     if (scroll === null) return

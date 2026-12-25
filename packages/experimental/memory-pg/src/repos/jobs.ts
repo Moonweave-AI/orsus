@@ -1,5 +1,6 @@
 /** Durable job queue with FOR UPDATE SKIP LOCKED claims, fenced leases, clock_timestamp() checks, and lease reaper. */
 
+import type { RetainSettlement } from '@moonweaveai/orsus-experimental-memory-math'
 import type { PoolClient } from 'pg'
 import { lockScopeStates, parsePgInt, PgConnectionManager } from '../connection.ts'
 import { ConflictError, NotFoundError, StaleLeaseError, ValidationError } from '../errors.ts'
@@ -342,13 +343,7 @@ export class JobRepository {
   async settleRetain(
     ctx: TenantContext,
     lease: ClaimedJobLease,
-    settlement:
-      | { readonly status: 'revoked' }
-      | { readonly status: 'invalid' }
-      | { readonly status: 'complete'; readonly progress?: Readonly<Record<string, unknown>> }
-      | { readonly status: 'continue'; readonly progress?: Readonly<Record<string, unknown>> }
-      | { readonly status: 'partial'; readonly progress: Readonly<Record<string, unknown>> }
-      | { readonly status: 'failed'; readonly code: string; readonly retry_delay_ms: number },
+    settlement: RetainSettlement,
   ): Promise<void> {
     await this.#conn.withTenantTransaction(ctx, async (client) => {
       const current = await lockAndAssertJobLeaseInTx(client, ctx.tenantId, lease)

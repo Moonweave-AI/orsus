@@ -9,6 +9,7 @@ import css from '../kit/kit.module.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Lock, ShieldAlert, WifiOff } from 'lucide-react'
 import { CollapsedSummary } from '../kit/shared/Focus.tsx'
+import { keyHint } from '../ShortcutKeys.tsx'
 
 export interface DecisionOption { id: string; label: string; desc?: string | undefined; recommended?: boolean | undefined; decline?: boolean | undefined }
 export type DecisionLock = { kind: 'offline' | 'denied' | 'viewer'; title: string; body: string; actions?: ReactNode | undefined }
@@ -46,7 +47,7 @@ export function DecisionPanel({ icon, kindLabel, risk, riskLabel, riskNote, fail
     const key = (e: KeyboardEvent) => {
       const c = optsRef.current; if (c.lock) return
       const tgt = e.target as HTMLElement | null
-      if (tgt?.closest('input,textarea,[contenteditable="true"]')) return
+      if (tgt?.closest('input,textarea,[contenteditable]:not([contenteditable="false"])')) return
       if (!globalKeys && !ref.current?.contains(tgt)) return
       const n = Number(e.key); const rec = c.options.find(o => o.recommended); const dec = c.options.find(o => o.decline)
       if (!e.metaKey && !e.ctrlKey && !e.altKey && n >= 1 && n <= c.options.length) { e.preventDefault(); c.onChoose(c.options[n - 1]!, { note: c.nt || undefined }) }
@@ -80,7 +81,7 @@ export function DecisionPanel({ icon, kindLabel, risk, riskLabel, riskNote, fail
           <div className={cx(css.col, css.grow)} style={{ gap: 2, minWidth: 0 }}><span className={cx(css.tUi, css.c1)}>{lock.title}</span><span className={cx(css.tUiReg, css.c2)}>{lock.body}</span>{lock.actions && <div className={css.row} style={{ gap: 8, marginTop: 8 }}>{lock.actions}</div>}</div>
         </div>
       ) : answerStyle === 'ack' ? (
-        <div className={css.dpF}>{link && <Button size="md" variant="ghost" onClick={link.onClick}>{link.label}</Button>}<span className={css.grow} />{options[0] && <Button size="md" variant="secondary" onClick={() =>{  onChoose(options[0]!) }}><span className={css.kbd}>1</span>{options[0].label}</Button>}</div>
+        <div className={css.dpF}>{link && <Button size="md" variant="ghost" className={css.dpEnd} onClick={link.onClick}>{link.label}</Button>}{options[0] && <Button size="md" variant="secondary" onClick={() =>{  onChoose(options[0]!) }}><span className={css.kbd}>1</span>{options[0].label}</Button>}</div>
       ) : answerStyle === 'list' ? (
         <div className={css.dpOpts} role="group">
           {options.map((o, k) => (
@@ -88,7 +89,7 @@ export function DecisionPanel({ icon, kindLabel, risk, riskLabel, riskNote, fail
               <span className={css.n}>{k + 1}</span>
               <span className={cx(css.col, css.grow)} style={{ gap: 1 }}><span className={cx(css.tUi, css.c1)}>{o.label}</span>{o.desc && <span className={cx(css.tCaption, css.c3)}>{o.desc}</span>}</span>
               {o.recommended && <span className={css.tCaption} style={{ color: 'var(--dsw-accent-text)' }}>{t('suggested')}</span>}
-              {o.recommended && <span className={css.kbd}>⌘↵</span>}{o.decline && <span className={css.kbd}>{t('kbdDeny')}</span>}
+              {o.recommended && <span className={css.kbd}>{keyHint('⌘↵')}</span>}{o.decline && <span className={css.kbd}>{t('kbdDeny')}</span>}
             </button>
           ))}
           {freeText && <form className={css.dpElse} onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (v) { onChoose({ id: 'text', label: v }, { text: v }); setText('') } }}><input value={text} onChange={(e) =>{  setText(e.target.value) }} placeholder={freeText.placeholder} aria-label={freeText.placeholder} /></form>}
@@ -97,7 +98,7 @@ export function DecisionPanel({ icon, kindLabel, risk, riskLabel, riskNote, fail
         <>
           {note && <label className={css.dpNoteIn}><input value={nt} onChange={(e) =>{  setNt(e.target.value) }} placeholder={note.placeholder} /></label>}
           <div className={css.dpF}>
-            {options.map((o, k) => <Button key={o.id} size="md" variant={o.recommended ? 'primary' : o.decline ? 'ghost' : 'secondary'} onClick={() =>{  onChoose(o, { note: nt || undefined }) }}><span className={css.kbd}>{o.decline ? t('kbdDeny') : o.recommended ? '⌘↵' : k + 1}</span>{o.label}</Button>)}
+            {options.map((o, k) => <Button key={o.id} size="md" variant={o.recommended ? 'primary' : o.decline ? 'ghost' : 'secondary'} className={o.decline && !o.recommended ? css.dpEnd : undefined} onClick={() =>{  onChoose(o, { note: nt || undefined }) }}><span className={cx(css.kbd, o.recommended && css.kbdPrimary)}>{o.decline ? t('kbdDeny') : o.recommended ? keyHint('⌘↵') : k + 1}</span>{o.label}</Button>)}
           </div>
         </>
       )}

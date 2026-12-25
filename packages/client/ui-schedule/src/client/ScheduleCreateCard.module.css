@@ -65,12 +65,8 @@
   height: 40px;
   border: var(--dsw-border-width) solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-12);
-  background: color-mix(in srgb, var(--dsw-static-neutral-00) 50%, transparent);
+  background: var(--dsw-bg-sunken);
   color: var(--dsw-alias-label-secondary);
-}
-
-:global(body[data-ds-dark-theme]) .leading {
-  background: color-mix(in srgb, var(--dsw-static-neutral-00) 5%, transparent);
 }
 
 .leading svg {
@@ -91,7 +87,7 @@
 .title {
   overflow: hidden;
   font-size: var(--dsw-font-size-13);
-  line-height: 20px;
+  line-height: var(--dsw-leading-13);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -101,7 +97,7 @@
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-12);
-  line-height: 16px;
+  line-height: var(--dsw-leading-12);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -112,7 +108,7 @@
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-12);
-  line-height: 20px;
+  line-height: var(--dsw-leading-12);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -132,7 +128,7 @@
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-12);
-  line-height: 16px;
+  line-height: var(--dsw-leading-12);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

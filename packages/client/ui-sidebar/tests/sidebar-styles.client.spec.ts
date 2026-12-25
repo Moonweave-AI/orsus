@@ -45,23 +45,25 @@ describe('SidebarRoot.module.css', () => {
       expect(declarations(section)?.get('flex')).toBeUndefined()
     }
     expect(declarations('.section')?.get('border-top')).toBeUndefined()
-    expect(declarations('.section')?.get('margin-top')).toBe('var(--dsw-space-3)')
+    expect(declarations('.section')?.get('margin-top')).toBeUndefined()
+    expect(declarations('.section + .section')?.get('margin-top')).toBe('var(--dsw-space-3)')
     expect(declarations('.section:empty')?.get('display')).toBe('none')
   })
 
   it('keeps navigation rows compact and signals overflow', () => {
     expect(declarations('.root')?.get('--dsw-sidebar-section-height')).toBe('calc(32px + var(--dsw-ui-density-offset, 0px))')
-    expect(declarations('.panelRow')?.get('min-height')).toBe('33px')
+    expect(declarations('.panelRow')?.get('min-height')).toBe('var(--dsw-control-h-sm)')
     expect(declarations('.panelList')?.get('scroll-snap-type')).toBeUndefined()
     // The fade sits in an @supports block that the flat declaration reader skips.
     expect(css).toMatch(/@supports \(animation-timeline: scroll\(\)\)[^}]*\.body \{[^}]*mask-image:[^}]*var\(--dsw-nav-fade\)/)
     expect(css).toContain('animation-timeline: scroll(self block);')
   })
 
-  it('reserves the reference frame gutter and insets the sidebar content', () => {
-    expect(declarations('.root')?.get('--dsw-sidebar-inline-padding')).toBe('8px')
-    expect(declarations('.body')?.get('margin-inline')).toBe('-4px')
-    expect(declarations('.body')?.get('padding-inline')).toBe('4px')
+  it('gives navigation, controls and the account row the same inline edges', () => {
+    expect(declarations('.root')?.get('--dsw-sidebar-inline-padding')).toBe('12px')
+    expect(declarations('.body')?.get('margin-inline')).toBeUndefined()
+    expect(declarations('.body')?.get('padding-inline')).toBeUndefined()
+    expect(declarations('.accountRow')?.get('padding-inline-end')).toBeUndefined()
   })
 
   it('enters the rail controls with the shared enter animation and defines no private keyframes', () => {
@@ -87,9 +89,9 @@ describe('SidebarRoot.module.css', () => {
   it('keeps the slotted brand row at the full artwork height', () => {
     expect(declarations('.brandIdentity')?.get('height')).toBe('24px')
     expect(declarations('.brandName')?.get('height')).toBe('24px')
-    expect(declarations('.brandName')?.get('line-height')).toBe('24px')
-    expect(declarations('.brandName')?.get('font-size')).toBe('16px')
-    expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('16px')
+    expect(declarations('.brandName')?.get('line-height')).toBe('var(--dsw-leading-16)')
+    expect(declarations('.brandName')?.get('font-size')).toBe('var(--dsw-font-size-16)')
+    expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('var(--dsw-font-size-16)')
     expect(declarations('.fallbackBrandName')?.get('white-space')).toBe('nowrap')
   })
 })

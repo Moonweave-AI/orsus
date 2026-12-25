@@ -29,7 +29,7 @@ async function listen(server: Server): Promise<string> {
 }
 
 beforeAll(async () => {
-  home = mkdtempSync(join(tmpdir(), 'dsh-otel-egress-'))
+  home = mkdtempSync(join(tmpdir(), 'orsus-otel-egress-'))
   previousHome = process.env.ORSUS_HOME
   process.env.ORSUS_HOME = home
   const proxy = createServer((request, response) => {

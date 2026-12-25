@@ -63,6 +63,10 @@ describe('OrgController', () => {
     expect(first).toMatchObject({ status: 'ready', online: false })
     expect(controller.source.getSnapshot()).toBe(first)
   })
+  it.each(['idle', 'connecting', 'live'])('does not call a %s stream offline', (link) => {
+    const controller = new OrgController(fakeStore(ready, link).store as never as WorkspaceStore)
+    expect(controller.source.getSnapshot().online).toBe(true)
+  })
   it('subscribes through the store', () => {
     const { store, notify } = fakeStore(ready)
     const controller = new OrgController(store as never as WorkspaceStore)
@@ -79,8 +83,10 @@ describe('OrgController', () => {
     const controller = new OrgController(store as never as WorkspaceStore)
     controller.start()
     controller.reload()
-    expect(store.load.mock.calls.map(call => (call as unknown[])[0])).toEqual(['person', 'team', 'role', 'allowance', 'space', 'inbox', 'plugin', 'skill'])
-    expect(store.refetch).toHaveBeenCalledTimes(8)
+    expect(store.load.mock.calls.map(call => (call as unknown[])[0])).toEqual([
+      'person', 'team', 'role', 'allowance', 'space', 'inbox', 'plugin', 'skill', 'run', 'task', 'file', 'doc',
+    ])
+    expect(store.refetch).toHaveBeenCalledTimes(12)
     expect(await controller.assign('r', 'p')).toEqual({ ok: true, value: null })
     expect(store.act).toHaveBeenCalledWith('assignRole', { role: 'r', holder: 'p' })
   })
@@ -128,6 +134,31 @@ describe('OrgController', () => {
     expect(await controller.activity()).toMatchObject({ ok: true })
     expect(await controller.activity(undefined, 'bad')).toEqual({ ok: false })
   })
+  it('sends an agent environment and a full profile draft as copies, keeping a cleared environment as null', async () => {
+    const { store } = fakeStore(ready)
+    store.act.mockResolvedValue({ ok: true, value: null, id: 'a', patches: [] })
+    const controller = new OrgController(store as never as WorkspaceStore)
+    const environment = { mode: 'own' as const, profile: 'core' as const }
+    const duties = [{ id: 'd', text: 'x', cadence: 'daily' as const, on: true }]
+    const skills = ['search']
+    expect(await controller.setAgentEnvironment('a', environment)).toMatchObject({ ok: true })
+    await controller.setAgentEnvironment('a', null)
+    await controller.saveAgentProfile({ id: 'a', name: 'A', duties, skills, environment })
+    await controller.saveAgentProfile({ id: 'a', environment: null })
+    await controller.saveAgentProfile({ id: 'a', about: 'x' })
+    expect(store.act.mock.calls.map((call: readonly unknown[]) => call.slice(0, 2))).toEqual([
+      ['setAgentEnvironment', { agent: 'a', environment }],
+      ['setAgentEnvironment', { agent: 'a', environment: null }],
+      ['saveAgentProfile', { id: 'a', name: 'A', duties, skills, environment }],
+      ['saveAgentProfile', { id: 'a', environment: null }],
+      ['saveAgentProfile', { id: 'a', about: 'x' }],
+    ])
+    const sent = store.act.mock.calls.map(call => call[1] as { environment?: unknown; duties?: readonly unknown[]; skills?: unknown })
+    expect(sent[0]?.environment).not.toBe(environment)
+    expect(sent[2]?.environment).not.toBe(environment)
+    expect(sent[2]?.duties?.[0]).not.toBe(duties[0])
+    expect(sent[2]?.skills).not.toBe(skills)
+  })
   it('reconciles approvals and person.waiting live when inbox items close, and reads space.defaultAutonomy', () => {
     const inboxItems: Array<Record<string, unknown>> = [
       { id: 'in-1', rev: 1, status: 'open', kind: 'approval', title: 'Approve deploy', agent: 'a1', createdAt: 100 },
@@ -157,8 +188,41 @@ describe('OrgController', () => {
 
   it('maps an in-use refusal to the bindings that block it and maps undo failure reasons', () => {
     expect(outcomeOf({ ok: false, status: 'in-use', reason: { key: 'k' }, bindings: [{ id: 'b1', label: 'Task A' }, { id: 'b2' }] } as never)).toEqual({ ok: false, key: 'reason.in-use', bindings: ['Task A', 'b2'] })
-    for (const code of ['undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked'] as const) {
+    for (const code of [
+      'undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked', 'file.changed-outside', 'file.not-utf8',
+      'file.folder-not-empty', 'file.undo-unverifiable', 'file.exists', 'file.missing', 'file.not-found', 'file.not-trash-root', 'file.parent-trashed',
+    ] as const) {
       expect(outcomeOf({ ok: false, status: 'refused', reason: { key: code } } as never)).toEqual({ ok: false, key: `reason.${code}` })
     }
+  })
+})
+
+describe('catalog model names', () => {
+  it('offers each model by its catalog name, telling two providers of one name apart', async () => {
+    const group = (id: string, name: string, models: readonly string[]) => ({ id, name, models: models.map(model => ({ id: model.toLowerCase(), name: model })) })
+    const controller = new OrgController(fakeStore({ person: view('ready'), team: view('ready'), role: view('ready'), allowance: view('ready') }).store as never as WorkspaceStore, async () => ({
+      ok: true as const,
+      value: { default: { provider: '', model: '' }, routableProviders: [], failures: [], groups: [group('a', 'Alpha', ['Haiku', 'Opus']), group('b', 'Beta', ['Haiku'])] },
+    }))
+    await controller.refreshModels()
+    expect(controller.source.getSnapshot().modelOptions?.map(option => option.label)).toEqual(['Haiku · Alpha', 'Opus', 'Haiku · Beta'])
+  })
+})
+
+describe('actions a person starts', () => {
+  it('announces commands, queued agent changes, and Undo until the listener stops', async () => {
+    const { store } = fakeStore({})
+    store.act.mockResolvedValue({ ok: true, value: null, id: 'a', patches: [] })
+    const controller = new OrgController({ ...store, undo: vi.fn(async () => ({ ok: true, value: null, id: 'a', patches: [] })) } as never as WorkspaceStore)
+    const listener = vi.fn()
+    const stop = controller.onPersonAction(listener)
+    await controller.assign('r', null)
+    await controller.setAutonomy('atlas', 'auto')
+    await controller.undo('a' as never)
+    expect(listener.mock.calls.length).toBeGreaterThanOrEqual(3)
+    stop()
+    listener.mockClear()
+    await controller.assign('r', null)
+    expect(listener).not.toHaveBeenCalled()
   })
 })

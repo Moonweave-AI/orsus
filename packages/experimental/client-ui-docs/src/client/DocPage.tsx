@@ -6,30 +6,32 @@
  * child documents, outline rail, and backlinks.
  * @module @moonweaveai/orsus-experimental-client-ui-docs/DocPage
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AtSign, Bell, Bookmark, Calendar, CheckSquare, ChevronDown, ChevronRight, Code2, Columns2, Database, File,
-  FilePlus2, FileText, Film, FolderKanban, GitBranch, Globe, Heading1, Heading2, Heading3, Heading4, Image,
-  Info, LayoutList, Link2, List, ListChecks, ListCollapse, ListOrdered, Minus, MousePointerClick, Music,
-  Paperclip, Plus, Quote, RefreshCw, Rocket, Sigma, Smile, Sparkles, Table2, Target, Type, X,
+  AtSign, Bookmark, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Code2, Columns2, Database, File,
+  FilePlus2, FileText, Film, FolderKanban, GitBranch, Globe, Heading1, Heading2, Heading3, Heading4, Image, Info,
+  LayoutList, Link2, List, ListChecks, ListCollapse, ListOrdered, Minus, MousePointerClick, Music, Paperclip,
+  Plus, Quote, RefreshCw, Rocket, Sigma, Smile, Sparkles, Table2, Target, Type, Upload, X,
 } from 'lucide-react'
-import {
-  FileTypeIcon, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRightUpOutlineRegular,
-  kit, renderTexToReact, useEntitySurface, Button,
+import { keyHint,
+  FileTypeIcon, IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
+  IconRightUpOutlineRegular, kit, renderTexToReact, useEntitySurface, Button, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import type { BodyState, DocsController } from './controller.ts'
+import { addDays } from './calendar.ts'
+import { CommentCounts } from './CommentCounts.tsx'
+import type { BodyState, DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
-import { DIRECTIVE_BLOCK_TYPES, newBlockId, parseBlockPayload, parseBlocks, serializeBlocks, type Block as MarkdownBlock } from './markdown.ts'
+import { DIRECTIVE_BLOCK_TYPES, newBlockId, parseBlockPayload, parseBlocks, placeAnchor, serializeBlocks, type Block as MarkdownBlock } from './markdown.ts'
 import { NotionSpecialBlock } from './NotionBlocks.tsx'
-import { ago, personOf } from './people.ts'
+import { ago, personOf, pickerItems } from './people.ts'
 import { renderInline, TableBlock } from './Rich.tsx'
 import { SpaceDocHeader } from './SpaceDocHeader.tsx'
 import { backlinksOf, docIcon, parseDocIcon } from './tree.ts'
-import type { CommentEntity, DocEntity, DocRefFile, DocRefTask, Person, SyncedBlockEntity } from './types.ts'
+import type { CommentEntity, DocEntity, DocRefFile, DocRefGoal, DocRefProject, DocRefTask, Person, SyncedBlockEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, BlockEditor, CollapsedSummary, I, InlineProperty, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, searchEmojiCatalog, useRemembered } = kit
+const { IconButton, Badge, BlockEditor, CollapsedSummary, I, InlineProperty, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, searchEmojiCatalog, useRemembered } = kit
 
 const DIRECTIVE_SET: ReadonlySet<string> = new Set(DIRECTIVE_BLOCK_TYPES)
 const RICH_BASIC_VIEW_SET: ReadonlySet<string> = new Set(['rich_toggle', 'rich_code', 'rich_callout'])
@@ -51,6 +53,8 @@ export interface DocPageProps {
   readonly now: number
   readonly commands: DocsController
   readonly doc: DocEntity
+  /** Reports a refused title. */
+  readonly report?: (outcome: Outcome) => void
   readonly docs: readonly DocEntity[]
   readonly comments: readonly CommentEntity[]
   readonly people: readonly Person[]
@@ -60,12 +64,15 @@ export interface DocPageProps {
   readonly tasks?: readonly DocRefTask[]
   /** Workspace files offered in the categorized `@` / `/file` object picker. */
   readonly files?: readonly DocRefFile[]
+  /** Projects and goals of the Space that the page's properties offer. */
+  readonly projects?: readonly DocRefProject[]
+  readonly goals?: readonly DocRefGoal[]
   readonly body: BodyState
   readonly outlineOpen?: boolean
   readonly sourceMode?: boolean
   /** Open another doc. */
   readonly onOpen: (id: string) => void
-  /** Open a file named by a `dsh-file:` or `orsus://file/` link. */
+  /** Open a file named by a file link. */
   readonly onOpenFile?: (id: string) => void
   /** Open a task named by a `task:` or `orsus://task/` link or bare task key. */
   readonly onOpenTask?: (id: string) => void
@@ -128,6 +135,7 @@ function fromEditorViewBlocks(next: readonly kit.Block[], prev: readonly Markdow
       ...(raw.lang === undefined ? (prevBlock?.lang !== undefined && mappedType === 'code' ? { lang: prevBlock.lang } : {}) : { lang: raw.lang }),
       ...(raw.tone === undefined ? (prevBlock?.tone !== undefined && mappedType === 'callout' ? { tone: prevBlock.tone } : {}) : { tone: raw.tone }),
       ...(prevBlock?.icon !== undefined && mappedType === 'callout' ? { icon: prevBlock.icon } : {}),
+      ...(prevBlock?.agent !== undefined && mappedType === 'callout' ? { agent: prevBlock.agent } : {}),
       ...(prevBlock?.body !== undefined && mappedType === 'toggle' ? { body: prevBlock.body } : {}),
       ...(prevBlock?.open !== undefined && mappedType === 'toggle' ? { open: prevBlock.open } : {}),
     }
@@ -151,10 +159,10 @@ function isoDay(timestamp: number): string {
 
 function statusBadge(t: DocsT, status: DocEntity['status']): ReactNode {
   switch (status) {
-    case 'progress': return <Badge v="accent" dot="accent">{t('prop.status.progress')}</Badge>
-    case 'done': return <Badge v="success" dot="success">{t('prop.status.done')}</Badge>
+    case 'progress': return <Badge dot="accent">{t('prop.status.progress')}</Badge>
+    case 'done': return <Badge dot="success">{t('prop.status.done')}</Badge>
     case 'todo': return <Badge dot="neutral">{t('prop.status.todo')}</Badge>
-    case 'active': return <Badge v="accent" dot="accent">{t('prop.status.active')}</Badge>
+    case 'active': return <Badge dot="accent">{t('prop.status.active')}</Badge>
     case 'draft': return <Badge dot="warning">{t('prop.status.draft')}</Badge>
     case 'archived': return <Badge dot="neutral">{t('prop.status.archived')}</Badge>
     case undefined: return <Badge dot="neutral">{t('prop.status.unset')}</Badge>
@@ -168,8 +176,8 @@ function statusBadge(t: DocsT, status: DocEntity['status']): ReactNode {
  */
 export function DocPage(props: DocPageProps): ReactNode {
   const {
-    t, lang, now, commands, doc, docs, comments, people, syncedBlocks = [], tasks = [], files = [],
-    body, outlineOpen = false, sourceMode = false, onOpen, onOpenFile, onOpenTask,
+    t, lang, now, commands, doc, docs, comments, people, syncedBlocks = [], tasks = [], files = [], projects = [], goals = [],
+    body, outlineOpen = false, sourceMode = false, onOpen, onOpenFile, onOpenTask, report,
   } = props
   const subpages = useMemo(
     () => docs
@@ -187,12 +195,23 @@ export function DocPage(props: DocPageProps): ReactNode {
   const [inlineTool, setInlineTool] = useState<InlineToolPopover | null>(null)
   const [emojiSearch, setEmojiSearch] = useState('')
   const [dateDraft, setDateDraft] = useState(() => isoDay(now))
-  const [timeDraft, setTimeDraft] = useState('')
   const [mathDraft, setMathDraft] = useState('E = mc^2')
+
+  const readOnly = body.access !== undefined
+  const [addingProps, setAddingProps] = useState(false)
+  const [draftState, setDraftState] = useState<'idle' | 'busy' | 'failed' | 'unconfigured'>('idle')
+  const draftAbort = useRef<AbortController | null>(null)
+  useEffect(() => {
+    setAddingProps(false)
+    setDraftState('idle')
+    return () => { draftAbort.current?.abort() }
+  }, [doc.id])
 
   const editorWrapRef = useRef<HTMLDivElement>(null)
   const valueRef = useRef(value)
   valueRef.current = value
+  const shownDoc = useRef(doc.id)
+  shownDoc.current = doc.id
   const latestBodyText = useRef(body.text)
   latestBodyText.current = body.text
 
@@ -209,24 +228,36 @@ export function DocPage(props: DocPageProps): ReactNode {
     setSubpagesOpen(subpages.length > 0 || latestBodyText.current.trim() === '')
   }, [doc.id, subpages.length])
 
-  const mine = comments.filter(comment => comment.on.kind === 'doc' && comment.on.id === doc.id)
-  const marks = mine.flatMap(({ id, anchor, resolved, detached }) => anchor === undefined || resolved === true ? []
-    : [{ id, block: anchor.block, from: anchor.from, to: anchor.to, detached }])
+  const { commentsOpen } = useSyncExternalStore(listener => commands.ui.subscribe(listener), () => commands.ui.getSnapshot())
+  const { marks, commentCounts } = useMemo(() => {
+    const mine = comments.filter(comment => comment.on.kind === 'doc' && comment.on.id === doc.id)
+    const counts = new Map<string, number>()
+    const placed = mine.flatMap((comment) => {
+      const thread = mine.find(item => item.id === comment.parent) ?? comment
+      const at = thread.anchor === undefined || thread.resolved === true ? null : placeAnchor(value, thread.anchor)
+      if (at === null) return []
+      counts.set(at.block, (counts.get(at.block) ?? 0) + 1)
+      return thread === comment ? [{ id: comment.id, block: at.block, from: at.from, to: at.to }] : []
+    })
+    return { marks: placed, commentCounts: counts }
+  }, [comments, doc.id, value])
   const backlinks = backlinksOf(docs, doc.id)
-  const ownerId = doc.owner ?? doc.by
+  const ownerId = doc.owner
   const owner = ownerId === undefined ? undefined : personOf(people, ownerId)
   const creator = doc.by === undefined ? undefined : personOf(people, doc.by)
   const personAvatar = (person: Person, size: number): ReactNode => (
-    <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} size={size} />
+    <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} size={size} presence />
   )
   const personChip = (person: Person, size = 18): ReactNode => <span className={css.row}>{personAvatar(person, size)}<span>{person.name}</span></span>
 
   const edit = useCallback((blocks: MarkdownBlock[]): void => {
+    // `valueRef` holds the shown page, so a callback kept from an earlier page must not save it there.
+    if (readOnly || shownDoc.current !== doc.id) return
     const next = blocks.length > 0 ? blocks : [{ id: 'b0', type: 'p' as const, text: '' }]
     setValue(next)
     setRawText(serializeBlocks(next))
     commands.edit(doc.id, next)
-  }, [commands, doc.id])
+  }, [commands, doc.id, readOnly])
 
   const editFromView = useCallback((nextView: kit.Block[]): void => {
     edit(fromEditorViewBlocks(nextView, valueRef.current))
@@ -355,7 +386,7 @@ export function DocPage(props: DocPageProps): ReactNode {
           deleteRowLabel={t('table.deleteRow')}
           deleteColLabel={t('table.deleteCol')}
           newColLabel={index => t('table.col', { n: index })}
-          onChange={(nextMarkdown) => { updateBlockText(block.id, nextMarkdown) }}
+          {...readOnly ? {} : { onChange: (nextMarkdown: string) => { updateBlockText(block.id, nextMarkdown) } }}
         />
       )
     }
@@ -363,6 +394,7 @@ export function DocPage(props: DocPageProps): ReactNode {
       const canonical = valueRef.current.find(b => b.id === block.id) ?? (block as MarkdownBlock)
       return (
         <NotionSpecialBlock
+          readOnly={readOnly}
           block={canonical}
           blocks={value}
           doc={doc}
@@ -483,8 +515,8 @@ export function DocPage(props: DocPageProps): ReactNode {
   // Canonical `orsus://<kind>/<id>` links emitted by the `@` mention & object picker.
   const objects = useMemo<readonly kit.EditorObjectItem[]>(() => {
     const todayIso = isoDay(now)
-    const tomorrowIso = isoDay(now + 86_400_000)
-    const nextWeekIso = isoDay(now + 7 * 86_400_000)
+    const tomorrowIso = isoDay(addDays(now, 1))
+    const nextWeekIso = isoDay(addDays(now, 7))
     return [
       ...people.map((person): kit.EditorObjectItem => ({
         id: person.id,
@@ -492,7 +524,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         label: person.name,
         subtitle: person.kind === 'agent' ? t('person.agent') : undefined,
         markdown: `[${person.name}](orsus://${person.kind === 'agent' ? 'agent' : 'person'}/${person.id})`,
-        icon: <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} size={16} />,
+        icon: <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} size={16} presence />,
       })),
       ...docs
         .filter(item => item.trashed !== true && item.id !== doc.id)
@@ -528,7 +560,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         label: t('picker.today'),
         subtitle: todayIso,
         markdown: `[${todayIso}](date:${todayIso})`,
-        icon: <I icon={Calendar} size={14} />,
+        icon: <I icon={CalendarDays} size={14} />,
       },
       {
         id: tomorrowIso,
@@ -536,7 +568,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         label: t('picker.tomorrow'),
         subtitle: tomorrowIso,
         markdown: `[${tomorrowIso}](date:${tomorrowIso})`,
-        icon: <I icon={Calendar} size={14} />,
+        icon: <I icon={CalendarDays} size={14} />,
       },
       {
         id: nextWeekIso,
@@ -544,7 +576,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         label: t('picker.nextWeek'),
         subtitle: nextWeekIso,
         markdown: `[${nextWeekIso}](date:${nextWeekIso})`,
-        icon: <I icon={Bell} size={14} />,
+        icon: <I icon={CalendarDays} size={14} />,
       },
     ]
   }, [people, docs, doc.id, tasks, files, now, t])
@@ -559,11 +591,11 @@ export function DocPage(props: DocPageProps): ReactNode {
   }), [t])
 
   const formatLabels = useMemo(() => ({
-    bold: t('format.bold'),
-    italic: t('format.italic'),
+    bold: t('format.bold', { keys: keyHint('⌘B') }),
+    italic: t('format.italic', { keys: keyHint('⌘I') }),
     strike: t('format.strike'),
-    code: t('format.code'),
-    link: t('format.link'),
+    code: t('format.code', { keys: keyHint('⌘E') }),
+    link: t('format.link', { keys: keyHint('⌘K') }),
     comment: t('format.comment'),
   }), [t])
 
@@ -631,6 +663,8 @@ export function DocPage(props: DocPageProps): ReactNode {
             if (res.ok) {
               const newId = (res.value as { readonly id?: string } | null)?.id
               if (newId) updateBlockText(blockId, JSON.stringify({ pageId: newId, title }))
+            } else {
+              report?.(res)
             }
           })
           return true
@@ -697,6 +731,8 @@ export function DocPage(props: DocPageProps): ReactNode {
             if (res.ok) {
               const dbId = (res.value as { readonly id?: string } | null)?.id
               if (dbId) updateBlockText(blockId, JSON.stringify({ dbId, viewKind: 'table' }))
+            } else {
+              report?.(res)
             }
           })
           return true
@@ -765,17 +801,16 @@ export function DocPage(props: DocPageProps): ReactNode {
       { type: 'page', section: 'advanced', icon: FileText, label: t('slash.page'), md: '[[', pickerKind: 'page', keywords: ['mention page', 'link page', '链接页面'] },
       { type: 'task', section: 'advanced', icon: CheckSquare, label: t('slash.task'), pickerKind: 'task', keywords: ['mention task', 'link task', '链接任务'] },
       { type: 'file_ref', section: 'advanced', icon: Paperclip, label: t('slash.file'), pickerKind: 'file', keywords: ['mention file', 'link file', '链接文件'] },
-      { type: 'date', section: 'advanced', icon: Calendar, label: t('slash.date'), pickerKind: 'date', keywords: ['date', 'today', 'tomorrow', '插入日期', '日期'] },
+      { type: 'date', section: 'advanced', icon: CalendarDays, label: t('slash.date'), pickerKind: 'date', keywords: ['date', 'today', 'tomorrow', '插入日期', '日期'] },
       {
         type: 'reminder',
         section: 'advanced',
-        icon: Bell,
+        icon: CalendarDays,
         label: t('slash.reminder'),
         description: t('slash.desc.reminder'),
-        keywords: ['reminder', 'date picker', 'schedule', '提醒', '日期选择'],
+        keywords: ['date', 'date picker', 'calendar', '日期', '日期选择'],
         onSelect: ({ id, stripped }) => {
           setDateDraft(isoDay(now))
-          setTimeDraft('')
           const caretOffset = measureCaretOffset(id)
           setInlineTool({
             kind: 'reminder',
@@ -830,54 +865,61 @@ export function DocPage(props: DocPageProps): ReactNode {
     ]
   }, [commands, doc.id, doc.title, edit, measureBlockAnchor, measureCaretOffset, now, t, updateBlockText])
 
-  const projectOptions = useMemo(() => {
-    const names = new Set<string>([
-      ...docs.flatMap(item => item.project === undefined ? [] : [item.project]),
-      'v2.0',
-      t('prop.project.onboarding'),
-      t('prop.project.kb'),
-    ])
-    return [{ id: '', label: t('prop.empty') }, ...[...names].map(name => ({ id: name, label: name }))]
-  }, [docs, t])
+  const projectOptions = useMemo(() => [
+    { id: '', label: t('prop.empty') },
+    ...projects.filter(item => item.status !== 'trashed').map(({ id, name }) => ({ id, label: name })),
+  ], [projects, t])
+  const goalOptions = useMemo(() => [
+    { id: '', label: t('prop.empty') },
+    ...goals.filter(item => item.trashed !== true).map(({ id, title }) => ({ id, label: title })),
+  ], [goals, t])
 
-  const pickerPeople = useMemo<readonly kit.PersonPickerItem[]>(() => people.map(person => ({
-    id: person.id,
-    name: person.name,
-    kind: person.kind,
-    ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
-    ...(person.online === undefined ? {} : { online: person.online }),
-  })), [people])
+  const pickerPeople = useMemo(() => pickerItems(people), [people])
 
   const filteredInlineEmojis = useMemo(() => searchEmojiCatalog(emojiSearch, 48), [emojiSearch])
 
+  const hasProps = doc.status !== undefined || doc.project !== undefined || doc.goal !== undefined
+    || doc.owner !== undefined || doc.shares.length > 0
+  // A grid that was shown stays for this visit, so clearing the last property does not move the page.
+  useEffect(() => { if (hasProps) setAddingProps(true) }, [doc.id, hasProps])
   const createdDate = doc.created === undefined ? null : new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric' }).format(doc.created)
   const rows: readonly ReactNode[] = [
     <PropertyRow key="owner" label={t('prop.owner')}>
       <PersonPicker
+        presence
         people={pickerPeople}
         value={ownerId ?? null}
         allowUnassigned
         unassignedLabel={t('prop.empty')}
         ariaLabel={t('prop.owner')}
         agentBadgeLabel={t('person.agent')}
-        onChange={(nextOwner) => { void commands.run('setDocMeta', { id: doc.id, owner: nextOwner === null || nextOwner === '' ? null : nextOwner }) }}
+        onChange={(nextOwner) => {
+          void commands.run('setDocMeta', { id: doc.id, owner: nextOwner === null || nextOwner === '' ? null : nextOwner }).then((res) => {
+            if (!res.ok) report?.(res)
+          })
+        }}
         trigger={tp => (
           <button
             ref={tp.ref}
             type="button"
-            className={css.dbTagTrigger}
+            className={`${css.dbTagTrigger} ${css.propTrigger}`}
+            disabled={readOnly}
             aria-label={t('prop.owner')}
             aria-haspopup="listbox"
             aria-expanded={tp.open}
             onClick={tp.onClick}
           >
-            {owner === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(owner, 20)}
+            {owner === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : personChip(owner, 18)}
           </button>
         )}
       />
     </PropertyRow>,
-    <InlineProperty key="status" kind="select" label={t('prop.status')} value={doc.status ?? null}
-      onChange={(next) => { void commands.run('setDocMeta', { id: doc.id, status: next === '' ? null : next }) }}
+    <InlineProperty key="status" readOnly={readOnly} kind="select" label={t('prop.status')} value={doc.status ?? null}
+      onChange={(next) => {
+        void commands.run('setDocMeta', { id: doc.id, status: next === '' ? null : next }).then((res) => {
+          if (!res.ok) report?.(res)
+        })
+      }}
       options={[
         { id: '', label: t('prop.status.unset') },
         { id: 'draft', label: t('prop.status.draft') },
@@ -888,18 +930,27 @@ export function DocPage(props: DocPageProps): ReactNode {
         { id: 'archived', label: t('prop.status.archived') },
       ]}
       display={statusBadge(t, doc.status)} />,
-    <InlineProperty key="project" kind="select" label={t('prop.project')} value={doc.project ?? null}
-      onChange={(next) => { void commands.run('setDocMeta', { id: doc.id, project: next === '' ? null : next }) }}
+    <InlineProperty key="project" readOnly={readOnly} kind="select" label={t('prop.project')} value={doc.project ?? null}
+      onChange={(next) => {
+        void commands.run('setDocMeta', { id: doc.id, project: next === '' ? null : next }).then((res) => {
+          if (!res.ok) report?.(res)
+        })
+      }}
       options={projectOptions}
-      display={doc.project === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.row}><Rocket size={14} strokeWidth={1.5} /><span>{doc.project}</span></span>} />,
-    <InlineProperty key="goal" kind="text" label={t('prop.goal')} value={doc.goal ?? ''}
-      onChange={(next) => { const trimmed = next.trim(); void commands.run('setDocMeta', { id: doc.id, goal: trimmed === '' ? null : trimmed }) }}
-      display={doc.goal === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.row}><Target size={14} strokeWidth={1.5} /><span>{doc.goal}</span></span>} />,
-    <PropertyRow key="agents" label={t('prop.agents')} onClick={() => { commands.openDialog('share') }}>
+      display={doc.project === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.row}><Rocket size={14} /><span>{projects.find(item => item.id === doc.project)?.name ?? doc.project}</span></span>} />,
+    <InlineProperty key="goal" readOnly={readOnly} kind="select" label={t('prop.goal')} value={doc.goal ?? null}
+      onChange={(next) => {
+        void commands.run('setDocMeta', { id: doc.id, goal: next === '' ? null : next }).then((res) => {
+          if (!res.ok) report?.(res)
+        })
+      }}
+      options={goalOptions}
+      display={doc.goal === undefined ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.row}><Target size={14} /><span>{goals.find(item => item.id === doc.goal)?.title ?? doc.goal}</span></span>} />,
+    <PropertyRow key="agents" label={t('prop.agents')} {...readOnly ? {} : { onClick: () => { commands.openDialog('share') } }}>
       {doc.shares.length === 0 ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.row}>{doc.shares.map((share) => {
         const person = personOf(people, share.who)
         return <span key={share.who} className={css.row}>{personAvatar(person, 18)}<span>{person.name}</span>
-          <Badge {...share.role === 'edit' ? { v: 'accent' as const } : {}}>{t(share.role === 'edit' ? 'role.edit' : 'role.view')}</Badge></span>
+          <Badge>{t(share.role === 'edit' ? 'role.edit' : 'role.view')}</Badge></span>
       })}</span>}
     </PropertyRow>,
     <PropertyRow key="created" label={t('prop.created')}>
@@ -942,28 +993,74 @@ export function DocPage(props: DocPageProps): ReactNode {
     </nav>
   ) : null
 
+  const startWith = (blocks: readonly (readonly ['h2' | 'p' | 'todo', string])[]): void => {
+    edit(blocks.map(([type, text]) => ({ id: newBlockId(), type, text })))
+  }
+
   const createSubpage = async (): Promise<void> => {
     const res = await commands.run('createDoc', { title: t('title.untitled'), parent: doc.id, kind: 'page' })
     if (res.ok) {
       const newId = (res.value as { readonly id?: string } | null)?.id
       if (newId !== undefined && newId !== '') onOpen(newId)
+    } else {
+      report?.(res)
     }
   }
 
+  /** The one empty paragraph of a page without content. */
+  const blank = value.length === 1 && value[0]?.type === 'p' && value[0].text === '' ? value[0] : undefined
+  const drafter = people.find(person => person.kind === 'agent' && person.name.toLowerCase() === 'scout')
+    ?? people.find(person => person.kind === 'agent')
+  /** Ask the agent for a first version of this empty page; only this page is written. */
+  const draft = async (agent: Person): Promise<void> => {
+    const abort = new AbortController()
+    draftAbort.current = abort
+    setDraftState('busy')
+    const result = await commands.askAi({
+      preset: 'custom',
+      prompt: t('empty.draft.prompt', { title: doc.title }),
+      docId: doc.id,
+      docTitle: doc.title,
+      docBody: '',
+      lang,
+      signal: abort.signal,
+      agentId: agent.id,
+    })
+    if (abort.signal.aborted) return
+    if (!result.ok) {
+      setDraftState(result.reason === 'unconfigured' ? 'unconfigured' : 'failed')
+      return
+    }
+    setDraftState('idle')
+    const current = valueRef.current
+    // Text typed while the agent was working is kept; the draft follows it.
+    const kept = current.length === 1 && current[0]?.type === 'p' && current[0].text === '' ? [] : current
+    edit([...kept, ...toEditorBlocks(result.text).map(block => ({ ...block, id: newBlockId() }))])
+  }
+
   return (
-    <SpaceDocHeader t={t} commands={commands} doc={doc} width="read" aside={outlineRail}>
-      <div className={css.props}>
-        <PropertyGrid>{rows.slice(0, 3)}</PropertyGrid>
-        <kit.Collapse open={propsOpen}><PropertyGrid>{rows.slice(3)}</PropertyGrid></kit.Collapse>
+    <SpaceDocHeader t={t} commands={commands} doc={doc} width="read" aside={outlineRail} readOnly={readOnly} {...report === undefined ? {} : { report }}
+      {...hasProps || addingProps ? {} : {
+        actions: <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { setAddingProps(true) }}>{t('props.add')}</Button>,
+      }}>
+      {hasProps || addingProps ? <><div className={css.props}>
+        <PropertyGrid flush>{rows.slice(0, 3)}</PropertyGrid>
+        <kit.Collapse open={propsOpen}><PropertyGrid flush>{rows.slice(3)}</PropertyGrid></kit.Collapse>
       </div>
-      <button type="button" className={css.more} onClick={() => { setPropsOpen(!propsOpen) }}>
+      <Button variant="ghost" size="xs" className={css.more} onClick={() => { setPropsOpen(!propsOpen) }}>
         <I icon={propsOpen ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular} size={12} />
         {propsOpen ? t('props.hide') : t('props.more', { count: rows.length - 3 })}
-      </button>
-      <div className={css.hrSoft} />
+      </Button>
+      <div className={css.hrSoft} /></> : null}
+      {draftState === 'idle' ? null : (
+        <p className={css.caption} role={draftState === 'busy' ? 'status' : 'alert'}>
+          {t(draftState === 'busy' ? 'empty.draft.busy' : draftState === 'failed' ? 'empty.draft.failed' : 'block.ai.unconfigured')}
+        </p>
+      )}
       {sourceMode ? (
         <textarea
           className={css.sourceArea}
+          readOnly={readOnly}
           aria-label={t('mode.source')}
           value={rawText}
           onChange={(e) => { editSource(e.target.value) }}
@@ -971,6 +1068,8 @@ export function DocPage(props: DocPageProps): ReactNode {
       ) : (
         <div
           ref={editorWrapRef}
+          className={css.blocks}
+          data-comments-open={commentsOpen || undefined}
           onClick={(e) => {
             const mathEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-inline-math]')
             const rowEl = mathEl?.closest<HTMLElement>('[data-be-row]')
@@ -1043,14 +1142,12 @@ export function DocPage(props: DocPageProps): ReactNode {
               role="dialog"
               aria-label={t(`slash.${inlineTool.kind}`)}
               style={{ top: inlineTool.anchor.top, left: inlineTool.anchor.left }}
-              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setInlineTool(null) } }}
+              onKeyDown={(e) => { if (e.key === 'Escape' && !isComposingKey(e)) { e.stopPropagation(); setInlineTool(null) } }}
             >
               <div className={css.inlineToolHead}>
                 <span className={css.name}>{t(`slash.${inlineTool.kind}`)}</span>
                 <span className={css.grow} />
-                <button type="button" className={css.nbTabDel} aria-label={t('close')} onClick={() => { setInlineTool(null) }}>
-                  <X size={13} />
-                </button>
+                <IconButton size="xs" icon={X} label={t('close')} onClick={() => { setInlineTool(null) }} />
               </div>
               {inlineTool.kind === 'emoji' && (
                 <>
@@ -1096,34 +1193,17 @@ export function DocPage(props: DocPageProps): ReactNode {
                     value={dateDraft}
                     onChange={(e) => { setDateDraft(e.target.value) }}
                   />
-                  <input
-                    type="time"
-                    className={css.nbInput}
-                    aria-label={t('block.reminder.time')}
-                    value={timeDraft}
-                    onChange={(e) => { setTimeDraft(e.target.value) }}
-                  />
                   <Button
                     variant="primary"
                     size="xs"
                     onClick={() => {
                       const d = dateDraft.trim() || isoDay(now)
-                      const time = timeDraft.trim()
-                      const label = time !== '' ? `🔔 ${d} ${time}` : d
                       appendInlineToBlock(
                         inlineTool.blockId,
                         inlineTool.stripped,
-                        `[${label}](date:${d}${time !== '' ? `T${time}` : ''})`,
+                        `[${d}](date:${d})`,
                         inlineTool.caretOffset === undefined ? undefined : { caretOffset: inlineTool.caretOffset },
                       )
-                      // Best-effort schedule/reminder creation when the workspace exposes reminder/task actions.
-                      if (time !== '') {
-                        void commands.run('createReminder', {
-                          docId: doc.id,
-                          title: `${doc.title} · ${label}`,
-                          dueAt: `${d}T${time}:00`,
-                        }).catch(() => undefined)
-                      }
                     }}
                   >
                     {t('block.apply')}
@@ -1142,7 +1222,7 @@ export function DocPage(props: DocPageProps): ReactNode {
                       placeholder={t('block.math.placeholder')}
                       onChange={(e) => { setMathDraft(e.target.value) }}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && mathDraft.trim() !== '') {
+                        if (e.key === 'Enter' && !isComposingKey(e) && mathDraft.trim() !== '') {
                           e.preventDefault()
                           appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`, {
                             ...(inlineTool.caretOffset === undefined ? {} : { caretOffset: inlineTool.caretOffset }),
@@ -1177,6 +1257,7 @@ export function DocPage(props: DocPageProps): ReactNode {
           <BlockEditor
             key={`${doc.id}:${body.epoch}`}
             value={editorBlocks}
+            readOnly={readOnly}
             onChange={editFromView}
             special={special}
             slashItems={slashItems}
@@ -1210,6 +1291,24 @@ export function DocPage(props: DocPageProps): ReactNode {
             onMarkClick={() => { if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments() }}
             onRange={(range) => { commands.setAnchor(range) }}
           />
+          <CommentCounts wrap={editorWrapRef} counts={commentCounts} t={t} onOpen={() => { if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments() }} />
+          {!readOnly && draftState !== 'busy' && blank !== undefined ? (
+            <div className={css.emptyStarters} role="group" aria-label={t('empty.starts')}>
+              <span className={css.emptyStartersLabel}>{t('empty.starts')}</span>
+              <div className={css.emptyStartersGrid}>
+                <Button variant="ghost" size="sm" icon={<FileText size={16} />} onClick={() => { startWith([['h2', t('empty.chip.discussion')], ['p', ''], ['h2', t('empty.chip.next')], ['todo', '']]) }}>{t('starter.meeting')}</Button>
+                <Button variant="ghost" size="sm" icon={<Rocket size={16} />} onClick={() => { edit(toEditorBlocks(t('tpl.body.brief')).map(block => ({ ...block, id: newBlockId() }))) }}>{t('starter.brief')}</Button>
+                <Button variant="ghost" size="sm" icon={<ListChecks size={16} />} onClick={() => { startWith([['todo', t('empty.chip.confirm')], ['todo', '']]) }}>{t('empty.chip.tasks')}</Button>
+                <Button variant="ghost" size="sm" icon={<Table2 size={16} />} onClick={() => {
+                  slashItems.find(item => item.type === 'inline_db')?.onSelect?.({ id: blank.id, index: 0, stripped: '', block: blank })
+                }}>{t('starter.db')}</Button>
+                <Button variant="ghost" size="sm" icon={<FilePlus2 size={16} />} onClick={() => { commands.openDialog('templates', doc.parent) }}>{t('empty.chip.template')}</Button>
+                <Button variant="ghost" size="sm" icon={<Upload size={16} />} onClick={() => { commands.openDialog('importExport') }}>{t('empty.chip.import')}</Button>
+                {drafter === undefined ? null
+                  : <Button variant="ghost" size="sm" icon={<IconAgentPresetOutlineRegular size={16} />} onClick={() => { void draft(drafter) }}>{t('empty.chip.draft', { name: drafter.name })}</Button>}
+              </div>
+            </div>
+          ) : null}
           <div
             className={css.canvasTail}
             data-doc-tail=""
@@ -1225,16 +1324,15 @@ export function DocPage(props: DocPageProps): ReactNode {
       {subpages.length > 0 && (
         <section className={css.subpagesStrip} aria-label={t('subpages.title')}>
           <div className={css.subpagesHead}>
-            <button
-              type="button"
+            <Button variant="ghost" size="xs"
               className={css.subpagesToggle}
               aria-expanded={subpagesOpen}
               onClick={() => { setSubpagesOpen(open => !open) }}
             >
-              {subpagesOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              {subpagesOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               <span className={css.subpagesLabel}>{t('subpages.title')}</span>
               <Badge>{subpages.length}</Badge>
-            </button>
+            </Button>
             <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { void createSubpage() }}>
               {t('subpages.new')}
             </Button>

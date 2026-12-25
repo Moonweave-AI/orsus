@@ -3,11 +3,13 @@ import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, PreparingToolCall, StartedToolCall,
   ToolCallBlock, ToolResultNode,
 } from '@moonweaveai/orsus-client-ui-conversation/client'
+import type { SessionEventLike } from '@moonweaveai/orsus-api-session-controller/client'
 import { isAppendSurfaceEvent } from '@moonweaveai/orsus-session/surface'
 import type {} from '@moonweaveai/orsus-tools/types'
 import { PartialArguments } from '@moonweaveai/orsus-util-values'
 import type { ChatNode, ToolChatData } from '../contract/chat-nodes.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode, contextLocation } from './common.ts'
+import type { ComputerPlaceState } from './computer-place.ts'
 
 declare module '../contract/chat-nodes.ts' {
   interface ChatNodeDataMap {
@@ -18,17 +20,25 @@ declare module '../contract/chat-nodes.ts' {
 
 const MAX_DEPTH = 256
 
+/** Denial code of a call that an unattended Agent stored for a human decision instead of running it. */
+const HELD_FOR_APPROVAL = 'AUTONOMY_SUSPENDED'
+
 interface ToolState {
   /** Absent until a named delta or `tool/call` identifies the call. */
   readonly root: ToolCallBlock | undefined
   readonly children: ReadonlyMap<string, readonly ToolCallBlock[]>
   readonly parents: ReadonlyMap<string, string>
+  /** The log asked a human about the root call. */
+  readonly asked?: true
+  /** The call runs on a computer of the Agent's own. */
+  readonly ownComputer?: true
 }
 
 interface ProjectedBlockCache {
   readonly children: readonly ToolCallBlock[]
   readonly interruptionSeq: number | undefined
   readonly interruptionTime: number | undefined
+  readonly awaiting: boolean
   readonly value: ToolCallBlock
 }
 
@@ -110,7 +120,10 @@ function rootResult(match: ConversationMatch, previous?: StartedToolCall): ToolR
     call: previous === undefined ? null : { name: previous.name, argsRaw: previous.argsRaw },
     callTime: previous?.time ?? null,
     content: message.content,
-    isError: message.isError === true,
+    // A held call did not run and did not fail: it waits for the decision.
+    ...match.event.data.error?.code === HELD_FOR_APPROVAL
+      ? { isError: false, heldForApproval: true as const }
+      : { isError: message.isError === true },
     ...match.event.data.error === undefined ? {} : { error: match.event.data.error },
     meta: match.event.data.meta,
     subCalls: [],
@@ -226,7 +239,7 @@ function updateDispatch(state: ToolState, match: ConversationMatch): ToolState {
 function projectBlock(
   block: ToolCallBlock,
   state: ToolState,
-  interruptedAt: { seq: number; time: number } | undefined,
+  closedAt: { seq: number; time: number } | undefined,
   visited = new Set<string>(),
   depth = 1,
 ): ToolCallBlock {
@@ -235,39 +248,52 @@ function projectBlock(
   const nextVisited = new Set(visited)
   nextVisited.add(block.callId)
   const children = (state.children.get(block.callId) ?? block.subCalls)
-    .map(child => projectBlock(child, state, interruptedAt, nextVisited, depth + 1))
+    .map(child => projectBlock(child, state, closedAt, nextVisited, depth + 1))
+  // An unanswered question outlives its turn: the call waits, it was not interrupted.
+  const awaiting = !('kind' in block) && closedAt !== undefined && state.asked === true && block.callId === state.root?.callId
+  const interruptedAt = awaiting ? undefined : closedAt
   const interruptionSeq = 'kind' in block ? undefined : interruptedAt?.seq
   const interruptionTime = 'kind' in block ? undefined : interruptedAt?.time
   const cached = projectedBlocks.get(block)
   if (cached !== undefined
     && cached.interruptionSeq === interruptionSeq
     && cached.interruptionTime === interruptionTime
+    && cached.awaiting === awaiting
     && sameReferences(cached.children, children)) {
     return cached.value
   }
-  const projected: ToolCallBlock = 'kind' in block || interruptedAt === undefined
-    ? sameReferences(block.subCalls, children) ? block : { ...block, subCalls: children }
-    : {
-      kind: 'tool-result',
-      seq: interruptedAt.seq + CHAT_SYNTHETIC_SEQ_OFFSETS.interruptedFollowup,
-      time: interruptedAt.time,
-      callId: block.callId,
-      ...block.parentCallId === undefined ? {} : { parentCallId: block.parentCallId },
-      name: block.name,
-      args: block.args,
-      call: { name: block.name, argsRaw: block.argsRaw },
-      callTime: block.time,
-      content: [],
-      isError: true,
-      error: { name: 'Interrupted', code: 'interrupted' },
-      subCalls: children,
-    }
-  projectedBlocks.set(block, { children, interruptionSeq, interruptionTime, value: projected })
+  const projected: ToolCallBlock = awaiting
+    ? { ...block, awaitingApproval: true, subCalls: children }
+    : 'kind' in block || interruptedAt === undefined
+      ? sameReferences(block.subCalls, children) ? block : { ...block, subCalls: children }
+      : {
+        kind: 'tool-result',
+        seq: interruptedAt.seq + CHAT_SYNTHETIC_SEQ_OFFSETS.interruptedFollowup,
+        time: interruptedAt.time,
+        callId: block.callId,
+        ...block.parentCallId === undefined ? {} : { parentCallId: block.parentCallId },
+        name: block.name,
+        args: block.args,
+        call: { name: block.name, argsRaw: block.argsRaw },
+        callTime: block.time,
+        content: [],
+        isError: true,
+        error: { name: 'Interrupted', code: 'interrupted' },
+        subCalls: children,
+      }
+  projectedBlocks.set(block, { children, interruptionSeq, interruptionTime, awaiting, value: projected })
   return projected
 }
 
 function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+/** A result whose metadata records a sandbox denial keeps its own row outside the step run, so the refusal stays readable. */
+function sandboxDenied(block: ToolCallBlock): boolean {
+  if (!('kind' in block)) return false
+  const meta: unknown = block.meta
+  return typeof meta === 'object' && meta !== null && 'sandboxDenied' in meta && meta.sandboxDenied === true
 }
 
 function interruption(context: ConversationNodeContext<ToolState>): { seq: number; time: number } | undefined {
@@ -288,6 +314,14 @@ function fallbackState(context: ConversationNodeContext<ToolState>): ToolState |
   return state
 }
 
+/** The call a recorded approval question is about. The record belongs to the approval service, so it is read as unknown data. */
+function askedCallId(event: SessionEventLike): string | undefined {
+  const type: string = event.type
+  if (type !== 'approval/asked') return undefined
+  const data: unknown = event.data
+  return typeof data === 'object' && data !== null && 'callId' in data && typeof data.callId === 'string' ? data.callId : undefined
+}
+
 /** Root Tool preparation, dispatch, result, and nested PTC calls. */
 export const toolDefinition: ConversationNodeDefinition<ToolState> = {
   kind: 'tool-call',
@@ -302,6 +336,8 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
       return chunk.type === 'tool-call-delta' ? { id: String(chunk.id), role: 'start' } : null
     }
     if (event.type === 'tool/call') return { id: String(event.data.callId), role: 'start' }
+    const asked = askedCallId(event)
+    if (asked !== undefined) return { id: asked, role: 'update' }
     if (event.type === 'tool/result' && isAppendSurfaceEvent(event)) {
       return { id: String(event.data.message.source.callId), role: 'update' }
     }
@@ -313,12 +349,16 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     }
     return null
   },
-  start: (_context, match) => {
-    const state: ToolState = { root: undefined, children: new Map(), parents: new Map() }
+  start: (_context, match, reader) => {
+    const state: ToolState = {
+      root: undefined, children: new Map(), parents: new Map(),
+      ...reader.previous<ComputerPlaceState>('computer-place')?.state.own === true ? { ownComputer: true } : {},
+    }
     return match.event.type === 'tool/call' ? { ...state, root: rootCall(match) } : applyDelta(state, match)
   },
   update: (context, match) => {
     if (match.event.type === 'assistant/live-chunk') return applyDelta(context.state, match)
+    if (askedCallId(match.event) !== undefined) return { ...context.state, asked: true }
     if (match.event.type === 'tool/call') return { ...context.state, root: rootCall(match, context.state.root) }
     if (match.event.type === 'tool/result') {
       const root = context.state.root
@@ -345,10 +385,13 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     const preparing = !('kind' in projected) && projected.phase === 'preparing'
     const visibility = preparing && interruptedAt !== undefined ? 'hidden' : 'visible'
     const location = contextLocation(context)
-    const data = current?.data.root === projected ? current.data : { root: projected } satisfies ToolChatData
+    const data = current?.data.root === projected ? current.data
+      : { root: projected, ...state.ownComputer ? { ownComputer: true as const } : {} } satisfies ToolChatData
     if (current?.data === data && current.anchorSeq === anchor
       && current.visibility === visibility && current.location === location) return current
-    return chatNode(context, 'tool-call', anchor, data, { visibility, location })
+    return chatNode(context, 'tool-call', anchor, data, {
+      visibility, location, groupTree: sandboxDenied(projected) ? 'process' : undefined,
+    })
   },
 }
 
@@ -363,6 +406,7 @@ export function registerToolConversationNode(ctx: Context): void {
     match: {
       'assistant/live-chunk': match,
       'tool/call': match,
+      'approval/asked': match,
       'tool/result': match,
       'tool/ptc-dispatch-start': match,
       'tool/ptc-dispatch': match,

@@ -56,10 +56,10 @@ export { AUTONOMY_MODES, AUTONOMY_VECTORS, AUTONOMY_VECTOR_NAMES, autonomyVector
 export type { AutonomyMode, AutonomyVectorName } from './autonomy-vectors.ts'
 export { agentCapabilityConfigSchema, environmentSectionSchema } from './schema.ts'
 export type { ResidentDisplayNameResolver, ResidentIdentityFields, ResidentIdentityMessageReader, ResidentRoleTitleSource } from './context.ts'
-export { residentIdentityFields } from './context.ts'
+export { residentIdentityFields, unlessAborted } from './context.ts'
 export * from './errors.ts'
 export { ForgetRequestId, ResidentMemoryLink } from './memory-link.ts'
-export type { ForgetReceipt, ForgetRequest, ForgetRequestStatus } from './memory-link.ts'
+export type { ConversationMemoryBinding, ForgetReceipt, ForgetRequest, ForgetRequestStatus } from './memory-link.ts'
 export type * from './service.ts'
 export { serializeByKey } from './serialize.ts'
 export { memberRefSchema } from './schema.ts'
@@ -282,7 +282,6 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   ctx.provide('residentMaintenance', lifecycle.maintenance)
   lifecycle.threads = threads
   lifecycle.registry = registry
-  lifecycle.memory = new ResidentMemoryProvider(ctx, domain, session => bindings.boundResidentId(session))
   const controls = new ResidentControls({
     ctx,
     domain,
@@ -294,6 +293,8 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     activated: (id) => { registry.announceActivation(id) },
   })
   lifecycle.controls = controls
+  const mayAdopt = (id: ResidentId) => domain.table('residents').get(id)?.state === 'active' && !controls.isResidentFrozen(id)
+  lifecycle.memory = new ResidentMemoryProvider(ctx, domain, bindings.boundResidentId, mayAdopt)
   ctx.inject(['sessions'], accessCtx => accessCtx.sessions.registerUsePolicy((request) => {
     const session = request.operation === 'publish' || request.operation === 'execute-tool'
       ? request.session : accessCtx.sessions.get(request.sessionId)
@@ -327,7 +328,6 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   })
   ctx.provide('residentCharters', registry)
   ctx.provide('residentControls', controls)
-  const mayAdopt = (id: ResidentId) => domain.table('residents').get(id)?.state === 'active' && !controls.isResidentFrozen(id)
   if (maintenance !== undefined) {
     lifecycle.episodes = new ResidentEpisodes(ctx, maintenance.owner.ctx, domain, threads, options.clock, maintenance.config, mayAdopt)
   } else {

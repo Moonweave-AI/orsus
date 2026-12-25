@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-04-configuration-source-ownership.md
 /agent-note-one-ordering-for-configuration-sources-and-what-a-discovered-file-may-not-decide:
-  en: 35dea8a3a8bdc842
-  zh: 7a1cdf184ffd889f
+  en: 84065c5213c4ea59
+  zh: ae8ba163245a049c
 /agent-note-one-ordering-for-configuration-sources-and-what-a-discovered-file-may-not-decide/problem:
-  en: 3a0631d665f71bb0
+  en: 32ee03cb018186d1
   zh: cb6e2cd5a8c42f2a
 /agent-note-one-ordering-for-configuration-sources-and-what-a-discovered-file-may-not-decide/decision:
-  en: e340589fe1589891
-  zh: 273be77455484307
+  en: 8c4e5005cc79b788
+  zh: 32175d110d1a8b32
 /agent-note-one-ordering-for-configuration-sources-and-what-a-discovered-file-may-not-decide/consequences:
   en: 2fd931fb25554257
   zh: 6b292affb62028e0

@@ -130,6 +130,10 @@ export function ScreenBarApp({
   const [permissionsReport, setPermissionsReport] = useState<ScreenBarPermissionsReport | undefined>(undefined)
   const [firstUse, setFirstUse] = useState(() => internalStore.getSnapshot().firstUse)
   const [commandError, setCommandError] = useState<ScreenBarKey>()
+  const [undelivered, setUndelivered] = useState('')
+  const keepUndelivered = useCallback((text: string) => {
+    setUndelivered(current => current === '' ? text : `${current} ${text}`)
+  }, [])
   const [listening, setListening] = useState(false)
   const [firstUseReady, setFirstUseReady] = useState(bridge.screen.state.getFirstUse === undefined)
   const [audioLevel, setAudioLevel] = useState(0)
@@ -153,8 +157,11 @@ export function ScreenBarApp({
 
   const send = useCallback((text: string) => {
     setCommandError(undefined)
-    void bridge.screen.command.send(text).catch(() => { setCommandError('bar.promptFailed') })
-  }, [bridge])
+    void bridge.screen.command.send(text).catch(() => {
+      setCommandError('bar.promptFailed')
+      keepUndelivered(text)
+    })
+  }, [bridge, keepUndelivered])
 
   const voiceAllowed = useRef(false)
   const voiceController = useMemo(() => new SpeculativeVoiceController({
@@ -222,6 +229,7 @@ export function ScreenBarApp({
 
     const unsubVoice = bridge.screen.state.subscribeVoice?.((event) => {
       if (event.kind === 'error') {
+        if (event.text !== undefined) keepUndelivered(event.text)
         if (event.code === 'prompt-failed') {
           setCommandError('bar.promptFailed')
           return
@@ -274,7 +282,7 @@ export function ScreenBarApp({
       unsubPerms?.()
       unsubFirstUse?.()
     }
-  }, [bridge, internalStore, voiceController])
+  }, [bridge, internalStore, keepUndelivered, voiceController])
 
   const mode = snapshot.state.kind === 'ready' || snapshot.state.kind === 'teaching' ? snapshot.state.inputMode : undefined
   useEffect(() => {
@@ -381,9 +389,13 @@ export function ScreenBarApp({
         voiceController.handleVoiceShortcutUp()
       }
     }
+    // The keyup of a held shortcut goes elsewhere once the window loses focus.
+    const onBlur = (): void => { voiceController.handleVoiceShortcutUp() }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
     return () => {
+      window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
     }
@@ -483,6 +495,8 @@ export function ScreenBarApp({
       state={snapshot.state}
       live={snapshot.live}
       commandError={commandError === undefined ? undefined : t(commandError)}
+      undelivered={undelivered}
+      onUndeliveredRestored={() => { setUndelivered('') }}
       snapPosition={snapshot.snapPosition}
       agentName={snapshot.agentName ?? config.defaultAgentName}
       t={t}

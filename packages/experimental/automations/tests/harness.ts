@@ -127,6 +127,7 @@ export class FakeInbox {
     setRead: () => Promise.reject(new Error('unused')),
     markAllRead: () => Promise.reject(new Error('unused')),
     registerApproverPolicy: () => () => undefined,
+    registerApprovalOwner: () => () => undefined,
     reply: () => Promise.reject(new Error('unused')),
     list: () => ({ items: [], total: 0 }),
     audit: () => [],
@@ -137,10 +138,23 @@ export class FakeInbox {
     },
   }
 
-  settle(id: string, state: HumanInboxItem['state']): InboxChange {
+  settle(id: string, state: HumanInboxItem['state'], principal?: PrincipalId): InboxChange {
     const found = this.items.get(id)
     if (found === undefined) throw new Error(`no inbox item ${id}`)
-    const item: HumanInboxItem = { ...found, state }
+    const decider = principal ?? found.to[0] ?? ''
+    const decision = state === 'approved' || state === 'rejected'
+      ? {
+        verdict: state,
+        ...(state === 'approved' ? { scope: 'once' as const } : {}),
+        by: { kind: 'human' as const, principal: decider },
+        at: START.getTime(),
+      }
+      : found.decision
+    const item: HumanInboxItem = {
+      ...found,
+      state,
+      ...(decision === undefined ? {} : { decision }),
+    }
     this.items.set(id, item)
     const change: InboxChange = { type: state === 'expired' ? 'expired' : 'decided', item }
     for (const listener of this.listeners) listener(change)
@@ -210,7 +224,10 @@ export async function bootEngine(
     clock, ids: () => `id-${String(n++)}`, space, duties: duties.service, inbox: inbox.service,
     limits: { maxActions: 10, maxConditionNodes: 50, maxConditionDepth: 4, maxTextChars: 8000, maxArgsChars: 8000 },
     maxRules: 1000, maxRulesPerScope: 100, maxRunsRetained: 5000, maxScopeDepth: 16, loopWindowSeconds: 60,
-    maxFiresPerRecordInWindow: 5, scheduleTickSeconds: 60, dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30,
+    maxFiresPerRecordInWindow: 5,
+    maxExternalFiresInWindow: options.maxExternalFiresInWindow ?? options.maxFiresPerRecordInWindow ?? 20,
+    scheduleTickSeconds: 60, agentWaitMinutes: 60, agentRetrySeconds: 20, scheduleTimeZone: 'UTC',
+    dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30,
     approvalExpiryHours: 72, failureAlertWindowMinutes: 1440, report: (error) => { reported.push(error) },
     autonomy: {
       decide: request => request.standingApproval || request.freshApproval ? { outcome: 'allow' } : { outcome: 'approval' },

@@ -251,10 +251,10 @@ describe('screen permissions', () => {
   it('resolves and invokes the macOS native helper checkScreenPermissions RPC and falls back cleanly when absent', async () => {
     const resolved = await resolveMacOSNativeHelperPath({
       arch: 'arm64',
-      env: { ORSUS_CUA_NATIVE_HELPER_PATH: '/custom/dsh-cua-native' },
-      checkExecutable: async candidate => candidate === '/custom/dsh-cua-native',
+      env: { ORSUS_CUA_NATIVE_HELPER_PATH: '/custom/orsus-cua-native' },
+      checkExecutable: async candidate => candidate === '/custom/orsus-cua-native',
     })
-    expect(resolved).toBe('/custom/dsh-cua-native')
+    expect(resolved).toBe('/custom/orsus-cua-native')
 
     const missing = await resolveMacOSNativeHelperPath({
       arch: 'arm64',
@@ -266,7 +266,7 @@ describe('screen permissions', () => {
     // Mocked JSONL native helper responds to checkScreenPermissions with live boolean flags.
     const written: string[] = []
     const kill = vi.fn(() => true)
-    const snapshot = await invokeMacOSNativePermissionCheck('/custom/dsh-cua-native', {
+    const snapshot = await invokeMacOSNativePermissionCheck('/custom/orsus-cua-native', {
       timeoutMs: 500,
       spawnProcess: (): NativePermissionHelperProcess => {
         const stdin = new PassThrough()

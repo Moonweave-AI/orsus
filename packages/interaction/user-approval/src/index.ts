@@ -45,7 +45,7 @@ declare module '@moonweaveai/orsus-session/types' {
   }
 }
 
-import { APPROVAL_DECISION_SCOPES, ApprovalRequestId } from './types.ts'
+import { APPROVAL_DECISION_SCOPES, ApprovalRequestId, isHighRiskApproval } from './types.ts'
 import type {
   ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalOutcome, ApprovalRequestEvent,
   PendingApprovalSnapshot,
@@ -53,7 +53,7 @@ import type {
 
 export { ApprovalRequestId, APPROVAL_DECISION_SCOPES, APPROVAL_DECISION_SOURCES } from './types.ts'
 export type {
-  ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalDecisionSource, ApprovalOutcome,
+  ApprovalDetails, ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalDecisionSource, ApprovalOutcome,
   ApprovalRiskLevel, ApprovalRiskTier, ComputerActApprovalPayload, PendingApprovalSnapshot,
 } from './types.ts'
 
@@ -112,6 +112,11 @@ const AUTO_SENTENCE = 'Approval policy: auto. Routine low-risk workspace operati
 function originFields(origin: ApprovalDecisionOrigin | undefined): { by?: string; source?: ApprovalDecisionOrigin['source'] } {
   if (origin === undefined) return {}
   return { source: origin.source, ...origin.by === undefined ? {} : { by: origin.by } }
+}
+
+/** Whether a reported grant scope would cover later calls. */
+function isStanding(scope: ApprovalDecisionScope | undefined): boolean {
+  return scope !== undefined && scope !== 'once'
 }
 
 /**
@@ -273,6 +278,8 @@ export class ApprovalService extends Service {
   private readonly pending = new Map<ApprovalRequestId, InFlightApproval>()
   /** Tool calls marked as requiring a fresh human decision, tracked by active disposer tokens. */
   private readonly freshCalls = new Map<string, Set<symbol>>()
+  /** Requests that are approved one time only: high-risk, or demanding a fresh decision. */
+  private readonly oneTimeRequests = new WeakSet<ApprovalRequestEvent>()
 
   static Config: z<Config> = z.object({
     policy: z.union(['ask', 'auto', 'never'] as const).default('ask'),
@@ -395,6 +402,8 @@ export class ApprovalService extends Service {
     }
     const normalized = normalizeAnswererResult(decision)
     const effectiveScope = normalizeScope(scope) ?? normalized.scope ?? normalizeScope(origin?.scope)
+    // A standing answer to a high-risk request is refused and the request keeps waiting.
+    if (isHighRiskApproval(entry.req) && isStanding(effectiveScope)) return false
     entry.resolve(normalized.outcome, origin, effectiveScope)
     return true
   }
@@ -426,6 +435,7 @@ export class ApprovalService extends Service {
         signal: abort.signal,
       }
       this.dispatchParents.set(replayedReq, entry.originReq)
+      if (entry.req.freshApproval === true) this.oneTimeRequests.add(replayedReq)
       void Promise.resolve().then(
         () => this.ctx.waterfall(
           scopeTarget(entry.targetAgent, entry.targetAgent), 'approval/request', replayedReq,
@@ -485,7 +495,7 @@ export class ApprovalService extends Service {
     })
     const outcome = await this.decide(id, req, session)
     const origin = this.origins.get(req) ?? (this.effectivePolicy(session) === 'never' ? { source: 'policy' as const } : undefined)
-    const scope = this.decisionScopes.get(req) ?? normalizeScope(origin?.scope)
+    const scope = this.decisionScopeOf(req)
     session.append('approval/decided', {
       id,
       outcome,
@@ -514,7 +524,32 @@ export class ApprovalService extends Service {
    * @returns `'once'`, `'session'`, or `'always'`, or `undefined` when no scope was reported.
    */
   decisionScopeOf(req: ApprovalRequestEvent): ApprovalDecisionScope | undefined {
-    return this.decisionScopes.get(req) ?? normalizeScope(this.origins.get(req)?.scope)
+    const scope = this.decisionScopes.get(req) ?? normalizeScope(this.origins.get(req)?.scope)
+    return this.oneTimeRequests.has(req) && isStanding(scope) ? undefined : scope
+  }
+
+  /**
+   * Read who or what an answerer reported as deciding `req`, for a caller that stores a lasting choice made on it.
+   * @param req - the request object passed to {@link request} or received by an answerer.
+   * @returns the reported origin, or `undefined` when no answerer reported one.
+   */
+  originOf(req: ApprovalRequestEvent): ApprovalDecisionOrigin | undefined {
+    const parent = this.dispatchParents.get(req)
+    return this.origins.get(req) ?? (parent === undefined ? undefined : this.origins.get(parent))
+  }
+
+  /**
+   * Report which person answers a pending request in the conversation. The Host calls this when it admits the answer,
+   * because only the connection knows who is calling; the answer itself settles the request afterwards.
+   * @param requestId - identifier of the pending request.
+   * @param by - principal id of the answering person.
+   * @returns false when no such request is pending.
+   */
+  noteAnsweringPerson(requestId: ApprovalRequestId, by: string): boolean {
+    const entry = this.pending.get(requestId)
+    if (entry === undefined) return false
+    this.noteDecision(entry.originReq, { by, source: 'inline' })
+    return true
   }
 
   /**
@@ -668,9 +703,12 @@ export class ApprovalService extends Service {
     // Mandatory `freshApproval` confirmations (e.g. external-send, publish,
     // deploy, sensitive CUA) still prompt the human even under `never`.
     if (!freshApproval && this.effectivePolicy(session) === 'never') return 'rejected'
-    const effectiveReq: ApprovalRequest = freshApproval && req.freshApproval !== true
+    // A high-risk request still honors `never` above; past it, it is approved one time only.
+    const oneTime = freshApproval || isHighRiskApproval(req)
+    const effectiveReq: ApprovalRequest = oneTime && req.freshApproval !== true
       ? { ...req, freshApproval: true }
       : req
+    if (oneTime) this.oneTimeRequests.add(req)
     const rootSessionId = this.resolveRootSessionId(session)
     const targetAgent = this.resolveRootAgent(req.agent)
     const routedAbort = targetAgent === req.agent ? undefined : new AbortController()
@@ -678,16 +716,13 @@ export class ApprovalService extends Service {
     if (routedAbort !== undefined && signal !== undefined) {
       signal.addEventListener('abort', onCallerAbortForRouted, { once: true })
     }
-    const dispatchReq: ApprovalRequestEvent = routedAbort === undefined
-      ? effectiveReq
-      : {
-        ...effectiveReq,
-        agent: targetAgent,
-        requestId: id,
-        sourceSessionId: session.id,
-        signal: routedAbort.signal,
-      }
-    if (dispatchReq !== req) this.dispatchParents.set(dispatchReq, req)
+    const dispatchReq: ApprovalRequestEvent = {
+      ...effectiveReq,
+      requestId: id,
+      ...routedAbort === undefined ? {} : { agent: targetAgent, sourceSessionId: session.id, signal: routedAbort.signal },
+    }
+    this.dispatchParents.set(dispatchReq, req)
+    if (oneTime) this.oneTimeRequests.add(dispatchReq)
 
     const replayAborts = new Set<AbortController>()
     let settled = false
@@ -697,6 +732,11 @@ export class ApprovalService extends Service {
         if (settled) return
         settled = true
         this.pending.delete(id)
+        // An answerer that replies with a standing grant to a high-risk request has not approved this call.
+        if (isHighRiskApproval(req) && outcome === 'allowed-once' && isStanding(normalizeScope(scope) ?? normalizeScope(origin?.scope))) {
+          resolve('unavailable')
+          return
+        }
         if (origin !== undefined && !this.origins.has(req)) this.origins.set(req, origin)
         const effectiveScope = normalizeScope(scope) ?? normalizeScope(origin?.scope)
         if (effectiveScope !== undefined && !this.decisionScopes.has(req)) {
@@ -712,7 +752,7 @@ export class ApprovalService extends Service {
       rootSessionId,
       req: effectiveReq,
       originReq: req,
-      freshApproval,
+      freshApproval: oneTime,
       targetAgent,
       resolve: finish,
       replayAborts,

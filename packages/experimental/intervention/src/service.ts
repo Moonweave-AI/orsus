@@ -87,6 +87,16 @@ function readinessReasonToDecisionReason(reason: string | undefined): DecisionRe
 
 const HOUR_MS = 3_600_000
 
+/** What a delivery that must wait becomes: dropped when it is not worth a digest or would miss its deadline. */
+function deferred(request: NotifyRequest, config: Config, digestAt: number, reason: DecisionReason): {
+  readonly action: 'drop' | 'digest'
+  readonly reason: DecisionReason
+} {
+  if (request.value * request.urgency * request.confidence < config.digestMinSignal) return { action: 'drop', reason: 'low-signal' }
+  if (request.deadline !== undefined && request.deadline <= digestAt) return { action: 'drop', reason: 'deadline-before-digest' }
+  return { action: 'digest', reason }
+}
+
 /** Default implementation of the canonical `ctx.intervention` Social Attention Interrupt Gate. */
 export class InterventionServiceImpl implements InterventionService {
   private readonly sources: HumanContextSource[] = []
@@ -512,33 +522,13 @@ export class InterventionServiceImpl implements InterventionService {
       }
     }
     if (action === 'deliver' && config.hourlyInterruptions !== undefined && spentLastHour >= config.hourlyInterruptions) {
-      const expected = request.value * request.urgency * request.confidence
-      if (expected < config.digestMinSignal) {
-        action = 'drop'
-        reason = 'low-signal'
-      } else if (request.deadline !== undefined && request.deadline <= digestAt) {
-        action = 'drop'
-        reason = 'deadline-before-digest'
-      } else {
-        action = 'digest'
-        reason = 'hourly-cap'
-      }
+      ({ action, reason } = deferred(request, config, digestAt, 'hourly-cap'))
     }
     if (action === 'deliver' && config.backoffBaseMs > 0 && request.urgency < config.quietOverrideUrgency) {
       const backoffKey = `${request.resident}:${human}`
       const state = this.backoffByKey.get(backoffKey)
       if (state !== undefined && now < state.untilAt) {
-        const expected = request.value * request.urgency * request.confidence
-        if (expected < config.digestMinSignal) {
-          action = 'drop'
-          reason = 'low-signal'
-        } else if (request.deadline !== undefined && request.deadline <= digestAt) {
-          action = 'drop'
-          reason = 'deadline-before-digest'
-        } else {
-          action = 'digest'
-          reason = 'backoff'
-        }
+        ({ action, reason } = deferred(request, config, digestAt, 'backoff'))
       }
     }
     if (action === 'deliver') {
@@ -548,17 +538,7 @@ export class InterventionServiceImpl implements InterventionService {
         ...(request.sourceSessionId === undefined ? {} : { excludeSessionId: request.sourceSessionId }),
       })
       if (!readiness.allowed) {
-        const expected = request.value * request.urgency * request.confidence
-        if (expected < config.digestMinSignal) {
-          action = 'drop'
-          reason = 'low-signal'
-        } else if (request.deadline !== undefined && request.deadline <= digestAt) {
-          action = 'drop'
-          reason = 'deadline-before-digest'
-        } else {
-          action = 'digest'
-          reason = readinessReasonToDecisionReason(readiness.reason)
-        }
+        ({ action, reason } = deferred(request, config, digestAt, readinessReasonToDecisionReason(readiness.reason)))
       }
     }
     return {

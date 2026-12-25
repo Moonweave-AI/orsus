@@ -20,7 +20,7 @@ export {
   validateEscalationArgs,
 } from './escalation.ts'
 export type { EscalationApproval, EscalationApprover, EscalationOutcome, EscalationRequest } from './escalation.ts'
-export { canonicalPath, writableRoots } from './roots.ts'
+export { canonicalPath, grantedFolders, writableRoots } from './roots.ts'
 export { SandboxReadDenyUnenforceableError, assertReadDenyAbsent, isReadDenied, resolveReadDeny } from './read-deny.ts'
 export type { SandboxReadDeny, SandboxReadDenyRequest } from './read-deny.ts'
 
@@ -46,7 +46,13 @@ export interface SandboxExecutionPolicy {
   /** Absolute root directory `workspace-write` may write under. */
   workspaceRoot: string
   /**
-   * Opaque identity of the calling session (the branded `dsh-session`
+   * Canonical folders outside the workspace that a person added for this
+   * Session; `workspace-write` may write under them. A provider that cannot
+   * grant them leaves them read-only.
+   */
+  writableFolders?: readonly string[]
+  /**
+   * Opaque identity of the calling session (the branded `orsus-session`
    * SessionId). Backends key per-session state off it (e.g. windows-acl gives
    * each live session/workspace pair a random private temp directory and SID,
    * while the workspace SID and standing grant remain per-workspace); absent

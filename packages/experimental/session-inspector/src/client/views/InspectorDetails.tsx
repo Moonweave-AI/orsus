@@ -1,5 +1,6 @@
 /** Locally resizable raw-data panel; pointer capture owns the drag lifetime. */
 
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { useId, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './inspector.module.css'
@@ -68,7 +69,7 @@ export function InspectorDetails({ text, failed, children, close, t }: Inspector
         }
         event.preventDefault()
       }} />
-    <div className={css.toolbar}><span>{t('table.raw')}</span><button type="button" onClick={close}>{t('table.close')}</button></div>
+    <div className={css.toolbar}><span>{t('table.raw')}</span><Button size="xs" variant="ghost" onClick={close}>{t('table.close')}</Button></div>
     {children === undefined ? <pre role={failed ? 'alert' : undefined}>{text}</pre>
       : <div className={css.objectDetails}>{children}</div>}
   </div>

@@ -6,7 +6,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import { SessionSeq } from '@moonweaveai/orsus-session'
 import ApprovalService, { type ApprovalOutcome } from '@moonweaveai/orsus-user-approval'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
-import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
+import { AUTONOMY_VECTORS, type ResidentService } from '@moonweaveai/orsus-experimental-resident'
 import type { Charter, PluginPermission, ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ActionClass, AutonomyApprovalDecision, ApprovalScope } from '../src/index.ts'
 import type { AutonomyAllowances } from '../src/allowances.ts'
@@ -149,7 +149,19 @@ describe('allowance from a decision scope', () => {
     expect(s.asked).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['message-human', 'merge-deploy', 'workforce'] as const)(
+  it.each(['merge-deploy', 'workforce'] as const)(
+    'asks again for every high-risk %s call and stores no allowance, whatever scope the human chose', async (actionClass) => {
+      const s = await scenario('ask', actionClass)
+      const agent = resident(s, 'ask')
+      s.human.scope = 'session'
+      expect((await s.host.run(agent, 'save', { target: 'first' })).isError).toBe(false)
+      s.human.scope = undefined
+      expect((await s.host.run(agent, 'save', { target: 'second' })).isError).toBe(false)
+      expect(s.asked).toHaveBeenCalledTimes(2)
+      expect(s.host.ctx.autonomyAllowances.list()).toEqual([])
+    })
+
+  it.each(['message-human'] as const)(
     'records a session allowance for a %s call so subsequent calls do not re-ask', async (actionClass) => {
       const s = await scenario('ask', actionClass)
       const agent = resident(s, 'ask')
@@ -440,6 +452,22 @@ describe('a sink decision from another provider (taint)', () => {
     expect(s.described).toEqual([expect.objectContaining({ toolName: 'save', freshApproval: true })])
     expect(s.described[0]).not.toHaveProperty('pluginId')
     expect(requests).toEqual([{ freshApproval: true }])
+  })
+
+  it('asks for a sink-gated outside action in auto mode and not under full access, which a person chose', async () => {
+    const s = await scenario('ask', 'write-domain')
+    s.host.service.registerSinkGate(() => ({ ...approve, sink: 'external-write' }))
+    for (const [mode, asksSoFar] of [['auto', 1], ['full', 1]] as const) {
+      const agent = resident(s, 'write', `s-sink-${mode}`)
+      const current = s.host.charters.get(agent.id)!
+      const nextCharter: Charter = { ...current, autonomy: { ...AUTONOMY_VECTORS[mode] } }
+      s.host.charters.set(agent.id, nextCharter)
+      s.views.set('ada', {
+        id: nextCharter.residentId, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1, charter: nextCharter,
+      })
+      expect((await s.host.run(agent, 'save')).isError, mode).toBe(false)
+      expect(s.asked, mode).toHaveBeenCalledTimes(asksSoFar)
+    }
   })
 })
 

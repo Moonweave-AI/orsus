@@ -20,5 +20,6 @@
   - text: Office & creative work Edit documents, organize data, create presentations, and more
   - checkbox "Coding & development"
   - text: Coding & development Edit code, debug issues, run commands, manage project files, and more
+  - button "Continue" [disabled]
   - button "Back"
   - button "Skip"

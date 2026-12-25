@@ -1,5 +1,4 @@
 /** Read-only macOS News Saved Stories; local OS ownership does not identify an Apple Account. */
-import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
@@ -11,6 +10,7 @@ import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from 'parse5'
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import { credentialKey, type CredentialProvider, type CredentialRecord } from '@moonweaveai/orsus-credentials'
 import { z } from 'zod'
+import { runAppleNewsTool } from './apple-news-native-tool.ts'
 import { boundedFetch } from './bounded-fetch.ts'
 import type { AppleNewsNativeConnection } from './apple-news-local-types.ts'
 import type { ParsedFeedItem } from './types.ts'
@@ -242,22 +242,12 @@ export function createAppleNewsNativeSystem(limits: AppleNewsNativeLimits): Appl
         return buffer.subarray(0, length)
       } finally { await file.close() }
     },
-    decodePlist(bytes, signal) {
-      return new Promise((resolve, reject) => {
-        let failure: unknown
-        let output = ''
-        const child = execFile('/usr/bin/plutil', ['-convert', 'xml1', '-o', '-', '-'], {
-          cwd: '/', env: { LANG: 'C' }, maxBuffer: limits.maxBytes, encoding: 'utf8',
-          signal, killSignal: 'SIGKILL',
-        }, (error, stdout) => { failure = error; output = stdout })
-        child.once('close', () => {
-          if (signal.aborted) reject(signal.reason instanceof Error ? signal.reason : new Error('Apple News decoder cancelled'))
-          else if (failure) reject(new AppleNewsNativeError('invalid-store', { cause: failure }))
-          else resolve(output)
-        })
-        child.stdin?.on('error', (error) => { failure = error })
-        child.stdin?.end(bytes)
-      })
+    async decodePlist(bytes, signal) {
+      try { return await runAppleNewsTool('/usr/bin/plutil', ['-convert', 'xml1', '-o', '-', '-'], bytes, limits.maxBytes, signal) }
+      catch (error) {
+        if (signal.aborted) throw error
+        throw new AppleNewsNativeError('invalid-store', { cause: error })
+      }
     },
   }
 }

@@ -1,10 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
   contrastRatio, contrastWarnings, decodeThemeString, DEFAULT_THEME_SPEC, encodeThemeString, generateTheme,
-  isHexColor, parseThemeSpec, presetById, THEME_PRESETS, type HexColor, type ThemeSpec,
+  isHexColor, parseThemeSpec, presetById, presetTokens, THEME_PRESETS, type HexColor, type ThemeSpec,
 } from '../src/theme-spec.ts'
+import { parseRules } from './stylesheet-scan.ts'
 
-const SURFACES = ['--dsw-bg-canvas', '--dsw-bg-surface', '--dsw-bg-raised', '--dsw-bg-sunken', '--dsw-bg-elevated'] as const
+const SURFACES = ['--dsw-bg-chrome', '--dsw-bg-canvas', '--dsw-bg-inset', '--dsw-bg-raised', '--dsw-bg-sunken', '--dsw-bg-elevated'] as const
 const BASES: HexColor[] = ['#ffffff', '#f8f7f4', '#e8d9b8', '#a0a0a0', '#808080', '#707070', '#404040', '#1d1c1a', '#000000', '#12162b', '#2a2036', '#3a8f5c', '#ff00ff']
 const ACCENTS: HexColor[] = ['#4f46e5', '#ffff00', '#00ffff', '#ff0000', '#777777', '#101010']
 
@@ -46,12 +48,38 @@ describe('generateTheme', () => {
 
   it('generates every built-in preset', () => {
     for (const entry of THEME_PRESETS) {
-      if (entry.spec === undefined) continue
       expect(generateTheme(entry.spec).colorScheme).toBe(entry.colorScheme)
       expect(worst(entry.spec, '--dsw-text-3')).toBeGreaterThanOrEqual(4.5)
     }
-    expect(presetById('onyx')?.spec?.base).toBe('#000000')
+    expect(presetById('onyx')?.spec.base).toBe('#000000')
     expect(presetById('missing')).toBeUndefined()
+  })
+})
+
+describe('color roles', () => {
+  it('declares the output of the two default specs in tokens.css', () => {
+    const rules = parseRules(readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8'))
+    for (const [id, selector] of [['light', 'body'], ['dark', 'body[data-ds-dark-theme]']] as const) {
+      const entry = presetById(id)
+      if (entry === undefined) throw new Error(`missing preset ${id}`)
+      const declared = new Map(rules.filter(rule => rule.selectors.includes(selector)).flatMap(rule => rule.declarations))
+      // Link and selection are optional overrides with their own fallbacks, so the sheet leaves them out.
+      const { '--dsw-link': _link, '--dsw-selection': _selection, ...roles } = presetTokens(entry)
+      expect(Object.fromEntries(Object.keys(roles).map(name => [name, declared.get(name)])), id).toEqual(roles)
+    }
+  })
+
+  it('pairs every container with text at WCAG AA in every preset', () => {
+    for (const entry of THEME_PRESETS) {
+      const tokens = presetTokens(entry)
+      const pairs = Object.keys(tokens).flatMap((name): [string, string][] => name.endsWith('-tint')
+        ? [[name, name.replace(/-tint$/u, '-text')]]
+        : /^--dsw-(?:danger|success|warn|info|agent)-bg$/u.test(name) ? [[name, name.replace(/-bg$/u, '-fg')]] : [])
+      expect(pairs).toHaveLength(15)
+      for (const [fill, text] of [...pairs, ['--dsw-accent', '--dsw-accent-fg'], ['--dsw-danger-solid', '--dsw-danger-solid-fg']] as const) {
+        expect(contrastRatio(tokens[fill] as HexColor, tokens[text] as HexColor), `${entry.id} ${text} on ${fill}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 })
 

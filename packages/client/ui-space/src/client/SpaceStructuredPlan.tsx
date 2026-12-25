@@ -1,6 +1,6 @@
 /** Formal plan editing and current milestone acceptance. */
 import { useRef, useState } from 'react'
-import { Button, Input, Modal, StateDot, Tooltip, IconCloseOutlineRegular, IconPlusOutlineRegular,
+import { Select, Button, Input, Modal, ProgressTrack, StateDot, Tooltip, IconCloseOutlineRegular, IconPlusOutlineRegular,
   IconChevronDownOutlineRegular, IconTrashOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { PlanApplyRequest, ProjectOverview, StructuredPlan, StructuredPlanState } from '@moonweaveai/orsus-space/types'
@@ -89,11 +89,12 @@ export function SpaceStructuredPlan(props: PlanProps) {
             <span>{t(milestones.length === 1 ? 'workbench.acceptedProgress.one' : 'workbench.acceptedProgress',
               { accepted, planned: milestones.length })}</span>
           </div>
-          <div className={css.progressBar} role="progressbar" aria-label={t('workbench.progress')} aria-valuemin={0} aria-valuemax={milestones.length} aria-valuenow={accepted}>
-            {milestones.map(milestone => <span key={milestone.id} title={milestone.title}
-              style={{ '--plan-fill': (overview === undefined
-                ? acceptances.some(item => item.milestoneId === milestone.id)
-                : overview.milestones.some(item => item.id === milestone.id && item.state === 'accepted')) ? '100%' : '0%' } as import('react').CSSProperties} />)}</div>
+          <ProgressTrack
+            value={accepted / milestones.length}
+            label={t('workbench.progress')}
+            valueText={t(milestones.length === 1 ? 'workbench.acceptedProgress.one' : 'workbench.acceptedProgress',
+              { accepted, planned: milestones.length })}
+          />
         </>}
         {phase === undefined ? null : <p className={css.secondary}>{t('workbench.currentPhase', { title: phase.title })}</p>}
         <p className={editorCss.automaticHint}>{t('workbench.automaticMilestones')}</p>
@@ -133,7 +134,7 @@ export function SpaceStructuredPlan(props: PlanProps) {
                     onSubmit={(event) => { event.preventDefault(); change('accept_milestone', milestone.id) }}>
                     <label>{t('workbench.acceptBasis')}<textarea required rows={2} value={basis}
                       onChange={(event) => { setBasis(event.target.value) }} /></label>
-                    <Button type="submit" size="sm" disabled={pending || basis.trim() === ''}>{t('workbench.acceptMilestone')}</Button>
+                    <Button variant="secondary" type="submit" size="sm" disabled={pending || basis.trim() === ''}>{t('workbench.acceptMilestone')}</Button>
                   </form>}
                 </div>}
               </div>
@@ -144,7 +145,7 @@ export function SpaceStructuredPlan(props: PlanProps) {
       </>}
     {draft === undefined ? null : <div className={css.planDraft}>
       <span>{t('workbench.planVersion', { version: draft.version, status: t('workbench.plan.draft') })}</span>
-      {!editable || agentDraft !== undefined ? null : <Button size="sm" disabled={pending} onClick={() => { change('activate') }}>
+      {!editable || agentDraft !== undefined ? null : <Button variant="secondary" size="sm" disabled={pending} onClick={() => { change('activate') }}>
         {t('workbench.planActivate')}</Button>}</div>}
     {agentDraft !== undefined
       ? <SpaceTaskDraftReview key={agentDraft.version} draft={agentDraft} editable={editable} t={t} commit={commitDraft} />
@@ -263,11 +264,13 @@ PlanProps & { plan: StructuredPlan; onSaved: () => void; onCancel: () => void; o
                 setPlan({ ...plan, milestones: plan.milestones.map(item => item.id === milestone.id
                   ? { ...item, title: event.target.value } : item) })
               }} /></label>
-              <label>{t('workbench.milestonePhase')}<select value={milestone.phaseId ?? ''} onChange={(event) => {
-                setPlan({ ...plan, milestones: plan.milestones.map(item => item.id === milestone.id
-                  ? { ...item, phaseId: event.target.value || null } : item) })
-              }}><option value="">{t('workbench.noPhase')}</option>{plan.phases.map(phase => <option key={phase.id} value={phase.id}>
-                  {phase.title || t('workbench.untitledPhase')}</option>)}</select></label>
+              <label>{t('workbench.milestonePhase')}<Select ariaLabel={t('workbench.milestonePhase')} placeholder={t('workbench.milestonePhase')} value={milestone.phaseId ?? ''}
+                options={[{ id: '', label: t('workbench.noPhase') },
+                  ...plan.phases.map(phase => ({ id: phase.id, label: phase.title || t('workbench.untitledPhase') }))]}
+                onChange={(phaseId) => {
+                  setPlan({ ...plan, milestones: plan.milestones.map(item => item.id === milestone.id
+                    ? { ...item, phaseId: phaseId || null } : item) })
+                }} /></label>
             </div>
             <label>{t('workbench.planAcceptance')}<PlanRules values={milestone.acceptance} onChange={(acceptance) => {
               setPlan({ ...plan, milestones: plan.milestones.map(item => item.id === milestone.id ? { ...item, acceptance } : item) })

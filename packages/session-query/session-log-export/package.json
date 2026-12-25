@@ -63,6 +63,7 @@
     "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
     "@moonweaveai/orsus-client-ui-session": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-client-ui-workspace": "workspace:*",
     "@moonweaveai/orsus-commands": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-persistence": "workspace:*",

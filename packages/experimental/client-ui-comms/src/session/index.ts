@@ -1,6 +1,7 @@
-/** Session chrome panel: presentational components, the inject-face container, and copy. */
-export { SessionPanel, type SessionPanelProps } from './SessionPanel.tsx'
-export { CheckpointList, type CheckpointListProps, type CheckpointRequest } from './CheckpointList.tsx'
+/** Session chrome: presentational components, the inject-face container, and copy. */
+export { CheckpointList, checkpointTitle, openCheckpoints, type CheckpointListProps } from './CheckpointList.tsx'
+export { SummaryChanges, type SummaryChangesProps } from './SummaryChanges.tsx'
+export { createSessionStart, type RevertFailure, type RevertResult, type SessionRestoreRemote, type SessionStart, type StoppableSession } from './revert-all.ts'
 export {
   GrantsPopover, type GrantsPopoverProps, type PluginAccessLevel, type UnifiedPermissionMode,
 } from './GrantsPopover.tsx'

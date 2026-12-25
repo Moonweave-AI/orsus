@@ -98,6 +98,17 @@ describe('automation autonomy gate', () => {
       freshApproval: false,
     }))).resolves.toMatchObject({ outcome: 'deny', detail: 'authorizer autonomy level lookup failed' })
 
+    // A person has no charter. Their own approval decides, and nothing runs before it.
+    const forPeople = createAutomationAutonomy(
+      () => new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true),
+      () => ({ get: () => undefined }),
+      principal => principal === 'human',
+    )
+    await expect(forPeople.decide(request({ authorizer: 'human', standingApproval: false }))).resolves.toMatchObject({ outcome: 'approval' })
+    await expect(forPeople.decide(request({ authorizer: 'human' }))).resolves.toEqual({ outcome: 'allow' })
+    await expect(forPeople.decide(request({ authorizer: 'human', standingApproval: false, freshApproval: true }))).resolves.toEqual({ outcome: 'allow' })
+    await expect(forPeople.decide(request({ authorizer: 'someone' }))).resolves.toMatchObject({ outcome: 'deny' })
+
     const seenByKind: unknown[] = []
     const classified = createAutomationAutonomy(
       () => ({

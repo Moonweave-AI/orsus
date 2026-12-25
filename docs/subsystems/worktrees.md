@@ -2,7 +2,7 @@
 
 English | [中文](worktrees.zh.md)
 
-The experimental [`dsh-experimental-worktree`](../../packages/experimental/worktree/README.md) service provides `ctx.worktrees`. Its [`create_worktree`](../../packages/experimental/tool-worktree/README.md) consumer creates a new Git branch and checkout, then selects it through the [working-directory service](working-directory.md). The [Git Worktrees optional bundle](../../packages/experimental/tool-worktree/README.md#use-this-package) loads both packages through the GUI plugin manager. It ships switched off; explicit compositions can also mount the two packages.
+The experimental [`orsus-experimental-worktree`](../../packages/experimental/worktree/README.md) service provides `ctx.worktrees`. Its [`create_worktree`](../../packages/experimental/tool-worktree/README.md) consumer creates a new Git branch and checkout, then selects it through the [working-directory service](working-directory.md). The [Git Worktrees optional bundle](../../packages/experimental/tool-worktree/README.md#use-this-package) loads both packages through the GUI plugin manager. It ships switched off; explicit compositions can also mount the two packages.
 
 ## Creation and retention
 
@@ -115,6 +115,49 @@ async remove( worktreePath: string, options: WorktreeRemoveOptions = {}, signal?
  * @returns Parsed worktree entries in Git's registration order.
  */
 async list(target: Agent | WorktreeTarget, signal?: AbortSignal): Promise<readonly WorktreeListEntry[]>
+
+/**
+ * The checkout a Session was moved to by {@link openForSession}.
+ * @param project - project directory of the Session.
+ * @param sessionId - product Session.
+ * @returns the checkout folder while it exists.
+ */
+sessionDirectory(project: string, sessionId: string): Promise<string | undefined>
+
+/**
+ * Describe the branches of a project and the Session's worktree.
+ * @param project - project directory of the Session.
+ * @param sessionId - product Session.
+ * @returns the current checkout and the local branches.
+ */
+sessionState(project: string, sessionId: string): Promise<SessionWorktreeState>
+
+/**
+ * Open a branch in its own checkout for a Session. The caller moves the Session to the returned directory.
+ * @param project - project directory of the Session.
+ * @param sessionId - product Session.
+ * @param request - branch and whether to create it.
+ * @param signal - cancellation.
+ * @returns the checkout and the directory in it that matches the project directory.
+ */
+openForSession( project: string, sessionId: string, request: SessionWorktreeRequest, signal?: AbortSignal, ): Promise<{ readonly path: string; readonly directory: string }>
+
+/**
+ * Forget the Session's checkout; the folder stays.
+ * @param project - project directory of the Session.
+ * @param sessionId - product Session.
+ */
+leaveSession(project: string, sessionId: string): Promise<void>
+
+/**
+ * Remove the Session's checkout without losing work. The branch stays.
+ * @param project - project directory of the Session.
+ * @param sessionId - product Session.
+ * @param removal - confirmation and facts about other Sessions.
+ * @param signal - cancellation.
+ * @returns success, a refusal, or a request to confirm.
+ */
+removeForSession( project: string, sessionId: string, removal: SessionWorktreeRemoval, signal?: AbortSignal, ): Promise<SessionWorktreeRemoved>
 ```
 
 Types: [Agent](core.md)

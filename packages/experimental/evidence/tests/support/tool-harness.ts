@@ -74,7 +74,7 @@ let callNumber = 0
  * @returns the fixture.
  */
 export async function setup(options: SetupOptions = {}): Promise<ToolFixture> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-evidence-tools-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-evidence-tools-'))
   roots.add(root)
   const ctx = new Context()
   contexts.add(ctx)

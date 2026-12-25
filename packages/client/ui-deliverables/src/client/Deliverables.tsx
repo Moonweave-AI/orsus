@@ -1,4 +1,4 @@
-/** The changed-files card, shown only while the Host serves the turn's summary, and explicitly declared files for a closing turn. */
+/** The changed-files link, shown only while the Host serves the turn's summary, and explicitly declared files for a closing turn. */
 import { useEffect, useMemo, useState } from 'react'
 import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -7,7 +7,6 @@ import { Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } fr
 import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, SessionStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { PresentedOpenController } from './present-open.ts'
-import type { ChangesDiffStore } from './changes-diff.ts'
 import type { ChangesSummaryStore } from './changes-summary.ts'
 import { ChangedFiles } from './ChangedFiles.tsx'
 import { changesForClosing, generatedImagesForClosing, presentedForClosing, type ChangesTurnData, type PresentedPath } from './turn-deliverables.ts'
@@ -29,14 +28,12 @@ const COLLAPSED_PRESENTED_COUNT = 4
 /** Summary reads, native-open callbacks, and shared gesture status supplied by the plugin. */
 export interface DeliverablesInjected {
   hooks: {
-    changesDiff: ObservableSnapshot<ReturnType<ChangesDiffStore['state']['getSnapshot']>>
     showCodeDiff: ObservableSnapshot<boolean>
     presentedOpen: ObservableSnapshot<ReturnType<PresentedOpenController['state']['getSnapshot']>>
     presentedHost: ObservableSnapshot<ReturnType<PresentedOpenController['host']['getSnapshot']>>
     changesSummary: ObservableSnapshot<ReturnType<ChangesSummaryStore['state']['getSnapshot']>>
   }
   reloadPresentedHost: PresentedOpenController['loadHost']
-  loadChangesDiff: ChangesDiffStore['load']
   loadChangesSummary: ChangesSummaryStore['load']
   openPresented: PresentedOpenController['open']
   openChanged: PresentedOpenController['openChanged']
@@ -91,15 +88,15 @@ function StepCapNotice({ limit, t }: { readonly limit: number } & PropsLocale<ty
 }
 
 /**
- * Render the changed-files card, once the Host has served the announced
+ * Render the changed-files link, once the Host has served the announced
  * summary and it lists a file, and shared native opening controls for declared
- * files. A summary the Host no longer serves leaves no card.
+ * files. A summary the Host no longer serves leaves no link.
  * @param props - matched announcement and files, workspace opener, and localized copy.
  * @returns the closing turn's file rows.
  */
 export function Deliverables({
   matched, openFile, t, sessionId, useSessions, openPresented, openChangesReview, usePresentedOpen, usePresentedHost,
-  useChangesDiff, loadChangesDiff, useChangesSummary, reloadPresentedHost, loadChangesSummary, useShowCodeDiff, renderSlot,
+  useChangesSummary, reloadPresentedHost, loadChangesSummary, useShowCodeDiff, renderSlot,
   loadImageUrl, renderFactorySlot,
 }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
@@ -129,9 +126,8 @@ export function Deliverables({
     {matched.images.length > 0 && <div className={css.images}>
       {renderFactorySlot('attachment.gallery.content', { images: matched.images.map(attachment => ({ attachment })), loadImage })}
     </div>}
-    {changes !== null && <ChangedFiles changes={changes} cwd={cwd} t={t}
-      sessionId={sessionId} useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff}
-      openReview={(index) => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index) }} />}
+    {changes !== null && <ChangedFiles changes={changes} t={t}
+      openReview={() => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, 0) }} />}
     {matched.presented.length > 0 && <div
       className={css.root}
       data-after-changes={changes !== null || undefined}

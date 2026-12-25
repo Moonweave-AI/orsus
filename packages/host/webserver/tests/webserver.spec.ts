@@ -74,7 +74,7 @@ afterEach(async () => {
 
 /** Materialize the generated TLS fixture into a temp root this file cleans up. */
 async function tlsFixture(): Promise<TlsFixture> {
-  tlsRoot ??= await mkdtemp(join(tmpdir(), 'dsh-webserver-tls-'))
+  tlsRoot ??= await mkdtemp(join(tmpdir(), 'orsus-webserver-tls-'))
   return materializeTlsFixture(tlsRoot)
 }
 
@@ -90,7 +90,7 @@ async function loadComposition(
   host = '127.0.0.1',
   tls?: Partial<TlsConfig> | null,
 ): Promise<Context> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-webserver-loader-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-webserver-loader-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
     "- name: '@moonweaveai/orsus-host-webserver'",
@@ -170,7 +170,7 @@ async function upgrade(listenerPort: number | undefined, path: string): Promise<
     `GET ${path} HTTP/1.1`,
     `Host: 127.0.0.1:${String(port)}`,
     'Connection: Upgrade',
-    'Upgrade: dsh-test',
+    'Upgrade: orsus-test',
     '',
     '',
   ].join('\r\n'))
@@ -215,7 +215,7 @@ function tlsUpgrade(port: number | undefined, path: string, ca: string): Promise
     port: boundPort(port),
     path,
     ca,
-    headers: { Connection: 'Upgrade', Upgrade: 'dsh-test' },
+    headers: { Connection: 'Upgrade', Upgrade: 'orsus-test' },
   })
   request.on('upgrade', (response, socket) => {
     resolve({ status: response.statusCode ?? 0, socket })
@@ -476,7 +476,7 @@ describe('real Loader composition', () => {
       path: '/events',
       handler: (_req, socket) => {
         socket.once('close', () => { upgradedServerClosed = true })
-        socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: dsh-test\r\n\r\n')
+        socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: orsus-test\r\n\r\n')
       },
     })
     expect(() => server.registerUpgrade({ path: '/events', handler: () => {} }))
@@ -502,7 +502,7 @@ describe('real Loader composition', () => {
       'GET /upgrade-error HTTP/1.1',
       `Host: 127.0.0.1:${String(port)}`,
       'Connection: Upgrade',
-      'Upgrade: dsh-test',
+      'Upgrade: orsus-test',
       '',
       '',
     ].join('\r\n'))
@@ -685,7 +685,7 @@ describe('real Loader composition', () => {
       path: '/events',
       handler: (_req, socket) => {
         socket.once('close', () => { upgradeClosed = true })
-        socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: dsh-test\r\n\r\n')
+        socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: orsus-test\r\n\r\n')
       },
     })
     server.register({ kind: 'exact', path: '/probe', handler: (_req, res) => { res.writeHead(200); res.end('EXACT') } })

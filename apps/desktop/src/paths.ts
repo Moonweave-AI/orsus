@@ -1,7 +1,7 @@
 /** Filesystem ownership for the Electron-managed desktop installation. */
 
 import { join } from 'node:path'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 
 /** Stable desktop installation paths under the shared Harness home. */
 export interface DesktopPaths {
@@ -13,14 +13,14 @@ export interface DesktopPaths {
 
 /**
  * Resolve every Electron-owned path without changing the shared data roots.
- * @param dshHome - Harness home shared with npm-installed dsh.
+ * @param orsusHome - Harness home shared with npm-installed orsus.
  * @returns immutable desktop path set.
  */
-export function resolveDesktopPaths(dshHome: string = resolveDshHome()): DesktopPaths {
+export function resolveDesktopPaths(orsusHome: string = resolveOrsusHome()): DesktopPaths {
   return {
-    home: dshHome,
-    backups: join(dshHome, 'backups'),
-    profile: join(dshHome, 'profiles', 'desktop'),
-    lock: join(dshHome, 'profiles', 'desktop', 'lock'),
+    home: orsusHome,
+    backups: join(orsusHome, 'backups'),
+    profile: join(orsusHome, 'profiles', 'desktop'),
+    lock: join(orsusHome, 'profiles', 'desktop', 'lock'),
   }
 }

@@ -9,12 +9,12 @@
   width: var(--dsw-control-h-sm);
   height: var(--dsw-control-h-sm);
   padding: 0;
-  border-radius: var(--dsw-radius-6);
-  color: var(--dsw-text-2);
+  border-radius: var(--dsw-radius-control);
+  color: var(--dsw-text-3);
   transition: background var(--dsw-dur-color), color var(--dsw-dur-color);
 }
 .ibtn[data-size='xs'] { width: var(--dsw-control-h-xs); height: var(--dsw-control-h-xs); }
-.ibtn[data-size='md'] { width: var(--dsw-control-h-md); height: var(--dsw-control-h-md); border-radius: var(--dsw-radius-8); }
+.ibtn[data-size='md'] { width: var(--dsw-control-h-md); height: var(--dsw-control-h-md); }
 .ibtn:hover, .ibtn[data-s='hover'] { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .ibtn:active, .ibtn[data-s='active'], .ibtn[aria-pressed='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
 .ibtn:active { transform: scale(var(--dsw-press-scale)); }

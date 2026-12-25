@@ -3,7 +3,7 @@
  * in `capability-catalog` (`Q02-R11-DENIED-MANIFEST-REPUBLISHED`, `Q02-R11-DEACTIVATION-SYNC-FAILURE`).
  */
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -92,6 +92,56 @@ describe('Q02 r11 capability-catalog manifest restore and deactivation propagati
 
     expect(existsSync(skillMd)).toBe(false)
     expect(reloads).toContain(skillMd)
+  })
+
+  it('puts the prior manifest back when a workspace install over an existing skill is cancelled', async () => {
+    const tmpHome = await mkdtemp(join(tmpdir(), 'cap-prior-manifest-'))
+    tempDirs.push(tmpHome)
+    const skillDir = join(tmpHome, 'skills', 'std-sk')
+    const skillMd = join(skillDir, 'SKILL.md')
+    await mkdir(skillDir, { recursive: true })
+    await writeFile(skillMd, '---\nname: std-sk\n---\norig', 'utf8')
+    const cancel = new AbortController()
+
+    await expect(createSkillInstaller({
+      workspaceDomain: () => ({
+        get: () => undefined,
+        act: vi.fn(async (name: string) => {
+          if (name === 'createSkill') {
+            await writeFile(skillMd, '---\nname: std-sk\n---\nreplaced', 'utf8')
+            cancel.abort(new DOMException('cancelled', 'AbortError'))
+          }
+          return { ok: true, value: 'std-sk' }
+        }),
+      }),
+      configEditor: () => undefined,
+      skills: () => undefined,
+      emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      orsusHome: () => tmpHome,
+      residentGrants: () => undefined,
+    }).install({
+      entry: {
+        id: capabilityEntryId('skill', 'std-sk', '1.0.0'),
+        kind: 'skill',
+        name: 'std-sk',
+        version: '1.0.0',
+        publisher: 'acme',
+        publisherEvidence: 'none',
+        digest: undefined,
+        costNotes: '',
+        description: 'd',
+        permissions: [],
+        network: [],
+        credentials: [],
+      },
+      scope: 'deployment',
+      agent: { id: 'a-1', ctx: new Context() } as never,
+      approver: { kind: 'human', id: 'owner-a' },
+    }, cancel.signal)).rejects.toMatchObject({ name: 'AbortError' })
+
+    expect(await readFile(skillMd, 'utf8')).toBe('---\nname: std-sk\n---\norig')
   })
 
   it('propagates deactivation failure details instead of swallowing them in rollbackWorkspaceSkill', async () => {

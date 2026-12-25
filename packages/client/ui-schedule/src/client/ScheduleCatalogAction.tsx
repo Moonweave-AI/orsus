@@ -2,12 +2,7 @@ import {
   useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  IconClockOutlineRegular,
-  IconTrashOutlineRegular,
-  useAnchoredPosition,
-  useDismissOnOutsidePointer,
-} from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconClockOutlineRegular, IconTrashOutlineRegular, useAnchoredPosition, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { ScheduleId } from '@moonweaveai/orsus-schedule/client'
@@ -136,7 +131,7 @@ export function ScheduleCatalogAction({
         {status === 'loading' && <li className={css.row} role="status">{t('list.loading')}</li>}
         {status === 'error' && <li className={css.row}>
           <span role="alert">{t('list.error')}</span>
-          <button type="button" onClick={() => { void onRetry() }}>{t('list.retry')}</button>
+          <Button size="xs" variant="secondary" onClick={() => { void onRetry() }}>{t('list.retry')}</Button>
         </li>}
         {rows.map((record) => {
           const overdue = Date.parse(record.scheduledAt) <= now

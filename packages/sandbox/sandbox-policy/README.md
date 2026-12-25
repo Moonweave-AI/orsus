@@ -53,11 +53,17 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 
 A session's mode can be switched at runtime through a UI policy control or an explicit switch; the switch is recorded in the session log and takes effect on the session's next confined call. The switch survives restart through replay, and each session keeps its own mode — two sessions never see each other's state. A switched session keeps its immutable workspace cwd as the writable boundary.
 
+### Adding a folder outside the workspace
+
+`allowWritableFolder(session, path)` is called on a person's request; no tool reaches it. It records one `sandbox/writable-folder` event, and later `workspace-write` policies of that Session carry the folder. It refuses a path that is not an existing directory, contains the home directory, lies under `~/Library` or a dot-folder of the home directory, overlaps a `PATH` directory or a protected path, is writable already, or belongs to a Session whose environment is not the Host's file system. A recorded folder that is later missing or replaced by a link grants nothing.
+
 ### Failures and recovery
 
 An invalid configured mode is rejected when the plugin loads, so a typo fails loud instead of silently changing policy. A session without a cwd, and agentless calls, fall back to the configured workspace root; a call with an approved explicit mode uses that mode for exactly that call.
 
 -----
+
+`observeSandboxModes(ctx, options)` reads the mode a Session last set from the projection, live events, then the persisted log, for a command tool that must refuse a confined Session on a route with no policy service mounted.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -81,7 +87,7 @@ A runtime switch is one log-only `sandbox/mode` event on the session it applies 
 
 ### Model-visible text
 
-The `sandbox:policy` contribution states the mode's capability-neutral file-effect contract and the recorded session workspace under `workspace-write`. It does not enumerate mounted capabilities; tool plugins retain operation-specific denial and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `dsh-plan-mode`'s system section. When `shellProtectionOf` reports `absent`, one more sentence says so.
+The `sandbox:policy` contribution states the mode's capability-neutral file-effect contract and the recorded session workspace under `workspace-write`. It does not enumerate mounted capabilities; tool plugins retain operation-specific denial and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `orsus-plan-mode`'s system section. When `shellProtectionOf` reports `absent`, one more sentence says so.
 
 ### Source map
 
@@ -112,24 +118,24 @@ Start with the subsystem reference for the shared vocabulary, then the seam cont
 
 #### What the model sees
 
-One `sandbox:policy` contribution in the current runtime-context snapshot for every agent session. It does not enumerate mounted capabilities. Tool plugins retain operation and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `dsh-plan-mode`'s system section. Whenever shell commands of an unrestricted Session run without Host-secret protection, which includes every `danger-full-access` Session, the text under Absent Host-secret protection below is appended as a second line.
+One `sandbox:policy` contribution in the current runtime-context snapshot for every agent session. It does not enumerate mounted capabilities. Tool plugins retain operation and escalation guidance, approval policy contributes separately to the same snapshot, and plan guidance remains `orsus-plan-mode`'s system section. Whenever shell commands of an unrestricted Session run without Host-secret protection, which includes every `danger-full-access` Session, the text under Absent Host-secret protection below is appended as a second line.
 
 ##### Read-only
 
 ```markdown
-Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.
+Current Orsus file policy: read-only. Any available operation enforced by the Orsus file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.
 ```
 
 ##### Workspace-write
 
 ```markdown
-Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: "<workspace root>". Some platform temporary areas may also be writable.
+Current Orsus file policy: workspace-write. Any available operation enforced by the Orsus file sandbox may modify files under the session workspace: "<workspace root>". Some platform temporary areas may also be writable.
 ```
 
 ##### Danger-full-access
 
 ```markdown
-Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.
+Current Orsus file policy: danger-full-access. The Orsus file sandbox does not restrict file modifications by available operations.
 ```
 
 ##### Absent Host-secret protection

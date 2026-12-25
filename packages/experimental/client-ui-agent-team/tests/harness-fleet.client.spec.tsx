@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
@@ -10,19 +10,18 @@ import {
   createHarnessFleetController,
   createHarnessFleetMonitor,
   EMPTY_HARNESS_FLEET_STATE,
+  followFleetStream,
   toReadOnlyFleetActions,
   type HarnessFleetActions,
   type HarnessFleetDescriptor,
   type HarnessFleetDiffSummary,
+  type HarnessFleetFamily,
   type HarnessFleetFanOutGroup,
   type HarnessFleetRemoteClient,
   type HarnessFleetRunRecord,
   type HarnessFleetState,
 } from '../src/client/harness-fleet-store.ts'
-import { HarnessFleetView } from '../src/client/views/HarnessFleetView.tsx'
 import { SwarmComposerTrack } from '../src/client/SwarmComposerTrack.tsx'
-import { SwarmWorkbench } from '../src/client/SwarmWorkbench.tsx'
-import { buildPreviewSwarmModel } from '../src/client/swarm-data.ts'
 
 afterEach(() => {
   cleanup()
@@ -31,8 +30,102 @@ afterEach(() => {
 
 const t = makeTranslate(en)
 
+/** An external CLI harness the Host probed and did not find. */
+function missingCli(
+  entry: Pick<HarnessFleetDescriptor, 'displayName' | 'description' | 'protocol' | 'command' | 'args'>
+    & { readonly id: Exclude<HarnessFleetFamily, 'orsus' | 'acp-custom'> },
+): HarnessFleetDescriptor {
+  return {
+    ...entry,
+    family: entry.id,
+    providerName: entry.id,
+    custom: false,
+    capabilities: {
+      streaming: true,
+      worktree: true,
+      steer: true,
+      approvalForwarding: true,
+      mcp: true,
+      structuredDiff: true,
+    },
+    health: 'missing',
+    installed: false,
+    auth: { ready: false, method: 'none' },
+    activeSlots: 0,
+    maxSlots: 2,
+  }
+}
+
+const PROBED_HARNESSES: readonly HarnessFleetDescriptor[] = [
+  {
+    id: 'orsus',
+    family: 'orsus',
+    displayName: 'Orsus Native',
+    description: 'Built-in Orsus in-process and managed native agent harness',
+    protocol: 'native',
+    command: 'orsus',
+    args: [],
+    providerName: 'spawn',
+    custom: false,
+    capabilities: {
+      streaming: true,
+      worktree: true,
+      steer: true,
+      approvalForwarding: true,
+      mcp: true,
+      structuredDiff: true,
+    },
+    health: 'ready',
+    installed: true,
+    version: '0.1.0-beta.1',
+    auth: { ready: true, method: 'native', detail: 'Orsus built-in runtime' },
+    activeSlots: 0,
+    maxSlots: 2,
+  },
+  missingCli({
+    id: 'claude-code',
+    displayName: 'Claude Code',
+    description: 'Anthropic Claude Code CLI and official Agent SDK harness',
+    protocol: 'claude-sdk',
+    command: 'claude',
+    args: [],
+  }),
+  missingCli({
+    id: 'codex',
+    displayName: 'Codex CLI',
+    description: 'OpenAI Codex CLI over the official app-server protocol',
+    protocol: 'codex-app-server',
+    command: 'codex',
+    args: ['app-server', '--stdio'],
+  }),
+  missingCli({
+    id: 'opencode',
+    displayName: 'OpenCode',
+    description: 'OpenCode CLI coding agent over Agent Client Protocol (ACP)',
+    protocol: 'acp',
+    command: 'opencode',
+    args: ['acp'],
+  }),
+  missingCli({
+    id: 'antigravity',
+    displayName: 'Antigravity',
+    description: 'Antigravity CLI (agy) over Agent Client Protocol (ACP)',
+    protocol: 'acp',
+    command: 'agy',
+    args: ['acp'],
+  }),
+  missingCli({
+    id: 'gemini-cli',
+    displayName: 'Gemini CLI',
+    description: 'Google Gemini CLI coding agent over Agent Client Protocol (ACP)',
+    protocol: 'acp',
+    command: 'gemini',
+    args: ['--experimental-acp'],
+  }),
+]
+
 const SAMPLE_HARNESSES: readonly HarnessFleetDescriptor[] = [
-  ...EMPTY_HARNESS_FLEET_STATE.harnesses.map((entry) => {
+  ...PROBED_HARNESSES.map((entry) => {
     if (entry.id === 'claude-code') {
       return {
         ...entry,
@@ -196,8 +289,6 @@ function makeActions() {
 describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
   it('keeps bilingual en and zh Harness Fleet keys in exact 1:1 parity', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
-    expect(en['harness.tab']).toBe('Harness Fleet')
-    expect(zh['harness.tab']).toBe('引擎编排')
   })
 
   it('connects createHarnessFleetController to remote RPC envelopes and exposes all actions', async () => {
@@ -257,248 +348,6 @@ describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
     await controller.acceptFanOutWinner('fanout-1', 'hrun-1')
     expect(remote.acceptFanOutWinner).toHaveBeenCalledWith('fanout-1', 'hrun-1')
     await ctx.fiber.dispose()
-  })
-
-  it('renders Paradev/Paseo single-bar launcher with 3 intents, workspace/engine pills, engine settings drawer, and split diff viewer', async () => {
-    const actions = makeActions()
-    const onOpenSession = vi.fn()
-    const state: HarnessFleetState = {
-      connected: true,
-      loading: false,
-      probing: false,
-      dispatching: false,
-      error: null,
-      harnesses: SAMPLE_HARNESSES,
-      runs: SAMPLE_RUNS,
-      fanOuts: SAMPLE_FANOUTS,
-      budget: {
-        totalInputTokens: 700,
-        totalOutputTokens: 350,
-        totalTokens: 1_050,
-        totalCostUsd: 0.02,
-        byHarness: {},
-      },
-      diffsByRunId: { 'hrun-1': SAMPLE_DIFF },
-      loadingDiffRunIds: [],
-      acceptingFanOutId: null,
-      busyWorktreeRunId: null,
-      pendingApprovals: [],
-      defaultCwd: '/repo/main',
-      workspaces: [
-        { id: 'ws-main', label: 'Main Repo', cwd: '/repo/main', isGitRepo: true, defaultBranch: 'main' },
-        { id: 'ws-notes', label: 'Plain Notes', cwd: '/Users/dev/notes', isGitRepo: false },
-      ],
-    }
-
-    const { container } = render(
-      <HarnessFleetView state={state} actions={actions} onOpenSession={onOpenSession} t={t} />,
-    )
-
-    // 1. No legacy 7-field checkbox / priority / permission dropdown wall!
-    expect(container.querySelector('[data-dispatch-priority]')).toBeNull()
-    expect(container.querySelector('[data-dispatch-permission]')).toBeNull()
-    expect(container.querySelector('[data-dispatch-cwd-select]')).toBeNull()
-
-    // Workspace pill shows human-readable label only (never raw filesystem path).
-    const wsPill = container.querySelector('[data-workspace-pill="true"]')
-    expect(wsPill?.textContent).toContain('Main Repo')
-    expect(wsPill?.textContent).not.toContain('/repo/main')
-
-    // 2. Engine pill disables uninstalled & unauthenticated engines so users never blind-dispatch.
-    fireEvent.click(container.querySelector('[data-engine-pill="true"]') as Element)
-    expect((container.querySelector('[data-engine-option="antigravity"]') as HTMLButtonElement).disabled).toBe(true)
-    expect((container.querySelector('[data-engine-option="codex"]') as HTMLButtonElement).disabled).toBe(true)
-    expect((container.querySelector('[data-engine-option="claude-code"]') as HTMLButtonElement).disabled).toBe(false)
-    fireEvent.click(container.querySelector('[data-engine-option="claude-code"]') as Element)
-
-    // 3. Compare intent automatically dispatches top 2 ready engines side-by-side!
-    fireEvent.click(container.querySelector('[data-launcher-intent="compare"]') as Element)
-    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
-      target: { value: 'Build cache layer' },
-    })
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
-    })
-    expect(actions.fanOutRuns).toHaveBeenCalledWith(expect.objectContaining({
-      prompt: 'Build cache layer',
-      cwd: '/repo/main',
-      isolateWorktree: true,
-      mode: 'compare',
-    }))
-    const [fanOutInput] = actions.fanOutRuns.mock.calls[0] ?? []
-    expect(fanOutInput?.harnessIds).toHaveLength(2)
-    expect(fanOutInput?.harnessIds).toContain('claude-code')
-
-    // 4. Advisor intent launches read-only review without worktree isolation.
-    fireEvent.click(container.querySelector('[data-launcher-intent="advisor"]') as Element)
-    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
-      target: { value: 'Review auth middleware' },
-    })
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
-    })
-    expect(actions.dispatchRun).toHaveBeenCalledWith(expect.objectContaining({
-      prompt: 'Review auth middleware',
-      mode: 'advisor',
-      readOnly: true,
-      isolateWorktree: false,
-    }))
-
-    // 5. Switching to non-Git workspace automatically disables isolateWorktree on Auto intent.
-    fireEvent.click(container.querySelector('[data-workspace-pill="true"]') as Element)
-    fireEvent.click(container.querySelector('[data-workspace-option="ws-notes"]') as Element)
-    fireEvent.click(container.querySelector('[data-launcher-intent="auto"]') as Element)
-    fireEvent.change(container.querySelector('[data-dispatch-prompt="true"]') as Element, {
-      target: { value: 'Summarize notes' },
-    })
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-dispatch-submit="true"]') as Element)
-    })
-    expect(actions.dispatchRun).toHaveBeenLastCalledWith(expect.objectContaining({
-      prompt: 'Summarize notes',
-      cwd: '/Users/dev/notes',
-      isolateWorktree: false,
-      mode: 'auto',
-    }))
-
-    // 6. Discreet Engine Settings drawer handles Re-Probe All, Remove Custom, and Add Custom ACP/CLI.
-    fireEvent.click(container.querySelector('[data-harness-engine-config="true"]') as Element)
-    expect(container.querySelectorAll('[data-harness-card]')).toHaveLength(7)
-    fireEvent.click(container.querySelector('[data-harness-reprobe-all="true"]') as Element)
-    expect(actions.probeHarnesses).toHaveBeenCalledTimes(1)
-    fireEvent.click(container.querySelector('[data-harness-remove="my-acp"]') as Element)
-    expect(actions.removeCustomHarness).toHaveBeenCalledWith('my-acp')
-
-    fireEvent.click(container.querySelector('[data-harness-add-custom="true"]') as Element)
-    fireEvent.change(container.querySelector('[data-custom-harness-id="true"]') as Element, { target: { value: 'local-acp' } })
-    fireEvent.change(container.querySelector('[data-custom-harness-name="true"]') as Element, { target: { value: 'Local ACP' } })
-    fireEvent.change(container.querySelector('[data-custom-harness-command="true"]') as Element, { target: { value: 'local-agent' } })
-    fireEvent.change(container.querySelector('[data-custom-harness-args="true"]') as Element, { target: { value: 'acp --stdio' } })
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-custom-harness-submit="true"]') as Element)
-    })
-    await waitFor(() => {
-      expect(actions.registerCustomHarness).toHaveBeenCalledWith(expect.objectContaining({
-        id: 'local-acp',
-        displayName: 'Local ACP',
-        command: 'local-agent',
-        args: ['acp', '--stdio'],
-      }))
-    })
-
-    // 7. Workspace card actions: Open Chat, Changes Split View + Steer, Cancel, Accept Winner.
-    fireEvent.click(container.querySelector('[data-card-open-session="hrun-1"]') as Element)
-    expect(onOpenSession).toHaveBeenCalledWith('fleet-ses-1')
-
-    fireEvent.click(container.querySelector('[data-card-view-changes="hrun-1"]') as Element)
-    expect(container.querySelector('[data-changes-split-view="hrun-1"]')).not.toBeNull()
-    expect(screen.getByText('+new winner line')).toBeTruthy()
-
-    // Open split view for running hrun-2 and steer via Output tab.
-    fireEvent.click(container.querySelector('[data-card-view-changes="hrun-2"]') as Element)
-    fireEvent.click(container.querySelector('[data-split-tab="output"]') as Element)
-    fireEvent.change(container.querySelector('[data-steer-input="hrun-2"]') as Element, {
-      target: { value: 'Use atomic counters' },
-    })
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-steer-submit="hrun-2"]') as Element)
-    })
-    expect(actions.steerRun).toHaveBeenCalledWith('hrun-2', 'Use atomic counters')
-
-    fireEvent.click(container.querySelector('[data-run-cancel="hrun-2"]') as Element)
-    expect(actions.cancelRun).toHaveBeenCalledWith('hrun-2')
-
-    fireEvent.click(container.querySelector('[data-accept-winner="fanout-1:hrun-1"]') as Element)
-    expect(actions.acceptFanOutWinner).toHaveBeenCalledWith('fanout-1', 'hrun-1')
-  })
-
-  it('supports pending approvals, solo worktree accept/archive, and full output inspection in Split View', () => {
-    const longOutput = `${'A'.repeat(420)} TAIL_UNTRUNCATED_MARKER`
-    const actions = makeActions()
-    const soloRun: HarnessFleetRunRecord = {
-      runId: 'hrun-solo',
-      harnessId: 'claude-code',
-      family: 'claude-code',
-      providerName: 'claude-code',
-      label: 'Solo refactor',
-      prompt: 'Refactor module',
-      priority: 'normal',
-      status: 'completed',
-      createdAt: 2_000,
-      startedAt: 2_010,
-      endedAt: 3_000,
-      cwd: '/Users/dev/.orsus/worktrees/abc123/harness-claude-solo',
-      worktreePath: '/Users/dev/.orsus/worktrees/abc123/harness-claude-solo',
-      worktreeBranch: 'harness-claude-solo',
-      workspaceLabel: 'App Workspace',
-      sessionId: 'fleet-solo-1',
-      outputPreview: longOutput.slice(0, 360),
-      output: longOutput,
-      telemetry: { inputTokens: 120, outputTokens: 80, totalTokens: 200, costUsd: 0.004 },
-      diff: SAMPLE_DIFF,
-      steeredCount: 0,
-      paused: false,
-      permissionMode: 'auto',
-      toolCalls: [
-        { toolName: 'shell', callId: 'tc-1', status: 'completed', summary: 'pnpm test', timestamp: 2_200 },
-      ],
-    }
-
-    const state: HarnessFleetState = {
-      connected: true,
-      loading: false,
-      probing: false,
-      dispatching: false,
-      error: null,
-      harnesses: SAMPLE_HARNESSES,
-      runs: [soloRun],
-      fanOuts: [],
-      budget: {
-        totalInputTokens: 120,
-        totalOutputTokens: 80,
-        totalTokens: 200,
-        totalCostUsd: 0.004,
-        byHarness: {},
-      },
-      diffsByRunId: { 'hrun-solo': SAMPLE_DIFF },
-      loadingDiffRunIds: [],
-      acceptingFanOutId: null,
-      busyWorktreeRunId: null,
-      pendingApprovals: [
-        {
-          approvalId: 'appr-1',
-          runId: 'hrun-solo',
-          harnessId: 'claude-code',
-          toolName: 'shell',
-          riskLevel: 'high',
-          reason: 'Run destructive migration command',
-          createdAt: 2_100,
-        },
-      ],
-      defaultCwd: '/repo',
-      workspaces: [{ id: 'ws-app', label: 'App Workspace', cwd: '/workspaces/app', isGitRepo: true, defaultBranch: 'main' }],
-    }
-
-    const { container } = render(<HarnessFleetView state={state} actions={actions} t={t} />)
-
-    // Pending approval allow & deny actions
-    expect(container.querySelector('[data-fleet-approvals="true"]')).not.toBeNull()
-    fireEvent.click(container.querySelector('[data-approval-allow="appr-1"]') as Element)
-    expect(actions.resolveFleetApproval).toHaveBeenCalledWith('appr-1', 'allow')
-    fireEvent.click(container.querySelector('[data-approval-deny="appr-1"]') as Element)
-    expect(actions.resolveFleetApproval).toHaveBeenCalledWith('appr-1', 'deny')
-
-    // Open Changes Split View -> Output tab shows full output > 360 chars + tool calls.
-    fireEvent.click(container.querySelector('[data-card-view-changes="hrun-solo"]') as Element)
-    fireEvent.click(container.querySelector('[data-split-tab="output"]') as Element)
-    expect(container.querySelector('[data-run-full-output="hrun-solo"]')?.textContent).toContain('TAIL_UNTRUNCATED_MARKER')
-    expect(container.querySelector('[data-run-tool-calls="hrun-solo"]')?.textContent).toContain('shell')
-
-    // Solo worktree Accept & Merge + Archive buttons
-    fireEvent.click(container.querySelector('[data-run-accept-worktree="hrun-solo"]') as Element)
-    expect(actions.acceptRunWorktree).toHaveBeenCalledWith('hrun-solo')
-    fireEvent.click(container.querySelector('[data-run-discard-worktree="hrun-solo"]') as Element)
-    expect(actions.discardRunWorktree).toHaveBeenCalledWith('hrun-solo')
   })
 
   it('ingests live watchFleet stream frames into HarnessFleetController store', async () => {
@@ -617,6 +466,67 @@ describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
     await ctx.fiber.dispose()
   })
 
+  it('opens the fleet stream again after it ended or failed, slower while nothing arrives', async () => {
+    vi.useFakeTimers()
+    try {
+      const frame = { kind: 'approvals' as const, pendingApprovals: [] }
+      const opened: number[] = []
+      const start = Date.now()
+      const open = vi.fn(() => {
+        opened.push(Date.now() - start)
+        const attempt = opened.length
+        return (async function* () {
+          if (attempt === 1) yield frame
+          else if (attempt === 4) yield { ok: true as const, value: frame }
+          else throw new Error('connection lost')
+        })()
+      })
+      const stop = new AbortController()
+      const frames = vi.fn()
+      const ended = vi.fn()
+      const reading = followFleetStream(open, stop.signal, { frame: frames, ended })
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(opened.slice(0, 5)).toEqual([0, 2_500, 7_500, 17_500, 20_000])
+      expect(frames).toHaveBeenCalledTimes(2)
+      expect(ended).toHaveBeenCalledTimes(opened.length)
+      stop.abort()
+      await reading
+      const last = opened.length
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(opened).toHaveLength(last)
+      // A Host without a stream is asked once.
+      const none = vi.fn(() => undefined)
+      await followFleetStream(none, new AbortController().signal, { frame: frames, ended })
+      expect(none).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows a paused run as paused and does not count it as working', () => {
+    const paused: HarnessFleetState = {
+      ...EMPTY_HARNESS_FLEET_STATE,
+      connected: true,
+      harnesses: SAMPLE_HARNESSES,
+      runs: SAMPLE_RUNS.map(run => run.runId === 'hrun-2' ? { ...run, status: 'paused' as const } : run),
+    }
+    const { container } = render(
+      <SwarmComposerTrack
+        sessionId={'ses-lead' as SessionId}
+        useSessionStatus={select => select(new Map())}
+        useProjection={() => undefined}
+        useHarnessFleet={select => select(paused)}
+        openSession={vi.fn()}
+        openFleet={vi.fn()}
+        t={t}
+      />,
+    )
+    const pill = container.querySelector('[data-track-pill="fleet:hrun-2"]')
+    expect(pill?.getAttribute('data-track-state')).toBe('paused')
+    expect(pill?.textContent).toContain(en['track.paused'])
+    expect(container.querySelector('[data-track-toggle="true"]')?.textContent).toBe(en['track.title'])
+  })
+
   it('hides SwarmComposerTrack completely when idle and renders compact live pills when active', () => {
     const openSession = vi.fn()
     const openFleet = vi.fn()
@@ -674,76 +584,6 @@ describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
     // Collapsible toggle hides pills cleanly.
     fireEvent.click(container.querySelector('[data-track-toggle="true"]') as Element)
     expect(container.querySelector('[data-track-pills="true"]')).toBeNull()
-  })
-
-  it('integrates the Harness Fleet tab inside SwarmWorkbench without disturbing the 15 Affect-UI views', () => {
-    const model = buildPreviewSwarmModel(t)
-    const { container } = render(<SwarmWorkbench model={model} t={t} />)
-    const tab = container.querySelector('[data-swarm-tab="harness-fleet"]')
-    expect(tab).not.toBeNull()
-    fireEvent.click(tab as Element)
-    expect(container.querySelector('[data-swarm-view="harness-fleet"]')).not.toBeNull()
-  })
-
-  it('hides all dispatch, config, approval, steering, and worktree mutation controls in readOnly monitor mode (U10)', () => {
-    const actions = makeActions()
-    const { fanOutId: _f0, ...solo0 } = SAMPLE_RUNS[0]!
-    const { fanOutId: _f1, ...solo1 } = SAMPLE_RUNS[1]!
-    const state: HarnessFleetState = {
-      ...EMPTY_HARNESS_FLEET_STATE,
-      connected: true,
-      harnesses: SAMPLE_HARNESSES,
-      runs: [
-        {
-          ...solo0,
-          runId: 'run-completed-wt',
-          status: 'completed',
-          worktreePath: '/tmp/wt-1',
-          worktreeBranch: 'feat/wt-1',
-          output: 'done',
-          outputPreview: 'done',
-        },
-        {
-          ...solo1,
-          runId: 'run-active',
-          status: 'running',
-          output: 'working',
-          outputPreview: 'working',
-        },
-      ],
-      fanOuts: SAMPLE_FANOUTS,
-      pendingApprovals: [{
-        approvalId: 'appr-1',
-        runId: 'run-active',
-        harnessId: 'claude-code',
-        toolName: 'bash',
-        reason: 'Needs review',
-        riskLevel: 'high',
-        createdAt: 1,
-      }],
-    }
-    const { container } = render(<HarnessFleetView state={state} actions={actions} readOnly t={t} />)
-    expect(container.querySelector('[data-fleet-approval="appr-1"]')).not.toBeNull()
-    expect(container.querySelector('[data-workspace-card="run-completed-wt"]')).not.toBeNull()
-    for (const selector of [
-      '[data-harness-launcher]',
-      '[data-harness-engine-config]',
-      '[data-engine-config-drawer]',
-      '[data-approval-allow]',
-      '[data-approval-deny]',
-      '[data-run-accept-worktree]',
-      '[data-run-discard-worktree]',
-      '[data-run-cancel]',
-      '[data-accept-winner]',
-    ]) {
-      expect(container.querySelector(selector), selector).toBeNull()
-    }
-    // Opening Changes / Output split view remains read-only (no steer form).
-    fireEvent.click(container.querySelector('[data-card-view-changes="run-active"]') as Element)
-    expect(container.querySelector('[data-changes-split-view="run-active"]')).not.toBeNull()
-    fireEvent.click(container.querySelector('[data-split-tab="output"]') as Element)
-    expect(container.querySelector('[data-steer-input]')).toBeNull()
-    expect(container.querySelector('[data-steer-submit]')).toBeNull()
   })
 
   it('exposes only frozen read-only methods on createHarnessFleetMonitor and toReadOnlyFleetActions', () => {

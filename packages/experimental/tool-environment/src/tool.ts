@@ -526,6 +526,20 @@ function takeover(
   }
 }
 
+/** Bind an unbound idle agent directly; otherwise rebind, which may wait for the running turn. */
+async function applySection(
+  ctx: Context,
+  agent: Agent,
+  binding: ReturnType<Context['environmentBindings']['current']>,
+  section: Parameters<Context['environmentBindings']['bind']>[1],
+  options: NonNullable<Parameters<Context['environmentBindings']['bind']>[2]>,
+) {
+  const applied = binding === undefined && agent.status !== 'running'
+    ? (await ctx.environmentBindings.bind(agent, section, options), 'applied' as const)
+    : await ctx.environmentBindings.rebind(agent, section, options, 'command')
+  return { applied, after: ctx.environmentBindings.current(agent) }
+}
+
 async function switchTarget(
   ctx: Context,
   deps: ToolDeps,
@@ -558,10 +572,7 @@ async function switchTarget(
     }
     const image = ImageRef(`ssh/${requested}@${SSH_IMAGE_DIGEST}`)
     const section = { mode: 'own' as const, request: { provider: 'ssh', image } }
-    const applied = binding === undefined && agent.status !== 'running'
-      ? (await ctx.environmentBindings.bind(agent, section, options), 'applied' as const)
-      : await ctx.environmentBindings.rebind(agent, section, options, 'command')
-    const after = ctx.environmentBindings.current(agent)
+    const { applied, after } = await applySection(ctx, agent, binding, section, options)
     return {
       action: 'request_change',
       change: 'switch_target',
@@ -575,10 +586,7 @@ async function switchTarget(
   const section = change.target === 'host'
     ? { mode: 'host' as const }
     : { mode: 'own' as const, request: { profile: 'isolated' as const } }
-  const applied = binding === undefined && agent.status !== 'running'
-    ? (await ctx.environmentBindings.bind(agent, section, options), 'applied' as const)
-    : await ctx.environmentBindings.rebind(agent, section, options, 'command')
-  const after = ctx.environmentBindings.current(agent)
+  const { applied, after } = await applySection(ctx, agent, binding, section, options)
   return {
     action: 'request_change',
     change: 'switch_target',

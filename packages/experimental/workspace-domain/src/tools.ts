@@ -12,6 +12,7 @@ import type {} from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
+import { localDayOf } from '@moonweaveai/orsus-util-time'
 import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ActOptions, WorkspaceDomainService } from './definition.ts'
 import { WorkspaceKindUnknown } from './errors.ts'
@@ -438,7 +439,11 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
               agent: exec.agent,
               toolName: 'workspace_act',
               callId: exec.callId,
-              reason: `Allow agent to run workspace action '${args.action}' on ${requirement.target.kind} '${label}' (${requirement.ask.key})?`,
+              // The values of the request follow the question, so the person sees what runs, such as the steps of a rule.
+              reason: [
+                `Allow agent to run workspace action '${args.action}' on ${requirement.target.kind} '${label}' (${requirement.ask.key})?`,
+                ...Object.entries(requirement.ask.params ?? {}).map(([name, value]) => `${name}: ${String(value)}`),
+              ].join('\n'),
               ...(requirement.capability === undefined ? {} : { capability: requirement.capability }),
               signal: exec.signal,
             })
@@ -670,8 +675,9 @@ function buildWorkspaceContextText(ctx: Context, service: WorkspaceDomainService
   if (space === undefined || space.archived) return ''
   const mountedPath = envelope.rootDir
   const nowMs = Date.now()
-  const todayUtcDay = Math.floor(nowMs / DAY_MS)
-  const todayIso = new Date(nowMs).toISOString().slice(0, 10)
+  // Dates of tasks are calendar days, so "today" is the day the member sees, written as the day number the actions take.
+  const todayUtcDay = localDayOf(nowMs)
+  const todayIso = new Date(todayUtcDay * DAY_MS).toISOString().slice(0, 10)
 
   const sessionId = String(agent.id)
   let projectId: string | undefined

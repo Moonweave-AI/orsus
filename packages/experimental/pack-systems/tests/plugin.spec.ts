@@ -8,6 +8,7 @@ import { SessionId } from '@moonweaveai/orsus-session/types'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { brandString } from '@moonweaveai/orsus-brand'
 import * as PackSystems from '../src/index.ts'
+import { loadBundledSkill } from '../src/skills.ts'
 
 describe('pack-systems Cordis plugin', () => {
   it('provides ctx.systemsPack, registers tools, autonomy classifier, and all four skills, and records evidence', async () => {
@@ -172,5 +173,11 @@ describe('pack-systems Cordis plugin', () => {
     const invalid = Object.assign({}, base, { maxFindings: 0 })
     expect(() => { PackSystems.apply(ctx, invalid) }).toThrow(expect.objectContaining({ code: 'PACK_SYSTEMS_CONFIG' }))
     await ctx.fiber.dispose()
+  })
+})
+
+describe('a bundled skill file without front matter', () => {
+  it('stops the load', () => {
+    expect(() => loadBundledSkill(new URL(import.meta.url))).toThrow(/front matter|name, description/)
   })
 })

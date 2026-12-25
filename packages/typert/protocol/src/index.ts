@@ -44,6 +44,8 @@ export type {
   RemoteErrorCode,
   RemoteErrorDetailsMap,
   RemoteFailure,
+  RemoteCallAdmission,
+  RemoteCallVerdict,
   RemoteInvocation,
   RemoteResult,
   RemoteStream,

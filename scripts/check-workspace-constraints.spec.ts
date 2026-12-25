@@ -10,13 +10,13 @@ import {
   EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS,
 } from './experimental-package-policy.ts'
 import {
-  checkDshFamilyVersion,
+  checkOrsusFamilyVersion,
   checkWorkspaceManifest,
   checkWorkspaceProtocol,
   checkExperimentalDependencyIsolation,
   checkExperimentalManifest,
   checkExperimentalNameExceptions,
-  expectedDshPackageFiles,
+  expectedOrsusPackageFiles,
   readWorkspaceManifests,
   type WorkspaceManifest,
 } from './check-workspace-constraints.ts'
@@ -43,7 +43,7 @@ describe('workspace dependency ranges', () => {
     'vendor/loader', 'native/system', 'native/system/packages/entry',
   ])('consumer %s', (dir) => {
     it.each(['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const)(
-      'requires exact DSH and tilde vendor/native %s independently of the consumer name',
+      'requires exact Orsus and tilde vendor/native %s independently of the consumer name',
       (section) => {
         const consumer = (name: string, range: string): WorkspaceManifest => ({
           dir, manifest: { name: 'consumer', [section]: { [name]: range } },
@@ -80,7 +80,7 @@ describe('workspace dependency ranges', () => {
 
 describe('workspace manifest discovery', () => {
   it('checks root, app, runtime, tooling, and newly declared members while honoring exclusions', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-workspace-ranges-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-workspace-ranges-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     const consumers = ['.', 'apps/cli', 'apps/web', 'apps/desktop', 'apps/desktop-host', 'benchmarks', 'website', 'python/sdk-runtime', 'tools/probe']
     writeFileSync(join(root, 'pnpm-workspace.yaml'), [
@@ -101,7 +101,7 @@ describe('workspace manifest discovery', () => {
 
   it.each(['', 'null', '{}', 'packages: []', 'packages: [false]', 'packages: [""]', 'packages: wrong'])(
     'rejects an invalid workspace declaration: %s', (contents) => {
-      const root = mkdtempSync(join(tmpdir(), 'dsh-workspace-ranges-'))
+      const root = mkdtempSync(join(tmpdir(), 'orsus-workspace-ranges-'))
       onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
       writeFileSync(join(root, 'pnpm-workspace.yaml'), contents)
       expect(() => readWorkspaceManifests(root)).toThrow('packages must be a non-empty list of workspace patterns')
@@ -109,7 +109,7 @@ describe('workspace manifest discovery', () => {
   )
 
   it('rejects a declaration that matches no workspace members', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-workspace-ranges-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-workspace-ranges-'))
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages: [missing/*]')
     expect(() => readWorkspaceManifests(root)).toThrow('packages matched no workspace manifests')
@@ -212,7 +212,7 @@ describe('experimental workspace constraints', () => {
     },
   )
 
-  it('allows the dsh installation to ship the optional bundles the launcher names, and nothing else experimental', () => {
+  it('allows the orsus installation to ship the optional bundles the launcher names, and nothing else experimental', () => {
     const listed = { '@moonweaveai/orsus-experimental-prototype': 'workspace:^' }
     const installation = { dir: 'apps/cli', manifest: { name: '@moonweaveai/orsus', dependencies: listed } } satisfies WorkspaceManifest
     expect(checkExperimentalDependencyIsolation([experimental, installation], ['@moonweaveai/orsus-experimental-prototype'])).toEqual([])
@@ -255,35 +255,35 @@ describe('experimental workspace constraints', () => {
   })
 })
 
-describe('dsh family version coherence', () => {
+describe('orsus family version coherence', () => {
   it('rejects a package carrying a stale shared version', () => {
-    expect(checkDshFamilyVersion(
+    expect(checkOrsusFamilyVersion(
       { name: '@moonweaveai/orsus-http-proxy', version: '0.1.2-alpha.5' },
       '0.1.2-rc.1',
     )).toBe('@moonweaveai/orsus-http-proxy: package.json version must match root version 0.1.2-rc.1')
   })
 
   it('rejects the root-named CLI app on a stale shared version', () => {
-    expect(checkDshFamilyVersion(
+    expect(checkOrsusFamilyVersion(
       { name: '@moonweaveai/orsus', version: '0.1.2-alpha.5' },
       '0.1.2-rc.1',
     )).toBe('@moonweaveai/orsus: package.json version must match root version 0.1.2-rc.1')
   })
 
   it('accepts a manifest carrying the shared version', () => {
-    expect(checkDshFamilyVersion(
+    expect(checkOrsusFamilyVersion(
       { name: '@moonweaveai/orsus-http-proxy', version: '0.1.2-rc.1' },
       '0.1.2-rc.1',
     )).toBeUndefined()
   })
 
   it('leaves other sequences to their own version lines', () => {
-    expect(checkDshFamilyVersion({ name: '@moonweaveai/cordis', version: '4.0.1' }, '0.1.2-rc.1')).toBeUndefined()
-    expect(checkDshFamilyVersion(
+    expect(checkOrsusFamilyVersion({ name: '@moonweaveai/cordis', version: '4.0.1' }, '0.1.2-rc.1')).toBeUndefined()
+    expect(checkOrsusFamilyVersion(
       { name: '@moonweaveai/node-addon-system', version: '0.1.1' },
       '0.1.2-rc.1',
     )).toBeUndefined()
-    expect(checkDshFamilyVersion({ version: '0.1.2-alpha.5' }, '0.1.2-rc.1')).toBeUndefined()
+    expect(checkOrsusFamilyVersion({ version: '0.1.2-alpha.5' }, '0.1.2-rc.1')).toBeUndefined()
   })
 })
 
@@ -293,15 +293,15 @@ describe('package payload constraints', () => {
     [{ import: './art/icon.svg', default: './art/fallback.svg' }, ['art/icon.svg', 'art/fallback.svg']],
     [['./art/icon.svg', './art/icon.svg'], ['art/icon.svg']],
   ] as const)('includes exported icon targets in the canonical payload: %j', (icon, expected) => {
-    expect(expectedDshPackageFiles({ exports: { './icon': icon } })).toEqual([...expected, 'lib/index.js', 'lib/types/**/*.d.ts'])
+    expect(expectedOrsusPackageFiles({ exports: { './icon': icon } })).toEqual([...expected, 'lib/index.js', 'lib/types/**/*.d.ts'])
   })
 
   it.each(['icon.svg', './icon.svg'])('includes and deduplicates manifest icon %s', (icon) => {
-    expect(expectedDshPackageFiles({ icon, exports: { './icon': './icon.svg' } })).toEqual(['icon.svg', 'lib/index.js', 'lib/types/**/*.d.ts'])
+    expect(expectedOrsusPackageFiles({ icon, exports: { './icon': './icon.svg' } })).toEqual(['icon.svg', 'lib/index.js', 'lib/types/**/*.d.ts'])
   })
 
   it('includes manifest, root, and subpath icon targets', () => {
-    expect(expectedDshPackageFiles({ icon: './legacy.svg', exports: { './icon': './fallback.svg', './search/icon': './search.svg' } })).toEqual([
+    expect(expectedOrsusPackageFiles({ icon: './legacy.svg', exports: { './icon': './fallback.svg', './search/icon': './search.svg' } })).toEqual([
       'legacy.svg', 'fallback.svg', 'search.svg', 'lib/index.js', 'lib/types/**/*.d.ts',
     ])
   })
@@ -322,13 +322,13 @@ describe('package payload constraints', () => {
     { exports: { './locale/*.json': './locale/*.json', './search/locale/*.json': './locale/*.json' }, resources: ['locale/*.json'] },
     { exports: { './search/locale/*.json': './z/*.json', './locale/*.json': './a/*.json' }, resources: ['a/*.json', 'z/*.json'] },
   ])('includes declared locale resources in the canonical payload: $exports', ({ exports, resources }) => {
-    expect(expectedDshPackageFiles({ name: '@moonweaveai/orsus-localized', exports })).toEqual([
+    expect(expectedOrsusPackageFiles({ name: '@moonweaveai/orsus-localized', exports })).toEqual([
       ...resources, 'lib/index.js', 'lib/types/**/*.d.ts',
     ])
   })
 
   it('does not infer locale payloads from unrelated or non-JSON exports', () => {
-    expect(expectedDshPackageFiles({
+    expect(expectedOrsusPackageFiles({
       exports: {
         './config.json': './config.json',
         './locale/README.md': './locale/README.md',
@@ -367,7 +367,7 @@ describe('package payload constraints', () => {
   })
 
   it('includes a declared profile patch without a package-name allowlist', () => {
-    expect(expectedDshPackageFiles({
+    expect(expectedOrsusPackageFiles({
       name: '@moonweaveai/orsus-private-profile',
       orsus: { bundle: { patch: './cordis.patch.yml' } },
     })).toEqual([
@@ -375,7 +375,7 @@ describe('package payload constraints', () => {
       'cordis.patch.yml',
       'lib/types/**/*.d.ts',
     ])
-    expect(expectedDshPackageFiles({
+    expect(expectedOrsusPackageFiles({
       name: '@moonweaveai/orsus-private-profile',
       orsus: { bundle: { patch: ['./cordis.patch.yml', './layers/web.patch.yml'] } },
     })).toEqual([
@@ -398,7 +398,7 @@ describe('package payload constraints', () => {
   it('requires the declared space Client chunks and rejects broader runtime payloads', () => {
     const dir = 'packages/client/ui-space'
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
-    expect(expectedDshPackageFiles(manifest)).toEqual([
+    expect(expectedOrsusPackageFiles(manifest)).toEqual([
       'locale/*.json', 'lib/index.js', 'lib/client.js', 'lib/client.*.js', 'lib/types/**/*.d.ts',
     ])
     for (const files of [
@@ -414,7 +414,7 @@ describe('package payload constraints', () => {
   it('keeps ordinary Client packages on their exact entry payload', () => {
     const dir = 'packages/client/ui-permission-presets'
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
-    expect(expectedDshPackageFiles(manifest)).toEqual([
+    expect(expectedOrsusPackageFiles(manifest)).toEqual([
       'locale/*.json', 'lib/index.js', 'lib/client.js', 'lib/types/**/*.d.ts',
     ])
     expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
@@ -461,7 +461,7 @@ it('requires both Node execution bootstraps in the published payload', () => {
   const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
   expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
   for (const omitted of ['lib/process.js', 'lib/persistent-process.js']) {
-    const files = expectedDshPackageFiles(manifest).filter(file => file !== omitted)
+    const files = expectedOrsusPackageFiles(manifest).filter(file => file !== omitted)
     expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, files } }))
       .toEqual([expect.stringContaining('package.json files must be')])
   }
@@ -472,6 +472,16 @@ it('requires the Inspector Worker, Client chunks, and mirrored DevTools resource
   const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
   expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
   for (const omitted of ['lib/client.*.js', 'lib/worker.js', 'lib/devtools/**']) {
+    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, files: manifest.files!.filter(file => file !== omitted) } }))
+      .toEqual([expect.stringContaining('package.json files must be')])
+  }
+})
+
+it('requires the SQLite engine and its license in the browser runtime payload', () => {
+  const dir = 'packages/experimental/webworker-runtime'
+  const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+  expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
+  for (const omitted of ['lib/sqlite3.wasm', 'lib/sqlite-wasm.LICENSE.md']) {
     expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, files: manifest.files!.filter(file => file !== omitted) } }))
       .toEqual([expect.stringContaining('package.json files must be')])
   }

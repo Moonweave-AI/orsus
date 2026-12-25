@@ -70,7 +70,7 @@ const SYSTEMD_PROBE = 'const{readFileSync}=require(\'node:fs\');const{spawnSync}
   + 'process.stdout.write(JSON.stringify({comm,scope:scope.status}))'
 
 /**
- * Explain why the remote host cannot give a managed process a `dsh-subprocess-*.scope` cgroup, or `undefined` when it can:
+ * Explain why the remote host cannot give a managed process an `orsus-subprocess-*.scope` cgroup, or `undefined` when it can:
  * systemd must be pid 1 and its user manager must grant a delegated scope (a container or a non-systemd host cannot).
  */
 async function remoteScopeProblem(test: Awaited<ReturnType<typeof setup>>): Promise<string | undefined> {
@@ -182,7 +182,7 @@ describe.skipIf(!enabled)('POSIX SSH runtime acceptance', () => {
       expect(['EROFS', 'EPERM', 'EACCES']).toContain(facts.denied)
       if (test.hello.platform === 'linux') {
         expect(facts.pid).toBe(2)
-        expect(facts.cgroup).toMatch(/dsh-subprocess-[^\n]+\.scope/)
+        expect(facts.cgroup).toMatch(/orsus-subprocess-[^\n]+\.scope/)
       }
     } finally { await removeOwned(test) }
   }, 60_000)
@@ -248,7 +248,7 @@ describe.skipIf(!enabled)('POSIX SSH runtime acceptance', () => {
       })
       const [bytes] = await once(handle.stdout!, 'data') as [Buffer]
       const scope = `/sys/fs/cgroup${Buffer.from(bytes).toString().trim().split('::')[1]}`
-      expect(scope).toMatch(/dsh-subprocess-[^\n]+\.scope$/)
+      expect(scope).toMatch(/orsus-subprocess-[^\n]+\.scope$/)
       const scopeTarget = await observer.ctx.fs.resolve(scope)
       expect(await observer.ctx.fs.stat(scopeTarget)).toBeDefined()
       const sshChild = (Reflect.get(victim.ctx.ssh, 'transport') as SshTransport).child as ChildProcess

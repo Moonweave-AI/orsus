@@ -14,8 +14,13 @@ function clip(text: string): string {
   return flat.length > TITLE_CHARS ? `${flat.slice(0, TITLE_CHARS - 1)}…` : flat
 }
 
-/** Read one persisted metadata field; failed calls and metadata of another shape read as absent. */
-function metaField(result: ToolResult, key: string): JsonValue | undefined {
+/**
+ * Read one field of a tool result's persisted metadata; failed calls and metadata that is not a JSON object read as absent.
+ * @param result - the logged tool result.
+ * @param key - metadata field name.
+ * @returns the field value, or undefined when absent.
+ */
+export function toolResultMetaField(result: ToolResult, key: string): JsonValue | undefined {
   const meta = result.isError ? undefined : result.meta
   if (meta === undefined || meta === null || typeof meta !== 'object' || Array.isArray(meta)) return undefined
   return meta[key]
@@ -37,10 +42,10 @@ export function presentAddCall(args: { readonly text: string }): ToolCallView {
  * @returns a title with the source count, or undefined to keep the raw result.
  */
 export function presentAddResult(_args: { readonly text: string }, result: ToolResult): ToolResultView | undefined {
-  const sources = metaField(result, 'sources')
+  const sources = toolResultMetaField(result, 'sources')
   if (typeof sources !== 'number') return undefined
   const noun = sources === 1 ? 'source' : 'sources'
-  const prefix = metaField(result, 'alreadyRecorded') === true ? 'Claim already recorded' : 'Claim recorded'
+  const prefix = toolResultMetaField(result, 'alreadyRecorded') === true ? 'Claim already recorded' : 'Claim recorded'
   return { card: 'generic', title: `${prefix} with ${sources} ${noun}` }
 }
 
@@ -60,7 +65,7 @@ export function presentLinkCall(args: { readonly claimId: string }): ToolCallVie
  * @returns a title naming the relation, or undefined to keep the raw result.
  */
 export function presentLinkResult(_args: { readonly claimId: string }, result: ToolResult): ToolResultView | undefined {
-  const relation = metaField(result, 'relation')
+  const relation = toolResultMetaField(result, 'relation')
   return typeof relation === 'string' ? { card: 'generic', title: `Source ${relation} the claim` } : undefined
 }
 
@@ -85,9 +90,9 @@ export function presentVerifyResult(
   _args: { readonly claimId: string; readonly retract?: boolean },
   result: ToolResult,
 ): ToolResultView | undefined {
-  const status = metaField(result, 'status')
+  const status = toolResultMetaField(result, 'status')
   if (typeof status !== 'string') return undefined
-  return { card: 'generic', title: metaField(result, 'recorded') === true ? `Claim is now ${status}` : `Claim stays ${status}` }
+  return { card: 'generic', title: toolResultMetaField(result, 'recorded') === true ? `Claim is now ${status}` : `Claim stays ${status}` }
 }
 
 /**
@@ -115,7 +120,7 @@ export function presentQueryResult(
   _args: { readonly claimId?: string; readonly text?: string },
   result: ToolResult,
 ): ToolResultView | undefined {
-  const total = metaField(result, 'total')
+  const total = toolResultMetaField(result, 'total')
   if (typeof total !== 'number') return undefined
   return { card: 'generic', title: total === 1 ? '1 claim' : `${total} claims` }
 }

@@ -8,6 +8,10 @@
  * @module @moonweaveai/orsus-experimental-memory-embedded/src/storage
  */
 
+import { LOST_TO_QUALIFIER } from '@moonweaveai/orsus-experimental-memory-math'
+import { retireDecidedPassagesInTx, reviveDecidedPassagesInTx } from './decided-passages.ts'
+import { memcellCandidate, rawPassageCandidate, trajectoryCandidate, unrankedScores } from './source-candidates.ts'
+import type { DeletionClosureOutcome, DeletionClosureRequest, MemoryHistoryRecord, ReadFinalizationInput } from './types.ts'
 import { materializeSourcePassagesInTx, sourceMaterializationInTx } from './source-atoms.ts'
 import {
   checkV9ReadVersionLiveInTx,
@@ -21,6 +25,8 @@ import {
   searchUnifiedDenseInTx,
   searchUnifiedTemporalInTx,
   upsertV9SynthesisInTx,
+  closeFactRevisionInTx,
+  copyFactVectorsInTx,
 } from './v9-unified-cls.ts'
 import type {
   V9ActiveConsolidationGraph,
@@ -72,6 +78,7 @@ import {
   searchTrajectoriesInTx,
   upsertPassageEmbeddingsInTx,
 } from './layer0.ts'
+import { claimApplicability, raisedTrustQualifiers, sharesClaimApplicability } from './claim-identity.ts'
 import {
   advanceContiguousWatermark,
   buildCjkLexicalIndexText,
@@ -172,7 +179,6 @@ import type {
   EpisodeRecord,
   EpisodeSpan,
   ExposureReceipt,
-  ReaderEvidenceReceipt,
   ExposureReceiptReader,
   FactClosureFence,
   FactVersionRecord,
@@ -226,6 +232,7 @@ import type {
   SourceEmbeddingPageRow,
   UpsertPassageEmbeddingsInput,
   ValidTimeFilter,
+  StoredDeletionReceipt,
   WatermarkSnapshot,
   WorkingState,
   WritePolicyRecord,
@@ -353,13 +360,84 @@ function reviseFactEnd(row: FactVersionRecord, effectiveEnd: string | null) {
   return { valid_to: end, epistemic_status: row.epistemic_status }
 }
 
+/** First revision of a fact written by one consolidation action. */
+function authoredFactRow(
+  input: AtomicConsolidationCommitInput,
+  entry: AtomicConsolidationCommitInput['actions'][number],
+  proposition: AtomicConsolidationCommitInput['actions'][number]['action']['proposition'],
+  version: {
+    readonly factId: string
+    readonly epistemicStatus: FactVersionRecord['epistemic_status']
+    readonly validFrom: string
+    readonly nowIso: string
+    readonly supersedesFactId: string | null
+    readonly changeType?: FactVersionRecord['change_type']
+    readonly mandatoryConstraint: boolean
+  },
+): FactVersionRecord {
+  const { action } = entry
+  return {
+    fact_id: version.factId,
+    revision: 1,
+    tenant_id: input.tenant_id,
+    namespace: input.namespace,
+    slot_key: entry.slot_key,
+    proposition_key: entry.proposition_key,
+    cardinality: proposition.cardinality,
+    subject_id: proposition.subject_id,
+    predicate: proposition.predicate,
+    value: proposition.value,
+    qualifiers: proposition.qualifiers,
+    polarity: proposition.polarity,
+    modality: proposition.modality,
+    category: proposition.category,
+    epistemic_kind: proposition.epistemic_kind,
+    epistemic_status: version.epistemicStatus,
+    retention_status: 'active',
+    statement: proposition.statement,
+    valid_from: version.validFrom,
+    valid_to: action.valid_to,
+    time_precision: action.time_precision,
+    time_basis: action.time_basis,
+    recorded_from: version.nowIso,
+    recorded_to: null,
+    source_refs: action.source_refs,
+    independent_evidence_families: entry.independent_families,
+    fact_confidence: null,
+    confidence_kind: 'not_calibrated',
+    supersedes_fact_id: version.supersedesFactId,
+    ...(version.changeType === undefined ? {} : { change_type: version.changeType }),
+    is_latest: true,
+    ...(entry.source_memcell_id === undefined ? {} : { source_memcell_id: entry.source_memcell_id }),
+    ...(entry.memory_kind === undefined ? {} : { memory_kind: entry.memory_kind }),
+    ...(entry.relation_kind === undefined ? {} : { relation_kind: entry.relation_kind }),
+    mandatory_constraint: version.mandatoryConstraint,
+    model_run_id: entry.model_run_id,
+    embedding_space_id: entry.embedding_space_id ?? null,
+    ...(entry.embedding_vector === undefined ? {} : { embedding_vector: entry.embedding_vector }),
+  }
+}
+
+/** Order search hits by descending score, ties by version ID. */
+function byRawScore(
+  a: { readonly raw_score: number; readonly memory_version_id: string },
+  b: { readonly raw_score: number; readonly memory_version_id: string },
+): number {
+  return b.raw_score - a.raw_score || a.memory_version_id.localeCompare(b.memory_version_id)
+}
+
+/** The first `limit` hits, numbered from rank 1. */
+function takeRanked<T>(hits: readonly T[], limit: number): (T & { rank: number })[] {
+  return hits.slice(0, limit).map((hit, idx) => ({ ...hit, rank: idx + 1 }))
+}
+
 function retainClaimSlotKey(
   input: AtomicConsolidationCommitInput, entry: AtomicConsolidationCommitInput['actions'][number],
 ): string {
   const { subject_id: subject, predicate, qualifiers } = entry.action.proposition
   return sha256Hex(canonicalJson([
     'slot.v1', input.tenant_id, input.namespace, subject.trim().toLowerCase(), predicate.trim().toLowerCase(),
-    entry.canonical_claim_qualifiers ?? qualifiers,
+    entry.canonical_claim_qualifiers ?? claimApplicability(entry.action) ?? qualifiers,
   ]))
 }
 
@@ -3112,12 +3190,18 @@ export class EmbeddedMemoryStorage {
       params.push(input.tenant_id, ...input.namespaces, input.lineage_of)
     }
     if (input.conflict_candidates === true) {
-      clauses.push("f.cardinality = 'single'", `(f.epistemic_status = 'disputed' OR (f.epistemic_status = 'supported'
-        AND EXISTS (SELECT 1 FROM fact_versions peer
+      const peer = `SELECT 1 FROM fact_versions peer
           WHERE peer.tenant_id = f.tenant_id AND peer.namespace = f.namespace AND peer.slot_key = f.slot_key
             AND peer.fact_id <> f.fact_id AND peer.cardinality = 'single' AND peer.recorded_to IS NULL
-            AND peer.valid_to IS NULL AND peer.retention_status = 'active'
-            AND peer.epistemic_status IN ('supported', 'disputed'))))`)
+            AND peer.valid_to IS NULL AND peer.retention_status = 'active'`
+      // Values a person kept together are `multiple`; they are candidates again only beside a disputed claim.
+      clauses.push(`((f.cardinality = 'single' AND f.epistemic_status = 'disputed')
+        OR (f.cardinality = 'single' AND f.epistemic_status = 'supported'
+          AND EXISTS (${peer} AND peer.epistemic_status IN ('supported', 'disputed')))
+        OR (f.cardinality = 'multiple' AND f.epistemic_status = 'supported' AND EXISTS (${peer} AND peer.epistemic_status = 'disputed'))
+        OR (f.cardinality = 'single' AND f.epistemic_status = 'hypothesis'
+          AND NOT EXISTS (${peer} AND peer.epistemic_status IN ('supported', 'disputed'))
+          AND EXISTS (${peer} AND peer.epistemic_status = 'hypothesis' AND peer.proposition_key <> f.proposition_key)))`)
     }
     if (input.activeOnly === true) {
       clauses.push("f.retention_status = 'active'", 'f.recorded_to IS NULL', 'f.valid_to IS NULL', 'f.is_latest = 1',
@@ -3320,11 +3404,7 @@ export class EmbeddedMemoryStorage {
     namespaces: readonly QualifiedNamespace[],
     memoryId: string,
     asOfUtc?: string,
-  ): Promise<{
-    readonly object_kind: 'fact' | 'episode' | 'procedure'
-    readonly versions: readonly (FactVersionRecord | EpisodeRecord | ProceduralMemoryRecord)[]
-    readonly source_observations: readonly ObservationRecord[]
-  } | null> {
+  ): Promise<MemoryHistoryRecord | null> {
     this.#assertOpen()
     if (namespaces.length === 0) return null
     const placeholders = sqlPlaceholders(namespaces.length)
@@ -3472,6 +3552,46 @@ export class EmbeddedMemoryStorage {
       if (origin === 'unknown') ambiguous = true
     }
     return ambiguous ? 'legacy_occurrence_unknown' : undefined
+  }
+
+  /**
+   * Place a new single-valued claim in the slot of an earlier fact about the same claim, including a fact whose slot
+   * key was computed from its write source. Returns the entry unchanged when its own slot applies.
+   */
+  #joinClaimSlotInTx(
+    input: AtomicConsolidationCommitInput, entry: AtomicConsolidationCommitInput['actions'][number],
+  ): AtomicConsolidationCommitInput['actions'][number] {
+    const { action } = entry
+    const applicability = claimApplicability(action)
+    if (action.kind !== 'new' || applicability === undefined) return entry
+    const { proposition } = action
+    const normalized = (text: unknown): string => String(text).trim().toLowerCase()
+    const subject = normalized(proposition.subject_id)
+    const predicate = normalized(proposition.predicate)
+    const sameValue = (fact: FactVersionRecord): boolean => fact.polarity === proposition.polarity
+      && fact.modality === proposition.modality && canonicalJson(fact.value) === canonicalJson(proposition.value)
+    const statusRank = { supported: 0, disputed: 1, hypothesis: 2, superseded: 3, invalidated: 3 } as const
+    // SQLite lower() folds ASCII only, so names are compared here.
+    const candidates = queryAllRows(this.#db,
+      `SELECT fact_id, revision, subject_id, predicate FROM fact_versions
+       WHERE tenant_id = ? AND namespace = ? AND cardinality = 'single' AND recorded_to IS NULL
+         AND epistemic_status IN ('supported', 'disputed', 'hypothesis') AND retention_status IN ('active', 'archived')`,
+      input.tenant_id, input.namespace)
+      .filter(row => normalized(row['subject_id']) === subject && normalized(row['predicate']) === predicate)
+      .map(row => parseJsonGuarded(queryOneRow(this.#db,
+        'SELECT record_json FROM fact_versions WHERE tenant_id = ? AND fact_id = ? AND revision = ?',
+        input.tenant_id, colString(row['fact_id']), Number(row['revision']))?.['record_json'],
+      'fact_versions.record_json', isFactVersionRecord))
+      .filter(fact => validIntervalsOverlap(fact.valid_from, fact.valid_to, action.valid_from ?? input.now_iso, action.valid_to)
+        && (fact.slot_key === entry.slot_key || sharesClaimApplicability(fact.qualifiers, applicability)))
+    const [joined] = candidates.toSorted((a, b) =>
+      statusRank[a.epistemic_status] - statusRank[b.epistemic_status]
+      || Number(b.slot_key === entry.slot_key) - Number(a.slot_key === entry.slot_key)
+      || Number(sameValue(b)) - Number(sameValue(a))
+      || Date.parse(b.recorded_from) - Date.parse(a.recorded_from))
+    if (joined === undefined) return entry
+    const equal = candidates.find(fact => fact.slot_key === joined.slot_key && sameValue(fact))
+    return { ...entry, slot_key: joined.slot_key, proposition_key: equal?.proposition_key ?? entry.proposition_key }
   }
 
   #commitConsolidation(
@@ -3708,35 +3828,13 @@ export class EmbeddedMemoryStorage {
         }
       }
 
-      const copyFactAliasVectors = this.#db.prepare(
-        `INSERT INTO embedding_records (
-           tenant_id, object_kind, object_id, revision, chunk_index, chunk_start, chunk_end,
-           embedding_space_id, namespace, dimensions, vector_blob, l2_norm, vector_sha256, created_at
-         )
-         SELECT tenant_id, object_kind, object_id, ?, chunk_index, chunk_start, chunk_end,
-                embedding_space_id, namespace, dimensions, vector_blob, l2_norm, vector_sha256, ?
-         FROM embedding_records
-         WHERE tenant_id = ? AND namespace = ? AND object_kind = 'fact' AND object_id = ? AND revision = ?
-         ON CONFLICT (tenant_id, object_kind, object_id, revision, chunk_index, embedding_space_id) DO NOTHING`,
-      )
       const persistFactAlias = (
         row: FactVersionRecord,
         priorRevision: number,
         replacementVector?: readonly number[],
       ): void => {
         persistFactRow(row, replacementVector)
-        copyFactAliasVectors.run(row.revision, row.recorded_from, row.tenant_id, row.namespace, row.fact_id, priorRevision)
-      }
-
-      const closeCurrentFactRow = (row: FactVersionRecord, nowIso: string): void => {
-        const closedRow: FactVersionRecord = { ...row, recorded_to: nowIso, is_latest: false }
-        this.#db
-          .prepare(
-            `UPDATE fact_versions
-             SET recorded_to = ?, is_latest = 0, record_json = ?
-             WHERE tenant_id = ? AND fact_id = ? AND revision = ?`,
-          )
-          .run(nowIso, JSON.stringify(closedRow), row.tenant_id, row.fact_id, row.revision)
+        copyFactVectorsInTx(this.#db, row, priorRevision)
       }
 
       const loadCurrentFact = (factId: string): FactVersionRecord => {
@@ -3762,6 +3860,7 @@ export class EmbeddedMemoryStorage {
         entry: (typeof input.actions)[number],
         action: (typeof input.actions)[number]['action'],
         nowIso: string,
+        raised?: Pick<FactVersionRecord, 'epistemic_status' | 'epistemic_kind' | 'qualifiers'>,
       ): void => {
         const mergedFamilies = [...new Set([...existing.independent_evidence_families, ...entry.independent_families])].sort()
         const grouped = hasGroupedAssertionRefs(existing.source_refs) || hasGroupedAssertionRefs(action.source_refs)
@@ -3778,18 +3877,19 @@ export class EmbeddedMemoryStorage {
           })
           mergedRefs = [...existing.source_refs, ...addedRefs]
         }
-        if (canonicalJson(mergedRefs) === canonicalJson(existing.source_refs)
+        if (raised === undefined && canonicalJson(mergedRefs) === canonicalJson(existing.source_refs)
           && mergedFamilies.length === existing.independent_evidence_families.length) {
           out.push(existing)
           return
         }
         const recordedAt = new Date(Math.max(Date.parse(nowIso), Date.parse(existing.recorded_from) + 1)).toISOString()
-        closeCurrentFactRow(existing, recordedAt)
+        closeFactRevisionInTx(this.#db, existing, recordedAt)
         const newEmbedding = entry.embedding_vector !== undefined && entry.embedding_space_id != null
           ? { embedding_space_id: entry.embedding_space_id, embedding_vector: entry.embedding_vector }
           : undefined
         const reinforced: FactVersionRecord = {
           ...existing,
+          ...raised,
           ...newEmbedding,
           revision: existing.revision + 1,
           recorded_from: recordedAt,
@@ -3813,7 +3913,8 @@ export class EmbeddedMemoryStorage {
       }
 
       const out: FactVersionRecord[] = []
-      for (const entry of input.actions) {
+      for (const given of input.actions) {
+        const entry = guardFallback ? given : this.#joinClaimSlotInTx(input, given)
         const { action } = entry
         if (entry.new_fact_id !== undefined && this.#isTombstonedInTx(input.tenant_id, entry.new_fact_id)) {
           throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Cannot reuse the ID of a withdrawn fact.')
@@ -3833,6 +3934,9 @@ export class EmbeddedMemoryStorage {
           let initialStatus: FactVersionRecord['epistemic_status'] = entry.new_epistemic_status === 'hypothesis'
             ? 'hypothesis'
             : initialAuthoredFactStatus(action.proposition.epistemic_kind)
+
+          // A claim that names its applicability competes with the current value whatever its trust.
+          const competes = claimApplicability(action) !== undefined && entry.new_epistemic_status !== 'hypothesis'
 
           const findEquivalentFact = (
             statuses: readonly FactVersionRecord['epistemic_status'][],
@@ -3866,7 +3970,7 @@ export class EmbeddedMemoryStorage {
             return existing
           }
 
-          if (initialStatus === 'supported') {
+          if (initialStatus === 'supported' || competes) {
             const existing = findEquivalentFact(['supported', 'disputed'])
             if (existing !== undefined) {
               if (entry.on_equivalent_exists === 'reject') {
@@ -3881,7 +3985,32 @@ export class EmbeddedMemoryStorage {
             }
           }
 
-          if (!guardFallback && action.proposition.cardinality === 'single' && initialStatus === 'supported') {
+          // A supported claim equal to a hypothesis of its slot raises that row instead of adding a second one.
+          if (initialStatus === 'supported' && action.proposition.cardinality === 'single'
+            && entry.on_equivalent_exists === undefined) {
+            const guess = findEquivalentFact(['hypothesis'])
+            if (guess !== undefined) {
+              const contested = queryAllRows(
+                this.#db,
+                `SELECT valid_from, valid_to FROM fact_versions
+                 WHERE tenant_id = ? AND namespace = ? AND slot_key = ? AND proposition_key <> ? AND recorded_to IS NULL
+                   AND epistemic_status = 'supported' AND retention_status IN ('active', 'archived')`,
+                input.tenant_id, input.namespace, entry.slot_key, entry.proposition_key,
+              ).some(row => validIntervalsOverlap(
+                colString(row['valid_from']), colNullableString(row['valid_to']), validFrom, action.valid_to))
+              if (!contested || action.on_conflict === 'record_disputed') {
+                reinforceExistingFact(guess, entry, action, nowIso, {
+                  epistemic_status: contested ? 'disputed' : 'supported',
+                  epistemic_kind: action.proposition.epistemic_kind,
+                  qualifiers: raisedTrustQualifiers(guess.qualifiers, action.proposition.qualifiers),
+                })
+                continue
+              }
+            }
+          }
+
+          if (!guardFallback && action.proposition.cardinality === 'single'
+            && (initialStatus === 'supported' || (competes && action.on_conflict === 'record_disputed'))) {
             const activeRows = queryAllRows(
               this.#db,
               `SELECT fact_id, proposition_key, valid_from, valid_to FROM fact_versions
@@ -3932,45 +4061,14 @@ export class EmbeddedMemoryStorage {
           }
 
           const factId = entry.new_fact_id ?? mintId('fact')
-          const row: FactVersionRecord = {
-            fact_id: factId,
-            revision: 1,
-            tenant_id: input.tenant_id,
-            namespace: input.namespace,
-            slot_key: entry.slot_key,
-            proposition_key: entry.proposition_key,
-            cardinality: action.proposition.cardinality,
-            subject_id: action.proposition.subject_id,
-            predicate: action.proposition.predicate,
-            value: action.proposition.value,
-            qualifiers: action.proposition.qualifiers,
-            polarity: action.proposition.polarity,
-            modality: action.proposition.modality,
-            category: action.proposition.category,
-            epistemic_kind: action.proposition.epistemic_kind,
-            epistemic_status: initialStatus,
-            retention_status: 'active',
-            statement: action.proposition.statement,
-            valid_from: validFrom,
-            valid_to: action.valid_to,
-            time_precision: action.time_precision,
-            time_basis: action.time_basis,
-            recorded_from: nowIso,
-            recorded_to: null,
-            source_refs: action.source_refs,
-            independent_evidence_families: entry.independent_families,
-            fact_confidence: null,
-            confidence_kind: 'not_calibrated',
-            supersedes_fact_id: null,
-            is_latest: true,
-            ...(entry.source_memcell_id === undefined ? {} : { source_memcell_id: entry.source_memcell_id }),
-            ...(entry.memory_kind === undefined ? {} : { memory_kind: entry.memory_kind }),
-            ...(entry.relation_kind === undefined ? {} : { relation_kind: entry.relation_kind }),
-            mandatory_constraint: action.mandatory_constraint === true,
-            model_run_id: entry.model_run_id,
-            embedding_space_id: entry.embedding_space_id ?? null,
-            ...(entry.embedding_vector === undefined ? {} : { embedding_vector: entry.embedding_vector }),
-          }
+          const row = authoredFactRow(input, entry, action.proposition, {
+            factId,
+            epistemicStatus: initialStatus,
+            validFrom,
+            nowIso,
+            supersedesFactId: null,
+            mandatoryConstraint: action.mandatory_constraint === true,
+          })
           persistFactRow(row, entry.embedding_vector, retainClaimSlotKey(input, entry))
           out.push(row)
           this.#appendNamespaceLogInTx({
@@ -4005,7 +4103,7 @@ export class EmbeddedMemoryStorage {
             && (!Number.isFinite(Date.parse(nowIso)) || Date.parse(nowIso) <= Date.parse(oldRow.recorded_from))) {
             throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Update recording time must follow the prior revision')
           }
-          closeCurrentFactRow(oldRow, nowIso)
+          closeFactRevisionInTx(this.#db, oldRow, nowIso)
 
           const revisedPrior = reviseFactEnd(oldRow, action.change_type === 'corrects' ? null : validFrom)
           const closedHistoricalRow: FactVersionRecord = {
@@ -4020,7 +4118,7 @@ export class EmbeddedMemoryStorage {
           }
           persistFactAlias(closedHistoricalRow, oldRow.revision)
 
-          if (enforceSuccessorSlot && action.proposition.cardinality === 'single') {
+          if (enforceSuccessorSlot && action.proposition.cardinality === 'single' && entry.new_epistemic_status !== 'disputed') {
             const conflicts = queryAllRows(
               this.#db,
               `SELECT valid_from, valid_to FROM fact_versions
@@ -4037,51 +4135,22 @@ export class EmbeddedMemoryStorage {
           }
 
           const newFactId = entry.new_fact_id ?? mintId('fact')
-          const newRow: FactVersionRecord = {
-            fact_id: newFactId,
-            revision: 1,
-            tenant_id: input.tenant_id,
-            namespace: input.namespace,
-            slot_key: entry.slot_key,
-            proposition_key: entry.proposition_key,
-            cardinality: action.proposition.cardinality,
-            subject_id: action.proposition.subject_id,
-            predicate: action.proposition.predicate,
-            value: action.proposition.value,
-            qualifiers: action.proposition.qualifiers,
-            polarity: action.proposition.polarity,
-            modality: action.proposition.modality,
-            category: action.proposition.category,
-            epistemic_kind: action.proposition.epistemic_kind,
-            epistemic_status: entry.new_epistemic_status === 'hypothesis'
-              ? 'hypothesis'
-              : initialAuthoredFactStatus(action.proposition.epistemic_kind),
-            retention_status: 'active',
-            statement: action.proposition.statement,
-            valid_from: validFrom,
-            valid_to: action.valid_to,
-            time_precision: action.time_precision,
-            time_basis: action.time_basis,
-            recorded_from: nowIso,
-            recorded_to: null,
-            source_refs: action.source_refs,
-            independent_evidence_families: entry.independent_families,
-            fact_confidence: null,
-            confidence_kind: 'not_calibrated',
-            supersedes_fact_id: oldRow.fact_id,
-            change_type: action.change_type ?? 'supersedes',
-            is_latest: true,
-            ...(entry.source_memcell_id === undefined ? {} : { source_memcell_id: entry.source_memcell_id }),
-            ...(entry.memory_kind === undefined ? {} : { memory_kind: entry.memory_kind }),
-            ...(entry.relation_kind === undefined ? {} : { relation_kind: entry.relation_kind }),
-            mandatory_constraint: action.mandatory_constraint ?? oldRow.mandatory_constraint,
-            model_run_id: entry.model_run_id,
-            embedding_space_id: entry.embedding_space_id ?? null,
-            ...(entry.embedding_vector === undefined ? {} : { embedding_vector: entry.embedding_vector }),
-          }
+          const newRow = authoredFactRow(input, entry, action.proposition, {
+            factId: newFactId,
+            epistemicStatus: entry.new_epistemic_status ?? initialAuthoredFactStatus(action.proposition.epistemic_kind),
+            validFrom,
+            nowIso,
+            supersedesFactId: oldRow.fact_id,
+            changeType: action.change_type ?? 'supersedes',
+            mandatoryConstraint: action.mandatory_constraint ?? oldRow.mandatory_constraint,
+          })
           const canonicalClaimSlotKey = entry.inherit_canonical_claim_slot === true && oldRow.slot_key === entry.slot_key
             ? existingClaimSlotKey(oldRow.fact_id) : retainClaimSlotKey(input, entry)
           persistFactRow(newRow, entry.embedding_vector, canonicalClaimSlotKey)
+          // Restoring a decided-against fact brings its sources back with it.
+          if (oldRow.qualifiers[LOST_TO_QUALIFIER] !== undefined && newRow.qualifiers[LOST_TO_QUALIFIER] === undefined) {
+            reviveDecidedPassagesInTx(this.#db, input.tenant_id, input.namespace, oldRow.source_refs)
+          }
           const copied = this.#db.prepare(`
             INSERT INTO fact_controls (tenant_id, namespace, fact_id, paused, pinned, updated_at)
             SELECT tenant_id, namespace, ?, paused, pinned, ? FROM fact_controls
@@ -4131,11 +4200,15 @@ export class EmbeddedMemoryStorage {
             && (!Number.isFinite(Date.parse(nowIso)) || Date.parse(nowIso) <= Date.parse(oldRow.recorded_from))) {
             throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Closure recording time must follow the prior revision')
           }
-          closeCurrentFactRow(oldRow, nowIso)
+          closeFactRevisionInTx(this.#db, oldRow, nowIso)
           const revised = reviseFactEnd(oldRow, action.valid_from)
           const invalidated: FactVersionRecord = {
             ...oldRow,
             ...revised,
+            ...(action.lost_to === undefined ? {} : {
+              epistemic_status: 'superseded' as const,
+              qualifiers: { ...oldRow.qualifiers, [LOST_TO_QUALIFIER]: action.lost_to },
+            }),
             closure_source_refs: factClosureSources(oldRow, revised, entry.closure_source_refs),
             revision: oldRow.revision + 1,
             recorded_from: nowIso,
@@ -4144,6 +4217,10 @@ export class EmbeddedMemoryStorage {
             model_run_id: entry.model_run_id,
           }
           persistFactAlias(invalidated, oldRow.revision)
+          if (action.lost_to !== undefined) {
+            retireDecidedPassagesInTx(this.#db, input.tenant_id, input.namespace, oldRow.source_refs, oldRow.fact_id,
+              invalidated.valid_to ?? nowIso)
+          }
           out.push(invalidated)
           this.#appendNamespaceLogInTx({
             tenantId: input.tenant_id,
@@ -4401,11 +4478,7 @@ export class EmbeddedMemoryStorage {
       })
     }
 
-    if (!factOnly) scored.sort((a, b) => b.raw_score - a.raw_score || a.memory_version_id.localeCompare(b.memory_version_id))
-    return scored.slice(0, input.limit).map((hit, idx) => ({
-      ...hit,
-      rank: idx + 1,
-    }))
+    return takeRanked(factOnly ? scored : scored.sort(byRawScore), input.limit)
   }
 
   #explicitFactVectorKeys(
@@ -4555,11 +4628,7 @@ export class EmbeddedMemoryStorage {
       })
     }
 
-    scored.sort((a, b) => b.raw_score - a.raw_score || a.memory_version_id.localeCompare(b.memory_version_id))
-    return scored.slice(0, input.limit).map((hit, idx) => ({
-      ...hit,
-      rank: idx + 1,
-    }))
+    return takeRanked(scored.sort(byRawScore), input.limit)
   }
 
   /**
@@ -4799,23 +4868,7 @@ export class EmbeddedMemoryStorage {
       if (!isPassageBitemporallyVisible(event, event, p.recorded_at, validTime, recordedCutoffIso)) continue
       const identity = observationById.get(p.observation_id)?.metadata['speaker_identity_kind']
       out.set(vid, {
-        memory_version_id: vid,
-        object_id: p.passage_id,
-        revision: 1,
-        object_kind: 'raw_passage',
-        namespace: p.namespace,
-        text: p.text,
-        epistemic_kind: 'source_record',
-        epistemic_status: 'unassessed',
-        valid_from: p.event_time,
-        valid_to: null,
-        recorded_from: p.recorded_at,
-        session_id: p.session_id,
-        sequence: p.sequence,
-        speaker_id: p.speaker_id,
-        speaker_identity_kind: identity === 'declared' || identity === 'role' || identity === 'unavailable' ? identity : undefined,
-        speaker_role: p.speaker_role,
-        epistemic_role: p.epistemic_role,
+        ...rawPassageCandidate(p, identity),
         ...citations.passage(p),
         mandatory_constraint: false,
         channel_ranks: {},
@@ -4843,30 +4896,7 @@ export class EmbeddedMemoryStorage {
       if (!wanted.has(vid) && !wanted.has(t.trajectory_id)) continue
       if (this.#isTombstonedInTx(tenantId, t.trajectory_id) || this.#isTombstonedInTx(tenantId, t.observation_id)) continue
       if (Date.parse(t.recorded_at) > Date.parse(recordedCutoffIso)) continue
-      out.set(vid, {
-        memory_version_id: vid,
-        object_id: t.trajectory_id,
-        revision: 1,
-        object_kind: 'trajectory',
-        namespace: t.namespace,
-        text: `[env:${t.environment_id}] [${t.domain}] goal=${t.goal} action=${t.action_taken} outcome=${t.outcome}${t.pitfall_or_constraint === null ? '' : ` pitfall=${t.pitfall_or_constraint}`}`,
-        epistemic_kind: 'observed_fact',
-        epistemic_status: 'supported',
-        valid_from: t.event_time,
-        valid_to: null,
-        recorded_from: t.recorded_at,
-        source_refs: t.source_refs,
-        mandatory_constraint: false,
-        channel_ranks: {},
-        rrf_score: 0,
-        retrieval_relevance_score: 0,
-        rerank_degraded: false,
-        activation_weight: 1,
-        utility_estimate: null,
-        final_rank_score: 0,
-        environment_fingerprint: t.environment_id,
-        preconditions: t.preconditions,
-      })
+      out.set(vid, trajectoryCandidate(t, unrankedScores()))
     }
 
     // v3 MemCells (`MC:<memcell_id>:v1`).
@@ -4878,32 +4908,9 @@ export class EmbeddedMemoryStorage {
       if (this.#isTombstonedInTx(tenantId, mc.namespace)) continue
       const start = mc.time_start ?? mc.created_at
       if (!isPassageBitemporallyVisible(start, mc.time_end ?? start, mc.created_at, validTime, recordedCutoffIso)) continue
-      out.set(vid, {
-        memory_version_id: vid,
-        object_id: mc.memcell_id,
-        revision: 1,
-        object_kind: 'memcell',
-        namespace: mc.namespace,
-        text: mc.text,
-        epistemic_kind: 'observed_fact',
-        epistemic_status: 'supported',
-        valid_from: mc.time_start,
-        valid_to: mc.time_end,
-        recorded_from: mc.created_at,
-        ...citations.whole(mc.namespace, mc.observation_ids, mc.fragment_index === undefined),
-        mandatory_constraint: false,
-        channel_ranks: {},
-        rrf_score: 0,
-        retrieval_relevance_score: 0,
-        rerank_degraded: false,
-        activation_weight: 1,
-        utility_estimate: null,
-        final_rank_score: 0,
-        memcell_id: mc.memcell_id,
-        ...(mc.superseded_fact_ids !== undefined && mc.superseded_fact_ids.length > 0
-          ? { superseded_fact_ids: mc.superseded_fact_ids }
-          : {}),
-      })
+      out.set(vid, memcellCandidate(
+        mc, citations.whole(mc.namespace, mc.observation_ids, mc.fragment_index === undefined), unrankedScores(),
+      ))
     }
 
     // v3 Mental Models (`MM:<model_id>:v1`).
@@ -5156,27 +5163,7 @@ export class EmbeddedMemoryStorage {
    * @param input - Authorized scopes and proposed exposure.
    * @returns Durable receipt with presented versions and removals.
    */
-  async finalizeReadLinearization(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly query_id: string
-    readonly context_pack_id: string
-    readonly reader: ExposureReceiptReader
-    readonly retrieved_ids: readonly string[]
-    readonly presented_ids: readonly string[]
-    /** Render the admitted selection and identify exactly the versions delivered to the reader. */
-    readonly resolve_reader_presented_ids?: ((admittedIds: readonly string[]) => readonly string[]) | undefined
-    readonly resolve_reader_evidence?: ((admittedIds: readonly string[]) => ReaderEvidenceReceipt) | undefined
-    readonly proof_candidate_log_positions?: Readonly<Record<string, number>> | undefined
-    readonly candidate_namespaces?: Readonly<Record<string, QualifiedNamespace>> | undefined
-    readonly candidate_revisions?: Readonly<Record<string, number>> | undefined
-    /** Present the primary selection only if every required mental-model revision is live. */
-    readonly complete_presentation?: {
-      readonly mental_model_revisions: Readonly<Record<string, number>>
-      readonly fallback_presented_ids: readonly string[]
-    } | undefined
-    readonly now_iso: string
-  }): Promise<ExposureReceipt> {
+  async finalizeReadLinearization(input: ReadFinalizationInput): Promise<ExposureReceipt> {
     this.#assertOpen()
     if (input.namespaces.length === 0) {
       throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Read finalization requires at least one authorized namespace')
@@ -6595,21 +6582,7 @@ export class EmbeddedMemoryStorage {
    * @param input - Deletion targets and request metadata.
    * @returns New deletion epoch, closure summary, cancelled jobs, and revalidated fact IDs.
    */
-  async executeDeletionClosure(input: {
-    readonly tenant_id: string
-    readonly namespace: QualifiedNamespace
-    readonly request_id: string
-    readonly observation_ids: readonly string[]
-    readonly episode_ids: readonly string[]
-    readonly fact_ids: readonly string[]
-    readonly delete_entire_namespace: boolean
-    readonly now_iso: string
-  }): Promise<{
-    readonly deletion_epoch: number
-    readonly closure: DeletionClosure
-    readonly cancelled_job_ids: readonly string[]
-    readonly revalidated_fact_ids: readonly string[]
-  }> {
+  async executeDeletionClosure(input: DeletionClosureRequest): Promise<DeletionClosureOutcome> {
     return this.#executeDeletionClosure(input)
   }
 
@@ -7178,6 +7151,7 @@ export class EmbeddedMemoryStorage {
             is_latest: false,
             statement: '[PURGED]',
             value: null,
+            qualifiers: {},
             source_refs: [],
             closure_source_refs: undefined,
             independent_evidence_families: [],
@@ -7276,6 +7250,22 @@ export class EmbeddedMemoryStorage {
           },
           input.now_iso,
         )
+      }
+
+      // A fact that lost to a purged one repeats its statement. The empty mark stays, so restoring the fact still brings
+      // its sources back.
+      const purgedStatements = new Set(allFacts.filter(fact => fact.retention_status !== 'purged'
+        && (delFacts.has(fact.fact_id) || physicallyRetiredRevisions.has(versionIdOf('fact', fact.fact_id, fact.revision))))
+        .map(fact => fact.statement))
+      if (purgedStatements.size > 0) {
+        this.#db.prepare(
+          `UPDATE fact_versions SET record_json = json_set(record_json, '$.qualifiers.${LOST_TO_QUALIFIER}', '')
+           WHERE tenant_id = ? AND namespace = ?
+             AND json_extract(record_json, '$.qualifiers.${LOST_TO_QUALIFIER}') IN (SELECT value FROM json_each(?))
+             AND NOT EXISTS (SELECT 1 FROM fact_versions kept WHERE kept.tenant_id = fact_versions.tenant_id
+               AND kept.namespace = fact_versions.namespace AND kept.retention_status <> 'purged'
+               AND kept.statement = json_extract(fact_versions.record_json, '$.qualifiers.${LOST_TO_QUALIFIER}'))`,
+        ).run(input.tenant_id, input.namespace, JSON.stringify([...purgedStatements]))
       }
 
       for (const pid of delProcs) {
@@ -7507,6 +7497,45 @@ export class EmbeddedMemoryStorage {
         closure,
         cancelled_job_ids: cancelledJobIds,
         revalidated_fact_ids: [...revalFacts],
+      }
+    })
+  }
+
+  /**
+   * List recorded deletions in the given namespaces, newest first.
+   * @param tenantId - Tenant identifier.
+   * @param namespaces - namespaces the caller may read.
+   * @param limit - most receipts to return.
+   * @returns ids and counts from each stored closure.
+   */
+  async listDeletionReceipts(
+    tenantId: string, namespaces: readonly QualifiedNamespace[], limit: number,
+  ): Promise<readonly StoredDeletionReceipt[]> {
+    if (namespaces.length === 0) return []
+    return queryAllRows(
+      this.#db,
+      `SELECT receipt_id, deletion_epoch, closure_json, completed_at FROM deletion_receipts
+       WHERE tenant_id = ? AND namespace IN (${namespaces.map(() => '?').join(', ')})
+       ORDER BY completed_at DESC LIMIT ?`,
+      tenantId,
+      ...namespaces,
+      limit,
+    ).map((row) => {
+      const closure = parseJsonObject(row['closure_json'], 'deletion_receipts.closure_json')
+      const ids = (key: string): readonly string[] => {
+        const value = closure[key]
+        return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
+      }
+      return {
+        receipt_id: colString(row['receipt_id']),
+        deletion_epoch: Number(row['deletion_epoch']),
+        completed_at: colString(row['completed_at']),
+        fact_ids: ids('fact_ids_to_purge'),
+        episodes_count: ids('episode_ids').length,
+        chunks_count: ids('chunk_ids').length,
+        edges_count: ids('relation_edge_ids').length,
+        observations_count: ids('observation_ids').length,
+        revalidated_count: ids('fact_ids_to_revalidate').length,
       }
     })
   }

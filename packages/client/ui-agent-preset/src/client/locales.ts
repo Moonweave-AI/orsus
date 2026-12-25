@@ -12,6 +12,12 @@ export type AgentPresetSettingsKey =
   | 'headerHint'
   | 'nav'
   | 'sectionIntro'
+  | 'loadingPresets'
+  | 'retry'
+  | 'loadFailedTitle'
+  | 'loadFailedBody'
+  | 'emptyTitle'
+  | 'emptyBody'
   | 'setDefault'
   | 'view'
   | 'presetStandardName'
@@ -69,6 +75,12 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   ...guideEn,
   builtInGroup: 'Built-in', customGroup: 'Custom',
   sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to Orsus.',
+  loadingPresets: 'Loading presets…',
+  retry: 'Retry',
+  loadFailedTitle: 'Presets did not load',
+  loadFailedBody: 'Orsus could not read the preset list: {error}',
+  emptyTitle: 'No presets to choose from',
+  emptyBody: 'A preset sets an agent’s tools and how it works. None is available in this setup.',
 
   seatHint: 'Choose the session preset for your new task',
   seatLocked: 'This Session uses a dedicated session preset',
@@ -132,7 +144,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   'presetTool.search': 'Search files',
   cancel: 'Cancel',
   createPlugin: 'Let the agent create a plugin',
-  createPluginDescription: 'Enter Creator mode and make your own Orsus plugin',
+  createPluginDescription: 'Opens a session in Creator mode',
   createPluginChecking: 'Checking whether Creator mode is available',
   createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
   createPluginMissing: 'Creator mode is not included in this configuration',
@@ -144,6 +156,12 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   ...guideZh,
   builtInGroup: '内置', customGroup: '自定义',
   sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 Orsus 的能力用「创造模式」。',
+  loadingPresets: '正在读取预设…',
+  retry: '重试',
+  loadFailedTitle: '预设没有加载出来',
+  loadFailedBody: 'Orsus 未能读取预设列表：{error}',
+  emptyTitle: '没有可选的预设',
+  emptyBody: '预设决定智能体可用的工具和工作方式。当前配置中没有可用的预设。',
 
   seatHint: '选择新任务使用的会话预设',
   seatLocked: '此会话使用专用会话预设',
@@ -203,14 +221,14 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   'presetTool.search': '搜索',
   cancel: '取消',
   createPlugin: '让 Agent 创建插件',
-  createPluginDescription: '进入创造模式，制作属于你的 Orsus 插件',
+  createPluginDescription: '在创造模式中打开会话',
   createPluginChecking: '正在确认创造模式是否可用',
   createPluginUnavailable: '暂时不可用，请重新打开菜单重试',
   createPluginMissing: '当前配置未提供创造模式',
 
 }
 
-// The resolution itself is the shared fold in `dsh-agent-preset-registry/display`,
+// The resolution itself is the shared fold in `orsus-agent-preset-registry/display`,
 // re-exported here so every surface in this plugin reads one path; the
 // Settings plugin list inlines the same fold over this plugin's dictionaries.
 export { isBuiltInPreset, presetDisplayText } from '@moonweaveai/orsus-agent-preset-registry/display'

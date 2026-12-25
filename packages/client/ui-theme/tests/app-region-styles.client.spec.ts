@@ -44,6 +44,8 @@ const SIDEBAR = 'client/ui-sidebar/src/client/SidebarRoot.module.css'
 const CONVERSATION = 'client/ui-conversation/src/client/skeleton/ConversationRoot.module.css'
 const DOCKKIT = 'client/ui-dockkit/src/components/dockkit.module.css'
 const PLATFORM_OVERLAY = 'client/ui-settings-account/src/client/PlatformOverlay.module.css'
+const PAGE_BAR = 'client/ui-layout/src/client/AppFrame.module.css'
+const MESSAGES = 'experimental/client-ui-comms/src/messages/Messages.module.css'
 
 /**
  * One chrome row: the sheet that lays it out, the markup that marks it, and the
@@ -58,6 +60,8 @@ interface ChromeRow {
   readonly selector: string
   /** TSX file marking the row's element `data-window-drag`, relative to packages/. */
   readonly markup: string
+  /** Alternative elements of that file drawing the same row; one when omitted. */
+  readonly elements?: number
   /** Height declaration to read, as `[property, value]` exactly as authored; omitted for content-sized rows. */
   readonly height?: readonly [property: string, value: string]
   /** Selectors and height values for platform-specific geometry of the same row. */
@@ -83,36 +87,24 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: SIDEBAR,
     selector: '.logoRow',
     markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
-    height: ['height', '36px'],
+    height: ['height', 'var(--dsw-topbar-h)'],
     platformHeights: [
       ['.topStrip + .logoRow', '40px'],
       [':global([data-windows-titlebar]) .root .logoRow', '40px'],
     ],
   },
   {
-    file: SIDEBAR,
-    selector: '.tabletBar',
-    markup: 'client/ui-sidebar/src/client/ResponsiveNavigation.tsx',
-    height: ['height', '44px'],
-  },
-  {
-    file: WINDOWS_CAPTION,
-    selector: '.mobileChrome',
-    markup: 'client/ui-layout/src/client/AppFrame.tsx',
-    height: ['height', 'var(--dsw-frame-top-clearance)'],
-  },
-  {
     file: CONVERSATION,
     selector: '.header',
     markup: 'client/ui-conversation/src/client/skeleton/ConversationHeader.tsx',
-    height: ['min-height', 'var(--dsw-topbar-h, 54px)'],
+    height: ['min-height', 'var(--dsw-topbar-h)'],
   },
   {
     file: DOCKKIT,
     selector: '.tabStrip',
     markup: 'client/ui-dockkit/src/components/TabPanel.tsx',
-    height: ['height', '28px'],
-    inset: ['padding', '10px 6px 0 var(--dsw-dockkit-strip-inline-start, 10px)'],
+    height: ['height', 'var(--dsw-topbar-h, 44px)'],
+    inset: ['padding', '0 8px'],
   },
   {
     file: PLATFORM_OVERLAY,
@@ -125,6 +117,66 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     selector: '.toolbar',
     markup: 'client/ui-space/src/client/SpacePage.tsx',
     height: ['min-height', '40px'],
+  },
+  {
+    file: 'client/ui-plugin-manager/src/client/PluginManagerPage.module.css',
+    selector: '.pageHead',
+    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
+    height: ['height', 'var(--dsw-frame-top-clearance, 0px)'],
+    inset: ['inset', '0 0 auto'],
+  },
+  {
+    file: PAGE_BAR,
+    selector: '.trailBar',
+    markup: 'client/ui-layout/src/client/HierarchyBar.tsx',
+    height: ['min-block-size', 'var(--dsw-trail-row-size, 44px)'],
+  },
+  {
+    file: PAGE_BAR,
+    selector: '.trailBar',
+    markup: 'client/ui-layout/src/client/ContextTrailBar.tsx',
+    elements: 2,
+  },
+  {
+    file: 'experimental/client-ui-home-inbox/src/inbox/Inbox.module.css',
+    selector: '.pageBar',
+    markup: 'experimental/client-ui-home-inbox/src/inbox/InboxPage.tsx',
+    height: ['min-height', 'var(--dsw-own-header-top, 44px)'],
+  },
+  {
+    file: 'experimental/client-ui-people/src/client/Org.module.css',
+    selector: '.pageBar',
+    markup: 'experimental/client-ui-people/src/client/Org.tsx',
+    height: ['height', 'var(--dsw-own-header-top, 44px)'],
+  },
+  {
+    file: 'experimental/client-ui-agent-team/src/client/ClusterPage.module.css',
+    selector: '.head',
+    markup: 'experimental/client-ui-agent-team/src/client/SwarmPage.tsx',
+    height: ['min-height', 'var(--dsw-topbar-h)'],
+  },
+  {
+    file: MESSAGES,
+    selector: '.railHead',
+    markup: 'experimental/client-ui-comms/src/messages/Rail.tsx',
+    height: ['min-height', 'var(--dsw-own-header-top, 44px)'],
+  },
+  {
+    file: MESSAGES,
+    selector: '.th',
+    markup: 'experimental/client-ui-comms/src/messages/Thread.tsx',
+    height: ['min-height', 'var(--dsw-own-header-top, 44px)'],
+  },
+  {
+    file: MESSAGES,
+    selector: '.th',
+    markup: 'experimental/client-ui-comms/src/messages/MessagesPage.tsx',
+  },
+  {
+    file: 'experimental/client-ui-work/src/client/projects/projects.module.css',
+    selector: '.pj-head',
+    markup: 'experimental/client-ui-work/src/client/projects/Workspace.tsx',
+    height: ['min-height', 'max(44px, var(--dsw-own-header-top, 0px))'],
   },
 ]
 
@@ -204,13 +256,14 @@ function openingTags(source: string): string[] {
 }
 
 /**
- * Whether a JSX tag references a manifest row's class, as `css.<row>`.
+ * Whether a JSX tag references a manifest row's class, as `css.<row>` or `css['<row>']`.
  * @param tag - one opening tag's text.
  * @param row - the manifest row.
  * @returns true when the tag names the row's class through any local alias.
  */
 function referencesRow(tag: string, row: ChromeRow): boolean {
-  return new RegExp(`[\\w$]+\\.${row.selector.slice(1)}\\b`).test(tag)
+  const name = row.selector.slice(1)
+  return new RegExp(`[\\w$]+(?:\\.${name}\\b|\\['${name}'\\])`).test(tag)
 }
 
 /**
@@ -274,7 +327,7 @@ describe('window drag-region ownership', () => {
     for (const row of CHROME_ROWS) {
       const marked = openingTags(readFileSync(join(PACKAGES_DIR, row.markup), 'utf8'))
         .filter(tag => DRAG_MARK_PATTERN.test(tag) && referencesRow(tag, row))
-      expect(marked, `${row.markup} ${row.selector}`).toHaveLength(1)
+      expect(marked, `${row.markup} ${row.selector}`).toHaveLength(row.elements ?? 1)
     }
   })
 
@@ -291,6 +344,7 @@ describe('window drag-region ownership', () => {
         found.push(row === undefined ? `${underPackages(file)} <unmatched ${DRAG_MARK} tag>` : `${row.markup} ${row.selector}`)
       }
     }
-    expect(found.sort()).toEqual(CHROME_ROWS.map(row => `${row.markup} ${row.selector}`).sort())
+    expect(found.sort()).toEqual(CHROME_ROWS
+      .flatMap(row => Array<string>(row.elements ?? 1).fill(`${row.markup} ${row.selector}`)).sort())
   })
 })

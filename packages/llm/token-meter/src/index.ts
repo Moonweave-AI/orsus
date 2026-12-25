@@ -206,6 +206,15 @@ export class TokenMeter extends Service {
   }
 
   /**
+   * Read the Session's own automatic compaction threshold.
+   * @param session - session whose log holds the choice.
+   * @returns the chosen token threshold, or undefined to follow the backend policy.
+   */
+  compactionThreshold(session: Session): number | undefined {
+    return this.ctx.sessionProjections.stateOf(session, 'contextBreakdown')?.breakdown.detail?.compactAt ?? undefined
+  }
+
+  /**
    * Heuristically price one model-visible message (instance face of the pure
    * `estimateMessage` export from `estimate.ts`).
    * @param message - message to price without mutation.

@@ -20,6 +20,8 @@ import {
 import { extractDocumentPreview, type DocumentAssetPreview } from './office-preview.ts'
 import { canRead, requireAction, type KnowledgePorts } from './ports.ts'
 import type { DocAssetRecord, SyncedBlockRecord } from './schema.ts'
+import { decodeNumericReferences } from './character-references.ts'
+import { pageById } from './paging.ts'
 
 /** One tab entry inside a nested `tabs` container block. */
 export interface NestedDocTab {
@@ -158,7 +160,8 @@ export const DOC_ASSET_KIND = 'doc_asset'
 
 const DOC_KIND = 'doc'
 const ASSETS_DIR = '.orsus-assets'
-const MAX_DOC_ASSET_BYTES = 15 * 1024 * 1024
+/** Maximum binary size accepted for one stored document or task asset (15 MB). */
+export const MAX_DOC_ASSET_BYTES = 15 * 1024 * 1024
 const DEFAULT_UNFURL_TIMEOUT_MS = 5000
 const MAX_UNFURL_BYTES = 256 * 1024
 const MAX_UNFURL_REDIRECTS = 3
@@ -189,6 +192,7 @@ export interface UnfurlResult {
   readonly ok: boolean
 }
 
+/* jscpd:ignore-start -- workspace-knowledge and integrations do not depend on each other in package.json, so each parses IPv4. */
 function parseIpv4Octets(ip: string): readonly [number, number, number, number] | undefined {
   const parts = ip.split('.')
   if (parts.length !== 4) return undefined
@@ -203,6 +207,7 @@ function parseIpv4Octets(ip: string): readonly [number, number, number, number] 
   if (a === undefined || b === undefined || c === undefined || d === undefined) return undefined
   return [a, b, c, d]
 }
+/* jscpd:ignore-end */
 
 function isPublicIpv4(ip: string): boolean {
   const octets = parseIpv4Octets(ip)
@@ -306,15 +311,7 @@ async function assertSafeUnfurlTarget(rawUrl: string, lookupFn: UnfurlDnsLookup)
 }
 
 function decodeHtmlEntities(raw: string): string {
-  return raw
-    .replace(/&#x([0-9a-f]+);/giu, (_, hex: string) => {
-      const code = Number.parseInt(hex, 16)
-      return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
-    })
-    .replace(/&#(\d+);/gu, (_, dec: string) => {
-      const code = Number.parseInt(dec, 10)
-      return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
-    })
+  return decodeNumericReferences(raw)
     .replace(/&amp;/giu, '&')
     .replace(/&lt;/giu, '<')
     .replace(/&gt;/giu, '>')
@@ -541,15 +538,7 @@ function syncedBlockAdapter(ports: KnowledgePorts): KindAdapter {
       const rows = [...scopedTable(ports.domain.table('synced_block'), actor.spaceId).entries()]
         .map(([, row]) => row)
         .filter(row => row.spaceId === actor.spaceId)
-        .toSorted((a, b) => a.id.localeCompare(b.id))
-      const after = filter.cursor
-      const rest = after === undefined ? rows : rows.filter(row => row.id > after)
-      const page = rest.slice(0, filter.limit ?? rest.length)
-      const last = page.at(-1)
-      return {
-        items: page.map(syncedBlockEntity),
-        nextCursor: last !== undefined && page.length < rest.length ? last.id : null,
-      }
+      return pageById(rows, filter, syncedBlockEntity)
     },
     get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
       const row = scopedTable(ports.domain.table('synced_block'), actor.spaceId).get(id)
@@ -601,15 +590,7 @@ function docAssetAdapter(ports: KnowledgePorts): KindAdapter {
       const rows = [...scopedTable(ports.domain.table('doc_asset'), actor.spaceId).entries()]
         .map(([, row]) => row)
         .filter(row => isVisible(row, actor))
-        .toSorted((a, b) => a.id.localeCompare(b.id))
-      const after = filter.cursor
-      const rest = after === undefined ? rows : rows.filter(row => row.id > after)
-      const page = rest.slice(0, filter.limit ?? rest.length)
-      const last = page.at(-1)
-      return {
-        items: page.map(docAssetEntity),
-        nextCursor: last !== undefined && page.length < rest.length ? last.id : null,
-      }
+      return pageById(rows, filter, docAssetEntity)
     },
     get(id: EntityId, actor: WorkspaceActor): WorkspaceEntity | undefined {
       const row = scopedTable(ports.domain.table('doc_asset'), actor.spaceId).get(id)
@@ -848,6 +829,7 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
       plan(input, actor) {
         return {
           silent: true,
+          reads: true,
           target: { kind: SYNCED_BLOCK_KIND, id: EntityId(input.id), label: input.id },
           text: { key: 'doc.synced-block-read', params: { id: input.id } },
           apply() {
@@ -870,6 +852,7 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
       plan(input) {
         return {
           silent: true,
+          reads: true,
           target: { kind: DOC_KIND, id: EntityId('bookmark'), label: input.url },
           text: { key: 'doc.url-unfurled', params: { url: input.url } },
           async apply() {
@@ -963,6 +946,8 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
       plan(input, actor) {
         return {
           silent: true,
+          reads: true,
+          viewerGrant: true,
           target: { kind: DOC_ASSET_KIND, id: EntityId(input.id), label: input.id },
           text: { key: 'doc.asset-read', params: { id: input.id } },
           async apply() {
@@ -1009,6 +994,7 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
       plan(input, actor) {
         return {
           silent: true,
+          reads: true,
           target: { kind: DOC_ASSET_KIND, id: EntityId(input.id ?? 'inline'), label: input.name ?? input.id ?? 'preview' },
           text: { key: 'doc.asset-previewed', params: { name: input.name ?? input.id ?? 'asset' } },
           async apply() {

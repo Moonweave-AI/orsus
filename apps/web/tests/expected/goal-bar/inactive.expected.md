@@ -1,4 +1,4 @@
-- text: Inactive Goal guard rapid clear clicks
-- button "Resume goal"
-- button "Edit goal"
-- button "Clear goal"
+- text: guard rapid clear clicks Inactive Goal 0 of 256 rounds
+- progressbar "Goal round usage"
+- button "Resume goal": Resume
+- button "More goal actions"

@@ -8,9 +8,10 @@
  * @module scripts/verify-entity-surface-coverage
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { walkFiles } from './walk-files.ts'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 
@@ -30,18 +31,6 @@ const REQUIRED_ADAPTER_PACKAGES: readonly { readonly dir: string; readonly kinds
   { dir: 'packages/experimental/client-ui-people/src', kinds: ['person', 'agent', 'team', 'role'] },
   { dir: 'packages/experimental/client-ui-goals-dashboards/src/client', kinds: ['goal'] },
 ]
-
-function walkFiles(dir: string, exts: readonly string[]): string[] {
-  if (!existsSync(dir)) return []
-  const out: string[] = []
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry)
-    const st = statSync(full)
-    if (st.isDirectory()) out.push(...walkFiles(full, exts))
-    else if (exts.some(ext => entry.endsWith(ext))) out.push(full)
-  }
-  return out
-}
 
 /**
  * Scan one TSX source file for bare `{expr.sessionId}` rendered directly inside JSX element children.
@@ -90,7 +79,7 @@ export function verifyEntitySurfaceCoverage(rootDir: string = ROOT): EntitySurfa
   }
 
   for (const req of REQUIRED_ADAPTER_PACKAGES) {
-    const files = walkFiles(join(rootDir, req.dir), ['.ts', '.tsx'])
+    const files = walkFiles(join(rootDir, req.dir), name => name.endsWith('.ts') || name.endsWith('.tsx'))
     const combined = files.map(f => readFileSync(f, 'utf8')).join('\n')
     const registersEntity = /\b(?:entityRegistry|registry)\??\.register\s*\(/u.test(combined)
     if (!registersEntity) {
@@ -117,7 +106,7 @@ export function verifyEntitySurfaceCoverage(rootDir: string = ROOT): EntitySurfa
   if (existsSync(expDir)) {
     for (const pkg of readdirSync(expDir)) {
       if (!pkg.startsWith('client-ui-')) continue
-      for (const tsxFile of walkFiles(join(expDir, pkg, 'src'), ['.tsx'])) {
+      for (const tsxFile of walkFiles(join(expDir, pkg, 'src'), name => name.endsWith('.tsx'))) {
         violations.push(...checkRawSessionIdJsx(readFileSync(tsxFile, 'utf8'), relative(rootDir, tsxFile)))
       }
     }

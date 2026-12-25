@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/life.md
 /bills-ledger-and-commerce-staging:
-  en: 13a6ccdd62e7719a
-  zh: fe6aa262a4bac38d
+  en: c5d8a4935594b8e8
+  zh: f22b69dfb101e6fa
 /bills-ledger-and-commerce-staging/importing-documents:
-  en: 2ac22b3abf9e534e
-  zh: 35d44aee204512d2
+  en: bbd66cf58359a314
+  zh: 78d1a4fb07479f70
 /bills-ledger-and-commerce-staging/checks:
   en: 33f5f83e07138253
   zh: 00b536753af5a1e7

@@ -15,6 +15,7 @@ import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@moonweaveai/orsus-client-locale/src/locale-settings.ts'
 import { inject } from '../src/client/index.ts'
 import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
+import { ClientSyncNotice, type ClientSyncNoticeInjected } from '../src/client/ClientSyncNotice.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import { PrivacySection } from '../src/client/PrivacySection.tsx'
@@ -26,7 +27,7 @@ const SELF = '@moonweaveai/orsus-client-ui-settings-general'
 const SIDEBAR = '@moonweaveai/orsus-client-ui-sidebar'
 const it = createClientTest({ roster: webApp })
 /** The whole roster's first boot pays the cold module transform of every plugin package. */
-const COLD_BOOT_TIMEOUT_MS = 60_000
+const COLD_BOOT_TIMEOUT_MS = 120_000
 /** Dictionary namespace this plugin owns; every seat it fills declares it. */
 const NS = 'settings'
 
@@ -122,6 +123,19 @@ describe('ui-settings-general apply', () => {
     for (const [name, component] of SEATS) {
       expect(c.ctx.slots.entries(name).find(row => row.component === component)!.locale).toBe(NS)
     }
+  }, COLD_BOOT_TIMEOUT_MS)
+
+  it('offers the notification switch only where the Inbox page is mounted', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    const rows = () => c.ctx.slots.entries('settings.general.item').filter(row => row.options.id === 'inbox-notifications')
+    expect(rows()).toEqual([])
+    const off = c.ctx.provide('uiCommsOpenInboxItem', () => {})
+    try {
+      await vi.waitFor(() => { expect(rows()).toHaveLength(1) })
+    } finally {
+      off()
+    }
+    await vi.waitFor(() => { expect(rows()).toEqual([]) })
   }, COLD_BOOT_TIMEOUT_MS)
 
   it('contributes the real Settings opener to an installed command palette', async ({ mock, start }) => {
@@ -311,6 +325,19 @@ describe('ui-settings-general apply', () => {
     expect(c.ctx.slots.spec('settings.general.item')).toBeUndefined()
   })
 
+  it('reports page-local plugin failures in the shell overlay and logs a retry that cannot run', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    const row = c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'client-sync-failure')
+    expect(row?.component).toBe(ClientSyncNotice)
+    const { retryClient, hooks } = row!.inject!() as ClientSyncNoticeInjected
+    expect(hooks.clientEntries).toBe(c.ctx.modules.entries.state)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const retry = vi.spyOn(c.ctx.modules.entries, 'retry').mockRejectedValueOnce(new Error('stopped'))
+    retryClient()
+    await vi.waitFor(() => { expect(error).toHaveBeenCalledWith('[settings] plugin retry failed', new Error('stopped')) })
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
   it('asks about another Host release in the shell overlay and stops asking once dismissed', async ({ mock, start }) => {
     const { c } = await client(mock, start)
     const overlay = () => c.ctx.slots.entries('shell.overlay').find(row => row.options.id === 'host-release-change')
@@ -345,22 +372,39 @@ describe('ui-settings-general apply', () => {
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('__ORSUS_HOST_UPDATE_STATUS__', undefined)
     onTestFinished(() => { vi.unstubAllGlobals() })
-    await client(mock, start)
+    const { c } = await client(mock, start)
     await new Promise(resolve => setTimeout(resolve, 25))
     expect(fetchMock.mock.calls.filter(([input]) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       return url === '/api/updates/status'
     })).toHaveLength(0)
+    const entry = c.ctx.slots.entries('settings.general.item').find(item => item.options.id === 'current-version')
+    const injected = entry?.inject?.() as { checkUpdate?: unknown } | undefined
+    expect(injected?.checkUpdate).toBeUndefined()
   })
 
   it('polls /api/updates/status when the Host advertises __ORSUS_HOST_UPDATE_STATUS__', async ({ mock, start }) => {
-    const fetchMock = vi.fn(async () => Response.json({ phase: 'idle', currentVersion: '0.2.0', checkedAt: '2026-12-19T00:00:00Z' }))
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === '/api/updates/check') throw new Error('network down')
+      return Response.json({ phase: 'idle', currentVersion: '0.2.0', checkedAt: '2026-12-19T00:00:00Z' })
+    })
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('__ORSUS_HOST_UPDATE_STATUS__', true)
     onTestFinished(() => { vi.unstubAllGlobals() })
-    await client(mock, start)
+    const { c } = await client(mock, start)
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/updates/status', expect.objectContaining({ method: 'GET' }))
+    })
+    const entry = c.ctx.slots.entries('settings.general.item').find(item => item.options.id === 'current-version')
+    const injected = entry?.inject?.() as {
+      checkUpdate?: () => void
+      hooks: { hostUpdate: { getSnapshot(): { checked?: boolean; failed: boolean; failure?: string } } }
+    }
+    expect(injected.hooks.hostUpdate.getSnapshot().checked).toBe(false)
+    injected.checkUpdate?.()
+    await vi.waitFor(() => {
+      expect(injected.hooks.hostUpdate.getSnapshot()).toMatchObject({ failed: true, failure: 'check-network', checked: false })
     })
   })
 })

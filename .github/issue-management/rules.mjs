@@ -35,22 +35,56 @@ const IMPLEMENTATION_PULL_REQUEST_ACTIONS = new Set([
   'reopened',
 ])
 
-for (const status of ['In progress', 'In review']) {
-  if (!ACTIVE_STATUS_ORDER.includes(status)) throw new Error(`config.statuses 缺少 ${status}`)
+// Issue actions the lifecycle handles; assignment, milestone, pin, and other Issue actions perform no lifecycle work.
+export const LIFECYCLE_ISSUE_ACTIONS = new Set([
+  'opened',
+  'edited',
+  'labeled',
+  'unlabeled',
+  'closed',
+  'reopened',
+  'typed',
+  'untyped',
+  'field_added',
+  'field_removed',
+])
+
+const nonEmptyString = (value) => typeof value === 'string' && value.length > 0
+
+/**
+ * List configuration errors; the modules refuse to load a configuration with any.
+ * @param {object} candidate Parsed config.json.
+ * @returns {string[]} Errors in a fixed order; empty when the configuration is usable.
+ */
+export function configErrors(candidate) {
+  const errors = []
+  const statuses = Array.isArray(candidate.statuses) ? candidate.statuses : []
+  for (const status of ['In progress', 'In review']) {
+    if (!statuses.includes(status)) errors.push(`config.statuses 缺少 ${status}`)
+  }
+  for (const key of ['lifecycleActor', 'priorityField', 'startDateField', 'projectTimeZone']) {
+    if (!nonEmptyString(candidate[key])) errors.push(`config.${key} 未设置`)
+  }
+  if (nonEmptyString(candidate.projectTimeZone)) {
+    try {
+      Intl.DateTimeFormat('en-US', { timeZone: candidate.projectTimeZone })
+    } catch {
+      errors.push(`config.projectTimeZone 无效：${candidate.projectTimeZone}`)
+    }
+  }
+  const { repository, project } = candidate
+  if (!/^[A-Za-z0-9-]+$/.test(repository?.owner ?? '') || !/^[A-Za-z0-9._-]+$/.test(repository?.name ?? '')) {
+    errors.push('config.repository 必须为 { owner, name }，且各自为单个 GitHub 名称')
+  }
+  const validProject = project === null || (
+    nonEmptyString(project?.owner) && Number.isInteger(project.number) && project.number > 0 && nonEmptyString(project.title)
+  )
+  if (!validProject) errors.push('config.project 必须为 null 或 { owner, number, title }')
+  return errors
 }
-if (typeof config.lifecycleActor !== 'string' || !config.lifecycleActor) {
-  throw new Error('config.lifecycleActor 未设置')
-}
-if (typeof config.priorityField !== 'string' || !config.priorityField) {
-  throw new Error('config.priorityField 未设置')
-}
-if (typeof config.startDateField !== 'string' || !config.startDateField) {
-  throw new Error('config.startDateField 未设置')
-}
-if (typeof config.projectTimeZone !== 'string' || !config.projectTimeZone) {
-  throw new Error('config.projectTimeZone 未设置')
-}
-Intl.DateTimeFormat('en-US', { timeZone: config.projectTimeZone })
+
+const loadErrors = configErrors(config)
+if (loadErrors.length > 0) throw new Error(loadErrors.join('；'))
 
 /**
  * Decide whether the human-review policy applies to a PR.

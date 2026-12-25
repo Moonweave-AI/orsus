@@ -245,7 +245,7 @@ describe('proactive host domain and folding helpers', () => {
     const snapshot = h.ctx.proactive.snapshot(h.human(h.owner))
     expect(snapshot.agents?.find(agent => agent.id === 'scout')).toMatchObject({ containerState: 'suspended', running: false })
     expect(snapshot.agents?.find(agent => agent.id === 'scout')?.containerId).toBeUndefined()
-    expect(snapshot.agents?.find(agent => agent.id === 'other')).toMatchObject({ containerId: 'other-container', containerState: 'running' })
+    expect(snapshot.agents?.find(agent => agent.id === 'other')).toMatchObject({ containerId: 'other-container', containerState: 'running', running: false })
     expect(snapshot.agents?.some(agent => agent.id === 'foreign')).toBe(false)
   })
 
@@ -326,6 +326,57 @@ describe('proactive host domain and folding helpers', () => {
     expect(services.environments.startEnv).not.toHaveBeenCalled()
   })
 
+  it('lists active Agents from the member records, then residents that have none', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    h.domain.registerKind('person', {
+      list: () => ({
+        items: [
+          { id: 'human-1', kind: 'human', name: 'Ada' },
+          { id: 'old', kind: 'agent', name: 'Old', status: 'retired' },
+          { id: '', kind: 'agent', name: 'Nameless' },
+          { id: 7, kind: 'agent', name: 'Numbered' },
+          { id: 'quill', kind: 'agent', name: 'Quill', role: 'Writer', avatar: 'q.png', online: true },
+          { id: 'bare', kind: 'agent', name: ' ' },
+        ].map(row => ({ rev: 1, ...row, id: row.id as never })),
+        nextCursor: null,
+      }),
+      get: () => undefined,
+    })
+    await h.ctx.plugin(ProactiveDomain)
+    const agents = h.ctx.proactive.snapshot(h.human(h.owner)).agents ?? []
+    expect(agents.map(agent => agent.id)).toEqual(['quill', 'bare', 'scout'])
+    expect(agents[0]).toMatchObject({ name: 'Quill', role: 'Writer', avatar: 'q.png', running: false })
+    expect(agents[1]).toMatchObject({ name: 'bare', running: false })
+    expect(agents[1]).not.toHaveProperty('role')
+  })
+
+  it('dismisses a held digest and promotes a thought, and refuses someone outside the Space', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    const services = createProactiveServices(h.owner)
+    h.ctx.provide('intervention' as never, services.intervention as never)
+    await h.ctx.plugin(ProactiveDomain)
+    applied(await h.act('dismissDigest', { id: 'ntf-1' }, h.human(h.owner)))
+    expect(services.intervention.dismissDigest).toHaveBeenCalledWith('ntf-1')
+    applied(await h.act('promoteThought', { id: 'th-1' }, h.human(h.owner)))
+    expect(services.intervention.promoteThought).toHaveBeenCalledWith('th-1', h.owner)
+  })
+
+  it('returns no Agent Session to a member removed while its thread was opening', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    Object.assign(h.ctx.residents, {
+      openThread: async () => {
+        await h.registry.removeMember(h.space.id, h.owner, h.member)
+        return { id: 'res-ses-scout' }
+      },
+    })
+    await h.ctx.plugin(ProactiveDomain)
+    expect(await h.act('ensureAgentSession', { agentId: 'scout' }, h.human(h.member)))
+      .toMatchObject({ ok: false, reason: { key: 'home.not-a-member' } })
+  })
+
   it('folds consecutive silent ticks while preserving notable ticks and computes ambient phases', () => {
     const { folded, silentCount } = foldHeartbeatTicks([
       { id: '1', residentId: 'r', at: 300, state: 'nothing-to-report', reason: 'model-acknowledged' },
@@ -385,6 +436,11 @@ describe('proactive host domain and folding helpers', () => {
 
     applied(await h.act('reportPresence', { state: 'active', typing: true, source: 'browser' }, h.human(h.owner)))
     expect(services.intervention.reportPresence).toHaveBeenCalledWith(expect.objectContaining({ human: h.owner, typing: true }))
+    // A ping writes no activity row, and a read-only member may send one.
+    expect(h.domain.activity({ limit: 100 }, h.human(h.owner)).items.map(row => row.op)).not.toContain('reportPresence')
+    const guest = (await h.registry.inviteMember(h.space.id, h.owner, 'Gus', 'guest', 'password-gus')).principalId
+    applied(await h.act('reportPresence', { state: 'idle' }, h.human(guest)))
+    expect(services.intervention.reportPresence).toHaveBeenCalledWith(expect.objectContaining({ human: guest }))
 
     applied(await h.act('runDreamCycle', { topic: 'workspace' }, h.human(h.owner)))
     applied(await h.act('synthesizeIcebreaker', { force: true }, h.human(h.owner)))
@@ -419,6 +475,63 @@ describe('proactive host domain and folding helpers', () => {
     expect(updatedSnap?.deliverables?.some(item => item.title === 'audit.md')).toBe(true)
 
     expect(announcements).toContain('proactive')
+    stopWatch()
+  })
+
+  it('reads SSH connectionState truthfully, keeps non-SSH agents on host, and omits unverified channel pills', async () => {
+    const h = await boot()
+    onTestFinished(() => h.ctx.fiber.dispose())
+    h.residents.push({
+      ...h.residents[0]!,
+      id: 'remote-bot',
+      name: 'Remote Bot',
+      charter: {
+        ...h.residents[0]!.charter,
+        environment: { mode: 'own', request: { provider: 'ssh', image: 'ssh/prod' } },
+      } as never,
+    })
+    let connectionState: 'disconnected' | 'connected' = 'disconnected'
+    h.ctx.provide('sshProfiles' as never, {
+      listProfiles: vi.fn(async () => [
+        { id: 'p-prod', alias: 'prod', host: '10.0.0.12', connectionState },
+      ]),
+    } as never)
+    h.ctx.provide('channels' as never, {
+      listAdapters: () => ['telegram', 'email'],
+    } as never)
+    await h.ctx.plugin(ProactiveDomain)
+
+    const watched: string[] = []
+    const stopWatch = h.domain.watch((change) => {
+      watched.push(...change.patches.map(patch => patch.kind))
+    })
+
+    // Initial read stamps the entity revision and starts async listProfiles() refresh.
+    const first = h.domain.get('proactive', h.owner as never, h.human(h.owner)) as ProactiveSnapshot | undefined
+    expect(first?.agents?.find(a => a.id === 'scout')).toMatchObject({ executionSurface: 'host', channels: [] })
+    expect(first?.agents?.find(a => a.id === 'remote-bot')).toMatchObject({ executionSurface: 'ssh', channels: [] })
+
+    await vi.waitFor(() => { expect(watched).toContain('proactive') })
+    const disconnectedSnap = h.domain.get('proactive', h.owner as never, h.human(h.owner)) as ProactiveSnapshot | undefined
+    const disconnectedSsh = disconnectedSnap?.devices?.find(d => d.kind === 'ssh')
+    expect(disconnectedSsh).toMatchObject({
+      id: 'ssh:p-prod',
+      online: false,
+      powerState: 'suspended',
+      allowedByAgent: { scout: false, 'remote-bot': true },
+    })
+
+    watched.length = 0
+    connectionState = 'connected'
+    h.domain.get('proactive', h.owner as never, h.human(h.owner))
+    await vi.waitFor(() => { expect(watched).toContain('proactive') })
+    const connectedSnap = h.domain.get('proactive', h.owner as never, h.human(h.owner)) as ProactiveSnapshot | undefined
+    expect(connectedSnap?.devices?.find(d => d.kind === 'ssh')).toMatchObject({
+      id: 'ssh:p-prod',
+      online: true,
+      powerState: 'running',
+    })
+    expect(connectedSnap?.agents?.find(a => a.id === 'scout')?.executionSurface).toBe('host')
     stopWatch()
   })
 })

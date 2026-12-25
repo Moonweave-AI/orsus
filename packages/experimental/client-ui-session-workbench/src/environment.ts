@@ -229,7 +229,7 @@ function json(body: EnvironmentBody, status = 200): Response {
 
 function failure(error: unknown, signal: AbortSignal): Response {
   const refusal = refusalOf(error, signal)
-  return json({ ok: false, error: refusal.message }, refusal.status)
+  return json({ ok: false, error: refusal.message, ...(refusal.status === 413 ? { code: 'file-too-large' } : {}) }, refusal.status)
 }
 
 function queryOf(request: Request): URLSearchParams {

@@ -191,7 +191,7 @@ describe('MCP 2026-07-28 conformance', () => {
     expect(handle.instructions()).toBe('### MCP server: ref\n\nUse {braces} literally.')
   })
 
-  it('refuses a server that requires a session handshake without initializing', async () => {
+  it('refuses a server that requires a session handshake when the configuration names the revision', async () => {
     const methods: string[] = []
     const url = await listen(async (request, response) => {
       const body = await readBody(request)
@@ -201,7 +201,7 @@ describe('MCP 2026-07-28 conformance', () => {
         ? { jsonrpc: '2.0', id: (body as { id?: number }).id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'legacy', version: '1' } } }
         : { jsonrpc: '2.0', id: (body as { id?: number } | undefined)?.id ?? null, error: { code: -32601, message: 'Method not found' } }))
     })
-    const { outcome } = await connect(httpConfig(url), false)
+    const { outcome } = await connect(httpConfig(url, { protocolVersion: '2026-07-28' }), false)
     expect(outcome.error).toBeDefined()
     expect(methods).not.toContain('initialize')
   })

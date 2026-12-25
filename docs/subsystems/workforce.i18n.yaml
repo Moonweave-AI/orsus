@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/workforce.md
 /workforce:
-  en: f0d0734430f6116c
-  zh: 334a43e3ca4c9f95
+  en: 6bd147173dcf52ab
+  zh: f3d3613820bf350e
 /workforce/identities:
-  en: 321eeda9627a0f7a
-  zh: 07beee1c4d2a28e5
+  en: 0d12b2a8218b8de7
+  zh: f8bb0ad2d1d563f7
 /workforce/states:
   en: f5dfd4c818665eba
   zh: e25c09d083e1ba94
 /workforce/probation-runs:
-  en: c6e6fb7ab2cb363c
-  zh: 6cddddc461113826
+  en: 76b185bc298bd195
+  zh: 4f1bb5498e7eb120

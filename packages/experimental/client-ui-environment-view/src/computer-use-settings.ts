@@ -9,11 +9,14 @@ import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { assertNever } from '@moonweaveai/orsus-util-values'
+import type { ComputerUseChoices, Config } from './config.ts'
 import {
   fallbackContainerRuntimeReadiness,
   readContainerRuntimeReadiness,
   resolveAgentBrowserTabs,
+  resolveContainerRuntimeService,
   resolveResidentsService,
+  resolveScreenSessionService,
 } from './desks.ts'
 import { EnvironmentViewError } from './errors.ts'
 import { resolveHostScreenService } from './host-desktop.ts'
@@ -24,7 +27,6 @@ import type {
   ComputerUseSettingsSnapshot,
   DeskProviderSource,
   DeskSizePreset,
-  FullScreenSpeedSetting,
   IdleSleepTimeoutSetting,
   ScreenPermissionItem,
   VoiceStreamingModeSetting,
@@ -32,9 +34,9 @@ import type {
 
 const INITIAL_SETTINGS_PROBE_TIMEOUT_MS = 2_000
 
-const DEFAULT_DENIED_PERMISSIONS: readonly ScreenPermissionItem[] = [
-  { id: 'screen-recording', granted: false, required: true },
-  { id: 'accessibility', granted: false, required: true },
+const UNKNOWN_PERMISSIONS: readonly ScreenPermissionItem[] = [
+  { id: 'screen-recording', granted: false, status: 'unknown', required: true },
+  { id: 'accessibility', granted: false, status: 'unknown', required: true },
 ]
 
 async function runBoundedProbe<T>(
@@ -69,25 +71,9 @@ async function runBoundedProbe<T>(
   }
 }
 
-interface PersistedComputerUseState {
-  browserMode: BrowserModeSetting
-  separateProfile: boolean
-  sitePolicyMode: BrowserSitePolicyModeSetting
-  allowedOrigins: string[]
-  blockedOrigins: string[]
-  fullScreenEnabled: boolean
-  shortcut: string
-  shortcutConflict: string | undefined
-  speed: FullScreenSpeedSetting
-  confirmationPosture: 'always-confirm-sensitive' | 'confirm-all'
-  firstUseSheetSeen: boolean
-  defaultSizePreset: DeskSizePreset
-  defaultSource: DeskProviderSource
-  sshProfileId: string | undefined
-  cloudEndpoint: string | undefined
-  registryMirror: string | undefined
-  idleSleep: IdleSleepTimeoutSetting
-  keepFilesAndSignIns: boolean
+/** Idle minutes behind each choice. The idle timer cannot wait forever: "never" is 24 days, the most whole days it holds. */
+const IDLE_SLEEP_MINUTES: Record<IdleSleepTimeoutSetting, number> = {
+  '5m': 5, '15m': 15, '1h': 60, 'never': 24 * 24 * 60,
 }
 
 interface SpeechRegistry {
@@ -197,16 +183,6 @@ function toElectronSiteMode(mode: BrowserSitePolicyModeSetting): 'all' | 'allowl
   }
 }
 
-function fromElectronSiteMode(mode: 'all' | 'allowlist' | 'denylist'): BrowserSitePolicyModeSetting {
-  switch (mode) {
-    case 'all': return 'any'
-    case 'allowlist': return 'listed-only'
-    case 'denylist': return 'ask-new'
-    /* v8 ignore next 2 -- closed union exhaustiveness guard */
-    default: return assertNever(mode, 'SitePolicyMode')
-  }
-}
-
 function normalizeOriginList(items: readonly string[]): string[] {
   const seen = new Set<string>()
   const out: string[] = []
@@ -219,56 +195,170 @@ function normalizeOriginList(items: readonly string[]): string[] {
   return out
 }
 
+/** Site rules in force for agent browsing. */
+export interface SitePolicyState {
+  readonly mode: BrowserSitePolicyModeSetting
+  readonly allowed: string[]
+  readonly blocked: string[]
+}
+
 /**
  * Host-owned settings coordinator backing the `Settings › Computer use` section (`CU-11`, `BT-3`, `DK-7`).
  */
 export class ComputerUseSettingsCoordinator {
-  private readonly state: PersistedComputerUseState = {
-    browserMode: 'builtin-tab',
-    separateProfile: true,
-    sitePolicyMode: 'any',
-    allowedOrigins: [],
-    blockedOrigins: [],
-    fullScreenEnabled: true,
-    shortcut: 'Control+Alt+Space',
-    shortcutConflict: undefined,
-    speed: 'balanced',
-    confirmationPosture: 'always-confirm-sensitive',
-    firstUseSheetSeen: false,
-    defaultSizePreset: 'medium',
-    defaultSource: 'local-docker',
-    sshProfileId: undefined,
-    cloudEndpoint: undefined,
-    registryMirror: undefined,
-    idleSleep: '15m',
-    keepFilesAndSignIns: true,
-  }
-
+  private shortcutConflict: string | undefined
+  private shellAttached = false
+  /** Profile entry the choices are saved in; absent when the plugin was mounted without the Loader. */
+  private readonly entryId: string | undefined
   private preferenceWrites = Promise.resolve()
 
   /**
    * @param ctx - Host services for browser tabs, screen sessions, runtime and residents.
+   * @param config - Plugin configuration holding the saved choices.
    * @param onBrowserModeChanged - Reconnect open Host views when the Agent browser route changes.
    */
-  constructor(private readonly ctx: Context, private readonly onBrowserModeChanged?: () => void) {
+  constructor(
+    private readonly ctx: Context,
+    private readonly config: Pick<Config, 'computerUse'>,
+    private readonly onBrowserModeChanged?: () => void,
+  ) {
+    this.entryId = ctx.fiber.entry?.options.id
     const rootBus = ctx.root as Context & { on(name: string, listener: (payload: unknown) => void): () => void }
     ctx.effect(() => rootBus.on('screen/shortcut-status', (raw) => {
       if (typeof raw !== 'object' || raw === null) return
       const record = raw as Record<string, unknown>
-      if (typeof record.accelerator === 'string' && record.accelerator.length > 0) {
-        this.state.shortcut = record.accelerator
-      }
-      if (record.conflict === true && typeof record.reason === 'string') {
-        this.state.shortcutConflict = record.reason
-      } else if (record.registered === true) {
-        this.state.shortcutConflict = undefined
-      }
+      if (record.accelerator !== this.choices.shortcut) return
+      this.shortcutConflict = record.conflict === true && typeof record.reason === 'string' ? record.reason : undefined
     }), 'computer-use-settings: shortcut status')
+    ctx.effect(() => rootBus.on('screen/shell-attached', () => {
+      this.shellAttached = true
+      this.applyShortcut()
+    }), 'computer-use-settings: desktop shell')
+    ctx.effect(() => rootBus.on('screen/shell-detached', () => {
+      this.shellAttached = false
+    }), 'computer-use-settings: desktop shell detach')
+    ctx.on('loader/volatile-update', () => { this.applyAll() })
+    // Each owner service receives the saved choices when it appears, whichever plugin starts first.
+    ctx.inject(['screenSession' as string], () => { this.guard(() => this.applyFullScreen()) })
+    ctx.inject(['containerRuntime' as string], () => { this.guard(() => { this.applyRegistryMirror() }) })
+    ctx.inject(['agentBrowserTabs' as string], () => { this.guard(() => { this.applySitePolicy() }) })
+    ctx.inject(['browserEnvironment'], () => { this.guard(() => { this.applyBrowserMode() }) })
+    this.guard(() => { this.applyIdleSleep() })
+    this.applyShortcut()
+  }
+
+  private get choices() { return this.config.computerUse.get() }
+
+  /**
+   * Save changed choices in the plugin's profile entry and pass them to the services that carry them out.
+   * @param patch - Changed choices.
+   * @throws EnvironmentViewError `VIEW_SURFACE_UNAVAILABLE` without the settings service or a profile entry.
+   */
+  async save(patch: Partial<ComputerUseChoices>): Promise<void> {
+    if (Object.keys(patch).length === 0) return
+    const settings = this.ctx.get('settings')
+    if (settings === undefined || this.entryId === undefined) {
+      throw new EnvironmentViewError('Computer use settings require the settings service and a profile entry.', 'VIEW_SURFACE_UNAVAILABLE')
+    }
+    // The runtime refuses an address that is not a registry before anything is saved.
+    if (patch.registryMirror !== undefined) resolveContainerRuntimeService(this.ctx)?.useRegistryMirror?.(patch.registryMirror)
+    try {
+      await settings.update(this.entryId, { computerUse: patch })
+    } catch (error) {
+      this.guard(() => { this.applyRegistryMirror() })
+      throw error
+    }
+    await this.applyFullScreen()
+    if (patch.idleSleep !== undefined) await this.updateIdleComputers()
+  }
+
+  /** One service refusing a saved choice must not keep the others from receiving theirs. */
+  private guard(apply: () => void | Promise<void>): void {
+    const report = (error: unknown): void => { this.ctx.logger.warn('A saved computer-use choice could not be applied.', error) }
+    try {
+      void Promise.resolve(apply()).catch(report)
+    } catch (error) {
+      report(error)
+    }
+  }
+
+  private applyAll(): void {
+    this.guard(() => this.applyFullScreen())
+    this.guard(() => { this.applyRegistryMirror() })
+    this.guard(() => { this.applySitePolicy() })
+    this.guard(() => { this.applyBrowserMode() })
+    this.guard(() => { this.applyIdleSleep() })
+    this.applyShortcut()
+  }
+
+  private async applyFullScreen(): Promise<void> {
+    const { fullScreenEnabled: enabled, speed } = this.choices
+    await resolveScreenSessionService(this.ctx)?.configure?.({ enabled, speed })
+  }
+
+  private applyRegistryMirror(): void {
+    resolveContainerRuntimeService(this.ctx)?.useRegistryMirror?.(this.choices.registryMirror)
+  }
+
+  private applyIdleSleep(): void {
+    this.ctx.environments.setIdleSuspendDefault(IDLE_SLEEP_MINUTES[this.choices.idleSleep])
+  }
+
+  private applySitePolicy(): void {
+    const { sitePolicyMode, allowedOrigins, blockedOrigins } = this.choices
+    if (sitePolicyMode === undefined && allowedOrigins.length === 0 && blockedOrigins.length === 0) return
+    resolveAgentBrowserTabs(this.ctx)?.updateSitePolicy?.({
+      mode: toElectronSiteMode(sitePolicyMode ?? 'any'), allow: [...allowedOrigins], deny: [...blockedOrigins],
+    })
+  }
+
+  private applyBrowserMode(): void {
+    const { browserMode } = this.choices
+    const browser = this.ctx.get('browserEnvironment')
+    if (browserMode === undefined || browser?.hostBrowserMode?.() === browserMode) return
+    // A profile shared with a Host without the built-in tab keeps that Host on its own mode.
+    if (browser?.hostBrowserModes?.().includes(browserMode) !== true) return
+    browser.setHostBrowserMode?.(browserMode)
+    this.onBrowserModeChanged?.()
+  }
+
+  private applyShortcut(): void {
+    const { shortcut: accelerator, fullScreenEnabled: enabled } = this.choices
+    const emitter = this.ctx.root as Context & { emit(name: string, payload: unknown): void }
+    emitter.emit('screen/shortcut-configure', { accelerator, enabled })
+  }
+
+  /** Existing Agent computers take a changed idle time too; one that changes meanwhile keeps its own and is reported. */
+  private async updateIdleComputers(): Promise<void> {
+    const idleSuspendMinutes = IDLE_SLEEP_MINUTES[this.choices.idleSleep]
+    const computers = this.ctx.environments.list().filter(record =>
+      record.owner.kind === 'resident' && record.state !== 'destroyed' && record.idleSuspendMinutes !== idleSuspendMinutes)
+    await Promise.all(computers.map(async (record) => {
+      try {
+        await this.ctx.environments.updateRecord(record.id, record.revision, { idleSuspendMinutes })
+      } catch (error) {
+        this.ctx.logger.warn(`Agent computer ${record.id} keeps its earlier idle time.`, error)
+      }
+    }))
+  }
+
+  /**
+   * Which sites agents may open. The Desktop tab service owns the site lists and can restrict to them; asking about
+   * new sites is this Host's own setting, which the tab service does not store.
+   * @returns the mode with the listed and blocked site patterns.
+   */
+  sitePolicy(): SitePolicyState {
+    const live = resolveAgentBrowserTabs(this.ctx)?.getSitePolicy?.()
+    return {
+      mode: live?.mode === 'allowlist' ? 'listed-only' : this.choices.sitePolicyMode ?? 'any',
+      allowed: [...live?.allow ?? this.choices.allowedOrigins],
+      blocked: [...live?.deny ?? this.choices.blockedOrigins],
+    }
   }
 
   /** Browser route shared with the Agent's Host browser tools. */
   get browserMode(): BrowserModeSetting {
-    return this.ctx.get('browserEnvironment')?.hostBrowserMode?.() ?? this.state.browserMode
+    return this.ctx.get('browserEnvironment')?.hostBrowserMode?.() ?? this.choices.browserMode ?? 'builtin-tab'
   }
 
   /**
@@ -290,17 +380,13 @@ export class ComputerUseSettingsCoordinator {
         signal,
         INITIAL_SETTINGS_PROBE_TIMEOUT_MS,
         probeSignal => this.readPermissions(probeSignal),
-        () => [...DEFAULT_DENIED_PERMISSIONS],
+        () => [...UNKNOWN_PERMISSIONS],
       ),
       this.readPreferences(),
     ])
     signal.throwIfAborted()
 
-    const browserTabs = resolveAgentBrowserTabs(this.ctx)
-    const livePolicy = browserTabs?.getSitePolicy?.()
-    const sitePolicyMode = livePolicy === undefined ? this.state.sitePolicyMode : fromElectronSiteMode(livePolicy.mode)
-    const allowedOrigins = livePolicy === undefined ? [...this.state.allowedOrigins] : [...livePolicy.allow]
-    const blockedOrigins = livePolicy === undefined ? [...this.state.blockedOrigins] : [...livePolicy.deny]
+    const { mode: sitePolicyMode, allowed: allowedOrigins, blocked: blockedOrigins } = this.sitePolicy()
 
     const residents = (resolveResidentsService(this.ctx)?.list() ?? []).filter(resident => resident.state !== 'archived')
     const envRecords = residents.length > 0 && typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
@@ -309,21 +395,26 @@ export class ComputerUseSettingsCoordinator {
       if (record.state === 'destroyed' || record.owner.kind !== 'resident' || byResident.has(record.owner.id)) continue
       byResident.set(record.owner.id, record)
     }
+    const browserTabs = resolveAgentBrowserTabs(this.ctx)
     const activeTab = browserTabs?.inspect(agent)
 
-    const partitions = residents.length > 0
-      ? residents.map(resident => ({
-        residentId: resident.id,
-        name: resident.name?.trim() || resident.charter.name?.trim() || resident.id,
-        partitionKey: resident.id,
-        activeTab: activeTab?.partitionKey === resident.id,
-      }))
-      : [{
-        residentId: agent.id,
-        name: 'Default agent',
-        partitionKey: agent.id,
-        activeTab: activeTab !== undefined,
-      }]
+    const partitions = typeof browserTabs?.clearPartition !== 'function'
+      ? []
+      : residents.length > 0
+        ? residents.map(resident => ({
+          residentId: resident.id,
+          name: resident.name?.trim() || resident.charter.name?.trim() || resident.id,
+          partitionKey: resident.id,
+          activeTab: activeTab?.partitionKey === resident.id,
+        }))
+        : activeTab !== undefined
+          ? [{
+            residentId: activeTab.partitionKey,
+            name: activeTab.partitionKey,
+            partitionKey: activeTab.partitionKey,
+            activeTab: true,
+          }]
+          : []
 
     const agents = residents.map((resident) => {
       const name = resident.name?.trim() || resident.charter.name?.trim() || resident.id
@@ -340,7 +431,7 @@ export class ComputerUseSettingsCoordinator {
               : 'suspended' as const
       const cpus = resident.charter.environment?.request?.resources?.cpus
       const sizePreset: DeskSizePreset | undefined = hasComputer
-        ? (cpus !== undefined && cpus <= 2 ? 'small' : cpus !== undefined && cpus >= 8 ? 'large' : this.state.defaultSizePreset)
+        ? (cpus === undefined ? this.choices.defaultSizePreset : cpus <= 2 ? 'small' : cpus >= 8 ? 'large' : 'medium')
         : undefined
       const provider = record?.provider ?? resident.charter.environment?.request?.provider
       const source: DeskProviderSource | undefined = !hasComputer
@@ -361,12 +452,13 @@ export class ComputerUseSettingsCoordinator {
       }
     })
 
+    const choices = this.choices
     const downloadFolder = join(agent.session.header.cwd ?? process.cwd(), 'downloads')
 
     return {
       browser: {
         mode: this.browserMode,
-        separateProfile: this.state.separateProfile,
+        modes: [...this.ctx.get('browserEnvironment')?.hostBrowserModes?.() ?? []],
         sitePolicyMode,
         allowedOrigins,
         blockedOrigins,
@@ -374,25 +466,20 @@ export class ComputerUseSettingsCoordinator {
         partitions,
       },
       fullScreen: {
-        enabled: this.state.fullScreenEnabled,
-        shortcut: this.state.shortcut,
-        ...(this.state.shortcutConflict === undefined ? {} : { shortcutConflict: this.state.shortcutConflict }),
+        enabled: choices.fullScreenEnabled,
+        shortcut: choices.shortcut,
+        ...(this.shortcutConflict === undefined ? {} : { shortcutConflict: this.shortcutConflict }),
         permissions,
-        speed: this.state.speed,
-        confirmationPosture: this.state.confirmationPosture,
+        speed: choices.speed,
         ...preferences,
         ...readVoiceModel(this.ctx),
-        firstUseSheetSeen: this.state.firstUseSheetSeen,
       },
       agentsComputers: {
         containerRuntime,
-        defaultSizePreset: this.state.defaultSizePreset,
-        defaultSource: this.state.defaultSource,
-        ...(this.state.sshProfileId === undefined ? {} : { sshProfileId: this.state.sshProfileId }),
-        ...(this.state.cloudEndpoint === undefined ? {} : { cloudEndpoint: this.state.cloudEndpoint }),
-        ...(this.state.registryMirror === undefined ? {} : { registryMirror: this.state.registryMirror }),
-        idleSleep: this.state.idleSleep,
-        keepFilesAndSignIns: this.state.keepFilesAndSignIns,
+        defaultSizePreset: choices.defaultSizePreset,
+        defaultSource: choices.defaultSource,
+        registryMirror: choices.registryMirror,
+        idleSleep: choices.idleSleep,
         agents,
       },
     }
@@ -411,54 +498,39 @@ export class ComputerUseSettingsCoordinator {
       await configureVoiceMode(this.ctx, patch.fullScreen.voiceMode)
       signal.throwIfAborted()
     }
-    if (patch.browser !== undefined) {
-      if (patch.browser.mode !== undefined && patch.browser.mode !== this.browserMode) {
-        this.ctx.get('browserEnvironment')?.setHostBrowserMode?.(patch.browser.mode)
-        this.state.browserMode = patch.browser.mode
-        this.onBrowserModeChanged?.()
-      }
-      if (patch.browser.separateProfile !== undefined) this.state.separateProfile = patch.browser.separateProfile
-      if (patch.browser.sitePolicyMode !== undefined) this.state.sitePolicyMode = patch.browser.sitePolicyMode
-      if (patch.browser.allowedOrigins !== undefined) this.state.allowedOrigins = normalizeOriginList(patch.browser.allowedOrigins)
-      if (patch.browser.blockedOrigins !== undefined) this.state.blockedOrigins = normalizeOriginList(patch.browser.blockedOrigins)
-      const browserTabs = resolveAgentBrowserTabs(this.ctx)
-      if (typeof browserTabs?.updateSitePolicy === 'function') {
-        browserTabs.updateSitePolicy({
-          mode: toElectronSiteMode(this.state.sitePolicyMode),
-          allow: [...this.state.allowedOrigins],
-          deny: [...this.state.blockedOrigins],
-        })
-      }
+    const { browser = {}, fullScreen = {}, agentsComputers = {} } = patch
+    const next: Partial<ComputerUseChoices> = {}
+    const previousMode = this.browserMode
+    if (browser.mode !== undefined && browser.mode !== previousMode) {
+      // A Host without the built-in tab refuses here, before anything is saved.
+      this.ctx.get('browserEnvironment')?.setHostBrowserMode?.(browser.mode)
+      next.browserMode = browser.mode
     }
-    if (patch.fullScreen !== undefined) {
-      if (patch.fullScreen.enabled !== undefined) this.state.fullScreenEnabled = patch.fullScreen.enabled
-      if (patch.fullScreen.shortcut !== undefined) {
-        const trimmed = patch.fullScreen.shortcut.trim()
-        if (trimmed.length > 0) {
-          this.state.shortcut = trimmed
-          this.state.shortcutConflict = undefined
-          const emitter = this.ctx.root as Context & { emit(name: string, payload: unknown): void }
-          emitter.emit('screen/shortcut-configure', { accelerator: trimmed })
-        }
-      }
-      if (patch.fullScreen.speed !== undefined) this.state.speed = patch.fullScreen.speed
-      if (patch.fullScreen.confirmationPosture !== undefined) this.state.confirmationPosture = patch.fullScreen.confirmationPosture
-      if (patch.fullScreen.firstUseSheetSeen !== undefined) this.state.firstUseSheetSeen = patch.fullScreen.firstUseSheetSeen
-      if (patch.fullScreen.preferencesText !== undefined) {
-        await this.savePreferences(patch.fullScreen.preferencesText, signal)
-      }
+    if (browser.sitePolicyMode !== undefined || browser.allowedOrigins !== undefined || browser.blockedOrigins !== undefined) {
+      const current = this.sitePolicy()
+      next.sitePolicyMode = browser.sitePolicyMode ?? current.mode
+      next.allowedOrigins = normalizeOriginList(browser.allowedOrigins ?? current.allowed)
+      next.blockedOrigins = normalizeOriginList(browser.blockedOrigins ?? current.blocked)
     }
-    if (patch.agentsComputers !== undefined) {
-      if (patch.agentsComputers.defaultSizePreset !== undefined) this.state.defaultSizePreset = patch.agentsComputers.defaultSizePreset
-      if (patch.agentsComputers.defaultSource !== undefined) this.state.defaultSource = patch.agentsComputers.defaultSource
-      if ('sshProfileId' in patch.agentsComputers) this.state.sshProfileId = patch.agentsComputers.sshProfileId
-      if ('cloudEndpoint' in patch.agentsComputers) this.state.cloudEndpoint = patch.agentsComputers.cloudEndpoint
-      if ('registryMirror' in patch.agentsComputers) this.state.registryMirror = patch.agentsComputers.registryMirror
-      if (patch.agentsComputers.idleSleep !== undefined) this.state.idleSleep = patch.agentsComputers.idleSleep
-      if (patch.agentsComputers.keepFilesAndSignIns !== undefined) {
-        this.state.keepFilesAndSignIns = patch.agentsComputers.keepFilesAndSignIns
-      }
+    if (fullScreen.enabled !== undefined) next.fullScreenEnabled = fullScreen.enabled
+    const shortcut = fullScreen.shortcut?.trim() ?? ''
+    if (shortcut !== '') {
+      this.shortcutConflict = undefined
+      next.shortcut = shortcut
     }
+    if (fullScreen.speed !== undefined) next.speed = fullScreen.speed
+    if (agentsComputers.defaultSizePreset !== undefined) next.defaultSizePreset = agentsComputers.defaultSizePreset
+    if (agentsComputers.defaultSource !== undefined) next.defaultSource = agentsComputers.defaultSource
+    if (agentsComputers.registryMirror !== undefined) next.registryMirror = agentsComputers.registryMirror.trim()
+    if (agentsComputers.idleSleep !== undefined) next.idleSleep = agentsComputers.idleSleep
+    try {
+      await this.save(next)
+    } catch (error) {
+      if (next.browserMode !== undefined) this.ctx.get('browserEnvironment')?.setHostBrowserMode?.(previousMode)
+      throw error
+    }
+    if (next.browserMode !== undefined) this.onBrowserModeChanged?.()
+    if (fullScreen.preferencesText !== undefined) await this.savePreferences(fullScreen.preferencesText, signal)
     return await this.snapshot(agent, signal)
   }
 
@@ -517,29 +589,34 @@ export class ComputerUseSettingsCoordinator {
   async clearBrowserPartition(partitionKey: string, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     const browserTabs = resolveAgentBrowserTabs(this.ctx)
-    await browserTabs?.clearPartition?.(partitionKey)
+    if (typeof browserTabs?.clearPartition !== 'function') {
+      throw new EnvironmentViewError('Agent browser tab service is unavailable.', 'AGENT_TAB_UNAVAILABLE')
+    }
+    await browserTabs.clearPartition(partitionKey)
   }
 
   /**
-   * Reset the first-use introduction sheet flag so `"Show again"` displays the full-screen intro sheet.
+   * Ask the Desktop shell to show the full-screen introduction again.
    */
   resetFirstUseSheet(): void {
-    this.state.firstUseSheetSeen = false
+    if (!this.shellAttached) {
+      throw new EnvironmentViewError('Desktop screen shell is not attached.', 'VIEW_SURFACE_UNAVAILABLE')
+    }
     const emitter = this.ctx.root as Context & { emit(name: string, payload: unknown): void }
     emitter.emit('screen/first-use-reset', {})
   }
 
   private async readPermissions(signal: AbortSignal): Promise<readonly ScreenPermissionItem[]> {
     const hostScreen = resolveHostScreenService(this.ctx)
-    if (hostScreen === undefined) return [...DEFAULT_DENIED_PERMISSIONS]
+    if (hostScreen === undefined) return [...UNKNOWN_PERMISSIONS]
     try {
       const perms = await hostScreen.checkPermissions(signal)
       return [
-        { id: 'screen-recording', granted: perms.screenRecording, required: true },
-        { id: 'accessibility', granted: perms.accessibility, required: true },
+        { id: 'screen-recording', granted: perms.screenRecording, status: perms.screenRecording ? 'granted' : 'missing', required: true },
+        { id: 'accessibility', granted: perms.accessibility, status: perms.accessibility ? 'granted' : 'missing', required: true },
       ]
     } catch (_probeErr) {
-      return [...DEFAULT_DENIED_PERMISSIONS]
+      return [...UNKNOWN_PERMISSIONS]
     }
   }
 }

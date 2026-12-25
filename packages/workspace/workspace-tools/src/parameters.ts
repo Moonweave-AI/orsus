@@ -1,4 +1,4 @@
-/** Closed semantic arguments for the four Orsus tool groups. @module dsh-workspace-tools/parameters */
+/** Closed semantic arguments for the four Orsus tool groups. @module orsus-workspace-tools/parameters */
 
 import { dataParameters } from './data-parameters.ts'
 import { graphParameters } from './graph-parameters.ts'

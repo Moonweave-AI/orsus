@@ -58,6 +58,8 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
         expect(scaffold.ctx.sessions.get(sessionId)?.header.cwd).toBe(workspace.path)
         await assertFinalWorkspaceSnapshot(fileURLToPath(new URL('../../../snapshots/web/default-workspace', import.meta.url)), workspace.path)
         await page.getByText('DONE', { exact: true }).waitFor()
+        // The usage line counts the final step after the answer is already on the page.
+        await page.getByRole('button', { name: /^1 turn 2 steps/u }).waitFor()
         await compareOrRefreshGolden(EXPECTED, await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd), MODE)
         expect(tripwire.pageErrors).toEqual([])
         expect(tripwire.warnings).toEqual([])
@@ -94,6 +96,9 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
         expect(await page.getByRole('dialog').count()).toBe(0)
         expect(await input.count()).toBe(0)
         await page.getByRole('button', { name: '选择工作区', exact: true }).click()
+        // Without any Workspace the menu still offers starting without one, beside adding one.
+        await page.getByRole('menuitem', { name: '无工作区', exact: true }).waitFor()
+        await page.getByRole('menuitem', { name: '添加工作区…', exact: true }).click()
         const picker = page.getByRole('dialog', { name: '选择工作区目录' })
         await picker.waitFor()
         await picker.getByRole('button', { name: '编辑路径', exact: true }).click()

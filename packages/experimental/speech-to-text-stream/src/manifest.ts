@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { SpeechDownloadFailure, SpeechPreparationState } from '@moonweaveai/orsus-experimental-speech-to-text/types'
-import { deadline, timeoutOf, TimeoutReason } from '@moonweaveai/orsus-timeout'
+import { classifyDownloadFailure, orderSourceUrls } from '@moonweaveai/orsus-experimental-speech-to-text'
+import { timeoutOf } from '@moonweaveai/orsus-timeout'
 import { z } from 'zod'
 import type { ResolvedConfig } from './config.ts'
 
@@ -71,45 +72,6 @@ const manifestSchema = z.object({
   vad: artifactSchema,
   finalRecognizer: z.object({ model: artifactSchema, tokens: artifactSchema }).strict().optional(),
 }).strict()
-
-type FailureKind = Pick<SpeechDownloadFailure, 'reason' | 'code'>
-
-const FAILURE_CODES: readonly [SpeechDownloadFailure['reason'], RegExp][] = [
-  ['dns', /^(ENOTFOUND|EAI_AGAIN)$/],
-  ['timeout', /^(ETIMEDOUT|ERR_SOCKET_CONNECTION_TIMEOUT|UND_ERR_(CONNECT|HEADERS|BODY)_TIMEOUT)$/],
-  ['certificate', /^(CERT_[A-Z_]+|ERR_TLS_CERT_ALTNAME_INVALID|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT_LOCALLY)$/],
-  ['storage', /^(ENOSPC|EDQUOT|EACCES|EPERM|EROFS)$/],
-  ['network', /^(ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|EPIPE|UND_ERR_SOCKET)$/],
-]
-
-/**
- * Classify a download transport or filesystem error into a safe structured failure category.
- * @param failure - error thrown by fetch or filesystem I/O.
- * @returns classified reason and optional system error code without leaking raw URLs or paths.
- */
-export function classifyStreamDownloadFailure(failure: unknown): FailureKind {
-  const pending: unknown[] = [failure]
-  const visited = new Set<Error>()
-  let reason: SpeechDownloadFailure['reason'] = 'unknown'
-  while (pending.length > 0) {
-    const error = pending.shift()
-    if (!(error instanceof Error) || visited.has(error)) continue
-    visited.add(error)
-    if (error instanceof TimeoutReason || error.name === 'TimeoutError') return { reason: 'timeout' }
-    if ('code' in error && typeof error.code === 'string') {
-      for (const [kind, pattern] of FAILURE_CODES) {
-        if (pattern.test(error.code)) return { reason: kind, code: error.code }
-      }
-    }
-    if (error instanceof TypeError && error.message === 'fetch failed') reason = 'network'
-    pending.push(error.cause)
-    if (error instanceof AggregateError) {
-      const causes: readonly unknown[] = error.errors
-      pending.push(...causes)
-    }
-  }
-  return { reason }
-}
 
 /** Structured preparation download error omitting credentials, query strings, and raw local paths. */
 export class SpeechStreamDownloadError extends Error {
@@ -213,32 +175,7 @@ export async function orderDownloadUrls(
   timeoutMs: number,
   signal: AbortSignal,
 ): Promise<string[]> {
-  signal.throwIfAborted()
-  const path = new URL(artifactUrl).pathname
-  const urls = [...new Set(origins.map(origin => new URL(path, origin).href))]
-  if (urls.length === 1) return urls
-  const finished = new AbortController()
-  using probeDeadline = deadline(signal, timeoutMs, 'SPEECH_STREAM_SOURCE_PROBE_TIMEOUT')
-  const probing = AbortSignal.any([probeDeadline.signal, finished.signal])
-  const requests = urls.map(async url => ({ url, response: await fetch(url, { method: 'HEAD', signal: probing }) }))
-  let preferred: string | undefined
-  try {
-    preferred = await Promise.any(requests.map(async (request) => {
-      const { url, response } = await request
-      if (!response.ok) throw new Error(`Model origin probe returned HTTP ${response.status}`)
-      return url
-    }))
-  } catch (_unavailableOrigins) {
-    // All probes failed or timed out; downloads still try configured origins in order.
-  } finally {
-    finished.abort()
-    const settled = await Promise.allSettled(requests)
-    await Promise.allSettled(settled.map(async (result) => {
-      if (result.status === 'fulfilled') await result.value.response.body?.cancel()
-    }))
-  }
-  signal.throwIfAborted()
-  return preferred === undefined ? urls : [preferred, ...urls.filter(url => url !== preferred)]
+  return await orderSourceUrls(artifactUrl, origins, timeoutMs, signal, 'SPEECH_STREAM_SOURCE_PROBE_TIMEOUT')
 }
 
 /**
@@ -354,7 +291,7 @@ export async function downloadArtifact(
     throw new SpeechStreamDownloadError({
       resource: artifact.name,
       source,
-      ...(timedOut ? { reason: 'timeout' } : classifyStreamDownloadFailure(error)),
+      ...(timedOut ? { reason: 'timeout' } : classifyDownloadFailure(error)),
     }, { cause: error })
   }
 }

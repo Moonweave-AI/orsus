@@ -90,12 +90,31 @@ function imageMeta(value: ImageValue) {
   return { images: value.images.map(image => ({ ...image.attachment })), costMicros: value.costMicros }
 }
 
+/** Output of both image tools: a text summary with the images for the model, and attachment metadata for the tool card. */
+const IMAGE_TOOL_OUTPUT = {
+  schema: IMAGE_OUTPUT,
+  render: (_args: unknown, value: ImageValue): ContentBlock[] => renderImages(value),
+  presentationMeta: (_args: unknown, value: ImageValue) => imageMeta(value),
+}
+
 function resolveImage(media: MediaService, id: string, agent: Agent): ImageAttachmentRef {
   const found = media.imageByAttachmentId(id, agent.session.id)
   if (found === undefined) {
     throw new MediaError('MEDIA_NOT_FOUND', `No image with attachment id "${id}" was made by this tool in this session.`)
   }
   return found
+}
+
+/**
+ * Resolve the optional reference image ids of an image call into the request's `references` field.
+ * @param media - the media service that made the images.
+ * @param ids - attachment ids from the call, when given.
+ * @param agent - the calling agent, whose Session must own each image.
+ * @returns `{ references }`, or an empty object when no ids were given.
+ * @throws MediaError `MEDIA_NOT_FOUND` for an id this tool did not make in the Session.
+ */
+function referenceImages(media: MediaService, ids: readonly string[] | undefined, agent: Agent): { references?: ImageAttachmentRef[] } {
+  return ids === undefined ? {} : { references: ids.map(id => resolveImage(media, id, agent)) }
 }
 
 /**
@@ -109,11 +128,7 @@ export function createMediaTools(media: MediaService): ToolDefinition[] {
     description: 'Generate one or more images from a text prompt. Each image is saved as an attachment and shown to you. '
       + 'The call costs money; ask for as many images as you need and no more.',
     parameters: GENERATE_PARAMETERS,
-    output: {
-      schema: IMAGE_OUTPUT,
-      render: (_args, value) => renderImages(value),
-      presentationMeta: (_args, value) => imageMeta(value),
-    },
+    output: IMAGE_TOOL_OUTPUT,
     async execute(args, exec) {
       const agent = agentOf(exec)
       const result = await media.generateImage({
@@ -121,7 +136,7 @@ export function createMediaTools(media: MediaService): ToolDefinition[] {
         ...args.size === undefined ? {} : { size: args.size },
         ...args.count === undefined ? {} : { count: args.count },
         ...args.style === undefined ? {} : { style: args.style },
-        ...args.references === undefined ? {} : { references: args.references.map(id => resolveImage(media, id, agent)) },
+        ...referenceImages(media, args.references, agent),
       }, { signal: exec.signal, session: agent.session })
       return imageValue(result)
     },
@@ -132,18 +147,14 @@ export function createMediaTools(media: MediaService): ToolDefinition[] {
     description: 'Edit an image that image_generate or image_edit made earlier in this session. The result is saved as a new attachment and shown to you. '
       + 'The call costs money.',
     parameters: EDIT_PARAMETERS,
-    output: {
-      schema: IMAGE_OUTPUT,
-      render: (_args, value) => renderImages(value),
-      presentationMeta: (_args, value) => imageMeta(value),
-    },
+    output: IMAGE_TOOL_OUTPUT,
     async execute(args, exec) {
       const agent = agentOf(exec)
       const result = await media.editImage({
         image: resolveImage(media, args.image, agent),
         prompt: args.prompt,
         ...args.mask === undefined ? {} : { mask: resolveImage(media, args.mask, agent) },
-        ...args.references === undefined ? {} : { references: args.references.map(id => resolveImage(media, id, agent)) },
+        ...referenceImages(media, args.references, agent),
       }, { signal: exec.signal, session: agent.session })
       return imageValue(result)
     },

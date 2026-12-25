@@ -30,7 +30,7 @@ const signal = new AbortController().signal
 
 describe('GitRunner', () => {
   it('ignores ambient indexed Git configuration after the credential scrub', async () => {
-    const cwd = await scratchDir('dsh-git-env-', cleanups)
+    const cwd = await scratchDir('orsus-git-env-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     const { git: command } = await runner()
     vi.stubEnv('GIT_CONFIG_COUNT', '1')
@@ -46,7 +46,7 @@ describe('GitRunner', () => {
   })
 
   it('reports timeouts and external aborts as failures', async () => {
-    const cwd = await scratchDir('dsh-git-runner-', cleanups)
+    const cwd = await scratchDir('orsus-git-runner-', cleanups)
     const { git: slow } = await runner({ timeoutMs: 1, outputMaxBytes: 1024 })
     await expect(slow.run(['--version'], { cwd, signal })).rejects.toThrow('timed out after 1ms')
     const { git: quick } = await runner()
@@ -61,7 +61,7 @@ describe('GitRunner', () => {
 
 describe('snapshots and diffs', () => {
   it('snapshots a repository whose index holds unmerged entries without touching that index', async () => {
-    const cwd = await scratchDir('dsh-git-conflict-', cleanups)
+    const cwd = await scratchDir('orsus-git-conflict-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     await writeFile(join(cwd, 'f.txt'), 'base\n')
     git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'base')
@@ -74,7 +74,7 @@ describe('snapshots and diffs', () => {
     expect(() => git(cwd, 'merge', 'side')).toThrow()
     expect(git(cwd, 'status', '--porcelain')).toContain('UU f.txt')
     const { git: runnerGit } = await runner()
-    const workspace = await locateGitWorkspace(runnerGit, cwd, objectsIn(await scratchDir('dsh-git-store-', cleanups)), signal)
+    const workspace = await locateGitWorkspace(runnerGit, cwd, objectsIn(await scratchDir('orsus-git-store-', cleanups)), signal)
     expect(workspace?.root).toBe(await realpath(cwd))
     const tree = await snapshotTree(runnerGit, workspace!, signal)
     expect(tree).toMatch(/^[0-9a-f]{40,64}$/)
@@ -82,9 +82,9 @@ describe('snapshots and diffs', () => {
   })
 
   it('fails loudly when the addressed repository cannot be written or diffed', async () => {
-    const cwd = await scratchDir('dsh-git-broken-', cleanups)
+    const cwd = await scratchDir('orsus-git-broken-', cleanups)
     const { git: runnerGit } = await runner()
-    const store = objectsIn(await scratchDir('dsh-git-store-', cleanups))
+    const store = objectsIn(await scratchDir('orsus-git-store-', cleanups))
     expect(await locateGitWorkspace(runnerGit, cwd, store, signal)).toBeNull()
     const broken = { root: cwd, gitDir: join(cwd, 'missing'), scratch: cwd, env: {}, excludes: [] }
     // The scan for configured programs runs before `git add` and refuses an unlistable index.
@@ -109,38 +109,145 @@ describe('snapshots and diffs', () => {
 
 })
 
+describe('repeated snapshots', () => {
+  /** A repository with one tracked file, and a snapshot function that reports which paths its index started with. */
+  async function repeated(limits?: { timeoutMs: number; outputMaxBytes: number }) {
+    const cwd = await scratchDir('orsus-git-repeat-', cleanups)
+    git(cwd, 'init', '-q', '-b', 'main')
+    await writeFile(join(cwd, 'tracked.txt'), 'one\n')
+    git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'base')
+    const { git: runnerGit } = await runner(limits)
+    const workspace = (await locateGitWorkspace(runnerGit, cwd, objectsIn(await scratchDir('orsus-git-store-', cleanups)), signal))!
+    let started: string[] = []
+    const run = runnerGit.run.bind(runnerGit)
+    vi.spyOn(runnerGit, 'run').mockImplementation(async (args, options) => {
+      if (args[0] === 'add') {
+        started = (await run(['ls-files', '-z'], { ...options, maxBytes: 1024 * 1024 })).stdout.split('\0').filter(path => path !== '')
+      }
+      return run(args, options)
+    })
+    const files = async (tree: string) => (await run(['ls-tree', '-r', '--name-only', tree], {
+      cwd, env: workspace.env, signal, maxBytes: 1024 * 1024,
+    })).stdout.trim().split('\n')
+    const snapshot = async () => {
+      const tree = await snapshotTree(runnerGit, workspace, signal)
+      return { tree, started, files: await files(tree) }
+    }
+    return { cwd, snapshot }
+  }
+
+  it('starts from the previous snapshot, so that only files changed since then are read', async () => {
+    const { cwd, snapshot } = await repeated()
+    await writeFile(join(cwd, 'new.txt'), 'new\n')
+    const first = await snapshot()
+    expect(first.started).toEqual(['tracked.txt'])
+    const same = await snapshot()
+    expect(same.started).toEqual(['new.txt', 'tracked.txt'])
+    expect(same.tree).toBe(first.tree)
+    // The same length in the same second: only the content tells the two apart.
+    await writeFile(join(cwd, 'new.txt'), 'NEW\n')
+    await rm(join(cwd, 'tracked.txt'))
+    const changed = await snapshot()
+    expect(changed.files).toEqual(['new.txt'])
+    expect(changed.tree).not.toBe(first.tree)
+    expect(git(cwd, 'status', '--porcelain')).toBe(' D tracked.txt\n?? new.txt\n')
+  })
+
+  it("starts from the repository's index again after that index changed", async () => {
+    const { cwd, snapshot } = await repeated()
+    await writeFile(join(cwd, '.gitignore'), '*.log\n')
+    await writeFile(join(cwd, 'kept.log'), 'log\n')
+    expect((await snapshot()).files).toEqual(['.gitignore', 'tracked.txt'])
+    git(cwd, 'add', '-f', 'kept.log')
+    const added = await snapshot()
+    expect(added.started).toEqual(['kept.log', 'tracked.txt'])
+    expect(added.files).toEqual(['.gitignore', 'kept.log', 'tracked.txt'])
+  })
+
+  it('covers a tracked ignored file that was missing in the previous snapshot', async () => {
+    const { cwd, snapshot } = await repeated()
+    await writeFile(join(cwd, 'kept.log'), 'log\n')
+    git(cwd, 'add', '-A')
+    await writeFile(join(cwd, '.gitignore'), '*.log\n')
+    await rm(join(cwd, 'kept.log'))
+    expect((await snapshot()).files).toEqual(['.gitignore', 'tracked.txt'])
+    await writeFile(join(cwd, 'kept.log'), 'back\n')
+    expect((await snapshot()).files).toEqual(['.gitignore', 'kept.log', 'tracked.txt'])
+  })
+
+  it('leaves out an untracked file that became ignored after the previous snapshot', async () => {
+    const { cwd, snapshot } = await repeated()
+    await writeFile(join(cwd, 'build.log'), 'log\n')
+    expect((await snapshot()).files).toEqual(['build.log', 'tracked.txt'])
+    await writeFile(join(cwd, '.gitignore'), '*.log\n')
+    expect((await snapshot()).files).toEqual(['.gitignore', 'tracked.txt'])
+  })
+
+  it("starts from the repository's index when the previous one is too long to list", async () => {
+    const { cwd, snapshot } = await repeated({ timeoutMs: 30_000, outputMaxBytes: 512 })
+    for (let index = 0; index < 10; index++) await writeFile(join(cwd, `${'f'.repeat(40)}-${index}.txt`), 'x\n')
+    const first = await snapshot()
+    expect(first.files).toHaveLength(11)
+    const second = await snapshot()
+    expect(second.started).toEqual(['tracked.txt'])
+    expect(second.tree).toBe(first.tree)
+  })
+
+  it.skipIf(process.platform === 'win32')('does not start from a snapshot that skipped an unreadable file', async () => {
+    const { cwd, snapshot } = await repeated()
+    await writeFile(join(cwd, 'locked.txt'), 'locked\n')
+    await chmod(join(cwd, 'locked.txt'), 0o000)
+    cleanups.push(() => chmod(join(cwd, 'locked.txt'), 0o644))
+    expect((await snapshot()).files).toEqual(['tracked.txt'])
+    await chmod(join(cwd, 'locked.txt'), 0o644)
+    const readable = await snapshot()
+    expect(readable.started).toEqual(['tracked.txt'])
+    expect(readable.files).toEqual(['locked.txt', 'tracked.txt'])
+  })
+})
+
 describe('repository edge cases', () => {
   it.skipIf(process.platform === 'win32')('snapshots past an unreadable file', async () => {
-    const cwd = await scratchDir('dsh-git-unreadable-', cleanups)
+    const cwd = await scratchDir('orsus-git-unreadable-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     await writeFile(join(cwd, 'ok.txt'), 'ok\n')
     await writeFile(join(cwd, 'locked.txt'), 'locked\n')
     await chmod(join(cwd, 'locked.txt'), 0o000)
     cleanups.push(() => chmod(join(cwd, 'locked.txt'), 0o644))
     const { git: runnerGit } = await runner()
-    const store = objectsIn(await scratchDir('dsh-git-store-', cleanups))
+    const store = objectsIn(await scratchDir('orsus-git-store-', cleanups))
     const workspace = (await locateGitWorkspace(runnerGit, cwd, store, signal))!
     expect(await snapshotTree(runnerGit, workspace, signal)).toMatch(/^[0-9a-f]{40,64}$/)
   })
 
   it('refuses an index that exists but cannot be copied instead of starting from an empty one', async () => {
-    const cwd = await scratchDir('dsh-git-bad-index-', cleanups)
+    const cwd = await scratchDir('orsus-git-bad-index-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     await mkdir(join(cwd, '.git', 'index'))
     const { git: runnerGit } = await runner()
-    const store = objectsIn(await scratchDir('dsh-git-store-', cleanups))
+    const store = objectsIn(await scratchDir('orsus-git-store-', cleanups))
     const workspace = (await locateGitWorkspace(runnerGit, cwd, store, signal))!
     await expect(snapshotTree(runnerGit, workspace, signal)).rejects.toThrow()
   })
 
+  it.skipIf(process.platform === 'win32')('refuses a git directory that is no directory instead of starting from an empty index', async () => {
+    const cwd = await scratchDir('orsus-git-bad-directory-', cleanups)
+    git(cwd, 'init', '-q', '-b', 'main')
+    await writeFile(join(cwd, 'file.txt'), 'x\n')
+    const { git: runnerGit } = await runner()
+    const store = objectsIn(await scratchDir('orsus-git-store-', cleanups))
+    const workspace = (await locateGitWorkspace(runnerGit, cwd, store, signal))!
+    await expect(snapshotTree(runnerGit, { ...workspace, gitDir: join(cwd, 'file.txt') }, signal)).rejects.toThrow('ENOTDIR')
+  })
+
   it('reports a repository git cannot read instead of treating it as absent', async () => {
-    const cwd = await scratchDir('dsh-git-unsupported-', cleanups)
+    const cwd = await scratchDir('orsus-git-unsupported-', cleanups)
     git(cwd, 'init', '-q')
     const config = join(cwd, '.git', 'config')
     const original = await readFile(config, 'utf8')
     await writeFile(config, original.replace(/repositoryformatversion = \d+/, 'repositoryformatversion = 99'))
     const { git: runnerGit } = await runner()
-    const store = objectsIn(await scratchDir('dsh-git-store-', cleanups))
+    const store = objectsIn(await scratchDir('orsus-git-store-', cleanups))
     await expect(locateGitWorkspace(runnerGit, cwd, store, signal)).rejects.toThrow('git rev-parse failed')
     await writeFile(config, original)
     const blocked = join(cwd, 'store-file')
@@ -151,14 +258,14 @@ describe('repository edge cases', () => {
 
 describe('treeBlob and blobText', () => {
   it('locates a blob by its literal path, sizes it, reads it, and reports trees and missing paths as null', async () => {
-    const cwd = await scratchDir('dsh-git-blob-', cleanups)
+    const cwd = await scratchDir('orsus-git-blob-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     await mkdir(join(cwd, 'dir'))
     await writeFile(join(cwd, 'dir', 'inner.txt'), 'inner\n')
     await writeFile(join(cwd, 'a[1].txt'), 'bracket\n')
     await writeFile(join(cwd, 'a1.txt'), 'plain\n')
     const { git: runnerGit } = await runner()
-    const workspace = await locateGitWorkspace(runnerGit, cwd, objectsIn(await scratchDir('dsh-git-store-', cleanups)), signal)
+    const workspace = await locateGitWorkspace(runnerGit, cwd, objectsIn(await scratchDir('orsus-git-store-', cleanups)), signal)
     if (workspace === null) throw new Error('repository not located')
     const tree = await snapshotTree(runnerGit, workspace, signal)
     const bracket = await treeBlob(runnerGit, workspace, tree, 'a[1].txt', signal)
@@ -172,13 +279,13 @@ describe('treeBlob and blobText', () => {
 
 describe('TurnRecorder', () => {
   it('stays silent when disposed while git work is pending, and warns on failures otherwise', async () => {
-    const cwd = await scratchDir('dsh-recorder-', cleanups)
+    const cwd = await scratchDir('orsus-recorder-', cleanups)
     const { ctx, git: runnerGit } = await runner()
     const session = ctx.sessions.create(SessionId('recorder'), { meta: { cwd } })
     const warnings: string[] = []
     let release!: (runner: GitRunner | null) => void
     const gate = new Promise<GitRunner | null>((resolve) => { release = resolve })
-    const tempRoot = await scratchDir('dsh-git-store-', cleanups)
+    const tempRoot = await scratchDir('orsus-git-store-', cleanups)
     const env = { git: gate, tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100, warn: (m: string) => { warnings.push(m) } }
     const disposed = new TurnRecorder(session, cwd, env)
     disposed.start(1, undefined)
@@ -200,7 +307,7 @@ describe('TurnRecorder', () => {
   })
 
   it('removes its snapshot objects on disposal and never creates them outside a repository', async () => {
-    const tempRoot = await scratchDir('dsh-git-store-', cleanups)
+    const tempRoot = await scratchDir('orsus-git-store-', cleanups)
     const { ctx, git: runnerGit } = await runner()
     const env = {
       git: Promise.resolve(runnerGit), tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
@@ -210,12 +317,12 @@ describe('TurnRecorder', () => {
     plain.start(1, undefined)
     await plain.settled()
     await plain.dispose()
-    const cwd = await scratchDir('dsh-recorder-repo-', cleanups)
+    const cwd = await scratchDir('orsus-recorder-repo-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     const repo = new TurnRecorder(ctx.sessions.create(SessionId('repo'), { meta: { cwd } }), cwd, env)
     repo.start(1, undefined)
     await repo.settled()
-    const [objects, ...others] = (await readdir(tempRoot)).filter(entry => entry.startsWith('dsh-workspace-changes-'))
+    const [objects, ...others] = (await readdir(tempRoot)).filter(entry => entry.startsWith('orsus-workspace-changes-'))
     expect(others).toEqual([])
     expect(objects).toBeDefined()
     await repo.dispose()
@@ -223,7 +330,7 @@ describe('TurnRecorder', () => {
   })
 
   it('keeps its own directory out of the snapshots when the temporary root lies inside the work tree', async () => {
-    const cwd = await scratchDir('dsh-recorder-tmp-in-tree-', cleanups)
+    const cwd = await scratchDir('orsus-recorder-tmp-in-tree-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     await writeFile(join(cwd, 'tracked.txt'), 'one\n')
     git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'init')
@@ -250,7 +357,7 @@ describe('TurnRecorder', () => {
 
 describe.skipIf(process.platform === 'win32')('snapshots of a repository whose configuration names programs', () => {
   async function planted(): Promise<{ root: string; marker: string; program: string }> {
-    const base = await scratchDir('dsh-git-planted-', cleanups)
+    const base = await scratchDir('orsus-git-planted-', cleanups)
     const root = join(base, 'repo')
     await mkdir(root)
     git(root, 'init', '-q', '-b', 'main')
@@ -266,7 +373,7 @@ describe.skipIf(process.platform === 'win32')('snapshots of a repository whose c
 
   async function snapshot(root: string, limits?: { timeoutMs: number; outputMaxBytes: number }): Promise<string> {
     const { git: command } = await runner(limits)
-    const store = await scratchDir('dsh-git-planted-store-', cleanups)
+    const store = await scratchDir('orsus-git-planted-store-', cleanups)
     const workspace = await locateGitWorkspace(command, root, () => Promise.resolve(store), signal)
     if (workspace === null) throw new Error('fixture is a repository')
     return snapshotTree(command, workspace, signal)
@@ -323,6 +430,26 @@ describe.skipIf(process.platform === 'win32')('snapshots of a repository whose c
     await writeFile(join(nested, 'inner.txt'), 'two, changed\n')
     await rm(marker, { force: true })
     await snapshot(root)
+    expect(await ran(marker)).toBe('')
+  })
+
+  it('does not run a filter of a nested repository that only the previous snapshot recorded', async () => {
+    const { root, marker, program } = await planted()
+    const nested = join(root, 'nested')
+    await mkdir(nested)
+    git(nested, 'init', '-q', '-b', 'main')
+    await writeFile(join(nested, 'inner.txt'), 'one\n')
+    git(nested, 'add', 'inner.txt')
+    git(nested, 'commit', '-q', '-m', 'inner')
+    const { git: command } = await runner()
+    const store = await scratchDir('orsus-git-planted-store-', cleanups)
+    const workspace = (await locateGitWorkspace(command, root, () => Promise.resolve(store), signal))!
+    await snapshotTree(command, workspace, signal)
+    await writeFile(join(nested, '.gitattributes'), '*.txt filter=inner\n')
+    git(nested, 'config', 'filter.inner.clean', program)
+    await writeFile(join(nested, 'inner.txt'), 'two, changed\n')
+    await rm(marker, { force: true })
+    await snapshotTree(command, workspace, signal)
     expect(await ran(marker)).toBe('')
   })
 

@@ -1,14 +1,14 @@
 - text: Use the optional string editor from the generated tools SDK in one run_code program to create edited.txt in the working directory containing exactly PTC_EDITOR_OK followed by a newline. Print the editor result, then reply DONE. {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Ran code and called tools" [expanded]
-- button "Code Create a file with the optional editor"
-- button "Tool call str_replace_editor · create"
+- button "Edit and resend"
+- button "Branch into a new conversation"
+- button "Used 2 tools {{duration}}" [expanded]
+- button "Code Create a file with the optional editor {{duration}}"
+- button "Edit file create {{duration}}"
 - paragraph: DONE
-- button "View changes to edited.txt": Edited edited.txt +1 -0
+- button "Review changes +1 −0"
 - button "Copy"
+- button "Branch into a new conversation"
 - button "Good response"
 - button "Bad response"
-- button "Branch into a new conversation"
 - text: {{clock}}

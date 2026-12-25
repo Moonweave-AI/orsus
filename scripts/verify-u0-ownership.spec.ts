@@ -27,8 +27,14 @@ function baseRepo(): Record<string, string> {
     }),
     'packages/boot/app-boot/src/profile.ts': [
       "export const DEFAULT_PROFILE_BUNDLES: readonly string[] = ['@moonweaveai/orsus-base']",
-      "export const OPTIONAL_BUNDLES: readonly string[] = ['@moonweaveai/orsus-experimental-org-system-profile']",
+      "export const WORKSPACE_BUNDLES: readonly string[] = ['@moonweaveai/orsus-experimental-org-system-profile']",
+      "const COVERED_BY_WORKSPACE_BUNDLES: ReadonlySet<string> = new Set(['@moonweaveai/orsus-experimental-agent-team-profile'])",
+      'export const OPTIONAL_BUNDLES: readonly string[] = []',
     ].join('\n'),
+    'packages/experimental/agent-team-profile/package.json': JSON.stringify({
+      name: '@moonweaveai/orsus-experimental-agent-team-profile',
+      orsus: { bundle: { patch: './cordis.patch.yml' } },
+    }),
     'packages/experimental/org-system-profile/package.json': JSON.stringify({
       name: '@moonweaveai/orsus-experimental-org-system-profile',
       orsus: { bundle: { patch: './cordis.patch.yml' } },

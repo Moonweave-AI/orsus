@@ -1,7 +1,8 @@
 /** VitePress configuration for the locally projected documentation site. */
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { DefaultTheme, PageData, SiteConfig } from 'vitepress'
 import type { ViteDevServer } from 'vite'
 import { withMermaid } from 'vitepress-plugin-mermaid'
@@ -9,8 +10,6 @@ import { codeGroupFallbackHead, isolateCodeGroupRadios } from './code-groups.ts'
 import { landingLink, localeCollections, orderedPages, routeLink, sectionSpec, type DocsLocale, type DocsPage, type DocsSidebar } from '../docs.ts'
 import { docsSourceFiles, emitRawMarkdownPages, llmsTxt, projectDocs } from '../../scripts/project-doc-site.ts'
 import { rawMarkdownMiddleware } from '../raw-markdown.ts'
-
-projectDocs()
 
 function sidebar(locale: DocsLocale, collection: NonNullable<DocsPage['sidebar']>): DefaultTheme.SidebarItem[] {
   // `orderedPages` already sorts by section placement, so insertion order
@@ -181,14 +180,6 @@ const siteIdentity = {
 }
 
 /**
- * The Orsus wordmark, inlined so its `currentColor` fills follow the active
- * theme. An `<img>` would freeze the mark at the colors the file declares.
- */
-const wordmark = readFileSync(resolve(import.meta.dirname, '../public/wordmark.svg'), 'utf8')
-  .trim()
-  .replace('<svg ', '<svg class="dsh-wordmark" ')
-
-/**
  * Head-injected styles for the site identity and sidebar scrollbar.
  *
  * The navigation-bar lockup pairs with `siteTitle`. The scrollbar rules replace
@@ -199,9 +190,9 @@ const wordmark = readFileSync(resolve(import.meta.dirname, '../public/wordmark.s
  * stay behind a query only Firefox answers.
  */
 const siteStyle = `
-.dsh-lockup { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.dsh-wordmark { display: block; height: 22px; width: auto; color: var(--vp-c-text-1); }
-.dsh-tag {
+.orsus-lockup { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.orsus-wordmark { display: block; height: 22px; width: auto; color: var(--vp-c-text-1); }
+.orsus-tag {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--vp-c-brand-soft);
@@ -255,14 +246,15 @@ const scrollbarScript = `
  * Navigation-bar title: the Orsus wordmark and the release-stage tag.
  * VitePress renders `siteTitle` as HTML.
  *
+ * @param wordmark - Inline SVG whose `currentColor` fills follow the active theme.
  * @param previewTag - Localized release-stage label.
  * @returns Markup placed beside the navigation-bar home link.
  */
-function siteTitle(previewTag: string): string {
-  return `<span class="dsh-lockup">${wordmark}<span class="dsh-tag">${previewTag}</span></span>`
+function siteTitle(wordmark: string, previewTag: string): string {
+  return `<span class="orsus-lockup">${wordmark}<span class="orsus-tag">${previewTag}</span></span>`
 }
 
-export default withMermaid({
+const createConfig = (wordmark: string) => withMermaid({
   title: siteIdentity.title,
   description: siteIdentity.description,
   base,
@@ -287,7 +279,7 @@ export default withMermaid({
       label: '简体中文',
       lang: 'zh-CN',
       themeConfig: {
-        siteTitle: siteTitle('技术预览'),
+        siteTitle: siteTitle(wordmark, '技术预览'),
         nav: [
           { text: '入门', link: landingLink('root', guideModules.root.guide), activeMatch: '^/guide/' },
           ...moduleNav('root'),
@@ -313,7 +305,7 @@ export default withMermaid({
       lang: 'en-US',
       link: '/en/',
       themeConfig: {
-        siteTitle: siteTitle('Preview'),
+        siteTitle: siteTitle(wordmark, 'Preview'),
         nav: [
           { text: 'Guide', link: landingLink('en', guideModules.en.guide), activeMatch: '^/en/guide/' },
           ...moduleNav('en'),
@@ -384,3 +376,22 @@ export default withMermaid({
   mermaid: {},
   themeConfig: sharedTheme,
 })
+
+function loadConfig(): ReturnType<typeof createConfig> {
+  try {
+    projectDocs()
+    const wordmark = readFileSync(resolve(import.meta.dirname, '../public/wordmark.svg'), 'utf8')
+      .trim()
+      .replace('<svg ', '<svg class="orsus-wordmark" ')
+    return createConfig(wordmark)
+  } finally {
+    // Vite substitutes `import.meta.url` with the source URL. Destructuring keeps this bundle's URL.
+    const { url } = import.meta
+    const loadedPath = fileURLToPath(url)
+    if (/^config\.ts\.timestamp-\d+-[0-9a-f]*\.mjs$/u.test(basename(loadedPath))) {
+      rmSync(loadedPath, { force: true })
+    }
+  }
+}
+
+export default loadConfig()

@@ -144,7 +144,8 @@ describe('v3 Config Validation, OrsusCtxLlmAdapter & OrsusMemoryEnginePlugin', (
             } else {
               yield { type: 'text-delta', text: jsonOutput }
             }
-            yield { type: 'finish', reason: { kind: 'stop' }, usage: { inputTokens: 20, outputTokens: 10 } }
+            yield { type: 'usage', usage: { inputTokens: 20, outputTokens: 10 } }
+            yield { type: 'finish', reason: { kind: 'stop' } }
           },
         })
       },
@@ -184,7 +185,8 @@ describe('v3 Config Validation, OrsusCtxLlmAdapter & OrsusMemoryEnginePlugin', (
         config: { provider: input.provider, model: input.model },
         async *stream(request: { readonly messages: readonly MemoryModelMessage[] }) {
           yield { type: 'text-delta', text: JSON.stringify(modelFixtureResponse(request.messages)) }
-          yield { type: 'finish', reason: { kind: 'stop' }, usage: { inputTokens: 25, outputTokens: 15 } }
+          yield { type: 'usage', usage: { inputTokens: 25, outputTokens: 15 } }
+          yield { type: 'finish', reason: { kind: 'stop' } }
         },
       }),
     })
@@ -306,6 +308,9 @@ describe('v3 Config Validation, OrsusCtxLlmAdapter & OrsusMemoryEnginePlugin', (
         if (engine === undefined) throw new Error('Memory engine was not registered')
         const receipt = await engine.forgetWithClosure(resident, { scope, factIds: [factId] })
         expect(receipt.purgedEdgesCount).toBe(1)
+        const recorded = await engine.listDeletionReceipts?.(resident, { scopes: [scope], limit: 10 })
+        expect(recorded).toEqual([expect.objectContaining({ factIds: [factId], purgedFactsCount: 1, purgedEdgesCount: 1 })])
+        expect(await engine.listDeletionReceipts?.(resident, { scopes: [], limit: 10 })).toEqual([])
         const afterDelete = await second.ctx.memory.listEdges(resident, { scope, includeInvalidated: true, limit: 10 })
         expect(afterDelete.map(edge => edge.id)).toEqual([siblingId])
       } finally {

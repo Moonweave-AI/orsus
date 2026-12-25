@@ -20,6 +20,7 @@ import {
 import { SessionId, type Session } from '@moonweaveai/orsus-session'
 import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { SshHostProbeTarget } from '@moonweaveai/orsus-ssh'
 import { provideBindingServices } from '../../environment/tests/support.ts'
 import {
   SSH_ALIAS_PATTERN,
@@ -324,7 +325,7 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
     })
     ctx.environments.registerProvider(provider)
 
-    const probe = vi.fn(async () => ({
+    const probe = vi.fn(async (_target: SshHostProbeTarget) => ({
       ok: true,
       latencyMs: 12,
       checkedAt: 1_700_000_000_000,
@@ -368,6 +369,16 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
     expect(diskJson).not.toContain('top-secret-password-999')
     expect(diskJson).toContain(created.credentialRef ?? '')
 
+    // An omitted field keeps its saved value; `null` removes it.
+    const identity = { id: created.id, alias: 'gpu-1', host: 'gpu1.example.internal' }
+    expect(await svc.upsertProfile({ ...identity, identityFile: '/keys/gpu' }))
+      .toMatchObject({ identityFile: '/keys/gpu', proxyJump: 'bastion.example.internal', remoteWorkdir: '/srv/ml' })
+    const cleared = await svc.upsertProfile({ ...identity, identityFile: null, proxyJump: null, remoteWorkdir: null })
+    expect(cleared).not.toHaveProperty('identityFile')
+    expect(cleared).not.toHaveProperty('proxyJump')
+    expect(cleared).not.toHaveProperty('remoteWorkdir')
+    expect(svc.getProfile(created.id)).not.toHaveProperty('proxyJump')
+
     // Duplicate alias rejected cleanly with RemoteError.
     await expect(svc.upsertProfile({ alias: 'gpu-1', host: 'other.example' }))
       .rejects.toSatisfy((err: unknown) => remoteErrorOf(err)?.code === 'ssh-profiles/duplicate-alias')
@@ -379,12 +390,28 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
     const importedAgain = await svc.importSshConfig()
     expect(importedAgain.imported).toEqual([])
     expect(importedAgain.skipped).toEqual(['box-1'])
+    // Replacing a profile from the file also removes what the file does not name.
+    const [box] = imported.imported
+    await svc.upsertProfile({ id: box!.id, alias: 'box-1', host: box!.host, proxyJump: 'old-bastion', forwardAgent: true })
+    const [replaced] = (await svc.importSshConfig({ overwrite: true })).imported
+    expect(replaced).not.toHaveProperty('proxyJump')
+    expect(replaced?.forwardAgent).toBe(false)
 
     // 3. Health probe (supports both structured input and bare profileId string!) and updates lastHealth.
     const health = await svc.testConnection(created.id)
     expect(health).toMatchObject({ ok: true, latencyMs: 12, remoteOs: 'Linux x86_64', hasNode: true })
     const listed = await svc.listProfiles()
     expect(listed.find(p => p.id === created.id)?.lastHealth).toEqual(health)
+
+    // Fields that are not saved carry their own secret or name a stored one, and change no profile.
+    const saved = await readFile(jsonPath, 'utf8')
+    const secretOf = async (): Promise<string | undefined> => await probe.mock.lastCall?.[0].resolveSecret?.()
+    await svc.testConnection({ host: 'gpu2.example.internal', credentialRef: created.credentialRef, secret: 'typed-now' })
+    expect(await secretOf()).toBe('typed-now')
+    await svc.testConnection({ host: 'gpu2.example.internal', credentialRef: created.credentialRef })
+    expect(await secretOf()).toBe('top-secret-password-999')
+    expect(await readFile(jsonPath, 'utf8')).toBe(saved)
+    expect([...vault.values()]).not.toContain('typed-now')
 
     // 4. Bind and unbind Session to SSH profile.
     const bound = await svc.bindSessionToSsh(agent, created.alias)
@@ -424,6 +451,30 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
 
     expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
     expect(await ctx.sshProfiles.listProfiles()).toEqual([])
+  })
+
+  it('refuses an unknown profile and leaves the user name to SSH when a profile has none', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ssh-anon-'))
+    const ctx = new Context()
+    ctx.provide('credentials', createFakeCredentials().service)
+    const targets: string[] = []
+    const executor = vi.fn(async (_binary: string, args: readonly string[]) => {
+      targets.push(...args)
+      return { stdout: 'ORSUS_BROWSE_START\n/home/ml\nORSUS_BROWSE_LIST\n', stderr: '', exitCode: 0 }
+    })
+    const svc = new SshProfilesService(ctx, {
+      store: new SshProfileStore({ jsonPath: join(dir, 'ssh-profiles.json') }), executor, platform: 'linux',
+    })
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      await rm(dir, { recursive: true, force: true })
+    })
+
+    await expect(svc.listRemoteDirectories({ profileId: 'gone' })).rejects.toMatchObject({ code: 'ssh-profiles/not-found' })
+    const saved = await svc.upsertProfile({ alias: 'anon', host: 'build.internal', username: '' })
+    await svc.listRemoteDirectories({ profileId: saved.id })
+    expect(targets).toContain('build.internal')
+    expect(targets.some(arg => arg.includes('@'))).toBe(false)
   })
 
   it('browses remote directories via listRemoteDirectories using stored profiles or ad-hoc targets', async () => {

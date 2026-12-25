@@ -208,7 +208,10 @@ describe('contextBreakdown session projection', () => {
       surfaceOp: { op: 'replace', startSeq: question, endSeq: newest },
       sourceEventSeqs: [question, newest],
     })
-    expect(projected(ctx, session)).toEqual({ systemTokens: 5, toolsTokens: 0, messageTokens: estimateMessage(summary), filesTokens: 0 })
+    expect(projected(ctx, session)).toEqual({
+      systemTokens: 5, toolsTokens: 0, messageTokens: estimateMessage(summary), filesTokens: 0,
+      detail: expect.objectContaining({ compactedAt: expect.any(Number) as number }) as object,
+    })
     expect(projected(ctx, session).systemTokens + projected(ctx, session).messageTokens)
       .toBe(ctx.tokenMeter.measure(session).nodes.reduce((sum, node) => sum + node.heuristicTokens, 0))
   })
@@ -396,7 +399,7 @@ describe('contextBreakdown session projection', () => {
       if (current === undefined) throw new Error('registered context breakdown has no state')
       return current
     }
-    expect(Object.keys(state()).sort()).toEqual(['breakdown', 'fileTokens', 'surfaceTokens', 'systems'])
+    expect(Object.keys(state()).sort()).toEqual(['breakdown', 'fileTokens', 'sources', 'surfaceTokens', 'systems'])
     expect(state().systems).toHaveLength(1)
     appendSummaryMeter(ctx, session, first, last)
     expect(state().claim).toMatchObject({ start: first, end: last, systemSeqs: [] })
@@ -436,7 +439,7 @@ describe('contextBreakdown session projection', () => {
       ctx.sessionProjections.checkpoint(session),
     )) as ReturnType<typeof ctx.sessionProjections.checkpoint>
     const row = checkpoint['contextBreakdown']!
-    expect(row.ver).toBe(7)
+    expect(row.ver).toBe(8)
     expect(ctx.sessionProjections.viewCheckpoint(checkpoint).contextBreakdown).toEqual(projected(ctx, session))
     appendSummaryMeter(ctx, session, first, last)
     const meter = session.snapshotEvents().at(-1)!
@@ -446,7 +449,10 @@ describe('contextBreakdown session projection', () => {
     const restored = ctx.sessionProjections.restore(
       checkpoint, [meter, replacement], SessionLogOffset(meter.seq), session.header, session.inheritedEventCount,
     )
-    expect(restored.snapshot.values.contextBreakdown).toEqual({ systemTokens: 5, toolsTokens: 0, messageTokens: 10, filesTokens: 0 })
+    expect(restored.snapshot.values.contextBreakdown).toEqual({
+      systemTokens: 5, toolsTokens: 0, messageTokens: 10, filesTokens: 0,
+      detail: expect.objectContaining({ compactedAt: expect.any(Number) as number }) as object,
+    })
     const stale = { ...checkpoint, contextBreakdown: { ...row, ver: 2, val: { systemTokens: 1004, toolsTokens: 0, messageTokens: -989 } } }
     expect(ctx.sessionProjections.viewCheckpoint(stale).contextBreakdown).toBeUndefined()
     expect(ctx.sessionProjections.restoreFloor(stale)).toBe(0)
@@ -457,7 +463,7 @@ describe('contextBreakdown session projection', () => {
       stale, session.snapshotEvents(), SessionLogOffset(0), session.header, session.inheritedEventCount,
     )
     expect(replayed.snapshot.values.contextBreakdown).toEqual(projected(ctx, session))
-    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(7)
+    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(8)
     const invalid = {
       ...checkpoint,
       contextBreakdown: {
@@ -496,7 +502,7 @@ describe('contextBreakdown session projection', () => {
         systemTokens: 8, toolsTokens: staleValue.toolsTokens, messageTokens: 9, filesTokens: 0,
       })
       expect(restored.checkpoint).toEqual(current)
-      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(7)
+      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(8)
     } finally {
       await ctx.fiber.dispose()
     }
@@ -600,5 +606,74 @@ describe('shared estimator', () => {
       sourceEventSeqs: [first, read, last],
     })
     expect(projected(ctx, session).filesTokens).toBe(0)
+  })
+})
+
+describe('context detail by source', () => {
+  const mcp = (name: string, deferLoading?: true): ToolSchema => ({
+    name, description: 'd', parameters: { type: 'object', properties: {} }, ...deferLoading === undefined ? {} : { deferLoading },
+  })
+  const sourced = (session: Session, source: object, text: string): SessionSeqType =>
+    session.append('user/message',
+      { ...createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }), source: source as never },
+      { surfaceOp: 'append' }).seq
+
+  it('names MCP tools, skills, and instruction files, and drops what a compaction removes', async () => {
+    const { ctx, session } = await harness()
+    session.append('request/header', {
+      header: { config: CONFIG, tools: [mcp('mcp__docs__find'), mcp('mcp__docs__read', true), mcp('grep', true), mcp('bash')] },
+      reason: 'initial',
+    })
+    const first = sourced(session, {
+      kind: 'skill-catalog', entries: [{ name: 'review', description: 'Review code' }, { name: 1 }, null],
+    }, 'catalog')
+    sourced(session, { kind: 'skill-catalog', entries: 'unreadable' }, 'catalog')
+    sourced(session, { kind: 'skill-invocation', name: 'review' }, 'body of the skill')
+    sourced(session, { kind: 'skill-invocation' }, 'unnamed')
+    const last = sourced(session, { kind: 'agent-instructions' },
+      'Instructions from: AGENTS.md\nbe terse\nAdditional instructions from: notes.md\nmore')
+    const detail = projected(ctx, session).detail
+    expect(detail?.mcpTools.map(entry => entry.name)).toEqual(['docs · find'])
+    expect(detail?.deferredMcpTools.map(entry => entry.name)).toEqual(['docs · read'])
+    expect(detail?.deferredSystemTokens).toBeGreaterThan(0)
+    expect(detail?.skills.map(entry => entry.name)).toEqual(['review'])
+    expect(detail?.memory.map(entry => entry.name)).toEqual(['AGENTS.md', 'notes.md'])
+    expect(detail?.skillsTokens).toBeGreaterThan(0)
+    expect(detail?.compactedAt).toBeNull()
+
+    appendSummaryMeter(ctx, session, first, last)
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'summary' }], source: { kind: 'user' },
+    }), { surfaceOp: { op: 'replace', startSeq: first, endSeq: last }, sourceEventSeqs: session.surface.nodes.filter(seq => seq >= first && seq <= last) })
+    const after = projected(ctx, session).detail
+    expect(after?.skills).toEqual([])
+    expect(after?.memory).toEqual([])
+    expect(after?.compactedAt).toEqual(expect.any(Number))
+  })
+
+  it('names no skill for a catalog that records no entries', async () => {
+    const { ctx, session } = await harness()
+    sourced(session, { kind: 'skill-catalog' }, 'catalog')
+    expect(projected(ctx, session).detail?.skills).toEqual([])
+    expect(projected(ctx, session).detail?.skillsTokens).toBeGreaterThan(0)
+  })
+
+  it('dates no compaction from pruned tool results', async () => {
+    const { ctx, session } = await harness()
+    const node = appendUser(session, 'large output')
+    session.append('compaction/prune', {
+      shadowedRange: { start: node, end: node }, shadowedSeqs: [node], shadowedTokenCount: 7,
+    })
+    expect(projected(ctx, session).detail).toBeUndefined()
+  })
+
+  it('keeps the chosen threshold, and reports no detail once nothing is left to say', async () => {
+    const { ctx, session } = await harness()
+    session.append('compaction/threshold', { tokens: 200_000 })
+    expect(projected(ctx, session).detail?.compactAt).toBe(200_000)
+    expect(ctx.tokenMeter.compactionThreshold(session)).toBe(200_000)
+    session.append('compaction/threshold', { tokens: null })
+    expect(projected(ctx, session).detail).toBeUndefined()
+    expect(ctx.tokenMeter.compactionThreshold(session)).toBeUndefined()
   })
 })

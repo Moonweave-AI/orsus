@@ -9,9 +9,10 @@ import {
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedKey } from '@moonweaveai/orsus-storage-domain'
 import type { AutomationsServicePort } from './automations.ts'
-import { dayOf, opaqueId } from './ids.ts'
+import { localDayOf } from '@moonweaveai/orsus-util-time'
+import { opaqueId } from './ids.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
-import { RUN_STATUS, type BlockRecord, type ProjectRecord, type RunRecord, type TaskRecord } from './schema.ts'
+import { RUN_STATUS, type BlockRecord, type ProjectRecord, type RunRecord, type RunResultRecord, type TaskRecord } from './schema.ts'
 import type { ResolveCallerOriginPort, ResolvePersonIdPort } from './tasks.ts'
 
 /** Kind name of agent runs. */
@@ -27,6 +28,8 @@ export interface TaskSessionLaunchRequest {
   readonly sessionId?: string | undefined
   readonly task?: TaskRecord | undefined
   readonly project?: ProjectRecord | undefined
+  /** What a member asked the agent to change, sent with the task prompt. */
+  readonly note?: string | undefined
 }
 
 /** Session identity returned by the host task-session launcher. */
@@ -180,6 +183,7 @@ export function buildTaskRunPrompt(request: TaskSessionLaunchRequest): string {
       lines.push(`${index + 1}. [${sub.done ? 'x' : ' '}] ${sub.title}`)
     }
   }
+  if (request.note !== undefined) lines.push('', 'Requested changes:', request.note)
   lines.push(
     '',
     'Please execute this task thoroughly. Use workspace tools (`workspace_list`, `workspace_get`, `workspace_act`) to update subtasks, post progress comments, and update the task status when finished.',
@@ -234,6 +238,10 @@ export function registerRuns(
     day: sk.optional(sk.utcDay()),
     start: sk.optional(sk.number()),
     dur: sk.optional(sk.number({ min: 1 })),
+    note: sk.optional(sk.string({ min: 1, max: 4000 })),
+    block: sk.optional(sk.entityRef('block', {
+      aliases: ['blockId'], description: 'Planned calendar entry to start now; it supplies the agent, task, project, and title.',
+    })),
   }, { description: 'Start an agent run for a task, project, or ad-hoc goal.' })
 
   const updateRunInput = sk.patchEnvelope(
@@ -242,8 +250,9 @@ export function registerRuns(
       session: sk.optional(sk.nullable(sessionField)),
       status: sk.optional(statusField),
       title: sk.optional(titleField),
+      acceptance: sk.optional(sk.nullable(sk.string({ min: 1, max: 2000 }))),
     },
-    { description: 'Update status, title, or bound session on an agent run.' },
+    { description: 'Update status, title, bound session, or acceptance basis on an agent run.' },
   )
 
   const stopRunInput = sk.object({ id: runIdField }, { description: 'Stop an active agent run.' })
@@ -268,8 +277,22 @@ export function registerRuns(
       kind: RUN_KIND,
       area: 'work',
       summary: 'Start an agent run for a task, project, or ad-hoc goal.',
+      lockKeys: (input, actor) => input.block === undefined ? [] : [`block:${actor.spaceId}:${input.block}`],
       input: startRunInput,
-      plan(input, actor) {
+      plan(request, actor) {
+        const planned = request.block === undefined ? undefined : ownRow(domain, ACCESS.block, request.block, actor, 'block.not-found')
+        if (planned !== undefined && (planned.kind !== 'run' || planned.run !== undefined
+          || (planned.state !== undefined && planned.state !== 'planned'))) {
+          throw new WorkspaceActionInvalid({ key: 'run.already-started' })
+        }
+        const input = planned === undefined ? request : {
+          ...request,
+          title: request.title ?? planned.title,
+          ...(request.agent !== undefined || planned.who === null ? {} : { agent: planned.who }),
+          ...(request.task !== undefined || planned.task === undefined ? {} : { task: planned.task }),
+          ...(request.project !== undefined || planned.project === undefined ? {} : { project: planned.project }),
+          ...(request.session !== undefined || planned.session === undefined ? {} : { session: planned.session }),
+        }
         const task = input.task === undefined ? undefined : ownRow(domain, ACCESS.task, input.task, actor, 'task.not-found')
         const rawAgent = input.agent ?? task?.assignee ?? actor.id
         const resolvedAgent = resolvePersonId?.(actor.spaceId, rawAgent)?.trim()
@@ -302,6 +325,7 @@ export function registerRuns(
                 ...(sessionId === undefined ? {} : { sessionId }),
                 ...(task === undefined ? {} : { task }),
                 ...(projectRow === undefined ? {} : { project: projectRow }),
+                ...(input.note === undefined ? {} : { note: input.note }),
               })
               if (sessionId === undefined && launched?.sessionId !== undefined && launched.sessionId.trim() !== '') {
                 sessionId = launched.sessionId.trim()
@@ -316,6 +340,15 @@ export function registerRuns(
             } else if (sessionId === undefined && inferredOrigin?.sessionId !== undefined) {
               sessionId = inferredOrigin.sessionId
             }
+            // A planned entry promises a working agent, so it stays planned when none could be reached.
+            if (planned !== undefined && launcher !== undefined && launched?.sessionId === undefined) {
+              throw new WorkspaceActionInvalid({ key: 'run.agent-unavailable' })
+            }
+            // A note exists only in this request, so it is delivered before anything records the rework as sent.
+            if (input.note !== undefined) {
+              if (launched?.dispatch === undefined) throw new WorkspaceActionInvalid({ key: 'run.note-undelivered' })
+              launched.dispatch()
+            }
             const run: RunRecord = {
               id: runId,
               spaceId: actor.spaceId,
@@ -327,27 +360,28 @@ export function registerRuns(
               ...(task === undefined ? {} : { task: task.id }),
               ...(project === undefined ? {} : { project }),
               ...(sessionId === undefined ? {} : { session: sessionId }),
+              ...(input.note === undefined ? {} : { noteQueued: true }),
             }
+            const reused = planned?.repeat === undefined ? planned : undefined
             const block: BlockRecord = {
-              id: opaqueId('b'),
+              id: reused?.id ?? opaqueId('b'),
               spaceId: actor.spaceId,
-              title: finalTitle,
-              day: dayOf(startedAt),
-              from: 11,
-              to: 12,
+              title: planned?.title ?? finalTitle,
+              ...startBlock(startedAt),
               who: agent,
               kind: 'run',
               state: 'running',
-              by: actor.id,
+              by: planned?.by ?? actor.id,
               run: runId,
-              rev: 1,
+              rev: (reused?.rev ?? 0) + 1,
+              ...(planned === undefined || reused !== undefined ? {} : { plan: planned.id }),
               ...(task === undefined ? {} : { task: task.id }),
               ...(project === undefined ? {} : { project }),
               ...(sessionId === undefined ? {} : { session: sessionId }),
             }
             const changes = new Changes(domain)
               .put(RUN_KIND, ACCESS.run, undefined, run)
-              .put('block', ACCESS.block, undefined, block)
+              .put('block', ACCESS.block, reused, block)
             if (task !== undefined && (sessionId !== undefined || inferredOrigin !== undefined)) {
               const latestTask = ACCESS.task.get(domain, actor.spaceId, task.id)
               if (latestTask !== undefined && latestTask.spaceId === actor.spaceId) {
@@ -381,7 +415,7 @@ export function registerRuns(
             if (onRunStarted !== undefined) {
               await onRunStarted(run, task, actor)
             }
-            const dispatch = launched?.dispatch
+            const dispatch = input.note === undefined ? launched?.dispatch : undefined
             if (dispatch !== undefined) {
               queueMicrotask(() => { dispatch() })
             }
@@ -419,6 +453,10 @@ export function registerRuns(
         return {
           target: { kind: RUN_KIND, id: EntityId(before.id), label: after.title },
           text: { key: 'run.updated', params: { title: after.title } },
+          // The basis is shown as a member's own words, so no approval lets an agent write it.
+          ...(actor.kind === 'agent' && input.patch.acceptance !== undefined
+            ? { forbid: { key: 'act.never', params: { action: 'updateRun.acceptance' } } }
+            : {}),
           apply: () => {
             const changes = new Changes(domain).put(RUN_KIND, ACCESS.run, before, after)
             const blockPatch: Record<string, unknown> = {}
@@ -453,7 +491,9 @@ export function registerRuns(
       input: stopRunInput,
       plan(input, actor) {
         const before = ownRow(domain, ACCESS.run, input.id, actor, 'run.not-found')
-        const after: RunRecord = { ...before, status: 'stopped', rev: before.rev + 1 }
+        // A member's stop is final: the note being read later does not restart the run.
+        const { noteQueued: _noteQueued, ...stoppable } = before
+        const after: RunRecord = { ...stoppable, status: 'stopped', rev: before.rev + 1 }
         const blocks = spaceRows(domain, ACCESS.block, actor).filter(block => block.run === before.id && block.state === 'running')
         return {
           target: { kind: RUN_KIND, id: EntityId(before.id), label: before.title },
@@ -461,7 +501,7 @@ export function registerRuns(
           apply: () => {
             const changes = new Changes(domain).put(RUN_KIND, ACCESS.run, before, after)
             for (const block of blocks) {
-              changes.put('block', ACCESS.block, block, { ...block, state: 'canceled', rev: block.rev + 1 })
+              changes.put('block', ACCESS.block, block, { ...endBlock(block, now()), state: 'canceled', rev: block.rev + 1 })
             }
             return changes.apply(entityOf(after))
           },
@@ -497,20 +537,45 @@ export function registerRuns(
   return () => { for (const dispose of disposers.toReversed()) dispose() }
 }
 
+/** Local time of an instant in hours, the unit of calendar blocks. */
+function hourOf(ms: number): number {
+  const date = new Date(ms)
+  return date.getHours() + date.getMinutes() / 60
+}
+
+/** Where a run that starts now stands on the calendar. One hour is shown until its end is known. */
+function startBlock(startedAt: number): Pick<BlockRecord, 'day' | 'from' | 'to'> {
+  const from = hourOf(startedAt)
+  return { day: localDayOf(startedAt), from, to: Math.min(24, from + 1) }
+}
+
+/** The block with the time its run ended, at least a quarter of an hour long; unchanged when that time is unknown. */
+function endBlock(block: BlockRecord, endedAt: number | undefined): BlockRecord {
+  if (endedAt === undefined || localDayOf(endedAt) < block.day) return block
+  const to = localDayOf(endedAt) > block.day ? 24 : hourOf(endedAt)
+  return { ...block, to: Math.min(24, Math.max(block.from + 0.25, to)) }
+}
+
 async function settleRunRecord(
   workspace: WorkspaceDomainService,
   domain: WorkDomain,
   run: RunRecord,
   nextStatus: 'done' | 'stopped',
+  result?: RunResultRecord,
+  noteRead = false,
 ): Promise<boolean> {
-  const after: RunRecord = { ...run, status: nextStatus, rev: run.rev + 1 }
+  const { noteQueued, ...rest } = run
+  const after: RunRecord = {
+    ...rest, ...noteRead || noteQueued === undefined ? {} : { noteQueued }, status: nextStatus,
+    ...result === undefined ? {} : { result }, rev: run.rev + 1,
+  }
   const blockState = nextStatus === 'done' ? 'done' : 'canceled'
   const blocks = ACCESS.block.values(domain, run.spaceId).filter(
     block => block.spaceId === run.spaceId && block.run === run.id && block.state === 'running',
   )
   const changes = new Changes(domain).put(RUN_KIND, ACCESS.run, run, after)
   for (const block of blocks) {
-    changes.put('block', ACCESS.block, block, { ...block, state: blockState, rev: block.rev + 1 })
+    changes.put('block', ACCESS.block, block, { ...endBlock(block, result?.endedAt), state: blockState, rev: block.rev + 1 })
   }
   try {
     const outcome = await changes.apply(entityOf(after))
@@ -529,6 +594,9 @@ async function settleRunRecord(
  * @param domain - open work storage domain.
  * @param sessionId - product Session id whose turn settled.
  * @param nextStatus - terminal run status (`done` on clean completion, `stopped` on error, abort, or disposal).
+ * @param result - what the settling turn produced.
+ * @param notesRead - rework runs whose note the settling turn received; other runs with a queued note stay running.
+ * Omitted when the Session itself ended, which settles every run and leaves unread notes marked.
  * @returns number of runs transitioned out of `running`.
  */
 export async function settleRunsBySession(
@@ -536,13 +604,76 @@ export async function settleRunsBySession(
   domain: WorkDomain,
   sessionId: string,
   nextStatus: 'done' | 'stopped',
+  result?: RunResultRecord,
+  notesRead?: ReadonlySet<string>,
 ): Promise<number> {
-  const running = ACCESS.run.rows(domain).filter(row => row.status === 'running' && row.session === sessionId)
+  const running = ACCESS.run.rows(domain).filter(row => row.status === 'running' && row.session === sessionId
+    && (notesRead === undefined || row.noteQueued !== true || notesRead.has(row.id)))
   let settled = 0
   for (const run of running) {
-    if (await settleRunRecord(workspace, domain, run, nextStatus)) settled += 1
+    settled += Number(await settleRunRecord(workspace, domain, run, nextStatus, result, notesRead?.has(run.id)))
   }
   return settled
+}
+
+/**
+ * Mark a queued rework note as read by the turn now running, restarting a run a Host restart had stopped meanwhile.
+ * @param workspace - workspace domain service announcing entity patches to clients.
+ * @param domain - open work storage domain.
+ * @param runId - run named by the received message.
+ */
+export async function receiveRunNote(workspace: WorkspaceDomainService, domain: WorkDomain, runId: string): Promise<void> {
+  for (const run of ACCESS.run.rows(domain)) {
+    if (run.id !== runId || run.noteQueued !== true) continue
+    const { noteQueued: _noteQueued, ...rest } = run
+    const after: RunRecord = { ...rest, status: 'running', rev: run.rev + 1 }
+    const changes = new Changes(domain).put(RUN_KIND, ACCESS.run, run, after)
+    for (const block of ACCESS.block.values(domain, run.spaceId)) {
+      if (block.run !== run.id || block.state !== 'canceled') continue
+      changes.put('block', ACCESS.block, block, { ...block, state: 'running', rev: block.rev + 1 })
+    }
+    const outcome = await changes.apply(entityOf(after))
+    workspace.announce(run.spaceId, outcome.patches)
+  }
+}
+
+/**
+ * Stop the run whose queued rework note was removed from its Session unread.
+ * @param workspace - workspace domain service announcing entity patches to clients.
+ * @param domain - open work storage domain.
+ * @param runId - run named by the removed message.
+ */
+export async function stopUnreadRun(workspace: WorkspaceDomainService, domain: WorkDomain, runId: string): Promise<void> {
+  for (const run of ACCESS.run.rows(domain)) {
+    if (run.id === runId && run.status === 'running' && run.noteQueued === true) {
+      await settleRunRecord(workspace, domain, run, 'stopped')
+    }
+  }
+}
+
+/**
+ * Add a changed-file summary announced after its turn had already settled the run.
+ * @param workspace - workspace domain service announcing entity patches to clients.
+ * @param domain - open work storage domain.
+ * @param sessionId - product Session id that announced the summary.
+ * @param turn - turn the summary describes.
+ * @param resultOf - rebuilds the result around the stored one.
+ */
+export async function amendRunResult(
+  workspace: WorkspaceDomainService,
+  domain: WorkDomain,
+  sessionId: string,
+  turn: number,
+  resultOf: (stored: RunResultRecord) => RunResultRecord,
+): Promise<void> {
+  for (const run of ACCESS.run.rows(domain)) {
+    const stored = run.result
+    if (run.session !== sessionId || stored?.turn !== turn) continue
+    const outcome = await new Changes(domain)
+      .put(RUN_KIND, ACCESS.run, run, { ...run, result: resultOf(stored), rev: run.rev + 1 })
+      .apply(entityOf(run))
+    workspace.announce(run.spaceId, outcome.patches)
+  }
 }
 
 /**
@@ -668,7 +799,7 @@ export async function healOpaqueRunAndBlockTitles(
   let healed = 0
   for (const rule of automationsService?.list() ?? []) {
     if (!needsTitleHealing(rule.name)) continue
-    const nextTitle = resolveTitle(rule.scopePage, rule.authorizer, undefined, undefined, rule.name)
+    const nextTitle = resolveTitle(rule.spaceId ?? rule.scopePage, rule.authorizer, undefined, undefined, rule.name)
       ?? fallbackRunTitle(rule.authorizer, undefined, rule.name)
     if (nextTitle !== rule.name && !needsTitleHealing(nextTitle)) {
       try {

@@ -15,7 +15,7 @@
 import { MenuSurface } from '@moonweaveai/orsus-client-ui-primitives'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import { IconChevronRightOutlineRegular, ReferenceIconRegular, useAnchoredMaxHeight } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChevronRightOutlineRegular, isDomNode, ReferenceIconRegular, useAnchoredMaxHeight, windowOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './MenuView.module.css'
 import type { MenuViewInjected } from './slots.ts'
@@ -36,7 +36,7 @@ const TOP_MARGIN = 84
 
 /** DOM id of one option row (the aria-activedescendant target). */
 function optionId(source: string, index: number): string {
-  return `dsh-slash-option-${source}-${index}`
+  return `orsus-slash-option-${source}-${index}`
 }
 
 /**
@@ -73,7 +73,7 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
   // scrolls the active option into view on keyboard moves — do it here.
   useEffect(() => {
     if (highlight === null) return
-    document.getElementById(optionId(highlight.source, highlight.index))
+    windowOf(listRef.current).document.getElementById(optionId(highlight.source, highlight.index))
       ?.scrollIntoView({ block: 'nearest' })
   }, [highlight])
   // Dismiss on pointer outside the menu AND outside the composer card
@@ -81,14 +81,15 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
   useEffect(() => {
     if (!state.open) return
     const onPointerDown = (ev: PointerEvent): void => {
-      if (!(ev.target instanceof Node)) return
+      if (!isDomNode(ev.target)) return
       if (listRef.current?.contains(ev.target)) return
       const composerCard = listRef.current?.closest('[data-composer-card]')
       if (composerCard?.contains(ev.target)) return
       onDismiss()
     }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    return () => { document.removeEventListener('pointerdown', onPointerDown, true) }
+    const owner = windowOf(listRef.current).document
+    owner.addEventListener('pointerdown', onPointerDown, true)
+    return () => { owner.removeEventListener('pointerdown', onPointerDown, true) }
   }, [state.open, onDismiss])
   if (!state.open) return null
   return (
@@ -153,6 +154,8 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                 )
                 : group.items.map((item, index) => {
                   const active = highlight !== null && highlight.source === group.source && highlight.index === index
+                  // A page or a Session is browsed by its contents, everything else that drills is a folder.
+                  const drillLabel = t(item.icon === 'file' || item.icon === 'session' ? 'drill.contents' : 'drill.folder')
                   return (
                     <Fragment key={optionId(group.source, index)}>
                       {item.section !== undefined && item.section !== group.items[index - 1]?.section
@@ -192,11 +195,11 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                           <span className={css.trailing}>
                             {/* Visual hint only: Tab drills the highlighted row (the
                                 keyboard twin of the chevron, which owns the aria label). */}
-                            <span className={css.drillHintText} aria-hidden>{t('drill.hint')}</span>
+                            <span className={css.drillHintText} aria-hidden>{drillLabel}</span>
                             <kbd className={css.drillHint} aria-hidden>{t('drill.key')}</kbd>
                             <span
                               role="button"
-                              aria-label={t('drill.aria')}
+                              aria-label={drillLabel}
                               className={css.drill}
                               // mousedown so the composer keeps focus, same as the row;
                               // stopPropagation keeps the row's settling pick out of it.

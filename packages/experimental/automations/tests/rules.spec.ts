@@ -252,13 +252,16 @@ describe('dispatch helpers', () => {
   it('computes outcomes from receipts', () => {
     const r = (status: Parameters<typeof outcomeOf>[0][number]['status']) => ({ index: 0, kind: 'move' as const, status })
     expect(outcomeOf([])).toBe('succeeded')
-    expect(outcomeOf([r('done'), r('delivered'), r('dropped'), r('deferred')])).toBe('succeeded')
+    expect(outcomeOf([r('done'), r('delivered'), r('deferred')])).toBe('succeeded')
+    expect(outcomeOf([r('done'), r('dropped')])).toBe('partial')
+    expect(outcomeOf([r('dropped')])).toBe('failed')
     expect(outcomeOf([r('failed')])).toBe('failed')
     expect(outcomeOf([r('done'), r('failed'), r('skipped')])).toBe('partial')
     expect(outcomeOf([r('denied')])).toBe('denied')
     expect(outcomeOf([r('done'), r('denied')])).toBe('partial')
     expect(outcomeOf([r('pending-approval'), r('done')])).toBe('pending-approval')
-    expect(outcomeOf([r('skipped')])).toBe('succeeded')
+    expect(outcomeOf([r('skipped')])).toBe('skipped')
+    expect(outcomeOf([r('done'), r('skipped')])).toBe('succeeded')
   })
 
   it('frames record and event text as untrusted data and escapes markup', () => {
@@ -277,7 +280,7 @@ describe('dispatch helpers', () => {
   })
 
   it('describes external actions and builds the approval request', () => {
-    expect(describeExternal({ kind: 'http', method: 'POST', url: 'https://e.com/', body: 'abc' }, 100)).toBe('POST https://e.com/ with a body of 3 characters')
+    expect(describeExternal({ kind: 'http', method: 'POST', url: 'https://e.com/', body: 'abc' }, 100)).toBe('POST https://e.com/\n\nabc')
     expect(describeExternal({ kind: 'http', method: 'GET', url: 'https://e.com/' }, 100)).toBe('GET https://e.com/')
     const mcpText = 'Call tool \'t\' on MCP server \'s\' with {"a":1}'
     expect(describeExternal({ kind: 'mcp-call', server: 's', tool: 't', args: { a: 1 } }, 100)).toBe(mcpText)
@@ -292,7 +295,16 @@ describe('dispatch helpers', () => {
     expect(item).toMatchObject({
       kind: 'approval', to: ['ada'], from: { kind: 'human', principal: 'ada' }, expiresAt: 99, basis: { trigger: 'record.created:e9@a1' },
     })
-    expect(item.title).toBe('Approve http for automation "Alert ＜b>"')
+    expect(item.title).toBe('“Alert ＜b>” wants to send a web request')
+    expect(item.wording).toEqual({ title: { key: 'automation.http', params: { name: 'Alert ＜b>' } } })
+    expect(approvalRequest(rule, event(), a2a, 99).wording?.body)
+      .toEqual({ key: 'automation.a2a-call.body', params: { peer: 'analyst', actor: 'resident-ada', text: 'hello' } })
+    // The text an app wrote about its own call has no other language.
+    const run = { kind: 'app-call' as const, connection: 'c1' as never, operation: 'issue.create', input: {} }
+    expect(approvalRequest(rule, event(), run, 99, undefined, 'New issue in web').wording).not.toHaveProperty('body')
+    expect(approvalRequest(rule, event(), run, 99).wording?.body?.key).toBe('automation.app-call.body')
+    expect(item).not.toHaveProperty('spaceId')
+    expect(approvalRequest(rule, event(), { kind: 'http', method: 'GET', url: 'https://e.com/' }, 99, 100, undefined, 's1').spaceId).toBe('s1')
   })
 })
 

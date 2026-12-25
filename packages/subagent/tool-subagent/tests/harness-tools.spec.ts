@@ -1,5 +1,5 @@
-import { describe, expect, it, onTestFinished } from 'vitest'
-import { Context } from '@moonweaveai/cordis'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Context, FiberState } from '@moonweaveai/cordis'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import SystemPrompt from '@moonweaveai/orsus-system-prompt'
 import {
@@ -7,6 +7,7 @@ import {
   HarnessScheduler,
   type HarnessExecutionAdapter,
 } from '@moonweaveai/orsus-subagent'
+import { createScope, scopeOf } from '@moonweaveai/orsus-scope'
 import ToolRegistry from '@moonweaveai/orsus-tools'
 import { registerHarnessTools } from '../src/harness-tools.ts'
 
@@ -84,5 +85,45 @@ describe('tool-subagent multi-harness discovery, dispatch, and fan-out tools', (
     })
     expect(fanOutRes.isError).toBe(false)
     expect(JSON.stringify(fanOutRes.content)).toContain('fanout-')
+  })
+
+  it('registers the tools once on a tool registry that is not a Cordis service', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const register = vi.fn(() => () => {})
+    ctx.provide('tools', { register, attestEffect: () => () => {} } as never)
+    ctx.provide('harnessRegistry', {} as never)
+    ctx.provide('harnessScheduler', {} as never)
+    await ctx.plugin({ name: 'spawn', apply: registerHarnessTools })
+    await ctx.plugin({ name: 'fork', apply: registerHarnessTools })
+    expect(register).toHaveBeenCalledTimes(3)
+  })
+
+  it('registers the tools once per scope when a preset mounts two delegation plugins, and again after a reload', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const failures: unknown[] = []
+    ctx.on('internal/status', (fiber) => { if (fiber.state === FiberState.FAILED) failures.push(fiber.name) })
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRegistry)
+    await ctx.plugin(HarnessRegistry, {})
+    await ctx.plugin(HarnessScheduler, { defaultCwd: process.cwd() })
+    const presets = [createScope(ctx, { name: 'standard' }), createScope(ctx, { name: 'ptc' })]
+    const mount = (host: Context, name: string) => host.plugin({ name, apply: registerHarnessTools })
+    for (const host of [ctx, ...presets.map(preset => preset.ctx)]) {
+      const own = () => ctx.tools.schemas(scopeOf(host)).filter(schema => schema.name === 'list_harnesses').length
+      const [spawn, fork] = [mount(host, 'spawn'), mount(host, 'fork')]
+      await spawn
+      await fork
+      expect(own()).toBe(1)
+      await spawn.dispose()
+      await fork.dispose()
+      expect(own()).toBe(0)
+      const reloaded = mount(host, 'spawn')
+      await reloaded
+      expect(own()).toBe(1)
+      await reloaded.dispose()
+    }
+    expect(failures).toEqual([])
   })
 })

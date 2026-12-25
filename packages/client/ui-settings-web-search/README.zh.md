@@ -1,5 +1,5 @@
 ---
-description: "dsh web 客户端插件页上的 SearXNG 网页搜索设置页：实例地址。"
+description: "Web 客户端自定义页上的 SearXNG 网页搜索设置页：实例地址。"
 kind: "package-reference"
 ---
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-“内置插件”的网页搜索标签与插件页的网页搜索卡片使用同一个 Host 配置表单。
+自定义页以卡片显示网页搜索的 Host 配置。
 
 官方组中的**网页搜索**卡片打开该页面。**SearXNG 基础地址**显示当前生效值；一旦被覆盖，就带有**已覆盖**标记和**恢复默认**。清空后保存即恢复默认。留空恢复 `http://127.0.0.1:8080`。在点击**保存**之前不会写入。该地址如何被调用见 [web-search-searxng](../../web/web-search-searxng/README.zh.md#use-this-package)。
 
@@ -37,7 +37,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-宿主半侧是一个空的 `apply`，只为让本包占一条 Loader 行，客户端模块系统据此送出浏览器半侧。浏览器半侧通过 `ctx.configForms.get` 绑定 `web-search-searxng` 命名空间，并为 `baseURL` 保持一个 `SettingsFormModel`。页面通过 `ctx.configForms.whileServed` 把 `WebSearchCard` 注册进插件页的 `plugins.item` 槽。
+宿主半侧是一个空的 `apply`，只为让本包占一条 Loader 行，客户端模块系统据此送出浏览器半侧。浏览器半侧通过 `ctx.configForms.get` 绑定 `web-search-searxng` 命名空间，并为 `baseURL` 保持一个 `SettingsFormModel`。页面通过 `ctx.configForms.whileServed` 把 `WebSearchCard` 注册进自定义页的 `plugins.item` 槽。
 
 </details>
 
@@ -46,7 +46,7 @@ kind: "package-reference"
 <a id="further-exploration"></a>
 ## 进一步了解
 
-- [ui-plugin-manager](../ui-plugin-manager/README.zh.md) — 插件页以及本页注册进入的 `plugins.item` 槽。
+- [client-ui-customize](../../experimental/client-ui-customize/README.zh.md)——自定义页，本页注册的 `plugins.item` slot 由它渲染。
 - [ui-settings](../ui-settings/README.zh.md) — 设置作用域以及本页所依赖的已提供命名空间监视。
 - [ui-primitives](../ui-primitives/README.zh.md) — 本页渲染的设置表单模型与字段。
 - [web-search-searxng](../../web/web-search-searxng/README.zh.md) — 其命名空间使本页得以提供的搜索提供方。

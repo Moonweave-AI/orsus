@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
@@ -33,6 +33,7 @@ function derivedDocumentStore(remote: object) {
 import { en, zh } from '../src/client/locales.ts'
 import { CurrentVersionRow, type SettingsUpdateView } from '../src/client/CurrentVersionRow.tsx'
 import { DesktopUpdateBadge } from '../src/client/DesktopUpdateIndicator.tsx'
+import { ClientSyncNotice, type ClientSyncNoticeProps } from '../src/client/ClientSyncNotice.tsx'
 import { HostReleasePrompt, type HostReleasePromptProps } from '../src/client/HostReleasePrompt.tsx'
 import type { DesktopUpdateView } from '../src/types.ts'
 
@@ -381,6 +382,103 @@ describe('current version', () => {
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('64')
     expect(screen.getByText('64%')).toBeTruthy()
     expect(screen.getByText('3.0 MB/s')).toBeTruthy()
+
+    act(() => {
+      hostStore.set({
+        currentVersion: '0.1.0-beta.1',
+        canOneClickUpdate: true,
+        failed: false,
+        busy: false,
+        presentation: { phase: 'error', failure: 'install', version: '0.2.0' },
+      })
+    })
+    expect(view.container.textContent).toContain(en['desktop.update.installFailed'])
+
+    const translateUpdate = (key: string) => key === 'update.card.upToDate'
+      ? 'You are up to date'
+      : key === 'update.error.generic'
+        ? 'Could not complete update action; try again later'
+        : key
+    act(() => {
+      hostStore.set({
+        currentVersion: '0.1.0-beta.1',
+        canOneClickUpdate: false,
+        failed: false,
+        checked: false,
+        busy: false,
+        presentation: { phase: 'idle' },
+      })
+    })
+    view.rerender(
+      <CurrentVersionRow
+        {...kit}
+        t={t}
+        fullPage
+        useHostUpdate={bindSnapshotSelector(hostStore)}
+        translateUpdate={translateUpdate}
+      />,
+    )
+    expect(view.container.textContent).not.toContain('You are up to date')
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull()
+
+    act(() => {
+      hostStore.set({ ...hostStore.getSnapshot(), checked: true })
+    })
+    expect(view.container.textContent).toContain('You are up to date')
+
+    act(() => {
+      hostStore.set({
+        currentVersion: '0.1.0-beta.1',
+        canOneClickUpdate: false,
+        failed: true,
+        checked: false,
+        busy: false,
+      })
+    })
+    expect(view.container.textContent).toContain('Could not complete update action; try again later')
+    expect(view.container.textContent).not.toContain('corrupted file removed')
+  })
+})
+
+describe('Plugin synchronization notice', () => {
+  type State = Parameters<Parameters<ClientSyncNoticeProps['useClientEntries']>[0]>[0]
+  function notice(first: State) {
+    const retryClient = vi.fn()
+    const element = (state: State) => (
+      <ClientSyncNotice {...kit} t={key => (en as Record<string, string>)[key] ?? key}
+        useClientEntries={select => select(state)} retryClient={retryClient} />
+    )
+    const view = render(element(first))
+    return { retryClient, show: (state: State) => { view.rerender(element(state)) } }
+  }
+
+  it('stays hidden without a failure and for a plugin that only waits for a service', () => {
+    const { show } = notice({ syncing: false, failures: [] })
+    expect(screen.queryByRole('alert')).toBeNull()
+    show({ syncing: false, failures: [{ id: 'later', message: 'waiting for activation', waiting: true }] })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('names the failed plugin, keeps the card during a retry, and leaves once it loads', () => {
+    const failures = [{ id: '@fixture/broken', message: 'Error: download failed' }]
+    const { retryClient, show } = notice({ syncing: false, failures })
+    expect(screen.getByRole('alert').textContent).toBe(en['clientSync.failed'])
+    expect(screen.getByRole('listitem').textContent).toBe('@fixture/broken: Error: download failed')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry this page' }))
+    expect(retryClient).toHaveBeenCalledOnce()
+    show({ syncing: true, failures: [] })
+    expect(screen.getByRole('listitem').textContent).toContain('download failed')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Retry this page' }).disabled).toBe(true)
+    show({ syncing: false, failures: [] })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('closes until another synchronization fails', () => {
+    const { show } = notice({ syncing: false, failures: [{ id: 'a', message: 'first' }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Close notice' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    show({ syncing: false, failures: [{ id: 'a', message: 'second' }] })
+    expect(screen.getByRole('listitem').textContent).toBe('a: second')
   })
 })
 

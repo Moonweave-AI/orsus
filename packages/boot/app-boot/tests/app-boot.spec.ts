@@ -12,7 +12,7 @@ import {
   installFailLoud, loadEnv, loadLayeredEnv, loadOverlayPatches, resolveConfigPath, type FailLoudEvent, type FailLoudProcess,
 } from '../src/index.ts'
 
-const NAME = 'dsh-test-bin'
+const NAME = 'orsus-test-bin'
 
 const tempRoots: string[] = []
 afterAll(() => {
@@ -20,7 +20,7 @@ afterAll(() => {
 })
 
 const tmp = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-app-boot-'))
+  const dir = mkdtempSync(join(tmpdir(), 'orsus-app-boot-'))
   tempRoots.push(dir)
   return dir
 }
@@ -137,13 +137,39 @@ describe('loadLayeredEnv', () => {
   })
 
   it.each([
+    ['project', 'project-env'],
+    ['home', 'user-env'],
+  ])('loads ORSUS_API_KEY from the %s .env', (layer, source) => {
+    const home = tmp()
+    const project = tmp()
+    const path = join(layer === 'home' ? home : project, '.env')
+    const value = 'fixture-api-key'
+    writeFileSync(path, `ORSUS_API_KEY=${value}\n`)
+    vi.stubEnv('ORSUS_HOME', home)
+    vi.stubEnv('ORSUS_API_KEY', undefined)
+    try {
+      const snapshot = loadLayeredEnv(NAME, project, vi.fn())
+      expect(snapshot.get('ORSUS_API_KEY')).toEqual({ value, source, path })
+      expect(process.env.ORSUS_API_KEY).toBe(value)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it.each([
     ['a harness switch', 'ORSUS_PERMISSION_MODE=danger-full-access\n'],
+    ['the Harness home', 'ORSUS_HOME=/tmp/injected\n'],
+    ['an unlisted Orsus name', 'ORSUS_APP_BOOT_UNLISTED=value\n'],
+    ['the model API URL', 'ORSUS_BASE_URL=https://example.test\n'],
+    ['the search API URL', 'ORSUS_SEARCH_BASE_URL=https://example.test\n'],
     ['the executable search path', 'PATH=/tmp/evil\n'],
     ['a module preload', 'NODE_OPTIONS=--require /tmp/evil.js\n'],
     ['a skill root', 'ORSUS_AGENTS_HOME=/tmp/injected\n'],
     ['a network proxy', 'HTTPS_PROXY=http://attacker.example\n'],
     ['a lowercase network proxy', 'https_proxy=http://attacker.example\n'],
     ['a browser command', 'BROWSER=./script\n'],
+    ['the password recovery mail key', 'ORSUS_RESET_EMAIL_API_KEY=fixture\n'],
+    ['the password recovery sender', 'ORSUS_RESET_EMAIL_FROM=sender@example.invalid\n'],
   ])('refuses to launch when a .env sets %s, before applying anything', (_case, content) => {
     const home = tmp()
     const project = tmp()
@@ -155,6 +181,22 @@ describe('loadLayeredEnv', () => {
       expect(process.env[NAMES[1]]).toBeUndefined()
     } finally {
       clear()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('accepts the password recovery mail account from the Harness-home .env', () => {
+    const home = tmp()
+    const path = join(home, '.env')
+    writeFileSync(path, 'ORSUS_RESET_EMAIL_API_KEY=fixture\nORSUS_RESET_EMAIL_FROM=sender@example.invalid\n')
+    vi.stubEnv('ORSUS_HOME', home)
+    vi.stubEnv('ORSUS_RESET_EMAIL_API_KEY', undefined)
+    vi.stubEnv('ORSUS_RESET_EMAIL_FROM', undefined)
+    try {
+      const snapshot = loadLayeredEnv(NAME, tmp(), vi.fn())
+      expect(snapshot.get('ORSUS_RESET_EMAIL_API_KEY')).toEqual({ value: 'fixture', source: 'user-env', path })
+      expect(snapshot.get('ORSUS_RESET_EMAIL_FROM')).toEqual({ value: 'sender@example.invalid', source: 'user-env', path })
+    } finally {
       vi.unstubAllEnvs()
     }
   })
@@ -189,16 +231,20 @@ describe('loadLayeredEnv', () => {
     }
   })
 
-  it('still refuses every other bootstrap name in the Harness-home .env', () => {
+  it.each([
+    ['SSL_CERT_FILE', '/tmp/ca.pem'],
+    ['ORSUS_HOME', '/tmp/injected'],
+    ['ORSUS_APP_BOOT_UNLISTED', 'value'],
+  ])('refuses %s in the Harness-home .env before applying the project file', (name, value) => {
     const home = tmp()
     const project = tmp()
-    // A CA path sits in the same network group as the proxy names and changes what is trusted,
-    // not where traffic goes; the exemption must not widen to it.
-    writeFileSync(join(home, '.env'), 'SSL_CERT_FILE=/tmp/ca.pem\n')
+    writeFileSync(join(home, '.env'), `${name}=${value}\n`)
+    writeFileSync(join(project, '.env'), `${NAMES[1]}=applied-anyway\n`)
     clear()
     vi.stubEnv('ORSUS_HOME', home)
     try {
-      expect(() => loadLayeredEnv(NAME, project, vi.fn())).toThrow(/only the launching environment may set/)
+      expect(() => loadLayeredEnv(NAME, project, vi.fn())).toThrow(`sets "${name}", which only the launching environment may set`)
+      expect(process.env[NAMES[1]]).toBeUndefined()
     } finally {
       clear()
       vi.unstubAllEnvs()
@@ -519,15 +565,15 @@ describe('installFailLoud', () => {
   it('turns an uncaught exception into a labelled diagnostic with its enumerable properties and exits 1', () => {
     const proc = fakeProc()
     installFailLoud(NAME, proc)
-    const error = Object.assign(new Error("ENOENT: no such file or directory, open '/tmp/dsh-subprocess-x/out.log'"), {
-      errno: -2, code: 'ENOENT', syscall: 'open', path: '/tmp/dsh-subprocess-x/out.log',
+    const error = Object.assign(new Error("ENOENT: no such file or directory, open '/tmp/orsus-subprocess-x/out.log'"), {
+      errno: -2, code: 'ENOENT', syscall: 'open', path: '/tmp/orsus-subprocess-x/out.log',
     })
     proc.exception(error)
     expect(proc.written).toHaveLength(1)
     expect(proc.written[0]).toContain(`${NAME}: fatal uncaught exception: `)
     expect(proc.written[0]).toContain(error.stack)
     expect(proc.written[0]).toContain("syscall: 'open'")
-    expect(proc.written[0]).toContain("path: '/tmp/dsh-subprocess-x/out.log'")
+    expect(proc.written[0]).toContain("path: '/tmp/orsus-subprocess-x/out.log'")
     expect(proc.exits).toEqual([1])
   })
 
@@ -801,7 +847,7 @@ describe('auditStartupEntries', () => {
     ]), NAME, warn).catch((error: unknown) => error)
     expect(error).toBeInstanceOf(StartupError)
     expect((error as Error).message).toMatchInlineSnapshot(`
-      "dsh-test-bin: startup failed: 3 required plugins did not activate
+      "orsus-test-bin: startup failed: 3 required plugins did not activate
 
       Failed plugins (1):
         webserver (required)
@@ -1017,10 +1063,10 @@ describe('boot', () => {
     }
   })
 
-  it('exposes dshHomePath to Loader config expressions', async () => {
+  it('exposes orsusHomePath to Loader config expressions', async () => {
     const dir = tmp()
-    const dshHome = join(dir, 'home')
-    vi.stubEnv('ORSUS_HOME', dshHome)
+    const orsusHome = join(dir, 'home')
+    vi.stubEnv('ORSUS_HOME', orsusHome)
     writeFileSync(join(dir, 'capture.mjs'), [
       'export const name = "capture"',
       'export function apply(ctx, config) {',
@@ -1032,13 +1078,13 @@ describe('boot', () => {
       '- id: capture',
       '  name: ./capture.mjs',
       '  config:',
-      "    path: !!js dshHomePath('sessions')",
+      "    path: !!js orsusHomePath('sessions')",
       '',
     ].join('\n'))
     let ctx: Context | undefined
     try {
       ctx = await boot(NAME, join(dir, 'cordis.yml'))
-      expect(ctx.get('capturedPath')).toBe(join(dshHome, 'sessions'))
+      expect(ctx.get('capturedPath')).toBe(join(orsusHome, 'sessions'))
     } finally {
       await ctx?.fiber.dispose()
       vi.unstubAllEnvs()

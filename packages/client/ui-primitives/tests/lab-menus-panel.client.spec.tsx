@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, kit } from '../src/index.ts'
+import { IconPlusOutlineRegular, kit, Modal } from '../src/index.ts'
 
 afterEach(() => {
   cleanup()
@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 describe('lab Menu and ContextMenu', () => {
-  it('renders sections, icons, checked items, shortcuts, danger/disabled and submenus via hover and keyboard', () => {
+  it('renders sections, icons, checked items, shortcuts, danger/disabled rows and in-place submenus', () => {
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
     const onSub = vi.fn()
     const onItem = vi.fn()
@@ -38,28 +38,175 @@ describe('lab Menu and ContextMenu', () => {
     expect(screen.getByText('Edit')).toBeTruthy()
     expect(screen.getByRole('separator')).toBeTruthy()
 
-    // Hover opens submenu, leave closes it
-    const subBtn = screen.getByRole('menuitem', { name: 'More' })
-    const subWrap = subBtn.parentElement as HTMLElement
-    fireEvent.mouseEnter(subWrap)
-    expect(screen.getByRole('menuitem', { name: 'Deep' })).toBeTruthy()
-    fireEvent.mouseLeave(subWrap)
-    expect(screen.queryByRole('menuitem', { name: 'Deep' })).toBeNull()
+    // A submenu replaces the list in place, under a row that returns to its parent
+    fireEvent.click(screen.getByRole('menuitem', { name: 'More' }))
+    expect(screen.queryByRole('menuitem', { name: /^Copy/ })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Deep' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back' }))
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'More' }))
 
-    // Click opens submenu; ArrowLeft closes it; ArrowRight reopens + rAF focuses child; other key ignored
-    fireEvent.click(subBtn)
-    expect(screen.getByRole('menuitem', { name: 'Deep' })).toBeTruthy()
-    fireEvent.keyDown(subWrap, { key: 'x' })
-    fireEvent.keyDown(subWrap, { key: 'ArrowLeft' })
-    expect(screen.queryByRole('menuitem', { name: 'Deep' })).toBeNull()
-    fireEvent.keyDown(subWrap, { key: 'ArrowRight' })
+    // ArrowRight enters, other keys do nothing, ArrowLeft and Escape return one level
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'More' }), { key: 'x' })
+    expect(screen.getByRole('menuitem', { name: /^Copy/ })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'More' }), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Deep' }), { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'More' }))
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'More' }), { key: 'ArrowRight' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'More' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Deep' }))
     expect(onSub).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
 
     // Reopen and close via Escape
     fireEvent.click(screen.getByRole('button', { name: 'OpenMenu' }))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('focuses the way back in a submenu without usable rows, and shows its parent once the submenu is gone', () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
+    const menu = (items: kit.MenuEntry[]) => (
+      <kit.Menu items={items} trigger={p => <button type="button" {...p}>OpenMenu</button>} />
+    )
+    const copy: kit.MenuEntry = { id: 'copy', label: 'Copy' }
+    const view = render(menu([copy, { type: 'submenu', id: 'move', label: 'Move', items: [{ id: 'a', label: 'Archive', disabled: true }] }]))
+    fireEvent.click(screen.getByRole('button', { name: 'OpenMenu' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move' }))
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Back' }))
+    view.rerender(menu([copy]))
+    expect(screen.queryByRole('menuitem', { name: 'Back' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Copy' })).toBeTruthy()
+  })
+
+  it('leaves the keyboard menu key to the browser where the area offers no items', () => {
+    render(<kit.ContextMenu items={() => []}><div data-testid="ctx-empty">Empty</div></kit.ContextMenu>)
+    expect(fireEvent.keyDown(screen.getByTestId('ctx-empty'), { key: 'ContextMenu' })).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('draws an icon by action id when a row has none, unless it is a checked or unchecked row', () => {
+    render(
+      <kit.Menu
+        items={[
+          { id: 'delete', label: 'Delete' },
+          { id: 'rename', label: 'Named', icon: IconPlusOutlineRegular },
+          { id: 'move', label: 'Ticked', checked: false },
+          { id: 'something-else', label: 'Plain' },
+          { type: 'submenu', id: 'share', label: 'Share', items: [] },
+        ]}
+        trigger={p => <button type="button" {...p}>OpenMenu</button>}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'OpenMenu' }))
+    const icons = (name: string, role: 'menuitem' | 'menuitemcheckbox' = 'menuitem') =>
+      [...screen.getByRole(role, { name }).querySelectorAll('svg')].map(svg => svg.getAttribute('class') ?? '')
+    expect(icons('Delete').join(' ')).toContain('lucide-trash')
+    expect(icons('Named').join(' ')).not.toContain('lucide-pencil')
+    expect(icons('Ticked', 'menuitemcheckbox')).toHaveLength(0)
+    expect(icons('Plain')).toHaveLength(0)
+    expect(icons('Share').join(' ')).toContain('lucide-share')
+  })
+
+  it('exposes menuitem, menuitemradio and menuitemcheckbox roles with aria-checked and keeps arrow navigation', () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
+    render(
+      <kit.Menu
+        label="Options"
+        items={[
+          { id: 'plain', label: 'Duplicate' },
+          { id: 'r1', label: 'Newest', checked: true, role: 'menuitemradio' },
+          { id: 'r2', label: 'Oldest', checked: false, role: 'menuitemradio' },
+          { id: 'c1', label: 'Unread only', checked: true },
+          { id: 'c2', label: 'Show archived', checked: false },
+        ]}
+        trigger={p => <button type="button" {...p}>Options</button>}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    const plain = screen.getByRole('menuitem', { name: 'Duplicate' })
+    const newest = screen.getByRole('menuitemradio', { name: 'Newest' })
+    const oldest = screen.getByRole('menuitemradio', { name: 'Oldest' })
+    const unread = screen.getByRole('menuitemcheckbox', { name: 'Unread only' })
+    const archived = screen.getByRole('menuitemcheckbox', { name: 'Show archived' })
+    expect(plain.hasAttribute('aria-checked')).toBe(false)
+    expect(newest.getAttribute('aria-checked')).toBe('true')
+    expect(oldest.getAttribute('aria-checked')).toBe('false')
+    expect(unread.getAttribute('aria-checked')).toBe('true')
+    expect(archived.getAttribute('aria-checked')).toBe('false')
+    expect(document.activeElement).toBe(plain)
+    fireEvent.keyDown(plain, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(newest)
+    fireEvent.keyDown(newest, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(oldest)
+    fireEvent.keyDown(oldest, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(unread)
+    fireEvent.keyDown(unread, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(archived)
+  })
+
+  it('keeps a popover open while an entry of its own menu is pressed, and closes it for a press elsewhere', () => {
+    const onSelect = vi.fn()
+    const onClose = vi.fn()
+    const anchor = { current: document.body.appendChild(document.createElement('button')) }
+    render(
+      <kit.Popover anchor={anchor} open onClose={onClose} role="presentation">
+        <kit.Menu label="Actions" items={[{ id: 'copy', label: 'Copy', onSelect }]} trigger={p => <button type="button" {...p}>Open</button>} />
+      </kit.Popover>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    const entry = screen.getByRole('menuitem', { name: 'Copy' })
+    fireEvent.pointerDown(entry)
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(entry)
+    expect(onSelect).toHaveBeenCalledOnce()
+    fireEvent.pointerDown(document.body)
+    expect(onClose).toHaveBeenCalledOnce()
+    anchor.current.remove()
+  })
+
+  it('returns focus to the control of a menu after a dialog that one of its items opened', () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
+    function Page() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <kit.Menu label="Actions" items={[{ id: 'move', label: 'Move', onSelect: () => { setOpen(true) } }]}
+            trigger={({ open: expanded, ...button }) => <button type="button" {...button} aria-expanded={expanded}>More</button>} />
+          <Modal open={open} title="Move" closeLabel="Close" onClose={() => { setOpen(false) }}><input autoFocus aria-label="Search" /></Modal>
+        </>
+      )
+    }
+    render(<Page />)
+    const more = screen.getByRole('button', { name: 'More' })
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move' }))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.activeElement).toBe(more)
+  })
+
+  it('returns focus to the row after ContextMenu closes, unless the chosen item moved it', () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
+    render(
+      <>
+        <kit.ContextMenu items={[{ id: 'a', label: 'Rename', onSelect: () => { screen.getByRole('textbox').focus() } }]}>
+          <button type="button"><span>Row</span></button>
+        </kit.ContextMenu>
+        <input aria-label="Name" />
+      </>,
+    )
+    const row = screen.getByRole('button', { name: 'Row' })
+
+    fireEvent.contextMenu(screen.getByText('Row'), { clientX: 5, clientY: 5 })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Rename' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.activeElement).toBe(row)
+
+    fireEvent.contextMenu(row, { clientX: 5, clientY: 5 })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
+    expect(document.activeElement).toBe(screen.getByRole('textbox'))
   })
 
   it('opens ContextMenu on right-click, ContextMenu key and Shift+F10 with static and lazy items', () => {

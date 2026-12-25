@@ -1,6 +1,5 @@
 /**
- * The archive action: a `sidebar.workspaces.session.menu.item` row and a
- * `sidebar.workspaces.session.row.action` button over one injected behavior,
+ * The archive action: a `sidebar.workspaces.session.menu.item` row over one injected behavior,
  * plus the `shell.overlay` dialog that confirms stopping a Session's running
  * work before archiving it. The same entries restore an archived row; the
  * notice a successful archive raises and the diagnostics for Host rejections
@@ -14,13 +13,12 @@ import type {} from '@moonweaveai/orsus-jobs/view'
 import type {} from '@moonweaveai/orsus-schedule/client'
 import type {} from '@moonweaveai/orsus-subagent/client'
 import {
-  Button, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, MenuItemButton, Modal, Tooltip,
+  Button, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, MenuItemButton, Modal,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ArchiveSessionInjected, SessionArchiveConfirmInjected, SessionArchiveConfirmProps, SessionArchiveConfirmRequest,
-  SessionMenuItemProps, SessionRowActionProps,
+  SessionMenuItemProps,
 } from '../contract/slots.ts'
-import css from '../rows/Rows.module.css'
 import browserCss from '../rows/WorkspaceBrowser.module.css'
 
 /**
@@ -45,29 +43,6 @@ export function ArchiveSessionMenuItem({
     >
       {t(archived ? 'menu.unarchiveSession' : 'menu.archiveSession')}
     </MenuItemButton>
-  )
-}
-
-/**
- * Hover button (order 100): archive, or restore an archived row.
- * @param props - owner share and the archive share.
- * @returns the button.
- */
-export function ArchiveSessionRowButton({
-  sessionId, useArchived, archiveSession, unarchiveSession, t,
-}: SessionRowActionProps<ArchiveSessionInjected>) {
-  const archived = useArchived(set => set.has(sessionId))
-  return (
-    <Tooltip label={t(archived ? 'actions.unarchive' : 'actions.archive')} side="bottom" align="end" delayMs={500} portal>
-      <button
-        type="button"
-        className={css.iconButton}
-        aria-label={t(archived ? 'menu.unarchiveSession' : 'menu.archiveSession')}
-        onClick={() => { (archived ? unarchiveSession : archiveSession)(sessionId) }}
-      >
-        {archived ? <IconUnarchiveOutlineRegular size={14} /> : <IconArchiveOutlineRegular size={14} />}
-      </button>
-    </Tooltip>
   )
 }
 
@@ -128,10 +103,9 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
       description={t('archive.confirm.desc', { title: request.displayTitle || t('session.untitled') })}
       footer={(
         <>
-          <Button variant="outline" disabled={archiving} onClick={close}>{t('cancel')}</Button>
+          <Button variant="ghost" disabled={archiving} onClick={close}>{t('cancel')}</Button>
           <Button
-            variant="outline"
-            className={browserCss.deleteAction}
+            variant="danger-solid"
             disabled={archiving}
             onClick={confirm}
           >

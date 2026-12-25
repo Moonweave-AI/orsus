@@ -1,4 +1,4 @@
-"""Keyless boot tests for the production exe and development dsh carrier.
+"""Keyless boot tests for the production exe and development orsus carrier.
 
 Each carrier skips independently when absent. The dummy API key only satisfies
 adapter loading; initialize and shutdown do not call a model.
@@ -21,8 +21,16 @@ _MODES = ("exe", "node")
 def _select_mode(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         resolve_bundled_launch_args(mode)
-    except FileNotFoundError as exc:
-        pytest.skip(f"bundled {mode}-mode runtime unavailable on this machine: {exc}")
+    except FileNotFoundError:
+        requirement = (
+            "the locally built Node carrier and system Node >= 22.19 on PATH"
+            if mode == "node"
+            else "the bundled executable and its sidecars for this platform"
+        )
+        pytest.skip(
+            f"requires {requirement}. To build the runtime from the repository root, "
+            "run pnpm exec tsx scripts/build-exe-for-python-sdk.ts"
+        )
     monkeypatch.setenv(RUNTIME_MODE_ENV_VAR, mode)
 
 
@@ -30,7 +38,7 @@ def _client(tmp_path: Path, mode: str, monkeypatch: pytest.MonkeyPatch, *patches
     _select_mode(mode, monkeypatch)
     return HarnessClient(
         HarnessConfig(
-            dsh_home=str(tmp_path / "home"),
+            orsus_home=str(tmp_path / "home"),
             patches=tuple(str(patch) for patch in patches),
             cwd=str(tmp_path),
             env={
@@ -55,7 +63,7 @@ def test_bundled_runtime_boots_the_sdk_profile(
     assert init.serverInfo is not None
     assert init.serverInfo.name == "orsus-sdk-runtime"
     profile = json.loads((tmp_path / "home" / "profiles" / "sdk" / "package.json").read_text())
-    assert (profile.get("orsus") or profile.get("dsh"))["profile"]["bundles"] == [
+    assert profile["orsus"]["profile"]["bundles"] == [
         "@moonweaveai/orsus-base",
         "@moonweaveai/orsus-sdk-app",
     ]
@@ -74,7 +82,7 @@ def test_python_sdk_applies_an_ordered_profile_patch(
     harness = OrsusHarness(
         model="deepseek-v4-pro",
         cwd=str(tmp_path),
-        dsh_home=str(tmp_path / "home"),
+        orsus_home=str(tmp_path / "home"),
         patches=(str(patch),),
         env={"ORSUS_PERMISSION_MODE": "danger-full-access"},
         api_key="sk-dummy-for-boot",

@@ -14,7 +14,7 @@ import Translator from '../src/index.ts'
 const enabled = process.env.ORSUS_TRANSLATION_ORSUS_LIVE === '1' && (process.env.ORSUS_API_KEY?.length ?? 0) > 0
 
 it.skipIf(!enabled)('translates a small independent billed query with exact Flash and thinking off', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-paid-translation-live-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-paid-translation-live-'))
   const previousHome = process.env.ORSUS_HOME
   process.env.ORSUS_HOME = root
   let close: (() => Promise<void>) | undefined

@@ -99,6 +99,11 @@ describe('CompactionEngine seam', () => {
     return { session, options: model === undefined ? {} : { model } }
   }
 
+  it('offers no Session threshold unless the backend does', async () => {
+    const engine = new StubCompactionEngine(new Context())
+    expect(await engine.budget(stubAgent(Session.create(SessionId('budget'))))).toBeNull()
+  })
+
   it('registers as ctx.compaction', () => {
     const ctx = new Context()
     void new StubCompactionEngine(ctx)

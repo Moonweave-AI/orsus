@@ -36,7 +36,25 @@ export {
   type RerunComparison,
 } from './rerunner.ts'
 export { createEvidenceTools, type EvidenceToolDeps, type EvidenceToolLimits } from './tools.ts'
-export { mountEvidenceTools, type EvidenceRetrievalLimits } from './tool-plugin.ts'
+export { evidenceActorResolver, mountEvidenceTools, type EvidenceRetrievalLimits } from './tool-plugin.ts'
+export { toolResultMetaField } from './presentation.ts'
+export {
+  ReadOnlyHttpClient,
+  connectorCallResult,
+  createReadOnlyFetchTransport,
+  normalizeHttpBaseUrl,
+  readOnlyHttpLimitFields,
+  sleepUnlessAborted,
+  type ConnectorCallResult,
+  type ReadOnlyHttpClientOptions,
+  type ReadOnlyHttpClientRequest,
+  type ReadOnlyHttpErrors,
+  type ReadOnlyHttpLimits,
+  type ReadOnlyHttpMethod,
+  type ReadOnlyHttpRequest,
+  type ReadOnlyHttpResponse,
+  type ReadOnlyHttpTransport,
+} from './read-only-http.ts'
 export {
   assessExcerptSupport,
   verifyClaim,

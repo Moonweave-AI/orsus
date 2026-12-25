@@ -163,12 +163,16 @@ export class WorkspaceCommands {
    * @param request - Session identity to archive and whether to stop its work.
    * @returns the complete resulting archive set.
    */
-  async archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue> {
+  archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue> {
+    return this.archive(request, false)
+  }
+
+  private async archive(request: WorkspaceArchiveSessionRequest, deleted: boolean): Promise<WorkspaceArchiveValue> {
     try {
-      await this.ctx.workspaceRegistry.archiveSession(
-        request.sessionId,
-        request.stopActivity === true ? { stopActivity: true } : {},
-      )
+      await this.ctx.workspaceRegistry.archiveSession(request.sessionId, {
+        ...request.stopActivity === true ? { stopActivity: true } : {},
+        ...deleted ? { deleted: true } : {},
+      })
     } catch (error) {
       if (error instanceof WorkspaceUnknownSessionError) {
         throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId }, { cause: error })
@@ -205,10 +209,10 @@ export class WorkspaceCommands {
    * @returns the deleted Session id and resulting archive set.
    */
   async deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue> {
-    const { archivedSessionIds } = await this.archiveSession({
+    const { archivedSessionIds } = await this.archive({
       sessionId: request.sessionId,
       ...(request.stopActivity === true ? { stopActivity: true } : {}),
-    })
+    }, true)
     return { deletedSessionId: request.sessionId, archivedSessionIds }
   }
 

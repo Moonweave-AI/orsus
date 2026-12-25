@@ -92,8 +92,10 @@ it('renders and dismisses the pending Platform bonus in Account settings', () =>
 })
 
 it.each([[false, 'signOutDescription'], ['unknown', 'signOutUnknownDescription']] as const)('offers sign-out as one settings row that confirms first (running tasks: %s)', async (running, description) => {
-  mount({ status: 'credential-stored', attempt: null }, en, undefined, undefined, undefined, undefined, true,
+  const operations = mount({ status: 'credential-stored', attempt: null }, en, undefined, undefined, undefined, undefined, true,
     running === 'unknown' ? () => Promise.reject(new Error('unreadable')) : () => Promise.resolve(false))
+  fireEvent.click(screen.getByRole('button', { name: en.switchAccount }))
+  expect(operations.showLogin).toHaveBeenCalledExactlyOnceWith(true)
   expect(screen.getByText(en.sessionRowTitle)).toBeTruthy()
   expect(screen.getByText(en.signOutRowDescription)).toBeTruthy()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.signOut })) })
@@ -150,7 +152,7 @@ it.each([en, zh])('renders account cards without inventing profile or balance da
   pinSnapshotDate()
   mount({ status: 'credential-stored', attempt: null }, copy)
   expect(screen.getByText(copy.signedIn)).toBeTruthy()
-  expect(screen.getByText(copy.usageLoading)).toBeTruthy()
+  expect(screen.getAllByRole('status', { name: copy.usageLoading })[0]).toBeTruthy()
   expect(screen.queryByRole('link', { name: copy.usage })).toBeNull()
   expect(screen.queryByRole('link', { name: copy.topUp })).toBeNull()
   expect(screen.queryByText(copy.balance)).toBeNull()
@@ -286,6 +288,19 @@ it.each([en, zh])('updates the Settings menu keycaps and accessible combination 
   expect(props.openSettings).toHaveBeenCalledOnce()
 })
 
+it('shows the account picture beside the name in the menu header', async () => {
+  const operations = operationsOf({ status: 'credential-stored', attempt: null },
+    { profile: { name: 'Ada', contact: 'ada@example.com' } } as never, undefined, { status: 'ready', url: 'blob:ada' } as never)
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} wide settingsOpen={false}
+    useAccount={select => select({ ...operations.hooks.account.getSnapshot(), avatar: { status: 'ready', url: 'blob:ada' } as never })}
+    useTheme={select => select(operations.hooks.theme.getSnapshot())}
+    openSettings={vi.fn()} openOnboarding={vi.fn()} spaceName={createSnapshotStore<string | null>('Ada')}
+    t={key => key in en ? en[key as AccountKey] : key} />)
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  expect(document.querySelector('[class*="identityHeader"] img')?.getAttribute('src')).toBe('blob:ada')
+})
+
 it('shows the verified Space member identity header while still keeping Sign in available when not signed in', async () => {
   const operations = operationsOf({ status: 'signed-out', attempt: null })
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
@@ -303,7 +318,7 @@ it('shows the verified Space member identity header while still keeping Sign in 
   expect(screen.queryByRole('menuitem', { name: en.signOut })).toBeNull()
   expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
   act(() => { spaceName.set(null) })
-  expect(within(launcher).getByText(en.more)).toBeTruthy()
+  expect(within(launcher).getByText(en.settings)).toBeTruthy()
   expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
 })
 
@@ -333,7 +348,7 @@ it.each([en, zh])('offers settings and sign-in from the signed-out account menu'
     useTheme={selector => selector(operations.hooks.theme.getSnapshot())} wide openOnboarding={() => {}} openSettings={openSettings}
     t={key => key in copy ? copy[key as AccountKey] : key} />)
   const trigger = screen.getByRole('button', { name: copy.menu })
-  expect(trigger.textContent).toBe(copy.more)
+  expect(trigger.textContent).toBe(copy.settings)
   expect(trigger.querySelector('svg')).not.toBeNull()
   fireEvent.click(trigger)
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.signIn])
@@ -434,7 +449,7 @@ it.each([en, zh])('renders Platform profile and recharge wallet balances', async
   expect(wallet.textContent).toContain(copy.balance)
   expect(wallet.textContent).toContain('¥1,234.56')
   expect(wallet.textContent).toContain('<$0.01')
-  expect(screen.getByText(copy.usageLoading)).toBeTruthy()
+  expect(screen.getAllByRole('status', { name: copy.usageLoading })[0]).toBeTruthy()
   await expect(`${screen.getByRole('region', { name: copy.nav }).textContent}\n`).toMatchFileSnapshot(`./expected/details-${copy === en ? 'en' : 'zh'}.txt`)
 })
 
@@ -456,7 +471,7 @@ it('shows the profile while the balance is still loading', async () => {
   })
   expect(screen.getByText('Ready User')).toBeTruthy()
   expect(screen.queryByText(en.balance)).toBeNull()
-  expect(screen.getByText(en.usageLoading)).toBeTruthy()
+  expect(screen.getAllByRole('status', { name: en.usageLoading })[0]).toBeTruthy()
   await expect(`${screen.getByRole('region').textContent}\n`).toMatchFileSnapshot('./expected/profile-before-balance.txt')
 })
 
@@ -505,4 +520,62 @@ it.each(['desktopOnboardingVisible', 'onboarding'] as const)('defers bonus displ
   reopened.rerender(await accountMenu(operations, () => snapshot, false))
   await vi.waitFor(() => { expect(operations.bonusNoticeShown).toHaveBeenCalledExactlyOnceWith(notice.orderId) })
   expect(screen.getByText(notice.message)).toBeTruthy()
+})
+
+it('names the signed-in contact on the session row', () => {
+  mount({ status: 'credential-stored', attempt: null }, en, {
+    profile: { status: 'ready', value: { id: null, name: 'Chika Komari', contact: 'chika@acme.dev' } },
+  }, undefined, undefined, undefined, true)
+  expect(screen.getByText(en.sessionRowTitle).parentElement?.textContent).toContain('chika@acme.dev')
+  expect(screen.queryByText(en.signOutRowDescription)).toBeNull()
+})
+
+const usageProfile: AccountDetails['profile'] = { status: 'ready', value: { id: null, name: 'Usage User', contact: '138****0000' } }
+const balances: (AccountDetails['balance'])[] = [
+  { status: 'ready', bonusWallets: [], value: [] }, { status: 'failed' }, { status: 'not-provided' },
+]
+
+it.each(balances)('links to the hosted usage page with a $status balance', (balance) => {
+  mount({ status: 'credential-stored', attempt: null }, en, { profile: usageProfile, balance })
+  const link = screen.getByRole('link', { name: en.usage })
+  expect(link.getAttribute('href')).toBe('http://localhost:8081/usage')
+  expect(link.getAttribute('target')).toBe('_blank')
+  expect(link.getAttribute('rel')).toBe('noreferrer')
+})
+
+it('offers no usage link when the account has no hosted usage page', () => {
+  const operations = operationsOf({ status: 'credential-stored', attempt: null }, { profile: usageProfile, balance: { status: 'failed' } })
+  const snapshot = operations.hooks.account.getSnapshot()
+  const view = snapshot.view === undefined ? undefined : { ...snapshot.view, links: { usageUrl: '', topUpUrl: '' } }
+  render(<AccountSection {...{} as GlobalStandardProps} {...operations}
+    useAccount={selector => selector({ ...snapshot, view })} useTheme={selector => selector(themeOf('light'))}
+    close={() => {}} t={key => key in en ? en[key as AccountKey] : key} />)
+  expect(screen.queryByRole('link', { name: en.usage })).toBeNull()
+})
+
+it('opens the usage page in the native Platform view where the Desktop provides one', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const bridge = {
+    open: vi.fn(async () => undefined), setBounds: vi.fn(async () => undefined), close: vi.fn(async () => undefined),
+  }
+  mount({ status: 'credential-stored', attempt: null }, en, { balance: { status: 'ready', value: [], bonusWallets: [] } }, bridge)
+  expect(screen.queryByRole('link', { name: en.usage })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.usage }))
+  await vi.waitFor(() => { expect(bridge.open).toHaveBeenCalledExactlyOnceWith('usage', expect.any(Object)) })
+})
+
+it('renders guest Space member profiles as read-only without a Verified badge', () => {
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const snapshot = operations.hooks.account.getSnapshot()
+  render(<AccountSection {...{} as GlobalStandardProps} {...operations}
+    useAccount={selector => selector({
+      ...snapshot,
+      spaceProfile: { name: 'Guest Reader', email: 'guest@acme.dev', verified: false, role: 'guest' },
+    })}
+    useTheme={selector => selector(themeOf('light'))}
+    close={() => {}}
+    t={key => key in en ? en[key as AccountKey] : key} />)
+  expect(screen.getByText(en.roleGuest)).toBeTruthy()
+  expect(screen.queryByText(en.verified)).toBeNull()
+  expect(screen.queryByRole('textbox', { name: en.displayName })).toBeNull()
 })

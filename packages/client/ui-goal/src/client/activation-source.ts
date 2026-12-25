@@ -23,7 +23,8 @@ export interface GoalActivationDeps {
 
 /** Compare two empty-or-populated activation snapshots by value. */
 function sameSnapshot(left: GoalActivationSnapshot, right: GoalActivationSnapshot): boolean {
-  return left.id === right.id && left.revision === right.revision && left.activation === right.activation
+  return left.id === right.id && left.revision === right.revision
+    && left.activation === right.activation && left.error === right.error
 }
 
 /** Return the current active CAS ref, or undefined when the goal is not active. */
@@ -61,7 +62,16 @@ export function createGoalActivationSource(deps: GoalActivationDeps): HostObserv
     const startedAtProjection = projectionEpoch
     void deps.getGoal().then((result) => {
       if (read !== readEpoch || startedAtEvent !== eventEpoch || startedAtProjection !== projectionEpoch) return
-      if (!result.ok) return
+      if (!result.ok) {
+        const currentActivation = snapshot.id === ref.id && snapshot.revision === ref.revision ? snapshot.activation : undefined
+        publish({
+          id: ref.id,
+          revision: ref.revision,
+          ...(currentActivation === undefined ? {} : { activation: currentActivation }),
+          error: result.error.message,
+        })
+        return
+      }
       const goal = result.value
       /* v8 ignore next 4 -- projection drive is the authoritative clear edge; an active projection with no live goal is transient. */
       if (goal === undefined) {
@@ -70,6 +80,16 @@ export function createGoalActivationSource(deps: GoalActivationDeps): HostObserv
       }
       publish({ id: goal.id, revision: goal.revision, activation: goal.activation })
     }, (error: unknown) => {
+      if (read === readEpoch && startedAtEvent === eventEpoch && startedAtProjection === projectionEpoch) {
+        const currentActivation = snapshot.id === ref.id && snapshot.revision === ref.revision ? snapshot.activation : undefined
+        const message = error instanceof Error && error.message ? error.message : String(error)
+        publish({
+          id: ref.id,
+          revision: ref.revision,
+          ...(currentActivation === undefined ? {} : { activation: currentActivation }),
+          error: message,
+        })
+      }
       console.warn('[ui-goal] goal activation read failed:', error)
     })
   }

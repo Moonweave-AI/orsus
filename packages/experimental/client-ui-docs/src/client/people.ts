@@ -3,6 +3,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/people
  */
 
+import { relativeTimeFormat, type kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Person } from './types.ts'
 
 /**
@@ -16,6 +17,21 @@ export function personOf(people: readonly Person[], id: string): Person {
 }
 
 /**
+ * The options of a person picker.
+ * @param people - the Space's members and agents.
+ * @returns one option per person.
+ */
+export function pickerItems(people: readonly Person[]): kit.PersonPickerItem[] {
+  return people.map(p => ({
+    id: p.id,
+    name: p.name,
+    kind: p.kind,
+    ...p.avatar === undefined ? {} : { avatar: p.avatar },
+    ...p.kind === 'agent' && p.online !== undefined ? { online: p.online } : {},
+  }))
+}
+
+/**
  * Describe a past instant relative to now.
  * @param locale - BCP 47 tag.
  * @param at - epoch milliseconds.
@@ -23,9 +39,9 @@ export function personOf(people: readonly Person[], id: string): Person {
  * @returns text such as "12 minutes ago".
  */
 export function ago(locale: string, at: number, now: number): string {
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  const format = relativeTimeFormat(locale)
   const seconds = Math.round((at - now) / 1000)
   const steps: readonly [Intl.RelativeTimeFormatUnit, number][] = [['day', 86_400], ['hour', 3600], ['minute', 60]]
-  for (const [unit, size] of steps) if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit)
-  return format.format(Math.min(0, seconds), 'second')
+  for (const [unit, size] of steps) if (Math.abs(seconds) >= size) return format(Math.round(seconds / size), unit)
+  return format(Math.min(0, seconds), 'second')
 }

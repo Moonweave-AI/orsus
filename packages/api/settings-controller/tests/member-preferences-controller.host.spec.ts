@@ -3,7 +3,7 @@ import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import * as memberPreferences from '@moonweaveai/orsus-member-preferences'
 import type { ThemeSpec } from '@moonweaveai/orsus-member-preferences/types'
 import { remoteMethods } from '@moonweaveai/orsus-typert-protocol'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MemberPreferencesController } from '../src/member-preferences.ts'
 
 const SPEC: ThemeSpec = { v: 1, base: '#12162b', accent: '#7aa2ff', contrast: 60, saturation: 90 }
@@ -72,6 +72,17 @@ describe('memberPreferences Remote', () => {
     expect(controller.get().replyLanguage).toBe('zh')
     Object.defineProperty(controller['ctx'], 'invocation', { value: { peer: peerB }, configurable: true })
     expect(controller.get().replyLanguage).toBe('match-message')
+  })
+
+  it('moves custom themes to the first signed-in account and keeps them chosen', async () => {
+    const controller = await boot()
+    const { theme } = await controller.saveTheme({ name: 'Night', spec: SPEC }, undefined)
+    await controller.update({ replyLanguage: 'zh', appearance: { darkThemeId: theme.id } }, undefined)
+    ;(controller['ctx'] as { emit: (event: string, data: { userId: string } | null) => void }).emit('orsus-account/identity-changed', { userId: 'user-a' })
+    await vi.waitFor(() => { expect(controller.get().replyLanguage).toBe('zh') })
+    const moved = controller.get()
+    expect(moved.themes).toMatchObject([{ name: 'Night', spec: SPEC }])
+    expect(moved.appearance.darkThemeId).toBe(moved.themes[0]?.id)
   })
 
   it('isolates preferences per signed-in account and migrates legacy owner preferences to the first signed-in account', async () => {

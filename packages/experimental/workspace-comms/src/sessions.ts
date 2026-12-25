@@ -6,19 +6,32 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { AllowanceId } from '@moonweaveai/orsus-experimental-autonomy'
 import {
   EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { boundContextSummary, createUserMessage, type UserMessage } from '@moonweaveai/orsus-llm'
 import { SessionId } from '@moonweaveai/orsus-session/types'
+import { mayRestoreSession } from '@moonweaveai/orsus-space'
 import {
   bumpPatch, entityHref, entityOf, humanTitle, isActivePerson, looksLikeOpaqueId, nameOf, pageOf, refuse,
   resolveFromEntities, whereText, type CommsContext,
 } from './core.ts'
 import type { CheckpointRecord, SessionRecord } from './schema.ts'
 import type { SessionStatus } from './types.ts'
+
+declare module '@moonweaveai/orsus-llm' {
+  interface MessageSourceMap {
+    /**
+     * Someone other than the agent replaced the workspace files of its Session with the files of a checkpoint.
+     * @persistenceAttribution
+     */
+    'checkpoint-restored': { readonly kind: 'checkpoint-restored'; readonly form: 'notice'; readonly summary: string }
+  }
+}
 
 /** Kind name of work sessions. */
 export const SESSION_KIND = 'session'
@@ -68,6 +81,8 @@ function sessionEntity(c: CommsContext, record: SessionRecord, viewer: Workspace
 function checkpointEntity(c: CommsContext, record: CheckpointRecord): WorkspaceEntity {
   return entityOf(c, CHECKPOINT_KIND, record.id, {
     session: record.session, title: record.title, at: record.at, kind: record.kind, status: record.status, from: record.from, by: record.by,
+    snapshot: record.snapshot, replacedBy: record.replacedBy, ofStart: record.ofStart,
+    auto: record.auto, productSession: record.productSession, failure: record.failure,
   })
 }
 
@@ -77,10 +92,64 @@ function sessionOf(c: CommsContext, id: string, actor: WorkspaceActor): SessionR
   return record
 }
 
+/**
+ * The Space a product Session was created in.
+ * @param c - communication context.
+ * @param sessionId - product Session.
+ * @returns the Space, or undefined when the Session's directory belongs to none.
+ */
+export function spaceOfProductSession(c: CommsContext, sessionId: string): string | undefined {
+  const lookup: { spaceOfSession?(id: string): string | undefined } | undefined = c.ctx?.get('spaceRoot')
+  return lookup?.spaceOfSession?.(sessionId)
+}
+
+/** Refuse a product Session of another Space with the answer an unknown id gets. */
+function refuseForeignSession(c: CommsContext, sessionId: string, actor: WorkspaceActor): void {
+  const space = spaceOfProductSession(c, sessionId)
+  if (space !== undefined && space !== actor.spaceId) refuse('session.not-found')
+}
+
+/**
+ * A record as the viewer's Space sees it. One saved for a product Session is listed under the work session bound to
+ * it, in the Space of that Session; without a Space, only an owner or admin sees it.
+ */
+function presented(c: CommsContext, record: CheckpointRecord, viewer: WorkspaceActor): CheckpointRecord | undefined {
+  const { productSession } = record
+  if (productSession === undefined) return record.spaceId === viewer.spaceId ? record : undefined
+  const space = spaceOfProductSession(c, productSession)
+  if (space !== undefined && space !== viewer.spaceId) return undefined
+  const work = [...c.domain.table('session').entries()].map(([, row]) => row)
+    .find(row => row.spaceId === viewer.spaceId && row.sessionId === productSession)
+  if (space === undefined && work === undefined) {
+    const role = c.registry.listMembers(viewer.spaceId).find(row => row.principalId === viewer.id)?.role
+    if (role !== 'owner' && role !== 'admin') return undefined
+  }
+  return { ...record, spaceId: viewer.spaceId, session: work?.id ?? productSession }
+}
+
+function checkpointsOf(c: CommsContext, viewer: WorkspaceActor): CheckpointRecord[] {
+  return [...c.domain.table('checkpoint').entries()].flatMap(([, row]) => presented(c, row, viewer) ?? [])
+}
+
 function checkpointOf(c: CommsContext, id: string, actor: WorkspaceActor): CheckpointRecord {
-  const record = c.domain.table('checkpoint').get(id)
-  if (record === undefined || record.spaceId !== actor.spaceId) refuse('checkpoint.not-found')
+  const raw = c.domain.table('checkpoint').get(id)
+  const record = raw === undefined ? undefined : presented(c, raw, actor)
+  if (record === undefined) refuse('checkpoint.not-found')
   return record
+}
+
+/** The work session of a record, or a stand-in for a product Session that has none. */
+function sessionOfCheckpoint(c: CommsContext, record: CheckpointRecord, actor: WorkspaceActor): SessionRecord {
+  if (record.productSession !== record.session) return sessionOf(c, record.session, actor)
+  return { id: record.session, spaceId: actor.spaceId, title: '', agent: '', sessionId: record.session, created: record.at }
+}
+
+/** Delete the Git ref of a snapshot that no record names any more. A failure is logged; the record is already gone. */
+async function releaseSnapshot(c: CommsContext, sessionId: string | undefined, snapshot: string | undefined): Promise<void> {
+  const snapshots = c.ctx?.get('sessionSnapshots') as SessionSnapshotsFace | undefined
+  if (sessionId === undefined || snapshot === undefined || snapshots === undefined) return
+  const released = await snapshots.release(SessionId(sessionId), snapshot)
+  if (!released.ok) c.ctx?.logger.warn(`workspace-comms: could not delete snapshot ${snapshot}: ${released.code} ${released.detail}`)
 }
 
 function summarizeSession(c: CommsContext, entity: WorkspaceEntity): EntitySummary {
@@ -123,6 +192,198 @@ function summarizeCheckpoint(entity: WorkspaceEntity): EntitySummary {
   }
 }
 
+/** Structural view of the optional `ctx.sessionSnapshots` service of the Session workbench. */
+export interface SessionSnapshotsFace {
+  /**
+   * @param sessionId - product Session.
+   * @param limits - cancellation and size bounds.
+   * @returns the new snapshot id, or the failure.
+   */
+  capture(sessionId: string, limits?: {
+    readonly signal?: AbortSignal
+    readonly maxFiles?: number
+    readonly maxBytes?: number
+  }): Promise<{ readonly ok: true; readonly id: string } | SnapshotFailureFace>
+  /**
+   * @param sessionId - product Session.
+   * @param id - snapshot to delete.
+   * @returns success, or the failure.
+   */
+  release(sessionId: string, id: string): Promise<{ readonly ok: true } | SnapshotFailureFace>
+  restore(sessionId: string, id: string, options?: { readonly expected?: string }): Promise<
+    { readonly ok: true; readonly backup: string; readonly drifted: boolean } | SnapshotFailureFace
+  >
+  sharing(sessionId: string, others: readonly string[]): Promise<readonly string[]>
+}
+
+interface SnapshotFailureFace {
+  readonly ok: false
+  readonly code: string
+  readonly detail: string
+  readonly backup?: string
+}
+
+/** Files of one work session as the snapshot service addresses them. */
+interface SessionFiles {
+  readonly snapshots: SessionSnapshotsFace
+  readonly sessionId: SessionId
+}
+
+/**
+ * The snapshot service and the product Session whose files a checkpoint of `session` holds. A work session can name
+ * any product Session, so the files of one that belongs to no Space are open only to an owner or admin; an agent's
+ * restore asks a person.
+ */
+function filesOf(c: CommsContext, session: SessionRecord, actor: WorkspaceActor): SessionFiles {
+  if (session.sessionId === undefined) refuse('checkpoint.no-workspace')
+  refuseForeignSession(c, session.sessionId, actor)
+  if (actor.kind === 'human' && spaceOfProductSession(c, session.sessionId) === undefined) {
+    const role = c.registry.listMembers(actor.spaceId).find(row => row.principalId === actor.id)?.role
+    if (role !== 'owner' && role !== 'admin') refuse('checkpoint.managers-only')
+  }
+  const snapshots = c.ctx?.get('sessionSnapshots') as SessionSnapshotsFace | undefined
+  if (snapshots === undefined) refuse('checkpoint.snapshots-unavailable')
+  return { snapshots, sessionId: SessionId(session.sessionId) }
+}
+
+/**
+ * Refuse a member who restores another member's Session, or undoes such a restore. A Session no member's request
+ * created belongs to the person at this Host's computer.
+ */
+function requireRestoreRight(c: CommsContext, sessionId: string, actor: WorkspaceActor): void {
+  if (actor.kind !== 'human') return
+  const role = c.registry.listMembers(actor.spaceId)
+    .find(row => row.principalId === actor.id && row.status === 'active')?.role
+  type HostOwner = ((spaceId: string) => { readonly principalId: string } | undefined) | undefined
+  const host = (c.ctx as { get(key: 'resolveLocalSpaceOwner'): HostOwner } | undefined)?.get('resolveLocalSpaceOwner')
+  const starter = c.ctx?.get('spaceRoot')?.starterOfSession(sessionId) ?? host?.(actor.spaceId)?.principalId
+  if (!mayRestoreSession(role, actor.id, starter)) refuse('checkpoint.managers-only')
+}
+
+/**
+ * Refuse deleting a saved file state: a member needs the right to restore its Session, and an agent must be running
+ * in that Session.
+ */
+function requireDeleteRight(c: CommsContext, sessionId: string | undefined, actor: WorkspaceActor): void {
+  if (actor.kind === 'agent') {
+    if (sessionId === undefined || c.ctx?.get('agents')?.currentInitiator()?.id !== sessionId) refuse('checkpoint.managers-only')
+  } else if (sessionId !== undefined) {
+    requireRestoreRight(c, sessionId, actor)
+  }
+}
+
+/** Live Agents of other Sessions that work in the files a restore can replace. */
+async function neighborsOf(c: CommsContext, files: SessionFiles): Promise<readonly Agent[]> {
+  const others = (c.ctx?.get('agents')?.list() ?? []).filter(agent => agent.id !== files.sessionId)
+  if (others.length === 0) return []
+  const shared = await files.snapshots.sharing(files.sessionId, others.map(agent => agent.id))
+  return others.filter(agent => shared.includes(agent.id))
+}
+
+function refuseSnapshot(c: CommsContext, failure: SnapshotFailureFace): never {
+  if (failure.code === 'restore-incomplete') {
+    const earlier = `refs/orsus/checkpoints/${failure.backup ?? ''}`
+    c.ctx?.logger.warn(`workspace-comms: a restore left mixed files; the earlier state is ${earlier}: ${failure.detail}`)
+  }
+  const params = failure.code === 'would-overwrite' ? { path: failure.detail } : { detail: failure.detail }
+  refuse(`checkpoint.${failure.code}`, failure.detail === '' ? undefined : params)
+}
+
+/** Hold every listed Agent idle, with its input waiting, until `task` settles. */
+function holding<T>(agents: readonly { readonly agent: Agent; readonly busy: string }[], task: () => Promise<T>): Promise<T> {
+  return agents.reduceRight<() => Promise<T>>((next, { agent, busy }) => async () => {
+    let done: Promise<T>
+    try {
+      done = agent.runMaintenance(next)
+    } catch (_busy: unknown) {
+      // Another turn or maintenance task claimed the Agent first.
+      refuse(busy)
+    }
+    return done
+  }, task)()
+}
+
+/**
+ * Run `task` while no turn can write to the files of the product Session: its running turn is cancelled, with its
+ * queued input kept, and input that arrives meanwhile waits until the task settles. A running turn of another
+ * Session in the same files refuses the task, because nobody asked to end that turn.
+ */
+async function whileStopped<T>(
+  c: CommsContext, files: SessionFiles, actor: WorkspaceActor, task: (neighbors: readonly Agent[]) => Promise<T>,
+): Promise<T> {
+  const agents = c.ctx?.get('agents')
+  // A Session without a live Agent is loaded, because a message sent to it meanwhile would start a turn that nothing
+  // holds. One that cannot be loaded cannot start a turn either.
+  if (agents?.get(files.sessionId) === undefined) await sessionResolver(c)?.resolveAgent(files.sessionId)
+  const agent = agents?.get(files.sessionId)
+  const initiator = agents?.currentInitiator()
+  // The Session's own subagents end with the turn that is cancelled below.
+  const busy = (await neighborsOf(c, files))
+    .some(other => other.status === 'running' && (agent === undefined || agents?.isOwnedBy(other.id, agent) !== true))
+  if (busy) refuse('checkpoint.folder-busy')
+  if (agent?.status === 'running') {
+    // Waiting for the turn that issued this call would never finish, and an agent may not end another's turn.
+    if (actor.kind !== 'human' || initiator !== undefined) refuse('checkpoint.session-running')
+    agent.cancel({ kind: 'user' }, { keepInbox: true })
+    await agent.whenIdle()
+  }
+  const neighbors = await neighborsOf(c, files)
+  if (neighbors.some(other => other.status === 'running')) refuse('checkpoint.folder-busy')
+  return holding([
+    ...agent === undefined ? [] : [{ agent, busy: 'checkpoint.session-running' }],
+    ...neighbors.map(other => ({ agent: other, busy: 'checkpoint.folder-busy' })),
+  ], () => task(neighbors))
+}
+
+/** Structural view of the optional `ctx.sessionController` service, which loads a stored Session. */
+interface SessionResolverFace {
+  resolveAgent(sessionId: SessionId): Promise<{ readonly agent: { inject(message: UserMessage): void } } | { readonly error: unknown }>
+}
+
+const sessionResolver = (c: CommsContext): SessionResolverFace | undefined =>
+  c.ctx?.get('sessionController')
+
+/**
+ * Tell the agent of a Session, and the live agents that share its files, that files changed on disk. The message
+ * waits in each Session's log for the next request and starts no turn. The agent's own restore needs no message in
+ * its Session, because its tool result reports it. A failure is logged only: the files are already restored.
+ */
+async function tellAgents(
+  c: CommsContext, sessionId: SessionId, session: SessionRecord, actor: WorkspaceActor, neighbors: readonly Agent[], summary: string,
+): Promise<void> {
+  const tell = async (id: SessionId, target: () => Promise<{ inject(message: UserMessage): void }>): Promise<void> => {
+    try {
+      (await target()).inject(createUserMessage({
+        content: [{
+          type: 'text',
+          text: `${summary} File contents you read or wrote earlier in this conversation may no longer be on disk: read a file again before you rely on it or edit it.`,
+        }],
+        source: { kind: 'checkpoint-restored', form: 'notice', summary: boundContextSummary(summary) },
+      }))
+    } catch (error: unknown) {
+      c.ctx?.logger.warn(`workspace-comms: could not tell the agent of ${id} that its files were restored: ${String(error)}`)
+    }
+  }
+  const controller = sessionResolver(c)
+  if (controller !== undefined && actor.id !== session.agent) {
+    await tell(sessionId, async () => {
+      const resolved = await controller.resolveAgent(sessionId)
+      if ('error' in resolved) throw resolved.error
+      return resolved.agent
+    })
+  }
+  for (const neighbor of neighbors) await tell(neighbor.id, () => Promise.resolve(neighbor))
+}
+
+/** The marker a checkpoint kept by a restore carries when its unnamed original was saved at the start of the Session. */
+const ofStart = (record: CheckpointRecord): { ofStart?: true } =>
+  record.auto === true || record.ofStart === true ? { ofStart: true } : {}
+
+const quoted = (record: CheckpointRecord): string => {
+  if (record.title !== '') return `the checkpoint ${JSON.stringify(record.title)}`
+  return ofStart(record).ofStart === true ? 'the checkpoint saved at the start of the Session' : 'an unnamed checkpoint'
+}
+
 /** Optional lifecycle hooks wired by the `workspace-comms` host entrypoint. */
 export interface RegisterSessionsOptions {
   /** Mirror a work-session rename onto the bound product Session via `sessionController.rename`. */
@@ -142,6 +403,18 @@ export function registerSessions(
   options?: RegisterSessionsOptions,
 ): () => void {
   const put = async (record: SessionRecord) => { await c.domain.table('session').put(record.id, record) }
+  // Sessions whose files are being restored. A second restore is refused instead of queued: waiting could block the
+  // turn that the first one is waiting to end.
+  const restoring = new Set<string>()
+  const restoreOnce = async <T>(session: string, run: () => Promise<T>): Promise<T> => {
+    if (restoring.has(session)) refuse('checkpoint.restoring')
+    restoring.add(session)
+    try {
+      return await run()
+    } finally {
+      restoring.delete(session)
+    }
+  }
   const disposeSessionKind = workspace.registerKind(SESSION_KIND, {
     descriptor: {
       summary: 'Work session pairing an agent with a Space, project, or task.',
@@ -183,15 +456,16 @@ export function registerSessions(
     },
     list(filter: EntityFilter, viewer: WorkspaceActor): EntityPage {
       const session = whereText(filter, 'session')
-      const items = [...c.domain.table('checkpoint').entries()].map(([, row]) => row)
-        .filter(record => record.spaceId === viewer.spaceId && (session === undefined || record.session === session))
+      const items = checkpointsOf(c, viewer)
+        .filter(record => session === undefined || record.session === session)
         .sort((a, b) => a.at - b.at)
         .map(record => checkpointEntity(c, record))
       return pageOf(items, filter)
     },
     get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
-      const record = c.domain.table('checkpoint').get(id)
-      return record === undefined || record.spaceId !== viewer.spaceId ? undefined : checkpointEntity(c, record)
+      const raw = c.domain.table('checkpoint').get(id)
+      const record = raw === undefined ? undefined : presented(c, raw, viewer)
+      return record === undefined ? undefined : checkpointEntity(c, record)
     },
   })
   const sk = workspace.schemaKit
@@ -248,6 +522,7 @@ export function registerSessions(
       input: createInput,
       plan(input, actor) {
         if (!isActivePerson(c, input.agent) || c.residents.get(ResidentId(input.agent)) === undefined) refuse('session.needs-agent')
+        if (input.sessionId !== undefined) refuseForeignSession(c, input.sessionId, actor)
         return {
           target: sessionTarget('new', input.title),
           text: { key: 'session.created', params: { title: input.title } },
@@ -259,6 +534,9 @@ export function registerSessions(
               ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
               ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
             })) ?? input.sessionId
+            if (actor.kind === 'human' && input.sessionId === undefined && resolvedSessionId !== undefined) {
+              await c.ctx?.get('spaceRoot')?.noteSessionStarter(actor.spaceId, resolvedSessionId, actor.id)
+            }
             await put({
               id, spaceId: actor.spaceId, title: input.title, agent: input.agent, created: c.now(),
               ...(input.project === undefined ? {} : { project: input.project }),
@@ -286,6 +564,7 @@ export function registerSessions(
         if (resident?.state === 'archived' || (resident === undefined && c.registry.getPrincipal(input.agent) !== undefined)) {
           refuse('session.needs-agent')
         }
+        refuseForeignSession(c, input.sessionId, actor)
         const existing = [...c.domain.table('session').entries()]
           .map(([, row]) => row)
           .find(row => row.spaceId === actor.spaceId && (row.sessionId === input.sessionId || row.id === input.sessionId))
@@ -438,15 +717,20 @@ export function registerSessions(
       plan(input, actor) {
         const session = sessionOf(c, input.session, actor)
         if (input.from !== undefined) checkpointOf(c, input.from, actor)
+        // A branch records where it starts and holds no files.
+        const files = input.branch === true ? undefined : filesOf(c, session, actor)
         return {
           target: checkpointTarget('new', session.title),
           text: { key: input.branch === true ? 'checkpoint.branched' : 'checkpoint.created', params: { title: session.title } },
           async apply() {
+            const captured = await files?.snapshots.capture(files.sessionId)
+            if (captured?.ok === false) refuseSnapshot(c, captured)
             const id = `cp_${randomUUID()}`
             await c.domain.table('checkpoint').put(id, {
               id, spaceId: actor.spaceId, session: session.id, title: input.title ?? '', at: c.now(),
               kind: input.branch === true ? 'branch' : 'checkpoint', status: 'open', by: actor.id,
               ...(input.from === undefined ? {} : { from: input.from }),
+              ...(captured === undefined ? {} : { snapshot: captured.id }),
             })
             return { value: id, patches: [bumpPatch(c, CHECKPOINT_KIND, id)] }
           },
@@ -460,13 +744,19 @@ export function registerSessions(
       kind: CHECKPOINT_KIND,
       summary: 'Delete a session checkpoint.',
       input: checkpointRefInput,
-      plan(input, actor) {
+      plan(input, actor, context) {
         const record = checkpointOf(c, input.id, actor)
+        const sessionId = record.productSession ?? c.domain.table('session').get(record.session)?.sessionId
+        // Undoing a creation removes only what its creator just saved.
+        if (record.snapshot !== undefined && !(context?.isUndo === true && record.by === actor.id)) {
+          requireDeleteRight(c, sessionId, actor)
+        }
         return {
           target: checkpointTarget(record.id, record.title),
           text: { key: 'checkpoint.deleted', params: { title: record.title } },
           async apply() {
             await c.domain.table('checkpoint').delete(record.id)
+            await releaseSnapshot(c, sessionId, record.snapshot)
             return { value: null, patches: [bumpPatch(c, CHECKPOINT_KIND, record.id, 'drop')] }
           },
         }
@@ -476,20 +766,28 @@ export function registerSessions(
       authority: 'sensitive',
       area: 'comms',
       kind: CHECKPOINT_KIND,
-      summary: 'Revert a session to an earlier open checkpoint, creating a safety backup checkpoint.',
+      summary: 'Restore the workspace files of a session to an earlier open checkpoint, keeping the replaced files as a backup checkpoint.',
       input: requestRevertInput,
       plan(input, actor) {
         const record = checkpointOf(c, input.checkpoint, actor)
-        const session = sessionOf(c, record.session, actor)
+        const session = sessionOfCheckpoint(c, record, actor)
         if (record.status !== 'open' || record.kind === 'revert-request') refuse('checkpoint.not-revertible')
+        const { snapshot } = record
+        if (snapshot === undefined) refuse('checkpoint.no-snapshot')
+        const files = filesOf(c, session, actor)
+        requireRestoreRight(c, files.sessionId, actor)
         return {
           target: sessionTarget(session.id, session.title),
           text: { key: 'checkpoint.reverted', params: { title: session.title } },
           ask: { key: 'checkpoint.revert-ask', params: { title: session.title } },
           sensitive: actor.kind === 'agent',
-          async apply() {
-            const newer = [...c.domain.table('checkpoint').entries()].map(([, row]) => row)
-              .filter(other => other.spaceId === actor.spaceId && other.session === record.session
+          apply: () => restoreOnce(session.id, () => whileStopped(c, files, actor, async (neighbors) => {
+            // Another call may have reverted past this checkpoint since it was planned.
+            if (checkpointOf(c, record.id, actor).status !== 'open') refuse('checkpoint.not-revertible')
+            const restored = await files.snapshots.restore(files.sessionId, snapshot)
+            if (!restored.ok) refuseSnapshot(c, restored)
+            const newer = checkpointsOf(c, actor)
+              .filter(other => other.session === record.session
                 && other.id !== record.id && other.at > record.at && other.status === 'open')
             await c.domain.table('checkpoint').put(record.id, { ...record, status: 'reverted' })
             for (const other of newer) {
@@ -500,23 +798,28 @@ export function registerSessions(
               id: backupId,
               spaceId: actor.spaceId,
               session: session.id,
-              title: record.title === '' ? 'Before revert' : `Before revert to ${record.title}`,
+              title: record.title,
               at: c.now(),
               kind: 'checkpoint',
               status: 'open',
               from: record.id,
               by: actor.id,
+              snapshot: restored.backup,
+              replacedBy: 'revert',
+              ...ofStart(record),
+              ...record.productSession === undefined ? {} : { productSession: record.productSession },
             })
+            await tellAgents(c, files.sessionId, session, actor, neighbors, `The workspace files were restored to ${quoted(record)}.`)
             return {
               value: { backup: backupId, discarded: newer.map(other => other.id) },
               patches: [
                 bumpPatch(c, CHECKPOINT_KIND, record.id),
                 ...newer.map(other => bumpPatch(c, CHECKPOINT_KIND, other.id)),
                 bumpPatch(c, CHECKPOINT_KIND, backupId),
-                bumpPatch(c, SESSION_KIND, session.id),
+                ...record.productSession === session.id ? [] : [bumpPatch(c, SESSION_KIND, session.id)],
               ],
             }
-          },
+          })),
           inverse: (outcome: { readonly value: { readonly backup: string; readonly discarded: readonly string[] } }) => ({
             action: 'reopenCheckpoint',
             input: { id: record.id, backup: outcome.value.backup, discarded: [...outcome.value.discarded] },
@@ -528,31 +831,72 @@ export function registerSessions(
       authority: 'routine',
       area: 'comms',
       kind: CHECKPOINT_KIND,
-      summary: 'Undo a checkpoint revert and restore discarded checkpoints.',
+      summary: 'Undo a checkpoint revert: restore the replaced workspace files and the discarded checkpoints.',
       input: reopenCheckpointInput,
       plan(input, actor) {
         const record = checkpointOf(c, input.id, actor)
-        const session = sessionOf(c, record.session, actor)
+        const session = sessionOfCheckpoint(c, record, actor)
+        if (record.status !== 'reverted') refuse('checkpoint.not-reverted')
+        // A revert recorded without a snapshot changed no file, so only its records are reopened.
+        let files: (ReturnType<typeof filesOf> & { readonly backup: string; readonly target: string }) | undefined
+        if (record.snapshot !== undefined) {
+          const stored = input.backup === undefined ? undefined : c.domain.table('checkpoint').get(input.backup)
+          const backup = stored === undefined ? undefined : presented(c, stored, actor)
+          if (backup?.spaceId !== actor.spaceId || backup.from !== record.id || backup.snapshot === undefined) {
+            refuse('checkpoint.no-backup')
+          }
+          files = { ...filesOf(c, session, actor), backup: backup.snapshot, target: record.snapshot }
+          requireRestoreRight(c, files.sessionId, actor)
+        }
+        const reopen = async (edited: string | undefined) => {
+          const patches = []
+          await c.domain.table('checkpoint').put(record.id, { ...record, status: 'open' })
+          patches.push(bumpPatch(c, CHECKPOINT_KIND, record.id))
+          for (const id of input.discarded ?? []) {
+            const other = c.domain.table('checkpoint').get(id)
+            // The list comes from the caller: only what a revert of this Session discarded goes back to open.
+            if (other?.spaceId === actor.spaceId && other.session === record.session && other.status === 'discarded') {
+              await c.domain.table('checkpoint').put(other.id, { ...other, status: 'open' })
+              patches.push(bumpPatch(c, CHECKPOINT_KIND, other.id))
+            }
+          }
+          const replaced = input.backup === undefined ? undefined : c.domain.table('checkpoint').get(input.backup)
+          if (input.backup !== undefined && replaced?.spaceId === actor.spaceId && replaced.from === record.id) {
+            await c.domain.table('checkpoint').delete(input.backup)
+            await releaseSnapshot(c, session.sessionId, replaced.snapshot)
+            patches.push(bumpPatch(c, CHECKPOINT_KIND, input.backup, 'drop'))
+          }
+          if (edited !== undefined) {
+            // Files changed after the revert are about to be replaced, so they stay reachable as a checkpoint.
+            const id = `cp_${randomUUID()}`
+            await c.domain.table('checkpoint').put(id, {
+              id, spaceId: actor.spaceId, session: session.id,
+              title: record.title, at: c.now(), kind: 'checkpoint', status: 'open', from: record.id, by: actor.id,
+              snapshot: edited, replacedBy: 'undo',
+              ...ofStart(record),
+              ...record.productSession === undefined ? {} : { productSession: record.productSession },
+            })
+            patches.push(bumpPatch(c, CHECKPOINT_KIND, id))
+          }
+          if (record.productSession !== session.id) patches.push(bumpPatch(c, SESSION_KIND, session.id))
+          return { value: null, patches }
+        }
         return {
           target: sessionTarget(session.id, session.title),
           text: { key: 'checkpoint.reopened', params: { title: session.title } },
-          async apply() {
-            const patches = []
-            await c.domain.table('checkpoint').put(record.id, { ...record, status: 'open' })
-            patches.push(bumpPatch(c, CHECKPOINT_KIND, record.id))
-            for (const id of input.discarded ?? []) {
-              const other = c.domain.table('checkpoint').get(id)
-              if (other !== undefined && other.spaceId === actor.spaceId) {
-                await c.domain.table('checkpoint').put(other.id, { ...other, status: 'open' })
-                patches.push(bumpPatch(c, CHECKPOINT_KIND, other.id))
-              }
-            }
-            if (input.backup !== undefined && c.domain.table('checkpoint').get(input.backup)?.spaceId === actor.spaceId) {
-              await c.domain.table('checkpoint').delete(input.backup)
-              patches.push(bumpPatch(c, CHECKPOINT_KIND, input.backup, 'drop'))
-            }
-            patches.push(bumpPatch(c, SESSION_KIND, session.id))
-            return { value: null, patches }
+          sensitive: actor.kind === 'agent',
+          apply() {
+            if (files === undefined) return reopen(undefined)
+            const { snapshots, sessionId, backup, target } = files
+            return restoreOnce(session.id, () => whileStopped(c, files, actor, async (neighbors) => {
+              if (checkpointOf(c, record.id, actor).status !== 'reverted') refuse('checkpoint.not-reverted')
+              const restored = await snapshots.restore(sessionId, backup, { expected: target })
+              if (!restored.ok) refuseSnapshot(c, restored)
+              await tellAgents(c, sessionId, session, actor, neighbors, `The restore of the workspace files to ${quoted(record)} was undone.`)
+              // The state this undo replaced is only worth keeping when it differs from what the revert left.
+              if (!restored.drifted) await releaseSnapshot(c, sessionId, restored.backup)
+              return reopen(restored.drifted ? restored.backup : undefined)
+            }))
           },
         }
       },

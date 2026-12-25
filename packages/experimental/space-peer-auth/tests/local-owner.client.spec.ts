@@ -162,6 +162,42 @@ describe('local owner binding', () => {
     expect(binding.getPresentation?.('space-1')).not.toBe(presentation)
   })
 
+  it('keeps the page of the owner while a membership change is confirmed', async () => {
+    const answer = Promise.withResolvers<Answer>()
+    const answers = [Promise.resolve<Answer>({ ok: true, value: owner }), answer.promise]
+    const { remote } = fakeRemote(() => answers.shift()!)
+    const watch = vi.fn((_refresh: () => void) => () => {})
+    const binding = createLocalOwnerBinding(fakeGeneration(1).generation, remote, new AbortController().signal, watch)
+    await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeDefined() })
+    const presentation = binding.getPresentation?.('space-1')
+    watch.mock.calls[0]![0]()
+    expect(binding.getSnapshot('space-1')).toBeUndefined()
+    expect(binding.getPresentation?.('space-1')).toBe(presentation)
+    answer.resolve({ ok: true, value: owner })
+    await vi.waitFor(() => { expect(binding.getSnapshot('space-1')).toBeDefined() })
+    expect(binding.getPresentation?.('space-1')).toBe(presentation)
+  })
+
+  it.each([
+    ['another member is the owner', async () => ({ ok: true, value: { owner: { spaceId: 'space-1', principalId: 'principal-2' } } })],
+    ['nobody is bound', async () => ({ ok: true, value: { owner: null } })],
+    ['the Host refuses', async () => ({ ok: false, error: { code: 'gateway/internal', message: 'no' } })],
+    ['no answer arrives', async () => { throw new Error('offline') }],
+  ])('withdraws the page after a membership change when %s', async (_name, second) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const answers = [async () => ({ ok: true, value: owner }), second]
+    const { remote } = fakeRemote(() => answers.shift()!() as Promise<Answer>)
+    const watch = vi.fn((_refresh: () => void) => () => {})
+    const binding = createLocalOwnerBinding(fakeGeneration(1).generation, remote, new AbortController().signal, watch)
+    await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeDefined() })
+    const presentation = binding.getPresentation?.('space-1')
+    const seen = vi.fn(() => binding.getPresentation?.('space-1'))
+    binding.subscribe(seen)
+    watch.mock.calls[0]![0]()
+    await vi.waitFor(() => { expect(seen.mock.results.at(-1)?.value).not.toBe(presentation) })
+    error.mockRestore()
+  })
+
   it('withdraws the presentation when member access is invalidated during an outage', async () => {
     const connection = fakeGeneration(1)
     const { remote } = fakeRemote(async () => ({ ok: true, value: owner }))
@@ -195,9 +231,46 @@ describe('local owner binding', () => {
     state = 'connecting'
     listener?.()
     await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeUndefined() })
+    expect(binding.isUnbound?.()).toBe(true)
     expect(binding.getSnapshot('space-1')).toBeUndefined()
     expect(calls).toHaveLength(2)
   })
+  it('sends no reconnection check while a generation is still active', async () => {
+    const { remote, calls } = fakeRemote(async () => ({ ok: true, value: owner }))
+    let listener: (() => void) | undefined
+    let state: ReturnType<ConnectionHandle['state']['getSnapshot']> = 'connected'
+    const binding = createLocalOwnerBinding(fakeGeneration(1).generation, remote, new AbortController().signal, undefined, {
+      getSnapshot: () => state,
+      subscribe: (notify) => { listener = notify; return () => { listener = undefined } },
+    })
+    await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeDefined() })
+    state = 'connecting'
+    listener?.()
+    expect(calls).toHaveLength(1)
+  })
+
+  it.each([
+    ['confirms the same owner', owner, true],
+    ['names another owner of the Space', { owner: { spaceId: 'space-1' as never, principalId: 'principal-2' as never } }, false],
+  ] as const)('keeps the retained render only while a reconnection check %s', async (_case, answer, kept) => {
+    const connection = fakeGeneration(1)
+    const answers: Answer[] = [{ ok: true, value: owner }, { ok: true, value: answer }]
+    const { remote, calls } = fakeRemote(async () => answers.shift()!)
+    let listener: (() => void) | undefined
+    let state: ReturnType<ConnectionHandle['state']['getSnapshot']> = 'connected'
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal, undefined, {
+      getSnapshot: () => state,
+      subscribe: (notify) => { listener = notify; return () => { listener = undefined } },
+    })
+    await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeDefined() })
+    connection.change(undefined)
+    state = 'connecting'
+    listener?.()
+    expect(calls).toHaveLength(2)
+    await new Promise((resolve) => { setTimeout(resolve) })
+    expect(binding.getPresentation?.('space-1') !== undefined).toBe(kept)
+  })
+
   it('keeps the retained render when a superseded reconnection check fails after the transport recovers', async () => {
     const connection = fakeGeneration(1)
     const check = Promise.withResolvers<Answer>()
@@ -259,12 +332,16 @@ describe('local owner binding', () => {
     const { remote, calls } = fakeRemote(async () => answers[0]!)
     const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
     expect(calls).toHaveLength(0)
+    expect(binding.isUnbound?.()).toBe(false)
     connection.change(1)
     await vi.waitFor(() => { expect(calls).toHaveLength(1) })
-    await Promise.resolve()
+    await vi.waitFor(() => { expect(binding.isUnbound?.()).toBe(true) })
     expect(binding.getSnapshot('space-1')).toBeUndefined()
     connection.change(undefined)
     expect(calls).toHaveLength(1)
+    answers[0] = { ok: true, value: owner }
+    connection.change(2)
+    await vi.waitFor(() => { expect(binding.isUnbound?.()).toBe(false) })
   })
 
   it('logs a refused or thrown lookup with its Remote code and keeps the user signed out', async () => {
@@ -278,6 +355,7 @@ describe('local owner binding', () => {
     const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
     await vi.waitFor(() => { expect(error).toHaveBeenCalledTimes(1) })
     expect(error.mock.calls[0]?.join(' ')).toContain('gateway/internal')
+    expect(binding.isUnbound?.()).toBe(true)
     connection.change(2)
     await vi.waitFor(() => { expect(error).toHaveBeenCalledTimes(2) })
     expect(error.mock.calls[1]?.join(' ')).toContain('network down')
@@ -333,6 +411,87 @@ describe('local owner binding', () => {
     expect(binding.getSnapshot('space-1')).toBeUndefined()
     expect(calls).toHaveLength(0)
     expect(connection.listeners.size).toBe(0)
+  })
+})
+
+describe('local owner binding pending lookup', () => {
+  it('is pending until the first answer and again while a new generation is looked up', async () => {
+    const connection = fakeGeneration(1)
+    const { remote } = fakeRemote(async () => ({ ok: true, value: owner }))
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
+    expect(binding.isPending?.()).toBe(true)
+    await vi.waitFor(() => { expect(binding.isPending?.()).toBe(false) })
+    connection.change(2)
+    expect(binding.isPending?.()).toBe(true)
+    await vi.waitFor(() => { expect(binding.isPending?.()).toBe(false) })
+  })
+
+  it.each([
+    ['the Host binds no owner', async () => ({ ok: true, value: { owner: null } })],
+    ['the Host refuses', async () => ({ ok: false, error: { code: 'gateway/internal', message: 'no' } })],
+    ['the lookup fails', async () => { throw new Error('offline') }],
+  ])('stops being pending when %s', async (_name, answer) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { remote } = fakeRemote(answer as () => Promise<Answer>)
+    const binding = createLocalOwnerBinding(fakeGeneration(1).generation, remote, new AbortController().signal)
+    expect(binding.isPending?.()).toBe(true)
+    await vi.waitFor(() => { expect(binding.isPending?.()).toBe(false) })
+  })
+
+  it('ends the wait and tells its observers once the Connection has no state', () => {
+    const { remote } = fakeRemote(() => new Promise<Answer>(() => {}))
+    let listener: (() => void) | undefined
+    let state: ReturnType<ConnectionHandle['state']['getSnapshot']> = 'connected'
+    const binding = createLocalOwnerBinding(fakeGeneration(1).generation, remote, new AbortController().signal, undefined, {
+      getSnapshot: () => state,
+      subscribe: (notify) => { listener = notify; return () => { listener = undefined } },
+    })
+    const observed = vi.fn()
+    binding.subscribe(observed)
+    expect(binding.isPending?.()).toBe(true)
+    state = undefined
+    listener?.()
+    expect(binding.isPending?.()).toBe(false)
+    expect(observed).toHaveBeenCalledOnce()
+  })
+
+  it('stops being pending when a reconnection check is refused', async () => {
+    const connection = fakeGeneration(1)
+    const answers = [
+      Promise.resolve<Answer>({ ok: true, value: owner }),
+      new Promise<Answer>(() => {}),
+      Promise.resolve<Answer>({ ok: false, error: { code: 'gateway/internal', message: 'no' } }),
+    ]
+    const { remote } = fakeRemote(() => answers.shift()!)
+    const watch = vi.fn((_refresh: () => void) => () => {})
+    let listener: (() => void) | undefined
+    let state: ReturnType<ConnectionHandle['state']['getSnapshot']> = 'connected'
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal, watch, {
+      getSnapshot: () => state,
+      subscribe: (notify) => { listener = notify; return () => { listener = undefined } },
+    })
+    await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeDefined() })
+    watch.mock.calls[0]![0]()
+    connection.change(undefined)
+    expect(binding.isPending?.()).toBe(true)
+    state = 'connecting'
+    listener?.()
+    await vi.waitFor(() => { expect(binding.isPending?.()).toBe(false) })
+  })
+
+  it('stops being pending when the Host switches Spaces during a lookup', async () => {
+    const answers = [Promise.resolve<Answer>({ ok: true, value: owner }), new Promise<Answer>(() => {})]
+    const { remote } = fakeRemote(() => answers.shift()!)
+    const watch = vi.fn((_refresh: () => void) => () => {})
+    const binding = createLocalOwnerBinding(
+      fakeGeneration(1).generation, remote, new AbortController().signal, watch, undefined,
+      async () => ({ owner: { spaceId: 'space-2' as never, principalId: 'principal-2' as never } }),
+    )
+    await vi.waitFor(() => { expect(binding.getSnapshot('space-1')).toBeDefined() })
+    watch.mock.calls[0]![0]()
+    expect(binding.isPending?.()).toBe(true)
+    await binding.selectSpace?.('space-2')
+    expect(binding.isPending?.()).toBe(false)
   })
 })
 

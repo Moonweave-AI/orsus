@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 
 import {
@@ -16,6 +16,14 @@ import {
 } from './check-approval.mjs'
 
 const policySource = readFileSync(new URL('approval-policy.json', import.meta.url), 'utf8')
+
+test('keeps the publisher out of every workflow while enforcement on GitHub is inactive', () => {
+  const workflows = new URL('../workflows/', import.meta.url)
+  for (const file of readdirSync(workflows)) {
+    // README.md documents the inactive enforcement; update both when a workflow runs the publisher.
+    assert.doesNotMatch(readFileSync(new URL(file, workflows), 'utf8'), /review-ownership\/check-approval\.mjs/, file)
+  }
+})
 const withoutComments = api => (path, options) => path.includes('/comments?') ? [] : api(path, options)
 const evaluateApproval = options => evaluateWithHistory({ getMergedCount: async () => 0, ...options, api: withoutComments(options.api) })
 const runApprovalCheck = options => runWithHistory({ getMergedCount: async () => 0, ...options, api: withoutComments(options.api) })
@@ -577,7 +585,8 @@ test('the publisher counts merged history through the production API path', asyn
     api: async (path, options) => {
       if (path.includes('/comments?')) return []
       if (path === '/graphql') {
-        assert.equal(options.body.variables.owner, 'orsus')
+        assert.equal(options.body.variables.owner, 'Moonweave-AI')
+        assert.equal(options.body.variables.name, 'orsus')
         return { data: { repository: { pullRequests: {
           nodes: Array.from({ length: 25 }, (_, i) => ({
             number: i + (options.body.variables.after ? 200 : 100), author: { id: event.pull_request.user.node_id },

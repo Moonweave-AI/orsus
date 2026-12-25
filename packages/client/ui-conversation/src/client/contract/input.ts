@@ -189,8 +189,8 @@ export interface InputTarget {
 
 /** Per-session input facade owned by the conversation wiring layer. */
 export interface SessionInput extends InputTarget {
-  /** Replace the whole draft with plain text, removing inline reference chips. */
-  setDraft(text: string): void
+  /** Replace the whole draft: plain text removes all chips, a snapshot keeps the ones it names. */
+  setDraft(text: DraftInput): void
   /** Append ordered browser-owned attachment ids; busy admission phases refuse. */
   addAttachments(ids: readonly DraftAttachmentId[]): boolean
   /** Remove one browser-owned attachment id; busy admission phases refuse. @returns whether the id was removed. */
@@ -218,6 +218,11 @@ export interface SessionInput extends InputTarget {
    * callers that took focus away from it (an overlay that held its own).
    */
   focus(): void
+  /**
+   * Open the native file dialog of the mounted composer.
+   * @returns false when no composer accepting files is mounted.
+   */
+  pickFiles(): boolean
   /** Input state store (InputZone currency + decorations read here). */
   readonly state: SnapshotStore<InputState>
 }
@@ -234,6 +239,14 @@ export interface SessionInputResolver {
    * @throws when binding is not the currently retained Session generation.
    */
   requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions): DraftInitializationResult
+  /**
+   * Observe an empty draft while the Host prepares another Session, because its message field stays usable in that time.
+   * @param binding - retained Session shown until the other one opens.
+   * @returns an action that moves text entered since into the given retained Session. The action returns false and
+   *   changes nothing when the draft was not empty before, nothing was entered, the text is being sent, or the target
+   *   already has a draft.
+   */
+  followDraft(binding: SessionBinding): (target: SessionBinding) => boolean
 }
 
 /** Initial draft for a target Session; attachments remain under their existing owner. */
@@ -262,8 +275,8 @@ export interface InputActions {
    * @returns false when the draft changed or submission locked the editor.
    */
   insertText(text: string, span: TokenSpan): boolean
-  /** Replace the whole draft with plain text, removing inline reference chips. */
-  setDraft(text: string): void
+  /** Replace the whole draft: plain text removes all chips, a snapshot keeps the ones it names. */
+  setDraft(text: DraftInput): void
   /** Write the current semantic document through the mounted persistence callback. */
   persistDraft(): void
   /** Append ordered browser-owned attachment ids; busy admission phases refuse. */

@@ -32,9 +32,9 @@ The Design Lab runs with `npm run dev` in `lab/`, on 127.0.0.1:5817; that server
 
 ## The product line and its names
 
-- The product is **Orsus** (renamed from Cantilune; the harness was earlier called DSH). Version `0.1.0-beta.1`. Packages are `@moonweaveai/orsus-*`. Environment variables are `ORSUS_*`. The CLI is `pnpm orsus`; there is no `pnpm dsh` script any more, although some docs still say it.
+- The product is **Orsus** (renamed from Orsus; the harness was earlier called Orsus). Version `0.1.0-beta.1`. Packages are `@moonweaveai/orsus-*`. Environment variables are `ORSUS_*`. The CLI is `pnpm orsus`; there is no `pnpm orsus` script any more, although some docs still say it.
 - Profiles are ordered stacks of `cordis.patch.yml` layers. Bundles live in `packages/bundle/*` (base, web-app, headless, sdk-app, sdk-minimal, acp-app).
-- The desktop app composes `web` bundles plus the organization layer `@moonweaveai/orsus-experimental-org-system-profile`, defined in `apps/desktop/src/project-manager.ts` (`DESKTOP_DEFAULT_BUNDLES`), unless `ORSUS_DESKTOP_MINIMAL=1`. The development build links that layer from `packages/experimental/org-system-profile` (`apps/desktop/scripts/dev.ts`). To ship a new plugin in the desktop app, add its row to `packages/experimental/org-system-profile/cordis.patch.yml` and its dependency to that package's manifest.
+- Both Web (`orsus web` / `PROFILE_TEMPLATES.web`) and the desktop app compose `@moonweaveai/orsus-base`, `@moonweaveai/orsus-web-app`, and the workspace layer `@moonweaveai/orsus-experimental-org-system-profile` (`WORKSPACE_BUNDLES` in `packages/boot/app-boot/src/profile.ts`); stored Web and Desktop profiles are completed with that layer automatically. The development build links that layer from `packages/experimental/org-system-profile` (`apps/desktop/scripts/dev.ts`). To ship a new plugin in the Web and Desktop composition, add its row to `packages/experimental/org-system-profile/cordis.patch.yml` and its dependency to that package's manifest.
 - Only profiles launch Node applications. No package binaries, demos or argv escapes (`docs/architecture.md#application-launch`).
 
 ## The orsusMem baseline you must protect
@@ -151,7 +151,7 @@ Chapter 04 has the detail. In short:
 
 Fix these in wave W0 or the first package that touches the file; they mislead every later step.
 
-1. The main checkout's `AGENTS.md` and some s2 docs say `pnpm dsh`, `DSH_*` or `CANTILUNE_API_KEY`. The s2 `package.json` has only `orsus`.
+1. The main checkout's `AGENTS.md` and some s2 docs say `pnpm orsus`, `ORSUS_*` or `CANTILUNE_API_KEY`. The s2 `package.json` has only `orsus`.
 2. `memory-system/docs/RUNBOOK_AND_ARCHITECTURE.md` says pipeline v8; the code says v9.
 3. `packages/experimental/memory-pipeline/README.md` lists different defaults from `src/config.ts`. Examples:
    - `max_parallel_windows`: 6 in the README, 8 in the code;

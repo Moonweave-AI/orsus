@@ -1,7 +1,7 @@
 /**
  * macOS app-region subtraction, asserted against dockkit.module.css on disk: an
  * embedder may pin the surface at the window's top edge (the right sidebar does),
- * so the strip row marks itself `data-window-drag` in markup (TabPanel) and ui-web
+ * so the strip marks itself `data-window-drag` in markup (TabPanel) and ui-web
  * base.css drags the row over its own box. Electron composes app-regions from
  * geometry in DOM order — every box that must stay usable subtracts itself from
  * that row. The divider must be listed explicitly: it is a plain div, so base.css's
@@ -35,11 +35,13 @@ describe('macOS app-region ownership', () => {
   it('subtracts the chip run, strip-end chrome, pane body, and divider, and declares no drag itself', () => {
     // The strip row's drag is the markup mark's job: a sheet that declares it
     // here would drag the same box twice and hide the row from the ownership gate.
-    expect(regionRules).toHaveLength(1)
+    // The one strip is above every pane, stacked or not, so nothing else subtracts.
+    expect(regionRules.map(([, value]) => value)).toEqual(['no-drag'])
 
-    const [selector, value] = regionRules[0]!
-    expect(value).toBe('no-drag')
-    for (const part of ['.stripTabs', '.stripChrome', '.paneBody', '.divider']) {
+    const [selector] = regionRules[0]!
+    // The chip run fills the row, so it stays draggable: ui-web base.css subtracts each chip and control by role.
+    expect(selector).not.toContain('.stripTabs')
+    for (const part of ['.stripChrome', '.paneBody', '.float', '.divider']) {
       expect(selector, part).toContain(`:global(html[data-platform='darwin']) ${part}`)
     }
   })

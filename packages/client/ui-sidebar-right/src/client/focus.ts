@@ -13,6 +13,22 @@ export interface SidebarRightTarget {
   readonly navigationRevision: number | undefined
 }
 
+/** Elements that name their pane: its body, a floating window, and its tabs, which stand in the shared strip outside the body. */
+const PANE_OWNER = '[data-dockkit-pane], [data-dockkit-float], [data-dockkit-pane-of]'
+
+/**
+ * Find the element that names the pane an element belongs to.
+ * @param element - element inside a pane body, a floating window or a tab strip.
+ * @returns the owner element and its pane, or undefined outside every pane.
+ */
+export function sidebarPaneOwner(
+  element: Element | null | undefined,
+): { readonly owner: HTMLElement; readonly paneId: PaneId } | undefined {
+  const owner = element?.closest<HTMLElement>(PANE_OWNER)
+  const paneId = owner?.dataset.dockkitPane ?? owner?.dataset.dockkitFloat ?? owner?.dataset.dockkitPaneOf
+  return owner === null || owner === undefined || paneId === undefined ? undefined : { owner, paneId: paneId as PaneId }
+}
+
 /**
  * Read pane and tab identity from live owner markup, including an embedding iframe.
  * @param element - focused or pointer-activated element in the product document.
@@ -30,9 +46,9 @@ export function sidebarTargetFromElement(
   if (element === null || !element.isConnected) return undefined
   const owner = element.closest<HTMLElement>('[data-sidebar-right-session]')
   if (owner?.dataset.sidebarRightSession !== sessionId) return undefined
-  const container = element.closest<HTMLElement>('[data-dockkit-pane], [data-dockkit-float]')
-  const paneId = (container?.dataset.dockkitPane ?? container?.dataset.dockkitFloat) as PaneId | undefined
-  if (paneId === undefined || container?.closest('[hidden], [aria-hidden="true"]') !== null) return undefined
+  const container = sidebarPaneOwner(element)
+  if (container === undefined || container.owner.closest('[hidden], [aria-hidden="true"]') !== null) return undefined
+  const { paneId } = container
   const pane = layout.nodes[paneId]
   if (pane?.kind !== 'pane' || (pane.host === 'dock' && !layout.expanded)) return undefined
   const tabElement = element.closest<HTMLElement>('[data-dockkit-tab], [data-sidebar-right-tab]')
@@ -82,22 +98,21 @@ export function observeSidebarFocus(document: Document): () => void {
     const moved = previous.occurrence === undefined ? undefined
       : [...document.querySelectorAll<HTMLElement>('[data-sidebar-right-occurrence]')]
         .find(marker => marker.dataset.sidebarRightOccurrence === previous.occurrence)
-        ?.closest<HTMLElement>('[data-dockkit-pane], [data-dockkit-float]')
-    const paneId = (moved?.dataset.dockkitPane ?? moved?.dataset.dockkitFloat) as PaneId | undefined
-    visibleSidebarPane(document, previous.sessionId, paneId ?? previous.paneId)?.focus({ preventScroll: true })
+    visibleSidebarPane(document, previous.sessionId, sidebarPaneOwner(moved)?.paneId ?? previous.paneId)?.focus({ preventScroll: true })
   })
   const capture = (): void => {
     removal.disconnect()
     focused = undefined
     const element = document.activeElement
-    const pane = element?.closest<HTMLElement>('[data-dockkit-pane], [data-dockkit-float]')
-    if (element === null || pane === undefined || pane === null) return
-    const owner = pane.closest<HTMLElement>('[data-sidebar-right-session]')
+    const pane = sidebarPaneOwner(element)
+    if (element === null || pane === undefined) return
+    const owner = pane.owner.closest<HTMLElement>('[data-sidebar-right-session]')
     const sessionId = owner?.dataset.sidebarRightSession as SessionId | undefined
-    const paneId = (pane.dataset.dockkitPane ?? pane.dataset.dockkitFloat) as PaneId | undefined
-    if (owner === null || sessionId === undefined || paneId === undefined) return
-    const tab = element.closest<HTMLElement>('[data-dockkit-tab]')
-      ?? pane.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], [data-dockkit-float-title]')
+    if (owner === null || sessionId === undefined) return
+    const { paneId } = pane
+    const tab = element.closest<HTMLElement>('[data-dockkit-tab]') ?? pane.owner.querySelector<HTMLElement>('[data-dockkit-float-title]')
+      ?? [...owner.querySelectorAll<HTMLElement>('[role="tab"][aria-selected="true"], [data-dockkit-tab-shown]')]
+        .find(chip => sidebarPaneOwner(chip)?.paneId === paneId)
     const marker = element.closest<HTMLElement>('[data-sidebar-right-occurrence]')
       ?? tab?.querySelector<HTMLElement>('[data-sidebar-right-occurrence]')
     focused = { element, sessionId, paneId, occurrence: marker?.dataset.sidebarRightOccurrence }
@@ -111,10 +126,13 @@ export function observeSidebarFocus(document: Document): () => void {
   const pointer = (event: PointerEvent): void => {
     const element = event.composedPath().find(value => value instanceof Element)
     if (!(element instanceof Element)) return
-    const pane = element.closest<HTMLElement>('[data-sidebar-right-session] [data-dockkit-pane], [data-sidebar-right-session] [data-dockkit-float]')
-    if (pane === null) { focused = undefined; removal.disconnect() }
+    const session = element.closest<HTMLElement>('[data-sidebar-right-session]')?.dataset.sidebarRightSession as SessionId | undefined
+    const found = session === undefined ? undefined : sidebarPaneOwner(element)
+    if (session === undefined || found === undefined) { focused = undefined; removal.disconnect(); return }
+    // The strip's empty area stands for the pane it belongs to; only the pane's own element takes focus.
+    const pane = found.owner.dataset.dockkitPaneOf === undefined ? found.owner : visibleSidebarPane(document, session, found.paneId)
     const control = element.closest('button, input, textarea, select, a, [contenteditable], [tabindex], iframe')
-    if (pane !== null && (control === null || control === pane)) {
+    if (pane !== undefined && (control === null || control === pane)) {
       pane.focus({ preventScroll: true })
     }
   }

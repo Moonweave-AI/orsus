@@ -151,72 +151,37 @@ describe('Editor', () => {
     )
     expect(container.querySelector('h1')?.textContent).toBe('Hello')
     expect(container.querySelector('iframe')?.getAttribute('srcdoc')).toBe('<p>Hi</p>')
-    expect(screen.getByRole('img', { name: 'c.png' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: t('peek.imageUnavailable') })).toBeTruthy()
+    expect(screen.getByText('c.png')).toBeTruthy()
     expect(container.querySelector('[aria-busy="true"]')).toBeTruthy()
   })
 })
 
 describe('dialogs', () => {
-  it('traps focus, submits on Cmd+Enter, tracks scroll edges and drops files', () => {
+  it('labels the shared dialog from the Files dictionary, submits on Cmd+Enter and drops files', () => {
     setup()
-    vi.useFakeTimers()
-    const onClose = vi.fn()
     const onSubmit = vi.fn()
     const onFiles = vi.fn()
     render(
       <FilesProvider t={t}>
-        <Dialog title="Test Dialog" description="Subtitle" size="md" onClose={onClose} onSubmit={onSubmit} onFiles={onFiles}
-          footer={<><button type="button">Cancel</button><button type="button">OK</button></>}>
+        <Dialog title="Test Dialog" description="Subtitle" size="md" onClose={vi.fn()} onSubmit={onSubmit} onFiles={onFiles}
+          footer={<button type="button">OK</button>}>
           <div><input aria-label="field" /></div>
         </Dialog>
       </FilesProvider>,
     )
     const dlg = screen.getByRole('dialog', { name: 'Test Dialog' })
-    fireEvent.click(dlg)
+    expect(screen.getByRole('button', { name: t('close') })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'field' }), { key: 'Enter', metaKey: true })
+    expect(onSubmit).toHaveBeenCalledOnce()
 
-    // Scroll edge measurement
-    const body = dlg.children[1] as HTMLDivElement
-    Object.defineProperty(body, 'scrollTop', { value: 10, configurable: true })
-    Object.defineProperty(body, 'clientHeight', { value: 100, configurable: true })
-    Object.defineProperty(body, 'scrollHeight', { value: 200, configurable: true })
-    fireEvent.scroll(body)
-    fireEvent.scroll(body)
-
-    // Focus trap forward, middle and backward
-    const buttons = dlg.querySelectorAll<HTMLElement>('button:not(:disabled),input')
-    buttons[0]!.focus()
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: false })
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(buttons[buttons.length - 1])
-    fireEvent.keyDown(document, { key: 'Tab', shiftKey: false })
-    expect(document.activeElement).toBe(buttons[0])
-    fireEvent.keyDown(document, { key: 'a' })
-
-    // Cmd+Enter and Ctrl+Enter submit
-    fireEvent.keyDown(document, { key: 'Enter', metaKey: true })
-    fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true })
-    expect(onSubmit).toHaveBeenCalledTimes(2)
-
-    // Drag and drop files
+    const body = dlg.querySelector('[data-dialog-part="body"]')!
     const dropped = new File(['abc'], 'a.md', { type: 'text/markdown' })
     const dt = makeDataTransfer({}, [dropped], ['Files'])
-    fireEvent.dragOver(dlg, { dataTransfer: dt })
+    fireEvent.dragOver(body, { dataTransfer: dt })
     expect(screen.getByText(t('dropToAttach'))).toBeTruthy()
-    fireEvent(dlg, new MouseEvent('dragleave', { bubbles: true, relatedTarget: dlg }))
-    fireEvent(dlg, new MouseEvent('dragleave', { bubbles: true, relatedTarget: document.body }))
-    expect(screen.queryByText(t('dropToAttach'))).toBeNull()
-    fireEvent.dragOver(dlg, { dataTransfer: dt })
-    fireEvent.drop(dlg, { dataTransfer: dt })
+    fireEvent.drop(body, { dataTransfer: dt })
     expect(onFiles).toHaveBeenCalledWith([dropped])
-
-    // Drag over without Files type & mousedown inside dialog (does not close)
-    fireEvent.dragOver(dlg, { dataTransfer: makeDataTransfer({}, [], ['text/plain']) })
-    fireEvent.mouseDown(dlg)
-
-    // Scrim click closes
-    fireEvent.mouseDown(dlg.parentElement!)
-    act(() => { vi.advanceTimersByTime(100) })
-    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('asks before discarding when dirty and handles dialogs without onClose or focusables', () => {

@@ -17,8 +17,8 @@ import type { SubprocessTerminalEnvironment, SubprocessTerminalHandle, Subproces
 export { ORSUS_ENV_PREFIX } from './types.ts'
 export type {
   CollectedOutput,
-  DshEnvironment,
-  DshEnvironmentKey,
+  OrsusEnvironment,
+  OrsusEnvironmentKey,
   SubprocessCollect,
   SubprocessCollectedOutputs,
   SubprocessHandle,
@@ -57,9 +57,9 @@ const PRESERVED_ORSUS_ENV = new Set(['ORSUS_BASE_URL', 'ORSUS_SEARCH_BASE_URL'])
  * harness identity never leaks implicitly (a deliberately forwarded
  * credential or current `ORSUS_*` fact goes through the spec's explicit `env`,
  * which merges after this scrub). Both scrubs match case-insensitively:
- * Windows environment names are case-insensitive, so a parent `dsh_*` entry
+ * Windows environment names are case-insensitive, so a parent `orsus_*` entry
  * would otherwise survive and read back as `$env:ORSUS_*` in the child;
- * deliberate lowercase `dsh_*` names on POSIX are implausible. Exported as a plain function so spawners
+ * deliberate lowercase `orsus_*` names on POSIX are implausible. Exported as a plain function so spawners
  * that cannot route through the service (node-pty backends, SDK-managed
  * transports) share the one scrub definition.
  *

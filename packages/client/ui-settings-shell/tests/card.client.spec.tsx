@@ -34,7 +34,8 @@ describe('ShellCard', () => {
   it('says the plugin is not loaded in place of its fields while its namespace is unavailable', () => {
     renderCard({ available: false })
 
-    expect(screen.getByRole('status').textContent).toBe(en.unavailable)
+    expect(screen.getByRole('heading', { name: en.unavailableTitle })).toBeTruthy()
+    expect(screen.getByText(en.unavailable)).toBeTruthy()
     expect(screen.queryByLabelText(en.timeoutMs)).toBeNull()
   })
 

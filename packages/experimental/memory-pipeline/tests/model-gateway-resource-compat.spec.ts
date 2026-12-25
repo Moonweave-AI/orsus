@@ -125,3 +125,25 @@ it('does not inject or double-count strict JSON Schema tokens for llama.cpp and 
   expect((plan?.available_user_tokens ?? 0) > 5_000).toBe(true)
   expect(bodies).toHaveLength(0)
 })
+
+it('asks the profile embedder and reranker, also without a deadline or a fixed space', async () => {
+  const addresses: string[] = []
+  const gateway = new ModelGateway({
+    profile: 'vllm_cluster',
+    credentials: modelFixtureCredentials,
+    enableCaching: false,
+    transport: {
+      fetchImpl: async (url) => {
+        addresses.push(url)
+        const data = url.endsWith('/embeddings') ? { embedding: new Array<number>(1024).fill(1) } : { score: 2 }
+        return new Response(JSON.stringify({ data: [{ index: 0, ...data }] }))
+      },
+    },
+  })
+  const adapter = createModelGatewayAdapter({ gateway })
+  const ranked = await adapter.rerank({ query: 'thermometer', candidates: [{ id: 'a', text: 'calibrated' }] })
+  expect(ranked.scores).toEqual([expect.objectContaining({ id: 'a', raw_logit: 2 })])
+  expect(addresses).toHaveLength(1)
+  const embedded = await adapter.embed({ role: 'query', texts: ['thermometer'], embedding_space_id: '' })
+  expect(embedded.vectors).toHaveLength(1)
+})

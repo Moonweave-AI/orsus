@@ -1,6 +1,7 @@
 /** Rich collapsible Memory Process Trace card rendered inside chat tool rows. */
 
 import { memo, type ReactElement } from 'react'
+import { ProgressTrack } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { MemoryToolKey } from '../../locales.ts'
 import { memoryForgetStatusKeys, memoryRecallCounts } from '../models/memory-process-model.ts'
@@ -49,13 +50,9 @@ function trustKey(trust: MemoryTraceTrust): MemoryToolKey {
   }
 }
 
-function clampPercent(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return 0
-  return Math.min(100, Math.round(value * 100))
-}
-
+/** A score between 0 and 1 reads as a percent; a score outside that range is written as recorded. */
 function formatScore(value: number): string {
-  return value.toFixed(2)
+  return value >= 0 && value <= 1 ? `${Math.round(value * 100)}%` : value.toFixed(2)
 }
 
 function ContradictionList({
@@ -113,9 +110,7 @@ function ScoreBreakdownItem({
               <span>{tm(stage.key)}</span>
               <span>{formatScore(stage.value)}</span>
             </div>
-            <div className={css.stageBar}>
-              <div className={css.stageFill} style={{ width: `${clampPercent(stage.value)}%` }} />
-            </div>
+            <ProgressTrack value={stage.value} label={tm(stage.key)} valueText={formatScore(stage.value)} />
           </div>
         ))}
       </div>
@@ -132,9 +127,6 @@ function ScoreBreakdownItem({
 export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: MemoryProcessCardProps): ReactElement {
   if (model.operation === 'recall') {
     const counts = memoryRecallCounts(model, tm)
-    const budgetPercent = model.tokenBudgetMax > 0
-      ? Math.min(100, Math.round((model.tokenBudgetUsed / model.tokenBudgetMax) * 100))
-      : 0
     return (
       <div className={css.card} data-memory-trace="recall" aria-label={tm('aria.traceCard')}>
         <div className={css.section}>
@@ -175,9 +167,11 @@ export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: 
                 {model.omitted > 0 ? ` · ${tm('metric.omitted', { count: model.omitted })}` : ''}
               </span>
             </div>
-            <div className={css.budgetTrack}>
-              <div className={css.budgetFill} style={{ width: `${budgetPercent}%` }} />
-            </div>
+            <ProgressTrack
+              value={model.tokenBudgetUsed / model.tokenBudgetMax}
+              label={tm('section.budget')}
+              valueText={tm('metric.tokens', { used: model.tokenBudgetUsed, max: model.tokenBudgetMax })}
+            />
           </div>
         )}
 

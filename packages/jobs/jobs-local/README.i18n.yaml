@@ -6,23 +6,23 @@
   en: 0abe764a4bc3e3db
   zh: 280ff3a1c1a8bc5c
 /moonweaveai-orsus-jobs-local:
-  en: baf51fb09c278194
-  zh: 5deb37a0398050e4
+  en: c70b942c36f30b14
+  zh: 3f698ff82a31a475
 /moonweaveai-orsus-jobs-local/summary:
-  en: b76227a7ed290b11
-  zh: 866fd04f48303a89
+  en: 90bf84b0a405f56f
+  zh: 3d92e86d302fa06c
 /moonweaveai-orsus-jobs-local/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-jobs-local/use-this-package:
-  en: e0e242161dda0c28
-  zh: 30c058b5a3d1cc56
+  en: 29adf2f9fa2e79de
+  zh: 38d142d73697805a
 /moonweaveai-orsus-jobs-local/use-this-package/when-to-choose-it:
   en: 17479310883edc0a
   zh: f1cea41c704dabe2
 /moonweaveai-orsus-jobs-local/use-this-package/minimal-configuration:
-  en: 6eb2dc599cbaecb2
-  zh: b16a2622a55072c0
+  en: 1a55acb00c6d61be
+  zh: d55743580b18209b
 /moonweaveai-orsus-jobs-local/use-this-package/what-each-owner-gets:
   en: 9aabf648ea675033
   zh: 2d846d4072aa077c
@@ -30,11 +30,11 @@
   en: 91dd372f742dcdb8
   zh: 58eeee0254d33cd1
 /moonweaveai-orsus-jobs-local/use-this-package/session-timing-records:
-  en: ae926795d8aaa88f
-  zh: 0e6ec0265eefccf7
+  en: e6abed871ee3a943
+  zh: a0fb3dcc77f35a7b
 /moonweaveai-orsus-jobs-local/use-this-package/what-can-go-wrong:
-  en: e1f4511c458dff3b
-  zh: bea247c2a365a646
+  en: 0a6bf7a85cb4d5d4
+  zh: e48480afbad2a8fe
 /moonweaveai-orsus-jobs-local/understand-the-implementation:
   en: f782557ca8da3138
   zh: e8f0082b9692cacc
@@ -48,17 +48,17 @@
   en: 2c53e11a60965985
   zh: 63adc1628c71e62e
 /moonweaveai-orsus-jobs-local/understand-the-implementation/admission-and-settlement:
-  en: b9634939c81b46cb
-  zh: a18f90caf7c61e87
+  en: 864f9b7511a8b77f
+  zh: 5670e4ceca9fb456
 /moonweaveai-orsus-jobs-local/understand-the-implementation/teardown:
   en: 49e8bd5e2c1f6ffd
   zh: ad3e1aa712fd59b3
 /moonweaveai-orsus-jobs-local/further-exploration:
-  en: bb0334d20bfb0b5f
-  zh: 1b02ec08f9618bef
+  en: 870f5c8613ffa7c3
+  zh: 5281a803c5515d7f
 /moonweaveai-orsus-jobs-local/model-experience:
-  en: 873ef364fc8d6f2f
-  zh: 4d0bb38a9c9639c0
+  en: 8acf4b343800653c
+  zh: f1bdcd3f540f18b0
 /moonweaveai-orsus-jobs-local/model-experience/kv-cache-effect:
   en: e290ccc9b3c92c08
   zh: d75d48f485447a74

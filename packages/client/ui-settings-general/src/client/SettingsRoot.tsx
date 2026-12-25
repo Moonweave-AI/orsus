@@ -4,9 +4,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
-  ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
-  IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular,
-  IconSettingsOutlineMedium, PageFrame, kit,
+  Button, ConnectionIndicator, EmptyState, Tooltip, focusWithoutRing, isBehindModal, useClosablePage, useModalLayer,
+  IconAppearanceOutlineRegular, IconCloseOutlineRegular, IconGlobeOutlineRegular, IconHistoryOutlineRegular,
+  IconKeyboardOutlineRegular, IconLanguageOutlineRegular, IconLockOutlineRegular, IconMonitorOutlineRegular,
+  IconNotificationOutlineRegular, PageFrame, conceptIcons, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ConnectionIndicatorState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
@@ -19,40 +20,34 @@ const RECOVERY_CONFIRMATION_MS = 2_000
 /** Minimum visible time for the connecting pill; shorter attempts read as flicker. */
 const CONNECTING_MIN_VISIBLE_MS = 800
 
-function LucideGlyph({ paths }: { readonly paths: readonly string[] }) {
-  return (
-    <svg className={css.navIcon} width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {paths.map(d => <path key={d} d={d} />)}
-    </svg>
-  )
-}
-
-const SECTION_GLYPHS: Readonly<Record<string, readonly string[]>> = {
-  account: ['M18 20a6 6 0 0 0-12 0', 'M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'],
-  appearance: ['M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z', 'M13.5 6.5h.01', 'M17.5 10.5h.01', 'M6.5 12.5h.01', 'M8.5 7.5h.01'],
-  language: ['m5 8 6 6', 'm4 14 6-6 2-3', 'M2 5h12', 'M7 2h1', 'm22 22-5-10-5 10', 'M14 18h6'],
-  notifications: ['M10.268 21a2 2 0 0 0 3.464 0', 'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'],
-  autonomy: ['M10.268 21a2 2 0 0 0 3.464 0', 'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'],
-  shortcuts: ['M10 8h.01', 'M12 12h.01', 'M14 8h.01', 'M16 12h.01', 'M18 8h.01', 'M6 8h.01', 'M7 16h10', 'M8 12h.01', 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'],
-  workspace: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M16 3.128a4 4 0 0 1 0 7.744', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'],
-  agents: ['M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z', 'm9 12 2 2 4-4'],
-  models: ['M12 20v2', 'M12 2v2', 'M17 20v2', 'M17 2v2', 'M2 12h2', 'M2 17h2', 'M2 7h2', 'M20 12h2', 'M20 17h2', 'M20 7h2', 'M7 20v2', 'M7 2v2', 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'M9 9h6v6H9z'],
-  'agent-loop': ['M12 18V5', 'M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4', 'M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5', 'M17.997 5.125a4 4 0 0 1 2.526 5.77', 'M18 18a4 4 0 0 0 2-7.464', 'M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517', 'M6 18a4 4 0 0 1-2-7.464', 'M6.003 5.125a4 4 0 0 0-2.526 5.77'],
-  shell: ['m7 11 2-2-2-2', 'M11 13h4', 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'],
-  'web-search': ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20', 'M2 12h20'],
-  'session-log': ['M16 14v2.2l1.6 1', 'M7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2', 'M16 10a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z'],
-  privacy: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z', 'M7 11V7a5 5 0 0 1 10 0v4'],
-  'computer-use': ['M3 4h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z', 'M8 20h8', 'M12 16v4'],
-  memory: ['M12 8c4.97 0 9-1.343 9-3s-4.03-3-9-3-9 1.343-9 3 4.03 3 9 3Z', 'M3 5v14c0 1.657 4.03 3 9 3s9-1.343 9-3V5', 'M3 12c0 1.657 4.03 3 9 3s9-1.343 9-3'],
+/** Nav icon by section id. */
+const SECTION_ICONS: Readonly<Record<string, typeof conceptIcons.settings>> = {
+  account: conceptIcons.person,
+  appearance: IconAppearanceOutlineRegular,
+  language: IconLanguageOutlineRegular,
+  notifications: IconNotificationOutlineRegular,
+  autonomy: IconNotificationOutlineRegular,
+  shortcuts: IconKeyboardOutlineRegular,
+  workspace: conceptIcons.team,
+  agents: conceptIcons.agent,
+  models: conceptIcons.model,
+  'agent-presets': conceptIcons.display,
+  'agent-loop': conceptIcons.refresh,
+  shell: conceptIcons.terminal,
+  'web-search': IconGlobeOutlineRegular,
+  'session-log': IconHistoryOutlineRegular,
+  privacy: IconLockOutlineRegular,
+  'archived-sessions': conceptIcons.archive,
+  'computer-use': IconMonitorOutlineRegular,
+  apps: conceptIcons.plugin,
+  memory: conceptIcons.memory,
+  'trusted-folders': conceptIcons.folder,
 }
 
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */
 function navIcon(id: string) {
-  const paths = SECTION_GLYPHS[id]
-  if (paths !== undefined) return <LucideGlyph paths={paths} />
-  if (id === 'agent-presets') return <IconAgentPresetOutlineMedium className={css.navIcon} size={16} />
-  if (id === 'archived-sessions') return <IconArchiveOutlineMedium className={css.navIcon} size={16} />
-  return <IconSettingsOutlineMedium className={css.navIcon} size={16} />
+  const Icon = SECTION_ICONS[id] ?? conceptIcons.settings
+  return <Icon className={css.navIcon} size={16} />
 }
 
 /**
@@ -76,8 +71,8 @@ type PreferenceGroup = keyof typeof preferenceGroups
 const personalOrder = ['account', 'appearance', 'language', 'notifications', 'autonomy', 'shortcuts', 'general']
 const workspaceOrder = [
   'workspace', 'agents', 'models', 'agent-presets', 'credentials',
-  'computer-use', 'memory',
   'agent-loop', 'shell', 'web-search', 'session-log', 'archived-sessions', 'privacy',
+  'computer-use', 'memory',
 ]
 const sectionOrder = [...personalOrder, ...workspaceOrder]
 type SettingsScope = 'personal' | 'workspace'
@@ -103,8 +98,16 @@ const subtitleKeys: Readonly<Record<string, SettingsKey>> = {
   'session-log': 'subtitle.session-log',
   'archived-sessions': 'subtitle.archived-sessions',
   privacy: 'subtitle.privacy',
+  'trusted-folders': 'subtitle.trusted-folders',
+  apps: 'subtitle.apps',
 }
 const emptyIds: readonly string[] = []
+/** The credentials address shows the credential list inside the Models section under its own title. */
+const credentialsHash = () => /^#\/settings\/credentials(?:[/?]|$)/i.test(window.location.hash)
+const subscribeHash = (listener: () => void) => {
+  window.addEventListener('hashchange', listener)
+  return () => { window.removeEventListener('hashchange', listener) }
+}
 const noIds = () => emptyIds
 const noName = () => null
 const idleSubscribe = () => () => {}
@@ -116,6 +119,13 @@ type PanelProps = {
   groupDescriptions: Pick<Record<PreferenceGroup, string>, 'appearance' | 'notifications'>
   scopeLabels: Record<SettingsScope, string>
   sectionsLabel: string
+  missing: {
+    readonly title: string
+    readonly heading: string
+    readonly body: string
+    readonly open: (name: string) => string
+  }
+  credentialsTitle: string
   subtitleOf: (id: string | undefined) => string | undefined
   rows: readonly SettingsSectionRow[]
   renderSlot: SettingsRootComponentProps['renderSlot']
@@ -138,7 +148,8 @@ function resolveGroups(
 }
 
 function SettingsPanel({
-  target, rows: sections, generalIds, groupLabels, groupDescriptions, scopeLabels, sectionsLabel, subtitleOf,
+  target, rows: sections, generalIds, groupLabels, groupDescriptions, scopeLabels, sectionsLabel, missing, subtitleOf,
+  credentialsTitle,
   renderSlot, activeId, onSelect, onClose,
 }: PanelProps) {
   const groups = resolveGroups(sections, generalIds, groupLabels)
@@ -150,30 +161,46 @@ function SettingsPanel({
     ...projected.filter(row => !sectionOrder.includes(row.id)),
   ] : projected
   const firstVisible = rows[0]?.id === 'privacy' ? sections.find(row => row.id === 'general')?.id ?? 'privacy' : rows[0]?.id
-  const active = rows.find(row => row.id === activeId)?.id ?? rows.find(row => row.id === 'account')?.id ?? firstVisible
+  // A requested section with no registration shows its own notice instead of another page.
+  const unavailable = activeId !== undefined && activeId !== 'account' && rows.length > 0
+    && !rows.some(row => row.id === activeId)
+  const fallback = rows.find(row => row.id === 'account') ?? rows.find(row => row.id === firstVisible)
+  const active = unavailable ? undefined
+    : rows.find(row => row.id === activeId)?.id ?? rows.find(row => row.id === 'account')?.id ?? firstVisible
   const group = groups.find(entry => entry.id === active)
   const groupedItems = new Set<string>(groups.flatMap(entry => [...entry.items]))
-  if (sections.some(row => row.id === 'shortcuts')) groupedItems.add('shortcuts')
   if (hasPrivacy) groupedItems.add('session-log-orsus')
   const generalItemIds = group?.items
     ?? ((target || hasPrivacy || groupedItems.size > 0) && active === 'general'
       ? generalIds.filter(id => !groupedItems.has(id))
       : undefined)
   const titleId = useId()
+  const credentials = useSyncExternalStore(subscribeHash, credentialsHash) && active === 'models'
 
   const panel = useRef<HTMLDivElement>(null)
   useModalLayer(panel, target === null, onClose)
+  useClosablePage(panel, target !== null, onClose)
   useLayoutEffect(() => {
-    if (target === null || panel.current === null || isBehindModal(panel.current)) return
-    const selected = panel.current.querySelector<HTMLElement>('[aria-current="page"]') ?? panel.current
+    const page = panel.current
+    if (target === null || page === null || isBehindModal(page)) return
+    const opener = document.activeElement
+    const selected = page.querySelector<HTMLElement>('[aria-current="page"]') ?? page
     focusWithoutRing(selected, { preventScroll: true })
+    return () => {
+      // The control that opened the page takes the focus back, unless the member has moved it elsewhere.
+      const focused = document.activeElement
+      if (!(opener instanceof HTMLElement) || !opener.isConnected) return
+      if (focused === null || focused === document.body || page.contains(focused)) focusWithoutRing(opener, { preventScroll: true })
+    }
   }, [target])
   useEffect(() => {
     if (target === null) return
     const onEscape = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return
       const source = event.target
-      if (source instanceof HTMLElement && (source.isContentEditable || source.matches('input, textarea, select'))) return
+      // Escape belongs to a field that holds text or an open list; a slider or a switch has no use for it.
+      if (source instanceof HTMLElement && (source.isContentEditable
+        || source.matches('input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, select'))) return
       onClose()
     }
     window.addEventListener('keydown', onEscape)
@@ -181,17 +208,27 @@ function SettingsPanel({
   }, [onClose, target])
 
   const closeButton = (
-    <button type="button" className={css.close} onClick={onClose}>
-      <IconCloseOutlineRegular size={14} />
+    <Button size="sm" className={css.close} onClick={onClose}>
+      <IconCloseOutlineRegular size={16} />
       <span className={css.hiddenLabel}>{renderSlot('settings.close', {})}</span>
-    </button>
+    </Button>
+  )
+  const sectionContent = (
+    <>
+      {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
+      {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-orsus') &&
+        renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-orsus'] }, { only: 'general' })}
+    </>
   )
   const body = (
     <>
       {target === null && (active === 'appearance' || active === 'notifications') && <p className={css.description}>{groupDescriptions[active]}</p>}
-      {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
-      {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-orsus') &&
-        renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-orsus'] }, { only: 'general' })}
+      {fallback !== undefined && unavailable && <div role="status">
+        <EmptyState compact={target === null} illustration="missing" title={missing.heading} body={missing.body} action={
+          <Button variant="primary" size="sm" onClick={() => { onSelect(fallback.id) }}>{missing.open(fallback.label)}</Button>
+        } />
+      </div>}
+      {active === 'privacy' ? <div className={css.privacyRows}>{sectionContent}</div> : sectionContent}
     </>
   )
   const mobileOptions = (['personal', 'workspace'] as const).flatMap(scope =>
@@ -207,11 +244,11 @@ function SettingsPanel({
     <div className={target ? css.pageLayout : css.overlay} data-section={active} role="presentation">
       {!target && <div className={css.mask} aria-hidden="true" onClick={onClose} />}
       <div ref={panel} tabIndex={-1} data-shortcut-modal={target ? undefined : 'settings'} data-section={active} className={target ? css.pagePanel : css.panel} role={target ? 'region' : 'dialog'} aria-modal={target ? undefined : true} aria-labelledby={titleId}>
-        {target !== null && active !== undefined && mobileOptions.length > 0 && (
+        {target !== null && mobileOptions.length > 0 && (
           <div className={css.mobilePicker}>
             <kit.SelectMenu
               ariaLabel={sectionsLabel}
-              value={active}
+              value={active ?? ''}
               onChange={onSelect}
               options={mobileOptions}
             />
@@ -260,8 +297,9 @@ function SettingsPanel({
             ? (
               <div className={css.pageScroll}>
                 <PageFrame
-                  title={rows.find(row => row.id === active)?.label ?? ''}
-                  {...(subtitleOf(active) === undefined ? {} : { subtitle: subtitleOf(active) })}
+                  title={unavailable ? missing.title
+                    : credentials ? credentialsTitle : rows.find(row => row.id === active)?.label ?? ''}
+                  {...(subtitleOf(active) === undefined ? {} : { subtitle: subtitleOf(credentials ? 'credentials' : active) })}
                   width="content"
                   {...(css.pageFrame === undefined ? {} : { className: css.pageFrame })}
                 >
@@ -451,6 +489,11 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
             workspace: activeSpaceName ? t('scope.space', { name: activeSpaceName }) : t('scope.workspace'),
           }}
           sectionsLabel={t('sections.label')}
+          missing={{
+            title: t('missing.title'), heading: t('missing.heading'), body: t('missing.body'),
+            open: name => t('missing.open', { name }),
+          }}
+          credentialsTitle={t('credentials.nav')}
           subtitleOf={(id) => {
             if (id === undefined) return undefined
             const key = subtitleKeys[id] ?? 'subtitle.default'
@@ -475,3 +518,6 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
     </>
   )
 }
+
+/** {@link SettingsRoot} with the outline of its buttons drawn inside them; the registered shell. */
+export const SettingsShell = SettingsRoot

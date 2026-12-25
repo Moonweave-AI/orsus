@@ -3,7 +3,7 @@
  * Targeted regression tests for Comms P1 fixes: permissions isolation, resident steps, SearchBar,
  * deep-links, scroll-to-latest, and readable titles.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
@@ -110,8 +110,11 @@ describe('ChannelPermissionsMenu per-agent isolation and grantAllowance (P1-03 &
     // Open menu
     fireEvent.click(screen.getByRole('button', { name: en['perm.buttonAria'] }))
 
-    // Select 'full' while focused on 'test role A' -> MUST mutate strictly 'agent-a'
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(sessionEn.modeFull) }))
+    // Select 'full' while focused on 'test role A' -> MUST mutate strictly 'agent-a' once confirmed
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${sessionEn.modeFull}`) }))
+    const dialog = screen.getByRole('dialog', { name: 'Give test role A Full access?' })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: sessionEn.fullAccessAcknowledge }))
+    fireEvent.click(within(dialog).getByRole('button', { name: sessionEn.fullAccessConfirm }))
     await waitFor(() => {
       expect(actFn).toHaveBeenCalledTimes(1)
     })
@@ -119,6 +122,7 @@ describe('ChannelPermissionsMenu per-agent isolation and grantAllowance (P1-03 &
 
     // Explicit bulk apply button -> mutates all 3 agents
     actFn.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: en['perm.buttonAria'] }))
     const applyAllLabel = en['perm.applyAll'].replace('{mode}', sessionEn.modeAuto)
     fireEvent.click(screen.getByRole('button', { name: applyAllLabel }))
     await waitFor(() => {
@@ -141,6 +145,59 @@ describe('ChannelPermissionsMenu per-agent isolation and grantAllowance (P1-03 &
     })
   })
 
+  it('closes after a lower mode, returns focus to the chip, and confirms Full access for one agent or all of them', async () => {
+    const agents = [
+      person('agent-a', 'Atlas', 'agent', { autonomy: 'full' }),
+      person('agent-b', 'Brook', 'agent', { autonomy: 'ask' }),
+    ]
+    const actFn = vi.fn<ActFn>(async () => ({ ok: true, value: null }) satisfies ActOutcome)
+    render(<ChannelPermissionsMenu agents={agents} allowances={[]} plugins={[]} t={t} sessionT={sessionT} act={actFn} />)
+    const chip = screen.getByRole('button', { name: en['perm.buttonAria'] })
+    expect(chip.textContent).toContain(en['perm.mixed'])
+
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${sessionEn.modeAsk}`) }))
+    expect(chip.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(chip)
+    await waitFor(() => { expect(actFn).toHaveBeenCalledWith('setAutonomy', { agent: 'agent-a', autonomy: 'ask' }) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    actFn.mockClear()
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${sessionEn.modeFull}`) }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(actFn).not.toHaveBeenCalled()
+
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('button', { name: en['perm.applyAll'].replace('{mode}', sessionEn.modeFull) }))
+    const all = screen.getByRole('dialog', { name: sessionEn.fullAccessConfirmChannelTitle })
+    expect(all.textContent).toContain(sessionEn.fullAccessConfirmChannelDesc)
+    fireEvent.click(within(all).getByText(sessionEn.fullAccessCancel, { selector: 'button' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(chip)
+    expect(actFn).not.toHaveBeenCalled()
+
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('tab', { name: 'Brook' }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${sessionEn.modeFull}`) }))
+    const one = screen.getByRole('dialog', { name: 'Give Brook Full access?' })
+    expect(one.textContent).toContain('All of Brook’s work will run without approval prompts')
+    fireEvent.click(within(one).getByText(sessionEn.fullAccessCancel, { selector: 'button' }))
+    expect(actFn).not.toHaveBeenCalled()
+
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('tab', { name: 'Atlas' }))
+    fireEvent.click(screen.getByRole('button', { name: en['perm.applyAll'].replace('{mode}', sessionEn.modeFull) }))
+    const again = screen.getByRole('dialog', { name: sessionEn.fullAccessConfirmChannelTitle })
+    fireEvent.click(within(again).getByRole('checkbox', { name: sessionEn.fullAccessAcknowledge }))
+    fireEvent.click(within(again).getByRole('button', { name: sessionEn.fullAccessConfirm }))
+    await waitFor(() => { expect(actFn).toHaveBeenCalledTimes(2) })
+    expect(actFn.mock.calls).toEqual([
+      ['setAutonomy', { agent: 'agent-a', autonomy: 'full' }],
+      ['setAutonomy', { agent: 'agent-b', autonomy: 'full' }],
+    ])
+  })
+
   it('resolves null agent autonomy from Space defaultAutonomy instead of hardcoded auto', () => {
     const agents = [person('agent-a', 'test role A', 'agent', { autonomy: null })]
     render(
@@ -155,7 +212,7 @@ describe('ChannelPermissionsMenu per-agent isolation and grantAllowance (P1-03 &
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: en['perm.buttonAria'] }))
-    const fullBtn = screen.getByRole('button', { name: new RegExp(sessionEn.modeFull) })
+    const fullBtn = screen.getByRole('button', { name: new RegExp(`^${sessionEn.modeFull}`) })
     expect(fullBtn.getAttribute('aria-pressed')).toBe('true')
   })
 })
@@ -181,12 +238,12 @@ describe('MessageSteps resident-* filtering (P1-02)', () => {
         group={group('g1', { sessionLinks: [{ sessionId: 'resident-agent-a-123', linkedAt: NOW, linkedBy: 'agent-a' }] })}
         messages={[residentOnly]}
         all={[residentOnly]}
-        needsDm={undefined}
+        needing={[]} onOpenNeed={vi.fn()}
         editing={undefined}
-        onOpenConv={vi.fn()}
         onSaveEdit={vi.fn()}
         onCancelEdit={vi.fn()}
         onReact={vi.fn()}
+        onQuote={vi.fn()}
         onThread={vi.fn()}
         onPin={vi.fn()}
         onEdit={vi.fn()}
@@ -205,12 +262,12 @@ describe('MessageSteps resident-* filtering (P1-02)', () => {
         group={group('g1')}
         messages={[realWorkSession]}
         all={[realWorkSession]}
-        needsDm={undefined}
+        needing={[]} onOpenNeed={vi.fn()}
         editing={undefined}
-        onOpenConv={vi.fn()}
         onSaveEdit={vi.fn()}
         onCancelEdit={vi.fn()}
         onReact={vi.fn()}
+        onQuote={vi.fn()}
         onThread={vi.fn()}
         onPin={vi.fn()}
         onEdit={vi.fn()}
@@ -224,8 +281,8 @@ describe('MessageSteps resident-* filtering (P1-02)', () => {
   })
 })
 
-describe('SearchBar opaque overlay, close button, and outside-click dismissal (P1-05)', () => {
-  it('closes on close button click and outside pointerdown without closing on inside interaction', () => {
+describe('SearchBar opaque overlay, Escape, and outside-click dismissal (P1-05)', () => {
+  it('closes on Escape and outside pointerdown without closing on inside interaction', () => {
     const people = [person('me', 'Chika', 'human'), person('agent-a', 'Atlas', 'agent')]
     const dir = createDirectory(people)
     const onClose = vi.fn()
@@ -250,8 +307,8 @@ describe('SearchBar opaque overlay, close button, and outside-click dismissal (P
     fireEvent.change(input, { target: { value: 'Alpha' } })
     expect(container.querySelector('[data-comms-search-results]')).toBeTruthy()
 
-    // Explicit close button
-    fireEvent.click(screen.getByRole('button', { name: en.close }))
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
 
     // Outside pointerdown
@@ -386,13 +443,13 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
         group={group('g1')}
         messages={[humanPrompt, agentReply]}
         all={[humanPrompt, agentReply]}
-        needsDm={undefined}
+        needing={[]} onOpenNeed={vi.fn()}
         editing={undefined}
-        onOpenConv={vi.fn()}
         onOpenWorkSession={onOpenWorkSession}
         onSaveEdit={vi.fn()}
         onCancelEdit={vi.fn()}
         onReact={vi.fn()}
+        onQuote={vi.fn()}
         onThread={vi.fn()}
         onPin={vi.fn()}
         onEdit={vi.fn()}
@@ -430,7 +487,7 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
     const box = screen.getByRole('textbox', { name: en.editMessage })
     fireEvent.change(box, { target: { value: 'Ping @At', selectionStart: 8 } })
     fireEvent.click(screen.getByRole('option', { name: /Atlas/ }))
-    fireEvent.click(screen.getByRole('button', { name: en.save }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.save}\\s*Ctrl\\+Enter$`) }))
     expect(onSave).toHaveBeenCalledWith('Ping [Atlas](orsus://agent/agent-a)')
   })
 
@@ -528,6 +585,8 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
       expect(Number.parseFloat(portal.style.left)).toBeGreaterThanOrEqual(8)
       expect(Number.parseFloat(portal.style.width)).toBeLessThanOrEqual(374)
       fireEvent.pointerDown(portal)
+      expect(document.body.querySelector('[data-popover-portal]')).not.toBeNull()
+      fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 })
       expect(document.body.querySelector('[data-popover-portal]')).not.toBeNull()
       fireEvent.keyDown(document, { key: 'Escape' })
       expect(document.body.querySelector('[data-popover-portal]')).toBeNull()

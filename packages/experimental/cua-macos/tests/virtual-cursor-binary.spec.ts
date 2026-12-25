@@ -24,7 +24,7 @@ describe('macOS VirtualCursorOverlay and release binary', () => {
     expect(mainSource).toContain('app.setActivationPolicy(.accessory)')
   })
 
-  it.skipIf(process.platform !== 'darwin')('ships the compiled release dsh-cua-native binary for the current macOS arch', async () => {
+  it.skipIf(process.platform !== 'darwin')('ships the compiled release orsus-cua-native binary for the current macOS arch', async () => {
     const arch = nativeHostArchitecture(process.platform, process.arch)
     const binPath = nativeExecutablePath(packageRoot, arch)
     await expect(access(binPath, constants.X_OK)).resolves.toBeUndefined()

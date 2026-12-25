@@ -7,61 +7,26 @@
 }
 
 .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: var(--dsw-radius-8, 8px);
-  background: transparent;
-  color: var(--dsw-text-2);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.chip:hover {
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-1);
+  gap: 6px;
 }
 
 .chip[aria-pressed='true'] {
-  background: color-mix(in srgb, #3b82f6 12%, transparent);
-  border-color: color-mix(in srgb, #3b82f6 30%, transparent);
-  color: #3b82f6;
-}
-
-.chip[aria-pressed='true']:hover {
-  background: color-mix(in srgb, #3b82f6 18%, transparent);
-}
-
-.chip:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, #3b82f6);
-  outline-offset: 2px;
+  background: var(--dsw-state-selected);
+  color: var(--dsw-text-1);
 }
 
 .dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: #3b82f6;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #3b82f6 22%, transparent);
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-accent);
   flex: none;
 }
 
 .badge {
-  font-family: var(--dsw-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
+  font-size: var(--dsw-font-size-12);
   font-variant-numeric: tabular-nums;
-  padding: 0 5px;
-  border-radius: var(--dsw-radius-6, 6px);
-  background: color-mix(in srgb, #3b82f6 16%, transparent);
-  color: #3b82f6;
+  color: var(--dsw-text-3);
 }
 
 .popover {
@@ -70,10 +35,9 @@
   left: 0;
   z-index: 140;
   width: 288px;
-  padding: 4px;
-  border-radius: var(--dsw-radius-16, 16px);
-  background: color-mix(in srgb, var(--dsw-bg-surface) 92%, var(--dsw-text-1, #000000) 8%);
-  box-shadow: 0 0 0 1px var(--dsw-border-default, rgba(128, 128, 144, 0.24)), 0 12px 32px rgba(0, 0, 0, 0.18);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-elevated);
+  box-shadow: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), var(--dsw-shadow-popover);
 }
 
 .card {
@@ -81,9 +45,6 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: var(--dsw-radius-12, 12px);
-  background: var(--dsw-bg-raised);
-  box-shadow: 0 0 0 1px var(--dsw-border-subtle, rgba(128, 128, 144, 0.16));
 }
 
 .head {
@@ -97,43 +58,22 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   font-weight: 600;
-  letter-spacing: -0.01em;
   color: var(--dsw-text-1);
-}
-
-.toggleBtn {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--dsw-radius-6, 6px);
-  border: 1px solid var(--dsw-border-default, rgba(128, 128, 144, 0.25));
-  background: transparent;
-  color: var(--dsw-text-2);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.toggleBtnOn {
-  background: color-mix(in srgb, #3b82f6 14%, transparent);
-  border-color: color-mix(in srgb, #3b82f6 34%, transparent);
-  color: #3b82f6;
 }
 
 .sub {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-text-3);
 }
 
 .sectionLabel {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
   color: var(--dsw-text-3);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 
 .crewList {
@@ -150,13 +90,12 @@
   gap: 8px;
   width: 100%;
   padding: 6px 8px;
-  border-radius: var(--dsw-radius-8, 8px);
-  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-6);
+  border: 0;
   background: transparent;
   color: var(--dsw-text-1);
   text-align: left;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
 }
 
 .crewOption:hover {
@@ -164,8 +103,7 @@
 }
 
 .crewOptionActive {
-  background: color-mix(in srgb, #3b82f6 10%, transparent);
-  border-color: color-mix(in srgb, #3b82f6 28%, transparent);
+  background: var(--dsw-state-selected);
 }
 
 .crewMeta {
@@ -176,7 +114,7 @@
 }
 
 .crewName {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   font-weight: 500;
   color: var(--dsw-text-1);
   overflow: hidden;
@@ -185,7 +123,7 @@
 }
 
 .crewRole {
-  font-size: 11px;
+  font-size: var(--dsw-font-size-11);
   color: var(--dsw-text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -196,8 +134,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  corner-shape: round;
-  background: #3b82f6;
+  background: var(--dsw-accent);
   flex: none;
 }
 
@@ -209,18 +146,8 @@
   padding: 6px 8px 3px;
 }
 
-.footLink {
-  border: 0;
-  background: transparent;
-  color: var(--dsw-text-2);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 3px 6px;
-  border-radius: var(--dsw-radius-6, 6px);
-  cursor: pointer;
-}
-
-.footLink:hover {
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-1);
+/* In a narrow window the crew popover spans the input card instead of hanging from the button. */
+@media (max-width: 650px) {
+  .wrap { position: static; }
+  .popover { inset-inline: 0; width: min(100%, 320px); margin-inline: auto; }
 }

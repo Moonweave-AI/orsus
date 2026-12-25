@@ -88,12 +88,12 @@ describe('TaskMenu', () => {
     expect(screen.getByRole('menu').classList.contains('extra')).toBe(true)
     expect(screen.getByText('trigger').parentElement?.classList.contains('wrapper')).toBe(true)
     // Only the selected row carries the trailing check.
-    expect(screen.getByRole('menuitem', { name: 'Alpha' }).querySelectorAll('svg')).toHaveLength(1)
-    expect(screen.getByRole('menuitem', { name: 'Alpha' }).className).toMatch(/selected/)
-    expect(screen.getByRole('menuitem', { name: 'Create' }).querySelectorAll('svg')).toHaveLength(1)
-    expect(screen.getByRole('menuitem', { name: 'Create' }).className).not.toMatch(/selected/)
-    expect(screen.getByRole('menuitem', { name: 'Delete' }).querySelectorAll('svg')).toHaveLength(0)
-    expect(screen.getByRole('menuitem', { name: 'Delete' }).className).toMatch(/danger/)
+    expect(screen.getByRole('menuitemradio', { name: 'Alpha' }).querySelectorAll('svg')).toHaveLength(1)
+    expect(screen.getByRole('menuitemradio', { name: 'Alpha' }).className).toMatch(/selected/)
+    expect(screen.getByRole('menuitemradio', { name: 'Create' }).querySelectorAll('svg')).toHaveLength(1)
+    expect(screen.getByRole('menuitemradio', { name: 'Create' }).className).not.toMatch(/selected/)
+    expect(screen.getByRole('menuitemradio', { name: 'Delete' }).querySelectorAll('svg')).toHaveLength(0)
+    expect(screen.getByRole('menuitemradio', { name: 'Delete' }).className).toMatch(/danger/)
   })
 
   it('aligns an in-place list to the anchor\'s end edge', () => {

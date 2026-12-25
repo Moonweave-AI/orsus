@@ -1,0 +1,12 @@
+{
+  "client/ui-primitives/src/ds/Avatar.module.css": [
+    ".human: background: oklch(0.93 0.04 var(--dsw-av-hue))",
+    ".human: color: oklch(0.42 0.09 var(--dsw-av-hue))",
+    ":global(body[data-ds-dark-theme]) .human: background: oklch(0.31 0.055 var(--dsw-av-hue))",
+    ":global(body[data-ds-dark-theme]) .human: color: oklch(0.84 0.09 var(--dsw-av-hue))"
+  ],
+  "experimental/client-ui-files/src/client/files.module.css": [
+    "iframe.fl-frame: background: #fff",
+    ".fl-peek-iframe: background: #fff"
+  ]
+}

@@ -6,32 +6,32 @@
   en: 83e748b077469aac
   zh: f858d23ea8c1c6ba
 /moonweaveai-orsus-tool-pwsh:
-  en: 4c16905b1d2721ef
-  zh: b75b7843797cf2ba
+  en: 8e269084756b2acb
+  zh: ae9d9123649d0476
 /moonweaveai-orsus-tool-pwsh/summary:
-  en: 0409994296cbc744
-  zh: cacb4a7467fc31a8
+  en: 902009d857198752
+  zh: 882a64b2f2d7c912
 /moonweaveai-orsus-tool-pwsh/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-tool-pwsh/use-this-package:
-  en: 873b8b99a2018ed7
-  zh: c4481ffd20168071
+  en: 5e6ee357fdec4043
+  zh: 7bffdd048d3876b9
 /moonweaveai-orsus-tool-pwsh/use-this-package/when-to-choose-it:
-  en: d274c33ae8a646f8
-  zh: 99e3e64e61735e50
+  en: 6c28004a1b7f3605
+  zh: 45e52090e55a7eb4
 /moonweaveai-orsus-tool-pwsh/use-this-package/minimal-configuration:
-  en: 02738f35b978e7bf
-  zh: bb2c7325c30cf46a
+  en: 5bf77673092d3c7a
+  zh: fa2ea45326e2a9ce
 /moonweaveai-orsus-tool-pwsh/use-this-package/running-a-command:
-  en: 80195c9b61b29737
-  zh: 0a187f3f52814b90
+  en: 628b310182aaed72
+  zh: fa649fcc295518df
 /moonweaveai-orsus-tool-pwsh/use-this-package/foreground-commands-as-jobs:
   en: 4a487e48ef146846
   zh: 0a34dc49bffb03af
 /moonweaveai-orsus-tool-pwsh/use-this-package/windows-specific-sandbox-behavior:
-  en: 3cd97185c1a9ef3b
-  zh: 6ad43b0a63573cef
+  en: 172ee1f0d24fe9c1
+  zh: 9cf8087e0f607a31
 /moonweaveai-orsus-tool-pwsh/use-this-package/what-can-go-wrong:
   en: ea8db582e6d827e1
   zh: 2438312b9ecb098a
@@ -39,17 +39,17 @@
   en: 165313776a851b51
   zh: 828f48807036aff0
 /moonweaveai-orsus-tool-pwsh/understand-the-implementation/design-philosophy:
-  en: 86a8ad5203f7e239
-  zh: 056c0d6d6ca5f36a
+  en: ff362e22b323a240
+  zh: 015efd1120d0464a
 /moonweaveai-orsus-tool-pwsh/understand-the-implementation/source-map:
   en: aa2adb29a0f27fcd
   zh: 612829167064acd1
 /moonweaveai-orsus-tool-pwsh/understand-the-implementation/rendering-and-exit-markers:
-  en: facd01af9a403fec
-  zh: 7a943dac19a01c39
+  en: e80095b3a3340710
+  zh: 322a1b64894d0e25
 /moonweaveai-orsus-tool-pwsh/further-exploration:
-  en: d047649bdcb1129f
-  zh: 5c1bb247fc1a3714
+  en: 41df5a0fdd28dfb1
+  zh: 282f16d28795ceb2
 /moonweaveai-orsus-tool-pwsh/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -72,8 +72,8 @@
   en: 3039bc5e7a796b21
   zh: 6b7a9eaf69c9ea53
 /moonweaveai-orsus-tool-pwsh/model-experience/tool-schemas/what-the-model-sees:
-  en: bc2f38dc0b6465c6
-  zh: 19ea4ec0d5923d2a
+  en: 071185262533467b
+  zh: eb4bd066f3c232a8
 /moonweaveai-orsus-tool-pwsh/model-experience/tool-schemas/token-effect:
   en: 97cce067584eadff
   zh: 54b1f5cd5899e7f3
@@ -117,8 +117,8 @@
   en: f5d5f97a153f7c70
   zh: 31911b4f3506d6c8
 /moonweaveai-orsus-tool-pwsh/known-limitations-and-deferred-work:
-  en: 86552e62940e4f10
-  zh: 279630a080da9b81
+  en: e7b12ae4bf1e60e6
+  zh: a652d095075ddd3f
 /moonweaveai-orsus-tool-pwsh/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

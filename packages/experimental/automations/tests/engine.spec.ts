@@ -550,6 +550,9 @@ describe('data actions', () => {
     expect(h.engine.list('space-2').map(rule => rule.id)).toEqual([pageRule2.id, spaceRule2.id])
     expect(h.engine.list(SCOPE).map(rule => rule.id)).toEqual([pageRule1.id])
     expect(h.engine.list('db-2').map(rule => rule.id)).toEqual([pageRule2.id])
+    // A page rule names the Space whose members manage it.
+    expect(h.engine.get(pageRule1.id)?.spaceId).toBe('space-1')
+    expect(h.engine.get(spaceRule1.id)?.spaceId).toBeUndefined()
   })
 
   it('bounds repeated firing for one record with a loop guard that expires', async () => {
@@ -564,16 +567,19 @@ describe('data actions', () => {
     expect(h.space.executed).toHaveLength(3)
   })
 
-  it('applies the loop guard per record and per rule, and not to events without a record', async () => {
+  it('applies the loop guard per record and per rule, and pauses a rule flooded by outside events without a record', async () => {
     const h = await bootEngine({ maxFiresPerRecordInWindow: 1 })
     await createRule(h)
     h.space.records.set('r2', record('r2'))
     expect(firstRun(await h.engine.ingest(event({ pageId: 'r1' }))).outcome).toBe('succeeded')
     expect(firstRun(await h.engine.ingest(event({ pageId: 'r2' }))).outcome).toBe('succeeded')
-    await createRule(h, { trigger: { kind: 'webhook', hook: 'h' }, actions: [{ kind: 'create-record', title: 'T', recordKind: 'content' }] })
+    const hookRule = await createRule(h, { trigger: { kind: 'webhook', hook: 'h' }, actions: [{ kind: 'create-record', title: 'T', recordKind: 'content' }] })
     const hook = { kind: 'webhook', pageId: undefined, data: { hook: 'h' } } as const
-    expect(await h.engine.ingest(event(hook))).toHaveLength(1)
-    expect(await h.engine.ingest(event(hook))).toHaveLength(1)
+    expect(firstRun(await h.engine.ingest(event(hook))).outcome).toBe('succeeded')
+    expect(firstRun(await h.engine.ingest(event(hook))).outcome).toBe('skipped')
+    expect(h.engine.get(hookRule.id)).toMatchObject({ enabled: false })
+    expect(h.engine.get(hookRule.id)?.unavailable).toContain('paused automatically')
+    expect(await h.engine.ingest(event(hook))).toEqual([])
   })
 
   it('serializes runs of one scope in arrival order', async () => {
@@ -633,6 +639,73 @@ describe('notify and agent actions', () => {
     expect(failed.receipts[0]).toMatchObject({ status: 'failed', detail: 'inbox closed' })
   })
 
+  describe('an agent that is busy', () => {
+    const busy = { eventId: '' as never, decision: 'dropped', reason: 'concurrency-limit' } as const
+    const takes = {
+      eventId: '' as never, decision: 'activated', residentId: ResidentId('alice'), dutyId: 'd' as never, topicKey: 't' as never, sessionId: 's' as never,
+    } as const
+    const stored = (h: Awaited<ReturnType<typeof bootEngine>>, id: string) => h.runDomain.table('runs').get(id as never)
+
+    it('gets the request as soon as it is free, while other rules go on', async () => {
+      const h = await bootEngine()
+      h.duties.decide = () => busy
+      const asks = await createRule(h, { actions: [ask] })
+      await createRule(h, { name: 'other' })
+      const [waiting, other] = await h.engine.ingest(event({ id: 'e1' }))
+      expect(waiting).toMatchObject({ ruleId: asks.id, outcome: 'running', receipts: [{ status: 'deferred', detail: 'agent-busy' }] })
+      expect(waiting).not.toHaveProperty('finishedAt')
+      expect(other?.outcome).toBe('succeeded')
+      await h.clock.advance(20_000)
+      expect(h.duties.events).toHaveLength(2)
+      expect(stored(h, waiting!.id)?.outcome).toBe('running')
+      h.duties.decide = () => takes
+      await h.clock.advance(20_000)
+      expect(stored(h, waiting!.id)).toMatchObject({
+        outcome: 'succeeded', finishedAt: START.getTime() + 40_000, receipts: [{ status: 'delivered', detail: 'activated', sessionId: 's' }],
+      })
+      await h.clock.advance(60_000)
+      expect(h.duties.events).toHaveLength(3)
+      expect(h.reported).toEqual([])
+    })
+
+    it('is asked for the configured time only, and not at all without one', async () => {
+      const h = await bootEngine({ agentWaitMinutes: 1 })
+      h.duties.decide = () => busy
+      await createRule(h, { actions: [ask] })
+      const run = firstRun(await h.engine.ingest(event({ id: 'e1' })))
+      for (let i = 0; i < 4; i += 1) await h.clock.advance(20_000)
+      expect(stored(h, run.id)).toMatchObject({ outcome: 'failed', receipts: [{ status: 'dropped', detail: 'concurrency-limit' }] })
+      expect(h.duties.events).toHaveLength(4)
+
+      const never = await bootEngine({ agentWaitMinutes: 0 })
+      never.duties.decide = () => busy
+      await createRule(never, { actions: [ask] })
+      expect(firstRun(await never.engine.ingest(event()))).toMatchObject({ outcome: 'failed', receipts: [{ status: 'dropped' }] })
+    })
+
+    it('is no longer asked after the rule changed, a newer run took over, or the service closed', async () => {
+      const h = await bootEngine()
+      h.duties.decide = () => busy
+      const rule = await createRule(h, { actions: [ask], overlap: 'cancel' })
+      const first = firstRun(await h.engine.ingest(event({ id: 'e1' })))
+      const second = firstRun(await h.engine.ingest(event({ id: 'e2' })))
+      await h.clock.advance(20_000)
+      expect(stored(h, first.id)).toMatchObject({ outcome: 'cancelled', reason: 'cancelled by a newer run (overlap policy)' })
+      expect(stored(h, second.id)?.outcome).toBe('running')
+      await h.engine.update(rule.id, { name: 'renamed' }, { principal: ada })
+      await h.clock.advance(20_000)
+      expect(stored(h, second.id)).toMatchObject({ outcome: 'cancelled', reason: 'the rule changed while the agent was busy' })
+
+      const third = firstRun(await h.engine.ingest(event({ id: 'e3' })))
+      await h.engine.close()
+      expect(stored(h, third.id)?.outcome).toBe('running')
+      await h.engine.recover()
+      expect(stored(h, third.id)).toMatchObject({
+        outcome: 'failed', reason: 'interrupted by a restart before the run finished', receipts: [{ status: 'dropped', detail: 'concurrency-limit' }],
+      })
+    })
+  })
+
   it('delivers an automation trigger to the resident and maps each admission decision', async () => {
     const h = await bootEngine()
     await createRule(h, { actions: [ask] })
@@ -657,7 +730,7 @@ describe('notify and agent actions', () => {
     h.duties.decide = () => ({ ...base, decision: 'dropped', reason: 'cooldown' })
     const dropped = firstRun(await h.engine.ingest(event()))
     expect(dropped.receipts[0]).toMatchObject({ status: 'dropped', detail: 'cooldown' })
-    expect(dropped.outcome).toBe('succeeded')
+    expect(dropped.outcome).toBe('failed')
     h.duties.decide = () => Promise.reject(new Error('duty service down'))
     expect(firstRun(await h.engine.ingest(event())).receipts[0]).toMatchObject({ status: 'failed', detail: 'duty service down' })
   })
@@ -1368,7 +1441,13 @@ describe('timers and restart', () => {
       id: AutomationRunId('id-0:crashed'), ruleId: AutomationId('id-0'), ruleRevision: 1, eventId: 'crashed', eventKind: 'record.created',
       startedAt: START.getTime(), outcome: 'running', receipts: [],
     })
-    first.inbox.items.set('inbox-1', { ...first.inbox.items.get('inbox-1')!, state: 'approved' })
+    const pending = first.inbox.items.get('inbox-1')
+    if (pending === undefined) throw new Error('missing inbox-1')
+    first.inbox.items.set('inbox-1', {
+      ...pending,
+      state: 'approved',
+      decision: { verdict: 'approved', scope: 'once', by: { kind: 'human', principal: ada }, at: START.getTime() },
+    })
     first.engine.registerExecutor('http', okExecutor(first))
     await first.engine.recover()
     const crashed = first.runDomain.table('runs').get(AutomationRunId('id-0:crashed'))
@@ -1377,6 +1456,51 @@ describe('timers and restart', () => {
     expect(crashed?.finishedAt).toBe(START.getTime())
     expect(first.runDomain.table('runs').get(AutomationRunId('id-0:asked'))).toMatchObject({ outcome: 'succeeded' })
     expect(first.executors.calls).toHaveLength(1)
+  })
+
+  it('waits after a restart until the policy and the target of an approved action are there', async () => {
+    let ready = false
+    let connected = false
+    const h = await bootEngine({ autonomy: { ready: () => ready, decide: () => ({ outcome: ready ? 'allow' : 'approval' }) } })
+    h.engine.registerExecutor('http', { ...okExecutor(h), connected: () => connected })
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event())
+    h.inbox.settle('inbox-1', 'approved')
+    await h.engine.recover()
+    h.engine.arm()
+    ready = true
+    await h.clock.advance(60_000)
+    expect(h.executors.calls).toEqual([])
+    expect(h.engine.runs()[0]?.outcome).toBe('pending-approval')
+    connected = true
+    await h.clock.advance(60_000)
+    await vi.waitFor(() => { expect(h.engine.runs()[0]?.outcome).toBe('succeeded') })
+    expect(h.executors.calls).toHaveLength(1)
+    await h.engine.close()
+  })
+
+  it('starts although one stored approval cannot be settled, and settles the others', async () => {
+    const failure = new Error('policy broke')
+    let calls = 0
+    const h = await bootEngine({
+      autonomy: {
+        decide: ({ freshApproval }) => {
+          if (!freshApproval) return { outcome: 'approval' }
+          calls += 1
+          if (calls === 1) throw failure
+          return { outcome: 'allow' }
+        },
+      },
+    })
+    h.engine.registerExecutor('http', okExecutor(h))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event({ id: 'first' }))
+    await h.engine.ingest(event({ id: 'second' }))
+    h.inbox.settle('inbox-1', 'approved')
+    h.inbox.settle('inbox-2', 'approved')
+    await h.engine.recover()
+    expect(h.reported).toEqual([failure])
+    expect(h.executors.calls).toHaveLength(1)
   })
 
   it('processes an approval made after its row was scanned during startup recovery', async () => {
@@ -1900,5 +2024,44 @@ describe('a failed run whose rule was deleted', () => {
     expect(h.inbox.alerts[0]?.body).toContain('http')
     expect(h.inbox.alerts[0]?.body).not.toContain('failed')
     await h.engine.close()
+  })
+})
+
+describe('the zone of a schedule created without one', () => {
+  const daily = { kind: 'schedule', weekly: { days: [1], minute: 540 } } as const
+  const editor = { principal: ada, approveExternal: false }
+
+  it('stores the configured Host zone and keeps the rule in it when the timing is replaced', async () => {
+    const h = await bootEngine({ scheduleTimeZone: 'Asia/Shanghai' })
+    const rule = await createRule(h, { trigger: daily })
+    expect(rule.trigger).toEqual({ ...daily, utcOffsetMinutes: 0, timeZone: 'Asia/Shanghai' })
+    const later = { ...daily, weekly: { days: [2], minute: 600 } }
+    expect((await h.engine.update(rule.id, { trigger: later }, editor)).trigger).toEqual({ ...later, utcOffsetMinutes: 0, timeZone: 'Asia/Shanghai' })
+  })
+
+  it('keeps a stated zone or offset', async () => {
+    const h = await bootEngine({ scheduleTimeZone: 'Asia/Shanghai' })
+    const zoned = { ...daily, utcOffsetMinutes: 0, timeZone: 'Europe/Paris' }
+    const offset = { ...daily, utcOffsetMinutes: -300 }
+    expect((await createRule(h, { trigger: zoned })).trigger).toEqual(zoned)
+    expect((await createRule(h, { trigger: offset })).trigger).toEqual(offset)
+  })
+
+  it('reads a stated offset of zero as UTC, on create and on replacement', async () => {
+    const h = await bootEngine({ scheduleTimeZone: 'Asia/Shanghai' })
+    const utc = { ...daily, utcOffsetMinutes: 0 }
+    const rule = await createRule(h, { trigger: utc })
+    expect(rule.trigger).toEqual(utc)
+    const local = await createRule(h, { trigger: daily })
+    expect((await h.engine.update(local.id, { trigger: utc }, editor)).trigger).toEqual(utc)
+  })
+
+  it('leaves a rule saved without a zone alone until its timing is edited', async () => {
+    const media = new MemoryStorageMedia()
+    const h = await bootEngine({ media, scheduleTimeZone: 'UTC' })
+    const rule = await createRule(h, { trigger: { kind: 'schedule', everyMinutes: 60 } })
+    const renamed = await h.engine.update(rule.id, { name: 'Renamed' }, editor)
+    expect(renamed.trigger).toEqual(rule.trigger)
+    expect((await h.engine.update(rule.id, { trigger: daily }, editor)).trigger).toEqual({ ...daily, utcOffsetMinutes: 0, timeZone: 'UTC' })
   })
 })

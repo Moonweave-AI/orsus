@@ -6,7 +6,7 @@ import { ToolCallId, createAssistantMessage, createToolResultMessage, createUser
 import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { launchWebScaffold, seedSession, watchConsole, type WebScaffold } from './scaffold.ts'
-import { expandTurnProcesses, newEnglishPage, saveFailureShot } from './support.ts'
+import { expandTurnProcesses, newEnglishPage, saveFailureShot, expandSidebarGroup } from './support.ts'
 
 const LONG_LINE = 'source_columns_'.repeat(80)
 const OFFSETS = [999, 99_999]
@@ -78,8 +78,8 @@ describe('web e2e: code-card layout', () => {
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.locator('[role="treeitem"]').first().click()
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(page.locator('[data-row-key] > [role="button"]').first())
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     await page.getByText('CODE_LAYOUT_DONE', { exact: true }).waitFor()
     await expandTurnProcesses(page)
     for (const row of await page.locator('[data-variant="read"], [data-variant="edit"]').all()) {
@@ -137,6 +137,7 @@ describe('web e2e: code-card layout', () => {
         return {
           overflow: element.scrollWidth - element.clientWidth,
           fills: rows.map(row => ({
+            sign: getComputedStyle(row, '::before').content.replaceAll('"', '').trim(),
             width: row.getBoundingClientRect().width, right: row.getBoundingClientRect().right,
             fill: getComputedStyle(row).backgroundColor, marker: getComputedStyle(row).boxShadow,
           })),
@@ -149,7 +150,10 @@ describe('web e2e: code-card layout', () => {
       for (const row of result.fills) {
         expect(row.width).toBeGreaterThanOrEqual(result.scrollWidth - 1)
         expect(row.right).toBeGreaterThanOrEqual(result.right - 1)
-        expect(row.fill).toMatch(dark ? /0\.12\)$/ : /0\.08\)$/)
+        const added = row.sign === '+'
+        expect(row.fill).toBe(dark
+          ? added ? 'rgb(24, 52, 34)' : 'rgb(74, 34, 32)'
+          : added ? 'rgb(224, 242, 229)' : 'rgb(253, 234, 232)')
         expect(row.marker).toContain('inset')
       }
     }

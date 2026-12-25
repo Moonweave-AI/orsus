@@ -374,16 +374,26 @@ function normalizeCustomVenues(values: readonly VenueTemplateInput[]): readonly 
   return resolved
 }
 
-function normalizeRelativeDir(field: string, raw: string): string {
-  const trimmed = raw.trim()
+/**
+ * Check that a trimmed path is a clean workspace-relative path: non-empty, `/`-separated, not absolute, with no
+ * backslash, NUL, empty, `.`, or `..` segment.
+ * @param trimmed - path with surrounding whitespace already removed.
+ * @returns whether the path is clean.
+ */
+export function isCleanRelativePath(trimmed: string): boolean {
   const segments = trimmed.split('/')
-  if (
+  return !(
     trimmed.length === 0
     || trimmed.startsWith('/')
     || trimmed.includes('\\')
     || trimmed.includes('\0')
     || segments.some(segment => segment === '' || segment === '.' || segment === '..')
-  ) {
+  )
+}
+
+function normalizeRelativeDir(field: string, raw: string): string {
+  const trimmed = raw.trim()
+  if (!isCleanRelativePath(trimmed)) {
     throw configInvalid(`${field} must be a clean workspace-relative directory path`)
   }
   return trimmed

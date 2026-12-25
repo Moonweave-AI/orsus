@@ -10,6 +10,10 @@ import {
 import { LIST_ROW_HEIGHT, listWindow } from './window.ts'
 import css from './ListView.module.css'
 import { useViewportHeight } from '../client/viewport-height.ts'
+import { Button, Checkbox, EmptyState, isComposingKey, Select } from '@moonweaveai/orsus-client-ui-primitives'
+
+/** Select id of the empty choice. */
+const NONE = '$none'
 
 /** Saves one cell value; resolves to false when the value was not saved. */
 export type ListCellSaver = (pageId: string, propertyId: string, text: string, expectedText: string | null) => Promise<boolean>
@@ -128,42 +132,40 @@ function ListBody({ view, properties, rows, values, onOpen, members = NO_MEMBERS
     '--list-row': `${LIST_ROW_HEIGHT}px`,
   }
   const closeChooser = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') setChooser(false)
+    if (event.key === 'Escape' && !isComposingKey(event)) setChooser(false)
   }
 
   return (
     <section className={css.list} aria-label={t('list.label')} style={style}>
       <div className={css.toolbar} onKeyDown={closeChooser}>
-        <label className={css.field}>
+        <div className={css.field}>
           <span>{t('list.groupBy')}</span>
-          <select
-            className={css.select}
-            value={groupBy ?? ''}
-            onChange={(event) => { setGroupBy(event.target.value === '' ? null : event.target.value) }}
-          >
-            <option value="">{t('list.groupNone')}</option>
-            {available.map(column => <option key={column.id} value={column.id}>{columnLabel(column)}</option>)}
-          </select>
-        </label>
+          <Select
+            ariaLabel={t('list.groupBy')}
+            placeholder={t('list.groupNone')}
+            value={groupBy ?? NONE}
+            options={[{ id: NONE, label: t('list.groupNone') }, ...available.map(column => ({ id: column.id, label: columnLabel(column) }))]}
+            onChange={(id) => { setGroupBy(id === NONE ? null : id) }}
+          />
+        </div>
         <div className={css.chooser}>
-          <button type="button" className={css.button} aria-expanded={chooser} onClick={() => { setChooser(open => !open) }}>
+          <Button size="sm" aria-expanded={chooser} onClick={() => { setChooser(open => !open) }}>
             {t('list.columns')}
-          </button>
+          </Button>
           {chooser
             ? (
               <fieldset className={css.panel}>
                 <legend>{t('list.columnsChooser')}</legend>
                 {available.map(column => (
-                  <label key={column.id} className={css.choice}>
-                    <input
-                      type="checkbox"
-                      checked={shown.includes(column)}
-                      onChange={(event) => {
-                        setColumns(current => event.target.checked ? [...current, column.id] : current.filter(item => item !== column.id))
-                      }}
-                    />
-                    <span>{columnLabel(column)}</span>
-                  </label>
+                  <Checkbox
+                    key={column.id}
+                    className={css.choice}
+                    label={columnLabel(column)}
+                    checked={shown.includes(column)}
+                    onChange={(checked) => {
+                      setColumns(current => checked ? [...current, column.id] : current.filter(item => item !== column.id))
+                    }}
+                  />
                 ))}
               </fieldset>
             )
@@ -175,12 +177,16 @@ function ListBody({ view, properties, rows, values, onOpen, members = NO_MEMBERS
         ? (
           <div className={css.notice} role="alert">
             <span>{t('list.saveFailed')}</span>
-            <button type="button" className={css.button} onClick={() => { setFailed(false) }}>{t('list.saveDismiss')}</button>
+            <Button size="xs" onClick={() => { setFailed(false) }}>{t('list.saveDismiss')}</Button>
           </div>
         )
         : null}
       {items.length === 0
-        ? <p className={css.empty} role="status">{t('list.empty')}</p>
+        ? (
+          <div role="status">
+            <EmptyState compact illustration="tasks" title={t('list.emptyTitle')} body={t('list.empty')} />
+          </div>
+        )
         : (
           <div ref={setScroller} className={css.scroller} onScroll={(event) => { setScrollTop(event.currentTarget.scrollTop) }}>
             <div role="treegrid" className={css.grid} aria-label={t('list.label')} aria-rowcount={items.length + 1} aria-colcount={shown.length + 1}>
@@ -290,15 +296,14 @@ function ListCell({ row, column, context, label, choicesOf, busy, title, t, onCh
   const text = cellText(row, property, context)
   if (onChange === undefined || !isEditable(property)) return <span className={css.text}>{text}</span>
   return (
-    <select
-      className={css.select}
-      value={text}
+    <Select
+      className={css.cellSelect}
+      ariaLabel={t('list.cellChange', { column: property.name, name: title })}
+      placeholder={t('list.noValue')}
+      value={text === '' ? NONE : text}
       disabled={busy}
-      aria-label={t('list.cellChange', { column: property.name, name: title })}
-      onChange={(event) => { onChange(property, event.target.value) }}
-    >
-      <option value="">{t('list.noValue')}</option>
-      {choicesOf(property).map(choice => <option key={choice} value={choice}>{choice}</option>)}
-    </select>
+      options={[{ id: NONE, label: t('list.noValue') }, ...choicesOf(property).map(choice => ({ id: choice, label: choice }))]}
+      onChange={(id) => { onChange(property, id === NONE ? '' : id) }}
+    />
   )
 }

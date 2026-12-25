@@ -130,6 +130,12 @@ export interface Shortcuts {
    */
   closeWindow(): Promise<void>
   /**
+   * Take keyboard input from a second window that shows application content; its document dispatches the same commands.
+   * @param extra - window that application content is rendered into.
+   * @returns disposer releasing its listeners.
+   */
+  attachWindow(extra: Window): () => void
+  /**
    * Register a command; duplicate ids and overlapping default bindings throw.
    * @param command - feature-owned labels, defaults, and target resolver.
    * @returns disposer removing the binding and catalog entry.

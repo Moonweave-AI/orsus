@@ -98,7 +98,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
   const apiCalls: string[] = []
 
   beforeAll(async () => {
-    sidecarRoot = await mkdtemp(join(tmpdir(), 'dsh-web-subagent-interrupt-ui-'))
+    sidecarRoot = await mkdtemp(join(tmpdir(), 'orsus-web-subagent-interrupt-ui-'))
     const readyFile = join(sidecarRoot, 'hang-ready')
     rearmedReadyFile = join(sidecarRoot, 'hang-rearmed-ready')
     // The child claims this whole-script replacement: the offline and online
@@ -171,7 +171,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    await page.getByRole('button', { name: /1 subagent/ }).waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: '1 subagent running', exact: true }).waitFor({ timeout: 15_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     expect(scaffold.ctx.agents.get(childId)?.status).toBe('running')
   }, 120_000)
@@ -209,7 +209,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
       await page.reload({ waitUntil: 'load' })
       await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       acknowledgeReloadConnectionLoss(tripwire, warningStart)
-      await page.getByRole('button', { name: /1 subagent/ }).click()
+      await page.getByRole('button', { name: '1 subagent running', exact: true }).click()
       await page.getByRole('treeitem', { name: new RegExp(LABEL) }).click()
       const input = page.getByRole('textbox', {
         name: 'Parent session offline; sending is unavailable but you can still stop the run',
@@ -218,10 +218,10 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
       await page.getByText(/^Explain event sourcing in one sentence\.Your parent agent id is /)
         .waitFor({ timeout: 15_000 })
       expect(await input.isDisabled()).toBe(true)
-      const stop = page.getByRole('button', { name: 'Stop generating' })
+      const stop = page.getByRole('button', { name: 'Stop', exact: true })
       expect(await stop.count()).toBe(1)
       expect(await stop.isEnabled()).toBe(true)
-      const send = page.getByRole('button', { name: 'Send message' })
+      const send = page.getByRole('button', { name: 'Send', exact: true })
       expect(await send.count()).toBe(1)
       expect(await send.isDisabled()).toBe(true)
       // Keep the continuable Activation resident after this first abort. The
@@ -281,7 +281,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     await page.getByRole('navigation', { name: 'Session hierarchy' })
       .getByRole('button').first().click()
-    await page.getByRole('button', { name: /1 subagent/ }).click()
+    await page.getByRole('button', { name: '1 subagent running', exact: true }).click()
     await page.getByRole('treeitem', { name: new RegExp(LABEL) }).click()
     // A live continuable child advertises the ordinary steer-all gesture, so
     // that placeholder is the composer's accessible name in this window. It
@@ -340,7 +340,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     )
 
     const aborted = waitForAbortedTurn(scaffold, childId)
-    const stop = page.getByRole('button', { name: 'Stop generating' })
+    const stop = page.getByRole('button', { name: 'Stop', exact: true })
     expect(await stop.count()).toBe(1)
     const interruptResponse = page.waitForResponse(response =>
       new URL(response.url()).pathname === '/api/subagents/interruptByParent')
@@ -359,7 +359,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     expect(child).toBeDefined()
     expect(child!.inbox.nextTurn).toHaveLength(3)
     expect(child!.session.snapshotEvents().filter(event => event.type === 'turn/start')).toHaveLength(2)
-    await page.getByRole('button', { name: 'Send message' }).waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Send', exact: true }).waitFor({ timeout: 15_000 })
 
     // Only the waking send resumes the parked queue, FIFO, to settlement.
     await input.fill(WAKING)
@@ -387,7 +387,9 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
       ? imageMessage.data.content.find(block => block.type === 'image')
       : undefined
     expect(image?.type === 'image' && image.attachment.name).toBe('child-followup.png')
-    expect(JSON.stringify(events)).not.toContain('base64')
+    // The system prompt may name base64 as a file encoding; image bytes stay out of the whole log.
+    expect(JSON.stringify(events)).not.toContain(Buffer.from(imageBytes).toString('base64'))
+    expect(JSON.stringify(events.filter(event => event.type === 'user/message'))).not.toContain('base64')
     await page.locator('[class*="userRow"] img').first().waitFor()
     const turnEndKinds = events
       .filter(event => event.type === 'turn/end')

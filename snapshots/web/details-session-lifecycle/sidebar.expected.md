@@ -9,17 +9,17 @@
     1000
   ],
   "columns": [
-    280,
-    644,
-    756
+    284,
+    980,
+    416
   ],
-  "columnTransition": "all",
+  "columnTransition": "none",
   "expanded": true,
   "mode": "push",
-  "panelContentWidth": 756,
-  "panelOuterWidth": 756,
+  "panelContentWidth": 408,
+  "panelOuterWidth": 408,
   "coversViewport": false,
-  "resizeHandleWidth": 8,
+  "resizeHandleWidth": 7,
   "expandedDirectories": [],
   "panes": [
     {
@@ -28,10 +28,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -40,7 +36,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -48,7 +44,7 @@
 }
 ```
 
-## A manual fullscreen: underlying columns retained
+## A expanded: Conversation column at 368px
 
 ```json
 {
@@ -57,16 +53,16 @@
     1000
   ],
   "columns": [
-    280,
-    644,
-    756
+    284,
+    368,
+    1028
   ],
   "columnTransition": "none",
   "expanded": true,
-  "mode": "fullscreen",
-  "panelContentWidth": 1680,
-  "panelOuterWidth": 1680,
-  "coversViewport": true,
+  "mode": "push",
+  "panelContentWidth": 1020,
+  "panelOuterWidth": 1020,
+  "coversViewport": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -76,10 +72,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -88,7 +80,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -96,7 +88,7 @@
 }
 ```
 
-## A closed with manual fullscreen retained
+## A closed with the expanded mode retained
 
 ```json
 {
@@ -105,13 +97,13 @@
     1000
   ],
   "columns": [
-    280,
-    1400,
+    284,
+    1396,
     0
   ],
   "columnTransition": "none",
   "expanded": false,
-  "mode": "fullscreen",
+  "mode": "push",
   "panelContentWidth": 0,
   "panelOuterWidth": 0,
   "coversViewport": false,
@@ -124,10 +116,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -136,7 +124,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -153,11 +141,11 @@
     1000
   ],
   "columns": [
-    280,
-    1400,
+    284,
+    1396,
     0
   ],
-  "columnTransition": "all",
+  "columnTransition": "none",
   "expanded": false,
   "mode": "push",
   "panelContentWidth": 0,
@@ -165,6 +153,7 @@
   "coversViewport": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [
+    ".orsus-home",
     "workspace"
   ],
   "panes": [
@@ -181,7 +170,7 @@
 }
 ```
 
-## A restored: manual fullscreen, tabs, and panes
+## A restored: expanded mode, tabs, and panes
 
 ```json
 {
@@ -190,16 +179,16 @@
     1000
   ],
   "columns": [
-    280,
-    644,
-    756
+    284,
+    368,
+    1028
   ],
   "columnTransition": "none",
   "expanded": true,
-  "mode": "fullscreen",
-  "panelContentWidth": 1680,
-  "panelOuterWidth": 1680,
-  "coversViewport": true,
+  "mode": "push",
+  "panelContentWidth": 1020,
+  "panelOuterWidth": 1020,
+  "coversViewport": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -209,10 +198,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -221,7 +206,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -238,18 +223,20 @@
     1000
   ],
   "columns": [
-    280,
-    644,
-    756
+    284,
+    980,
+    416
   ],
-  "columnTransition": "all",
+  "columnTransition": "none",
   "expanded": true,
   "mode": "push",
-  "panelContentWidth": 756,
-  "panelOuterWidth": 756,
+  "panelContentWidth": 408,
+  "panelOuterWidth": 408,
   "coversViewport": false,
-  "resizeHandleWidth": 8,
-  "expandedDirectories": [],
+  "resizeHandleWidth": 7,
+  "expandedDirectories": [
+    ".orsus-home"
+  ],
   "panes": [
     {
       "active": true,
@@ -273,17 +260,17 @@
     1000
   ],
   "columns": [
-    280,
-    644,
-    756
+    284,
+    980,
+    416
   ],
-  "columnTransition": "all",
+  "columnTransition": "none",
   "expanded": true,
   "mode": "push",
-  "panelContentWidth": 756,
-  "panelOuterWidth": 756,
+  "panelContentWidth": 408,
+  "panelOuterWidth": 408,
   "coversViewport": false,
-  "resizeHandleWidth": 8,
+  "resizeHandleWidth": 7,
   "expandedDirectories": [],
   "panes": [
     {
@@ -292,10 +279,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -304,7 +287,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -312,7 +295,7 @@
 }
 ```
 
-## A capacity-closed: wide left preference protected
+## A narrow column: panel under the Conversation
 
 ```json
 {
@@ -325,11 +308,11 @@
     604,
     0
   ],
-  "columnTransition": "all",
-  "expanded": false,
-  "mode": "push",
-  "panelContentWidth": 0,
-  "panelOuterWidth": 0,
+  "columnTransition": "none",
+  "expanded": true,
+  "mode": "bottom",
+  "panelContentWidth": 596,
+  "panelOuterWidth": 596,
   "coversViewport": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
@@ -340,10 +323,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -352,7 +331,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -360,7 +339,7 @@
 }
 ```
 
-## A widened: remains closed
+## A widened: panel beside the Conversation
 
 ```json
 {
@@ -370,16 +349,16 @@
   ],
   "columns": [
     420,
-    1260,
-    0
+    844,
+    416
   ],
-  "columnTransition": "all",
-  "expanded": false,
+  "columnTransition": "none",
+  "expanded": true,
   "mode": "push",
-  "panelContentWidth": 0,
-  "panelOuterWidth": 0,
+  "panelContentWidth": 408,
+  "panelOuterWidth": 408,
   "coversViewport": false,
-  "resizeHandleWidth": 0,
+  "resizeHandleWidth": 7,
   "expandedDirectories": [],
   "panes": [
     {
@@ -388,10 +367,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -400,7 +375,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -408,25 +383,25 @@
 }
 ```
 
-## A automatic fullscreen at 767px
+## A bottom row at 390px
 
 ```json
 {
   "viewport": [
-    767,
+    390,
     1000
   ],
   "columns": [
-    56,
-    711,
+    0,
+    390,
     0
   ],
   "columnTransition": "none",
   "expanded": true,
-  "mode": "fullscreen",
-  "panelContentWidth": 767,
-  "panelOuterWidth": 767,
-  "coversViewport": true,
+  "mode": "bottom",
+  "panelContentWidth": 374,
+  "panelOuterWidth": 374,
+  "coversViewport": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -436,10 +411,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -448,7 +419,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }
@@ -456,7 +427,7 @@
 }
 ```
 
-## A automatic fullscreen exited: widening does not reopen
+## A closed under the Conversation: widening does not reopen
 
 ```json
 {
@@ -469,7 +440,7 @@
     1260,
     0
   ],
-  "columnTransition": "all",
+  "columnTransition": "none",
   "expanded": false,
   "mode": "push",
   "panelContentWidth": 0,
@@ -484,10 +455,6 @@
         {
           "title": "Files",
           "selected": true
-        },
-        {
-          "title": "Start",
-          "selected": false
         }
       ]
     },
@@ -496,7 +463,7 @@
       "tabs": [
         {
           "title": "Files",
-          "selected": true
+          "selected": false
         }
       ]
     }

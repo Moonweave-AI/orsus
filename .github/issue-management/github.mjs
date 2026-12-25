@@ -6,6 +6,32 @@ import config from './config.json' with { type: 'json' }
 
 const API_VERSION = '2026-03-10'
 
+/**
+ * Name the configured repository as `owner/name`, the one identity behind every REST path and GraphQL repository read.
+ * @returns {string} Repository full name.
+ */
+export function repositoryName() {
+  return `${config.repository.owner}/${config.repository.name}`
+}
+
+/**
+ * Build a REST path inside the configured repository.
+ * @param {string} suffix Path after `/repos/<owner>/<name>`, starting with `/`.
+ * @returns {string} API path.
+ */
+export function repositoryPath(suffix) {
+  return `/repos/${repositoryName()}${suffix}`
+}
+
+/**
+ * Return the configured Project; Project reads and writes fail closed while `config.project` is null.
+ * @returns {{owner: string, number: number, title: string}} Project owner login, number, and title.
+ */
+export function configuredProject() {
+  if (config.project === null) throw new Error('config.project 未配置：Project 读取与写入不可用')
+  return config.project
+}
+
 function token() {
   const value = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
   if (!value) throw new Error('GH_TOKEN 或 GITHUB_TOKEN 未设置')
@@ -30,7 +56,7 @@ export async function api(path, options = {}) {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${token()}`,
       'X-GitHub-Api-Version': API_VERSION,
-      'User-Agent': 'dsh-issue-policy',
+      'User-Agent': 'orsus-issue-policy',
       ...options.headers,
     },
   })
@@ -69,7 +95,7 @@ export async function graphql(query, variables) {
  * @returns {Promise<object|null>} Issue snapshot, or null when the number identifies a pull request.
  */
 export async function issueSnapshot(number, status = undefined) {
-  const issue = await api(`/repos/${config.organization}/${config.repository}/issues/${number}`)
+  const issue = await api(repositoryPath(`/issues/${number}`))
   if (issue.pull_request) return null
   const context = await projectContext(number)
   return {
@@ -92,10 +118,12 @@ export async function issueSnapshot(number, status = undefined) {
  * @returns {Promise<object>} Project, Issue, fields, optional item, and status actor; never writes.
  */
 export async function projectContext(number, includeStatusActor = false, includeStartDate = false) {
+  const configured = configuredProject()
   const data = await graphql(
     `query(
-      $organization: String!
-      $repository: String!
+      $projectOwner: String!
+      $repositoryOwner: String!
+      $repositoryName: String!
       $number: Int!
       $project: Int!
       $includeStatusActor: Boolean!
@@ -103,7 +131,7 @@ export async function projectContext(number, includeStatusActor = false, include
       $priorityField: String!
       $startDateField: String!
     ) {
-      organization(login: $organization) {
+      organization(login: $projectOwner) {
         projectV2(number: $project) {
           id
           title
@@ -126,7 +154,7 @@ export async function projectContext(number, includeStatusActor = false, include
           }
         }
       }
-      repository(owner: $organization, name: $repository) {
+      repository(owner: $repositoryOwner, name: $repositoryName) {
         issue(number: $number) {
           id
           timelineItems(last: 100, itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT])
@@ -159,10 +187,11 @@ export async function projectContext(number, includeStatusActor = false, include
       }
     }`,
     {
-      organization: config.organization,
-      repository: config.repository,
+      projectOwner: configured.owner,
+      repositoryOwner: config.repository.owner,
+      repositoryName: config.repository.name,
       number,
-      project: config.projectNumber,
+      project: configured.number,
       includeStatusActor,
       includeStartDate,
       priorityField: config.priorityField,
@@ -171,7 +200,7 @@ export async function projectContext(number, includeStatusActor = false, include
   )
   const project = data.organization?.projectV2
   const issue = data.repository?.issue
-  if (!project || project.title !== config.projectTitle) throw new Error('目标 Project 不存在或标题不匹配')
+  if (!project || project.title !== configured.title) throw new Error('目标 Project 不存在或标题不匹配')
   if (!issue) throw new Error(`#${number} 不存在`)
   const statusField = project.fields.nodes.find((field) => field?.name === 'Status')
   if (!statusField) throw new Error('Project 缺少 Status 字段')

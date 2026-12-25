@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-shell-env` provides the trusted `ORSUS_*` environment that every model shell call — bash or pwsh — runs with: built-in facts such as `ORSUS_HOME`, `ORSUS_SHELL=1`, the agent's `ORSUS_SESSION_ID`, and the launched profile's `ORSUS_PROFILE` and `ORSUS_PROFILE_DIR`. Plugin authors can register their own facts with declared keys, collected per execution and disposed with their plugin; duplicate ownership or undeclared runtime keys fail loudly instead of silently overwriting. The registry changes nothing else the model sees — the shell tools own their own schemas and prompts. Choose it in any composition that mounts a model shell tool; configuration only picks the Harness home directory.
+`orsus-shell-env` provides the trusted `ORSUS_*` environment that every model shell call — bash or pwsh — runs with: built-in facts such as `ORSUS_HOME`, `ORSUS_SHELL=1`, the agent's `ORSUS_SESSION_ID`, and the launched profile's `ORSUS_PROFILE` and `ORSUS_PROFILE_DIR`. Plugin authors can register their own facts with declared keys, collected per execution and disposed with their plugin; duplicate ownership or undeclared runtime keys fail loudly instead of silently overwriting. The registry changes nothing else the model sees — the shell tools own their own schemas and prompts. Choose it in any composition that mounts a model shell tool; configuration only picks the Harness home directory.
 
 ## Table of Contents
 
@@ -25,11 +25,11 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Load this plugin in any composition that mounts a model shell tool (`dsh-tool-bash` or `dsh-tool-pwsh`): each foreground or background shell call then runs with a freshly collected managed environment instead of whatever `ORSUS_*` values the process inherited.
+Load this plugin in any composition that mounts a model shell tool (`orsus-tool-bash` or `orsus-tool-pwsh`): each foreground or background shell call then runs with a freshly collected managed environment instead of whatever `ORSUS_*` values the process inherited.
 
 ### What every shell call receives
 
-Every call receives `ORSUS_HOME` (the absolute Harness home), `ORSUS_SHELL=1`, and, for agent calls, `ORSUS_SESSION_ID` (the calling session's id). When the launcher provided a profile context, every call also receives `ORSUS_PROFILE` (the profile name) and `ORSUS_PROFILE_DIR` (its absolute directory; its `node_modules` holds only profile-installed packages, while the harness's own bundles resolve from the dsh installation); compositions booted without a profile omit both.
+Every call receives `ORSUS_HOME` (the absolute Harness home), `ORSUS_SHELL=1`, and, for agent calls, `ORSUS_SESSION_ID` (the calling session's id). When the launcher provided a profile context, every call also receives `ORSUS_PROFILE` (the profile name) and `ORSUS_PROFILE_DIR` (its absolute directory; its `node_modules` holds only profile-installed packages, while the harness's own bundles resolve from the orsus installation); compositions booted without a profile omit both.
 
 ### Adding your own environment facts
 
@@ -54,17 +54,17 @@ Contributors must declare every key they return; returning an undeclared or non-
 
 ### Choosing the Harness home
 
-The single config field picks the home directory exposed as `ORSUS_HOME`; the default resolution order is the `dshHome` config, then ambient `$ORSUS_HOME`, then `~/.dsh`.
+The single config field picks the home directory exposed as `ORSUS_HOME`; the default resolution order is the `orsusHome` config, then ambient `$ORSUS_HOME`, then `~/.orsus`.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `dshHome` | `$ORSUS_HOME`, then `~/.dsh` | Absolute Harness home exposed as `ORSUS_HOME` |
+| `orsusHome` | `$ORSUS_HOME`, then `~/.orsus` | Absolute Harness home exposed as `ORSUS_HOME` |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-shell-env) is the exhaustive source for every accepted field and its JSDoc.
 
 ### What can go wrong
 
-Two contributors declaring the same key, or a contributor claiming a reserved built-in (`ORSUS_HOME`, `ORSUS_SHELL`, `ORSUS_SESSION_ID`, `ORSUS_PROFILE`, `ORSUS_PROFILE_DIR`), fails plugin load loudly. A `ORSUS_*` key must be all-caps with underscores (for example `ORSUS_REGION`), and a missing description fails registration.
+Two contributors declaring the same key, or a contributor claiming a reserved built-in (`ORSUS_HOME`, `ORSUS_SHELL`, `ORSUS_SESSION_ID`, `ORSUS_PROFILE`, `ORSUS_PROFILE_DIR`), fails plugin load loudly. An `ORSUS_*` key must be all-caps with underscores (for example `ORSUS_REGION`), and a missing description fails registration.
 
 -----
 
@@ -90,7 +90,7 @@ This section explains the design decisions behind the registry and points at the
 
 ### Collection
 
-`collect(execution)` starts from the built-ins, adds the session id when the execution carries an agent, then merges each registered contributor's resolved values sorted by contributor name. The result is a frozen, key-sorted snapshot passed through `ShellExecRequest.dshEnv`. `list()` enumerates declarations without running resolvers, so it cannot reflect execution-dependent values.
+`collect(execution)` starts from the built-ins, adds the session id when the execution carries an agent, then merges each registered contributor's resolved values sorted by contributor name. The result is a frozen, key-sorted snapshot passed through `ShellExecRequest.orsusEnv`. `list()` enumerates declarations without running resolvers, so it cannot reflect execution-dependent values.
 
 </details>
 
@@ -113,7 +113,7 @@ Read these pages when the package-level contract is not enough. They move from t
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the shell tools (`dsh-tool-bash`, `dsh-tool-pwsh`), which expose this registry's managed `ORSUS_*` facts in every shell-tool call.
+Indirectly, through the shell tools (`orsus-tool-bash`, `orsus-tool-pwsh`), which expose this registry's managed `ORSUS_*` facts in every shell-tool call.
 
 #### KV Cache effect
 

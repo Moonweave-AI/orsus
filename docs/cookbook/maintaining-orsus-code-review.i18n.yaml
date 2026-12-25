@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for maintaining-orsus-code-review.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/cookbook/maintaining-orsus-code-review.md
+/maintaining-the-orsus-code-review-skill:
+  en: 5a0d548e97f5ba85
+  zh: a9a059241550d862
+/maintaining-the-orsus-code-review-skill/what-the-maintainer-receives:
+  en: 9b621ae7b5d1445e
+  zh: 7c709bd63c86d415
+/maintaining-the-orsus-code-review-skill/what-the-operator-does-with-a-candidate-diff:
+  en: 5f34605adb8066d0
+  zh: c2ee4164c77480ce
+/maintaining-the-orsus-code-review-skill/when-a-run-produces-no-candidate:
+  en: feb6d261939d6c19
+  zh: 044d8238cd6537d3
+/maintaining-the-orsus-code-review-skill/interruptions-and-handoff:
+  en: fd8c307b172f0f4c
+  zh: 5e7f3cd9926490a9
+/maintaining-the-orsus-code-review-skill/where-the-operator-s-private-setup-lives:
+  en: ae06145764738c16
+  zh: d527b944db8c52be

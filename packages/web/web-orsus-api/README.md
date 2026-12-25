@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Search and fetch the web through the Orsus Search and Fetch APIs: one direct request per operation, without an auxiliary model request. The plugin registers `orsus-search-api` and `orsus-fetch-api`, which share one credential and one API base, and authenticates with an API key or the configured account integration. Search returns titles, URLs, available snippets, and available publication dates; Fetch returns page Markdown. Messages search stays in [dsh-web-search-orsus](../web-search-orsus/README.md); the model-facing tools live in `dsh-tool-web`.
+Search and fetch the web through the Orsus Search and Fetch APIs: one direct request per operation, without an auxiliary model request. The plugin registers `orsus-search-api` and `orsus-fetch-api`, which share one credential and one API base, and authenticates with an API key or the configured account integration. Search returns titles, URLs, available snippets, and available publication dates; Fetch returns page Markdown. Messages search stays in [orsus-web-search-orsus](../web-search-orsus/README.md); the model-facing tools live in `orsus-tool-web`.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ Search and fetch the web through the Orsus Search and Fetch APIs: one direct req
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin alongside `dsh-web` and select its providers. Shipped profiles mount it while selecting Messages search and local HTTP fetch. Turning on **Use the new Web Search API** in **Plugins > Built-in plugin settings > Web search** and saving selects both providers of this package; turning it off restores the shipped selection. A saved selection applies to the next operation.
+Mount the plugin alongside `orsus-web` and select its providers. Shipped profiles mount it while selecting Messages search and local HTTP fetch. Turning on **Use the new Web Search API** in **Plugins > Built-in plugin settings > Web search** and saving selects both providers of this package; turning it off restores the shipped selection. A saved selection applies to the next operation.
 
 ```yaml
 - name: '@moonweaveai/orsus-web'

@@ -36,7 +36,7 @@ function profiles(root: string, optional: string[] = [], onDemand: string[] = []
 }
 
 function fixture(): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-product-use-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-product-use-'))
   roots.push(root)
   write(root, 'tsconfig.base.json', { compilerOptions: { moduleResolution: 'bundler', paths: {} } })
   pkg(root, 'apps/cli', '@moonweaveai/orsus')

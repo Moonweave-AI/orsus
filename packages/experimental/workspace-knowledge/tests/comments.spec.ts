@@ -18,6 +18,16 @@ async function fixture() {
 }
 
 describe('comments', () => {
+  it('keeps one goal comment when a row stored under its bare id is edited', async () => {
+    const { domain, owner, human, space, knowledge } = await fixture()
+    await knowledge().transaction((tx) => {
+      tx.table('goal_comment').put('gc-old', { id: 'gc-old', spaceId: space.id, goalId: 'g-1', by: owner, text: 'old', at: 1, rev: 1 })
+    })
+    ok(await domain.act('editComment', { id: 'gc-old', text: 'new' }, human(owner)))
+    expect(domain.query('comment', {}, human(owner)).items.map(item => [item.id, item['text']])).toEqual([['gc-old', 'new']])
+    expect(knowledge().table('goal_comment').get('gc-old')).toBeUndefined()
+  })
+
   it('creates a comment with an anchor, lists it per page kind, and undoes the create', async () => {
     const { domain, owner, human, doc, registry } = await fixture()
     await registry.editBlocks(doc, registry.getPage(doc)!.headRevisionId, [{ id: 'b1', type: 'quote', text: 'Some text here' }], owner)
@@ -101,6 +111,9 @@ describe('comments', () => {
     const goalRoot = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'goal', id: 'g-1' }, text: 'Goal root' }, actor)).value.id
     const goalReply = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'goal', id: 'g-1' }, text: 'Goal reply', parent: goalRoot }, actor)).value.id
     expect(await domain.act('createComment', { id: goalRoot, on: { kind: 'goal', id: 'g-1' }, text: 'dup' }, actor)).toMatchObject({ status: 'invalid', reason: { key: 'comment.exists' } })
+    // A goal comment is found first, so one under the id of a document or task comment would hide that comment.
+    expect(await domain.act('createComment', { id: taskComment, on: { kind: 'goal', id: 'g-1' }, text: 'dup' }, actor))
+      .toMatchObject({ status: 'invalid', reason: { key: 'comment.exists' } })
     const delGoalReply = ok(await domain.act('deleteComment', { id: goalReply }, actor))
     expect(domain.get('comment', EntityId(goalReply), actor)).toBeUndefined()
     ok(await domain.undo(delGoalReply.undo!.id, actor))
@@ -163,5 +176,50 @@ describe('comments', () => {
     ok(await domain.act('deleteAttachment', { id: 'shared-a' }, actorA))
     expect(domain.get('attachment', EntityId('shared-a'), actorA)).toBeUndefined()
     expect(domain.get('attachment', EntityId('shared-a'), actorB)).toMatchObject({ name: 'b.txt', content: 'B' })
+  })
+
+  it('names an agent without a directory entry on its own comments and checks page access for the Space owner', async () => {
+    const { domain, registry, owner, human, agent, doc } = await fixture()
+    const actor = agent('full')
+    const stored = (commentId: string) => registry.listComments(doc).find(row => row.id === commentId)
+    const id = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'From the agent' }, actor)).value.id
+    expect(stored(id)).toMatchObject({ authorId: 'full', accessPrincipalId: 'owner' })
+    expect(domain.get('comment', EntityId(id), human(owner))).toMatchObject({ by: 'full' })
+    ok(await domain.act('editComment', { id, text: 'Changed by the agent' }, actor))
+    ok(await domain.act('resolveComment', { id }, actor))
+    expect(stored(id)).toMatchObject({ authorId: 'full', body: 'Changed by the agent', resolvedBy: 'full' })
+    ok(await domain.act('deleteComment', { id }, actor))
+    expect(stored(id)?.deletedAt).not.toBeNull()
+  })
+
+  it('refuses an agent without a directory entry that edits or deletes another author\'s comment', async () => {
+    const { domain, registry, owner, human, agent, doc } = await fixture()
+    const mine = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Owner words' }, human(owner))).value.id
+    // A comment stored under the Space owner's principal is not the agent's either.
+    const earlier = (await registry.addComment({
+      pageId: doc, revisionId: registry.getPage(doc)!.headRevisionId, anchor: '', anchorUnit: 'none', body: 'Stored under owner', authorId: 'owner',
+    })).comment.id
+    for (const id of [mine, earlier]) {
+      expect(await domain.act('editComment', { id, text: 'Taken over' }, agent('full'))).toMatchObject({ ok: false, reason: { key: 'knowledge.page/forbidden' } })
+      expect(await domain.act('deleteComment', { id }, agent('full'))).toMatchObject({ ok: false, reason: { key: 'knowledge.page/forbidden' } })
+    }
+    expect(registry.listComments(doc).map(row => row.body)).toEqual(['Owner words', 'Stored under owner'])
+  })
+
+  it.each([['goal', 'g-1'], ['task', 'CAN-1']] as const)('lets an agent edit and delete only its own %s comment', async (kind, on) => {
+    const { domain, owner, human, agent } = await fixture()
+    const actor = agent('full')
+    const said = await domain.act('createComment', { on: { kind, id: on }, text: 'Owner words' }, human(owner))
+    const theirs = ok<{ id: string }>(said).value.id
+    const refused = { ok: false, reason: { key: 'knowledge.page/forbidden' } }
+    expect(await domain.act('editComment', { id: theirs, text: 'Taken over' }, actor)).toMatchObject(refused)
+    expect(await domain.act('deleteComment', { id: theirs }, actor)).toMatchObject(refused)
+    expect(domain.get('comment', EntityId(theirs), human(owner))).toMatchObject({ by: owner, text: 'Owner words' })
+
+    const mine = ok<{ id: string }>(await domain.act('createComment', { on: { kind, id: on }, text: 'From the agent' }, actor)).value.id
+    ok(await domain.act('editComment', { id: mine, text: 'Changed by the agent' }, actor))
+    expect(domain.get('comment', EntityId(mine), human(owner))).toMatchObject({ by: 'full', text: 'Changed by the agent' })
+    ok(await domain.act('deleteComment', { id: mine }, actor))
+    expect(domain.get('comment', EntityId(mine), human(owner))).toBeUndefined()
   })
 })

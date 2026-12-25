@@ -10,6 +10,7 @@ afterEach(async () => { await Promise.all(hosts.splice(0).map(host => host.ctx.f
 
 const bo = { kind: 'human', principal: 'bo' } as const
 const lead = ResidentId('resident-a')
+const NOTICE = { verb: 'waveRequest', actor: 'Ada', title: 'Check the draft' } as const
 
 async function boot() {
   const h = await setup({ duties: true })
@@ -35,6 +36,14 @@ describe('message', () => {
     expect(h.chat.message(later.id, bo)).toBeUndefined()
     await h.chat.deleteGroup(channel.id, h.human)
     expect(h.chat.message(message.id, h.human)).toBeUndefined()
+  })
+})
+
+describe('postMessage', () => {
+  it('stores a notice with the message it explains', async () => {
+    const { h, channel } = await boot()
+    const { message } = await h.chat.postMessage(h.agentA, { channelId: channel.id, content: 'Stopped', notice: NOTICE })
+    expect(h.chat.message(message.id, h.human)?.notice).toEqual(NOTICE)
   })
 })
 
@@ -133,5 +142,37 @@ describe('agent references', () => {
     const { h, channel } = await boot()
     const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'see', refs: [{ kind: 'agent', id: h.agentB.resident }] })
     expect(posted.message.refs).toEqual([{ kind: 'agent', id: h.agentB.resident }])
+  })
+})
+
+describe('withdrawing a message', () => {
+  it('removes the author’s own message and refuses anyone else', async () => {
+    const { h, message } = await boot()
+    await expect(h.chat.withdrawMessage(message.id, bo)).rejects.toMatchObject({ code: 'message-forbidden' })
+    await h.chat.withdrawMessage(message.id, h.human)
+    expect(h.chat.message(message.id, h.human)).toBeUndefined()
+    await expect(h.chat.withdrawMessage(message.id, h.human)).resolves.toBeUndefined()
+  })
+
+  it('moves a read position off the removed message, so the channel does not turn unread again', async () => {
+    const { h, channel, message } = await boot()
+    await h.clock.advance(5)
+    const second = (await h.chat.postMessage(h.human, { channelId: channel.id, content: 'draft two' })).message
+    await h.chat.markRead(channel.id, second.id, bo)
+    await h.chat.withdrawMessage(second.id, h.human)
+    expect(h.chat.unreadCounts(bo).get(channel.id)).toBe(0)
+    // With no earlier message the position is dropped.
+    await h.chat.withdrawMessage(message.id, h.human)
+    expect(h.chat.unreadCounts(bo).get(channel.id)).toBe(0)
+    await h.clock.advance(5)
+    await h.chat.postMessage(h.human, { channelId: channel.id, content: 'draft three' })
+    expect(h.chat.unreadCounts(bo).get(channel.id)).toBe(1)
+  })
+
+  it('refuses a bus card', async () => {
+    const { h, message } = await boot()
+    const store = h.ctx.storageDomain.get('chat_message')!.table('message')
+    await store.put(ChatMessageId('card'), { ...message, id: ChatMessageId('card'), envelopeId: 'env-1' as never })
+    await expect(h.chat.withdrawMessage(ChatMessageId('card'), h.human)).rejects.toMatchObject({ code: 'message-forbidden' })
   })
 })

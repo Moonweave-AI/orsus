@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/space-platform.md
 /space-platform:
-  en: 4d6b5060105b7504
-  zh: d387b2691dc39082
+  en: 52c1d65d26edb535
+  zh: f00087eb2d492d16
 /space-platform/identities:
-  en: ca30530f9427e185
-  zh: ff813880a6b72671
+  en: b578a12bd0cd0552
+  zh: 38a0077c53009d82
 /space-platform/channels-and-messages:
   en: d80d88b0a11bb67d
   zh: 1028b9565e93bd11
@@ -21,5 +21,8 @@
   en: 95f3565580bbd31f
   zh: c4b1d9cfde81b21b
 /space-platform/automations:
-  en: 8dbc97d11e14780e
-  zh: 9ee067ee3f7f3e02
+  en: e71b35db25761301
+  zh: 0dadef06586c6504
+/space-platform/connected-apps-and-code-review:
+  en: 6a24e088459f3b0b
+  zh: 8acf1d31f3a1537d

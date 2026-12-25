@@ -1,5 +1,5 @@
 /** Question-owned summary action and transcript disclosure. */
-import { DisclosureRow, IconInspectOutlineRegular, IconQuestionOutlineRegular, TextShimmer } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, DisclosureRow, IconInspectOutlineRegular, IconQuestionOutlineRegular, TextShimmer } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ToolRowProps } from './ToolRow.tsx'
 import { formatToolBody } from '../models/tool-call-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
@@ -36,11 +36,11 @@ export function QuestionToolRow({
             <span className={css.sep} aria-hidden />
             <span className={css.summary}><TextShimmer active={state === 'running'}>{summary}</TextShimmer></span>
           </>}
-          <button type="button" className={questionCss.panelButton}
+          <Button variant="secondary" size="xs" className={questionCss.panelButton}
             onClick={(event) => { event.stopPropagation(); if (!openPanel()) toggle() }}
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }}>
             <IconQuestionOutlineRegular />{panelLabel}
-          </button>
+          </Button>
         </>}
       >
         {open && <div className={css.bodyWrap}>
@@ -54,9 +54,9 @@ export function QuestionToolRow({
               <span className={css.ioLabel}>{t('row.output')}</span><span className={css.ioText}>{output}</span>
             </div>}
           </div>}
-          {inspect !== undefined && <button type="button" className={css.inspectButton} onClick={inspect}>
+          {inspect !== undefined && <Button variant="secondary" size="xs" className={css.inspectButton} onClick={inspect}>
             <IconInspectOutlineRegular />{t('row.inspect')}
-          </button>}
+          </Button>}
         </div>}
       </DisclosureRow>
     </div>

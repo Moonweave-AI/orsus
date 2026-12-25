@@ -18,7 +18,7 @@ import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { Crumb, MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
-import { closeTopModal } from '@moonweaveai/orsus-client-ui-primitives'
+import { closeTopModal, isUpdateBusy, parseHostUpdateStatus } from '@moonweaveai/orsus-client-ui-primitives'
 // Type-only: the settings slot declarations plus the ctx.configForms Context
 // merge. Cross-plugin collaboration goes through the service, never a value
 // import (client bundle purity gate).
@@ -32,7 +32,7 @@ import type {
 } from './shell-contract.ts'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { createSettingsShellStore } from './shell-store.ts'
-import { SettingsPageOutlet, SettingsRoot } from './SettingsRoot.tsx'
+import { SettingsPageOutlet, SettingsShell } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
 import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
@@ -57,6 +57,7 @@ import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperTo
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
 import { SettingsDocumentStore } from './settings-document-store.ts'
+import { ClientSyncNotice, type ClientSyncNoticeInjected } from './ClientSyncNotice.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from './HostReleasePrompt.tsx'
 import { en, zh, type SettingsKey } from './locales.ts'
 
@@ -101,6 +102,11 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
 /** Dictionary namespace owned by this plugin (shell chrome + General copy). */
 const NS = 'settings'
 const settingsJump = 'settings.jump' as ShortcutCommandId
+/** Address names that open a section registered under another id; credential references live on Models. */
+const sectionAliases: Readonly<Record<string, string>> = {
+  loop: 'agent-loop', search: 'web-search', websearch: 'web-search', log: 'session-log',
+  computer: 'computer-use', credentials: 'models',
+}
 
 type SettingsPalette = {
   registerProvider(provider: () => readonly {
@@ -152,45 +158,31 @@ export function apply(ctx: ClientContext): void {
   const hostUpdateStore = createSnapshotStore<SettingsUpdateView>({
     canOneClickUpdate: desktopBridge !== undefined,
     failed: false,
+    checked: false,
     busy: false,
   })
+  let sawDesktopChecking = false
   ctx.effect(() => desktopUpdate.store.subscribe(() => {
     const snap = desktopUpdate.store.getSnapshot()
+    if (snap.presentation?.phase === 'checking') sawDesktopChecking = true
+    const current = hostUpdateStore.getSnapshot()
+    const checked = snap.failed
+      ? false
+      : snap.presentation?.phase === 'idle'
+        ? (current.checked === true || sawDesktopChecking)
+        : false
     hostUpdateStore.set({
-      ...hostUpdateStore.getSnapshot(),
+      ...current,
       ...(snap.presentation === undefined ? {} : { presentation: snap.presentation }),
       failed: snap.failed,
-      busy: snap.opening || (snap.presentation !== undefined
-        && ['checking', 'downloading', 'verifying', 'installing'].includes(snap.presentation.phase)),
+      ...(snap.failed && snap.presentation?.failure !== undefined ? { failure: snap.presentation.failure } : {}),
+      checked,
+      busy: snap.opening || (snap.presentation !== undefined && isUpdateBusy(snap.presentation.phase)),
     })
   }), 'ui-settings-general: desktop update mirror')
   let hostUpdateLive = true
   const isHostUpdateLive = (): boolean => hostUpdateLive
   let hostUpdateController: AbortController | undefined
-  const parseHostStatus = (raw: unknown): {
-    readonly presentation: CurrentVersionUpdatePresentation
-    readonly currentVersion?: string
-  } | undefined => {
-    if (typeof raw !== 'object' || raw === null) return undefined
-    const record = raw as Record<string, unknown>
-    if (record.phase !== 'idle' && record.phase !== 'available' && record.phase !== 'error') return undefined
-    const notes = Array.isArray(record.notes)
-      ? record.notes.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
-      : undefined
-    return {
-      presentation: {
-        phase: record.phase,
-        ...(typeof record.version === 'string' && record.version !== '' ? { version: record.version } : {}),
-        ...(notes !== undefined && notes.length > 0 ? { notes } : {}),
-        ...(typeof record.publishedAt === 'string' && record.publishedAt !== '' ? { publishedAt: record.publishedAt } : {}),
-        ...(typeof record.releaseUrl === 'string' && record.releaseUrl !== '' ? { releaseUrl: record.releaseUrl } : {}),
-        ...(record.phase === 'error' ? { failure: 'check' as const } : {}),
-      },
-      ...(typeof record.currentVersion === 'string' && record.currentVersion !== ''
-        ? { currentVersion: record.currentVersion }
-        : {}),
-    }
-  }
   const pollHostUpdate = async (endpoint: string, method: 'GET' | 'POST', showBusy: boolean): Promise<void> => {
     if (!isHostUpdateLive() || typeof globalThis.fetch !== 'function') return
     hostUpdateController?.abort()
@@ -201,18 +193,53 @@ export function apply(ctx: ClientContext): void {
     }
     try {
       const response = await globalThis.fetch(endpoint, { method, signal: controller.signal })
-      if (!isHostUpdateLive() || !response.ok) return
-      const parsed = parseHostStatus(await response.json())
-      if (!isHostUpdateLive() || parsed === undefined) return
+      if (!isHostUpdateLive()) return
+      if (!response.ok) {
+        if (showBusy) {
+          hostUpdateStore.set({
+            ...hostUpdateStore.getSnapshot(),
+            failed: true,
+            failure: 'check',
+            checked: false,
+            busy: false,
+          })
+        }
+        return
+      }
+      const parsed = parseHostUpdateStatus(await response.json())
+      if (!isHostUpdateLive()) return
+      if (parsed === undefined) {
+        if (showBusy) {
+          hostUpdateStore.set({
+            ...hostUpdateStore.getSnapshot(),
+            failed: true,
+            failure: 'check',
+            checked: false,
+            busy: false,
+          })
+        }
+        return
+      }
+      const isErr = parsed.presentation.phase === 'error'
       hostUpdateStore.set({
         ...hostUpdateStore.getSnapshot(),
         ...(desktopBridge === undefined ? { presentation: parsed.presentation } : {}),
         ...(parsed.currentVersion === undefined ? {} : { currentVersion: parsed.currentVersion }),
-        failed: false,
+        failed: isErr,
+        ...(parsed.presentation.failure === undefined ? {} : { failure: parsed.presentation.failure }),
+        checked: showBusy && parsed.presentation.phase === 'idle',
         busy: false,
       })
     } catch (_error) {
-      // Optional /api/updates/status endpoint degrades silently when unavailable or offline.
+      if (showBusy && isHostUpdateLive()) {
+        hostUpdateStore.set({
+          ...hostUpdateStore.getSnapshot(),
+          failed: true,
+          failure: 'check-network',
+          checked: false,
+          busy: false,
+        })
+      }
     } finally {
       if (hostUpdateController === controller) hostUpdateController = undefined
       if (isHostUpdateLive() && hostUpdateStore.getSnapshot().busy) {
@@ -243,10 +270,24 @@ export function apply(ctx: ClientContext): void {
       hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), busy: true, failed: false })
       void desktopBridge.check().then((presentation) => {
         if (!hostUpdateLive) return
-        hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), presentation, failed: false, busy: false })
+        const isErr = presentation.phase === 'error'
+        hostUpdateStore.set({
+          ...hostUpdateStore.getSnapshot(),
+          presentation,
+          failed: isErr,
+          ...(presentation.failure === undefined ? {} : { failure: presentation.failure }),
+          checked: presentation.phase === 'idle',
+          busy: false,
+        })
       }, () => {
         if (!hostUpdateLive) return
-        hostUpdateStore.set({ ...hostUpdateStore.getSnapshot(), failed: true, busy: false })
+        hostUpdateStore.set({
+          ...hostUpdateStore.getSnapshot(),
+          failed: true,
+          failure: 'check',
+          checked: false,
+          busy: false,
+        })
       })
       return
     }
@@ -286,17 +327,23 @@ export function apply(ctx: ClientContext): void {
   const translateUpdate = (key: SidebarKey, params?: Record<string, string | number>): string => boundSidebarTranslate(key, params)
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'current-version', order: 100, locale: NS,
-    inject: () => ({
-      hooks: { currentUpdate: desktopUpdate.store, hostUpdate: hostUpdateStore },
-      openUpdate: () => { desktopUpdate.open() },
-      checkUpdate,
-      updateAndRestart,
-      translateUpdate,
-    }),
+    inject: () => {
+      const canCheck = desktopBridge !== undefined || hasHostUpdateStatusCapability()
+      return {
+        hooks: { currentUpdate: desktopUpdate.store, hostUpdate: hostUpdateStore },
+        ...(desktopBridge === undefined ? {} : { openUpdate: () => { desktopUpdate.open() } }),
+        ...(canCheck ? { checkUpdate } : {}),
+        updateAndRestart,
+        translateUpdate,
+      }
+    },
   }, CurrentVersionRow))
+  const badgeInjected = () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } })
   ctx.slots.inject('sidebar.toggle.badge', () => ctx.slots.register({
-    name: 'sidebar.toggle.badge', locale: NS,
-    inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),
+    name: 'sidebar.toggle.badge', locale: NS, inject: badgeInjected,
+  }, DesktopUpdateBadge))
+  ctx.slots.inject('shell.leading.badge', () => ctx.slots.register({
+    name: 'shell.leading.badge', locale: NS, inject: badgeInjected,
   }, DesktopUpdateBadge))
 
   // Copy freshness is framework-owned: components read the standard `t`
@@ -444,13 +491,9 @@ export function apply(ctx: ClientContext): void {
     openFromPalette = openPage
     const syncSectionFromHash = (): void => {
       const normalized = window.location.hash.split('?')[0]?.trim().toLowerCase() ?? ''
-      if (normalized === '#/computer' || normalized.startsWith('#/computer/')) {
-        shellInstance.actions.select('computer-use')
-        return
-      }
       if (normalized.startsWith('#/settings/')) {
         const section = normalized.slice('#/settings/'.length).split('/')[0]?.trim() ?? ''
-        if (section !== '') shellInstance.actions.select(section)
+        if (section !== '') shellInstance.actions.select(sectionAliases[section] ?? section)
       }
     }
     const disposeSectionHash = (): void => {
@@ -485,7 +528,7 @@ export function apply(ctx: ClientContext): void {
     const disposeJumpHelp = ctx.shortcuts.registerFixed({
       id: settingsJump,
       label: () => t('shortcut.open'),
-      keys: ['g', ','],
+      keys: ['G', ','],
       bindings: [{ code: 'KeyG', modifiers: [] }, { code: 'Comma', modifiers: [] }],
       group: 'application',
     })
@@ -519,7 +562,7 @@ export function apply(ctx: ClientContext): void {
         'settings.onboarding': { kind: 'list', scope: 'root' },
       },
       inject: () => ({ ...shellInjected(), openPage }),
-    }, SettingsRoot)
+    }, SettingsShell)
     return () => {
       if (openFromPalette === openPage) openFromPalette = undefined
       void withdrawNavigation()
@@ -663,7 +706,8 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'week-start', order: -25, locale: NS, inject: () => weekStart,
   }, WeekStartRow))
-  ctx.inject(['remote.inbox'], (scope) => {
+  // The preference is read by the Inbox page, so the row is offered only where that page is mounted.
+  ctx.inject(['uiCommsOpenInboxItem', 'configForms'], (scope) => {
     const form = scope.configForms.get<{ inboxNotificationsEnabled?: boolean }>(PRIVACY_NAMESPACE)
     scope.slots.inject('settings.general.item', () => scope.slots.register({
       name: 'settings.general.item', id: 'inbox-notifications', order: 30, locale: NS,
@@ -691,4 +735,14 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'host-release-change', locale: NS, inject: releasePromptInjected,
   }, HostReleasePrompt))
+  const syncNoticeInjected = (): ClientSyncNoticeInjected => ({
+    retryClient: () => {
+      // The notice reads the same failure from the published state.
+      ctx.modules.entries.retry().catch((error: unknown) => { console.error('[settings] plugin retry failed', error) })
+    },
+    hooks: { clientEntries: ctx.modules.entries.state },
+  })
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'client-sync-failure', locale: NS, inject: syncNoticeInjected,
+  }, ClientSyncNotice))
 }

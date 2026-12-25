@@ -20,7 +20,7 @@ let work: string
 let ctx: Context | undefined
 
 beforeEach(() => {
-  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-read-deny-sandbox-')))
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-read-deny-sandbox-')))
   home = join(base, 'Home')
   work = join(home, 'workspaces', 'own')
   for (const dir of [join(home, 'skills'), join(home, 'sessions'), work]) mkdirSync(dir, { recursive: true })

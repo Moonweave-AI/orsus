@@ -5,7 +5,7 @@
  * `uploadBytes`, `downloadBytes`) in `WorkspaceFiles`.
  */
 
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
@@ -214,5 +214,47 @@ describe('WorkspaceFiles CRUD and containment', () => {
       await remoteFsFiber.dispose()
       await rm(remoteRoot, { recursive: true, force: true })
     }
+  })
+})
+
+describe('WorkspaceFiles never replaces a file without consent', () => {
+  const b64 = (text: string): { base64: string } => ({ base64: Buffer.from(text).toString('base64') })
+
+  it('refuses a rename or move onto another entry and allows a change of letter case', async () => {
+    active = await openWorkspace('wf-exists-')
+    const wf = active.endpoint()
+    const at = (name: string): string => join(active!.workspace, name)
+    await writeFile(at('a.txt'), 'a')
+    await writeFile(at('b.txt'), 'b')
+    await mkdir(at('dir'))
+    await writeFile(at('dir/a.txt'), 'inner')
+    for (const [from, to] of [['a.txt', 'b.txt'], ['a.txt', 'dir/a.txt'], ['a.txt', 'dir'], ['dir', 'b.txt']] as const) {
+      const failure = await failureOf(wf.renameEntry(active.scope, from, to, {}, signal()))
+      expect(failure).toEqual({ code: 'workspace-file/already-exists', details: { path: to } })
+    }
+    await link(at('a.txt'), at('hard.txt'))
+    expect((await failureOf(wf.renameEntry(active.scope, 'a.txt', 'hard.txt', {}, signal()))).code)
+      .toBe('workspace-file/already-exists')
+    expect(await readFile(at('a.txt'), 'utf8')).toBe('a')
+    expect(await readFile(at('b.txt'), 'utf8')).toBe('b')
+    await rm(at('hard.txt'))
+
+    await wf.renameEntry(active.scope, 'a.txt', 'A.txt', {}, signal())
+    await wf.renameEntry(active.scope, 'dir', 'Dir', {}, signal())
+    expect((await readdir(active.workspace)).sort()).toEqual(['A.txt', 'Dir', 'b.txt'])
+    await wf.renameEntry(active.scope, 'Dir', 'moved', {}, signal())
+    expect(await readFile(at('moved/a.txt'), 'utf8')).toBe('inner')
+  })
+
+  it('refuses an upload over an existing file unless the payload says to replace it', async () => {
+    active = await openWorkspace('wf-upload-exists-')
+    const wf = active.endpoint()
+    await writeFile(join(active.workspace, 'report.csv'), 'old')
+    const refused = await failureOf(wf.uploadBytes(active.scope, 'report.csv', b64('new'), signal()))
+    expect(refused).toEqual({ code: 'workspace-file/already-exists', details: { path: 'report.csv' } })
+    expect(await readFile(join(active.workspace, 'report.csv'), 'utf8')).toBe('old')
+    const replaced = await wf.uploadBytes(active.scope, 'report.csv', { ...b64('new'), replace: true }, signal())
+    expect(replaced.operation).toBe('update')
+    expect(await readFile(join(active.workspace, 'report.csv'), 'utf8')).toBe('new')
   })
 })

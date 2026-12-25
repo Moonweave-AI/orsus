@@ -1,5 +1,6 @@
 /** Turn jumps and history-prepend anchoring, independent of DOM measurement. */
 import { useLayoutEffect, useState } from 'react'
+import { requestNextFrame } from '@moonweaveai/orsus-client-store'
 import type { SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { ChatNode } from '../contract/chat-nodes.ts'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
@@ -25,7 +26,7 @@ interface TurnJump {
 /** Owns one replaceable turn jump and the anchor retained while history loads. */
 export class ChatNavigation {
   private jump: TurnJump | null = null
-  private settleFrame: number | null = null
+  private cancelSettleFrame: (() => void) | null = null
 
   constructor(
     private readonly viewport: ChatViewport,
@@ -174,8 +175,8 @@ export class ChatNavigation {
       jump.phase = 'settled'
       this.cancelFrame()
       if (typeof requestAnimationFrame !== 'function') this.reconcile()
-      else this.settleFrame = requestAnimationFrame(() => {
-        this.settleFrame = null
+      else this.cancelSettleFrame = requestNextFrame(() => {
+        this.cancelSettleFrame = null
         if (this.jump === jump) this.reconcile()
       })
     }
@@ -183,8 +184,8 @@ export class ChatNavigation {
   }
 
   private cancelFrame(): void {
-    if (this.settleFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.settleFrame)
-    this.settleFrame = null
+    this.cancelSettleFrame?.()
+    this.cancelSettleFrame = null
   }
 }
 

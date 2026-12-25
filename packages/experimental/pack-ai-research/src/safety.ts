@@ -7,6 +7,7 @@
  */
 
 import type { ActionClassification, ClassifierCall } from '@moonweaveai/orsus-experimental-autonomy'
+import { nonBlankStringFields } from '@moonweaveai/orsus-util-values'
 
 /** High-level safety verdict returned by {@link evaluateAiResearchCallSafety}. */
 export type AiResearchSafetyCategory =
@@ -84,15 +85,6 @@ function parseMcpToolName(toolName: string): { readonly server: string | undefin
 function asObjectRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
   return value as Readonly<Record<string, unknown>>
-}
-
-function extractStringFields(record: Readonly<Record<string, unknown>>, keys: readonly string[]): string[] {
-  const values: string[] = []
-  for (const key of keys) {
-    const raw = record[key]
-    if (typeof raw === 'string' && raw.trim() !== '') values.push(raw.trim())
-  }
-  return values
 }
 
 /**
@@ -265,7 +257,7 @@ export function evaluateAiResearchCallSafety(
   if (options.shellTools.has(lowerTool) || options.shellTools.has(lowerRaw)) {
     const commandText = typeof call.input === 'string'
       ? call.input
-      : record !== undefined ? extractStringFields(record, options.commandArguments).join('\n') : ''
+      : nonBlankStringFields(call.input, options.commandArguments).join('\n')
 
     if (commandText !== '') {
       const pubMatch = PUBLISH_COMMAND_PATTERNS.find(pattern => pattern.test(commandText))

@@ -8,8 +8,8 @@ export interface DesktopTargetBuildPaths {
   readonly unnotarizedArtifacts: string
   readonly runtime: string
   readonly packageSet: string
-  readonly dsh: string
-  readonly dshPnpm: string
+  readonly orsus: string
+  readonly orsusPnpm: string
   readonly electron: string
   readonly packedOrsus: string
   readonly packedVendor: string

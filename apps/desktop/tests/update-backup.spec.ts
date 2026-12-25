@@ -50,7 +50,7 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
       db.exec(`PRAGMA journal_mode = WAL;
         CREATE TABLE imported (statement TEXT);
         INSERT INTO imported VALUES ('已保存');`)
-      const created = await createPreUpdateBackup({ dshHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
+      const created = await createPreUpdateBackup({ orsusHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
       expect(created.manifest.files.map(file => file.relativePath)).toEqual(expect.arrayContaining([
         'memory/agent-memory.sqlite', 'memory/agent-memory.sqlite-wal', 'memory/agent-memory.sqlite-shm',
         'memory/memory.sqlite', 'memory.sqlite',
@@ -73,7 +73,7 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
   it('creates a checksum-verified snapshot and writes pending-update-verification.json', async () => {
     const home = await makeHome()
     const created = await createPreUpdateBackup({
-      dshHome: home,
+      orsusHome: home,
       fromVersion: '0.1.0-beta.1',
       toVersion: '0.2.0',
       now: new Date('2026-12-07T20:30:42.123Z'),
@@ -103,7 +103,7 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
   it('auto-restores the verified backup snapshot after a simulated startup migration crash', async () => {
     const home = await makeHome()
     const created = await createPreUpdateBackup({
-      dshHome: home,
+      orsusHome: home,
       fromVersion: '0.1.0-beta.1',
       toVersion: '0.2.0',
     })
@@ -150,7 +150,7 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
 
   it('restores when markPendingUpdateFailed flags a caught migration error', async () => {
     const home = await makeHome()
-    await createPreUpdateBackup({ dshHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
+    await createPreUpdateBackup({ orsusHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
     await markPendingUpdateFailed(home, 'sqlite schema failure')
     await writeFile(join(home, 'storages', 'orsus.sqlite'), 'damaged')
 
@@ -161,7 +161,7 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
 
   it('refuses to restore a tampered backup snapshot whose checksum no longer matches', async () => {
     const home = await makeHome()
-    const created = await createPreUpdateBackup({ dshHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
+    const created = await createPreUpdateBackup({ orsusHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
     await writeFile(join(created.backupDir, 'storages', 'orsus.sqlite'), 'tampered-backup-bytes')
     await expect(restorePreUpdateBackup(created.backupDir, home)).rejects.toThrow(/checksum mismatch/u)
   })
@@ -171,7 +171,7 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
     const names: string[] = []
     for (let index = 1; index <= 7; index++) {
       const created = await createPreUpdateBackup({
-        dshHome: home,
+        orsusHome: home,
         fromVersion: `0.1.${String(index - 1)}`,
         toVersion: `0.1.${String(index)}`,
         now: new Date(`2026-12-0${String(index)}T00:00:00.000Z`),
@@ -208,7 +208,7 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
     await writeFile(join(home, 'sessions', 'session-1', 'manifest.json'), '{"id":"session-1"}\n')
 
     const created = await createPreUpdateBackup({
-      dshHome: home,
+      orsusHome: home,
       fromVersion: '0.1.0-beta.1',
       toVersion: '0.2.0',
     })

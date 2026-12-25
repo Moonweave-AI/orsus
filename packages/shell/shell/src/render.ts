@@ -1,6 +1,6 @@
 /**
- * Shared rendering helpers for the shell tools (`dsh-tool-bash`,
- * `dsh-tool-pwsh`): the exit-status marker contract the tools' renderers emit,
+ * Shared rendering helpers for the shell tools (`orsus-tool-bash`,
+ * `orsus-tool-pwsh`): the exit-status marker contract the tools' renderers emit,
  * Host `presentResult` implementations parse here, and the Web terminal card
  * model mirrors without importing Host code.
  * @module @moonweaveai/orsus-shell/render
@@ -40,4 +40,23 @@ export function parseExitStatus(text: string): ParsedExitStatus {
   const exit = /\n\[exit code: (\d+)\]$/.exec(text)
   if (exit?.[1] !== undefined) return { body: text.slice(0, exit.index), exitCode: Number(exit[1]) }
   return { body: text, exitCode: 0 }
+}
+
+/**
+ * Presentation metadata shared by the shell tools.
+ * @param value - tool result of a foreground, background, or promoted command.
+ * @returns the working directory, the secret read protection marker, and whether the sandbox blocked the call.
+ */
+export function shellPresentationMeta(value: {
+  readonly cwd: string
+  readonly kind: string
+  readonly secretReadProtection?: string | undefined
+  readonly sandbox?: { readonly denied?: boolean | undefined } | undefined
+}): { cwd: string; secretReadProtection?: string; sandboxDenied?: true } {
+  return {
+    cwd: value.cwd,
+    ...value.secretReadProtection === undefined ? {} : { secretReadProtection: value.secretReadProtection },
+    // Clients mark the call as blocked from this field, not from the output text.
+    ...value.kind === 'foreground' && value.sandbox?.denied === true ? { sandboxDenied: true } : {},
+  }
 }

@@ -15,12 +15,12 @@ import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { deliverToAgent } from './deliver.ts'
 import { BusError } from './errors.ts'
-import { dedupeMembers, envelopeSource, frameEnvelope, memberKey } from './frame.ts'
+import { dedupeMembers, envelopeSource, frameEnvelope, inboxWords, memberKey } from './frame.ts'
 import type { busEnvelopeDomainSpec, busThreadDomainSpec } from './schema.ts'
 import { billableTokens } from './tokens.ts'
 import {
   EnvelopeId, ThreadId,
-  type AgentBusService, type BusDirectory, type BusDraft, type BusEnvelope, type BusEnvelopeListener,
+  type AgentBusService, type BusDirectory, type BusDraft, type BusEnvelope, type BusEnvelopeListener, BusHopLimitSource,
   type BusEnvelopeTrust, type BusLimits, type BusTrustSource, type BusRef, type BusSessionRef, type BusTarget, type BusThread,
   type BusThreadActivity, type BusThreadTranscript,
   type BusTrigger, type DeliveryReceipt, type OpenThreadRequest, type SendReceipt,
@@ -46,6 +46,7 @@ export class AgentBus implements AgentBusService {
   private stopped = false
   private directory: BusDirectory | undefined
   private readonly trustSources: { readonly trustOf: BusTrustSource }[] = []
+  private readonly hopLimitSources: { readonly limitOf: BusHopLimitSource }[] = []
   private readonly listeners = new Set<BusEnvelopeListener>()
   private readonly causes = new Map<string, OpenCause>()
   private readonly openTurn = new Map<string, number>()
@@ -83,8 +84,25 @@ export class AgentBus implements AgentBusService {
     this.listeners.clear()
     this.directory = undefined
     this.trustSources.length = 0
+    this.hopLimitSources.length = 0
     this.causes.clear()
     this.deliveryLocks.clear()
+  }
+
+  /** @inheritdoc */
+  registerHopLimit(source: BusHopLimitSource): () => void {
+    const entry = { limitOf: source }
+    this.hopLimitSources.push(entry)
+    return () => {
+      const index = this.hopLimitSources.indexOf(entry)
+      if (index >= 0) this.hopLimitSources.splice(index, 1)
+    }
+  }
+
+  /** The configured hop limit, or a higher one a source holds for the thread. */
+  private hopLimitOf(thread: BusThread | undefined): number {
+    if (thread === undefined) return this.limits.maxHop
+    return Math.max(this.limits.maxHop, ...this.hopLimitSources.map(({ limitOf }) => limitOf(thread) ?? 0))
   }
 
   /** @inheritdoc */
@@ -244,7 +262,7 @@ export class AgentBus implements AgentBusService {
       throw new BusError('loop-frozen', 'A repeated recipient in this causal chain froze the thread before the hop limit.')
     }
     const trust = origin === undefined ? undefined : this.trustOf(origin)
-    if (hop > this.limits.maxHop) return this.escalate(sender, thread, draft, content, refs, deadline, cause, trust)
+    if (hop > this.hopLimitOf(thread)) return this.escalate(sender, thread, draft, content, refs, deadline, cause, trust)
     const envelope = this.blankEnvelope({
       thread, sender, to: draft.to, act: draft.act, content, refs, deadline, priority: draft.priority,
       hop, causedBy: cause?.envelopeId, recipients, trust,
@@ -262,6 +280,10 @@ export class AgentBus implements AgentBusService {
     if (thread.state === 'closed') throw new BusError('thread-closed', `Thread ${threadId} is closed.`)
     return this.threadDomain.table('thread').update(threadId, current =>
       copyThread(current, { state: 'frozen', frozenReason: explanation, frozenBy: actor }))
+  }
+
+  hopLimit(): number {
+    return this.limits.maxHop
   }
 
   async unfreeze(threadId: ThreadId, actor: MemberRef): Promise<BusThread> {
@@ -312,7 +334,7 @@ export class AgentBus implements AgentBusService {
       }
     }
     return new Map([...latest].map(([id, { act, hop, createdAt, from, to, delivery: { receipts } }]) => [id, {
-      act, hop, createdAt, from, to, maxHop: this.limits.maxHop,
+      act, hop, createdAt, from, to, maxHop: this.hopLimitOf(this.threadDomain.table('thread').get(id)),
       recipients: receipts.map(receipt => receipt.recipient),
       delivery: receipts.some(receipt => receipt.state === 'failed') ? 'failed'
         : receipts.some(receipt => receipt.state === 'pending') ? 'pending' : 'delivered',
@@ -482,11 +504,11 @@ export class AgentBus implements AgentBusService {
       sender,
       to: target,
       act: 'escalate',
-      content: `Hop limit ${this.limits.maxHop} reached. The bus escalated this envelope instead of delivering it.\n${content}`,
+      content: `Not delivered: the agents reached the limit of ${this.hopLimitOf(stored)} handoffs in this conversation.\n${content}`,
       refs,
       deadline,
       priority: draft.priority,
-      hop: this.limits.maxHop + 1,
+      hop: this.hopLimitOf(stored) + 1,
       causedBy: cause?.envelopeId,
       recipients,
       trust,
@@ -659,8 +681,7 @@ export class AgentBus implements AgentBusService {
       kind: envelope.act === 'escalate' ? 'alert' : 'mention',
       to: [principal],
       from: envelope.from,
-      title: `Bus ${envelope.act}`,
-      body: frameEnvelope(envelope),
+      ...inboxWords(envelope),
       basis: { trigger: envelope.id },
     })
     return { recipient: { kind: 'human', principal }, state: 'delivered', inboxItemId: item.id }

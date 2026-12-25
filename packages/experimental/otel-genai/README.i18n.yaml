@@ -6,11 +6,11 @@
   en: 28ad3e760b3bbabc
   zh: b5461943b1126c66
 /moonweaveai-orsus-experimental-otel-genai:
-  en: 6bb9ed8040df661f
-  zh: 8685309dec08819f
+  en: 89d2e8dc4b5c47dd
+  zh: 117149eb2f314d37
 /moonweaveai-orsus-experimental-otel-genai/summary:
-  en: 5add738260c69cc9
-  zh: a2abb1ccd1ed1765
+  en: f6ea2ba04d62ca65
+  zh: 369f593037f2c906
 /moonweaveai-orsus-experimental-otel-genai/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
@@ -18,17 +18,17 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-orsus-experimental-otel-genai/use-this-package/when-to-choose-it:
-  en: fe30e166c36368f4
-  zh: 57e65fcf9d0d232a
+  en: b2b3c3a1b18d8529
+  zh: ef78c88a402478d0
 /moonweaveai-orsus-experimental-otel-genai/use-this-package/minimal-configuration:
   en: d96c6dd566f8ca8a
   zh: 8eafffde7deb1c79
 /moonweaveai-orsus-experimental-otel-genai/use-this-package/spans:
-  en: 38d68d29dcbbfbde
-  zh: 43cec05db9427e76
+  en: ee220389567a5ea3
+  zh: cab0c0818bd887c2
 /moonweaveai-orsus-experimental-otel-genai/use-this-package/metrics:
-  en: 8daea942060f9ba4
-  zh: c39f605460146083
+  en: d8365ec6b91e6657
+  zh: 4d722e8ed7fa0b9f
 /moonweaveai-orsus-experimental-otel-genai/use-this-package/content-capture:
   en: bbdb37ad0603efec
   zh: 518e9250c9aef55e
@@ -36,8 +36,8 @@
   en: dcf678680a89e0ee
   zh: ad66931a09c0fe27
 /moonweaveai-orsus-experimental-otel-genai/further-exploration:
-  en: dbab656b554b7960
-  zh: 38a472701119dc9f
+  en: 052dc78141146149
+  zh: 88e96c444716baf7
 /moonweaveai-orsus-experimental-otel-genai/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -54,8 +54,8 @@
   en: 0942a88e8d0f0546
   zh: a92b788fcc8c3978
 /moonweaveai-orsus-experimental-otel-genai/known-limitations-and-deferred-work:
-  en: 851971de227bdad9
-  zh: 94c80dc9c89f4b05
+  en: be646db2eba82ce2
+  zh: f65b3bad80533bcb
 /moonweaveai-orsus-experimental-otel-genai/known-limitations-and-deferred-work/dev-note:
   en: 846318c6b01633fd
   zh: 261a9ed83dc9a364

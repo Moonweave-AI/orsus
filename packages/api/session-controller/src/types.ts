@@ -29,6 +29,8 @@ declare module '@moonweaveai/orsus-session-projection/types' {
     sessionListMetadata: SessionListMetadata
     /** Image-intake limits enforced by the Session prompt endpoint. */
     imageLimits: ImageAttachmentLimits
+    /** Folders a person added to the Session's writable folders, as `sandbox-policy` folds them. */
+    sandboxWritableFolders: string[]
     /** Durable model selection already used and selected for the next request. */
     modelSelection: ModelSelectionProjection
     /** What the Session is doing now, for presence dots and the Needs approval status. */
@@ -48,7 +50,7 @@ declare module '@moonweaveai/orsus-session/types' {
 
 /** Persisted hints used to summarize a cold Session. */
 export interface SessionListMetadata {
-  /** Whether the folded prefix contains no turn. */
+  /** Whether the folded prefix contains no turn and no accepted human-authored message. */
   readonly blank: boolean
   /** Latest human-authored prompt time in the folded prefix. */
   readonly lastPromptAt: number | null
@@ -234,6 +236,12 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'session/provider-credentials-unavailable': Record<string, never>
     'session/provider-models-unavailable': { readonly provider: string }
     'session/model-unavailable': { readonly provider: string; readonly model: string }
+    'session/compaction-threshold-invalid': { readonly sessionId: SessionId; readonly tokens: number }
+    'session/writable-folder-refused': {
+      readonly sessionId: SessionId
+      readonly path: string
+      readonly reason: 'not-a-directory' | 'too-broad' | 'protected' | 'already-writable' | 'unavailable'
+    }
     'session/conflict': {
       readonly sessionId: SessionId
       readonly requestedCwd: string
@@ -259,6 +267,8 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'session/fork-unavailable': { readonly sessionId: SessionId }
     'session/restore-refused': { readonly sessionId: SessionId; readonly reason: SessionRestoreRefusal }
     'session/migration-required': { readonly sessionId: SessionId }
+    /** This deployment keeps no index of message text; Session titles are still searchable in the client's own list. */
+    'session/search-disabled': {}
     /** A removal of stored Sessions was refused: the caller is not the owner, or the selection changed since the preview. */
     'session/prune-refused': { readonly reason: 'owner-only' | 'selection-changed'; readonly sessions?: number }
     'subagent/not-found': {
@@ -336,6 +346,40 @@ export interface SessionCreateValue {
   readonly sessionId: SessionId
   /** Preset the Session runs, when the deployment composes a preset roster. */
   readonly agentPreset?: string
+}
+
+/** Request for what the context popover of one Session needs beyond its projections. */
+export interface SessionContextBudgetRequest {
+  readonly sessionId: SessionId
+}
+
+/** Automatic compaction thresholds and MCP server instructions of one Session's next request. */
+export interface SessionContextBudgetValue {
+  /** Threshold tokens the backend applies without a Session choice; null when it compacts by no token threshold. */
+  readonly auto: number | null
+  /** Thresholds the Session may choose, largest first. */
+  readonly choices: number[]
+  /** Heuristic tokens of the MCP server instructions in the system prompt. */
+  readonly serverInstructionTokens: number
+}
+
+/** Choice of one Session's automatic compaction threshold. */
+export interface SessionSetCompactionThresholdRequest {
+  readonly sessionId: SessionId
+  /** An offered choice, or null to follow the backend policy. */
+  readonly tokens: number | null
+}
+
+/** A person's request that one Session may also write under a folder outside its workspace. */
+export interface SessionAllowFolderRequest {
+  readonly sessionId: SessionId
+  /** Absolute or `~/` path of an existing directory. */
+  readonly path: string
+}
+
+/** The canonical folder now writable in the Session. */
+export interface SessionAllowFolderValue {
+  readonly path: string
 }
 
 /** Session model-selection request. */
@@ -424,7 +468,7 @@ export interface SessionRestoreValue {
 }
 
 /** Why a restore changed nothing. `unavailable` means this Host composes no workspace snapshots. */
-export type SessionRestoreRefusal = 'unknown-point' | 'busy' | 'unapproved' | 'unavailable'
+export type SessionRestoreRefusal = 'unknown-point' | 'busy' | 'unapproved' | 'unavailable' | 'changed'
 
 /** Request for the artifacts of one Session. */
 export interface SessionArtifactsRequest {

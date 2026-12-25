@@ -89,7 +89,6 @@ export const zh = {
   'work.page.inboxProject': '收集箱',
   'work.page.noMilestones': '还没有里程碑',
   'work.page.otherTasks': '之后或未定日期',
-  'work.page.trash': '回收站',
   'work.page.trashCount': '回收站（{count}）',
   'work.page.newTask': '新建任务',
   'work.page.createTask': '创建任务',
@@ -157,7 +156,6 @@ export const zh = {
   'work.task.trashCount': '废纸篓（{count}）',
   'work.task.trash': '移到废纸篓',
   'work.task.trashed': '已将「{title}」移到废纸篓',
-  'work.timeline.recordedRange': '{start} 至 {end}',
   'work.task.restore': '恢复任务',
   'work.task.restored': '已恢复「{title}」',
   'work.task.trashEmpty': '废纸篓为空',
@@ -198,11 +196,6 @@ export const zh = {
   'work.task.projectMilestones': '项目里程碑',
   'work.task.milestoneLinked': '与此任务关联',
   'work.task.noHistory': '暂无已结束的任务。',
-  'work.graph.filters': '筛选',
-  'work.graph.collapse': '收起邻接节点',
-  'work.graph.release': '释放固定节点',
-  'work.graph.releaseAll': '释放全部固定节点',
-  'work.graph.pin': '固定节点',
 }
 
 /** English text for project and task work. */
@@ -294,7 +287,6 @@ export const en: Record<keyof typeof zh, string> = {
   'work.page.inboxProject': 'Inbox',
   'work.page.noMilestones': 'No milestones yet',
   'work.page.otherTasks': 'Later or undated',
-  'work.page.trash': 'Trash',
   'work.page.trashCount': 'Trash ({count})',
   'work.page.newTask': 'New task',
   'work.page.createTask': 'Create task',
@@ -362,7 +354,6 @@ export const en: Record<keyof typeof zh, string> = {
   'work.task.trashCount': 'Trash ({count})',
   'work.task.trash': 'Move to trash',
   'work.task.trashed': 'Moved “{title}” to trash',
-  'work.timeline.recordedRange': '{start} to {end}',
   'work.task.restore': 'Restore task',
   'work.task.restored': 'Restored “{title}”',
   'work.task.trashEmpty': 'Trash is empty',
@@ -403,9 +394,4 @@ export const en: Record<keyof typeof zh, string> = {
   'work.task.projectMilestones': 'Project milestones',
   'work.task.milestoneLinked': 'Linked to this task',
   'work.task.noHistory': 'No completed or cancelled tasks yet.',
-  'work.graph.filters': 'Filters',
-  'work.graph.collapse': 'Collapse neighbors',
-  'work.graph.release': 'Release pinned node',
-  'work.graph.releaseAll': 'Release all pinned nodes',
-  'work.graph.pin': 'Pin node',
 }

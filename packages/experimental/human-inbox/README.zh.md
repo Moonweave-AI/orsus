@@ -66,7 +66,7 @@ kind: "package-reference"
 | `suspendToolCall(suspension)` / `consumeContinuation(query)` | 将无人值守激活的工具调用保存为带延续的 `approval` 条目，并对已批准的相同调用放行一次。见[延续](#continuations)。 |
 | `audit(id)` | 按追加顺序读取条目的审计记录。 |
 | `auditStream.append(record, options?)` / `auditStream.read(query?)` | 向只追加审计流追加记录并读取。见[审计流](#audit-stream)。 |
-| `onChange(listener)` | 观察 `posted`、`decided`、`expired`、`reopened`、`rerouted`、`read`、`answered`、`acted` 变更；返回注销函数。 |
+| `onChange(listener)` | 观察 `posted`、`decided`、`expired`、`reopened`、`rerouted`、`read`、`answered`、`acted`、`deferred`、`restored` 变更；返回注销函数。 |
 | `answerQuestion(id, answer, actor, bridge)` | 经 Host 通往 `userQuestions.answer` 的桥回答未决 `question` 条目，再把它处理为 `done`。桥只接受等待结束后由会话延续的问题。 |
 | `performAction(id, index, actor, perform)` | 经 Host 的 `perform` 回调执行未决 `alert` 的一个动作（重试调度或自动化运行的 `retry`，或 `reauth`），并把这次尝试审计为 `acted`。条目保持未决。 |
 | `setRead(id, read, actor)` / `markAllRead(principal, section?)` | 设置某个人类的已读标记，或把其整个列表标为已读。标记按主体保存，不写审计记录；`list` 用 `unread` 过滤。 |
@@ -78,15 +78,19 @@ kind: "package-reference"
 
 把超出自主级别的行动转为草稿的包，投递带 `basis` 的 `draft` 条目并通过 `onChange` 等待，自己从不做决定。agent 不能做决定：`decide` 拒绝任何不是人类收件人的决定者。
 
-条目种类还包括 `question`，它携带一次 `ask_user_question` 调用的问题，回答后携带答案。`draft` 可带结构化的 `draft` 载荷（`to`、`subject`、`body`），`proposal` 可带 `review` 桥（`spaceId`、`taskId`、`attemptId`、`sessionId`），`alert` 可带 `actions`。`approval` 条目可带 `risk` 说明，其级别来自会话的沙箱模式（`read-only` 为低，`workspace-write` 为中，`danger-full-access` 为高），从不取自模型文本。每个条目用 `readBy` 记录哪些主体已读。
+条目种类还包括 `question`，它携带一次 `ask_user_question` 调用的问题，回答后携带答案。`draft` 可带结构化的 `draft` 载荷（`to`、`subject`、`body`），`proposal` 可带 `review` 桥（`spaceId`、`taskId`、`attemptId`、`sessionId`），`alert` 可带 `actions`。`approval` 条目可带 `risk` 说明，其级别来自会话的沙箱模式（`read-only` 为低，`workspace-write` 为中，`danger-full-access` 为高），从不取自模型文本；当 Host 的风险策略给该调用定过级时，说明还带有其 `tier`（0 到 3），卡片显示为 `T3`。每个条目用 `readBy` 记录哪些主体已读。Host 撰写的通知还带有 `activity`（`verb`、`actor`、`title`、`meta`），客户端据此用读者的语言写出标题和正文；`title` 和 `body` 保存英文文本。自动化规则或自主策略写入的条目带有用途相同的 `wording`：以字典键和参数表示的标题及可选的正文。智能体请求工作区动作时，`approval` 条目带有 `request`：动作名称、以字典键和参数表示的请求，以及可选的后果。策略描述过的 `approval` 条目可带 `askedBy`：动作类别、自主级别、权限模式，以及是策略的哪一部分提出的询问。
 
-已处理的条目把裁决存为 `decision`（`verdict`、`scope`、`by`、`at`）。已批准 `approval` 的 `scope` 告诉消费者批准的范围：收件箱自身只放行正在等待的那次调用，自主级别闸门把 `session`、`hour`、`always` 转为许可或章程变更。带 `freshApproval: true` 的调用（持久化在 `toolCall` 上或经 `describeToolApproval` 提供）绝不由已存许可或 `approveOpenMatching` 回答，`decide` 会以 `InboxDecisionInvalid` 拒绝 `once` 以外的任何范围，其决定也不存储任何常驻许可或章程授权。已决定的审批是最终的，不能撤销；只有个人 `done` 确认可重新打开。决定者给常驻 agent 写的已决条目附上非空备注时，收件箱把备注作为带日志的 `inbox_decision` 用户消息注入该常驻 agent 的 `inbox-decisions` 线程；投递失败会记录日志，决定仍然有效。
+已处理的条目把裁决存为 `decision`（`verdict`、`scope`、`by`、`at`）。已批准 `approval` 的 `scope` 告诉消费者批准的范围：收件箱自身只放行正在等待的那次调用，自主级别闸门把 `session`、`hour`、`always` 转为许可或章程变更。带 `freshApproval: true` 的调用（持久化在 `toolCall` 上或经 `describeToolApproval` 提供）绝不由已存许可或 `approveOpenMatching` 回答，`decide` 会以 `InboxDecisionInvalid` 拒绝 `once` 以外的任何范围，其决定也不存储任何常驻许可或章程授权。已决定的审批是最终的，不能撤销；只有个人 `done` 确认可重新打开。决定者给常驻 agent 写的已决条目附上非空备注时，收件箱把备注作为带日志的 `inbox_decision` 用户消息注入该常驻 agent 的 `inbox-decisions` 线程；投递失败会记录日志，决定仍然有效。当没有任何地方能保存所选范围时，工具草稿上的持久 `scope` 会以 `InboxDecisionInvalid` 被拒绝：由人撰写的草稿只接受 `once`，未指明 Session 的草稿不接受 `session`。由已存储的许可批准的条目（带 `allowance` 的 `approveOpenMatching`）把授予该许可的人记为 `by` 和操作者，决定与两份审计记录带 `storedAllowance: true`，`approval/decided` 带 `source: 'allowance'`。
 
-`approval` 只能由审批人决定：组织空间（`organizationPagesSpace`）的活跃所有者或管理员、持有作者人设页的空间的所有者、作者章程升级中点名的人类，或配置的备用审批人。组织审批人也会收到每个审批。agent 从不决定。`memory-confirmation` 分区的 `proposal` 适用相同的审批人规则和紧迫措辞筛查，因为批准它会把已存储的事实提升为 `verified`。
+`approval` 只能由审批人决定：组织空间（`organizationPagesSpace`）的活跃所有者或管理员、持有作者人设页的空间的所有者、作者章程升级中点名的人类，或配置的备用审批人。组织审批人也会收到每个审批。agent 从不决定。为某个人自己的账户请求批准的包，用 `registerApprovalOwner(owner)` 指明此人：只有此人可以批准该条目，其他审批人只能拒绝。章程修改只在新章程授予了所请求的工具或预设、而修改前的 `previous` 没有授予时，才会结清该 resident 未处理的 `approval`；其他修改不影响该请求。`memory-confirmation` 分区的 `proposal` 适用相同的审批人规则和紧迫措辞筛查，因为批准它会把已存储的事实提升为 `verified`。
 
 Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向人类返回条目、审计记录或变更通知前，控制器必须验证此人是收件人。
 
 如果人类权限可能在决定排队时被撤销，Host 控制器会向 `decide` 传入同步权限检查。Inbox 在事务开始时先检查权限，再读取或修改条目，包括将其标为过期。
+
+风险第 3 级的审批条目，或其调用要求重新决定的条目，只能以 `once` 范围决定；`decide` 拒绝其他范围。未登录时，普通 Session 属于组织 Space 唯一的活跃 owner。账户登录时，若该账户是此 Space 的 owner、admin 或 member，Session 属于该账户，否则不做镜像。
+
+`i18nTextSchema` 校验存储的字典键及其标量参数，供持久化此类文本的其他领域使用。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -133,7 +137,7 @@ Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向
 
 ### 会话镜像
 
-两个带 `prepend: true` 的监听器镜像普通会话在自己界面中应答的请求；它们总是用 `next()` 委托并原样返回其答案，因此从不认领请求。没有常驻绑定的会话的 `approval/request` 会只向该会话的主体（组织空间唯一的活跃所有者，没有或有多个时不镜像）投递带 `mirrored: true`、`toolCall` 和沙箱风险说明的 `approval` 条目，会话私有文本不会到达管理员或其他所有者；条目按应答者的结果收尾（批准则批准，驳回则驳回，其他情形则过期），并写入 `system` 审计记录。`user-questions/request` 以同样方式投递 `question` 条目：普通会话只投给该主体，常驻 agent 则投给其章程中的人类以及组织与备用审批人；得到答案后置为 `done` 但不存答案文本（答案留在会话中），路由器从不为镜像添加收件人，因此只有该主体能作答；超出等待时限的定时问题保持未决，等待 `answerQuestion`。`decide` 拒绝镜像条目，因为由会话自己的卡片决定，收件箱显示同一张卡片。没有收件人时不投递任何条目。
+两个带 `prepend: true` 的监听器镜像普通会话在自己界面中应答的请求；它们总是用 `next()` 委托；先到达的收件箱决定或回答会结束该请求。没有常驻绑定的会话的 `approval/request` 会只向该会话的主体（组织空间唯一的活跃所有者，没有或有多个时不镜像）投递带 `mirrored: true`、`toolCall` 和沙箱风险说明的 `approval` 条目，会话私有文本不会到达管理员或其他所有者；条目按应答者的结果收尾（批准则批准，驳回则驳回，其他情形则过期），并写入 `system` 审计记录。`user-questions/request` 以同样方式投递 `question` 条目：普通会话只投给该主体，常驻 agent 则投给其章程中的人类以及组织与备用审批人；得到答案后置为 `done` 但不存答案文本（答案留在会话中），路由器从不为镜像添加收件人，因此只有该主体能作答；超出等待时限的定时问题保持未决，等待 `answerQuestion`。调用等待期间，即使没有打开任何窗口，`answerQuestion` 也会把答案交给它，并撤下窗口中仍在显示的问题卡片；取消调用会使条目过期。`decide` 接受镜像审批，等待中的调用采用该决定；它拒绝镜像问题，问题由 `answerQuestion` 回答。没有收件人时不投递任何条目。
 
 <a id="mcp-task-input"></a>
 ### MCP 任务输入

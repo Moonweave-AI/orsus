@@ -5,11 +5,18 @@
 
 .root:not([data-expanded]) {
   contain: size layout;
-  height: calc(24px + var(--dsw-content-font-delta, 0px));
+  height: calc(18px + var(--dsw-content-font-delta));
 }
 
-.row {
+/* A caption line without an icon: the title itself opens the reasoning. */
+.root .row {
   overflow: hidden;
+  height: calc(18px + var(--dsw-content-font-delta));
+  color: var(--dsw-text-3);
+}
+
+.root .row:hover {
+  color: var(--dsw-text-2);
 }
 
 /* The uncapped body scrolls with the conversation; keep its collapse toggle
@@ -18,15 +25,17 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-bg-canvas);
 }
 
-.leading {
-  flex-shrink: 0;
+.root .leading {
+  display: none;
 }
 
-.title {
-  font-weight: 400;
+.root .title {
+  font-size: calc(var(--dsw-content-font-size-secondary) - 1px);
+  font-weight: var(--dsw-font-weight-regular);
+  line-height: calc(18px + var(--dsw-content-font-delta));
 }
 
 .separator {
@@ -35,7 +44,7 @@
   height: 2px;
   margin: 0 8px;
   border-radius: 1px;
-  background: var(--dsw-alias-label-caption);
+  background: var(--dsw-text-3);
 }
 
 /* Think text reads the secondary tier — one step under the body size
@@ -45,8 +54,8 @@
   min-width: 0;
   overflow: hidden;
   flex: 1 1 auto;
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--dsw-content-font-delta-secondary, 0px));
+  font-size: calc(var(--dsw-content-font-size-secondary) - 1px);
+  line-height: calc(18px + var(--dsw-content-font-delta));
   white-space: nowrap;
 }
 
@@ -71,7 +80,6 @@
 }
 
 .thinkBody {
-  /* Indent under the title, which starts at leading (16 + delta) + gap 6. */
-  padding: 4px 0 4px calc(22px + var(--dsw-content-font-delta, 0px));
+  padding: 4px 0;
   min-width: 0;
 }

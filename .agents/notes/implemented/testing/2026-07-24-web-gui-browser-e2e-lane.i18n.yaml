@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-07-24-web-gui-browser-e2e-lane.md
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui:
-  en: acbf72f6a3c5bea9
-  zh: 4d655027ac2b78db
+  en: 9f6078180bd0268a
+  zh: 818f061e78e9bee0
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/problem:
-  en: 1430a6b58e314501
-  zh: 6962ca8c4f1630ca
+  en: 9642be27d4793a1e
+  zh: 6154cc431b242af9
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision:
-  en: 5354b3ec60b95a70
-  zh: a812eac702170a0d
+  en: 7951f5892f9c5af1
+  zh: e1f86d8939db31e7
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/scaffold-apps-web-tests-scaffold-ts:
-  en: c465be99bdc8c28b
-  zh: 33ba580329f12458
+  en: 5c5c79fa7fd3c0f6
+  zh: 70e83a98c59748d5
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/determinism-rules:
-  en: 41790d8d79b7ada3
-  zh: 1fc7e85a1accd806
+  en: 9a0906c23371107a
+  zh: 1ebac6f04873a243
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/expected-outputs:
   en: ca1ae9ccbeab8c01
   zh: 662cd5d98ee20ccc
@@ -27,20 +27,20 @@
   en: c529437d4fbaeeb3
   zh: fe13551e56cba7df
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/decision/ci-stance:
-  en: 1b1c8080430b58cd
-  zh: 6287690b80cb6644
+  en: b1c9cd61d83a104c
+  zh: 4aae95628ae4091b
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/prior-art:
-  en: 7472e212043721dd
-  zh: 61dd9f5a8e12730b
+  en: e1d213c432b4c35e
+  zh: b4400b1c99919cde
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/alternatives-considered:
-  en: 12800b96cdbe88d8
-  zh: b536313d52f873e0
+  en: ff45d3e601fe988e
+  zh: 0c92c100947a5067
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/testing:
-  en: e54090b93d089ede
-  zh: 6ccecdd3d9baacac
+  en: dc12362682723076
+  zh: 8d32b45ca17a4f64
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/deferred:
   en: aef84d3933bb72a1
   zh: 1cc5e2f1c9bcccf9
 /agent-note-keyless-browser-e2e-lane-for-the-web-gui/consequences:
-  en: 4032c2e020a81472
-  zh: 506d6a02dc894dd4
+  en: ab3f02eab77bdcd1
+  zh: 9beec7b002bd1ca9

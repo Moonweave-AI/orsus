@@ -174,6 +174,47 @@ describe('Docs entity adapters', () => {
     expect(registry.getAdapter('db-row')).toBeUndefined()
   })
 
+  it('opens an embed in the main view with a modifier key and offers no button for a deleted page', async () => {
+    const { registry, handle } = await mountWithEntities([doc('brief'), doc('old-doc', { trashed: true })])
+    const adapter = registry.getAdapter('doc')!
+    const open = vi.fn()
+    const embed = (id: string) => adapter.renderEmbed!({ ref: { kind: 'doc', id }, snapshot: registry.readSnapshot({ kind: 'doc', id }), open })
+    const view = render(embed('brief'))
+    fireEvent.click(screen.getByRole('button', { name: docsEn['embed.openDoc'] }), { metaKey: true })
+    expect(open).toHaveBeenLastCalledWith('main')
+    fireEvent.click(screen.getByRole('button', { name: docsEn['embed.openDoc'] }), { ctrlKey: true })
+    expect(open).toHaveBeenCalledTimes(2)
+    view.unmount()
+    render(embed('old-doc'))
+    expect(screen.queryByRole('button', { name: docsEn['embed.openDoc'] })).toBeNull()
+    await handle.dispose()
+  })
+
+  it.each([
+    [{ ok: true, value: { format: 'docx', text: 'Design Spec', truncated: false } }, true],
+    [{ ok: false, status: 'refused' }, false],
+    [{ ok: true, value: { unreadable: true } }, false],
+  ])('asks the Host for the text of a stored office file in a side peek (%j)', async (outcome, shown) => {
+    const page = doc('peek', { body: ':::file {"url":"orsus://doc_asset/a1","name":"spec.docx"}' })
+    const act = vi.fn(async () => outcome)
+    const store = { ...fakeStore([page]).store, act, read: vi.fn(async () => ({ ok: true, value: page })) }
+    const t = (key: DocsKey): string => docsEn[key]
+    const nobody: never[] = []
+    const { container } = render(
+      <DocPeekBody
+        id={'peek' as never}
+        store={store as never}
+        peopleSource={{ getSnapshot: () => nobody, subscribe: () => () => undefined }}
+        t={t}
+        openFullPage={vi.fn()}
+      />,
+    )
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('previewDocAsset', { id: 'a1' }) })
+    await act.mock.results[0]!.value
+    if (shown) await waitFor(() => { expect(container.textContent).toContain('Design Spec') })
+    else expect(container.textContent).not.toContain('Design Spec')
+  })
+
   it('routes RichParagraph file and task chips through EntitySurfaceContext without prop-drilling', () => {
     const open = vi.fn()
     const host: EntitySurfaceHost = {
@@ -341,5 +382,19 @@ describe('Docs entity adapters', () => {
     expect(hoverRender.container.textContent).not.toContain(docsEn['embed.emptyDoc'])
     cleanup()
     await handle.dispose()
+  })
+
+  it('says that a previewed page is missing', () => {
+    const nobody: never[] = []
+    render(
+      <DocPeekBody
+        id={'gone' as never}
+        store={fakeStore([]).store as never}
+        peopleSource={{ getSnapshot: () => nobody, subscribe: () => () => undefined }}
+        t={(key: DocsKey) => docsEn[key]}
+        openFullPage={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('heading', { name: docsEn['error.notFound.title'] })).toBeTruthy()
   })
 })

@@ -158,7 +158,8 @@ it('changes an agent icon, uploads its picture, and sends, spawns, and saves wor
   await click(screen.getByRole('button', { name: en['page.removeIcon'] }))
   expect(save).toHaveBeenCalledWith({ agentId: lead.id, avatar: { kind: 'monogram' } })
   await click(byName(en['page.icon']))
-  await click(screen.getByRole('button', { name: en['page.upload'] }))
+  await click(screen.getByRole('tab', { name: en['icon.tab.upload'] }))
+  await click(screen.getByRole('button', { name: en['icon.uploadImage'] }))
   const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
   await act(async () => { fireEvent.change(input, { target: { files: [] } }) })
   await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } }) })

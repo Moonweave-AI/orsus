@@ -334,7 +334,7 @@ final class PersonInputMonitor: @unchecked Sendable {
                 monitor.thread = nil
             }
         }
-        worker.name = "dsh.cua.person-monitor"
+        worker.name = "orsus.cua.person-monitor"
         lock.withLock { self.thread = worker }
         worker.start()
 

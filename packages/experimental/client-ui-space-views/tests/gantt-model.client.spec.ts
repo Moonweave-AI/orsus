@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/orsus-client-ui-space/client'
 import {
-  appendId, buildGantt, configString, criticalIds, dependencyConflicts, durationOf, formatDay, ganttSettings,
+  appendId, buildGantt, configString, criticalIds, dependencyConflicts, dropTransitiveLinks, durationOf, formatDay, ganttSettings,
   indexValues, listed, localToday, parseDay, pushLink, storedNumber, textId, textOrder, writeDates,
   type GanttLink, type GanttProperty, type GanttSourceView,
 } from '../src/gantt/model.ts'
@@ -322,6 +322,21 @@ describe('buildGantt', () => {
     expect(model.rows).toHaveLength(2000)
     expect(model.links).toHaveLength(1999)
     expect(model.rows.filter(item => item.critical)).toHaveLength(2000)
+  })
+
+  it('drops implied transitive links while keeping multi-step dependency chains and cycle edges safe', () => {
+    const reduced = dropTransitiveLinks(['a', 'b', 'c', 'd'], [
+      { fromId: 'a', toId: 'b' },
+      { fromId: 'b', toId: 'c' },
+      { fromId: 'a', toId: 'c' },
+      { fromId: 'a', toId: 'd' },
+    ])
+    expect(reduced).toEqual([
+      { fromId: 'a', toId: 'b' },
+      { fromId: 'b', toId: 'c' },
+      { fromId: 'a', toId: 'd' },
+    ])
+    expect(linkCurve(120, 40, 60, 96)).toContain('L 60')
   })
 })
 

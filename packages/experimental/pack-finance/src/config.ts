@@ -6,7 +6,9 @@
  * @module @moonweaveai/orsus-experimental-pack-finance/config
  */
 
+import { normalizeHttpBaseUrl, readOnlyHttpLimitFields } from '@moonweaveai/orsus-experimental-evidence'
 import { isValidIsoDay } from '@moonweaveai/orsus-experimental-research-loop'
+import { unknownKeys } from '@moonweaveai/orsus-util-values'
 import z from '@moonweaveai/schemastery'
 import { PackFinanceError } from './errors.ts'
 import { assertNoTradingKeys, type FinanceKeyDescriptor } from './safety/guard.ts'
@@ -42,8 +44,6 @@ export function isFinanceAdapterId(value: string): value is FinanceAdapterId {
 
 /** Longest delay any configured interval or backoff may name (1 hour in ms). */
 const MAX_WAIT_MS = 3_600_000
-/** Longest timer value accepted by Node's `AbortSignal.timeout`. */
-const MAX_TIMER_MS = 2 ** 31 - 1
 const POSIX_ABS_PATH_PATTERN = /^\/[^\s\\]*$/u
 const GATEWAY_SERVICE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/u
 
@@ -209,11 +209,7 @@ export const Config: z<ConfigInput, Config> = z.object({
     databento: 100,
     'ccxt-public': 150,
   }),
-  requestTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_MS).default(30_000),
-  maxResponseBytes: z.number().step(1).min(1).default(10 * 1024 * 1024),
-  maxRetries: z.number().step(1).min(0).default(3),
-  baseBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(1000),
-  maxBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(60_000),
+  ...readOnlyHttpLimitFields,
   defaultLimit: z.number().step(1).min(1).default(25),
   maxLimit: z.number().step(1).min(1).default(500),
   cacheRoot: z.string().min(1).default('/cache'),
@@ -327,21 +323,8 @@ function rejectConfig(message: string): never {
   throw new PackFinanceError(`pack-finance config: ${message}`, 'PACK_FINANCE_CONFIG')
 }
 
-function normalizeHttpBaseUrl(label: string, raw: string): string {
-  const trimmed = raw.trim()
-  if (!URL.canParse(trimmed)) rejectConfig(`${label} must be a valid http or https URL`)
-  const parsed = new URL(trimmed)
-  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username !== '' || parsed.password !== '') {
-    rejectConfig(`${label} must be an http or https URL without embedded credentials`)
-  }
-  return parsed.href.replace(/\/+$/u, '')
-}
-
 function assertKnownKeys(value: unknown, allowed: readonly string[], prefix: string): void {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) rejectConfig(`unknown config key "${prefix}${key}"`)
-  }
+  for (const key of unknownKeys(value, allowed)) rejectConfig(`unknown config key "${prefix}${key}"`)
 }
 
 /**
@@ -413,17 +396,17 @@ export function resolveFinanceConfig(
   const minIntervalMs = Object.fromEntries(intervalEntries) as Readonly<Record<FinanceAdapterId, number>>
 
   const baseUrls: FinanceBaseUrls = {
-    secEdgar: normalizeHttpBaseUrl('baseUrls.secEdgar', resolved.baseUrls.secEdgar),
-    secEdgarSearch: normalizeHttpBaseUrl('baseUrls.secEdgarSearch', resolved.baseUrls.secEdgarSearch),
-    fred: normalizeHttpBaseUrl('baseUrls.fred', resolved.baseUrls.fred),
-    akshareBaostock: normalizeHttpBaseUrl('baseUrls.akshareBaostock', resolved.baseUrls.akshareBaostock),
-    ccxtPublic: normalizeHttpBaseUrl('baseUrls.ccxtPublic', resolved.baseUrls.ccxtPublic),
+    secEdgar: normalizeHttpBaseUrl('baseUrls.secEdgar', resolved.baseUrls.secEdgar, rejectConfig),
+    secEdgarSearch: normalizeHttpBaseUrl('baseUrls.secEdgarSearch', resolved.baseUrls.secEdgarSearch, rejectConfig),
+    fred: normalizeHttpBaseUrl('baseUrls.fred', resolved.baseUrls.fred, rejectConfig),
+    akshareBaostock: normalizeHttpBaseUrl('baseUrls.akshareBaostock', resolved.baseUrls.akshareBaostock, rejectConfig),
+    ccxtPublic: normalizeHttpBaseUrl('baseUrls.ccxtPublic', resolved.baseUrls.ccxtPublic, rejectConfig),
   }
 
   const rawGateway = resolved.credentialGatewayBaseUrl.trim()
   const credentialGatewayBaseUrl = rawGateway === ''
     ? undefined
-    : normalizeHttpBaseUrl('credentialGatewayBaseUrl', rawGateway)
+    : normalizeHttpBaseUrl('credentialGatewayBaseUrl', rawGateway, rejectConfig)
 
   const gatewayServices: FinanceGatewayServices = {
     tushare: resolved.gatewayServices.tushare.trim(),

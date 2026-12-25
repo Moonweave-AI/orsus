@@ -48,10 +48,13 @@ interface MessageItemProps {
   readonly t: ChatNodeViewProps['t']
   readonly referenceLabels?: readonly string[]
   readonly skillNames?: readonly string[]
+  readonly editMessage?: ChatNodeViewProps['editMessage']
 }
 
+const forkAt = vi.fn()
+
 /** Legacy-node fixture adapter for the independently registered renderers. */
-function MessageItem({ node, t: translate, referenceLabels, skillNames }: MessageItemProps) {
+function MessageItem({ node, t: translate, referenceLabels, skillNames, editMessage }: MessageItemProps) {
   const kind = node.kind === 'assistant' ? 'assistant-step' : node.kind
   const viewNode: ChatConversationViewNode = {
     key: `fixture:${node.kind}:${node.seq}`,
@@ -77,7 +80,7 @@ function MessageItem({ node, t: translate, referenceLabels, skillNames }: Messag
   }
   const props: Partial<Omit<ChatNodeViewProps, 'node'>> & { node: ChatConversationViewNode } = {
     node: viewNode, t: translate, loadImage: unusedImageLoader, renderFactorySlot: renderUserFactory,
-    openFile: vi.fn(), useChat: useDetachedChat,
+    openFile: vi.fn(), useChat: useDetachedChat, forkAt, editMessage, useAccess: () => true,
   }
   switch (node.kind) {
     case 'user':
@@ -168,7 +171,20 @@ describe('MessageItem arms', () => {
     expect(resolved.container.textContent).toContain('/123 then ')
   })
 
-  it('user bubbles expose clock / copy and neither branch nor edit; copy writes the text', () => {
+  it('edits a sent message into a branch, keeping the editor open when no branch was created', async () => {
+    const editMessage = vi.fn(async () => false)
+    const node = { kind: 'user' as const, seq: 7, time: 1_000, content: [{ type: 'text', text: 'first draft' }], source: null }
+    const view = render(<MessageItem t={t} node={node as never} editMessage={editMessage} />)
+    fireEvent.click(screen.getByRole('button', { name: '编辑并重新发送' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '编辑消息' }), { target: { value: 'second draft' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重新发送' })) })
+    expect(editMessage).toHaveBeenCalledExactlyOnceWith(7, 'second draft')
+    expect(screen.getByRole('alert').textContent).toBe('没有创建分支，消息未发送。')
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(view.getByText('first draft')).toBeTruthy()
+  })
+
+  it('user bubbles expose clock / copy / branch and no edit; copy writes the text', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -192,7 +208,8 @@ describe('MessageItem arms', () => {
     expect(stack?.contains(screen.getByText('14:24'))).toBe(false)
     expect(stack?.contains(screen.getByRole('button', { name: '复制' }))).toBe(false)
     expect(stack?.nextElementSibling?.contains(screen.getByRole('button', { name: '复制' }))).toBe(true)
-    expect(screen.queryByRole('button', { name: '在新对话中分支' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '在新对话中分支' }))
+    expect(forkAt).toHaveBeenCalledExactlyOnceWith(1)
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith('hello bubble')

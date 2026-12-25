@@ -12,28 +12,43 @@ const css = readFileSync(fileURLToPath(new URL('../src/Tag.module.css', import.m
 
 const TONES = ['outline', 'solid', 'neutral', 'quiet', 'success', 'info', 'warning', 'danger'] as const
 
+/** The `.tag` rule every tone starts from. */
+const base = /^\.tag \{([^}]*)\}/m.exec(css)?.[1] ?? ''
+
+/** The declarations of the rules keyed on one tone; empty when the tone wears the base rule alone. */
 function declarations(tone: string): string {
-  const matches = [...css.matchAll(new RegExp(`\\.tag\\[data-tone='${tone}'\\]\\s*\\{([^}]*)\\}`, 'g'))]
-  if (matches.length === 0) throw new Error(`Tag.module.css has no rule for the \`${tone}\` tone`)
-  return matches.map(match => match[1] ?? '').join(' ')
+  return [...css.matchAll(new RegExp(`\\.tag\\[data-tone='${tone}'\\]\\s*\\{([^}]*)\\}`, 'g'))]
+    .map(match => match[1] ?? '')
+    .join(' ')
 }
 
 describe('Tag.module.css', () => {
-  it.each(TONES)('gives the %s tone a rule that paints', (tone) => {
-    expect(declarations(tone)).toMatch(/color:|background:|border:|box-shadow:/)
+  it.each(['outline', 'neutral'])('paints the %s tone with the base fill and text color', (tone) => {
+    expect(base).toContain('background: var(--dsw-control-fill)')
+    expect(base).toContain('color: var(--dsw-text-2)')
+    expect(declarations(tone)).not.toMatch(/background: none|color: (?:transparent|inherit)/)
   })
 
-  it('tints every status tone with its semantic tertiary surface and ring', () => {
-    expect(declarations('success')).toContain('--dsw-alias-state-success-tertiary')
-    expect(declarations('info')).toContain('--dsw-alias-state-info-tertiary')
-    expect(declarations('warning')).toContain('--dsw-alias-state-warn-tertiary')
-    expect(declarations('danger')).toContain('--dsw-alias-state-error-tertiary')
+  it.each(['solid', 'quiet', 'danger'])('gives the %s tone its own paint', (tone) => {
+    expect(declarations(tone)).toMatch(/background:|color:/)
+  })
+
+  it('paints the status dot from the tone variable', () => {
+    expect(css).toMatch(/\.tag\[data-tone='danger'\]::before \{[^}]*background: var\(--dsw-tag-dot\)/)
+  })
+
+  it('marks every status tone with its semantic dot and tints only danger', () => {
+    for (const [tone, role] of [['success', 'success'], ['info', 'info'], ['warning', 'warn'], ['danger', 'danger']] as const) {
+      expect(declarations(tone)).toContain(`--dsw-tag-dot: var(--dsw-${role}-dot)`)
+      expect(css).toContain(`.tag[data-tone='${tone}']::before`)
+    }
+    expect(declarations('danger')).toMatch(/background: var\(--dsw-danger-bg\);\s*color: var\(--dsw-danger-fg\)/)
+    for (const tone of ['success', 'info', 'warning']) expect(declarations(tone)).not.toMatch(/(?:background|(?<!-)color):/)
   })
 
   it('keeps the badge geometry on the base rule, not per tone', () => {
-    const base = /^\.tag \{([^}]*)\}/m.exec(css)?.[1] ?? ''
-    expect(base).toContain('border-radius: var(--dsw-radius-xs)')
-    expect(base).toContain('padding: 0 8px')
+    expect(base).toContain('border-radius: var(--dsw-radius-control)')
+    expect(base).toContain('padding: 0 var(--dsw-space-2)')
     for (const tone of TONES) expect(declarations(tone)).not.toContain('border-radius')
   })
 })

@@ -6,11 +6,11 @@
   en: 384d01a27a111f49
   zh: fbadc6917c3099c9
 /moonweaveai-orsus-subagent:
-  en: 770d00fa88f6b0e4
-  zh: e3dfc486a08964e7
+  en: c082fe30d067dae7
+  zh: e362df6a821ce5d8
 /moonweaveai-orsus-subagent/summary:
-  en: 6c90e012a583b27f
-  zh: 2ec29c0e91fdef60
+  en: 47d531a9cf7d5e4a
+  zh: 6d0c769b3a1b70bc
 /moonweaveai-orsus-subagent/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -27,17 +27,17 @@
   en: 7c9548b9d02efe1f
   zh: e23bd30b4c9cdabd
 /moonweaveai-orsus-subagent/use-this-package/local-and-external-children:
-  en: 013644290e74493e
-  zh: 05014c3c3773edeb
+  en: 45dc3d9bdf5b665e
+  zh: 417ccb50e8a81811
 /moonweaveai-orsus-subagent/use-this-package/child-presets:
-  en: a740e5e9bdd661d9
-  zh: 712a5458fc8b3615
+  en: c4933860d22eb83b
+  zh: b534100d15c120ff
 /moonweaveai-orsus-subagent/use-this-package/messaging-interrupting-and-discovering:
   en: 050177fbbaade432
   zh: 99f2b9f98088314d
 /moonweaveai-orsus-subagent/use-this-package/failure-and-recovery:
-  en: 245fb0d5c3df5ccf
-  zh: e69eed9e5070ce25
+  en: a5ecb73a36f54aeb
+  zh: 545a1d95221075a8
 /moonweaveai-orsus-subagent/understand-the-implementation:
   en: 74d91b364b23f88d
   zh: 19cc558105efe8df
@@ -57,11 +57,11 @@
   en: d338e68edd438f57
   zh: 0496090cc567b19d
 /moonweaveai-orsus-subagent/understand-the-implementation/ownership-and-invariants:
-  en: b74886a091a327d4
-  zh: 2124546878ba1aa2
+  en: 02811249f62f89ba
+  zh: a1ebeeb3469a82c2
 /moonweaveai-orsus-subagent/further-exploration:
-  en: 88fa29e5956b5c8c
-  zh: 9a153ecd3965196e
+  en: 2c67577c99d142fc
+  zh: 1eb3d865e034206e
 /moonweaveai-orsus-subagent/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -93,8 +93,8 @@
   en: 59e848fca82a46fb
   zh: fcd6a8a2bb58609f
 /moonweaveai-orsus-subagent/known-limitations-and-deferred-work:
-  en: b663a2e94185901c
-  zh: 8d2937aa203bda59
+  en: b6d2f0cd22680ccd
+  zh: 7f26234cba8358a4
 /moonweaveai-orsus-subagent/known-limitations-and-deferred-work/dev-note:
   en: 25cc0909348666bb
   zh: 95517f12de100049

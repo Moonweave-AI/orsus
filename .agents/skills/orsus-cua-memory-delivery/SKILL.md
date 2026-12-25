@@ -47,7 +47,7 @@ These come from the owner and the repository. They override your defaults.
 
 **Where work happens**
 
-- Product code lives in the Orsus repository line `s2/integration`. Its checkout is `/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration`. Its root `AGENTS.md` is the repository rulebook. Follow it exactly. The main checkout's `AGENTS.md` describes the older Cantilune line; where they differ, the s2 one wins.
+- Product code lives in the Orsus repository line `s2/integration`. Its checkout is `/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration`. Its root `AGENTS.md` is the repository rulebook. Follow it exactly. The main checkout's `AGENTS.md` describes the older Orsus line; where they differ, the s2 one wins.
 - Designs live only in the Design Lab at `/Users/chikakomari/MoonweaveAI/cantilune-org-worktrees/design-lab-v7`: pages in `lab/src`, flows in its `FLOWS.md`. It is not a git repository. Copy a file to a dated backup before you edit it. Do not write design specs anywhere else.
 - Never touch the owner's main checkout at `/Users/chikakomari/MoonweaveAI/cantilune` or its uncommitted changes, apart from updating this skill's own `state/` folder there.
 - Never stop processes you did not start. The owner's Design Lab server runs on port 5817 and another server on 8832. Use other ports, for example 5818, for your own previews.

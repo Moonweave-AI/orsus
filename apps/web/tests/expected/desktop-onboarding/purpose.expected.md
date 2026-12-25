@@ -20,5 +20,6 @@
   - text: 办公与创作 编辑文档、整理数据和制作演示文稿等
   - checkbox "代码与开发"
   - text: 代码与开发 修改代码、调试问题、运行命令和管理项目文件等
+  - button "继续" [disabled]
   - button "上一步"
   - button "跳过"

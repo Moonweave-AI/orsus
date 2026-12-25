@@ -12,7 +12,7 @@ describe('Chat presentation policy', () => {
   it.each([
     ['compact', true, 'collapsed', false, false],
     ['standard', true, 'collapsed', true, true],
-    ['detailed', false, 'history', true, true],
+    ['detailed', false, 'history', false, true],
     ['verbose', false, 'none', true, false],
   ] as const)('maps %s to stable presentation capabilities', (mode, foldCompletedTurns, stepGrouping, settledReasoningPreview, liveProcessDetail) => {
     const policy = presentationPolicyFor(mode)
@@ -80,15 +80,15 @@ describe('Chat presentation policy', () => {
     expect(previewRender).toHaveBeenCalledTimes(2)
     act(() => { mode.set('detailed') })
     expect(foldRender).toHaveBeenCalledTimes(2)
-    expect(previewRender).toHaveBeenCalledTimes(2)
+    expect(previewRender).toHaveBeenCalledTimes(3)
     act(() => { mode.set('verbose') })
     expect(foldRender).toHaveBeenCalledTimes(2)
-    expect(previewRender).toHaveBeenCalledTimes(2)
+    expect(previewRender).toHaveBeenCalledTimes(4)
     act(() => { mode.set('compact') })
     expect(foldRender).toHaveBeenCalledTimes(3)
-    expect(previewRender).toHaveBeenCalledTimes(3)
+    expect(previewRender).toHaveBeenCalledTimes(5)
     act(() => { timing.set('next-input') })
     expect(foldRender).toHaveBeenCalledTimes(3)
-    expect(previewRender).toHaveBeenCalledTimes(3)
+    expect(previewRender).toHaveBeenCalledTimes(5)
   })
 })

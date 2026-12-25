@@ -240,6 +240,31 @@ describe('PermissionPresetService', () => {
     ])
   })
 
+  it.each([
+    { to: 'asking', policy: 'ask', added: [['approval/policy', { policy: 'ask' }]] },
+    { to: 'quiet', policy: 'never', added: [] },
+  ] as const)('set() reports a refused sandbox change and still asks when the chosen preset asks: $to', async ({ to, policy, added }) => {
+    const ctx = await mounted({ config: {
+      defaultPreset: 'open',
+      presets: {
+        open: { sandbox: 'danger-full-access', approval: policy === 'ask' ? 'never' : 'ask' },
+        [to]: { sandbox: 'read-only', approval: policy },
+      },
+    } })
+    const session = freshSession(`sess-refused-${to}`)
+    ctx.permissionPresets.set(session, 'open')
+    const before = session.snapshotEvents().length
+    const append = session.append.bind(session)
+    vi.spyOn(session, 'append').mockImplementation(((type: string, ...rest: unknown[]) => {
+      if (type === 'sandbox/mode') throw new Error('a terminal is open')
+      const appended: unknown = Reflect.apply(append, session, [type, ...rest])
+      return appended
+    }) as typeof session.append)
+    expect(() => { ctx.permissionPresets.set(session, to) }).toThrow('a terminal is open')
+    expect(session.snapshotEvents().slice(before).map(e => [e.type, e.data])).toEqual([['permission/preset', { preset: to }], ...added])
+    expect(ctx.permissionPresets.current(session)).toBe(policy === 'ask' ? CUSTOM_PRESET : 'open')
+  })
+
   it('set() to the current preset is a no-op when the knobs already match (clicks are not switches)', async () => {
     const ctx = await mounted()
     const session = freshSession('sess-noop')

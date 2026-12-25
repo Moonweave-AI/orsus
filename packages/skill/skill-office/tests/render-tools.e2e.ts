@@ -38,7 +38,7 @@ async function sessionEvents(cwd: string) {
 
 it.skipIf(!process.env.ORSUS_API_KEY || !runtime).each([{ format: 'docx', mode: 'native' }, { format: 'pdf', mode: 'native' }, { format: 'docx', mode: 'ptc' }])('loads the operation skill and renders $format through the shell in $mode mode', async ({ format, mode }) => {
   await runLoaderSmoke({
-    label: 'Office CLI rendering', tempDirPrefix: 'dsh-office-render-',
+    label: 'Office CLI rendering', tempDirPrefix: 'orsus-office-render-',
     ...launch, env: { ...launch.env, ORSUS_TOOLS_MODE: mode },
     binArgs: ['--profile', 'headless', '--patch', 'office.patch.json',
       `Export page 1 of input.${format} as PNG into preview and check that the exported image is readable. Report briefly in English.`],
@@ -83,7 +83,7 @@ it.skipIf(!process.env.ORSUS_API_KEY || !runtime).each([{ format: 'docx', mode: 
 it.skipIf(!process.env.ORSUS_API_KEY || !runtime)('keeps Office skills and the renderer unloaded for an ordinary task', async () => {
   await runLoaderSmoke({
     ...launch,
-    label: 'ordinary task with Office routing', tempDirPrefix: 'dsh-office-unused-',
+    label: 'ordinary task with Office routing', tempDirPrefix: 'orsus-office-unused-',
     binArgs: ['--profile', 'headless', '--patch', 'office.patch.json', 'What is 17 times 23? Reply with just the integer.'],
     prepare: prepareOffice,
     async inspect(cwd) {
@@ -102,7 +102,7 @@ it.skipIf(!process.env.ORSUS_API_KEY || !runtime)('exports PDF through the opera
   let original: Buffer | undefined
   await runLoaderSmoke({
     ...launch,
-    label: 'Office PDF export', tempDirPrefix: 'dsh-office-export-',
+    label: 'Office PDF export', tempDirPrefix: 'orsus-office-export-',
     binArgs: ['--profile', 'headless', '--patch', 'office.patch.json',
       'Convert input.docx to result.pdf, preserving input.docx. Do not change the document content. Respond briefly in English.'],
     async prepare(cwd) {

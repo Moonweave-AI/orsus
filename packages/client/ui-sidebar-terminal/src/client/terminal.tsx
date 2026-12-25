@@ -2,7 +2,9 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { Button, IconPlusOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button, IconPlusOutlineRegular, EmptyState,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { TerminalViewState, TerminalView } from '@moonweaveai/orsus-api-terminal-controller/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
@@ -10,6 +12,7 @@ import type { TerminalBodyInjected } from './face.ts'
 import type {} from './locales.ts'
 import '@xterm/xterm/css/xterm.css'
 import css from './terminal.module.css'
+import { TerminalBar } from './TerminalBar.tsx'
 import { TerminalTheme } from './terminal-theme.ts'
 import { observeTerminalCursor } from './terminal-cursor.ts'
 
@@ -21,7 +24,9 @@ export type TerminalBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLo
  * @param props - sidebar occurrence, model lookup and translated copy.
  * @returns the terminal screen and any pending or exceptional state.
  */
-export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: TerminalBodyProps): ReactNode {
+export function TerminalBody({
+  glyph, sessionId, useTabInfo, useTerminal, useTheme, useOpenTabs, focusTerminal, view, t,
+}: TerminalBodyProps & { readonly glyph?: ReactNode }): ReactNode {
   const { tab } = useTabInfo()
   const theme = useTheme(value => value)
   const model = view(tab.id)
@@ -30,17 +35,13 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: Ter
   if (state === undefined) return null
   const newTerminal = <Button variant="primary" size={state.issue === 'missingTerminal' ? 'md' : 'sm'}
     icon={<span className={css.actionIcon} aria-hidden="true"><IconPlusOutlineRegular /></span>}
-    onClick={() => { tab.actions.openTab('terminal', { replaceTab: true }) }}>
+    // In the tab's own window, replacing the tab would close the window.
+    onClick={() => { tab.actions.openTab('terminal', tab.detached ? {} : { replaceTab: true }) }}>
     {t('new')}
   </Button>
   if (state.issue === 'missingTerminal') return <section className={css.root} data-sidebar-terminal>
-    <div className={css.empty}>
-      <svg width="36" height="36" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <rect x="3" y="5" width="22" height="19" rx="3" fill="#17191d" />
-        <path d="m8 10 4 4-4 4M15 18h5" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <p className={css.emptyMessage} role="alert">{t('missingTerminal')}</p>
-      {newTerminal}
+    <div role="alert">
+      <EmptyState compact illustration="offline" title={t('missingTerminalTitle')} body={t('missingTerminal')} action={newTerminal} />
     </div>
   </section>
   const error = state.phase === 'disconnected' ? undefined : state.issue === undefined ? state.error ?? state.info?.error : t(state.issue)
@@ -57,23 +58,28 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: Ter
     <section className={css.root} data-sidebar-terminal>
       {(status !== undefined || retry || readOnly) && <div className={css.status} role="status">
         {status}
-        {readOnly && <>{t('readonly')} <Button variant="outline" size="sm" onClick={() => { model.connect() }}>{t('control')}</Button></>}
+        {readOnly && <>{t('readonly')} <Button variant="secondary" size="sm" onClick={() => { model.connect() }}>{t('control')}</Button></>}
         {retry && (state.info === undefined
-          ? <Button variant="outline" size="sm" onClick={() => { void model.refresh() }}>{t(state.phase === 'disconnected' ? 'reconnect' : 'retry')}</Button>
-          : <Button variant="outline" size="sm" onClick={() => { model.connect() }}>{t('reconnect')}</Button>)}
+          ? <Button variant="secondary" size="sm" onClick={() => { void model.refresh() }}>{t(state.phase === 'disconnected' ? 'reconnect' : 'retry')}</Button>
+          : <Button variant="secondary" size="sm" onClick={() => { model.connect() }}>{t('reconnect')}</Button>)}
         {ended && newTerminal}
       </div>}
-      {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} label={t('title')} theme={theme} />}
+      {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} detached={tab.detached} label={t('title')} theme={theme} />}
       {error !== undefined && <p className={css.error} role="alert">{t('failed', { message: error })}</p>}
+      {/* The switcher moves the panel's selection, which a tab's own window does not follow. */}
+      {!tab.detached && <TerminalBar sessionId={sessionId} current={tab.id} glyph={glyph}
+        useOpenTabs={useOpenTabs} useTerminal={useTerminal} focusTerminal={focusTerminal} t={t} />}
     </section>
   )
 }
 
 /* oxlint-disable typescript/no-non-null-assertion -- React sets the DOM ref, then these effects initialize and use the emulator. */
-function TerminalScreen({ state, model, visible, label, theme }: {
+function TerminalScreen({ state, model, visible, detached, label, theme }: {
   state: TerminalViewState
   model: TerminalView
   visible: boolean
+  /** Whether the screen's element is in the tab's own window. */
+  detached: boolean
   label: string
   theme: ThemeSnapshot
 }): ReactNode {
@@ -91,7 +97,7 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     const node = element.current!
     const xterm = new Terminal({
       minimumContrastRatio: 4.5, cursorBlink: true, fontSize: current.current.fontSize, fontFamily: current.current.fontFamily,
-      scrollback: current.current.state.environment?.scrollback ?? 0,
+      scrollback: current.current.state.environment?.scrollback ?? 0, lineHeight: LINE_HEIGHT,
     })
     const addon = new FitAddon()
     xterm.loadAddon(addon)
@@ -104,14 +110,7 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     fit.current = addon
     lastRevision.current = 0
     const input = xterm.onData((data) => { model.write(data) })
-    const measure = (): void => {
-      if (!current.current.visible || !current.current.state.writable || node.clientWidth === 0 || node.clientHeight === 0) return
-      fitScreen(xterm, addon, current.current.state, model)
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
     return () => {
-      observer.disconnect()
       input.dispose()
       cursor.dispose()
       palette.dispose()
@@ -121,9 +120,31 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     }
   }, [model])
 
+  // Runs again when the element moves to another window: xterm adopts that window on a repeated open, and the
+  // window's own observer keeps reporting sizes while the application's window is hidden.
   useLayoutEffect(() => {
-    const style = getComputedStyle(element.current!)
-    colors.current!.update(style.backgroundColor, style.color)
+    const node = element.current!
+    const xterm = terminal.current!
+    xterm.open(node)
+    const measure = (): void => {
+      if (!current.current.visible || !current.current.state.writable || node.clientWidth === 0 || node.clientHeight === 0) return
+      fitScreen(xterm, fit.current!, current.current.state, model)
+    }
+    const Observer = node.ownerDocument.defaultView?.ResizeObserver ?? ResizeObserver
+    const observer = new Observer(measure)
+    observer.observe(node)
+    // A second window copies the application's theme attributes and style sheets after the application applied them,
+    // which can be after the theme change was rendered here, so the screen also follows its own document.
+    const follow = detached ? new MutationObserver(() => { paint(colors.current!, node) }) : undefined
+    const { documentElement, body, head } = node.ownerDocument
+    follow?.observe(documentElement, { attributes: true })
+    follow?.observe(body, { attributes: true })
+    follow?.observe(head, { childList: true, subtree: true, characterData: true })
+    return () => { observer.disconnect(); follow?.disconnect() }
+  }, [model, detached])
+
+  useLayoutEffect(() => {
+    paint(colors.current!, element.current!)
   }, [theme, model])
 
   useLayoutEffect(() => {
@@ -164,6 +185,15 @@ function TerminalScreen({ state, model, visible, label, theme }: {
   return <div className={css.screen} ref={element} />
 }
 /* oxlint-enable typescript/no-non-null-assertion */
+
+/** Give the emulator the colors its screen element resolves to. */
+function paint(palette: TerminalTheme, node: HTMLElement): void {
+  const style = getComputedStyle(node)
+  palette.update(style.backgroundColor, style.color)
+}
+
+/** Row height relative to the font's own, matching the panel's other monospace blocks. */
+const LINE_HEIGHT = 1.4
 
 /** Built-in terminal stack placed after the user's normalized list. */
 const TERMINAL_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'

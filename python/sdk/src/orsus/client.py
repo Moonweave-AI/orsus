@@ -159,7 +159,7 @@ class HarnessClient:
             )
         except TimeoutError as error:
             self.close()
-            raise TimeoutError(f"{error}\nselected dsh profile {self.config.profile!r}") from error
+            raise TimeoutError(f"{error}\nselected orsus profile {self.config.profile!r}") from error
         except BaseException as error:
             self.close()
             diagnostics = self._runtime_diagnostics()
@@ -511,15 +511,13 @@ class HarnessClient:
                 raise ValueError("HarnessConfig requires a non-empty orsus_home")
             resolved_home = str(Path(configured_home).expanduser().resolve())
             env["ORSUS_HOME"] = resolved_home
-            env["ORSUS_HOME"] = resolved_home
         else:
-            env_home = env.get("ORSUS_HOME", "").strip() or env.get("ORSUS_HOME", "").strip()
+            env_home = env.get("ORSUS_HOME", "").strip()
             if not env_home:
                 raise ValueError(
-                    "HarnessConfig requires an explicit orsus_home (or dsh_home) or non-empty ORSUS_HOME (or ORSUS_HOME); "
+                    "HarnessConfig requires an explicit orsus_home (or dsh_home) or non-empty ORSUS_HOME; "
                     "the Python SDK never uses ~/.orsus implicitly"
                 )
-            env["ORSUS_HOME"] = env_home
             env["ORSUS_HOME"] = env_home
 
         patches = tuple(

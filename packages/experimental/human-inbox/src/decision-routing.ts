@@ -6,7 +6,6 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
-import type {} from '@moonweaveai/orsus-space'
 import type { HumanInboxProvider } from './service.ts'
 import { isGovernedApproval, type HumanInboxItem, type PrincipalId } from './types.ts'
 
@@ -28,8 +27,10 @@ const ORG_DECISION_TRIGGER = 'org-decision:'
  * A human's organization escalation names no Space, so it is decided in the active Spaces of its first addressee, or of
  * its sender when that addressee has no active membership. Other human-authored items keep their recipients.
  * Approvals (`approval` items) may be decided only by approvers: the owners and admins of the organization Space, the owners of
- * the deciding Space, the humans the author's charter names, and the configured fallback approvers. The organization
- * approvers also receive every approval. Agents never decide.
+ * the deciding Space, the humans the author's charter names, and the configured fallback approvers. The deciding Space of
+ * a human's request, such as one their automation posts, is the Space the item names. A person whom the posting service
+ * names as the one who approves an item is its approver too. The organization approvers also receive every approval.
+ * Agents never decide.
  * @param ctx - context that provides `spaceRegistry`; the routing is removed with it.
  * @param inbox - provider whose open decisions are routed.
  * @param residents - resident registry that supplies persona pages and charter escalation.
@@ -61,7 +62,12 @@ export function registerDecisionRouting(
   const approvers = (item: HumanInboxItem): Set<PrincipalId> => {
     if (item.mirrored === true) return new Set<PrincipalId>(item.to)
     const set = new Set<PrincipalId>([...fallbackApprovers, ...organizationApprovers(ctx)])
-    if (item.from.kind !== 'agent') return set
+    if (item.from.kind !== 'agent') {
+      if (item.spaceId !== undefined) for (const owner of owners(item.spaceId)) set.add(owner)
+      const named = inbox.approvalOwner(item)
+      if (named !== undefined) set.add(named)
+      return set
+    }
     const resident = residents.get(item.from.resident)
     for (const member of resident?.charter.escalation ?? []) if (member.kind === 'human') set.add(member.principal)
     const spaceId = resident?.charter.personaPage.spaceId
@@ -95,14 +101,22 @@ export function organizationApprovers(ctx: Context): PrincipalId[] {
 }
 
 /**
- * Read the principal an ordinary Session belongs to: the single active owner of the organization Space.
+ * Read the principal an ordinary Session belongs to, the person at this Host's computer: the signed-in account when it is
+ * an owner, admin, or member of the organization Space, and without a sign-in that Space's single active owner.
  * @param ctx - context that may provide `spaceRegistry` and `organizationPagesSpace`.
- * @returns the principal, or undefined when the organization Space is absent or has no or several active owners.
+ * @returns the principal, or undefined when the organization Space is absent, the signed-in account may not act in it,
+ *   or, without a sign-in, it has no or several active owners.
  */
 export function sessionOwner(ctx: Context): PrincipalId | undefined {
   const spaceId = ctx.get('organizationPagesSpace')
   const registry = ctx.get('spaceRegistry')
   if (spaceId === undefined || registry === undefined) return undefined
+  const account = registry.getAccountScope()
+  if (account.mode === 'account') {
+    const signedIn = registry.listMembers(spaceId)
+      .find(member => member.status === 'active' && member.principalId === account.principalId)
+    return signedIn === undefined || signedIn.role === 'guest' ? undefined : signedIn.principalId
+  }
   const owners = registry.listMembers(spaceId).filter(member => member.status === 'active' && member.role === 'owner')
   const [only, ...rest] = owners
   return only !== undefined && rest.length === 0 ? only.principalId : undefined

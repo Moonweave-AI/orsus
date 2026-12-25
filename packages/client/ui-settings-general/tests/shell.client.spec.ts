@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import { createClientTest, type TestClient, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 import { inject } from '../src/client/index.ts'
 import type { SettingsRootInjected } from '../src/client/shell-contract.ts'
-import { SettingsRoot } from '../src/client/SettingsRoot.tsx'
+import { SettingsShell } from '../src/client/SettingsRoot.tsx'
 import type { DesktopUpdatePresentation } from '../src/types.ts'
 
 const SELF = '@moonweaveai/orsus-client-ui-settings-general'
@@ -72,6 +72,8 @@ describe('ui-settings-general shell', () => {
     const versionEntry = c.ctx.slots.entries('settings.general.item').find(entry => entry.options.id === 'current-version')!
     const versionInjected = (versionEntry.inject as () => { hooks: { currentUpdate: SettingsRootInjected['hooks']['desktopUpdate'] } })()
     expect(badge.hooks.desktopUpdate).toBe(row.hooks.desktopUpdate)
+    const leadingBadge = c.ctx.slots.entries('shell.leading.badge')[0]!
+    expect(leadingBadge.inject).toBe(c.ctx.slots.entries('sidebar.toggle.badge')[0]!.inject)
     expect(versionInjected.hooks.currentUpdate).toBe(row.hooks.desktopUpdate)
     const subscriptionsBeforeUnload = listeners.size
     expect(subscriptionsBeforeUnload).toBeGreaterThanOrEqual(1)
@@ -86,6 +88,7 @@ describe('ui-settings-general shell', () => {
     expect(off).toHaveBeenCalledOnce()
     expect(listeners.size).toBe(subscriptionsBeforeUnload - 1)
     expect(c.ctx.slots.entries('sidebar.toggle.badge')).toHaveLength(0)
+    expect(c.ctx.slots.entries('shell.leading.badge')).toHaveLength(0)
     publish({ phase: 'error', version: status.version, failure: 'install' })
     expect(row.hooks.desktopUpdate.getSnapshot().presentation).toEqual(status)
   }, COLD_BOOT_TIMEOUT_MS)
@@ -96,7 +99,7 @@ describe('ui-settings-general shell', () => {
 
   it('occupies sidebar.settings, declared by ui-sidebar, and declares every child slot', async ({ start }) => {
     const c = await start()
-    expect(c.ctx.slots.entries('sidebar.settings').map(entry => entry.component)).toEqual([SettingsRoot])
+    expect(c.ctx.slots.entries('sidebar.settings').map(entry => entry.component)).toEqual([SettingsShell])
     for (const name of CHILD_NAMES) expect(c.ctx.slots.spec(name)).toEqual(CHILD_SPECS[name])
   }, COLD_BOOT_TIMEOUT_MS)
 
@@ -123,18 +126,28 @@ describe('ui-settings-general shell', () => {
     expect(injectedOf(c).pageHost!.getSnapshot()).toBeNull()
   }, COLD_BOOT_TIMEOUT_MS)
 
-  it('syncs the active Settings section from #/computer and #/settings/<section> hash routes', async ({ start }) => {
+  it('syncs the active Settings section from #/settings/<section> hash routes and leaves computer addresses alone', async ({ start }) => {
     const prevHash = window.location.hash
     try {
       const c = await start()
       const entry = c.ctx.slots.entries('sidebar.settings')[0]!
       const store = (entry.store as { create(): { getSnapshot(): { readonly activeId: string | undefined } } }).create()
-      window.history.replaceState(null, '', '#/computer')
+      const initial = store.getSnapshot().activeId
+      window.history.replaceState(null, '', '#/computer/browser')
       window.dispatchEvent(new HashChangeEvent('hashchange'))
-      expect(store.getSnapshot().activeId).toBe('computer-use')
+      expect(store.getSnapshot().activeId).toBe(initial)
       window.history.replaceState(null, '', '#/settings/models')
       window.dispatchEvent(new HashChangeEvent('hashchange'))
       expect(store.getSnapshot().activeId).toBe('models')
+      window.history.replaceState(null, '', '#/settings/')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(store.getSnapshot().activeId).toBe('models')
+      for (const [alias, id] of [['loop', 'agent-loop'], ['search', 'web-search'], ['websearch', 'web-search'],
+        ['log', 'session-log'], ['computer', 'computer-use'], ['credentials', 'models'], ['unknown-page', 'unknown-page']]) {
+        window.history.replaceState(null, '', `#/settings/${alias}`)
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        expect(store.getSnapshot().activeId).toBe(id)
+      }
     } finally {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${prevHash}`)
     }
@@ -216,7 +229,7 @@ describe('ui-settings-general shell', () => {
     expect(before).toBeDefined()
     await c.reload(SIDEBAR)
     await c.flush()
-    expect(c.ctx.slots.entries('sidebar.settings').map(entry => entry.component)).toEqual([SettingsRoot])
+    expect(c.ctx.slots.entries('sidebar.settings').map(entry => entry.component)).toEqual([SettingsShell])
     expect(c.ctx.slots.entries('sidebar.settings')[0]).not.toBe(before)
     for (const name of CHILD_NAMES) expect(c.ctx.slots.spec(name)).toEqual(CHILD_SPECS[name])
   })

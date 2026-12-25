@@ -39,6 +39,10 @@ describe('web shell base.css', () => {
     expect(baseCss).not.toContain(THEME_PACKAGE)
   })
 
+  it('counts padding and borders in declared sizes', () => {
+    expect(normalizedCss).toContain('*, *::before, *::after { box-sizing: border-box; }')
+  })
+
   it('declares exactly the interactive subtraction the drag contract publishes', () => {
     // One source for the selector: the model constant. The darwin rule must
     // declare the same list, so a new interactive role is added in one place

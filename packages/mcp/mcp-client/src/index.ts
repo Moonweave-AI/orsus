@@ -18,7 +18,7 @@ import z from '@moonweaveai/schemastery'
 import { scopeOf } from '@moonweaveai/orsus-scope'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import {
-  DEFAULT_MAX_INPUT_ROUNDS, DEFAULT_MAX_INSTRUCTION_BYTES, PINNED_PROTOCOL_VERSION, RECONNECT_DEFAULTS, resolveProtocolPolicy,
+  DEFAULT_MAX_INPUT_ROUNDS, DEFAULT_MAX_INSTRUCTION_BYTES, RECONNECT_DEFAULTS, resolveProtocolPolicy,
   resolveReconnectPolicy, startConnection,
 } from './connection.ts'
 import type { ReconnectConfig } from './connection.ts'
@@ -107,7 +107,10 @@ export interface StdioConfig {
   taskPollIntervalMs?: number
   /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
   tasks?: TaskPollConfig
-  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  /**
+   * Require the MCP specification revision `2026-07-28`, the only accepted value. Omitted, the
+   * connection tries that revision first and uses the `initialize` handshake with a server that lacks it.
+   */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
@@ -151,7 +154,10 @@ export interface StreamableHttpConfig {
   taskPollIntervalMs?: number
   /** Polling backoff, poll-count, duration, and mid-task input limits for MCP Tasks; defaults apply in resolve. */
   tasks?: TaskPollConfig
-  /** MCP specification revision the connection is pinned to; only {@link PINNED_PROTOCOL_VERSION} is accepted (default). */
+  /**
+   * Require the MCP specification revision `2026-07-28`, the only accepted value. Omitted, the
+   * connection tries that revision first and uses the `initialize` handshake with a server that lacks it.
+   */
   protocolVersion?: string
   /** Maximum Multi Round-Trip Request rounds per call (default 10). */
   maxInputRounds?: number
@@ -223,7 +229,7 @@ export const Config = z.union([
     reconnect: Reconnect,
     taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
     tasks: Tasks,
-    protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
+    protocolVersion: z.string(),
     maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
     placement: z.union([z.const('host'), z.const('environment')]).default('host'),
     terminateGraceMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TERMINATE_GRACE_MS),
@@ -245,7 +251,7 @@ export const Config = z.union([
     reconnect: Reconnect,
     taskPollIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TASK_POLL_INTERVAL_MS),
     tasks: Tasks,
-    protocolVersion: z.string().default(PINNED_PROTOCOL_VERSION),
+    protocolVersion: z.string(),
     maxInputRounds: z.number().step(1).min(1).max(1000).default(DEFAULT_MAX_INPUT_ROUNDS),
     placement: z.union([z.const('host'), z.const('environment')]).default('host'),
     terminateGraceMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS).default(DEFAULT_TERMINATE_GRACE_MS),

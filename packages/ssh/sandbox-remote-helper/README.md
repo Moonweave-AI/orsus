@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-sandbox-remote-helper` supplies `ctx.sandbox` for processes launched by the remote-helper subprocess provider. The remote host selects its installed local sandbox backend and applies each call’s policy there. Bash and Node receive the same backend’s enforcement level, denial signatures and runner-failure classification.
+`orsus-sandbox-remote-helper` supplies `ctx.sandbox` for processes launched by the remote-helper subprocess provider. The remote host selects its installed local sandbox backend and applies each call’s policy there. Bash and Node receive the same backend’s enforcement level, denial signatures and runner-failure classification.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this provider with a named connection from [`dsh-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`dsh-ssh`](../ssh/README.md)), plus the paired filesystem and subprocess providers. Set `connection` (defaults to `'ssh'`) to select the connection name. Await `confine(argv, policy, signal)` to resolve each policy and command through the running remote helper.
+Mount this provider with a named connection from [`orsus-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`orsus-ssh`](../ssh/README.md)), plus the paired filesystem and subprocess providers. Set `connection` (defaults to `'ssh'`) to select the connection name. Await `confine(argv, policy, signal)` to resolve each policy and command through the running remote helper.
 
 Pass a complete `read-only` or `workspace-write` policy. The workspace is interpreted and canonicalized on the remote host. Consumers bypass `confine()` for `danger-full-access`; the connection does not invent an additional local/remote policy flag.
 

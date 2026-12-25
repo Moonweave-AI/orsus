@@ -107,19 +107,19 @@ describe('the new-session chip', () => {
     ] }, undefined, undefined, enabled)
 
     fireEvent.click(screen.getByRole('button'))
-    expect(screen.getAllByRole('menuitem')).toHaveLength(enabled ? 5 : 3)
-    expect(screen.getByRole('menuitem', { name: /^Standard mode/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /^mine/ })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: /^PTC mode/ }) !== null).toBe(enabled)
-    expect(screen.queryByRole('menuitem', { name: /^Minimal mode/ }) !== null).toBe(enabled)
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Creator mode/ }))
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(enabled ? 5 : 3)
+    expect(screen.getByRole('menuitemradio', { name: /^Standard mode/ })).toBeTruthy()
+    expect(screen.getByRole('menuitemradio', { name: /^mine/ })).toBeTruthy()
+    expect(screen.queryByRole('menuitemradio', { name: /^PTC mode/ }) !== null).toBe(enabled)
+    expect(screen.queryByRole('menuitemradio', { name: /^Minimal mode/ }) !== null).toBe(enabled)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Creator mode/ }))
     expect(actions.select).toHaveBeenCalledWith('cordis')
   })
 
   it('keeps a named custom preset that overrides a development preset id', () => {
     renderSeat({ options: [{ id: 'ptc', name: 'My workflow' }] }, undefined, undefined, false)
     fireEvent.click(screen.getByRole('button'))
-    expect(screen.getByRole('menuitem', { name: /^My workflow/ })).toBeTruthy()
+    expect(screen.getByRole('menuitemradio', { name: /^My workflow/ })).toBeTruthy()
   })
 
   it('keeps the current mode visible without opening a picker when all options are hidden', () => {
@@ -137,7 +137,7 @@ describe('the new-session chip', () => {
     const actions = renderSeat({ current: 'minimal', options }, undefined, undefined, false)
     const trigger = screen.getByRole<HTMLButtonElement>('button', { name: en.presetMinimalName })
     fireEvent.click(trigger)
-    expect(screen.getByRole('menuitem', { name: /^mine/ })).toBeTruthy()
+    expect(screen.getByRole('menuitemradio', { name: /^mine/ })).toBeTruthy()
     act(() => { actions.store.set({ ...actions.store.getSnapshot(), options: [{ id: 'ptc' }, { id: 'minimal' }] }) })
     expect(trigger.disabled).toBe(true)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
@@ -287,7 +287,7 @@ describe('a refused switch', () => {
     const actions = renderSeat()
 
     fireEvent.click(screen.getByRole('button'))
-    fireEvent.click(screen.getByRole('menuitem', { name: /mine/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /mine/ }))
 
     await waitFor(() => { expect(actions.select).toHaveBeenCalledWith('mine') })
     expect(screen.queryByRole('alert')).toBeNull()

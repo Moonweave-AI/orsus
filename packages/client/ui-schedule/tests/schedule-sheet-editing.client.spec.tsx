@@ -203,7 +203,7 @@ it('lists a rule that can no longer run with its reason, counts its pending appr
   mount({ rules: registry }, [])
   expect(screen.getByRole('switch', { name: en['catalog.ruleToggle'].replace('{title}', 'Paused rule') }).getAttribute('aria-checked')).toBe('false')
   expect(screen.getByText('Retired trigger')).toBeTruthy()
-  expect(screen.getByText(en['catalog.approvals']).closest('div')?.querySelector('dd')?.textContent).toBe('1')
+  expect(within(screen.getByRole('region', { name: en['catalog.approvals'] })).getByText('1')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: en['new.action'] }))
   expect(screen.queryByRole('menuitem', { name: en['new.task'] })).toBeNull()
   fireEvent.keyDown(document, { key: 'Escape' })

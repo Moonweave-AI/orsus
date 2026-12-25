@@ -23,21 +23,29 @@ interface Row {
 interface Expression { __jsExpr: string }
 type Env = Record<string, string | undefined>
 
-function load(path: string): Row[] {
-  const parsed = yaml.load(readFileSync(new URL(path, import.meta.url), 'utf8'), { schema: entryListSchema }) as { insert?: Row[]; id?: string; disabled?: unknown }[]
+interface PatchDocEntry {
+  insert?: Row[]
+  id?: string
+  disabled?: unknown
+  config?: Record<string, unknown>
+}
+
+function loadPatch(path: string): PatchDocEntry[] {
+  const parsed = yaml.load(readFileSync(new URL(path, import.meta.url), 'utf8'), { schema: entryListSchema }) as PatchDocEntry[]
   expect(parsed.length).toBeGreaterThanOrEqual(1)
-  return parsed[0]!.insert!
+  return parsed
 }
 
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   private?: boolean
   publishConfig?: { access?: string }
   orsus?: { bundle?: { patch?: string } }
-  dsh?: { bundle?: { patch?: string } }
   dependencies?: Record<string, string>
 }
-const rows = load('../cordis.patch.yml')
+const patchEntries = loadPatch('../cordis.patch.yml')
+const rows = patchEntries[0]!.insert!
 const row = (id: string): Row => rows.find(entry => entry.id === id)!
+const patchEntry = (id: string): PatchDocEntry => patchEntries.find(entry => entry.id === id)!
 
 /** Evaluate a `!!js` node against a fake process environment, as the loader does at activation. */
 function evaluate(value: unknown, env: Env, profile?: { name: string; ipc: boolean }): unknown {
@@ -76,9 +84,10 @@ describe('organization system profile bundle', () => {
   it('declares a public bundle whose dependencies are exactly the mounted packages', () => {
     expect(manifest.private).toBeUndefined()
     expect(manifest.publishConfig?.access).toBe('public')
-    expect((manifest.orsus ?? manifest.dsh)?.bundle?.patch).toBe('./cordis.patch.yml')
+    expect(manifest.orsus?.bundle?.patch).toBe('./cordis.patch.yml')
     const preset = row('preset-resident')
-    expect(preset.config).toMatchObject({ id: 'resident', plugins: [
+    expect(patchEntry('ui-agent-preset').config).toEqual({ showInConversation: false })
+    expect(preset.config).toMatchObject({ id: 'resident', listed: false, plugins: [
       { name: '@moonweaveai/orsus-agent-instructions', config: { maxBytes: 65536 } },
       { name: '@moonweaveai/orsus-skill-filesystem', config: { includeDefaultRoots: true } },
       { name: '@moonweaveai/orsus-time-context' },
@@ -142,12 +151,21 @@ describe('organization system profile bundle', () => {
     expect(rows.map(entry => entry.id).filter(id => ['task-market', 'rituals', 'a2a', 'tool-workforce'].includes(id))).toEqual([])
   })
 
+  it('disables the plain web pages that its own Customize, Automations, and Files pages replace', () => {
+    const parsed = yaml.load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'), { schema: entryListSchema }) as Row[]
+    for (const replaced of ['ui-schedule', 'ui-sidebar-files']) {
+      expect(parsed.find(entry => entry.id === replaced)?.disabled).toBe(true)
+    }
+    // The plugin manager stays loaded for its settings forms, which Customize shows on its own page.
+    expect(parsed.find(entry => entry.id === 'ui-plugin-manager')).toMatchObject({ config: { page: false } })
+  })
+
   it('mounts every organization page, binding Goals to the local or configured Space', () => {
     const pages = rows.filter(entry => entry.id.startsWith('client-ui-')).map(entry => entry.id)
     expect(pages).toEqual([
       'client-ui-knowledge', 'client-ui-screen-bar', 'client-ui-work', 'client-ui-comms', 'client-ui-home-inbox',
-      'client-ui-space-views', 'client-ui-docs', 'client-ui-people', 'client-ui-customize', 'client-ui-files',
-      'client-ui-session-workbench', 'client-ui-environment-view', 'client-ui-goals-dashboards',
+      'client-ui-space-views', 'client-ui-docs', 'client-ui-people', 'client-ui-customize',
+      'client-ui-code-review', 'client-ui-files', 'client-ui-session-workbench', 'client-ui-environment-view', 'client-ui-goals-dashboards',
     ])
     expect(row('command-palette').name).toBe('@moonweaveai/orsus-experimental-client-ui-command-palette')
     expect(row('client-workspace-store').name).toBe('@moonweaveai/orsus-experimental-client-workspace-store')
@@ -190,7 +208,7 @@ describe('organization system profile bundle', () => {
       expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({
         heartbeatMinutes: 60, globalDailyActivationCap: 100, maxConcurrentThreads: 2, digestOnlyDays: 14,
       })
-      expect(automationsConfig(resolved(automationsConfig, 'automations')).httpAllowedHosts).toEqual([])
+      expect(automationsConfig(resolved(automationsConfig, 'automations')).httpAllowedHosts.get()).toEqual([])
     })
   })
 
@@ -224,7 +242,7 @@ describe('organization system profile bundle', () => {
       },
     })
     const promptOverride = parsed.find(entry => entry.id === 'system-prompt')
-    expect(promptOverride?.config?.includeRichLayoutGuidance).toBe(true)
+    expect(promptOverride?.config?.includeRichLayoutGuidance).toBe(false)
     const prefix = typeof promptOverride?.config?.personaPrefix === 'string' ? promptOverride.config.personaPrefix : ''
     expect(prefix).toContain('feed_search')
     expect(prefix).toContain('workspace_act')

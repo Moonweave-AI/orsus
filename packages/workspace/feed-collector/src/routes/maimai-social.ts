@@ -1,5 +1,5 @@
 /** Maimai's public topic chart, selected discussions and creator posts. */
-import { JSDOM } from 'jsdom'
+import { htmlParser } from '../html-parser.ts'
 import type { FeedInputAdapter } from '../input-routes.ts'
 import type { NativeFeedDetailRoute } from '../public-api.ts'
 import type { FeedRoute } from '../routes.ts'
@@ -57,7 +57,7 @@ function postItem(row: Record<string, unknown>, label: string): ParsedFeedItem {
 }
 
 function pageState(body: string) {
-  const { window } = new JSDOM(body)
+  const { window } = new (htmlParser().JSDOM)(body)
   try {
     const json = window.document.querySelector('script#__NEXT_DATA__[type="application/json"]')?.textContent
     const state = json ? record(JSON.parse(json)) : undefined

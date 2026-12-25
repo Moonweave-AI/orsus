@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/environments.md
 /agent-environments:
-  en: ff87e5b10d789bc5
-  zh: 736087e3d202da41
+  en: 8c8386e265c3846c
+  zh: 10edad8da1342cd1
 /agent-environments/records-and-storage-domain:
   en: 91468445b5323664
   zh: 73bd3aae8884839d
@@ -18,23 +18,23 @@
   en: b0d1bee1180ee8ee
   zh: 7b333f14ae8b71a0
 /agent-environments/docker-compatible-provider:
-  en: b3dacf727f5cdcf1
-  zh: 6e88d9180d4f66c6
+  en: 2b8bddd9347acd96
+  zh: 47d42bcfcdbb0690
 /agent-environments/gpu-and-remote-compute:
   en: c4ecf4d6976554f8
   zh: fbe19c6aa895ccf1
 /agent-environments/credential-gateway-and-sni-dns-egress-proxy:
-  en: a0f624ad7581a6cf
-  zh: 9b206d4b7307a737
+  en: 9fbd9b0be7ebc4cf
+  zh: 661a40c0c7faf4cf
 /agent-environments/lifecycle-controller-snapshots-on-demand-gui-and-metering:
   en: a91f719aaf1c6d05
   zh: c2132d4444a2b871
 /agent-environments/workbench-files-and-terminal-tabs:
-  en: ffff197345661269
-  zh: cd4ec167a60cfc84
+  en: 199d8b7437f4162f
+  zh: 0a8b9217bc9d03d2
 /agent-environments/error-codes:
   en: 6ee0dd34ec115cea
   zh: 877f3564384f51c3
 /agent-environments/browser-takeover:
-  en: bf473fa784fe7934
-  zh: a36d86d25d98feef
+  en: 7b6160bc077d30f4
+  zh: 7968f3f73162180d

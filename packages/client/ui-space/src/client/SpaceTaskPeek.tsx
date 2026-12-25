@@ -2,8 +2,11 @@
 import { appLocale } from './format-locale.ts'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegular,
-  IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconButton, Input, ProgressTrack, SegmentedTabs, Skeleton, StateDot, IconCloseOutlineRegular,
+  IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular,
+  IconChevronDownOutlineRegular, IconClockOutlineRegular,
+  isComposingKey,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { STANDARD_TASK_PROPERTY_IDS, type PlanItemRecord, type ProjectOverview, type RunRecord, type TaskStatus } from '@moonweaveai/orsus-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
@@ -21,7 +24,7 @@ import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceTaskOutputs } from './SpaceTaskOutputs.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { taskAssigneeCandidates, workDueOptions } from './SpaceWorkTaskForm.tsx'
-import { directoryAssignee, directoryRunRefusal } from './assignees.ts'
+import { commentAgentAuthors, directoryAssignee, directoryRunRefusal } from './assignees.ts'
 import { runFailureKey } from './run-failure.ts'
 import { relationTargetLink } from './relation-navigation.ts'
 import css from './SpaceTaskPeek.module.css'
@@ -149,7 +152,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
         onChange={(event) => { setReviewDraft({ runId: submittedRun.id, basis: event.target.value }) }} />
     </label>
     <div className={css.reviewActions}>
-      {!workLayout ? null : <Button size="sm" variant="outline" disabled={pending} onClick={requestRework}>
+      {!workLayout ? null : <Button size="sm" variant="secondary" disabled={pending} onClick={requestRework}>
         {t('work.task.requestChanges')}</Button>}
       <Button size="sm" variant={workLayout ? 'primary' : 'ghost'} type="submit" disabled={pending || reviewBasis.trim() === ''}>
         {t(workLayout ? 'work.task.acceptAndComplete' : 'run.accept')}</Button>
@@ -191,7 +194,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
           : <SpaceValuePicker t={t} label={t('task.assignee')} value={task.assigneeId ?? ''} locked={pending}
             options={[{ id: '', label: t('work.page.unassigned'), icon: null },
               ...candidates.map(member => ({ id: member.id, label: member.name,
-                icon: member.kind === 'ai' ? <IconAgentPresetOutlineRegular size={15} />
+                icon: member.kind === 'ai' ? <IconAgentPresetOutlineRegular size={16} />
                   : <Avatar kind="human" avatar={member.avatar} name={member.name}
                     src={member.avatar.kind === 'image' ? screen.avatars[member.avatar.blobId] : undefined} /> })),
               ...(task.assigneeId === null || candidates.some(member => member.id === task.assigneeId) ? []
@@ -250,28 +253,27 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     {workLayout ? null : runReview}
   </div>
   const titleEditor = titleDraft === null ? <h2>{page?.title ?? task?.title ?? t('task.new')}
-    {!canWrite || page === undefined ? null : <Tooltip label={t('teams.peek.rename')}><Button size="sm" variant="ghost"
-      aria-label={t('teams.peek.rename')} onClick={() => { setTitleDraft({ title: page.title, expected: page.title }) }}>
-      <IconEditOutlineRegular size={14} /></Button></Tooltip>}</h2> : <form className={css.rename} onSubmit={(event) => {
-    event.preventDefault()
-    if (pending || titleDraft.title.trim() === '') return
-    setPending(true)
-    void actions.renamePage(taskId, titleDraft.title.trim(), titleDraft.expected)
-      .then((saved) => { if (saved) setTitleDraft(null) }).finally(() => { setPending(false) })
-  }}><Input aria-label={t('teams.taskTitle')} value={titleDraft.title} autoFocus maxLength={200} disabled={pending}
-      onChange={(event) => { setTitleDraft({ ...titleDraft, title: event.target.value }) }} />
-    <Button size="sm" type="submit" variant="primary" disabled={pending || titleDraft.title.trim() === ''}>{t('teams.save')}</Button>
-    <Button size="sm" variant="ghost" disabled={pending} onClick={() => { setTitleDraft(null) }}>{t('confirm.cancel')}</Button>
-  </form>
+    {!canWrite || page === undefined ? null : <IconButton icon={IconEditOutlineRegular} label={t('teams.peek.rename')}
+      onClick={() => { setTitleDraft({ title: page.title, expected: page.title }) }} />}</h2>
+    : <form className={css.rename} onSubmit={(event) => {
+      event.preventDefault()
+      if (pending || titleDraft.title.trim() === '') return
+      setPending(true)
+      void actions.renamePage(taskId, titleDraft.title.trim(), titleDraft.expected)
+        .then((saved) => { if (saved) setTitleDraft(null) }).finally(() => { setPending(false) })
+    }}><Input aria-label={t('teams.taskTitle')} value={titleDraft.title} autoFocus maxLength={200} disabled={pending}
+        onChange={(event) => { setTitleDraft({ ...titleDraft, title: event.target.value }) }} />
+      <Button size="sm" type="submit" variant="primary" disabled={pending || titleDraft.title.trim() === ''}>{t('teams.save')}</Button>
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => { setTitleDraft(null) }}>{t('confirm.cancel')}</Button>
+    </form>
   return <section data-work-layout={workLayout || undefined} className={embedded ? css.embedded : css.peek} data-team-task-peek role={embedded ? 'region' : 'dialog'} aria-label={page?.title ?? task?.title ?? t('task.new')} tabIndex={-1}
-    ref={embedded ? peekFocus : focusPeek} onKeyDown={(event) => { if (!managedEscape && event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
+    ref={embedded ? peekFocus : focusPeek} onKeyDown={(event) => { if (!managedEscape && event.key === 'Escape' && !isComposingKey(event)) { event.stopPropagation(); onClose() } }}>
     <header className={css.peekHeader}>
       <div className={css.peekCrumb}>
         {workLayout ? status == null || task == null ? null : <span className={css.workState}>
           <StateDot state={STATUS_DOT[status]} />{workStatus}</span>
           : <span>{projects.map(project => project.title).join(' / ') || t('teams.tasks')}</span>}
-        <Tooltip label={t('teams.openPage')}><Button size="sm" variant="ghost" aria-label={t('teams.openPage')} onClick={() => { openPage(taskId) }}>
-          <IconDeliverDocRegular size={16} /></Button></Tooltip>
+        <IconButton icon={IconDeliverDocRegular} label={t('teams.openPage')} onClick={() => { openPage(taskId) }} />
         {!canWrite || onTrash === undefined ? null : <Button size="sm" variant="ghost" disabled={pending || activeRun !== undefined}
           onClick={() => {
             setPending(true)
@@ -280,8 +282,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
               setActionError(cause instanceof Error ? cause.message : String(cause))
             }).finally(() => { setPending(false) })
           }}>{t('work.task.trash')}</Button>}
-        {embedded ? null : <Tooltip label={t('teams.closePeek')}><Button size="sm" variant="ghost" className={css.closeButton}
-          aria-label={t('teams.closePeek')} onClick={onClose}><IconCloseOutlineRegular size={16} /></Button></Tooltip>}
+        {embedded ? null : <IconButton icon={IconCloseOutlineRegular} label={t('teams.closePeek')} onClick={onClose} />}
       </div>
       {workLayout ? null : titleEditor}
     </header>
@@ -307,7 +308,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       {tab === 'overview' ? detailsExtra : null}
       {tab !== 'overview' ? null : <ProjectMilestones projects={projects} taskId={taskId} t={t} />}
       {task === undefined ? resource.status === 'failed' ? null : <div className={css.loading} aria-busy="true">
-        <div /><div /><div />
+        <Skeleton width="75%" /><Skeleton width="60%" /><Skeleton width="68%" />
       </div> : <>
         {tab === 'overview' ? <>
           <section className={css.card}>
@@ -367,7 +368,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             const avatar = snapshot.agents.find(agent => agent.id === principal.id)?.avatar ?? principal.avatar
             return { id: principal.id, name: principal.displayName, avatar,
               src: avatar?.kind === 'image' ? screen.avatars[avatar.blobId] : undefined }
-          })} actorId={screen.actorId ?? 'owner'}
+          })} agentAuthors={commentAgentAuthors(snapshot, screen.avatars)} actorId={screen.actorId ?? 'owner'}
           canComment={snapshot.commentablePageIds.includes(taskId)}
           canModerate={snapshot.members.some(member => member.principalId === (screen.actorId ?? 'owner')
             && (member.role === 'owner' || member.role === 'admin'))}
@@ -391,7 +392,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
               return <article key={run.id} className={css.execution}>
                 <div className={css.executionHeader}><strong className={css.runState}>
                   <StateDot state={accepted ? 'done' : executing ? 'ongoing' : run.phase === 'failed' ? 'error' : run.phase === 'submitted' ? 'warning' : 'idle'} />{label}</strong>
-                <time dateTime={run.startedAt}><IconClockOutlineRegular size={13} />
+                <time dateTime={run.startedAt}><IconClockOutlineRegular size={14} />
                   {new Date(run.startedAt).toLocaleString(appLocale())}</time></div>
                 {!workLayout || !executing && run.phase !== 'submitted' ? null : <progress className={css.executionProgress}
                   aria-label={t('teams.progress')} max={1} value={run.phase === 'submitted' ? 1 : undefined} />}
@@ -410,7 +411,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
                     : <div><p className={css.failure} role="alert">{t(failureKey)}</p>
                       <details><summary>{t('native.review.failureDetails')}</summary><p className={css.secondary}>{run.failure.message}</p></details>
                     </div>}
-                {!showRetryPreparation || index !== 0 ? null : <Button size="sm" variant="outline" disabled={pending}
+                {!showRetryPreparation || index !== 0 ? null : <Button size="sm" variant="secondary" disabled={pending}
                   onClick={requestRework}>{t('work.task.prepareRetry')}</Button>}
                 {sessionId === null ? null : <Button size="sm" variant="ghost"
                   onClick={() => { openSession(sessionId) }}>{t('session.open')}<IconChevronRightOutlineRegular size={14} /></Button>}
@@ -440,6 +441,8 @@ function TaskPlanItems({ items, editable, actions, t }: Pick<SpaceInjected, 't' 
   return <section className={css.card} aria-label={t('teams.milestones')}>
     <div className={css.executionHeader}><h3 className={css.cardTitle}>{t('teams.milestones')}</h3>
       <span className={css.secondary}>{t('plan.count', { done: accepted, total: live.length })}</span></div>
+    {live.length === 0 ? null : <ProgressTrack value={accepted / live.length} label={t('teams.milestones')}
+      valueText={t('plan.count', { done: accepted, total: live.length })} />}
     <ul className={css.planRows}>{items.toSorted((a, b) => a.orderKey.localeCompare(b.orderKey)).map(item =>
       <li key={item.id}>
         <StateDot appearance="step" state={item.state === 'accepted' ? 'done' : 'idle'} />
@@ -487,7 +490,7 @@ ResourceReader & Pick<SpaceInjected, 't'> & {
       {latest === null || latest.elapsedMs === null && !executing ? null : <RunDuration t={t} step
         start={latest.startedAt} end={latest.elapsedMs === null ? null : latest.startedAt + latest.elapsedMs} />}
       {metrics.tokens === null ? null : <p>{t(metrics.tokens === 1 ? 'work.task.runTokens.one' : 'work.task.runTokens', { count: metrics.tokens.toLocaleString(appLocale()) })}</p>}
-      {metrics.costUsd === null ? null : <p>{t('work.task.runCost', { cost: new Intl.NumberFormat(appLocale(), {
+      {metrics.costUsd === null || !Number.isFinite(metrics.costUsd) || metrics.costUsd <= 0 ? null : <p>{t('work.task.runCost', { cost: new Intl.NumberFormat(appLocale(), {
         style: 'currency', currency: 'USD', maximumSignificantDigits: 6,
       }).format(metrics.costUsd) })}</p>}
     </div>

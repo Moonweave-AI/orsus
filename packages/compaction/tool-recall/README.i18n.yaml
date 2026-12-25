@@ -6,8 +6,8 @@
   en: 8b9e049f3231e9ea
   zh: 94605d0870663c50
 /moonweaveai-orsus-tool-recall:
-  en: da067e070fb26ee3
-  zh: aa901f95bdfc04fd
+  en: 9c0747163247dc1a
+  zh: c0612bd7414f7f7f
 /moonweaveai-orsus-tool-recall/summary:
   en: f9e732ddba571f8d
   zh: 10036a170723be80
@@ -15,14 +15,14 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-tool-recall/use-this-package:
-  en: 820ecf8ece2276cd
-  zh: c18758d5bfa68037
+  en: 4125062e1da6fea6
+  zh: f9ea96b166fcd49b
 /moonweaveai-orsus-tool-recall/use-this-package/minimal-configuration:
   en: 7e32fdf2571d190c
   zh: 6b455c98d3afa3e0
 /moonweaveai-orsus-tool-recall/use-this-package/configuration:
-  en: aa3f94595f73276f
-  zh: 9b31375d1e4200ee
+  en: 9b3f901d5ee81f82
+  zh: a03732009cf8c395
 /moonweaveai-orsus-tool-recall/use-this-package/what-the-model-can-do:
   en: 9c21cffa6323f56b
   zh: 3133b1307a87809b
@@ -30,14 +30,14 @@
   en: f95e64908d2d1e38
   zh: 34fee0b6b6d49882
 /moonweaveai-orsus-tool-recall/understand-the-implementation:
-  en: 51a3c0f497785c81
-  zh: 819b0e3dac992c35
+  en: ba2a6bd9fb4bd0ad
+  zh: aa569a4778ab4575
 /moonweaveai-orsus-tool-recall/understand-the-implementation/source-map:
   en: fbd7c568d4f885f3
   zh: 063716b16dfa0331
 /moonweaveai-orsus-tool-recall/further-exploration:
-  en: 5a4171c1c0a3fa62
-  zh: 63f497771be0bb09
+  en: c6808ab599b0715f
+  zh: f1f4ab9a024dc4ac
 /moonweaveai-orsus-tool-recall/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -45,8 +45,8 @@
   en: e4c7376d4f29dbd5
   zh: 6b7a9eaf69c9ea53
 /moonweaveai-orsus-tool-recall/model-experience/tool-schema/what-the-model-sees:
-  en: eb25b98dcd5dfa7b
-  zh: 61d1973fd74e355a
+  en: 7b4ab509a776ceb3
+  zh: 55528d1bba83bb11
 /moonweaveai-orsus-tool-recall/model-experience/tool-schema/token-effect:
   en: a05b80e23f58a49b
   zh: eb88ddf9b571c43e

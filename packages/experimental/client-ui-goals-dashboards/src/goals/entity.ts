@@ -10,6 +10,21 @@ export const GOAL_KIND = 'goal'
 /** Health a member or agent assesses; `done` is derived from the goal state and never stored. */
 export type GoalHealth = 'on' | 'risk' | 'off'
 
+/** Maximum number of key result history points projected on the `goal` entity. */
+export const GOAL_KR_HISTORY_MAX = 60
+
+/** One recorded value point of a key result, oldest first (up to {@link GOAL_KR_HISTORY_MAX} newest points). */
+export type GoalKeyResultPoint = {
+  /** Epoch milliseconds of the value change. */
+  readonly at: number
+  /** Recorded value on the same scale as `start`, `current`, and `target`. */
+  readonly value: number
+  /** Optional note supplied with a manual value change. */
+  readonly note?: string
+  /** Person id of who recorded the change; absent when a binding refresh wrote it. */
+  readonly by?: string
+}
+
 /** One key result of a goal as the Goals page shows it. */
 export type GoalKeyResultEntity = {
   readonly id: string
@@ -23,10 +38,14 @@ export type GoalKeyResultEntity = {
   readonly weight?: number
   /** Present when a resolver, not a person, writes the value. Such a result is read-only. */
   readonly auto?: true
+  /** Progress from 0 to 1, computed by the Objective service. */
+  readonly progress: number
   /** Epoch milliseconds of the newest value change or definition edit. */
   readonly updatedAt: number
   /** Person id of who made that change; absent when a binding refresh wrote it. */
   readonly updatedBy?: string
+  /** Oldest-first value history (newest 60 points). Optional so legacy fixtures open unchanged. */
+  readonly history?: GoalKeyResultPoint[]
 }
 
 /** One check-in of a goal. */
@@ -55,10 +74,16 @@ export type GoalFields = {
   readonly ownerCircle?: string
   /** Person ids of the participants, without the owner. */
   readonly people: string[]
+  /** Progress from 0 to 1: the mean of the key results by weight, 0 without any. Computed by the Objective service. */
+  readonly progress: number
   /** Epoch milliseconds the goal period starts. */
   readonly startsAt: number
   /** Epoch milliseconds the goal period ends. A date-only deadline is the end of its UTC day. */
   readonly endsAt: number
+  /** Epoch milliseconds the goal was created. Optional so legacy fixtures open unchanged. */
+  readonly createdAt?: number
+  /** Epoch milliseconds the goal, its key results, or its check-ins last changed. */
+  readonly updatedAt?: number
   readonly state: GoalState
   /** Owner assessment; absent when none was given. */
   readonly confidence?: GoalHealth
@@ -83,10 +108,14 @@ export interface CreateGoalInput {
   readonly desc?: string
   /** Person id, or null for no owner; defaults to the acting person. */
   readonly owner?: string | null
+  /** ISO date `YYYY-MM-DD`; the goal starts at the beginning of that UTC day, or at creation. */
+  readonly start?: string
   /** ISO date `YYYY-MM-DD`; the goal ends at the end of that UTC day. */
   readonly end?: string
   readonly people?: readonly string[]
   readonly projects?: readonly string[]
+  /** Key results created with the goal; the goal is not created when one of them is refused. */
+  readonly keyResults?: readonly Omit<CreateKeyResultInput, 'goal' | 'current'>[]
 }
 
 /** Fields `updateGoal` may change. */
@@ -96,6 +125,7 @@ export interface UpdateGoalPatch {
   readonly desc?: string
   /** Person id, or null to clear the owner. */
   readonly owner?: string | null
+  readonly start?: string
   readonly end?: string
   readonly people?: readonly string[]
   readonly confidence?: GoalHealth
@@ -134,6 +164,8 @@ export interface CreateKeyResultInput {
   readonly start: number
   readonly target: number
   readonly unit?: string
+  /** Share in the goal progress, above 0; defaults to 1. */
+  readonly weight?: number
   /** First value; defaults to `start`. */
   readonly current?: number
 }
@@ -141,8 +173,11 @@ export interface CreateKeyResultInput {
 /** Fields `updateKeyResult` may change. */
 export interface UpdateKeyResultPatch {
   readonly name?: string
+  readonly start?: number
   readonly current?: number
   readonly target?: number
+  /** Optional note recorded in key result history alongside a value update. */
+  readonly note?: string
 }
 
 /** Input of `updateKeyResult`. */

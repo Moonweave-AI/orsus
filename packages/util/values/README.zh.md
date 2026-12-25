@@ -37,6 +37,10 @@ if (!isJsonValue(input)) throw new TypeError('expected lossless JSON')
 const snapshot = snapshotJsonValue(input) as JsonValue
 ```
 
+`canonicalizeJson(value)` 按排序后的对象键写出 JSON 值，省略 `undefined` 字段，`Date` 写成 ISO 字符串，因此相等的值得到相同的哈希；没有 JSON 形式的值会抛出 `TypeError`。
+
+`unknownKeys(value, allowed)` 列出普通对象中 `allowed` 没有列出的键，用于拒绝未知配置。`nonBlankStringFields(value, keys)` 按 `keys` 的顺序读取不受信任参数中去除首尾空白后非空的字符串属性。对不是普通对象的值，两者都不返回任何内容。
+
 ### 读取流式参数
 
 `PartialArguments` 懒读取 JSON 对象的顶层字段。`append()` 分别保留分片，不扫描也不拼接。读器为新的键值范围建立索引，跳过未请求的内容；仅在请求时解码或计数字符串，仅在请求时解析已完整的非字符串值。`complete()` 表示结束分隔符已到达，不代表内容已校验；`invalid` 报告索引或内容读取已经发现的错误。它不能替代工具入参校验。
@@ -48,6 +52,12 @@ const snapshot = snapshotJsonValue(input) as JsonValue
 `deepFreeze(value)` 原地冻结对象图并返回同一个值。它遍历可枚举字符串键的子项，并刻意让活跃 `AbortSignal` 对象保持可变。`deepEqualJson(a, b)` 按结构比较 JSON 兼容数组与记录；调用方必须先校验恶意或不受约束的值，再进行比较。
 
 `WeakMapWithValues<Key, Value>` 组合弱对象键查找与强引用且保持插入顺序的 `values` set。每个 value 只属于一个 key。owner 必须在对应生命周期边界调用 `delete(key)` 或 `clear()`；该集合不执行自动清理。
+
+`sameSet(left, right)` 按成员比较两个集合。
+
+### 隐藏文本中的凭据
+
+`hideTextSecrets(text)` 把自由文本（例如错误消息）中可识别的凭据替换为 `HIDDEN_VALUE`：地址中的密码和令牌、机密查询参数、连接字符串和软件包 registry 的密码、`Bearer` 与 `Basic` 的值，以及公开的令牌格式。`hideAuthorizationValues(text)` 只应用 `Bearer` 与 `Basic` 规则。匹配按模式进行，其他形式的机密会原样保留。
 
 ### 封闭可辨识联合类型
 
@@ -69,6 +79,7 @@ JSON 校验器使用显式工作栈，并只跟踪当前祖先链，因此深层
 |---|---|
 | [`src/index.ts`](src/index.ts) | JSON 值类型、校验与快照遍历、结构相等、深度冻结、弱键/强值关联和穷尽联合类型失败 |
 | [`src/partial-json.ts`](src/partial-json.ts) | 懒扫描顶层参数，并检测已读取答案的变化 |
+| [`src/secret-text.ts`](src/secret-text.ts) | 按模式隐藏自由文本中的凭据 |
 
 </details>
 

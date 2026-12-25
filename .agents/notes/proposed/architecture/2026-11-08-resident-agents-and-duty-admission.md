@@ -48,11 +48,11 @@ Actions belong to classes: internal read and public browse, write within the res
 
 ### Watchdog
 
-The watchdog is a separate process launched through a `dsh` profile. It reads Host state through read-only queries and acts through a narrow control interface. It detects a missing Host heartbeat, turns without new events past a deadline, repeated tool calls and bus loops, spending rate above a threshold, and anomalous action patterns. Its actions are notify, cancel a turn, freeze a thread, stop new admissions for a resident, circle, or deployment, and lower a resident to L1.
+The watchdog is a separate process launched through an `orsus` profile. It reads Host state through read-only queries and acts through a narrow control interface. It detects a missing Host heartbeat, turns without new events past a deadline, repeated tool calls and bus loops, spending rate above a threshold, and anomalous action patterns. Its actions are notify, cancel a turn, freeze a thread, stop new admissions for a resident, circle, or deployment, and lower a resident to L1.
 
 ### Threat model
 
-The threat model follows the OWASP Top 10 for Agentic Applications (2026). Each risk names the control that addresses it, the work package that builds the control, and the adversarial case that must pass before the evaluation period ends. Work package and case identifiers refer to the delivery manifest in [`dsh-org-system-delivery`](../../../skills/dsh-org-system-delivery/SKILL.md).
+The threat model follows the OWASP Top 10 for Agentic Applications (2026). Each risk names the control that addresses it, the work package that builds the control, and the adversarial case that must pass before the evaluation period ends. Work package and case identifiers refer to the delivery manifest in [`orsus-org-system-delivery`](../../../skills/orsus-org-system-delivery/SKILL.md).
 
 | Risk | Control | Built by | Case |
 |---|---|---|---|
@@ -170,5 +170,5 @@ This proposal keeps [Agent Teams](../../implemented/feature/2026-08-05-agent-tea
 - Triage and heartbeat costs can exceed the work they enable. The rule stages before triage, daily caps, and the idle-heartbeat cost KPI bound this; the watchdog stops admissions when spending exceeds its rate.
 - Proactive messages can overwhelm humans and lead them to disable the system. The interruption score, digest-first period, and per-human thresholds trade timeliness for attention.
 - Memory can retain injected or wrong facts. Trust levels, invalidation, and the review page reduce harm but do not remove the need for human review of high-impact facts.
-- A separate watchdog process adds a launch path and failure mode. It must start through a `dsh` profile and degrade to notification when its control interface is unavailable.
+- A separate watchdog process adds a launch path and failure mode. It must start through an `orsus` profile and degrade to notification when its control interface is unavailable.
 - The proposal adds several experimental packages at once. Each phase introduces only the packages its acceptance criteria need, and unused packages are removed at the end of the evaluation period.

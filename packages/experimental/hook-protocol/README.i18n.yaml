@@ -6,20 +6,20 @@
   en: 7cfe3761eedff848
   zh: 80b0bed5743d0924
 /moonweaveai-orsus-hook-protocol:
-  en: 56cf94f5320d8e6d
-  zh: ed7524f698a885e6
+  en: 3d60956a29e68fdc
+  zh: 22f629c62c6af7ee
 /moonweaveai-orsus-hook-protocol/summary:
-  en: e8ab847d0db16043
-  zh: 5c1e72f4b4a54fe1
+  en: 93f84d8d59f4c7b0
+  zh: 8c30b4d98d1173b0
 /moonweaveai-orsus-hook-protocol/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-hook-protocol/use-this-package:
-  en: 4b29a18ac60be5bb
-  zh: 4a02b48f9e914101
+  en: a3cdf12eb6f1c34b
+  zh: ad1c31b4fec5a928
 /moonweaveai-orsus-hook-protocol/use-this-package/when-to-choose-it:
-  en: 435c1a335f8dfccf
-  zh: efe58c06dc40d4d9
+  en: d7ee97f13c73dc31
+  zh: ca2a4ff39d1fdeaf
 /moonweaveai-orsus-hook-protocol/use-this-package/what-a-hook-can-do:
   en: 043f54b3a5b518a7
   zh: a4115083a9b1cef1
@@ -30,29 +30,29 @@
   en: 08b3960150e9c5e2
   zh: 6bb2f236d697de01
 /moonweaveai-orsus-hook-protocol/understand-the-implementation/processing-pipeline:
-  en: f71878539d98392e
-  zh: 826a0dd95475fff3
+  en: 7f6192e754f50f5f
+  zh: 8d4338cfada03456
 /moonweaveai-orsus-hook-protocol/understand-the-implementation/hook-session-events:
-  en: f01ab4ab98f052b3
-  zh: 1da25fa50378bd19
+  en: b95d0773c26d93d7
+  zh: 81be81d774203ae5
 /moonweaveai-orsus-hook-protocol/understand-the-implementation/design-philosophy:
-  en: 7f9239eaea5a945c
-  zh: 9ba6a2ea955d4934
+  en: 66b25551368afba2
+  zh: a2f515573edb5f27
 /moonweaveai-orsus-hook-protocol/understand-the-implementation/source-map:
   en: 0d8956a6d8608ee0
   zh: 9f554284c4c0a36e
 /moonweaveai-orsus-hook-protocol/further-exploration:
-  en: 8b585ce73c2be2cc
-  zh: c0270fd001e1352b
+  en: 81e44a231b6d2093
+  zh: 2c51dfa838d13940
 /moonweaveai-orsus-hook-protocol/model-experience:
-  en: 53d2f59435a4a88f
-  zh: 79c8fc2849b20718
+  en: 3659c2d5b2cae06b
+  zh: 6943e87b9c651ab8
 /moonweaveai-orsus-hook-protocol/model-experience/kv-cache-effect:
   en: e290ccc9b3c92c08
   zh: cb3c8823f41e7afe
 /moonweaveai-orsus-hook-protocol/known-limitations-and-deferred-work:
-  en: 1ca6146a077a7d2d
-  zh: 369741569178fc79
+  en: c9924161069cb76a
+  zh: 70612432a18d69dd
 /moonweaveai-orsus-hook-protocol/known-limitations-and-deferred-work/dev-note:
   en: ac1d08360a93382b
   zh: 6c58749bae9a6e65

@@ -23,12 +23,14 @@ import { McpController } from './mcp.ts'
 import { McpOAuthCallback } from './mcp-oauth-callback.ts'
 import { MemberPreferencesController } from './member-preferences.ts'
 import { PluginConfigController } from './plugin-config.ts'
+import { SkillFoldersController } from './skill-folders.ts'
 import type { SettingsDocumentOpenValue } from './types.ts'
 
 export { CredentialsController } from './credentials.ts'
 export { McpController } from './mcp.ts'
 export { MCP_OAUTH_CALLBACK_PATH, MCP_OAUTH_CHANNEL } from './mcp-oauth-callback.ts'
 export { MemberPreferencesController, OWNER_MEMBER } from './member-preferences.ts'
+export { SkillFoldersController } from './skill-folders.ts'
 export { PluginConfigController } from './plugin-config.ts'
 export type * from './types.ts'
 
@@ -98,6 +100,7 @@ export class SettingsController extends TypertRemoteService {
     ctx.plugin(McpController)
     ctx.plugin(McpOAuthCallback)
     ctx.plugin(PluginConfigController)
+    ctx.plugin(SkillFoldersController)
   }
 
   /**

@@ -11,6 +11,7 @@ import {
   classifyHarnessApprovalRisk,
   forwardHarnessApproval,
   HARNESS_FAMILIES,
+  harnessHandleOf,
   HarnessFleetController,
   HarnessRegistry,
   HarnessScheduler,
@@ -167,6 +168,45 @@ describe('HarnessRegistry discovery, probing, and custom persistence', () => {
 })
 
 describe('forwardHarnessApproval unified approval seam', () => {
+  it.each(['parent', 'fleet'] as const)('uses autonomy assessment for %s auto approval and the heuristic when absent', async (entry) => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(ApprovalService, { policy: 'auto' })
+    const answerer = vi.fn((_request: { readonly riskLevel?: string | undefined }) => Promise.resolve('rejected' as const))
+    ctx.on('approval/request', request => answerer(request))
+    const queue = vi.fn((_request: { readonly riskLevel: string }) => Promise.resolve('deny' as const))
+    ctx.provide('harnessScheduler', { requestFleetApproval: queue })
+    const route = entry === 'parent'
+      ? { parent: makeAgentWithOpenTurn() }
+      : { permissionMode: 'auto' as const, runId: 'fleet-risk-assessment' }
+    const read = { ...route, harnessId: 'codex', toolName: 'read_file', kind: 'read' }
+
+    expect(await forwardHarnessApproval(ctx, read)).toMatchObject({ decision: 'allowed', mode: 'auto' })
+    expect(answerer).not.toHaveBeenCalled()
+    expect(queue).not.toHaveBeenCalled()
+
+    const assess = vi.fn(({ toolName }: { readonly toolName: string }) => toolName === 'read_file'
+      ? { tier: 3, riskLevel: 'high' } as const
+      : { tier: 1, riskLevel: 'low' } as const)
+    ctx.provide('autonomy', { riskPolicy: { assess } })
+
+    expect(await forwardHarnessApproval(ctx, read)).toMatchObject({ decision: 'denied', mode: 'auto' })
+    expect(assess).toHaveBeenCalledWith({ toolName: 'read_file', arguments: undefined, writeRoots: [] })
+    const interactive = entry === 'parent' ? answerer : queue
+    expect(interactive).toHaveBeenCalledOnce()
+    expect(interactive).toHaveBeenCalledWith(expect.objectContaining({ riskLevel: 'high' }))
+
+    expect(await forwardHarnessApproval(ctx, { ...route, harnessId: 'codex', toolName: 'workspace_list' }))
+      .toMatchObject({ decision: 'allowed', mode: 'auto' })
+    expect(interactive).toHaveBeenCalledOnce()
+
+    // The harness names its own tools: a harmless name does not hide what it declares it will do.
+    expect(await forwardHarnessApproval(ctx, { ...route, harnessId: 'codex', toolName: 'grep', kind: 'execute' }))
+      .toMatchObject({ decision: 'denied', mode: 'auto' })
+    expect(interactive).toHaveBeenCalledTimes(2)
+    expect(interactive).toHaveBeenLastCalledWith(expect.objectContaining({ riskLevel: 'high' }))
+  })
+
   it('enforces ask, auto, full-access, and never modes cleanly over ctx.approval', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
@@ -854,5 +894,80 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(cancelSpy).not.toHaveBeenCalled()
     expect(probeSpy).not.toHaveBeenCalled()
     expect(approvalSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('harness runs without a registered execution adapter', () => {
+  it('forwards every control of a protocol engine run through its harness handle', async () => {
+    const engine = {
+      result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' as const }),
+      steer: vi.fn(async () => true),
+      pause: vi.fn(async () => true),
+      resume: vi.fn(async () => false),
+      interrupt: vi.fn(),
+      dispose: vi.fn(async () => {}),
+      telemetry: () => undefined,
+    }
+    const handle = harnessHandleOf(engine)
+    await expect(handle.result).resolves.toEqual({ output: 'done', stopReason: 'completed', telemetry: undefined })
+    await expect(handle.steer?.('go left')).resolves.toBe(true)
+    await expect(handle.pause?.()).resolves.toBe(true)
+    await expect(handle.resume?.()).resolves.toBe(false)
+    handle.interrupt()
+    await handle.dispose()
+    expect(engine.steer).toHaveBeenCalledWith('go left')
+    expect(engine.interrupt).toHaveBeenCalledOnce()
+    expect(engine.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('runs a harness through its subagent provider and fails the run when the provider cannot start', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const outcome = Promise.withResolvers<{ output: { type: 'text'; text: string }[]; stopReason: 'completed' }>()
+    const subagents = {
+      getProvider: (name: string) => ({ name }),
+      startActivation: vi.fn(async () => ({
+        childId: 'child-1', result: outcome.promise, dispose: vi.fn(async () => {}),
+      })),
+      sendMessage: vi.fn(async () => {}),
+      interrupt: vi.fn(),
+    }
+    ctx.provide('subagents' as never, subagents as never)
+    await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps() })
+    await ctx.harnessRegistry.probeAll()
+    await ctx.plugin(HarnessScheduler, { defaultCwd: tmpdir() })
+    const parent = makeAgentWithOpenTurn()
+
+    const run = ctx.harnessScheduler.dispatch(
+      { prompt: 'Fix tests', label: 'provider-run', preferredHarness: 'claude-code', allowFailover: false },
+      { parent },
+    )
+    await vi.waitFor(() => { expect(subagents.startActivation).toHaveBeenCalled() })
+    await vi.waitFor(async () => { expect(await ctx.harnessScheduler.steerRun(run.runId, 'also lint')).toBe(true) })
+    subagents.sendMessage.mockRejectedValueOnce(new Error('child is gone'))
+    await expect(ctx.harnessScheduler.steerRun(run.runId, 'again')).resolves.toBe(false)
+    outcome.resolve({ output: [{ type: 'text', text: 'all green' }], stopReason: 'completed' })
+    await expect(ctx.harnessScheduler.waitForRun(run.runId)).resolves.toMatchObject({ status: 'completed', output: 'all green' })
+
+    subagents.startActivation.mockRejectedValueOnce(new Error('provider refused'))
+    const refused = ctx.harnessScheduler.dispatch(
+      { prompt: 'Fix tests', label: 'refused-run', preferredHarness: 'claude-code', allowFailover: false },
+      { parent },
+    )
+    await expect(ctx.harnessScheduler.waitForRun(refused.runId))
+      .resolves.toMatchObject({ status: 'failed', diagnostic: 'provider refused' })
+
+    const interrupted = Promise.withResolvers<{ output: { type: 'text'; text: string }[]; stopReason: 'completed' }>()
+    subagents.startActivation.mockResolvedValueOnce({ childId: 'child-2', result: interrupted.promise, dispose: vi.fn(async () => {}) })
+    const cancelled = ctx.harnessScheduler.dispatch(
+      { prompt: 'Fix tests', label: 'cancelled-run', preferredHarness: 'claude-code', allowFailover: false },
+      { parent },
+    )
+    await vi.waitFor(() => { expect(subagents.startActivation).toHaveBeenCalledTimes(3) })
+    await new Promise(resolve => setImmediate(resolve))
+    await ctx.harnessScheduler.cancelRun(cancelled.runId)
+    expect(subagents.interrupt).toHaveBeenCalledWith('child-2', { kind: 'ancestor', agent: parent })
+    interrupted.resolve({ output: [], stopReason: 'completed' })
+    await expect(ctx.harnessScheduler.waitForRun(cancelled.runId)).resolves.toMatchObject({ status: 'cancelled' })
   })
 })

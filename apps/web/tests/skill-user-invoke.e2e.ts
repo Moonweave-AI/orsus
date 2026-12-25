@@ -14,7 +14,6 @@ import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import type { ReplayOverrideDoc } from '@moonweaveai/orsus-llm-replay'
 import {
   assertFixtureInventory,
-  captureExpandedTurnProcessAria,
   captureStableAria,
   compareOrRefreshGolden,
   launchWebScaffold,
@@ -26,7 +25,6 @@ import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './suppor
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/skill-user-invoke', import.meta.url))
 const UI_EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
-const UI_EXPANDED_EXPECTED = join(SNAPSHOT_DIR, 'ui-expanded.expected.md')
 const MODE = webSnapshotMode()
 
 const SKILL_NAME = 'user-invoke-demo'
@@ -35,7 +33,8 @@ const ARGS_TEXT = `@"${FILE_NAME}" and confirm the fixture wiring`
 const REPLY = 'USER_INVOKE_REPLY acknowledged; following the injected skill.'
 
 async function seedUserOnlySkill(workspaceCwd: string): Promise<void> {
-  const directory = join(workspaceCwd, 'workspace', '.agents', 'skills', SKILL_NAME)
+  // The person's own skill root; a project's root loads only when its workspace is trusted.
+  const directory = join(workspaceCwd, '.agents-home', 'skills', SKILL_NAME)
   await mkdir(directory, { recursive: true })
   await writeFile(join(directory, 'SKILL.md'), [
     '---',
@@ -68,7 +67,7 @@ describe.skipIf(MODE === 'record')('web e2e: user-explicit skill invocation thro
   let tripwire: ReturnType<typeof watchConsole>
 
   beforeAll(async () => {
-    replayDir = await mkdtemp(join(tmpdir(), 'dsh-skill-user-invoke-replay-'))
+    replayDir = await mkdtemp(join(tmpdir(), 'orsus-skill-user-invoke-replay-'))
     const replayOverride = join(replayDir, 'replay.override.json')
     await writeFile(replayOverride, JSON.stringify(REPLAY))
     scaffold = await launchWebScaffold({
@@ -79,6 +78,7 @@ describe.skipIf(MODE === 'record')('web e2e: user-explicit skill invocation thro
       paceMs: 10,
     })
     await seedUserOnlySkill(scaffold.workspaceCwd)
+    await mkdir(join(scaffold.workspaceCwd, 'workspace'))
     await writeFile(join(scaffold.workspaceCwd, 'workspace', FILE_NAME), '# Meeting notes\n\nSent reference preview.\n')
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
@@ -124,10 +124,11 @@ describe.skipIf(MODE === 'record')('web e2e: user-explicit skill invocation thro
 
     await page.getByText('USER_INVOKE_REPLY', { exact: false }).first().waitFor({ timeout: 20_000 })
     const sessionId = await settled
-    const process = page.locator('[data-turn-process]')
-    await process.waitFor({ state: 'visible', timeout: 10_000 })
+    await page.getByRole('button', { name: /^1 turn 1 step/u }).waitFor({ timeout: 10_000 })
+    // A Turn that only answers has no process to fold.
+    expect(await page.locator('[data-turn-process]').count()).toBe(0)
     // The chip derives from the step's logged injection, so it must survive
-    // every later Node rebuild of the Turn (process publication, turn close).
+    // every later Node rebuild of the Turn (turn close).
     expect(await bubble.count()).toBe(1)
     expect(await bubble.textContent()).toBe(`/${SKILL_NAME}`)
     expect(await page.locator('[data-chat-flow-kind="context"]').count()).toBe(0)
@@ -142,12 +143,6 @@ describe.skipIf(MODE === 'record')('web e2e: user-explicit skill invocation thro
 
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
-    const expanded = await captureExpandedTurnProcessAria(
-      page,
-      '[class*="centerCol"]',
-      scaffold.workspaceCwd,
-    )
-    await compareOrRefreshGolden(UI_EXPANDED_EXPECTED, expanded, MODE)
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   }, 60_000)
@@ -188,6 +183,6 @@ describe.skipIf(MODE === 'record')('web e2e: user-explicit skill invocation thro
   })
 
   it('keeps its snapshot inventory closed', async () => {
-    await assertFixtureInventory(SNAPSHOT_DIR, ['ui.expected.md', 'ui-expanded.expected.md'])
+    await assertFixtureInventory(SNAPSHOT_DIR, ['ui.expected.md'])
   })
 })

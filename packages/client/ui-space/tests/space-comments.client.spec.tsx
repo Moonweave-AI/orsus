@@ -66,6 +66,9 @@ it('persists a selected quotation, accepts Chinese composition, replies in the s
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true, isComposing: true })
     expect(store.getSnapshot().snapshot!.comments).toEqual([])
     expect(document.activeElement).toBe(input)
+    // Escape that leaves a candidate list must not close the discussion panel around the field.
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('textbox', { name: t('comment.placeholder') })).toBe(input)
     fireEvent.compositionEnd(input)
     fireEvent.click(screen.getByRole('button', { name: t('comment.send') }))
     await waitFor(() => { expect(store.getSnapshot().snapshot!.comments).toHaveLength(1) })
@@ -85,6 +88,29 @@ it('persists a selected quotation, accepts Chinese composition, replies in the s
     await waitFor(() => { expect(store.getSnapshot().snapshot!.comments[0]!.resolvedAt).toBeNull() })
     await store.refresh()
     expect(store.getSnapshot().snapshot!.comments[1]!.body).toBe('已补充来源')
+  } finally { await host.dispose() }
+})
+
+it('closes the mention list or date field on Escape and leaves the discussion open', async () => {
+  const { host, Harness } = await fixture()
+  try {
+    render(<Harness />)
+    const input = screen.getByRole('textbox', { name: t('comment.placeholder') })
+    fireEvent.change(input, { target: { value: '@Research' } })
+    expect(screen.getByRole('menuitemradio', { name: 'Research note' })).toBeTruthy()
+    // An Escape that belongs to the input method cancels its candidate, not the list.
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('menuitemradio', { name: 'Research note' })).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('menuitemradio', { name: 'Research note' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: t('comment.placeholder') })).toBe(input)
+    expect(input).toHaveProperty('value', '@Research')
+    fireEvent.click(screen.getByRole('button', { name: t('comment.mentionPicker') }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: t('comment.date') }))
+    expect(screen.getByLabelText(t('comment.date'))).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByLabelText(t('comment.date'))).toBeNull()
+    expect(screen.getByRole('textbox', { name: t('comment.placeholder') })).toBe(input)
   } finally { await host.dispose() }
 })
 
@@ -113,11 +139,11 @@ it('inserts existing page links and explicit dates through the mention picker wi
   try {
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: t('comment.mentionPicker') }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Research note' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Research note' }))
     const input = screen.getByRole('textbox', { name: t('comment.placeholder') })
     expect(input).toHaveProperty('value', `[Research note](space-page/${context.pageId}) `)
     fireEvent.click(screen.getByRole('button', { name: t('comment.mentionPicker') }))
-    fireEvent.click(screen.getByRole('menuitem', { name: t('comment.date') }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: t('comment.date') }))
     fireEvent.change(screen.getByLabelText(t('comment.date')), { target: { value: '2026-10-25' } })
     fireEvent.click(screen.getByRole('button', { name: t('comment.send') }))
     await waitFor(() => { expect(store.getSnapshot().snapshot!.comments).toHaveLength(1) })
@@ -134,7 +160,7 @@ it('removes explicit recipients when their mention text is deleted, without infe
     await store.refresh()
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: t('comment.mentionPicker') }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Aiko' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Aiko' }))
     const input = screen.getByRole('textbox', { name: t('comment.placeholder') })
     expect(input).toHaveProperty('value', '@Aiko ')
     fireEvent.change(input, { target: { value: 'A normal comment' } })
@@ -142,7 +168,7 @@ it('removes explicit recipients when their mention text is deleted, without infe
     await waitFor(() => { expect(store.getSnapshot().snapshot!.comments).toHaveLength(1) })
     expect(store.getSnapshot().snapshot!.comments[0]!.mentionedPrincipalIds).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: t('comment.mentionPicker') }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Aiko' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Aiko' }))
     fireEvent.change(input, { target: { value: '@Aiko Keep this explicit recipient' } })
     fireEvent.click(screen.getByRole('button', { name: t('comment.send') }))
     await waitFor(() => { expect(store.getSnapshot().snapshot!.comments).toHaveLength(2) })
@@ -185,5 +211,22 @@ it('names a discussion with exactly one reply in the singular', async () => {
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: t('comment.replies.one', { count: 1 }) }))
     expect(screen.getByText('Single reply')).toBeTruthy()
+  } finally { await host.dispose() }
+})
+
+it('labels a comment and a reply by an agent with the agent\'s name without offering a mention', async () => {
+  const { host, store, context } = await fixture()
+  try {
+    await store.comment('Root from an agent', context.anchor, context.unit, context)
+    const root = store.getSnapshot().snapshot!.comments[0]!
+    await store.comment('Reply from an agent', context.anchor, context.unit, { ...context, parentId: root.id })
+    const comments = store.getSnapshot().snapshot!.comments.map(comment => ({ ...comment, authorId: 'scout' }))
+    render(<SpaceComments open context={context} comments={comments} authors={[]} agentAuthors={[{ id: 'scout', name: 'Scout' }]}
+      actorId="owner" canModerate canComment activeId={root.id} actions={createSpaceActions(store)} pages={[]} t={t}
+      onSelect={() => {}} onClose={() => {}} onNew={() => {}} onOpenPage={() => {}} />)
+    expect(screen.getAllByText('Scout')).toHaveLength(2)
+    expect(screen.queryByText(t('comment.unknownAuthor'))).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: t('comment.mentionPicker') })[0]!)
+    expect(screen.queryByRole('menuitemradio', { name: 'Scout' })).toBeNull()
   } finally { await host.dispose() }
 })

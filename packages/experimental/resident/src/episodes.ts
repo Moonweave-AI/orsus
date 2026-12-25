@@ -92,6 +92,9 @@ const RELAYED_PROMPT_PREFIX = 'canti-ancestor-recovery:'
 /** Start of a quoted chat transcript; the quoted text was written by chat participants and agents. */
 const QUOTED_CHAT_MARKER = '[CHAT CONTEXT]'
 
+/** Start of the last line of a delivered chat message: the author's own words as one JSON string. Lines of others precede it. */
+const CHAT_CONTENT_LINE = '\ncontent_json: '
+
 /** Session record type the taint plugin writes when a tool result or producer lowered the Session's trust. */
 const TAINT_RECORD = 'plugin:taint/observed'
 
@@ -273,10 +276,14 @@ function admittedUserSource(event: SessionEvent<'user/message'>): MemoryExtracti
     || content.some(part => part.type !== 'text')) return undefined
   const text = textContent(content)
   if (!admitsEvidenceText(text) || text.includes(QUOTED_CHAT_MARKER)) return undefined
-  const author = source.kind === 'chat' && typeof source.author === 'string' ? source.author : 'human'
+  const evidence = { seq: event.seq, role: 'user', at: new Date(event.time), text } as const
+  if (source.kind !== 'chat' || typeof source.author !== 'string') {
+    return { ...evidence, speaker: 'human', speakerIdentityKind: 'role' }
+  }
+  const line = text.lastIndexOf(CHAT_CONTENT_LINE)
   return {
-    seq: event.seq, speaker: author, speakerIdentityKind: source.kind === 'chat' ? 'declared' : 'role',
-    role: 'user', at: new Date(event.time), text,
+    ...evidence, speaker: source.author, speakerIdentityKind: 'declared',
+    ...(line === -1 ? {} : { ownTextStart: Array.from(text.slice(0, line + 1)).length }),
   }
 }
 

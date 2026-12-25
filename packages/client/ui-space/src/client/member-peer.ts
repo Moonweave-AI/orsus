@@ -54,6 +54,16 @@ export interface SpaceLocalOwnerBinding {
    */
   getPresentation?(spaceId: string): object | undefined
   /**
+   * Tell an answered lookup without an owner from one that has no answer yet.
+   * @returns whether the Host's last answer bound no owner or refused the lookup.
+   */
+  isUnbound?(): boolean
+  /**
+   * Tell a lookup that is still running from a finished one.
+   * @returns true from the first lookup of a Connection until the Host answers or the lookup fails.
+   */
+  isPending?(): boolean
+  /**
    * Request the Host to switch the local or account owner lease to the selected Space.
    * @param spaceId - active Space id chosen or created by the user.
    * @returns resolves after the Host updates the binding and the client refreshes its lease.
@@ -73,8 +83,17 @@ export interface SpaceMemberAccess {
   readonly signal: AbortSignal | undefined
   /** Changes whenever the lease or source access changes. */
   readonly revision: number
-  /** Local owner render identity, independent of the live RPC lease. Changes on scope or permission changes. */
+  /**
+   * Local owner render identity, independent of the live RPC lease. Changes with the Space or the owner the Host binds.
+   * Other permission changes keep it, so a page keeps its cursor and unsaved input while its data follows them.
+   */
   readonly presentationRevision?: number
+  /** Space this access belongs to; null while none is selected. */
+  readonly spaceId?: string | null
+  /** The Host answered that it binds no owner to this Client. False while signed in and while no answer is available. */
+  readonly unbound?: boolean
+  /** True while the Host has not yet answered who this Client acts as or while the first Space list loads; absent otherwise. */
+  readonly pending?: true
 }
 
 /** Observable authorization for the active Space. */

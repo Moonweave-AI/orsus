@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write SAFETY.md
 /safety:
-  en: a374f70c56b3f221
-  zh: a07f7a9ba9af40fc
+  en: 5caf17d88cf95391
+  zh: e734a10d7251f193
 /safety/experimental-status:
   en: a646ab93a66dcd17
   zh: e061d5b9dcb6cfb6

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/narrow-window-drawer-navigation/guide.md
+/:
+  en: 08485037ff829331
+  zh: 7599c8dae4676621
+/narrow-windows-open-the-sidebar-drawer-from-the-frame-s-leading-seat:
+  en: 2c6d6253c6c1ea76
+  zh: 8729c0386cdd4173
+/narrow-windows-open-the-sidebar-drawer-from-the-frame-s-leading-seat/change:
+  en: 98fada63c10eb692
+  zh: dd52f01fa63390e7
+/narrow-windows-open-the-sidebar-drawer-from-the-frame-s-leading-seat/migration:
+  en: 5649f131e3b33252
+  zh: 3d1de9988fcdc39e

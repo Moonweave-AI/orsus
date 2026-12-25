@@ -9,7 +9,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, launchWebScaffold,
   seedSession, watchConsole, webSnapshotMode,
 } from './scaffold.ts'
-import { openSettings, newEnglishPage, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
+import { openSettings, newEnglishPage, saveFailureShot, ZH_BROWSER_LOCALE, sidebarRows } from './support.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/plugins/fixture-live-client', import.meta.url))
 const EXPECTED = fileURLToPath(new URL('./expected/client-plugin-live', import.meta.url))
@@ -17,13 +17,14 @@ const SESSION_ACTION_EXPECTED = join(EXPECTED, 'session-actions.expected.md')
 const SESSION_SEED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
 const SESSION_TITLE = 'Session action extension'
 
-async function openInventory(page: Page, url: string) {
+/** Open the Settings page on Keyboard shortcuts, whose filter field is state the page owns. */
+async function openShortcutSettings(page: Page, url: string) {
   await page.goto(url, { waitUntil: 'load' })
   await openSettings(page, 'zh')
-  const dialog = page.getByRole('dialog', { name: '设置' })
-  await dialog.getByRole('button', { name: '内置插件', exact: true }).click()
-  await dialog.getByRole('searchbox', { name: '搜索插件' }).waitFor()
-  return dialog
+  const settings = page.getByRole('region', { name: '设置', exact: true })
+  await settings.getByRole('navigation').getByRole('button', { name: '快捷键', exact: true }).click()
+  await settings.getByRole('searchbox', { name: '搜索快捷键' }).waitFor()
+  return settings
 }
 
 it('places dynamic Session menu rows by order among the shipped ones and removes them with their fiber', async () => {
@@ -40,16 +41,17 @@ it('places dynamic Session menu rows by order among the shipped ones and removes
     const console = watchConsole(page)
     onTestFailed(() => saveFailureShot(page, 'web-e2e-session-menu-actions'))
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    const row = page.getByRole('treeitem').filter({ has: page.getByText(SESSION_TITLE, { exact: true }) })
+    const row = sidebarRows(page).filter({ has: page.getByText(SESSION_TITLE, { exact: true }) })
     await row.waitFor({ timeout: 20_000 })
-    const trigger = row.getByRole('button', { name: `Session actions for ${SESSION_TITLE}` })
+    const trigger = row.locator('..').getByRole('button', { name: `Session options · ${SESSION_TITLE}` })
 
     await row.hover()
     await trigger.focus()
     await trigger.click()
     const menu = page.getByRole('menu')
     await menu.waitFor()
-    expect(await menu.getByRole('separator').count()).toBe(1)
+    // One above the log rows, one above Delete, one opening the fixture's group.
+    expect(await menu.getByRole('separator').count()).toBe(3)
     await compareOrRefreshGolden(
       SESSION_ACTION_EXPECTED,
       await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd),
@@ -71,13 +73,16 @@ it('places dynamic Session menu rows by order among the shipped ones and removes
     await row.hover()
     await trigger.click()
     await menu.waitFor()
-    const remainingNames = ['Pin session', 'Rename', 'Fork session', 'Archive session', 'Copy Session ID']
+    const remainingNames = [
+      'Pin session', 'Rename', 'Fork session', 'Archive session', 'Copy Session ID',
+      'Download session log', 'Feedback', 'Delete session',
+    ]
     const remainingItems = menu.getByRole('menuitem')
     expect(await remainingItems.count()).toBe(remainingNames.length)
     for (const [index, name] of remainingNames.entries()) {
       expect(await remainingItems.nth(index).and(menu.getByRole('menuitem', { name, exact: true })).count()).toBe(1)
     }
-    expect(await menu.getByRole('separator').count()).toBe(0)
+    expect(await menu.getByRole('separator').count()).toBe(2)
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await menu.getByRole('menuitem', { name: 'Copy Session ID', exact: true }).click()
     await expect.poll(() => menu.count()).toBe(0)
@@ -106,8 +111,8 @@ it('synchronizes two pages, disposes effects and restores an offline page from t
     const other = await otherContext.newPage()
     const consoles = [watchConsole(page), watchConsole(other)]
     onTestFailed(() => saveFailureShot(page, 'web-e2e-client-live'))
-    await openInventory(page, scaffold.authenticatedUrl)
-    const otherInventory = await openInventory(other, scaffold.authenticatedUrl)
+    await openShortcutSettings(page, scaffold.authenticatedUrl)
+    const otherSettings = await openShortcutSettings(other, scaffold.authenticatedUrl)
     let entryId: string | undefined
     const toggle = async () => {
       if (entryId === undefined) entryId = await scaffold.ctx.loader.create({ name: '@fixture/live-client' })
@@ -121,7 +126,7 @@ it('synchronizes two pages, disposes effects and restores an offline page from t
       liveDisposals: document.documentElement.dataset.liveDisposals,
       liveHits: document.documentElement.dataset.liveHits,
     }))
-    const ping = (target: Page) => target.evaluate(() => { window.dispatchEvent(new Event('dsh-fixture-ping')) })
+    const ping = (target: Page) => target.evaluate(() => { window.dispatchEvent(new Event('orsus-fixture-ping')) })
     expect(await live(page).count()).toBe(0)
     expect(scaffold.ctx.clientModules.graph().entries.some(row => row.id === '@fixture/live-client')).toBe(false)
 
@@ -134,8 +139,8 @@ it('synchronizes two pages, disposes effects and restores an offline page from t
     }
     await compareOrRefreshGolden(join(EXPECTED, 'enabled.expected.md'), await captureStableAria(page, '[data-live-client]', scaffold.workspaceCwd), webSnapshotMode())
 
-    // The inventory filter is page-owned state that live composition must preserve.
-    const draft = otherInventory.getByRole('searchbox', { name: '搜索插件' })
+    // The filter is page-owned state that live composition must preserve.
+    const draft = otherSettings.getByRole('searchbox', { name: '搜索快捷键' })
     await draft.fill('unfinished-filter')
     await toggle()
     for (const target of [page, other]) {
@@ -184,7 +189,7 @@ it('keeps a failed client download local and retries without changing Host enabl
   try {
     const page = await browser.newPage({ locale: ZH_BROWSER_LOCALE })
     onTestFailed(() => saveFailureShot(page, 'web-e2e-client-live-retry'))
-    await openInventory(page, scaffold.authenticatedUrl)
+    await openShortcutSettings(page, scaffold.authenticatedUrl)
     const bundle = (url: URL) => url.pathname.startsWith('/plugins/') && url.search.includes('@fixture/live-client/client.js')
     await page.route(bundle, route => route.abort())
     const entryId = await scaffold.ctx.loader.create({ name: '@fixture/live-client' })
@@ -205,7 +210,7 @@ it('keeps a failed client download local and retries without changing Host enabl
 }, 90_000)
 
 it('recovers an uncreated client entry with rebuilt factory code without navigation', async () => {
-  const fixture = await mkdtemp(join(tmpdir(), 'dsh-client-rebuild-'))
+  const fixture = await mkdtemp(join(tmpdir(), 'orsus-client-rebuild-'))
   // Finished hooks unwind in reverse order, so the Host closes before its fixture is removed.
   onTestFinished(() => rm(fixture, { recursive: true, force: true }))
   await cp(FIXTURE, fixture, { recursive: true })
@@ -221,8 +226,8 @@ it('recovers an uncreated client entry with rebuilt factory code without navigat
   try {
     const page = await browser.newPage({ locale: ZH_BROWSER_LOCALE })
     onTestFailed(() => saveFailureShot(page, 'web-e2e-client-factory-rebuild'))
-    const inventory = await openInventory(page, scaffold.authenticatedUrl)
-    const draft = inventory.getByRole('searchbox', { name: '搜索插件' })
+    const settings = await openShortcutSettings(page, scaffold.authenticatedUrl)
+    const draft = settings.getByRole('searchbox', { name: '搜索快捷键' })
     await draft.fill('unfinished-filter')
     let navigations = 0
     page.on('framenavigated', () => { navigations++ })
@@ -255,8 +260,8 @@ it('reports bootstrap rebuilds without remounting the settings page or navigatin
     const page = await browser.newPage({ locale: ZH_BROWSER_LOCALE })
     const console = watchConsole(page)
     onTestFailed(() => saveFailureShot(page, 'web-e2e-client-bootstrap-rebuild'))
-    const inventory = await openInventory(page, scaffold.authenticatedUrl)
-    const draft = inventory.getByRole('searchbox', { name: '搜索插件' })
+    const settings = await openShortcutSettings(page, scaffold.authenticatedUrl)
+    const draft = settings.getByRole('searchbox', { name: '搜索快捷键' })
     await draft.fill('unfinished-filter')
     const originalInput = await draft.elementHandle()
     let navigations = 0
@@ -290,7 +295,7 @@ it('removes the client UI and resources while Host cleanup is still pending', as
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ locale: ZH_BROWSER_LOCALE })
-    await openInventory(page, scaffold.authenticatedUrl)
+    await openShortcutSettings(page, scaffold.authenticatedUrl)
     let navigations = 0
     page.on('framenavigated', () => { navigations++ })
     const entryId = await scaffold.ctx.loader.create({ name: '@fixture/live-client' })
@@ -303,7 +308,7 @@ it('removes the client UI and resources while Host cleanup is still pending', as
     await expect.poll(() => live.count()).toBe(0)
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liveDisposals)).toBe('1')
     expect(await page.locator('style[data-plugin="@fixture/live-client"]').count()).toBe(0)
-    await page.evaluate(() => { window.dispatchEvent(new Event('dsh-fixture-ping')) })
+    await page.evaluate(() => { window.dispatchEvent(new Event('orsus-fixture-ping')) })
     expect(await page.evaluate(() => document.documentElement.dataset.liveHits)).toBeUndefined()
     expect(hostDisposed).toBe(false)
     expect(scaffold.ctx.loader.ctx.fiber.uid).toBe(host)

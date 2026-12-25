@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/base/README.md
 /:
-  en: 21c1b63e74134d34
-  zh: 78c69828d5930a86
+  en: 7e872f4d6c35fddd
+  zh: 9acde3bf06aaee98
 /moonweaveai-orsus-base:
-  en: aa8e46fe1356f373
-  zh: d890b7e9a4f10dc5
+  en: e341349ae78c91c9
+  zh: 14dba3e9680f7ea6
 /moonweaveai-orsus-base/summary:
-  en: 5c15f68a65aadc7d
-  zh: 7ac9ace622e161ae
+  en: 3549fe099223325e
+  zh: 8cf61d6cdf1b8fdb
 /moonweaveai-orsus-base/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-base/use-this-package:
-  en: 1c6dce013acdfb51
-  zh: 0f006124c7864cdf
+  en: a598b96a6dc5e5f9
+  zh: 90a1005a954e9ace
 /moonweaveai-orsus-base/use-this-package/a-minimal-custom-profile:
-  en: f50acf7bbdc5f4d6
-  zh: fe8dec69823dfdd9
+  en: e27c7f27d32b18da
+  zh: 2c3f6f7bf86bc221
 /moonweaveai-orsus-base/use-this-package/what-you-get:
-  en: 0ed60c064d2e8acd
-  zh: c200beb1ca3192bc
+  en: feb1f8dcb3984999
+  zh: 3e0c5cb601ac677b
 /moonweaveai-orsus-base/use-this-package/shell-tools-per-platform:
   en: 2dce12f82d6ee955
   zh: d4599eb899a3cd88
@@ -36,14 +36,14 @@
   en: fd37bc66e39ac5e7
   zh: 1a039afb8bf2d517
 /moonweaveai-orsus-base/understand-the-implementation/platform-gating:
-  en: 2e9e05fef78d8bee
-  zh: d57615995656ac64
+  en: 831ce0b924bed92c
+  zh: 4264abac79e4a871
 /moonweaveai-orsus-base/understand-the-implementation/source-map:
   en: a8efda71d444155e
   zh: c8221593709fbb99
 /moonweaveai-orsus-base/further-exploration:
-  en: 39701b25b209fb67
-  zh: 2b7ce98365f1ecfc
+  en: e52d26b913bd53d0
+  zh: 047c301578991919
 /moonweaveai-orsus-base/model-experience:
   en: f6c4d2609b5f4bb6
   zh: 869a9565a133fb01
@@ -51,8 +51,8 @@
   en: e6e907c99df7cd0a
   zh: f19f2f84a5f95177
 /moonweaveai-orsus-base/known-limitations-and-deferred-work:
-  en: ee74be1dc3a54d6d
-  zh: 74bfa4e8b82b1f78
+  en: 75f7da40b7f4973e
+  zh: 827cd8f5d4948825
 /moonweaveai-orsus-base/known-limitations-and-deferred-work/dev-note:
   en: ca037cb236aa841a
   zh: e06f3899be43b572

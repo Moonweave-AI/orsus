@@ -926,7 +926,31 @@ export interface TypertRegistryContract {
   readonly resources: TypertResourceRegistry
 }
 
+/** One Remote call, or one answer to a forwarded event, awaiting admission before it takes effect. */
+export interface RemoteCallAdmission {
+  /** `namespace/method` of the call, or `event:<name>` for an answer to a forwarded event. */
+  readonly endpoint: string
+  /** Wire arguments by parameter name; an event answer carries the asking Session as `sessionId`. */
+  readonly args: Readonly<Record<string, unknown>>
+  readonly peer: PeerScope
+}
+
+/** An admission listener's answer: a reason to refuse, replacement arguments, or neither to run the call as sent. */
+export interface RemoteCallVerdict {
+  readonly refused?: string
+  readonly args?: Readonly<Record<string, unknown>>
+}
+
 declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * Admit a Remote call, or an answer to a forwarded event, before the Gateway runs it. A listener that does not
+     * decide the call returns what `next` returns.
+     * @mode waterfall
+     * @param call - what the Peer asks for.
+     */
+    'remote/admit-call'(call: RemoteCallAdmission, next: () => Promise<RemoteCallVerdict>): Promise<RemoteCallVerdict>
+  }
   interface Context {
     typert: TypertRegistryContract
     /**

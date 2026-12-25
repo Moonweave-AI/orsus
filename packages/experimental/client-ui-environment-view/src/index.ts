@@ -13,14 +13,16 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
 import type { EnvironmentBinding, EnvironmentSnapshotId } from '@moonweaveai/orsus-experimental-environment'
-import { parseSshConfig, type ParsedSshConfigEntry } from '@moonweaveai/orsus-experimental-environment-ssh'
+import { parseSshConfig, sshAliasOfImage, type ParsedSshConfigEntry } from '@moonweaveai/orsus-experimental-environment-ssh'
 import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { CdpScreencast, normalizeNavigationUrl, virtualKeyCode } from './cdp.ts'
 import { ComputerUseSettingsCoordinator } from './computer-use-settings.ts'
+import { registerSiteGate } from './site-gate.ts'
 import { Config } from './config.ts'
 import { DeskCoordinator, readContainerRuntimeReadiness, resolveAgentBrowserTabs, type AgentBrowserTabHandleLike } from './desks.ts'
+import { computerEndingProjection, computerSignInProjection, computerUseProjection, lostSignInReturn } from './computer-use-projection.ts'
 import { EnvironmentViewError } from './errors.ts'
 import { connectHostDesktop } from './host-desktop.ts'
 import { isAcceptableInput } from './input.ts'
@@ -45,6 +47,8 @@ export { EnvironmentViewError } from './errors.ts'
 export type { EnvironmentViewErrorCode } from './errors.ts'
 export { EnvironmentTakeover, takeoverView } from './takeover.ts'
 export type { StartTakeoverOptions, TakeoverRecord, TakeoverSummarizer } from './takeover.ts'
+export { computerEndingProjection, computerSignInProjection, computerUseProjection } from './computer-use-projection.ts'
+export type { ComputerUseState } from './computer-use-projection.ts'
 export { renderTakeoverSummary, takeoverSummaryProjection } from './summary-context.ts'
 export type { PendingTakeoverSummary, TakeoverSummaryState } from './summary-context.ts'
 export type {
@@ -114,6 +118,8 @@ function asError(error: unknown): Error {
 }
 
 interface RawCuaActivity {
+  /** Keep the activity for views that attach later, as for the target of a call awaiting approval. */
+  readonly retain?: boolean
   readonly sessionId?: string
   readonly agentName?: string
   readonly method?: string
@@ -192,6 +198,8 @@ function remoteOf(error: unknown): unknown {
     case 'VIEW_NOT_BOUND': return new RemoteError('environmentView/not-bound', error.message, {})
     case 'VIEW_UNSUPPORTED': return new RemoteError('environmentView/unsupported', error.message, {})
     case 'VIEW_TAKEOVER_ACTIVE': return new RemoteError('environmentView/takeover-active', error.message, {})
+    case 'ENVIRONMENT_NOT_IN_CHARTER':
+    case 'ENVIRONMENT_STILL_IN_CHARTER':
     case 'VIEW_INVALID_INPUT': return new RemoteError('environmentView/invalid-input', error.message, {})
     case 'VIEW_LOG_FAILED': return new RemoteError('environmentView/log-failed', error.message, {})
     case 'VIEW_INPUT_RELEASE_FAILED': return new RemoteError('environmentView/input-release-failed', error.message, {})
@@ -217,6 +225,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
   private readonly vnc: VncOpener
   private readonly desks: DeskCoordinator
   private readonly hostBrowserViews = new Set<() => void>()
+  /** The browser target each Session's latest pending call marked, replayed to a view that attaches after it. */
+  private readonly browserTargets = new Map<string, RawCuaActivity>()
   private readonly tabViewers = new WeakMap<AgentBrowserTabHandleLike, number>()
   private readonly computerUseSettings: ComputerUseSettingsCoordinator
   private readonly attached = new Map<ViewId, AttachedView>()
@@ -237,9 +247,30 @@ export default class EnvironmentViewController extends TypertRemoteService {
       await this.pointerReleases.get(takeover)?.()
     })
     this.desks = new DeskCoordinator(ctx, config, this.clock)
-    this.computerUseSettings = new ComputerUseSettingsCoordinator(ctx, () => {
+    ctx.effect(() => ctx.sessionProjections.register(computerUseProjection), 'environmentView.computer-use.projection')
+    ctx.effect(() => ctx.sessionProjections.register(computerSignInProjection), 'environmentView.computer-sign-in.projection')
+    ctx.effect(() => ctx.sessionProjections.register(computerEndingProjection), 'environmentView.computer-ending.projection')
+    // A new Agent holds no browser tab, so a handoff its log left open ended with the process that ran it.
+    ctx.on('agent/created', ({ agent }) => {
+      const lost = lostSignInReturn(
+        ctx.sessionProjections.stateOf(agent.session, 'computerSignIn') ?? null, this.clock.now().getTime())
+      if (lost !== undefined) agent.session.append('computer/takeover', lost)
+    })
+    const activityBus = ctx.root as Context & {
+      on(name: string, listener: (payload: RawCuaActivity) => void): () => void
+    }
+    ctx.effect(() => activityBus.on('cua/activity', (activity) => {
+      if (activity.sessionId === undefined) return
+      if (activity.retain === true) this.browserTargets.set(activity.sessionId, activity)
+      else this.browserTargets.delete(activity.sessionId)
+    }), 'environmentView.browser-targets')
+    ctx.on('session/event', (session, event) => {
+      if (event.type === 'tool/call' && event.data.name === 'browser_navigate') this.browserTargets.delete(session.id)
+    })
+    this.computerUseSettings = new ComputerUseSettingsCoordinator(ctx, config, () => {
       for (const reconnect of this.hostBrowserViews) reconnect()
     })
+    registerSiteGate(ctx, () => this.computerUseSettings.sitePolicy())
     ctx.effect(() => () => {
       this.desks.dispose()
       this.sshConfigCache = undefined
@@ -327,7 +358,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
   async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     try {
-      if (this.takeover.current(agent.id)?.reason === 'signin') {
+      const current = this.takeover.current(agent.id)
+      if (current?.reason === 'signin' && current.target === 'tab') {
         throw new EnvironmentViewError('Use the sign-in handback to return control.', 'VIEW_TAKEOVER_ACTIVE')
       }
       await this.takeover.returnControl(agent.id, 'human')
@@ -390,6 +422,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
   @Remote
   async deskLifecycle(agent: Agent, request: DeskLifecycleRequest, signal: AbortSignal): Promise<DeskListSnapshot> {
     try {
+      if (request.action === 'give' && request.registryMirror !== undefined) {
+        await this.computerUseSettings.save({ registryMirror: request.registryMirror.trim() })
+      }
       return await this.desks.executeLifecycle(agent, request, signal)
     } catch (error) {
       throw remoteOf(error)
@@ -547,7 +582,11 @@ export default class EnvironmentViewController extends TypertRemoteService {
   resetFirstUseSheet(agent: Agent, signal: AbortSignal): void {
     void agent
     signal.throwIfAborted()
-    this.computerUseSettings.resetFirstUseSheet()
+    try {
+      this.computerUseSettings.resetFirstUseSheet()
+    } catch (error) {
+      throw remoteOf(error)
+    }
   }
 
   /**
@@ -581,22 +620,18 @@ export default class EnvironmentViewController extends TypertRemoteService {
         const probe = await probeAvailability(signal)
         dockerRunning = probe.isolatedAvailable && probe.runtimeStatus === 'ready'
       } catch (_probeErr) {
-        // Probe errors fall back to the static provider availability check above.
+        dockerRunning = false
       }
     }
 
     const targets: ExecutionTargetSummary[] = []
     let hasHostEntry = false
-    let hasContainerEntry = false
     const listedSshAliases = new Set<string>()
     for (const record of records) {
       const kind = targetKindOf(record.provider, record.isolation)
       if (kind === 'host') hasHostEntry = true
-      if (kind === 'container') hasContainerEntry = true
-      if (kind === 'ssh' && typeof record.image === 'string') {
-        const match = /^ssh\/([^@]+)@/u.exec(record.image)
-        if (match?.[1] !== undefined) listedSshAliases.add(match[1])
-      }
+      const alias = sshAliasOfImage(record.image)
+      if (alias !== undefined) listedSshAliases.add(alias)
       const active = activeEnvId === record.id
       const health = record.state === 'running'
         ? (kind === 'container' && !dockerRunning ? 'offline' : 'healthy')
@@ -604,7 +639,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
       targets.push({
         id: record.id,
         kind,
-        label: kind === 'host' ? 'Host' : `${record.provider} (${record.id.slice(0, 8)})`,
+        label: kind === 'host' ? 'Host' : alias ?? `${record.provider} (${record.id.slice(0, 8)})`,
         provider: record.provider,
         active,
         state: record.state,
@@ -622,20 +657,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
         active: binding === undefined || binding.data.isolation === 'same-world',
         state: 'running',
         health: 'healthy',
-        latencyMs: 1,
         os: process.platform,
-      })
-    }
-
-    if (!hasContainerEntry && dockerRunning && hasContainerProvider) {
-      targets.push({
-        id: 'container:own',
-        kind: 'container',
-        label: 'Agent Container',
-        provider: providers.includes('apple-container') ? 'apple-container' : 'docker',
-        active: false,
-        state: 'suspended',
-        health: 'healthy',
       })
     }
 
@@ -1072,11 +1094,10 @@ export default class EnvironmentViewController extends TypertRemoteService {
       if (sessionId === agent.id) mailbox.push({ type: 'pause', paused })
     }
     let clickSeq = 0
-    let lastCursorX = 0.5
-    let lastCursorY = 0.5
+    let lastCursorX: number | undefined
+    let lastCursorY: number | undefined
     let prevCursorX: number | undefined
     let prevCursorY: number | undefined
-    let hasCursorPosition = false
     const rootBus = this.ctx.root as Context & {
       on(name: string, listener: (payload: unknown) => void): () => void
     }
@@ -1087,14 +1108,14 @@ export default class EnvironmentViewController extends TypertRemoteService {
       const status = cursorStatusOf(payload.method)
       const hasX = typeof payload.x === 'number' && Number.isFinite(payload.x)
       const hasY = typeof payload.y === 'number' && Number.isFinite(payload.y)
-      if (hasCursorPosition && (hasX || hasY)) {
+      if (lastCursorX !== undefined && lastCursorY !== undefined && (hasX || hasY)) {
         prevCursorX = lastCursorX
         prevCursorY = lastCursorY
       }
       if (hasX) lastCursorX = payload.x
       if (hasY) lastCursorY = payload.y
-      if (hasX || hasY) hasCursorPosition = true
       if (status === 'clicking') clickSeq += 1
+      if (lastCursorX === undefined || lastCursorY === undefined) return
       const targetLabel = typeof payload.targetLabel === 'string' && payload.targetLabel.trim() !== '' ? payload.targetLabel : undefined
       const targetRole = typeof payload.targetRole === 'string' && payload.targetRole.trim() !== '' ? payload.targetRole : undefined
       const stepInReason = typeof payload.stepInReason === 'string' && payload.stepInReason.trim() !== '' ? payload.stepInReason : undefined
@@ -1145,6 +1166,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
           cleanups.push(() => { offTakeover(); offInput(); offReady(); offPause(); offActivity(); offStepIn() })
         }
         yield { type: 'ready', surface, viewId: readyId, ...takeState() }
+        if (surface === 'browser') emitCursor(this.browserTargets.get(agent.id))
         if (connected !== undefined) pump = this.pump(input, connected, mailbox, connectionSignal)
       }
       yield* mailbox.drain(signal)

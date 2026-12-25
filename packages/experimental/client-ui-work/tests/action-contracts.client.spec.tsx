@@ -12,7 +12,7 @@ import { schemaKit, type InputValidator, type WorkspaceDomainService } from '@mo
 import { registerBlocks, registerProjects, registerTasks } from '@moonweaveai/orsus-experimental-workspace-work'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import { CalendarView } from '../src/client/projects/CalendarView.tsx'
+import { CalendarPage } from '../src/client/calendar/Calendar.tsx'
 import { CancelTaskDialog, MergeTasksDialog, ProjectDialog } from '../src/client/projects/Dialogs.tsx'
 import { WorkProvider, buildModel, toHostInput, useDo, type Call } from '../src/client/projects/model.tsx'
 import { TODAY, block, project, stateOf, t, task } from './support.client.ts'
@@ -44,7 +44,7 @@ function collectWorkActionSchemas(): ReadonlyMap<string, InputValidator<unknown>
   }
   const domain = stubDomain as WorkspaceDomainService
   const stubStorage = {} as Parameters<typeof registerTasks>[1]
-  registerProjects(domain, stubStorage, () => TODAY)
+  registerProjects(domain, stubStorage, () => TODAY, () => 0)
   registerTasks(domain, stubStorage, () => TODAY * 86_400_000)
   registerBlocks(domain, stubStorage)
   return validators
@@ -147,7 +147,7 @@ describe('workspace-work schemaKit action contracts', () => {
     expect(calls[6]).toEqual({ action: 'deleteTask', input: { id: 'CAN-2' }, options: { force: true } })
   })
 
-  it('validates CancelTaskDialog, MergeTasksDialog, ProjectDialog deleteProject, and CalendarView deleteBlock against real schemas', async () => {
+  it('validates CancelTaskDialog, MergeTasksDialog, ProjectDialog deleteProject, and calendar deleteBlock against real schemas', async () => {
     const inUse: StoreResult = { ok: false, status: 'in-use', reason: { key: 'in-use' }, bindings: [{ kind: 'block', id: 'b1' as never, why: 'block', label: 'Block' }] }
     const { model, calls } = makeValidatedModel([inUse, applied(), inUse, applied(), inUse, applied(), inUse, applied()])
     const task1 = model.tasks[0]!
@@ -188,7 +188,7 @@ describe('workspace-work schemaKit action contracts', () => {
     expect(calls[5]).toEqual({ action: 'deleteProject', input: { id: 'launch' }, options: { force: true } })
     projView.unmount()
 
-    // CalendarView deleteBlock -> in-use -> retry with force in options only.
+    // calendar deleteBlock -> in-use -> retry with force in options only.
     const calModel = buildModel(
       stateOf({
         project: ready([project()]),
@@ -217,16 +217,59 @@ describe('workspace-work schemaKit action contracts', () => {
     render(
       <kit.LabToastContext.Provider value={() => {}}>
         <WorkProvider model={calModel}>
-          <CalendarView tasks={calModel.tasks} ops={{ open: () => {}, patch: () => {} }} peekId={null} mode="day" setMode={() => {}} />
+          <CalendarPage state="ready" onRetry={() => {}} />
         </WorkProvider>
       </kit.LabToastContext.Provider>,
     )
-    fireEvent.click(screen.getByRole('button', { name: /Focus/ }))
-    const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Focus · 09:00/ }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Focus' })).getByRole('button', { name: 'Time block actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Stop and delete' }))
     await waitFor(() => { expect(calls.filter(c => c.action === 'deleteBlock')).toHaveLength(2) })
     expect(calls[6]).toEqual({ action: 'deleteBlock', input: { id: 'b1' }, options: undefined })
     expect(calls[7]).toEqual({ action: 'deleteBlock', input: { id: 'b1' }, options: { force: true } })
+  })
+})
+
+describe('Undo notices and the next change', () => {
+  it('ends the shown Undo when another change starts, and offers none for a change already overtaken', async () => {
+    const undoable = { ...applied(), undo: { undo: vi.fn() } } as never as StoreResult
+    const { model } = makeValidatedModel([undoable, undoable, undoable])
+    const toasts: { readonly action?: string | undefined; readonly signal?: AbortSignal | undefined }[] = []
+    let ops!: ReturnType<typeof useDo>
+    const Harness = () => { ops = useDo(); return null }
+    render(
+      <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
+        <WorkProvider model={model}><Harness /></WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    const change = () => ops.act(() => ({ action: 'updateProject', input: { id: 'launch', patch: { health: 'on' } } }), { ok: 'Saved' })
+    await change()
+    expect(toasts[0]?.signal?.aborted).toBe(false)
+    await Promise.all([change(), change()])
+    expect(toasts[0]?.signal?.aborted).toBe(true)
+    expect(toasts[1]?.action).toBeUndefined()
+    expect(toasts[2]?.action).toBeDefined()
+  })
+
+  it('offers no shared Undo for a delete that another change overtook', async () => {
+    const undoable = { ...applied(), undo: { undo: vi.fn() } } as never as StoreResult
+    const { model } = makeValidatedModel([undoable, undoable])
+    const toasts: { readonly title: string; readonly action?: string | undefined }[] = []
+    let ops!: ReturnType<typeof useDo>
+    const Harness = () => { ops = useDo(); return null }
+    render(
+      <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
+        <WorkProvider model={model}><Harness /></WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    await Promise.all([
+      ops.remove(['CAN-1']),
+      ops.act(() => ({ action: 'updateProject', input: { id: 'launch', patch: { health: 'on' } } })),
+    ])
+    expect(toasts).toHaveLength(1)
+    expect(toasts[0]?.action).toBeUndefined()
   })
 })

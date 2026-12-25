@@ -9,7 +9,7 @@ import type { Config } from '../src/index.ts'
 import { mountRuntime } from './setup.ts'
 
 async function setup(config: Config = {}) {
-  const cwd = await mkdtemp(join(tmpdir(), 'dsh-persistent-ptc-'))
+  const cwd = await mkdtemp(join(tmpdir(), 'orsus-persistent-ptc-'))
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(cwd, { recursive: true, force: true }) })
   const { runtime, fiber } = await mountRuntime(ctx, { ...config, executionMode: 'persistent-in-memory' })

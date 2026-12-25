@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { WebTerminalId } from '../src/types.ts'
 import { TerminalBindings } from '../src/client/bindings.ts'
+import { TerminalCloseRequests } from '../src/client/close-requests.ts'
+import { preferredShell } from '../src/client/shell-preference.ts'
 
 const session = 'session' as SessionId
 const first = 'first' as WebTerminalId
@@ -52,4 +54,20 @@ it('keeps current-window values usable when storage is absent or inaccessible', 
   a.clear()
   expect(a.get(session, 'b')).toBeUndefined()
   a.delete(session, 'b')
+})
+
+it('recovers bindings, close requests and the shell an earlier release saved, and removes them under both names', () => {
+  localStorage.setItem('dsh.terminal.binding.v1.["session","a"]', '"first"')
+  localStorage.setItem('dsh.terminal.close.v1.second', JSON.stringify({ sessionId: session, id: second, title: 'zsh' }))
+  localStorage.setItem('dsh.terminal.shell', '/bin/zsh')
+  expect(preferredShell()).toBe('/bin/zsh')
+  const bindings = new TerminalBindings()
+  expect(bindings.get(session, 'a')).toBe(first)
+  bindings.delete(session, 'a')
+  expect(new TerminalBindings().get(session, 'a')).toBeUndefined()
+  const requests = new TerminalCloseRequests()
+  expect(requests.pending()).toEqual([{ sessionId: session, id: second, title: 'zsh' }])
+  requests.remove(second)
+  expect(new TerminalCloseRequests().pending()).toEqual([])
+  expect(Object.keys(localStorage)).toEqual(['dsh.terminal.shell'])
 })

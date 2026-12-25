@@ -9,7 +9,7 @@
  * side exposes a process catalog plus the current-value-only `permissions`
  * Session projection; the write side ships as the `/permission` command.
  *
- * @module dsh-permission-presets
+ * @module orsus-permission-presets
  */
 import type {} from '@moonweaveai/orsus-settings'
 
@@ -33,7 +33,7 @@ import { APPROVAL_POLICIES, setApprovalPolicy } from '@moonweaveai/orsus-user-ap
 // Type-only: resolves the required projection service and optional settings/command children.
 import type {} from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-commands'
-import type { PermissionCatalog, PermissionSelection, PresetOption } from './types.ts'
+import type { PermissionCatalog, PermissionInheritanceSource, PermissionSelection, PresetOption } from './types.ts'
 
 export type * from './types.ts'
 
@@ -106,10 +106,21 @@ export interface KnobState {
   approval: ApprovalPolicy | null
 }
 
+/**
+ * Who last moved a knob away from the value the log first recorded: nobody
+ * (the values written when the Session was created), an agent or another
+ * plugin, or a person through the `/permission` command.
+ */
+type PermissionOrigin = 'creation' | 'agent' | 'person'
+
 /** Projection state for permission overrides and constructor-seed status. */
 interface PermissionProjectionState extends KnobState {
   /** Whether the log contains a constructor-seed boundary. */
   seeded: boolean
+  /** Who last changed the permission. */
+  origin: PermissionOrigin
+  /** Command id of the `/permission` run that has not settled, or null. */
+  command: string | null
 }
 
 const permissionStateSchema: zod.ZodType<PermissionProjectionState> = zod.object({
@@ -121,35 +132,90 @@ const permissionStateSchema: zod.ZodType<PermissionProjectionState> = zod.object
   ]).nullable(),
   approval: zod.union([zod.literal('ask'), zod.literal('auto'), zod.literal('never')]).nullable(),
   seeded: zod.boolean(),
+  origin: zod.union([zod.literal('creation'), zod.literal('agent'), zod.literal('person')]),
+  command: zod.string().nullable(),
 }).strict()
 
 /** State for the empty log: every knob at its composition default. */
 const EMPTY_KNOBS: KnobState = { preset: null, sandbox: null, approval: null }
 
 /**
+ * The origin after one knob write. A first write records a value the Session
+ * starts with, so it changes nothing unless a person or a delegating agent
+ * made it. A delegation also replaces the origin a fork seed carried.
+ * @param state - the folded state before the write.
+ * @param previous - the knob's earlier value, or null before its first write.
+ * @param next - the written value.
+ * @param delegated - whether a delegating agent wrote the value.
+ * @returns the origin after the write.
+ */
+function originAfter(
+  state: PermissionProjectionState,
+  previous: string | null,
+  next: string,
+  delegated: boolean,
+): PermissionOrigin {
+  if (state.command !== null) return 'person'
+  if (delegated) return 'agent'
+  if (state.origin === 'person') return 'person'
+  return previous !== null && previous !== next ? 'agent' : state.origin
+}
+
+/**
  * One-event permission-state transition (the projection unit's `apply`). Unrelated
  * events return the same reference — the registry's change gate.
  * @param state - the folded knob state before `event`.
  * @param event - one committed session event.
+ * @param presets - the configured preset table.
  * @returns the next state; the same reference when the event is unrelated.
  */
 function applyPermissionEvent(
   state: PermissionProjectionState,
   event: SessionEvent,
+  presets: Readonly<Record<string, PresetSpec>>,
 ): PermissionProjectionState {
   switch (event.type) {
     case 'permission/preset':
-      return { ...state, preset: event.data.preset }
+      return { ...state, preset: event.data.preset, origin: originAfter(state, state.preset, event.data.preset, false) }
     case 'sandbox/mode':
-      return { ...state, sandbox: event.data.mode }
-    case 'approval/policy':
-      return { ...state, approval: event.data.policy }
+      return {
+        ...state,
+        sandbox: event.data.mode,
+        origin: originAfter(state, state.sandbox, event.data.mode, event.data.source === 'delegation'),
+      }
+    case 'approval/policy': {
+      const delegated = event.data.source === 'delegation'
+      // The Host restores a preset's own policy on a Session stored with an older bundle; nobody overrode it.
+      const realigned = !delegated && state.command === null && state.preset !== null
+        && presets[state.preset]?.approval === event.data.policy
+      return {
+        ...state,
+        approval: event.data.policy,
+        origin: realigned ? state.origin : originAfter(state, state.approval, event.data.policy, delegated),
+      }
+    }
+    // A bare `/permission` only reports; a run naming a preset is a person's choice, also of the current one.
+    case 'command/run':
+      return event.data.name === 'permission' && event.data.args?.trim()
+        ? { ...state, command: event.data.commandId }
+        : state
+    case 'command/done':
+      if (event.data.commandId !== state.command) return state
+      return { ...state, command: null, origin: event.data.kind === 'success' ? 'person' : state.origin }
     case 'session/end-seed':
-      return { ...state, seeded: true }
+      // A run cut off by a crash or a fork boundary never settles.
+      return { ...state, seeded: true, command: null }
     default:
       return state
   }
 }
+
+/** The inheritance source a client shows for each origin. */
+const INHERITANCE_SOURCE = {
+  creation: 'workspace_default',
+  agent: 'agent_override',
+  person: 'session_override',
+} as const satisfies Record<PermissionOrigin, PermissionInheritanceSource>
 
 /** User setting resolved when a new session receives its initial permission. */
 export interface PermissionSettings {
@@ -247,17 +313,15 @@ export class PermissionPresetService extends TypertRemoteService {
     }) as zod.ZodType<PermissionSelection>
     ctx.sessionProjections.register({
       key: 'permissions',
-      stateVersion: 2,
+      stateVersion: 3,
       stateSchema: permissionStateSchema,
-      init: () => ({ ...EMPTY_KNOBS, seeded: false }),
-      apply: applyPermissionEvent,
+      init: () => ({ ...EMPTY_KNOBS, seeded: false, origin: 'creation', command: null }),
+      apply: (state, event) => applyPermissionEvent(state, event, this.presets),
       wire: {
         viewSchema: selectionSchema,
         view: state => ({
-          currentValue: this.derive(state),
-          source: state.preset !== null || state.sandbox !== null || state.approval !== null
-            ? 'session_override'
-            : 'workspace_default',
+          currentValue: this.announced(state),
+          source: INHERITANCE_SOURCE[state.origin],
         }),
       },
     })
@@ -402,6 +466,17 @@ export class PermissionPresetService extends TypertRemoteService {
     return this.derive(this.permissionState(session))
   }
 
+  /**
+   * The preset announced to clients. A Session records its preset before the two settings of that preset, so a state
+   * that still misses a setting announces the preset being written, not another one the composition defaults match.
+   */
+  private announced(state: PermissionProjectionState): string {
+    const { preset, sandbox, approval, seeded } = state
+    if (preset !== null && (sandbox === null || approval === null) && this.specOf(preset) !== undefined) return preset
+    if (preset === null && sandbox === null && approval === null && !seeded) return this.defaultPreset
+    return this.derive(state)
+  }
+
   /** Resolve the preset for one folded knob state (the shared mathematics of `current` and the projection unit). */
   private derive(state: KnobState): string {
     const sandbox = state.sandbox ?? this.ctx.shell.sandboxMode
@@ -449,7 +524,9 @@ export class PermissionPresetService extends TypertRemoteService {
 
   /**
    * Record a changed preset, then update each changed knob through its own
-   * setter. Selecting the effective preset again appends nothing.
+   * setter. Selecting the effective preset again appends nothing. A refused
+   * sandbox change, such as one made while a terminal is open, is rethrown;
+   * a preset that asks has then already set the approval policy to ask.
    * @param session - the session the switch belongs to.
    * @param name - the preset to switch to; unknown names throw.
    */
@@ -463,16 +540,17 @@ export class PermissionPresetService extends TypertRemoteService {
     if (name === AUTO_PRESET) this.autoAdmit?.()
     const current = this.current(session)
     const knobs = this.permissionState(session)
-    const updateKnobs = (): void => {
-      if (spec.sandbox !== (knobs.sandbox ?? this.ctx.shell.sandboxMode)) {
-        setSandboxMode(session, spec.sandbox)
-      }
-      if (spec.approval !== (knobs.approval ?? this.ctx.approval.config.policy ?? 'ask')) {
-        setApproval(spec.approval)
-      }
+    const updateApproval = (): void => {
+      if (spec.approval !== (knobs.approval ?? this.ctx.approval.config.policy ?? 'ask')) setApproval(spec.approval)
     }
     if (current !== name) session.append('permission/preset', { preset: name })
-    updateKnobs()
+    try {
+      if (spec.sandbox !== (knobs.sandbox ?? this.ctx.shell.sandboxMode)) setSandboxMode(session, spec.sandbox)
+    } catch (error) {
+      if (spec.approval === 'ask') updateApproval()
+      throw error
+    }
+    updateApproval()
   }
 
   /**

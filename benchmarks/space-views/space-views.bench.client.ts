@@ -321,7 +321,7 @@ async function inFreshBrowser(scenario: (page: Page, session: CDPSession) => Pro
 }
 
 beforeAll(async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-space-views-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-space-views-'))
   const viewsRequire = createRequire(join(VIEWS, 'package.json'))
   try {
     await build({

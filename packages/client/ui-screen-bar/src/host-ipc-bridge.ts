@@ -10,6 +10,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { DEFAULT_SCREEN_BAR_CONFIG } from './config.ts'
 import { ScreenVoiceStreamBridge, type ScreenBarSpeechServiceFacade } from './voice-bridge.ts'
 import type { PendingApprovalSnapshot } from '@moonweaveai/orsus-user-approval/types'
+import { parentIpcChannel, type ParentIpcChannel } from '@moonweaveai/orsus-native-command'
 import type {
   ScreenBarLiveActivity,
   ScreenBarOperation,
@@ -18,12 +19,8 @@ import type {
   ScreenBarVoiceEvent,
 } from './types.ts'
 
-/** Minimal Node child-process IPC seam accepted by {@link DesktopScreenHostBridge}. */
-export interface HostScreenIpcChannel {
-  send(message: unknown, callback?: (error: Error | null) => void): boolean
-  on(event: 'message', listener: (message: unknown) => void): void
-  off(event: 'message', listener: (message: unknown) => void): void
-}
+/** Node child-process IPC channel accepted by {@link DesktopScreenHostBridge}. */
+export type HostScreenIpcChannel = ParentIpcChannel
 
 /** Options for {@link DesktopScreenHostBridge}. */
 export interface DesktopScreenHostBridgeOptions {
@@ -33,6 +30,8 @@ export interface DesktopScreenHostBridgeOptions {
   readonly defaultAgentName?: string | undefined
   /** Most characters of each live task or thought text; defaults to {@link DEFAULT_SCREEN_BAR_CONFIG}. */
   readonly liveTextMaxChars?: number | undefined
+  /** Optional streaming speech-to-text provider identifier passed to `ctx.speechToText.resolveStream`. */
+  readonly speechProviderId?: string | undefined
 }
 
 interface ScreenSessionSnapshotLike {
@@ -159,15 +158,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function defaultProcessChannel(): HostScreenIpcChannel | undefined {
-  if (typeof process.send !== 'function') return undefined
-  return {
-    send: (message, callback) => process.send?.(message, undefined, undefined, callback) ?? false,
-    on: (event, listener) => { process.on(event, listener) },
-    off: (event, listener) => { process.off(event, listener) },
-  }
-}
-
 function overlayKindFromMethod(method: unknown): 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate' | 'idle' {
   if (typeof method !== 'string') return 'idle'
   const lower = method.toLowerCase()
@@ -192,6 +182,7 @@ export class DesktopScreenHostBridge {
   private readonly cleanups: Array<() => void> = []
   private readonly closingSessionIds = new Set<string>()
   private readonly liveTextMaxChars: number
+  private readonly speechProviderId: string | undefined
   /** Latest progress per work Session with an open screen session; entries end with the screen session. */
   private readonly liveBySession = new Map<string, ScreenBarLiveActivity>()
   private voiceBridge: ScreenVoiceStreamBridge | undefined
@@ -210,9 +201,10 @@ export class DesktopScreenHostBridge {
     private readonly ctx: Context,
     options: DesktopScreenHostBridgeOptions = {},
   ) {
-    this.channel = options.channel ?? defaultProcessChannel()
+    this.channel = options.channel ?? parentIpcChannel()
     this.defaultAgentName = options.defaultAgentName ?? 'Orsus'
     this.liveTextMaxChars = options.liveTextMaxChars ?? DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars
+    this.speechProviderId = options.speechProviderId
     this.onMessageBound = (message: unknown) => {
       void this.handleIncoming(message).catch((error: unknown) => {
         this.report('screen-unavailable')
@@ -380,8 +372,11 @@ export class DesktopScreenHostBridge {
       this.send({
         type: 'screen.shortcut.configure',
         accelerator: raw.accelerator,
+        ...(typeof raw.enabled === 'boolean' ? { enabled: raw.enabled } : {}),
       })
     }))
+    // Settings sent before this bridge listened are lost; the listener sends them again.
+    rootBus.emit('screen/shell-attached', {})
   }
 
   private async handleIncoming(message: unknown): Promise<void> {
@@ -458,7 +453,7 @@ export class DesktopScreenHostBridge {
     const screenSession = this.resolveScreenSession()
     const active = screenSession?.list()[0]
     if (!screenSession) {
-      this.report('screen-unavailable')
+      this.report('screen-unavailable', action === 'send' && typeof command.text === 'string' ? command.text : undefined)
       return
     }
 
@@ -509,11 +504,17 @@ export class DesktopScreenHostBridge {
         if (typeof command.text !== 'string') return
         const text = command.text.trim()
         if (!text) return
-        const target = this.findLiveSession(screenSession) ?? await this.openOrReuseSession(screenSession, undefined)
+        let target = this.findLiveSession(screenSession)
+        try {
+          target ??= await this.openOrReuseSession(screenSession, undefined)
+        } catch (_openError) {
+          this.report('prompt-failed', text)
+          return
+        }
         const controller = this.resolveController()
         if (!target || !controller || this.admission || this.disposed
           || !['working', 'ready', 'teaching'].includes(target.state.kind)) {
-          this.report('prompt-failed')
+          this.report('prompt-failed', text)
           return
         }
         const admission = new AbortController()
@@ -535,7 +536,7 @@ export class DesktopScreenHostBridge {
           if (!working && screenSession.list().some(item => item.id === target.id && item.state.kind === 'working')) {
             screenSession.finish(target.id, 'failed')
           }
-          this.report('prompt-failed')
+          this.report('prompt-failed', text)
         } finally {
           if (this.admission === admission) this.admission = undefined
         }
@@ -626,6 +627,7 @@ export class DesktopScreenHostBridge {
     if (this.voiceBridge === undefined) {
       this.voiceBridge = new ScreenVoiceStreamBridge({
         speechToText: speech,
+        ...(this.speechProviderId === undefined ? {} : { providerId: this.speechProviderId }),
         onVoiceEvent: (event: ScreenBarVoiceEvent) => {
           this.send({ type: 'screen.voice', event })
         },
@@ -721,8 +723,13 @@ export class DesktopScreenHostBridge {
     return screenSession.list().find(item => item.id === opened.id)
   }
 
-  private report(code: 'screen-unavailable' | 'review-unavailable' | 'prompt-failed' | 'speech-stream-unavailable'): void {
-    this.send({ type: 'screen.voice', event: { kind: 'error', code, message: code } })
+  private report(
+    code: 'screen-unavailable' | 'review-unavailable' | 'prompt-failed' | 'speech-stream-unavailable',
+    undelivered?: string,
+  ): void {
+    this.send({ type: 'screen.voice', event: {
+      kind: 'error', code, message: code, ...(undelivered === undefined ? {} : { text: undelivered }),
+    } })
   }
 
   private cancelTurn(active: ScreenSessionSnapshotLike): void {

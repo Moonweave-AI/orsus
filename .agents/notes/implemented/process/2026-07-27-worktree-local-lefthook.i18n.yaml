@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-07-27-worktree-local-lefthook.md
 /agent-note-make-lefthook-installation-worktree-local:
-  en: 2a11ec534041e270
-  zh: 9cbd4adbaecd1b32
+  en: 552d049349e16ef8
+  zh: 0c36e1c3da364ca4
 /agent-note-make-lefthook-installation-worktree-local/problem:
   en: b3ec2245644b46e6
   zh: 83de1cb620f9ddcf
 /agent-note-make-lefthook-installation-worktree-local/decision:
-  en: e13fe332f3c4d7e4
-  zh: 285e11e36769fa48
+  en: 8f92d6c533306339
+  zh: 515f9ac3d62049c4
 /agent-note-make-lefthook-installation-worktree-local/alternatives-considered:
   en: d7100b0d2c95a3f9
   zh: 070c38c4d0d1331a

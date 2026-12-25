@@ -94,24 +94,7 @@ export interface ThoughtReservoirConfig {
   readonly eligibleThreshold: number
 }
 
-interface StoredThought {
-  readonly id: ThoughtId
-  readonly resident: ResidentId
-  readonly human?: PrincipalId | undefined
-  readonly topic: string
-  readonly summary: string
-  readonly detail?: string | undefined
-  readonly salience: number
-  readonly urgency: number
-  readonly confidence: number
-  readonly decayHalfLifeMs: number
-  readonly suppressionReason?: string | undefined
-  readonly source?: string | undefined
-  readonly evidence: readonly string[]
-  readonly dedupeKey?: string | undefined
-  readonly createdAt: number
-  readonly updatedAt: number
-  readonly expiresAt: number
+interface StoredThought extends Omit<ThoughtRecord, 'effectiveScore' | 'consumedAt' | 'dismissedAt'> {
   consumedAt?: number | undefined
   dismissedAt?: number | undefined
 }

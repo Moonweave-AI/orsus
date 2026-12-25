@@ -1,3 +1,4 @@
+canti_activity_undo
 canti_agent_control
 canti_agent_dispatch
 canti_agent_observe
@@ -6,10 +7,14 @@ canti_content_edit
 canti_content_find
 canti_content_organize
 canti_content_read
+canti_feed_read
+canti_feed_search
 canti_project_apply
 canti_project_plan
 canti_project_query
+canti_project_run
 canti_review_decide
+canti_review_request
 canti_space_apply
 canti_space_query
 canti_task_apply

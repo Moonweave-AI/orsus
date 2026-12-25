@@ -1,7 +1,7 @@
 # Modal layers
 
 {
-  "settingsInitialFocus": "General",
+  "settingsInitialFocus": "Account and usage",
   "settingsAfterEnter": {
     "focused": "Settings",
     "foreground": "Settings"

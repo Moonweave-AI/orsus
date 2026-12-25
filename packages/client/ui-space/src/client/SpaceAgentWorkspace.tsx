@@ -2,7 +2,7 @@
 import { appLocale } from './format-locale.ts'
 import { useEffect, useState } from 'react'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, IconNewChatOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, SkeletonRows, Button, IconNewChatOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRecord, SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceBindingsValue } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions } from './store.ts'
@@ -73,7 +73,8 @@ export function SpaceAgentWorkspace({
     } finally { setOpening(false) }
   }
   if (activity) return <section className={css.activity} aria-label={t('agent.activity')}>
-    {runs.length === 0 ? <p className={css.empty}>{t('agent.workspace.noActivity')}</p> : (expandedRuns ? runs : runs.slice(0, 5)).map((run, index) => {
+    {runs.length === 0 ? <EmptyState compact illustration="history" title={t('agent.workspace.noActivity')}
+      body={t('agent.workspace.noActivityBody')} /> : (expandedRuns ? runs : runs.slice(0, 5)).map((run, index) => {
       const task = tasks.find(page => page.id === run.taskPageId)
       const previous = runs[index - 1]
       const day = new Date(run.startedAt).toLocaleDateString(appLocale())
@@ -92,7 +93,7 @@ export function SpaceAgentWorkspace({
             <p className={css.path}>{spacePagePath(snapshot.pages, run.taskPageId)}</p>
             {run.sessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => {
               if (run.sessionId !== null) onOpenSession(run.sessionId)
-            }}><IconNewChatOutlineRegular size={15} />{t('session.open')}</Button>}
+            }}><IconNewChatOutlineRegular size={16} />{t('session.open')}</Button>}
           </div>
           </div>
         </article>
@@ -105,7 +106,7 @@ export function SpaceAgentWorkspace({
   return <section className={css.workspace}>
     <p className={css.description}>{agent.duty || t('agent.workspace.noDuty')}</p>
     <div className={css.actions}>
-      <Button size="sm" disabled={opening || agent.status !== 'active'} onClick={() => { void openConversation() }}>
+      <Button variant="secondary" size="sm" disabled={opening || agent.status !== 'active'} onClick={() => { void openConversation() }}>
         <IconNewChatOutlineRegular size={16} />{opening ? t('agent.workspace.opening') : t('agent.workspace.conversation')}
       </Button>
       {conversationSessionId === undefined ? null : <Button size="sm" variant="ghost" onClick={() => { onOpenSession(conversationSessionId) }}>
@@ -113,7 +114,7 @@ export function SpaceAgentWorkspace({
       </Button>}
     </div>
     {bindings.length === 0 || loadedCatalog === catalogKey || error !== null ? null
-      : <p role="status">{t('execution.loadingSessions')}</p>}
+      : <SkeletonRows rows={2} label={t('execution.loadingSessions')} />}
     {orderedBindings.length === 0 ? null : <nav className={css.sessions} aria-label={t('agent.workspace.sessions')}>
       {(expandedSessions ? orderedBindings : orderedBindings.slice(0, 5)).map(binding => <button key={binding.sessionId} type="button" className={css.session}
         aria-pressed={binding.sessionId === conversationSessionId} onClick={() => { setSelectedSessionId(binding.sessionId) }}>

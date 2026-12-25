@@ -7,6 +7,7 @@ import { SpaceStructuredPlan } from '../src/client/SpaceStructuredPlan.tsx'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
 afterEach(cleanup)
+if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
 function t(key: SpaceKey, values?: Record<string, string | number>): string {
   let text: string = en[key]
   for (const [name, value] of Object.entries(values ?? {})) text = text.replaceAll(`{${name}}`, String(value))
@@ -87,8 +88,12 @@ it('saves edited phases, milestones, blueprints, and completion criteria as one 
   fireEvent.click(dialog.getByRole('button', { name: /Sources checked/ }))
   type(en['workbench.milestoneTitle'], 'Sources audited')
   expect(dialog.getByText(en['workbench.inheritPhaseTasks'])).toBeTruthy()
-  type(en['workbench.milestonePhase'], '')
-  type(en['workbench.milestonePhase'], 'collect')
+  const phase = (option: string): void => {
+    fireEvent.click(dialog.getByRole('button', { name: label => label.endsWith(en['workbench.milestonePhase']) }))
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
+  }
+  phase(en['workbench.noPhase'])
+  phase('Gather')
   type(en['workbench.planAcceptance'], 'Three reviewers')
   fireEvent.click(dialog.getByRole('button', { name: /Draft summary/ }))
   type(en['workbench.blueprintTitle'], 'Draft digest')

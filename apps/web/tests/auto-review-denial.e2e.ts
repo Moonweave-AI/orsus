@@ -11,7 +11,9 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
+import {
+  expandOwningTurnProcess, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME, expandSidebarGroup,
+} from './support.ts'
 
 import { AUTO_REVIEW_FIXTURE, captureAutoReviewState } from './auto-review-fixture.ts'
 
@@ -60,10 +62,10 @@ describe.skipIf(MODE === 'record')('web e2e: cold Auto-review denial', () => {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
 
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     const call = page.locator('[data-tool="mystery"]')
@@ -80,6 +82,9 @@ describe.skipIf(MODE === 'record')('web e2e: cold Auto-review denial', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-auto-review-denial'))
     const call = page.locator('[data-tool="mystery"]')
     const row = call.locator('[data-expandable]')
+    // A failed call opens by itself until the reader toggles it.
+    await expect.poll(() => row.getAttribute('aria-expanded')).toBe('true')
+    await row.click()
     await expect.poll(() => row.getAttribute('aria-expanded')).toBe('false')
     expect(await call.getByText('Rejected by Auto review', { exact: true }).count()).toBe(1)
     expect(await call.getByText('Tool execution rejected by user', { exact: true }).count()).toBe(0)
@@ -87,12 +92,14 @@ describe.skipIf(MODE === 'record')('web e2e: cold Auto-review denial', () => {
 
     const inner = page.locator('[data-tool="bash"]')
     const innerRow = inner.locator('[data-expandable]')
+    await expect.poll(() => innerRow.getAttribute('aria-expanded')).toBe('true')
+    await innerRow.click()
     await expect.poll(() => innerRow.getAttribute('aria-expanded')).toBe('false')
     expect(await inner.getByText('Rejected by Auto review', { exact: true }).count()).toBe(1)
 
     const access = page.locator('button[aria-label^="Access mode"]').first()
     await expect.poll(() => access.getAttribute('aria-label'), { timeout: 10_000 })
-      .toBe('Access mode, current: Auto review')
+      .toBe('Access mode, current: Auto review (From workspace default)')
 
     await captureAutoReviewState(page, 'deny-collapsed')
     const collapsed = (await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd))

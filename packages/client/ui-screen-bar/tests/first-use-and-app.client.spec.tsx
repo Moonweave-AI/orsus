@@ -399,7 +399,7 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     const showCommand = vi.spyOn(mock.bridge.screen.command, 'show')
     const changeSize = vi.spyOn(mock.bridge.screen.state, 'setOrbMode')
     render(<ScreenBarApp bridge={mock.bridge} locale="en" disableAudioCapture />)
-    const hide = await screen.findByRole('button', { name: /^Hide/ })
+    const hide = await screen.findByRole('button', { name: 'Minimize controls' })
     fireEvent.click(hide)
     expect(hideCommand).toHaveBeenCalledOnce()
     act(() => { mock.pushState({ ...initial, orbMode: true }) })
@@ -411,7 +411,7 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     expect(showCommand).toHaveBeenCalledOnce()
     const finished: ScreenBarStateSnapshot = { ...initial, state: { kind: 'finished', outcome: 'done' } }
     act(() => { mock.pushState(finished) })
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse to icon' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize controls' }))
     act(() => { mock.pushState({ ...finished, orbMode: true }) })
     fireEvent.click(screen.getByRole('button', { name: /Point at or click to open/ }))
     expect(changeSize).toHaveBeenCalledTimes(2)
@@ -464,7 +464,7 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
 
     // Collapsed explicitly and opened by hover: the shortcut docks it locally.
     act(() => { mock.pushState({ ...initial, orbMode: true, docked: false }) })
-    expect(screen.getByRole('button', { name: /^Hide/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Minimize controls' })).toBeTruthy()
     fireEvent.keyDown(window, { ctrlKey: true, altKey: true, code: 'Space' })
     expect(collapseDock).toHaveBeenCalledOnce()
     expect(hideCommand).not.toHaveBeenCalled()
@@ -485,6 +485,113 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     fireEvent.change(input, { target: { value: 'Open the folder' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(mock.sent).toEqual(['Open the folder'])
+  })
+
+  it('ends a held voice shortcut when the bar window loses focus', async () => {
+    const mock = createMockBridge(
+      { visible: true, snapPosition: 'center', state: { kind: 'ready', inputMode: 'text' } },
+      READY_MACOS_PERMS,
+    )
+    mock.pushFirstUse({ completed: true, show: false })
+    const start = vi.spyOn(ScreenBarVoiceCapture.prototype, 'start').mockResolvedValue(undefined)
+    const dispose = vi.spyOn(ScreenBarVoiceCapture.prototype, 'dispose').mockResolvedValue(undefined)
+    render(<ScreenBarApp bridge={mock.bridge} />)
+    await act(async () => { await Promise.resolve() })
+    start.mockClear()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    fireEvent.keyDown(window, { key: 'd', metaKey: true })
+    expect(start).toHaveBeenCalledOnce()
+    dispose.mockClear()
+    clock.mockReturnValue(5000)
+    fireEvent.blur(window)
+    expect(dispose).toHaveBeenCalledOnce()
+    clock.mockRestore()
+    start.mockRestore()
+    dispose.mockRestore()
+  })
+
+  it('returns an undelivered instruction to the text field, after a new task when the bar shows none', async () => {
+    const ready: ScreenBarStateSnapshot = {
+      visible: true, snapPosition: 'center', agentName: 'Ledger', state: { kind: 'ready', inputMode: 'text' },
+    }
+    const mock = createMockBridge(ready, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    render(<ScreenBarApp
+      bridge={mock.bridge}
+      locale="en"
+      preferencesStore={createScreenBarPreferencesStore({ initialFirstUseCompleted: true })}
+      disableAudioCapture
+    />)
+    await act(async () => {})
+    act(() => { mock.pushState({ ...ready, state: { kind: 'finished', outcome: 'failed' } }) })
+    act(() => { mock.pushVoice({ kind: 'error', code: 'prompt-failed', message: 'internal', text: 'Export the deck' }) })
+    expect(screen.getByRole('alert').textContent).toContain('Your text is kept')
+    expect(screen.getByText('Export the deck')).toBeTruthy()
+    act(() => { mock.pushState({ ...ready, state: { kind: 'idle' } }) })
+    act(() => { mock.pushState(ready) })
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('Export the deck')
+  })
+
+  it('keeps a restored instruction when the running task ends before it is sent again', async () => {
+    const working: ScreenBarStateSnapshot = {
+      visible: true, snapPosition: 'center', agentName: 'Ledger', state: { kind: 'working' },
+    }
+    const mock = createMockBridge(working, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    render(<ScreenBarApp
+      bridge={mock.bridge}
+      locale="en"
+      preferencesStore={createScreenBarPreferencesStore({ initialFirstUseCompleted: true })}
+      disableAudioCapture
+    />)
+    await act(async () => {})
+    act(() => { mock.pushVoice({ kind: 'error', code: 'prompt-failed', message: 'internal', text: 'Only page one' }) })
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('Only page one')
+    act(() => { mock.pushState({ ...working, state: { kind: 'finished', outcome: 'done' } }) })
+    act(() => { mock.pushState({ ...working, state: { kind: 'ready', inputMode: 'text' } }) })
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('Only page one')
+  })
+
+  it('keeps every instruction that failed while the bar showed no text field', async () => {
+    const ready: ScreenBarStateSnapshot = {
+      visible: true, snapPosition: 'center', agentName: 'Ledger', state: { kind: 'ready', inputMode: 'text' },
+    }
+    const mock = createMockBridge(ready, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    render(<ScreenBarApp
+      bridge={mock.bridge}
+      locale="en"
+      preferencesStore={createScreenBarPreferencesStore({ initialFirstUseCompleted: true })}
+      disableAudioCapture
+    />)
+    await act(async () => {})
+    act(() => { mock.pushState({ ...ready, state: { kind: 'finished', outcome: 'failed' } }) })
+    act(() => { mock.pushVoice({ kind: 'error', code: 'prompt-failed', message: 'internal', text: 'Export the deck' }) })
+    act(() => { mock.pushVoice({ kind: 'error', code: 'prompt-failed', message: 'internal', text: 'and mail it' }) })
+    act(() => { mock.pushState({ ...ready, state: { kind: 'idle' } }) })
+    act(() => { mock.pushState(ready) })
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('Export the deck and mail it')
+  })
+
+  it('reports a rejected send and returns the typed instruction to the field', async () => {
+    const working: ScreenBarStateSnapshot = {
+      visible: true, snapPosition: 'center', agentName: 'Ledger', state: { kind: 'working' },
+    }
+    const mock = createMockBridge(working, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    const send = vi.spyOn(mock.bridge.screen.command, 'send').mockRejectedValue(new Error('channel closed'))
+    render(<ScreenBarApp
+      bridge={mock.bridge}
+      locale="en"
+      preferencesStore={createScreenBarPreferencesStore({ initialFirstUseCompleted: true })}
+      disableAudioCapture
+    />)
+    await act(async () => {})
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Use the blue template' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send instruction' })) })
+    expect(send).toHaveBeenCalledExactlyOnceWith('Use the blue template')
+    expect(screen.getByRole('alert').textContent).toContain('Your text is kept')
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('Use the blue template')
   })
 
   it('mounts cleanly as a standalone bar document via mountScreenBarApp', () => {

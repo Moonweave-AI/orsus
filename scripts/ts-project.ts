@@ -103,29 +103,85 @@ function semanticCompilerOptions(options: ts.CompilerOptions): ts.CompilerOption
   }
 }
 
-/** A repository-scoped TypeScript Program and its shared TypeChecker. */
+type SourceSelector = (sourceFile: ts.SourceFile, relativePath: string) => boolean
+
+function relativeSourcePath(projectRoot: string, sourceFile: ts.SourceFile): string {
+  return relative(projectRoot, sourceFile.fileName).replaceAll('\\', '/')
+}
+
+function sourceAnalysisProgram(rootNames: string[], options: ts.CompilerOptions): ts.Program {
+  const host = ts.createCompilerHost(options)
+  host.jsDocParsingMode = ts.JSDocParsingMode.ParseForTypeInfo
+  return ts.createProgram(rootNames, options, host)
+}
+
+function contributesAmbientTypes(file: ts.SourceFile): boolean {
+  // The binder can add global symbols from JavaScript assignments as well.
+  return (file.flags & ts.NodeFlags.JavaScriptFile) !== 0
+    || !ts.isExternalModule(file)
+    || file.statements.some(statement => ts.isNamespaceExportDeclaration(statement)
+      || (ts.isModuleDeclaration(statement)
+        && (ts.isStringLiteral(statement.name) || (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)))
+}
+
+/**
+ * Discover targets with the face's original roots so files reached only by
+ * imports remain eligible. Retain only paths for the focused binding pass.
+ */
+function selectFaceSources(projectRoot: string, graph: ProjectGraph, select: SourceSelector): {
+  selected: string[]
+  roots: string[]
+} {
+  const program = sourceAnalysisProgram(graph.rootNames, graph.options)
+  const selected: string[] = []
+  const roots: string[] = []
+  for (const file of program.getSourceFiles()) {
+    const matches = select(file, relativeSourcePath(projectRoot, file))
+    if (matches) selected.push(file.fileName)
+    if (matches || contributesAmbientTypes(file)) roots.push(file.fileName)
+  }
+  return { selected, roots }
+}
+
+/** A repository-scoped TypeScript Program with a checker initialized on demand. */
 export class TypeScriptProject {
-  /** The bound cross-file TypeScript program. */
+  /** The cross-file TypeScript program. */
   readonly program: ts.Program
-  /** The checker shared by every semantic query in this project. */
-  readonly checker: ts.TypeChecker
+  private readonly selected?: string[]
 
   /**
    * @param projectRoot - repository root the program is seeded and reported from.
    * @param face - which compiler face aggregate to flatten.
+   * @param select - optional source selector, evaluated on every file in the face
+   * before binding. Callers must not retain those syntax trees.
    */
-  constructor(readonly projectRoot: string, face: CompilerFace = 'host') {
-    const graph = loadProjectGraph(projectRoot, face)
-    this.program = ts.createProgram(graph.rootNames, semanticCompilerOptions(graph.options))
-    this.checker = this.program.getTypeChecker()
+  constructor(readonly projectRoot: string, face: CompilerFace = 'host', select?: SourceSelector) {
+    const { rootNames, options: faceOptions } = loadProjectGraph(projectRoot, face)
+    const options = semanticCompilerOptions(faceOptions)
+    if (select === undefined) {
+      this.program = ts.createProgram(rootNames, options)
+    } else {
+      const { selected, roots } = selectFaceSources(projectRoot, { rootNames, options }, select)
+      this.selected = selected
+      this.program = selected.length === 0
+        ? ts.createProgram([], { noLib: true, types: [] })
+        : sourceAnalysisProgram(roots, options)
+    }
+  }
+
+  /** The checker shared by every semantic query in this project. */
+  get checker(): ts.TypeChecker {
+    return this.program.getTypeChecker()
   }
 
   /**
-   * Return every source file loaded into the flattened root project graph.
-   * @returns program source files, including libraries and external dependencies.
+   * Return the selected sources, or every loaded file for an unfiltered project.
+   * @returns Program source files available for inspection.
    */
   sourceFiles(): readonly ts.SourceFile[] {
-    return this.program.getSourceFiles()
+    return this.selected === undefined
+      ? this.program.getSourceFiles()
+      : this.selected.map(fileName => this.sourceFile(relative(this.projectRoot, fileName)))
   }
 
   /**
@@ -134,7 +190,7 @@ export class TypeScriptProject {
    * @returns a slash-separated repository-relative path.
    */
   relativePath(sourceFile: ts.SourceFile): string {
-    return relative(this.projectRoot, sourceFile.fileName).replaceAll('\\', '/')
+    return relativeSourcePath(this.projectRoot, sourceFile)
   }
 
   /**

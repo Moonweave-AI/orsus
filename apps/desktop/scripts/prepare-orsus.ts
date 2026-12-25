@@ -24,6 +24,7 @@ import { smokePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { smokePreparedRuntime } from './smoke-prepared-runtime.ts'
 import { prepareRuntimeManifests } from './prepare-runtime-manifests.ts'
 import { prepareRuntimePatches, verifyRuntimePatches } from './prepare-runtime-patches.ts'
+import { runtimeOverrides, verifyRuntimeResolutions, writeRuntimeOverrides } from './runtime-pins.ts'
 import { writeDesktopRuntime, verifyDesktopRuntime } from '../src/runtime-tree.ts'
 import {
   resolveDesktopAppId,
@@ -40,11 +41,11 @@ import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()
-const ORSUS_OUTPUT_ROOT = BUILD_PATHS.dsh
+const ORSUS_OUTPUT_ROOT = BUILD_PATHS.orsus
 const BUILD_ROOT = mkdtempSync(join(tmpdir(), 'orsus-desktop-runtime-'))
 const STORE_ROOT = join(BUILD_ROOT, 'store')
 const RUNTIME_ROOT = BUILD_PATHS.runtime
-const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
+const PNPM_BUILD_STATE = BUILD_PATHS.orsusPnpm
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
 const NODE = join(BUILD_PATHS.electron, process.platform === 'win32' ? 'electron.exe' : process.platform === 'darwin' ? 'Electron.app/Contents/MacOS/Electron' : 'electron')
 const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
@@ -57,9 +58,9 @@ function manifestVersion(path: string, subject: string): string {
 
 function desktopRelease(): DesktopRelease {
   const version = manifestVersion(join(APP_ROOT, 'package.json'), 'desktop package')
-  const dshVersion = manifestVersion(resolve(APP_ROOT, '..', '..', 'package.json'), 'root dsh package')
-  if (version !== dshVersion) {
-    throw new Error(`desktop runtime: Electron ${version} must bind the same version of @moonweaveai/orsus, found ${dshVersion}`)
+  const orsusVersion = manifestVersion(resolve(APP_ROOT, '..', '..', 'package.json'), 'root orsus package')
+  if (version !== orsusVersion) {
+    throw new Error(`desktop runtime: Electron ${version} must bind the same version of @moonweaveai/orsus, found ${orsusVersion}`)
   }
   const runtime = JSON.parse(readFileSync(join(RUNTIME_ROOT, 'versions.json'), 'utf8')) as Record<string, unknown>
   return parseDesktopRelease({
@@ -126,13 +127,20 @@ async function main(): Promise<void> {
       copyFileSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGE_SET_FILE), join(BUILD_ROOT, DESKTOP_PACKAGE_SET_FILE))
       cpSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGES_DIR), join(BUILD_ROOT, DESKTOP_PACKAGES_DIR), { recursive: true })
       createRuntimeProjectMetadata(BUILD_ROOT, release)
-      return prepareRuntimePatches(BUILD_ROOT, resolve(APP_ROOT, '..', '..'))
+      const staged = prepareRuntimePatches(BUILD_ROOT, resolve(APP_ROOT, '..', '..'))
+      const shipped = readDesktopCorePackageSet(BUILD_ROOT, release.version).packages.map(record => record.name)
+      writeRuntimeOverrides(BUILD_ROOT, runtimeOverrides(resolve(APP_ROOT, '..', '..'), shipped))
+      return staged
     })
     await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'runtime:lockfile', () => runPnpm(['install', '--lockfile-only']))
     verifyRuntimePatches(BUILD_ROOT, patches)
     verifyDesktopCoreLockfile(
       readFileSync(join(BUILD_ROOT, 'pnpm-lock.yaml'), 'utf8'),
       readDesktopCorePackageSet(BUILD_ROOT, release.version),
+    )
+    verifyRuntimeResolutions(
+      readFileSync(join(BUILD_ROOT, 'pnpm-lock.yaml'), 'utf8'),
+      readFileSync(resolve(APP_ROOT, '..', '..', 'pnpm-lock.yaml'), 'utf8'),
     )
     await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'runtime:install', () => runPnpm(['install', '--prod', '--frozen-lockfile', '--trust-lockfile']))
     const packageSet = readDesktopCorePackageSet(BUILD_ROOT, release.version)
@@ -168,7 +176,7 @@ async function main(): Promise<void> {
     }
     if (process.platform === 'darwin' && process.env.ORSUS_DESKTOP_UNSIGNED !== '1') {
       const cacheDirectory = resolveMacOSSignatureCacheDirectory(process.env, BUILD_PATHS.root)
-      await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'sign:dsh-native', () => signMacOSRuntime(ORSUS_OUTPUT_ROOT, resolveDesktopAppId(process.env), resolveMacOSSigningEnvironment(process.env), target.arch, cacheDirectory))
+      await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'sign:orsus-native', () => signMacOSRuntime(ORSUS_OUTPUT_ROOT, resolveDesktopAppId(process.env), resolveMacOSSigningEnvironment(process.env), target.arch, cacheDirectory))
       await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'sign:primary-native', () => signMacOSRuntime(join(RUNTIME_ROOT, 'primary-runtime'), resolveDesktopAppId(process.env), resolveMacOSSigningEnvironment(process.env), target.arch, cacheDirectory, 'primary'))
       await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'sign:searxng-native', () => signMacOSCodeTree(join(RUNTIME_ROOT, 'searxng', 'packages'), resolveDesktopAppId(process.env), resolveMacOSSigningEnvironment(process.env), cacheDirectory))
     }

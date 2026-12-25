@@ -3,7 +3,7 @@
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 
 /** Name of a client service {@link openSessionWithPrompt} reads. */
-export type SessionOpenServiceName = 'uiWorkspace' | 'workspaces' | 'workspaceRegistry' | 'sessions' | 'remote' | 'sessionController' | 'conversation'
+export type SessionOpenServiceName = 'uiWorkspace' | 'workspaces' | 'workspaceRegistry' | 'sessions' | 'remote.session' | 'sessionController' | 'conversation'
 
 interface WorkspaceItem {
   readonly workspaceId?: string
@@ -59,12 +59,10 @@ interface SessionOpenServices {
       }
     }
   } | undefined
-  readonly remote: {
-    readonly session?: {
-      prompt?: (payload: RemotePromptPayload) => Promise<{ readonly ok?: boolean } | undefined>
-      sendMessage?: (payload: { readonly sessionId: string; readonly content: string }) => Promise<{ readonly ok?: boolean } | undefined>
-      rename?: (payload: { readonly sessionId: string; readonly title: string }) => Promise<unknown>
-    }
+  readonly remoteSession: {
+    prompt?: (payload: RemotePromptPayload) => Promise<{ readonly ok?: boolean } | undefined>
+    sendMessage?: (payload: { readonly sessionId: string; readonly content: string }) => Promise<{ readonly ok?: boolean } | undefined>
+    rename?: (payload: { readonly sessionId: string; readonly title: string }) => Promise<unknown>
   } | undefined
   readonly sessionController: {
     createSession?: (
@@ -128,7 +126,7 @@ function serviceFaces(get: OpenSessionRequest['get']): SessionOpenServices {
     workspaces: get('workspaces') as SessionOpenServices['workspaces'],
     workspaceRegistry: get('workspaceRegistry') as SessionOpenServices['workspaceRegistry'],
     sessions: get('sessions') as SessionOpenServices['sessions'],
-    remote: get('remote') as SessionOpenServices['remote'],
+    remoteSession: get('remote.session') as SessionOpenServices['remoteSession'],
     sessionController: get('sessionController') as SessionOpenServices['sessionController'],
     conversation: get('conversation') as SessionOpenServices['conversation'],
   }
@@ -171,8 +169,8 @@ async function renameSession(services: SessionOpenServices, sessionId: string, t
       await bound.rename(clean)
       return
     }
-    if (typeof services.remote?.session?.rename === 'function') {
-      await services.remote.session.rename({ sessionId, title: clean })
+    if (typeof services.remoteSession?.rename === 'function') {
+      await services.remoteSession.rename({ sessionId, title: clean })
     }
   } catch (_error: unknown) {
     // Renaming is best-effort and must not block session open or prompt dispatch.
@@ -182,7 +180,7 @@ async function renameSession(services: SessionOpenServices, sessionId: string, t
 async function dispatchPrompt(services: SessionOpenServices, sessionId: string, prompt: string): Promise<boolean> {
   if (prompt === '') return false
   const bound = services.sessions?.binding?.(sessionId)?.session
-  const remote = services.remote?.session
+  const remote = services.remoteSession
   try {
     if (typeof bound?.prompt === 'function') {
       const result = await bound.prompt([{ type: 'text', text: prompt }], 'queue')

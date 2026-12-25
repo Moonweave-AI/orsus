@@ -50,7 +50,10 @@ function mount(patch: {
   people?: KindView<PersonEntity>
   act?: ActFn
   reload?: () => void
-  externalSources?: MessagesPageProps['externalSources']
+  onConfigureSources?: () => void
+  useHash?: MessagesPageProps['useHash']
+  loadActivity?: MessagesPageProps['loadActivity']
+  onOpenWorkSession?: MessagesPageProps['onOpenWorkSession']
 } = {}) {
   const act = patch.act ?? vi.fn<ActFn>(async (): Promise<ActOutcome> => ({ ok: true, value: 'created' }))
   const reload = patch.reload ?? vi.fn()
@@ -62,10 +65,13 @@ function mount(patch: {
     usePeople: bindSnapshotSelector(createSnapshotStore(patch.people ?? view(PEOPLE))),
     act,
     reload,
-    ...(patch.externalSources === undefined ? {} : { externalSources: patch.externalSources }),
+    ...(patch.onConfigureSources === undefined ? {} : { onConfigureSources: patch.onConfigureSources }),
+    ...(patch.useHash === undefined ? {} : { useHash: patch.useHash }),
+    ...(patch.loadActivity === undefined ? {} : { loadActivity: patch.loadActivity }),
+    ...(patch.onOpenWorkSession === undefined ? {} : { onOpenWorkSession: patch.onOpenWorkSession }),
   }
-  render(<MessagesPage {...props} />)
-  return { act, reload }
+  const { container } = render(<MessagesPage {...props} />)
+  return { act, reload, container }
 }
 
 describe('Messages page states', () => {
@@ -83,6 +89,11 @@ describe('Messages page states', () => {
     expect(screen.getByText(en.noConversationsYet)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.newMessage }))
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('opens no conversation on its own when every conversation is hidden', () => {
+    mount({ groups: view<GroupEntity>([group('g-hidden', { sec: 'hidden' })]) })
+    expect(screen.getByText(en.noConversationsYet)).toBeTruthy()
   })
 
   it('shows a busy skeleton while the first load runs', () => {
@@ -143,24 +154,21 @@ describe('Messages page conversations', () => {
 
   it('creates a direct message from the New sheet', async () => {
     const { act } = mount()
-    fireEvent.click(screen.getByRole('button', { name: en.new }))
+    fireEvent.click(screen.getByRole('button', { name: en.newMessage }))
     const dialog = within(screen.getByRole('dialog'))
-    fireEvent.click(dialog.getByRole('button', { name: en.to2 }))
-    fireEvent.click(screen.getByRole('option', { name: /Relay/ }))
-    fireEvent.click(dialog.getByRole('button', { name: en.openDm }))
+    fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Relay/ }))
+    fireEvent.click(dialog.getByRole('button', { name: `${en.start}Ctrl+Enter` }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('createDM', { with: 'relay' }) })
   })
 
   it('creates a group with a name, goal, and lead agent', async () => {
     const { act } = mount()
-    fireEvent.click(screen.getByRole('button', { name: en.new }))
+    fireEvent.click(screen.getByRole('button', { name: en.newMessage }))
     const sheet = within(screen.getByRole('dialog'))
-    fireEvent.click(sheet.getByRole('button', { name: en.to2 }))
-    fireEvent.click(screen.getByRole('option', { name: /Relay/ }))
-    fireEvent.click(screen.getByRole('option', { name: /Scout/ }))
-    fireEvent.click(sheet.getByRole('button', { name: en.to2 }))
+    fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Relay/ }))
+    fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Scout/ }))
     fireEvent.change(sheet.getByRole('textbox', { name: en.sharedGoal }), { target: { value: 'Ship it' } })
-    fireEvent.click(sheet.getByRole('button', { name: en.createGroup }))
+    fireEvent.click(sheet.getByRole('button', { name: `${en.createGroup}Ctrl+Enter` }))
     await waitFor(() => {
       expect(act).toHaveBeenCalledWith('createGroup', { name: 'Relay, Scout', members: ['relay', 'scout'], outcome: 'Ship it', lead: 'relay' })
     })
@@ -189,7 +197,7 @@ describe('Messages page message actions', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: en.edit }))
     const box = screen.getByRole('textbox', { name: en.editMessage })
     fireEvent.change(box, { target: { value: 'My better question' } })
-    fireEvent.click(screen.getByRole('button', { name: en.save }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.save}\\s*Ctrl\\+Enter$`) }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('editMessage', { id: 'm2', text: 'My better question' }) })
   })
 
@@ -198,7 +206,7 @@ describe('Messages page message actions', () => {
     fireEvent.click(screen.getAllByRole('button', { name: en.more })[1] as HTMLElement)
     fireEvent.click(screen.getByRole('menuitem', { name: en.edit }))
     fireEvent.change(screen.getByRole('textbox', { name: en.editMessage }), { target: { value: '   ' } })
-    expect(screen.getByRole('button', { name: en.save })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: new RegExp(`^${en.save}\\s*Ctrl\\+Enter$`) })).toHaveProperty('disabled', true)
   })
 
   it('deletes a message after confirmation', async () => {
@@ -217,7 +225,7 @@ describe('Messages page message actions', () => {
 
   it('replies in a thread through replyMessage', async () => {
     const { act } = mount({ messages: [message('m1'), message('r1', { replyTo: 'm1', from: 'scout', text: 'First reply', at: 1_700_000_030_000 })] })
-    fireEvent.click(screen.getByRole('button', { name: /1 replies/ }))
+    fireEvent.click(screen.getByRole('button', { name: /1 reply/ }))
     const panel = within(screen.getByRole('complementary', { name: en.thread }))
     expect(panel.getByText('First reply')).toBeTruthy()
     const input = panel.getByRole('textbox', { name: en.replyInThread })
@@ -232,10 +240,31 @@ describe('Messages page group flows', () => {
     const { act } = mount()
     fireEvent.click(screen.getByRole('button', { name: en.details }))
     fireEvent.click(screen.getByRole('button', { name: en.addMember }))
-    const dlg = within(screen.getByRole('dialog', { name: en.addMember }))
-    fireEvent.click(dlg.getByRole('button', { name: en.addMember }))
-    fireEvent.click(screen.getByRole('option', { name: /Relay/ }))
+    const panel = within(screen.getByRole('complementary', { name: en.addMember }))
+    expect(panel.getByRole('button', { name: en.backToGroupDetails })).toBeTruthy()
+    fireEvent.change(panel.getByRole('textbox', { name: en.searchAgentsOrPeople }), { target: { value: 'rel' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Add Relay' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('inviteToGroup', { id: 'q4', person: 'relay' }) })
+  })
+
+  it('returns from adding a member to the group details, with focus on the add button', () => {
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: en.details }))
+    fireEvent.click(screen.getByRole('button', { name: en.addMember }))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: en.searchAgentsOrPeople }), { key: 'Escape' })
+    expect(screen.queryByRole('complementary', { name: en.addMember })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: en.addMember }))
+  })
+
+  it('keeps the edits through a cancelled Leave and saves them with the keyboard', async () => {
+    const { act } = mount()
+    fireEvent.click(screen.getByRole('button', { name: en.settings }))
+    fireEvent.change(screen.getByRole('textbox', { name: en.sharedGoal }), { target: { value: 'Ship on Friday' } })
+    fireEvent.click(screen.getByRole('button', { name: en.leave2 }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.cancel }))
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: en.sharedGoal }).value).toBe('Ship on Friday')
+    fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true })
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('updateGroup', expect.objectContaining({ outcome: 'Ship on Friday' })) })
   })
 
   it('changes the lead after confirmation in the dialog', async () => {
@@ -243,7 +272,7 @@ describe('Messages page group flows', () => {
     fireEvent.click(screen.getByRole('button', { name: en.details }))
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Scout' }))
     fireEvent.click(screen.getByRole('menuitem', { name: en.makeLead }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.change }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: new RegExp(`^${en.change}\\s*Ctrl\\+Enter$`) }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('setGroupLead', { id: 'q4', lead: 'scout' }) })
   })
 
@@ -263,7 +292,7 @@ describe('Messages page group flows', () => {
     const { act } = mount()
     fireEvent.click(screen.getByRole('button', { name: en.settings }))
     fireEvent.change(screen.getByRole('textbox', { name: en.groupName }), { target: { value: 'Q4 final' } })
-    fireEvent.click(screen.getByRole('button', { name: en.save }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.save}\\s*Ctrl\\+Enter$`) }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('renameGroup', { id: 'q4', name: 'Q4 final' }) })
   })
 
@@ -273,6 +302,44 @@ describe('Messages page group flows', () => {
     fireEvent.click(screen.getByRole('button', { name: en.delete }))
     fireEvent.click(within(screen.getAllByRole('dialog').at(-1) as HTMLElement).getByRole('button', { name: en.deleteGroup }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('deleteGroup', { id: 'q4' }) })
+  })
+
+  it('does not list a group the member left, and opens it by address without a way to send', async () => {
+    const gone = GROUPS.map(group => group.id === 'q4'
+      ? { ...group, members: group.members.filter(id => id !== SELF), left: [SELF] }
+      : group)
+    window.location.hash = '#/messages/open/q4'
+    mount({ groups: view(gone), useHash: bindSnapshotSelector(createSnapshotStore('#/messages/open/q4')) })
+    expect(screen.getByText(en.youLeftGroup)).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: en.message })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.settings })).toBeNull()
+    expect(screen.getAllByText(GROUPS.find(group => group.id === 'q4')!.name)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: en.close }))
+    await waitFor(() => { expect(window.location.hash).not.toBe('#/messages/open/q4') })
+    window.location.hash = ''
+  })
+
+  it('leaves the address of the group it deleted', async () => {
+    window.location.hash = '#/messages/open/q4'
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: en.settings }))
+    fireEvent.click(screen.getByRole('button', { name: en.delete }))
+    fireEvent.click(within(screen.getAllByRole('dialog').at(-1) as HTMLElement).getByRole('button', { name: en.deleteGroup }))
+    await waitFor(() => { expect(window.location.hash).toBe('#/messages') })
+    window.location.hash = ''
+  })
+
+  it('offers no edit on the viewer\'s own forwarded copy', () => {
+    const openMore = (patch: Partial<MessageEntity>) => {
+      mount({ messages: [message('mine', { from: SELF, ...patch })] })
+      fireEvent.click(screen.getByRole('button', { name: en.more }))
+    }
+    openMore({})
+    expect(screen.getByRole('menuitem', { name: en.edit })).toBeTruthy()
+    cleanup()
+    openMore({ forwardedFrom: EntityId('original') })
+    expect(screen.getByRole('menuitem', { name: en.delete })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: en.edit })).toBeNull()
   })
 })
 
@@ -300,15 +367,14 @@ describe('Messages page width', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
-  it('opens the narrow-viewport rail drawer and renders external WeChat / QQ sources', () => {
+  it('opens the narrow-viewport rail drawer and keeps the WeChat / QQ setup in the details panel', () => {
     const onConfigure = vi.fn()
-    mount({ externalSources: { connected: true, onConfigure } })
+    mount({ onConfigureSources: onConfigure })
     const rail = screen.getByLabelText(en.conversations)
     expect(rail.getAttribute('data-open')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.openConversations }))
     expect(rail.getAttribute('data-open')).toBe('true')
-    expect(screen.getByText(en.externalSources)).toBeTruthy()
-    expect(screen.getByText(en.externalConnected)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.details }))
     fireEvent.click(screen.getByRole('button', { name: en.configureWeChatQQ }))
     expect(onConfigure).toHaveBeenCalledOnce()
   })
@@ -340,7 +406,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
         group('q4', {
           name: 'Q4 close',
           typingAgents: ['atlas'],
-          handoffs: [{ threadId: 'th-1', from: SELF, to: 'atlas', hops: 1, state: 'open' }],
+          handoffs: [{ threadId: 'th-1', from: SELF, to: 'atlas', hops: 1, state: 'asking', cap: 6, granted: 0, grantable: 0, ceiling: 6 }],
           unread: 0,
         }),
       ]))),
@@ -373,11 +439,10 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     })
 
     // Starting a new DM with one person uses createDM even though self prop started as "".
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.new}`) }))
+    fireEvent.click(screen.getByRole('button', { name: en.newMessage }))
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: en.to2 }))
-    fireEvent.click(screen.getByRole('option', { name: /Scout/ }))
-    fireEvent.click(within(dialog).getByRole('button', { name: en.openDm }))
+    fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Scout/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: `${en.start}Ctrl+Enter` }))
     await waitFor(() => {
       expect(actFn).toHaveBeenCalledWith('createDM', { with: 'scout' })
     })
@@ -416,7 +481,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     const onSwarm = (event: Event): void => {
       swarmEvents.push(event as CustomEvent<{ waveId?: string; groupId?: string }>)
     }
-    window.addEventListener('dsh:open-swarm-wave', onSwarm)
+    window.addEventListener('orsus:open-swarm-wave', onSwarm)
     try {
       const { act: actFn } = mount({
         groups: view([
@@ -466,7 +531,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
       expect(swarmEvents).toHaveLength(1)
       expect(swarmEvents[0]?.detail).toEqual({ waveId: 'w-9', groupId: 'q4' })
     } finally {
-      window.removeEventListener('dsh:open-swarm-wave', onSwarm)
+      window.removeEventListener('orsus:open-swarm-wave', onSwarm)
     }
   })
 
@@ -509,7 +574,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     })
 
     // Open thread from its trigger button, then close it and confirm focus returns.
-    const opener = screen.getByRole('button', { name: new RegExp(en.replies.replace('{length}', '1')) })
+    const opener = screen.getByRole('button', { name: new RegExp(en.oneReply) })
     opener.focus()
     fireEvent.click(opener)
     const threadDialog = screen.getByRole('complementary', { name: en.thread })
@@ -527,7 +592,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     expect(details?.textContent).toContain(longName)
   })
 
-  it('syncs selected conversation with shared railState across remounts and avoids repeating Agent in DM headers', () => {
+  it('syncs selected conversation with shared railState across remounts and offers no settings for a direct message', () => {
     const railState = createMessagesRailState()
     railState.setSelectedChannelId('dm-atlas')
     const actFn = vi.fn<ActFn>(async (): Promise<ActOutcome> => ({ ok: true, value: 'ok' }))
@@ -545,10 +610,9 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     expect(first.container.querySelector('[data-mid="m1"]')).toBeNull()
     expect(screen.getByRole('button', { name: /Atlas/ }).getAttribute('aria-current')).toBe('true')
 
-    // Agent DM header shows the Agent badge once and uses Direct as its subtitle.
     const header = screen.getByRole('banner')
-    expect(within(header).getAllByText(en.agent)).toHaveLength(1)
-    expect(within(header).getByText(en.direct)).toBeTruthy()
+    expect(within(header).queryByText(en.online)).toBeNull()
+    expect(within(header).queryByRole('button', { name: en.settings })).toBeNull()
 
     // Unmount and remount: shared railState keeps the active thread synchronized with the rail.
     first.unmount()
@@ -561,5 +625,179 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     fireEvent.click(screen.getByRole('button', { name: /Q4 close/ }))
     expect(railState.getSnapshot().selectedChannelId).toBe('q4')
     expect(remounted.container.querySelector('[data-mid="m1"]')).toBeTruthy()
+  })
+})
+
+describe('Messages page sub-routes', () => {
+  it('reports an unknown conversation instead of opening another one', () => {
+    mount({ useHash: bindSnapshotSelector(createSnapshotStore('#/messages/open/nope')) })
+    expect(screen.getByRole('status').textContent).toContain(en.conversationNotFound)
+    expect(screen.queryByRole('textbox', { name: en.message })).toBeNull()
+    expect(screen.queryByRole('banner')).toBeNull()
+  })
+
+  it('opens the conversation the URL names and its search bar on the search route', () => {
+    const hash = createSnapshotStore('#/messages/open/dm-atlas')
+    const { container } = mount({ useHash: bindSnapshotSelector(hash) })
+    expect(container.querySelector('[data-mid="m3"]')).toBeTruthy()
+    act(() => { hash.set('#/messages/search') })
+    expect(screen.getByRole('search')).toBeTruthy()
+  })
+})
+
+describe('Messages composer attachments', () => {
+  it('sends an attached file with its bytes', async () => {
+    const { act: run, container } = mount()
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    fireEvent.change(input, { target: { files: [new File(['hi'], 'note.txt', { type: 'text/plain' })] } })
+    const box = screen.getByRole('textbox', { name: en.message })
+    box.textContent = 'see file'
+    fireEvent.input(box)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => {
+      expect(run).toHaveBeenCalledWith('sendMessage', {
+        conv: 'q4', text: 'see file', files: [{ name: 'note.txt', mediaType: 'text/plain', data: 'aGk=' }],
+      })
+    })
+  })
+})
+
+describe('Messages composer while files upload', () => {
+  const draft = (container: HTMLElement) => {
+    fireEvent.change(container.querySelector<HTMLInputElement>('input[type="file"]')!,
+      { target: { files: [new File(['hi'], 'note.txt', { type: 'text/plain' })] } })
+    const box = screen.getByRole('textbox', { name: en.message })
+    box.textContent = 'see file'
+    fireEvent.input(box)
+    return box
+  }
+
+  it('posts once however often Enter or Send is pressed, and keeps the draft when it fails', async () => {
+    let settle: (outcome: ActOutcome) => void = () => {}
+    const run = vi.fn<ActFn>(() => new Promise<ActOutcome>((resolve) => { settle = resolve }))
+    const { container } = mount({ act: run })
+    const box = draft(container)
+    const sends = () => run.mock.calls.filter(call => call[0] === 'sendMessage').length
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(screen.getByText(en.sending)).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.send }).disabled).toBe(true)
+    await waitFor(() => { expect(sends()).toBe(1) })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: en.send }))
+    expect(sends()).toBe(1)
+    await act(async () => { settle({ ok: false, status: 'refused', reason: { key: 'act.never' } }) })
+    expect(screen.queryByText(en.sending)).toBeNull()
+    expect(box.textContent).toBe('see file')
+    expect(screen.getByText('note.txt')).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => { expect(sends()).toBe(2) })
+  })
+})
+
+describe('Messages composer references', () => {
+  it('sends the name of a picked person as a reference line', async () => {
+    const { act: run } = mount()
+    fireEvent.click(screen.getByRole('button', { name: en.attach }))
+    const picker = within(screen.getByRole('dialog', { name: en.addReference }))
+    fireEvent.click(picker.getByRole('button', { name: en.refPeople }))
+    fireEvent.click(picker.getByRole('button', { name: /Relay/ }))
+    fireEvent.click(screen.getByRole('button', { name: en.send }))
+    await waitFor(() => {
+      expect(run).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'Reference · Relay' })
+    })
+  })
+})
+
+describe('Group settings', () => {
+  it('saves mute with the dialog and lists the group change log', async () => {
+    const loadActivity = vi.fn(async () => [{
+      id: 'a1', at: 1, actor: { kind: 'agent', id: 'atlas' }, op: 'renameGroup', kind: 'routine', result: 'ok',
+      target: { kind: 'group', id: 'q4' }, text: { key: 'group.renamed', params: { from: 'Q3', to: 'Q4 close' } }, undoable: false,
+    }] as never[])
+    const { act: run } = mount({ loadActivity })
+    fireEvent.click(screen.getByRole('button', { name: en.settings }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('tab', { name: en.activityLog }))
+    await waitFor(() => { expect(dialog.getByText(/renamed “Q3” to “Q4 close”/)).toBeTruthy() })
+    fireEvent.click(dialog.getByRole('tab', { name: en.general }))
+    fireEvent.click(dialog.getByRole('switch', { name: en.mute }))
+    fireEvent.click(dialog.getByRole('button', { name: new RegExp(`^${en.save}\\s*Ctrl\\+Enter$`) }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('setGroupPreference', { id: 'q4', muted: true }) })
+  })
+})
+
+describe('Rail order', () => {
+  it('lists each section with the most recently active conversation first', () => {
+    mount({
+      groups: { ...view(GROUPS), items: [...GROUPS, group('later', { name: 'Later group' })] },
+      messages: [...MESSAGES, message('m9', { conv: 'later', at: 1_700_000_900_000 })],
+    })
+    const rows = [...document.querySelectorAll('[data-row]')].map(row => row.textContent ?? '')
+    expect(rows.findIndex(text => text.includes('Later group'))).toBeLessThan(rows.findIndex(text => text.includes(GROUPS[0]!.name)))
+  })
+})
+
+describe('Message menu', () => {
+  it('quotes a message into the composer after the typed text', async () => {
+    mount()
+    fireEvent.contextMenu(document.querySelector('[data-mid]') as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: en.quoteInComposer }))
+    await waitFor(() => { expect(document.querySelector('[contenteditable]')?.textContent).toContain('> ') })
+  })
+  it('opens from the keyboard on the focused message', () => {
+    mount()
+    fireEvent.keyDown(document.querySelector('[data-mid]') as HTMLElement, { key: 'F10', shiftKey: true })
+    expect(screen.getByRole('menuitem', { name: en.quoteInComposer })).toBeTruthy()
+  })
+})
+
+describe('Work session from a conversation', () => {
+  it('creates a session for the lead from the header', async () => {
+    const { act } = mount({ onOpenWorkSession: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: en.openAsWorkSession }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('createSession', expect.objectContaining({ title: GROUPS[0]!.name })) })
+  })
+})
+
+describe('Forward and task from a message', () => {
+  it('forwards to the chosen conversation', async () => {
+    const { act } = mount({ groups: { ...view(GROUPS), items: [...GROUPS, group('other', { name: 'Other group' })] } })
+    fireEvent.click(screen.getAllByRole('button', { name: en.more })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: en.forwardTo2 }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Other group' }))
+    fireEvent.click(screen.getByRole('button', { name: /Forward to 1/ }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('forwardMessage', { id: 'm1', targets: ['other'] }) })
+  })
+
+  it('creates a task linked to the message', async () => {
+    const { act } = mount()
+    fireEvent.contextMenu(document.querySelector('[data-mid]') as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: en.makeThisATask }))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.createTask}\\s*Ctrl\\+Enter$`) }))
+    await waitFor(() => {
+      expect(act).toHaveBeenCalledWith('createTask', expect.objectContaining({ originChannelId: 'q4', originMessageId: 'm1' }))
+    })
+  })
+})
+
+describe('Messages page for a viewer of the Space', () => {
+  const viewers = view(PEOPLE.map(item => item.id === SELF ? { ...item, spaceRole: 'guest' as const } : item))
+
+  it('offers reading only: no message changes, no new conversation, no thread reply', () => {
+    const { act } = mount({
+      people: viewers,
+      messages: [message('m1', { rx: { '👍': ['scout'] } }), message('r1', { replyTo: 'm1', from: 'scout', text: 'First reply' })],
+    })
+    expect(screen.queryByRole('button', { name: en.newMessage })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.pinConversation })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.addReaction })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.more })).toBeNull()
+    const chip = screen.getByRole('button', { name: /👍/ })
+    expect(chip).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: /1 reply/ }))
+    expect(screen.getAllByText('First reply').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('textbox', { name: en.replyInThread })).toBeNull()
+    expect(act).not.toHaveBeenCalledWith('toggleReaction', expect.anything())
   })
 })

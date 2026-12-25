@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-client-ui-tool/client/tool/models/cua-step-frame-model
  */
 
+import { isRecord, readNonEmptyString } from './json-readers.ts'
 import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@moonweaveai/orsus-attachment'
 import type { ToolCallBlock } from '@moonweaveai/orsus-client-ui-chat/client'
 import type {
@@ -53,16 +54,6 @@ const IMAGE_MEDIA_TYPES: ReadonlySet<ImageMediaType> = new Set([
 const VALID_INTENTS: ReadonlySet<CuaStepIntent> = new Set([
   'send', 'submit', 'delete', 'publish', 'pay', 'none',
 ])
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function readNonEmptyString(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed === '' ? undefined : trimmed
-}
 
 function readFiniteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined

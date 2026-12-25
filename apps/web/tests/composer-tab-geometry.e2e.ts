@@ -26,11 +26,11 @@ const SEED_ID = 'composer-tab-geometry-web-e2e'
 
 async function openSeededSession(page: Page): Promise<void> {
   // Search collapsed into a header action; expand it before filling.
-  const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+  const searchButton = page.getByRole('button', { name: 'Find sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByRole('textbox', { name: 'Search work session names', exact: true })
+  const search = page.getByRole('textbox', { name: 'Session, workspace or agent', exact: true })
   await search.fill(FIXTURE.markers.user(1))
-  const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  const results = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
   const deadline = Date.now() + 60_000
   for (;;) {
     if (await results.count() === 1) break

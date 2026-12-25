@@ -570,6 +570,11 @@ it('persists a dashboard as a named view over the same database', async () => {
   })
   host.refresh()
   expect(screen.getByRole('tab', { name: 'Dashboard' }).getAttribute('aria-selected')).toBe('true')
+  // Without a record the parts would all repeat the same empty view, so it is shown once in their place.
+  expect(screen.getAllByRole('heading', { name: en['db.empty'] })).toHaveLength(1)
+  await host.controller.createPage({ spaceId: host.space.id, parentId: host.page.id, actorId: 'owner', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', title: 'First reading' })
+  await act(async () => { host.refresh() })
   expect(screen.getByRole('heading', { name: 'Chart' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Board' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Table' })).toBeTruthy()

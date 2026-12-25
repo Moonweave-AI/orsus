@@ -11,7 +11,7 @@ import { taskEvidenceCandidateRecord, taskEvidenceInputPin, taskEvidenceInputBin
   type TaskEvidenceCandidateRecord } from './task-candidate.ts'
 import { taskEvidenceReadRecord, type TaskEvidenceReadId, type TaskEvidenceReadRecord } from './task-evidence-read.ts'
 import { nativeCommandRecord } from './native-command-spec.ts'
-import { publicDocumentLinkDigest, publicDocumentLinkRecord } from './public-document-link-record.ts'
+import { publicCommentRecord, publicDocumentLinkDigest, publicDocumentLinkRecord } from './public-document-link-record.ts'
 import { acceptanceEventRecord, acceptanceEventAckRecord,
   type AcceptanceEventId, type AcceptanceEventRecord, type AcceptanceEventAckId, type AcceptanceEventAckRecord } from './acceptance-outbox-records.ts'
 import { projectRecord, structuredPlanRecord, taskRelationsRecord } from './workstreams.ts'
@@ -284,6 +284,8 @@ export const commentRecord = z.object({
     blockId: id, start: z.number().int().nonnegative(), end: z.number().int().nonnegative(),
   })).min(1) }).nullable().default(null),
   authorId: id,
+  /** Principal whose page access stands in for the author's; absent when the author's own access applies. */
+  accessPrincipalId: id.optional(),
   /** Set only when the body @-mentions an agent. */
   mentionAgentId: id.nullable(),
   parentId: id.nullable(),
@@ -928,6 +930,7 @@ export const spaceDomainSpec = defineDomain({
     revisions: domainTable(revisionRecord),
     public_document_links: domainTable(publicDocumentLinkRecord),
     public_document_links_by_page: domainTable(publicDocumentLinkDigest),
+    public_comments: domainTable(publicCommentRecord),
     agents: domainTable(agentRecord),
     comments: domainTable(commentRecord),
     references: domainTable(referenceRecord),

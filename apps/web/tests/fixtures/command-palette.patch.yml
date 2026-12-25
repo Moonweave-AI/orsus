@@ -1,0 +1,4 @@
+# Adds the command palette to the plain Web composition without the rest of the organization bundle.
+- insert:
+    - id: command-palette
+      name: '@moonweaveai/orsus-experimental-client-ui-command-palette'

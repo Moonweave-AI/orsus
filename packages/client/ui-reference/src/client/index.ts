@@ -111,7 +111,7 @@ export function apply(ctx: ClientContext): void {
           child,
           row: sessionCandidate(
             candidate,
-            candidate.displayTitle ?? candidate.label,
+            sessionLabel(candidate, t),
             summary?.updatedAt ?? candidate.createdAt,
             now,
             home,
@@ -187,7 +187,7 @@ export function apply(ctx: ClientContext): void {
       return unit === 'now' ? t('time.now') : t(`time.${unit}`, { n })
     }
     const sessionSnapshot = (summary: SessionSummary): EntitySnapshot => {
-      const title = humanSessionTitle(summary)
+      const title = humanSessionTitle(summary, t)
       const home = ctx.remote.$host.home
       const location = summary.cwd === undefined ? undefined : abbreviateHomePath(summary.cwd, home)
       const age = formatSessionAge(summary.updatedAt)
@@ -258,7 +258,7 @@ export function apply(ctx: ClientContext): void {
           return rows
             .filter((item) => {
               if (needle === '') return true
-              const title = humanSessionTitle(item).toLowerCase()
+              const title = humanSessionTitle(item, t).toLowerCase()
               return title.includes(needle)
                 || item.id.toLowerCase().includes(needle)
                 || (item.cwd?.toLowerCase().includes(needle) ?? false)
@@ -308,14 +308,20 @@ export function apply(ctx: ClientContext): void {
   })
 }
 
-function humanSessionTitle(summary: SessionSummary): string {
+/** The candidate's name; the Host sends the id of a Session no one named, which says nothing to a person. */
+function sessionLabel(candidate: SessionReferenceMentionCandidate, t: Translate): string {
+  const label = candidate.displayTitle ?? candidate.label
+  return label === candidate.sessionId ? t('session.untitled') : label
+}
+
+function humanSessionTitle(summary: SessionSummary, t: Translate): string {
   const rawProjected = (summary.projectionValues as { readonly title?: unknown } | undefined)?.title
   const projected = typeof rawProjected === 'string' ? rawProjected.trim() : ''
   if (projected !== '') return projected
   const durable = summary.title?.trim() ?? ''
   if (durable !== '') return durable
   const display = summary.displayTitle.trim()
-  return display !== '' ? display : summary.id
+  return display !== '' ? display : t('session.untitled')
 }
 
 function pathFallbackSnapshot(kind: 'file' | 'folder', id: string): EntitySnapshot {

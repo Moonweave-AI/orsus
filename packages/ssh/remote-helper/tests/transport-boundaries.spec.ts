@@ -22,7 +22,7 @@ import { vsockPortFromEndpointPath } from '../src/transports/vsock.ts'
 const capability = '0'.repeat(64)
 
 async function tempDirectory(): Promise<string> {
-  const directory = await mkdtemp('/tmp/dsh-bound-')
+  const directory = await mkdtemp('/tmp/orsus-bound-')
   onTestFinished(async () => { await rm(directory, { recursive: true, force: true }) })
   return directory
 }

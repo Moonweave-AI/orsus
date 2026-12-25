@@ -1,17 +1,16 @@
 /** Sidebar section of the Files page: a header with explorer toolbar actions and the file tree. */
 
-import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
-import type { GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
-import { ChevronRight, ChevronsDownUp, FilePlus2, FolderOpen, FolderPlus, RefreshCw } from 'lucide-react'
+import { FILES_PANEL_ID, type GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
+import { FolderOpen, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { k } from './cx.ts'
-import { FilesExplorer, useActiveFile } from './Explorer.tsx'
+import { FilesExplorer } from './Explorer.tsx'
 import { useMountFolder } from './Extra.tsx'
-import { Collapse, IconButton, I } from './kit.ts'
+import { Button, IconButton, I } from './kit.ts'
 import { currentSpaceId, FilesProvider, runtime, type Translate } from './runtime.tsx'
-import { setFsState, useFs, useOpenDirs, useSidebarOpen } from './store.ts'
+import { setFsState, useFs } from './store.ts'
+import { DRAWER_COVERS_PAGE_BELOW } from './viewport.ts'
 
-const FILES_PANEL_ID = 'space-files' as MainPanelId
 const defaultUsePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: FILES_PANEL_ID })
 
 /**
@@ -19,29 +18,53 @@ const defaultUsePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => sel
  * @param props.t - translator of the `files` namespace.
  * @param props.wide - false in the collapsed rail, which shows nothing.
  * @param props.usePanelInfo - framework hook reporting the active main panel; defaults to active for standalone renders.
+ * @param props.dismissDrawer - closes the narrow-window drawer after a file or folder is opened.
+ * @param props.signedIn - false without a Space member identity: the header opens the page, and nothing lists or creates.
  * @returns the section.
  */
-export function FilesSidebar({ t, wide = true, usePanelInfo = defaultUsePanelInfo }: {
+export function FilesSidebar({ t, wide = true, usePanelInfo = defaultUsePanelInfo, signedIn = true, dismissDrawer }: {
   t: Translate
+  dismissDrawer?: (() => void) | undefined
   wide?: boolean
+  signedIn?: boolean
   usePanelInfo?: GlobalStandardProps['usePanelInfo']
 }) {
   const filesPanelActive = usePanelInfo(info => info.activePanelId === FILES_PANEL_ID)
-  return <FilesProvider t={t}><Section wide={wide} panelActive={filesPanelActive} /></FilesProvider>
+  if (signedIn) {
+    return <FilesProvider t={t}><Section wide={wide} panelActive={filesPanelActive} dismissDrawer={dismissDrawer} /></FilesProvider>
+  }
+  if (!wide) return null
+  return (
+    <section className={k('sidebarSection sec')} aria-label={t('files')}>
+      <div className={k('sec-h')}><Title /></div>
+    </section>
+  )
 }
 
-function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean }) {
+function Title({ mounted }: { mounted?: string | undefined }) {
+  const { t, openFilesPage } = runtime()
+  return (
+    <button type="button" className={k('sec-t')} title={mounted} onClick={() => { openFilesPage() }}>
+      <FolderOpen size={14} />
+      <span>{t('localFiles')}</span>
+    </button>
+  )
+}
+
+function Section({ wide, panelActive, dismissDrawer }: {
+  wide: boolean
+  panelActive: boolean
+  dismissDrawer: (() => void) | undefined
+}) {
   const rt = runtime()
   const { t, ws } = rt
   const mountFolder = useMountFolder()
-  const [open, setOpen] = useSidebarOpen()
-  const [, setDirs] = useOpenDirs()
   const s = useFs()
-  const active = useActiveFile()
   const space = currentSpaceId()
   const synced = useRef<{ ws: typeof ws; space: string } | null>(null)
   useEffect(() => {
     void ws.load('file')
+    void ws.load('file_access')
     void ws.load('tab')
     if (synced.current?.ws !== ws || synced.current.space !== space) {
       synced.current = { ws, space }
@@ -56,68 +79,48 @@ function Section({ wide, panelActive }: { wide: boolean; panelActive: boolean })
     }).catch(() => undefined)
     return () => { activeReq = false }
   }, [rt, space, s.fs.length])
+  const section = useRef<HTMLElement>(null)
+  const dialogOpen = s.dlg !== null
+  /** Set while a dialog that closed the drawer is open. */
+  const closedDrawer = useRef(false)
+  useEffect(() => {
+    if (dialogOpen) {
+      // Only an open drawer that covers the page is closed: a closed sidebar column is inert.
+      if (dismissDrawer === undefined || window.innerWidth >= DRAWER_COVERS_PAGE_BELOW) return
+      if (section.current === null || section.current.closest('[inert]') !== null) return
+      closedDrawer.current = true
+      dismissDrawer()
+    } else if (closedDrawer.current) {
+      closedDrawer.current = false
+      // The tree row that opened the dialog is out of reach now; the control that reopens the drawer is not.
+      document.querySelector<HTMLElement>('[data-shell-leading] button')?.focus()
+    }
+    // The drawer closes once when the dialog opens, whatever identity the callback has afterwards.
+  }, [dialogOpen])
   if (!wide) return null
   const ro = s.role === 'viewer'
   const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
-  const targetParent = (): string | null => {
-    const sel = s.selected ? s.fs.find(f => f.id === s.selected) : undefined
-    if (sel) return sel.kind === 'folder' ? sel.id : sel.parent
-    const act = active ? s.fs.find(f => f.id === active) : undefined
-    return act ? act.parent : null
-  }
-  const startNew = (type: 'file' | 'folder') => {
-    const parent = targetParent()
-    setOpen(true)
-    if (parent) setDirs(d => (d.includes(parent) ? d : [...d, parent]))
-    setFsState({ edit: null, dlg: { kind: 'create', type, parent } })
-  }
-  const mountedLabel = s.mountedFolder === null
-    ? null
-    : (s.mountedFolder.title.trim() !== '' ? s.mountedFolder.title.trim() : s.mountedFolder.path)
+  const mounted = s.mountedFolder === null ? undefined : s.mountedFolder.path
   const showEmptyMountCta = canMountFolder && !ro && (s.noDirectory || (s.mountedFolder === null && s.fs.length === 0))
   return (
-    <section className={k('sidebarSection sec')} aria-label={t('files')}>
+    <section ref={section} className={k('sidebarSection sec')} aria-label={t('files')}>
       <div className={k('sec-h')}>
-        <button type="button" className={k('sec-t')} aria-expanded={open} onClick={() => { setOpen(!open) }}>
-          <span>{t('files')}</span>
-          <span className={k('sec-chev')} data-open={open}><I icon={ChevronRight} size={11} /></span>
-        </button>
-        <span className={k('sidebarPlus')}>
-          {canMountFolder && <IconButton icon={FolderOpen} size="xs" label={t('mountFolder')} disabled={ro} onClick={() => { void mountFolder() }} />}
-          <IconButton icon={FilePlus2} size="xs" label={t('newFile')} disabled={ro} onClick={() => { startNew('file') }} />
-          <IconButton icon={FolderPlus} size="xs" label={t('newFolder')} disabled={ro} onClick={() => { startNew('folder') }} />
-          <IconButton icon={RefreshCw} size="xs" label={t('refreshFiles')} onClick={() => { void ws.act('syncFiles', {}) }} />
-          <IconButton icon={ChevronsDownUp} size="xs" label={t('collapseAll')} onClick={() => { setDirs([]) }} />
-        </span>
+        <Title mounted={mounted} />
+        <IconButton icon={Trash2} size="xs" label={t('recentlyDeleted')} onClick={() => { setFsState({ dlg: { kind: 'trash', id: '' } }) }} />
+        <IconButton icon={Plus} size="xs" label={t('newFile')} disabled={ro} onClick={() => { setFsState({ edit: { kind: 'new', type: 'file', parent: null } }) }} />
       </div>
-      <Collapse open={open}>
-        <div className={k('sec-b')}>
-          {mountedLabel !== null && (
-            <button
-              type="button"
-              className={k('fl-mount-badge')}
-              title={s.mountedFolder?.path ?? mountedLabel}
-              aria-label={t('activeFolder', { name: mountedLabel })}
-              disabled={ro || !canMountFolder}
-              onClick={() => { if (canMountFolder && !ro) void mountFolder() }}
-            >
-              <I icon={FolderOpen} size={12} />
-              <span className={k('grow trunc')}>{mountedLabel}</span>
-            </button>
-          )}
-          {showEmptyMountCta && (
-            <button
-              type="button"
-              className={k('fl-mount-cta')}
-              onClick={() => { void mountFolder() }}
-            >
-              <I icon={FolderOpen} size={13} />
-              <span>{t('chooseLocalFolder')}</span>
-            </button>
-          )}
-          <FilesExplorer panelActive={panelActive} />
-        </div>
-      </Collapse>
+      <div className={k('sec-b')}>
+        {showEmptyMountCta && (
+          <Button variant="ghost" size="sm"
+            className={k('fl-mount-cta')}
+            onClick={() => { void mountFolder() }}
+          >
+            <I icon={FolderOpen} size={14} />
+            <span>{t('chooseLocalFolder')}</span>
+          </Button>
+        )}
+        <FilesExplorer panelActive={panelActive} onOpened={dismissDrawer} />
+      </div>
     </section>
   )
 }

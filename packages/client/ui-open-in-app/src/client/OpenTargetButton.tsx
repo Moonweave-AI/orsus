@@ -2,7 +2,12 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  IconChevronDownOutlineRegular, IconFolderOpenOutlineRegular, IconRightUpOutlineRegular, Menu, Tooltip,
+  IconChevronDownOutlineRegular,
+  IconFolderOpenOutlineRegular,
+  IconRightUpOutlineRegular,
+  Menu,
+  Tooltip,
+  Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
@@ -134,15 +139,15 @@ export function OpenTargetButton(props: OpenTargetButtonProps): ReactNode {
             data-open-path={kind === 'file' && !props.prominent ? '' : undefined} data-state={disabled ? 'busy' : 'idle'}>
             <Tooltip portal label={primaryLabel} shortcutKeys={props.shortcut?.keys} side="bottom" delayMs={500}
               disabled={props.prominent === true && !props.shortcut?.keys.length}>
-              <button type="button" className={css.main} disabled={disabled} aria-label={props.prominent ? undefined : primaryLabel}
+              <Button size="xs" className={css.main} disabled={disabled} aria-label={props.prominent ? undefined : primaryLabel}
                 aria-keyshortcuts={props.shortcut?.aria}
                 data-open-path-open={kind === 'file' && !props.prominent ? '' : undefined}
                 data-open-path-unpreviewable={props.prominent ? '' : undefined} onClick={primary}>
                 {icon}{(props.prominent) && (revealDefault ? t('path.reveal') : t('path.open'))}
-              </button>
+              </Button>
             </Tooltip>
-            {hasMenu && <button
-              type="button" className={css.chevron} disabled={disabled}
+            {hasMenu && <Button
+              size="xs" className={css.chevron} disabled={disabled}
               aria-haspopup="menu" aria-expanded={menuOpen && !disabled} aria-label={t('path.more')}
               data-open-path-more={kind === 'file' && !props.prominent ? '' : undefined}
               onClick={() => {
@@ -151,7 +156,7 @@ export function OpenTargetButton(props: OpenTargetButtonProps): ReactNode {
               }}
             >
               <IconChevronDownOutlineRegular size={props.prominent ? 14 : 10} />
-            </button>}
+            </Button>}
           </div>
         )}
       />

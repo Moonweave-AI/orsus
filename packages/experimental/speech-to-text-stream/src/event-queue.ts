@@ -1,9 +1,8 @@
 /** Bounded async event queue and WAV streaming bridge shared by local and cloud streaming sessions. */
 import type {
   SpeechInput,
-  SpeechStream,
+  SpeechProvider,
   SpeechStreamEvent,
-  SpeechStreamInput,
   Transcript,
 } from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import { validateWave } from '@moonweaveai/orsus-experimental-speech-to-text/wave'
@@ -26,14 +25,14 @@ export function abortErrorOf(signal: AbortSignal): Error {
 /**
  * Transcribe one canonical 16 kHz mono PCM16 WAV buffer entirely in memory by streaming 20 ms frames
  * through a provider's live streaming path.
- * @param openStream - stream opener bound to the owning provider.
+ * @param provider - streaming provider which opens the stream for this recording.
  * @param input - canonical WAV bytes and language hint.
  * @param maxAudioSeconds - configured recording duration limit in seconds.
  * @param signal - caller or registration cancellation signal.
  * @returns final combined transcript text and measured durations.
  */
 export async function transcribeWaveOverStream(
-  openStream: (streamInput: SpeechStreamInput, streamSignal: AbortSignal) => SpeechStream,
+  provider: Required<Pick<SpeechProvider, 'openStream'>>,
   input: SpeechInput,
   maxAudioSeconds: number,
   signal: AbortSignal,
@@ -41,7 +40,7 @@ export async function transcribeWaveOverStream(
   signal.throwIfAborted()
   const audioSeconds = validateWave(input.audio, maxAudioSeconds)
   const started = performance.now()
-  const stream = openStream({ language: input.language, sampleRate: 16000 }, signal)
+  const stream = provider.openStream({ language: input.language, sampleRate: 16000 }, signal)
   const finals: string[] = []
   try {
     const pcmView = new DataView(input.audio.buffer, input.audio.byteOffset + 44, input.audio.byteLength - 44)

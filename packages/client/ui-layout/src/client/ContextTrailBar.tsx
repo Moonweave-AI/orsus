@@ -1,6 +1,6 @@
 /** Breadcrumbs for restorable selections in the main panel and its tools. */
 import { useMemo, useState, type ReactNode } from 'react'
-import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { DialogTrailSnapshot, DialogTrailTarget, NavigationDestination } from './navigation-trail.ts'
 import type { MainPanelId } from './service.ts'
@@ -85,7 +85,7 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, bloc
     if (blocked) return <p className={css.standaloneTrailFailure} role="alert">{t('trail.unavailable')}</p>
     if (hideEmpty) return null
     // A page without a path keeps the top bar so the actions never overlay its header.
-    return actions === undefined ? null : <div className={css.trailBar}>{actions}</div>
+    return <div className={css.trailBar} data-window-drag>{actions}</div>
   }
 
   const restore = async (id: string): Promise<void> => {
@@ -101,14 +101,15 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, bloc
   }
 
   const back = (
-    <button type="button" className={css.trailBack} aria-label={inline ? t('trail.back') : undefined}
+    <Button size="sm" className={css.trailBack} aria-label={inline ? t('trail.back') : undefined}
       disabled={returning} onClick={() => { void restore(previous.id) }}>
       <IconChevronLeftOutlineRegular size={12} className={css.trailArrow} aria-hidden="true" />
       {!inline && t('trail.back')}
-    </button>
+    </Button>
   )
   return (
     <nav className={css.trailBar} data-dialog-trail={inline ? 'heading' : dialog || undefined}
+      data-window-drag={inline || dialog ? undefined : true}
       aria-label={t('trail.label')} aria-busy={returning}>
       {inline ? <Tooltip label={t('trail.back')} side="bottom" portal>{back}</Tooltip> : back}
       <ol className={css.trailCrumbs}>

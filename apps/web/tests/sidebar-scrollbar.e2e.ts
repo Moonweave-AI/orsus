@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import type { Browser, Page } from 'playwright'
+import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import type {} from '@moonweaveai/orsus-api-space-controller'
@@ -40,12 +40,12 @@ interface ListMetrics {
   rowEdgeInset: number
   clientRight: number
   borderRight: number
-  timeRight: number
+  rowRight: number
   /**
-   * Pixels of relative time under the scrollbar, measured against the bar's
+   * Pixels of a Session row under the scrollbar, measured against the bar's
    * width because an overlay scrollbar does not move the client edge.
    */
-  timeCoveredBy: number
+  rowCoveredBy: number
 }
 
 /**
@@ -56,13 +56,11 @@ interface ListMetrics {
  */
 function measureList(page: Page): Promise<ListMetrics> {
   return page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Work sessions"]')
+    const list = document.querySelector<HTMLElement>('[role="group"][aria-label="Work sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
     const scrollport = list.closest<HTMLElement>('[data-sidebar-scroll]')
     if (scrollport === null) throw new Error('sidebar navigation scrollport not in the DOM')
-    const time = list.querySelector<HTMLElement>('[class*="time"]')
-    if (time === null) throw new Error('no row relative-time element in the sidebar list')
-    const row = list.querySelector<HTMLElement>('[role="treeitem"]')
+    const row = list.querySelector<HTMLElement>('[data-row-key]:has(> [role="button"])')
     if (row === null) throw new Error('no row in the sidebar list')
     // Use one probe per variable because computed style declarations are live;
     // the color property also normalizes palette syntax.
@@ -108,7 +106,7 @@ function measureList(page: Page): Promise<ListMetrics> {
       rowEdgeInset: sidebarEdge - row.getBoundingClientRect().right,
       clientRight: listRect.left + scrollport.clientWidth,
       borderRight: listRect.right,
-      timeRight: time.getBoundingClientRect().right,
+      rowRight: row.getBoundingClientRect().right,
       // The bar is drawn in the rightmost `barWidth` of the border box, whether
       // or not that space was reserved. Its width comes from the sheet where the
       // sheet applies, and from the UA's own overlay bar otherwise — 15px is
@@ -116,7 +114,7 @@ function measureList(page: Page): Promise<ListMetrics> {
       // UA width as the fallback is what keeps the assertion
       // honest: assuming 0 there would report no occlusion precisely in the
       // state that has it.
-      timeCoveredBy: Math.max(0, time.getBoundingClientRect().right - (listRect.right - barWidth)),
+      rowCoveredBy: Math.max(0, row.getBoundingClientRect().right - (listRect.right - barWidth)),
     }
   })
 }
@@ -129,11 +127,11 @@ function measureList(page: Page): Promise<ListMetrics> {
  */
 function measureRowInset(page: Page): Promise<Pick<ListMetrics, 'overflows' | 'rowEdgeInset'>> {
   return page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Work sessions"]')
+    const list = document.querySelector<HTMLElement>('[role="group"][aria-label="Work sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
     const scrollport = list.closest<HTMLElement>('[data-sidebar-scroll]')
     if (scrollport === null) throw new Error('sidebar navigation scrollport not in the DOM')
-    const row = list.querySelector<HTMLElement>('[role="treeitem"]')
+    const row = list.querySelector<HTMLElement>('[data-row-key]:has(> [role="button"])')
     if (row === null) throw new Error('no row in the sidebar list')
     const sidebarEdge = scrollport.closest('[data-sidebar-body]')?.parentElement?.getBoundingClientRect().right
     if (sidebarEdge === undefined) throw new Error('sidebar session list has no layout parent')
@@ -194,8 +192,8 @@ function renderGeometry(light: PaletteMetrics, dark: PaletteMetrics): string {
     `- reserved band: ${String(metrics.band)}px`,
     `- scrollbar inset from the sidebar edge: ${String(metrics.scrollbarEdgeOffset)}px`,
     `- row background inset from the sidebar edge: ${String(metrics.rowEdgeInset)}px`,
-    `- relative time covered by the bar: ${String(metrics.timeCoveredBy)}px`,
-    `- relative time ends inside the content area: ${String(metrics.timeRight <= metrics.clientRight)}`,
+    `- Session row covered by the bar: ${String(metrics.rowCoveredBy)}px`,
+    `- Session row ends inside the content area: ${String(metrics.rowRight <= metrics.clientRight)}`,
     `- content area ends before the border box: ${String(metrics.clientRight < metrics.borderRight)}`,
     '',
   ]
@@ -216,7 +214,7 @@ function renderGeometry(light: PaletteMetrics, dark: PaletteMetrics): string {
  */
 function resolveThumb(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Work sessions"]')
+    const list = document.querySelector<HTMLElement>('[role="group"][aria-label="Work sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
     const probe = document.createElement('span')
     probe.style.color = 'var(--dsw-scrollbar-thumb)'
@@ -249,6 +247,10 @@ async function pointAt(page: Page, where: 'list' | 'away'): Promise<void> {
   await page.mouse.move(target.x, target.y)
 }
 
+/** The bucket's own row: the button that carries its label, count and expansion. */
+const ungroupedBucket = (page: Page): Locator =>
+  page.getByRole('group', { name: 'Work sessions', exact: true }).getByRole('button', { name: /^Ungrouped/ }).first()
+
 /**
  * Reveal the seeded rows: every seeded session is unattached, so they all sit
  * in the collapsed Ungrouped bucket. Open the bucket, then use its transient
@@ -258,13 +260,13 @@ async function pointAt(page: Page, where: 'list' | 'away'): Promise<void> {
  * @param page - the page under test.
  */
 async function expandSeededSessions(page: Page): Promise<void> {
-  const bucket = page.getByText('Ungrouped', { exact: true }).locator('..').locator('..')
+  const bucket = ungroupedBucket(page)
   await bucket.waitFor({ timeout: 15_000 })
-  const rows = page.locator('[role="tree"][aria-label="Work sessions"] [role="treeitem"]')
+  const rows = page.locator('[role="group"][aria-label="Work sessions"] [data-row-key] > [role="button"]')
   const deadline = Date.now() + 30_000
   for (;;) {
     if (await bucket.getAttribute('aria-expanded') !== 'true') {
-      await page.getByText('Ungrouped', { exact: true }).click()
+      await bucket.click()
     }
     const showMore = page.getByRole('button', { name: /Show \d+ more sessions/ })
     if (await bucket.getAttribute('aria-expanded') === 'true'
@@ -289,10 +291,12 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
     const fixture = await readFile(SEED, 'utf8')
-    for (let index = 0; index < SEED_COUNT; index += 1) {
-      await seedSession(scaffold, fixture, `sidebar-scrollbar-web-e2e-${String(index).padStart(2, '0')}`)
-    }
     const { space } = await scaffold.ctx.spaceController.createSpace({ title: 'Shared sidebar flow' })
+    for (let index = 0; index < SEED_COUNT; index += 1) {
+      const sessionId = await seedSession(scaffold, fixture, `sidebar-scrollbar-web-e2e-${String(index).padStart(2, '0')}`)
+      // The open Space lists its own Sessions; a seeded log is not placed in any Space by itself.
+      await scaffold.ctx.spaceRoot.bindSession(space.id, sessionId)
+    }
     await scaffold.ctx.spaceController.createPage({ spaceId: space.id, title: 'Navigation source', kind: 'content', actorId: 'owner',
       bodyKind: 'prose', mediaType: 'text/plain', text: '' })
     browser = await chromium.launch()
@@ -326,20 +330,20 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     expect(metrics.scrollbarEdgeOffset).toBeGreaterThanOrEqual(0)
     expect(metrics.rowEdgeInset).toBeGreaterThanOrEqual(metrics.scrollbarEdgeOffset + metrics.band)
     // Measure against the bar because overlay scrollbars do not move the client edge.
-    expect(metrics.timeCoveredBy).toBe(0)
-    expect(metrics.timeRight).toBeLessThanOrEqual(metrics.clientRight)
+    expect(metrics.rowCoveredBy).toBe(0)
+    expect(metrics.rowRight).toBeLessThanOrEqual(metrics.clientRight)
     expect(metrics.clientRight).toBeLessThan(metrics.borderRight)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('scrolls navigation and sessions together while keeping the top controls and footer fixed', async () => {
+  it('scrolls the sessions while keeping the top controls, navigation and footer fixed', async () => {
     const scrollport = page.locator('[data-sidebar-scroll]')
-    const nav = scrollport.locator('[data-sidebar-nav]')
-    const sessions = scrollport.getByRole('tree', { name: 'Work sessions' })
+    const nav = page.locator('[data-sidebar-nav]')
+    const sessions = scrollport.getByRole('group', { name: 'Work sessions' })
     const bounds = () => scrollport.evaluate((element) => {
       const shell = element.parentElement
-      const nav = element.querySelector('[data-sidebar-nav]')
-      const tree = element.querySelector('[role="tree"][aria-label="Work sessions"]')
+      const nav = document.querySelector('[data-sidebar-nav]')
+      const tree = element.querySelector('[role="group"][aria-label="Work sessions"]')
       const controls = shell?.firstElementChild
       const footer = shell?.lastElementChild
       if (nav == null || tree == null || controls == null || footer == null) throw new Error('Sidebar geometry is incomplete')
@@ -356,6 +360,7 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     })
     await scrollport.evaluate((element) => { element.scrollTop = 0 })
     expect(await nav.count()).toBe(1)
+    expect(await scrollport.locator('[data-sidebar-nav]').count()).toBe(0)
     expect(await sessions.count()).toBe(1)
     const before = await bounds()
     expect(before.nestedScrollports).toEqual([])
@@ -366,20 +371,15 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     await expect.poll(async () => (await bounds()).top).toBeGreaterThan(0)
     const after = await bounds()
     const distance = after.top - before.top
-    expect(before.panelTop - after.panelTop).toBeCloseTo(distance, 1)
+    expect(after.panelTop).toBe(before.panelTop)
     expect(before.sessionTop - after.sessionTop).toBeCloseTo(distance, 1)
     expect(after.controlsTop).toBe(before.controlsTop)
     expect(after.footerTop).toBe(before.footerTop)
     await page.mouse.wheel(0, -10000)
     await expect.poll(async () => (await bounds()).top).toBe(0)
-    const header = nav.locator('[role="group"] > :first-child').first()
-    const child = nav.locator('[role="group"] > div > button').first()
-    const headerBox = await header.boundingBox()
-    const childBox = await child.boundingBox()
-    if (headerBox === null || childBox === null) throw new Error('The first navigation group has no header or child')
-    expect(headerBox.y).toBeGreaterThanOrEqual(box.y)
-    expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(box.y + box.height)
-    expect(childBox.x).toBe(headerBox.x)
+    const navBox = await nav.boundingBox()
+    if (navBox === null) throw new Error('The primary navigation has no layout box')
+    expect(navBox.y + navBox.height).toBeLessThanOrEqual(box.y)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
@@ -398,7 +398,7 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     const quiet = await measureList(page)
     expect(quiet.gutter).toBe('stable')
     expect(quiet.band).toBeGreaterThan(0)
-    expect(quiet.timeCoveredBy).toBe(0)
+    expect(quiet.rowCoveredBy).toBe(0)
     // Scrolling without a pointer — what a keyboard or a touch drag does —
     // leaves the column quiet. This is the one deliberate loss, and
     // it is pinned here rather than only described, so making a scroll
@@ -415,7 +415,7 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-scrollbar-stable-inset'))
     const before = await measureRowInset(page)
     expect(before.overflows).toBe(true)
-    const bucket = page.getByText('Ungrouped', { exact: true }).locator('..').locator('..')
+    const bucket = ungroupedBucket(page)
     await bucket.click()
     try {
       await expect.poll(async () => (await measureRowInset(page)).overflows, { timeout: 10_000 }).toBe(false)

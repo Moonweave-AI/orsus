@@ -1,3 +1,9 @@
-- tree "Work sessions":
-  - treeitem "workspace" [expanded]
-  - treeitem "Ask a research subagent to now"
+- group "Work sessions":
+  - button "Default workspace 1" [expanded]
+  - button "Workspace actions for Default workspace"
+  - button "New session · Default workspace"
+  - group:
+    - button "Idle Ask a research subagent to":
+      - img "Idle"
+      - text: Ask a research subagent to
+    - button "Session options · Ask a research subagent to"

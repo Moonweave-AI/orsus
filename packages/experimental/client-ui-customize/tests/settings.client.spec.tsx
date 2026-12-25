@@ -12,6 +12,9 @@ import { SettingsController, type SettingsModel } from '../src/client/settings-c
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { AllowanceEntity, CredentialEntity } from '../src/client/types.ts'
 
+/** A button name with or without the keyboard hint the Button appends to it. */
+const hinted = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*Ctrl\\+Enter|\\s*N)?$`)
+
 afterEach(cleanup)
 const t = makeTranslate(en)
 
@@ -20,6 +23,7 @@ const credential = ({ id = 'c1', ...patch }: Patch<CredentialEntity> = {}): Cred
 const allowance = ({ id = 'g1', ...patch }: Patch<AllowanceEntity> = {}): AllowanceEntity => ({ id: EntityId(id), rev: 1, agent: 'a1', capability: 'run-code', scope: 'hour', by: 'u', createdAt: 1, expiresAt: Date.now() + 600000, status: 'active', uses: 0, ...patch })
 const model = (patch: Partial<SettingsModel> = {}): SettingsModel => ({
   status: 'ready', online: true,
+  viewerRole: 'admin',
   space: { id: EntityId('sp1'), rev: 1, name: 'Acme', status: 'active', members: 3, defaultAutonomy: 'ask' },
   defaultAutonomy: 'ask',
   credentials: [credential(), credential({ id: 'c2', name: 'cred:unused', usedBy: [] })],
@@ -51,6 +55,12 @@ function mount(value: SettingsModel, overrides: Record<string, unknown> = {}, se
   return commands
 }
 
+function confirmFullAccess(title: string): void {
+  const dialog = screen.getByRole('dialog', { name: title })
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: en.fullAccessAcknowledge }))
+  fireEvent.click(within(dialog).getByRole('button', { name: en.fullAccessConfirm }))
+}
+
 describe('Settings page', () => {
   it('shows loading, error with retry, and the offline notice', () => {
     mount(model({ status: 'loading' }))
@@ -66,9 +76,11 @@ describe('Settings page', () => {
       allowances: [allowance(), allowance({ id: 'g2', agent: 'ghost-agent', scope: 'session', expiresAt: undefined })],
     }))
     fireEvent.click(within(screen.getByRole('group', { name: en.workspaceDefault })).getByText(en.fullAutonomy))
+    confirmFullAccess(en.fullAccessDefaultTitle)
     await waitFor(() => { expect(commands.setDefaultAutonomy).toHaveBeenCalledWith('full') })
     fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
     fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
+    confirmFullAccess('Give Atlas Full access?')
     await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a1', 'full') })
     fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Quill' }))
     fireEvent.click(screen.getByRole('option', { name: en.defaultAsk }))
@@ -134,7 +146,7 @@ describe('Settings page', () => {
     const commands = mount(model({ credentials: [credential()] }), {}, 'credentials')
     fireEvent.click(screen.getByRole('button', { name: en.addCredential }))
     const dialog = screen.getByRole('dialog')
-    const add = within(dialog).getByRole('button', { name: en.add }) as HTMLButtonElement
+    const add = within(dialog).getByRole('button', { name: hinted(en.add) }) as HTMLButtonElement
     expect(add.disabled).toBe(true)
     fireEvent.keyDown(dialog, { key: 'Enter', metaKey: true })
     expect(commands.addCredential).not.toHaveBeenCalled()
@@ -151,7 +163,7 @@ describe('Settings page', () => {
     fireEvent.click(within(reopened).getByRole('button', { name: en.provider }))
     fireEvent.click(screen.getByRole('option', { name: en.providerCustom }))
     fireEvent.change(within(reopened).getByLabelText(en.providerCustom), { target: { value: ' Sentry ' } })
-    fireEvent.click(within(reopened).getByRole('button', { name: en.add }))
+    fireEvent.click(within(reopened).getByRole('button', { name: hinted(en.add) }))
     await waitFor(() => { expect(commands.addCredential).toHaveBeenCalledWith('cred:sentry', 'Sentry') })
   })
   it('reports a refusal in a notice and clears it when the toast expires', async () => {
@@ -160,6 +172,7 @@ describe('Settings page', () => {
       mount(model(), { setAutonomy: vi.fn(async () => ({ ok: false, key: 'reason.pending' })) })
       fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
       fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
+      confirmFullAccess('Give Atlas Full access?')
       await act(async () => { await Promise.resolve() })
       expect(screen.getByText(en['reason.pending'])).toBeTruthy()
       await act(async () => { vi.advanceTimersByTime(6000) })
@@ -173,6 +186,7 @@ describe('Settings page', () => {
     mount(model(), { setAutonomy: vi.fn(async () => ({ ok: true, value: 'x', undo })) })
     fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
     fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
+    confirmFullAccess('Give Atlas Full access?')
     fireEvent.click(await screen.findByText(en.undo))
     await waitFor(() => { expect(undo).toHaveBeenCalled() })
   })
@@ -207,7 +221,7 @@ describe('Settings page', () => {
     fireEvent.change(within(dialog).getByLabelText(en.agentRole), { target: { value: 'Ops' } })
     fireEvent.click(within(dialog).getByRole('button', { name: en.modelSelectLabel }))
     fireEvent.click(screen.getByRole('option', { name: 'GPT-5' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: en.create }))
+    fireEvent.click(within(dialog).getByRole('button', { name: hinted(en.create) }))
     await waitFor(() => { expect(createAgent).toHaveBeenCalledWith('Nova', 'Ops', 'openai/gpt-5') })
     expect(within(screen.getByRole('dialog')).getByText(en['reason.agent.model-required'])).toBeTruthy()
   })
@@ -251,6 +265,58 @@ describe('Settings page', () => {
     await waitFor(() => { expect(setAutonomy).toHaveBeenCalledWith('a1', 'auto') })
   })
 
+  it('keeps every mode when raising to Full access is cancelled and applies lower modes at once', async () => {
+    const commands = mount(model({ defaultAutonomy: 'auto', agents: [{ id: 'a1', name: 'Atlas', autonomy: 'ask' }, { id: 'a2', name: 'Quill', autonomy: 'full' }] }))
+    const group = screen.getByRole('group', { name: en.workspaceDefault })
+    fireEvent.click(within(group).getByText(en.fullAutonomy))
+    const dialog = screen.getByRole('dialog', { name: en.fullAccessDefaultTitle })
+    expect(dialog.textContent).toContain(en.fullAccessDefaultDesc)
+    expect(within(dialog).getByRole('button', { name: en.fullAccessConfirm }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(within(group).getAllByRole('button')[1]?.getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+    fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
+    expect(screen.getByRole('dialog', { name: 'Give Atlas Full access?' }).textContent).toContain('All of Atlas’s work will run without approval prompts')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(commands.setDefaultAutonomy).not.toHaveBeenCalled()
+    expect(commands.setAutonomy).not.toHaveBeenCalled()
+
+    fireEvent.click(within(group).getByText(en.askForSensitiveActions))
+    await waitFor(() => { expect(commands.setDefaultAutonomy).toHaveBeenCalledWith('ask') })
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Quill' }))
+    fireEvent.click(screen.getByRole('option', { name: en.autoShort }))
+    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a2', 'auto') })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('group', { name: en.workspaceDefault })).toBe(group)
+  })
+
+  it('confirms a Full access default before it reaches an agent or every agent', async () => {
+    const commands = mount(model({ defaultAutonomy: 'full', agents: [{ id: 'a1', name: 'Atlas', autonomy: 'ask' }, { id: 'a2', name: 'Quill', autonomy: null }] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+    fireEvent.click(screen.getByRole('option', { name: en.defaultFull }))
+    confirmFullAccess('Give Atlas Full access?')
+    await waitFor(() => { expect(commands.setAutonomy).toHaveBeenCalledWith('a1', null) })
+
+    fireEvent.click(screen.getByRole('button', { name: en.applyDefaultToAll }))
+    expect(screen.getByRole('dialog', { name: en.fullAccessAllTitle }).textContent).toContain(en.fullAccessAllDesc)
+    confirmFullAccess(en.fullAccessAllTitle)
+    await waitFor(() => { expect(commands.setDefaultAutonomy).toHaveBeenCalledWith('full', true) })
+
+    fireEvent.click(within(screen.getByRole('group', { name: en.workspaceDefault })).getByText(en.fullAutonomy))
+    await waitFor(() => { expect(commands.setDefaultAutonomy).toHaveBeenLastCalledWith('full') })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('applies the default to all agents without a confirmation when it is not Full access', async () => {
+    const commands = mount(model({ defaultAutonomy: 'ask', agents: [{ id: 'a1', name: 'Atlas', autonomy: 'full' }] }))
+    fireEvent.click(screen.getByRole('button', { name: en.applyDefaultToAll }))
+    await waitFor(() => { expect(commands.setDefaultAutonomy).toHaveBeenCalledWith('ask', true) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('renders the workspace default policy card as semantic unclipped buttons and shows read-only environment state when unsupported', () => {
     mount(model({ defaultAutonomy: 'auto', environmentWritable: false }))
     const group = screen.getByRole('group', { name: en.workspaceDefault })
@@ -287,6 +353,11 @@ describe('SettingsController', () => {
     expect(state.agents).toEqual([{ id: 'a1', name: 'Atlas', autonomy: 'ask', environment: { mode: 'host' } }, { id: 'a2', name: 'Quill', autonomy: null }])
     expect(state.plugins.get('web')).toBe('Web search')
   })
+  it.each([['live', true], ['connecting', true], ['reconnecting', false], ['closed', false]])('treats a %s link as online: %s', (link, online) => {
+    const { store2 } = fake(ready())
+    store2.getSnapshot = () => ({ link })
+    expect(new SettingsController(store2 as never as WorkspaceStore).source.getSnapshot().online).toBe(online)
+  })
   it('reports loading and error, loads and reloads, and keeps one model', () => {
     const views = { ...ready(), credential: view('loading') }
     const { store, store2 } = fake(views)
@@ -315,6 +386,22 @@ describe('SettingsController', () => {
     expect(act.mock.calls).toEqual([
       ['createCredential', { name: 'cred:a', provider: 'A' }], ['rotateCredential', { id: 'c1' }], ['deleteCredential', { id: 'c1' }, { force: true }],
       ['setAutonomy', { agent: 'a1', autonomy: null }], ['setDefaultAutonomy', { autonomy: 'full' }], ['setAgentEnvironment', { agent: 'a1', environment: { mode: 'own' } }], ['revokeAllowance', { id: 'g1' }],
+    ])
+  })
+  it('shows a Space guest as a viewer and saves the role control as a viewer or member', async () => {
+    const views = { ...ready(), person: view('ready', [{ id: 'gus', kind: 'human', status: 'invited', name: 'Gus', spaceRole: 'guest', self: true }]) }
+    const { store, act } = fake(views)
+    const controller = new SettingsController(store)
+    const state = controller.source.getSnapshot()
+    expect(state.humans).toMatchObject([{ id: 'gus', role: 'viewer' }])
+    expect(state.viewerRole).toBe('viewer')
+    await controller.inviteMember('new@example.com', 'viewer')
+    await controller.setMemberRole('gus', 'member')
+    await controller.setMemberRole('gus', 'viewer')
+    expect(act.mock.calls).toEqual([
+      ['inviteMember', { email: 'new@example.com', role: 'viewer' }],
+      ['setMemberRole', { id: 'gus', role: 'member' }],
+      ['setMemberRole', { id: 'gus', role: 'viewer' }],
     ])
   })
   it('resolves the active space via getActiveSpaceId instead of always picking items[0]', () => {
@@ -354,5 +441,142 @@ describe('SettingsController', () => {
     expect(second).toEqual({ ok: false, key: 'reason.environment.unsupported' })
     expect(actMock).not.toHaveBeenCalled()
     stop()
+  })
+
+  it('keeps SettingsController loading while person view is still loading', () => {
+    const views = { ...ready(), person: view('loading') }
+    const { store } = fake(views)
+    expect(new SettingsController(store).source.getSnapshot().status).toBe('loading')
+  })
+})
+
+it('gives a viewer the Space page without management controls', () => {
+  const commands = {}
+  render(<WorkspaceSettings t={t} useModel={select => select({ ...model(), viewerRole: 'viewer' })} commands={commands as never} />)
+  expect(screen.queryAllByRole('button', { name: /invite|delete/i })).toHaveLength(0)
+})
+
+describe('a Space member who is not an admin', () => {
+  const grant = () => model({ viewerRole: 'member', retiredAgents: [{ id: 'a9', name: 'Old', autonomy: null }] })
+
+  it('reads the agent policy and allowances without changing them', () => {
+    mount(grant())
+    expect(screen.getByRole('note').textContent).toBe(en.adminOnlySettings)
+    expect(screen.queryByRole('button', { name: en.revoke })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.restore })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.applyDefaultToAll })).toBeNull()
+  })
+
+  it('lists credentials without add, rotate, or delete', () => {
+    mount(grant(), {}, 'credentials')
+    expect(screen.queryByRole('button', { name: en.addCredential })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.rotate })).toBeNull()
+  })
+
+  it('explains to a viewer why the empty credentials page has no add button', () => {
+    mount({ ...grant(), credentials: [] }, {}, 'credentials')
+    expect(screen.getByText(en.adminOnlySettings)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.addCredential })).toBeNull()
+  })
+
+  it('shows the member role and a read-only Space name', () => {
+    render(<WorkspaceSettings t={t} useModel={select => select(grant())} commands={{} as never} />)
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: en.spaceName }).readOnly).toBe(true)
+    expect(screen.getAllByText(en.roleMember).length).toBeGreaterThan(0)
+    expect(screen.queryByText(en.dangerZone)).toBeNull()
+  })
+})
+
+describe('Workspace settings changes', () => {
+  const open = () => {
+    const commands = { renameSpace: vi.fn(async () => ok) }
+    render(<WorkspaceSettings t={t} useModel={select => select(model({ viewerRole: 'admin' }))} commands={commands as never} />)
+    return commands
+  }
+
+  it('restores a retired agent from the agent settings', async () => {
+    const commands = mount(model({ retiredAgents: [{ id: 'a9', name: 'Old', autonomy: null }] }))
+    fireEvent.click(screen.getByText(t('retiredCount', { n: 1 })))
+    fireEvent.click(screen.getByRole('button', { name: en.restore }))
+    await waitFor(() => { expect(commands.restoreAgent).toHaveBeenCalledWith('a9') })
+  })
+
+  it('renames the Space and opens the invitation form', async () => {
+    const commands = open()
+    fireEvent.change(screen.getByRole('textbox', { name: en.spaceName }), { target: { value: ' Acme Labs ' } })
+    fireEvent.click(screen.getByRole('button', { name: en.save }))
+    await waitFor(() => { expect(commands.renameSpace).toHaveBeenCalledWith('sp1', 'Acme Labs') })
+    fireEvent.click(screen.getByRole('button', { name: en.invite }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+})
+
+describe('inviting a member', () => {
+  it('shows the one-time password until the inviter closes it', async () => {
+    const inviteMember = vi.fn(async () => ({ ok: true as const, value: { id: 'u9', tempPassword: 'one-time-1' } }))
+    render(<WorkspaceSettings t={t} useModel={select => select(model({ viewerRole: 'admin' }))} commands={{ inviteMember } as never} />)
+    fireEvent.click(screen.getByRole('button', { name: en.invite }))
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: en.email }), { target: { value: 'eve@example.com' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.invite }))
+    const issued = await screen.findByRole('dialog', { name: t('invite.issued', { email: 'eve@example.com' }) })
+    expect(within(issued).getByRole('textbox', { name: en['invite.password'] })).toHaveProperty('value', 'one-time-1')
+    fireEvent.click(within(issued).getByRole('button', { name: en.done }))
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+  })
+})
+
+describe('Environment details without a network choice', () => {
+  it('starts from the balanced network posture', () => {
+    mount(model({ agents: [{ id: 'a1', name: 'Atlas', autonomy: null, environment: { mode: 'own' } }] }))
+    fireEvent.click(screen.getByRole('button', { name: en.environmentDetails }))
+    const group = within(screen.getByRole('dialog')).getByRole('group', { name: en.environmentNetwork })
+    expect(within(group).getByRole('button', { pressed: true }).textContent).toBe(en.environmentPostureBalanced)
+  })
+})
+
+describe('Settings Undo and the next change', () => {
+  it('withdraws the Undo before the Host answers the next change', async () => {
+    const setAutonomy = vi.fn(async () => ({ ok: true, value: 'x', undo: vi.fn(async () => ok) }))
+    mount(model(), { setAutonomy })
+    const choose = (option: string): void => {
+      fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+      fireEvent.click(screen.getByRole('option', { name: option }))
+    }
+    choose(en.fullShort)
+    confirmFullAccess('Give Atlas Full access?')
+    await screen.findByText(en.undo)
+    setAutonomy.mockImplementationOnce(() => new Promise(() => undefined))
+    choose(en.autoShort)
+    expect(screen.queryByText(en.undo)).toBeNull()
+  })
+
+  it('takes the notice away when its Undo is pressed', async () => {
+    const undo = vi.fn(() => new Promise<never>(() => undefined))
+    mount(model(), { setAutonomy: vi.fn(async () => ({ ok: true, value: 'x', undo })) })
+    fireEvent.click(screen.getByRole('button', { name: 'Autonomy for Atlas' }))
+    fireEvent.click(screen.getByRole('option', { name: en.fullShort }))
+    confirmFullAccess('Give Atlas Full access?')
+    fireEvent.click(await screen.findByText(en.undo))
+    expect(undo).toHaveBeenCalledOnce()
+    expect(screen.queryByText(en.undo)).toBeNull()
+  })
+
+  it('does not mark credentials rotated over 180 days ago as expired and withholds admin controls when viewerRole is unloaded', () => {
+    mount(model({ credentials: [credential({ rotatedAt: Date.UTC(2024, 0, 1) })] }), {}, 'credentials')
+    expect(screen.queryByText(en.expired)).toBeNull()
+    cleanup()
+
+    render(
+      <WorkspaceSettings
+        t={t}
+        useModel={select => select(model({ viewerRole: undefined, members: [], humans: [] }))}
+        commands={{} as never}
+      />,
+    )
+    expect(screen.queryByText(en.yourRole)).toBeNull()
+    expect(screen.queryByText(en.roleAdmin)).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: en.spaceName }).readOnly).toBe(true)
+    expect(screen.queryByRole('button', { name: en.invite })).toBeNull()
+    expect(screen.queryByText(en.dangerZone)).toBeNull()
   })
 })

@@ -16,6 +16,6 @@ import { principalOf, RemoteError } from '@moonweaveai/orsus-typert-protocol'
  * @param message - the refusal shown to the caller.
  * @throws RemoteError with `code` when a non-owner principal is calling.
  */
-export function requireOwner(ctx: Context, code: 'mcp/forbidden' | 'plugin-config/forbidden', message: string): void {
+export function requireOwner(ctx: Context, code: 'mcp/forbidden' | 'plugin-config/forbidden' | 'skill-folders/forbidden', message: string): void {
   if (principalOf(ctx.invocation) !== undefined) throw new RemoteError(code, message, {})
 }

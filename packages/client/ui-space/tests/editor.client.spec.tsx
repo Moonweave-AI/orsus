@@ -142,6 +142,25 @@ describe('block menu', () => {
     await click(await screen.findByRole('menuitem', { name: /Python/i }))
     await waitFor(() => { expect(calls.changes.at(-1)?.blocks[0]).toMatchObject({ type: 'code', language: 'python' }) })
   })
+
+  it('chooses the best language match on Enter but not while an input method is composing or nothing matches', async () => {
+    layoutBlocks()
+    const { props: p, calls } = props([{ id: 'd', type: 'code', language: 'typescript', text: 'const a = 1' }])
+    render(<SpaceDocumentEditor {...p} />)
+    await click(await screen.findByRole('button', { name: en['block.language'] }))
+    const search = await screen.findByRole('textbox', { name: en['block.language'] })
+    fireEvent.change(search, { target: { value: 'no such language' } })
+    await act(async () => { fireEvent.keyDown(search, { key: 'Enter' }) })
+    fireEvent.change(search, { target: { value: 'python' } })
+    for (const init of [{ key: 'Enter', isComposing: true }, { key: 'Enter', keyCode: 229 }, { key: 'a' }]) {
+      await act(async () => { fireEvent.keyDown(search, init) })
+    }
+    expect(screen.getByRole('textbox', { name: en['block.language'] })).toBe(search)
+    expect(calls.changes).toEqual([])
+    await act(async () => { fireEvent.keyDown(search, { key: 'Enter' }) })
+    await waitFor(() => { expect(calls.changes.at(-1)?.blocks[0]).toMatchObject({ type: 'code', language: 'python' }) })
+    expect(screen.queryByRole('textbox', { name: en['block.language'] })).toBeNull()
+  })
 })
 
 /** Select text across editor blocks in both the DOM and Lexical, then raise the selection toolbar. */

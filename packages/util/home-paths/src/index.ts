@@ -5,7 +5,7 @@
  */
 
 import { constants as fsConstants, existsSync, readdirSync, statSync } from 'node:fs'
-import { copyFile, lstat, mkdir, opendir, readdir, realpath } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, opendir, readdir, realpath, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
@@ -359,6 +359,21 @@ export async function mergeLegacyHomeIntoOrsusHome(
 }
 
 /**
+ * Run {@link mergeLegacyHomeIntoOrsusHome} once per legacy home, so a file removed from `orsusHome` later is not copied
+ * back. A marker file in `orsusHome` records the finished merge; a merge that throws leaves no marker and runs again.
+ * @param orsusHome - Target Orsus home directory (`~/.orsus`).
+ * @param legacyHome - Source legacy home directory (`~/.dsh` or `~/.cantilune`).
+ * @returns Summary of the merge; nothing is copied when the marker exists.
+ */
+export async function mergeLegacyHomeOnce(orsusHome: string, legacyHome: string): Promise<LegacyHomeMergeResult> {
+  const marker = join(resolve(orsusHome), `.merged-from-${basename(resolve(legacyHome)).replace(/^\.+/u, '')}`)
+  if (await pathExistsAny(marker)) return { merged: false, copiedFiles: [], skippedFiles: [] }
+  const result = await mergeLegacyHomeIntoOrsusHome(orsusHome, legacyHome)
+  await writeFile(marker, '')
+  return result
+}
+
+/**
  * Check whether `candidatePath` equals or resides inside `parentDir`.
  * @param candidatePath - path to test.
  * @param parentDir - enclosing directory boundary.
@@ -382,14 +397,6 @@ export function assertUserDataDecoupledFromRuntime(userDataRoot: string, runtime
       `orsus home-paths: user data root "${resolve(userDataRoot)}" must stay outside immutable runtime "${resolve(runtimeRoot)}"`,
     )
   }
-}
-
-/**
- * Resolve the default Orsus home using Node's platform path rules.
- * @returns the absolute default harness home path.
- */
-export function defaultDshHome(): string {
-  return defaultOrsusHome()
 }
 
 /**
@@ -449,7 +456,7 @@ function rootDisplay(resolvedRoot: string, defaultRoot: string, defaultLabel: st
  * @param env - environment mapping used to read `ORSUS_HOME`, `DSH_HOME`, and the OS home.
  * @returns the normalized absolute harness home path.
  */
-export function resolveDshHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
+export function resolveOrsusHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
   const explicit = configured ?? nonBlank(env[ORSUS_HOME_ENV]) ?? nonBlank(env[LEGACY_ORSUS_HOME_ENV])
   if (explicit !== undefined) return resolve(expandHomePath(explicit))
   const osHome = envHomeDir(env)
@@ -466,19 +473,16 @@ export function resolveDshHome(configured?: string, env: Record<string, string |
   return resolve(primary)
 }
 
-/** Compatibility alias for {@link resolveDshHome}. */
-export const resolveOrsusHome = resolveDshHome
-
 /**
  * Resolve the shared agent configuration root.
  *
  * Precedence, highest first: an explicit configured path, `$ORSUS_AGENTS_HOME`,
- * `$ORSUS_AGENTS_HOME`, then `~/.agents`. The root holds configuration shared with
+ * the legacy `$DSH_AGENTS_HOME`, then `~/.agents`. The root holds configuration shared with
  * other agent tools, so it stays independent of the Orsus home. Empty or
  * whitespace-only overrides are treated as unset, so a blank override never
  * resolves the root to the current working directory.
  * @param configured - explicit shared-root override, which has highest precedence.
- * @param env - environment mapping used to read `ORSUS_AGENTS_HOME` and `ORSUS_AGENTS_HOME`.
+ * @param env - environment mapping used to read `ORSUS_AGENTS_HOME` and `DSH_AGENTS_HOME`.
  * @returns the normalized absolute shared agent configuration root.
  */
 export function resolveAgentsHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
@@ -494,12 +498,9 @@ export function resolveAgentsHome(configured?: string, env: Record<string, strin
  * @param segments - path segments appended to the Harness home; an empty list returns the home itself.
  * @returns the normalized absolute joined path.
  */
-export function dshHomePath(...segments: string[]): string {
-  return join(resolveDshHome(), ...segments)
+export function orsusHomePath(...segments: string[]): string {
+  return join(resolveOrsusHome(), ...segments)
 }
-
-/** Compatibility alias for {@link dshHomePath}. */
-export const orsusHomePath = dshHomePath
 
 /**
  * Join path segments onto the resolved Harness home's `cache` directory without creating it; no arguments returns the directory itself.
@@ -507,13 +508,10 @@ export const orsusHomePath = dshHomePath
  * @param segments - additional path segments after the first child, if any.
  * @returns the normalized absolute cache path.
  */
-export function dshCachePath(optionsOrSegment: { dshHome?: string } | string = {}, ...segments: string[]): string {
-  if (typeof optionsOrSegment === 'string') return dshHomePath('cache', optionsOrSegment, ...segments)
-  return join(resolveDshHome(optionsOrSegment.dshHome), 'cache', ...segments)
+export function orsusCachePath(optionsOrSegment: { orsusHome?: string } | string = {}, ...segments: string[]): string {
+  if (typeof optionsOrSegment === 'string') return orsusHomePath('cache', optionsOrSegment, ...segments)
+  return join(resolveOrsusHome(optionsOrSegment.orsusHome), 'cache', ...segments)
 }
-
-/** Compatibility alias for {@link dshCachePath}. */
-export const orsusCachePath = dshCachePath
 
 /**
  * Join path segments onto the resolved Harness home's `backups` directory without creating it; no arguments returns the directory itself.
@@ -521,13 +519,10 @@ export const orsusCachePath = dshCachePath
  * @param segments - additional path segments after the first child, if any.
  * @returns the normalized absolute backups path.
  */
-export function dshBackupsPath(optionsOrSegment: { dshHome?: string } | string = {}, ...segments: string[]): string {
-  if (typeof optionsOrSegment === 'string') return dshHomePath('backups', optionsOrSegment, ...segments)
-  return join(resolveDshHome(optionsOrSegment.dshHome), 'backups', ...segments)
+export function orsusBackupsPath(optionsOrSegment: { orsusHome?: string } | string = {}, ...segments: string[]): string {
+  if (typeof optionsOrSegment === 'string') return orsusHomePath('backups', optionsOrSegment, ...segments)
+  return join(resolveOrsusHome(optionsOrSegment.orsusHome), 'backups', ...segments)
 }
-
-/** Compatibility alias for {@link dshBackupsPath}. */
-export const orsusBackupsPath = dshBackupsPath
 
 /**
  * Describe a resolved harness home symbolically for user-facing display.
@@ -535,18 +530,15 @@ export const orsusBackupsPath = dshBackupsPath
  * It never returns an absolute machine path: the default home is labelled
  * `~/.orsus`, legacy homes are labelled `~/.dsh` or `~/.cantilune`, and any
  * configured home is labelled `$ORSUS_HOME`.
- * @param resolvedHome - the absolute path returned by {@link resolveDshHome}.
+ * @param resolvedHome - the absolute path returned by {@link resolveOrsusHome}.
  * @returns `~/.orsus`, `~/.dsh`, `~/.cantilune`, or `$ORSUS_HOME`.
  */
-export function dshHomeDisplay(resolvedHome: string): string {
+export function orsusHomeDisplay(resolvedHome: string): string {
   if (resolvedHome === resolve(defaultOrsusHome())) return DEFAULT_ORSUS_HOME_DISPLAY
   if (resolvedHome === resolve(legacyDshHome())) return LEGACY_ORSUS_HOME_DISPLAY
   if (resolvedHome === resolve(legacyCantiluneHome())) return LEGACY_CANTILUNE_HOME_DISPLAY
   return `$${ORSUS_HOME_ENV}`
 }
-
-/** Compatibility alias for {@link dshHomeDisplay}. */
-export const orsusHomeDisplay = dshHomeDisplay
 
 /**
  * Describe a resolved shared agent configuration root symbolically for user-facing display.

@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
-import {
+import { Button,
   IconChevronDownOutlineRegular, IconInspectOutlineRegular, IconSkillOutlineRegular, TextShimmer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { StartedToolCallViewProps, ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
@@ -161,10 +161,10 @@ function StartedSkillRow({ block, inspect, t }: Exclude<SkillRowProps, { phase: 
             <pre className={css.instructions} data-error={model.state === 'error' || undefined}>{model.output}</pre>
           </section>
           {inspect !== undefined ? (
-            <button type="button" className={css.inspectButton} onClick={inspect}>
+            <Button variant="secondary" size="xs" className={css.inspectButton} onClick={inspect}>
               <IconInspectOutlineRegular />
               {t('row.inspect')}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}

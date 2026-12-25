@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, onTestFailed, vi } from 'vitest'
 import { deriveReplayScript, parseSessionLog, type ReplayEntry } from '@moonweaveai/orsus-llm-replay'
 import type { SessionEvent } from '@moonweaveai/orsus-session'
 import {
-  assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria, compareOrRefreshGolden,
+  assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspace, expectTooltipOnTop, newEnglishPage, saveFailureShot } from './support.ts'
@@ -82,7 +82,7 @@ describe('web e2e: queue row actions', () => {
   }
 
   it.skipIf(MODE === 'record').each(['button', 'keyboard'] as const)('edits and removes exact occurrences and preserves Queue across %s stop', async (method) => {
-    overrideDir = await mkdtemp(join(tmpdir(), 'dsh-web-queue-actions-'))
+    overrideDir = await mkdtemp(join(tmpdir(), 'orsus-web-queue-actions-'))
     const readyFile = join(overrideDir, '.hang-ready')
     const overridePath = join(overrideDir, 'replay.override.json')
     const recorded = deriveReplayScript(parseSessionLog(await readFile(FIXTURE, 'utf8')))
@@ -132,6 +132,10 @@ describe('web e2e: queue row actions', () => {
         buttons.every(button => (button as HTMLButtonElement).disabled))).toBe(true)
       expect(await input.textContent()).toBe('')
       expect(await input.getAttribute('contenteditable')).toBe('true')
+      // The recorded title arrives on its own; the page text is compared once it stands in the header.
+      await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Reply with a one-sentence description' }).waitFor()
+      // So does the first text of the running answer.
+      await page.getByText('partial', { exact: true }).waitFor()
       const sending = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(SENDING_EXPECTED, sending, MODE)
       await page.setViewportSize({ width: 390, height: 1000 })
@@ -289,9 +293,9 @@ describe('web e2e: queue row actions', () => {
       { timeout: 10_000 },
     ).toBe(2)
 
-    const stopButton = page.getByRole('button', { name: 'Stop generating' })
+    const stopButton = page.getByRole('button', { name: 'Stop', exact: true })
     await stopButton.hover()
-    await page.getByRole('tooltip', { name: 'Stop generating Esc Esc', exact: true }).waitFor()
+    await page.getByRole('tooltip', { name: 'Stop Esc Esc', exact: true }).waitFor()
     if (method === 'button') await stopButton.click()
     else {
       await input.focus()
@@ -299,7 +303,7 @@ describe('web e2e: queue row actions', () => {
       await page.keyboard.press('Escape')
     }
     await firstSettled
-    await expect.poll(() => page.getByRole('button', { name: 'Stop generating' }).count())
+    await expect.poll(() => page.getByRole('button', { name: 'Stop', exact: true }).count())
       .toBe(0)
     await expect.poll(() => page.getByRole('button', { name: 'Remove queued message' }).count())
       .toBe(2)
@@ -308,12 +312,9 @@ describe('web e2e: queue row actions', () => {
     await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
     const preservedSnapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(PRESERVED_EXPECTED, preservedSnapshot, MODE)
-    const expanded = await captureExpandedTurnProcessAria(
-      page,
-      '[class*="centerCol"]',
-      scaffold.workspaceCwd,
-    )
-    await compareOrRefreshGolden(PRESERVED_EXPANDED_EXPECTED, expanded, MODE)
+    // A stopped Turn stays open and offers no disclosure, so its expanded state is the settled page.
+    expect(await page.locator('[data-turn-process], [data-process-activity]').count()).toBe(0)
+    await compareOrRefreshGolden(PRESERVED_EXPANDED_EXPECTED, preservedSnapshot, MODE)
 
     const settled = scaffold.whenTurnSettled()
     await input.fill(WAKE)
@@ -330,7 +331,7 @@ describe('web e2e: queue row actions', () => {
   }, 120_000)
 
   it.skipIf(MODE === 'record')('orders Todo before Goal and Queue on one responsive card column', async () => {
-    overrideDir = await mkdtemp(join(tmpdir(), 'dsh-web-context-layout-'))
+    overrideDir = await mkdtemp(join(tmpdir(), 'orsus-web-context-layout-'))
     const readyFile = join(overrideDir, '.hang-ready')
     const overridePath = join(overrideDir, 'replay.override.json')
     await writeFile(overridePath, JSON.stringify([{ kind: 'hang', readyFile } satisfies ReplayEntry]))
@@ -412,9 +413,11 @@ describe('web e2e: queue row actions', () => {
     await expect.poll(() => removeButtons.count(), { timeout: 10_000 }).toBe(1)
     await removeButtons.first().click()
     await expect.poll(() => page.locator('[data-queue-dock]').count(), { timeout: 10_000 }).toBe(0)
-    await page.getByRole('button', { name: 'Clear goal' }).click()
+    await page.locator('[data-goal-bar]').getByRole('button', { name: 'More goal actions' }).click()
+    await page.getByRole('menuitem', { name: 'Remove goal' }).click()
+    await page.getByRole('dialog', { name: 'Remove goal' }).getByRole('button', { name: 'Confirm removal' }).click()
     await expect.poll(() => page.locator('[data-goal-bar]').count(), { timeout: 10_000 }).toBe(0)
-    await page.getByRole('button', { name: 'Stop generating' }).click()
+    await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await settled
 
     expect(turnEndReasons(sessionEvents)).toEqual(['aborted'])
@@ -423,7 +426,7 @@ describe('web e2e: queue row actions', () => {
   }, 120_000)
 
   it.skipIf(MODE === 'record')('runs a prompt sent after Stop when a Goal round was queued behind stopped work', async () => {
-    overrideDir = await mkdtemp(join(tmpdir(), 'dsh-web-goal-stop-'))
+    overrideDir = await mkdtemp(join(tmpdir(), 'orsus-web-goal-stop-'))
     const roundReady = join(overrideDir, '.round-ready')
     const humanReady = join(overrideDir, '.human-ready')
     const overridePath = join(overrideDir, 'replay.override.json')
@@ -435,7 +438,10 @@ describe('web e2e: queue row actions', () => {
     ] satisfies ReplayEntry[]))
 
     const sessionEvents: SessionEvent[] = []
-    scaffold = await launchWebScaffold({ replayFixture: FIXTURE, replayOverride: overridePath, compareReplaySession: false })
+    // A paced answer always takes a measurable time, so the recorded page always names its speed.
+    scaffold = await launchWebScaffold({
+      replayFixture: FIXTURE, replayOverride: overridePath, compareReplaySession: false, paceMs: 15,
+    })
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { sessionEvents.push(event) })
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
@@ -447,7 +453,7 @@ describe('web e2e: queue row actions', () => {
 
     const input = page.locator('[data-composer-input]').first()
     const editable = page.locator('[data-composer-input][contenteditable="true"]').first()
-    const stop = page.getByRole('button', { name: 'Stop generating', exact: true })
+    const stop = page.getByRole('button', { name: 'Stop', exact: true })
     await editable.waitFor({ timeout: 10_000 })
     await input.fill('/goal Keep working after Stop')
     await input.press('Enter')

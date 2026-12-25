@@ -51,8 +51,8 @@ kind: "package-reference"
 | `helperLaunch` | `{ kind: 'executable' }` | `{ kind: 'executable' }` 或 `{ kind: 'node-script', node, bootstrapPath?, bootstrapHash? }`。 |
 | `workspace` | `'/workspace'` | 容器内默认工作区的 POSIX 绝对路径。 |
 | `readOnlyRootfs` | `true` | 以只读方式挂载容器根文件系统，并附加可写 `/tmp` tmpfs。 |
-| `volumesDirectory` | `~/.dsh/environments/apple-container/volumes` | 存放各环境持久卷子目录的宿主机根目录；若等于或包含宿主机主目录则拒绝加载。 |
-| `socketDirectory` | `'/tmp/dsh-ac-<uid>'` | 存放各环境 `/run/orsus-helper` Unix 套接字挂载的宿主机短路径目录（最多 64 字节）。 |
+| `volumesDirectory` | `~/.orsus/environments/apple-container/volumes` | 存放各环境持久卷子目录的宿主机根目录；若等于或包含宿主机主目录则拒绝加载。 |
+| `socketDirectory` | `'/tmp/orsus-ac-<uid>'` | 存放各环境 `/run/orsus-helper` Unix 套接字挂载的宿主机短路径目录（最多 64 字节）。 |
 | `defaultCpus`、`defaultMemoryMiB` | `2`、`1024` | 提供方配置中经校验的资源默认值。 |
 | `commandTimeoutMs`、`stopTimeoutSeconds`、`killGraceMs`、`maxOutputBytes` | `30000`、`10`、`3000`、`1048576` | 控制 CLI 超时、优雅停止秒数、`SIGTERM` 到 `SIGKILL` 的宽限时间与单流输出上限。 |
 | `requestTimeoutMs`、`maxFrameBytes`、`maxPending`、`leaseMs` | `30000`、`67108864`、`128`、`30000` | 远端辅助程序 RPC 超时、帧大小上限、并发上限与心跳租约窗口。 |

@@ -1,28 +1,22 @@
 .dialog { width: min(420px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; user-select: none; box-sizing: border-box; border-radius: var(--dsw-radius-12); }
 .content { display: flex; flex-direction: column; width: 100%; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 8px 20px; }
-.title { margin: 0; padding-top: 2px; font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -0.005em; color: var(--dsw-text-1); }
-.close { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-2); cursor: pointer; }
-.close:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+.title { margin: 0; padding-top: 2px; font: var(--dsw-type-heading); color: var(--dsw-text-1); }
 .actions { box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; width: 100%; padding: 12px 20px 16px; gap: 8px; }
-.primaryButton, .secondaryButton { box-sizing: border-box; min-width: 72px; height: 32px; border-radius: var(--dsw-radius-8); font-size: 13px; line-height: 20px; font-weight: 500; }
-.primaryButton { padding: 0 14px; }
-.actions .primaryButton.primaryButton { background: var(--dsw-accent); color: #fff; box-shadow: var(--dsw-highlight-top); }
-.actions .primaryButton.primaryButton:hover:not(:disabled) { background: var(--dsw-accent-hover); }
-.secondaryButton { padding: 0 12px; border: 0; box-shadow: 0 0 0 1px var(--dsw-border-default); }
-.description { margin: 0; padding: 0 20px; font-size: 13px; line-height: 20px; color: var(--dsw-text-2); }
+.primaryButton, .secondaryButton { min-width: 72px; }
+.description { margin: 0; padding: 0 20px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); }
 .form { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 0; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsw-text-1); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: 500; color: var(--dsw-text-1); }
 .field input { box-sizing: border-box; height: 32px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsw-text-1); font: inherit; font-weight: 400; transition: background 100ms, box-shadow 100ms; }
 .field input:hover:not(:disabled) { background: var(--dsw-field-hover); }
-.field input:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)) 40%, transparent); }
+.field input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--dsw-border-strong); }
 /* The label slot is as wide as the longest provider name, so centering the row also lines the marks up. */
 .providers { display: flex; flex-direction: column; gap: 8px; }
 .providers .providerButton { justify-content: center; gap: 8px; width: 100%; }
 .providerLabel { flex: none; width: 10.2em; text-align: left; white-space: nowrap; }
 :lang(zh) .providerLabel { width: 8em; }
-.switchRow { display: flex; align-items: baseline; justify-content: center; gap: 0.35em; margin: 4px 0 2px; padding-top: 12px; border-top: 1px solid var(--dsw-border-subtle); font-size: 13px; line-height: 20px; color: var(--dsw-text-2); }
-.switchAction { border: 0; margin: 0; padding: 0; background: transparent; color: var(--dsw-accent-text); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer; }
+.switchRow { display: flex; align-items: baseline; justify-content: center; gap: 0.35em; margin: 4px 0 2px; padding-top: 12px; border-top: 1px solid var(--dsw-border-subtle); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); }
+.switchAction { border: 0; margin: 0; padding: 0; background: transparent; color: var(--dsw-accent-text); font: inherit; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: 500; cursor: pointer; }
 .form > .switchAction { align-self: flex-end; }
 .switchAction:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .switchAction:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: 2px; }
@@ -33,7 +27,7 @@
 .primaryButton:has(.spinner) { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
-.hint { display: block; margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--dsw-text-3); }
+.hint { display: block; margin-top: 8px; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-3); }
 
 .form .description { padding: 0; color: var(--dsw-text-2); }
 .form .description[role=alert] { color: var(--dsw-danger-fg); }
@@ -44,21 +38,22 @@
 }
 .recovery h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 500;
+  font: var(--dsw-type-heading);
 }
 .recoverySubmit {
   border: 0;
   padding: 0 14px;
-  height: 32px;
-  border-radius: var(--dsw-radius-8);
+  height: var(--dsw-control-h-md);
+  border-radius: var(--dsw-radius-control);
   background: var(--dsw-accent);
-  color: #fff;
-  font: inherit;
+  color: var(--dsw-accent-fg);
+  font: var(--dsw-type-label);
   cursor: pointer;
 }
+.recoverySubmit:hover:not(:disabled) { background: var(--dsw-accent-hover); }
 .recoverySubmit:disabled {
-  opacity: .6;
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-disabled);
   cursor: default;
 }
 
@@ -88,7 +83,7 @@
   padding: 12px;
   border-radius: var(--dsw-radius-8);
   background: var(--dsw-field);
-  border: 1px solid var(--dsw-border-subtle);
+  border: 1px solid transparent;
 }
 .setupHeader {
   display: flex;
@@ -98,8 +93,8 @@
 }
 .setupTitle {
   margin: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: 600;
   color: var(--dsw-text-1);
 }
@@ -119,8 +114,8 @@
   border-radius: var(--dsw-radius-6);
   background: var(--dsw-bg-surface);
   color: var(--dsw-text-1);
-  font-family: var(--dsw-font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-family: var(--dsw-font-mono);
+  font-size: var(--dsw-font-size-12);
 }
 .setupDivider {
   border-top: 1px solid var(--dsw-border-subtle);
@@ -147,33 +142,21 @@
   background: var(--dsw-field);
 }
 .deviceCodeText {
-  font-family: var(--dsw-font-mono, ui-monospace, monospace);
-  font-size: 20px;
-  font-weight: 600;
+  font-family: var(--dsw-font-mono);
+  font-size: var(--dsw-font-size-20);
+  font-weight: var(--dsw-font-weight-semibold);
   letter-spacing: 0.14em;
   color: var(--dsw-text-1);
   user-select: text;
 }
 .deviceLink {
   color: var(--dsw-accent-text);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   text-decoration: underline;
 }
 .browserPrimaryButton {
   width: 100%;
-  height: 36px;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--dsw-radius-8);
-  background: var(--dsw-accent);
-  color: #fff;
-  box-shadow: var(--dsw-highlight-top);
-  font-size: 13px;
-  font-weight: 500;
-}
-.browserPrimaryButton:hover:not(:disabled) {
-  background: var(--dsw-accent-hover);
 }
 .methodDivider {
   display: flex;
@@ -181,8 +164,8 @@
   gap: 10px;
   margin: 2px 0;
   color: var(--dsw-text-3);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 .methodDivider::before,
 .methodDivider::after {
@@ -199,8 +182,8 @@
   background: transparent;
   color: var(--dsw-text-3);
   font: inherit;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   cursor: pointer;
 }
 .customSetupLink:hover:not(:disabled) {
@@ -224,19 +207,16 @@
   justify-content: center;
   gap: 8px;
   margin: 4px 20px 0;
-  height: 36px;
+  height: var(--dsw-control-h-md);
   padding: 0 14px;
-  border-radius: var(--dsw-radius-8);
-  background: var(--dsw-accent);
-  color: #fff;
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
+  border-radius: var(--dsw-radius-control);
+  background: var(--dsw-bg-raised);
+  color: var(--dsw-text-1);
+  font: var(--dsw-type-label);
   text-decoration: none;
-  box-shadow: var(--dsw-highlight-top);
 }
 .openBrowserLink:hover {
-  background: var(--dsw-accent-hover);
+  background: var(--dsw-state-hover);
 }
 .openBrowserLink:focus-visible {
   outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));

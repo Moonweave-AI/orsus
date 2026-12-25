@@ -1,4 +1,5 @@
 /** Send-time task routing for explicitly mentioned human and AI members. */
+import { IconUserOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InputTriggerSource } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import type { ConversationSendRequest, SubmitOutcome } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { TeamMember, TeamDispatchRecord, TeamMessageRequest } from '@moonweaveai/orsus-space/types'
@@ -59,7 +60,7 @@ export function createTeamConversation(options: TeamConversationOptions): TeamCo
       request.signal.throwIfAborted()
       const scope = options.current()
       return Promise.resolve(scope?.members.filter(member => member.status === 'active').map(member => ({ name: member.name,
-        description: member.responsibility, value: `${scope.spaceId}\0${member.id}`, section: options.section, icon: 'session' as const })) ?? [])
+        description: member.responsibility, value: `${scope.spaceId}\0${member.id}`, section: options.section, icon: IconUserOutlineRegular })) ?? [])
     },
     onPick({ candidate }) {
       const scope = options.current()

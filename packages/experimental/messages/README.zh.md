@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-experimental-messages` 基于原生 SQLCipher 日志提供已授权的只读消息查询。持久化配置需要经过校验的 Rust 可执行程序及可用的系统凭据库；`:memory:` 选择隔离的 Node 合成存储。配置的 WCDB4 文本读取器持续运行；托管 QQ provider 提供实时文本观察和可续扫的保留历史。本包不做摘要、日历或发送聊天消息。
+`orsus-experimental-messages` 基于原生 SQLCipher 日志提供已授权的只读消息查询。持久化配置需要经过校验的 Rust 可执行程序及可用的系统凭据库；`:memory:` 选择隔离的 Node 合成存储。配置的 WCDB4 文本读取器持续运行；托管 QQ provider 提供实时文本观察和可续扫的保留历史。本包不做摘要、日历或发送聊天消息。
 
 ## 目录
 

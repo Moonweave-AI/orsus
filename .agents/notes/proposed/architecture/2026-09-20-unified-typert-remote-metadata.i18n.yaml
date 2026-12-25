@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-09-20-unified-typert-remote-metadata.md
 /agent-note-unified-typert-remote-metadata:
-  en: 463246d8c8732192
-  zh: cdb9f8ca8cfe4635
+  en: e0b4580588ceb4c2
+  zh: 0a976b0e42274fee
 /agent-note-unified-typert-remote-metadata/problem:
-  en: 3aa575e4c0778df1
-  zh: 5277fc49b040da50
+  en: 2cfbbc72fee41af2
+  zh: 7dbd699c0b08bab1
 /agent-note-unified-typert-remote-metadata/technical-architecture:
-  en: 3390e9d8137a8630
-  zh: 28a2cbcf6dc4c6ae
+  en: 9d613ee73982c23e
+  zh: 615316afef16ffc4
 /agent-note-unified-typert-remote-metadata/proposal:
   en: f5dcecbcae90a898
   zh: 923cf3a3074a3a2d

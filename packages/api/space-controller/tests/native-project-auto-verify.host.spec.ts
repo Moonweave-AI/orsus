@@ -163,7 +163,7 @@ async function fixture(accepted = true, automatic = true, retainedPerson = false
     maxReviewsPerTask: 4, reviewDecisionRetryDelayMs: 0,
     reviewDecisionRetryMaxDelayMs: 30_000, maxReviewDecisionContinuations }
   const reviewPlugin = await ctx.plugin(NativeReviewController, reviewOptions)
-  ctx.provide('spaceController', { dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects isolated verification work.' }) }, executeHeldRun: async (started: Parameters<SpaceController['executeHeldRun']>[0]) => {
+  ctx.provide('spaceController', { isSettling: () => false, dispatchDecisions: { decide: async () => ({ mode: 'spawn' as const, sessionId: null, reason: 'Fixture Agent selects isolated verification work.' }) }, executeHeldRun: async (started: Parameters<SpaceController['executeHeldRun']>[0]) => {
     const id = await runtime.openSession({ mountWorkspaceId: null, existingSessionId: null, unmountedCwd: root })
     await registry.attachRunSession(started.run.id, id)
     await registry.activateRun(started.run.id)
@@ -445,6 +445,22 @@ it('leaves an existing explicit project execution in control when automatic veri
   expect(ctx.nativeProjectRuns.get(manual.id).verificationOnly).toBe(false)
   expect(ctx.nativeProjectRuns.list(project.projectId, 'owner')).toHaveLength(1)
   expect(launches).toHaveLength(1)
+})
+
+it('keeps the project running while an unloaded worker still has its last turn recorded', async () => {
+  const { ctx, plugin, project, launches, limits } = await fixture()
+  await vi.waitFor(() => { expect(launches).toHaveLength(1) })
+  const record = ctx.nativeProjectRuns.list(project.projectId, 'owner')[0]
+  if (record === undefined) throw new Error('The project verification was not retained')
+  await plugin.dispose()
+  const unavailable = vi.spyOn(ctx.agents, 'get').mockReturnValue(undefined)
+  const settling = vi.spyOn(ctx.spaceController, 'isSettling').mockReturnValue(true)
+  try {
+    await ctx.plugin(NativeProjectRuns, limits)
+    await vi.waitFor(() => { expect(settling).toHaveBeenCalled() })
+    expect(ctx.nativeProjectRuns.get(record.id).phase).not.toBe('blocked')
+    expect(launches).toHaveLength(1)
+  } finally { unavailable.mockRestore(); settling.mockRestore() }
 })
 
 it('blocks restored verification with a missing worker instead of creating another Session', async () => {

@@ -40,23 +40,23 @@ import {
 /** Notion-style tint palette keys for colored vector icons. */
 export type IconColorKey = 'default' | 'gray' | 'brown' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'red'
 
-/** Ordered tint color options with CSS values readable in light and dark themes. */
-export const ICON_COLORS: readonly { readonly id: IconColorKey; readonly hex: string }[] = [
-  { id: 'default', hex: 'currentColor' },
-  { id: 'gray', hex: '#787774' },
-  { id: 'brown', hex: '#9f6b53' },
-  { id: 'orange', hex: '#d9730d' },
-  { id: 'yellow', hex: '#cb912f' },
-  { id: 'green', hex: '#448361' },
-  { id: 'blue', hex: '#337ea9' },
-  { id: 'purple', hex: '#9065b0' },
-  { id: 'pink', hex: '#c14c8a' },
-  { id: 'red', hex: '#d44c47' },
+/** Ordered tint color options painted with theme roles; the ids are the stored names. */
+export const ICON_COLORS: readonly { readonly id: IconColorKey; readonly paint: string }[] = [
+  { id: 'default', paint: 'var(--dsw-text-1)' },
+  { id: 'gray', paint: 'var(--dsw-cat-slate)' },
+  { id: 'brown', paint: 'var(--dsw-cat-orange-text)' },
+  { id: 'orange', paint: 'var(--dsw-cat-orange)' },
+  { id: 'yellow', paint: 'var(--dsw-cat-amber)' },
+  { id: 'green', paint: 'var(--dsw-cat-emerald)' },
+  { id: 'blue', paint: 'var(--dsw-cat-sky)' },
+  { id: 'purple', paint: 'var(--dsw-cat-violet)' },
+  { id: 'pink', paint: 'var(--dsw-cat-fuchsia)' },
+  { id: 'red', paint: 'var(--dsw-cat-rose)' },
 ]
 
 /** Lookup from tint color key to CSS color string. */
 export const ICON_COLOR_MAP: Readonly<Record<IconColorKey, string>> = Object.fromEntries(
-  ICON_COLORS.map(c => [c.id, c.hex]),
+  ICON_COLORS.map(c => [c.id, c.paint]),
 ) as Record<IconColorKey, string>
 
 /** Named monochrome Lucide icons a doc can pick or receive from the Host. */

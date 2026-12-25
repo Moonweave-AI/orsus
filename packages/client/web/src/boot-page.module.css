@@ -1,11 +1,11 @@
 /* The framework-free boot page cannot depend on theme delivery succeeding. */
 
 .boot {
-  --dsw-boot-label-primary: #0f1115;
-  --dsw-boot-label-secondary: #61666b;
-  --dsw-boot-label-tertiary: #81858c;
-  --dsw-boot-border: rgb(0 0 0 / 10%);
-  --dsw-boot-brand: #0f1115;
+  --dsw-boot-label-primary: #222227;
+  --dsw-boot-label-secondary: #47484d;
+  --dsw-boot-label-tertiary: #5c5d62;
+  --dsw-boot-border: rgb(34 34 39 / 14%);
+  --dsw-boot-brand: #222227;
 
   height: 100%;
   display: grid;
@@ -14,11 +14,11 @@
 }
 
 :global(body[data-ds-dark-theme]) .boot {
-  --dsw-boot-label-primary: #f9fafb;
-  --dsw-boot-label-secondary: #cfd3d6;
-  --dsw-boot-label-tertiary: #adb2b8;
-  --dsw-boot-border: rgb(255 255 255 / 12%);
-  --dsw-boot-brand: #f9fafb;
+  --dsw-boot-label-primary: #f2f2f6;
+  --dsw-boot-label-secondary: #b9b9bd;
+  --dsw-boot-label-tertiary: #9c9da1;
+  --dsw-boot-border: rgb(242 242 246 / 13%);
+  --dsw-boot-brand: #f2f2f6;
 }
 
 .card {
@@ -47,7 +47,6 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  corner-shape: round;
   border: 2px solid var(--dsw-alias-border-l2, var(--dsw-boot-border));
   animation: spin 0.8s linear infinite;
 }

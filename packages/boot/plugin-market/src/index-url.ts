@@ -108,6 +108,31 @@ function buildGithubCandidates(
   return candidates
 }
 
+/** Resolve one GitHub repository reference; an explicit branch or subpath wins over what the source text carries. */
+function githubSource(
+  input: MarketplaceCatalogSourceInput,
+  owner: string,
+  repository: string,
+  sourceBranch: string | undefined,
+  sourceSubpath: string | undefined,
+): ResolvedMarketplaceSource {
+  const repo = repository.replace(/\.git$/i, '')
+  const explicitBranch = input.branch !== undefined && input.branch.trim() !== ''
+  const explicitSubpath = cleanSubpath(input.subpath)
+  const inferredSubpath = cleanSubpath(sourceSubpath)
+  const inferredBranch = sourceBranch?.trim()
+  const branch = explicitBranch ? input.branch.trim() : (inferredBranch || 'main')
+  const subpath = explicitSubpath !== '' ? explicitSubpath : inferredSubpath
+  return {
+    kind: 'github',
+    owner,
+    repo,
+    branch,
+    ...(subpath === '' ? {} : { subpath }),
+    candidates: buildGithubCandidates(owner, repo, branch, explicitBranch || sourceBranch !== undefined, subpath),
+  }
+}
+
 /**
  * Parse a GitHub `owner/repo` shorthand, GitHub/Git URL (with optional `/tree/<branch>/<subpath>`),
  * or direct catalog JSON URL into ordered candidate manifest URLs.
@@ -120,44 +145,18 @@ export function parseMarketplaceCatalogSource(input: MarketplaceCatalogSourceInp
   if (raw === '') {
     throw new RemoteError('plugin-market/invalid-index-url', 'Marketplace source must not be empty', { url: raw, reason: 'empty' })
   }
-  const explicitBranch = input.branch !== undefined && input.branch.trim() !== ''
-  const explicitSubpath = cleanSubpath(input.subpath)
+  // An unsafe subpath is refused for every source form, including those that ignore it.
+  cleanSubpath(input.subpath)
 
   const webMatch = GITHUB_WEB_RE.exec(raw)
   if (webMatch !== null) {
-    const owner = webMatch[1] as string
-    const repo = (webMatch[2] as string).replace(/\.git$/i, '')
-    const mode = webMatch[3]?.toLowerCase()
-    const inferredBranch = mode !== undefined ? webMatch[4] : webMatch[6]
-    const inferredSubpath = cleanSubpath(webMatch[5])
-    const branch = explicitBranch ? input.branch.trim() : (inferredBranch?.trim() || 'main')
-    const subpath = explicitSubpath !== '' ? explicitSubpath : inferredSubpath
-    return {
-      kind: 'github',
-      owner,
-      repo,
-      branch,
-      ...(subpath === '' ? {} : { subpath }),
-      candidates: buildGithubCandidates(owner, repo, branch, explicitBranch || inferredBranch !== undefined, subpath),
-    }
+    const inferredBranch = webMatch[3] === undefined ? webMatch[6] : webMatch[4]
+    return githubSource(input, webMatch[1] as string, webMatch[2] as string, inferredBranch, webMatch[5])
   }
 
   const prefixMatch = GITHUB_PREFIX_RE.exec(raw)
   if (prefixMatch !== null) {
-    const owner = prefixMatch[1] as string
-    const repo = (prefixMatch[2] as string).replace(/\.git$/i, '')
-    const inferredSubpath = cleanSubpath(prefixMatch[3])
-    const inferredBranch = prefixMatch[4]?.trim()
-    const branch = explicitBranch ? input.branch.trim() : (inferredBranch || 'main')
-    const subpath = explicitSubpath !== '' ? explicitSubpath : inferredSubpath
-    return {
-      kind: 'github',
-      owner,
-      repo,
-      branch,
-      ...(subpath === '' ? {} : { subpath }),
-      candidates: buildGithubCandidates(owner, repo, branch, explicitBranch || inferredBranch !== undefined, subpath),
-    }
+    return githubSource(input, prefixMatch[1] as string, prefixMatch[2] as string, prefixMatch[4], prefixMatch[3])
   }
 
   if (/^https?:\/\//i.test(raw)) {
@@ -168,20 +167,7 @@ export function parseMarketplaceCatalogSource(input: MarketplaceCatalogSourceInp
   if (!raw.startsWith('@')) {
     const shortMatch = GITHUB_SHORTHAND_RE.exec(raw)
     if (shortMatch !== null) {
-      const owner = shortMatch[1] as string
-      const repo = (shortMatch[2] as string).replace(/\.git$/i, '')
-      const inferredSubpath = cleanSubpath(shortMatch[3])
-      const inferredBranch = shortMatch[4]?.trim()
-      const branch = explicitBranch ? input.branch.trim() : (inferredBranch || 'main')
-      const subpath = explicitSubpath !== '' ? explicitSubpath : inferredSubpath
-      return {
-        kind: 'github',
-        owner,
-        repo,
-        branch,
-        ...(subpath === '' ? {} : { subpath }),
-        candidates: buildGithubCandidates(owner, repo, branch, explicitBranch || inferredBranch !== undefined, subpath),
-      }
+      return githubSource(input, shortMatch[1] as string, shortMatch[2] as string, shortMatch[4], shortMatch[3])
     }
   }
 

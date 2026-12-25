@@ -17,9 +17,9 @@
   height: 64px;
   padding: 0;
   overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: var(--dsw-radius-xl);
-  background: var(--dsw-alias-interactive-bg-hover);
+  border: var(--dsw-border-width) solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: var(--dsw-radius-16);
+  background: var(--dsw-state-hover);
   cursor: zoom-in;
 }
 
@@ -30,7 +30,8 @@
   object-fit: cover;
 }
 
-.remove {
+.imageItem .remove {
+  min-height: 0;
   position: absolute;
   top: 4px;
   right: 4px;
@@ -42,21 +43,21 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-button-contrast-fill);
-  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--dsw-text-1);
+  color: var(--dsw-bg-canvas);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.2s ease-in-out;
 }
 
+.imageItem .remove:hover,
 .imageItem:hover .remove,
-.remove:focus-visible {
+.imageItem .remove:focus-visible {
   opacity: 1;
 }
 
 @media (pointer: coarse) {
-  .remove {
+  .imageItem .remove {
     opacity: 1;
   }
 }

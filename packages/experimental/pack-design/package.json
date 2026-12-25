@@ -72,9 +72,6 @@
     },
     "@moonweaveai/orsus-experimental-resident": {
       "optional": true
-    },
-    "@moonweaveai/orsus-skill": {
-      "optional": true
     }
   },
   "orsus": {

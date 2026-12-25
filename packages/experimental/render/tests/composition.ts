@@ -38,7 +38,7 @@ export interface Composition {
  * @returns the running context, its workspace, and a disposer.
  */
 export async function bootComposition(processes: unknown, renderConfig: string[]): Promise<Composition> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-render-loader-')))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'orsus-render-loader-')))
   const workspace = join(root, 'environment-workspace')
   await mkdir(workspace)
   const modules = new Map<string, unknown>([
@@ -62,7 +62,7 @@ export async function bootComposition(processes: unknown, renderConfig: string[]
     `- name: 'cordis:${name}'`,
     ...name === '@moonweaveai/orsus-sandbox-policy' ? ['  config:', '    mode: danger-full-access'] : [],
     ...name === '@moonweaveai/orsus-agent-loop' ? ['  config:', '    agents: []'] : [],
-    ...name === '@moonweaveai/orsus-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(join(root, 'home'))}`] : [],
+    ...name === '@moonweaveai/orsus-attachment-local' ? ['  config:', `    orsusHome: ${JSON.stringify(join(root, 'home'))}`] : [],
     ...name === '@moonweaveai/orsus-experimental-render' ? renderConfig : [],
   ]).join('\n') + '\n'
   const configPath = join(root, 'cordis.yml')

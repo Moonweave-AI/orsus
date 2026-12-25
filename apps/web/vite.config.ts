@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
@@ -11,8 +12,8 @@ import { preludeAssets, webWorkerOutput } from './prelude-assets.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const STANDALONE_ERROR = 'apps/web is not a standalone application: bare Vite cannot inject window.__ORSUS_BOOT__. '
-  + 'From a repository checkout, run `pnpm dsh web`; an installed package uses `dsh web`. '
-  + 'For client-plugin HMR, run `pnpm run dev:web`, which starts `dsh web` and the rebuild watchers together.'
+  + 'From a repository checkout, run `pnpm orsus web`; an installed package uses `orsus web`. '
+  + 'For client-plugin HMR, run `pnpm run dev:web`, which starts `orsus web` and the rebuild watchers together.'
 const DEFAULT_CLIENT_TITLE = 'Orsus'
 
 /** Escape build-time text before placing it in the HTML title element. */
@@ -24,7 +25,7 @@ function escapeHtmlText(value: string): string {
 function clientDocumentTitle(): Plugin {
   const title = escapeHtmlText(process.env.ORSUS_CLIENT_TITLE ?? DEFAULT_CLIENT_TITLE)
   return {
-    name: 'dsh-client-document-title',
+    name: 'orsus-client-document-title',
     transformIndexHtml(html) {
       return html.replace('<title>Orsus</title>', `<title>${title}</title>`)
     },
@@ -34,7 +35,7 @@ function clientDocumentTitle(): Plugin {
 /** Keep the redistribution license beside the bundled brand font. */
 function brandFontLicense(): Plugin {
   return {
-    name: 'dsh-brand-font-license',
+    name: 'orsus-brand-font-license',
     async generateBundle() {
       this.emitFile({
         type: 'asset',
@@ -45,10 +46,25 @@ function brandFontLicense(): Plugin {
   }
 }
 
+/** Ship the licence of the preview worker's SQLite build beside it, read from the package the worker is built with. */
+function sqliteLicense(): Plugin {
+  return {
+    name: 'orsus-sqlite-license',
+    async generateBundle() {
+      const { resolve: installed } = createRequire(src('../../packages/experimental/webworker-runtime/package.json'))
+      this.emitFile({
+        type: 'asset',
+        fileName: 'preview/sqlite-wasm.LICENSE.md',
+        source: await readFile(resolve(dirname(installed('@sqlite.org/sqlite-wasm/package.json')), 'LICENSE.md')),
+      })
+    },
+  }
+}
+
 /** Fail before a Vite dev or preview server can expose the boot-manifest-free shell. */
 function rejectStandaloneServe(): Plugin {
   return {
-    name: 'dsh-reject-standalone-web-serve',
+    name: 'orsus-reject-standalone-web-serve',
     config(_config, env) {
       if (env.command === 'serve') throw new Error(STANDALONE_ERROR)
     },
@@ -68,7 +84,7 @@ function emitPreviewPage(): Plugin {
   let written = false
   let outputDirectory = ''
   return {
-    name: 'dsh-emit-preview-page',
+    name: 'orsus-emit-preview-page',
     configResolved(config) {
       write = config.build.write
       outputDirectory = resolve(config.root, config.build.outDir)
@@ -172,7 +188,7 @@ export default defineConfig({
   // directory, and the served index resolves identically from the site root.
   base: './',
   plugins: [
-    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), react(), emitPreviewPage(),
+    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), sqliteLicense(), katexWoff2Fonts(), react(), emitPreviewPage(),
     preludeAssets(new URL('./package.json', import.meta.url)),
     productWebBundleIsolation(src('../..'), src('.')),
   ],

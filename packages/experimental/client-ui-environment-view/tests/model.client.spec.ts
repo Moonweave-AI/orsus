@@ -354,4 +354,26 @@ describe('EnvironmentViewModel', () => {
     expect(second.state.getSnapshot().connection).toBe('connecting')
     second.dispose()
   })
+
+  it('records the container runtime a re-probe finds and leaves the busy state', async () => {
+    const reprobeContainerRuntime = vi.fn(async () => ok({ available: true, canProvisionLocalContainer: true }))
+    Object.assign(remote, { reprobeContainerRuntime })
+    await model.reprobeContainerRuntime()
+    expect(reprobeContainerRuntime).toHaveBeenCalledWith(SESSION, expect.any(AbortSignal))
+    expect(state().deskBusy).toBe(false)
+  })
+
+  it('moves the sign-in view with the dock only while a sign-in runs, and ignores a failed move', async () => {
+    const browserTabSignIn = vi.fn(async (_id: string, action: string) => {
+      if (action === 'bounds') throw new Error('window closed')
+      return ok({ active: true, reparentedToDock: true })
+    })
+    Object.assign(remote, { browserTabSignIn })
+    const bounds = { x: 1, y: 2, width: 3, height: 4 }
+    await model.updateBrowserTabSignInBounds(bounds)
+    expect(browserTabSignIn).not.toHaveBeenCalled()
+    await model.beginBrowserTabSignIn(null)
+    await expect(model.updateBrowserTabSignInBounds(bounds)).resolves.toBeUndefined()
+    expect(browserTabSignIn).toHaveBeenLastCalledWith(SESSION, 'bounds', bounds, expect.any(AbortSignal))
+  })
 })

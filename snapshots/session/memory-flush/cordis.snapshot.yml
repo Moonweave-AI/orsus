@@ -15,7 +15,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: none
 
 - id: sandbox

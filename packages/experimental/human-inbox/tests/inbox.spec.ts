@@ -162,6 +162,12 @@ describe('post', () => {
     expect(changes).toEqual([{ type: 'posted', item }])
   })
 
+  it('keeps the activity of a record without a title, so each reader can word it', async () => {
+    const activity = { verb: 'accessRequested', actor: 'Ada', title: '' } as const
+    const item = await h.ctx.humanInbox.post(draft({ kind: 'proposal', activity }))
+    expect(h.ctx.humanInbox.get(item.id)?.activity).toEqual(activity)
+  })
+
   it('keeps an explicit section and expiry and defaults an empty basis', async () => {
     const expiresAt = h.clock.now().getTime() + 1000
     const item = await h.ctx.humanInbox.post(draft({ kind: 'brief', section: 'daily', expiresAt }))
@@ -585,6 +591,15 @@ describe('described tool calls', () => {
     expect(claim.decision?.()).toEqual({ scope: 'once', by: 'alice', itemId: stored.id, at: 8 })
     await domain.table('items').delete(stored.id)
     expect(claim.decision?.()).toBeUndefined()
+  })
+
+  it('keeps the risk tier of the call on the risk note, and adds none to a call without a note', async () => {
+    const inbox = h.ctx.humanInbox as HumanInboxProvider
+    const risk = { level: 'high', sandboxMode: 'workspace-write', note: 'Pushes to the remote.' } as const
+    const rated = await inbox.postToolApproval(draft({ kind: 'approval', risk }), { ...detail, riskTier: 3 })
+    expect(rated.risk).toEqual({ ...risk, tier: 3 })
+    const unrated = await inbox.postToolApproval(draft({ kind: 'approval' }), { ...detail, riskTier: 3 })
+    expect(unrated.risk).toBeUndefined()
   })
 
   it('stores the described arguments, naming a plugin only when the policy named one', async () => {

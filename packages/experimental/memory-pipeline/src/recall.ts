@@ -23,6 +23,7 @@ import {
 import { MemoryPipelineError } from './errors.ts'
 import { createFactControlAdmission } from './fact-controls.ts'
 import { runQueryAwareEntityPpr } from './graph-ppr.ts'
+import { runRouterModelTask } from './model-task.ts'
 import type { CompleteMemoryStoragePort, MemoryMathPort } from './ports.ts'
 import { buildResolveQueryTimePrompt, PROMPT_VERSIONS } from './prompts.ts'
 import {
@@ -50,8 +51,10 @@ import {
   authorizeNamespace,
   isLlmNotConfiguredError,
   normalizeUtcTimestamp,
-  withTransientRetry,
+  isPlainRecord,
+  normalizeIsoOrNull,
 } from './utils.ts'
+import { isGeneratedSummary, readOpenConflicts, withoutDisputedSummaries } from './conflicts.ts'
 
 /** Incoming client search request payload (`POST /v1/memory:search`). */
 export interface MemorySearchRequest {
@@ -167,18 +170,6 @@ function explicitFilterToTemporalWindow(filter: ValidTimeFilter): {
   }
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function parseIsoOrNull(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) return null
-  const ms = Date.parse(trimmed)
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
-}
-
 async function resolveDynamicTemporalTarget(
   deps: RecallDeps,
   tenantId: string,
@@ -205,30 +196,22 @@ async function resolveDynamicTemporalTarget(
     reference_time_utc: referenceIso,
   }))
   try {
-    const generated = await withTransientRetry(
-      () => deps.models.generateJson({
-        role: 'router_llm',
-        task_type: 'resolve_query_time',
-        prompt_version: PROMPT_VERSIONS.resolve_query_time,
-        schema_version: 'resolve_query_time.v9',
-        response_schema: RESOLVE_QUERY_TIME_V9_SCHEMA,
-        system: prompt.system,
-        user: prompt.user,
-        input_source_ids: [],
-        max_output_tokens: 192,
-        deadline_ms: deps.config.runtime.llm_deadline_ms,
-      }),
-      {
-        maxRetries: Math.min(1, deps.config.runtime.transient_retry_attempts),
-        baseMs: deps.config.runtime.transient_retry_base_ms,
-      },
-    )
-    await deps.storage.recordModelRun({ ...generated.model_run, tenant_id: tenantId })
+    const generated = await runRouterModelTask(deps, tenantId, {
+      role: 'router_llm',
+      task_type: 'resolve_query_time',
+      prompt_version: PROMPT_VERSIONS.resolve_query_time,
+      schema_version: 'resolve_query_time.v9',
+      response_schema: RESOLVE_QUERY_TIME_V9_SCHEMA,
+      system: prompt.system,
+      user: prompt.user,
+      input_source_ids: [],
+      max_output_tokens: 192,
+    })
     const tokensUsed = generated.model_run.usage.input_tokens + generated.model_run.usage.output_tokens
     if (isPlainRecord(generated.data)) {
       const modeRaw = generated.data['mode']
-      const startUtc = parseIsoOrNull(generated.data['start_utc'])
-      const endUtc = parseIsoOrNull(generated.data['end_utc'])
+      const startUtc = normalizeIsoOrNull(generated.data['start_utc'])
+      const endUtc = normalizeIsoOrNull(generated.data['end_utc'])
       if (modeRaw === 'current') {
         return {
           mode: 'current',
@@ -643,9 +626,12 @@ export async function recallMemory(
       const controls = await createFactControlAdmission(deps.storage, tenantId, namespaces)
       const prelimCandidates = reflected.candidates.map((c, i) => toRetrievalCandidate(c, i, reflected.rerank_degraded))
       const controlAdmitted = await controls.admit(prelimCandidates)
-      const admittedLegacy = options.admitCandidates === undefined
+      const productAdmitted = options.admitCandidates === undefined
         ? controlAdmitted.candidates
         : await options.admitCandidates(controlAdmitted.candidates, plan)
+      const admittedLegacy = productAdmitted.some(isGeneratedSummary)
+        ? withoutDisputedSummaries(productAdmitted, await readOpenConflicts(deps.storage, tenantId, namespaces, new Date()))
+        : productAdmitted
       const admittedIds = new Set(admittedLegacy.map(c => c.memory_version_id))
       const unifiedCandidates = reflected.candidates.filter(c => admittedIds.has(c.node_id))
 

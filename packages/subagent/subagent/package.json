@@ -26,6 +26,14 @@
       "types": "./lib/types/client.d.ts",
       "default": "./lib/types/client.js"
     },
+    "./git-diff-stat": {
+      "types": "./lib/types/git-diff-stat.d.ts",
+      "default": "./lib/types/git-diff-stat.js"
+    },
+    "./harness-types": {
+      "types": "./lib/types/harness-types.d.ts",
+      "default": "./lib/types/harness-types.js"
+    },
     "./typert": {
       "types": "./lib/typert.host.d.ts",
       "default": "./lib/typert.host.js"

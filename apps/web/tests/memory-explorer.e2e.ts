@@ -1,6 +1,6 @@
 /**
  * Full-stack Playwright E2E for the redesigned Memory workspace: Linear list, pagination, Sources, Inspector,
- * Barnes-Hut Force Graph (Global & Local), Ask Memory, Light/Dark, and mobile zero-overflow.
+ * the property-graph map and one name's surroundings, Ask Memory, Light/Dark, and mobile zero-overflow.
  */
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -51,16 +51,18 @@ it('persists project edits, controls recall and deletion, and navigates Memory l
       const page = await newEnglishPage(browser)
       await page.setViewportSize({ width: 1280, height: 800 })
       const tripwire = watchConsole(page)
-      await page.addInitScript((id) => { localStorage.setItem('orsus.guidedTour.seen.' + id, '1') }, space.id)
       await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
-      const tour = page.getByRole('button', { name: 'Close guided tour', exact: true })
-      if (await tour.isVisible()) await tour.click()
-      await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
-      await page.getByRole('menuitem').filter({ has: page.getByText(space.title, { exact: true }) }).click()
+      await page.getByRole('button', { name: /^Switch space · / }).click()
+      await page.getByRole('menuitemradio').filter({ has: page.getByText(space.title, { exact: true }) }).click()
       page.setDefaultTimeout(12_000)
+      // Memory is one of the sidebar's secondary entries, behind More.
+      await page.getByRole('button', { name: 'More', exact: true }).click()
       await page.getByRole('button', { name: 'Memory', exact: true }).click()
 
       const explorer = page.getByRole('region', { name: 'Memories', exact: true })
+      // Memory opens on Summary, which reads every memory; the list opened by its own address starts with one page.
+      await page.getByRole('tab', { name: 'All', exact: true }).click()
+      await page.reload({ waitUntil: 'load' })
       const records = explorer.locator('[data-memory-card]')
       await records.nth(149).waitFor({ state: 'attached' })
       expect(await records.count()).toBe(150)
@@ -110,37 +112,45 @@ it('persists project edits, controls recall and deletion, and navigates Memory l
       await explorer.locator('[data-memory-sources-panel]').getByText(sourceTitle, { exact: true }).waitFor()
       expect(await explorer.innerText()).not.toContain(sourceId)
 
-      // Switch back to All Memories -> Graph view (strictly 2 top-level views: List | Graph)
+      // Back to All Memories, then its one button to the map: 13 names, the 180 memories folded into them
       await explorer.locator('[data-memory-nav="all"]').click()
-      expect(await explorer.locator('[data-memory-view-tab]').count()).toBe(2)
-      await explorer.locator('[data-memory-view-tab="graph"]').click()
+      await explorer.getByRole('tab', { name: 'Map', exact: true }).click()
 
-      const graphCanvas = explorer.getByRole('img', { name: 'Knowledge graph', exact: true })
-      await graphCanvas.waitFor()
-      await expect.poll(() => graphCanvas.getAttribute('data-perf-nodes')).toBe('13')
-      await expect.poll(() => graphCanvas.getAttribute('data-perf-edges')).toBe('12')
-      // Wait for at least one frame to complete label layout and confirm ZERO overlapping labels
-      await expect.poll(() => graphCanvas.getAttribute('data-perf-overlaps')).toBe('0')
+      const map = explorer.locator('[data-memory-map]')
+      await map.waitFor()
+      await expect.poll(() => map.locator('[data-map-node]').count()).toBe(13)
+      await expect.poll(() => map.locator('[data-map-link]:not([data-mention])').count()).toBe(12)
+      // No two names on the map may overlap.
+      await expect.poll(() => map.locator('[data-map-node] > span[class*="name"]').count()).toBeGreaterThan(0)
+      await expect.poll(() => map.locator('[data-map-node] > span[class*="name"]').evaluateAll((names) => {
+        const boxes = names.map(name => name.getBoundingClientRect())
+        return boxes.filter((one, index) => boxes.slice(index + 1).some(other =>
+          one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom)).length
+      })).toBe(0)
 
       if (shots !== undefined) {
         await page.screenshot({ path: join(shots, 'memory-graph-light.png'), animations: 'disabled' })
       }
 
-      // Local scope exploration (Global | Local + hop controls)
-      await explorer.getByRole('tab', { name: 'Local', exact: true }).click()
-      await explorer.getByRole('button', { name: '1-hop', exact: true }).waitFor()
+      // A double click shows what surrounds one name (1 or 2 links)
+      // The circle's button is a zero-size anchor, so its drawn child takes the pointer.
+      await map.locator('[data-map-node="ent:release"] > span').first().dblclick()
+      await map.locator('[data-map-tools]').getByRole('tab', { name: 'Direct links', exact: true }).waitFor()
       if (shots !== undefined) {
         await page.screenshot({ path: join(shots, 'memory-graph-local-light.png'), animations: 'disabled' })
       }
-      await explorer.getByRole('button', { name: 'Back to Global graph', exact: true }).click()
+      await map.locator('[data-map-tools]').getByRole('button', { name: 'Show everything', exact: true }).click()
 
-      await explorer.locator('[data-memory-view-tab="list"]').click()
+      await explorer.getByRole('tab', { name: 'All', exact: true }).click()
       const original = 'Rainfall release check belongs to project Aurora.'
       const revised = 'Rainfall release check belongs to project Aurora on Friday.'
-      await explorer.getByRole('button', { name: 'New memory', exact: true }).click()
+      await explorer.getByRole('button', { name: 'Add memory', exact: true }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByLabel('Memory statement').fill(original)
-      await dialog.getByLabel('Scope', { exact: true }).selectOption('project')
+      const scope = dialog.getByRole('button', { name: 'Scope', exact: true })
+      await scope.click()
+      await page.getByRole('listbox').getByRole('option', { name: 'Project', exact: true }).click()
+      expect(await scope.innerText()).toBe('Project')
       await dialog.getByLabel('Tags (comma-separated, optional)').fill('Aurora, release')
       await dialog.getByRole('button', { name: 'Save memory' }).click()
       await dialog.waitFor({ state: 'hidden' })
@@ -166,7 +176,10 @@ it('persists project edits, controls recall and deletion, and navigates Memory l
       await details.getByRole('button', { name: 'Pause recall', exact: true }).waitFor()
       await details.getByRole('button', { name: 'Close', exact: true }).click()
       await page.reload({ waitUntil: 'load' })
-      if (!await explorer.isVisible()) await page.getByRole('button', { name: 'Memory', exact: true }).click()
+      if (!await explorer.isVisible()) {
+        await page.getByRole('button', { name: 'More', exact: true }).click()
+        await page.getByRole('button', { name: 'Memory', exact: true }).click()
+      }
       await projectOnly.click()
       await records.getByText(revised, { exact: true }).click()
       await details.getByRole('button', { name: 'Unpin', exact: true }).waitFor()
@@ -188,18 +201,19 @@ it('persists project edits, controls recall and deletion, and navigates Memory l
       await page.keyboard.press('Escape')
       await records.getByText(revised, { exact: true }).click()
       await details.getByRole('button', { name: 'Delete', exact: true }).click()
+      await page.getByRole('dialog', { name: 'Forget this memory?' }).getByRole('button', { name: 'Confirm forget' }).click()
       await explorer.locator('[data-deletion-receipt]').waitFor()
       await records.getByText(revised, { exact: true }).waitFor({ state: 'detached' })
       await explorer.locator('[data-memory-nav="all"]').click()
       await records.nth(149).waitFor({ state: 'attached' })
-      await explorer.locator('[data-memory-view-tab="graph"]').click()
-      await graphCanvas.waitFor()
+      await explorer.getByRole('tab', { name: 'Map', exact: true }).click()
+      await map.waitFor()
 
       // Dark mode verification
       await page.emulateMedia({ colorScheme: 'dark' })
       if (shots !== undefined) await page.screenshot({ path: join(shots, 'memory-graph-dark.png'), animations: 'disabled' })
-      await explorer.locator('[data-memory-view-tab="list"]').click()
-      await explorer.getByRole('button', { name: 'Dismiss receipt', exact: true }).click()
+      await explorer.getByRole('tab', { name: 'All', exact: true }).click()
+      await explorer.getByRole('button', { name: 'Dismiss', exact: true }).click()
       if (shots !== undefined) {
         await page.screenshot({ path: join(shots, 'memory-list-dark.png'), animations: 'disabled' })
       }
@@ -228,4 +242,4 @@ it('persists project edits, controls recall and deletion, and navigates Memory l
   } finally {
     await host.close()
   }
-})
+}, 180_000)

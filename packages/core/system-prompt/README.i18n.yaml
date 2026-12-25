@@ -6,26 +6,26 @@
   en: 51d99b2500db958f
   zh: 91f2b113ba7989fd
 /moonweaveai-orsus-system-prompt:
-  en: 50132f533b7bb574
-  zh: 29eeb5ffa782fbc8
+  en: 2f54e241093b04a6
+  zh: 121b8bd2156316aa
 /moonweaveai-orsus-system-prompt/summary:
-  en: f5cce6867daddbab
-  zh: 4a1a47623c198207
+  en: c4108829f8ebc67e
+  zh: f9e9aabd9d76f4d6
 /moonweaveai-orsus-system-prompt/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-system-prompt/use-this-package:
-  en: 7bea567207cd7e00
-  zh: ffc050b05f07ba7f
+  en: 8763e390c9675c96
+  zh: 06f1a3654af760ba
 /moonweaveai-orsus-system-prompt/use-this-package/configure-the-prompt:
-  en: 73c0a7e5ab0a1e48
-  zh: ef145af573946783
+  en: 69db89609aa7408c
+  zh: 25efde615704e823
 /moonweaveai-orsus-system-prompt/use-this-package/contribute-a-prompt-section:
   en: 4c72d55e434111dc
   zh: 4de3a1dfe97c40c4
 /moonweaveai-orsus-system-prompt/use-this-package/contribute-a-prompt-variable:
-  en: b3e4c9b4ced59488
-  zh: d80c791e72bd5821
+  en: 189a021833782a57
+  zh: 363867ac81bf9371
 /moonweaveai-orsus-system-prompt/use-this-package/contribute-tool-schemas:
   en: 009ef267dac2f270
   zh: e79c24bff5cd836f
@@ -48,8 +48,8 @@
   en: 1100ab1dfe961631
   zh: c510275c893951b4
 /moonweaveai-orsus-system-prompt/further-exploration:
-  en: 108d1b4cca466bc7
-  zh: e1275966f83c14f9
+  en: 16d411b5f4ef9f5d
+  zh: 12b5b8d3280359c0
 /moonweaveai-orsus-system-prompt/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -66,14 +66,14 @@
   en: 29722e212137deaa
   zh: 92cd0f1a16b10315
 /moonweaveai-orsus-system-prompt/model-experience/system-prompt/kv-cache-effect:
-  en: ae980c28b57dc060
-  zh: 331eea5b204fa9ac
+  en: 4bd6c2f12fd3459e
+  zh: 4ea02b4cd7095fac
 /moonweaveai-orsus-system-prompt/model-experience/tool-schemas:
   en: 3039bc5e7a796b21
   zh: 6b7a9eaf69c9ea53
 /moonweaveai-orsus-system-prompt/model-experience/tool-schemas/what-the-model-sees:
-  en: bdd8730c8980bc68
-  zh: e4804af913d2ed0f
+  en: 6b44665b1295cae0
+  zh: d44332a04a120e95
 /moonweaveai-orsus-system-prompt/model-experience/tool-schemas/token-effect:
   en: f3a7d374c55e1720
   zh: 0ee48af678cb875f

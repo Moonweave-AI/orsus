@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef } from 'react'
-import { AlertTriangle, Hand } from 'lucide-react'
+import { TriangleAlert, Hand } from 'lucide-react'
 import type { ScreenBarReviewCardData } from '../types.ts'
 import type { ScreenBarTranslate } from './locales.ts'
 import css from './ScreenBar.module.css'
@@ -155,14 +155,14 @@ export function ReviewCard({
 
       {review.whatGoesOut.recipientFromUntrustedPage === true && (
         <div className={css.untrustedNotice} role="alert">
-          <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />
+          <TriangleAlert size={14} aria-hidden="true" />
           <span>{t('bar.reviewUntrustedRecipient')}</span>
         </div>
       )}
 
       {isTargetStale && (
         <div className={css.untrustedNotice} role="alert" data-review-stale="true">
-          <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />
+          <TriangleAlert size={14} aria-hidden="true" />
           <span>{t('bar.reviewTargetChanged')}</span>
         </div>
       )}
@@ -194,7 +194,7 @@ export function ReviewCard({
             data-variant="ghost"
             onClick={() => { onIllDoIt(approvalId) }}
           >
-            <Hand size={14} strokeWidth={1.75} aria-hidden="true" />
+            <Hand size={14} aria-hidden="true" />
             <span>{t('bar.reviewIllDoIt')}</span>
           </button>
           <span className={css.spacer} />

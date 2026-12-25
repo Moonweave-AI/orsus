@@ -9,7 +9,8 @@ export const NS = 'entity-surface'
 export const zh = {
   deleted: '已删除',
   missing: '未找到',
-  clickToPeek: '点击侧边预览 · ⌘点击打开',
+  clickToPeek: '点击侧边预览 · {click}打开',
+  modifierClick: '⌘点击',
   open: '打开',
   peek: '预览',
   triggerEntities: '空间实体',
@@ -30,7 +31,8 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
 export const en = {
   deleted: 'Deleted',
   missing: 'Not found',
-  clickToPeek: 'Click to preview · ⌘Click to open',
+  clickToPeek: 'Click to preview · {click} to open',
+  modifierClick: '⌘Click',
   open: 'Open',
   peek: 'Preview',
   triggerEntities: 'Entities',

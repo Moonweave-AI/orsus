@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IframeImpl } from '../src/client/browser/IframeImpl.ts'
 import { IframePresentation } from '../src/client/view/IframePresentation.ts'
@@ -6,6 +7,35 @@ const frames: IframeImpl[] = []
 
 afterEach(async () => {
   await Promise.all(frames.splice(0).map(frame => frame.dispose()))
+})
+
+describe('a browser tab that moves to another window', () => {
+  it('loads the known address again instead of taking the reload for a navigation it cannot observe', () => {
+    const viewport = document.body.appendChild(document.createElement('div'))
+    viewport.id = 'moving-viewport'
+    const presentation: IframePresentation = new IframePresentation({
+      loaded: (revision) => { frame.handleLoaded(revision) },
+      failed: (revision) => { frame.handleLoadFailed(revision) },
+      remounted: () => { frame.reload() },
+    })
+    const frame: IframeImpl = new IframeImpl({ initial: undefined, persist: vi.fn(), openRequested: vi.fn() }, presentation)
+    frames.push(frame)
+    presentation.mount('moving-viewport')
+    frame.loadUrl({ kind: 'https', url: 'https://example.test/', title: 'example.test' })
+    const first = viewport.querySelector('iframe')!
+    first.dispatchEvent(new Event('load'))
+    expect(frame.getSnapshot().address).toBe('requested')
+
+    // The same element, adopted by the other window's document.
+    const other = document.body.appendChild(document.createElement('iframe')).contentDocument!
+    other.body.append(viewport)
+    first.dispatchEvent(new Event('load'))
+    const next = viewport.querySelector('iframe')!
+    expect(next).not.toBe(first)
+    next.dispatchEvent(new Event('load'))
+    expect(frame.getSnapshot()).toMatchObject({ address: 'requested', loading: false })
+    document.body.replaceChildren()
+  })
 })
 
 describe('IframeImpl', () => {

@@ -3,7 +3,7 @@ description: "Clock port for time-driven code and IANA time-zone validation for 
 kind: "package-library"
 ---
 
-# dsh-util-time
+# orsus-util-time
 
 English | [中文](README.zh.md)
 
@@ -28,7 +28,7 @@ It is a **library, not a service or plugin**: no `ctx`, registers nothing, holds
 
 ### Accept a clock
 
-A consumer that reads time or schedules timers takes `clock: Clock` as an option, defaulting to `systemClock`, and never calls `Date.now()` or the global timers. Tests pass `createFakeClock` from `dsh-agent-loop-testkit`, which implements the same interface and the same rules.
+A consumer that reads time or schedules timers takes `clock: Clock` as an option, defaulting to `systemClock`, and never calls `Date.now()` or the global timers. Tests pass `createFakeClock` from `orsus-agent-loop-testkit`, which implements the same interface and the same rules.
 
 ```ts
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
@@ -66,7 +66,7 @@ import { canonicalClientTimeZone, systemClock } from '@moonweaveai/orsus-util-ti
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the consumer that records a canonical zone on a durable message, from which `dsh-time-context` renders the turn's zone instruction and timestamp; the clock port has no model-visible effect.
+Indirectly, through the consumer that records a canonical zone on a durable message, from which `orsus-time-context` renders the turn's zone instruction and timestamp; the clock port has no model-visible effect.
 
 #### KV Cache effect
 

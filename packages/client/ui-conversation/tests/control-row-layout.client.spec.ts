@@ -51,6 +51,44 @@ describe('composer control row measurement', () => {
     expect(row.hasAttribute('data-model-compact')).toBe(true)
   })
 
+  it('counts a growing draft with its flex basis', () => {
+    const { row, sizes, resize } = fixture()
+    const draft = document.createElement('div')
+    draft.style.flexGrow = '1'
+    draft.style.flexBasis = '100px'
+    // The draft takes whatever the controls leave, so its own width never shows a shortage.
+    draft.getBoundingClientRect = () => new DOMRect(0, 0, Math.max(0, sizes.row - sizes.tools - sizes.trailing), 28)
+    row.append(draft)
+    sizes.row = 540
+    resize()
+    expect(row.hasAttribute('data-model-compact')).toBe(false)
+    sizes.row = 539
+    resize()
+    expect(row.hasAttribute('data-model-compact')).toBe(true)
+  })
+
+  it('does not lay the row out for text in the growing draft, and still measures a control that grows beside it', async () => {
+    const { row, label, sizes, resize } = fixture()
+    const draft = document.createElement('div')
+    draft.style.flexGrow = '1'
+    draft.style.flexBasis = '100px'
+    row.append(draft)
+    sizes.row = 540
+    resize()
+    await Promise.resolve()
+    const measured = vi.fn(() => new DOMRect(0, 0, sizes.row, 36))
+    row.getBoundingClientRect = measured
+    draft.append('A message')
+    await Promise.resolve()
+    draft.replaceChildren()
+    await Promise.resolve()
+    expect(measured).not.toHaveBeenCalled()
+    sizes.trailing = 260
+    label.replaceChildren('An even longer model')
+    await Promise.resolve()
+    expect(row.hasAttribute('data-model-compact')).toBe(true)
+  })
+
   it('remeasures changed text while collapsed without a row resize', async () => {
     const { row, label, sizes } = fixture()
     sizes.trailing = 100

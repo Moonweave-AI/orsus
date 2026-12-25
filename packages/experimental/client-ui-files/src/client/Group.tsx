@@ -4,13 +4,13 @@ import { Button, IconButton, I, ErrorState, ContextMenu, Picker, AgentAvatar, ty
 
 import { useT, type Translate } from './runtime.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ChevronRight, Columns2, Eye, X } from 'lucide-react'
+import { ChevronRight, Columns2, CopyX, Eye, History, Pin, X } from 'lucide-react'
 import { MAX_EDIT, kids, pathOf, type FNode } from './data.ts'
 import { AgentReviewBar, TooLarge } from './Extra.tsx'
 import { CodeEditor, EditorSkeleton, ImageView, LivePreview } from './Editor.tsx'
 import { FolderView } from './FolderView.tsx'
 import { FIcon, isRich } from './parts.tsx'
-import { MAX_GROUPS, discardDraft, isDirty, keepMine, reloadFromDisk, setDraft, textOf, type FsState, type Group, type Tab, type WB } from './store.ts'
+import { MAX_GROUPS, editText, isDirty, keepMine, reloadFromDisk, retryBody, setFsState, textOf, type FsState, type Group, type Tab, type WB } from './store.ts'
 
 export type Phase = 'ok' | 'loading' | 'error'
 /** Workbench actions the page gives to every editor group. */
@@ -18,6 +18,8 @@ export interface Bench {
   wb: WB
   s: FsState
   phase: Phase
+  /** True while the surface already shows its view-only bar, so the editor adds no second view-only note. */
+  viewOnlySaid?: boolean
   leaving: Set<string>
   focus(gid: string): void
   activate(gid: string, key: string): void
@@ -38,7 +40,7 @@ export interface Bench {
   compare(id: string): void
   review(id: string): void
   upload(dir: string | null): void
-  stopAgent: () => void
+  stopAgent: (file: string) => void
   retry: () => void
 }
 
@@ -49,7 +51,15 @@ const labelOf = (s: FsState, tab: Tab, t: Translate) => {
 
 function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
   const t = useT(); const { s } = b; const ref = useRef<HTMLDivElement>(null); const seen = useRef(new Set(g.tabs.map(x => x.key)))
-  useEffect(() => { ref.current?.querySelector(`[data-key="${CSS.escape(g.active ?? '')}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }, [g.active, g.tabs.length])
+  useEffect(() => {
+    const strip = ref.current!
+    const reveal = () => { strip.querySelector(`[data-key="${CSS.escape(g.active ?? '')}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }
+    reveal()
+    // A neighbouring group that opens or grows narrows this strip without changing its tabs.
+    const width = new ResizeObserver(reveal)
+    width.observe(strip)
+    return () => { width.disconnect() }
+  }, [g.active, g.tabs.length])
   useEffect(() => { g.tabs.forEach(x => seen.current.add(x.key)) })
   const lefts = useRef(new Map<string, number>())
   useLayoutEffect(() => {
@@ -67,11 +77,12 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
       { id: 'others', label: t('closeOthers'), disabled: g.tabs.length < 2, onSelect: () => b.close(g.id, g.tabs.filter(x => x.key !== tab.key).map(x => x.key)) },
       { id: 'right', label: t('closeToTheRight'), disabled: i === g.tabs.length - 1, onSelect: () => b.close(g.id, g.tabs.slice(i + 1).map(x => x.key)) },
       { id: 'saved', label: t('closeSaved'), onSelect: () => b.close(g.id, g.tabs.filter(x => x.kind !== 'file' || !isDirty(s, x.ref)).map(x => x.key)) },
-      { id: 'all', label: t('closeAll'), onSelect: () => b.close(g.id, g.tabs.map(x => x.key)) },
+      { id: 'all', label: t('closeAll'), icon: CopyX, onSelect: () => b.close(g.id, g.tabs.map(x => x.key)) },
       { type: 'sep' },
-      { id: 'keepOpen', label: t('keepOpen'), disabled: !tab.tmp, onSelect: () => b.pin(g.id, tab.key) },
-      { id: 'split', label: t('splitRight'), shortcut: '⌘\\', disabled: !canSplit, onSelect: () => b.split(g.id, tab.key) },
+      { id: 'keepOpen', label: t('keepOpen'), icon: Pin, disabled: !tab.tmp, onSelect: () => b.pin(g.id, tab.key) },
+      { id: 'split', label: t('splitRight'), shortcut: '⌘⌥\\', disabled: !canSplit, onSelect: () => b.split(g.id, tab.key) },
       { type: 'sep' },
+      ...(tab.kind === 'file' ? [{ id: 'versions', label: t('versions'), icon: History, onSelect: () => setFsState({ dlg: { kind: 'versions', id: tab.ref } }) } as MenuEntry] : []),
       { id: 'reveal', label: t('revealInSidebar'), onSelect: () => b.reveal(tab.ref) },
       { id: 'copy', label: t('copyPath'), onSelect: () => b.copyPath(tab.ref) },
     ]
@@ -79,7 +90,9 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
   return (
     <div className={k('fl-strip')} data-focus={focused || undefined}>
       <ContextMenu items={menu} width={220}>
-        <div className={k('fl-tabs')} ref={ref} role="tablist" aria-label={t('openFiles')} onWheel={(e) => { if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY }}>
+        <div className={k('fl-tabs')} ref={ref} role="tablist" aria-label={t('openFiles')} onWheel={(e) => { if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY }}
+          // The selected tab overhangs the list by 1px; a vertical scroll to it would hide its top line.
+          onScroll={(e) => { e.currentTarget.scrollTop = 0 }}>
           {g.tabs.map((tab) => {
             const f = s.fs.find(x => x.id === tab.ref); const dirty = tab.kind === 'file' && isDirty(s, tab.ref); const agent = tab.kind === 'file' && s.agent?.file === tab.ref ? s.agent : null
             const lk = `${g.id}:${tab.key}`; const name = labelOf(s, tab, t)
@@ -103,8 +116,9 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
         </div>
       </ContextMenu>
       <div className={k('fl-strip-act')}>
-        {activeFile && isRich(activeFile) && <IconButton size="xs" icon={Eye} label={t('openPreviewToTheSide')} kbd="⌘⌥P" onClick={() => b.previewSide(g.id, activeFile.id)} />}
-        <IconButton size="xs" icon={Columns2} label={t('splitRight')} kbd="⌘\" disabled={!activeTab || !canSplit} onClick={() => activeTab && b.split(g.id, activeTab.key)} />
+        {activeFile && <IconButton icon={History} label={t('versions')} onClick={() => setFsState({ dlg: { kind: 'versions', id: activeFile.id } })} />}
+        {activeFile && isRich(activeFile) && <IconButton icon={Eye} label={t('openPreviewToTheSide')} kbd="⌘⌥P" onClick={() => b.previewSide(g.id, activeFile.id)} />}
+        <IconButton icon={Columns2} label={t('splitRight')} kbd="⌘⌥\" disabled={!activeTab || !canSplit} onClick={() => activeTab && b.split(g.id, activeTab.key)} />
       </div>
     </div>
   )
@@ -115,15 +129,18 @@ function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   const chain = tab.kind === 'dir' ? pathOf(s.fs, tab.ref || null) : pathOf(s.fs, tab.ref)
   const sep = <I icon={ChevronRight} size={12} />
   if (tab.kind === 'dir') {
+    // The root folder view needs no trail; its tab already names it.
+    if (chain.length === 0) return null
     return (
       <nav className={k('fl-bc')} aria-label={t('breadcrumb')}>
-        <button className={k('fl-bc-b')} data-cur={!tab.ref || undefined} onClick={() => b.replaceDir(g.id, tab.key, '')}>{t('files')}</button>
-        {chain.map((c, i) => <span key={c.id} className={k('row')}>{sep}<button className={k('fl-bc-b')} data-cur={i === chain.length - 1 || undefined} onClick={() => b.replaceDir(g.id, tab.key, c.id)}>{c.name}</button></span>)}
+        <Button variant="ghost" size="xs" className={k('fl-bc-b')} data-cur={!tab.ref || undefined} onClick={() => b.replaceDir(g.id, tab.key, '')}>{t('files')}</Button>
+        {chain.map((c, i) => <span key={c.id} className={k('row')}>{sep}<Button variant="ghost" size="xs" className={k('fl-bc-b')} data-cur={i === chain.length - 1 || undefined} onClick={() => b.replaceDir(g.id, tab.key, c.id)}>{c.name}</Button></span>)}
       </nav>
     )
   }
   const pick = (id: string) => { const f = s.fs.find(x => x.id === id)!; if (f.kind === 'folder') b.openDir(f.id, g.id); else b.openFile(f.id, false, g.id) }
-  if (chain.length === 0) return null
+  // A root file's tab already names it.
+  if (chain.length < 2) return null
   return (
     <nav className={k('fl-bc')} aria-label={t('breadcrumb')}>
       {chain.map((c, i) => {
@@ -131,7 +148,7 @@ function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
         return (
           <span key={c.id} className={k('row')}>{i > 0 && sep}
             <Picker<string> value={[c.id]} onChange={([id]) => id && pick(id)} options={sibs} searchable={sibs.length > 8} width={220} ariaLabel={c.name}
-              trigger={({ ref, onClick, open }) => <button ref={ref} className={k('fl-bc-b')} data-cur={i === chain.length - 1 || undefined} aria-haspopup="listbox" aria-expanded={open} onClick={onClick}>{i === chain.length - 1 && <FIcon file={c} pv={tab.kind === 'pv'} size={13} />}{c.name}</button>} />
+              trigger={({ ref, onClick, open }) => <Button variant="ghost" size="xs" ref={ref} className={k('fl-bc-b')} data-cur={i === chain.length - 1 || undefined} aria-haspopup="listbox" aria-expanded={open} onClick={onClick}>{i === chain.length - 1 && <FIcon file={c} pv={tab.kind === 'pv'} size={14} />}<span className={k('trunc')}>{c.name}</span></Button>} />
           </span>
         )
       })}
@@ -146,21 +163,26 @@ function Body({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   if (tab.kind === 'dir') return <FolderView s={s} dir={tab.ref || null} phase={b.phase} onOpenFile={id => b.openFile(id, true, g.id)} onEnter={id => b.replaceDir(g.id, tab.key, id)} onRetry={b.retry} onUpload={() => b.upload(tab.ref || null)} />
   if (!f) return null
   const text = textOf(s, f.id)
-  const waiting = f.kind !== 'image' && f.kind !== 'folder' && f.size <= MAX_EDIT && !s.loaded.has(f.id)
-  if (tab.kind === 'pv') return b.phase === 'loading' || waiting ? <EditorSkeleton /> : <LivePreview file={f} text={text} />
+  const readErr = s.readErrors[f.id]
+  const waiting = f.kind !== 'image' && f.kind !== 'folder' && f.size <= MAX_EDIT && !s.loaded.has(f.id) && readErr === undefined
+  const onRetryRead = () => { if (readErr !== undefined) retryBody(f.id); else b.retry() }
+  if (tab.kind === 'pv') {
+    if (b.phase === 'loading' || waiting) return <EditorSkeleton />
+    if (b.phase === 'error' || readErr !== undefined) return <div className={k('fl-center')}><ErrorState compact title={t('cannotRead', { name: f.name })} desc={readErr ?? t('theFileServiceDidNot2')} onRetry={onRetryRead} retryLabel={t('retry')} /></div>
+    return <LivePreview file={f} text={text} />
+  }
   if (b.phase === 'loading' || waiting) return <EditorSkeleton />
-  if (b.phase === 'error') return <div className={k('fl-center')}><ErrorState title={t('cannotRead', { name: f.name })} desc={t('theFileServiceDidNot2')} onRetry={b.retry} retryLabel={t('retry')} /></div>
+  if (b.phase === 'error' || readErr !== undefined) return <div className={k('fl-center')}><ErrorState compact title={t('cannotRead', { name: f.name })} desc={readErr ?? t('theFileServiceDidNot2')} onRetry={onRetryRead} retryLabel={t('retry')} /></div>
   if (f.kind === 'image') return <ImageView file={f} />
   if (f.size > MAX_EDIT || f.body === undefined) return <TooLarge f={f} />
-  const agent = s.agent?.file === f.id ? s.agent : null; const changed = s.disk[f.id] != null; const ro = s.role === 'viewer'; const by = s.diskBy[f.id]
+  const agent = s.agent?.file === f.id ? s.agent : null; const changed = s.disk[f.id] != null; const ro = s.role === 'viewer' && !s.writable.includes(f.id); const by = s.diskBy[f.id]
   return (
     <>
-      {agent && <Note><AgentAvatar agentId={agent.id} name={agent.name} size={16} live presence={false} /><span className={k('grow trunc')}>{t('isEditing2', { name: agent.name })}<span className={k('c3')}> · {t('allowedByWorkspacePolicyYou')}</span></span><Button size="xs" variant="ghost" onClick={b.stopAgent}>{t('stop')}</Button></Note>}
-      {changed && !agent && <Note tone="warning"><span className={k('grow trunc')}>{by ? t('changedOnDiskByYou', { name: by.name }) : t('changedOnDisk')}</span><Button size="xs" variant="ghost" onClick={() => b.compare(f.id)}>{t('compare2')}</Button><Button size="xs" variant="ghost" onClick={() => keepMine(f.id)}>{t('keepMine')}</Button><Button size="xs" variant="ghost" onClick={() => reloadFromDisk(f.id)}>{t('reload')}</Button></Note>}
-      {ro && <Note><span className={k('grow trunc')}>{t('youCanViewThisFile')}</span><Button size="xs" variant="ghost" onClick={() => b.copyPath(f.id)}>{t('copyPath')}</Button></Note>}
-      {s.offline && !ro && <Note tone="warning"><span className={k('grow trunc')}>{t('offlineChangesStayAsDrafts2')}</span></Note>}
+      {agent && <Note><AgentAvatar agentId={agent.id} name={agent.name} size={16} live presence={false} /><span className={k('grow trunc')}>{t('isEditing2', { name: agent.name })}<span className={k('c3')}> · {t('allowedByWorkspacePolicyYou')}</span></span>{agent.stoppable === true && <Button size="xs" variant="ghost" onClick={() => b.stopAgent(f.id)}>{t('stop')}</Button>}</Note>}
+      {changed && !agent && <Note tone="warning"><span className={k('grow trunc')}>{by ? t('changedOnDiskByYou', { name: by.name }) : t('changedOnDisk')}</span><Button size="xs" variant="ghost" onClick={() => b.compare(f.id)}>{t('compare2')}</Button><Button size="xs" variant="ghost" onClick={() => keepMine(f.id)}>{t('keepMine')}</Button><Button size="xs" variant="secondary" onClick={() => reloadFromDisk(f.id)}>{t('reload')}</Button></Note>}
+      {ro && !b.viewOnlySaid && <Note><span className={k('grow trunc')}>{t('youCanViewThisFile')}</span><Button size="xs" variant="ghost" onClick={() => b.copyPath(f.id)}>{t('copyPath')}</Button></Note>}
       <AgentReviewBar s={s} file={f.id} onReview={() => b.review(f.id)} />
-      <CodeEditor key={f.id} file={f} text={text} readOnly={ro} jumpLine={b.jump && b.jump.file === f.id ? b.jump : undefined} onChange={(v) => { if (tab.tmp) b.pin(g.id, tab.key); if (v === f.body) discardDraft(f.id); else setDraft(f.id, v) }} onCursor={p => b.setCursor(f.id, p)} label={t('edit') + f.name} />
+      <CodeEditor key={f.id} file={f} text={text} readOnly={ro} jumpLine={b.jump && b.jump.file === f.id ? b.jump : undefined} onChange={(v) => { if (tab.tmp) b.pin(g.id, tab.key); editText(f.id, v, f.body) }} onCursor={p => b.setCursor(f.id, p)} label={t('edit') + f.name} />
     </>
   )
 }

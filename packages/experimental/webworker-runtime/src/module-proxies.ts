@@ -53,6 +53,7 @@ export const MODULE_PROXIES: Record<string, string> = {
   'node:perf_hooks': './node/builtin_modules/implemented/perf_hooks.ts',
   'node:tty': './node/builtin_modules/implemented/tty.ts',
   'tty': './node/builtin_modules/implemented/tty.ts',
+  'node:sea': './node/builtin_modules/implemented/sea.ts',
   // Real zstd codec: session-log appends compress on every write.
   'node:zlib': './node/builtin_modules/implemented/zlib.ts',
   // The worker's own process layer: `bash -c` and the command table run against
@@ -63,12 +64,14 @@ export const MODULE_PROXIES: Record<string, string> = {
   'node:dns/promises': './node/builtin_modules/mock/dns/promises.ts',
   'dns/promises': './node/builtin_modules/mock/dns/promises.ts',
   'node:net': './node/builtin_modules/mock/net.ts',
+  'node:readline': './node/builtin_modules/mock/readline.ts',
+  'node:tls': './node/builtin_modules/mock/tls.ts',
   'node:stream': './node/builtin_modules/implemented/stream.ts',
   'node:stream/promises': './node/builtin_modules/implemented/stream/promises.ts',
   'stream/promises': './node/builtin_modules/implemented/stream/promises.ts',
   'node:vm': './node/builtin_modules/mock/vm.ts',
   'node:worker_threads': './node/builtin_modules/mock/worker_threads.ts',
-  'node:sqlite': './node/builtin_modules/mock/sqlite.ts',
+  'node:sqlite': './node/builtin_modules/implemented/sqlite.ts',
   // External npm replacements, named after the package each stands in for.
   '@deepseek-ai/libreoffice-kit': './node/external_packages/libreoffice-kit.ts',
   '@moonweaveai/node-addon-system/flock': './node/external_packages/node-addon-system-flock.ts',
@@ -77,6 +80,7 @@ export const MODULE_PROXIES: Record<string, string> = {
   'node-pty': './node/external_packages/node-pty.ts',
   'execa': './node/external_packages/execa.ts',
   'got': './node/external_packages/got.ts',
+  'pg': './node/external_packages/pg.ts',
   '@vscode/ripgrep': './node/external_packages/ripgrep.ts',
   '@earendil-works/pi-ai': './node/external_packages/pi-ai.ts',
   // Node internal modules for callers without `--expose-internals`.

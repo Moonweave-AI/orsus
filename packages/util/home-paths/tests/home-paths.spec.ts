@@ -27,20 +27,15 @@ import {
   orsusHomePath,
   defaultAgentsHome,
   defaultOrsusHome,
-  defaultDshHome,
-  dshBackupsPath,
-  dshCachePath,
-  dshHomeDisplay,
-  dshHomePath,
   expandHomePath,
   hasOrsusUserData,
   isPathInsideDirectory,
   legacyCantiluneHome,
   legacyDshHome,
   mergeLegacyHomeIntoOrsusHome,
+  mergeLegacyHomeOnce,
   resolveAgentsHome,
   resolveOrsusHome,
-  resolveDshHome,
 } from '@moonweaveai/orsus-home-paths'
 
 const isolatedHome = await mkdtemp(join(tmpdir(), 'orsus-home-paths-'))
@@ -49,9 +44,9 @@ beforeEach(() => {
   vi.stubEnv('HOME', isolatedHome)
   if (process.platform === 'win32') vi.stubEnv('USERPROFILE', isolatedHome)
   vi.stubEnv('ORSUS_HOME', undefined)
-  vi.stubEnv('ORSUS_HOME', undefined)
+  vi.stubEnv('DSH_HOME', undefined)
   vi.stubEnv('ORSUS_AGENTS_HOME', undefined)
-  vi.stubEnv('ORSUS_AGENTS_HOME', undefined)
+  vi.stubEnv('DSH_AGENTS_HOME', undefined)
 })
 
 afterEach(() => {
@@ -62,7 +57,7 @@ afterAll(async () => {
   await rm(isolatedHome, { recursive: true, force: true })
 })
 
-describe('orsus / dsh path helpers', () => {
+describe('Orsus path helpers', () => {
   it('owns the shared default home constants and compatibility aliases', () => {
     expect(ORSUS_HOME_DIR_NAME).toBe('.orsus')
     expect(LEGACY_ORSUS_HOME_DIR_NAME).toBe('.dsh')
@@ -74,14 +69,9 @@ describe('orsus / dsh path helpers', () => {
     expect(AGENTS_HOME_ENV).toBe('ORSUS_AGENTS_HOME')
     expect(LEGACY_AGENTS_HOME_ENV).toBe('DSH_AGENTS_HOME')
     expect(defaultOrsusHome()).toBe(join(homedir(), '.orsus'))
-    expect(defaultDshHome()).toBe(join(homedir(), '.orsus'))
     expect(legacyDshHome()).toBe(join(homedir(), '.dsh'))
     expect(defaultOrsusHome('/custom-home')).toBe(join('/custom-home', '.orsus'))
     expect(legacyDshHome('/custom-home')).toBe(join('/custom-home', '.dsh'))
-    expect(resolveOrsusHome).toBe(resolveDshHome)
-    expect(orsusHomePath).toBe(dshHomePath)
-    expect(orsusCachePath).toBe(dshCachePath)
-    expect(orsusHomeDisplay).toBe(dshHomeDisplay)
   })
 
   it('expands tilde paths without changing non-tilde paths', () => {
@@ -96,19 +86,19 @@ describe('orsus / dsh path helpers', () => {
     const orsusEnvHome = join(homedir(), 'env-orsus')
     const dshEnvHome = join(homedir(), 'env-dsh')
 
-    expect(resolveDshHome('/tmp/explicit-home', { ORSUS_HOME: '~/env-orsus', DSH_HOME: '~/env-dsh' }))
+    expect(resolveOrsusHome('/tmp/explicit-home', { ORSUS_HOME: '~/env-orsus', DSH_HOME: '~/env-dsh' }))
       .toBe(resolve('/tmp/explicit-home'))
-    expect(resolveDshHome(undefined, { ORSUS_HOME: '~/env-orsus', DSH_HOME: '~/env-dsh' }))
+    expect(resolveOrsusHome(undefined, { ORSUS_HOME: '~/env-orsus', DSH_HOME: '~/env-dsh' }))
       .toBe(orsusEnvHome)
-    expect(resolveDshHome(undefined, { ORSUS_HOME: '  ', DSH_HOME: '~/env-dsh' }))
+    expect(resolveOrsusHome(undefined, { ORSUS_HOME: '  ', DSH_HOME: '~/env-dsh' }))
       .toBe(dshEnvHome)
-    expect(resolveDshHome(undefined, { DSH_HOME: '~/env-dsh' })).toBe(dshEnvHome)
-    expect(resolveDshHome(undefined, {})).toBe(resolve(defaultOrsusHome()))
+    expect(resolveOrsusHome(undefined, { DSH_HOME: '~/env-dsh' })).toBe(dshEnvHome)
+    expect(resolveOrsusHome(undefined, {})).toBe(resolve(defaultOrsusHome()))
   })
 
   it('treats empty or whitespace-only ORSUS_HOME and DSH_HOME as unset', () => {
-    expect(resolveDshHome(undefined, { ORSUS_HOME: '', DSH_HOME: '' })).toBe(resolve(defaultOrsusHome()))
-    expect(resolveDshHome(undefined, { ORSUS_HOME: '   ', DSH_HOME: '   ' })).toBe(resolve(defaultOrsusHome()))
+    expect(resolveOrsusHome(undefined, { ORSUS_HOME: '', DSH_HOME: '' })).toBe(resolve(defaultOrsusHome()))
+    expect(resolveOrsusHome(undefined, { ORSUS_HOME: '   ', DSH_HOME: '   ' })).toBe(resolve(defaultOrsusHome()))
   })
 
   it('falls back from ~/.orsus to ~/.dsh only when ~/.orsus is absent and ~/.dsh exists', async () => {
@@ -116,19 +106,19 @@ describe('orsus / dsh path helpers', () => {
     const envWithHome = process.platform === 'win32' ? { USERPROFILE: tempOsHome } : { HOME: tempOsHome }
     try {
       // 1. Neither exists -> .orsus
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.orsus')))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.orsus')))
 
       // 2. Only .dsh exists -> .dsh
       await mkdir(join(tempOsHome, '.dsh'))
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.dsh')))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.dsh')))
 
       // 3. Both exist -> .orsus
       await mkdir(join(tempOsHome, '.orsus'))
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.orsus')))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.orsus')))
 
       // 4. Only .orsus exists -> .orsus
       await rm(join(tempOsHome, '.dsh'), { recursive: true, force: true })
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.orsus')))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(join(tempOsHome, '.orsus')))
     } finally {
       await rm(tempOsHome, { recursive: true, force: true })
     }
@@ -136,19 +126,18 @@ describe('orsus / dsh path helpers', () => {
 
   it('joins child segments onto the resolved home', () => {
     vi.stubEnv('ORSUS_HOME', '~/env-orsus')
-    expect(dshHomePath()).toBe(join(homedir(), 'env-orsus'))
+    expect(orsusHomePath()).toBe(join(homedir(), 'env-orsus'))
     expect(orsusHomePath('storages', 'cache')).toBe(join(homedir(), 'env-orsus', 'storages', 'cache'))
   })
 
   it('labels a resolved home by whether it is the default, legacy, or custom root', () => {
-    expect(dshHomeDisplay(resolve(defaultOrsusHome()))).toBe('~/.orsus')
-    expect(dshHomeDisplay(resolve(legacyDshHome()))).toBe('~/.dsh')
-    expect(dshHomeDisplay(resolve(legacyCantiluneHome()))).toBe('~/.cantilune')
-    expect(dshHomeDisplay('/some/other/root')).toBe('$ORSUS_HOME')
+    expect(orsusHomeDisplay(resolve(defaultOrsusHome()))).toBe('~/.orsus')
+    expect(orsusHomeDisplay(resolve(legacyDshHome()))).toBe('~/.dsh')
+    expect(orsusHomeDisplay(resolve(legacyCantiluneHome()))).toBe('~/.cantilune')
+    expect(orsusHomeDisplay('/some/other/root')).toBe('$ORSUS_HOME')
     expect(LEGACY_CANTILUNE_HOME_DIR_NAME).toBe('.cantilune')
     expect(LEGACY_CANTILUNE_HOME_DISPLAY).toBe('~/.cantilune')
     expect(ORSUS_USER_DATA_DIR_NAMES).toContain('backups')
-    expect(orsusBackupsPath).toBe(dshBackupsPath)
   })
 
   it('prevents an empty or stub ~/.orsus from orphaning populated ~/.dsh or ~/.cantilune', async () => {
@@ -170,19 +159,19 @@ describe('orsus / dsh path helpers', () => {
 
       expect(hasOrsusUserData(orsusDir)).toBe(false)
       expect(hasOrsusUserData(cantiluneDir)).toBe(true)
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(cantiluneDir))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(cantiluneDir))
 
       // Empty .orsus + populated .dsh + populated .cantilune -> prefers .dsh over .cantilune
       await mkdir(join(dshDir, 'sessions'), { recursive: true })
       await writeFile(join(dshDir, 'sessions', 'session-1.jsonl'), '{}\n')
       expect(hasOrsusUserData(dshDir)).toBe(true)
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(dshDir))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(dshDir))
 
       // Populated .orsus takes priority over both legacy homes
       await mkdir(join(orsusDir, 'memory'), { recursive: true })
       await writeFile(join(orsusDir, 'memory', 'memory.sqlite'), 'mem-data')
       expect(hasOrsusUserData(orsusDir)).toBe(true)
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(orsusDir))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(orsusDir))
     } finally {
       await rm(tempOsHome, { recursive: true, force: true })
     }
@@ -195,7 +184,7 @@ describe('orsus / dsh path helpers', () => {
       const cantiluneDir = join(tempOsHome, '.cantilune')
       await mkdir(cantiluneDir, { recursive: true })
       expect(hasOrsusUserData(cantiluneDir)).toBe(false)
-      expect(resolveDshHome(undefined, envWithHome)).toBe(resolve(cantiluneDir))
+      expect(resolveOrsusHome(undefined, envWithHome)).toBe(resolve(cantiluneDir))
 
       await writeFile(join(cantiluneDir, 'cordis.yml'), 'plugins: []\n')
       expect(hasOrsusUserData(cantiluneDir)).toBe(true)
@@ -211,17 +200,17 @@ describe('orsus / dsh path helpers', () => {
 
   it('resolves backups paths and enforces user-data separation from immutable runtime', () => {
     vi.stubEnv('ORSUS_HOME', '~/env-orsus')
-    expect(dshBackupsPath()).toBe(join(homedir(), 'env-orsus', 'backups'))
-    expect(dshBackupsPath('pre-update-1')).toBe(join(homedir(), 'env-orsus', 'backups', 'pre-update-1'))
-    expect(orsusBackupsPath({ dshHome: '~/explicit-orsus' }, 'manifest.json'))
+    expect(orsusBackupsPath()).toBe(join(homedir(), 'env-orsus', 'backups'))
+    expect(orsusBackupsPath('pre-update-1')).toBe(join(homedir(), 'env-orsus', 'backups', 'pre-update-1'))
+    expect(orsusBackupsPath({ orsusHome: '~/explicit-orsus' }, 'manifest.json'))
       .toBe(join(homedir(), 'explicit-orsus', 'backups', 'manifest.json'))
 
-    expect(isPathInsideDirectory('/opt/orsus/resources/dsh/data', '/opt/orsus/resources/dsh')).toBe(true)
-    expect(isPathInsideDirectory('/opt/orsus/resources/dsh', '/opt/orsus/resources/dsh')).toBe(true)
-    expect(isPathInsideDirectory('/Users/alice/.orsus', '/opt/orsus/resources/dsh')).toBe(false)
-    expect(() =>{  assertUserDataDecoupledFromRuntime('/opt/orsus/resources/dsh/user-data', '/opt/orsus/resources/dsh') })
+    expect(isPathInsideDirectory('/opt/orsus/resources/orsus/data', '/opt/orsus/resources/orsus')).toBe(true)
+    expect(isPathInsideDirectory('/opt/orsus/resources/orsus', '/opt/orsus/resources/orsus')).toBe(true)
+    expect(isPathInsideDirectory('/Users/alice/.orsus', '/opt/orsus/resources/orsus')).toBe(false)
+    expect(() =>{  assertUserDataDecoupledFromRuntime('/opt/orsus/resources/orsus/user-data', '/opt/orsus/resources/orsus') })
       .toThrow(/must stay outside immutable runtime/u)
-    expect(() =>{  assertUserDataDecoupledFromRuntime('/Users/alice/.orsus', '/opt/orsus/resources/dsh') }).not.toThrow()
+    expect(() =>{  assertUserDataDecoupledFromRuntime('/Users/alice/.orsus', '/opt/orsus/resources/orsus') }).not.toThrow()
   })
 
   it('owns the shared default agents home directory name', () => {
@@ -265,20 +254,20 @@ describe('orsus / dsh path helpers', () => {
   ] as const)('resolves cache paths with ORSUS_HOME=%j', (home, expectedHome) => {
     vi.stubEnv('ORSUS_HOME', home)
     const expected = expectedHome()
-    expect(dshCachePath()).toBe(join(expected, 'cache'))
-    expect(dshCachePath('models', 'index.json')).toBe(join(expected, 'cache', 'models', 'index.json'))
+    expect(orsusCachePath()).toBe(join(expected, 'cache'))
+    expect(orsusCachePath('models', 'index.json')).toBe(join(expected, 'cache', 'models', 'index.json'))
   })
 
   it('resolves configured cache homes before the environment', () => {
     vi.stubEnv('ORSUS_HOME', '~/env-orsus')
-    expect(dshCachePath({ dshHome: '~/explicit-dsh' })).toBe(join(homedir(), 'explicit-dsh', 'cache'))
-    expect(dshCachePath({ dshHome: './explicit-dsh' }, 'attachments', 'request-images'))
-      .toBe(resolve('./explicit-dsh/cache/attachments/request-images'))
+    expect(orsusCachePath({ orsusHome: '~/explicit-home' })).toBe(join(homedir(), 'explicit-home', 'cache'))
+    expect(orsusCachePath({ orsusHome: './explicit-home' }, 'attachments', 'request-images'))
+      .toBe(resolve('./explicit-home/cache/attachments/request-images'))
     expect(orsusCachePath({}, 'attachments')).toBe(join(homedir(), 'env-orsus', 'cache', 'attachments'))
   })
 
   it('canonicalizes a watcher ancestor while preserving a missing suffix', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-watch-path-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-watch-path-'))
     const target = join(root, 'target')
     const alias = join(root, 'alias')
     try {
@@ -358,6 +347,28 @@ describe('orsus / dsh path helpers', () => {
       expect(second.merged).toBe(false)
       expect(second.copiedFiles).toEqual([])
       expect(second.skippedFiles.length).toBeGreaterThanOrEqual(first.copiedFiles.length)
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('merges a legacy home once, so a skill deleted afterwards stays deleted', async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'orsus-legacy-once-'))
+    try {
+      const orsusDir = join(tempRoot, '.orsus')
+      const legacyDir = join(tempRoot, '.dsh')
+      await mkdir(orsusDir)
+      await mkdir(join(legacyDir, 'skills', 'writer'), { recursive: true })
+      await writeFile(join(legacyDir, 'skills', 'writer', 'SKILL.md'), '# Writer\n')
+      expect((await mergeLegacyHomeOnce(orsusDir, legacyDir)).copiedFiles).toEqual(['skills/writer/SKILL.md'])
+      await rm(join(orsusDir, 'skills', 'writer'), { recursive: true })
+      expect(await mergeLegacyHomeOnce(orsusDir, legacyDir)).toEqual({ merged: false, copiedFiles: [], skippedFiles: [] })
+      expect(existsSync(join(orsusDir, 'skills', 'writer'))).toBe(false)
+      // Another legacy home has its own marker.
+      const older = join(tempRoot, '.cantilune')
+      await mkdir(join(older, 'skills', 'reader'), { recursive: true })
+      await writeFile(join(older, 'skills', 'reader', 'SKILL.md'), '# Reader\n')
+      expect((await mergeLegacyHomeOnce(orsusDir, older)).copiedFiles).toEqual(['skills/reader/SKILL.md'])
     } finally {
       await rm(tempRoot, { recursive: true, force: true })
     }

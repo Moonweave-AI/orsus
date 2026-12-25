@@ -146,7 +146,7 @@ export function citationSnippets(blocks: readonly ContentBlock[]): Map<string, s
 }
 
 /**
- * Map a Orsus Anthropic Messages response to a normalized search result. Walks
+ * Map an Orsus Anthropic Messages response to a normalized search result. Walks
  * `web_search_tool_result` blocks for citeable `web_search_result` items, joins each to its
  * citation excerpt as `snippet`, and dedupes by `url` (a `max_uses > 1` request can surface
  * the same URL across searches). The web service owns the final `maxResults` truncation, so
@@ -189,7 +189,7 @@ export function mapAnthropicResponse(response: AnthropicResponse): WebSearchResu
 
 /** Authentication headers for one search, tagged by the credential that produced them. */
 interface SearchAuth {
-  /** `account` for a Orsus account token, `api-key` for an API key. */
+  /** `account` for an Orsus account token, `api-key` for an API key. */
   readonly kind: 'account' | 'api-key'
   /** Headers carrying the credential. */
   readonly headers: Readonly<Record<string, string>>
@@ -338,7 +338,7 @@ export class OrsusSearchProvider implements WebSearchProvider {
     throw new WebError(
       `Orsus search has no API key for "${ref}"; store it through the credentials service`
       + ' (the web Models page writes it), export it in the launching environment, or set a literal'
-      + ' "apiKey" in the web-search-orsus config; a conversation using a Orsus Account model'
+      + ' "apiKey" in the web-search-orsus config; a conversation using an Orsus Account model'
       + ' searches with the account sign-in instead',
       'WEB_PROVIDER_CREDENTIAL_MISSING',
     )

@@ -6,6 +6,7 @@ import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   apply, assertBusConfig, billableTokens, Config, frameEnvelope, memberKey, watchSessionEvent,
 } from '../src/index.ts'
+import { inboxWords } from '../src/frame.ts'
 import { busEnvelopeSchema, busThreadSchema } from '../src/schema.ts'
 import { CircleId, EnvelopeId, ThreadId, type AgentBusService, type BusEnvelope } from '../src/types.ts'
 import { sessionOf, setup } from './harness.ts'
@@ -68,6 +69,13 @@ describe('agent bus', () => {
     expect(() => { assertBusConfig({ maxHop: 1, perThreadTokenBudget: 0, perPairMessagesPerHour: 1 }) }).toThrow(/perThreadTokenBudget/)
     expect(() => { assertBusConfig({ maxHop: 1, perThreadTokenBudget: 1, perPairMessagesPerHour: 0 }) }).toThrow(/perPairMessagesPerHour/)
     expect(() => { assertBusConfig({ maxHop: 1, perThreadTokenBudget: 1, perPairMessagesPerHour: 1 }) }).not.toThrow()
+  })
+
+  it('titles the Inbox item of a person with the first line and keeps the rest in the body', () => {
+    expect(inboxWords({ content: ' hello\u202e ', refs: [] })).toEqual({ title: 'hello', body: '' })
+    expect(inboxWords({ content: 'first\nsecond', refs: [] })).toEqual({ title: 'first', body: 'first\nsecond' })
+    const long = 'x'.repeat(200)
+    expect(inboxWords({ content: long, refs: [] })).toEqual({ title: `${'x'.repeat(119)}…`, body: long })
   })
 
   it('frames sender, act, thread, and references on one line each', () => {
@@ -145,7 +153,7 @@ describe('agent bus', () => {
     })
     expect(receipt.disposition).toBe('delivered')
     expect(receipt.envelope.hop).toBe(0)
-    expect(harness.inbox[0]).toMatchObject({ kind: 'mention', to: ['owner-ada'], title: 'Bus request' })
+    expect(harness.inbox[0]).toMatchObject({ kind: 'mention', to: ['owner-ada'], title: 'please review', body: 'Due: 2026-11-13T00:00:00.000Z\n\nRefers to: page page-1' })
     expect(harness.followups).toHaveLength(0)
     const toAgent = await harness.bus.send(harness.agentA, {
       to: harness.agentB, act: 'request', content: 'take this', threadId: thread.id,
@@ -209,6 +217,23 @@ describe('agent bus', () => {
     expect(Math.max(...stored.map(envelope => envelope.hop))).toBeLessThan(6)
   })
 
+  it('extends the hop limit only for the threads a registered source answers for', async () => {
+    const harness = await setup({ config: { maxHop: 1 }, directory: true })
+    harness.coordinator = harness.human
+    const chosen = await harness.bus.openThread(harness.agentA, {
+      topic: 'chosen', participants: [harness.agentA, harness.agentB, harness.agentC], budgetRef: 'budget',
+    })
+    const dispose = harness.bus.registerHopLimit(thread => thread.id === chosen.id ? 2 : undefined)
+    const first = await harness.bus.send(harness.agentA, { to: harness.agentB, act: 'handoff', content: 'one', threadId: chosen.id })
+    await cause(harness.bus, sessionOf(harness.agentB.resident), first.envelope)
+    const second = await harness.bus.send(harness.agentB, { to: harness.agentC, act: 'handoff', content: 'two' }, sessionOf(harness.agentB.resident))
+    await cause(harness.bus, sessionOf(harness.agentC.resident), second.envelope, 2)
+    const third = await harness.bus.send(harness.agentC, { to: harness.agentA, act: 'handoff', content: 'three' }, sessionOf(harness.agentC.resident))
+    expect(third.disposition).toBe('delivered')
+    dispose()
+    expect(harness.bus.activity(new Set([chosen.id])).get(chosen.id)?.maxHop).toBe(1)
+  })
+
   it('escalates a long chain to the coordinator, owner, or human starter', async () => {
     const harness = await setup({ config: { maxHop: 1 }, directory: true })
     harness.coordinator = harness.human
@@ -226,7 +251,9 @@ describe('agent bus', () => {
     expect(escalated.target).toEqual(harness.human)
     expect(escalated.envelope.act).toBe('escalate')
     expect(escalated.envelope.hop).toBe(2)
-    expect(harness.inbox.at(-1)).toMatchObject({ kind: 'alert', title: 'Bus escalate' })
+    expect(harness.inbox.at(-1)).toMatchObject({
+      kind: 'alert', title: 'Not delivered: the agents reached the limit of 1 handoffs in this conversation.', body: escalated.envelope.content,
+    })
     expect(harness.bus.thread(thread.id)?.participants).toContainEqual(harness.human)
     await cause(harness.bus, sessionOf(harness.agentA.resident), escalated.envelope, 3)
     expect(harness.bus.triggering(sessionOf(harness.agentA.resident), harness.agentA)).toBeUndefined()

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { createPortal } from 'react-dom'
 import type { JobsSnapshot, JobView, ObservedJob } from '@moonweaveai/orsus-api-job-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import {
+import { Button,
   IconChevronDownOutlineRegular, IconStopFillRegular, MenuSurface, StateDot, TerminalBlock,
   useAnchoredPosition, useDismissOnOutsidePointer,
   type StateDotState, type TerminalBlockLabels,
@@ -275,8 +275,9 @@ function JobItem({ job, view, expanded, now, onToggle, kill, t }: {
           )}
         {kill !== undefined
           ? (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="xs"
               className={
                 kill.state === 'armed'
                   ? `${css.stop} ${css.stopArmed}`
@@ -288,11 +289,11 @@ function JobItem({ job, view, expanded, now, onToggle, kill, t }: {
               title={killTitle}
               onClick={kill.onPress}
             >
-              <IconStopFillRegular size={10} />
+              <IconStopFillRegular size={12} />
               {/* The armed press must be legible without hover: the button
                   widens into a labeled confirm pill instead of a tint only. */}
               {kill.state === 'armed' ? <span className={css.stopLabel}>{t('kill.confirmAction')}</span> : null}
-            </button>
+            </Button>
           )
           : null}
       </div>
@@ -517,9 +518,8 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
 
   return (
     <div ref={rootRef} onKeyDown={onKeyDown}>
-      <button
+      <Button variant="ghost" size="sm"
         ref={triggerRef}
-        type="button"
         className={css.trigger}
         aria-expanded={open}
         aria-label={countLabel}
@@ -535,7 +535,7 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
         {liveRows.length > 0 ? <StateDot state="ongoing" className={css.triggerDot} /> : null}
         <span className={css.count}>{countLabel}</span>
         <IconChevronDownOutlineRegular size={12} className={open ? css.triggerOpen : undefined} />
-      </button>
+      </Button>
       {open
         ? createPortal(
           <MenuSurface ref={menuRef} className={css.menu} style={menuPosition ?? MEASURE_STYLE}>
@@ -547,18 +547,17 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
               {settledRows.length > 0
                 ? (
                   <li className={css.sectionHeader}>
-                    <button
-                      type="button"
+                    <Button variant="ghost" size="xs"
                       className={css.sectionToggle}
                       aria-expanded={settledExpanded}
                       onClick={() => { setSettledOpen(!settledExpanded) }}
                     >
                       <IconChevronDownOutlineRegular size={12} className={settledExpanded ? `${css.sectionChevron} ${css.sectionChevronOpen}` : css.sectionChevron} />
                       {t('section.settledCount', { count: settledRows.length })}
-                    </button>
-                    <button type="button" className={css.sectionClear} onClick={clearSettled}>
+                    </Button>
+                    <Button variant="ghost" size="xs" className={css.sectionClear} onClick={clearSettled}>
                       {t('section.clear')}
-                    </button>
+                    </Button>
                   </li>
                 )
                 : null}

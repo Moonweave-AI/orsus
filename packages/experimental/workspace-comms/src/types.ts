@@ -6,6 +6,8 @@
  * @module @moonweaveai/orsus-experimental-workspace-comms/types
  */
 
+import type { ChatNotice, ChatTraceStep } from '@moonweaveai/orsus-experimental-space-chat/notice'
+import type { ApprovalSource, InboxActivity, InboxRequest, InboxWording } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Section of the Messages rail a group sits in for the viewing member. */
@@ -18,6 +20,14 @@ export interface GroupHandoff {
   readonly to: string
   readonly state: string
   readonly hops: number
+  /** Agent envelopes the thread may hold, its grants included. */
+  readonly cap: number
+  /** Envelopes members added for this thread. */
+  readonly granted: number
+  /** Envelopes a member can still add now; 0 when the button is not offered. */
+  readonly grantable: number
+  /** The deployment's hop limit. */
+  readonly ceiling: number
 }
 
 /** One work Session linked to a group or direct message. */
@@ -59,6 +69,10 @@ export interface GroupWaveStepView {
   readonly status: GroupWaveStatus
   readonly humanPrompt?: string
   readonly dependsOn: readonly string[]
+  /** When work on the step began; absent for a step that has not started. */
+  readonly startedAt?: number
+  /** When the step ended; absent while it is open. */
+  readonly endedAt?: number
 }
 
 /** Active collaboration wave projected onto a `group` entity. */
@@ -68,6 +82,8 @@ export interface GroupActiveWave {
   readonly summary: string
   readonly status: GroupWaveStatus
   readonly steps: readonly GroupWaveStepView[]
+  /** When the wave began. */
+  readonly startedAt?: number
   readonly updatedAt: number
 }
 
@@ -99,11 +115,15 @@ export interface GroupFields {
   /** Person id of the creator. */
   readonly by?: string
   /** Who answers a message that names no agent. */
-  readonly replyMode?: 'lead' | 'mention'
+  readonly replyMode?: 'lead' | 'mention' | 'all'
   /** Handoffs per message before the group freezes the thread. */
   readonly maxHops?: number
   /** Authoritative maximum total members allowed in a group (including creator). */
   readonly maxMembers?: number
+  /** Configured ceiling of {@link maxHops}. */
+  readonly maxHopLimit?: number
+  /** Limit in force for a group without {@link maxHops}. */
+  readonly defaultHopLimit?: number
   /** Person ids of members who left and keep read access. */
   readonly left: readonly string[]
   /** True while a deleted group waits for restore. */
@@ -154,17 +174,8 @@ export interface MessageRun {
   readonly via: 'direct' | 'duty'
 }
 
-/** One persisted execution trace step attached to an Agent's reply message. */
-export interface MessageTraceStep {
-  readonly tool: string
-  readonly summary?: string | undefined
-  readonly entityUris?: readonly string[] | undefined
-  readonly durationMs?: number | undefined
-  readonly collaboratingResidents?: readonly string[] | undefined
-  readonly workSessionId?: string | undefined
-  readonly turnSeq?: number | undefined
-  readonly status?: 'done' | 'error' | undefined
-}
+/** One persisted execution trace step attached to an Agent's reply message, as the chat store records it. */
+export type MessageTraceStep = ChatTraceStep
 
 /** One structured reference carried by a message. */
 export interface MessageRef {
@@ -183,12 +194,18 @@ export interface MessageHandoff {
 
 /** Fields of the `message` kind. */
 export interface MessageFields {
+  /** Id of the quoted message when this one was forwarded. */
+  readonly forwardedFrom?: string
+  /** The quoted message was deleted, so the copy has no text. */
+  readonly originalDeleted?: boolean
   /** Group id of the conversation. */
   readonly conv: string
   /** Person id of the author. */
   readonly from: string
   /** Message text; empty for a deleted message. */
   readonly text: string
+  /** Typed form of a Host-written request, rendered in the reader's language in place of `text`. */
+  readonly notice?: ChatNotice
   /** Epoch milliseconds. */
   readonly at: number
   readonly edited: boolean
@@ -275,6 +292,14 @@ export interface InboxFields {
   readonly later: boolean
   /** An approval may be allowed for a session or an hour. */
   readonly repeatable: boolean
+  /** The Host accepts only `once`: the item demands a fresh decision, or it is a draft no agent wrote. */
+  readonly onceOnly?: true
+  /** A draft that names no Session, so the Host refuses `session`. */
+  readonly sessionless?: true
+  /** A stored allowance gave the decision; `decidedBy` then names who granted it. */
+  readonly storedAllowance?: boolean
+  /** The chosen `session` allowance was not stored: the agent had no open Session. */
+  readonly allowanceNotStored?: true
   readonly capability?: string
   /** Person id of the member who decided. */
   readonly decidedBy?: string
@@ -291,7 +316,7 @@ export interface InboxFields {
   /** Whether a question was answered, and what. */
   readonly answer?: { readonly text: string; readonly choice?: string }
   /** Sandbox risk of an approval. */
-  readonly risk?: { readonly level: 'low' | 'medium' | 'high'; readonly note: string }
+  readonly risk?: { readonly level: 'low' | 'medium' | 'high'; readonly note: string; readonly tier?: 0 | 1 | 2 | 3 }
   /** The tool call an approval decides. */
   readonly toolCall?: {
     readonly toolName: string
@@ -306,6 +331,14 @@ export interface InboxFields {
   readonly section?: string
   /** Canonical navigation URI for opening the originating channel, Session, or Inbox item. */
   readonly targetHref?: string
+  /** Structured content of a host notice; readers render it instead of `title` and `body`. */
+  readonly activity?: InboxActivity
+  /** What made the policy ask for this approval. */
+  readonly askedBy?: ApprovalSource
+  /** What an agent asks to run, as dictionary keys; readers render it instead of `title`, `body`, and `consequence`. */
+  readonly request?: InboxRequest
+  /** Title and body as keys with values when Orsus wrote them; shown in the reader's language in place of the text. */
+  readonly wording?: InboxWording
   /** Drafted message of a draft item. */
   readonly draft?: { readonly to: readonly string[]; readonly subject?: string; readonly body: string }
   /** Evidence line of the item. */
@@ -324,6 +357,8 @@ export interface InboxFields {
   readonly op?: { readonly action: string; readonly input: Readonly<Record<string, JsonValue>>; readonly actor: string }
   /** Connector an alert asks to re-authorize. */
   readonly plugin?: string
+  /** Automation or schedule whose failed run an alert reports; it can be run again. */
+  readonly automation?: string
   /** An alert offers actions such as retry. */
   readonly actions: number
 }
@@ -340,8 +375,8 @@ export interface AllowanceFields {
   /** Human-readable label supplied when granting the allowance. */
   readonly label?: string
   readonly scope: 'session' | 'hour' | 'once' | 'always'
-  /** Person id of the member who granted it. */
-  readonly by: string
+  /** Person id of the member who granted it; absent when no member could be named. */
+  readonly by?: string
   readonly createdAt: number
   readonly expiresAt?: number
   readonly session?: string
@@ -364,6 +399,21 @@ export interface CheckpointFields {
   readonly status: 'open' | 'reverted' | 'discarded'
   readonly from?: string
   readonly by: string
+  /** Id of the workspace snapshot taken with the record. A record without one holds no files and cannot be reverted to. */
+  readonly snapshot?: string
+  /**
+   * Set when the checkpoint kept the files that a revert, or the undo of a revert, replaced. `title` then names the
+   * checkpoint that was restored or left, and is empty when that one has no name.
+   */
+  readonly replacedBy?: 'revert' | 'undo'
+  /** Set on the checkpoint saved automatically when a Session starts. */
+  readonly auto?: true
+  /** Set with `replacedBy` when the checkpoint restored or left was the one saved at the start of its Session. */
+  readonly ofStart?: true
+  /** Product Session of a record that had no work session when it was saved. */
+  readonly productSession?: string
+  /** Why a start checkpoint holds no files. */
+  readonly failure?: { readonly code: string; readonly detail: string }
 }
 
 /** Fields of the thin `person` reader (replaced by the people area's kind when it lands). */
@@ -380,3 +430,35 @@ export const COMMS_KINDS = ['group', 'message', 'session', 'inbox', 'allowance',
 
 /** Kind name of the thin reader of people. */
 export const PERSON_KIND = 'person'
+
+/** One downsampled time-bucket entry in the Swarm timeline activity histogram. */
+export interface SwarmTimelineBucket {
+  readonly startMs: number
+  readonly endMs: number
+  readonly activeAgents: number
+  readonly spanCount: number
+  readonly tokenCount: number
+  readonly errorCount: number
+}
+
+/** One page of a `querySwarmTimeline` window; the Host and the client name their own record types. */
+export interface SwarmTimelinePage<Wave, Span, Handoff, Transition, TaskEvent> {
+  readonly spaceId: string
+  readonly earliestMs: number | null
+  readonly latestMs: number | null
+  readonly totalWaves: number
+  readonly totalSpans: number
+  readonly totalHandoffs: number
+  readonly totalStateTransitions: number
+  readonly totalTaskEvents: number
+  readonly windowFromMs: number | null
+  readonly windowToMs: number | null
+  readonly bucketMs: number
+  readonly buckets: readonly SwarmTimelineBucket[]
+  readonly waves: readonly Wave[]
+  readonly spans: readonly Span[]
+  readonly handoffs: readonly Handoff[]
+  readonly stateTransitions: readonly Transition[]
+  readonly taskEvents: readonly TaskEvent[]
+  readonly nextCursor: string | null
+}

@@ -1,6 +1,6 @@
 /**
  * Pure next-fire computation for `schedule` triggers: fixed intervals, weekly times, and five-field cron
- * expressions evaluated at a fixed UTC offset. Browser-safe, so an editor can preview upcoming runs with the
+ * expressions evaluated in an IANA time zone or at a fixed UTC offset. Browser-safe, so an editor can preview upcoming runs with the
  * same function the engine uses.
  * @module @moonweaveai/orsus-experimental-automations/next-fire
  */
@@ -25,6 +25,8 @@ export interface WeeklySchedule {
   }
   /** Offset of the local clock from UTC, in minutes. */
   readonly utcOffsetMinutes: number
+  /** IANA zone the local time is read in; when absent the fixed offset applies. */
+  readonly timeZone?: string | undefined
 }
 
 /** Fire when a five-field cron expression matches the local clock. */
@@ -33,6 +35,8 @@ export interface CronSchedule {
   readonly cron: string
   /** Offset of the local clock from UTC, in minutes. */
   readonly utcOffsetMinutes: number
+  /** IANA zone the local time is read in; when absent the fixed offset applies. */
+  readonly timeZone?: string | undefined
 }
 
 /** The timing part of a `schedule` trigger. */
@@ -172,6 +176,21 @@ function planOf(timing: WeeklySchedule | CronSchedule): DayPlan {
 }
 
 /**
+ * Whether the runtime knows a time zone identifier.
+ * @param zone - candidate IANA identifier.
+ * @returns true when dates can be formatted in it.
+ */
+export function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+    return true
+  } catch (_rangeError) {
+    // Intl reports an unknown zone only by throwing.
+    return false
+  }
+}
+
+/**
  * First fire strictly after a moment.
  * @param timing - interval, weekly, or cron timing.
  * @param after - epoch milliseconds.
@@ -183,6 +202,7 @@ export function nextFire(timing: ScheduleTiming, after: number): number | undefi
     const step = timing.everyMinutes * MINUTE_MS
     return (Math.floor(after / step) + 1) * step
   }
+  if (timing.timeZone !== undefined) return nextFireInTimeZone(timing, after, timing.timeZone)
   const plan = planOf(timing)
   const offset = timing.utcOffsetMinutes * MINUTE_MS
   const firstMinute = Math.floor((after + offset) / MINUTE_MS) * MINUTE_MS + MINUTE_MS
@@ -346,6 +366,8 @@ export function nextFireInTimeZone(
     const month = calendarDate.getUTCMonth() + 1
     const day = calendarDate.getUTCDate()
     for (const minuteOfDay of plan.minutesOfDay) {
+      // Earlier wall times of the current day are already past; resolving each one is costly.
+      if (index === 0 && minuteOfDay < afterLocal.hour * 60 + afterLocal.minute) continue
       const hour = Math.floor(minuteOfDay / 60)
       const minute = minuteOfDay % 60
       const key = `${year}-${month}-${day}T${hour}:${minute}`

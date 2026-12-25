@@ -1,6 +1,7 @@
 /** In-memory Host for the Home kind: real Space registry, workspace domain, member preferences, and block storage with a fake inbox. */
 import { vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import { isInboxDeferred, inboxSnoozedUntil, type HumanInboxItem, type InboxPage, type InboxPageResult } from '@moonweaveai/orsus-experimental-human-inbox'
 import { apply as mountPreferences } from '@moonweaveai/orsus-member-preferences'
@@ -23,6 +24,10 @@ export class FakeInbox {
   }
 
   onChange(_listener: (change: unknown) => void): () => void {
+    return () => undefined
+  }
+
+  registerApproverPolicy(): () => void {
     return () => undefined
   }
 
@@ -100,6 +105,8 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
             kind: mapKind(row.kind),
             agent: row.from.kind === 'agent' ? row.from.resident : row.from.principal,
             title: row.title,
+            body: row.body,
+            ...(row.wording === undefined ? {} : { wording: JSON.parse(JSON.stringify(row.wording)) as JsonValue }),
             status: mapStatus(row.state),
             at: row.createdAt,
             later: isInboxDeferred(row, actor.id, now),
@@ -110,6 +117,7 @@ export async function boot(config: Partial<HomeDomainConfig> = {}, options: { re
               : { toolCall: { toolName: row.toolCall.toolName, sessionId: row.toolCall.sessionId } }),
             ...(row.basis.trigger?.startsWith('chat:') === true ? { channelId: row.basis.trigger.slice('chat:'.length) } : {}),
             section: row.section,
+            ...(row as { readonly entity?: Readonly<Record<string, unknown>> }).entity,
           }
         }),
         nextCursor: last !== undefined && slice.length < rest.length ? last.id : null,

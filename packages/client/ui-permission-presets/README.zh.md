@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-为当前 Web 会话或未来会话选择权限预设。设置行更改之后创建会话所用的默认值。composer 与 `/permission` 选择器切换当前会话。默认 Web 提供先询问、自动接受编辑与完全访问。显式加载实验 Auto integration 后，当前会话选择器会增加带 `EXP` 标记的自动审查。通过可见选项选择完全访问或 Auto 时，需要分别确认对应风险；完整的 `/permission <preset>` 命令直接执行。宿主通过 Session 投影确认每次变更。
+为当前 Web 会话或未来会话选择权限预设。设置行更改之后创建会话所用的默认值。composer 与 `/permission` 选择器切换当前会话。默认 Web 提供请求批准、帮我批准与完全访问权限。实验 Auto integration 设置 `registerAutoPreset: true` 后，当前会话选择器会增加带 `EXP` 标记的自动审查。通过可见选项选择完全访问或 Auto 时，需要分别确认对应风险；完整的 `/permission <preset>` 命令直接执行。宿主通过 Session 投影确认每次变更。
 
 ## 目录
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ### 选择器
 
-选中即提交 `/permission <preset>` 命令行。带参形式（直接键入 `/permission <preset>`）仍直接切换；装饰只替换裸调用。内置标签在英文界面中是 `Ask first`、`Auto-accept edits`、`Full access` 和 `Auto review`，在中文界面中是「先询问」「自动接受编辑」「完全访问」和「自动审查」。显式 host 标签保持原样，未知 kebab-case 名称渲染为 Title Case；`auto` 在菜单选项中带有 `EXP` 标记，并在可见选择时要求实验风险确认。选中后的 composer 控件显示模式，不展示该标记。`custom` 只是显示状态，绝非目标。
+选中即提交 `/permission <preset>` 命令行。带参形式（直接键入 `/permission <preset>`）仍直接切换；装饰只替换裸调用。内置标签在英文界面中是 `Ask for approval`、`Approve for me`、`Full access` 和 `Auto review`，在中文界面中是「请求批准」「帮我批准」「完全访问权限」和「自动审查」。显式 host 标签保持原样，未知 kebab-case 名称渲染为 Title Case；`auto` 在菜单选项中带有 `EXP` 标记，并在可见选择时要求实验风险确认。选中后的 composer 控件显示模式，不展示该标记。`custom` 只是显示状态，绝非目标。
 
 实时目录撤销某个预设时，composer 关闭对应的待确认对话框，并用 Session 的当前值替代已不可用的乐观选择。每次目录失效（无 payload 的通知或连接代际变更）会关闭已打开的 slash 选择器或其确认对话框，不消费草稿；而发布某个 picker 正在等待的读取结果时，该 picker 保持打开并保留失败与重试状态；重新打开时读取当前目录。已经提交的命令在响应结束前继续保持忙碌状态。
 
@@ -56,7 +56,7 @@ kind: "package-reference"
 
 需要了解权限界面以外的内容时，请阅读以下页面。这些页面从浏览器界面进一步介绍宿主策略与命令外壳。
 
-- [dsh-permission-presets](../../interaction/permission-presets/README.zh.md)——这些界面写入的宿主侧权限预设策略。
+- [orsus-permission-presets](../../interaction/permission-presets/README.zh.md)——这些界面写入的宿主侧权限预设策略。
 - [ui-commands](../ui-commands/README.zh.md)——`/permission` 装饰注册进的 popupSelect 外壳。
 - [ui-conversation](../ui-conversation/README.zh.md)——把这份共享目录与 Session 当前值合并的 composer seat。
 - [客户端包映射](../README.zh.md)——相邻的浏览器 UI 包。

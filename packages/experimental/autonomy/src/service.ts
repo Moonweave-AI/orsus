@@ -7,7 +7,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Session, SessionEvent, SessionId, SessionSeq } from '@moonweaveai/orsus-session'
 import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/orsus-tools'
 import type { UserMessage } from '@moonweaveai/orsus-llm'
-import type { Charter, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { Charter, PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { AUTONOMY_CAPS } from '@moonweaveai/orsus-experimental-resident'
 import { ACTION_CLASSES } from '@moonweaveai/orsus-experimental-resident/types'
 import { lastAssistantStreamChunk } from '@moonweaveai/orsus-llm/assistant-stream'
@@ -15,7 +15,7 @@ import { approvalScopesOf } from './allowance-scope.ts'
 import type { ApprovalScope } from './allowance-types.ts'
 import { STAGE2_ACTION_POLICIES, isStage2ActionClass, type ActionClassPolicy, type Stage2ActionClass } from './action-classes.ts'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
-import { inputTrustOf } from './input-trust.ts'
+import { inputTrustOf, turnPrompterAfter, type TurnPrompter } from './input-trust.ts'
 import { RiskPolicyEvaluator } from './risk-policy.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import {
@@ -84,6 +84,8 @@ interface SessionAutonomy {
   readonly tainted: boolean
   /** Whether the turn admitted an `internal`-trust input (such as a harness heartbeat duty or `noteInput(..., 'internal')`). */
   readonly internal: boolean
+  /** Who asked for the turn's work, or undefined before the first request. */
+  prompter?: TurnPrompter | undefined
   readonly authority: symbol
 }
 
@@ -99,6 +101,8 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly queuedTurns = new WeakMap<Session, number>()
   /** Token ceiling and spend of the trigger work that is still open on a Session. */
   private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
+  /** Who chose each remembered pattern of a Session, when known. */
+  private readonly patternGrantors = new Map<SessionId, Map<string, PrincipalId>>()
   private readonly reviewers: { readonly reviewer: ContextualRiskReviewer }[] = []
   private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
   private confirmationHandler: { readonly handle: MemoryConfirmationHandler } | undefined
@@ -169,12 +173,25 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   /** @inheritdoc */
+  limitsFullAccess(session: Session, resident: ResidentId): boolean {
+    const state = this.current(session)
+    if (state === null || this.budgetSpent(session)) return true
+    return [state?.limits?.duty?.autonomy, state?.limits?.taskOverride, this.capOf(resident)?.level]
+      .some(level => level !== undefined && level < 4)
+  }
+
+  /** @inheritdoc */
   activationOf(session: Session): AutonomyActivation | undefined {
     const state = this.current(session)
     const dutyId = state?.limits?.duty?.id
     return state === null || state === undefined || dutyId === undefined
       ? undefined
       : { id: AutonomyActivationId(`${session.id}#${String(state.startSeq)}`), dutyId }
+  }
+
+  /** @inheritdoc */
+  promptedByOwner(session: Session): boolean {
+    return this.current(session)?.prompter === 'owner'
   }
 
   /**
@@ -299,8 +316,22 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   /** @inheritdoc */
-  rememberSessionPattern(sessionId: SessionId, pattern: string): void {
+  rememberSessionPattern(sessionId: SessionId, pattern: string, grantedBy?: PrincipalId): void {
     this.riskPolicy.rememberPattern(sessionId, pattern)
+    if (grantedBy === undefined) return
+    const grantors = this.patternGrantors.get(sessionId) ?? new Map<string, PrincipalId>()
+    grantors.set(pattern, grantedBy)
+    this.patternGrantors.set(sessionId, grantors)
+  }
+
+  /**
+   * Name who chose to have a remembered pattern allowed for one Session.
+   * @param sessionId - Session id.
+   * @param pattern - remembered pattern, as it was stored.
+   * @returns the person, or `undefined` when none was reported.
+   */
+  rememberedGrantor(sessionId: SessionId, pattern: string): PrincipalId | undefined {
+    return this.patternGrantors.get(sessionId)?.get(pattern)
   }
 
   /** @inheritdoc */
@@ -387,7 +418,9 @@ export class AutonomyServiceImpl implements AutonomyService {
     const state = this.sessions.get(session)
     if (state === undefined) return
     state.observedSeq = event.seq
-    if (event.type === 'user/message' && event.surfaceOp === 'append') this.observeInput(session, state, event.data)
+    if (event.type !== 'user/message' || event.surfaceOp !== 'append') return
+    state.prompter = turnPrompterAfter(state.prompter, event.data)
+    this.observeInput(session, state, event.data)
   }
 
   /** @inheritdoc */
@@ -501,6 +534,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     this.budgets.delete(session)
     this.sessions.delete(session)
     this.riskPolicy.disposeSession(session.id)
+    this.patternGrantors.delete(session.id)
   }
 
   /** @inheritdoc */

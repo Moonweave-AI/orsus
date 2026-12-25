@@ -4,7 +4,9 @@ import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
-import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import type { SidebarRightGuideEntry } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
+import { IconMonitorOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
@@ -13,7 +15,13 @@ import { ComputerUseSettingsSection, type ComputerUseSettingsInjected } from './
 import { ComputerDockHeaderChip, type ComputerDockHeaderChipInjected } from './DockChip.tsx'
 import { EnvironmentTab, EnvironmentTitle, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
 import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
-import { EnvironmentViewModel, type EnvironmentViewRemote } from './model.ts'
+import { ComputerDoneStatus, OutcomeCard, type ComputerDoneStatusInjected, type OutcomeCardInjected } from './OutcomeCard.tsx'
+import {
+  pickComputerSession, placeOfAddress, type ComputerSessionList, type ComputerSessionStatuses,
+} from './computer-address.ts'
+import { withMemberComputer, type MemberWorkspace } from './member-computer.ts'
+import { EnvironmentViewModel, type RecordedStepMark } from './model.ts'
+import { SignInHandoffBanner, type SignInHandoffBannerInjected } from './SignInHandoffBanner.tsx'
 import { resolveSshProfilesRemote } from './ssh-profiles.ts'
 import { en, NS, zh } from './locales.ts'
 
@@ -31,15 +39,7 @@ interface ShortcutsServiceLike {
   register(command: ShortcutCommandRegistrationLike): () => void
 }
 
-const COMPUTER_DOCK_SHORTCUT_DEFAULTS = {
-  toggle: {
-    'desktop:macos': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
-    'desktop:windows': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
-    'desktop:linux': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
-    'web:macos': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
-    'web:windows': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
-    'web:linux': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
-  },
+const DESK_SHORTCUT_DEFAULTS = {
   previousDesk: {
     'desktop:macos': { code: 'ArrowLeft', modifiers: ['control', 'alt'] as const },
     'desktop:windows': { code: 'ArrowLeft', modifiers: ['control', 'alt'] as const },
@@ -71,7 +71,7 @@ interface CommandPaletteLike {
 }
 
 interface DesktopScreenPreloadBridge {
-  open?(detail?: { readonly source?: string; readonly sessionId?: string }): void | Promise<void>
+  open?(detail?: { readonly source?: string; readonly sessionId?: string }): unknown
   isActive?(): boolean | Promise<boolean>
   subscribe?(listener: (state: { readonly active: boolean; readonly openSessionId?: string }) => void): () => void
   openPermissionSettings?(permission: ScreenPermissionItem['id']): void | Promise<void>
@@ -79,6 +79,9 @@ interface DesktopScreenPreloadBridge {
 
 interface OptionalLayoutService {
   setRightbarWidth?(px: number | null): void
+  setHash?(hash: string, mode: 'push' | 'replace'): void
+  readonly hash?: HostObservable<string> | undefined
+  readonly panelInfo?: HostObservable<unknown> | undefined
 }
 
 interface OptionalConversationImageService {
@@ -114,9 +117,144 @@ function readDesktopScreenCarrier(): {
   }
 }
 
+/** Window width from which a computer Session opens with its Dock beside the conversation. */
+const AUTO_DOCK_MIN_WIDTH = 1024
+
+/** `#/computer…` addresses name a Session with the Environment tab open, not a page of their own. */
+const COMPUTER_ADDRESS = /^#\/computer(?:\/([a-z]+))?(?:[/?]|$)/i
+
 interface OptionalServices {
   readonly layout: OptionalLayoutService
   readonly uiConversation: OptionalConversationImageService
+  readonly sessions: OptionalSessionsService
+  readonly uiSession: OptionalSessionStatusService
+}
+
+/** The one part of the `uiSession` service this module reads: the request each Session waits for. */
+interface OptionalSessionStatusService {
+  readonly sessionStatus?: ReadableSource<ReadonlyMap<SessionId, { readonly pendingInteraction?: { readonly kind: string } | undefined }>>
+}
+
+interface OptionalSessionsService {
+  binding?(sessionId: SessionId): {
+    readonly session: { readonly projections: { faceOf?(key: string): HostObservable<unknown> | undefined } }
+  } | undefined
+  scope?(sessionId: SessionId): { get(service: string): unknown } | undefined
+}
+
+/**
+ * Observe a value read from one of a Session's projections. `read` returns a stable reference for an unchanged view.
+ * @returns the observable, or undefined while the Client holds no binding of the Session.
+ */
+function projectionFlag<T = boolean>(
+  scope: Context, sessionId: SessionId, key: string, read: (view: unknown) => T,
+): HostObservable<T> | undefined {
+  const face = optionalService(scope, 'sessions')?.binding?.(sessionId)?.session.projections.faceOf?.(key)
+  if (face === undefined) return undefined
+  return { subscribe: listener => face.subscribe(listener), getSnapshot: () => read(face.getSnapshot()) }
+}
+
+const NEVER: HostObservable<boolean> = { subscribe: () => () => {}, getSnapshot: () => false }
+
+const NO_DONE_TURNS: readonly number[] = []
+const NO_TURNS: HostObservable<readonly number[]> = { subscribe: () => () => {}, getSnapshot: () => NO_DONE_TURNS }
+
+/** The completed computer turns the `computerEnding` view lists. */
+const doneTurnsOf = (view: unknown): readonly number[] =>
+  isRecord(view) && Array.isArray(view['doneTurns']) ? view['doneTurns'] as readonly number[] : NO_DONE_TURNS
+
+/** Whether the `sessionActivity` view holds an unanswered approval. */
+const hasOpenApproval = (view: unknown): boolean =>
+  isRecord(view) && typeof view['openApprovals'] === 'number' && view['openApprovals'] > 0
+
+/** Pending-interaction kinds of an approval: a live one, and one a stored suspended call waits on. */
+const APPROVAL_KINDS: ReadonlySet<string> = new Set(['approval', 'stored-approval'])
+
+/**
+ * Whether the Session waits for an approval: one its log holds, or one the Client offers as a card, which a stored
+ * suspended call has without a log record.
+ */
+function approvalFlag(scope: Context, sessionId: SessionId): HostObservable<boolean> {
+  const logged = projectionFlag(scope, sessionId, 'sessionActivity', hasOpenApproval)
+  const offered = optionalService(scope, 'uiSession')?.sessionStatus
+  return {
+    subscribe: (listener) => {
+      const off = [logged?.subscribe(listener), offered?.subscribe(listener)]
+      return () => { for (const dispose of off) dispose?.() }
+    },
+    getSnapshot: () => logged?.getSnapshot() === true
+      || APPROVAL_KINDS.has(offered?.getSnapshot().get(sessionId)?.pendingInteraction?.kind ?? ''),
+  }
+}
+
+/** Cancel the Session's running turn through its Conversation scope. */
+function cancelTurn(scope: Context, sessionId: SessionId): void {
+  const conversation = optionalService(scope, 'sessions')?.scope?.(sessionId)?.get('conversation')
+  if (typeof conversation !== 'object' || conversation === null || !('cancel' in conversation)) return
+  const { cancel } = conversation
+  if (typeof cancel !== 'function') return
+  void Promise.resolve(Reflect.apply(cancel, conversation, [])).catch((_error: unknown) => {
+    // The Conversation reports a failed cancellation in its own state.
+  })
+}
+
+interface ReadableSource<T> {
+  getSnapshot(): T
+  subscribe(listener: () => void): () => void
+}
+
+interface WorkspaceCatalog {
+  readonly phase: string
+  readonly items: readonly unknown[]
+  readonly archivedSessionIds: readonly SessionId[]
+}
+
+/**
+ * Open what a computer address names: an existing computer Session, or a new Session when there is none, with the
+ * Environment tab on its computer. Waits for the Session and Workspace catalogs.
+ * @returns a disposer that abandons a wait still pending.
+ */
+function openComputerAddress(scope: Context, opener: EnvironmentViewOpener, kind: string | undefined): () => void {
+  const named = placeOfAddress(kind)
+  const surfaceOf = (place: string | undefined): ViewSurface => place === 'mine' || place === 'own' ? 'desktop' : 'browser'
+  const sessions = (scope.get('sessions' as string) as { list?: ReadableSource<ComputerSessionList> } | undefined)?.list
+  const workspaces = (scope.get('workspaces' as string) as { list?: ReadableSource<WorkspaceCatalog> } | undefined)?.list
+  if (sessions === undefined || workspaces === undefined) {
+    void opener.open({ surface: surfaceOf(named) })
+    return () => {}
+  }
+  const offs: (() => void)[] = []
+  let done = false
+  const stop = (): void => {
+    done = true
+    for (const off of offs.splice(0)) off()
+  }
+  const attempt = (): void => {
+    const list = sessions.getSnapshot()
+    const catalog = workspaces.getSnapshot()
+    if (done || list.phase !== 'ready' || catalog.phase !== 'ready') return
+    stop()
+    const statuses = (scope.get('uiSession' as string) as { sessionStatus?: ReadableSource<ComputerSessionStatuses> } | undefined)
+      ?.sessionStatus?.getSnapshot() ?? new Map()
+    const scoped = scope.uiWorkspace.spaceScope.filterSessions(list as never, catalog.items as never) as ComputerSessionList
+    const found = pickComputerSession(scoped, statuses, new Set(catalog.archivedSessionIds), named)
+    if (found !== undefined) {
+      scope.uiWorkspace.openSession(found.sessionId)
+      // A narrow window keeps the conversation, as the Dock's own first opening does.
+      if (globalThis.innerWidth < AUTO_DOCK_MIN_WIDTH) return
+      void opener.open({ surface: surfaceOf(found.place), sessionId: found.sessionId })
+      return
+    }
+    const surface = surfaceOf(named)
+    if (scope.uiWorkspace.newSessionTarget.getSnapshot() === undefined) {
+      void opener.open({ surface })
+      return
+    }
+    scope.uiWorkspace.startSession(undefined, { onPrepared: (sessionId) => { void opener.open({ surface, sessionId }) } })
+  }
+  offs.push(sessions.subscribe(attempt), workspaces.subscribe(attempt))
+  attempt()
+  return stop
 }
 
 function optionalService<K extends keyof OptionalServices>(scope: Context, name: K): OptionalServices[K] | undefined {
@@ -151,6 +289,8 @@ export interface ComputerDockFocusFramePayload {
   readonly targetLabel?: string | undefined
   /** Optional capture timestamp in epoch milliseconds. */
   readonly timestamp?: number | undefined
+  /** Positions recorded on the screenshot, when the step has any. */
+  readonly marks?: readonly RecordedStepMark[] | undefined
 }
 
 /** Return-to-live payload delivered by CUA tool rows into the Computer Dock. */
@@ -211,6 +351,26 @@ export interface ComputerDockNavigationService {
   backToLive(detail?: ComputerDockBackToLivePayload): void
 }
 
+/**
+ * Read the step marks whose coordinates are pixels of the step's screenshot. A `target` box with a size comes from
+ * the accessibility tree, in window coordinates, and is left out.
+ */
+function readPictureMarks(value: unknown): RecordedStepMark[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item: unknown): RecordedStepMark[] => {
+    if (!isRecord(item) || !isRecord(item['bounds'])) return []
+    const { x, y, w, h } = item['bounds']
+    if (typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number') return []
+    const kind = item['kind'] === 'annotate' || item['kind'] === 'drag' ? item['kind']
+      : item['kind'] === 'target' && w === 0 && h === 0 ? 'point' : undefined
+    if (kind === undefined) return []
+    return [{ kind, x, y, w, h, ...(typeof item['n'] === 'number' ? { n: item['n'] } : {}) }]
+  })
+}
+
+/** Command that opens the desktop; the add-tool menu looks its keys up by this id. */
+const DESKTOP_COMMAND_ID = 'pane.open.environment'
+
 /** Tab kind opened by the Overview popover and by approval cards. */
 export const ENVIRONMENT_KIND = 'environment'
 
@@ -253,7 +413,12 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
   const ui = ctx.inject(['remote.environmentView', ...inject.slice(1)], (scope) => {
     const t = scope.locale.bind(NS)
     let surface: ViewSurface = 'browser'
-    const remote: EnvironmentViewRemote = scope.remote.environmentView
+    // Giving or removing an Agent computer changes the charter as the signed-in member first.
+    const remote = withMemberComputer(
+      scope.remote.environmentView,
+      () => scope.get('workspaceStore' as string) as MemberWorkspace | undefined,
+      key => t(key),
+    )
     const models = new Map<SessionId, EnvironmentViewModel>()
     const sshModalOpen = createSnapshotStore(false)
     const getOrCreateModel = (sessionId: SessionId): EnvironmentViewModel => {
@@ -266,9 +431,39 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
     }
     scope.effect(() => () => { for (const model of models.values()) model.dispose(); models.clear() }, 'environment-view: models')
     scope.effect(() => scope.locale.register(NS, { en, zh }), 'environment-view: copy')
+    // The tab chip and its close control are named after what the person last asked this page to show.
+    let asked: ViewSurface = 'browser'
+    const request = (sessionId: SessionId, requestedKind: string): void => {
+      asked = requestedKind === ENVIRONMENT_KIND ? 'desktop' : 'browser'
+      if (asked === 'desktop') getOrCreateModel(sessionId).showDesktop()
+      else getOrCreateModel(sessionId).selectOnOpen('browser')
+    }
     scope.effect(() => scope.sidebarRightTabs.register({
-      id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin', title: () => t('surface.browser'),
+      id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin', onRequest: request,
+      title: () => t(asked === 'desktop' ? 'tab.desktop' : 'surface.browser'),
+      guide: [{
+        id: 'desktop', commandId: DESKTOP_COMMAND_ID as NonNullable<SidebarRightGuideEntry['commandId']>, order: 1, title: () => t('tab.desktop'),
+        icon: IconMonitorOutlineRegular,
+      }],
     }), 'environment-view: type')
+    // The add-tool menu shows these keys beside the entry, as it does for the other tools.
+    scope.inject(['shortcuts' as never], (shortcutScope) => {
+      const shortcuts = shortcutScope.get('shortcuts' as string) as ShortcutsServiceLike
+      const binding = { code: 'Digit8', modifiers: ['primary', 'alt'] as const }
+      shortcutScope.effect(() => shortcuts.register({
+        id: DESKTOP_COMMAND_ID, label: () => t('tab.desktop'), aliases: ['desktop', 'computer'],
+        defaults: { 'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding,
+          'web:macos': binding, 'web:windows': binding },
+        regions: ['page', 'editable', 'terminal'], modals: [],
+        resolve: () => {
+          const sessionId = scope.sidebarRight.mounted.getSnapshot()
+          return sessionId === undefined ? { status: 'pass' } : { status: 'handled', run: () => {
+            request(sessionId, ENVIRONMENT_KIND)
+            scope.sidebarRight.openTab(ENVIRONMENT_KIND)
+          } }
+        },
+      }), 'environment-view: desktop shortcut')
+    })
     const opener: EnvironmentViewOpener = {
       open: async (options) => {
         const mounted = scope.sidebarRight.mounted.getSnapshot()
@@ -326,20 +521,37 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
     }
 
     const screenSessionEntry: ScreenSessionEntryService = {
-      available: desktopCarrier.desktopPresent || desktopCarrier.bridge !== undefined || remote.openFullScreen !== undefined,
+      available: typeof desktopCarrier.bridge?.open === 'function',
       active: screenActiveStore,
       open: async (options) => {
-        if (desktopCarrier.bridge?.open !== undefined) {
-          await Promise.resolve(desktopCarrier.bridge.open({
+        if (typeof desktopCarrier.bridge?.open === 'function') {
+          const outcome: unknown = await Promise.resolve(desktopCarrier.bridge.open({
             ...(options?.source === undefined ? {} : { source: options.source }),
             ...(options?.sessionId === undefined ? {} : { sessionId: options.sessionId }),
           }))
+          if (isRecord(outcome) && outcome['opened'] === false) {
+            const msg = typeof outcome['message'] === 'string' && outcome['message'] !== ''
+              ? outcome['message']
+              : t('dockSize.fullScreenUnavailable')
+            throw new Error(msg)
+          }
           return
         }
         if (remote.openFullScreen !== undefined) {
           const sessionId = await resolveTargetSessionId(options?.sessionId)
-          await remote.openFullScreen(sessionId, new AbortController().signal)
+          const res = await remote.openFullScreen(sessionId, new AbortController().signal)
+          if (!res.ok) {
+            throw new Error(res.error.message || t('dockSize.fullScreenUnavailable'))
+          }
+          if (!res.value.opened) {
+            const msg = res.value.errorCode === 'SCREEN_SESSION_DISABLED'
+              ? t('dock.fullScreenOff')
+              : (res.value.message || t('dockSize.fullScreenUnavailable'))
+            throw new Error(msg)
+          }
+          return
         }
+        throw new Error(t('dockSize.fullScreenUnavailable'))
       },
       pauseForTakeover: async (arg) => {
         const explicitSession = typeof arg === 'string' ? arg : arg?.sessionId
@@ -402,6 +614,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
             ...(detail.targetApp === undefined ? {} : { targetApp: detail.targetApp }),
             ...(detail.targetLabel === undefined ? {} : { targetLabel: detail.targetLabel }),
             ...(detail.timestamp === undefined ? {} : { timestamp: detail.timestamp }),
+            ...(detail.marks === undefined ? {} : { marks: detail.marks }),
           })
           await opener.open({
             sessionId,
@@ -446,6 +659,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         const targetApp = readOptionalString(detail, 'targetApp')
         const targetLabel = readOptionalString(detail, 'targetLabel')
         const timestamp = typeof detail['timestamp'] === 'number' ? detail['timestamp'] : undefined
+        const marks = readPictureMarks(detail['marks'])
         computerDock.focusFrame({
           callId,
           surface: rawSurface,
@@ -455,6 +669,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           ...(targetApp === undefined ? {} : { targetApp }),
           ...(targetLabel === undefined ? {} : { targetLabel }),
           ...(timestamp === undefined ? {} : { timestamp }),
+          ...(marks.length === 0 ? {} : { marks }),
         })
       }
       const onBackToLive = (event: Event): void => {
@@ -477,9 +692,23 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         globalThis.removeEventListener(COMPUTER_DOCK_BACK_TO_LIVE_EVENT, onBackToLive)
       }
     }, 'environment-view: computer-dock dom bridge')
+    type PickerInjected = Omit<EnvironmentTargetPillInjected, 'hooks' | 'setSshModalOpen'> & Pick<EnvironmentTabInjected, 'hooks'>
+    const injectPicker = (sessionId: SessionId): PickerInjected => {
+      const model = getOrCreateModel(sessionId)
+      return {
+        model,
+        sshProfiles: resolveSshProfilesRemote(scope),
+        onOpenWorkstation: () => {
+          if (model.state.getSnapshot().dockSize === 'chip') model.setDockSize('docked')
+          void opener.open({ sessionId, surface: 'desktop' })
+        },
+        onOpenBrowser: () => { void opener.open({ sessionId, surface: 'browser' }) },
+        operatesBrowserTab: projectionFlag(scope, sessionId, 'computerUse', place => place === 'tab'),
+        hooks: { view: model.state },
+      }
+    }
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register({
-      name: 'sidebar.right.pane.tab.title', key: ENVIRONMENT_ID, locale: NS,
-      inject: (sessionId): Pick<EnvironmentTabInjected, 'hooks'> => ({ hooks: { view: getOrCreateModel(sessionId).state } }),
+      name: 'sidebar.right.pane.tab.title', key: ENVIRONMENT_ID, locale: NS, inject: injectPicker,
     }, EnvironmentTitle)), 'environment-view: title')
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
       name: 'sidebar.right.pane.tab', key: ENVIRONMENT_ID, locale: NS,
@@ -488,6 +717,10 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         return {
           model,
           hooks: { view: model.state },
+          pendingApproval: approvalFlag(scope, sessionId),
+          operatesThisComputer: projectionFlag(scope, sessionId, 'computerUse', place => place === 'mine'),
+          finishedTask: projectionFlag(scope, sessionId, 'computerEnding', view => isRecord(view) && view['ending'] === 'done'),
+          stoppedTask: projectionFlag(scope, sessionId, 'computerEnding', view => isRecord(view) && view['ending'] === 'stopped'),
           sshProfiles: resolveSshProfilesRemote(scope),
           onSetDockExpanded: applyDockWidth,
           onClose: () => {
@@ -518,29 +751,36 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         inject(key: never, callback: () => () => void): () => void
         register(options: never, component: typeof EnvironmentTargetPill): () => void
       }
-      const injectTargetPill = (
-        sessionId: SessionId,
-        placement: 'header' | 'composer',
-        renderModal: boolean,
-      ): EnvironmentTargetPillInjected => {
-        const model = getOrCreateModel(sessionId)
-        return {
-          model,
-          sshProfiles: resolveSshProfilesRemote(scope),
-          placement,
-          renderModal,
-          onOpenWorkstation: () => { void opener.open({ sessionId }) },
-          setSshModalOpen: (next: boolean) => { sshModalOpen.set(next) },
-          hooks: { view: model.state, sshModalOpen },
-        }
-      }
-      const offHeader = dynamicSlots.inject('conversation.session.header.actions' as never, () => dynamicSlots.register({
-        name: 'conversation.session.header.actions',
+      const injectTargetPill = (sessionId: SessionId): EnvironmentTargetPillInjected => ({
+        ...injectPicker(sessionId),
+        setSshModalOpen: (next: boolean) => { sshModalOpen.set(next) },
+        hooks: { view: getOrCreateModel(sessionId).state, sshModalOpen },
+      })
+      const offDevice = dynamicSlots.inject('conversation.composer.location' as never, () => dynamicSlots.register({
+        name: 'conversation.composer.location',
         id: 'environment-target-pill',
-        order: -10,
+        order: 0,
         locale: NS,
-        inject: (sessionId: SessionId): EnvironmentTargetPillInjected => injectTargetPill(sessionId, 'header', true),
+        inject: injectTargetPill,
       } as never, EnvironmentTargetPill))
+      const offSignIn = dynamicSlots.inject('conversation.input.dock' as never, () => dynamicSlots.register({
+        name: 'conversation.input.dock',
+        id: 'environment-sign-in',
+        order: -25,
+        locale: NS,
+        inject: (sessionId: SessionId): SignInHandoffBannerInjected => {
+          const model = getOrCreateModel(sessionId)
+          return {
+            onOpenTab: () => { void opener.open({ sessionId, surface: 'browser' }) },
+            onHandBack: () => model.handBackBrowserTabSignIn(),
+            onStopTask: () => { cancelTurn(scope, sessionId) },
+            hooks: {
+              view: model.state,
+              loggedSignIn: projectionFlag(scope, sessionId, 'computerSignIn', view => view === true) ?? NEVER,
+            },
+          }
+        },
+      } as never, SignInHandoffBanner as never))
       const offHeaderChip = dynamicSlots.inject('conversation.session.header.actions' as never, () => dynamicSlots.register({
         name: 'conversation.session.header.actions',
         id: 'computer-dock-header-chip',
@@ -550,12 +790,23 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           const model = getOrCreateModel(sessionId)
           return {
             model,
+            // Once per Session, so a panel the member closed stays closed; a narrow window keeps the conversation.
+            onComputerSession: (surface) => {
+              const key = `${ENVIRONMENT_ID}.shown.${sessionId}`
+              if (globalThis.innerWidth < AUTO_DOCK_MIN_WIDTH || globalThis.localStorage.getItem(key) !== null) return
+              globalThis.localStorage.setItem(key, '1')
+              void opener.open({ sessionId, surface })
+            },
             onOpenDock: () => {
               model.setDockSize('docked')
               applyDockWidth(false)
               void opener.open({ sessionId })
             },
-            hooks: { view: model.state },
+            hooks: {
+              view: model.state,
+              operatesTab: projectionFlag(scope, sessionId, 'computerUse', place => place === 'tab') ?? NEVER,
+              operatesDesktop: projectionFlag(scope, sessionId, 'computerUse', place => place === 'mine' || place === 'own') ?? NEVER,
+            },
           }
         },
       } as never, ComputerDockHeaderChip as never))
@@ -569,15 +820,39 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           remote,
           hooks: { mountedSession: scope.sidebarRight.mounted },
           resolveSessionId: resolveTargetSessionId,
-          onOpenSystemSettings: (permission) => {
-            void desktopCarrier.bridge?.openPermissionSettings?.(permission)
-          },
-          onTryFullScreen: () => {
-            void screenSessionEntry.open({ source: 'settings-try-it' })
-          },
+          ...(typeof desktopCarrier.bridge?.openPermissionSettings === 'function'
+            ? {
+              onOpenSystemSettings: (permission: ScreenPermissionItem['id']) => {
+                void desktopCarrier.bridge?.openPermissionSettings?.(permission)
+              },
+            }
+            : {}),
+          ...(screenSessionEntry.available
+            ? {
+              onTryFullScreen: () => screenSessionEntry.open({ source: 'settings-try-it' }),
+            }
+            : {}),
         }),
       } as never, ComputerUseSettingsSection as never))
-      return () => { offSettings(); offHeaderChip(); offHeader() }
+      // A completed computer task's answer reads as its result.
+      const offOutcome = dynamicSlots.inject('conversation.chat.answer' as never, () => dynamicSlots.register({
+        name: 'conversation.chat.answer',
+        locale: NS,
+        inject: (sessionId: SessionId): OutcomeCardInjected => ({
+          hooks: { doneTurns: projectionFlag(scope, sessionId, 'computerEnding', doneTurnsOf) ?? NO_TURNS },
+        }),
+      } as never, OutcomeCard as never))
+      const offDone = dynamicSlots.inject('conversation.session.header.status' as never, () => dynamicSlots.register({
+        name: 'conversation.session.header.status',
+        id: 'computer-done',
+        locale: NS,
+        inject: (sessionId: SessionId): ComputerDoneStatusInjected => ({
+          hooks: {
+            finished: projectionFlag(scope, sessionId, 'computerEnding', view => isRecord(view) && view['ending'] === 'done') ?? NEVER,
+          },
+        }),
+      } as never, ComputerDoneStatus as never))
+      return () => { offDone(); offOutcome(); offSettings(); offHeaderChip(); offSignIn(); offDevice() }
     }, 'environment-view: header, composer, and computer-use settings')
     scope.inject(['shortcuts' as never], (shortcutScope) => {
       const raw: unknown = shortcutScope.get('shortcuts' as string)
@@ -591,7 +866,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         id: 'computer.dock.toggle',
         label: () => t('dockSize.shortcutToggle'),
         aliases: ['computer', 'dock', 'workstation'],
-        defaults: COMPUTER_DOCK_SHORTCUT_DEFAULTS.toggle,
+        defaults: {},
         regions: ['page', 'editable'],
         modals: [],
         resolve: () => ({
@@ -612,21 +887,18 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
       }
       shortcutScope.effect(() => {
         const disposers: Array<() => void> = []
-        try {
-          disposers.push(shortcuts.register(toggleCommand))
-        } catch (conflictError) {
-          // If pane.split already holds Mod+Shift+\ in ui-sidebar-right, register unbound until pane.split releases it.
-          if (conflictError instanceof Error && conflictError.message.includes('Conflicting shortcut defaults')) {
-            disposers.push(shortcuts.register({ ...toggleCommand, defaults: {} }))
-          } else {
-            throw conflictError
-          }
-        }
-        disposers.push(shortcuts.register({
-          id: 'computer.desk.previous',
-          label: () => t('dockSize.shortcutPrevDesk'),
-          aliases: ['desk', 'computer', 'previous'],
-          defaults: COMPUTER_DOCK_SHORTCUT_DEFAULTS.previousDesk,
+        disposers.push(shortcuts.register(toggleCommand))
+        const registerDeskStep = (
+          id: ShortcutCommandRegistrationLike['id'],
+          delta: -1 | 1,
+          label: 'dockSize.shortcutPrevDesk' | 'dockSize.shortcutNextDesk',
+          alias: 'previous' | 'next',
+          defaults: ShortcutCommandRegistrationLike['defaults'],
+        ) => shortcuts.register({
+          id,
+          label: () => t(label),
+          aliases: ['desk', 'computer', alias],
+          defaults,
           regions: ['page'],
           modals: [],
           resolve: () => {
@@ -634,24 +906,13 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
             if (current === undefined || (current.state.getSnapshot().desks?.desks.length ?? 0) < 2) {
               return { status: 'pass' }
             }
-            return { status: 'handled', run: () => { current.stepDesk(-1) } }
+            return { status: 'handled', run: () => { current.stepDesk(delta) } }
           },
-        }))
-        disposers.push(shortcuts.register({
-          id: 'computer.desk.next',
-          label: () => t('dockSize.shortcutNextDesk'),
-          aliases: ['desk', 'computer', 'next'],
-          defaults: COMPUTER_DOCK_SHORTCUT_DEFAULTS.nextDesk,
-          regions: ['page'],
-          modals: [],
-          resolve: () => {
-            const current = activeModel()
-            if (current === undefined || (current.state.getSnapshot().desks?.desks.length ?? 0) < 2) {
-              return { status: 'pass' }
-            }
-            return { status: 'handled', run: () => { current.stepDesk(1) } }
-          },
-        }))
+        })
+        disposers.push(
+          registerDeskStep('computer.desk.previous', -1, 'dockSize.shortcutPrevDesk', 'previous', DESK_SHORTCUT_DEFAULTS.previousDesk),
+          registerDeskStep('computer.desk.next', 1, 'dockSize.shortcutNextDesk', 'next', DESK_SHORTCUT_DEFAULTS.nextDesk),
+        )
         return () => { for (const dispose of disposers.reverse()) dispose() }
       }, 'environment-view: dock shortcuts')
     })
@@ -675,6 +936,41 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           onSelect: () => { void opener.open() },
         },
       ]), 'environment-view: command palette')
+    })
+    scope.inject(['layout' as never], (layoutScope) => {
+      const layout = optionalService(layoutScope, 'layout')
+      const hash = layout?.hash
+      const setHash = layout?.setHash?.bind(layout)
+      if (hash === undefined || setHash === undefined) return
+      layoutScope.effect(() => {
+        let live = true
+        let abandon = (): void => {}
+        const resolve = (): void => {
+          const address = hash.getSnapshot()
+          const match = COMPUTER_ADDRESS.exec(address)
+          if (match === null) {
+            // Leaving for another page withdraws a computer address still waiting for the catalogs.
+            if (!address.startsWith('#/session')) abandon()
+            return
+          }
+          // The layout is still applying this address, so the replacement waits for it to finish.
+          queueMicrotask(() => {
+            if (!live || hash.getSnapshot() !== address) return
+            setHash('#/session', 'replace')
+            // The write is refused while the layout waits for a page; a later panel change retries it.
+            if (hash.getSnapshot() === address) return
+            abandon()
+            abandon = openComputerAddress(layoutScope, opener, match[1])
+          })
+        }
+        const offs = [hash.subscribe(resolve), layout?.panelInfo?.subscribe(resolve)]
+        resolve()
+        return () => {
+          live = false
+          abandon()
+          for (const off of offs) off?.()
+        }
+      }, 'environment-view: computer addresses')
     })
     scope.effect(() => scope.reflect.provide('environmentViewTab', opener), 'environment-view: opener')
     scope.effect(() => scope.reflect.provide('screenSessionEntry', screenSessionEntry), 'environment-view: screen-session-entry')

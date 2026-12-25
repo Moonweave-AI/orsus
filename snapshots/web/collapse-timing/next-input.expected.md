@@ -1,18 +1,23 @@
 - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
 - button "Copy"
+- button "Edit and resend"
+- button "Branch into a new conversation"
 - status: Completed
-- button "Completed in {{duration}}" [expanded]
+- button "Used 2 tools · {{duration}}" [expanded]
+- button "Used 2 tools {{duration}}" [expanded]
 - button "Think The user wants me to read a.txt and b.txt, then reply with \"DONE\". Let me do both reads in parallel."
-- button "Read a.txt":
+- button "Read a.txt {{duration}}":
   - text: Read
   - button "a.txt"
-- button "Read b.txt":
+  - text: {{duration}}
+- button "Read b.txt {{duration}}":
   - text: Read
   - button "b.txt"
+  - text: {{duration}}
 - button "Think Both files have been read. a.txt contains \"alpha\" and b.txt contains \"beta\". I'll now reply with DONE as instructed."
 - paragraph: DONE
 - button "Copy"
+- button "Branch into a new conversation"
 - button "Good response"
 - button "Bad response"
-- button "Branch into a new conversation"
 - text: {{clock}}

@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-theme/README.md
 /:
-  en: e9c14ae3732deb3a
-  zh: fee230def9844d2d
+  en: 51098f7510f09e42
+  zh: e5ca0745a51f5910
 /moonweaveai-orsus-client-ui-theme:
-  en: da7147810c374c1c
-  zh: c0802975e28da496
+  en: 04e818d33082dcf0
+  zh: 6c76c31ad785cfad
 /moonweaveai-orsus-client-ui-theme/summary:
-  en: 8d04863fd9f17081
-  zh: eb03b82ed7cd97a8
+  en: 1b5d86e7a7f0d31b
+  zh: dc1e89ed8665d208
 /moonweaveai-orsus-client-ui-theme/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,8 +18,8 @@
   en: 5a279269e31713c1
   zh: dcd5c31fbdfd63e2
 /moonweaveai-orsus-client-ui-theme/use-this-package/appearance-and-font-size:
-  en: fd0b20694f7a2eeb
-  zh: a08955f10776c101
+  en: 21a0560f14c30e31
+  zh: a48b1e22719f6f73
 /moonweaveai-orsus-client-ui-theme/use-this-package/fonts:
   en: 565ca81c0c551c0d
   zh: 6b96f68a4126c023
@@ -27,23 +27,23 @@
   en: 2cd32ccaba33b3e9
   zh: 53ea78d19929ea02
 /moonweaveai-orsus-client-ui-theme/use-this-package/pre-plugin-palette:
-  en: 94473891b78630fe
-  zh: 383a8193ffac8adf
+  en: f6899482b9d13703
+  zh: ed22d728491fc4b7
 /moonweaveai-orsus-client-ui-theme/understand-the-implementation:
-  en: 3eb9b0e3365b2db3
-  zh: c73acc55dd897266
+  en: 1a79a7160a46b9e0
+  zh: 796b2d9352103984
 /moonweaveai-orsus-client-ui-theme/understand-the-implementation/stylesheets:
-  en: d7bda9025db37e0c
-  zh: 79ad4e811fb33a04
+  en: 2d2873ad875515a0
+  zh: 78bc58a56305a597
 /moonweaveai-orsus-client-ui-theme/understand-the-implementation/scrollbar-rebinding:
   en: c94ac19f31766db1
   zh: 4e0bd573b0ee5d70
 /moonweaveai-orsus-client-ui-theme/understand-the-implementation/preference-persistence:
-  en: b1f0b0bce5e53bae
-  zh: 26ded298f85834ae
+  en: 2b8399d87c9df2d2
+  zh: 832b8f7b569aa53f
 /moonweaveai-orsus-client-ui-theme/further-exploration:
-  en: 78f37a1d2187a6db
-  zh: 004a25ae343c4aa4
+  en: 109b50fef4d74ae7
+  zh: 0f3ff184eeb8f6c4
 /moonweaveai-orsus-client-ui-theme/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a

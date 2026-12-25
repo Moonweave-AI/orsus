@@ -10,7 +10,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, saveFailureShot, sidebarRows, expandSidebarGroup } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/open-in-app-ssh', import.meta.url))
 const SEED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
@@ -34,7 +34,7 @@ describe.skipIf(MODE === 'record')('web e2e: Open In under SSH', () => {
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
     await page.addInitScript(() => {
-      localStorage.setItem('dsh.open-in-app.choice', JSON.stringify('vscode'))
+      localStorage.setItem('orsus.open-in-app.choice', JSON.stringify('vscode'))
     })
   })
 
@@ -51,18 +51,18 @@ describe.skipIf(MODE === 'record')('web e2e: Open In under SSH', () => {
       page.waitForResponse(response => new URL(response.url()).pathname === '/open-in-app/apps'),
       (async () => {
         await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-        const group = page.getByRole('treeitem').first()
+        const group = sidebarRows(page).first()
         await group.waitFor()
-        if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
-        await page.getByRole('treeitem').nth(1).click()
+        if (await group.getAttribute('aria-expanded') !== 'true') await expandSidebarGroup(group)
+        await sidebarRows(page).nth(1).click()
         await page.getByText('DONE', { exact: true }).waitFor()
       })(),
     ])
     expect(response.status()).toBe(200)
     expect(await response.json()).toEqual({ apps: [] })
     expect(await page.locator('[data-open-target="directory"]').count()).toBe(0)
-    expect(await page.evaluate(() => localStorage.getItem('dsh.open-in-app.choice'))).toBe('"vscode"')
-    const snapshot = (await captureStableAria(page, 'role=banner', scaffold.workspaceCwd))
+    expect(await page.evaluate(() => localStorage.getItem('orsus.open-in-app.choice'))).toBe('"vscode"')
+    const snapshot = (await captureStableAria(page, 'header[data-window-drag]', scaffold.workspaceCwd))
       .split(SEED_ID).join('{{seededId}}')
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'header.expected.md'), snapshot, MODE)
     expect(tripwire.pageErrors).toEqual([])

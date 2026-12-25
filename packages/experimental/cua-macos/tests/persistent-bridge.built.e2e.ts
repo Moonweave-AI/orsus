@@ -34,7 +34,7 @@ class VisualAdapter extends LlmAdapter {
 // This lane runs after build; the fixture helper uses a POSIX shebang and never accesses the desktop.
 it.skipIf(process.platform === 'win32' || !existsSync(bridge) || !existsSync(bootstrap))(
   'imports the installation-owned bridge outside the repository and retains objects with current bindings', async () => {
-    const cwd = await mkdtemp(join(tmpdir(), 'dsh-cua-external-project-'))
+    const cwd = await mkdtemp(join(tmpdir(), 'orsus-cua-external-project-'))
     const ctx = new Context()
     let closeFixture: (() => Promise<void>) | undefined
     try {
@@ -43,7 +43,7 @@ it.skipIf(process.platform === 'win32' || !existsSync(bridge) || !existsSync(boo
       await mountAgentLoopTestDependencies(ctx)
       await ctx.plugin(FileSystem)
       await ctx.plugin(Subprocess)
-      await ctx.plugin(LocalAttachmentStore, { dshHome: join(cwd, 'home') })
+      await ctx.plugin(LocalAttachmentStore, { orsusHome: join(cwd, 'home') })
       await ctx.plugin(ComputerUseRegistry)
       await ctx.plugin(Sandbox)
       await ctx.plugin(SandboxPolicy)
@@ -70,7 +70,7 @@ it.skipIf(process.platform === 'win32' || !existsSync(bridge) || !existsSync(boo
         } } }],
       }))
       expect((await run('await import("@moonweaveai/orsus-cua/bridge")', 'unresolved')).error?.message).toContain('Cannot find package')
-      const section = (await ctx.systemPrompt.assemble()).sections.find(value => value.name === 'computer-use:dsh-cua')
+      const section = (await ctx.systemPrompt.assemble()).sections.find(value => value.name === 'computer-use:orsus-cua')
       const initialization = section?.text.split('Persistent PTC initialization:\n')[1]
       expect(initialization).toContain('/lib/bridge.js')
       const first = await run(`${initialization}\nvar app = await cua.getApp("test.fixture"); var win = await app.getWindow(7); await win.click(0); var shot = await win.getScreenshot(); ({ mimeType: shot.mimeType, pixelWidth: shot.pixelWidth, pixelHeight: shot.pixelHeight, windowId: shot.windowId, byteLength: shot.bytes.length });`, 'first')

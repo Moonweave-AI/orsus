@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** List renderer: grouping, subtasks, columns, inline status changes, windowing, and slot registration. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
@@ -9,6 +9,17 @@ import { registerViews as applyHost } from '../src/client/views.ts'
 import { ListView, type ListViewProps } from '../src/list/ListView.tsx'
 import { en, zh } from '../src/list/locales.ts'
 import { LIST_VIEW_KIND } from '../src/list/mount.ts'
+
+// jsdom has no CSS.escape, which the shared Select's listbox calls.
+beforeEach(() => {
+  if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+})
+
+/** Open the shared Select with this accessible name and pick one option. */
+function choose(name: RegExp, option: string): void {
+  fireEvent.click(screen.getByRole('button', { name }))
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }))
+}
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -103,13 +114,12 @@ describe('ListView', () => {
 
   it('changes the grouping and labels system groups', () => {
     render(<ListView {...make()} />)
-    const select = screen.getByLabelText('Group by')
-    fireEvent.change(select, { target: { value: '$status' } })
+    choose(/Group by/, 'Status')
     expect(screen.getByRole('button', { name: 'Done, 1 records' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'No value, 2 records' })).toBeTruthy()
-    fireEvent.change(select, { target: { value: '$assigneeAgentId' } })
+    choose(/Group by/, 'Assignee')
     expect(screen.getByRole('button', { name: 'Unassigned, 3 records' })).toBeTruthy()
-    fireEvent.change(select, { target: { value: '' } })
+    choose(/Group by/, 'No grouping')
     expect(screen.queryByRole('button', { name: /records$/ })).toBeNull()
   })
 
@@ -118,7 +128,7 @@ describe('ListView', () => {
     const view = makeView({ config: { groupBy: 'removed', columns: [], expandSubtasks: false, filter: [] } })
     render(<ListView {...make({ rows, view })} />)
     expect(screen.queryByRole('button', { name: /records$/ })).toBeNull()
-    fireEvent.change(screen.getByLabelText('Group by'), { target: { value: '$status' } })
+    choose(/Group by/, 'Status')
     expect(screen.getByRole('button', { name: 'odd, 1 records' })).toBeTruthy()
   })
 
@@ -164,7 +174,7 @@ describe('ListView', () => {
 
   it('keeps status cells read-only without a saver', () => {
     render(<ListView {...make()} />)
-    expect(screen.queryByRole('combobox', { name: /Change Stage/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Change Stage/ })).toBeNull()
     expect(screen.getAllByText('Open')).toHaveLength(2)
   })
 
@@ -172,10 +182,12 @@ describe('ListView', () => {
     let resolve: (saved: boolean) => void = () => {}
     const onCell = vi.fn(() => new Promise<boolean>((done) => { resolve = done }))
     render(<ListView {...make({ onCell })} />)
-    const select = screen.getByRole('combobox', { name: 'Change Stage of Task a' }) as HTMLSelectElement
-    expect(Array.from(select.options).map(option => option.value)).toEqual(['', 'Closed', 'Open'])
-    expect(select.value).toBe('Open')
-    fireEvent.change(select, { target: { value: 'Closed' } })
+    const select = screen.getByRole('button', { name: /Change Stage of Task a$/ }) as HTMLButtonElement
+    expect(select.textContent).toContain('Open')
+    fireEvent.click(select)
+    const listbox = screen.getByRole('listbox')
+    expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(['No value', 'Closed', 'Open'])
+    fireEvent.click(within(listbox).getByRole('option', { name: 'Closed' }))
     expect(onCell).toHaveBeenCalledWith('a', 'stage', 'Closed', 'Open')
     expect(select.disabled).toBe(true)
     await act(async () => { resolve(true) })
@@ -185,9 +197,11 @@ describe('ListView', () => {
 
   it('passes a null expected value for an empty cell and reports an unsaved change in place', async () => {
     const onCell = vi.fn(async () => false)
-    render(<ListView {...make({ onCell, rows: [makeRow('x', { title: 'Empty' })], values: [] })} />)
-    fireEvent.change(screen.getByRole('combobox', { name: 'Change Stage of Empty' }), { target: { value: '' } })
-    expect(onCell).toHaveBeenCalledWith('x', 'stage', '', null)
+    const rows = [makeRow('x', { title: 'Empty' }), makeRow('y', { title: 'Filled' })]
+    const values = [{ id: '1', pageId: 'y', propertyId: 'stage', text: 'Open' }] as SpaceViewOwnerProps['values']
+    render(<ListView {...make({ onCell, rows, values })} />)
+    choose(/Change Stage of Empty$/, 'Open')
+    expect(onCell).toHaveBeenCalledWith('x', 'stage', 'Open', null)
     expect((await screen.findByRole('alert')).textContent).toContain('The change was not saved')
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('alert')).toBeNull()
@@ -196,16 +210,15 @@ describe('ListView', () => {
   it('reports a failed save and clears the notice on the next attempt', async () => {
     const onCell = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(true)
     render(<ListView {...make({ onCell })} />)
-    const select = screen.getByRole('combobox', { name: 'Change Stage of Task a' })
-    fireEvent.change(select, { target: { value: 'Closed' } })
+    choose(/Change Stage of Task a$/, 'Closed')
     await screen.findByRole('alert')
-    fireEvent.change(select, { target: { value: 'Closed' } })
+    choose(/Change Stage of Task a$/, 'Closed')
     await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
   })
 
   it('shows an empty state without rows', () => {
     render(<ListView {...make({ rows: [], values: [] })} />)
-    expect(screen.getByText('This view has no records.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'No records in this view' })).toBeTruthy()
     expect(screen.queryByRole('treegrid')).toBeNull()
   })
 

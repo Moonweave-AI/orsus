@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write snapshots/session/resident-source-context/README.md
 /resident-source-context:
-  en: c7e06b3c53074277
-  zh: 458df6696762e1f2
+  en: 18d3b451ad8c3d5b
+  zh: 24e641c78960c650

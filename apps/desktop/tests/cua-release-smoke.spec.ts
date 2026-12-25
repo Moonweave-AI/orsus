@@ -26,7 +26,7 @@ describe('cua-release-smoke (DP-5)', () => {
   it('verifies macOS helper presence, strict signature, and protocol handshake and rejects invalid cases', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orsus-cua-smoke-test-'))
     tempDirs.push(dir)
-    const helperPath = join(dir, 'dsh-cua-native')
+    const helperPath = join(dir, 'orsus-cua-native')
     writeFileSync(helperPath, '#!/bin/sh\nexit 0\n')
     chmodSync(helperPath, 0o755)
 
@@ -61,7 +61,7 @@ describe('cua-release-smoke (DP-5)', () => {
 
   it('reads nested archive entries through platform-separator lookup and reports a missing entry as undefined', async () => {
     // The app-builder archive reader walks directories by splitting on the platform separator.
-    const tree: Record<string, unknown> = { dsh: { node_modules: { pkg: { 'index.js': 'packaged' } } } }
+    const tree: Record<string, unknown> = { orsus: { node_modules: { pkg: { 'index.js': 'packaged' } } } }
     const archive = {
       readFile: async (path: string) => {
         let node: unknown = tree
@@ -74,8 +74,8 @@ describe('cua-release-smoke (DP-5)', () => {
       },
     }
 
-    expect((await readArchiveEntry(archive, 'dsh/node_modules/pkg/index.js'))?.toString('utf8')).toBe('packaged')
-    expect(await readArchiveEntry(archive, 'dsh/node_modules/pkg/missing.js')).toBeUndefined()
+    expect((await readArchiveEntry(archive, 'orsus/node_modules/pkg/index.js'))?.toString('utf8')).toBe('packaged')
+    expect(await readArchiveEntry(archive, 'orsus/node_modules/pkg/missing.js')).toBeUndefined()
   })
 
   it('verifies packaged bar and overlay assets and rejects missing assets or non-hidden startup', async () => {
@@ -185,7 +185,7 @@ describe('cua-release-smoke (DP-5)', () => {
     })).toThrow(/placeholder digest/)
 
     expect(() => verifyNoSecretsOrPlaceholderDigests({
-      textEntries: [{ path: 'dsh/cordis.yml', text: 'apiKey: sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456' }],
+      textEntries: [{ path: 'orsus/cordis.yml', text: 'apiKey: sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456' }],
     })).toThrow(/leaked credential/)
   })
 })

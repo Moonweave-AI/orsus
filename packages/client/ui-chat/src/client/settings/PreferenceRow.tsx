@@ -1,6 +1,6 @@
 /** Localized two-column selector shared by Chat preference rows. */
 import { useRef, useState } from 'react'
-import { IconChevronDownOutlineRegular, Menu } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, Menu } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './PreferenceRow.module.css'
 
 /**
@@ -25,17 +25,15 @@ export function PreferenceRow({ title, description, value, selectedLabel, option
     onSelect(id)
   }
   const selector = (
-    <button
+    <Button variant="secondary" size="sm"
       ref={selectorRef}
-      type="button"
-      className={css.selector}
       aria-haspopup="menu"
       aria-expanded={open}
       onClick={() => { setOpen(value => !value) }}
     >
       {selectedLabel}
       <IconChevronDownOutlineRegular className={css.chevron} />
-    </button>
+    </Button>
   )
 
   return (

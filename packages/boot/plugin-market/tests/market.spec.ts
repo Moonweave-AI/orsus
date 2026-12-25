@@ -1,6 +1,6 @@
 import { Context, Service } from '@moonweaveai/cordis'
 import { updateVolatile } from '@moonweaveai/cosmokit'
-import { getDshRuntimeVersion } from '@moonweaveai/orsus-app-boot'
+import { getOrsusRuntimeVersion } from '@moonweaveai/orsus-app-boot'
 import type { BundleInfo } from '@moonweaveai/orsus-plugin-manager/types'
 import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
@@ -97,7 +97,7 @@ async function failure(promise: Promise<unknown>) {
 }
 
 it('reads an index with installation status, compatibility, and install arguments', async () => {
-  const runtime = getDshRuntimeVersion()
+  const runtime = getOrsusRuntimeVersion()
   const fetch = serve(json(index([
     entry('absent', { icon: 'a.svg', author: 'Jane' }),
     entry('same', {}, [release('1.0.0', { engines: { dsh: runtime } })]),
@@ -356,15 +356,15 @@ const SEARCHABLE = {
     sortKeys: { downloads: { title: 'Downloads', order: 'desc' } },
   },
   plugins: [
-    entry('dsh-weather', {
+    entry('orsus-weather', {
       description: { en: 'Shows the forecast without review', ja: '天気予報を表示' }, author: 'Kim',
       metadata: { category: 'fun', labels: ['ui'], sortKeys: { downloads: 10 } },
     }, [release('1.0.0', { publishTimestamp: 30 })]),
-    entry('dsh-auto-review', {
+    entry('orsus-auto-review', {
       title: { en: 'Automatic review', zh: '自动代码审查' },
       metadata: { category: 'work', labels: ['official', 'ui'], keywords: ['lint'], sortKeys: { downloads: 50 } },
     }, [release('2.0.0', { publishTimestamp: 10 }), release('1.0.0', { publishTimestamp: 40 })]),
-    entry('dsh-notes', { description: 'Keep a review checklist', metadata: { category: 'work', labels: ['official'] } }, [release('1.0.0', { publishTimestamp: 20 })]),
+    entry('orsus-notes', { description: 'Keep a review checklist', metadata: { category: 'work', labels: ['official'] } }, [release('1.0.0', { publishTimestamp: 20 })]),
   ],
 }
 
@@ -379,28 +379,28 @@ async function searching() {
 
 it('filters by category and every label, and an undeclared id matches nothing', async () => {
   const names = await searching()
-  expect(await names({ category: 'work' })).toEqual(['dsh-auto-review', 'dsh-notes'])
-  expect(await names({ labels: ['official', 'ui'] })).toEqual(['dsh-auto-review'])
+  expect(await names({ category: 'work' })).toEqual(['orsus-auto-review', 'orsus-notes'])
+  expect(await names({ labels: ['official', 'ui'] })).toEqual(['orsus-auto-review'])
   expect(await names({ category: 'fun', labels: ['official'] })).toEqual([])
   expect(await names({ category: 'missing' })).toEqual([])
   expect(await names({ labels: ['missing'] })).toEqual([])
 })
 
 it.each([
-  ['a typo of a word', 'revew', ['dsh-weather', 'dsh-auto-review', 'dsh-notes']],
-  ['a word prefix', 'auto', ['dsh-auto-review']],
-  ['words that must all match, across fields', 'forecast kim', ['dsh-weather']],
-  ['a keyword', 'lint', ['dsh-auto-review']],
-  ['Chinese title text', '代码审查', ['dsh-auto-review']],
-  ['one CJK character', '审', ['dsh-auto-review']],
-  ['the last CJK character of a run', '查', ['dsh-auto-review']],
-  ['Japanese description text', '天気', ['dsh-weather']],
-  ['a localized category title', '效率', ['dsh-auto-review', 'dsh-notes']],
-  ['a label title', 'official', ['dsh-auto-review', 'dsh-notes']],
-  ['upper case', 'KIM', ['dsh-weather']],
+  ['a typo of a word', 'revew', ['orsus-weather', 'orsus-auto-review', 'orsus-notes']],
+  ['a word prefix', 'auto', ['orsus-auto-review']],
+  ['words that must all match, across fields', 'forecast kim', ['orsus-weather']],
+  ['a keyword', 'lint', ['orsus-auto-review']],
+  ['Chinese title text', '代码审查', ['orsus-auto-review']],
+  ['one CJK character', '审', ['orsus-auto-review']],
+  ['the last CJK character of a run', '查', ['orsus-auto-review']],
+  ['Japanese description text', '天気', ['orsus-weather']],
+  ['a localized category title', '效率', ['orsus-auto-review', 'orsus-notes']],
+  ['a label title', 'official', ['orsus-auto-review', 'orsus-notes']],
+  ['upper case', 'KIM', ['orsus-weather']],
   ['words from different plugins', 'forecast lint', []],
   ['a short word with a typo', 'dsx', []],
-  ['text without words', ' -- ', ['dsh-weather', 'dsh-auto-review', 'dsh-notes']],
+  ['text without words', ' -- ', ['orsus-weather', 'orsus-auto-review', 'orsus-notes']],
 ])('matches %s', async (_label, text, expected) => {
   const names = await searching()
   expect(await names({ text })).toEqual(expected)
@@ -408,19 +408,19 @@ it.each([
 
 it('ranks text matches by relevance, and relevance without text is index order', async () => {
   const names = await searching()
-  expect(await names({ text: 'review' })).toEqual(['dsh-weather', 'dsh-auto-review', 'dsh-notes'])
-  expect((await names({ text: 'review', sort: { kind: 'relevance' } }))[0]).toBe('dsh-auto-review')
-  expect(await names({ text: 'checklist review', sort: { kind: 'relevance' } })).toEqual(['dsh-notes'])
-  expect(await names({ sort: { kind: 'relevance' } })).toEqual(['dsh-weather', 'dsh-auto-review', 'dsh-notes'])
+  expect(await names({ text: 'review' })).toEqual(['orsus-weather', 'orsus-auto-review', 'orsus-notes'])
+  expect((await names({ text: 'review', sort: { kind: 'relevance' } }))[0]).toBe('orsus-auto-review')
+  expect(await names({ text: 'checklist review', sort: { kind: 'relevance' } })).toEqual(['orsus-notes'])
+  expect(await names({ sort: { kind: 'relevance' } })).toEqual(['orsus-weather', 'orsus-auto-review', 'orsus-notes'])
 })
 
 it('orders by latest publish time or a sort key, placing plugins without the key last in either direction', async () => {
   const names = await searching()
-  expect(await names({ sort: { kind: 'published', direction: 'desc' } })).toEqual(['dsh-auto-review', 'dsh-weather', 'dsh-notes'])
-  expect(await names({ sort: { kind: 'published', direction: 'asc' } })).toEqual(['dsh-notes', 'dsh-weather', 'dsh-auto-review'])
-  expect(await names({ sort: { kind: 'key', id: 'downloads', direction: 'desc' } })).toEqual(['dsh-auto-review', 'dsh-weather', 'dsh-notes'])
-  expect(await names({ sort: { kind: 'key', id: 'downloads', direction: 'asc' } })).toEqual(['dsh-weather', 'dsh-auto-review', 'dsh-notes'])
-  expect(await names({ sort: { kind: 'key', id: 'missing', direction: 'asc' } })).toEqual(['dsh-weather', 'dsh-auto-review', 'dsh-notes'])
+  expect(await names({ sort: { kind: 'published', direction: 'desc' } })).toEqual(['orsus-auto-review', 'orsus-weather', 'orsus-notes'])
+  expect(await names({ sort: { kind: 'published', direction: 'asc' } })).toEqual(['orsus-notes', 'orsus-weather', 'orsus-auto-review'])
+  expect(await names({ sort: { kind: 'key', id: 'downloads', direction: 'desc' } })).toEqual(['orsus-auto-review', 'orsus-weather', 'orsus-notes'])
+  expect(await names({ sort: { kind: 'key', id: 'downloads', direction: 'asc' } })).toEqual(['orsus-weather', 'orsus-auto-review', 'orsus-notes'])
+  expect(await names({ sort: { kind: 'key', id: 'missing', direction: 'asc' } })).toEqual(['orsus-weather', 'orsus-auto-review', 'orsus-notes'])
 })
 
 it('pages matches with their total, and annotates only the returned page', async () => {
@@ -429,10 +429,10 @@ it('pages matches with their total, and annotates only the returned page', async
   const listBundles = vi.spyOn(ctx.pluginManager, 'listBundles')
   const first = await market.search(URL_A, { sort: { kind: 'index' }, offset: 0, limit: 2 })
   expect(first).toMatchObject({ url: URL_A, title: 'Market', total: 3, nextOffset: 2, metadata: SEARCHABLE.metadata })
-  expect(first.entries.map(item => [item.name, item.defaultVersion])).toEqual([['dsh-weather', '1.0.0'], ['dsh-auto-review', '2.0.0']])
+  expect(first.entries.map(item => [item.name, item.defaultVersion])).toEqual([['orsus-weather', '1.0.0'], ['orsus-auto-review', '2.0.0']])
   const last = await market.search(URL_A, { sort: { kind: 'index' }, offset: 2, limit: 2 })
   expect(last).toMatchObject({ total: 3, nextOffset: null, fetchedAt: first.fetchedAt })
-  expect(last.entries.map(item => item.name)).toEqual(['dsh-notes'])
+  expect(last.entries.map(item => item.name)).toEqual(['orsus-notes'])
   expect(await market.search(URL_A, { sort: { kind: 'index' }, offset: 5, limit: 2 })).toMatchObject({ entries: [], total: 3, nextOffset: null })
   expect(listBundles).toHaveBeenCalledTimes(3)
 })
@@ -463,11 +463,11 @@ it.each([
 
 it('reads one plugin by name from the cached document', async () => {
   const fetch = serve(json(SEARCHABLE))
-  const { market } = await mount({}, { bundles: [bundle('dsh-notes', { version: '1.0.0' })] })
-  expect(await market.entry(URL_A, 'dsh-notes')).toMatchObject({ name: 'dsh-notes', defaultVersion: '1.0.0', installation: { status: 'installed' } })
-  expect(await market.entry(URL_A, 'dsh-missing')).toBeUndefined()
+  const { market } = await mount({}, { bundles: [bundle('orsus-notes', { version: '1.0.0' })] })
+  expect(await market.entry(URL_A, 'orsus-notes')).toMatchObject({ name: 'orsus-notes', defaultVersion: '1.0.0', installation: { status: 'installed' } })
+  expect(await market.entry(URL_A, 'orsus-missing')).toBeUndefined()
   expect(fetch).toHaveBeenCalledOnce()
-  expect(await failure(market.entry(URL_B, 'dsh-notes'))).toMatchObject({ code: 'plugin-market/unknown-index' })
+  expect(await failure(market.entry(URL_B, 'orsus-notes'))).toMatchObject({ code: 'plugin-market/unknown-index' })
 })
 
 it('keeps index order among equal sort-key values and among plugins without one', async () => {

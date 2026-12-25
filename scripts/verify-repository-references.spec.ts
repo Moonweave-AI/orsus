@@ -6,10 +6,10 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it, type TestContext } from 'vitest'
 import { findRepositoryReferences, scanRepositoryReferences, uniquePrefixMatch } from './verify-repository-references.ts'
 
-const organizationUrl = `https://${['github.com', ['cantilune', 'harness'].join('-')].join('/')}`
+const organizationUrl = `https://${['github.com', ['orsus', 'harness'].join('-')].join('/')}`
 
 function repository(test: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-repository-references-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-repository-references-'))
   test.onTestFinished(() => {
     rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   })

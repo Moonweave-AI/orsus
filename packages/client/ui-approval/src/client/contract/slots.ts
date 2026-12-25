@@ -3,6 +3,7 @@ import type { ToolCallId } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime,
+  HostObservable, InjectFace,
 } from '@moonweaveai/orsus-client-ui-slots'
 import type { ApprovalKey } from '../locales.ts'
 import type { ApprovalRisk, ApprovalRiskTier } from '../risk.ts'
@@ -383,12 +384,10 @@ export interface ApprovalInjected {
    * @param scope - chosen persistent scope (`'session'` or `'always'`).
    */
   applyScopeGrant?: (pending: PendingApproval, scope: Exclude<ApprovalGrantScope, 'once'>) => Promise<void>
-  /**
-   * Optional count of pending approvals currently queued for the same Session.
-   * @param sessionId - active Session id.
-   * @returns number of open approvals queued for that Session.
-   */
-  pendingCount?: (sessionId: SessionId) => number
+  hooks: {
+    /** Every live approval request, oldest first; the card shows those of its Session. */
+    pendingApprovals: HostObservable<readonly PendingApproval[]>
+  }
   /**
    * Optional authorization check for whether the current viewer may decide this approval.
    * Returning `false` renders the card in a locked read-only state.
@@ -416,4 +415,4 @@ export type ApprovalComposerProps =
   & PropsRenderSlots<'conversation.approval.detail'>
   & { matched: PendingApproval }
   & PropsLocale<'approval'>
-  & ApprovalInjected
+  & InjectFace<ApprovalInjected>

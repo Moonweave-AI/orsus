@@ -107,7 +107,7 @@ describe('ordinary whitespace matchers', () => {
   it('keeps reference whitespace atomic through earlier-start competition, not a processing phase', () => {
     const reference = vi.fn(sessionReferenceRule.match)
     const k = setup([{ ...sessionReferenceRule, order: 100_000, match: reference }])
-    const wire = '@[two  words](dsh-session:x)'
+    const wire = '@[two  words](orsus-session:x)'
     const text = ` \t🙂甲\n ${wire} \r\n乙 \t`
     const original = k.evaluate({ text, facts: {} })
     reference.mockClear()
@@ -155,10 +155,10 @@ describe('ordinary whitespace matchers', () => {
   })
 
   it.each([
-    [' \n@[a](dsh-session:x) \t @[b](dsh-session:y) \t', '[session] \t [session]'],
-    ['@[a](dsh-session:x) \t 甲 \n @[b](dsh-session:y)', '[session] \t 甲 \n [session]'],
-    ['@[a](dsh-session:x) \t 甲 \n', '[session] \t 甲'],
-    [' \t 甲 \n @[b](dsh-session:y)', '甲 \n [session]'],
+    [' \n@[a](orsus-session:x) \t @[b](orsus-session:y) \t', '[session] \t [session]'],
+    ['@[a](orsus-session:x) \t 甲 \n @[b](orsus-session:y)', '[session] \t 甲 \n [session]'],
+    ['@[a](orsus-session:x) \t 甲 \n', '[session] \t 甲'],
+    [' \t 甲 \n @[b](orsus-session:y)', '甲 \n [session]'],
   ])('does not trim through references or delete internal spacing in %s', (text, expected) => {
     const k = setup([sessionReferenceRule])
     const nodes = k.evaluate({ text, facts: { trimWhitespace: true } })

@@ -131,11 +131,11 @@ export class WorkspaceController extends TypertRemoteService {
   /* oxlint-enable typescript/require-await */
 
   /**
-   * Stream the Space's changes while the call stays open. A `put` carries the entity as this caller may read it, and a
-   * patch for an entity the caller may not read is dropped. On a new `epoch`, a gap in `seq`, or a reconnect the client
-   * reloads with `query`.
+   * Stream the Space's changes while the call stays open. The first frame has `seq: 0` and confirms that the Host is
+   * subscribed. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless
+   * the change also changed who may read it: then the caller receives a `drop`.
    * @param signal - ends the stream.
-   * @returns batches in commit order.
+   * @returns the subscription confirmation followed by batches in commit order.
    */
   @Remote({ mode: 'stream' })
   async *watch(signal: AbortSignal): AsyncIterable<WorkspaceChange> {
@@ -156,6 +156,7 @@ export class WorkspaceController extends TypertRemoteService {
     })
     signal.addEventListener('abort', onAbort, { once: true })
     try {
+      yield { spaceId: member.spaceId, epoch: '', seq: 0, patches: [] }
       while (!signal.aborted) {
         const current = this.ctx.verifiedSpaceMember(peer)
         if (current?.spaceId !== member.spaceId || current.principalId !== member.principalId) return
@@ -185,8 +186,10 @@ export class WorkspaceController extends TypertRemoteService {
     return patches.flatMap((patch): EntityPatch[] => {
       if (patch.op === 'drop') return [patch]
       try {
+        const { access, ...ref } = patch
         const value = this.ctx.workspaceDomain.get(patch.kind, patch.id, actor)
-        return value === undefined ? [] : [{ ...patch, value }]
+        if (value !== undefined) return [{ ...ref, value }]
+        return access === true ? [{ ...ref, op: 'drop' }] : []
       } catch (error) {
         if (error instanceof WorkspaceKindUnknown) return []
         throw error

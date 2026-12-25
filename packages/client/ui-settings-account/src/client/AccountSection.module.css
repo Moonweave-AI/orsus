@@ -1,10 +1,10 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--dsw-space-6);
   width: 100%;
   min-width: 0;
-  padding: 8px 0;
+  padding: 0 0 8px;
   font-size: var(--dsw-font-size-13);
   line-height: var(--dsw-leading-14);
   color: var(--dsw-text-1);
@@ -13,7 +13,7 @@
 .card,
 .balanceCard {
   padding: 12px 16px;
-  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
   border-radius: var(--dsw-radius-12);
   background: var(--dsw-bg-surface);
 }
@@ -42,11 +42,11 @@
   width: 32px;
   height: 32px;
   overflow: hidden;
-  border-radius: var(--dsw-radius-full); corner-shape: round;
+  border-radius: var(--dsw-radius-full);
   color: var(--dsw-text-3);
   background: var(--dsw-bg-sunken);
 }
-.avatar img { width: 32px; height: 32px; max-width: 32px; object-fit: cover; border-radius: var(--dsw-radius-full); corner-shape: round; }
+.avatar img { width: 32px; height: 32px; max-width: 32px; object-fit: cover; border-radius: var(--dsw-radius-full); }
 
 .identityCopy {
   display: flex;
@@ -66,15 +66,15 @@
 }
 .balance { display: flex; flex-direction: column; gap: 12px; }
 .walletHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.walletHead h3 { margin: 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); }
-.walletHead p { margin: 2px 0 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-3); }
+.walletHead h3 { margin: 0; font: var(--dsw-type-body-strong); }
+.walletHead p { margin: 2px 0 0; font: var(--dsw-type-label-regular); color: var(--dsw-text-3); }
 .walletKpis { display: flex; flex-direction: column; margin: 0; padding: 0; }
 .walletKpis .row { gap: var(--dsw-space-4); }
-.walletKpis dt { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-1); }
-.walletKpis dd { margin: 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
-.rowCopy { display: flex; flex-direction: column; gap: var(--dsw-space-1); min-width: 0; }
-.rowTitle { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); color: var(--dsw-text-1); }
-.rowDescription { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); }
+.walletKpis dt { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); }
+.walletKpis dd { margin: 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.rowCopy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rowTitle { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); }
+.rowDescription { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-3); }
 .balance > .status { margin: 0; }
 
 .balanceCard {
@@ -103,40 +103,39 @@
   flex-wrap: wrap;
 }
 
-.linkButton {
-  flex: none;
+.linkButton,
+.usageLink {
   display: inline-flex;
-  justify-content: center;
+  flex: none;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
-  height: 36px;
-  min-width: 58px;
-  padding: 0 14px;
-  border: var(--dsw-border-width) solid var(--dsw-border-default);
-  border-radius: var(--dsw-radius-8);
-  font-size: var(--dsw-font-size-14);
-  line-height: var(--dsw-leading-14);
+  height: var(--dsw-control-h-sm);
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-control);
+  color: var(--dsw-text-1);
+  background: var(--dsw-bg-raised);
+  font: var(--dsw-type-label);
   text-decoration: none;
   white-space: nowrap;
 }
 
-.linkButton {
-  color: var(--dsw-text-1);
-  background: transparent;
-}
-
-.linkButton:hover {
+.linkButton:hover,
+.usageLink:hover {
   background: var(--dsw-state-hover);
 }
 
-.topUpConfirm {
-  border-color: transparent;
-  background: var(--dsw-text-1);
-  color: var(--dsw-bg-canvas);
+.linkButton.topUpConfirm {
+  height: var(--dsw-control-h-md);
+  background: var(--dsw-accent);
+  color: var(--dsw-accent-fg);
 }
 
-.topUpConfirm:hover { background: var(--dsw-text-2); }
+.linkButton.topUpConfirm:hover {
+  background: var(--dsw-accent-hover);
+}
 
+.usageLink:focus-visible,
 .linkButton:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
@@ -160,46 +159,27 @@
   border-radius: var(--dsw-radius-6);
 }
 
-.primary {
-  color: var(--dsw-bg-canvas);
-  background: var(--dsw-text-1);
-  font-weight: var(--dsw-font-weight-medium);
-  border-color: transparent;
-}
-
-.primary:hover {
-  background: var(--dsw-text-2);
-}
-
-.signedOut {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: calc(100% + 16px);
-  margin-bottom: -16px;
-  padding-bottom: 8px;
-  box-sizing: border-box;
+.signedOutCard {
+  padding: var(--dsw-space-4);
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-raised);
   color: var(--dsw-text-1);
 }
 
 .signedOutContent {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 60px;
-  padding: 12px 0;
-  gap: 20px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-3);
 }
 
 .signedOutCopy {
   display: flex;
+  flex: 1 1 240px;
   flex-direction: column;
   gap: 4px;
-  width: 100%;
-  text-align: center;
+  min-width: 0;
 }
 
 .signedOutTitle {
@@ -210,7 +190,7 @@
 .signedOutDescription {
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-13);
+  line-height: var(--dsw-leading-12);
 }
 
 .signInButton {
@@ -223,8 +203,8 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   font-size: var(--dsw-font-size-16);
-  line-height: var(--dsw-leading-20);
-  font-weight: 510;
+  line-height: var(--dsw-leading-16);
+  font-weight: 500;
 }
 
 .amount > span + span::before {
@@ -240,3 +220,6 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+.row.sessionRow { flex-wrap: wrap; gap: var(--dsw-space-3); border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); border-bottom: 0; }
+.sessionRow .rowDescription { overflow-wrap: anywhere; }

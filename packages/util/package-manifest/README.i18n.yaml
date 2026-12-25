@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/util/package-manifest/README.md
 /:
-  en: 8cffb2f57844db66
-  zh: 20b158511886ac50
+  en: e8306f5372987991
+  zh: ca6490038318d702
 /moonweaveai-orsus-package-manifest:
-  en: d927aa20837b9898
-  zh: 6d96879731ba0208
+  en: a007a872e7016208
+  zh: bf0522eb494f2174
 /moonweaveai-orsus-package-manifest/summary:
-  en: f68bfdd934eb4af6
-  zh: 41a873a9f251c814
+  en: b97bf3b46a454f05
+  zh: 516a8a3e3402edc1
 /moonweaveai-orsus-package-manifest/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
 /moonweaveai-orsus-package-manifest/use-this-package:
-  en: f275964a8845888a
-  zh: b284e09aacea079b
+  en: b631051b99f02fc8
+  zh: c492072265734be4
 /moonweaveai-orsus-package-manifest/understand-the-implementation:
   en: 41ec449dee927f04
   zh: ec1b583bd9025d84
 /moonweaveai-orsus-package-manifest/further-exploration:
-  en: f2352ec5d94ac3bd
-  zh: c2eb0889554f1a7f
+  en: 312b84324abc54cc
+  zh: 167bf76e1e32d29b
 /moonweaveai-orsus-package-manifest/model-experience:
   en: 0b5aaa4787068a57
   zh: bdb5dabe0b33ff9d
@@ -30,8 +30,8 @@
   en: 2ed74a2a33958543
   zh: 7d63c3a3801bef13
 /moonweaveai-orsus-package-manifest/known-limitations-and-deferred-work:
-  en: e64464780f3e36b6
-  zh: fec64944da4710ce
+  en: a0164dc5e4a96e9d
+  zh: de21e1851abace0a
 /moonweaveai-orsus-package-manifest/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

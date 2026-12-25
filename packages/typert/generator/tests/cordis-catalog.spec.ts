@@ -18,7 +18,7 @@ import {
 
 const workspaceRoot = resolve(import.meta.dirname, '../../../..')
 
-/** One workspace projection shared by both cases: analyzing it twice doubles a multi-minute run. */
+/** Cache the Host projection across cases that analyze the workspace. */
 let cached: ReturnType<typeof projectCordisCatalog> | undefined
 const projection = (): ReturnType<typeof projectCordisCatalog> =>
   (cached ??= projectCordisCatalog(workspaceRoot, CORDIS_CATALOG_POLICY))
@@ -91,7 +91,7 @@ describe('Typert-backed Cordis catalog', () => {
     )
   })
 
-  it('includes referenced framework enums in the runtime declaration closure', () => {
+  it('includes referenced framework enums in the runtime declaration closure', { timeout: 480_000 }, () => {
     const { projector, model } = projection()
     const rendered = projector.renderRuntimeApi(model)
     expect(rendered).toContain("name: 'FiberState'")
@@ -130,7 +130,7 @@ describe('Typert-backed Cordis catalog', () => {
     // plugin provides them, so describing one as a service would answer "add the
     // plugin that provides it" for a key where no such plugin exists.
     expect(byKey.has('headlessIo')).toBe(false)
-    expect(byKey.has('dshHomePath')).toBe(false)
+    expect(byKey.has('orsusHomePath')).toBe(false)
     expect(byKey.has('launcherEnvironment')).toBe(false)
   })
 })

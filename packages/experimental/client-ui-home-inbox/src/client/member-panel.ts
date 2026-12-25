@@ -30,6 +30,7 @@ const WITHDRAWN_ACCESS = AbortSignal.abort()
 
 /**
  * Keep a panel's request lifetime and state inside the current Space lease revision.
+ * The place stays empty until the Host has said who this window acts as.
  * @param Panel - browser panel with effects owned by its React mount.
  * @param retainLocalOwnerView - retain the last render with withdrawn RPC access during transport loss.
  * @returns a stable slot component accepting the panel props and member access.
@@ -53,6 +54,7 @@ export function memberPanel<Props extends MemberScopedPanel>(
     // Read the Spaces once, so a Space that exists is not reported missing.
     useEffect(() => { if (!active) void spaces?.refresh() }, [active, spaces])
     if (!active && presentation === undefined) {
+      if (access.pending === true) return createElement(kit.MemberPageWait) as ReactElement
       if (noSpace && missingSpace !== undefined) {
         return createElement(EmptyState, {
           title: missingSpace.title, body: missingSpace.body,

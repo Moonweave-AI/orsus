@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import {
-  Bot, Calendar, CheckSquare, Clock, Database, FileText, Flag, FolderKanban, Hash, Layers,
-  MessageSquare, Play, Shield, Tag, Target, User, Users, Zap,
+  Bot, CalendarDays, CheckSquare, Clock, Database, FileText, Flag, FolderKanban, Hash, Layers, MessageSquare,
+  Play, Shield, Tag, Target, User, Users, Zap,
 } from 'lucide-react'
 import { ICON_MEDIUM_STROKE, ICON_REGULAR_STROKE } from './icons/index.tsx'
 import type { IconProps } from './icons/props.ts'
@@ -48,7 +48,7 @@ function ReferenceIconArtwork({ kind, size = 16, className, strokeWidth }: Weigh
     case 'role': return <Shield size={size} className={className} strokeWidth={strokeWidth} />
     case 'group': return <Hash size={size} className={className} strokeWidth={strokeWidth} />
     case 'message': return <MessageSquare size={size} className={className} strokeWidth={strokeWidth} />
-    case 'block': return <Calendar size={size} className={className} strokeWidth={strokeWidth} />
+    case 'block': return <CalendarDays size={size} className={className} strokeWidth={strokeWidth} />
     case 'schedule': return <Clock size={size} className={className} strokeWidth={strokeWidth} />
     case 'automation': return <Zap size={size} className={className} strokeWidth={strokeWidth} />
     case 'label': return <Tag size={size} className={className} strokeWidth={strokeWidth} />

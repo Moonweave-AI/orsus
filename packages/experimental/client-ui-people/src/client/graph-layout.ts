@@ -1,163 +1,271 @@
-/* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
-/** Force layout of the organization graph: nodes for the workspace, teams, roles, and people, settled before first paint. */
+/**
+ * Deterministic organization tree: workspace, leads and teams in rows, the cards of each team stacked under it.
+ * Parents stand centred above their children; a thin line runs down the left side of every stack.
+ * @module @moonweaveai/orsus-experimental-client-ui-people/client/graph-layout
+ */
 
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 
-/** Node kinds of the graph. */
-export type GraphKind = 'root' | 'team' | 'role' | 'person' | 'agent'
+/** Node kinds of the organization tree. */
+export type GraphKind = 'root' | 'team' | 'role' | 'person' | 'agent' | 'fold'
 
-/** One graph node; `x`/`y` are world coordinates and `vx`/`vy` the layout velocity. */
+/** Widest column of the tree, in CSS pixels. */
+export const GRAPH_CARD_WIDTH = 200
+/** Narrowest column of the tree, in CSS pixels. */
+export const GRAPH_CARD_MIN_WIDTH = 156
+/** Height of a workspace, lead, or team card, in CSS pixels. */
+export const GRAPH_CARD_HEIGHT = 56
+/** Height of a stacked card, in CSS pixels. */
+export const GRAPH_STACK_HEIGHT = 48
+/** Most cards a stack shows before it folds. */
+export const GRAPH_FOLD_LIMIT = 6
+/** Space between two columns, in CSS pixels. */
+export const GRAPH_COLUMN_GAP = 16
+const ROW_GAP = 32
+const STACK_GAP = 8
+const INDENT = 14
+/** Group key of the people without a role. */
+const LOOSE = 'loose'
+
+/** One positioned card of the organization tree. `x` and `y` denote the top-left corner. */
 export interface GraphNode {
   readonly id: string
   readonly kind: GraphKind
-  x: number
-  y: number
-  vx: number
-  vy: number
+  readonly x: number
+  readonly y: number
   readonly w: number
   readonly h: number
-  pin: boolean
+  /** Row of the card, counted from the workspace; used for keyboard steps. */
+  readonly tier: number
+  /** True for a card in the stack under a team. */
+  readonly stacked?: boolean | undefined
   readonly label: string
-  readonly vacant?: boolean
-  readonly unassigned?: boolean
-  /** Index of the node's team, for the category colour. */
-  readonly hue?: number
-  readonly team?: string
-  /** Peek id the node opens; empty for the root and teams. */
+  readonly subtitle?: string | undefined
+  /** Person shown by the card's face. */
+  readonly personId?: string | undefined
+  readonly vacant?: boolean | undefined
+  readonly hue?: number | undefined
+  /** Team id of a team or stacked card; `loose` for the people without a role. */
+  readonly team?: string | undefined
+  /** Peek id the card opens; empty for the workspace, the unassigned column and fold toggles. */
   readonly open: string
+  /** Fold group key toggled when `kind === 'fold'`. */
+  readonly foldKey?: string | undefined
 }
 
-/** One edge; `len` is the rest length and `k` the spring strength. */
+/** One SVG line between two cards. */
 export interface GraphEdge {
-  readonly a: string
-  readonly b: string
-  readonly len: number
-  readonly k: number
-  readonly kind: 'team' | 'role' | 'holder' | 'owns' | 'loose'
+  readonly id: string
+  readonly from: string
+  readonly to: string
+  readonly path: string
+  /** Team color of a stack line. */
+  readonly hue?: number | undefined
 }
 
-/** The organization graph. */
+/** Complete deterministic layout of the organization tree. */
 export interface Graph {
-  readonly nodes: GraphNode[]
-  readonly edges: GraphEdge[]
+  readonly nodes: readonly GraphNode[]
+  readonly edges: readonly GraphEdge[]
+  readonly width: number
+  readonly height: number
 }
 
-const CJK = /[一-龥]/
-const textWidth = (text: string): number => Array.from(text).reduce((total, char) => total + (CJK.test(char) ? 12.5 : 6.4), 0)
+/** Options controlling peek targets, column width, fold state, and localized captions. */
+export interface BuildGraphOptions {
+  readonly rolePeekPrefix?: string | undefined
+  readonly teamPeekPrefix?: string | undefined
+  readonly cardWidth?: number | undefined
+  /** Most cards per stack; a longer stack shows one less and a `+N` card. */
+  readonly foldLimit?: number | undefined
+  /** Stacks the person has unfolded. */
+  readonly expandedFolds?: ReadonlySet<string> | undefined
+  readonly formatMore: (count: number) => string
+  readonly formatTeamCount: (count: number) => string
+  readonly formatRoleCount: (count: number) => string
+  readonly formatMemberCount: (count: number) => string
+  /** Caption of a fold card. */
+  readonly foldHint: string
+  /** Caption of a role nobody holds. */
+  readonly vacantLabel: string
+  /** Title of the column of people without a role. */
+  readonly unassignedLabel: string
+  /** Caption of a person who has neither a role nor a title. */
+  readonly noRoleLabel: string
+}
 
 /**
- * Build the graph of a workspace.
- * @param workspace - label of the root node.
- * @param people - members and agents that are not retired.
- * @param roles - roles of the teams.
- * @param teams - organization teams.
- * @param peekPrefix - prefix of a vacant role's peek id.
- * @returns nodes at their starting positions and the edges between them.
+ * The cards and lines to light up when one card is picked: its team and that team's lead.
+ * @param pickedId - id of the picked card.
+ * @param graph - the laid out tree.
+ * @returns ids of cards and lines, or null when the card belongs to no team.
  */
-export function buildGraph(workspace: string, people: readonly PersonEntity[], roles: readonly RoleEntity[], teams: readonly TeamEntity[], peekPrefix: string): Graph {
+export function teamHighlight(pickedId: string, graph: Graph): ReadonlySet<string> | null {
+  const picked = graph.nodes.find(node => node.id === pickedId)
+  if (picked === undefined) return null
+  const teams = new Set(picked.team === undefined
+    ? graph.edges.filter(edge => edge.from === pickedId && picked.kind !== 'root')
+      .flatMap(edge => graph.nodes.find(node => node.id === edge.to)?.team ?? [])
+    : [picked.team])
+  if (teams.size === 0) return null
+  const lit = new Set<string>(graph.nodes.filter(node => node.team !== undefined && teams.has(node.team)).map(node => node.id))
+  // Walk up from the team cards to the lead and the workspace.
+  for (const edge of graph.edges) {
+    if (lit.has(edge.to) && !lit.has(edge.from)) lit.add(edge.from)
+  }
+  for (const edge of graph.edges) if (lit.has(edge.from) && lit.has(edge.to)) lit.add(edge.id)
+  return lit
+}
+
+type Card = Omit<GraphNode, 'x' | 'y' | 'w' | 'h' | 'tier' | 'stacked'>
+
+/** A card of the upper rows with the stack that hangs under it. */
+interface Branch {
+  readonly card: Card
+  readonly children: Branch[]
+  readonly stack: readonly Card[]
+}
+
+/**
+ * Build and place the organization tree.
+ * @param workspace - label of the workspace card.
+ * @param people - active members and agents.
+ * @param roles - roles across teams.
+ * @param teams - organization teams.
+ * @param options - peek prefixes, column width, fold state, and captions.
+ * @returns positioned cards, SVG edges, and total bounding box dimensions.
+ */
+export function buildGraph(
+  workspace: string,
+  people: readonly PersonEntity[],
+  roles: readonly RoleEntity[],
+  teams: readonly TeamEntity[],
+  options: BuildGraphOptions,
+): Graph {
+  const {
+    rolePeekPrefix = 'role:',
+    teamPeekPrefix = 'team:',
+    cardWidth = GRAPH_CARD_WIDTH,
+    foldLimit = GRAPH_FOLD_LIMIT,
+    expandedFolds = new Set<string>(),
+  } = options
+  const find = (id: string | undefined): PersonEntity | undefined => people.find(item => item.id === id)
+  const face = (item: PersonEntity): Pick<Card, 'kind' | 'personId' | 'open'> => (
+    { kind: item.kind === 'agent' ? 'agent' : 'person', personId: item.id, open: item.id }
+  )
+  const folded = (cards: readonly Card[], foldKey: string, team: string, hue: number | undefined): readonly Card[] => {
+    if (cards.length <= foldLimit || expandedFolds.has(foldKey)) return cards
+    const shown = cards.slice(0, Math.max(0, foldLimit - 1))
+    return [...shown, {
+      id: `fold:${foldKey}`, kind: 'fold', label: options.formatMore(cards.length - shown.length),
+      subtitle: options.foldHint, team, hue, open: '', foldKey,
+    }]
+  }
+
+  const teamBranches = teams.map((team, index): Branch => {
+    const hue = index % 6
+    const own = roles.filter(role => role.team === team.id)
+    const owner = find(team.owner)
+    const cards = own.map((role): Card => {
+      const holder = find(role.holder)
+      const id = `r:${role.id}`
+      if (holder !== undefined) return { id, ...face(holder), label: holder.name, subtitle: role.name, team: team.id, hue }
+      return {
+        id, kind: 'role', label: role.name, subtitle: options.vacantLabel, vacant: true, team: team.id, hue,
+        open: `${rolePeekPrefix}${role.id}`,
+      }
+    })
+    return {
+      card: {
+        id: `t:${team.id}`, kind: 'team', label: team.name, hue, team: team.id, open: `${teamPeekPrefix}${team.id}`,
+        subtitle: [options.formatRoleCount(own.length), ...(owner === undefined ? [] : [owner.name])].join(' · '),
+      },
+      children: [],
+      stack: folded(cards, `team:${team.id}`, team.id, hue),
+    }
+  })
+
+  // Leads who hold no role stand between the workspace and the teams they lead.
+  const holders = new Set(roles.flatMap(role => role.holder === undefined ? [] : [role.holder]))
+  const leads = new Map<string, Branch>()
+  const top: Branch[] = []
+  teams.forEach((team, index) => {
+    const branch = teamBranches[index]
+    if (branch === undefined) return
+    const owner = find(team.owner)
+    if (owner === undefined || holders.has(owner.id)) { top.push(branch); return }
+    let lead = leads.get(owner.id)
+    if (lead === undefined) {
+      lead = { card: { id: `m:${owner.id}`, ...face(owner), label: owner.name, subtitle: owner.title }, children: [], stack: [] }
+      leads.set(owner.id, lead)
+      top.push(lead)
+    }
+    lead.children.push(branch)
+  })
+
+  const loose = people.filter(item => !holders.has(item.id) && !leads.has(item.id) && item.roleId === undefined)
+  if (loose.length > 0) {
+    const cards = loose.map((item): Card => (
+      { id: `m:${item.id}`, ...face(item), label: item.name, subtitle: item.title ?? options.noRoleLabel, team: LOOSE }
+    ))
+    top.push({
+      card: {
+        id: LOOSE, kind: 'team', label: options.unassignedLabel, subtitle: options.formatMemberCount(loose.length),
+        team: LOOSE, open: '',
+      },
+      children: [],
+      stack: folded(cards, LOOSE, LOOSE, undefined),
+    })
+  }
+
+  const root: Branch = {
+    card: { id: 'ws', kind: 'root', label: workspace, subtitle: options.formatTeamCount(teams.length), open: '' },
+    children: top,
+    stack: [],
+  }
+  return placeTree(root, cardWidth, leads.size > 0 ? 2 : 1)
+}
+
+/** Place the rows of leads and teams and hang every stack under its team. All teams share one row. */
+function placeTree(root: Branch, width: number, teamTier: number): Graph {
   const nodes: GraphNode[] = []
   const edges: GraphEdge[] = []
-  const add = (node: Omit<GraphNode, 'vx' | 'vy' | 'pin'> & { pin?: boolean }): void => { nodes.push({ vx: 0, vy: 0, pin: false, ...node }) }
-  const person = (item: PersonEntity, at: { readonly x: number; readonly y: number }, extra: { readonly team?: string; readonly unassigned?: boolean } = {}): void => {
-    add({ id: `m:${item.id}`, kind: item.kind === 'agent' ? 'agent' : 'person', ...at, w: Math.max(44, textWidth(item.name) + 8), h: 58, label: item.name, open: item.id, ...extra })
-  }
-  add({ id: 'ws', kind: 'root', x: 0, y: 0, w: 40, h: 40, label: workspace, open: '', pin: true })
-  teams.forEach((team, index) => {
-    const angle = (Math.PI * 2 * index) / teams.length - Math.PI / 2 + 0.5
-    const x = Math.cos(angle) * 330
-    const y = Math.sin(angle) * 200
-    add({ id: `t:${team.id}`, kind: 'team', x, y, w: 84, h: 84, label: team.name, hue: index % 6, team: team.id, open: '' })
-    edges.push({ a: 'ws', b: `t:${team.id}`, len: 270, k: 0.16, kind: 'team' })
-    const own = roles.filter(role => role.team === team.id)
-    own.forEach((role, at) => {
-      const roleAngle = angle + (at - (own.length - 1) / 2) * 0.95
-      const rx = x + Math.cos(roleAngle) * 170
-      const ry = y + Math.sin(roleAngle) * 110
-      add({ id: `r:${role.id}`, kind: 'role', x: rx, y: ry, w: textWidth(role.name) + 26, h: 26, label: role.name, vacant: role.holder === undefined, open: role.holder ?? `${peekPrefix}${role.id}`, team: team.id })
-      edges.push({ a: `t:${team.id}`, b: `r:${role.id}`, len: 128, k: 0.09, kind: 'role' })
-      const holder = people.find(item => item.id === role.holder)
-      if (holder === undefined) return
-      if (!nodes.some(node => node.id === `m:${holder.id}`)) {
-        person(holder, { x: rx + Math.cos(roleAngle) * 90, y: ry + Math.sin(roleAngle) * 80 }, { team: team.id })
-      }
-      edges.push({ a: `r:${role.id}`, b: `m:${holder.id}`, len: 76, k: 0.16, kind: 'holder' })
+  const rowY = (tier: number): number => tier * (GRAPH_CARD_HEIGHT + ROW_GAP)
+  let next = 0
+  const place = (branch: Branch, tier: number): GraphNode => {
+    const at = branch.card.team === undefined ? tier : teamTier
+    const under = branch.children.map(child => place(child, at + 1))
+    const first = under[0]
+    const last = under[under.length - 1]
+    let x = next
+    if (first === undefined || last === undefined) next += width + GRAPH_COLUMN_GAP
+    else x = (first.x + last.x) / 2
+    const node: GraphNode = { ...branch.card, x, y: rowY(at), w: width, h: GRAPH_CARD_HEIGHT, tier: at }
+    nodes.push(node)
+    const x1 = x + width / 2
+    const y1 = node.y + node.h
+    for (const child of under) {
+      const x2 = child.x + width / 2
+      edges.push({
+        id: `${node.id}->${child.id}`, from: node.id, to: child.id,
+        path: `M${x1} ${y1} C${x1} ${y1 + ROW_GAP / 2} ${x2} ${y1 + ROW_GAP / 2} ${x2} ${y1 + ROW_GAP} V${child.y}`,
+      })
+    }
+    branch.stack.forEach((card, index) => {
+      const y = y1 + STACK_GAP + index * (GRAPH_STACK_HEIGHT + STACK_GAP)
+      nodes.push({ ...card, x: x + INDENT, y, w: width - INDENT, h: GRAPH_STACK_HEIGHT, tier: at + 1 + index, stacked: true })
+      edges.push({
+        id: `${node.id}->${card.id}`, from: node.id, to: card.id, hue: card.hue,
+        path: `M${x + INDENT / 2} ${y1} V${y + GRAPH_STACK_HEIGHT / 2} H${x + INDENT}`,
+      })
     })
-  })
-  for (const ownerId of new Set(teams.map(team => team.owner))) {
-    const owner = people.find(item => item.id === ownerId)
-    if (owner === undefined) continue
-    const owned = teams.filter(team => team.owner === ownerId)
-    if (!nodes.some(node => node.id === `m:${ownerId}`)) {
-      const at = nodes.filter(node => owned.some(team => node.id === `t:${team.id}`))
-      const cx = at.reduce((sum, node) => sum + node.x, 0) / owned.length
-      const cy = at.reduce((sum, node) => sum + node.y, 0) / owned.length
-      person(owner, { x: cx * 0.45, y: cy * 0.45 - 20 })
-    }
-    for (const team of owned) edges.push({ a: `m:${ownerId}`, b: `t:${team.id}`, len: 210, k: 0.03, kind: 'owns' })
+    return node
   }
-  const loose = people.filter(item => item.roleId === undefined && !nodes.some(node => node.id === `m:${item.id}`))
-  loose.forEach((item, index) => {
-    const angle = loose.length > 1 ? (index % 2 === 0 ? Math.PI * 0.86 : Math.PI * 0.14) : Math.PI * 0.5
-    person(item, { x: Math.cos(angle) * 520, y: Math.sin(angle) * 250 + Math.floor(index / 2) * 90 }, { unassigned: true })
-    edges.push({ a: 'ws', b: `m:${item.id}`, len: 420, k: 0.01, kind: 'loose' })
-  })
-  return { nodes, edges }
-}
-
-/**
- * Advance the layout one step.
- * @param nodes - nodes to move in place.
- * @param edges - springs between them.
- * @param alpha - cooling factor in [0, 1].
- */
-export function step(nodes: GraphNode[], edges: readonly GraphEdge[], alpha: number): void {
-  const byId = new Map(nodes.map(node => [node.id, node]))
-  nodes.forEach((a, i) => {
-    for (const b of nodes.slice(i + 1)) {
-      let dx = b.x - a.x
-      let dy = b.y - a.y
-      const d2 = dx * dx + dy * dy + 0.01
-      const d = Math.sqrt(d2)
-      const force = (8200 / d2) * alpha
-      dx /= d
-      dy /= d
-      a.vx -= dx * force; a.vy -= dy * force; b.vx += dx * force; b.vy += dy * force
-      const ox = (a.w + b.w) / 2 + 14 - Math.abs(b.x - a.x)
-      const oy = (a.h + b.h) / 2 + 10 - Math.abs(b.y - a.y)
-      if (ox <= 0 || oy <= 0) continue
-      if (ox < oy) {
-        const side = Math.sign(b.x - a.x) || 1
-        a.vx -= side * ox * 0.18; b.vx += side * ox * 0.18
-      } else {
-        const side = Math.sign(b.y - a.y) || 1
-        a.vy -= side * oy * 0.18; b.vy += side * oy * 0.18
-      }
-    }
-  })
-  for (const edge of edges) {
-    const a = byId.get(edge.a)
-    const b = byId.get(edge.b)
-    if (a === undefined || b === undefined) continue
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    const d = Math.sqrt(dx * dx + dy * dy) || 1
-    const force = (d - edge.len) * edge.k * alpha * 3
-    a.vx += (dx / d) * force; a.vy += (dy / d) * force; b.vx -= (dx / d) * force; b.vy -= (dy / d) * force
+  place(root, 0)
+  return {
+    nodes: nodes.toSorted((a, b) => a.tier - b.tier || a.x - b.x),
+    edges,
+    width: Math.max(0, next - GRAPH_COLUMN_GAP),
+    height: Math.max(0, ...nodes.map(node => node.y + node.h)),
   }
-  for (const node of nodes) {
-    node.vx -= node.x * 0.004 * alpha
-    node.vy -= node.y * 0.012 * alpha
-    if (node.pin) { node.vx = 0; node.vy = 0; continue }
-    node.vx *= 0.62; node.vy *= 0.62; node.x += node.vx; node.y += node.vy
-  }
-}
-
-/**
- * Run the layout to rest.
- * @param graph - graph to settle in place.
- * @returns the same graph.
- */
-export function settle(graph: Graph): Graph {
-  for (let i = 0; i < 420; i += 1) step(graph.nodes, graph.edges, Math.max(0.06, 1 - i / 420))
-  return graph
 }

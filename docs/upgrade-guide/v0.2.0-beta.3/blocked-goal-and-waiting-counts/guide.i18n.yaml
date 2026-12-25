@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/blocked-goal-and-waiting-counts/guide.md
+/:
+  en: 9b0080b94d8e5aa0
+  zh: 17e4be6b8afda6bb
+/blocked-tasks-goal-progress-and-waiting-items-are-counted-differently:
+  en: 3511eec91925abab
+  zh: ce4327450bb6e87a
+/blocked-tasks-goal-progress-and-waiting-items-are-counted-differently/change:
+  en: 890477b79487fcce
+  zh: 278a26bea7221188
+/blocked-tasks-goal-progress-and-waiting-items-are-counted-differently/migration:
+  en: 1ea3ede18619e9b1
+  zh: 0cf5ab64fa1a5fa2

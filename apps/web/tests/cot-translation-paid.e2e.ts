@@ -15,11 +15,12 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, readPersistedEvents, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
+import { ensurePersonalSpace, openCustomize, openPlugin, ORGANIZATION_PROFILE, refuseMemoryModelRequests } from './customize-support.ts'
 import {
   connectFreshWorkspaceZh, expandOwningTurnProcess, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot, ZH_BROWSER_LOCALE,
 } from './support.ts'
 
-const BUNDLE_NAME = '@moonweaveai/orsus-experimental-cot-translation-bundle'
+const BUNDLE_TITLE = '思考过程机器翻译'
 const BUNDLE = fileURLToPath(new URL('../../../packages/experimental/cot-translation-bundle', import.meta.url))
 const { version: bundleVersion } = JSON.parse(await readFile(join(BUNDLE, 'package.json'), 'utf8')) as { version: string }
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v4.jsonl', import.meta.url))
@@ -83,7 +84,7 @@ function reply(response: ServerResponse, text: string): void {
 
 it.skipIf(MODE === 'record')('reuses saved native Account Flash translations across reopen and reload, and cancels uncached requests without changing the main conversation', async () => {
   const resources: { scaffold?: WebScaffold; browser?: Browser; restoreAuth?: () => void; sessionId?: SessionId } = {}
-  const root = await mkdtemp(join(tmpdir(), 'dsh-cot-paid-browser-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-cot-paid-browser-'))
   const calls: PaidCall[] = [], fixtureErrors: unknown[] = [], pendingRequests: Promise<void>[] = []
   const heldResponses = new Set<ServerResponse>(), receivedHeld = Promise.withResolvers<HeldCall | undefined>()
   let holdNext = false
@@ -132,13 +133,16 @@ it.skipIf(MODE === 'record')('reuses saved native Account Flash translations acr
   const origin = `http://127.0.0.1:${address.port}`
   const overlay = join(root, 'paid-translation.patch.yml')
   await writeFile(overlay, JSON.stringify([
-    { id: 'llm-orsus-account', config: { baseURL: `${origin}/anthropic`, reasoningEffort: 'high' } },
+    { id: 'llm-orsus-account', disabled: false, config: { baseURL: `${origin}/anthropic`, reasoningEffort: 'high' } },
     { id: 'translator', config: { bingEndpoint: `${origin}/unexpected-free`, googleEndpoint: `${origin}/unexpected-free`,
       orsusTimeoutMs: 120_000 } },
   ]))
-  const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: BUNDLE }] }, extraOverlayPath: overlay,
+  const scaffold = await launchWebScaffold({ ...ORGANIZATION_PROFILE, profile: { packages: [{ dir: BUNDLE }] },
+    extraOverlayPath: [...ORGANIZATION_PROFILE.extraOverlayPath, overlay],
     replayFixture: FIXTURE, compareReplaySession: false })
   resources.scaffold = scaffold
+  await ensurePersonalSpace(scaffold)
+  refuseMemoryModelRequests(scaffold)
   const account = scaffold.ctx.get('orsusAccount')
   if (account === undefined) throw new Error('Shipped native Account service is absent')
   // Only credential acquisition is nondeterministic; the Loader-owned native route and wire remain real.
@@ -174,14 +178,13 @@ it.skipIf(MODE === 'record')('reuses saved native Account Flash translations acr
   await reasoning.waitFor({ state: 'attached' }); await expandOwningTurnProcess(page, reasoning)
 
   await settings.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await settings.getByRole('button', { name: '插件', exact: true }).click()
-  const panel = settings.locator('[data-plugin-panel]'), card = panel.locator(`[data-plugin-package="${BUNDLE_NAME}"]`)
-  await panel.getByRole('button', { name: '更多', exact: true }).click()
-  const toggle = card.getByRole('switch'); await toggle.waitFor()
+  const customize = await openCustomize(settings)
+  const toggle = customize.getByRole('switch', { name: `启用 ${BUNDLE_TITLE}`, exact: true }); await toggle.waitFor()
   expect(await toggle.getAttribute('aria-checked')).toBe('false')
   await toggle.click()
   await expect.poll(() => toggle.getAttribute('aria-checked'), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe('true')
-  await card.getByRole('button').first().click()
+  const panel = await openPlugin(settings, BUNDLE_TITLE)
+  await panel.getByRole('tab', { name: '设置', exact: true }).click()
   const provider = panel.getByLabel('翻译服务', { exact: true })
   await provider.waitFor(); expect(await provider.inputValue()).toBe('bing')
   await provider.getByRole('option', { name: 'Orsus Flash · 账号（付费）', exact: true }).waitFor({ state: 'attached' })
@@ -193,10 +196,10 @@ it.skipIf(MODE === 'record')('reuses saved native Account Flash translations acr
   const save = panel.getByRole('button', { name: '保存', exact: true })
   await save.click(); await expect.poll(() => save.isDisabled()).toBe(true)
   expect(calls).toEqual([])
-  await panel.getByText(`v${bundleVersion}`, { exact: true }).waitFor()
-  await panel.getByText(bundleVersion, { exact: true }).waitFor()
+  // The version stands beside the title and in the details column.
+  await expect.poll(() => panel.getByText(bundleVersion, { exact: true }).count()).toBe(2)
   await compareOrRefreshGolden(join(EXPECTED, 'paid-choices.expected.md'),
-    await captureStableAria(settings, '[data-plugin-panel]', scaffold.workspaceCwd, {
+    await captureStableAria(settings, '[data-plugin-page]', scaffold.workspaceCwd, {
       replacements: [[BUNDLE, '{{bundle}}'], [bundleVersion, '{{version}}']],
     }), MODE)
   await reasoning.locator('[data-disclosure-row]').first().click()

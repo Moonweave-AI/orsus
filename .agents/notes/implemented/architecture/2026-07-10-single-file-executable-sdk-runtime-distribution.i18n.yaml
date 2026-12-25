@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-07-10-single-file-executable-sdk-runtime-distribution.md
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe:
-  en: 00b5d91d3e44a9f8
-  zh: eabd3c4b338249b3
+  en: ead475c6264269a6
+  zh: 7f30174690532e01
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/problem:
   en: 10b9bb2926570aa0
   zh: a187383f30f27125
@@ -12,29 +12,29 @@
   en: a15c7c13f167e5ac
   zh: 63bcc2ef60c2f344
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/packaging-route-yao-pkg-pkg-s-sea-mode:
-  en: f961bbf976785e7b
-  zh: 9668074ccafc604d
-/agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/the-serving-interface-is-a-plugin-inside-the-dsh-application:
-  en: 1465fc9a139283ad
-  zh: 998c86bc901f5624
+  en: 643c1829d3c391c9
+  zh: 03f8e34a5d8ddfa6
+/agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/the-serving-interface-is-a-plugin-inside-the-orsus-application:
+  en: 0b1cd2ba6d3feef4
+  zh: 0c10100d98aa9ce9
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/plugin-resolution-the-vfs-holds-a-real-package-tree-the-closure-manifest-is-the-deploy-root:
-  en: 5e92a24b21be8fdd
-  zh: 2bd8f4b81efc6610
+  en: 0bb23fd57a43599a
+  zh: 894c805cdfc4df41
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/build-pipeline-and-artifacts:
-  en: 2d1467150dab0100
-  zh: 14bc54ed56c33e4c
+  en: 49f564abe9364f66
+  zh: bb7cc78376bf60e0
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/python-sdk-distribution-two-carriers-exe-for-production-node-for-development:
-  en: 887dcd600eaa046f
-  zh: 2b26939afc79136e
+  en: 4f98151c01af0482
+  zh: 5339e03839d7ba35
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/decision/naming-lineage:
-  en: ed9de5b74e01f90b
-  zh: 0f01a4ec66dc2bb0
+  en: dd46e766adcff106
+  zh: b3a867ab0e2ffa63
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/packaged-workflow-and-code-execution:
-  en: 0426f598f3f44e64
-  zh: fc66728e17f3bcfb
+  en: b0e15512eac16c7d
+  zh: a66d442400496741
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/testing:
-  en: 8e7f46bbb595afa9
-  zh: 4641894ed285d717
+  en: 62d92302ea755a86
+  zh: 5d833ffb942d92c4
 /agent-note-single-file-executable-sdk-runtime-distribution-single-exe/alternatives-considered:
   en: 50d965ca81a401ba
   zh: 0c6296245b97b9ac

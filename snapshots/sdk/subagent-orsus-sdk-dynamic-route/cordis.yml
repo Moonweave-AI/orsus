@@ -16,7 +16,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: none
 
 - insert:
@@ -29,7 +29,7 @@
       config:
         profile: sdk
         patches: !!js JSON.parse(process.env.ORSUS_TEST_CHILD_PATCHES ?? '[]')
-        dshHome: !!js process.env.ORSUS_TEST_CHILD_HOME
+        orsusHome: !!js process.env.ORSUS_TEST_CHILD_HOME
         provider: mock
         model: mock-routed
         env:
@@ -46,7 +46,7 @@
     - id: tool-subagent-orsus-sdk
       name: '../../../packages/subagent/subagent-orsus-sdk/tests/fixtures/loader/scoped-tool-subagent.ts'
       config:
-        provider: dsh-sdk
+        provider: orsus-sdk
         toolName: subagent
         agentOptions:
           maxTokens: 777

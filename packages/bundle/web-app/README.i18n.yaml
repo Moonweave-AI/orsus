@@ -3,38 +3,38 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/web-app/README.md
 /:
-  en: af2e4e5296596e8f
-  zh: 70c0b5ac93209d00
+  en: eda331edd0a3535a
+  zh: f21dc91a41f75194
 /moonweaveai-orsus-web-app:
-  en: 21d360ea667344d2
-  zh: c796b6002ee6d1a9
+  en: 212987cc13d096c9
+  zh: 6585bbb21710fc46
 /moonweaveai-orsus-web-app/summary:
-  en: 0a2a9876194543e5
-  zh: ff472776a44ae260
+  en: 17d60758ae86274b
+  zh: dbaed1f0885ba8f5
 /moonweaveai-orsus-web-app/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-web-app/use-this-package:
-  en: 4a56ed64b23c817d
-  zh: a0a0c54f076fc5db
+  en: 15dc768682d27078
+  zh: dfc4c4a8d5dd0cb4
 /moonweaveai-orsus-web-app/use-this-package/starting-the-web-gui:
-  en: 47941f932b6b0f67
-  zh: c0e7d71b2d7d29c3
+  en: 4647abb2feacb72b
+  zh: 4f879b2dc5330000
 /moonweaveai-orsus-web-app/use-this-package/configuration:
-  en: 495c3dff04973f45
-  zh: ba8ebc1e73724dee
+  en: 86ddbdf36bf0aac2
+  zh: 7874ba067104ff80
 /moonweaveai-orsus-web-app/use-this-package/listening-trust-and-public-deployments:
-  en: 1d7dc9d189b62769
-  zh: 7550859a1c6e5f91
+  en: 76c24f5e27487fc6
+  zh: 1b90c723655a67f4
 /moonweaveai-orsus-web-app/use-this-package/running-over-ssh:
-  en: df205a26b6d49168
-  zh: e46ed7cf9e06248a
+  en: fcf2fbc55cedda9c
+  zh: 4619e5b5ba54a2b2
 /moonweaveai-orsus-web-app/use-this-package/per-session-agent-setup:
   en: 2a41e1f1c138178c
   zh: bd35d04507f1a1d7
 /moonweaveai-orsus-web-app/understand-the-implementation:
-  en: b9c5372272f5ae05
-  zh: 0e19a2d1cec3df60
+  en: e1d9ed55abc5b5bd
+  zh: 4bfae1d1b14cc25c
 /moonweaveai-orsus-web-app/understand-the-implementation/patch-semantics:
   en: 989411b968f3306c
   zh: 7894532e90dd6018
@@ -48,8 +48,8 @@
   en: 80630c4756def793
   zh: f8bde0c69a5de53a
 /moonweaveai-orsus-web-app/further-exploration:
-  en: ad32334f4b4c6413
-  zh: b312e3de986a955d
+  en: 801bddda584a2905
+  zh: e61f0cbbff490b05
 /moonweaveai-orsus-web-app/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -57,8 +57,8 @@
   en: 623bf8a0bf05599d
   zh: 398ded2e7b20c1ea
 /moonweaveai-orsus-web-app/model-experience/web-runtime-variable/what-the-model-sees:
-  en: 278e3b1491f2a7eb
-  zh: e830055d7d6ee42b
+  en: dabbaeb5bc1f69f7
+  zh: 65c24fa538e73f58
 /moonweaveai-orsus-web-app/model-experience/web-runtime-variable/token-effect:
   en: 449fbfa3986f98f0
   zh: a7d66333594ab2dd
@@ -66,8 +66,8 @@
   en: 37542a8b81a744f5
   zh: c0048aaadecae296
 /moonweaveai-orsus-web-app/known-limitations-and-deferred-work:
-  en: 635c1336e2f4e821
-  zh: caabdecb02e2df14
+  en: 144f9b47c84695b0
+  zh: 672d12cccd4f9557
 /moonweaveai-orsus-web-app/known-limitations-and-deferred-work/dev-note:
   en: 3f81b4f3beb74a0d
   zh: 2e377ca40822d093

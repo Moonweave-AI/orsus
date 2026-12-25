@@ -385,7 +385,7 @@ describe('OrsusFilesClient', () => {
   })
 })
 
-it('authenticates Files with the raw DSH token', async () => {
+it('authenticates Files with the raw Orsus token', async () => {
   const client = new OrsusFilesClient({
     baseURL: 'https://api.deepseek.com', headers: { 'x-orsus-auth-token': 'account-token' },
     fetch: (_url, init) => {

@@ -13,7 +13,7 @@ import { verifyRuntimeArchive } from './verify-runtime-archive.ts'
 
 /**
  * Exercise real runtime files and Host composition, including an ASAR root when packaged.
- * @param root Prepared or archived dsh directory.
+ * @param root Prepared or archived orsus directory.
  * @param node Target Electron executable.
  * @param resourcesRuntime External runtime directory beside the archive.
  * @param descriptor Runtime descriptor already verified against the selected target, which may differ from the build host.
@@ -44,7 +44,7 @@ export async function smokePreparedRuntime(
       throw error
     })
     process.stdout.write(stdout)
-    const hostRoot = archive === undefined ? root : join(`${archive}.unpacked`, 'dsh')
+    const hostRoot = archive === undefined ? root : join(`${archive}.unpacked`, 'orsus')
     await smokeDesktopRuntime(hostRoot, node, descriptor, environment, resourcesRuntime, options)
   } finally {
     await rm(cache, { recursive: true, force: true })

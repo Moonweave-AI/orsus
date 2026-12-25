@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-此包让常驻智能体的工具调用受当前 Host 权限约束。已归档常驻智能体绑定的 Session 仍受自治策略约束，无法执行工具。没有常驻绑定的普通 Agent 及无 Agent 的调用继续走常规执行流程。
+此包让常驻智能体的工具调用受当前 Host 权限约束。已归档常驻智能体绑定的 Session 仍受自治策略约束，无法执行工具。挂载权限预设后，普通工作会话也使用风险策略。必须确认的调用每次都需要人工决定，即使在审批策略为 `never` 的完全访问模式下也是如此。已记住的模式和已保存的授权额度均无法覆盖这些调用，确认也不会授予持续权限。无 Agent 的调用继续走常规执行流程。
 
 ### 最小配置
 
@@ -44,7 +44,7 @@ kind: "package-reference"
 | `mergeDeployPatterns` | git push/merge、`gh pr merge`/`release`/`workflow run`、包发布、`docker push`、`kubectl apply/rollout/delete`、`terraform apply`、`deploy` | 不区分大小写的正则表达式。匹配其中之一的 shell 命令属于 `merge-deploy`。无效表达式会在加载时以 `AutonomyConfigInvalid` 失败。 |
 | `fallbackApprovers` | 无 | 章程升级链未指定人类时，接收该常驻智能体草稿与报告的主体。 |
 | `maxArgumentChars` | 2000 | 草稿或报告正文中保存的参数 JSON 文本的最大长度；更长的文本会被截断并注明原始长度。 |
-| `maxApprovalArgumentChars` | 100000 | 可以请求人类审批的参数 JSON 文本的最大长度。审批事项携带完整文本，因此更长的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败。 |
+| `maxApprovalArgumentChars` | 100000 | 可以请求人类审批的参数 JSON 文本的最大长度。审批事项和高风险调用的草稿都携带完整文本，因此更长的调用以 `AUTONOMY_APPROVAL_UNREVIEWABLE` 失败。 |
 | `continuationTtlMinutes` | 1440 | 被挂起激活的收件箱条目在无人应答时保持打开的分钟数，之后过期。见[延续](#continuations)。 |
 | `verifyHumanPrompts` | `false` | 当 Session 日志不含未验证输入时，Host 所有者在常驻智能体自己线程中提交的提示是否在该轮解除不可信输入限制。见[输入信任](#input-trust)。 |
 
@@ -54,7 +54,7 @@ kind: "package-reference"
 
 ### 使用服务
 
-`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` 复核确切的已观测 Session 绑定和有效常驻智能体后，持久保存 L1 上限。每次动作准入和工具主体执行都会复核当前上限，包括此前已批准的调用。`capOf(residentId)` 读取上限。`release(residentId, approval)` 要求通过验证的当前人格页面人类编辑者批准；验证失败时保留上限。上限保存在 `autonomy_cap` 存储域中，可跨 Host 重启保留。 子 Session 在 pre-execute 和主体入口均沿父链解析最近的已绑定祖先，并使用其章程与上限；父链不可用或成环时拒绝授权。
+`ctx.autonomyCaps.lower({ residentId, sessionId, reason })` 复核确切的已观测 Session 绑定和有效常驻智能体后，持久保存 L1 上限。每次动作准入和工具主体执行都会复核当前上限，包括此前已批准的调用。`capOf(residentId)` 读取上限。`release(residentId, approval)` 要求通过验证的当前人格页面人类编辑者批准；验证失败时保留上限。上限保存在 `autonomy_cap` 存储域中，可跨 Host 重启保留。 子 Session 在 pre-execute 和主体入口均沿父链解析最近的已绑定祖先，并使用其章程与上限；父链不可用或成环时拒绝授权。触发、预算或持久上限设定了上限的运行绝不会按“完全访问”处理：由矩阵和最低的上限决定。
 
 `ctx.autonomy` 是 `AutonomyService`：
 
@@ -74,7 +74,11 @@ kind: "package-reference"
 | `evaluate(agent, toolName, input, charter, effect?)` | 返回形成有效级别的各项级别。经证明的 `read` 使用读取类别；经证明的 `write` 永远不使用读取类别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
 
-授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度，并绑定到人类批准的操作：顶层 `operation` 或 `action` 参数取值与批准时相同的调用，否则仅限参数与批准时相同的调用。敏感调用不接受 `session` 或 `hour` 额度，因此对外发送、给人类发消息、合并与部署、花费、人员变动、shell 命令和终端输入始终逐次批准；该调用本身仍会运行，拒绝会被记录。出口闸门（`registerSinkGate`，由污点包使用）点名的调用只询问一次，附带闸门给出的理由与完整调用，任何额度都不覆盖它，其答复也不存储额度；拒绝策略交由闸门处理，且不改变任何章程。`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-people` 的智能体档案页展示该列表并提供撤销操作。
+授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度，并绑定到人类批准的操作：顶层 `operation` 或 `action` 参数取值与批准时相同的调用，否则仅限参数与批准时相同的调用。敏感调用不接受 `session` 或 `hour` 额度，因此对外发送、给人类发消息、合并与部署、花费、人员变动、shell 命令和终端输入始终逐次批准；该调用本身仍会运行，拒绝会被记录。出口闸门（`registerSinkGate`，由污点包使用）点名的调用只询问一次，附带闸门给出的理由与完整调用，任何额度都不覆盖它，其答复也不存储额度；拒绝策略交由闸门处理，且不改变任何章程。`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-people` 的智能体档案页展示该列表并提供撤销操作。已批准且未指明 Session 的草稿，其 `once` 许可覆盖该智能体任一 Session 中的一次调用。
+
+高风险调用（第 3 级）每次都会询问。已保存的 `session`、`hour` 或 `always` 许可仍然保留，但不覆盖此类调用；只有绑定到完全相同参数的 `once` 许可才覆盖。
+
+持久选择放行的每次调用都会记入 Session，带 `source: 'allowance'`，并在已知时带 `by`，即授予它的人：回答方报告的人；若卡片回答时未指明任何人，则为该 Session 的唯一所有者。新许可覆盖到的未决收件箱审批，记录为由该许可及其授予人批准。无法指明任何成员时，许可不存储 `by`，日志条目也不带它，且该许可不会结束任何未决收件箱条目。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -155,7 +159,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 | 级别 | 结果 |
 |---|---|
 | L0 | 返回 `AUTONOMY_L0`。 |
-| L1 | 收件箱可用时保存草稿，返回 `AUTONOMY_DRAFTED`。没有收件箱或写入失败时，拒绝执行。 |
+| L1 | 收件箱可用时保存草稿，返回 `AUTONOMY_DRAFTED`。没有收件箱或写入失败时，拒绝执行。审批策略为 `never` 时以 `AUTONOMY_POLICY_DENIED` 拒绝，因为该策略不接受任何审批。 |
 | L2 | 对经证明的调用请求一次性审批。 |
 | L3 | 通过主体检查后执行经证明的调用，并向收件箱发布 `brief` 报告。没有收件箱时，调用在开始前被否决。无法保存的报告会记录日志，并在工具结果中说明。包装器在主体之后抛出而跳过 post-execute 时，由 `tools/result` 观察者发布报告，或以 error 级别记录 `AUTONOMY_REPORT_FAILED`。 |
 | L4 | 主体检查通过后执行经证明的调用。`ask` 写入仍需审批。 |

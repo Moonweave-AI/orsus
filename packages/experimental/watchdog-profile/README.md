@@ -1,5 +1,5 @@
 ---
-description: "Profile layer that runs the watchdog monitor as an independent dsh process on the sdk-minimal profile."
+description: "Profile layer that runs the watchdog monitor as an independent orsus process on the sdk-minimal profile."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-watchdog-profile` runs the [watchdog](../watchdog/README.md) monitor as its own `dsh` process. The layer inserts one row, `watchdog`, on the `sdk-minimal` profile, which supplies the process shell and none of the Host's services. The process holds no Session, credential, or storage access and acts on the Host through the SDK and the restricted watchdog Gateway endpoints.
+`orsus-experimental-watchdog-profile` runs the [watchdog](../watchdog/README.md) monitor as its own `orsus` process. The layer inserts one row, `watchdog`, on the `sdk-minimal` profile, which supplies the process shell and none of the Host's services. The process holds no Session, credential, or storage access and acts on the Host through the SDK and the restricted watchdog Gateway endpoints.
 
 ## Table of Contents
 
@@ -27,12 +27,12 @@ English | [中文](README.zh.md)
 
 ### Launch the monitor
 
-Only `dsh` launches the monitor; the package has no bin. Export the dedicated watchdog credential the Host uses, add the package to a `sdk-minimal` profile, and start it with stdin held open:
+Only `orsus` launches the monitor; the package has no bin. Export the dedicated watchdog credential the Host uses, add the package to a `sdk-minimal` profile, and start it with stdin held open:
 
 ```sh
 export ORSUS_WATCHDOG_TOKEN="$(cat /path/to/token)"
-dsh plugin --profile sdk-minimal add @moonweaveai/orsus-experimental-watchdog-profile
-sleep infinity | dsh --profile sdk-minimal
+orsus plugin --profile sdk-minimal add @moonweaveai/orsus-experimental-watchdog-profile
+sleep infinity | orsus --profile sdk-minimal
 ```
 
 The `sdk-minimal` runtime serves its JSON-RPC peer on stdio and stops cleanly, exit code 0, when stdin closes. Run the command under a supervisor that restarts it on exit; `restartOnHeartbeatTimeout: true` makes the monitor end itself with `SIGTERM` after a Host outage for that purpose. The monitor writes one line to standard error for each tripped rule and each failed Host request.
@@ -47,7 +47,7 @@ The row's defaults are the [monitor settings](../watchdog/README.md#use-this-pac
 <details>
 <summary>Implementation internals</summary>
 
-The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Its row loads `@moonweaveai/orsus-experimental-watchdog/monitor`, which declares no injected service, so the plugin mounts in the minimal tree. [`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) keeps the [application launch](../../../docs/architecture.md) rule: this package adds no bin, executable source, or root script. The process-level test starts `dsh --profile sdk-minimal` with this patch against a keyless Host with real Connection and Gateway. It checks cancellation of a looping turn, the outage line on standard error, and the exit code after stdin closes.
+The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Its row loads `@moonweaveai/orsus-experimental-watchdog/monitor`, which declares no injected service, so the plugin mounts in the minimal tree. [`verify-application-entrypoints`](../../../scripts/verify-application-entrypoints.ts) keeps the [application launch](../../../docs/architecture.md) rule: this package adds no bin, executable source, or root script. The process-level test starts `orsus --profile sdk-minimal` with this patch against a keyless Host with real Connection and Gateway. It checks cancellation of a looping turn, the outage line on standard error, and the exit code after stdin closes.
 
 </details>
 

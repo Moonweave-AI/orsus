@@ -20,7 +20,7 @@ afterEach(async () => {
 
 // Windows has no directory-fsync step in this provider's publication protocol.
 it.skipIf(process.platform === 'win32')('quarantines a renamed batch when directory durability cannot be confirmed', async () => {
-  const root = await fs.mkdtemp(join(tmpdir(), 'dsh-storage-uncertain-'))
+  const root = await fs.mkdtemp(join(tmpdir(), 'orsus-storage-uncertain-'))
   roots.push(root)
   const descriptor = { name: 'uncertain', version: 1, tables: ['records'], hasGlobal: true }
   const backend = new JsonStorageBackend(root)

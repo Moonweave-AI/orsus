@@ -28,7 +28,7 @@ async function setupEngine() {
   await ctx.plugin(SpaceRegistry)
   const space = await ctx.spaceRegistry.createSpace('Integration Space')
   const owner = (await ctx.spaceRegistry.inviteMember(space.id, null, 'Ada', 'owner', 'pass-123456')).principalId
-  ctx.provide('humanInbox' as never, { post: async () => ({ id: 'item-1' }), onChange: () => () => {} } as never)
+  ctx.provide('humanInbox' as never, { post: async () => ({ id: 'item-1' }), onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
   ctx.provide('residents' as never, {
     get: () => ({ id: 'agent-1', state: 'active', charter: { personaPage: { spaceId: space.id }, autonomy: { 'write-domain': 3 } } }),
     list: () => [],
@@ -255,5 +255,14 @@ describe('workspace-domain v2 declarative engine', () => {
       expect(store.has(parentVal.id)).toBe(false)
       expect(store.has(childVal.id)).toBe(false)
     }
+  })
+})
+
+describe('schema fields with a default', () => {
+  it('take the default when the argument is left out, and still check a given value', () => {
+    const field = domainPlugin.schemaKit.number({ default: 3 })
+    expect(field.parse(undefined, 'count')).toEqual({ ok: true, value: 3 })
+    expect(field.parse('many', 'count')).toMatchObject({ ok: false })
+    expect(domainPlugin.schemaKit.number().parse(undefined, 'count')).toMatchObject({ ok: false })
   })
 })

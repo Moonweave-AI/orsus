@@ -1,26 +1,22 @@
-/* v4 Tag: read-only badge r6, 12px 500. Status tones = dot + text on a 10% tint with a 1px ring of the same hue at 20%. */
+/* Read-only pill: a flat fill without an edge line. Status tones are a colored dot with neutral text; only `danger` tints
+ * the pill, since it asks for action. */
 .tag {
-  --dsw-tag-dot: var(--dsw-gray-500);
+  --dsw-tag-dot: var(--dsw-text-3);
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 22px;
-  padding: 0 8px;
-  border-radius: var(--dsw-radius-xs);
-  font: 500 12px/16px var(--dsw-font-family);
+  padding: 0 var(--dsw-space-2);
+  border-radius: var(--dsw-radius-control);
+  background: var(--dsw-control-fill);
+  font: var(--dsw-type-caption);
   white-space: nowrap;
+  color: var(--dsw-text-2);
 }
 
-.tag[data-tone='outline'] { box-shadow: inset 0 0 0 1px var(--dsw-border-default); color: var(--dsw-alias-label-secondary); }
-.tag[data-tone='solid'] { background: var(--dsw-alias-label-primary); color: var(--dsw-alias-label-primary-inverted); }
-.tag[data-tone='neutral'] { background: var(--dsw-bg-sunken); box-shadow: inset 0 0 0 1px var(--dsw-border-default); color: var(--dsw-alias-label-secondary); }
-.tag[data-tone='quiet'] { padding-inline: 0; color: var(--dsw-alias-label-tertiary); }
-
-.tag[data-tone='success'],
-.tag[data-tone='info'],
-.tag[data-tone='warning'],
-.tag[data-tone='danger'] { padding-inline-start: 7px; }
+.tag[data-tone='solid'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
+.tag[data-tone='quiet'] { padding-inline: 0; background: none; color: var(--dsw-text-3); }
 
 .tag[data-tone='success']::before,
 .tag[data-tone='info']::before,
@@ -30,12 +26,11 @@
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
+  border-radius: var(--dsw-radius-full);
   background: var(--dsw-tag-dot);
 }
 
-.tag[data-tone='success'] { --dsw-tag-dot: var(--dsw-success-dot); background: var(--dsw-alias-state-success-tertiary); box-shadow: inset 0 0 0 1px var(--dsw-success-border); color: var(--dsw-alias-state-success-primary); }
-.tag[data-tone='info'] { --dsw-tag-dot: var(--dsw-info-dot); background: var(--dsw-alias-state-info-tertiary); box-shadow: inset 0 0 0 1px var(--dsw-info-border); color: var(--dsw-alias-state-info-primary); }
-.tag[data-tone='warning'] { --dsw-tag-dot: var(--dsw-warn-dot); background: var(--dsw-alias-state-warn-tertiary); box-shadow: inset 0 0 0 1px var(--dsw-warn-border); color: var(--dsw-alias-state-warn-label); }
-.tag[data-tone='danger'] { --dsw-tag-dot: var(--dsw-danger-dot); background: var(--dsw-alias-state-error-tertiary); box-shadow: inset 0 0 0 1px var(--dsw-danger-border); color: var(--dsw-alias-state-error-primary); }
+.tag[data-tone='success'] { --dsw-tag-dot: var(--dsw-success-dot); }
+.tag[data-tone='info'] { --dsw-tag-dot: var(--dsw-info-dot); }
+.tag[data-tone='warning'] { --dsw-tag-dot: var(--dsw-warn-dot); }
+.tag[data-tone='danger'] { --dsw-tag-dot: var(--dsw-danger-dot); background: var(--dsw-danger-bg); color: var(--dsw-danger-fg); }

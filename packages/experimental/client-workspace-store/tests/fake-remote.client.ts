@@ -67,6 +67,8 @@ export class FakeRemote implements WorkspaceRemote {
   readonly generations: Generation[] = []
   readonly accepted: number[] = []
   readonly options: SupervisedStreamOptions<WorkspaceChange>[] = []
+  /** Confirm each subscription immediately unless the spec controls when the Host is ready. */
+  autoReady = true
   /** Entities per page; `query` follows `nextCursor` until the list ends. */
   pageSize = Number.POSITIVE_INFINITY
   query: (request: WorkspaceQueryRequest) => RemoteResult<EntityPage> | Promise<RemoteResult<EntityPage>> = request => this.page(request)
@@ -94,6 +96,7 @@ export class FakeRemote implements WorkspaceRemote {
     watch: (signal) => {
       const generation = new Generation(signal)
       this.generations.push(generation)
+      if (this.autoReady) generation.push(batch(0, [], ''))
       return generation
     },
   }
@@ -105,6 +108,19 @@ export class FakeRemote implements WorkspaceRemote {
     const items = list.slice(start, start + this.pageSize)
     const last = items.at(-1)
     return { ok: true, value: { items, nextCursor: last !== undefined && start + items.length < list.length ? last.id : null } }
+  }
+
+  private readonly spaceListeners = new Set<(change: { readonly reason: string }) => void>()
+
+  /** Listen for the Host's Space notices. */
+  $on(_event: 'space/changed', listener: (change: { readonly reason: string }) => void): () => void {
+    this.spaceListeners.add(listener)
+    return () => { this.spaceListeners.delete(listener) }
+  }
+
+  /** Deliver one `space/changed` notice. */
+  spaceChanged(reason: string): void {
+    for (const listener of this.spaceListeners) listener({ reason })
   }
 
   $stream<Item>(options: SupervisedStreamOptions<Item>): SupervisedStream<Item> {

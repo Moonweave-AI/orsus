@@ -1,4 +1,4 @@
-/** A standalone dsh monitor controls a keyless Host through the real unary SDK and Gateway. */
+/** A standalone orsus monitor controls a keyless Host through the real unary SDK and Gateway. */
 
 import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
@@ -17,8 +17,8 @@ const binScript = fileURLToPath(new URL('apps/cli/src/bin.ts', repo))
 const tsconfigPath = fileURLToPath(new URL('tsconfig.json', repo))
 const bundlePatch = fileURLToPath(new URL('../cordis.patch.yml', import.meta.url))
 
-it('cancels a looping turn from a separate dsh process and reports loss of the Host', async () => {
-  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-watchdog-process-')))
+it('cancels a looping turn from a separate orsus process and reports loss of the Host', async () => {
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'orsus-watchdog-process-')))
   try {
     const { ctx, url } = await mountWatchdogTransportHost()
     try {
@@ -57,7 +57,7 @@ it('cancels a looping turn from a separate dsh process and reports loss of the H
         sourceImport: 'tsx/esm',
         configArgs: ['--profile', 'sdk-minimal', '--patch', patch, '--patch', overlay],
         env: {
-          ORSUS_HOME: join(cwd, '.dsh'),
+          ORSUS_HOME: join(cwd, '.orsus'),
           ORSUS_AGENTS_HOME: join(cwd, '.agents'),
           ORSUS_TELEMETRY_DISABLED: '1',
           ORSUS_WATCHDOG_TOKEN: WATCHDOG_FIXTURE_TOKEN,

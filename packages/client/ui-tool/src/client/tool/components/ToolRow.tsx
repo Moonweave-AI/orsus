@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import {
+import { Button,
   CodeBlock, DiffBlock, DisclosureRow, IconInspectOutlineRegular, ReadBlock, SearchBlock,
   TerminalBlock, TextShimmer, WebBlock,
   diffTotals,
@@ -376,14 +376,13 @@ export const ToolRow = memo(function ToolRow({
                             </>
                           )}
       {inspect !== undefined && (
-        <button
-          type="button"
+        <Button variant="secondary" size="xs"
           className={css.inspectButton}
           onClick={inspect}
         >
           <IconInspectOutlineRegular />
           {t('row.inspect')}
-        </button>
+        </Button>
       )}
     </div>
   ) : undefined, [

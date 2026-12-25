@@ -116,7 +116,7 @@ describe('DNS wire parser and UDP forwarder', () => {
   })
 
   it('serves allowed lookups and returns REFUSED for denied domains over a Unix socket', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'dsh-dns-'))
+    const directory = await mkdtemp(join(tmpdir(), 'orsus-dns-'))
     const forwarder = await startDnsForwarder({
       socketPath: join(directory, 'd.sock'),
       idleTimeoutMs: 1000,

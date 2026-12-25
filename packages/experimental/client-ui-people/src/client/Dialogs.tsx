@@ -1,8 +1,11 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ConfirmDialog, Dialog, IconTrashOutlineRegular, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
-import { outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
+import { ConfirmDialog, CreateDialog, Dialog, IconTrashOutlineRegular, kit, QuietField, SettingsDialog, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { modelName, outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
+import { FullAccessFormConfirmation } from './full-access.tsx'
+import { teamDisplayName } from './team-name.ts'
+import { TeamDeleteDialog, toPickerItems } from './team-controls.tsx'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
@@ -10,6 +13,10 @@ import css from './Org.module.css'
 const { AgentAvatarPicker, IconButton, InlineText, PersonPicker, SelectMenu, SettingRow, TextField } = kit
 
 const NAME_MAX = 40
+const DESC_MAX = 140
+/** Select values that are not entity ids. */
+const NEW_TEAM = '__new'
+const VACANT = '__vacant'
 
 /** Canonical harness engine identifiers offered in Agent creation and profile editors. */
 export const AGENT_HARNESS_IDS = [
@@ -81,17 +88,6 @@ export function harnessSelectOptions(
   return base
 }
 
-function toPickerItems(people: readonly PersonEntity[]): readonly kit.PersonPickerItem[] {
-  return people.map(person => ({
-    id: person.id,
-    name: person.name,
-    kind: person.kind,
-    ...(person.avatar === undefined ? {} : { avatar: person.avatar }),
-    online: person.status === 'active' && person.state !== 'none',
-    ...(person.title === undefined ? {} : { subtitle: person.title }),
-  }))
-}
-
 /** Props of {@link NewAgentDialog}. */
 export interface NewAgentDialogProps {
   readonly t: PeopleT
@@ -110,6 +106,9 @@ export interface NewAgentDialogProps {
   readonly onDone: (outcome: Outcome, name: string) => void
 }
 
+/** Avatar-picker dialogs are wider than form dialogs so the picker rows fit. */
+const AGENT_DIALOG_WIDTH = 640
+
 /**
  * Create an agent: avatar & color, name, about, optional persona instructions, model, an optional vacant role, and its autonomy.
  * @param props - copy, the vacant roles, optional teams, the live model catalog, and the callbacks.
@@ -126,6 +125,7 @@ export function NewAgentDialog({
   const [harnessId, setHarnessId] = useState<string>('orsus')
   const [roleId, setRoleId] = useState('')
   const [autonomy, setAutonomy] = useState<'ask' | 'auto' | 'full'>('auto')
+  const [confirmingFullAccess, setConfirmingFullAccess] = useState(false)
   const [missing, setMissing] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -136,23 +136,25 @@ export function NewAgentDialog({
   const effectiveRoute = route === '' && (defaultModel === undefined || defaultModel === '') ? (modelOptions[0]?.id ?? '') : route
   const resolvedModel = effectiveRoute === '' ? (defaultModel ?? modelOptions[0]?.id ?? '') : effectiveRoute
   const selectOptions = [
-    ...defaultModel !== undefined && defaultModel !== '' ? [{ id: '', label: t('newagent.model.default', { model: defaultModel }) }] : [],
+    ...defaultModel !== undefined && defaultModel !== '' ? [{ id: '', label: t('newagent.model.default', { model: modelName(modelOptions, defaultModel) }) }] : [],
     ...modelOptions.map(option => ({ id: option.id, label: option.label })),
   ]
-  const teamNameOf = (teamId: string): string | undefined => teams.find(team => team.id === teamId)?.name
+  const teamNameOf = (teamId: string): string | undefined => teamDisplayName(teams.find(team => team.id === teamId), t)
   const submit = (): void => {
     if (noModels) return
     if (name.trim() === '' || resolvedModel.trim() === '') { setMissing(true); return }
     setSubmitError(null)
     setBusy(true)
     const encodedPrompt = encodeHarnessDirective(prompt, harnessId)
-    const trimmedAvatar = avatar.trim()
+    // Automatic keeps the look the picker previewed for this name.
+    const autoLook = kit.botLook(name.trim(), 'dark')
+    const chosenAvatar = avatar.trim() === '' ? kit.encodeBotAvatar(autoLook.shapeId, autoLook.colorId) : avatar.trim()
     void commands.createAgent({
       name: name.trim(),
       model: resolvedModel.trim(),
       about: about.trim(),
       duties: [],
-      ...trimmedAvatar === '' ? {} : { avatar: trimmedAvatar },
+      avatar: chosenAvatar,
       ...encodedPrompt === '' ? {} : { prompt: encodedPrompt },
       ...roleId === '' ? {} : { roleId },
       autonomy,
@@ -164,44 +166,86 @@ export function NewAgentDialog({
     })
   }
   const required = missing ? t('newagent.required') : undefined
+  const chooseAutonomy = (next: 'ask' | 'auto' | 'full'): void => {
+    if (next === 'full' && autonomy !== 'full') setConfirmingFullAccess(true)
+    else setAutonomy(next)
+  }
   return (
-    <Dialog title={t('newagent.title')} description={t('newagent.desc')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" aria-label={t('newagent.create')} disabled={busy || noModels} onClick={submit}>{t('newagent.create')}</Button></>}>
-      <div className={css.form}>
-        {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
-        <AgentAvatarPicker name={name} value={avatar} onChange={setAvatar} />
-        <TextField label={t('newagent.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={name.trim() === '' ? required : undefined} />
-        <TextField label={t('newagent.about')} value={about} onChange={setAbout} multiline rows={2} optional />
-        <TextField label={t('profile.persona')} placeholder={t('profile.persona.ph')} value={prompt} onChange={setPrompt} multiline rows={2} optional />
-        {noModels ? (
-          <div className={css.warnBanner} role="status">
-            <span>{t('newagent.model.empty')}</span>
-            {openModelSettings !== undefined && (
-              <Button size="sm" variant="secondary" onClick={() => { onClose(); openModelSettings() }}>{t('newagent.model.configure')}</Button>
-            )}
-          </div>
-        ) : (
-          <SettingRow layout="stacked" label={t('newagent.model')} control={
-            <SelectMenu<string> value={effectiveRoute} ariaLabel={t('newagent.model')} options={selectOptions} onChange={setRoute} />} />
-        )}
-        <SettingRow layout="stacked" label={t('newagent.harness')} control={
-          <SelectMenu<string> value={harnessId} ariaLabel={t('newagent.harness')} options={[...harnessSelectOptions(t, harnessId)]} onChange={setHarnessId} />} />
-        <SettingRow layout="stacked" label={t('newagent.role')} control={
-          <SelectMenu<string> value={roleId} ariaLabel={t('newagent.role')} options={[
-            { id: '', label: t('newagent.role.none') },
-            ...roles.map((role) => {
-              const teamName = teamNameOf(role.team)
-              return { id: role.id, label: teamName === undefined ? role.name : `${role.name} · ${teamName}` }
-            }),
-          ]} onChange={setRoleId} />} />
-        <SettingRow layout="stacked" label={t('newagent.autonomy')} control={
-          <SelectMenu<'ask' | 'auto' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
-            { id: 'ask', label: t('autonomy.ask'), sub: t('autonomy.hint.ask') },
-            { id: 'auto', label: t('autonomy.auto'), sub: t('autonomy.hint.auto') },
-            { id: 'full', label: t('autonomy.full'), sub: t('autonomy.hint.full') },
-          ]} onChange={setAutonomy} />} />
-      </div>
-    </Dialog>
+    <>
+      <Dialog soft className={css.dialog} title={t('newagent.title')} description={t('newagent.desc')} width={AGENT_DIALOG_WIDTH} closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+        footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy || noModels} onClick={submit}>{t('newagent.create')}</Button></>}>
+        <div className={css.agentFormHost}><div className={css.agentForm} data-fields="form">
+          {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
+          <AgentAvatarPicker name={name} value={avatar} onChange={setAvatar} />
+          <TextField label={t('newagent.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={name.trim() === '' ? required : undefined} />
+          <TextField label={t('newagent.about')} value={about} onChange={setAbout} multiline rows={2} optional />
+          <TextField label={t('profile.persona')} placeholder={t('profile.persona.ph')} value={prompt} onChange={setPrompt} multiline rows={2} optional />
+          {noModels ? (
+            <div className={css.warnBanner} role="status">
+              <span>{t('newagent.model.empty')}</span>
+              {openModelSettings !== undefined && (
+                <Button size="sm" variant="secondary" onClick={() => { onClose(); openModelSettings() }}>{t('newagent.model.configure')}</Button>
+              )}
+            </div>
+          ) : (
+            <SettingRow layout="stacked" label={t('newagent.model')} control={
+              <SelectMenu<string> value={effectiveRoute} ariaLabel={t('newagent.model')} options={selectOptions} onChange={setRoute} />} />
+          )}
+          <SettingRow layout="stacked" label={t('newagent.harness')} control={
+            <SelectMenu<string> value={harnessId} ariaLabel={t('newagent.harness')} options={[...harnessSelectOptions(t, harnessId)]} onChange={setHarnessId} />} />
+          <SettingRow layout="stacked" label={t('newagent.role')} control={
+            <SelectMenu<string> value={roleId} ariaLabel={t('newagent.role')} options={[
+              { id: '', label: t('newagent.role.none') },
+              ...roles.map((role) => {
+                const teamName = teamNameOf(role.team)
+                return { id: role.id, label: teamName === undefined ? role.name : `${role.name} · ${teamName}` }
+              }),
+            ]} onChange={setRoleId} />} />
+          <SettingRow layout="stacked" label={t('newagent.autonomy')} control={
+            <SelectMenu<'ask' | 'auto' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
+              { id: 'ask', label: t('autonomy.ask'), sub: t('autonomy.hint.ask') },
+              { id: 'auto', label: t('autonomy.auto'), sub: t('autonomy.hint.auto') },
+              { id: 'full', label: t('autonomy.full'), sub: t('autonomy.hint.full') },
+            ]} onChange={chooseAutonomy} />} />
+        </div></div>
+      </Dialog>
+      {confirmingFullAccess && (
+        <FullAccessFormConfirmation
+          t={t}
+          agentName={undefined}
+          onCancel={() => { setConfirmingFullAccess(false) }}
+          onConfirm={() => {
+            setAutonomy('full')
+            setConfirmingFullAccess(false)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** What happens to the work of a retiring agent, with the choice of who takes over its objectives. */
+function HandOver({ t, receivers, to, onPick }: {
+  readonly t: PeopleT
+  readonly receivers: readonly PersonEntity[]
+  readonly to: string
+  readonly onPick: (id: string) => void
+}): ReactNode {
+  return (
+    <>
+      <p>{t('retire.body')}</p>
+      <SettingRow label={t('retire.hand')} control={
+        <PersonPicker
+          people={toPickerItems(receivers)}
+          value={to === '' ? null : to}
+          allowUnassigned
+          unassignedLabel={t('retire.hand.none')}
+          ariaLabel={t('retire.hand')}
+          agentBadgeLabel={t('agent')}
+          onChange={(picked) => { onPick(picked ?? '') }}
+        />} />
+      <p className={css.note}>{t('retire.later')}</p>
+    </>
   )
 }
 
@@ -232,22 +276,11 @@ export function RetireDialog({ t, agent, receivers, commands, onClose, onDone }:
     })
   }
   return (
-    <ConfirmDialog title={inUse === undefined ? t('retire.title', { name: agent.name }) : t('inuse.title')} confirmLabel={inUse === undefined ? t('retire.confirm') : t('retire.force')}
+    <ConfirmDialog soft title={inUse === undefined ? t('retire.title', { name: agent.name }) : t('inuse.title')} confirmLabel={inUse === undefined ? t('retire.confirm') : t('retire.force')}
       cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose} onConfirm={() => { run(inUse !== undefined) }}>
       {inUse === undefined ? (
         <>
-          <p>{t('retire.body')}</p>
-          <SettingRow label={t('retire.hand')} control={
-            <PersonPicker
-              people={toPickerItems(receivers)}
-              value={to === '' ? null : to}
-              allowUnassigned
-              unassignedLabel={t('retire.hand.none')}
-              ariaLabel={t('retire.hand')}
-              agentBadgeLabel={t('agent')}
-              onChange={(picked) => { setTo(picked ?? '') }}
-            />} />
-          <p className={css.note}>{t('retire.later')}</p>
+          <HandOver t={t} receivers={receivers} to={to} onPick={setTo} />
         </>
       ) : (
         <>
@@ -256,6 +289,96 @@ export function RetireDialog({ t, agent, receivers, commands, onClose, onDone }:
         </>
       )}
     </ConfirmDialog>
+  )
+}
+
+/** Props of {@link BulkRetireDialog}. */
+export interface BulkRetireDialogProps {
+  readonly t: PeopleT
+  /** Agents to retire, as selected when the dialog opened. */
+  readonly agents: readonly PersonEntity[]
+  /** People who can receive the agents' objectives. */
+  readonly receivers: readonly PersonEntity[]
+  readonly commands: OrgController
+  readonly onClose: () => void
+  /** Called after each pass that retired at least one agent. */
+  readonly onRetired: (count: number, undos: readonly (() => Promise<Outcome>)[]) => void
+}
+
+interface Unretired {
+  readonly agent: PersonEntity
+  /** What the agent still holds; present when only a forced retirement can succeed. */
+  readonly bindings?: readonly string[]
+  readonly reason: string
+}
+
+/**
+ * Retire several agents with one confirmation, one at a time. Agents still in use are offered "Stop and retire";
+ * the dialog names every agent that was not retired.
+ * @param props - copy, the agents, the receivers, and the callbacks.
+ * @returns the dialog.
+ */
+export function BulkRetireDialog({ t, agents, receivers, commands, onClose, onRetired }: BulkRetireDialogProps): ReactNode {
+  const [to, setTo] = useState('')
+  const [progress, setProgress] = useState<{ readonly done: number; readonly total: number; readonly name: string }>()
+  const [left, setLeft] = useState<readonly Unretired[]>()
+  const inUse = left?.filter(item => item.bindings !== undefined) ?? []
+  const failed = left?.filter(item => item.bindings === undefined) ?? []
+  const run = async (targets: readonly PersonEntity[], force: boolean, kept: readonly Unretired[]): Promise<void> => {
+    const missed: Unretired[] = [...kept]
+    const undos: (() => Promise<Outcome>)[] = []
+    let count = 0
+    for (const [done, agent] of targets.entries()) {
+      setProgress({ done: done + 1, total: targets.length, name: agent.name })
+      const outcome = await commands.retire(agent.id, to === '' ? null : to, force)
+      if (outcome.ok) {
+        count += 1
+        if (outcome.undo !== undefined) undos.push(outcome.undo)
+      } else {
+        missed.push({ agent, reason: outcomeErrorText(outcome, t), ...'bindings' in outcome ? { bindings: outcome.bindings } : {} })
+      }
+    }
+    setProgress(undefined)
+    if (count > 0) onRetired(count, undos)
+    if (missed.length === 0) onClose()
+    else setLeft(missed)
+  }
+  const busy = progress !== undefined
+  const close = (): void => { if (!busy) onClose() }
+  const confirm = left === undefined
+    ? { label: t('retire.confirm'), act: () => { void run(agents, false, []) } }
+    : inUse.length > 0
+      ? { label: t('retire.force'), act: () => { void run(inUse.map(item => item.agent), true, failed) } }
+      : undefined
+  return (
+    <Dialog soft size="sm" title={left === undefined ? t('bulk.retire.title') : t('bulk.retire.left')} closeLabel={t('close')} onClose={close}
+      footer={<>
+        <Button variant="ghost" disabled={busy} onClick={close} data-autofocus>{t(confirm === undefined ? 'close' : 'cancel')}</Button>
+        {confirm !== undefined && <Button variant="danger-solid" disabled={busy} onClick={confirm.act}>{confirm.label}</Button>}
+      </>}>
+      {progress !== undefined && <p role="status">{t('bulk.retire.progress', progress)}</p>}
+      {left === undefined ? (
+        <>
+          <ul className={css.conseq}>{agents.map(agent => <li key={agent.id}>{agent.name}</li>)}</ul>
+          <HandOver t={t} receivers={receivers} to={to} onPick={setTo} />
+        </>
+      ) : (
+        <>
+          {inUse.length > 0 && (
+            <>
+              <p>{t('bulk.retire.inUse')}</p>
+              <ul className={css.conseq}>{inUse.map(item => <li key={item.agent.id}>{item.agent.name}: {item.bindings?.join(', ')}</li>)}</ul>
+            </>
+          )}
+          {failed.length > 0 && (
+            <>
+              <p>{t('bulk.retire.failed')}</p>
+              <ul className={css.conseq}>{failed.map(item => <li key={item.agent.id}>{item.agent.name}: {item.reason}</li>)}</ul>
+            </>
+          )}
+        </>
+      )}
+    </Dialog>
   )
 }
 
@@ -282,7 +405,7 @@ export function RestoreDialog({ t, agent, defaultAutonomy, commands, onClose, on
   const duties = agent.duties?.length ?? 0
   const effectiveAutonomy = agent.autonomy ?? defaultAutonomy ?? 'auto'
   return (
-    <ConfirmDialog danger={false} title={t('restore.title', { name: agent.name })} confirmLabel={t('restore.confirm')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
+    <ConfirmDialog soft danger={false} title={t('restore.title', { name: agent.name })} confirmLabel={t('restore.confirm')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
       onConfirm={() => { void commands.restore(agent.id).then((outcome) => { onDone(outcome, agent.name); onClose() }) }}>
       <p>{t('restore.lead')}</p>
       <ul className={css.conseq}>
@@ -310,7 +433,7 @@ export interface PurgeDialogProps {
  */
 export function PurgeDialog({ t, agent, commands, onClose, onDone }: PurgeDialogProps): ReactNode {
   return (
-    <ConfirmDialog title={t('forever.title', { name: agent.name })} confirmLabel={t('forever.confirm')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
+    <ConfirmDialog soft title={t('forever.title', { name: agent.name })} confirmLabel={t('forever.confirm')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
       onConfirm={() => { void commands.purge(agent.id, true).then((outcome) => { onDone(outcome, agent.name); onClose() }) }}>
       <p>{t('forever.body')}</p>
     </ConfirmDialog>
@@ -327,18 +450,19 @@ interface BigFieldProps {
   readonly maxLength?: number
   readonly error: string | undefined
   readonly onEnter: () => void
+  /** Draws the field with a line instead of as the dialog's title. */
+  readonly boxed?: boolean
 }
 
 /** One large borderless text field, as the lab's quick-create dialogs show it. */
-function BigField({ label, placeholder, value, onChange, maxLength, error, onEnter }: BigFieldProps): ReactNode {
+function BigField({ label, placeholder, value, onChange, maxLength, error, onEnter, boxed = false }: BigFieldProps): ReactNode {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (isComposingKey(event)) return
     if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) onEnter()
   }
   return (
     <>
-      <input className={css.bigInput} aria-label={label} aria-invalid={error !== undefined || undefined}
+      <input className={boxed ? `${css.bigInput} ${css.boxInput}` : css.bigInput} aria-label={label} aria-invalid={error !== undefined || undefined}
         placeholder={placeholder} value={value} maxLength={maxLength} autoFocus
         onChange={(event) => { onChange(event.target.value) }} onKeyDown={onKeyDown} />
       {error !== undefined && <p className={css.err} role="alert">{error}</p>}
@@ -430,27 +554,40 @@ export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, comman
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [team, setTeam] = useState(defaultTeamId)
-  const [owner, setOwner] = useState('')
+  const [chosenOwner, setOwner] = useState<string>()
+  // The people can load after the dialog opened.
+  const owner = chosenOwner ?? people.find(person => person.self === true)?.id ?? ''
+  const [newTeam, setNewTeam] = useState<string | null>(null)
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
   const effectiveTeam = team !== '' ? team : (teams.find(item => item.isDefault === true)?.id ?? teams[0]?.id ?? '')
   const teamOptions = teams.length > 0
-    ? teams.map(item => ({ id: item.id, label: item.name }))
+    ? teams.map(item => ({ id: item.id, label: teamDisplayName(item, t) }))
     : [{ id: '', label: t('team.default') }]
   const lower = name.trim().toLowerCase()
   const taken = kind === 'role'
-    ? roles.some(role => (effectiveTeam === '' || role.team === effectiveTeam) && role.name.toLowerCase() === lower)
+    ? newTeam === null && roles.some(role => (effectiveTeam === '' || role.team === effectiveTeam) && role.name.toLowerCase() === lower)
     : teams.some(item => item.name.toLowerCase() === lower)
   const problem = lower === '' ? t('quick.required') : taken ? t(kind === 'role' ? 'quick.role.dup' : 'quick.team.dup') : undefined
+  const createRole = async (): Promise<Outcome> => {
+    let target = effectiveTeam
+    const teamName = newTeam?.trim() ?? ''
+    if (teamName !== '') {
+      const made = await commands.createTeam({ name: teamName })
+      if (!made.ok) return made
+      if (typeof made.value === 'string') target = made.value
+    }
+    return commands.createRole({
+      name: name.trim(),
+      ...target === '' ? {} : { team: target },
+      ...desc.trim() === '' ? {} : { desc: desc.trim() },
+    })
+  }
   const submit = (): void => {
     if (problem !== undefined) { setShown(true); return }
     setBusy(true)
     const run = kind === 'role'
-      ? commands.createRole({
-        name: name.trim(),
-        ...effectiveTeam === '' ? {} : { team: effectiveTeam },
-        ...desc.trim() === '' ? {} : { desc: desc.trim() },
-      })
+      ? createRole()
       : commands.createTeam({ name: name.trim(), ...owner === '' ? {} : { owner } })
     void run.then((outcome) => {
       setBusy(false)
@@ -458,15 +595,27 @@ export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, comman
       if (outcome.ok) onClose()
     })
   }
+  if (kind === 'role') {
+    return (
+      <CreateDialog soft heading={t('quick.role.title')} context={<span className={css.caption}>{t('quick.role.title')}</span>} size="md"
+        title={name} onTitle={(value) => { setName(value.slice(0, NAME_MAX)) }} titlePlaceholder={t('quick.role.name')} titleLabel={t('quick.role.name')}
+        {...shown && problem !== undefined ? { titleError: problem } : {}}
+        desc={desc} onDesc={setDesc} descPlaceholder={t('quick.role.desc.ph')} descLabel={t('quick.role.desc')}
+        pills={newTeam === null
+          ? <SelectMenu<string> quiet value={effectiveTeam} ariaLabel={t('quick.team')} options={[...teamOptions, { id: NEW_TEAM, label: t('quick.team.new') }]}
+            onChange={(next) => { if (next === NEW_TEAM) setNewTeam(''); else setTeam(next) }} />
+          : <QuietField size="sm" width={150} autoFocus value={newTeam} maxLength={NAME_MAX} label={t('quick.team.newName')} placeholder={t('quick.team.name')} onChange={setNewTeam} />}
+        createLabel={t('quick.role.create')} cancelLabel={t('cancel')} closeLabel={t('close')} disabled={busy} onCreate={submit} onClose={onClose}>
+        <p className={css.note}>{t('quick.role.note')}</p>
+      </CreateDialog>
+    )
+  }
   return (
-    <Dialog title={t(`quick.${kind}.title`)} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+    <Dialog soft className={css.dialog} title={t(`quick.${kind}.title`)} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
       footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t(`quick.${kind}.create`)}</Button></>}>
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         <BigField label={t(`quick.${kind}.name`)} placeholder={t(`quick.${kind}.ph`)} value={name} onChange={setName} maxLength={NAME_MAX} error={shown ? problem : undefined} onEnter={submit} />
-        {kind === 'role' && <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />}
-        {kind === 'role' && <SettingRow layout="stacked" label={t('quick.team')} control={
-          <SelectMenu<string> value={effectiveTeam} ariaLabel={t('quick.team')} options={teamOptions} onChange={setTeam} />} />}
-        {kind === 'team' && <SettingRow layout="stacked" label={t('quick.team.coordinator')} control={
+        <SettingRow layout="stacked" label={t('quick.team.coordinator')} control={
           <PersonPicker
             people={toPickerItems(people)}
             value={owner === '' ? null : owner}
@@ -475,7 +624,7 @@ export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, comman
             ariaLabel={t('quick.team.coordinator')}
             agentBadgeLabel={t('agent')}
             onChange={(picked) => { setOwner(picked ?? '') }}
-          />} />}
+          />} />
         <p className={css.note}>{t(`quick.${kind}.note`)}</p>
       </div>
     </Dialog>
@@ -487,9 +636,13 @@ export interface InviteDialogProps {
   readonly t: PeopleT
   /** Emails already invited or registered, lower-case. */
   readonly known: ReadonlySet<string>
+  /** Removed members by lower-case email; given only to a member who may invite. */
+  readonly removed?: ReadonlyMap<string, { readonly id: string; readonly name: string }> | undefined
   readonly commands: OrgController
   readonly onClose: () => void
   readonly onDone: (outcome: Outcome, name: string) => void
+  /** Called with the outcome of restoring a removed member. */
+  readonly onRestored?: ((outcome: Outcome, name: string) => void) | undefined
 }
 
 const passwordOf = (value: JsonValue): string => (typeof value === 'object' && value !== null && !Array.isArray(value) && typeof value['tempPassword'] === 'string' ? value['tempPassword'] : '')
@@ -499,7 +652,7 @@ const passwordOf = (value: JsonValue): string => (typeof value === 'object' && v
  * @param props - copy, the known emails, and the callbacks.
  * @returns the dialog.
  */
-export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDialogProps): ReactNode {
+export function InviteDialog({ t, known, removed, commands, onClose, onDone, onRestored }: InviteDialogProps): ReactNode {
   const [text, setText] = useState('')
   const [shown, setShown] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -509,7 +662,22 @@ export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDial
   const bad = emails.find(email => !EMAIL.test(email))
   const dup = emails.find(email => known.has(email.toLowerCase()))
   const problem = emails.length === 0 ? t('quick.required') : bad !== undefined ? t('quick.invite.bad', { email: bad }) : dup !== undefined ? t('quick.invite.dup', { email: dup }) : undefined
+  const formerEmail = emails.find(email => removed?.has(email.toLowerCase()) === true)
+  const former = formerEmail === undefined ? undefined : removed?.get(formerEmail.toLowerCase())
+  const restore = (member: { readonly id: string; readonly name: string }, address: string): void => {
+    setSubmitError(null)
+    setBusy(true)
+    void commands.restoreMember(member.id).then((outcome) => {
+      setBusy(false)
+      onRestored?.(outcome, member.name)
+      if (!outcome.ok) { setSubmitError(outcomeErrorText(outcome, t)); return }
+      const rest = emails.filter(email => email !== address)
+      if (rest.length === 0) onClose()
+      else setText(rest.join(', '))
+    })
+  }
   const submit = (): void => {
+    if (busy || former !== undefined) return
     if (problem !== undefined) { setShown(true); return }
     setSubmitError(null)
     setBusy(true)
@@ -532,17 +700,25 @@ export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDial
   }
   if (issued !== undefined) {
     return (
-      <Dialog title={t('quick.invite.title')} description={t('quick.invite.done')} size="md" closeLabel={t('close')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
+      <Dialog soft className={css.dialog} title={t('quick.invite.title')} description={t('quick.invite.done')} size="md" closeLabel={t('close')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
         <ul className={css.conseq}>{issued.map(row => <li key={row.email}>{row.email} · <code>{row.password}</code></li>)}</ul>
       </Dialog>
     )
   }
   return (
-    <Dialog title={t('quick.invite.title')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t('quick.invite.create')}</Button></>}>
-      <div className={css.form}>
+    <Dialog soft className={css.dialog} title={t('quick.invite.title')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy || former !== undefined} onClick={submit}>{t('quick.invite.create')}</Button></>}>
+      <div className={css.form} data-fields="form">
         {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
-        <BigField label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} error={shown ? problem : undefined} onEnter={submit} />
+        {former !== undefined && formerEmail !== undefined && (
+          <div className={css.former} role="status">
+            <span>{t('quick.invite.removed', { name: former.name, email: formerEmail })}</span>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { restore(former, formerEmail) }}>
+              {t('quick.invite.restore', { name: former.name })}
+            </Button>
+          </div>
+        )}
+        <BigField boxed label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} error={shown ? problem : undefined} onEnter={submit} />
         <p className={css.note}>{t('quick.invite.note')}</p>
       </div>
     </Dialog>
@@ -555,33 +731,49 @@ export interface RoleDialogProps {
   readonly role: RoleEntity
   readonly teams: readonly TeamEntity[]
   readonly roles: readonly RoleEntity[]
+  /** Members and agents the role can be assigned to. */
+  readonly people: readonly PersonEntity[]
   readonly commands: OrgController
   readonly onClose: () => void
   readonly onDone: (outcome: Outcome, text: string) => void
 }
 
 /**
- * Edit or delete an existing role.
- * @param props - copy, the role, the teams and roles for validation, commands, and callbacks.
+ * Edit a role's name, team, holder, and description, or delete it after a confirmation.
+ * @param props - copy, the role, the teams, roles, and people, commands, and callbacks.
  * @returns the dialog.
  */
-export function RoleDialog({ t, role, teams, roles, commands, onClose, onDone }: RoleDialogProps): ReactNode {
+export function RoleDialog({ t, role, teams, roles, people, commands, onClose, onDone }: RoleDialogProps): ReactNode {
   const [name, setName] = useState(role.name)
   const [desc, setDesc] = useState(role.desc)
   const [team, setTeam] = useState(role.team)
+  const [holder, setHolder] = useState<string>(role.holder ?? VACANT)
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [review, setReview] = useState(false)
   const lower = name.trim().toLowerCase()
   const taken = roles.some(item => item.id !== role.id && item.team === team && item.name.toLowerCase() === lower)
   const problem = lower === '' ? t('quick.required') : taken ? t('quick.role.dup') : undefined
+  const current = people.find(person => person.id === role.holder)
+  const picked = holder === role.holder ? undefined : people.find(person => person.id === holder)
+  const from = picked?.roleId === undefined || picked.roleId === role.id ? undefined : roles.find(item => item.id === picked.roleId)
+  const edited = name !== role.name || desc !== role.desc || team !== role.team
+  const moved = holder !== (role.holder ?? VACANT)
+  const dirty = edited || moved
   const submit = (): void => {
+    if (!dirty) return
     if (problem !== undefined) { setShown(true); return }
     setBusy(true)
-    void commands.updateRole(role.id, { name: name.trim(), desc: desc.trim(), team }).then((outcome) => {
+    void (async () => {
+      const updated = edited ? await commands.updateRole(role.id, { name: name.trim(), desc: desc.trim(), team }) : undefined
+      // A save is either an edit, a holder change, or both; a refused edit leaves the holder as it was.
+      const outcome = updated !== undefined && (!moved || !updated.ok)
+        ? updated
+        : await commands.assign(role.id, holder === VACANT ? null : holder)
       setBusy(false)
       onDone(outcome, t('role.updated', { name: name.trim() }))
       if (outcome.ok) onClose()
-    })
+    })()
   }
   const remove = (): void => {
     setBusy(true)
@@ -591,16 +783,41 @@ export function RoleDialog({ t, role, teams, roles, commands, onClose, onDone }:
       if (outcome.ok) onClose()
     })
   }
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.key !== 'Enter' || isComposingKey(event) || !(event.metaKey || event.ctrlKey) || review) return
+      event.preventDefault()
+      submit()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey) }
+  })
+  const consequence = current === undefined ? t('role.delete.vacant') : t('role.delete.unassigns', { name: current.name })
   return (
-    <Dialog title={t('role.edit')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button variant="ghost" onClick={remove} disabled={busy}>{t('role.delete')}</Button><span className={css.grow} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" aria-label={t('role.save')} disabled={busy} onClick={submit}>{t('role.save')}</Button></>}>
-      <div className={css.form}>
-        <TextField label={t('quick.role.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={shown ? problem : undefined} />
-        <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />
-        <SettingRow layout="stacked" label={t('quick.team')} control={
-          <SelectMenu<string> value={team} ariaLabel={t('quick.team')} options={teams.map(item => ({ id: item.id, label: item.name }))} onChange={setTeam} />} />
-      </div>
-    </Dialog>
+    <>
+      <SettingsDialog soft title={name} onTitle={(value) => { setName(value.slice(0, NAME_MAX)) }} nameLabel={t('quick.role.name')}
+        description={t('role.edit')} size="md" closeLabel={t('close')} onClose={onClose}
+        dirty={dirty} discard={{ title: t('profile.discard.title'), body: t('role.discard.body'), confirm: t('profile.discard.confirm'), cancel: t('profile.discard.cancel') }}
+        footer={<><span className={css.grow} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy || !dirty} onClick={submit}>{t('role.save')}</Button></>}
+        danger={[{ title: t('role.delete'), desc: consequence, label: t('role.delete.open'), onClick: () => { setReview(true) } }]}>
+        {shown && problem !== undefined && <p className={css.err} role="alert">{problem}</p>}
+        <SettingRow label={t('quick.team')} control={
+          <SelectMenu<string> quiet value={team} ariaLabel={t('quick.team')} options={teams.map(item => ({ id: item.id, label: teamDisplayName(item, t) }))} onChange={setTeam} />} />
+        <SettingRow label={t('peek.holder')}
+          {...picked === undefined || from === undefined ? {} : { desc: t('role.holder.moves', { name: picked.name, role: from.name }) }}
+          control={
+            <SelectMenu<string> quiet value={holder} ariaLabel={t('peek.holder')}
+              options={[{ id: VACANT, label: t('vacant') }, ...people.filter(person => person.status === 'active').map(person => ({ id: person.id, label: person.name }))]}
+              onChange={setHolder} />} />
+        <SettingRow label={t('quick.role.desc')} control={<QuietField value={desc} maxLength={DESC_MAX} label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} onChange={setDesc} />} />
+      </SettingsDialog>
+      {review && (
+        <ConfirmDialog soft danger title={t('role.delete.title')} confirmLabel={t('role.delete')} cancelLabel={t('cancel')} closeLabel={t('close')}
+          onClose={() => { setReview(false) }} onConfirm={remove}>
+          <p className={css.confirmText}>{consequence}</p>
+        </ConfirmDialog>
+      )}
+    </>
   )
 }
 
@@ -621,17 +838,17 @@ export interface TeamsDialogProps {
  */
 export function TeamsDialog({ t, teams, people, commands, onClose, onDone }: TeamsDialogProps): ReactNode {
   return (
-    <Dialog title={t('manage.teams.title')} size="md" closeLabel={t('close')} onClose={onClose}
+    <Dialog soft className={css.dialog} title={t('manage.teams.title')} size="md" closeLabel={t('close')} onClose={onClose}
       footer={<Button variant="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         {teams.length === 0 && <p className={css.note}>{t('manage.teams.empty')}</p>}
         {teams.map((team, index) => (
           <div key={team.id} className={css.duty}>
             <span className={css.tdot} data-cat={index % 6} />
-            <InlineText className={`${css.name} ${css.grow}`} value={team.name} ariaLabel={t('quick.team.name')}
+            <InlineText className={`${css.name} ${css.grow}`} value={teamDisplayName(team, t)} ariaLabel={t('quick.team.name')}
               onCommit={(next) => {
                 const clean = next.trim()
-                if (clean !== '' && clean !== team.name) void commands.renameTeam(team.id, clean).then((outcome) => { onDone(outcome, t('team.updated', { name: clean })) })
+                if (clean !== '' && clean !== team.name && clean !== teamDisplayName(team, t).trim()) void commands.renameTeam(team.id, clean).then((outcome) => { onDone(outcome, t('team.updated', { name: clean })) })
               }} />
             <PersonPicker
               people={toPickerItems(people)}
@@ -641,10 +858,10 @@ export function TeamsDialog({ t, teams, people, commands, onClose, onDone }: Tea
               ariaLabel={t('quick.team.coordinator')}
               agentBadgeLabel={t('agent')}
               size="sm"
-              onChange={(owner) => { void commands.setTeamOwner(team.id, owner).then((outcome) => { onDone(outcome, t('team.updated', { name: team.name })) }) }}
+              onChange={(owner) => { void commands.setTeamOwner(team.id, owner).then((outcome) => { onDone(outcome, t('team.updated', { name: teamDisplayName(team, t) })) }) }}
             />
             <IconButton icon={IconTrashOutlineRegular} size="xs" label={t('manage.teams.delete')}
-              onClick={() => { void commands.deleteTeam(team.id).then((outcome) => { onDone(outcome, t('team.deleted', { name: team.name })) }) }} />
+              onClick={() => { void commands.deleteTeam(team.id).then((outcome) => { onDone(outcome, t('team.deleted', { name: teamDisplayName(team, t) })) }) }} />
           </div>
         ))}
       </div>
@@ -670,7 +887,9 @@ export interface TeamEditDialogProps {
  * @returns the dialog.
  */
 export function TeamEditDialog({ t, team, teams, roles, people, commands, onClose, onDone }: TeamEditDialogProps): ReactNode {
-  const [name, setName] = useState(team.name)
+  const [nameDraft, setName] = useState<string>()
+  const displayName = teamDisplayName(team, t)
+  const name = nameDraft ?? displayName
   const [owner, setOwner] = useState<string | null>(team.owner ?? null)
   const teamRoles = roles.filter(role => role.team === team.id)
   const initialMemberIds = [...new Set(teamRoles.flatMap(role => role.holder === undefined ? [] : [role.holder]))]
@@ -680,16 +899,16 @@ export function TeamEditDialog({ t, team, teams, roles, people, commands, onClos
   const [confirmDelete, setConfirmDelete] = useState(false)
   const otherTeams = teams.filter(item => item.id !== team.id)
   const [mergeInto, setMergeInto] = useState<string>(otherTeams.find(item => item.isDefault === true)?.id ?? otherTeams[0]?.id ?? '')
-  const lower = name.trim().toLowerCase()
-  const taken = teams.some(item => item.id !== team.id && item.name.toLowerCase() === lower)
+  const trimmed = name.trim()
+  const renamed = trimmed !== displayName.trim() && trimmed !== team.name
+  const lower = trimmed.toLowerCase()
+  const taken = renamed && teams.some(item => item.id !== team.id && item.name.toLowerCase() === lower)
   const problem = lower === '' ? t('quick.required') : taken ? t('quick.team.dup') : undefined
   const membersChanged = memberIds.length !== initialMemberIds.length
     || memberIds.some(id => !initialMemberIds.includes(id))
 
   const submit = (): void => {
     if (problem !== undefined) { setShown(true); return }
-    const trimmed = name.trim()
-    const renamed = trimmed !== team.name
     const ownerChanged = owner !== (team.owner ?? null)
     if (!renamed && !ownerChanged && !membersChanged) { onClose(); return }
     setBusy(true)
@@ -737,53 +956,37 @@ export function TeamEditDialog({ t, team, teams, roles, people, commands, onClos
     })()
   }
 
-  const removeTeam = (): void => {
+  const deleteBlocked = teamRoles.length > 0 && otherTeams.length === 0
+
+  const removeTeam = (targetMerge: string | undefined): void => {
     setBusy(true)
-    const targetMerge = teamRoles.length > 0 && mergeInto !== '' ? mergeInto : undefined
     void commands.deleteTeam(team.id, targetMerge).then((outcome) => {
       setBusy(false)
-      onDone(outcome, t('team.deleted', { name: team.name }))
+      onDone(outcome, t('team.deleted', { name: displayName }))
       if (outcome.ok) onClose()
       else setConfirmDelete(false)
     })
   }
 
-  const deleteBlocked = teamRoles.length > 0 && otherTeams.length === 0
   if (confirmDelete) {
     return (
-      <ConfirmDialog
-        danger
-        title={t('teams.delete.title', { name: team.name })}
-        confirmLabel={t('teams.delete')}
-        cancelLabel={t('cancel')}
-        closeLabel={t('close')}
+      <TeamDeleteDialog
+        t={t}
+        name={displayName}
+        roleCount={teamRoles.length}
+        otherTeams={otherTeams}
+        mergeInto={mergeInto}
+        onMergeChange={setMergeInto}
         onClose={() => { setConfirmDelete(false) }}
-        onConfirm={() => { if (!deleteBlocked) removeTeam() }}
-      >
-        <p>{t('teams.delete.body')}</p>
-        {teamRoles.length > 0 && otherTeams.length > 0 && (
-          <SettingRow
-            layout="stacked"
-            label={t('teams.delete.merge', { count: teamRoles.length })}
-            control={(
-              <SelectMenu<string>
-                value={mergeInto}
-                ariaLabel={t('teams.delete.merge', { count: teamRoles.length })}
-                options={otherTeams.map(item => ({ id: item.id, label: item.name }))}
-                onChange={setMergeInto}
-              />
-            )}
-          />
-        )}
-        {deleteBlocked && (
-          <p className={css.err} role="alert">{t('teams.delete.hasRolesBlocked', { count: teamRoles.length })}</p>
-        )}
-      </ConfirmDialog>
+        onDelete={removeTeam}
+      />
     )
   }
 
   return (
     <Dialog
+      soft
+      className={css.dialog}
       title={t('teams.edit')}
       size="md"
       closeLabel={t('close')}
@@ -796,11 +999,11 @@ export function TeamEditDialog({ t, team, teams, roles, people, commands, onClos
           </Button>
           <span className={css.grow} />
           <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" kbd="⌘↵" aria-label={t('teams.save')} disabled={busy} onClick={submit}>{t('teams.save')}</Button>
+          <Button variant="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t('teams.save')}</Button>
         </>
       )}
     >
-      <div className={css.form}>
+      <div className={css.form} data-fields="form">
         <TextField label={t('quick.team.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={shown ? problem : undefined} />
         <SettingRow
           layout="stacked"

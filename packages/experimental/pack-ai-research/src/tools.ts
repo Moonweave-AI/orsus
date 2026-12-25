@@ -4,7 +4,7 @@
  */
 
 import type { ClaimStatus } from '@moonweaveai/orsus-experimental-evidence'
-import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
+import { defineTool, jsonTextOutput, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { AblationFactorValue } from './ablation.ts'
 import { PackAiResearchError } from './errors.ts'
 import type { AiResearchPackService } from './index.ts'
@@ -19,17 +19,6 @@ export const AI_RESEARCH_CHECK_MANUSCRIPT_TOOL = 'ai_research_check_manuscript'
 export const AI_RESEARCH_TOOL_NAMES = [AI_RESEARCH_PLAN_ABLATION_TOOL, AI_RESEARCH_CHECK_MANUSCRIPT_TOOL] as const
 
 const VALID_CLAIM_STATUSES: ReadonlySet<string> = new Set(['supported', 'unverified', 'contradicted', 'retracted'])
-
-const JSON_OUTPUT = {
-  schema: {
-    type: 'object' as const,
-    additionalProperties: false,
-    properties: {
-      json: { type: 'string' as const, required: true as const },
-    },
-  },
-  render: (_args: Record<string, unknown>, value: { json: string }) => [{ type: 'text' as const, text: value.json }],
-}
 
 function isFactorValue(value: unknown): value is AblationFactorValue {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
@@ -121,7 +110,7 @@ export function createAiResearchTools(service: AiResearchPackService): readonly 
         description: 'Optional integer random seeds.',
       },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     execute(args, exec) {
       exec.signal.throwIfAborted()
       const plan = service.planAblationGrid({
@@ -160,7 +149,7 @@ export function createAiResearchTools(service: AiResearchPackService): readonly 
         description: 'Optional venue style files that must appear in the compile log.',
       },
     },
-    output: JSON_OUTPUT,
+    output: jsonTextOutput,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
       const report = await service.checkManuscriptOffline({

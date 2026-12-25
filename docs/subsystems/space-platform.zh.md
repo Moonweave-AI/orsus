@@ -29,6 +29,12 @@ Space 聊天为人和常驻智能体存储频道与消息。`ctx.spaceChat` 是�
 
 `ctx.automations` 为 Space 页面保存规则和运行记录。数据动作经由 Space，`ask-resident` 经由职责准入并带上动作的自主级别和预算上限，`mcp-call`、`http` 和 `a2a-call` 只有在 `ctx.autonomy` 放行且授权人批准后才运行。引擎在每个动作之前立即重新检查写权限。已批准的 `a2a-call` 把动作中的常驻成员作为 `actor` 传给 `ctx.a2aPeers`。[包参考](../../packages/experimental/automations/README.zh.md)记录触发器、条件和限制。规则和运行记录分别存在 `automation_rule` 和 `automation_run`。
 
+## 已连接的应用与代码审查
+
+`ctx.integrations` 保存成员可以连接的应用、已存储的连接以及对它们的每次调用。会产生更改的调用先准备并给出预览，再按成员为其选择的权限级别执行。[已连接应用包](../../packages/experimental/integrations/README.zh.md)记录登录、限制和事件；[应用定义](../../packages/experimental/integration-apps/README.zh.md)列出每个应用提供的能力。
+
+`ctx.codeReview` 把已连接代码服务器的审查和本地分支的审查合并为一个列表。评论、结论和合并保存在审查的来源处。[包参考](../../packages/experimental/code-review/README.zh.md)记录各提供方。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -45,12 +51,41 @@ Space automation engine Service Definition. Providers store rules and runs and d
 
 ```ts cordis-catalog
 /**
+ * Let rules read the records of another owner.
+ * @param source - the owner.
+ * @returns a disposer that detaches it.
+ */
+attachRecords(source: RecordSource): () => void
+
+/**
+ * Create the secret with which programs outside Orsus start the webhook rules of a Space.
+ * @param space - Space id.
+ * @param editor - the member who asks. Only a manager of the Space may replace a secret.
+ * @param renew - replace an existing secret; its callers lose access.
+ * @returns the secret when this call created it, otherwise nothing. It is never shown again.
+ */
+webhookSecret(space: string, editor: AutomationEditor, renew?: boolean): Promise<string | undefined>
+
+/**
+ * Show what a rule would do without storing it. App calls are prepared, never made.
+ * @param rule - the rule as it would be created.
+ * @param editor - the editing principal; it must be the authorizer.
+ * @param event - sample event; without it no match or condition is tested.
+ * @returns the effect of every action.
+ * @throws AutomationInvalid when a field violates the rule limits.
+ * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
+ */
+dryRun(rule: NewAutomationRule, editor: AutomationEditor, event?: AutomationEvent): Promise<AutomationDryRun>
+
+/**
  * Create a rule. A new rule is disabled unless `enabled` is true.
  * @param input - rule fields.
  * @param editor - the editing principal; it must be the authorizer.
  * @param proposalId - optional logged proposal to resolve atomically with the creation.
  * @returns the new rule, or the current rule previously created for the same proposal and reviewer.
  * @throws AutomationInvalid when a field violates the rule limits.
+ * @throws AutomationServiceUnavailable when a required service is unavailable. `a2a-call` needs `a2aPeers`
+ * and `mcp-call` needs `tools`. Nothing is written.
  * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
  * @throws AutomationLimitExceeded when a configured count is reached.
  */
@@ -89,6 +124,8 @@ discardProposal(proposalId: AutomationProposalId, principal: PrincipalId): Promi
  * @returns the stored rule at its next revision.
  * @throws AutomationNotFound when no stored rule has the id, including a legacy id.
  * @throws AutomationInvalid when a field violates the rule limits.
+ * @throws AutomationServiceUnavailable when a resulting action requires an unavailable service. `a2a-call`
+ * needs `a2aPeers` and `mcp-call` needs `tools`. Nothing is written.
  * @throws AutomationRevisionConflict when the stored rule revision differs.
  * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
  */
@@ -112,6 +149,13 @@ remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): P
  */
 get(id: AutomationId): AutomationRuleView | undefined
 
+/**
+ * Read the facts about a rule's runs that survive pruning.
+ * @param id - rule id.
+ * @returns the last run and the count of the last 30 days.
+ */
+stats(id: AutomationId): AutomationRuleStats
+
 /** Read native revisions, newest first.
  * @param id - stored rule identity.
  * @returns durable rule snapshots with their editing principal.
@@ -119,12 +163,12 @@ get(id: AutomationId): AutomationRuleView | undefined
 revisions(id: AutomationId): readonly { rule: AutomationRule; savedBy: string }[]
 
 /**
- * List rules of a scope page or Space: stored rules and adapted Space triggers, ordered by creation time.
- * When `scopePage` is a Space id, returns both Space-level rules and rules scoped to pages in that Space.
- * @param scopePage - owning page id or Space id, or undefined for every rule.
- * @returns the matching rules.
+ * List rules and adapted Space triggers.
+ * @param scopePage - only the rules of this page or Space.
+ * @param filter - only the rules of an agent window.
+ * @returns the matching rules, oldest first.
  */
-list(scopePage?: string): readonly AutomationRuleView[]
+list(scopePage?: string, filter?: RuleListFilter): readonly AutomationRuleView[]
 
 /**
  * Dispatch an event to every matching enabled stored rule. Legacy rules are skipped because Space runs them.
@@ -203,6 +247,232 @@ Types: [PrincipalId](resident.zh.md)
 
 Source: [`packages/experimental/automations/src/types.ts`](../../packages/experimental/automations/src/types.ts)
 
+<a id="ctxcodereview--codereviewservice"></a>
+
+### `ctx.codeReview` — `CodeReviewService`
+
+The `ctx.codeReview` service.
+
+```ts cordis-catalog
+/**
+ * Add a provider. An effect: pass the disposer to `ctx.effect`.
+ * @param provider - the provider.
+ * @returns a disposer that removes it.
+ */
+registerProvider(provider: ReviewProvider): () => void
+
+/**
+ * List the reviews of every source the actor may use.
+ * @param actor - who asks.
+ * @param request - filter and page.
+ * @param signal - cancels the call.
+ * @returns one page of the merged list; a failing source adds a notice.
+ */
+list(actor: ReviewActor, request: ReviewListRequest, signal: AbortSignal): Promise<ReviewList>
+
+/**
+ * Find a source.
+ * @param actor - who asks.
+ * @param provider - provider part of a review key.
+ * @returns the source of a key.
+ * @throws CodeReviewError `CODE_REVIEW_UNKNOWN` when the actor has no such source.
+ */
+source(actor: ReviewActor, provider: string): ReviewSource
+
+/**
+ * Find the review behind a pasted address.
+ * @param actor - who asks.
+ * @param url - the address.
+ * @returns the review it points at, or undefined.
+ */
+resolveLink(actor: ReviewActor, url: string): ReviewKey | undefined
+
+/**
+ * Read one review.
+ * @param actor - who asks.
+ * @param key - the review.
+ * @param signal - cancels the call.
+ * @returns the review with what the actor can do.
+ */
+detail(actor: ReviewActor, key: ReviewKey, signal: AbortSignal): Promise<ReviewDetail>
+
+/**
+ * Read the changes of a review.
+ * @param actor - who asks.
+ * @param key - the review.
+ * @param signal - cancels the call.
+ * @returns differences and line threads.
+ */
+files(actor: ReviewActor, key: ReviewKey, signal: AbortSignal): Promise<ReviewFiles>
+
+/**
+ * Add a comment.
+ * @param actor - who asks.
+ * @param input - text and, for a line comment, its place.
+ * @param signal - cancels the call.
+ */
+comment(actor: ReviewActor, input: CommentRequest, signal: AbortSignal): Promise<void>
+
+/**
+ * Answer a thread.
+ * @param actor - who asks.
+ * @param input - thread and text.
+ * @param signal - cancels the call.
+ */
+reply(actor: ReviewActor, input: ReplyRequest, signal: AbortSignal): Promise<void>
+
+/**
+ * Resolve or reopen a thread.
+ * @param actor - who asks.
+ * @param input - thread and new state.
+ * @param signal - cancels the call.
+ */
+resolve(actor: ReviewActor, input: ResolveRequest, signal: AbortSignal): Promise<void>
+
+/**
+ * Give a verdict.
+ * @param actor - who asks.
+ * @param input - verdict, text, and the head commit it was formed on.
+ * @param signal - cancels the call.
+ */
+submit(actor: ReviewActor, input: SubmitRequest, signal: AbortSignal): Promise<void>
+
+/**
+ * Merge the change.
+ * @param actor - who asks.
+ * @param input - method and the head commit on screen.
+ * @param signal - cancels the call.
+ * @returns the merge commit.
+ */
+merge(actor: ReviewActor, input: MergeRequest, signal: AbortSignal): Promise<MergeResult>
+
+/**
+ * Replace the labels.
+ * @param actor - who asks.
+ * @param key - the review.
+ * @param labels - every label the review has afterwards.
+ * @param signal - cancels the call.
+ */
+setLabels(actor: ReviewActor, key: ReviewKey, labels: readonly string[], signal: AbortSignal): Promise<void>
+
+/**
+ * Replace the requested reviewers.
+ * @param actor - who asks.
+ * @param key - the review.
+ * @param reviewers - every person asked afterwards.
+ * @param signal - cancels the call.
+ */
+setReviewers(actor: ReviewActor, key: ReviewKey, reviewers: readonly string[], signal: AbortSignal): Promise<void>
+```
+
+Source: [`packages/experimental/code-review/src/types.ts`](../../packages/experimental/code-review/src/types.ts)
+
+<a id="ctxcodereviewcontroller--codereviewcontroller"></a>
+
+### `ctx.codeReviewController` — `CodeReviewController`
+
+Controller of the `codeReview` namespace.
+
+```ts cordis-catalog
+/**
+ * List the reviews a member may see.
+ * @param request - filter and page.
+ * @param signal - cancels the call.
+ * @returns one page of the list; without a Session start the abilities say so in `detail`.
+ */
+@Remote('list') async list(request: ReviewListRequest, signal: AbortSignal): Promise<ReviewList>
+
+/**
+ * Find the review behind a pasted address.
+ * @param request - a pasted address.
+ * @param signal - cancels the call.
+ * @returns the review it points at, or null.
+ */
+@Remote('resolveLink') async resolveLink(request: { readonly url: string }, signal: AbortSignal): Promise<ReviewKey | null>
+
+/**
+ * Read one review.
+ * @param request - review.
+ * @param signal - cancels the call.
+ * @returns the review with what the member can do.
+ */
+@Remote('detail') async detail(request: { readonly key: ReviewKey }, signal: AbortSignal): Promise<ReviewDetail>
+
+/**
+ * Read the changes of a review with their line comments.
+ * @param request - review.
+ * @param signal - cancels the call.
+ * @returns differences and line threads.
+ */
+@Remote('files') async files(request: { readonly key: ReviewKey }, signal: AbortSignal): Promise<ReviewFiles>
+
+/**
+ * Comment on a review or on lines of its changes.
+ * @param request - comment.
+ * @param signal - cancels the call.
+ * @returns null once stored.
+ */
+@Remote('comment') async comment(request: CommentRequest, signal: AbortSignal): Promise<null>
+
+/**
+ * Reply in a thread.
+ * @param request - reply.
+ * @param signal - cancels the call.
+ * @returns null once stored.
+ */
+@Remote('reply') async reply(request: ReplyRequest, signal: AbortSignal): Promise<null>
+
+/**
+ * Mark a thread as settled or open again.
+ * @param request - thread and new state.
+ * @param signal - cancels the call.
+ * @returns null once changed.
+ */
+@Remote('resolve') async resolve(request: ResolveRequest, signal: AbortSignal): Promise<null>
+
+/**
+ * Give a verdict on a review.
+ * @param request - verdict.
+ * @param signal - cancels the call.
+ * @returns null once stored.
+ */
+@Remote('submit') async submit(request: SubmitRequest, signal: AbortSignal): Promise<null>
+
+/**
+ * Merge the change of a review.
+ * @param request - method and head commit.
+ * @param signal - cancels the call.
+ * @returns the merge commit.
+ */
+@Remote('merge') async merge(request: MergeRequest, signal: AbortSignal): Promise<MergeResult>
+
+/**
+ * Replace the labels of a review.
+ * @param request - review and its labels.
+ * @param signal - cancels the call.
+ * @returns null once changed.
+ */
+@Remote('setLabels') async setLabels(request: { readonly key: ReviewKey; readonly labels: readonly string[] }, signal: AbortSignal): Promise<null>
+
+/**
+ * Replace the people asked to review.
+ * @param request - review and the people asked.
+ * @param signal - cancels the call.
+ * @returns null once changed.
+ */
+@Remote('setReviewers') async setReviewers(request: { readonly key: ReviewKey; readonly reviewers: readonly string[] }, signal: AbortSignal): Promise<null>
+
+/**
+ * Start a Session of an agent about a review.
+ * @param request - review and intent.
+ * @param signal - cancels the call.
+ * @returns the started Session.
+ */
+@Remote('askAgent') async askAgent(request: AskAgentRequest, signal: AbortSignal): Promise<{ readonly sessionId: string }>
+```
+
+Source: [`packages/experimental/code-review/src/controller.ts`](../../packages/experimental/code-review/src/controller.ts)
+
 <a id="ctxexecutionenvelope--executionenvelopeservice"></a>
 
 ### `ctx.executionEnvelope` — `ExecutionEnvelopeService`
@@ -254,6 +524,147 @@ formatSubagentAnchor(envelope: ExecutionEnvelope): string
 
 Source: [`packages/experimental/workspace-domain/src/execution-envelope.ts`](../../packages/experimental/workspace-domain/src/execution-envelope.ts)
 
+<a id="ctxintegrations--integrationsservice"></a>
+
+### `ctx.integrations` — `IntegrationsService`
+
+The `ctx.integrations` service.
+
+```ts cordis-catalog
+/**
+ * Add an app. An effect: pass the disposer to `ctx.effect`.
+ * @param definition - the app.
+ * @returns a disposer that removes it; its connections stay stored and offer nothing until it returns.
+ * @throws IntegrationError `INTEGRATION_APP_INVALID` when the id exists or a non-read operation has no preview.
+ */
+registerApp(definition: AppDefinition): () => void
+
+/**
+ * List the registered apps.
+ * @returns every registered app in name order.
+ */
+apps(): readonly AppDefinition[]
+
+/**
+ * List the product catalogue.
+ * @returns the products; `app` is set where a registered app connects the product.
+ */
+catalogue(): readonly CatalogueEntry[]
+
+/**
+ * List the connections an actor may use: their own and those of the Space. An agent sees what the member it works
+ * for may use; a signed-out connection is listed and offers no operation.
+ * @param actor - viewer.
+ * @param sessionId - Session an agent asks from; it names the member the agent works for and the connections chosen for it.
+ * @returns connections in app and label order.
+ */
+connections(actor: WorkspaceActor, sessionId?: string): readonly ConnectionView[]
+
+/**
+ * Check the sign-in and store the account. Only a member connects; an agent asks for it.
+ * @param actor - the member.
+ * @param input - address, method, and values.
+ * @param signal - cancels the check.
+ * @returns the stored connection.
+ * @throws IntegrationError with the problem when the check fails; nothing is stored then.
+ */
+connect(actor: WorkspaceActor, input: ConnectInput, signal: AbortSignal): Promise<ConnectionView>
+
+/**
+ * Check a connection again, with new sign-in values when given.
+ * @param actor - a member who may edit it.
+ * @param id - connection.
+ * @param values - new values; the stored ones are used when absent.
+ * @param signal - cancels the check.
+ * @returns the updated connection.
+ */
+check(actor: WorkspaceActor, id: ConnectionId, values: AuthValues | undefined, signal: AbortSignal): Promise<ConnectionView>
+
+/**
+ * Change the name, who may use it, or the rules.
+ * @param actor - a member who may edit it.
+ * @param id - connection.
+ * @param change - fields to change.
+ * @returns the updated connection.
+ */
+update(actor: WorkspaceActor, id: ConnectionId, change: ConnectionChange): Promise<ConnectionView>
+
+/**
+ * Remove a connection, its secrets, its cursor, and its pending deliveries. The token is revoked when the app can.
+ * Receipts stay.
+ * @param actor - a member who may edit it.
+ * @param id - connection.
+ * @returns resolution once nothing of it remains.
+ */
+disconnect(actor: WorkspaceActor, id: ConnectionId): Promise<void>
+
+/**
+ * Say what a call would do and which rule applies, without contacting the server.
+ * @param request - actor, connection, operation, and input.
+ * @returns the prepared call.
+ * @throws IntegrationError when the actor may not use the connection, or the input is invalid.
+ */
+prepare(request: Pick<CallRequest, 'actor' | 'connection' | 'operation' | 'input' | 'sessionId'>): PreparedCall
+
+/**
+ * Run one operation. A write stores its receipt before the request leaves.
+ * @param request - the call.
+ * @returns the result.
+ * @throws IntegrationError `INTEGRATION_NOT_ALLOWED` when the rule is `block`, or `ask` without a matching approval.
+ */
+call(request: CallRequest): Promise<CallOutcome>
+
+/**
+ * Open a connection for another Host service that brings its own requests, such as code review. The caller applies
+ * the rules of the operations it stands for.
+ * @param actor - who acts.
+ * @param id - connection.
+ * @param signal - ends the context.
+ * @param use - the agent use this context is for. Without it an agent is refused while parts are chosen.
+ * @returns the context.
+ */
+open(actor: WorkspaceActor, id: ConnectionId, signal: AbortSignal, use?: OpenUse): Promise<AppContext>
+
+/**
+ * Read which connections an agent window uses. Without a choice it uses every connection its member may use.
+ * @param target - one Session, or one resident agent for all of its Sessions; a Session's own choice comes first.
+ * @returns the chosen connections, or `undefined` without a choice.
+ */
+selection(target: SelectionTarget): readonly ConnectionId[] | undefined
+
+/**
+ * Choose which connections an agent window uses. Only a member who may steer the agent or Session chooses.
+ * @param actor - the member.
+ * @param target - Session or agent.
+ * @param connections - chosen connections; an empty list turns all apps off, `null` removes the choice.
+ */
+select(actor: WorkspaceActor, target: SelectionTarget, connections: readonly ConnectionId[] | null): Promise<void>
+
+/**
+ * List calls that changed something.
+ * @param actor - viewer.
+ * @param filter - connection and page size.
+ * @returns newest first.
+ */
+receipts(actor: WorkspaceActor, filter: { readonly connection?: ConnectionId; readonly limit: number }): readonly ReceiptView[]
+
+/**
+ * Listen for delivered changes. A rejection leaves the delivery stored, and it is offered again.
+ * @param listener - receives each change once.
+ * @returns a disposer.
+ */
+onEvent(listener: (event: IntegrationEvent) => Promise<void>): () => void
+
+/**
+ * Take part in watching: while at least one watcher of a connection exists, Orsus asks the server for changes.
+ * @param id - connection.
+ * @returns a disposer.
+ */
+watch(id: ConnectionId): () => void
+```
+
+Source: [`packages/experimental/integrations/src/types.ts`](../../packages/experimental/integrations/src/types.ts)
+
 <a id="ctxspacechat--spacechatservice"></a>
 
 ### `ctx.spaceChat` — `SpaceChatService`
@@ -284,7 +695,7 @@ createChannel(request: CreateChannelRequest): Promise<ChatChannel>
  * Read the configured group limits.
  * @returns the recipient cap, the handoff hop cap, and the days a deleted group stays restorable.
  */
-groupLimits(): { readonly maxGroupRecipients: number; readonly maxHandoffHops: number; readonly groupRetentionDays: number }
+groupLimits(): { readonly maxGroupRecipients: number readonly maxHandoffHops: number readonly defaultHandoffHops: number readonly groupRetentionDays: number }
 
 /**
  * Create a group: a `group` scope channel whose reply rules are {@link ChatGroup}.
@@ -413,6 +824,15 @@ deleteMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage>
 restoreMessage(messageId: ChatMessageId, actor: MemberRef): Promise<ChatMessage>
 
 /**
+ * Remove a message its author has just posted, leaving no trace in the channel, so that a post to several channels
+ * can be taken back when one of them fails. Agents that already received the text keep it in their Session.
+ * @param messageId - message to remove; an id that is already gone changes nothing.
+ * @param actor - the author.
+ * @throws SpaceChatError `message-forbidden` when `actor` is not the author or it mirrors a bus envelope.
+ */
+withdrawMessage(messageId: ChatMessageId, actor: MemberRef): Promise<void>
+
+/**
  * Add the actor's reaction, or remove it when it exists. A message holds at most eight distinct emoji.
  * @param messageId - message in a channel the actor belongs to.
  * @param emoji - one emoji of at most 16 characters.
@@ -482,6 +902,18 @@ handoffs(channelId: ChannelId, actor: MemberRef): readonly ChatHandoff[]
  * @returns the frozen thread.
  */
 stopHandoff(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<BusThread>
+
+/**
+ * Add up to two handoffs to one capped thread and open it again, recording who allowed them and when.
+ * The deployment's hop limit stays the upper bound.
+ * @param channelId - group channel.
+ * @param threadId - thread listed by {@link handoffs} as capped.
+ * @param actor - verified human channel member.
+ * @returns the thread as listed afterwards.
+ * @throws SpaceChatError `actor-not-human` for an agent.
+ * @throws SpaceChatError `group-invalid` when the thread is not capped or no further handoff fits under the deployment limit.
+ */
+allowHandoffs(channelId: ChannelId, threadId: string, actor: MemberRef): Promise<ChatHandoff>
 
 /**
  * Cancel the running turns of group agents in this channel. Queued work of those turns is cleared.
@@ -707,11 +1139,13 @@ recordHarnessRun(spaceId: string, run: SwarmHarnessRunInput): void
 recordBusEnvelope(spaceId: string, envelope: BusEnvelope | SwarmBusEnvelopeInput, resolveName?: (id: string) => string): void
 
 /**
- * Durably record one workspace `run` entity as a work-run span.
+ * Record one workspace `run` entity as a span.
  * @param spaceId - owning Space id.
- * @param entity - projected `run` entity from `workspaceDomain`.
+ * @param entity - the run's entity.
+ * @param observedAt - time of this change, used as the end of a run that ended without recording one.
+ * @returns when the run ended, only for the record that ends it.
  */
-recordWorkRun(spaceId: string, entity: WorkspaceEntity): void
+recordWorkRun(spaceId: string, entity: WorkspaceEntity, observedAt?: number): number | undefined
 
 /**
  * Idempotently backfill historical records from existing session projection caches, comms sessions,
@@ -803,11 +1237,11 @@ Controller of the `workspace` namespace.
 @Remote('backlinks') async backlinks(request: WorkspaceBacklinksRequest, signal: AbortSignal): Promise<readonly BacklinkEntry[]>
 
 /**
- * Stream the Space's changes while the call stays open. A `put` carries the entity as this caller may read it, and a
- * patch for an entity the caller may not read is dropped. On a new `epoch`, a gap in `seq`, or a reconnect the client
- * reloads with `query`.
+ * Stream the Space's changes while the call stays open. The first frame has `seq: 0` and confirms that the Host is
+ * subscribed. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless
+ * the change also changed who may read it: then the caller receives a `drop`.
  * @param signal - ends the stream.
- * @returns batches in commit order.
+ * @returns the subscription confirmation followed by batches in commit order.
  */
 @Remote({ mode: 'stream' }) async *watch(signal: AbortSignal): AsyncIterable<WorkspaceChange>
 ```

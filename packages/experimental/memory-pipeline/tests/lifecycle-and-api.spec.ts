@@ -41,7 +41,8 @@ function provideRecallModel(ctx: Context): void {
           type: 'text-delta',
           text: JSON.stringify(payload),
         }
-        yield { type: 'finish', reason: { kind: 'stop' }, usage: { inputTokens: 10, outputTokens: 5 } }
+        yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 5 } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
       },
     }),
   })
@@ -967,7 +968,8 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
             } else {
               yield { type: 'text-delta', text: '{"ok":true,"mode":"repaired"}' }
             }
-            yield { type: 'finish', reason: { kind: 'stop' }, usage: { inputTokens: 18, outputTokens: 12 } }
+            yield { type: 'usage', usage: { inputTokens: 18, outputTokens: 12 } }
+            yield { type: 'finish', reason: { kind: 'stop' } }
           },
         })
       },
@@ -1439,5 +1441,117 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('memory model choices', () => {
+  const chosen = { answer: 'google/gemini-3.5-flash' }
+  const mount = async (startup: Record<string, string>, entry?: string) => {
+    const ctx = new Context()
+    const mutate = vi.fn((_entry: string, _ops: readonly { readonly path: string[]; readonly value: unknown }[]) => Promise.resolve())
+    const configure = vi.fn(() => () => undefined)
+    if (entry !== undefined) ctx.provide('settings' as never, { mutate, configure } as never)
+    await ctx.plugin({
+      name: 'profile-entry',
+      apply(scope: Context) {
+        if (entry !== undefined) Object.assign(scope.fiber, { entry: { options: { id: entry } } })
+        OrsusMemoryEnginePlugin.apply(scope, OrsusMemoryEnginePlugin.Config({ path: ':memory:', llmRoleOverrides: startup } as never))
+      },
+    })
+    const engine = ctx.memoryEngine
+    if (engine === undefined) throw new Error('Expected the memory engine')
+    return { ctx, engine, mutate, configure }
+  }
+
+  it('stores a choice in the profile entry, so that it survives a restart', async () => {
+    const { ctx, engine, mutate, configure } = await mount({ router: 'anthropic/claude-haiku-4-5' }, 'memory-pipeline')
+    expect((await engine.getEngineStatus()).llm.roleOverrides).toEqual({ router: 'anthropic/claude-haiku-4-5' })
+    await engine.updateEngineSettings({ llmRoleOverrides: chosen })
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('memory-pipeline', [{ op: 'set', path: ['llmRoleOverrides'], value: chosen }])
+    expect(configure).toHaveBeenCalledWith({ auto: false }, expect.anything())
+    mutate.mockRejectedValueOnce(new Error('the profile is read-only'))
+    await expect(engine.updateEngineSettings({ llmRoleOverrides: {} })).rejects.toThrow('the profile is read-only')
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps a choice for the running process when no profile stores it', async () => {
+    const { ctx, engine } = await mount({})
+    expect((await engine.updateEngineSettings({ llmRoleOverrides: chosen })).llm.roleOverrides).toEqual(chosen)
+    await ctx.fiber.dispose()
+  })
+})
+
+describe('memory storage choice', () => {
+  const url = 'postgresql://memory_app:secret-word@127.0.0.1:1/agent_memory?sslmode=disable'
+  const mount = async (
+    config: Record<string, unknown>,
+    options: { readonly entry?: string; readonly stored?: string; readonly credentials?: boolean } = {},
+  ) => {
+    const ctx = new Context()
+    const mutate = vi.fn((_entry: string, _ops: readonly { readonly path: string[]; readonly value: unknown }[]) => Promise.resolve())
+    const set = vi.fn((_ref: string, _value: string) => Promise.resolve())
+    const resolve = vi.fn((_ref: string) => Promise.resolve(options.stored === undefined ? undefined : { value: options.stored }))
+    if (options.entry !== undefined) ctx.provide('settings' as never, { mutate, configure: () => () => undefined } as never)
+    if (options.credentials !== false) ctx.provide('credentials' as never, { resolve, set })
+    await ctx.plugin({
+      name: 'profile-entry',
+      apply(scope: Context) {
+        if (options.entry !== undefined) Object.assign(scope.fiber, { entry: { options: { id: options.entry } } })
+        OrsusMemoryEnginePlugin.apply(scope, OrsusMemoryEnginePlugin.Config({ path: ':memory:', ...config }))
+      },
+    })
+    const engine = ctx.memoryEngine
+    if (engine === undefined) throw new Error('Expected the memory engine')
+    return { ctx, engine, mutate, set, resolve }
+  }
+
+  it('keeps the chosen backend in the profile entry', async () => {
+    const { ctx, engine, mutate, set } = await mount({ storageMode: 'embedded' }, { entry: 'memory-pipeline' })
+    expect((await engine.getEngineStatus()).storageChoiceKept).toBe(true)
+    await engine.updateEngineSettings({ storageMode: 'embedded' })
+    expect(mutate).toHaveBeenCalledExactlyOnceWith('memory-pipeline', [{ op: 'set', path: ['storageChoice'], value: 'embedded' }])
+    expect(set).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
+  it('stores nothing when the new database cannot be reached', async () => {
+    const { ctx, engine, mutate, set } = await mount({}, { entry: 'memory-pipeline' })
+    await expect(engine.updateEngineSettings({ storageMode: 'postgres', postgresUrl: url })).rejects.toThrow('PostgreSQL memory storage could not start')
+    expect(mutate).not.toHaveBeenCalled()
+    expect(set).not.toHaveBeenCalled()
+    expect((await engine.getEngineStatus()).storageMode).toBe('embedded')
+    await ctx.fiber.dispose()
+  })
+
+  it('puts an entered address into the credential store, not into the profile', async () => {
+    const { ctx, engine, mutate, set } = await mount({}, { entry: 'memory-pipeline' })
+    await engine.updateEngineSettings({ postgresUrl: url })
+    expect(set).toHaveBeenCalledExactlyOnceWith('ORSUS_MEMORY_POSTGRES_URL', url)
+    expect(JSON.stringify(mutate.mock.calls)).not.toContain('secret-word')
+    await ctx.fiber.dispose()
+  })
+
+  it('opens the stored address after a restart and never falls back to another store', async () => {
+    const { ctx, engine, resolve } = await mount({ storageChoice: 'postgres' }, { entry: 'memory-pipeline', stored: url })
+    await vi.waitFor(async () => {
+      expect((await engine.getEngineStatus()).postgresHostDisplay).toBe('127.0.0.1:1/agent_memory')
+    })
+    expect(resolve).toHaveBeenCalledWith('ORSUS_MEMORY_POSTGRES_URL')
+    expect((await engine.getEngineStatus()).storageMode).toBe('postgres')
+    await ctx.fiber.dispose()
+
+    const missing = await mount({ storageChoice: 'postgres' }, { entry: 'memory-pipeline' })
+    const status = await missing.engine.getEngineStatus()
+    expect(status.storageMode).toBe('postgres')
+    expect(status.doctor.database.ready).toBe(false)
+    await missing.ctx.fiber.dispose()
+  })
+
+  it('says that a choice does not last without a credential store', async () => {
+    const { ctx, engine, mutate } = await mount({}, { entry: 'memory-pipeline', credentials: false })
+    expect((await engine.getEngineStatus()).storageChoiceKept).toBe(false)
+    await engine.updateEngineSettings({ storageMode: 'embedded' })
+    expect(mutate).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
   })
 })

@@ -19,15 +19,15 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  height: calc(28px + var(--dsw-content-font-delta, 0px));
+  height: calc(28px + var(--dsw-content-font-delta));
   padding: 6px 8px;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: calc(var(--dsw-content-font-size-secondary, 13px) - 1px);
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-content-font-size-secondary);
   font-variant-numeric: tabular-nums;
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
+  line-height: calc(24px + var(--dsw-content-font-delta));
   white-space: nowrap;
   cursor: pointer;
 }
@@ -41,15 +41,15 @@
 }
 
 .trigger svg {
-  width: calc(15px + var(--dsw-content-font-delta, 0px));
-  height: calc(15px + var(--dsw-content-font-delta, 0px));
+  width: calc(15px + var(--dsw-content-font-delta));
+  height: calc(15px + var(--dsw-content-font-delta));
   flex: none;
 }
 
 .trigger:hover,
 .trigger[aria-expanded='true'] {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-3);
 }
 
 /* Narrow viewport: the pills collapse to bare icons with the sibling
@@ -59,7 +59,7 @@
 @media (max-width: 480px) {
   .trigger {
     justify-content: center;
-    width: calc(28px + var(--dsw-content-font-delta, 0px));
+    width: calc(28px + var(--dsw-content-font-delta));
     padding: 6px;
   }
 

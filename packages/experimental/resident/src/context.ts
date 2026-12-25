@@ -144,7 +144,7 @@ export function registerResidentIdentity(
         if (turnQuery.query !== '' && !turnQuery.isConsolidation) {
           try {
             const meta = (agent.session as { readonly meta?: { readonly cwd?: string } }).meta
-            const bundle = await memory.compileLayered({
+            const search = memory.compileLayered({
               principalId: turnQuery.principalId,
               spaceId: view.charter.personaPage.spaceId,
               residentId: view.id,
@@ -155,7 +155,8 @@ export function registerResidentIdentity(
               recordUse: false,
               includeProcedures: true,
             })
-            const memoryText = formatCompiledMemoryPrompt(bundle)
+            const bundle = await unlessAborted(search, request.signal)
+            const memoryText = bundle === undefined ? '' : formatCompiledMemoryPrompt(bundle)
             if (memoryText !== '') {
               assembly.contexts.push({
                 name: 'memory:layered',
@@ -179,6 +180,22 @@ export function registerResidentIdentity(
     removeClaimed()
     removeEnded()
   }
+}
+
+/**
+ * Wait for work only while the request still runs: Stop must not wait for a slow memory search.
+ * @param work - pending work.
+ * @param signal - the request's cancellation; without one the work is awaited plainly.
+ * @returns the result, or `undefined` once the signal aborts; the abandoned work settles on its own.
+ */
+export function unlessAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
+  if (signal === undefined) return work
+  return new Promise((resolve, reject) => {
+    const stop = (): void => { resolve(undefined) }
+    signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) stop()
+    work.then(resolve, reject).finally(() => { signal.removeEventListener('abort', stop) })
+  })
 }
 
 function extractMessageText(content: readonly { readonly type: string; readonly text?: string }[]): string {

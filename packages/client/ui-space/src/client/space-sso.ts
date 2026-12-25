@@ -10,7 +10,7 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
   }
 }
 
-const storageKey = 'dsh.space.sso.pending'
+const storageKey = 'orsus.space.sso.pending'
 const returnKey = 'spaceSaml'
 const opaque = /^[A-Za-z0-9_-]{43}$/u
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])

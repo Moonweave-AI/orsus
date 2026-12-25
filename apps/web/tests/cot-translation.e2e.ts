@@ -12,11 +12,12 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, readPersistedEvents, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
+import { ensurePersonalSpace, openCustomize, openPlugin, ORGANIZATION_PROFILE, refuseMemoryModelRequests } from './customize-support.ts'
 import {
   connectFreshWorkspaceZh, expandOwningTurnProcess, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot, ZH_BROWSER_LOCALE,
 } from './support.ts'
 
-const BUNDLE_NAME = '@moonweaveai/orsus-experimental-cot-translation-bundle'
+const BUNDLE_TITLE = '思考过程机器翻译'
 const BUNDLE = fileURLToPath(new URL('../../../packages/experimental/cot-translation-bundle', import.meta.url))
 const { version: bundleVersion } = JSON.parse(await readFile(join(BUNDLE, 'package.json'), 'utf8')) as { version: string }
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v4.jsonl', import.meta.url))
@@ -57,7 +58,7 @@ async function requestBody(request: IncomingMessage): Promise<string> {
 
 it.skipIf(MODE === 'record')('persists Bing reasoning translation across reopen and browser reload, changes provider and language, retains originals on failure and cancels uncached requests', async () => {
   const resources: { scaffold?: WebScaffold; browser?: Browser } = {}
-  const root = await mkdtemp(join(tmpdir(), 'dsh-cot-translation-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-cot-translation-'))
   const calls: TranslationCall[] = []
   const fixtureErrors: unknown[] = []
   const requests: Promise<void>[] = []
@@ -149,13 +150,16 @@ it.skipIf(MODE === 'record')('persists Bing reasoning translation across reopen 
     timeoutMs: 120_000,
   })}\n`)
   const scaffold = await launchWebScaffold({
+    ...ORGANIZATION_PROFILE,
     profile: { packages: [{ dir: BUNDLE }] },
-    extraOverlayPath: overlay,
+    extraOverlayPath: [...ORGANIZATION_PROFILE.extraOverlayPath, overlay],
     replayFixture: FIXTURE,
     // Translation records are asserted separately from the unchanged borrowed conversation.
     compareReplaySession: false,
   })
   resources.scaffold = scaffold
+  await ensurePersonalSpace(scaffold)
+  refuseMemoryModelRequests(scaffold)
   const browser = await chromium.launch()
   resources.browser = browser
   const context = await browser.newContext({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE, timezoneId: 'Asia/Shanghai' })
@@ -194,26 +198,24 @@ it.skipIf(MODE === 'record')('persists Bing reasoning translation across reopen 
   const recordedModelHistory = session.deriveMessages(), recordedRequestHeader = session.requestHeader()
 
   await settings.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await settings.getByRole('button', { name: '插件', exact: true }).click()
-  const panel = settings.locator('[data-plugin-panel]')
-  await panel.getByRole('button', { name: '更多', exact: true }).click()
-  const card = panel.locator(`[data-plugin-package="${BUNDLE_NAME}"]`)
-  const toggle = card.getByRole('switch')
+  const customize = await openCustomize(settings)
+  const toggle = customize.getByRole('switch', { name: `启用 ${BUNDLE_TITLE}`, exact: true })
   await toggle.waitFor()
   expect(await toggle.getAttribute('aria-checked')).toBe('false')
   await toggle.click()
   await expect.poll(() => toggle.getAttribute('aria-checked'), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe('true')
-  await card.getByRole('button').first().click()
+  const panel = await openPlugin(settings, BUNDLE_TITLE)
+  await panel.getByRole('tab', { name: '设置', exact: true }).click()
   const provider = panel.getByLabel('翻译服务', { exact: true })
   const target = panel.getByLabel('目标语言', { exact: true })
   await provider.waitFor()
   expect(await provider.inputValue()).toBe('bing')
   expect(await target.inputValue()).toBe('auto')
   await panel.getByText('展开的思考内容会发送给所选翻译服务，可能包含私有代码或对话细节。', { exact: true }).waitFor()
-  await panel.getByText(`v${bundleVersion}`, { exact: true }).waitFor()
-  await panel.getByText(bundleVersion, { exact: true }).waitFor()
+  // The version stands beside the title and in the details column.
+  await expect.poll(() => panel.getByText(bundleVersion, { exact: true }).count()).toBe(2)
   await compareOrRefreshGolden(join(EXPECTED, 'preferences.expected.md'),
-    await captureStableAria(settings, '[data-plugin-panel]', scaffold.workspaceCwd, {
+    await captureStableAria(settings, '[data-plugin-page]', scaffold.workspaceCwd, {
       replacements: [[BUNDLE, '{{bundle}}'], [bundleVersion, '{{version}}']],
     }), MODE)
   expect(calls).toEqual([])
@@ -343,7 +345,7 @@ it.skipIf(MODE === 'record')('persists Bing reasoning translation across reopen 
   await expect.poll(() => body.getAttribute('data-translation-state')).toBe('ready')
   expect(calls).toHaveLength(6)
 
-  await panel.getByRole('button', { name: '返回 实验性插件', exact: true }).click()
+  await openCustomize(settings)
   await toggle.click()
   await expect.poll(() => toggle.getAttribute('aria-checked'), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe('false')
   await body.waitFor({ state: 'detached' })

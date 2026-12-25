@@ -1,4 +1,4 @@
-/** Durable execution bindings and candidate artifact references for native attempts. @module dsh-space/run-resources */
+/** Durable execution bindings and candidate artifact references for native attempts. @module orsus-space/run-resources */
 
 import { z } from 'zod'
 import { projectResourceRef } from './workstreams.ts'

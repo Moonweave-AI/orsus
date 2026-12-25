@@ -372,7 +372,7 @@ it('uses the Desktop stream origin and exposes the native platform bridge', asyn
   const c = await start()
   vi.stubGlobal('__ORSUS_TRANSPORT__', { streamBaseUrl: 'http://localhost:9876/stream' })
   const platform = { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() }
-  vi.stubGlobal('dshPlatform', platform)
+  vi.stubGlobal('orsusPlatform', platform)
   await c.reload(SELF)
   const actions = operations(c)
   // The native commands reach the one shared host through the account page channel.
@@ -405,7 +405,7 @@ it('uses the Desktop stream origin and exposes the native platform bridge', asyn
 it('re-reads the account when the shared host returns from top-up, and not from usage or an absent page', async ({ start, mock }) => {
   vi.stubGlobal('orsusDesktop', {})
   const c = await start()
-  vi.stubGlobal('dshPlatform', { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() })
+  vi.stubGlobal('orsusPlatform', { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() })
   await c.reload(SELF)
   const actions = operations(c)
   const host = injectedOf(platformHostEntry(c)!) as AccountPlatformHostInjected
@@ -443,7 +443,7 @@ it('re-reads the account when the shared host returns from top-up, and not from 
 it('re-reads profile and balance but no bonus for the onboarding recharge return, and nothing on supersede or release', async ({ start }) => {
   vi.stubGlobal('orsusDesktop', {})
   const c = await start()
-  vi.stubGlobal('dshPlatform', { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() })
+  vi.stubGlobal('orsusPlatform', { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() })
   await c.reload(SELF)
   const actions = operations(c)
   const track = vi.fn()
@@ -492,7 +492,7 @@ it('re-reads profile and balance but no bonus for the onboarding recharge return
 it('waits for an in-flight pre-return read before the post-top-up read', async ({ start }) => {
   vi.stubGlobal('orsusDesktop', {})
   const c = await start()
-  vi.stubGlobal('dshPlatform', { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() })
+  vi.stubGlobal('orsusPlatform', { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() })
   await c.reload(SELF)
   const actions = operations(c)
   const host = injectedOf(platformHostEntry(c)!) as AccountPlatformHostInjected
@@ -724,7 +724,7 @@ it('forwards live model sign-in guidance until unsubscribed', async ({ start }) 
 for (const native of [false, true]) it(`exposes desktop progress actions and disposes its subscriptions (native platform: ${native})`, async ({ start, mock }) => {
   vi.stubGlobal('orsusDesktop', {})
   const platform = { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() }
-  if (native) vi.stubGlobal('dshPlatform', platform)
+  if (native) vi.stubGlobal('orsusPlatform', platform)
   const c = await start()
   const entry = c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'desktop-onboarding')!
   const injected = (entry.inject!() as object) as DesktopOnboardingInjected
@@ -760,7 +760,7 @@ it('applies API-key defaults through the desktop slot and shared configuration o
     writable: true, hasDocument: true, namespaces: Object.keys(schemas).map(ns => namespace(ns as keyof typeof schemas)),
   }))
   const hasApiKey = vi.fn(async () => true)
-  vi.stubGlobal('dshOnboarding', { hasApiKey })
+  vi.stubGlobal('orsusOnboarding', { hasApiKey })
   mock.remote.settings.mutate.mockImplementation(async (ns, ops) => {
     const key = ns as keyof typeof schemas
     const value: Record<string, unknown> = { ...values[key] }

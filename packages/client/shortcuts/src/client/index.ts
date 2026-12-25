@@ -15,7 +15,6 @@ import { Config } from '../config.ts'
 export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, Shortcuts } from './types.ts'
 export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
 export type { ShortcutBinding, ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
-export { COMPUTER_DOCK_SHORTCUT_DEFAULTS, COMPUTER_DOCK_SHORTCUT_IDS } from '../protocol.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -39,6 +38,7 @@ export default class ShortcutsService extends Service implements Shortcuts {
   private active = true
   private connected = false
   private readonly registry: ShortcutRegistry
+  private readonly attached = new Set<() => void>()
 
   constructor(ctx: Context) {
     const environment = detectEnvironment(document, navigator)
@@ -70,7 +70,11 @@ export default class ShortcutsService extends Service implements Shortcuts {
     ctx.effect(() => {
       const off = installKeyboard(window, this.registry, (input) => { this.fixedInput(input) },
         keyboard !== undefined && (this.platform === 'macos' || this.platform === 'windows'))
-      return () => { off(); this.fixedListeners.clear() }
+      return () => {
+        off()
+        for (const detach of [...this.attached]) detach()
+        this.fixedListeners.clear()
+      }
     }, 'shortcuts: keyboard')
     ctx.effect(() => ctx.locale.subscribe(() => { this.registry.refreshLabels() }), 'shortcuts: locale')
   }
@@ -79,6 +83,14 @@ export default class ShortcutsService extends Service implements Shortcuts {
     const off = this.registry.register(command)
     this.syncDefinitions()
     return () => { off(); this.syncDefinitions() }
+  }
+
+  attachWindow(extra: Window): () => void {
+    // The Desktop bridge reports input of the product window only, so a second window dispatches from its document.
+    const off = installKeyboard(extra, this.registry, (input) => { this.fixedInput(input) })
+    const detach = (): void => { if (this.attached.delete(detach)) off() }
+    this.attached.add(detach)
+    return detach
   }
 
   registerFixed(command: Parameters<Shortcuts['registerFixed']>[0]): () => void {

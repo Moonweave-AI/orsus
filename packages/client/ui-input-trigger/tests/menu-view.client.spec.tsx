@@ -8,7 +8,7 @@
  * aria-selected, and the list height clamps to the space above the composer.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
@@ -209,6 +209,23 @@ describe('MenuView', () => {
     expect(onPick).toHaveBeenCalledWith('reference', 0, 'drill')
     fireEvent.mouseDown(screen.getAllByRole('option')[0]!)
     expect(onPick).toHaveBeenCalledWith('reference', 0)
+  })
+
+  it('names what a drillable row opens', () => {
+    mount(openState({
+      groups: [{
+        source: 'workspace-content',
+        status: 'ready',
+        items: [
+          { name: 'src', icon: 'folder', drill: true },
+          { name: 'Roadmap', icon: 'file', drill: true },
+          { name: 'Research', icon: 'session', drill: true },
+        ],
+      }],
+      highlight: null,
+    }))
+    expect(screen.getAllByRole('option').map(row => within(row).getByRole('button').getAttribute('aria-label')))
+      .toEqual(['进入目录', '查看内容', '查看内容'])
   })
 
   it('exposes the highlight via aria-activedescendant and aria-selected', () => {

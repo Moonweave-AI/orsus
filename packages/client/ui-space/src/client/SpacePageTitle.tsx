@@ -1,6 +1,6 @@
 /** Page titles retain their loaded value and unsaved input through remote refresh and navigation. */
 import { useState } from 'react'
-import { Button, Input, MarkdownText } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Input, MarkdownText, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTitleDraft } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { displayPageTitle } from './page-title.ts'
@@ -42,7 +42,7 @@ export function SpacePageTitle({ title, draft, label, className, row = false, t,
     },
     onBlur: (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => { save(event.target.value) },
     onKeyDown: (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      if (event.key === 'Enter' && !isComposingKey(event)) {
         event.preventDefault()
         event.currentTarget.blur()
       }

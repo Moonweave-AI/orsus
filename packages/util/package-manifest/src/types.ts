@@ -5,7 +5,7 @@
  */
 
 /** Package identity and metadata; local profile readers may accept a partial declaration. */
-export interface DshPackageManifest {
+export interface OrsusPackageManifest {
   /** Published npm package name. */
   name: string
   /** Published npm package version. */
@@ -21,33 +21,31 @@ export interface DshPackageManifest {
   /** Compatible versions of packages supplied by the consuming project. */
   peerDependencies?: Record<string, string>
   /** Runtime requirements; Orsus compatibility is declarative until a reader enforces it. */
-  engines?: DshEnginesManifest
+  engines?: OrsusEnginesManifest
   /** Orsus-specific author declarations. */
-  orsus?: DshManifest
+  orsus?: OrsusManifest
   /** Legacy alias for `orsus`; readers fall back to this field when `orsus` is absent. */
-  cantilune?: DshManifest
-  /** Legacy alias for `orsus`; readers fall back to this field when `orsus` is absent. */
-  dsh?: DshManifest
+  dsh?: OrsusManifest
 }
 
-/** Public author fields under `package.json.dsh`; a package may declare several roles. */
-export interface DshManifest {
+/** Public author fields under `package.json.orsus`; a package may declare several roles. */
+export interface OrsusManifest {
   /** Manifest format version, independent of the npm package and Session format versions. */
   manifestVersion?: 1
   /** Bundle metadata consumed by the profile launcher. */
-  bundle?: DshBundleManifest
+  bundle?: OrsusBundleManifest
   /** Profile metadata consumed by the profile launcher. */
-  profile?: DshProfileManifest
+  profile?: OrsusProfileManifest
   /** Client module loading and build metadata. */
-  client?: DshClientManifest
+  client?: OrsusClientManifest
   /** Author-declared permissions for review before installation; honored as risk information only when its signature verifies. */
-  permissions?: DshPermissionsManifest
+  permissions?: OrsusPermissionsManifest
   /** Detached publisher signature over `name`, `version` and `permissions`; see `permissionsSigningPayload`. */
-  permissionsSignature?: DshPermissionsSignature
+  permissionsSignature?: OrsusPermissionsSignature
 }
 
 /** What a package may do, as its author declares it; a reader compares versions with `diffPermissions`. */
-export interface DshPermissionsManifest {
+export interface OrsusPermissionsManifest {
   /** `write` when any registered tool can change state outside the session; `read` otherwise. */
   effect: 'read' | 'write'
   /** Network host names the package contacts, lowercase; a leading `*.` matches subdomains. Sorted, without repeats. */
@@ -59,7 +57,7 @@ export interface DshPermissionsManifest {
 }
 
 /** Publisher signature of one package version's permissions. */
-export interface DshPermissionsSignature {
+export interface OrsusPermissionsSignature {
   /** Publisher id looked up in the reader's trusted publisher list. */
   publisher: string
   /** Signature algorithm; ed25519 is the only one defined. */
@@ -84,11 +82,9 @@ export interface PluginLocalizedMeta {
 }
 
 /** Runtime version requirements under `package.json.engines`. */
-export interface DshEnginesManifest {
+export interface OrsusEnginesManifest {
   /** Compatible Orsus versions as a SemVer range, including an exact version. */
   orsus?: string
-  /** Legacy alias for `engines.orsus`. */
-  cantilune?: string
   /** Legacy alias for `engines.orsus`. */
   dsh?: string
   /** Compatible Node.js versions. */
@@ -100,19 +96,19 @@ export interface DshEnginesManifest {
 }
 
 /** The configuration layer exported by a bundle package. */
-export interface DshBundleManifest {
+export interface OrsusBundleManifest {
   /** One patch file path, or an ordered list applied in sequence, each relative to the declaring package root. */
   patch: string | string[]
 }
 
 /** The bundle composition declared by a profile directory. */
-export interface DshProfileManifest {
+export interface OrsusProfileManifest {
   /** Ordered bundle layer list, using installed package names. */
   bundles?: string[]
 }
 
 /** Client module declaration read by client-modules and the client build. */
-export interface DshClientManifest {
+export interface OrsusClientManifest {
   /** Client platform identifier; the Web consumer selects `web`. */
   platform: string
   /** Informational package-name dependencies, not Cordis service injection. */

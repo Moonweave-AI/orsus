@@ -75,7 +75,7 @@ export function HostReleasePrompt({ useReleaseChange, dismissRelease, reloadPage
       footer={(
         <>
           {/* The dialog opens without a user gesture, so focus lands on keeping the page: a pending Enter must not reload it. */}
-          <Button variant="outline" data-modal-autofocus onClick={dismissRelease}>{t('hostRelease.later')}</Button>
+          <Button variant="ghost" data-modal-autofocus onClick={dismissRelease}>{t('hostRelease.later')}</Button>
           <Button variant="primary" onClick={reloadPage}>{t('hostRelease.reload')}</Button>
         </>
       )}

@@ -1,7 +1,7 @@
 /**
  * Token sheet contract, asserted against the CSS text on disk: the canonical
- * `--dsw-*` scales (spacing, type, radius, controls, motion), the warm
- * untinted neutral ramp and its text contrast, legacy aliases that only
+ * `--dsw-*` scales (spacing, type, radius, controls, motion), the
+ * neutral ramp and its text contrast, legacy aliases that only
  * forward to those tokens, and shared enter animations that stay visible while
  * the animation clock is paused.
  */
@@ -87,8 +87,8 @@ describe('neutral ramp', () => {
 
   it('keeps text roles at 4.5:1 or better on every surface in both themes', () => {
     for (const [theme, tokens, surfaces] of [
-      ['light', light, ['canvas', 'surface', 'raised', 'sunken', 'elevated']],
-      ['dark', dark, ['canvas', 'surface', 'raised', 'sunken', 'elevated']],
+      ['light', light, ['chrome', 'canvas', 'surface', 'raised', 'sunken', 'inset', 'elevated']],
+      ['dark', dark, ['chrome', 'canvas', 'surface', 'raised', 'sunken', 'inset', 'elevated']],
     ] as const) {
       for (const text of ['text-1', 'text-2', 'text-3']) {
         for (const surface of surfaces) {
@@ -131,10 +131,10 @@ describe('scales', () => {
     for (const [name] of steps) expect(px(name) % 4, name).toBe(0)
   })
 
-  it('limits type to the five working sizes plus display sizes, and weights to 400/500/600', () => {
+  it('limits type to the working sizes plus display sizes, and weights to 400/500/600', () => {
     expect([12, 13, 14, 16, 20].map(size => root.get(`--dsw-font-size-${size}`))).toEqual(['12px', '13px', '14px', '16px', '20px'])
     expect([...root].filter(([name]) => name.startsWith('--dsw-font-size-')).map(([name]) => name.slice(16)))
-      .toEqual(['12', '13', '14', '15', '16', '20', '24', '28', '32'])
+      .toEqual(['11', '12', '13', '14', '15', '16', '20', '24', '28', '32'])
     expect(['regular', 'medium', 'semibold'].map(name => root.get(`--dsw-font-weight-${name}`))).toEqual(['400', '500', '600'])
     const roles = [...declared(baseCss, 'body')].filter(([name]) => name.startsWith('--dsw-type-') )
     for (const [name, value] of roles) {
@@ -142,17 +142,19 @@ describe('scales', () => {
     }
   })
 
-  it('offers radius 4/6/8/12 and full', () => {
-    expect(['4', '6', '8', '12'].map(size => root.get(`--dsw-radius-${size}`))).toEqual(['4px', '6px', '8px', '12px'])
+  it('offers radius 4/6/8/12/16 and full, with pill controls', () => {
+    expect([...root].filter(([name]) => /^--dsw-radius-\d+$/.test(name)).map(([, value]) => value)).toEqual(['4px', '6px', '8px', '12px', '16px'])
+    expect(root.get('--dsw-radius-control')).toBe('var(--dsw-radius-full)')
     expect(root.get('--dsw-radius-full')).toBe('9999px')
     expect(root.get('--dsw-border-width')).toBe('1px')
   })
 
-  it('derives control heights 24/28/32/36 and switches to 44px below 768px', () => {
+  it('derives control heights 24/28/32/36 and switches to 44px on a coarse pointer', () => {
     expect(root.get('--dsw-control-h-md')).toBe('32px')
     expect(root.get('--dsw-control-h-touch')).toBe('44px')
     const css = stripComments(tokensCss)
-    expect(css).toMatch(/@media \(max-width: 767\.98px\)[^{]*\{[^{}]*\{[^}]*--dsw-control-h-md: var\(--dsw-control-h-touch\)/)
+    expect(css).toMatch(/@media \(pointer: coarse\) \{[^{}]*\{[^}]*--dsw-control-h-md: var\(--dsw-control-h-touch\)/)
+    expect(css).not.toMatch(/@media \(max-width[^{]*\{[^{}]*\{[^}]*--dsw-control-h-/)
     expect(css).toContain('--dsw-control-h-sm: calc(var(--dsw-control-h-md) - 4px)')
     expect(css).toContain('--dsw-control-h-lg: calc(var(--dsw-control-h-md) + 4px)')
     expect(css).toContain('--dsw-control-h-xs: max(24px, calc(var(--dsw-control-h-md) - 8px))')
@@ -181,11 +183,11 @@ describe('scales', () => {
 describe('canonical aliases', () => {
   const root = declared(baseCss, ':root')
   const legacy = [...root].filter(([name]) => /^--(?:dsh|ds|dsx)-/.test(name))
-  const radiusAliases = [...root].filter(([name]) => /^--dsw-radius-(?:xs|sm|md|lg|xl|panel|2xl)$/.test(name))
+  const radiusAliases = [...root].filter(([name]) => /^--dsw-radius-(?:xs|sm|md|lg|xl|panel)$/.test(name))
 
   it('retires all legacy-prefixed aliases and forwards named radii to canonical steps', () => {
     expect(legacy).toEqual([])
-    expect(radiusAliases.length).toBe(7)
+    expect(radiusAliases.length).toBe(6)
     for (const [name, value] of radiusAliases) expect(value, name).toMatch(/^var\(--dsw-radius-\d+\)$/)
   })
 
@@ -243,13 +245,26 @@ describe('status roles', () => {
     }
   })
 
-  it('defines fill and outline tints for each status in both themes and aliases the code font', () => {
-    for (const tokens of [light, dark]) {
-      for (const status of ['danger', 'success', 'warn']) {
-        expect(tokens.get(`--dsw-${status}-bg`)).toMatch(/^rgb\(/)
-        expect(tokens.get(`--dsw-${status}-border`)).toMatch(/^rgb\(/)
+  /** The opaque color a tint shows over a surface: itself when opaque, blended when written `rgb(r g b / a%)`. */
+  const over = (tint: string, surface: string): string => {
+    const parts = /^rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)$/.exec(tint)
+    if (parts === null) return tint
+    const [r = 0, g = 0, b = 0, alpha = 0] = parts.slice(1).map(Number)
+    return `#${[r, g, b].map((channel, i) => {
+      const below = Number.parseInt(surface.slice(1 + i * 2, 3 + i * 2), 16)
+      return Math.round(below + (channel - below) * alpha / 100).toString(16).padStart(2, '0')
+    }).join('')}`
+  }
+
+  it.each([['light', light], ['dark', dark]] as const)('keeps each status readable on its own tint, on every surface in %s, and aliases the code font', (theme, tokens) => {
+    for (const status of ['danger', 'success', 'warn']) {
+      for (const surface of surfaces) {
+        const tint = over(hex(tokens, `--dsw-${status}-bg`), hex(tokens, `--dsw-bg-${surface}`))
+        expect(tint, `${theme} ${status} tint on ${surface}`).toMatch(/^#[0-9a-f]{6}$/)
+        expect(contrast(hex(tokens, `--dsw-${status}-fg`), tint), `${theme} ${status} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
-      expect(tokens.get('--dsw-font-family-code')).toBe('var(--dsw-font-family-code-default)')
+      expect(tokens.get(`--dsw-${status}-border`)).toMatch(/^(#[0-9a-f]{6}|rgb\()/)
     }
+    expect(tokens.get('--dsw-font-family-code')).toBe('var(--dsw-font-family-code-default)')
   })
 })

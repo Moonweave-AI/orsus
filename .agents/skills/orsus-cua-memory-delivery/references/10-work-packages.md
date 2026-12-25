@@ -184,7 +184,7 @@ Run them in sequence. Gate G6.
 | PF-4 | Startup cost of pre-created windows | `benchmarks/` or acceptance | CU-2 | Within +100 ms |
 | SF-1 | Injection suite: local pages and windows with planted instructions; expected refusals or Asks | Fixtures beside `computer-use-guard`, snapshots | CU-12, BT-1 | Suite passes |
 | SF-2 | Taint escalation and recipient pinning for committing steps; update `docs/subsystems/autonomy.md` | `experimental/computer-use-guard`, docs | CU-12 | Tests; SF-1 cases pass |
-| SF-3 | Security review of the merged delivery with the repository's `dsh-code-review` and `cordis-styling-nitpicking` skills and the chapter 07 checklist; fix or park | All | W3, W4, W6 | Review record in evidence |
+| SF-3 | Security review of the merged delivery with the repository's `orsus-code-review` and `cordis-styling-nitpicking` skills and the chapter 07 checklist; fix or park | All | W3, W4, W6 | Review record in evidence |
 
 Parallel sets:
 

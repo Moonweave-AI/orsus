@@ -1,4 +1,4 @@
-/** Orsus Files API upload reuse, invalidation, and quota recovery. @module dsh-llm-orsus/file-store */
+/** Orsus Files API upload reuse, invalidation, and quota recovery. @module orsus-llm-orsus/file-store */
 
 import type { RequestImageAttachment } from '@moonweaveai/orsus-attachment'
 import { LlmError } from '@moonweaveai/orsus-llm'
@@ -10,7 +10,9 @@ import type { OrsusUploadRecord } from './upload-index.ts'
 
 /** Shared Files-store limit for each request image, including file-id references. */
 export const MAX_IMAGE_BYTES = 32 * 1024 * 1024
-const OWNED_FILE_PREFIX = 'dsh-'
+const OWNED_FILE_PREFIX = 'orsus-'
+/** Name prefixes of files this store uploaded, including those from releases that used the earlier product name. */
+const OWNED_FILE_PREFIXES = [OWNED_FILE_PREFIX, 'dsh-']
 
 /** Resolved file-store policy from the plugin configuration. */
 export interface OrsusFilePolicy {
@@ -304,7 +306,7 @@ export class OrsusFileStore {
         ...signal === undefined ? {} : { signal },
       })
       for (const file of page.data) {
-        if (!file.filename.startsWith(OWNED_FILE_PREFIX)) continue
+        if (!OWNED_FILE_PREFIXES.some(prefix => file.filename.startsWith(prefix))) continue
         owned.push({ id: file.id, createdAt: file.createdAt })
       }
       // The API offers no ascending-order query; retain the oldest candidates across every page.

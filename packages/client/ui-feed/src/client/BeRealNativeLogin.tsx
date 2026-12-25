@@ -51,7 +51,7 @@ export function BeRealNativeLogin({ connection, begin, completeWidget, finish, c
         <label className={css.field}>{t('maimaiPhone')}
           <Input type="tel" autoComplete="tel" value={phone} onChange={(event) => { setPhone(event.currentTarget.value) }} />
         </label>
-        <Button type="submit" disabled={busy || !/^\+[1-9]\d{7,14}$/.test(phone.trim())}>{t('beRealPrepare')}</Button>
+        <Button size="sm" variant="secondary" type="submit" disabled={busy || !/^\+[1-9]\d{7,14}$/.test(phone.trim())}>{t('beRealPrepare')}</Button>
       </PhoneEntryForm>}
       {attempt?.status === 'challenge' && attempt.challenge?.kind === 'prelude' && <BeRealPreludeChallenge
         key={`${attempt.state}:${challengeVersion}`} state={attempt.state} sdkKey={attempt.challenge.sdkKey} disabled={busy} t={t}
@@ -71,7 +71,7 @@ export function BeRealNativeLogin({ connection, begin, completeWidget, finish, c
           })
         }} />}
       {attempt?.status === 'challenge' && !attempt.challenge && <p role="alert">{t('beRealWidgetUnavailable')}</p>}
-      {attempt && <Button disabled={busy} onClick={() => {
+      {attempt && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
         perform(() => cancel(attempt.state), (closed) => { clear(); if (!closed) { setError('accountUnavailable'); onUncertain?.() } })
       }}>{t('closeAuthorization')}</Button>}
     </>}

@@ -102,17 +102,17 @@ describe('services a deployment did not compose', () => {
   it('names the missing service in each call', async () => {
     const { call, ctx } = setup()
     const agent = fakeAgent(ctx)
-    await expect(call('ui.ask', { question: 'q' }, agent)).rejects.toThrow(/dsh-user-questions/)
-    await expect(call('command.register', { name: 'x', description: 'd' }, agent)).rejects.toThrow(/dsh-commands/)
-    await expect(call('command.run', { command: 'x' }, agent)).rejects.toThrow(/dsh-commands/)
+    await expect(call('ui.ask', { question: 'q' }, agent)).rejects.toThrow(/orsus-user-questions/)
+    await expect(call('command.register', { name: 'x', description: 'd' }, agent)).rejects.toThrow(/orsus-commands/)
+    await expect(call('command.run', { command: 'x' }, agent)).rejects.toThrow(/orsus-commands/)
     await expect(call('command.list', {}, agent)).resolves.toEqual([])
-    await expect(call('tool.register', { name: 'x', description: 'd' }, agent)).rejects.toThrow(/dsh-tools/)
-    await expect(call('tool.call', { tool: 'x' }, agent)).rejects.toThrow(/dsh-tools/)
+    await expect(call('tool.register', { name: 'x', description: 'd' }, agent)).rejects.toThrow(/orsus-tools/)
+    await expect(call('tool.call', { tool: 'x' }, agent)).rejects.toThrow(/orsus-tools/)
     await expect(call('tool.list', {}, agent)).resolves.toEqual([])
     await expect(call('tool.list', {})).resolves.toEqual([])
-    await expect(call('store.get', { key: 'k' })).rejects.toThrow(/dsh-storage-domain/)
-    await expect(call('fs.read', { path: 'x' })).rejects.toThrow(/dsh-fs/)
-    await expect(call('process.run', { argv: ['ls'] })).rejects.toThrow(/dsh-subprocess/)
+    await expect(call('store.get', { key: 'k' })).rejects.toThrow(/orsus-storage-domain/)
+    await expect(call('fs.read', { path: 'x' })).rejects.toThrow(/orsus-fs/)
+    await expect(call('process.run', { argv: ['ls'] })).rejects.toThrow(/orsus-subprocess/)
     await expect(call('session.turns', {}, agent)).rejects.toThrow(/turnBoundary projection/)
     // Without a drawn surface the ui calls that would redraw the band are plain no-ops.
     await expect(call('ui.invalidate', {}, agent)).resolves.toBeUndefined()
@@ -153,7 +153,7 @@ describe('session facts from the agent', () => {
 
 describe('files through the filesystem seam', () => {
   it('resolves against the session cwd or the filesystem cwd, enforces the size limits, and reports links', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-cc-mods-fs-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-cc-mods-fs-'))
     dirs.push(root)
     const ctx = new Context()
     await ctx.plugin(LocalFileSystem, { cwd: root })
@@ -183,7 +183,7 @@ describe('processes through the subprocess seam', () => {
     const ctx = new Context()
     await ctx.plugin(LocalSubprocessRuntime)
     const { call } = setup(ctx)
-    const cwd = mkdtempSync(join(tmpdir(), 'dsh-cc-mods-proc-'))
+    const cwd = mkdtempSync(join(tmpdir(), 'orsus-cc-mods-proc-'))
     dirs.push(cwd)
     const run = await call('process.run', {
       argv: ['node', '-e', 'process.stdout.write(process.cwd() + "|" + process.env.CC_MODS_ENV)'],
@@ -279,7 +279,7 @@ describe('ui.log sinks', () => {
 
 describe('the committed directory owner', () => {
   it('moves session cwd, relative files and new processes while retaining the project root', async () => {
-    const allocated = mkdtempSync(join(tmpdir(), 'dsh-mods-directory-'))
+    const allocated = mkdtempSync(join(tmpdir(), 'orsus-mods-directory-'))
     dirs.push(allocated)
     // Native realpath expands Windows short-name temp paths before exact cwd comparisons.
     const origin = await realpath(allocated)
@@ -327,7 +327,7 @@ describe('the committed directory owner', () => {
     await ctx.plugin(LocalSubprocessRuntime)
     const agent = fakeAgent(ctx)
     for (const [op, input] of [['session.cwd', {}], ['fs.read', { path: 'x' }], ['fs.stat', { path: 'x' }], ['process.run', { argv: [process.execPath] }]] as const) {
-      await expect(call(op, input, agent)).rejects.toThrow(/dsh-working-directory/)
+      await expect(call(op, input, agent)).rejects.toThrow(/orsus-working-directory/)
     }
   })
 })

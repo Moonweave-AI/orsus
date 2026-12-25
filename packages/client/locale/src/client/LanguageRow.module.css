@@ -6,7 +6,7 @@
   align-items: center;
   gap: 8px;
   padding: 16px 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .rowText {
@@ -19,33 +19,14 @@
 }
 
 .title {
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   font-weight: 400;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
-/* Language selector uses the standard control size. */
 .selector {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: 12px;
-  height: 36px;
-  padding: 0 14px;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-module-platform);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-}
-
-.selector:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .chevron {
@@ -54,11 +35,9 @@
 
 .row[data-full-page] {
   box-sizing: border-box;
-  min-height: 72px;
-  padding-block: 10px;
+  min-height: 56px;
+  padding-block: var(--dsw-space-3);
   flex-wrap: wrap;
   border: 0;
 }
 .row[data-full-page] .rowText { padding-inline-end: 0; }
-.row[data-full-page] .title { font: var(--dsw-type-label); }
-.description { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsw-type-caption); }

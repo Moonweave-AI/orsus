@@ -6,6 +6,7 @@
 
 import { ImageRef } from '@moonweaveai/orsus-experimental-environment'
 import type { Config as SshConnectionConfig } from '@moonweaveai/orsus-ssh'
+import { SSH_IMAGE_DIGEST, SSH_IMAGE_REPOSITORY_PREFIX } from './types.ts'
 
 /**
  * Connection fields of one alias: the `@moonweaveai/orsus-ssh` connection fields except `host`,
@@ -34,16 +35,6 @@ export function aliasConnectionOf(config: SshAliasConfig): SshAliasConnectionCon
   const { gpus: _gpus, ...connection } = config
   return connection
 }
-
-/** Repository prefix that marks an image reference as an SSH alias binding. */
-export const SSH_IMAGE_REPOSITORY_PREFIX = 'ssh/'
-
-/**
- * Digest pin carried by every SSH alias image reference. An SSH host has no OCI
- * image; the all-zero sha256 satisfies the service's digest-pin rule the same way
- * the `host` sentinel does.
- */
-export const SSH_IMAGE_DIGEST = `sha256:${'0'.repeat(64)}`
 
 /**
  * Pattern accepted for an alias: the OpenSSH host alias syntax of `@moonweaveai/orsus-ssh`

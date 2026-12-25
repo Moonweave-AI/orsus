@@ -4,6 +4,7 @@ import { cloneElement, createContext, useCallback, useContext, useEffect, useId,
 import type { FocusEventHandler, MouseEventHandler, MutableRefObject, ReactElement, Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { ShortcutKeys } from './ShortcutKeys.tsx'
+import { useOverlayDocument, windowOf } from './overlay-document.ts'
 import { useDismissOnOutsidePointer } from './useDismissOnOutsidePointer.ts'
 import css from './Tooltip.module.css'
 // Tooltips take the wide answer — any key returns to the keyboard. Focus rings read the
@@ -94,6 +95,7 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
   // Hover and focus are independent triggers: the bubble hides only after
   // BOTH clear (hovering away from a focused anchor must not drop it).
   const triggers = useRef({ hover: false, focus: false })
+  const overlayDocument = useOverlayDocument()
 
   // A nested tooltip's bubble owns the pointer position, so this tooltip
   // withdraws its own while a descendant shows one; the state below is set by
@@ -111,14 +113,15 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
     if (pos === null || !visible || suppressed || el === null) return
     const edgeMargin = 12
     const sideGap = 10
+    const view = windowOf(el)
     let size: ResizeObserverSize | undefined
     const fit = () => {
       if (size === undefined) return
       const { inlineSize: width, blockSize: height } = size
       let placement: TooltipSide = side
-      const fitsRight = pos.right + sideGap + width <= window.innerWidth - edgeMargin
+      const fitsRight = pos.right + sideGap + width <= view.innerWidth - edgeMargin
       const fitsLeft = pos.left - sideGap - width >= edgeMargin
-      const fitsBelow = pos.bottom + gap + height <= window.innerHeight - edgeMargin
+      const fitsBelow = pos.bottom + gap + height <= view.innerHeight - edgeMargin
       const fitsAbove = pos.top - gap - height >= edgeMargin
       if (placement === 'right' && !fitsRight) {
         if (fitsLeft) placement = 'left'
@@ -134,25 +137,25 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
         placement = 'bottom'
       }
       if (placement === 'right') {
-        const left = Math.max(edgeMargin, Math.min(pos.right + sideGap, window.innerWidth - edgeMargin - width))
+        const left = Math.max(edgeMargin, Math.min(pos.right + sideGap, view.innerWidth - edgeMargin - width))
         const midY = (pos.top + pos.bottom) / 2
         const top = height > 0
-          ? Math.max(edgeMargin + height / 2, Math.min(midY, window.innerHeight - edgeMargin - height / 2))
+          ? Math.max(edgeMargin + height / 2, Math.min(midY, view.innerHeight - edgeMargin - height / 2))
           : midY
         el.style.left = `${left}px`
         el.style.top = `${top}px`
       } else if (placement === 'left') {
-        const right = Math.max(edgeMargin + width, Math.min(pos.left - sideGap, window.innerWidth - edgeMargin))
+        const right = Math.max(edgeMargin + width, Math.min(pos.left - sideGap, view.innerWidth - edgeMargin))
         const midY = (pos.top + pos.bottom) / 2
         const top = height > 0
-          ? Math.max(edgeMargin + height / 2, Math.min(midY, window.innerHeight - edgeMargin - height / 2))
+          ? Math.max(edgeMargin + height / 2, Math.min(midY, view.innerHeight - edgeMargin - height / 2))
           : midY
         el.style.left = `${right}px`
         el.style.top = `${top}px`
       } else {
         const anchorX = align === 'end' ? pos.right : (pos.left + pos.right) / 2
         const offset = align === 'end' ? width : width / 2
-        const left = Math.max(edgeMargin, Math.min(anchorX - offset, window.innerWidth - edgeMargin - width))
+        const left = Math.max(edgeMargin, Math.min(anchorX - offset, view.innerWidth - edgeMargin - width))
         el.style.left = `${left + offset}px`
         el.style.top = `${placement === 'top' ? pos.top - gap : pos.bottom + gap}px`
       }
@@ -164,10 +167,10 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
       fit()
     })
     observer.observe(el, { box: 'border-box' })
-    window.addEventListener('resize', fit)
+    view.addEventListener('resize', fit)
     return () => {
       observer.disconnect()
-      window.removeEventListener('resize', fit)
+      view.removeEventListener('resize', fit)
     }
   }, [align, gap, pos, side, suppressed, visible])
   useEffect(() => {
@@ -234,8 +237,9 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation() }
       dismiss()
     }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => { document.removeEventListener('keydown', onKeyDown, true) }
+    const owner = windowOf(anchor.current).document
+    owner.addEventListener('keydown', onKeyDown, true)
+    return () => { owner.removeEventListener('keydown', onKeyDown, true) }
   }, [dismiss, openOnClick, visible])
 
   const content = visible && !suppressed && (
@@ -284,7 +288,7 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
         },
         onBlur: (e) => { children.props.onBlur?.(e); triggers.current.focus = false; hide() },
       })}
-      {portal ? (content !== false && createPortal(content, document.body)) : content}
+      {portal ? (content !== false && createPortal(content, (overlayDocument ?? document).body)) : content}
     </TooltipSuppression.Provider>
   )
 }

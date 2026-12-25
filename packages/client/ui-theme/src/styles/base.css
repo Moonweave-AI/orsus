@@ -17,44 +17,47 @@
   --dsw-radius-lg: var(--dsw-radius-12);
   --dsw-radius-xl: var(--dsw-radius-12);
   --dsw-radius-panel: var(--dsw-radius-12);
-  --dsw-radius-2xl: var(--dsw-radius-12);
+  --dsw-radius-chrome: var(--dsw-radius-control);
+  --dsw-radius-dialog: var(--dsw-radius-16);
+  --dsw-radius-composer: var(--dsw-radius-16);
+  --dsw-radius-bar: var(--dsw-radius-full);
 
   /* Type roles (size / line-height, family). Latin tracking only under :lang(en). */
   --dsw-features: 'cv11', 'ss03';
   --dsw-features-num: 'cv11', 'ss03', 'tnum';
   --dsw-font-scale: 1;
 
-  /* Density: html[data-density] re-derives these. */
-
   /* Fixed preset swatches (accent pickers, Space tiles). */
-  --dsw-preset-indigo: #4f46e5;
-  --dsw-preset-violet: #7a3fd6;
-  --dsw-preset-teal: #0f766e;
-  --dsw-preset-green: #16722f;
-  --dsw-preset-amber: #9a5b00;
-  --dsw-preset-rose: #c2255c;
+  --dsw-preset-indigo: #5b66d6;
+  --dsw-preset-violet: #7a56cf;
+  --dsw-preset-teal: #166d73;
+  --dsw-preset-green: #26784a;
+  --dsw-preset-amber: #996100;
+  --dsw-preset-rose: #c03a60;
 }
 
 html[data-density='compact'],
 [data-density-scope='compact'] {
-  --dsw-page-pad: 20px;
+  --dsw-page-pad: 40px;
 }
 
 html[data-density='comfortable'],
 [data-density-scope='comfortable'] {
-  --dsw-page-pad: 36px;
+  --dsw-page-pad: 56px;
 }
 
-:root,
-[data-density-scope] {
-}
-
-/* Touch: control heights come from tokens.css; rows and nav match them. */
-@media (max-width: 767.98px), (pointer: coarse) {
+/* Narrow windows keep pages at phone padding, whatever the density. */
+@media (max-width: 767.98px) {
   :root,
   html[data-density],
   [data-density-scope] {
+    --dsw-page-pad: 16px;
   }
+}
+
+/* Browser-drawn check boxes, radio buttons, sliders, and progress bars take the accent color. */
+:is(input, progress) {
+  accent-color: var(--dsw-accent);
 }
 
 /* User font lists (--dsw-font-family-text/-code, written on body by the theme
@@ -64,6 +67,7 @@ body {
   --dsw-font-family: var(--dsw-font-family-text, var(--dsw-font-family-text-default)), var(--dsw-font-family-text-default);
   --dsw-font-family-code: var(--dsw-font-family-code-user, var(--dsw-font-family-code-default)), var(--dsw-font-family-code-default);
   /* Live root font-scale derivation: scaling --dsw-font-scale scales every type step and role across the app. */
+  --dsw-font-size-11: calc(11px * var(--dsw-font-scale, 1));
   --dsw-font-size-12: calc(12px * var(--dsw-font-scale, 1));
   --dsw-font-size-13: calc(13px * var(--dsw-font-scale, 1));
   --dsw-font-size-14: calc(14px * var(--dsw-font-scale, 1));
@@ -73,15 +77,18 @@ body {
   --dsw-font-size-24: calc(24px * var(--dsw-font-scale, 1));
   --dsw-font-size-28: calc(28px * var(--dsw-font-scale, 1));
   --dsw-font-size-32: calc(32px * var(--dsw-font-scale, 1));
+  --dsw-leading-11: calc(16px * var(--dsw-font-scale, 1));
   --dsw-leading-12: calc(18px * var(--dsw-font-scale, 1));
   --dsw-leading-13: calc(20px * var(--dsw-font-scale, 1));
   --dsw-leading-14: calc(22px * var(--dsw-font-scale, 1));
-  --dsw-leading-15: calc(26px * var(--dsw-font-scale, 1));
+  --dsw-leading-15: calc(24px * var(--dsw-font-scale, 1));
   --dsw-leading-16: calc(24px * var(--dsw-font-scale, 1));
   --dsw-leading-20: calc(28px * var(--dsw-font-scale, 1));
   --dsw-leading-24: calc(32px * var(--dsw-font-scale, 1));
   --dsw-leading-28: calc(36px * var(--dsw-font-scale, 1));
   --dsw-leading-32: calc(40px * var(--dsw-font-scale, 1));
+  /* Line of the start page title, the account name and settings row headings. */
+  --dsw-leading-heading: var(--dsw-leading-20);
   /* Message display density defaults (cozy); overridden by body[data-message-display='compact']. */
   --dsw-message-flow-gap: 6px;
   --dsw-message-response-gap: 12px;
@@ -100,9 +107,10 @@ body {
   --dsw-type-prose: var(--dsw-font-weight-regular) var(--dsw-font-size-15)/var(--dsw-leading-15) var(--dsw-font-family);
   --dsw-type-heading: var(--dsw-font-weight-semibold) var(--dsw-font-size-16)/var(--dsw-leading-16) var(--dsw-font-family);
   --dsw-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-20)/var(--dsw-leading-20) var(--dsw-font-family);
+  --dsw-type-record: var(--dsw-font-weight-semibold) var(--dsw-font-size-24)/var(--dsw-leading-24) var(--dsw-font-family);
   --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-28)/var(--dsw-leading-28) var(--dsw-font-family);
-  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/calc(18px * var(--dsw-font-scale, 1)) var(--dsw-font-family-code);
-  --dsw-type-kpi: var(--dsw-font-weight-semibold) calc(30px * var(--dsw-font-scale, 1))/calc(36px * var(--dsw-font-scale, 1)) var(--dsw-font-family);
+  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family-code);
+  --dsw-type-kpi: var(--dsw-font-weight-semibold) var(--dsw-font-size-24)/var(--dsw-leading-24) var(--dsw-font-family);
 
   --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l4);
@@ -126,10 +134,7 @@ body[data-message-display='compact'] {
 }
 
 body:lang(zh) {
-  --dsw-leading-14: calc(24px * var(--dsw-font-scale, 1));
-  --dsw-leading-20: calc(30px * var(--dsw-font-scale, 1));
-  --dsw-leading-24: calc(34px * var(--dsw-font-scale, 1));
-  --dsw-leading-32: calc(44px * var(--dsw-font-scale, 1));
+  --dsw-leading-heading: calc(var(--dsw-leading-20) + 2px);
 }
 
 /* CJK: no italics, no negative tracking. */
@@ -145,40 +150,32 @@ body:lang(zh) {
   font-feature-settings: var(--dsw-features-num);
 }
 
-/* Lab typography utilities. */
+/* Typography utilities. */
 .t-doc-title {
-  font-size: calc(28px * var(--dsw-font-scale, 1));
-  line-height: calc(36px * var(--dsw-font-scale, 1));
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font: var(--dsw-type-display);
+  letter-spacing: var(--dsw-track-display);
 }
 
 .t-prose {
-  font-size: calc(15px * var(--dsw-font-scale, 1));
-  line-height: calc(26px * var(--dsw-font-scale, 1));
-  font-weight: 400;
+  font: var(--dsw-type-prose);
 }
 
+/* Section label above a group: quiet sentence case in every language. */
 .t-overline {
-  font-size: calc(11px * var(--dsw-font-scale, 1));
-  line-height: calc(16px * var(--dsw-font-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
+  color: var(--dsw-text-3);
 }
 
-:lang(zh) .t-overline {
-  letter-spacing: 0.02em;
-  text-transform: none;
-  font-size: var(--dsw-font-size-12);
+/* Every outline icon has one line weight at every size. A tick or mark drawn bold on purpose keeps its own line. */
+svg:is([data-icon], .lucide):not([stroke-width='2.5'], [stroke-width='2.75'], [stroke-width='3']) {
+  stroke-width: var(--dsw-icon-stroke);
 }
 
-/* Product icons ship a 1px stroke attribute; v4/v5 draws every outline icon at 1.5px. */
-svg[stroke-width='1'] {
-  stroke-width: 1.5px;
+svg:is([data-icon], .lucide):not([stroke-width='2.5'], [stroke-width='2.75'], [stroke-width='3']) > * {
+  vector-effect: non-scaling-stroke;
 }
 
-[data-dsh-automatic-focus]:focus,
-[data-dsh-automatic-focus]:focus:focus-visible {
+[data-orsus-automatic-focus]:focus,
+[data-orsus-automatic-focus]:focus:focus-visible {
   outline: none;
 }

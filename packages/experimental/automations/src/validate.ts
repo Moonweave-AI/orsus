@@ -50,6 +50,9 @@ function checkConditions(condition: AutomationCondition, limits: RuleLimits, dep
   if (condition.kind === 'property' && ['gt', 'gte', 'lt', 'lte'].includes(condition.op) && typeof condition.value !== 'number') {
     throw new AutomationInvalid(`property condition '${condition.op}' compares numbers`)
   }
+  if (condition.kind === 'event' && (condition.op === 'greater' || condition.op === 'less') && typeof condition.value !== 'number') {
+    throw new AutomationInvalid(`event condition '${condition.op}' compares numbers`)
+  }
   if (condition.kind !== 'all' && condition.kind !== 'any') return
   if (depth + 1 > limits.maxConditionDepth) {
     throw new AutomationInvalid(`conditions nest deeper than ${String(limits.maxConditionDepth)} groups`)
@@ -78,6 +81,11 @@ function checkAction(action: AutomationAction, index: number, limits: RuleLimits
     case 'mcp-call':
       if (JSON.stringify(action.args).length > limits.maxArgsChars) {
         throw new AutomationInvalid(`${at} arguments are longer than ${String(limits.maxArgsChars)} characters`)
+      }
+      return
+    case 'app-call':
+      if (JSON.stringify(action.input).length > limits.maxArgsChars) {
+        throw new AutomationInvalid(`${at} input is longer than ${String(limits.maxArgsChars)} characters`)
       }
       return
     case 'http': {
@@ -135,7 +143,7 @@ export function validateBody(body: RuleBody, limits: RuleLimits): RuleBody {
 /**
  * Whether an action calls outside the Host.
  * @param action - any action.
- * @returns true for `mcp-call`, `http`, and `a2a-call`.
+ * @returns true for `mcp-call`, `http`, `a2a-call`, and `app-call`.
  */
 export function isExternal(action: AutomationAction): action is ExternalAction {
   return (EXTERNAL_ACTION_KINDS as readonly string[]).includes(action.kind)

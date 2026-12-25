@@ -4,21 +4,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
-  IconCheckCircleOutlineRegular,
-  IconCloseOutlineRegular,
-  IconDownloadOutlineRegular,
-  IconInfoOutlineRegular,
-  IconLoadingOutlineRegular,
-  IconRefreshOutlineRegular,
-  IconRightUpOutlineRegular,
-  IconWarningOutlineRegular,
-  Tooltip,
-  useAnchoredPosition,
-  useDismissOnOutsidePointer,
+  Button, IconButton, Tooltip, formatPublishedDate, formatTransferSpeed, isUpdateBusy, isWebUrl,
+  updateProgressPercent, useAnchoredPosition, useDismissOnOutsidePointer, IconCheckCircleOutlineRegular,
+  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconInfoOutlineRegular, IconLoadingOutlineRegular,
+  IconRefreshOutlineRegular, IconRightUpOutlineRegular, IconWarningOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import type { SidebarKey } from './locales.ts'
-import type { ShellUpdateFailureKind, ShellUpdatePresentation, ShellUpdateView } from './update-source.ts'
+import type { ShellUpdateView } from './update-source.ts'
 import css from './SidebarUpdatePill.module.css'
 
 /** Typed translator for the `sidebar` locale namespace. */
@@ -53,63 +45,12 @@ export interface UpdateStatusCardProps {
   readonly t: SidebarUpdateTranslate
   /** Trigger one-click update or open the release page. */
   readonly onUpdate: () => void
-  /** Trigger a manual update check. */
-  readonly onCheck: () => void
+  /** Trigger a manual update check when an updater exists. */
+  readonly onCheck?: (() => void) | undefined
   /** Optional explicit installed version override. */
   readonly currentVersion?: string
   /** Optional additional class name on the root card element. */
   readonly className?: string
-}
-
-const PROGRESS_PHASES: ReadonlySet<ShellUpdatePresentation['phase']> = new Set([
-  'downloading',
-  'verifying',
-  'installing',
-])
-
-const BUSY_PHASES: ReadonlySet<ShellUpdatePresentation['phase']> = new Set([
-  'checking',
-  'downloading',
-  'verifying',
-  'installing',
-])
-
-const FAILURE_KEY_MAP: Readonly<Record<ShellUpdateFailureKind, SidebarKey>> = {
-  check: 'update.error.check',
-  'check-network': 'update.error.check-network',
-  download: 'update.error.download',
-  'download-network': 'update.error.download-network',
-  install: 'update.error.install',
-  'install-network': 'update.error.install-network',
-  'stop-failed': 'update.error.stop-failed',
-  'tasks-changed': 'update.error.tasks-changed',
-  'tasks-unavailable': 'update.error.tasks-unavailable',
-}
-
-function isSafeExternalUrl(url: string | undefined): url is string {
-  if (url === undefined || url === '') return false
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
-  } catch (_error) {
-    // Reject non-HTTP URLs before rendering anchor links.
-    return false
-  }
-}
-
-function formatPublishedDate(raw: string | undefined): string | undefined {
-  if (raw === undefined || raw === '') return undefined
-  const parsed = new Date(raw)
-  if (Number.isNaN(parsed.getTime())) return undefined
-  return parsed.toISOString().slice(0, 10)
-}
-
-function formatTransferSpeed(bytesPerSecond: number | undefined): string | undefined {
-  if (bytesPerSecond === undefined || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return undefined
-  if (bytesPerSecond >= 1024 * 1024 * 1024) return `${(bytesPerSecond / (1024 * 1024 * 1024)).toFixed(1)} GB/s`
-  if (bytesPerSecond >= 1024 * 1024) return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`
-  if (bytesPerSecond >= 1024) return `${String(Math.round(bytesPerSecond / 1024))} KB/s`
-  return `${String(Math.round(bytesPerSecond))} B/s`
 }
 
 function resolvePillLabel(view: ShellUpdateView, t: SidebarUpdateTranslate): string {
@@ -136,16 +77,10 @@ function resolvePillLabel(view: ShellUpdateView, t: SidebarUpdateTranslate): str
   }
 }
 
-function resolveProgressValue(presentation: ShellUpdatePresentation | undefined): number | undefined {
-  if (presentation === undefined || !PROGRESS_PHASES.has(presentation.phase)) return undefined
-  if (presentation.phase === 'verifying' || presentation.phase === 'installing') return 100
-  return Math.min(100, Math.max(0, Math.round(presentation.percent ?? 0)))
-}
-
 function resolveFailureCopy(view: ShellUpdateView, t: SidebarUpdateTranslate): string | undefined {
   if (!view.failed && view.presentation?.phase !== 'error') return undefined
-  const key = FAILURE_KEY_MAP[view.presentation?.failure ?? 'download']
-  return t(key)
+  const kind = view.failure ?? view.presentation?.failure
+  return kind === undefined ? t('update.error.generic') : t(`update.error.${kind}`)
 }
 
 /**
@@ -190,15 +125,15 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
   if (!visible) return null
 
   const isError = failed || presentation?.phase === 'error'
-  const isBusy = busy || (presentation !== undefined && BUSY_PHASES.has(presentation.phase))
+  const isBusy = busy || (presentation !== undefined && isUpdateBusy(presentation.phase))
   const label = resolvePillLabel(view, t)
-  const progress = resolveProgressValue(presentation)
+  const progress = updateProgressPercent(presentation)
   const failureDetail = resolveFailureCopy(view, t)
   const version = presentation?.version
   const publishedDate = formatPublishedDate(presentation?.publishedAt)
   const releaseUrl = presentation?.releaseUrl
   const notes = presentation?.notes ?? []
-  const hasPopoverContent = version !== undefined || notes.length > 0 || isError || isSafeExternalUrl(releaseUrl)
+  const hasPopoverContent = version !== undefined || notes.length > 0 || isError || isWebUrl(releaseUrl)
 
   const icon = isError
     ? <IconRefreshOutlineRegular size={14} />
@@ -209,8 +144,8 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
   if (!wide) {
     return (
       <Tooltip label={label} side="right" portal>
-        <button
-          type="button"
+        <Button
+          size="sm"
           className={css.railButton}
           data-update-pill="rail"
           data-error={isError || undefined}
@@ -220,7 +155,7 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
         >
           {icon}
           <span className={css.railDot} aria-hidden="true" />
-        </button>
+        </Button>
       </Tooltip>
     )
   }
@@ -245,17 +180,14 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
           <span className={css.pillLabel}>{label}</span>
         </button>
         {hasPopoverContent && (
-          <Tooltip label={t('update.action.notes')} side="top" portal>
-            <button
-              type="button"
-              className={css.notesButton}
-              aria-label={t('update.action.notes')}
-              aria-expanded={notesOpen}
-              onClick={() => { setNotesOpen(open => !open) }}
-            >
-              <IconInfoOutlineRegular size={14} />
-            </button>
-          </Tooltip>
+          <IconButton
+            icon={IconInfoOutlineRegular}
+            label={t('update.action.notes')}
+            size="xs"
+            side="top"
+            aria-expanded={notesOpen}
+            onClick={() => { setNotesOpen(open => !open) }}
+          />
         )}
       </div>
 
@@ -287,14 +219,12 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
               </h3>
               {publishedDate !== undefined && <span className={css.popoverDate}>{publishedDate}</span>}
             </div>
-            <button
-              type="button"
-              className={css.popoverClose}
-              aria-label={t('update.action.close')}
+            <IconButton
+              icon={IconCloseOutlineRegular}
+              label={t('update.action.close')}
+              size="xs"
               onClick={() => { setNotesOpen(false) }}
-            >
-              <IconCloseOutlineRegular size={14} />
-            </button>
+            />
           </div>
 
           {failureDetail !== undefined && <p className={css.errorNotice}>{failureDetail}</p>}
@@ -305,10 +235,10 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
                 {notes.map((line, index) => <li key={`${String(index)}-${line}`}>{line}</li>)}
               </ul>
             )
-            : <p className={css.notesEmpty}>{t('update.notes.empty')}</p>}
+            : !isError && <p className={css.notesEmpty}>{t('update.notes.empty')}</p>}
 
           <div className={css.popoverFooter}>
-            {isSafeExternalUrl(releaseUrl)
+            {isWebUrl(releaseUrl)
               ? (
                 <a className={css.releaseLink} href={releaseUrl} target="_blank" rel="noopener noreferrer">
                   <span>{t('update.action.releasePage')}</span>
@@ -317,9 +247,9 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
               )
               : <span />}
             {canOneClickUpdate && (
-              <button
-                type="button"
-                className={css.primaryButton}
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={isBusy}
                 onClick={() => {
                   setNotesOpen(false)
@@ -327,7 +257,7 @@ export function SidebarUpdatePill({ wide, triggerUpdate, useShellUpdate, t }: Si
                 }}
               >
                 {t(isError ? 'update.action.retry' : 'update.action.oneClick')}
-              </button>
+              </Button>
             )}
           </div>
         </div>,
@@ -347,8 +277,8 @@ export function UpdateStatusCard({ view, t, onUpdate, onCheck, currentVersion, c
   const { presentation, failed, busy, canOneClickUpdate } = view
   const installed = currentVersion ?? view.currentVersion
   const isError = failed || presentation?.phase === 'error'
-  const isBusy = busy || (presentation !== undefined && BUSY_PHASES.has(presentation.phase))
-  const progress = resolveProgressValue(presentation)
+  const isBusy = busy || (presentation !== undefined && isUpdateBusy(presentation.phase))
+  const progress = updateProgressPercent(presentation)
   const transferSpeed = presentation?.phase === 'downloading' ? formatTransferSpeed(presentation.bytesPerSecond) : undefined
   const failureDetail = resolveFailureCopy(view, t)
   const hasUpdate = presentation !== undefined && presentation.phase !== 'idle' && presentation.version !== undefined
@@ -364,7 +294,9 @@ export function UpdateStatusCard({ view, t, onUpdate, onCheck, currentVersion, c
         ? canOneClickUpdate
           ? t('update.card.available', { version: presentation.version ?? '' })
           : t('update.card.webHint')
-        : t('update.card.upToDate')
+        : view.checked === true
+          ? t('update.card.upToDate')
+          : undefined
 
   return (
     <section className={clsx(css.card, className)} data-update-status-card>
@@ -386,7 +318,7 @@ export function UpdateStatusCard({ view, t, onUpdate, onCheck, currentVersion, c
         </span>
       </div>
 
-      <p className={isError ? css.errorNotice : css.cardSubtitle}>{summary}</p>
+      {summary !== undefined && <p className={isError ? css.errorNotice : css.cardSubtitle}>{summary}</p>}
 
       {progress !== undefined && (
         <div className={css.progressBlock}>
@@ -422,25 +354,27 @@ export function UpdateStatusCard({ view, t, onUpdate, onCheck, currentVersion, c
       )}
 
       <div className={css.cardActions}>
-        {(hasUpdate || isError) && (canOneClickUpdate || isSafeExternalUrl(releaseUrl)) && (
-          <button
-            type="button"
-            className={css.primaryButton}
+        {(hasUpdate || isError) && (canOneClickUpdate || isWebUrl(releaseUrl)) && (
+          <Button
+            variant="primary"
+            size="sm"
             disabled={isBusy}
             onClick={onUpdate}
           >
             {t(isError ? 'update.action.retry' : canOneClickUpdate ? 'update.action.oneClick' : 'update.action.releasePage')}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          className={css.secondaryButton}
-          disabled={isBusy}
-          onClick={onCheck}
-        >
-          {t('update.action.check')}
-        </button>
-        {canOneClickUpdate && hasUpdate && isSafeExternalUrl(releaseUrl) && (
+        {onCheck !== undefined && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={isBusy}
+            onClick={onCheck}
+          >
+            {t('update.action.check')}
+          </Button>
+        )}
+        {canOneClickUpdate && hasUpdate && isWebUrl(releaseUrl) && (
           <a className={css.releaseLink} href={releaseUrl} target="_blank" rel="noopener noreferrer">
             <span>{t('update.action.releasePage')}</span>
             <IconRightUpOutlineRegular size={12} />

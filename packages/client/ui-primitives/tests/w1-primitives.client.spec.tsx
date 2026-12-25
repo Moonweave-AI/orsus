@@ -213,6 +213,46 @@ describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and Person
     expect(container.querySelector('[data-k="human"]')).not.toBeNull()
   })
 
+  it('draws the presence dot for an online human given by flag or state, and for no one else', () => {
+    const { container } = render(
+      <>
+        <kit.PersonAvatar id="u-1" name="Ada" kind="human" online />
+        <kit.Avatar kind="human" name="Bo" state="online" />
+        <kit.PersonAvatar id="u-3" name="Cy" kind="human" />
+        <kit.Avatar kind="human" name="Di" state="none" />
+      </>,
+    )
+    const dotOf = (name: string): string | null | undefined =>
+      container.querySelector(`[aria-label="${name}"] [data-status]`)?.getAttribute('data-status')
+    expect(['Ada', 'Bo', 'Cy', 'Di'].map(dotOf)).toEqual(['online', 'online', undefined, undefined])
+  })
+
+  it('shows the idle dot of an agent only where the caller asks for it', () => {
+    const { container } = render(
+      <>
+        <div id="plain"><kit.PersonAvatar id="ag-1" name="Atlas" kind="agent" /></div>
+        <div id="dot"><kit.PersonAvatar id="ag-1" name="Atlas" kind="agent" presence /></div>
+        <div id="off"><kit.PersonAvatar id="ag-1" name="Atlas" kind="agent" online presence={false} /></div>
+      </>,
+    )
+    const dots = (id: string): number => container.querySelectorAll(`#${id} [data-act][data-ring]`).length
+    expect([dots('plain'), dots('dot'), dots('off')]).toEqual([0, 1, 0])
+  })
+
+  it('keeps the agents of a stack beside the overlapping people when their dots are shown', () => {
+    const people = [
+      { id: 'u-1', name: 'Ada', kind: 'human' as const },
+      { id: 'ag-1', name: 'Atlas', kind: 'agent' as const },
+      { name: 'Nova', kind: 'agent' as const },
+    ]
+    const { container, rerender } = render(<kit.AvatarStack people={people} />)
+    const dots = (): number => container.querySelectorAll('[data-act][data-ring]').length
+    expect(dots()).toBe(0)
+    rerender(<kit.AvatarStack people={people} presence />)
+    expect(dots()).toBe(2)
+    expect(screen.getByRole('group').getAttribute('aria-label')).toBe('Ada, Atlas, Nova')
+  })
+
   it('uses personKind rather than English sub string in InlineProperty under zh-CN', () => {
     render(
       <kit.LabCopyContext.Provider value={kit.zh}>
@@ -229,6 +269,16 @@ describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and Person
       </kit.LabCopyContext.Provider>,
     )
     expect(document.querySelector('[data-k="agent"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: '负责人 · 领航' })).toBeTruthy()
+  })
+
+  it('passes the idle dot of agents to the picked person', () => {
+    const people: kit.PersonPickerItem[] = [{ id: 'ag-1', name: 'Atlas', kind: 'agent' }]
+    const { container, rerender } = render(<kit.PersonPicker ariaLabel="Owner" people={people} value="ag-1" onChange={() => {}} />)
+    const dots = (): number => container.querySelectorAll('[data-act][data-ring]').length
+    expect(dots()).toBe(0)
+    rerender(<kit.PersonPicker ariaLabel="Owner" people={people} value="ag-1" onChange={() => {}} presence />)
+    expect(dots()).toBe(1)
   })
 
   it('supports single-select and multi-select PersonPicker with grouping, search, Unassigned, and Agent badges', () => {
@@ -277,6 +327,26 @@ describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and Person
     expect(onMulti).toHaveBeenCalledWith(['u-1', 'ag-1'])
     fireEvent.click(screen.getByRole('button', { name: /Clear/ }))
     expect(onMulti).toHaveBeenLastCalledWith([])
+  })
+})
+
+describe('PersonPicker search keys', () => {
+  it('picks nobody while an input method confirms a candidate, then picks on Enter', () => {
+    const onChange = vi.fn()
+    render(<kit.PersonPicker people={[{ id: 'u-1', name: 'Ada', kind: 'human' }]} value={null} onChange={onChange} ariaLabel="Owner" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Owner' }))
+    const search = screen.getByRole('textbox', { name: 'Search people…' })
+    fireEvent.change(search, { target: { value: 'Ad' } })
+
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 })
+    fireEvent.keyDown(search, { key: 'a' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('listbox', { name: 'Owner' })).toBeTruthy()
+
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('u-1')
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 })
 
@@ -402,6 +472,9 @@ describe('P1-35 & P1-37: Full-width body sync and .setCard nested group CSS', ()
     expect(labCss).toContain('.setCard .srow[data-click]')
     expect(labCss).toContain(".setCard [role='group'] > * + *")
     expect(labCss).toContain('.beSlash .menuItem:hover { background: transparent; }')
+    // The block gutter follows the editor column's width, not the window's.
+    expect(labCss).toContain('@container text-editor (max-width: 760px)')
+    expect(labCss).not.toContain('.beGutter { display: none; }')
     expect(labCss).toContain(":global(body[data-layout-full-width='true']) .pframe[data-w='read']")
     expect(pageFrameCss).toContain(":global(body[data-layout-full-width='true']) .content")
   })

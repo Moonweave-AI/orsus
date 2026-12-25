@@ -10,14 +10,14 @@
   overflow: hidden;
   display: flex;
   align-items: center;
-  height: calc(24px + var(--dsw-content-font-delta, 0px));
+  height: calc(24px + var(--dsw-content-font-delta));
   min-width: 0;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   transition: color 100ms ease;
 }
 
 .row:hover {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .row[data-expandable] {
@@ -27,8 +27,8 @@
 .leading {
   position: relative;
   flex: none;
-  width: calc(16px + var(--dsw-content-font-delta, 0px));
-  height: calc(16px + var(--dsw-content-font-delta, 0px));
+  width: calc(16px + var(--dsw-content-font-delta));
+  height: calc(16px + var(--dsw-content-font-delta));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -37,8 +37,8 @@
 }
 
 .leading svg {
-  width: calc(14px + var(--dsw-content-font-delta, 0px));
-  height: calc(14px + var(--dsw-content-font-delta, 0px));
+  width: calc(14px + var(--dsw-content-font-delta));
+  height: calc(14px + var(--dsw-content-font-delta));
 }
 
 .chevron {
@@ -69,8 +69,8 @@
 
 .title {
   flex: none;
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(24px + var(--dsw-content-font-delta));
 }
 
 .separator {
@@ -79,7 +79,7 @@
   height: 2px;
   border-radius: 1px;
   margin: 0 8px;
-  background: var(--dsw-alias-label-caption);
+  background: var(--dsw-text-3);
 }
 
 .summary {
@@ -88,12 +88,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(24px + var(--dsw-content-font-delta));
 }
 
 .errorSummary {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 .stoppedSummary {
@@ -111,22 +111,20 @@
   max-height: 260px;
   margin: 4px 0 4px 4px;
   overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-alias-markdown-code-block);
 }
 
 .instructionsHeader {
   flex: none;
   padding: 8px 12px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
   background: var(--dsw-alias-markdown-code-block-banner);
-  font-size: 11px;
+  font-size: var(--dsw-font-size-11);
   font-weight: 500;
-  line-height: 16px;
-  color: var(--dsw-alias-label-caption);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  line-height: var(--dsw-leading-11);
+  color: var(--dsw-text-3);
 }
 
 .instructions {
@@ -137,17 +135,17 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: var(--dsw-font-markdown-code-block-small);
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .instructions[data-error] {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 .instructions::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   background-clip: padding-box;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
 }
 
 .instructions::-webkit-scrollbar-track {
@@ -155,32 +153,15 @@
 }
 
 .inspectButton {
-  display: inline-flex;
   align-self: flex-start;
-  align-items: center;
-  gap: 4px;
-  margin: 4px 0 2px 4px;
-  padding: 2px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 16px;
-  cursor: pointer;
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .card:hover .inspectButton,
 .inspectButton:focus-visible {
   opacity: 1;
-}
-
-.inspectButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-  color: var(--dsw-alias-label-primary);
 }
 
 .visuallyHidden {

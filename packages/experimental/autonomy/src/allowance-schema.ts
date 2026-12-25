@@ -28,7 +28,7 @@ export const allowanceSchema: z.ZodType<AllowanceRecord> = z.object({
   createdAt: epochMs,
   expiresAt: epochMs,
   usesLeft: z.number().int().nonnegative().optional(),
-  grantedBy: z.string().min(1),
+  grantedBy: z.string().min(1).optional(),
   approvalRef: z.string().min(1),
   uses: z.number().int().nonnegative(),
   lastUsedAt: epochMs.optional(),

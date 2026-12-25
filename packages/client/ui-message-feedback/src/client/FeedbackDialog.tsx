@@ -7,12 +7,12 @@
  * @module @moonweaveai/orsus-client-ui-message-feedback/client/FeedbackDialog
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Button, IconWarningOutlineRegular, Modal, Toast,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { FeedbackCategory } from '@moonweaveai/orsus-command-feedback/types'
-import type { FeedbackDialogProps } from './slots.ts'
+import type { FeedbackDialogInjected, FeedbackDialogProps, FeedbackOverlayProps } from './slots.ts'
 import css from './FeedbackDialog.module.css'
 
 /**
@@ -43,8 +43,12 @@ const FAILURE_COPY: Partial<Record<string, 'error.conflict' | 'error.noteTooLarg
  * @returns the modal while a target is open and either toast while it is showing.
  */
 export function FeedbackDialog({
-  useDialog, edit, submit, dismiss, dismissFailure, dismissToast, t,
+  useDialog, edit, submit, dismiss, dismissFailure, dismissToast, onConversationMount, t,
 }: FeedbackDialogProps) {
+  useEffect(() => {
+    onConversationMount?.(true)
+    return () => { onConversationMount?.(false) }
+  }, [onConversationMount])
   const state = useDialog(s => s)
   // The toast centers over the composer card this entry renders inside of.
   const probeRef = useRef<HTMLSpanElement>(null)
@@ -91,8 +95,8 @@ export function FeedbackDialog({
         className={css.dialog as string}
         footer={(
           <Button
+            size="md"
             variant="primary"
-            className={css.submit}
             disabled={state.submitting}
             onClick={() => { void submit() }}
           >
@@ -102,16 +106,15 @@ export function FeedbackDialog({
       >
         <div className={css.categories} role="group" aria-label={t('dialog.categories')}>
           {CATEGORIES.map(category => (
-            <button
+            <Button variant="secondary" size="sm"
               key={category}
-              type="button"
               className={state.category === category ? `${css.chip} ${css.chipActive}` : css.chip}
               aria-pressed={state.category === category}
               disabled={state.submitting}
               onClick={() => { edit({ category: state.category === category ? null : category }) }}
             >
               {t(`category.${category}`)}
-            </button>
+            </Button>
           ))}
         </div>
         <textarea
@@ -123,6 +126,54 @@ export function FeedbackDialog({
           onChange={(event) => { edit({ text: event.target.value }) }}
         />
       </Modal>
+    </>
+  )
+}
+
+function FeedbackOverlaySession({ face, t }: {
+  readonly face: FeedbackDialogInjected
+  readonly t: FeedbackOverlayProps['t']
+}) {
+  const dialogStore = face.hooks.dialog
+  const useDialog = useCallback(
+    <T,>(selector: (state: ReturnType<typeof dialogStore.getSnapshot>) => T): T =>
+      useSyncExternalStore(
+        listener => dialogStore.subscribe(listener),
+        () => selector(dialogStore.getSnapshot()),
+      ),
+    [dialogStore],
+  )
+  const active = useDialog(state => state.target !== null || state.toast > 0 || state.failure !== null)
+  if (!active) return null
+  return (
+    <FeedbackDialog
+      useDialog={useDialog}
+      edit={face.edit}
+      submit={face.submit}
+      dismiss={face.dismiss}
+      dismissFailure={face.dismissFailure}
+      dismissToast={face.dismissToast}
+      t={t}
+    />
+  )
+}
+
+/**
+ * Root-overlay feedback host so opening Session feedback from the sidebar works
+ * immediately even when that Session is not currently viewed in the Conversation.
+ * @param props - root overlay runtime, revision hook, unmounted Session lookup, and localized copy.
+ * @returns one dialog host per unmounted Session that currently has an open dialog or toast.
+ */
+export function FeedbackOverlayHost({
+  useRevision, unmountedSessions, dialogFaceFor, t,
+}: FeedbackOverlayProps) {
+  useRevision(value => value)
+  const sessions = unmountedSessions()
+  return (
+    <>
+      {sessions.map(sessionId => (
+        <FeedbackOverlaySession key={sessionId} face={dialogFaceFor(sessionId)} t={t} />
+      ))}
     </>
   )
 }

@@ -37,7 +37,7 @@ function listStore() {
 function bashProps(block: StartedToolCall | ToolResultNode): BashRowProps {
   return {
     useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
-    sessionId: SID, useSessions: bindSnapshotSelector(listStore()),
+    sessionId: SID, useSessions: bindSnapshotSelector(listStore()), useProjection: () => undefined,
     t,
   } as BashRowProps
 }

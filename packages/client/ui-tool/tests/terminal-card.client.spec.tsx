@@ -505,9 +505,16 @@ describe('BashRow terminal card', () => {
 
   const rowProps = (block: StartedToolCall | ToolResultNode): BashRowProps => ({
     useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
-    sessionId: SID, useSessions: bindSnapshotSelector(list()),
+    sessionId: SID, useSessions: bindSnapshotSelector(list()), useProjection: () => undefined,
     t,
   } as BashRowProps)
+
+  it('opens a command the sandbox blocked and says so on its row', () => {
+    const view = render(<BashRow {...rowProps(settled({ meta: { sandboxDenied: true } }))} />)
+    expect(view.container.querySelector('[data-sample="bash"]')?.getAttribute('data-state')).toBe('error')
+    expect(view.container.querySelector('[data-expandable]')?.getAttribute('aria-expanded')).toBe('true')
+    expect(view.container.textContent).toContain('被沙箱拦截')
+  })
 
   it('collapses to the summary row; the whole row toggles the command output', () => {
     const view = render(<BashRow {...rowProps(settled())} />)
@@ -730,6 +737,24 @@ describe('BashRow terminal card', () => {
     expect(view.getByText('输出')).toBeTruthy()
     expect(view.getByText(/"command": "ls -la"/)).toBeTruthy()
     expect(view.container.querySelector('[data-error]')?.textContent).toBe('Error: command aborted')
+  })
+})
+
+describe('a command the sandbox blocked', () => {
+  it('fails from the Host record alone, naming the block ahead of the exit status', () => {
+    for (const content of ['done', 'cp: Operation not permitted\n[exit code: 1]']) {
+      const blocked = terminalCardModel(settled({ content: [{ type: 'text', text: content }], meta: { sandboxDenied: true } }))!
+      expect(terminalFailed(blocked)).toBe(true)
+      expect(terminalExitLabel(blocked, t)).toBe('被沙箱拦截')
+    }
+  })
+
+  it('does not read a block out of the output text', () => {
+    const quoted = terminalCardModel(settled({
+      content: [{ type: 'text', text: '[sandbox: file access denied under workspace-write mode]' }],
+    }))!
+    expect(terminalFailed(quoted)).toBe(false)
+    expect(terminalExitLabel(quoted, t)).toBeNull()
   })
 })
 

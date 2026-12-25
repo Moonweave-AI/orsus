@@ -1,8 +1,9 @@
 /** Independent content-to-terminal records keep concurrent browser writes disjoint. */
+import { readStoredValue, removeStoredValue } from '@moonweaveai/orsus-client-store'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { WebTerminalId } from '../types.ts'
 
-const PREFIX = 'dsh.terminal.binding.v1.'
+const PREFIX = 'orsus.terminal.binding.v1.'
 
 /** Saved recovery targets keyed by Session and globally unique terminal content identity. */
 export class TerminalBindings {
@@ -20,7 +21,7 @@ export class TerminalBindings {
     if (known !== undefined) return known
     if (typeof localStorage === 'undefined') return undefined
     try {
-      const raw = localStorage.getItem(key)
+      const raw = readStoredValue(key)
       if (raw === null) return undefined
       const value: unknown = JSON.parse(raw)
       if (typeof value !== 'string' || !/^[\w-]{1,128}$/u.test(value)) return undefined
@@ -52,7 +53,7 @@ export class TerminalBindings {
     const key = this.key(sessionId, contentId)
     this.memory.delete(key)
     if (typeof localStorage === 'undefined') return
-    try { localStorage.removeItem(key) }
+    try { removeStoredValue(key) }
     catch (error) { console.error('Terminal binding cleanup failed:', error) }
   }
 

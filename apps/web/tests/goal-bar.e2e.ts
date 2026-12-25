@@ -44,7 +44,7 @@ describe('web e2e: goal bar clear convergence', () => {
 
   it('renders one active goal and clears it without exposing a stale error', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-goal-bar-clear'))
-    const input = page.locator('[data-composer-input][data-placeholder="Message Orsus, / for commands, @ for files or sessions"]')
+    const input = page.locator('[data-composer-input][data-placeholder="Describe your goal or pick a task…"]')
     await input.waitFor({ timeout: 10_000 })
     await input.fill('/goal guard rapid clear clicks')
     await input.press('Enter')
@@ -96,9 +96,11 @@ describe('web e2e: goal bar clear convergence', () => {
     const inactive = await captureStableAria(page, '[data-goal-bar]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(INACTIVE_EXPECTED, inactive, MODE)
 
-    const clear = bar.getByRole('button', { name: 'Clear goal' })
+    await bar.getByRole('button', { name: 'More goal actions' }).click()
+    await page.getByRole('menuitem', { name: 'Remove goal' }).click()
+    const clear = page.getByRole('dialog', { name: 'Remove goal' }).getByRole('button', { name: 'Confirm removal' })
     await clear.evaluate((button) => {
-      const control = button as HTMLButtonElement
+      const control = button as HTMLElement
       control.click()
       control.click()
     })

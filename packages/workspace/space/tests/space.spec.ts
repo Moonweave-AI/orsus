@@ -256,6 +256,31 @@ describe('space ledger', () => {
     expect(space.getPage(page.page.id)).toBeUndefined()
   })
 
+  it('checks a comment author without page access through the access principal the Host names', async () => {
+    const { ctx, space } = await boot()
+    contexts.push(ctx)
+    const created = await space.createSpace('实验室')
+    const page = await space.createPage({
+      spaceId: created.id, title: '讨论', kind: 'content', bodyKind: 'prose', mediaType: 'text/html', text: '原文',
+    })
+    await space.upsertAgent({
+      spaceId: created.id, name: '记录员', duty: '整理', instructions: '只根据划线回复',
+      modelId: 'deepseek', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'emoji', value: '笔' },
+    })
+    const input = { pageId: page.page.id, revisionId: page.revision.id, anchor: 'page', body: '@记录员 请处理', authorId: 'resident-1' }
+    await expect(space.addComment(input)).rejects.toThrow(SpaceStateError)
+    const { comment } = await space.addComment(input, 'owner')
+    expect(comment).toMatchObject({ authorId: 'resident-1', accessPrincipalId: 'owner', replyState: 'pending' })
+    await space.addReply(comment.id, '写好了', 'session-1')
+    expect(space.listComments(page.page.id).find(row => row.id === comment.id)?.replyState).toBe('answered')
+    await expect(space.editComment(comment.id, '改', 'resident-1', comment.body)).rejects.toThrow(SpaceStateError)
+    await expect(space.editComment(comment.id, '改', 'resident-2', comment.body, 'owner')).rejects.toThrow(SpaceStateError)
+    await expect(space.deleteComment(comment.id, 'resident-2', 'owner')).rejects.toThrow(SpaceStateError)
+    await space.editComment(comment.id, '改', 'resident-1', comment.body, 'owner')
+    expect((await space.resolveComment(comment.id, true, 'resident-1', 'owner')).resolvedBy).toBe('resident-1')
+    expect((await space.deleteComment(comment.id, 'resident-1', 'owner')).authorId).toBe('resident-1')
+  })
+
   it('stores a comment without invoking an agent unless the body @-mentions one', async () => {
     const { ctx, space } = await boot()
     contexts.push(ctx)

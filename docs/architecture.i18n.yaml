@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/architecture.md
 /orsus-architecture:
-  en: 491b6b6950e94ee0
-  zh: 5176bfa9997148ed
+  en: f458190878e33be4
+  zh: a83a405cbf1b6a09
 /orsus-architecture/cordis:
-  en: a911f0ac3f9aad52
-  zh: 4fb93b27313416da
+  en: c3d2cab097c6d7bc
+  zh: bf949eac32555f79
 /orsus-architecture/profiles-and-bundles:
-  en: 6210a5ff7eb3c20b
-  zh: cfde1064a5a520df
+  en: 5f63bd22af3c827f
+  zh: a78784a34f3ca951
 /orsus-architecture/application-launch:
-  en: 3932cb178ad830b6
-  zh: 9f2460ab4508f68c
+  en: 881af0baa1277bca
+  zh: ca459bc85a5d577b
 /orsus-architecture/desktop-application:
-  en: 70f52fd8044c9266
-  zh: b9994c087e740d69
+  en: 32928b46bc105298
+  zh: fb94bda4eacb661f
 /orsus-architecture/core-packages:
-  en: 20ef882e44b06a10
-  zh: c10c3934ed5570e9
+  en: 9705103dfc4c46ab
+  zh: fa49deca7f6825a4
 /orsus-architecture/events:
-  en: 07936556f7889d00
-  zh: a1db69b22e9b6969
+  en: aa17d8ab0e7ce5dc
+  zh: e9c3ee2608f7668e
 /orsus-architecture/turn-flow:
-  en: 4ad6dda0e5bc37c1
-  zh: 27ed41b4acad8e95
+  en: a8260c2bf175a170
+  zh: 5c73e5e9dc4162e3
 /orsus-architecture/session-log:
-  en: a2e35c43438fec6d
-  zh: e27bdac8e9feff32
+  en: 19f96f1040c7d0d2
+  zh: 73f3a892d23785ed
 /orsus-architecture/capability-seams:
-  en: e18b6e77de155c6a
-  zh: 32e424b6fff024ba
+  en: 90de95d10c4a1858
+  zh: e2ec1a16999594b8
 /orsus-architecture/where-new-behavior-goes:
-  en: 547a327cb6e3a606
-  zh: 490bfa49b0a3158a
+  en: 3fdc0de4c8c2d314
+  zh: dbd0b1058468ed87

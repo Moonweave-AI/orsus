@@ -22,15 +22,15 @@ export type NotificationFilter = (notification: HarnessNotification) => boolean
 
 /** Launch and timeout options for {@link HarnessClient}. */
 export interface HarnessClientOptions {
-  /** Absolute or caller-relative dsh CLI module; omitted resolves this package's same-version dependency. */
-  dshBin?: string
+  /** Absolute or caller-relative orsus CLI module; omitted resolves this package's same-version dependency. */
+  orsusBin?: string
   /** Named profile serving the SDK protocol (default `sdk`). */
   profile?: string
   /** Ordered per-launch profile patches; relative paths resolve before spawn. */
   patches?: string[]
   /** Explicit Harness home for this child; relative paths resolve before spawn. */
-  dshHome?: string
-  /** Working directory for the dsh process itself. */
+  orsusHome?: string
+  /** Working directory for the orsus process itself. */
   processCwd?: string
   /**
    * The complete child environment, read when {@link HarnessClient.start}

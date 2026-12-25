@@ -12,7 +12,7 @@ import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from '../src/client/contract/slots.ts'
 import { UNSCOPED_WORKSPACE_SPACE_SCOPE, type WorkspaceSpaceScope } from '../src/client/space-scope.ts'
-import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
+import { WorkspacePicker, WorkspacePickFlow } from '../src/client/WorkspacePicker.tsx'
 import { zh } from '../src/client/locales.ts'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
@@ -128,6 +128,47 @@ function chooseAdd(): void {
 }
 
 describe('WorkspacePicker', () => {
+  it('ends the list with the No workspace entry when a Session can start without one', () => {
+    const onPickNone = vi.fn()
+    render(<WorkspacePickFlow
+      t={t}
+      open
+      anchorRef={anchor()}
+      useWorkspaces={hook(workspaceState([workspace('alpha')]))}
+      createWorkspace={vi.fn()}
+      useDirectoryFlow={occupancySource().useDirectoryFlow}
+      renderDirectoryFlow={() => null}
+      onPick={vi.fn()}
+      onPickNone={onPickNone}
+      onClose={vi.fn()}
+    />)
+    const entries = screen.getAllByRole('menuitem').map(entry => entry.textContent)
+    expect(entries.slice(-2)).toEqual(['无工作区', '添加工作区…'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '无工作区' }))
+    expect(onPickNone).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the No workspace entry out in a Space that would not list the Session', () => {
+    render(<WorkspacePickFlow
+      t={t}
+      open
+      anchorRef={anchor()}
+      useWorkspaces={hook(workspaceState([workspace('alpha')]))}
+      useSpaceScope={selector => selector({
+        ...UNSCOPED_WORKSPACE_SPACE_SCOPE, activeSpaceId: 'other', primarySpaceId: 'primary',
+        allowedWorkspaceIds: new Set([workspace('alpha').workspaceId]),
+      })}
+      createWorkspace={vi.fn()}
+      useDirectoryFlow={occupancySource().useDirectoryFlow}
+      renderDirectoryFlow={() => null}
+      onPick={vi.fn()}
+      onPickNone={vi.fn()}
+      onClose={vi.fn()}
+    />)
+    expect(screen.getByRole('menuitem', { name: '添加工作区…' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: '无工作区' })).toBeNull()
+  })
+
   it('lists same-title Workspaces separately and forwards the selected id', () => {
     const b = mount([workspace('alpha', 'Shared'), workspace('beta', 'Shared')])
     const entries = screen.getAllByRole('menuitem', { name: 'Shared' })

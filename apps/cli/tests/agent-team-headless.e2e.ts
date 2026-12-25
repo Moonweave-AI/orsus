@@ -6,7 +6,7 @@ import { execa } from 'execa'
 import { describe, expect, it } from 'vitest'
 import { resolveExampleLaunch } from '@moonweaveai/orsus-loader-smoke'
 
-const dshBinScript = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
+const orsusBinScript = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 const tsconfigPath = fileURLToPath(new URL('../../../tsconfig.json', import.meta.url))
 const fixturePlugin = pathToFileURL(fileURLToPath(
   new URL('./profiles/headless/tests/fixtures/team-llm.mjs', import.meta.url),
@@ -16,21 +16,21 @@ function records(content: string): Record<string, unknown>[] {
   return content.split('\n').filter(Boolean).map(line => JSON.parse(line) as Record<string, unknown>)
 }
 
-describe('dsh run with Agent Teams enabled', () => {
+describe('orsus run with Agent Teams enabled', () => {
   it('runs two teammates, direct peer messages, dependent tasks, waiting, and final aggregation', async () => {
-    const cwd = await mkdtemp(join(tmpdir(), 'dsh-agent-team-headless-'))
+    const cwd = await mkdtemp(join(tmpdir(), 'orsus-agent-team-headless-'))
     try {
-      const home = join(cwd, '.dsh')
+      const home = join(cwd, '.orsus')
       const sessions = join(home, 'sessions')
       const profileDir = join(home, 'profiles', 'headless')
       await mkdir(profileDir, { recursive: true })
       await writeFile(join(profileDir, 'package.json'), JSON.stringify({
-        name: 'dsh-profile-headless',
+        name: 'orsus-profile-headless',
         private: true,
         dependencies: {
           '@moonweaveai/orsus-experimental-agent-team-profile': 'workspace:^',
         },
-        dsh: {
+        orsus: {
           profile: {
             bundles: [
               '@moonweaveai/orsus-base',
@@ -53,7 +53,7 @@ describe('dsh run with Agent Teams enabled', () => {
         '',
       ].join('\n'))
       const launch = resolveExampleLaunch({
-        srcBin: dshBinScript,
+        srcBin: orsusBinScript,
         configArgs: ['--profile', 'headless', '请先运行 workflow 检查，再使用 Agent Teams 把调研和实现拆给两个 teammate，等待完成后汇总。'],
         tsconfigPath,
         env: {
@@ -78,7 +78,7 @@ describe('dsh run with Agent Teams enabled', () => {
       })
       expect(
         result.exitCode,
-        `dsh headless profile exited unexpectedly.\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+        `orsus headless profile exited unexpectedly.\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
       ).toBe(0)
       expect(result.stderr).toBe('')
       expect(result.stdout).toContain('TEAM_WORKFLOW_OK')
@@ -105,9 +105,16 @@ describe('dsh run with Agent Teams enabled', () => {
       expect(eventTypes.filter(type => type === 'team/member')).toHaveLength(4)
       expect(eventTypes).not.toContain('team/message/queued')
       expect(eventTypes).not.toContain('team/message/delivered')
-      const peerMessages = parsed.flatMap(log => log.filter(record => record.type === 'user/message'
+      const agentMessages = parsed.flatMap(log => log.filter(record => record.type === 'user/message'
         && (record.data as { source: { kind: string } }).source.kind === 'agent-message'))
-      expect(peerMessages).toHaveLength(2)
+        .map(record => (record.data as { content: { text?: string }[] }).content.map(block => block.text).join('\n'))
+      // Each teammate's assignment and each peer message reaches its recipient exactly once.
+      expect(agentMessages.sort()).toEqual([
+        'IMPLEMENTER_MARK: wait for research, complete dependent task 2, report to lead.',
+        'RESEARCHER_MARK: complete research task 1, message implementer, then finish.',
+        'Team message from implementer:\nImplementation complete and verified.',
+        'Team message from researcher:\nResearch complete: use the deterministic finding.',
+      ])
       const taskEvents = root!.filter(record => record.type === 'team/task')
       expect(taskEvents.filter((record) => {
         const data = record.data as { task?: { status?: string } } | undefined

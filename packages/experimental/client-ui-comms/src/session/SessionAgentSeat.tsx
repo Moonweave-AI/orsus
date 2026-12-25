@@ -1,8 +1,8 @@
 /** Reactive agent selection store and Conversation Hero / Header / Assistant Identity seats for org workspace agents. */
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular, kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -30,7 +30,7 @@ export interface WorkspaceAgentOption {
 /** Built-in default assistant persona shown when a Space has no Resident Agents yet or for general sessions. */
 export const BUILTIN_SESSION_AGENT: WorkspaceAgentOption = {
   id: BUILTIN_SESSION_AGENT_ID,
-  name: 'Atlas',
+  name: 'Orsus',
   builtin: true,
 }
 
@@ -225,6 +225,24 @@ export interface ModelCatalogGroupFace {
   }[]
 }
 
+/** Observable provider catalog of one Session. */
+export interface ModelCatalogSource {
+  readonly getSnapshot: () => readonly ModelCatalogGroupFace[]
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+const NO_CATALOG: ModelCatalogSource = { getSnapshot: () => NO_CATALOG_GROUPS, subscribe: () => () => {} }
+const NO_CATALOG_GROUPS: readonly ModelCatalogGroupFace[] = []
+
+/** The catalog's display name for a model id; the id itself when no provider lists it. */
+function modelDisplayName(groups: readonly ModelCatalogGroupFace[], model: string): string {
+  for (const group of groups) {
+    const name = group.models.find(candidate => candidate.id === model)?.name
+    if (name !== undefined && name !== '') return name
+  }
+  return model
+}
+
 /** Complete provider, model, and optional reasoning effort submitted to `ModelDirectory.select`. */
 export interface SessionModelSelection {
   readonly provider: string
@@ -341,6 +359,8 @@ export interface SessionAgentSeatInjected {
   readonly selection: SessionAgentSelectionStore
   readonly onOpenPeople?: (() => void) | undefined
   readonly onSyncSessionModel?: SessionModelSync | undefined
+  /** The provider catalog that names a Session's models; absent while the Session has no model directory. */
+  readonly modelCatalogOf?: ((sessionId: string) => ModelCatalogSource | undefined) | undefined
   /** Resolve a subagent or teammate child Session's own display identity before falling back to top-level agent selection. */
   readonly resolveSubagentIdentity?: ((sessionId: string, people: readonly PersonEntity[]) => WorkspaceAgentOption | undefined) | undefined
   readonly t: SessionTranslate
@@ -384,7 +404,7 @@ function useDismissPopover(
       setOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape' && !isComposingKey(event)) setOpen(false)
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown)
@@ -450,7 +470,7 @@ function AgentPickerMenu({
             className={css.agentCreateAction}
             onClick={onCreate}
           >
-            <IconPlusOutlineRegular size={13} />
+            <IconPlusOutlineRegular size={14} />
             <span>{t('createWorkspaceAgent')}</span>
           </button>
         </>
@@ -606,19 +626,17 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
   })
   return (
     <div className={css.agentChipWrap} ref={root}>
-      <button
-        type="button"
+      <Button size="sm" variant="ghost"
         className={css.agentChip}
         aria-label={t('chooseAgent')}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => { setOpen(prev => !prev) }}
       >
-        <kit.AgentAvatar live={false} agentId={active.id} name={active.name} size={20} presence={false} />
         <span className={css.agentChipName}>{active.name}</span>
         {active.role !== undefined && <span className={css.agentChipRole}>· {active.role}</span>}
         <IconChevronDownOutlineRegular size={12} className={css.agentChipChev} />
-      </button>
+      </Button>
       {open && (
         <AgentPickerMenu
           anchorRef={root}
@@ -631,38 +649,6 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
         />
       )}
     </div>
-  )
-}
-
-/** Props of {@link SessionHeroBrandMark}. */
-export interface SessionHeroBrandMarkProps extends SessionAgentSeatInjected {
-  readonly size: number
-  readonly className?: string | undefined
-  readonly sessionId?: SessionId | undefined
-}
-
-/**
- * Blank-session Hero brand mark showing the selected agent's live animated 52px avatar with interactive hover nod.
- * @param props - requested edge size, optional class and Session id, and agent-seat sources.
- * @returns the live animated agent avatar stage.
- */
-export function SessionHeroBrandMark(props: SessionHeroBrandMarkProps): ReactNode {
-  const { size, sessionId, useWorkSessions, usePeople, selection } = props
-  const workSessions = useWorkSessions(view => view.items)
-  const people = usePeople(items => items)
-  const { current } = useSelectedAgent(selection, sessionId, workSessions, people)
-  const active = current ?? BUILTIN_SESSION_AGENT
-  const edge = Math.max(size, 52)
-  const greet = (): void => { kit.emitAgentEvent(active.id, 'mention') }
-  return (
-    <span
-      className={css.heroAvatarStage}
-      data-hero-agent={active.id}
-      onMouseEnter={greet}
-      onClick={greet}
-    >
-      <kit.AgentAvatar live agentId={active.id} name={active.name} size={edge} presence />
-    </span>
   )
 }
 
@@ -692,22 +678,17 @@ export function SessionHeroHeading(props: SessionHeroHeadingProps): ReactNode {
 export type SessionHeaderAgentProps = Pick<PropsRuntime<'conversation.session.header.agent'>, 'sessionId' | 'isBlank'> & SessionAgentSeatInjected
 
 /**
- * Session header metadata agent indicator; interactive on blank Sessions to switch agents or create one inline.
+ * Session header author label; keeps the Session's model in step with its agent. Blank Sessions pick their agent in the hero.
  * @param props - active Session id, blank flag, agent-seat sources, and translator.
- * @returns the agent avatar and name badge, or null for unbound historical non-blank Sessions.
+ * @returns the agent name, or null for unbound historical non-blank Sessions.
  */
 export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
-  const { sessionId, isBlank, useWorkSessions, usePeople, selection, onOpenPeople, onSyncSessionModel, resolveSubagentIdentity, t } = props
-  const push = kit.useLabToast()
+  const { sessionId, isBlank, useWorkSessions, usePeople, selection, onSyncSessionModel, resolveSubagentIdentity } = props
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(items => items)
   const subagentIdentity = !isBlank && sessionId !== undefined ? resolveSubagentIdentity?.(sessionId, people) : undefined
-  const { agents, current: selected } = useSelectedAgent(selection, sessionId, workSessions, people, { fallbackToFirst: isBlank })
+  const { current: selected } = useSelectedAgent(selection, sessionId, workSessions, people, { fallbackToFirst: isBlank })
   const current = subagentIdentity ?? selected
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  useDismissPopover(root, menuRef, open, setOpen)
   const lastAutoSyncedRef = useRef<string | null>(null)
   const lastObservedModelRef = useRef<{
     readonly sessionId: string
@@ -738,60 +719,25 @@ export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
     void Promise.resolve(onSyncSessionModel(sessionId, current.model, { reason: 'init' })).catch(() => undefined)
   }, [current, isBlank, onSyncSessionModel, sessionId])
   if (current === undefined) return null
-  if (!isBlank) {
-    return (
-      <span className={css.headerAgentStatic} data-header-agent={current.id}>
-        <kit.AgentAvatar live={false} agentId={current.id} name={current.name} size={18} presence={false} />
-        <span>{current.name}</span>
-      </span>
-    )
-  }
-  const options = buildMenuOptions(agents, t)
-  const pickAgent = createAgentPicker({
-    sessionId,
-    currentAgentId: current.id,
-    options,
-    selection,
-    onSyncSessionModel,
-    lastObservedModelRef,
-    lastAutoSyncedRef,
-    setOpen,
-    push,
-    fallbackTitle: t('actionFailed'),
-  })
-  return (
-    <div className={css.agentChipWrap} ref={root}>
-      <button
-        type="button"
-        className={css.headerAgentBtn}
-        aria-label={t('chooseAgent')}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => { setOpen(prev => !prev) }}
-      >
-        <kit.AgentAvatar live={false} agentId={current.id} name={current.name} size={18} presence={false} />
-        <span>{current.name}</span>
-        <IconChevronDownOutlineRegular size={11} className={css.agentChipChev} />
-      </button>
-      {open && (
-        <AgentPickerMenu
-          anchorRef={root}
-          menuRef={menuRef}
-          options={options}
-          currentId={current.id}
-          onPick={pickAgent}
-          onCreate={onOpenPeople === undefined ? undefined : () => { setOpen(false); onOpenPeople() }}
-          t={t}
-        />
-      )}
-    </div>
-  )
+  return <span className={css.headerAgentStatic} data-header-agent={current.id}>{current.name}</span>
+}
+
+/** The Session agent's still avatar beside a transcript system line. */
+export function SessionSystemMark({
+  sessionId, selection, useWorkSessions, usePeople, resolveSubagentIdentity,
+}: Pick<PropsRuntime<'conversation.chat.system-mark'>, 'sessionId'> & SessionAgentSeatInjected): ReactNode {
+  const workSessions = useWorkSessions(view => view.items)
+  const people = usePeople(items => items)
+  const subagentIdentity = resolveSubagentIdentity?.(sessionId, people)
+  const { current } = useSelectedAgent(selection, sessionId, workSessions, people, { fallbackToFirst: false })
+  const active = subagentIdentity ?? current ?? BUILTIN_SESSION_AGENT
+  return <kit.AgentAvatar live={false} presence={false} agentId={active.id} name={active.name} size={16} />
 }
 
 /** Props of {@link SessionAssistantIdentity}. */
 export type SessionAssistantIdentityProps = Pick<
   PropsRuntime<'conversation.chat.assistant.identity'>,
-  'sessionId' | 'seq' | 'previousSeq' | 'turnPreviousSeq' | 'turn' | 'time' | 'isCurrentActiveTurn' | 'model'
+  'sessionId' | 'seq' | 'previousSeq' | 'turnPreviousSeq' | 'turn' | 'time' | 'isCurrentActiveTurn' | 'sessionStopped' | 'model'
 > & {
   readonly useProjection?: PropsRuntime<'conversation.chat.assistant.identity'>['useProjection'] | undefined
 } & SessionAgentSeatInjected
@@ -805,11 +751,13 @@ export type SessionAssistantIdentityProps = Pick<
  */
 export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): ReactNode {
   const {
-    sessionId, previousSeq, turnPreviousSeq, turn, time, isCurrentActiveTurn, model,
-    useProjection, useWorkSessions, usePeople, selection, resolveSubagentIdentity, t,
+    sessionId, previousSeq, turnPreviousSeq, turn, time, isCurrentActiveTurn, sessionStopped, model,
+    useProjection, useWorkSessions, usePeople, selection, resolveSubagentIdentity, modelCatalogOf, t,
   } = props
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(items => items)
+  const catalog = useMemo(() => modelCatalogOf?.(sessionId) ?? NO_CATALOG, [modelCatalogOf, sessionId])
+  const catalogGroups = useSyncExternalStore(catalog.subscribe, catalog.getSnapshot, catalog.getSnapshot)
   const liveModelSelection = useProjection?.('modelSelection')
   const subagentIdentity = resolveSubagentIdentity?.(sessionId, people)
   const { current } = useSelectedAgent(selection, sessionId, workSessions, people, {
@@ -821,7 +769,10 @@ export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): 
   const isActive = isCurrentActiveTurn ?? (turn === undefined)
   const snap = kit.useAgentActivity(isActive ? active.id : '')
   if (sameTurnPrevious !== undefined) return null
-  const effectiveActivity: kit.Activity = isActive ? snap.activity : 'idle'
+  // An agent stopped on a decision is waiting on every turn of this Session, not only the latest one.
+  const waiting = workSessions.some(work => work.status === 'waiting' && (work.sessionId === sessionId || String(work.id) === sessionId))
+  // A stopped Session shows its agent paused on every turn until it runs again.
+  const effectiveActivity: kit.Activity = waiting ? 'approval' : isActive ? snap.activity : sessionStopped === true ? 'paused' : 'idle'
   const statusLabel = isActive ? activityBadgeText(effectiveActivity, t) : null
   const clockLabel = formatTurnClock(time)
   const sessionSelectedModel = (liveModelSelection?.next ?? liveModelSelection?.lastUsed)?.model
@@ -833,24 +784,21 @@ export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): 
       data-active-turn={isActive ? 'true' : 'false'}
     >
       <span className={css.assistantIdentityAvatar} data-act={effectiveActivity}>
+        {/* The transcript shows the still pose and presence dot; motion stays on the seat and roster avatars. */}
         <kit.AgentAvatar
-          live={isActive}
           activity={effectiveActivity}
           agentId={active.id}
           name={active.name}
-          size={32}
+          size={28}
           presence
         />
       </span>
       <span className={css.assistantIdentityMeta}>
         <span className={css.assistantIdentityName}>{active.name}</span>
         {clockLabel !== null && <span className={css.assistantIdentityTime}>{clockLabel}</span>}
-        {displayModel !== undefined && <span className={css.assistantIdentityModel}>{displayModel}</span>}
+        {displayModel !== undefined && <span className={css.assistantIdentityModel}>{modelDisplayName(catalogGroups, displayModel)}</span>}
         {statusLabel !== null && (
-          <span className={css.assistantIdentityState} data-act={effectiveActivity}>
-            <span className={css.kineticDots} aria-hidden="true"><i /><i /><i /></span>
-            <span>{statusLabel}</span>
-          </span>
+          <span className={css.assistantIdentityState}>{statusLabel}</span>
         )}
       </span>
     </div>

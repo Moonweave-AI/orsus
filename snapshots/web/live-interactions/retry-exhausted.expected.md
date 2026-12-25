@@ -1,23 +1,25 @@
-- banner:
-  - navigation "Session hierarchy": Reply with a one-sentence description
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Reply with a one-sentence description
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
-- button "Copy"
-- status: Failed
-- button "Failed" [disabled] [expanded]
-- group:
-  - status: Retried model request (2/2) · {{duration}}
-- status:
-  - text: This turn failedupstream 503
-  - code: SERVER
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- text: 1 turns 1 steps
+  - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - group:
+    - status: Retried model request (2/2) · {{duration}}
+  - alert:
+    - strong: This turn failed
+    - text: upstream 503
+    - code: SERVER
+    - button "Resume"
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: Default workspace 1 turn 1 step
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

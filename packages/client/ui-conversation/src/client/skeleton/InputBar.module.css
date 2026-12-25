@@ -7,27 +7,200 @@
      the sides narrow with the shared width axis); the bottom gradient mask
      is owned by the chat scroller. No top pad: the composer stack's gap owns
      the space above; the status strip still carries its own margin. */
-  padding: 0 var(--dsw-composer-side-clearance) 4px;
+  padding: 0 var(--dsw-composer-side-clearance) var(--dsw-composer-bottom-clearance, 14px);
+  container: session-composer / inline-size;
 }
 
-.dock {
+.statusline {
+  /* One row of fixed height: project, device and branch share what the usage readings and trailing modes leave. */
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: var(--dsw-composer-card-max-width);
+  min-width: 0;
+  height: 30px;
+  padding: 5px 2px 0 9px;
+  box-sizing: border-box;
+  color: var(--dsw-text-2);
+  --seat-gap: 3px;
+  --seat-padding: 7px;
+}
+
+.statusModes:empty {
+  display: none;
+}
+
+.location,
+.statusModes {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  gap: var(--seat-gap);
+  min-width: 0;
+}
+
+.location {
+  flex: 1 1 0;
+  container: location / inline-size;
+}
+
+.statusModes {
+  flex: none;
+}
+
+.seat,
+.statusline :global([data-session-seat]) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.statusline :global([data-session-seat]) > button,
+.statusline :global([data-session-seat=context]) button,
+.statusline .project {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 28px;
   max-width: 100%;
-  padding-top: 4px;
+  height: var(--dsw-control-h-xs);
+  min-height: var(--dsw-control-h-xs);
+  padding: 0 var(--seat-padding);
+  border: 0;
+  border-radius: var(--dsw-radius-control);
+  box-shadow: none;
+  background: transparent;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-medium);
+  white-space: nowrap;
+}
+
+button.project {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.statusline :global([data-session-seat]) > button:is(:hover, [aria-expanded='true']):enabled,
+.statusline :global([data-session-seat=context]) button:is(:hover, [aria-expanded='true']):enabled,
+.statusline button.project:is(:hover, [aria-expanded='true']):enabled {
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}
+
+.statusline :global([data-session-seat]) button svg,
+.project > svg {
+  flex: none;
+}
+
+.location > :global([data-session-seat]) {
+  flex: 0 1 auto;
+  min-width: 30px;
+  max-width: 150px;
+}
+
+.location > :global([data-session-seat=target]) {
+  max-width: 200px;
+}
+
+.location > :global([data-session-seat=branch]) {
+  flex: 0 2 auto;
+  max-width: 260px;
+}
+
+.statusline :global([data-session-seat=permission]) > button {
+  gap: 4px;
+}
+
+.statusline :global([data-session-seat=model]) {
+  max-width: clamp(94px, 36cqw, 280px);
+}
+
+/* The model trigger keeps its own 24px chip; the seat only bounds its width. */
+.statusline :global([data-session-seat=model]) button {
+  max-width: 100%;
+}
+
+.statusline :global([data-session-seat=model]) button > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.projectLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container session-composer (max-width: 609px) {
+  .dock :global([data-composer-stat]) { display: none; }
+  .statusline { --seat-padding: 5px; --seat-gap: 2px; gap: 6px; padding-inline: 0; }
+  .statusline :global([data-session-seat]) > button,
+  .statusline :global([data-session-seat=context]) button,
+  .project { gap: 4px; font-size: var(--dsw-font-size-12); }
+  .statusline :global([data-session-seat=model]) button > span:nth-of-type(2) { display: none; }
+}
+
+@container session-composer (max-width: 469px) {
+  .statusline { --seat-gap: 1px; gap: 4px; }
+  .statusline :global([data-session-seat=context]) button > span:last-child { display: none; }
+  /* Room for a model family with its version number. */
+  .statusline :global([data-session-seat=model]) { max-width: 96px; }
+}
+
+@container session-composer (max-width: 369px) {
+  .statusline :global([data-session-seat=permission]) button > span { display: none; }
+  .statusline :global([data-session-seat=permission]) button { justify-content: center; }
+  .row :global([data-swarm-composer-chip]) > button { width: 30px; justify-content: center; }
+  .row :global([data-swarm-composer-chip]) > button > span { display: none; }
+}
+
+@container session-composer (max-width: 279px) {
+  .statusline { --seat-padding: 3px; gap: 2px; }
+  .statusline :global([data-session-seat=model]) { max-width: 69px; }
+  .statusline :global([data-session-seat=model]) button > svg { display: none; }
+}
+
+@container location (max-width: 245px) {
+  .location :global([data-session-seat=branch]) button { justify-content: center; }
+  .location :global([data-session-seat=branch]) button > span { display: none; }
+}
+
+@container location (max-width: 153px) {
+  .location :global([data-session-seat=target]) > button { justify-content: center; }
+  .location :global([data-session-seat=target]) button > span { display: none; }
+}
+
+@container location (max-width: 114px) {
+  .location :global([data-session-seat=project]) { justify-content: center; }
+  .location :global([data-session-seat=project]) .projectLabel,
+  .location :global([data-session-seat=project]) button > span { display: none; }
+}
+
+/* Usage readings and the answered-approval note stand inside the status row, so they never move the card. */
+.dock {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .dock:empty {
   display: none;
 }
 
-.hero {
-  /* No bottom pad in the centered hero, but the side clearance must survive:
-     the hero wrapper is full-width on narrow viewports, so this padding is
-     the only thing keeping the card off the edges there. */
-  padding: 0 var(--dsw-composer-side-clearance);
+.dock :global([data-approval-resolved]) {
+  min-width: 0;
+  min-height: var(--dsw-control-h-xs);
 }
 
 .notice {
@@ -35,11 +208,11 @@
   max-width: var(--dsw-composer-card-max-width);
   margin-bottom: 6px;
   padding: 4px 8px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
 }
 
 .card {
@@ -47,38 +220,30 @@
   position: relative; /* overlay anchor positioning context */
   display: flex;
   flex-direction: column;
-  /* figma Input 75:8208: 12px between the text area and the button row; the
-     card's top pad before .InputText tightened from the drawn 10 to 8. */
-  gap: 12px;
+  /* One control row; accessories and attachments stack above it. */
+  gap: var(--dsw-space-2);
   width: 100%;
   max-width: var(--dsw-composer-card-max-width);
-  padding-top: 8px;
-  /* Input stroke: the light neutral (l2, one step above the menus' l1),
-     drawn as the elevation hairline so it costs no layout; the shadow is the
-     soft elevation tier. Fill: the input surface token (elevated in dark). */
-  border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-20);
+  padding: 8px;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-16);
   background: var(--dsw-bg-raised);
-  box-shadow: 0 0 0 1px var(--dsw-border-subtle), var(--dsw-elevation-sm), var(--dsw-elevation-inset);
-  /* The draft text follows the Settings font-size preference (the textarea,
-     mirror, and backdrop all inherit from here, so the three layers stay in
-     step); the line height keeps the default 10px leading via the shared px
-     delta. */
+  box-shadow: var(--dsw-elevation-sm);
+  /* The draft text follows the Settings font-size preference; the line height keeps the default 8px leading via the
+     shared px delta. */
   font-size: var(--dsw-content-font-size, 14px);
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
-  /* Elevated surface in dark, same as the menus: the draft scrollport inside
-     scrolls once the composer hits its height cap, so the thumb takes the l2
-     pair. Declared on the card because the elevation belongs to the surface,
-     and the custom properties inherit down to the box that actually scrolls
-     (see ui-theme styles/scrollbar.css for the rebinding contract). */
+  line-height: calc(22px + var(--dsw-content-font-delta));
+  /* Every control of the row stands in one 32px line; the draft's first line is centered in it at any font size. */
+  --composer-line-h: 32px;
+  --composer-text-inset: max(0px, calc((var(--composer-line-h) - 22px - var(--dsw-content-font-delta)) / 2));
+  /* Elevated surface in dark, same as the menus: the draft scrollport inside scrolls once the composer hits its
+     height cap, so the thumb takes the l2 pair (ui-theme styles/scrollbar.css). */
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .card:focus-within {
-  outline: none;
-  border-color: var(--dsw-focus-ring-color);
+  border-color: var(--dsw-border-strong);
 }
 
 .queueStrip {
@@ -91,11 +256,10 @@
   height: 32px;
   padding: 0 12px 8px;
   margin-bottom: -10px;
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
   border-radius: var(--dsw-radius-12) var(--dsw-radius-12) 0 0;
   background: var(--dsw-bg-raised);
-  box-shadow: inset 0 0 0 1px var(--dsw-border-subtle);
-  font-size: 12px;
-  line-height: 16px;
+  font: var(--dsw-type-caption);
   color: var(--dsw-text-2);
 }
 
@@ -104,8 +268,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-info-dot, var(--dsw-alias-state-business-primary));
+  background: var(--dsw-info-dot);
   animation: input-pending 1s ease-in-out infinite alternate;
 }
 
@@ -119,22 +282,9 @@
 
 .queueCount {
   flex: none;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   color: var(--dsw-text-3);
   font-variant-numeric: tabular-nums;
-}
-
-.hero .card {
-  padding: 10px 12px 8px 16px;
-  min-height: 84px;
-  gap: 6px;
-  justify-content: space-between;
-  border-radius: var(--dsw-radius-20);
-  box-shadow: inset 0 0 0 1px var(--dsw-border-default), var(--dsw-highlight-top);
-}
-
-.hero .row {
-  padding-inline: 0;
 }
 
 /* No-workspace trigger state: an inset 1px dashed outline marks the card as a
@@ -151,8 +301,8 @@
   inset: 0;
   box-sizing: border-box;
   border: 1px dashed currentColor;
-  border-radius: var(--dsw-radius-panel);
-  color: var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-16);
+  color: var(--dsw-border-default);
   transition: color 100ms ease;
   pointer-events: none;
 }
@@ -165,7 +315,7 @@
 }
 
 .cardWorkspaceTrigger:hover::after {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-accent);
 }
 
 .accessory {
@@ -184,22 +334,16 @@
 }
 
 /* The draft's scrollport, and the ONLY scrolling box in the composer. The
-   contenteditable grows with its content inside; the 14-line cap lives here
+   contenteditable grows with its content inside; the height cap lives here
    because this is the box the cap describes. */
 .scroll {
+  container: draft / inline-size;
+  /* The basis is the width the row keeps free before the model label collapses to its icon
+     (control-row-layout.ts); the draft gives it up before any control shrinks. */
+  flex: 1 999 120px;
+  min-width: 0;
   max-height: var(--dsw-composer-text-max-height);
   overflow-y: auto;
-  /* Keeps the bar off the card's right border; .input's right pad gives the
-     4px back so the text column is unchanged. */
-  margin-right: 4px;
-}
-
-/* The card's corner arc still overlaps the scrollport's top (8px top
-   pad reaches only y=8): start the thumb's travel below the arc so it never
-   pokes outside the capsule. WebKit-path only; Firefox's thin bar has no
-   track margin, an accepted remainder. */
-.scroll::-webkit-scrollbar-track {
-  margin-top: 8px;
 }
 
 /* Auto-grow anchor: the contenteditable is in normal flow and sets the
@@ -213,8 +357,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-accent);
   animation: input-pending 1s ease-in-out infinite alternate;
 }
 
@@ -229,10 +372,8 @@
    bar inset. */
 .input {
   box-sizing: border-box;
-  /* Docked floor: one 24px line + 4px top pad = 28 content height; 36 leaves
-     an 8px breath below the line (the hero keeps its own 52px floor below). */
-  min-height: 36px;
-  padding: 4px 8px 0 14px;
+  min-height: var(--composer-line-h);
+  padding: var(--composer-text-inset) 4px;
   font-family: var(--dsw-font-family);
   font-size: inherit;
   line-height: inherit;
@@ -240,9 +381,9 @@
   word-break: break-word;
   overflow-wrap: anywhere;
   outline: none;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   /* Business blue, not brand-primary: that token resolves to ink in this sheet. */
-  caret-color: var(--dsw-alias-state-business-primary);
+  caret-color: var(--dsw-accent);
 }
 
 /* Lexical paragraphs are <p> blocks: strip the UA margins so the surface
@@ -256,7 +397,7 @@
    blank; without the variable the declaration is invalid and nothing shows. */
 .input p:last-child::after {
   content: var(--dsw-composer-hint);
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 .input[data-composer-composing] p:last-child::after {
@@ -278,7 +419,7 @@
    36px floor. */
 .placeholder {
   position: absolute;
-  inset: 4px 8px auto 14px;
+  inset: var(--composer-text-inset) 4px auto;
   color: var(--dsw-text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -288,7 +429,7 @@
 }
 
 .inputDisabled {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   cursor: not-allowed;
 }
 
@@ -296,37 +437,13 @@
   cursor: pointer;
 }
 
-/* Hero (centered empty-state) keeps a compact single-line floor matching the 84px hero card. */
-.hero .input {
-  min-height: 36px;
-  padding-inline-start: 0;
-  font-size: max(15px, var(--dsw-content-font-size, 14px));
-}
-
-/* The hero's 52px floor fits two lines, so its placeholder clamps at two
-   instead of the docked single line. */
-.hero .placeholder {
-  inset-inline-start: 0;
-  font-size: max(15px, var(--dsw-content-font-size, 14px));
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
 /* Toolbar: attach + Plan + Read-only on the left; model + send on the right
    (figma Input_Bottom chrome). */
 .row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  /* 2px moved from the bottom pad to the top: the whole control row sits 2px
-     lower in the card (it read too high against the textarea) while the
-     controls' own centering stays untouched. */
-  padding: 2px 8px 6px;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 6px;
   min-width: 0;
   /* Size container so the chips inside can collapse to icon-only when the
      card runs out of row width (PermissionSelect @container rule). Anonymous
@@ -335,7 +452,8 @@
   container-type: inline-size;
 }
 
-.row[data-model-compact] {
+.row[data-model-compact],
+.statusline[data-model-compact] {
   --dsw-composer-model-text-display: none;
   --dsw-composer-model-icon-display: block;
 }
@@ -344,7 +462,9 @@
 .modes,
 .trailing {
   display: flex;
+  flex: none;
   align-items: center;
+  min-height: var(--composer-line-h);
   min-width: 0;
 }
 
@@ -352,128 +472,57 @@
    Read-only; both gaps settled on 12 so the pill chips read as separate
    controls without drifting from the + control. */
 .tools {
-  gap: 12px;
+  gap: 6px;
 }
 
 .modes {
-  gap: 12px;
+  gap: 6px;
+}
+
+/* Mode seats that render no control take no row space. */
+.modes:not(:has(button, select, input)) {
+  display: none;
 }
 
 .trailing {
-  flex: none;
-  /* Wrap keeps the left mode chips and the right controls apart when the card
-     runs out of row width: the trailing group (model + send) moves to its own
-     line instead of the left group shrinking until its chip overlaps the
-     model trigger (external:107). The auto margin re-anchors it right on the
-     wrapped line; on a single line space-between already pins it right. */
-  margin-left: auto;
-  gap: 12px;
-}
-
-/* Compact spacing preserves room for the fixed-width controls in narrow cards. */
-@container (max-width: 560px) {
-  .tools,
-  .modes,
-  .trailing {
-    gap: 8px;
-  }
+  gap: 6px;
 }
 
 /* Ghost Paperclip attach button (Lab composer toolbar). */
-.add {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-text-2);
-  cursor: pointer;
-}
-
-.add:hover:not(:disabled) {
-  background: var(--dsw-state-hover);
-  color: var(--dsw-text-1);
-}
-
-.add:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 /* Plan / Read-only / model — native <select>, chip-like closed chrome
    (figma ToggleButton: 13/20 medium secondary, 12px chevron). */
-.select {
-  max-width: 220px;
-  height: 28px;
-  padding: 0 20px 0 8px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  outline: none;
-  background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 4px center;
-  background-size: 12px 12px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  appearance: none;
+.add {
+  width: 28px;
+  padding: 0;
 }
 
-.select:hover:not(:disabled) {
-  background-color: var(--dsw-alias-interactive-bg-hover);
-}
-
-.select:disabled {
-  opacity: 0.5;
-  cursor: default;
+/* A running turn this member may not stop keeps the stop face, with its glyph off. */
+.primary[data-stop-locked]:disabled {
+  color: var(--dsw-text-disabled);
 }
 
 .primary {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-text-1);
-  color: var(--dsw-bg-canvas);
-  cursor: pointer;
-  transition: opacity 100ms ease, background-color 100ms ease;
+  width: 32px;
+  height: 32px;
+  padding: 0;
 }
 
-.primary:hover:not(:disabled) {
-  opacity: 0.88;
-}
-
-.primary:disabled {
-  background: var(--dsw-bg-sunken);
-  color: var(--dsw-text-disabled);
-  cursor: default;
-}
-
-.retry {
-  margin-left: 8px;
-  padding: 1px 8px;
-  border: 1px solid currentColor;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.standardControls { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* A running turn this member may not stop keeps the stop face, with its glyph off. */
+.standardControls { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tools[hidden], .standardControls[hidden] { display: none; }
 .trailingActive { flex: 1; margin-left: 0; }
 .activity { display: flex; align-items: center; flex: none; }
-.activity:empty { display: none; }
+.activity:empty, .activity:not(:has(button, input, svg, canvas, [role])) { display: none; }
 .activityExpanded { flex: 1; min-width: 0; }
+
+@container draft (max-width: 243px) {
+  .placeholder[data-compact] { font-size: 0; }
+  .placeholder[data-compact]::after { content: attr(data-compact); font-size: var(--dsw-content-font-size, 14px); }
+}
+
+@container (max-width: 480px) {
+  .tools,
+  .modes { gap: 3px; }
+
+  .row :global([data-swarm-composer-chip]) > button { padding-inline: 5px; }
+}

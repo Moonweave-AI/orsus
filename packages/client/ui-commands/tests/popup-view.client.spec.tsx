@@ -203,7 +203,7 @@ describe('PopupSelectView', () => {
     // Nothing is settleable yet, so the keystroke is not swallowed.
     expect(fireEvent.keyDown(search, { key: 'Tab' })).toBe(true)
     expect(document.activeElement).toBe(search)
-    expect(screen.getByText('正在加载选项…')).toBeTruthy()
+    expect(screen.getByRole('status', { name: '正在加载选项…' })).toBeTruthy()
   })
 
   it('Tab stays the browser\'s on a failed load, so the retry stays reachable', async () => {

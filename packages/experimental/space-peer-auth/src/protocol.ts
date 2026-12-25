@@ -32,6 +32,7 @@ export const spacePeerUnaryEndpoints = [
   spaceMemberSearchEndpoint,
   'spacePublicLinks/getPublicLink',
   'spacePublicLinks/publishPageLink',
+  'spacePublicLinks/setPageLinkComments',
   'spacePublicLinks/revokePageLink',
   'autonomyAllowanceController/list',
   'autonomyAllowanceController/revoke',

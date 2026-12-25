@@ -102,7 +102,7 @@ describe('DNS forwarder over a Unix socket', () => {
   })
 
   async function start(overrides: Partial<DnsForwarderOptions> = {}): Promise<DnsForwarderHandle> {
-    const directory = await mkdtemp(join(tmpdir(), 'dsh-dns-'))
+    const directory = await mkdtemp(join(tmpdir(), 'orsus-dns-'))
     cleanups.push(() => rm(directory, { recursive: true, force: true }))
     const handle = await startDnsForwarder({
       socketPath: join(directory, 'd.sock'),

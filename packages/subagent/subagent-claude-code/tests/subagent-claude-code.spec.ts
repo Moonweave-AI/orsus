@@ -349,9 +349,8 @@ describe('task admission and package contracts', () => {
       dependencies?: Record<string, string>
       files?: string[]
       orsus?: { bundle?: { patch?: string } }
-      dsh?: { bundle?: { patch?: string } }
     }
-    expect((manifest.orsus ?? manifest.dsh)?.bundle?.patch).toBe('./cordis.patch.yml')
+    expect(manifest.orsus?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(manifest.files).toContain('cordis.patch.yml')
     expect(manifest.dependencies).toHaveProperty(
       '@anthropic-ai/claude-agent-sdk',
@@ -393,7 +392,7 @@ describe('task admission and package contracts', () => {
       )
     }
 
-    const patchPath = (manifest.orsus ?? manifest.dsh)?.bundle?.patch ?? ''
+    const patchPath = manifest.orsus?.bundle?.patch ?? ''
     const parsed = yaml.load(readFileSync(resolve(root, patchPath), 'utf8'))
     expect(parsed).toEqual([{ insert: [
       { id: 'subagent-claude-code', name: '@moonweaveai/orsus-subagent-claude-code' },
@@ -651,8 +650,8 @@ describe('task admission and package contracts', () => {
       model: 'claude-diagnostic-model',
       env: {
         ANTHROPIC_API_KEY: 'provider-fake-key',
-        CLAUDE_CONFIG_DIR: '/private/tmp/dsh-claude-code-unit-config',
-        HOME: '/private/tmp/dsh-claude-code-unit-home',
+        CLAUDE_CONFIG_DIR: '/private/tmp/orsus-claude-code-unit-config',
+        HOME: '/private/tmp/orsus-claude-code-unit-home',
       },
       permissionMode: 'auto',
       disposeGraceMs: 29,

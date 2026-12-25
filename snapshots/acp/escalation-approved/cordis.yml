@@ -1,4 +1,4 @@
-# ACP snapshot-record patch over the shipped `acp` profile. The dsh
+# ACP snapshot-record patch over the shipped `acp` profile. The orsus
 # launcher owns environment loading, plugin resolution, and process shutdown;
 # stdout remains reserved for ACP JSON-RPC.
 
@@ -27,7 +27,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js process.env.ORSUS_SNAPSHOT_SESSIONS_ROOT ?? dshHomePath('sessions')
+    root: !!js process.env.ORSUS_SNAPSHOT_SESSIONS_ROOT ?? orsusHomePath('sessions')
     compression: !!js "process.env.ORSUS_SNAPSHOT === undefined ? 'zstd' : 'none'"
 
 - id: acp

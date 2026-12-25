@@ -168,6 +168,7 @@ describe('host-protocol screen messages and binary audio framing', () => {
         requestId: 2,
         status: { accelerator: 'Control+Alt+Space', registered: false, conflict: true, reason: 'in use' },
       },
+      { type: 'screen.shortcut.status', status: { accelerator: 'Control+Alt+Space', registered: false, conflict: false } },
       {
         type: 'screen.permissions.status',
         requestId: 3,
@@ -191,6 +192,7 @@ describe('host-protocol screen messages and binary audio framing', () => {
       { type: 'screen.overlay', activity: { displayId: 1, kind: 'click', point: { x: 50, y: 60 }, bounds: { x: 40, y: 50, width: 20, height: 20 }, label: 'OK' } },
       { type: 'screen.permissions.query', requestId: 7, openSettings: 'screen-recording' },
       { type: 'screen.shortcut.configure', requestId: 8, accelerator: 'CommandOrControl+Alt+K' },
+      { type: 'screen.shortcut.configure', accelerator: 'CommandOrControl+Alt+K', enabled: false },
     ]
     for (const message of validFromHost) {
       expect(parseHostToDesktopScreenMessage(message)).toEqual(message)
@@ -203,6 +205,7 @@ describe('host-protocol screen messages and binary audio framing', () => {
     expect(parseHostToDesktopScreenMessage({ type: 'screen.state', state: { kind: 'paused', by: 'alien', pinned: false, since: 1 } })).toBeUndefined()
     expect(parseHostToDesktopScreenMessage({ type: 'screen.permissions.query', openSettings: 'camera' })).toBeUndefined()
     expect(parseHostToDesktopScreenMessage({ type: 'screen.shortcut.configure', accelerator: 42 })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ type: 'screen.shortcut.configure', accelerator: 'A', enabled: 'no' })).toBeUndefined()
   })
 
   it('accepts bounded live progress on screen.state and rejects the whole message when it is malformed', () => {
@@ -251,6 +254,8 @@ describe('host-protocol screen messages and binary audio framing', () => {
     }
     const error = { type: 'screen.voice', event: { kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' } }
     expect(parseHostToDesktopScreenMessage(error)).toEqual(error)
+    const undelivered = { type: 'screen.voice', event: { ...error.event, code: 'prompt-failed', text: 'Open calendar' } }
+    expect(parseHostToDesktopScreenMessage(undelivered)).toEqual(undelivered)
   })
 
   it('frames PCM audio as compact raw binary packets without JSON stringification and decodes split/coalesced streams', () => {

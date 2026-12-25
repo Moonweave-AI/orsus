@@ -178,7 +178,7 @@ describe('workspace-knowledge Domain 1A upgrades', () => {
       },
     ])
     const docxPreview = extractDocumentPreview('spec.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', docxBytes)
-    expect(docxPreview.kind).toBe('html')
+    expect(docxPreview).toMatchObject({ format: 'docx', kind: 'html' })
     expect(docxPreview.html).toContain('<h1>Design Spec</h1>')
     expect(docxPreview.text).toContain('Hello & welcome')
 
@@ -188,7 +188,7 @@ describe('workspace-knowledge Domain 1A upgrades', () => {
       { name: 'xl/worksheets/sheet1.xml', content: '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>98</v></c></row></sheetData></worksheet>', deflate: true },
     ])
     const xlsxPreview = extractDocumentPreview('metrics.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsxBytes)
-    expect(xlsxPreview.kind).toBe('table')
+    expect(xlsxPreview).toMatchObject({ format: 'xlsx', kind: 'table' })
     expect(xlsxPreview.sheets?.[0]?.name).toBe('Summary')
     expect(xlsxPreview.sheets?.[0]?.rows).toEqual([['Name', 'Score'], ['Alice', '98']])
 
@@ -196,15 +196,16 @@ describe('workspace-knowledge Domain 1A upgrades', () => {
       { name: 'ppt/slides/slide1.xml', content: '<p:sld><a:p><a:r><a:t>Q4 Launch</a:t></a:r></a:p><a:p><a:r><a:t>Key milestones</a:t></a:r></a:p></p:sld>', deflate: true },
     ])
     const pptxPreview = extractDocumentPreview('deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pptxBytes)
-    expect(pptxPreview.kind).toBe('html')
+    expect(pptxPreview).toMatchObject({ format: 'pptx', kind: 'html' })
     expect(pptxPreview.slides?.[0]?.lines).toEqual(['Q4 Launch', 'Key milestones'])
 
     const csvPreview = extractDocumentPreview('data.csv', 'text/csv', Buffer.from('A,B\n1,"two,2"\n', 'utf8'))
-    expect(csvPreview.kind).toBe('table')
+    expect(csvPreview).toMatchObject({ format: 'csv', kind: 'table' })
     expect(csvPreview.sheets?.[0]?.rows).toEqual([['A', 'B'], ['1', 'two,2']])
 
     const jsonPreview = extractDocumentPreview('cfg.json', 'application/json', Buffer.from('{"ok":true}', 'utf8'))
-    expect(jsonPreview.kind).toBe('json')
+    expect(jsonPreview).toMatchObject({ format: 'json', kind: 'json' })
+    expect(extractDocumentPreview('broken.docx', '', Buffer.from('not a zip'))).toMatchObject({ format: 'unsupported', kind: 'unsupported' })
     expect(jsonPreview.text).toContain('"ok": true')
 
     const { domain, owner, human } = await mk()
@@ -214,8 +215,8 @@ describe('workspace-knowledge Domain 1A upgrades', () => {
       mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       dataBase64: docxBytes.toString('base64'),
     }, actor)).value
-    const preview = ok<{ kind: string; text?: string }>(await domain.act('previewDocAsset', { id: uploaded.id }, actor)).value
-    expect(preview.kind).toBe('html')
+    const preview = ok<{ format: string; kind: string; text?: string }>(await domain.act('previewDocAsset', { id: uploaded.id }, actor)).value
+    expect(preview).toMatchObject({ format: 'docx', kind: 'html' })
     expect(preview.text).toContain('Design Spec')
 
     const fetched = ok<{ preview?: { kind: string } }>(await domain.act('getDocAsset', { id: uploaded.id, includePreview: true }, actor)).value

@@ -597,6 +597,17 @@ export class SessionInputShell implements SessionInput {
   // ---- wiring-layer extras (not on the frozen SessionInput face) ----
 
   /**
+   * Empty the draft text, references, and attachments.
+   * @returns the removed attachment ids, which the caller releases.
+   */
+  discardDraft(): readonly DraftAttachmentId[] {
+    const removed = [...this.attachmentIds]
+    for (const id of removed) this.removeAttachment(id)
+    this.setDraft('')
+    return removed
+  }
+
+  /**
    * Teardown the shell and return every browser-owned attachment still retained by
    * the draft or an unsettled default send.
    * @returns attachment ids the scope disposer must release.

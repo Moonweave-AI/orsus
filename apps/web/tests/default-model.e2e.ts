@@ -335,7 +335,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
           await scroller.evaluate((node) => { node.scrollTop = 10 })
           await expect.poll(readPinned).toEqual([true, false, false])
           expect(await headings.first().evaluate(node => getComputedStyle(node).backgroundColor))
-            .toBe(dark ? 'rgba(48, 49, 54, 0.94)' : 'rgba(248, 249, 250, 0.94)')
+            .toBe(dark ? 'color(srgb 0.137255 0.137255 0.152941 / 0.94)' : 'color(srgb 1 1 1 / 0.94)')
           await scroller.evaluate((node, top) => { node.scrollTop = top }, secondTop)
           await expect.poll(readPinned).toEqual([false, true, false])
           await scroller.evaluate((node) => { node.scrollTop = 10 })
@@ -385,7 +385,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
 
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     await trigger.waitFor({ timeout: 15_000 })
-    expect(await trigger.evaluate(element => getComputedStyle(element).fontWeight)).toBe('400')
+    expect(await trigger.evaluate(element => getComputedStyle(element).fontWeight)).toBe('500')
     await trigger.click()
     const modelMenuBounds = await page.getByRole('menu', { name: '模型与推理等级', exact: true }).boundingBox()
     const composerBounds = await page.locator('[data-composer-card]').first().boundingBox()
@@ -432,7 +432,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     expect(searchStyle.placeholderColor).toBe(searchStyle.captionColor)
     expect(searchStyle.iconCount).toBe(0)
     expect(searchStyle.background).toBe('rgba(0, 0, 0, 0)')
-    expect(searchStyle.radius).toBe('12px')
+    expect(searchStyle.radius).toBe('6px')
     expect(searchStyle.padding).toBe('5px 7px')
     expect(searchStyle.fontSize).toBe('12px')
     const modelWeights = await page.getByRole('menuitemradio').evaluateAll(rows => rows.map(row =>
@@ -455,7 +455,6 @@ describe('web e2e: the composer model switch is the default for later sessions',
             headingFills: [...new Set(headings.map(heading => getComputedStyle(heading).backgroundColor))],
             positions: [...new Set(headings.map(heading => getComputedStyle(heading).position))],
             headingRadii: [...new Set(headings.map(heading => getComputedStyle(heading).borderRadius))],
-            optionRadius: getComputedStyle(menu.querySelector('[role="menuitemradio"]')!).borderRadius,
             menuFill: getComputedStyle(menu.querySelector(':scope > [aria-hidden="true"]')!).backgroundColor,
             searchBorder: getComputedStyle(menu.querySelector('input')!.parentElement!).borderColor,
           }
@@ -470,10 +469,12 @@ describe('web e2e: the composer model switch is the default for later sessions',
     for (const palette of headingPalettes) {
       expect(palette.headingFills, `${palette.platform}, dark=${String(palette.dark)}`)
         .toEqual(['rgba(0, 0, 0, 0)'])
-      expect(palette.menuFill).toBe(palette.dark ? 'rgba(67, 69, 74, 0.45)' : 'rgba(248, 249, 250, 0.58)')
+      // Menus are opaque elevated surfaces (--dsw-bg-elevated).
+      expect(palette.menuFill).toBe(palette.dark ? 'rgb(35, 35, 39)' : 'rgb(255, 255, 255)')
       expect(palette.searchBorder).toBe('rgba(0, 0, 0, 0)')
       expect(palette.positions).toEqual(['sticky'])
-      expect(palette.headingRadii).toEqual([palette.platform === 'darwin' ? '0px' : palette.optionRadius])
+      // Group headings are flat on every platform (MenuGroup.module.css declares no radius).
+      expect(palette.headingRadii).toEqual(['0px'])
     }
     await search.fill('zzzz')
     await page.getByText('没有匹配的模型。', { exact: true }).waitFor()

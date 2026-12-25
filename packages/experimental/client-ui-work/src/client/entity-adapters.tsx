@@ -6,6 +6,7 @@
 
 import type { ReactNode } from 'react'
 import {
+  Button,
   EntityEmbedShell,
   EntityHoverFrame,
   EntityRichText,
@@ -32,6 +33,18 @@ import type {
   TaskStatus,
 } from './types.ts'
 import css from './entity-cards.module.css'
+
+/** A labeled progress bar of an embed card. */
+function ProgressRow({ label, pct }: { readonly label: string; readonly pct: number }): ReactNode {
+  return (
+    <div className={css.progressRow}>
+      <span>{label}</span>
+      <span className={css.progressTrack}>
+        <span className={css.progressFill} style={{ width: `${pct}%` }} />
+      </span>
+    </div>
+  )
+}
 
 /** Navigation callbacks used by work entity adapters when opening entities in peek or main mode. */
 export interface WorkEntityAdapterOptions {
@@ -251,13 +264,11 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
   } = options
   const subscribe = subscribeStore(store)
 
-  const buildTaskSnapshot = (id: string, missingIfLoaded: boolean): EntitySnapshot | undefined => {
+  const buildTaskSnapshot = (id: string): EntitySnapshot => {
     const tasks = readItems(store, 'task')
     const task = tasks.find(item => item.id === id)
     if (task === undefined) {
-      return missingIfLoaded || isKindReady(store, 'task')
-        ? { status: 'missing', kind: 'task', id, title: t('entity.task'), icon: 'task' }
-        : undefined
+      return { status: 'missing', kind: 'task', id, title: t('entity.task'), icon: 'task' }
     }
     const title = task.title.trim() !== '' ? task.title.trim() : t('entity.task')
     if (task.trashed === true) {
@@ -297,13 +308,11 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
     }
   }
 
-  const buildProjectSnapshot = (id: string, missingIfLoaded: boolean): EntitySnapshot | undefined => {
+  const buildProjectSnapshot = (id: string): EntitySnapshot => {
     const projects = readItems(store, 'project')
     const project = projects.find(item => item.id === id)
     if (project === undefined) {
-      return missingIfLoaded || isKindReady(store, 'project')
-        ? { status: 'missing', kind: 'project', id, title: t('entity.project'), icon: 'project' }
-        : undefined
+      return { status: 'missing', kind: 'project', id, title: t('entity.project'), icon: 'project' }
     }
     const title = project.name.trim() !== '' ? project.name.trim() : t('entity.project')
     if (project.status === 'trashed') {
@@ -341,13 +350,11 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
     }
   }
 
-  const buildMilestoneSnapshot = (id: string, missingIfLoaded: boolean): EntitySnapshot | undefined => {
+  const buildMilestoneSnapshot = (id: string): EntitySnapshot => {
     const milestones = readItems(store, 'milestone')
     const milestone = milestones.find(item => item.id === id)
     if (milestone === undefined) {
-      return missingIfLoaded || isKindReady(store, 'milestone')
-        ? { status: 'missing', kind: 'milestone', id, title: t('entity.milestone'), icon: 'milestone' }
-        : undefined
+      return { status: 'missing', kind: 'milestone', id, title: t('entity.milestone'), icon: 'milestone' }
     }
     const title = milestone.title.trim() !== '' ? milestone.title.trim() : t('entity.milestone')
     if (milestone.trashed === true) {
@@ -368,13 +375,11 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
     }
   }
 
-  const buildRunSnapshot = (id: string, missingIfLoaded: boolean): EntitySnapshot | undefined => {
+  const buildRunSnapshot = (id: string): EntitySnapshot => {
     const runs = readItems(store, 'run')
     const run = runs.find(item => item.id === id)
     if (run === undefined) {
-      return missingIfLoaded || isKindReady(store, 'run')
-        ? { status: 'missing', kind: 'run', id, title: t('entity.run'), icon: 'run' }
-        : undefined
+      return { status: 'missing', kind: 'run', id, title: t('entity.run'), icon: 'run' }
     }
     const title = trimText(run.title, 100) ?? trimText(run.sessionTitle, 100) ?? t('entity.run')
     const agentName = personNameOf(store, run.agent)
@@ -392,13 +397,11 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
     }
   }
 
-  const buildBlockSnapshot = (id: string, missingIfLoaded: boolean): EntitySnapshot | undefined => {
+  const buildBlockSnapshot = (id: string): EntitySnapshot => {
     const blocks = readItems(store, 'block')
     const block = blocks.find(item => item.id === id)
     if (block === undefined) {
-      return missingIfLoaded || isKindReady(store, 'block')
-        ? { status: 'missing', kind: 'block', id, title: t('entity.block'), icon: 'block' }
-        : undefined
+      return { status: 'missing', kind: 'block', id, title: t('entity.block'), icon: 'block' }
     }
     const title = trimText(block.title, 100) ?? trimText(block.sessionTitle, 100) ?? t('entity.block')
     const dayText = formatDay(block.day, getLocale(), { month: 'short', day: 'numeric' })
@@ -417,17 +420,15 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
     }
   }
 
-  const buildScheduleSnapshot = (id: string, missingIfLoaded: boolean): EntitySnapshot | undefined => {
+  const buildScheduleSnapshot = (id: string): EntitySnapshot => {
     const schedules = readItems(store, 'schedule')
     const schedule = schedules.find(item => item.id === id)
     if (schedule === undefined) {
-      return missingIfLoaded || isKindReady(store, 'schedule')
-        ? { status: 'missing', kind: 'schedule', id, title: t('entity.schedule'), icon: 'schedule' }
-        : undefined
+      return { status: 'missing', kind: 'schedule', id, title: t('entity.schedule'), icon: 'schedule' }
     }
     const title = trimText(schedule.title, 100) ?? t('entity.schedule')
     const ownerName = personNameOf(store, schedule.owner)
-    const everyText = t('entity.every', { every: schedule.every })
+    const everyText = schedule.every
     const subtitle = [everyText, ownerName].filter((part): part is string => part !== undefined && part !== '').join(' · ')
     const excerpt = trimText(schedule.instruction, 160)
     return {
@@ -443,17 +444,15 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
     }
   }
 
-  const buildAutomationSnapshot = (id: string, missingIfLoaded: boolean): EntitySnapshot | undefined => {
+  const buildAutomationSnapshot = (id: string): EntitySnapshot => {
     const automations = readItems(store, 'automation')
     const automation = automations.find(item => item.id === id)
     if (automation === undefined) {
-      return missingIfLoaded || isKindReady(store, 'automation')
-        ? { status: 'missing', kind: 'automation', id, title: t('entity.automation'), icon: 'automation' }
-        : undefined
+      return { status: 'missing', kind: 'automation', id, title: t('entity.automation'), icon: 'automation' }
     }
     const title = trimText(automation.title, 100) ?? t('entity.automation')
     const ownerName = personNameOf(store, automation.owner)
-    const triggerText = t('entity.trigger', { trigger: automation.trigger })
+    const triggerText = automation.trigger
     const subtitle = [triggerText, ownerName].filter((part): part is string => part !== undefined && part !== '').join(' · ')
     const excerpt = trimText(automation.instruction, 160)
     return {
@@ -481,7 +480,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
         footer={(
           <>
             <span>{data === undefined ? '' : data.statusLabel}</span>
-            <button type="button" className={css.actionBtn} onClick={() => { open('peek') }}>{t('entity.openPeek')}</button>
+            <Button variant="secondary" size="xs" onClick={() => { open('peek') }}>{t('entity.openPeek')}</Button>
           </>
         )}
       >
@@ -519,18 +518,13 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
         actions={(
           <>
             {data !== undefined && <span className={css.statusBadge}>{data.statusLabel}</span>}
-            <button type="button" className={css.actionBtn} onClick={() => { open('peek') }}>{t('entity.openPeek')}</button>
-            <button type="button" className={css.actionBtn} onClick={() => { open('main') }}>{t('entity.openFull')}</button>
+            <Button variant="secondary" size="xs" onClick={() => { open('peek') }}>{t('entity.openPeek')}</Button>
+            <Button variant="secondary" size="xs" onClick={() => { open('main') }}>{t('entity.openFull')}</Button>
           </>
         )}
       >
         {data !== undefined && data.subtasksTotal > 0 && (
-          <div className={css.progressRow}>
-            <span>{t('entity.subtasksProgress', { done: data.subtasksDone, total: data.subtasksTotal })}</span>
-            <span className={css.progressTrack}>
-              <span className={css.progressFill} style={{ width: `${pct}%` }} />
-            </span>
-          </div>
+          <ProgressRow label={t('entity.subtasksProgress', { done: data.subtasksDone, total: data.subtasksTotal })} pct={pct} />
         )}
         {data?.excerpt !== undefined && <p className={css.excerpt}><EntityRichText text={data.excerpt} interactive={false} /></p>}
       </EntityEmbedShell>
@@ -554,36 +548,35 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
           open('main')
         }}
         actions={(
-          <button type="button" className={css.actionBtn} onClick={() => { open('main') }}>{t('entity.openFull')}</button>
+          <Button variant="secondary" size="xs" onClick={() => { open('main') }}>{t('entity.openFull')}</Button>
         )}
       >
         {data !== undefined && data.total > 0 && (
-          <div className={css.progressRow}>
-            <span>{t('project.progress', { done: data.done, total: data.total })}</span>
-            <span className={css.progressTrack}>
-              <span className={css.progressFill} style={{ width: `${pct}%` }} />
-            </span>
-          </div>
+          <ProgressRow label={t('project.progress', { done: data.done, total: data.total })} pct={pct} />
         )}
         {data?.excerpt !== undefined && <p className={css.excerpt}><EntityRichText text={data.excerpt} interactive={false} /></p>}
       </EntityEmbedShell>
     )
   }
 
+  /** The snapshot reads every adapter shares: the cached row, the batch read after loading its kinds, and changes. */
+  const snapshotReads = (kinds: readonly [string, ...string[]], build: (id: string) => EntitySnapshot) => ({
+    // A row the cache does not hold is missing only once the kind it belongs to is loaded.
+    peek: (id: string): EntitySnapshot | undefined => {
+      const snapshot = build(id)
+      return snapshot.status === 'missing' && !isKindReady(store, kinds[0]) ? undefined : snapshot
+    },
+    fetchBatch: async (ids: readonly string[]) => {
+      await Promise.all(kinds.map(kind => safeLoad(store, kind)))
+      return new Map(ids.map(id => [id, build(id)] as const))
+    },
+    ...(subscribe === undefined ? {} : { subscribe }),
+  })
+
   const disposers: Array<() => void> = [
     entityRegistry.register({
       kind: 'task',
-      peek: id => buildTaskSnapshot(id, false),
-      fetchBatch: async (ids) => {
-        await Promise.all([safeLoad(store, 'task'), safeLoad(store, 'project'), safeLoad(store, 'person')])
-        const out = new Map<string, EntitySnapshot>()
-        for (const id of ids) {
-          const snap = buildTaskSnapshot(id, true)
-          if (snap !== undefined) out.set(id, snap)
-        }
-        return out
-      },
-      ...(subscribe === undefined ? {} : { subscribe }),
+      ...snapshotReads(['task', 'project', 'person'], buildTaskSnapshot),
       search: (query, limit): readonly EntitySearchCandidate[] => {
         const q = query.trim().toLowerCase()
         const out: EntitySearchCandidate[] = []
@@ -612,17 +605,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
 
     entityRegistry.register({
       kind: 'project',
-      peek: id => buildProjectSnapshot(id, false),
-      fetchBatch: async (ids) => {
-        await Promise.all([safeLoad(store, 'project'), safeLoad(store, 'task')])
-        const out = new Map<string, EntitySnapshot>()
-        for (const id of ids) {
-          const snap = buildProjectSnapshot(id, true)
-          if (snap !== undefined) out.set(id, snap)
-        }
-        return out
-      },
-      ...(subscribe === undefined ? {} : { subscribe }),
+      ...snapshotReads(['project', 'task'], buildProjectSnapshot),
       search: (query, limit): readonly EntitySearchCandidate[] => {
         const q = query.trim().toLowerCase()
         const tasks = readItems(store, 'task').filter(task => task.trashed !== true && task.archived !== true)
@@ -650,17 +633,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
 
     entityRegistry.register({
       kind: 'milestone',
-      peek: id => buildMilestoneSnapshot(id, false),
-      fetchBatch: async (ids) => {
-        await Promise.all([safeLoad(store, 'milestone'), safeLoad(store, 'project')])
-        const out = new Map<string, EntitySnapshot>()
-        for (const id of ids) {
-          const snap = buildMilestoneSnapshot(id, true)
-          if (snap !== undefined) out.set(id, snap)
-        }
-        return out
-      },
-      ...(subscribe === undefined ? {} : { subscribe }),
+      ...snapshotReads(['milestone', 'project'], buildMilestoneSnapshot),
       search: (query, limit): readonly EntitySearchCandidate[] => {
         const q = query.trim().toLowerCase()
         const out: EntitySearchCandidate[] = []
@@ -688,17 +661,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
 
     entityRegistry.register({
       kind: 'run',
-      peek: id => buildRunSnapshot(id, false),
-      fetchBatch: async (ids) => {
-        await Promise.all([safeLoad(store, 'run'), safeLoad(store, 'person')])
-        const out = new Map<string, EntitySnapshot>()
-        for (const id of ids) {
-          const snap = buildRunSnapshot(id, true)
-          if (snap !== undefined) out.set(id, snap)
-        }
-        return out
-      },
-      ...(subscribe === undefined ? {} : { subscribe }),
+      ...snapshotReads(['run', 'person'], buildRunSnapshot),
       search: (query, limit): readonly EntitySearchCandidate[] => {
         const q = query.trim().toLowerCase()
         const out: EntitySearchCandidate[] = []
@@ -734,17 +697,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
 
     entityRegistry.register({
       kind: 'block',
-      peek: id => buildBlockSnapshot(id, false),
-      fetchBatch: async (ids) => {
-        await safeLoad(store, 'block')
-        const out = new Map<string, EntitySnapshot>()
-        for (const id of ids) {
-          const snap = buildBlockSnapshot(id, true)
-          if (snap !== undefined) out.set(id, snap)
-        }
-        return out
-      },
-      ...(subscribe === undefined ? {} : { subscribe }),
+      ...snapshotReads(['block'], buildBlockSnapshot),
       search: (query, limit): readonly EntitySearchCandidate[] => {
         const q = query.trim().toLowerCase()
         const out: EntitySearchCandidate[] = []
@@ -769,17 +722,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
 
     entityRegistry.register({
       kind: 'schedule',
-      peek: id => buildScheduleSnapshot(id, false),
-      fetchBatch: async (ids) => {
-        await Promise.all([safeLoad(store, 'schedule'), safeLoad(store, 'person')])
-        const out = new Map<string, EntitySnapshot>()
-        for (const id of ids) {
-          const snap = buildScheduleSnapshot(id, true)
-          if (snap !== undefined) out.set(id, snap)
-        }
-        return out
-      },
-      ...(subscribe === undefined ? {} : { subscribe }),
+      ...snapshotReads(['schedule', 'person'], buildScheduleSnapshot),
       search: (query, limit): readonly EntitySearchCandidate[] => {
         const q = query.trim().toLowerCase()
         const out: EntitySearchCandidate[] = []
@@ -791,7 +734,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
             id: schedule.id,
             title,
             badge: schedule.paused ? t('entity.paused') : t('entity.active'),
-            subtitle: t('entity.every', { every: schedule.every }),
+            subtitle: schedule.every,
             icon: 'schedule',
           })
           if (out.length >= limit) break
@@ -803,17 +746,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
 
     entityRegistry.register({
       kind: 'automation',
-      peek: id => buildAutomationSnapshot(id, false),
-      fetchBatch: async (ids) => {
-        await Promise.all([safeLoad(store, 'automation'), safeLoad(store, 'person')])
-        const out = new Map<string, EntitySnapshot>()
-        for (const id of ids) {
-          const snap = buildAutomationSnapshot(id, true)
-          if (snap !== undefined) out.set(id, snap)
-        }
-        return out
-      },
-      ...(subscribe === undefined ? {} : { subscribe }),
+      ...snapshotReads(['automation', 'person'], buildAutomationSnapshot),
       search: (query, limit): readonly EntitySearchCandidate[] => {
         const q = query.trim().toLowerCase()
         const out: EntitySearchCandidate[] = []
@@ -825,7 +758,7 @@ export function registerWorkEntityAdapters(options: WorkEntityAdapterOptions): (
             id: automation.id,
             title,
             badge: automation.on ? t('entity.active') : t('entity.paused'),
-            subtitle: t('entity.trigger', { trigger: automation.trigger }),
+            subtitle: automation.trigger,
             icon: 'automation',
           })
           if (out.length >= limit) break

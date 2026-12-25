@@ -57,7 +57,7 @@ The service is an in-process capability for trusted Host plugins. Operations tha
 
 | Member | Purpose |
 |---|---|
-| `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | Manage the tree. Remove only deletes an objective that has no child objective and no key result. |
+| `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | Manage the tree. `createObjective` can also store key results with the objective, all or none. Remove only deletes an objective that has no child objective and no key result. |
 | `createKeyResult` / `updateKeyResult` / `removeKeyResult` / `keyResult` / `keyResults` | Manage key results. Reads include the computed `progress`. |
 | `recordValue` | Record the value of a manual key result. A bound key result rejects it with `key-result-bound`. |
 | `postCheckIn` / `publishCheckIn` / `removeCheckIn` / `checkIn` / `checkIns` | Goal-level check-ins: author, text, the confidence assessed, and time. |

@@ -1,6 +1,6 @@
 /** Unit tests for ExecutionEnvelopeService (`ctx.executionEnvelope`), `$local` Resident resolution, and subagent lineage inheritance. */
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import SpaceRegistry from '@moonweaveai/orsus-space'
@@ -49,7 +49,7 @@ describe('ExecutionEnvelopeService and $local Resident authority', () => {
         charter: { personaPage: { spaceId: '$local' }, autonomy: { 'write-domain': 3 } },
       }],
     ])
-    ctx.provide('humanInbox' as never, { post: async () => ({ id: 'item-1' }), onChange: () => () => {} } as never)
+    ctx.provide('humanInbox' as never, { post: async () => ({ id: 'item-1' }), onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
     ctx.provide('residents' as never, {
       get: (id: string) => residents.get(id),
       list: () => [...residents.values()],
@@ -95,5 +95,42 @@ describe('ExecutionEnvelopeService and $local Resident authority', () => {
     const created = await ctx.workspaceDomain.act('createLabel', { name: 'P0', color: '#ef4444' }, childEnv.actor)
     expect(created.ok).toBe(true)
     expect(owner).toBeTruthy()
+  })
+})
+
+describe('who a Session without a Resident acts as', () => {
+  async function host() {
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    await mountMemoryStorageDomain(ctx)
+    await ctx.plugin(SpaceRegistry)
+    await ctx.spaceRegistry.createSpace('Team')
+    ctx.provide('humanInbox' as never, { onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
+    ctx.provide('residents' as never, { get: () => undefined, list: () => [], threads: () => [] } as never)
+    await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
+    const members = (...roles: string[]) => vi.spyOn(ctx.spaceRegistry, 'listMembers')
+      .mockReturnValue(roles.map(role => ({ principalId: `the-${role}`, role, status: 'active' })) as never)
+    return { ctx, members, actorId: () => ctx.executionEnvelope.resolve().actor.id }
+  }
+
+  it('takes the owner, else an admin, else a member, else any active member', async () => {
+    const { members, actorId } = await host()
+    for (const [roles, expected] of [
+      [['member', 'owner'], 'the-owner'], [['member', 'admin'], 'the-admin'], [['guest', 'member'], 'the-member'], [['guest'], 'the-guest'],
+    ] as const) {
+      members(...roles)
+      expect(actorId()).toBe(expected)
+    }
+    members()
+    expect(actorId).toThrow('No active member found')
+  })
+
+  it('takes the signed-in account and never lets the owner stand in for it', async () => {
+    const { ctx, members, actorId } = await host()
+    members('owner', 'member')
+    const scope = vi.spyOn(ctx.spaceRegistry, 'getAccountScope').mockReturnValue({ mode: 'account', principalId: 'the-member' } as never)
+    expect(actorId()).toBe('the-member')
+    scope.mockReturnValue({ mode: 'account', principalId: 'somebody-else' } as never)
+    expect(actorId).toThrow('No active member found')
   })
 })

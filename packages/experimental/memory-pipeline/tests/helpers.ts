@@ -22,6 +22,12 @@ const { MemoryPipeline } = await import(
 const { sha256Hex } = await import(
   isLib ? '../lib/types/utils.js' : '../src/utils.ts',
 ) as typeof import('../src/utils.ts')
+const { readOpenConflicts } = await import(
+  isLib ? '../lib/types/conflicts.js' : '../src/conflicts.ts',
+) as typeof import('../src/conflicts.ts')
+const { proposeStructuredFacts } = await import(
+  isLib ? '../lib/types/retain.js' : '../src/retain.ts',
+) as typeof import('../src/retain.ts')
 
 /** Options for injecting realistic faults into the deterministic test model port. */
 export interface StubModelOptions {
@@ -355,7 +361,7 @@ export function createStubModelPort(options: StubModelOptions = {}): MemoryModel
  * Create an authenticated {@link PrincipalContext} for tests.
  * @param tenantId - tenant identifier.
  * @param namespaces - authorized namespaces.
- * @param roles - optional role tags (e.g. `trusted_verifier`).
+ * @param options - principal id, actor type and role tags (e.g. `trusted_verifier`).
  * @returns authenticated principal context.
  */
 export function makePrincipal(
@@ -392,6 +398,7 @@ export function createTestPipeline(opts: {
   readonly modelOptions?: StubModelOptions
   readonly storage?: CompleteMemoryStoragePort
   readonly now?: () => Date
+  readonly localOwnerSpeaker?: () => string | undefined
 } = {}): {
   readonly pipeline: MemoryPipelineType
   readonly storage: CompleteMemoryStoragePort
@@ -410,6 +417,36 @@ export function createTestPipeline(opts: {
     math,
     ...(opts.config !== undefined ? { config: opts.config } : {}),
     ...(opts.now !== undefined ? { now: opts.now } : {}),
+    ...(opts.localOwnerSpeaker !== undefined ? { localOwnerSpeaker: opts.localOwnerSpeaker } : {}),
   })
   return { pipeline, storage, models, math }
+}
+
+/** Decide every open conflict for its second statement, as a person does in review. */
+export async function keepSecondStatements(
+  storage: CompleteMemoryStoragePort, pipeline: MemoryPipelineType, principal: PrincipalContext,
+  tenant: string, namespace: QualifiedNamespace,
+): Promise<number> {
+  const open = await readOpenConflicts(storage, tenant, [namespace], new Date())
+  for (const { first, second } of open) {
+    if (second === undefined) throw new Error('A conflict without a second statement')
+    // The decision is recorded after the withdrawn revision, whatever clock the test pipeline runs on.
+    const { models, config, telemetry } = pipeline
+    await proposeStructuredFacts({
+      storage, models, config, telemetry, now: () => new Date(Date.parse(first.recorded_from) + 1),
+    }, principal, {
+      namespace,
+      actions: [{
+        kind: 'invalidate', target_fact_id: first.fact_id, relation_to_prior: 'contradicts', lost_to: second.statement,
+        proposition: {
+          subject_id: first.subject_id, predicate: first.predicate, value: first.value, statement: first.statement,
+          polarity: first.polarity, modality: first.modality, qualifiers: first.qualifiers, category: first.category,
+          cardinality: first.cardinality, epistemic_kind: first.epistemic_kind,
+        },
+        valid_from: second.valid_from, valid_to: null, time_precision: 'instant', time_basis: 'event_timestamp',
+        source_refs: first.source_refs, reason_code: 'correction', brief_justification: 'Reviewed', uncertainty: 'low',
+      }],
+    })
+  }
+  return open.length
 }

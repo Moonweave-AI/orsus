@@ -57,7 +57,10 @@ class ReviewModel extends LlmAdapter {
         decision: scenario.mode === 'changes' ? 'request_changes' : 'approve',
         expectedRevision: nativeTaskRevision(task, registry.snapshot(task.spaceId, 'owner')),
         requestId: `decision:${review.id}`, comment: 'Independently read the exact candidate and checked 7 + 11 = 18.',
-        findings: scenario.mode === 'changes' ? [{ code: 'missing-source', message: 'Include the underlying measurement source.' }] : [] }, call)
+        findings: scenario.mode === 'changes' ? [{ code: 'missing-source', message: 'Include the underlying measurement source.' }] : [],
+        criterionResults: scenario.mode === 'changes' ? [] : review.criterionRequirements.map(requirement => ({
+          criterionId: requirement.id, status: 'passed', comment: 'The exact candidate states 7 + 11 = 18.',
+          evidence: [{ pageId: scenario.outputId, revisionId: scenario.outputRevision }] })) }, call)
       return
     }
     if (call !== 4) throw new Error('The independent reviewer exceeded its expected request sequence.')
@@ -140,6 +143,9 @@ export async function apply(ctx: Context): Promise<void> {
         independent: review === undefined ? null : review.reviewerAgentId !== producer.id,
         readOnly: events.some(event => event.type === 'sandbox/mode' && event.data.mode === 'read-only'),
         accepted: registry.snapshot(space.id).acceptances.length,
+        reviewedSubmittedRevision:
+          review?.pins.some(pin => pin.pageId === output.page.id && pin.revisionId === output.revision.id) ?? false,
+        outputEditedLater: registry.getPage(output.page.id)?.headRevisionId !== output.revision.id,
         tools: events.filter(event => event.type === 'tool/call').map(event => event.data.name),
         decisions: events.filter(event => event.type === 'tool/result' && !event.data.message.isError
           && decisionCalls.has(event.data.message.toolCallId)).length,

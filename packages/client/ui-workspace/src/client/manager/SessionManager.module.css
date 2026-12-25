@@ -28,51 +28,7 @@
   font: var(--dsw-type-caption);
 }
 
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  min-block-size: 120px;
-  margin: 0 0 45px;
-  color: var(--dsw-text-2);
-  font: var(--dsw-type-caption);
-}
-
-.metrics dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.metrics dd { margin: 0; }
-
-.metrics .stat {
-  margin-block: 7px;
-  color: var(--dsw-text-1);
-  font: var(--dsw-type-kpi);
-  font-variant-numeric: tabular-nums;
-}
-
-.activityLine {
-  display: block;
-  max-inline-size: 100%;
-  margin-block-start: 5px;
-  color: var(--dsw-accent);
-}
-
-.activityLine polygon { fill: var(--dsw-accent-soft); }
-.activityLine polyline { fill: none; stroke: currentColor; stroke-width: 1.6; }
-.activityLine circle { fill: currentColor; }
-
-.review {
-  margin-inline-end: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--dsw-danger-fg);
-  cursor: pointer;
-  font: var(--dsw-type-caption-strong);
-}
+.metrics { margin-block-end: var(--dsw-space-7, 28px); }
 
 .toolbar, .scopes {
   display: flex;
@@ -93,21 +49,8 @@
   background: transparent;
 }
 
-.scope {
-  padding: 6px 11px;
-  border: 0;
-  border-radius: var(--dsw-radius-full);
-  corner-shape: round;
-  background: none;
-  color: var(--dsw-text-2);
-  cursor: pointer;
-  font: var(--dsw-type-caption);
-  white-space: nowrap;
-}
-
 .scope span { margin-inline-start: 2px; color: var(--dsw-text-3); }
-.scope[aria-pressed="true"] { background: var(--dsw-accent-soft); color: var(--dsw-accent-text); }
-.scope:hover { background: var(--dsw-state-hover); }
+.scope[aria-pressed="true"] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
 
 .tableClip { overflow-x: auto; }
 
@@ -122,7 +65,7 @@
 
 .table th, .table td { padding: 3px 16px; text-align: start; }
 .table thead { box-shadow: inset 0 -1px var(--dsw-border-subtle); }
-.table th { block-size: 30px; font-weight: 500; }
+.table th { block-size: 30px; color: var(--dsw-text-3); font-weight: var(--dsw-font-weight-medium); }
 .table td { block-size: 39px; }
 .table th:nth-child(1) { inline-size: 32%; }
 .table th:nth-child(2) { inline-size: 14%; }
@@ -146,8 +89,8 @@
 }
 
 button.rowTitle { cursor: pointer; }
-button.rowTitle:hover { color: var(--dsw-accent-text); }
-.rowTitle svg { flex: none; color: var(--dsw-accent); }
+button.rowTitle:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rowTitle svg { flex: none; color: var(--dsw-text-3); }
 
 .rowTitle span, .workspace, .model {
   overflow: hidden;
@@ -168,16 +111,15 @@ button.rowTitle:hover { color: var(--dsw-accent-text); }
   inline-size: 6px;
   block-size: 6px;
   border-radius: var(--dsw-radius-full);
-  corner-shape: round;
-  background: var(--dsw-success-fg);
+  background: var(--dsw-success-dot);
 }
 
-.status[data-status="running"] i { background: var(--dsw-agent-fg); }
+.status[data-status="running"] i { background: var(--dsw-accent-dot); }
 .status[data-status="archived"] i { background: var(--dsw-text-3); }
 
 .status[data-status="attention"] {
   padding: 2px 7px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-control);
   background: var(--dsw-warn-bg);
   color: var(--dsw-warn-fg);
 }
@@ -189,16 +131,12 @@ button.rowTitle:hover { color: var(--dsw-accent-text); }
   box-sizing: border-box;
   max-inline-size: 100%;
   padding: 3px 7px;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--dsw-radius-4);
   background: var(--dsw-bg-sunken);
   font: var(--dsw-type-mono);
 }
 
 .unknown, .empty { color: var(--dsw-text-3); }
-.empty { margin: 18px 0; text-align: center; }
-
-.review:focus-visible,
-.scope:focus-visible,
 .rowTitle:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: 2px;
@@ -216,6 +154,6 @@ button.rowTitle:hover { color: var(--dsw-accent-text); }
 
 @media (max-width: 700px) {
   .page { padding-block-start: 20px; }
-  .metrics { gap: 8px; margin-block-end: 24px; }
+  .metrics { margin-block-end: 24px; }
   .toolbar { padding-inline-start: 0; }
 }

@@ -12,13 +12,14 @@
   border: 0;
   border-radius: var(--dsw-radius-8);
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
-.treeToggle { flex: 1; gap: 6px; min-height: 28px; padding: 3px 8px; overflow: hidden; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); line-height: 16px; font-weight: var(--dsw-font-weight-medium); letter-spacing: 0.02em; }
-.treeToggle > svg, .switcher > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+.treeToggle { flex: 1; gap: 6px; min-height: 28px; padding: 3px 8px; overflow: hidden; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); }
+.treeToggle > svg { flex: none; color: var(--dsw-text-3); }
+.switcher > svg { flex: none; }
 .treeToggle > span, .entry > span:not(.count), .switcherText > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry { flex: 1; gap: 7px; min-height: 28px; padding: 3px 8px; overflow: hidden; color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-regular); }
 .entry > span:not(.count):last-of-type { flex: 1; }
@@ -26,45 +27,35 @@
 .entry > svg { flex: none; }
 .trashItem { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--dsw-border-subtle); }
 .trashEntry { color: var(--dsw-text-3); }
-.count { flex: none; color: var(--dsw-alias-label-tertiary); font-size: var(--dsw-font-size-12); line-height: 16px; font-variant-numeric: tabular-nums; }
-.iconButton, .add { place-content: center; flex: none; width: 26px; height: 26px; padding: 0; color: var(--dsw-alias-label-tertiary); }
-.branch { justify-content: center; flex: none; width: 18px; height: 18px; padding: 0; color: var(--dsw-alias-label-tertiary); }
+.count { flex: none; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-variant-numeric: tabular-nums; }
+.iconButton, .add { place-content: center; flex: none; width: 26px; height: 26px; padding: 0; color: var(--dsw-text-3); }
+.branch { justify-content: center; flex: none; width: 18px; height: 18px; padding: 0; color: var(--dsw-text-3); }
 .switcher {
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   height: 32px;
-  padding: 0 6px;
-  border-radius: var(--dsw-r-8, var(--dsw-radius-8));
-  font-size: 13px;
-  font-weight: 600;
+  padding: 0 8px;
+  font-size: var(--dsw-font-size-14);
+  font-weight: var(--dsw-font-weight-medium);
   color: var(--dsw-text-1);
 }
-.switcherChevron { margin-left: auto; flex: none; color: var(--dsw-text-3); }
+/* Raised to the optical middle of the name's lower-case letters. */
+.switcherChevron { margin-left: auto; }
 .rootCrumb {
-  display: block;
   min-inline-size: 0;
-  min-block-size: 24px;
-  padding-inline: 6px;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-text-3);
-  font: inherit;
-  white-space: nowrap;
   overflow: hidden;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-regular);
   text-overflow: ellipsis;
-  cursor: pointer;
-}
-.rootCrumb:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
+  white-space: nowrap;
 }
 .switcher[data-compact] { justify-content: center; padding-inline: 0; }
 .switcherText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.switcherText strong { font-size: var(--dsw-font-size-13); line-height: 18px; font-weight: var(--dsw-font-weight-semibold); }
-.switcherText span { color: var(--dsw-alias-label-tertiary); font-size: var(--dsw-font-size-12); line-height: 16px; }
+.switcherText strong { font-weight: inherit; }
+.switcherText span { color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); }
 .switcherMenu { width: 264px; }
-.menuLabel { padding: 4px 8px; color: var(--dsw-text-3); font-size: 11px; font-weight: 500; }
+.menuLabel { padding: 4px 8px; color: var(--dsw-text-3); font-size: var(--dsw-font-size-11); font-weight: 500; }
 .menuSep { height: 1px; margin: 4px 0; background: var(--dsw-border-subtle); }
 .spaceCard {
   display: flex;
@@ -83,17 +74,16 @@
 .spaceCard:hover { background: var(--dsw-state-hover); }
 .spaceCard[data-active] { background: var(--dsw-state-selected); }
 .spaceCardBody { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.spaceCardName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dsw-text-1); }
-.spaceCardMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dsw-text-3); }
+.spaceCardName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--dsw-font-size-13); font-weight: 500; color: var(--dsw-text-1); }
+.spaceCardMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--dsw-font-size-11); color: var(--dsw-text-3); }
 .menuCheck { display: flex; flex: none; align-items: center; margin-left: auto; color: var(--dsw-text-2); }
 .sections button:focus-visible, .switcher:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }
 .entry[aria-current='page'], .switcher[aria-expanded='true'] { background: var(--dsw-specific-sidebar-nav-item-hover); color: var(--dsw-text-1); }
 @media (hover: hover) {
   .treeToggle:hover, .entry:hover, .iconButton:hover, .branch:hover, .add:hover, .switcher:hover { background: var(--dsw-specific-sidebar-nav-item-hover); }
   .treeToggle:hover, .entry:hover { color: var(--dsw-text-1); }
-  .rootCrumb:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-text-1); }
   .iconButton, .add { opacity: 0; }
   .section:hover .iconButton, .section:focus-within .iconButton { opacity: 1; }
   .item:hover .add, .item:focus-within .add { opacity: 1; }
 }
-.switcher > span:first-child { inline-size: 20px; block-size: 20px; background: var(--space-identity-fill, var(--dsw-accent)); color: var(--dsw-alias-bg-layer-1); }
+.switcher > span:first-child { inline-size: 20px; block-size: 20px; background: var(--space-identity-fill, var(--dsw-accent)); color: var(--dsw-accent-fg); }

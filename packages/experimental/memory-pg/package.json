@@ -27,6 +27,7 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@moonweaveai/orsus-experimental-memory-math": "workspace:*",
     "pg": "8.23.1"
   },
   "peerDependencies": {

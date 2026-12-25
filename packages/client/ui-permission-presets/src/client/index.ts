@@ -44,7 +44,7 @@ import {
   accessEn, accessZh, en, PERMISSION_ACCESS_NS, zh,
 } from './locales.ts'
 import {
-  displayPermissionPreset, displayPermissionPresetDescription, FULL_ACCESS_PRESET,
+  AUTO_REVIEW_PRESET, displayPermissionPreset, displayPermissionPresetDescription, FULL_ACCESS_PRESET, riskCopy,
 } from './presentation.ts'
 import { PermissionPresetSettingsController } from './settings-store.ts'
 
@@ -82,22 +82,17 @@ function optionsOf(
 ): SelectOption[] {
   return catalog.options
     .map((option) => {
-      const detail = displayPermissionPresetDescription(option.value, option.description, key => t(key))
+      const auto = option.value === AUTO_REVIEW_PRESET
+      const detail = auto ? t('auto.description')
+        : displayPermissionPresetDescription(option.value, option.description, key => t(key))
       return {
         id: option.value,
-        label: displayPermissionPreset(option.value, option.name, t),
+        label: auto ? t('auto.label') : displayPermissionPreset(option.value, option.name, t),
+        ...(auto ? { badge: t('auto.badge') } : {}),
         ...(detail !== undefined ? { detail } : {}),
         ...(option.value === currentValue ? { active: true } : {}),
-        ...(option.value === FULL_ACCESS_PRESET
-          ? {
-            confirmation: {
-              title: t('confirm.title'),
-              description: t('confirm.description'),
-              acknowledgeLabel: t('confirm.acknowledge'),
-              cancelLabel: t('confirm.cancel'),
-              confirmLabel: t('confirm.enable'),
-            },
-          }
+        ...(auto || option.value === FULL_ACCESS_PRESET
+          ? { confirmation: { ...riskCopy(option.value, t), cancelLabel: t('confirm.cancel') } }
           : {}),
       }
     })
@@ -162,13 +157,15 @@ export function apply(ctx: ClientContext): void {
     inject: injected,
   }, PermissionRow))
 
+  const selectInjected = (sessionId: SessionId): PermissionSelectInjected => ({
+    hooks: { permissionCatalog: catalog.store },
+    select: preset => submit(sessionId, preset),
+  })
   ctx.slots.inject('conversation.input.permission', () => ctx.slots.register({
-    name: 'conversation.input.permission',
-    locale: PERMISSION_ACCESS_NS,
-    inject: (sessionId: SessionId): PermissionSelectInjected => ({
-      hooks: { permissionCatalog: catalog.store },
-      select: preset => submit(sessionId, preset),
-    }),
+    name: 'conversation.input.permission', locale: PERMISSION_ACCESS_NS, inject: selectInjected,
+  }, PermissionSelect))
+  ctx.slots.inject('conversation.side.permission', () => ctx.slots.register({
+    name: 'conversation.side.permission', locale: PERMISSION_ACCESS_NS, inject: selectInjected,
   }, PermissionSelect))
 
   ctx.effect(() => command.decorate({

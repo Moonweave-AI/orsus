@@ -7,7 +7,7 @@ import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-settings/client'
 import { createShortcutsStore } from './store.ts'
-import { ShortcutReference, ShortcutsRow } from './Reference.tsx'
+import { ShortcutReference } from './Reference.tsx'
 import { en, zh } from './locales.ts'
 import { fixedCommands } from './fixed.ts'
 
@@ -39,10 +39,6 @@ export function apply(ctx: Context): void {
   }
   const injected = () => ({ platform: ctx.shortcuts.platform, runtime: ctx.shortcuts.runtime, edit, recording, describeBinding,
     hooks: { catalog: ctx.shortcuts.catalog, config: ctx.shortcuts.config, fixedCatalog: ctx.shortcuts.fixedCatalog } })
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item', id: 'shortcuts', order: 16, locale: 'shortcuts', store,
-    inject: injected,
-  }, ShortcutsRow))
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'shortcuts', order: 85, label: () => t('settings'),
     locale: 'shortcuts', store: createShortcutsStore(),

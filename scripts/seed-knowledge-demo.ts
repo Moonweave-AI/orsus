@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-non-null-assertion -- Every lookup follows the insertion of the same key. */
 /**
- * Fills an isolated DSH home with a Space, a mounted directory, docs, files, and open tabs that resemble the design lab's
+ * Fills an isolated Orsus home with a Space, a mounted directory, docs, files, and open tabs that resemble the design lab's
  * seed, so a Web Host started on that home shows the Docs and Files pages with comparable data.
  *
  * Usage: `node --import tsx/esm scripts/seed-knowledge-demo.ts --home <empty directory> --password <owner password>`
@@ -41,11 +41,12 @@ export interface DemoFile {
   readonly by?: string
 }
 
-/** Body of the Q4 launch plan: the lab page's paragraph with mentions, checklist, callout, table, and code. */
+/**
+ * Body of the Q4 launch plan: the lab page's paragraph with mentions, checklist, callout, table and code, then a
+ * paragraph below them that links the files, pages and tasks the plan refers to.
+ */
 const Q4_PLAN = [
   'v2.0 ships on December 20. This plan sets scope, cadence and who owns what: [Atlas](mention:atlas) runs engineering and [Scout](mention:scout) handles notes and feedback. The beta pass rate of 90% is the only hard gate for the launch.',
-  '',
-  'Checklist: [launch-checklist.md]({file:docs/launch-checklist.md}), the [runbook]({file:docs/runbook.md}) and the [weekly sync]({doc:sync}). Tasks [CAN-142](task:CAN-142) and [CAN-139](task:CAN-139).',
   '',
   '## Goals',
   '',
@@ -62,19 +63,30 @@ const Q4_PLAN = [
   '| --- | --- | --- | --- |',
   '| Beta freeze | Dec 9 | [Chika Komari](mention:{owner}) | 90% per user |',
   '| Release candidate | Dec 14 | [Atlas](mention:atlas) | Installer smoke passes |',
-  '| Public launch | Dec 18 | [Chika Komari](mention:{owner}) | No blocking bugs |',
-  '| Retrospective | Dec 25 | [Scout](mention:scout) | Beta and launch data |',
+  '| Public launch | Dec 20 | [Chika Komari](mention:{owner}) | No blocking bugs |',
+  '| Retrospective | Dec 27 | [Scout](mention:scout) | Beta and launch data |',
+  '',
+  '## Launch tasks',
+  '',
+  ':::linked_db {"dbId":"{id:tracker}","viewKind":"table"}',
   '',
   '## Rollback',
   '',
   'If sign-in failures rise, roll back to the last stable release first, then investigate. The command:',
   '',
   '```',
-  'dsh release rollback --to v1.9.4 --reason "login failures"',
-  'dsh release status',
+  'orsus release rollback --to v1.9.4 --reason "login failures"',
+  'orsus release status',
   '```',
   '',
+  'Checklist: [launch-checklist.md]({file:docs/launch-checklist.md}), the [runbook]({file:docs/runbook.md}) and the [weekly sync]({doc:sync}). Tasks [CAN-142](task:CAN-142) and [CAN-139](task:CAN-139).',
+  '',
+  '> [!toggle] Open questions (2)',
+  '',
 ].join('\n')
+  // The lab renders its section headings at level 1 and marks the callout as written by Scout.
+  .replace(/^## /gm, '# ')
+  .replace('> [!note] ', '> [!note@scout] ')
 
 /** Lab doc tree. */
 export const DEMO_DOCS: readonly DemoDoc[] = [
@@ -82,7 +94,7 @@ export const DEMO_DOCS: readonly DemoDoc[] = [
   { key: 'roadmap', title: 'Product roadmap', kind: 'page', parent: 'product', icon: 'map', body: '# Product roadmap\n\nSee the [README]({file:README.md}).\n' },
   { key: 'plan', title: 'Q4 launch plan', kind: 'page', parent: 'roadmap', icon: 'rocket', fav: true, body: Q4_PLAN },
   { key: 'checklist', title: 'Launch checklist', kind: 'page', parent: 'roadmap', icon: 'shield-check', body: '# Launch checklist\n\nSee [the file]({file:docs/launch-checklist.md}) and the [plan]({doc:plan}).\n' },
-  { key: 'tracker', title: 'Release tracker', kind: 'db', parent: 'product', icon: 'table-2', fav: true },
+  { key: 'tracker', title: 'Release tracker', kind: 'db', parent: 'product', icon: 'table-2', fav: true, body: 'One row per release item: who owns it, when it lands, what blocks it. Members and agents can create, edit and delete rows.' },
   { key: 'notes', title: 'Meeting notes', kind: 'page', parent: 'product', icon: 'notebook-pen' },
   { key: 'sync', title: 'Weekly sync · Nov 30', kind: 'page', parent: 'notes', icon: 'scroll-text', body: '# Weekly sync\n\nFollow-up on [the plan]({doc:plan}).\n' },
   { key: 'eng', title: 'Engineering', kind: 'folder', parent: null },
@@ -107,10 +119,11 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { path: 'meeting-notes.txt', body: 'Weekly sync\n- Atlas finished the export fix\n- Yuki to review the onboarding flow\n', ageDays: 12, by: 'scout' },
   { path: 'docs/launch-checklist.md', body: README_BODY, ageDays: 3 },
   { path: 'docs/runbook.md', body: '# Runbook\n\n## Rollback\n\n1. Pause the rollout\n2. Restore the last snapshot\n', ageDays: 8, by: 'atlas' },
+  { path: 'docs/年度复盘报告-最终版-v3-请勿删除-评审后修改-财务与工程联合会议纪要 🚀.md', body: '# 年度复盘\n\n- 目标达成率 92%\n- 风险：沙箱评审延期\n', ageDays: 5 },
   { path: 'design/onboarding-mock.png', body: 'PNG placeholder', ageDays: 1 },
   { path: 'design/logo.png', body: 'PNG placeholder', ageDays: 20 },
   { path: 'src/index.ts', body: "export const version = '2.0.0'\n", ageDays: 9 },
-  { path: 'src/auth/login.ts', body: "import { session } from '../session'\n\n/** Signs the user in and returns the session token. */\nexport async function login(email: string, password: string) {\n  const res = await session.create({ email, password })\n  return res.token\n}\n", ageDays: 4 },
+  { path: 'src/auth/login.ts', body: "import { session } from '../session';\n\n/** Signs the user in and returns the session token. */\nexport async function login(email: string, password: string) {\n  const res = await session.create({ email, password });\n  return res.token;\n}\n", ageDays: 4 },
   { path: 'archive/q3-report.csv', body: 'month,revenue,cost\nJul,96,70\nAug,101,72\nSep,112,78\n', ageDays: 60 },
 ]
 
@@ -119,8 +132,9 @@ const AGENTS = ['scout', 'atlas'] as const
 
 function applyLinks(body: string, files: ReadonlyMap<string, string>, docs: ReadonlyMap<string, string>, owner: string): string {
   return body
-    .replace(/\{file:([^}]+)\}/g, (_, path: string) => `dsh-file:${files.get(path)!}`)
+    .replace(/\{file:([^}]+)\}/g, (_, path: string) => `orsus://file/${files.get(path)!}`)
     .replace(/\{doc:([^}]+)\}/g, (_, key: string) => `page:${docs.get(key)!}`)
+    .replace(/\{id:([^}]+)\}/g, (_, key: string) => docs.get(key)!)
     .replace(/\{owner\}/g, owner)
 }
 

@@ -1,7 +1,7 @@
 /** Inline physical-key recording and revision-aware command editing. */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { ShortcutKeys, focusWithoutRing, observeComposition } from '@moonweaveai/orsus-client-ui-primitives'
+import { ShortcutKeys, focusWithoutRing, observeComposition, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ShortcutBinding, ShortcutCommandId, ShortcutEdit, ShortcutRevision } from '@moonweaveai/orsus-client-shortcuts/protocol'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -165,34 +165,34 @@ EditorProps) {
   }, [nativeReady])
   const readonly = busy || stale || config.status !== 'ready'
   const review = stale && <div className={css.review}>
-    <span>{t('stale')}</span><button type="button" className={css.inlineAction} disabled={busy}
-      onClick={() => { setRevision(config.revision); setMessage(''); setReplacement(null) }}>{t('review')}</button>
+    <span>{t('stale')}</span><Button size="xs" className={css.inlineAction} disabled={busy}
+      onClick={() => { setRevision(config.revision); setMessage(''); setReplacement(null) }}>{t('review')}</Button>
   </div>
   return <div className={css.inlineEditor} role="group" aria-label={target.label} data-shortcut-modal="shortcut-edit" aria-busy={busy}>
     <div className={css.inlineControls}>
-      <button type="button" className={css.inlineAction} disabled={readonly} onClick={() => { void save({ type: 'reset', id: target.id }) }}>{t('reset')}</button>
-      {target.binding !== null && <button type="button" className={css.inlineAction} disabled={readonly}
-        onClick={() => { void save({ type: 'set', id: target.id, binding: null }) }}>{t('clear')}</button>}
-      <button ref={recorder} type="button" className={clsx(css.recorder, message && css.invalid)} disabled={!nativeReady} aria-disabled={busy || !nativeReady}
+      <Button size="xs" className={css.inlineAction} disabled={readonly} onClick={() => { void save({ type: 'reset', id: target.id }) }}>{t('reset')}</Button>
+      {target.binding !== null && <Button size="xs" className={css.inlineAction} disabled={readonly}
+        onClick={() => { void save({ type: 'set', id: target.id, binding: null }) }}>{t('clear')}</Button>}
+      <Button ref={recorder} variant="secondary" size="xs" className={clsx(css.recorder, message && css.invalid)} disabled={!nativeReady} aria-disabled={busy || !nativeReady}
         onBlur={() => { restart.current() }}
         aria-label={t('record')} aria-invalid={message !== ''} aria-describedby={descriptionId}
         onClick={() => { if (!writing.current) { restart.current(); setCaptured(false); setMessage(''); setRetry(null); setReplacement(null) } }}>
         {captured && message === '' ? <ShortcutKeys keys={describeBinding(candidate).keys} className={css.recorded} /> : t('record')}
-      </button>
+      </Button>
     </div>
     {(replacement === null || stale) && <span id={descriptionId} className={css.srOnly}>{message || (desktopChords ? '' : t(runtime === 'web'
       ? platform === 'windows' ? 'windows-web-help' : platform === 'macos' ? 'macos-web-help' : 'web-help' : 'record-help'))}</span>}
     {review}
     {replacement !== null && !stale && <div className={css.replacement}>
       <span id={descriptionId}>{message}</span>
-      <button type="button" className={css.inlineAction} disabled={readonly} onClick={() => {
+      <Button size="xs" className={css.inlineAction} disabled={readonly} onClick={() => {
         setReplacement(null); setMessage(''); setCaptured(false); recorder.current?.focus()
-      }}>{t('cancel')}</button>
-      <button type="button" className={css.inlineAction} disabled={readonly} onClick={() => {
+      }}>{t('cancel')}</Button>
+      <Button size="xs" className={css.inlineAction} disabled={readonly} onClick={() => {
         void save({ type: 'replace', id: target.id, ...replacement })
-      }}>{t('replace-shortcut')}</button>
+      }}>{t('replace-shortcut')}</Button>
     </div>}
-    {retry !== null && !stale && <button type="button" className={css.inlineAction} disabled={readonly}
-      onClick={() => { capture(retry, target.id) }}>{t('retry-save')}</button>}
+    {retry !== null && !stale && <Button size="xs" className={css.inlineAction} disabled={readonly}
+      onClick={() => { capture(retry, target.id) }}>{t('retry-save')}</Button>}
   </div>
 }

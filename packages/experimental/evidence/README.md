@@ -149,6 +149,7 @@ When a service a source needs is not mounted, the call fails with `EVIDENCE_VERI
 | [`src/verify-routine.ts`](src/verify-routine.ts), [`src/redact.ts`](src/redact.ts) | Source checks and verdict, command redaction |
 | [`src/tools.ts`](src/tools.ts), [`src/tool-plugin.ts`](src/tool-plugin.ts), [`src/presentation.ts`](src/presentation.ts) | The four tools, their registration and actor, and their UI presentation |
 | [`src/claim-reports.ts`](src/claim-reports.ts) | `ctx.claimReports` for the `present` tool |
+| [`src/read-only-http.ts`](src/read-only-http.ts) | `ReadOnlyHttpClient`, the read-only HTTP client with size limits, rate limits, and retries that the finance and science connectors share |
 
 </details>
 

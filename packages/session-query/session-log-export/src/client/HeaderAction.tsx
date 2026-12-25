@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import {
   Button, IconDownloadOutlineRegular, IconEllipsisOutlineRegular, IconPaperPlaneOutlineRegular, Menu, MenuItemButton,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -15,8 +16,10 @@ import css from './HeaderAction.module.css'
 export interface SessionLogDownloadHeaderInjected extends SessionLogDownloadDialogInjected {
   hooks: SessionLogDownloadDialogInjected['hooks'] & {
     feedbackAvailable: ObservableSnapshot<boolean>
-    /** True while `conversation.session.header.menu.item` hosts these rows inside the consolidated Session menu. */
+    /** True while `sidebar.workspaces.session.menu.item` hosts these rows inside each Session row's menu. */
     mergedInMenu: ObservableSnapshot<boolean>
+    /** True while `shell.overlay` mounts the shared root export dialog. */
+    overlayMounted: ObservableSnapshot<boolean>
   }
   /**
    * Open the existing Session feedback draft without recording feedback; no-op after the feedback plugin unloads.
@@ -28,7 +31,7 @@ export interface SessionLogDownloadHeaderInjected extends SessionLogDownloadDial
 /** Session download props plus the optional feedback action. */
 export type SessionLogDownloadHeaderProps = SessionLogDownloadDialogProps & InjectFace<SessionLogDownloadHeaderInjected>
 
-/** Injection face for the consolidated Conversation header Session menu items. */
+/** Injection face for the Session row menu items. */
 export interface SessionLogDownloadMenuItemInjected {
   hooks: {
     sessionLogDownload: ObservableSnapshot<SessionLogDownloadState>
@@ -40,14 +43,14 @@ export interface SessionLogDownloadMenuItemInjected {
   openFeedback: (sessionId: SessionId) => void
 }
 
-/** Props for {@link SessionLogDownloadMenuItems} inside the consolidated Conversation header menu. */
+/** Props for {@link SessionLogDownloadMenuItems} inside a Session row's menu. */
 export type SessionLogDownloadMenuItemsProps =
-  PropsRuntime<'conversation.session.header.menu.item'>
+  PropsRuntime<'sidebar.workspaces.session.menu.item'>
   & PropsLocale<'session-log-download'>
   & InjectFace<SessionLogDownloadMenuItemInjected>
 
 /**
- * Render Download and optional Feedback rows inside the consolidated Session header menu.
+ * Render Download and optional Feedback rows inside a Session row's menu.
  * @param props - Session runtime, menu open-state hook, download controller, and localized copy.
  * @returns menu items that dismiss the host menu and run export or feedback actions.
  */
@@ -95,19 +98,23 @@ export function SessionLogDownloadMenuItems({
 
 /**
  * Render the Session Header menu with download and optional feedback actions,
- * or only the download dialog when the consolidated Session header menu hosts the menu items.
+ * or only the download dialog when the Session row menu hosts the menu items.
  * @param props - Session runtime, download controller, consolidation state, and localized copy.
- * @returns the persistent Header action (standalone) and Session-scoped dialog.
+ * @returns the persistent Header action (standalone) and Session-scoped dialog when no root overlay hosts it.
  */
 export function SessionLogDownloadHeaderAction(props: SessionLogDownloadHeaderProps): ReactNode {
-  const { sessionId, useSessionLogDownload, useFeedbackAvailable, useMergedInMenu, request, openFeedback, t } = props
+  const {
+    sessionId, useSessionLogDownload, useFeedbackAvailable, useMergedInMenu,
+    useOverlayMounted, request, openFeedback, t,
+  } = props
   const mergedInMenu = useMergedInMenu(value => value)
+  const overlayMounted = useOverlayMounted(value => value)
   const feedbackAvailable = useFeedbackAvailable(value => value)
   const entry = useSessionLogDownload(state => state.bySession[String(sessionId)])
   const busy = entry?.status === 'downloading'
   const [open, setOpen] = useState(false)
 
-  if (mergedInMenu) return <SessionLogDownloadDialog {...props} />
+  if (mergedInMenu) return overlayMounted ? null : <SessionLogDownloadDialog {...props} />
 
   return (
     <>
@@ -139,7 +146,7 @@ export function SessionLogDownloadHeaderAction(props: SessionLogDownloadHeaderPr
           </Button>
         )}
       />
-      <SessionLogDownloadDialog {...props} />
+      {!overlayMounted && <SessionLogDownloadDialog {...props} />}
     </>
   )
 }

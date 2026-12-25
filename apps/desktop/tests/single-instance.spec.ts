@@ -30,7 +30,7 @@ describe('desktop single-instance ownership', () => {
     expect(focus).toHaveBeenCalledExactlyOnceWith(['orsus', 'orsus://auth/callback?code=abc&state=xyz'])
     expect(extractDeepLinkUrl(['orsus', '--flag', 'orsus://auth/callback?code=abc&state=xyz'])).toBe('orsus://auth/callback?code=abc&state=xyz')
     expect(extractDeepLinkUrl(['orsus', 'orsus://open'])).toBe('orsus://open')
-    expect(extractDeepLinkUrl(['orsus', 'orsus://open'])).toBe('orsus://open')
+    expect(extractDeepLinkUrl(['orsus', 'dsh://open'])).toBe('dsh://open')
     expect(extractDeepLinkUrl(['orsus', '--version'])).toBeUndefined()
   })
 })

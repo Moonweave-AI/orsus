@@ -354,6 +354,12 @@ export interface EnvironmentService {
    */
   resolve(request: EnvironmentRequest, signal?: AbortSignal): Promise<EnvironmentSpec>
   /**
+   * Replace the idle suspend timeout that `resolve()` fills in when a request names none. Existing records keep theirs.
+   * @param minutes - whole minutes, at least 1.
+   * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the value is not a whole number of minutes a timer can hold.
+   */
+  setIdleSuspendDefault(minutes: number): void
+  /**
    * Provision a new environment record and allocate its instance on the resolved provider.
    * Transitions `'provisioning'` to `'stopped'` on success, or `'failed'` if creation fails.
    * @param spec - fully specified spec returned by {@link resolve}.

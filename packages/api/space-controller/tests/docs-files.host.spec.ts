@@ -164,6 +164,8 @@ it('runs access requests, templates and block authors through the Remotes', asyn
   const asked = await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'read', note: 'please' })
   expect(JSON.stringify(asked)).not.toContain('Plan')
   expect((controller.listAccessRequests({ spaceId: created.id, actorId: 'alice' })).requests[0]).toMatchObject({ pageTitle: 'Plan', note: 'please' })
+  expect(controller.accessState({ spaceId: created.id, kind: 'page', pageId: page.page.id, actorId: 'bob' }))
+    .toEqual({ viewOnly: true, pending: true })
   const withdrawn = await controller.withdrawAccessRequest({ requestId: asked.request.id, actorId: 'bob' })
   expect(withdrawn.request.state).toBe('withdrawn')
   const again = await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'comment' })
@@ -172,6 +174,8 @@ it('runs access requests, templates and block authors through the Remotes', asyn
   const decidedAt = await controller.decideAccessRequest({ requestId: (await controller.requestPageAccess({ spaceId: created.id, pageId: page.page.id, actorId: 'bob', level: 'write' })).request.id,
     actorId: 'alice', decision: 'denied' })
   expect(decidedAt.request.state).toBe('denied')
+  const sessionAsk = await controller.requestPageAccess({ spaceId: created.id, kind: 'page', pageId: page.page.id, actorId: 'bob', level: 'write' })
+  expect(sessionAsk.request.kind).toBe('page')
   const edited = await space.editBlocks(page.page.id, space.getPage(page.page.id)!.headRevisionId, [{ id: 'p', type: 'paragraph', text: 'hello' }], 'alice')
   expect(edited.blocks).toHaveLength(1)
   expect((controller.pageBlockAuthors({ pageId: page.page.id, actorId: 'alice' })).authors).toEqual([{ blockId: 'p', authorId: 'alice', revisionId: edited.id }])

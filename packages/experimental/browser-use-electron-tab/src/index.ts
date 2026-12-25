@@ -58,11 +58,11 @@ export type {
   NavigationPolicyDecision,
   SitePolicy,
 } from './policy.ts'
-export { CdpTabScope, cookieDomainMatchesHost, parseCdpMessage } from './cdp-scope.ts'
+export { parseCdpMessage, type CdpMessage } from '@moonweaveai/orsus-experimental-browser-use-runtime'
+export { CdpTabScope, cookieDomainMatchesHost } from './cdp-scope.ts'
 export type {
   BridgeCdpEvent,
   BridgeCommandOutcome,
-  CdpMessage,
   CdpTabScopeOptions,
   ScopedTabTargetInfo,
   TabClientDecision,

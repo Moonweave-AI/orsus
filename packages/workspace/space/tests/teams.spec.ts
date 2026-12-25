@@ -93,6 +93,39 @@ it('omits the prior execution stage from cancelled history and from work reopene
   expect(row()).toMatchObject({ status: 'queued', group: 'notStarted', stage: null, attentionAt: null })
 })
 
+it('withholds what an activity row quotes while a registered rule says so', async () => {
+  const { ctx, registry } = await open(new MemoryMediaPool())
+  const space = await registry.createSpace('Quotes')
+  const record = async (id: string, extra: object) => {
+    await registry.recordActivity({ spaceId: space.id, actorId: 'owner', action: 'send', pageId: null, detail: '',
+      ...extra, entity: { kind: 'message', id, label: `Label ${id}` } })
+  }
+  await record('excerpt', { text: { key: 'act.sent', params: { to: 'Team', excerpt: 'Private words' } } })
+  await record('plain', { text: { key: 'act.sent', params: { to: 'Team' } } })
+  await record('silent', {})
+  const rows = () => new Map(registry.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 10, cursor: null }).items
+    .flatMap(item => item.entity === undefined ? [] : [[item.entity.id, { entity: item.entity, text: item.text }] as const]))
+  const quoted = rows()
+  expect(quoted.get('excerpt')).toEqual({ entity: { kind: 'message', id: 'excerpt', label: 'Label excerpt' },
+    text: { key: 'act.sent', params: { to: 'Team', excerpt: 'Private words' } } })
+
+  const asked: unknown[] = []
+  const release = registry.registerActivityQuoteRule((entity, viewer) => { asked.push([entity.id, viewer]); return true })
+  const withheld = rows()
+  expect(asked).toContainEqual(['excerpt', { spaceId: space.id, actorId: 'owner' }])
+  expect(withheld.get('excerpt')).toEqual({ entity: { kind: 'message', id: 'excerpt' },
+    text: { key: 'act.sent', params: { to: 'Team', excerpt: '' } } })
+  expect(withheld.get('plain')).toEqual({ entity: { kind: 'message', id: 'plain' }, text: { key: 'act.sent', params: { to: 'Team' } } })
+  expect(withheld.get('silent')).toEqual({ entity: { kind: 'message', id: 'silent' }, text: undefined })
+
+  release()
+  expect(rows()).toEqual(quoted)
+  const logged = vi.spyOn(ctx.logger, 'error')
+  registry.registerActivityQuoteRule(() => { throw new Error('fixture rule failure') })
+  expect(rows().get('excerpt')?.entity).toEqual({ kind: 'message', id: 'excerpt' })
+  expect(logged).toHaveBeenCalledWith('An activity quote rule failed; the quote is withheld.', expect.any(Error))
+})
+
 it('filters private activity before paging over mounted-file and page targets', async () => {
   const pool = new MemoryMediaPool()
   const { ctx, registry } = await open(pool)

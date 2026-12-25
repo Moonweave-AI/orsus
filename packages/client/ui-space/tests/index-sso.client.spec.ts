@@ -39,7 +39,7 @@ function respond(handler: (action: string) => unknown): void {
 
 function returning(spaceId: string): void {
   const previous = window.location.href
-  window.sessionStorage.setItem('dsh.space.sso.pending', JSON.stringify({ spaceId, verifier: 'v'.repeat(43) }))
+  window.sessionStorage.setItem('orsus.space.sso.pending', JSON.stringify({ spaceId, verifier: 'v'.repeat(43) }))
   window.history.replaceState(null, '', `/?spaceSaml=${'s'.repeat(43)}`)
   onTestFinished(() => { window.history.replaceState(null, '', previous); window.sessionStorage.clear() })
 }

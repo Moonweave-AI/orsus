@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-member-preferences` stores one preference record per member key in the `member_preferences` storage domain. Every write carries the revision the caller read; a stale revision fails with `conflict` so the page re-reads instead of overwriting. Changes emit `member-preferences/changed`.
+`orsus-member-preferences` stores one preference record per member key in the `member_preferences` storage domain. Every write carries the revision the caller read; a stale revision fails with `conflict` so the page re-reads instead of overwriting. Changes emit `member-preferences/changed`.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with `get`, `update`, `reset`, `saveTheme`, and `deleteTheme`. A member holds at most 50 custom themes with unique names. The Host owner Peer reaches it through the `memberPreferences` Remote in `dsh-api-settings-controller`; `isQuietNow` evaluates the quiet-hours window, which wraps past midnight when the end is before the start. The `home` field holds the Home section order, the hidden section ids, and the member's last Home visit. A list in a patch replaces the stored list, an empty list restores the page default, a row stored before the field existed reads as the defaults, and `reset` leaves the field unchanged. The profile also holds the sidebar Favorites and Recent lists as `places` (at most 12 pinned and 8 recent entries, each a panel id and label); `update` replaces one list at a time, and a record stored before `places` existed reads as empty lists.
+Mount the plugin after `storageDomain`. It provides `ctx.memberPreferences` with `get`, `update`, `reset`, `saveTheme`, and `deleteTheme`. A member holds at most 50 custom themes with unique names. A member who has stored nothing reads the built-in defaults, or the appearance a plugin supplies through `registerStartingAppearance` (`ui-theme` supplies its Host-wide settings); the first write stores those values, and `reset` returns to the built-in appearance. The Host owner Peer reaches it through the `memberPreferences` Remote in `orsus-api-settings-controller`; `isQuietNow` evaluates the quiet-hours window, which wraps past midnight when the end is before the start. The `home` field holds the Home section order, the hidden section ids, and the member's last Home visit. A list in a patch replaces the stored list, an empty list restores the page default, a row stored before the field existed reads as the defaults, and `reset` leaves the field unchanged. The profile also holds the sidebar Favorites and Recent lists as `places` (at most 12 pinned and 8 recent entries, each a panel id and label); `update` replaces one list at a time, and a record stored before `places` existed reads as empty lists.
 
 The `@moonweaveai/orsus-member-preferences/member-identity` subpath exports the helpers Host consumers share to resolve the member behind a request: `activeAccountReader` and `extractActiveUserId` read the optional `orsusAccount` service, `observeActiveAccountUserId` follows `orsus-account/identity-changed` events and late account mounts, and `resolveVerifiedSpaceMemberId` reads the optional `verifiedSpaceMember` lookup.
 

@@ -48,9 +48,8 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(list?.get('overflow-y')).toBeUndefined()
   })
 
-  it('keeps the shell trailing inset without reserving another scrollbar', () => {
-    expect(root?.get('--dsw-session-list-edge-inset')).toBe('var(--dsw-sidebar-inline-padding)')
-    expect(root?.get('padding-right')).toBe('var(--dsw-session-list-edge-inset)')
+  it('adds no inset or scrollbar of its own inside the shell scrollport', () => {
+    expect(root?.get('padding-right')).toBeUndefined()
     expect(listArea?.get('margin-left')).toBe('0')
     expect(listArea?.get('padding-left')).toBe('0')
     expect(listArea?.get('margin-right')).toBe('0')
@@ -62,31 +61,25 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(declarations('.list::-webkit-scrollbar')).toBeUndefined()
   })
 
-  it('uses the compact Work section header aligned to the 8px left guide and truncating on the right', () => {
+  it('uses the compact section header whose arrangement label keeps its text on one line', () => {
     const header = declarations('.sectionHeader')
     const label = declarations('.sectionLabel')
     expect(list?.get('scrollbar-gutter')).toBeUndefined()
-    expect(header?.get('height')).toBe('26px')
-    expect(header?.get('font-size')).toBe('12px')
+    expect(header?.get('height')).toBe('39px')
+    expect(header?.get('font-size')).toBe('var(--dsw-font-size-12)')
     expect(header?.get('justify-content')).toBe('flex-start')
     expect(header?.get('padding')).toBe('0 4px 0 8px')
     expect(header?.get('min-width')).toBe('0')
     expect(header?.get('width')).toBe('100%')
     expect(header?.get('box-sizing')).toBe('border-box')
-    expect(label?.get('flex')).toBe('0 1 auto')
-    expect(label?.get('max-width')).toBe('none')
-    expect(label?.get('min-width')).toBe('0')
-    expect(label?.get('overflow')).toBe('hidden')
-    expect(label?.get('text-overflow')).toBe('ellipsis')
+    expect(label?.get('flex')).toBe('none')
     expect(label?.get('white-space')).toBe('nowrap')
-    expect(label?.get('text-align')).toBe('left')
   })
 
-  it('keeps 2px between rows and 4px between workspace groups', () => {
-    expect(declarations('.flatList > * + *')?.get('margin-top')).toBe('2px')
-    expect(declarations(".searchTree > [role='treeitem'] + [role='treeitem']")?.get('margin-top')).toBe('2px')
-    expect(declarations('.groupSection > * + *')?.get('margin-top')).toBe('2px')
-    expect(declarations('.groupSection + .groupSection')?.get('margin-top')).toBe('4px')
+  it('hangs rows from the group branch and separates workspace groups by 4px', () => {
+    expect(declarations('.branch')?.get('margin-inline-start')).toBe('11px')
+    expect(declarations('.branch')?.get('padding-inline-start')).toBe('8px')
+    expect(declarations('.groupSection')?.get('margin-bottom')).toBe('4px')
   })
 
   it('draws drag targets as a leading chevron joined to the insertion line', () => {
@@ -112,17 +105,18 @@ describe('WorkspaceBrowser.module.css list', () => {
   it('keeps the overflow control, search field, and row heights', () => {
     expect(declarations('.sessionOverflowButton')?.get('height')).toBe('28px')
     expect(declarations('.searchExpanded')?.get('height')).toBe('30px')
-    expect(rowDeclarations('.projectRow')?.get('height')).toBe('26px')
-    expect(rowDeclarations('.sessionRow')?.get('height')).toBe('30px')
+    expect(rowDeclarations('.projectRow')?.get('height')).toBe('var(--dsw-control-h-sm)')
+    expect(rowDeclarations('.sessionRow')?.get('height')).toBe('var(--dsw-control-h-sm)')
+    expect(declarations('.branchAction')?.get('height')).toBe('var(--dsw-control-h-sm)')
     // One leading status cell for every session row, grouped or flat: the cell
     // hosts either the row's status dot or the leading seat, and it reserves its
-    // own box, so the title's one shared margin below needs no per-view override.
-    expect(rowDeclarations('.slot')?.get('width')).toBe('16px')
+    // own box, so the row's one gap separates it from the title in every view.
+    expect(rowDeclarations('.slot')?.get('width')).toBe('12px')
     expect(rowDeclarations('.slot')?.get('height')).toBe('20px')
-    expect(rowDeclarations('.sessionRow .title')?.get('margin')).toBe('0 6px 0 4px')
+    expect(rowDeclarations('.sessionRow > .rowMain')?.get('gap')).toBe('8px')
     expect(rowDeclarations('.searchResultRow')?.get('min-height')).toBe('48px')
     expect(rowDeclarations('.sessionRow.selected')?.get('background'))
-      .toBe('var(--dsw-alias-interactive-bg-hover)')
+      .toBe('var(--dsw-state-selected)')
   })
 
   it('marquees a clipped session title on row hover', () => {
@@ -130,8 +124,8 @@ describe('WorkspaceBrowser.module.css list', () => {
     // declares no scroll-behavior; the stylesheet keeps the hovered cell
     // unclipped and fades whichever edges cut text mid-travel, on the title
     // span itself so the status slot beside it keeps its full color.
-    expect(rowDeclarations('.sessionRow .title')?.get('flex')).toBe('1')
-    expect(rowDeclarations('.sessionRow .title')?.get('scroll-behavior')).toBeUndefined()
+    expect(rowDeclarations('.title')?.get('min-width')).toBe('0')
+    expect(rowDeclarations('.title')?.get('scroll-behavior')).toBeUndefined()
     expect(rowDeclarations('.sessionRow:hover .title')?.get('text-overflow')).toBe('clip')
     expect(rowDeclarations('.sessionRow .title[data-scrolled]')?.get('mask-image'))
       .toBe('linear-gradient(to right, transparent, #000 12px)')
@@ -139,6 +133,13 @@ describe('WorkspaceBrowser.module.css list', () => {
       .toBe('linear-gradient(to left, transparent, #000 12px)')
     expect(rowDeclarations('.sessionRow .title[data-scrolled][data-clipped]')?.get('mask-image'))
       .toBe('linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent)')
+  })
+
+  it('keeps row actions in layout and hides them by opacity on fine pointers only', () => {
+    expect(rowDeclarations('.rowActions')?.get('display')).toBe('inline-flex')
+    expect(rowDeclarations('.rowActions')?.get('margin-inline-start')).toBe('auto')
+    const media = rowsCss.slice(rowsCss.indexOf('@media (hover: hover) and (pointer: fine)'))
+    expect(media).toMatch(/\.sessionRow:not\(:hover, :focus-within, \.menuOpen\) > \.rowActions,[^{]*\{\s*opacity: 0;/)
   })
 
   it('pins both rail controls to the shared left anchor during the column slide', () => {

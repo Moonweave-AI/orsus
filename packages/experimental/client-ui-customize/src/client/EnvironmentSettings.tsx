@@ -4,9 +4,10 @@ import { Dialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { AutonomyRow, SettingsModel } from './settings-controller.ts'
 import type { EnvironmentMode, EnvironmentPosture, EnvironmentSection } from './types.ts'
+import { AgentSettingItem } from './AgentSettingItem.tsx'
 import css from './Settings.module.css'
 
-const { Badge, Field, Input, PersonAvatar, Segmented, SelectMenu, SettingCard, SettingItem, SettingSection } = kit
+const { Badge, Field, Input, Segmented, SelectMenu, SettingCard, SettingSection } = kit
 
 const MODE_KEYS: Readonly<Record<EnvironmentMode | 'none', CustomizeKey>> = {
   none: 'environmentModeNone',
@@ -86,7 +87,7 @@ function DetailsDialog({ t, agent, onClose, onSave }: {
   const [destroy, setDestroy] = useState(text(request?.destroyAfterDays))
   const save = (): void => { onSave(sectionFromForm(mode, { provider, image, cpus, memoryMiB, gpus, idle, destroy, posture })) }
   return (
-    <Dialog title={t('environmentDetailsTitle', { name: agent.name })} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={save}
+    <Dialog soft title={t('environmentDetailsTitle', { name: agent.name })} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={save}
       footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" onClick={save}>{t('environmentRequestChange')}</Button></>}>
       <div className={css.form}>
         <p className={css.muted}>{t('environmentApprovalHint')}</p>
@@ -99,7 +100,7 @@ function DetailsDialog({ t, agent, onClose, onSave }: {
         <Field label={t('environmentMemory')}><Input inputMode="numeric" value={memoryMiB} onChange={(event) => { setMemoryMiB(event.target.value) }} /></Field>
         <Field label={t('environmentGpus')}><Input inputMode="numeric" value={gpus} onChange={(event) => { setGpus(event.target.value) }} /></Field>
         <Field label={t('environmentNetwork')}>
-          <Segmented variant="light" aria-label={t('environmentNetwork')} value={posture === '' ? 'balanced' : posture} onChange={setPosture}
+          <Segmented aria-label={t('environmentNetwork')} value={posture === '' ? 'balanced' : posture} onChange={setPosture}
             items={POSTURES.map(item => ({ id: item, label: t(POSTURE_KEYS[item]) }))} />
         </Field>
         <Field label={t('environmentIdleSuspend')}><Input inputMode="numeric" value={idle} onChange={(event) => { setIdle(event.target.value) }} /></Field>
@@ -124,21 +125,16 @@ export function EnvironmentSettingsSection({ t, model, onChange }: EnvironmentSe
     <>
       <SettingSection title={t('environmentTitle')} description={t('environmentDescription')}>
         {readOnly && <p className={css.note} role="status">{t('environmentReadOnlyHint')}</p>}
-        <SettingCard>
+        <SettingCard className={css.flat}>
           {model.agents.map(agent => (
-            <SettingItem
+            <AgentSettingItem
               key={agent.id}
-              label={(
-                <span className={css.leadLabel}>
-                  <PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={24} />
-                  <span>{agent.name}</span>
-                </span>
-              )}
+              agent={agent}
               control={readOnly
-                ? <Badge v="outline">{t(MODE_KEYS[agent.environment?.mode ?? 'none'])}</Badge>
+                ? <Badge>{t(MODE_KEYS[agent.environment?.mode ?? 'none'])}</Badge>
                 : (
                   <>
-                    {agent.environment !== undefined && <Button size="xs" variant="ghost" onClick={() => { setDetailsFor(agent.id) }}>{t('environmentDetails')}</Button>}
+                    {agent.environment !== undefined && <Button size="md" variant="ghost" onClick={() => { setDetailsFor(agent.id) }}>{t('environmentDetails')}</Button>}
                     <SelectMenu
                       ariaLabel={t('environmentFor', { name: agent.name })}
                       value={agent.environment?.mode ?? 'none'}

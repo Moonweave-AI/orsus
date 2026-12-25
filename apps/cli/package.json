@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus",
-  "description": "dsh CLI: profile launch, plugin management, and configuration inspection",
+  "description": "orsus CLI: profile launch, plugin management, and configuration inspection",
   "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
@@ -38,7 +38,6 @@
     "@moonweaveai/orsus-compaction-basic": "workspace:*",
     "@moonweaveai/orsus-compaction-tool-result-pruner": "workspace:*",
     "@moonweaveai/orsus-cordis-client-runner": "workspace:*",
-    "@moonweaveai/orsus-experimental-agent-team-profile": "workspace:*",
     "@moonweaveai/orsus-experimental-inspector-profile": "workspace:*",
     "@moonweaveai/orsus-experimental-messages-profile": "workspace:*",
     "@moonweaveai/orsus-experimental-org-system-profile": "workspace:*",
@@ -99,15 +98,13 @@
     "@moonweaveai/orsus-atomic-write": "workspace:*",
     "@moonweaveai/orsus-agent-preset": "workspace:*",
     "@moonweaveai/orsus-experimental-voice-input-bundle": "workspace:*",
-    "@moonweaveai/orsus-experimental-auto-review": "workspace:*",
     "@moonweaveai/orsus-experimental-cot-translation-bundle": "workspace:*",
     "@moonweaveai/orsus-experimental-badge-skill-bundle": "workspace:*",
     "@moonweaveai/orsus-experimental-ralph-bundle": "workspace:*",
     "@moonweaveai/orsus-experimental-session-titles-bundle": "workspace:*",
     "@moonweaveai/orsus-experimental-terminal-bundle": "workspace:*",
     "@moonweaveai/orsus-experimental-session-search": "workspace:*",
-    "@moonweaveai/orsus-experimental-tool-worktree": "workspace:*",
-    "@moonweaveai/orsus-experimental-plugin-market-bundle": "workspace:*"
+    "@moonweaveai/orsus-experimental-tool-worktree": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/orsus-skill-badge": "workspace:*",

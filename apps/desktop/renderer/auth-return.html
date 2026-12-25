@@ -8,27 +8,34 @@
   <style nonce="{{nonce}}">
     :root {
       color-scheme: light dark;
-      --page: #fafafa;
-      --ink: #1c1b20;
-      --secondary: #605f68;
-      --muted: #71707b;
-      --check: #16845a;
-      --warning: #bf4b41;
-      --halo: #eeeafa;
-      --focus: #875ed0;
-      font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --page: #ffffff;
+      --raised: #f9fafc;
+      --ink: #222227;
+      --secondary: #47484d;
+      --muted: #5c5d62;
+      --border: rgb(34 34 39 / 9%);
+      --hover: rgb(34 34 39 / 5%);
+      --accent: #5b66d6;
+      --accent-hover: #5059c8;
+      --accent-fg: #ffffff;
+      --check: #2e985e;
+      --warning: #de5753;
+      --focus: color-mix(in srgb, var(--accent) 70%, transparent);
+      font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       -webkit-font-smoothing: antialiased;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --page: #121214;
-        --ink: #f7f6f4;
-        --secondary: #bab9c3;
-        --muted: #a2a1ab;
-        --check: #207c59;
-        --warning: #be453c;
-        --halo: #262232;
-        --focus: #c3a8fa;
+        --page: #131316;
+        --raised: #222227;
+        --ink: #f2f2f6;
+        --secondary: #b9b9bd;
+        --muted: #9c9da1;
+        --border: rgb(242 242 246 / 8%);
+        --hover: rgb(242 242 246 / 6%);
+        --check: #54b97d;
+        --warning: #f37f77;
+        --focus: color-mix(in srgb, #94a4f8 70%, transparent);
       }
     }
     * { box-sizing: border-box; }
@@ -43,14 +50,14 @@
       color: var(--ink);
     }
     main { width: min(100%, 400px); text-align: center; overflow-wrap: anywhere; }
-    .brand { margin: 0 0 22px; font-size: 18px; letter-spacing: -.035em; font-weight: 500; }
+    .brand { margin: 0 0 24px; font-size: 16px; letter-spacing: -.014em; font-weight: 600; }
     .brand-mark { display: block; width: 64px; height: 64px; margin: 0 auto 10px; position: relative; }
     .brand-mark::before {
       content: "";
       position: absolute;
       inset: -128px;
       z-index: -1;
-      background: radial-gradient(closest-side, var(--halo), transparent);
+      background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 10%, transparent), transparent);
       pointer-events: none;
     }
     .logo { display: block; width: 100%; fill: currentColor; }
@@ -62,18 +69,18 @@
       bottom: -2px;
       width: 26px;
       height: 26px;
-      color: white;
+      color: var(--accent-fg);
       border: 3px solid var(--page);
       border-radius: 50%;
       background: var(--warning);
     }
     .result svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
     [data-outcome="success"] .result { background: var(--check); }
-    [data-outcome="pending"] .result, [data-outcome="denied"] .result { background: #716291; }
+    [data-outcome="pending"] .result, [data-outcome="denied"] .result { background: var(--muted); }
     .success, .pending, :is([data-outcome="success"], [data-outcome="pending"]) .failure { display: none; }
     [data-outcome="success"] .success, [data-outcome="pending"] .pending { display: inline; }
-    h1 { margin: 0; font-size: clamp(24px, 5vw, 30px); line-height: 1.3; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
-    :lang(zh) h1 { letter-spacing: .015em; }
+    h1 { margin: 0; font-size: clamp(24px, 5vw, 28px); line-height: 36px; font-weight: 600; letter-spacing: -.021em; text-wrap: balance; }
+    :lang(zh) h1 { letter-spacing: 0; }
     p { margin: 12px 0 0; color: var(--secondary); text-wrap: balance; }
     p + p { color: var(--muted); font-size: 13px; }
     p:empty, [hidden] { display: none; }
@@ -82,24 +89,27 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      min-height: 44px;
+      gap: 8px;
+      min-height: 32px;
       max-width: 100%;
-      border-radius: 24px;
-      background: var(--ink);
-      color: var(--page);
-      padding: 10px 24px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      padding: 5px 16px;
+      font-size: 13px;
+      line-height: 20px;
       font-weight: 500;
       text-decoration: none;
     }
     .action svg { flex: none; width: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    button { border: 0; padding: 8px; font: inherit; font-size: 13px; background: transparent; color: var(--secondary); cursor: pointer; }
+    button { min-height: 32px; border: 1px solid var(--border); border-radius: 999px; padding: 5px 16px; font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; background: var(--raised); color: var(--ink); cursor: pointer; }
     @media (hover: hover) {
-      .action:hover { opacity: .85; }
-      button:hover { color: var(--ink); text-decoration: underline; }
+      .action:hover { background: var(--accent-hover); }
+      button:hover { background: var(--hover); }
     }
     .action:active { opacity: .72; }
-    :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    @media (pointer: coarse) { .action, button { min-height: 44px; } }
     @media (max-width: 340px), (max-height: 420px) { .brand-mark::before { inset: -72px; } }
     @media (forced-colors: active) { .action { border: 1px solid LinkText; } }
   </style>

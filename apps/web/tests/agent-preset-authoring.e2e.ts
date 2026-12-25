@@ -22,18 +22,18 @@ describe('web e2e: preset roster guidance', () => {
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(page, 'zh')
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: 'Agent 预设' }).click()
-    await page.getByRole('heading', { name: 'Agent 预设' }).waitFor()
+    await page.getByRole('region', { name: '设置', exact: true }).getByRole('button', { name: '会话预设' }).click()
+    await page.locator('[data-agent-preset-id]').first().waitFor()
   }, 120_000)
   afterAll(async () => { await browser?.close(); await scaffold?.close() })
 
-  it('shows the shipped roster with mode help and a read-only view, and no editing actions', async () => {
+  it('shows the shipped roster with mode help and a read-only view, with editing kept behind each mode\'s menu', async () => {
     onTestFailed(() => saveFailureShot(page, 'preset-roster-section'))
     await expect.poll(() => page.locator('[data-agent-preset-id]').count()).toBe(4)
-    const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
+    const snapshot = await captureStableAria(page, '[role="region"][data-section="agent-presets"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(join(EXPECTED, 'section.expected.md'), snapshot, mode)
-    expect(snapshot).toContain('让 Agent 帮我创建预设模式')
-    expect(snapshot).toContain('查看配置: 标准模式')
+    expect(snapshot).toContain('让 Agent 帮我创建会话预设')
+    expect(snapshot).toContain('标准模式的操作')
     expect(snapshot).not.toContain('复制预设')
     expect(snapshot).not.toContain('编辑插件')
     expect(snapshot).not.toContain('打开目录')
@@ -42,7 +42,7 @@ describe('web e2e: preset roster guidance', () => {
 
   it('reads mode details and examples without changing the new-task default', async () => {
     onTestFailed(() => saveFailureShot(page, 'preset-roster-guide'))
-    const settings = page.getByRole('dialog', { name: '设置' })
+    const settings = page.getByRole('region', { name: '设置', exact: true })
     const trigger = settings.getByRole('button', { name: '模式说明: PTC 模式', exact: true })
     await trigger.click()
     const guide = page.getByRole('dialog', { name: 'PTC 模式', exact: true })
@@ -57,8 +57,12 @@ describe('web e2e: preset roster guidance', () => {
 
   it('views a shipped composition read-only', async () => {
     onTestFailed(() => saveFailureShot(page, 'preset-roster-view'))
-    const settings = page.getByRole('dialog', { name: '设置' })
-    await settings.getByRole('button', { name: '查看配置: PTC 模式', exact: true }).click()
+    const settings = page.getByRole('region', { name: '设置', exact: true })
+    await settings.getByRole('button', { name: 'PTC 模式的操作', exact: true }).click()
+    // A shipped mode offers no deletion.
+    await page.getByRole('menuitem', { name: '查看配置', exact: true }).waitFor()
+    expect(await page.getByRole('menuitem', { name: '删除预设' }).count()).toBe(0)
+    await page.getByRole('menuitem', { name: '查看配置', exact: true }).click()
     const viewer = page.getByRole('dialog', { name: '查看配置 · PTC 模式', exact: true })
     await viewer.waitFor({ timeout: 10_000 })
     // The real shipped declaration, not a golden: the viewer shows whatever
@@ -80,12 +84,14 @@ describe('web e2e: preset roster guidance', () => {
     onTestFailed(() => saveFailureShot(page, 'preset-roster-creator'))
     // The entry stages the self-referential preset and lands a new task on it,
     // so the flow needs a connected workspace to enter.
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '关闭', exact: true }).last().click()
+    // Settings is a page; Escape returns to the view it was opened from.
+    await page.keyboard.press('Escape')
+    await page.getByRole('region', { name: '设置', exact: true }).waitFor({ state: 'detached' })
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
     await openSettings(page, 'zh')
-    const settings = page.getByRole('dialog', { name: '设置' })
-    await settings.getByRole('button', { name: 'Agent 预设' }).click()
-    await settings.getByRole('button', { name: '让 Agent 帮我创建预设模式', exact: true }).click()
+    const settings = page.getByRole('region', { name: '设置', exact: true })
+    await settings.getByRole('button', { name: '会话预设' }).click()
+    await settings.getByRole('button', { name: '让 Agent 帮我创建会话预设', exact: true }).click()
     await settings.waitFor({ state: 'detached', timeout: 10_000 })
     await expect.poll(async () => {
       const response = await scaffold.hostFetch('/api/session/list', {

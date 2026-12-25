@@ -42,18 +42,17 @@ function harness() {
   tabs.register({
     id: 'test/text',
     kind: 'text',
-    patterns: ['dsh-resource://file/**'],
+    patterns: ['orsus-resource://file/**'],
     priority: 'fallback',
     title: address => address.slice(address.lastIndexOf('/') + 1),
   })
   const pin = vi.fn<(address: string, signal: AbortSignal) => void>()
   const { controller, adopt, show, measure } = createSidebarRightController(tabs, pin, {
-    autoFullscreen: () => false,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
     resolveOrCreateSession: () => Promise.resolve('s1' as SessionId),
   })
-  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create()
+  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed', contentId: 'sidebar://guide' })).create()
   // The runtime mints the Session's store before any seat renders, and the plugin adopts it.
   const unadopt = adopt(SESSION, instance)
   const layout = (): LayoutState => {
@@ -105,6 +104,23 @@ describe('SidebarRightController — opening', () => {
     expect(Object.values(h.layout().tabs).filter(tab => tab.kind === 'browser')).toHaveLength(2)
   })
 
+  it('tells a type which kind a member asked for before it opens', () => {
+    const h = harness()
+    const asked: string[] = []
+    h.tabs.register({
+      id: 'test/environment', kind: 'environment', priority: 'builtin', title: () => 'Computer',
+      onRequest: (_sessionId, kind) => { asked.push(kind) },
+    })
+    h.tabs.register({ id: 'test/browser', kind: 'browser', priority: 'builtin', blankPageKind: 'environment', title: () => 'Browser' })
+    h.publish()
+    h.controller.openTool('environment', false)
+    h.publish()
+    h.controller.openTool('browser', false)
+    h.publish()
+    h.controller.openTab('browser')
+    expect(asked).toEqual(['environment', 'browser', 'browser'])
+  })
+
   it('keeps independently opened instances distinct when they return to the same pane', () => {
     const h = harness()
     h.tabs.register({ id: 'test/terminal', kind: 'terminal', multiple: true, title: () => 'terminal' })
@@ -130,7 +146,7 @@ describe('SidebarRightController — opening', () => {
 
   it('refuses every write while no Session is on screen', () => {
     const { controller } = harness()
-    expect(() => { controller.openResource('dsh-resource://file/session/s-test/a.txt') }).toThrow('no session surface is mounted')
+    expect(() => { controller.openResource('orsus-resource://file/session/s-test/a.txt') }).toThrow('no session surface is mounted')
     expect(() => { controller.openTab('guide') }).toThrow('no session surface is mounted')
     expect(() => { controller.close('tab1' as TabId) }).toThrow('no session surface is mounted')
     expect(() => { controller.toggleExpanded() }).toThrow('no session surface is mounted')
@@ -168,7 +184,7 @@ describe('SidebarRightController — opening', () => {
   it('opens claimed content and reveals the column in one history entry', () => {
     const { controller, publish, layout, titles, entries } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/notes/readme.txt')
+    controller.openResource('orsus-resource://file/session/s-test/notes/readme.txt')
     expect(layout().expanded).toBe(true)
     expect(titles()).toContain('readme.txt')
     // One intent, one entry: stepping back removes the tab and re-collapses.
@@ -182,11 +198,11 @@ describe('SidebarRightController — opening', () => {
   it('focuses the tab already showing the same (kind, contentId) instead of opening a second one', () => {
     const { controller, publish, titles, layout, tabOf } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/notes/readme.txt')
+    controller.openResource('orsus-resource://file/session/s-test/notes/readme.txt')
     publish()
     controller.openTab('guide')
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/notes/readme.txt')
+    controller.openResource('orsus-resource://file/session/s-test/notes/readme.txt')
     expect(titles().filter(title => title === 'readme.txt')).toHaveLength(1)
     expect(getPane(layout(), layout().activePaneId).activeTabId).toBe(tabOf('readme.txt'))
   })
@@ -195,11 +211,11 @@ describe('SidebarRightController — opening', () => {
     const { controller, tabs, publish, titles } = harness()
     tabs.register({ id: 'test/hex', kind: 'hex', patterns: [], title: () => 'hex view' })
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/notes/readme.txt')
+    controller.openResource('orsus-resource://file/session/s-test/notes/readme.txt')
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/notes/readme.txt', { revealIfOpened: false })
+    controller.openResource('orsus-resource://file/session/s-test/notes/readme.txt', { revealIfOpened: false })
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/notes/readme.txt', { kind: 'hex' })
+    controller.openResource('orsus-resource://file/session/s-test/notes/readme.txt', { kind: 'hex' })
     expect(titles().filter(title => title === 'readme.txt')).toHaveLength(2)
     expect(titles()).toContain('hex view')
   })
@@ -212,7 +228,7 @@ describe('SidebarRightController — opening', () => {
     publish()
     const [left, right] = Object.values(layout().nodes).filter(node => node.kind === 'pane').map(node => node.id)
     if (left === undefined || right === undefined) throw new Error('expected two panes')
-    controller.openResource('dsh-resource://file/session/s-test/a.txt', { paneId: left })
+    controller.openResource('orsus-resource://file/session/s-test/a.txt', { paneId: left })
     expect(findTabPane(layout(), tabOf('a.txt')).id).toBe(left)
   })
 
@@ -221,7 +237,7 @@ describe('SidebarRightController — opening', () => {
     expand()
     publish()
     const before = entries()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt', { preferNewPane: true })
+    controller.openResource('orsus-resource://file/session/s-test/a.txt', { preferNewPane: true })
     const a = tabOf('a.txt')
     const pane = findTabPane(layout(), a)
     expect(dockPaneIds(layout())).toHaveLength(2)
@@ -229,7 +245,7 @@ describe('SidebarRightController — opening', () => {
     expect(entries()).toBe(before + 1)
 
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/b.txt', { preferNewPane: true })
+    controller.openResource('orsus-resource://file/session/s-test/b.txt', { preferNewPane: true })
     expect(dockPaneIds(layout())).toHaveLength(2)
     expect(findTabPane(layout(), tabOf('b.txt')).id).toBe(pane.id)
   })
@@ -239,12 +255,12 @@ describe('SidebarRightController — opening', () => {
     expand()
     publish()
     room.allowed = false
-    controller.openResource('dsh-resource://file/session/s-test/a.txt', { preferNewPane: true })
+    controller.openResource('orsus-resource://file/session/s-test/a.txt', { preferNewPane: true })
     expect(dockPaneIds(layout())).toHaveLength(1)
     publish()
 
     room.allowed = true
-    controller.openResource('dsh-resource://file/session/s-test/a.txt', { preferNewPane: true })
+    controller.openResource('orsus-resource://file/session/s-test/a.txt', { preferNewPane: true })
     expect(dockPaneIds(layout())).toHaveLength(1)
     expect(getPane(layout(), layout().activePaneId).activeTabId).toBe(tabOf('a.txt'))
   })
@@ -252,13 +268,13 @@ describe('SidebarRightController — opening', () => {
   it('takes the replaced tab\'s pane and slot, closes it, and records one entry', () => {
     const { controller, publish, layout, tabOf, entries } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/b.txt')
+    controller.openResource('orsus-resource://file/session/s-test/b.txt')
     publish()
     const a = tabOf('a.txt')
     const before = entries()
-    controller.openResource('dsh-resource://file/session/s-test/c.txt', { replaceTab: a })
+    controller.openResource('orsus-resource://file/session/s-test/c.txt', { replaceTab: a })
     const pane = findTabPane(layout(), tabOf('c.txt'))
     // a took slot 0 of the lazily-seeded (still empty) surface; c took a's slot.
     expect(pane.tabs.indexOf(tabOf('c.txt'))).toBe(0)
@@ -273,12 +289,12 @@ describe('SidebarRightController — opening', () => {
   it('still closes the replaced tab when the address is already open elsewhere', () => {
     const { controller, publish, layout, tabOf, titles } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/b.txt')
+    controller.openResource('orsus-resource://file/session/s-test/b.txt')
     publish()
     const spare = tabOf('b.txt')
-    controller.openResource('dsh-resource://file/session/s-test/a.txt', { replaceTab: spare })
+    controller.openResource('orsus-resource://file/session/s-test/a.txt', { replaceTab: spare })
     expect(layout().tabs[spare]).toBeUndefined()
     expect(titles().filter(title => title === 'a.txt')).toHaveLength(1)
     expect(getPane(layout(), layout().activePaneId).activeTabId).toBe(tabOf('a.txt'))
@@ -289,7 +305,7 @@ describe('SidebarRightController — opening', () => {
     instance.actions.open(SESSION)
     expand()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     const before = entries()
     instance.actions.duplicateTab(SESSION, tabOf('seed'))
@@ -305,7 +321,7 @@ describe('SidebarRightController — opening', () => {
     instance.actions.open(SESSION)
     expand()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     controller.openTab('guide')
     expect(Object.values(layout().tabs).filter(tab => tab.contentId === 'sidebar://guide')).toHaveLength(1)
@@ -317,7 +333,7 @@ describe('SidebarRightController — opening', () => {
     instance.actions.open(SESSION)
     expand()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     const root = getPane(layout(), layout().rootId).id
     let settled: TabId | undefined
@@ -376,18 +392,18 @@ describe('SidebarRightController — opening', () => {
   it('records the navigation in the Tab domain: params delivered, revision counting every open', () => {
     const { controller, publish, tabOf } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt', { params: { line: 3 } })
+    controller.openResource('orsus-resource://file/session/s-test/a.txt', { params: { line: 3 } })
     const occurrence = controller.tabDomain.occurrence(SESSION, { id: tabOf('a.txt') })
-    expect(occurrence.navigation.getSnapshot()).toEqual({ address: 'dsh-resource://file/session/s-test/a.txt', params: { line: 3 }, revision: 1 })
+    expect(occurrence.navigation.getSnapshot()).toEqual({ address: 'orsus-resource://file/session/s-test/a.txt', params: { line: 3 }, revision: 1 })
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
-    expect(occurrence.navigation.getSnapshot()).toEqual({ address: 'dsh-resource://file/session/s-test/a.txt', params: undefined, revision: 2 })
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
+    expect(occurrence.navigation.getSnapshot()).toEqual({ address: 'orsus-resource://file/session/s-test/a.txt', params: undefined, revision: 2 })
   })
 
   it('closes a tab of the mounted session', () => {
     const { controller, publish, tabOf, titles } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     controller.close(tabOf('a.txt'))
     expect(titles()).not.toContain('a.txt')
@@ -407,14 +423,14 @@ describe('SidebarRightController — opening', () => {
 })
 
 describe('SidebarRightController — the two opens', () => {
-  it('refuses an address outside dsh-resource:// on the same path as an unclaimed one', () => {
+  it('refuses an address outside orsus-resource:// on the same path as an unclaimed one', () => {
     const { controller, instance, publish, entries } = harness()
     instance.actions.open(SESSION)
     publish()
     const before = entries()
     expect(() => { controller.openResource('sidebar://guide') }).toThrow('no registered tab type claims')
     expect(() => { controller.openResource('https://example.com/a.txt') }).toThrow('no registered tab type claims')
-    expect(() => { controller.openResource('dsh-resource://unknown/x') }).toThrow('no registered tab type claims')
+    expect(() => { controller.openResource('orsus-resource://unknown/x') }).toThrow('no registered tab type claims')
     expect(entries()).toBe(before)
   })
 
@@ -422,7 +438,7 @@ describe('SidebarRightController — the two opens', () => {
     const { controller, instance, publish, layout, entries } = harness()
     instance.actions.open(SESSION)
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     // No pane holds the page yet: opening it by kind opens its tab.
     controller.openTab('guide')
@@ -439,7 +455,7 @@ describe('SidebarRightController — the two opens', () => {
     instance.actions.open(SESSION)
     expand()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     const before = entries()
     controller.openTab('guide', { replaceTab: tabOf('a.txt') })
@@ -453,7 +469,7 @@ describe('SidebarRightController — layout operations', () => {
     const { controller, publish, layout, tabOf, entries, expand } = harness()
     expand()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     expect(getPane(layout(), layout().activePaneId).activeTabId).toBe(tabOf('a.txt'))
     const before = entries()
@@ -504,7 +520,7 @@ describe('SidebarRightController — layout operations', () => {
   it('floats a docked tab, and leaves a floating or missing tab alone', () => {
     const { controller, publish, layout, tabOf, entries } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     controller.float(tabOf('a.txt'), { x: 10, y: 20, width: 300, height: 200 })
     expect(layout().floats).toHaveLength(1)
@@ -520,7 +536,7 @@ describe('SidebarRightController — layout operations', () => {
   it('docks a floating panel back into the active docked pane, and leaves a docked or missing pane alone', () => {
     const { controller, publish, layout, tabOf, entries } = harness()
     publish()
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
     controller.float(tabOf('a.txt'))
     publish()
@@ -539,8 +555,8 @@ describe('SidebarRightController — layout operations', () => {
 
 describe('SidebarRightController — a tab\'s own actions', () => {
   const OTHER = 's-other' as SessionId
-  const A_TXT = 'dsh-resource://file/session/s-test/a.txt'
-  const B_TXT = 'dsh-resource://file/session/s-test/b.txt'
+  const A_TXT = 'orsus-resource://file/session/s-test/a.txt'
+  const B_TXT = 'orsus-resource://file/session/s-test/b.txt'
 
   it('opens into an adopted store before that store has created its session surface', () => {
     const { controller, show, titles } = harness()
@@ -561,7 +577,7 @@ describe('SidebarRightController — a tab\'s own actions', () => {
     const guideOccurrence = controller.tabDomain.occurrence(SESSION, guide)
     // The user switches sessions: the other Session comes on screen with its
     // own instance, whose store knows nothing of this session.
-    const other = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create(OTHER)
+    const other = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed', contentId: 'sidebar://guide' })).create(OTHER)
     const releaseOther = adopt(OTHER, other)
     other.actions.open(OTHER)
     other.actions.setExpanded(OTHER, true)
@@ -636,10 +652,10 @@ describe('SidebarRightController — a tab\'s own actions', () => {
     // Adopting another instance for the session ends the earlier adoption's
     // subscription with its routing: the old store's commits sync nothing, the
     // new store's commits reconcile the session against its own layout.
-    const replacement = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create()
+    const replacement = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed', contentId: 'sidebar://guide' })).create()
     const third = adopt(SESSION, replacement)
     const pins = pin.mock.calls.length
-    instance.actions.openContent(SESSION, { kind: 'text', contentId: 'dsh-resource://file/session/s-test/c.txt', title: 'c' }, () => {})
+    instance.actions.openContent(SESSION, { kind: 'text', contentId: 'orsus-resource://file/session/s-test/c.txt', title: 'c' }, () => {})
     expect(pin.mock.calls.length).toBe(pins)
     expect(held.signal.aborted).toBe(false)
     replacement.actions.open(SESSION)
@@ -662,10 +678,10 @@ describe('SidebarRightController — the readable slice', () => {
     controller.toggleExpanded()
     publish()
     expect(controller.isExpanded()).toBe(true)
-    controller.openResource('dsh-resource://file/session/s-test/a.txt')
+    controller.openResource('orsus-resource://file/session/s-test/a.txt')
     publish()
-    expect(Object.values(layout().tabs).filter(tab => tab.contentId === 'dsh-resource://file/session/s-test/a.txt')).toHaveLength(1)
-    expect(controller.active()?.contentId).toBe('dsh-resource://file/session/s-test/a.txt')
+    expect(Object.values(layout().tabs).filter(tab => tab.contentId === 'orsus-resource://file/session/s-test/a.txt')).toHaveLength(1)
+    expect(controller.active()?.contentId).toBe('orsus-resource://file/session/s-test/a.txt')
   })
 })
 
@@ -689,7 +705,7 @@ describe('SidebarRightController — the on-screen Session', () => {
   it('refuses writes for an on-screen Session whose store the runtime has not minted', () => {
     const { controller, show } = harness()
     show('s-unminted' as SessionId)
-    expect(() => { controller.openResource('dsh-resource://file/session/s-test/a.txt') }).toThrow('no session surface is mounted')
+    expect(() => { controller.openResource('orsus-resource://file/session/s-test/a.txt') }).toThrow('no session surface is mounted')
     expect(controller.active()).toBeUndefined()
   })
 
@@ -708,7 +724,7 @@ describe('explicit tab resource cleanup', () => {
     const h = harness()
     const release = h.adopt(SESSION, h.instance)
     const unbind = h.publish()
-    h.controller.openResource('dsh-resource://file/session/s-test/terminal')
+    h.controller.openResource('orsus-resource://file/session/s-test/terminal')
     const tabId = h.tabOf('terminal')
     const original = h.layout().tabs[tabId]
     const handler = vi.fn(() => { expect(h.layout().tabs[tabId]).toBe(original) })
@@ -733,7 +749,7 @@ describe('explicit tab resource cleanup', () => {
     const h = harness()
     h.adopt(SESSION, h.instance)
     h.publish()
-    const address = 'dsh-resource://file/session/s-test/terminal'
+    const address = 'orsus-resource://file/session/s-test/terminal'
     h.controller.openResource(address)
     h.publish()
     const tabId = h.tabOf('terminal')
@@ -749,7 +765,7 @@ describe('explicit tab resource cleanup', () => {
     const h = harness()
     h.adopt(SESSION, h.instance)
     h.publish()
-    h.controller.openResource('dsh-resource://file/session/s-test/terminal')
+    h.controller.openResource('orsus-resource://file/session/s-test/terminal')
     const tabId = h.tabOf('terminal')
     const release = h.controller.registerCloseHandler('text', () => { throw new Error('cannot retain cleanup') })
     const perform = () => {
@@ -775,13 +791,13 @@ it('releases close handlers without a stale disposer removing a replacement', ()
   release()
   const releaseSecond = h.controller.registerCloseHandler('text', second)
   release()
-  h.controller.openResource('dsh-resource://file/session/s-test/one')
+  h.controller.openResource('orsus-resource://file/session/s-test/one')
   h.publish()
   h.controller.closeIn(SESSION, h.tabOf('one'))
   expect(first).not.toHaveBeenCalled()
   expect(second).toHaveBeenCalledOnce()
   releaseSecond()
-  h.controller.openResource('dsh-resource://file/session/s-test/two')
+  h.controller.openResource('orsus-resource://file/session/s-test/two')
   h.publish()
   const tabId = h.tabOf('two')
   h.controller.openTab('guide', { replaceTab: tabId, revealIfOpened: false })

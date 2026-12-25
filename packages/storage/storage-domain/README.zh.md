@@ -44,6 +44,8 @@ const workspaceSpec = defineDomain({
 })
 ```
 
+保存任意 JSON 的记录字段使用 `jsonValueSchema`，它接受任意深度的 JSON 值。
+
 ### 打开并使用领域
 
 消费方通过 `ctx.storageDomain` 打开已声明的领域并持有返回的句柄；读取是同步的，写入是持久的：
@@ -101,6 +103,7 @@ domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：`DomainFacility`、路由、`Config`、数据形式挂载 |
 | [`src/spec.ts`](src/spec.ts) | 领域声明：`defineDomain`、`domainTable`、描述符投影 |
+| [`src/json-schema.ts`](src/json-schema.ts) | 供保存任意 JSON 的记录字段使用的 `jsonValueSchema` |
 | [`src/domain.ts`](src/domain.ts) | 已打开领域的运行时：写入链、表与全局句柄、关闭 |
 | [`src/scoped.ts`](src/scoped.ts) | 租户分区包装器：`scopedKey`、`unscopeKey`、`scopedTable`、`scopedTxTable` |
 | [`src/authority.ts`](src/authority.ts) | 品牌化的 17 字段执行上下文、非授权声明拦截、委派权限交集、吊销校验、执行前复检、规范化摘要与结构化回执 |

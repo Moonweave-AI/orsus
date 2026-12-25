@@ -453,6 +453,10 @@ export const REMEMBER_OUTPUT = {
     ...FACT_PROPERTIES,
     operation: { type: 'string', enum: RECONCILIATION_OP_ENUM },
     governanceProposalId: { type: 'string' },
+    keptInstead: {
+      type: 'string',
+      description: 'Nothing was stored: a person decided against this claim earlier and kept this statement. Tell the person, who can restore the claim on the Memory page.',
+    },
     confirmation: { type: 'string', description: 'Id of the pending confirmation item; present only when verified storage was requested.' },
     procedureId: { type: 'string', description: 'Id of the stored procedure when kind is procedure.' },
     relationsCount: { type: 'integer', description: 'Number of entity-relation edges recorded with this write.' },

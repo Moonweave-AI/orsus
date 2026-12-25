@@ -1,18 +1,18 @@
-/** Interactive 5-step first-run guided tour modal with live background panel navigation and 1-click starter creation. */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+/** On-demand Space tour with live setup status and actions for unfinished steps. */
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   BrandMark, IconAgentPresetOutlineRegular, IconCheckCircleFillRegular, IconCheckOutlineRegular,
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconCordisPluginOutlineRegular, IconFolderKanbanOutlineRegular, IconHomeOutlineRegular,
   IconPlusOutlineRegular, IconRightUpOutlineRegular, IconSettingsOutlineRegular,
-  IconSkillOutlineRegular, IconWarningTriangleOutlineRegular, kit, Button,
+  IconSkillOutlineRegular, IconWarningTriangleOutlineRegular, kit, Button, useModalLayer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeTranslate } from './model.ts'
 import type { HomeOutcome } from './outcome.ts'
 import {
-  extractCreatedId, markTourSeen, TOUR_STEPS, type TourSpaceStatus, type TourState, type TourStepId, type TourStepMeta,
+  extractCreatedId, TOUR_STEPS, type TourSpaceStatus, type TourState, type TourStepId, type TourStepMeta,
 } from './tour.ts'
 import css from './GuidedTourModal.module.css'
 
@@ -27,8 +27,6 @@ export interface GuidedTourSharedProps {
   readonly onStepChange: (step: number) => void
   /** Dismiss or close the modal. */
   readonly onClose: () => void
-  /** Complete onboarding when the user clicks Finish & Explore on step 5. */
-  readonly onFinish?: (() => void) | undefined
   /** Navigate the background main panel when a step activates. */
   readonly onNavigatePanel?: ((panel: string) => void) | undefined
   /** Open Settings -> Models. */
@@ -77,8 +75,9 @@ function stepIcon(id: TourStepId): ReactNode {
  * @returns the modal dialog, or null when closed.
  */
 export function GuidedTourModal({
-  t, open, step, status, run, onStepChange, onClose, onFinish, onNavigatePanel, onOpenModels, onOpenDoc, onOpenAutomations,
+  t, open, step, status, run, onStepChange, onClose, onNavigatePanel, onOpenModels, onOpenDoc, onOpenAutomations,
 }: GuidedTourModalProps): ReactNode {
+  const dialog = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const docInputId = useId()
   const agentNameId = useId()
@@ -102,33 +101,12 @@ export function GuidedTourModal({
   const isFirst = clamped === 0
   const isLast = clamped === TOUR_STEPS.length - 1
 
-  const dismiss = (): void => {
-    markTourSeen(status.spaceId)
-    onClose()
-  }
-
-  const finish = (): void => {
-    markTourSeen(status.spaceId)
-    onFinish?.()
-    onClose()
-  }
-
   useEffect(() => {
     if (!open) return
     onNavigatePanel?.(current.panel)
   }, [open, current.panel, onNavigatePanel])
 
-  useEffect(() => {
-    if (!open || typeof window === 'undefined') return
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      markTourSeen(status.spaceId)
-      onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [open, status.spaceId, onClose])
+  useModalLayer(dialog, open, onClose)
 
   if (!open) return null
 
@@ -212,7 +190,7 @@ export function GuidedTourModal({
   const renderCreatedBadge = (shown: boolean): ReactNode => (
     shown ? (
       <span className={css.feedbackOk} role="status">
-        <IconCheckCircleFillRegular size={15} />
+        <IconCheckCircleFillRegular size={16} />
         {t('tour.created')}
       </span>
     ) : null
@@ -224,7 +202,7 @@ export function GuidedTourModal({
         <IconWarningTriangleOutlineRegular size={14} />
         <span className={allowOpenModels ? css.grow : undefined}>{currentError.message}</span>
         {allowOpenModels && currentError.needsModel === true && onOpenModels !== undefined && (
-          <Button variant="ghost" size="xs" onClick={() => { dismiss(); onOpenModels() }}>
+          <Button variant="ghost" size="xs" onClick={() => { onClose(); onOpenModels() }}>
             {t('tour.step.home.openModels')}
           </Button>
         )}
@@ -235,12 +213,15 @@ export function GuidedTourModal({
   const renderStatusBadge = (): ReactNode => {
     if (current.id === 'home') {
       if (status.modelsConfigured) {
-        const label = status.modelCount > 0
-          ? t('tour.step.home.modelsReady', { count: status.modelCount })
+        const label = status.modelCount !== undefined && status.modelCount > 0
+          ? t(status.modelCount === 1 ? 'tour.step.home.modelsReady.one' : 'tour.step.home.modelsReady', { count: status.modelCount })
           : t('tour.step.home.modelReadySingle')
         return <span className={css.statusPill} data-tone="success"><IconCheckOutlineRegular size={12} />{label}</span>
       }
-      return <span className={css.statusPill} data-tone="warning"><IconWarningTriangleOutlineRegular size={12} />{t('tour.step.home.modelsMissing')}</span>
+      if (status.modelCount === 0) {
+        return <span className={css.statusPill} data-tone="warning"><IconWarningTriangleOutlineRegular size={12} />{t('tour.step.home.modelsMissing')}</span>
+      }
+      return null
     }
     if (current.id === 'docs' && status.docsCount > 0) {
       return <span className={css.statusPill} data-tone="success"><IconCheckOutlineRegular size={12} />{t('tour.alreadyHave', { count: status.docsCount })}</span>
@@ -256,13 +237,14 @@ export function GuidedTourModal({
 
   const renderStepContent = (): ReactNode => {
     if (current.id === 'home') {
+      if (status.modelsConfigured || status.modelCount !== 0) return null
       return (
         <div className={css.actionCard}>
           <p className={css.hintText}>{t('tour.step.home.modelsHint')}</p>
           {onOpenModels !== undefined && (
             <div className={css.actionRow}>
-              <Button variant={status.modelsConfigured ? 'secondary' : 'primary'} icon={<IconSettingsOutlineRegular size={16} />}
-                onClick={() => { dismiss(); onOpenModels() }}>
+              <Button size="sm" variant="secondary" icon={<IconSettingsOutlineRegular size={16} />}
+                onClick={() => { onClose(); onOpenModels() }}>
                 {t('tour.step.home.openModels')}
               </Button>
             </div>
@@ -272,6 +254,24 @@ export function GuidedTourModal({
     }
 
     if (current.id === 'docs') {
+      if (createdDocId !== null) {
+        return (
+          <div className={css.actionCard}>
+            <div className={css.actionRow}>
+              {renderCreatedBadge(true)}
+              <Button variant="ghost" size="sm" icon={<IconRightUpOutlineRegular size={16} />} onClick={() => {
+                onClose()
+                if (createdDocId !== 'created' && onOpenDoc !== undefined) onOpenDoc(createdDocId)
+                else onNavigatePanel?.('docs')
+              }}>
+                {t('tour.step.docs.openCreated')}
+              </Button>
+            </div>
+            {renderStepError()}
+          </div>
+        )
+      }
+      if (stepDone.docs) return renderStepError()
       return (
         <div className={css.actionCard}>
           <div className={css.fields}>
@@ -282,25 +282,10 @@ export function GuidedTourModal({
             </div>
           </div>
           <div className={css.actionRow}>
-            <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} disabled={busyStep === 'docs'}
+            <Button size="sm" variant="secondary" icon={<IconPlusOutlineRegular size={16} />} disabled={busyStep === 'docs'}
               onClick={() => { void createWelcomePage() }}>
               {busyStep === 'docs' ? t('tour.creating') : t('tour.step.docs.action')}
             </Button>
-            {createdDocId !== null && (
-              <>
-                <span className={css.feedbackOk} role="status">
-                  <IconCheckCircleFillRegular size={15} />
-                  {t('tour.created')}
-                </span>
-                <Button variant="ghost" size="sm" icon={<IconRightUpOutlineRegular size={16} />} onClick={() => {
-                  dismiss()
-                  if (createdDocId !== 'created' && onOpenDoc !== undefined) onOpenDoc(createdDocId)
-                  else onNavigatePanel?.('docs')
-                }}>
-                  {t('tour.step.docs.openCreated')}
-                </Button>
-              </>
-            )}
           </div>
           {renderStepError()}
         </div>
@@ -308,6 +293,7 @@ export function GuidedTourModal({
     }
 
     if (current.id === 'agents') {
+      if (stepDone.agents) return renderStepError() ?? renderCreatedBadge(createdAgent)
       return (
         <div className={css.actionCard}>
           <div className={css.fields}>
@@ -323,11 +309,10 @@ export function GuidedTourModal({
             </div>
           </div>
           <div className={css.actionRow}>
-            <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} disabled={busyStep === 'agents'}
+            <Button size="sm" variant="secondary" icon={<IconPlusOutlineRegular size={16} />} disabled={busyStep === 'agents'}
               onClick={() => { void createStarterAgent() }}>
               {busyStep === 'agents' ? t('tour.creating') : t('tour.step.agents.action')}
             </Button>
-            {renderCreatedBadge(createdAgent)}
           </div>
           {renderStepError(true)}
         </div>
@@ -335,6 +320,7 @@ export function GuidedTourModal({
     }
 
     if (current.id === 'projects') {
+      if (stepDone.projects) return renderStepError() ?? renderCreatedBadge(createdWork)
       return (
         <div className={css.actionCard}>
           <div className={css.fields}>
@@ -350,11 +336,10 @@ export function GuidedTourModal({
             </div>
           </div>
           <div className={css.actionRow}>
-            <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} disabled={busyStep === 'projects'}
+            <Button size="sm" variant="secondary" icon={<IconPlusOutlineRegular size={16} />} disabled={busyStep === 'projects'}
               onClick={() => { void createStarterWork() }}>
               {busyStep === 'projects' ? t('tour.creating') : t('tour.step.projects.action')}
             </Button>
-            {renderCreatedBadge(createdWork)}
           </div>
           {renderStepError()}
         </div>
@@ -379,7 +364,7 @@ export function GuidedTourModal({
           <p className={css.featureDesc}>{t('tour.step.customize.cardAutoDesc')}</p>
           {onOpenAutomations !== undefined && (
             <div>
-              <Button variant="secondary" size="sm" onClick={() => { finish(); onOpenAutomations() }}>
+              <Button variant="secondary" size="sm" onClick={() => { onClose(); onOpenAutomations() }}>
                 {t('tour.step.customize.openAutomations')}
               </Button>
             </div>
@@ -390,8 +375,8 @@ export function GuidedTourModal({
   }
 
   return (
-    <div className={css.backdrop} onClick={(event) => { if (event.target === event.currentTarget) dismiss() }}>
-      <div className={css.dialog} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className={css.backdrop} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div ref={dialog} className={css.dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <header className={css.header}>
           <div className={css.headerBrand}>
             <BrandMark size={18} label="" />
@@ -400,7 +385,7 @@ export function GuidedTourModal({
           <span className={css.progressBadge}>
             {t('tour.progress', { current: clamped + 1, total: TOUR_STEPS.length })}
           </span>
-          <kit.IconButton icon={IconCloseOutlineRegular} label={t('tour.close')} size="xs" onClick={dismiss} />
+          <kit.IconButton icon={IconCloseOutlineRegular} label={t('tour.close')} size="xs" onClick={onClose} />
         </header>
 
         <nav className={css.stepper} aria-label={t('tour.stepNav')}>
@@ -413,7 +398,7 @@ export function GuidedTourModal({
                 onClick={() => { setStepError(null); onStepChange(index) }}>
                 <span className={css.stepBar} aria-hidden="true" />
                 <span className={css.stepTabLabel}>
-                  {done && <span className={css.stepTabCheck} aria-hidden="true"><IconCheckOutlineRegular size={11} /></span>}
+                  {done && <span className={css.stepTabCheck} aria-hidden="true"><IconCheckOutlineRegular size={12} /></span>}
                   <span>{t(`tour.step.${item.id}.label`)}</span>
                 </span>
               </button>
@@ -436,7 +421,7 @@ export function GuidedTourModal({
         </div>
 
         <footer className={css.footer}>
-          {!isLast && <Button variant="ghost" size="sm" onClick={dismiss}>{t('tour.skip')}</Button>}
+          {!isLast && <Button variant="ghost" size="sm" onClick={onClose}>{t('tour.skip')}</Button>}
           <span className={css.grow} />
           {!isFirst && (
             <Button variant="secondary" size="sm" icon={<IconChevronLeftOutlineRegular size={16} />}
@@ -446,7 +431,7 @@ export function GuidedTourModal({
           )}
           {isLast
             ? (
-              <Button variant="primary" size="sm" icon={<IconCheckOutlineRegular size={16} />} onClick={finish}>
+              <Button variant="primary" size="sm" icon={<IconCheckOutlineRegular size={16} />} onClick={onClose}>
                 {t('tour.finish')}
               </Button>
             )
@@ -469,20 +454,20 @@ export function GuidedTourModal({
  * @returns the active modal, or null while closed.
  */
 export function GuidedTourOverlay({
-  t, useTour, useStatus, run, onStepChange, onClose, onFinish, onNavigatePanel, onOpenModels, onOpenDoc, onOpenAutomations,
+  t, useTour, useStatus, run, onStepChange, onClose, onNavigatePanel, onOpenModels, onOpenDoc, onOpenAutomations,
 }: GuidedTourOverlayProps): ReactNode {
   const tour = useTour(current => current)
   const status = useStatus(current => current)
+  if (!tour.open) return null
   return (
     <GuidedTourModal
       t={t}
-      open={tour.open}
+      open
       step={tour.step}
       status={status}
       run={run}
       onStepChange={onStepChange}
       onClose={onClose}
-      onFinish={onFinish}
       onNavigatePanel={onNavigatePanel}
       onOpenModels={onOpenModels}
       onOpenDoc={onOpenDoc}

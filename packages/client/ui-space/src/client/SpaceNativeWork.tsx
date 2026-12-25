@@ -157,7 +157,7 @@ Shared & Pick<SpaceInjected, 'controlNativeProject'> & { projectId: string }) {
         <Button size="sm" variant="ghost" disabled={busy || selectedReviewer === '' || selectedDelivery === ''} onClick={() => { control('start') }}>{t('native.startProject')}</Button>
       </div> : <div className={css.row}>
         {active.phase === 'running' || active.phase === 'waiting' ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => { control('pause') }}>{t('native.pause')}</Button>
-          : <Button size="sm" disabled={busy} onClick={() => { control('resume') }}>{t('native.resume')}</Button>}
+          : <Button size="sm" variant="secondary" disabled={busy} onClick={() => { control('resume') }}>{t('native.resume')}</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => { control('cancel') }}>{t('native.cancel')}</Button>
       </div>}</details>}
     {error === null ? null : <p className={css.error} role="alert">{error}</p>}

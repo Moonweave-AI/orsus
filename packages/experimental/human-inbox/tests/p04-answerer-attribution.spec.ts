@@ -30,6 +30,7 @@ describe('P04 approval-answerer attribution and scope forwarding', () => {
     const noted: ApprovalDecisionOrigin[] = []
     ctx.provide('approval' as never, {
       noteDecision: (_req: ApprovalRequestEvent, origin: ApprovalDecisionOrigin) => { noted.push(origin) },
+      originOf: () => noted.at(-1),
     } as never)
 
     const settleToolApproval = vi.fn(() => Promise.resolve(undefined))
@@ -51,6 +52,15 @@ describe('P04 approval-answerer attribution and scope forwarding', () => {
     expect(result).toBe('allowed-once')
     expect(noted).toEqual([{ source: 'inline' }])
     expect(settleToolApproval).toHaveBeenCalledWith('item-1', 'allowed-once', 'owner-1')
+
+    // The Host names the person whose connection answers; the Inbox item and the record then carry that person.
+    noted.length = 0
+    await ctx.waterfall('approval/request', { ...req, callId: ToolCallId('c2') }, () => {
+      noted.push({ by: 'yuki', source: 'inline' })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    })
+    expect(noted.at(-1)).toEqual({ by: 'yuki', source: 'inline' })
+    expect(settleToolApproval).toHaveBeenLastCalledWith('item-1', 'allowed-once', 'yuki')
   })
 
   it('forwards decided.scope when the Inbox wins', async () => {
@@ -61,6 +71,7 @@ describe('P04 approval-answerer attribution and scope forwarding', () => {
     const noted: ApprovalDecisionOrigin[] = []
     ctx.provide('approval' as never, {
       noteDecision: (_req: ApprovalRequestEvent, origin: ApprovalDecisionOrigin) => { noted.push(origin) },
+      originOf: () => noted.at(-1),
     } as never)
 
     registerApprovalAnswerer(

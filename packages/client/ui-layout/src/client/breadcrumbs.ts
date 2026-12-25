@@ -16,8 +16,9 @@ export interface Crumb {
   /**
    * Omit the shell's leading Space root crumb when this crumb starts the path,
    * because the path is either Space-global or already starts with the Space itself.
+   * `'phone'` omits the root with its arrow only in windows up to 600px wide; other paths keep the arrow there.
    */
-  readonly omitSpaceRoot?: boolean
+  readonly omitSpaceRoot?: boolean | 'phone'
 }
 
 /** Registration of the breadcrumb path for each main panel. */

@@ -62,6 +62,15 @@ describe('mcp Remote', () => {
     ])
   })
 
+  it('sends a last connection error with its credentials hidden', async () => {
+    const ctx = await boot()
+    const state: McpServerState = { ...STATE, status: 'failed', lastError: 'refused https://ada:p-1@mcp.example/?token=abc' }
+    ctx.mcpResources.register('alpha', provider({ status: () => state }))
+    expect(ctx.mcpController.list()[0]?.connection).toEqual({
+      ...state, lastError: 'refused https://ada:••••••@mcp.example/?token=••••••',
+    })
+  })
+
   it('lists without a configuration editor', async () => {
     const ctx = await boot()
     ctx.mcpResources.register('alpha', provider())
@@ -84,6 +93,16 @@ describe('mcp Remote', () => {
     await expect(ctx.mcpController.test(draft)).rejects.toMatchObject({ code: 'mcp/rejected', message: 'bad config' })
     await expect(ctx.mcpController.test(draft)).rejects.toMatchObject({ code: 'mcp/rejected', message: 'plain failure' })
     await expect(ctx.mcpController.test({ serverName: 'bad name', transport: 'stdio' })).rejects.toMatchObject({ code: 'mcp/rejected' })
+  })
+
+  it('hides credentials in the text of a failed or refused connection test', async () => {
+    const ctx = await boot()
+    ctx.mcpResources.registerProber(vi.fn()
+      .mockResolvedValueOnce({ ok: false, error: 'GET https://team:s3cret@mcp.example/sse failed', durationMs: 1 })
+      .mockRejectedValueOnce(new Error('GET https://mcp.example/sse?token=abc123 refused')))
+    const draft = { serverName: 'x', transport: 'stdio' as const, command: 'echo' }
+    expect(await ctx.mcpController.test(draft)).toMatchObject({ error: 'GET https://team:••••••@mcp.example/sse failed' })
+    await expect(ctx.mcpController.test(draft)).rejects.toMatchObject({ message: 'GET https://mcp.example/sse?token=•••••• refused' })
   })
 
   it('reconnects, and refuses an unknown server or a provider that cannot reconnect', async () => {

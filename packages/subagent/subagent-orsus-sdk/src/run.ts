@@ -28,14 +28,14 @@ import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
 
 /** Resolved spawn spec for an SDK runtime child process (no defaults — see Config). */
 export interface SdkRunSpec {
-  /** Explicit dsh CLI module; omission resolves the SDK client's same-version dependency. */
-  dshBin?: string
+  /** Explicit orsus CLI module; omission resolves the SDK client's same-version dependency. */
+  orsusBin?: string
   /** Named child profile. */
   profile: string
   /** Ordered per-launch profile patch files. */
   patches: string[]
   /** Absolute isolated Harness home for the nested runtime. */
-  dshHome: string
+  orsusHome: string
   /** Absolute initial working directory selected by the delegating runtime. */
   cwd: string
   /** Parent origin directory recorded independently of the child's effective directory. */
@@ -98,7 +98,7 @@ interface SdkFailureFacts {
 /** Fixed safe failure text derived only from provider-owned structured facts. */
 function failureDiagnostic(facts: SdkFailureFacts): string {
   const fields = [
-    'provider: DSH SDK',
+    'provider: Orsus SDK',
     `stage: ${facts.stage}`,
     `category: ${facts.category}`,
   ]
@@ -120,7 +120,7 @@ export const internals: { createHarness(options: OrsusHarnessOptions): OrsusHarn
 /**
  * Hide a pre-spawn workspace/configuration failure behind fixed safe facts.
  * @param cause - original Host failure retained on the Error cause chain.
- * @returns an Error whose message contains only the fixed DSH SDK failure line.
+ * @returns an Error whose message contains only the fixed Orsus SDK failure line.
  */
 export function sdkConfigurationFailure(cause: unknown): Error {
   return new SdkRunFailure({ stage: 'initialize', category: 'configuration' }, cause)
@@ -236,10 +236,10 @@ export async function startSdkRun(request: SubagentStartRequest, spec: SdkRunSpe
   const id = brandString<SessionId>(randomUUID())
 
   const harness = internals.createHarness({
-    ...spec.dshBin === undefined ? {} : { dshBin: spec.dshBin },
+    ...spec.orsusBin === undefined ? {} : { orsusBin: spec.orsusBin },
     profile: spec.profile,
     patches: spec.patches,
-    dshHome: spec.dshHome,
+    orsusHome: spec.orsusHome,
     processCwd: spec.cwd,
     env: { ...scrubbedParentEnv(), ...spec.env },
     shutdownTimeoutMs: spec.shutdownTimeoutMs,

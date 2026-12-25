@@ -6,6 +6,7 @@ import { makeTranslate, SlotTestRuntime } from '@moonweaveai/orsus-client-test-r
 import { MutableSessionEventSource } from '@moonweaveai/orsus-api-session-controller/client'
 import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
 import { UiConversation } from '../src/client/conversation/assembly.ts'
+import { SessionAgentNameRegistry } from '../src/client/input/agent-names.ts'
 import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
 import { InputHub } from '../src/client/input/hub.ts'
 import { ConversationController } from '../src/client/service.ts'
@@ -30,7 +31,7 @@ async function bench() {
   await reference.ready
   const hub = new InputHub(runtime.ctx, makeTranslate(zh, {}))
   const fiber = runtime.ctx.plugin(ConversationController, {
-    input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: 2,
+    input: hub, blocks: new ComposerBlockRegistry(), agentNames: new SessionAgentNameRegistry(), maxConcurrentFileUploads: 2,
   })
   await fiber.await()
   const conversation = new UiConversation(runtime.ctx, runtime.sessions)

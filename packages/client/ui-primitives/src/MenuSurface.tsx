@@ -2,6 +2,7 @@
 import { forwardRef, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
+import { useOverlayDocument } from './overlay-document.ts'
 import css from './MenuSurface.module.css'
 
 /** Menu containers preserve native div props and refs. */
@@ -22,14 +23,15 @@ export const MenuSurface = forwardRef<HTMLDivElement, MenuSurfaceProps>(function
 }, ref) {
   const id = useId()
   const backingRef = useRef<HTMLDivElement>(null)
+  const owner = useOverlayDocument() ?? document
   useLayoutEffect(() => {
     // Nested React portals can insert the backing before its anchor. CSS anchor
     // positioning requires the anchor to precede the positioned element.
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- The portal ref is attached before layout effects run.
-    document.body.appendChild(backingRef.current!)
-  }, [])
+    owner.body.appendChild(backingRef.current!)
+  }, [owner])
   const anchorStyle: CSSProperties & { '--dsw-menu-anchor': string } = {
-    '--dsw-menu-anchor': `--dsh-menu-${id.replaceAll(':', '')}`,
+    '--dsw-menu-anchor': `--orsus-menu-${id.replaceAll(':', '')}`,
   }
   return <>
     <div {...props} ref={ref} data-menu-material="translucent"
@@ -40,7 +42,7 @@ export const MenuSurface = forwardRef<HTMLDivElement, MenuSurfaceProps>(function
     {createPortal(
       <div ref={backingRef} aria-hidden="true" data-menu-backing="" className={clsx(css.backing, compact && css.compact)}
         style={{ ...anchorStyle, visibility: style?.visibility }} />,
-      document.body,
+      owner.body,
     )}
   </>
 })

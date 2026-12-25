@@ -1,4 +1,5 @@
 /** Pure presentation facts for the projects and tasks workbench: tones, saved views, progress, and participants. */
+import { relativeTimeFormat } from '@moonweaveai/orsus-client-ui-primitives'
 import { appLocale } from './format-locale.ts'
 import type { ProjectOverview, TeamTask, teamMembers } from '@moonweaveai/orsus-space/types'
 
@@ -115,9 +116,9 @@ const UNITS = [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['ho
  */
 export function relativeTime(iso: string, now: number): string {
   const seconds = Math.round((Date.parse(iso) - now) / 1000)
-  const formatter = new Intl.RelativeTimeFormat(appLocale(), { numeric: 'auto', style: 'short' })
+  const format = relativeTimeFormat(appLocale(), 'short')
   const unit = UNITS.find(([, size]) => Math.abs(seconds) >= size)
-  return unit === undefined ? formatter.format(Math.trunc(seconds / 60) || 0, 'minute') : formatter.format(Math.trunc(seconds / unit[1]), unit[0])
+  return unit === undefined ? format(Math.trunc(seconds / 60) || 0, 'minute') : format(Math.trunc(seconds / unit[1]), unit[0])
 }
 
 /** Kinds of dated facts shown in a task's activity timeline. */

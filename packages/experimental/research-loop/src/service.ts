@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { CredentialProvider } from '@moonweaveai/orsus-credentials'
 import type { DeepResearchService } from '@moonweaveai/orsus-experimental-deep-research'
@@ -94,6 +95,7 @@ import type {
   CampaignNodeRecord,
   CampaignRecord,
   CampaignSnapshot,
+  CampaignSpaceMirrorRefs,
   CheckpointInboxPort,
   CheckpointRecord,
   CheckpointResumeEvent,
@@ -628,17 +630,19 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
   private async mirrorIfConfigured(campaignId: CampaignId): Promise<void> {
     const snapshot = this.getCampaign(campaignId)
     if (snapshot === undefined) return
-    const refs = await this.spaceMirror.syncCampaign(snapshot)
+    let refs: CampaignSpaceMirrorRefs | undefined
+    try {
+      refs = await this.spaceMirror.syncCampaign(snapshot)
+    } catch (error) {
+      // The campaign itself is stored; only its copy in the Space is behind, and the record says why.
+      const reason = error instanceof Error ? error.message : String(error)
+      refs = snapshot.campaign.spaceMirror === undefined ? undefined
+        : { ...snapshot.campaign.spaceMirror, failures: [{ part: 'space', status: 'error', reason }] }
+    }
     if (refs === undefined) return
     const current = this.campaignsTable().get(campaignId)
     if (current === undefined) return
-    const same = current.spaceMirror !== undefined
-      && current.spaceMirror.spaceId === refs.spaceId
-      && current.spaceMirror.projectId === refs.projectId
-      && current.spaceMirror.worldModelDocId === refs.worldModelDocId
-      && current.spaceMirror.nodesDbDocId === refs.nodesDbDocId
-      && current.spaceMirror.edgesDbDocId === refs.edgesDbDocId
-    if (same) return
+    if (isDeepStrictEqual(current.spaceMirror, refs)) return
     await this.domain.transaction((tx) => {
       tx.table('campaigns').put(campaignId, { ...current, spaceMirror: refs })
     })
@@ -672,6 +676,7 @@ export class ResearchLoopServiceImpl implements ResearchLoopService {
 
       const initialMirror = input.spaceId === undefined ? undefined : {
         spaceId: assertNonEmpty(input.spaceId, 'spaceId'),
+        ...input.spaceActor === undefined ? {} : { actor: input.spaceActor },
         projectId: `pending:project:${campaignId}`,
         worldModelDocId: `pending:world-model:${campaignId}`,
         nodesDbDocId: `pending:nodes-db:${campaignId}`,

@@ -166,13 +166,10 @@ async function start(ctx: Context, config: Config, options: ResearchLoopPluginOp
   const defaultMirror = createWorkspaceDomainMirror(
     () => ctx.get('workspaceDomain'),
     (snapshot) => {
-      const spaceId = snapshot.campaign.spaceMirror?.spaceId
-      if (spaceId === undefined) return undefined
-      return {
-        spaceId,
-        id: snapshot.campaign.createdBy.id,
-        kind: snapshot.campaign.createdBy.kind === 'human' ? 'human' : 'agent',
-      }
+      const { createdBy, spaceMirror } = snapshot.campaign
+      if (spaceMirror === undefined) return undefined
+      const actor = spaceMirror.actor ?? { kind: createdBy.kind === 'human' ? 'human' : 'agent', id: createdBy.id }
+      return { ...actor, spaceId: spaceMirror.spaceId }
     },
   )
 

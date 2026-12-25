@@ -366,6 +366,7 @@ describe('workspace-domain model tools', () => {
     expect(allowed.isError).toBe(false)
     expect(allowed.json).toMatchObject({ ok: true, action: 'note.drop', value: null })
     expect(request).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(request.mock.calls[0])).toContain("Allow agent to run workspace action 'note.drop'")
     expect(host.inbox.items).toHaveLength(0)
 
     const rejected = await run(askAgent, 'workspace_act', { action: 'note.drop', input: { id: 'in-2' } })

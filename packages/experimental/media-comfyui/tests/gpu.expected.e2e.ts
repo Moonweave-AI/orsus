@@ -26,7 +26,7 @@ import { runWhenComfyuiReady } from './support/ready.ts'
 const IMAGE = process.env.ORSUS_ENV_COMFYUI_IMAGE
 const OPT_IN = process.env.ORSUS_EXPECTED_COMFYUI_GPU === '1' && IMAGE !== undefined
 const SOCKET = process.env.ORSUS_ENV_DOCKER_SOCKET ?? '/var/run/docker.sock'
-const PREFIX = `dshcomfy-${Math.random().toString(36).slice(2, 10)}`
+const PREFIX = `orsuscomfy-${Math.random().toString(36).slice(2, 10)}`
 
 describe.skipIf(!OPT_IN)('ComfyUI in a GPU environment', () => {
   const cleanups: (() => Promise<void>)[] = []
@@ -35,7 +35,7 @@ describe.skipIf(!OPT_IN)('ComfyUI in a GPU environment', () => {
   })
 
   it('generates an image through ctx.media with the server reached only through the environment', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'dsh-comfy-'))
+    const root = await mkdtemp(join(tmpdir(), 'orsus-comfy-'))
     const ctx = new Context()
     const engine = new EngineClient({ socketPath: SOCKET, apiVersion: '1.41', requestTimeoutMs: 30_000 })
     cleanups.push(async () => {

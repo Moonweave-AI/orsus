@@ -95,7 +95,7 @@ Orsus Agent Memory 的团队和企业部署可选用 PostgreSQL 17、`pgvector` 
 
 `listVisibleFactPage` 默认按记录时间排序。传入 `listing` 后，查询先在授权范围内按字面搜索词、元数据以及置顶和暂停状态筛选事实修订，再按页大小返回结果。翻页使用按降序排列的有效起点和按升序排列的事实 ID。
 
-启用 `conflictCandidates` 后，查询只选取单值槽位中的争议项和冲突值。更新事实时，新版本在同一事务中继承显式设置的置顶和暂停状态。若新版本保留全部来源观察记录，暂停状态会转移到新版本，恢复使用新版本时也会解除对这些来源的暂停。按条件归档时，事务会在提交前复查置顶状态。
+启用 `conflictCandidates` 后，查询只选取单值槽位中的争议项和冲突值。带 `NewFactAction.claimApplicability` 的新单值操作会加入同一主体和谓词的当前事实所在槽位（该事实的其余限定条件仅记录来源信息）；当其值与受支持的值不同时记为 `disputed`，作者声明的假设除外。与该槽位当前假设相同的受支持操作会提升该假设，而不新增行。没有受支持或有争议的值时，同一槽位中彼此不同的假设也属于冲突候选。更新事实时，新版本在同一事务中继承显式设置的置顶和暂停状态。若新版本保留全部来源观察记录，暂停状态会转移到新版本，恢复使用新版本时也会解除对这些来源的暂停。按条件归档时，事务会在提交前复查置顶状态。
 
 迁移 `036` 为记录时间区间尚未结束的修订建立 `supersedes_fact_id` 索引。`lineageOf` 在所选事实的租户和命名空间内查找前驱与后继版本。
 
@@ -128,6 +128,6 @@ Orsus Agent Memory 的团队和企业部署可选用 PostgreSQL 17、`pgvector` 
 <details>
 <summary>维护者信息 — 点击展开</summary>
 
-无。
+本包与 `memory-pipeline` 的 PostgreSQL 测试需要一次性服务器。`pnpm run memory-pg:test-server start` 在带有 `orsus.memory-pg.purpose=test` 标签的容器中运行 compose 的 `postgres` 镜像，监听临时回环端口，并输出 `MEMORY_PG_HOST`、`MEMORY_PG_PORT` 和 `MEMORY_PG_CONTAINER`；运行 `pnpm run test` 前导出这些变量，用 `pnpm run memory-pg:test-server stop <container>` 移除服务器。测试没有默认服务器：连接前，`tests/helpers/pg-test-env.ts` 会检查指定容器带有该标签，并在所配置的地址发布 5432 端口，因此测试绝不会写入开发数据库（例如 5439 端口上的 compose 服务器）。初始化脚本会改写集群级角色设置，所以每个临时数据库初始化时都会持有容器内的一个锁文件。
 
 </details>

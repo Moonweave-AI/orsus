@@ -5,7 +5,7 @@ import { $getNodeByKey, $nodesOfType, SKIP_DOM_SELECTION_TAG, type NodeKey } fro
 import { $isCodeNode } from '@lexical/code'
 import { getCodeLanguageOptions, normalizeCodeLanguage } from '@lexical/code-shiki'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { Button, Input, Menu, MenuItemButton, IconChevronDownOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Input, Menu, MenuItemButton, IconChevronDownOutlineRegular, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTranslate } from '../SpacePage.tsx'
 import { DiagramPreview } from '../SpaceDiagram.tsx'
 import { SpaceCodeNode } from './code-node.ts'
@@ -43,7 +43,7 @@ function LanguageMenu({ nodeKey, language, t }: { readonly nodeKey: NodeKey; rea
     </Button>}>
     <Input autoFocus aria-label={t('block.language')} placeholder={t('picker.search')} value={query}
       onChange={(event) => { setQuery(event.currentTarget.value) }} onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || event.key !== 'Enter' || matching[0] === undefined) return
+        if (isComposingKey(event) || event.key !== 'Enter' || matching[0] === undefined) return
         event.preventDefault()
         choose(matching[0][0])
       }} />

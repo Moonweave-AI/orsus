@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { IconCheckOutlineRegular } from './icons/index.tsx'
 import { overlayTopMargin } from './overlay-top-margin.ts'
+import { isDomElement, isDomNode, isHtmlElement, useOverlayDocument, windowOf } from './overlay-document.ts'
 import { usePointerGrace } from './pointer-grace.ts'
 import { isBehindModal } from './useModalLayer.ts'
 import { observeComposition } from './keyboard-composition.ts'
@@ -25,6 +26,14 @@ export interface MenuItem {
   danger?: boolean
   /** Nested card opened to the right on hover/focus. */
   submenu?: readonly MenuItem[]
+  /**
+   * Explicit ARIA menu-item role when a multi-selection menu mixes single-choice
+   * groups (`menuitemradio`), toggles (`menuitemcheckbox`), and plain actions
+   * (`menuitem`). Omitted for standard menus: `selectedId` defaults to
+   * `menuitemradio`, `selectedIds` defaults to `menuitemcheckbox`, and menus
+   * without selection stay `menuitem`.
+   */
+  role?: 'menuitem' | 'menuitemradio' | 'menuitemcheckbox' | undefined
 }
 
 /** Hairline between item groups (not selectable). */
@@ -114,6 +123,12 @@ function isLabel(entry: MenuEntry): entry is MenuLabel {
 /** Unplaced portal list: hidden but laid out at a fixed origin so offsetWidth/offsetHeight are real. */
 const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
 
+const MENU_ITEM_SELECTOR = 'button[role="menuitem"], button[role="menuitemradio"], button[role="menuitemcheckbox"]'
+
+function isMenuItemRole(role: string | null): boolean {
+  return role === 'menuitem' || role === 'menuitemradio' || role === 'menuitemcheckbox'
+}
+
 /**
  * Render an anchored dropdown menu. While the list is open its keys mirror the
  * composer's: Tab settles the focused row — from the trigger, Tab enters the
@@ -189,6 +204,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
 }) {
   const rootRef = useRef<HTMLSpanElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const overlayDocument = useOverlayDocument()
   /** Index the arrow walk last focused, the resume point when focus left the rows. */
   const walkIndex = useRef<number | null>(null)
   /**
@@ -208,7 +224,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
    */
   const refocusAnchor = (navigation = false): void => {
     const trigger = triggerRef.current
-    const target = trigger !== null && document.contains(trigger) && !(trigger as HTMLButtonElement).disabled
+    const target = trigger?.isConnected === true && !(trigger as HTMLButtonElement).disabled
       ? trigger : rootRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
     if (target == null) return
     if (navigation) target.focus()
@@ -226,8 +242,9 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
     const navigation = selectingWithTab.current
     queueMicrotask(() => {
       if (openRef.current) return
-      const active = document.activeElement
-      if (active === null || active === document.body || listRef.current?.contains(active) === true) refocusAnchor(navigation)
+      const owner = windowOf(rootRef.current).document
+      const active = owner.activeElement
+      if (active === null || active === owner.body || listRef.current?.contains(active) === true) refocusAnchor(navigation)
     })
   }
   const openRef = useRef(open)
@@ -243,6 +260,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
   // effect measures stale here — the host callback owns the truth instead.
   useLayoutEffect(() => {
     if (!open || !portal) { setFixedPos(null); return }
+    const view = windowOf(rootRef.current)
     const place = () => {
       let r: DOMRect | null
       if (getAnchorRect !== undefined) {
@@ -253,8 +271,8 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       }
       if (r === null) return
       const MARGIN = 12
-      const vw = window.innerWidth
-      const vh = window.innerHeight
+      const vw = view.innerWidth
+      const vh = view.innerHeight
       const listEl = listRef.current
       const lw = listEl?.offsetWidth ?? 0
       const lh = listEl?.offsetHeight ?? 0
@@ -273,7 +291,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       }
 
       if (lw > 0) x = Math.min(Math.max(x, MARGIN), vw - lw - MARGIN)
-      if (lh > 0) y = Math.min(Math.max(y, overlayTopMargin(MARGIN)), vh - lh - MARGIN)
+      if (lh > 0) y = Math.min(Math.max(y, overlayTopMargin(MARGIN, view.document)), vh - lh - MARGIN)
 
       setFixedPos(current => current?.left === x && current.top === y ? current : { left: x, top: y })
     }
@@ -287,12 +305,12 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       frame = requestAnimationFrame(track)
     }
     let frame = requestAnimationFrame(track)
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
+    view.addEventListener('scroll', place, true)
+    view.addEventListener('resize', place)
     return () => {
       cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
+      view.removeEventListener('scroll', place, true)
+      view.removeEventListener('resize', place)
     }
   }, [open, portal, align, side, getAnchorRect])
 
@@ -305,8 +323,8 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       triggerRef.current = null
       return
     }
-    const active = document.activeElement
-    triggerRef.current = active instanceof HTMLElement && rootRef.current?.contains(active) === true ? active : null
+    const active = windowOf(rootRef.current).document.activeElement
+    triggerRef.current = isHtmlElement(active) && rootRef.current?.contains(active) === true ? active : null
   }, [open])
 
   useEffect(() => {
@@ -322,9 +340,11 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       walkIndex.current = null
       return
     }
-    const composition = observeComposition(document)
+    const view = windowOf(rootRef.current)
+    const owner = view.document
+    const composition = observeComposition(owner)
     const onPointerDown = (e: PointerEvent) => {
-      if (!(e.target instanceof Node)) return
+      if (!isDomNode(e.target)) return
       // The portaled list is outside the anchor subtree; check both.
       if (rootRef.current?.contains(e.target) === true) return
       if (listRef.current?.contains(e.target) === true) return
@@ -334,7 +354,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       if (composition.guards(e) || isBehindModal(rootRef.current) || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return
       // Where the keyboard is, computed once: the menu owns it when it holds a
       // row or sits on its anchor region.
-      const focused = document.activeElement
+      const focused = owner.activeElement
       const insideList = listRef.current?.contains(focused) === true
       const anchored = rootRef.current?.contains(focused) === true || insideList
       if (e.key === 'Escape' && !e.shiftKey) {
@@ -364,7 +384,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
         // button inside an error strip) and a list with no enabled row keep the
         // browser's traversal instead of being swallowed.
         if (insideList) {
-          if (focused instanceof Element && focused.getAttribute('role') === 'menuitem') {
+          if (isDomElement(focused) && isMenuItemRole(focused.getAttribute('role'))) {
             e.preventDefault()
             selectingWithTab.current = true
             try { (focused as HTMLElement).click() }
@@ -407,20 +427,20 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
     // instead. Only that case closes: an app or tab switch leaves the
     // document's focus where it was, so activeElement is not an iframe.
     const onWindowBlur = () => {
-      if (document.activeElement instanceof HTMLIFrameElement) onClose()
+      if (owner.activeElement?.tagName === 'IFRAME') onClose()
     }
-    document.addEventListener('pointerdown', onPointerDown)
+    owner.addEventListener('pointerdown', onPointerDown)
     const onEscape = (event: KeyboardEvent): void => { if (event.key === 'Escape') onKeyDown(event) }
     const onOtherKey = (event: KeyboardEvent): void => { if (event.key !== 'Escape') onKeyDown(event) }
-    document.addEventListener('keydown', onOtherKey)
-    document.addEventListener('keydown', onEscape, true)
-    window.addEventListener('blur', onWindowBlur)
+    owner.addEventListener('keydown', onOtherKey)
+    owner.addEventListener('keydown', onEscape, true)
+    view.addEventListener('blur', onWindowBlur)
     return () => {
       composition.dispose()
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onOtherKey)
-      document.removeEventListener('keydown', onEscape, true)
-      window.removeEventListener('blur', onWindowBlur)
+      owner.removeEventListener('pointerdown', onPointerDown)
+      owner.removeEventListener('keydown', onOtherKey)
+      owner.removeEventListener('keydown', onEscape, true)
+      view.removeEventListener('blur', onWindowBlur)
     }
   }, [open, onClose, autoFocus])
 
@@ -436,7 +456,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
   // scroll clip would crop it, so only submenu-free menus get the height cap.
   const scrollable = !items.some(entry => !isSeparator(entry) && !isLabel(entry) && entry.submenu !== undefined && entry.submenu.length > 0)
 
-  const renderEntry = (entry: MenuEntry) => {
+  const renderEntry = (entry: MenuEntry, allowSelection = true) => {
     if (isSeparator(entry)) {
       return <div key={entry.id} className={css.separator} role="separator" />
     }
@@ -445,7 +465,16 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
     }
     const hasSub = entry.submenu !== undefined && entry.submenu.length > 0
     const subOpen = hasSub && openSubmenuId === entry.id
-    const selected = entry.id === selectedId || selectedIds?.includes(entry.id) === true
+    const selected = allowSelection && !hasSub && (entry.id === selectedId || selectedIds?.includes(entry.id) === true)
+    const defaultRole: 'menuitem' | 'menuitemradio' | 'menuitemcheckbox' = !allowSelection || hasSub
+      ? 'menuitem'
+      : selectedIds !== undefined
+        ? 'menuitemcheckbox'
+        : selectedId !== undefined
+          ? 'menuitemradio'
+          : 'menuitem'
+    const role = hasSub ? 'menuitem' : (entry.role ?? defaultRole)
+    const ariaChecked = role === 'menuitemradio' || role === 'menuitemcheckbox' ? selected : undefined
     return (
       <div
         key={entry.id}
@@ -455,7 +484,8 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       >
         <button
           type="button"
-          role="menuitem"
+          role={role}
+          aria-checked={ariaChecked}
           className={clsx(css.item, selected && (selection === 'fill' ? css.selectedFill : css.selected), entry.danger === true && css.danger)}
           disabled={entry.disabled}
           aria-keyshortcuts={entry.shortcut?.aria}
@@ -504,7 +534,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
   // focus, data row or component row — closes the open card. A parent opens
   // its card in its own handlers; rows inside the card are not top-level rows.
   const collapseSubmenuFrom = (e: SyntheticEvent<HTMLDivElement>): void => {
-    const row = e.target instanceof Element ? e.target.closest('button[role="menuitem"]') : null
+    const row = isDomElement(e.target) ? e.target.closest(MENU_ITEM_SELECTOR) : null
     if (row === null || row.getAttribute('aria-haspopup') === 'menu') return
     if (row.closest('[role="menu"]') !== e.currentTarget) return
     setOpenSubmenuId(null)
@@ -528,19 +558,19 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       // own handler ran; a submenu parent only opened its card.
       onClick={(e) => {
         e.stopPropagation()
-        const row = e.target instanceof Element ? e.target.closest('button[role="menuitem"]') : null
+        const row = isDomElement(e.target) ? e.target.closest(MENU_ITEM_SELECTOR) : null
         if (row !== null && row.getAttribute('aria-haspopup') !== 'menu') refocusAfterSelection()
       }}
       onMouseOver={collapseSubmenuFrom}
       onFocus={collapseSubmenuFrom}
     >
       <div className={css.viewport} role="presentation">
-        {items.map(renderEntry)}
+        {items.map(entry => renderEntry(entry, true))}
         {children}
       </div>
       {footer !== undefined && footer.length > 0 && (
         <div className={css.footer} role="presentation">
-          {footer.map(renderEntry)}
+          {footer.map(entry => renderEntry(entry, false))}
         </div>
       )}
     </MenuSurface>
@@ -558,7 +588,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
       onPointerLeave={closeOnPointerLeave ? () => { if (open) armClose() } : undefined}
     >
       {anchor}
-      {portal ? (list !== false && createPortal(list, document.body)) : list}
+      {portal ? (list !== false && createPortal(list, (overlayDocument ?? document).body)) : list}
     </span>
   )
 }

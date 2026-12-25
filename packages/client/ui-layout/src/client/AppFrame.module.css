@@ -7,23 +7,17 @@
   background: var(--dsw-specific-sidebar-fill);
 }
 
-.frame[data-rightbar-collapsed]:not([data-drawer]),
-.frame[data-rightbar-fullscreen]:not([data-drawer]) {
-  --dsw-frame-trailing-clearance: max(44px, calc(var(--dsw-right-chrome-measured, 148px) + 16px));
+.frame[data-rightbar-collapsed] {
+  --dsw-frame-trailing-clearance: max(36px, calc(var(--dsw-right-chrome-measured, 148px) + 8px));
 }
 
-.frame[data-rightbar-collapsed]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)),
-.frame[data-rightbar-fullscreen]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)) {
-  --dsw-frame-trailing-clearance: max(44px, calc(var(--dsw-right-chrome-measured, 28px) + 16px));
-}
-
-.frame[data-drawer] {
-  --dsw-frame-trailing-clearance: max(76px, calc(var(--dsw-right-chrome-measured, 148px) + 16px));
+.frame[data-rightbar-collapsed]:has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)) {
+  --dsw-frame-trailing-clearance: max(36px, calc(var(--dsw-right-chrome-measured, 28px) + 8px));
 }
 
 /* While SidePeek owns the right edge and the right sidebar is collapsed,
    hide the floating right-chrome cluster so it never overlaps SidePeek's header controls. */
-.frame[data-side-peek-open][data-rightbar-collapsed]:not([data-rightbar-fullscreen]) :global([data-sidebar-right-chrome]) {
+.frame[data-side-peek-open][data-rightbar-collapsed] :global([data-sidebar-right-chrome]) {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -42,7 +36,7 @@
    an eased track chases the live window edge and the centre column visibly
    rubber-bands while the user resizes the window. */
 .frame[data-animating] {
-  transition: grid-template-columns var(--dsw-dur-move-slow) var(--dsw-ease-standard);
+  transition: grid-template-columns var(--dsw-dur-md) var(--dsw-ease-emph);
 }
 
 /* Dragging writes widths at pointer cadence; easing them would detach the
@@ -53,7 +47,6 @@
 
 /* The Windows caption row remains outside every conversation and file panel. */
 :global([data-windows-titlebar]) .frame {
-  --dsw-windows-content-radius: 0px;
   box-sizing: border-box;
   padding-top: var(--dsw-windows-titlebar-height);
   background: var(--dsw-specific-sidebar-fill);
@@ -87,7 +80,7 @@
 /* Inset panel on the chrome-colored frame: the sidebar column sits on the
    chrome, the content is a rounded surface with a hairline ring. */
 .centerCol {
-  --dsw-trail-row-size: var(--dsw-topbar-h, 54px);
+  --dsw-trail-row-size: var(--dsw-topbar-h);
   --ovp-top: var(--dsw-trail-row-size);
   position: relative;
   min-width: 0;
@@ -98,6 +91,29 @@
   border-radius: var(--dsw-radius-12);
   box-shadow: 0 0 0 1px var(--dsw-border-subtle);
   background: var(--dsw-bg-surface);
+  /* Page padding follows the whole card, so a docked panel does not narrow it. */
+  container: panel / inline-size;
+}
+
+/* An open panel continues the card: the two share one outline, with a single line between them. */
+.frame[data-rightbar-beside] .centerCol {
+  margin-inline-end: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+/* A page's side panel stands beside the page column and its top bar, or below both in a narrow window. Its header keeps
+   clear of the shared controls at the end of the top bar. */
+.pagePanelSeat {
+  display: contents;
+}
+
+.pagePanelSeat > :not([data-compact]) {
+  --dsw-panel-header-trailing: max(10px, calc(var(--dsw-bar-end-inset, 14px) + var(--dsw-frame-trailing-clearance, 0px) + 2px));
+}
+
+.centerCol:has(> .pagePanelSeat > [data-compact='true']) {
+  flex-direction: column;
 }
 
 .centerMain {
@@ -112,17 +128,42 @@
 }
 
 .centerMain[data-own-header] {
-  --dsw-own-header-top: var(--dsw-topbar-h, 54px);
-  --dsw-own-header-trailing: calc(14px + var(--dsw-frame-trailing-clearance, 0px) + var(--dsw-bar-controls-measured, 120px));
+  --dsw-own-header-top: var(--dsw-topbar-h);
+  --dsw-own-header-trailing: calc(var(--dsw-bar-end-inset, 14px) + var(--dsw-frame-trailing-clearance, 0px) + var(--dsw-bar-controls-measured, 0px) + var(--dsw-page-toggle-size, 0px));
+}
+
+/* A page that opens a panel of its own marks the toggle `data-page-panel-toggle`. The toggle takes the corner of the
+   page bar, after a line; the shared controls of the closed right panel move to the left of it. */
+.centerMain[data-own-header]:has(:global([data-page-panel-toggle])) {
+  --dsw-page-toggle-size: 49px;
+}
+
+.frame[data-rightbar-collapsed]:has(.centerMain[data-own-header] :global([data-page-panel-toggle])) {
+  --dsw-right-chrome-shift: 49px;
+}
+
+.centerMain[data-own-header] :global([data-page-panel-toggle]) {
+  position: absolute;
+  z-index: 27;
+  inset-block-start: calc((var(--dsw-topbar-h) - 28px) / 2);
+  inset-inline-end: 14px;
+  display: inline-flex;
+  padding-inline-start: 10px;
+  border-inline-start: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 /* Unified trailing global controls positioned clear of the right-chrome cluster on ownHeader pages. */
+/* The connection banner and shell notices, above the page bar. */
+.notices {
+  flex: none;
+}
+
 .barControls {
   position: absolute;
   z-index: 27;
-  inset-block-start: 0;
-  inset-inline-end: calc(14px + var(--dsw-frame-trailing-clearance, 0px));
-  height: var(--dsw-topbar-h, 54px);
+  inset-block-start: var(--dsw-frame-notice-height, 0px);
+  inset-inline-end: calc(14px + var(--dsw-frame-trailing-clearance, 0px) + var(--dsw-page-toggle-size, 0px));
+  height: var(--dsw-topbar-h);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -138,31 +179,15 @@
   display: none;
 }
 
-.responsiveNavigation { grid-column: 1 / -1; }
-
-.frame[data-drawer] {
-  grid-template-rows: 44px minmax(0, 1fr) auto;
-}
-
-.frame[data-mobile] {
-  --dsw-frame-navigation-inset: calc(56px + env(safe-area-inset-bottom, 0px));
-  grid-template-rows: var(--dsw-mobile-chrome, env(safe-area-inset-top, 0px)) minmax(0, 1fr) auto var(--dsw-frame-navigation-inset);
-}
-
-.mobileChrome {
-  grid-area: 1 / 1 / 2 / -1;
-  height: var(--dsw-frame-top-clearance);
-}
-
 .frame[data-drawer] .sidebarCol {
   position: fixed;
   inset: var(--dsw-frame-chrome-top, 0px) auto 0 0;
   z-index: 19;
-  width: min(288px, 86vw);
+  width: min(320px, calc(100vw - 40px));
   transform: translateX(-100%);
   visibility: hidden;
   pointer-events: none;
-  transition: transform var(--dsw-dur-move-slow) var(--dsw-ease-out), visibility var(--dsw-dur-move-slow);
+  transition: transform var(--dsw-dur-md) var(--dsw-ease-emph), visibility var(--dsw-dur-md);
 }
 
 .frame[data-drawer-open] .sidebarCol {
@@ -182,35 +207,50 @@
   cursor: pointer;
 }
 
+/* The fixed drawer leaves the zero-width first track empty. */
 .frame[data-drawer] .centerCol {
-  --dsw-frame-top-clearance: 0px;
-  --dsw-frame-top-clearance: 0px;
-  grid-area: 2 / 2;
-  margin: 0;
-  border-radius: 0;
-  box-shadow: none;
-  border-block-start: 1px solid var(--dsw-border-subtle);
+  grid-column: 2;
+  margin-inline-start: 8px;
 }
 
-.frame[data-drawer] .rightbarCol { grid-area: 2 / 3; }
-.frame[data-drawer] .bottomRow { grid-row: 3; }
-.frame[data-drawer] .handle { grid-row: 2; }
+.frame[data-drawer] .rightbarCol { grid-column: 3; }
 
-.frame[data-mobile] .centerCol {
-  margin: 0;
-  border-radius: 0;
-  box-shadow: none;
-  border-block-start: 0;
+/* The drawer's reopen control (shell.leading) takes the page header's leading
+   position: 28px button at x = 28px, header content from x = 64px. */
+:global(html:not([data-platform='darwin'])) .frame[data-drawer] {
+  --dsw-frame-leading-clearance: 56px;
 }
 
-.frame[data-mobile] .responsiveNavigation { grid-row: 4; }
-
-:global([data-platform='darwin']) .frame[data-mobile] {
-  --dsw-mobile-chrome: var(--dsw-frame-top-clearance);
+/* A hidden Web column fades while its grid track closes; macOS keeps its own window chrome geometry. */
+:global(html:not([data-platform='darwin'])) .sidebarCol {
+  transition: opacity var(--dsw-dur-md) var(--dsw-ease-standard), visibility 0s;
 }
+
+:global(html:not([data-platform='darwin'])) .frame[data-sidebar-hidden] .sidebarCol {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--dsw-dur-md) var(--dsw-ease-standard), visibility 0s var(--dsw-dur-md);
+}
+
+:global(html:not([data-platform='darwin'])) .frame[data-sidebar-hidden] {
+  --dsw-frame-leading-clearance: 80px;
+}
+
+:global(html:not([data-platform='darwin'])) .frame[data-sidebar-hidden] .centerCol {
+  margin-inline-start: 8px;
+}
+
+/* The drawer slides in from the left edge, including when it opens from the resting rail. */
+.frame[data-drawer-open] .sidebarCol { animation: drawer-in var(--dsw-dur-md) var(--dsw-ease-emph); }
+.frame[data-drawer-open] .scrim { animation: scrim-in var(--dsw-dur-md) var(--dsw-ease-standard); }
+
+@keyframes drawer-in { from { transform: translateX(-100%); } }
+@keyframes scrim-in { from { opacity: var(--dsw-enter-opacity-from); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .frame[data-drawer] .sidebarCol { transition: none; }
+  .frame[data-drawer] .sidebarCol,
+  .frame[data-drawer-open] .scrim,
+  .sidebarCol { transition: none; animation: none; }
 }
 
 .mainPanel {
@@ -219,11 +259,13 @@
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
-  container: panel / inline-size;
+  container: panel-main / inline-size;
+  /* The panel keeps the compositing layer of its entrance animation, so its text is not rasterized again when the animation ends. */
+  will-change: opacity;
 }
 
 .mainPanel[data-panel-entering] {
-  animation: dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both;
+  animation: dsw-enter var(--dsw-dur-md) var(--dsw-ease-emph) both;
 }
 
 .centerMain:has([data-shell-hide-trail]) > .trailBar,
@@ -233,6 +275,7 @@
 
 .trailBar {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   flex: none;
   align-items: center;
@@ -240,12 +283,31 @@
   min-block-size: var(--dsw-trail-row-size, 44px);
   padding: 0 14px 0 16px;
   border-block-end: 1px solid var(--dsw-border-subtle);
+  background: var(--dsw-bg-canvas);
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-13);
 }
 
 .trailBar:not([data-dialog-trail]) {
-  padding-inline-end: calc(14px + var(--dsw-frame-trailing-clearance, 0px));
+  /* The leading inset keeps the title clear of the reopen control over a drawer or collapsed sidebar. */
+  padding-inline: max(20px, var(--dsw-frame-leading-clearance, 0px)) calc(var(--dsw-bar-end-inset, 14px) + var(--dsw-frame-trailing-clearance, 0px));
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+}
+
+/* Page-bar crumbs are plain text runs: 4px from their arrows, with the focus ring outside the text. */
+.trailBar:not([data-dialog-trail]) .trailLink {
+  min-block-size: 0;
+  padding-inline: 0;
+}
+
+.trailBar:not([data-dialog-trail]) .trailLink:focus-visible {
+  outline-offset: 2px;
+}
+
+/* A page without ancestors shows its name as the bar title. */
+.trailBar:not([data-dialog-trail]) .trailCrumbs:not(:has(.trailLink)) > .trailCurrent {
+  font-weight: var(--dsw-font-weight-semibold);
 }
 
 /*
@@ -279,7 +341,7 @@
   min-block-size: 24px;
   padding-inline: 6px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   color: inherit;
   background: transparent;
   font: inherit;
@@ -287,11 +349,11 @@
   cursor: pointer;
 }
 
-.trailBack { color: var(--dsw-alias-label-primary); }
+.trailBack.trailBack { color: var(--dsw-text-1); border-radius: var(--dsw-radius-control); }
 
 .trailBack:focus-visible,
 .trailLink:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
@@ -322,6 +384,11 @@
   overflow: hidden;
 }
 
+/* The root crumb and its arrow appear only while a plugin fills `shell.topbar.root`. */
+.trailSegment[data-shell-space-root]:has(> [data-slot='shell.topbar.root']:empty) {
+  display: none;
+}
+
 .crumbText {
   min-inline-size: 0;
   overflow: hidden;
@@ -330,13 +397,15 @@
 }
 
 .trailArrow {
-  color: var(--dsw-text-4, var(--dsw-text-disabled));
+  color: var(--dsw-text-disabled, var(--dsw-text-disabled));
   flex-shrink: 0;
 }
 
+/* A name shorter than the basis takes its own width, so the crumbs before it are not cut to make room. */
 .trailCurrent {
   flex: 1 1 4rem;
   min-inline-size: 0;
+  max-inline-size: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -344,10 +413,30 @@
   font-weight: var(--dsw-font-weight-medium);
 }
 
-@container center-main (max-width: 720px) {
-  .trailBar:not([data-dialog-trail]) .trailSegment {
+/* A page column this narrow keeps the page's own name only. */
+@container center-main (max-width: 654px) {
+  .trailBar:not([data-dialog-trail]) .trailSegment:not([data-shell-space-root]) {
     display: none;
   }
+}
+
+/* Beside a docked panel the bar takes the phone's 10px insets and 4px gaps. */
+@container center-main (max-width: 560px) {
+  .trailBar:not([data-dialog-trail]) {
+    padding-inline: max(10px, var(--dsw-frame-leading-clearance, 0px)) calc(6px + var(--dsw-frame-trailing-clearance, 0px));
+  }
+}
+
+/* The Space name stands 10px from its arrow and the arrow 10px from the page name. */
+.trailSegment[data-shell-space-root] {
+  gap: 10px;
+  margin-inline-end: 6px;
+}
+
+/* Phones keep only the arrow, or nothing where the path asks for that. The slot wrapper sets its display inline. */
+@media (max-width: 600px) {
+  .trailSegment[data-shell-space-root] > [data-slot] { display: none !important; }
+  .trailSegment[data-shell-space-root='wide'] { display: none; }
 }
 
 .trailFailure {
@@ -423,12 +512,7 @@
   .trailBar[data-dialog-trail='heading'] .trailBack { min-inline-size: 40px; }
 }
 
-:global([data-platform='darwin']) .trailBar:not([data-dialog-trail]) {
-  padding-inline-start: max(16px, var(--dsw-frame-leading-clearance, 0px));
-}
-
 :global([data-platform='darwin']) .trailBar + .mainPanel {
-  --dsw-frame-top-clearance: 0px;
   --dsw-frame-top-clearance: 0px;
 }
 
@@ -460,12 +544,10 @@
    overlays portalled to document.body inherit it too. */
 :global(html[data-platform='darwin']) {
   --dsw-frame-top-clearance: 48px;
-  --dsw-frame-top-clearance: 48px;
 }
 
 /* In-frame Windows content already clears the caption through .frame padding. */
 :global(html[data-windows-titlebar]) {
-  --dsw-frame-top-clearance: var(--dsw-windows-titlebar-height);
   --dsw-frame-top-clearance: var(--dsw-windows-titlebar-height);
   --dsw-frame-chrome-top: var(--dsw-windows-titlebar-height);
 }
@@ -486,16 +568,6 @@
 :global([data-platform='darwin']) .frame:not([data-drawer], [data-sidebar-collapsed]) .centerCol,
 :global([data-windows-titlebar]) .centerCol {
   --dsw-frame-top-clearance: 0px;
-  --dsw-frame-top-clearance: 0px;
-}
-
-/* The right track paints the base ground on the transparent frame: while the
-   track and the occupant's translateX slide ride the same curve, the grid
-   eases in layout and the transform on the compositor, so frames where they
-   diverge would otherwise show vibrancy glass between the centre's right edge
-   and the incoming panel. The occupant's opaque panel covers this at rest. */
-:global([data-platform='darwin']) .rightbarCol {
-  background: var(--dsw-alias-bg-base);
 }
 
 /* A zero-width native sidebar leaves the center panel needing symmetric leading inset. */
@@ -507,18 +579,33 @@
 /* Align the macOS inset card's top header row (y = 6..42px, center y = 24px)
    with the native traffic lights (y = 18..30px, center y = 24px) and the
    28px sidebar toggle (y = 10..38px, center y = 24px). */
-:global([data-platform='darwin']) .frame:not([data-drawer]) .centerCol {
+:global([data-platform='darwin']) .frame .centerCol {
+  /* Own-header pages and the Conversation take the same row height as the trail bar. */
+  --dsw-topbar-h: 36px;
   --dsw-trail-row-size: 36px;
   margin-top: 6px;
 }
 
+:global([data-platform='darwin']) .frame[data-rightbar-beside] .rightbarCol {
+  margin-top: 6px;
+}
+
 /* Published while the macOS sidebar is collapsed: reserves the traffic lights
-   plus the two 28px shell.leading controls (80 + 28 + 8 + 28 + 12 = 156px). */
-:global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) {
+   plus the three 28px shell.leading controls (80 + 3 * 28 + 2 * 8 + 12 = 192px).
+   A drawer has no search control: 80 + 28 + 8 + 28 + 12 = 156px. */
+:global([data-platform='darwin']) .frame[data-sidebar-collapsed] {
+  --dsw-frame-leading-clearance: 192px;
+}
+
+:global([data-platform='darwin']) .frame[data-drawer] {
   --dsw-frame-leading-clearance: 156px;
 }
 
-:global([data-platform='darwin'][data-fullscreen]) .frame[data-sidebar-collapsed]:not([data-drawer]) {
+:global([data-platform='darwin'][data-fullscreen]) .frame[data-sidebar-collapsed] {
+  --dsw-frame-leading-clearance: 120px;
+}
+
+:global([data-platform='darwin'][data-fullscreen]) .frame[data-drawer] {
   --dsw-frame-leading-clearance: 84px;
 }
 
@@ -539,40 +626,75 @@
   left: 12px;
 }
 
-/* Drag handles are frame children (columns clip overflow): an 8px hit strip
-   centered on the column border via inline left, above column content. No
-   handle draws a visible pill: the details column was the only one that did,
-   and the right column never had one. The right handle sits above the right
-   panel (which states z-index 10) so it stays grabbable when the panel hangs
-   over the centre. */
+/* Centered on the page bar: the page card starts 8px below the frame edge and its bar ends in a 1px line. */
+:global(html:not([data-platform='darwin'])) .leadingSeat {
+  top: calc(var(--dsw-frame-chrome-top, 0px) + var(--dsw-frame-notice-height, 0px) + 8px + (var(--dsw-topbar-h) - 1px - var(--dsw-control-h-sm)) / 2);
+  left: 28px;
+}
+
+:global(html:not([data-platform='darwin'])) .frame[data-sidebar-hidden] .leadingSeat {
+  left: 16px;
+}
+
+/* On a phone the page bar keeps 10px insets and 4px gaps around its controls. */
+@media (max-width: 600px) {
+  .frame { --dsw-bar-end-inset: 6px; }
+
+  :global(html:not([data-platform='darwin'])) .frame[data-drawer] {
+    --dsw-frame-leading-clearance: 42px;
+  }
+
+  :global(html:not([data-platform='darwin'])) .frame[data-drawer] .leadingSeat { left: 18px; }
+}
+
+/* A page bar that wraps to a second row centers the reopen control on its first row. */
+@media (max-width: 839px) {
+  :global(html:not([data-platform='darwin'])) .frame[data-drawer]:has(:global([data-page-bar-wraps])) .leadingSeat {
+    top: calc(var(--dsw-frame-chrome-top, 0px) + var(--dsw-frame-notice-height, 0px) + 16px);
+  }
+}
+
+/* Drag handles are frame children (columns clip overflow): a hit strip centered
+   on the column border via inline left, above column content and the right
+   panel's docked bodies (z-index 10). */
 .handle {
   position: absolute;
   grid-area: 1 / 1 / 2 / -1;
   top: 0;
   bottom: 0;
-  width: 8px;
-  margin-left: -4px;
+  width: 9px;
+  margin-left: -6px;
+  outline: none;
   cursor: col-resize;
   z-index: 11;
   touch-action: none;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background var(--dsw-dur-color);
+}
+
+.handle:is(:hover, :focus-visible, [data-dragging])::after {
+  left: 3.5px;
+  width: 2px;
+  background: var(--dsw-accent-dot);
 }
 
 /* Rides the same curve as the tracks so the pill stays on the moving border
    during collapse/expand; instant at steady state (viewport-driven moves)
    and while dragging. */
 .frame[data-animating] .handle {
-  transition: left var(--dsw-dur-move-slow) var(--dsw-ease-standard);
+  transition: left var(--dsw-dur-md) var(--dsw-ease-emph);
 }
 
 .frame[data-dragging] .handle {
-  transition: none;
-}
-
-/* Fullscreen covers the frame while its underlying columns enter or exit. */
-.frame[data-rightbar-fullscreen],
-.frame[data-rightbar-fullscreen] .handle,
-.frame[data-rightbar-instant],
-.frame[data-rightbar-instant] .handle {
   transition: none;
 }
 
@@ -582,17 +704,26 @@
   }
 }
 
-/*
- * The right column never clips: its occupant anchors a fixed-width panel to the
- * column's right edge (the frame's edge, which never moves) and lets the track
- * decide whether the centre makes room. With no track the panel hangs over the
- * centre from a zero-width column, and while the track animates the panel stays
- * where it is. The occupant draws its own left border.
- */
+/* The right column never clips: a closed panel keeps its bodies mounted at their width, and floating tabs escape it. */
 .rightbarCol {
   position: relative;
   min-width: 0;
   overflow: visible;
+}
+
+.frame[data-rightbar-beside] .rightbarCol {
+  margin: 8px 8px 8px 0;
+}
+
+/* The card's outline around the panel. The clip leaves out the side the center column shares. */
+.frame[data-rightbar-beside] .rightbarCol::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0 var(--dsw-radius-12) var(--dsw-radius-12) 0;
+  box-shadow: 0 0 0 1px var(--dsw-border-subtle);
+  background: var(--dsw-bg-surface);
+  clip-path: inset(-1px -1px -1px 0);
 }
 
 .bottomRow {
@@ -641,42 +772,58 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  width: min(360px, calc(100vw - 32px));
   pointer-events: none;
 }
 
-@media (max-width: 760px) {
-  .toastStack {
-    left: 16px;
-    right: 16px;
-    bottom: calc(56px + 12px + env(safe-area-inset-bottom, 0px));
-    align-items: center;
-  }
-}
+.toastStack > * { pointer-events: auto; }
 
 .toastCard {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
   box-sizing: border-box;
-  width: min(360px, calc(100vw - 32px));
-  padding: 12px 12px 12px 14px;
+  width: 100%;
+  padding: 10px 12px;
   border-radius: var(--dsw-radius-12);
   background: var(--dsw-bg-elevated);
   color: var(--dsw-text-1);
   box-shadow: var(--dsw-shadow-toast);
+  animation: toast-enter var(--dsw-dur-md) var(--dsw-ease-spring) both;
+}
+
+@keyframes toast-enter {
+  from { opacity: 0.7; transform: translateY(12px) scale(0.98); }
+}
+
+/* On a small window only the newest notice shows, at the top, until focus moves into the stack. */
+@media (max-width: 720px), (max-height: 540px) {
+  .toastStack {
+    top: max(8px, var(--dsw-frame-overlay-top, 0px));
+    bottom: auto;
+    inset-inline: 0;
+    margin-inline: auto;
+    width: min(340px, calc(100vw - 96px));
+  }
+  .toastCard { padding: 6px 8px 6px 10px; min-height: 40px; }
+  .toastStack:not(:focus-within) > :not(:last-child) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toastCard { animation: none; }
 }
 
 .toastIcon {
   display: grid;
   flex: none;
-  margin-top: 2px;
   color: var(--dsw-text-2);
 }
 
 .toastCard[data-variant='success'] .toastIcon { color: var(--dsw-success-fg); }
 .toastCard[data-variant='error'] .toastIcon { color: var(--dsw-danger-fg); }
 .toastCard[data-variant='warning'] .toastIcon { color: var(--dsw-warn-fg); }
-.toastCard[data-variant='info'] .toastIcon { color: var(--dsw-info-fg, var(--dsw-accent-text)); }
+.toastCard[data-variant='info'] .toastIcon { color: var(--dsw-info-fg); }
+.toastCard[data-variant='loading'] .toastIcon { color: var(--dsw-accent-text); }
 
 .toastBody {
   display: flex;
@@ -684,19 +831,81 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .toastTitle {
   font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   font-weight: var(--dsw-font-weight-medium);
   color: var(--dsw-text-1);
 }
 
 .toastDesc {
   font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-text-2);
 }
 
-.toastAction {
-  margin-top: 6px;
+.toastAction { display: inline-flex; flex: none; }
+.toastAction > button { color: var(--dsw-accent-text); }
+
+/* Beside the panel's edge line and below the header row, whose buttons would share its hit strip. */
+.handle[data-side='rightbar'] {
+  top: calc(8px + var(--dsw-topbar-h));
+  bottom: 8px;
+  width: 7px;
+  margin-left: -2px;
+}
+
+:global([data-platform='darwin']) .handle[data-side='rightbar'] {
+  top: calc(6px + 36px);
+}
+
+.handle[data-side='rightbar']::after { left: 3px; }
+.handle[data-side='rightbar']:is(:hover, :focus-visible, [data-dragging])::after { left: 2px; }
+
+/*
+ * A narrow Session column docks the right panel in a row under the Conversation:
+ * 40% of the area below the header, or up to 58% when expanded, leaving the
+ * Conversation 230px where the height allows it.
+ */
+.frame[data-rightbar-below] {
+  grid-template-rows: minmax(0, 1fr) calc((100% - 70px) * 0.4 + 8px) auto;
+}
+
+.frame[data-rightbar-below][data-rightbar-tall] {
+  grid-template-rows:
+    minmax(0, 1fr)
+    min(calc((100% - 70px) * 0.58 + 8px), max(calc((100% - 70px) * 0.4 + 8px), calc(100% - 292px)))
+    auto;
+}
+
+.frame[data-rightbar-below] .sidebarCol { grid-area: 1 / 1 / 3 / 2; }
+
+.frame[data-rightbar-below] .centerCol {
+  grid-area: 1 / 2 / 2 / 4;
+  margin-bottom: 0;
+  border-radius: var(--dsw-radius-12) var(--dsw-radius-12) 0 0;
+}
+
+.frame[data-rightbar-below] .rightbarCol {
+  grid-area: 2 / 2 / 3 / 4;
+  min-height: 0;
+  margin: 0 8px 8px 0;
+  overflow: hidden;
+  border-top: 1px solid var(--dsw-border-subtle);
+  border-radius: 0 0 var(--dsw-radius-12) var(--dsw-radius-12);
+  box-shadow: 0 0 0 1px var(--dsw-border-subtle);
+  /* The border draws the top line; the ring shows at the sides and the bottom only. */
+  clip-path: inset(0 -1px -1px);
+  background: var(--dsw-bg-surface);
+}
+
+.frame[data-rightbar-below] .bottomRow { grid-row: 3; }
+
+.frame[data-rightbar-below]:is([data-drawer], [data-sidebar-hidden]) .rightbarCol,
+:global([data-platform='darwin']) .frame[data-rightbar-below][data-sidebar-collapsed] .rightbarCol,
+:global([data-windows-titlebar]) .frame[data-rightbar-below][data-sidebar-collapsed] .rightbarCol {
+  margin-inline-start: 8px;
 }

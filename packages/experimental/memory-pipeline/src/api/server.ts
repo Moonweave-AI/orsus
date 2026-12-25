@@ -396,6 +396,7 @@ function parseProposedKnowledgeAction(value: unknown, path: string): ProposedKno
     brief_justification: field('brief_justification', jsonString),
     uncertainty: field('uncertainty', oneOf(['low', 'medium', 'high'])),
     mandatory_constraint: field('mandatory_constraint', optional(jsonBoolean)),
+    applicability_qualifiers: field('applicability_qualifiers', optional((raw, key) => jsonArray(raw, key, jsonString))),
   }))
 }
 

@@ -35,15 +35,33 @@ function mount(kinds: Parameters<typeof containerProps>[0] = {}) {
 const openNewTask = (): void => { fireEvent.click(screen.getAllByRole('button', { name: /New task/ })[0] as HTMLElement) }
 
 describe('Projects & tasks page', () => {
-  it('requests every kind and shows tabs with counts and grouped rows', () => {
+  it('requests every kind and shows plain tabs and grouped rows', () => {
     const { props } = mount()
     for (const kind of ['project', 'task', 'label', 'view', 'milestone']) expect(props.load).toHaveBeenCalledWith(kind)
-    expect(screen.getByRole('tab', { name: /Tasks/ }).textContent).toContain('2')
+    expect(screen.getByRole('tab', { name: /Tasks/ }).textContent).toBe('Tasks')
     expect(screen.getByText('Write copy')).toBeTruthy()
     expect(screen.getByText('CAN-2')).toBeTruthy()
     expect(screen.getByText('Blocked')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
     expect(screen.getByText('Launch')).toBeTruthy()
+  })
+
+  it('disables creation for a viewer of the Space', () => {
+    mount({ person: { items: [{ id: 'me', name: 'Me', kind: 'human', self: true, spaceRole: 'guest' }], status: 'ready' } })
+    expect(screen.getByText('You have view access, so edits are off. Ask the owner for edit access.')).toBeTruthy()
+    for (const button of screen.getAllByRole<HTMLButtonElement>('button', { name: /^New task( ?C)?$/ })) expect(button.disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'New task in group' })).toBeNull()
+    fireEvent.contextMenu(screen.getByText('Write copy'))
+    expect(screen.getByRole('menuitem', { name: 'Open details' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: /Delete/ })).toBeNull()
+    // Reading stays reachable; starting a run does not, and no property picker is a tab stop.
+    expect(screen.getAllByRole('button', { name: 'Open in side peek' }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /^Start a run/ })).toBeNull()
+    for (const cell of screen.getAllByRole('button', { name: /^(Priority|Status|Assignee|Due date|Labels):/ })) expect(cell.tabIndex).toBe(-1)
+    // The board offers no new card and no drag.
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }))
+    expect(screen.queryByRole('button', { name: 'New task', description: '' })?.closest('[role=group]') ?? null).toBeNull()
+    expect(screen.getByText('Write copy').closest('button')?.getAttribute('draggable')).toBe('false')
   })
 
   it('renders loading, error with retry, and the empty state', () => {
@@ -56,6 +74,7 @@ describe('Projects & tasks page', () => {
     const empty = containerProps({ project: ready([project()]), task: ready([]), label: ready([]), view: ready([]), milestone: ready([]) })
     view.rerender(<ProjectsContainer {...empty} />)
     expect(screen.getByText('No tasks yet')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /New task/ }).length).toBeGreaterThan(1)
     expect(props.load).toHaveBeenCalled()
   })
 
@@ -81,7 +100,7 @@ describe('Projects & tasks page', () => {
   it('quick-creates with the C shortcut and Enter', async () => {
     const { props } = mount()
     props.act.mockResolvedValue(applied('CAN-9'))
-    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'c' })
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'c' })
     const input = screen.getByLabelText('New task title')
     fireEvent.change(input, { target: { value: 'Quick one' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -95,7 +114,7 @@ describe('Projects & tasks page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
     expect(screen.getAllByText('Ship release').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'List' }))
-    expect(screen.getByRole('list', { name: 'Task list' })).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: 'Task list' })).toBeTruthy()
     expect(document.querySelector(modalSelector)).toBeNull()
   })
 
@@ -120,11 +139,11 @@ describe('Projects & tasks page', () => {
 
   it('filters by search text and clears the filter from the empty result', () => {
     mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Search tasks…' }))
-    fireEvent.change(screen.getByPlaceholderText('Search tasks…'), { target: { value: 'ship' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search tasks' }))
+    fireEvent.change(screen.getByPlaceholderText('Search tasks'), { target: { value: 'ship' } })
     expect(screen.queryByText('Write copy')).toBeNull()
     expect(screen.getByText('Ship release')).toBeTruthy()
-    fireEvent.change(screen.getByPlaceholderText('Search tasks…'), { target: { value: 'zzz' } })
+    fireEvent.change(screen.getByPlaceholderText('Search tasks'), { target: { value: 'zzz' } })
     fireEvent.click(screen.getByText('Clear filters'))
     expect(screen.getByText('Write copy')).toBeTruthy()
   })
@@ -160,7 +179,7 @@ describe('Projects & tasks page', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Delete'))
     fireEvent.click(await screen.findByText('Stop and delete'))
     await waitFor(() => { expect(props.act).toHaveBeenLastCalledWith('deleteTask', { id: 'CAN-1' }, { force: true }) })
-    await waitFor(() => { expect(toasts.map(toast => toast.title)).toContain('Deleted 1 tasks') })
+    await waitFor(() => { expect(toasts.map(toast => toast.title)).toContain('Deleted 1 task') })
   })
 
   it('creates a project from the dialog and switches to the Projects tab', async () => {
@@ -174,13 +193,16 @@ describe('Projects & tasks page', () => {
   })
 
   it('selects rows and deletes them in bulk', async () => {
-    const { props } = mount()
+    const { props, toasts } = mount()
     props.act.mockResolvedValue(applied())
-    fireEvent.click(screen.getAllByLabelText('Select task')[0] as HTMLElement)
+    const boxes = screen.getAllByLabelText('Select task')
+    fireEvent.click(boxes[0] as HTMLElement)
+    fireEvent.click(boxes[1] as HTMLElement)
     expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeTruthy()
     fireEvent.click(screen.getByText('Delete'))
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Delete'))
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('deleteTask', expect.objectContaining({ id: expect.stringMatching(/^CAN-/) as string }), undefined) })
+    await waitFor(() => { expect(toasts.map(toast => toast.title)).toContain('Deleted 2 tasks') })
   })
 
   it('refuses and reports pending approvals through toasts', async () => {

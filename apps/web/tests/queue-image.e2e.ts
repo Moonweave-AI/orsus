@@ -67,7 +67,7 @@ describe('web e2e: queued image submission', () => {
   })
 
   it.skipIf(MODE === 'record')('queues a text-plus-image submission with a thumbnail and delivers it as the next turn', async () => {
-    overrideDir = await mkdtemp(join(tmpdir(), 'dsh-web-queued-image-'))
+    overrideDir = await mkdtemp(join(tmpdir(), 'orsus-web-queued-image-'))
     const readyFile = join(overrideDir, '.hang-ready')
     const overridePath = join(overrideDir, 'replay.override.json')
     const recorded = deriveReplayScript(parseSessionLog(await readFile(FIXTURE, 'utf8')))
@@ -146,9 +146,9 @@ describe('web e2e: queued image submission', () => {
 
     // Stop parks the accepted queue; the next waking send delivers the image
     // message first (FIFO), then its own text as the following turn.
-    await page.getByRole('button', { name: 'Stop generating' }).click()
+    await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await firstSettled
-    await expect.poll(() => page.getByRole('button', { name: 'Stop generating' }).count()).toBe(0)
+    await expect.poll(() => page.getByRole('button', { name: 'Stop', exact: true }).count()).toBe(0)
     await dockThumb.waitFor({ timeout: 10_000 })
 
     const settled = scaffold.whenTurnSettled()
@@ -191,7 +191,8 @@ describe('web e2e: queued image submission', () => {
       ? delivered.data.content.find(block => block.type === 'image')
       : undefined
     expect(imageBlock?.type === 'image' && imageBlock.attachment.name).toBe('queued.png')
-    expect(JSON.stringify(sessionEvents)).not.toContain('base64')
+    // Request headers carry tool schemas, which name base64 as a content encoding.
+    expect(JSON.stringify(sessionEvents.filter(event => event.type !== 'request/header'))).not.toContain('base64')
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   }, 120_000)

@@ -100,7 +100,8 @@ describe.skipIf(MODE === 'record')('web e2e: archiving a running Session stops i
    * @param name - accessible name of the action button.
    */
   async function clickHoverAction(row: Locator, name: string): Promise<void> {
-    const button = row.getByRole('button', { name })
+    // A row's actions sit beside its control, in the row container.
+    const button = row.locator('..').getByRole('button', { name })
     await expect.poll(async () => {
       await row.hover()
       return await button.isVisible()
@@ -110,11 +111,12 @@ describe.skipIf(MODE === 'record')('web e2e: archiving a running Session stops i
 
   /** The one Session row of the fresh workspace group (the group row carries no actions). */
   function sessionRow(): Locator {
-    return page.locator('[role="treeitem"]').filter({ has: page.locator('button[aria-label^="Session actions for "]') })
+    return page.locator('[data-row-key]').filter({ has: page.locator('button[aria-label^="Session options · "]') })
+      .locator(':scope > [role="button"]')
   }
 
   beforeAll(async () => {
-    replayDir = await mkdtemp(join(tmpdir(), 'dsh-session-archive-active-'))
+    replayDir = await mkdtemp(join(tmpdir(), 'orsus-session-archive-active-'))
     const replayOverride = join(replayDir, 'replay.override.json')
     await writeFile(replayOverride, JSON.stringify(script()))
     scaffold = await launchWebScaffold({
@@ -146,16 +148,16 @@ describe.skipIf(MODE === 'record')('web e2e: archiving a running Session stops i
     const input = page.locator('[data-composer-input]').first()
     await input.waitFor({ timeout: 10_000 })
     sessionId = await page.evaluate(() => {
-      const selected = JSON.parse(localStorage.getItem('dsh.sessions.current')!) as { sessionId: string }
+      const selected = JSON.parse(localStorage.getItem('orsus.sessions.current')!) as { sessionId: string }
       return selected.sessionId
     }) as SessionId
     await writeComposerDraft(page, input, PROMPT)
-    await page.getByRole('button', { name: 'Send message', exact: true }).click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect.poll(() => exists(join(cwd, 'started.txt')), { timeout: 20_000 }).toBe(true)
     expect(await childAlive(cwd)).toBe(true)
     expect(scaffold.ctx.agents.get(sessionId)?.status).toBe('running')
 
-    await clickHoverAction(sessionRow(), 'Session actions for ')
+    await clickHoverAction(sessionRow(), 'Session options · ')
     await page.getByRole('menuitem', { name: 'Archive session' }).click()
     const dialog = page.getByRole('dialog', { name: 'Stop and archive this session?' })
     await dialog.waitFor({ timeout: 10_000 })
@@ -184,7 +186,7 @@ describe.skipIf(MODE === 'record')('web e2e: archiving a running Session stops i
     const agent = scaffold.ctx.agents.get(sessionId)
     if (agent === undefined) throw new Error('the running Session lost its Agent')
     const settled = scaffold.whenTurnSettled(30_000)
-    await clickHoverAction(sessionRow(), 'Session actions for ')
+    await clickHoverAction(sessionRow(), 'Session options · ')
     await page.getByRole('menuitem', { name: 'Archive session' }).click()
     const dialog = page.getByRole('dialog', { name: 'Stop and archive this session?' })
     await dialog.waitFor({ timeout: 10_000 })
@@ -217,19 +219,19 @@ describe.skipIf(MODE === 'record')('web e2e: archiving a running Session stops i
 
   it('the restored Session continues the conversation from a regular log', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-session-archive-active-restore'))
-    await page.getByRole('button', { name: 'View options' }).click()
-    await page.getByRole('menuitem', { name: 'All conversations (show archived)', exact: true }).click()
+    await page.getByRole('button', { name: 'Filter sessions' }).click()
+    await page.getByRole('menuitemradio', { name: 'All sessions, archived included', exact: true }).click()
     await expect.poll(() => sessionRow().count(), { timeout: 10_000 }).toBe(1)
-    await clickHoverAction(sessionRow(), 'Session actions for ')
+    await clickHoverAction(sessionRow(), 'Session options · ')
     await page.getByRole('menuitem', { name: 'Unarchive session' }).click()
     await expect.poll(() => [...scaffold.ctx.workspaceRegistry.archivedSessionIds], { timeout: 10_000 }).toEqual([])
     await sessionRow().click()
-    await expect.poll(() => sessionRow().getAttribute('aria-selected'), { timeout: 10_000 }).toBe('true')
+    await expect.poll(() => sessionRow().getAttribute('aria-current'), { timeout: 10_000 }).toBe('page')
 
     const composer = page.locator('[data-composer-input]').last()
     await writeComposerDraft(page, composer, CONTINUE_PROMPT)
     const settled = scaffold.whenTurnSettled(30_000)
-    await page.getByRole('button', { name: 'Send message', exact: true }).click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByText(CONTINUED, { exact: false }).last().waitFor({ timeout: 15_000 })
     expect(await settled).toBe(sessionId)
 

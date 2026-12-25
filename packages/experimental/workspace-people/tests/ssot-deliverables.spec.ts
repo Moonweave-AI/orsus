@@ -41,59 +41,61 @@ describe('P1-17A: realtime Org & Agents sync when Inbox changes + strict Space-s
     const otherSpace = await h.registry.createSpace('Foreign Space')
     await h.registry.inviteMember(otherSpace.id, null, 'Foreign Owner', 'owner', 'password-foreign')
 
-    // Post an open visible proposal item in the active Space, plus items that MUST NOT show in waiting:
-    // 1. Foreign Space proposal
-    // 2. Hidden inline approval item
-    // 3. Deferred / snoozed proposal item
+    // Post an open approval in the active Space, plus items that MUST NOT show in waiting:
+    // 1. Foreign Space approval
+    // 2. Recorded agent-management decision
+    // 3. A snoozed approval, which still waits
     const visibleItem = await h.inbox.post({
-      kind: 'proposal',
+      kind: 'approval',
       from: { kind: 'agent', resident: ResidentId(scout.id) },
       to: [h.owner],
       title: 'Review release notes',
       body: 'Ready for review',
       spaceId: h.space.id,
-      section: 'proposal',
-    })
-    await h.inbox.post({
-      kind: 'proposal',
-      from: { kind: 'agent', resident: ResidentId(scout.id) },
-      to: [h.owner],
-      title: 'Foreign space task',
-      body: 'Should not leak',
-      spaceId: otherSpace.id,
-      section: 'proposal',
+      section: 'approval',
     })
     await h.inbox.post({
       kind: 'approval',
       from: { kind: 'agent', resident: ResidentId(scout.id) },
       to: [h.owner],
-      title: 'Inline shell approval',
-      body: 'Hidden from inbox',
-      spaceId: h.space.id,
+      title: 'Foreign space task',
+      body: 'Should not leak',
+      spaceId: otherSpace.id,
       section: 'approval',
     })
-    const deferredItem = await h.inbox.post({
-      kind: 'proposal',
+    await h.inbox.post({
+      kind: 'approval',
       from: { kind: 'agent', resident: ResidentId(scout.id) },
       to: [h.owner],
-      title: 'Snoozed proposal',
+      title: 'Recorded management decision',
+      body: 'Not awaited',
+      spaceId: h.space.id,
+      section: 'resident-lifecycle',
+    })
+    const deferredItem = await h.inbox.post({
+      kind: 'approval',
+      from: { kind: 'agent', resident: ResidentId(scout.id) },
+      to: [h.owner],
+      title: 'Snoozed approval',
       body: 'Later',
       spaceId: h.space.id,
-      section: 'proposal',
+      section: 'approval',
     })
     Object.assign(deferredItem, {
       snoozedFor: [{ principal: h.owner, until: Date.now() + 60_000 }],
     })
 
-    // Only the active-Space non-deferred visible proposal appears in Scout's waiting list!
+    // The approvals of the active Space appear in Scout's waiting list, the snoozed one included.
     const before = h.domain.get('person', EntityId(scout.id), h.human(h.owner))!
     expect(before['waiting']).toEqual([
       expect.objectContaining({ id: visibleItem.id, title: 'Review release notes' }),
+      expect.objectContaining({ id: deferredItem.id, title: 'Snoozed approval' }),
     ])
 
     // Clearing the inbox item and firing humanInbox.onChange immediately announces a person patch with cleared waiting!
     h.changes.length = 0
     await h.inbox.decide(visibleItem.id, 'approved')
+    await h.inbox.decide(deferredItem.id, 'approved')
     for (const listener of h.inbox.listeners) {
       listener({ type: 'decided', item: h.inbox.get(visibleItem.id)! })
     }
@@ -106,7 +108,7 @@ describe('P1-17A: realtime Org & Agents sync when Inbox changes + strict Space-s
 })
 
 describe('P1-20: default team ("默认") provisioning & immediate role creation', () => {
-  it('auto-provisions a renameable default team on createSpace and preserves isDefault after rename', async () => {
+  it('projects the display key only for the recorded team with a provisioning name', async () => {
     const h = await fixture()
     const created = await h.act('createSpace', { name: 'Studio' }, h.human(h.owner))
     expect(created.ok).toBe(true)
@@ -115,18 +117,40 @@ describe('P1-20: default team ("默认") provisioning & immediate role creation'
 
     const teams = h.domain.query('team', {}, h.human(h.owner, newSpaceId)).items
     expect(teams).toHaveLength(1)
-    expect(teams[0]).toMatchObject({ name: DEFAULT_TEAM_NAME, isDefault: true })
+    expect(teams[0]).toMatchObject({ name: DEFAULT_TEAM_NAME, isDefault: true, nameKey: 'team.default' })
+    const teamId = teams[0]!.id
+    const manager = h.human(h.owner, newSpaceId)
 
-    // Rename default team -> stays real and keeps isDefault: true.
-    const renamed = await h.act('renameTeam', {
-      id: String(teams[0]!.id),
-      name: 'Core Squad',
-    }, h.human(h.owner, newSpaceId))
-    expect(renamed.ok).toBe(true)
-    expect(h.domain.get('team', teams[0]!.id, h.human(h.owner, newSpaceId))).toMatchObject({
-      name: 'Core Squad',
-      isDefault: true,
+    await expect(h.act('renameTeam', { id: String(teamId), name: 'default' }, manager)).resolves.toMatchObject({ ok: true })
+    expect(h.domain.get('team', teamId, manager)).toMatchObject({
+      name: 'default', isDefault: true, nameKey: 'team.default',
     })
+
+    await expect(h.act('renameTeam', { id: String(teamId), name: 'Core Squad' }, manager)).resolves.toMatchObject({ ok: true })
+    const renamed = h.domain.get('team', teamId, manager)
+    expect(renamed).toMatchObject({ name: 'Core Squad', isDefault: true })
+    expect(renamed).not.toHaveProperty('nameKey')
+
+    await expect(h.act('createTeam', { name: DEFAULT_TEAM_NAME }, manager)).resolves.toMatchObject({ ok: true })
+    const ordinary = h.domain.query('team', {}, manager).items.find(team => team.id !== teamId)
+    expect(ordinary).toMatchObject({ name: DEFAULT_TEAM_NAME, isDefault: false })
+    expect(ordinary).not.toHaveProperty('nameKey')
+  })
+
+  it('selects an existing provisioning-named team over an earlier custom team in a legacy Space', async () => {
+    const h = await fixture()
+    const space = await h.registry.createSpace('Legacy Studio')
+    const owner = await h.registry.inviteMember(space.id, null, 'Studio Owner', 'owner', 'password-studio')
+    await h.ctx.org.createCircle({ name: 'Custom', purpose: 'Custom work', domains: [], spaceId: space.id })
+    const existing = await h.ctx.org.createCircle({ name: 'default', purpose: 'default', domains: [], spaceId: space.id })
+    const manager = h.human(owner.principalId, space.id)
+
+    const role = await h.act('createRole', { name: 'Reviewer' }, manager)
+    expect(role.ok).toBe(true)
+    if (!role.ok) throw new Error('Could not create role')
+    expect(h.domain.get('role', EntityId((role as { value: string }).value), manager)).toMatchObject({ team: existing.id })
+    expect(h.domain.get('team', EntityId(existing.id), manager)).toMatchObject({ isDefault: true, nameKey: 'team.default' })
+    expect(h.domain.query('team', {}, manager).items).toHaveLength(2)
   })
 
   it('lazily ensures the default team when listing teams or creating a role without an explicit team', async () => {

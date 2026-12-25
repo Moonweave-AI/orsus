@@ -13,6 +13,7 @@ import type { ApprovalId, DisplayId, ScreenSessionId, ScreenState } from './type
  * - `SCREEN_SESSION_NOT_FOUND`: referenced screen session or bound work Session does not exist.
  * - `SCREEN_SESSION_ALREADY_OPEN`: an active screen session is already bound to the target work Session.
  * - `SCREEN_SESSION_INVALID_STATE`: requested transition is not allowed from the session's current state.
+ * - `SCREEN_SESSION_DISABLED`: a person switched full-screen computer use off.
  * - `SCREEN_SESSION_CLOSED`: operation requested after the screen session service disposed.
  * - `SCREEN_SESSION_INPUT_INVALID`: caller supplied an invalid or blank request, display, mark, or preference value.
  * - `SCREEN_DISPLAY_UNAVAILABLE`: no display provider is registered or no display is attached.
@@ -26,6 +27,7 @@ export type ScreenSessionErrorCode =
   | 'SCREEN_SESSION_NOT_FOUND'
   | 'SCREEN_SESSION_ALREADY_OPEN'
   | 'SCREEN_SESSION_INVALID_STATE'
+  | 'SCREEN_SESSION_DISABLED'
   | 'SCREEN_SESSION_CLOSED'
   | 'SCREEN_SESSION_INPUT_INVALID'
   | 'SCREEN_DISPLAY_UNAVAILABLE'

@@ -1,5 +1,5 @@
 /** Child-renderer stubs for component units; registry behavior uses the real runtime fixture. */
-import { createElement, type ComponentProps } from 'react'
+import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
 import type { PropsRenderFactories } from '@moonweaveai/orsus-client-ui-slots'
@@ -23,6 +23,8 @@ function content(input: ReasoningContentInput) {
 
 /** Render the production child component without emulating a registry or its dispatch. */
 export const renderReasoningSlot: ComponentProps<typeof AssistantNodeView>['renderSlot'] = (key: string, input: object) => {
+  // Nothing claims the answer here, so it renders as written.
+  if (key === 'conversation.chat.answer') return (input as { readonly children: ReactNode }).children
   if (key !== 'conversation.chat.reasoning.body') throw new Error(`Unexpected reasoning Slot: ${key}`)
   return content(input as ReasoningContentInput)
 }

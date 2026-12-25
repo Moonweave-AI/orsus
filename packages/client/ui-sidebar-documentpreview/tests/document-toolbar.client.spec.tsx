@@ -51,7 +51,7 @@ describe('document toolbar', () => {
     if (!supportsText) h.instance.actions.selected(TAB_ID, PLAIN_BODY_ID)
     const view = render(<TextPreview
       {...props}
-      useTabInfo={() => ({ ...info, tab: { ...info.tab, contentId: `dsh-resource://file/session/s-1/${path}` } })}
+      useTabInfo={() => ({ ...info, tab: { ...info.tab, contentId: `orsus-resource://file/session/s-1/${path}` } })}
       useDocumentPreviews={selector => selector(definitions)}
       renderSlot={() => null}
     />)
@@ -62,7 +62,7 @@ describe('document toolbar', () => {
     expect(h.bytes).toHaveBeenCalledTimes(1)
     if (picker !== null) {
       fireEvent.click(picker)
-      expect(screen.getByRole('menuitem', { name: 'Plain text' })).toBeDefined()
+      expect(screen.getByRole('menuitemradio', { name: 'Plain text' })).toBeDefined()
     } else {
       expect(view.container.textContent).not.toContain('Plain text')
       expect(view.queryByRole('button', { name: 'wrap.aria' })).toBeNull()
@@ -233,7 +233,7 @@ describe('document toolbar', () => {
     }
     const base = h.props()
     const info = base.useTabInfo()
-    const address = 'dsh-resource://file/session/s-1/work/photo.png'
+    const address = 'orsus-resource://file/session/s-1/work/photo.png'
     const props: TextPreviewProps = {
       ...base,
       useTabInfo: () => ({ ...info, tab: { ...info.tab, contentId: address, navigation: { ...info.tab.navigation, address } } }),
@@ -258,7 +258,7 @@ describe('document toolbar', () => {
     }
     const base = h.props()
     const info = base.useTabInfo()
-    const address = 'dsh-resource://file/session/s-1/work/logo.svg'
+    const address = 'orsus-resource://file/session/s-1/work/logo.svg'
     const props: TextPreviewProps = {
       ...base,
       useTabInfo: () => ({ ...info, tab: { ...info.tab, contentId: address, navigation: { ...info.tab.navigation, address } } }),
@@ -268,8 +268,8 @@ describe('document toolbar', () => {
     const view = render(<TextPreview {...props} />)
     await settle()
     fireEvent.click(view.container.querySelector('[data-document-viewer-menu]')!)
-    expect(screen.getByRole('menuitem', { name: 'Image' })).toBeDefined()
-    expect(screen.getByRole('menuitem', { name: 'viewer.text' })).toBeDefined()
+    expect(screen.getByRole('menuitemradio', { name: 'Image' })).toBeDefined()
+    expect(screen.getByRole('menuitemradio', { name: 'viewer.text' })).toBeDefined()
     h.controller.abort()
   })
 
@@ -281,7 +281,7 @@ describe('document toolbar', () => {
     ])} />)
     await settle()
     fireEvent.click(view.container.querySelector('[data-document-viewer-menu]')!)
-    expect(screen.getByRole('menuitem', { name: 'viewer.text' })).toBeDefined()
+    expect(screen.getByRole('menuitemradio', { name: 'viewer.text' })).toBeDefined()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(h.instance.getSnapshot().byTab[TAB_ID]?.rendererId).toBeUndefined()
@@ -292,7 +292,7 @@ describe('document toolbar', () => {
     const h = harness()
     const base = h.props()
     const info = base.useTabInfo()
-    const address = 'dsh-resource://file/session/s-1/work/clip.mp4'
+    const address = 'orsus-resource://file/session/s-1/work/clip.mp4'
     const props: TextPreviewProps = {
       ...base,
       useTabInfo: () => ({ ...info, tab: { ...info.tab, contentId: address, navigation: { ...info.tab.navigation, address } } }),
@@ -318,7 +318,7 @@ describe('document toolbar', () => {
     const h = harness({ 1: page(1, ['plain line'], true) })
     const base = h.props()
     const info = base.useTabInfo()
-    const address = 'dsh-resource://file/session/s-1/work/server.log'
+    const address = 'orsus-resource://file/session/s-1/work/server.log'
     const props: TextPreviewProps = {
       ...base,
       useTabInfo: () => ({ ...info, tab: { ...info.tab, contentId: address, navigation: { ...info.tab.navigation, address } } }),

@@ -1,6 +1,6 @@
 /** Searchable source catalog with connection evidence kept separate from public access, aligned with Customize. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Input, LinkIconMedium, IconSearchOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, Input, LinkIconMedium, IconSearchOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { FeedSource, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedKey } from './locales.ts'
@@ -89,7 +89,7 @@ export function FeedSourceCatalog({
   const statuses = [['all', 'catalogAll'], ['connected', 'catalogConnected'], ['disconnected', 'catalogSignIn']] as const
   function card(source: FeedSource) {
     const connection = connections[source.id] ?? 'unknown'
-    return <Button className={css.sourceCard} variant="outline" key={source.id} aria-label={source.name} data-featured={featured.includes(source)}
+    return <Button className={css.sourceCard} variant="ghost" key={source.id} aria-label={source.name} data-featured={featured.includes(source)}
       aria-describedby={`${catalogId}-${source.id}-status`} onClick={(event) => {
         returnTarget.current = event.currentTarget
         onSelect(source.id)
@@ -110,7 +110,7 @@ export function FeedSourceCatalog({
   return <section aria-label={t('catalogAll')} className={css.catalog}>
     <div className={css.catalogToolbar}>
       <div className={css.statusTabs} role="group" aria-label={t('catalogConnectionFilter')}>
-        {statuses.map(([value, key]) => <Button key={value} aria-pressed={status === value}
+        {statuses.map(([value, key]) => <Button size="sm" variant={status === value ? 'secondary' : 'ghost'} key={value} aria-pressed={status === value}
           onClick={() => { setStatus(value) }}>{t(key)} <span className={css.count}>{totals[value]}</span></Button>)}
       </div>
       {externalQuery === undefined && <label className={css.catalogSearch}><span className={css.srOnly}>{t('search')}</span>
@@ -119,8 +119,8 @@ export function FeedSourceCatalog({
       </label>}
     </div>
     <div className={css.categoryChips} role="group" aria-label={t('catalogCategoryFilter')}>
-      <Button variant="outline" aria-pressed={group === 'all'} onClick={() => { setGroup('all') }}>{t('catalogAllCategories')}</Button>
-      {groups.map(key => <Button key={key} variant="outline" aria-pressed={group === key}
+      <Button size="sm" variant={group === 'all' ? 'secondary' : 'ghost'} aria-pressed={group === 'all'} onClick={() => { setGroup('all') }}>{t('catalogAllCategories')}</Button>
+      {groups.map(key => <Button size="sm" key={key} variant={group === key ? 'secondary' : 'ghost'} aria-pressed={group === key}
         onClick={() => { setGroup(key) }}>{t(key)}</Button>)}
     </div>
     {featured.length > 0 && <section className={css.catalogSection} aria-label={t('catalogQuickStart')}>
@@ -130,9 +130,9 @@ export function FeedSourceCatalog({
       <h2>{t('catalogBrowse')} <span className={css.resultCount}>{matching.length}</span></h2>
       <div className={css.sourceGrid}>{remaining.map(card)}</div>
     </section>}
-    {matching.length === 0 && <div className={css.catalogEmpty} role="status">
-      <IconSearchOutlineRegular size={28} /><h2>{t('catalogNoMatches')}</h2><p>{t('catalogFilterHint')}</p>
-      <Button variant="outline" onClick={() => { setQuery(''); setGroup('all'); setStatus('all'); onResetExternalQuery?.() }}>{t('catalogReset')}</Button>
+    {matching.length === 0 && <div role="status">
+      <EmptyState illustration="search-none" title={t('catalogNoMatches')} body={t('catalogFilterHint')}
+        action={<Button variant="secondary" size="md" onClick={() => { setQuery(''); setGroup('all'); setStatus('all'); onResetExternalQuery?.() }}>{t('catalogReset')}</Button>} />
     </div>}
   </section>
 }

@@ -1,6 +1,7 @@
+import { parseCsvRows } from '../src/client/database-csv.ts'
 import { describe, expect, it } from 'vitest'
 import { isValidElement } from 'react'
-import { newBlockId, parseBlocks, parseInline, parseTable, serializeBlocks } from '../src/client/markdown.ts'
+import { newBlockId, parseBlocks, parseInline, parseTable, serializeBlocks, serializeTable } from '../src/client/markdown.ts'
 import { backlinksOf, buildTree, docIcon, flatten } from '../src/client/tree.ts'
 import type { DocEntity } from '../src/client/types.ts'
 
@@ -43,6 +44,13 @@ describe('markdown blocks', () => {
     expect(serializeBlocks(parseBlocks('> [!warning] Watch out\n> [!toggle] Details\n```ts\nconst x = 1\n```\n'))).toBe('> [!warning] Watch out\n> [!toggle] Details\n```ts\nconst x = 1\n```\n')
     expect(serializeBlocks([])).toBe('')
   })
+  it('keeps every line of a callout inside it, apart from the quote that follows', () => {
+    const text = 'First\n- point\n```ts\nconst x = 1\n```'
+    const written = serializeBlocks([{ id: 'a', type: 'callout', text, tone: 'tip' }, { id: 'b', type: 'quote', text: 'said' }])
+    expect(parseBlocks(written)).toEqual([
+      { id: 'b0', type: 'callout', text, tone: 'tip' }, { id: 'b1', type: 'quote', text: 'said' },
+    ])
+  })
   it('reads callouts, tables, and linked paragraphs as editable blocks and writes them back unchanged', () => {
     const rich = '[Atlas](mention:atlas) and [plan](page:p1) and [file.md](dsh-file:f1)'
     const markdown = `> [!note] Heads up\n> plain quote\n| A | B |\n| --- | --- |\n| 1 | 2 |\n${rich}\nno link here\n`
@@ -70,6 +78,8 @@ describe('markdown blocks', () => {
   })
   it('splits a table into cells without its separator row', () => {
     expect(parseTable('| A | B |\n|---|:--:|\n| 1 | 2 |')).toEqual([['A', 'B'], ['1', '2']])
+    const bars = [['a|b', 'c'], ['d', 'e|']]
+    expect(parseTable(serializeTable(bars))).toEqual(bars)
   })
   it('creates distinct ids', () => {
     expect(newBlockId()).not.toBe(newBlockId())
@@ -144,5 +154,34 @@ describe('doc tree', () => {
     const mathFence = parseBlocks('$$\na^2 + b^2 = c^2\n$$\n')
     expect(mathFence[0]?.type).toBe('math')
     expect(mathFence[0]?.text).toContain('a^2 + b^2 = c^2')
+  })
+})
+
+describe('database CSV', () => {
+  it('reads each column by its type and drops cells that do not fit', () => {
+    const column = (id: string, type: string) => ({ id, name: id, type, show: true }) as never
+    const schema = [column('status', 'select'), column('risk', 'select'), column('hours', 'number'), column('shipped', 'checkbox'),
+      column('tags', 'multi'), column('labels', 'multi_select'), column('note2', 'text')]
+    const csv = [
+      'Title,Status,Risk,Hours,Shipped,Tags,Labels,Note2,Note,Unknown',
+      'A,DONE,HIGH,"1,200",TRUE,a; b,c,text,hi,x',
+      'B,nope,nope,many,1,;,,,,',
+      'C,,,,yes,,,,,',
+      'D,,,,no',
+    ].join('\n')
+    const base = { owner: '', date: '', area: [] }
+    expect(parseCsvRows(csv, schema, 'Untitled')).toEqual([
+      { ...base, title: 'A', status: 'done', risk: 'high', note: 'hi',
+        values: { hours: 1200, shipped: true, tags: ['a', 'b'], labels: ['c'], note2: 'text' } },
+      { ...base, title: 'B', status: 'todo', risk: 'low', values: { shipped: true } },
+      { ...base, title: 'C', status: 'todo', risk: 'low', values: { shipped: true } },
+      { ...base, title: 'D', status: 'todo', risk: 'low', values: { shipped: false } },
+    ])
+  })
+
+  it('takes back the formula guard of exported headers and cells', () => {
+    const schema = [{ id: 'formula', name: '=name', type: 'text', show: true } as never]
+    const rows = parseCsvRows("'=name,Title,Note\nx,'=1+1,''-a", schema, 'Untitled')
+    expect(rows).toEqual([expect.objectContaining({ title: '=1+1', note: "'-a", values: { formula: 'x' } })])
   })
 })

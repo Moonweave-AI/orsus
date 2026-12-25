@@ -128,7 +128,7 @@ async function setupTakeoverHarness(options: {
   await ctx.plugin(Subprocess, [])
   await ctx.plugin(UserQuestions)
   ctx.llm.registerAdapter(['fixture'], new VisionAdapter())
-  await ctx.plugin(LocalAttachmentStore, { dshHome: attachmentRoot })
+  await ctx.plugin(LocalAttachmentStore, { orsusHome: attachmentRoot })
   await ctx.plugin(createScreenSessionPlugin({ clock }), {
     takeover: {
       thresholdPx: options.thresholdPx ?? 40,

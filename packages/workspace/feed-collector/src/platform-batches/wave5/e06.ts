@@ -1,5 +1,5 @@
 /** Verified public reads for wave 5 batch e06. */
-import { JSDOM } from 'jsdom'
+import { htmlParser } from '../../html-parser.ts'
 import { DEFAULT_USER_AGENT } from '@moonweaveai/orsus-web-fetch-http'
 import type { FeedInputAdapter } from '../../input-routes.ts'
 import type { NativeFeedDetailRoute, NativeFeedSearchRoute } from '../../public-api.ts'
@@ -111,7 +111,7 @@ function parseLineToday(body: string): readonly ParsedFeedItem[] {
 }
 
 function parseLineArticle(body: string, item: ParsedFeedItem): FeedItemBody | undefined {
-  const doc = new JSDOM(body).window.document
+  const doc = new (htmlParser().JSDOM)(body).window.document
   const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute('href')
   const expected = `https://today.line.me/tw/v3/article/${item.id}`
   const article = doc.querySelector('article.entityBodyModule')
@@ -138,7 +138,7 @@ function parseNaverRanking(body: string): readonly ParsedFeedItem[] {
 function parseNaverArticle(body: string, item: ParsedFeedItem): FeedItemBody | undefined {
   const [publisher, articleId] = item.id.split(':')
   if (!publisher || !articleId || !NAVER_ARTICLE.test(`${publisher}/${articleId}`)) return undefined
-  const doc = new JSDOM(body).window.document
+  const doc = new (htmlParser().JSDOM)(body).window.document
   const canonical = doc.querySelector('meta[property="og:url"]')?.getAttribute('content')
   const article = doc.getElementById('dic_area')
   if (canonical !== `https://n.news.naver.com/article/${publisher}/${articleId}` || !article) return undefined
@@ -204,7 +204,7 @@ function parseHatenaEntry(body: string, item: ParsedFeedItem): FeedItemBody | un
   const page = item.url ? httpsUrl(item.url) : undefined
   const description = hatenaDescription(body)
   if (!page || !description || item.id !== `${page.hostname}${page.pathname}`) return undefined
-  const doc = new JSDOM(body).window.document
+  const doc = new (htmlParser().JSDOM)(body).window.document
   const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute('href')
     ?? doc.querySelector('meta[property="og:url"]')?.getAttribute('content')
   if (canonical !== `https://b.hatena.ne.jp/entry/s/${page.hostname}${page.pathname}`) return undefined

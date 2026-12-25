@@ -263,6 +263,14 @@ describe('roster visibility', () => {
     expect(await host.refusal('listRoster')).toMatchObject({ code: 'gateway/internal' })
   })
 
+  it('still lists an agent whose persona page is gone', async () => {
+    const host = await boot(await makeDisk())
+    const residentId = await created(host)
+    vi.spyOn(host.ctx.spaceRegistry, 'getPage').mockReturnValue(undefined)
+    expect((await host.must<AgentRoster>('listRoster')).agents).toMatchObject([{ residentId }])
+    expect(await host.must('agentActivity')).toMatchObject([{ residentId }])
+  })
+
   it('omits what unmounted services would report', async () => {
     const host = await boot(await makeDisk())
     await created(host)

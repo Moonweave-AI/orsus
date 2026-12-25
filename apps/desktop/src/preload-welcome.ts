@@ -6,7 +6,7 @@ import { desktopClientVersion } from './client-metadata.ts'
 import { resolveDesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type WelcomeApi, type WelcomeModel, type WelcomeNotice, type WelcomeProvider, type WelcomeSaveResult } from './welcome-api.ts'
 
-const prefix = '--dsh-welcome-locale='
+const prefix = '--orsus-welcome-locale='
 const locale = process.argv.find(argument => argument.startsWith(prefix))?.slice(prefix.length)
 if (locale === undefined) throw new Error('desktop welcome: missing window locale')
 const api: WelcomeApi = {
@@ -49,4 +49,4 @@ const api: WelcomeApi = {
     value, modelId) as Promise<WelcomeSaveResult>,
   skip: () => ipcRenderer.invoke(WELCOME_IPC.skip) as Promise<void>,
 }
-contextBridge.exposeInMainWorld('dshWelcome', api)
+contextBridge.exposeInMainWorld('orsusWelcome', api)

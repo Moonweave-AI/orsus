@@ -3,13 +3,20 @@ import type { Context } from '@moonweaveai/cordis'
 import type { SessionForkError } from '@moonweaveai/orsus-api-session-controller/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { ShortcutCommand, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
-import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { UiWorkspace } from './navigation.ts'
 
+/** Accessible name and hover text of the search that the Session search shortcut opens. */
+export interface SearchEntry {
+  readonly label: () => string
+  readonly tooltip: () => string
+}
+
 /** Transient requests consumed by the existing workspace browser. */
 export interface WorkspaceShortcutState {
-  readonly searchRequest: number
+  /** A search was asked for and the workspace list has not opened its field yet. */
+  readonly searchRequested: boolean
   /** The search shortcut currently opens a palette, so the sidebar omits its key hint. */
   readonly delegatedSearch: boolean
   readonly addRequested: boolean
@@ -20,8 +27,15 @@ export interface WorkspaceShortcutState {
 interface WorkspaceShortcutControls {
   state: SnapshotStore<WorkspaceShortcutState>
   search: () => void
+  /** The workspace list took the request and opens its field. */
+  searchOpened: () => void
+  searchRequested: ObservableSnapshot<boolean>
   searchLauncher: () => (() => void) | undefined
-  registerSearchLauncher: (launch: () => void) => () => void
+  registerSearchLauncher: (launch: () => void, entry?: SearchEntry) => () => void
+  /** Name the workspace search, which the shortcut opens when no launcher is registered. */
+  describeSearch: (entry: SearchEntry) => void
+  searchEntry: ObservableSnapshot<SearchEntry | undefined>
+  openSearch: () => void
   add: () => void
   closeAdd: () => void
   directoryBusy: (busy: boolean) => void
@@ -35,24 +49,41 @@ interface WorkspaceShortcutControls {
  */
 export function createWorkspaceShortcutControls(): WorkspaceShortcutControls {
   const state = createSnapshotStore<WorkspaceShortcutState>({
-    searchRequest: 0, delegatedSearch: false, addRequested: false, directoryBusy: false, renameTarget: null,
+    searchRequested: false, delegatedSearch: false, addRequested: false, directoryBusy: false, renameTarget: null,
   })
-  let launcher: { readonly open: () => void } | undefined
+  let launcher: { readonly open: () => void; readonly entry: SearchEntry | undefined } | undefined
+  let ownEntry: SearchEntry | undefined
+  const searchEntry = createSnapshotStore<SearchEntry | undefined>(undefined)
+  const publishEntry = (): void => { searchEntry.set(launcher?.entry ?? ownEntry) }
+  const search = (): void => { state.set({ ...state.getSnapshot(), searchRequested: true }) }
   return {
     state,
+    searchEntry,
+    describeSearch: (entry) => {
+      ownEntry = entry
+      publishEntry()
+    },
+    openSearch: () => {
+      if (launcher === undefined) search()
+      else launcher.open()
+    },
     searchLauncher: () => launcher?.open,
-    registerSearchLauncher: (open) => {
+    registerSearchLauncher: (open, entry) => {
       if (launcher !== undefined) throw new Error('Workspace search shortcut already has a launcher')
-      const registration = { open }
+      const registration = { open, entry }
       launcher = registration
+      publishEntry()
       state.set({ ...state.getSnapshot(), delegatedSearch: true })
       return () => {
         if (launcher !== registration) return
         launcher = undefined
+        publishEntry()
         state.set({ ...state.getSnapshot(), delegatedSearch: false })
       }
     },
-    search: () => { state.set({ ...state.getSnapshot(), searchRequest: state.getSnapshot().searchRequest + 1 }) },
+    search,
+    searchOpened: () => { state.set({ ...state.getSnapshot(), searchRequested: false }) },
+    searchRequested: { getSnapshot: () => state.getSnapshot().searchRequested, subscribe: onChange => state.subscribe(onChange) },
     add: () => { state.set(state.getSnapshot().directoryBusy ? state.getSnapshot() : { ...state.getSnapshot(), addRequested: true }) },
     closeAdd: () => { state.set({ ...state.getSnapshot(), addRequested: false }) },
     directoryBusy: (busy: boolean) => { state.set({ ...state.getSnapshot(), directoryBusy: busy }) },
@@ -85,28 +116,46 @@ export function installWorkspaceShortcuts(
   const addReason = () => ctx.slots.entries('sidebar.workspaces.directoryFlow').length === 0
     ? t('shortcut.noPicker')
     : controls.state.getSnapshot().directoryBusy ? t('shortcut.directoryBusy') : null
-  const register = (id: string, label: () => string, aliases: string[], code: string,
+  const command = (id: string, label: () => string, aliases: string[], code: string,
     modifiers: ('primary' | 'alt' | 'shift')[], webModifiers: ('primary' | 'alt' | 'shift')[],
-    resolve: ShortcutCommand['resolve'], modals: readonly string[] = []): void => {
-    ctx.effect(() => ctx.shortcuts.register({
-      id: id as ShortcutCommandId, label, aliases, defaults: {
-        'desktop:macos': { code, modifiers }, 'desktop:windows': { code, modifiers }, 'desktop:linux': { code, modifiers },
-        'web:macos': { code, modifiers: webModifiers }, 'web:windows': { code, modifiers: webModifiers },
-      },
-      regions: ['page', 'editable'], modals, resolve,
-    }), `ui-workspace: ${id}`)
+    resolve: ShortcutCommand['resolve'], modals: readonly string[] = []): ShortcutCommand => ({
+    id: id as ShortcutCommandId, label, aliases, defaults: {
+      'desktop:macos': { code, modifiers }, 'desktop:windows': { code, modifiers }, 'desktop:linux': { code, modifiers },
+      'web:macos': { code, modifiers: webModifiers }, 'web:windows': { code, modifiers: webModifiers },
+    },
+    regions: ['page', 'editable'], modals, resolve,
+  })
+  const register = (...parts: Parameters<typeof command>): void => {
+    ctx.effect(() => ctx.shortcuts.register(command(...parts)), `ui-workspace: ${parts[0]}`)
   }
   register('session.new', () => t('session.new'), ['new session', 'new chat'], 'KeyN', ['primary'], ['primary', 'alt'],
     () => ({ status: 'handled', run: () => { navigation.startSession() } }))
+  controls.describeSearch({ label: () => t('search.sessions.aria'), tooltip: () => t('search') })
   const paletteModal = 'command-palette'
-  register('session.search', () => t('search.sessions.aria'), ['search sessions'], 'KeyK', ['primary'], ['primary'],
-    ({ modal }) => {
+  const delegated = (): boolean => controls.state.getSnapshot().delegatedSearch
+  const search = command('session.search', () => t(delegated() ? 'shortcut.palette' : 'search.sessions.aria'),
+    ['search sessions'], 'KeyK', ['primary'], ['primary'], ({ modal }) => {
       const launch = controls.searchLauncher()
       if (launch === undefined) {
         return modal === paletteModal ? { status: 'pass' } : { status: 'handled', run: controls.search }
       }
       return modal === null || modal === paletteModal ? { status: 'handled', run: launch } : { status: 'pass' }
     }, [paletteModal])
+  // The catalog reads a label when its command registers, so the command registers again when its target changes.
+  ctx.effect(() => {
+    let named = delegated()
+    let off = ctx.shortcuts.register(search)
+    const stop = controls.state.subscribe(() => {
+      if (delegated() === named) return
+      named = delegated()
+      off()
+      off = ctx.shortcuts.register(search)
+    })
+    return () => {
+      stop()
+      off()
+    }
+  }, 'ui-workspace: session.search')
   register('workspace.add', () => t('workspace.add'), ['add workspace', 'open folder'], 'KeyO', ['primary'], ['primary', 'alt'],
     () => {
       const reason = addReason()

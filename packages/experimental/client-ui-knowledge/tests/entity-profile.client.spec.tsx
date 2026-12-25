@@ -5,7 +5,6 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryExplorer } from '../src/client/MemoryExplorer.tsx'
-import { MemoryGraphView } from '../src/client/MemoryGraphView.tsx'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
 import type { MemoryExplorerSnapshot } from '../src/types.ts'
@@ -30,14 +29,9 @@ it('shows distinct instructions for an empty entity directory and source list', 
   const port = makeStubKnowledgePort({}, { snapshot: { ...snapshot, entitySummaries: [] } })
   render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
   for (const section of ['entities', 'sources'] as const) {
-    const control = await waitFor(() => {
-      const found = document.querySelector(`[data-memory-nav="${section}"]`)
-      if (found === null) throw new Error(`Missing nav control for ${section}`)
-      return found
-    })
-    await act(async () => { fireEvent.click(control) })
+    const button = await screen.findByRole('button', { name: new RegExp(en[`memory.nav.${section}`]) })
+    await act(async () => { fireEvent.click(button) })
     expect(await screen.findByText(en[`memory.${section}.empty`])).toBeTruthy()
-    expect(screen.queryByText(en['memory.graph.empty'])).toBeNull()
   }
 })
 
@@ -99,15 +93,5 @@ it('keeps rejected edge input and offers no separate invalidation for links infe
   expect(screen.queryByDisplayValue('Mars')).toBeNull()
   fireEvent.click(screen.getByText('supports'))
   expect(await screen.findByText(en['memory.inspector.prop.status'])).toBeTruthy()
-  expect(screen.queryByRole('button', { name: en['memory.inspector.invalidateEdge'] })).toBeNull()
-})
-
-it('only shows inspection controls in a standalone read-only graph', () => {
-  render(<MemoryGraphView edges={[{ ...edge, id: 'edge-1' }]} initialSelectedEntity="Mercury" t={t} />)
-  expect(screen.getByText('Mercury')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: en['memory.fact.edit'] })).toBeNull()
-  expect(screen.queryByLabelText(en['memory.inspector.entityMergeHeading'])).toBeNull()
-  expect(screen.queryByLabelText(en['memory.inspector.addEdgeRelation'])).toBeNull()
-  fireEvent.click(screen.getByText('supports'))
   expect(screen.queryByRole('button', { name: en['memory.inspector.invalidateEdge'] })).toBeNull()
 })

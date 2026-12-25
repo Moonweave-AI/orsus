@@ -1,4 +1,4 @@
-import { notifySubscribers } from '@moonweaveai/orsus-client-store'
+import { notifySubscribers, requestNextFrame } from '@moonweaveai/orsus-client-store'
 
 /**
  * Batches structural updates in microtasks and stream updates by animation
@@ -73,7 +73,7 @@ export class Notifier {
       this.flush()
     }
     if (kind === 'frame') {
-      globalThis.requestAnimationFrame(publish)
+      requestNextFrame(publish)
     } else {
       queueMicrotask(publish)
     }

@@ -5,6 +5,8 @@
  * @module @moonweaveai/orsus-client-ui-approval/client/ComputerActReviewCard
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { reviewShortcut } from './review-shortcut.ts'
+import type { ApprovalCardTranslate } from './ApprovalCardView.tsx'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   Button,
@@ -13,13 +15,10 @@ import {
   IconShieldOutlineRegular,
   IconUserOutlineRegular,
   IconWarningTriangleOutlineRegular,
+  keyHint,
   kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import type {
-  ApprovalComposerProps,
-  ComputerActApprovalPayload,
-  ComputerActDeclaredIntent,
-} from './contract/slots.ts'
+import type { ComputerActApprovalPayload, ComputerActDeclaredIntent } from './contract/slots.ts'
 import type { ApprovalKey } from './locales.ts'
 import css from './ComputerActReviewCard.module.css'
 
@@ -35,8 +34,8 @@ export interface ComputerActReviewCardProps {
   readonly agentId?: string | undefined
   /** Accessible title element id linking the card heading to an enclosing dialog. */
   readonly titleId?: string | undefined
-  /** Total pending approvals queued in this Session. */
-  readonly queueTotal?: number | undefined
+  /** Whether the decision buttons name their keys. */
+  readonly keyHints?: boolean | undefined
   /** Whether a submission is already in flight or settled. */
   readonly disabled?: boolean | undefined
   /** True for non-approver viewers: locks buttons and disables keyboard decisions. */
@@ -51,7 +50,7 @@ export interface ComputerActReviewCardProps {
   /** Session-authorized loader resolving `payload.cropAttachmentId` to an image URL. */
   readonly loadCropImage?: ((sessionId: SessionId, attachmentId: string) => Promise<string | undefined>) | undefined
   /** Translator for the `approval` locale namespace. */
-  readonly t: ApprovalComposerProps['t']
+  readonly t: ApprovalCardTranslate
   /** Approve this one-shot computer action (`⌘↵`). */
   readonly onAllow: () => void
   /** Deny this computer action (`D`). */
@@ -97,7 +96,7 @@ export function ComputerActReviewCard({
   actorName,
   agentId,
   titleId,
-  queueTotal = 1,
+  keyHints = true,
   disabled = false,
   locked = false,
   lockReason,
@@ -151,19 +150,9 @@ export function ComputerActReviewCard({
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (!handleKeys || locked || disabled) return
-    const element = event.target as Element
-    if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
-      || element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !== null) return
-    // Esc never approves or denies a sensitive computer action.
-    const approve = event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
-    const deny = (event.key === 'd' || event.key === 'D') && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
-    if (!approve && !deny) return
-    event.preventDefault()
-    event.stopPropagation()
-    // oxlint-disable-next-line typescript/no-deprecated -- Safari reports IME-composing keydowns via keyCode 229.
-    if (event.repeat || composing.current || compositionEnded.current || event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (approve) onAllow()
-    else onDeny()
+    const decision = reviewShortcut(event, composing, compositionEnded)
+    if (decision === 'approve') onAllow()
+    else if (decision === 'deny') onDeny()
   }
 
   const intentKey = intentBadgeKey(payload.declaredIntent)
@@ -218,9 +207,6 @@ export function ComputerActReviewCard({
           <span className={css.actionTag} data-computer-act-action={payload.action}>
             {payload.action}
           </span>
-          {queueTotal > 1 && (
-            <span className={css.queueBadge}>{t('queueCount', { current: 1, total: queueTotal })}</span>
-          )}
         </div>
       </div>
 
@@ -273,7 +259,7 @@ export function ComputerActReviewCard({
         <p className={css.summaryText}>{payload.whatGoesOut.summary}</p>
         {untrustedRecipient && (
           <div className={css.untrustedAlert} role="alert" data-untrusted-recipient="">
-            <IconWarningTriangleOutlineRegular size={15} className={css.untrustedIcon} />
+            <IconWarningTriangleOutlineRegular size={16} className={css.untrustedIcon} />
             <div className={css.untrustedText}>
               <span className={css.untrustedBadge}>{t('computerAct.untrustedRecipient.badge')}</span>
               <span className={css.untrustedDetail}>{t('computerAct.untrustedRecipient.detail')}</span>
@@ -315,7 +301,7 @@ export function ComputerActReviewCard({
 
       {locked ? (
         <div className={css.lockedBanner} role="status" data-approval-locked="true">
-          <IconShieldOutlineRegular size={15} className={css.lockedIcon} />
+          <IconShieldOutlineRegular size={16} className={css.lockedIcon} />
           <div className={css.lockedCopy}>
             <span className={css.lockedTitle}>{t('computerAct.locked.title')}</span>
             <span>{lockReason ?? t('computerAct.locked.body')}</span>
@@ -323,24 +309,23 @@ export function ComputerActReviewCard({
         </div>
       ) : (
         <div className={css.actions}>
-          <Button size="sm" variant="primary" disabled={actionsDisabled} onClick={onAllow}>
-            {t('computerAct.allow')}
-            <span className={css.key} aria-hidden="true">{t('key.commandEnter')}</span>
+          <Button size="sm" variant="ghost" disabled={actionsDisabled} onClick={onDeny}>
+            {t('computerAct.deny')}
+            {keyHints && <span className={css.key} aria-hidden="true">{t('key.deny')}</span>}
           </Button>
           <Button
             size="sm"
-            variant="outline"
+            variant="secondary"
+            icon={<IconUserOutlineRegular size={14} />}
             disabled={actionsDisabled}
             title={t('computerAct.doItMyself.hint')}
             onClick={onDoItMyself}
           >
-            <IconUserOutlineRegular size={14} />
             {t('computerAct.doItMyself')}
           </Button>
-          <span className={css.spacer} />
-          <Button size="sm" variant="outline" className={css.reject} disabled={actionsDisabled} onClick={onDeny}>
-            {t('computerAct.deny')}
-            <span className={css.key} aria-hidden="true">{t('key.deny')}</span>
+          <Button size="sm" variant="primary" disabled={actionsDisabled} onClick={onAllow}>
+            {t('computerAct.allow')}
+            {keyHints && <span className={css.key} aria-hidden="true">{keyHint(t('key.commandEnter'))}</span>}
           </Button>
         </div>
       )}

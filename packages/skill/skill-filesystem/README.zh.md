@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-agent（智能体）可以使用来自仓库、自定义目录或用户 agent 配置的本地 skill（技能）：把 skill 编写为任一被扫描根目录下的目录 bundle（内含 `SKILL.md`）或平铺 `<name>.md` 文件，它就会出现在会话目录中。该提供方发现项目、自定义与用户根目录，解析每个 skill 的 YAML frontmatter，并监视这些目录，因此新增、改名或删除的 skill 无需重启即可到达 agent。当 skill 存放在磁盘上时选择它——注册表（`dsh-skill`）接受任意提供方，其他提供方可以从别处提供 skill。
+agent（智能体）可以使用来自仓库、自定义目录或用户 agent 配置的本地 skill（技能）：把 skill 编写为任一被扫描根目录下的目录 bundle（内含 `SKILL.md`）或平铺 `<name>.md` 文件，它就会出现在会话目录中。该提供方发现项目、自定义与用户根目录，解析每个 skill 的 YAML frontmatter，并监视这些目录，因此新增、改名或删除的 skill 无需重启即可到达 agent。当 skill 存放在磁盘上时选择它——注册表（`orsus-skill`）接受任意提供方，其他提供方可以从别处提供 skill。
 
 ## 目录
 
@@ -51,11 +51,11 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 | 100 | `project-dsh` | `<projectRoot>/.dsh/skills` |
 | 200 | `project-agents` | `<projectRoot>/.agents/skills` |
 | 300 | `custom` | `Config.customSkillDirs` |
-| 400 | `user-dsh` | `<dshHome>/skills` |
+| 400 | `user-orsus` | `<orsusHome>/skills` |
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 700 | `third-party` | `Config.thirdPartySkillDirs`；人工批准目录摘要前不可见 |
 
-项目根目录仅在列于 `Config.trustedProjectRoots`（或 `Config.trustProjectRoots: true`）时加载，对不受信任的仓库执行 fail-closed。项目根目录是包含 `.git` 的最近祖先目录；如果不存在，则使用当前 cwd。用户 DSH 根目录会跳过其 `.system` 子目录。`includeDefaultRoots: false` 会省略项目根、用户根以及 `$ORSUS_BUNDLED_SKILL_DIR` 默认值，使隔离提供方只看到自身配置的根；`bundledSkillDir` 会按 rank 600 添加一个随包提供的根目录。损坏或不可读的 `.disabled.json` 会 fail-closed 并扣留本地技能，而不会重新启用已禁用的技能。
+项目根目录仅在经用户信任、列于 `Config.trustedProjectRoots`，或 `Config.trustProjectRoots: true` 时加载；不受信任的仓库按失败关闭处理。信任记录保存在 Harness 主目录的 `trusted-skill-folders.json` 中，文件工具和受限命令无法写入，任何设置项也无法改到它；其中记录真实路径，信任一个文件夹并不信任它的上级或其内部文件夹。记录无法读取时不信任任何文件夹。`TrustedFolders` 读取和修改该记录，`projectSkillFolder` 在不读取内容的情况下报告文件夹中的项目技能，`skill-filesystem/reload` 使变更无需重启即生效。项目根目录是包含 `.git` 的最近祖先目录；如果不存在，则使用当前 cwd。用户 Orsus 根目录会跳过其 `.system` 子目录。`includeDefaultRoots: false` 会省略项目根、用户根以及 `$ORSUS_BUNDLED_SKILL_DIR` 默认值，使隔离提供方只看到自身配置的根；`bundledSkillDir` 会按 rank 600 添加一个随包提供的根目录。损坏或不可读的 `.disabled.json` 会 fail-closed 并扣留本地技能，而不会重新启用已禁用的技能。
 
 ### 挂载与配置
 
@@ -70,12 +70,12 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 |---|---|---|
 | `providerName` | `filesystem` | 注册到 `ctx.skills` 的唯一提供方名称 |
 | `includeDefaultRoots` | `true` | 在 `customSkillDirs` 周围包含项目根与用户根 |
-| `dshHome` | `$ORSUS_HOME` 或 `~/.dsh` | Harness 配置根目录；扫描其 `skills` 子目录 |
+| `orsusHome` | `$ORSUS_HOME` 或 `~/.orsus` | Harness 配置根目录；扫描其 `skills` 子目录 |
 | `agentsHome` | `$ORSUS_AGENTS_HOME` 或 `~/.agents` | 为兼容 skill 扫描的共享 agent 配置根目录 |
 | `customSkillDirs` | `[]` | 其他本地 skill 根目录，位于项目根之后、用户根之前 |
 | `thirdPartySkillDirs` | `[]` | 第三方 skill 根目录；每个 skill 需要 `metadata.publisher` 和 `metadata.version`，严格解析并需要人工审查 |
-| `reviewLedgerPath` | `<dshHome>/skill-reviews.jsonl` | 只追加的 JSONL 审查决定账本；每行带有与上一条可信行链接的 HMAC |
-| `reviewKeyPath` | `<dshHome>/skill-review.key` | 认证账本行的 32 字节密钥，首次决定时以仅所有者可访问的权限创建 |
+| `reviewLedgerPath` | `<orsusHome>/skill-reviews.jsonl` | 只追加的 JSONL 审查决定账本；每行带有与上一条可信行链接的 HMAC |
+| `reviewKeyPath` | `<orsusHome>/skill-review.key` | 认证账本行的 32 字节密钥，首次决定时以仅所有者可访问的权限创建 |
 | `thirdPartyMaxFiles` | `256` | 第三方 skill 目录的最大文件数；超出的 skill 被忽略 |
 | `thirdPartyMaxBytes` | `8388608` | 第三方 skill 目录的最大字节数；超出的 skill 被忽略 |
 | `watch` | `true` | 监视本地根，并在目录可能变化时使提供方失效 |
@@ -137,14 +137,14 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 - [skill 子系统参考](../../../docs/subsystems/skills.zh.md)——注册表约定与本地发现优先级表。
 - [skill 包](../skill/README.zh.md)——该提供方注册到的注册表。
 - [tool-skill 包](../tool-skill/README.zh.md)——已发现 skill 如何到达会话目录与模型。
-- [home-paths 包](../../util/home-paths/README.zh.md)——`dshHome` 与 `agentsHome` 如何解析。
+- [home-paths 包](../../util/home-paths/README.zh.md)——`orsusHome` 与 `agentsHome` 如何解析。
 
 -----
 
 <a id="model-experience"></a>
 ## 模型体验
 
-通过 `dsh-tool-skill` 间接影响模型；它把该提供方的可调用名称和有长度上限的描述渲染到初始目录或替换目录中，并把所选的当前指令正文与资源基底指引渲染到已保留工具历史中；路径、提供方 rank 与已禁用 skill 仍被隐藏。
+通过 `orsus-tool-skill` 间接影响模型；它把该提供方的可调用名称和有长度上限的描述渲染到初始目录或替换目录中，并把所选的当前指令正文与资源基底指引渲染到已保留工具历史中；路径、提供方 rank 与已禁用 skill 仍被隐藏。
 
 #### KV Cache 影响
 

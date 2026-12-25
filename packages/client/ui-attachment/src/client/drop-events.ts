@@ -1,5 +1,6 @@
 /** Document drag-and-drop listeners owned by one mounted attachment view. */
 import type { ComposerAttachmentsProps } from '@moonweaveai/orsus-client-ui-conversation/client'
+import { windowOf } from '@moonweaveai/orsus-client-ui-primitives'
 
 /**
  * Members of a drop that are directories. The `File` a directory drop yields
@@ -25,6 +26,7 @@ function droppedDirectories(dataTransfer: DataTransfer, files: readonly File[]):
  * @param onAddFiles - attachment intake callback.
  * @param dragDepth - the view's retained nested-drag counter.
  * @param setDragActive - publish whether a file drag is active.
+ * @param doc - document that shows the view; a second window's view takes that window's drops.
  * @returns cleanup for exactly these listeners.
  */
 export function installDocumentDropEvents(
@@ -32,7 +34,9 @@ export function installDocumentDropEvents(
   onAddFiles: ComposerAttachmentsProps['onAddFiles'],
   dragDepth: { current: number },
   setDragActive: (active: boolean) => void,
+  doc: Document,
 ): () => void {
+  const view = windowOf(doc.documentElement)
   const fileTransfer = (event: globalThis.DragEvent): DataTransfer | null => {
     const dataTransfer = event.dataTransfer
     if (dataTransfer === null || !dataTransfer.types.includes('Files')) return null
@@ -59,8 +63,8 @@ export function installDocumentDropEvents(
     dragDepth.current = Math.max(0, dragDepth.current - 1)
     if (dragDepth.current === 0) setDragActive(false)
     const leftViewport = event.clientX <= 0 || event.clientY <= 0
-      || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight
-    if ((event.target === document.documentElement || event.target === document.body) && leftViewport) reset()
+      || event.clientX >= view.innerWidth || event.clientY >= view.innerHeight
+    if ((event.target === doc.documentElement || event.target === doc.body) && leftViewport) reset()
   }
   const onDrop = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
@@ -72,16 +76,16 @@ export function installDocumentDropEvents(
       onAddFiles(files, droppedDirectories(dataTransfer, files))
     }
   }
-  document.addEventListener('dragenter', onDragEnter)
-  document.addEventListener('dragover', onDragOver)
-  document.addEventListener('dragleave', onDragLeave)
-  document.addEventListener('drop', onDrop)
-  window.addEventListener('dragend', reset)
+  doc.addEventListener('dragenter', onDragEnter)
+  doc.addEventListener('dragover', onDragOver)
+  doc.addEventListener('dragleave', onDragLeave)
+  doc.addEventListener('drop', onDrop)
+  view.addEventListener('dragend', reset)
   return () => {
-    document.removeEventListener('dragenter', onDragEnter)
-    document.removeEventListener('dragover', onDragOver)
-    document.removeEventListener('dragleave', onDragLeave)
-    document.removeEventListener('drop', onDrop)
-    window.removeEventListener('dragend', reset)
+    doc.removeEventListener('dragenter', onDragEnter)
+    doc.removeEventListener('dragover', onDragOver)
+    doc.removeEventListener('dragleave', onDragLeave)
+    doc.removeEventListener('drop', onDrop)
+    view.removeEventListener('dragend', reset)
   }
 }

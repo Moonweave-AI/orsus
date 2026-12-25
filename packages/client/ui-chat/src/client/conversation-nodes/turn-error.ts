@@ -31,14 +31,16 @@ function lastStep(context: ConversationNodeContext<TurnErrorState>): number {
 
 /**
  * Failure shown for a turn ending: a recorded error, a sign-out cancellation,
- * or a turn that restart recovery closed because the DSH process exited mid-turn.
+ * or a turn that restart recovery closed because the Orsus process exited mid-turn.
+ * @param reason - recorded turn end reason.
+ * @returns the failure text and code, or undefined when the ending has no failure row.
  */
-function endFailure(reason: TurnEndReason): { readonly message: string; readonly code?: string } | undefined {
+export function endFailure(reason: TurnEndReason): { readonly message: string; readonly code?: string } | undefined {
   switch (reason.kind) {
     case 'error':
       return reason.error
     case 'aborted':
-      // User and parent cancellations show only the stopped turn summary.
+      // Other cancellations show the turn-stopped notice.
       return reason.reason.kind === 'hook' && reason.reason.reason === 'orsus-account/signed-out'
         ? { message: 'Stopped because you signed out of Orsus.', code: 'ACCOUNT_SIGNED_OUT' }
         : undefined

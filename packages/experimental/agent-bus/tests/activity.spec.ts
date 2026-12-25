@@ -18,3 +18,14 @@ it('projects the latest envelope on only the named threads, without message cont
     createdAt: expect.any(Number) as number, delivery: 'delivered',
   })
 })
+
+it('uses the configured hop limit for an envelope whose thread row is gone', async () => {
+  const { ctx, bus, human, agentA } = await setup({ config: { maxHop: 4 } })
+  bus.registerHopLimit(() => 9)
+  const thread = await bus.openThread(human, { topic: 'thread', participants: [agentA], budgetRef: 'b' })
+  await bus.send(human, { threadId: thread.id, to: agentA, act: 'request', content: 'objective' })
+  const maxHop = () => bus.activity(new Set([thread.id])).get(thread.id)?.maxHop
+  expect(maxHop()).toBe(9)
+  await ctx.storageDomain.get('bus_thread')!.table('thread').delete(thread.id)
+  expect(maxHop()).toBe(4)
+})

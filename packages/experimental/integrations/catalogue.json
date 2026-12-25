@@ -1,0 +1,3088 @@
+[
+  {
+    "id": "A001",
+    "name": "Official MCP TypeScript SDK",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Build connectors in TypeScript that give AI assistants tools and data.",
+      "zh": "用 TypeScript 编写连接器，让 AI 助手获得工具和数据。"
+    },
+    "license": "Apache-2.0 / MIT transition",
+    "cost": "free",
+    "upstream": "https://github.com/modelcontextprotocol/typescript-sdk",
+    "mark": "modelcontextprotocol"
+  },
+  {
+    "id": "A002",
+    "name": "FastMCP",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Turn Python functions into tools an AI assistant can call.",
+      "zh": "把 Python 函数快速变成 AI 助手可以调用的工具。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/PrefectHQ/fastmcp"
+  },
+  {
+    "id": "A003",
+    "name": "agentgateway",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "One front door for agent and tool traffic, with sign-in checks and logs.",
+      "zh": "为代理和工具流量提供统一入口，带登录校验和日志。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/agentgateway/agentgateway"
+  },
+  {
+    "id": "A004",
+    "name": "MCP Registry",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A directory for publishing and finding tool servers, also usable privately.",
+      "zh": "发布和查找工具服务器的目录，也可自建私有版本。"
+    },
+    "license": "Apache-2.0 / MIT transition",
+    "cost": "free",
+    "upstream": "https://github.com/modelcontextprotocol/registry",
+    "mark": "modelcontextprotocol"
+  },
+  {
+    "id": "A005",
+    "name": "Activepieces CE",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Build automated flows that link your apps, with ready-made steps and triggers.",
+      "zh": "用现成的步骤和触发器，把各个应用串成自动化流程。"
+    },
+    "license": "MIT (community core/pieces only)",
+    "cost": "free",
+    "upstream": "https://www.activepieces.com/"
+  },
+  {
+    "id": "A006",
+    "name": "OpenAPI Generator",
+    "family": "code",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Generate client libraries for a web service from its API description.",
+      "zh": "根据接口描述文件自动生成调用该服务的客户端代码。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/OpenAPITools/openapi-generator"
+  },
+  {
+    "id": "A007",
+    "name": "Kiota",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Microsoft's tool that writes typed API clients in several programming languages.",
+      "zh": "微软出品，可为多种编程语言生成带类型的接口客户端。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/microsoft/kiota"
+  },
+  {
+    "id": "A008",
+    "name": "JSON Forms",
+    "family": "code",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Create input forms automatically from a description of the data.",
+      "zh": "根据数据结构描述自动生成填写表单。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/eclipsesource/jsonforms"
+  },
+  {
+    "id": "A009",
+    "name": "Apache Camel",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Connect systems that speak different protocols and route messages between them.",
+      "zh": "打通使用不同协议的系统，在它们之间转发消息。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/apache/camel"
+  },
+  {
+    "id": "A010",
+    "name": "Node-RED",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Draw flows by wiring blocks together, especially for devices and sensors.",
+      "zh": "拖拽连线即可搭建流程，尤其适合设备和传感器场景。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/node-red/node-red",
+    "mark": "nodered"
+  },
+  {
+    "id": "A011",
+    "name": "Temporal",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Run long processes that retry and resume after failures.",
+      "zh": "运行耗时较长的流程，出错后自动重试并接着执行。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/temporalio/temporal",
+    "mark": "temporal"
+  },
+  {
+    "id": "A012",
+    "name": "Apache Airflow",
+    "family": "data",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Schedule and watch batch data jobs written in Python.",
+      "zh": "用 Python 编排定时批量数据任务，并查看运行情况。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/apache/airflow",
+    "mark": "apacheairflow"
+  },
+  {
+    "id": "A013",
+    "name": "Kestra OSS",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Define data workflows and job pipelines in simple config files.",
+      "zh": "用简单的配置文件定义数据流程和任务流水线。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/kestra-io/kestra"
+  },
+  {
+    "id": "A014",
+    "name": "Debezium",
+    "family": "data",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Stream every change in a database to other systems as it happens.",
+      "zh": "实时捕捉数据库中的每一处改动并传给其他系统。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/debezium/debezium"
+  },
+  {
+    "id": "A015",
+    "name": "Apache Kafka",
+    "family": "data",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Move large streams of events between services and keep them for replay.",
+      "zh": "在服务之间传输海量事件流，并保存以便回放。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/apache/kafka",
+    "mark": "apachekafka"
+  },
+  {
+    "id": "A016",
+    "name": "NATS",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A small, fast message server for services and devices to talk to each other.",
+      "zh": "轻量高速的消息服务器，供服务和设备互相通信。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/nats-io/nats-server",
+    "mark": "natsdotio"
+  },
+  {
+    "id": "A017",
+    "name": "Keycloak",
+    "family": "identity",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "One sign-in for many apps, with user accounts and permissions.",
+      "zh": "多个应用一次登录，统一管理账号和权限。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/keycloak/keycloak",
+    "mark": "keycloak"
+  },
+  {
+    "id": "A018",
+    "name": "OpenBao",
+    "family": "identity",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Keep passwords, keys and certificates safely and hand them out under rules.",
+      "zh": "安全保管密码、密钥和证书，按规则发放。"
+    },
+    "license": "MPL-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/openbao/openbao",
+    "mark": "openbao"
+  },
+  {
+    "id": "A019",
+    "name": "OPA",
+    "family": "identity",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Write access rules once and have your services check them.",
+      "zh": "权限规则只写一次，各个服务统一按它判断。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/open-policy-agent/opa"
+  },
+  {
+    "id": "A020",
+    "name": "Playwright",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Drive web browsers by script for testing pages and repeating clicks.",
+      "zh": "用脚本操控浏览器，测试网页、自动完成重复点击。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/microsoft/playwright"
+  },
+  {
+    "id": "A021",
+    "name": "Steel Browser",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "A ready-to-host browser that AI agents can control from your own server.",
+      "zh": "可自行部署的浏览器服务，供 AI 代理远程操作。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/steel-dev/steel-browser"
+  },
+  {
+    "id": "A022",
+    "name": "Matrix Synapse",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Host your own chat server on the open Matrix network, with encrypted rooms.",
+      "zh": "基于开放的 Matrix 网络自建聊天服务器，支持加密房间。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/element-hq/synapse",
+    "app": "matrix",
+    "mark": "matrix"
+  },
+  {
+    "id": "A023",
+    "name": "Zulip",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Team chat where every conversation is sorted into topics.",
+      "zh": "按话题整理每段对话的团队聊天工具。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/zulip/zulip",
+    "app": "zulip",
+    "mark": "zulip"
+  },
+  {
+    "id": "A024",
+    "name": "Mattermost Team Edition",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Self-hosted team chat with channels, files and integrations.",
+      "zh": "可自建的团队聊天，支持频道、文件和集成。"
+    },
+    "license": "Mixed CE and enterprise; distribution and license pending review",
+    "cost": "free",
+    "upstream": "https://github.com/mattermost/mattermost",
+    "app": "mattermost",
+    "mark": "mattermost"
+  },
+  {
+    "id": "A025",
+    "name": "Mumble",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Low-delay voice chat on your own server.",
+      "zh": "在自己的服务器上进行低延迟语音通话。"
+    },
+    "license": "BSD-3-Clause",
+    "cost": "free",
+    "upstream": "https://github.com/mumble-voip/mumble",
+    "mark": "mumble"
+  },
+  {
+    "id": "A026",
+    "name": "Jitsi Meet",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Video meetings in the browser with no account required to join.",
+      "zh": "在浏览器里开视频会议，参会无需注册账号。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/jitsi/jitsi-meet",
+    "mark": "jitsi"
+  },
+  {
+    "id": "A027",
+    "name": "Discourse",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A community forum for lasting discussions and questions.",
+      "zh": "适合长期讨论和问答的社区论坛。"
+    },
+    "license": "GPL-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/discourse/discourse",
+    "mark": "discourse"
+  },
+  {
+    "id": "A028",
+    "name": "ntfy",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Send push notifications to your phone or computer with a simple web request.",
+      "zh": "发一个简单的网络请求，就能向手机或电脑推送通知。"
+    },
+    "license": "Apache-2.0 OR GPL-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/binwiederhier/ntfy",
+    "app": "ntfy",
+    "mark": "ntfy"
+  },
+  {
+    "id": "A029",
+    "name": "Gotify",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Your own server for push notifications to phones and browsers.",
+      "zh": "自建推送服务器，向手机和浏览器发送通知。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/gotify/server"
+  },
+  {
+    "id": "A030",
+    "name": "Forgejo",
+    "family": "code",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Host Git repositories with issues and pull requests on your own server.",
+      "zh": "在自己的服务器上托管 Git 仓库，带议题和合并请求。"
+    },
+    "license": "GPL-3.0-or-later",
+    "cost": "free",
+    "upstream": "https://forgejo.org/",
+    "app": "forgejo",
+    "mark": "forgejo"
+  },
+  {
+    "id": "A031",
+    "name": "Gitea",
+    "family": "code",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A lightweight Git hosting service with issues, reviews and packages.",
+      "zh": "轻量的 Git 托管服务，支持议题、评审和软件包。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/go-gitea/gitea",
+    "app": "gitea",
+    "mark": "gitea"
+  },
+  {
+    "id": "A032",
+    "name": "GitLab CE",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Self-hosted code hosting with built-in build and release pipelines.",
+      "zh": "可自建的代码托管平台，内置构建和发布流水线。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://gitlab.com/gitlab-org/gitlab-foss",
+    "app": "gitlab",
+    "mark": "gitlab"
+  },
+  {
+    "id": "A033",
+    "name": "Jenkins",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Automate building, testing and releasing software with many add-ons.",
+      "zh": "自动构建、测试和发布软件，插件非常丰富。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/jenkinsci/jenkins",
+    "mark": "jenkins"
+  },
+  {
+    "id": "A034",
+    "name": "Woodpecker",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A simple build and test server that runs each step in a container.",
+      "zh": "简洁的持续集成服务，每个步骤都在容器里运行。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/woodpecker-ci/woodpecker"
+  },
+  {
+    "id": "A035",
+    "name": "Argo CD",
+    "family": "code",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Keep Kubernetes deployments matching what is written in Git.",
+      "zh": "让 Kubernetes 上的部署始终与 Git 里的配置保持一致。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/argoproj/argo-cd",
+    "mark": "argo"
+  },
+  {
+    "id": "A036",
+    "name": "Harbor",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A private store for container images, with access control and scanning.",
+      "zh": "私有容器镜像仓库，带权限控制和漏洞扫描。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/goharbor/harbor",
+    "mark": "harbor"
+  },
+  {
+    "id": "A037",
+    "name": "Dokku",
+    "family": "code",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Deploy apps to your own server with a single Git push.",
+      "zh": "推送一次 Git 代码，即可把应用部署到自己的服务器。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/dokku/dokku"
+  },
+  {
+    "id": "A038",
+    "name": "Vikunja",
+    "family": "tasks",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "To-do lists and boards for yourself or a team, hosted by you.",
+      "zh": "可自建的待办清单和看板，个人和团队都能用。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/go-vikunja/vikunja",
+    "app": "vikunja",
+    "mark": "vikunja"
+  },
+  {
+    "id": "A039",
+    "name": "OpenProject CE",
+    "family": "tasks",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Plan projects with timelines, task boards and time tracking.",
+      "zh": "用甘特时间线、任务看板和工时记录来管理项目。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/opf/openproject",
+    "app": "openproject",
+    "mark": "openproject"
+  },
+  {
+    "id": "A040",
+    "name": "Plane CE",
+    "family": "tasks",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Track issues, sprints and roadmaps for a product team.",
+      "zh": "帮产品团队跟踪问题、迭代和路线图。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/makeplane/plane",
+    "app": "plane",
+    "mark": "plane"
+  },
+  {
+    "id": "A041",
+    "name": "Kanboard",
+    "family": "tasks",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A plain Kanban board for keeping work moving.",
+      "zh": "简单直接的看板，让工作一步步往前推进。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/kanboard/kanboard"
+  },
+  {
+    "id": "A042",
+    "name": "Leantime",
+    "family": "tasks",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Project management designed to be easy for people who are not project managers.",
+      "zh": "面向非专业项目经理、容易上手的项目管理工具。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/Leantime/leantime"
+  },
+  {
+    "id": "A043",
+    "name": "Docmost CE",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A shared wiki where a team writes and edits documents together.",
+      "zh": "团队一起撰写和编辑文档的共享知识库。"
+    },
+    "license": "AGPL-3.0 core",
+    "cost": "free",
+    "upstream": "https://github.com/docmost/docmost"
+  },
+  {
+    "id": "A044",
+    "name": "AppFlowy",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Notes, documents and tables in one workspace you control.",
+      "zh": "笔记、文档和表格放在一个自己掌控的工作区里。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/AppFlowy-IO/AppFlowy"
+  },
+  {
+    "id": "A045",
+    "name": "BookStack",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A wiki organised like books, chapters and pages.",
+      "zh": "按书、章节、页面来组织内容的知识库。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/BookStackApp/BookStack",
+    "app": "bookstack",
+    "mark": "bookstack"
+  },
+  {
+    "id": "A046",
+    "name": "Wiki.js",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A modern wiki that can store its pages in Git.",
+      "zh": "现代化的 Wiki 系统，页面内容可同步到 Git。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/requarks/wiki",
+    "mark": "wikidotjs"
+  },
+  {
+    "id": "A047",
+    "name": "Joplin",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Private Markdown notes and to-dos that sync across your devices.",
+      "zh": "私密的 Markdown 笔记和待办，可在多台设备间同步。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/laurent22/joplin",
+    "app": "joplin",
+    "mark": "joplin"
+  },
+  {
+    "id": "A048",
+    "name": "Logseq",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Outline notes and link ideas together, stored in local files.",
+      "zh": "用大纲记笔记并互相链接，内容保存在本地文件里。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/logseq/logseq",
+    "mark": "logseq"
+  },
+  {
+    "id": "A049",
+    "name": "Etherpad",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Several people type in the same text document at once.",
+      "zh": "多人同时在同一篇文本里实时编辑。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/ether/etherpad-lite"
+  },
+  {
+    "id": "A050",
+    "name": "LibreOffice",
+    "family": "office",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A free office suite for documents, spreadsheets and slides.",
+      "zh": "免费的办公套件，可处理文档、表格和演示文稿。"
+    },
+    "license": "MPL-2.0 / LGPL-3.0+ and component licenses",
+    "cost": "free",
+    "upstream": "https://github.com/LibreOffice/core",
+    "mark": "libreoffice"
+  },
+  {
+    "id": "A051",
+    "name": "CryptPad",
+    "family": "office",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Edit documents together with end-to-end encryption.",
+      "zh": "端到端加密的在线协作文档编辑。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/cryptpad/cryptpad",
+    "mark": "cryptpad"
+  },
+  {
+    "id": "A052",
+    "name": "Nextcloud",
+    "family": "files",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Your own cloud drive for files, sharing and calendars.",
+      "zh": "自建网盘，用来存文件、分享和管理日历。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/nextcloud/server",
+    "app": "nextcloud",
+    "mark": "nextcloud"
+  },
+  {
+    "id": "A053",
+    "name": "Syncthing",
+    "family": "files",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Keep folders in sync directly between your devices.",
+      "zh": "在自己的设备之间直接同步文件夹。"
+    },
+    "license": "MPL-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/syncthing/syncthing",
+    "mark": "syncthing"
+  },
+  {
+    "id": "A054",
+    "name": "SeaweedFS",
+    "family": "files",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Store huge numbers of files across servers, with S3-style access.",
+      "zh": "跨服务器存放海量文件，支持 S3 方式访问。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/seaweedfs/seaweedfs",
+    "app": "s3"
+  },
+  {
+    "id": "A055",
+    "name": "Garage",
+    "family": "files",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Small self-hosted object storage that copies data across several sites.",
+      "zh": "轻量的自建对象存储，可在多个地点间保存副本。"
+    },
+    "license": "AGPL-3.0 (verify version)",
+    "cost": "free",
+    "upstream": "https://garagehq.deuxfleurs.fr/",
+    "app": "s3"
+  },
+  {
+    "id": "A056",
+    "name": "SFTPGo",
+    "family": "files",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A file server offering SFTP, WebDAV and a web page for your files.",
+      "zh": "提供 SFTP、WebDAV 和网页访问的文件服务器。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/drakkan/sftpgo",
+    "app": "webdav"
+  },
+  {
+    "id": "A057",
+    "name": "Paperless-ngx",
+    "family": "files",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Scan paper documents and make them searchable and tagged.",
+      "zh": "把纸质文件扫描归档，可全文搜索和打标签。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/paperless-ngx/paperless-ngx",
+    "app": "paperless",
+    "mark": "paperlessngx"
+  },
+  {
+    "id": "A058",
+    "name": "rclone",
+    "family": "files",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Copy and sync files between your computer and many cloud drives.",
+      "zh": "在本机和众多网盘之间复制、同步文件。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/rclone/rclone",
+    "mark": "rclone"
+  },
+  {
+    "id": "A059",
+    "name": "Immich",
+    "family": "files",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Back up and browse your photos and videos on your own server.",
+      "zh": "在自己的服务器上备份和浏览照片、视频。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/immich-app/immich",
+    "mark": "immich"
+  },
+  {
+    "id": "A060",
+    "name": "Jellyfin",
+    "family": "files",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Stream your own films, shows and music to any device.",
+      "zh": "把自己收藏的影视和音乐串流到任意设备。"
+    },
+    "license": "GPL-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/jellyfin/jellyfin",
+    "mark": "jellyfin"
+  },
+  {
+    "id": "A061",
+    "name": "Radicale",
+    "family": "office",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A tiny server that syncs calendars and contacts.",
+      "zh": "同步日历和通讯录的小型服务器。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/Kozea/Radicale",
+    "app": "calendar"
+  },
+  {
+    "id": "A062",
+    "name": "Roundcube",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read and send email in the browser from your own mail server.",
+      "zh": "在浏览器里收发自己邮件服务器上的邮件。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/roundcube/roundcubemail",
+    "mark": "roundcube"
+  },
+  {
+    "id": "A063",
+    "name": "Mailpit",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Catch test emails from your app and inspect them without sending anything.",
+      "zh": "拦截应用发出的测试邮件供查看，不会真正寄出。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/axllent/mailpit"
+  },
+  {
+    "id": "A064",
+    "name": "Postfix",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "A long-trusted mail server for sending and relaying email.",
+      "zh": "久经考验的邮件服务器，负责发送和转发邮件。"
+    },
+    "license": "IPL-1.0 / EPL-2.0 (verify distribution)",
+    "cost": "free",
+    "upstream": "https://www.postfix.org/"
+  },
+  {
+    "id": "A065",
+    "name": "Dovecot CE",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "A mail server that lets mail apps read your inbox.",
+      "zh": "让邮件客户端读取收件箱的邮件服务器。"
+    },
+    "license": "LGPL-2.1/MIT (components)",
+    "cost": "free",
+    "upstream": "https://github.com/dovecot/core",
+    "app": "mail",
+    "mark": "dovecot"
+  },
+  {
+    "id": "A066",
+    "name": "Stalwart CE",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "An all-in-one mail server with calendars and contacts.",
+      "zh": "集邮件、日历和联系人于一体的邮件服务器。"
+    },
+    "license": "AGPL-3.0 CE / separate enterprise license",
+    "cost": "free",
+    "upstream": "https://github.com/stalwartlabs/stalwart",
+    "app": "mail"
+  },
+  {
+    "id": "A067",
+    "name": "Easy!Appointments",
+    "family": "office",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Let customers book appointments online against your calendar.",
+      "zh": "让客户按你的空闲时间在线预约。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/alextselegidis/easyappointments"
+  },
+  {
+    "id": "A068",
+    "name": "Penpot",
+    "family": "design",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Design screens and prototypes together in the browser.",
+      "zh": "在浏览器里多人协作设计界面和原型。"
+    },
+    "license": "MPL-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/penpot/penpot",
+    "app": "penpot",
+    "mark": "penpot"
+  },
+  {
+    "id": "A069",
+    "name": "Excalidraw",
+    "family": "design",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A shared whiteboard for hand-drawn style sketches and diagrams.",
+      "zh": "手绘风格的共享白板，用来画草图和示意图。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/excalidraw/excalidraw",
+    "mark": "excalidraw"
+  },
+  {
+    "id": "A070",
+    "name": "diagrams.net",
+    "family": "design",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Draw flowcharts, org charts and technical diagrams.",
+      "zh": "绘制流程图、组织架构图和各类技术图。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/jgraph/drawio",
+    "mark": "diagramsdotnet"
+  },
+  {
+    "id": "A071",
+    "name": "Mermaid",
+    "family": "design",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Turn short text into flowcharts and sequence diagrams.",
+      "zh": "用几行文字生成流程图和时序图。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/mermaid-js/mermaid",
+    "app": "kroki",
+    "mark": "mermaid"
+  },
+  {
+    "id": "A072",
+    "name": "Blender",
+    "family": "design",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Make 3D models, animation and rendered video.",
+      "zh": "制作三维模型、动画和渲染视频。"
+    },
+    "license": "GPL-3.0 (current repository statement)",
+    "cost": "free",
+    "upstream": "https://github.com/blender/blender",
+    "mark": "blender"
+  },
+  {
+    "id": "A073",
+    "name": "Inkscape",
+    "family": "design",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Draw and edit vector graphics such as logos and icons.",
+      "zh": "绘制和编辑图标、标志等矢量图形。"
+    },
+    "license": "GPL (exact version/components pending review)",
+    "cost": "free",
+    "upstream": "https://inkscape.org/",
+    "mark": "inkscape"
+  },
+  {
+    "id": "A074",
+    "name": "Krita",
+    "family": "design",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "A digital painting program for illustrators.",
+      "zh": "面向插画师的数字绘画软件。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/KDE/krita",
+    "mark": "krita"
+  },
+  {
+    "id": "A075",
+    "name": "FFmpeg",
+    "family": "design",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Convert, cut and process audio and video from the command line.",
+      "zh": "用命令行转换、剪切和处理音视频。"
+    },
+    "license": "LGPL-2.1-or-later (optional GPL)",
+    "cost": "free",
+    "upstream": "https://github.com/FFmpeg/FFmpeg",
+    "mark": "ffmpeg"
+  },
+  {
+    "id": "A076",
+    "name": "Twenty CE",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A modern customer database for tracking contacts and deals.",
+      "zh": "现代化的客户关系管理工具，记录联系人和商机。"
+    },
+    "license": "AGPL-3.0 community; MIT toolkit; commercial directories excluded",
+    "cost": "free",
+    "upstream": "https://github.com/twentyhq/twenty",
+    "mark": "twenty"
+  },
+  {
+    "id": "A077",
+    "name": "EspoCRM",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Manage sales leads, customers and support cases.",
+      "zh": "管理销售线索、客户和服务工单。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/espocrm/espocrm"
+  },
+  {
+    "id": "A078",
+    "name": "Chatwoot CE",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Answer customers from web chat, email and social channels in one inbox.",
+      "zh": "网页聊天、邮件和社交消息汇总到一个收件箱里回复客户。"
+    },
+    "license": "MIT (community core)",
+    "cost": "free",
+    "upstream": "https://github.com/chatwoot/chatwoot",
+    "mark": "chatwoot"
+  },
+  {
+    "id": "A079",
+    "name": "Zammad",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A help desk that turns emails and calls into trackable tickets.",
+      "zh": "把邮件和来电变成可跟踪工单的客服系统。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/zammad/zammad"
+  },
+  {
+    "id": "A080",
+    "name": "osTicket",
+    "family": "business",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "A simple support ticket system for handling requests.",
+      "zh": "用来受理各种请求的简易工单系统。"
+    },
+    "license": "GPL-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/osTicket/osTicket"
+  },
+  {
+    "id": "A081",
+    "name": "ERPNext",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Run accounting, stock, sales and purchasing in one system.",
+      "zh": "在一套系统里管理账务、库存、销售和采购。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/frappe/erpnext",
+    "mark": "erpnext"
+  },
+  {
+    "id": "A082",
+    "name": "Frappe HRMS",
+    "family": "business",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Handle staff records, leave and payroll.",
+      "zh": "管理员工档案、请假和薪资。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/frappe/hrms",
+    "mark": "frappe"
+  },
+  {
+    "id": "A083",
+    "name": "Odoo Community",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A set of business apps covering sales, inventory and accounting.",
+      "zh": "涵盖销售、库存、财务等的一组企业应用。"
+    },
+    "license": "LGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/odoo/odoo",
+    "mark": "odoo"
+  },
+  {
+    "id": "A084",
+    "name": "Dolibarr",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Invoices, customers and stock for small businesses.",
+      "zh": "适合小企业的发票、客户和库存管理。"
+    },
+    "license": "GPL-3.0-or-later",
+    "cost": "free",
+    "upstream": "https://github.com/Dolibarr/dolibarr",
+    "mark": "dolibarr"
+  },
+  {
+    "id": "A085",
+    "name": "Firefly III",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Track your personal income, spending and budgets.",
+      "zh": "记录个人收支和预算。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/firefly-iii/firefly-iii",
+    "mark": "fireflyiii"
+  },
+  {
+    "id": "A086",
+    "name": "Actual Budget",
+    "family": "business",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Plan household money with envelope-style budgeting, kept local.",
+      "zh": "用信封预算法规划家庭开支，数据保存在本地。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/actualbudget/actual",
+    "mark": "actualbudget"
+  },
+  {
+    "id": "A087",
+    "name": "Saleor",
+    "family": "business",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "A back end for online shops, built around its API.",
+      "zh": "以接口为核心的网店后台系统。"
+    },
+    "license": "BSD-3-Clause",
+    "cost": "free",
+    "upstream": "https://github.com/saleor/saleor"
+  },
+  {
+    "id": "A088",
+    "name": "Medusa",
+    "family": "business",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Building blocks for custom online stores: products, carts and orders.",
+      "zh": "搭建定制网店的基础组件，涵盖商品、购物车和订单。"
+    },
+    "license": "MIT core; separately licensed Enterprise",
+    "cost": "free",
+    "upstream": "https://github.com/medusajs/medusa",
+    "mark": "medusa"
+  },
+  {
+    "id": "A089",
+    "name": "pretix CE",
+    "family": "business",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Sell tickets and manage registrations for events.",
+      "zh": "为活动售票并管理报名。"
+    },
+    "license": "AGPL-3.0 + additional terms",
+    "cost": "free",
+    "upstream": "https://github.com/pretix/pretix"
+  },
+  {
+    "id": "A090",
+    "name": "Grafana OSS",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Turn metrics and logs into dashboards and alerts.",
+      "zh": "把指标和日志做成仪表盘并设置告警。"
+    },
+    "license": "AGPL-3.0 core",
+    "cost": "free",
+    "upstream": "https://github.com/grafana/grafana",
+    "app": "grafana",
+    "mark": "grafana"
+  },
+  {
+    "id": "A091",
+    "name": "Prometheus",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Collect measurements from servers and query them over time.",
+      "zh": "采集服务器指标，并按时间进行查询。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/prometheus/prometheus",
+    "app": "prometheus",
+    "mark": "prometheus"
+  },
+  {
+    "id": "A092",
+    "name": "Loki",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Store and search logs cheaply, alongside your dashboards.",
+      "zh": "低成本存储和查询日志，可配合仪表盘使用。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/grafana/loki"
+  },
+  {
+    "id": "A093",
+    "name": "OpenTelemetry Collector",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Receive, process and forward traces, metrics and logs.",
+      "zh": "接收、处理并转发链路追踪、指标和日志。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/open-telemetry/opentelemetry-collector",
+    "mark": "opentelemetry"
+  },
+  {
+    "id": "A094",
+    "name": "Jaeger",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow a request across services to find where it slows down.",
+      "zh": "追踪一次请求经过的各个服务，找出慢在哪里。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/jaegertracing/jaeger",
+    "mark": "jaeger"
+  },
+  {
+    "id": "A095",
+    "name": "Uptime Kuma",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Watch whether your sites are up and get told when they fail.",
+      "zh": "监控网站是否在线，出故障时及时通知你。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/louislam/uptime-kuma",
+    "app": "uptime-kuma",
+    "mark": "uptimekuma"
+  },
+  {
+    "id": "A096",
+    "name": "Netdata Agent",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Live, second-by-second health charts for your machines.",
+      "zh": "按秒刷新的机器运行状态图表。"
+    },
+    "license": "GPL-3.0-or-later",
+    "cost": "free",
+    "upstream": "https://github.com/netdata/netdata",
+    "mark": "netdata"
+  },
+  {
+    "id": "A097",
+    "name": "PostgreSQL",
+    "family": "data",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A dependable database for applications and reporting.",
+      "zh": "稳定可靠的数据库，适合应用和报表。"
+    },
+    "license": "PostgreSQL",
+    "cost": "free",
+    "upstream": "https://www.postgresql.org/",
+    "app": "postgresql",
+    "mark": "postgresql"
+  },
+  {
+    "id": "A098",
+    "name": "SQLite",
+    "family": "data",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A complete database in a single file, with no server to run.",
+      "zh": "一个文件就是完整的数据库，无需运行服务器。"
+    },
+    "license": "Public Domain",
+    "cost": "free",
+    "upstream": "https://sqlite.org/",
+    "mark": "sqlite"
+  },
+  {
+    "id": "A099",
+    "name": "pgvector",
+    "family": "data",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Add similarity search over AI embeddings to PostgreSQL.",
+      "zh": "给 PostgreSQL 增加向量相似度搜索。"
+    },
+    "license": "PostgreSQL",
+    "cost": "free",
+    "upstream": "https://github.com/pgvector/pgvector",
+    "app": "postgresql",
+    "mark": "postgresql"
+  },
+  {
+    "id": "A100",
+    "name": "Qdrant",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A database for finding items with similar meaning.",
+      "zh": "按语义相似度查找内容的向量数据库。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/qdrant/qdrant",
+    "mark": "qdrant"
+  },
+  {
+    "id": "A101",
+    "name": "DuckDB",
+    "family": "data",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Run fast analysis on local data files without a server.",
+      "zh": "无需服务器，直接对本地数据文件做快速分析。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/duckdb/duckdb",
+    "mark": "duckdb"
+  },
+  {
+    "id": "A102",
+    "name": "Apache Superset",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Explore data and build charts and dashboards in the browser.",
+      "zh": "在浏览器里探索数据、制作图表和仪表盘。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/apache/superset",
+    "mark": "apachesuperset"
+  },
+  {
+    "id": "A103",
+    "name": "Metabase OSS",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Ask questions of your data and get charts without writing SQL.",
+      "zh": "不写 SQL 也能向数据提问并得到图表。"
+    },
+    "license": "AGPL-3.0 core; commercial edition separately licensed",
+    "cost": "free",
+    "upstream": "https://github.com/metabase/metabase",
+    "app": "metabase",
+    "mark": "metabase"
+  },
+  {
+    "id": "A104",
+    "name": "ClickHouse",
+    "family": "data",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "A very fast database for analysing huge amounts of records.",
+      "zh": "分析海量记录的高速数据库。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/ClickHouse/ClickHouse",
+    "mark": "clickhouse"
+  },
+  {
+    "id": "A105",
+    "name": "OpenSearch",
+    "family": "search",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Full-text search and log analysis at scale.",
+      "zh": "大规模全文检索和日志分析。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/opensearch-project/OpenSearch",
+    "mark": "opensearch"
+  },
+  {
+    "id": "A106",
+    "name": "Valkey",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A fast in-memory store for caching and queues.",
+      "zh": "用于缓存和队列的高速内存数据库。"
+    },
+    "license": "BSD-3-Clause",
+    "cost": "free",
+    "upstream": "https://github.com/valkey-io/valkey"
+  },
+  {
+    "id": "A107",
+    "name": "Zotero",
+    "family": "research",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Collect, organise and cite research sources.",
+      "zh": "收集、整理并引用研究文献。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/zotero/zotero",
+    "app": "zotero",
+    "mark": "zotero"
+  },
+  {
+    "id": "A108",
+    "name": "JabRef",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Manage a BibTeX reference library on your computer.",
+      "zh": "在电脑上管理 BibTeX 参考文献库。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/JabRef/jabref"
+  },
+  {
+    "id": "A109",
+    "name": "GROBID",
+    "family": "research",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Extract titles, authors and references from scholarly PDFs.",
+      "zh": "从学术 PDF 中提取标题、作者和参考文献。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/kermitt2/grobid",
+    "app": "grobid"
+  },
+  {
+    "id": "A110",
+    "name": "Docling",
+    "family": "research",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Turn PDFs and office files into clean text that AI can read.",
+      "zh": "把 PDF 和办公文档转成 AI 易读的整洁文本。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/docling-project/docling"
+  },
+  {
+    "id": "A111",
+    "name": "SearXNG",
+    "family": "search",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "A private web search that combines results from many engines.",
+      "zh": "注重隐私的聚合搜索，汇总多个搜索引擎的结果。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/searxng/searxng",
+    "app": "searxng",
+    "mark": "searxng"
+  },
+  {
+    "id": "A112",
+    "name": "FreshRSS",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Follow websites by RSS on your own server.",
+      "zh": "在自己的服务器上用 RSS 订阅各类网站。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/FreshRSS/FreshRSS",
+    "app": "freshrss",
+    "mark": "freshrss"
+  },
+  {
+    "id": "A113",
+    "name": "Miniflux",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A minimal, fast reader for RSS and Atom feeds.",
+      "zh": "极简快速的 RSS 与 Atom 阅读器。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/miniflux/v2",
+    "app": "miniflux"
+  },
+  {
+    "id": "A114",
+    "name": "RSSHub",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Create RSS feeds for sites that do not offer one.",
+      "zh": "为没有订阅源的网站生成 RSS。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/DIYgod/RSSHub"
+  },
+  {
+    "id": "A115",
+    "name": "OpenAlex snapshot",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A downloadable index of scholarly works, authors and institutions.",
+      "zh": "可整体下载的学术论文、作者和机构索引数据。"
+    },
+    "license": "CC0-1.0",
+    "cost": "free",
+    "upstream": "https://docs.openalex.org/"
+  },
+  {
+    "id": "A116",
+    "name": "JupyterLab",
+    "family": "research",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Notebooks that mix code, results and notes for exploring data.",
+      "zh": "把代码、结果和说明写在一起的数据探索笔记本。"
+    },
+    "license": "BSD-3-Clause",
+    "cost": "free",
+    "upstream": "https://github.com/jupyterlab/jupyterlab",
+    "mark": "jupyter"
+  },
+  {
+    "id": "A117",
+    "name": "MLflow",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Record machine-learning experiments and manage model versions.",
+      "zh": "记录机器学习实验并管理模型版本。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/mlflow/mlflow",
+    "app": "mlflow",
+    "mark": "mlflow"
+  },
+  {
+    "id": "A118",
+    "name": "DVC",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Version large data files and models alongside your Git code.",
+      "zh": "像管理代码一样为大型数据和模型做版本控制。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/iterative/dvc",
+    "mark": "dvc"
+  },
+  {
+    "id": "A119",
+    "name": "Label Studio CE",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Label text, images and audio to prepare training data.",
+      "zh": "为文本、图片和音频做标注，准备训练数据。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/HumanSignal/label-studio"
+  },
+  {
+    "id": "A120",
+    "name": "CVAT CE",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Draw labels on images and video for computer vision.",
+      "zh": "在图片和视频上做标注，用于计算机视觉。"
+    },
+    "license": "MIT (community core)",
+    "cost": "free",
+    "upstream": "https://github.com/cvat-ai/cvat"
+  },
+  {
+    "id": "A121",
+    "name": "Ollama",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Download and run AI language models on your own computer.",
+      "zh": "在自己的电脑上下载并运行 AI 大语言模型。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/ollama/ollama",
+    "app": "ollama",
+    "mark": "ollama"
+  },
+  {
+    "id": "A122",
+    "name": "llama.cpp",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Run language models efficiently on ordinary hardware.",
+      "zh": "在普通硬件上高效运行大语言模型。"
+    },
+    "license": "MIT",
+    "cost": "free",
+    "upstream": "https://github.com/ggml-org/llama.cpp",
+    "app": "openai-compatible"
+  },
+  {
+    "id": "A123",
+    "name": "vLLM",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Serve language models to many users quickly on GPUs.",
+      "zh": "用 GPU 为大量用户高速提供模型推理服务。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/vllm-project/vllm",
+    "app": "openai-compatible",
+    "mark": "vllm"
+  },
+  {
+    "id": "A124",
+    "name": "Ray",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Spread Python and AI workloads across many machines.",
+      "zh": "把 Python 和 AI 计算任务分散到多台机器上。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/ray-project/ray",
+    "mark": "ray"
+  },
+  {
+    "id": "A125",
+    "name": "ComfyUI",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Generate images and video by connecting model steps visually.",
+      "zh": "把模型步骤用节点连起来，生成图片和视频。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/comfyanonymous/ComfyUI"
+  },
+  {
+    "id": "A126",
+    "name": "Home Assistant",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Control and automate smart home devices locally.",
+      "zh": "在本地控制智能家居设备并设置自动化。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/home-assistant/core",
+    "mark": "homeassistant"
+  },
+  {
+    "id": "A127",
+    "name": "Eclipse Mosquitto",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "A small MQTT message server for sensors and smart devices.",
+      "zh": "面向传感器和智能设备的轻量 MQTT 消息服务器。"
+    },
+    "license": "EPL-2.0 OR BSD-3-Clause",
+    "cost": "free",
+    "upstream": "https://github.com/eclipse-mosquitto/mosquitto",
+    "mark": "eclipsemosquitto"
+  },
+  {
+    "id": "A128",
+    "name": "Kavita",
+    "family": "files",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Read your comics, manga and e-books from your own server.",
+      "zh": "从自己的服务器上阅读漫画和电子书。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/Kareadita/Kavita"
+  },
+  {
+    "id": "A129",
+    "name": "Kiwix",
+    "family": "research",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Read Wikipedia and other sites without an internet connection.",
+      "zh": "断网也能阅读维基百科等网站内容。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/kiwix/kiwix-tools",
+    "mark": "kiwix"
+  },
+  {
+    "id": "A130",
+    "name": "Bifrost",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "One gateway that routes requests to many AI model providers.",
+      "zh": "用一个网关把请求分发给多家 AI 模型服务。"
+    },
+    "license": "Apache-2.0 (core)",
+    "cost": "free",
+    "upstream": "https://github.com/maximhq/bifrost"
+  },
+  {
+    "id": "A131",
+    "name": "Official Grafana MCP server",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Let AI assistants read Grafana dashboards and metrics.",
+      "zh": "让 AI 助手查看 Grafana 的仪表盘和指标。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/grafana/mcp-grafana",
+    "mark": "grafana"
+  },
+  {
+    "id": "A132",
+    "name": "Playwright MCP",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Let AI assistants operate a web browser you have authorised.",
+      "zh": "让 AI 助手操作你授权的浏览器。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/microsoft/playwright-mcp"
+  },
+  {
+    "id": "A133",
+    "name": "Chrome DevTools MCP",
+    "family": "code",
+    "admission": "open",
+    "priority": "P2",
+    "summary": {
+      "en": "Let AI assistants inspect and debug pages in Chrome's developer tools.",
+      "zh": "让 AI 助手借助 Chrome 开发者工具检查和调试网页。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+    "mark": "googlechrome"
+  },
+  {
+    "id": "A134",
+    "name": "MCP reference servers",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Sample tool servers for files, web fetching and time, meant as examples.",
+      "zh": "文件、网页抓取、时间等示例工具服务器，仅供参考。"
+    },
+    "license": "Apache-2.0 / MIT transition (review each directory)",
+    "cost": "free",
+    "upstream": "https://github.com/modelcontextprotocol/servers",
+    "mark": "modelcontextprotocol"
+  },
+  {
+    "id": "A135",
+    "name": "Alertmanager",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Group, route and mute alerts before they reach people.",
+      "zh": "在告警送达前进行归并、分派和静音。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/prometheus/alertmanager",
+    "mark": "prometheus"
+  },
+  {
+    "id": "B001",
+    "name": "Slack",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Chat with your team in channels and connect work apps.",
+      "zh": "在频道里和团队交流，并接入各种办公应用。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://api.slack.com/"
+  },
+  {
+    "id": "B002",
+    "name": "Microsoft Teams",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Chat, meetings and files for organisations using Microsoft 365.",
+      "zh": "为使用 Microsoft 365 的组织提供聊天、会议和文件协作。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://learn.microsoft.com/en-us/graph/teams-concept-overview"
+  },
+  {
+    "id": "B003",
+    "name": "Discord",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Community servers with text and voice channels.",
+      "zh": "带文字和语音频道的社区服务器。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://discord.com/developers/docs/intro",
+    "mark": "discord"
+  },
+  {
+    "id": "B004",
+    "name": "Google Chat",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Team messaging inside Google Workspace.",
+      "zh": "Google Workspace 里的团队即时通讯。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/workspace/chat",
+    "mark": "googlechat"
+  },
+  {
+    "id": "B005",
+    "name": "Telegram",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Cloud messaging with large groups, channels and bots.",
+      "zh": "支持大群、频道和机器人的云端即时通讯。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://core.telegram.org/bots/api",
+    "mark": "telegram"
+  },
+  {
+    "id": "B006",
+    "name": "WeChat / QQ",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Reach people on WeChat and QQ through their approved platforms.",
+      "zh": "通过官方开放平台在微信和 QQ 上触达用户。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://open.weixin.qq.com/",
+    "mark": "wechat"
+  },
+  {
+    "id": "B007",
+    "name": "GitHub",
+    "family": "code",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Host code, review pull requests and track issues.",
+      "zh": "托管代码、评审拉取请求、跟踪议题。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://github.com/github/github-mcp-server",
+    "app": "github",
+    "mark": "github"
+  },
+  {
+    "id": "B008",
+    "name": "GitLab.com",
+    "family": "code",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "GitLab's hosted service for code, reviews and pipelines.",
+      "zh": "GitLab 官方托管服务，提供代码、评审和流水线。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.gitlab.com/api/",
+    "app": "gitlab",
+    "mark": "gitlab"
+  },
+  {
+    "id": "B009",
+    "name": "Bitbucket",
+    "family": "code",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Atlassian's Git hosting with pull requests.",
+      "zh": "Atlassian 的 Git 代码托管与拉取请求服务。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.atlassian.com/cloud/bitbucket/rest/",
+    "mark": "bitbucket"
+  },
+  {
+    "id": "B010",
+    "name": "Vercel",
+    "family": "code",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Publish websites and web apps straight from your code.",
+      "zh": "直接从代码发布网站和网页应用。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://vercel.com/docs/rest-api",
+    "mark": "vercel"
+  },
+  {
+    "id": "B011",
+    "name": "Netlify",
+    "family": "code",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Build and host websites with previews for every change.",
+      "zh": "构建并托管网站，每次改动都有预览。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.netlify.com/api/get-started/",
+    "mark": "netlify"
+  },
+  {
+    "id": "B012",
+    "name": "Render",
+    "family": "code",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Run web services and databases without managing servers.",
+      "zh": "无需管理服务器即可运行网络服务和数据库。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://api-docs.render.com/",
+    "mark": "render"
+  },
+  {
+    "id": "B013",
+    "name": "Linear",
+    "family": "tasks",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Fast issue tracking and planning for software teams.",
+      "zh": "面向软件团队的快速问题跟踪和规划工具。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://linear.app/developers",
+    "mark": "linear"
+  },
+  {
+    "id": "B014",
+    "name": "Jira",
+    "family": "tasks",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Track issues and agile projects with configurable workflows.",
+      "zh": "用可定制的流程跟踪问题和敏捷项目。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/",
+    "mark": "jira"
+  },
+  {
+    "id": "B015",
+    "name": "Asana",
+    "family": "tasks",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Organise team tasks, projects and deadlines.",
+      "zh": "安排团队任务、项目和截止日期。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.asana.com/",
+    "mark": "asana"
+  },
+  {
+    "id": "B016",
+    "name": "monday.com",
+    "family": "tasks",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Visual boards for managing teamwork.",
+      "zh": "用可视化面板管理团队工作。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.monday.com/api-reference/docs"
+  },
+  {
+    "id": "B017",
+    "name": "ClickUp",
+    "family": "tasks",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Tasks, documents and goals in one work tool.",
+      "zh": "任务、文档和目标集中在一个工作工具里。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.clickup.com/",
+    "mark": "clickup"
+  },
+  {
+    "id": "B018",
+    "name": "Todoist",
+    "family": "tasks",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A simple to-do list for everyday tasks.",
+      "zh": "记录日常事项的简洁待办清单。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.todoist.com/",
+    "mark": "todoist"
+  },
+  {
+    "id": "B019",
+    "name": "Notion",
+    "family": "pages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Write pages and keep databases in a shared workspace.",
+      "zh": "在共享工作区里写页面、建数据库。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.notion.com/",
+    "mark": "notion"
+  },
+  {
+    "id": "B020",
+    "name": "Confluence",
+    "family": "pages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A company wiki for team documentation.",
+      "zh": "企业团队用的知识库和文档协作平台。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.atlassian.com/cloud/confluence/rest/v2/",
+    "mark": "confluence"
+  },
+  {
+    "id": "B021",
+    "name": "Google Drive / Docs / Sheets / Slides",
+    "family": "files",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Store files and edit documents, sheets and slides online with Google.",
+      "zh": "用 Google 在线存文件、编辑文档、表格和幻灯片。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/workspace",
+    "mark": "googledrive"
+  },
+  {
+    "id": "B022",
+    "name": "SharePoint / OneDrive / Word",
+    "family": "files",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Microsoft's file storage and document sharing for work.",
+      "zh": "微软面向办公的文件存储与文档共享。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://learn.microsoft.com/en-us/graph/api/resources/sharepoint"
+  },
+  {
+    "id": "B023",
+    "name": "Box",
+    "family": "files",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Cloud file storage and sharing with business controls.",
+      "zh": "带企业管控功能的云端文件存储与分享。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.box.com/",
+    "mark": "box"
+  },
+  {
+    "id": "B024",
+    "name": "Dropbox",
+    "family": "files",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Sync and share files across your devices and team.",
+      "zh": "在各台设备和团队间同步、分享文件。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://www.dropbox.com/developers",
+    "mark": "dropbox"
+  },
+  {
+    "id": "B025",
+    "name": "Figma",
+    "family": "design",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Design interfaces together and hand them to developers.",
+      "zh": "多人协作设计界面，并交付给开发。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/",
+    "mark": "figma"
+  },
+  {
+    "id": "B026",
+    "name": "Canva",
+    "family": "design",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Make posters, slides and social graphics from templates.",
+      "zh": "套用模板制作海报、幻灯片和社交配图。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://www.canva.dev/docs/connect/"
+  },
+  {
+    "id": "B027",
+    "name": "Salesforce",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A large customer relationship platform for sales and service teams.",
+      "zh": "面向销售和服务团队的大型客户关系管理平台。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.salesforce.com/docs/apis"
+  },
+  {
+    "id": "B028",
+    "name": "HubSpot",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Contacts, deals and marketing tools for growing companies.",
+      "zh": "帮成长型公司管理联系人、商机和营销。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.hubspot.com/",
+    "mark": "hubspot"
+  },
+  {
+    "id": "B029",
+    "name": "Attio",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A flexible customer database that shapes itself to your process.",
+      "zh": "可按自己业务流程灵活定制的客户数据库。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.attio.com/"
+  },
+  {
+    "id": "B030",
+    "name": "Pipedrive",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A sales pipeline tool for tracking deals.",
+      "zh": "以销售管道方式跟进商机的工具。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.pipedrive.com/docs/api/v1"
+  },
+  {
+    "id": "B031",
+    "name": "Clay",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Enrich sales lead lists with data from many sources.",
+      "zh": "从多个数据源补全销售线索名单的信息。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "metered",
+    "upstream": "https://www.clay.com/"
+  },
+  {
+    "id": "B032",
+    "name": "ZoomInfo",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A commercial database of companies and business contacts.",
+      "zh": "收录企业和商务联系人的商业数据库。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://www.zoominfo.com/"
+  },
+  {
+    "id": "B033",
+    "name": "Zendesk",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Customer support tickets, help centre and chat.",
+      "zh": "客服工单、帮助中心和在线聊天。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.zendesk.com/",
+    "mark": "zendesk"
+  },
+  {
+    "id": "B034",
+    "name": "Intercom",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Chat with customers in your product, with AI help.",
+      "zh": "在产品里与客户对话，并带 AI 辅助回复。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.intercom.com/",
+    "mark": "intercom"
+  },
+  {
+    "id": "B035",
+    "name": "Front",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A shared inbox where teams answer customers together.",
+      "zh": "团队协同回复客户的共享收件箱。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://dev.frontapp.com/"
+  },
+  {
+    "id": "B036",
+    "name": "Freshdesk",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Turn customer questions into tickets and answer them.",
+      "zh": "把客户提问变成工单并处理回复。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.freshdesk.com/api/"
+  },
+  {
+    "id": "B037",
+    "name": "ServiceNow",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Enterprise service desk for IT and internal requests.",
+      "zh": "处理 IT 及内部事务请求的企业级服务台。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.servicenow.com/"
+  },
+  {
+    "id": "B038",
+    "name": "HaloPSA",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A help desk and service system for IT providers.",
+      "zh": "面向 IT 服务商的工单与服务管理系统。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://halopsa.com/"
+  },
+  {
+    "id": "B039",
+    "name": "Stripe",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Accept online payments and manage subscriptions.",
+      "zh": "在线收款并管理订阅扣费。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.stripe.com/api",
+    "mark": "stripe"
+  },
+  {
+    "id": "B040",
+    "name": "PayPal",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Send and receive payments worldwide.",
+      "zh": "在全球范围内收款和付款。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.paypal.com/api/rest/",
+    "mark": "paypal"
+  },
+  {
+    "id": "B041",
+    "name": "Square",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Take payments in shops and online.",
+      "zh": "在门店和网上收款。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.squareup.com/reference/square",
+    "mark": "square"
+  },
+  {
+    "id": "B042",
+    "name": "QuickBooks",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Bookkeeping, invoices and expenses for small businesses.",
+      "zh": "帮小企业记账、开发票、管支出。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.intuit.com/",
+    "mark": "quickbooks"
+  },
+  {
+    "id": "B043",
+    "name": "Xero",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Online accounting with invoices and bank matching.",
+      "zh": "在线会计软件，支持发票和银行对账。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.xero.com/",
+    "mark": "xero"
+  },
+  {
+    "id": "B044",
+    "name": "NetSuite",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Oracle's business system for finance and operations.",
+      "zh": "甲骨文旗下的企业财务与运营管理系统。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/"
+  },
+  {
+    "id": "B045",
+    "name": "Shopify",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Set up an online store and manage products and orders.",
+      "zh": "开设网店，管理商品和订单。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://shopify.dev/docs/api",
+    "mark": "shopify"
+  },
+  {
+    "id": "B046",
+    "name": "Sentry SaaS",
+    "family": "monitoring",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "See your app's errors with details to fix them.",
+      "zh": "查看应用报错及排查所需的详细信息。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.sentry.io/api/",
+    "mark": "sentry"
+  },
+  {
+    "id": "B047",
+    "name": "Datadog",
+    "family": "monitoring",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Hosted monitoring of servers, logs and applications.",
+      "zh": "托管式的服务器、日志和应用监控。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.datadoghq.com/api/latest/",
+    "mark": "datadog"
+  },
+  {
+    "id": "B048",
+    "name": "PagerDuty",
+    "family": "monitoring",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Page the right person when something breaks.",
+      "zh": "出故障时及时呼叫值班负责人。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.pagerduty.com/",
+    "mark": "pagerduty"
+  },
+  {
+    "id": "B049",
+    "name": "Better Stack",
+    "family": "monitoring",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Uptime checks, logs and on-call alerts.",
+      "zh": "可用性检测、日志和值班告警。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://betterstack.com/docs/",
+    "mark": "betterstack"
+  },
+  {
+    "id": "B050",
+    "name": "Cloudflare",
+    "family": "code",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Protect and speed up websites and run code at the edge.",
+      "zh": "为网站提供防护加速，并在边缘节点运行代码。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.cloudflare.com/api/",
+    "mark": "cloudflare"
+  },
+  {
+    "id": "B051",
+    "name": "Gmail",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Read, search and send your Google email.",
+      "zh": "阅读、搜索和发送 Google 邮件。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/workspace/gmail/api",
+    "mark": "gmail"
+  },
+  {
+    "id": "B052",
+    "name": "Outlook",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Email from Microsoft for work and personal accounts.",
+      "zh": "微软的电子邮件服务，支持工作和个人账户。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://learn.microsoft.com/en-us/graph/outlook-mail-concept-overview"
+  },
+  {
+    "id": "B053",
+    "name": "Google Calendar",
+    "family": "office",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Keep your schedule and invite others to events.",
+      "zh": "管理日程并邀请他人参加活动。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/workspace/calendar/api",
+    "mark": "googlecalendar"
+  },
+  {
+    "id": "B054",
+    "name": "Calendly",
+    "family": "office",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Share a link so people can pick a meeting time.",
+      "zh": "发一个链接，让对方自己挑选会面时间。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.calendly.com/",
+    "mark": "calendly"
+  },
+  {
+    "id": "B055",
+    "name": "Granola",
+    "family": "office",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Turns your meetings into notes automatically.",
+      "zh": "自动把会议内容整理成笔记。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://www.granola.ai/"
+  },
+  {
+    "id": "B056",
+    "name": "Workday",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Enterprise system for staff records and finance.",
+      "zh": "管理员工信息和财务的企业级系统。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.workday.com/"
+  },
+  {
+    "id": "B057",
+    "name": "Greenhouse",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Manage job openings, candidates and interviews.",
+      "zh": "管理招聘职位、候选人和面试。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.greenhouse.io/",
+    "mark": "greenhouse"
+  },
+  {
+    "id": "B058",
+    "name": "Lever",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Track applicants and recruiting contacts.",
+      "zh": "跟踪应聘者和招聘人脉。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://hire.lever.co/developer/documentation"
+  },
+  {
+    "id": "B059",
+    "name": "Ashby",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "All-in-one recruiting with scheduling and reports.",
+      "zh": "含面试安排和报表的一体化招聘系统。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developers.ashbyhq.com/"
+  },
+  {
+    "id": "B060",
+    "name": "BambooHR",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "HR records and time off for small and mid-size companies.",
+      "zh": "面向中小企业的人事档案和休假管理。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://documentation.bamboohr.com/"
+  },
+  {
+    "id": "B061",
+    "name": "Deel",
+    "family": "business",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Hire and pay staff and contractors in other countries.",
+      "zh": "在其他国家雇用员工、外包人员并发薪。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://developer.deel.com/"
+  },
+  {
+    "id": "B062",
+    "name": "Snowflake",
+    "family": "data",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A cloud data warehouse billed by usage.",
+      "zh": "按用量计费的云端数据仓库。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "metered",
+    "upstream": "https://docs.snowflake.com/",
+    "mark": "snowflake"
+  },
+  {
+    "id": "B063",
+    "name": "BigQuery",
+    "family": "data",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Google's warehouse for querying very large datasets with SQL.",
+      "zh": "用 SQL 查询超大数据集的 Google 数据仓库。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "metered",
+    "upstream": "https://cloud.google.com/bigquery/docs",
+    "mark": "googlebigquery"
+  },
+  {
+    "id": "B064",
+    "name": "Databricks",
+    "family": "data",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A cloud platform for data pipelines, analysis and AI.",
+      "zh": "做数据处理、分析和 AI 的云平台。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "metered",
+    "upstream": "https://docs.databricks.com/api/",
+    "mark": "databricks"
+  },
+  {
+    "id": "B065",
+    "name": "Supabase Cloud",
+    "family": "data",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "A hosted Postgres database with sign-in and storage.",
+      "zh": "托管的 Postgres 数据库，附带登录和文件存储。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://supabase.com/docs",
+    "mark": "supabase"
+  },
+  {
+    "id": "B066",
+    "name": "Neon Cloud",
+    "family": "data",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Serverless Postgres that can branch like code.",
+      "zh": "可像代码一样开分支的无服务器 Postgres。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://neon.com/docs",
+    "mark": "neon"
+  },
+  {
+    "id": "B067",
+    "name": "MongoDB Atlas",
+    "family": "data",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "MongoDB's hosted document database.",
+      "zh": "MongoDB 官方托管的文档数据库。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://www.mongodb.com/docs/atlas/api/",
+    "mark": "mongodb"
+  },
+  {
+    "id": "B068",
+    "name": "Crossref",
+    "family": "research",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Look up publication details and DOIs.",
+      "zh": "查询论文等出版物信息和 DOI。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"
+  },
+  {
+    "id": "B069",
+    "name": "arXiv",
+    "family": "research",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Search and read free research preprints.",
+      "zh": "检索和阅读免费的科研预印本。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://info.arxiv.org/help/api/index.html",
+    "mark": "arxiv"
+  },
+  {
+    "id": "B070",
+    "name": "OpenAlex API",
+    "family": "research",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Query an online index of scholarly works and authors.",
+      "zh": "在线查询学术论文和作者索引。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://docs.openalex.org/"
+  },
+  {
+    "id": "B071",
+    "name": "Hugging Face Hub",
+    "family": "ai",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Find and share AI models and datasets.",
+      "zh": "查找和分享 AI 模型与数据集。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "own-account",
+    "upstream": "https://huggingface.co/docs/hub/api",
+    "mark": "huggingface"
+  },
+  {
+    "id": "B072",
+    "name": "X / Xiaohongshu / Bilibili / Zhihu",
+    "family": "feeds",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Read and post on social platforms such as X and Bilibili through official channels.",
+      "zh": "通过官方接口在 X、哔哩哔哩等社交平台阅读和发布内容。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "metered",
+    "upstream": "https://developer.x.com/",
+    "mark": "x"
+  },
+  {
+    "id": "B073",
+    "name": "OpenAI / Claude / Gemini API",
+    "family": "ai",
+    "admission": "account",
+    "priority": "P2",
+    "summary": {
+      "en": "Use hosted AI models from OpenAI, Anthropic or Google, paid per use.",
+      "zh": "调用 OpenAI、Anthropic 或 Google 的云端 AI 模型，按量付费。"
+    },
+    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "cost": "metered",
+    "upstream": "https://platform.openai.com/docs"
+  }
+]

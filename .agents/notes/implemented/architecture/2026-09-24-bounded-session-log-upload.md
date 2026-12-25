@@ -13,7 +13,7 @@ Without a watermark of the current Session format generation, a request carries 
 
 The DeepSeek adapter treats a merged request body that fails to serialize as an extension failure rather than a transport failure. It sends the base body without any extension field, skips the joint acceptance transaction, and reports the omitted field names through the provider plugin's logger, so contributors resend unaccepted state on a later request. A base body that cannot serialize still fails the request.
 
-This supersedes complete-suffix delivery and fail-closed serialization in the [request-extension decision](2026-08-21-cantilune-llm-api-request-extensions.md). That note still owns field ownership, cancellation, acceptance, and the remaining fail-closed failures.
+This supersedes complete-suffix delivery and fail-closed serialization in the [request-extension decision](2026-08-21-orsus-llm-api-request-extensions.md). That note still owns field ownership, cancellation, acceptance, and the remaining fail-closed failures.
 
 ## Alternatives considered
 

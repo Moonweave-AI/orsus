@@ -1,6 +1,6 @@
 /**
  * Pre-execute guard that refuses `never` catalog operations of an Agent's Orsus tools.
- * @module dsh-workspace-tools/never-guard
+ * @module orsus-workspace-tools/never-guard
  */
 
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -38,4 +38,3 @@ export async function refuseNever(agent: Agent, names: readonly string[], audit:
   }
   return { kind: 'deny', reason: error.message, info: { name: error.name, code: 'NEVER_OPERATION', reason: error.message } }
 }
-

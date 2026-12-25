@@ -63,6 +63,8 @@ kind: "package-reference"
 
 `resolve('accepted')` 要求计数为零。计数已经达到二时，`resolve('rejected')` 会被拒绝。
 
+`readRegisteredSpaces(ctx)` 列出可选的 `spaceRegistry` 服务中的 Space，没有该服务时返回 `undefined`；插件用它决定未记录 Space 的数据行归属何处。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

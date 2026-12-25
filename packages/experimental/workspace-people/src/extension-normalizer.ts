@@ -8,17 +8,18 @@
 
 import { randomUUID } from 'node:crypto'
 import { lstat, readdir, readFile, realpath, rm, rmdir, stat } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   EntityId, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { RestartReason } from '@moonweaveai/orsus-plugin-manager'
 import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import {
   CONNECTOR_PREFIX, EXTENSION_DOMAIN_CATEGORIES, MCP_CLIENT_PLUGIN, SERVER_NAME_PATTERN,
   buildMcpClientConfig, classifyExtensionCategory, deriveExtensionTags, findMcpEntry,
   grantMcpServerToActiveResidents, mcpEntryId, normalizeExtensionCategory, pluginOutcome, readConfigEditor,
-  stringRecordField, type Catalog, type ExtensionDomainCategory,
+  settled, stringRecordField, type Catalog, type ExtensionDomainCategory,
 } from './plugins.ts'
 import {
   KV_SKILL_BODY_MAX, SKILL_BODY_MAX, canonicalSkillDir,
@@ -32,6 +33,11 @@ import {
   PERSON_KIND, PLUGIN_KIND, SKILL_KIND, bump, invalid, putPatch, requireManager, translate,
   type PeopleEnv,
 } from './support.ts'
+import { carriesHiddenValue, sourceLabel, withoutSecrets } from './secret-input.ts'
+import type { UniversalInstallInput } from './extension-types.ts'
+import {
+  hasUnsafePathChars, splitCommandTokens, stripServerAffixes, type ExtensionRollbackPort, type RollbackFailure,
+} from '@moonweaveai/orsus-plugin-manager/extension-source'
 
 /** Canonical installation track produced by {@link inspectInternetExtension}. */
 export type NormalizedExtensionTrack = 'orsus-bundle' | 'mcp-server' | 'skill' | 'claude-plugin'
@@ -80,6 +86,22 @@ export interface ExtensionInspectionResult {
   readonly warnings: readonly string[]
 }
 
+
+/** The inspection of a source that holds exactly one skill. */
+function skillInspection(plan: ReturnType<typeof normalizeSkillMarkdown>, source: string, warnings: ExtensionInspectionResult['warnings']): ExtensionInspectionResult {
+  return {
+    track: 'skill',
+    source,
+    name: plan.name,
+    description: plan.description,
+    category: plan.category,
+    tags: plan.tags,
+    version: plan.version,
+    mcpServers: [],
+    skills: [plan],
+    warnings,
+  }
+}
 /** Per-server installation and probe receipt. */
 export interface InstalledMcpServerReceipt {
   readonly id: string
@@ -127,21 +149,11 @@ export interface UniversalInstallResult {
   readonly installedSkills: readonly InstalledSkillReceipt[]
   readonly warnings: readonly string[]
   readonly rollbackToken?: string | undefined
+  /** Why the installed bundle loads only at the next start; absent when it runs now. */
+  readonly restart?: RestartReason | undefined
 }
 
-/** Optional overrides supplied by the user in the unified "Add from Internet" dialog. */
-export interface UniversalInstallInput {
-  readonly source: string
-  readonly name?: string | undefined
-  readonly category?: ExtensionDomainCategory | undefined
-  readonly env?: Readonly<Record<string, string>> | undefined
-  readonly cwd?: string | undefined
-  readonly headers?: Readonly<Record<string, string>> | undefined
-  readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
-  readonly transport?: 'stdio' | 'streamable-http' | undefined
-  readonly agents?: readonly string[] | undefined
-  readonly grantAgents?: boolean | undefined
-}
+export type { UniversalInstallInput }
 
 /** Runtime dependency overrides used by tests to stub HTTP fetches and `$ORSUS_HOME`. */
 export interface NormalizerOptions {
@@ -155,7 +167,6 @@ const MAX_FETCH_BYTES = 2 * 1024 * 1024
 const SKILL_NAME_MAX_LENGTH = 64
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
-const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c)/i
 const LOCAL_ARCHIVE_RE = /\.(?:zip|tar|tgz|tar\.gz|gz|bz2|xz)$/i
 const GITHUB_WEB_RE = new RegExp(
   '^https?:\\/\\/(?:www\\.)?github\\.com\\/([a-z0-9_.-]+)\\/([a-z0-9_.-]+?)(?:\\.git)?'
@@ -188,31 +199,6 @@ function asStringMap(value: unknown): Record<string, string> | undefined {
     else if (typeof v === 'number' || typeof v === 'boolean') out[k] = String(v)
   }
   return Object.keys(out).length > 0 ? out : undefined
-}
-
-function splitTokens(line: string): string[] {
-  const parts = line.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
-  return parts.map(part =>
-    (part.startsWith('"') && part.endsWith('"')) || (part.startsWith("'") && part.endsWith("'"))
-      ? part.slice(1, -1)
-      : part,
-  )
-}
-
-function stripServerAffixes(value: string): string {
-  let stripped = value.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
-  // Bound length inside the loop so dotted, scoped, and truncated names converge to one fixed point.
-  let prev: string
-  do {
-    prev = stripped
-    stripped = stripped
-      .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
-      .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 32)
-      .replace(/^-+|-+$/g, '')
-  } while (stripped !== prev)
-  return stripped
 }
 
 /**
@@ -314,8 +300,9 @@ function inferHeadingAndSummary(body: string, fallbackName: string): { readonly 
 /**
  * Normalize raw `SKILL.md` (or plain Markdown instructions) into Orsus's exact canonical
  * `$ORSUS_HOME/skills/<slug>/SKILL.md` format with valid YAML frontmatter and SHA-256 digest.
+ * An explicit name override takes precedence, followed by a valid frontmatter name and then the slug hint.
  * @param rawMarkdown - fetched or pasted Markdown text.
- * @param hints - fallback identity, source URL/repo, version, category, and approver metadata.
+ * @param hints - name override, fallback slug, source, version, category, and approver metadata.
  * @returns canonical normalized skill plan ready to persist on disk and register in `ctx.skills`.
  */
 export function normalizeSkillMarkdown(
@@ -333,8 +320,12 @@ export function normalizeSkillMarkdown(
 ): NormalizedSkillPlan {
   const extracted = extractFrontmatter(rawMarkdown)
   const inferred = inferHeadingAndSummary(extracted.body, hints.name ?? hints.slug ?? 'custom-skill')
-  const rawName = hints.name ?? extracted.fields['name'] ?? hints.slug ?? inferred.title
-  const skillSlug = sanitizeSkillSlug(hints.slug ?? extracted.fields['name'] ?? rawName)
+  const frontmatterName = extracted.fields['name']
+  const validName = frontmatterName !== undefined && frontmatterName === sanitizeSkillSlug(frontmatterName)
+    ? frontmatterName
+    : undefined
+  const rawName = hints.name ?? frontmatterName ?? hints.slug ?? inferred.title
+  const skillSlug = sanitizeSkillSlug(hints.name ?? validName ?? hints.slug ?? rawName)
   const rawDesc = hints.description ?? extracted.fields['description'] ?? inferred.summary
   const description = (rawDesc.trim() !== '' ? rawDesc.trim() : `Skill ${skillSlug}`).slice(0, SKILL_DESCRIPTION_MAX_LENGTH)
   const body = (extracted.body !== '' ? extracted.body : rawMarkdown.trim()).slice(0, SKILL_BODY_MAX)
@@ -345,11 +336,11 @@ export function normalizeSkillMarkdown(
     ...(hints.tags ?? []),
     ...(extracted.metadata['tags'] ?? extracted.fields['tags'] ?? '').split(',').map(tag => tag.trim()).filter(Boolean),
   ]
+  // The source is where the skill came from, not what it does, so it does not classify the skill.
   const category = rawCategory ?? classifyExtensionCategory({
     id: skillSlug,
     name: rawName,
     desc: description,
-    target: hints.source,
     keywords: rawTagList,
   })
   const tags = deriveExtensionTags({
@@ -503,20 +494,6 @@ function extractMcpServersFromRecord(
 type FetchTextResult =
   | { readonly ok: true; readonly text: string; readonly contentType: string }
   | { readonly ok: false; readonly status?: number; readonly error: string }
-
-function hasUnsafePathChars(raw: string): boolean {
-  if (CONTROL_CHAR_RE.test(raw) || raw.includes('\\') || ENCODED_TRAVERSAL_RE.test(raw)) return true
-  if (raw.includes('%')) {
-    try {
-      const decoded = decodeURIComponent(raw)
-      if (CONTROL_CHAR_RE.test(decoded) || decoded.includes('\\') || decoded.split('/').includes('..')) return true
-    } catch {
-      // Malformed percent-encoding cannot be verified safe against traversal.
-      return true
-    }
-  }
-  return false
-}
 
 function assertSafeRelativePath(raw: string, label: string): string {
   if (hasUnsafePathChars(raw)) {
@@ -878,18 +855,7 @@ async function inspectGithubRepo(
         ? basename(safeFilePath.replace(/\/SKILL\.md$/i, '')) || cleanRepo
         : basename(safeFilePath, '.md')
       const plan = normalizeSkillMarkdown(fetched.text, { slug: inferredSlug, source: rawSource })
-      return {
-        track: 'skill',
-        source: rawSource,
-        name: plan.name,
-        description: plan.description,
-        category: plan.category,
-        tags: plan.tags,
-        version: plan.version,
-        mcpServers: [],
-        skills: [plan],
-        warnings,
-      }
+      return skillInspection(plan, rawSource, warnings)
     }
     const jsonDoc = await fetchJsonSafe(rawUrl, options)
     if (jsonDoc === undefined) {
@@ -938,18 +904,7 @@ async function inspectGithubRepo(
     if (directSkill.ok) {
       const skillNameHint = prefix !== '' ? basename(prefix) : cleanRepo
       const plan = normalizeSkillMarkdown(directSkill.text, { slug: skillNameHint, source: rawSource })
-      return {
-        track: 'skill',
-        source: rawSource,
-        name: plan.name,
-        description: plan.description,
-        category: plan.category,
-        tags: plan.tags,
-        version: plan.version,
-        mcpServers: [],
-        skills: [plan],
-        warnings,
-      }
+      return skillInspection(plan, rawSource, warnings)
     }
 
     // 3. Check `package.json` (Orsus bundle vs MCP server package).
@@ -1131,21 +1086,12 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
     throw invalid('extension.invalid-source', { detail: 'Local archive preview is refused without extraction or execution.' })
   }
   if (info.isFile() && abs.toLowerCase().endsWith('.md')) {
+    const fileName = basename(abs)
     const resolvedFile = await realpath(abs)
-    const content = await readContainedText(resolvedFile, basename(abs))
-    const plan = normalizeSkillMarkdown(content, { slug: basename(abs, '.md'), source: rawSource })
-    return {
-      track: 'skill',
-      source: rawSource,
-      name: plan.name,
-      description: plan.description,
-      category: plan.category,
-      tags: plan.tags,
-      version: plan.version,
-      mcpServers: [],
-      skills: [plan],
-      warnings: [],
-    }
+    const content = await readContainedText(resolvedFile, fileName)
+    const slugHint = fileName.toLowerCase() === 'skill.md' ? basename(dirname(abs)) : basename(abs, '.md')
+    const plan = normalizeSkillMarkdown(content, { slug: slugHint, source: rawSource })
+    return skillInspection(plan, rawSource, [])
   }
   if (!info.isDirectory()) {
     throw invalid('extension.invalid-source', { detail: `No recognized Orsus bundle, Claude plugin, or SKILL.md found at ${abs}.` })
@@ -1227,18 +1173,7 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
   if (directSkillPath !== undefined) {
     const md = await readContainedText(directSkillPath, 'SKILL.md')
     const plan = normalizeSkillMarkdown(md, { slug: basename(abs), source: rawSource })
-    return {
-      track: 'skill',
-      source: rawSource,
-      name: plan.name,
-      description: plan.description,
-      category: plan.category,
-      tags: plan.tags,
-      version: plan.version,
-      mcpServers: [],
-      skills: [plan],
-      warnings: [],
-    }
+    return skillInspection(plan, rawSource, [])
   }
   const pkgPath = await resolveContainedPath(rootReal, 'package.json')
   if (pkgPath !== undefined) {
@@ -1256,7 +1191,7 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
  * and classify it into one of the four canonical normalization tracks without modifying state.
  * @param rawSource - raw text pasted or typed by a user or agent.
  * @param options - optional fetch and timeout overrides.
- * @returns normalized inspection preview covering track, category, tags, MCP servers, and skills.
+ * @returns normalized inspection preview covering track, name, category, tags, MCP servers, and skills.
  */
 export async function inspectInternetExtension(
   rawSource: string,
@@ -1354,7 +1289,7 @@ export async function inspectInternetExtension(
     }
   }
 
-  const tokens = splitTokens(source)
+  const tokens = splitCommandTokens(source)
   const head = tokens[0]?.toLowerCase()
   if (head === 'npx' && tokens.length > 1) {
     const rest = tokens.slice(1)
@@ -1464,18 +1399,7 @@ export async function inspectInternetExtension(
         ? (segments.at(-2) ?? url.hostname.split('.')[0] ?? 'skill')
         : basename(url.pathname, '.md')
       const plan = normalizeSkillMarkdown(fetched.text, { slug: slugHint, source: url.href })
-      return {
-        track: 'skill',
-        source: url.href,
-        name: plan.name,
-        description: plan.description,
-        category: plan.category,
-        tags: plan.tags,
-        version: plan.version,
-        mcpServers: [],
-        skills: [plan],
-        warnings: [],
-      }
+      return skillInspection(plan, url.href, [])
     }
     if (lowerPath.endsWith('.json')) {
       const fetched = await fetchTextSafe(url.href, options, 'application/json')
@@ -1488,18 +1412,7 @@ export async function inspectInternetExtension(
       if (fetched.ok && (fetched.contentType.includes('markdown') || fetched.text.trimStart().startsWith('---'))) {
         const segments = url.pathname.split('/').filter(Boolean)
         const plan = normalizeSkillMarkdown(fetched.text, { slug: segments.at(-1) ?? 'skill', source: url.href })
-        return {
-          track: 'skill',
-          source: url.href,
-          name: plan.name,
-          description: plan.description,
-          category: plan.category,
-          tags: plan.tags,
-          version: plan.version,
-          mcpServers: [],
-          skills: [plan],
-          warnings: [],
-        }
+        return skillInspection(plan, url.href, [])
       }
     }
     // Streamable HTTP / SSE MCP server URL.
@@ -1651,24 +1564,9 @@ export async function inspectInternetExtension(
   }
 }
 
-interface RollbackFailure {
-  readonly id: string
-  readonly error: string
-}
-
 type ExtensionRollbackFn = () => Promise<readonly RollbackFailure[]>
 
-/** Per-host rollback port registered on `ctx.extensionInstallRollbacks` by {@link registerExtensionNormalizer}. */
-export interface ExtensionRollbackPort {
-  /** Consume and execute one pending rollback handle issued by this Host. */
-  consume(token: string): Promise<readonly RollbackFailure[] | undefined>
-  /** Discard one pending rollback handle issued by this Host once installation succeeds or rejects. */
-  discard(token: string | undefined): void
-  /** Fail-closed deactivation of a workspace skill row and live registrar entry when override state is unreadable. */
-  deactivateSkillFailClosed(spaceId: string, skillId: string): Promise<void>
-  /** Capture a restorer closing over the raw in-memory metadata hints of one skill before a local update. */
-  captureSkillMetaRestore?(spaceId: string, skillId: string): () => void
-}
+export type { ExtensionRollbackPort }
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -1790,15 +1688,7 @@ function preflightMcpServers(
   actor: WorkspaceActor,
   catalog: Catalog,
   servers: readonly NormalizedMcpServerPlan[],
-  overrides: {
-    readonly name?: string | undefined
-    readonly category?: ExtensionDomainCategory | undefined
-    readonly env?: Readonly<Record<string, string>> | undefined
-    readonly cwd?: string | undefined
-    readonly headers?: Readonly<Record<string, string>> | undefined
-    readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
-    readonly transport?: 'stdio' | 'streamable-http' | undefined
-  },
+  overrides: Pick<UniversalInstallInput, 'name' | 'category' | 'env' | 'cwd' | 'headers' | 'auth' | 'transport'>,
 ): PreflightMcpItem[] {
   const { ctx, domain } = env
   const editor = readConfigEditor(ctx)
@@ -2425,17 +2315,17 @@ async function installUniversalExtensionWithState(
   let installedMcpServers: InstalledMcpServerReceipt[] = []
   let installedSkills: InstalledSkillReceipt[] = []
   const warnings = [...inspected.warnings]
+  let restart: RestartReason | undefined
 
   try {
     if (inspected.track === 'orsus-bundle' && pm !== undefined) {
       const spec = inspected.bundleSpec ?? inspected.source
-      const change = await translate(() => pm.installBundle(spec))
+      const approval = input.approvedBuilds === undefined ? undefined : { approvedBuilds: input.approvedBuilds }
+      const change = await translate(() => pm.installBundle(spec, approval))
       if (change.pendingBuilds !== undefined && change.pendingBuilds.length > 0) {
         throw invalid('plugin.builds-pending', { target: inspected.name, builds: change.pendingBuilds.join(',') })
       }
-      if (change.application === 'failed' || change.application === 'cancelled' || change.error !== undefined) {
-        throw invalid('plugin.change-failed', { target: inspected.name, detail: change.error?.code ?? change.application })
-      }
+      restart = settled(change, inspected.name)
       const finalId = change.bundle ?? inspected.name
       const priorEnabled = priorBundles.get(finalId)
       if (!bundleChangesById.has(finalId)) {
@@ -2499,6 +2389,7 @@ async function installUniversalExtensionWithState(
       installedSkills,
       warnings,
       ...(rollbackToken === undefined ? {} : { rollbackToken }),
+      ...(restart === undefined ? {} : { restart }),
     },
     patches,
   }
@@ -2622,6 +2513,7 @@ export function registerExtensionNormalizer(
     transport: sk.optional(sk.enum(['stdio', 'streamable-http'] as const)),
     agents: sk.optional(sk.array(sk.entityRef(PERSON_KIND))),
     grantAgents: sk.optional(sk.boolean()),
+    approvedBuilds: sk.optional(sk.array(sk.string({ min: 1 }))),
   })
   const importMcpInput = sk.object({
     json: sk.string({ min: 1, max: 200_000 }),
@@ -2631,18 +2523,21 @@ export function registerExtensionNormalizer(
 
   const disposers = [
     workspace.registerAction('inspectExtensionSource', {
+      managerDecides: true,
       authority: 'routine',
       actionClass: 'workforce',
       area: 'people',
       kind: PLUGIN_KIND,
       summary: 'Inspect a GitHub URL, npm/uvx package, SKILL.md URL, Claude plugin, or MCP JSON before installation.',
       input: inspectInput,
+      withoutSecrets,
       plan(input, actor) {
         requireManager(ctx, actor)
         return {
           silent: true,
-          target: { kind: PLUGIN_KIND, id: EntityId('extension-inspect'), label: input.source.slice(0, 64) },
-          text: { key: 'people.extension-inspected', params: { source: input.source.slice(0, 64) } },
+          reads: true,
+          target: { kind: PLUGIN_KIND, id: EntityId('extension-inspect'), label: sourceLabel(input.source) },
+          text: { key: 'people.extension-inspected', params: { source: sourceLabel(input.source) } },
           async apply() {
             const inspected = await inspectInternetExtension(input.source, options)
             return { value: JSON.parse(JSON.stringify(inspected)) as JsonValue, patches: [] }
@@ -2651,15 +2546,18 @@ export function registerExtensionNormalizer(
       },
     }),
     workspace.registerAction('installExtensionFromSource', {
+      managerDecides: true,
       authority: 'sensitive',
       actionClass: 'workforce',
       area: 'people',
       kind: PLUGIN_KIND,
       summary: 'Normalize and install any internet extension (Orsus bundle, MCP server, Skill, or Claude plugin).',
       input: installInput,
+      withoutSecrets,
       plan(input, actor) {
         requireManager(ctx, actor)
-        const label = input.name?.trim() || input.source.trim().slice(0, 64)
+        if (carriesHiddenValue(input)) throw invalid('extension.hidden-value')
+        const label = input.name?.trim() || sourceLabel(input.source)
         return {
           target: { kind: PLUGIN_KIND, id: EntityId(label), label },
           text: { key: 'people.plugin-installed', params: { name: label } },
@@ -2674,14 +2572,17 @@ export function registerExtensionNormalizer(
       },
     }),
     workspace.registerAction('importMcpServersJson', {
+      managerDecides: true,
       authority: 'sensitive',
       actionClass: 'workforce',
       area: 'people',
       kind: PLUGIN_KIND,
       summary: 'Import one or more MCP servers from standard { "mcpServers": { ... } } JSON configuration.',
       input: importMcpInput,
+      withoutSecrets,
       plan(input, actor) {
         requireManager(ctx, actor)
+        if (carriesHiddenValue(input)) throw invalid('extension.hidden-value')
         const parsed = parseMcpServersPayload(input.json, input.category)
         if (parsed.length === 0) {
           throw invalid('extension.empty-import', { detail: 'No valid MCP servers were found in the JSON payload.' })

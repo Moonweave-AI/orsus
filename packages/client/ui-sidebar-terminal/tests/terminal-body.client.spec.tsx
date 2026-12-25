@@ -9,6 +9,7 @@ import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { TerminalViewState } from '@moonweaveai/orsus-api-terminal-controller/client'
 import type { WebTerminalId } from '@moonweaveai/orsus-api-terminal-controller/types'
 import { TerminalBody, type TerminalBodyProps } from '../src/client/terminal.tsx'
+import { TerminalBar } from '../src/client/TerminalBar.tsx'
 import { TerminalTitle } from '../src/client/TerminalTitle.tsx'
 import { en, zh } from '../src/client/locales.ts'
 
@@ -82,17 +83,24 @@ function mount(initial: TerminalViewState | undefined = idle, dictionary = en) {
     rename: vi.fn(async () => {}), connect: vi.fn(), write: vi.fn(), resize: vi.fn(), acknowledge: vi.fn(),
   }
   const openTab = vi.fn()
-  const tab = () => ({ tab: { id: 'tab', title: 'Terminal', visible, actions: { openTab } } })
+  let detached = false
+  const tab = () => ({ tab: { id: 'tab', title: 'Terminal', visible, detached, actions: { openTab } } })
   // The test supplies the owner and model hooks consumed here; the remaining slot props are framework-owned.
   const props = {
     view: () => model,
     useTerminal: (_key: string, select?: (value: TerminalViewState | undefined) => unknown) => select === undefined ? state : select(state),
     useTheme: (select: (value: ThemeSnapshot) => unknown) => select(theme),
+    useOpenTabs: (select: (value: readonly unknown[]) => unknown) => select([]),
     useTabInfo: tab, t: makeTranslate(dictionary),
-  } as unknown as TerminalBodyProps
+  } as never as TerminalBodyProps
   const view = render(<TerminalBody {...props} />)
   return {
     view, props, model, detach, openTab,
+    /** Move the tab into its own window, as the panel reports it. */
+    moveToWindow() {
+      detached = true
+      view.rerender(<TerminalBody {...props} />)
+    },
     changeTheme(next: Partial<ThemeSnapshot> = {}) {
       theme = { ...theme, ...next, revision: theme.revision + 1 }
       view.rerender(<TerminalBody {...props} />)
@@ -317,7 +325,7 @@ it.each(titleSurfaces)('shows saved and attached terminal names in the $name', (
   title.rerender(chip())
   expect(title.container.textContent).toBe('bash')
   expect(title.container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
-  expect(title.container.querySelector('svg rect')).toBeNull()
+  expect(title.container.querySelector('svg rect')).not.toBeNull()
 })
 
 it.each(titleSurfaces)('renames from the $name pointer target, preserving dragging and isolating editor shortcuts', (surface) => {
@@ -413,7 +421,7 @@ it.each([en, zh])('translates known terminal failures while retaining unknown Ho
 
 it.each([en, zh])('offers an explicit new terminal for missing instances without retrying the lost process', (dictionary) => {
   const h = mount({ ...idle, phase: 'failed', issue: 'missingTerminal', error: 'raw Host diagnostic' }, dictionary)
-  expect(h.view.getByRole('alert').textContent).toBe(dictionary.missingTerminal)
+  expect(h.view.getByRole('alert').textContent).toContain(dictionary.missingTerminal)
   expect(h.view.queryByRole('button', { name: dictionary.reconnect })).toBeNull()
   expect(h.view.queryByRole('button', { name: dictionary.retry })).toBeNull()
   expect(h.view.queryByRole('textbox')).toBeNull()
@@ -449,4 +457,62 @@ it('offers a new terminal after process exit while preserving its final output f
   expect(h.view.queryByRole('button', { name: en.reconnect })).toBeNull()
   fireEvent.click(h.view.getByRole('button', { name: en.new }))
   expect(h.openTab).toHaveBeenCalledExactlyOnceWith('terminal', { replaceTab: true })
+})
+
+it('takes the colors of its own window when that window is restyled after the theme change rendered', async () => {
+  const colors = { backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(23, 25, 29)' }
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(() => colors as CSSStyleDeclaration)
+  const h = mount({ ...idle, info, phase: 'connected', writable: true })
+  const other = document.body.appendChild(document.createElement('iframe')).contentDocument!
+  other.body.append(h.view.container)
+  h.moveToWindow()
+  colors.backgroundColor = 'rgb(23, 25, 29)'
+  other.body.setAttribute('data-ds-theme', 'dark')
+  await vi.waitFor(() => { expect(fake.terminals[0]!.options.theme).toMatchObject({ background: colors.backgroundColor }) })
+  colors.backgroundColor = 'rgb(1, 2, 3)'
+  other.head.append(other.createElement('style'))
+  await vi.waitFor(() => { expect(fake.terminals[0]!.options.theme).toMatchObject({ background: colors.backgroundColor }) })
+  h.view.unmount()
+  document.body.replaceChildren()
+})
+
+it('offers no switcher in a window of its own, and opens a new terminal without replacing the tab', () => {
+  const h = mount({ ...idle, info: { ...info, state: 'exited', exitCode: 0 }, phase: 'failed' })
+  h.view.rerender(<TerminalBody {...h.props} useOpenTabs={select => select([{ sessionId: h.props.sessionId, tabId: 'tab', kind: 'terminal' }] as never)} />)
+  expect(h.view.queryByRole('group', { name: en.terminals })).not.toBeNull()
+  h.moveToWindow()
+  h.view.rerender(<TerminalBody {...h.props} useOpenTabs={select => select([{ sessionId: h.props.sessionId, tabId: 'tab', kind: 'terminal' }] as never)} />)
+  expect(h.view.queryByRole('group', { name: en.terminals })).toBeNull()
+  fireEvent.click(h.view.getByRole('button', { name: en.new }))
+  expect(h.openTab).toHaveBeenCalledExactlyOnceWith('terminal', {})
+})
+
+it('names an unrenamed terminal by its shell and folder, a renamed one by its name, and an unknown one plainly', () => {
+  const states: Record<string, unknown> = {
+    a: { info: { title: 'zsh', shell: { name: 'zsh' }, cwd: '/work/orsus/' } },
+    b: { info: { title: 'Dev server', shell: { name: 'zsh' }, cwd: '/work/orsus' } },
+    c: { info: { title: 'zsh', shell: { name: 'zsh' }, cwd: '/' } },
+  }
+  const view = render(<TerminalBar sessionId={'s' as never} current={'a' as never} focusTerminal={vi.fn()} t={makeTranslate(en)}
+    useOpenTabs={select => select(['a', 'b', 'c', 'd'].map(tabId => ({ sessionId: 's', tabId, kind: 'terminal', contentId: tabId })) as never)}
+    useTerminal={((key: string, select: (value: unknown) => unknown) => select(states[key])) as never} />)
+  expect([...view.container.querySelectorAll('button')].map(button => button.textContent)).toEqual(['zsh · orsus', 'Dev server', 'zsh', en.title])
+})
+
+it('switches between the terminals of the Session from the row under the screen', () => {
+  const focusTerminal = vi.fn()
+  const view = render(<TerminalBar sessionId={'s' as never} current={'a' as never} focusTerminal={focusTerminal} t={makeTranslate(en)}
+    useOpenTabs={select => select([
+      { sessionId: 's', tabId: 'a', kind: 'terminal', contentId: 'x' }, { sessionId: 's', tabId: 'b', kind: 'terminal', contentId: 'y' },
+      { sessionId: 'other', tabId: 'c', kind: 'terminal', contentId: 'z' }, { sessionId: 's', tabId: 'd', kind: 'files', contentId: 'f' },
+    ] as never)}
+    useTerminal={((key: string, select?: (value: { readonly phase: 'connected'; readonly writable: boolean; readonly title: string } | undefined) => unknown) => {
+      const state = { phase: 'connected' as const, writable: true, title: `shell ${key}` }
+      return select === undefined ? state : select(state)
+    }) as never} />)
+  const buttons = [...view.container.querySelectorAll('button')]
+  expect(buttons.map(button => button.textContent)).toEqual(['shell a', 'shell b'])
+  expect(buttons[0]!.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(buttons[1]!)
+  expect(focusTerminal).toHaveBeenCalledWith('b')
 })

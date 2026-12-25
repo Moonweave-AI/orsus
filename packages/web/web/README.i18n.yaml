@@ -6,26 +6,26 @@
   en: 31868a4f15364a93
   zh: 86824e1a18e237a7
 /moonweaveai-orsus-web:
-  en: 855716ce6ba76754
-  zh: 3e32aba795715a66
+  en: 5a5a187345237375
+  zh: 7eb2dc64f48333ad
 /moonweaveai-orsus-web/summary:
-  en: 1b5907fc6e19e082
-  zh: 7e9ec25da5405e31
+  en: 77d6acb2d81e1db0
+  zh: f9b7e2a436b5c969
 /moonweaveai-orsus-web/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-web/use-this-package:
-  en: 785a97708cc9181c
-  zh: 0d39ff291d483102
+  en: 86f0f4e1acd7d791
+  zh: ffc5e697e1286577
 /moonweaveai-orsus-web/use-this-package/when-to-choose-it:
-  en: 557a8a3f2dfebae4
-  zh: 3c85382484e4b717
+  en: 653abfa5a2d793ca
+  zh: 31ed61cff0115cea
 /moonweaveai-orsus-web/use-this-package/minimal-configuration:
-  en: aab6785738735fb5
-  zh: 6e427ec0bb25ca95
+  en: 9528d61d6e30d9fe
+  zh: 9d02b7e206c6b451
 /moonweaveai-orsus-web/use-this-package/searching-and-fetching:
-  en: 713944abf68263cd
-  zh: c428cb53b8708e99
+  en: 95eeec7e2112d931
+  zh: 08c2375f5b785a67
 /moonweaveai-orsus-web/use-this-package/provider-selection:
   en: 0ed9b805c2861f86
   zh: 7614356ee5ed4642
@@ -42,23 +42,23 @@
   en: fd09f717e9b70e51
   zh: 22a8ba43b0e0ebe0
 /moonweaveai-orsus-web/understand-the-implementation/data-model:
-  en: 300340ff8465a03e
-  zh: 34ab66eb6969dc94
+  en: c5a45560ff47047b
+  zh: 25a5780a2c9cac52
 /moonweaveai-orsus-web/understand-the-implementation/selection-flow:
   en: 07dcd35a0a6369b2
   zh: 927fe797d9079547
 /moonweaveai-orsus-web/further-exploration:
-  en: 788a006c25bd7705
-  zh: 66c439f6fafaa69f
+  en: 649123e93e91c7df
+  zh: f0828be367b341c0
 /moonweaveai-orsus-web/model-experience:
-  en: 63b036297656ad0b
-  zh: 86148aba2555a37f
+  en: e23a2dfdfadbb234
+  zh: 2ed942101176e7ef
 /moonweaveai-orsus-web/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: d75d48f485447a74
 /moonweaveai-orsus-web/known-limitations-and-deferred-work:
-  en: 351cb8edb6898838
-  zh: ed5b3f95a542e6bf
+  en: 5781bd0d1646d70f
+  zh: a2a38b96e7c07440
 /moonweaveai-orsus-web/known-limitations-and-deferred-work/dev-note:
   en: 7f775cc79dbce94b
   zh: 12b8f68f9e7c48ca

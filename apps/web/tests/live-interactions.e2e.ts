@@ -1,7 +1,7 @@
 // Web e2e scenarios: live-turn interactions — running-draft submission,
 // cancellation, error surfacing, transient-retry recovery, and retry
 // exhaustion, all through the real composition and wire. The model adapter is
-// dsh-llm-replay with override
+// orsus-llm-replay with override
 // sidecars: `hang` (+ a readyFile marker) makes mid-stream cancel
 // deterministic by construction, `throw` entries express provider failures by
 // stable code, and `{ patches }` augmentation injects transient throws before
@@ -95,7 +95,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
       // The sidecar CONTENT is authored in this spec; the file is a per-run
       // artifact minted in a spec-owned temp dir. It must exist BEFORE the
       // scaffold boots — installLlmReplay resolves the script at install.
-      sidecarDir = await mkdtemp(join(tmpdir(), 'dsh-web-e2e-sidecar-'))
+      sidecarDir = await mkdtemp(join(tmpdir(), 'orsus-web-e2e-sidecar-'))
       overridePath = join(sidecarDir, 'replay.override.json')
       await writeFile(overridePath, JSON.stringify(buildOverride(sidecarDir)))
     }
@@ -159,12 +159,14 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     // hang (prefix chunks delivered to the loop) before the stop click.
     await expect.poll(() => existsSync(marker), { timeout: 15_000 }).toBe(true)
     await expect.poll(
-      () => page.getByRole('status').filter({ hasText: 'Thoughts wandering' }).isVisible(),
+      () => page.getByRole('status').filter({ hasText: 'Agent is running' }).isVisible(),
       { timeout: 10_000 },
     ).toBe(true)
     await page.locator('[data-streaming="true"]:not([inert] *)')
       .getByText('partial', { exact: true })
       .waitFor({ timeout: 30_000 })
+    // The Session title arrives after the events it names.
+    await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Reply with a one-sentence' }).waitFor()
     const loadingSnapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(LOADING_EXPECTED, loadingSnapshot, MODE)
 
@@ -174,21 +176,21 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     // preference is Queue, so the button reads Queue rather than plain Send.
     const send = page.getByRole('button', { name: 'Queue message', exact: true })
     await send.waitFor({ timeout: 10_000 })
-    expect(await page.getByRole('button', { name: 'Stop generating', exact: true }).count()).toBe(0)
-    expect(await page.getByRole('button', { name: 'Send message', exact: true }).count()).toBe(0)
+    expect(await page.getByRole('button', { name: 'Stop', exact: true }).count()).toBe(0)
+    expect(await page.getByRole('button', { name: 'Send', exact: true }).count()).toBe(0)
     const runningDraftSnapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(RUNNING_DRAFT_EXPECTED, runningDraftSnapshot, MODE)
     await send.click()
     await expect.poll(() => input.textContent(), { timeout: 10_000 }).toBe('')
     const queuedRow = page.locator('[data-queue-dock]').getByRole('listitem').filter({ hasText: RUNNING_DRAFT })
     await queuedRow.waitFor({ timeout: 10_000 })
-    await page.getByRole('button', { name: 'Stop generating', exact: true }).waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Stop', exact: true }).waitFor({ timeout: 10_000 })
     await queuedRow.getByRole('button', { name: 'Remove queued message' }).click()
     await expect.poll(() => queuedRow.count(), { timeout: 10_000 }).toBe(0)
 
-    const stopButton = page.getByRole('button', { name: 'Stop generating' })
+    const stopButton = page.getByRole('button', { name: 'Stop', exact: true })
     await stopButton.hover()
-    await page.getByRole('tooltip', { name: 'Stop generating Esc Esc', exact: true }).waitFor()
+    await page.getByRole('tooltip', { name: 'Stop Esc Esc', exact: true }).waitFor()
     await stopButton.click()
     await settled
     expect(turnEndReasons(sessionEvents).at(-1)).toBe('aborted')
@@ -200,14 +202,14 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
     // Golden of the aborted end-state: the prompt bubble plus the frozen
     // partial ('partial' is the hang entry's replayed prefix) and no more.
+    // The Session title arrives after the events it names.
+    await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Reply with a one-sentence' }).waitFor()
+    await expect.poll(() => page.locator('[class*="centerCol"]').textContent()).toMatch(/\d+ turns?\s*\d+ steps?/)
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(CANCEL_EXPECTED, snapshot, MODE)
-    const expanded = await captureExpandedTurnProcessAria(
-      page,
-      '[class*="centerCol"]',
-      scaffold!.workspaceCwd,
-    )
-    await compareOrRefreshGolden(CANCEL_EXPANDED_EXPECTED, expanded, MODE)
+    // A stopped Turn stays open and offers no disclosure, so its expanded state is the settled page.
+    expect(await page.locator('[data-turn-process], [data-process-activity]').count()).toBe(0)
+    await compareOrRefreshGolden(CANCEL_EXPANDED_EXPECTED, snapshot, MODE)
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   }, 120_000)
@@ -224,11 +226,14 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     expect(sessionEvents.filter(e => e.type === 'llm/retry').length).toBe(0)
     await expect.poll(() => page.locator('[data-composer-input]').first().isEnabled(), { timeout: 10_000 }).toBe(true)
     expect(await page.locator('[data-streaming="true"]:not([inert] *)').count()).toBe(0)
-    const errorStatus = page.getByRole('status').filter({ hasText: 'This turn failed' })
+    const errorStatus = page.getByRole('alert').filter({ hasText: 'This turn failed' })
     await errorStatus.waitFor({ timeout: 10_000 })
     expect(await errorStatus.textContent()).toContain('API key is invalid')
     expect(await errorStatus.textContent()).toContain('AUTH')
     expect(await page.locator('body').textContent()).not.toContain('sk-preview-secret')
+    // The Session title arrives after the events it names.
+    await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Reply with a one-sentence' }).waitFor()
+    await expect.poll(() => page.locator('[class*="centerCol"]').textContent()).toMatch(/\d+ turns?\s*\d+ steps?/)
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(ERROR_EXPECTED, snapshot, MODE)
     await page.getByRole('tab', { name: 'Trajectory' }).click()
@@ -249,10 +254,11 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
       onTestFailed(() => saveFailureShot(page, `web-e2e-quota-${code}`))
       const { settled } = await sendPrompt()
       await settled
-      const notice = page.getByRole('alert').filter({ hasText: 'Request quota exhausted.' })
+      // The expiring notice is the alert without the failure code; the Turn's own failure card carries it.
+      const notice = page.getByRole('alert').filter({ hasText: 'Request quota exhausted.' }).filter({ hasNotText: 'This turn failed' })
       await notice.waitFor({ timeout: 10_000 })
       expect(await page.getByRole('dialog').count()).toBe(0)
-      const failure = page.getByRole('status').filter({ hasText: code })
+      const failure = page.getByRole('alert').filter({ hasText: 'This turn failed' }).filter({ hasText: code })
       await failure.waitFor({ timeout: 10_000 })
       expect(await failure.textContent()).toContain('Request quota exhausted.')
       await notice.waitFor({ state: 'hidden', timeout: 10_000 })
@@ -321,7 +327,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
         if (style === null) element.removeAttribute('style')
         else element.setAttribute('style', style)
       }, originalStyle)
-      await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
+      await page.getByRole('button', { name: 'Stop', exact: true }).click()
       await settled
     }
     expect(tripwire.pageErrors).toEqual([])
@@ -394,6 +400,9 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     expect(tripwire.warnings).toEqual([])
     // Golden of the recovered end-state: the discarded partial stays absent,
     // while the settled retry row remains as durable recovery context.
+    // The Session title arrives after the events it names.
+    await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Reply with a one-sentence' }).waitFor()
+    await expect.poll(() => page.locator('[class*="centerCol"]').textContent()).toMatch(/\d+ turns?\s*\d+ steps?/)
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(RETRY_EXPECTED, snapshot, MODE)
     const expanded = await captureExpandedTurnProcessAria(
@@ -435,12 +444,15 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     // The terminal error row must render even though the turn owns a retry
     // chain: exhausted recovery shares the failing turn, so suppressing the
     // row by retry history would leave the failure invisible.
-    const errorStatus = page.getByRole('status').filter({ hasText: 'This turn failed' })
+    const errorStatus = page.getByRole('alert').filter({ hasText: 'This turn failed' })
     await errorStatus.waitFor({ timeout: 10_000 })
     expect(await errorStatus.textContent()).toContain('upstream 503')
     expect(await errorStatus.textContent()).toContain('SERVER')
     // The settled retry chain stays alongside the terminal row as recovery
     // context; the golden pins both.
+    // The Session title arrives after the events it names.
+    await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Reply with a one-sentence' }).waitFor()
+    await expect.poll(() => page.locator('[class*="centerCol"]').textContent()).toMatch(/\d+ turns?\s*\d+ steps?/)
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(RETRY_EXHAUSTED_EXPECTED, snapshot, MODE)
     expect(tripwire.pageErrors).toEqual([])

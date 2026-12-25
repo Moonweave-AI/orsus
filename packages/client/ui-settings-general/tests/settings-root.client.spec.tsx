@@ -12,7 +12,7 @@ import type { SettingsRootComponentProps } from '../src/client/shell-contract.ts
 import { SettingsRoot } from '../src/client/SettingsRoot.tsx'
 import { en, zh } from '../src/client/locales.ts'
 import type { DesktopUpdateView } from '../src/types.ts'
-import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { Modal, openPageClose } from '@moonweaveai/orsus-client-ui-primitives'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
@@ -103,6 +103,7 @@ function mount({
     phase: 'ready', projectionsBySession: {},
   }
   const unusedHook = (() => { throw new Error('unused by SettingsRoot') }) as never
+  const closePage = vi.fn()
   const shell = createSettingsShellStore().create()
   const props: SettingsRootComponentProps = {
     useStore: bindSnapshotSelector(shell), actions: shell.actions,
@@ -138,7 +139,7 @@ function mount({
     },
     renderSlot,
     ...generalIds ? { generalItems: { subscribe: () => () => {}, getSnapshot: () => generalIds } } : {},
-    ...page ? { pageHost: { subscribe: () => () => {}, getSnapshot: () => pageNode } } : {},
+    ...page ? { closePage, pageHost: { subscribe: () => () => {}, getSnapshot: () => pageNode } } : {},
   }
   const view = render(<SettingsRoot {...props} />)
   const bump = (next: Row[]) => {
@@ -168,7 +169,9 @@ function mount({
     act(() => { sessions.byId[activeId] = { ...session, blank: next } })
     view.rerender(<SettingsRoot {...props} />)
   }
-  return { view, renderSlot, bump, listeners, reconnect, setConnectionState, setDesktopUpdate, setShortcuts, setOnboardingActive }
+  return {
+    view, renderSlot, closePage, bump, listeners, reconnect, setConnectionState, setDesktopUpdate, setShortcuts, setOnboardingActive,
+  }
 }
 
 function openPanel() {
@@ -452,6 +455,64 @@ describe('SettingsPanel navigation', () => {
     expect(nav.getByText(en['subtitle.agent-presets'])).toBeTruthy()
   })
 
+  it('leaves the page on Escape unless the focused field holds text or an open list', () => {
+    const { closePage } = mount({ page: true })
+    document.body.append(pageNode)
+    const press = (html: string): void => {
+      const holder = document.createElement('div')
+      holder.innerHTML = html
+      pageNode.append(holder)
+      fireEvent.keyDown(holder.firstElementChild!, { key: 'Escape' })
+      holder.remove()
+    }
+    press('<input type="text">')
+    press('<textarea></textarea>')
+    press('<select></select>')
+    expect(closePage).not.toHaveBeenCalled()
+    press('<input type="range">')
+    press('<input type="checkbox">')
+    press('<button></button>')
+    expect(closePage).toHaveBeenCalledTimes(3)
+    pageNode.remove()
+  })
+
+  it('offers the close command a way to leave the page, and nothing once the page is gone', () => {
+    const { view, closePage } = mount({ page: true })
+    openPageClose(document)?.()
+    expect(closePage).toHaveBeenCalledOnce()
+    view.unmount()
+    expect(openPageClose(document)).toBeUndefined()
+  })
+
+  it('returns the focus to the control that opened the page, unless the member moved it elsewhere', () => {
+    const opener = document.createElement('button'), elsewhere = document.createElement('button')
+    document.body.append(opener, elsewhere, pageNode)
+    opener.focus()
+    const first = mount({ page: true })
+    expect(pageNode.contains(document.activeElement)).toBe(true)
+    first.view.unmount()
+    expect(document.activeElement).toBe(opener)
+    const second = mount({ page: true })
+    elsewhere.focus()
+    second.view.unmount()
+    expect(document.activeElement).toBe(elsewhere)
+    for (const node of [opener, elsewhere, pageNode]) node.remove()
+  })
+
+  it('takes the focus itself without a section, and gives it to nobody once the opener is gone', () => {
+    const opener = document.createElement('button')
+    document.body.append(opener, pageNode)
+    opener.focus()
+    const { view } = mount({ page: true, rows: [] })
+    const page = within(pageNode).getByRole('region')
+    expect(page.contains(document.activeElement)).toBe(true)
+    expect(within(page).queryByRole('button', { current: 'page' })).toBeNull()
+    opener.remove()
+    view.unmount()
+    expect(document.activeElement).toBe(document.body)
+    pageNode.remove()
+  })
+
   it('renders a localized subtitle for unknown sections so switching tabs keeps header height steady', () => {
     mount({ page: true, rows: [{ id: 'custom-section', order: 0, label: 'Custom' }] })
     const nav = within(pageNode)
@@ -533,13 +594,31 @@ describe('SettingsPanel navigation', () => {
     appRoot.remove()
   })
 
-  it('falls back to the first row when the active entry unregisters', () => {
+  it('says the page is unavailable when the active entry unregisters, without showing another page', () => {
     const { bump } = mount()
     openPanel()
     fireEvent.click(screen.getByRole('button', { name: 'Models' }))
     bump([{ id: 'general', order: 0, label: 'General' }])
     expect(screen.queryByRole('button', { name: 'Models' })).toBeNull()
+    expect(screen.queryByTestId('section-general')).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain(en['missing.body'])
+    fireEvent.click(screen.getByRole('button', { name: en['missing.open'].replace('{name}', 'General') }))
     expect(screen.getByTestId('section-general')).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('titles the full page as unavailable and selects no section when the open one unregisters', () => {
+    document.body.append(pageNode)
+    const { view, bump } = mount({ page: true })
+    const page = within(pageNode)
+    fireEvent.click(page.getByRole('button', { name: 'Models' }))
+    bump([{ id: 'general', order: 0, label: 'General' }])
+    expect(page.getByRole('heading', { name: en['missing.title'] })).toBeTruthy()
+    expect(page.getByRole('status').textContent).toContain(en['missing.body'])
+    expect(page.getByRole('button', { name: en['sections.label'] }).textContent).toBe('')
+    expect(page.queryByRole('button', { current: 'page' })).toBeNull()
+    view.unmount()
+    pageNode.remove()
   })
 
   it('renders an empty content column and focuses the title when the ledger is empty', () => {
@@ -635,7 +714,7 @@ it('orders computer-use and memory in Workspace with localized subtitles and def
   expect(pageNode.querySelector('[data-section="account"]')).not.toBeNull()
   const workspace = page.getByRole('group', { name: 'Workspace' })
   expect([...workspace.querySelectorAll('button')].map(button => button.textContent))
-    .toEqual(['Models', 'Credentials', 'Computer use', 'Memory', 'Agent loop'])
+    .toEqual(['Models', 'Credentials', 'Agent loop', 'Computer use', 'Memory'])
   fireEvent.click(page.getByRole('button', { name: 'Computer use' }))
   expect(page.getByText(en['subtitle.computer-use'])).toBeTruthy()
   expect(pageNode.querySelector('[data-section="computer-use"]')).not.toBeNull()

@@ -49,7 +49,7 @@ export function YangshipinNativeLogin({ connection, begin, answer, finish, cance
         <label className={css.field}>{t('maimaiPhone')}
           <Input type="tel" autoComplete="tel-national" value={phone} onChange={(event) => { setPhone(event.currentTarget.value) }} />
         </label>
-        <Button type="submit" disabled={busy || !/^\d{11}$/.test(phone.trim())}>{t('maimaiSendCode')}</Button>
+        <Button size="sm" variant="secondary" type="submit" disabled={busy || !/^\d{11}$/.test(phone.trim())}>{t('maimaiSendCode')}</Button>
       </PhoneEntryForm>}
       {attempt?.status === 'challenge' && attempt.challenge?.kind === 'tencent' && <YangshipinTencentChallenge
         key={`${attempt.state}:${challengeVersion}`} state={attempt.state} t={t}
@@ -64,7 +64,7 @@ export function YangshipinNativeLogin({ connection, begin, answer, finish, cance
           })
         }} />}
       {attempt?.status === 'challenge' && !attempt.challenge && <p role="alert">{t('yangshipinWidgetUnavailable')}</p>}
-      {attempt && <Button disabled={busy} onClick={() => {
+      {attempt && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
         perform(() => cancel(attempt.state), (closed) => { if (closed) clear(); else setError('accountUnavailable') })
       }}>{t('closeAuthorization')}</Button>}
     </>}

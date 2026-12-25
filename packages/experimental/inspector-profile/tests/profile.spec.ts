@@ -10,10 +10,9 @@ describe('Inspector profile bundle', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       publishConfig: { access: string }
       orsus?: { bundle: { patch: string } }
-      dsh?: { bundle: { patch: string } }
       dependencies: Record<string, string>
     }
-    const bundle = (manifest.orsus ?? manifest.dsh)!.bundle
+    const bundle = manifest.orsus!.bundle
     expect(manifest.publishConfig.access).toBe('public')
     expect(bundle.patch).toBe('./cordis.patch.yml')
     expect(manifest.dependencies).toEqual({

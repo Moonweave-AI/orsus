@@ -1,24 +1,112 @@
 /** Peek sections: sub-tasks and relations. Comments and attachments belong to the areas that own those kinds. */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
-import { EntityRichText, MenuSurface, QuietField, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, Download, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
+import {
+  EntityRichText, MenuSurface, ProgressTrack, QuietArea, QuietField, kit, Button, isComposingKey,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
 import type { StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { ActivityEntry, EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { entryText, useAgo } from './Activity.tsx'
 import { statusLabel } from './cells.tsx'
+import { startedRunIds } from './project-helpers.ts'
 import { StatusIcon, Who } from './parts.tsx'
-import { actions, useDo, useName, usePersonOf, useT, useWork, type Task } from './model.tsx'
+import { actions, storeResultError, useDo, useWithdrawUndo, useName, usePersonOf, useT, useWork, type Attachment, type Run, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
 const { cx } = kit
-const MAX_ATTACH = 25 * 1024 * 1024
+const MAX_ATTACH = 15 * 1024 * 1024
+/** Most recorded changes a task's activity list reads. */
+const EVENT_LIMIT = 20
 const isLink = (name: string): boolean => /^https?:\/\//i.test(name)
 const kb = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+const DOC_ASSET_URI_RE = /^orsus:\/\/(?:workspace\/)?doc_asset\/.+$/iu
 
-interface RunPageEntry { readonly docId?: string; readonly title: string; readonly access: 'read' | 'edit' }
+const ATTACHMENT_MIMES: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  txt: 'text/plain;charset=utf-8',
+  md: 'text/markdown;charset=utf-8',
+  csv: 'text/csv;charset=utf-8',
+  json: 'application/json;charset=utf-8',
+  html: 'text/html;charset=utf-8',
+  zip: 'application/zip',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+}
+
+function guessAttachmentMime(name: string): string {
+  const dot = name.lastIndexOf('.')
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+  return ATTACHMENT_MIMES[ext] ?? 'application/octet-stream'
+}
+
+async function readFileBytes(file: File): Promise<Uint8Array> {
+  if (typeof file.arrayBuffer === 'function') {
+    return new Uint8Array(await file.arrayBuffer())
+  }
+  return await new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result))
+      else reject(new Error('Unsupported FileReader result'))
+    }
+    reader.onerror = () => { reject(reader.error ?? new Error('File read failed')) }
+    reader.readAsArrayBuffer(file)
+  })
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000
+  const chunks: string[] = []
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)))
+  }
+  return btoa(chunks.join(''))
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const out = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    out[index] = binary.charCodeAt(index)
+  }
+  return out
+}
+
+function triggerAttachmentDownload(name: string, payload: Uint8Array | string, mime: string): boolean {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return false
+  }
+  try {
+    const part = typeof payload === 'string' ? payload : new Uint8Array(payload)
+    const url = URL.createObjectURL(new Blob([part], { type: mime }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = name
+    anchor.style.display = 'none'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    if (typeof URL.revokeObjectURL === 'function') {
+      window.setTimeout(() => { URL.revokeObjectURL(url) }, 1_000)
+    }
+    return true
+  } catch (_downloadErr) {
+    // Missing or restricted browser blob download APIs return false so the caller renders an in-place error.
+    return false
+  }
+}
+
+interface RunPageEntry { readonly docId: string; readonly title: string; readonly access: 'read' | 'edit' }
 
 /**
  * Sub-tasks: add (Enter keeps adding), rename inline, tick, reorder, delete with Undo, and promote to a task.
@@ -26,12 +114,20 @@ interface RunPageEntry { readonly docId?: string; readonly title: string; readon
  * @returns the section.
  */
 export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Partial<Task>) => Promise<StoreResult> | void) | undefined }) {
-  const t = useT(); const d = useDo(); const push = kit.useLabToast()
+  const t = useT(); const d = useDo(); const push = kit.useLabToast(); const work = useWork()
   const subs = x.subs ?? []
+  // A title held until its field unmounts must go into the newest list, where its row may have moved or be gone.
+  const newest = useRef(subs)
+  useLayoutEffect(() => { newest.current = subs })
   const nDone = subs.filter(s => s.done).length
   const [draft, setDraft] = useState<string | null>(null)
   const [dv, setDv] = useState('')
   const set = (next: NonNullable<Task['subs']>) => (onPatch !== undefined ? onPatch({ subs: next }) : d.patch(x.id, { subs: next }))
+  const rename = (row: (typeof subs)[number], i: number, title: string) => {
+    const now = newest.current
+    const at = now[i]?.title[0] === row.title[0] ? i : now.findIndex(q => q.title[0] === row.title[0])
+    if (at !== -1) void set(now.map((q, j) => (j === at ? { ...q, title: [title, title] } : q)))
+  }
   const move = (i: number, by: -1 | 1) => {
     const n = [...subs]
     const j = i + by
@@ -45,20 +141,35 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
     void set([...subs, { title: [v, v], done: false }])
     setDv('')
   }
+  const empty = subs.length === 0 && draft === null
   return (
     <>
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
-        <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('subTasks')}{subs.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{nDone}/{subs.length}</span>}</h3>
-        <kit.IconButton icon={G.plus} size="xs" label={t('addSubTask')} onClick={() => { setDraft('') }} />
+        <h3 className={cx(css['t-ui'], css['c1'])}>{t('subTasks')}</h3>
+        {subs.length > 0 && (
+          <span className={css['pj-subprog']}>
+            <ProgressTrack
+              className={css['pj-subtrack']}
+              value={nDone / subs.length}
+              tone="data"
+              label={t('subTasks')}
+              valueText={`${nDone}/${subs.length}`}
+            />
+            <span>{nDone}/{subs.length}</span>
+          </span>
+        )}
+        <span className={css['grow']} />
+        {!empty && !work.readOnly && (
+          <kit.IconButton icon={G.plus} size="xs" label={t('addSubTask')} onClick={() => { setDraft('') }} />
+        )}
       </div>
-      {subs.length > 0 && <div className={css['pj-prog']} aria-hidden><span style={{ width: `${(nDone / subs.length) * 100}%` }} /></div>}
       {subs.map((s, i) => (
         <div key={i} className={css['pj-subrow']} data-done={s.done}>
           <button type="button" className={css['pj-subchk']} aria-label={t('toggleDone')} onClick={() => { void set(subs.map((q, j) => (j === i ? { ...q, done: !q.done } : q))) }}><kit.Check on={s.done} /></button>
           <kit.InlineText className={cx(css['t-ui-reg'], css['trunc'], css['grow'])} value={s.title[0]} ariaLabel={t('subTaskTitle')}
-            onCommit={(v) => { if (v.trim() !== '' && v !== s.title[0]) void set(subs.map((q, j) => (j === i ? { ...q, title: [v.trim(), v.trim()] } : q))) }} />
+            onCommit={(v) => { if (v.trim() !== '' && v !== s.title[0]) rename(s, i, v.trim()) }} />
           <kit.Menu align="end" label={t('subTask')}
-            trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('subTaskActions')} onClick={onClick} />}
+            trigger={({ ref, onClick }) => <span className={css['pj-subm']}><kit.IconButton ref={ref} icon={G.more} size="xs" label={t('subTaskActions')} onClick={onClick} /></span>}
             items={[
               { id: 'up', label: t('moveUp'), icon: ArrowUp, disabled: i === 0, onSelect: () => { move(i, -1) } },
               { id: 'down', label: t('moveDown'), icon: ArrowDown, disabled: i === subs.length - 1, onSelect: () => { move(i, 1) } },
@@ -70,8 +181,11 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
               { type: 'sep' },
               { id: 'del', label: t('deleteSubTask'), icon: Trash2, danger: true, onSelect: () => {
                 const old = subs
-                void set(subs.filter((_, j) => j !== i))
-                push({ v: 'success', title: t('subTaskDeleted'), action: t('undo'), onAction: () => { void set(old) } })
+                void Promise.resolve(set(subs.filter((_, j) => j !== i))).then((res) => {
+                  if (res === undefined || res.ok) {
+                    push({ v: 'success', title: t('subTaskDeleted'), action: t('undo'), signal: d.undoOffer(), onAction: () => { void set(old) } })
+                  }
+                })
               } },
             ]} />
         </div>
@@ -80,13 +194,23 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
         <div className={css['pj-subrow']}>
           <span className={css['pj-subchk']}><kit.Check on={false} /></span>
           <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => {
+            if (isComposingKey(e)) return
             if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') { e.stopPropagation(); setDv(''); setDraft(null) }
           }}>
             <QuietField autoFocus size="sm" value={dv} maxLength={200} label={t('newSubTask')} placeholder={t('subTaskTitleEnterTo')} onChange={setDv} onBlur={() => { if (dv.trim() === '') setDraft(null) }} />
           </span>
         </div>
       )}
-      {subs.length === 0 && draft === null && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('breakTheTaskIntoSteps')}</p>}
+      {empty && (
+        <div className={css['pj-emptyLine']}>
+          <p className={cx(css['t-ui-reg'], css['c3'])}>{t('breakTheTaskIntoSteps')}</p>
+          {!work.readOnly && (
+            <Button variant="ghost" size="xs" icon={<Plus size={12} />} aria-label={t('addSubTask')} onClick={() => { setDraft('') }}>
+              {t('add')}
+            </Button>
+          )}
+        </div>
+      )}
     </>
   )
 }
@@ -132,20 +256,30 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
     onPatch(k === 'blockedBy' ? { blockedBy: next, blocked: next.length > 0 } : { relates: next })
   }
   useEffect(() => { setErr('') }, [task.id])
+  const work = useWork()
+  const addPicker = (
+    <kit.Picker<string>
+      value={[]} onChange={(v) => { pick(v[0] as string) }} width={340} searchable
+      searchPlaceholder={t('searchTasks')} ariaLabel={t('addRelation')} loadOptions={search} options={[]}
+      trigger={({ ref, onClick, open }) => (
+        <Button ref={ref} variant="ghost" size="xs" aria-expanded={open} onClick={() => { setErr(''); onClick() }}>
+          <kit.I icon={Plus} size={12} />{t('add')}
+        </Button>
+      )}
+      footer={(
+        <span className={cx(css['row'], css['gap2'])} role="group" aria-label={t('linkType')}>
+          {([['blockedBy', t('blockedBy')], ['relates', t('relatedNonBlocking')]] as const).map(([k, label]) => (
+            <kit.Chip key={k} on={kind === k} onClick={() => { setKind(k); setErr('') }}>{label}</kit.Chip>
+          ))}
+        </span>
+      )}
+    />
+  )
   return (
     <>
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
         <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('relations')}</h3>
-        <kit.Picker<string> value={[]} onChange={(v) => { pick(v[0] as string) }} width={340} searchable searchPlaceholder={t('searchTasks')} ariaLabel={t('addRelation')}
-          loadOptions={search} options={[]}
-          trigger={({ ref, onClick, open }) => <button ref={ref} type="button" className={css['pj-plain']} aria-expanded={open} onClick={() => { setErr(''); onClick() }}><Plus size={12} />{t('add')}</button>}
-          footer={(
-            <span className={cx(css['row'], css['gap2'])} role="group" aria-label={t('linkType')}>
-              {([['blockedBy', t('blockedBy')], ['relates', t('relatedNonBlocking')]] as const).map(([k, label]) => (
-                <kit.Chip key={k} on={kind === k} onClick={() => { setKind(k); setErr('') }}>{label}</kit.Chip>
-              ))}
-            </span>
-          )} />
+        {links.length > 0 && !work.readOnly && addPicker}
       </div>
       {err !== '' && <div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={14} />{err}</div>}
       {links.map(({ id, k }) => {
@@ -153,18 +287,100 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
         if (r === undefined) return null
         return (
           <div key={k + id} className={css['pj-rel']} role="group">
-            <button type="button" className={cx(css['row'], css['gap2'], css['grow'])} style={{ minWidth: 0, background: 'none', border: 0, font: 'inherit', color: 'inherit' }} onClick={() => { onOpen(id) }}>
-              {k === 'blockedBy' ? <ShieldAlert size={14} /> : <Link2 size={14} />}
-              <span className={cx(css['t-caption'], css['c3'], css['pj-nowrap'])} style={{ width: 64, textAlign: 'left' }}>{k === 'blockedBy' ? t('blockedBy') : t('relatedNonBlocking')}</span>
+            <button type="button" className={css['pj-rel-link']} onClick={() => { onOpen(id) }}>
+              <kit.I icon={k === 'blockedBy' ? ShieldAlert : Link2} size={14} />
+              <span className={cx(css['t-caption'], css['c3'])}>{k === 'blockedBy' ? t('blockedBy') : t('related')}</span>
               <StatusIcon status={r.status} size={14} /><span className={cx(css['mono'], css['c3'])}>{r.id}</span>
-              <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} style={{ textAlign: 'left' }}>{r.title[0]}</span>
+              <span className={cx(css['t-ui-reg'], css['c1'])}>{r.title[0]}</span>
             </button>
             <kit.IconButton icon={G.x} size="xs" label={`${t('removeLink')} ${id}`} onClick={() => { remove(k, id) }} />
           </div>
         )
       })}
-      {links.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noLinkedTasksAddBlocked')}</p>}
+      {links.length === 0 && (
+        <div className={css['pj-emptyLine']}>
+          <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noLinkedTasksAddBlocked')}</p>
+          {!work.readOnly && addPicker}
+        </div>
+      )}
     </>
+  )
+}
+
+/** Result of a finished run with Accept and Request rework; each section shows only what the run recorded. */
+function RunReview({ run, agentId, agentName, onAccept, onRework, onOpenSession }: {
+  run: Run | undefined
+  agentId: string | null
+  agentName: string
+  onAccept: (basis: string) => void
+  onRework: (note: string) => void
+  onOpenSession: (() => void) | undefined
+}) {
+  const t = useT()
+  const [asking, setAsking] = useState(false)
+  const [note, setNote] = useState('')
+  const [missing, setMissing] = useState(false)
+  const [basis, setBasis] = useState('')
+  const result = run?.status === 'done' ? run.result : undefined
+  const seconds = result === undefined || run === undefined ? 0 : Math.max(0, Math.round((result.endedAt - run.startedAt) / 1000))
+  const tests = result?.tests
+  return (
+    <section className={css['pj-run']} data-state="review" aria-label={t('runOutcome')}>
+      <div className={css['pj-run-h']}>
+        <Who id={agentId} size={28} activity="done" />
+        <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+          <span className={cx(css['t-ui'], css['c1'])}>{t('runFinishedReview', { p1: agentName })}</span>
+          {result !== undefined && (
+            <span className={cx(css['t-caption'], css['c3'])}>{t('runTook', { p1: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` })}</span>
+          )}
+        </div>
+      </div>
+      {result?.summary !== undefined && <p className={cx(css['t-ui-reg'], css['c2'], css['pj-run-sum'])}>{result.summary}</p>}
+      {result?.files !== undefined && (
+        <>
+          <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('changedFiles')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{result.filesTotal ?? result.files.length}</span></div>
+          {result.files.map(file => (
+            <div key={file.path} className={css['pj-run-file']}>
+              <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} title={file.path}>{file.path}</span>
+              {file.added !== undefined && <span className={cx(css['t-caption'], css['tnum'], css['pj-add'])}>+{file.added}</span>}
+              {file.deleted !== undefined && <span className={cx(css['t-caption'], css['tnum'], css['pj-del'])}>−{file.deleted}</span>}
+            </div>
+          ))}
+        </>
+      )}
+      {tests !== undefined && (
+        <>
+          <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('checkReport')}</span></div>
+          <div className={css['pj-run-file']} title={tests.command}>
+            {tests.failed === 0 ? <Check size={14} /> : <TriangleAlert size={14} className={css['pj-del']} />}
+            <span className={cx(css['t-ui-reg'], css['c1'], css['grow'])}>{t('testsPassed', { p1: tests.passed, p2: tests.passed + tests.failed })}</span>
+          </div>
+        </>
+      )}
+      {asking ? (
+        <div className={cx(css['col'], css['gap2'])} style={{ marginTop: 8 }}>
+          <textarea className={css['pj-dd']} rows={3} autoFocus value={note} placeholder={t('reworkPlaceholder')} aria-label={t('reworkNote')} aria-invalid={missing}
+            onChange={(event) => { setNote(event.target.value); setMissing(false) }} />
+          {missing && <p className={cx(css['t-caption'], css['pj-del'])} role="alert" style={{ margin: 0 }}>{t('reworkRequired')}</p>}
+          <div className={css['pj-run-f']} style={{ paddingTop: 0 }}>
+            <Button size="sm" variant="primary" onClick={() => { if (note.trim() === '') setMissing(true); else onRework(note.trim()) }}>{t('sendAndRerun')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setAsking(false) }}>{t('cancel')}</Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <label className={cx(css['col'], css['gap2'])} style={{ marginTop: 8 }}>
+            <span className={cx(css['t-caption'], css['c3'])}>{t('acceptanceBasis')}</span>
+            <input className={css['pj-dd']} style={{ height: 28, padding: '0 8px' }} value={basis} placeholder={t('acceptanceBasisExample')} maxLength={2000} onChange={(event) => { setBasis(event.target.value) }} />
+          </label>
+          <div className={css['pj-run-f']}>
+            <Button size="sm" variant="primary" icon={<Check size={16} />} onClick={() => { onAccept(basis.trim()) }}>{t('accept')}</Button>
+            <Button size="sm" variant="secondary" icon={<RotateCcw size={16} />} onClick={() => { setAsking(true) }}>{t('requestRework')}</Button>
+            {onOpenSession !== undefined && <Button size="sm" variant="ghost" onClick={onOpenSession}>{t('viewSession')}</Button>}
+          </div>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -177,7 +393,7 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
  */
 export function TaskRunCard({ task, onPatch, openDoc }: {
   task: Task
-  onPatch?: (p: Partial<Task>) => void
+  onPatch?: (p: Partial<Task>) => Promise<StoreResult> | void
   openDoc?: ((ref: string) => void) | undefined
 }) {
   const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
@@ -203,7 +419,8 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
     || work.commsTaskRefs?.has(task.id) === true
   const hasGenuineSession = (resolvedSessionId !== undefined && resolvedSessionId.trim() !== '') || hasCommsOrigin
   if (!hasAgent && !hasGenuineSession) return null
-  if (active === undefined && (task.status === 'done' || task.status === 'canceled') && !hasGenuineSession) return null
+  const outcome = latestRun?.status === 'done' ? latestRun.result : undefined
+  if (active === undefined && (task.status === 'done' || task.status === 'canceled') && !hasGenuineSession && outcome === undefined) return null
   const agentId = active?.agent ?? latestRun?.agent ?? task.assignee
   const agent = personOf(agentId)
   const agentName = name(agent)
@@ -241,23 +458,22 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
     && latestRun === undefined
     && task.status !== 'done'
     && task.status !== 'canceled'
-  const start = (): void => {
+  const start = (rework?: { readonly note: string }) => {
     const runTitle = `${task.id}: ${task.title[0]}`
-    const runInput = { agent: agent?.id ?? agentId ?? undefined, task: task.id, project: task.project, title: runTitle }
-    void d.act(() => actions.startRun(runInput), {
-      ok: t('runStarted'),
+    const runInput = {
+      agent: agent?.id ?? agentId ?? undefined, task: task.id, project: task.project, title: runTitle,
+      ...(rework === undefined ? {} : { note: rework.note, ...(resolvedSessionId === undefined ? {} : { session: resolvedSessionId }) }),
+    }
+    const started = d.act(() => actions.startRun(runInput), {
+      ok: t(rework === undefined ? 'runStarted' : 'reworkSent'),
       onOk: (result) => {
-        const value = result.value
-        const sessionId = value !== null && typeof value === 'object' && 'session' in value && typeof (value as { session?: unknown }).session === 'string'
-          ? (value as { session: string }).session
-          : undefined
-        const runId = value !== null && typeof value === 'object' && 'id' in value && typeof (value as { id?: unknown }).id === 'string'
-          ? (value as { id: string }).id
-          : undefined
+        if (rework !== undefined) return
+        const { sessionId, runId } = startedRunIds(result.value)
         openSession({ ...(runId === undefined ? {} : { runId }), ...(sessionId === undefined ? {} : { sessionId }), createIfMissing: true })
+        if (task.status === 'todo' || task.status === 'backlog') void onPatch?.({ status: 'progress' })
       },
     })
-    if (task.status === 'todo' || task.status === 'backlog') onPatch?.({ status: 'progress' })
+    return started
   }
   if (!hasAgent && (resolvedSessionId !== undefined || hasCommsOrigin)) {
     return (
@@ -273,7 +489,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
     )
   }
   const narrow = (): void => {
-    const editableDocs = docPages.filter((page): page is RunPageEntry & { readonly docId: string } => page.access === 'edit' && page.docId !== undefined)
+    const editableDocs = docPages.filter(page => page.access === 'edit')
     if (agentId === null || editableDocs.length === 0) return
     void Promise.all(
       editableDocs.map(page => d.act(() => actions.shareDoc({ doc: page.docId, who: agentId, role: 'view' }))),
@@ -284,28 +500,49 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
       }
     })
   }
-  if (active === undefined && task.status === 'review' && hasAgent) {
+  if (active === undefined && task.status === 'done' && outcome !== undefined) {
     return (
-      <section className={css['pj-run']} data-state="review" aria-label={t('runOutcome')}>
+      <section className={css['pj-run']} data-state="done" aria-label={t('runOutcome')}>
         <div className={css['pj-run-h']}>
           <Who id={agentId} size={28} live />
           <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
-            <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{t('runOutcome')}</span>
-            <span className={cx(css['t-caption'], css['c3'], css['trunc'])}>
-              {latestRun?.sessionTitle !== undefined ? `${agentName} · ${latestRun.sessionTitle}` : agentName}
-            </span>
+            <span className={cx(css['t-ui'], css['c1'])}>{t('acceptedDone')}</span>
+            <span className={cx(css['t-caption'], css['c3'])}>{latestRun?.acceptance ?? t('acceptanceLogged')}</span>
           </div>
-          {agent?.model !== undefined && <kit.Badge v="outline">{agent.model}</kit.Badge>}
-        </div>
-        <div className={css['pj-run-f']}>
-          <Button size="sm" variant="primary" icon={<Check size={16} />} onClick={() => { onPatch?.({ status: 'done' }); push({ v: 'success', title: t('acceptedTask', { p1: task.id }) }) }}>{t('accept')}</Button>
-          <Button size="sm" variant="secondary" icon={<RotateCcw size={16} />} onClick={() => { onPatch?.({ status: 'progress' }); start() }}>{t('requestRework')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => { onPatch?.({ status: 'review' }) }}>{t('reopenReview')}</Button>
-          {canOpenSession && (
-            <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</Button>
-          )}
+          <Button size="sm" variant="ghost" icon={<RotateCcw size={16} />} onClick={() => {
+            void (async () => {
+              const patched = await onPatch?.({ status: 'review' })
+              if (patched !== undefined && !patched.ok) return
+              if (latestRun?.acceptance !== undefined) {
+                await d.act(() => actions.updateRun({ id: latestRun.id, acceptance: null }))
+              }
+            })()
+          }}>{t('undo')}</Button>
         </div>
       </section>
+    )
+  }
+  if (active === undefined && task.status === 'review' && hasAgent) {
+    return (
+      <RunReview key={task.id} run={latestRun} agentId={agentId} agentName={agentName}
+        onAccept={(basis) => {
+          void (async () => {
+            const patched = await onPatch?.({ status: 'done' })
+            if (patched !== undefined && !patched.ok) return
+            if (basis !== '' && latestRun !== undefined) {
+              const updated = await d.act(() => actions.updateRun({ id: latestRun.id, acceptance: basis }))
+              if (!updated.ok) return
+            }
+            push({ v: 'success', title: t('acceptedTask', { p1: task.id }) })
+          })()
+        }}
+        onRework={(note) => {
+          void (async () => {
+            const sent = await start({ note })
+            if (sent.ok) await onPatch?.({ status: 'progress' })
+          })()
+        }}
+        onOpenSession={canOpenSession ? () => { openSession({ createIfMissing: false }) } : undefined} />
     )
   }
   if (active === undefined && (task.status === 'done' || task.status === 'canceled')) {
@@ -327,6 +564,27 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
       </section>
     )
   }
+  // A stored approval stays open after a Host restart stops the run that asked for it.
+  const request = !hasAgent || resolvedSessionId === undefined ? undefined : work.waitingSessions.get(resolvedSessionId)
+  if (request !== undefined) {
+    return (
+      <section className={css['pj-run']} data-state="approval" aria-label={t('agentRun')}>
+        <div className={css['pj-run-h']}>
+          <Who id={agentId} size={28} live />
+          <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+            <span className={cx(css['t-ui'], css['c1'])}>{t('runNeedsApproval', { p1: agentName })}</span>
+            <span className={cx(css['t-caption'], css['c3'], css['trunc'])}>{latestRun?.sessionTitle ?? latestRun?.title[0] ?? agentName}</span>
+          </div>
+        </div>
+        <div className={css['pj-run-f']}>
+          <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => {
+            if (work.openInboxItem === undefined) openSession({ createIfMissing: false })
+            else work.openInboxItem(request)
+          }}>{t('reviewRequest')}</Button>
+        </div>
+      </section>
+    )
+  }
   return (
     <section className={css['pj-run']} data-state={active === undefined ? (latestRun?.status === 'stopped' ? 'stopped' : 'idle') : 'running'} aria-label={t('agentRun')}>
       <div className={css['pj-run-h']}>
@@ -337,7 +595,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           </span>
           <span className={cx(css['t-caption'], css['c3'], css['trunc'])}>
             {active === undefined
-              ? (latestRun?.sessionTitle ?? (pages.length > 0 ? t('runStartsPages') : t('runStartsSession')))
+              ? (latestRun?.sessionTitle ?? t('runStartsSession'))
               : (active.sessionTitle ?? active.title[0])}
           </span>
         </div>
@@ -345,29 +603,34 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
       </div>
       {active === undefined ? (
         <>
-          {readable.length > 0 && (
-            <>
-              <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canRead')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{readable.length}</span></div>
-              {readable.map(page => <button key={`r-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><kit.Badge>{t('readOnlyBadge')}</kit.Badge></button>)}
-            </>
-          )}
-          {editable.length > 0 && (
-            <>
-              <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canEdit')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{editable.length}</span></div>
-              {editable.map(page => <button key={`e-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><kit.Badge v="accent"><Pencil size={11} strokeWidth={1.75} />{t('canEdit')}</kit.Badge></button>)}
-            </>
-          )}
-          {agent?.autonomy !== 'full' && (
-            <div className={cx(css['pj-run-note'], css['t-caption'])}><ShieldAlert size={12} strokeWidth={1.75} />{t('sensitiveActionsAskYou')}</div>
+          {pages.length > 0 && (
+            <details className={css['pj-fields']}>
+              <summary><ChevronDown size={14} />{t('pageAccess')}<span className={css['grow']} />{pages.length}</summary>
+              {readable.length > 0 && (
+                <>
+                  <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canRead')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{readable.length}</span></div>
+                  {readable.map(page => <button key={`r-${page.docId}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><kit.Badge>{t('readOnlyBadge')}</kit.Badge></button>)}
+                </>
+              )}
+              {editable.length > 0 && (
+                <>
+                  <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canEdit')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{editable.length}</span></div>
+                  {editable.map(page => <button key={`e-${page.docId}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><kit.Badge v="accent"><Pencil size={12} />{t('canEdit')}</kit.Badge></button>)}
+                </>
+              )}
+              {agent?.autonomy !== 'full' && (
+                <div className={cx(css['pj-run-note'], css['t-caption'])}><ShieldAlert size={12} />{t('sensitiveActionsAskYou')}</div>
+              )}
+              {editable.length > 0 && <div className={css['pj-run-f']}><Button size="sm" variant="ghost" onClick={narrow}>{t('narrowAccess')}</Button></div>}
+            </details>
           )}
           <div className={css['pj-run-f']}>
             {canStartNewRun && (
-              <Button size="sm" variant="secondary" icon={<Play size={16} />} kbd="⌘↵" onClick={start}>{t('startRun')}</Button>
+              <Button size="sm" variant="secondary" icon={<Play size={16} />} kbd="⌘↵" onClick={() => { void start() }}>{t('startRun')}</Button>
             )}
             {canOpenSession && (
               <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</Button>
             )}
-            {editable.length > 0 && <Button size="sm" variant="ghost" onClick={narrow}>{t('narrowAccess')}</Button>}
           </div>
         </>
       ) : (
@@ -391,6 +654,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
  */
 export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number; onSeen: () => void }) {
   const t = useT(); const work = useWork(); const name = useName(); const personOf = usePersonOf()
+  const withdrawUndo = useWithdrawUndo(); const push = kit.useLabToast()
   const [entry, setEntry] = useState<ActivityEntry | null>(null)
   const dismissedIdRef = useRef<string | null>(null)
   const isSelf = (id: string | undefined): boolean => (
@@ -424,6 +688,14 @@ export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number;
     setEntry(null)
     onSeen()
   }
+  const undoChange = (): void => {
+    withdrawUndo()
+    void work.undo(entry.id).then((result) => {
+      if (!result.ok) { push({ v: 'error', title: storeResultError(result, t) }); return }
+      push({ v: 'success', title: t('undone2') })
+      acknowledge()
+    })
+  }
   return (
     <div className={css['pj-notice']} role="status">
       <Who id={entry.actor.id} size={16} />
@@ -431,7 +703,7 @@ export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number;
         <EntityRichText text={t('changeNoticeText', { who, what: entryText(t, entry) })} includeShorthand={false} />
       </span>
       <span className={css['grow']} />
-      {entry.undoable && <Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { void work.undo(entry.id); acknowledge() }}>{t('undoChange')}</Button>}
+      {entry.undoable && <Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={undoChange}>{t('undoChange')}</Button>}
       <Button size="xs" variant="ghost" onClick={acknowledge}>{t('dismiss')}</Button>
     </div>
   )
@@ -450,6 +722,16 @@ export function TaskComments({ task }: { task: Task }) {
   const [mentionDismissed, setMentionDismissed] = useState(false)
   const [now] = useState(() => Date.now())
   const items = work.comments.filter(comment => comment.on.kind === 'task' && comment.on.id === task.id)
+  // Recorded changes of this task, newest first. Comments are listed from their own records above.
+  const [events, setEvents] = useState<readonly ActivityEntry[]>([])
+  useEffect(() => {
+    let live = true
+    void work.activity({ entityKind: 'task', entityId: task.id as EntityId, limit: EVENT_LIMIT }).then((r) => {
+      if (live && r.ok) setEvents(r.value.items.filter(e => e.result === 'applied' && !e.op.startsWith('comment.')))
+    })
+    return () => { live = false }
+  }, [work, task.id])
+  const eventDay = new Intl.DateTimeFormat(work.locale, { month: 'short', day: 'numeric' })
   const mentionMatch = mentionDismissed ? null : /(?:^|\s)@([^\s@]*)$/u.exec(draft)
   const mentionQuery = mentionMatch?.[1]?.trim().toLowerCase() ?? ''
   const mentionCandidates = mentionMatch === null
@@ -476,9 +758,10 @@ export function TaskComments({ task }: { task: Task }) {
   const submit = (): void => {
     const text = draft.trim()
     if (text === '') return
-    setDraft('')
     setMentionDismissed(false)
-    void d.act(() => actions.createComment({ on: { kind: 'task', id: task.id }, text }))
+    void d.act(() => actions.createComment({ on: { kind: 'task', id: task.id }, text }), {
+      onOk: () => { setDraft('') },
+    })
   }
   return (
     <>
@@ -523,7 +806,7 @@ export function TaskComments({ task }: { task: Task }) {
                 )}
               </div>
               <kit.Menu align="end" label={t('commentActions')}
-                trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('commentActions')} onClick={onClick} />}
+                trigger={({ ref, onClick }) => <span className={css['pj-subm']}><kit.IconButton ref={ref} icon={G.more} size="xs" label={t('commentActions')} onClick={onClick} /></span>}
                 items={[
                   ...(mine ? [{ id: 'edit', label: t('edit2'), icon: Pencil, onSelect: () => { setEditing(comment.id) } }] : []),
                   { id: 'del', label: t('deleteComment'), icon: Trash2, danger: true, onSelect: () => { void d.act(() => actions.deleteComment({ id: comment.id }), { ok: t('commentDeleted') }) } },
@@ -531,7 +814,15 @@ export function TaskComments({ task }: { task: Task }) {
             </li>
           )
         })}
-        {items.length === 0 && <li className={cx(css['t-ui-reg'], css['c3'])}>{t('noCommentsYet')}</li>}
+        {events.map(e => (
+          <li key={e.id}>
+            <Who id={e.actor.id} size={20} />
+            <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+              <span className={cx(css['t-ui-reg'], css['c2'])}><b className={css['c1']} style={{ fontWeight: 500 }}>{name(personOf(e.actor.id))}</b> <EntityRichText text={entryText(t, e)} includeShorthand={false} /><span className={cx(css['c3'], css['tnum'])}> · {eventDay.format(e.at)}</span></span>
+            </div>
+          </li>
+        ))}
+        {items.length === 0 && events.length === 0 && <li className={cx(css['t-ui-reg'], css['c3'])}>{t('noCommentsYet')}</li>}
       </ol>
       <form className={css['pj-compose']} onSubmit={(e) => { e.preventDefault(); submit() }}>
         {mentionCandidates.length > 0 && (
@@ -556,6 +847,7 @@ export function TaskComments({ task }: { task: Task }) {
         <span
           style={{ flex: 1, display: 'flex' }}
           onKeyDown={(e) => {
+            if (isComposingKey(e)) return
             if (mentionCandidates.length > 0) {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
@@ -585,8 +877,10 @@ export function TaskComments({ task }: { task: Task }) {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit() }
           }}
         >
-          <QuietField
-            size="sm"
+          <QuietArea
+            rows={1}
+            maxRows={6}
+            maxLength={4000}
             value={draft}
             label={t('addComment')}
             placeholder={t('leaveACommentToMention')}
@@ -626,19 +920,116 @@ export function TaskAttachments({ task }: { task: Task }) {
   const [over, setOver] = useState(false)
   const items = work.attachments.filter(att => att.on.kind === 'task' && att.on.id === task.id)
   const ingest = (files: FileList | File[]): void => {
-    for (const file of Array.from(files)) {
+    const picked = Array.from(files)
+    for (const file of picked) {
       if (file.size > MAX_ATTACH) { setErr(`${file.name}: ${t('fileTooLarge')}`); return }
-      void d.act(() => actions.addAttachment({ on: { kind: 'task', id: task.id }, name: file.name, size: file.size }))
     }
     setErr('')
+    void (async () => {
+      for (const file of picked) {
+        const mediaType = file.type.trim() !== '' ? file.type.trim() : guessAttachmentMime(file.name)
+        let content = ''
+        if (file.size > 0) {
+          let bytes: Uint8Array
+          try {
+            bytes = await readFileBytes(file)
+          } catch (_readErr) {
+            setErr(`${file.name}: ${t('attachmentReadFailed')}`)
+            return
+          }
+          const uploaded = await work.run(
+            actions.uploadDocAsset({ name: file.name, mediaType, dataBase64: bytesToBase64(bytes) }),
+            false,
+          )
+          if (!uploaded.ok) {
+            setErr(`${file.name}: ${storeResultError(uploaded, t)}`)
+            return
+          }
+          const val = uploaded.value
+          const rec = val !== null && typeof val === 'object' && !Array.isArray(val) ? val as Record<string, unknown> : undefined
+          const uri = typeof rec?.['uri'] === 'string' && rec['uri'] !== ''
+            ? rec['uri']
+            : typeof rec?.['id'] === 'string' && rec['id'] !== ''
+              ? `orsus://doc_asset/${rec['id']}`
+              : typeof val === 'string' && val !== ''
+                ? (val.startsWith('orsus://') ? val : `orsus://doc_asset/${val}`)
+                : undefined
+          if (uri === undefined) {
+            setErr(`${file.name}: ${t('err.assetInvalid')}`)
+            return
+          }
+          content = uri
+        }
+        const added = await d.act(() => actions.addAttachment({
+          on: { kind: 'task', id: task.id },
+          name: file.name,
+          size: file.size,
+          content,
+          mediaType,
+        }))
+        if (!added.ok) {
+          setErr(`${file.name}: ${storeResultError(added, t)}`)
+          return
+        }
+      }
+    })()
   }
   const addLink = (): void => {
     const clean = (linkDraft ?? '').trim()
     if (clean === '') { setLinkDraft(null); return }
     if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(clean)) { setErr(t('invalidLink')); return }
-    setLinkDraft(null); setErr('')
-    void d.act(() => actions.addAttachment({ on: { kind: 'task', id: task.id }, name: clean, size: 0 }))
+    setErr('')
+    void d.act(() => actions.addAttachment({ on: { kind: 'task', id: task.id }, name: clean, size: 0 })).then((res) => {
+      if (res.ok) setLinkDraft(null)
+      else setErr(storeResultError(res, t))
+    })
   }
+  const downloadAttachment = async (att: Attachment): Promise<void> => {
+    if (att.content === undefined) {
+      setErr(`${att.name}: ${t('attachmentDownloadFailed')}`)
+      return
+    }
+    setErr('')
+    const fallbackMime = att.mediaType ?? guessAttachmentMime(att.name)
+    if (DOC_ASSET_URI_RE.test(att.content.trim())) {
+      const fetched = await work.run(actions.getDocAsset({ id: att.content.trim() }), false)
+      if (!fetched.ok) {
+        setErr(`${att.name}: ${storeResultError(fetched, t)}`)
+        return
+      }
+      const rec = fetched.value !== null && typeof fetched.value === 'object' && !Array.isArray(fetched.value)
+        ? fetched.value as Record<string, unknown>
+        : undefined
+      const b64 = typeof rec?.['dataBase64'] === 'string' ? rec['dataBase64'] : undefined
+      const mime = typeof rec?.['mediaType'] === 'string' && rec['mediaType'] !== '' ? rec['mediaType'] : fallbackMime
+      if (b64 === undefined) {
+        setErr(`${att.name}: ${t('attachmentDownloadFailed')}`)
+        return
+      }
+      let bytes: Uint8Array
+      try {
+        bytes = base64ToBytes(b64)
+      } catch (_decodeErr) {
+        setErr(`${att.name}: ${t('attachmentDownloadFailed')}`)
+        return
+      }
+      if (!triggerAttachmentDownload(att.name, bytes, mime)) {
+        setErr(`${att.name}: ${t('attachmentDownloadFailed')}`)
+      }
+      return
+    }
+    if (!triggerAttachmentDownload(att.name, att.content, fallbackMime)) {
+      setErr(`${att.name}: ${t('attachmentDownloadFailed')}`)
+    }
+  }
+  const addMenu = work.readOnly ? null : (
+    <kit.Menu align="end" label={t('addAttachment')}
+      trigger={({ ref, onClick }) => <Button ref={ref} variant="ghost" size="xs" onClick={onClick}><kit.I icon={Plus} size={12} />{t('add')}</Button>}
+      items={[
+        { id: 'file', label: t('uploadFile'), icon: Paperclip, onSelect: () => { fileInput.current?.click() } },
+        { id: 'link', label: t('addLink'), icon: Link2, onSelect: () => { setLinkDraft('') } },
+      ]} />
+  )
   return (
     <div
       className={css['pj-att']}
@@ -648,19 +1039,17 @@ export function TaskAttachments({ task }: { task: Task }) {
       onDrop={(e) => { e.preventDefault(); setOver(false); ingest(e.dataTransfer.files) }}
     >
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
-        <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('attachments')}{items.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{items.length}</span>}</h3>
-        <kit.Menu align="end" label={t('addAttachment')}
-          trigger={({ ref, onClick }) => <button ref={ref} type="button" className={css['pj-plain']} aria-label={t('addAttachment')} onClick={onClick}><Plus size={12} />{t('add')}</button>}
-          items={[
-            { id: 'file', label: t('uploadFile'), icon: Paperclip, onSelect: () => { fileInput.current?.click() } },
-            { id: 'link', label: t('addLink'), icon: Link2, onSelect: () => { setLinkDraft('') } },
-          ]} />
+        <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>
+          {t('attachments')}
+          {items.length > 0 && <span className={css['c3']} style={{ marginLeft: 8, fontWeight: 400 }}>{items.length}</span>}
+        </h3>
+        {(items.length > 0 || linkDraft !== null) && addMenu}
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files !== null) ingest(e.target.files); e.target.value = '' }} />
       </div>
       {linkDraft !== null && (
         <div className={css['pj-subrow']}>
           <Link2 size={14} />
-          <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addLink() } else if (e.key === 'Escape') { e.stopPropagation(); setLinkDraft(null); setErr('') } }}>
+          <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (isComposingKey(e)) return; if (e.key === 'Enter') { e.preventDefault(); addLink() } else if (e.key === 'Escape') { e.stopPropagation(); setLinkDraft(null); setErr('') } }}>
             <QuietField autoFocus size="sm" value={linkDraft} label={t('link')} placeholder={t('linkPlaceholder')} onChange={(v) => { setLinkDraft(v); setErr('') }} />
           </span>
           <Button size="xs" variant="secondary" onClick={addLink}>{t('add')}</Button>
@@ -669,19 +1058,63 @@ export function TaskAttachments({ task }: { task: Task }) {
       {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{err}</p>}
       {items.map((att) => {
         const link = isLink(att.name)
+        const canDownload = !link && att.content !== undefined
         const Icon = link ? Link2 : /\.(png|jpe?g|gif|webp|svg)$/i.test(att.name) ? ImageIcon : FileText
         const uploader = name(personOf(att.by))
         return (
           <div key={att.id} className={css['pj-subrow']}>
             <Icon size={14} />
-            <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} title={att.name}>{link ? att.name.replace(/^https?:\/\//i, '') : att.name}</span>
+            {link ? (
+              <a
+                href={att.name}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}
+                title={att.name}
+              >
+                {att.name.replace(/^https?:\/\//i, '')}
+              </a>
+            ) : canDownload ? (
+              <button
+                type="button"
+                className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}
+                style={{ border: 'none', background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', font: 'inherit' }}
+                title={att.name}
+                onClick={() => { void downloadAttachment(att) }}
+              >
+                {att.name}
+              </button>
+            ) : (
+              <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} title={att.name}>{att.name}</span>
+            )}
             <span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{link ? t('link') : kb(att.size)}</span>
             <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])} title={uploader}><Who id={att.by} size={14} /></span>
+            {link && (
+              <kit.IconButton
+                icon={ArrowUpRight}
+                size="xs"
+                label={`${t('openAttachment')} ${att.name}`}
+                onClick={() => { window.open(att.name, '_blank', 'noopener,noreferrer') }}
+              />
+            )}
+            {canDownload && (
+              <kit.IconButton
+                icon={Download}
+                size="xs"
+                label={`${t('downloadAttachment')} ${att.name}`}
+                onClick={() => { void downloadAttachment(att) }}
+              />
+            )}
             <kit.IconButton icon={G.x} size="xs" label={`${t('removeAttachment')} ${att.name}`} onClick={() => { void d.act(() => actions.deleteAttachment({ id: att.id }), { ok: t('removedAttachment', { p1: att.name }) }) }} />
           </div>
         )
       })}
-      {items.length === 0 && linkDraft === null && <p className={cx(css['t-ui-reg'], css['c3'])}>{over ? t('dropToUpload') : t('dropOrAddFiles')}</p>}
+      {items.length === 0 && linkDraft === null && (
+        <div className={css['pj-emptyLine']}>
+          <p className={cx(css['t-ui-reg'], css['c3'])}>{over ? t('dropToUpload') : t('dropOrAddFiles')}</p>
+          {addMenu}
+        </div>
+      )}
     </div>
   )
 }

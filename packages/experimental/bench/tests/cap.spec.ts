@@ -54,7 +54,7 @@ describe('export', () => {
     await h.ctx.bench.run({ suite: 'two-task' })
     await h.ctx.bench.run({ suite: 'two-task', model: 'other-model', packVersion: 'pack-2' })
     const all = h.ctx.bench.export()
-    expect(all).toMatchObject({ format: 'dsh-bench-export', version: 1, exportedAt: h.clock.now().getTime() })
+    expect(all).toMatchObject({ format: 'orsus-bench-export', version: 1, exportedAt: h.clock.now().getTime() })
     expect(all.runs.map(entry => entry.run.id)).toEqual(['bench-run-1', 'bench-run-2'])
     expect(all.runs[0]?.results.map(result => result.taskId)).toEqual(['task-a', 'task-b'])
     expect(JSON.parse(JSON.stringify(all))).toEqual(all)

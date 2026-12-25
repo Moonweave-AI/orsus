@@ -36,7 +36,7 @@ interface AssembledBootOptions {
 interface ClientPackageManifest {
   name?: string
   exports?: Record<string, string | { default?: string }>
-  dsh?: {
+  orsus?: {
     client?: {
       platform?: string
       inject?: string[]
@@ -72,7 +72,7 @@ function resolveClientExport(packagePath: string, pkg: ClientPackageManifest): s
   const declared = pkg.exports?.['./client']
   const relative = typeof declared === 'string' ? declared : declared?.default
   if (relative === undefined) {
-    throw new Error(`assembled boot: ${pkg.name ?? packagePath} declares dsh.client without a ./client export`)
+    throw new Error(`assembled boot: ${pkg.name ?? packagePath} declares orsus.client without a ./client export`)
   }
   return resolve(dirname(packagePath), relative)
 }
@@ -81,14 +81,13 @@ function resolveClientExport(packagePath: string, pkg: ClientPackageManifest): s
 const comboReference = (ids: readonly string[], rev: string): string =>
   `plugins/??${ids.map(id => `${id}/client.js`).join(',')}&rev=${rev}`
 
-/** Derive the assembled browser graph from the same bundle patches and package declarations as `dsh web`. */
+/** Derive the assembled browser graph from the same bundle patches and package declarations as `orsus web`. */
 function loadAssembledPlugins(): readonly AssembledPlugin[] {
   const entries = appBoot.composeEntries(BUNDLE_LAYERS.map((layer) => {
     const manifest = JSON.parse(readFileSync(layer.manifest, 'utf8')) as {
       orsus?: { bundle: { patch: string | string[] } }
-      dsh?: { bundle: { patch: string | string[] } }
     }
-    const declared = (manifest.orsus ?? manifest.dsh)!.bundle
+    const declared = manifest.orsus!.bundle
     return appBoot.bundlePatchPaths(layer.dir, declared).flatMap(patch => appBoot.loadOverlayPatches('assembled boot', patch))
   }))
   const plugins = new Map<string, AssembledPlugin>()
@@ -97,7 +96,7 @@ function loadAssembledPlugins(): readonly AssembledPlugin[] {
     const packagePath = resolvePackageManifest(entry.name)
     if (packagePath === undefined) continue
     const pkg = JSON.parse(readFileSync(packagePath, 'utf8')) as ClientPackageManifest
-    const declaration = pkg.dsh?.client
+    const declaration = pkg.orsus?.client
     if (declaration?.platform !== 'web') continue
     if (pkg.name !== entry.name) {
       throw new Error(`assembled boot: ${entry.name} resolved package ${pkg.name ?? '<unnamed>'}`)
@@ -152,12 +151,27 @@ function bootGraph(plugins: readonly AssembledPlugin[]): WebBootGraph {
   }
 }
 
+/** A package's own split chunk, read from beside its built entry as the Host route serves it. */
+function packageChunk(url: string): string | undefined {
+  const match = /^plugins\/(.+)\/(client\.[^/?]+\.js)\?rev=fx$/.exec(url)
+  const [, id, file] = match ?? []
+  const plugin = PLUGINS.find(candidate => candidate.id === id)
+  return plugin === undefined || file === undefined ? undefined : readFileSync(join(dirname(plugin.bundlePath), file), 'utf8')
+}
+
 /** Build single-resource and startup combo script bodies for one fixture composition. */
 function bundleTable(graph: WebBootGraph, plugins: readonly AssembledPlugin[]): Map<string, string> {
   const bundles = new Map(plugins.map(plugin => [
     plugin.url,
     readFileSync(plugin.bundlePath, 'utf8'),
   ]))
+  // Lazily imported parts of a package lie beside its entry and are requested by file name.
+  for (const plugin of plugins) {
+    const directory = dirname(plugin.bundlePath)
+    for (const chunk of globSync('client.*.js', { cwd: directory })) {
+      bundles.set(`plugins/${plugin.id}/${chunk}?rev=${plugin.rev}`, readFileSync(join(directory, chunk), 'utf8'))
+    }
+  }
   for (const batch of graph.batches) {
     bundles.set(batch.url, batch.entries.map((id) => {
       const plugin = plugins.find(candidate => candidate.id === id)
@@ -294,7 +308,7 @@ export function mountAssembledApp(options: AssembledBootOptions = {}): Assembled
   act(() => {
     const entry = new AppWebEntry(root, {
       loadBundle: async (url) => {
-        const code = bundles.get(url)
+        const code = bundles.get(url) ?? packageChunk(url)
         if (code === undefined) throw new Error(`missing built bundle ${url}`)
         ;(0, eval)(code)
       },
@@ -311,8 +325,8 @@ export function mountAssembledApp(options: AssembledBootOptions = {}): Assembled
  * @returns composer inside the Session named by this creation's reply.
  */
 export async function createAssembledSessionComposer(remote: AssembledRemote): Promise<HTMLElement> {
-  const tree = await screen.findByRole('tree', { name: 'Work sessions' }, { timeout: 10_000 })
-  const start = tree.querySelector<HTMLButtonElement>('button[aria-label="New session in fixture"]')
+  const tree = await screen.findByRole('group', { name: 'Work sessions' }, { timeout: 10_000 })
+  const start = tree.querySelector<HTMLButtonElement>('button[aria-label="New session · fixture"]')
   if (start === null) throw new Error('fixture Workspace new-session action missing')
   const previousCalls = remote.mock.log.calls('session/create').length
   fireEvent.click(start)

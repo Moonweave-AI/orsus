@@ -1,4 +1,4 @@
-/** Shared authorized logical-space and content application operations. @module dsh-workspace-tools/content */
+/** Shared authorized logical-space and content application operations. @module orsus-workspace-tools/content */
 
 import { createHash, randomUUID } from 'node:crypto'
 import SpaceRegistry, { pageMutationRevision, SpaceStateError } from '@moonweaveai/orsus-space'

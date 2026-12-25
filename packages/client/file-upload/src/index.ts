@@ -57,7 +57,8 @@ export class FileUploads extends TypertRemoteService {
   static inject = ['agents', 'attachments', 'commands', 'connection', 'sessions']
 
   private readonly stagedFiles = new WeakMap<Session, Map<FileUploadReceiptId, StagedFileUpload>>()
-  private agentResolver: AgentResolver | undefined
+  /** Held in an object: a function read from a service field is wrapped on every read and never equals itself. */
+  private agentResolver: { readonly resolve: AgentResolver } | undefined
 
   /** @param ctx - Host context carrying Agent, attachment, command, and Connection services. */
   constructor(ctx: Context) {
@@ -88,9 +89,10 @@ export class FileUploads extends TypertRemoteService {
    */
   registerAgentResolver(resolve: AgentResolver): () => void {
     if (this.agentResolver !== undefined) throw new Error('file-upload: Agent resolver is already registered')
-    this.agentResolver = resolve
+    const registration = { resolve }
+    this.agentResolver = registration
     return () => {
-      if (this.agentResolver === resolve) this.agentResolver = undefined
+      if (this.agentResolver === registration) this.agentResolver = undefined
     }
   }
 
@@ -217,7 +219,7 @@ export class FileUploads extends TypertRemoteService {
     if (resolver === undefined) {
       throw new RemoteError('session/not-found', `session "${sessionId}" is not attached`, { sessionId })
     }
-    return resolver(sessionId)
+    return resolver.resolve(sessionId)
   }
 
   private assertOrdinaryAgent(agent: Agent): void {

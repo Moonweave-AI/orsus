@@ -13,7 +13,7 @@ afterEach(async () => {
 })
 
 async function scratch(files: Record<string, string>): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'dsh-bench-scenarios-'))
+  const directory = await mkdtemp(join(tmpdir(), 'orsus-bench-scenarios-'))
   created.push(directory)
   for (const [name, text] of Object.entries(files)) await writeFile(join(directory, name), text)
   return directory
@@ -86,7 +86,7 @@ describe('loadScenarios', () => {
 
   it('refuses a directory without scenario files or that does not exist', async () => {
     expect(await code(await scratch({ 'notes.txt': 'x' }))).toMatchObject({ code: 'BENCH_DATASET_INVALID' })
-    expect(await code(join(tmpdir(), 'dsh-bench-missing-directory'))).toBeInstanceOf(BenchError)
+    expect(await code(join(tmpdir(), 'orsus-bench-missing-directory'))).toBeInstanceOf(BenchError)
   })
 
   it('refuses invalid JSON and names the file without the directory', async () => {

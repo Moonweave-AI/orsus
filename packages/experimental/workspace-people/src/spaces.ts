@@ -117,6 +117,7 @@ function registerSpaceActions(env: PeopleEnv, initial: Autonomy): Array<() => vo
       },
     }),
     workspace.registerAction('renameSpace', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
       summary: 'Rename an existing Space.',
       input: renameSpaceInput,
@@ -135,6 +136,7 @@ function registerSpaceActions(env: PeopleEnv, initial: Autonomy): Array<() => vo
       },
     }),
     workspace.registerAction('deleteSpace', {
+      managerDecides: true,
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
       summary: 'Move a Space to trash.',
       input: spaceRefInput,
@@ -158,6 +160,7 @@ function registerSpaceActions(env: PeopleEnv, initial: Autonomy): Array<() => vo
       },
     }),
     workspace.registerAction('restoreSpace', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: SPACE_KIND,
       summary: 'Restore a trashed Space.',
       input: spaceRefInput,

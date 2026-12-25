@@ -1,4 +1,4 @@
-/** Stable guidance owned by the native space capability group. @module dsh-workspace-tools/workflow */
+/** Stable guidance owned by the native space capability group. @module orsus-workspace-tools/workflow */
 
 /** Model instructions admitted through the exact Agent's system prompt and recorded by normal prompt assembly. */
 export const nativeWorkflow = `Orsus projects, plans, tasks, and personnel

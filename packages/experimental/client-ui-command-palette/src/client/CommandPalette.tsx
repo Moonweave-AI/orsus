@@ -4,19 +4,10 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import {
-  IconAgentPresetOutlineRegular,
-  IconClockOutlineRegular,
-  IconCloseOutlineRegular,
-  IconDeliverDocRegular,
-  IconLightOutlineRegular,
-  IconNewChatOutlineRegular,
-  IconPanelLeftOutlineRegular,
-  IconPlusOutlineRegular,
-  IconProjectAddOutlineRegular,
-  IconSearchOutlineRegular,
-  IconSlidersTwoOutlineRegular,
-  IconEnhanceOutlineRegular,
-  EmptyState, Modal, MenuSurface, Toast, kit, Button,
+  IconAgentPresetOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular, IconDeliverDocRegular,
+  IconLightOutlineRegular, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular, IconPlusOutlineRegular,
+  IconProjectAddOutlineRegular, IconSearchOutlineRegular, IconPersonalizationOutlineRegular,
+  IconEnhanceOutlineRegular, EmptyState, Modal, MenuSurface, Toast, kit, Button, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { parseQuery } from './filter.ts'
@@ -42,7 +33,7 @@ function SectionIcon({ section, size }: { readonly section: PaletteSection; read
     case 'navigate': return <IconDeliverDocRegular size={size} />
     case 'create': return <IconPlusOutlineRegular size={size} />
     case 'search': return <IconSearchOutlineRegular size={size} />
-    case 'commands': return <IconSlidersTwoOutlineRegular size={size} />
+    case 'commands': return <IconPersonalizationOutlineRegular size={size} />
   }
 }
 
@@ -93,7 +84,7 @@ export function CommandPalette({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.nativeEvent.isComposing) return
+    if (isComposingKey(event)) return
     if (event.key === 'Escape' && mode?.prefix === '@' && inputValue !== '') {
       event.preventDefault()
       setQuery('@')
@@ -199,13 +190,13 @@ export function CommandPalette({
                   <div className={css.empty} role="status">
                     <EmptyState
                       compact
-                      icon={<IconSearchOutlineRegular size={20} />}
+                      illustration="search-none"
                       title={state.searching ? t('searching') : t('empty.title')}
                       body={state.searching ? undefined : t('empty.description')}
                       action={!state.searching && state.canAsk && parsed.text !== ''
-                        ? <Button size="xs" variant="primary" onClick={() => { setQuery(`@${parsed.text}`); input.current?.focus() }}>{t('ask.fallback', { query: parsed.text })}</Button>
+                        ? <Button size="md" variant="primary" onClick={() => { setQuery(`@${parsed.text}`); input.current?.focus() }}>{t('ask.fallback', { query: parsed.text })}</Button>
                         : !state.searching && (state.query !== '' || state.filter !== 'all')
-                          ? <Button size="xs" variant="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</Button>
+                          ? <Button size="md" variant="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</Button>
                           : undefined}
                     />
                   </div>
@@ -244,21 +235,15 @@ export function CommandPalette({
                   </Fragment>
                 ))}
               {shouldTruncate && (
-                <button type="button" className={css.showAll} onClick={() => { setShowAll(true); input.current?.focus() }}>
+                <Button size="sm" variant="ghost" className={css.showAll} onClick={() => { setShowAll(true); input.current?.focus() }}>
                   {t('results.showAll', { count: String(rows.length) })}
-                </button>
+                </Button>
               )}
               {state.searching && rows.length > 0 && <div className={css.sectionHeading} role="status">{t('searching')}</div>}
             </MenuSurface>
           </div>
         </>
       )}
-      <div className={css.footer} aria-hidden="true">
-        <span className={css.hint}><kbd className={css.keyCap}>↑↓</kbd>{t('hint.navigate')}</span>
-        <span className={css.hint}><kbd className={css.keyCap}>↵</kbd>{t('hint.select')}</span>
-        <span className={css.hint}><kbd className={css.keyCap}>{t('key.tab')}</kbd>{t('hint.filter')}</span>
-        <span className={css.hint}><kbd className={css.keyCap}>{t('key.esc')}</kbd>{t('hint.close')}</span>
-      </div>
     </Modal>
   )
   return <>

@@ -16,7 +16,7 @@ const CLIENT_BUILD_ENV_PREFIX = 'ORSUS_CLIENT_'
 /** Non-public selector used by build orchestration to request a named client profile. */
 export const CLIENT_BUILD_PROFILE_SELECTOR = 'ORSUS_BUILD_CLIENT_PROFILE'
 
-/** Public client environment required by official DSH artifacts. */
+/** Public client environment required by official Orsus artifacts. */
 const OFFICIAL_CLIENT_BUILD_ENVIRONMENT = {
   ORSUS_CLIENT_BUILD_PROFILE: 'official',
   ORSUS_CLIENT_TITLE: 'Orsus',

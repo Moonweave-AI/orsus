@@ -6,8 +6,11 @@ import { useLabT } from './copy.ts'
 import { Check as CheckMark } from '../Switch.tsx'
 import css from '../kit.module.css'
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as RKE, type ReactNode } from 'react'
-import { AlertTriangle, Check, Info, ChevronDown, ChevronRight, ChevronUp, Copy, Plus, X, XCircle, Circle } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Plus, X, CircleX, Circle, Ellipsis, PanelRightClose, Pin } from 'lucide-react'
 import { usePageFullWidth } from './Layout.tsx'
+import { Menu, type MenuEntry } from './Menus.tsx'
+import { usePanelDock } from './Overlay.tsx'
+import { keyHint } from '../../ShortcutKeys.tsx'
 
 /* ---------- Page frames ---------- */
 /**
@@ -37,16 +40,31 @@ export function RailHeader({ title, count, actions }: { title: string; count?: n
 }
 
 /* ---------- Peek frame ---------- */
-/** Standard peek chrome: prev/next left; actions, copy link, close right. `variant="panel"` omits prev/next (details and session panels). Optional `footer` renders outside the scrollable body, pinned flush to the bottom. */
-export function PeekFrame({ title, variant = 'item', onClose, onPrev, onNext, onCopy, actions, footer, children }: { title?: string | undefined; variant?: 'item' | 'panel' | undefined; onClose?: (() => void) | undefined; onPrev?: (() => void) | undefined; onNext?: (() => void) | undefined; onCopy?: (() => void) | undefined; actions?: ReactNode | undefined; footer?: ReactNode | undefined; children: ReactNode }) {
+/**
+ * Standard peek chrome: the title, then previous/next, actions, the options menu and close. Controls without a handler
+ * are left out, and `variant="panel"` always omits previous/next (details and session panels). Inside a dockable panel the options menu offers float/pin; it then holds copy link and `items`.
+ * Optional `footer` renders outside the scrollable body, pinned flush to the bottom.
+ */
+export function PeekFrame({ title, variant = 'item', onClose, onPrev, onNext, onCopy, actions, items = [], footer, children }: { title?: string | undefined; variant?: 'item' | 'panel' | undefined; onClose?: (() => void) | undefined; onPrev?: (() => void) | undefined; onNext?: (() => void) | undefined; onCopy?: (() => void) | undefined; actions?: ReactNode | undefined; items?: MenuEntry[] | undefined; footer?: ReactNode | undefined; children: ReactNode }) {
   const t = useLabT()
+  const dock = usePanelDock()
+  const options: MenuEntry[] = []
+  if (dock !== null) options.push({ id: 'dock', icon: dock.docked ? PanelRightClose : Pin, label: t(dock.docked ? 'floatOverPage' : 'pinPanel'), onSelect: dock.toggle })
+  if (onCopy !== undefined) options.push({ id: 'copy', icon: Copy, label: t('copyLink'), onSelect: onCopy })
+  if (options.length > 0 && items.length > 0) options.push({ type: 'sep' })
+  options.push(...items)
   return (
     <div className={css.peek}>
       <div className={css.peekH}>
-        {variant === 'item' ? <><IconButton icon={ChevronUp} label={t('previous')} kbd="K" size="xs" onClick={onPrev} /><IconButton icon={ChevronDown} label={t('next')} kbd="J" size="xs" onClick={onNext} /></> : <span className={cx(css.tUi, css.c1)}>{title}</span>}
-        <span className={css.grow} />{actions}
-        {onCopy && <IconButton icon={Copy} label={t('copyLink')} size="xs" align="end" onClick={onCopy} />}
-        <IconButton icon={X} label={t('close')} kbd="Esc" size="xs" align="end" onClick={onClose} />
+        <span className={cx(css.grow, css.trunc)}>{title ?? t('details')}</span>
+        {variant === 'item' && onPrev !== undefined && <IconButton icon={ChevronUp} label={t('previous')} kbd="K" onClick={onPrev} />}
+        {variant === 'item' && onNext !== undefined && <IconButton icon={ChevronDown} label={t('next')} kbd="J" onClick={onNext} />}
+        {actions}
+        {options.length > 0 && (
+          <Menu align="end" width={212} label={t('detailOptions')} items={options}
+            trigger={({ open, ...button }) => <IconButton {...button} icon={Ellipsis} label={t('detailOptions')} pressed={open} align="end" />} />
+        )}
+        {onClose !== undefined && <IconButton icon={X} label={t('close')} kbd="Esc" align="end" onClick={onClose} />}
       </div>
       <div className={css.peekB}>{children}</div>
       {footer != null && <div className={css.peekF}>{footer}</div>}
@@ -56,23 +74,9 @@ export function PeekFrame({ title, variant = 'item', onClose, onPrev, onNext, on
 
 /* ---------- Rows and properties ---------- */
 /** Peek property list: 96px label column, 32px rows. */
-export const PropertyGrid = ({ children }: { children: ReactNode }) => <div className={css.props}>{children}</div>
+export const PropertyGrid = ({ children, flush }: { children: ReactNode; /** Leaves the space around the grid to its container. */ flush?: boolean }) =>
+  <div className={flush === true ? `${css.props} ${css.propsFlush}` : css.props}>{children}</div>
 export const PropertyRow = ({ label, children, onClick }: { label: string; children: ReactNode; onClick?: (() => void) | undefined }) => <><span className={css.k}>{label}</span>{onClick ? <button type="button" className={css.v} onClick={onClick}>{children}</button> : <span className={css.v}>{children}</span>}</>
-
-/** Settings row. `inline`: label and description left, control right. `stacked`: label above, control full width. `saved` shows a quiet "Saved" after a change. */
-export function SettingRow({ label, desc, layout = 'inline', control, error, saved, htmlFor, leading, dimmed, reason, reasonTone = 'neutral', onClick, selected }: { reasonTone?: 'neutral' | 'warning' | 'danger' | undefined; label: ReactNode; desc?: ReactNode | undefined; layout?: 'inline' | 'stacked' | undefined; control?: ReactNode | undefined; error?: string | undefined; saved?: boolean | undefined; htmlFor?: string | undefined; leading?: ReactNode | undefined; dimmed?: boolean | undefined; reason?: ReactNode | undefined; onClick?: (() => void) | undefined; selected?: boolean | undefined }) {
-  const t = useLabT()
-  const key = (e: RKE) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onClick?.() } }
-  return (
-    <div className={css.srow} data-layout={layout} data-dim={dimmed || undefined} data-click={onClick ? true : undefined} data-s={selected ? 'selected' : undefined} data-lead={leading ? true : undefined}
-      {...(onClick ? { role: 'button', tabIndex: 0, onClick: (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest('button,input,select,[role="switch"],[role="combobox"],a')) onClick() }, onKeyDown: key } : {})}>
-      {leading && <span className={css.srowLead}>{leading}</span>}
-      <div className={css.srowL}><label htmlFor={htmlFor} className={cx(css.tUi, css.c1)}>{label}</label>{desc && <div className={cx(css.tCaption, css.c3)}>{desc}</div>}{reason && <div className={cx(css.tCaption, css.srowReason)} data-tone={reasonTone}>{reasonTone === 'danger' ? <XCircle size={12} /> : reasonTone === 'warning' ? <AlertTriangle size={12} /> : <Info size={12} />}{reason}</div>}</div>
-      {control != null && <div className={css.srowC}>{control}{saved && <span className={cx(css.saved, css.tCaption)}><Check size={12} />{t('saved')}</span>}</div>}
-      {error && <div className={cx(css.hint, css.srowE)} data-e="true"><XCircle size={12} />{error}</div>}
-    </div>
-  )
-}
 
 /** Row with slots. Rows are `div role=listitem` so `actions` may hold buttons; Enter/Space activates. `check` adds a hover-select checkbox that replaces the `leading` art on row hover (always visible once any row is checked); `badges` are trailing chips before the meta text. */
 export function ListRow({ leading, title, subtitle, meta, badges, trailing, actions, selected, unread, dense, active, onClick, disabled, check }: { badges?: ReactNode | undefined; check?: { checked: boolean; anyChecked?: boolean | undefined; onChange: () => void; label?: string | undefined } | undefined; leading?: ReactNode | undefined; title: ReactNode; subtitle?: ReactNode | undefined; meta?: ReactNode | undefined; trailing?: ReactNode | undefined; actions?: ReactNode | undefined; selected?: boolean | undefined; unread?: boolean | undefined; dense?: boolean | undefined; active?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean | undefined }) {
@@ -104,7 +108,7 @@ export function Disclosure({ summary, count, defaultOpen = false, children }: { 
 
 /** Status text with an icon: always on, unset, failed, ok. Not a button unless onClick is given. */
 export function StatusChip({ tone = 'neutral', icon, children, onClick }: { tone?: 'neutral' | 'on' | 'warning' | 'danger' | 'ok' | 'unset' | undefined; icon?: LabIcon | undefined; children: ReactNode; onClick?: (() => void) | undefined }) {
-  const Ic = icon ?? (tone === 'on' || tone === 'ok' ? Check : tone === 'danger' ? XCircle : tone === 'unset' ? Plus : Circle)
+  const Ic = icon ?? (tone === 'on' || tone === 'ok' ? Check : tone === 'danger' ? CircleX : tone === 'unset' ? Plus : Circle)
   const El = onClick ? 'button' : 'span'
   return <El className={css.schip} data-tone={tone} onClick={onClick} {...(onClick ? { type: 'button' } : {})}><Ic size={12} strokeWidth={1.75} />{children}</El>
 }
@@ -112,7 +116,7 @@ export function StatusChip({ tone = 'neutral', icon, children, onClick }: { tone
 /** Footer hint bar. Esc may only be listed for non-destructive meanings (close, clear); a destructive hint with Esc is dropped and logged. */
 export function KeyHintBar({ hints }: { hints: { keys: string[]; label: string; destructive?: boolean | undefined }[] }) {
   const ok = hints.filter((h) => { if (h.destructive && h.keys.includes('Esc')) { console.error('KeyHintBar: Esc must not carry a destructive action:', h.label); return false } return true })
-  return <div className={css.hintbar}>{ok.map(h => <span key={h.label}>{h.keys.map(k => <span className={css.kbd} key={k}>{k}</span>)}{h.label}</span>)}</div>
+  return <div className={css.hintbar}>{ok.map(h => <span key={h.label}>{h.keys.map(k => <span className={css.kbd} key={k}>{keyHint(k)}</span>)}{h.label}</span>)}</div>
 }
 
 /* ---------- Keyboard list ---------- */

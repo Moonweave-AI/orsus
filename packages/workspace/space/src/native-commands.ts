@@ -1,4 +1,4 @@
-/** Durable result receipts for explicitly authorized native application commands. @module dsh-space/native-commands */
+/** Durable result receipts for explicitly authorized native application commands. @module orsus-space/native-commands */
 
 import { createHash } from 'node:crypto'
 import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'

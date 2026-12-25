@@ -18,9 +18,7 @@ describe('createLayoutStore', () => {
         narrowExpanded: false,
         rightbar: null,
         rightbarShown: false,
-        rightbarTrack: false,
-        rightbarFullscreen: false,
-        rightbarInstant: false,
+        rightbarWide: false,
       },
     })
   })
@@ -30,7 +28,7 @@ describe('createLayoutStore', () => {
     const a = createLayoutStore().create()
     const b = createLayoutStore().create()
     a.actions.setSidebar(400)
-    a.actions.openRightbar(true, false)
+    a.actions.openRightbar(false)
     expect(b.store.getSnapshot().layoutInfo.sidebar).toBe(284)
     expect(b.store.getSnapshot().layoutInfo.rightbar).toBeNull()
     expect(write).not.toHaveBeenCalled()
@@ -84,7 +82,7 @@ describe('main panel selection', () => {
   it('changes only panelInfo when switching panels and returning to the Conversation', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setSidebar(400)
-    actions.openRightbar(true, true)
+    actions.openRightbar(true)
     actions.closeRightbar()
     const layoutInfo = store.getSnapshot().layoutInfo
     for (const activePanelId of [panelA, panelB, null]) {
@@ -133,14 +131,14 @@ describe('main panel selection', () => {
     'preserves panelInfo identity when %s changes layoutInfo', (action) => {
       const { store, actions } = createLayoutStore().create()
       actions.selectPanel(panelA)
-      if (action === 'closeRightbar') actions.openRightbar(true, true)
+      if (action === 'closeRightbar') actions.openRightbar(true)
       const previous = store.getSnapshot()
       switch (action) {
         case 'setSidebar': actions.setSidebar(400); break
         case 'toggleSidebar': actions.toggleSidebar(); break
         case 'setViewportWidth': actions.setViewportWidth(980); break
         case 'setRightbar': actions.setRightbar(500); break
-        case 'openRightbar': actions.openRightbar(true, true); break
+        case 'openRightbar': actions.openRightbar(true); break
         case 'closeRightbar': actions.closeRightbar(); break
       }
       expect(store.getSnapshot().panelInfo).toBe(previous.panelInfo)
@@ -150,153 +148,71 @@ describe('main panel selection', () => {
 })
 
 describe('right panel', () => {
-  it('keeps the dock width unset while opening, resizing and reopening', () => {
+  it('keeps the width unset while opening, expanding, resizing and reopening', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setViewportWidth(1000)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
-    actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
+    actions.openRightbar(false)
     actions.setViewportWidth(2000)
-    actions.openRightbar(true, true)
+    actions.openRightbar(true)
     expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
     actions.closeRightbar()
-    actions.openRightbar(true, false)
+    actions.openRightbar(false)
     expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
   })
 
-  it('keeps track and fullscreen reports independent and clears both on close', () => {
+  it('records the expanded state while the panel shows and clears it on close', () => {
     const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: true, rightbarTrack: true, rightbarFullscreen: false })
-    actions.openRightbar(true, true)
-    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: true, rightbarTrack: true, rightbarFullscreen: true })
-    actions.openRightbar(false, true)
-    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: true, rightbarTrack: false, rightbarFullscreen: true })
+    actions.openRightbar(false)
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: true, rightbarWide: false })
+    actions.openRightbar(true)
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: true, rightbarWide: true })
     actions.closeRightbar()
-    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: false, rightbarTrack: false, rightbarFullscreen: false })
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: false, rightbarWide: false })
   })
 
-  it('keeps dragged px preferences across resize, close, and reopen', () => {
+  it('keeps the dragged width across resize, close, and reopen', () => {
     const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(true, false)
-    actions.setRightbar(1100)
+    actions.openRightbar(false)
+    actions.setRightbar(700)
     actions.setViewportWidth(800)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(1100)
-    actions.closeRightbar()
-    actions.openRightbar(false, true)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(1100)
-  })
-
-  it('clamps drag preferences to 300px and 70% of the current frame', () => {
-    const { store, actions } = createLayoutStore().create()
-    actions.setViewportWidth(1600)
-    actions.setRightbar(9999)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(1120)
-    actions.setViewportWidth(1000)
-    actions.setRightbar(9999)
     expect(store.getSnapshot().layoutInfo.rightbar).toBe(700)
-    actions.setRightbar(1)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(300)
+    actions.closeRightbar()
+    actions.openRightbar(true)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(700)
   })
 
-  it('keeps the responsive default unset when first opened fullscreen on a phone', () => {
+  it('clamps the dragged width to 320-720px', () => {
     const { store, actions } = createLayoutStore().create()
-    actions.setViewportWidth(320)
-    actions.openRightbar(false, true)
+    actions.setRightbar(9999)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(720)
+    actions.setRightbar(1)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBe(320)
+    actions.setRightbar(null)
     expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
   })
 
-  it('collapses a manually expanded narrow sidebar on opening, not presentation reports', () => {
+  it('collapses a manually expanded narrow sidebar on opening, not while the panel already shows', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setSidebar(400)
     actions.setViewportWidth(800)
     actions.toggleSidebar()
-    actions.openRightbar(true, false)
+    actions.openRightbar(false)
     expect(store.getSnapshot().layoutInfo).toMatchObject({ sidebar: 400, narrowExpanded: false })
     actions.toggleSidebar()
-    actions.openRightbar(true, true)
+    actions.openRightbar(true)
     expect(store.getSnapshot().layoutInfo.narrowExpanded).toBe(true)
     actions.closeRightbar()
-    actions.openRightbar(true, false)
+    actions.openRightbar(false)
     expect(store.getSnapshot().layoutInfo.narrowExpanded).toBe(false)
   })
 
   it('keeps the wide sidebar preference and never opens a closed right panel on resize', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setSidebar(420)
-    actions.openRightbar(true, false)
+    actions.openRightbar(false)
     expect(store.getSnapshot().layoutInfo.sidebar).toBe(420)
     actions.closeRightbar()
     actions.setViewportWidth(3000)
-    expect(store.getSnapshot().layoutInfo).toMatchObject({ sidebar: 420, rightbarShown: false, rightbarTrack: false })
-  })
-})
-
-describe('right panel instant geometry', () => {
-  it.each([true, false])('closes fullscreen with track=%s in one instant update and retains repeated close reports', (track) => {
-    const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(track, true)
-    actions.closeRightbar()
-    expect(store.getSnapshot().layoutInfo).toMatchObject({
-      rightbarShown: false, rightbarTrack: false, rightbarFullscreen: false, rightbarInstant: true,
-    })
-    const closed = store.getSnapshot()
-    actions.closeRightbar()
-    expect(store.getSnapshot()).toBe(closed)
-  })
-
-  it('restores the normal track instantly, retaining the marker on an identical report', () => {
-    const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(true, true)
-    actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo).toMatchObject({
-      rightbarShown: true, rightbarTrack: true, rightbarFullscreen: false, rightbarInstant: true,
-    })
-    const restored = store.getSnapshot()
-    actions.openRightbar(true, false)
-    expect(store.getSnapshot()).toBe(restored)
-    actions.openRightbar(false, false)
-    expect(store.getSnapshot().layoutInfo.rightbarInstant).toBe(false)
-  })
-
-  it('allows a normal close to animate, including after restoring from fullscreen', () => {
-    const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(true, false)
-    actions.closeRightbar()
-    expect(store.getSnapshot().layoutInfo.rightbarInstant).toBe(false)
-    actions.openRightbar(true, true)
-    actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo.rightbarInstant).toBe(true)
-    actions.closeRightbar()
-    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarTrack: false, rightbarInstant: false })
-  })
-
-  it.each(['setSidebar', 'toggleSidebar', 'setRightbar', 'setViewportWidth'] as const)('clears instant geometry on %s', (action) => {
-    const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(true, true)
-    actions.closeRightbar()
-    expect(store.getSnapshot().layoutInfo.rightbarInstant).toBe(true)
-    if (action === 'toggleSidebar') actions.toggleSidebar()
-    else actions[action](action === 'setViewportWidth' ? 1800 : 350)
-    expect(store.getSnapshot().layoutInfo.rightbarInstant).toBe(false)
-    actions.closeRightbar()
-    expect(store.getSnapshot().layoutInfo.rightbarInstant).toBe(false)
-  })
-
-  it('does not let an unchanged frame measurement reset the fullscreen-exit marker', () => {
-    const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(true, true)
-    actions.closeRightbar()
-    const closed = store.getSnapshot()
-    actions.setViewportWidth(closed.layoutInfo.viewportWidth)
-    expect(store.getSnapshot()).toBe(closed)
-  })
-
-  it.each([true, false])('clears the exit marker on a fresh opening with fullscreen=%s', (fullscreen) => {
-    const { store, actions } = createLayoutStore().create()
-    actions.openRightbar(true, true)
-    actions.closeRightbar()
-    actions.openRightbar(true, fullscreen)
-    expect(store.getSnapshot().layoutInfo).toMatchObject({ rightbarShown: true, rightbarFullscreen: fullscreen, rightbarInstant: false })
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ sidebar: 420, rightbarShown: false })
   })
 })

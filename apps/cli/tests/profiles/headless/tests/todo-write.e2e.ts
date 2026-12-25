@@ -25,7 +25,7 @@ afterEach(async () => {
 
 describe.skipIf(!process.env.ORSUS_API_KEY)('todo_write: real model records a plan', () => {
   it('appends a todo/write event with the model-produced task list', async () => {
-    workdir = await mkdtemp(join(tmpdir(), 'dsh-todo-write-e2e-'))
+    workdir = await mkdtemp(join(tmpdir(), 'orsus-todo-write-e2e-'))
     ctx = await codingHarness(workdir, { personaPrefix: TODO_SYSTEM_PROMPT })
     const agent = await ctx.agentLoop.create(SessionId('e2e-todo'), { provider: 'orsus-official', model: 'deepseek-flash' }, { cwd: workdir })
 

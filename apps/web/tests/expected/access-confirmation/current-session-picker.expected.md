@@ -1,5 +1,5 @@
 - menu:
-  - menuitem "先询问"
-  - menuitem "自动接受编辑"
-  - menuitem "完全访问"
-  - menuitem "自动审查 EXP"
+  - menuitemradio "请求批准 编辑外部文件和使用互联网时始终询问"
+  - menuitemradio "帮我批准 推荐 Agent 自行判断和批准，仅对检测到的风险操作请求批准" [checked]
+  - menuitemradio "完全访问权限 高风险 可以不受限制地访问互联网和电脑上的任何文件"
+  - menuitemradio "自动审查 EXP 无沙箱运行；每次原生工具调用和 PTC 内层调用前由同一模型进行实验性审查。"

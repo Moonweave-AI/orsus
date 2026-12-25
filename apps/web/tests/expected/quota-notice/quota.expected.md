@@ -1,3 +1,5 @@
-- status:
-  - text: This turn failedRequest quota exhausted.
+- alert:
+  - strong: This turn failed
+  - text: Request quota exhausted.
   - code: QUOTA
+  - button "Resume"

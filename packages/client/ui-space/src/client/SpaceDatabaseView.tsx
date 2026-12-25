@@ -4,33 +4,13 @@ import type { RunRefusalKey } from './assignees.ts'
 import { DiagramPreview } from './SpaceDiagram.tsx'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
-  Button,
-  Input,
-  Menu,
-  Modal,
-  SegmentedControl,
-  Tooltip,
-  IconDatabaseOutlineRegular,
-  IconFlatListOutlineRegular,
-  IconChecklistOutlineRegular,
-  IconClockOutlineRegular,
-  IconDataOutlineRegular,
-  IconDeliverDocRegular,
-  IconPlusOutlineRegular,
-  IconSlidersTwoOutlineRegular,
-  IconLinkOutlineRegular,
-  IconRightUpOutlineRegular,
-  IconUserOutlineRegular,
-  IconCheckOutlineRegular,
-  IconEllipsisOutlineRegular,
-  IconEditOutlineRegular,
-  IconTrashOutlineRegular,
-  IconAgentPresetOutlineRegular,
-  IconPlayOutlineRegular,
-  IconPlanOutlineRegular,
-  IconGaugeOutlineRegular,
-  IconQueueOutlineRegular,
-  IconCordisPluginOutlineRegular,
+  EmptyState, Button, IconButton, Input, Menu, Modal, SegmentedControl, IconDatabaseOutlineRegular,
+  IconFlatListOutlineRegular, IconChecklistOutlineRegular, IconClockOutlineRegular, IconDataOutlineRegular,
+  IconDeliverDocRegular, IconPlusOutlineRegular, IconPersonalizationOutlineRegular, IconLinkOutlineRegular,
+  IconRightUpOutlineRegular, IconUserOutlineRegular, IconCheckOutlineRegular, IconEllipsisOutlineRegular,
+  IconEditOutlineRegular, IconTrashOutlineRegular, IconAgentPresetOutlineRegular, IconPlayOutlineRegular,
+  IconPlanOutlineRegular, IconGaugeOutlineRegular, IconQueueOutlineRegular, IconCordisPluginOutlineRegular,
+  isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRecord, PageRecord, SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 import { evaluate } from 'mathjs'
@@ -232,6 +212,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   let rows = props.queryRows === undefined
     ? props.pages.filter(page => page.parentId === databaseId && page.lifecycle === 'active')
     : [...props.queryRows]
+  const total = rows.length
   if (search.trim() !== '')
     rows = rows.filter(row => row.title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
   const filterProperty = properties.find(property => property.id === filter.filterPropertyId)
@@ -264,9 +245,13 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
     rows = [...rows].sort((left, right) => direction * left.title.localeCompare(right.title))
   }
   if (props.rowLimit !== undefined) rows = rows.slice(0, props.rowLimit)
-  const bodyProps = { ...props, onView, assignment: filter.showAssignee === true ? props.assignment : undefined, rows, filter }
+  const showAll = total === 0 || rows.length > 0 ? undefined : (): void => {
+    setSearch('')
+    if (filter.filterEquals !== null) onView({ ...filter, filterEquals: null })
+  }
+  const bodyProps = { ...props, onView, assignment: filter.showAssignee === true ? props.assignment : undefined, rows, filter, showAll }
   const deleteView = props.detailControls && selected !== undefined && props.onDeleteView !== undefined && (
-    <Button size="sm" variant="ghost" icon={<IconTrashOutlineRegular size={15} />} onClick={() => {
+    <Button size="sm" variant="ghost" icon={<IconTrashOutlineRegular size={16} />} onClick={() => {
       setRemoveFailed(false)
       setRemoving({ id: selected.id, name: selected.name })
     }}>{t('space.deleteView')}</Button>
@@ -317,16 +302,8 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             setMenu(null)
           }}
           anchor={
-            <button
-              type="button"
-              className={css.iconButton}
-              aria-label={t('database.saveView')}
-              onClick={() => {
-                setMenu(menu === 'add' ? null : 'add')
-              }}
-            >
-              <IconPlusOutlineRegular />
-            </button>
+            <IconButton icon={IconPlusOutlineRegular} label={t('database.saveView')}
+              onClick={() => { setMenu(menu === 'add' ? null : 'add') }} />
           }
         >
           <form
@@ -350,9 +327,9 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             />
             <div className={css.kinds}>
               {createKinds.map(item => (
-                <button
+                <Button
                   key={item}
-                  type="button"
+                  size="sm"
                   aria-pressed={newKind === item}
                   onClick={() => {
                     setNewKind(item)
@@ -360,10 +337,10 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                 >
                   <ViewIcon kind={item} />
                   {label(item, t)}
-                </button>
+                </Button>
               ))}
             </div>
-            <Button type="submit" size="sm" disabled={creatingView}>
+            <Button variant="secondary" type="submit" size="sm" disabled={creatingView}>
               {t('database.saveView')}
             </Button>
           </form>
@@ -395,9 +372,9 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                     setMenu(null)
                   }}
                   anchor={
-                    <button
-                      type="button"
-                      className={css.tool}
+                    <Button
+                      size="sm"
+                      className={css.toolButton}
                       ref={control === 'filter' ? filterButton : undefined}
                       data-active={active}
                       aria-haspopup="menu"
@@ -406,10 +383,10 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                         setMenu(menu === control ? null : control)
                       }}
                     >
-                      {control === 'filter' ? <IconSlidersTwoOutlineRegular /> : null}
+                      {control === 'filter' ? <IconPersonalizationOutlineRegular /> : null}
                       {t(`database.${control}`)}
                       {active ? <span className={css.dot} aria-hidden="true" /> : null}
-                    </button>
+                    </Button>
                   }
                 >
                   <div className={css.menu}>
@@ -417,7 +394,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                       {fieldLabel}
                       <SpaceValuePicker label={fieldLabel} value={propertyId ?? ''}
                         locked={false} embedded t={t}
-                        options={[{ id: '', label: unselected, icon: <IconSlidersTwoOutlineRegular /> },
+                        options={[{ id: '', label: unselected, icon: <IconPersonalizationOutlineRegular /> },
                           ...(props.assignment === undefined ? [] : [
                             { id: databaseSystemFields.assignee, label: t('task.assignee'), icon: <IconAgentPresetOutlineRegular /> },
                             { id: databaseSystemFields.status, label: t('database.status'), icon: <IconChecklistOutlineRegular /> },
@@ -459,7 +436,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                               if (event.target.value !== (filter.filterEquals ?? '')) onView({ ...filter, filterEquals: event.target.value })
                             }}
                             onKeyDown={(event) => {
-                              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                              if (event.key === 'Enter' && !isComposingKey(event)) {
                                 event.preventDefault()
                                 filterButton.current?.focus()
                               }
@@ -485,9 +462,9 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                   ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
                 onSelect={(id) => { onView({ ...filter, chartPropertyId: id === '' ? null : id }) }} />
             </>}
-            {props.onProperties === undefined || props.detailControls ? null : <button type="button" className={css.tool} onClick={props.onProperties}>
+            {props.onProperties === undefined || props.detailControls ? null : <Button size="sm" onClick={props.onProperties}>
               {t('page.properties')}
-            </button>}
+            </Button>}
           </div>
           <div className={css.tools}>
             <Input
@@ -506,7 +483,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             {deleteView}
           </div>
         </div>
-        {kind === 'dashboard' ? (
+        {kind === 'dashboard' && rows.length > 0 ? (
           <div className={css.dashboard}>
             <section>
               <h3>{t('view.chart')}</h3>
@@ -530,7 +507,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
         description={t('space.deleteViewHelp')} closeLabel={t('confirm.cancel')}
         onClose={() => { if (!removeBusy) setRemoving(undefined) }}
         footer={<><Button size="sm" variant="ghost" disabled={removeBusy} onClick={() => { setRemoving(undefined) }}>{t('confirm.cancel')}</Button>
-          <Button size="sm" variant="outline" disabled={removeBusy} onClick={() => {
+          <Button size="sm" variant="secondary" disabled={removeBusy} onClick={() => {
             const remove = props.onDeleteView
             if (remove === undefined) return
             setRemoveBusy(true)
@@ -556,7 +533,7 @@ function TitleColumn({ filter, t, onView }: { filter: Filter; t: Translate; onVi
         onChange={(event) => { setDraft({ ...draft, name: event.target.value }) }} />
       <Button size="sm" variant="ghost" onClick={() => { setIcons(!icons) }}><SpaceIconValue value={draft.icon} size={16} />{t('page.icon')}</Button>
       {icons ? <SpaceIconPicker value={draft.icon} t={t} onChange={(icon) => { setDraft({ ...draft, icon }); setIcons(false) }} /> : null}
-      <Button type="submit" size="sm" disabled={draft.name.trim() === ''}>{t('body.save')}</Button>
+      <Button variant="secondary" type="submit" size="sm" disabled={draft.name.trim() === ''}>{t('body.save')}</Button>
     </form>}
   </Menu>
 }
@@ -607,7 +584,7 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
       </Button>
       {icons ? <SpaceIconPicker value={draft.icon} t={t} onChange={(icon) => { setDraft({ ...draft, icon }); setIcons(false) }} /> : null}
       {failed ? <p role="alert">{t('editor.saveFailed')}</p> : null}
-      <div className={css.tools}><Button size="sm" type="submit" disabled={saving || draft.name.trim() === ''}>{t('body.save')}</Button>
+      <div className={css.tools}><Button variant="secondary" size="sm" type="submit" disabled={saving || draft.name.trim() === ''}>{t('body.save')}</Button>
         {property === null || onRemove === undefined ? null : <Button size="sm" variant="ghost" disabled={saving}
           onClick={() => { setSaving(true); void onRemove(property.id, draft.revision).then((accepted) => {
             setFailed(!accepted); if (accepted) setDraft(null)
@@ -638,6 +615,8 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
     rows: readonly Row[]
     filter: Filter
     kind: Kind
+    /** Clears the search and filter; present while they hide every record. */
+    showAll: (() => void) | undefined
   },
 ) {
   const { t, rows, properties, values, pages, members, kind, filter, onOpen, onCell, onButton, onRename, onConfigureButton } = props
@@ -704,16 +683,16 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
     grouped.set(key, group)
   }
   const groups = [...grouped.entries()]
-  const empty = (
-    <div className={css.empty}>
-      <IconDatabaseOutlineRegular size={24} />
-      <p>{t('db.empty')}</p>
-      <Button size="sm" variant="ghost" onClick={props.onAddRow}>
-        <IconPlusOutlineRegular />
+  const empty = props.showAll !== undefined ? (
+    <EmptyState compact illustration="search-none" title={t('db.noMatch')} body={t('db.noMatchBody')}
+      action={<Button size="md" variant="primary" onClick={props.showAll}>{t('db.showAll')}</Button>} />
+  ) : (
+    <EmptyState compact illustration="docs" title={t('db.empty')} body={t('db.emptyBody')}
+      action={<Button size="md" variant="primary" icon={<IconPlusOutlineRegular size={16} />} onClick={props.onAddRow}>
         {t('database.row')}
-      </Button>
-    </div>
+      </Button>} />
   )
+  if (props.showAll !== undefined && kind !== 'table') return empty
   if (kind === 'table')
     return (
       <div className={css.tableScroll}>
@@ -775,6 +754,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
             </tr>
           </tbody>
         </table>
+        {props.showAll !== undefined && empty}
       </div>
     )
   if (kind === 'calendar' || kind === 'timeline') {
@@ -803,7 +783,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       const first = dated[0]
       return <>
         {source}
-        {first === undefined ? <div className={css.empty}>{t('calendar.empty')}</div> :
+        {first === undefined ? <EmptyState compact illustration="calendar" title={t('calendar.empty')} body={t('calendar.emptyBody')} /> :
           <DatabaseTimeline dates={dated} first={first.start} label={t('view.timeline')} renderTitle={row => (
             <>{title(row)}{trash(row)}{status(row)}{assignment(row)}</>
           )} />}
@@ -919,16 +899,16 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
                 {props.dependencies
                   .filter(edge => edge.fromTaskPageId === row.id)
                   .flatMap(edge => pages.filter(page => page.id === edge.toTaskPageId).map(target => (
-                    <button
+                    <Button
                       key={edge.toTaskPageId}
-                      type="button"
-                      className={css.dependency}
+                      size="xs"
+                      variant="secondary"
                       onClick={() => {
                         onOpen(target.id)
                       }}
                     >
                       {t('db.dependsOn', { title: target.title })}
-                    </button>
+                    </Button>
                   )))}
               </article>
             ))}
@@ -995,11 +975,10 @@ function DatabaseRowTrash({ row, t, onTrash }: {
   const [failed, setFailed] = useState(false)
   const label = t('space.trashRow', { name: row.title })
   return <>
-    <Tooltip label={label}><Button size="sm" aria-label={label} className={css.iconButton}
-      onClick={() => { setFailed(false); setOpen(true) }}><IconTrashOutlineRegular size={14} /></Button></Tooltip>
+    <IconButton icon={IconTrashOutlineRegular} label={label} onClick={() => { setFailed(false); setOpen(true) }} />
     {open && <Modal open title={label} closeLabel={t('confirm.cancel')} onClose={() => { if (!busy) setOpen(false) }}
       footer={<><Button disabled={busy} onClick={() => { setOpen(false) }}>{t('confirm.cancel')}</Button>
-        <Button disabled={busy} variant="primary" onClick={() => {
+        <Button disabled={busy} variant="danger-solid" onClick={() => {
           setBusy(true)
           setFailed(false)
           void onTrash(row.id).then(() => { setOpen(false) }, () => { setFailed(true) })
@@ -1142,12 +1121,10 @@ function RecordAssignment({ row, assignment, t }: { row: Row; assignment: Assign
         setSaving(true)
         void assignment.onAssign(row.id, id === '' ? null : id).finally(() => { setSaving(false) })
       }} />
-    <Tooltip label={runLabel}><button type="button" className={css.iconButton} aria-label={runLabel}
+    <IconButton icon={IconPlayOutlineRegular} label={runLabel}
       disabled={saving || row.assigneeAgentId === null || runRefusal !== undefined} onClick={() => {
         void assignment.onExecute(row.id).then((accepted) => { setBlocked(!accepted) })
-      }}>
-      <IconPlayOutlineRegular size={15} />
-    </button></Tooltip>
+      }} />
     {blocked ? <span role="status" className={css.assignmentBlocked}>{t('record.unsaved')}</span> : null}
   </div>
 }
@@ -1255,11 +1232,7 @@ function Cell({
             open={menuOpen}
             onClose={() => { setMenuOpen(false) }}
             anchor={
-              <Tooltip portal label={t('property.configureButton')}>
-                <button type="button" className={css.iconButton} aria-label={t('property.configureButton')} onClick={() => { setMenuOpen(!menuOpen) }}>
-                  <IconEllipsisOutlineRegular />
-                </button>
-              </Tooltip>
+              <IconButton icon={IconEllipsisOutlineRegular} label={t('property.configureButton')} onClick={() => { setMenuOpen(!menuOpen) }} />
             }>
             <div className={css.choiceMenu}>
               <p className={css.menuHint}>{t('property.buttonAuthorization')}</p>
@@ -1279,7 +1252,7 @@ function Cell({
                   </button>
                 ))}
               </div>
-              <Button size="sm" disabled={agentId === '' || configuring} onClick={() => {
+              <Button variant="secondary" size="sm" disabled={agentId === '' || configuring} onClick={() => {
                 setConfiguring(true)
                 void onConfigure(agentId).then((saved) => {
                   if (saved) setMenuOpen(false)
@@ -1404,11 +1377,7 @@ function Cell({
         </Menu>
         {recover}
         {isFile && visible !== '' && options.some(option => option.id === visible) && onOpen !== undefined ? (
-          <Tooltip portal label={t('nav.open')}>
-            <button type="button" className={css.iconButton} aria-label={t('nav.open')} onClick={() => { onOpen(visible) }}>
-              <IconRightUpOutlineRegular />
-            </button>
-          </Tooltip>
+          <IconButton icon={IconRightUpOutlineRegular} label={t('nav.open')} onClick={() => { onOpen(visible) }} />
         ) : null}
       </span>
     )
@@ -1433,7 +1402,7 @@ function Cell({
           save(event.target.value)
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
+          if (isComposingKey(event)) return
           if (event.key === 'Enter') event.currentTarget.blur()
           if (event.key === 'Escape') {
             onDiscard?.()
@@ -1623,16 +1592,8 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
                   setMenuProperty(null)
                 }}
                 anchor={
-                  <button
-                    type="button"
-                    className={css.iconButton}
-                    aria-label={t('property.actions', { name: property.name })}
-                    onClick={() => {
-                      setMenuProperty({ id: property.id, revision: props.schemaRevision })
-                    }}
-                  >
-                    <IconEllipsisOutlineRegular />
-                  </button>
+                  <IconButton icon={IconEllipsisOutlineRegular} label={t('property.actions', { name: property.name })}
+                    onClick={() => { setMenuProperty({ id: property.id, revision: props.schemaRevision }) }} />
                 }
                 items={[
                   { id: 'edit', label: t('property.edit'), icon: <IconEditOutlineRegular /> },
@@ -1665,17 +1626,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
                 }}
               />
               {linked === undefined ? null : (
-                <button
-                  type="button"
-                  className={css.iconButton}
-                  aria-label={linked.title}
-                  title={t('nav.open')}
-                  onClick={() => {
-                    onOpen(linked.id)
-                  }}
-                >
-                  <IconRightUpOutlineRegular />
-                </button>
+                <IconButton icon={IconRightUpOutlineRegular} label={linked.title} onClick={() => { onOpen(linked.id) }} />
               )}
             </dd>
           </div>

@@ -6,12 +6,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { MoreHorizontal } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
 import {
-  ConfirmDialog,
-  MenuSurface,
-  useAnchoredPosition,
-  useDismissOnOutsidePointer,
+  ConfirmDialog, MenuSurface, useAnchoredPosition, useDismissOnOutsidePointer, isComposingKey, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DeskItem, DeskLifecycleRequest } from '../types.ts'
 import type { EnvironmentTranslate } from './SshProfileModal.tsx'
@@ -57,7 +54,7 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
   useEffect(() => {
     if (!open) return undefined
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isComposingKey(event)) {
         event.preventDefault()
         setOpen(false)
       }
@@ -77,9 +74,9 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
 
   return (
     <div ref={rootRef} className={css.deskMenuWrap} data-desk-menu-wrap={desk.id}>
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        size="xs"
         className={css.deskMenuTrigger}
         aria-label={t('strip.deskActions', { label: desk.label })}
         aria-haspopup="menu"
@@ -90,9 +87,8 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
           event.stopPropagation()
           setOpen(prev => !prev)
         }}
-      >
-        <MoreHorizontal size={13} aria-hidden="true" />
-      </button>
+        icon={<Ellipsis size={14} aria-hidden="true" />}
+      />
       {open && createPortal(
         <MenuSurface
           ref={menuRef}

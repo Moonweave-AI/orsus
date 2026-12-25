@@ -13,6 +13,7 @@ export type {
   MarkdownDelegate,
   MarkdownDelegateProviderProps,
   MarkdownExternalLinkHandler,
+  MarkdownUrlFilter,
 } from './MarkdownDelegate.tsx'
 export { IntelligentMarkdown, MarkdownText, StreamingRenderer } from './MarkdownText.tsx'
 export { renderMermaidSvg } from './mermaid.tsx'

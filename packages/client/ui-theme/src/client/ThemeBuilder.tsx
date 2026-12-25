@@ -27,9 +27,9 @@ export interface ThemeBuilderProps {
   onClose: () => void
 }
 
-const DEFAULT_INK_HEX: HexColor = '#1d1c1a'
+const DEFAULT_INK_HEX: HexColor = '#1b1b1e'
 const DEFAULT_OVERRIDE: Record<keyof ThemeOverrides, HexColor> = {
-  sidebar: DEFAULT_INK_HEX, text: DEFAULT_INK_HEX, success: '#067647', warning: '#92400e', danger: '#b42318', selection: '#4f46e5', link: '#4f46e5',
+  sidebar: DEFAULT_INK_HEX, text: DEFAULT_INK_HEX, success: '#1b7247', warning: '#855600', danger: '#b42b2b', selection: '#5b66d6', link: '#4a55bd',
 }
 
 /**
@@ -77,7 +77,7 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
     </div>
   )
   return (
-    <Dialog onClose={onClose} size="lg" closeLabel={t('member.builder.cancel')}
+    <Dialog soft onClose={onClose} size="lg" closeLabel={t('member.builder.cancel')}
       title={t(editing === undefined ? 'member.builder.new' : 'member.builder.edit')}
       className={css.body} dirty={dirty}
       discard={{ title: t('member.builder.discard'), body: t('member.builder.discardBody'), confirm: t('member.builder.discardAction'), cancel: t('member.builder.keepEditing') }}

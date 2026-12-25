@@ -1,4 +1,4 @@
-# Workspace-context snapshot patch: the harness exports ORSUS_HOME=<cwd>/.dsh and
+# Workspace-context snapshot patch: the harness exports ORSUS_HOME=<cwd>/.orsus and
 # ORSUS_AGENTS_HOME=<cwd>/.agents, so project-root and both user-global root
 # discoveries stay inside the scenario's temporary cwd.
 - id: agent-default-model
@@ -10,7 +10,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: !!js 'process.env.ORSUS_SNAPSHOT === undefined ? ''zstd'' : ''none'''
 
 - id: agent-instructions
@@ -18,7 +18,7 @@
   config:
     maxBytes: 700
     projectRootMarkers:
-      - .dsh-project
+      - .orsus-project
 
 - id: system-prompt
   name: '@moonweaveai/orsus-system-prompt'

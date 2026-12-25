@@ -1,13 +1,13 @@
 /** Unified cross-source search bar, media-type filters, quick RSS subscriptions, and rich media feed stream. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Input, IconSearchOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, Input, IconSearchOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DesktopFeedBridge } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type {
   FeedFlow, FeedMediaType, FeedReadResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId,
   FeedSubscription, FeedSubscriptionRequest, ParsedFeedItem,
 } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
-import { FeedItem, resolveFeedMediaType, type ReadFeedItem } from './FeedItems.tsx'
+import { FeedItem, resolveFeedMediaType, type AskFeedAgent, type ReadFeedItem } from './FeedItems.tsx'
 import type { SearchFeed } from './FeedSearch.tsx'
 import css from './FeedPage.module.css'
 
@@ -25,6 +25,7 @@ type DiscoveryBarProps = PropsLocale<'feed'> & {
   searchItems?: SearchFeed | undefined
   desktop?: DesktopFeedBridge | undefined
   readItem?: ReadFeedItem | undefined
+  askAgent?: AskFeedAgent | undefined
   read?: ((source: FeedSourceId, flow: FeedFlow) => Promise<FeedReadResult>) | undefined
   readInput?: ((source: FeedSourceId, flow: FeedFlow, input: string) => Promise<FeedReadResult>) | undefined
   upsertSubscription?: ((request: FeedSubscriptionRequest) => Promise<void>) | undefined
@@ -50,7 +51,7 @@ interface DiscoveryHitRow {
  * @returns unified feed discovery and stream section.
  */
 export function FeedDiscoveryBar({
-  sources, subscriptions, searchItems, desktop, readItem, read, readInput, upsertSubscription,
+  sources, subscriptions, searchItems, desktop, readItem, askAgent, read, readInput, upsertSubscription,
   resetSignal, onQueryChange, onSubscriptionsChanged, t,
 }: DiscoveryBarProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -60,7 +61,7 @@ export function FeedDiscoveryBar({
   const [layout, setLayout] = useState<'board' | 'list'>('board')
   const [rssOpen, setRssOpen] = useState(false)
   const [rssUrl, setRssUrl] = useState('')
-  const [rssStatus, setRssStatus] = useState<'idle' | 'busy' | 'ok' | 'invalid' | 'error'>('idle')
+  const [rssStatus, setRssStatus] = useState<'idle' | 'busy' | 'ok' | 'invalid' | 'readError' | 'error'>('idle')
   const [quickItems, setQuickItems] = useState<StreamRow[]>([])
   const [searchState, setSearchState] = useState<
     | { status: 'idle' }
@@ -71,19 +72,29 @@ export function FeedDiscoveryBar({
   const searchGeneration = useRef(0)
   const desktopReadItem = useMemo(() => desktop?.readItem?.bind(desktop), [desktop])
 
+  // An answer still on its way belongs to the search that was cleared.
+  const clearSearch = useCallback(() => {
+    searchGeneration.current++
+    setSearchState({ status: 'idle' })
+  }, [])
+
   useEffect(() => () => { searchGeneration.current++ }, [])
 
   useEffect(() => {
     if (!resetSignal) return
     setQuery('')
     onQueryChange?.('')
-    setSearchState({ status: 'idle' })
-  }, [resetSignal, onQueryChange])
+    clearSearch()
+  }, [resetSignal, onQueryChange, clearSearch])
 
   const runSearch = useCallback((rawQuery: string, nextMedia: MediaFilter = mediaFilter, nextSource: string = sourceFilter) => {
     const trimmed = rawQuery.trim()
-    if (!trimmed || (!searchItems && !desktop?.search)) {
-      if (!trimmed) setSearchState({ status: 'idle' })
+    if (!trimmed) {
+      clearSearch()
+      return
+    }
+    if (!searchItems && !desktop?.search) {
+      setSearchState({ status: 'error' })
       return
     }
     const gen = ++searchGeneration.current
@@ -151,10 +162,10 @@ export function FeedDiscoveryBar({
       setQuery(next)
       onQueryChange?.(next)
       if (detail.submit && next.trim()) runSearch(next)
-      else if (!next.trim()) setSearchState({ status: 'idle' })
+      else if (!next.trim()) clearSearch()
     }
-    window.addEventListener('dsh:feed-query-sync', handler)
-    return () => { window.removeEventListener('dsh:feed-query-sync', handler) }
+    window.addEventListener('orsus:feed-query-sync', handler)
+    return () => { window.removeEventListener('orsus:feed-query-sync', handler) }
   }, [onQueryChange, runSearch])
 
   const sourceNameById = useMemo(
@@ -221,24 +232,28 @@ export function FeedDiscoveryBar({
   async function subscribePreset(preset: FeedSource) {
     const chosenFlow = preset.available[0] ?? preset.flows[0]
     if (!chosenFlow) return
+    if (!upsertSubscription) {
+      setRssStatus('error')
+      return
+    }
     setRssStatus('busy')
     try {
-      if (upsertSubscription) {
-        await upsertSubscription({ source: preset.id, flow: chosenFlow, enabled: true })
-        onSubscriptionsChanged?.()
+      const res = read ? await read(preset.id, chosenFlow) : undefined
+      if (res && res.status !== 'ok') {
+        setRssStatus('readError')
+        return
       }
-      if (read) {
-        const res = await read(preset.id, chosenFlow)
-        if (res.status === 'ok') {
-          setQuickItems(prev => [
-            ...res.items.map(item => ({
-              key: `${preset.id}:${item.ref ?? item.id}`,
-              item: item.sourceName ? item : { ...item, sourceName: preset.name },
-              origin: preset.name,
-            })),
-            ...prev,
-          ])
-        }
+      await upsertSubscription({ source: preset.id, flow: chosenFlow, enabled: true })
+      onSubscriptionsChanged?.()
+      if (res?.status === 'ok') {
+        setQuickItems(prev => [
+          ...res.items.map(item => ({
+            key: `${preset.id}:${item.ref ?? item.id}`,
+            item: item.sourceName ? item : { ...item, sourceName: preset.name },
+            origin: preset.name,
+          })),
+          ...prev,
+        ])
       }
       setRssStatus('ok')
     } catch {
@@ -253,29 +268,29 @@ export function FeedDiscoveryBar({
       setRssStatus('invalid')
       return
     }
-    if (!rssSource) {
+    if (!rssSource || !upsertSubscription) {
       setRssStatus('error')
       return
     }
     setRssStatus('busy')
     try {
-      if (upsertSubscription) {
-        await upsertSubscription({ source: rssSource.id, flow: 'F2', resource: parsed.href, enabled: true })
-        onSubscriptionsChanged?.()
+      const res = readInput ? await readInput(rssSource.id, 'F2', parsed.href) : undefined
+      if (res && res.status !== 'ok') {
+        setRssStatus('readError')
+        return
       }
-      if (readInput) {
-        const res = await readInput(rssSource.id, 'F2', parsed.href)
-        if (res.status === 'ok') {
-          const host = parsed.hostname.replace(/^www\./, '')
-          setQuickItems(prev => [
-            ...res.items.map(item => ({
-              key: `${rssSource.id}:${item.ref ?? item.id}`,
-              item: item.sourceName ? item : { ...item, sourceName: host },
-              origin: item.sourceName ?? host,
-            })),
-            ...prev,
-          ])
-        }
+      await upsertSubscription({ source: rssSource.id, flow: 'F2', resource: parsed.href, enabled: true })
+      onSubscriptionsChanged?.()
+      if (res?.status === 'ok') {
+        const host = parsed.hostname.replace(/^www\./, '')
+        setQuickItems(prev => [
+          ...res.items.map(item => ({
+            key: `${rssSource.id}:${item.ref ?? item.id}`,
+            item: item.sourceName ? item : { ...item, sourceName: host },
+            origin: item.sourceName ?? host,
+          })),
+          ...prev,
+        ])
       }
       setRssUrl('')
       setRssStatus('ok')
@@ -321,19 +336,19 @@ export function FeedDiscoveryBar({
                 const next = event.currentTarget.value
                 setQuery(next)
                 onQueryChange?.(next)
-                if (!next.trim()) setSearchState({ status: 'idle' })
+                if (!next.trim()) clearSearch()
               }}
             />
           </label>
           {(searchItems || desktop?.search) && (
-            <Button type="submit" variant="primary" disabled={!query.trim() || searchState.status === 'loading'}>
+            <Button size="sm" type="submit" variant="primary" disabled={!query.trim() || searchState.status === 'loading'}>
               {t('submitSearch')}
             </Button>
           )}
           {showQuickRssButton && (
-            <Button
+            <Button size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
               aria-expanded={rssOpen}
               onClick={() => { setRssOpen(open => !open); setRssStatus('idle') }}
             >
@@ -348,13 +363,12 @@ export function FeedDiscoveryBar({
               <Button
                 key={pill.id}
                 type="button"
-                variant="outline"
+                variant={mediaFilter === pill.id ? 'secondary' : 'ghost'}
                 size="sm"
                 aria-pressed={mediaFilter === pill.id}
-                className={css.mediaPill}
                 onClick={() => {
                   setMediaFilter(pill.id)
-                  if (searchState.status === 'ok' && query.trim()) runSearch(query, pill.id, sourceFilter)
+                  if (searchState.status !== 'idle' && query.trim()) runSearch(query, pill.id, sourceFilter)
                 }}
               >
                 {pill.label}
@@ -365,44 +379,37 @@ export function FeedDiscoveryBar({
             <div className={css.layoutToggle} role="group" aria-label={t('layoutToggleGroup')}>
               <Button
                 type="button"
-                variant="outline"
+                variant={layout === 'board' ? 'secondary' : 'ghost'}
                 size="sm"
                 aria-pressed={layout === 'board'}
-                className={css.mediaPill}
                 onClick={() => { setLayout('board') }}
               >
                 {t('viewBoard')}
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant={layout === 'list' ? 'secondary' : 'ghost'}
                 size="sm"
                 aria-pressed={layout === 'list'}
-                className={css.mediaPill}
                 onClick={() => { setLayout('list') }}
               >
                 {t('viewCompactList')}
               </Button>
             </div>
             {selectableSources.length > 1 && (
-              <label className={css.sourceSelectWrap}>
-                <span className={css.srOnly}>{t('sourceFilterLabel')}</span>
-                <select
-                  className={css.sourceSelect}
-                  aria-label={t('sourceFilterLabel')}
+              <div className={css.sourceSelectWrap}>
+                <kit.SelectMenu
+                  size="sm"
+                  matchWidth={false}
+                  ariaLabel={t('sourceFilterLabel')}
                   value={sourceFilter}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value
+                  options={[{ id: '', label: t('allSourcesOption') }, ...selectableSources.map(src => ({ id: src.id, label: src.name }))]}
+                  onChange={(next) => {
                     setSourceFilter(next)
                     if (searchState.status !== 'idle' && query.trim()) runSearch(query, mediaFilter, next)
                   }}
-                >
-                  <option value="">{t('allSourcesOption')}</option>
-                  {selectableSources.map(src => (
-                    <option key={src.id} value={src.id}>{src.name}</option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
             )}
           </div>
         </div>
@@ -424,7 +431,7 @@ export function FeedDiscoveryBar({
                   aria-label={t('quickRssHeading')}
                   onChange={(event) => { setRssUrl(event.currentTarget.value); setRssStatus('idle') }}
                 />
-                <Button type="submit" variant="outline" disabled={rssStatus === 'busy' || !rssUrl.trim()}>
+                <Button size="sm" type="submit" variant="secondary" disabled={rssStatus === 'busy' || !rssUrl.trim()}>
                   {t('quickRssSubmit')}
                 </Button>
               </form>
@@ -438,7 +445,7 @@ export function FeedDiscoveryBar({
                       key={preset.id}
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="secondary"
                       disabled={rssStatus === 'busy'}
                       onClick={() => { void subscribePreset(preset) }}
                     >
@@ -450,6 +457,7 @@ export function FeedDiscoveryBar({
             )}
             {rssStatus === 'ok' && <p role="status" className={css.itemNotice}>{t('quickRssSubscribed')}</p>}
             {rssStatus === 'invalid' && <p role="alert" className={css.itemError}>{t('quickRssInvalidUrl')}</p>}
+            {rssStatus === 'readError' && <p role="alert" className={css.itemError}>{t('failed')}</p>}
             {rssStatus === 'error' && <p role="alert" className={css.itemError}>{t('subscriptionError')}</p>}
           </div>
         )}
@@ -469,7 +477,7 @@ export function FeedDiscoveryBar({
           </div>
           {searchState.partial && <p role="status" className={css.itemNotice}>{t('partialSearch')}</p>}
           {filteredSearchHits.length === 0 ? (
-            <p className={css.itemNotice}>{t('crossSearchEmpty')}</p>
+            <EmptyState compact illustration="search-none" title={t('crossSearchEmpty')} body={t('crossSearchEmptyBody')} />
           ) : (
             <ul className={css.mediaGrid} data-layout={layout}>
               {filteredSearchHits.map(({ hit, via }) => {
@@ -481,12 +489,13 @@ export function FeedDiscoveryBar({
                     : sourceName
                 return (
                   <li key={`${via}:${hit.source}:${hit.ref}`} className={css.mediaGridItem} data-media-type={resolveFeedMediaType(hit.item)}>
-                    <FeedItem item={hit.item} itemRef={hit.ref} origin={badge} readItem={via === 'desktop' ? desktopReadItem : readItem} t={t} />
+                    <FeedItem item={hit.item} itemRef={hit.ref} origin={badge} readItem={via === 'desktop' ? desktopReadItem : readItem} askAgent={askAgent} t={t} />
                   </li>
                 )
               })}
             </ul>
           )}
+          {searchState.truncated && <p role="status" className={css.itemNotice}>{t('searchTruncated')}</p>}
         </section>
       )}
 
@@ -499,7 +508,7 @@ export function FeedDiscoveryBar({
           <ul className={css.mediaGrid} data-layout={layout}>
             {filteredLocalRows.map(row => (
               <li key={row.key} className={css.mediaGridItem} data-media-type={resolveFeedMediaType(row.item)}>
-                <FeedItem item={row.item} itemRef={row.item.ref} origin={row.origin} readItem={readItem} t={t} />
+                <FeedItem item={row.item} itemRef={row.item.ref} origin={row.origin} readItem={readItem} askAgent={askAgent} t={t} />
               </li>
             ))}
           </ul>

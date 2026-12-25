@@ -27,7 +27,7 @@ export interface AgentEnvironment {
 export interface PersonEntity extends EntityBase {
   readonly kind: 'human' | 'agent'
   readonly name: string
-  readonly status: 'active' | 'invited' | 'retired'
+  readonly status: 'active' | 'invited' | 'retired' | 'removed'
   readonly email?: string
   readonly title?: string
   readonly about?: string
@@ -43,6 +43,8 @@ export interface PersonEntity extends EntityBase {
   readonly createdBy?: string
   readonly state?: 'working' | 'thinking' | 'waiting' | 'blocked' | 'online' | 'idle' | 'none'
   readonly self?: boolean | undefined
+  /** Space membership role of a human; `guest` may only read. */
+  readonly spaceRole?: string | undefined
   readonly paused?: boolean
   readonly admin?: boolean
   /** The agent's own permission mode; null follows the workspace default. */
@@ -80,8 +82,10 @@ export interface TeamEntity extends EntityBase {
   readonly purpose: string
   readonly owner?: string
   readonly parent?: string
-  /** True for the Space's auto-provisioned default team (`默认`). */
+  /** True for the team designated by the Space's default-team record. */
   readonly isDefault?: boolean | undefined
+  /** Client locale key for a recorded default team with a provisioning name. */
+  readonly nameKey?: 'team.default'
 }
 
 /** A role of a team. `holder` is absent while the role is vacant. */

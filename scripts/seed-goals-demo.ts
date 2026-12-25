@@ -4,7 +4,7 @@
  *
  *     ORSUS_HOME=/tmp/goals-demo-home pnpm exec tsx scripts/seed-goals-demo.ts
  *
- * The script refuses to run without an explicit `ORSUS_HOME` or against the default home `~/.dsh`.
+ * The script refuses to run without an explicit `ORSUS_HOME` or against the default home `~/.orsus`.
  * @module scripts/seed-goals-demo
  */
 import { homedir } from 'node:os'

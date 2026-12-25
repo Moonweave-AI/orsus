@@ -1,5 +1,5 @@
 /**
- * Task runner over the `dsh` headless profile: runs the suite's setup script, then `dsh --profile headless --json`
+ * Task runner over the `orsus` headless profile: runs the suite's setup script, then `orsus --profile headless --json`
  * inside the task environment, and hands the recorded Session to a keeper before the environment is destroyed.
  * @module @moonweaveai/orsus-experimental-bench/headless
  */
@@ -19,7 +19,7 @@ export interface SessionHandle {
 
 /** Settings and Session hooks of {@link headlessRunner}. */
 export interface HeadlessRunnerOptions {
-  /** Program and leading arguments that start `dsh` inside the environment, such as `['dsh']`. */
+  /** Program and leading arguments that start `orsus` inside the environment, such as `['orsus']`. */
   readonly command: readonly [string, ...string[]]
   /** Milliseconds the setup script and the headless run may each take. */
   readonly stepTimeoutMs: number
@@ -67,7 +67,7 @@ function readStream(stdout: string): StreamFacts {
 
 /**
  * Build the task runner over the headless profile.
- * @param options - the `dsh` command, step timeout, and Session hooks.
+ * @param options - the `orsus` command, step timeout, and Session hooks.
  * @returns a runner whose setup and agent steps run through `TaskContext.exec`.
  */
 export function headlessRunner(options: HeadlessRunnerOptions): TaskRunner {

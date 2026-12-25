@@ -1,6 +1,6 @@
 /** Catalog and reader for feed sources. */
-import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Input, SegmentedTabs, IconChevronLeftOutlineRegular, IconCheckCircleOutlineRegular,
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Button, EmptyState, ErrorState, Input, SegmentedTabs, IconChevronLeftOutlineRegular, IconCheckCircleOutlineRegular,
   IconLinkOutlineRegular, IconPlayOutlineRegular, IconArchiveOutlineRegular,
   IconSparkleRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconRightUpOutlineRegular, IconBrowseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, BeRealNativeCompletion, BeRealNativeConnection,
@@ -26,7 +26,7 @@ import { LizhiNativeLogin } from './LizhiNativeLogin.tsx'
 import { DoubanNativeLogin } from './DoubanNativeLogin.tsx'
 import { YangshipinNativeLogin } from './YangshipinNativeLogin.tsx'
 import { AppleNewsLocalConnect } from './AppleNewsLocalConnect.tsx'
-import { FeedItem, formatFeedTime, webLink, type ReadFeedItem } from './FeedItems.tsx'
+import { FeedItem, formatFeedTime, webLink, type AskFeedAgent, type ReadFeedItem } from './FeedItems.tsx'
 import { FeedDiscoveryBar } from './FeedDiscoveryBar.tsx'
 import { FeedSearch, type SearchFeed } from './FeedSearch.tsx'
 import { desktopInstanceOrigin, feedRoute, hostFeedAccess } from './feed-route.ts'
@@ -166,6 +166,7 @@ export interface FeedInjected {
   desktop?: DesktopFeedBridge
   searchItems?: SearchFeed
   readItem?: ReadFeedItem
+  askAgent?: AskFeedAgent
   listSubscriptions?: () => Promise<FeedSubscriptionList>
   upsertSubscription?: (request: FeedSubscriptionRequest) => Promise<void>
   removeSubscription?: (request: FeedSubscriptionRequest) => Promise<boolean>
@@ -262,7 +263,7 @@ export function FeedPage({
   beRealNativeConnection, beginBeRealNative, completeBeRealNativeChallenge, finishBeRealNative, cancelBeRealNative, disconnectBeRealNative,
   yangshipinNativeConnection, beginYangshipinNative, answerYangshipinNativeChallenge, finishYangshipinNative,
   cancelYangshipinNative, disconnectYangshipinNative,
-  listSubscriptions, upsertSubscription, removeSubscription, searchItems, readItem, t,
+  listSubscriptions, upsertSubscription, removeSubscription, searchItems, readItem, askAgent, t,
 }: FeedPageProps) {
   const lizhiVersion = useRef(0)
   const [lizhiAccount, setLizhiAccount] = useState<LizhiNativeConnection | null>(null)
@@ -438,6 +439,8 @@ export function FeedPage({
   const [flow, setFlow] = useState<FeedFlow>()
   const [collectionGeneration, setCollectionGeneration] = useState(0)
   const [result, setResult] = useState<{ route: 'host' | 'desktop'; value: DesktopFeedReadResult }>()
+  // One stable function: an opened item reads again whenever this one changes.
+  const desktopReadItem = useMemo(() => desktop?.readItem?.bind(desktop), [desktop])
   const [reading, setReading] = useState(false)
   const readGeneration = useRef(0)
   const [desktopAccount, setDesktopAccount] = useState<{
@@ -846,17 +849,16 @@ export function FeedPage({
       : selectedConnectionKey === 'catalogPublic' ? 'sourcePublicHelp' : 'sourceConnectionHelp'
   return <div className={css.page} data-feed-page="">
     {subscriptionError && <p role="alert">
-      {t('subscriptionError')} {listSubscriptions && <Button onClick={() => { setSubscriptionReload(value => value + 1) }}>{t('retry')}</Button>}
+      {t('subscriptionError')} {listSubscriptions && <Button size="sm" variant="secondary" onClick={() => { setSubscriptionReload(value => value + 1) }}>{t('retry')}</Button>}
     </p>}
     {desktopError && (desktopError === 'catalog' || desktopError === selected) &&
       <p role="alert">{t(desktopError !== 'catalog' && canVerifyPublic ? 'desktopPublicVerificationError' : 'desktopError')}</p>}
     {catalogState === 'loading' && <div role="status" aria-label={t('loading')} className={css.catalogSkeleton}>
       {Array.from({ length: 6 }, (_, index) => <div key={index} />)}
     </div>}
-    {catalogState === 'error' && <p role="alert">
-      {t('error')} <Button onClick={() => { setReload(value => value + 1) }}>{t('retry')}</Button>
-    </p>}
-    {catalogState === 'ready' && sources.length === 0 && <p>{t('empty')}</p>}
+    {catalogState === 'error' && <ErrorState title={t('catalogErrorTitle')} desc={t('error')} retryLabel={t('retry')}
+      onRetry={() => { setReload(value => value + 1) }} />}
+    {catalogState === 'ready' && sources.length === 0 && <EmptyState illustration="signals" title={t('empty')} body={t('catalogEmptyBody')} />}
     <div className={css.columns}>
       <div hidden={Boolean(source)} className={css.catalogContainer}>
         {catalogState === 'ready' && !source && (
@@ -866,6 +868,7 @@ export function FeedPage({
             searchItems={searchItems}
             desktop={desktop}
             readItem={readItem}
+            askAgent={askAgent}
             read={read}
             readInput={readInput}
             upsertSubscription={upsertSubscription}
@@ -875,17 +878,17 @@ export function FeedPage({
             t={t}
           />
         )}
-        {catalogState === 'ready' && <FeedSourceCatalog sources={sources} connections={catalogConnections} connectionScopes={Object.fromEntries(sources.map(item => [item.id,
+        {catalogState === 'ready' && sources.length > 0 && <FeedSourceCatalog sources={sources} connections={catalogConnections} connectionScopes={Object.fromEntries(sources.map(item => [item.id,
           [...new Set(desktopEvidence.filter(entry => entry.source === item.id && entry.status === 'saved-session')
             .flatMap(entry => entry.flow ? [t(entry.flow)] : []))].join(', ')]))}
         externalQuery={syncedQuery} onResetExternalQuery={() => { setSyncedQuery(''); setCatalogResetCount(value => value + 1) }} active={!source} onSelect={chooseSource} t={t} />}
-        {!searchItems && desktop?.search && <Button className={css.savedSearchLink} onClick={() => { savedSearchRef.current?.scrollIntoView() }}>{t('sourceSavedSearch')}</Button>}
+        {!searchItems && desktop?.search && <Button size="sm" variant="ghost" className={css.savedSearchLink} onClick={() => { savedSearchRef.current?.scrollIntoView() }}>{t('sourceSavedSearch')}</Button>}
       </div>
       {subscriptions.length > 0 && <div className={css.actions}>{subscriptions.map((item) => {
         const name = sources.find(value => value.id === item.source)?.name ?? item.source
         const scholarAlerts = name === 'Google Scholar' && item.flow === 'F2'
         const resource = scholarAlerts ? item.resource ?? 'gmx' : item.resource
-        return <Button key={JSON.stringify([item.source, item.flow, item.resource ?? ''])} variant="outline" onClick={() => {
+        return <Button size="sm" key={JSON.stringify([item.source, item.flow, item.resource ?? ''])} variant="secondary" onClick={() => {
           chooseSource(item.source, item.flow, resource, { resource: item.resource })
         }}>{name} · {t(item.flow)} {scholarAlerts ? t(resource === 'gmail' ? 'scholarGmail' : 'scholarGmx') : resource}</Button>
       })}</div>}
@@ -893,7 +896,7 @@ export function FeedPage({
       <section className={css.reader} hidden={!source && !subscription}>
         {source && <>
           <header className={css.detailHead}>
-            <Button className={css.back} onClick={() => {
+            <Button size="sm" variant="ghost" className={css.back} onClick={() => {
               activeSource.current = undefined; setSelected(undefined); setFlow(undefined); clearRead()
             }}><IconChevronLeftOutlineRegular size={16} />{t('sourceBack')}</Button>
             <div className={css.hero}><FeedSourceMark source={source} large />
@@ -989,7 +992,7 @@ export function FeedPage({
             && (source.name !== 'Nextdoor' || flow === 'F5') && beginIssuer && finishIssuer && disconnectIssuer && <div>
               {issuerConnection && <div className={css.actions}>
                 <p>{t('connected')} {issuerConnection.account}</p>
-                <Button disabled={authBusy || Boolean(issuerAttempt)} onClick={() => {
+                <Button size="sm" variant="ghost" disabled={authBusy || Boolean(issuerAttempt)} onClick={() => {
                   updateAuth('issuerAuthError', () => issuerMode ? disconnectIssuer(issuerConnection.provider, issuerMode) : disconnectIssuer(issuerConnection.provider), (ok) => {
                     if (ok) {
                       setIssuers(items => items.filter(item => item.provider !== issuerConnection.provider
@@ -999,7 +1002,7 @@ export function FeedPage({
                     else reportAuthError('issuerAuthError')
                   })
                 }}>{t('disconnect')}</Button>
-                <Button disabled={authBusy} onClick={() => {
+                <Button size="sm" variant="secondary" disabled={authBusy} onClick={() => {
                   setIssuerReconnect(!issuerChanging); setIssuerAuthorization(null); setAuthError(undefined)
                 }}>
                   {t(issuerChanging ? 'cancelReconnect' : 'reconnect')}
@@ -1011,7 +1014,7 @@ export function FeedPage({
                   : 'feishuWorkspaceRegistration' : 'feishuConnectLocal')}</p>}
                 {!issuerAttempt && source.issuerSites && <div className={css.actions}>
                   <p>{t('site')}</p>
-                  {source.issuerSites.map(site => <Button key={site} variant="outline" disabled={authBusy} onClick={() => {
+                  {source.issuerSites.map(site => <Button size="sm" key={site} variant="secondary" disabled={authBusy} onClick={() => {
                     const provider = source.issuer
                     if (!provider) return
                     updateAuth('issuerAuthError', () => beginIssuer(provider, site, issuerReconnect), (value) => {
@@ -1031,7 +1034,7 @@ export function FeedPage({
                   {source.issuerHint === 'handle' && <label className={css.field}>{t('issuerHandle')}
                     <Input value={issuerHandle} autoComplete="username" onChange={(event) => { setIssuerHandle(event.currentTarget.value) }} />
                   </label>}
-                  <Button type="submit" variant="outline" disabled={authBusy || (source.issuerHint === 'handle' && !issuerHandle.trim())}>{t(issuerReconnect ? 'reauthorize' : source.issuer === 'aliexpress' ? 'connectSeller' : 'connect')}</Button>
+                  <Button size="sm" type="submit" variant="secondary" disabled={authBusy || (source.issuerHint === 'handle' && !issuerHandle.trim())}>{t(issuerReconnect ? 'reauthorize' : source.issuer === 'aliexpress' ? 'connectSeller' : 'connect')}</Button>
                 </form>}
                 {issuerAttempt && <FeedAuthorizationLink
                   key={`${source.id}:${issuerAttempt.state}:${issuerAttempt.stage ?? ''}`}
@@ -1057,10 +1060,10 @@ export function FeedPage({
             {isMastodon && <div>
               {connection && <div className={css.actions}>
                 <p>{t('connected')} {connection.origin} · {connection.accountId}</p>
-                <Button disabled={authBusy || Boolean(authorization)} onClick={() => { updateAuth('authError', disconnectMastodon, (ok) => {
+                <Button size="sm" variant="ghost" disabled={authBusy || Boolean(authorization)} onClick={() => { updateAuth('authError', disconnectMastodon, (ok) => {
                   if (ok) { setConnection(null); accountChanged() } else reportAuthError('authError')
                 }) }}>{t('disconnect')}</Button>
-                <Button disabled={authBusy} onClick={() => {
+                <Button size="sm" variant="secondary" disabled={authBusy} onClick={() => {
                   if (!mastodonReconnect) setSite(connection.origin)
                   setMastodonReconnect(value => !value)
                   setAuthorization(null)
@@ -1076,7 +1079,7 @@ export function FeedPage({
                   updateAuth('authError', () => beginMastodon(site.trim(), mastodonReconnect), (value) => { setAuthorization(value); if (!value) reportAuthError('authError') })
                 }}>
                   <label className={css.field}>{t('mastodonSite')}<Input type="url" value={site} onChange={(event) => { setSite(event.currentTarget.value) }} /></label>
-                  <Button type="submit" variant="outline" disabled={authBusy || !site.trim()}>{t(mastodonReconnect ? 'reauthorize' : 'connect')}</Button>
+                  <Button size="sm" type="submit" variant="secondary" disabled={authBusy || !site.trim()}>{t(mastodonReconnect ? 'reauthorize' : 'connect')}</Button>
                 </form>}
                 {authorization && mastodonAutomatic && <FeedAuthorizationLink
                   key={`${source.id}:${authorization.id}`}
@@ -1101,23 +1104,23 @@ export function FeedPage({
                   <label className={css.field}>{t('authorizationCode')}
                     <Input type="password" autoComplete="off" value={code} onChange={(event) => { setCode(event.currentTarget.value) }} />
                   </label>
-                  <Button type="submit" variant="outline" disabled={authBusy || !code.trim()}>{t('finish')}</Button>
-                  <Button disabled={authBusy} onClick={() => { setAuthorization(null); setCode(''); setAuthError(undefined) }}>{t('closeAuthorization')}</Button>
+                  <Button size="sm" type="submit" variant="secondary" disabled={authBusy || !code.trim()}>{t('finish')}</Button>
+                  <Button size="sm" variant="ghost" disabled={authBusy} onClick={() => { setAuthorization(null); setCode(''); setAuthError(undefined) }}>{t('closeAuthorization')}</Button>
                 </form>}
               </>}
             </div>}
             {scholarMailboxChoice && <div className={css.views} role="group" aria-label={t('feedView')}>
-              <Button type="button" variant="outline" aria-pressed={scholarGmail} disabled={reading}
+              <Button size="sm" type="button" variant={scholarGmail ? 'secondary' : 'ghost'} aria-pressed={scholarGmail} disabled={reading}
                 onClick={() => { editResource('gmail') }}>{t('scholarGmail')}</Button>
               {mailboxTarget === 'gmx' && source.accountFlows?.includes('F2') &&
-              <Button type="button" variant="outline" aria-pressed={!scholarGmail} disabled={reading}
+              <Button size="sm" type="button" variant={!scholarGmail ? 'secondary' : 'ghost'} aria-pressed={!scholarGmail} disabled={reading}
                 onClick={() => { editResource('gmx') }}>{t('scholarGmx')}</Button>}
             </div>}
             {mailboxProvider && !scholarGmail && connectMailbox && disconnectMailbox && <div>
               {authLoading && <p role="status">{t('mailboxChecking')}</p>}
               {mailboxAccount ? <div className={css.actions}>
                 <p>{t('connected')} {mailboxAccount}</p>
-                <Button disabled={authBusy} onClick={() => { updateAuth('mailboxAuthError', () => mailboxTarget ? disconnectMailbox(mailboxTarget) : disconnectMailbox(), (ok) => {
+                <Button size="sm" variant="ghost" disabled={authBusy} onClick={() => { updateAuth('mailboxAuthError', () => mailboxTarget ? disconnectMailbox(mailboxTarget) : disconnectMailbox(), (ok) => {
                   if (ok) commitMailbox(mailboxProvider)
                   else reportAuthError('mailboxAuthError')
                 }) }}>{t('disconnect')}</Button>
@@ -1140,12 +1143,12 @@ export function FeedPage({
                   <Input type="password" autoComplete="new-password" value={mailboxPassword}
                     onChange={(event) => { setMailboxPassword(event.currentTarget.value) }} />
                 </label>
-                <Button type="submit" variant="outline" disabled={authBusy || !mailboxAddress.trim() || !mailboxPassword}>{t('connect')}</Button>
+                <Button size="sm" type="submit" variant="secondary" disabled={authBusy || !mailboxAddress.trim() || !mailboxPassword}>{t('connect')}</Button>
               </form>}
             </div>}
             {platformConnection && disconnectPlatformAccount && <div className={css.actions}>
               <p>{t('legacyPlatformCredentials')} {platformConnection.account}</p>
-              <Button disabled={authPending} onClick={() => {
+              <Button size="sm" variant="secondary" disabled={authPending} onClick={() => {
                 updateAuth('legacyPlatformRemovalFailed', () => disconnectPlatformAccount(source.id), (ok) => {
                   if (ok) setPlatformAccounts(items => items.filter(item => item.source !== source.id))
                   else reportAuthError('legacyPlatformRemovalFailed')
@@ -1154,7 +1157,7 @@ export function FeedPage({
             </div>}
             {canConnectDesktop && desktop && (!scholarMailboxChoice || scholarGmail) && <>
               <div className={css.desktopConnectionActions}>
-                <Button variant="outline" disabled={desktopPending === source.id || desktopNeedsInstance && !desktopInstance}
+                <Button size="sm" variant="secondary" disabled={desktopPending === source.id || desktopNeedsInstance && !desktopInstance}
                   onClick={() => {
                     desktopAction(source.id, () => flow ? desktop.open(source.id, desktopConnectionResource, undefined, flow)
                       : desktopConnectionResource ? desktop.open(source.id, desktopConnectionResource) : desktop.open(source.id))
@@ -1162,7 +1165,7 @@ export function FeedPage({
                   {t(scholarGmail ? 'scholarGmailLogin' : desktopStatus === 'saved-session' ? 'desktopReconnect' : 'desktopLogin')}
                 </Button>
                 {desktopStatus !== 'signed-out' && (!desktopNeedsInstance || desktopInstance) &&
-              <Button disabled={desktopPending === source.id} onClick={() => {
+              <Button size="sm" variant="secondary" disabled={desktopPending === source.id} onClick={() => {
                 const disconnect = () => desktopConnectionResource
                   ? desktop.disconnect(source.id, desktopConnectionResource) : desktop.disconnect(source.id)
                 desktopAction(source.id, disconnect, 'disconnect')
@@ -1172,7 +1175,7 @@ export function FeedPage({
               {desktopNeedsInstance && !desktopInstance && <p>{t('desktopInstanceRequired')}</p>}
             </>}
             {needsPublicVerification && desktop && <div className={css.actions}>
-              <Button variant="outline" disabled={desktopPending === source.id}
+              <Button size="sm" variant="secondary" disabled={desktopPending === source.id}
                 onClick={() => { desktopAction(source.id, () => desktop.open(source.id, undefined, 'public-verification'), 'public-verification') }}>
                 {t('desktopVerifyPublic')}
               </Button>
@@ -1180,7 +1183,7 @@ export function FeedPage({
             </div>}
             {authError && authError.source === selected && <p role="alert">{t(authError.message)}</p>}
             {(authLoadError || accountLoadError.platform) && <p role="alert">
-              {t('accountLoadError')} <Button disabled={authPending} onClick={() => { setAccountReload(value => value + 1) }}>{t('retry')}</Button>
+              {t('accountLoadError')} <Button size="sm" variant="secondary" disabled={authPending} onClick={() => { setAccountReload(value => value + 1) }}>{t('retry')}</Button>
             </p>}
           </div>
           <h2 className={css.sectionTitle}>{t('sourceCapabilities')}</h2>
@@ -1193,7 +1196,7 @@ export function FeedPage({
                 ? choice.reason === 'unavailable' ? 'unavailableLabel' : choice.reason === 'signingIn' ? 'signingIn' : 'authRequiredLabel'
                 : choice.needsInput && !(flow === item && (desktopNeedsInstance ? desktopInstance : selectedResource)) ? 'resourceRequiredLabel'
                   : choice.needsVerification ? 'signInUnverified' : 'available'
-              return <Button className={css.flowCard} key={item} variant="outline" disabled={!declared}
+              return <Button className={css.flowCard} key={item} variant="ghost" disabled={!declared}
                 aria-label={`${t(item)} · ${t(status)}`}
                 aria-pressed={flow === item} onClick={() => { chooseFlow(item) }}>
                 <span className={css.flowIcon}><FlowIcon size={18} /></span>
@@ -1216,7 +1219,7 @@ export function FeedPage({
             <header className={css.operationHead}>
               <div><h2>{flow ? t(flow) : t('sourceReadSection')}</h2><p className={css.metadata}>{t(flow ? 'sourceReadHint' : 'sourceChooseFlowHelp')}</p></div>
               {route && route.route !== 'unavailable' &&
-              <Button type="submit" form={`${detailId}-read-form`} className={css.readPrimary} variant="primary"
+              <Button size="sm" type="submit" form={`${detailId}-read-form`} className={css.readPrimary} variant="primary"
                 disabled={reading || desktopReadBlocked || savedResourceUnsupported || (route.needsInput && !selectedResource)}>
                 <IconPlayOutlineRegular size={16} />{t(reading ? 'reading' : 'read')}
               </Button>}
@@ -1224,24 +1227,25 @@ export function FeedPage({
             {(localUnavailable || localReadUnavailable) &&
             <p role="alert">
               {t(localUnavailable ? 'wechatSourceUnavailable' : 'wechatReadUnavailable')}{' '}
-              <Button disabled={catalogState === 'loading'} onClick={() => {
+              <Button size="sm" variant="secondary" disabled={catalogState === 'loading'} onClick={() => {
                 clearRead()
                 setReload(value => value + 1)
               }}>{t('retry')}</Button>
             </p>}
             {route?.route === 'unavailable' && !localUnavailable && !nativeAppleNews
-            && !nativeAppleNewsCache && !nativeAppleNewsFollowingCache && !nativeAppleNewsEditorialCache && <p>{t(route.reason === 'connectHost' ? hostAuthRequired
-              : route.reason === 'connectDesktop' ? 'desktopAuthRequired'
-                : route.reason === 'unavailable' && unavailableReason ? unavailableCopy[unavailableReason] : route.reason)}</p>}
+            && !nativeAppleNewsCache && !nativeAppleNewsFollowingCache && !nativeAppleNewsEditorialCache && <EmptyState compact illustration="locked"
+              title={t('flowBlockedTitle')} body={t(route.reason === 'connectHost' ? hostAuthRequired
+                : route.reason === 'connectDesktop' ? 'desktopAuthRequired'
+                  : route.reason === 'unavailable' && unavailableReason ? unavailableCopy[unavailableReason] : route.reason)} />}
             {(selectedInput || feedViews || route && route.route !== 'unavailable') && <form id={`${detailId}-read-form`} className={css.form} onSubmit={(event) => { event.preventDefault(); readFlow() }}>
               {kofiCreator && (desktopSource?.flows.includes('F5') || kofiMember) && <div className={css.views} role="group" aria-label={t('feedView')}>
-                <Button type="button" variant="outline" aria-pressed={!kofiMember} disabled={reading}
+                <Button size="sm" type="button" variant={!kofiMember ? 'secondary' : 'ghost'} aria-pressed={!kofiMember} disabled={reading}
                   onClick={() => { editResource(displayedInput) }}>{t('kofiPublicPosts')}</Button>
-                <Button type="button" variant="outline" aria-pressed={kofiMember} disabled={reading}
+                <Button size="sm" type="button" variant={kofiMember ? 'secondary' : 'ghost'} aria-pressed={kofiMember} disabled={reading}
                   onClick={() => { editResource('member:' + displayedInput) }}>{t('kofiMemberPosts')}</Button>
               </div>}
               {feedViews && <div className={css.views} role="group" aria-label={t('feedView')}>
-                {feedViews.map(view => <Button key={view} type="button" variant="outline" aria-pressed={view === feedView}
+                {feedViews.map(view => <Button size="sm" key={view} type="button" variant={view === feedView ? 'secondary' : 'ghost'} aria-pressed={view === feedView}
                   disabled={reading} onClick={() => { editResource(view === feedViews[0] ? '' : view) }}>
                   {t(view)}
                 </Button>)}
@@ -1259,8 +1263,8 @@ export function FeedPage({
             {readFailed && <p role="alert">{t(nativeAppleNewsEditorialCache ? 'appleNewsEditorialCacheReadFailed'
               : nativeAppleNewsFollowingCache ? 'appleNewsFollowingCacheReadFailed' : mailboxExpired ? 'mailboxExpired'
                 : result.route === 'desktop' && desktopView === 'favorites' ? 'favoritesReadFailed' : 'failed')}</p>}
-            {result?.value.status === 'ok' && (result.value.items.length === 0 ? <p>{t('noItems')}</p> : <ul className={css.items}>
-              {result.value.items.map(item => <li key={item.id}><FeedItem item={item} readItem={result.route === 'desktop' ? desktop?.readItem?.bind(desktop) : readItem} t={t} /></li>)}
+            {result?.value.status === 'ok' && (result.value.items.length === 0 ? <EmptyState compact illustration="signals" title={t('noItems')} body={t('noItemsBody')} /> : <ul className={css.items}>
+              {result.value.items.map(item => <li key={item.id}><FeedItem item={item} readItem={result.route === 'desktop' ? desktopReadItem : readItem} askAgent={askAgent} t={t} /></li>)}
             </ul>)}
           </section>
           <section id={`${detailId}-search`} role="tabpanel" aria-labelledby={`${detailId}-search-tab`} hidden={detailSection !== 'search'} className={css.operationPanel}>
@@ -1272,6 +1276,7 @@ export function FeedPage({
                 search={searchItems}
                 desktop={desktop}
                 readItem={readItem}
+                askAgent={askAgent}
                 sources={sources}
                 selected={source.id}
                 flow={flow ?? nativeSearchFlow}
@@ -1305,7 +1310,7 @@ export function FeedPage({
           <h2>{t('sourceCollectSection')}</h2>
           <p className={css.metadata}>{t(subscription || canStartCollection ? 'sourceCollectionHint' : 'sourceCollectionUnavailable')}</p>
           {(subscription || canStartCollection) && subscriptionRequest && upsertSubscription && removeSubscription &&
-          <div className={css.actions}><Button variant="outline" disabled={subscriptionPending} onClick={() => {
+          <div className={css.actions}><Button size="sm" variant="secondary" disabled={subscriptionPending} onClick={() => {
             const generation = subscriptionGeneration.current
             setSubscriptionError(false)
             setSubscriptionPending(true)
@@ -1321,7 +1326,7 @@ export function FeedPage({
           {subscription?.snapshot && <>
             <p className={css.metadata}>{t('savedSnapshot')} <time dateTime={subscription.snapshot.fetchedAt}>{formatFeedTime(subscription.snapshot.fetchedAt, t('localeCode') === 'zh' ? 'zh' : 'en')}</time></p>
             <ul className={css.items}>{subscription.snapshot.items.map(item =>
-              <li key={item.id}><FeedItem item={item} readItem={readItem} t={t} /></li>)}</ul>
+              <li key={item.id}><FeedItem item={item} readItem={readItem} askAgent={askAgent} t={t} /></li>)}</ul>
           </>}
         </section>}
 
@@ -1330,7 +1335,7 @@ export function FeedPage({
     {!selected && !searchItems && desktop?.search && <section ref={savedSearchRef} className={css.collectedPanel}>
       <h2>{t('sourceSavedSearch')}</h2><p className={css.metadata}>{t('sourceSavedSearchHint')}</p>
       <FeedSearch key={collectionGeneration} mode="collected" search={searchItems} desktop={desktop} readItem={readItem}
-        sources={sources} selected={selected} flow={flow} t={t} />
+        askAgent={askAgent} sources={sources} selected={selected} flow={flow} t={t} />
     </section>}
   </div>
 }

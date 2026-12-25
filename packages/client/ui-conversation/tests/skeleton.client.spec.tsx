@@ -2,7 +2,7 @@
 import type { GlobalStandardProps, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createContext, useContext, type ReactNode } from 'react'
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import type { Context } from '@moonweaveai/cordis'
 import type { SessionListState, SessionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
 import type { WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/orsus-api-workspace-controller/client'
@@ -126,21 +126,36 @@ function mount(
   options: {
     /** Explicit undefined exercises the shell before a Session is selected. */
     sessionId?: SessionId | undefined
+    /** The Session remembered as started without a Workspace. */
+    unfiledSessionId?: SessionId
+    /** Start a Session without a Workspace; absent when navigation cannot. */
+    selectNoWorkspace?: () => Promise<void>
     /** When true, mimic overlay:true chain siblings (hidden fallback + takeover). */
     overlayTakeover?: boolean
     /** The session list summary's `blank` flag — independent of the snapshot's. */
     summaryBlank?: boolean
     /** Drop the session's summary row entirely (a session the list has not caught up with). */
     omitSummaryRow?: boolean
+    /** Whether the first Session list has arrived. */
+    sessionListPhase?: SessionListState['phase']
+    opensNewSession?: boolean
     /** Classify the selected child as a subagent instead of an ordinary fork. */
     summaryOrigin?: 'subagent'
     /** Insert a first-level subagent between the root and selected child. */
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** Replacement composer handed in by an embedding feature. */
+    composerFallback?: ReactNode
     /** Task-specific blank Session copy and live locale. */
     emptyHero?: ConversationContentProps['emptyHero']
+    stopped?: boolean
+    /** Kind of the request the Session waits on. */
+    pending?: string
+    readProjectGit?: InputBarProps['readProjectGit']
     heroLocale?: ReturnType<typeof createSnapshotStore<{ active: string }>>
+    /** Content of the seat that reports an unavailable Session. */
+    unavailable?: ReactNode
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
   } = {},
@@ -168,7 +183,7 @@ function mount(
       ...listed && options.nestedSubagent === true && { [parent]: parentRow },
       ...listed && { [SID]: childRow },
     },
-    phase: 'ready', projectionsBySession: {},
+    phase: options.sessionListPhase ?? 'ready', projectionsBySession: {},
   })
   const workspaces = createSnapshotStore<WorkspaceSnapshot>(workspaceState(workspaceRows))
   const externalViewRequest = createSnapshotStore<import('../src/client/contract/views.ts').ConversationViewRequest | null>(null)
@@ -177,7 +192,9 @@ function mount(
   const conversation = createSnapshotStore<ConversationSnapshot>(EMPTY_CONVERSATION_SNAPSHOT)
   const useConversation = bindSnapshotSelector(conversation)
   const useSessionStatus = bindSnapshotSelector(
-    createSnapshotStore<SessionStatusSnapshot>(new Map()),
+    createSnapshotStore<SessionStatusSnapshot>(new Map(options.pending === undefined ? [] : [[SID, {
+      running: true, completionUnread: false, pendingInteraction: { key: 'request', kind: options.pending, sessionId: SID } as never,
+    }]])),
   )
   const store = createConversationStore().create()
   store.actions.setDraft('ordinary draft')
@@ -203,6 +220,8 @@ function mount(
       seatOwners.push({ key, owner })
     }
     if (key === 'conversation.hero.workspace') { pickerOwner = owner; return null }
+    // A live outlet returns an element even when nothing is registered, so the notice cannot be told from its result.
+    if (key === 'conversation.unavailable') return <>{options.unavailable}</>
     if (key === 'conversation.hero.heading' || key === 'conversation.session.header.agent') return opts?.fallback ?? null
     if (key === 'conversation.session.header.title') return opts?.fallback ?? null
     if (key === 'conversation.session.header.lineage') {
@@ -210,12 +229,12 @@ function mount(
       return opts?.fallback ?? null
     }
     if (key === 'conversation.header') {
-      return <ConversationHeader {...runtimeProps} renderSlot={renderSlot as never} />
+      return <ConversationHeader {...runtimeProps} renderSlot={renderSlot as never} t={t} />
     }
     if (key === 'conversation.session.header') {
       return (
         <ConversationSessionHeader
-          hideChrome={(owner as Pick<ConversationSessionHeaderSlotProps, 'hideChrome'>).hideChrome}
+          {...(owner as Pick<ConversationSessionHeaderSlotProps, 'hideChrome'>)}
           sessionId={SID}
           SessionProvider={({ children }) => children}
           useSession={useSession}
@@ -231,7 +250,7 @@ function mount(
           useSessionRetainInfo={() => undefined}
           useWorkspaces={props.useWorkspaces}
           {...allowAllAccess}
-          useProjection={(() => undefined)}
+          useProjection={((key: string) => key === 'turnEnding' ? options.stopped : undefined)}
           useInput={useInput}
           inputActions={inputActions}
           useStore={bindSnapshotSelector(store)}
@@ -285,6 +304,8 @@ function mount(
           sessionId={SID}
           SessionProvider={({ children }) => children}
           useResource={useResource}
+          useSpaceScope={selector => selector({})}
+          {...(options.readProjectGit === undefined ? {} : { readProjectGit: options.readProjectGit })}
           useSession={useSession}
           useConversation={useConversation}
           useSessions={props.useSessions}
@@ -305,16 +326,15 @@ function mount(
           toggleCommandMenu={vi.fn()}
           useBusyEnter={bindSnapshotSelector(createSnapshotStore<'queue' | 'steer'>('queue'))}
           useStopShortcut={bindSnapshotSelector(createSnapshotStore<readonly string[]>([]))}
+          useAgentName={bindSnapshotSelector(createSnapshotStore<string | undefined>(undefined))}
           useNotices={bindSnapshotSelector(wiring.notices)}
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           stop={stop}
           t={t}
-          renderSlot={((key: string, seatOwner: object) => {
-            // The bar's own seats: recorded so a case can assert what share
-            // each tool-row control received.
+          renderSlot={((key: string, seatOwner: object, seatOpts?: { fallback?: ReactNode }) => {
             seatOwners.push({ key, owner: seatOwner })
-            return null
+            return seatOpts?.fallback ?? null
           }) as InputBarProps['renderSlot']}
           {...bar}
         />
@@ -354,6 +374,9 @@ function mount(
       ...allowAllAccess,
       useProjection: (() => undefined),
       useComposerBlock: select => select(options.composerBlock),
+      useUnfiledSession: select => select(options.unfiledSessionId === undefined
+        ? {} : { sessionId: options.unfiledSessionId }),
+      useSessionUnavailable: select => select(options.unavailable !== undefined),
       useHeroLocale: bindSnapshotSelector(options.heroLocale ?? createSnapshotStore({ active: 'zh' })),
       ...(options.emptyHero === undefined ? {} : { emptyHero: options.emptyHero }),
       useInput,
@@ -362,6 +385,8 @@ function mount(
       renderSlotChain,
       renderFactorySlot,
       selectWorkspace: retargetWorkspace,
+      ...(options.selectNoWorkspace === undefined ? {} : { selectNoWorkspace: options.selectNoWorkspace }),
+      restoreSession: async () => {},
       openRecent: open,
       t,
     }
@@ -370,7 +395,10 @@ function mount(
     )) as ConversationContentProps['useFactorySlot']
     return (
       <FactoryViewsTestContext.Provider value={common}>
-        <ConversationContent {...({ ...common, ...runtimeProps, ...input, useFactorySlot })} />
+        <ConversationContent {...({ ...common, ...runtimeProps, ...input, useFactorySlot })}
+          {...(options.composerFallback === undefined ? {} : { composerFallback: options.composerFallback })}
+          useUnfiledSession={selector => selector(options.unfiledSessionId === undefined
+            ? {} : { sessionId: options.unfiledSessionId })} />
       </FactoryViewsTestContext.Provider>
     )
   }) as ConversationSlotProps['renderFactorySlot']
@@ -390,12 +418,15 @@ function mount(
     useInput,
     inputActions,
   }
-  const props: ConversationSlotProps = { ...runtimeProps, renderSlot, renderFactorySlot }
+  const props: ConversationSlotProps = {
+    ...runtimeProps, opensNewSession: options.opensNewSession === true, renderSlot, renderFactorySlot,
+  }
   const view = render(<ConversationMainPanel {...props} />)
   return {
     view, store, wiring, sink, retargetWorkspace, session, conversation, slotCalls, lineageOwners, seatOwners, open,
     pickerOwner: () => pickerOwner,
     rerender: () => { view.rerender(<ConversationMainPanel {...props} />) },
+    sessionListArrived: () => { sessions.set({ ...sessions.getSnapshot(), phase: 'ready' }) },
   }
 }
 
@@ -413,6 +444,8 @@ describe('Hero chrome', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { summaryBlank: true, emptyHero, heroLocale })
     expect(b.view.getByRole('heading', { name: emptyHero.zh.title })).toBeTruthy()
     expect(b.view.queryByText(zh['hero.idea1'])).toBeNull()
+    // A blank Session has no name to edit yet.
+    expect(b.slotCalls).not.toContain('conversation.session.header.title')
     act(() => { heroLocale.set({ active: 'en' }) })
     expect(b.view.getByRole('heading', { name: emptyHero.en.title })).toBeTruthy()
     const suggestion = emptyHero.en.suggestions[0]!
@@ -441,6 +474,23 @@ describe('Hero chrome', () => {
 })
 
 describe('ConversationRoot resident composer', () => {
+  it('shows only the unavailable notice when the address names no offered Session', () => {
+    const b = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined, unavailable: <p>Unavailable</p> })
+    expect(b.view.container.querySelector('[data-conversation-scroll]')?.textContent).toBe('Unavailable')
+    expect(b.view.container.querySelector('textarea')).toBeNull()
+  })
+
+  it('uses the composer of an embedding feature until the Session accepts no messages', () => {
+    const composerFallback = <p>One line</p>
+    const open = mount(sessionSnapshotOf(), undefined, undefined, { composerFallback })
+    expect(open.view.getByText('One line')).toBeTruthy()
+    expect(open.view.container.querySelector('textarea, [contenteditable]')).toBeNull()
+    open.view.unmount()
+    const refused = mount(sessionSnapshotOf(), undefined, undefined, { composerFallback, composerBlock: { reason: 'No model' } })
+    expect(refused.view.queryByText('One line')).toBeNull()
+    expect(refused.seatOwners.some(seat => seat.key.startsWith('conversation.input.'))).toBe(true)
+  })
+
   it('keeps global header navigation without selecting a Session', () => {
     const b = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined })
     expect(b.view.container.querySelector('header')).not.toBeNull()
@@ -517,9 +567,38 @@ describe('ConversationRoot resident composer', () => {
     expect(b.view.queryByRole('button', { name: 'Child' })).toBeNull()
     expect(b.view.getByText('Child').tagName).toBe('SPAN')
     expect(b.view.queryByText('Root')).toBeNull()
-    // The workspace name sits beside the title with the full path on hover.
-    const workspace = b.view.getByText('one')
-    expect(workspace.getAttribute('title')).toBe('/projects/one')
+    // The header meta carries only the agent label; the project name stands in the status line.
+    expect(b.view.getByText('one').closest('[data-composer-footer]')).not.toBeNull()
+    expect(b.view.container.querySelector('header [data-session-workspace]')).toBeNull()
+  })
+
+  it('shows the project in the composer footer and reads the registered project Git branch', async () => {
+    const projectGit = { repository: true, branch: 'feature/inbox', detached: false, ahead: 0, behind: 0,
+      staged: 0, unstaged: 0, untracked: 0, conflicted: 0 } as const
+    const readProjectGit = vi.fn(async () => projectGit)
+    const b = mount(sessionSnapshotOf(), undefined, undefined, { readProjectGit })
+    const header = b.view.container.querySelector('header')
+    const footer = b.view.container.querySelector('[data-composer-footer]')
+    const project = b.view.getByText('one')
+    expect(header?.contains(project)).toBe(false)
+    expect(project.closest('[data-composer-footer]')).toBe(footer)
+    expect(project.closest('[data-session-workspace]')?.getAttribute('title')).toBe('/projects/one')
+    await waitFor(() => {
+      expect(b.seatOwners.filter(call => call.key === 'conversation.composer.location').at(-1)?.owner)
+        .toMatchObject({ projectGit })
+    })
+    expect(readProjectGit).toHaveBeenCalledWith(wid('one'), expect.any(AbortSignal))
+  })
+
+  it('puts the blank-session workspace picker above the card, outside the composer', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { summaryBlank: true })
+    const chip = b.view.getByRole('button', { name: '选择工作区' })
+    expect(chip.closest('[data-composer-footer]')).toBeNull()
+    const card = b.view.container.querySelector('[data-composer-card]')!
+    expect(card.contains(chip)).toBe(false)
+    expect(chip.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    fireEvent.click(chip)
+    expect(b.pickerOwner()).toMatchObject({ open: true })
   })
 
   it('shows hierarchy only for subagents and opens their ordinary owner', () => {
@@ -545,6 +624,38 @@ describe('ConversationRoot resident composer', () => {
     ])
     expect(b.lineageOwners.at(-2)?.openTitle).toEqual(expect.any(Function))
     expect(b.lineageOwners.at(-1)?.openTitle).toBeUndefined()
+  })
+
+  it.each([
+    ['approval', zh['session.needsYou']],
+    ['stored-approval', zh['session.needsYou']],
+    ['question', zh['session.needsAnswer']],
+    ['plan-review', zh['session.planReview']],
+  ])('names what a Session waiting on %s needs', (pending, label) => {
+    const header = mount(sessionSnapshotOf(), undefined, undefined, { pending }).view.container.querySelector('header')
+    expect(header?.textContent).toContain(label)
+  })
+
+  it('says Stopped in the header after the last turn was cancelled, and nothing otherwise', () => {
+    const header = (options: Parameters<typeof mount>[3]) =>
+      mount(sessionSnapshotOf(), undefined, undefined, options).view.container.querySelector('header')?.textContent ?? ''
+    expect(header({ stopped: true })).toContain(zh['session.stopped'])
+    cleanup()
+    expect(header({})).not.toContain(zh['session.stopped'])
+  })
+
+  it('says Idle for an open Session with nothing going on, and not while it loads or is new', () => {
+    const header = (snapshot: SessionSnapshot, options?: Parameters<typeof mount>[3]) =>
+      mount(snapshot, undefined, undefined, options).view.container.querySelector('header')?.textContent ?? ''
+    expect(header(sessionSnapshotOf())).toContain(zh['session.idle'])
+    cleanup()
+    expect(header(sessionSnapshotOf(), { stopped: true })).not.toContain(zh['session.idle'])
+    cleanup()
+    expect(header(sessionSnapshotOf(), { pending: 'question' })).not.toContain(zh['session.idle'])
+    cleanup()
+    expect(header(sessionSnapshotOf({ openState: 'loading' }))).not.toContain(zh['session.idle'])
+    cleanup()
+    expect(header(sessionSnapshotOf({ blank: true }), { summaryBlank: true })).not.toContain(zh['session.idle'])
   })
 
   it('active phase: fixed header outside the scrollport; sticky composer seat inside it', () => {
@@ -592,8 +703,8 @@ describe('ConversationRoot resident composer', () => {
     expect(host).not.toBeNull()
     expect(header?.getAttribute('aria-hidden')).not.toBe('true')
     expect(b.view.getByTestId('view-conversation.session.header.corner')).toBeTruthy()
-    expect(b.view.getByText('新会话')).toBeTruthy()
-    expect(b.view.getByText('未开始')).toBeTruthy()
+    expect(b.view.getByText('新建会话')).toBeTruthy()
+    expect(b.view.queryByText('未开始')).toBeNull()
     expect(b.slotCalls).toContain('conversation.session.header.utilities')
     expect(b.slotCalls).toContain('conversation.session.header.actions')
     expect(b.slotCalls).toContain('conversation.session.header.agent')
@@ -641,6 +752,25 @@ describe('ConversationRoot resident composer', () => {
     const root = b.view.container.querySelector('[data-phase]')
     expect(root?.getAttribute('data-phase')).toBe('settling')
     expect(b.view.queryByTestId('hero-headline')).toBeNull()
+  })
+
+  it('settling phase: without a Session, neither the welcome content nor its title shows until the Session list arrived', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { sessionId: undefined, sessionListPhase: 'pending' })
+    const phase = () => b.view.container.querySelector('[data-phase]')?.getAttribute('data-phase')
+    expect(phase()).toBe('settling')
+    expect(b.view.queryByTestId('hero-headline')).toBeNull()
+    act(() => { b.sessionListArrived() })
+    expect(phase()).toBe('hero')
+  })
+
+  it('shows the welcome content from the first frame when the page opened on a new Session', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, {
+      sessionId: undefined, sessionListPhase: 'pending', opensNewSession: true,
+    })
+    const phase = () => b.view.container.querySelector('[data-phase]')?.getAttribute('data-phase')
+    expect(phase()).toBe('hero')
+    act(() => { b.sessionListArrived() })
+    expect(phase()).toBe('hero')
   })
 
   it('settling phase: a session the list has no row for settles conservatively', () => {
@@ -727,6 +857,32 @@ describe('ConversationRoot resident composer', () => {
     expect(within(b.view.getByRole('button', { name: '选择工作区' })).getByText('one')).toBeTruthy()
   })
 
+  it('names a blank Session started without a Workspace and keeps its composer usable', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), [workspace('one')], undefined, { unfiledSessionId: SID })
+    const chip = b.view.getByRole('button', { name: '选择工作区' })
+    expect(within(chip).getByText('无工作区')).toBeTruthy()
+    fireEvent.click(chip)
+    expect(b.pickerOwner()).toMatchObject({ noneSelected: true })
+  })
+
+  it('starts without a Workspace from the picker and reports a refused creation', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const selectNoWorkspace = vi.fn(async () => { throw new Error('refused') })
+    const b = mount(sessionSnapshotOf({ blank: true }), [workspace('one')], undefined, { selectNoWorkspace })
+    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
+    const owner = b.pickerOwner() as { onPickNone(): void }
+    act(() => { owner.onPickNone() })
+    expect(selectNoWorkspace).toHaveBeenCalledOnce()
+    expect(b.pickerOwner()).toMatchObject({ open: false })
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('new session failed:', expect.any(Error)) })
+    warn.mockRestore()
+  })
+
+  it('offers no start without a Workspace when navigation cannot open one', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), [workspace('one')])
+    expect(b.pickerOwner()).toMatchObject({ onPickNone: undefined, noneSelected: false })
+  })
+
   it('blank session keeps the interactive picker chip (workspace switchable until the first message)', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     const chip = b.view.getByRole('button', { name: '选择工作区' })
@@ -765,8 +921,14 @@ describe('ConversationRoot resident composer', () => {
     Object.defineProperty(content, 'offsetWidth', { value: 1200, configurable: true })
     act(() => { fireResize(content) })
     expect(root.style.getPropertyValue('--dsw-conversation-column-width')).toBe('1200px')
-    expect(root.style.getPropertyValue('--dsw-chat-default-width')).toBe('688px')
+    expect(root.style.getPropertyValue('--dsw-chat-default-width')).toBe('760px')
     expect(root.style.getPropertyValue('--dsw-chat-user-width')).toBe('')
+    // A column narrower than the default keeps the padding of its size at the edges.
+    for (const [column, text] of [[740, '692px'], [700, '668px'], [500, '472px']] as const) {
+      Object.defineProperty(content, 'offsetWidth', { value: column, configurable: true })
+      act(() => { fireResize(content) })
+      expect(root.style.getPropertyValue('--dsw-chat-default-width')).toBe(text)
+    }
   })
 
   it('drag → persist → window clamp round-trip on a width handle', () => {
@@ -788,30 +950,34 @@ describe('ConversationRoot resident composer', () => {
     Element.prototype.releasePointerCapture = function () { captured.delete(this) }
     Element.prototype.hasPointerCapture = function () { return captured.has(this) }
     try {
-      // Dragging outward by 25px adds 50px to the shared 688px default.
+      // Dragging outward by 25px adds 50px to the shared 760px default.
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 800, clientY: 300 })
       fireEvent.pointerMove(handle, { pointerId: 1, clientX: 825, clientY: 300 })
       expect(handle.style.getPropertyValue('--dsw-width-handle-pointer-y')).toBe('300px')
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 825, clientY: 300 })
       expect(handle.hasAttribute('data-dragging')).toBe(false)
-      expect(root.style.getPropertyValue('--dsw-chat-user-width')).toBe('738px')
-      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
+      expect(root.style.getPropertyValue('--dsw-chat-user-width')).toBe('810px')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('810')
       // Window shrinks: the displayed width re-clamps (900 − 176 = 724) but the
       // preference stays.
       Object.defineProperty(content, 'offsetWidth', { value: 900, configurable: true })
       act(() => { fireResize(content) })
       expect(root.style.getPropertyValue('--dsw-chat-user-width')).toBe('724px')
-      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('810')
       // A press without travel (a real double-click delivers two such
       // press/release rounds) must not commit the clamped display value over
       // the stored preference.
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 800, clientY: 300 })
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 800, clientY: 300 })
-      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('810')
       expect(root.style.getPropertyValue('--dsw-chat-user-width')).toBe('724px')
       // No reset affordance on the handle: double-click leaves the preference alone.
       fireEvent.doubleClick(handle)
-      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('738')
+      expect(localStorage.getItem('orsus.conversation.contentWidth')).toBe('810')
+      // In a column narrower than the 640px minimum plus padding, the edge padding wins over the minimum.
+      Object.defineProperty(content, 'offsetWidth', { value: 660, configurable: true })
+      act(() => { fireResize(content) })
+      expect(root.style.getPropertyValue('--dsw-chat-user-width')).toBe('628px')
     } finally {
       for (const [name, descriptor] of originals) {
         if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, name)

@@ -22,6 +22,7 @@ const { mockConnect, mockClose, mockListTools, MockClient, instances, caps, era 
     getServerCapabilities = () => caps.value
     setRequestHandler = vi.fn()
     getProtocolEra = (): string | undefined => era.value
+    getNegotiatedProtocolVersion = (): string | undefined => era.value === 'legacy' ? '2025-11-25' : undefined
     getInstructions(): string | undefined { return undefined }
     listTools = mockListTools
     constructor() { instances.push(this) }

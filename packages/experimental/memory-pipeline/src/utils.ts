@@ -12,6 +12,7 @@ import type {
   NormalizedTimestamp,
   PrincipalContext,
   QualifiedNamespace,
+  RetainDerivationFailure,
   TimeBasis,
   TimePrecision,
   TimeQuality,
@@ -329,6 +330,9 @@ const TRANSIENT_ERROR_CODES: ReadonlySet<string> = new Set([
 
 const TRANSIENT_HTTP_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504])
 
+/** Statuses with which a provider refuses the content or the size of one request. */
+const REJECTED_REQUEST_STATUSES: ReadonlySet<number> = new Set([400, 413, 422])
+
 /**
  * Determine whether a caught model/transport error is transient and safe to retry with backoff.
  * Deterministic auth, scope, validation, and unconfigured-LLM errors are never transient.
@@ -356,6 +360,24 @@ export function isTransientModelError(err: unknown): boolean {
     return /\b(?:429|502|503|504|ECONNRESET|ETIMEDOUT|MODEL_TIMEOUT)\b/iu.test(err.message)
   }
   return false
+}
+
+/**
+ * Name the failure that leaves a Retain window pending for another attempt.
+ * @param err - Caught error value of one memory model task.
+ * @returns The pending reason, or `undefined` when nothing says that the same request can succeed later.
+ *   Repeating such a window would hold back every later window of its session.
+ */
+export function pendingDerivationCode(err: unknown): RetainDerivationFailure['code'] | undefined {
+  if (isLlmNotConfiguredError(err)) return 'LLM_NOT_CONFIGURED'
+  if (err instanceof MemoryPipelineError) {
+    return isTransientModelError(err) && err.details?.['repeat_later'] !== false ? 'MODEL_UNAVAILABLE' : undefined
+  }
+  const code = readObjectField(err, 'code')
+  if (isTransientModelError(err) || code === 'NETWORK_ERROR' || code === 'AUTH_ERROR') return 'MODEL_UNAVAILABLE'
+  // The model gateway reports a status whenever no model answered; only these statuses refuse the request itself.
+  const status = readObjectField(err, 'status')
+  return typeof status === 'number' && !REJECTED_REQUEST_STATUSES.has(status) ? 'MODEL_UNAVAILABLE' : undefined
 }
 
 /**
@@ -397,4 +419,26 @@ export async function withTransientRetry<T>(
     }
   }
   throw lastError
+}
+
+/**
+ * Narrow parsed model JSON to a keyed object.
+ * @param value - candidate value.
+ * @returns true for a non-null object that is not an array.
+ */
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Normalize a model-supplied timestamp.
+ * @param raw - candidate value.
+ * @returns the ISO-8601 UTC form, or null when the value is not a parseable non-blank string.
+ */
+export function normalizeIsoOrNull(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) return null
+  const ms = Date.parse(trimmed)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }

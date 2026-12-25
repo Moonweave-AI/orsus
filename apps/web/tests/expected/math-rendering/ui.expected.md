@@ -1,43 +1,45 @@
-- banner:
-  - navigation "Session hierarchy": Math rendering
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Math rendering
+  - text: Idle
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Render this mathematical proof. {{clock}}
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [disabled]
-- heading "Math rendering" [level=2]
-- paragraph:
-  - text: Inline dollar
-  - math: θ
-  - text: and backslash
-  - math: 1 5
-  - text: .
-- math: π 4 < θ < π 2
-- math: θ ∈ ( π 4 , π 2 ) . (1)
-- table:
-  - rowgroup:
-    - row "Symbol Value":
-      - columnheader "Symbol"
-      - columnheader "Value"
-  - rowgroup:
-    - row:
-      - cell:
-        - math: θ
-      - cell:
-        - math: 1 5
-- paragraph: MATH_RENDERING_DONE
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Send message" [disabled]
-- button "1 turns 1 steps"
+  - text: Render this mathematical proof. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - heading "Math rendering" [level=2]
+  - paragraph:
+    - text: Inline dollar
+    - math: θ
+    - text: and backslash
+    - math: 1 5
+    - text: .
+  - math: π 4 < θ < π 2
+  - math: θ ∈ ( π 4 , π 2 ) . (1)
+  - table:
+    - rowgroup:
+      - row "Symbol Value":
+        - columnheader "Symbol"
+        - columnheader "Value"
+    - rowgroup:
+      - row:
+        - cell:
+          - math: θ
+        - cell:
+          - math: 1 5
+  - paragraph: MATH_RENDERING_DONE
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - text: {{workspace}}
+  - button "1 turn 1 step"
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

@@ -22,9 +22,10 @@ import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-chat/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
-import { FeedbackDialog } from './FeedbackDialog.tsx'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { FeedbackDialog, FeedbackOverlayHost } from './FeedbackDialog.tsx'
 import { MessageFeedbackActions } from './MessageFeedbackActions.tsx'
-import type { FeedbackDialogInjected, MessageFeedbackInjected } from './slots.ts'
+import type { FeedbackDialogInjected, FeedbackOverlayInjected, MessageFeedbackInjected } from './slots.ts'
 import { FeedbackSurface } from './surface.ts'
 import { en, zh } from './locales.ts'
 
@@ -34,7 +35,8 @@ export type {
 } from './controller.ts'
 export type { FeedbackDialogState, FeedbackDialogTarget, FeedbackSubmit } from './dialog.ts'
 export type {
-  FeedbackDialogInjected, FeedbackDialogProps, MessageFeedbackActionProps, MessageFeedbackInjected,
+  FeedbackDialogInjected, FeedbackDialogProps, FeedbackOverlayInjected, FeedbackOverlayProps,
+  MessageFeedbackActionProps, MessageFeedbackInjected,
 } from './slots.ts'
 export type { MessageFeedbackKey } from './locales.ts'
 
@@ -69,17 +71,43 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-message-feedback: dictionaries')
 
   const surfaces = new Map<SessionId, FeedbackSurface>()
+  const mountedConversationOverlays = new Map<SessionId, number>()
+  const overlayRevision = createSnapshotStore(0)
+  const bumpOverlay = (): void => { overlayRevision.set(overlayRevision.getSnapshot() + 1) }
   const surfaceFor = (sessionId: SessionId): FeedbackSurface => {
     let surface = surfaces.get(sessionId)
     if (surface === undefined) {
       surface = new FeedbackSurface(ctx, sessionId)
       surfaces.set(sessionId, surface)
+      bumpOverlay()
     }
     return surface
+  }
+  const dialogFaceFor = (sessionId: SessionId, trackConversationMount: boolean): FeedbackDialogInjected => {
+    const { dialog } = surfaceFor(sessionId)
+    return {
+      hooks: { dialog: dialog.state },
+      edit: (draft) => { dialog.edit(draft) },
+      submit: () => dialog.submitDraft(),
+      dismiss: () => { dialog.dismiss() },
+      dismissFailure: () => { dialog.dismissFailure() },
+      dismissToast: (seq) => { dialog.dismissToast(seq) },
+      ...(trackConversationMount
+        ? {
+          onConversationMount: (mounted: boolean) => {
+            const next = (mountedConversationOverlays.get(sessionId) ?? 0) + (mounted ? 1 : -1)
+            if (next <= 0) mountedConversationOverlays.delete(sessionId)
+            else mountedConversationOverlays.set(sessionId, next)
+            bumpOverlay()
+          },
+        }
+        : {}),
+    }
   }
   ctx.effect(() => () => {
     for (const surface of surfaces.values()) surface.dispose()
     surfaces.clear()
+    mountedConversationOverlays.clear()
   }, 'ui-message-feedback: per-session surfaces')
 
   const feedbackUi: FeedbackUi = {
@@ -117,18 +145,19 @@ export function apply(ctx: ClientContext): void {
     id: 'feedback-dialog',
     order: 2,
     locale: NS,
-    inject: (sessionId): FeedbackDialogInjected => {
-      const { dialog } = surfaceFor(sessionId)
-      return {
-        hooks: { dialog: dialog.state },
-        edit: (draft) => { dialog.edit(draft) },
-        submit: () => dialog.submitDraft(),
-        dismiss: () => { dialog.dismiss() },
-        dismissFailure: () => { dialog.dismissFailure() },
-        dismissToast: (seq) => { dialog.dismissToast(seq) },
-      }
-    },
+    inject: (sessionId): FeedbackDialogInjected => dialogFaceFor(sessionId, true),
   }, FeedbackDialog))
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'feedback.overlay',
+    locale: NS,
+    inject: (): FeedbackOverlayInjected => ({
+      hooks: { revision: overlayRevision },
+      unmountedSessions: () => [...surfaces.keys()].filter(id => (mountedConversationOverlays.get(id) ?? 0) === 0),
+      dialogFaceFor: sessionId => dialogFaceFor(sessionId, false),
+    }),
+  }, FeedbackOverlayHost))
 
   // The Host keeps `/feedback <text>` for a typed remark; a bare invocation
   // from the menu or the composer opens the dialog instead.

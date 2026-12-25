@@ -1,5 +1,6 @@
 /** Host tests for the `home` kind: the per-member aggregate, its count rules, and the Home actions. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { localDayOf } from '@moonweaveai/orsus-util-time'
 import { SpaceStateError } from '@moonweaveai/orsus-space'
 import * as hostEntry from '../src/index.ts'
 import { waitingItems } from '../src/home/domain.ts'
@@ -29,7 +30,7 @@ describe('aggregate entity', () => {
     expect(h.home(h.human(h.owner))?.rev).toBeGreaterThan(first?.rev ?? 0)
   })
 
-  it('counts waiting requests by the lab rule and lists the ones to decide', async () => {
+  it('counts and lists the open, unsnoozed requests that need more than an acknowledgement', async () => {
     const h = await boot()
     h.inbox.items.push(
       item('old', h.owner, { kind: 'proposal', createdAt: NOW.getTime() - 5000 }),
@@ -40,7 +41,7 @@ describe('aggregate entity', () => {
       item('theirs', h.member, { kind: 'proposal' }),
     )
     const home = h.home(h.human(h.owner))
-    expect(home?.needsCount).toBe(4)
+    expect(home?.needsCount).toBe(2)
     expect(home?.needs.map(row => row.id)).toEqual(['new', 'old'])
     expect(home?.needs[0]).toMatchObject({ kind: 'question', from: { kind: 'agent', name: 'Scout' }, snoozable: true })
     expect(home?.needs[1]).toMatchObject({ kind: 'decision', snoozable: true })
@@ -56,6 +57,31 @@ describe('aggregate entity', () => {
     expect(names).toEqual(['Bo', 'ghost'])
   })
 
+  it('hands on the words of a title that Orsus wrote, also for the plain approval of a tool', async () => {
+    const h = await boot()
+    const input = 'x'.repeat(1_000)
+    h.inbox.items.push(
+      item('auto', h.owner, {
+        kind: 'approval', createdAt: 1, title: 'English', wording: {
+          title: { key: 'automation.mcp-call', params: { name: 'Report' } },
+          body: { key: 'automation.mcp-call.body', params: { tool: 'send', server: 'mail', input } },
+        },
+      }),
+      item('tool', h.owner, {
+        kind: 'approval', createdAt: 2, title: 'Approve bash', body: "Tool 'bash' needs approval.",
+        toolCall: { sessionId: 's', callId: 'c', toolName: 'bash' } as never,
+      }),
+    )
+    const needs = new Map(h.home(h.human(h.owner))?.needs.map(row => [row.id, row.wording]))
+    expect(needs.get('auto')).toEqual({
+      title: { key: 'automation.mcp-call', params: { name: 'Report' } },
+      body: { key: 'automation.mcp-call.body', params: { tool: 'send', server: 'mail', input: input.slice(0, 280) } },
+    })
+    expect(needs.get('tool')).toEqual({
+      title: { key: 'tool.approve', params: { tool: 'bash' } }, body: { key: 'tool.approve.body', params: { tool: 'bash' } },
+    })
+  })
+
   it('limits the listed requests and reads the inbox page by page', async () => {
     const h = await boot({ awaitingLimit: 2 })
     for (let index = 0; index < 205; index++) h.inbox.items.push(item(`i${index}`, h.owner, { kind: 'question' }))
@@ -64,40 +90,37 @@ describe('aggregate entity', () => {
     expect(home?.needs).toHaveLength(2)
   })
 
-  it('counts and lists requests under the pure rule and excludes all runtime-permission predicates', () => {
+  it('lists runtime approvals and questions, and leaves out updates, handled, snoozed, and lifecycle items', () => {
     const now = NOW.getTime()
+    const row = (id: string, kind: string, patch: Record<string, unknown> = {}) =>
+      ({ id, kind, agent: 'scout', title: id, status: 'open', at: now - 100, ...patch })
     const rows = [
-      { id: 'ws-decision', kind: 'decision', agent: 'scout', title: 'Approve roadmap', status: 'open', at: now - 1000, category: 'task' },
-      { id: 'ws-info', kind: 'info', agent: 'scout', title: 'Task ready', status: 'open', at: now - 900, task: 't-1' },
-      { id: 'ws-mention', kind: 'mention', agent: 'scout', title: 'B', status: 'open', at: now - 500 },
-      { id: 'closed', kind: 'decision', agent: 'scout', title: 'C', status: 'allowed', at: now },
-      { id: 'plain-info', kind: 'info', agent: 'scout', title: 'D', status: 'open', at: now },
-      { id: 'rt-approval', kind: 'approval', agent: 'scout', title: 'Tool approval', status: 'open', at: now - 100 },
-      { id: 'rt-info-toolcall', kind: 'info', agent: 'scout', title: 'Task brief', status: 'open', at: now - 100, task: 't-1', toolCall: { toolName: 'bash' } },
-      { id: 'rt-fresh-toolcall', kind: 'decision', agent: 'scout', title: 'Sink', status: 'open', at: now - 100, category: 'task', toolCall: { freshApproval: true } },
-      { id: 'rt-draft', kind: 'decision', agent: 'scout', title: 'Draft: send email', status: 'open', at: now - 100, category: 'task' },
-      { id: 'rt-session-basis', kind: 'decision', agent: 'scout', title: 'Session perm', status: 'open', at: now - 100, basis: 'session-approval:s1' },
-      { id: 'rt-autonomy-basis', kind: 'decision', agent: 'scout', title: 'Autonomy perm', status: 'open', at: now - 100, basis: 'autonomy:act-1' },
-      { id: 'rt-workspace-basis', kind: 'decision', agent: 'scout', title: 'Action perm', status: 'open', at: now - 100, basis: 'workspace-action:a1' },
+      row('approval', 'approval', { at: now - 300 }),
+      row('question', 'question', { at: now - 200 }),
+      row('failure', 'failure'),
+      row('update', 'info'),
+      row('mention', 'mention'),
+      row('closed', 'decision', { status: 'allowed' }),
+      row('dismissed', 'decision', { dismissed: true }),
+      row('deferred', 'decision', { later: true }),
+      row('lifecycle', 'decision', { section: 'resident-lifecycle' }),
     ]
-    const { counted, listed } = waitingItems(rows, now)
-    expect(counted.map(row => row.id)).toEqual(['ws-decision', 'ws-info', 'ws-mention'])
-    expect(listed.map(row => row.id)).toEqual(['ws-info', 'ws-decision'])
+    expect(waitingItems(rows, now).map(item => item.id)).toEqual(['failure', 'question', 'approval'])
   })
 
   it('builds Today and Later from calendar blocks and tasks', async () => {
     const h = await boot()
-    const todayDay = Math.floor(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime() / 86_400_000)
+    const todayDay = localDayOf(NOW.getTime())
     const nowHour = NOW.getHours() + NOW.getMinutes() / 60
-    const block = (id: string, day: number, from: number, hours: number, principal = h.owner, spaceId = h.space.id) => {
-      h.blocks.push({ id, spaceId, who: principal, title: `Block ${id}`, day, from, to: from + hours })
+    const block = (id: string, day: number, from: number, hours: number, principal = h.owner, spaceId = h.space.id, state?: string) => {
+      h.blocks.push({ id, spaceId, who: principal, title: `Block ${id}`, day, from, to: from + hours, ...state === undefined ? {} : { state } })
     }
     block('00000000-0000-4000-8000-000000000001', todayDay, nowHour + 1, 1)
-    block('00000000-0000-4000-8000-000000000002', todayDay, nowHour - 1, 3)
+    block('00000000-0000-4000-8000-000000000002', todayDay, nowHour - 1, 3, h.owner, h.space.id, 'running')
     block('00000000-0000-4000-8000-000000000003', todayDay + 1, 9, 1)
     block('00000000-0000-4000-8000-000000000004', todayDay, nowHour + 1, 1, h.member)
     block('00000000-0000-4000-8000-000000000005', todayDay, nowHour + 1, 1, h.owner, 'other-space')
-    const dueToday = applied<{ id: string }>(await h.act('capture', { title: 'Due today', due: new Date(NOW.getTime() + HOUR).toISOString() }, h.human(h.owner))).value.id
+    const dueToday = applied<{ id: string }>(await h.act('capture', { title: 'Due today', due: new Date(NOW.getTime() + HOUR / 2).toISOString() }, h.human(h.owner))).value.id
     applied(await h.act('capture', { title: 'Due next week', due: new Date(NOW.getTime() + 7 * 24 * HOUR).toISOString() }, h.human(h.owner)))
     applied(await h.act('capture', { title: 'Undated' }, h.human(h.owner)))
     const overdue = applied<{ id: string }>(await h.act('capture', { title: 'Overdue', due: new Date(NOW.getTime() - 30 * HOUR).toISOString() }, h.human(h.owner))).value.id
@@ -112,13 +135,13 @@ describe('aggregate entity', () => {
     expect(home?.openTitles.map(row => row.title).toSorted()).toEqual(['Due next week', 'Due today', 'Overdue', 'Undated'])
   })
 
-  it('marks an ended block done and a running task as running', async () => {
+  it('takes a block\u2019s running and done state from the record, not the clock', async () => {
     const h = await boot()
-    const todayDay = Math.floor(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime() / 86_400_000)
+    const todayDay = localDayOf(NOW.getTime())
     const nowHour = NOW.getHours() + NOW.getMinutes() / 60
     h.blocks.push({
       id: '00000000-0000-4000-8000-000000000009', spaceId: h.space.id, who: h.owner, title: 'Done',
-      day: todayDay, from: nowHour - 3, to: nowHour - 2,
+      day: todayDay, from: nowHour - 3, to: nowHour - 2, state: 'done',
     })
     const task = applied<{ id: string }>(await h.act('capture', { title: 'Agent job', assignee: { kind: 'agent', id: h.agentId } }, h.human(h.owner))).value.id
     patchSnapshot(h, real => ({ pages: real.pages.map(page => page.id === task ? { ...page, status: 'running' as const } : page) }))
@@ -126,6 +149,17 @@ describe('aggregate entity', () => {
     expect(home?.running).toBe(1)
     expect(home?.today.find(row => row.id === task)).toMatchObject({ running: true, who: { id: h.agentId, name: 'Scout', kind: 'agent' } })
     expect(home?.today.find(row => row.title === 'Done')?.done).toBe(true)
+  })
+
+  it('leaves a past block without a recorded state neither running nor done', async () => {
+    const h = await boot()
+    const todayDay = localDayOf(NOW.getTime())
+    const nowHour = NOW.getHours() + NOW.getMinutes() / 60
+    h.blocks.push({
+      id: '00000000-0000-4000-8000-000000000010', spaceId: h.space.id, who: h.owner, title: 'Past',
+      day: todayDay, from: nowHour - 3, to: nowHour - 2,
+    })
+    expect(h.home(h.human(h.owner))?.today[0]).toMatchObject({ running: false, done: false })
   })
 
   it('reports setup steps and capture choices', async () => {
@@ -248,21 +282,25 @@ describe('inbox reminders', () => {
 describe('layout, onboarding, and visits', () => {
   it('stores a layout, reads it back completed, and undoes it', async () => {
     const h = await boot()
-    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: ['needs', 'today', 'away'], hidden: [] })
-    const moved = applied(await h.act('setHomeLayout', { order: ['today', 'needs', 'away'], hidden: ['away'] }, h.human(h.owner)))
-    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: ['today', 'needs', 'away'], hidden: ['away'] })
+    const defOrder = ['needs', 'working', 'week', 'today', 'projects', 'recent', 'away']
+    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: defOrder, hidden: [] })
+    const customOrder = ['today', 'needs', 'working', 'week', 'projects', 'recent', 'away']
+    const moved = applied(await h.act('setHomeLayout', { order: customOrder, hidden: ['away'] }, h.human(h.owner)))
+    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: customOrder, hidden: ['away'] })
     await h.domain.undo(moved.id, h.human(h.owner))
-    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: ['needs', 'today', 'away'], hidden: [] })
-    applied(await h.act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }, h.human(h.owner)))
+    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: defOrder, hidden: [] })
+    applied(await h.act('setHomeLayout', { order: defOrder, hidden: [] }, h.human(h.owner)))
     await h.ctx.get('memberPreferences')?.update(h.owner, { home: { sectionOrder: ['gone', 'away'], hiddenSections: ['gone'] } })
-    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: ['away', 'needs', 'today'], hidden: [] })
+    expect(h.home(h.human(h.owner))?.layout).toEqual({ order: ['away', 'needs', 'working', 'week', 'today', 'projects', 'recent'], hidden: [] })
+    await h.ctx.get('memberPreferences')?.update(h.owner, { home: { sectionOrder: ['today', 'working', 'needs', 'projects', 'recent', 'away'], hiddenSections: [] } })
+    expect(h.home(h.human(h.owner))?.layout.order).toEqual(['today', 'working', 'week', 'needs', 'projects', 'recent', 'away'])
   })
 
   it('refuses a layout that repeats or omits a section', async () => {
     const h = await boot()
-    expect(await h.act('setHomeLayout', { order: ['needs', 'needs', 'away'], hidden: [] }, h.human(h.owner))).toMatchObject({ ok: false, status: 'invalid' })
+    expect(await h.act('setHomeLayout', { order: ['needs', 'needs', 'working', 'week', 'today', 'projects', 'away'], hidden: [] }, h.human(h.owner))).toMatchObject({ ok: false, status: 'invalid' })
     expect(await h.act('setHomeLayout', { order: ['needs', 'today'], hidden: [] }, h.human(h.owner))).toMatchObject({ ok: false, status: 'invalid' })
-    expect(await h.act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: ['away', 'away'] }, h.human(h.owner))).toMatchObject({ ok: false, status: 'invalid' })
+    expect(await h.act('setHomeLayout', { order: ['needs', 'working', 'week', 'today', 'projects', 'recent', 'away'], hidden: ['away', 'away'] }, h.human(h.owner))).toMatchObject({ ok: false, status: 'invalid' })
   })
 
   it('dismisses and restores the checklist per member', async () => {
@@ -287,8 +325,8 @@ describe('layout, onboarding, and visits', () => {
 
   it('reports missing member preferences as an invalid action', async () => {
     const h = await boot({}, { preferences: false })
-    expect(h.home(h.human(h.owner))?.layout.order).toEqual(['needs', 'today', 'away'])
-    expect(await h.act('setHomeLayout', { order: ['today', 'needs', 'away'], hidden: [] }, h.human(h.owner))).toMatchObject({ ok: false })
+    expect(h.home(h.human(h.owner))?.layout.order).toEqual(['needs', 'working', 'week', 'today', 'projects', 'recent', 'away'])
+    expect(await h.act('setHomeLayout', { order: ['today', 'needs', 'working', 'week', 'projects', 'recent', 'away'], hidden: [] }, h.human(h.owner))).toMatchObject({ ok: false })
     expect(await h.act('markAwaySeen', { at: 1 }, h.human(h.owner))).toMatchObject({ ok: false })
   })
 })
@@ -321,7 +359,7 @@ describe('host entry and domain edge cases', () => {
     expect(closeFail).toHaveBeenCalledOnce()
   })
 
-  it('excludes runtime approvals/toolCall rows, skips malformed rows, handles expired snoozes, and handles missing inbox kind', async () => {
+  it('skips malformed rows, returns expired snoozes, and handles a missing inbox kind', async () => {
     const h = await boot({ awaitingLimit: 10 })
     const realQuery = h.domain.query.bind(h.domain)
     vi.spyOn(h.domain, 'query').mockImplementation((kind, filter, actor) => {
@@ -329,22 +367,20 @@ describe('host entry and domain edge cases', () => {
       return {
         items: [
           { id: 'bad' as never, rev: 1 },
-          { id: 'rt-high' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'High', status: 'open', at: NOW.getTime() - 10, risk: { level: 'high' } },
-          { id: 'rt-bash' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Bash', status: 'open', at: NOW.getTime() - 20, toolCall: { toolName: 'bash' } },
-          { id: 'rt-info' as never, rev: 1, kind: 'info', agent: 'scout', title: 'Brief', status: 'open', at: NOW.getTime() - 30, task: 't-1', toolCall: { toolName: 'write' } },
-          { id: 'rt-fresh' as never, rev: 1, kind: 'decision', agent: 'scout', title: 'Fresh', status: 'open', at: NOW.getTime() - 35, toolCall: { freshApproval: true } },
-          { id: 'rt-draft' as never, rev: 1, kind: 'decision', agent: 'scout', title: 'Draft: publish', status: 'open', at: NOW.getTime() - 40, category: 'project' },
-          { id: 'rt-arr' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Arr', status: 'open', at: NOW.getTime() - 60, toolCall: [] },
-          { id: 'ws-keep' as never, rev: 1, kind: 'decision', agent: 'scout', title: 'Ship', status: 'open', at: NOW.getTime() - 70, category: 'project' },
-          { id: 'ws-info' as never, rev: 1, kind: 'info', agent: 'scout', title: 'Milestone', status: 'open', at: NOW.getTime() - 80, basis: 'task:T-1' },
+          { id: 'high' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'High', status: 'open', at: NOW.getTime() - 10, risk: { level: 'high' } },
+          { id: 'bash' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Bash', status: 'open', at: NOW.getTime() - 20, toolCall: { toolName: 'bash' } },
+          { id: 'write' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Write', status: 'open', at: NOW.getTime() - 30, toolCall: { toolName: 'write' } },
+          { id: 'arr' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Arr', status: 'open', at: NOW.getTime() - 40, toolCall: [] },
+          { id: 'info' as never, rev: 1, kind: 'info', agent: 'scout', title: 'Milestone', status: 'open', at: NOW.getTime() - 50 },
         ],
         nextCursor: null,
       }
     })
     const home = h.home(h.human(h.owner))
-    expect(home?.needsCount).toBe(2)
-    expect(home?.needs.map(n => n.id)).toEqual(['ws-keep', 'ws-info'])
-    const { listed } = waitingItems([
+    expect(home?.needs.map(need => [need.id, need.risk, need.snoozable])).toEqual([
+      ['high', 'high', false], ['bash', 'high', false], ['write', 'medium', false], ['arr', 'medium', false],
+    ])
+    const listed = waitingItems([
       { id: 'w1', kind: 'question', agent: 'scout', title: 'Expired', status: 'open', at: NOW.getTime(), snoozedUntil: NOW.getTime() - 1000 },
       { id: 'w2', kind: 'question', agent: 'scout', title: 'Future', status: 'open', at: NOW.getTime(), snoozedUntil: NOW.getTime() + 1000 },
     ], NOW.getTime())
@@ -356,7 +392,7 @@ describe('host entry and domain edge cases', () => {
 
   it('handles principal fallback, block without who, verification tasks, done tasks, unknown owners, multi-later/running sort, missing page on capture, revision conflict, and disposal', async () => {
     const h = await boot()
-    const todayDay = Math.floor(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime() / 86_400_000)
+    const todayDay = localDayOf(NOW.getTime())
     const nowHour = NOW.getHours() + NOW.getMinutes() / 60
     h.blocks.push({ id: 'b-no-who', spaceId: h.space.id, title: 'Solo block', day: todayDay, from: nowHour + 1, to: nowHour + 2 })
     const tDone = applied<{ id: string }>(await h.act('capture', { title: 'Done task', due: new Date(NOW.getTime() + HOUR).toISOString() }, h.human(h.owner))).value.id
@@ -372,8 +408,8 @@ describe('host entry and domain edge cases', () => {
       ],
       pages: real.pages.map(p => (
         p.id === tDone ? { ...p, status: 'done' as const }
-          : p.id === tRun1 ? { ...p, status: 'running' as const, dueAt: null }
-            : p.id === tRun2 ? { ...p, status: 'running' as const, dueAt: null, assigneeAgentId: 'ghost-agent' }
+          : p.id === tRun1 ? { ...p, status: 'running' as const, dueAt: null, taskKey: 'ORG-7' }
+            : p.id === tRun2 ? { ...p, status: 'running' as const, dueAt: null, assigneeAgentId: 'ghost-agent', taskKey: undefined as never }
               : p
       )),
     }))
@@ -381,6 +417,9 @@ describe('host entry and domain edge cases', () => {
     const home = h.home(h.human(h.owner))
     principalSpy.mockRestore()
     expect(home?.viewerName).toBe(h.owner)
+    expect(home?.today.find(r => r.id === tRun1)?.key).toBe('ORG-7')
+    expect(home?.openTitles).toContainEqual({ id: tRun2, title: 'Run 2' })
+    expect(home?.openTitles).toContainEqual({ id: tRun1, title: 'Run 1', key: 'ORG-7' })
     expect(home?.later.map(r => r.title)).toEqual(['Later 2', 'Later 1'])
     expect(home?.today.find(r => r.id === tRun1)?.who).toEqual({ id: 'ghost-human', name: 'ghost-human', kind: 'human' })
     expect(home?.today.find(r => r.id === tRun2)?.who).toEqual({ id: 'ghost-agent', name: 'ghost-agent', kind: 'agent' })
@@ -404,21 +443,21 @@ describe('workspace-work, workspace-people, and watch integration', () => {
   it('queries task, project, run, session, and person kinds, defaults unknown who to human, wires capture to createTask/createProject, and announces home on upstream changes', async () => {
     const h = await boot()
     const actor = h.human(h.owner)
-    const todayDay = Math.floor(NOW.getTime() / 86_400_000)
+    const todayDay = localDayOf(NOW.getTime())
 
     const workProjects: Array<Record<string, unknown>> = [
       { id: 'proj-1', rev: 1, name: 'Launch', status: 'active' },
     ]
     const workTasks: Array<Record<string, unknown>> = [
       { id: 'CAN-1', rev: 1, title: 'Ship v7', status: 'progress', assignee: 'scout', project: 'proj-1', due: todayDay },
-      { id: 'CAN-2', rev: 1, title: 'Write docs', status: 'todo', assignee: h.owner, project: 'proj-1', due: todayDay + 3 },
+      { id: 'CAN-2', rev: 1, title: 'Write docs', status: 'todo', assignee: h.owner, by: 'scout', project: 'proj-1', due: todayDay + 3 },
       { id: 'CAN-3', rev: 1, title: 'Old overdue', status: 'todo', assignee: 'external-human', project: 'proj-1', due: todayDay - 1 },
       { id: 'CAN-4', rev: 1, title: 'Done item', status: 'done', assignee: null, project: 'proj-1', due: todayDay },
       { id: 'CAN-5', rev: 1, title: 'Trashed item', status: 'todo', trashed: true, project: 'proj-1', due: todayDay },
     ]
     const workRuns: Array<Record<string, unknown>> = [
       { id: 'run-live', rev: 1, title: 'Live run', task: 'CAN-1', session: 'ses-1', status: 'running', startedAt: NOW.getTime() - 1000 },
-      { id: 'run-done', rev: 1, title: 'Finished run', status: 'done', startedAt: NOW.getTime() - HOUR },
+      { id: 'run-done', rev: 1, title: 'Finished run', status: 'done', agent: 'scout', startedAt: NOW.getTime() - HOUR },
       { id: 'run-stop', rev: 1, title: 'Stopped run', status: 'stopped', startedAt: NOW.getTime() - 2 * HOUR },
     ]
     const workSessions: Array<Record<string, unknown>> = [
@@ -499,18 +538,24 @@ describe('workspace-work, workspace-people, and watch integration', () => {
     applied(await h.act('markAwaySeen', { at: NOW.getTime() - 5 * HOUR }, actor))
     const home = h.home(actor)!
     expect(home.viewerName).toBe('Ada Lovelace')
-    expect(home.running).toBe(2) // run-live (linked to ses-1) + ses-2
+    expect(home.running).toBe(1)
     expect(home.today.find(row => row.id === 'CAN-1')).toMatchObject({ running: true, key: 'CAN-1', who: { id: 'scout', name: 'Scout', kind: 'agent' } })
     expect(home.today.find(row => row.id === 'CAN-3')).toMatchObject({ who: { id: 'external-human', name: 'external-human', kind: 'human' } })
     expect(home.later.map(row => row.id)).toEqual(['CAN-2'])
+    expect(home.later[0]).toMatchObject({ createdBy: { id: 'scout', name: 'Scout', kind: 'agent' } })
+    expect(home.openTitles).toContainEqual({ id: 'CAN-2', title: 'Write docs', key: 'CAN-2' })
     expect(home.away).toEqual([
-      { id: 'run-done', title: 'Finished run', outcome: 'finished', endedAt: NOW.getTime() - HOUR },
+      { id: 'run-done', title: 'Finished run', outcome: 'finished', endedAt: NOW.getTime() - HOUR, who: { id: 'scout', name: 'Scout', kind: 'agent' } },
       { id: 'run-stop', title: 'Stopped run', outcome: 'failed', endedAt: NOW.getTime() - 2 * HOUR },
     ])
     expect(home.choices.projects).toEqual([{ id: 'proj-1', title: 'Launch' }])
     expect(home.choices.people.map(p => p.name)).toEqual(['Ada Lovelace', 'Bo'])
     expect(home.choices.agents).toEqual([{ id: 'scout', name: 'Scout', role: 'Analyst' }])
     expect(home.onboarding.steps.every(step => step.id === 'folder' ? !step.done : step.done)).toBe(true)
+
+    // A task's due date is a day: the row says which one, so the reader's zone cannot move it.
+    expect(home?.today.find(row => row.id === 'CAN-1')).toMatchObject({ dueDay: todayDay })
+    expect(home?.later.find(row => row.id === 'CAN-2')).toMatchObject({ dueDay: todayDay + 3 })
 
     // Watch announces 'home' when upstream kinds change.
     const announced: string[] = []
@@ -520,8 +565,15 @@ describe('workspace-work, workspace-people, and watch integration', () => {
       }
     })
     h.domain.announce(h.space.id, [{ kind: 'task', id: 'CAN-1' as never, rev: 2, op: 'put' }])
-    expect(announced).toContain(h.owner)
-    expect(announced).toContain(h.member)
+    h.domain.announce(h.space.id, [{ kind: 'run', id: 'run-done' as never, rev: 2, op: 'put' }])
+    expect(announced).toEqual([])
+    await vi.waitFor(() => { expect(announced).toEqual(expect.arrayContaining([h.owner, h.member])) })
+    // Two changes in one turn announce each member once, and the same content again is not announced.
+    expect(new Set(announced).size).toBe(announced.length)
+    const count = announced.length
+    h.domain.announce(h.space.id, [{ kind: 'task', id: 'CAN-1' as never, rev: 2, op: 'put' }])
+    await new Promise((resolve) => { setImmediate(() => { setImmediate(resolve) }) })
+    expect(announced).toHaveLength(count)
     stopWatch()
 
     // Capture task delegates to createTask (auto-creating Inbox project when missing) and undoes via deleteTask.
@@ -576,7 +628,7 @@ describe('workspace-work, workspace-people, and watch integration', () => {
     await h.dispose()
   })
 
-  it('populates channelId and targetHref for non-runtime channel/domain items and excludes runtime tool approvals', async () => {
+  it('populates channelId and targetHref from the channel, the Session, or the item', async () => {
     const h = await boot()
     const actor = h.human(h.owner)
     h.inbox.items.push(
@@ -603,7 +655,7 @@ describe('workspace-work, workspace-people, and watch integration', () => {
       }),
     )
     const home = h.home(actor)
-    expect(home?.needsCount).toBe(2)
+    expect(home?.needsCount).toBe(3)
     expect(home?.needs).toEqual([
       expect.objectContaining({
         id: 'need-ch',
@@ -611,10 +663,93 @@ describe('workspace-work, workspace-people, and watch integration', () => {
         targetHref: 'orsus://group/ch-swarm#approval=need-ch',
       }),
       expect.objectContaining({
+        id: 'need-ses',
+        sessionId: 'ses-cold-1',
+        targetHref: 'orsus://session/ses-cold-1#approval=need-ses',
+      }),
+      expect.objectContaining({
         id: 'need-dom',
         targetHref: 'orsus://inbox/need-dom',
       }),
     ])
+    await h.dispose()
+  })
+})
+
+describe('what a listed request carries from the Inbox', () => {
+  it('passes on the request, the notice and the links it can read, and drops the rest', async () => {
+    const h = await boot({ awaitingLimit: 20 })
+    const entity = (id: string, fields: Record<string, unknown>) => ({ ...item(id, h.owner, { kind: 'question' }), entity: fields }) as never
+    const notice = { verb: 'taskCreated', actor: 'Scout', title: 'Ship' }
+    h.inbox.items.push(
+      entity('full', {
+        request: {
+          action: 'share', text: { key: 'doc.share-ask', params: { who: 'p-1', count: 2, on: true, nested: {} } },
+          consequence: { key: 'doc.share-consequence', params: null },
+        },
+        activity: { ...notice, extra: 1 }, targetHref: ' orsus://page/p-1 ', category: ' task ', basis: ' task:T-1 ',
+        section: '  ', channelId: '  ', toolCall: { sessionId: '  ', freshApproval: true }, later: 'no', risk: 'high', dismissed: false,
+      }),
+      entity('bare', { request: { action: 'share', text: { key: 'doc.share-ask' } }, activity: { verb: 'unheard-of', actor: 'Scout', title: 'x' } }),
+      entity('noText', { request: { action: 'share', text: { key: 3 } }, activity: { ...notice, actor: 7 } }),
+      entity('noTextKey', { request: { action: 'share' } }),
+      entity('noAction', { request: { text: { key: 'k' } }, activity: { ...notice, title: 7 }, toolCall: ['bash'] }),
+      entity('keyed', { title: 'workspace.request: share', request: null, activity: 'text' }),
+    )
+    const needs = new Map(h.home(h.human(h.owner))?.needs.map(need => [need.id, need]))
+    expect(needs.get('full')).toMatchObject({
+      request: {
+        action: 'share', text: { key: 'doc.share-ask', params: { who: 'p-1', count: 2, on: true } },
+        consequence: { key: 'doc.share-consequence' },
+      },
+      activity: notice, targetHref: 'orsus://page/p-1',
+    })
+    expect(needs.get('full')?.request?.text.params).not.toHaveProperty('nested')
+    expect(needs.get('full')).not.toHaveProperty('channelId')
+    expect(needs.get('full')).not.toHaveProperty('sessionId')
+    expect(needs.get('bare')?.request).toEqual({ action: 'share', text: { key: 'doc.share-ask' } })
+    for (const id of ['bare', 'noText', 'noAction']) expect(needs.get(id)).not.toHaveProperty('activity')
+    for (const id of ['noText', 'noTextKey', 'noAction']) expect(needs.get(id)).not.toHaveProperty('request')
+  })
+
+  it('reads a request title written by the Host, a Work Session author, and tool risks', async () => {
+    const h = await boot({ awaitingLimit: 20 })
+    h.inbox.items.push(
+      item('mirrored', h.owner, { kind: 'approval', from: { kind: 'agent', resident: 'session' } as never }),
+      { ...item('asked', h.owner, { kind: 'question' }), entity: { title: 'Approval requested: share' } } as never,
+    )
+    const needs = new Map(h.home(h.human(h.owner))?.needs.map(need => [need.id, need]))
+    expect(needs.get('mirrored')?.from).toEqual({ id: 'session', name: 'session', kind: 'agent' })
+    expect(needs.get('asked')?.request).toEqual({ action: '', text: { key: '' } })
+  })
+
+  it('projects consequence, body, repeatable, structured questions, and connectedAppsCount onto Home', async () => {
+    const h = await boot()
+    const entity = (id: string, fields: Record<string, unknown>) => ({ ...item(id, h.owner, { kind: 'question' }), entity: fields }) as never
+    h.inbox.items.push(entity('q-rich', {
+      consequence: 'Starts a release build',
+      body: '18 tests passed.',
+      repeatable: true,
+      questions: [{ id: 'q1', question: 'Deploy now?', options: [{ label: 'Yes' }, { label: 'Later' }] }],
+    }))
+    h.domain.registerKind('connection', {
+      list: () => ({
+        items: [
+          { id: 'c1' as never, rev: 1, status: 'connected' },
+          { id: 'c2' as never, rev: 1, status: 'disconnected' },
+        ],
+        nextCursor: null,
+      }),
+      get: () => undefined,
+    })
+    const home = h.home(h.human(h.owner))
+    expect(home?.connectedAppsCount).toBe(1)
+    expect(home?.needs.find(n => n.id === 'q-rich')).toMatchObject({
+      consequence: 'Starts a release build',
+      body: '18 tests passed.',
+      repeatable: true,
+      questions: [{ id: 'q1', question: 'Deploy now?', options: [{ label: 'Yes' }, { label: 'Later' }] }],
+    })
     await h.dispose()
   })
 })

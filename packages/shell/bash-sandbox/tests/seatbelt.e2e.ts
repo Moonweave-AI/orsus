@@ -45,7 +45,7 @@ afterEach(async () => {
 })
 
 async function tempDir(base: string): Promise<string> {
-  const dir = await mkdtemp(join(base, 'dsh-seatbelt-e2e-'))
+  const dir = await mkdtemp(join(base, 'orsus-seatbelt-e2e-'))
   tempDirs.push(dir)
   return dir
 }
@@ -106,7 +106,7 @@ describe.skipIf(!seatbeltUsable)('bash-sandbox: real Seatbelt confinement throug
     await run(bash, bash.resolve({
       command: 'true',
       env: { BASH_ENV: hook },
-      dshEnv: {
+      orsusEnv: {
         ORSUS_BASH_ENV_INSIDE: insideProbe,
         ORSUS_BASH_ENV_OUTSIDE: outsideProbe,
       },

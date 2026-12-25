@@ -1,7 +1,7 @@
 /** A scripted workspace store and runtime for the Files page specs. */
 import { vi } from 'vitest'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import type { FileEntity, NoticeEntity, TabEntity } from '../src/client/kinds.ts'
+import type { FileAccessEntity, FileEntity, NoticeEntity, TabEntity } from '../src/client/kinds.ts'
 import { en, type FilesKey } from '../src/client/locales.ts'
 import { bindRuntime, type FilesRuntime, type Translate } from '../src/client/runtime.tsx'
 
@@ -15,20 +15,33 @@ export function file(id: string, over: Partial<FileEntity> & { rev?: number } = 
 
 export const t: Translate = (key: FilesKey, params) => en[key].replace(/\{(\w+)\}/g, (_m, name: string) => String(params?.[name] ?? ''))
 
-interface Lists { file: FileRow[]; tab: Array<Entity<TabEntity>>; notice: Array<Entity<NoticeEntity>> }
+interface Lists {
+  file: FileRow[]
+  tab: Array<Entity<TabEntity>>
+  notice: Array<Entity<NoticeEntity>>
+  file_access: Array<Entity<FileAccessEntity>>
+  doc: Array<Entity<{ readonly title: string; readonly mentions: { readonly files: readonly string[] } }>>
+}
 
 /** Outcome script of `act`: by action name, a function of the input. */
 export type Script = Record<string, (input: Record<string, unknown>, options?: unknown) => unknown>
 
 /** Build an in-memory store; `act` answers from `script` or with an applied empty result. */
-export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'live' | 'reconnecting' = 'live', fileStatus: 'ready' | 'loading' | 'error' = 'ready') {
-  const data: Lists = { file: [], tab: [], notice: [], ...lists }
+export function bench(
+  lists: Partial<Lists> = {},
+  script: Script = {},
+  link: 'live' | 'reconnecting' | 'connecting' = 'live',
+  fileStatus: 'ready' | 'loading' | 'error' = 'ready',
+  accessStatus: 'ready' | 'loading' | 'error' = 'ready',
+) {
+  const data: Lists = { file: [], tab: [], notice: [], file_access: [{ id: 'me', rev: 1, role: 'owner' }], doc: [], ...lists }
   let status = fileStatus
+  let accStatus = accessStatus
   const listeners = new Set<() => void>()
   const views = new Map<string, unknown>()
   const viewOf = (kind: keyof Lists) => {
     const cached = views.get(kind) as { items: unknown[]; status: string } | undefined
-    const wantedStatus = kind === 'file' ? status : 'ready'
+    const wantedStatus = kind === 'file' ? status : kind === 'file_access' ? accStatus : 'ready'
     if (cached !== undefined && cached.items === data[kind] && cached.status === wantedStatus) return cached
     const next = { status: wantedStatus, refreshing: false, items: data[kind], byId: new Map(data[kind].map(e => [e.id, e])) }
     views.set(kind, next)
@@ -59,6 +72,11 @@ export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'li
     views.delete('file')
     listeners.forEach((l) => { l() })
   }
+  const setAccessStatus = (next: 'ready' | 'loading' | 'error') => {
+    accStatus = next
+    views.delete('file_access')
+    listeners.forEach((l) => { l() })
+  }
   const bodies = new Map<string, string | undefined>()
   const runtime: FilesRuntime = {
     ws: ws as never as WorkspaceStore,
@@ -68,7 +86,7 @@ export function bench(lists: Partial<Lists> = {}, script: Script = {}, link: 'li
     t,
   }
   const unbind = bindRuntime(runtime)
-  return { ws, runtime, calls, set, setFileStatus, bodies, unbind }
+  return { ws, runtime, calls, set, setFileStatus, setAccessStatus, bodies, unbind }
 }
 
 /** Install jsdom stubs needed by Files UI components. */

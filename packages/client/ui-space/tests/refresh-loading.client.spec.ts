@@ -1,4 +1,5 @@
 /** Space navigation uses its live snapshot; immutable avatar blobs are fetched once per active reader. */
+import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import { expect, it, vi } from 'vitest'
 import { SpaceScreenStore } from '../src/client/store.ts'
 import { api } from './space-api.ts'
@@ -44,6 +45,35 @@ it('loads portraits concurrently, prunes unused images, and clears reuse when th
     await host.dispose()
   }
 })
+
+it.each([['sign-in', true], ['sign-in', false], ['invitation', true], ['invitation', false]] as const)(
+  'holds a %s submitted before the first Space list until the list has loaded (%s)', async (kind, listed) => {
+    const host = await api()
+    const release = Promise.withResolvers<undefined>()
+    const pending: Promise<unknown>[] = []
+    try {
+      const space = await host.space.createSpace('Early sign-in')
+      await host.space.inviteMember(space.id, null, 'Early reader', 'member', 'fixture-password')
+      const login = vi.fn(host.api.login)
+      const verifyInvitation = vi.fn((_request: Parameters<typeof host.api.verifyInvitation>[0]) =>
+        Promise.resolve({ ok: true as const, value: { verified: true as const } }))
+      const store = new SpaceScreenStore({ ...host.api, login, verifyInvitation, listSpaces: async (request) => {
+        await release.promise
+        return listed ? host.api.listSpaces(request) : { ok: false as const, error: new RemoteError('gateway/internal', 'The Space list is unavailable.', {}) }
+      } })
+      const loading = store.refresh()
+      const submitted = kind === 'sign-in' ? store.login('Early reader', 'fixture-password')
+        : store.verifyInvitation('early@example.test', 'fixture-password')
+      pending.push(loading, submitted)
+      expect(login).not.toHaveBeenCalled()
+      expect(verifyInvitation).not.toHaveBeenCalled()
+      release.resolve(undefined)
+      expect(await submitted).toBe(listed)
+      await loading
+      expect((kind === 'sign-in' ? login : verifyInvitation).mock.calls.map(([request]) => request.spaceId)).toEqual(listed ? [space.id] : [])
+      if (!listed) expect(store.getSnapshot().error).toBe('The Space list is unavailable.')
+    } finally { release.resolve(undefined); await Promise.allSettled(pending); await host.dispose() }
+  })
 
 it('switches Home and Tasks from the live snapshot without restarting its remote refresh', async () => {
   const host = await api()

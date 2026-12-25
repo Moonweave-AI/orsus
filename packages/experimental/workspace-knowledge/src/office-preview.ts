@@ -6,6 +6,7 @@
  */
 
 import { inflateRawSync } from 'node:zlib'
+import { decodeNumericReferences } from './character-references.ts'
 
 const MAX_ZIP_ENTRIES = 512
 const MAX_ENTRY_BYTES = 4 * 1024 * 1024
@@ -30,8 +31,13 @@ export interface PreviewSlide {
   readonly lines: readonly string[]
 }
 
+/** Source format of a previewed document asset; `unsupported` when no preview could be extracted. */
+export type DocumentPreviewFormat = 'docx' | 'xlsx' | 'pptx' | 'csv' | 'markdown' | 'json' | 'text' | 'unsupported'
+
 /** Structured inline preview payload for a document asset. */
 export interface DocumentAssetPreview {
+  /** Source format, by which a page chooses how to show the sheets, slides, or text; `.tsv` files report `csv`. */
+  readonly format: DocumentPreviewFormat
   /** Preview presentation format. */
   readonly kind: 'html' | 'table' | 'markdown' | 'json' | 'text' | 'unsupported'
   /** Safe escaped HTML representation for direct preview rendering when available. */
@@ -46,6 +52,8 @@ export interface DocumentAssetPreview {
   readonly truncated: boolean
 }
 
+type ExtractedPreview = Omit<DocumentAssetPreview, 'format'>
+
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/gu, '&amp;')
@@ -56,15 +64,7 @@ function escapeHtml(raw: string): string {
 }
 
 function decodeXmlEntities(raw: string): string {
-  return raw
-    .replace(/&#x([0-9a-f]+);/giu, (_, hex: string) => {
-      const code = Number.parseInt(hex, 16)
-      return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
-    })
-    .replace(/&#(\d+);/gu, (_, dec: string) => {
-      const code = Number.parseInt(dec, 10)
-      return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
-    })
+  return decodeNumericReferences(raw)
     .replace(/&amp;/gu, '&')
     .replace(/&lt;/gu, '<')
     .replace(/&gt;/gu, '>')
@@ -163,7 +163,7 @@ function extractDocxParagraphText(xml: string): string {
   return runs.join('').trim()
 }
 
-function extractDocxPreview(bytes: Buffer): DocumentAssetPreview {
+function extractDocxPreview(bytes: Buffer): ExtractedPreview {
   const entries = extractZipTextEntries(bytes, path => path === 'word/document.xml')
   const docXml = entries.get('word/document.xml')
   if (docXml === undefined) return { kind: 'unsupported', truncated: false }
@@ -251,7 +251,7 @@ function renderSheetsHtml(sheets: readonly PreviewSheet[]): string {
   return parts.join('\n')
 }
 
-function extractXlsxPreview(bytes: Buffer): DocumentAssetPreview {
+function extractXlsxPreview(bytes: Buffer): ExtractedPreview {
   const entries = extractZipTextEntries(
     bytes,
     path => path === 'xl/sharedStrings.xml' || path === 'xl/workbook.xml' || /^xl\/worksheets\/sheet\d+\.xml$/iu.test(path),
@@ -344,7 +344,7 @@ function extractXlsxPreview(bytes: Buffer): DocumentAssetPreview {
   }
 }
 
-function extractPptxPreview(bytes: Buffer): DocumentAssetPreview {
+function extractPptxPreview(bytes: Buffer): ExtractedPreview {
   const entries = extractZipTextEntries(bytes, path => /^ppt\/slides\/slide\d+\.xml$/iu.test(path))
   const slidePaths = [...entries.keys()].sort((a, b) => {
     const na = Number.parseInt(/slide(\d+)\.xml$/iu.exec(a)?.[1] ?? '0', 10)
@@ -427,6 +427,10 @@ function parseDelimitedRows(source: string, delimiter: ',' | '\t'): { readonly r
   }
 }
 
+function officePreview(format: 'docx' | 'xlsx' | 'pptx', extracted: ExtractedPreview): DocumentAssetPreview {
+  return { format: extracted.kind === 'unsupported' ? 'unsupported' : format, ...extracted }
+}
+
 /**
  * Extract an inline readable preview (HTML/tables/text) from a binary or text document asset.
  * Supports `.docx`, `.xlsx`, `.pptx`, `.csv`, `.tsv`, `.md`, `.json`, and `.txt`.
@@ -440,13 +444,13 @@ export function extractDocumentPreview(name: string, mediaType: string, bytes: B
   const lowerMime = mediaType.trim().toLowerCase()
 
   if (lowerName.endsWith('.docx') || lowerMime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
-    return extractDocxPreview(bytes)
+    return officePreview('docx', extractDocxPreview(bytes))
   }
   if (lowerName.endsWith('.xlsx') || lowerMime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
-    return extractXlsxPreview(bytes)
+    return officePreview('xlsx', extractXlsxPreview(bytes))
   }
   if (lowerName.endsWith('.pptx') || lowerMime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') {
-    return extractPptxPreview(bytes)
+    return officePreview('pptx', extractPptxPreview(bytes))
   }
   if (lowerName.endsWith('.csv') || lowerName.endsWith('.tsv') || lowerMime === 'text/csv' || lowerMime === 'text/tab-separated-values') {
     const raw = bytes.toString('utf8')
@@ -454,6 +458,7 @@ export function extractDocumentPreview(name: string, mediaType: string, bytes: B
     const { rows, truncated } = parseDelimitedRows(raw, delim)
     const sheets: PreviewSheet[] = [{ name, rows }]
     return {
+      format: 'csv',
       kind: 'table',
       sheets,
       html: renderSheetsHtml(sheets),
@@ -464,7 +469,7 @@ export function extractDocumentPreview(name: string, mediaType: string, bytes: B
   if (lowerName.endsWith('.md') || lowerName.endsWith('.markdown') || lowerMime === 'text/markdown') {
     const raw = bytes.toString('utf8')
     const truncated = raw.length > MAX_PREVIEW_CHARS
-    return { kind: 'markdown', text: truncated ? raw.slice(0, MAX_PREVIEW_CHARS) : raw, truncated }
+    return { format: 'markdown', kind: 'markdown', text: truncated ? raw.slice(0, MAX_PREVIEW_CHARS) : raw, truncated }
   }
   if (lowerName.endsWith('.json') || lowerMime === 'application/json') {
     const raw = bytes.toString('utf8')
@@ -472,13 +477,13 @@ export function extractDocumentPreview(name: string, mediaType: string, bytes: B
     try { formatted = JSON.stringify(JSON.parse(raw), null, 2) } catch (_err: unknown) { /* Keep raw invalid JSON text. */ }
     const truncated = formatted.length > MAX_PREVIEW_CHARS
     const text = truncated ? formatted.slice(0, MAX_PREVIEW_CHARS) : formatted
-    return { kind: 'json', text, html: `<pre><code>${escapeHtml(text)}</code></pre>`, truncated }
+    return { format: 'json', kind: 'json', text, html: `<pre><code>${escapeHtml(text)}</code></pre>`, truncated }
   }
   if (lowerName.endsWith('.txt') || lowerName.endsWith('.log') || lowerName.endsWith('.yaml') || lowerName.endsWith('.yml') || lowerName.endsWith('.xml') || lowerMime.startsWith('text/')) {
     const raw = bytes.toString('utf8')
     const truncated = raw.length > MAX_PREVIEW_CHARS
     const text = truncated ? raw.slice(0, MAX_PREVIEW_CHARS) : raw
-    return { kind: 'text', text, html: `<pre>${escapeHtml(text)}</pre>`, truncated }
+    return { format: 'text', kind: 'text', text, html: `<pre>${escapeHtml(text)}</pre>`, truncated }
   }
-  return { kind: 'unsupported', truncated: false }
+  return { format: 'unsupported', kind: 'unsupported', truncated: false }
 }

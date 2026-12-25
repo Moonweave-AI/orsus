@@ -29,7 +29,6 @@ import type {
   CuaBounds,
   CuaDeliveryTier,
   CuaOperation,
-  CuaPointerModifier,
   CuaResultMark,
   CuaResultMeta,
   CuaWindowInfo,
@@ -46,6 +45,7 @@ import {
   StateResult,
   WindowsResult,
 } from './protocol.ts'
+import { boundResidentOfAgent, cuaActionPoint, cuaCallerFields, declaredActionFields } from './action-fields.ts'
 import { CuaCoordinates } from './coordinates.ts'
 import {
   ensureCuaRouter,
@@ -83,6 +83,7 @@ import {
   recordCompiledSkillReplayOutcome,
   type CuaProcedureMemoryRecord,
 } from './procedure-memory.ts'
+export { boundResidentOfAgent, cuaActionPoint, cuaCallerFields, declaredActionFields } from './action-fields.ts'
 export { CuaCoordinates } from './coordinates.ts'
 export { CUA_BURST_GUIDANCE, CuaLookAgainGate } from './look-again.ts'
 export {
@@ -239,7 +240,7 @@ export const CuaConfig = Schema.object({
 
 
 function executionAgent(execution: Readonly<ToolExecution>): Agent {
-  if (!execution.agent) throw new Error('dsh-cua requires an agent-owned execution')
+  if (!execution.agent) throw new Error('orsus-cua requires an agent-owned execution')
   return execution.agent
 }
 
@@ -385,6 +386,8 @@ export interface BuildCuaResultMetaOptions {
   readonly matchedNode?: CompressedUiNode | undefined
   /** Latest screenshot attachment identifier for the executing agent when available. */
   readonly frameAttachmentId?: string | undefined
+  /** Pixel size of that screenshot; places `relative` coordinates, which record no mark without it. */
+  readonly frameSize?: { readonly width: number; readonly height: number } | undefined
 }
 
 /**
@@ -410,6 +413,9 @@ export function buildCuaResultMeta(options: BuildCuaResultMetaOptions): CuaResul
   const params = request.params as Record<string, unknown>
   const intent = CuaActionIntentSchema.safeParse(params.intent)
   const marks: CuaResultMark[] = []
+  // Point and drag marks are screenshot pixels. `relative` parameters are thousandths of the frame.
+  const pixel = (value: number, axis: 'width' | 'height'): number | undefined => params.relative !== true ? value
+    : options.frameSize === undefined ? undefined : Math.round(value / 1000 * options.frameSize[axis])
   if (matchedNode?.bounds !== undefined) {
     marks.push({
       kind: 'target',
@@ -428,22 +434,21 @@ export function buildCuaResultMeta(options: BuildCuaResultMetaOptions): CuaResul
     && typeof params.toX === 'number'
     && typeof params.toY === 'number'
   ) {
-    marks.push({
-      kind: 'drag',
-      bounds: {
-        x: Math.min(params.fromX, params.toX),
-        y: Math.min(params.fromY, params.toY),
-        w: Math.abs(params.toX - params.fromX),
-        h: Math.abs(params.toY - params.fromY),
-      },
-      label: 'drag',
-    })
+    const fromX = pixel(params.fromX, 'width')
+    const fromY = pixel(params.fromY, 'height')
+    const toX = pixel(params.toX, 'width')
+    const toY = pixel(params.toY, 'height')
+    if (fromX !== undefined && fromY !== undefined && toX !== undefined && toY !== undefined) {
+      marks.push({
+        kind: 'drag',
+        bounds: { x: Math.min(fromX, toX), y: Math.min(fromY, toY), w: Math.abs(toX - fromX), h: Math.abs(toY - fromY) },
+        label: 'drag',
+      })
+    }
   } else if (typeof params.x === 'number' && typeof params.y === 'number') {
-    marks.push({
-      kind: 'target',
-      bounds: { x: params.x, y: params.y, w: 0, h: 0 },
-      label: request.method,
-    })
+    const x = pixel(params.x, 'width')
+    const y = pixel(params.y, 'height')
+    if (x !== undefined && y !== undefined) marks.push({ kind: 'target', bounds: { x, y, w: 0, h: 0 }, label: request.method })
   }
   return {
     method: request.method,
@@ -555,17 +560,40 @@ export interface CuaBackend {
   fullDisplay?: boolean | undefined
 }
 
-function residentIdOfAgent(ctx: Context, agent: Agent): string | undefined {
-  const bindings: unknown = ctx.get('residentBindings' as string)
-  if (typeof bindings !== 'object' || bindings === null || !('boundResidentId' in bindings) || typeof bindings.boundResidentId !== 'function') {
-    return undefined
-  }
-  const bound = (bindings.boundResidentId as (sessionId: Agent['id']) => unknown)(agent.id)
-  return typeof bound === 'string' && bound.length > 0 ? bound : undefined
+/**
+ * Answer an `annotate` call: publish the marks as activity and return them without dispatching OS input.
+ * @param ctx - context whose root receives `cua/activity`.
+ * @param request - validated annotate operation.
+ * @param caller - calling Session, display name, and the last frame shown to the agent.
+ * @returns copied marks and serialized result metadata.
+ */
+export function annotateWithoutInput(
+  ctx: Context,
+  request: Extract<CuaOperation, { method: 'annotate' }>,
+  caller: {
+    readonly sessionId: Agent['id']
+    readonly agentName: string
+    readonly frameAttachmentId: string | undefined
+  },
+): { marks: CuaAnnotateMark[]; meta: Record<string, JsonValue> } {
+  const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
+  const marks: readonly CuaAnnotateMark[] = request.params.marks
+  activityEmitter.emit('cua/activity', {
+    sessionId: caller.sessionId,
+    agentName: caller.agentName,
+    method: 'annotate',
+    marks,
+    at: Date.now(),
+  })
+  const meta = serializeCuaResultMeta(buildCuaResultMeta({
+    request,
+    frameAttachmentId: caller.frameAttachmentId,
+  }))
+  return { marks: marks.map(mark => ({ ...mark })), meta }
 }
 
 function procedureOwner(ctx: Context, agent: Agent) {
-  const residentId = residentIdOfAgent(ctx, agent)
+  const residentId = boundResidentOfAgent(ctx, agent)
   return residentId === undefined
     ? { residentId: `session:${agent.id}`, scope: { layer: 'session', id: String(agent.id) } }
     : { residentId, scope: { layer: 'agent', id: residentId } }
@@ -657,6 +685,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
   const lastWindows = new WeakMap<Agent, Map<string, readonly CuaWindowInfo[]>>()
   const appIdentities = new WeakMap<Agent, Map<string, CuaAppIdentity>>()
   const lastFrameAttachmentId = new WeakMap<Agent, string>()
+  const lastFrameSize = new WeakMap<Agent, { readonly width: number; readonly height: number }>()
   const lastDisplayScale = new WeakMap<Agent, number>()
   const lastAppHandles = new WeakMap<Agent, string>()
   const traces = new WeakMap<Agent, { recorder: CuaTraceRecorder; activeId?: string; latestId?: string }>()
@@ -673,7 +702,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
   }>()
   const closedOwners = new WeakSet<Agent>()
   function ownerFor(agent: Agent) {
-    if (closedOwners.has(agent) || ctx.agents.get(agent.id) !== agent) throw new Error('dsh-cua agent has been disposed')
+    if (closedOwners.has(agent) || ctx.agents.get(agent.id) !== agent) throw new Error('orsus-cua agent has been disposed')
     const existing = ownerCleanups.get(agent)
     if (existing) return existing
     const controller = new AbortController()
@@ -691,6 +720,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           lastWindows.delete(agent)
           appIdentities.delete(agent)
           lastFrameAttachmentId.delete(agent)
+          lastFrameSize.delete(agent)
           lastDisplayScale.delete(agent)
           lastAppHandles.delete(agent)
           traces.delete(agent)
@@ -700,7 +730,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         }
       })
     }
-    const release = agent.ctx.effect(() => close, 'dsh-cua.agent')
+    const release = agent.ctx.effect(() => close, 'orsus-cua.agent')
     const owner = { close, release, signal: controller.signal, coordinates: new CuaCoordinates() }
     ownerCleanups.set(agent, owner)
     return owner
@@ -712,7 +742,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       const expected = isolation === undefined || isolation === 'same-world' ? 'host' : 'isolated'
       if (providerScope !== 'any' && providerScope !== expected) throw unsupportedEnvironment()
     }
-    const providerName = ComputerUseProviderName('dsh-cua')
+    const providerName = ComputerUseProviderName('orsus-cua')
     const routedActionMethods = new Set<RouterActionKind>(['click', 'setValue', 'hover', 'scroll', 'pressKey', 'typeText'])
     const resolveShortTarget = (
       agent: Agent,
@@ -792,6 +822,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           }
         }
         lastFrameAttachmentId.set(agent, attachment.attachmentId)
+        lastFrameSize.set(agent, { width: image.width, height: image.height })
         if (typeof screenshot.scaleFactor === 'number' && Number.isFinite(screenshot.scaleFactor) && screenshot.scaleFactor > 0) {
           lastDisplayScale.set(agent, screenshot.scaleFactor)
         }
@@ -862,24 +893,14 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           ...(targetAxIdentifier === undefined ? {} : { axIdentifier: targetAxIdentifier }),
           ...(targetIsSecure === undefined ? {} : { isSecureField: targetIsSecure }),
         }
-        const parsedIntent = CuaActionIntentSchema.safeParse(rawParams.intent)
-        const effectiveIntent = parsedIntent.success ? parsedIntent.data : replayGuardHint?.declaredIntent
-        const residentId = residentIdOfAgent(ctx, agent)
+        const residentId = boundResidentOfAgent(ctx, agent)
         const frameAttachmentId = lastFrameAttachmentId.get(agent)
-        const modifiers = Array.isArray(rawParams.modifiers)
-          ? rawParams.modifiers as readonly CuaPointerModifier[]
-          : undefined
         await enforceCuaBeforeAction(ctx, {
-          session: agent.id,
-          agent,
-          ...(residentId === undefined ? {} : { residentId }),
+          ...cuaCallerFields(agent, residentId, frameAttachmentId),
           target: beforeTarget,
           action: request.method,
-          ...(effectiveIntent === undefined ? {} : { declaredIntent: effectiveIntent }),
-          ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
-          ...(modifiers === undefined ? {} : { modifiers }),
+          ...declaredActionFields(rawParams, replayGuardHint?.declaredIntent),
           ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
-          ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
           callId: execution.callId,
           signal,
         })
@@ -922,15 +943,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
             throw err
           }
         }
-        const fallbackCoords: readonly [number, number] | undefined =
-          typeof rawParams.x === 'number' && typeof rawParams.y === 'number'
-            ? [rawParams.x, rawParams.y]
-            : matchedNode?.bounds !== undefined
-              ? [
-                Math.round(matchedNode.bounds.x + matchedNode.bounds.width / 2),
-                Math.round(matchedNode.bounds.y + matchedNode.bounds.height / 2),
-              ]
-              : undefined
+        const fallbackCoords = cuaActionPoint(rawParams, matchedNode?.bounds)
         const l1Adapter: L1AccessibilityAdapter | undefined =
           typeof rawParams.elementIndex === 'number' || actionKind === 'pressKey' || actionKind === 'typeText'
             ? {
@@ -1034,7 +1047,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       } else {
         try {
           result = method === 'paste'
-            ? await withFileLock(join(tmpdir(), 'dsh-cua-system-clipboard'), requestNative, { waitMs: config.timeoutMs, signal })
+            ? await withFileLock(join(tmpdir(), 'orsus-cua-system-clipboard'), requestNative, { waitMs: config.timeoutMs, signal })
             : await requestNative()
         } finally {
           if (isCuaInputAction(request) || method === 'getApp') markFocusStale()
@@ -1153,6 +1166,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           tier: deliveryTier,
           matchedNode,
           frameAttachmentId: lastFrameAttachmentId.get(agent),
+          frameSize: lastFrameSize.get(agent),
         }))
         return { ...result, meta }
       }
@@ -1174,20 +1188,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       signal.throwIfAborted()
       if (request.method === 'annotate') {
         const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
-        const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
-        const marks: readonly CuaAnnotateMark[] = request.params.marks
-        activityEmitter.emit('cua/activity', {
+        return annotateWithoutInput(ctx, request, {
           sessionId: agent.id,
           agentName: maybeOptions?.name ?? 'Orsus',
-          method: 'annotate',
-          marks,
-          at: Date.now(),
-        })
-        const meta = serializeCuaResultMeta(buildCuaResultMeta({
-          request,
           frameAttachmentId: lastFrameAttachmentId.get(agent),
-        }))
-        return { marks: marks.map(mark => ({ ...mark })), meta }
+        })
       }
       if (isDisplayScopedOperation(request) && backend.fullDisplay !== true) {
         throw new NativeError(
@@ -1253,7 +1258,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       const releases = await Promise.allSettled(owners.map(owner => owner.release()))
       const errors: unknown[] = []
       for (const result of [...await permissions, ...results, ...releases]) if (result.status === 'rejected') errors.push(result.reason)
-      if (errors.length > 0) throw new AggregateError(errors, 'dsh-cua helper cleanup failed')
+      if (errors.length > 0) throw new AggregateError(errors, 'orsus-cua helper cleanup failed')
     }
     const lookAgain = new CuaLookAgainGate()
     yield ctx.on('agent/assistant-stream', ({ agent, frame }) => {
@@ -1616,10 +1621,10 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       scope.effect(() => registerClassifier((call) => {
         if (call.toolName !== 'cua') return undefined
         return { kind: 'class', actionClass: cuaAttestedEffect(call.input) === 'read' ? 'read' : 'write-domain' }
-      }), 'dsh-cua.autonomy')
+      }), 'orsus-cua.autonomy')
     })
     yield ctx.systemPrompt.section({
-      name: 'computer-use:dsh-cua', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
+      name: 'computer-use:orsus-cua', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
       // An Agent whose cua calls another provider serves reads only that provider's guidance.
       text: ({ agent }) => agent !== undefined && providerScope !== 'any'
         && computerUseTargetOf(guidanceIsolationOf(ctx, agent)) !== providerScope
@@ -1630,7 +1635,7 @@ Persistent PTC initialization:
 var { connectCua } = await import(${JSON.stringify(new URL('../lib/bridge.js', import.meta.url).href)});
 var cua = connectCua(() => tools.cua, text => console.log(text));`,
     })
-  }, 'dsh-cua.runtime')
+  }, 'orsus-cua.runtime')
   // Stop client acquisition before asynchronous tool and provider deregistration begins.
-  ctx.effect(() => () => { lifetime.abort() }, 'dsh-cua.cancel')
+  ctx.effect(() => () => { lifetime.abort() }, 'orsus-cua.cancel')
 }

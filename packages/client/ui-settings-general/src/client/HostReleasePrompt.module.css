@@ -8,8 +8,8 @@
   justify-content: start;
   align-items: center;
   gap: 8px 12px;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
 }
 
 .label {

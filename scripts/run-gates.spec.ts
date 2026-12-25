@@ -410,7 +410,7 @@ describe('gate graph validation', () => {
   })
 
   it.each(['ci-primary', 'ci-static', 'check-all'] as const)(
-    'keeps the DSH package license policy in %s',
+    'keeps the Orsus package license policy in %s',
     (mode) => {
       const ids = withPnpmEntrypoint(() => gatesForMode(mode).map(subject => subject.id))
 
@@ -795,6 +795,25 @@ describe('Oxlint gate', () => {
       command: process.execPath,
       args: ['/private/pnpm.cjs', 'run', 'lint:contracts-ready'],
     })
+  })
+})
+
+describe('Oxlint source probes', () => {
+  it.each([
+    { mode: 'ci-primary', writer: 'coverage-exempt-heavy', readers: ['typecheck', 'lint', 'doc-typecheck', 'build'] },
+    { mode: 'ci-linux-primary', writer: 'coverage-exempt-heavy', readers: ['typecheck', 'lint', 'doc-typecheck', 'build'] },
+    { mode: 'check-all', writer: 'test', readers: ['build', 'doc-typecheck'] },
+  ] as const)('wait for source readers to settle in $mode even when one fails', async ({ mode, writer, readers }) => {
+    const gates = withPnpmEntrypoint(() => gatesForMode(mode))
+    const settled = new Set<string>()
+    const results = await runGates(gates, gates.length, async (subject) => {
+      if (subject.id === writer) {
+        expect(readers.filter(id => !settled.has(id))).toEqual([])
+      }
+      return resultFor(subject, subject.id === readers[0] ? 'failed' : 'passed')
+    }, (result) => { settled.add(result.gate.id) })
+
+    expect(results.find(result => result.gate.id === writer)?.status).toBe('passed')
   })
 })
 

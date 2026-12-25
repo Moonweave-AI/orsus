@@ -108,6 +108,8 @@ export interface ArchiveSessionOptions {
    * a provider failure is logged without undoing the archive.
    */
   readonly stopActivity?: boolean
+  /** Also record the session as deleted by the user. Unarchiving removes the record. */
+  readonly deleted?: boolean
 }
 
 declare module '@moonweaveai/cordis' {
@@ -156,6 +158,12 @@ interface BootstrapGroup {
 
 const sameIds = (left: readonly WorkspaceId[], right: readonly WorkspaceId[]): boolean =>
   left.length === right.length && left.every((id, index) => id === right[index])
+
+/** The state with one session recorded as deleted. */
+function withDeleted(state: WorkspaceDomainState, sessionId: SessionId): WorkspaceDomainState {
+  const deleted = state.deletedSessionIds ?? []
+  return deleted.includes(sessionId) ? state : { ...state, deletedSessionIds: [...deleted, sessionId] }
+}
 
 const compareHeaders = (left: SessionHeader, right: SessionHeader): number =>
   right.createdAt - left.createdAt || String(left.id).localeCompare(String(right.id))
@@ -346,6 +354,14 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * Archived sessions the user deleted. Clients discard what they keep for such a session, such as unsent text.
+   * @returns the deleted session ids in deletion order.
+   */
+  get deletedSessionIds(): readonly SessionId[] {
+    return this.requireState().deletedSessionIds ?? []
+  }
+
+  /**
    * Archive one session durably. The session must exist (live or in session
    * persistence); its workspace accounting — or lack of one — is irrelevant.
    * Without `stopActivity` the session must also be inactive: the
@@ -366,7 +382,10 @@ export class WorkspaceRegistry extends Service {
     return this.enqueueOperation(async () => {
       // The chain slot serializes against every other registry write, so this
       // check-then-write pair cannot interleave with another archive.
-      if (this.requireState().archivedSessionIds.includes(sessionId)) return
+      if (this.requireState().archivedSessionIds.includes(sessionId)) {
+        if (options.deleted === true) await this.setState(withDeleted(this.requireState(), sessionId))
+        return
+      }
       this.ctx.get('sessions')?.assertUse(sessionId, 'open')
       if (!(await this.sessionKnown(sessionId))) {
         throw new WorkspaceUnknownSessionError(sessionId, 'archive')
@@ -379,11 +398,12 @@ export class WorkspaceRegistry extends Service {
       }
       this.ctx.get('sessions')?.assertUse(sessionId, 'open')
       const state = this.requireState()
-      await this.setState({
+      const archived = {
         ...state,
         archivedSessionIds: [...state.archivedSessionIds, sessionId],
         pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
-      })
+      }
+      await this.setState(options.deleted === true ? withDeleted(archived, sessionId) : archived)
       if (options.stopActivity === true) await this.stopSessionActivity(sessionId)
     })
   }
@@ -407,6 +427,8 @@ export class WorkspaceRegistry extends Service {
       await this.setState({
         ...state,
         archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+        ...state.deletedSessionIds === undefined ? {}
+          : { deletedSessionIds: state.deletedSessionIds.filter(id => id !== sessionId) },
       })
     })
   }

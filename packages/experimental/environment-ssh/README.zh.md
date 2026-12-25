@@ -119,8 +119,9 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 - **别名由镜像引用携带。** `EnvironmentSpec` 没有提供方专属字段，因此 `ssh/<alias>@sha256:0…0` 引用即绑定本身。增加专用规格字段需要修改 `environment` 包。
 - **重连绝不重放不可逆操作。** 动态配置默认启用控制链路 `autoReconnect: true`，但传输断开时的在途请求直接失败，绝不自动重放。每次重新握手都会重新校验 `helperHash`。
 - **无快照、卷或隔离。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败，`keepVolumes` 无意义，出站 `network` 姿态仅被记录，不在远端主机上强制执行。
-- **动态配置默认严格校验主机密钥。** `upsertProfile`、`importSshConfig`、`testConnection` 与 `listRemoteDirectories` 默认 `strictHostKeyChecking: 'yes'`；删除或重命名配置会立即释放旧别名的活跃辅助程序链路。
+- **动态配置默认严格校验主机密钥。** `upsertProfile`、`importSshConfig`、`testConnection` 与 `listRemoteDirectories` 默认 `strictHostKeyChecking: 'yes'`；删除或重命名配置会立即释放旧别名的活跃辅助程序链路。`testConnection` 与 `listRemoteDirectories` 还接受未保存的连接字段，以及仅用于该次请求、从不存储的 `secret`。
 - **每个环境一个辅助程序会话。** 绑定到同一别名的两个环境会打开两个 SSH 会话。
+- **动态配置要求主机安装 Node。** 连接时会把辅助程序和 PTC worker 上传到 `~/.cache/orsus`。既没有 Node 也没有已安装辅助程序的主机仍可连接，但仅支持文件操作；命令、终端和 PTC 会失败。
 
 <a id="dev-note"></a>
 ### 开发备注

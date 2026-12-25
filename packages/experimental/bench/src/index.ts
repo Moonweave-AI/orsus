@@ -70,7 +70,9 @@ export {
   type DatasetLicenseRecord,
   type DatasetSuiteId,
 } from './datasets/converters.ts'
-export { checkThresholds, evaluatePack, exactAnswerGrade, loadPackSuite, type PackEvalManifest, type PackEvaluation, type PackSuite, type PackThresholds, type PackVerdict } from './pack.ts'
+export { checkThresholds, evaluatePack, exactAnswerGrade, isWithinTolerance, loadBundledPackSuite, loadPackSuite, nonBlankStrings, packEvalManifestSchema, packSuiteFromManifest, packTaskAnswer, parseAnswerJsonObject, type PackAnswerInput, type PackEvalManifest, type PackEvaluation, type PackSuite, type PackThresholds, type PackVerdict } from './pack.ts'
+export { packTemplateChecks, type PackTemplateChecks } from './pack-templates.ts'
+export { proactiveDecisionInputFields } from './suites/scenarios.ts'
 export { resolveSettings, type BenchSettings, type SettingsInput } from './settings.ts'
 export { BenchServiceImpl, type BenchEnvironments, type BenchServiceOptions } from './service.ts'
 export * from './traces/index.ts'

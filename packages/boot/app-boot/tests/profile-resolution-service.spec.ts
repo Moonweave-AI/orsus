@@ -63,14 +63,14 @@ describe('profile package metadata service', () => {
     const bundleDir = join(profileDir, 'node_modules', 'extra')
     const privateDir = join(bundleDir, 'node_modules', 'metadata-lib')
     file(join(bundleDir, 'package.json'), JSON.stringify({
-      name: 'extra', version: '1.0.0', dependencies: { 'metadata-lib': '1.0.0' }, dsh: { bundle: { patch: './cordis.patch.yml' } },
+      name: 'extra', version: '1.0.0', dependencies: { 'metadata-lib': '1.0.0' }, orsus: { bundle: { patch: './cordis.patch.yml' } },
     }))
     file(join(bundleDir, 'cordis.patch.yml'), '[]\n')
     const parentURL = pathToFileURL(join(profileDir, 'caller.mjs')).href
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(PluginPackages, {
-      resolution: await createRuntimeResolution({ installAnchor, home: root, profile: loadProfileDirectory('dsh', profileDir, installAnchor) }),
+      resolution: await createRuntimeResolution({ installAnchor, home: root, profile: loadProfileDirectory('orsus', profileDir, installAnchor) }),
     })
     expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toBeUndefined()
 
@@ -122,7 +122,7 @@ describe('profile package metadata service', () => {
   })
 
   it('reads translated metadata from the selected local package without importing its entry', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-localized-package-service-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-localized-package-service-'))
     roots.push(root)
     const packageDir = join(root, 'node_modules', 'localized')
     file(join(packageDir, 'package.json'), JSON.stringify({
@@ -143,7 +143,7 @@ describe('profile package metadata service', () => {
   })
 
   it('resolves module URLs and package metadata through the current resolution', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-profile-package-service-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-profile-package-service-'))
     roots.push(root)
     const profilesDir = join(root, 'profiles')
     const profileDir = join(profilesDir, 'test')
@@ -177,7 +177,7 @@ describe('profile package metadata service', () => {
   })
 
   it('uses native package lookup without a registration and caches parsed metadata', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-native-package-service-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-native-package-service-'))
     roots.push(root)
     const packageDir = join(root, 'node_modules', '@scope', 'metadata')
     file(join(packageDir, 'package.json'), JSON.stringify({ name: '@scope/metadata' }))
@@ -197,7 +197,7 @@ describe('profile package metadata service', () => {
   })
 
   it('rejects malformed package metadata selected by the resolver', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-invalid-package-service-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-invalid-package-service-'))
     roots.push(root)
     const anonymous = join(root, 'node_modules', 'anonymous')
     file(join(anonymous, 'package.json'), '{}')
@@ -214,7 +214,7 @@ describe('profile package metadata service', () => {
   })
 
   it('returns undefined when a selected package directory has no manifest', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-missing-package-service-'))
+    const root = mkdtempSync(join(tmpdir(), 'orsus-missing-package-service-'))
     roots.push(root)
     const profilesDir = join(root, 'profiles')
     const profileDir = join(profilesDir, 'test')
@@ -230,7 +230,7 @@ describe('profile package metadata service', () => {
   })
 
   it('removes and restores linked roots while rejecting changes to their historical targets', async () => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-linked-package-service-')))
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-linked-package-service-')))
     roots.push(root)
     const profilesDir = join(root, 'profiles')
     const profileDir = join(profilesDir, 'test')

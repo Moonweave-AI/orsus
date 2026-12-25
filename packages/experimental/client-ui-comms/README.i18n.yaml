@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-comms/README.md
 /:
-  en: baaea0e5b7389672
-  zh: 2b2e0d4500592992
+  en: e82fd530d4875f03
+  zh: 022694a9e2f6ca8c
 /moonweaveai-orsus-experimental-client-ui-comms:
-  en: 48eaae8dac6a5989
-  zh: 577df4844362615b
+  en: 62671793c4bb640c
+  zh: 89e3b63c18e210af
 /moonweaveai-orsus-experimental-client-ui-comms/summary:
-  en: 1b33c56c3fc19c6b
-  zh: 06c28f31f4affdd8
+  en: dd0a0121b4de7e4e
+  zh: f45f8071bdf6f072
 /moonweaveai-orsus-experimental-client-ui-comms/table-of-contents:
   en: d152484eb41ac6b4
   zh: 01e3cf191d4bd47d
 /moonweaveai-orsus-experimental-client-ui-comms/use-this-package:
-  en: 100c6ea2297f11ad
-  zh: d4a7d8b9f076c917
+  en: 723b8fcda8143705
+  zh: 865adba0c7b672a3
 /moonweaveai-orsus-experimental-client-ui-comms/understand-the-implementation:
-  en: 09be72a9d16252b8
-  zh: b9be9e024931e98e
+  en: 5ce49f0e1e0fc973
+  zh: 97e135b935bdb8ba
 /moonweaveai-orsus-experimental-client-ui-comms/further-exploration:
-  en: 87ec47a5521ab63f
-  zh: 932cae66813f198b
+  en: 73571e5e9fa78c3f
+  zh: bf18b1c4c2c86e6d
 /moonweaveai-orsus-experimental-client-ui-comms/model-experience:
   en: ed8130e9fd786d4e
   zh: 32aa5105c4d6ab92
@@ -30,8 +30,8 @@
   en: cd2448be9a692fce
   zh: 1b8f0fe57d2f4442
 /moonweaveai-orsus-experimental-client-ui-comms/known-limitations-and-deferred-work:
-  en: 3b0ad4a9caaacc59
-  zh: 31ff7b231eb97f66
+  en: 06e6969a97a4ae8e
+  zh: 77c551b47ecc8d5b
 /moonweaveai-orsus-experimental-client-ui-comms/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { knowledgeAssistantCharter } from '@moonweaveai/orsus-experimental-resident'
+import { spacePeerBindRoute } from '../../../packages/experimental/space-peer-auth/src/protocol.ts'
 import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
-import { signInSpaceMember } from './space-sign-in.ts'
+import { openSpaceMembers } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'
 
 const orgProfile = new URL('../../../packages/experimental/org-system-profile/', import.meta.url)
@@ -42,10 +43,21 @@ it.skipIf(webSnapshotMode() === 'record')('removes an open retrieved answer when
   const page = await newEnglishPage(browser)
   await page.addInitScript(() => { Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }) })
   await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
-  await signInSpaceMember(page, { space: space.title, name: 'Knowledge Reader', password, bindPeer: true })
-  await page.keyboard.press('Meta+Alt+K')
+  await openSpaceMembers(page, space.title)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  const form = page.getByRole('dialog', { name: `Sign in to ${space.title}`, exact: true })
+  await form.getByRole('textbox', { name: 'Email or member name', exact: true }).fill('Knowledge Reader')
+  await form.getByLabel('Password', { exact: true }).fill(password)
+  await Promise.all([
+    page.waitForResponse(response => response.ok() && new URL(response.url()).pathname === spacePeerBindRoute),
+    form.getByRole('button', { name: 'Sign in', exact: true }).click(),
+  ])
+  await form.waitFor({ state: 'detached' })
+  // The page offers a member switch once the sign-in has taken effect; a shortcut pressed earlier is lost.
+  await page.getByRole('button', { name: 'Switch member', exact: true }).waitFor()
+  await page.keyboard.press('Meta+K')
   const palette = page.getByRole('dialog', { name: 'Command palette', exact: true })
-  await palette.getByRole('tab', { name: 'Ask', exact: true }).click()
+  await palette.getByRole('button', { name: 'Ask', exact: true }).click()
   const question = palette.getByRole('textbox', { name: 'Ask anything about this Space…', exact: true })
   await question.fill('release readiness')
   await question.press('Enter')

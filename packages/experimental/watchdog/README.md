@@ -70,7 +70,7 @@ The bus has its own protections: an exact repeated directed edge and an exhauste
 
 ### Run the monitor
 
-The monitor is a separate process launched by the [watchdog profile](../watchdog-profile/README.md) with `dsh`. It mounts `@moonweaveai/orsus-experimental-watchdog/monitor`, which injects no Host service.
+The monitor is a separate process launched by the [watchdog profile](../watchdog-profile/README.md) with `orsus`. It mounts `@moonweaveai/orsus-experimental-watchdog/monitor`, which injects no Host service.
 
 | Field | Default | Rule |
 |---|---|---|

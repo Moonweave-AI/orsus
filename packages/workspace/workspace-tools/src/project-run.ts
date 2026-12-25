@@ -1,4 +1,4 @@
-/** Evidence-driven project execution, independent of a chat turn. @module dsh-workspace-tools/project-run */
+/** Evidence-driven project execution, independent of a chat turn. @module orsus-workspace-tools/project-run */
 
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'
 import type { VerificationCaseId } from '@moonweaveai/orsus-space/types'

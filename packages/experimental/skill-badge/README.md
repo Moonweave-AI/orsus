@@ -1,5 +1,5 @@
 ---
-description: "The bundled 'powered by dsh' badge skill for users and maintainers enabling, using, or debugging the optional badge provider."
+description: "The bundled 'powered by orsus' badge skill for users and maintainers enabling, using, or debugging the optional badge provider."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Agents can load the official "powered by dsh" badge skill from this bundled provider and follow its instructions for adding attribution badges to documents, PRs, and other content produced with Orsus. The provider has no configuration; deployments install it and insert its plugin row explicitly. The skill ships both Markdown snippets and a packaged PNG for systems that cannot reliably import remote images.
+Agents can load the official "powered by orsus" badge skill from this bundled provider and follow its instructions for adding attribution badges to documents, PRs, and other content produced with Orsus. The provider has no configuration; deployments install it and insert its plugin row explicitly. The skill ships both Markdown snippets and a packaged PNG for systems that cannot reliably import remote images.
 
 ## Table of Contents
 
@@ -25,9 +25,9 @@ Agents can load the official "powered by dsh" badge skill from this bundled prov
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the plugin to make the `orsus-badge` skill available in the session skill catalog; the model can then load it like any other skill and follow its instructions for adding a "powered by dsh" badge.
+Enable the plugin to make the `orsus-badge` skill available in the session skill catalog; the model can then load it like any other skill and follow its instructions for adding a "powered by orsus" badge.
 
-In Plugins, this component is named **DSH** and uses the DSH tag icon. Its skill is named `orsus-badge`.
+In Plugins, this component is named **Orsus** and uses the Orsus tag icon. Its skill is named `orsus-badge`.
 
 ### When to choose it
 
@@ -48,7 +48,7 @@ After enabling, `orsus-badge` appears in the available skills of the session cat
 ### What the badge skill provides
 
 - **Markdown snippets.** Instructions for embedding the official badge markup in documents, PRs, and merge requests.
-- **Packaged PNG asset.** A `orsus-badge.png` resource (726×120 source, rendered at 121×20) that works where remote images cannot be imported.
+- **Packaged PNG asset.** An `orsus-badge.png` resource (726×120 source, rendered at 121×20) that works where remote images cannot be imported.
 
 ### Observable success and failures
 
@@ -93,7 +93,7 @@ Read these pages when the package-level contract is not enough. They move from t
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through `dsh-tool-skill`, which renders the provider's catalog entry and the selected skill body to the model.
+Indirectly, through `orsus-tool-skill`, which renders the provider's catalog entry and the selected skill body to the model.
 
 #### KV Cache effect
 

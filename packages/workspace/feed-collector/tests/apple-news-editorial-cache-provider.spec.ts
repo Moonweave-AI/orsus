@@ -8,9 +8,11 @@ import { AppleNewsCacheError } from '../src/apple-news-cache-types.ts'
 import { AppleNewsEditorialCacheAccount, createAppleNewsEditorialCacheSystem, decodeAppleNewsEditorialStores,
   parseAppleNewsEditorialRecords, type AppleNewsEditorialCacheSystem } from '../src/apple-news-editorial-cache-provider.ts'
 import fixture from './fixtures/apple-news-native/editorial-native.json' with { type: 'json' }
+import { DECODER_LIMIT_MS, startOsascriptOnce } from './apple-news-osascript.ts'
 
 vi.mock('node:os', async () => ({ ...await vi.importActual<typeof import('node:os')>('node:os'), userInfo: vi.fn() }))
-const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: 15_000 }
+startOsascriptOnce()
+const limits = { maxBytes: 1_048_576, maxItems: 10, timeoutMs: DECODER_LIMIT_MS }
 const signal = () => new AbortController().signal
 const timestamp = '2026-01-02T03:04:05.000Z'
 const decoded = { configs: [{ key: fixture.config.base.identifier, record: fixture.config }],

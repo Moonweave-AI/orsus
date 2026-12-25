@@ -3,7 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, IconCloseOutlineRegular, IconWarningTriangleOutlineRegular, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCloseOutlineRegular, IconWarningTriangleOutlineRegular, Tooltip, isDomNode, useAnchoredPosition, useDismissOnOutsidePointer, useOverlayDocument } from '@moonweaveai/orsus-client-ui-primitives'
 import common from '../TextPreview.module.css'
 import css from './FontNotice.module.css'
 
@@ -22,6 +22,7 @@ export function FontNotice({ fonts, t }: FontNoticeProps): ReactNode {
   const open = fonts.length > 0 && expanded
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const overlayDocument = useOverlayDocument()
   const id = useId()
   const position = useAnchoredPosition({ open, anchorRef: anchor, panelRef: panel, gap: 8, margin: 12 })
   useDismissOnOutsidePointer(anchor, open, () => { setExpanded(false) }, panel)
@@ -39,11 +40,9 @@ export function FontNotice({ fonts, t }: FontNoticeProps): ReactNode {
   return <>
     <Tooltip label={label} side="bottom" delayMs={500} disabled={open}>
       <span ref={anchor} className={css.anchor} data-office-font-warning>
-        <button type="button" className={clsx(common.tool, css.warning)} aria-label={label}
+        <Button size="sm" className={clsx(common.tool, css.warning)} aria-label={label}
           aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
-          onClick={() => { setExpanded(value => !value) }}>
-          <IconWarningTriangleOutlineRegular />
-        </button>
+          onClick={() => { setExpanded(value => !value) }} icon={<IconWarningTriangleOutlineRegular />} />
       </span>
     </Tooltip>
     {open && createPortal(<div ref={panel} id={id} role="dialog" aria-labelledby={`${id}-title`}
@@ -51,7 +50,7 @@ export function FontNotice({ fonts, t }: FontNoticeProps): ReactNode {
       style={{ ...position, visibility: position === null ? 'hidden' : undefined }}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeDetails() } }}
       onBlur={(event) => {
-        if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)
+        if (isDomNode(event.relatedTarget) && !event.currentTarget.contains(event.relatedTarget)
           && !anchor.current?.contains(event.relatedTarget)) setExpanded(false)
       }}>
       <div className={css.panelHeader}>
@@ -61,6 +60,6 @@ export function FontNotice({ fonts, t }: FontNoticeProps): ReactNode {
       <p id={`${id}-description`} className={css.description}>{t('missingFontsDescription')}</p>
       <p className={css.count}>{t('missingFontsCount', { count: fonts.length })}</p>
       <ul className={css.fonts}>{fonts.map(font => <li key={font}>{font}</li>)}</ul>
-    </div>, document.body)}
+    </div>, (overlayDocument ?? document).body)}
   </>
 }

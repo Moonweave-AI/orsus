@@ -5,17 +5,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { isRuntimePermissionItem } from '@moonweaveai/orsus-client-ui-approval/client'
+import { en as approvalEn } from '@moonweaveai/orsus-client-ui-approval/src/client/locales.ts'
 import type { InboxEntity } from '../src/kinds.ts'
 import { ChannelApprovalBar } from '../src/messages/ChannelApprovalBar.tsx'
 import { en } from '../src/messages/locales.ts'
 import { SessionApprovalBar } from '../src/session/SessionApprovalBar.tsx'
-import { en as sessionEn } from '../src/session/locales.ts'
 import { createSessionAgentSelectionStore } from '../src/session/SessionAgentSeat.tsx'
 import { SessionId } from '@moonweaveai/orsus-session/types'
 
 afterEach(cleanup)
 
 const t = makeTranslate(en)
+const cards = { t: makeTranslate(approvalEn), words: () => ({ title: 'Delete task CAN-12' }), values: () => undefined }
+const allowOnce = approvalEn.allowOnce
 
 function approvalItem(patch: Partial<InboxEntity> = {}): InboxEntity {
   return {
@@ -130,7 +132,6 @@ describe('ChannelApprovalBar', () => {
 
     const act = vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))
     const selection = createSessionAgentSelectionStore({} as never)
-    const sessionT = makeTranslate(sessionEn)
     const items: InboxEntity[] = [
       // Channel approval belongs to Messages, not Work Session.
       approvalItem({ id: EntityId('ch-only'), channelId: 'ch-1' }),
@@ -147,13 +148,13 @@ describe('ChannelApprovalBar', () => {
         useItems={select => select(items)}
         selection={selection}
         act={act}
-        t={sessionT}
+        cards={cards}
       />,
     )
-    expect(screen.getByText(/Scout needs permission: canti_space_query/)).toBeTruthy()
+    expect(screen.getAllByText('Scout')).toHaveLength(2)
+    expect(screen.getByText('canti_space_query')).toBeTruthy()
     expect(screen.queryByText(/Draft:/)).toBeNull()
-    expect(screen.getByText(sessionT('approvalMoreCount', { count: 1 }))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
+    fireEvent.click(screen.getAllByRole('button', { name: new RegExp(allowOnce) })[0]!)
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'draft-main', scope: 'once' }) })
     view.unmount()
 
@@ -166,11 +167,11 @@ describe('ChannelApprovalBar', () => {
         useItems={select => select([livePanel])}
         selection={selection}
         act={act}
-        t={sessionT}
+        cards={cards}
       />,
     )
-    expect(screen.getByText(/Scout needs permission: Approve dispatch_swarm_wave/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
+    expect(screen.getByText('Approve dispatch_swarm_wave')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: allowOnce }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'live-panel', scope: 'once' }) })
     parkedView.unmount()
   })
@@ -191,21 +192,20 @@ describe('ChannelApprovalBar', () => {
         useItems={select => select([draftMain])}
         selection={createSessionAgentSelectionStore({} as never)}
         act={vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))}
-        t={makeTranslate(sessionEn)}
+        cards={cards}
       />,
     )
     expect(container.firstChild).toBeNull()
   })
 
-  it('shows how many further tool drafts are waiting behind the current SessionApprovalBar request', () => {
+  it('shows every waiting draft, oldest first, with the key hints on the first only', () => {
     const draft = (id: string, at: number): InboxEntity => ({
       id: EntityId(id), rev: 1, kind: 'decision', agent: 'scout', title: `Draft ${id}`,
       body: 'canti_space_query', status: 'open', at, unread: true, later: false, repeatable: true, dismissed: false,
       questions: [], actions: 0, toolCall: { toolName: 'canti_space_query', sessionId: 'sess-main' },
     })
-    const items = [draft('d1', 1000), draft('d2', 2000)]
-    const sessionT = makeTranslate(sessionEn)
-    render(
+    const items = [draft('d2', 2000), draft('d1', 1000)]
+    const view = render(
       <SessionApprovalBar
         sessionId={SessionId('sess-main')}
         useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [] })}
@@ -213,10 +213,12 @@ describe('ChannelApprovalBar', () => {
         useItems={select => select(items)}
         selection={createSessionAgentSelectionStore({} as never)}
         act={vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))}
-        t={sessionT}
+        cards={cards}
       />,
     )
-    expect(screen.getByText(sessionT('approvalMoreCount', { count: 1 }))).toBeTruthy()
+    const bars = [...view.container.querySelectorAll('[data-session-approval]')]
+    expect(bars.map(bar => bar.getAttribute('data-session-approval'))).toEqual(['d1', 'd2'])
+    expect(bars.map(bar => bar.textContent?.includes('Ctrl+Enter'))).toEqual([true, false])
   })
 
   it('never leaks a Work Session approval without channelId into ChannelApprovalBar or across Sessions', () => {
@@ -250,9 +252,99 @@ describe('ChannelApprovalBar', () => {
         useItems={select => select([otherSessionDraft])}
         selection={createSessionAgentSelectionStore({} as never)}
         act={vi.fn(async () => ({ ok: true as const, value: null, id: 'act-1' as never, patches: [] }))}
-        t={makeTranslate(sessionEn)}
+        cards={cards}
       />,
     )
     expect(sessionContainer.firstChild).toBeNull()
+  })
+
+  const stored = (patch: Partial<InboxEntity> = {}): InboxEntity => approvalItem({
+    id: EntityId('s-1'), channelId: undefined as never,
+    toolCall: { toolName: 'bash', sessionId: 'sess-main' }, ...patch,
+  })
+  const sessionBar = (item: InboxEntity, act: unknown, approvalCards: Parameters<typeof SessionApprovalBar>[0]['cards'] = cards) => (
+    <SessionApprovalBar
+      sessionId={SessionId('sess-main')}
+      useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [] })}
+      usePeople={select => select([{ id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active' } as never])}
+      useItems={select => select([item])}
+      selection={createSessionAgentSelectionStore({} as never)}
+      act={act as never}
+      cards={approvalCards}
+    />
+  )
+
+  it('keeps the request answerable and shows the failure when the store refuses the decision', async () => {
+    const act = vi.fn(async () => ({ ok: false as const, status: 'conflict' }))
+    render(sessionBar(stored(), act))
+    const allow = screen.getByRole('button', { name: allowOnce })
+    fireEvent.click(allow)
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(approvalEn.failed) })
+    expect((allow as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(allow)
+    await waitFor(() => { expect(act).toHaveBeenCalledTimes(2) })
+  })
+
+  it('offers a one-off request always but not for the session', () => {
+    render(sessionBar(stored({ repeatable: false }), vi.fn()))
+    expect(screen.getByRole('button', { name: approvalEn.allowAlways })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: approvalEn.allowSession })).toBeNull()
+  })
+
+  it('offers a request that needs a fresh decision only once', () => {
+    render(sessionBar(stored({ toolCall: { toolName: 'bash', sessionId: 'sess-main', freshApproval: true } }), vi.fn()))
+    expect(screen.getByRole('button', { name: allowOnce })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: approvalEn.allowAlways })).toBeNull()
+    expect(screen.queryByRole('button', { name: approvalEn.allowSession })).toBeNull()
+  })
+
+  it('hands a sensitive call to the takeover view', () => {
+    const onOpenTakeover = vi.fn()
+    const item = stored({
+      toolCall: {
+        toolName: 'environment', sessionId: 'sess-main', freshApproval: true,
+        arguments: JSON.stringify({ action: 'update', takeover: 'browser' }),
+      },
+    })
+    render(sessionBar(item, vi.fn(), { ...cards, onOpenTakeover }))
+    fireEvent.click(screen.getAllByRole('button', { name: approvalEn['card.takeover'] })[0]!)
+    expect(onOpenTakeover).toHaveBeenCalledWith(item)
+  })
+})
+
+it('asks for a review of a revert request and of a command that discards work, and of nothing else', () => {
+  const at = (id: string, patch: Partial<InboxEntity>): InboxEntity => {
+    // A request without a channel belongs to the Session that asked.
+    const { channelId: _channel, ...item } = approvalItem({ id: EntityId(id), ...patch })
+    return item
+  }
+  const bash = (command: string) => ({ toolName: 'bash', sessionId: 'sess-r', arguments: JSON.stringify({ command }) })
+  const items = [
+    at('revert', { request: { action: 'requestRevert', text: { key: 'checkpoint.revert-ask' } }, toolCall: { toolName: 'canti_request_revert', sessionId: 'sess-r' } }),
+    at('restore', { toolCall: bash('git restore auth/retry.ts') }),
+    at('push', { toolCall: bash('git push origin main') }),
+  ]
+  const view = render(
+    <SessionApprovalBar
+      sessionId={SessionId('sess-r')}
+      useWorkSessions={select => select({ status: 'ready', refreshing: false, byId: new Map(), items: [] })}
+      usePeople={select => select([])}
+      useItems={select => select(items)}
+      selection={createSessionAgentSelectionStore({} as never)}
+      act={vi.fn()}
+      cards={cards}
+    />,
+  )
+  expect(view.container.querySelectorAll('[data-approval-review]')).toHaveLength(2)
+  expect(screen.getByText('git restore auth/retry.ts')).toBeTruthy()
+})
+
+describe('a stored workspace request in a channel', () => {
+  it('headlines the request in the words of the cards', () => {
+    render(
+      <ChannelApprovalBar channelId="ch-1" memberIds={['scout']} agentNames={new Map()} act={vi.fn()} t={t} cards={cards as never}
+        inboxItems={[approvalItem({ request: { action: 'deleteTask' } as never })]} />,
+    )
+    expect(screen.getByText(/Delete task CAN-12/)).toBeTruthy()
   })
 })

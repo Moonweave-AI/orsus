@@ -37,7 +37,7 @@ import {
   hasOrsusUserData,
   legacyCantiluneHome,
   legacyDshHome,
-  mergeLegacyHomeIntoOrsusHome,
+  mergeLegacyHomeOnce,
 } from '@moonweaveai/orsus-home-paths'
 import { DesktopProjectManager } from './project-manager.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
@@ -98,6 +98,7 @@ import { installDesktopShortcuts } from './keyboard.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
+import { guardToolWindow, toolWindowOptions } from './tool-window.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 import { DESKTOP_SEARXNG_ORIGIN, startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
 import type { DesktopToHostAgentTabMessage, DesktopToHostScreenMessage } from './host-protocol.ts'
@@ -199,7 +200,7 @@ interface RuntimeResources {
   readonly nodeBin: string
   readonly node: string
   readonly pnpm: string
-  readonly dsh: string
+  readonly orsus: string
 }
 
 interface DevelopmentBundleStamp {
@@ -212,7 +213,7 @@ function readDevelopmentBundleStamp(): DevelopmentBundleStamp | undefined {
   if (app.isPackaged) return undefined
   const resourcesPath = (process as NodeJS.Process & { readonly resourcesPath?: string }).resourcesPath
   if (typeof resourcesPath !== 'string' || resourcesPath === '') return undefined
-  const stampPath = join(resourcesPath, 'dsh-development.json')
+  const stampPath = join(resourcesPath, 'orsus-development.json')
   if (!existsSync(stampPath)) return undefined
   try {
     const parsed: unknown = JSON.parse(readFileSync(stampPath, 'utf8'))
@@ -237,39 +238,39 @@ function runtimeResources(): RuntimeResources {
   const pnpm = (development ? process.env.ORSUS_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
       : join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'))
-  const dsh = (development ? process.env.ORSUS_DESKTOP_ORSUS_DIR : undefined)
-    ?? (development ? (stamp?.runtimeDir ?? join(app.getAppPath(), '.desktop-build', 'development', 'project')) : join(app.getAppPath(), 'dsh'))
-  return { node, nodeBin, pnpm, dsh }
+  const orsus = (development ? process.env.ORSUS_DESKTOP_ORSUS_DIR : undefined)
+    ?? (development ? (stamp?.runtimeDir ?? join(app.getAppPath(), '.desktop-build', 'development', 'project')) : join(app.getAppPath(), 'orsus'))
+  return { node, nodeBin, pnpm, orsus }
 }
 
-async function resolveDevelopmentPrimaryRuntime(appRoot: string, dsh: string): Promise<string> {
+async function resolveDevelopmentPrimaryRuntime(appRoot: string, orsus: string): Promise<string> {
   const configured = process.env.ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR
   if (configured !== undefined && configured !== '') return configured
   if (configured === '') {
-    throw new Error('dsh desktop: ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
+    throw new Error('orsus desktop: ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
   }
   const stampPrimaryRuntime = readDevelopmentBundleStamp()?.primaryRuntime
   if (stampPrimaryRuntime !== undefined && stampPrimaryRuntime !== '') return stampPrimaryRuntime
   if (process.platform !== 'darwin' || process.env.ORSUS_DESKTOP_DEV_APP !== '1') {
-    throw new Error('dsh desktop: ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
+    throw new Error('orsus desktop: ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
   }
   // Older canonical macOS launchers identify the development app without recording its runtime path.
-  const { schemaVersion, platform, arch, release } = readDesktopRuntime(dsh)
+  const { schemaVersion, platform, arch, release } = readDesktopRuntime(orsus)
   // The descriptor reader forwards the on-disk schema unchanged, including unsupported versions.
   const diskVersion: number = schemaVersion
   if (diskVersion !== 1 || platform !== 'darwin' || arch !== process.arch || (arch !== 'arm64' && arch !== 'x64')) {
-    throw new Error('dsh desktop: incompatible development runtime descriptor. Run pnpm run start:desktop to prepare it.')
+    throw new Error('orsus desktop: incompatible development runtime descriptor. Run pnpm run start:desktop to prepare it.')
   }
   const directory = join(appRoot, '.desktop-build', 'targets', `mac-${arch}`, 'runtime', 'primary-runtime')
   let metadata: unknown
   try {
     metadata = JSON.parse(await readFile(join(directory, 'runtime.json'), 'utf8'))
   } catch (cause) {
-    throw new Error(`dsh desktop: cannot read primary runtime metadata in ${directory}. Run pnpm run start:desktop to prepare it.`, { cause })
+    throw new Error(`orsus desktop: cannot read primary runtime metadata in ${directory}. Run pnpm run start:desktop to prepare it.`, { cause })
   }
   if (typeof metadata !== 'object' || metadata === null || !('desktopVersion' in metadata) || metadata.desktopVersion !== release.version
     || !('platform' in metadata) || metadata.platform !== platform || !('arch' in metadata) || metadata.arch !== arch) {
-    throw new Error(`dsh desktop: incompatible primary runtime metadata in ${directory}. Run pnpm run start:desktop to prepare it.`)
+    throw new Error(`orsus desktop: incompatible primary runtime metadata in ${directory}. Run pnpm run start:desktop to prepare it.`)
   }
   return directory
 }
@@ -279,20 +280,20 @@ function developmentHostInspectPort(enabled: boolean): number | undefined {
   if (!enabled || configured === undefined || configured === '') return undefined
   const port = Number(configured)
   if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
-    throw new Error('dsh desktop: ORSUS_DESKTOP_HOST_INSPECT_PORT must be an integer from 1 through 65535')
+    throw new Error('orsus desktop: ORSUS_DESKTOP_HOST_INSPECT_PORT must be an integer from 1 through 65535')
   }
   return port
 }
 
 /**
- * Opaque chrome fallback matching the built-in sidebar palette (the resolved
- * `--dsw-static-neutral-bluish-900` / `-50` tokens). An approximation for
+ * Opaque chrome fallback matching the built-in sidebar palette (the
+ * `--dsw-bg-chrome` token of each theme). An approximation for
  * custom themes: Windows swaps in the renderer's measured palette over the
  * windowsAppearance IPC, and macOS shows it only while minimized or hidden.
  * @returns the sidebar fill hex for the active system color scheme.
  */
 function chromeFallbackFill(): string {
-  return nativeTheme.shouldUseDarkColors ? '#1b1b1c' : '#f9fafb'
+  return nativeTheme.shouldUseDarkColors ? '#0b0b0d' : '#f6f6f8'
 }
 
 /**
@@ -333,7 +334,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     ...(process.platform === 'win32' && primary ? {
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT, color: chromeFallbackFill(),
-        symbolColor: nativeTheme.shouldUseDarkColors ? '#f9fafb' : '#0f1115' },
+        symbolColor: nativeTheme.shouldUseDarkColors ? '#f2f2f6' : '#222227' },
     } : {}),
     // hiddenInset places traffic lights inside the sidebar; sidebar vibrancy
     // needs a transparent window background to show through the page.
@@ -359,10 +360,13 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       devTools: true,
     },
   })
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  window.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    const toolWindow = primary ? toolWindowOptions({ url, frameName }, chromeFallbackFill()) : undefined
+    if (toolWindow !== undefined) return { action: 'allow', overrideBrowserWindowOptions: toolWindow }
     if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  window.webContents.on('did-create-window', (child) => { guardToolWindow(child, (url) => { void shell.openExternal(url) }) })
   if (process.platform === 'darwin' || process.platform === 'win32') {
     // Fullscreen hides native window controls; overlays drop their caption clearance.
     const sendFullscreen = (): void => {
@@ -454,7 +458,7 @@ async function main(): Promise<void> {
     if (existsSync(primaryOrsusHome)) {
       for (const legacyHome of [legacyDshHome(), legacyCantiluneHome()]) {
         if (!hasOrsusUserData(legacyHome)) continue
-        const merged = await mergeLegacyHomeIntoOrsusHome(primaryOrsusHome, legacyHome).catch((error: unknown) => {
+        const merged = await mergeLegacyHomeOnce(primaryOrsusHome, legacyHome).catch((error: unknown) => {
           console.warn(`desktop home migration: failed merging ${legacyHome} into ${primaryOrsusHome}`, error)
           return undefined
         })
@@ -467,7 +471,7 @@ async function main(): Promise<void> {
   const paths = resolveDesktopPaths()
   const backupHome = paths.home
   if (backupHome !== undefined) {
-    assertUserDataDecoupledFromRuntime(backupHome, resources.dsh)
+    assertUserDataDecoupledFromRuntime(backupHome, resources.orsus)
     const recoveryOutcome = await beginPendingUpdateVerification(backupHome).catch((error: unknown) => {
       console.error('desktop update backup: startup recovery check failed', error)
       return undefined
@@ -480,7 +484,7 @@ async function main(): Promise<void> {
   }
   const development = !app.isPackaged
   const primaryRuntime = development
-    ? await resolveDevelopmentPrimaryRuntime(app.getAppPath(), resources.dsh)
+    ? await resolveDevelopmentPrimaryRuntime(app.getAppPath(), resources.orsus)
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
   const manager = new DesktopProjectManager(paths, resources)
@@ -606,7 +610,7 @@ async function main(): Promise<void> {
     assertDesktopSender(event, ['app'])
     if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
       || event.senderFrame === null || event.senderFrame !== mainWindow.webContents.mainFrame) {
-      throw new Error('dsh desktop: rejected IPC from an unowned renderer')
+      throw new Error('orsus desktop: rejected IPC from an unowned renderer')
     }
   }
   let navigation: { window: BrowserWindow; url: string; promise: Promise<void> } | undefined
@@ -633,7 +637,7 @@ async function main(): Promise<void> {
     const hostInspectPort = developmentHostInspectPort(development)
     let acceptingHostFeeds = true
     const hostFeedsAllowed = () => acceptingHostFeeds && !isQuitting() && !shuttingDown && updateState.phase !== 'installing'
-    const hostRoot = development ? resources.dsh : join(`${app.getAppPath()}.unpacked`, 'dsh')
+    const hostRoot = development ? resources.orsus : join(`${app.getAppPath()}.unpacked`, 'orsus')
     const host = new DesktopHostProcess(desktopHostNode(primaryRuntime), hostRoot, activeProject,
       hostInspectPort, {
         ...hostEnvironment,
@@ -932,7 +936,7 @@ async function main(): Promise<void> {
         if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
         if (backupHome !== undefined) {
           await createPreUpdateBackup({
-            dshHome: backupHome,
+            orsusHome: backupHome,
             fromVersion: app.getVersion(),
             toVersion: updates.state.version ?? 'unknown',
           })
@@ -994,7 +998,7 @@ async function main(): Promise<void> {
     const url = new URL(request.url)
     if (url.hostname === 'yangshipin-widget') return serveYangshipinWidget(request)
     if (url.hostname === 'bereal-widget') {
-      return serveBeRealWidget(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'orsus-web-frontend', 'dist'))
+      return serveBeRealWidget(request, join(resources.orsus, 'node_modules', '@moonweaveai', 'orsus-web-frontend', 'dist'))
     }
     // Shell-owned documents live in the application bundle and never pass through the Host.
     if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(), 'renderer'))
@@ -1005,7 +1009,7 @@ async function main(): Promise<void> {
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@moonweaveai', 'orsus-web-frontend', 'dist'))
+        return serveWebDocument(request, join(resources.orsus, 'node_modules', '@moonweaveai', 'orsus-web-frontend', 'dist'))
       }
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -1037,9 +1041,9 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
     assertDesktopSender(event, ['app'])
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
-      throw new Error('dsh desktop: rejected startup failure from a non-primary frame')
+      throw new Error('orsus desktop: rejected startup failure from a non-primary frame')
     }
-    if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
+    if (typeof message !== 'string') throw new Error('orsus desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
   })
 
@@ -1161,7 +1165,7 @@ async function main(): Promise<void> {
     assertProductSender(event)
     if (rawKind !== 'screen-recording' && rawKind !== 'accessibility'
       && rawKind !== 'input-monitoring' && rawKind !== 'microphone') {
-      throw new Error('dsh desktop: invalid screen permission kind')
+      throw new Error('orsus desktop: invalid screen permission kind')
     }
     return screenShell === undefined ? Promise.resolve(false) : screenShell.openPermissionSettings(rawKind)
   })
@@ -1466,7 +1470,7 @@ async function main(): Promise<void> {
       try {
         const limit = delay(350, undefined, { signal: timeout.signal }).catch(() => undefined)
         // This product-owned callback supplies presentation metadata only; it cannot authorize the quit.
-        const count: unknown = await Promise.race([parent.webContents.executeJavaScript('window.dshConversationDraftCount?.()'), limit])
+        const count: unknown = await Promise.race([parent.webContents.executeJavaScript('window.orsusConversationDraftCount?.()'), limit])
         return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined
       } catch (_error) {
         // A closing or unavailable renderer cannot report saved drafts.
@@ -1562,6 +1566,7 @@ async function main(): Promise<void> {
     feedOwner.once('destroyed', () => { void feedBrowser.releaseOwner(feedOwner).catch(console.error) })
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
+    window.webContents.on('did-create-window', (child) => { shortcuts.attachToolWindow(child) })
     window.on('focus', automaticCheck)
     window.on('focus', () => { void screenShell?.recheckPermissionsOnFocus() })
     // Closing hides on macOS and Windows: the page and the Host keep running, and the next show resumes the same document.
@@ -1850,7 +1855,9 @@ async function main(): Promise<void> {
     app.on('did-become-active', () => { void screenShell?.recheckPermissionsOnFocus() })
   }
   app.on('activate', (_event, hasVisibleWindows) => {
-    if (!hasVisibleWindows || mainWindowSteppedAsideForScreen || screenShell?.isShowingSetup) focusPrimaryWindow()
+    const primary = welcomeWindow ?? mainWindow
+    const primaryHidden = primary === undefined || primary.isDestroyed() || !primary.isVisible() || primary.isMinimized()
+    if (!hasVisibleWindows || primaryHidden || mainWindowSteppedAsideForScreen || screenShell?.isShowingSetup) focusPrimaryWindow()
     else ensureAppPresence()
   })
   app.on('window-all-closed', () => {
@@ -1920,109 +1927,107 @@ async function main(): Promise<void> {
     const durationMs = Number(process.hrtime.bigint() - mainWindowStartNs) / 1_000_000
     console.info(`[orsus-timing] desktop.main-window-create ${durationMs.toFixed(3)}ms`)
   }
-  if (process.env.ORSUS_DESKTOP_MINIMAL !== '1') {
-    const screenShellStartNs = desktopTimingsEnabled ? process.hrtime.bigint() : undefined
-    const screenFirstUseMarker = join(app.getPath('userData'), 'screen-first-use-completed')
-    try {
-      screenShell = new DesktopScreenShell({
-        locale: locale.id,
-        barPreloadPath: fileURLToPath(new URL('./screen-bar-preload.cjs', import.meta.url)),
-        overlayPreloadPath: fileURLToPath(new URL('./screen-overlay-preload.cjs', import.meta.url)),
-        barLayout: { topMargin: 8 },
-        permissionIdentity: {
-          executablePath: app.getPath('exe'),
-          userDataPath: app.getPath('userData'),
-          salt: app.getVersion(),
-        },
-        // Runs only after the person clicks "Quit and reopen" in the permissions sheet.
-        relaunchApp: () => {
-          app.relaunch()
-          quitWithoutConfirmation()
-        },
-        firstUseCompleted: existsSync(screenFirstUseMarker),
-        onFirstUseChange: (next) => {
-          void (next.completed
-            ? writeFile(screenFirstUseMarker, 'completed\n')
-            : unlink(screenFirstUseMarker)
-          ).catch(() => undefined)
-        },
-        sendToHost: message => backend.host?.sendScreenMessage(message) ?? false,
-        sendAudioFrame: (packet) => {
-          if (!backend.host?.sendScreenMessage({ type: 'screen.audio', dataBase64: Buffer.from(packet).toString('base64') })) {
-            screenShell?.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' })
-          }
-        },
-        onOpenConversation: (sessionId) => {
-          mainWindowSteppedAsideForScreen = false
-          focusPrimaryWindow()
-          if (sessionId && enteredWorkspace && mainWindow && !mainWindow.isDestroyed() && !isMandatory()) {
-            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, {
-              active: screenShell?.isActive ?? false,
-              openSessionId: sessionId,
-            })
-          }
-        },
-        onStepAsideMainWindow: () => {
-          const activeTray = ensureScreenTray()
-          const win = mainWindow
-          if (win !== undefined && !win.isDestroyed() && win.isVisible()) {
-            mainWindowSteppedAsideForScreen = true
-            if (activeTray !== undefined || process.platform === 'darwin') hideMainWindow(win)
-            else win.minimize()
-          }
-        },
-        onRestoreMainWindow: () => {
-          if (!mainWindowSteppedAsideForScreen) return
-          mainWindowSteppedAsideForScreen = false
-          focusPrimaryWindow()
-        },
-        isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
-        onActiveChange: (active) => {
-          if (process.platform === 'win32' && mainWindow !== undefined && !mainWindow.isDestroyed()) {
-            mainWindow.setContentProtection(active)
-          }
-        },
-        onStatusChange: (status) => {
-          if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
-            const event: DesktopScreenStateEvent = { active: status.active, status }
-            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, event)
-          }
-        },
-        onTraySessionChange: (next) => {
-          if (tray !== undefined) {
-            tray.setScreenSession(next)
-            return
-          }
-          if (next.active || next.barVisible) {
-            ensureScreenTray()?.setScreenSession(next)
-          } else {
-            disposeScreenTray()
-          }
-        },
-        timingsEnabled: desktopTimingsEnabled,
-      })
-      const status = screenShell.start()
-      if (screenShellStartNs !== undefined) {
-        const durationMs = Number(process.hrtime.bigint() - screenShellStartNs) / 1_000_000
-        console.info(`[orsus-timing] desktop.screen-shell-init ${durationMs.toFixed(3)}ms`)
-      }
-      if (status.conflict) {
-        console.warn(`desktop screen shortcut: could not register ${status.accelerator}: ${status.reason}`)
-      }
-      const inspectFile = process.env.ORSUS_DESKTOP_SCREEN_INSPECT_FILE
-      if (inspectFile !== undefined && inspectFile !== '') {
-        const activeShell = screenShell
-        void activeShell.probePermissions().then(
-          permissions => writeFile(inspectFile, `${JSON.stringify({ shell: activeShell.inspect(), permissions }, null, 2)}\n`),
-        ).catch((inspectError: unknown) => {
-          console.warn('desktop screen shell: failed writing inspection snapshot', inspectError)
-        })
-      }
-    } catch (screenShellError) {
-      console.warn('desktop screen shell: initialization failed; continuing without full-screen shell', screenShellError)
-      screenShell?.dispose()
-      screenShell = undefined
+  const screenShellStartNs = desktopTimingsEnabled ? process.hrtime.bigint() : undefined
+  const screenFirstUseMarker = join(app.getPath('userData'), 'screen-first-use-completed')
+  try {
+    screenShell = new DesktopScreenShell({
+      locale: locale.id,
+      barPreloadPath: fileURLToPath(new URL('./screen-bar-preload.cjs', import.meta.url)),
+      overlayPreloadPath: fileURLToPath(new URL('./screen-overlay-preload.cjs', import.meta.url)),
+      barLayout: { topMargin: 8 },
+      permissionIdentity: {
+        executablePath: app.getPath('exe'),
+        userDataPath: app.getPath('userData'),
+        salt: app.getVersion(),
+      },
+      // Runs only after the person clicks "Quit and reopen" in the permissions sheet.
+      relaunchApp: () => {
+        app.relaunch()
+        quitWithoutConfirmation()
+      },
+      firstUseCompleted: existsSync(screenFirstUseMarker),
+      onFirstUseChange: (next) => {
+        void (next.completed
+          ? writeFile(screenFirstUseMarker, 'completed\n')
+          : unlink(screenFirstUseMarker)
+        ).catch(() => undefined)
+      },
+      sendToHost: message => backend.host?.sendScreenMessage(message) ?? false,
+      sendAudioFrame: (packet) => {
+        if (!backend.host?.sendScreenMessage({ type: 'screen.audio', dataBase64: Buffer.from(packet).toString('base64') })) {
+          screenShell?.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' })
+        }
+      },
+      onOpenConversation: (sessionId) => {
+        mainWindowSteppedAsideForScreen = false
+        focusPrimaryWindow()
+        if (sessionId && enteredWorkspace && mainWindow && !mainWindow.isDestroyed() && !isMandatory()) {
+          mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, {
+            active: screenShell?.isActive ?? false,
+            openSessionId: sessionId,
+          })
+        }
+      },
+      onStepAsideMainWindow: () => {
+        const activeTray = ensureScreenTray()
+        const win = mainWindow
+        if (win !== undefined && !win.isDestroyed() && win.isVisible()) {
+          mainWindowSteppedAsideForScreen = true
+          if (activeTray !== undefined || process.platform === 'darwin') hideMainWindow(win)
+          else win.minimize()
+        }
+      },
+      onRestoreMainWindow: () => {
+        if (!mainWindowSteppedAsideForScreen) return
+        mainWindowSteppedAsideForScreen = false
+        focusPrimaryWindow()
+      },
+      isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
+      onActiveChange: (active) => {
+        if (process.platform === 'win32' && mainWindow !== undefined && !mainWindow.isDestroyed()) {
+          mainWindow.setContentProtection(active)
+        }
+      },
+      onStatusChange: (status) => {
+        if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
+          const event: DesktopScreenStateEvent = { active: status.active, status }
+          mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, event)
+        }
+      },
+      onTraySessionChange: (next) => {
+        if (tray !== undefined) {
+          tray.setScreenSession(next)
+          return
+        }
+        if (next.active || next.barVisible) {
+          ensureScreenTray()?.setScreenSession(next)
+        } else {
+          disposeScreenTray()
+        }
+      },
+      timingsEnabled: desktopTimingsEnabled,
+    })
+    const status = screenShell.start()
+    if (screenShellStartNs !== undefined) {
+      const durationMs = Number(process.hrtime.bigint() - screenShellStartNs) / 1_000_000
+      console.info(`[orsus-timing] desktop.screen-shell-init ${durationMs.toFixed(3)}ms`)
     }
+    if (status.conflict) {
+      console.warn(`desktop screen shortcut: could not register ${status.accelerator}: ${status.reason}`)
+    }
+    const inspectFile = process.env.ORSUS_DESKTOP_SCREEN_INSPECT_FILE
+    if (inspectFile !== undefined && inspectFile !== '') {
+      const activeShell = screenShell
+      void activeShell.probePermissions().then(
+        permissions => writeFile(inspectFile, `${JSON.stringify({ shell: activeShell.inspect(), permissions }, null, 2)}\n`),
+      ).catch((inspectError: unknown) => {
+        console.warn('desktop screen shell: failed writing inspection snapshot', inspectError)
+      })
+    }
+  } catch (screenShellError) {
+    console.warn('desktop screen shell: initialization failed; continuing without full-screen shell', screenShellError)
+    screenShell?.dispose()
+    screenShell = undefined
   }
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
   const developmentPolicy = app.isPackaged ? undefined : process.env.ORSUS_DESKTOP_MANDATORY_UPDATE_CONFIG
@@ -2041,7 +2046,7 @@ async function main(): Promise<void> {
     mandatoryPolicy = new DesktopMandatoryUpdatePolicy(policyConfig, {
       platform: process.platform as 'win32' | 'darwin' | 'linux', arch: process.arch as 'x64' | 'arm64',
       channel: updateChannel,
-      bundledDshVersion: app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion(),
+      bundledOrsusVersion: app.isPackaged ? readDesktopRuntime(resources.orsus).release.version : app.getVersion(),
     }, (state) => {
       if (state.error !== 'authentication-required') policyAuthenticationQueued = false
       if (state.blocking) {

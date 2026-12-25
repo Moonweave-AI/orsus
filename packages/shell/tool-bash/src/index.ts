@@ -27,8 +27,8 @@ import {
   ESCALATION_TARGETS, SandboxReadDenyUnenforceableError, SandboxUnavailableError, approveEscalation,
   sandboxPermissionsDescription, validateEscalationArgs,
 } from '@moonweaveai/orsus-sandbox'
-import type { SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
-import { ORSUS_ENV_PREFIX } from '@moonweaveai/orsus-shell'
+import { observeSandboxModes, type SandboxPolicyService } from '@moonweaveai/orsus-sandbox-policy'
+import { ORSUS_ENV_PREFIX, shellPresentationMeta } from '@moonweaveai/orsus-shell'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@moonweaveai/orsus-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import { parseExitStatus, renderJobRead, renderPromoted, renderResult } from './render.ts'
@@ -195,45 +195,6 @@ interface StartedJob {
   readonly stopped: () => string | undefined
 }
 
-type BashSessionRef = NonNullable<ToolExecution['agent']>['session']
-
-interface BashSandboxProjection {
-  register(definition: {
-    key: 'sandboxMode'
-    stateVersion: number
-    stateSchema: { parse(value: unknown): SandboxMode | null }
-    init(): SandboxMode | null
-    apply(state: SandboxMode | null, event: { readonly type: string; readonly data?: unknown }): SandboxMode | null
-  }): () => void
-  stateOf(session: BashSessionRef, key: 'sandboxMode'): SandboxMode | null | undefined
-}
-
-interface PersistedBashEvent {
-  readonly type: string
-  readonly data?: unknown
-}
-
-interface BashPersistenceHandle {
-  read(
-    offset?: number,
-    length?: number,
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<{ readonly events: readonly PersistedBashEvent[] }>
-  close(): Promise<void>
-}
-
-interface BashSessionPersistence {
-  open(id: BashSessionRef['id'], access: 'read', options?: { readonly signal?: AbortSignal }): Promise<BashPersistenceHandle>
-}
-
-const KNOWN_SANDBOX_MODES: ReadonlySet<string> = new Set(['read-only', 'workspace-write', 'danger-full-access'])
-
-function sandboxModeFromEvent(event: { readonly type: string; readonly data?: unknown }): SandboxMode | undefined {
-  if (event.type !== 'sandbox/mode' || typeof event.data !== 'object' || event.data === null || !('mode' in event.data)) return undefined
-  const candidate = event.data.mode
-  return typeof candidate === 'string' && KNOWN_SANDBOX_MODES.has(candidate) ? candidate as SandboxMode : undefined
-}
-
 /** First line of a result from an unconfined executor, which no policy context sentence describes. */
 const UNPROTECTED_RESULT_NOTICE = '[Harness secret read protection is absent for this command]\n'
 
@@ -260,63 +221,8 @@ export function apply(ctx: Context, config: Config = {}): void {
   const resolveSandboxPolicy = (exec: ToolExecution): SandboxExecutionPolicy | undefined =>
     sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
 
-  const liveSessionModes = new WeakMap<BashSessionRef, SandboxMode>()
-  ctx.on('session/event', (session, event) => {
-    const mode = sandboxModeFromEvent(event)
-    if (mode !== undefined) liveSessionModes.set(session, mode)
-  })
-  const projectionService = (scope: Context): BashSandboxProjection | undefined =>
-    (scope as Context & { get(key: 'sessionProjections'): BashSandboxProjection | undefined }).get('sessionProjections')
-  const persistenceService = (): BashSessionPersistence | undefined =>
-    (ctx as Context & { get(key: 'sessionPersistence'): BashSessionPersistence | undefined }).get('sessionPersistence')
-  if (defaultMode === undefined) {
-    (ctx as Context & {
-      inject(deps: ['sessionProjections'], callback: (scope: Context) => void): unknown
-    }).inject(['sessionProjections'], (scope) => {
-      const projections = projectionService(scope)
-      if (projections === undefined) return
-      scope.effect(() => projections.register({
-        key: 'sandboxMode',
-        stateVersion: 1,
-        stateSchema: {
-          parse(value: unknown): SandboxMode | null {
-            if (value === null) return null
-            if (typeof value === 'string' && KNOWN_SANDBOX_MODES.has(value)) return value as SandboxMode
-            throw new TypeError('invalid sandboxMode projection state')
-          },
-        },
-        init: () => null,
-        apply: (state, event) => sandboxModeFromEvent(event) ?? state,
-      }), 'tool-bash.sandboxMode')
-    })
-  }
-  const persistedModeOf = async (session: BashSessionRef, signal: AbortSignal): Promise<SandboxMode | undefined> => {
-    const projected = projectionService(ctx)?.stateOf(session, 'sandboxMode')
-    if (projected !== undefined && projected !== null) return projected
-    const live = liveSessionModes.get(session)
-    if (live !== undefined) return live
-    const persistence = persistenceService()
-    if (persistence === undefined || !session.id) return undefined
-    let handle: BashPersistenceHandle
-    try {
-      handle = await persistence.open(session.id, 'read', { signal })
-    } catch (error: unknown) {
-      if (error instanceof Error && error.name === 'SessionNotFoundError') return undefined
-      throw error
-    }
-    try {
-      const { events } = await handle.read(undefined, undefined, { signal })
-      for (let index = events.length - 1; index >= 0; index -= 1) {
-        const event = events[index]
-        if (event === undefined) continue
-        const mode = sandboxModeFromEvent(event)
-        if (mode !== undefined) return mode
-      }
-      return undefined
-    } finally {
-      await handle.close()
-    }
-  }
+  // A confining executor comes with the policy service, which already registers the projection.
+  const sessionModes = observeSandboxModes(ctx, { label: 'tool-bash.sandboxMode', registerProjection: defaultMode === undefined })
 
   /**
    * Resolve a sandbox-escalation request through `ctx.approval` BEFORE
@@ -580,10 +486,7 @@ export function apply(ctx: Context, config: Config = {}): void {
                 ? renderPromoted(value)
                 : renderResult(value as { kind: 'foreground' } & ShellRunResult, escalationModes)),
         }],
-        presentationMeta: (_args, value) => ({
-          cwd: value.cwd,
-          ...value.secretReadProtection === undefined ? {} : { secretReadProtection: value.secretReadProtection },
-        }),
+        presentationMeta: (_args, value) => shellPresentationMeta(value),
       },
       async execute(args: BashToolArgs, exec) {
         // Description is display metadata; workdir defaults to the caller's session.
@@ -600,7 +503,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         if (defaultMode === undefined) {
           const policies = ctx.get('sandboxPolicy')
           const requiredMode = policies?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session }).mode
-            ?? (exec.agent === undefined ? undefined : await persistedModeOf(exec.agent.session, exec.signal))
+            ?? (exec.agent === undefined ? undefined : await sessionModes.read(exec.agent.session, exec.signal))
           if (requiredMode !== undefined && requiredMode !== 'danger-full-access') {
             throw new SandboxUnavailableError(requiredMode)
           }
@@ -616,12 +519,12 @@ export function apply(ctx: Context, config: Config = {}): void {
           unprotected ? { ...value, secretReadProtection: 'absent' } : value
         const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
         const workdir = resolveWorkdir(args.workdir, cwd)
-        const dshEnv = ctx.shellEnv.collect(exec)
+        const orsusEnv = ctx.shellEnv.collect(exec)
         const request: ShellExecRequest = {
           command: args.command,
           ...workdir !== undefined ? { workdir } : {},
           ...args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {},
-          dshEnv,
+          orsusEnv,
           ...policy !== undefined ? { sandboxPolicy: policy } : {},
         }
         if (args.run_in_background === true) {

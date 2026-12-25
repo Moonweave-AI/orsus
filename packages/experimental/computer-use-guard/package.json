@@ -66,6 +66,7 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop": "workspace:*",
     "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
     "@moonweaveai/orsus-cua": "workspace:*",
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
@@ -76,6 +77,7 @@
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-user-approval": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
     "tsdown": "^0.15.0",

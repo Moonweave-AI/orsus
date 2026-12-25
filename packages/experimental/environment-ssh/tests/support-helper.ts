@@ -28,7 +28,7 @@ export interface LocalHelperHost {
  * @returns the host; callers must `close()` it after their links are released.
  */
 export async function createLocalHelperHost(): Promise<LocalHelperHost> {
-  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-env-ssh-')))
+  const workspace = await realpath(await mkdtemp(join(tmpdir(), 'orsus-env-ssh-')))
   let live = 0
   const entryPath = fileURLToPath(import.meta.resolve('@moonweaveai/orsus-ssh/src/helper-entry.ts'))
   const links: SshHelperLinkFactory = {

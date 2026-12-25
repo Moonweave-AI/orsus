@@ -2,8 +2,8 @@
   display: flex;
   flex-direction: column;
   margin: 0;
-  font-size: var(--dsw-font-size-14);
-  line-height: var(--dsw-leading-14);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
   color: var(--dsw-text-1);
 }
 

@@ -6,20 +6,20 @@
   en: 6440e0efb151c0fa
   zh: d767308eb95b9d3f
 /moonweaveai-orsus-mcp-client:
-  en: 6f3d2c0362588cdf
-  zh: 2d815498eb4fa88e
+  en: 67085fbae911bec9
+  zh: be990380d4d0e9d2
 /moonweaveai-orsus-mcp-client/summary:
-  en: 428cc4078a9d5b53
-  zh: 49b867131f518c0f
+  en: 18db9eb91526b876
+  zh: ae5b2dbebd67214e
 /moonweaveai-orsus-mcp-client/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-mcp-client/use-this-package:
-  en: 6a0f0b42c26da4ae
-  zh: d6e7e77923504217
+  en: 807c7284ebb60358
+  zh: a98981797c6201a8
 /moonweaveai-orsus-mcp-client/use-this-package/minimal-configuration:
-  en: 0ae2000eac2bc518
-  zh: 6cc2694f9b4198c0
+  en: 4adbdff1bb4baf33
+  zh: ebee1ca4ad4fa05c
 /moonweaveai-orsus-mcp-client/use-this-package/tool-naming-and-coexistence:
   en: 75ae9745d5b04796
   zh: 8ae5b8ca6e73296e
@@ -48,14 +48,14 @@
   en: 478da32b295fe3ec
   zh: f29a08e534fec134
 /moonweaveai-orsus-mcp-client/understand-the-implementation/protocol-versions-and-tasks:
-  en: 4f78519d38e4d9e6
-  zh: 3fbd50c39b58c0d7
+  en: caa70a9b5c3f64ca
+  zh: d6045fa3f6c4ea68
 /moonweaveai-orsus-mcp-client/understand-the-implementation/environment-scrubbing-stdio:
   en: 00b89b01372a0771
   zh: f22cfbbae3104b63
 /moonweaveai-orsus-mcp-client/further-exploration:
-  en: ef881c5ab11e913e
-  zh: 0172b1437a63ecac
+  en: 7aa2caa469a6657e
+  zh: d5b91911b44f0a61
 /moonweaveai-orsus-mcp-client/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -66,8 +66,8 @@
   en: 866a129e71634e0e
   zh: b27e4b22a07c2f26
 /moonweaveai-orsus-mcp-client/model-experience/discovered-mcp-tools/token-effect:
-  en: ac85a6a5130c6440
-  zh: 9a31229f5355432b
+  en: 10fef48110397aa8
+  zh: 84ccfc51baf7f5fa
 /moonweaveai-orsus-mcp-client/model-experience/discovered-mcp-tools/kv-cache-effect:
   en: dae97512f6d61027
   zh: 5e6103fab15ab42d
@@ -96,8 +96,8 @@
   en: 189198f7ace2a991
   zh: 00948145a803d614
 /moonweaveai-orsus-mcp-client/known-limitations-and-deferred-work:
-  en: 3df099f074f57f5f
-  zh: 51d0cf13aec026ba
+  en: 4777cadd88450712
+  zh: b6b62f27afd72ba0
 /moonweaveai-orsus-mcp-client/known-limitations-and-deferred-work/dev-note:
-  en: 0ef388d17ea82af1
-  zh: e7104aeb4b23c660
+  en: 5a3a094b46cb75be
+  zh: a1d3fac003b7e78c

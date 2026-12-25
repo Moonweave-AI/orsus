@@ -346,7 +346,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>()
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
-      return Promise.resolve(JSON.stringify({ orsusDesktopAppId: 'com.moonweaveai.orsus.dsh', orsusMandatoryUpdatePolicy: harness.embeddedPolicy }))
+      return Promise.resolve(JSON.stringify({ orsusDesktopAppId: 'com.moonweaveai.orsus', orsusMandatoryUpdatePolicy: harness.embeddedPolicy }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
   }) }
@@ -445,7 +445,7 @@ beforeEach(() => {
   testAuth.login.mockResolvedValue('cancelled')
   vi.useFakeTimers()
   harness.reset()
-  const userData = mkdtempSync(join(tmpdir(), 'dsh-main-user-data-'))
+  const userData = mkdtempSync(join(tmpdir(), 'orsus-main-user-data-'))
   onTestFinished(() => { rmSync(userData, { recursive: true, force: true }) })
   harness.app.getPath.mockImplementation(name => name === 'userData' ? userData : `desktop-test-${name}`)
   harness.dialog.showMessageBox.mockImplementation((options: { title?: string }) => {
@@ -517,7 +517,7 @@ describe('desktop main startup', () => {
     await readyForUpdate()
     const host = harness.hosts[0]!
     expect(host.node).toBe(join(host.primaryRuntime!, 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node'))
-    expect(host.runtime).toBe(packaged ? join('desktop-test-app.unpacked', 'dsh') : 'test-runtime')
+    expect(host.runtime).toBe(packaged ? join('desktop-test-app.unpacked', 'orsus') : 'test-runtime')
     expect(host.primaryRuntime).toBe(packaged
       ? join('desktop-test-resources', 'runtime', 'primary-runtime') : 'test-primary-runtime')
     expect(host.packageManager).toMatchObject({
@@ -849,7 +849,7 @@ describe('desktop main startup', () => {
   })
 
   it('persists opt-in update evidence from the real main entry without private diagnostics', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'dsh-main-update-journal-'))
+    const directory = mkdtempSync(join(tmpdir(), 'orsus-main-update-journal-'))
     try {
       vi.stubEnv('ORSUS_DESKTOP_UPDATE_JOURNAL_DIR', directory)
       await readyForUpdate()
@@ -1009,7 +1009,7 @@ describe('desktop main startup', () => {
     window.minimized = true
     window.emit('minimize')
     expect(window.setVibrancy).toHaveBeenLastCalledWith(null)
-    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#f9fafb')
+    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#f6f6f8')
     // Restoring re-requests the material and returns to the transparent base.
     window.minimized = false
     window.emit('restore')
@@ -1020,7 +1020,7 @@ describe('desktop main startup', () => {
     window.visible = false
     window.emit('hide')
     expect(window.setVibrancy).toHaveBeenLastCalledWith(null)
-    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#1b1b1c')
+    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#0b0b0d')
     window.visible = true
     window.emit('show')
     expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#00000000')
@@ -1449,6 +1449,10 @@ describe('desktop main startup', () => {
     expect(window.show).toHaveBeenCalledOnce()
     harness.app.emit('activate', {}, true)
     expect(window.show).toHaveBeenCalledOnce()
+    // When a detached tool window stays visible while mainWindow is hidden, Dock activate must still restore mainWindow.
+    window.visible = false
+    harness.app.emit('activate', {}, true)
+    expect(window.show).toHaveBeenCalledTimes(2)
   })
 
   it('skips the confirmation during a macOS shutdown but asks again once a cancelled shutdown returns focus', async () => {
@@ -2320,7 +2324,7 @@ describe('desktop main startup', () => {
       level: 'error', message: 'client-modules: bundle script plugins/??a/client.js&rev=1 failed to load',
       sourceId: 'orsus-app://app/assets/entry.js', lineNumber: 12,
     })
-    host.onFailure!(new Error('dsh desktop host exited with 1: fatal uncaught exception: ENOENT'))
+    host.onFailure!(new Error('orsus desktop host exited with 1: fatal uncaught exception: ENOENT'))
     await host.stopping.promise
     expect(writeCrashReport).toHaveBeenCalledOnce()
     const [directory, report] = vi.mocked(writeCrashReport).mock.calls[0]!
@@ -2405,7 +2409,7 @@ describe('desktop main startup', () => {
     expect(harness.applyRelease).toHaveBeenCalledTimes(1)
     expect(harness.hosts[0]).toMatchObject({
       node: join('desktop-test-resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
-      runtime: join(`${harness.app.getAppPath()}.unpacked`, 'dsh'),
+      runtime: join(`${harness.app.getAppPath()}.unpacked`, 'orsus'),
       primaryRuntime: join('desktop-test-resources', 'runtime', 'primary-runtime'),
       profile: 'desktop-test-profile',
     })
@@ -2462,10 +2466,10 @@ describe('desktop main startup', () => {
     expect(harness.hosts).toHaveLength(0)
   })
 
-  it('recovers primary runtime and project directory from dsh-development.json when launched directly from a dev .app bundle', async () => {
+  it('recovers primary runtime and project directory from orsus-development.json when launched directly from a dev .app bundle', async () => {
     const bundleResources = mkdtempSync(join(tmpdir(), 'desktop-dev-stamp-'))
     onTestFinished(() => { rmSync(bundleResources, { recursive: true, force: true }) })
-    writeFileSync(join(bundleResources, 'dsh-development.json'), JSON.stringify({
+    writeFileSync(join(bundleResources, 'orsus-development.json'), JSON.stringify({
       home: join(bundleResources, 'home'),
       runtimeDir: join(bundleResources, 'project'),
       primaryRuntime: join(bundleResources, 'primary-runtime'),
@@ -2551,7 +2555,7 @@ describe('desktop main startup', () => {
   })
 })
 
-it.each(['failed', 'expired'] as const)('focuses DSH once when browser authorization becomes %s', async (phase) => {
+it.each(['failed', 'expired'] as const)('focuses Orsus once when browser authorization becomes %s', async (phase) => {
   await import('../src/main.ts')
   await harness.preparing.promise
   harness.prepared.resolve()

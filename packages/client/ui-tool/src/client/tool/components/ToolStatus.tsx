@@ -35,7 +35,8 @@ function useNow(live: boolean): number {
 
 /**
  * Trailing status of a tool row: a live timer while running, then the recorded
- * duration with a success check or the failure label. Interrupted and
+ * duration with a success check or the failure label; a call held for a human
+ * decision reads as waiting. Interrupted and
  * still-preparing calls show nothing because no duration is meaningful.
  * @param props.state - row lifecycle state.
  * @param props.timing - recorded call times, or null when the call start is outside the loaded window.
@@ -49,6 +50,7 @@ export const ToolStatus = memo(function ToolStatus({ state, timing, t }: {
 }) {
   const live = state === 'running' && timing !== null
   const now = useNow(live)
+  if (state === 'waiting') return <span className={css.status} data-tool-status={state}>{t('row.waiting')}</span>
   if (timing === null || state === 'preparing' || state === 'stopped') return null
   const elapsed = (timing.endTime ?? now) - timing.startTime
   return (

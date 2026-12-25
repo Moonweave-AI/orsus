@@ -1,4 +1,4 @@
-/** Names of the tools in each Orsus group. @module dsh-workspace-tools/tool-groups */
+/** Names of the tools in each Orsus group. @module orsus-workspace-tools/tool-groups */
 
 /** Model tool names in the four independently selectable groups. */
 export const orsusToolGroups = {

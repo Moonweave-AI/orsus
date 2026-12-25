@@ -4,7 +4,7 @@ import { hostname } from 'node:os'
 import { resolve } from 'node:path'
 import type { Agent, AgentHandle } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-fs'
-import { Context } from '@moonweaveai/cordis'
+import { Context, FiberState } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { errorChain, ReasoningEffortId, type MessageSource } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-client-file-upload'
@@ -83,7 +83,12 @@ import type {
   SessionSearchRequest,
   SessionStorageUsageValue,
   SessionSearchValue,
+  SessionAllowFolderRequest,
+  SessionAllowFolderValue,
+  SessionContextBudgetRequest,
+  SessionContextBudgetValue,
   SessionSelectModelRequest,
+  SessionSetCompactionThresholdRequest,
   SessionSelectModelValue,
   SessionSideChatRequest,
   SessionSideChatValue,
@@ -232,7 +237,16 @@ export class SessionController extends TypertRemoteService {
       const account = accountScope(ctx)
       const publish = (): void => { ctx.emit('api-session/added', this.listState.summaryFor(session)) }
       if (account === undefined) { publish(); return }
-      void account.noteSession(session.id).finally(publish)
+      // Ownership is Host bookkeeping: a Session created by an Agent's tool (a subagent child) must not record it as
+      // that Agent, whose credential grants do not cover the account directory.
+      void ctx.agents.withoutInitiator(() => account.noteSession(session.id))
+        .catch((error: unknown) => {
+          ctx.logger.error(`session-controller: recording the owner of "${session.id}" failed: ${errorChain(error)}`)
+        })
+        .finally(() => {
+          // The Host may have stopped, or the Session may have been removed, while the account recorded its owner.
+          if (ctx.fiber.state === FiberState.ACTIVE && ctx.sessions.get(session.id) === session) publish()
+        })
     })
     ctx.on('session/disposed', (session) => {
       if (!this.sideChats.owns(session.id)) ctx.emit('api-session/removed', session.id)
@@ -411,6 +425,36 @@ export class SessionController extends TypertRemoteService {
   @Remote('selectModel')
   selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue> {
     return this.commands.selectModel(request)
+  }
+
+  /**
+   * Read the compaction thresholds and server instructions the context popover shows.
+   * @param request - Session identity.
+   * @returns the offered thresholds and the instruction estimate.
+   */
+  @Remote('contextBudget')
+  contextBudget(request: SessionContextBudgetRequest): Promise<SessionContextBudgetValue> {
+    return this.commands.contextBudget(request)
+  }
+
+  /**
+   * Record one Session's own automatic compaction threshold.
+   * @param request - Session identity and an offered choice, or null for the backend policy.
+   * @returns after the choice is in the Session log.
+   */
+  @Remote('setCompactionThreshold')
+  setCompactionThreshold(request: SessionSetCompactionThresholdRequest): Promise<void> {
+    return this.commands.setCompactionThreshold(request)
+  }
+
+  /**
+   * Let one Session also write under a folder outside its workspace.
+   * @param request - Session identity and the folder a person confirmed.
+   * @returns the canonical folder recorded in the Session log.
+   */
+  @Remote('allowFolder')
+  allowFolder(request: SessionAllowFolderRequest): Promise<SessionAllowFolderValue> {
+    return this.commands.allowFolder(request)
   }
 
   /**

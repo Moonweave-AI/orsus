@@ -1,39 +1,43 @@
-/** Local usage charts for the signed-in account page. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
-import type { AccountKey } from './locales.ts'
+/** Token use recorded on this computer: four figures, what the tokens were for, when they were used, and by what. */
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  PLOT, axisLabels, axisTicks, axisTop, callSeries, combined, messageSeries, percents, plotX, plotY, rankedChats,
-  slotWidth, slots, stacked,
-  type UsageChat, type UsageGrain, type UsageMode, type UsagePart, type UsageReport,
-} from './usage-view.ts'
+  EmptyState, ErrorState,
+  HourGrid, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, kit, ProgressTrack, RankBars, SegmentedControl,
+  SkeletonRows, Spark, SplitBar, StatCard, StatRow, TrayCard, type ChangeChipProps, type FigurePart, type SharePart,
+} from '@moonweaveai/orsus-client-ui-primitives'
+import type { AccountKey } from './locales.ts'
+import { rankedChats, usageHours, usageWindow, type UsageDaily, type UsageReport } from './usage-view.ts'
 import css from './UsageBoard.module.css'
 
-/** Chromatic ramps from the product semantics, in that document's order. */
-const COLORS = [
-  'var(--dsw-static-orsus-500)',
-  'var(--dsw-static-blue-500)',
-  'var(--dsw-static-red-500)',
-  'var(--dsw-static-green-500)',
-  'var(--dsw-static-amber-500)',
-  'var(--dsw-static-neutral-500)',
-]
 const DAY = 24 * 60 * 60 * 1000
+/** Days the loaded report reaches back. */
+const RECORDED_DAYS = 30
+/** Rows a list shows before the rest is joined. */
+const ROWS = 6
+/** Parts of one bar that stay easy to tell apart. */
+const PARTS = 4
 
-/** @param props - usage loader and localized copy. @returns the usage statistics board. */
-export function UsageBoard({ loadUsage, t }: {
-  loadUsage: () => Promise<UsageReport>
-  t: (key: AccountKey) => string
-}) {
+/** Translator of the account texts. */
+export type UsageTranslate = (key: AccountKey, params?: Readonly<Record<string, string | number>>) => string
+
+const ICONS = {
+  tokens: <kit.StrokeIcon size={16}><circle cx="8" cy="8" r="6" /><path d="M18.09 10.37A6 6 0 1 1 10.34 18" /><path d="M7 6h1v4" /><path d="m16.71 13.88.7.71-2.82 2.82" /></kit.StrokeIcon>,
+  answers: <kit.StrokeIcon size={16}><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></kit.StrokeIcon>,
+  tools: <kit.StrokeIcon size={16}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></kit.StrokeIcon>,
+  cache: <kit.StrokeIcon size={16}><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14a9 3 0 0 0 18 0V5" /><path d="M3 12a9 3 0 0 0 18 0" /></kit.StrokeIcon>,
+  model: <kit.StrokeIcon size={16}><path d="M12 8V4H8" /><rect width="16" height="12" x="4" y="8" rx="2" /><path d="M2 14h2" /><path d="M20 14h2" /><path d="M15 13v2" /><path d="M9 13v2" /></kit.StrokeIcon>,
+  purpose: <kit.StrokeIcon size={16}><path d="M21 12c.55 0 1-.45.95-1a10 10 0 0 0-8.95-8.95c-.55-.05-1 .4-1 .95v8a1 1 0 0 0 1 1z" /><path d="M21.21 15.89A10 10 0 1 1 8 2.83" /></kit.StrokeIcon>,
+  hours: <kit.StrokeIcon size={16}><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></kit.StrokeIcon>,
+} as const
+
+/**
+ * Render the usage statistics of the last 30 days.
+ * @param props - usage loader and localized copy.
+ * @returns the usage board.
+ */
+export function UsageBoard({ loadUsage, t }: { loadUsage: () => Promise<UsageReport>; t: UsageTranslate }): ReactNode {
   const [report, setReport] = useState<UsageReport | null>(null)
   const [failed, setFailed] = useState(false)
-  const [end, setEnd] = useState(() => Date.now())
-  const [span, setSpan] = useState<7 | 30>(7)
-  const [mode, setMode] = useState<UsageMode>('model')
-  const [hover, setHover] = useState<number | null>(null)
-  const [chat, setChat] = useState<string | null>(null)
-  const [grain, setGrain] = useState<UsageGrain>('day')
-  const [messageMode, setMessageMode] = useState<'model' | 'cache'>('model')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let current = true
@@ -41,265 +45,141 @@ export function UsageBoard({ loadUsage, t }: {
     void loadUsage().then((value) => { if (current) setReport(value) }, () => { if (current) setFailed(true) })
     return () => { current = false }
   }, [loadUsage, attempt])
-  if (failed) return <p className={css.status} role="alert">{t('usageFailed')} <Button variant="outline" size="sm" onClick={() => { setReport(null); setFailed(false); setAttempt(value => value + 1) }}>{t('usageRetry')}</Button></p>
-  if (report === null) return <p className={css.status}>{t('usageLoading')}</p>
-  const history = slots(end, span, 'day')
-  const columns = history.map(start => stacked(report, start, start + DAY, mode))
-  const legendParts = hover === null ? combined(columns) : columns[hover] as UsagePart[]
-  const title = hover === null
-    ? `${label(history[0] as number)} – ${label(history[history.length - 1] as number)}`
-    : label(history[hover] as number)
-  const toolSlots = slots(end, span, grain)
-  const calls = callSeries(report.calls, toolSlots, slotWidth(grain))
-  const lines = messageSeries(report.messages, toolSlots, slotWidth(grain), messageMode)
-  const empty = report.points.length === 0 && report.calls.length === 0 && report.messages.length === 0
-  return <div className={css.board}>
-    <section className={css.card} aria-label={t('usageHistory')}>
-      <div className={css.head}>
-        <h2 className={css.title}>{title}</h2>
+  if (failed) return (
+    <ErrorState
+      compact
+      illustration="history"
+      title={t('usageFailed')}
+      desc={t('usageFailedBody')}
+      retryLabel={t('usageRetry')}
+      onRetry={() => { setReport(null); setAttempt(value => value + 1) }}
+    />
+  )
+  if (report === null) return <SkeletonRows rows={3} label={t('usageLoading')} />
+  return <Board report={report} t={t} />
+}
+
+function Board({ report, t }: { report: UsageReport; t: UsageTranslate }): ReactNode {
+  const [now] = useState(() => Date.now())
+  const [span, setSpan] = useState<7 | 30>(7)
+  const [back, setBack] = useState(0)
+  const shown = useMemo(() => usageWindow(report, now, span, back), [report, now, span, back])
+  const before = useMemo(
+    () => (back + 2) * span <= RECORDED_DAYS ? usageWindow(report, now, span, back + 1) : undefined,
+    [report, now, span, back],
+  )
+  const language = document.documentElement.lang || undefined
+  const amount = new Intl.NumberFormat(language)
+  const short = new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 })
+  const share = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 })
+  const date = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' })
+  const inFull = (value: number): string => amount.format(value)
+  const inPercent = (value: number): string => share.format(value)
+  const first = shown.days[0]?.day ?? now
+  const last = shown.days.at(-1)?.day ?? now
+  const dayName = (day: number): string => now - day < DAY ? t('usageToday') : date.format(day)
+
+  const change = (value: number, earlier: number | undefined): ChangeChipProps | undefined => {
+    if (earlier === undefined || earlier === 0) return undefined
+    const ratio = value / earlier - 1
+    const text = share.format(Math.abs(ratio))
+    const trend = Math.round(ratio * 100) === 0 ? 'flat' : ratio > 0 ? 'up' : 'down'
+    return { trend, text, label: t(trend === 'flat' ? 'usageSame' : trend === 'up' ? 'usageMore' : 'usageLess', { amount: text }) }
+  }
+  const card = (
+    id: string, label: string, icon: ReactNode, value: number, parts: FigurePart[], earlier: number | undefined,
+    read: (day: UsageDaily) => number, write: (value: number) => string,
+  ): ReactNode => {
+    const chip = change(value, earlier)
+    return (
+      <StatCard key={id} icon={icon} label={label} parts={parts} change={chip} note={t(chip === undefined ? 'usageInRange' : 'usageBefore')}>
+        <Spark
+          label={t('usagePerDay', { label })} from={dayName(first)} to={dayName(last)}
+          points={shown.days.map(day => ({ value: read(day), text: `${dayName(day.day)}: ${write(read(day))}` }))}
+        />
+      </StatCard>
+    )
+  }
+  const partsOf = (rows: readonly { readonly key: string; readonly value: number }[], name: (key: string) => string): SharePart[] => {
+    const kept = rows.length > PARTS ? rows.slice(0, PARTS - 1) : rows
+    const rest = rows.slice(kept.length).reduce((sum, row) => sum + row.value, 0)
+    return [...kept, ...(rest === 0 ? [] : [{ key: '', value: rest }])].map(row => ({
+      id: row.key === '' ? 'others' : row.key, name: row.key === '' ? t('usageOthers') : name(row.key), value: row.value, text: short.format(row.value),
+    }))
+  }
+  const chats = rankedChats(shown.report).slice(0, ROWS)
+  const tools = shown.tools.slice(0, ROWS)
+  const empty = shown.tokens === 0 && shown.answers === 0 && shown.tools.length === 0
+  const weekday = new Intl.DateTimeFormat(language, { weekday: 'short' })
+  const hours = usageHours(shown.report)
+  return (
+    <section className={css.board} aria-label={t('usageTitle')}>
+      <header className={css.head}>
+        <div className={css.copy}>
+          <h2 className={css.title}>{t('usageTitle')}</h2>
+          <p className={css.note}>{t('usageNote')}</p>
+        </div>
         <div className={css.controls}>
-          <Button variant="toolbar" size="sm" aria-label={t('usagePrevious')} onClick={() => { setHover(null); setEnd(value => value - span * DAY) }}>{'‹'}</Button>
-          <SegmentedControl id="usage-history-span" label={t('usageHistory')} value={String(span)} onChange={(value) => { setSpan(value === '30' ? 30 : 7); setHover(null) }} options={[
+          <kit.IconButton size="xs" icon={IconChevronLeftOutlineRegular} label={t('usagePrevious')} disabled={before === undefined}
+            onClick={() => { setBack(value => value + 1) }} />
+          <span className={css.range}>{date.formatRange(first, last)}</span>
+          <kit.IconButton size="xs" icon={IconChevronRightOutlineRegular} label={t('usageNext')} disabled={back === 0}
+            onClick={() => { setBack(value => value - 1) }} />
+          <SegmentedControl id="usage-span" label={t('usageSpan')} value={String(span)} onChange={(value) => { setSpan(value === '30' ? 30 : 7); setBack(0) }} options={[
             { value: '7', label: t('usageDays7') }, { value: '30', label: t('usageDays30') },
           ]} />
-          <Button variant="toolbar" size="sm" aria-label={t('usageNext')} disabled={end >= Date.now() - DAY} onClick={() => { setHover(null); setEnd(value => Math.min(Date.now(), value + span * DAY)) }}>{'›'}</Button>
-          <Choice value={mode} onChange={(value) => { setMode(value); setHover(null) }} options={[
-            { value: 'model', label: t('usageByModel') }, { value: 'cache', label: t('usageByCache') }, { value: 'purpose', label: t('usageByPurpose') },
-          ]} />
         </div>
-      </div>
-      <p className={css.note}>{t('usageHistoryNote')}</p>
-      {empty ? <p className={css.empty}>{t('usageEmpty')}</p> : <>
-        <div className={css.chart}>
-          {columns.map((parts, index) => <button key={history[index]} type="button" className={css.column}
-            data-muted={hover !== null && hover !== index} aria-label={label(history[index] as number)}
-            onMouseEnter={() => { setHover(index) }} onMouseLeave={() => { setHover(null) }}
-            onFocus={() => { setHover(index) }} onBlur={() => { setHover(null) }}>
-            <span className={css.stack} style={{ height: `${barHeight(parts, columns)}%` }}>{segments(parts, legendParts)}</span>
-          </button>)}
+      </header>
+      {empty ? <EmptyState compact illustration="history" title={t('usageEmpty')} body={t('usageEmptyBody')} /> : <>
+        <StatRow label={t('usageTitle')}>
+          {card('tokens', t('usageTokens'), ICONS.tokens, shown.tokens, [{ value: short.format(shown.tokens) }], before?.tokens, day => day.tokens, inFull)}
+          {card('answers', t('usageAnswers'), ICONS.answers, shown.answers, [{ value: amount.format(shown.answers) }], before?.answers, day => day.answers, inFull)}
+          {card('tools', t('usageToolCalls'), ICONS.tools, shown.calls, [{ value: amount.format(shown.calls) }], before?.calls, day => day.calls, inFull)}
+          {shown.input > 0 && (
+            <StatCard icon={ICONS.cache} label={t('usageCached')} parts={[{ value: share.format(shown.cached / shown.input) }]} note={t('usageCachedNote')}>
+              <ProgressTrack value={shown.cached / shown.input} label={t('usageCached')} valueText={share.format(shown.cached / shown.input)} />
+            </StatCard>
+          )}
+        </StatRow>
+        <div className={css.pair}>
+          <TrayCard icon={ICONS.model} title={t('usageByModel')}>
+            <SplitBar label={t('usageByModel')} formatShare={inPercent} parts={partsOf(shown.models, key => key === 'unknown' ? t('usageUnknownModel') : key)} />
+          </TrayCard>
+          <TrayCard icon={ICONS.purpose} title={t('usageByPurpose')}>
+            <SplitBar label={t('usageByPurpose')} formatShare={inPercent} parts={shown.purposes.map(part => ({
+              id: part.key, name: t(`usagePart_${part.key}`), value: part.value, text: short.format(part.value),
+            }))} />
+          </TrayCard>
         </div>
-        <div className={css.axis}>
-          <span>{label(history[0] as number)}</span>
-          <span>{label(history[Math.floor((history.length - 1) / 2)] as number)}</span>
-          <span>{label(history[history.length - 1] as number)}</span>
+        <TrayCard icon={ICONS.hours} title={t('usageHours')} hint={t('usageHoursNote')}>
+          <HourGrid
+            label={t('usageHours')} ticks={[0, 6, 12, 18, 24].map(hour => ({ at: hour / 24, label: String(hour) }))}
+            rows={hours.map((cells, index) => {
+              // 4 January 2026 is a Sunday; the rows start on Monday.
+              const name = weekday.format(new Date(2026, 0, 5 + index))
+              return { id: String(index), head: name, cells: cells.map((value, hour) => ({ value, text: t('usageHourCell', { day: name, hour, tokens: amount.format(value) }) })) }
+            })}
+          />
+        </TrayCard>
+        <div className={css.pair}>
+          <TrayCard icon={ICONS.answers} title={t('usageChats')}>
+            {chats.length === 0 ? <p className={css.empty}>{t('usageNoChats')}</p> : (
+              <RankBars label={t('usageChats')} rows={chats.map((chat) => {
+                const inside = chat.children.reduce((sum, child) => sum + child.tokens, 0)
+                return {
+                  id: chat.id, name: chat.title !== '' ? chat.title : t(chat.id.startsWith('resident-') ? 'usageAgentChat' : 'usageUntitledChat'),
+                  value: chat.tokens + inside, text: short.format(chat.tokens + inside),
+                }
+              })} />
+            )}
+          </TrayCard>
+          <TrayCard icon={ICONS.tools} title={t('usageTools')}>
+            {tools.length === 0 ? <p className={css.empty}>{t('usageNoTools')}</p> : (
+              <RankBars label={t('usageTools')} rows={tools.map(tool => ({ id: tool.key, name: tool.key, value: tool.value, text: amount.format(tool.value) }))} />
+            )}
+          </TrayCard>
         </div>
-        <Legend parts={legendParts} t={t} />
       </>}
     </section>
-    <section className={css.card} aria-label={t('usageChats')}>
-      <h2 className={css.title}>{t('usageChats')}</h2>
-      <p className={css.note}>{t('usageChatsNote')}</p>
-      {rankedChats(report).slice(0, 8).map(item => <ChatRank key={item.id} item={item} open={chat} setOpen={setChat} t={t} />)}
-    </section>
-    <SeriesCard id="usage-tools" title={t('usageTools')} note={t('usageToolsNote')} totalLabel={t('usageToolTotal')} total={report.calls.length}
-      series={calls.map(row => ({ name: row.name, values: row.values }))} times={toolSlots} grain={grain} named
-      span={span} setSpan={setSpan} t={t} extra={<Choice value={grain} onChange={setGrain} options={grainOptions(t)} />} />
-    <SeriesCard id="usage-messages" title={t('usageMessages')} note={t('usageMessagesNote')} totalLabel={t('usageMessageTotal')} total={report.messages.length}
-      series={lines} times={toolSlots} grain={grain}
-      span={span} setSpan={setSpan} t={t} extra={<>
-        <Choice value={messageMode} onChange={setMessageMode} options={[
-          { value: 'model', label: t('usageByModel') }, { value: 'cache', label: t('usageByCache') },
-        ]} />
-        <Choice value={grain} onChange={setGrain} options={grainOptions(t)} />
-      </>} />
-  </div>
-}
-
-function grainOptions(t: (key: AccountKey) => string): { value: UsageGrain; label: string }[] {
-  return [
-    { value: 'day', label: t('usageGrainDay') },
-    { value: 'hour', label: t('usageGrainHour') },
-    { value: 'minute', label: t('usageGrainMinute') },
-  ]
-}
-
-function Choice<Value extends string>({ value, options, onChange }: {
-  value: Value
-  options: readonly { value: Value; label: string }[]
-  onChange: (value: Value) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const current = options.find(option => option.value === value) as { value: Value; label: string }
-  return <Menu open={open} portal align="start" selectedId={value} onClose={() => { setOpen(false) }}
-    items={options.map(option => ({ id: option.value, label: option.label }))}
-    onSelect={(id) => { setOpen(false); onChange(id as Value) }}
-    anchor={<button type="button" className={css.choice} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(next => !next) }}>
-      {current.label}
-      <IconChevronDownOutlineRegular className={css.chevron} />
-    </button>} />
-}
-
-function ChatRank({ item, open, setOpen, t }: {
-  item: UsageChat
-  open: string | null
-  setOpen: (id: string | null) => void
-  t: (key: AccountKey) => string
-}) {
-  const displayTitle = item.title !== ''
-    ? item.title
-    : item.id.startsWith('resident-')
-      ? t('usageAgentChat')
-      : t('usageUntitledChat')
-  return <div className={css.rank}>
-    <button type="button" aria-expanded={open === item.id} onClick={() => { setOpen(open === item.id ? null : item.id) }}>
-      <span>{displayTitle}</span><span>{item.tokens.toLocaleString()}</span>
-    </button>
-    {open === item.id && <div className={css.rankMeta}>
-      {percents(item.models).map(part => <span key={part.key}>{part.key} {part.percent}%</span>)}
-      <span>{t('usageCacheHit')} {share(item.cacheHit, item.cacheHit + item.cacheMiss)}%</span>
-      <span>{t('usageCacheMiss')} {share(item.cacheMiss, item.cacheHit + item.cacheMiss)}%</span>
-    </div>}
-    {item.children.map(child => <ChatRank key={child.id} item={child} open={open} setOpen={setOpen} t={t} />)}
-  </div>
-}
-
-function SeriesCard({ id, title, note, totalLabel, total, series, times, grain, span, setSpan, t, named = false, extra }: {
-  id: string
-  title: string
-  note: string
-  totalLabel: string
-  total: number
-  series: readonly { name: string; values: readonly number[] }[]
-  times: readonly number[]
-  grain: UsageGrain
-  span: 7 | 30
-  setSpan: (span: 7 | 30) => void
-  t: (key: AccountKey) => string
-  /** Tool lines keep the recorded tool name. Message lines translate cache keys. */
-  named?: boolean
-  extra?: ReactNode
-}) {
-  return <section className={css.card} aria-label={title}>
-    <div className={css.head}>
-      <h2 className={css.title}>{title}</h2>
-      <div className={css.controls}>
-        {extra}
-        <SegmentedControl id={`${id}-span`} label={title} value={String(span)} onChange={(value) => { setSpan(value === '30' ? 30 : 7) }} options={[
-          { value: '7', label: t('usageDays7') }, { value: '30', label: t('usageDays30') },
-        ]} />
-      </div>
-    </div>
-    <p className={css.note}>{note}</p>
-    <p className={css.total}>{totalLabel}{total.toLocaleString()}</p>
-    <Lines series={series} times={times} grain={grain} t={t} named={named} />
-  </section>
-}
-
-function Lines({ series, times, grain, t, named }: {
-  series: readonly { name: string; values: readonly number[] }[]
-  times: readonly number[]
-  grain: UsageGrain
-  t: (key: AccountKey) => string
-  named: boolean
-}) {
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
-  const restoredFromSolo = useRef<{ readonly name: string; readonly at: number } | null>(null)
-  const names = series.map(row => row.name)
-  const activeHidden = new Set(names.filter(name => hidden.has(name)))
-  const shown = series.filter(row => !activeHidden.has(row.name))
-  const peak = Math.max(1, ...shown.flatMap(row => row.values))
-  const top = axisTop(peak)
-  const labels = axisLabels(times, grain)
-  const choose = (name: string, detail: number) => {
-    const isSoleVisible = names.length > 1 && activeHidden.size === names.length - 1 && !activeHidden.has(name)
-    if (detail >= 2) {
-      const justRestored = restoredFromSolo.current !== null
-        && restoredFromSolo.current.name === name
-        && Date.now() - restoredFromSolo.current.at < 500
-      restoredFromSolo.current = null
-      if (isSoleVisible || justRestored || names.length <= 1) {
-        setHidden(new Set())
-        return
-      }
-      setHidden(new Set(names.filter(item => item !== name)))
-      return
-    }
-    if (isSoleVisible || names.length <= 1) {
-      restoredFromSolo.current = { name, at: Date.now() }
-      setHidden(new Set())
-      return
-    }
-    restoredFromSolo.current = null
-    setHidden((current) => {
-      const next = new Set(names.filter(item => current.has(item)))
-      if (next.has(name)) next.delete(name)
-      else next.add(name)
-      return next
-    })
-  }
-  return <>
-    <svg className={css.lines} viewBox={`0 0 ${PLOT.width} ${PLOT.height}`} role="img">
-      {axisTicks(peak).map(tick => <g key={tick}>
-        <line x1={PLOT.left} x2={PLOT.width - PLOT.right} y1={plotY(tick, top)} y2={plotY(tick, top)} stroke="var(--dsw-alias-border-l2)" strokeWidth="1" />
-        <text x={PLOT.left - 8} y={plotY(tick, top)} className={css.tick}>{tick.toLocaleString()}</text>
-      </g>)}
-      {series.map((row, index) => activeHidden.has(row.name) ? null : <polyline key={row.name} fill="none" stroke={color(index)} strokeWidth="1.5"
-        points={row.values.map((value, position) => `${plotX(position, row.values.length)},${plotY(value, top)}`).join(' ')} />)}
-      {labels.map(item => <text key={item.index} x={plotX(item.index, times.length)}
-        y={PLOT.height - 8} className={css.date}>{item.text}</text>)}
-    </svg>
-    {series.length === 0 ? null : <div className={css.legend}>
-      {series.map((row, index) => <button key={row.name} type="button" className={css.legendItem}
-        aria-pressed={!activeHidden.has(row.name)}
-        onClick={(event) => { choose(row.name, event.detail) }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            choose(row.name, event.shiftKey ? 2 : 1)
-          } else if (event.key === ' ' || event.key === 'Spacebar') {
-            event.preventDefault()
-            choose(row.name, 1)
-          }
-        }}>
-        <i className={css.dot} style={{ background: color(index) }} />
-        {named ? row.name : legendLabel(row.name, t)}
-      </button>)}
-      {activeHidden.size > 0 && <button type="button" className={css.legendReset} onClick={() => {
-        restoredFromSolo.current = null
-        setHidden(new Set())
-      }}>{t('usageShowAll')}</button>}
-    </div>}
-  </>
-}
-
-function Legend({ parts, t }: { parts: readonly UsagePart[]; t: (key: AccountKey) => string }) {
-  return <div className={css.legend}>{percents(parts).slice(0, 6).map((part, index) => <span key={part.key} className={css.legendItem}>
-    <i className={css.swatch} style={{ background: COLORS[index % COLORS.length] }} />
-    {legendLabel(part.key, t)} <span className={css.percent}>{part.percent}%</span>
-  </span>)}</div>
-}
-
-function segments(parts: readonly UsagePart[], order: readonly UsagePart[]) {
-  const keys = order.map(part => part.key)
-  return parts.filter(part => part.value > 0).map(part => <span key={part.key} className={css.segment}
-    style={{ flexGrow: part.value, background: COLORS[Math.max(0, keys.indexOf(part.key)) % COLORS.length] }} />)
-}
-
-function barHeight(parts: readonly UsagePart[], columns: readonly (readonly UsagePart[])[]): number {
-  const height = parts.reduce((sum, part) => sum + part.value, 0)
-  const max = Math.max(1, ...columns.map(column => column.reduce((sum, part) => sum + part.value, 0)))
-  return height / max * 100
-}
-
-function share(value: number, total: number): number {
-  if (total <= 0) return 0
-  return Math.round(value / total * 1000) / 10
-}
-
-function label(time: number): string {
-  return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
-
-function color(index: number): string {
-  return COLORS[index % COLORS.length] as string
-}
-
-function legendLabel(key: string, t: (key: AccountKey) => string): string {
-  if (key === 'hit') return t('usageCacheHit')
-  if (key === 'miss') return t('usageCacheMiss')
-  if (key === 'output') return t('usagePurposeOutput')
-  if (key === 'plugin') return t('usagePurposePlugin')
-  if (key === 'skill') return t('usagePurposeSkill')
-  if (key === 'thinking') return t('usagePurposeThinking')
-  return key
+  )
 }

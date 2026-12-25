@@ -177,7 +177,7 @@ export async function collectCliHelp(
 }
 
 async function collectHelp(): Promise<HelpPage[]> {
-  const directory = mkdtempSync(join(tmpdir(), 'dsh-cli-help-'))
+  const directory = mkdtempSync(join(tmpdir(), 'orsus-cli-help-'))
   const profiles = Object.keys(PROFILE_TEMPLATES)
   // Concurrent profile boots share the repository worker budget.
   const reader = prefetchHelp(async (args, signal) => {

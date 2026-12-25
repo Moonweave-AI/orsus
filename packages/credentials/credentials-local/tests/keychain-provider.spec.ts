@@ -84,7 +84,7 @@ afterEach(async () => {
 })
 
 async function tempFile(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-credentials-keychain-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-credentials-keychain-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   return join(dir, 'credentials.yaml')
 }

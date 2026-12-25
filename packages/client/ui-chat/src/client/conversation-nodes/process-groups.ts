@@ -31,7 +31,7 @@ function sameSummary(left: ProcessActivitySummary, right: ProcessActivitySummary
   return left.running === right.running && left.runningDetail === right.runningDetail
     && left.preparing === right.preparing
     && left.tools?.calls === right.tools?.calls && left.tools?.errors === right.tools?.errors
-    && left.tools?.changedFiles === right.tools?.changedFiles && left.tools?.elapsedMs === right.tools?.elapsedMs
+    && left.tools?.elapsedMs === right.tools?.elapsedMs
     && left.counts.length === right.counts.length && left.counts.every((value, index) =>
     value.kind === right.counts[index]?.kind && value.count === right.counts[index].count)
 }

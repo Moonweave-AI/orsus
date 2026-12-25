@@ -44,7 +44,7 @@ export function teamResourceDenied(resource: ResourceSnapshot<unknown>): boolean
 export function teamAddress(spaceId: string, actorId: string, kind: TeamResource['kind'] | 'history',
   options: Record<string, string> = {}): string {
   const parameters = new URLSearchParams({ spaceId, actorId, ...options })
-  return `dsh-resource://team/${kind}?${parameters}`
+  return `orsus-resource://team/${kind}?${parameters}`
 }
 
 /**

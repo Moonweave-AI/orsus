@@ -23,9 +23,10 @@
   --dsw-space-12: 48px;
   --dsw-space-16: 64px;
 
-  /* Type scale (Design Lab v7): 12 help/meta, 13 controls, 14 body, 15 prose,
-   * 16 headings, 20 page titles, 28 display/doc-title; 24 and 32 remain for existing callers. */
+  /* Type scale: 11 keycaps and counters, 12 help and meta, 13 controls and rows, 14 body, 15 prose,
+   * 16 section headings, 20 page titles, 24 record titles, 28 document titles, 32 display. */
   --dsw-font-scale: 1;
+  --dsw-font-size-11: 11px;
   --dsw-font-size-12: 12px;
   --dsw-font-size-13: 13px;
   --dsw-font-size-14: 14px;
@@ -38,28 +39,33 @@
   --dsw-font-weight-regular: 400;
   --dsw-font-weight-medium: 500;
   --dsw-font-weight-semibold: 600;
+  --dsw-leading-11: 16px;
   --dsw-leading-12: 18px;
   --dsw-leading-13: 20px;
   --dsw-leading-14: 22px;
-  --dsw-leading-15: 26px;
+  --dsw-leading-15: 24px;
   --dsw-leading-16: 24px;
   --dsw-leading-20: 28px;
   --dsw-leading-24: 32px;
   --dsw-leading-28: 36px;
   --dsw-leading-32: 40px;
+  /* Tracking tightens as Latin type grows; other scripts keep 0 (see :root:lang(en)). */
   --dsw-track-section: 0;
+  --dsw-track-title: 0;
+  --dsw-track-display: 0;
   --dsw-font-features-num: 'cv11', 'ss03', 'tnum';
 
-  /* Radius: 4 inline chips and checkboxes, 6 small controls, 8 controls and
-   * cards, 12 panels, dialogs, and sheets, full for pills and avatars. */
+  /* Radius: 4 checkboxes and inline code, 6 rows and menu items, 8 fields, tiles and cards,
+   * 12 panels and menus, 16 dialogs and the composer, full for avatars and dots. */
   --dsw-radius-4: 4px;
   --dsw-radius-6: 6px;
   --dsw-radius-8: 8px;
   --dsw-radius-12: 12px;
   --dsw-radius-16: 16px;
-  --dsw-radius-20: 20px;
-  --dsw-radius-24: 24px;
   --dsw-radius-full: 9999px;
+  /* Everything pressed as one unit (buttons, icon buttons, tabs, chips, tags) shares this corner; the member's
+   * shape preference rebinds it. */
+  --dsw-radius-control: var(--dsw-radius-full);
 
   /* Structure lines are always 1px; hierarchy comes from color, not width. */
   --dsw-border-width: 1px;
@@ -68,20 +74,22 @@
   --dsw-control-h-touch: 44px;
   --dsw-control-h-md: 32px;
   --dsw-nav-h: 32px;
-  --dsw-page-pad: 28px;
+  --dsw-page-pad: 48px;
 
-  /* Effective Design Lab v7 shell dimensions (AppShell.tsx initial 284, page-bar.css 54/760). */
+  /* Shell dimensions: sidebar widths, the page bar height, and the reading column. */
   --dsw-sidebar-w: 284px;
   --dsw-sidebar-min-w: 248px;
   --dsw-sidebar-max-w: 420px;
   --dsw-rail-w: 56px;
   --dsw-drawer-w: 272px;
-  --dsw-topbar-h: 54px;
+  --dsw-topbar-h: 44px;
   --dsw-chat-max: 760px;
+  --dsw-page-read-max: 720px;
   --dsw-page-max: 960px;
   --dsw-peek-w: 440px;
-  --dsw-inset-dialog: clamp(14px, 4vw, 20px);
+  --dsw-inset-dialog: clamp(16px, 4vw, 24px);
   --dsw-inset-page: clamp(16px, 3cqi, 28px);
+  /* The brand mark only; controls never use it. */
   --dsw-brand-gradient: linear-gradient(135deg, #B06FFB 0%, #ABCDFC 52%, #1CCECF 90%, #FDCC78 100%);
 
   /* Motion. Color changes are fast; position and size changes are slower and
@@ -103,17 +111,12 @@
   --dsw-enter-opacity-from: 0.7;
   --dsw-menu-scale-from: 0.97;
 
-  /* Extended motion duration and curve tokens aligned with Design Lab v7. */
+  /* Further motion durations and curves. */
   --dsw-dur-xs: 120ms;
   --dsw-dur-md: 240ms;
   --dsw-dur-lg: 320ms;
   --dsw-ease-emph: cubic-bezier(0.2, 0, 0, 1);
   --dsw-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
-
-  /* Avatar OKLCH lightness/chroma tokens (light mode defaults; dark mode overrides below). */
-  --av-l: 0.93;
-  --av-c: 0.04;
-  --av-f: 0.42;
 
   /* Floating layer z-index scale. */
   --dsw-z-modal: 1000;
@@ -124,7 +127,9 @@
 }
 
 :root:lang(en) {
-  --dsw-track-section: -0.01em;
+  --dsw-track-section: -0.006em;
+  --dsw-track-title: -0.014em;
+  --dsw-track-display: -0.021em;
 }
 
 html[data-density='compact'],
@@ -145,8 +150,8 @@ html[data-density='comfortable'],
   --dsw-control-h-lg: calc(var(--dsw-control-h-md) + 4px);
 }
 
-/* Narrow windows and coarse pointers: every height becomes the touch size. */
-@media (max-width: 767.98px), (pointer: coarse) {
+/* Coarse pointers: every height becomes the touch size, whatever the window width. */
+@media (pointer: coarse) {
   :root,
   html[data-density],
   [data-density-scope] {
@@ -205,205 +210,285 @@ html[data-density='comfortable'],
 
 body,
 [data-theme='light'] {
-  /* Neutral ramp: Material HCT blue-slate stops aligned with Design Lab v7.
-   * Do not use stops directly in components; use the role tokens below. */
+  /* Neutral ramp: graphite with a trace of the accent's hue. Do not use stops directly in components; use the roles below.
+   *
+   * The roles follow Material's color system: tones of a few hues, in pairs. Text on a fill uses the partner of that
+   * fill: accent with accent-fg, accent-soft with accent-text, a status or agent bg with its fg, a category tint with
+   * its text. Every pair and every text role on every surface is at least 4.5:1. The values are the output of
+   * generateTheme (theme-spec.ts) for the `light` and `dark` presets; change them there. */
   --dsw-gray-0: #ffffff;
-  --dsw-gray-50: #faf8ff;
-  --dsw-gray-100: #eef0ff;
-  --dsw-gray-150: #dfe2f2;
-  --dsw-gray-200: #c3c6d6;
-  --dsw-gray-300: #a7abba;
-  --dsw-gray-400: #8d909f;
-  --dsw-gray-450: #737785;
-  --dsw-gray-500: #5a5e6c;
-  --dsw-gray-600: #424654;
-  --dsw-gray-700: #2c303d;
-  --dsw-gray-800: #212532;
-  --dsw-gray-850: #1b1f2b;
-  --dsw-gray-875: #171b27;
-  --dsw-gray-900: #131723;
-  --dsw-gray-925: #0f131e;
-  --dsw-gray-950: #0a0e19;
+  --dsw-gray-50: #fafafa;
+  --dsw-gray-100: #f4f4f5;
+  --dsw-gray-150: #ececee;
+  --dsw-gray-200: #dcdcdf;
+  --dsw-gray-300: #bdbdc2;
+  --dsw-gray-400: #9a9aa1;
+  --dsw-gray-450: #82828a;
+  --dsw-gray-500: #67676e;
+  --dsw-gray-600: #4c4c52;
+  --dsw-gray-700: #36363b;
+  --dsw-gray-800: #28282c;
+  --dsw-gray-850: #212123;
+  --dsw-gray-875: #1c1c1e;
+  --dsw-gray-900: #17171a;
+  --dsw-gray-925: #121213;
+  --dsw-gray-950: #0a0a0b;
   --dsw-gray-1000: #000000;
 
-  /* Surface roles: Design Lab v7 Material HCT light palette. */
-  --dsw-bg-chrome: #eaedfe;
-  --dsw-bg-canvas: #fafaff;
-  --dsw-bg-surface: #fafaff;
-  --dsw-bg-raised: #f2f3ff;
-  --dsw-bg-sunken: #eef0ff;
-  --dsw-bg-inset: #eef0ff;
-  --dsw-bg-subtle: #f2f3ff;
+  /* Surface roles. chrome: the frame and sidebar. canvas and surface: the page. raised: cards, fields and
+   * secondary buttons. sunken and subtle: wells and code. inset: the deepest well. elevated and float: menus,
+   * popovers and dialogs. */
+  --dsw-bg-chrome: #f6f6f8;
+  --dsw-bg-canvas: #ffffff;
+  --dsw-bg-surface: #ffffff;
+  --dsw-bg-raised: #f9fafc;
+  --dsw-bg-sunken: #f7f7f9;
+  --dsw-bg-inset: #f0f1f2;
+  --dsw-bg-subtle: #f7f7f9;
   --dsw-bg-elevated: #ffffff;
   --dsw-bg-float: #ffffff;
 
   /* Text roles (WCAG >= 4.5:1 on every surface role in both themes). */
-  --dsw-text-1: #171b27;
-  --dsw-text-2: #3f465c;
-  --dsw-text-3: #575e74;
-  --dsw-text-disabled: #8e95ae;
+  --dsw-text-1: #222227;
+  --dsw-text-2: #47484d;
+  --dsw-text-3: #5c5d62;
+  --dsw-text-disabled: #9b9ca2;
   --dsw-ink-primary: var(--dsw-text-1);
   --dsw-ink-secondary: var(--dsw-text-2);
   --dsw-ink-tertiary: var(--dsw-text-3);
   --dsw-ink-muted: var(--dsw-text-disabled);
 
-  /* Status roles: fg is text-safe (4.5:1 on every surface role); bg and border are tints of fg for fills and outlines. */
-  --dsw-danger-fg: #a80710;
-  --dsw-danger-bg: rgb(168 7 16 / 10%);
-  --dsw-danger-border: rgb(168 7 16 / 35%);
-  --dsw-danger-dot: #f0443b;
-  --dsw-success-fg: #005f39;
-  --dsw-success-bg: rgb(0 95 57 / 10%);
-  --dsw-success-border: rgb(0 95 57 / 35%);
-  --dsw-success-dot: #2d9562;
-  --dsw-warn-fg: #654600;
-  --dsw-warn-bg: rgb(101 70 0 / 10%);
-  --dsw-warn-border: rgb(101 70 0 / 35%);
-  --dsw-warn-dot: #dba12f;
-  --dsw-info-fg: #205489;
-  --dsw-info-bg: rgb(32 84 137 / 10%);
-  --dsw-info-border: rgb(32 84 137 / 35%);
-  --dsw-info-dot: #5886be;
+  /* Status roles: bg is the quiet container, fg its text (also safe on every surface role), dot the only strong fill. */
+  --dsw-danger-fg: #a33635;
+  --dsw-danger-bg: #fdeae8;
+  --dsw-danger-border: rgb(222 87 83 / 34%);
+  --dsw-danger-dot: #de5753;
+  --dsw-danger-solid: #c33d3c;
+  --dsw-danger-solid-fg: #ffffff;
+  --dsw-success-fg: #09693b;
+  --dsw-success-bg: #e0f2e5;
+  --dsw-success-border: rgb(46 152 94 / 34%);
+  --dsw-success-dot: #2e985e;
+  --dsw-warn-fg: #7d5400;
+  --dsw-warn-bg: #f9ecda;
+  --dsw-warn-border: rgb(217 154 43 / 34%);
+  --dsw-warn-dot: #d99a2b;
+  --dsw-info-fg: #225f97;
+  --dsw-info-bg: #e1f0ff;
+  --dsw-info-border: rgb(67 141 212 / 34%);
+  --dsw-info-dot: #438dd4;
 
   /* Code font: the user-selected monospace stack. */
   --dsw-font-family-code: var(--dsw-font-family-code-default);
   --dsw-font-mono: var(--dsw-font-family-code);
   --dsw-font-family-mono: var(--dsw-font-family-code);
 
-  /* Accent defaults (custom/preset themes override these inline on body). */
-  --dsw-accent: #9157d4;
-  --dsw-accent-hover: #8147c3;
-  --dsw-accent-fg: #fffbff;
-  --dsw-accent-text: #7a3fbb;
-  --dsw-accent-border: #dab9ff;
-  --dsw-accent-dot: #a167e5;
-  --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 12%, transparent);
-  --dsw-accent-grad: linear-gradient(180deg, color-mix(in srgb, var(--dsw-accent) 88%, white) 0%, var(--dsw-accent) 100%);
-  --dsw-agent-fg: #6d28d9;
-  --dsw-agent-bg: #f5f3ff;
-  --dsw-agent-border: #7c3aed;
-  --dsw-cat-amber: #f59e0b;
-  --dsw-cat-rose: #f43f5e;
-  --dsw-cat-sky: #0ea5e9;
-  --dsw-cat-indigo: #6366f1;
-  --dsw-cat-indigo-tint: #ecedfd;
-  --dsw-cat-indigo-text: #575ad4;
-  --dsw-cat-violet-text: #784fd4;
-  --dsw-cat-sky-tint: #e2f4fc;
-  --dsw-cat-sky-text: #0a73a3;
-  --dsw-cat-teal: #14b8a6;
-  --dsw-cat-amber-tint: #fef3e2;
-  --dsw-cat-amber-text: #935f07;
-  --dsw-cat-slate: #64748b;
+  /* The one accent: filled primary buttons, selection, links, focus. Custom and preset themes override it inline on body. */
+  --dsw-accent: #5b66d6;
+  --dsw-accent-hover: #5059c8;
+  --dsw-accent-fg: #ffffff;
+  --dsw-accent-text: #4a53ae;
+  --dsw-accent-border: color-mix(in srgb, var(--dsw-accent) 42%, transparent);
+  --dsw-accent-dot: var(--dsw-accent);
+  --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 12%, var(--dsw-bg-canvas));
+  /* Selected choice on any surface. */
+  --dsw-accent-tint: color-mix(in srgb, var(--dsw-accent) 12%, transparent);
+  /* Measured data in every chart and meter. It differs from the accent, so that data never looks like a control. */
+  --dsw-icon-stroke: 1.3px;
+  --dsw-data: #1f86c4;
+  --dsw-data-soft: color-mix(in srgb, var(--dsw-data) 42%, var(--dsw-bg-canvas));
+  /* Agent identity: a quiet violet that never fills a control. */
+  --dsw-agent-fg: #6a4ba2;
+  --dsw-agent-bg: #f0ebff;
+  --dsw-agent-border: rgb(149 111 219 / 34%);
   --dsw-ring: color-mix(in srgb, var(--dsw-accent) 70%, transparent);
 
-  /* Interaction and line roles aligned with Design Lab v7 light palette. */
-  --dsw-state-hover: #e7eafb;
-  --dsw-state-selected: #dfe2f2;
-  --dsw-state-pressed: #d5dcf7;
-  --dsw-border-subtle: #e2e7ff;
-  --dsw-border-default: #d5dcf7;
-  --dsw-border-strong: #a3abc4;
-  --dsw-scrim: rgb(10 16 40 / 34%);
+  /* Categories (labels, projects, Spaces, chart series): base for dots, text for labels, tint and ring for chips. */
+  --dsw-cat-indigo: #707ae5;
+  --dsw-cat-indigo-text: #4d53aa;
+  --dsw-cat-indigo-tint: #eaedfe;
+  --dsw-cat-indigo-ring: rgb(112 122 229 / 34%);
+  --dsw-cat-violet: #976de1;
+  --dsw-cat-violet-text: #6b49a6;
+  --dsw-cat-violet-tint: #f0ebfd;
+  --dsw-cat-violet-ring: rgb(151 109 225 / 34%);
+  --dsw-cat-sky: #2690ce;
+  --dsw-cat-sky-text: #1d618b;
+  --dsw-cat-sky-tint: #dff0fe;
+  --dsw-cat-sky-ring: rgb(38 144 206 / 34%);
+  --dsw-cat-teal: #219890;
+  --dsw-cat-teal-text: #1a6661;
+  --dsw-cat-teal-tint: #dff2ef;
+  --dsw-cat-teal-ring: rgb(33 152 144 / 34%);
+  --dsw-cat-emerald: #289b66;
+  --dsw-cat-emerald-text: #1e6844;
+  --dsw-cat-emerald-tint: #dff3e6;
+  --dsw-cat-emerald-ring: rgb(40 155 102 / 34%);
+  --dsw-cat-amber: #d79b29;
+  --dsw-cat-amber-text: #77561b;
+  --dsw-cat-amber-tint: #f9ecda;
+  --dsw-cat-amber-ring: rgb(215 155 41 / 34%);
+  --dsw-cat-orange: #de7931;
+  --dsw-cat-orange-text: #8d4a1b;
+  --dsw-cat-orange-tint: #fdeadf;
+  --dsw-cat-orange-ring: rgb(222 121 49 / 34%);
+  --dsw-cat-rose: #e05871;
+  --dsw-cat-rose-text: #a2354b;
+  --dsw-cat-rose-tint: #ffe9ea;
+  --dsw-cat-rose-ring: rgb(224 88 113 / 34%);
+  --dsw-cat-fuchsia: #c262c0;
+  --dsw-cat-fuchsia-text: #8b3e8a;
+  --dsw-cat-fuchsia-tint: #fde8fb;
+  --dsw-cat-fuchsia-ring: rgb(194 98 192 / 34%);
+  --dsw-cat-slate: #797c87;
+  --dsw-cat-slate-text: #5a5b65;
+  --dsw-cat-slate-tint: #edeef0;
+  --dsw-cat-slate-ring: rgb(121 124 135 / 34%);
+  --dsw-cat-cyan: var(--dsw-cat-teal);
+  --dsw-cat-lavender: var(--dsw-cat-violet-text);
+  --dsw-cat-steel: var(--dsw-cat-slate);
+  --dsw-cat-green: var(--dsw-cat-emerald);
+
+  /* Interaction and line roles are a layer of ink over whatever lies below, so they fit every surface. A selection
+   * is a grayed accent; it follows a picked accent. */
+  --dsw-state-hover: rgb(34 34 39 / 5%);
+  --dsw-state-selected: color-mix(in srgb, color-mix(in srgb, var(--dsw-accent) 40%, var(--dsw-text-3)) 13%, transparent);
+  --dsw-state-pressed: rgb(34 34 39 / 11%);
+  --dsw-border-subtle: rgb(34 34 39 / 9%);
+  --dsw-border-default: rgb(34 34 39 / 14%);
+  --dsw-border-strong: rgb(34 34 39 / 24%);
+  --dsw-scrim: rgb(0 0 0 / 32%);
+  --dsw-scrim-soft: rgb(0 0 0 / 20%);
 
   /* Shadows belong to floating layers only; cards and panels use a border. */
-  --dsw-shadow-rgb: 14 20 50;
+  --dsw-shadow-rgb: 0 0 0;
   --dsw-elevation-xs: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 5%);
   --dsw-elevation-sm: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 4%), 0 1px 3px rgb(var(--dsw-shadow-rgb) / 6%);
   --dsw-elevation-md: 0 2px 4px -2px rgb(var(--dsw-shadow-rgb) / 6%), 0 4px 8px -2px rgb(var(--dsw-shadow-rgb) / 8%);
   --dsw-elevation-lg: 0 12px 16px -4px rgb(var(--dsw-shadow-rgb) / 8%), 0 4px 6px -2px rgb(var(--dsw-shadow-rgb) / 3%);
   --dsw-elevation-inset: inset 0 0 0 0 transparent;
-  --dsw-highlight-top: inset 0 1px 0 rgb(255 255 255 / 8%);
-  --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 14%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 8%);
-  --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 16%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 8%);
-  --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 20%);
-  --dsw-shadow-toast: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 8px 24px -6px rgb(var(--dsw-shadow-rgb) / 22%);
+  --dsw-highlight-top: inset 0 0 0 0 transparent;
+  --dsw-shadow-menu: var(--dsw-shadow-popover);
+  --dsw-elevation-float: 0 8px 24px -6px rgb(var(--dsw-shadow-rgb) / 14%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 5%);
+  --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), var(--dsw-elevation-float);
+  --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 24px 64px -16px rgb(var(--dsw-shadow-rgb) / 24%);
+  --dsw-shadow-toast: var(--dsw-shadow-popover);
 }
 
 body[data-ds-dark-theme],
 [data-theme='dark'] {
-  /* Surface roles: Design Lab v7 Material HCT dark palette. */
-  --dsw-bg-chrome: #0a0e19;
-  --dsw-bg-canvas: #131723;
-  --dsw-bg-surface: #131723;
-  --dsw-bg-raised: #191d29;
-  --dsw-bg-sunken: #040712;
-  --dsw-bg-inset: #040712;
-  --dsw-bg-subtle: #191d29;
-  --dsw-bg-elevated: #262a36;
-  --dsw-bg-float: #262a36;
+  --dsw-bg-chrome: #0b0b0d;
+  --dsw-bg-canvas: #131316;
+  --dsw-bg-surface: #131316;
+  --dsw-bg-raised: #1b1b1e;
+  --dsw-bg-sunken: #19191c;
+  --dsw-bg-inset: #0e0e11;
+  --dsw-bg-subtle: #19191c;
+  --dsw-bg-elevated: #232327;
+  --dsw-bg-float: #232327;
 
-  --dsw-text-1: #eef0ff;
-  --dsw-text-2: #bfc6e0;
-  --dsw-text-3: #99a0b9;
-  --dsw-text-disabled: #6f768e;
+  --dsw-text-1: #f2f2f6;
+  --dsw-text-2: #b9b9bd;
+  --dsw-text-3: #9c9da1;
+  --dsw-text-disabled: #5d5e61;
   --dsw-ink-primary: var(--dsw-text-1);
   --dsw-ink-secondary: var(--dsw-text-2);
   --dsw-ink-tertiary: var(--dsw-text-3);
   --dsw-ink-muted: var(--dsw-text-disabled);
 
-  --dsw-accent: #9157d4;
-  --dsw-accent-hover: #8147c3;
-  --dsw-accent-fg: #fffbff;
-  --dsw-accent-text: #dab9ff;
-  --dsw-accent-border: #7a3fbb;
-  --dsw-accent-dot: #c695ff;
-  --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 20%, transparent);
-  --dsw-agent-fg: #c4b5fd;
-  --dsw-agent-bg: rgb(167 139 250 / 16%);
-  --dsw-agent-border: #a78bfa;
+  --dsw-danger-fg: #fc867e;
+  --dsw-danger-bg: #4a2220;
+  --dsw-danger-border: rgb(243 127 119 / 40%);
+  --dsw-danger-dot: #f37f77;
+  --dsw-danger-solid: #c33d3c;
+  --dsw-danger-solid-fg: #ffffff;
+  --dsw-success-fg: #68ba86;
+  --dsw-success-bg: #183422;
+  --dsw-success-border: rgb(84 185 125 / 40%);
+  --dsw-success-dot: #54b97d;
+  --dsw-warn-fg: #d5a04c;
+  --dsw-warn-bg: #3d2b0e;
+  --dsw-warn-border: rgb(240 176 71 / 40%);
+  --dsw-warn-dot: #f0b047;
+  --dsw-info-fg: #71aeec;
+  --dsw-info-bg: #1b3045;
+  --dsw-info-border: rgb(94 168 241 / 40%);
+  --dsw-info-dot: #5ea8f1;
 
-  --dsw-danger-fg: #ffb4ab;
-  --dsw-danger-bg: rgb(255 180 171 / 12%);
-  --dsw-danger-border: rgb(255 180 171 / 40%);
-  --dsw-danger-dot: #ff897d;
-  --dsw-success-fg: #77daa1;
-  --dsw-success-bg: rgb(119 218 161 / 12%);
-  --dsw-success-border: rgb(119 218 161 / 40%);
-  --dsw-success-dot: #5abe87;
-  --dsw-warn-fg: #f9bc49;
-  --dsw-warn-bg: rgb(249 188 73 / 12%);
-  --dsw-warn-border: rgb(249 188 73 / 40%);
-  --dsw-warn-dot: #dba12f;
-  --dsw-info-fg: #a1c9ff;
-  --dsw-info-bg: rgb(161 201 255 / 12%);
-  --dsw-info-border: rgb(161 201 255 / 40%);
-  --dsw-info-dot: #81aee8;
-  --dsw-cat-indigo: #6366f1;
-  --dsw-cat-indigo-tint: #1e1f37;
-  --dsw-cat-indigo-text: #7c7ef3;
-  --dsw-cat-violet-text: #9b73f7;
-  --dsw-cat-sky-tint: #112935;
-  --dsw-cat-sky-text: #0ea5e9;
-  --dsw-cat-teal: #14b8a6;
-  --dsw-cat-amber-tint: #352812;
-  --dsw-cat-amber-text: #f59e0b;
-  --dsw-cat-slate: #64748b;
+  --dsw-accent: #5b66d6;
+  --dsw-accent-hover: #5059c8;
+  --dsw-accent-fg: #ffffff;
+  --dsw-accent-text: #94a4f8;
+  --dsw-accent-border: color-mix(in srgb, var(--dsw-accent) 55%, transparent);
+  --dsw-accent-dot: color-mix(in srgb, var(--dsw-accent) 50%, var(--dsw-accent-text));
+  --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 28%, var(--dsw-bg-canvas));
+  --dsw-accent-tint: color-mix(in srgb, var(--dsw-accent) 28%, transparent);
+  --dsw-data: #4baeed;
+  --dsw-data-soft: color-mix(in srgb, var(--dsw-data) 46%, var(--dsw-bg-canvas));
+  --dsw-agent-fg: #b899f7;
+  --dsw-agent-bg: #332949;
+  --dsw-agent-border: rgb(178 140 251 / 40%);
   --dsw-ring: color-mix(in srgb, var(--dsw-accent-text) 70%, transparent);
 
-  --dsw-state-hover: #212532;
-  --dsw-state-selected: #2a2e3a;
-  --dsw-state-pressed: #303441;
-  --dsw-border-subtle: #293044;
-  --dsw-border-default: #3f465c;
-  --dsw-border-strong: #636a81;
-  --dsw-scrim: rgb(0 3 14 / 66%);
+  --dsw-cat-indigo: #8e99f7;
+  --dsw-cat-indigo-text: #98a4f3;
+  --dsw-cat-indigo-tint: #282c4c;
+  --dsw-cat-indigo-ring: rgb(142 153 247 / 40%);
+  --dsw-cat-violet: #b08ff3;
+  --dsw-cat-violet-text: #b997fc;
+  --dsw-cat-violet-tint: #34284a;
+  --dsw-cat-violet-ring: rgb(176 143 243 / 40%);
+  --dsw-cat-sky: #4baeed;
+  --dsw-cat-sky-text: #61b1e6;
+  --dsw-cat-sky-tint: #163143;
+  --dsw-cat-sky-ring: rgb(75 174 237 / 40%);
+  --dsw-cat-teal: #4cb9b0;
+  --dsw-cat-teal-text: #60b7af;
+  --dsw-cat-teal-tint: #153330;
+  --dsw-cat-teal-ring: rgb(76 185 176 / 40%);
+  --dsw-cat-emerald: #50bc84;
+  --dsw-cat-emerald-text: #62ba8a;
+  --dsw-cat-emerald-tint: #163424;
+  --dsw-cat-emerald-ring: rgb(80 188 132 / 40%);
+  --dsw-cat-amber: #f1b348;
+  --dsw-cat-amber-text: #d2a04a;
+  --dsw-cat-amber-tint: #3c2b0e;
+  --dsw-cat-amber-ring: rgb(241 179 72 / 40%);
+  --dsw-cat-orange: #fb944f;
+  --dsw-cat-orange-text: #eb945c;
+  --dsw-cat-orange-tint: #452714;
+  --dsw-cat-orange-ring: rgb(251 148 79 / 40%);
+  --dsw-cat-rose: #f57f90;
+  --dsw-cat-rose-text: #fc8596;
+  --dsw-cat-rose-tint: #4a2228;
+  --dsw-cat-rose-ring: rgb(245 127 144 / 40%);
+  --dsw-cat-fuchsia: #e27fdf;
+  --dsw-cat-fuchsia-text: #df8cdc;
+  --dsw-cat-fuchsia-tint: #412440;
+  --dsw-cat-fuchsia-ring: rgb(226 127 223 / 40%);
+  --dsw-cat-slate: #989ba7;
+  --dsw-cat-slate-text: #a6a9b3;
+  --dsw-cat-slate-tint: #2d2e32;
+  --dsw-cat-slate-ring: rgb(152 155 167 / 40%);
+  --dsw-cat-cyan: var(--dsw-cat-teal);
+  --dsw-cat-lavender: var(--dsw-cat-violet-text);
+  --dsw-cat-steel: var(--dsw-cat-slate);
+  --dsw-cat-green: var(--dsw-cat-emerald);
 
-  --dsw-shadow-rgb: 0 0 0;
-  --dsw-elevation-xs: 0 1px 2px rgb(0 0 0 / 40%);
-  --dsw-elevation-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 1px 3px rgb(0 0 0 / 30%);
-  --dsw-elevation-md: 0 2px 4px -2px rgb(0 0 0 / 50%), 0 4px 8px -2px rgb(0 0 0 / 40%);
-  --dsw-elevation-lg: 0 12px 16px -4px rgb(0 0 0 / 50%), 0 4px 6px -2px rgb(0 0 0 / 30%);
-  --dsw-elevation-inset: inset 0 1px 0 rgb(255 255 255 / 4%);
-  --dsw-highlight-top: inset 0 1px 0 rgb(255 255 255 / 4%);
-  --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 55%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 35%);
-  --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 60%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 35%);
-  --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 70%);
-  --dsw-shadow-toast: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 8px 24px -6px rgb(var(--dsw-shadow-rgb) / 65%);
-}
+  --dsw-state-hover: rgb(242 242 246 / 6%);
+  --dsw-state-selected: color-mix(in srgb, color-mix(in srgb, var(--dsw-accent) 40%, var(--dsw-text-3)) 17%, transparent);
+  --dsw-state-pressed: rgb(242 242 246 / 12%);
+  --dsw-border-subtle: rgb(242 242 246 / 8%);
+  --dsw-border-default: rgb(242 242 246 / 13%);
+  --dsw-border-strong: rgb(242 242 246 / 22%);
+  --dsw-scrim: rgb(0 0 0 / 48%);
+  --dsw-scrim-soft: rgb(0 0 0 / 32%);
 
-[data-ds-dark-theme] {
-  --av-l: 0.31;
-  --av-c: 0.055;
-  --av-f: 0.84;
+  --dsw-elevation-xs: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 40%);
+  --dsw-elevation-sm: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 40%), 0 1px 3px rgb(var(--dsw-shadow-rgb) / 30%);
+  --dsw-elevation-md: 0 2px 4px -2px rgb(var(--dsw-shadow-rgb) / 50%), 0 4px 8px -2px rgb(var(--dsw-shadow-rgb) / 40%);
+  --dsw-elevation-lg: 0 12px 16px -4px rgb(var(--dsw-shadow-rgb) / 50%), 0 4px 6px -2px rgb(var(--dsw-shadow-rgb) / 30%);
+  --dsw-elevation-float: 0 8px 24px -6px rgb(var(--dsw-shadow-rgb) / 55%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 30%);
+  --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), var(--dsw-elevation-float);
+  --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 24px 64px -16px rgb(var(--dsw-shadow-rgb) / 70%);
 }

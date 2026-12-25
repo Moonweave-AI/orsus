@@ -27,7 +27,7 @@ afterEach(async () => {
 type Script = { readonly exitCode: number; readonly stdout: string } | 'no-git' | 'hang'
 
 async function harness(script: Script | undefined, timeoutMs = 5_000) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-git-status-')))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orsus-git-status-')))
   dirs.push(root)
   const ctx = new Context()
   roots.push(ctx)

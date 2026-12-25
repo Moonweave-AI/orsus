@@ -11,7 +11,7 @@ import {
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { personEntity } from './people.ts'
 import {
-  DEFAULT_TEAM_KEY, DEFAULT_TEAM_NAME, openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity,
+  DEFAULT_TEAM_KEY, DEFAULT_TEAM_NAME, isProvisioningTeamName, openHolder, personId, revisionOf, roleEntity, rolePatches, teamEntity,
 } from './orgEntities.ts'
 import {
   PERSON_KIND, ROLE_KIND, TEAM_KIND, bump, dropPatch, entityHref, humanTitle, invalid, memberRef, orderedPageOf,
@@ -21,8 +21,6 @@ import {
 /** Name and purpose of the role a team's owner holds, minted the first time a team gets an owner. */
 const COORDINATOR_NAME = 'Coordinator'
 const COORDINATOR_PURPOSE = 'Coordinates the team'
-
-const DEFAULT_TEAM_NAMES = new Set(['默认', 'default'])
 
 const IN_FLIGHT_DEFAULT_TEAMS = new WeakMap<PeopleDomain, Map<string, Promise<{ readonly circle: Circle; readonly created: boolean }>>>()
 
@@ -42,7 +40,7 @@ function existingDefaultOrFirstCircle(env: PeopleEnv, spaceId: string): Circle |
     if (inSpace(recorded, spaceId)) return recorded
   }
   const active = env.ctx.org.circles(false, spaceId).filter(circle => inSpace(circle, spaceId))
-  return active.find(circle => DEFAULT_TEAM_NAMES.has(circle.name.trim().toLowerCase())) ?? active[0]
+  return active.find(circle => isProvisioningTeamName(circle.name)) ?? active[0]
 }
 
 /**
@@ -236,6 +234,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
   const target = (circle: Circle) => ({ kind: TEAM_KIND, id: EntityId(circle.id), label: circle.name })
   return [
     workspace.registerAction('createTeam', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
       summary: 'Create an organization team (circle) with an optional owner.',
       input: createTeamInput,
@@ -265,6 +264,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('renameTeam', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
       summary: 'Rename an organization team.',
       input: renameTeamInput,
@@ -286,6 +286,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('deleteTeam', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
       summary: 'Archive a team, optionally merging its roles into another team.',
       input: deleteTeamInput,
@@ -317,6 +318,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('restoreTeam', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
       summary: 'Restore an archived team and optionally move its roles and owner back.',
       input: restoreTeamInput,
@@ -344,6 +346,7 @@ function registerTeamActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('setTeamOwner', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: TEAM_KIND,
       summary: 'Assign or clear the coordinator owner of a team.',
       input: setTeamOwnerInput,
@@ -401,6 +404,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
   const target = (role: Role) => ({ kind: ROLE_KIND, id: EntityId(role.id), label: role.name })
   return [
     workspace.registerAction('createRole', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
       summary: 'Create an organization role inside a team (defaults to the Space default team when team is omitted).',
       input: createRoleInput,
@@ -442,6 +446,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('updateRole', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
       summary: 'Update a role name, description, or team membership.',
       input: updateRoleInput,
@@ -469,6 +474,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('deleteRole', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
       summary: 'Delete an organization role and vacate its assignment.',
       input: deleteRoleInput,
@@ -491,6 +497,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('restoreRole', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
       summary: 'Restore a deleted organization role.',
       input: roleRefInput,
@@ -515,6 +522,7 @@ function registerRoleActions(env: PeopleEnv): Array<() => void> {
       },
     }),
     workspace.registerAction('assignRole', {
+      managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: ROLE_KIND,
       summary: 'Assign a person or agent to a role, or vacate it when holder is null.',
       input: assignRoleInput,

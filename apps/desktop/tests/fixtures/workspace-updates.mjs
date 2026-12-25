@@ -239,7 +239,7 @@ async function qualify() {
     await clickText(downloadError, messages.updateAcknowledge)
     await documentReady(mainWindow, `document.querySelector('button[data-error="true"]')`)
     await screenshot(mainWindow, 'retry.png')
-    await press(mainWindow, `document.querySelector('button[aria-label="收起侧边栏"]')`)
+    await press(mainWindow, `document.querySelector('button[aria-label="收起侧栏"]')`)
     await documentReady(mainWindow, `document.querySelector('button[aria-label="打开侧边栏"] [role="img"][data-error="true"]')`)
     await screenshot(mainWindow, 'collapsed-error.png')
     await press(mainWindow, `document.querySelector('button[aria-label="打开侧边栏"]')`)

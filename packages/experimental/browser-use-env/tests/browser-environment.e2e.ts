@@ -13,7 +13,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { EnvironmentId, EnvironmentBinding } from '@moonweaveai/orsus-experimental-environment'
+import { SupervisedBrowserRegistry, type EnvironmentId, type EnvironmentBinding } from '@moonweaveai/orsus-experimental-environment'
 import { Config, createBrowserEnvironmentPlugin, PROFILE_POLICY } from '../src/index.ts'
 import { docker, dockerAvailable, dockerExecRuntime, dockerWriteFile, E2E_LABEL } from './support/docker-exec.ts'
 
@@ -56,7 +56,10 @@ describe.skipIf(!dockerAvailable())('browser environment in a container', () => 
     const runtime = dockerExecRuntime(containerName, argv => argv[0] === CHROMIUM ? ['pkill', '-TERM', '-f', 'remote-debugging-port'] : undefined)
     ctx = new Context()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
-    ctx.provide('environments', fakeOf<Context['environments']>({}))
+    const supervisedBrowsers = new SupervisedBrowserRegistry()
+    ctx.provide('environments', fakeOf<Context['environments']>({
+      registerSupervisedBrowser: (browser: Parameters<SupervisedBrowserRegistry['register']>[0]) => supervisedBrowsers.register(browser),
+    }))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
     ctx.provide('environmentBindings', fakeOf<Context['environmentBindings']>({
       current: () => fakeOf<EnvironmentBinding>({ data: { environmentId: brandString<EnvironmentId>('env-e2e'), isolation: 'container', workspacePath: '/tmp' } }),

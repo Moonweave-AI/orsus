@@ -1,7 +1,6 @@
-- alert: This session is already in use, possibly by another running DSH instance (such as dsh web or the desktop app). Quit other running DSH instances and try again.
-- textbox "Message or run a task, / commands, @ files or sessions":
+- alert: This session is already in use, possibly by another running Orsus instance (such as Web or the desktop app). Quit other running Orsus instances and try again.
+- button "Attach files or run commands"
+- textbox "Message the agent…":
   - paragraph: Queue submission to retry
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
+- button "Turn on plan mode": Plan
 - button "Queue message"

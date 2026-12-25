@@ -15,7 +15,6 @@ import { cuaAttestedEffect, cuaToolParameters, Request, NativeScreenshotResult }
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/orsus-cua/api'
 import {
   buildCuaResultMeta,
-  CuaActionIntentSchema,
   CuaLookAgainGate,
   enforceCuaBeforeAction,
   ensureCuaRouter,
@@ -28,7 +27,8 @@ import {
   type CuaAppIdentity,
   type CuaBeforeActionTarget,
   type CuaDeliveryTier,
-  type CuaPointerModifier,
+  cuaActionPoint,
+  declaredActionFields,
   type L1AccessibilityAdapter,
   type L2VisualAdapter,
   type RouterActionKind,
@@ -246,7 +246,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     }
   }
   ctx.effect(function* () {
-    const providerName = ComputerUseProviderName('dsh-computer-use-env')
+    const providerName = ComputerUseProviderName('orsus-computer-use-env')
     const executeIsolated = async (
       args: Record<string, unknown>,
       execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
@@ -310,11 +310,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
               ...(matchedNode?.name === undefined || matchedNode.name.length === 0 ? {} : { title: matchedNode.name }),
               ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
             }
-            const parsedIntent = CuaActionIntentSchema.safeParse(params.intent)
             const frameAttachmentId = lastFrameAttachmentId.get(agent)
-            const modifiers = Array.isArray(params.modifiers)
-              ? params.modifiers as readonly CuaPointerModifier[]
-              : undefined
             // Hold the desktop pool alive across pending human approvals so idleStopMs never tears down handles mid-prompt.
             const releaseApprovalHold = pool.hold(environmentId, 'pending-approval')
             try {
@@ -323,9 +319,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
                 agent,
                 target: beforeTarget,
                 action: request.method,
-                ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
-                ...(typeof params.key === 'string' ? { key: params.key } : {}),
-                ...(modifiers === undefined ? {} : { modifiers }),
+                ...declaredActionFields(params),
                 ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
                 ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
                 callId: execution.callId,
@@ -357,15 +351,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
               }
             }
             const cachedNodes = appHandle === undefined ? [] : session.latestCompressedNodes(appHandle)
-            const fallbackCoords: readonly [number, number] | undefined =
-              typeof params.x === 'number' && typeof params.y === 'number'
-                ? [params.x, params.y]
-                : matchedNode?.bounds !== undefined
-                  ? [
-                    Math.round(matchedNode.bounds.x + matchedNode.bounds.width / 2),
-                    Math.round(matchedNode.bounds.y + matchedNode.bounds.height / 2),
-                  ]
-                  : undefined
+            const fallbackCoords = cuaActionPoint(params, matchedNode?.bounds)
             const l1Adapter: L1AccessibilityAdapter | undefined =
               typeof params.elementIndex === 'number' || typeof params.targetId === 'string' || actionKind === 'pressKey' || actionKind === 'typeText'
                 ? {
@@ -522,7 +508,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       }
     })
     yield ctx.systemPrompt.section({
-      name: 'computer-use:dsh-computer-use-env', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
+      name: 'computer-use:orsus-computer-use-env', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
       // A Host-bound Agent's cua calls go to the Host provider, so it reads only that provider's guidance.
       text: ({ agent }) => agent !== undefined && computerUseTargetOf(ctx.environmentBindings.current(agent)?.data.isolation) !== 'isolated'
         ? ''

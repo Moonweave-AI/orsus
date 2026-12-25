@@ -1,30 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { IconChevronDownOutlineRegular, IconMessagesOutlineRegular, IconNewChatOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  IconChevronDownOutlineRegular, IconPlusOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
-import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
+import type { ActFn, ActInput, ActOutcome, MessagesT, UndoHandle, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import type { AllowanceEntity, InboxEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
 import type { UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import type { SessionTranslate } from '../session/translate.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
+import { isSpaceViewer } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
 import { ChannelPermissionsMenu } from './ChannelPermissionsMenu.tsx'
-import { SECTIONS, dmPeer, repliesOf, topLevel } from './model.ts'
+import { SECTIONS, defaultConversation, dmPeer, hasLeft, repliesOf, topLevel, isOpenHandoff, inSection } from './model.ts'
 import { useMessagesContext } from './use-messages-context.ts'
-import { Rail, type ExternalSourcesInfo } from './Rail.tsx'
+import { Rail } from './Rail.tsx'
+import { messageText } from './notice.ts'
+import { parseMessagesRoute, writeConversationHash } from './route.ts'
 import { ErrorBar, ThreadBody, ThreadComposer, ThreadHeader, failureText } from './Thread.tsx'
+import { ConvFace } from './Faces.tsx'
 import { Details } from './Details.tsx'
 import { NewSheet } from './NewSheet.tsx'
 import type { MessagesRailSnapshot, MessagesRailState } from './rail-state.ts'
 import {
-  AddMember, DeleteGroupDialog, GroupSettings, LeadDialog, LeaveDialog, RemoveDialog, SearchBar, type GroupChanges,
+  AddMember, GroupSettings, LeadDialog, LeaveDialog, RemoveDialog, SearchBar, type GroupChanges,
 } from './Flows.tsx'
 import { DeleteDialog, ThreadPanel } from './Msgx.tsx'
+import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import { AttachmentReader, type ReadAttachment } from './Attachments.tsx'
+import { ForwardDialog, TaskDialog } from './MessageDialogs.tsx'
+import type { FileRow, NamedEntity } from './container.ts'
 import css from './Messages.module.css'
 
 /** Props of {@link MessagesPage}. */
 export interface MessagesPageProps {
+  /** Renderer-bound hook over the `project` kind view, for the task dialog. */
+  readonly useProjects?: UseKindView<NamedEntity> | undefined
+  /** Renderer-bound hook over the `file` kind view, for the reference picker. */
+  readonly useFiles?: UseKindView<FileRow> | undefined
+  /** Reads a group's change log for its settings dialog. */
+  readonly loadActivity?: ((groupId: string) => Promise<readonly ActivityEntry[] | undefined>) | undefined
   readonly t: MessagesT
   /** Person id of the viewing member. */
   readonly self: string
@@ -34,6 +50,8 @@ export interface MessagesPageProps {
   readonly useMessages: UseKindView<MessageEntity>
   /** Renderer-bound hook over the `person` kind view. */
   readonly usePeople: UseKindView<PersonEntity>
+  /** Renderer-bound hook over the lost-connection state. */
+  readonly useOffline?: (<S>(selector: (offline: boolean) => S) => S) | undefined
   /** Optional renderer-bound hook over the `inbox` kind view for inline channel approvals. */
   readonly useInbox?: UseKindView<InboxEntity> | undefined
   /** Optional renderer-bound hook over the `allowance` kind view for unified channel permission popovers. */
@@ -60,8 +78,10 @@ export interface MessagesPageProps {
   readonly act: ActFn
   /** Reload the kinds after a failed load. */
   readonly reload: () => void
-  /** Optional external WeChat / QQ source status and configuration action. */
-  readonly externalSources?: ExternalSourcesInfo | undefined
+  /** Opens the WeChat and QQ bridge configuration. */
+  readonly onConfigureSources?: (() => void) | undefined
+  /** Renderer-bound hook over the URL fragment, for `#/messages/open/<id>` and the other sub-routes. */
+  readonly useHash?: (<T>(select: (hash: string) => T) => T) | undefined
   /** Exact-change cards of sensitive calls in the channel approval bar. */
   readonly cards?: ApprovalCards | undefined
   /** Optional shared rail state hook when mounted alongside `MessagesSidebarView`. */
@@ -72,10 +92,11 @@ export interface MessagesPageProps {
 
 type Dialog =
   | { readonly kind: 'delete'; readonly id: string }
+  | { readonly kind: 'forward'; readonly id: string }
+  | { readonly kind: 'task'; readonly id: string }
   | { readonly kind: 'lead'; readonly initial: string }
   | { readonly kind: 'remove'; readonly who: string }
   | { readonly kind: 'leave' }
-  | { readonly kind: 'deleteGroup' }
   | { readonly kind: 'settings' }
   | { readonly kind: 'invite' }
   | { readonly kind: 'search' }
@@ -110,12 +131,14 @@ function LoadingShell({ t, hideRail = false }: { readonly t: MessagesT; readonly
           <span className={`${css.col} ${css.gap1}`}><Skeleton width={160} height={14} delayMs={0} /><Skeleton width={280} height={10} delayMs={0} /></span>
         </div>
         <div className={css.scroll}>
-          <div className={css.chat} style={{ gap: 28 }}>
+          <div className={css.chat}>
             {[0, 1].map(index => (
               <div className={css.msg} key={index}>
                 <Skeleton width={28} height={28} radius={9} delayMs={0} />
-                <span className={`${css.col} ${css.gap2} ${css.grow}`}>
-                  <Skeleton width={110} height={12} delayMs={0} /><Skeleton width="92%" height={14} delayMs={0} /><Skeleton width="70%" height={14} delayMs={0} />
+                <span className={`${css.msgBody}`}>
+                  <span className={css.msgMeta}><Skeleton width={110} height={12} delayMs={0} /></span>
+                  <Skeleton width="92%" height={14} delayMs={0} />
+                  <Skeleton width="70%" height={14} delayMs={0} />
                 </span>
               </div>
             ))}
@@ -126,6 +149,17 @@ function LoadingShell({ t, hideRail = false }: { readonly t: MessagesT; readonly
   )
 }
 
+/** Title of the first open Inbox item of each agent, for the rail preview of a direct message that needs the viewer. */
+export function needTitlesOf(items: readonly InboxEntity[], words?: ApprovalCards['words']): ReadonlyMap<string, string> {
+  const out = new Map<string, string>()
+  for (const item of items) {
+    if (item.status === 'open' && item.kind !== 'info' && !out.has(item.agent)) {
+      out.set(item.agent, item.request === undefined || words === undefined ? item.title : words(item.request).title)
+    }
+  }
+  return out
+}
+
 /**
  * The Messages page: conversation rail, open thread with composer, details panel, and the dialogs of the group flows.
  * It renders the Loading, Error, Empty, and Data states of the `group` kind.
@@ -133,11 +167,12 @@ function LoadingShell({ t, hideRail = false }: { readonly t: MessagesT; readonly
  * @returns the page.
  */
 export function MessagesPage({
-  t, self, useGroups, useMessages, usePeople, useInbox, useAllowances, usePlugins, useWorkSessions, useSpaceDefaultAutonomy,
-  sessionT, onOpenAgentPermissions, onOpenWorkSession, onOpenLocalFile, onFocusChannel, act, reload, externalSources, cards,
-  useRailState, railState,
+  t, self, useGroups, useMessages, usePeople, useOffline, useInbox, useAllowances, usePlugins, useWorkSessions, useSpaceDefaultAutonomy,
+  sessionT, onOpenAgentPermissions, onOpenWorkSession, onOpenLocalFile, onFocusChannel, act, reload, onConfigureSources, cards,
+  useRailState, railState, useHash, loadActivity, useProjects, useFiles,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
+  const offline = useOffline?.(value => value) === true
   const messagesView = useMessages(view => view)
   const peopleView = usePeople(view => view)
   const inboxItems = useInbox === undefined ? [] : useInbox(view => view.items)
@@ -145,6 +180,11 @@ export function MessagesPage({
   const plugins = usePlugins === undefined ? [] : usePlugins(items => items)
   const workSessions = useWorkSessions === undefined ? [] : useWorkSessions(view => view.items)
   const spaceDefaultAutonomy = useSpaceDefaultAutonomy === undefined ? undefined : useSpaceDefaultAutonomy(mode => mode)
+  const hash = useHash === undefined ? '' : useHash(value => value)
+  const projects = useProjects === undefined ? [] : useProjects(view => view.items)
+  const workspaceFiles = useFiles === undefined ? [] : useFiles(view => view.items)
+  const [createdTask, setCreatedTask] = useState<string>()
+  const route = useMemo(() => parseMessagesRoute(hash), [hash])
   const railEmbeddedInSidebar = useRailState === undefined ? false : useRailState(state => state.mountedSidebarViewCount > 0)
   const agentNames = useMemo(
     () => new Map(peopleView.items.map(person => [person.id, person.name] as const)),
@@ -154,10 +194,13 @@ export function MessagesPage({
   const sharedSelectedChannelId = hasSharedSelection ? useRailState(state => state.selectedChannelId) : undefined
   const [localSel, setLocalSel] = useState(() => railState?.getSnapshot().selectedChannelId ?? '')
   const sel = sharedSelectedChannelId ?? localSel
+  // A viewer's every change is refused by the Host.
+  const viewer = isSpaceViewer(peopleView.items)
   const openNewSheet = useCallback((): void => {
+    if (viewer) return
     if (railState !== undefined) railState.setNewSheetOpen(true)
     else setSheet(true)
-  }, [railState])
+  }, [railState, viewer])
   const [pendingAnchor, setPendingAnchor] = useState<{ readonly channelId: string; readonly messageId: string } | null>(null)
   const pendingAnchorRef = useRef<{ readonly channelId: string; readonly messageId: string } | null>(null)
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | undefined>(undefined)
@@ -202,22 +245,90 @@ export function MessagesPage({
   }, [])
   const [dialog, setDialog] = useState<Dialog | undefined>(undefined)
   const [notice, setNotice] = useState('')
-  const [draftPrompt, setDraftPrompt] = useState<{ readonly text: string; readonly nonce: number } | null>(null)
+  // Text waiting for the composer of the conversation it was taken from; that composer consumes it once.
+  const [draftPrompt, setDraftPrompt] = useState<
+    { readonly conv: string; readonly text: string; readonly nonce: number; readonly append?: boolean } | null
+  >(null)
   const draftPromptNonceRef = useRef(0)
+  const liveConvRef = useRef('')
+  // Bypasses `run`: a failed read is reported on its card, and reading a file ends no offered undo.
+  const readAttachment = useCallback<ReadAttachment>((id, attachment) => act('readAttachment', { id, attachment }), [act])
+  const consumeDraftPrompt = useCallback((): void => { setDraftPrompt(null) }, [])
+  // The product Session id of a new work session arrives with the refreshed session entity.
+  const [openingSession, setOpeningSession] = useState<string>()
+  useEffect(() => {
+    const sessionId = workSessions.find(session => session.id === openingSession)?.sessionId
+    if (sessionId === undefined) return
+    setOpeningSession(undefined)
+    onOpenWorkSession?.(sessionId)
+  }, [openingSession, workSessions])
+  const quote = useCallback((text: string): void => {
+    draftPromptNonceRef.current += 1
+    const quoted = text.split('\n').map(line => `> ${line}`).join('\n')
+    setDraftPrompt({ conv: liveConvRef.current, text: quoted, nonce: draftPromptNonceRef.current, append: true })
+  }, [])
   const handleActionPrompt = useCallback((prompt: string): void => {
     const trimmed = prompt.trim()
     if (trimmed === '') return
     draftPromptNonceRef.current += 1
-    setDraftPrompt({ text: trimmed, nonce: draftPromptNonceRef.current })
+    setDraftPrompt({ conv: liveConvRef.current, text: trimmed, nonce: draftPromptNonceRef.current })
   }, [])
   const [width, setWidth] = useState(296)
   const [narrow, setNarrow] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const restoreAddFocus = useRef(false)
+  /** Undo of the last member removal, offered in a toast. */
+  const [removed, setRemoved] = useState<UndoHandle>()
+  /** Counts the actions started here, so a removal answered after a later action offers no Undo. */
+  const started = useRef(0)
+  useEffect(() => {
+    if (dialog?.kind === 'invite' || !restoreAddFocus.current) return
+    restoreAddFocus.current = false
+    root.current?.querySelector<HTMLButtonElement>('[data-add-member] button')?.focus({ preventScroll: true })
+  }, [dialog])
   const searchRef = useRef<HTMLInputElement>(null)
 
   const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self)
-  const all = messagesView.items
-  const live = groups.find(group => group.id === sel) ?? SECTIONS.flatMap(section => groups.filter(group => group.sec === section))[0]
+  // A forwarded copy shows the original's text behind a marker, or says the original is gone.
+  const all = useMemo(() => messagesView.items.map(message => message.forwardedFrom === undefined
+    ? message.notice === undefined ? message : { ...message, text: messageText(t, message) }
+    : { ...message, text: message.originalDeleted === true ? t('originalDeleted') : t('forwardedText', { text: message.text }) }),
+  [messagesView.items, t])
+  const lastByConv = useMemo(() => {
+    const out = new Map<string, MessageEntity>()
+    for (const message of all) {
+      if (message.replyTo !== undefined) continue
+      const seen = out.get(message.conv)
+      if (seen === undefined || seen.at < message.at) out.set(message.conv, message)
+    }
+    return out
+  }, [all])
+  const needTitles = useMemo(() => needTitlesOf(inboxItems, cards?.words), [inboxItems, cards?.words])
+  const requested = route.sub === 'open' && route.id !== '' ? route.id : undefined
+  // A group the viewer left is not listed; it stays readable while open or named by the URL.
+  const listed = useMemo(() => groups.filter(group => !hasLeft(group, effectiveSelf)), [groups, effectiveSelf])
+  // A conversation named by the URL is shown or reported missing, never replaced by another one.
+  const live = requested !== undefined
+    ? groups.find(group => group.id === requested)
+    : groups.find(group => group.id === sel) ?? defaultConversation(listed, lastByConv)
+  const missing = requested !== undefined && live === undefined
+  liveConvRef.current = live?.id ?? ''
+  // What was opened or picked up in one conversation does not follow the member into another.
+  useEffect(() => {
+    setDraftPrompt(current => current === null || current.conv === liveConvRef.current ? current : null)
+    setThreadOf(undefined)
+    setEditing(undefined)
+  }, [live?.id])
+  const left = live !== undefined && hasLeft(live, effectiveSelf)
+  const readOnlyHere = viewer || left
+  // The default is chosen by message recency, so it is stored only after the messages arrive.
+  const messagesPending = (messagesView.status === 'idle' || messagesView.status === 'loading') && all.length === 0
+  useEffect(() => {
+    const id = requested ?? (messagesPending ? undefined : live?.id)
+    if (id === undefined || id === sel) return
+    railState?.setSelectedChannelId(id)
+    if (!hasSharedSelection) setLocalSel(id)
+  }, [requested, live?.id, messagesPending])
   const messages = useMemo(() => (live === undefined ? [] : topLevel(all, live.id)), [all, live])
   const latestConvMessage = useMemo(() => {
     if (live === undefined) return undefined
@@ -230,19 +341,10 @@ export function MessagesPage({
     }
     return latest
   }, [all, live])
-  const lastByConv = useMemo(() => {
-    const out = new Map<string, MessageEntity>()
-    for (const message of all) {
-      if (message.replyTo !== undefined) continue
-      const seen = out.get(message.conv)
-      if (seen === undefined || seen.at < message.at) out.set(message.conv, message)
-    }
-    return out
-  }, [all])
   const mounted = live?.id
   const markedReadRef = useRef<Map<string, string>>(new Map())
   useEffect(() => {
-    if (live === undefined || live.unread <= 0) return
+    if (live === undefined || left || live.unread <= 0) return
     const marker = latestConvMessage?.id ?? `__unread:${live.unread}`
     if (markedReadRef.current.get(live.id) === marker) return
     markedReadRef.current.set(live.id, marker)
@@ -312,8 +414,14 @@ export function MessagesPage({
     }
     onScroll()
     el.addEventListener('scroll', onScroll, { passive: true })
-    return () => { el.removeEventListener('scroll', onScroll) }
-  }, [mounted])
+    // Rendered text, a limit banner or a taller composer moves the newest content out of view without a new message.
+    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
+      if (stickToBottomRef.current) el.scrollTop = el.scrollHeight
+    })
+    watch?.observe(el)
+    if (el.firstElementChild !== null) watch?.observe(el.firstElementChild)
+    return () => { el.removeEventListener('scroll', onScroll); watch?.disconnect() }
+  }, [mounted, live?.id])
   useEffect(() => {
     const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
     if (el === null || el === undefined) return
@@ -357,7 +465,7 @@ export function MessagesPage({
       }
       else if (event.shiftKey && event.key === '\\') { event.preventDefault(); setRailOff(v => !v) }
       else if (event.key === '.' && current.live !== undefined) {
-        const active = (current.live.handoffs ?? []).filter(h => h.state === 'open' || h.state === 'working')
+        const active = (current.live.handoffs ?? []).filter(isOpenHandoff)
         if (active.length > 0) {
           event.preventDefault()
           const targetId = current.live.id
@@ -374,13 +482,27 @@ export function MessagesPage({
     return () => { window.removeEventListener('keydown', onKey) }
   }, [openNewSheet])
 
+  // Sub-routes open the same surfaces as their buttons, once per visit.
+  const openedRoute = useRef('')
+  useEffect(() => {
+    if (route.sub === '') { openedRoute.current = ''; return }
+    if (openedRoute.current === hash) return
+    if (route.sub === 'new') { openedRoute.current = hash; openNewSheet(); return }
+    if (live === undefined) return
+    openedRoute.current = hash
+    if (route.sub === 'search') setDialog({ kind: 'search' })
+    else if (route.sub === 'details' || route.sub === 'pins') setDetails(true)
+    else if (route.sub === 'members' && live.kind === 'group') { setDetails(true); setDialog({ kind: 'invite' }) }
+    else if (route.sub === 'leave' && live.kind === 'group') { setDetails(true); setDialog({ kind: 'leave' }) }
+    else if (route.sub === 'settings' && live.kind === 'group') setDialog({ kind: 'settings' })
+  }, [hash, route.sub, live?.id, openNewSheet])
   const loading = (groupsView.status === 'idle' || groupsView.status === 'loading') && groupsView.items.length === 0
   if (loading) return <LoadingShell t={t} hideRail={railEmbeddedInSidebar} />
   if (groupsView.status === 'error' && groupsView.items.length === 0) {
     return (
       <div className={css.ms}>
         <div className={css.msFill}>
-          <ErrorState title={t('couldNotLoadMessages')}
+          <ErrorState illustration="offline" title={t('couldNotLoadMessages')}
             desc={t('theWorkspaceDidNotRespond')}
             retryLabel={t('retry')} onRetry={reload} />
         </div>
@@ -416,8 +538,11 @@ export function MessagesPage({
     return ''
   }
   const run = async (name: string, input: ActInput): Promise<ActOutcome> => {
+    started.current += 1
+    setRemoved(undefined)
     const outcome = await act(name, input)
-    if (!outcome.ok) setNotice(failureText(t, outcome))
+    // An unreachable send is reported by the composer's retry bar.
+    if (!outcome.ok) setNotice(name === 'sendMessage' && outcome.status === 'unavailable' ? '' : failureText(t, outcome))
     else setNotice(name === 'sendMessage' || name === 'replyMessage' ? deliveryFailureNotice(outcome) : '')
     return outcome
   }
@@ -428,7 +553,16 @@ export function MessagesPage({
     setThreadOf(undefined)
     setEditing(undefined)
     setDialog(undefined)
+    writeConversationHash(id)
   }
+  const startSession = (agent: string, title: string): void => {
+    void run('createSession', { agent, title }).then((outcome) => {
+      if (outcome.ok && typeof outcome.value === 'string') setOpeningSession(outcome.value)
+    })
+  }
+  /** The agent a work session about this conversation goes to: its lead, else its first agent member. */
+  const agentOf = (group: GroupEntity): string | undefined =>
+    [group.lead, ...group.members].find((id): id is string => id !== undefined && dir.person(id)?.kind === 'agent')
   const created = (outcome: ActOutcome): void => { if (outcome.ok && typeof outcome.value === 'string') open(outcome.value) }
   const sheetNode = railState === undefined && sheet && (
     <NewSheet t={t} dir={dir} self={effectiveSelf} groups={groups} onClose={() => { setSheet(false) }}
@@ -451,13 +585,40 @@ export function MessagesPage({
       }} />
   )
 
+  const rail = !railEmbeddedInSidebar && (
+    <Rail t={t} dir={dir} self={effectiveSelf} groups={listed} lastByConv={lastByConv} needTitles={needTitles}
+      selected={live?.id ?? ''} onSelect={open} onNew={viewer ? undefined : () => { setDrawerOpen(false); openNewSheet() }}
+      onTogglePin={viewer ? undefined : (group) => { void run('setGroupPreference', { id: group.id, pinned: group.sec !== 'pinned' }) }}
+      searchRef={searchRef} drawerOpen={drawerOpen} query={query} onQuery={setQuery} collapsed={railOff || narrow}
+      hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
+  )
+
+  if (missing) {
+    return (
+      <div className={css.ms} ref={root}>
+        {rail}
+        <div className={css.msFill} role="status">
+          <EmptyState illustration="missing" title={t('conversationNotFound')}
+            body={t('conversationNotFoundBody')}
+            action={<Button variant="primary" size="md" onClick={() => { window.location.hash = '#/messages' }}>{t('backToMessages')}</Button>} />
+        </div>
+        {sheetNode}
+      </div>
+    )
+  }
+
   if (live === undefined) {
     return (
       <div className={css.ms}>
-        <div className={css.msFill}>
-          <EmptyState icon={<IconMessagesOutlineRegular size={20} />} title={t('noConversationsYet')}
-            body={t('agentsLineUpHereLike')}
-            action={<Button variant="primary" icon={<IconNewChatOutlineRegular size={16} />} onClick={openNewSheet}>{t('newMessage')}</Button>} />
+        <div className={css.thread}>
+          <header className={css.th} data-page-bar data-window-drag><span className={css.ttl}>{t('messages')}</span></header>
+          <div className={css.msFill}>
+            <EmptyState illustration="messages" title={t('noConversationsYet')}
+              body={t('messageOneAgentOrGroup')}
+              action={viewer
+                ? undefined
+                : <Button variant="primary" size="md" icon={<IconPlusOutlineRegular size={16} />} onClick={openNewSheet}>{t('newMessage')}</Button>} />
+          </div>
         </div>
         {sheetNode}
       </div>
@@ -465,17 +626,48 @@ export function MessagesPage({
   }
 
   const pins = messages.filter(message => message.pinnedBy !== undefined && !message.deleted)
-  const attn = live.needs ? live.attn : undefined
-  const needsDm = attn === undefined ? undefined : groups.find(group => group.kind === 'dm' && group.members.includes(attn))?.id
+  const needing = live.kind === 'group'
+    ? live.members.filter(id => !dir.human(id) && (needTitles.has(id) || (live.needs && live.attn === id)))
+    : []
+  const openNeed = (agent: string): void => {
+    const dm = groups.find(group => group.kind === 'dm' && group.members.includes(agent))
+    if (dm !== undefined) open(dm.id)
+    else void run('createDM', { with: agent }).then(created)
+  }
   const byId = (id: string): MessageEntity | undefined => all.find(message => message.id === id)
   const togglePin = (message: MessageEntity): void => { void run('pinMessage', { id: message.id, pinned: message.pinnedBy === undefined }) }
   const close = (): void => { setDialog(undefined) }
+  const leave = (): void => { void run('leaveGroup', { id: live.id }).then(doneThen) }
+  const deleteGroup = (): void => {
+    void run('deleteGroup', { id: live.id }).then((outcome) => {
+      doneThen(outcome)
+      // The address still names the deleted group, which would read as a conversation that was not found.
+      if (outcome.ok) window.location.hash = '#/messages'
+    })
+  }
+  const removeMember = (person: string): void => {
+    const removal = run('leaveGroup', { id: live.id, person })
+    const own = started.current
+    void removal.then((outcome) => {
+      doneThen(outcome)
+      if (outcome.ok && outcome.undo !== undefined && own === started.current) setRemoved(outcome.undo)
+    })
+  }
+  const adding = dialog?.kind === 'invite'
+  const backToGroup = (): void => { restoreAddFocus.current = true; close() }
   const doneThen = (outcome: ActOutcome): void => { if (outcome.ok) close() }
   const changes = (value: GroupChanges): void => {
     void (async () => {
       let ok = true
       if (value.name !== undefined) ok = (await run('renameGroup', { id: live.id, name: value.name })).ok
       if (ok && value.lead !== undefined) ok = (await run('setGroupLead', { id: live.id, lead: value.lead })).ok
+      const settings = {
+        ...(value.outcome === undefined ? {} : { outcome: value.outcome }),
+        ...(value.replyMode === undefined ? {} : { replyMode: value.replyMode }),
+        ...(value.maxHops === undefined ? {} : { maxHops: value.maxHops }),
+      }
+      if (ok && Object.keys(settings).length > 0) ok = (await run('updateGroup', { id: live.id, ...settings })).ok
+      if (ok && value.muted !== undefined) ok = (await run('setGroupPreference', { id: live.id, muted: value.muted })).ok
       if (ok) close()
     })()
   }
@@ -489,12 +681,25 @@ export function MessagesPage({
     window.addEventListener('pointerup', up)
   }
   const target = dialog?.kind === 'delete' ? byId(dialog.id) : undefined
-  const threadParent = threadOf === undefined ? undefined : byId(threadOf)
+  // Details and a thread share one panel width and one grip.
+  const grip = (label: string) => (
+    <div className={css.rz} role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
+      onPointerDown={dragStart}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft') { event.preventDefault(); setWidth(Math.min(DETAILS_MAX, width + 16)) }
+        if (event.key === 'ArrowRight') { event.preventDefault(); setWidth(Math.max(DETAILS_MIN, width - 16)) }
+      }} />
+  )
+
+  const sessionAgent = readOnlyHere || onOpenWorkSession === undefined || live.readOnly ? undefined : agentOf(live)
+  const openHandoffs = (live.handoffs ?? []).filter(isOpenHandoff)
   const peer = dmPeer(live, effectiveSelf)
+  const liveName = peer === undefined ? live.name : dir.name(peer)
+  const threadParent = threadOf === undefined ? undefined : byId(threadOf)
   const channelAgents = live.members
     .map(memberId => peopleView.items.find(person => person.id === memberId))
     .filter((person): person is PersonEntity => person !== undefined && person.kind === 'agent' && person.status !== 'retired')
-  const permissionControl = sessionT === undefined || channelAgents.length === 0
+  const permissionControl = viewer || sessionT === undefined || channelAgents.length === 0
     ? undefined
     : (
       <ChannelPermissionsMenu
@@ -534,146 +739,232 @@ export function MessagesPage({
   const floorSpeakingName = effectiveFloorQueue?.speaking === undefined ? undefined : dir.name(effectiveFloorQueue.speaking)
   const floorWaitingNames = effectiveFloorQueue === undefined ? [] : effectiveFloorQueue.waiting.map(id => dir.name(id))
   return (
-    <div className={css.ms} ref={root}>
-      {!railEmbeddedInSidebar && drawerOpen && <div className={css.railScrim} onClick={() => { setDrawerOpen(false) }} aria-hidden="true" />}
-      {!railEmbeddedInSidebar && (
-        <Rail t={t} dir={dir} self={effectiveSelf} groups={groups} lastByConv={lastByConv} selected={live.id} onSelect={open}
-          onNew={() => { setDrawerOpen(false); openNewSheet() }} searchRef={searchRef} drawerOpen={drawerOpen}
-          externalSources={externalSources} query={query} onQuery={setQuery} collapsed={railOff || narrow}
-          hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
-      )}
-      <section className={css.thread} aria-label={peer === undefined ? live.name : dir.name(peer)}>
-        <ThreadHeader t={t} dir={dir} self={effectiveSelf} group={live} detailsOpen={details} onDetails={() => { setDetails(!details) }}
-          pinned={pins.length} onPins={() => { setDetails(true) }}
-          searchOpen={dialog?.kind === 'search'}
-          onSearch={() => { setDialog(prev => prev?.kind === 'search' ? undefined : { kind: 'search' }) }}
-          onSettings={() => { setDialog({ kind: 'settings' }) }}
-          {...(railEmbeddedInSidebar ? {} : { onOpenRail: () => { setDrawerOpen(true) } })}
-          permissionControl={permissionControl} />
-        {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
-        {groupsView.status === 'error' && <ErrorBar t={t} onRetry={reload} />}
-        {notice !== '' && <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">{notice}</div>}
-        <ThreadBody t={t} dir={dir} self={effectiveSelf} group={live} messages={messages} all={all} editing={editing}
-          highlightedMessageId={highlightedMessageId} needsDm={needsDm}
-          onOpenConv={open} onReact={(id, emoji) => { void run('toggleReaction', { id, emoji }) }} onPin={togglePin}
-          onEdit={setEditing} onCancelEdit={() => { setEditing(undefined) }}
-          onSaveEdit={(id, text) => { void run('editMessage', { id, text }).then((outcome) => { if (outcome.ok) setEditing(undefined) }) }}
-          onDelete={(id) => { setDialog({ kind: 'delete', id }) }} onRestore={(id) => { void run('restoreMessage', { id }) }}
-          onThread={openThread}
-          onStopHandoff={(threadId) => { void run('stopHandoff', { id: live.id, threadId }) }}
-          onOpenWorkSession={onOpenWorkSession}
-          onActionPrompt={handleActionPrompt}
-          onOpenLocalFile={onOpenLocalFile}
-          onRespondCollabStep={({ waveId, stepId, verdict, note }) =>
-            run('respondCollabStep', {
-              waveId,
-              stepId,
-              verdict,
-              ...(note === undefined ? {} : { note }),
-            })} />
-        <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live}
-          draftPrompt={draftPrompt}
-          floatingControl={showScrollToLatest ? (
-            <div className={css.toBottomSlot} data-comms-to-bottom="">
-              <button
-                type="button"
-                className={css.toBottom}
-                aria-label={t('scrollToLatest')}
-                onClick={scrollToLatest}
-              >
-                <IconChevronDownOutlineRegular size={16} />
-              </button>
-            </div>
-          ) : undefined}
-          approvalBar={(
-            <ChannelApprovalBar
-              channelId={live.id}
-              memberIds={live.members}
-              agentNames={agentNames}
-              inboxItems={inboxItems}
-              act={act}
-              t={t}
-              cards={cards}
-            />
-          )}
-          floorBar={effectiveFloorQueue !== undefined ? (
-            <div className={css.floorBar} role="status" data-floor-bar>
-              <div className={css.floorBarText}>
-                {floorSpeakingName !== undefined && (
-                  <span>{t('floor.speaking', { agent: floorSpeakingName, pos: String(effectiveFloorQueue.position), total: String(effectiveFloorQueue.total) })}</span>
-                )}
-                {floorWaitingNames.length > 0 && (
-                  <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
-                )}
-              </div>
-              <button
-                type="button"
-                className={css.floorStopBtn}
-                onClick={() => { void run('stopChannelAgents', { conv: live.id }) }}
-              >
-                {t('floor.stopTurn')}
-              </button>
-            </div>
-          ) : undefined}
-          onSend={(conv, text, route) => run('sendMessage', { conv, text, ...(route === undefined ? {} : { route: [...route] }) })}
-          onInvite={person => run('inviteToGroup', { id: live.id, person })}
-          onStopAll={() => {
-            void run('stopChannelAgents', { conv: live.id })
-            for (const h of (live.handoffs ?? []).filter(item => item.state === 'open' || item.state === 'working')) {
-              void run('stopHandoff', { id: live.id, threadId: h.threadId })
-            }
-          }} />
-      </section>
-      {details && (
-        <kit.OverlayPanel open onClose={() => { setDetails(false) }} dockKey="messages.details" defaultDocked={false} width={width} label={t('details')}>
-          <div className={css.panel} style={{ width: '100%' }}>
-            <div className={css.rz} role="separator" aria-orientation="vertical" aria-label={t('resizeDetails')} tabIndex={0}
-              onPointerDown={dragStart}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowLeft') { event.preventDefault(); setWidth(Math.min(DETAILS_MAX, width + 16)) }
-                if (event.key === 'ArrowRight') { event.preventDefault(); setWidth(Math.max(DETAILS_MIN, width - 16)) }
-              }} />
-            <Details t={t} dir={dir} self={effectiveSelf} group={live} pins={pins} onClose={() => { setDetails(false) }}
-              onEditOutcome={() => { setDialog({ kind: 'settings' }) }} onInvite={() => { setDialog({ kind: 'invite' }) }}
-              onMakeLead={(id) => { setDialog({ kind: 'lead', initial: id }) }} onRemove={(who) => { setDialog({ kind: 'remove', who }) }}
-              onUnpin={togglePin} onLeave={() => { setDialog({ kind: 'leave' }) }} />
-            {dialog?.kind === 'invite' && (
-              <AddMember t={t} dir={dir} group={live} note={notice} onClose={close}
-                onInvite={(person) => { void run('inviteToGroup', { id: live.id, person }).then(doneThen) }} />
+    <AttachmentReader.Provider value={readAttachment}>
+      <div className={css.ms} ref={root}>
+        {!railEmbeddedInSidebar && drawerOpen && <div className={css.railScrim} onClick={() => { setDrawerOpen(false) }} aria-hidden="true" />}
+        {rail}
+        <div className={css.main}>
+          <ThreadHeader t={t} dir={dir} self={effectiveSelf} group={live} detailsOpen={details}
+            onDetails={() => { if (adding) close(); setDetails(!details) }}
+            pinned={pins.length} onPins={() => { setDetails(true) }}
+            onEscalate={sessionAgent === undefined ? undefined : () => { startSession(sessionAgent, live.name) }}
+            onSettings={!readOnlyHere && live.kind === 'group' && !live.readOnly ? () => { setDialog({ kind: 'settings' }) } : undefined}
+            {...(railEmbeddedInSidebar ? {} : { onOpenRail: () => { setDrawerOpen(true) } })} />
+          <div className={css.paneRow}>
+            <section className={css.thread} aria-label={liveName}>
+              {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
+              {notice !== '' && (
+                <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">
+                  <IconWarningTriangleOutlineRegular size={16} />
+                  <span className={css.grow}>{notice}</span>
+                </div>
+              )}
+              {createdTask !== undefined && (
+                <div className={`${css.notice} ${css.bar}`} role="status">
+                  <span className={css.grow}>{t('taskCreated')}</span>
+                  <Button size="xs" variant="ghost" onClick={() => {
+                    window.location.hash = `#/projects/task/${encodeURIComponent(createdTask)}`
+                    setCreatedTask(undefined)
+                  }}>{t('viewTask')}</Button>
+                  <Button size="xs" variant="ghost" onClick={() => { setCreatedTask(undefined) }}>{t('close')}</Button>
+                </div>
+              )}
+              <ThreadBody t={t} dir={dir} self={effectiveSelf} group={live} messages={messages} all={all} editing={editing}
+                highlightedMessageId={highlightedMessageId} needing={needing} onOpenNeed={openNeed}
+                {...(live.kind === 'dm' && live.needs && live.attn !== undefined
+                  ? { directNeed: { agent: live.attn, title: needTitles.get(live.attn) } }
+                  : {})}
+                viewer={readOnlyHere}
+                onReact={(id, emoji) => { void run('toggleReaction', { id, emoji }) }} onPin={togglePin}
+                onQuote={quote} onEdit={setEditing}
+                onForward={readOnlyHere ? undefined : (message) => { setDialog({ kind: 'forward', id: message.id }) }}
+                onTask={readOnlyHere || live.readOnly ? undefined : (message) => { setDialog({ kind: 'task', id: message.id }) }}
+                onStartSession={sessionAgent === undefined ? undefined : (message) => {
+                  // An agent's message goes to its author.
+                  const agent = dir.person(message.from)?.kind === 'agent' ? message.from : sessionAgent
+                  startSession(agent, message.text.replace(/\n[\s\S]*/, '').slice(0, 80))
+                }} onCancelEdit={() => { setEditing(undefined) }}
+                onSaveEdit={(id, text) => { void run('editMessage', { id, text }).then((outcome) => { if (outcome.ok) setEditing(undefined) }) }}
+                onDelete={(id) => { setDialog({ kind: 'delete', id }) }} onRestore={(id) => { void run('restoreMessage', { id }) }}
+                onThread={openThread}
+                {...(readOnlyHere ? {} : {
+                  onStopHandoff: (threadId: string) => { void run('stopHandoff', { id: live.id, threadId }) },
+                  onAllowHandoffs: (threadId: string) => { void run('allowHandoffs', { id: live.id, threadId }) },
+                })}
+                onOpenWorkSession={onOpenWorkSession}
+                onActionPrompt={handleActionPrompt}
+                onOpenLocalFile={onOpenLocalFile}
+                onRespondCollabStep={readOnlyHere ? undefined : ({ waveId, stepId, verdict, note }) =>
+                  run('respondCollabStep', {
+                    waveId,
+                    stepId,
+                    verdict,
+                    ...(note === undefined ? {} : { note }),
+                  })} />
+              {(offline || groupsView.status === 'error' || messagesView.status === 'error') && (
+                <ErrorBar t={t} name={liveName} onRetry={reload} />
+              )}
+              {left ? (
+                <div className={`${css.notice} ${css.bar}`} role="status">
+                  <span className={css.grow}>{t('youLeftGroup')}</span>
+                  <Button size="xs" variant="ghost" onClick={() => {
+                    const next = defaultConversation(listed, lastByConv)
+                    if (next !== undefined) { open(next.id); return }
+                    railState?.setSelectedChannelId('')
+                    setLocalSel('')
+                    window.location.hash = '#/messages'
+                  }}>{t('close')}</Button>
+                </div>
+              ) : (
+                <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live} offline={offline}
+                  viewer={readOnlyHere}
+                  draftPrompt={draftPrompt?.conv === live.id ? draftPrompt : null} onDraftInserted={consumeDraftPrompt}
+                  sessions={workSessions.filter(session => session.status !== 'closed')}
+                  workspaceFiles={workspaceFiles.filter(file => file.kind !== 'folder' && file.trashed !== true)}
+                  floatingControl={showScrollToLatest ? (
+                    <div className={css.toBottomSlot} data-comms-to-bottom="">
+                      <Button size="sm" variant="secondary" className={css.toBottom} aria-label={t('scrollToLatest')}
+                        onClick={scrollToLatest} icon={<IconChevronDownOutlineRegular size={16} />} />
+                    </div>
+                  ) : undefined}
+                  approvalBar={(
+                    viewer ? null : <ChannelApprovalBar
+                      channelId={live.id}
+                      memberIds={live.members}
+                      agentNames={agentNames}
+                      inboxItems={inboxItems}
+                      act={act}
+                      t={t}
+                      cards={cards}
+                    />
+                  )}
+                  floorBar={effectiveFloorQueue !== undefined ? (
+                    <div className={css.floorBar} role="status" data-floor-bar>
+                      <div className={css.floorBarText}>
+                        {floorSpeakingName !== undefined && (
+                          <span>{t('floor.speaking', { agent: floorSpeakingName, pos: String(effectiveFloorQueue.position), total: String(effectiveFloorQueue.total) })}</span>
+                        )}
+                        {floorWaitingNames.length > 0 && (
+                          <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
+                        )}
+                      </div>
+                      {!viewer && (
+                        <Button size="xs" variant="ghost"
+                          onClick={() => { void run('stopChannelAgents', { conv: live.id }) }}
+                        >
+                          {t('floor.stopTurn')}
+                        </Button>
+                      )}
+                    </div>
+                  ) : undefined}
+                  onSend={(conv, text, route, files) => run('sendMessage', {
+                    conv, text,
+                    ...(route === undefined ? {} : { route: [...route] }),
+                    ...(files === undefined ? {} : { files: files.map(file => ({ ...file })) }),
+                  })}
+                  onInvite={person => run('inviteToGroup', { id: live.id, person })}
+                  onStopAll={() => {
+                    void run('stopChannelAgents', { conv: live.id })
+                    for (const h of openHandoffs) {
+                      void run('stopHandoff', { id: live.id, threadId: h.threadId })
+                    }
+                  }} />
+              )}
+            </section>
+            {details && threadOf === undefined && (
+              <kit.OverlayPanel open onClose={() => { if (adding) close(); setDetails(false) }} dockKey="messages.details" width={width} label={t('details')} className={css.detOverlay}>
+                <div className={css.panel} style={{ width: '100%' }}>
+                  {grip(t('resizeDetails'))}
+                  <Details t={t} dir={dir} self={effectiveSelf} group={live} pins={pins} hidden={adding} viewer={readOnlyHere}
+                    waiting={needing} loadActivity={loadActivity}
+                    onClose={() => { setDetails(false) }}
+                    onEditOutcome={() => { setDialog({ kind: 'settings' }) }} onInvite={() => { setDialog({ kind: 'invite' }) }}
+                    onMakeLead={(id) => { setDialog({ kind: 'lead', initial: id }) }} onRemove={(who) => { setDialog({ kind: 'remove', who }) }}
+                    onUnpin={togglePin} onLeave={() => { setDialog({ kind: 'leave' }) }}
+                    onSearch={() => { setDialog({ kind: 'search' }) }}
+                    onMute={(muted) => { void run('setGroupPreference', { id: live.id, muted }) }}
+                    onHide={(hidden) => { void run('setGroupPreference', { id: live.id, hidden }) }}
+                    sessions={workSessions.filter(session => session.status !== 'closed' && live.members.includes(session.agent))}
+                    onOpenSession={onOpenWorkSession} permissionControl={permissionControl}
+                    onConfigureSources={onConfigureSources} />
+                  {adding && (
+                    <AddMember t={t} dir={dir} group={live} note={notice} onClose={backToGroup}
+                      onInvite={(person) => {
+                        void run('inviteToGroup', { id: live.id, person }).then((outcome) => { if (outcome.ok) backToGroup() })
+                      }} />
+                  )}
+                </div>
+              </kit.OverlayPanel>
+            )}
+            {sheetNode}
+            {threadOf !== undefined && (
+              <kit.OverlayPanel open onClose={closeThread} dockKey="messages.details" width={width} label={t('resizeThread')} className={css.detOverlay}>
+                <div className={css.panel}>
+                  {grip(t('resizeThread'))}
+                  <ThreadPanel key={threadOf} t={t} dir={dir} parent={threadParent} replies={repliesOf(all, threadOf)} onClose={closeThread}
+                    locked={viewer ? t('viewerCannotSend') : undefined}
+                    onReply={(text) => { void run('replyMessage', { id: threadOf, text }) }} />
+                </div>
+              </kit.OverlayPanel>
             )}
           </div>
-        </kit.OverlayPanel>
-      )}
-      {sheetNode}
-      {threadOf !== undefined && (
-        <ThreadPanel t={t} dir={dir} parent={threadParent} replies={repliesOf(all, threadOf)} onClose={closeThread}
-          onReply={(text) => { void run('replyMessage', { id: threadOf, text }) }} />
-      )}
-      {dialog?.kind === 'delete' && (
-        <DeleteDialog t={t} who={target === undefined ? t('this') : dir.name(target.from)} replyCount={repliesOf(all, dialog.id).length}
-          pinned={target?.pinnedBy !== undefined} onClose={close}
-          onConfirm={() => { void run('deleteMessage', { id: dialog.id }).then(doneThen) }} />
-      )}
-      {dialog?.kind === 'lead' && (
-        <LeadDialog t={t} dir={dir} group={live} initial={dialog.initial} onClose={close}
-          onApply={(lead) => { void run('setGroupLead', { id: live.id, lead }).then(doneThen) }} />
-      )}
-      {dialog?.kind === 'remove' && (
-        <RemoveDialog t={t} dir={dir} group={live} who={dialog.who} onClose={close}
-          onConfirm={() => { void run('leaveGroup', { id: live.id, person: dialog.who }).then(doneThen) }} />
-      )}
-      {dialog?.kind === 'leave' && (
-        <LeaveDialog t={t} group={live} onClose={close} onConfirm={() => { void run('leaveGroup', { id: live.id }).then(doneThen) }} />
-      )}
-      {dialog?.kind === 'deleteGroup' && (
-        <DeleteGroupDialog t={t} group={live} onClose={close}
-          onConfirm={() => { void run('deleteGroup', { id: live.id }).then(doneThen) }} />
-      )}
-      {dialog?.kind === 'settings' && (
-        <GroupSettings t={t} dir={dir} self={effectiveSelf} group={live} onClose={close} onSave={changes}
-          takenNames={groups.filter(group => group.kind === 'group' && group.id !== live.id).map(group => group.name.trim().toLowerCase())}
-          onLeave={() => { setDialog({ kind: 'leave' }) }} onDelete={() => { setDialog({ kind: 'deleteGroup' }) }} />
-      )}
-    </div>
+        </div>
+        {dialog?.kind === 'delete' && (
+          <DeleteDialog t={t} who={target === undefined ? t('this') : dir.name(target.from)} replyCount={repliesOf(all, dialog.id).length}
+            pinned={target?.pinnedBy !== undefined} onClose={close}
+            onConfirm={() => { void run('deleteMessage', { id: dialog.id }).then(doneThen) }} />
+        )}
+        {dialog?.kind === 'lead' && (
+          <LeadDialog t={t} dir={dir} group={live} initial={dialog.initial} onClose={close}
+            onApply={(lead) => { void run('setGroupLead', { id: live.id, lead }).then(doneThen) }} />
+        )}
+        {dialog?.kind === 'remove' && (
+          <RemoveDialog t={t} dir={dir} group={live} who={dialog.who} onClose={close}
+            busy={workSessions.filter(session => session.status !== 'closed' && session.agent === dialog.who).length}
+            onConfirm={() => { removeMember(dialog.who) }} />
+        )}
+        {dialog?.kind === 'forward' && (
+          <ForwardDialog t={t} onClose={close}
+            targets={SECTIONS.flatMap(section => inSection(listed, section, lastByConv))
+              .filter(group => group.id !== live.id && !group.readOnly && !group.trashed)
+              .map((group) => {
+                const other = dmPeer(group, effectiveSelf)
+                return {
+                  id: group.id,
+                  name: other === undefined ? group.name : dir.name(other),
+                  face: <ConvFace group={group} dir={dir} self={effectiveSelf} />,
+                }
+              })}
+            onForward={(targets) => { void run('forwardMessage', { id: dialog.id, targets: [...targets] }).then(doneThen) }} />
+        )}
+        {dialog?.kind === 'task' && (
+          <TaskDialog t={t} projects={projects} text={all.find(message => message.id === dialog.id)?.text ?? ''} onClose={close}
+            onCreate={(task) => {
+              void run('createTask', { ...task, originChannelId: live.id, originMessageId: dialog.id }).then((outcome) => {
+                if (outcome.ok && typeof outcome.value === 'string') setCreatedTask(outcome.value)
+                doneThen(outcome)
+              })
+            }} />
+        )}
+        {dialog?.kind === 'leave' && (
+          <LeaveDialog t={t} group={live} onClose={close} onConfirm={leave} />
+        )}
+        {removed !== undefined && (
+          <Toast text={t('removedFromGroup')} tone="success" onDone={() => { setRemoved(undefined) }}
+            actions={[{
+              label: t('undo'),
+              onClick: () => {
+                setRemoved(undefined)
+                void removed.undo().then((outcome) => { if (!outcome.ok) setNotice(failureText(t, outcome)) })
+              },
+            }]} />
+        )}
+        {dialog?.kind === 'settings' && live.kind === 'group' && (
+          <GroupSettings t={t} dir={dir} self={effectiveSelf} group={live} onClose={close} onSave={changes} loadActivity={loadActivity}
+            takenNames={groups.filter(group => group.kind === 'group' && group.id !== live.id).map(group => group.name.trim().toLowerCase())}
+            onLeave={leave} onDelete={deleteGroup} />
+        )}
+      </div>
+    </AttachmentReader.Provider>
   )
 }

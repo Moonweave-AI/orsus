@@ -9,6 +9,12 @@ import type { BlockEntity, MilestoneEntity, ProjectEntity, TaskEntity } from '..
 export const t = makeTranslate(en)
 export const TODAY = 20_801
 
+/** An instant at midday, local time, of a stored day, so that every zone reads the same calendar date. */
+export const middayOf = (day: number): number => {
+  const date = new Date(day * 86_400_000)
+  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 12).getTime()
+}
+
 const id = (value: string): never => value as never
 
 export const project = (patch: Partial<ProjectEntity> = {}): ProjectEntity => ({
@@ -45,5 +51,5 @@ export function stateOf(kinds: Kinds): WorkspaceState {
 /** Container props over fixed kinds; `act` is a mock the test scripts. */
 export function containerProps(kinds: Kinds): ContainerProps & { load: Mock; act: Mock; activity: Mock; undo: Mock; refetch: Mock } {
   const state = stateOf(kinds)
-  return { useSnapshot: ((select: (value: WorkspaceState) => unknown) => select(state)) as never, load: vi.fn(), act: vi.fn(), activity: vi.fn(), undo: vi.fn(), refetch: vi.fn(), t, locale: 'en', now: () => TODAY * 86_400_000 }
+  return { useSnapshot: ((select: (value: WorkspaceState) => unknown) => select(state)) as never, load: vi.fn(), act: vi.fn(), activity: vi.fn<ContainerProps['activity']>(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(), refetch: vi.fn(), t, locale: 'en', now: () => middayOf(TODAY) }
 }

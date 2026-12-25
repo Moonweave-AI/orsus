@@ -56,6 +56,9 @@ The plugin needs `storageDomain`, `duties`, `humanInbox`, and `spaceRegistry`. E
 | `loopWindowSeconds` | 60 | Seconds in the window that bounds how often one rule fires for one record. |
 | `maxFiresPerRecordInWindow` | 5 | Most times one rule starts for one record in that window; later events are recorded as `skipped`. |
 | `scheduleTickSeconds` | 60 | Seconds between checks for `schedule` rules. |
+| `agentWaitMinutes` | 60 | Minutes a request to an agent waits while the agent already works on as much as it may. The run stays open and other rules go on. `0` ends the run at once as not taken. |
+| `agentRetrySeconds` | 20 | Seconds between two attempts to hand over a waiting request. |
+| `scheduleTimeZone` | `''` (Host system zone) | IANA zone stored with a `schedule` rule whose creator names none. |
 | `dueScanMinutes` | 15 | Minutes between scans for due records. |
 | `maxDueRecordsPerScan` | 500 | Most due records examined for one rule in one scan. |
 | `externalTimeoutSeconds` | 30 | Seconds an external executor may run before its call is aborted. |
@@ -65,6 +68,7 @@ The plugin needs `storageDomain`, `duties`, `humanInbox`, and `spaceRegistry`. E
 | `httpTimeoutSeconds` | 30 | Seconds before an `http` action is aborted. |
 | `httpMaxBodyBytes` | 1000000 | Largest `http` request or response body, in bytes. |
 | `httpCredentialRef` | empty | Credential reference sent as a bearer token. Empty sends no credential. |
+| `webhookSecrets` | `[]` | `space` and `secret` pairs, secrets of at least 16 characters. A webhook or OneBot request needs one, in `X-Orsus-Webhook-Secret` or as a Bearer token, and reaches only that Space's rules. Members create the secret of their Space on the Automations page (`webhookSecret`); it is kept in `ctx.credentials` and shown once, and only a Space owner or admin replaces it. A OneBot client may sign the body with it instead (`X-Signature`). A request with none of these gets 401. |
 
 ### Using the service
 
@@ -78,10 +82,13 @@ Pass the logged `AutomationProposalId` to `create` to record approval in the sam
 | `get` / `list` | Read one rule or the rules of a scope page, including adapted Space automations. |
 | `ingest(event, only?, authorize?)` | Dispatch an `AutomationEvent` to every matching enabled rule and return the runs it produced. `only` limits the rules considered, and `authorize` is called with each matching rule id inside that rule's queue; a false result skips the rule. Repeating an event id for a rule starts no second run. |
 | `test(id, event)` | Report whether a sample event matches, whether the conditions pass, which actions would run, and whether any would wait for approval. It writes, delivers, and sends nothing. |
-| `runs({ ruleId, limit })` / `onRun` | Read run history, newest first, or observe stored run changes. |
-| `registerExecutor(kind, executor)` | Register the provider of one external action kind. The plugin registers `a2a-call`, `mcp-call`, and `http`. One executor per kind. Returns the disposer. |
+| `runs({ ruleId?, since?, until?, status?, limit?, cursor? })` / `onRun` | Read run history, newest first, or observe stored run changes. `runCursor(run)` gives the cursor after a run. |
+| `stats(id)` | A rule's last run and its number of runs in the last 30 days, counted also after old runs are pruned. |
+| `registerExecutor(kind, executor)` | Register the provider of one external action kind. The plugin registers `a2a-call`, `mcp-call`, and `http`. Executors can report a missing Cordis service with `missingService()`. One executor per kind. Returns the disposer. |
 
-The package forwards Space changes itself: `space/record-event` becomes `record.created`, `record.status.changed`, `record.property.changed`, `comment.created`, or `record.button`, and `space/comment-mentioned` becomes `mention`. Owners of other event sources call `ingest` with `chat.message`, `form.submitted`, or `webhook` events. No shipped package sends `signal` events. A stored `signal` trigger stays readable, and the engine still matches an event that an `ingest` caller supplies; the Web editor does not create one.
+The package forwards Space changes itself: `space/record-event` becomes `record.created`, `record.status.changed`, `record.property.changed`, `comment.created`, or `record.button`, and `space/comment-mentioned` becomes `mention`. `space/group-message` becomes `chat.message` for the rules whose authorizer is in that group; messages of agents and direct messages are never announced. Owners of records outside Space pages attach them with `attachRecords` and call `ingest`: `workspace-work` does so for tasks, which gives them `record.created`, `record.status.changed`, and `record.due`. `set-property`, `move`, and `assign` change pages only; for such a record their receipt is `skipped`. The HTTP routes produce `webhook` events and, for OneBot, `chat.message`. No shipped package sends `signal` events. A stored `signal` trigger stays readable, and the engine still matches an event that an `ingest` caller supplies; the Web editor does not create one.
+
+When `ctx.tools` is mounted, an agent window has `automation_create`, `automation_list`, and `automation_update`. A rule an agent makes belongs to the member who steers the Session and records its `origin` (Session, and resident when there is one); `list(scopePage, { sessionId, agentId })` reads by that window. A rule that acts only inside Orsus starts at once. A rule with an outside action is stored switched off until a member turns it on with `approveExternal`, and an agent's change to it switches it off and drops the approval. `dryRun(rule, editor, event?)` says what each action of an unstored rule would do; app calls are prepared and never made.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -103,6 +110,7 @@ A rule holds `scopePage`, `authorizer`, `name`, `trigger`, `conditions`, `action
 | `signal` | optional `entity` | `entity` |
 | `webhook` | `hook` | `hook` |
 | `schedule` | `everyMinutes` | `rule` |
+| `integration` | `connection`, `trigger` | `connection`, `trigger`, `title`, `subject`, `url`, `actor`, and the fields of the change |
 
 ### Conditions
 
@@ -119,15 +127,20 @@ Actions run in order and stop at the first `failed` or `denied` action; later ac
 | `notify` | An inbox `reminder` item addressed to the listed humans, sent in the authorizer's name. |
 | `ask-resident` | A `TriggerEvent` of kind `automation` targets the resident through `ctx.duties.deliver`. The event carries `limits` with `autonomyCap` and `budgetCap`. Duty admission drops a budget cap of zero, and `ctx.autonomy` allows no further action once a positive cap is spent, and installs the autonomy ceiling through `ctx.autonomy` before follow-up. The event keeps its trust, and record and event text is framed as data. |
 | `mcp-call`, `http`, `a2a-call` | See below. |
+| `app-call` | Calls `operation` of a connected app through `ctx.integrations`, as the authorizer, under the rules of the connection. `{{event.<field>}}` in `input` is replaced once by the event value and never evaluated. |
 
 Before each action, the engine checks the current rule revision, the record’s ancestry within the rule scope, and the authorizer’s current read access to the source and write access to the scope. Data actions also check write access to their destination, and Space checks access again inside its write queues. A denied action stops the remaining actions in the run. A property change that Space holds for a human preview fails; automation cannot confirm it.
 
 ### External actions
 
-An external action runs only after `ctx.autonomy` allows it for the rule authorizer. The action class is `external-send`. Allowance 0 denies the action, including one with a stored digest. A higher allowance still needs a stored digest from `approveExternal: true` or a fresh inbox approval. Without that approval the engine posts an inbox `approval` item to the authorizer and the receipt is `pending-approval`; the run stays open. The current owners of the rule page's Space also receive the item, so one of them can reject it when the authorizer cannot; the Inbox lets only the authorizer approve it. The engine stores the request and its waiting receipt before the item exists. Rejection or expiry marks the receipt `denied`. A one-time approval applies to the run’s rule revision, and dispatch checks the current rule, authorizer, and page access again. Before the executor runs, the engine stores an execution claim. If the completion commit fails, recovery records the remote outcome as uncertain and does not send the action again unless the executor sets `idempotent`, in which case it retries with the same `idempotencyKey`. Each call receives the rule id, the run id, the authorizer, the key, and an `AbortSignal`. The engine starts no call after shutdown begins, and `close()` waits for every started executor to settle, including one that already timed out. A timeout or abort records that the remote outcome is uncertain. An `a2a-call` passes the action's resident as `actor` and the signal into `ctx.a2aPeers.sendMessage`. An `http` action accepts only `http` and `https` URLs without embedded credentials, and only a hostname on `httpAllowedHosts`. An `mcp-call` uses the public tool name `mcp__<server>__<tool>`.
+Creating a rule with `a2a-call`, enabling it, changing its actions, or saving it while enabled requires `ctx.a2aPeers.sendMessage`. The same applies to `mcp-call` and `ctx.tools.execute`. Switching a rule off, and renaming a rule that stays off, needs neither. If a required service is unavailable, the save rejects with `AutomationServiceUnavailable` (`code: 'service-unavailable'`) and leaves the stored rules and revisions intact. A stored action with a missing service records a failed receipt naming the service when it would run. Restore the service or replace the action to enable the rule.
+
+An external action runs only after `ctx.autonomy` allows it for the rule authorizer. The action class is `external-send`. A resident's allowance comes from its charter; a person has no charter, so only the class policy bounds the rules they authorize. Allowance 0 denies the action, including one with a stored digest. A higher allowance still needs a stored digest from `approveExternal: true` or a fresh inbox approval. Without that approval the engine posts an inbox `approval` item to the authorizer and the receipt is `pending-approval`; the run stays open. The current owners of the rule page's Space also receive the item, so one of them can reject it when the authorizer cannot; the Inbox lets only the authorizer approve it. The engine stores the request and its waiting receipt before the item exists. Rejection or expiry marks the receipt `denied`. A one-time approval applies to the run’s rule revision, and dispatch checks the current rule, authorizer, and page access again. Before the executor runs, the engine stores an execution claim. If the completion commit fails, recovery records the remote outcome as uncertain and does not send the action again unless the executor sets `idempotent`, in which case it retries with the same `idempotencyKey`. Each call receives the rule id, the run id, the authorizer, the key, and an `AbortSignal`. The engine starts no call after shutdown begins, and `close()` waits for every started executor to settle, including one that already timed out. A timeout or abort records that the remote outcome is uncertain. An `a2a-call` passes the action's resident as `actor` and the signal into `ctx.a2aPeers.sendMessage`. An `http` action accepts only `http` and `https` URLs without embedded credentials, and only a hostname on `httpAllowedHosts`. An `mcp-call` uses the public tool name `mcp__<server>__<tool>`.
 
 
-The engine reads the inbox decision again after indexing the approval, so a decision made while the original run is still saving receipts is processed without restarting.
+The engine reads the inbox decision again after indexing the approval, so a decision made while the original run is still saving receipts is processed without restarting. An approved action whose MCP server, A2A peer, or connected app is not available yet, as in the first moments after a start, waits until it is, or until the request expires.
+
+An `app-call` does not use the autonomy gate. The connection decides for each call: a blocked operation is denied, an allowed one runs, and an operation that asks needs either the approval a member gave when saving the rule, bound to the connection, the operation, and the unfilled input, or an Inbox approval that shows the exact content. Changing the trigger, conditions, or actions drops the saved approval. A change made by the connection's own account starts no rule, and an enabled rule keeps its connection watched. Without `ctx.integrations` such a rule cannot be saved, and a stored one reports `unavailable`.
 
 `approvalAuthority(itemId)` returns the current authorizer and scope page behind a pending external-action approval, so a decision surface can recheck them.
 
@@ -137,17 +150,17 @@ Space property automations and button triggers appear in `list` and `get` as rea
 
 ### Runs
 
-Each dispatch stores one `automation_run` before any action starts, with receipts per action. A run left `running` by a restart is repaired from its stored receipts on the next start: with none it is `failed`, and a request whose item was never posted becomes a failed receipt. Its actions are not repeated. A separate approval that is still waiting can be settled independently. Outcomes are `succeeded`, `partial`, `failed`, `denied`, `skipped` (loop guard or the `skip` overlap policy), `cancelled` (the `cancel` overlap policy), and `pending-approval`. Each receipt records `durationMs`, and an `ask-resident` receipt records the `sessionId` it started. An `ask-resident` action that admission drops or defers is a receipt status, and the run can still succeed. A loop guard limits how often one rule starts for one record in `loopWindowSeconds`. Records created by that rule's `create-record` action share the source record's budget, which stops a cascade of new pages.
+Each dispatch stores one `automation_run` before any action starts, with receipts per action. A run left `running` by a restart is repaired from its stored receipts on the next start: with none it is `failed`, and a request whose item was never posted becomes a failed receipt. Its actions are not repeated. A separate approval that is still waiting can be settled independently. Outcomes are `succeeded`, `partial`, `failed`, `denied`, `skipped` (loop guard or the `skip` overlap policy), `cancelled` (the `cancel` overlap policy), and `pending-approval`. Each receipt records `durationMs`, and an `ask-resident` receipt records the `sessionId` it started. An `ask-resident` action that admission defers keeps the run successful, because the resident takes it later. One that admission drops counts as failed: the run is `failed`, or `partial` when another action progressed, and the authorizer receives the failure alert. A loop guard limits how often one rule starts for one record in `loopWindowSeconds`. Records created by that rule's `create-record` action share the source record's budget, which stops a cascade of new pages.
 
 ### Timers
 
-`schedule` rules take one timing: `everyMinutes` (aligned to the epoch), `weekly` (weekdays and a minute of the day at `utcOffsetMinutes`), or a five-field `cron` expression at `utcOffsetMinutes`. The pure `nextFire`, `nextFires`, and `firesBetween` functions compute fire times and are exported from `/types` so an editor previews the same times the engine uses. The engine checks every `scheduleTickSeconds` and fires each slot once; slots missed while the Host was down are not replayed.
+`schedule` rules take one timing: `everyMinutes` (aligned to the epoch), `weekly` (weekdays and a minute of the day at `utcOffsetMinutes`), or a five-field `cron` expression at `utcOffsetMinutes`. A caller may leave `utcOffsetMinutes` out; with no `timeZone` either, the rule is stored in the zone of the rule it replaces, else in `scheduleTimeZone`. A stated `0` is UTC. `weekly` and `cron` may also name an IANA `timeZone`, which then replaces the offset and follows daylight saving: a local time the change repeats fires once and one it skips does not fire that day. The pure `nextFire`, `nextFires`, and `firesBetween` functions compute fire times and are exported from `/types` so an editor previews the same times the engine uses. The engine checks every `scheduleTickSeconds` and fires each slot once; slots missed while the Host was down are not replayed.
 
 `overlap` decides what a new run does while an earlier run of the same rule is still open (running or waiting for approval): `allow` runs both, `skip` records a `skipped` run, `queue` (the default) waits behind the earlier run in the scope's queue, and `cancel` ends the earlier run as `cancelled`, expiring its pending approvals, then runs. `previewRunNow(id)` and `runNow(id, editor, confirmedRevision)` start one run by hand for the authorizer without matching the trigger or conditions; the same authorization, overlap policy, receipts, and approvals apply, and the run records `manualBy`. `ownerAgentRule` and `recurringTaskRule` build the standard rules for an owner agent (`ask-resident` with `autonomyCap`) and a recurring task (`create-record`); `creatingRun(pageId)` finds the run that created a record. When `ctx.humanInbox` is present, `schedule/reminder-delivered` events from `@moonweaveai/orsus-schedule` post a `reminder` inbox item to each reminder participant. `record.due` rules scan the scope page's records every `dueScanMinutes` and fire once per record, due time, and lead.
 
 ### Storage
 
-The `automation_rule` domain holds `rules` at version 1. The `automation_run` domain holds `runs` and `pending_external`, keyed by inbox item id, at version 2. Opening a version 1 store runs an explicit migration that keeps its rows. A pending row may carry the event trust, the page id, and an execution claim.
+The `automation_rule` domain holds `rules` and one `rule_stats` row per rule at version 3. The `automation_run` domain holds `runs` and `pending_external`, keyed by inbox item id, at version 3. Opening a version 1 or 2 store runs explicit migrations, one version at a time, that keep its rows. A pending row may carry the event trust, the page id, and an execution claim.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -178,11 +191,12 @@ The trigger text is appended as a new user message and does not change an alread
 <a id="known-limitations-and-deferred-work"></a>
 
 - An `ask-resident` action whose ceiling cannot be installed, because `ctx.autonomy` is absent, is dropped. A positive `budgetCap` counts the tokens the resident's assistant messages report after the ceiling is installed; once spent, `ctx.autonomy` allows no further action, but a model response already in progress still completes.
-- No shipped package provides `ctx.a2aPeers`, so `a2a-call` fails unless a deployment supplies it. `mcp-call` fails when `ctx.tools` has no `execute`. `http` fails closed when the credential reference is set and the secret cannot be resolved.
+- Deployments must provide `ctx.a2aPeers` to use `a2a-call`. No shipped profile provides it. The Web editor offers agent, notification, HTTP, and MCP actions. `http` fails closed when the credential reference is set and the secret cannot be resolved.
 - Space property automations and buttons are listed but cannot be edited through this service.
 - A `notify` action sends an inbox reminder, not a Space page notice.
 - Text templating of action values is not supported; `set-property` and `notify` use the stored text as written.
-- Events for `chat.message`, `form.submitted`, and `webhook` need their owners to call `ingest`.
+- No shipped package sends `form.submitted` events; their owner calls `ingest`.
+- Data actions change Space pages only. A rule that a task starts can ask an agent, notify, or call outside, but cannot set a property of the task.
 
 ### Dev Note
 

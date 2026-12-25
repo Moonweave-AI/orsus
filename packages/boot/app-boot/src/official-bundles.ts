@@ -1,4 +1,4 @@
-/** Official bundles offered without installing their provider runtimes in the DSH distribution. */
+/** Official bundles offered without installing their provider runtimes in the Orsus distribution. */
 
 import type { PluginLocalizedMeta } from '@moonweaveai/orsus-package-manifest'
 

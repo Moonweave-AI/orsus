@@ -11,7 +11,9 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandTurnProcesses, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
+import {
+  expandTurnProcesses, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME, expandSidebarGroup,
+} from './support.ts'
 
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/acp/cancel-tool-calls/session.v3.jsonl', import.meta.url))
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/bash-abort-row', import.meta.url))
@@ -38,10 +40,10 @@ describe.skipIf(MODE === 'record')('web e2e: cancelled Bash row disclosure', () 
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
 
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     await expandTurnProcesses(page)
@@ -57,6 +59,9 @@ describe.skipIf(MODE === 'record')('web e2e: cancelled Bash row disclosure', () 
     onTestFailed(() => saveFailureShot(page, 'web-e2e-bash-abort-row'))
     const row = page.locator('[data-sample="bash"]').first()
     const call = row.locator('xpath=..')
+    // A failed command opens by itself; the reader's toggle then closes and reopens it.
+    await expect.poll(() => row.getAttribute('aria-expanded')).toBe('true')
+    await row.click()
     await expect.poll(() => row.getAttribute('aria-expanded')).toBe('false')
     await expect.poll(() => call.getByText('Error: tool call aborted', { exact: true }).count()).toBe(1)
     await row.click()

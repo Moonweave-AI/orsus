@@ -26,7 +26,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.mcpController` — `McpController`
 
-Host service backing the generated `ctx.remote.mcp` namespace. Every method needs the owner session: a stdio server starts a command and OAuth tokens belong to the Host's credential store. No method returns a token, a header value or an environment value; a draft configuration is parsed here and handed to the MCP client plugin, which validates it against its own schema.
+Host service backing the generated `ctx.remote.mcp` namespace. Every method needs the owner session: a stdio server starts a command and OAuth tokens belong to the Host's credential store. No method returns a token, a header value or an environment value, and a connection's last error is sent with its credentials hidden. A draft configuration is parsed here and handed to the MCP client plugin, which validates it against its own schema.
 
 ```ts cordis-catalog
 /**
@@ -128,6 +128,14 @@ Service over the `member_preferences` domain; every write is atomic and emits on
  * @returns the current view.
  */
 get(principalId: string): MemberPreferencesView
+
+/**
+ * Start members who have stored nothing from Host-wide appearance values. The first write of any preference stores
+ * them with the member's profile; {@link reset} still returns to the built-in appearance.
+ * @param read - reads the current Host-wide values; called on each read and first write.
+ * @returns the disposer that returns new members to the built-in appearance.
+ */
+registerStartingAppearance(read: () => AppearancePatch): () => void
 
 /**
  * Merge a patch into the member's profile.

@@ -57,7 +57,7 @@ afterEach(async () => {
 
 it('loads from cordis.yml and logs the native screenshot before the next model request', async () => {
   resetFixture()
-  root = await mkdtemp(join(tmpdir(), 'dsh-native-composition-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-native-composition-'))
   const configPath = join(root, 'cordis.yml')
   const modules = new Map<string, unknown>([
     ['@moonweaveai/orsus-llm', LlmRuntime],
@@ -73,7 +73,7 @@ it('loads from cordis.yml and logs the native screenshot before the next model r
   ])
   await writeFile(configPath, [...modules.keys()].flatMap(name => [
     `- name: '${name}'`,
-    ...name === '@moonweaveai/orsus-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(root)}`] : [],
+    ...name === '@moonweaveai/orsus-attachment-local' ? ['  config:', `    orsusHome: ${JSON.stringify(root)}`] : [],
   ]).join('\n') + '\n')
 
   const context = ctx = new Context()

@@ -8,8 +8,9 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { SessionProjectionSnapshot } from '@moonweaveai/orsus-api-session-controller/client'
 import {
   type ArchivedFilter,
-  deriveFlat, deriveGroups, deriveSearchResults, orderByRecency, owningGroupKey, owningParentFolder,
-  pinCurrentBlank, reconcileManualOrder, sessionMemberIds, visibleSessionIds, workspaceLabel, UNGROUPED_KEY,
+  deriveComputerGroup, deriveFlat, deriveGroups, deriveSearchResults, listedGroupKey, orderByRecency, owningGroupKey,
+  owningParentFolder, reconcileManualOrder, sessionMemberIds, visibleSessionIds, workspaceLabel,
+  COMPUTER_GROUP_KEY, UNGROUPED_KEY,
 } from '../src/client/tree.ts'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
 
@@ -73,25 +74,66 @@ describe('owningGroupKey', () => {
   })
 })
 
+describe('computer group', () => {
+  const computerUse = (place: string): SessionProjectionSnapshot => {
+    // The key's type is declared by the Environment view, which this package does not depend on.
+    const values: Record<string, unknown> = { computerUse: place }
+    return { values, state: 'ready', error: null }
+  }
+  const sessions: SessionListState = {
+    ...list(summary('typing', 10), summary('browsing', 30), summary('driving', 20)),
+    projectionsBySession: {
+      [sid('browsing')]: computerUse('tab'),
+      [sid('driving')]: computerUse('mine'),
+      [sid('typing')]: computerUse('printer'),
+    },
+  }
+  const workspaces = [workspace('alpha', ['typing', 'browsing'])]
+
+  it('lists Sessions that operate a computer last, newest first, outside their Workspace and Ungrouped', () => {
+    const groups = deriveGroups(sessions, workspaces, noRows, noAttention, view(['alpha', COMPUTER_GROUP_KEY]))
+    expect(groups.map(group => [group.key, group.sessions.map(node => [node.id, node.computer])])).toEqual([
+      ['alpha', [['typing', undefined]]],
+      [COMPUTER_GROUP_KEY, [['browsing', 'tab'], ['driving', 'mine']]],
+    ])
+    expect(listedGroupKey(sessions, workspaces, sid('browsing'))).toBe(COMPUTER_GROUP_KEY)
+    expect(listedGroupKey(sessions, workspaces, sid('typing'))).toBe('alpha')
+  })
+
+  it('lists the members of an expanded group and marks the one in the main view', () => {
+    const viewed = { ...summary('browsing', 30), retainedBy: { mainView: 1 } }
+    const state: SessionListState = { ...sessions, byId: { ...sessions.byId, [viewed.id]: viewed } }
+    const group = deriveComputerGroup(state, noRows, noAttention, true)
+    expect(group?.sessions.map(node => node.id)).toEqual(['browsing', 'driving'])
+    expect(group?.containsCurrent).toBe(true)
+  })
+
+  it('keeps them out of the flat rows and derives their group beside them', () => {
+    expect(deriveFlat(sessions, sessions.ids, noRows, noAttention).map(node => node.id)).toEqual(['typing'])
+    expect(deriveComputerGroup(sessions, noRows, noAttention, false)).toMatchObject({ sessionCount: 2, sessions: [] })
+    expect(deriveComputerGroup(list(summary('typing', 10)), noRows, noAttention, true)).toBeUndefined()
+  })
+})
+
 describe('Session ordering', () => {
-  it.each(['workspace', 'ungrouped', 'flat'] as const)('keeps the current New Session before pins in %s', (mode) => {
+  it.each(['workspace', 'ungrouped', 'flat'] as const)('lists no Session before its first message, shown or not, in %s', (mode) => {
     const sessions = withMain(list(
       summary('pin', 30),
       summary('ordinary', 20),
-      { ...summary('blank', 0), blank: true },
+      { ...summary('blank', 40), blank: true },
     ), sid('blank'))
-    const order = pinCurrentBlank(sessions.ids, sid('blank'))
+    const order = sessions.ids
     const state = rowState({ pinned: ['pin'] })
     const rows = mode === 'flat'
       ? deriveFlat(sessions, order, state, noAttention)
       : deriveGroups(
         sessions,
-        mode === 'workspace' ? [workspace('alpha', order)] : [],
+        mode === 'workspace' ? [workspace('alpha', [...order])] : [],
         state,
         noAttention,
         view([mode === 'workspace' ? 'alpha' : UNGROUPED_KEY], order),
       )[0]!.sessions
-    expect(rows.map(row => row.id)).toEqual([sid('blank'), sid('pin'), sid('ordinary')])
+    expect(rows.map(row => row.id)).toEqual([sid('pin'), sid('ordinary')])
   })
 
   it('orders known members by recency with a stable identity tie-break', () => {
@@ -207,13 +249,6 @@ describe('Session ordering', () => {
       .map(row => row.id)).toEqual(['archived'])
     expect(members).toEqual(['plain', 'archived'])
   })
-
-  it('pins only the selected blank without changing the base order', () => {
-    expect(pinCurrentBlank([sid('newer'), sid('blank'), sid('older')], sid('blank')))
-      .toEqual([sid('blank'), sid('newer'), sid('older')])
-    expect(pinCurrentBlank([sid('newer'), sid('older')], undefined))
-      .toEqual([sid('newer'), sid('older')])
-  })
 })
 
 describe('deriveGroups', () => {
@@ -240,16 +275,16 @@ describe('deriveGroups', () => {
       .toMatchObject({ pendingInteraction: 'plan-review', running: true })
   })
 
-  it.each(['approval', 'question'] as const)(
-    'projects the %s pending-interaction kind',
-    (kind) => {
+  it.each([['approval', 'approval'], ['question', 'question'], ['stored-approval', 'approval']] as const)(
+    'projects the %s pending-interaction kind as %s',
+    (kind, shown) => {
       const awaiting = summary(kind, 10)
       const attention: SessionStatusSnapshot = new Map([[
         awaiting.id,
         status({ key: `${kind}:1`, kind, sessionId: awaiting.id } as SessionPendingInteraction),
       ]])
 
-      expect(deriveFlat(list(awaiting), [awaiting.id], noRows, attention)[0]?.pendingInteraction).toBe(kind)
+      expect(deriveFlat(list(awaiting), [awaiting.id], noRows, attention)[0]?.pendingInteraction).toBe(shown)
     },
   )
 
@@ -276,24 +311,18 @@ describe('deriveGroups', () => {
     ])
   })
 
-  it('shows only the current blank session in its Workspace count and tree', () => {
-    const currentBlank = { ...summary('current-blank', 5), blank: true, retainedBy: { mainView: 1 } }
+  it('leaves Sessions without a first message out of the Workspace count and tree', () => {
+    const shownBlank = { ...summary('shown-blank', 5), blank: true, retainedBy: { mainView: 1 } }
     const staleBlank = { ...summary('stale-blank', 4), blank: true }
     const real = summary('shown', 3)
-    const sessions = list(real, currentBlank, staleBlank)
+    const sessions = list(real, shownBlank, staleBlank)
     const groups = deriveGroups(
-      sessions, [workspace('first', ['shown', 'current-blank', 'stale-blank'])],
+      sessions, [workspace('first', ['shown', 'shown-blank', 'stale-blank'])],
       noRows, noAttention, view(['first']),
     )
-    expect(groups[0]!.sessions.map(session => session.id)).toEqual([currentBlank.id, real.id])
-    const blankNode = groups[0]!.sessions.find(session => session.id === currentBlank.id)!
-    // The stored placeholder title stays canonical; the renderer swaps in
-    // the localized New Session label via the blank flag.
-    expect(blankNode.title).toBe('')
-    expect(blankNode.blank).toBe(true)
-    expect(groups[0]!.sessions.find(session => session.id === real.id)!.blank).toBe(false)
-    expect(groups[0]!.sessionCount).toBe(2)
-    // A non-current blank stray never surfaces an Ungrouped bucket either.
+    expect(groups[0]!.sessions.map(session => session.id)).toEqual([real.id])
+    expect(groups[0]!.sessionCount).toBe(1)
+    // A blank stray never surfaces an Ungrouped bucket either.
     const strayGroups = deriveGroups(
       list({ ...summary('stray', 2), blank: true }),
       [workspace('first', [])], noRows, noAttention, view(),
@@ -544,14 +573,13 @@ describe('deriveFlat', () => {
     expect(visibleSessionIds(partial, noArchive, 'default')).toEqual([sid('present')])
   })
 
-  it('shows only the current blank session and excludes blanks from search', () => {
-    const currentBlank = { ...summary('current-blank', 9), blank: true, retainedBy: { mainView: 1 } }
+  it('leaves Sessions without a first message out of the flat list', () => {
+    const shownBlank = { ...summary('shown-blank', 9), blank: true, retainedBy: { mainView: 1 } }
     const staleBlank = { ...summary('stale-blank', 8), blank: true }
-    const sessions = list(currentBlank, summary('real', 1), staleBlank)
+    const sessions = list(shownBlank, summary('real', 1), staleBlank)
     const rows = deriveFlat(sessions, visibleSessionIds(sessions, noArchive, 'default'), noRows, noAttention)
-    expect(rows.map(row => row.id)).toEqual([currentBlank.id, sid('real')])
-    expect(rows.map(row => row.title)).toEqual(['', 'real'])
-    expect(rows.map(row => row.blank)).toEqual([true, false])
+    expect(rows.map(row => row.id)).toEqual([sid('real')])
+    expect(rows.map(row => row.title)).toEqual(['real'])
   })
 
   it('hides archived sessions in flat mode', () => {
@@ -792,12 +820,6 @@ describe('createWorkspaceViewStore', () => {
       orderBy: 'manual',
       sessionOrderByAccount: { alpha: ['two', 'one'], beta: ['three'] },
     })
-  })
-
-  it('ignores reconciliation writes outside Manual', () => {
-    const store = createWorkspaceViewStore().create()
-    store.actions.syncSessionOrders({ alpha: ['one'] })
-    expect(store.getSnapshot().sessionOrderByAccount).toEqual({})
   })
 
   it('saves Pin positions and complete accounts without changing the selected ordering mode', () => {

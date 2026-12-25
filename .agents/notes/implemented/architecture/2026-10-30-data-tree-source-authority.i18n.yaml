@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-30-data-tree-source-authority.md
 /agent-note-data-tree-preserves-source-authority:
-  en: 36451382091cb8dc
-  zh: eef7e72a5977cc21
+  en: ee19300f33dd9a71
+  zh: dd64eeebaf0bd54c
 /agent-note-data-tree-preserves-source-authority/problem:
   en: cb56960fc4b6c974
   zh: a7bfabab22ed9bb6

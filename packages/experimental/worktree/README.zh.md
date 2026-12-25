@@ -36,6 +36,8 @@ kind: "package-reference"
 
 默认检出目录是 `<current checkout root>/.agents/worktrees/<name>`。返回的 `repositoryRoot` 是调用方当前检出目录的顶层目录；如果它是链接检出目录，工作树父目录就嵌套在其中。省略名称时，使用 `worktree-` 加 UUID。仅当服务的分配操作创建了父目录时，服务才会写入内容为 `*` 加换行符的 `.gitignore`；已有文件与忽略规则保持不变。相对路径 `directory`、生成名称使用的 `namePrefix`、可执行程序与进程限制可在[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-worktree)中查阅。
 
+`sessionState`、`openForSession`、`leaveSession` 和 `removeForSession` 为单个会话提供新分支或已有分支的 worktree，父目录在项目文件夹下，`sessionDirectory` 读取会话的工作位置；绑定保存在父目录的 `.sessions.json` 中。分支名称由 Git 校验。移除从不强制执行：有未提交的改动、仅由游离 HEAD 持有的提交或其他会话正在使用时会拒绝；有未推送的提交或被忽略的文件时要求确认；分支会保留。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -82,7 +84,7 @@ Git 与目录分配通过挂载的子进程及沙箱提供方执行，沿用调�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **保留产物**——离开工作树会保留其分支和文件。初始化失败也可能留下部分产物；移除、清理注册信息与删除分支由用户或其他消费方负责。
+- **保留产物**——离开工作树会保留其分支和文件。初始化失败也可能留下部分产物；清理注册信息与删除分支由用户负责。Git 拒绝移除含已初始化子模块的 worktree。
 - **仅限本地提交**——创建操作不会获取远端提交或部分克隆中缺失的对象、初始化子模块、安装依赖或复制未提交文件。Git 满足执行要求时，本地对象缺失会导致创建失败。
 - **过滤器处理前的内容**——创建时还会停用配置中指定的钩子。检出时跳过已配置的过滤器，以避免执行仓库配置的程序或隐式下载。Git LFS 指针与加密 blob 保持存储时的形式；拉取实体内容或解密由用户另行执行。
 - **执行要求**——子进程提供方必须在与文件系统提供方相同的执行环境中提供 Git 与 Node。Git 必须识别 `GIT_NO_LAZY_FETCH`：Git 2.45 及 2.39.4、2.40.2、2.41.1、2.42.2、2.43.4、2.44.1 维护版本均支持；更早的版本会忽略该变量并继续执行而不报错，因此创建操作可能从 promisor 远程获取缺失的部分克隆对象。`git --no-lazy-fetch` 选项会拒绝这些版本，但它仅在 Git 2.45 及以后存在，也会拒绝上述已修补的维护版本。现有沙箱必须允许写入检出目录与共享 Git 元数据。

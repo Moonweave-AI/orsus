@@ -1,4 +1,4 @@
-/** Durable project ownership for native delegated executions. @module dsh-api-space-controller/execution-sessions */
+/** Durable project ownership for native delegated executions. @module orsus-api-space-controller/execution-sessions */
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'

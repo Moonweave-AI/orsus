@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-10-11-build-artifacts-check-split.md
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently:
-  en: b1a98fdd8008dce1
-  zh: 15bdc2f2c2584226
+  en: 69d3e3ef754c14e9
+  zh: 6b86370f972ec682
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/problem:
   en: bc382ad1f1e71352
   zh: 44189bf0f69a0bf7
@@ -18,23 +18,23 @@
   en: 3d4e9d70df4e6911
   zh: 3560aecf6a7182bd
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/scheduling-failure-and-output:
-  en: cd83a9994981c7d0
-  zh: 1ffb838fff93192c
+  en: 808345f4fce3588a
+  zh: 9d8fd8053629329a
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/callers:
-  en: 55c55eea07fdb459
-  zh: ab78cdfa4d04a5e7
+  en: 948d2ea14322b84b
+  zh: 3cacb8961ade7060
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/measurements:
-  en: 180d2f99609cd505
-  zh: b9579429c22c91be
+  en: 7456ce80282bbda6
+  zh: c3ac5310860063fd
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/completeness-and-lossless-evidence:
   en: 7dfc9bf42d2cef66
   zh: cc81cf27cf7a9574
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/decision/intentional-trade-offs-not-lossless:
-  en: cb7cc9d147461a5e
-  zh: 2e0b7d7f5997b4ce
+  en: 3fc5cc5a55a53f10
+  zh: f7699e14ceb13293
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/alternatives-considered:
-  en: 54905b912d17c74e
-  zh: 86a298004c8024e3
+  en: 4ac10f964c0b1b79
+  zh: e4fb5138025ee91e
 /agent-note-split-build-artifacts-and-build-check-with-build-running-both-concurrently/consequences:
-  en: 083467f68d0f03ed
-  zh: 93400e9994b8c645
+  en: 49cfbee3c14083da
+  zh: 602b261df67c9c1b

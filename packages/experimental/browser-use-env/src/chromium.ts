@@ -9,7 +9,7 @@ import type { EnvironmentOwner } from '@moonweaveai/orsus-experimental-environme
 import type { SubprocessHandle, SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import type { RawData, WebSocket } from 'ws'
-import { parseCdpMessage } from './cdp-scope.ts'
+import { parseCdpMessage } from '@moonweaveai/orsus-experimental-browser-use-runtime'
 import type { Config } from './config.ts'
 import { BrowserEnvironmentError } from './errors.ts'
 import { verifyProfilePolicy } from './policy.ts'

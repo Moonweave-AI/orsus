@@ -26,6 +26,9 @@ export type {
   ResolvedEmbeddedVectorGuardSpec,
 } from './config.ts'
 export { classifyLegacyRetainOccurrence } from './retain-occurrence.ts'
+export {
+  applicabilityQualifierNames, claimApplicability, CLAIM_SOURCE_QUALIFIERS, sharesClaimApplicability,
+} from './claim-identity.ts'
 export { EmbeddedMemoryError } from './errors.ts'
 export {
   groupAssertionSourceRefs, mergeAssertionSourceRefs, selectSufficientAssertionRefs,
@@ -242,3 +245,5 @@ export type {
   V9UnifiedTemporalSearchInput,
   V9UpsertSynthesisInput,
 } from './v9-types.ts'
+export type { DeletionClosureOutcome, DeletionClosureRequest, MemoryHistoryRecord, ReadFinalizationInput } from './types.ts'
+export { memcellCandidate, rawPassageCandidate, trajectoryCandidate } from './source-candidates.ts'

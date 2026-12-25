@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
-import css from './ViewInstallNotice.module.css'
+import { Button, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Props of the notice shown for a saved view that no registered renderer draws. */
 export interface ViewInstallNoticeProps {
@@ -16,9 +16,14 @@ export interface ViewInstallNoticeProps {
  */
 export function ViewInstallNotice({ t }: ViewInstallNoticeProps): ReactNode {
   return (
-    <div className={css.notice} role="status">
-      <span className={css.title}>{t('notice.title')}</span>
-      <p className={css.body}>{t('notice.body')}</p>
+    <div role="status">
+      <EmptyState
+        compact
+        illustration="apps"
+        title={t('notice.title')}
+        body={t('notice.body')}
+        action={<Button variant="primary" size="md" onClick={() => { window.location.hash = '#/plugins' }}>{t('notice.open')}</Button>}
+      />
     </div>
   )
 }

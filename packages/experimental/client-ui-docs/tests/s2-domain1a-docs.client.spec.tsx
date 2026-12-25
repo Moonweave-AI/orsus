@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Unit tests for Domain 1A Space Docs rebuild: entity URI parsing, not-found guard, comments @ keyboard nav,
- * DocsSidebar favorites expansion & empty CTA, EmbeddedDocumentViewer PDF/Office preview, Notion blocks rebuild,
+ * DocsSidebar disclosure & empty CTA, EmbeddedDocumentViewer PDF/Office preview, Notion blocks rebuild,
  * ephemeral AI runner cleanup, and DatabaseSurface/Views upgrades.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ import { DatabaseSurface } from '../src/client/DatabaseSurface.tsx'
 import { Docs } from '../src/client/Docs.tsx'
 import { DocsSidebar } from '../src/client/DocsSidebar.tsx'
 import { normalizeEmbedUrl } from '../src/client/embed-providers.ts'
+import { EmbeddedDocumentViewer } from '../src/client/EmbeddedDocumentViewer.tsx'
 import { en, type DocsKey, type DocsT } from '../src/client/locales.ts'
 import { parseDocEntityUri, type Block } from '../src/client/markdown.ts'
 import { NotionSpecialBlock } from '../src/client/NotionBlocks.tsx'
@@ -42,6 +43,15 @@ function makeModelHook(controller: DocsController) {
 }
 
 describe('Domain 1A Space Docs rebuild', () => {
+  it('keeps a quoted CSV cell whole in the preview and drops blank lines', () => {
+    const url = `data:text/csv;base64,${btoa('Name,Note\n"Row, one","says ""hi"""\n\nPlain,x\n')}`
+    const { container } = render(<EmbeddedDocumentViewer url={url} resolvedUrl={url} name="rows.csv" mime="text/csv" t={t} />)
+    const rows = [...container.querySelectorAll('tr')].map(row => [...row.querySelectorAll('th, td')].map(cell => cell.textContent))
+    expect(rows).toHaveLength(3)
+    expect(rows[1]).toEqual(expect.arrayContaining(['Row, one', 'says "hi"']))
+    expect(rows[2]).toEqual(expect.arrayContaining(['Plain', 'x']))
+  })
+
   it('delegates parseDocEntityUri to parseEntityUri for two-segment cantilune://workspace/ URIs and kind aliases', () => {
     expect(parseDocEntityUri('cantilune://workspace/doc/uuid-123#sec-2')).toEqual({
       kind: 'doc',
@@ -75,7 +85,6 @@ describe('Domain 1A Space Docs rebuild', () => {
     render(
       <CommentsPanel
         t={t}
-        lang="en"
         now={NOW}
         commands={controller}
         docId="plan"
@@ -104,7 +113,7 @@ describe('Domain 1A Space Docs rebuild', () => {
     controller.dispose()
   })
 
-  it('shows empty-state New page button and expandable Favorites rows in DocsSidebar', () => {
+  it('shows the empty-state New page button and discloses a branch from its chevron', () => {
     const emptyFake = fakeStore([])
     const emptyCtrl = new DocsController(emptyFake.store as never, peopleSource)
     const openPanel = vi.fn()
@@ -115,7 +124,6 @@ describe('Domain 1A Space Docs rebuild', () => {
         commands={emptyCtrl}
         useModel={makeModelHook(emptyCtrl)}
         usePanel={sel => sel({ activePanelId: 'docs' })}
-        spaceName={() => 'Team'}
         onSelectPanel={openPanel}
       />,
     )
@@ -134,17 +142,20 @@ describe('Domain 1A Space Docs rebuild', () => {
         commands={ctrl}
         useModel={makeModelHook(ctrl)}
         usePanel={sel => sel({ activePanelId: 'docs' })}
-        spaceName={() => 'Team'}
         onSelectPanel={openPanel}
       />,
     )
-    const favRow = document.querySelector<HTMLElement>('[data-fav-row]')!
-    expect(favRow).toBeTruthy()
-    const favChev = favRow.querySelector<HTMLButtonElement>('[data-chev-slot]')!
-    expect(favChev.tagName).toBe('BUTTON')
-    fireEvent.click(favChev)
-    // Expanding the favorite parent reveals its child under Favorites too
-    expect(screen.getAllByText('Fav Child').length).toBeGreaterThanOrEqual(2)
+    const dismiss = vi.fn()
+    rerender(
+      <DocsSidebar wide t={t} commands={ctrl} useModel={makeModelHook(ctrl)} usePanel={sel => sel({ activePanelId: 'docs' })}
+        onSelectPanel={openPanel} dismissDrawer={dismiss} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: en['sidebar.newPage'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['sidebar.trash'] }))
+    expect(dismiss).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Fav Child')).toBeNull()
+    fireEvent.click(within(screen.getByRole('treeitem', { name: /Fav Parent/ })).getByRole('button', { name: t('sidebar.toggle'), expanded: false }))
+    expect(screen.getByText('Fav Child')).toBeTruthy()
     ctrl.dispose()
   })
 
@@ -190,7 +201,7 @@ describe('Domain 1A Space Docs rebuild', () => {
     expect(screen.queryByLabelText(en['block.bookmark.titlePh'])).toBeNull()
     expect(screen.queryByLabelText(en['block.bookmark.descPh'])).toBeNull()
 
-    // File embed mode renders EmbeddedDocumentViewer with PDF bottom controls
+    // File embed mode renders EmbeddedDocumentViewer with native PDF controls (no fake Page 1 of 1 bar or #toolbar=0)
     const pdfFile: Block = {
       id: 'f1',
       type: 'file',
@@ -213,8 +224,10 @@ describe('Domain 1A Space Docs rebuild', () => {
         onReplaceBlock={onReplace}
       />,
     )
-    expect(document.querySelector('[data-pdf-controls]')).toBeTruthy()
-    expect(screen.getByText('Page 1 of 1')).toBeTruthy()
+    const pdfFrame = screen.getByTitle('report.pdf')
+    expect(pdfFrame.getAttribute('src')).toBe('https://example.test/report.pdf')
+    expect(document.querySelector('[data-pdf-controls]')).toBeNull()
+    expect(screen.queryByText('Page 1 of 1')).toBeNull()
 
     // AI Block "Insert into page" calls onReplaceBlock so no duplicate text remains
     const aiBlock: Block = {
@@ -371,5 +384,61 @@ describe('Domain 1A Space Docs rebuild', () => {
 
     delete document.documentElement.dataset.weekStart
     ctrl.dispose()
+  })
+})
+
+describe('an AI run offered under an agent name', () => {
+  it('stops without a prompt when the session cannot be bound to that agent', async () => {
+    const release = vi.fn()
+    const prompt = vi.fn()
+    const deleteSession = vi.fn(async () => undefined)
+    const act = vi.fn(async () => ({ ok: false }))
+    const sessions = {
+      create: vi.fn(async () => 's1'),
+      delete: deleteSession,
+      retain: vi.fn(() => ({ ready: Promise.resolve({ session: { prompt } }), release })),
+    }
+    const services: Record<string, unknown> = { sessions, workspaceStore: { act } }
+    const runner = createHostDocsAiRunner({ get: (name: string) => services[name] } as never)
+    const result = await runner({
+      preset: 'custom', prompt: 'Draft', docId: 'd1', docTitle: 'Spec', docBody: '', lang: 'en',
+      signal: new AbortController().signal, agentId: 'agent-scout',
+    })
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'agent not bound' })
+    expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 's1', agent: 'agent-scout' })
+    expect(prompt).not.toHaveBeenCalled()
+    expect(release).toHaveBeenCalled()
+    expect(deleteSession).toHaveBeenCalledWith('s1')
+  })
+
+  it('prompts the session once the agent is bound to it', async () => {
+    const entries: unknown[] = []
+    const act = vi.fn(async () => ({ ok: true }))
+    const prompt = vi.fn(async () => {
+      entries.push(
+        { type: 'ev', event: { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Drafted' }] } } } },
+        { type: 'ev', event: { type: 'turn/end', data: {} } },
+      )
+      return { ok: true }
+    })
+    const sessions = {
+      create: vi.fn(async () => 's1'),
+      retain: vi.fn(() => ({
+        ready: Promise.resolve({
+          session: { prompt },
+          events: { getSnapshot: () => ({ entries: [...entries] }), subscribe: () => () => undefined },
+        }),
+        release: vi.fn(),
+      })),
+    }
+    const services: Record<string, unknown> = { sessions, workspaceStore: { act } }
+    const runner = createHostDocsAiRunner({ get: (name: string) => services[name] } as never)
+    const result = await runner({
+      preset: 'custom', prompt: 'Draft', docId: 'd1', docTitle: 'Spec', docBody: '', lang: 'en',
+      signal: new AbortController().signal, agentId: 'agent-scout',
+    })
+    expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 's1', agent: 'agent-scout' })
+    expect(prompt).toHaveBeenCalled()
+    expect(result).toEqual({ ok: true, text: 'Drafted' })
   })
 })

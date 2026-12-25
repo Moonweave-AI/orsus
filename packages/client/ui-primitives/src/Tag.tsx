@@ -9,19 +9,19 @@ import css from './Tag.module.css'
 export type TagTone =
   /** Hairline outline on tertiary text: the read-only default. */
   | 'outline'
-  /** Inverted fill: one tag per group that names the current selection. */
+  /** Stronger neutral fill: one tag per group that names the current selection. */
   | 'solid'
-  /** Platform-gray fill: a neutral fact with no status meaning. */
+  /** Quiet neutral fill: a neutral fact with no status meaning. */
   | 'neutral'
   /** Text only, no fill: a fact stated more quietly than `neutral`. */
   | 'quiet'
-  /** Tinted green: a healthy or enabled state. */
+  /** Green dot: a healthy or enabled state. */
   | 'success'
-  /** Tinted blue: informational classification, not health. */
+  /** Blue dot: informational classification, not health. */
   | 'info'
-  /** Tinted amber: attention needed, not yet a failure. */
+  /** Amber dot: attention needed, not yet a failure. */
   | 'warning'
-  /** Tinted red: a failure. */
+  /** Red dot on a tinted pill: a failure. */
   | 'danger'
 
 /**

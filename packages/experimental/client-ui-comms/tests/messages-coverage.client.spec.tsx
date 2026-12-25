@@ -6,7 +6,7 @@ import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/messages/entities.ts'
 import { en } from '../src/messages/locales.ts'
-import { createDirectory, dmPeer, leadOf, reactionsOf, repliesOf } from '../src/messages/model.ts'
+import { countText, createDirectory, dmPeer, leadOf, reactionsOf, repliesOf } from '../src/messages/model.ts'
 import { ConvFace } from '../src/messages/Faces.tsx'
 import { Details } from '../src/messages/Details.tsx'
 import { Rail } from '../src/messages/Rail.tsx'
@@ -26,6 +26,11 @@ afterEach(cleanup)
 
 const t = makeTranslate(en)
 const NOW = 1_700_000_000_000
+
+it('words one agent or member in the singular', () => {
+  expect([0, 1, 2].map(count => countText(t, 'count.agents', count))).toEqual(['0 agents', '1 agent', '2 agents'])
+  expect([0, 1, 2].map(count => countText(t, 'count.members', count))).toEqual(['0 members', '1 member', '2 members'])
+})
 
 const person = (id: string, name: string, kind: PersonEntity['kind'] = 'agent', self = false): PersonEntity =>
   ({ id: EntityId(id), rev: 1, kind, name, status: 'active', self })
@@ -80,7 +85,40 @@ describe('messages model and faces', () => {
         <ConvFace group={group('g-one', { kind: 'group', members: ['me', 'a1'] })} dir={dir} self="me" />
       </>,
     )
-    expect(screen.getAllByText('CH').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('C').length).toBeGreaterThan(0)
+  })
+})
+
+describe('presence dot of a direct message', () => {
+  it('shows reported waiting, thinking, and paused states without inventing online presence', () => {
+    const people: PersonEntity[] = [
+      { id: EntityId('active'), rev: 1, kind: 'agent', name: 'active', status: 'active', self: false },
+      { id: EntityId('held'), rev: 1, kind: 'agent', name: 'held', status: 'active', self: false, paused: true },
+      { id: EntityId('retired'), rev: 1, kind: 'agent', name: 'retired', status: 'retired', self: false },
+    ]
+    const testDir = createDirectory(people)
+    const { container } = render(
+      <>
+        <div id="active">
+          <ConvFace group={group('dm-active', { kind: 'dm', members: ['me', 'active'] })} dir={testDir} self="me" />
+        </div>
+        <div id="thinking">
+          <ConvFace group={group('dm-thinking', { kind: 'dm', members: ['me', 'active'], typingAgents: ['active'] })} dir={testDir} self="me" />
+        </div>
+        <div id="held">
+          <ConvFace group={group('dm-held', { kind: 'dm', members: ['me', 'held'] })} dir={testDir} self="me" />
+        </div>
+        <div id="retired">
+          <ConvFace group={group('dm-retired', { kind: 'dm', members: ['me', 'retired'], readOnly: true })} dir={testDir} self="me" />
+        </div>
+      </>,
+    )
+    expect(container.querySelector('#active [data-k="agent"]')?.getAttribute('data-online') ?? null).toBeNull()
+    expect(container.querySelector('#active [role="img"]')).toBeNull()
+    expect(container.querySelector('#thinking [data-k="agent"]')?.getAttribute('data-act')).toBe('thinking')
+    expect(container.querySelector('#held [data-k="agent"]')?.getAttribute('data-act')).toBe('paused')
+    expect(container.querySelector('#retired [data-k="agent"]')?.getAttribute('data-online') ?? null).toBeNull()
+    expect(container.querySelector('#retired [role="img"]')).toBeNull()
   })
 })
 
@@ -90,6 +128,7 @@ describe('Details, Rail, and Msgx', () => {
     const base = {
       t, dir, self: 'me', pins: [], onClose: vi.fn(), onEditOutcome: vi.fn(), onInvite: vi.fn(),
       onMakeLead: vi.fn(), onRemove: vi.fn(), onUnpin, onLeave: vi.fn(),
+      onSearch: vi.fn(), onMute: vi.fn(), onHide: vi.fn(), sessions: [],
     }
     const { rerender } = render(<Details {...base} group={group('dm1', { kind: 'dm', members: ['me', 'a1'] })} />)
     expect(screen.getAllByText('Agent').length).toBeGreaterThan(0)
@@ -129,7 +168,7 @@ describe('Details, Rail, and Msgx', () => {
     ]
     const { rerender } = render(
       <Rail t={t} dir={dir} self="me" groups={groups} lastByConv={new Map()} selected="n1"
-        onSelect={vi.fn()} onNew={vi.fn()} query="" onQuery={vi.fn()} collapsed={false} onToggle={vi.fn()} />,
+        onSelect={vi.fn()} onNew={vi.fn()} query="" onQuery={vi.fn()} collapsed={false} onToggle={vi.fn()} onTogglePin={vi.fn()} />,
     )
     expect(screen.getByText('Read-only history')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Hidden/ }))
@@ -142,7 +181,7 @@ describe('Details, Rail, and Msgx', () => {
 
     rerender(
       <Rail t={t} dir={dir} self="me" groups={groups} lastByConv={new Map()} selected="n1"
-        onSelect={vi.fn()} onNew={vi.fn()} query="" onQuery={vi.fn()} collapsed onToggle={vi.fn()} />,
+        onSelect={vi.fn()} onNew={vi.fn()} query="" onQuery={vi.fn()} collapsed onToggle={vi.fn()} onTogglePin={vi.fn()} />,
     )
     expect(screen.getByRole('button', { name: 'Expand conversations' })).toBeTruthy()
   })
@@ -173,16 +212,19 @@ describe('Details, Rail, and Msgx', () => {
 
     const picker = screen.getByRole('dialog', { name: 'Add reaction' })
     fireEvent.keyDown(picker, { key: 'a' })
+    fireEvent.keyDown(picker, { key: 'Escape', keyCode: 229 })
+    expect(onClose).not.toHaveBeenCalled()
     fireEvent.keyDown(picker, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
 
     // Open and close overflow menu on m3
-    const moreBtn = screen.getByRole('button', { name: 'More' })
+    const moreBtn = screen.getAllByRole('button', { name: 'More' }).at(-1) as HTMLElement
     fireEvent.click(moreBtn)
     fireEvent.mouseDown(document.body)
     fireEvent.pointerDown(document.body)
-    fireEvent.click(moreBtn)
-    fireEvent.keyDown(window, { key: 'Escape' })
+    if (screen.queryByRole('menu') === null) fireEvent.click(moreBtn)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
 
     // EditBox: Ctrl+Enter when empty, Meta+Enter when filled, Escape, unrelated key
     const editArea = screen.getByRole('textbox', { name: 'Edit message' })
@@ -190,6 +232,11 @@ describe('Details, Rail, and Msgx', () => {
     fireEvent.keyDown(editArea, { key: 'Enter', ctrlKey: true })
     expect(onSave).not.toHaveBeenCalled()
     fireEvent.change(editArea, { target: { value: 'Updated' } })
+    // Keys that belong to an input method neither save nor cancel.
+    fireEvent.keyDown(editArea, { key: 'Enter', metaKey: true, keyCode: 229 })
+    fireEvent.keyDown(editArea, { key: 'Escape', keyCode: 229 })
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
     fireEvent.keyDown(editArea, { key: 'a' })
     fireEvent.keyDown(editArea, { key: 'Enter', metaKey: true })
     expect(onSave).toHaveBeenCalledWith('Updated')
@@ -199,6 +246,10 @@ describe('Details, Rail, and Msgx', () => {
     // ThreadPanel: empty Enter and non-Enter
     const replyInput = screen.getByRole('textbox', { name: 'Reply in thread' })
     fireEvent.keyDown(replyInput, { key: 'a' })
+    fireEvent.change(replyInput, { target: { value: 'ni' } })
+    fireEvent.keyDown(replyInput, { key: 'Enter', keyCode: 229 })
+    expect(onReply).not.toHaveBeenCalled()
+    fireEvent.change(replyInput, { target: { value: '' } })
     fireEvent.keyDown(replyInput, { key: 'Enter' })
     expect(onReply).not.toHaveBeenCalled()
 
@@ -223,10 +274,10 @@ describe('Flows and NewSheet', () => {
         note="Invite failed" onInvite={vi.fn()} onClose={onClose} />,
     )
     expect(screen.getByText('Invite failed')).toBeTruthy()
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('complementary'), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
 
-    rerender(<RemoveDialog t={t} dir={dir} group={group('g1', { members: ['me', 'a1'] })} who="a1" onConfirm={onConfirm} onClose={vi.fn()} />)
+    rerender(<RemoveDialog t={t} busy={0} dir={dir} group={group('g1', { members: ['me', 'a1'] })} who="a1" onConfirm={onConfirm} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(onConfirm).not.toHaveBeenCalled()
 
@@ -249,7 +300,7 @@ describe('Flows and NewSheet', () => {
     // Change lead only and save
     fireEvent.click(screen.getByRole('button', { name: /Lead agent/i }))
     fireEvent.click(screen.getByRole('option', { name: /Nova/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Save\s*Ctrl\+Enter$/ }))
     expect(onSave).toHaveBeenCalledWith({ lead: 'a2' })
 
     rerender(
@@ -273,54 +324,48 @@ describe('Flows and NewSheet', () => {
     expect(onSearchClose).toHaveBeenCalledTimes(2)
   })
 
-  it('covers NewSheet PersonPicker selection, max members, validation, token removal, and empty directory', () => {
+  it('covers the recipients field: keyboard picking, the member limit, group validation, chip removal and an empty directory', () => {
     const onCreate = vi.fn()
     const { rerender } = render(
       <NewSheet t={t} dir={dir} self="me" groups={[group('ex', { name: 'Taken' })]} onCreate={onCreate} onClose={vi.fn()} />,
     )
-    // Submit while no recipients are picked does not fire onCreate
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', metaKey: true })
     expect(onCreate).not.toHaveBeenCalled()
 
-    // Open PersonPicker listbox and filter query
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
-    const searchInput = screen.getByRole('textbox')
-    fireEvent.change(searchInput, { target: { value: 'zzzz' } })
-    expect(screen.queryAllByRole('option')).toHaveLength(0)
-    fireEvent.change(searchInput, { target: { value: '' } })
+    const field = screen.getByRole('textbox', { name: en.toLabel })
+    fireEvent.change(field, { target: { value: 'zzzz' } })
+    expect(within(screen.getByRole('listbox', { name: en.suggestions })).queryAllByRole('option')).toHaveLength(0)
+    expect(screen.getByText(en.noAgentNamed.replace('{p1}', 'zzzz'))).toBeTruthy()
+    fireEvent.change(field, { target: { value: '' } })
 
-    // Add 6 members (MAX_MEMBERS) then attempt 7th
-    const allOptions = screen.getAllByRole('option')
-    for (let i = 0; i < Math.min(6, allOptions.length); i++) {
-      fireEvent.click(allOptions[i] as HTMLElement)
+    fireEvent.keyDown(field, { key: 'ArrowDown' })
+    fireEvent.keyDown(field, { key: 'ArrowUp' })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: /^Remove / })).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Backspace' })
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull()
+
+    for (let i = 0; i < 6; i++) {
+      const option = screen.queryByRole('listbox', { name: en.suggestions })?.querySelector('[role=option]') ?? undefined
+      if (option !== undefined) fireEvent.click(option)
     }
-    if (allOptions[6] !== undefined) fireEvent.click(allOptions[6]) // clamped to MAX_MEMBERS
-    // Close picker popover
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
-
-    // Group name validation: empty and taken
     const gName = screen.getByRole('textbox', { name: 'Group name' })
     fireEvent.change(gName, { target: { value: '' } })
     expect(screen.getByText(en.aNameIsRequired)).toBeTruthy()
     fireEvent.change(gName, { target: { value: 'Taken' } })
-    expect(screen.getByText(en.aGroupWithThisName2)).toBeTruthy()
+    expect(screen.getByText(en.aGroupWithThisName)).toBeTruthy()
 
-    // Remove a token via close button
     fireEvent.click(screen.getByRole('button', { name: 'Remove Alex' }))
 
-    // Empty directory -> noMatchingAgents
     rerender(<NewSheet t={t} dir={createDirectory([])} self="me" groups={[]} onCreate={onCreate} onClose={vi.fn()} />)
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
-    expect(screen.getByText('No matching agents')).toBeTruthy()
+    expect(screen.queryByRole('option')).toBeNull()
   })
 
   it('keeps recipients and focus intact when pressing Backspace or Enter inside Group name or Shared goal', () => {
     render(<NewSheet t={t} dir={dir} self="me" groups={[]} onCreate={vi.fn()} onClose={vi.fn()} />)
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
-    const opts = screen.getAllByRole('option')
+    const opts = within(screen.getByRole('listbox', { name: en.suggestions })).getAllByRole('option')
     fireEvent.click(opts[0] as HTMLElement)
     fireEvent.click(opts[1] as HTMLElement)
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
 
     const groupName = screen.getByRole('textbox', { name: 'Group name' })
     const sharedGoal = screen.getByRole('textbox', { name: 'Shared goal' })
@@ -356,16 +401,17 @@ describe('Thread components and MessagesPage interactions', () => {
     const { rerender } = render(
       <>
         <ThreadHeader t={t} dir={dir} self="me" group={group('dm-h', { kind: 'dm', members: ['me', 'h2'] })}
-          detailsOpen={false} onDetails={vi.fn()} pinned={0} onPins={vi.fn()} onSearch={vi.fn()} onSettings={vi.fn()} />
+          detailsOpen={false} onDetails={vi.fn()} pinned={0} onPins={vi.fn()} onSettings={vi.fn()} />
         <ThreadBody t={t} dir={dir} self="me" group={group('g1', { needs: true, attn: 'a1', readOnly: true })}
-          messages={[]} all={[]} editing={undefined} needsDm={undefined}
-          onOpenConv={onOpenConv} onReact={onReact} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
+          messages={[]} all={[]} editing={undefined} needing={['a1']}
+          onOpenNeed={onOpenConv} onReact={onReact} onQuote={vi.fn()} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
           onCancelEdit={vi.fn()} onDelete={vi.fn()} onRestore={vi.fn()} onThread={vi.fn()} />
       </>,
     )
     expect(screen.getByText(/No messages yet/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Atlas needs you/ }))
-    expect(onOpenConv).not.toHaveBeenCalled()
+    expect(onOpenConv).toHaveBeenCalledWith('a1')
+    onOpenConv.mockClear()
 
     const richWithStruct = {
       ...rich,
@@ -375,12 +421,12 @@ describe('Thread components and MessagesPage interactions', () => {
     }
     rerender(
       <ThreadBody t={t} dir={dir} self="me" group={group('g1', { needs: true, attn: 'a1' })}
-        messages={[richWithStruct]} all={[richWithStruct]} editing={undefined} needsDm="dm1"
-        onOpenConv={onOpenConv} onReact={onReact} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
+        messages={[richWithStruct]} all={[richWithStruct]} editing={undefined} needing={['a1']}
+        onOpenNeed={onOpenConv} onReact={onReact} onQuote={vi.fn()} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
         onCancelEdit={vi.fn()} onDelete={vi.fn()} onRestore={vi.fn()} onThread={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /Atlas needs you/ }))
-    expect(onOpenConv).toHaveBeenCalledWith('dm1')
+    expect(onOpenConv).toHaveBeenCalledWith('a1')
     // Human messages never render ExecutionTraceBar ("Steps (1)") above triggering prompts.
     expect(screen.queryByRole('button', { name: en['trace.toggleAria'] })).toBeNull()
     expect(screen.getByText('delegate')).toBeTruthy()
@@ -396,6 +442,11 @@ describe('Thread components and MessagesPage interactions', () => {
     const lockedBox = screen.getByRole('textbox', { name: 'Message' })
     fireEvent.keyDown(lockedBox, { key: 'Enter' })
     expect(onSend).not.toHaveBeenCalled()
+
+    rerender(<ThreadComposer t={t} dir={dir} self="me" viewer group={group('g1', { members: ['me', 'a1', 'a2'] })} onSend={onSend} />)
+    const viewerBox = screen.getByRole('textbox', { name: 'Message' })
+    expect(viewerBox.getAttribute('contenteditable')).toBe('false')
+    expect(viewerBox.getAttribute('data-placeholder')).toBe('You are a viewer: you can read but not send.')
 
     rerender(<ThreadComposer t={t} dir={dir} self="me" group={group('g1', { members: ['me', 'a1', 'a2'] })} onSend={onSend} />)
     const box = screen.getByRole('textbox', { name: 'Message' })
@@ -424,13 +475,21 @@ describe('Thread components and MessagesPage interactions', () => {
     expect(screen.getByText('Not in group')).toBeTruthy()
     fireEvent.click(screen.getByRole('option', { name: /Echo/ }))
 
-    // Quick @ member bar inserts Nova inline chip (deduplicated) and passes explicit agent route without manual dropdown
-    const novaQuickBtn = screen.getByRole('button', { name: 'Quick mention Nova' })
-    fireEvent.click(novaQuickBtn)
-    fireEvent.click(novaQuickBtn)
-    expect(screen.getAllByRole('button', { name: 'Remove Nova' })).toHaveLength(1)
+    setEditorText(box, 'Hey @Echo ')
+    fireEvent.click(screen.getByRole('button', { name: /^Reply · / }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Nova' }))
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Hey @Echo @Nova', ['a2']) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Hey @Echo', ['a2']) })
+
+    // A typed mention of someone outside the group offers to invite them.
+    cleanup()
+    const onInvite = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined }))
+    render(<ThreadComposer t={t} dir={dir} self="me" group={group('g1', { members: ['me'] })} onSend={vi.fn()} onInvite={onInvite} />)
+    const outsiderBox = screen.getByRole('textbox', { name: 'Message' })
+    outsiderBox.textContent = `Hey @${dir.name('a1')}`
+    fireEvent.input(outsiderBox)
+    fireEvent.click(screen.getByRole('button', { name: 'Invite and mention' }))
+    expect(onInvite).toHaveBeenCalledWith('a1')
   })
 
   it('renders inline @mention avatar chips in bubbles, replies, and inline-flow composer with dedup, multi-line, backspace, and IME guard', async () => {
@@ -448,8 +507,8 @@ describe('Thread components and MessagesPage interactions', () => {
     const { container } = render(
       <>
         <ThreadBody t={t} dir={prefixDir} self="me" group={group('g1', { members: ['me', 'r1', 'r2', 'r3'], lead: 'r1' })}
-          messages={[userMsg, agentMsg]} all={[userMsg, agentMsg, replyMsg]} editing={undefined} needsDm={undefined}
-          onOpenConv={vi.fn()} onReact={vi.fn()} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
+          messages={[userMsg, agentMsg]} all={[userMsg, agentMsg, replyMsg]} editing={undefined} needing={[]} onOpenNeed={vi.fn()}
+          onReact={vi.fn()} onQuote={vi.fn()} onPin={vi.fn()} onEdit={vi.fn()} onSaveEdit={vi.fn()}
           onCancelEdit={vi.fn()} onDelete={vi.fn()} onRestore={vi.fn()} onThread={vi.fn()} />
         <ThreadPanel t={t} dir={prefixDir} parent={userMsg} replies={[replyMsg]} onReply={vi.fn()} onClose={vi.fn()} />
       </>,
@@ -589,9 +648,9 @@ describe('Thread components and MessagesPage interactions', () => {
         messages={[richAgentMsg]}
         all={[richAgentMsg]}
         editing={undefined}
-        needsDm={undefined}
-        onOpenConv={vi.fn()}
+        needing={[]} onOpenNeed={vi.fn()}
         onReact={vi.fn()}
+        onQuote={vi.fn()}
         onPin={vi.fn()}
         onEdit={vi.fn()}
         onSaveEdit={vi.fn()}
@@ -643,20 +702,19 @@ describe('Thread components and MessagesPage interactions', () => {
       fireEvent.click(screen.getByRole('button', { name: en.collapseConversations }))
 
       // Open NewSheet and cancel, then create DM with failed outcome to hit created(outcome) false branch
-      fireEvent.click(screen.getByRole('button', { name: 'New' }))
+      fireEvent.click(screen.getByRole('button', { name: 'New message' }))
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-      fireEvent.click(screen.getByRole('button', { name: 'New' }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
-      fireEvent.click(screen.getByRole('option', { name: /Alex/ }))
-      fireEvent.click(screen.getByRole('option', { name: /Atlas/ }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
+      fireEvent.click(screen.getByRole('button', { name: 'New message' }))
+      fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Alex/ }))
+      fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Atlas/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Remove Atlas' }))
       failNext = true
-      fireEvent.click(screen.getByRole('button', { name: 'Open DM' }))
+      fireEvent.click(screen.getByRole('button', { name: `${en.start}Ctrl+Enter` }))
       await waitFor(() => { expect(actFn).toHaveBeenCalledWith('createDM', { with: 'h2' }) })
       failNext = false
 
       // Open SearchBar from header and close it
+      fireEvent.click(screen.getByRole('button', { name: en.details }))
       fireEvent.click(screen.getByRole('button', { name: 'Search this conversation' }))
       expect(screen.getByRole('search')).toBeTruthy()
       fireEvent.keyDown(screen.getByPlaceholderText('Search this conversation'), { key: 'Escape' })
@@ -675,18 +733,20 @@ describe('Thread components and MessagesPage interactions', () => {
       // GroupSettings: save lead only, then fail rename, then click Leave
       fireEvent.click(screen.getByRole('button', { name: /Lead agent/i }))
       fireEvent.click(screen.getByRole('option', { name: /Nova/ }))
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Save\s*Ctrl\+Enter$/ }))
       await waitFor(() => { expect(actFn).toHaveBeenCalledWith('setGroupLead', { id: 'g1', lead: 'a2' }) })
 
       fireEvent.click(screen.getByRole('button', { name: 'Edit outcome' }))
       const nameField = screen.getByRole('textbox', { name: 'Group name' })
       fireEvent.change(nameField, { target: { value: 'Renamed' } })
       failNext = true
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Save\s*Ctrl\+Enter$/ }))
       await waitFor(() => { expect(actFn).toHaveBeenCalledWith('renameGroup', { id: 'g1', name: 'Renamed' }) })
       failNext = false
       fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      // Cancelling Leave returns to the settings dialog.
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
 
       // Close details
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
@@ -694,14 +754,14 @@ describe('Thread components and MessagesPage interactions', () => {
       // Edit own message: cancel, then save with failure
       fireEvent.click(screen.getAllByRole('button', { name: 'More' })[1] as HTMLElement)
       fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Cancel\s*Esc$/ }))
       fireEvent.click(screen.getAllByRole('button', { name: 'More' })[1] as HTMLElement)
       fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
       failNext = true
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Save\s*Ctrl\+Enter$/ }))
       await waitFor(() => { expect(actFn).toHaveBeenCalledWith('editMessage', { id: 'm2', text: 'Mine' }) })
       failNext = false
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Cancel\s*Esc$/ }))
 
       // Open thread panel and close it
       fireEvent.click(screen.getAllByRole('button', { name: 'Reply in thread' })[0] as HTMLElement)
@@ -720,14 +780,15 @@ describe('Thread components and MessagesPage interactions', () => {
       failNext = false
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
-      // Send with explicit @mention via Quick @ member bar in MessagesPage
+      // Send to the agent chosen in the reply menu
       const box = screen.getByRole('textbox', { name: 'Message' })
-      fireEvent.click(screen.getByRole('button', { name: 'Quick mention Nova' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Reply · / }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Nova' }))
       const msgNode = document.createTextNode('Routed msg')
       box.appendChild(msgNode)
       fireEvent.input(box)
       fireEvent.keyDown(box, { key: 'Enter' })
-      await waitFor(() => { expect(actFn).toHaveBeenCalledWith('sendMessage', { conv: 'g1', text: '@Nova Routed msg', route: ['a2'] }) })
+      await waitFor(() => { expect(actFn).toHaveBeenCalledWith('sendMessage', { conv: 'g1', text: 'Routed msg', route: ['a2'] }) })
 
       // Create human-only group (agent === undefined branch in MessagesPage:167)
       const twoHumans = [person('me', 'Chika', 'human', true), person('h2', 'Alex', 'human'), person('h3', 'Sam', 'human')]
@@ -735,13 +796,11 @@ describe('Thread components and MessagesPage interactions', () => {
         <MessagesPage t={t} self="me" useGroups={hookOf([g1])} useMessages={hookOf([])}
           usePeople={hookOf(twoHumans)} act={actFn} reload={vi.fn()} />,
       )
-      fireEvent.click(screen.getByRole('button', { name: 'New' }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
-      fireEvent.click(screen.getByRole('option', { name: /Alex/ }))
-      fireEvent.click(screen.getByRole('option', { name: /Sam/ }))
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.to2 }))
+      fireEvent.click(screen.getByRole('button', { name: 'New message' }))
+      fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Alex/ }))
+      fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Sam/ }))
       fireEvent.change(screen.getByRole('textbox', { name: 'Shared goal' }), { target: { value: 'Plan' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Create group' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Create groupCtrl+Enter' }))
       await act(async () => { await Promise.resolve() })
       expect(actFn).toHaveBeenCalledWith('createGroup', { name: 'Alex, Sam', members: ['h2', 'h3'], outcome: 'Plan' })
     } finally {
@@ -749,14 +808,14 @@ describe('Thread components and MessagesPage interactions', () => {
     }
   }, 15_000)
 
-  it('supports Quick @ bar with humans + agents, WaveActivityCapsule, LiveStreamBubble, and ElicitationGateCard', async () => {
+  it('supports the reply target, @ autocomplete, WaveActivityCapsule, LiveStreamBubble, and ElicitationGateCard', async () => {
     const onSend = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined }))
     const onRespondCollabStep = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: null }))
     const swarmEvents: Array<CustomEvent<{ waveId?: string; groupId?: string }>> = []
     const onSwarmEvent = (event: Event): void => {
       swarmEvents.push(event as CustomEvent<{ waveId?: string; groupId?: string }>)
     }
-    window.addEventListener('dsh:open-swarm-wave', onSwarmEvent)
+    window.addEventListener('orsus:open-swarm-wave', onSwarmEvent)
     try {
       const waveGroup = group('g-wave', {
         members: ['me', 'h2', 'a1', 'a2'],
@@ -834,9 +893,9 @@ describe('Thread components and MessagesPage interactions', () => {
             messages={[elicitMsg]}
             all={[elicitMsg]}
             editing={undefined}
-            needsDm={undefined}
-            onOpenConv={vi.fn()}
+            needing={[]} onOpenNeed={vi.fn()}
             onReact={vi.fn()}
+            onQuote={vi.fn()}
             onPin={vi.fn()}
             onEdit={vi.fn()}
             onSaveEdit={vi.fn()}
@@ -891,7 +950,7 @@ describe('Thread components and MessagesPage interactions', () => {
         })
       })
 
-      // Collapsible wave capsule expands step rows and dispatches dsh:open-swarm-wave.
+      // Collapsible wave capsule expands step rows and dispatches orsus:open-swarm-wave.
       const capsuleBtn = screen.getByRole('button', { name: en['wave.expandAria'] })
       expect(capsuleBtn.getAttribute('aria-expanded')).toBe('false')
       expect(capsuleBtn.textContent).toContain(en['wave.capsuleTitle'])
@@ -904,29 +963,25 @@ describe('Thread components and MessagesPage interactions', () => {
       expect(swarmEvents).toHaveLength(1)
       expect(swarmEvents[0]?.detail).toEqual({ waveId: 'wave-42', groupId: 'g-wave' })
 
-      // Quick @ bar shows both human (Alex) and agent (Atlas) pills and auto-coordinate hint; no manual Reply dropdown.
-      expect(screen.queryByRole('button', { name: /Atlas \(lead\)/ })).toBeNull()
-      expect(screen.getByText(en.autoCoordinateHint)).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Quick mention Alex' })).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Quick mention Atlas' })).toBeTruthy()
+      // One reply-target control names who answers.
+      expect(screen.getByRole('button', { name: 'Reply · Atlas' })).toBeTruthy()
 
-      // Typing @ shows both Human (Member badge) and Agent (Agent badge) options in autocomplete.
+      // Typing @ lists people and agents by name.
       const box = screen.getByRole('textbox', { name: 'Message' })
       fireEvent.click(screen.getByRole('button', { name: 'Mention' }))
       const listbox = screen.getByRole('listbox', { name: 'Mention' })
       expect(listbox.textContent).toContain('Alex')
-      expect(listbox.textContent).toContain(en.member)
       expect(listbox.textContent).toContain('Atlas')
-      expect(listbox.textContent).toContain(en.agent)
+      expect(listbox.textContent).toContain(en.notInGroup)
 
-      // Clicking Quick @ Alex inserts human chip; sending plain text without agent mention passes no route override.
-      fireEvent.click(screen.getByRole('button', { name: 'Quick mention Alex' }))
+      // A human mention passes no route override.
+      fireEvent.click(screen.getByRole('option', { name: /Alex/ }))
       fireEvent.keyDown(box, { key: 'Enter' })
       await waitFor(() => {
         expect(onSend).toHaveBeenCalledWith('g-wave', '@Alex', undefined)
       })
     } finally {
-      window.removeEventListener('dsh:open-swarm-wave', onSwarmEvent)
+      window.removeEventListener('orsus:open-swarm-wave', onSwarmEvent)
     }
   })
 })
@@ -941,7 +996,9 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  const handoff = (state: 'open' | 'working' | 'done') => ({ threadId: `th-${state}`, from: 'me', to: 'a1', hops: 1, state })
+  const handoff = (state: 'asking' | 'needs-you' | 'working' | 'done' | 'capped', extra: { cap?: number; granted?: number; grantable?: number } = {}) => ({
+    threadId: `th-${state}`, from: 'me', to: 'a1', hops: 1, state, cap: 6, granted: 0, grantable: 0, ceiling: 6, ...extra,
+  })
 
   interface PageOptions {
     readonly act?: ActFn
@@ -987,12 +1044,32 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
         ? { ok: false, status: 'refused', reason: { key: 'chat.delivery-failed', params: { detail: 'Handoff already finished' } } }
         : { ok: true, value: undefined }
     ))
-    renderPage({ act: actFn, handoffs: [handoff('open'), handoff('working'), handoff('done')] })
+    renderPage({ act: actFn, handoffs: [handoff('asking'), handoff('working'), handoff('done')] })
     fireEvent.keyDown(window, { key: '.', ctrlKey: true })
     await waitFor(() => { expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-working' }) })
-    expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-open' })
+    expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-asking' })
     expect(actFn).not.toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-done' })
     expect((await screen.findByRole('alert')).textContent).toContain('Handoff already finished')
+  })
+
+  it('lists asking and needs-you handoffs and stops each', async () => {
+    const { actFn } = renderPage({ handoffs: [handoff('asking'), handoff('needs-you')] })
+    expect(screen.getAllByRole('button', { name: en.stopHandoff })).toHaveLength(2)
+    fireEvent.keyDown(window, { key: '.', ctrlKey: true })
+    await waitFor(() => { expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-needs-you' }) })
+    expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-asking' })
+  })
+
+  it('offers more handoffs on a capped thread while the deployment limit allows', () => {
+    const { actFn } = renderPage({ handoffs: [handoff('capped', { cap: 2, grantable: 2 })] })
+    fireEvent.click(screen.getByRole('button', { name: en.allowMoreHandoffs.replace('{count}', '2') }))
+    expect(actFn).toHaveBeenCalledWith('allowHandoffs', { id: 'g1', threadId: 'th-capped' })
+  })
+
+  it('says why nothing more can be allowed at the deployment limit', () => {
+    renderPage({ handoffs: [handoff('capped')] })
+    expect(screen.queryByRole('button', { name: en.allowMoreHandoffs.replace('{count}', '2') })).toBeNull()
+    expect(screen.getByText(en.handoffAtCeiling.replace('{cap}', '6'))).toBeTruthy()
   })
 
   it('does nothing on Ctrl+. when no handoff is active', () => {
@@ -1015,8 +1092,7 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
 describe('Thread body and composer edge content', () => {
   const noopHandlers = {
     editing: undefined,
-    needsDm: undefined,
-    onOpenConv: vi.fn(),
+    needing: [], onOpenNeed: vi.fn(),
     onReact: vi.fn(),
     onPin: vi.fn(),
     onEdit: vi.fn(),
@@ -1024,6 +1100,7 @@ describe('Thread body and composer edge content', () => {
     onCancelEdit: vi.fn(),
     onDelete: vi.fn(),
     onRestore: vi.fn(),
+    onQuote: vi.fn(),
     onThread: vi.fn(),
   }
 

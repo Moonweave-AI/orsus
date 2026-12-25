@@ -6,9 +6,10 @@
  */
 
 import type { Agent } from '@moonweaveai/orsus-agent'
+import { createProcessPort } from '@moonweaveai/orsus-experimental-verify'
 import { FsError, type FileSystem } from '@moonweaveai/orsus-fs'
 import type { SubagentActivation, SubagentActivationSpec } from '@moonweaveai/orsus-subagent'
-import { SubprocessExecutableNotFoundError, type SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { ObjectJsonSchema } from '@moonweaveai/orsus-tools'
 import { z } from 'zod'
 import { EvolveError } from './errors.ts'
@@ -182,26 +183,6 @@ function assertLive(signal: AbortSignal): void {
   if (signal.aborted) throw new EvolveError('evolution was aborted', 'EVOLVE_ABORTED')
 }
 
-function bareProgramName(program: string): string {
-  return program.replace(/^.*[\\/]/, '')
-}
-
-async function resolveExecutable(
-  subprocess: Pick<SubprocessRuntime, 'resolveExecutable'>,
-  program: string,
-  signal: AbortSignal,
-): Promise<string> {
-  try {
-    return await subprocess.resolveExecutable(program, undefined, signal)
-  } catch (cause) {
-    if (cause instanceof SubprocessExecutableNotFoundError) {
-      throw new EvolveError(`program "${bareProgramName(program)}" is not available in the environment`, 'EVOLVE_TOOL_UNAVAILABLE', { cause })
-    }
-    if (signal.aborted) throw new EvolveError('evolution was aborted', 'EVOLVE_ABORTED', { cause })
-    throw cause
-  }
-}
-
 /**
  * Adapt `ctx.subprocess` into a {@link ProcessPort} running commands inside the bound environment.
  * @param subprocess - `ctx.subprocess` or an equivalent runtime.
@@ -212,44 +193,10 @@ export function processPortOver(
   subprocess: Pick<SubprocessRuntime, 'resolveExecutable' | 'spawn'>,
   limits: ProcessPortLimits,
 ): ProcessPort {
-  return {
-    async run(request) {
-      const [program, ...args] = request.argv
-      const executable = await resolveExecutable(subprocess, program, request.signal)
-      assertLive(request.signal)
-      const timeout = new AbortController()
-      const timer = setTimeout(() => {
-        timeout.abort()
-      }, request.timeoutMs)
-      try {
-        const handle = subprocess.spawn({
-          argv: [executable, ...args],
-          cwd: request.cwd,
-          stdio: {
-            stdin: request.stdin === undefined ? 'ignore' : { data: request.stdin },
-            stdout: { maxBytes: limits.maxOutputBytes },
-            stderr: { maxBytes: limits.maxOutputBytes },
-          },
-          graceMs: limits.graceMs,
-          signal: AbortSignal.any([request.signal, timeout.signal]),
-        })
-        const outcome = await handle.done
-        await handle.waitForExit()
-        assertLive(request.signal)
-        const stdout = handle.collected.stdout?.readFrom(0)
-        const stderr = handle.collected.stderr?.readFrom(0)
-        return {
-          exitCode: outcome.exitCode,
-          stdout: stdout?.text ?? '',
-          stderr: stderr?.text ?? '',
-          timedOut: timeout.signal.aborted,
-          truncated: stdout?.lossy === true || stderr?.lossy === true,
-        }
-      } finally {
-        clearTimeout(timer)
-      }
-    },
-  }
+  return createProcessPort(subprocess, limits, {
+    unavailable: (program, options) => new EvolveError(`program "${program}" is not available in the environment`, 'EVOLVE_TOOL_UNAVAILABLE', options),
+    aborted: options => new EvolveError('evolution was aborted', 'EVOLVE_ABORTED', options),
+  })
 }
 
 /**

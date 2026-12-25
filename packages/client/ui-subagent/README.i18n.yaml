@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-subagent/README.md
 /:
-  en: ff1b1fbd0d7f629b
-  zh: c68a59640e73c0ce
+  en: 05fc98a830a5e68b
+  zh: 2a7d71b371846a35
 /moonweaveai-orsus-client-ui-subagent:
-  en: 264c92a978f3e015
-  zh: ea40b936112ce9b5
+  en: c352ac0d44e21d77
+  zh: ff24e14cebb14810
 /moonweaveai-orsus-client-ui-subagent/summary:
   en: 6e0bbf514ad3bef7
   zh: 5a29d88c124d35cc
@@ -15,8 +15,8 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-ui-subagent/use-this-package:
-  en: 9aafcfbd6a33173c
-  zh: 6dbd48672f58cd2d
+  en: e65b805def5e0897
+  zh: dd4199471f02d63d
 /moonweaveai-orsus-client-ui-subagent/use-this-package/browsing-the-tree:
   en: 3508631091820123
   zh: ec7da9e5bedb22ba
@@ -27,8 +27,8 @@
   en: 6a5f91b7dfcefafe
   zh: 2d11441952cfea53
 /moonweaveai-orsus-client-ui-subagent/understand-the-implementation:
-  en: c158f12dcaed87b7
-  zh: e5d315e7b1fb4fa9
+  en: cd953beabb529df0
+  zh: 73eb60ab50d4b5f3
 /moonweaveai-orsus-client-ui-subagent/understand-the-implementation/catalog-derivation:
   en: 5531dcc1fb976cff
   zh: 6fe779f4f1c34266
@@ -36,11 +36,11 @@
   en: b817e9907392f59c
   zh: e42feb97d572a989
 /moonweaveai-orsus-client-ui-subagent/understand-the-implementation/composer-election:
-  en: 13c33af89ba0942e
-  zh: 00374c7944728ae2
+  en: 7176e0193f47bd47
+  zh: 3f412bc3101455e0
 /moonweaveai-orsus-client-ui-subagent/further-exploration:
-  en: 1766e9012e307178
-  zh: f3ee637f5941aae5
+  en: efbe472663335d6b
+  zh: 2413966a904b1508
 /moonweaveai-orsus-client-ui-subagent/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

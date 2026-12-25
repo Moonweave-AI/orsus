@@ -1,7 +1,9 @@
 /** Trajectory toolbar: timeline and ledger fold controls. */
 
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
-import { IconSearchOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button, IconMaximizeOutlineRegular, IconMinimizeOutlineRegular, IconSearchOutlineRegular, IconClockOutlineRegular,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { NS } from './locales.ts'
 import css from './TrajectoryToolbar.module.css'
 
@@ -52,25 +54,17 @@ export function TrajectoryToolbar({
     <div className={css.root} role="toolbar" aria-label={t('toolbar.aria')}>
       <div className={css.inner}>
         <div className={css.actions}>
-          <button
-            type="button"
+          <Button
+            size="xs"
             className={css.toggle}
             aria-label={t('toolbar.useActualDuration')}
             aria-pressed={actualDuration}
             title={actualDuration ? t('toolbar.useEqualWidth') : t('toolbar.useActualDuration')}
             onClick={() => { onActualDurationChange(!actualDuration) }}
           >
-            <svg
-              className={css.toggleIcon}
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle cx="8" cy="8" r="5.25" />
-              <path d="M8 4.75V8l2.25 1.5" />
-            </svg>
+            <IconClockOutlineRegular className={css.toggleIcon} size={14} />
             {t('toolbar.duration')}
-          </button>
+          </Button>
           <button
             type="button"
             className={css.control}
@@ -84,35 +78,35 @@ export function TrajectoryToolbar({
               <span className={css.controlThumb} />
             </span>
           </button>
-          <button
-            type="button"
+          <Button
+            size="xs"
             className={css.action}
             aria-label={allTurnsCollapsed ? t('toolbar.expandTurns') : t('toolbar.collapseTurns')}
             aria-pressed={allTurnsCollapsed}
             title={allTurnsCollapsed ? t('toolbar.expandTurns') : t('toolbar.collapseTurns')}
             onClick={onToggleAllTurns}
           >
-            <span className={css.actionIcon} aria-hidden="true">
-              {allTurnsCollapsed ? '⊞' : '⊟'}
-            </span>
+            {allTurnsCollapsed
+              ? <IconMaximizeOutlineRegular size={12} />
+              : <IconMinimizeOutlineRegular size={12} />}
             {t('toolbar.turns')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="xs"
             className={css.action}
             aria-label={allAssistantsCollapsed ? t('toolbar.expandCalls') : t('toolbar.collapseCalls')}
             aria-pressed={allAssistantsCollapsed}
             title={allAssistantsCollapsed ? t('toolbar.expandCalls') : t('toolbar.collapseCalls')}
             onClick={onToggleAllAssistants}
           >
-            <span className={css.actionIcon} aria-hidden="true">
-              {allAssistantsCollapsed ? '⊞' : '⊟'}
-            </span>
+            {allAssistantsCollapsed
+              ? <IconMaximizeOutlineRegular size={12} />
+              : <IconMinimizeOutlineRegular size={12} />}
             {t('toolbar.calls')}
-          </button>
+          </Button>
         </div>
         <div className={css.search}>
-          <IconSearchOutlineRegular size={11} className={css.searchIcon} />
+          <IconSearchOutlineRegular size={12} className={css.searchIcon} />
           <input
             type="search"
             className={css.searchInput}

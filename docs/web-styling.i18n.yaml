@@ -3,17 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/web-styling.md
 /web-ui-style-reference:
-  en: aab8007f4e9287d7
-  zh: 158960e753f32a91
+  en: a66705c301dc09e0
+  zh: 157e273d14c5f1d7
 /web-ui-style-reference/ownership:
-  en: dc8c41fbf9869179
-  zh: e45976a585cb9c86
+  en: 865b199eb103aa3d
+  zh: 0bc6b32a1662a443
 /web-ui-style-reference/component-rules:
-  en: 90992f8f2361ca9e
-  zh: 6c0c97657e897794
+  en: c387aba6035ebc82
+  zh: 72c14cf509eba07f
+/web-ui-style-reference/color-roles:
+  en: 059be5816c5cb3c8
+  zh: ca811673a652b0a6
 /web-ui-style-reference/corner-radii-and-settings-cards:
-  en: 118972f6c2bd6ce4
-  zh: 85f8416b03e4dd8b
+  en: eb00a66bccf4fd72
+  zh: c9ba0455da68b552
 /web-ui-style-reference/changing-the-system:
-  en: 71501119492a3ad4
-  zh: 87bf6c9406d0d9ed
+  en: 49ebf55f1cfe570a
+  zh: f038d2f15f446914

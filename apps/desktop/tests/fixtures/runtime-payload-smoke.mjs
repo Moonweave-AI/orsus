@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { checkPnpm } from './pnpm-smoke.mjs'
 
 const runtime = process.argv[2]
-assert.ok(runtime, 'Pass the filtered resources/dsh directory')
+assert.ok(runtime, 'Pass the filtered resources/orsus directory')
 const root = resolve(runtime)
 const descriptor = JSON.parse(readFileSync(join(root, 'desktop-runtime.json'), 'utf8'))
 assert.equal(process.versions.node, descriptor.release.nodeVersion, 'Run with the Electron Node runtime version')

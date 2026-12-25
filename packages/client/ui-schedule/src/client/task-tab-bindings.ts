@@ -18,6 +18,7 @@
  * succeeded after the tab appeared cannot resolve. Only the task's Session and id are stored; its name, instruction, and
  * deliveries are not.
  */
+import { readStoredValue, removeStoredValue } from '@moonweaveai/orsus-client-store'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ScheduleId } from '@moonweaveai/orsus-schedule/client'
 
@@ -46,7 +47,7 @@ interface StoredEntry extends TaskTabTarget {
 }
 
 /** Storage prefix; one key per Session holds that Session's entries. */
-const PREFIX = 'dsh.schedule.task-tab.v1.'
+const PREFIX = 'orsus.schedule.task-tab.v1.'
 
 /**
  * The committed tab ids of one Session, read when an entry is stored so a closed
@@ -187,7 +188,7 @@ export class TaskTabBindings {
     if (typeof localStorage === 'undefined') return new Map()
     let raw: string | null
     try {
-      raw = localStorage.getItem(PREFIX + sessionId)
+      raw = readStoredValue(PREFIX + sessionId)
     } catch (_storageUnavailable) {
       return new Map()
     }
@@ -214,7 +215,7 @@ export class TaskTabBindings {
     if (typeof localStorage === 'undefined') return
     try {
       const key = PREFIX + sessionId
-      if (kept.size === 0) localStorage.removeItem(key)
+      if (kept.size === 0) removeStoredValue(key)
       else localStorage.setItem(key, JSON.stringify(Object.fromEntries(kept)))
     } catch (error) {
       console.error('Task tab binding persistence failed:', error)

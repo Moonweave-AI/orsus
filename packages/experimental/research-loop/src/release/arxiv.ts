@@ -895,7 +895,7 @@ export function createSubprocessLatexpandPort(
       if (subprocess === undefined) {
         throw new ResearchLoopError('latexpand flattener requires ctx.subprocess', 'RESEARCH_LOOP_MANUSCRIPT_ERROR')
       }
-      const workDir = await mkdtemp(join(tmpdir(), 'dsh-latexpand-'))
+      const workDir = await mkdtemp(join(tmpdir(), 'orsus-latexpand-'))
       try {
         for (const [relPath, content] of request.files) {
           const full = join(workDir, relPath)
@@ -941,7 +941,7 @@ export function createSubprocessArxivCleanerPort(
       if (subprocess === undefined) {
         throw new ResearchLoopError(`${executable} cleaner requires ctx.subprocess`, 'RESEARCH_LOOP_MANUSCRIPT_ERROR')
       }
-      const workDir = await mkdtemp(join(tmpdir(), 'dsh-arxiv-clean-'))
+      const workDir = await mkdtemp(join(tmpdir(), 'orsus-arxiv-clean-'))
       const srcDir = join(workDir, 'src')
       const outDir = join(workDir, 'src_arXiv')
       try {
@@ -990,7 +990,7 @@ export function createSubprocessArxivCompilerPort(
         )
       }
       const [executable, ...baseArgs] = request.compilerCommand
-      const workDir = await mkdtemp(join(tmpdir(), 'dsh-arxiv-compile-'))
+      const workDir = await mkdtemp(join(tmpdir(), 'orsus-arxiv-compile-'))
       try {
         for (const entry of request.files) {
           const full = join(workDir, entry.path)

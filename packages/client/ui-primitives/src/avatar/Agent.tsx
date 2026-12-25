@@ -341,7 +341,7 @@ export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', an
  * Agent avatar bound to the shared 12-state activity store. Defaults to `live = false` so dense lists render calm
  * declarative static frames without claiming heavy renderer slots. Focused surfaces pass `live={true}`, which honors
  * live `prefers-reduced-motion`, `IntersectionObserver` viewport visibility, `document.visibilityState`, and `MAX_HEAVY`.
- * @param props - agent id, display name, explicit avatar override, size, live/activity/presence/online flags.
+ * @param props - agent id, display name, explicit avatar override, size, and live/activity/presence/online flags.
  * @returns the rendered agent avatar element.
  */
 export function AgentAvatar({
@@ -397,9 +397,21 @@ export function AgentAvatar({
   return (
     <span ref={rootRef} className={css.agav} data-anime={anime || undefined} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
       <span className={css.agavTile} data-react={reactName ?? undefined}>
-        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={anime ? size : Math.round(size * 0.86)} state={live || forced !== undefined ? spec.state : 'idle'} activity={live || forced !== undefined ? a : 'idle'} mood={live || forced !== undefined ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
+        <Bot
+          name={name ?? agentId}
+          seedId={agentId}
+          avatar={effectiveAvatar}
+          size={anime ? size : Math.round(size * 0.86)}
+          state={spec.state}
+          activity={a}
+          mood={spec.mood}
+          lookAt={look}
+          still={still}
+          live={canPlay ? granted : false}
+        />
       </span>
-      {isAnimating && size >= 28 && spec.ring !== 'none' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
+      {/* A waiting agent keeps the presence dot alone; rings mark activity. */}
+      {isAnimating && size >= 28 && spec.ring !== 'none' && spec.ring !== 'slow' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
       {presence && (
         <AgentPresence activity={a} animated={isAnimating} size={Math.max(8, Math.round(size * 0.28))} className={css.agavDot} />
       )}

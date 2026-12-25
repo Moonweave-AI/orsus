@@ -110,6 +110,12 @@ export type ScreenShortcutRegistrationStatus =
     readonly registered: true
     readonly conflict: false
   }
+  /** Released on purpose: full-screen control is switched off. */
+  | {
+    readonly accelerator: string
+    readonly registered: false
+    readonly conflict: false
+  }
   | {
     readonly accelerator: string
     readonly registered: false
@@ -135,7 +141,7 @@ export interface ScreenPermissionEntry {
    * System Settings entry belongs to a different code identity and must be removed and added again.
    */
   readonly stale?: boolean
-  /** macOS diagnostic: result reported by the `dsh-cua-native` helper, which has a different code identity and never changes `status`. */
+  /** macOS diagnostic: result reported by the `orsus-cua-native` helper, which has a different code identity and never changes `status`. */
   readonly helperStatus?: ScreenPermissionStatus
 }
 
@@ -259,7 +265,7 @@ export type ScreenVoiceEventWire =
   | { readonly kind: 'partial'; readonly text: string }
   | { readonly kind: 'speech-end' }
   | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
-  | { readonly kind: 'error'; readonly code: string; readonly message: string }
+  | { readonly kind: 'error'; readonly code: string; readonly message: string; readonly text?: string }
 
 /** Kind of the latest computer operation; each surface names it in its own language. */
 export type ScreenOperationKind =
@@ -341,6 +347,8 @@ export interface ScreenShortcutConfigureMessage {
   readonly type: 'screen.shortcut.configure'
   readonly requestId?: number
   readonly accelerator: string
+  /** `false` releases the shortcut while full-screen computer use is switched off. */
+  readonly enabled?: boolean
 }
 
 /** Union of all screen-session control messages sent from the Host to Electron main. */
@@ -928,10 +936,8 @@ function parsePermissionsReport(value: unknown): ScreenPermissionsReport | undef
 function parseShortcutStatus(value: unknown): ScreenShortcutRegistrationStatus | undefined {
   if (!isRecord(value) || typeof value.accelerator !== 'string'
     || typeof value.registered !== 'boolean' || typeof value.conflict !== 'boolean') return undefined
-  if (value.registered && !value.conflict) {
-    return { accelerator: value.accelerator, registered: true, conflict: false }
-  }
-  if (!value.registered && value.conflict && typeof value.reason === 'string' && value.reason.length > 0) {
+  if (!value.conflict) return { accelerator: value.accelerator, registered: value.registered, conflict: false }
+  if (!value.registered && typeof value.reason === 'string' && value.reason.length > 0) {
     return { accelerator: value.accelerator, registered: false, conflict: true, reason: value.reason }
   }
   return undefined
@@ -1034,7 +1040,8 @@ function parseVoiceEventWire(value: unknown): ScreenVoiceEventWire | undefined {
         : undefined
     case 'error':
       return typeof value.code === 'string' && typeof value.message === 'string'
-        ? { kind: 'error', code: value.code, message: value.message }
+        ? { kind: 'error', code: value.code, message: value.message,
+          ...(typeof value.text === 'string' ? { text: value.text } : {}) }
         : undefined
     default:
       return undefined
@@ -1116,10 +1123,12 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
     case 'screen.shortcut.configure': {
       const requestId = parseOptionalRequestId(value.requestId)
       if (!requestId.ok || typeof value.accelerator !== 'string') return undefined
+      if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
       return {
         type: 'screen.shortcut.configure',
         ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
         accelerator: value.accelerator,
+        ...(value.enabled === undefined ? {} : { enabled: value.enabled }),
       }
     }
     default:

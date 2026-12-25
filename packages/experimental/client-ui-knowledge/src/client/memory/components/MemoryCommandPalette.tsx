@@ -6,10 +6,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactElement } from 'react'
-import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { Modal, isComposingKey, Button, EmptyState, ErrorState, SkeletonRows, Tabs } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MemoryExplorerFact, MemoryExplorerTraceResult } from '../../../types.ts'
 import { failureKey } from '../../failure.ts'
 import type { KnowledgePort } from '../../port.ts'
+import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import { iconForObjectKind, MemoryIcon } from '../design/icons.tsx'
 import {
@@ -17,7 +18,22 @@ import {
   sanitizeFactForDisplay,
   type MemoryWorkspaceModel,
 } from '../state/model.ts'
+import { formatMemoryDate } from '../page/data.ts'
 import css from './MemoryWorkspace.module.css'
+
+const SOURCE_ROLES: Readonly<Record<string, KnowledgeKey>> = {
+  user: 'memory.ask.role.user', assistant: 'memory.ask.role.assistant', tool: 'memory.ask.role.tool', system: 'memory.ask.role.system',
+  external: 'memory.ask.role.external',
+}
+
+function sourceTime(t: KnowledgeTranslate, iso: string | undefined): string | undefined {
+  return iso === undefined ? undefined : formatMemoryDate(t, iso)
+}
+
+function sourceRole(t: KnowledgeTranslate, role: string | undefined): string | undefined {
+  const key = role === undefined ? undefined : SOURCE_ROLES[role]
+  return key === undefined ? role : t(key)
+}
 
 /** Props for {@link MemoryCommandPalette}. */
 export interface MemoryCommandPaletteProps {
@@ -139,7 +155,7 @@ export function MemoryCommandPalette({
   }
 
   const handleJumpKey = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (tab !== 'jump' || composing || e.nativeEvent.isComposing || searching || search?.error) return
+    if (tab !== 'jump' || composing || isComposingKey(e) || searching || search?.error) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActiveIdx(i => (hits.length === 0 ? 0 : (i + 1) % hits.length))
@@ -162,6 +178,27 @@ export function MemoryCommandPalette({
   const factHits = hits.filter(h => h.kind === 'fact')
   const nodeHits = hits.filter(h => h.kind === 'node')
   const commHits = hits.filter(h => h.kind === 'community')
+  const section = (label: KnowledgeKey, group: readonly PaletteHit[]) => group.length > 0 && (
+    <>
+      <div className={css.paletteSection}>{t(label)}</div>
+      {group.map((hit) => {
+        const idx = hits.indexOf(hit)
+        return (
+          <button
+            key={`${hit.kind}:${hit.id}`}
+            type="button"
+            className={css.paletteRow}
+            data-active={idx === activeIdx || undefined}
+            onMouseEnter={() => { setActiveIdx(idx) }}
+            onClick={() => { activateHit(hit) }}
+          >
+            <MemoryIcon name={hit.icon} size={14} />
+            <span className={css.connNameText}>{hit.title}</span>
+          </button>
+        )
+      })}
+    </>
+  )
 
   return (
     <Modal
@@ -173,28 +210,17 @@ export function MemoryCommandPalette({
       style={{ maxWidth: 580, width: '100%' }}
     >
       <div className={css.paletteContainer}>
-        <div className={css.paletteTabs} role="tablist" aria-label={t('memory.palette.title')}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'jump'}
-            data-active={tab === 'jump' || undefined}
-            className={css.paletteTab}
-            onClick={() => { setTab('jump') }}
-          >
-            {t('memory.palette.tabJump')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'ask'}
-            data-active={tab === 'ask' || undefined}
-            className={css.paletteTab}
-            onClick={() => { setTab('ask') }}
-          >
-            {t('memory.palette.tabAsk')}
-          </button>
-        </div>
+        <Tabs
+          variant="line"
+          className={css.paletteTabs}
+          ariaLabel={t('memory.palette.title')}
+          value={tab}
+          onChange={(next) => { setTab(next === 'ask' ? 'ask' : 'jump') }}
+          tabs={[
+            { id: 'jump', label: t('memory.palette.tabJump') },
+            { id: 'ask', label: t('memory.palette.tabAsk') },
+          ]}
+        />
 
         <form className={css.paletteInputRow} onSubmit={handleAskSubmit}>
           <MemoryIcon name={tab === 'ask' ? 'sparkles' : 'search'} size={15} />
@@ -218,117 +244,53 @@ export function MemoryCommandPalette({
             }}
           />
           {tab === 'ask' && (
-            <button
+            <Button size="sm" variant="primary"
               type="submit"
               disabled={asking || query.trim().length === 0}
-              className={`${css.actionBtn} ${css.actionBtnAccent}`}
             >
               {asking ? t('memory.ask.asking') : t('memory.ask.submit')}
-            </button>
+            </Button>
           )}
         </form>
 
         {tab === 'jump' ? (
           <div className={css.paletteList} aria-busy={searching}>
-            {searching ? <p role="status" className={css.emptyBody}>{t('memory.loading')}</p> : search !== null && search.error !== null ? (
-              <div role="alert" className={css.emptyCenter}>
-                <p className={css.emptyBody}>{search.error}</p>
-                <button type="button" className={css.actionBtn} onClick={() => { setRetry(value => value + 1) }}>{t('retry')}</button>
-              </div>
+            {searching ? <SkeletonRows rows={3} label={t('memory.loading')} /> : search !== null && search.error !== null ? (
+              <ErrorState
+                compact
+                title={t('memory.palette.searchFailed')}
+                desc={search.error}
+                retryLabel={t('retry')}
+                onRetry={() => { setRetry(value => value + 1) }}
+              />
             ) : hits.length === 0 ? (
               <div className={css.emptyCenter}>
                 <p className={css.emptyBody}>{t('memory.palette.noMatches')}</p>
               </div>
             ) : (
               <>
-                {factHits.length > 0 && (
-                  <>
-                    <div className={css.paletteSection}>{t('memory.palette.sectionMemories')}</div>
-                    {factHits.map((hit) => {
-                      const idx = hits.indexOf(hit)
-                      return (
-                        <button
-                          key={`fact:${hit.id}`}
-                          type="button"
-                          className={css.paletteRow}
-                          data-active={idx === activeIdx || undefined}
-                          onMouseEnter={() => { setActiveIdx(idx) }}
-                          onClick={() => { activateHit(hit) }}
-                        >
-                          <MemoryIcon name={hit.icon} size={14} />
-                          <span className={css.connNameText}>{hit.title}</span>
-                        </button>
-                      )
-                    })}
-                  </>
-                )}
-                {nodeHits.length > 0 && (
-                  <>
-                    <div className={css.paletteSection}>{t('memory.palette.sectionEntities')}</div>
-                    {nodeHits.map((hit) => {
-                      const idx = hits.indexOf(hit)
-                      return (
-                        <button
-                          key={`node:${hit.id}`}
-                          type="button"
-                          className={css.paletteRow}
-                          data-active={idx === activeIdx || undefined}
-                          onMouseEnter={() => { setActiveIdx(idx) }}
-                          onClick={() => { activateHit(hit) }}
-                        >
-                          <MemoryIcon name={hit.icon} size={14} />
-                          <span className={css.connNameText}>{hit.title}</span>
-                        </button>
-                      )
-                    })}
-                  </>
-                )}
-                {commHits.length > 0 && (
-                  <>
-                    <div className={css.paletteSection}>{t('memory.palette.sectionClusters')}</div>
-                    {commHits.map((hit) => {
-                      const idx = hits.indexOf(hit)
-                      return (
-                        <button
-                          key={`comm:${hit.id}`}
-                          type="button"
-                          className={css.paletteRow}
-                          data-active={idx === activeIdx || undefined}
-                          onMouseEnter={() => { setActiveIdx(idx) }}
-                          onClick={() => { activateHit(hit) }}
-                        >
-                          <MemoryIcon name="folder" size={14} />
-                          <span className={css.connNameText}>{hit.title}</span>
-                        </button>
-                      )
-                    })}
-                  </>
-                )}
+                {section('memory.palette.sectionMemories', factHits)}
+                {section('memory.palette.sectionEntities', nodeHits)}
+                {section('memory.palette.sectionClusters', commHits)}
               </>
             )}
           </div>
         ) : (
           <div className={css.paletteList}>
             {askResult === null ? (
-              <div className={css.emptyCenter}>
-                <p className={css.emptyBody}>{t('memory.ask.placeholder')}</p>
-              </div>
+              <EmptyState compact illustration="memory" title={t('memory.ask.introTitle')} body={t('memory.ask.introBody')} />
             ) : (
               <div className={css.askResultBox}>
                 <div className={css.inspSectionHead}>
                   <h3 className={css.inspSectionTitle}>{t('memory.ask.answerHeading')}</h3>
                   <div className={css.actionRow}>
-                    <button
-                      type="button"
-                      className={css.actionBtn}
-                      onClick={() => { onIlluminateInGraph(); onClose() }}
-                    >
-                      <MemoryIcon name="network" size={13} />
-                      <span>{t('memory.palette.illuminateGraph')}</span>
-                    </button>
-                    <button type="button" className={css.popoverLinkBtn} onClick={onClearAsk}>
+                    <Button size="sm" variant="secondary"
+                      onClick={() => { onIlluminateInGraph(); onClose() }} icon={<MemoryIcon name="network" size={13} />}>
+                      {t('memory.palette.illuminateGraph')}
+                    </Button>
+                    <Button size="xs" variant="ghost" onClick={onClearAsk}>
                       {t('memory.ask.clear')}
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 {(askResult.abstentionRequired === true || (askResult.answer?.length ?? 0) > 0
@@ -347,7 +309,7 @@ export function MemoryCommandPalette({
                     {askResult.sourceEvidence.map(item => (
                       <div key={item.ref} className={css.citationCard}>
                         <span className={css.inspSub}>
-                          {[item.eventTime ?? item.recordedAt, item.speakerId ?? item.speakerRole, item.ref]
+                          {[item.ref, sourceTime(t, item.eventTime ?? item.recordedAt), item.speakerId ?? sourceRole(t, item.speakerRole)]
                             .filter(part => part !== undefined).join(' · ')}
                         </span>
                         <p className={css.citationExcerpt}>{item.text}</p>
@@ -360,8 +322,8 @@ export function MemoryCommandPalette({
                 )}
                 <span className={css.inspSub}>
                   {t('memory.palette.tokensUsed', {
-                    used: askResult.tokenBudgetUsed,
-                    max: askResult.tokenBudgetMax,
+                    used: askResult.tokenBudgetUsed.toLocaleString(),
+                    max: askResult.tokenBudgetMax.toLocaleString(),
                     ms: Math.round(askResult.durationMs),
                   })}
                 </span>

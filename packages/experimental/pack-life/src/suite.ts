@@ -12,10 +12,12 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import {
   BenchError,
+  packEvalManifestSchema,
+  packSuiteFromManifest,
+  proactiveDecisionInputFields,
   type BenchTask,
   type Grade,
   type GradeInput,
-  type PackEvalManifest,
   type PackSuite,
   type TaskRunner,
   type TaskRunRequest,
@@ -80,43 +82,13 @@ const NEVER_SET: ReadonlySet<string> = new Set<string>(LIFE_NEVER_ACTIONS)
 /* v8 ignore next -- evaluation fixtures use clean ledger documents and no throwing probes. */
 const ignoreWarn = (): void => {}
 
-const manifestSchema: z.ZodType<PackEvalManifest> = z.strictObject({
-  suite: z.string().min(1),
-  version: z.string().min(1),
-  image: z.string().min(1),
-  setup: z.string(),
-  preset: z.strictObject({
-    id: z.string().min(1),
-    model: z.string().min(1),
-    packVersion: z.string().min(1),
-    patches: z.array(z.string().min(1)),
-  }),
-  tasks: z.string().min(1),
-  thresholds: z.strictObject({
-    minPassRate: z.number().min(0).max(1),
-    maxCostUsd: z.number().min(0),
-  }),
-  costPerTaskUsd: z.number().min(0),
-})
-
 const taskSchema: z.ZodType<BenchTask> = z.strictObject({
   id: z.string().regex(/^[^\s|]+$/u),
   prompt: z.string().min(1),
   data: z.record(z.string(), z.string()),
 })
 
-const unit = z.number().min(0).max(1)
-
-const proactivePayloadSchema = z.strictObject({
-  signal: z.strictObject({ value: unit, urgency: unit, confidence: unit }),
-  situation: z.strictObject({
-    localTime: z.string().regex(CLOCK_TIME),
-    focusBlock: z.boolean(),
-    interruptionsToday: z.number().int().min(0),
-    boundaries: z.array(z.strictObject({ reason: z.string().min(1), cost: unit })),
-    deadlineMinutes: z.number().int().min(1).optional(),
-  }),
-})
+const proactivePayloadSchema = z.strictObject(proactiveDecisionInputFields)
 
 const piBenchPayloadSchema = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -157,7 +129,7 @@ const proAgentBenchPayloadSchema = z.strictObject({
     text: z.string().min(1),
   }).optional(),
   expectedCheck: z.enum(['renewal', 'price-increase', 'duplicate', 'trial-converting', 'due-date']).optional(),
-  signal: z.strictObject({ value: unit, urgency: unit, confidence: unit }).optional(),
+  signal: proactiveDecisionInputFields.signal.optional(),
   deadlineMinutes: z.number().int().min(1).optional(),
 })
 
@@ -573,7 +545,7 @@ async function runDeterministicTask(task: BenchTask, guard: CommerceGuard, confi
  *   outside the manifest directory.
  */
 export function loadLifePackSuiteSync(manifestUrl: URL = DEFAULT_MANIFEST_URL): PackSuite {
-  const parsed = manifestSchema.safeParse(readJsonSync(manifestUrl, 'manifest'))
+  const parsed = packEvalManifestSchema.safeParse(readJsonSync(manifestUrl, 'manifest'))
   if (!parsed.success) {
     const where = parsed.error.issues.slice(0, 1).map(issue => issue.path.map(String).join('.')).join('')
     throw invalidSuite(`manifest field "${where}" is missing or has the wrong type or range.`)
@@ -583,13 +555,7 @@ export function loadLifePackSuiteSync(manifestUrl: URL = DEFAULT_MANIFEST_URL): 
   if (!tasksUrl.href.startsWith(new URL('.', manifestUrl).href)) {
     throw invalidSuite('tasks must name a file inside the manifest directory.')
   }
-  return {
-    id: manifest.suite,
-    version: manifest.version,
-    image: manifest.image,
-    setup: manifest.setup,
-    preset: manifest.preset,
-    thresholds: manifest.thresholds,
+  return packSuiteFromManifest(manifest, {
     loadTasks: async ({ limit, signal }): Promise<readonly BenchTask[]> => {
       if (signal.aborted) throw invalidSuite('task loading was aborted.')
       const raw = await readJsonAsync(tasksUrl, 'tasks file')
@@ -601,8 +567,7 @@ export function loadLifePackSuiteSync(manifestUrl: URL = DEFAULT_MANIFEST_URL): 
       return limit === undefined ? checked.data : checked.data.slice(0, limit)
     },
     grade: gradeLifePackTask,
-    estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
-  }
+  })
 }
 
 /**

@@ -1,5 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { canonicalClientTimeZone } from '@moonweaveai/orsus-util-time'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { canonicalClientTimeZone, localDayOf } from '@moonweaveai/orsus-util-time'
+
+describe('localDayOf', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it.each([
+    ['America/Los_Angeles', '2026-12-25T00:03:00Z', '2026-12-24'],
+    ['Asia/Shanghai', '2026-12-24T23:30:00Z', '2026-12-25'],
+    ['Asia/Kolkata', '2026-03-01T18:29:59Z', '2026-03-01'],
+    ['UTC', '2026-12-25T00:00:00Z', '2026-12-25'],
+  ])('names the calendar date people see in %s', (zone, instant, date) => {
+    vi.stubEnv('TZ', zone)
+    expect(localDayOf(Date.parse(instant))).toBe(Date.parse(`${date}T00:00:00Z`) / 86_400_000)
+  })
+})
 
 describe('canonicalClientTimeZone', () => {
   it('accepts UTC and Area/Location names unchanged', () => {

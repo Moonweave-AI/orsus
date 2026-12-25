@@ -1,0 +1,67 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/code-review/README.md
+/:
+  en: 139706cecda61297
+  zh: f403427798535eff
+/moonweaveai-orsus-experimental-code-review:
+  en: 5db494cb20bc3e11
+  zh: f1808780594676fe
+/moonweaveai-orsus-experimental-code-review/summary:
+  en: 284c3c85da8e430a
+  zh: 93d8bb2bb002a1f7
+/moonweaveai-orsus-experimental-code-review/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 762ac2d89989b648
+/moonweaveai-orsus-experimental-code-review/use-this-package:
+  en: bbff250eba0f1b89
+  zh: b20a47f82d8ab6e0
+/moonweaveai-orsus-experimental-code-review/use-this-package/when-to-choose-it:
+  en: 64779c5ce70cf5be
+  zh: 3e36665720d5d8e0
+/moonweaveai-orsus-experimental-code-review/use-this-package/minimal-configuration:
+  en: de8feb30f9565d53
+  zh: 3df36497f58de5b0
+/moonweaveai-orsus-experimental-code-review/use-this-package/sources:
+  en: 0174392038f6dda3
+  zh: aaba2cf898c1fa1f
+/moonweaveai-orsus-experimental-code-review/use-this-package/tools:
+  en: bfdd48882f2a7fed
+  zh: e34cfec96d0267c7
+/moonweaveai-orsus-experimental-code-review/understand-the-implementation:
+  en: 2b45094165470c16
+  zh: 39613cafda0eba01
+/moonweaveai-orsus-experimental-code-review/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-code-review/model-experience/read-tools:
+  en: bfc6c1f83d6fc49d
+  zh: 0e1f555952d76688
+/moonweaveai-orsus-experimental-code-review/model-experience/read-tools/what-the-model-sees:
+  en: aa85aaa6c90049f5
+  zh: 22c50da494f41e48
+/moonweaveai-orsus-experimental-code-review/model-experience/read-tools/token-effect:
+  en: 22e184f3ef3d1f35
+  zh: 0a7db1308f4600ab
+/moonweaveai-orsus-experimental-code-review/model-experience/read-tools/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 23d3e6f30b758748
+/moonweaveai-orsus-experimental-code-review/model-experience/approval-gated-tools:
+  en: 74b2e6ccf3553481
+  zh: 129699a48038b9f6
+/moonweaveai-orsus-experimental-code-review/model-experience/approval-gated-tools/what-the-model-sees:
+  en: d918e8a3eedd5a96
+  zh: 78bf42ac4e196bf6
+/moonweaveai-orsus-experimental-code-review/model-experience/approval-gated-tools/token-effect:
+  en: 4e132cbc4ab783bc
+  zh: 5c1fda31a6f299c6
+/moonweaveai-orsus-experimental-code-review/model-experience/approval-gated-tools/kv-cache-effect:
+  en: ab0f07a1f1136e18
+  zh: 23d3e6f30b758748
+/moonweaveai-orsus-experimental-code-review/known-limitations-and-deferred-work:
+  en: 85193b8c03074edb
+  zh: 2872f790dfdc32a0
+/moonweaveai-orsus-experimental-code-review/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: bd8a8936229e035e

@@ -17,6 +17,13 @@ async function withGroup() {
   return { host, id: made.value as string }
 }
 
+function messageIdOf(result: Awaited<ReturnType<Awaited<ReturnType<typeof setup>>['act']>>): string {
+  if (!result.ok || result.value === null || typeof result.value !== 'object' || Array.isArray(result.value) || typeof result.value['id'] !== 'string') {
+    throw new Error(`sendMessage: ${JSON.stringify(result)}`)
+  }
+  return result.value['id']
+}
+
 describe('group kind', () => {
   it('creates a group and lists it with per-viewer fields', async () => {
     const { host, id } = await withGroup()
@@ -100,6 +107,7 @@ describe('group kind', () => {
     const left = await host.act(host.human(host.member), 'leaveGroup', { id })
     expect(left.ok).toBe(true)
     expect(host.domain.get('group', id as never, actor)?.['left']).toEqual([host.member])
+    expect(host.domain.get('group', id as never, host.human(host.member))?.['members']).not.toContain(host.member)
     const rename = await host.act(actor, 'renameGroup', { id, name: 'Shipped' })
     expect(host.domain.get('group', id as never, actor)?.['name']).toBe('Shipped')
     await host.domain.undo((rename as { undo: { id: string } }).undo.id, actor)
@@ -128,6 +136,17 @@ describe('group kind', () => {
     expect(result.ok).toBe(false)
     const tooFew = await host.act(host.human(host.owner), 'leaveGroup', { id, person: host.member })
     expect(tooFew).toMatchObject({ ok: false, status: 'invalid', reason: { key: expect.stringMatching(/^chat\./) as string } })
+  })
+
+  it('gives the lead back when the removal of a lead is undone', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    await host.act(actor, 'inviteToGroup', { id, person: 'maker' })
+    const lead = host.domain.get('group', id as never, actor)?.['lead'] as string
+    const removed = await host.act(actor, 'leaveGroup', { id, person: lead })
+    expect(host.domain.get('group', id as never, actor)?.['lead']).not.toBe(lead)
+    await host.domain.undo((removed as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('group', id as never, actor)?.['lead']).toBe(lead)
   })
 
   it('lets an agent invite an agent routinely but asks before it invites a person', async () => {
@@ -455,5 +474,209 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
     expect(entity).toMatchObject({ kind: 'group', maxMembers: 6 })
     expect((entity?.['members'] as readonly string[])).toHaveLength(6)
     expect(entity?.['lead']).toBe(host.owner)
+  })
+})
+
+describe('group settings and forwarding', () => {
+  it('renames through updateGroup', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    expect((await host.act(actor, 'updateGroup', { id, name: 'Renamed' })).ok).toBe(true)
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ name: 'Renamed' })
+  })
+
+  it('stores the goal, reply rule, and handoff limit and undoes them', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const set = await host.act(actor, 'updateGroup', { id, outcome: 'Ship Friday', replyMode: 'mention', maxHops: 2 })
+    expect(set.ok).toBe(true)
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ outcome: 'Ship Friday', replyMode: 'mention', maxHops: 2 })
+    await host.domain.undo((set as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ outcome: 'Ship it', replyMode: 'lead' })
+  })
+
+  it('forwards a reference that follows deletion of the original', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const other = await host.act(actor, 'createGroup', { name: 'Other', members: [host.member, 'scout'], outcome: 'Read' })
+    const to = (other as { value: string }).value
+    const sent = await host.act(actor, 'sendMessage', { conv: id, text: 'Freeze at six' })
+    const source = messageIdOf(sent)
+    expect((await host.act(actor, 'forwardMessage', { id: source, targets: [to] })).ok).toBe(true)
+    const copy = () => host.domain.query('message', { where: { conv: to } }, actor).items[0]
+    expect(copy()).toMatchObject({ forwardedFrom: source, text: 'Freeze at six' })
+    await host.act(actor, 'deleteMessage', { id: source })
+    expect(copy()).toMatchObject({ forwardedFrom: source, text: '', originalDeleted: true })
+  })
+})
+
+describe('forwarded text and group undo', () => {
+  it('keeps the stored text when the copy author can no longer read the original', async () => {
+    const { host, id } = await withGroup()
+    const owner = host.human(host.owner)
+    const member = host.human(host.member)
+    const other = await host.act(owner, 'createGroup', { name: 'Other', members: [host.member, 'scout'], outcome: 'Read' })
+    const to = (other as { value: string }).value
+    const sent = await host.act(owner, 'sendMessage', { conv: id, text: 'Freeze at six' })
+    const source = messageIdOf(sent)
+    expect((await host.act(member, 'forwardMessage', { id: source, targets: [to] })).ok).toBe(true)
+    await host.act(owner, 'editMessage', { id: source, text: 'Freeze at seven' })
+    await host.act(owner, 'deleteGroup', { id })
+    const copy = host.domain.query('message', { where: { conv: to } }, owner).items[0]
+    expect(copy).toMatchObject({ text: 'Freeze at six' })
+    expect(copy?.['originalDeleted']).toBeUndefined()
+  })
+
+  it('restores an unset handoff limit as unset and never sets one a change did not touch', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    for (const patch of [{ outcome: 'Ship Friday' }, { maxHops: 2 }]) {
+      const set = await host.act(actor, 'updateGroup', { id, ...patch })
+      expect(await host.domain.undo((set as { undo: { id: string } }).undo.id, actor)).toMatchObject({ ok: true })
+      const entity = host.domain.get('group', id as never, actor)
+      expect(entity).toMatchObject({ outcome: 'Ship it' })
+      expect(entity?.['maxHops']).toBeUndefined()
+    }
+  })
+
+  it('refuses to undo over a later change to the group', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const set = await host.act(actor, 'updateGroup', { id, maxHops: 2 })
+    await host.ctx.spaceChat.updateGroup(id as never, { outcome: 'Changed since' }, host.ref(host.owner))
+    expect(await host.domain.undo((set as { undo: { id: string } }).undo.id, actor)).toMatchObject({ ok: false, reason: { key: 'undo.changed-since' } })
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ outcome: 'Changed since', maxHops: 2 })
+  })
+
+  it('refuses an agent that tries to allow itself more handoffs', async () => {
+    const { host, id } = await withGroup()
+    const refused = await host.act(host.agent('scout'), 'allowHandoffs', { id, threadId: 't' })
+    expect(refused).toMatchObject({ ok: false, status: 'forbidden' })
+  })
+})
+
+describe('forward refusals', () => {
+  it('refuses to edit a forwarded copy, whose readers are served the original', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const sent = await host.act(actor, 'sendMessage', { conv: id, text: 'Original' })
+    if (!sent.ok) throw new Error(sent.reason.key)
+    const original = (sent.value as { id: string }).id
+    const target = await host.act(actor, 'createGroup', { name: 'Elsewhere', members: [host.member] })
+    const conv = (target as { value: string }).value
+    expect(await host.act(actor, 'forwardMessage', { id: original, targets: [conv] })).toMatchObject({ ok: true })
+    const copy = host.domain.query('message', { where: { conv } }, actor).items[0]!
+    expect(await host.act(actor, 'editMessage', { id: copy.id, text: 'Changed' })).toMatchObject({ ok: false })
+    expect(host.domain.get('message', copy.id as never, actor)).toMatchObject({ edited: false, text: 'Original' })
+  })
+
+
+  it('refuses a deleted message, its own conversation, and copies the original of a copy', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const other = await host.act(actor, 'createGroup', { name: 'Other', members: [host.member, 'scout'], outcome: 'Read' })
+    const to = (other as { value: string }).value
+    const sent = await host.act(actor, 'sendMessage', { conv: id, text: 'Freeze at six' })
+    const source = messageIdOf(sent)
+    expect(await host.act(actor, 'forwardMessage', { id: source, targets: [id] })).toMatchObject({ ok: false, reason: { key: 'message.forward-target' } })
+    await host.act(actor, 'forwardMessage', { id: source, targets: [to] })
+    const copy = host.domain.query('message', { where: { conv: to } }, actor).items[0]?.id
+    expect((await host.act(actor, 'forwardMessage', { id: copy, targets: [id] })).ok).toBe(true)
+    expect(host.domain.query('message', { where: { conv: id } }, actor).items.at(-1)).toMatchObject({ forwardedFrom: source })
+    await host.act(actor, 'deleteMessage', { id: source })
+    expect(await host.act(actor, 'forwardMessage', { id: source, targets: [to] })).toMatchObject({ ok: false, reason: { key: 'message.gone' } })
+  })
+
+  it('undoes a reply rule change', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const set = await host.act(actor, 'updateGroup', { id, replyMode: 'mention' })
+    await host.domain.undo((set as { undo: { id: string } }).undo.id, actor)
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ replyMode: 'lead' })
+  })
+
+  it('lets a person continue a capped handoff', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    expect((await host.act(actor, 'inviteToGroup', { id, person: 'maker' })).ok).toBe(true)
+    expect((await host.act(actor, 'updateGroup', { id, maxHops: 1 })).ok).toBe(true)
+    const scout = { kind: 'agent', resident: 'scout' as never } as const
+    const maker = { kind: 'agent', resident: 'maker' as never } as const
+    const thread = await host.ctx.agentBus.openThread(scout, { topic: 'loop', participants: [scout, maker], budgetRef: 'b' })
+    await host.ctx.agentBus.send(scout, { to: maker, act: 'request', content: 'q', threadId: thread.id })
+    await host.ctx.agentBus.send(maker, { to: scout, act: 'inform', content: 'a', threadId: thread.id })
+    await vi.waitFor(() => { expect(host.ctx.agentBus.thread(thread.id)?.state).toBe('frozen') })
+    expect((await host.act(actor, 'allowHandoffs', { id, threadId: thread.id })).ok).toBe(true)
+    expect(host.domain.get('group', id as never, actor)?.['handoffs']).toEqual([expect.objectContaining({ cap: 3, granted: 2 })])
+  })
+})
+
+describe('activity about a deleted message', () => {
+  it('serves its rows without the text until it is restored', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const sent = await host.act(actor, 'sendMessage', { conv: id, text: 'Rotate the key' })
+    const message = messageIdOf(sent)
+    const rows = () => host.domain.activity({ entityKind: 'message', entityId: message as never }, actor).items
+    expect(rows()[0]?.text.params).toMatchObject({ excerpt: 'Rotate the key' })
+    await host.act(actor, 'deleteMessage', { id: message })
+    expect(rows()).toHaveLength(2)
+    expect(JSON.stringify(rows())).not.toContain('Rotate the key')
+    await host.act(actor, 'restoreMessage', { id: message })
+    expect(rows().at(-1)?.text.params).toMatchObject({ excerpt: 'Rotate the key' })
+    expect(rows().at(-1)?.target.label).toBe('Rotate the key')
+  })
+
+  it('withholds the same text from the team page, which reads the Space ledger itself', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const sent = await host.act(actor, 'sendMessage', { conv: id, text: 'Rotate the key' })
+    if (!sent.ok) throw new Error(sent.reason.key)
+    const message = (sent.value as { id: string }).id
+    const page = () => host.ctx.spaceRegistry.teamActivity({ spaceId: actor.spaceId, actorId: actor.id, limit: 50, cursor: null }).items
+    expect(JSON.stringify(page())).toContain('Rotate the key')
+    await host.act(actor, 'deleteMessage', { id: message })
+    expect(JSON.stringify(page())).not.toContain('Rotate the key')
+    await host.act(actor, 'restoreMessage', { id: message })
+    expect(JSON.stringify(page())).toContain('Rotate the key')
+  })
+})
+
+describe('who sets how long agents answer each other', () => {
+  it('refuses an agent the handoff limit and reply mode, and leaves it the name and goal', async () => {
+    const { host, id } = await withGroup()
+    const agent = host.agent('scout')
+    for (const patch of [{ maxHops: 9 }, { maxHops: null }, { replyMode: 'mention' }]) {
+      expect(await host.act(agent, 'updateGroup', { id, ...patch })).toMatchObject({ ok: false, status: 'forbidden' })
+    }
+    expect(await host.act(agent, 'updateGroup', { id, name: 'Renamed', outcome: 'Ship' })).toMatchObject({ ok: true })
+    expect(host.domain.get('group', id as never, host.human(host.owner))).toMatchObject({ name: 'Renamed', outcome: 'Ship' })
+    expect(await host.act(host.human(host.owner), 'updateGroup', { id, maxHops: 1 })).toMatchObject({ ok: true })
+  })
+})
+
+describe('reading a conversation', () => {
+  it('records no activity row', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const read = await host.act(actor, 'markGroupRead', { id })
+    expect(read.ok).toBe(true)
+    expect((read as { activityId?: string }).activityId).toBeUndefined()
+  })
+})
+
+describe('undo of a group setting stored before reply modes', () => {
+  it('returns the group to lead replies', async () => {
+    const { host, id } = await withGroup()
+    const actor = host.human(host.owner)
+    const channels = host.ctx.storageDomain.get('chat_channel')!.table('channel')
+    await channels.update(id, (row) => {
+      const stored = row as { group: { replyMode?: string } }
+      const { replyMode: _replyMode, ...group } = stored.group
+      return { ...stored, group }
+    })
+    const set = await host.act(actor, 'updateGroup', { id, replyMode: 'mention' })
+    expect(await host.domain.undo((set as { undo: { id: string } }).undo.id, actor)).toMatchObject({ ok: true })
+    expect(host.domain.get('group', id as never, actor)).toMatchObject({ replyMode: 'lead' })
   })
 })

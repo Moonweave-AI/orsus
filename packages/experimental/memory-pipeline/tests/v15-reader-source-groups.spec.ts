@@ -1,8 +1,7 @@
-/** Exercise exact source coverage and rendered receipts for assertion groups. */
+/** Exercise exact source coverage for assertion groups. */
 
 import { describe, expect, it } from 'vitest'
 import { completeAssertionGroups, coversAssertionGroup, type VerifiedSourceEvidence } from '../src/source-evidence.ts'
-import { buildSourcePresentation, type VerifiedSourceGroup } from '../src/source-pack.ts'
 import type { SourceRef } from '../src/types.ts'
 import { sha256Hex } from '../src/utils.ts'
 
@@ -32,20 +31,11 @@ function source(id: string, text: string, speaker: string, day: number): Verifie
   }
 }
 
-function support(
-  members: readonly VerifiedSourceEvidence[], id = groupId,
-): VerifiedSourceGroup {
+function support(members: readonly VerifiedSourceEvidence[], id = groupId): VerifiedSourceEvidence[] {
   const expected = members.map(member => member.span)
-  return {
-    assertion: { fact_version_id: factId, derivation_group_id: id },
-    members: members.map(member => ({
-      ...member, proof_fact_version_id: factId, proof_derivation_group_id: id, assertion_members: expected,
-    })),
-  }
-}
-
-function singleton(member: VerifiedSourceEvidence): VerifiedSourceGroup {
-  return { members: [member] }
+  return members.map(member => ({
+    ...member, proof_fact_version_id: factId, proof_derivation_group_id: id, assertion_members: expected,
+  }))
 }
 
 const actor = source('earlier', '🧭 I am the surveyor.', 'Mira', 1)
@@ -56,14 +46,14 @@ const alternative = support([restatement], alternativeId)
 
 describe('Reader assertion source groups', () => {
   it('requires exact complete source intervals instead of treating any matching member as sufficient', () => {
-    expect(coversAssertionGroup(pair.members)).toBe(true)
-    expect(coversAssertionGroup(pair.members.slice(1))).toBe(false)
-    expect(coversAssertionGroup([...pair.members.slice(1), ...alternative.members])).toBe(false)
-    expect(coversAssertionGroup(alternative.members)).toBe(true)
-    const witness = pair.members[0]
+    expect(coversAssertionGroup(pair)).toBe(true)
+    expect(coversAssertionGroup(pair.slice(1))).toBe(false)
+    expect(coversAssertionGroup([...pair.slice(1), ...alternative])).toBe(false)
+    expect(coversAssertionGroup(alternative)).toBe(true)
+    const witness = pair[0]
     if (witness === undefined) throw new Error('Missing expected witness')
     const clipped = { ...witness, span: { ...witness.span, start: 1 } }
-    expect(coversAssertionGroup([clipped, ...pair.members.slice(1)])).toBe(false)
+    expect(coversAssertionGroup([clipped, ...pair.slice(1)])).toBe(false)
   })
 
   it('collects only consistent durable support memberships', () => {
@@ -77,36 +67,4 @@ describe('Reader assertion source groups', () => {
       ...second, derivation_groups: [{ id: groupId, member_count: 1 }],
     }]).has(groupId)).toBe(false)
   })
-
-  it('packs sources chronologically under CELF budget caps and preserves speaker metadata', () => {
-    const direct = buildSourcePresentation([singleton(reply)], 4_000, count, true)
-    const tight = buildSourcePresentation([singleton(reply), pair, alternative], direct.tokens, count, true)
-    expect(tight.tokens).toBeLessThanOrEqual(direct.tokens)
-    expect(tight.spans.length).toBeGreaterThanOrEqual(1)
-
-    const complete = buildSourcePresentation([singleton(reply), pair, alternative], 4_000, count, true)
-    const shown = complete.spans
-    expect(shown.map(span => span.observation_id)).toEqual(['earlier', 'restated', 'reply'])
-    expect(shown.map(span => span.ref)).toEqual(['E1', 'E2', 'E3'])
-    expect(complete.body).toContain('Mira')
-    expect(complete.body).toContain('Sol')
-    expect(complete.tokens).toBe(count(complete.body))
-  })
-
-  it('deduplicates repeated source evidence across overlapping groups', () => {
-    const newId = 'L0:canonical-alias:v1'
-    const alias = { ...actor, memory_version_id: newId, candidate: { ...actor.candidate, memory_version_id: newId } }
-    const alreadyShown = [singleton(alias), singleton(reply)]
-    const shown = buildSourcePresentation([...alreadyShown, pair], 4_000, count, true)
-    expect(shown.spans.map(span => span.observation_id)).toContain(actor.span.observation_id)
-    expect(shown.spans.map(span => span.observation_id)).toContain(reply.span.observation_id)
-    expect(shown.tokens).toBeLessThanOrEqual(4_000)
-  })
-
-  it('presents distinct sources from combined proof and standalone inputs within budget', () => {
-    const shown = buildSourcePresentation([pair, singleton(actor)], 4_000, count, true)
-    expect(shown.spans.map(span => span.observation_id)).toEqual(['earlier', 'reply'])
-    expect(shown.items.map(item => item.ref)).toEqual(['E1', 'E2'])
-  })
-
 })

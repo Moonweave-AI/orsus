@@ -10,7 +10,7 @@
 }
 
 .chevron {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 /* Separator and producer name beside the role title: ToolRow's summary geometry,
@@ -21,16 +21,16 @@
   height: 2px;
   margin: 0 8px;
   border-radius: 1px;
-  background: var(--dsw-alias-label-caption);
+  background: var(--dsw-text-3);
 }
 
 .source {
   flex: none;
   min-width: 0;
   overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(24px + var(--dsw-content-font-delta));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -40,9 +40,9 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsw-content-font-delta, 0px));
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(24px + var(--dsw-content-font-delta));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -50,17 +50,17 @@
 .body {
   box-sizing: border-box;
   /* Indent under the title, which starts at leading (16 + delta) + gap 6. */
-  width: calc(100% - 22px - var(--dsw-content-font-delta, 0px));
+  width: calc(100% - 22px - var(--dsw-content-font-delta));
   max-height: 141px;
-  margin: 4px 0 0 calc(22px + var(--dsw-content-font-delta, 0px));
+  margin: 4px 0 0 calc(22px + var(--dsw-content-font-delta));
   overflow: auto;
   padding: 10px 16px 12px 12px;
   border: none;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-markdown-code-block);
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   /* Figma 10:2482 code text: the form bodies inherit it from the scrollport. */
-  font: 400 11px/16px var(--dsw-font-mono);
+  font: 400 var(--dsw-font-size-11)/var(--dsw-leading-11) var(--dsw-font-mono);
 }
 
 .toolChanges {

@@ -284,3 +284,185 @@ describe('message kind', () => {
     ])
   })
 })
+
+describe('message notices, forwarded files, and refused posts', () => {
+  it('serves a host notice until the message is edited or deleted', async () => {
+    const { host, actor, conv } = await withConversation()
+    const notice = { verb: 'waveRequest' as const, actor: 'Ada', title: 'Pick a date' }
+    const post = () => host.ctx.spaceChat.postMessage(host.ref(host.owner), { channelId: conv as never, content: 'Pick a date', notice })
+    const first = (await post()).message.id
+    const second = (await post()).message.id
+    const read = (id: string) => host.domain.get('message', id as never, actor)
+    expect(read(first)?.['notice']).toEqual(notice)
+    expect((await host.act(actor, 'editMessage', { id: first, text: 'Pick a day' })).ok).toBe(true)
+    expect(read(first)).toMatchObject({ text: 'Pick a day' })
+    expect(read(first)?.['notice']).toBeUndefined()
+    expect((await host.act(actor, 'deleteMessage', { id: second })).ok).toBe(true)
+    expect(read(second)?.['notice']).toBeUndefined()
+  })
+
+  it('carries the files of a forwarded message into the copy', async () => {
+    const { host, actor, conv } = await withConversation()
+    const target = await host.act(actor, 'createGroup', { name: 'Elsewhere', members: [host.member] })
+    const to = (target as { value: string }).value
+    const sent = await host.act(actor, 'sendMessage', { conv, text: 'Spec', files: [{ name: 'a.txt', mediaType: 'text/plain', data: 'aGk=' }] })
+    if (!sent.ok) throw new Error('the message was refused')
+    const source = (sent.value as { id: string }).id
+    expect((await host.act(actor, 'forwardMessage', { id: source, targets: [to] })).ok).toBe(true)
+    expect(host.domain.query('message', { where: { conv: to } }, actor).items[0]?.['attachments'])
+      .toMatchObject([{ name: 'a.txt', mediaType: 'text/plain', size: 2 }])
+  })
+
+  it('hides a copy whose original was deleted even when the copy was not rewritten', async () => {
+    const { host, actor, conv, id } = await withConversation()
+    const target = await host.act(actor, 'createGroup', { name: 'Elsewhere', members: [host.member] })
+    const to = (target as { value: string }).value
+    expect((await host.act(actor, 'forwardMessage', { id, targets: [to] })).ok).toBe(true)
+    // A Host that stops between the two writes of a delete leaves the original deleted and its copy unchanged.
+    const messages = host.ctx.storageDomain.get('chat_message')!.table('message')
+    await messages.update(id, row => ({ ...row as object, deleted: { by: host.ref(host.owner), at: 1 } }))
+    expect(host.domain.query('message', { where: { conv: to } }, actor).items[0])
+      .toMatchObject({ forwardedFrom: id, text: '', originalDeleted: true })
+    expect(conv).not.toBe(to)
+  })
+
+  it('keeps the excerpt of a refused post, which names no stored message', async () => {
+    const { host, actor, conv } = await withConversation()
+    host.resident('scout', 'Scout', 'dormant')
+    expect(await host.act(host.agent('scout'), 'sendMessage', { conv, text: 'Rotate the key' }))
+      .toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'act.frozen' } })
+    const page = host.ctx.spaceRegistry.teamActivity({ spaceId: actor.spaceId, actorId: actor.id, limit: 50, cursor: null })
+    expect(JSON.stringify(page.items)).toContain('Rotate the key')
+  })
+})
+
+describe('forwarding to several conversations', () => {
+  async function targets() {
+    const at = await withConversation()
+    const make = async (name: string): Promise<string> => {
+      const made = await at.host.act(at.actor, 'createGroup', { name, members: [at.host.member, 'scout'] })
+      return (made as { value: string }).value
+    }
+    return { ...at, first: await make('First'), second: await make('Second') }
+  }
+
+  it('leaves no copy anywhere when a later copy fails', async () => {
+    const { host, actor, conv, id, first, second } = await targets()
+    const post = host.ctx.spaceChat.postMessage.bind(host.ctx.spaceChat)
+    vi.spyOn(host.ctx.spaceChat, 'postMessage').mockImplementation(async (author, request) => {
+      if (request.channelId === second) throw new Error('storage is full')
+      return post(author, request)
+    })
+    await expect(host.act(actor, 'forwardMessage', { id, targets: [first, second] })).rejects.toThrow('storage is full')
+    const listed = (where: string) => host.domain.query('message', { where: { conv: where } }, actor).items
+    expect(listed(first)).toEqual([])
+    expect(listed(second)).toEqual([])
+    expect(listed(conv)).toHaveLength(1)
+    expect(host.ctx.spaceChat.unreadCounts(host.ref(host.owner) as never).get(first as never)).toBe(0)
+    vi.restoreAllMocks()
+    expect((await host.act(actor, 'forwardMessage', { id, targets: [first, second] })).ok).toBe(true)
+    expect(listed(second)).toHaveLength(1)
+  })
+
+  const listedIn = (at: Awaited<ReturnType<typeof targets>>, where: string) =>
+    at.host.domain.query('message', { where: { conv: where } }, at.actor).items
+
+  it('takes back the earlier copies when a later conversation is deleted during the forward', async () => {
+    const at = await targets()
+    const { host, actor, id, first, second } = at
+    const post = host.ctx.spaceChat.postMessage.bind(host.ctx.spaceChat)
+    vi.spyOn(host.ctx.spaceChat, 'postMessage').mockImplementation(async (author, request) => {
+      if (request.channelId === second) await host.ctx.spaceChat.deleteGroup(request.channelId, author)
+      return post(author, request)
+    })
+    expect(await host.act(actor, 'forwardMessage', { id, targets: [first, second] }))
+      .toMatchObject({ ok: false, reason: { key: 'chat.group-deleted' } })
+    expect(listedIn(at, first)).toEqual([])
+    vi.restoreAllMocks()
+  })
+
+  it('takes back a copy whose send failed after it was stored, and drops it from the reference index', async () => {
+    const at = await targets()
+    const { host, actor, id, first, second } = at
+    const index = vi.spyOn(host.domain, 'indexEntityRefs')
+    index.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('index is down'))
+    await expect(host.act(actor, 'forwardMessage', { id, targets: [first, second] })).rejects.toThrow('index is down')
+    expect(listedIn(at, first)).toEqual([])
+    expect(listedIn(at, second)).toEqual([])
+    expect(index.mock.calls.filter(call => call[2].length === 0)).toHaveLength(2)
+    vi.restoreAllMocks()
+  })
+
+  it('reports that copies remain when they cannot be removed', async () => {
+    const at = await targets()
+    const { host, actor, id, first, second } = at
+    const post = host.ctx.spaceChat.postMessage.bind(host.ctx.spaceChat)
+    vi.spyOn(host.ctx.spaceChat, 'postMessage').mockImplementation(async (author, request) => {
+      if (request.channelId === second) throw new Error('storage is full')
+      return post(author, request)
+    })
+    vi.spyOn(host.ctx.spaceChat, 'withdrawMessage').mockRejectedValue(new Error('still full'))
+    await expect(host.act(actor, 'forwardMessage', { id, targets: [first, second] }))
+      .rejects.toThrow('some of its copies could not be removed')
+    expect(listedIn(at, first)).toHaveLength(1)
+    vi.restoreAllMocks()
+  })
+
+  it('posts one copy to a conversation named twice', async () => {
+    const at = await targets()
+    expect((await at.host.act(at.actor, 'forwardMessage', { id: at.id, targets: [at.first, at.first] })).ok).toBe(true)
+    expect(listedIn(at, at.first)).toHaveLength(1)
+  })
+
+  it('posts nothing when one conversation can only be read', async () => {
+    const { host, actor, id, first, second } = await targets()
+    const member = host.human(host.member)
+    // A group keeps at least three members, so one joins before one leaves.
+    expect((await host.act(actor, 'inviteToGroup', { id: second, person: 'maker' })).ok).toBe(true)
+    expect((await host.act(member, 'leaveGroup', { id: second })).ok).toBe(true)
+    expect(await host.act(member, 'forwardMessage', { id, targets: [first, second] }))
+      .toMatchObject({ ok: false, reason: { key: 'message.forward-target' } })
+    expect(host.domain.query('message', { where: { conv: first } }, actor).items).toEqual([])
+  })
+})
+
+describe('readAttachment', () => {
+  const files = [
+    { name: 'a.txt', mediaType: 'text/plain', data: 'aGk=' },
+    { name: 'b.html', mediaType: 'text/html', data: 'PGI+' },
+  ]
+
+  async function sentWithFiles() {
+    const talk = await withConversation()
+    const sent = await talk.host.act(talk.actor, 'sendMessage', { conv: talk.conv, text: 'Files', files })
+    if (!sent.ok) throw new Error(sent.reason.key)
+    const file = (sent.value as { readonly id: string }).id
+    return { ...talk, file }
+  }
+
+  it('returns one attachment to a member of the conversation without an activity row', async () => {
+    const { host, file } = await sentWithFiles()
+    const before = host.domain.activity({}, host.human(host.owner)).items.length
+    expect(await host.act(host.human(host.member), 'readAttachment', { id: file, attachment: '2' }))
+      .toMatchObject({ ok: true, value: { name: 'b.html', mediaType: 'text/html', data: 'PGI+' } })
+    expect(host.domain.activity({}, host.human(host.owner)).items).toHaveLength(before)
+    expect(await host.act(host.human(host.member), 'readAttachment', { id: file, attachment: '9' }))
+      .toMatchObject({ ok: false, reason: { key: 'message.not-found' } })
+  })
+
+  it('refuses a member outside the conversation and a member of another Space', async () => {
+    const { host, file } = await sentWithFiles()
+    for (const actor of [host.human(host.third), host.human(host.stranger, host.other.id), host.human(host.stranger)]) {
+      const outcome = await host.act(actor, 'readAttachment', { id: file, attachment: '1' })
+      expect(outcome.ok).toBe(false)
+      expect(JSON.stringify(outcome)).not.toContain('aGk=')
+    }
+  })
+
+  it('refuses the files of a deleted message', async () => {
+    const { host, actor, file } = await sentWithFiles()
+    await host.act(actor, 'deleteMessage', { id: file })
+    expect(await host.act(actor, 'readAttachment', { id: file, attachment: '1' }))
+      .toMatchObject({ ok: false, reason: { key: 'message.gone' } })
+  })
+})

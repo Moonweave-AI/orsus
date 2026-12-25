@@ -30,7 +30,7 @@
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: var(--dsw-radius-8);
+  border-radius: var(--dsw-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;

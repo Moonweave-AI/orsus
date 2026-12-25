@@ -28,10 +28,18 @@ export function createSpaceMemberAccess(
   let current = source(initial)
   let presentation = display(initial)
   let presentationRevision = 0
+  const isUnbound = (state: Pick<ReturnType<SpaceScreenStore['getSnapshot']>, 'actorId'>): boolean =>
+    state.actorId === null && localOwner?.isUnbound?.() === true
+  const isPending = (state: Pick<ReturnType<SpaceScreenStore['getSnapshot']>, 'spaceId' | 'actorId' | 'status'>): boolean =>
+    state.actorId === null && source(state) === undefined && !isUnbound(state)
+    && (localOwner?.isPending?.() === true || (state.spaceId === null && state.status === 'loading'))
+  let unbound = isUnbound(initial)
+  let pending = isPending(initial)
   let authorization = new AbortController()
   const observed = (): AbortSignal | undefined => current === undefined ? undefined : AbortSignal.any([current, authorization.signal])
-  const access = createSnapshotStore<SpaceMemberAccess>({ signal: observed(), revision: 0,
-    ...(presentation === undefined ? {} : { presentationRevision }) })
+  const facts = (): Omit<SpaceMemberAccess, 'signal' | 'revision'> => ({
+    spaceId, unbound, ...(pending ? { pending } : {}), ...(presentation === undefined ? {} : { presentationRevision }) })
+  const access = createSnapshotStore<SpaceMemberAccess>({ signal: observed(), revision: 0, ...facts() })
   let identityScope = ''
   let identitySource: AbortSignal | undefined
   let identityEnd = new AbortController()
@@ -57,16 +65,19 @@ export function createSpaceMemberAccess(
     const next = source(state)
     const nextPresentation = display(state)
     const scopeChanged = state.memberAccessVersion !== accessVersion || state.spaceId !== spaceId
-    if (next === current && nextPresentation === presentation && !scopeChanged) return
-    if (nextPresentation !== presentation || scopeChanged) presentationRevision++
+    const nextUnbound = isUnbound(state)
+    const nextPending = isPending(state)
+    if (next === current && nextPresentation === presentation && nextUnbound === unbound && nextPending === pending && !scopeChanged) return
+    if (nextPresentation !== presentation || state.spaceId !== spaceId) presentationRevision++
     presentation = nextPresentation
+    unbound = nextUnbound
+    pending = nextPending
     accessVersion = state.memberAccessVersion
     spaceId = state.spaceId
     current = next
     authorization.abort()
     authorization = new AbortController()
-    access.set({ signal: observed(), revision: access.getSnapshot().revision + 1,
-      ...(presentation === undefined ? {} : { presentationRevision }) })
+    access.set({ signal: observed(), revision: access.getSnapshot().revision + 1, ...facts() })
   }
   const stops = [store.subscribe(refresh), ...localOwner === undefined ? [] : [localOwner.subscribe(refresh)]]
   return {
@@ -86,6 +97,11 @@ export function createSpaceMemberAccess(
 /** A {@link SpaceLocalOwnerBinding} whose source is attached after the Client mounts. */
 export interface LocalOwnerSwitch extends SpaceLocalOwnerBinding {
   /**
+   * Whether a {@link SpaceLocalOwnerBinding} is currently attached.
+   * @returns true while an attached provider has not been disposed.
+   */
+  isAttached(): boolean
+  /**
    * Follow a binding, replacing any earlier one.
    * @param binding - the provider's binding.
    * @returns a disposer that detaches this binding only if it is still the current one.
@@ -103,10 +119,13 @@ export function createLocalOwnerSwitch(): LocalOwnerSwitch {
   const listeners = new Set<() => void>()
   const notify = (): void => { for (const listener of [...listeners]) listener() }
   return {
+    isAttached: () => bound !== undefined,
     getSnapshot: spaceId => bound?.getSnapshot(spaceId),
     getPrincipalId: spaceId => bound?.getPrincipalId?.(spaceId),
     getIdentity: spaceId => bound?.getIdentity === undefined ? bound?.getSnapshot(spaceId) : bound.getIdentity(spaceId),
     getPresentation: spaceId => bound?.getPresentation?.(spaceId),
+    isUnbound: () => bound?.isUnbound?.() ?? false,
+    isPending: () => bound?.isPending?.() ?? false,
     selectSpace: spaceId => bound?.selectSpace?.(spaceId) ?? Promise.resolve(),
     subscribe: (listener) => {
       listeners.add(listener)

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-通过 Orsus Search 与 Fetch API 搜索和抓取网页：每次操作只发起一次直接请求，无需辅助模型请求。插件注册 `orsus-search-api` 和 `orsus-fetch-api`，两者共用一份凭据和一个 API 基础地址，并使用 API key（API 密钥）或已配置的账号集成鉴权。Search 返回标题、URL、可用的摘要和可用的发布时间；Fetch 返回页面 Markdown。Messages 搜索仍由 [dsh-web-search-orsus](../web-search-orsus/README.zh.md) 提供；面向模型的工具由 `dsh-tool-web` 提供。
+通过 Orsus Search 与 Fetch API 搜索和抓取网页：每次操作只发起一次直接请求，无需辅助模型请求。插件注册 `orsus-search-api` 和 `orsus-fetch-api`，两者共用一份凭据和一个 API 基础地址，并使用 API key（API 密钥）或已配置的账号集成鉴权。Search 返回标题、URL、可用的摘要和可用的发布时间；Fetch 返回页面 Markdown。Messages 搜索仍由 [orsus-web-search-orsus](../web-search-orsus/README.zh.md) 提供；面向模型的工具由 `orsus-tool-web` 提供。
 
 ## 目录
 
@@ -24,7 +24,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-将插件与 `dsh-web` 一起挂载，并选择它的提供者。内置配置挂载此插件，同时选择 Messages 搜索和本地 HTTP 抓取。在**插件 > 内置插件配置 > 网页搜索**中开启**启用新版 Web 搜索 API**并保存，会同时选择此包的两个提供者；关闭后恢复内置选择。保存的选择从下一次操作开始生效。
+将插件与 `orsus-web` 一起挂载，并选择它的提供者。内置配置挂载此插件，同时选择 Messages 搜索和本地 HTTP 抓取。在**插件 > 内置插件配置 > 网页搜索**中开启**启用新版 Web 搜索 API**并保存，会同时选择此包的两个提供者；关闭后恢复内置选择。保存的选择从下一次操作开始生效。
 
 ```yaml
 - name: '@moonweaveai/orsus-web'

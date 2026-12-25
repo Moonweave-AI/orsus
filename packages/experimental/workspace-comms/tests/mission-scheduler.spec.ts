@@ -193,6 +193,10 @@ describe('mission-scheduler', () => {
     })
 
     expect(scheduler.shouldBufferTurn('ch-1', 'res-c')).toBe(true)
+    const running = scheduler.activeWave('ch-1')
+    expect(running?.startedAt).toBe(1000)
+    expect(running?.steps[0]).toMatchObject({ status: 'running', startedAt: 1000 })
+    expect(running?.steps[0]).not.toHaveProperty('endedAt')
 
     // Attempt 1: model lies without calling workspace_act -> intercepted & retried off-screen!
     const retry1 = await scheduler.handleTurnSettled(

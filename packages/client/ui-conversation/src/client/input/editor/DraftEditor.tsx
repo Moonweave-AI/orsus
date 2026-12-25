@@ -15,6 +15,8 @@ export interface DraftEditorProps {
   readonly editorDisabled: boolean
   readonly phase: InputState['phase'] | 'inert'
   readonly placeholderText: string
+  /** Shorter copy drawn in place of the placeholder when the draft column is narrow. */
+  readonly compactPlaceholderText?: string | undefined
   readonly ariaLabel: string
   readonly workspaceTrigger: boolean
   readonly workspacePickerOpen: boolean
@@ -29,7 +31,7 @@ export interface DraftEditorProps {
  * @returns the existing text-area DOM without an additional wrapper.
  */
 export function DraftEditor({
-  classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, ariaLabel,
+  classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, compactPlaceholderText, ariaLabel,
   workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder,
 }: DraftEditorProps): ReactNode {
   return (
@@ -52,7 +54,7 @@ export function DraftEditor({
           style={hint === null ? undefined : { '--dsw-composer-hint': JSON.stringify(hint) } as CSSProperties}
         />
         {showPlaceholder && (
-          <div aria-hidden className={css.placeholder} data-composer-placeholder>
+          <div aria-hidden className={css.placeholder} data-composer-placeholder data-compact={compactPlaceholderText}>
             {placeholderText}
           </div>
         )}

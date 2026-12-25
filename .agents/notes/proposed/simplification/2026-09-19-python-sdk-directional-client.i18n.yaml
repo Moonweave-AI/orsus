@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/simplification/2026-09-19-python-sdk-directional-client.md
 /agent-note-remove-the-python-sdk-s-unused-reverse-rpc-direction:
-  en: 29c6b53f7f81bfd8
-  zh: 94139164373cda91
+  en: 484185efe8d27e27
+  zh: 3e87c9bf74f1f5a3
 /agent-note-remove-the-python-sdk-s-unused-reverse-rpc-direction/problem:
-  en: aaaab63097b2511c
-  zh: c75916a4d4180b7c
+  en: 0f79e93764418f41
+  zh: 2d10ee22575be07b
 /agent-note-remove-the-python-sdk-s-unused-reverse-rpc-direction/proposal:
   en: 508671a9a29a8f2a
   zh: 750587c118eb7450

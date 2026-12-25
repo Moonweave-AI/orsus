@@ -2,8 +2,9 @@
 /** Saved form. Values stay on the page until a response is fully saved. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { unstable_batchedUpdates } from 'react-dom'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { makeTranslate, SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
 import { registerViews as apply, inject } from '../src/client/views.ts'
@@ -43,6 +44,9 @@ const saved: FormClientResult = {
 
 afterEach(cleanup)
 
+// jsdom has no CSS.escape, which the shared Select's listbox calls.
+if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
+
 function draw(config: unknown, submit: FormInjected['submit'], copy: Record<string, string> = en) {
   const selected = Object.assign({ ...view }, { config })
   return render(<FormView view={selected} properties={properties} t={makeTranslate(copy)} submit={submit} />)
@@ -59,11 +63,11 @@ it('uses the same keys in English and Chinese', () => {
 describe('FormView', () => {
   it('shows a notice and no fields when the saved configuration cannot be applied', () => {
     draw({ fields: [] }, vi.fn())
-    expect(screen.getByRole('status').textContent).toBe(en['form.invalid'])
+    expect(screen.getByRole('status').textContent).toBe(`${en['form.invalidTitle']}${en['form.invalid']}`)
     expect(screen.queryByRole('form')).toBeNull()
     cleanup()
     draw({ fields: [] }, vi.fn(), zh)
-    expect(screen.getByRole('status').textContent).toBe(zh['form.invalid'])
+    expect(screen.getByRole('status').textContent).toBe(`${zh['form.invalidTitle']}${zh['form.invalid']}`)
   })
 
   it('renders policies, unavailable fields, and property names as text', () => {
@@ -144,7 +148,8 @@ describe('FormView', () => {
     const rule = await screen.findByRole('checkbox', { name: 'Notify reviewer' })
     fireEvent.click(rule)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Done' }))
-    fireEvent.change(screen.getByRole('combobox', { name: en['form.submitter'] }), { target: { value: 'guests' } })
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en['form.submitter']) }))
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: en['form.policy.guests'] }))
     fireEvent.click(screen.getByRole('button', { name: en['form.saveSettings'] }))
     await screen.findByText(en['form.settingsSaved'])
     expect(load).toHaveBeenCalledWith(view.id, undefined)
@@ -187,6 +192,14 @@ describe('FormView', () => {
     expect(screen.getByRole('button', { name: en['form.editSettings'] })).toBeDefined()
     expect(screen.queryByText(en['form.settingsUnavailable'])).toBeNull()
     expect(screen.queryByText(en['form.saved'])).toBeNull()
+  })
+
+  it('shows a busy surface without sign-in text while the member is not yet known', () => {
+    const snapshot = { signal: undefined, revision: 0, pending: true as const }
+    const access = { getSnapshot: () => snapshot, subscribe: () => () => {} }
+    render(<FormView view={view} properties={properties} t={makeTranslate(en)} submit={async () => saved} access={access} />)
+    expect(screen.getByLabelText(kit.en.pageLoading).getAttribute('aria-busy')).toBe('true')
+    expect(screen.queryByText(en['form.signIn'])).toBeNull()
   })
 
   it('retries a lost outcome with the exact input and stops after an unknown durable result', async () => {
@@ -411,12 +424,14 @@ describe('FormSettingsEditor', () => {
 
   it('discards an edit that arrives after the editor closed in the same update', async () => {
     open(async () => editor, vi.fn())
-    const policy = await screen.findByRole('combobox', { name: en['form.submitter'] })
+    const policy = await screen.findByRole('button', { name: new RegExp(en['form.submitter']) })
     const close = screen.getByRole('button', { name: en['form.closeSettings'] })
+    fireEvent.click(policy)
+    const guests = within(screen.getByRole('listbox')).getByRole('option', { name: en['form.policy.guests'] })
     act(() => {
       unstable_batchedUpdates(() => {
         fireEvent.click(close)
-        fireEvent.change(policy, { target: { value: 'guests' } })
+        fireEvent.click(guests)
       })
     })
     expect(screen.getByRole('button', { name: en['form.editSettings'] })).toBeDefined()

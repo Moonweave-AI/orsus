@@ -63,7 +63,7 @@ The `sessionReferenceResolver/candidates` Remote method serves the same discover
 ```ts type-equiv
 /** One discovery candidate carrying its canonical prompt mention. */
 interface SessionReferenceMentionCandidate extends SessionReferenceCandidate {
-  /** Canonical `@[label](dsh-session:…)` mention serialized into the prompt draft. */
+  /** Canonical `@[label](orsus-session:…)` mention serialized into the prompt draft. */
   mention: string
 }
 ```
@@ -151,7 +151,7 @@ registerPrefix(rule: EntityPrefixRule): () => void
 rules(): readonly EntityPrefixRule[]
 
 /**
- * Scan text using all registered prefix rules alongside `orsus://` (and legacy `orsus://`) URIs, Markdown links, and wikilinks.
+ * Scan text using all registered prefix rules alongside `orsus://` (and legacy `dsh://`) URIs, Markdown links, and wikilinks.
  * @param text - prose or Markdown document.
  * @returns lossless non-overlapping matches.
  */
@@ -165,7 +165,7 @@ scan(text: string): EntityRefMatch[]
 extract(text: string): EntityRef[]
 
 /**
- * Parse one `orsus://<kind>/<id>` (or legacy `orsus://`) URI.
+ * Parse one `orsus://<kind>/<id>` (or legacy `dsh://`) URI.
  * @param raw - raw URI string.
  * @returns parsed components, or undefined when invalid.
  */

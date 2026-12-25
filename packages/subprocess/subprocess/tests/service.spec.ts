@@ -78,13 +78,12 @@ describe('SubprocessRuntime seam', () => {
     await expect(ctx.plugin(SecondService)).rejects.toThrow(/service "subprocess" has been registered/)
   })
 
-  it('scrubbedParentEnv drops credential-shaped, ORSUS_, and non-endpoint ORSUS_ names (case-insensitively) while keeping endpoints and PATH', () => {
+  it('scrubbedParentEnv drops credential-shaped, DSH_, and non-endpoint ORSUS_ names (case-insensitively) while keeping endpoints and PATH', () => {
     const savedBaseUrl = process.env.ORSUS_BASE_URL
     const savedSearchBaseUrl = process.env.ORSUS_SEARCH_BASE_URL
     process.env.ORSUS_SCRUB_PROBE = 'stale'
-    process.env.dsh_scrub_probe_lower = 'stale'
-    process.env.ORSUS_SCRUB_PROBE = 'stale'
     process.env.orsus_scrub_probe_lower = 'stale'
+    process.env.dsh_scrub_probe_lower = 'stale'
     process.env.ORSUS_BASE_URL = 'https://api.example.invalid'
     process.env.ORSUS_SEARCH_BASE_URL = 'https://search.example.invalid'
     process.env.SCRUB_PROBE_TOKEN = 'secret'
@@ -93,9 +92,8 @@ describe('SubprocessRuntime seam', () => {
     try {
       const env = scrubbedParentEnv()
       expect(env.ORSUS_SCRUB_PROBE).toBeUndefined()
-      expect(env.dsh_scrub_probe_lower).toBeUndefined()
-      expect(env.ORSUS_SCRUB_PROBE).toBeUndefined()
       expect(env.orsus_scrub_probe_lower).toBeUndefined()
+      expect(env.dsh_scrub_probe_lower).toBeUndefined()
       expect(env.ORSUS_BASE_URL).toBe('https://api.example.invalid')
       expect(env.ORSUS_SEARCH_BASE_URL).toBe('https://search.example.invalid')
       expect(env.SCRUB_PROBE_TOKEN).toBeUndefined()
@@ -104,9 +102,8 @@ describe('SubprocessRuntime seam', () => {
       expect(env.PATH).toBeDefined()
     } finally {
       delete process.env.ORSUS_SCRUB_PROBE
-      delete process.env.dsh_scrub_probe_lower
-      delete process.env.ORSUS_SCRUB_PROBE
       delete process.env.orsus_scrub_probe_lower
+      delete process.env.dsh_scrub_probe_lower
       if (savedBaseUrl === undefined) delete process.env.ORSUS_BASE_URL
       else process.env.ORSUS_BASE_URL = savedBaseUrl
       if (savedSearchBaseUrl === undefined) delete process.env.ORSUS_SEARCH_BASE_URL

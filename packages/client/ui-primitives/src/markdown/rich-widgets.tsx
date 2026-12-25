@@ -5,61 +5,189 @@
  * keyboard-navigable carousel, and interactive follow-up action buttons.
  */
 
+import { ArrowUpRight, CircleX, FileText, Info, Lightbulb, TriangleAlert } from 'lucide-react'
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { diffLines } from 'diff'
 import { scanEntityRefs } from '@moonweaveai/orsus-entity-ref/types'
+import { Button } from '../Button.tsx'
 import { writeClipboard } from '../clipboard.ts'
-import { EntityChip } from '../EntitySurfaceContext.tsx'
-import { useMarkdownDelegate, type MarkdownActionPromptHandler } from './MarkdownDelegate.tsx'
+import { IconButton } from '../IconButton.tsx'
+import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from '../icons/index.tsx'
+import { chipRef, EntityChip } from '../EntitySurfaceContext.tsx'
+import { figureValue } from './figure-value.ts'
+import { useMarkdownDelegate, type MarkdownActionPromptHandler, type MarkdownUrlFilter } from './MarkdownDelegate.tsx'
 import type { IntelligentUiLabels } from './locales.ts'
 import css from './IntelligentWidgets.module.css'
+import { asBoolean, asNumber, asString, asStringArray, isRecord, safeHttpUrl, type JsonRecord } from './widget-values.ts'
 
 /** Maximum nesting depth permitted for recursive `grid` / `bento` / `columns` layouts. */
 export const MAX_WIDGET_DEPTH = 4
 
-type JsonRecord = Record<string, unknown>
+/** Initial visible row count per `data-table` page before expanding. */
+export const DATA_TABLE_PAGE_ROWS = 200
 
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Hard ceiling on normalized `data-table` rows retained per payload. */
+export const MAX_DATA_TABLE_ROWS = 5000
+
+/** Initial visible line count per `diff` widget before expanding. */
+export const DIFF_PAGE_ROWS = 200
+
+/** Hard ceiling on parsed `diff` lines retained per payload. */
+export const MAX_DIFF_LINES = 5000
+
+/** Synchronous edit-graph ceiling for `diffLines` before falling back to full replacement. */
+const MAX_DIFF_EDIT_LENGTH = 256
+
+/**
+ * Filter a sanitized widget HTTP(S) URL through the nearest {@link MarkdownUrlFilter}, when present.
+ * @param href - validated HTTP(S) URL.
+ * @param filterUrl - optional caller URL filter from `MarkdownDelegate`.
+ * @returns accepted HTTP(S) URL, or undefined when refused.
+ */
+export function applyWidgetUrlFilter(href: string | undefined, filterUrl: MarkdownUrlFilter | undefined): string | undefined {
+  if (href === undefined) return undefined
+  if (filterUrl === undefined) return href
+  const decision = filterUrl(href)
+  if (decision === false || decision === undefined) return undefined
+  if (decision === true) return href
+  return safeHttpUrl(decision)
 }
 
-function asString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+/**
+ * Build a click handler that delegates unmodified primary clicks to `MarkdownDelegate.openExternalLink`.
+ * @param href - validated destination URL.
+ * @returns click handler, or undefined when native anchor behavior applies.
+ */
+export function useExternalClick(href: string | undefined): ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined {
+  const { openExternalLink } = useMarkdownDelegate()
+  return useMemo(() => {
+    if (href === undefined || openExternalLink === undefined) return undefined
+    return (event: MouseEvent<HTMLAnchorElement>) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      openExternalLink(href)
+    }
+  }, [href, openExternalLink])
+}
+
+/** Small external-link arrow glyph shared across widget links and citation pills. */
+export function ExternalArrow() {
+  return <ArrowUpRight size={12} aria-hidden="true" />
+}
+
+/**
+ * External HTTP(S) link respecting `MarkdownDelegate.filterUrl` and `MarkdownDelegate.openExternalLink`.
+ * Renders inert readable text when the enclosing delegate refuses the URL.
+ * @param props - destination URL, visible label, optional class name, and optional trailing arrow toggle.
+ * @returns anchor or inert span.
+ */
+export function SafeExternalAnchor({
+  href,
+  label,
+  className,
+  showArrow = true,
+}: {
+  readonly href: string
+  readonly label: string
+  readonly className?: string | undefined
+  readonly showArrow?: boolean | undefined
+}) {
+  const { filterUrl } = useMarkdownDelegate()
+  const allowedHref = applyWidgetUrlFilter(href, filterUrl)
+  const onClick = useExternalClick(allowedHref)
+  if (allowedHref === undefined) {
+    return <span className={className}>{label}</span>
+  }
+  return (
+    <a href={allowedHref} target="_blank" rel="noopener noreferrer" className={className} onClick={onClick}>
+      {showArrow ? (
+        <>
+          <span>{label}</span>
+          <ExternalArrow />
+        </>
+      ) : (
+        label
+      )}
+    </a>
+  )
+}
+
+/**
+ * Untrusted remote HTTP(S) widget image gated by `MarkdownDelegate.holdRemoteImages`.
+ * @param props - validated remote image URL, alt text, and optional image class name.
+ * @returns held activation button or lazy image element.
+ */
+export function WidgetRemoteImage({
+  src,
+  alt,
+  className,
+}: {
+  readonly src: string
+  readonly alt: string
+  readonly className?: string | undefined
+}) {
+  const { holdRemoteImages } = useMarkdownDelegate()
+  const [approvedSrc, setApprovedSrc] = useState<string | undefined>(undefined)
+  if (holdRemoteImages !== undefined && approvedSrc !== src) {
+    let host = ''
+    try {
+      host = new URL(src).host
+    } catch {
+      return null
+    }
+    return (
+      <button
+        type="button"
+        className={css.heldWidgetImage}
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          setApprovedSrc(src)
+        }}
+      >
+        {holdRemoteImages(host, alt)}
+      </button>
+    )
+  }
+  return (
+    <img
+      className={className}
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+    />
+  )
+}
+
+function WidgetRowsCapBar({
+  hiddenCount,
+  canShowMore,
+  onShowMore,
+  labels,
+}: {
+  readonly hiddenCount: number
+  readonly canShowMore: boolean
+  readonly onShowMore: () => void
+  readonly labels: IntelligentUiLabels
+}) {
+  if (hiddenCount <= 0) return null
+  return (
+    <div className={css.rowsCapBar} data-rows-cap="true">
+      <span className={css.rowsCapText}>{labels.hiddenRows(hiddenCount)}</span>
+      {canShowMore && (
+        <Button size="xs" variant="secondary" onClick={onShowMore}>
+          {labels.showMoreRows}
+        </Button>
+      )}
+    </div>
+  )
 }
 
 function asRawString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
-}
-
-function asNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function asBoolean(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined
-}
-
-function asStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined
-  const out: string[] = []
-  for (const item of value) {
-    if (typeof item === 'string' && item.trim() !== '') out.push(item.trim())
-  }
-  return out.length > 0 ? out : undefined
-}
-
-function safeHttpUrl(raw: string | undefined): string | undefined {
-  if (raw === undefined) return undefined
-  const trimmed = raw.trim()
-  if (trimmed === '') return undefined
-  try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : undefined
-  } catch {
-    // Reject relative, malformed, and non-HTTP(S) schemes.
-    return undefined
-  }
 }
 
 function renderInlineChunk(chunk: string, keyPrefix: string): ReactNode[] {
@@ -85,9 +213,7 @@ function renderInlineChunk(chunk: string, keyPrefix: string): ReactNode[] {
       const linkText = linkMatch?.[1]
       if (href !== undefined && linkText !== undefined) {
         parts.push(
-          <a key={key} href={href} target="_blank" rel="noopener noreferrer" className={css.externalLink}>
-            {linkText}
-          </a>,
+          <SafeExternalAnchor key={key} href={href} label={linkText} className={css.externalLink} showArrow={false} />,
         )
       } else {
         parts.push(token)
@@ -101,7 +227,7 @@ function renderInlineChunk(chunk: string, keyPrefix: string): ReactNode[] {
 
 /**
  * Lightweight inline formatter for safe bold, italic, inline code, HTTP(S) links,
- * and Orsus/Cantilune/DSH entity references rendered as {@link EntityChip} pills inside widget copy.
+ * and entity references rendered as {@link EntityChip} pills inside widget copy.
  * @param source - inline Markdown or plain prose.
  * @returns formatted React nodes.
  */
@@ -123,11 +249,7 @@ export function renderInlineProse(source: string): ReactNode {
     parts.push(
       <EntityChip
         key={`ent-${i}-${match.ref.kind}-${match.ref.id}`}
-        kind={match.ref.kind}
-        id={match.ref.id}
-        spaceId={match.ref.spaceId}
-        anchor={match.ref.anchor}
-        label={match.ref.label}
+        {...chipRef(match.ref)}
         size="sm"
       />,
     )
@@ -139,7 +261,22 @@ export function renderInlineProse(source: string): ReactNode {
   return parts.length === 1 ? parts[0] : parts
 }
 
-function CardHead({
+/** Follow-up buttons and caption that close a widget card. */
+export function CardFooter({ spec, labels, onActionPrompt }: {
+  readonly spec: { readonly actions: readonly ActionItemSpec[]; readonly caption?: string | undefined }
+  readonly labels: IntelligentUiLabels
+  readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+}) {
+  return (
+    <>
+      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
+      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+    </>
+  )
+}
+
+/** Title row of a widget card, with an optional control at its end. */
+export function CardHead({
   title, subtitle, right,
 }: {
   readonly title?: string | undefined
@@ -306,9 +443,10 @@ export function ActionButtonsBar({
       {actions.map((item) => {
         const isCopied = copiedId === item.id
         return (
-          <button
+          <Button
             key={item.id}
-            type="button"
+            size="sm"
+            variant={item.variant}
             className={css.actionBtn}
             data-variant={item.variant}
             data-action-prompt={item.prompt}
@@ -321,7 +459,7 @@ export function ActionButtonsBar({
             {layout === 'stack' && item.description !== undefined && (
               <span className={css.actionBtnDesc}>{item.description}</span>
             )}
-          </button>
+          </Button>
         )
       })}
     </div>
@@ -437,54 +575,9 @@ export function parseCallout(raw: JsonRecord): CalloutSpec | undefined {
 }
 
 function CalloutIcon({ variant }: { readonly variant: CalloutVariant }) {
-  const common = {
-    width: 16,
-    height: 16,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    className: css.calloutIcon,
-    'aria-hidden': true as const,
-  }
-  switch (variant) {
-    case 'tip':
-      return (
-        <svg {...common}>
-          <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z" />
-        </svg>
-      )
-    case 'warning':
-      return (
-        <svg {...common}>
-          <path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z" />
-          <path d="M12 9v4M12 17h.01" />
-        </svg>
-      )
-    case 'danger':
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="m15 9-6 6M9 9l6 6" />
-        </svg>
-      )
-    case 'note':
-      return (
-        <svg {...common}>
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-          <path d="M14 2v6h6M8 13h8M8 17h5" />
-        </svg>
-      )
-    default:
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 16v-4M12 8h.01" />
-        </svg>
-      )
-  }
+  const Glyph = variant === 'tip' ? Lightbulb : variant === 'warning' ? TriangleAlert : variant === 'danger' ? CircleX
+    : variant === 'note' ? FileText : Info
+  return <Glyph size={16} className={css.calloutIcon} aria-hidden="true" />
 }
 
 function calloutDefaultTitle(variant: CalloutVariant, labels: IntelligentUiLabels): string {
@@ -716,8 +809,7 @@ export function TimelineWidget({
           ))}
         </ol>
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -780,6 +872,8 @@ export interface DataTableSpec {
   readonly columns: readonly DataTableColumnSpec[]
   /** Table rows. */
   readonly rows: readonly DataTableRowSpec[]
+  /** Count of additional input rows omitted past {@link MAX_DATA_TABLE_ROWS}. */
+  readonly omittedRows?: number | undefined
   /** Optional follow-up action buttons. */
   readonly actions: readonly ActionItemSpec[]
 }
@@ -809,13 +903,6 @@ function normalizeCellTone(raw: unknown): DataTableCellSpec['tone'] {
   }
 }
 
-function parseNumericSortable(text: string): number | undefined {
-  const cleaned = text.replace(/[,$€£¥%\s]/g, '')
-  if (cleaned === '' || !/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) return undefined
-  const num = Number(cleaned)
-  return Number.isFinite(num) ? num : undefined
-}
-
 function normalizeTableCell(rawCell: unknown, col: DataTableColumnSpec): DataTableCellSpec {
   if (rawCell === null || rawCell === undefined) {
     return { text: '—', sortValue: '' }
@@ -828,7 +915,7 @@ function normalizeTableCell(rawCell: unknown, col: DataTableColumnSpec): DataTab
     return { text: rawCell ? '✓' : '—', sortValue: rawCell ? 1 : 0, tone: rawCell ? 'success' : 'neutral' }
   }
   if (typeof rawCell === 'string') {
-    const num = parseNumericSortable(rawCell)
+    const num = figureValue(rawCell)
     return {
       text: rawCell,
       sortValue: num ?? rawCell.toLowerCase(),
@@ -843,7 +930,7 @@ function normalizeTableCell(rawCell: unknown, col: DataTableColumnSpec): DataTab
         ? rawVal
         : ''
     const explicitNum = asNumber(rawCell['value'])
-    const sortValue = explicitNum ?? parseNumericSortable(text) ?? text.toLowerCase()
+    const sortValue = explicitNum ?? figureValue(text) ?? text.toLowerCase()
     return {
       text,
       sortValue,
@@ -900,7 +987,12 @@ export function parseDataTable(raw: JsonRecord): DataTableSpec | undefined {
   if (columns.length === 0) return undefined
 
   const rows: DataTableRowSpec[] = []
+  let omittedRows = 0
   for (let r = 0; r < rawRows.length; r += 1) {
+    if (rows.length >= MAX_DATA_TABLE_ROWS) {
+      omittedRows = rawRows.length - r
+      break
+    }
     const entry: unknown = rawRows[r]
     if (Array.isArray(entry)) {
       rows.push({
@@ -930,6 +1022,7 @@ export function parseDataTable(raw: JsonRecord): DataTableSpec | undefined {
     searchable: asBoolean(raw['searchable']) ?? true,
     columns,
     rows,
+    ...(omittedRows > 0 ? { omittedRows } : {}),
     actions: parseActionItems(raw['actions']),
   }
 }
@@ -952,6 +1045,7 @@ export function DataTableWidget({
 }) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortState>(null)
+  const [rowLimit, setRowLimit] = useState(DATA_TABLE_PAGE_ROWS)
 
   const toggleSort = useCallback((colIndex: number) => {
     setSort((current) => {
@@ -980,6 +1074,11 @@ export function DataTableWidget({
     })
   }, [spec.rows, query, sort])
 
+  const shownRows = useMemo(() => visibleRows.slice(0, rowLimit), [visibleRows, rowLimit])
+  const remainingRows = Math.max(0, visibleRows.length - shownRows.length)
+  const omittedRows = query.trim() === '' ? (spec.omittedRows ?? 0) : 0
+  const hiddenCount = remainingRows + omittedRows
+
   return (
     <section className={css.card} data-intelligent-widget="data-table">
       <CardHead
@@ -993,17 +1092,23 @@ export function DataTableWidget({
               value={query}
               placeholder={labels.searchPlaceholder}
               aria-label={labels.searchPlaceholder}
-              onChange={(event) => { setQuery(event.target.value) }}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setRowLimit(DATA_TABLE_PAGE_ROWS)
+              }}
             />
             {query !== '' && (
-              <button
-                type="button"
-                className={css.tableSearchClear}
-                aria-label={labels.clearFilter}
-                onClick={() => { setQuery('') }}
-              >
-                ×
-              </button>
+              <span className={css.tableSearchClear}>
+                <IconButton
+                  icon={IconCloseOutlineRegular}
+                  size="xs"
+                  label={labels.clearFilter}
+                  onClick={() => {
+                    setQuery('')
+                    setRowLimit(DATA_TABLE_PAGE_ROWS)
+                  }}
+                />
+              </span>
             )}
           </div>
         ) : undefined}
@@ -1052,14 +1157,14 @@ export function DataTableWidget({
             </tr>
           </thead>
           <tbody>
-            {visibleRows.length === 0 ? (
+            {shownRows.length === 0 ? (
               <tr>
                 <td colSpan={spec.columns.length} className={css.dataTableEmpty}>
                   {labels.noMatchingRows}
                 </td>
               </tr>
             ) : (
-              visibleRows.map(row => (
+              shownRows.map(row => (
                 <tr key={row.id} className={css.dataTableTr} data-highlight={row.highlight || undefined}>
                   {row.cells.map((cell, cIdx) => {
                     const col = spec.columns[cIdx]
@@ -1091,8 +1196,13 @@ export function DataTableWidget({
           </tbody>
         </table>
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <WidgetRowsCapBar
+        hiddenCount={hiddenCount}
+        canShowMore={remainingRows > 0}
+        onShowMore={() => { setRowLimit(n => n + DATA_TABLE_PAGE_ROWS) }}
+        labels={labels}
+      />
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1295,8 +1405,7 @@ export function AccordionWidget({
           )
         })}
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1337,6 +1446,8 @@ export interface DiffSpec {
   readonly afterLabel?: string | undefined
   /** Computed or explicit diff lines. */
   readonly lines: readonly DiffLineSpec[]
+  /** Count of additional diff lines omitted past {@link MAX_DIFF_LINES}. */
+  readonly omittedLines?: number | undefined
   /** Optional follow-up action buttons. */
   readonly actions: readonly ActionItemSpec[]
 }
@@ -1353,29 +1464,63 @@ function normalizeDiffText(value: unknown): string | undefined {
   return undefined
 }
 
-function computeDiffLines(before: string, after: string): DiffLineSpec[] {
-  const parts = diffLines(before, after)
+function splitDiffSourceLines(text: string): string[] {
+  if (text === '') return []
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  return lines
+}
+
+function computeDiffLines(before: string, after: string): { lines: DiffLineSpec[]; omittedLines: number } {
+  const rawBefore = splitDiffSourceLines(before)
+  const rawAfter = splitDiffSourceLines(after)
+  const beforeLines = rawBefore.slice(0, MAX_DIFF_LINES)
+  const afterLines = rawAfter.slice(0, MAX_DIFF_LINES)
+  let omittedLines = Math.max(0, rawBefore.length - beforeLines.length) + Math.max(0, rawAfter.length - afterLines.length)
+
+  const cappedBefore = beforeLines.length > 0 ? `${beforeLines.join('\n')}\n` : ''
+  const cappedAfter = afterLines.length > 0 ? `${afterLines.join('\n')}\n` : ''
+  const parts = diffLines(cappedBefore, cappedAfter, { maxEditLength: MAX_DIFF_EDIT_LENGTH })
+
   const out: DiffLineSpec[] = []
+  const pushBounded = (line: DiffLineSpec): void => {
+    if (out.length < MAX_DIFF_LINES) out.push(line)
+    else omittedLines += 1
+  }
+
+  if (parts === undefined) {
+    let oldNum = 1
+    for (const text of beforeLines) {
+      pushBounded({ kind: 'remove', text, oldLine: oldNum })
+      oldNum += 1
+    }
+    let newNum = 1
+    for (const text of afterLines) {
+      pushBounded({ kind: 'add', text, newLine: newNum })
+      newNum += 1
+    }
+    return { lines: out, omittedLines }
+  }
+
   let oldNum = 1
   let newNum = 1
   for (const part of parts) {
-    const rawLines = part.value.replace(/\r\n/g, '\n').split('\n')
-    if (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') rawLines.pop()
+    const rawLines = splitDiffSourceLines(part.value)
     for (const text of rawLines) {
       if (part.added) {
-        out.push({ kind: 'add', text, newLine: newNum })
+        pushBounded({ kind: 'add', text, newLine: newNum })
         newNum += 1
       } else if (part.removed) {
-        out.push({ kind: 'remove', text, oldLine: oldNum })
+        pushBounded({ kind: 'remove', text, oldLine: oldNum })
         oldNum += 1
       } else {
-        out.push({ kind: 'context', text, oldLine: oldNum, newLine: newNum })
+        pushBounded({ kind: 'context', text, oldLine: oldNum, newLine: newNum })
         oldNum += 1
         newNum += 1
       }
     }
   }
-  return out
+  return { lines: out, omittedLines }
 }
 
 /**
@@ -1385,14 +1530,23 @@ function computeDiffLines(before: string, after: string): DiffLineSpec[] {
  */
 export function parseDiff(raw: JsonRecord): DiffSpec | undefined {
   let lines: DiffLineSpec[] = []
+  let omittedLines = 0
   const before = normalizeDiffText(raw['before'] ?? raw['old'] ?? raw['original'])
   const after = normalizeDiffText(raw['after'] ?? raw['new'] ?? raw['updated'])
   if (before !== undefined && after !== undefined) {
-    lines = computeDiffLines(before, after)
+    const computed = computeDiffLines(before, after)
+    lines = computed.lines
+    omittedLines = computed.omittedLines
   } else if (Array.isArray(raw['lines'])) {
+    const rawLines = raw['lines']
     let oldNum = 1
     let newNum = 1
-    for (const entry of raw['lines']) {
+    for (let idx = 0; idx < rawLines.length; idx += 1) {
+      if (lines.length >= MAX_DIFF_LINES) {
+        omittedLines = rawLines.length - idx
+        break
+      }
+      const entry: unknown = rawLines[idx]
       if (typeof entry === 'string') {
         if (entry.startsWith('+')) {
           lines.push({ kind: 'add', text: entry.slice(1), newLine: newNum })
@@ -1440,6 +1594,7 @@ export function parseDiff(raw: JsonRecord): DiffSpec | undefined {
     beforeLabel: asString(raw['beforeLabel']),
     afterLabel: asString(raw['afterLabel']),
     lines,
+    ...(omittedLines > 0 ? { omittedLines } : {}),
     actions: parseActionItems(raw['actions']),
   }
 }
@@ -1495,6 +1650,7 @@ export function DiffWidget({
   readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
 }) {
   const [view, setView] = useState<'unified' | 'split'>(spec.defaultView)
+  const [rowLimit, setRowLimit] = useState(DIFF_PAGE_ROWS)
   const counts = useMemo(() => {
     let added = 0
     let removed = 0
@@ -1505,6 +1661,12 @@ export function DiffWidget({
     return { added, removed }
   }, [spec.lines])
   const splitRows = useMemo(() => (view === 'split' ? buildSplitRows(spec.lines) : []), [spec.lines, view])
+  const shownUnified = useMemo(() => (view === 'unified' ? spec.lines.slice(0, rowLimit) : []), [spec.lines, view, rowLimit])
+  const shownSplit = useMemo(() => (view === 'split' ? splitRows.slice(0, rowLimit) : []), [splitRows, view, rowLimit])
+  const remainingRows = view === 'unified'
+    ? Math.max(0, spec.lines.length - shownUnified.length)
+    : Math.max(0, splitRows.length - shownSplit.length)
+  const hiddenCount = remainingRows + (spec.omittedLines ?? 0)
 
   return (
     <section className={css.card} data-intelligent-widget="diff" data-diff-view={view}>
@@ -1547,7 +1709,7 @@ export function DiffWidget({
       {view === 'unified' ? (
         <div className={css.diffScroll}>
           <div className={css.diffUnified}>
-            {spec.lines.map((line, idx) => (
+            {shownUnified.map((line, idx) => (
               <div key={idx} className={css.diffRow} data-kind={line.kind}>
                 <span className={css.diffLineNum}>{line.oldLine ?? ''}</span>
                 <span className={css.diffLineNum}>{line.newLine ?? ''}</span>
@@ -1566,7 +1728,7 @@ export function DiffWidget({
               <span>{spec.beforeLabel ?? labels.diffBefore}</span>
               <span>{spec.afterLabel ?? labels.diffAfter}</span>
             </div>
-            {splitRows.map((pair, idx) => (
+            {shownSplit.map((pair, idx) => (
               <div key={idx} className={css.diffSplitRow}>
                 <div className={css.diffSplitCell} data-kind={pair.left?.kind ?? 'empty'}>
                   <span className={css.diffLineNum}>{pair.left?.oldLine ?? ''}</span>
@@ -1588,8 +1750,13 @@ export function DiffWidget({
         </div>
       )}
 
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <WidgetRowsCapBar
+        hiddenCount={hiddenCount}
+        canShowMore={remainingRows > 0}
+        onShowMore={() => { setRowLimit(n => n + DIFF_PAGE_ROWS) }}
+        labels={labels}
+      />
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1752,22 +1919,8 @@ export function CarouselWidget({
         right={total > 1 ? (
           <div className={css.carouselHeaderControls}>
             <span className={css.carouselCounter} aria-live="polite">{`${safeIndex + 1} / ${total}`}</span>
-            <button
-              type="button"
-              className={css.carouselNavBtn}
-              aria-label={labels.carouselPrevious}
-              onClick={goPrev}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              className={css.carouselNavBtn}
-              aria-label={labels.carouselNext}
-              onClick={goNext}
-            >
-              ›
-            </button>
+            <IconButton icon={IconChevronLeftOutlineRegular} size="xs" label={labels.carouselPrevious} onClick={goPrev} />
+            <IconButton icon={IconChevronRightOutlineRegular} size="xs" label={labels.carouselNext} onClick={goNext} />
           </div>
         ) : undefined}
       />
@@ -1775,13 +1928,10 @@ export function CarouselWidget({
         <article className={css.carouselSlide} data-slide-index={safeIndex}>
           {slide.image !== undefined && (
             <div className={css.carouselMedia}>
-              <img
+              <WidgetRemoteImage
                 className={css.carouselImage}
                 src={slide.image}
                 alt={slide.alt ?? ''}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
               />
             </div>
           )}
@@ -1807,9 +1957,11 @@ export function CarouselWidget({
               </div>
             )}
             {slide.url !== undefined && (
-              <a href={slide.url} target="_blank" rel="noopener noreferrer" className={css.externalLink}>
-                {slide.linkLabel ?? labels.openSource}
-              </a>
+              <SafeExternalAnchor
+                href={slide.url}
+                label={slide.linkLabel ?? labels.openSource}
+                className={css.externalLink}
+              />
             )}
             {slide.caption !== undefined && <p className={css.carouselCaption}>{slide.caption}</p>}
           </div>
@@ -1829,8 +1981,7 @@ export function CarouselWidget({
           </div>
         )}
       </div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }
@@ -1976,8 +2127,7 @@ export function GridWidget<TChild>({
     <section className={css.card} data-intelligent-widget="grid" data-cols={spec.cols}>
       <CardHead title={spec.title} subtitle={spec.subtitle} />
       <div className={css.cardBody}>{gridContent}</div>
-      <ActionButtonsBar actions={spec.actions} labels={labels} onActionPrompt={onActionPrompt} footer />
-      {spec.caption !== undefined && <div className={css.cardCaption}>{spec.caption}</div>}
+      <CardFooter spec={spec} labels={labels} onActionPrompt={onActionPrompt} />
     </section>
   )
 }

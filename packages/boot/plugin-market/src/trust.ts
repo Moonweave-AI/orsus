@@ -1,6 +1,6 @@
 /** Publisher signature verification and the risk tags derived from verified permissions. */
 import { verify } from 'node:crypto'
-import type { DshPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
+import type { OrsusPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
 import type { MarketVersion } from '@moonweaveai/orsus-plugin-market-index'
 import type { PublisherKeys } from '@moonweaveai/orsus-plugin-manager/signature'
 import type { MarketRiskTag, MarketTrust } from './types.ts'
@@ -15,7 +15,7 @@ import type { MarketRiskTag, MarketTrust } from './types.ts'
  */
 export function marketSigningPayload(
   name: string,
-  version: Pick<MarketVersion, 'version' | 'source'> & { readonly permissions: DshPermissionsManifest },
+  version: Pick<MarketVersion, 'version' | 'source'> & { readonly permissions: OrsusPermissionsManifest },
 ): string {
   const { permissions, source } = version
   const canonicalSource = source.type === 'git'
@@ -59,7 +59,7 @@ export function trustOf(name: string, version: MarketVersion, publishers: Publis
  * @param permissions - the version's declared permissions.
  * @returns tags in a fixed order.
  */
-export function riskTagsOf(permissions: DshPermissionsManifest): MarketRiskTag[] {
+export function riskTagsOf(permissions: OrsusPermissionsManifest): MarketRiskTag[] {
   return [
     ...permissions.effect === 'write' ? ['writes' as const] : [],
     ...permissions.domains.length > 0 ? ['network' as const] : [],

@@ -2,8 +2,14 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconChevronDownOutlineRegular, Menu, PermissionIconFullAccessRegular,
-  PermissionIconReadOnlyRegular, PermissionIconWorkspaceWriteRegular, RiskConfirmation,
+  IconChevronDownOutlineRegular,
+  Menu,
+  PermissionIconAutoReviewRegular,
+  PermissionIconFullAccessRegular,
+  PermissionIconReadOnlyRegular,
+  PermissionIconWorkspaceWriteRegular,
+  RiskConfirmation,
+  Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
@@ -16,9 +22,11 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { PermissionCatalogState } from './catalog.ts'
 import { PERMISSION_ACCESS_NS } from './locales.ts'
 import {
+  AUTO_REVIEW_PRESET as AUTO_REVIEW,
   displayPermissionPreset,
   displayPermissionPresetDescription,
   FULL_ACCESS_PRESET as FULL_ACCESS,
+  riskCopy,
 } from './presentation.ts'
 import css from './PermissionSelect.module.css'
 
@@ -29,6 +37,7 @@ const permissionGlyphs = new Map<string, ReactNode>([
   ['read-only', <PermissionIconReadOnlyRegular />],
   ['workspace-write', <PermissionIconWorkspaceWriteRegular />],
   [FULL_ACCESS, <PermissionIconFullAccessRegular />],
+  [AUTO_REVIEW, <PermissionIconAutoReviewRegular />],
 ])
 
 /** Glyph for a permission option value; host-configured names outside the design set get none. */
@@ -41,20 +50,23 @@ function permissionLabel(
   name: string,
   t: PermissionSelectProps['t'],
 ): string {
+  if (value === AUTO_REVIEW) return t('auto.label')
   return displayPermissionPreset(value, name, key => t(key))
 }
 
 function optionBadge(value: string, t: PermissionSelectProps['t']): string | undefined {
   if (value === 'workspace-write') return t('badge.recommended')
   if (value === FULL_ACCESS) return t('badge.highRisk')
+  if (value === AUTO_REVIEW) return t('auto.badge')
   return undefined
 }
 
-/** Resolve locale-owned copy for built-in presets; preserve host copy for custom presets. */
+/** Resolve locale-owned copy for built-in presets and Auto review; preserve host copy for custom presets. */
 function optionDescription(
   option: PresetOption,
   t: PermissionSelectProps['t'],
 ): string | undefined {
+  if (option.value === AUTO_REVIEW) return t('auto.description')
   return displayPermissionPresetDescription(option.value, option.description, key => t(key))
 }
 
@@ -70,7 +82,7 @@ export interface PermissionSelectInjected {
 
 /** Complete props derived from the conversation slot, injected hooks, and locale. */
 export type PermissionSelectProps =
-  PropsRuntime<'conversation.input.permission'>
+  PropsRuntime<'conversation.input.permission' | 'conversation.side.permission'>
   & InjectFace<PermissionSelectInjected>
   & PropsLocale<typeof PERMISSION_ACCESS_NS>
 
@@ -117,9 +129,10 @@ export function PermissionSelect({
   const busy = pick !== null || confirmation !== null
   const inheritanceLabel = sourceLabel(selection.source, t)
   const triggerTitle = [
+    currentLabel,
     current === undefined ? undefined : optionDescription(current, t),
     inheritanceLabel,
-  ].filter((part): part is string => part !== undefined).join(' · ') || undefined
+  ].filter((part): part is string => part !== undefined).join(' · ')
 
   const items: MenuEntry[] = visibleOptions.map((option) => {
     const icon = permissionGlyph(option.value)
@@ -158,7 +171,7 @@ export function PermissionSelect({
   const choose = (id: string): void => {
     setOpen(false)
     if (id === selection.currentValue) return
-    if (id === FULL_ACCESS) {
+    if (id === FULL_ACCESS || id === AUTO_REVIEW) {
       setAcknowledged(false)
       setConfirmation(id)
       return
@@ -176,10 +189,7 @@ export function PermissionSelect({
     submit(id)
   }
 
-  const confirmationTitle = t('confirm.title')
-  const confirmationDescription = t('confirm.description')
-  const confirmationAcknowledge = t('confirm.acknowledge')
-  const confirmationEnable = t('confirm.enable')
+  const risk = riskCopy(confirmation, t)
 
   return (
     <>
@@ -192,8 +202,8 @@ export function PermissionSelect({
         side="top"
         portal
         anchor={
-          <button
-            type="button"
+          <Button
+            size="xs"
             className={css.trigger}
             data-ask-first={currentValue === 'read-only' ? 'true' : undefined}
             data-inheritance-source={selection.source}
@@ -209,18 +219,18 @@ export function PermissionSelect({
             <span className={clsx(css.chevron, open && css.chevronOpen)} aria-hidden>
               <IconChevronDownOutlineRegular />
             </span>
-          </button>
+          </Button>
         }
       />
       {confirmation !== null && (
         <RiskConfirmation
           open
-          title={confirmationTitle}
-          description={confirmationDescription}
-          acknowledgeLabel={confirmationAcknowledge}
+          title={risk.title}
+          description={risk.description}
+          acknowledgeLabel={risk.acknowledgeLabel}
           cancelLabel={t('confirm.cancel')}
           closeLabel={t('close')}
-          confirmLabel={confirmationEnable}
+          confirmLabel={risk.confirmLabel}
           acknowledged={acknowledged}
           disabled={locked}
           onAcknowledgedChange={setAcknowledged}

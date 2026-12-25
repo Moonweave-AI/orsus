@@ -44,8 +44,15 @@ export class SubprocessTransport implements Transport {
   onclose?: (() => void) | undefined
   onerror?: ((error: Error) => void) | undefined
   onmessage?: Transport['onmessage']
+  // The SDK recognizes stdio framing by these members: a server that never answers `server/discover` is then
+  // initialized instead of timing out as an unreachable HTTP server would. The runtime owns both streams.
+  /** Always null: the runtime owns the process. */
+  readonly pid = null
+  /** Always null: the runtime reads the error stream. */
+  readonly stderr = null
 
   private handle: SubprocessHandle | undefined
+  private ended = false
   private readonly buffer = new ReadBuffer()
   private closing: Promise<void> | undefined
 
@@ -54,6 +61,11 @@ export class SubprocessTransport implements Transport {
    */
   constructor(private readonly options: SubprocessTransportOptions) {
     void options.lost.then(() => this.closeReporting(), () => this.closeReporting())
+  }
+
+  /** Whether the server process ended before this transport was closed. */
+  get processEnded(): boolean {
+    return this.ended
   }
 
   /**
@@ -72,8 +84,12 @@ export class SubprocessTransport implements Transport {
     handle.stdout?.on('error', (error) => { this.onerror?.(error) })
     handle.stdin?.on('error', (error) => { this.onerror?.(error) })
     void handle.done.then(
-      () => this.closeReporting(),
+      () => {
+        this.noteExit()
+        return this.closeReporting()
+      },
       (error: unknown) => {
+        this.noteExit()
         this.onerror?.(asError(error))
         return this.closeReporting()
       },
@@ -104,6 +120,11 @@ export class SubprocessTransport implements Transport {
   close(): Promise<void> {
     this.closing ??= this.shutdown()
     return this.closing
+  }
+
+  /** An exit that follows {@link SubprocessTransport.close} is the transport's own doing. */
+  private noteExit(): void {
+    if (this.closing === undefined) this.ended = true
   }
 
   /** Close on the process's own initiative, where no caller awaits the result. */

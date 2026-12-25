@@ -1,5 +1,5 @@
 /** Lab Check mark and Switch toggle. */
-import { Glyph } from './glyphs.tsx'
+import { Check as CheckIcon } from 'lucide-react'
 import css from './kit.module.css'
 
 /**
@@ -8,7 +8,7 @@ import css from './kit.module.css'
  * @returns the mark element.
  */
 export function Check({ on }: { on: boolean }) {
-  return <span className={css.check} data-on={on}>{on && <Glyph.check size={12} />}</span>
+  return <span className={css.check} data-on={on}>{on && <CheckIcon size={12} strokeWidth={2.5} aria-hidden="true" />}</span>
 }
 
 /** Props of {@link Switch}. */

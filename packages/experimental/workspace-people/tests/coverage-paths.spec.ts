@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { backfillLegacyResidentPermissions } from '../src/charterAutonomy.ts'
+import { approverPrincipalFor, configuredResidentPresetId } from '../src/support.ts'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -206,5 +207,56 @@ describe('runtime plugin discovery', () => {
     await expect(callbackOf({ getOrigin: () => 'http://localhost:4000' })).resolves.toBe('http://localhost:4000/api/mcp.oauth-callback')
     await expect(callbackOf({ getOrigin: () => { throw new Error('not listening') } })).resolves.toBe('http://127.0.0.1:3080/api/mcp.oauth-callback')
     await expect(callbackOf({ getOrigin: 'not a function' })).resolves.toBe('http://127.0.0.1:3080/api/mcp.oauth-callback')
+  })
+})
+
+describe('lookups that people and agents rely on', () => {
+  it('finds a member by the name a person types, and nothing for a stranger', async () => {
+    const { domain, human, owner, member } = await fixture()
+    expect(domain.resolveEntityRef('person', 'Bo', human(owner))).toMatchObject({ status: 'exact', id: member })
+    expect(domain.resolveEntityRef('person', 'Nobody Here', human(owner))).toMatchObject({ status: 'none' })
+  })
+
+  it('takes the preset of new Residents from the enabled controller entry, else the built-in one', () => {
+    const controller = '@moonweaveai/orsus-experimental-resident-profile-controller'
+    const preset = (loader: unknown) => configuredResidentPresetId({ get: () => loader } as never)
+    const entry = (config: unknown, name = controller, disabled = false) => ({ disabled, options: { name, config } })
+    const configured = { agentDefaults: { presetId: ' custom ' } }
+    expect(preset({ entries: () => [entry(configured)] })).toBe('custom')
+    for (const loader of [undefined, null, {}, { entries: 'none' }]) expect(preset(loader)).toBe('resident')
+    for (const ignored of [
+      entry(configured, controller, true), entry(configured, 'another-plugin'), { disabled: false }, entry(null), entry({}),
+      entry({ agentDefaults: null }), entry({ agentDefaults: {} }), entry({ agentDefaults: { presetId: 5 } }),
+      entry({ agentDefaults: { presetId: '  ' } }),
+    ]) {
+      expect(preset({ entries: () => [ignored] })).toBe('resident')
+    }
+  })
+
+  it('records an agent change under the owner, else an admin, else nobody', () => {
+    const approver = (roles: readonly string[], kind: 'agent' | 'human' = 'agent') => approverPrincipalFor({ ctx: { spaceRegistry: {
+      listMembers: () => roles.map(role => ({ principalId: `the-${role}`, role, status: 'active' })),
+    } } } as never, { kind, id: 'actor', spaceId: 'space' })
+    expect(approver(['admin', 'owner'])).toBe('the-owner')
+    expect(approver(['member', 'admin'])).toBe('the-admin')
+    expect(approver(['member'])).toBeUndefined()
+    expect(approver(['owner'], 'human')).toBe('actor')
+  })
+
+  it('lists a configured connector under its server name, else the name in its entry id, and skips one with neither', async () => {
+    const mcp = (id: string, config?: Record<string, unknown>) => ({
+      options: { id, name: '@moonweaveai/orsus-mcp-client', ...config === undefined ? {} : { config } },
+    })
+    const host = await fixture({
+      servers: [],
+      beforePlugin: (ctx) => {
+        ctx.provide('configEditor' as never, {
+          entries: () => [mcp('first', { serverName: 'alpha' }), mcp('mcp-notes', { serverName: '' }), mcp('unnamed')],
+          addEntry: vi.fn(), removeEntry: vi.fn(),
+        } as never)
+      },
+    })
+    const ids = host.domain.query('plugin', {}, host.human(host.owner)).items.map(item => String(item.id))
+    expect(ids.filter(id => id.startsWith('mcp:')).toSorted()).toEqual(['mcp:alpha', 'mcp:notes'])
   })
 })

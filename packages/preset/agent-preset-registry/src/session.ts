@@ -26,7 +26,7 @@ declare module '@moonweaveai/orsus-session/types' {
      * the header's creation-time value. In a child Session, an occurrence
      * before its first own `subagent/descriptor` marks an independent spawn
      * selection that cold resume restores instead of joining the parent's
-     * composition (`dsh-subagent` README, "Restoring child composition").
+     * composition (`orsus-subagent` README, "Restoring child composition").
      */
     'agent-preset/selected': { agentPreset: string }
   }

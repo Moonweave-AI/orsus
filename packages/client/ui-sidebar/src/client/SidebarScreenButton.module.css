@@ -5,24 +5,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--dsw-control-h-sm);
+  height: var(--dsw-control-h-sm);
   flex: none;
   -webkit-app-region: no-drag;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  corner-shape: round;
+  border: 0;
+  border-radius: var(--dsw-radius-control);
   background: transparent;
-  color: var(--dsw-text-2);
+  color: var(--dsw-text-3);
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .railButton[data-screen-active='true'] {
   color: var(--dsw-text-1);
-  border-color: var(--dsw-border-subtle, var(--dsw-alias-border-l2));
-  background: var(--dsw-bg-subtle, var(--dsw-state-hover));
+  background: var(--dsw-state-selected);
 }
 
 @media (hover: hover) {
@@ -50,18 +48,19 @@
   justify-content: center;
 }
 
-.activeDot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-state-success-fg, var(--dsw-alias-state-info-fg, var(--dsw-text-1)));
-}
-
 .railDot {
-  composes: activeDot;
   position: absolute;
   top: 5px;
-  right: 5px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-accent);
+  box-shadow: 0 0 0 2px var(--dsw-bg-chrome);
+}
+
+.railDot[data-phase='paused'] { background: var(--dsw-warn-dot); }
+
+.railButton.railButton {
+  padding: 0;
 }

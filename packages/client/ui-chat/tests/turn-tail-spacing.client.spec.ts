@@ -8,9 +8,19 @@ const read = (name: string): string =>
 
 describe('completed-turn spacing', () => {
   it('combines the flow and footer offsets around turn-tail content', () => {
-    expect(read('ChatView.module.css')).toMatch(/margin-top:\s*var\(--dsw-chat-flow-gap, 6px\)/)
+    const flow = read('ChatView.module.css')
+    expect(flow).toMatch(/margin-top:\s*var\(--dsw-chat-flow-gap, 7px\)/)
+    // A Turn and an input keep a wider gap, and a named agent's rows align under its name.
+    const inputSpacing = new RegExp(
+      /\[data-chat-flow-kind="turn-process"\], \[data-chat-flow-kind="user"\], \[data-chat-flow-kind="steering"\]/.source
+      + /[\s\S]*?\{\s*--dsw-chat-flow-gap:\s*18px;/.source,
+    )
+    expect(flow).toMatch(inputSpacing)
+    expect(flow).toMatch(/--dsw-agent-indent:\s*40px/)
     const tail = read('TurnTailNodeView.module.css')
-    expect(tail).toMatch(/\.root\s*\{[^}]*gap:\s*16px/s)
-    expect(tail).toMatch(/\.actions\s*\{[^}]*margin-top:\s*4px/s)
+    expect(tail).toMatch(/\.root\s*\{[^}]*gap:\s*7px/s)
+    const actions = read('MessageIconActions.module.css')
+    expect(actions).toMatch(/\.actions\s*\{[^}]*height:\s*calc\(20px \+ var\(--dsw-content-font-delta\)\)/s)
+    expect(actions).toMatch(/\.actions\s*\{[^}]*margin-block:\s*-4px -8px/s)
   })
 })

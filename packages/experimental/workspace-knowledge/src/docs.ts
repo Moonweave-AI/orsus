@@ -14,16 +14,17 @@ import {
   type EntityRefResolution, type EntitySummary, type InferObject, type KindAdapter,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
-import type { DeletedPageSnapshot } from '@moonweaveai/orsus-space'
+import { SpaceStateError, type DeletedPageSnapshot } from '@moonweaveai/orsus-space'
 import {
   appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, capturePageLifecycleSnapshot,
   captureProjectedLinksForPages, docSpaceLockKey, initializeDocDb, isLiveDbDoc, linkedRowPages,
   persistProjectedLinksForPages, readDocDbJson, syncDatabaseRowsForPages, withInFlightDbChildGuard,
   type DbRowSyncAction, type PageLifecycleSnapshot,
 } from './db.ts'
-import { DOC_STATUSES, type DocDbRow, type DocMetaRow, type DocTrashRow } from './schema.ts'
+import { DOC_STATUSES, type DocDbRow, type DocMetaRow, type DocRevisionNameRow, type DocTrashRow } from './schema.ts'
 
 /** Kind name of the doc entity. */
 export const DOC_KIND = 'doc'
@@ -296,6 +297,23 @@ export function extractDocExcerpt(markdown: string, maxChars = 240): string | un
   return plain.length <= maxChars ? plain : `${plain.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
 }
 
+/** Whether a page keeps its own access list instead of following its parent and the Space. */
+const isRestricted = (ports: KnowledgePorts, page: Page): boolean =>
+  page.aclMode === 'restrict' || ports.space.pageAudience(page.id) === 'private'
+
+/** The nearest page above `page` that keeps its own access list, which then also decides who reads `page`. */
+function restrictedAncestorOf(ports: KnowledgePorts, page: Page): string | undefined {
+  const seen = new Set<string>([page.id])
+  for (let id = page.parentId; id !== null && !seen.has(id);) {
+    seen.add(id)
+    const above = ports.space.getPage(id)
+    if (above === undefined) return undefined
+    if (isRestricted(ports, above)) return above.id
+    id = above.parentId
+  }
+  return undefined
+}
+
 function entity(
   ports: KnowledgePorts,
   page: Page,
@@ -318,6 +336,7 @@ function entity(
   const resolvedBy = resolveDocAuthorId(ports, page.spaceId, page.createdBy, index)
   const effectiveCover = meta?.cover ?? (page.cover ?? undefined)
   const excerpt = extractDocExcerpt(headText)
+  const restrictedBy = restrictedAncestorOf(ports, page)
   const taskMentions = [...new Set([...(refs.tasks.get(page.id) ?? []), ...taskReferencesOf(headText)])].toSorted()
   const docMentions = [...new Set([...(refs.docs.get(page.id) ?? []), ...docReferencesFromText(ports, page.spaceId, page.id, headText, index)])].toSorted()
   return {
@@ -349,6 +368,8 @@ function entity(
     ...resolvedBy === undefined ? {} : { by: resolvedBy },
     ...page.icon === null ? {} : { icon: page.icon },
     shares,
+    ...isRestricted(ports, page) ? { restricted: true } : {},
+    ...restrictedBy === undefined ? {} : { restrictedBy },
     headRevisionId: page.headRevisionId,
     ...kind === 'db' ? { db: readDocDbJson(ports, page.id) } : {},
     ...page.lifecycle === 'trashed'
@@ -483,6 +504,40 @@ function replaceMarkdownSection(existing: string, sectionHeading: string, replac
   return existing.trimEnd() === '' ? sectionBlock : `${existing.trimEnd()}\n\n${sectionBlock}`
 }
 
+/**
+ * What one reader's single-page read adds: their access when they may not write, whether they may change who has
+ * access, and the newest run of agent revisions with the text it replaced.
+ */
+function viewerFields(ports: KnowledgePorts, page: Page, actor: WorkspaceActor): Record<string, JsonValue> {
+  const may = (action: 'read' | 'write' | 'comment' | 'share', revisionId?: string): boolean => {
+    try {
+      ports.space.assertPageAction(page.id, spaceActorId(ports, actor), action, revisionId)
+      return true
+    } catch (error) {
+      if (error instanceof SpaceStateError) return false
+      throw error
+    }
+  }
+  const access = may('write') ? undefined : may('comment') ? 'comment' : 'view'
+  const share = may('share')
+  const isAgent = (id: string | null | undefined): boolean =>
+    id !== null && id !== undefined && ((typeof ports.space.getAgent === 'function' && ports.space.getAgent(id) !== undefined) || ports.residents?.get(id) !== undefined)
+  const revisions = ports.space.listRevisions(page.id).toSorted((a, b) => b.sequence - a.sequence)
+  const head = revisions.find(revision => revision.id === page.headRevisionId)
+  const author = head?.authorPrincipalId
+  const before = head === undefined || !isAgent(author)
+    ? undefined
+    : revisions.find(revision => revision.sequence < head.sequence && revision.authorPrincipalId !== author)
+  return {
+    ...access === undefined ? {} : { access },
+    ...share ? { mayShare: true } : {},
+    // A reader whose grant is pinned to one revision does not get the text of an earlier one.
+    ...head === undefined || before === undefined || author === null || author === undefined || !may('read', before.id) ? {} : {
+      agentChange: { by: author, revisionId: head.id, at: Date.parse(head.createdAt), before: before.text ?? '' },
+    },
+  }
+}
+
 function adapter(ports: KnowledgePorts): KindAdapter {
   return {
     descriptor: {
@@ -542,7 +597,10 @@ function adapter(ports: KnowledgePorts): KindAdapter {
       const page = ports.space.getPage(id)
       if (page === undefined || page.spaceId !== actor.spaceId || !isUserDoc(ports, page) || !canRead(ports, page.id, actor)) return undefined
       const order = readable(ports, actor).find(row => row.page.id === id)?.order ?? 0
-      return entity(ports, page, order, referencesOf(ports, actor, page.id), true)
+      return {
+        ...entity(ports, page, order, referencesOf(ports, actor, page.id), true),
+        ...viewerFields(ports, page, actor),
+      }
     },
   }
 }
@@ -601,7 +659,7 @@ function resolveShareWho(ports: KnowledgePorts, principalId: string, spaceId: st
 
 /**
  * Register the `doc` kind and its actions: `createDoc`, `renameDoc`, `moveDoc`, `deleteDoc`, `restoreDoc`, `setDocIcon`,
- * `toggleDocFav`, `shareDoc`, `unshareDoc`, `purgeDoc`, `writeDoc`, and `setDocMeta`.
+ * `toggleDocFav`, `shareDoc`, `unshareDoc`, `setDocAccess`, `purgeDoc`, `writeDoc`, and `setDocMeta`.
  * @param workspace - the domain to register with.
  * @param ports - Host services.
  * @returns one disposer that removes every registration.
@@ -643,6 +701,13 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
     cover: sk.optional(sk.nullable(sk.string({ min: 1, description: 'Cover identifier.' }))),
     fav: sk.optional(sk.boolean({ aliases: ['favorite'], description: 'Favorite flag.' })),
   }
+  /** Id of the project or goal a page is linked to; a name or key resolves to it. */
+  const linkedId = (kind: 'project' | 'goal', value: string | null, actor: WorkspaceActor): string | undefined => {
+    if (value === null) return undefined
+    const id = ports.linkedEntity?.(kind, value, actor)
+    if (id === null) throw new WorkspaceActionInvalid({ key: `${kind}.not-found` })
+    return id ?? value
+  }
   const setDocMetaInput = sk.object(setDocMetaFields, { description: 'Set or clear document metadata fields.' })
   type SetDocMetaInput = InferObject<typeof setDocMetaFields>
 
@@ -652,6 +717,14 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
   }
   const restoreRevisionInput = sk.object(restoreRevisionFields, { description: 'Restore a previous document revision.' })
   type RestoreRevisionInput = InferObject<typeof restoreRevisionFields>
+
+  const nameRevisionFields = {
+    id: docIdField,
+    revisionId: sk.string({ min: 1, description: 'Revision id to name.' }),
+    name: sk.nullable(sk.string({ trim: true, min: 1, max: 90, description: 'Name of the version; null removes it.' })),
+  }
+  const nameRevisionInput = sk.object(nameRevisionFields, { description: 'Name a document revision.' })
+  type NameRevisionInput = InferObject<typeof nameRevisionFields>
 
   const createFields = {
     title: sk.string({ trim: true, min: 1, max: 300, aliases: ['name'], description: 'Document title.' }),
@@ -707,6 +780,17 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
   const unshareInput = sk.object(unshareFields, { description: 'Revoke a principal share on a document.' })
   type UnshareInput = InferObject<typeof unshareFields>
 
+  const accessFields = {
+    doc: sk.entityRef(DOC_KIND, { aliases: ['id', 'docId', 'pageId'], description: 'Document id whose access changes.' }),
+    restricted: sk.boolean({ description: 'true: only its share list and the Space owners read it and the pages below it. false: it follows its parent page and the Space.' }),
+    shares: sk.optional(sk.array(sk.struct({
+      who: sk.string({ min: 1, description: 'Recipient principal or resident id.' }),
+      role: sk.optional(sk.enum(['view', 'edit'] as const, { description: 'Access level; omit to remove the entry.' })),
+    }), { description: 'Share list entries to set back when restricted is false.' })),
+  }
+  const accessInput = sk.object(accessFields, { description: 'Choose whether a document keeps its own access list.' })
+  type AccessInput = InferObject<typeof accessFields>
+
   const writeFields = {
     id: docIdField,
     text: sk.prose({ max: 2_000_000, description: 'Markdown body content to write, append, or place under a section heading.' }),
@@ -727,6 +811,18 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
 
   const target = (page: Page) => ({ kind: DOC_KIND, id: EntityId(page.id), label: page.title })
   const putAll = (ids: readonly string[]): ApplyOutcome<null> => ({ value: null, patches: ids.map(id => putPatch(ports, id)) })
+  /** Patches of a page and the pages below it after the people who may read them changed. */
+  const putAccess = (root: Page): ApplyOutcome<null> => ({
+    value: null,
+    patches: [root.id, ...subtreeOf(ports, root.spaceId, root.id, root.lifecycle === 'trashed' ? 'trashed' : 'active').map(page => page.id)]
+      .map(id => ({ ...putPatch(ports, id), access: true as const })),
+  })
+  /** Store a grant; a Space policy that asks for a confirmation gets it here, because the action was already decided. */
+  const grantAccess = async (pageId: string, granteePrincipalId: string, actions: Parameters<KnowledgePorts['space']['share']>[0]['actions'], actor: WorkspaceActor): Promise<void> => {
+    const request = { pageId, granteePrincipalId, actions, expiresAt: null, actorId: spaceActorId(ports, actor) }
+    const preview = await guard(() => ports.space.share({ ...request, previewId: null }))
+    if (preview !== null) await guard(() => ports.space.share({ ...request, previewId: preview }))
+  }
   const updateDocPageWithSync = async (
     actor: WorkspaceActor,
     id: string,
@@ -895,8 +991,10 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           target: target(before),
           text: { key: 'doc.moved', params: { title: before.title } },
           async apply() {
+            const from = restrictedAncestorOf(ports, before)
             await guard(() => ports.space.movePage(input.id, input.parent, null, spaceActorId(ports, actor)))
-            return putAll([input.id])
+            // Below another restricted page, or out of one, other people read the page.
+            return restrictedAncestorOf(ports, ports.space.getPage(input.id)!) === from ? putAll([input.id]) : putAccess(before)
           },
           inverse: () => ({ action: 'moveDoc', input: { id: input.id, parent: before.parentId } }),
         }
@@ -1121,10 +1219,8 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           text: { key: 'doc.shared', params: { title: doc.title, who: input.who, role: input.role } },
           ask: { key: 'doc.share-ask', params: { title: doc.title, who: input.who, role: input.role } },
           async apply() {
-            const request = { pageId: input.doc, granteePrincipalId, actions: actionsOf(input.role), expiresAt: null, actorId: spaceActorId(ports, actor) }
-            const preview = await guard(() => ports.space.share({ ...request, previewId: null }))
-            if (preview !== null) await guard(() => ports.space.share({ ...request, previewId: preview }))
-            return putAll([input.doc])
+            await grantAccess(input.doc, granteePrincipalId, actionsOf(input.role), actor)
+            return putAccess(doc)
           },
           inverse: () => before === undefined
             ? { action: 'unshareDoc', input: { doc: input.doc, who: input.who } }
@@ -1147,12 +1243,71 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           text: { key: 'doc.unshared', params: { title: doc.title, who: input.who } },
           async apply() {
             await guard(() => ports.space.revoke(input.doc, revokeId))
-            return putAll([input.doc])
+            return putAccess(doc)
           },
           inverse: () => ({ action: 'shareDoc', input: { doc: input.doc, who: input.who, role: before.level === 'edit' ? 'edit' : 'view' } }),
         }
       },
     } satisfies ActionDefinition<UnshareInput, null>),
+    workspace.registerAction('setDocAccess', {
+      authority: 'sensitive',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Restrict a document to its share list, or let it follow its parent page and the Space again.',
+      input: accessInput,
+      plan(input, actor) {
+        const doc = ownDoc(ports, input.doc, actor)
+        requireAction(ports, input.doc, actor, 'share')
+        const before = isRestricted(ports, doc)
+        const above = restrictedAncestorOf(ports, doc)
+        if (!input.restricted && !before && above !== undefined) {
+          // The parent's title goes only to a caller who may read the parent.
+          throw new WorkspaceActionInvalid({
+            key: 'doc.parent-restricted',
+            ...canRead(ports, above, actor) ? { params: { title: ports.space.getPage(above)!.title } } : {},
+          })
+        }
+        // A restricted page is read through grants only, so whoever restricts it and its author need one first.
+        const grants = new Map<string, { readonly held: readonly string[]; readonly actions: Set<Parameters<typeof grantAccess>[2][number]> }>()
+        if (input.restricted && !before) {
+          const self = spaceActorId(ports, actor)
+          const owners = new Set(ports.space.listMembers(doc.spaceId).filter(member => member.role === 'owner').map(member => member.principalId))
+          for (const [who, actions] of [[doc.createdBy, actionsOf('edit')], [self, [...actionsOf('edit'), 'share']]] as const) {
+            if (who === null || who === 'owner' || owners.has(who) || ports.space.getPrincipal(who) === undefined) continue
+            const held = ports.space.grantsFor(doc.id).find(grant => granteeOf(grant) === who)?.actions ?? []
+            grants.set(who, { held, actions: new Set([...grants.get(who)?.actions ?? held, ...actions]) })
+          }
+        }
+        const widened = [...grants].filter(([, grant]) => grant.actions.size > grant.held.length)
+        // What undo puts back: the earlier level of a widened entry, and no entry where there was none.
+        const restored = widened.map(([who, { held }]) => held.length === 0
+          ? { who }
+          : { who, role: held.includes('write') ? 'edit' as const : 'view' as const })
+        const params = { title: doc.title }
+        return {
+          target: target(doc),
+          text: { key: input.restricted ? 'doc.restricted' : 'doc.unrestricted', params },
+          ask: { key: input.restricted ? 'doc.restrict-ask' : 'doc.unrestrict-ask', params },
+          async apply() {
+            for (const [who, grant] of widened) await grantAccess(doc.id, who, [...grant.actions], actor)
+            // Entries are set back before the page opens, while whoever restricted it still holds the right to share it.
+            for (const { who, role } of input.restricted ? [] : input.shares ?? []) {
+              if (role === undefined) await guard(() => ports.space.revoke(doc.id, who))
+              else await grantAccess(doc.id, who, actionsOf(role), actor)
+            }
+            await guard(() => ports.space.updatePage(doc.id, { aclMode: input.restricted ? 'restrict' : 'inherit' }))
+            if (!input.restricted && ports.space.pageAudience(doc.id) === 'private') {
+              await guard(() => ports.space.setAudience(doc.id, 'space', spaceActorId(ports, actor)))
+            }
+            return putAccess(doc)
+          },
+          inverse: () => ({
+            action: 'setDocAccess',
+            input: { doc: input.doc, restricted: before, ...restored.length === 0 ? {} : { shares: restored } },
+          }),
+        }
+      },
+    } satisfies ActionDefinition<AccessInput, null>),
     workspace.registerAction('writeDoc', {
       authority: 'routine',
       aliases: ['updateDoc', 'editDoc'],
@@ -1185,7 +1340,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             }
             if (nextText.length > 2_000_000) throw new WorkspaceActionInvalid({ key: 'doc.too-large' })
             const effectiveActorId = spaceActorId(ports, actor)
-            const revision = await guard(() => ports.space.appendRevision(input.id, head, { text: nextText }, { authorPrincipalId: effectiveActorId }))
+            const revision = await guard(() => ports.space.appendRevision(input.id, head, { text: nextText }, { authorPrincipalId: actor.id }))
             if (typeof ports.space.writeReferences === 'function') {
               const docTargets = docReferencesFromText(ports, actor.spaceId, input.id, nextText)
               await guard(() => ports.space.writeReferences({
@@ -1235,6 +1390,10 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               const meta = ports.domain.table('doc_meta').get(id)
               if (meta !== undefined) priorMetas.set(id, structuredClone(meta))
             }
+            const priorNames = new Map<string, DocRevisionNameRow>()
+            for (const [id, named] of ports.domain.table('doc_revision_name').entries()) {
+              if (targetSet.has(named.pageId)) priorNames.set(id, structuredClone(named))
+            }
             const priorOtherDbs = new Map<string, DocDbRow>()
             for (const [dbId, db] of ports.domain.table('doc_db').entries()) {
               if (db.spaceId !== actor.spaceId || targetSet.has(dbId)) continue
@@ -1249,6 +1408,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
                 tx.table('doc_db').delete(id)
                 tx.table('doc_meta').delete(id)
               }
+              for (const id of priorNames.keys()) tx.table('doc_revision_name').delete(id)
             })
             const deletedDone: DeletedPageSnapshot[] = []
             try {
@@ -1273,6 +1433,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
                   for (const [id, trash] of priorTrash) tx.table('doc_trash').put(id, trash)
                   for (const [id, db] of priorDbs) tx.table('doc_db').put(id, db)
                   for (const [id, meta] of priorMetas) tx.table('doc_meta').put(id, meta)
+                  for (const [id, named] of priorNames) tx.table('doc_revision_name').put(id, named)
                   for (const [dbId, db] of priorOtherDbs) tx.table('doc_db').put(dbId, db)
                 })
               } catch (_rollbackError) {
@@ -1318,9 +1479,9 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         requireAction(ports, input.id, actor, 'write')
         const prior = ports.domain.table('doc_meta').get(doc.id)
         const nextStatus = input.status === undefined ? prior?.status : input.status ?? undefined
-        const nextProject = input.project === undefined ? prior?.project : input.project ?? undefined
+        const nextProject = input.project === undefined ? prior?.project : linkedId('project', input.project, actor)
         const nextOwner = input.owner === undefined ? prior?.owner : input.owner ?? undefined
-        const nextGoal = input.goal === undefined ? prior?.goal : input.goal ?? undefined
+        const nextGoal = input.goal === undefined ? prior?.goal : linkedId('goal', input.goal, actor)
         const nextAgent = input.agent === undefined ? prior?.agent : input.agent ?? undefined
         const nextCover = input.cover === undefined ? (prior?.cover ?? (doc.cover ?? undefined)) : input.cover ?? undefined
         return {
@@ -1399,7 +1560,9 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
                 authorId: rev.authorPrincipalId ?? doc.createdBy ?? '',
                 createdAt: Date.parse(rev.createdAt),
                 current: rev.id === doc.headRevisionId,
+                name: ports.domain.table('doc_revision_name').get(rev.id)?.name,
               }))
+              .map(({ name, ...rev }) => name === undefined ? rev : { ...rev, name })
             return Promise.resolve({ value: { revisions }, patches: [] })
           },
         }
@@ -1412,6 +1575,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         readonly authorId: string
         readonly createdAt: number
         readonly current: boolean
+        readonly name?: string
       }[]
     }>),
     workspace.registerAction('restoreDocRevision', {
@@ -1434,7 +1598,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           text: { key: 'doc.revision-restored', params: { title: doc.title } },
           async apply() {
             const latestPage = ownDoc(ports, input.id, actor)
-            const revision = await guard(() => ports.space.appendRevision(doc.id, latestPage.headRevisionId, { text: targetText }, { authorPrincipalId: spaceActorId(ports, actor) }))
+            const revision = await guard(() => ports.space.appendRevision(doc.id, latestPage.headRevisionId, { text: targetText }, { authorPrincipalId: actor.id }))
             await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: doc.id, title: latestPage.title }, [targetText])
             return { value: { id: doc.id, headRevisionId: revision.id }, patches: [putPatch(ports, doc.id)] }
           },
@@ -1443,6 +1607,33 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         }
       },
     } satisfies ActionDefinition<RestoreRevisionInput, { id: string; headRevisionId: string }>),
+    workspace.registerAction('nameDocRevision', {
+      authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Name a revision of a document, or remove its name.',
+      lockKeys: docLockKey,
+      input: nameRevisionInput,
+      plan(input, actor) {
+        const doc = ownDoc(ports, input.id, actor)
+        requireAction(ports, input.id, actor, 'write')
+        if (!ports.space.listRevisions(doc.id).some(rev => rev.id === input.revisionId)) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+        const prior = ports.domain.table('doc_revision_name').get(input.revisionId)?.name ?? null
+        return {
+          target: target(doc),
+          text: { key: 'doc.revision-named', params: { title: doc.title } },
+          async apply() {
+            await ports.domain.transaction((tx) => {
+              const names = tx.table('doc_revision_name')
+              if (input.name === null) names.delete(input.revisionId)
+              else names.put(input.revisionId, { revisionId: input.revisionId, pageId: doc.id, spaceId: actor.spaceId, name: input.name })
+            })
+            return { value: null, patches: [] }
+          },
+          inverse: () => ({ action: 'nameDocRevision', input: { id: doc.id, revisionId: input.revisionId, name: prior } }),
+        }
+      },
+    } satisfies ActionDefinition<NameRevisionInput, null>),
     registerDocBlocks(workspace, ports),
   ]
   return () => { for (const dispose of disposers) dispose() }

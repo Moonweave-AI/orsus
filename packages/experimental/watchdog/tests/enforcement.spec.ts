@@ -80,7 +80,7 @@ describe('additive enforcement', () => {
     const { ctx, service, clock } = await host()
     const domain = await ctx.storageDomain.open(residentDomainSpec)
     ctx.effect(() => () => domain.close())
-    await ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain) } })
+    await ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain, () => undefined, () => false) } })
     const session = ctx.sessions.create()
     const ordinary = ctx.sessions.create()
     const fork = ctx.sessions.fork(session)
@@ -121,7 +121,7 @@ describe('additive enforcement', () => {
     const { ctx, service } = await host()
     const domain = await ctx.storageDomain.open(residentDomainSpec)
     ctx.effect(() => () => domain.close())
-    const scope = ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain) } })
+    const scope = ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain, () => undefined, () => false) } })
     await scope
     const provider = ctx.residentMemory
     const session = ctx.sessions.create()
@@ -153,12 +153,12 @@ describe('additive enforcement', () => {
       return owner
     })
     expect((await service.queryActiveTurns())[0]?.residentId).toBeUndefined()
-    const replacement = ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain) } })
+    const replacement = ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain, () => undefined, () => false) } })
     await replacement
     const second = ctx.residentMemory
     vi.spyOn(second, 'residentOf').mockImplementationOnce(async () => {
       await replacement.dispose()
-      await ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain) } })
+      await ctx.plugin({ apply(owner: Context) { new ResidentMemoryProvider(owner, domain, () => undefined, () => false) } })
       return residentId
     })
     expect((await service.queryActiveTurns())[0]?.residentId).toBeUndefined()

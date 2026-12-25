@@ -8,9 +8,8 @@
   margin-bottom: 6px;
   padding: 6px 8px;
   box-sizing: border-box;
-  border: 1px solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-bg-subtle, var(--dsw-state-hover));
+  border-radius: var(--dsw-radius-8);
+  background: var(--dsw-bg-raised);
   color: var(--dsw-text-1);
 }
 
@@ -29,13 +28,13 @@
   gap: 6px;
   padding: 2px 4px;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
   background: transparent;
-  color: var(--dsw-accent-text, var(--dsw-text-1));
+  color: var(--dsw-text-1);
   font: inherit;
   font-size: var(--dsw-font-size-12);
-  font-weight: 500;
-  line-height: 18px;
+  font-weight: var(--dsw-font-weight-medium);
+  line-height: var(--dsw-leading-12);
   text-align: left;
   cursor: pointer;
 }
@@ -55,34 +54,13 @@
   white-space: nowrap;
 }
 
-.stopButton {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-text-2);
-  cursor: pointer;
-}
-
 @media (hover: hover) {
-  .showButton:hover,
-  .stopButton:hover {
+  .showButton:hover {
     background: var(--dsw-state-hover);
   }
-
-  .stopButton:hover {
-    color: var(--dsw-text-1);
-  }
 }
 
-.showButton:focus-visible,
-.stopButton:focus-visible {
+.showButton:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
@@ -95,5 +73,5 @@
   white-space: nowrap;
   color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-12);
-  line-height: 16px;
+  line-height: var(--dsw-leading-12);
 }

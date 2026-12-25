@@ -1,4 +1,4 @@
-/** Authorized personnel discovery and creation of confined AI profiles. @module dsh-workspace-tools/team */
+/** Authorized personnel discovery and creation of confined AI profiles. @module orsus-workspace-tools/team */
 
 import SpaceRegistry, { SpaceStateError, pageMutationRevision, type SpaceDirectoryAgentCreated, type SpaceDirectoryAgentRequest } from '@moonweaveai/orsus-space'
 import { teamMembers } from '@moonweaveai/orsus-space/types'

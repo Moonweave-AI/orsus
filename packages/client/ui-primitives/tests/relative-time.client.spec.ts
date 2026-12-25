@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { relativeTime } from '@moonweaveai/orsus-client-ui-primitives'
+import { localDayOf, relativeTime, relativeTimeFormat } from '@moonweaveai/orsus-client-ui-primitives'
 
 const MIN = 60_000
 const HOUR = 3_600_000
@@ -26,5 +26,22 @@ describe('relativeTime', () => {
 
   it('reads a future moment as the present rather than a negative distance', () => {
     expect(relativeTime(now + DAY, now)).toEqual({ unit: 'now', n: 0 })
+  })
+})
+
+describe('relativeTimeFormat', () => {
+  it('separates a number from the Chinese word after it and leaves other phrases alone', () => {
+    const zh = relativeTimeFormat('zh-CN')
+    expect([zh(-1, 'minute'), zh(-3, 'month'), zh(12, 'day'), zh(-1, 'day')]).toEqual(['1 分钟前', '3 个月前', '12 天后', '昨天'])
+    expect(relativeTimeFormat('en-US')(-2, 'day')).toBe('2 days ago')
+    expect(relativeTimeFormat('en-US', 'short')(-2, 'minute')).toBe('2 min. ago')
+  })
+})
+
+describe('localDayOf', () => {
+  it('names the date on the calendar of this browser, right up to midnight', () => {
+    const day = Date.UTC(2026, 11, 24) / 86_400_000
+    expect(localDayOf(new Date(2026, 11, 24, 0, 0).getTime())).toBe(day)
+    expect(localDayOf(new Date(2026, 11, 24, 23, 59, 59).getTime())).toBe(day)
   })
 })

@@ -1,8 +1,23 @@
 /** Live, authorized workspace references with compact, card, and full presentations. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Input, Menu, MenuItemButton, MarkdownText, FileTypeIcon, IconLinkOutlineRegular,
-  IconFolderOpenOutlineRegular, IconDeliverDocRegular, IconNewChatOutlineRegular, IconChevronRightOutlineRegular,
-  IconChecklistOutlineRegular, IconChevronLeftOutlineRegular, extractMarkdownPlainText, languageForPath, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button,
+  Input,
+  Menu,
+  MenuItemButton,
+  MarkdownText,
+  FileTypeIcon,
+  IconLinkOutlineRegular,
+  IconFolderOpenOutlineRegular,
+  IconDeliverDocRegular,
+  IconNewChatOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconChecklistOutlineRegular,
+  IconChevronLeftOutlineRegular,
+  extractMarkdownPlainText,
+  languageForPath,
+  IconButton,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 import type { SpaceResolvedContentReference, SpaceReferenceCandidate } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceBlock } from './store.ts'
@@ -121,15 +136,14 @@ export function SpaceLinkedContent({ block, t, locked, onChange, loadContentRefe
         }} />
       {locked || loadContentReferences === undefined ? null : <Menu portal compact dense open={picker}
         onClose={() => { setPicker(false) }} anchor={
-          <Tooltip label={t('linkedContent.choose')}><button type="button" className={css.control} aria-label={t('linkedContent.choose')}
-            onClick={() => { setPicker(value => !value) }}><IconLinkOutlineRegular size={15} /></button></Tooltip>
+          <IconButton icon={IconLinkOutlineRegular} label={t('linkedContent.choose')} onClick={() => { setPicker(value => !value) }} />
         }><Input autoFocus className={css.search ?? ''} value={query} aria-label={t('reference.search')} placeholder={t('reference.search')}
           onChange={(event) => { setQuery(event.target.value) }} />
         <div className={css.results}>{candidates.map(item => <div className={css.result} key={item.url}>
           <MenuItemButton onSelect={() => { select(item) }}><span>{item.label}<small>{item.description}</small></span></MenuItemButton>
           <button type="button" className={css.control} aria-label={`${t('reference.browse')}: ${item.label}`} onClick={(event) => {
             setBrowsing({ item, rect: event.currentTarget.getBoundingClientRect() }); setPicker(false)
-          }}><IconChevronRightOutlineRegular size={15} /></button>
+          }}><IconChevronRightOutlineRegular size={16} /></button>
         </div>)}</div>
       </Menu>}
     </header>
@@ -199,7 +213,7 @@ function LinkedDirectory({ reference, load, open, t, compact = false }: {
       return <button key={item.url} type="button" title={item.description ?? item.label} onClick={() => {
         if (folder && !compact) setPath(value => [...value, target])
         else void open?.(item.url).catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)) })
-      }}>{folder ? <IconFolderOpenOutlineRegular size={17} /> : <FileTypeIcon path={item.label} size={17} />}
+      }}>{folder ? <IconFolderOpenOutlineRegular size={16} /> : <FileTypeIcon path={item.label} size={16} />}
         <span>{item.label}</span></button>
     })}
     {error === null ? null : <p role="alert">{error}</p>}

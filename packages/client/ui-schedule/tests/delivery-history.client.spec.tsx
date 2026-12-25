@@ -128,7 +128,7 @@ describe.each([en, zh])('saved delivery records', (dictionary) => {
     expect(rowRule).not.toMatch(/border-bottom/)
     expect(rowRule).toMatch(/position:\s*relative;/)
     expect(rowRule).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
-    expect(rowRule).toMatch(/line-height:\s*22px;/)
+    expect(rowRule).toMatch(/line-height:\s*var\(--dsw-leading-14\);/)
     // Timeline segments hang on the glyph centre, skip the edge beyond the
     // first and last glyphs, and stay 6px clear of each glyph.
     const segmentRule = ruleBlock(stylesheet, 'delivery::before,\n.delivery::after')
@@ -145,14 +145,14 @@ describe.each([en, zh])('saved delivery records', (dictionary) => {
     // The mock's `.delivery-record-title`: the compact occurrence time.
     const occurrenceRule = ruleBlock(stylesheet, 'deliveryTime')
     expect(occurrenceRule).toMatch(/font-size:\s*var\(--dsw-font-size-14\);/)
-    expect(occurrenceRule).toMatch(/line-height:\s*22px;/)
+    expect(occurrenceRule).toMatch(/line-height:\s*var\(--dsw-leading-14\);/)
     expect(occurrenceRule).toMatch(/font-weight:\s*500;/)
     expect(occurrenceRule).toMatch(/color:\s*var\(--dsw-alias-label-primary\);/)
     // The mock's `.delivery-record .history-caption`: the saved instruction.
     const instructionRule = ruleBlock(stylesheet, 'savedPrompt')
     expect(instructionRule).toMatch(/margin:\s*6px 0 0;/)
     expect(instructionRule).toMatch(/font-size:\s*var\(--dsw-font-size-13\);/)
-    expect(instructionRule).toMatch(/line-height:\s*22px;/)
+    expect(instructionRule).toMatch(/line-height:\s*var\(--dsw-leading-13\);/)
     expect(instructionRule).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
     expect(instructionRule).toMatch(/white-space:\s*pre-wrap;/)
     expect(instructionRule).toMatch(/overflow-wrap:\s*anywhere;/)
@@ -272,7 +272,7 @@ describe.each([en, zh])('saved delivery records', (dictionary) => {
     else if (mode !== 'throw') await resolve(pending, mode === 'remote' ? transportFailure : failure(mode === 'missing' ? 'schedule_not_found' : 'delivery_cursor_not_found'))
     const key = mode === 'missing' ? 'delivery.notFound' : mode === 'cursor' ? 'delivery.cursorError' : 'delivery.error'
     // Nothing was loaded, so the staleness caveat about shown records is absent.
-    expect(screen.getByRole('alert').textContent).toBe(dictionary[key])
+    expect(screen.getByRole('alert').textContent).toContain(dictionary[key])
     expect(screen.queryByText(dictionary['delivery.empty'])).toBeNull()
     expect(document.body.textContent).not.toContain('Private')
     loadHistory.mockResolvedValueOnce({ ok: true, value: {

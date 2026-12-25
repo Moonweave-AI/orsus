@@ -165,6 +165,10 @@ describe('Host ScreenVoiceStreamBridge over OAF1 binary audio -> ctx.speechToTex
 
     expect(() => resolveScreenBarConfig({ speculativeStableMs: 10 })).toThrow(/speculativeStableMs/)
     expect(() => resolveScreenBarConfig({ defaultAgentName: '   ' })).toThrow(/defaultAgentName/)
+    expect(() => resolveScreenBarConfig({ speechProviderId: '   ' })).toThrow(/speechProviderId/)
+    expect(resolveScreenBarConfig({}).speechProviderId).toBeUndefined()
+    expect(resolveScreenBarConfig({ speechProviderId: ' sherpa-streaming-local ' }).speechProviderId)
+      .toBe('sherpa-streaming-local')
     expect(resolveScreenBarConfig({}).liveTextMaxChars).toBe(280)
     expect(resolveScreenBarConfig({ liveTextMaxChars: 40 }).liveTextMaxChars).toBe(40)
     expect(() => resolveScreenBarConfig({ liveTextMaxChars: 39 })).toThrow(/liveTextMaxChars/)

@@ -419,6 +419,8 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private disposed = false
   private disposal: Promise<void> | undefined
 
+  private idleSuspendDefault: number
+
   /**
    * @param ctx - Cordis context for structured logging.
    * @param domain - opened `environment` storage domain.
@@ -432,6 +434,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     private readonly clock: Clock,
     options: EnvironmentServiceOptions = {},
   ) {
+    this.idleSuspendDefault = config.idleSuspendMinutes
     const warn = (message: string, error: unknown): void => { this.ctx.logger.warn(message, error) }
     this.runtimeProbeDeps = options.runtimeProbeDeps
     this.gui = new GuiController({
@@ -615,6 +618,10 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return request.network?.posture ?? (kind === 'host' ? 'disabled' : this.config.defaultEgressPosture)
   }
 
+  setIdleSuspendDefault(minutes: number): void {
+    this.idleSuspendDefault = validateMinutes(minutes, 'idleSuspendMinutes', true)
+  }
+
   async resolve(request: EnvironmentRequest, signal?: AbortSignal): Promise<EnvironmentSpec> {
     this.assertOpen()
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -752,7 +759,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       gpus: request.resources?.gpus ?? this.config.defaultGpus,
     })
     const idleSuspendMinutes = validateMinutes(
-      request.idleSuspendMinutes ?? this.config.idleSuspendMinutes,
+      request.idleSuspendMinutes ?? this.idleSuspendDefault,
       'idleSuspendMinutes',
       true,
     )
@@ -1534,16 +1541,26 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return this.trackOp(this.runRestore(id, snapshot, actor, signal))
   }
 
+  /** Refuse a restore request that must not start: closed service, bad actor, abort, or unrestorable target. */
+  private admitRestore(
+    id: EnvironmentId,
+    snapshotId: EnvironmentSnapshotId,
+    actor: EnvironmentActor,
+    signal: AbortSignal | undefined,
+  ): EnvironmentSnapshotRecord {
+    this.assertOpen()
+    validateActor(actor)
+    if (signal?.aborted) throw abortErrorOf(signal)
+    return this.checkRestorable(this.requireRecord(id), snapshotId).snapshotRecord
+  }
+
   private async runRestore(
     id: EnvironmentId,
     snapshotId: EnvironmentSnapshotId,
     actor: EnvironmentActor,
     signal?: AbortSignal,
   ): Promise<EnvironmentRecord> {
-    this.assertOpen()
-    validateActor(actor)
-    if (signal?.aborted) throw abortErrorOf(signal)
-    const { snapshotRecord } = this.checkRestorable(this.requireRecord(id), snapshotId)
+    const snapshotRecord = this.admitRestore(id, snapshotId, actor, signal)
     // The question stays outside the gate: an unanswered approval must not block leases or suspend.
     const outcome = await this.askRestoreApproval(id, snapshotRecord, actor, signal)
     if (outcome !== 'allowed-once') {
@@ -2205,10 +2222,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     actor: EnvironmentActor,
     signal?: AbortSignal,
   ): Promise<EnvironmentRecord> {
-    this.assertOpen()
-    validateActor(actor)
-    if (signal?.aborted) throw abortErrorOf(signal)
-    const { snapshotRecord } = this.checkRestorable(this.requireRecord(id), snapshotId)
+    const snapshotRecord = this.admitRestore(id, snapshotId, actor, signal)
     const restored = await this.gate.run(id, () => this.restoreLocked(id, snapshotId, signal))
     this.emitLifecycle(id, { kind: 'restored', snapshotId, label: snapshotRecord.label })
     return restored

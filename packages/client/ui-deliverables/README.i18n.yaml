@@ -3,44 +3,44 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-deliverables/README.md
 /:
-  en: 91a4da87e2e078ed
-  zh: 8d489c6cdf208c4d
+  en: 99176919072bdac2
+  zh: f14f37d500c763f7
 /moonweaveai-orsus-client-ui-deliverables:
-  en: 2d6fd8592faf6f00
-  zh: 70a1219e7ec61a10
+  en: 3c966b838fee4194
+  zh: e12253572b82dc1f
 /moonweaveai-orsus-client-ui-deliverables/summary:
-  en: a17b97d16803f911
-  zh: ad80cf4bcb5a8018
+  en: 8c26ec6417e9ede6
+  zh: a3e0af1c1241b20c
 /moonweaveai-orsus-client-ui-deliverables/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-ui-deliverables/use-this-package:
-  en: 4a2fcdcf13276fef
-  zh: 8bde03bbbf15840c
+  en: 0487800c2a20ba53
+  zh: 19fce70e5cb9eb26
 /moonweaveai-orsus-client-ui-deliverables/use-this-package/explicit-deliveries:
-  en: d0067b629d505b02
-  zh: 15fa0cb869014314
-/moonweaveai-orsus-client-ui-deliverables/use-this-package/the-changed-files-card:
-  en: a1ddf53ad7338714
-  zh: 83731f5ca7d4df16
+  en: 37e396920b7ce019
+  zh: e3e7936f948bd315
+/moonweaveai-orsus-client-ui-deliverables/use-this-package/the-changed-files-link:
+  en: 8c70032bfe402ca0
+  zh: 971d0bd4e6f3fdf8
 /moonweaveai-orsus-client-ui-deliverables/use-this-package/generated-images:
-  en: 05418ffb87bd1387
-  zh: f0efd55ff238be2c
+  en: 27ea78e0364fbec2
+  zh: bd8747d68082522d
 /moonweaveai-orsus-client-ui-deliverables/use-this-package/the-review-tab:
-  en: 2e6e7d3093ba6b38
-  zh: b0bca2f9739cffb7
+  en: a97d1d614df4c3dc
+  zh: 6d58ce2c1513ce26
 /moonweaveai-orsus-client-ui-deliverables/use-this-package/session-tools:
-  en: 2e73d9c5069ad9c0
-  zh: 5cb87e62c1e5c9fd
+  en: 094b9d042d24d472
+  zh: e95dede414a39246
 /moonweaveai-orsus-client-ui-deliverables/use-this-package/inline-code-links:
   en: ef13aac8ac36a5c3
   zh: 1e2ae4b3eaf98818
 /moonweaveai-orsus-client-ui-deliverables/understand-the-implementation:
-  en: 13e06395a2c447bf
-  zh: c2c29bbfbfabe756
+  en: 7e798530120d3b07
+  zh: 9726699339e163ff
 /moonweaveai-orsus-client-ui-deliverables/further-exploration:
-  en: 476b59e8671db982
-  zh: b3d0495a03e8940a
+  en: 0dc6a3b069ada07b
+  zh: f98dc10be7870fef
 /moonweaveai-orsus-client-ui-deliverables/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -51,14 +51,14 @@
   en: 78339e353ae47a53
   zh: 582efa623a5dfd72
 /moonweaveai-orsus-client-ui-deliverables/model-experience/clickable-file-reference-guidance/token-effect:
-  en: 66bd094b37a29c22
-  zh: e657d66ac6f95a22
+  en: bb8af58c0ea51ebc
+  zh: bcc9b84ed9126db6
 /moonweaveai-orsus-client-ui-deliverables/model-experience/clickable-file-reference-guidance/kv-cache-effect:
   en: 52626a05acc8b320
   zh: 6a8e62b0d47d5297
 /moonweaveai-orsus-client-ui-deliverables/known-limitations-and-deferred-work:
-  en: dcebaf6fd7885452
-  zh: 017ef058d4dcdc25
+  en: b61dd64c6f0ab93c
+  zh: fda8d25bcf51ef37
 /moonweaveai-orsus-client-ui-deliverables/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

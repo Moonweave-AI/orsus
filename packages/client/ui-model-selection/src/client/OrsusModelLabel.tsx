@@ -16,6 +16,6 @@ export function OrsusModelLabel({ provider, model, t }:
   const official = provider.id === 'orsus-account' || provider.id === 'orsus-official'
   if (!official || model.id !== 'deepseek-flash' || model.name !== MODEL_NAME) return model.name
   return <span className={css.label}>
-    <span>{model.name}</span>{' '}<Tag tone="info">{t('releaseBadge.1017')}</Tag>
+    <span className={css.name}>{model.name}</span>{' '}<Tag className={css.badge} tone="info">{t('releaseBadge.1017')}</Tag>
   </span>
 }

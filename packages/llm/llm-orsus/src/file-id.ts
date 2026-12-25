@@ -1,4 +1,4 @@
-/** Orsus Files API identifiers. @module dsh-llm-orsus/file-id */
+/** Orsus Files API identifiers. @module orsus-llm-orsus/file-id */
 
 import type { Branded } from '@moonweaveai/orsus-brand'
 

@@ -2,7 +2,7 @@
 /** Client tests for the environment-aware Files tab, the Terminal context line, and their fetch helpers. */
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import type { SidebarRightTabInfo, TabId } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
-import type { WorkspaceDirectoryListing, WorkspaceFileText } from '@moonweaveai/orsus-api-workspace-files/types'
+import type { WorkspaceDirectoryListing } from '@moonweaveai/orsus-api-workspace-files/types'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -14,6 +14,7 @@ import {
   WorkspaceFilesTab,
   type EnvironmentContextProps,
   type WorkbenchFetch,
+  type WorkspaceFileContent,
   type WorkspaceFilesTabProps,
 } from '../src/client/index.ts'
 import type { WorkbenchEnvironment } from '../src/types.ts'
@@ -32,7 +33,7 @@ function translate(key: string, vars?: Readonly<Record<string, unknown>>): strin
 
 function tabInfo(visible = true): SidebarRightTabInfo {
   return {
-    sidebar: { expanded: true, fullscreen: false },
+    sidebar: { expanded: true },
     panel: { id: 'pane-1' as never },
     tab: {
       id: 'tab-1' as TabId,
@@ -40,6 +41,7 @@ function tabInfo(visible = true): SidebarRightTabInfo {
       contentId: 'sidebar://files',
       title: 'Files',
       visible,
+      detached: false,
       navigation: { address: 'sidebar://files', params: undefined, revision: 0 },
       signal: new AbortController().signal,
       actions: { bindCommands: () => () => undefined, openResource: vi.fn(), openTab: vi.fn(), close: vi.fn() },
@@ -87,12 +89,26 @@ function filesProps(fetcher: WorkbenchFetch, extra: Partial<WorkspaceFilesTabPro
     sessionId: SESSION,
     useTabInfo: () => tabInfo(),
     listDirectory: vi.fn(async () => hostListing),
-    readFileText: vi.fn(async (): Promise<WorkspaceFileText> => ({ text: 'host text' }) as WorkspaceFileText),
+    readFileText: vi.fn(async (): Promise<WorkspaceFileContent> => ({ complete: true, text: 'host text' })),
+    openPreview: vi.fn(),
+    drafts: createDraftStore(),
+    views: new WeakMap(),
     fetcher,
     t: translate,
     ...extra,
   }
   return props as WorkspaceFilesTabProps
+}
+
+import { createDraftStore } from '../src/client/drafts.ts'
+
+/** Open the tree's context menu from one of its rows, or from the tree itself, and return an action in it. */
+function treeAction(view: ReturnType<typeof render>, label: string, row?: string): HTMLElement {
+  const target = row === undefined
+    ? view.container.querySelector('input[type="search"]')!.parentElement!
+    : view.container.querySelector(`[data-tree-path="${row}"]`)!
+  fireEvent.contextMenu(target)
+  return view.getByRole('menuitem', { name: label })
 }
 
 describe('environment fetch helpers', () => {
@@ -131,10 +147,33 @@ describe('WorkspaceFilesTab in the Host world', () => {
     await waitFor(() => { expect(view.getByText('host.txt')).toBeTruthy() })
     expect(props.listDirectory).toHaveBeenCalled()
     expect(view.container.querySelector('[data-workbench-files-root]')?.getAttribute('data-workbench-files-root')).toBe('host')
-    expect(view.getByLabelText(en['files.newFolder'])).toBeTruthy()
+    expect(treeAction(view, en['files.newFolder'])).toBeTruthy()
     fireEvent.click(view.getByText('host.txt'))
     await waitFor(() => { expect((view.container.querySelector('[data-workbench-file-editor]') as HTMLTextAreaElement).value).toBe('host text') })
     expect(view.getByLabelText(en['files.delete'])).toBeTruthy()
+  })
+
+  it('previews a file that is not text in its own tab and keeps the open editor', async () => {
+    const fetcher = router({ 'api/workbench.environment': () => ({ body: { ok: true, environment: null } }) })
+    const props = filesProps(fetcher, {
+      listDirectory: vi.fn(async (): Promise<WorkspaceDirectoryListing> => ({
+        path: '', entries: [{ name: 'host.txt', type: 'file' }, { name: 'book.xlsx', type: 'file' }], truncated: false,
+      })),
+      readFileText: vi.fn(async (_session, path): Promise<WorkspaceFileContent | undefined> =>
+        path === 'book.xlsx' ? undefined : { complete: true, text: 'host text' }),
+    })
+    const view = render(<WorkspaceFilesTab {...props} />)
+    const editor = () => view.container.querySelector<HTMLTextAreaElement>('[data-workbench-file-editor]')
+    await waitFor(() => { expect(view.getByText('book.xlsx')).toBeTruthy() })
+    fireEvent.click(view.getByText('book.xlsx'))
+    await waitFor(() => { expect(props.openPreview).toHaveBeenCalledWith(SESSION, 'book.xlsx') })
+    expect(editor()).toBeNull()
+    fireEvent.click(view.getByText('host.txt'))
+    await waitFor(() => { expect(editor()?.value).toBe('host text') })
+    fireEvent.click(view.getByText('book.xlsx'))
+    await waitFor(() => { expect(props.openPreview).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(editor()?.value).toBe('host text') })
+    expect(view.queryByRole('alert')).toBeNull()
   })
 
   it('creates folders and deletes files through the Host route', async () => {
@@ -144,14 +183,54 @@ describe('WorkspaceFilesTab in the Host world', () => {
     })
     const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} />)
     await waitFor(() => { expect(view.getByText('host.txt')).toBeTruthy() })
-    fireEvent.click(view.getByLabelText(en['files.newFolder']))
+    fireEvent.click(treeAction(view, en['files.newFolder']))
     fireEvent.change(view.getByPlaceholderText(en['files.createPlaceholderFolder']), { target: { value: 'docs' } })
     fireEvent.click(view.getByText(en['files.createConfirm']))
     await waitFor(() => { expect(sentBody(fetcher).includes('"mkdir"')).toBe(true) })
     fireEvent.click(view.getByText('host.txt'))
     await waitFor(() => { expect(view.getByLabelText(en['files.delete'])).toBeTruthy() })
     fireEvent.click(view.getByLabelText(en['files.delete']))
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('host.txt is removed from the workspace')
+    expect(sentBody(fetcher).includes('"delete"')).toBe(false)
+    const confirm = [...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent === en['files.delete'])
+    fireEvent.click(confirm!)
     await waitFor(() => { expect(sentBody(fetcher).includes('"delete"')).toBe(true) })
+  })
+
+  it('keeps unsaved edits across closing the file and the tab until they are discarded', async () => {
+    window.localStorage.clear()
+    const fetcher = router({ 'api/workbench.environment': () => ({ body: { ok: true, environment: null } }) })
+    const drafts = createDraftStore()
+    const open = async (): Promise<ReturnType<typeof render>> => {
+      const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} drafts={drafts} />)
+      await waitFor(() => { expect(view.getByText('host.txt')).toBeTruthy() })
+      fireEvent.click(view.getByText('host.txt'))
+      await waitFor(() => { expect(view.container.querySelector('[data-workbench-file-editor]')).not.toBeNull() })
+      return view
+    }
+    const editor = (view: ReturnType<typeof render>): HTMLTextAreaElement =>
+      view.container.querySelector('[data-workbench-file-editor]') as HTMLTextAreaElement
+
+    let view = await open()
+    fireEvent.change(editor(view), { target: { value: 'draft' } })
+    fireEvent.click(treeAction(view, en['files.refresh']))
+    await waitFor(() => { expect(editor(view).value).toBe('draft') })
+    fireEvent.click(view.getByLabelText(en['files.close']))
+    fireEvent.click(view.getByText('host.txt'))
+    await waitFor(() => { expect(editor(view).value).toBe('draft') })
+
+    // Closing the tab, the pane or the Session unmounts the component.
+    view.unmount()
+    view = await open()
+    expect(editor(view).value).toBe('draft')
+
+    fireEvent.click(view.getByLabelText(en['files.revert']))
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('host.txt have not been saved')
+    fireEvent.click(view.getByText(en['files.leaveConfirm']))
+    expect(editor(view).value).toBe('host text')
+    view.unmount()
+    view = await open()
+    expect(editor(view).value).toBe('host text')
   })
 
   it('lists nothing while the environment lookup is pending', () => {
@@ -159,13 +238,67 @@ describe('WorkspaceFilesTab in the Host world', () => {
     const props = filesProps(fetcher)
     const view = render(<WorkspaceFilesTab {...props} />)
     expect(props.listDirectory).not.toHaveBeenCalled()
-    expect(view.getByText(en['files.loading'])).toBeTruthy()
+    expect(view.getByRole('status', { name: en['files.loading'] })).toBeTruthy()
+  })
+})
+
+describe('WorkspaceFilesTab tree', () => {
+  const root: WorkspaceDirectoryListing = {
+    path: '',
+    entries: [{ name: '.git', type: 'directory' }, { name: 'api', type: 'directory' }, { name: 'auth', type: 'directory' }],
+    truncated: false,
+  }
+  const auth: WorkspaceDirectoryListing = {
+    path: 'auth',
+    entries: [{ name: 'client.ts', type: 'file' }, { name: 'client.test.ts', type: 'file' }],
+    truncated: false,
+  }
+  const status = {
+    ok: true, isRepo: true, branch: 'main', upstream: null, ahead: 0, behind: 0,
+    staged: [{ path: 'auth/client.test.ts', status: 'A', added: 3, deleted: 0 }],
+    unstaged: [{ path: 'auth/client.ts', status: 'M', added: 2, deleted: 1 }],
+    untracked: [],
+  }
+
+  function mount() {
+    const fetcher = router({
+      'api/workbench.environment': () => ({ body: { ok: true, environment: null } }),
+      'api/workbench.git.status': () => ({ body: status }),
+      'api/workbench.file': () => ({ body: { ok: true, path: 'auth/new.ts' } }),
+    })
+    const listDirectory = vi.fn(async (_session: SessionId, path: string) => path === 'auth' ? auth : path === 'api' ? { ...auth, path: 'api', entries: [] } : root)
+    return { fetcher, view: render(<WorkspaceFilesTab {...filesProps(fetcher, { listDirectory })} />) }
+  }
+
+  it('hides .git, opens the first folder with changes and marks changed files', async () => {
+    const { view } = mount()
+    await waitFor(() => { expect(view.getByRole('button', { name: /client\.ts/ })).toBeTruthy() })
+    expect(view.queryByText('.git')).toBeNull()
+    expect(view.getByRole('button', { name: 'auth' }).getAttribute('aria-expanded')).toBe('true')
+    expect(view.getByRole('button', { name: 'api' }).getAttribute('aria-expanded')).toBe('false')
+    const mark = (path: string): string | null | undefined =>
+      view.container.querySelector(`[data-tree-path="${path}"] [data-mark]`)?.textContent
+    await waitFor(() => { expect(mark('auth/client.ts')).toBe('M') })
+    expect(mark('auth/client.test.ts')).toBe('A')
+  })
+
+  it('opens the actions with the menu keys and creates inside the row\'s folder', async () => {
+    const { view, fetcher } = mount()
+    await waitFor(() => { expect(view.getByRole('button', { name: 'auth' })).toBeTruthy() })
+    fireEvent.keyDown(view.getByRole('button', { name: 'auth' }), { key: 'F10', shiftKey: true })
+    fireEvent.click(view.getByRole('menuitem', { name: en['files.newFile'] }))
+    const field = view.getByPlaceholderText(en['files.createPlaceholderFile']) as HTMLInputElement
+    expect(field.value).toBe('auth/')
+    fireEvent.change(field, { target: { value: 'auth/new.ts' } })
+    fireEvent.click(view.getByText(en['files.createConfirm']))
+    await waitFor(() => { expect(sentBody(fetcher).includes('"auth/new.ts"')).toBe(true) })
   })
 })
 
 describe('WorkspaceFilesTab in a bound environment', () => {
   function bound(overrides: Record<string, () => Reply> = {}): WorkbenchFetch & ReturnType<typeof vi.fn> {
     return router({
+      'api/workbench.environment.list?sessionId=s1&path=src': () => ({ body: { ok: true, entries: [] } }),
       'api/workbench.environment.list': () => ({ body: { ok: true, entries: [{ name: 'notes.md', type: 'file' }, { name: 'src', type: 'directory' }] } }),
       'api/workbench.environment.read': () => ({ body: { ok: true, text: 'env text' } }),
       'api/workbench.file': () => ({ body: { ok: true, path: 'notes.md' } }),
@@ -181,7 +314,9 @@ describe('WorkspaceFilesTab in a bound environment', () => {
     await waitFor(() => { expect(view.getByText('notes.md')).toBeTruthy() })
     expect(props.listDirectory).not.toHaveBeenCalled()
     expect(view.container.querySelector('[data-workbench-files-root]')?.textContent?.trim()).toBe('docker environment · /workspace')
-    expect(view.queryByLabelText(en['files.newFolder'])).toBeNull()
+    fireEvent.contextMenu(view.getByText('notes.md'))
+    expect(view.getByRole('menuitem', { name: en['files.newFile'] })).toBeTruthy()
+    expect(view.queryByRole('menuitem', { name: en['files.newFolder'] })).toBeNull()
     fireEvent.click(view.getByText('notes.md'))
     await waitFor(() => { expect((view.container.querySelector('[data-workbench-file-editor]') as HTMLTextAreaElement).value).toBe('env text') })
     expect(props.readFileText).not.toHaveBeenCalled()
@@ -193,11 +328,10 @@ describe('WorkspaceFilesTab in a bound environment', () => {
     expect(fetcher.mock.calls.some(call => call[0] === 'api/workbench.file')).toBe(true)
   })
 
-  it('opens a folder of the environment workspace', async () => {
+  it('opens the first folder of the environment workspace', async () => {
     const fetcher = bound()
     const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} />)
     await waitFor(() => { expect(view.getByText('src')).toBeTruthy() })
-    fireEvent.click(view.getByText('src'))
     await waitFor(() => { expect(fetcher.mock.calls.some(call => String(call[0]).includes('path=src'))).toBe(true) })
   })
 
@@ -205,7 +339,7 @@ describe('WorkspaceFilesTab in a bound environment', () => {
     const fetcher = router({ 'api/workbench.environment': () => ({ status: 503, body: { ok: false, error: 'the Session environment is not running', code: 'environment-not-running' } }) })
     const props = filesProps(fetcher)
     const view = render(<WorkspaceFilesTab {...props} />)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe(en['files.error.environmentNotRunning']) })
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain(en['files.error.environmentNotRunning']) })
     expect(props.listDirectory).not.toHaveBeenCalled()
     expect(view.container.querySelector('[data-workbench-files-root]')).toBeNull()
   })
@@ -213,7 +347,7 @@ describe('WorkspaceFilesTab in a bound environment', () => {
   it('uses the localized message when the lookup fails without text', async () => {
     const fetcher: WorkbenchFetch = () => Promise.reject(new Error(''))
     const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} />)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe(en['files.error.environment']) })
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain(en['files.error.environment']) })
     const nonError: WorkbenchFetch = () => Promise.reject(new Error('offline'))
     const second = render(<WorkspaceFilesTab {...filesProps(nonError)} />)
     await waitFor(() => { expect(second.getAllByRole('alert').length).toBeGreaterThan(0) })
@@ -222,7 +356,7 @@ describe('WorkspaceFilesTab in a bound environment', () => {
   it('shows a listing refusal from the environment', async () => {
     const fetcher = bound({ 'api/workbench.environment.list': () => ({ status: 502, body: { ok: false, error: 'the environment did not answer' } }) })
     const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} />)
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe('the environment did not answer') })
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('the environment did not answer') })
   })
 
   it('shows a read refusal from the environment', async () => {
@@ -242,9 +376,26 @@ describe('WorkspaceFilesTab in a bound environment', () => {
     const view = render(<WorkspaceFilesTab {...filesProps(fetcher)} />)
     await waitFor(() => { expect(view.getByText('notes.md')).toBeTruthy() })
     world = 'host'
-    fireEvent.click(view.getByLabelText(en['files.refresh']))
+    fireEvent.click(treeAction(view, en['files.refresh']))
     await waitFor(() => { expect(view.getByText('host.txt')).toBeTruthy() })
     expect(view.queryByText('notes.md')).toBeNull()
+  })
+
+  it('reloads the tree from the page refresh command', async () => {
+    let refresh: (() => void) | undefined
+    const info = tabInfo()
+    const actions = { ...info.tab.actions, bindCommands: (commands: { refresh?: () => void }) => {
+      refresh = commands.refresh
+      return () => undefined
+    } }
+    const listDirectory = vi.fn(async () => hostListing)
+    const fetcher = router({ 'api/workbench.environment': () => ({ body: { ok: true, environment: null } }) })
+    const view = render(<WorkspaceFilesTab {...filesProps(fetcher, { listDirectory,
+      useTabInfo: () => ({ ...info, tab: { ...info.tab, actions } }) })} />)
+    await waitFor(() => { expect(view.getByText('host.txt')).toBeTruthy() })
+    const before = listDirectory.mock.calls.length
+    act(() => { refresh!() })
+    await waitFor(() => { expect(listDirectory.mock.calls.length).toBeGreaterThan(before) })
   })
 })
 

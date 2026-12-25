@@ -11,6 +11,7 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   createEmbeddedMemoryStorage,
@@ -1084,6 +1085,28 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
       expect(delRes.closure.fact_ids_to_purge).toContain(soleFact.fact_id)
       expect(delRes.revalidated_fact_ids).toEqual([multiFact.fact_id])
 
+      const receipts = await store.listDeletionReceipts('tenant_a', ['project:orsus'], 10)
+      expect(receipts[0]).toMatchObject({
+        completed_at: '2026-06-01T10:30:00.000Z',
+        fact_ids: delRes.closure.fact_ids_to_purge,
+        revalidated_count: 1,
+      })
+      expect(receipts).toHaveLength(2)
+      expect(await store.listDeletionReceipts('tenant_a', ['project:orsus'], 1)).toHaveLength(1)
+      expect(await store.listDeletionReceipts('tenant_a', ['project:other'], 10)).toEqual([])
+      expect(await store.listDeletionReceipts('tenant_a', [], 10)).toEqual([])
+      // A stored closure that names no ids reads as an empty receipt.
+      const raw = new DatabaseSync(dbPath)
+      const stored = raw.prepare('SELECT receipt_id, closure_json FROM deletion_receipts').all()
+      raw.exec('UPDATE deletion_receipts SET closure_json = \'{}\'')
+      expect((await store.listDeletionReceipts('tenant_a', ['project:orsus'], 10))[0])
+        .toMatchObject({ fact_ids: [], episodes_count: 0, revalidated_count: 0 })
+      for (const row of stored) {
+        raw.prepare('UPDATE deletion_receipts SET closure_json = ? WHERE receipt_id = ?')
+          .run(String(row['closure_json']), String(row['receipt_id']))
+      }
+      raw.close()
+
       const survivingFacts = await store.listFacts({ tenant_id: 'tenant_a', namespaces: ['project:orsus'] })
       expect(survivingFacts.map(f => f.fact_id)).toEqual([multiFact.fact_id])
       expect(survivingFacts[0]?.source_refs.map(r => r.observation_id)).toEqual(['obs_clean'])
@@ -1398,6 +1421,58 @@ describe('EmbeddedMemoryStorage (real node:sqlite file + WAL)', () => {
         reader: { principal_id: 'fixture-reader', actor_type: 'user', namespace: 'project:orsus' },
       })
       expect(persistedReceipt?.exposure_receipt_id).toBe(receipt.exposure_receipt_id)
+    } finally {
+      store.close()
+    }
+  })
+
+  async function folderClaims() {
+    const store = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const observation = makeObservation({ observation_id: 'obs_folder', source_event_id: 'folder', content: 'Folder.' })
+    await store.commitObservation({ observation, working_state: makeWorkingState(observation), enqueue_segmentation_job: false })
+    const scope = await store.getScopeState('tenant_a', 'project:orsus')
+    const commit = async (value: string, trust: string, hypothesis = false) => (await store.commitConsolidation({
+      tenant_id: 'tenant_a', namespace: 'project:orsus', episode_id: null, pipeline_version: '1.0',
+      expected_scope_epoch: scope.deletion_epoch, source_observation_ids: ['obs_folder'], now_iso: '2026-06-01T10:00:00.000Z',
+      actions: [{
+        slot_key: 'slot_folder', proposition_key: `prop_${value}`, independent_families: ['fam_folder'], model_run_id: null,
+        ...(hypothesis ? { new_epistemic_status: 'hypothesis' as const } : {}),
+        action: {
+          kind: 'new', target_fact_id: null, relation_to_prior: 'independent', valid_from: '2026-01-01T00:00:00.000Z',
+          valid_to: null, time_precision: 'instant', time_basis: 'event_timestamp',
+          source_refs: [{ observation_id: 'obs_folder', start: 0, end: 7, source_content_hash: observation.content_sha256 }],
+          reason_code: 'new_evidence', brief_justification: 'fixture', uncertainty: 'low',
+          proposition: {
+            subject_id: 'project', predicate: 'folder', value, statement: value, polarity: 'positive', modality: 'fact',
+            qualifiers: { trust }, category: 'space', cardinality: 'single', epistemic_kind: 'reported_fact',
+          },
+        },
+      }],
+    }))[0]
+    return { store, commit }
+  }
+
+  it.each([
+    ['untrusted', 'verified', 'verified'], ['internal', 'internal', 'internal'], ['verified', 'internal', 'verified'],
+  ] as const)('raises a %s hypothesis restated with %s trust, which then records %s', async (held, restated, kept) => {
+    const { store, commit } = await folderClaims()
+    try {
+      const guess = await commit('Green', held, true)
+      const raised = await commit('Green', restated)
+      expect(raised).toMatchObject({
+        fact_id: guess?.fact_id, revision: 2, epistemic_status: 'supported', qualifiers: { trust: kept },
+      })
+    } finally {
+      store.close()
+    }
+  })
+
+  it('refuses a supported restatement of a hypothesis while another value is current', async () => {
+    const { store, commit } = await folderClaims()
+    try {
+      await commit('Green', 'internal')
+      await commit('Blue', 'untrusted', true)
+      await expect(commit('Blue', 'internal')).rejects.toMatchObject({ code: 'SLOT_CONFLICT' })
     } finally {
       store.close()
     }

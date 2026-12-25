@@ -46,7 +46,8 @@ it('commits an invitation through the Host, refuses actions it does not offer, a
   const release = directory.adoptPage(open)
   fixture.store.show('members')
   fixture.store.navigate('members-invite')
-  expect(open).toHaveBeenCalledTimes(2)
+  // Only the invitation destination asks the adopting page for its invitation form.
+  expect(open.mock.calls).toEqual([[false], [true]])
   expect(fixture.store.getSnapshot()).toMatchObject({ membersRelocated: true })
   expect(fixture.store.getSnapshot().surface).not.toBe('members')
   release()
@@ -109,6 +110,36 @@ it('treats a viewer without sign-in as the local owner and names an unknown prin
   expect(directory.getSnapshot().members.map(row => [row.name, row.self, row.can.setRole]))
     .toEqual([['owner', true, true], ['second', false, true]])
   expect(directory.getSnapshot().canInvite).toBe(true)
+})
+
+it('marks the member the Host binds to a viewer without sign-in, also when the binding arrives after the Space', () => {
+  const { store } = scripted({ actorId: null })
+  const bound = new Map<string, string>()
+  let changed = () => {}
+  const stopped = vi.fn()
+  const directory = createSpaceMemberDirectory(store, { saveDescription: async () => ({ status: 'saved' }), openSignIn: vi.fn() }, {
+    getPrincipalId: spaceId => bound.get(spaceId),
+    getSnapshot: () => undefined,
+    subscribe: (listener) => { changed = listener; return stopped },
+  })
+  const listener = vi.fn()
+  const stop = directory.subscribe(listener)
+  expect(directory.getSnapshot().members.some(row => row.self)).toBe(false)
+  expect(directory.getSnapshot().canInvite).toBe(false)
+  bound.set('space', 'gil')
+  changed()
+  expect(listener).toHaveBeenCalledTimes(1)
+  expect(directory.getSnapshot().members.filter(row => row.self).map(row => row.name)).toEqual(['Gil'])
+  expect(directory.getSnapshot().canInvite).toBe(false)
+  expect(directory.getSnapshot().members.find(row => row.principalId === 'ada')?.can.remove).toBe(false)
+  bound.set('space', 'ada')
+  changed()
+  expect(listener).toHaveBeenCalledTimes(2)
+  expect(directory.getSnapshot().members.filter(row => row.self).map(row => row.name)).toEqual(['Ada'])
+  expect(directory.getSnapshot().canInvite).toBe(true)
+  expect(directory.getSnapshot()).toBe(directory.getSnapshot())
+  stop()
+  expect(stopped).toHaveBeenCalledTimes(1)
 })
 
 it.each([

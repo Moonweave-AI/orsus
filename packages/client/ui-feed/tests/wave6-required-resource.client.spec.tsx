@@ -45,7 +45,7 @@ it.each([
   fireEvent.change(input, { target: { value: resource } })
   await waitFor(() => { expect(button).toHaveProperty('disabled', false) })
   fireEvent.click(button)
-  await screen.findByText('No items found.')
+  await screen.findByText('No items found')
   expect(read).toHaveBeenCalledWith(source.id, flow, resource)
   await expect(JSON.stringify({ source: name, flow, before, submitted: { source: source.id, flow, resource } }, null, 2) + '\n')
     .toMatchFileSnapshot(`./expected/wave6-required-resource-${name === 'Product Hunt' ? 'product-hunt' : 'researchgate'}.json`)

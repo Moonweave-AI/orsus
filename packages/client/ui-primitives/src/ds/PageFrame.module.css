@@ -7,15 +7,15 @@
   box-sizing: border-box;
   width: 100%;
   margin-inline: 0;
-  padding: 0 var(--dsw-page-pad, 24px) 48px;
+  padding: 0 var(--dsw-page-pad) 48px;
 }
 
 .content {
-  max-width: calc(var(--dsw-chat-max) + var(--dsw-page-pad, 24px) * 2);
+  max-width: calc(var(--dsw-chat-max) + var(--dsw-page-pad) * 2);
 }
 
 .wide {
-  max-width: calc(var(--dsw-page-max) + var(--dsw-page-pad, 24px) * 2);
+  max-width: calc(var(--dsw-page-max) + var(--dsw-page-pad) * 2);
 }
 
 .full {

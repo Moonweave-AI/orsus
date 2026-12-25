@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-atomic-capabilities-and-self-extension.md
 /agent-note-atomic-capabilities-and-self-extension:
-  en: 5b0ea0ac31a458e9
-  zh: 51f4eb27ba122f89
+  en: e822ae36cee59023
+  zh: 18578c0208fc9a50
 /agent-note-atomic-capabilities-and-self-extension/problem:
   en: b7b6938ab707883b
   zh: 72481d6809845ebf

@@ -1,15 +1,15 @@
-/** Session actions shared by the browser row and native Conversation header. */
-import { useState, type ReactNode } from 'react'
+/** Session actions shared by the Session browser row and the Session manager page. */
+import { useState } from 'react'
 import {
   Button, IconChevronLeftOutlineRegular, IconEllipsisOutlineRegular, Menu, Tooltip,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { NavigationDestination } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {
-  GlobalStandardProps, HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
+  GlobalStandardProps, HostObservable, InjectFace, PropsLocale, PropsRuntime,
 } from '@moonweaveai/orsus-client-ui-slots'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type {
-  ArchiveSessionInjected, ForkSessionInjected, MenuOpenState, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
+  ArchiveSessionInjected, ForkSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
   SessionRowOwnerProps,
 } from '../contract/slots.ts'
 import { ArchiveSessionMenuItem } from './ArchiveSession.tsx'
@@ -25,35 +25,15 @@ export type ConversationSessionMenuInjected = PinSessionInjected & ArchiveSessio
     hooks: { shortcuts: HostObservable<readonly ShortcutCatalogEntry[]> }
     request: (row: SessionRowOwnerProps) => void
   }
-type HeaderMenuProps = PropsRuntime<'conversation.session.header.utilities'>
-  & PropsRenderSlots<'conversation.session.header.menu.item'>
-  & PropsLocale<'workspace'>
-  & InjectFace<ConversationSessionMenuInjected>
-
-/** Present the same authorized actions available on the Session browser row, plus header menu contributions.
- * @param props - current Session, locale, child slot renderer, and shared menu entries.
- * @returns Session action menu.
- */
-export function ConversationSessionMenu(props: HeaderMenuProps) {
-  const { sessionId, useSessions, renderSlot } = props
-  const title = useSessions(sessions => sessions.byId[sessionId]?.displayTitle) ?? ''
-  return <SessionActionsMenu
-    {...props}
-    displayTitle={title}
-    renderExtraItems={state => renderSlot('conversation.session.header.menu.item', { sessionId, displayTitle: title }, { hookContext: state })}
-  />
-}
-
 type ActionsMenuProps = GlobalStandardProps & PropsLocale<'workspace'>
   & InjectFace<ConversationSessionMenuInjected> & SessionRowOwnerProps
-  & { readonly renderExtraItems?: (state: MenuOpenState) => ReactNode }
 
-/** Render the native Session actions at a row or header anchor.
- * @param props - Session identity, locale, authorized operations, and optional extra menu items.
+/** Render the native Session actions at a Session manager row.
+ * @param props - Session identity, locale, and authorized operations.
  * @returns Session actions menu.
  */
 export function SessionActionsMenu(props: ActionsMenuProps) {
-  const { displayTitle, t, renderExtraItems } = props
+  const { displayTitle, t } = props
   const state = useState(false)
   const [open, setOpen] = state
   const label = t('actions.session.aria', { name: displayTitle || t('session.untitled') })
@@ -67,7 +47,6 @@ export function SessionActionsMenu(props: ActionsMenuProps) {
     <ForkSessionMenuItem {...row} />
     <ArchiveSessionMenuItem {...row} />
     <SessionIdMenuItem {...row} />
-    {renderExtraItems?.(state)}
     <DeleteSessionMenuItem {...row} />
   </Menu>
 }

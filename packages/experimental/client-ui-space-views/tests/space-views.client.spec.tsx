@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Saved-view dispatch through the production slot renderer. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -47,13 +47,20 @@ async function setup() {
 describe('ViewInstallNotice', () => {
   it('says the view is unavailable and points to the Plugins page', () => {
     render(<ViewInstallNotice t={makeTranslate(en)} />)
-    expect(screen.getByRole('status').textContent).toBe(`${en['notice.title']}${en['notice.body']}`)
+    expect(screen.getByRole('status').textContent).toBe(`${en['notice.title']}${en['notice.body']}${en['notice.open']}`)
     expect(screen.getByRole('status').textContent).toContain('Plugins page')
+  })
+
+  it('opens the Plugins page from its button', () => {
+    render(<ViewInstallNotice t={makeTranslate(en)} />)
+    fireEvent.click(screen.getByRole('button', { name: en['notice.open'] }))
+    expect(window.location.hash).toBe('#/plugins')
+    window.location.hash = ''
   })
 
   it('uses the Chinese dictionary', () => {
     render(<ViewInstallNotice t={makeTranslate(zh)} />)
-    expect(screen.getByRole('status').textContent).toBe('此视图不可用请在“插件”页面安装或启用能显示此视图的插件。已保存的视图保持不变。')
+    expect(screen.getByRole('status').textContent).toBe('此视图不可用请在“插件”页面安装或启用能显示此视图的插件。已保存的视图保持不变。打开“插件”页面')
   })
 })
 
@@ -70,7 +77,7 @@ describe('Space views browser plugin', () => {
     expect(slot.view.getByText('plugin:Plan')).toBeTruthy()
     expect(seen.at(-1)).toMatchObject({ view: plugin.view, rows: [], values: [], properties: [], onOpen: plugin.onOpen })
     slot.update(owner('mind-map'))
-    expect(slot.view.getByRole('status').textContent).toBe(`${en['notice.title']}${en['notice.body']}`)
+    expect(slot.view.getByRole('status').textContent).toBe(`${en['notice.title']}${en['notice.body']}${en['notice.open']}`)
     dispose()
     slot.update(plugin)
     expect(slot.view.getByRole('status')).toBeTruthy()

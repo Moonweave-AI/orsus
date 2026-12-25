@@ -3,7 +3,7 @@ description: "面向在协议边界接收调用方所报时区的维护者，说
 kind: "package-library"
 ---
 
-# dsh-util-time
+# orsus-util-time
 
 [English](README.md) | 中文
 
@@ -28,7 +28,7 @@ kind: "package-library"
 
 ### 接收时钟
 
-读取时间或调度定时器的消费方把 `clock: Clock` 作为选项（默认 `systemClock`），不再调用 `Date.now()` 或全局定时器。测试传入 `dsh-agent-loop-testkit` 的 `createFakeClock`，它实现同一接口和同一规则。
+读取时间或调度定时器的消费方把 `clock: Clock` 作为选项（默认 `systemClock`），不再调用 `Date.now()` 或全局定时器。测试传入 `orsus-agent-loop-testkit` 的 `createFakeClock`，它实现同一接口和同一规则。
 
 ```ts
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
@@ -66,7 +66,7 @@ import { canonicalClientTimeZone, systemClock } from '@moonweaveai/orsus-util-ti
 <a id="model-experience"></a>
 ## 模型体验
 
-通过把规范时区记到持久消息上的那个消费方间接影响模型，`dsh-time-context` 据此渲染该轮的时区指令与时间戳；时钟端口没有模型可见影响。
+通过把规范时区记到持久消息上的那个消费方间接影响模型，`orsus-time-context` 据此渲染该轮的时区指令与时间戳；时钟端口没有模型可见影响。
 
 #### KV Cache 影响
 

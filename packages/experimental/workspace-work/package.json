@@ -35,7 +35,8 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/orsus-storage": "workspace:*",
-    "@moonweaveai/orsus-storage-domain": "workspace:*"
+    "@moonweaveai/orsus-storage-domain": "workspace:*",
+    "@moonweaveai/orsus-space": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",

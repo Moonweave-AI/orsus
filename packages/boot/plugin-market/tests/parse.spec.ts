@@ -59,3 +59,19 @@ it('omits externalInstallSpecs for format-1 entries and drops unsafe external ma
     })
   }
 })
+
+const install = (source: unknown, indexUrl = URL_A): string | undefined => {
+  const result = parseIndexBody(bytes(JSON.stringify({ plugins: [{ name: 'p', source }] })), indexUrl)
+  return result.ok ? result.externalInstallSpecs?.['p@1.0.0'] : undefined
+}
+
+it('keeps a plain external source URL and drops one with an encoded separator', () => {
+  expect(install('https://git.example/acme/plugin')).toBe('https://git.example/acme/plugin')
+  expect(install({ url: 'https://git.example/acme/plugin' })).toBe('https://git.example/acme/plugin')
+  expect(install('https://git.example/acme%2fplugin')).toBeUndefined()
+  expect(install('ftp://git.example/acme/plugin')).toBeUndefined()
+})
+
+it('drops relative sources when the catalog URL names an unsafe git ref', () => {
+  expect(install('./p', 'https://raw.githubusercontent.com/acme/catalog/a%5cb/marketplace.json')).toBeUndefined()
+})

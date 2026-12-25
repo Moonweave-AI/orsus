@@ -271,4 +271,24 @@ describe('MM-2 embedded retain lifecycle integration (Session A -> flush -> Sess
       return formatCompiledMemoryPrompt(bundle).includes('Thursdays at 16:00 UTC')
     })
   })
+
+  it('stores a retried resident-scoped conversation source once under the resident identity', async () => {
+    const { ctx, pipeline } = await mountEmbeddedLifecycleFixture({ idleFlushMs: 0, flushDeadlineMs: 10_000 })
+    const session = SessionId('resident-conversation')
+    const resident = ResidentId('org-agent')
+    const scope = { layer: 'agent', id: resident } as const
+    const sources = [{
+      seq: 2, speaker: 'resident', role: 'assistant', at: new Date('2026-11-15T12:00:00.000Z'), text: 'The checklist is ready.',
+    }] as const
+
+    await ctx.memory.retainConversationTurn?.(scope, session, sources)
+    await ctx.memory.retainConversationTurn?.(scope, session, sources)
+
+    const rows = await pipeline.storage.listSessionObservations('default', 'agent_private:org-agent', session, 1, 5)
+    expect(rows).toMatchObject([{
+      speaker_id: resident, source_id: 'orsus-session', source_event_id: JSON.stringify([session, 2]),
+      original_source_id: `orsus-session:${JSON.stringify([session, 2])}`,
+    }])
+    await expect(pipeline.storage.listSessionObservations('default', 'user:default', session, 1, 5)).resolves.toEqual([])
+  })
 })

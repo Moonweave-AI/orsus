@@ -12,7 +12,7 @@ import type {
   EntitySearchCandidate,
   EntitySnapshot,
 } from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { EntityEmbedShell, EntityHoverFrame, EntityRichText } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityEmbedShell, EntityHoverFrame, EntityRichText, matchesEntityQuery } from '@moonweaveai/orsus-client-ui-primitives'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
 import { formatCleanMemoryText } from '../text-sanitize.ts'
 import type { KnowledgeTranslate } from './QuestionMode.tsx'
@@ -54,12 +54,6 @@ function compactTitle(text: string, fallback: string): string {
   const clean = text.replace(/\s+/g, ' ').trim()
   if (clean === '') return fallback
   return clean.length > TITLE_MAX_CHARS ? `${clean.slice(0, TITLE_MAX_CHARS - 1)}…` : clean
-}
-
-function matchesQuery(query: string, fields: readonly (string | undefined)[]): boolean {
-  const needle = query.trim().toLowerCase()
-  if (needle === '') return true
-  return fields.some(field => field !== undefined && field.toLowerCase().includes(needle))
 }
 
 function collectRecords(thread: QuestionThread | undefined): {
@@ -262,7 +256,7 @@ export function registerKnowledgeEntityAdapters(
       const { factById } = collectRecords(getThread())
       const out: EntitySearchCandidate[] = []
       for (const fact of factById.values()) {
-        if (!matchesQuery(query, [fact.excerpt, fact.question, fact.factId])) continue
+        if (!matchesEntityQuery(query, [fact.excerpt, fact.question, fact.factId])) continue
         out.push({
           kind: 'memory',
           id: fact.factId,
@@ -312,7 +306,7 @@ export function registerKnowledgeEntityAdapters(
       for (const record of evidenceById.values()) {
         const { answer } = record
         const citationTexts = answer.citations.map(c => c.excerpt)
-        if (!matchesQuery(query, [answer.question, answer.answer, answer.threadId, ...citationTexts])) continue
+        if (!matchesEntityQuery(query, [answer.question, answer.answer, answer.threadId, ...citationTexts])) continue
         out.push({
           kind: 'evidence',
           id: answer.threadId,

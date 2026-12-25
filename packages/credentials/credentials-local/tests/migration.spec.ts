@@ -23,7 +23,7 @@ afterEach(async () => {
 })
 
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-cred-migration-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orsus-cred-migration-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   return dir
 }
@@ -142,7 +142,7 @@ describe('flat-layout boot migration', () => {
 describe('secretPaths', () => {
   it('names the credential store and both environment files', async () => {
     const home = await tempDir()
-    const ctx = await boot({ dshHome: home, watch: false })
+    const ctx = await boot({ orsusHome: home, watch: false })
     expect(ctx.credentials.secretPaths()).toEqual([
       join(home, '.credentials.yaml'), resolve('.env'), join(home, '.env'),
     ])
@@ -152,7 +152,7 @@ describe('secretPaths', () => {
 describe('replacedSecretPaths', () => {
   it('names only the credential store, which is rewritten through sibling temporaries and a lock', async () => {
     const home = await tempDir()
-    const ctx = await boot({ dshHome: home, watch: false })
+    const ctx = await boot({ orsusHome: home, watch: false })
     expect(ctx.credentials.replacedSecretPaths()).toEqual([join(home, '.credentials.yaml')])
   })
 })

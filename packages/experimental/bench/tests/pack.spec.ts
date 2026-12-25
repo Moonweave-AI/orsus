@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BenchError, checkThresholds, evaluatePack, exactAnswerGrade, loadPackSuite, type BenchRunRecord, type PackSuite } from '../src/index.ts'
+import {
+  BenchError, checkThresholds, evaluatePack, exactAnswerGrade, isWithinTolerance, loadBundledPackSuite, loadPackSuite, nonBlankStrings,
+  packTaskAnswer, type BenchRunRecord, type PackSuite,
+  parseAnswerJsonObject,
+} from '../src/index.ts'
 import { disposeHosts, host, IMAGE, transcriptOf, type Host } from './support.ts'
 
 const dirs: string[] = []
@@ -70,6 +74,46 @@ describe('loadPackSuite', () => {
   })
 })
 
+describe('loadBundledPackSuite', () => {
+  const load = async (files: Record<string, string>): Promise<PackSuite> => loadBundledPackSuite({ pack: 'smoke', manifest: await write(files), grade })
+  const all = { limit: undefined, signal: new AbortController().signal }
+
+  it('builds the suite synchronously and loads its tasks when a run starts', async () => {
+    const suite = await load({ 'manifest.json': JSON.stringify(manifest), 'tasks.json': JSON.stringify(tasks) })
+    expect(suite).toMatchObject({ id: 'pack-smoke', version: '1', thresholds: { minPassRate: 1, maxCostUsd: 1 }, grade })
+    expect(await suite.loadTasks(all)).toEqual(tasks)
+    expect(await suite.loadTasks({ ...all, limit: 1 })).toEqual(tasks.slice(0, 1))
+  })
+
+  it('names the pack when the manifest or the tasks file is unusable', async () => {
+    expect(await code(load({}))).toBe('BENCH_SUITE_INVALID: Pack smoke eval/manifest.json could not be read or parsed.')
+    expect(await code(load({ 'manifest.json': '{' }))).toBe('BENCH_SUITE_INVALID: Pack smoke eval/manifest.json could not be read or parsed.')
+    expect(await code(load({ 'manifest.json': '{}' }))).toBe('BENCH_SUITE_INVALID: Pack smoke eval/manifest.json failed schema validation.')
+    expect(await code(load({ 'manifest.json': JSON.stringify({ ...manifest, tasks: '../tasks.json' }) })))
+      .toBe('BENCH_SUITE_INVALID: Pack smoke tasks path escapes eval directory.')
+    const notArray = await load({ 'manifest.json': JSON.stringify(manifest), 'tasks.json': '{}' })
+    expect(await code(notArray.loadTasks(all))).toBe('BENCH_SUITE_INVALID: Pack smoke eval/tasks.json must contain a JSON array.')
+  })
+})
+
+describe('pack grader readers', () => {
+  it('reads the task data, category, and answer', () => {
+    const transcript = transcriptOf('smoke', 0, ' ok ')
+    const data = { category: 'filing-qa' }
+    expect(packTaskAnswer({ context: { task: { id: 'smoke', data } }, transcript })).toEqual({ data, category: 'filing-qa', answer: ' ok ' })
+    expect(packTaskAnswer({ context: { task: { id: 'smoke' } }, transcript })).toEqual({ data: {}, category: '', answer: ' ok ' })
+  })
+
+  it('reads non-blank strings and compares numbers within a tolerance', () => {
+    expect(nonBlankStrings(['a', ' ', 3, ' b '])).toEqual(['a', ' b '])
+    expect(nonBlankStrings('a')).toEqual([])
+    expect(isWithinTolerance(1.05, 1, 0.1)).toBe(true)
+    expect(isWithinTolerance(1.2, 1, 0.1)).toBe(false)
+    expect(isWithinTolerance(Number.NaN, 1, 0.1)).toBe(false)
+    expect(isWithinTolerance('1', 1, 0.1)).toBe(false)
+  })
+})
+
 describe('exactAnswerGrade and checkThresholds', () => {
   const run = (patch: Partial<BenchRunRecord>): BenchRunRecord => ({
     id: 'r' as BenchRunRecord['id'], suite: 's', suiteVersion: '1', preset: 'p', model: 'm', packVersion: 'v', status: 'complete',
@@ -105,5 +149,16 @@ describe('evaluatePack', () => {
     const result = await evaluate(h, suite)
     expect(result.run).toMatchObject({ status: 'complete', taskCount: 1, passed: 1 })
     expect(result.verdict).toEqual({ passed: true, failures: [] })
+  })
+})
+
+describe('an answer that should hold one JSON object', () => {
+  it.each([['[1, 2]'], ['"text"'], ['null'], ['not json at all']])('fails the task for %s', (answer) => {
+    expect(parseAnswerJsonObject(answer)).toBeUndefined()
+  })
+
+  it('reads the object, fenced or not', () => {
+    expect(parseAnswerJsonObject('```json\n{"ok": 1}\n```')).toEqual({ ok: 1 })
+    expect(parseAnswerJsonObject(' {"ok": 2} ')).toEqual({ ok: 2 })
   })
 })

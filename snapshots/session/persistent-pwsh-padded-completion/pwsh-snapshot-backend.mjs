@@ -6,9 +6,9 @@ const responses = [
 ]
 
 class SnapshotSession {
-  motd = 'dsh> '
+  motd = 'orsus> '
   statusValue = { kind: 'running' }
-  scrollback = 'dsh> '
+  scrollback = 'orsus> '
   next = 0
 
   startSend(request) {

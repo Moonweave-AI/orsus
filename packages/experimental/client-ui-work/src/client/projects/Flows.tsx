@@ -1,7 +1,7 @@
 /** Task and project flows: the create dialogs, the delete confirmation, and the task context menu. */
 
 import { useState, type ReactNode } from 'react'
-import { CalendarDays, Plus, TriangleAlert } from 'lucide-react'
+import { CalendarDays, TriangleAlert } from 'lucide-react'
 import { ConfirmDialog, CreateDialog, PropertyPill, type DiscardLabels } from '@moonweaveai/orsus-client-ui-primitives'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Translate } from '../locales.ts'
@@ -36,13 +36,15 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
 { onCreate: (title: string, def: TaskDef, more: boolean) => void; onClose: () => void; showError?: boolean; preset?: Partial<Task> }) {
   const t = useT(); const name = useName(); const work = useWork(); const fmt = useFmtDate(); const personOf = usePersonOf()
   const projects = work.projects.filter(x => x.status === 'active')
-  const [d, setD] = useState<Task>({ ...draftTask(projects[0]?.id ?? ''), ...preset })
+  const [edits, setEdits] = useState<Partial<Task>>({ ...preset })
+  // The projects can load after the dialog opened; the first one stays the default until a project is chosen.
+  const d: Task = { ...draftTask(projects[0]?.id ?? ''), ...edits }
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
   const [err, setErr] = useState(showError === true)
   const [more, setMore] = useState(false)
   const [dupOk, setDupOk] = useState(false)
-  const patch = (p: Partial<Task>) => { setD(x => ({ ...x, ...p })) }
+  const patch = (p: Partial<Task>) => { setEdits(x => ({ ...x, ...p })) }
   const dupe = title.trim() !== '' && work.tasks.some(x => x.project === d.project && x.title[0].toLowerCase() === title.trim().toLowerCase())
   const submit = () => {
     if (title.trim() === '') { setErr(true); return }
@@ -55,8 +57,8 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
   const project = projects.find(x => x.id === d.project)
   const pill = (kind: FieldKind, icon: ReactNode, value: ReactNode, label: string, placeholder?: string) => (
     <FieldPop kind={kind} task={d} onPatch={patch}
-      render={({ ref, toggle, open }) => <PropertyPill ref={ref} icon={icon} label={label}
-        {...(placeholder === undefined ? {} : { placeholder })} aria-expanded={open} onClick={toggle}>{value}</PropertyPill>} />
+      render={({ ref, toggle, open }) => <PropertyPill ref={ref} {...(value === '' ? {} : { icon })} label={label}
+        {...(placeholder === undefined ? {} : { placeholder })} {...(value === '' ? { variant: 'add' as const } : {})} aria-expanded={open} onClick={toggle}>{value}</PropertyPill>} />
   )
   const names = d.labels.map(k => work.labels.find(y => y.id === k)?.name[0]).filter(Boolean).join(', ')
   return (
@@ -71,7 +73,7 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
         {pill('assignee', <Who id={d.assignee} size={16} />, person === undefined ? '' : name(person), t('assignee'), t('unassigned'))}
         {pill('due', <CalendarDays size={14} />, d.due === null ? '' : fmt(d.due), t('dueDate'), t('dueDate'))}
         <LabelPicker value={d.labels} onChange={(v) => { patch({ labels: v }) }}
-          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Plus size={14} />} label={t('labels')} placeholder={t('labels')} aria-expanded={open} onClick={onClick}>{names}</PropertyPill>} />
+          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} {...(names === '' ? { variant: 'add' as const } : {})} label={t('labels')} placeholder={t('labels')} aria-expanded={open} onClick={onClick}>{names}</PropertyPill>} />
       </>}>
       {dupe && <div className={css['banner']} data-v="warning" role="status"><TriangleAlert size={16} />{dupOk ? t('confirmOnceThisProjectAlready') : t('thisProjectAlreadyHasA')}</div>}
       {person?.kind === 'agent' && <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('p1StartsOnlyAfterYou', { p1: name(person) })}</p>}
@@ -113,7 +115,6 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
     name: name(x),
     kind: x.kind,
     ...(x.avatar === undefined ? {} : { avatar: x.avatar }),
-    ...(x.online === true ? { online: true } : {}),
   }))
   return (
     <CreateDialog heading={t('newProject')} dirty={title !== '' || desc !== ''} discard={discardLabels(t)} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose} size="md"
@@ -122,6 +123,7 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
       desc={desc} onDesc={setDesc} descPlaceholder={t('addADescriptionWhatThe')} createLabel={t('createProject')} onCreate={submit} disabled={title.trim() === ''}
       pills={<>
         <kit.PersonPicker
+          presence
           people={pickerPeople}
           value={lead}
           onChange={setLead}
@@ -131,16 +133,60 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
           trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Who id={lead} size={16} />} label={t('lead')} placeholder={t('unassigned')} aria-expanded={open} onClick={onClick}>{lead === null ? '' : name(personOf(lead))}</PropertyPill>}
         />
         <kit.PersonPicker
+          presence
           people={pickerPeople}
           multiple
           value={team}
           onChange={setTeam}
           ariaLabel={t('team')}
-          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Plus size={14} />} label={t('team')} placeholder={t('team')} aria-expanded={open} onClick={onClick}>{team.length > 0 ? t('p1Members', { p1: team.length }) : ''}</PropertyPill>}
+          trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} {...(team.length === 0 ? { variant: 'add' as const } : {})} label={t('team')} placeholder={t('team')} aria-expanded={open} onClick={onClick}>{team.length > 0 ? t(team.length === 1 ? 'p1Members.one' : 'p1Members', { p1: team.length }) : ''}</PropertyPill>}
         />
       </>}>
     </CreateDialog>
   )
+}
+
+/** The Labels submenu both task menus offer, with the label manager when the page has one. */
+function labelsEntry(
+  task: Task,
+  labels: readonly { id: string; name: [string, string] }[],
+  t: Translate,
+  patch: (change: { labels: string[] }) => void,
+  manageLabels: (() => void) | undefined,
+): kit.MenuEntry {
+  return {
+    type: 'submenu', id: 'labels', label: t('labels'), icon: G.tag,
+    items: [
+      ...labels.map((x): kit.MenuEntry => ({
+        id: x.id, label: x.name[0], checked: task.labels.includes(x.id),
+        onSelect: () => { patch({ labels: task.labels.includes(x.id) ? task.labels.filter(y => y !== x.id) : [...task.labels, x.id] }) },
+      })),
+      ...(manageLabels === undefined ? [] : [{ type: 'sep' } as const, { id: 'manage', label: t('manageLabels'), onSelect: manageLabels }]),
+    ],
+  }
+}
+
+/** The closing entries both task menus end with: duplicate, cancel while open, archive once done, and delete. */
+function lifecycleEntries(
+  task: Task,
+  ops: {
+    readonly dup: () => void
+    readonly del: () => void
+    readonly cancel?: (() => void) | undefined
+    readonly archive?: (() => void) | undefined
+  },
+  t: Translate,
+): kit.MenuEntry[] {
+  return [
+    { id: 'dup', label: t('duplicate'), icon: G.copy, onSelect: ops.dup },
+    ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined
+      ? [{ id: 'cancel', label: t('cancelTask2'), icon: G.ban, onSelect: ops.cancel }]
+      : []),
+    ...(task.status === 'done' && ops.archive !== undefined
+      ? [{ id: 'archive', label: t('archive'), icon: G.archive, onSelect: ops.archive }]
+      : []),
+    { id: 'del', label: t('delete2'), icon: G.trash, danger: true, shortcut: '⌫', onSelect: ops.del },
+  ]
 }
 
 /** Handlers of the task context menu. */
@@ -168,35 +214,27 @@ export function taskRowMenuItems(
   ctx: Parameters<typeof fieldSpec>[3] & {
     labels: readonly { id: string; name: [string, string] }[]
     personOf: (id: string | null) => Person | undefined
+    canRun?: boolean | undefined
   },
 ): kit.MenuEntry[] {
   const { t } = ctx
   const isAgent = ctx.personOf(task.assignee)?.kind === 'agent'
   const field = (kind: FieldKind, label: string, icon: kit.LabIcon): kit.MenuEntry => {
     const spec = fieldSpec(kind, task, ops.patch, ctx)
-    return { type: 'submenu', id: kind, label, icon, items: spec.options.map(o => ({ id: o.id, label: o.label, checked: spec.value.includes(o.id), onSelect: () => { spec.set(o.id) } })) }
+    return { type: 'submenu', id: kind, label, icon, items: spec.options.map(o => ({ id: o.id, label: o.label, checked: spec.value.includes(o.id), role: 'menuitemradio', onSelect: () => { spec.set(o.id) } })) }
   }
   return [
     { type: 'label', label: `${task.id} · ${task.title[0]}` },
     { id: 'open', label: t('openDetails'), icon: G.external, shortcut: '↵', onSelect: ops.open },
-    ...(isAgent && task.status !== 'done' ? [{ id: 'run', label: t('startAgentRun'), icon: G.play, onSelect: ops.run }] : []),
+    ...(isAgent && task.status !== 'done' && task.status !== 'canceled' && ctx.canRun !== false
+      ? [{ id: 'run', label: t('startAgentRun'), icon: G.play, onSelect: ops.run }]
+      : []),
     { type: 'sep' },
     field('status', t('status'), G.circleDot), field('assignee', t('assignee'), G.user), field('prio', t('priority'), G.flag), field('due', t('dueDate'), G.calendarDays), field('project', t('project'), G.folder),
-    {
-      type: 'submenu', id: 'labels', label: t('labels'), icon: G.tag,
-      items: [
-        ...ctx.labels.map((x):
-        kit.MenuEntry => ({ id: x.id, label: x.name[0], checked: task.labels.includes(x.id), onSelect:
-          () => { ops.patch({ labels: task.labels.includes(x.id) ? task.labels.filter(y => y !== x.id) : [...task.labels, x.id] }) } })),
-        ...(ops.manageLabels === undefined ? [] : [{ type: 'sep' } as const, { id: 'manage', label: t('manageLabels'), onSelect: ops.manageLabels }]),
-      ],
-    },
+    labelsEntry(task, ctx.labels, t, ops.patch, ops.manageLabels),
     { type: 'sep' },
     { id: 'link', label: t('copyLink'), icon: G.link, shortcut: '⌘L', onSelect: () => { void navigator.clipboard.writeText(task.id) } },
-    { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },
-    ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined ? [{ id: 'cancel', label: t('cancelTask'), icon: G.ban, onSelect: ops.cancel }] : []),
-    ...(task.status === 'done' && ops.archive !== undefined ? [{ id: 'archive', label: t('archive'), icon: G.archive, onSelect: ops.archive }] : []),
-    { id: 'del', label: t('delete2'), icon: G.trash, danger: true, shortcut: '⌫', onSelect: ops.del },
+    ...lifecycleEntries(task, ops, t),
   ]
 }
 
@@ -205,7 +243,9 @@ export const taskMenuItems = taskRowMenuItems
 
 /** Handlers of the task detail drawer more menu (non-inline lifecycle actions only). */
 export interface TaskDrawerMenuOps {
-  readonly run?: (() => void) | undefined
+  /** Changes the task's labels from the Labels submenu. */
+  readonly patch: (change: { labels: string[] }) => void
+  readonly manageLabels?: (() => void) | undefined
   readonly dup: () => void
   readonly del: () => void
   readonly cancel?: (() => void) | undefined
@@ -214,29 +254,33 @@ export interface TaskDrawerMenuOps {
 }
 
 /**
- * Entries of the task detail drawer more menu: omits "Open details", "Copy link" (in header),
- * "Start agent run" (in TaskRunCard), and all inline-editable properties, keeping only non-inline lifecycle actions.
+ * Entries of the task detail drawer more menu: labels, link, duplicate and the lifecycle actions. The other
+ * properties are edited inline and a run starts from the drawer's run card.
  * @param task - target task.
- * @param ops - lifecycle action handlers.
- * @param ctx - translator and person resolver.
+ * @param ops - action handlers.
+ * @param ctx - translator, person resolver and the labels to offer.
  * @returns the drawer menu entries.
  */
 export function taskDrawerMenuItems(
   task: Task,
   ops: TaskDrawerMenuOps,
-  ctx: { readonly t: Translate; readonly personOf: (id: string | null) => Person | undefined },
+  ctx: {
+    readonly t: Translate
+    readonly personOf: (id: string | null) => Person | undefined
+    readonly labels: readonly { id: string; name: [string, string] }[]
+  },
 ): kit.MenuEntry[] {
   const { t } = ctx
+  const { patch, manageLabels } = ops
+  const link = (): void => {
+    void navigator.clipboard.writeText(`#/projects/${task.id}`)
+    ops.onCopy?.()
+  }
   return [
-    { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },
+    labelsEntry(task, ctx.labels, t, patch, manageLabels),
     { type: 'sep' },
-    ...(task.status !== 'canceled' && task.status !== 'done' && ops.cancel !== undefined
-      ? [{ id: 'cancel', label: t('cancelTask'), icon: G.ban, onSelect: ops.cancel }]
-      : []),
-    ...(task.status === 'done' && ops.archive !== undefined
-      ? [{ id: 'archive', label: t('archive'), icon: G.archive, onSelect: ops.archive }]
-      : []),
-    { id: 'del', label: t('delete2'), icon: G.trash, danger: true, shortcut: '⌫', onSelect: ops.del },
+    { id: 'link', label: t('copyLink'), icon: G.link, shortcut: '⌘L', onSelect: link },
+    ...lifecycleEntries(task, ops, t),
   ]
 }
 

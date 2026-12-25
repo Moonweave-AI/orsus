@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/memory-lifecycle-log-removed/guide.md
+/:
+  en: 7396ff874112d153
+  zh: 2ebe4e272b784298
+/the-empty-memory-lifecycle-log-is-removed:
+  en: 069969409bf0343b
+  zh: c2c7b3ee97532744
+/the-empty-memory-lifecycle-log-is-removed/change:
+  en: 1c0f9359b4ed4d91
+  zh: ced0adb28dd27f48
+/the-empty-memory-lifecycle-log-is-removed/migration:
+  en: 797b94e95c2c4deb
+  zh: eb399c86e9b27df0

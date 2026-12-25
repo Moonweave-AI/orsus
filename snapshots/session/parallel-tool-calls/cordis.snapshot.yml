@@ -1,5 +1,5 @@
 # Keyless filesystem snapshots combine spill settings with replay. The
-# sandboxed filesystem stack already lives in `dsh-base`; the ACP row re-pins
+# sandboxed filesystem stack already lives in `orsus-base`; the ACP row re-pins
 # `orsus-v4-flash` for the recorded corpus.
 - id: llm-orsus
   name: '@moonweaveai/orsus-llm-orsus-api-key'
@@ -14,7 +14,7 @@
 - id: session-persistence-jsonl
   name: '@moonweaveai/orsus-session-persistence-jsonl'
   config:
-    root: !!js dshHomePath('sessions')
+    root: !!js orsusHomePath('sessions')
     compression: none
 
 - id: agent-instructions

@@ -80,6 +80,7 @@ async function bench() {
     children: {
       'settings.general.item': { kind: 'list', scope: 'root' },
       'conversation.input.permission': { kind: 'single', scope: 'session' },
+      'conversation.side.permission': { kind: 'single', scope: 'session' },
     },
   } as never, () => null)
   await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
@@ -150,6 +151,8 @@ async function bench() {
       .find(entry => entry.component === PermissionRow),
     permissionSelect: () => ctx.slots.entries('conversation.input.permission')
       .find(entry => entry.component === PermissionSelect),
+    sidePermissionSelect: () => ctx.slots.entries('conversation.side.permission')
+      .find(entry => entry.component === PermissionSelect),
   }
 }
 
@@ -186,6 +189,8 @@ describe('ui-permission browser plugin', () => {
     await expect(selectInjected.select('auto')).resolves.toBe(true)
     expect(b.commands).toEqual(['/permission auto'])
     expect(b.catalogCalls()).toBe(1)
+    // The side question field offers the same control over its own Session.
+    expect(b.sidePermissionSelect()?.inject).toBe(select.inject)
   })
 
   it('availability follows the session projection; options mark the current value active', async () => {
@@ -204,7 +209,16 @@ describe('ui-permission browser plugin', () => {
     expect(again.find(option => option.id === 'read-only')?.detail).toBe(accessEn['preset.readOnly.description'])
     expect(again.find(option => option.id === 'workspace-write')?.detail).toBe(accessEn['preset.workspaceWrite.description'])
     expect(again.find(option => option.id === 'danger-full-access')?.detail).toBe(accessEn['preset.fullAccess.description'])
-    expect(again.find(option => option.id === 'auto')).toMatchObject({ id: 'auto' })
+    expect(again.find(option => option.id === 'auto')).toEqual({
+      id: 'auto', label: 'Auto review', badge: 'EXP', detail: accessEn['auto.description'],
+      confirmation: {
+        title: 'Enable Auto review (experimental)?',
+        description: accessEn['auto.confirm.description'],
+        acknowledgeLabel: 'I understand these risks and want to continue',
+        cancelLabel: 'Cancel',
+        confirmLabel: 'Enable Auto review',
+      },
+    })
     // English built-ins use product labels; other kebab-case names title-case.
     expect(again.map(option => option.label)).toEqual(['Ask for approval', 'Approve for me', 'Full access', 'Auto review'])
     expect(again.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
@@ -216,7 +230,7 @@ describe('ui-permission browser plugin', () => {
     })
     b.locale.setLocale('zh')
     const localized = await b.popup().options(proj, new AbortController().signal)
-    expect(localized.map(option => option.label)).toEqual(['请求批准', '帮我批准', '完全访问权限', 'Auto review'])
+    expect(localized.map(option => option.label)).toEqual(['请求批准', '帮我批准', '完全访问权限', '自动审查'])
     expect(localized.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
       title: '确认启用完全访问权限？',
       description: accessZh['confirm.description'],
@@ -299,9 +313,7 @@ describe('ui-permission browser plugin', () => {
     const proj = { sessionId: sid('s1') }
     b.values.set(sid('s1'), { currentValue: 'workspace-write' })
     const options = await b.popup().options(proj, new AbortController().signal)
-    expect(options.find(option => option.id === 'auto')?.detail).toBe(
-      'Run without a sandbox after an experimental same-model review of every native tool call and PTC inner call.',
-    )
+    expect(options.find(option => option.id === 'auto')?.detail).toBe(accessZh['auto.description'])
     expect(options.find(option => option.id === 'read-only')?.detail).toBe(accessZh['preset.readOnly.description'])
     expect(options.find(option => option.id === 'workspace-write')?.detail).toBe(accessZh['preset.workspaceWrite.description'])
     expect(options.find(option => option.id === 'danger-full-access')?.detail).toBe(accessZh['preset.fullAccess.description'])
@@ -357,5 +369,6 @@ describe('ui-permission browser plugin', () => {
     expect(b.decoration()).toBeUndefined()
     expect(b.permissionRow()).toBeUndefined()
     expect(b.permissionSelect()).toBeUndefined()
+    expect(b.sidePermissionSelect()).toBeUndefined()
   })
 })

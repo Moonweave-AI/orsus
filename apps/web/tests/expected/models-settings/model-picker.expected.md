@@ -1,5 +1,12 @@
 - dialog "选择要添加的模型":
-  - heading "选择要添加的模型" [level=2]
+  - navigation "导航路径":
+    - button "返回"
+    - list:
+      - listitem:
+        - button "设置"
+      - listitem:
+        - button "编辑 minimax-cn"
+    - heading "选择要添加的模型" [level=2]
   - button "关闭"
   - paragraph: 以下是模型提供商的可用模型，勾选要添加的模型。
   - searchbox "搜索模型"

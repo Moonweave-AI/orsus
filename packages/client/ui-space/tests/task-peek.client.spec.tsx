@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-/** Task previews and Work paths name records only for the Space and viewer that can read them. */
+/** Task previews name records only for the Space and viewer that can read them. */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { SpaceScreen, TeamWorkbenchSelection } from '../src/client/store-types.ts'
 import { readSpaceTaskPeekId, spaceTask, spaceTaskCrumbs, spaceTaskPeekId } from '../src/client/task-peek.ts'
-import { workBreadcrumbs } from '../src/client/work-breadcrumbs.ts'
 import { SpaceTaskPeekBody, type SpaceTaskPeekBodyProps } from '../src/client/SpaceTaskPeekBody.tsx'
 import { projectForceOption } from '../src/client/project-force-graph.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
@@ -57,27 +56,6 @@ describe('task preview identity', () => {
   })
 })
 
-describe('Work breadcrumbs', () => {
-  it('derives each level from the retained selection and climbs back through it', () => {
-    const source = createSnapshotStore(screenOf({}, { mode: 'projects', projectId: 'main', taskId: 'task' }))
-    const select = vi.fn<(changes: Partial<TeamWorkbenchSelection>) => void>()
-    const path = workBreadcrumbs({ screen: source, t, subscribeLocale: () => () => {}, select })
-    const labels = () => path.source.getSnapshot().map(crumb => crumb.label)
-    expect(labels()).toEqual(['Projects & tasks', 'Projects', 'Main', 'Check totals'])
-    for (const crumb of path.source.getSnapshot()) void crumb.select?.()
-    expect(select.mock.calls.map(([changes]) => changes)).toEqual([
-      { projectId: null, taskId: null, trash: false }, { mode: 'projects', projectId: null, taskId: null }, { taskId: null },
-    ])
-    source.set(screenOf({}, { mode: 'tasks', trash: true, taskId: null }))
-    expect(labels()).toEqual(['Projects & tasks', 'Trash'])
-    source.set(screenOf({ accessStale: true }, { mode: 'projects', projectId: 'main', taskId: 'task' }))
-    expect(labels()).toEqual(['Projects & tasks', 'Projects'])
-    source.set(screenOf({ spaceId: null }))
-    expect(labels()).toEqual([])
-    path.dispose()
-  })
-})
-
 describe('Space task preview body', () => {
   function mount(patch: Partial<SpaceScreen>) {
     const state = screenOf(patch)
@@ -94,7 +72,7 @@ describe('Space task preview body', () => {
     expect(pending.reportTaskPeek).toHaveBeenCalledOnce()
     pending.view.unmount()
     mount({ actorId: 'p2' })
-    expect(screen.getByRole('status').textContent).toBe(en['work.task.unavailable'])
+    expect(screen.getByRole('status').textContent).toBe(`${en['work.task.unavailable']}${en['work.task.unavailableBody']}`)
     expect(screen.queryByText('Check totals')).toBeNull()
   })
 })

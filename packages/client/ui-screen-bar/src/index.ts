@@ -51,6 +51,7 @@ export function apply(ctx: Context, rawConfig: ScreenBarPluginConfig = DEFAULT_S
     const bridge = new DesktopScreenHostBridge(ctx, {
       defaultAgentName: resolved.defaultAgentName,
       liveTextMaxChars: resolved.liveTextMaxChars,
+      speechProviderId: resolved.speechProviderId,
     })
     return () => bridge.dispose()
   }, 'screen-bar: desktop host ipc bridge')

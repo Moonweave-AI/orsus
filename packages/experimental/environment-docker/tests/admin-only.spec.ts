@@ -92,7 +92,7 @@ function transportWith(
 }
 
 async function bridgeDirectories(): Promise<string[]> {
-  return (await readdir(tmpdir())).filter(name => name.startsWith('dsh-bridge-'))
+  return (await readdir(tmpdir())).filter(name => name.startsWith('orsus-bridge-'))
 }
 
 describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => {
@@ -368,7 +368,7 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
 
   it('reports a stream failure and still closes when the local directory cannot be created', async () => {
     const previous = process.env.TMPDIR
-    process.env.TMPDIR = '/nonexistent-dsh-tmp'
+    process.env.TMPDIR = '/nonexistent-orsus-tmp'
     onTestFinished(() => { if (previous === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previous })
     const fake = echoExec()
     const transport = transportWith([], async () => fake.session)
@@ -396,9 +396,9 @@ describe.skipIf(process.platform === 'win32')('Engine exec data streams', () => 
 
 describe('bridge address', () => {
   it('uses a path in the private directory on POSIX and an unguessable named pipe on Windows', () => {
-    expect(bridgeAddress('linux', '/tmp/dsh-bridge-x', 3)).toBe('/tmp/dsh-bridge-x/b3')
+    expect(bridgeAddress('linux', '/tmp/orsus-bridge-x', 3)).toBe('/tmp/orsus-bridge-x/b3')
     const pipe = bridgeAddress('win32', '', 3)
-    expect(pipe).toMatch(/^\\\\\.\\pipe\\dsh-docker-[0-9a-f-]{36}$/u)
+    expect(pipe).toMatch(/^\\\\\.\\pipe\\orsus-docker-[0-9a-f-]{36}$/u)
     expect(bridgeAddress('win32', '', 3)).not.toBe(pipe)
   })
 })

@@ -9,14 +9,14 @@ import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import { loadOverlayPatches } from '../packages/boot/app-boot/src/index.ts'
 import { readPluginMeta } from '../packages/boot/app-boot/src/package-meta.ts'
 import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES, bundlePatchPaths, composeEntries, initProfile, readProfileManifest } from '../packages/boot/app-boot/src/profile.ts'
-import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
+import type { OrsusBundleManifest } from '../packages/util/package-manifest/src/types.ts'
 import { createPluginProfile } from '../apps/desktop/src/project-manager.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
 interface Manifest {
   name: string
-  orsus?: { bundle?: DshBundleManifest }
+  orsus?: { bundle?: OrsusBundleManifest }
 }
 
 const bundles = new Map(globSync('packages/*/*/package.json', { cwd: root }).map((path) => {
@@ -50,7 +50,7 @@ function flattenRows(entries: EntryOptions[]): EntryOptions[] {
 }
 
 function profileLayers(surface: 'web' | 'desktop'): ReturnType<typeof loadOverlayPatches>[] {
-  const directory = mkdtempSync(join(tmpdir(), 'dsh-bundle-compatibility-'))
+  const directory = mkdtempSync(join(tmpdir(), 'orsus-bundle-compatibility-'))
   onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
   if (surface === 'desktop') createPluginProfile(directory)
   else initProfile(directory, PROFILE_TEMPLATES.web!.bundles)
@@ -93,7 +93,7 @@ describe.each(['web', 'desktop'] as const)('%s optional bundle overrides', (surf
 })
 
 describe('optional bundles', () => {
-  const shipped = ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'].map(name => bundle(name).patches)
+  const shipped = PROFILE_TEMPLATES.web!.bundles.map(name => bundle(name).patches)
 
   it('ships at least one bundle switched off', () => {
     expect(OPTIONAL_BUNDLES.length).toBeGreaterThan(0)
@@ -131,15 +131,27 @@ describe('optional bundles', () => {
     }
   })
 
-  it('offers Git Worktrees as one disabled bundle with its runtime and tool', () => {
+  it('offers Git Worktrees as one disabled bundle', () => {
     const name = '@moonweaveai/orsus-experimental-tool-worktree'
+    const runtime = '@moonweaveai/orsus-experimental-worktree'
     expect(OPTIONAL_BUNDLES).toContain(name)
     for (const template of Object.values(PROFILE_TEMPLATES)) expect(template.bundles).not.toContain(name)
+    const baseline = composeEntries(shipped)
+    expect(baseline.filter(row => row.name === runtime && row.disabled !== true)).toHaveLength(1)
+    expect(baseline.some(row => row.name === name)).toBe(false)
     const rows = composeEntries([...shipped, bundle(name).patches])
-    for (const moduleName of [name, '@moonweaveai/orsus-experimental-worktree']) {
-      expect(composeEntries(shipped).some(row => row.name === moduleName)).toBe(false)
-      expect(rows.filter(row => row.name === moduleName && row.disabled !== true)).toHaveLength(1)
-    }
+    expect(rows.filter(row => row.name === runtime && row.disabled !== true)).toHaveLength(1)
+    expect(rows.filter(row => row.name === name && row.disabled !== true)).toHaveLength(1)
+  })
+
+  it('switches the speech-to-text default provider for voice-input-bundle while keeping the screen bar streaming provider pinned', () => {
+    const voiceBundle = '@moonweaveai/orsus-experimental-voice-input-bundle'
+    const baseline = composeEntries(shipped)
+    expect(baseline.find(row => row.id === 'speech-to-text')?.config).toEqual({ defaultProvider: 'sherpa-streaming-local' })
+    expect(baseline.find(row => row.id === 'client-ui-screen-bar')?.config).toEqual({ speechProviderId: 'sherpa-streaming-local' })
+    const composed = composeEntries([...shipped, bundle(voiceBundle).patches])
+    expect(composed.find(row => row.id === 'speech-to-text')?.config).toEqual({ defaultProvider: 'sensevoice-local' })
+    expect(composed.find(row => row.id === 'client-ui-screen-bar')?.config).toEqual({ speechProviderId: 'sherpa-streaming-local' })
   })
 
   it('ships all five lightweight bundles without selecting them in a default template', () => {
@@ -189,15 +201,15 @@ describe('optional bundles', () => {
 
   it('delivers the Schedule service and task page without a Host clock row', () => {
     const composed = composeEntries(shipped)
-    // The delivered composition carries the Host Schedule service and its task
-    // page enabled; the clock stays preset-level, so no Host row declares it.
-    for (const row of [
-      { id: 'schedule', name: '@moonweaveai/orsus-schedule' },
-      { id: 'ui-schedule', name: '@moonweaveai/orsus-client-ui-schedule' },
-    ]) {
-      expect(composed.filter(entry => entry.id === row.id && entry.name === row.name && entry.disabled !== true))
-        .toHaveLength(1)
-    }
+    // The Host Schedule service stays active once, while the organization layer disables the plain
+    // schedule page and provides the automations and reminders page through client-ui-customize.
+    expect(composed.filter(entry => entry.id === 'schedule' && entry.name === '@moonweaveai/orsus-schedule' && entry.disabled !== true))
+      .toHaveLength(1)
+    expect(composed.find(entry => entry.id === 'ui-schedule' && entry.name === '@moonweaveai/orsus-client-ui-schedule')?.disabled)
+      .toBe(true)
+    expect(composed.filter(entry => entry.id === 'client-ui-customize'
+      && entry.name === '@moonweaveai/orsus-experimental-client-ui-customize' && entry.disabled !== true))
+      .toHaveLength(1)
     expect(composed.some(entry => entry.id === 'time-context')).toBe(false)
   })
 

@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { ConfirmDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ActivityFilter, ActivityId, ActivityPage } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import type { RunResult } from '../types.ts'
 import type { ReadResult, StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Translate } from '../locales.ts'
 import { formatDay } from '../model.ts'
@@ -20,7 +21,7 @@ export type Status = 'backlog' | 'todo' | 'progress' | 'review' | 'done' | 'canc
 export type Prio = 0 | 1 | 2 | 3 | 4
 
 /** A member or an agent, derived from ids until the people area serves its own kind. */
-export interface Person { id: Id; kind: 'human' | 'agent'; name: Bi; status: 'active' | 'retired' | 'removed' | 'invited'; model?: string; autonomy?: 'ask' | 'full' | null; avatar?: string; online?: boolean; self?: boolean }
+export interface Person { id: Id; kind: 'human' | 'agent'; name: Bi; status: 'active' | 'retired' | 'removed' | 'invited'; model?: string; autonomy?: 'ask' | 'full' | null; avatar?: string; self?: boolean }
 export interface Task {
   id: Id
   title: Bi
@@ -39,6 +40,8 @@ export interface Task {
   subs?: { title: Bi; done: boolean }[]
   recurring?: boolean
   created: number
+  createdAt?: number
+  completedAt?: number
   milestone?: Id | null
   trashed?: boolean
   archived?: boolean
@@ -58,16 +61,36 @@ export interface GoalSummary {
   readonly projects: readonly Id[]
   readonly archived?: boolean
 }
-export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; health: 'on' | 'risk' | 'off'; due: number; hue: string; status: 'active' | 'archived' | 'trashed'; description?: string | undefined; goalId?: Id | null; goal?: Bi; kr?: Bi; taskCount?: number; doneTaskCount?: number }
+export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; health: 'on' | 'risk' | 'off'; due: number; hue: string; status: 'active' | 'archived' | 'trashed'; createdAt?: number | undefined; description?: string | undefined; goalId?: Id | null; goal?: Bi; kr?: Bi; taskCount?: number; doneTaskCount?: number }
 export interface Label { id: Id; name: Bi; hue: string }
 export interface Milestone { id: Id; project: Id; title: Bi; at: number }
 export interface SavedView { id: Id; name: Bi; owner: Id; layout?: 'list' | 'board' | 'timeline' | 'calendar'; group?: string; filters?: Record<string, string[]>; q?: string }
-export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; run?: Id; session?: Id; readonly sessionTitle?: string }
+export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; run?: Id; session?: Id; readonly sessionTitle?: string; plan?: Id; startedDays?: readonly number[] }
 export interface Comment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; by: Id; text: string; at: number; resolved?: boolean; edited?: boolean }
-export interface Attachment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; name: string; size: number; by: Id; at: number }
-export interface Run { id: Id; agent: Id; title: Bi; task?: Id; project?: Id; session?: Id; readonly sessionTitle?: string; status: 'planned' | 'running' | 'done' | 'stopped'; startedAt: number }
+export interface Attachment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; name: string; size: number; content?: string | undefined; mediaType?: string | undefined; by: Id; at: number }
+export interface Run { id: Id; agent: Id; title: Bi; task?: Id; project?: Id; session?: Id; readonly sessionTitle?: string; status: 'planned' | 'running' | 'done' | 'stopped'; startedAt: number; result?: RunResult | undefined; acceptance?: string | undefined }
 export interface InboxApproval { id: Id; agent: Id; title: string; task?: Id; project?: Id }
-export interface DocShare { readonly id: Id; readonly title: string; readonly shares: readonly { readonly person: Id; readonly role: 'view' | 'edit' }[] }
+export interface DocShare { readonly id: Id; readonly title: string; readonly shares: readonly { readonly person: Id; readonly role: 'view' | 'edit' }[]; readonly project?: Id | undefined }
+/** Project-linked document summary projected from workspace `doc` items. */
+export interface ProjectDoc { readonly id: Id; readonly title: string; readonly project: Id }
+/** Project-linked recurring schedule projected from workspace `schedule` items. */
+export interface ProjectSchedule {
+  readonly id: Id
+  readonly title: string
+  readonly owner: Id
+  readonly every: string
+  readonly project?: Id | undefined
+  readonly paused: boolean
+}
+/** Project-linked event automation projected from workspace `automation` items. */
+export interface ProjectAutomation {
+  readonly id: Id
+  readonly title: string
+  readonly owner: Id
+  readonly trigger: string
+  readonly project?: Id | undefined
+  readonly on: boolean
+}
 
 /** A workspace action named for the host, with lab-shaped input (day offsets, text pairs). */
 export interface Call { readonly action: string; readonly input: Record<string, unknown> }
@@ -75,9 +98,9 @@ export interface Call { readonly action: string; readonly input: Record<string, 
 /** Action builders by name; each returns a {@link Call} that {@link useDo} runs. */
 export type ActionName = 'addAttachment' | 'addSubtask' | 'archiveProject' | 'archiveTask' | 'cancelTask' | 'createBlock' | 'createComment' | 'createMilestone' | 'createProject'
   | 'createTask' | 'createView' | 'deleteAttachment' | 'deleteBlock' | 'deleteComment' | 'deleteMilestone' | 'deleteProject' | 'deleteTask' | 'deleteView'
-  | 'editComment' | 'label.create' | 'label.delete' | 'label.recolor' | 'label.rename' | 'mergeTasks' | 'moveBlock' | 'moveTask' | 'purgeTask'
+  | 'editComment' | 'getDocAsset' | 'label.create' | 'label.delete' | 'label.recolor' | 'label.rename' | 'mergeTasks' | 'moveBlock' | 'moveTask' | 'purgeTask'
   | 'renameProject' | 'renameView' | 'resolveComment' | 'restoreProject' | 'restoreTask' | 'shareDoc' | 'startRun' | 'stopRun' | 'toggleSubtask'
-  | 'updateBlock' | 'updateMilestone' | 'updateProject' | 'updateRun' | 'updateTask' | 'updateView'
+  | 'updateBlock' | 'updateMilestone' | 'updateProject' | 'updateRun' | 'updateTask' | 'updateView' | 'uploadDocAsset'
 export const actions: Record<ActionName, (input?: Record<string, unknown>) => Call> = new Proxy<Record<ActionName,
   (input?: Record<string, unknown>) => Call>>(
   // The Proxy answers every name in ActionName; the target only types it.
@@ -116,6 +139,10 @@ export interface OpenTaskSessionRequest {
 /** Everything the pages read. */
 export interface WorkModel {
   readonly today: number
+  /** The signed-in member is a viewer of the Space; the Host refuses every change from them. */
+  readonly readOnly: boolean
+  /** The change stream is down, so changes cannot reach the Host. */
+  readonly offline: boolean
   readonly tasks: readonly Task[]
   readonly projects: readonly Project[]
   readonly goals: readonly GoalSummary[]
@@ -128,7 +155,15 @@ export interface WorkModel {
   readonly attachments: readonly Attachment[]
   readonly runs: readonly Run[]
   readonly approvals: readonly InboxApproval[]
+  /** Open approval or question Inbox item by the Session that waits on it. */
+  readonly waitingSessions: ReadonlyMap<string, Id>
   readonly docs: readonly DocShare[]
+  /** Documents whose `project` metadata points at a project id. */
+  readonly projectDocs?: readonly ProjectDoc[]
+  /** Recurring schedules served by the workspace store. */
+  readonly schedules?: readonly ProjectSchedule[]
+  /** Event-driven automations served by the workspace store. */
+  readonly automations?: readonly ProjectAutomation[]
   readonly actor: Id
   /** All principal IDs marked `self: true` in the Space (including `actor`) to suppress false self-edit notices. */
   readonly selfActors?: ReadonlySet<Id>
@@ -136,6 +171,8 @@ export interface WorkModel {
   readonly commsTaskRefs?: ReadonlySet<Id>
   /** True when the workspace calendar week starts on Sunday instead of Monday. */
   readonly weekStartsOnSunday?: boolean
+  /** The shell is showing its own connection bar. */
+  readonly hostBanner?: boolean
   /** Read one page of the activity log. */
   readonly activity: (filter: ActivityFilter) => Promise<ReadResult<ActivityPage>>
   /** Undo one applied activity entry. */
@@ -148,6 +185,8 @@ export interface WorkModel {
   readonly openCalendar?: () => void
   /** Optional document opener by id or title. */
   readonly openDoc?: (ref: string) => void
+  /** Optional opener of the agents section of Settings. */
+  readonly openAgentSettings?: () => void
   /** Optional Session opener/creator bound to the task's agent. */
   readonly openTaskSession?: (request: OpenTaskSessionRequest) => Promise<void> | void
   /** Run one action on the host. */
@@ -243,9 +282,12 @@ export function displayBlockTitle(block: Pick<Block, 'title' | 'kind' | 'session
  * @param ledger - activity log reader and undo.
  * @returns the lab-shaped model.
  */
-export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo' | 'openInboxItem' | 'openProjects' | 'openCalendar' | 'openDoc' | 'openTaskSession' | 'weekStartsOnSunday'>): WorkModel {
+export function buildModel(state: WorkspaceState, today: number, run: WorkModel['run'], t: Translate, locale: string, ledger: Pick<WorkModel, 'activity' | 'undo' | 'openInboxItem' | 'openProjects' | 'openCalendar' | 'openDoc' | 'openAgentSettings' | 'openTaskSession' | 'weekStartsOnSunday' | 'hostBanner'>): WorkModel {
   const rel = (day: number | null | undefined): number | null => (day === null || day === undefined ? null : day - today)
-  const tasks = (state.kinds.task?.items ?? []).map(({ subs, desc, blockedBy, relates, ...x }): Task => ({
+  // Creation order; records without a creation time come first, by creation day and then id.
+  const storedTasks = [...state.kinds.task?.items ?? []].sort((a, b) =>
+    (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.created - b.created || a.id.localeCompare(b.id, 'en', { numeric: true }))
+  const tasks = storedTasks.map(({ subs, desc, blockedBy, relates, ...x }): Task => ({
     ...x, prio: x.prio as Prio, title: pair(x.title), due: rel(x.due), start: rel(x.start), created: x.created - today, labels:
       [...x.labels],
     ...(blockedBy === undefined ? {} : { blockedBy: [...blockedBy] }), ...(relates === undefined ? {} : { relates: [...relates] }),
@@ -262,7 +304,9 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
     goals.push({ id, title, projects: linked, ...(archived === true ? { archived: true } : {}) })
   }
   const goalsById = new Map<Id, GoalSummary>(goals.map(goal => [goal.id, goal]))
-  const projects = (state.kinds.project?.items ?? []).map((x): Project => {
+  // Creation order; records without a creation time come first in the order the store serves them.
+  const stored = [...state.kinds.project?.items ?? []].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+  const projects = stored.map((x): Project => {
     const { goal: entityGoal, kr: entityKr, ...restProject } = x
     const directGoalId = typeof restProject.goalId === 'string' && restProject.goalId.trim() !== '' ? restProject.goalId.trim() : null
     const reverseGoal = directGoalId === null ? goals.find(goal => goal.projects.includes(restProject.id)) : undefined
@@ -292,14 +336,21 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
       { q: x.q }),
   }))
   const attachments = (state.kinds.attachment?.items ?? []).map((x): Attachment => ({
-    id: x.id, on: x.on, name: x.name, size: x.size, by: x.by, at: x.at,
+    id: x.id,
+    on: x.on,
+    name: x.name,
+    size: x.size,
+    by: x.by,
+    at: x.at,
+    ...(x.content === undefined ? {} : { content: x.content }),
+    ...(x.mediaType === undefined ? {} : { mediaType: x.mediaType }),
   }))
   const rawPeople = kindsRecord['person']?.items ?? []
   const peopleById = new Map<Id, Person>()
   let selfActor: Id | undefined
   const selfActors = new Set<Id>()
   for (const row of rawPeople) {
-    const { id, kind, name, status, self, model, autonomy, avatar, online } = row
+    const { id, kind, name, status, self, model, autonomy, avatar } = row
     if (typeof id !== 'string' || typeof name !== 'string') continue
     const personKind: Person['kind'] = kind === 'agent' ? 'agent' : 'human'
     const personStatus: Person['status'] = status === 'retired' || status === 'removed' || status === 'invited' ? status : 'active'
@@ -310,7 +361,6 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
       ...(typeof model === 'string' ? { model } : {}),
       ...(personAutonomy !== undefined ? { autonomy: personAutonomy } : {}),
       ...(cleanAvatar === undefined ? {} : { avatar: cleanAvatar }),
-      ...(online === true ? { online: true } : {}),
       ...(self === true ? { self: true } : {}),
     })
     if (self === true) {
@@ -369,7 +419,7 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
     }
   })
   const runsById = new Map<Id, Run>(runs.map(item => [item.id, item]))
-  const blocks = (state.kinds.block?.items ?? []).map((x): Block => {
+  const blocks = [...state.kinds.block?.items ?? []].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })).map((x): Block => {
     const linkedRun = x.run === undefined ? undefined : runsById.get(x.run)
     const sessionRef = x.session ?? linkedRun?.session
     const taskRef = x.task ?? linkedRun?.task
@@ -397,16 +447,25 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
     }
   }
   const approvals: InboxApproval[] = []
+  const waitingSessions = new Map<string, Id>()
   for (const row of kindsRecord['inbox']?.items ?? []) {
-    const { id, kind, status, agent, title, task, project } = row
+    const { id, kind, status, agent, title, task, project, toolCall } = row
+    if (typeof id === 'string' && status === 'open' && (kind === 'approval' || kind === 'question')
+      && typeof toolCall === 'object' && toolCall !== null && 'sessionId' in toolCall && typeof toolCall.sessionId === 'string') {
+      waitingSessions.set(toolCall.sessionId, id)
+    }
     if (typeof id === 'string' && kind === 'approval' && status === 'open' && typeof agent === 'string' && typeof title === 'string') {
       approvals.push({ id, agent, title, ...(typeof task === 'string' ? { task } : {}), ...(typeof project === 'string' ? { project } : {}) })
     }
   }
   const docs: DocShare[] = []
+  const projectDocs: ProjectDoc[] = []
   for (const row of kindsRecord['doc']?.items ?? []) {
-    const { id, title, shares } = row
-    if (typeof id !== 'string' || typeof title !== 'string' || !Array.isArray(shares)) continue
+    const { id, title, shares, project } = row
+    if (typeof id !== 'string' || typeof title !== 'string') continue
+    const projectRef = typeof project === 'string' && project.trim() !== '' ? project.trim() : undefined
+    if (projectRef !== undefined) projectDocs.push({ id, title, project: projectRef })
+    if (!Array.isArray(shares)) continue
     const parsed: { person: Id; role: 'view' | 'edit' }[] = []
     for (const share of shares) {
       if (share !== null && typeof share === 'object' && !Array.isArray(share)) {
@@ -416,8 +475,24 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
         if (person !== undefined && role !== undefined) parsed.push({ person, role })
       }
     }
-    if (parsed.length > 0) docs.push({ id, title, shares: parsed })
+    if (parsed.length > 0) docs.push({ id, title, shares: parsed, ...(projectRef === undefined ? {} : { project: projectRef }) })
   }
+  const schedules: ProjectSchedule[] = (state.kinds.schedule?.items ?? []).map(row => ({
+    id: row.id,
+    title: row.title,
+    owner: row.owner,
+    every: row.every,
+    paused: row.paused,
+    ...(row.project === undefined ? {} : { project: row.project }),
+  }))
+  const automations: ProjectAutomation[] = (state.kinds.automation?.items ?? []).map(row => ({
+    id: row.id,
+    title: row.title,
+    owner: row.owner,
+    trigger: row.trigger,
+    on: row.on,
+    ...(row.project === undefined ? {} : { project: row.project }),
+  }))
   const ids = new Set<Id>()
   for (const task of tasks) {
     if (task.assignee !== null) ids.add(task.assignee)
@@ -445,8 +520,11 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   const actor = selfActor ?? people.find(person => person.kind === 'human')?.id ?? 'you'
   selfActors.add(actor)
   return {
+    readOnly: rawPeople.some(row => row['self'] === true && row['spaceRole'] === 'guest'),
+    offline: state.link === 'reconnecting' || state.link === 'closed',
     today, tasks, projects, goals, labels, milestones, views, blocks, people,
-    comments, attachments, runs, approvals, docs, actor, selfActors, commsTaskRefs, run, t, locale,
+    comments, attachments, runs, approvals, waitingSessions, docs, projectDocs, schedules, automations,
+    actor, selfActors, commsTaskRefs, run, t, locale,
     ...ledger,
   }
 }
@@ -492,6 +570,22 @@ export function useName(): (person: Person | undefined) => string {
   }, [t])
 }
 
+/**
+ * The avatar row data of a person for pickers and avatar stacks.
+ * @param id - person id, shown when the person is unknown.
+ * @param person - the person, if known.
+ * @param name - display name of a known person.
+ * @returns the option fields; an unknown id reads as a human.
+ */
+export function personFace(id: Id, person: Person | undefined, name: (person: Person) => string) {
+  return {
+    id,
+    name: person === undefined ? id : name(person),
+    kind: person?.kind ?? 'human' as const,
+    ...(person?.avatar === undefined ? {} : { avatar: person.avatar }),
+  }
+}
+
 /** Outcome of one run, in the lab's `Result` vocabulary. */
 export type Result = StoreResult
 
@@ -522,6 +616,8 @@ export interface UseDo {
   patchMany: (ids: Id[], patch: Partial<Task>) => void
   create: (title: string, def: TaskDef, options?: { onId?: (id: Id) => void; quiet?: boolean }) => Promise<StoreResult>
   remove: (ids: Id[], force?: boolean) => Promise<number>
+  /** Signal that ends when the next change starts; a notice with its own Undo carries it. */
+  undoOffer: () => AbortSignal
   /** The in-use dialog; render once. */
   node: ReactNode
 }
@@ -548,6 +644,8 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
     switch (result.reason.key) {
       case 'act.invalid-input':
         return detail === undefined ? t('err.invalidInput') : t('err.invalidInputDetail', { detail })
+      case 'run.note-undelivered':
+        return t('err.reworkUndelivered')
       case 'project.not-found':
         return t('err.projectNotFound')
       case 'project.duplicate':
@@ -558,6 +656,17 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
         return t('err.taskDependencyCycle')
       case 'work.changed':
         return t('err.workChanged')
+      case 'run.already-started':
+        return t('err.runAlreadyStarted')
+      case 'run.agent-unavailable':
+        return t('err.agentUnavailable')
+      case 'block.range':
+        return t('err.blockRange')
+      case 'doc.asset-too-large':
+        return t('fileTooLarge')
+      case 'doc.asset-empty':
+      case 'doc.asset-invalid-base64':
+        return t('err.assetInvalid')
       default:
         if (detail !== undefined) return detail
         if (typeof result.reason.key === 'string' && result.reason.key.trim() !== '') return result.reason.key
@@ -565,6 +674,32 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
   }
   if (result.status === 'invalid') return t('err.invalidInput')
   return t('refused')
+}
+
+/** Per toast host, the offer that ends when a person starts another change: the Host refuses an earlier Undo after it. */
+const undoOffers = new WeakMap<kit.LabToastPush, AbortController>()
+
+function undoOffer(push: kit.LabToastPush): AbortSignal {
+  let offer = undoOffers.get(push)
+  if (offer === undefined) {
+    offer = new AbortController()
+    undoOffers.set(push, offer)
+  }
+  return offer.signal
+}
+
+function withdrawOffer(push: kit.LabToastPush): void {
+  undoOffers.get(push)?.abort()
+  undoOffers.delete(push)
+}
+
+/**
+ * Take back the shown Undo notices before a change that does not go through {@link useDo}.
+ * @returns a function to call when a person starts that change.
+ */
+export function useWithdrawUndo(): () => void {
+  const push = kit.useLabToast()
+  return useCallback(() => { withdrawOffer(push) }, [push])
 }
 
 /**
@@ -579,11 +714,14 @@ export function useDo(): UseDo {
   const act = useCallback<UseDo['act']>(async (call, options = {}) => {
     const go = async (force: boolean, retried: boolean): Promise<StoreResult> => {
       const { action, input } = call(force)
+      withdrawOffer(push)
+      const offer = undoOffer(push)
       const result = await run({ action, input: toHostInput(input, today) as Record<string, unknown> }, force)
       if (result.ok) {
         const { undo } = result
         if (options.ok !== undefined) {
-          push({ v: 'success', title: options.ok, ...(undo === undefined ? {} : { action: t('undo'), onAction: () => { void undo.undo() } }) })
+          // A change started while this one was stored leaves only the confirmation.
+          push({ v: 'success', title: options.ok, ...(undo === undefined || offer.aborted ? {} : { action: t('undo'), signal: offer, onAction: () => { withdrawOffer(push); void undo.undo() } }) })
         }
         options.onOk?.(result)
         if (retried) options.onForced?.(result)
@@ -617,10 +755,12 @@ export function useDo(): UseDo {
     )
   }, [act, work.projects, t])
   const remove = useCallback(async (ids: Id[], force = false) => {
-    const forced = (result: Extract<StoreResult, { ok: true }>): void => { push({ v: 'success', title: t('deletedP1Tasks', { p1: 1 }), action: t('undo'), onAction: () => { void result.undo?.undo() } }) }
-    const results = await Promise.all(ids.map(id => act(() => actions.deleteTask({ id }), { force, onForced: forced })))
-    const done = results.filter(result => result.ok)
-    if (done.length > 0) push({ v: 'success', title: t('deletedP1Tasks', { p1: done.length }), action: t('undo'), onAction: () => { for (const result of done) void result.undo?.undo() } })
+    const forced = (result: Extract<StoreResult, { ok: true }>): void => { push({ v: 'success', title: t('deletedP1Tasks.one', { p1: 1 }), action: t('undo'), signal: undoOffer(push), onAction: () => { withdrawOffer(push); void result.undo?.undo() } }) }
+    const started = ids.map(id => act(() => actions.deleteTask({ id }), { force, onForced: forced }))
+    // Taken after every delete has started, so a later change withdraws the one Undo they share.
+    const offer = undoOffer(push)
+    const done = (await Promise.all(started)).filter(result => result.ok)
+    if (done.length > 0) push({ v: 'success', title: t(done.length === 1 ? 'deletedP1Tasks.one' : 'deletedP1Tasks', { p1: done.length }), ...(offer.aborted ? {} : { action: t('undo'), signal: offer, onAction: () => { withdrawOffer(push); for (const result of done) void result.undo?.undo() } }) })
     return done.length
   }, [act, push, t])
   const node = inUse === null ? null : (
@@ -630,8 +770,8 @@ export function useDo(): UseDo {
     </ConfirmDialog>
   )
   return useMemo(() => ({ act, patch, patchMany: (ids, changes) => { ids.forEach((id) => { void patch(id, changes) }) }, create, remove,
-    node }),
-  [act, patch, create, remove, node])
+    node, undoOffer: () => undoOffer(push) }),
+  [act, patch, create, remove, node, push])
 }
 
 /**

@@ -1,0 +1,37 @@
+.tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--dsw-radius-12);
+  background: var(--hue-tint);
+  color: var(--hue-ink);
+}
+
+.tile[data-size='24'] {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--dsw-radius-6);
+}
+
+.tile[data-size='28'] {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--dsw-radius-8);
+}
+
+.tile[data-size='48'] {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--dsw-radius-16);
+}
+
+.tile[data-variant='solid'] {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--hue) 78%, white), var(--hue));
+  color: white;
+}
+
+:global([data-ds-dark-theme]) .tile[data-variant='solid'] {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--hue) 74%, black), color-mix(in srgb, var(--hue) 56%, black));
+}

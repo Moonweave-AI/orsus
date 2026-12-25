@@ -1,18 +1,18 @@
-- tablist:
-  - tab "Browser Close":
+- tablist "Open tools":
+  - tab "Browser Close tab · Browser":
     - text: Browser
-    - button "Close"
-  - tab "Browser Close" [selected]:
+    - button "Close tab · Browser"
+  - tab "Browser Close tab · Browser" [selected]:
     - text: Browser
-    - button "Close"
-  - button "New tab"
-  - button "Split"
-  - button "Fullscreen"
-  - button "Collapse right sidebar"
-- button "Back" [disabled]
-- button "Forward" [disabled]
-- button "Reload" [disabled]
-- textbox "Enter an HTTP(S) address"
-- button "Open in system browser" [disabled]
-- button "Disable sandbox restrictions"
-- text: Enter an HTTP(S) address to start browsing
+    - button "Close tab · Browser"
+- button "Add tool"
+- button "Expand sidebar"
+- tabpanel "Browser Close tab · Browser":
+  - button "Back" [disabled]
+  - button "Forward" [disabled]
+  - button "Reload" [disabled]
+  - textbox "Enter an HTTP(S) address"
+  - button "Open in system browser" [disabled]
+  - button "Disable sandbox restrictions"
+  - heading "Browse the web" [level=2]
+  - paragraph: Enter an HTTP(S) address to start browsing

@@ -1,6 +1,8 @@
 /** Pure Home view model and the conversion of store results. */
 import { describe, expect, it, vi } from 'vitest'
 import type { EntityOf, KindView } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { HomeAgendaRow } from '../src/home/entity.ts'
+import { buildHomeTaskMenu } from '../src/home/home-actions.ts'
 import { en } from '../src/home/locales.ts'
 import {
   agoText, clock, dueInstant, dueText, greetingKey, kindKey, reminderClock, sourceText, stepsLeft, timeText,
@@ -35,6 +37,30 @@ describe('agenda text', () => {
     ])
   })
 
+  it('counts calendar days across a change of the clocks', () => {
+    vi.stubEnv('TZ', 'Europe/Berlin')
+    // 25 October 2026 has 25 hours in Berlin.
+    const evening = new Date(2026, 9, 25, 20).getTime()
+    expect(dueText(t, new Date(2026, 9, 25, 23, 30).getTime(), evening)).toBe(en['due.today'])
+    expect(dueText(t, new Date(2026, 9, 26, 0, 30).getTime(), evening)).toBe(en['today.tomorrow'])
+    vi.unstubAllEnvs()
+  })
+
+  it('marks the due choice that is the calendar day of a date with or without a time', () => {
+    const at = new Date(2026, 11, 2, 0, 30).getTime()
+    const chosen = (row: Partial<HomeAgendaRow>): string[] => {
+      const menu = buildHomeTaskMenu({
+        row: { ...home().today[1]!, dueAt: undefined, ...row } as HomeAgendaRow, home: { ...home(), now: at }, t,
+        openTask: vi.fn(), onToggleTask: vi.fn(), onAct: vi.fn(),
+      })
+      const move = menu.find(entry => 'id' in entry && entry.id === 'move') as { readonly items: readonly { readonly id: string; readonly checked?: boolean }[] }
+      return move.items.filter(item => item.checked === true).map(item => item.id)
+    }
+    expect(chosen({ dueAt: new Date(2026, 11, 2, 23, 30).getTime() })).toEqual(['today'])
+    expect(chosen({ dueAt: Date.UTC(2026, 11, 3), dueDay: Date.UTC(2026, 11, 3) / 86_400_000 })).toEqual(['tomorrow'])
+    expect(chosen({})).toEqual(['none'])
+  })
+
   it('shows a block by its start and a task by its due text', () => {
     const [block, task, chore] = home().today
     expect(timeText(t, block!, NOW)).toBe('09:30')
@@ -45,6 +71,7 @@ describe('agenda text', () => {
     expect(sourceText(t, task!)).toBe(`${en['today.task']} · Ada`)
     expect(sourceText(t, chore!)).toBe(`${en['today.task']} · ${en['today.unassigned']}`)
     expect(sourceText(t, { ...task!, key: 'CAN-142' })).toBe('CAN-142 · Ada')
+    expect(sourceText(t, { ...task!, createdBy: { id: 'a2', name: 'Scout', kind: 'agent' } })).toBe(`${en['today.task']} · Ada · Created by Scout`)
   })
 
   it('maps inbox kinds and counts open steps', () => {
@@ -101,5 +128,23 @@ describe('store results', () => {
     expect(outcomeOf({ ok: false, status: 'unavailable' } as never)).toEqual({ ok: false, key: 'reason.unavailable' })
     expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'home.project-unknown' } } as never)).toEqual({ ok: false, key: 'reason.home.project-unknown' })
     expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'something-new' } } as never)).toEqual({ ok: false, key: 'reason.generic' })
+  })
+})
+
+describe('due text of a day without a time', () => {
+  it.each(['America/New_York', 'Asia/Shanghai'])('counts calendar days in %s', (zone) => {
+    vi.stubEnv('TZ', zone)
+    try {
+      const today = Date.UTC(2026, 11, 24) / 86_400_000
+      for (const hour of [1, 23]) {
+        const now = new Date(2026, 11, 24, hour).getTime()
+        const text = (dueDay: number) => timeText(t, {
+          id: 't', type: 'task', title: 'x', running: false, done: false, dueDay, dueAt: dueDay * 86_400_000,
+        }, now)
+        expect([text(today - 1), text(today), text(today + 1)]).toEqual([en['today.overdue'], en['due.today'], en['today.tomorrow']])
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

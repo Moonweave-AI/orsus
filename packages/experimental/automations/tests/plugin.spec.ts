@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/orsus-experimental-autonomy'
@@ -6,11 +7,12 @@ import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@
 import SpaceRegistry from '@moonweaveai/orsus-space'
 import {
   apply, Config, createAutomationsPlugin, createSpacePort, fromMention, fromRecordEvent, inject, name,
-  type AutomationRun, type AutomationsService,
+  type AutomationRun, type AutomationsService, type ExternalAction,
 } from '../src/index.ts'
 import { FakeDuties, FakeInbox, START } from './harness.ts'
 
 const contexts: Context[] = []
+const a2aCall = { kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: ResidentId('resident-ada') } satisfies ExternalAction
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -22,6 +24,8 @@ async function boot(options: {
   readonly inbox?: FakeInbox
   readonly prefix?: string
   readonly config?: Parameters<typeof Config>[0]
+  /** Webhook secrets to configure for the Space this boot creates. */
+  readonly secrets?: readonly string[]
 } = {}) {
   const media = options.media ?? new MemoryStorageMedia()
   const ctx = new Context()
@@ -42,9 +46,10 @@ async function boot(options: {
   vi.spyOn(ctx.logger, 'error').mockImplementation((error: unknown) => { reported.push(error) })
   let n = 0
   const prefix = options.prefix ?? 'id'
-  await ctx.plugin(createAutomationsPlugin({ clock, ids: () => `${prefix}-${String(n++)}` }), Config(options.config ?? {}))
   const space = ctx.spaceRegistry
   const created = await space.createSpace(`Work ${prefix}`)
+  const webhookSecrets = (options.secrets ?? []).map(secret => ({ space: created.id, secret }))
+  await ctx.plugin(createAutomationsPlugin({ clock, ids: () => `${prefix}-${String(n++)}` }), { scheduleTimeZone: 'UTC', webhookSecrets, ...options.config })
   const database = await space.createPage({
     spaceId: created.id, title: 'Tasks', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain', text: '', organizationRole: 'database',
   })
@@ -67,18 +72,22 @@ describe('plugin wiring', () => {
   it('declares its name and injected services and validates every tunable', () => {
     expect(name).toBe('automations')
     expect(inject).toEqual(['storageDomain', 'duties', 'humanInbox', 'spaceRegistry'])
-    expect(Config({})).toEqual({
+    const { httpAllowedHosts, ...plain } = Config({})
+    expect(httpAllowedHosts.get()).toEqual([])
+    expect(plain).toEqual({
       maxRules: 1000, maxRulesPerScope: 100, maxActionsPerRule: 10, maxConditionNodes: 50, maxConditionDepth: 4, maxTextChars: 8000,
       maxArgsChars: 8000, maxRunsRetained: 5000, maxScopeDepth: 16, loopWindowSeconds: 60, maxFiresPerRecordInWindow: 5,
-      scheduleTickSeconds: 60, dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30, approvalExpiryHours: 72,
+      maxExternalFiresInWindow: 200,
+      scheduleTickSeconds: 60, agentWaitMinutes: 60, agentRetrySeconds: 20, scheduleTimeZone: '', dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30, approvalExpiryHours: 72,
       failureAlertWindowMinutes: 1440,
-      httpAllowedHosts: [], httpTimeoutSeconds: 30, httpMaxBodyBytes: 1_000_000, httpCredentialRef: '', webhookSecret: '',
+      httpTimeoutSeconds: 30, httpMaxBodyBytes: 1_000_000, httpCredentialRef: '', webhookSecrets: [], webhookSecret: '',
     })
-    expect(Config({ httpAllowedHosts: ['*'] }).httpAllowedHosts).toEqual(['*'])
+    expect(Config({ httpAllowedHosts: ['*'] }).httpAllowedHosts.get()).toEqual(['*'])
     for (const bad of [
       { maxRules: 0 }, { maxRules: 100_001 }, { maxRulesPerScope: 0 }, { maxActionsPerRule: 101 }, { maxConditionNodes: 0 },
       { maxConditionDepth: 17 }, { maxTextChars: 0 }, { maxArgsChars: 0 }, { maxRunsRetained: 0 }, { maxScopeDepth: 65 },
-      { loopWindowSeconds: 0 }, { maxFiresPerRecordInWindow: 0 }, { scheduleTickSeconds: 3601 }, { dueScanMinutes: 1441 },
+      { loopWindowSeconds: 0 }, { maxFiresPerRecordInWindow: 0 }, { maxExternalFiresInWindow: 0 },
+      { scheduleTickSeconds: 3601 }, { agentWaitMinutes: 1441 }, { agentRetrySeconds: 0 }, { dueScanMinutes: 1441 },
       { maxDueRecordsPerScan: 0 }, { externalTimeoutSeconds: 0 }, { approvalExpiryHours: 8761 }, { dueScanMinutes: 1.5 },
       { httpTimeoutSeconds: 0 }, { httpMaxBodyBytes: 0 }, { httpAllowedHosts: ['*.example.com'] }, { httpAllowedHosts: ['https://evil.test'] },
       { httpCredentialRef: 'not a ref' },
@@ -93,7 +102,7 @@ describe('plugin wiring', () => {
     await ctx.plugin(SpaceRegistry)
     ctx.provide('duties', new FakeDuties().service)
     ctx.provide('humanInbox', new FakeInbox().service)
-    await ctx.plugin({ name, inject, Config, apply }, Config({}))
+    await ctx.plugin({ name, inject, Config, apply }, {})
     expect(ctx.automations.list()).toEqual([])
     await ctx.fiber.dispose()
   })
@@ -128,7 +137,7 @@ describe('plugin wiring', () => {
       if (calls === 2) throw new Error('run domain unavailable')
       return await open(spec)
     })
-    await expect(ctx.plugin(createAutomationsPlugin({ clock: createFakeClock(START) }), Config({}))).rejects.toThrow('run domain unavailable')
+    await expect(ctx.plugin(createAutomationsPlugin({ clock: createFakeClock(START) }), {})).rejects.toThrow('run domain unavailable')
   })
 
   it('fails to load and releases both domains when recovery cannot read the inbox', async () => {
@@ -234,7 +243,7 @@ describe('Space events drive rules', () => {
     expect(String(mention.data.text)).toHaveLength(500)
   })
 
-  it('passes the action resident into ctx.a2aPeers and fails when that client is absent', async () => {
+  it('passes the action resident into ctx.a2aPeers when the client is provided after activation', async () => {
     const calls: unknown[] = []
     const h = await boot()
     h.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
@@ -246,9 +255,7 @@ describe('Space events drive rules', () => {
     })
     await h.automations.create({
       scopePage: h.database, authorizer: 'owner', name: 'Call out', enabled: true, trigger: { kind: 'record.created' },
-      actions: [{
-        kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: ResidentId('resident-ada'), taskId: 't1', contextId: 'c1',
-      }],
+      actions: [{ ...a2aCall, taskId: 't1', contextId: 'c1' }],
     }, { principal: 'owner', approveExternal: true })
     await h.automations.ingest({
       id: 'e-a2a', kind: 'record.created', pageId: h.row, actor: 'attacker', at: START.getTime(), trust: 'untrusted', data: {},
@@ -260,18 +267,89 @@ describe('Space events drive rules', () => {
     const sent = calls[0] as { options: { signal?: AbortSignal } }
     expect(sent.options.signal).toBeInstanceOf(AbortSignal)
     expect(h.automations.runs()[0]?.receipts[0]).toMatchObject({ status: 'done', detail: 'task-1' })
+  })
 
-    const bare = await boot()
-    bare.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
-    await bare.automations.create({
-      scopePage: bare.database, authorizer: 'owner', name: 'No client', enabled: true, trigger: { kind: 'record.created' },
-      actions: [{ kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: ResidentId('resident-ada') }],
-    }, { principal: 'owner', approveExternal: true })
-    const failed = await bare.automations.ingest({
-      id: 'e-missing', kind: 'record.created', pageId: bare.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+  it('rejects creating or updating a rule with an a2a-call when ctx.a2aPeers is absent', async () => {
+    const h = await boot()
+    const editor = { principal: 'owner' }
+    const input = { scopePage: h.database, authorizer: editor.principal, name: 'No client', trigger: { kind: 'record.created' } } as const
+    const unavailable = { name: 'AutomationServiceUnavailable', code: 'service-unavailable', actionKind: 'a2a-call', service: 'a2aPeers' }
+    await expect(h.automations.create({ ...input, actions: [a2aCall] }, editor)).rejects.toMatchObject(unavailable)
+    expect(h.automations.list(h.database)).toEqual([])
+
+    const rule = await h.automations.create({ ...input, actions: [{ kind: 'notify', to: ['owner'], text: 'done' }] }, editor)
+    await expect(h.automations.update(rule.id, { actions: [a2aCall] }, editor)).rejects.toMatchObject(unavailable)
+    expect(h.automations.get(rule.id)).toMatchObject(rule)
+    expect(h.automations.revisions(rule.id)).toEqual([{ rule, savedBy: editor.principal }])
+  })
+
+  it('switches a rule off after the service its action calls is removed, and refuses to switch it on again', async () => {
+    const h = await boot()
+    const removeClient = h.ctx.provide('a2aPeers', { sendMessage: vi.fn(() => Promise.resolve({ task: { id: 'task-1' } })) })
+    const editor = { principal: 'owner' }
+    const rule = await h.automations.create({
+      scopePage: h.database, authorizer: editor.principal, name: 'Call out', enabled: true, trigger: { kind: 'record.created' }, actions: [a2aCall],
+    }, editor)
+    removeClient()
+
+    await expect(h.automations.update(rule.id, { enabled: false }, editor)).resolves.toMatchObject({ enabled: false })
+    await expect(h.automations.update(rule.id, { name: 'Renamed' }, editor)).resolves.toMatchObject({ name: 'Renamed', enabled: false })
+    await expect(h.automations.update(rule.id, { enabled: true }, editor)).rejects.toMatchObject({ code: 'service-unavailable' })
+  })
+
+  it('records a failed receipt for a stored a2a-call after its client is removed', async () => {
+    const h = await boot()
+    h.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
+    const sendMessage = vi.fn(() => Promise.resolve({ task: { id: 'task-1' } }))
+    const removeClient = h.ctx.provide('a2aPeers', { sendMessage })
+    const editor = { principal: 'owner' }
+    const rule = await h.automations.create({
+      scopePage: h.database, authorizer: editor.principal, name: 'Call out', enabled: true, trigger: { kind: 'record.created' }, actions: [a2aCall],
+    }, editor)
+    removeClient()
+
+    await expect(h.automations.update(rule.id, { name: 'Renamed' }, editor)).rejects.toMatchObject({
+      code: 'service-unavailable', actionKind: 'a2a-call', service: 'a2aPeers',
     })
-    expect(failed[0]?.receipts[0]?.status).toBe('failed')
-    expect(failed[0]?.receipts[0]?.detail).toContain('ctx.a2aPeers is not available')
+    await h.automations.ingest({
+      id: 'e-missing', kind: 'record.created', pageId: h.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    const [run] = h.automations.runs({ ruleId: rule.id })
+    expect(run).toMatchObject({ outcome: 'failed', receipts: [{ kind: 'a2a-call', status: 'failed', detail: expect.stringContaining('ctx.a2aPeers') as string }] })
+    expect([...h.inbox.items.values()].some(item => item.kind === 'approval')).toBe(false)
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(h.reported).toEqual([])
+
+    const replacement = { kind: 'notify', to: ['owner'], text: 'done' } as const
+    await expect(h.automations.update(rule.id, { actions: [replacement] }, editor)).resolves.toMatchObject({
+      revision: rule.revision + 1, actions: [replacement],
+    })
+  })
+
+  it('records a failed receipt when the a2a client disappears while approval is pending', async () => {
+    const h = await boot()
+    h.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
+    const sendMessage = vi.fn(() => Promise.resolve({ task: { id: 'task-1' } }))
+    const removeClient = h.ctx.provide('a2aPeers', { sendMessage })
+    const rule = await h.automations.create({
+      scopePage: h.database, authorizer: 'owner', name: 'Call out', enabled: true, trigger: { kind: 'record.created' }, actions: [a2aCall],
+    }, { principal: 'owner' })
+    await h.automations.ingest({
+      id: 'e-pending', kind: 'record.created', pageId: h.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    const [pending] = h.automations.runs({ ruleId: rule.id })
+    const item = pending?.receipts[0]?.inboxItem
+    if (item === undefined) throw new Error('the a2a call did not request approval')
+
+    removeClient()
+    h.inbox.settle(item, 'approved')
+    await vi.waitFor(() => {
+      expect(h.automations.runs({ ruleId: rule.id })[0]?.receipts[0]).toMatchObject({
+        status: 'failed', detail: expect.stringContaining('ctx.a2aPeers') as string,
+      })
+    })
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(h.reported).toEqual([])
   })
 
   it('reports a throwing run listener through the host logger', async () => {
@@ -442,17 +520,15 @@ describe('Space port', () => {
     }
   })
 
-  it('fails an mcp-call when ctx.tools is absent and runs one when the tool is registered', async () => {
+  it('rejects saving an mcp-call without ctx.tools and runs one when the tool is registered', async () => {
     const missing = await boot()
-    missing.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
-    await missing.automations.create({
+    await expect(missing.automations.create({
       scopePage: missing.database, authorizer: 'owner', name: 'Tool', enabled: true, trigger: { kind: 'record.created' },
       actions: [{ kind: 'mcp-call', server: 'docs', tool: 'search', args: { q: 'a' } }],
-    }, { principal: 'owner', approveExternal: true })
-    const failed = await missing.automations.ingest({
-      id: 'e-mcp', kind: 'record.created', pageId: missing.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    }, { principal: 'owner', approveExternal: true })).rejects.toMatchObject({
+      name: 'AutomationServiceUnavailable', code: 'service-unavailable', actionKind: 'mcp-call', service: 'tools',
     })
-    expect(failed[0]?.receipts[0]?.detail).toContain('ctx.tools is not available')
+    expect(missing.automations.list(missing.database)).toEqual([])
 
     const names: string[] = []
     const present = await boot()
@@ -500,9 +576,101 @@ describe('schedule reminders', () => {
 })
 
 describe('webhook and OneBot v11 HTTP routes', () => {
+  it('starts rules on records of another owner and on group messages their authorizer may read', async () => {
+    const t = await boot({ prefix: 'src' })
+    const base = { scopePage: t.spaceId, authorizer: 'owner', enabled: true, actions: [{ kind: 'notify' as const, to: ['owner'], text: 'Look' }] }
+    await t.automations.create({
+      ...base, name: 'Done', trigger: { kind: 'record.status.changed', to: 'done' },
+      conditions: { kind: 'property', propertyId: '$title', op: 'contains', value: 'notes' },
+    }, { principal: 'owner' })
+    await t.automations.create({ ...base, name: 'Asked', trigger: { kind: 'chat.message', channel: 'Launch' } }, { principal: 'owner' })
+    const task = {
+      id: 'task:1', spaceId: t.spaceId, parentId: null, title: 'Write the notes', status: 'done', assignee: null, dueAt: null,
+      labels: [], creator: 'owner', properties: {},
+    }
+    const change = {
+      kind: 'record.status.changed' as const, pageId: 'task:1', actor: 'owner', at: 1, trust: 'internal' as const, data: { from: 'todo', to: 'done' },
+    }
+    // Nobody owns the record yet, so no rule is asked.
+    expect(await t.automations.ingest({ ...change, id: 'e0' })).toEqual([])
+    const detach = t.automations.attachRecords({ record: id => id === task.id ? task : undefined, dueRecords: () => [] })
+    expect(await t.automations.ingest({ ...change, id: 'e1' })).toMatchObject([{ outcome: 'succeeded' }])
+    // A rule written for pages has nothing to change on a task; that is no failure.
+    const pages = await t.automations.create({
+      ...base, name: 'Assigned', trigger: { kind: 'record.status.changed', to: 'done' }, actions: [{ kind: 'assign', agentId: 'ada' }],
+    }, { principal: 'owner' })
+    expect((await t.automations.ingest({ ...change, id: 'e1b' })).find(run => run.ruleId === pages.id)).toMatchObject({
+      outcome: 'skipped', receipts: [{ kind: 'assign', status: 'skipped' }],
+    })
+    await t.automations.remove(pages.id, { principal: 'owner' })
+    detach()
+    expect(await t.automations.ingest({ ...change, id: 'e2' })).toEqual([])
+
+    const message = { groupId: 'g1', groupName: 'Launch', authorId: 'bo', text: 'Ship it?', at: 1 }
+    t.ctx.emit('space/group-message', { ...message, messageId: 'm1', memberIds: ['bo'] })
+    t.ctx.emit('space/group-message', { ...message, messageId: 'm2', memberIds: ['bo', 'owner'] })
+    await runs(t.automations, 4)
+    expect(t.automations.runs().map(run => run.eventId).toSorted()).toEqual(['e1', 'e1b', 'e1b', 'message:m2'])
+  })
+
+  it('starts the rules of one Space with a secret that a member creates, and with a signed OneBot message', async () => {
+    const routes = new Map<string, (req: unknown, res: unknown) => Promise<void>>()
+    const t = await boot({ prefix: 'hook' })
+    const records = new Map<string, unknown>()
+    t.ctx.provide('credentials' as never, {
+      readRecord: (key: string) => Promise.resolve(records.get(key)),
+      modifyRecord: async (key: string, change: (current: unknown) => Promise<unknown>) => {
+        records.set(key, await change(records.get(key)))
+      },
+    } as never)
+    t.ctx.provide('webServer' as never, {
+      register(route: { path: string; handler: (req: unknown, res: unknown) => Promise<void> }) {
+        routes.set(route.path, route.handler)
+        return () => { routes.delete(route.path) }
+      },
+    } as never)
+    await vi.waitFor(() => { expect(routes.has('/api/automations/onebot')).toBe(true) })
+    const post = async (path: string, url: string, body: string, headers: Record<string, string>) => {
+      let status = 0
+      const req = { method: 'POST', url, headers, async *[Symbol.asyncIterator]() { yield Buffer.from(body, 'utf8') } }
+      await routes.get(path)!(req, { writeHead(code: number) { status = code }, end() {} })
+      return status
+    }
+    const role = vi.spyOn(t.ctx.spaceRegistry, 'listMembers')
+    const as = (name: string) => role.mockReturnValue([{ principalId: 'owner', role: name }] as never)
+
+    as('viewer')
+    await expect(t.automations.webhookSecret(t.spaceId, { principal: 'owner' })).rejects.toThrow(/only a member/)
+    as('member')
+    const secret = await t.automations.webhookSecret(t.spaceId, { principal: 'owner' })
+    expect(secret).toMatch(/^orsus-hook\./)
+    // It is shown once; a member who asks again learns nothing and cannot lock out its callers.
+    expect(await t.automations.webhookSecret(t.spaceId, { principal: 'owner' })).toBeUndefined()
+    await expect(t.automations.webhookSecret(t.spaceId, { principal: 'owner' }, true)).rejects.toThrow(/only a manager/)
+
+    const hook = (given: string) => post('/api/automations/webhooks', '/api/automations/webhooks/deploy', '{}', { 'x-orsus-webhook-secret': given })
+    expect(await hook(secret!)).toBe(200)
+    expect(await hook(`${secret!}x`)).toBe(401)
+    expect(await hook(`orsus-hook.${Buffer.from('elsewhere').toString('base64url')}.abc`)).toBe(401)
+
+    const message = JSON.stringify({ post_type: 'message', message_type: 'group', group_id: 1, user_id: 2, raw_message: 'hi' })
+    const signed = (key: string) => post('/api/automations/onebot', '/api/automations/onebot', message, {
+      'x-signature': `sha1=${createHmac('sha1', key).update(message).digest('hex')}`,
+    })
+    expect(await signed(secret!)).toBe(200)
+    expect(await signed('another key')).toBe(401)
+    expect(await post('/api/automations/onebot', '/api/automations/onebot', message, {})).toBe(401)
+
+    as('owner')
+    const next = await t.automations.webhookSecret(t.spaceId, { principal: 'owner' }, true)
+    expect(await hook(secret!)).toBe(401)
+    expect(await hook(next!)).toBe(200)
+    role.mockRestore()
+  })
+
   it('registers /api/automations/webhooks/:hook and /api/automations/onebot on ctx.webServer and ingests events', async () => {
     const routes = new Map<string, (req: unknown, res: unknown) => Promise<void>>()
-    const t = await boot({ config: { webhookSecret: 'top-secret' } })
+    const t = await boot({ secrets: ['top-secret-value-1'], config: {} })
     t.ctx.provide('webServer' as never, {
       register(route: { path: string; handler: (req: unknown, res: unknown) => Promise<void> }) {
         routes.set(route.path, route.handler)
@@ -540,23 +708,26 @@ describe('webhook and OneBot v11 HTTP routes', () => {
 
     // Wrong secret returns 401.
     expect((await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', '{}', { 'x-orsus-webhook-secret': 'nope' })).status).toBe(401)
+    // A page of another Space is outside the secret, and the Space-wide form reaches the Space's own rules.
+    expect((await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', JSON.stringify({ scopePage: 'another-space' }), { authorization: 'Bearer top-secret-value-1' })).status).toBe(403)
+    expect(await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', '{}', { authorization: 'Bearer top-secret-value-1' })).toMatchObject({ status: 200, body: { runs: 1 } })
     // Valid webhook ingests and fires rule.
-    const hookRes = await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', JSON.stringify({ scopePage: t.database, text: 'v1.2' }), { authorization: 'Bearer top-secret' })
+    const hookRes = await invoke('/api/automations/webhooks', '/api/automations/webhooks/deploy', JSON.stringify({ scopePage: t.database, text: 'v1.2' }), { authorization: 'Bearer top-secret-value-1' })
     expect(hookRes).toMatchObject({ status: 200, body: { ok: true, hook: 'deploy', runs: 1 } })
     // OneBot v11 message event ingests into chat.message rule.
     const obRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({
       post_type: 'message', message_type: 'group', group_id: 9988, user_id: 12345, message_id: 77,
       raw_message: 'hello bot', sender: { nickname: 'Alice' }, scopePage: t.database,
-    }), { 'x-orsus-webhook-secret': 'top-secret' })
+    }), { 'x-orsus-webhook-secret': 'top-secret-value-1' })
     expect(obRes).toMatchObject({ status: 200, body: { ok: true, runs: 1 } })
     // OneBot heartbeat is ignored cleanly.
-    const hbRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({ post_type: 'meta_event' }), { 'x-orsus-webhook-secret': 'top-secret' })
+    const hbRes = await invoke('/api/automations/onebot', '/api/automations/onebot', JSON.stringify({ post_type: 'meta_event' }), { 'x-orsus-webhook-secret': 'top-secret-value-1' })
     expect(hbRes).toMatchObject({ status: 200, body: { ok: true, ignored: true } })
   })
 
   it('refuses other methods, oversized or unreadable bodies, bad hook names, and non-object OneBot JSON', async () => {
     const routes = new Map<string, (req: unknown, res: unknown) => Promise<void>>()
-    const t = await boot({ config: { webhookSecret: 'top-secret', httpMaxBodyBytes: 16 } })
+    const t = await boot({ secrets: ['top-secret-value-1'], config: { httpMaxBodyBytes: 16 } })
     t.ctx.provide('webServer' as never, {
       register(route: { path: string; handler: (req: unknown, res: unknown) => Promise<void> }) {
         routes.set(route.path, route.handler)
@@ -567,7 +738,7 @@ describe('webhook and OneBot v11 HTTP routes', () => {
     const invoke = async (path: string, url: string, chunks: () => AsyncGenerator<Buffer>, method = 'POST') => {
       let status = 0
       let text = ''
-      const req = { method, url, headers: { authorization: 'Bearer top-secret' }, [Symbol.asyncIterator]: chunks }
+      const req = { method, url, headers: { authorization: 'Bearer top-secret-value-1' }, [Symbol.asyncIterator]: chunks }
       const res = { writeHead(code: number) { status = code }, end(chunk?: string) { text = chunk ?? '' } }
       await routes.get(path)!(req, res)
       return { status, error: (JSON.parse(text) as { error?: string }).error }
@@ -583,6 +754,24 @@ describe('webhook and OneBot v11 HTTP routes', () => {
     expect(await invoke('/api/automations/onebot', '/api/automations/onebot', body('x'.repeat(32)))).toEqual({ status: 413, error: 'invalid-body' })
     expect(await invoke('/api/automations/onebot', '/api/automations/onebot', body('[]'))).toEqual({ status: 400, error: 'invalid-json' })
     expect(await invoke('/api/automations/onebot', '/api/automations/onebot', body('{oops'))).toEqual({ status: 400, error: 'invalid-json' })
+  })
+
+  it('refuses every webhook call while no secret is configured, and a secret without a Space', async () => {
+    const routes = new Map<string, (req: unknown, res: unknown) => Promise<void>>()
+    const t = await boot()
+    t.ctx.provide('webServer' as never, {
+      register(route: { path: string; handler: (req: unknown, res: unknown) => Promise<void> }) {
+        routes.set(route.path, route.handler)
+        return () => { routes.delete(route.path) }
+      },
+    } as never)
+    await vi.waitFor(() => { expect(routes.has('/api/automations/onebot')).toBe(true) })
+    for (const path of ['/api/automations/webhooks', '/api/automations/onebot']) {
+      let status = 0
+      await routes.get(path)!({ method: 'POST', url: `${path}/x`, headers: {} }, { writeHead(code: number) { status = code }, end() {} })
+      expect(status).toBe(401)
+    }
+    await expect(boot({ config: { webhookSecret: 'old-style' }, prefix: 'old' })).rejects.toThrow(/webhookSecrets/)
   })
 
   it('supports Space-wide automation rules scoped to spaceId and rejects non-members', async () => {
@@ -622,5 +811,22 @@ describe('webhook and OneBot v11 HTTP routes', () => {
       actions: [{ kind: 'notify', to: ['stranger'], text: 'nope' }],
       enabled: true,
     }, { principal: 'stranger' })).rejects.toThrow(/no write access/i)
+  })
+})
+
+describe('scheduleTimeZone', () => {
+  const trigger = { kind: 'schedule', weekly: { days: [1], minute: 540 } } as const
+
+  it('stores the Host system zone when the config names none', async () => {
+    const h = await boot({ config: { scheduleTimeZone: '' } })
+    const rule = await h.automations.create(
+      { scopePage: h.database, authorizer: 'owner', name: 'Daily', trigger, actions: [{ kind: 'notify', to: ['owner'], text: 'x' }] },
+      { principal: 'owner' },
+    )
+    expect(rule.trigger).toHaveProperty('timeZone', Intl.DateTimeFormat().resolvedOptions().timeZone)
+  })
+
+  it('fails to load for a zone the runtime does not know', async () => {
+    await expect(boot({ config: { scheduleTimeZone: 'Mars/Olympus' } })).rejects.toThrow('not a known IANA time zone')
   })
 })

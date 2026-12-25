@@ -9,6 +9,7 @@
  * and optional Backup / Tombstone-safe Restore / Export cards.
  */
 
+import { ErrorState, Button, Input, SkeletonRows, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type {
@@ -29,6 +30,8 @@ import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemoryEnginePanels}. */
 export interface MemoryEnginePanelsProps {
+  /** The panels are a whole settings page rather than a dialog body. */
+  readonly page?: boolean
   readonly t: KnowledgeTranslate
   readonly engine: MemoryEngineSettings
   readonly idPrefix: string
@@ -91,16 +94,59 @@ function parseSslMode(value: string): MemoryExplorerPostgresSslMode | '' {
   return ''
 }
 
-function EngineNotices({ t, engine }: Pick<MemoryEnginePanelsProps, 't' | 'engine'>): ReactElement {
+function EngineNotices({ t, engine, page = false }: Pick<MemoryEnginePanelsProps, 't' | 'engine' | 'page'>): ReactElement {
+  if (engine.loadError !== null && engine.status === null) {
+    return (
+      <ErrorState
+        compact={!page}
+        title={t('memory.settings.loadErrorTitle')}
+        desc={engine.loadError}
+        retryLabel={t('retry')}
+        onRetry={engine.refresh}
+      />
+    )
+  }
   return (
     <>
       {engine.loadError !== null ? (
         <div className={css.inlineNotice} role="alert">
           <span>{engine.loadError}</span>
-          <button type="button" className={css.actionBtn} onClick={engine.refresh}>{t('retry')}</button>
+          <Button size="sm" variant="secondary" onClick={engine.refresh}>{t('retry')}</Button>
         </div>
-      ) : engine.status === null ? <p role="status">{t('memory.loading')}</p> : null}
+      ) : engine.status === null ? <SkeletonRows label={t('memory.loading')} /> : null}
     </>
+  )
+}
+
+/** Recorded model use; a figure of zero is left out, and no use at all reads as one sentence. */
+function UsagePanel({ t, usage }: {
+  readonly t: KnowledgeTranslate
+  readonly usage: NonNullable<MemoryExplorerEngineStatus['tokenUsage']>
+}): ReactElement {
+  const tokens = usage.totalPromptTokens + usage.totalCompletionTokens
+  const callsKey = usage.totalCalls === 1 ? 'memory.settings.usageCallsOne' : 'memory.settings.usageCallsCount'
+  const rows: (readonly [KnowledgeKey, string])[] = []
+  if (usage.totalCalls > 0) rows.push(['memory.settings.usageCalls', t(callsKey, { count: usage.totalCalls.toLocaleString() })])
+  if (tokens > 0) rows.push(['memory.settings.usageTokens', t('memory.settings.usageTokensCount', { count: tokens.toLocaleString() })])
+  if (usage.estimatedCostUsd > 0) {
+    const cents = usage.estimatedCostUsd.toFixed(2)
+    const amount = cents === '0.00' ? '<0.01' : cents
+    rows.push(['memory.settings.usageCost', t('memory.settings.costUsd', { amount })])
+  }
+  return (
+    <div className={css.inspSection} data-settings-section="token-usage">
+      <span className={css.filterLabel}>{t('memory.settings.usageHeading')}</span>
+      {rows.length === 0 ? <p className={css.inspSub}>{t('memory.settings.usageNone')}</p> : (
+        <dl className={css.propList}>
+          {rows.map(([label, value]) => (
+            <div key={label} className={css.propRow}>
+              <dt className={css.propKey}>{t(label)}</dt>
+              <dd className={css.propVal}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
   )
 }
 
@@ -113,7 +159,7 @@ export function MemoryEnginePanels(props: MemoryEnginePanelsProps): ReactElement
   const { engine, t } = props
   return (
     <>
-      <EngineNotices t={t} engine={engine} />
+      <EngineNotices t={t} engine={engine} page={props.page === true} />
       {engine.status !== null && <EngineControls {...props} status={engine.status} />}
     </>
   )
@@ -206,15 +252,12 @@ function EngineControls({
           : t('memory.settings.localState.ready')
 
   const { llm } = status
-  const modelOptions = useMemo(() => {
+  const modelRoutes = useMemo(() => {
     const routes = new Map<string, string>()
     for (const option of llm.availableModels) {
       routes.set(`${option.provider}/${option.model}`, `${option.provider} / ${option.label ?? option.model}`)
     }
-    return {
-      routes,
-      options: Array.from(routes, ([route, label]) => <option key={route} value={route}>{label}</option>),
-    }
+    return routes
   }, [llm.availableModels])
   const first = llm.availableModels[0]
   const useFirst = llm.configured && (llm.defaultProvider === undefined || llm.defaultModel === undefined) && first !== undefined
@@ -237,25 +280,15 @@ function EngineControls({
           </span>
         </div>
         {!status.llm.configured && (
-          <div className={css.llmNoticeBanner} role="alert" data-llm-not-configured="">
-            <span className={css.storageOptionTitle}>{t('memory.settings.llmNotConfiguredBanner')}</span>
-            <p className={css.inspSub}>{t('memory.settings.llmNotConfiguredDesc')}</p>
-            {onOpenOrsusModelSettings !== undefined && (
-              <div className={css.actionRow}>
-                <button
-                  type="button"
-                  className={`${css.actionBtn} ${css.actionBtnAccent}`}
-                  onClick={onOpenOrsusModelSettings}
-                >
-                  {t('memory.settings.openOrsusModels')}
-                </button>
-              </div>
-            )}
-          </div>
+          <ModelNotConfiguredBanner
+            t={t}
+            notice={t('memory.settings.llmNotConfiguredDesc')}
+            marker={{ 'data-llm-not-configured': '' }}
+            onOpenOrsusModelSettings={onOpenOrsusModelSettings}
+          />
         )}
         {actionError?.action === 'settings' && <p className={css.inlineNotice} role="alert">{actionError.message}</p>}
         <p className={css.inspSub}>{t('memory.settings.llmNoKeysNote')}</p>
-        <p className={css.inspSub}>{t('memory.settings.runtimeScope')}</p>
         <dl className={css.propList}>
           <div className={css.propRow}>
             <dt className={css.propKey}>{t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmDefaultLabel')}</dt>
@@ -264,71 +297,45 @@ function EngineControls({
         </dl>
         {status.llm.configured && onOpenOrsusModelSettings !== undefined && (
           <div className={css.actionRow}>
-            <button
-              type="button"
-              className={css.actionBtn}
+            <Button size="sm" variant="secondary"
               onClick={onOpenOrsusModelSettings}
             >
               {t('memory.settings.openOrsusModels')}
-            </button>
+            </Button>
           </div>
         )}
-        {(modelOptions.routes.size > 0 || Object.keys(llm.roleOverrides).length > 0) && (
+        {(modelRoutes.size > 0 || Object.keys(llm.roleOverrides).length > 0) && (
           <div className={css.formRow2}>
             {LLM_ROLE_ITEMS.map(({ key, labelKey }) => {
               const currentValue = llm.roleOverrides[key] ?? ''
               return (
                 <div key={key} className={css.formField}>
-                  <label className={css.filterLabel} htmlFor={`${idPrefix}-llm-role-${key}`}>
-                    {t(labelKey)}
-                  </label>
-                  <select
-                    id={`${idPrefix}-llm-role-${key}`}
-                    className={css.nativeSelect}
-                    disabled={busy}
+                  <span className={css.filterLabel}>{t(labelKey)}</span>
+                  <kit.SelectMenu
+                    size="sm"
+                    triggerWidth="full"
+                    ariaLabel={t(labelKey)}
                     value={currentValue}
-                    onChange={(e) => { void handleRoleOverrideChange(key, e.target.value) }}
-                  >
-                    <option value="">
-                      {key === 'judge' && llm.roleOverrides.resolver !== undefined
-                        ? t('memory.settings.llmUseResolver', { model: llm.roleOverrides.resolver })
-                        : t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmUseDefault')}
-                    </option>
-                    {currentValue && !modelOptions.routes.has(currentValue) && (
-                      <option value={currentValue}>{t('memory.settings.llmOutsideCatalog', { model: currentValue })}</option>
-                    )}
-                    {modelOptions.options}
-                  </select>
+                    options={[
+                      {
+                        id: '',
+                        label: key === 'judge' && llm.roleOverrides.resolver !== undefined
+                          ? t('memory.settings.llmUseResolver', { model: llm.roleOverrides.resolver })
+                          : t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmUseDefault'),
+                      },
+                      ...(currentValue && !modelRoutes.has(currentValue)
+                        ? [{ id: currentValue, label: t('memory.settings.llmOutsideCatalog', { model: currentValue }) }]
+                        : []),
+                      ...Array.from(modelRoutes, ([id, label]) => ({ id, label })),
+                    ].map(option => ({ ...option, disabled: busy }))}
+                    onChange={(value) => { void handleRoleOverrideChange(key, value) }}
+                  />
                 </div>
               )
             })}
           </div>
         )}
-        {status.tokenUsage !== undefined && (
-          <div className={css.inspSection} data-settings-section="token-usage">
-            <span className={css.filterLabel}>{t('memory.settings.usageHeading')}</span>
-            <dl className={css.propList}>
-              <div className={css.propRow}>
-                <dt className={css.propKey}>{t('memory.settings.usageCalls')}</dt>
-                <dd className={`${css.propVal} ${css.propMono}`}>{status.tokenUsage.totalCalls}</dd>
-              </div>
-              <div className={css.propRow}>
-                <dt className={css.propKey}>{t('memory.settings.usageTokens')}</dt>
-                <dd className={`${css.propVal} ${css.propMono}`}>
-                  {(status.tokenUsage.totalPromptTokens + status.tokenUsage.totalCompletionTokens).toLocaleString()}
-                </dd>
-              </div>
-              <div className={css.propRow}>
-                <dt className={css.propKey}>{t('memory.settings.usageCost')}</dt>
-                <dd className={`${css.propVal} ${css.propMono}`}>
-                  {status.tokenUsage.estimatedCostUsd > 0
-                    ? `$${status.tokenUsage.estimatedCostUsd.toFixed(4)}`
-                    : t('memory.settings.usageCostUnavailable')}
-                </dd>
-              </div>
-            </dl>
-          </div>
-        )}
+        {status.tokenUsage !== undefined && <UsagePanel t={t} usage={status.tokenUsage} />}
       </section>
 
       {/* 2. Storage Engine Selector (Embedded SQLite Default vs External PostgreSQL pgvector + BM25) */}
@@ -336,6 +343,7 @@ function EngineControls({
         <div className={css.settingsCardHead}>
           <h3 className={css.settingsCardTitle}>{t('memory.settings.storageHeading')}</h3>
         </div>
+        {status.storageChoiceKept === false && <p className={css.inspSub}>{t('memory.settings.runtimeScope')}</p>}
 
         <label
           className={css.storageOption}
@@ -383,11 +391,11 @@ function EngineControls({
             <label className={css.filterLabel} htmlFor={`${idPrefix}-pg-url`}>
               {t('memory.settings.storagePostgresUrl')}
             </label>
-            <input
+            <Input
               id={`${idPrefix}-pg-url`}
               type="password"
               autoComplete="off"
-              className={css.inspEditInput}
+              className={css.fieldFull as string}
               value={pgUrlDraft}
               placeholder={t('memory.settings.storagePostgresPlaceholder')}
               disabled={pending === 'storage'}
@@ -395,33 +403,30 @@ function EngineControls({
             />
             <div className={css.formRow2}>
               <div className={css.formField}>
-                <label className={css.filterLabel} htmlFor={`${idPrefix}-pg-ssl`}>
-                  {t('memory.settings.storagePostgresSsl')}
-                </label>
-                <select
-                  id={`${idPrefix}-pg-ssl`}
-                  className={css.nativeSelect}
+                <span className={css.filterLabel}>{t('memory.settings.storagePostgresSsl')}</span>
+                <kit.SelectMenu
+                  size="sm"
+                  triggerWidth="full"
+                  ariaLabel={t('memory.settings.storagePostgresSsl')}
                   value={pgSslDraft}
-                  disabled={pending === 'storage'}
-                  onChange={(e) => { clearProbe(); setSslOverride(parseSslMode(e.target.value)) }}
-                >
-                  <option value="">{t('memory.settings.sslMode.fromUrl')}</option>
-                  {SSL_MODE_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{t(opt.key)}</option>
-                  ))}
-                </select>
+                  options={[
+                    { id: '', label: t('memory.settings.sslMode.fromUrl') },
+                    ...SSL_MODE_OPTIONS.map(opt => ({ id: opt.value, label: t(opt.key) })),
+                  ].map(option => ({ ...option, disabled: pending === 'storage' }))}
+                  onChange={(value) => { clearProbe(); setSslOverride(parseSslMode(value)) }}
+                />
               </div>
               <div className={css.formField}>
                 <label className={css.filterLabel} htmlFor={`${idPrefix}-pg-pool`}>
                   {t('memory.settings.storagePostgresPool')}
                 </label>
-                <input
+                <Input
                   id={`${idPrefix}-pg-pool`}
                   type="number"
                   min={1}
                   max={128}
                   placeholder="20"
-                  className={css.inspEditInput}
+                  className={css.fieldFull as string}
                   value={pgPoolDraft}
                   aria-invalid={invalidPool}
                   disabled={pending === 'storage'}
@@ -446,36 +451,30 @@ function EngineControls({
               </div>
             )}
             <div className={css.actionRow}>
-              <button
-                type="button"
-                className={css.actionBtn}
+              <Button size="sm" variant="secondary"
                 disabled={busy || !url || invalidPool}
                 onClick={() => { void handleTestPg() }}
               >
                 {testingPg ? t('memory.settings.testingConnection') : t('memory.settings.testConnection')}
-              </button>
-              <button
-                type="button"
-                className={`${css.actionBtn} ${css.actionBtnAccent}`}
+              </Button>
+              <Button size="sm" variant="primary"
                 disabled={busy || invalidPool || needsUrl}
                 onClick={() => { void handleSaveStorage() }}
               >
                 {t('memory.settings.saveStorage')}
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         {storageDraft === 'embedded' && status.storageMode !== 'embedded' && (
           <div className={css.actionRow}>
-            <button
-              type="button"
-              className={`${css.actionBtn} ${css.actionBtnAccent}`}
+            <Button size="sm" variant="primary"
               disabled={busy}
               onClick={() => { void handleSaveStorage() }}
             >
               {t('memory.settings.saveStorage')}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -579,43 +578,35 @@ function EngineControls({
                     </span>
                     <div className={css.actionRow}>
                       {!entry.installed && !downloading && (
-                        <button
-                          type="button"
-                          className={css.actionBtn}
+                        <Button size="sm" variant="secondary"
                           disabled={busy || !entry.eligible}
                           onClick={() => { handleLocalModelAction('download', tierId) }}
                         >
                           {isEco ? t('memory.settings.downloadTierEco') : t('memory.settings.downloadTierBalanced')}
-                        </button>
+                        </Button>
                       )}
                       {entry.installed && !downloading && (
                         <>
                           {!active && (
-                            <button
-                              type="button"
-                              className={css.actionBtn}
+                            <Button size="sm" variant="secondary"
                               disabled={busy || !entry.eligible}
                               onClick={() => { handleLocalModelAction('download', tierId) }}
                             >
                               {t('memory.settings.activateTier')}
-                            </button>
+                            </Button>
                           )}
-                          <button
-                            type="button"
-                            className={css.actionBtn}
+                          <Button size="sm" variant="secondary"
                             disabled={busy}
                             onClick={() => { handleLocalModelAction('verify', tierId) }}
                           >
                             {t('memory.settings.verifyPack')}
-                          </button>
-                          <button
-                            type="button"
-                            className={`${css.actionBtn} ${css.actionBtnDanger}`}
+                          </Button>
+                          <Button size="sm" variant="danger"
                             disabled={busy}
                             onClick={() => { handleLocalModelAction('remove-pack', tierId) }}
                           >
                             {t('memory.settings.removePack')}
-                          </button>
+                          </Button>
                         </>
                       )}
                     </div>
@@ -630,14 +621,12 @@ function EngineControls({
             <div className={css.settingsCardHead}>
               <span className={css.filterLabel}>{t('memory.settings.reindexHeading')}</span>
               {reindex.phase === 'running' && (
-                <button
-                  type="button"
-                  className={css.actionBtn}
+                <Button size="sm" variant="secondary"
                   disabled={busy}
                   onClick={() => { handleLocalModelAction('cancel-reindex') }}
                 >
                   {t('memory.settings.cancelReindex')}
-                </button>
+                </Button>
               )}
             </div>
             {reindex.phase === 'running' && (
@@ -651,8 +640,8 @@ function EngineControls({
                 <span className={css.inspSub}>
                   {t('memory.settings.reindexRunning', {
                     pct: Math.round(reindex.percent),
-                    processed: reindex.processedItems,
-                    total: reindex.totalItems,
+                    processed: reindex.processedItems.toLocaleString(),
+                    total: reindex.totalItems.toLocaleString(),
                   })}
                 </span>
               </>
@@ -717,45 +706,37 @@ function EngineControls({
 
         <div className={css.actionRow}>
           {downloading ? (
-            <button
-              type="button"
-              className={css.actionBtn}
+            <Button size="sm" variant="secondary"
               disabled={pending !== null && pending !== 'download'}
               onClick={() => { handleLocalModelAction('cancel') }}
             >
               {t('memory.settings.cancelDownload')}
-            </button>
+            </Button>
           ) : (
             <>
               {!(status.localModel.tiers !== undefined && status.localModel.tiers.some(entry => entry.tier !== 'tier0_zero_download'))
                 && (status.localModel.tier === 'tier0_bm25' || status.localModel.state === 'not_downloaded' || status.localModel.state === 'error') && (
-                <button
-                  type="button"
-                  className={css.actionBtn}
+                <Button size="sm" variant="secondary"
                   disabled={busy}
                   onClick={() => { handleLocalModelAction('download') }}
                 >
                   {t('memory.settings.downloadPack')}
-                </button>
+                </Button>
               )}
               {status.localModel.tier === 'tier1_local_pack' && status.localModel.state === 'ready' && (
                 <>
-                  <button
-                    type="button"
-                    className={css.actionBtn}
+                  <Button size="sm" variant="secondary"
                     disabled={busy}
                     onClick={() => { handleLocalModelAction('unload') }}
                   >
                     {t('memory.settings.unloadPack')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${css.actionBtn} ${css.actionBtnDanger}`}
+                  </Button>
+                  <Button size="sm" variant="danger"
                     disabled={busy}
                     onClick={() => { handleLocalModelAction('clear-cache') }}
                   >
                     {t('memory.settings.clearPackCache')}
-                  </button>
+                  </Button>
                 </>
               )}
             </>
@@ -774,14 +755,12 @@ function EngineControls({
             >
               {t(DOCTOR_STATUS_KEYS[status.doctor.status])}
             </span>
-            <button
-              type="button"
-              className={css.actionBtn}
+            <Button size="sm" variant="secondary"
               disabled={busy}
               onClick={() => { void engine.onRunEngineDoctor() }}
             >
               {pending === 'doctor' ? t('memory.settings.doctorRunning') : t('memory.settings.doctorRun')}
-            </button>
+            </Button>
           </div>
         </div>
         {(actionError?.action === 'doctor' || actionError?.action === 'repair') && (
@@ -799,6 +778,9 @@ function EngineControls({
               <div key={key} className={css.doctorCell} data-doctor-retain-flush={key === 'retainFlush' ? '' : undefined}>
                 <span className={css.filterLabel}>{t(label)}</span>
                 <span className={css.inspSub}>{t(DOCTOR_STATUS_KEYS[state])}</span>
+                {result.latencyMs !== undefined && (
+                  <span className={css.inspSub}>{t('memory.page.latencyMs', { ms: Math.round(result.latencyMs) })}</span>
+                )}
                 {state !== 'ready' && detail && <span className={css.inspSub}>{detail}</span>}
               </div>
             )
@@ -811,14 +793,12 @@ function EngineControls({
           return (
             <div className={css.actionRow} data-doctor-remediation={remediation}>
               <span className={css.inspSub}>{t(remediationKey)}</span>
-              <button
-                type="button"
-                className={`${css.actionBtn} ${css.actionBtnAccent}`}
+              <Button size="sm" variant="secondary"
                 disabled={busy}
                 onClick={() => { void engine.onRepairEngine(remediation) }}
               >
                 {pending === 'repair' ? t('memory.settings.doctorRepairing') : t('memory.settings.doctorRepair')}
-              </button>
+              </Button>
             </div>
           )
         })()}
@@ -833,18 +813,60 @@ function EngineControls({
               <h3 className={css.settingsCardTitle}>{t('memory.settings.exportHeading')}</h3>
             </div>
             <p className={css.inspSub}>{t('memory.settings.exportDesc')}</p>
-            <div className={css.actionRow}>
-              <button type="button" className={css.actionBtn} onClick={() => { onExport('json') }}>
-                {t('memory.toolbar.exportJson')}
-              </button>
-              <button type="button" className={css.actionBtn} onClick={() => { onExport('markdown') }}>
-                {t('memory.toolbar.exportMarkdown')}
-              </button>
-            </div>
+            <MemoryExportActions t={t} onExport={onExport} />
           </section>
         </>
       )}
     </>
+  )
+}
+
+/**
+ * Render the JSON and Markdown export buttons.
+ * @param props - translator and the export command.
+ * @returns the button row.
+ */
+export function MemoryExportActions({ t, onExport }: {
+  readonly t: KnowledgeTranslate
+  readonly onExport: (format: 'json' | 'markdown') => void
+}): ReactElement {
+  return (
+    <div className={css.actionRow}>
+      <Button size="sm" variant="secondary" onClick={() => { onExport('json') }}>
+        {t('memory.toolbar.exportJson')}
+      </Button>
+      <Button size="sm" variant="secondary" onClick={() => { onExport('markdown') }}>
+        {t('memory.toolbar.exportMarkdown')}
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Render the warning that no language model is configured, with the way to the model settings.
+ * @param props - translator, what the missing model disables, a test marker attribute and the settings command.
+ * @returns the warning banner.
+ */
+export function ModelNotConfiguredBanner({ t, notice, marker, onOpenOrsusModelSettings }: {
+  readonly t: KnowledgeTranslate
+  readonly notice: string
+  readonly marker: Readonly<Record<`data-${string}`, string>>
+  readonly onOpenOrsusModelSettings?: (() => void) | undefined
+}): ReactElement {
+  return (
+    <div className={css.llmNoticeBanner} role="alert" {...marker}>
+      <span className={css.storageOptionTitle}>{t('memory.settings.llmNotConfiguredBanner')}</span>
+      <p className={css.inspSub}>{notice}</p>
+      {onOpenOrsusModelSettings !== undefined && (
+        <div className={css.actionRow}>
+          <Button size="sm" variant="secondary"
+            onClick={onOpenOrsusModelSettings}
+          >
+            {t('memory.settings.openOrsusModels')}
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -888,33 +910,31 @@ export function MemoryBackupPanel({
         <>
           <p className={css.inspSub}>{t('memory.settings.backupDesc')}</p>
           <div className={css.actionRow}>
-            <button type="button" className={css.actionBtn} disabled={busy} onClick={() => { void handleBackup() }}>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void handleBackup() }}>
               {engine.pending === 'backup' ? t('memory.settings.creatingBackup') : t('memory.settings.createBackup')}
-            </button>
+            </Button>
           </div>
           {lastBackup !== null && <p className={`${css.inspSub} ${css.propMono}`} role="status">{lastBackup.backupPath}</p>}
           <div className={css.inlineForm}>
             <label className={css.filterLabel} htmlFor={`${idPrefix}-restore-path`}>
               {t('memory.settings.restorePathLabel')}
             </label>
-            <input
+            <Input
               id={`${idPrefix}-restore-path`}
               type="text"
-              className={css.inspEditInput}
+              className={css.fieldFull as string}
               value={restorePathDraft}
               disabled={busy}
               placeholder={t('memory.settings.restorePathPlaceholder')}
               onChange={(e) => { setLastRestore(null); setRestorePathDraft(e.target.value) }}
             />
             <div className={css.actionRow}>
-              <button
-                type="button"
-                className={css.actionBtn}
+              <Button size="sm" variant="secondary"
                 disabled={busy || restorePathDraft.trim().length === 0}
                 onClick={() => { void handleRestore() }}
               >
                 {engine.pending === 'restore' ? t('memory.settings.restoringAction') : t('memory.settings.restoreAction')}
-              </button>
+              </Button>
             </div>
             {lastRestore !== null && (
               <p className={css.inspSub} role="status">

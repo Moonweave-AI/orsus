@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/orsus-api-remotes/client'
 import remote from '@moonweaveai/orsus-experimental-client-ui-knowledge/remote'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { IconDatabaseOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { conceptIcons, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PaletteModeView } from '@moonweaveai/orsus-experimental-client-ui-command-palette/client'
 import { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import { registerKnowledgeEntityAdapters, type KnowledgeEntityDestination } from './entity-adapters.tsx'
@@ -19,6 +19,7 @@ import {
   type MemoryFocusPayload,
 } from './MemoryExplorer.tsx'
 import { MemorySettingsSection } from './memory/components/MemorySettingsSection.tsx'
+import { parseMemoryRoute, type MemoryRoute } from './memory/page/data.ts'
 import { createEngineReads, EngineReadsContext } from './memory/state/engine-reads.ts'
 import type { KnowledgePort } from './port.ts'
 import { QuestionMode, type KnowledgeTranslate } from './QuestionMode.tsx'
@@ -33,14 +34,11 @@ export {
 } from './MemoryExplorer.tsx'
 export type {
   MemoryExplorerProps,
-  MemoryExplorerView,
   MemoryFocusPayload,
   MemoryScopeFilter,
 } from './MemoryExplorer.tsx'
 export { MemorySettingsSection } from './memory/components/MemorySettingsSection.tsx'
 export type { MemorySettingsSectionProps } from './memory/components/MemorySettingsSection.tsx'
-export { MemoryGraphView } from './MemoryGraphView.tsx'
-export type { MemoryGraphViewProps } from './MemoryGraphView.tsx'
 
 /** Main workspace panel identifier registered when the shell slot registry is present. */
 export const MEMORY_EXPLORER_PANEL_ID = 'memory-explorer' as const
@@ -74,6 +72,20 @@ interface OptionalMainSlots {
     },
     component: ComponentType<{ readonly size?: number | undefined }>,
   ) => () => void
+}
+
+interface OptionalBreadcrumbs {
+  readonly register: (
+    panelId: string,
+    source: {
+      getSnapshot: () => readonly { readonly id: string; readonly label: string }[]
+      subscribe: (listener: () => void) => () => void
+    },
+  ) => () => void
+}
+
+function isBreadcrumbs(value: unknown): value is OptionalBreadcrumbs {
+  return typeof value === 'object' && value !== null && 'register' in value && typeof value.register === 'function'
 }
 
 interface OptionalSettingsNavigation {
@@ -343,16 +355,44 @@ export async function apply(ctx: Context): Promise<void> {
       }
     }, 'client-ui-knowledge: deep-link focus listener')
 
-    const PanelView = (): ReactElement => withReads(createElement(AuthorizedMemoryExplorer, {
-      access,
-      port: knowledgePage,
-      t,
-      focusStore,
-      onOpenSession: openEpisodeSession,
-      onOpenOrsusModelSettings: () => {
-        readOptionalSettingsNavigation(panelScope)?.openSection?.('models')
-      },
-    }))
+    // The shell's top bar names the page from this one-crumb path.
+    panelScope.inject(['breadcrumbs', 'locale'], (pathScope) => {
+      const breadcrumbs = kit.optionalService(pathScope, 'breadcrumbs')
+      if (!isBreadcrumbs(breadcrumbs)) return
+      const derive = (): readonly { readonly id: string; readonly label: string }[] =>
+        [{ id: MEMORY_EXPLORER_PANEL_ID, label: t('entity.memory') }]
+      let current = derive()
+      const listeners = new Set<() => void>()
+      pathScope.effect(() => {
+        const stop = pathScope.locale.subscribe(() => {
+          current = derive()
+          for (const listener of listeners) listener()
+        })
+        const withdraw = breadcrumbs.register(MEMORY_EXPLORER_PANEL_ID, {
+          getSnapshot: () => current,
+          subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+        })
+        return () => { stop(); withdraw() }
+      }, 'client-ui-knowledge: memory page path')
+    })
+
+    const PanelView = (): ReactElement => {
+      // `#/memory/<view>` names the tab; `#/memory` is Summary.
+      const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
+      return withReads(createElement(AuthorizedMemoryExplorer, {
+        access,
+        port: knowledgePage,
+        t,
+        panel: {
+          focusStore,
+          route: parseMemoryRoute(hash),
+        },
+        onOpenSession: openEpisodeSession,
+        onOpenOrsusModelSettings: () => {
+          readOptionalSettingsNavigation(panelScope)?.openSection?.('models')
+        },
+      }))
+    }
     const SettingsMemoryView = (): ReactElement => withReads(createElement(AuthorizedMemorySettingsSection, {
       access,
       port: knowledgePage,
@@ -376,7 +416,7 @@ export async function apply(ctx: Context): Promise<void> {
       order: 50,
       locale: NS,
       label: () => t('entity.memory'),
-    }, ({ size }) => createElement(IconDatabaseOutlineRegular, { size: size ?? 16 })))
+    }, ({ size }) => createElement(conceptIcons.memory, { size: size ?? 16 })))
     slots.inject('settings.section', () => registerSlot({
       name: 'settings.section',
       id: MEMORY_SETTINGS_SECTION_ID,
@@ -388,27 +428,40 @@ export async function apply(ctx: Context): Promise<void> {
   })
 }
 
+const subscribeHash = (listener: () => void): (() => void) => {
+  window.addEventListener('hashchange', listener)
+  return () => { window.removeEventListener('hashchange', listener) }
+}
+
 interface FocusPayloadStore {
   readonly getSnapshot: () => MemoryFocusPayload | null
   readonly subscribe: (listener: () => void) => () => void
 }
 
-function AuthorizedMemoryExplorer({ access, port, t, initialSearch, focusStore, onOpenSession, onOpenOrsusModelSettings, onClose }: {
+/** What only the main panel supplies: its page route, its deep-link focus, and its navigation. */
+interface MemoryPanelNavigation {
+  readonly focusStore: FocusPayloadStore
+  readonly route: MemoryRoute | null
+}
+
+function AuthorizedMemoryExplorer({ access, port, t, initialSearch, panel, onOpenSession, onOpenOrsusModelSettings, onClose }: {
   readonly access: Context['uiSpaceMemberAccess']
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
   readonly initialSearch?: string | undefined
-  readonly focusStore?: FocusPayloadStore | undefined
-  readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
-  readonly onOpenOrsusModelSettings?: (() => void) | undefined
+  readonly panel?: MemoryPanelNavigation | undefined
+  readonly onOpenSession: (sessionId: string, seq: number, signal: AbortSignal) => Promise<void>
+  readonly onOpenOrsusModelSettings: () => void
   readonly onClose?: (() => void) | undefined
 }): ReactElement {
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
   const membership = useSyncExternalStore(subscribe, () => access.getSnapshot())
+  const focusStore = panel?.focusStore
   const subscribeFocus = useCallback((listener: () => void) => focusStore?.subscribe(listener) ?? (() => {}), [focusStore])
   const deepLinkFocus = useSyncExternalStore(subscribeFocus, () => focusStore?.getSnapshot() ?? null)
   const signal = membership.signal
   if (signal === undefined || signal.aborted) {
+    if (membership.pending === true) return createElement(kit.MemberPageWait)
     return createElement('p', { role: 'status' }, t('error.unauthenticated'))
   }
   return createElement(MemoryExplorer, {
@@ -419,8 +472,9 @@ function AuthorizedMemoryExplorer({ access, port, t, initialSearch, focusStore, 
     ...(initialSearch === undefined ? {} : { initialSearch }),
     ...(deepLinkFocus?.factId === undefined ? {} : { focusFactId: deepLinkFocus.factId }),
     ...(deepLinkFocus?.recalledFactIds === undefined ? {} : { recalledFactIds: deepLinkFocus.recalledFactIds }),
-    ...(onOpenSession === undefined ? {} : { onOpenSession }),
-    ...(onOpenOrsusModelSettings === undefined ? {} : { onOpenOrsusModelSettings }),
+    onOpenSession,
+    onOpenOrsusModelSettings,
+    ...(panel === undefined ? {} : { route: panel.route }),
     ...(onClose === undefined ? {} : { onClose }),
   })
 }
@@ -429,13 +483,14 @@ function AuthorizedMemorySettingsSection({ access, port, t, onOpenOrsusModelSett
   readonly access: Context['uiSpaceMemberAccess']
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
-  readonly onOpenOrsusModelSettings?: (() => void) | undefined
-  readonly onOpenWorkspace?: (() => void) | undefined
+  readonly onOpenOrsusModelSettings: () => void
+  readonly onOpenWorkspace: () => void
 }): ReactElement {
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
   const membership = useSyncExternalStore(subscribe, () => access.getSnapshot())
   const signal = membership.signal
   if (signal === undefined || signal.aborted) {
+    if (membership.pending === true) return createElement(kit.MemberPageWait)
     return createElement('p', { role: 'status' }, t('error.unauthenticated'))
   }
   return createElement(MemorySettingsSection, {
@@ -443,8 +498,8 @@ function AuthorizedMemorySettingsSection({ access, port, t, onOpenOrsusModelSett
     port,
     lease: signal,
     t,
-    ...(onOpenOrsusModelSettings === undefined ? {} : { onOpenOrsusModelSettings }),
-    ...(onOpenWorkspace === undefined ? {} : { onOpenWorkspace }),
+    onOpenOrsusModelSettings,
+    onOpenWorkspace,
   })
 }
 
@@ -457,6 +512,7 @@ function AuthorizedQuestionMode({ access, getThread, open, t, ...view }: Palette
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
   const membership = useSyncExternalStore(subscribe, () => access.getSnapshot())
   const thread = getThread()
+  if (membership.signal === undefined && membership.pending === true) return createElement(kit.MemberPageWait)
   if (thread === undefined || membership.signal?.aborted !== false) {
     return createElement('p', { role: 'status' }, t('error.unauthenticated'))
   }

@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Button, FileTypeIcon, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
-  IconNowrapFillRegular, IconWrapFillRegular, Menu, PathLabel, Tooltip,
+  EmptyState, Button, FileTypeIcon, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular,
+  IconInspectOutlineRegular, IconNowrapFillRegular, IconWrapFillRegular, Menu, PathLabel, SkeletonRows, Tooltip, ProgressTrack,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/orsus-client-ui-slots'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
@@ -55,8 +55,8 @@ function Counts({ file, t }: { file: WorkspaceChangedFile } & PropsLocale<typeof
   if (file.binary === true) return <span className={css.label}>{t('changes.binary')}</span>
   if (file.oversized === true) return <span className={css.label}>{t('changes.oversized')}</span>
   return <>
-    <span className={css.added}>{t('changes.added', { count: GROUPED.format(file.added) })}</span>
-    <span className={css.deleted}>{t('changes.deleted', { count: GROUPED.format(file.deleted) })}</span>
+    <span>{t('changes.added', { count: GROUPED.format(file.added) })}</span>
+    <span>{t('changes.deleted', { count: GROUPED.format(file.deleted) })}</span>
   </>
 }
 
@@ -107,16 +107,17 @@ function ReviewChecklist({ url, files, index, select, t }: {
     <div className={css.checklistHeader}>
       {marks !== undefined && <>
         <span role="status">{t('review.progress', { reviewed: String(marks.size), total: String(files.length) })}</span>
-        <progress className={css.progress} value={marks.size} max={files.length} aria-label={t('review.checklist')} />
+        <ProgressTrack className={css.progress} value={files.length === 0 ? 0 : marks.size / files.length} label={t('review.checklist')}
+          valueText={t('review.progress', { reviewed: String(marks.size), total: String(files.length) })} />
       </>}
-      {marks === undefined && !failed && <span role="status">{t('review.loading')}</span>}
+      {marks === undefined && !failed && <SkeletonRows rows={1} label={t('review.loading')} />}
       {failed && <>
         <span role="alert">{t('review.saveError')}</span>
-        <button type="button" className={css.reviewAction} onClick={() => { update() }}>{t('presented.retry')}</button>
+        <Button variant="secondary" size="xs" onClick={() => { update() }}>{t('presented.retry')}</Button>
       </>}
       {marks !== undefined && <div className={css.reviewActions}>
-        {marks.size > 0 && <button type="button" className={css.reviewAction} disabled={pending}
-          onClick={() => { update({ action: 'clear' }) }}>{t('review.clear')}</button>}
+        {marks.size > 0 && <Button size="xs" disabled={pending}
+          onClick={() => { update({ action: 'clear' }) }}>{t('review.clear')}</Button>}
         <Button size="sm" variant="primary" disabled={pending || marks.size === files.length}
           title={t('review.acceptHelp')} onClick={() => { update({ action: 'all' }) }}>{t('review.acceptAll')}</Button>
       </div>}
@@ -145,14 +146,15 @@ function ReviewChecklist({ url, files, index, select, t }: {
  * @returns the selected file's comparison behind the file selector, or the state that stands in for it.
  */
 export function ReviewTab({
-  useTabInfo, sessionId, useSessions, useStore, actions, useChangesSummary, useChangesDiff, usePresentedOpen, usePresentedHost,
+  useTabInfo, useSessions, useStore, actions, useChangesSummary, useChangesDiff, usePresentedOpen, usePresentedHost,
   loadChangesSummary, loadChangesDiff, reloadPresentedHost, openChanged, t, renderSlot,
 }: ReviewTabProps): ReactNode {
   const { tab } = useTabInfo()
   const { navigation, signal } = tab
   const coordinates = useMemo(() => parseChangesReviewAddress(tab.contentId), [tab.contentId])
   if (coordinates === undefined) throw new Error(`ui-deliverables: not a review address "${tab.contentId}"`)
-  const { seq } = coordinates
+  // The recorded Session: a side chat's review opens in the main Session's Sidebar.
+  const { sessionId, seq } = coordinates
   const cwd = useSessions(sessions => sessions.byId[sessionId]?.cwd)
   const summary = useChangesSummary(value => value[changesSummaryUrl(sessionId, seq)])
   const state = useStore(store => store.byTab[tab.id])
@@ -196,12 +198,12 @@ export function ReviewTab({
         {file === undefined
           ? <span className={css.selectorLabel}>{t('review.title', { turn: String(coordinates.turn) })}</span>
           : <Menu className={css.selector} open={menuOpen} autoFocus portal align="start" dense onClose={() => { setMenuOpen(false) }}
-            anchor={<button type="button" className={css.selectorButton} aria-haspopup="menu" aria-expanded={menuOpen}
+            anchor={<Button size="sm" className={css.selectorButton} aria-haspopup="menu" aria-expanded={menuOpen}
               aria-label={t('review.selectFile')} title={file.display} data-review-file={file.path}
               onClick={() => { setMenuOpen(value => !value) }}>
               <PathLabel path={file.display} />
               <IconChevronDownOutlineRegular size={12} />
-            </button>}
+            </Button>}
             items={files.map((entry, at) => ({ id: String(at), label: <span className={css.item}>
               <span className={css.itemPath}>{entry.display}</span>
               <span className={css.itemCounts}><Counts file={entry} t={t} /></span>
@@ -211,20 +213,17 @@ export function ReviewTab({
         {file !== undefined && <span className={css.counts}><Counts file={file} t={t} /></span>}
         <span className={css.tools}>
           <Tooltip label={t(split ? 'review.unified' : 'review.split')} side="bottom" delayMs={500}>
-            <button type="button" className={css.tool} aria-pressed={split} aria-label={t('review.splitAria')} data-review-tool="split"
-              onClick={() => { actions.toggledSplit(tab.id) }}>
-              <IconCompareSplitOutlineRegular className={css.compareIcon} />
-            </button>
+            <Button size="sm" className={css.tool} aria-pressed={split} aria-label={t('review.splitAria')} data-review-tool="split"
+              onClick={() => { actions.toggledSplit(tab.id) }} icon={<IconCompareSplitOutlineRegular className={css.compareIcon} />} />
           </Tooltip>
           <Tooltip label={t(wrap ? 'review.nowrap' : 'review.wrap')} side="bottom" delayMs={500}>
-            <button type="button" className={css.tool} aria-pressed={wrap} aria-label={t('review.wrapAria')} data-review-tool="wrap"
-              onClick={() => { actions.toggledWrap(tab.id) }}>
-              {wrap ? <IconNowrapFillRegular /> : <IconWrapFillRegular />}
-            </button>
+            <Button size="sm" className={css.tool} aria-pressed={wrap} aria-label={t('review.wrapAria')} data-review-tool="wrap"
+              onClick={() => { actions.toggledWrap(tab.id) }} icon={wrap ? <IconNowrapFillRegular /> : <IconWrapFillRegular />} />
           </Tooltip>
           {file !== undefined && <Tooltip label={t('review.openFile')} side="bottom" delayMs={500}>
-            <button type="button" className={css.tool} aria-label={t('review.openFileAria', { name: file.display })} data-review-tool="open-file"
-              onClick={() => { tab.actions.openResource(fileAddressFor(sessionId, cwd, file.path)) }}><IconInspectOutlineRegular /></button>
+            <Button size="sm" className={css.tool} aria-label={t('review.openFileAria', { name: file.display })} data-review-tool="open-file"
+              onClick={() => { tab.actions.openResource(fileAddressFor(sessionId, cwd, file.path)) }}
+              icon={<IconInspectOutlineRegular />} />
           </Tooltip>}
           {file !== undefined && renderSlot('deliverables.review.file.actions', {
             actionUrl: changedFileUrl(sessionId, seq, index), available: native,
@@ -233,8 +232,8 @@ export function ReviewTab({
           })}
         </span>
       </div>
-      {summaryState === 'loading' && <p className={diffCss.status} role="status">{t('diff.loading')}</p>}
-      {summaryState === 'missing' && <p className={diffCss.status}>{t('diff.missing')}</p>}
+      {summaryState === 'loading' && <SkeletonRows className={diffCss.loading ?? ''} label={t('diff.loading')} />}
+      {summaryState === 'missing' && <EmptyState compact illustration="missing" title={t('diff.missingTitle')} body={t('diff.missing')} />}
       {file !== undefined && <FileDiff state={diffState} split={split} wrap={wrap} t={t}
         retry={() => { void loadChangesDiff(sessionId, seq, index) }} />}
     </div>

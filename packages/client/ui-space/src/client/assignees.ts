@@ -2,6 +2,7 @@
 
 import type { AgentRecord } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceDirectoryAgent } from '@moonweaveai/orsus-space/types'
+import type { SpaceCommentAuthor } from './SpaceComments.tsx'
 import type { SpaceScreen } from './store.ts'
 
 type Snapshot = NonNullable<SpaceScreen['snapshot']>
@@ -62,4 +63,19 @@ export function recordAssignees(snapshot: Snapshot | null): {
     ],
     former: directory.filter(agent => agent.status !== 'active').map(choice),
   }
+}
+
+/**
+ * List the agents that can sign a comment, so a message by an agent carries its name. These entries only label
+ * messages; they add no mention choice.
+ * @param snapshot - current authorized Space snapshot.
+ * @param avatars - loaded avatar image addresses by blob id.
+ * @returns Space agents, listed directory agents, and the other directory agents the Host named as comment authors.
+ */
+export function commentAgentAuthors(snapshot: Snapshot, avatars: SpaceScreen['avatars']): SpaceCommentAuthor[] {
+  return [
+    ...snapshot.agents.map(agent => ({ id: agent.id, name: agent.name, avatar: agent.avatar,
+      src: agent.avatar.kind === 'image' ? avatars[agent.avatar.blobId] : undefined })),
+    ...[...snapshot.directoryAgents ?? [], ...snapshot.commentAuthors ?? []].map(({ id, name }) => ({ id, name })),
+  ]
 }

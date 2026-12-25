@@ -1,6 +1,6 @@
 - group "模型与推理等级":
   - menu "模型":
-    - group "Orsus":
-      - text: Orsus
+    - group "Messages API":
+      - text: Messages API
       - menuitemradio "Messages Flash" [checked]
       - menuitemradio "DeepSeek-V4-Pro"

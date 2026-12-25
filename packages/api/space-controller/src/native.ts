@@ -1,5 +1,5 @@
 import { nativeGraphCapabilities } from './native-graph.ts'
-/** Current work-set authority for semantic Orsus tools. @module dsh-api-space-controller/native */
+/** Current work-set authority for semantic Orsus tools. @module orsus-api-space-controller/native */
 import type { Context } from '@moonweaveai/cordis'
 import { ContentCapabilityError, createContentCapabilities, createNativeProjectExecution, createNativeWorkExecution } from '@moonweaveai/orsus-workspace-tools'
 import type { OrsusExecution, ContentCapabilityContext, NativeWorkContext } from '@moonweaveai/orsus-workspace-tools'

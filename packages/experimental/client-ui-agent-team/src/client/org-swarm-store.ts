@@ -1,18 +1,19 @@
 /** Unified browser store bridging live `workspaceStore` Org entities with per-session Swarm mode and Observatory scope. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type { WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import { sameSet } from '@moonweaveai/orsus-util-values'
 
 /** Window custom event dispatched by `Org.tsx` / `PersonPeek` to launch or inspect a Swarm for Org members. */
-export const LAUNCH_ORG_SWARM_EVENT = 'dsh:launch-org-swarm'
+export const LAUNCH_ORG_SWARM_EVENT = 'orsus:launch-org-swarm'
 
 /** Window custom event dispatched by Messages or other surfaces to focus a wave, group, or run in Swarm Observatory. */
-export const OPEN_SWARM_WAVE_EVENT = 'dsh:open-swarm-wave'
+export const OPEN_SWARM_WAVE_EVENT = 'orsus:open-swarm-wave'
 
 /** Payload carried by {@link LAUNCH_ORG_SWARM_EVENT}. */
 export interface LaunchOrgSwarmDetail {
@@ -32,43 +33,6 @@ export interface OpenSwarmWaveDetail {
   readonly groupId?: string
   /** Optional task or goal run identifier to focus. */
   readonly runId?: string
-}
-
-/** Monotonically numbered consume-once focus request bridging {@link OPEN_SWARM_WAVE_EVENT} into `SwarmWorkbench`. */
-export interface SwarmWaveFocusRequest extends OpenSwarmWaveDetail {
-  /** Monotonic request nonce consumed once so subsequent store updates never re-apply focus. */
-  readonly nonce: number
-}
-
-let nextWaveFocusNonce = 0
-
-/** Tracks `OPEN_SWARM_WAVE_EVENT` instances already bridged into {@link swarmWaveFocusStore} by `mount.ts`. */
-export const handledOpenSwarmWaveEvents = new WeakSet<Event>()
-
-/** Reactive consume-once focus target bridging {@link OPEN_SWARM_WAVE_EVENT} from `mount.ts` into `SwarmWorkbench`. */
-export const swarmWaveFocusStore: SnapshotStore<SwarmWaveFocusRequest | null> = createSnapshotStore<SwarmWaveFocusRequest | null>(null)
-
-/**
- * Publish a fresh consume-once wave focus request with a monotonic nonce.
- * @param detail - wave, group, or run identifiers to focus.
- * @returns the published {@link SwarmWaveFocusRequest}.
- */
-export function requestSwarmWaveFocus(detail: OpenSwarmWaveDetail): SwarmWaveFocusRequest {
-  nextWaveFocusNonce += 1
-  const request: SwarmWaveFocusRequest = { ...detail, nonce: nextWaveFocusNonce }
-  swarmWaveFocusStore.set(request)
-  return request
-}
-
-/**
- * Clear {@link swarmWaveFocusStore} once a matching focus request nonce has been applied.
- * @param nonce - monotonic nonce from the handled {@link SwarmWaveFocusRequest}.
- */
-export function consumeSwarmWaveFocus(nonce: number): void {
-  const current = swarmWaveFocusStore.getSnapshot()
-  if (current !== null && current.nonce === nonce) {
-    swarmWaveFocusStore.set(null)
-  }
 }
 
 /** One Inbox item an Org agent is currently waiting on. */
@@ -92,6 +56,10 @@ export interface OrgPersonRecord {
   readonly kind: 'human' | 'agent'
   readonly name: string
   readonly status: 'active' | 'invited' | 'retired'
+  /** The signed-in member of this window. */
+  readonly self?: boolean
+  /** Space membership role of a human; `guest` may only read. */
+  readonly spaceRole?: string
   readonly avatar?: string
   readonly title?: string
   readonly about?: string
@@ -111,6 +79,10 @@ export interface OrgTeamRecord {
   readonly purpose: string
   readonly owner?: string
   readonly parent?: string
+  /** True for the team designated by the Space's default-team record. */
+  readonly isDefault?: boolean
+  /** Client locale key projected for a default team with a provisioning name. */
+  readonly nameKey?: 'team.default'
 }
 
 /** Canonical `role` entity projected from `workspaceStore`. */
@@ -130,6 +102,8 @@ export interface OrgWorkSessionRecord {
   readonly agent?: string
   readonly agentId?: string
   readonly status?: string
+  /** Swarm Mode the Host stores for this Session. */
+  readonly swarmMode?: { readonly enabled: boolean; readonly selectedAgentIds?: readonly string[]; readonly teamId?: string }
 }
 
 /** One collaboration step inside a Messages group wave (either an agent or a human gate). */
@@ -224,6 +198,20 @@ export interface OrgGroupWaveRecord {
   readonly typingAgents?: readonly string[]
 }
 
+/** Result summary recorded when an agent run finishes. */
+export interface OrgRunResultRecord {
+  readonly endedAt: number
+  readonly summary?: string
+  readonly files?: readonly { readonly path: string; readonly added?: number; readonly deleted?: number }[]
+  readonly filesTotal?: number
+  readonly tests?: {
+    readonly passed: number
+    readonly failed: number
+    readonly skipped: number
+    readonly command?: string
+  }
+}
+
 /** Canonical `run` entity projected from `workspaceStore` for task and goal runs. */
 export interface OrgRunRecord {
   readonly id: string
@@ -236,6 +224,7 @@ export interface OrgRunRecord {
   readonly session?: string
   readonly startedAt?: number
   readonly endedAt?: number
+  readonly result?: OrgRunResultRecord
 }
 
 /** Canonical `goal` entity projected from `workspaceStore`. */
@@ -248,6 +237,81 @@ export interface OrgGoalRecord {
   readonly projects?: readonly string[]
 }
 
+/** Canonical `task` entity fields the cluster queue reads. */
+export interface OrgTaskRecord {
+  readonly id: string
+  readonly title: string
+  readonly status: string
+  readonly prio?: number
+  readonly assignee?: string | null
+  readonly project?: string
+  readonly due?: number | null
+  readonly desc?: string
+  readonly sessionId?: string
+  readonly blocked?: boolean
+  readonly blockedBy?: readonly string[]
+  readonly trashed?: boolean
+  readonly archived?: boolean
+  /** Hand-made place in the queue, lowest first. */
+  readonly queueRank?: number
+}
+
+/** Canonical `block` entity fields the cluster page reads: agent runs planned on the calendar. */
+export interface OrgPlannedBlockRecord {
+  readonly id: string
+  readonly title: string
+  readonly day: number
+  readonly from: number
+  readonly to: number
+  readonly who: string | null
+  readonly kind: string
+  readonly state?: string
+  readonly run?: string
+}
+
+/** Canonical `project` entity fields the cluster queue reads. */
+export interface OrgProjectRecord {
+  readonly id: string
+  readonly name?: string
+  readonly hue?: string
+  readonly status: string
+  readonly lead?: string | null
+  readonly description?: string
+}
+
+/** Canonical `inbox` entity fields projected from `workspaceStore` while the cluster page is visible. */
+export interface OrgInboxQuestionOption {
+  readonly label: string
+  readonly description?: string
+}
+
+/** One question inside an `inbox` entity. */
+export interface OrgInboxQuestion {
+  readonly id: string
+  readonly question: string
+  readonly header?: string
+  readonly detail?: string
+  readonly options?: readonly OrgInboxQuestionOption[]
+  readonly multiSelect?: boolean
+}
+
+/** Open or settled `inbox` entity read on the cluster page. */
+export interface OrgInboxRecord {
+  readonly id: string
+  readonly kind: 'approval' | 'question' | 'decision' | 'review' | 'mention' | 'failure' | 'info'
+  readonly agent?: string
+  readonly title: string
+  readonly consequence?: string
+  readonly body?: string
+  readonly status: 'open' | 'allowed' | 'denied' | 'resolved' | 'withdrawn'
+  readonly at?: number
+  readonly risk?: { readonly level: string; readonly note?: string }
+  readonly questions?: readonly OrgInboxQuestion[]
+  readonly task?: string
+  readonly project?: string
+  readonly toolCall?: { readonly toolName?: string; readonly sessionId?: string }
+}
+
 /** Live snapshot of the workspace's canonical Org and cross-surface entities. */
 export interface OrgSnapshot {
   readonly people: readonly OrgPersonRecord[]
@@ -257,6 +321,10 @@ export interface OrgSnapshot {
   readonly groups?: readonly OrgGroupWaveRecord[]
   readonly runs?: readonly OrgRunRecord[]
   readonly goals?: readonly OrgGoalRecord[]
+  readonly tasks?: readonly OrgTaskRecord[]
+  readonly blocks?: readonly OrgPlannedBlockRecord[]
+  readonly projects?: readonly OrgProjectRecord[]
+  readonly inbox?: readonly OrgInboxRecord[]
   readonly connected: boolean
 }
 
@@ -302,6 +370,8 @@ export const DEFAULT_SWARM_SESSION_MODE: SwarmSessionMode = Object.freeze({
 export interface SwarmSpaceScope {
   /** Active Space identifier, or null when Space isolation is inactive. */
   readonly activeSpaceId: string | null
+  /** Display name of the active Space, when the settings page publishes it. */
+  readonly name?: string | undefined
   /** Session IDs explicitly bound to the active Space. */
   readonly boundSessionIds: ReadonlySet<SessionId>
   /** Session IDs explicitly bound to other Spaces (strictly hidden). */
@@ -398,6 +468,10 @@ function orgSnapshotFingerprint(snapshot: OrgSnapshot): string {
     fingerprintValue(snapshot.groups ?? []),
     fingerprintValue(snapshot.runs ?? []),
     fingerprintValue(snapshot.goals ?? []),
+    fingerprintValue(snapshot.tasks ?? []),
+    fingerprintValue(snapshot.blocks ?? []),
+    fingerprintValue(snapshot.projects ?? []),
+    fingerprintValue(snapshot.inbox ?? []),
   ].join('|')
   snapshotFingerprintCache.set(snapshot, fp)
   return fp
@@ -422,6 +496,10 @@ export function sameOrgSnapshot(prev: OrgSnapshot, next: OrgSnapshot): boolean {
     && (prev.groups ?? []) === (next.groups ?? [])
     && (prev.runs ?? []) === (next.runs ?? [])
     && (prev.goals ?? []) === (next.goals ?? [])
+    && (prev.tasks ?? []) === (next.tasks ?? [])
+    && (prev.blocks ?? []) === (next.blocks ?? [])
+    && (prev.projects ?? []) === (next.projects ?? [])
+    && (prev.inbox ?? []) === (next.inbox ?? [])
   ) {
     return true
   }
@@ -454,6 +532,10 @@ function structuralOrgFingerprint(snapshot: OrgSnapshot): string {
     fingerprintValue(snapshot.workSessions),
     fingerprintValue(snapshot.runs ?? []),
     fingerprintValue(snapshot.goals ?? []),
+    fingerprintValue(snapshot.tasks),
+    fingerprintValue(snapshot.blocks),
+    fingerprintValue(snapshot.projects),
+    fingerprintValue(snapshot.inbox),
     groupStructureSignature(snapshot.groups),
   ].join('|')
   structuralFingerprintCache.set(snapshot, fp)
@@ -515,8 +597,42 @@ function snapshotFromWorkspaceState(state: WorkspaceState): OrgSnapshot {
     groups: rawGroups.map(stripVolatileGroup),
     runs: asArray(kinds['run']?.items) as readonly OrgRunRecord[],
     goals: asArray(kinds['goal']?.items) as readonly OrgGoalRecord[],
-    connected: true,
+    tasks: asArray(kinds['task']?.items) as readonly OrgTaskRecord[],
+    blocks: asArray(kinds['block']?.items) as readonly OrgPlannedBlockRecord[],
+    projects: asArray(kinds['project']?.items) as readonly OrgProjectRecord[],
+    inbox: asArray(kinds['inbox']?.items) as readonly OrgInboxRecord[],
+    connected: state.link !== 'closed' && state.link !== 'reconnecting',
   }
+}
+
+/**
+ * Supply localized organization team names to the Swarm view model.
+ * @param org - workspace snapshot.
+ * @param defaultTeamLabel - translated label for the Host's team display key.
+ * @returns the view snapshot, with localized names where the Host supplied a key.
+ */
+export function withLocalizedTeamNames(org: OrgSnapshot, defaultTeamLabel: string): OrgSnapshot {
+  if (!org.teams.some(team => team.nameKey !== undefined)) return org
+  return {
+    ...org,
+    teams: org.teams.map(team => team.nameKey === undefined ? team : { ...team, name: defaultTeamLabel }),
+  }
+}
+
+/** Options configuring eager vs visibility-gated kind loading in {@link createOrgSnapshotStore}. */
+export interface OrgSnapshotStoreOptions {
+  /** Defer loading page-only kinds (`run`, `task`, `inbox`, `group`, `goal`, `project`) until the cluster page is visible. */
+  readonly deferPageKinds?: boolean
+}
+
+const orgStoreFlushers = new WeakMap<SnapshotStore<OrgSnapshot>, () => void>()
+
+/**
+ * Flush any coalesced `workspaceStore` update into {@link store} synchronously.
+ * @param store - Org snapshot store created by {@link createOrgSnapshotStore}.
+ */
+export function flushOrgSnapshotStore(store: SnapshotStore<OrgSnapshot>): void {
+  orgStoreFlushers.get(store)?.()
 }
 
 /**
@@ -525,9 +641,13 @@ function snapshotFromWorkspaceState(state: WorkspaceState): OrgSnapshot {
  * Volatile streaming fields (`partialText`, `updatedAt`) are stripped before deep equality gating,
  * and non-structural live updates are coalesced to at most 1 Hz.
  * @param ctx - Client Cordis context.
+ * @param options - Optional loading behavior overrides.
  * @returns reactive {@link SnapshotStore} of live Org entities.
  */
-export function createOrgSnapshotStore(ctx: ClientContext): SnapshotStore<OrgSnapshot> {
+export function createOrgSnapshotStore(
+  ctx: ClientContext,
+  options?: OrgSnapshotStoreOptions,
+): SnapshotStore<OrgSnapshot> {
   const orgStore = createSnapshotStore<OrgSnapshot>(EMPTY_ORG_SNAPSHOT)
 
   ctx.inject(['workspaceStore' as never], (scope) => {
@@ -580,18 +700,24 @@ export function createOrgSnapshotStore(ctx: ClientContext): SnapshotStore<OrgSna
     }
 
     scope.effect(() => {
+      orgStoreFlushers.set(orgStore, () => { sync(true) })
       sync(true)
       if (typeof ws.load === 'function') {
         void ws.load('person').catch(() => undefined)
         void ws.load('team').catch(() => undefined)
         void ws.load('role').catch(() => undefined)
         void ws.load('session').catch(() => undefined)
-        void ws.load('group').catch(() => undefined)
-        void ws.load('run').catch(() => undefined)
-        void ws.load('goal').catch(() => undefined)
+        if (options?.deferPageKinds !== true) {
+          void ws.load('group').catch(() => undefined)
+          void ws.load('run').catch(() => undefined)
+          void ws.load('goal').catch(() => undefined)
+          void ws.load('task').catch(() => undefined)
+          void ws.load('project').catch(() => undefined)
+        }
       }
       const unsub = ws.subscribe(() => { sync(false) })
       return () => {
+        orgStoreFlushers.delete(orgStore)
         clearPendingTimer()
         unsub()
         orgStore.set(EMPTY_ORG_SNAPSHOT)
@@ -617,14 +743,6 @@ interface DuckUiWorkspaceWithScope {
   }
 }
 
-function sameStringSet<T extends string>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
-  if (left.size !== right.size) return false
-  for (const item of left) {
-    if (!right.has(item)) return false
-  }
-  return true
-}
-
 function sameStringArray(left: readonly string[], right: readonly string[]): boolean {
   if (left.length !== right.length) return false
   for (let i = 0; i < left.length; i += 1) {
@@ -636,8 +754,9 @@ function sameStringArray(left: readonly string[], right: readonly string[]): boo
 function sameSwarmSpaceScope(prev: SwarmSpaceScope, next: SwarmSpaceScope): boolean {
   if (prev === next) return true
   return prev.activeSpaceId === next.activeSpaceId
-    && sameStringSet(prev.boundSessionIds, next.boundSessionIds)
-    && sameStringSet(prev.foreignSessionIds, next.foreignSessionIds)
+    && prev.name === next.name
+    && sameSet(prev.boundSessionIds, next.boundSessionIds)
+    && sameSet(prev.foreignSessionIds, next.foreignSessionIds)
     && sameStringArray(prev.allowedWorkspacePaths, next.allowedWorkspacePaths)
     && sameStringArray(prev.foreignWorkspacePaths, next.foreignWorkspacePaths)
 }
@@ -671,7 +790,8 @@ export function createSwarmSpaceScopeStore(
     const membersSpaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
     const wsScope = readWorkspaceSpaceScope()
     const activeSpaceId = membersSpaceId ?? wsScope?.activeSpaceId ?? null
-    if (activeSpaceId === null && wsScope === undefined) return EMPTY_SWARM_SPACE_SCOPE
+    const name = (ctx as { get?: (name: string) => ObservableSnapshot<string | null> | undefined }).get?.('uiSpaceName')?.getSnapshot() ?? undefined
+    if (activeSpaceId === null && wsScope === undefined && name === undefined) return EMPTY_SWARM_SPACE_SCOPE
 
     const boundSessionIds = wsScope?.boundSessionIds ?? new Set<SessionId>()
     const foreignSessionIds = wsScope?.foreignSessionIds ?? new Set<SessionId>()
@@ -691,6 +811,7 @@ export function createSwarmSpaceScopeStore(
     }
     return {
       activeSpaceId,
+      ...name === undefined ? {} : { name },
       boundSessionIds,
       foreignSessionIds,
       allowedWorkspacePaths,
@@ -701,14 +822,15 @@ export function createSwarmSpaceScopeStore(
   const sync = (): void => {
     const next = compute()
     const prevSpaceId = lastSpaceId
-    if (next.activeSpaceId !== prevSpaceId) {
+    const spaceChanged = next.activeSpaceId !== prevSpaceId
+    if (spaceChanged) {
       lastSpaceId = next.activeSpaceId
-      if (prevSpaceId !== null) {
-        onSpaceSwitch?.(next.activeSpaceId, prevSpaceId)
-      }
     }
     if (!sameSwarmSpaceScope(scopeStore.getSnapshot(), next)) {
       scopeStore.set(next)
+    }
+    if (spaceChanged && prevSpaceId !== null) {
+      onSpaceSwitch?.(next.activeSpaceId, prevSpaceId)
     }
   }
 
@@ -731,6 +853,15 @@ export function createSwarmSpaceScopeStore(
       sync()
       return scope.uiSpaceMemberAccess.subscribe(sync)
     }, 'client-ui-agent-team: uiSpaceMemberAccess bridge')
+  })
+
+  ctx.inject(['uiSpaceName' as never], (scope) => {
+    const name = (scope as { get?: (name: string) => ObservableSnapshot<string | null> | undefined }).get?.('uiSpaceName')
+    if (typeof name?.subscribe !== 'function') return
+    scope.effect(() => {
+      sync()
+      return name.subscribe(sync)
+    }, 'client-ui-agent-team: space name bridge')
   })
 
   ctx.inject(['workspaces' as never], (scope) => {
@@ -756,7 +887,12 @@ export interface SwarmModeRegistry {
   get(sessionId: SessionId): SwarmSessionMode
   /** Enable or disable Swarm Mode for a session. */
   setEnabled(sessionId: SessionId, enabled: boolean): void
-  /** Set selected Org agent ids (empty = Auto Org Crew) and optional team id. */
+  /**
+   * Take over the mode the Host stores for a Session, unless this window already has one.
+   * @returns whether the stored mode was taken.
+   */
+  adopt(sessionId: SessionId, stored: NonNullable<OrgWorkSessionRecord['swarmMode']>): boolean
+  /** Set selected Org agent ids (empty = Auto Org Crew); without a team id the crew is not limited to a team. */
   setCrew(sessionId: SessionId, agentIds: readonly string[], teamId?: string): void
   /** Toggle one Org agent id in or out of the session's selected crew. */
   toggleAgent(sessionId: SessionId, agentId: string): void
@@ -790,8 +926,18 @@ export function createSwarmModeRegistry(): SwarmModeRegistry {
       if (enabled) activeBlankSession = sessionId
       else if (activeBlankSession === sessionId) activeBlankSession = null
     },
+    adopt(sessionId, stored) {
+      if (!stored.enabled || store.getSnapshot()[sessionId] !== undefined) return false
+      update(sessionId, {
+        ...DEFAULT_SWARM_SESSION_MODE,
+        enabled: true,
+        selectedAgentIds: [...stored.selectedAgentIds ?? []],
+        ...stored.teamId === undefined ? {} : { teamId: stored.teamId },
+      })
+      return true
+    },
     setCrew(sessionId, agentIds, teamId) {
-      const current = get(sessionId)
+      const { teamId: _replaced, ...current } = get(sessionId)
       update(sessionId, {
         ...current,
         enabled: true,

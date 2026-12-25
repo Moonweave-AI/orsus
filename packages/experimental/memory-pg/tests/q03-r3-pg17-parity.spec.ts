@@ -23,6 +23,7 @@ import {
   createIsolatedTestDatabase,
   createTestTenant,
   getTestPgConfig,
+  initializeTestDatabase,
   makeUnitBasisVector,
   waitUntil,
 } from './helpers/pg-test-env.ts'
@@ -48,10 +49,7 @@ describe('Q03 r3 PG17 parity, migration 038, locking, and restore replay', () =>
     await execFileAsync('docker', ['exec', isolated.container, 'createdb', '-U', 'postgres', dbName])
     const upEngine = createPgMemoryEngine(getTestPgConfig({ database: dbName }))
     try {
-      await execFileAsync('docker', [
-        'exec', isolated.container, 'psql', '-U', 'postgres', '-d', dbName,
-        '-v', 'ON_ERROR_STOP=1', '-f', '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql',
-      ])
+      await initializeTestDatabase(isolated.container, dbName)
       // Apply 001..037 only.
       await upEngine.conn.withMigratorClient(async (client) => {
         await client.query(`

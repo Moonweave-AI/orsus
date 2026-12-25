@@ -1,5 +1,5 @@
-# The dsh-web-app bundle patch: the browser surface over the dsh-base layer.
-# Applied after dsh-base's insert; rows here override base rows by id, with
+# The orsus-web-app bundle patch: the browser surface over the orsus-base layer.
+# Applied after orsus-base's insert; rows here override base rows by id, with
 # the profile's own cordis.patch.yml and any --patch overlays still to come.
 #
 # A patch replaces the targeted row's whole `config`, so each row below
@@ -10,7 +10,7 @@
 # Loader resolves their expressions only after it exists. The web-runtime row
 # validates the advertised public URL; Connection reads invocation authorities
 # directly from `webStartup`.
-# `dsh --profile web --help` provides no `webStartup`, so no server binds.
+# `orsus --profile web --help` provides no `webStartup`, so no server binds.
 
 # ── surface-specific values the base deliberately omits ─────────────────────
 
@@ -32,7 +32,7 @@
 
 - id: tools
   config:
-    # TEMPORARY workaround: ORSUS_TOOLS_MODE (native|ptc) opts a whole dsh
+    # TEMPORARY workaround: ORSUS_TOOLS_MODE (native|ptc) opts a whole orsus
     # process into PTC mode while per-session tool-presentation selection is being
     # designed; unset keeps the schema default (native). Remove the env seam
     # once the web UI owns the choice per session.
@@ -40,7 +40,7 @@
 
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
-# `dsh.client` rows are the browser roster the modules node half scans into
+# `orsus.client` rows are the browser roster the modules node half scans into
 # window.__ORSUS_BOOT__; the modules row is simultaneously a host row.
 - insert:
     - id: desktop-product-telemetry
@@ -241,7 +241,7 @@
         compressionThresholdBytes: 1024
 
     # Web glue owned by this bundle: resolves the built frontend dist (an
-    # assembly fact of dsh-web-app, never user config), mounts the
+    # assembly fact of orsus-web-app, never user config), mounts the
     # frontend-static fallback owner, registers the bash runtime variable,
     # prints the URL line, and opens the canonical URL after the full Loader
     # tree settles and the required-entry audit passes. Invocation-only values
@@ -271,7 +271,7 @@
     - id: client-hmr
       name: '@moonweaveai/orsus-client-hmr'
 
-    # ── browser plugin roster (dsh.client rows; node halves are layer-2 hosts) ──
+    # ── browser plugin roster (orsus.client rows; node halves are layer-2 hosts) ──
 
     # Dual-face: the node half scans this tree, composes window.__ORSUS_BOOT__,
     # and serves /plugins/<id>/client.js; the browser half is the module table
@@ -342,6 +342,10 @@
 
     # The right Sidebar's document tab: bounded file reads with selectable
     # Markdown, code, HTML, PDF, Office, and plain-text renderers.
+    # File tree tab of the right Sidebar over workspace-files.
+    - id: ui-sidebar-files
+      name: '@moonweaveai/orsus-client-ui-sidebar-files'
+
     - id: ui-sidebar-documentpreview
       name: '@moonweaveai/orsus-client-ui-sidebar-documentpreview'
 
@@ -362,7 +366,7 @@
     - id: ui-settings-models
       name: '@moonweaveai/orsus-client-ui-settings-models'
 
-    # Plugin management host probe and shared slot contract.
+    # The Customize page (plugins, connectors, Feed) and its Host registry probe.
     - id: ui-plugin-manager
       name: '@moonweaveai/orsus-client-ui-plugin-manager'
 
@@ -621,7 +625,7 @@
 
 # The preset selection registry. The shipped preset declarations follow as
 # separate patch files under `presets/`, listed after this file in
-# `package.json` `dsh.bundle.patch`.
+# `package.json` `orsus.bundle.patch`.
 - insert:
     - id: agent-preset-registry
       name: '@moonweaveai/orsus-agent-preset-registry'

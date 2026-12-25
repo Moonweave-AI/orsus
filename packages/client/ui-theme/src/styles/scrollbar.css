@@ -79,7 +79,6 @@ body {
 ::-webkit-scrollbar-thumb {
   border: var(--dsw-scrollbar-thumb-border) solid transparent;
   border-radius: 999px;
-  corner-shape: round;
   background: var(--dsw-scrollbar-thumb);
   background-clip: content-box;
 }

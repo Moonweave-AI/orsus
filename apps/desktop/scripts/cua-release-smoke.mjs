@@ -157,7 +157,7 @@ export async function verifyMacOSNativeHelper(options) {
 }
 
 /**
- * Spawn `dsh-cua-native` with one JSONL `checkScreenPermissions` RPC and close stdin to assert clean EOF exit.
+ * Spawn `orsus-cua-native` with one JSONL `checkScreenPermissions` RPC and close stdin to assert clean EOF exit.
  * @param {string} helperPath
  * @returns {Promise<Record<string, unknown>>}
  */
@@ -426,16 +426,16 @@ export async function runCuaReleaseSmoke(cliOptions) {
     const helperPath = join(
       layout.resourcesPath,
       'app.asar.unpacked',
-      'dsh',
+      'orsus',
       'node_modules',
       '@moonweaveai',
       'orsus-experimental-cua-macos',
       'native',
       'bin',
       `darwin-${layout.arch}`,
-      'dsh-cua-native',
+      'orsus-cua-native',
     )
-    const schemaEntry = 'dsh/node_modules/@moonweaveai/orsus-experimental-cua-macos/native/protocol.schema.json'
+    const schemaEntry = 'orsus/node_modules/@moonweaveai/orsus-experimental-cua-macos/native/protocol.schema.json'
     const schemaBytes = await readEntry(schemaEntry)
     assert.ok(schemaBytes && schemaBytes.length > 0, `cua-release-smoke: missing ${schemaEntry} in app.asar`)
     const protocolSchema = JSON.parse(schemaBytes.toString('utf8'))
@@ -443,7 +443,7 @@ export async function runCuaReleaseSmoke(cliOptions) {
     helperSummary = { platform: 'darwin', signed: result.signed, protocolVerified: result.protocolVerified }
     nativeFlags = result.permissions
   } else {
-    const hostScreenEntry = 'dsh/node_modules/@moonweaveai/orsus-experimental-computer-use-host-screen/lib/index.js'
+    const hostScreenEntry = 'orsus/node_modules/@moonweaveai/orsus-experimental-computer-use-host-screen/lib/index.js'
     const bytes = await readEntry(hostScreenEntry)
     assert.ok(bytes && bytes.length > 0, `cua-release-smoke: missing ${hostScreenEntry} in app.asar`)
     helperSummary = { platform: layout.platform, hostScreenPackaged: true }
@@ -460,19 +460,19 @@ export async function runCuaReleaseSmoke(cliOptions) {
   const permissions = verifyStructuredPermissionReport({ platform: layout.platform, nativeFlags })
 
   // Check 5: Pinned speech model manifest inside app.asar.
-  const speechManifestEntry = 'dsh/node_modules/@moonweaveai/orsus-experimental-speech-to-text-stream/runtime/manifest.json'
+  const speechManifestEntry = 'orsus/node_modules/@moonweaveai/orsus-experimental-speech-to-text-stream/runtime/manifest.json'
   const speechBytes = await readEntry(speechManifestEntry)
   assert.ok(speechBytes && speechBytes.length > 0, `cua-release-smoke: missing ${speechManifestEntry} in app.asar`)
   const speech = verifySpeechManifest(JSON.parse(speechBytes.toString('utf8')))
 
   // Check 6: Zero placeholder image digests & zero leaked API secrets.
-  const imagesEntry = 'dsh/node_modules/@moonweaveai/orsus-experimental-environment-images/images/images.json'
+  const imagesEntry = 'orsus/node_modules/@moonweaveai/orsus-experimental-environment-images/images/images.json'
   const imagesBytes = await readEntry(imagesEntry)
   const imagesManifest = imagesBytes ? JSON.parse(imagesBytes.toString('utf8')) : undefined
   const textScanPaths = [
     'package.json',
-    'dsh/package.json',
-    'dsh/node_modules/@moonweaveai/orsus-experimental-org-system-profile/cordis.patch.yml',
+    'orsus/package.json',
+    'orsus/node_modules/@moonweaveai/orsus-experimental-org-system-profile/cordis.patch.yml',
   ]
   const textEntries = []
   for (const scanPath of textScanPaths) {

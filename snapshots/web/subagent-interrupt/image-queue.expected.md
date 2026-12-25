@@ -1,52 +1,56 @@
-- banner:
+- main:
   - navigation "Session hierarchy":
     - button "Ask a research subagent to"
     - text: /
     - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+  - text: Running Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- navigation "Turn navigation":
-  - button "Jump to turn 1"
-  - button "Jump to turn 2"
-- text: "Explain event sourcing in one sentence.Your parent agent id is \"session-{{uuid}}\". Before you finish, send your result to that agent with send_message({ agent_id: \"session-{{uuid}}\", message: \"<self-contained result>\" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn. {{clock}}"
-- button "Copy"
-- status: Stopped
-- button "Stopped" [disabled]
-- paragraph: partial
-- text: Stopped
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}} Keep working until I stop you again. {{clock}}
-- button "Copy"
-- paragraph: partial
-- status: Thoughts wandering
-- text: Thoughts wandering for {{duration}} ···
-- button "3 queued messages" [expanded]
-- list:
-  - listitem:
-    - text: Start that queued work now.
-    - button "Edit queued message"
-    - button "Remove queued message"
-    - button "Steer queued message"
-  - listitem:
-    - text: Explain the same idea for a human reader.
-    - button "Edit queued message"
-    - button "Remove queued message"
-    - button "Steer queued message"
-  - listitem:
-    - img "Queued message image"
-    - button "Edit queued message" [disabled]
-    - button "Remove queued message"
-    - button "Steer queued message"
-- textbox "Cmd/Ctrl+Enter steers all queued messages"
-- button "Add files or run commands"
-- 'button "Access mode, current: Custom"': Custom
-- button "Stop generating"
-- button "Send message" [disabled]
-- button "1 turns 1 steps"
+  - navigation "Turn navigation":
+    - button "Jump to turn 1"
+    - button "Jump to turn 2"
+  - text: "Explain event sourcing in one sentence.Your parent agent id is \"session-{{uuid}}\". Before you finish, send your result to that agent with send_message({ agent_id: \"session-{{uuid}}\", message: \"<self-contained result>\" }). The parent shares your workspace but does not automatically receive your transcript, tool output, or reasoning. Send earlier messages as well when a finding changes what the parent should do next; sending a message does not end your turn. {{clock}}"
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - paragraph: partial
+  - status:
+    - strong: You stopped the agent at {{duration}}
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}} Keep working until I stop you again. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - paragraph: partial
+  - text: Queued; picked up after this turn
+  - status: Agent is running
+  - button "3 queued messages" [expanded]
+  - list:
+    - listitem:
+      - text: Start that queued work now.
+      - button "Edit queued message"
+      - button "Remove queued message"
+      - button "Steer queued message"
+    - listitem:
+      - text: Explain the same idea for a human reader.
+      - button "Edit queued message"
+      - button "Remove queued message"
+      - button "Steer queued message"
+    - listitem:
+      - img "Queued message image"
+      - button "Edit queued message" [disabled]
+      - button "Remove queued message"
+      - button "Steer queued message"
+  - button "Attach files or run commands"
+  - textbox "Cmd/Ctrl+Enter steers all queued messages"
+  - button "Turn on plan mode": Plan
+  - button "Stop"
+  - button "Send" [disabled]
+  - text: Default workspace
+  - button "1 turn 1 step"
+  - 'button "Access mode, current: Approve for me (From agent override)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

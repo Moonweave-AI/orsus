@@ -27,6 +27,8 @@ export interface VoiceInputActions {
   prepare: (providerId: SpeechProviderId, options?: SpeechPreparationOptions) => Promise<void>
   cancelPreparation: (providerId: SpeechProviderId) => Promise<void>
   configure: (patch: SpeechSelectionPatch) => Promise<void>
+  /** Ask the Host again for its recognition services. */
+  retryReadiness: () => void
 }
 
 /** Entry-injected Host readiness and microphone operations. */
@@ -149,7 +151,7 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange,
       <span className={css.triggerAnchor}><Button className={css.trigger} size="sm" disabled={locked}
         aria-label={t(usable ? 'start' : 'setupPrompt.trigger')} aria-haspopup={usable ? undefined : 'dialog'}
         onMouseDown={(event) => { event.preventDefault() }}
-        onClick={() => { if (usable) void start(); else setSetupOpen(true) }}><IconMicrophoneOutlineRegular size={18} /></Button></span>
+        onClick={() => { if (usable) void start(); else setSetupOpen(true) }}><IconMicrophoneOutlineRegular size={16} /></Button></span>
     </Tooltip>
     <VoiceSetupDialog open={setupOpen && !usable}
       needsInstallation={readiness.connected && provider?.location === 'host-local' && provider.preparation.phase === 'unprepared'}
@@ -170,6 +172,6 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange,
         if (inputActions.insertText(pending, inputActions.captureInsertion())) { setPending(''); setPhase('idle') }
       }}>{t('insert')}</Button>
       : <Button className={css.roundButton} size="sm" type="button" aria-label={t('retryRecording')} disabled={!usable || locked}
-        onClick={() => { void start() }}><IconMicrophoneOutlineRegular size={18} /></Button>)}
+        onClick={() => { void start() }}><IconMicrophoneOutlineRegular size={16} /></Button>)}
   </div>
 }

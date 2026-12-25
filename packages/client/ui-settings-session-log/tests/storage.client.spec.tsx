@@ -22,13 +22,15 @@ function row(port: Partial<StoragePort> = {}) {
   return full
 }
 
-it('shows the totals and disables clean-up while they are unavailable', async () => {
+it('shows the totals and offers a retry while they are unavailable', async () => {
   row()
   expect(await screen.findByText('12 sessions use 2.0KB on this device')).toBeTruthy()
   cleanup()
   row({ usage: () => Promise.reject(new Error('down')) })
   expect(await screen.findByText(en.storageUnavailable)).toBeTruthy()
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: en.storageManage }).disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: en.storageManage })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.storageRetry }))
+  expect(await screen.findByText(en.storageUnavailable)).toBeTruthy()
 })
 
 it('previews, confirms, removes, and refreshes the totals', async () => {

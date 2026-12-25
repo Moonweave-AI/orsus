@@ -1,12 +1,12 @@
 /** Test fixture: a real agent loop with scripted model turns, an in-memory `ctx.memory`, and a link double. */
 
 import { vi } from 'vitest'
-import { Context } from '@moonweaveai/cordis'
+import { Context, type Message } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
 import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
-import { FactId, MemoryError, ResidentId } from '@moonweaveai/orsus-experimental-memory'
+import { FactId, MemoryError, ResidentId, type MemoryService } from '@moonweaveai/orsus-experimental-memory'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { InMemoryMemory } from '../../memory/tests/in-memory-memory.ts'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -53,6 +53,9 @@ export interface Fixture {
   readonly link: TestLink
   readonly agent: Agent
   readonly adapter: MockAdapter
+  readonly retain: ReturnType<typeof vi.fn<NonNullable<MemoryService['retainConversationTurn']>>>
+  /** Warnings logged by any plugin in `ctx`. */
+  readonly warnings: readonly Message[]
 }
 
 /**
@@ -60,28 +63,36 @@ export interface Fixture {
  * @param script - scripted model responses, consumed in order.
  * @param config - tool plugin configuration.
  * @param resident - whether the Agent's Session belongs to a resident.
+ * @param supportsRetention - whether the memory provider supports publishing completed turns.
  */
 export async function setup(
   script: ConstructorParameters<typeof MockAdapter>[0] = [],
   config: ToolMemory.ConfigInput = {},
   resident = true,
+  supportsRetention = true,
 ): Promise<Fixture> {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   recordingClock.value = NOW
   const ctx = new Context()
   contexts.add(ctx)
+  const warnings: Message[] = []
+  // Application boot exports warnings (`levels: { default: 2 }`); the default test exporter drops them.
+  ctx.logger.exporter({ levels: { default: 2 }, export: (message) => { if (message.type === 'warn') warnings.push(message) } })
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
   await ctx.plugin(FixedClockMemory)
   await ctx.plugin(TestLink)
+  const memory = ctx.memory as InMemoryMemory
+  const retain = vi.fn<NonNullable<MemoryService['retainConversationTurn']>>().mockResolvedValue(undefined)
+  if (supportsRetention) memory.retainConversationTurn = retain
   await ctx.plugin(ToolMemory, config)
   const adapter = new MockAdapter(script)
   ctx.llm.registerAdapter(['mock'], adapter)
   const agent = await ctx.agentLoop.create(SessionId('resident-session'), { provider: 'mock', model: 'mock' })
   const testLink = ctx.residentMemory as TestLink
   if (resident) testLink.owners.set(agent.session.id, alice)
-  return { ctx, memory: ctx.memory as InMemoryMemory, link: testLink, agent, adapter }
+  return { ctx, memory, link: testLink, agent, adapter, retain, warnings }
 }
 
 const contexts = new Set<Context>()

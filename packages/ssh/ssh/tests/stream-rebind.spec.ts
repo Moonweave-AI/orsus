@@ -15,7 +15,7 @@ import { authenticateStream } from '@moonweaveai/orsus-remote-helper'
 
 describe.skipIf(process.platform === 'win32')('SSH stream pathname replacement', () => {
   it('keeps the key and payload private when a workspace-write process rebinds and relays the listener', async ({ skip }) => {
-    const root = await realpath(await mkdtemp('/tmp/dsh-ssh-rebind-'))
+    const root = await realpath(await mkdtemp('/tmp/orsus-ssh-rebind-'))
     const ctx = new Context()
     const fs = ctx.plugin(LocalFileSystem, { cwd: root })
     const subprocess = ctx.plugin(LocalSubprocessRuntime)

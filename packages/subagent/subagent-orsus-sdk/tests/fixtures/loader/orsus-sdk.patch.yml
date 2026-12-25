@@ -37,19 +37,19 @@
     - id: test-tool-subagent
       name: './scoped-tool-subagent.ts'
       config:
-        provider: dsh-sdk
+        provider: orsus-sdk
         toolName: subagent
         agentOptions:
           maxTokens: 777
         maxDepth: 'provider-managed'
 
-    # providerName is omitted to exercise the shipped `dsh-sdk` default.
+    # providerName is omitted to exercise the shipped `orsus-sdk` default.
     - id: subagent-orsus-sdk
       name: '@moonweaveai/orsus-subagent-orsus-sdk'
       config:
         profile: sdk
         patches: !!js JSON.parse(process.env.ORSUS_TEST_CHILD_PATCHES ?? '[]')
-        dshHome: !!js process.env.ORSUS_TEST_CHILD_HOME
+        orsusHome: !!js process.env.ORSUS_TEST_CHILD_HOME
         provider: mock
         model: mock-routed
         env:

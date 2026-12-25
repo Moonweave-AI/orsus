@@ -80,14 +80,14 @@ describe('PermissionSelect', () => {
       .every(icon => icon.closest('[aria-hidden="true"]') !== null)).toBe(true)
 
     fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
       .toEqual([
         `请求批准${accessZh['preset.readOnly.description']}`,
         `帮我批准推荐${accessZh['preset.workspaceWrite.description']}`,
         `完全访问权限高风险${accessZh['preset.fullAccess.description']}`,
-        'Auto reviewHost English Auto description',
+        `自动审查EXP${accessZh['auto.description']}`,
       ])
-    fireEvent.click(screen.getByRole('menuitem', { name: /帮我批准/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /帮我批准/ }))
 
     expect(select).toHaveBeenCalledExactlyOnceWith('workspace-write')
     expect(trigger().textContent).toBe('帮我批准')
@@ -110,30 +110,30 @@ describe('PermissionSelect', () => {
     const { select } = setup({ catalog })
     expect(trigger().textContent).toBe('Project Files')
     fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
       .toEqual([
         `Project Files推荐${accessZh['preset.workspaceWrite.description']}`,
         `Operator Mode高风险${accessZh['preset.fullAccess.description']}`,
         'Custom Mode',
         '__proto__',
       ])
-    fireEvent.click(screen.getByRole('menuitem', { name: /Project Files/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Project Files/ }))
     expect(select).not.toHaveBeenCalled()
   })
 
   it('closes an open menu on an outside pointer', () => {
     setup()
     fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(4)
     fireEvent.pointerDown(document.body)
-    expect(screen.queryByRole('menuitem')).toBeNull()
+    expect(screen.queryByRole('menuitemradio')).toBeNull()
   })
 
   it('requires and resets explicit acknowledgement for Full access', async () => {
     const { select } = setup()
     const open = () => {
       fireEvent.click(trigger())
-      fireEvent.click(screen.getByRole('menuitem', { name: /完全访问权限/ }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /完全访问权限/ }))
     }
     open()
     const enable = screen.getByRole<HTMLButtonElement>('button', { name: '启用完全访问权限' })
@@ -150,14 +150,29 @@ describe('PermissionSelect', () => {
     await act(async () => {})
   })
 
+  it('requires its own acknowledgement for Auto review', async () => {
+    const { select } = setup()
+    fireEvent.click(trigger())
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /自动审查/ }))
+    expect(screen.getByRole('dialog', { name: '确认启用自动审查（实验）？' }).textContent)
+      .toContain(accessZh['auto.confirm.description'])
+    const enable = screen.getByRole<HTMLButtonElement>('button', { name: '启用自动审查' })
+    expect(enable.disabled).toBe(true)
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已了解这些风险，并愿意继续' }))
+    fireEvent.click(enable)
+    expect(select).toHaveBeenCalledExactlyOnceWith('auto')
+    await act(async () => {})
+  })
+
   it('exposes host-advertised auto and renders inheritance source metadata', () => {
     setup({ selection: { currentValue: 'workspace-write', source: 'session_override' } })
     fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
-    expect(screen.getByRole('menuitem', { name: /Auto review/ })).toBeDefined()
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(4)
+    expect(screen.getByRole('menuitemradio', { name: /自动审查/ })).toBeDefined()
     expect(trigger().getAttribute('data-inheritance-source')).toBe('session_override')
     expect(trigger().getAttribute('title')).toBe(
-      `${accessZh['preset.workspaceWrite.description']} · ${accessZh['source.sessionOverride']}`,
+      `${accessZh['preset.workspaceWrite']} · ${accessZh['preset.workspaceWrite.description']} · ${accessZh['source.sessionOverride']}`,
     )
     expect(trigger().getAttribute('aria-label')).toContain(accessZh['source.sessionOverride'])
   })
@@ -165,7 +180,7 @@ describe('PermissionSelect', () => {
   it('revokes open UI when locked or either source disappears', () => {
     const locked = setup()
     fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: /完全访问权限/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /完全访问权限/ }))
     locked.view.rerender(<PermissionSelect {...locked.props} locked />)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(trigger().disabled).toBe(true)
@@ -189,7 +204,7 @@ describe('PermissionSelect', () => {
     const withoutFull = { ...CATALOG, options: CATALOG.options.filter(option => option.value !== 'danger-full-access') }
     const chooseFull = () => {
       fireEvent.click(trigger())
-      fireEvent.click(screen.getByRole('menuitem', { name: /完全访问权限/ }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /完全访问权限/ }))
     }
     try {
       chooseFull()
@@ -228,7 +243,7 @@ describe('PermissionSelect', () => {
     expect(trigger().querySelectorAll('svg')).toHaveLength(1)
 
     fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: /帮我批准/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /帮我批准/ }))
     expect(trigger().textContent).toBe('帮我批准')
     await act(async () => {})
     expect(trigger().textContent).toBe('Custom')

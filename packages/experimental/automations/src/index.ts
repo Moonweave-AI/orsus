@@ -4,9 +4,9 @@
  * @module @moonweaveai/orsus-experimental-automations
  */
 
-import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Context } from '@moonweaveai/cordis'
+import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type {} from '@moonweaveai/orsus-storage-domain'
@@ -18,19 +18,25 @@ import type {} from '@moonweaveai/orsus-experimental-autonomy'
 import type {} from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-tools'
 import type {} from '@moonweaveai/orsus-schedule'
+import type {} from '@moonweaveai/orsus-experimental-integrations'
 import { createA2aCallExecutor } from './a2a-call.ts'
 import { createAutomationAutonomy } from './autonomy-gate.ts'
+import { automationCaller } from './caller.ts'
+import { registerAutomationTools } from './tools.ts'
+import { createHookSecrets, type HookSecrets } from './hook-secret.ts'
 import { createHttpExecutor, resolveConfiguredCredential } from './http-call.ts'
 import { createMcpCallExecutor } from './mcp-call.ts'
-import { ruleDomainMigration, ruleDomainSpec, runDomainMigration, runDomainSpec } from './schema.ts'
+import { isTimeZone } from './next-fire.ts'
+import { openRuleDomain, openRunDomain } from './schema.ts'
 import { AutomationsEngine } from './service.ts'
-import { fromMention, fromRecordEvent } from './space-events.ts'
+import { fromGroupMessage, fromMention, fromRecordEvent } from './space-events.ts'
 import { scheduleReminderItem } from './schedule-reminders.ts'
 import { createSpacePort } from './space-port.ts'
-import type { AutomationEvent, AutomationsService, EventData } from './types.ts'
+import type { AutomationEvent, AutomationId, AutomationsService, EventData } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
+export * from './locales.ts'
 export * from './schema.ts'
 export * from './conditions.ts'
 export * from './legacy.ts'
@@ -43,8 +49,11 @@ export * from './mcp-call.ts'
 export * from './space-events.ts'
 export * from './space-port.ts'
 export * from './schedule-reminders.ts'
+export * from './app-call.ts'
+export * from './tools.ts'
+export * from './caller.ts'
 export { nextFireInTimeZone, nextFiresInTimeZone } from './next-fire.ts'
-export { AutomationsEngine } from './service.ts'
+export { AutomationsEngine, runCursor } from './service.ts'
 export type { AutomationsEngineOptions, RuleDomain, RunDomain } from './service.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -80,12 +89,27 @@ export interface Config {
   maxRunsRetained: number
   /** Most ancestors examined when matching a record to a rule's scope. */
   maxScopeDepth: number
-  /** Seconds in the window that bounds how often one rule fires for one record. */
+  /** Seconds in the window that bounds how often one rule fires for one record or from outside events. */
   loopWindowSeconds: number
   /** Most times one rule starts for one record within the window; further events are recorded as skipped. */
   maxFiresPerRecordInWindow: number
+  /**
+   * Most times one rule starts from untrusted or outside events within the window before pausing itself.
+   * Keep it above one full delivery of a connected app (`maxEventsPerDelivery` of the integrations plugin):
+   * otherwise an ordinary refresh pauses the rule.
+   */
+  maxExternalFiresInWindow: number
   /** Seconds between checks for schedule rules. */
   scheduleTickSeconds: number
+  /** Minutes a rule's request waits for an agent that already works on as much as it may; 0 does not wait. */
+  agentWaitMinutes: number
+  /** Seconds between two attempts to hand over a waiting request. */
+  agentRetrySeconds: number
+  /**
+   * IANA zone stored with a `schedule` rule whose creator names none, such as an agent or an API caller.
+   * Empty, the default, is the Host system's zone.
+   */
+  scheduleTimeZone: string
   /** Minutes between scans for due records. */
   dueScanMinutes: number
   /** Most due records examined for one rule in one scan. */
@@ -97,19 +121,37 @@ export interface Config {
   /** Minutes in which failed runs of one rule revision with one cause share one open Inbox alert. */
   failureAlertWindowMinutes: number
   /** Hostnames an `http` action may call (`*` allows all http/https hosts when explicitly enabled). Empty denies every host. */
-  httpAllowedHosts: string[]
+  httpAllowedHosts: Volatile<string[]>
   /** Seconds before an `http` action is aborted. */
   httpTimeoutSeconds: number
   /** Largest `http` request or response body, in bytes. */
   httpMaxBodyBytes: number
   /** Credential reference sent as a bearer token. Empty sends no credential. */
   httpCredentialRef: string
-  /** Optional shared secret checked on incoming webhook/OneBot requests via `X-Orsus-Webhook-Secret` or `Authorization: Bearer`. */
+  /**
+   * Secrets of incoming webhook and OneBot requests, sent as `X-Orsus-Webhook-Secret` or `Authorization: Bearer`.
+   * Each secret belongs to one Space, and a request reaches only the rules of that Space. Members create the secret of
+   * their Space on the Automations page; entries here are for deployments that set their own.
+   */
+  webhookSecrets: {
+    /** Id of the Space whose rules a request with the secret may start. */
+    space: string
+    /** The secret a sender presents. */
+    secret: string
+  }[]
+  /** Removed: a secret without a Space. Loading fails when it is set; use `webhookSecrets`. */
   webhookSecret: string
 }
 
 /** Config input as written in cordis.yml. Every field has a default. */
-export type ConfigInput = Partial<Config>
+export type ConfigInput = Partial<Omit<Config, 'httpAllowedHosts'> & { httpAllowedHosts: string[] }>
+
+/** The configured zone, or the Host system's when none is configured. */
+function resolveScheduleTimeZone(configured: string): string {
+  const zone = configured === '' ? Intl.DateTimeFormat().resolvedOptions().timeZone : configured
+  if (!isTimeZone(zone)) throw new Error(`automations: scheduleTimeZone '${zone}' is not a known IANA time zone`)
+  return zone
+}
 
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
@@ -124,16 +166,24 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxScopeDepth: z.number().step(1).min(1).max(64).default(16),
   loopWindowSeconds: z.number().step(1).min(1).max(3600).default(60),
   maxFiresPerRecordInWindow: z.number().step(1).min(1).max(1000).default(5),
+  maxExternalFiresInWindow: z.number().step(1).min(1).max(10_000).default(200),
   scheduleTickSeconds: z.number().step(1).min(1).max(3600).default(60),
+  agentWaitMinutes: z.number().step(1).min(0).max(1440).default(60),
+  agentRetrySeconds: z.number().step(1).min(1).max(3600).default(20),
+  scheduleTimeZone: z.string().max(100).default(''),
   dueScanMinutes: z.number().step(1).min(1).max(1440).default(15),
   maxDueRecordsPerScan: z.number().step(1).min(1).max(100_000).default(500),
   externalTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
   approvalExpiryHours: z.number().step(1).min(1).max(8760).default(72),
   failureAlertWindowMinutes: z.number().step(1).min(1).max(525_600).default(1440),
-  httpAllowedHosts: z.array(z.string().pattern(/^(?:\*|[A-Za-z0-9.-]+)$/).min(1).max(253)).max(100).default([]),
+  httpAllowedHosts: z.array(z.string().pattern(/^(?:\*|[A-Za-z0-9.-]+)$/).min(1).max(253)).max(100).default([]).volatile(),
   httpTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
   httpMaxBodyBytes: z.number().step(1).min(1).max(10_000_000).default(1_000_000),
   httpCredentialRef: z.string().pattern(/^$|^[A-Za-z_][A-Za-z0-9_]*$/).default(''),
+  webhookSecrets: z.array(z.object({
+    space: z.string().min(1).max(200).required(),
+    secret: z.string().min(16).max(256).required(),
+  })).max(100).default([]),
   webhookSecret: z.string().max(256).default(''),
 })
 
@@ -203,14 +253,6 @@ function sendJson(res: ServerResponse, status: number, body: Record<string, unkn
   res.end(payload)
 }
 
-function secretsMatch(expected: string, actual: string | undefined): boolean {
-  if (expected === '') return true
-  if (actual === undefined || actual === '') return false
-  const a = Buffer.from(expected, 'utf8')
-  const b = Buffer.from(actual, 'utf8')
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
 function readWebhookSecret(req: IncomingMessage): string | undefined {
   const explicit = req.headers['x-orsus-webhook-secret']
   if (typeof explicit === 'string' && explicit !== '') return explicit
@@ -219,17 +261,18 @@ function readWebhookSecret(req: IncomingMessage): string | undefined {
   return undefined
 }
 
-/** Reply 405 or 401 and return false unless the request is a POST carrying the configured webhook secret. */
-function authorizePost(req: IncomingMessage, res: ServerResponse, config: Config): boolean {
+/**
+ * Reply 405 or 401 unless the request is a POST carrying the secret of a Space.
+ * @returns the Space, or undefined after a reply.
+ */
+async function authorizePost(req: IncomingMessage, res: ServerResponse, secrets: HookSecrets): Promise<string | undefined> {
   if (req.method !== 'POST') {
     sendJson(res, 405, { ok: false, error: 'method-not-allowed' })
-    return false
+    return undefined
   }
-  if (!secretsMatch(config.webhookSecret, readWebhookSecret(req))) {
-    sendJson(res, 401, { ok: false, error: 'unauthorized' })
-    return false
-  }
-  return true
+  const space = await secrets.spaceOf(readWebhookSecret(req))
+  if (space === undefined) sendJson(res, 401, { ok: false, error: 'unauthorized' })
+  return space
 }
 
 /** Read the request body within the configured limit, replying 413 or 400 and returning undefined on failure. */
@@ -338,24 +381,71 @@ function optionalService(ctx: Context, key: 'autonomy' | 'residents' | 'tools' |
   return ctx.get('credentials')
 }
 
+/** Whether a principal is recorded as a person. The engine checks the person's access to the page before each action. */
+function isPerson(ctx: Context, principal: string): boolean {
+  const kind = ctx.get('spaceRegistry')?.getPrincipal(principal)?.kind
+  return kind === 'local-user' || kind === 'account'
+}
+
+/** Whether a principal is a resident agent. */
+function isResident(residents: unknown, principal: string): boolean {
+  if (typeof residents !== 'object' || residents === null || !('get' in residents) || typeof residents.get !== 'function') return false
+  try {
+    return Reflect.apply(residents.get, residents, [principal]) !== undefined
+  } catch (_error: unknown) {
+    // The registry throws for a principal that is not a resident.
+    return false
+  }
+}
+
+/** Space that owns an active resident agent, `null` when missing or inactive, or `undefined` without a resident registry. */
+function residentSpaceOf(residents: unknown, principal: string): string | null | undefined {
+  if (typeof residents !== 'object' || residents === null || !('get' in residents) || typeof residents.get !== 'function') {
+    return undefined
+  }
+  try {
+    const view: unknown = Reflect.apply(residents.get, residents, [principal])
+    if (typeof view !== 'object' || view === null) return null
+    const record = view as { readonly state?: unknown; readonly charter?: { readonly personaPage?: { readonly spaceId?: unknown } } }
+    if (record.state !== undefined && record.state !== 'active') return null
+    const spaceId = record.charter?.personaPage?.spaceId
+    return typeof spaceId === 'string' && spaceId !== '' ? spaceId : null
+  } catch (_error: unknown) {
+    // A missing or invalid resident id has no owning Space.
+    return null
+  }
+}
+
 const WEBHOOK_PREFIX = '/api/automations/webhooks'
 const ONEBOT_PATH = '/api/automations/onebot'
 
 async function start(ctx: Context, config: Config, options: AutomationsPluginOptions): Promise<void> {
-  const ruleDomain = await ctx.storageDomain.open(ruleDomainSpec, ruleDomainMigration)
-  let runDomain: Awaited<ReturnType<typeof ctx.storageDomain.open<typeof runDomainSpec>>> | undefined
+  const scheduleTimeZone = resolveScheduleTimeZone(config.scheduleTimeZone)
+  if (config.webhookSecret !== '') {
+    throw new Error('automations: webhookSecret names no Space; move it to webhookSecrets as { space: <Space id>, secret: <value> }')
+  }
+  const ruleDomain = await openRuleDomain(ctx.storageDomain)
+  let runDomain: Awaited<ReturnType<typeof openRunDomain>> | undefined
   try {
-    runDomain = await ctx.storageDomain.open(runDomainSpec, runDomainMigration)
+    runDomain = await openRunDomain(ctx.storageDomain)
   } catch (error) {
     await ruleDomain.close()
     throw error
   }
   const runs = runDomain
   const ids = options.ids ?? randomUUID
+  const spacePort = createSpacePort(ctx.spaceRegistry)
+  const secrets = createHookSecrets({
+    configured: config.webhookSecrets,
+    credentials: () => ctx.get('credentials'),
+    spaces: () => ctx.spaceRegistry.listSpaces().map(space => space.id),
+    role: (space, principal) => ctx.spaceRegistry.listMembers(space).find(member => member.principalId === principal)?.role,
+  })
   const engine = new AutomationsEngine(ruleDomain, runs, {
     clock: options.clock,
     ids,
-    space: createSpacePort(ctx.spaceRegistry),
+    space: spacePort,
+    secrets,
     duties: ctx.duties,
     inbox: ctx.humanInbox,
     limits: {
@@ -371,19 +461,29 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     maxScopeDepth: config.maxScopeDepth,
     loopWindowSeconds: config.loopWindowSeconds,
     maxFiresPerRecordInWindow: config.maxFiresPerRecordInWindow,
+    maxExternalFiresInWindow: config.maxExternalFiresInWindow,
     scheduleTickSeconds: config.scheduleTickSeconds,
+    agentWaitMinutes: config.agentWaitMinutes,
+    agentRetrySeconds: config.agentRetrySeconds,
+    scheduleTimeZone,
     dueScanMinutes: config.dueScanMinutes,
     maxDueRecordsPerScan: config.maxDueRecordsPerScan,
     externalTimeoutSeconds: config.externalTimeoutSeconds,
     approvalExpiryHours: config.approvalExpiryHours,
     failureAlertWindowMinutes: config.failureAlertWindowMinutes,
     report: (error) => { ctx.logger.error(error) },
-    autonomy: createAutomationAutonomy(() => optionalService(ctx, 'autonomy'), () => optionalService(ctx, 'residents')),
+    autonomy: createAutomationAutonomy(
+      () => optionalService(ctx, 'autonomy'),
+      () => optionalService(ctx, 'residents'),
+      principal => isPerson(ctx, principal),
+    ),
+    isAgent: principal => isResident(optionalService(ctx, 'residents'), principal),
+    residentSpace: resident => residentSpaceOf(optionalService(ctx, 'residents'), resident),
   })
   engine.registerExecutor('a2a-call', createA2aCallExecutor(() => ctx.get('a2aPeers')))
   engine.registerExecutor('mcp-call', createMcpCallExecutor(() => optionalService(ctx, 'tools')))
   engine.registerExecutor('http', createHttpExecutor({
-    allowedHosts: config.httpAllowedHosts,
+    allowedHosts: () => config.httpAllowedHosts.get(),
     timeoutSeconds: config.httpTimeoutSeconds,
     maxBodyBytes: config.httpMaxBodyBytes,
     credentialRef: config.httpCredentialRef,
@@ -401,8 +501,11 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
   const forward = (event: Parameters<AutomationsService['ingest']>[0]): void => {
     void engine.ingest(event).catch((error: unknown) => { ctx.logger.error(error) })
   }
+  /** Whether a page named by a request belongs to the Space of its secret. */
+  const inSpace = (page: string, space: string): boolean => page === space || spacePort.record(page)?.spaceId === space
   const handleWebhook = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!authorizePost(req, res, config)) return
+    const space = await authorizePost(req, res, secrets)
+    if (space === undefined) return
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     const rawHook = pathname.startsWith(`${WEBHOOK_PREFIX}/`) ? pathname.slice(WEBHOOK_PREFIX.length + 1) : ''
     const hook = decodeURIComponent(rawHook).replace(/\/+$/u, '').trim()
@@ -422,11 +525,15 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
         parsed = { text: rawBody }
       }
     }
-    const scopePage = typeof parsed['scopePage'] === 'string' && parsed['scopePage'].trim() !== '' ? parsed['scopePage'].trim() : undefined
+    const named = typeof parsed['scopePage'] === 'string' && parsed['scopePage'].trim() !== '' ? parsed['scopePage'].trim() : undefined
+    if (named !== undefined && !inSpace(named, space)) {
+      sendJson(res, 403, { ok: false, error: 'scope-outside-space' })
+      return
+    }
     const event: AutomationEvent = {
       id: ids(),
       kind: 'webhook',
-      ...(scopePage === undefined ? {} : { scopePage }),
+      scopePage: named ?? space,
       actor: 'system',
       at: options.clock.now().getTime(),
       trust: 'untrusted',
@@ -436,9 +543,17 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     sendJson(res, 200, { ok: true, hook, runs: triggered.length, runIds: triggered.map(run => run.id) })
   }
   const handleOneBot = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!authorizePost(req, res, config)) return
+    // A OneBot client either sends its token like any caller or signs the body with it. A signature needs the body first.
+    const signature = req.method === 'POST' && readWebhookSecret(req) === undefined ? req.headers['x-signature'] : undefined
+    const caller = typeof signature === 'string' ? undefined : await authorizePost(req, res, secrets)
+    if (typeof signature !== 'string' && caller === undefined) return
     const rawBody = await readLimitedBody(req, res, config)
     if (rawBody === undefined) return
+    const space = typeof signature === 'string' ? await secrets.signedBy(signature, rawBody) : caller
+    if (space === undefined) {
+      sendJson(res, 401, { ok: false, error: 'unauthorized' })
+      return
+    }
     let parsed: Record<string, unknown>
     try {
       const value: unknown = JSON.parse(rawBody || '{}')
@@ -457,9 +572,17 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
       sendJson(res, 200, { ok: true, ignored: true })
       return
     }
-    const triggered = await engine.ingest(event)
+    if (event.scopePage !== undefined && !inSpace(event.scopePage, space)) {
+      sendJson(res, 403, { ok: false, error: 'scope-outside-space' })
+      return
+    }
+    const triggered = await engine.ingest({ ...event, scopePage: event.scopePage ?? space })
     sendJson(res, 200, { ok: true, runs: triggered.length, runIds: triggered.map(run => run.id) })
   }
+  ctx.inject(['tools'], (scope) => { registerAutomationTools(scope, engine, agent => automationCaller(scope, agent)) })
+  ctx.inject(['integrations'], (appsCtx) => {
+    appsCtx.effect(() => engine.attachApps(appsCtx.integrations), 'automations.apps')
+  })
   ctx.inject(['webServer' as never], (webCtx) => {
     const server = asWebServer(webCtx.get('webServer' as string))
     if (server === undefined) return
@@ -477,6 +600,10 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     engine.arm()
     yield ctx.on('space/record-event', (event) => { forward(fromRecordEvent(event, ids(), options.clock.now().getTime())) })
     yield ctx.on('space/comment-mentioned', (mention) => { forward(fromMention(mention, ids(), options.clock.now().getTime())) })
+    yield ctx.on('space/group-message', (posted) => {
+      const mayRead = (id: AutomationId): boolean => posted.memberIds.includes(engine.get(id)?.authorizer ?? '')
+      engine.ingest(fromGroupMessage(posted), undefined, mayRead).catch((error: unknown) => { ctx.logger.error(error) })
+    })
     yield ctx.on('schedule/reminder-delivered', (delivery) => {
       ctx.humanInbox.post(scheduleReminderItem(delivery)).catch((error: unknown) => { ctx.logger.error(error) })
     })

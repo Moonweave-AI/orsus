@@ -52,7 +52,7 @@ describe('parseBridgeArguments', () => {
 
 describe.skipIf(process.platform === 'win32')('runStreamBridge', () => {
   async function directory(): Promise<string> {
-    const path = await mkdtemp(join(tmpdir(), 'dsh-bridge-'))
+    const path = await mkdtemp(join(tmpdir(), 'orsus-bridge-'))
     onTestFinished(async () => { await rm(path, { recursive: true, force: true }) })
     return path
   }

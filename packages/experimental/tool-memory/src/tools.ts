@@ -900,12 +900,14 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
       let id: FactId
       let operation: 'ADD' | 'UPDATE' | 'DELETE' | 'NOOP' = 'ADD'
       let governanceProposalId: string | undefined
+      let keptInstead: string | undefined
       let retainReceipt: ReturnType<typeof serializeRetainReceipt> | undefined
       if (services.memoryEngine?.retainFact !== undefined) {
         const receipt = await services.memoryEngine.retainFact(write)
         id = receipt.factId
         operation = receipt.operation
         governanceProposalId = receipt.governanceProposalId
+        keptInstead = receipt.keptInstead
         retainReceipt = serializeRetainReceipt(receipt)
       } else {
         const outcome = await services.memory.recordFact(write)
@@ -956,6 +958,7 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         id,
         ...(operation === 'ADD' ? {} : { operation }),
         ...(governanceProposalId === undefined ? {} : { governanceProposalId }),
+        ...(keptInstead === undefined ? {} : { keptInstead }),
         entities,
         validFrom: validFrom.toISOString(),
         source: sourceView(source),

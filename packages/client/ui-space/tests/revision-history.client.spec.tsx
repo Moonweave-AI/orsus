@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Historical document bodies remain off the active snapshot and load only after expansion. */
 import { useSyncExternalStore } from 'react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SpaceRevisionHistory } from '../src/client/SpaceRevisionHistory.tsx'
 import { SpaceScreenStore } from '../src/client/store.ts'
@@ -70,4 +70,16 @@ it('discards a real historical response when its dialog closes before the transp
     await loading
     expect(store.getSnapshot().revisionHistory).toBeNull()
   } finally { release.resolve(undefined); await host.dispose() }
+})
+
+it('says that a page has no revisions, and reads them again after a failed load', () => {
+  const load = vi.fn(async () => {})
+  const actions = { ...createSpaceActions(new SpaceScreenStore({} as never)), loadRevisionHistory: load }
+  const history = { pageId: 'page', actorId: 'owner', items: [], details: {}, loading: false, error: null, nextBeforeSequence: null }
+  const view = render(<SpaceRevisionHistory pageId="page" history={history} actions={actions} t={key => en[key]} />)
+  expect(screen.getByRole('heading', { name: en['history.empty'] })).toBeTruthy()
+  view.rerender(<SpaceRevisionHistory pageId="page" history={{ ...history, error: 'offline' }} actions={actions} t={key => en[key]} />)
+  expect(screen.queryByRole('heading', { name: en['history.empty'] })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en['editor.retry'] }))
+  expect(load).toHaveBeenCalledWith('page', null)
 })

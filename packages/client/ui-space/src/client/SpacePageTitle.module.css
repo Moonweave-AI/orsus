@@ -14,11 +14,11 @@
 }
 .heading > [role='textbox'],
 .heading > textarea {
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-32);
   font-weight: 500;
   line-height: 1.25;
-  letter-spacing: -0.025em;
+  letter-spacing: var(--dsw-track-display);
 }
 @media (max-width: 600px) {
   .heading > [role='textbox'],
@@ -40,6 +40,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
   font-size: var(--dsw-font-size-12);
 }

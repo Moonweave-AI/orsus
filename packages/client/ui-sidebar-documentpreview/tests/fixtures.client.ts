@@ -50,7 +50,7 @@ export const SESSION = 's-1' as SessionId
 export const PATH = 'work/notes.md'
 export const ABSOLUTE_PATH = '/host/project/work/notes.md'
 /** The tab's address: the file under this session's scope. */
-export const ADDRESS = 'dsh-resource://file/session/s-1/work/notes.md'
+export const ADDRESS = 'orsus-resource://file/session/s-1/work/notes.md'
 /** What the address names, as the face receives it. */
 export const FILE: SessionFile = { sessionId: SESSION, path: PATH }
 
@@ -151,9 +151,11 @@ export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> 
         'data-slot': key,
         'data-slot-path': (owner as { absolutePath: string }).absolutePath,
       })
-  const props = (navigation: { params?: unknown; revision: number } = { revision: 1 }) => ({
+  const props = (
+    navigation: { params?: unknown; revision: number } = { revision: 1 },
+  ) => Object.assign(Object.create(null) as TextPreviewProps, {
     useTabInfo: () => ({
-      sidebar: { expanded: true, fullscreen: false },
+      sidebar: { expanded: true },
       panel: { id: 'pane-1' },
       tab: {
         id: tabId, kind: 'text', contentId: ADDRESS, title: 'notes.md', visible: true,
@@ -174,7 +176,7 @@ export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> 
     useDocumentPreviews: () => definitions,
     renderSlot,
     t,
-  }) as unknown as TextPreviewProps
+  } satisfies Record<string, unknown>)
   return {
     instance,
     face,

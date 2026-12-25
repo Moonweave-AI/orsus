@@ -1,11 +1,29 @@
 /** Revision-pinned discussions displayed beside the document. */
 import { appLocale } from './format-locale.ts'
 import { useEffect, useRef, useState } from 'react'
-import { Button, Input, Menu, Tooltip, MarkdownText, MarkdownDelegateProvider, IconNewChatOutlineRegular,
-  IconCheckOutlineRegular, IconEllipsisOutlineRegular, IconEditOutlineRegular,
-  IconTrashOutlineRegular, IconCloseOutlineRegular, IconPaperclipOutlineRegular,
-  IconUsersOutlineRegular, IconSendOutlineRegular, IconRefreshOutlineRegular,
-  IconDownloadOutlineRegular, IconDeliverDocRegular, IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  Button,
+  Input,
+  Menu,
+  Tooltip,
+  MarkdownText,
+  MarkdownDelegateProvider,
+  IconNewChatOutlineRegular,
+  IconCheckOutlineRegular,
+  IconEllipsisOutlineRegular,
+  IconEditOutlineRegular,
+  IconTrashOutlineRegular,
+  IconCloseOutlineRegular,
+  IconPaperclipOutlineRegular,
+  IconUsersOutlineRegular,
+  IconSendOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconDownloadOutlineRegular,
+  IconDeliverDocRegular,
+  IconClockOutlineRegular,
+  isComposingKey,
+  IconButton,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRecord } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions, SpaceCommentSubmission, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -35,7 +53,7 @@ type DiscussionActions = Pick<SpaceActions, 'comment' | 'editComment' | 'resolve
  * @param props - authorized messages, immutable composer context, authors, and mutation actions.
  * @returns the contextual discussion region, retained while closed so unsent text survives dismissal.
  */
-export function SpaceComments({ open, context, comments, authors, actorId, canModerate, activeId, actions, canComment,
+export function SpaceComments({ open, context, comments, authors, agentAuthors = [], actorId, canModerate, activeId, actions, canComment,
   pages, t, onSelect, onClose, onNew, onOpenPage, embedded = false, focusComposerOnOpen = true }: {
   readonly open: boolean
   readonly embedded?: boolean
@@ -44,6 +62,8 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
   readonly context: SpaceCommentContext
   readonly comments: readonly Comment[]
   readonly authors: readonly SpaceCommentAuthor[]
+  /** Agents that label their own messages and are not offered as mentions. */
+  readonly agentAuthors?: readonly SpaceCommentAuthor[]
   readonly actorId: string
   readonly canModerate: boolean
   readonly canComment: boolean
@@ -82,7 +102,7 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
     const page = pages.find(item => path === `space-page/${item.id}`)
     if (page !== undefined) onOpenPage(page.id)
   }}><aside className={css.discussions} data-embedded={embedded || undefined} hidden={!open} aria-label={t('comment.action')}
-      onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.stopPropagation(); onClose() } }}>
+      onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented && !isComposingKey(event)) { event.stopPropagation(); onClose() } }}>
       {embedded ? null : <header className={css.heading}>
         <span><IconNewChatOutlineRegular size={16} />{t('comment.action')}</span>
         <Tooltip label={t('comment.close')}><Button size="sm" variant="ghost" aria-label={t('comment.close')} onClick={onClose}>
@@ -97,7 +117,7 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
           setNewCommentRequest(request => request + 1)
           onNew()
         }} aria-label={t('comment.new')}>
-          <IconNewChatOutlineRegular size={15} />
+          <IconNewChatOutlineRegular size={16} />
         </Button>
       </div>
       {draftContexts.map(draft => <div key={contextKey(draft)} className={css.card}
@@ -110,17 +130,20 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
       </div>)}
       {!roots.some(visible) && activeId !== null ? <p className={css.empty}>{t('comment.empty')}</p> : null}
       {roots.map(root => <Discussion key={root.id} root={root}
-        replies={comments.filter(comment => belongsTo(comment, root.id))} authors={authors}
+        replies={comments.filter(comment => belongsTo(comment, root.id))} authors={authors} agentAuthors={agentAuthors}
         actorId={actorId} canModerate={canModerate} canComment={canComment} active={activeId === root.id}
         visible={visible(root)} paneOpen={open} actions={actions}
         pages={pages} t={t} onSelect={() => { onSelect(root.id) }} />)}
     </aside></MarkdownDelegateProvider>
 }
 
-function Discussion({ root, replies, authors, actorId, canModerate, canComment, active, visible, paneOpen, actions, pages, t, onSelect }: {
+function Discussion({
+  root, replies, authors, agentAuthors, actorId, canModerate, canComment, active, visible, paneOpen, actions, pages, t, onSelect,
+}: {
   readonly root: Comment
   readonly replies: readonly Comment[]
   readonly authors: readonly SpaceCommentAuthor[]
+  readonly agentAuthors: readonly SpaceCommentAuthor[]
   readonly actorId: string
   readonly canModerate: boolean
   readonly canComment: boolean
@@ -141,15 +164,13 @@ function Discussion({ root, replies, authors, actorId, canModerate, canComment, 
       <button type="button" className={css.quote} onClick={onSelect}>
         {root.selection?.quote || (root.anchorUnit === 'page' ? t('comment.page') : t('comment.side'))}
       </button>
-      <Tooltip label={t(root.resolvedAt === null ? 'comment.resolve' : 'comment.reopen')}>
-        <Button size="sm" variant="ghost" disabled={busy || !canComment} aria-label={t(root.resolvedAt === null ? 'comment.resolve' : 'comment.reopen')}
-          onClick={() => { void resolve() }}>
-          {root.resolvedAt === null ? <IconCheckOutlineRegular size={15} /> : <IconRefreshOutlineRegular size={15} />}
-        </Button>
-      </Tooltip>
+      <IconButton icon={root.resolvedAt === null ? IconCheckOutlineRegular : IconRefreshOutlineRegular}
+        label={t(root.resolvedAt === null ? 'comment.resolve' : 'comment.reopen')} disabled={busy || !canComment}
+        onClick={() => { void resolve() }} />
     </div>
-    <CommentMessage comment={root} authors={authors} actorId={actorId} canModerate={canModerate} actions={actions} pages={pages} t={t} />
-    <div hidden={!active}>{replies.map(reply => <CommentMessage key={reply.id} comment={reply} authors={authors}
+    <CommentMessage comment={root} authors={authors} agentAuthors={agentAuthors} actorId={actorId} canModerate={canModerate}
+      actions={actions} pages={pages} t={t} />
+    <div hidden={!active}>{replies.map(reply => <CommentMessage key={reply.id} comment={reply} authors={authors} agentAuthors={agentAuthors}
       actorId={actorId} canModerate={canModerate} actions={actions} pages={pages} t={t} />)}</div>
     {!active ? <Button size="sm" variant="ghost" onClick={onSelect}><IconNewChatOutlineRegular size={14} />
       {replies.length === 0 ? t('comment.reply') : t(replies.length === 1 ? 'comment.replies.one' : 'comment.replies', { count: replies.length })}
@@ -168,9 +189,10 @@ function AuthorAvatar({ author }: { readonly author: SpaceCommentAuthor | undefi
   </span>
 }
 
-function CommentMessage({ comment, authors, actorId, canModerate, actions, pages, t }: {
+function CommentMessage({ comment, authors, agentAuthors, actorId, canModerate, actions, pages, t }: {
   readonly comment: Comment
   readonly authors: readonly SpaceCommentAuthor[]
+  readonly agentAuthors: readonly SpaceCommentAuthor[]
   readonly actorId: string
   readonly canModerate: boolean
   readonly actions: DiscussionActions
@@ -178,6 +200,7 @@ function CommentMessage({ comment, authors, actorId, canModerate, actions, pages
   readonly t: SpaceTranslate
 }) {
   const author = authors.find(person => person.id === comment.authorId)
+    ?? agentAuthors.find(agent => agent.id === comment.authorId)
     ?? (comment.authorId === actorId ? { id: actorId, name: t('comment.you') } : undefined)
   const [edit, setEdit] = useState<{ body: string; base: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -204,7 +227,7 @@ function CommentMessage({ comment, authors, actorId, canModerate, actions, pages
         {(comment.authorId === actorId || canModerate) && comment.deletedAt === null ? <span className={css.more}><Menu compact dense portal
           listClassName={css.menu} open={menu} onClose={() => { setMenu(false) }}
           anchor={<Button size="sm" variant="ghost" aria-label={t('comment.more')} onClick={() => { setMenu(value => !value) }}>
-            <IconEllipsisOutlineRegular size={15} />
+            <IconEllipsisOutlineRegular size={16} />
           </Button>}
           items={[{ id: 'edit', label: t('comment.edit'), icon: <IconEditOutlineRegular /> },
             { id: 'delete', label: t('comment.delete'), icon: <IconTrashOutlineRegular />, danger: true }]}
@@ -221,7 +244,7 @@ function CommentMessage({ comment, authors, actorId, canModerate, actions, pages
           onChange={(event) => { setEdit({ ...edit, body: event.target.value }) }} />
         <div className={css.composerActions}><Button type="button" size="sm" variant="ghost" disabled={busy}
           onClick={() => { setEdit(null); setFailed(false) }}>{t('confirm.cancel')}</Button>
-        <Button size="sm" type="submit" disabled={busy || (edit.body.trim() === '' && comment.attachments.length === 0)}>
+        <Button variant="secondary" size="sm" type="submit" disabled={busy || (edit.body.trim() === '' && comment.attachments.length === 0)}>
           {t('comment.save')}
         </Button></div>
       </form>}
@@ -379,7 +402,7 @@ function CommentComposer({ context, authors, pages, actions, t, active, canComme
         } else setMentionOpen(false)
       }}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
+        if (isComposingKey(event)) return
         if (event.key === 'Escape' && (mentionOpen || dateOpen || emojiOpen)) {
           event.preventDefault(); event.stopPropagation(); setMentionOpen(false); setDateOpen(false); setEmojiOpen(false); return
         }
@@ -401,7 +424,7 @@ function CommentComposer({ context, authors, pages, actions, t, active, canComme
         }
       }} />
     {attachments.length === 0 ? null : <div className={css.attachments}>{attachments.map(file =>
-      <span key={file.pageId} className={css.attachment}><IconPaperclipOutlineRegular size={13} /><span>{file.title}</span>
+      <span key={file.pageId} className={css.attachment}><IconPaperclipOutlineRegular size={14} /><span>{file.title}</span>
         <Button size="sm" variant="ghost" aria-label={t('comment.removeAttachment', { title: file.title })} disabled={busy || !canComment}
           onClick={() => { setAttachments(files => files.filter(item => item.pageId !== file.pageId)) }}>
           <IconCloseOutlineRegular size={12} /></Button>

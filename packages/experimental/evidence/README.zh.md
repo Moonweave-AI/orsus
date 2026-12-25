@@ -149,6 +149,7 @@ const crate = ctx.evidence.exportRoCrate({
 | [`src/verify-routine.ts`](src/verify-routine.ts)、[`src/redact.ts`](src/redact.ts) | 来源核对与裁决、命令脱敏 |
 | [`src/tools.ts`](src/tools.ts)、[`src/tool-plugin.ts`](src/tool-plugin.ts)、[`src/presentation.ts`](src/presentation.ts) | 四个工具、其注册与行为者，以及它们的 UI 呈现 |
 | [`src/claim-reports.ts`](src/claim-reports.ts) | 供 `present` 工具使用的 `ctx.claimReports` |
+| [`src/read-only-http.ts`](src/read-only-http.ts) | `ReadOnlyHttpClient`：金融和科学连接器共用的只读 HTTP 客户端，带大小限制、速率限制和重试 |
 
 </details>
 

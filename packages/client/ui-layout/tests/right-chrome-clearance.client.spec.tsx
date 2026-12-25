@@ -140,7 +140,7 @@ describe('AppFrame top-right chrome clearance and SidePeek non-overlap', () => {
     )
 
     const frame = container.firstElementChild as HTMLElement
-    // Right chrome width measured immediately on layout mount -> 162px (+ 16px buffer = 178px clearance in CSS)
+    // Right chrome width measured immediately on layout mount -> 162px (+ 8px gap = 170px clearance in CSS)
     expect(frame.style.getPropertyValue('--dsw-right-chrome-measured')).toBe('162px')
     expect(frame.dataset.rightbarCollapsed).toBe('true')
     expect(frame.dataset.sidePeekOpen).toBeUndefined()
@@ -157,8 +157,8 @@ describe('AppFrame top-right chrome clearance and SidePeek non-overlap', () => {
     act(() => { sidePeek.close() })
     expect(frame.dataset.sidePeekOpen).toBeUndefined()
 
-    // Verify CSS rules guard pre-paint clearance (>= 164px) and suppress collapsed chrome while SidePeek is open
-    expect(frameCss).toContain('max(44px, calc(var(--dsw-right-chrome-measured, 148px) + 16px))')
-    expect(frameCss).toContain('.frame[data-side-peek-open][data-rightbar-collapsed]:not([data-rightbar-fullscreen]) :global([data-sidebar-right-chrome])')
+    // Verify CSS rules guard pre-paint clearance (>= 156px) and suppress collapsed chrome while SidePeek is open
+    expect(frameCss).toContain('max(36px, calc(var(--dsw-right-chrome-measured, 148px) + 8px))')
+    expect(frameCss).toContain('.frame[data-side-peek-open][data-rightbar-collapsed] :global([data-sidebar-right-chrome])')
   })
 })

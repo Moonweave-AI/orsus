@@ -9,7 +9,7 @@
   padding: 12px;
   overflow: visible;
   background: var(--dsw-alias-bg-document-preview);
-  font-family: var(--dsw-font, sans-serif);
+  font-family: var(--dsw-font-family);
   white-space: normal;
 }
 
@@ -138,7 +138,7 @@
   align-items: center;
   padding: 10px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 1.5;
 }
 

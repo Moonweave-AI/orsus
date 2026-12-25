@@ -6,8 +6,8 @@
   en: 4a173bf52227a3b6
   zh: 76bb85595252765c
 /moonweaveai-orsus-shell:
-  en: 6da401a885b825f0
-  zh: 15055271df529850
+  en: 538971fa3cdf1a9a
+  zh: c15b038a4c778af8
 /moonweaveai-orsus-shell/summary:
   en: bb40932744bc4b80
   zh: 22e2af1327b2f835
@@ -30,8 +30,8 @@
   en: d335335bcf8d0771
   zh: 5bff3c020d0713f4
 /moonweaveai-orsus-shell/use-this-package/choosing-and-composing-an-executor:
-  en: ddcf8a0c7a45e8d3
-  zh: e4ee99e2e27234fe
+  en: dea887d46f4a32b5
+  zh: d5ff4223a4ba8fdc
 /moonweaveai-orsus-shell/use-this-package/the-shared-exit-status-contract:
   en: f4125282c1deab36
   zh: 46b8ee789ae68a9a
@@ -39,8 +39,8 @@
   en: d2192b68c2faf92b
   zh: 7678a2fd356d8587
 /moonweaveai-orsus-shell/understand-the-implementation/design-philosophy:
-  en: a6467114855249e8
-  zh: 65b53a2839cb411e
+  en: 3b7266942f5f071d
+  zh: 1c79342bf37e3962
 /moonweaveai-orsus-shell/understand-the-implementation/source-map:
   en: 1e9231bae2662059
   zh: 2bac2b8e8fc08eb9
@@ -51,17 +51,17 @@
   en: 63853c610719e1bb
   zh: 09668e6fd34c9161
 /moonweaveai-orsus-shell/further-exploration:
-  en: e1653edf9807c768
-  zh: bac6f0001ca214d6
+  en: 0f170f06b08e10c4
+  zh: 1cd742a3967803bd
 /moonweaveai-orsus-shell/model-experience:
-  en: 7dec7effc0b15288
-  zh: 6ac73faa9ae252ed
+  en: f100973c1b5a73b2
+  zh: 2f2c13a13fec7a6a
 /moonweaveai-orsus-shell/model-experience/kv-cache-effect:
   en: 40294c1c31b74824
   zh: 788a4799b1d65a8b
 /moonweaveai-orsus-shell/known-limitations-and-deferred-work:
-  en: d45d58f3ac323b73
-  zh: a4a4fe86a4f9f15c
+  en: 7e49735fb73e7fff
+  zh: c2879a7e9452d498
 /moonweaveai-orsus-shell/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3c8bbe93d71a3377

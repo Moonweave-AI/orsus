@@ -4,13 +4,10 @@
  */
 
 import { z } from 'zod'
+import { i18nTextSchema } from '@moonweaveai/orsus-experimental-human-inbox'
 import { defineDomain, domainTable } from '@moonweaveai/orsus-storage-domain'
 
-/** Zod schema for an i18n dictionary key with optional scalar parameters. */
-export const i18nTextSchema = z.object({
-  key: z.string().min(1),
-  params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-})
+export { i18nTextSchema }
 
 /** One approval an agent's sensitive action waits for. The inbox item carries `requestId` in `basis.trigger`. */
 export const pendingActionSchema = z.object({
@@ -18,6 +15,8 @@ export const pendingActionSchema = z.object({
   spaceId: z.string().min(1),
   action: z.string().min(1),
   input: z.json(),
+  /** Whether secret values were replaced in `input`; only the Host that took the request holds them, in memory. */
+  secretsWithheld: z.literal(true).optional(),
   actor: z.object({ kind: z.enum(['human', 'agent']), id: z.string().min(1), spaceId: z.string().min(1) }),
   ask: i18nTextSchema,
   /** Whether the caller already confirmed the bindings ("Stop and delete"). */
@@ -66,6 +65,8 @@ export const labelSchema = z.object({
   color: z.string().min(1).max(32).optional(),
   hue: z.union([z.number(), z.string().min(1).max(32)]).optional(),
   rev: z.number().int().positive(),
+  /** Epoch milliseconds of the creation, later than every other label of the Space; absent on labels stored without one. */
+  createdAt: z.number().int().nonnegative().optional(),
 })
 
 /** Stored value of {@link labelSchema}. */

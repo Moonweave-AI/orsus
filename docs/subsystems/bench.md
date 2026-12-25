@@ -14,7 +14,7 @@ A suite is an object a subpath module exports as its default (`export default de
 
 ## Environments and the runner
 
-Every task runs in a fresh ephemeral environment: the service resolves a specification from the suite image, `network`, and one `workspace` volume, calls `openEphemeral`, and destroys the environment with its volumes after grading, whatever the outcome. A task never sees another task's files. The task is executed by the registered `TaskRunner`, one per service, that returns a transcript with the recorded Session id, the final answer, usage, and the artifacts it kept outside the environment. The default runner (`runner: bound-session`) runs a Host Agent whose Session is bound to the task environment through the environment binding, so every tool of the Agent runs in the environment; it takes usage from the recorded Session and copies the Session log and the files the suite declares to `artifactDirectory` before the environment is destroyed. [`headlessRunner`](../../packages/experimental/bench/README.md#understand-the-implementation) remains the adapter over the `dsh --profile headless --json` command for images that carry `dsh`. Processes in the environment go through the `ExecPort` the plugin is given, by default a runner over the environment's helper connection; a Docker Engine that opens no process streams makes them fail with `BENCH_EXEC_UNAVAILABLE`.
+Every task runs in a fresh ephemeral environment: the service resolves a specification from the suite image, `network`, and one `workspace` volume, calls `openEphemeral`, and destroys the environment with its volumes after grading, whatever the outcome. A task never sees another task's files. The task is executed by the registered `TaskRunner`, one per service, that returns a transcript with the recorded Session id, the final answer, usage, and the artifacts it kept outside the environment. The default runner (`runner: bound-session`) runs a Host Agent whose Session is bound to the task environment through the environment binding, so every tool of the Agent runs in the environment; it takes usage from the recorded Session and copies the Session log and the files the suite declares to `artifactDirectory` before the environment is destroyed. [`headlessRunner`](../../packages/experimental/bench/README.md#understand-the-implementation) remains the adapter over the `orsus --profile headless --json` command for images that carry `orsus`. Processes in the environment go through the `ExecPort` the plugin is given, by default a runner over the environment's helper connection; a Docker Engine that opens no process streams makes them fail with `BENCH_EXEC_UNAVAILABLE`.
 
 A runner or grader failure, a task timeout (`taskTimeoutSeconds`), and a failed setup become an `error` result with a failure code, and the run continues. A failure to provision or lease an environment is not task-specific: the run is marked `failed` and the environment error is thrown. An environment that cannot be destroyed stops the run with `BENCH_ENVIRONMENT_NOT_DESTROYED` because the host state is untrusted from then on. Cancelling through `signal` or unloading the plugin destroys the running task's environment, marks the run `cancelled`, and throws `BENCH_ABORTED`.
 
@@ -40,7 +40,7 @@ Two storage domains hold the data. `bench_run` has the tables `bench_runs` (one 
 
 ## JSON export
 
-`export(filter)` returns `{ format: 'dsh-bench-export', version: 1, exportedAt, runs: [{ run, results }] }` for dashboards; the filter selects by suite, model, and pack version. The document is plain JSON; the subsystem has no dashboard page.
+`export(filter)` returns `{ format: 'orsus-bench-export', version: 1, exportedAt, runs: [{ run, results }] }` for dashboards; the filter selects by suite, model, and pack version. The document is plain JSON; the subsystem has no dashboard page.
 
 <a id="pack-evaluations"></a>
 
@@ -74,7 +74,7 @@ Beside the pass rate of a suite, `traceReport(runId)` grades how the agent worke
 
 A rubric grader scores outputs that have no golden answer. A rubric is validated data with weighted criteria and a pass score. The grader asks a judge through `GradeInput.judge`, which the service backs with the registered runner in the graded task's own environment; the judge's cost and Session are added to the task result, and `defineRubricSuite` adds the judge estimate to the suite estimate so the cost cap check covers it. An unreadable judge reply is an `error` result with `BENCH_JUDGE_UNREADABLE`.
 
-Flagged Sessions leave as negative traces: a `dsh-negative-traces` JSON document of version 1 with Session id, grader, finding, event references, and the run, suite, and task. Harness learning mines it; the package validates it on read and stores nothing.
+Flagged Sessions leave as negative traces: an `orsus-negative-traces` JSON document of version 1 with Session id, grader, finding, event references, and the run, suite, and task. Harness learning mines it; the package validates it on read and stores nothing.
 
 <a id="error-codes"></a>
 

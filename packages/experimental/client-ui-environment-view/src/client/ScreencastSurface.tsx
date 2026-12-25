@@ -5,6 +5,7 @@ import type { ViewInput, ViewPointerButton, VirtualCursorState } from '../types.
 import type { ViewScreen } from './model.ts'
 import { VirtualCursorOverlay, type VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import css from './environment-view.module.css'
+import { isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Props of {@link ScreencastSurface}. */
 export interface ScreencastSurfaceProps {
@@ -120,8 +121,7 @@ export function ScreencastSurface({
       consumedKeys.current.delete(event.code)
     }
     const paste = ((event.metaKey || event.ctrlKey) && event.code === 'KeyV') || (event.shiftKey && event.code === 'Insert')
-    // oxlint-disable-next-line typescript/no-deprecated -- Safari can signal an IME keystroke only through keyCode 229.
-    if (paste || composing.current || event.nativeEvent.isComposing || event.keyCode === 229
+    if (paste || composing.current || isComposingKey(event)
       || event.key === 'Process' || event.key === 'Dead' || event.key === 'Unidentified') {
       if (action === 'down') consumedKeys.current.add(event.code)
       return

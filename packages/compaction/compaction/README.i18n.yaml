@@ -6,11 +6,11 @@
   en: 5c47c9629036f119
   zh: 7730d7468a38b38d
 /moonweaveai-orsus-compaction:
-  en: e953303108d7b331
-  zh: c0ffc8fcdb1256d1
+  en: c252d8c6660df9a2
+  zh: 4a8fa11e62d318b6
 /moonweaveai-orsus-compaction/summary:
-  en: 8cde722f68374b24
-  zh: 11f5aff0d0ecd573
+  en: ee05dfa2f0d66484
+  zh: cf4be0a734d4076a
 /moonweaveai-orsus-compaction/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,17 +18,17 @@
   en: 7d1dad97626dbd2e
   zh: 075fef4e1844ad12
 /moonweaveai-orsus-compaction/use-this-package/when-to-choose-it:
-  en: 19c39a458294769b
-  zh: fd7534068f49e2af
+  en: 3fd9e4293c6693b4
+  zh: c0f58ceca8bc8503
 /moonweaveai-orsus-compaction/use-this-package/what-condensation-looks-like:
   en: 0abbee3a3b929a90
   zh: 334736dffe93488d
 /moonweaveai-orsus-compaction/use-this-package/turning-condensation-on:
-  en: 8213b79c776f1a75
-  zh: 481c0dffd342426a
+  en: 64ebc5e70b7631d7
+  zh: 972f54adb0f14c1e
 /moonweaveai-orsus-compaction/use-this-package/implementing-a-backend:
-  en: 280b5fda4c9b9c8b
-  zh: 764ca79fccf98279
+  en: 31e30a6047bafccf
+  zh: dcd634ed4a4f2988
 /moonweaveai-orsus-compaction/use-this-package/recognizing-condensed-history:
   en: 35502487f2850f05
   zh: 333d2b86cc1d6eb0
@@ -36,20 +36,20 @@
   en: 321c3dc665ea03ff
   zh: f0fa408cde7b0454
 /moonweaveai-orsus-compaction/understand-the-implementation/design-philosophy:
-  en: 226e05fde1f7ad54
-  zh: 4b0f671d68aee872
+  en: 02e2430d573ef062
+  zh: 51d56714b68f33a9
 /moonweaveai-orsus-compaction/understand-the-implementation/service-api:
-  en: d742d41c7eb5d406
-  zh: 6ff26c23eba5dd59
+  en: 8a5df781d368cbc0
+  zh: 05d6fa8f9b6b381b
 /moonweaveai-orsus-compaction/understand-the-implementation/manual-failure-taxonomy:
-  en: 81449c88ba52f445
-  zh: 2cdcce236bfbf284
+  en: b5c14f4b8d8fc919
+  zh: 2313ea8a147b3fd1
 /moonweaveai-orsus-compaction/understand-the-implementation/tool-pairing-boundaries:
   en: 15dad68a04d6c86b
   zh: 3b95acf1b7e503bf
 /moonweaveai-orsus-compaction/understand-the-implementation/the-surface-contract:
-  en: 28980d8259e59700
-  zh: c452e0bb4b778824
+  en: fcaf199887cf1724
+  zh: 74cdd3f935fe3bc4
 /moonweaveai-orsus-compaction/understand-the-implementation/source-map:
   en: 076448ecc9911baf
   zh: 1b671f96fb217d5e
@@ -57,11 +57,11 @@
   en: 68caa51bed28bada
   zh: 3f8261f9dcba95ed
 /moonweaveai-orsus-compaction/understand-the-implementation/events:
-  en: dc5faf71b27cc340
-  zh: 065f8339009c1a3a
+  en: fc7f07710c3dc05f
+  zh: 48bd425ad746e173
 /moonweaveai-orsus-compaction/further-exploration:
-  en: b12341c6424d7960
-  zh: 09fe5b30a599146f
+  en: 1037274129368b82
+  zh: 8a0d4ba826205b81
 /moonweaveai-orsus-compaction/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

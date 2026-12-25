@@ -55,12 +55,20 @@ function isCompactionCheckpoint(event: Parameters<ConversationNodeDefinition['ma
   return source.kind === 'compact-checkpoint'
 }
 
+/** Entries in a logged memory recall: one `- [layer…]` line per recalled fact, procedure or episode. */
+function recalledMemoryCount(source: unknown, content: ContextMessageNode['content']): number {
+  if ((source as { kind?: unknown }).kind !== 'memory-recall') return 0
+  return content.reduce((total, block) => total + (block.type === 'text' ? block.text.match(/^- \[/gm)?.length ?? 0 : 0), 0)
+}
+
 /** Context presentation shared by user-role injections and developer messages. */
 function contextMessage(
   event: Pick<ContextMessageNode, 'seq' | 'time'>,
   message: Pick<ContextMessageNode, 'content' | 'source'>,
 ): ContextMessageNode {
+  const recalled = recalledMemoryCount(message.source, message.content)
   return {
+    ...(recalled === 0 ? {} : { recalledMemories: recalled }),
     kind: 'context',
     seq: event.seq,
     time: event.time,

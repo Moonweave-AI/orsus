@@ -8,7 +8,7 @@
  * configuration has no alignment pad and no aspect-ratio clamp. Actual usage
  * remains authoritative.
  *
- * @module dsh-llm-orsus/image-tokens
+ * @module orsus-llm-orsus/image-tokens
  */
 
 import { longEdgeDimensions } from '@moonweaveai/orsus-attachment'

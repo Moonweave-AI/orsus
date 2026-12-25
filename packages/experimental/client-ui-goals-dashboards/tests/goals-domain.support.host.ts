@@ -24,6 +24,10 @@ export class FakeInbox {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
+
+  registerApproverPolicy(): () => void {
+    return () => {}
+  }
 }
 
 /** Boot a Host with one Space, three people, two agents, and two projects. */

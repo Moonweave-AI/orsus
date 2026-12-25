@@ -6,8 +6,8 @@
   en: 94c556cad9699677
   zh: bdd21d8ccbac483d
 /packages:
-  en: 9f8cdc7bf95bed2b
-  zh: 9e25684a309f580a
+  en: 2797b779768158c2
+  zh: c8f76fa8daf5c79f
 /packages/summary:
   en: cc8c69d28357ac4b
   zh: 9e814229a8d4a937
@@ -15,17 +15,17 @@
   en: ffc55792d6e922e1
   zh: 83bd759638857e2d
 /packages/package-groups:
-  en: 005cabbf27f40ae2
-  zh: 73640310758b51ec
+  en: e7b1f5b4967dd129
+  zh: fee7492cb56a1dd2
 /packages/release-expectations:
-  en: 236081c1659b25ab
-  zh: 809110adf003802e
+  en: 19727788c92fa553
+  zh: c53c98e496d127de
 /packages/dependencies:
-  en: 9576e7c486bf123f
-  zh: fedd18da3e27ad00
+  en: 13f0b6cd93de5e56
+  zh: 930e8900f348e55a
 /packages/package-readme-contracts:
-  en: 9f35ef77d1b4c388
-  zh: 39cdc988e87a96c2
+  en: 81c667d9aa71976a
+  zh: 2ba79b227649da38
 /packages/dev-note:
   en: 5de1d6304e00c58f
   zh: 8d8225361cfa29e5

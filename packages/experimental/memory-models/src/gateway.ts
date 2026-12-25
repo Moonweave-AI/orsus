@@ -17,6 +17,8 @@ import {
   invokeLlamaCppRerank,
   invokeVllmEmbeddings,
   invokeVllmScore,
+  embedPortResult,
+  rerankPortScores,
 } from './adapters.ts'
 import {
   type ManagedLocalRetrievalPort,
@@ -114,6 +116,21 @@ function recordStructuredAttempt(
     issues: validation.issues.slice(0, 16).map(({ code, path }) => ({ code, path: redactSchemaPath(path, schema) })),
   }
 }
+
+/** Run-ledger outcome of a response served from the cache: no provider call, tokens or cost. */
+const CACHE_HIT_OUTCOME = {
+  status: 'succeeded',
+  validationStatus: 'validated',
+  promptTokens: 0,
+  completionTokens: 0,
+  reasoningTokens: 0,
+  totalTokens: 0,
+  estimatedCostUsd: 0,
+  latencyMs: 0,
+  finishReason: 'cache_hit',
+  degraded: false,
+  errorCode: null,
+} as const
 
 /** Configuration options for constructing a {@link ModelGateway}. */
 export interface ModelGatewayOptions {
@@ -450,17 +467,7 @@ export class ModelGateway {
             cacheHit: true,
             attempt: 0,
             ...schemaProjection,
-            status: 'succeeded',
-            validationStatus: 'validated',
-            promptTokens: 0,
-            completionTokens: 0,
-            reasoningTokens: 0,
-            totalTokens: 0,
-            estimatedCostUsd: 0,
-            latencyMs: 0,
-            finishReason: 'cache_hit',
-            degraded: false,
-            errorCode: null,
+            ...CACHE_HIT_OUTCOME,
             createdAt: new Date().toISOString(),
           })
           return {
@@ -609,6 +616,36 @@ ${repairPrompt}` },
       binding.outputCostPerMillionUsd,
     )
     const latencyMs = Date.now() - startEpoch
+    // Ledger fields that a rejected and an accepted response share.
+    const completedRun = {
+      runId,
+      tenantId: request.tenantId,
+      taskType: request.taskType,
+      role: request.role,
+      profileId: this.profile.profileId,
+      backend: binding.backend,
+      modelId: binding.modelId,
+      resolvedModel: rawResult.resolvedModel,
+      modelRevision: rawResult.modelRevision,
+      promptVersion: request.promptVersion,
+      schemaVersion: request.schema.version,
+      inputHash,
+      cacheKey,
+      cacheHit: false,
+      attempt: totalHttpAttempts,
+      ...schemaProjection,
+      structuredAttempts,
+    }
+    const completedUsage = {
+      promptTokens: totalPromptTokens,
+      completionTokens: totalCompletionTokens,
+      reasoningTokens: totalReasoningTokens,
+      totalTokens,
+      estimatedCostUsd,
+      latencyMs,
+      finishReason: rawResult.finishReason,
+      degraded: false,
+    }
 
     if (!validation.valid || validation.parsed === null) {
       const errorCode =
@@ -616,33 +653,10 @@ ${repairPrompt}` },
           : rawResult.finishReason !== 'stop' ? 'OUTPUT_INCOMPLETE'
             : 'VALIDATION_FAILED'
       this.ledger.record({
-        runId,
-        tenantId: request.tenantId,
-        taskType: request.taskType,
-        role: request.role,
-        profileId: this.profile.profileId,
-        backend: binding.backend,
-        modelId: binding.modelId,
-        resolvedModel: rawResult.resolvedModel,
-        modelRevision: rawResult.modelRevision,
-        promptVersion: request.promptVersion,
-        schemaVersion: request.schema.version,
-        inputHash,
-        cacheKey,
-        cacheHit: false,
-        attempt: totalHttpAttempts,
-        ...schemaProjection,
-        structuredAttempts,
+        ...completedRun,
         status: 'failed',
         validationStatus: 'rejected',
-        promptTokens: totalPromptTokens,
-        completionTokens: totalCompletionTokens,
-        reasoningTokens: totalReasoningTokens,
-        totalTokens,
-        estimatedCostUsd,
-        latencyMs,
-        finishReason: rawResult.finishReason,
-        degraded: false,
+        ...completedUsage,
         errorCode,
         createdAt: new Date().toISOString(),
       })
@@ -663,33 +677,10 @@ ${repairPrompt}` },
     }
 
     const ledgerRecord: ModelRunRecord = {
-      runId,
-      tenantId: request.tenantId,
-      taskType: request.taskType,
-      role: request.role,
-      profileId: this.profile.profileId,
-      backend: binding.backend,
-      modelId: binding.modelId,
-      resolvedModel: rawResult.resolvedModel,
-      modelRevision: rawResult.modelRevision,
-      promptVersion: request.promptVersion,
-      schemaVersion: request.schema.version,
-      inputHash,
-      cacheKey,
-      cacheHit: false,
-      attempt: totalHttpAttempts,
-      ...schemaProjection,
-      structuredAttempts,
+      ...completedRun,
       status: 'succeeded',
       validationStatus: repairAttempted ? 'repaired' : 'validated',
-      promptTokens: totalPromptTokens,
-      completionTokens: totalCompletionTokens,
-      reasoningTokens: totalReasoningTokens,
-      totalTokens,
-      estimatedCostUsd,
-      latencyMs,
-      finishReason: rawResult.finishReason,
-      degraded: false,
+      ...completedUsage,
       errorCode: null,
       createdAt: new Date().toISOString(),
     }
@@ -893,17 +884,7 @@ ${repairPrompt}` },
           cacheKey,
           cacheHit: true,
           attempt: 0,
-          status: 'succeeded',
-          validationStatus: 'validated',
-          promptTokens: 0,
-          completionTokens: 0,
-          reasoningTokens: 0,
-          totalTokens: 0,
-          estimatedCostUsd: 0,
-          latencyMs: 0,
-          finishReason: 'cache_hit',
-          degraded: false,
-          errorCode: null,
+          ...CACHE_HIT_OUTCOME,
           createdAt: new Date().toISOString(),
         })
         return { ...cached, runId, cacheHit: true, latencyMs: 0 }
@@ -1127,6 +1108,24 @@ ${repairPrompt}` },
       modelId,
     })
 
+    const scored = (
+      source: Pick<RerankBatchResult, 'modelId' | 'modelRevision' | 'items' | 'latencyMs'>,
+      templateHash: string, scoreType: RerankBatchResult['scoreType'], dtype: string, device: string,
+    ): RerankBatchResult => ({
+      runId,
+      modelId: source.modelId,
+      modelRevision: source.modelRevision,
+      tokenizerRevision: source.modelRevision,
+      templateHash,
+      scoreType,
+      items: source.items,
+      truncatedIds: [],
+      degraded: false,
+      dtype,
+      device,
+      latencyMs: source.latencyMs,
+    })
+
     try {
       if (binding.backend === 'llamacpp') {
         if (this.localManager !== undefined) {
@@ -1135,20 +1134,7 @@ ${repairPrompt}` },
             candidates: request.candidates,
             deadlineMs: request.deadlineMs,
           })
-          return {
-            runId,
-            modelId: managedRes.modelId,
-            modelRevision: managedRes.modelRevision,
-            tokenizerRevision: managedRes.modelRevision,
-            templateHash: 'llamacpp-managed-rerank',
-            scoreType: 'cross_encoder_logit',
-            items: managedRes.items,
-            truncatedIds: [],
-            degraded: false,
-            dtype: 'gguf',
-            device: 'llamacpp-managed',
-            latencyMs: managedRes.latencyMs,
-          }
+          return scored(managedRes, 'llamacpp-managed-rerank', 'cross_encoder_logit', 'gguf', 'llamacpp-managed')
         }
         const llamaRes = await invokeLlamaCppRerank({
           baseUrl: binding.baseUrl,
@@ -1159,20 +1145,7 @@ ${repairPrompt}` },
           deadlineMs: request.deadlineMs,
           transport: this.transport,
         })
-        return {
-          runId,
-          modelId,
-          modelRevision: binding.modelRevision,
-          tokenizerRevision: binding.modelRevision,
-          templateHash: 'llamacpp-rerank',
-          scoreType: 'cross_encoder_logit',
-          items: llamaRes.items,
-          truncatedIds: [],
-          degraded: false,
-          dtype: 'gguf',
-          device: 'llamacpp',
-          latencyMs: llamaRes.latencyMs,
-        }
+        return scored({ ...llamaRes, modelId, modelRevision: binding.modelRevision }, 'llamacpp-rerank', 'cross_encoder_logit', 'gguf', 'llamacpp')
       }
 
       if (binding.backend === 'vllm') {
@@ -1185,20 +1158,7 @@ ${repairPrompt}` },
           deadlineMs: request.deadlineMs,
           transport: this.transport,
         })
-        return {
-          runId,
-          modelId,
-          modelRevision: binding.modelRevision,
-          tokenizerRevision: binding.modelRevision,
-          templateHash: 'vllm-score',
-          scoreType: 'raw_logit_difference',
-          items: vllmRes.items,
-          truncatedIds: [],
-          degraded: false,
-          dtype: 'float32',
-          device: 'vllm',
-          latencyMs: vllmRes.latencyMs,
-        }
+        return scored({ ...vllmRes, modelId, modelRevision: binding.modelRevision }, 'vllm-score', 'raw_logit_difference', 'float32', 'vllm')
       }
 
       const res = await this.localWorker.rerank({
@@ -1412,15 +1372,7 @@ ${repairPrompt}` },
           ...(input.embedding_space_id === '' ? {} : { expectedSpaceId: asEmbeddingSpaceId(input.embedding_space_id) }),
           deadlineMs: input.deadline_ms,
         })
-        return {
-          vectors: res.vectors,
-          embedding_space_id: String(res.embeddingSpaceId),
-          model_id: res.modelId,
-          model_revision: res.modelRevision,
-          tokens_used: res.tokenCounts.reduce((acc, n) => acc + n, 0),
-          latency_ms: res.latencyMs,
-          cache_hit: res.cacheHit,
-        }
+        return embedPortResult(res)
       },
       rerank: async (input) => {
         const res = await this.rerank({
@@ -1430,11 +1382,7 @@ ${repairPrompt}` },
           deadlineMs: input.deadline_ms,
         })
         return {
-          scores: res.items.map(item => ({
-            id: item.id,
-            raw_logit: item.rawScore,
-            normalized_score: item.sigmoidScore ?? 1 / (1 + Math.exp(-item.rawScore)),
-          })),
+          scores: rerankPortScores(res.items),
           score_type: 'raw_logit_difference',
           model_id: res.modelId,
           model_revision: res.modelRevision,

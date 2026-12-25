@@ -71,7 +71,7 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
   let originalEnvironment: Record<string, string | undefined> = {}
 
   beforeAll(async () => {
-    temporary = await mkdtemp(join(tmpdir(), 'dsh-optional-bundles-'))
+    temporary = await mkdtemp(join(tmpdir(), 'orsus-optional-bundles-'))
     workspace = join(temporary, 'workspace')
     await mkdir(workspace)
     const home = join(temporary, 'home')
@@ -170,7 +170,11 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
   it('keeps the default host and minimal tool catalogs while every optional bundle is off', async () => {
     const minimal = await agent('minimal')
     const standard = await agent()
-    expect(names()).toEqual(['working_directory'])
+    // The Host feed collector registers its tools globally; `minimal` is restricted from them.
+    expect(names()).toEqual([
+      'canti_feed_read', 'canti_feed_search', 'feed_list', 'feed_read', 'feed_search', 'feed_sources',
+      'feed_subscribe', 'working_directory',
+    ])
     expect(names(minimal.agent)).toEqual([process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image', 'working_directory'])
     for (const name of ['str_replace_editor', 'session_search', 'terminal_open', 'ralph']) expect(names(standard.agent)).not.toContain(name)
     expect((await ctx.skills.list({ cwd: workspace, scope: standard.agent })).some(skill => skill.name === 'orsus-badge')).toBe(false)
@@ -238,10 +242,10 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     })
     expect((await load('badge-before')).isError).toBe(true)
     await select(bundles.badge, true)
-    await turn(owner.agent, 'Load the dsh badge skill.', [
+    await turn(owner.agent, 'Load the orsus badge skill.', [
       toolCallResponse('badge-on', 'skill', { name: 'orsus-badge' }), textResponse('BADGE_DONE'),
     ])
-    expect(toolResult(owner.agent, 'badge-on')).toContain('powered by dsh')
+    expect(toolResult(owner.agent, 'badge-on')).toContain('powered by orsus')
     expect(toolResult(owner.agent, 'badge-on')).toContain('orsus-badge.png')
     const minimal = await agent('minimal')
     expect((await ctx.skills.list({ cwd: workspace, scope: minimal.agent })).map(skill => skill.name)).toContain('orsus-badge')

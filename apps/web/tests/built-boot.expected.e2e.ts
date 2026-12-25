@@ -11,74 +11,26 @@
 // fixture's cross-plugin projection because only the built connection,
 // Controller, UI adapter, and Workspace graph can prove that transport-to-row
 // path end to end.
-import { resolve } from 'node:path'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { installAssembledBootEnv, mountAssembledApp } from './assembled-boot.ts'
 
 installAssembledBootEnv()
 
-const buildEnvironmentModulePath = '../../../scripts/client-build-environment.ts'
-const buildEnvironmentModule: unknown = await import(buildEnvironmentModulePath)
-if (typeof buildEnvironmentModule !== 'object' || buildEnvironmentModule === null) {
-  throw new TypeError('client build environment module must be an object')
-}
-const readClientBuildRecord: unknown = Reflect.get(buildEnvironmentModule, 'readClientBuildRecord')
-if (!isBuildRecordReader(readClientBuildRecord)) {
-  throw new TypeError('client build environment module must export readClientBuildRecord')
-}
-const record: unknown = readClientBuildRecord(resolve(import.meta.dirname, '../../..'))
-if (typeof record !== 'object' || record === null) throw new TypeError('client build record must be an object')
-const clientBuildEnvironment = requireObject(
-  Reflect.get(record, 'environment'),
-  'client build record environment must be an object',
-)
-
-function isBuildRecordReader(value: unknown): value is (root: string) => unknown {
-  return typeof value === 'function'
-}
-
-function requireObject(value: unknown, message: string): Record<string, unknown> {
-  if (!isUnknownRecord(value)) throw new TypeError(message)
-  return value
-}
-
-function isUnknownRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-/** Read one optional string from the verified client build record. */
-function clientBuildValue(name: string): string | undefined {
-  const value = clientBuildEnvironment[name]
-  if (value !== undefined && typeof value !== 'string') {
-    throw new TypeError(`client build record environment ${name} must be a string`)
-  }
-  return value
-}
-
 it('boots the built plugin graph and renders a fixture session end to end', async () => {
   mountAssembledApp()
 
   // The sidebar renders from the boot graph: every inject layer activated.
-  const tree = await screen.findByRole('tree', { name: 'Work sessions' }, { timeout: 10_000 })
-  if (clientBuildValue('ORSUS_CLIENT_BUILD_PROFILE') === 'official') {
-    expect(document.querySelector('svg[viewBox="26 0 156 24"]')).not.toBeNull()
-    expect(screen.queryByText('Orsus')).toBeNull()
-  } else {
-    expect(document.querySelector('svg[viewBox="0 0 23.16 17.04"]')).not.toBeNull()
-    const version = clientBuildValue('ORSUS_CLIENT_VERSION')
-    if (version === undefined) throw new Error('default client build record must carry ORSUS_CLIENT_VERSION')
-    const commit = clientBuildValue('ORSUS_CLIENT_COMMIT_HASH')
-    const buildVersion = version
-      + (commit === undefined ? '' : `-${commit}`)
-      + (clientBuildValue('ORSUS_CLIENT_GIT_DIRTY') === 'true' ? '-dirty' : '')
-    screen.getByText('Orsus')
-    screen.getByText(buildVersion)
-  }
+  const tree = await screen.findByRole('group', { name: 'Work sessions' }, { timeout: 10_000 })
+  // The Space switcher takes the brand's place: it shows the Orsus mark while the
+  // person belongs to no Space, so the build title of the sidebar's fallback is absent.
+  const switcher = screen.getByRole('button', { name: 'Switch space · Create Space' })
+  expect(switcher.querySelector('svg[viewBox="0 0 1024 1024"]')).not.toBeNull()
+  expect(screen.queryByText('Orsus')).toBeNull()
   // The compact layout dropped group session counts; the fixture workspace
   // group row renders immediately with its sessions beneath it.
   const fixtureGroup = (await within(tree).findAllByText('fixture'))
-    .map(el => el.closest<HTMLElement>('[role="treeitem"]'))
+    .map(el => el.closest<HTMLElement>('[data-row-key] > [role="button"]'))
     .find(el => el?.getAttribute('aria-expanded') !== null)
   if (fixtureGroup === undefined) throw new Error('fixture Workspace group missing')
 
@@ -86,19 +38,17 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   // exposes the question first, and the assembled workspace plugin mirrors that
   // actionable wait instead of the underlying running state.
   const waitingTitle = await within(tree).findByText('Fixture 历史会话')
-  const waitingRow = waitingTitle.closest<HTMLElement>('[role="treeitem"]')
-  if (waitingRow === null) throw new Error('fixture Session title must belong to a tree row')
+  const waitingRow = waitingTitle.closest<HTMLElement>('[data-row-key] > [role="button"]')
+  if (waitingRow === null) throw new Error('fixture Session title must belong to a sidebar row')
   expect(waitingRow.querySelector('[data-state="warning"]')).not.toBeNull()
   expect(waitingRow.querySelector('[data-state="ongoing"]')).toBeNull()
-  within(waitingRow).getByText('Waiting for answer')
-  within(waitingRow).getByText('Answer')
+  within(waitingRow).getByRole('img', { name: 'Waiting for answer' })
 
   // Opening a session reaches chat content through the RemoteMock transport.
   fireEvent.click(waitingTitle)
   await waitFor(() => {
     expect(document.querySelector('[data-sample="bash"]')).not.toBeNull()
-    expect(document.querySelector('[data-chat-running]')?.parentElement?.getAttribute('data-slot'))
-      .toBe('conversation.chat.flow')
+    expect(document.querySelector('[data-chat-running]')?.getAttribute('role')).toBe('status')
   }, { timeout: 10_000 })
   // The generated bundle roster mounts the question UI before the approval UI.
   // Skip the resident fixture's three questions, then resolve its approval so
@@ -107,10 +57,7 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
     fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
   }
   const allowOnce = await screen.findByRole('button', { name: 'Allow once' })
-  await waitFor(() => {
-    within(waitingRow).getByText('Waiting for approval')
-    within(waitingRow).getByText('Approval')
-  })
+  await waitFor(() => { within(waitingRow).getByRole('img', { name: 'Waiting for approval' }) })
   fireEvent.click(allowOnce)
 
   // The fixture mirrors all three token-meter projections, so the assembled
@@ -118,10 +65,11 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   // fallback path.
   const contextTrigger = await screen.findByRole('button', { name: /of context used/ })
   fireEvent.click(contextTrigger)
-  const contextPanel = await screen.findByRole('dialog', { name: 'of context used' })
+  const contextPanel = await screen.findByRole('dialog', { name: 'Context' })
   within(contextPanel).getByText('System prompt')
-  within(contextPanel).getByText('Tool definitions')
   within(contextPanel).getByText('Messages')
+  // The fixture attributes no tokens to tools, and the panel names only the parts in use.
+  expect(within(contextPanel).queryByText('System tools')).toBeNull()
 
   // The built ToolRow and DiffBlock share the write fixture's trailing-newline
   // semantics: `hello fixture\n` contributes one addition. Counts belong to the
@@ -177,7 +125,7 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
 it('boots without ui-chat and does not select another conversation view implicitly', async () => {
   mountAssembledApp({ exclude: ['@moonweaveai/orsus-client-ui-chat'] })
 
-  const tree = await screen.findByRole('tree', { name: 'Work sessions' }, { timeout: 10_000 })
+  const tree = await screen.findByRole('group', { name: 'Work sessions' }, { timeout: 10_000 })
   const boot = Reflect.get(window, '__ORSUS_BOOT__') as { entries: Array<{ id: string }> } | undefined
   expect(boot?.entries.some(entry => entry.id === '@moonweaveai/orsus-client-ui-chat')).toBe(false)
   const sessionTitle = await within(tree).findByText('Fixture 历史会话')

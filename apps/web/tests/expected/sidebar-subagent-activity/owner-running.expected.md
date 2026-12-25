@@ -1,4 +1,9 @@
-- tree "Work sessions":
-  - treeitem "workspace" [expanded]
-  - treeitem "New Session" [selected]
-  - treeitem "1 subagent running Delegate a background job. now"
+- group "Work sessions":
+  - button "Default workspace 1" [expanded]
+  - button "Workspace actions for Default workspace"
+  - button "New session · Default workspace"
+  - group:
+    - button "1 subagent running Delegate a background job.":
+      - img "1 subagent running"
+      - text: Delegate a background job.
+    - button "Session options · Delegate a background job."

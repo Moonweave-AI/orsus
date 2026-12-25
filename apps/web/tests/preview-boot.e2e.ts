@@ -12,7 +12,7 @@
  * verifies its tool/subagent/history examples, then writes through the
  * settings and credentials providers. That keeps the upstream Chokidar
  * instances exercised over the Worker filesystem implementation. The same
- * page then proves the boot is the served profile boot: the Plugins page lists
+ * page then proves the boot is the served profile boot: the plugin manager lists
  * the installation's optional bundles, enabling one applies its patch layer
  * after the base layers, and a page chunk's lazy archive is fetched only when
  * that chunk is requested.
@@ -47,7 +47,7 @@ import {
   buildVfsExampleFiles,
 } from '../../../packages/experimental/webworker-runtime/tests/vfs-example-fixture.ts'
 import { captureStableAria, compareOrRefreshGolden, webSnapshotMode } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, REPO_ROOT, saveFailureShot } from './support.ts'
+import { expandOwningTurnProcess, newEnglishPage, REPO_ROOT, saveFailureShot, sidebarRows } from './support.ts'
 
 const DIST_ROOT = fileURLToPath(new URL('../dist', import.meta.url))
 
@@ -72,7 +72,8 @@ const SESSION_INSPECTOR_MODULE = '@moonweaveai/orsus-experimental-session-inspec
 
 /** Package whose terminal chunk the page requests through `require.async`. */
 const TERMINAL_PACKAGE = '@moonweaveai/orsus-client-ui-sidebar-terminal'
-const TERMINAL_CHUNK = `node_modules/${TERMINAL_PACKAGE}/lib/client.terminal.js`
+/** Name of the terminal chunk, which carries its content hash. */
+const TERMINAL_CHUNK = /^client\.terminal-[\w-]+\.js$/u
 
 /** Stable labels authored by the deterministic VFS example fixture. */
 const SHOWCASE_TITLE = 'WebWorker Preview Showcase'
@@ -95,6 +96,7 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
   '.gz': 'application/gzip',
   '.webmanifest': 'application/manifest+json',
@@ -154,7 +156,7 @@ function requirePreviewPages(): void {
  */
 function requireVfsAssets(): PreviewAssets {
   const fixtureDefinitions = previewFixtures(REPO_ROOT)
-  const directory = mkdtempSync(join(tmpdir(), 'dsh-preview-boot-'))
+  const directory = mkdtempSync(join(tmpdir(), 'orsus-preview-boot-'))
   const overrides = new Map<string, string>()
   const writeAsset = (relativePath: string, bytes: Uint8Array | string): void => {
     const path = join(directory, relativePath)
@@ -352,7 +354,9 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     const configureLater = page.getByRole('button', { name: 'Configure later' })
     await configureLater.waitFor({ timeout: 30_000 })
     await configureLater.click()
-    await page.locator('[data-composer-input][data-placeholder="Message Orsus, / for commands, @ for files or sessions"]')
+    // The shipped system opens on Home; the message bar belongs to a Session.
+    await page.getByRole('button', { name: /^New session/u }).first().click()
+    await page.locator('[data-composer-input][data-placeholder="Describe your goal or pick a task…"]')
       .waitFor({ timeout: 30_000 })
 
     const exercised = await page.evaluate(async ({ seededSessionId, seededSessionTitle }) => {
@@ -408,7 +412,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
           'skills/list', { request: { sessionId } },
         )
       }
-      await createDirectory('/dsh/workspace/.agents/skills', 'runtime-created')
+      await createDirectory('/orsus/home/skills', 'runtime-created')
       // Settings and credentials both answer over the Remote carrier, so this
       // half of the sweep posts the generated endpoints directly like the
       // session read above.
@@ -467,15 +471,11 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     expect(exercised.skillCount).toBeGreaterThan(0)
     expect(exercised.credentialConfigured).toBe(true)
 
-    const sessions = page.getByRole('tree', { name: 'Work sessions' })
-    const showcase = sessions.getByRole('treeitem').filter({ hasText: SHOWCASE_TITLE })
+    const sessions = page.getByRole('group', { name: 'Work sessions' })
+    const showcase = sidebarRows(sessions).filter({ hasText: SHOWCASE_TITLE })
     await expect.poll(() => showcase.count(), { timeout: 15_000 }).toBe(1)
-    // The packed deployment ships the Schedule rows, and the preview storage
-    // seeds the showcase Session with active tasks.
-    expect(await showcase.locator('[data-session-schedule-mark]').count()).toBe(1)
     await showcase.click()
     await page.getByText(SHOWCASE_TAIL, { exact: true }).waitFor({ timeout: 30_000 })
-    expect(await page.locator('[data-schedule-reminder-entry]').count()).toBe(1)
 
     expect(await page.getByText(SHOWCASE_OLDEST, { exact: true }).count()).toBe(0)
     // Complete Turns can fold while earlier history is still unloaded.
@@ -486,7 +486,8 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     await page.getByRole('button', { name: 'PREVIEW.md', exact: true }).waitFor()
     await page.getByRole('button', { name: 'src/preview.ts', exact: true }).waitFor()
     await page.getByText('Update to-do list', { exact: true }).waitFor()
-    await page.getByText('Error: ENOENT: no such file, open missing.txt', { exact: true }).waitFor()
+    // The failed row names its error in the summary and again in the opened output.
+    await page.locator('[data-error="true"]', { hasText: 'Error: ENOENT: no such file, open missing.txt' }).waitFor()
 
     const reasoning = page.locator('[data-variant="think"]')
     await expect.poll(() => reasoning.count()).toBe(VFS_EXAMPLE_REASONING.length)
@@ -535,7 +536,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
 
     await page.getByRole('button', { name: 'Parent workspace guide:1–8', exact: true }).click()
     const preview = page.locator('[data-rightbar-col]')
-    await expect.poll(() => preview.locator('[data-textpreview-path]').textContent()).toBe('/dsh/workspace/PREVIEW.md')
+    await expect.poll(() => preview.locator('[data-textpreview-path]').textContent()).toBe('/orsus/workspace/PREVIEW.md')
     await preview.getByRole('heading', { name: 'Preview Workspace', exact: true }).waitFor({ state: 'visible' })
     expect(await preview.locator('[data-dockkit-tab-title]').allTextContents()).toEqual(['PREVIEW.md'])
 
@@ -553,6 +554,9 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     await requestLazyChunk(page, site, manifest)
     await toggleOptionalBundles(page)
     await openSessionInspector(page)
+    // The preview storage seeds the showcase Session with active tasks; the shipped system lists them with the automations.
+    await page.evaluate(() => { window.location.hash = '#/automations' })
+    await page.locator('[data-automation-page]').getByText(SHOWCASE_TITLE).first().waitFor({ timeout: 30_000 })
     expect(pageErrors.map(error => error.message)).toEqual([])
     expect(consoleErrors.filter(line =>
       /watchFile|failed to watch|node-addon-system\.probe|sandbox backend is usable|SANDBOX_UNAVAILABLE|cannot be nested|config reload at/i
@@ -573,11 +577,17 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
  * @param manifest - Manifest naming the chunk's archive.
  */
 async function requestLazyChunk(page: Page, site: Site, manifest: ImageManifest): Promise<void> {
-  const archive = manifest.lazy.find(entry => entry.files.some(file => file.path === TERMINAL_CHUNK))?.archive
-  if (archive === undefined) throw new Error(`preview boot: the image registers no lazy archive for ${TERMINAL_CHUNK}`)
+  const directory = `node_modules/${TERMINAL_PACKAGE}/lib/`
+  const [found, ...others] = manifest.lazy.flatMap(entry => entry.files
+    .filter(file => file.path.startsWith(directory) && TERMINAL_CHUNK.test(file.path.slice(directory.length)))
+    .map(file => ({ archive: entry.archive, chunk: file.path.slice(directory.length) })))
+  if (found === undefined || others.length > 0) {
+    throw new Error(`preview boot: the image must register one lazy archive for the terminal chunk, found ${found === undefined ? 0 : others.length + 1}`)
+  }
+  const { archive, chunk: chunkName } = found
   const fetched = (): number => site.served.filter(path => path === `preview/${archive}`).length
   expect(fetched()).toBe(0)
-  const chunk = await page.evaluate(async ({ id }) => {
+  const chunk = await page.evaluate(async ({ id, name }) => {
     const transport = (globalThis as typeof globalThis & {
       __ORSUS_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
       __ORSUS_BOOT__?: { entries: Array<{ id: string; rev: string }> }
@@ -586,11 +596,11 @@ async function requestLazyChunk(page: Page, site: Site, manifest: ImageManifest)
     if (transport.__ORSUS_TRANSPORT__ === undefined || row === undefined) throw new Error(`no boot graph row for ${id}`)
     const results: Array<{ status: number; size: number }> = []
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await transport.__ORSUS_TRANSPORT__.fetch(`/plugins/${id}/client.terminal.js?rev=${row.rev}`, { method: 'GET' })
+      const response = await transport.__ORSUS_TRANSPORT__.fetch(`/plugins/${id}/${name}?rev=${row.rev}`, { method: 'GET' })
       results.push({ status: response.status, size: (await response.text()).length })
     }
     return results
-  }, { id: TERMINAL_PACKAGE })
+  }, { id: TERMINAL_PACKAGE, name: chunkName })
   expect(chunk.map(result => result.status)).toEqual([200, 200])
   expect(chunk[0]!.size).toBeGreaterThan(0)
   // Two chunk requests, one archive fetch: the Worker filesystem keeps what arrived.
@@ -598,19 +608,13 @@ async function requestLazyChunk(page: Page, site: Site, manifest: ImageManifest)
 }
 
 /**
- * Open the Plugins page, prove every optional bundle and installed plugin reads
- * its metadata, then switch each optional bundle on and off. Both changes apply
- * live; the session-titles layer applies after the base layers, and the
- * Inspector bundle runs Session Inspector without the NodeJS Inspector Worker.
+ * Prove every optional bundle and installed plugin reads its metadata, then
+ * switch each optional bundle on and off. Both changes apply live; the
+ * session-titles layer applies after the base layers, and the Inspector bundle
+ * runs Session Inspector without the NodeJS Inspector Worker.
  * @param page - Booted preview page.
  */
 async function toggleOptionalBundles(page: Page): Promise<void> {
-  await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-  const panel = page.locator('[data-plugin-panel]')
-  const cards = panel.locator('[data-plugin-group="extensions"] [data-plugin-package]')
-  await cards.first().waitFor({ timeout: 30_000 })
-  const listed = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-plugin-package')))
-  expect(listed.filter(name => name !== null && OPTIONAL_BUNDLES.includes(name)).length).toBeGreaterThan(0)
   const result = await page.evaluate(async () => {
     type Result<T> = { result: { ok: true; value: T } | { ok: false; error: { message: string } } }
     const transport = (globalThis as typeof globalThis & {
@@ -648,6 +652,7 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
       enable: string
       disable: string
       error: unknown
+      disableError: unknown
       plugins: Plugin[]
       changed: number
       inactive: string[]
@@ -656,7 +661,7 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
     for (const entry of bundles.filter(candidate => candidate.optional)) {
       const enable = await remote<{ application: string; error?: unknown }>('pluginManager/setBundleEnabled', { name: entry.name, enabled: true })
       const plugins = await remote<Plugin[]>('pluginManager/listPlugins', {})
-      const disable = await remote<{ application: string }>('pluginManager/setBundleEnabled', { name: entry.name, enabled: false })
+      const disable = await remote<{ application: string; error?: unknown }>('pluginManager/setBundleEnabled', { name: entry.name, enabled: false })
       const after = await remote<Plugin[]>('pluginManager/listPlugins', {})
       const changed = plugins.filter(plugin => before.get(plugin.entryId) !== stateOf(plugin))
       toggles.push({
@@ -664,6 +669,7 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
         enable: enable.application,
         disable: disable.application,
         error: enable.error ?? null,
+        disableError: disable.error ?? null,
         plugins,
         changed: changed.length,
         inactive: changed.filter(plugin => plugin.enabled && plugin.fiberPhase !== 'active').map(stateOf),
@@ -685,7 +691,7 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
   // Metadata resolves through the Worker's Node internal modules: every optional bundle shows its title and icon.
   expect(result.optional.filter(entry => entry.metaError !== null || entry.title !== 'object' || entry.icon !== 'string')).toEqual([])
   expect(result.inventoryErrors).toEqual([])
-  console.info(`preview boot: optional bundle toggles ${JSON.stringify(result.toggles.map(({ name, enable, disable, error }) => ({ name, enable, disable, error })))}`)
+  console.info(`preview boot: optional bundle toggles ${JSON.stringify(result.toggles.map(({ name, enable, disable, error, disableError }) => ({ name, enable, disable, error, disableError })))}`)
   expect(result.toggles.filter(toggle => toggle.enable !== 'applied' || toggle.disable !== 'applied')
     .map(({ name, enable, disable }) => ({ name, enable, disable }))).toEqual([])
   // Each bundle changes Loader rows, every enabled row it changes runs, and switching it off restores the prior rows.
@@ -743,11 +749,11 @@ async function setBundle(page: Page, bundle: string, enabled: boolean): Promise<
  */
 async function openSessionInspector(page: Page): Promise<void> {
   expect(await setBundle(page, INSPECTOR_BUNDLE, true)).toBe('applied')
-  await page.getByRole('tree', { name: 'Work sessions' }).getByRole('treeitem').filter({ hasText: SHOWCASE_TITLE }).click()
+  await sidebarRows(page.getByRole('group', { name: 'Work sessions' })).filter({ hasText: SHOWCASE_TITLE }).click()
   await page.getByText(SHOWCASE_TAIL, { exact: true }).waitFor({ timeout: 30_000 })
-  // The showcase opens with a file tab in the right sidebar; a new tab shows the guide entries.
-  await page.getByRole('button', { name: 'New tab', exact: true }).click()
-  await page.locator('[data-sidebar-right-guide-entry="session-inspector-log"]').click({ timeout: 30_000 })
+  // The showcase opens with a file tab in the right sidebar; its add menu lists every tab type, also those of plugins.
+  await page.locator('[data-dockkit-add-tab]').first().click()
+  await page.locator('[data-sidebar-right-add="session-inspector-log"]').click({ timeout: 30_000 })
   await page.getByRole('table', { name: 'Raw Log', exact: true }).waitFor({ timeout: 15_000 })
   expect(await setBundle(page, INSPECTOR_BUNDLE, false)).toBe('applied')
 }
@@ -779,8 +785,10 @@ async function bootEmptyPreview(origin: string, browser: Browser): Promise<void>
     )
     expect(bootLine).toContain(`image lowering=${WRAPPER_CONTRACT}`)
     expect(bootLine).toContain('data overlays=0')
-    await page.getByRole('textbox', { name: 'Choose workspace' }).waitFor({ timeout: HERO_TIMEOUT_MS })
-    const sessionCount = await page.evaluate(async () => {
+    // The shipped system opens on Home, below the notice a first start shows.
+    await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: HERO_TIMEOUT_MS })
+    await page.getByRole('heading', { name: /^Welcome to Orsus/u }).waitFor({ timeout: HERO_TIMEOUT_MS })
+    const usedSessionCount = await page.evaluate(async () => {
       const transport = (globalThis as typeof globalThis & {
         __ORSUS_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
       }).__ORSUS_TRANSPORT__
@@ -794,20 +802,22 @@ async function bootEmptyPreview(origin: string, browser: Browser): Promise<void>
         }),
       })
       const body = await response.json() as {
-        result: { ok: true; value: { items: unknown[] } } | { ok: false; error: { message: string } }
+        result: { ok: true; value: { items: { blank?: boolean }[] } } | { ok: false; error: { message: string } }
       }
       if (!body.result.ok) throw new Error(`empty session/list failed: ${body.result.error.message}`)
-      return body.result.value.items.length
+      // The Personal Space offers one blank Session; nothing else exists on an empty start.
+      return body.result.value.items.filter(item => item.blank !== true).length
     })
-    expect(sessionCount).toBe(0)
+    expect(usedSessionCount).toBe(0)
     expect(pageErrors.map(error => error.message)).toEqual([])
-    // One accepted static-host 404: the open-in-app availability read has no
-    // host routes — the controller publishes an empty list and the header
-    // renders no button, which is that surface's designed degradation. The
+    // Two accepted static-host 404s, because a static host has no routes: the open-in-app availability read, after which
+    // the header renders no button, and the draft limits, without which only the storage quota bounds drafts. The
     // client graph event stream travels through the tunnel.
-    expect([...failedResponses]).toEqual(['/open-in-app/apps'])
-    // HMR recomposes configuration against the Worker's empty ES module cache without asking for a restart.
-    expect(consoleErrors.filter(line => !line.includes('Failed to load resource: the server responded with a status of 404')))
+    expect([...failedResponses].sort()).toEqual(['/api/workbench.config', '/open-in-app/apps'])
+    // HMR recomposes configuration against the Worker's empty ES module cache without asking for a restart. A Worker has
+    // no screen, which computer use reports once.
+    expect(consoleErrors.filter(line => !line.includes('Failed to load resource: the server responded with a status of 404')
+      && !line.includes('experimental-computer-use-host-screen: DISPLAY_UNAVAILABLE')))
       .toEqual([])
   } catch (error) {
     await saveFailureShot(page, 'preview-boot-empty')

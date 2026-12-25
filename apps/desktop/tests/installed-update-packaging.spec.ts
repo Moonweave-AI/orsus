@@ -40,7 +40,7 @@ vi.mock('../scripts/packaging-run.mjs', async (original) => {
 const versions = ['0.1.6-nightly.20260914.1', '0.1.6-nightly.20260914.2'] as const
 
 async function fixture(body: (manifest: string, root: string) => Promise<void>): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-packaging-entry-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-packaging-entry-'))
   const previous = { ...state }
   try {
     state.home = root
@@ -52,8 +52,8 @@ async function fixture(body: (manifest: string, root: string) => Promise<void>):
     await writeFile(tool, 'inert unused signer fixture')
     await mkdir(join(run.root, 'application'))
     await writeFile(join(run.root, 'application/result.json'), '{}')
-    await mkdir(join(run.root, versions[0], 'dsh'), { recursive: true })
-    await writeFile(join(run.root, versions[0], 'dsh/desktop-runtime.json'), '{}')
+    await mkdir(join(run.root, versions[0], 'orsus'), { recursive: true })
+    await writeFile(join(run.root, versions[0], 'orsus/desktop-runtime.json'), '{}')
     state.settings = { ...Object.fromEntries(Object.entries(process.env)
       .filter(([name]) => !/KEY|SECRET|TOKEN|PASSWORD|^NODE_OPTIONS$/iu.test(name))),
     ORSUS_DESKTOP_WINDOWS_CER_FILE: certificate, ORSUS_DESKTOP_WINDOWS_SIGNTOOL: tool,
@@ -73,7 +73,7 @@ describe('operator-driven packaging entry', () => {
       expect(state.loads).toBe(0)
       expect(confirm).not.toHaveBeenCalled()
       expect(await readFile(lock, 'utf8')).toBe('retained incident record')
-      expect(await readdir(join(manifest, '..', versions[0]))).toEqual(['dsh'])
+      expect(await readdir(join(manifest, '..', versions[0]))).toEqual(['orsus'])
       await expect(assertInstalledUpdateSigningClear(lock)).rejects.toThrow('interlock exists')
     })
   })
@@ -92,7 +92,7 @@ describe('operator-driven packaging entry', () => {
       expect(await packageInstalledUpdate(manifest, versions[0], { execute: false, confirm }))
         .toMatchObject({ mode: 'check', childLaunched: false, signed: false })
       expect(confirm).not.toHaveBeenCalled()
-      expect(await readdir(join(manifest, '..', versions[0]))).toEqual(['dsh'])
+      expect(await readdir(join(manifest, '..', versions[0]))).toEqual(['orsus'])
     })
   })
 
@@ -126,7 +126,7 @@ describe('operator-driven packaging entry', () => {
         await writeFile(join(root, '.orsus-desktop-signing/attempt.json'), 'another operation acquired the token')
         return true
       } })).rejects.toThrow('interlock exists')
-      expect(await readdir(join(manifest, '..', versions[0]))).toEqual(['dsh'])
+      expect(await readdir(join(manifest, '..', versions[0]))).toEqual(['orsus'])
     })
   })
 

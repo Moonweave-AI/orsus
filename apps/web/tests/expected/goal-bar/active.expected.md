@@ -1,4 +1,4 @@
-- text: Ongoing Goal guard rapid clear clicks
+- text: guard rapid clear clicks Ongoing Goal 0 of 256 rounds
+- progressbar "Goal round usage"
 - button "Pause goal"
-- button "Edit goal"
-- button "Clear goal"
+- button "More goal actions"

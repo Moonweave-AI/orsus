@@ -262,9 +262,9 @@ describe('groupComputerToolSteps & CuaToolGroupSummary', () => {
     expect(formatCuaGroupSummary('browser', 1, tcEn)).toBe('Used the browser · 1 step')
     expect(formatCuaGroupSummary('browser', 4, tcEn)).toBe('Used the browser · 4 steps')
     expect(formatCuaGroupSummary('browser', 4, tcZh)).toBe('使用了浏览器 · 4 步')
-    expect(formatCuaGroupSummary('computer', 1, tcEn)).toBe('Used this computer · 1 step')
-    expect(formatCuaGroupSummary('computer', 3, tcEn)).toBe('Used this computer · 3 steps')
-    expect(formatCuaGroupSummary('computer', 3, tcZh)).toBe('使用了这台电脑 · 3 步')
+    expect(formatCuaGroupSummary('computer', 1, tcEn)).toBe('Used a computer · 1 step')
+    expect(formatCuaGroupSummary('computer', 3, tcEn)).toBe('Used a computer · 3 steps')
+    expect(formatCuaGroupSummary('computer', 3, tcZh)).toBe('使用了电脑 · 3 步')
 
     const steps = [
       cuaStepFrameModel('browser_navigate', makeCuaResult('browser_navigate', { url: 'https://docs.example' }, { callId: 'b1' }))!,

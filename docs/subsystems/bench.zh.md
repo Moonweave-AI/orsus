@@ -14,7 +14,7 @@
 
 ## 环境与运行器
 
-每个任务都在全新的临时环境中运行：服务用套件镜像、`network` 和一个 `workspace` 卷解析出规格，调用 `openEphemeral`，并在评分后无论结果如何都销毁环境及其卷。任务永远看不到其他任务的文件。任务由已注册的 `TaskRunner` 执行，每个服务一个，它返回包含已记录会话 id、最终答案、用量以及它保存在环境之外的产物的转录。默认运行器（`runner: bound-session`）运行一个宿主智能体，其会话通过环境绑定绑定到任务环境，因此智能体的每个工具都在该环境中运行；它从已记录的会话取得用量，并在环境销毁之前把会话日志和套件声明的文件复制到 `artifactDirectory`。[`headlessRunner`](../../packages/experimental/bench/README.zh.md#understand-the-implementation) 仍是 `dsh --profile headless --json` 命令的适配器，适用于带有 `dsh` 的镜像。环境内的进程经由插件获得的 `ExecPort` 运行，默认是基于环境 helper 连接的运行器；不打开进程流的 Docker 引擎会使它们以 `BENCH_EXEC_UNAVAILABLE` 失败。
+每个任务都在全新的临时环境中运行：服务用套件镜像、`network` 和一个 `workspace` 卷解析出规格，调用 `openEphemeral`，并在评分后无论结果如何都销毁环境及其卷。任务永远看不到其他任务的文件。任务由已注册的 `TaskRunner` 执行，每个服务一个，它返回包含已记录会话 id、最终答案、用量以及它保存在环境之外的产物的转录。默认运行器（`runner: bound-session`）运行一个宿主智能体，其会话通过环境绑定绑定到任务环境，因此智能体的每个工具都在该环境中运行；它从已记录的会话取得用量，并在环境销毁之前把会话日志和套件声明的文件复制到 `artifactDirectory`。[`headlessRunner`](../../packages/experimental/bench/README.zh.md#understand-the-implementation) 仍是 `orsus --profile headless --json` 命令的适配器，适用于带有 `orsus` 的镜像。环境内的进程经由插件获得的 `ExecPort` 运行，默认是基于环境 helper 连接的运行器；不打开进程流的 Docker 引擎会使它们以 `BENCH_EXEC_UNAVAILABLE` 失败。
 
 运行器或评分器失败、任务超时（`taskTimeoutSeconds`）以及 setup 失败，都会成为带失败码的 `error` 结果，运行继续。无法创建或租用环境不是某个任务特有的问题：运行被标记为 `failed`，并抛出环境错误。无法销毁的环境以 `BENCH_ENVIRONMENT_NOT_DESTROYED` 终止运行，因为此后宿主状态不可信。通过 `signal` 取消或卸载插件，会销毁正在运行的任务的环境，把运行标记为 `cancelled`，并抛出 `BENCH_ABORTED`。
 
@@ -40,7 +40,7 @@
 
 ## JSON 导出
 
-`export(filter)` 为仪表盘返回 `{ format: 'dsh-bench-export', version: 1, exportedAt, runs: [{ run, results }] }`；过滤条件按套件、模型和包版本选择。该文档是纯 JSON；本子系统没有仪表盘页面。
+`export(filter)` 为仪表盘返回 `{ format: 'orsus-bench-export', version: 1, exportedAt, runs: [{ run, results }] }`；过滤条件按套件、模型和包版本选择。该文档是纯 JSON；本子系统没有仪表盘页面。
 
 <a id="pack-evaluations"></a>
 
@@ -74,7 +74,7 @@
 
 细则评分器为没有标准答案的输出评分。细则是经校验的数据，含带权重的评分项和通过分数。评分器通过 `GradeInput.judge` 询问评审，服务以已注册运行器在被评分任务自己的环境中支持它；评审的成本和 Session 计入任务结果，`defineRubricSuite` 把评审估算加入套件估算，使成本上限检查覆盖它。无法读取的评审回复是带 `BENCH_JUDGE_UNREADABLE` 的 `error` 结果。
 
-被标记的 Session 以负样本轨迹的形式导出：版本 1 的 `dsh-negative-traces` JSON 文档，含 Session id、评分器、发现、事件引用，以及运行、套件和任务。Harness 学习从中挖掘；本包在读取时校验它，不存储任何内容。
+被标记的 Session 以负样本轨迹的形式导出：版本 1 的 `orsus-negative-traces` JSON 文档，含 Session id、评分器、发现、事件引用，以及运行、套件和任务。Harness 学习从中挖掘；本包在读取时校验它，不存储任何内容。
 
 <a id="error-codes"></a>
 

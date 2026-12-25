@@ -92,8 +92,8 @@ export interface ScreenBarLayoutConfigInput {
   readonly edgeMargin?: number
 }
 
-/** Default floating bar pill width in display points. */
-export const DEFAULT_SCREEN_BAR_PILL_WIDTH = 560
+/** Default bar window width in display points: the 390 point bar plus 8 points of shadow on each side. */
+export const DEFAULT_SCREEN_BAR_PILL_WIDTH = 406
 
 /** Default floating bar pill height in display points. */
 export const DEFAULT_SCREEN_BAR_PILL_HEIGHT = 56
@@ -374,7 +374,7 @@ const FALLBACK_BAR_HTML = `<!doctype html>
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   #root { width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: center; box-sizing: border-box; }
-  .pill { width: 560px; height: 56px; border-radius: 999px; background: rgba(20, 22, 28, 0.88); color: #f8fafc; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.14); }
+  .pill { width: 390px; height: 56px; border-radius: 999px; background: rgba(20, 22, 28, 0.88); color: #f8fafc; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.14); }
   .status { font-size: 13px; font-weight: 500; letter-spacing: 0.01em; }
 </style>
 </head>
@@ -981,7 +981,7 @@ export class ScreenBarWindow {
   }
 
   /**
-   * Resize the bar window to accommodate the expandable sheet below the 560 px pill.
+   * Resize the bar window to accommodate the expandable sheet below the bar.
    * Sheet height is clamped to `[0, layout.maxSheetHeight]` (360 px by default).
    * @param sheetHeight - Requested sheet height in display points.
    * @returns Updated window bounds.

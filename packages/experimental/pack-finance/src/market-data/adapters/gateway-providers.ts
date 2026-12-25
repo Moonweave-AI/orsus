@@ -16,6 +16,7 @@ import {
   resolveDateBounds,
   resolveLimit,
 } from '../pit.ts'
+import { asRecord, numberOf, parsePayloadObject, recordsOf, stringOf } from '../payload.ts'
 import type {
   GatewayBar,
   GatewayBarsRequest,
@@ -25,26 +26,14 @@ import type {
   GatewayFinancialsResult,
 } from '../types.ts'
 
-const DECODER = new TextDecoder()
 const SYMBOL_PATTERN = /^[A-Za-z0-9._:/-]{1,32}$/u
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-}
-
-function numberOf(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return undefined
-}
-
-function stringOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+/** Response of one gateway query: where it went, its body, when it arrived, and its rows. */
+interface GatewayRows {
+  readonly urlHref: string
+  readonly bodyBytes: Uint8Array
+  readonly retrievedAt: number
+  readonly rawRows: readonly Record<string, unknown>[]
 }
 
 function requireGatewayBase(spec: FinanceSpec, provider: GatewayOnlyAdapterId, rawApiKey?: string): string {
@@ -64,18 +53,27 @@ function requireGatewayBase(spec: FinanceSpec, provider: GatewayOnlyAdapterId, r
   return `${spec.credentialGatewayBaseUrl}/${serviceSegment}`
 }
 
-function parseJsonPayload(bytes: Uint8Array, provider: GatewayOnlyAdapterId): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(DECODER.decode(bytes))
-    const obj = asRecord(parsed)
-    if (obj === undefined) {
-      throw new PackFinanceError(`gateway provider "${provider}" response must be a JSON object`, 'FINANCE_HTTP')
-    }
-    return obj
-  } catch (error: unknown) {
-    if (error instanceof PackFinanceError) throw error
-    throw new PackFinanceError(`gateway provider "${provider}" returned malformed JSON`, 'FINANCE_HTTP', { cause: error })
+/**
+ * Validate the symbol of a gateway request and resolve the gateway URL of its provider.
+ * @param spec - validated finance pack specification.
+ * @param request - provider, symbol, and any caller-supplied API key of the request.
+ * @returns the trimmed symbol and the provider's gateway base URL.
+ * @throws PackFinanceError `FINANCE_INPUT_INVALID` for an invalid symbol, then `FINANCE_CREDENTIAL_GATEWAY_REQUIRED` as
+ *   {@link requireGatewayBase} does.
+ */
+function resolveGatewayTarget(
+  spec: FinanceSpec,
+  request: Pick<GatewayBarsRequest | GatewayFinancialsRequest, 'provider' | 'symbol' | 'apiKey'>,
+): { readonly symbol: string; readonly gatewayBase: string } {
+  const symbol = request.symbol.trim()
+  if (!SYMBOL_PATTERN.test(symbol)) {
+    throw new PackFinanceError(`gateway symbol "${request.symbol}" is invalid`, 'FINANCE_INPUT_INVALID')
   }
+  return { symbol, gatewayBase: requireGatewayBase(spec, request.provider, request.apiKey) }
+}
+
+function parseJsonPayload(bytes: Uint8Array, provider: GatewayOnlyAdapterId): Record<string, unknown> {
+  return parsePayloadObject(bytes, `gateway provider "${provider}"`)
 }
 
 function normalizeCompactIsoDate(raw: unknown): string | undefined {
@@ -106,6 +104,58 @@ function parseTushareRows(payload: Record<string, unknown>): readonly Record<str
 }
 
 /**
+ * Post one read-only Tushare query through the credential gateway.
+ * @param client - shared rate-limited HTTP client.
+ * @param gatewayBase - gateway URL of the Tushare service.
+ * @param query - Tushare request body (`api_name`, `params`, `fields`).
+ * @param signal - optional cancellation signal.
+ * @returns the response with its `data.items` rows keyed by `data.fields`.
+ */
+async function queryTushareRows(
+  client: FinanceHttpClient,
+  gatewayBase: string,
+  query: object,
+  signal: AbortSignal | undefined,
+): Promise<GatewayRows> {
+  const urlHref = `${gatewayBase}/`
+  const result = await client.postGatewayQuery({
+    adapter: 'tushare',
+    url: urlHref,
+    body: JSON.stringify(query),
+    signal,
+  })
+  const bodyBytes = result.response.body
+  return { urlHref, bodyBytes, retrievedAt: result.retrievedAt, rawRows: parseTushareRows(parseJsonPayload(bodyBytes, 'tushare')) }
+}
+
+/**
+ * Fetch one read-only Polygon or Databento resource through the credential gateway.
+ * @param client - shared rate-limited HTTP client.
+ * @param provider - provider whose rate limit applies.
+ * @param url - full gateway URL of the resource.
+ * @param listField - payload field holding the rows.
+ * @param signal - optional cancellation signal.
+ * @returns the response with the object entries of `payload[listField]`.
+ */
+async function getGatewayRows(
+  client: FinanceHttpClient,
+  provider: 'polygon' | 'databento',
+  url: URL,
+  listField: string,
+  signal: AbortSignal | undefined,
+): Promise<GatewayRows> {
+  const urlHref = url.href
+  const result = await client.get({
+    adapter: provider,
+    url: urlHref,
+    signal,
+  })
+  const bodyBytes = result.response.body
+  const payload = parseJsonPayload(bodyBytes, provider)
+  return { urlHref, bodyBytes, retrievedAt: result.retrievedAt, rawRows: recordsOf(payload[listField]) }
+}
+
+/**
  * Fetch point-in-time historical OHLCV bars from `tushare`, `polygon`, or `databento` via the Host
  * credential gateway.
  * @param client - shared rate-limited HTTP client.
@@ -118,23 +168,15 @@ export async function queryGatewayDailyBars(
   spec: FinanceSpec,
   request: GatewayBarsRequest,
 ): Promise<GatewayBarsResult> {
-  const symbol = request.symbol.trim()
-  if (!SYMBOL_PATTERN.test(symbol)) {
-    throw new PackFinanceError(`gateway symbol "${request.symbol}" is invalid`, 'FINANCE_INPUT_INVALID')
-  }
-  const gatewayBase = requireGatewayBase(spec, request.provider, request.apiKey)
+  const { symbol, gatewayBase } = resolveGatewayTarget(spec, request)
   const asOf = resolveAsOf(request.asOf, spec, `${request.provider}_daily_bars`)
   const bounds = resolveDateBounds(asOf, request.startDate, request.endDate, `${request.provider}_daily_bars`)
   const limit = resolveLimit(request.limit, spec)
 
-  let urlHref: string
-  let bodyBytes: Uint8Array
-  let retrievedAt: number
-  let rawRows: readonly Record<string, unknown>[] = []
+  let fetched: GatewayRows
 
   if (request.provider === 'tushare') {
-    urlHref = `${gatewayBase}/`
-    const queryBody = JSON.stringify({
+    fetched = await queryTushareRows(client, gatewayBase, {
       api_name: 'daily',
       params: {
         ts_code: symbol,
@@ -142,36 +184,14 @@ export async function queryGatewayDailyBars(
         end_date: bounds.endDate.replaceAll('-', ''),
       },
       fields: 'ts_code,trade_date,open,high,low,close,vol',
-    })
-    const result = await client.postGatewayQuery({
-      adapter: 'tushare',
-      url: urlHref,
-      body: queryBody,
-      signal: request.signal,
-    })
-    bodyBytes = result.response.body
-    retrievedAt = result.retrievedAt
-    rawRows = parseTushareRows(parseJsonPayload(bodyBytes, 'tushare'))
+    }, request.signal)
   } else if (request.provider === 'polygon') {
     const start = bounds.startDate ?? bounds.endDate
     const url = new URL(`${gatewayBase}/v2/aggs/ticker/${encodeURIComponent(symbol)}/range/1/day/${start}/${bounds.endDate}`)
     url.searchParams.set('adjusted', 'true')
     url.searchParams.set('sort', 'asc')
     url.searchParams.set('limit', String(limit))
-    urlHref = url.href
-    const result = await client.get({
-      adapter: 'polygon',
-      url: urlHref,
-      signal: request.signal,
-    })
-    bodyBytes = result.response.body
-    retrievedAt = result.retrievedAt
-    const payload = parseJsonPayload(bodyBytes, 'polygon')
-    const results = Array.isArray(payload['results']) ? payload['results'] : []
-    rawRows = results.flatMap((row) => {
-      const obj = asRecord(row)
-      return obj === undefined ? [] : [obj]
-    })
+    fetched = await getGatewayRows(client, 'polygon', url, 'results', request.signal)
   } else {
     const dataset = (request.dataset ?? 'XNAS.ITCH').trim()
     const url = new URL(`${gatewayBase}/v0/timeseries.get_range`)
@@ -181,21 +201,9 @@ export async function queryGatewayDailyBars(
     url.searchParams.set('end', `${bounds.endDate}T23:59:59Z`)
     if (bounds.startDate !== undefined) url.searchParams.set('start', `${bounds.startDate}T00:00:00Z`)
     url.searchParams.set('encoding', 'json')
-    urlHref = url.href
-    const result = await client.get({
-      adapter: 'databento',
-      url: urlHref,
-      signal: request.signal,
-    })
-    bodyBytes = result.response.body
-    retrievedAt = result.retrievedAt
-    const payload = parseJsonPayload(bodyBytes, 'databento')
-    const records = Array.isArray(payload['records']) ? payload['records'] : []
-    rawRows = records.flatMap((row) => {
-      const obj = asRecord(row)
-      return obj === undefined ? [] : [obj]
-    })
+    fetched = await getGatewayRows(client, 'databento', url, 'records', request.signal)
   }
+  const { urlHref, bodyBytes, retrievedAt, rawRows } = fetched
 
   interface CandidateBar {
     readonly bar: GatewayBar
@@ -253,60 +261,31 @@ export async function queryGatewayFinancialReports(
   spec: FinanceSpec,
   request: GatewayFinancialsRequest,
 ): Promise<GatewayFinancialsResult> {
-  const symbol = request.symbol.trim()
-  if (!SYMBOL_PATTERN.test(symbol)) {
-    throw new PackFinanceError(`gateway symbol "${request.symbol}" is invalid`, 'FINANCE_INPUT_INVALID')
-  }
-  const gatewayBase = requireGatewayBase(spec, request.provider, request.apiKey)
+  const { symbol, gatewayBase } = resolveGatewayTarget(spec, request)
   const asOf = resolveAsOf(request.asOf, spec, `${request.provider}_financial_reports`)
   const limit = resolveLimit(request.limit, spec)
 
-  let urlHref: string
-  let bodyBytes: Uint8Array
-  let retrievedAt: number
-  let rawRows: readonly Record<string, unknown>[] = []
+  let fetched: GatewayRows
 
   if (request.provider === 'tushare') {
-    urlHref = `${gatewayBase}/`
-    const queryBody = JSON.stringify({
+    fetched = await queryTushareRows(client, gatewayBase, {
       api_name: 'income',
       params: { ts_code: symbol, end_date: asOf.replaceAll('-', '') },
       fields: 'ts_code,ann_date,end_date,revenue,n_income',
-    })
-    const result = await client.postGatewayQuery({
-      adapter: 'tushare',
-      url: urlHref,
-      body: queryBody,
-      signal: request.signal,
-    })
-    bodyBytes = result.response.body
-    retrievedAt = result.retrievedAt
-    rawRows = parseTushareRows(parseJsonPayload(bodyBytes, 'tushare'))
+    }, request.signal)
   } else if (request.provider === 'polygon') {
     const url = new URL(`${gatewayBase}/vX/reference/financials`)
     url.searchParams.set('ticker', symbol)
     url.searchParams.set('filing_date.lte', asOf)
     url.searchParams.set('limit', String(limit))
-    urlHref = url.href
-    const result = await client.get({
-      adapter: 'polygon',
-      url: urlHref,
-      signal: request.signal,
-    })
-    bodyBytes = result.response.body
-    retrievedAt = result.retrievedAt
-    const payload = parseJsonPayload(bodyBytes, 'polygon')
-    const results = Array.isArray(payload['results']) ? payload['results'] : []
-    rawRows = results.flatMap((row) => {
-      const obj = asRecord(row)
-      return obj === undefined ? [] : [obj]
-    })
+    fetched = await getGatewayRows(client, 'polygon', url, 'results', request.signal)
   } else {
     throw new PackFinanceError(
       'FINANCE_AS_OF_UNSUPPORTED: databento provides market-data timeseries and reference definitions, not corporate financial statements.',
       'FINANCE_AS_OF_UNSUPPORTED',
     )
   }
+  const { urlHref, bodyBytes, retrievedAt, rawRows } = fetched
 
   interface CandidateRecord {
     readonly record: GatewayFinancialRecord

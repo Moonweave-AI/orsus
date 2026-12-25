@@ -5,6 +5,9 @@
  * @module @moonweaveai/orsus-experimental-environment-ssh/link
  */
 
+import { readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import type { RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
 import {
@@ -114,6 +117,17 @@ export interface ProfileSshLinkFactoryOptions {
   readonly executor?: SshCommandExecutor | undefined
   /** Optional client platform override. */
   readonly platform?: NodeJS.Platform | undefined
+  /** Read the PTC worker source a Node host receives; defaults to {@link readPtcBootstrap}. */
+  readonly ptcBootstrap?: (() => Promise<string>) | undefined
+}
+
+/**
+ * Read the built PTC worker of the installed Node runtime. It imports only Node built-ins, so one file runs on the host.
+ * @returns the worker's ESM source.
+ */
+export function readPtcBootstrap(): Promise<string> {
+  const manifest = fileURLToPath(import.meta.resolve('@moonweaveai/orsus-ptc-runtime-node/package.json'))
+  return readFile(join(dirname(manifest), 'lib', 'process.js'), 'utf8')
 }
 
 /**
@@ -126,6 +140,7 @@ export function createProfileSshLinkFactory(options: ProfileSshLinkFactoryOption
   return {
     async openProfile(profile, resolveSecret, signal) {
       signal?.throwIfAborted()
+      const ptcBootstrap = await (options.ptcBootstrap ?? readPtcBootstrap)()
       const bootstrapped = await bootstrapRemoteHelper({
         host: profile.host,
         port: profile.port,
@@ -140,6 +155,7 @@ export function createProfileSshLinkFactory(options: ProfileSshLinkFactoryOption
         remoteWorkdir: profile.remoteWorkdir,
         resolveSecret,
         platform: options.platform,
+        ptcBootstrap,
       }, signal, options.executor)
 
       if (bootstrapped.mode === 'posix-fallback') {

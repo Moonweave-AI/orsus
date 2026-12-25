@@ -74,8 +74,8 @@ it('reports thrown query failures and an unknown task group as resource failures
     .toMatchObject({ ok: false, error: { message: 'Invalid task group' } })
   expect(grouped.calls.tasks).not.toHaveBeenCalled()
   const unaddressed = teamRemote(async () => refusal)
-  expect(await first(unaddressed.remote, 'dsh-resource://team/overview?actorId=owner')).toBe(refusal)
-  expect(await first(unaddressed.remote, 'dsh-resource://team/overview')).toBeUndefined()
+  expect(await first(unaddressed.remote, 'orsus-resource://team/overview?actorId=owner')).toBe(refusal)
+  expect(await first(unaddressed.remote, 'orsus-resource://team/overview')).toBeUndefined()
 })
 
 it('polls live run metrics until released', async () => {
@@ -122,9 +122,9 @@ it('refuses unknown graph filters before querying and reports thrown graph failu
     const broken = await graphFirst(projectGraphAddress('space', 'owner', 'project'), async () => { throw thrown })
     expect(broken.value).toMatchObject({ ok: false, error: { message: 'Index offline' } })
   }
-  const bare = await graphFirst('dsh-resource://project-graph/query?actorId=owner&cursor=', async () => refusal)
+  const bare = await graphFirst('orsus-resource://project-graph/query?actorId=owner&cursor=', async () => refusal)
   expect(bare.remote.graphOverview).toHaveBeenCalledWith({ spaceId: '', projectId: '', cursor: '' })
-  expect((await graphFirst('dsh-resource://project-graph/query', async () => refusal)).value).toBeUndefined()
+  expect((await graphFirst('orsus-resource://project-graph/query', async () => refusal)).value).toBeUndefined()
 })
 
 it('drops a graph failure which arrives after its reader leaves', async () => {

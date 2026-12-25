@@ -4,6 +4,7 @@ import type {
   ConversationNodeContext, ConversationNodeDefinition,
 } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import { assistantStreamReasoningDurations } from '@moonweaveai/orsus-llm/assistant-stream'
 import type {} from '@moonweaveai/orsus-llm-retry/types'
 import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import type { AssistantChatData } from '../contract/chat-nodes.ts'
@@ -161,12 +162,23 @@ function updateChunk(
   }
 }
 
+/** Finalized blocks, with each reasoning block's thinking time read from the recorded stream. */
+function settledBlocks(event: SessionEvent<'assistant/message'>): readonly AssistantBlock[] {
+  const blocks = toAssistantBlocks(event.data.message.content)
+  if (!blocks.some(block => block.kind === 'reasoning')) return blocks
+  const spans = assistantStreamReasoningDurations(event.data.stream)
+  return blocks.map((block, index) => {
+    const durationMs = block.kind === 'reasoning' ? spans.get(index) : undefined
+    return durationMs === undefined ? block : { ...block, durationMs }
+  })
+}
+
 function settleMessage(
   state: AssistantState,
   match: ConversationMatch,
   event: SessionEvent<'assistant/message'>,
 ): AssistantState {
-  const blocks = toAssistantBlocks(event.data.message.content)
+  const blocks = settledBlocks(event)
   return {
     ...state,
     blocks,
@@ -201,7 +213,7 @@ function finalNode(
       time: event.time,
       turn: state.turn,
       step: state.step,
-      blocks: toAssistantBlocks(event.data.message.content),
+      blocks: settledBlocks(event),
       usage: event.data.usage,
       timing: {
         stepStartTime: context.start?.event.time ?? null,

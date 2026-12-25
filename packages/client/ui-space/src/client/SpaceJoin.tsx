@@ -33,7 +33,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
   const pending = useRef(false)
   const methodId = useId()
   const sso = useResource<'space-sso'>(spaceId === null || startSso === undefined ? ''
-    : `dsh-resource://space-sso/status?spaceId=${encodeURIComponent(spaceId)}`)
+    : `orsus-resource://space-sso/status?spaceId=${encodeURIComponent(spaceId)}`)
   const showMethods = step === 'existing' && (sso.status !== 'none' || method === 'sso')
   const ssoActive = showMethods && method === 'sso'
   const ssoReady = sso.status === 'live' && sso.value === true
@@ -109,7 +109,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
           void (ssoActive ? continueWithSso() : submit())
         }}>
           <h1>{title}</h1>
-          {showMethods && <SegmentedTabs<'password' | 'sso'> appearance="line" className={css.methodTabs}
+          {showMethods && <SegmentedTabs<'password' | 'sso'> appearance="line"
             label={t('space.loginMethod')} value={method}
             items={[
               { value: 'password', label: t('space.loginPasswordTab'), id: `${methodId}-password`, panelId: `${methodId}-password-panel` },
@@ -147,7 +147,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
                 </label>
               </>}
               {failed === 'password' && <p className={css.failure} role="alert">{error ?? t('space.joinFailed')}</p>}
-              <Button type="submit" variant={step === 'existing' ? 'primary' : 'accent'} size="lg" disabled={!valid || busy}>
+              <Button type="submit" variant="primary" size="md" disabled={!valid || busy}>
                 {t(busy ? 'space.loginBusy' : step === 'replace' ? 'space.joinEnter' : 'member.login')}
               </Button>
               <p>{t('space.joinForgot')}</p>
@@ -161,7 +161,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
                 {ssoReady && <p>{t('space.loginSsoHelp')}</p>}
               </div>
               {failed === 'sso' && <p className={css.failure} role="alert">{t('space.loginSsoFailed')}</p>}
-              <Button type="submit" variant="primary" size="lg" disabled={!ssoReady || busy}>
+              <Button type="submit" variant="primary" size="md" disabled={!ssoReady || busy}>
                 {t(busy ? 'space.loginBusy' : 'space.loginSso')}
               </Button>
             </>}

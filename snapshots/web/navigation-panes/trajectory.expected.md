@@ -20,57 +20,57 @@
   - group: Timing overview
 - table:
   - rowgroup:
-    - row "SYSTEM, Initial System Prompt":
-      - cell "{{clock}} SYSTEM":
+    - row "System, Initial System Prompt":
+      - cell "{{clock}} System":
         - time: {{clock}}
-        - text: SYSTEM
+        - text: System
       - cell "Initial System Prompt"
-    - 'row "USER, NavScenario: first run bash to print exactly NAVIGATION_OK, then read nav-a.md and nav-b.md using two read calls in ONE assistant message, then reply with the single word FIRST_DONE and stop."':
-      - cell "Turn 1 {{clock}} USER":
+    - 'row "User, NavScenario: first run bash to print exactly NAVIGATION_OK, then read nav-a.md and nav-b.md using two read calls in ONE assistant message, then reply with the single word FIRST_DONE and stop."':
+      - cell "Turn 1 {{clock}} User":
         - time: {{clock}}
-        - text: USER
+        - text: User
       - 'cell "NavScenario: first run bash to print exactly NAVIGATION_OK, then read nav-a.md and nav-b.md using two read calls in ONE assistant message, then reply with the single word FIRST_DONE and stop."'
-    - 'row "Request 1, ASSISTANT, The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads."':
-      - 'cell "Request #1 {{clock}} ASSISTANT"':
+    - 'row "Request 1, Assistant, The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads."':
+      - 'cell "Request #1 {{clock}} Assistant"':
         - 'button "Request #1"'
         - time: {{clock}}
-        - text: ASSISTANT
+        - text: Assistant
       - 'cell "The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads. {{duration}} 8K tok"'
-    - 'row "TOOL, bash {\"command\": \"echo NAVIGATION_OK\", \"description\": \"Print NAVIGATION_OK\"}" [selected]':
-      - cell "{{clock}} TOOL":
+    - 'row "Tool, bash {\"command\": \"echo NAVIGATION_OK\", \"description\": \"Print NAVIGATION_OK\"}" [selected]':
+      - cell "{{clock}} Tool":
         - time: {{clock}}
-        - text: TOOL
+        - text: Tool
       - 'cell "bash{\"command\": \"echo NAVIGATION_OK\", \"description\": \"Print NAVIGATION_OK\"} → NAVIGATION_OK {{duration}}"'
-    - 'row "TOOL, read {\"file_path\": \"nav-a.md\"}"':
-      - cell "{{clock}} TOOL":
+    - 'row "Tool, read {\"file_path\": \"nav-a.md\"}"':
+      - cell "{{clock}} Tool":
         - time: {{clock}}
-        - text: TOOL
+        - text: Tool
       - 'cell "read{\"file_path\": \"nav-a.md\"} → <path>{{cwd}}/workspace/nav-a.md</path> <type>file</type> <content> 1: # alpha nav (End of file - total 1 lines) </content> {{duration}}"'
-    - 'row "TOOL, read {\"file_path\": \"nav-b.md\"}"':
-      - cell "{{clock}} TOOL":
+    - 'row "Tool, read {\"file_path\": \"nav-b.md\"}"':
+      - cell "{{clock}} Tool":
         - time: {{clock}}
-        - text: TOOL
+        - text: Tool
       - 'cell "read{\"file_path\": \"nav-b.md\"} → <path>{{cwd}}/workspace/nav-b.md</path> <type>file</type> <content> 1: # beta nav (End of file - total 1 lines) </content> {{duration}}"'
-    - row "Request 2, ASSISTANT, FIRST_DONE":
-      - 'cell "Request #2 {{clock}} ASSISTANT"':
+    - row "Request 2, Assistant, FIRST_DONE":
+      - 'cell "Request #2 {{clock}} Assistant"':
         - 'button "Request #2"'
         - time: {{clock}}
-        - text: ASSISTANT
+        - text: Assistant
       - cell "FIRST_DONE {{duration}} 8.2K tok"
-    - 'row "USER, Reply in markdown with: a level-2 heading \"Navigation Summary\", a bulleted list of exactly two items, and a fenced code block containing echo WATERFALL. Then stop."':
-      - cell "Turn 2 {{clock}} USER":
+    - 'row "User, Reply in markdown with: a level-2 heading \"Navigation Summary\", a bulleted list of exactly two items, and a fenced code block containing echo WATERFALL. Then stop."':
+      - cell "Turn 2 {{clock}} User":
         - time: {{clock}}
-        - text: USER
+        - text: User
       - 'cell "Reply in markdown with: a level-2 heading \"Navigation Summary\", a bulleted list of exactly two items, and a fenced code block containing echo WATERFALL. Then stop."'
-    - row "Request 3, ASSISTANT, Navigation Summary alpha nav beta nav echo WATERFALL":
-      - 'cell "Request #3 {{clock}} ASSISTANT"':
+    - row "Request 3, Assistant, Navigation Summary alpha nav beta nav echo WATERFALL":
+      - 'cell "Request #3 {{clock}} Assistant"':
         - 'button "Request #3"'
         - time: {{clock}}
-        - text: ASSISTANT
+        - text: Assistant
       - cell "Navigation Summary alpha nav beta nav echo WATERFALL {{duration}} 8.2K tok"
 - complementary "Event details":
   - separator "Resize event details"
-  - text: TOOL Turn 1 · Step 1
+  - text: Tool Turn 1 · Step 1
   - button "Close details"
   - tablist "Event details":
     - tab "Summary"

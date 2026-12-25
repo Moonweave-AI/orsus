@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/process/2026-06-20-discover-package-inventory.md
 /agent-note-discover-package-inventories-instead-of-maintaining-static-lists:
-  en: 3e6f3d4389b83ace
-  zh: dc84644418444fe6
+  en: 1594a943fb29985c
+  zh: b0f6fd0b4d1e9af2
 /agent-note-discover-package-inventories-instead-of-maintaining-static-lists/problem:
   en: d9869bcc65d04e17
   zh: d03efecc23ce9422

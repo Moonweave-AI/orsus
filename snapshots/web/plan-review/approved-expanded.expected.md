@@ -1,38 +1,33 @@
-- banner:
+- main:
   - navigation "Session hierarchy":
-    - 'button "Plan a small change: add"'
-  - text: Standard mode
+    - button "Rename session": "Plan a small change: add"
+  - text: Idle Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More actions"
-  - 'button "Session actions for Plan a small change: add"'
-- text: "plan Plan mode on. Use /plan off to leave. Plan a small change: add a --greeting flag to a CLI. Do not read or write any files. Call exit_plan_mode with a short plan of at most five bullet points. Once the plan is approved, reply with the single word DONE and stop. {{clock}}"
-- button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Analysis completed" [expanded]
-- 'button "Think The user wants me to plan a small change to add a `--greeting` flag to a CLI. They explicitly told me not to read or write any files, and to call exit_plan_mode with a short plan. Let me do that directly."'
-- paragraph:
-  - text: Since the user has explicitly asked me not to read or write any files and to go straight to planning, I'll proceed with
-  - code: exit_plan_mode
-  - text: .
-- button "Called tools" [expanded]
-- 'button "Tool call exit_plan_mode · # Add `--greeting` flag to CLI"'
-- 'button "Think The plan was approved. The user''s last instruction says: \"Once the plan is approved, reply with the single word DONE and stop.\" So I should just reply with DONE and stop."'
-- paragraph: DONE
-- 'button "Open plan: Add `--greeting` flag to CLI"': "Add `--greeting` flag to CLI Plan · Markdown Open"
-- button "Copy"
-- button "Good response"
-- button "Bad response"
-- button "Branch into a new conversation"
-- text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- button "Turn on plan mode": Plan
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current deepseek-v4-flash": deepseek-v4-flash
-- button "Send message" [disabled]
-- button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
-- button "10.6K tok · Cache hit 51%": 10.6K tokCache hit 51%
-- button "4% of context used": 4%
+  - text: "plan Plan mode on. Use /plan off to leave. Plan a small change: add a --greeting flag to a CLI. Do not read or write any files. Call exit_plan_mode with a short plan of at most five bullet points. Once the plan is approved, reply with the single word DONE and stop. {{clock}}"
+  - button "Copy"
+  - button "Think"
+  - paragraph:
+    - text: Since the user has explicitly asked me not to read or write any files and to go straight to planning, I'll proceed with
+    - code: exit_plan_mode
+    - text: .
+  - button "Used 1 tool {{duration}}" [expanded]
+  - 'button "Present plan # Add `--greeting` flag to CLI {{duration}}"'
+  - button "Think"
+  - paragraph: DONE
+  - 'button "Open plan: Add `--greeting` flag to CLI"': "Add `--greeting` flag to CLI Plan · Markdown Open"
+  - button "Copy"
+  - button "Branch into a new conversation"
+  - button "Good response"
+  - button "Bad response"
+  - text: {{clock}}
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Send" [disabled]
+  - button "1 turn 2 steps · {{throughput}} tok/s": 1 turn 2 steps{{throughput}} tok/s
+  - button "10.6K tok · Cache hit 51%": 10.6K tokCache hit 51%
+  - button "4% of context used": 4%
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current deepseek-v4-flash": deepseek-v4-flash

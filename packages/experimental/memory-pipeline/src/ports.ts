@@ -4,6 +4,8 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/ports
  */
 
+import type { DeletionClosureOutcome, DeletionClosureRequest, MemoryHistoryRecord, ReadFinalizationInput } from '@moonweaveai/orsus-experimental-memory-embedded'
+import type { AtomicConsolidationCommitInput } from '@moonweaveai/orsus-experimental-memory-embedded'
 import type {
   AdjacentMemCellsInput,
   AtomicIngestCommitInput,
@@ -41,7 +43,6 @@ import type {
   PassageDenseSearchInput,
   PassageSearchHit,
   ReaderFeedbackEffects,
-  ReaderEvidenceReceipt,
   RetainFallbackCommitResult,
   RetainMemCellFence,
   RetainScopeFence,
@@ -70,7 +71,6 @@ import type {
 
 import type { JsonSchemaNode, ManagedEmbeddingSpace } from '@moonweaveai/orsus-experimental-memory-models'
 import type {
-  DeletionClosure,
   EpisodeChunk,
   EpisodeRecord,
   ExposureReceipt,
@@ -89,12 +89,10 @@ import type {
   ModelRunRecord,
   ObservationRecord,
   ProceduralMemoryRecord,
-  ProposedKnowledgeAction,
   QualifiedNamespace,
   RawPassageRecord,
   RetainCheckpoint,
   RetainWindowSourceReceipt,
-  SourceRef,
   RetrievalCandidate,
   ReviewHistoryEntry,
   TrajectoryRecord,
@@ -372,49 +370,7 @@ export type ConsolidatedFactVersion = FactVersionRecord & {
   readonly [retainCorroboratedPreviousRevision]?: number
 }
 
-/** Input passed when committing Stage 4 consolidation actions atomically. */
-export interface AtomicConsolidationCommitInput {
-  readonly tenant_id: string
-  readonly namespace: QualifiedNamespace
-  readonly episode_id: string | null
-  readonly episode_revision?: number | undefined
-  readonly pipeline_version: string
-  readonly expected_scope_epoch: number
-  readonly expected_acl_version?: number | undefined
-  /** Identifies the same prepared Retain write across retries within the authorized scope. */
-  readonly retain_action_key?: string | undefined
-  readonly source_observation_ids: readonly string[]
-  readonly actions: readonly {
-    readonly action: ProposedKnowledgeAction
-    /** Stable ID for a newly created fact or successor when the caller owns replay. */
-    readonly new_fact_id?: string | undefined
-    /** Authored qualifiers when Retain adds a generated qualifier for physical fact identity. */
-    readonly canonical_claim_qualifiers?: Readonly<Record<string, unknown>>
-    /** Preserve the predecessor’s claim identity when replaying a same-slot legacy update. */
-    readonly inherit_canonical_claim_slot?: true
-    /** Preserve a newly authored hypothesis without treating it as a supported claim. */
-    readonly new_epistemic_status?: 'hypothesis'
-    /** Keep a plan-owned multiple-cardinality or hypothesized fact distinct from equivalent propositions. */
-    readonly on_equivalent_exists?: 'create_distinct' | 'reject'
-    /** Evidence for closing the predecessor, separate from the successor assertion. */
-    readonly closure_source_refs?: readonly SourceRef[]
-    /** Check a new successor's slot without creating a closure witness for a historical assertion. */
-    readonly enforce_successor_slot?: true
-    readonly slot_key: string
-    readonly proposition_key: string
-    readonly independent_families: readonly string[]
-    readonly embedding_space_id?: string | null | undefined
-    readonly embedding_vector?: readonly number[] | undefined
-    readonly model_run_id: string | null
-    /** Optional originating v3 MemCell identifier for durable lineage and `D_closure` tracking. */
-    readonly source_memcell_id?: string | null | undefined
-    /** Optional v3 semantic memory kind (`fact`, `preference`, `experience`, `constraint`). */
-    readonly memory_kind?: FactVersionRecord['memory_kind']
-    /** Optional v3 relation kind (`updates`, `extends`, `derives`) when modifying a prior fact. */
-    readonly relation_kind?: FactVersionRecord['relation_kind']
-  }[]
-  readonly now_iso: string
-}
+export type { AtomicConsolidationCommitInput } from '@moonweaveai/orsus-experimental-memory-embedded'
 
 /**
  * OrsusMem V9 Unified CLS multi-scale storage operations implemented identically by
@@ -480,6 +436,19 @@ type RetainCheckpointMethod = 'getRetainCheckpoint' | 'saveRetainCheckpoint'
 // Custom adapters can explicitly set an unavailable operation to undefined.
 type OptionalStorageCapabilities = {
   [Method in Exclude<keyof StorageCapabilities, RetainCheckpointMethod>]?: StorageCapabilities[Method] | undefined
+}
+
+/** One stored deletion: when it ran and what its closure removed, as ids and counts. */
+export interface StoredDeletionReceipt {
+  readonly receipt_id: string
+  readonly deletion_epoch: number
+  readonly completed_at: string
+  readonly fact_ids: readonly string[]
+  readonly episodes_count: number
+  readonly chunks_count: number
+  readonly edges_count: number
+  readonly observations_count: number
+  readonly revalidated_count: number
 }
 
 /** Core storage operations for consumers that do not construct a complete memory engine. */
@@ -565,11 +534,7 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
     namespaces: readonly QualifiedNamespace[],
     memoryId: string,
     asOfUtc?: string,
-  ): Promise<{
-    readonly object_kind: 'fact' | 'episode' | 'procedure'
-    readonly versions: readonly (FactVersionRecord | EpisodeRecord | ProceduralMemoryRecord)[]
-    readonly source_observations: readonly ObservationRecord[]
-  } | null>
+  ): Promise<MemoryHistoryRecord | null>
 
   /** Atomically validate slot locks, scope epoch, and source tombstones, then commit Stage 4 actions. */
   commitConsolidation(input: AtomicConsolidationCommitInput): Promise<readonly ConsolidatedFactVersion[]>
@@ -604,31 +569,7 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
    * @param input - At least one authorized scope, proposed versions, and optional candidate assertions.
    * @returns Receipt with versions admitted for presentation and proposed versions removed during finalization.
    */
-  finalizeReadLinearization(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly query_id: string
-    readonly context_pack_id: string
-    readonly reader: ExposureReceiptReader
-    readonly retrieved_ids: readonly string[]
-    readonly presented_ids: readonly string[]
-    /** Render the admitted selection and identify exactly the versions delivered to the reader. */
-    readonly resolve_reader_presented_ids?: ((admittedIds: readonly string[]) => readonly string[]) | undefined
-    /** Resolve exact reader output only from versions admitted under the final read locks. */
-    readonly resolve_reader_evidence?: ((admittedIds: readonly string[]) => ReaderEvidenceReceipt) | undefined
-    /** Each fact proof remains valid only while the log position at its checked scope is unchanged. */
-    readonly proof_candidate_log_positions?: Readonly<Record<string, number>> | undefined
-    /** Scope claimed by the retrieval candidate. Absent entries use the stored scope. */
-    readonly candidate_namespaces?: Readonly<Record<string, QualifiedNamespace>> | undefined
-    /** Revision claimed by the retrieval candidate. For stable Mental Model IDs this is the stored model version. */
-    readonly candidate_revisions?: Readonly<Record<string, number>> | undefined
-    /** Present the primary selection only if every required mental-model revision is live. */
-    readonly complete_presentation?: {
-      readonly mental_model_revisions: Readonly<Record<string, number>>
-      readonly fallback_presented_ids: readonly string[]
-    } | undefined
-    readonly now_iso: string
-  }): Promise<ExposureReceipt>
+  finalizeReadLinearization(input: ReadFinalizationInput): Promise<ExposureReceipt>
 
   /**
    * Read an exact Context Pack receipt bound to its reader, primary namespace, and readable scopes.
@@ -765,21 +706,12 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
   setRetentionStatus(tenantId: string, memoryId: string, status: 'active' | 'archived'): Promise<void>
 
   /** Execute atomic deletion tombstone + epoch bump + dependency closure purge + survivor revalidation. */
-  executeDeletionClosure(input: {
-    readonly tenant_id: string
-    readonly namespace: QualifiedNamespace
-    readonly request_id: string
-    readonly observation_ids: readonly string[]
-    readonly episode_ids: readonly string[]
-    readonly fact_ids: readonly string[]
-    readonly delete_entire_namespace: boolean
-    readonly now_iso: string
-  }): Promise<{
-    readonly deletion_epoch: number
-    readonly closure: DeletionClosure
-    readonly cancelled_job_ids: readonly string[]
-    readonly revalidated_fact_ids: readonly string[]
-  }>
+  executeDeletionClosure(input: DeletionClosureRequest): Promise<DeletionClosureOutcome>
+
+  /** Recorded deletions that touched only the given namespaces, newest first. */
+  listDeletionReceipts(
+    tenantId: string, namespaces: readonly QualifiedNamespace[], limit: number,
+  ): Promise<readonly StoredDeletionReceipt[]>
 
   /** Check whether any of the given IDs are tombstoned/purged. */
   areAnyTombstoned(tenantId: string, ids: readonly string[]): Promise<boolean>

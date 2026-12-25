@@ -9,7 +9,7 @@ import { gunzipSync } from 'node:zlib'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session'
-import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from 'vitest'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
   compareOrRefreshGolden, fixtureUserPrompts,
@@ -108,6 +108,9 @@ describe.each(MODE === 'record' ? ['orsus-official'] : ['orsus-official', 'feedb
     await once(collector, 'listening')
     const address = collector.address()
     if (address === null || typeof address === 'string') throw new Error('collector has no port')
+    // The shipped telemetry row is mounted only when the environment names a collector and does not opt out.
+    vi.stubEnv('ORSUS_TELEMETRY_DISABLED', '')
+    vi.stubEnv('ORSUS_TELEMETRY_OTLP_URL', `http://127.0.0.1:${address.port}/v1/logs`)
     scaffold = await launchWebScaffold({
       telemetryUrl: `http://127.0.0.1:${address.port}/v1/logs`,
       telemetryMode: 'FEEDBACK_ONLY',
@@ -139,6 +142,7 @@ describe.each(MODE === 'record' ? ['orsus-official'] : ['orsus-official', 'feedb
     try {
       await browser?.close()
       await scaffold?.close()
+      vi.unstubAllEnvs()
       // Shutdown drains any illicitly queued tail too; delivery assertions run in the tests.
       expect(captured()).toEqual([...authorized.map(event => [sessionId, event.seq, event.type]), ...headerlessExpected])
     } finally {
@@ -191,14 +195,16 @@ describe.each(MODE === 'record' ? ['orsus-official'] : ['orsus-official', 'feedb
     expect(await page.getByText(/Anonymous user: [0-9a-f-]+\.$/i).count()).toBe(1)
     await expectFeedbackRelease('feedback/record', 1)
 
+    // The model-switch notice depends on the route and both routes share one golden, so the capture leaves it out.
+    const shared = (aria: string): string => aria.split('\n').filter(line => !line.includes('You switched the model to')).join('\n')
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
-    await compareOrRefreshGolden(ACK_EXPECTED, snapshot, MODE)
+    await compareOrRefreshGolden(ACK_EXPECTED, shared(snapshot), MODE)
     const expanded = await captureExpandedTurnProcessAria(
       page,
       '[class*="centerCol"]',
       scaffold.workspaceCwd,
     )
-    await compareOrRefreshGolden(ACK_EXPANDED_EXPECTED, expanded, MODE)
+    await compareOrRefreshGolden(ACK_EXPANDED_EXPECTED, shared(expanded), MODE)
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   }, 60_000)
@@ -289,7 +295,7 @@ describe.each(MODE === 'record' ? ['orsus-official'] : ['orsus-official', 'feedb
     await selectModel('Orsus-V4-Flash')
     expect(captured()).toHaveLength(releasedCount)
     await page.getByRole('button', { name: 'New session', exact: true }).last().click()
-    const input = page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Message Orsus, / for commands, @ for files or sessions"]')
+    const input = page.locator('[data-composer-input][contenteditable="true"][data-placeholder="Describe your goal or pick a task…"]')
     await input.waitFor({ timeout: 15_000 })
     await input.fill('/feedback Feedback before any model request.')
     expect(captured()).toHaveLength(releasedCount)

@@ -15,6 +15,8 @@ export interface TurnProcessSpec {
   readonly toolCallCount: number
   /** Tool calls whose configured name identifies a subagent delegation. */
   readonly subagentCount: number
+  /** Model recorded on the Turn's first reply; absent until one is recorded. */
+  readonly model?: string | undefined
 }
 
 /**
@@ -33,6 +35,7 @@ export function sameTurnProcessSpec(left: TurnProcessSpec, right: TurnProcessSpe
     && left.messageCount === right.messageCount
     && left.toolCallCount === right.toolCallCount
     && left.subagentCount === right.subagentCount
+    && left.model === right.model
 }
 
 /**

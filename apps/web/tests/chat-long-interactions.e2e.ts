@@ -81,11 +81,11 @@ async function openSeed(page: Page): Promise<void> {
   // the Ungrouped bucket once cold summaries load.
   await page.getByText('Ungrouped', { exact: true }).waitFor({ timeout: 30_000 })
   // Search collapsed into a header action; expand it before filling.
-  const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+  const searchButton = page.getByRole('button', { name: 'Find sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByRole('textbox', { name: 'Search work session names', exact: true })
+  const search = page.getByRole('textbox', { name: 'Session, workspace or agent', exact: true })
   await search.fill(FIXTURE.markers.user(1))
-  const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  const results = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
   await results.first().waitFor({ timeout: 60_000 })
   const resultCount = await results.count()
   if (resultCount !== 1) throw new Error(`expected one seeded search result, received ${String(resultCount)}`)
@@ -140,7 +140,7 @@ describe('web e2e: long Chat interaction contract', () => {
   let tripwire: ReturnType<typeof watchConsole>
 
   beforeAll(async () => {
-    replayDir = await mkdtemp(join(tmpdir(), 'dsh-chat-interaction-replay-'))
+    replayDir = await mkdtemp(join(tmpdir(), 'orsus-chat-interaction-replay-'))
     const replayOverride = join(replayDir, 'replay.override.json')
     const replay: ReplayOverrideDoc = [replayEntry(continuationChunks())]
     await writeFile(replayOverride, JSON.stringify(replay))
@@ -309,6 +309,7 @@ describe('web e2e: long Chat interaction contract', () => {
 
     await turnTailRow.hover()
     await turnTailRow.getByRole('button', { name: 'Branch into a new conversation', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Branch from here' }).getByRole('button', { name: /^Create branch/u }).click()
     await expect.poll(
       () => scaffold.ctx.agents.list().find(agent => agent.session.header.parentSession === SessionId(SESSION_ID)),
       { timeout: 15_000 },
@@ -323,13 +324,13 @@ describe('web e2e: long Chat interaction contract', () => {
 
     // The current crumb renders as plain text, not a button.
     const currentCrumb = page.getByRole('navigation', { name: 'Session hierarchy' })
-      .getByText(`${FIXTURE.title} (1)`, { exact: true })
+      .getByText(`${FIXTURE.title} (branch)`, { exact: true })
     await expect.poll(() => currentCrumb.count(), { timeout: 15_000 }).toBe(1)
     await page.getByText(branchAssistantMarker, { exact: false }).last().waitFor({ timeout: 15_000 })
     const settled = scaffold.whenTurnSettled(60_000)
     const composer = page.locator('[data-composer-input][contenteditable="true"]').last()
     await composer.fill(CONTINUE_PROMPT)
-    await page.getByRole('button', { name: 'Send message', exact: true }).click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect.poll(() => page.getByText(CONTINUE_PROMPT, { exact: true }).count(), { timeout: 15_000 }).toBe(1)
     expect(await settled).toBe(child.session.id)
     await page.getByText(CONTINUE_DONE, { exact: false }).last().waitFor({ timeout: 15_000 })

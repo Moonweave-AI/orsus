@@ -68,7 +68,7 @@ if (office !== undefined) {
     },
   })
   process.env.ORSUS_BUNDLED_OFFICE_NODE = join(office, 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')
-  process.env.ORSUS_BUNDLED_OFFICE_CLI = join(office, 'node_modules', '@moonweaveai', 'libreoffice-kit', 'lib', 'cli.js')
+  process.env.ORSUS_BUNDLED_OFFICE_CLI = join(office, 'node_modules', '@deepseek-ai', 'libreoffice-kit', 'lib', 'cli.js')
 } else if (isSea()) {
   process.env.ORSUS_BUNDLED_OFFICE_CLI = ''
 }

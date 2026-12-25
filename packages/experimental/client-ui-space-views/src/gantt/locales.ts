@@ -6,7 +6,9 @@ export const GANTT_NS = 'space-gantt'
 /** Simplified Chinese dictionary and key source. */
 export const zh = {
   'gantt.label': '甘特视图',
-  'gantt.empty': '此视图没有记录。',
+  'gantt.empty': '数据库中符合此视图的记录会在这里按开始日期到结束日期排成进度条。',
+  'gantt.emptyTitle': '此视图里还没有记录',
+  'gantt.blockedTitle': '无法绘制这个甘特视图',
   'gantt.count': '{count} 条记录',
   'gantt.untitled': '未命名',
   'gantt.undated': '无日期',
@@ -36,7 +38,9 @@ export type SpaceGanttKey = keyof typeof zh
 /** English dictionary checked against the Chinese key set. */
 export const en = {
   'gantt.label': 'Gantt view',
-  'gantt.empty': 'This view has no records.',
+  'gantt.empty': 'Records of the database that match this view show here as bars from their start date to their due date.',
+  'gantt.emptyTitle': 'No records in this view',
+  'gantt.blockedTitle': 'This Gantt view cannot be drawn',
   'gantt.count': '{count} records',
   'gantt.untitled': 'Untitled',
   'gantt.undated': 'No dates',

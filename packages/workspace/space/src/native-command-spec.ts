@@ -1,4 +1,4 @@
-/** Browser-safe durable native-command records and request types. @module dsh-space/native-command-spec */
+/** Browser-safe durable native-command records and request types. @module orsus-space/native-command-spec */
 
 import { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'

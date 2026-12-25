@@ -25,9 +25,12 @@ const TECH_ID_PAIR_RE = new RegExp(
 )
 const HEX_HASH_RE = /^[0-9a-f]{16,}$/iu
 const PREFIXED_HEX_ID_RE = /^[a-z][a-z0-9_-]{1,23}[-_][0-9a-f-]{8,}$/iu
+/** Marks the memory engine adds around a record id: its kind before it, its version or part after it. */
+const RECORD_ID_MARKS_RE = /^[a-z]:|(?::v\d+)?(?:#\d+)?$/giu
 const INTERNAL_SCHEME_URI_RE = /^([a-z][a-z0-9+.-]*):\/\//iu
 const MARKDOWN_LINK_RE = /\[([^\]]{1,120})\]\(([a-z][a-z0-9+.-]*):\/\/([^)\s]*)\)/giu
-const BARE_SCHEME_URI_RE = /\b([a-z][a-z0-9+.-]*):\/\/([^\s)\]]+)/giu
+/** URI characters only, so neither the punctuation nor the unspaced CJK text after a link belongs to it. */
+const BARE_SCHEME_URI_RE = /\b([a-z][a-z0-9+.-]*):\/\/([!-(*-\\^-~]*[\w/#=%~-])/giu
 
 const PUBLIC_WEB_SCHEMES: ReadonlySet<string> = new Set(['http', 'https', 'mailto'])
 
@@ -66,8 +69,9 @@ export function isOpaqueIdentifier(value: string): boolean {
   const trimmed = value.trim()
   if (trimmed.length === 0) return true
   if (UUID_RE.test(trimmed)) return true
-  if (HEX_HASH_RE.test(trimmed)) return true
-  if (PREFIXED_HEX_ID_RE.test(trimmed) && hasDigit(trimmed)) return true
+  const record = trimmed.replace(RECORD_ID_MARKS_RE, '')
+  if (HEX_HASH_RE.test(record)) return true
+  if (PREFIXED_HEX_ID_RE.test(record) && hasDigit(record)) return true
   const schemeMatch = INTERNAL_SCHEME_URI_RE.exec(trimmed)
   if (schemeMatch !== null && schemeMatch[1] !== undefined && isInternalScheme(schemeMatch[1])) return true
   return false
@@ -117,6 +121,17 @@ export function extractEmbeddedObjectReference(text: string): EmbeddedObjectRefe
   return undefined
 }
 
+/** Stands for a removed id or link until the text around it is tidied; the private-use character occurs in no prose. */
+const REMOVED = '\uE000'
+/** Brackets that held nothing but removed ids and separators. */
+const EMPTIED_BRACKETS_RE = /\([\s,，、;；:：-]*\uE000[\s,，、;；:：\uE000-]*\)/gu
+/** A separator before a removed id that ends the clause. */
+const DANGLING_SEPARATOR_RE = /\s*[,，、]\s*\uE000\s*(?=[,，、。！？.!?)]|$)/gu
+/** Spaces before a removed id that closing punctuation follows. */
+const DANGLING_SPACE_RE = /[ \t]+\uE000(?:[ \t]*\uE000)*(?=[.,;!?。，、！？)])/gu
+/** Separators around removed ids at the start of the text. */
+const DANGLING_START_RE = /^[\s:：—–\-·,，、]*\uE000[\s:：—–\-·,，、\uE000]*/u
+
 /** Options controlling link preservation during display text sanitization. */
 export interface FormatCleanMemoryTextOptions {
   /** Keep `orsus://` entity reference links intact for rich-text renderers (`EntityRichText`). */
@@ -126,6 +141,7 @@ export interface FormatCleanMemoryTextOptions {
 /**
  * Strip opaque machine UUIDs, technical `*Id=` pairs, and internal scheme URIs while preserving
  * human-readable link labels (and optionally keeping `orsus://` entity links for rich renderers).
+ * Punctuation is tidied only where something was removed, so `run()` and `.env` stay as written.
  * @param text - stored statement, citation excerpt, lifecycle reason, or episode summary.
  * @param options - optional link preservation flags for rich-text surfaces.
  * @returns sanitized readable prose with zero raw UUIDs.
@@ -141,7 +157,7 @@ export function formatCleanMemoryText(text: string, options?: FormatCleanMemoryT
       const lower = scheme.toLowerCase()
       if (PUBLIC_WEB_SCHEMES.has(lower)) return full
       if (preserveEntityLinks && lower === 'orsus') return full
-      return ''
+      return REMOVED
     })
 
   // Protect preserved `orsus://...` links from UUID stripping when rich links are kept.
@@ -155,12 +171,13 @@ export function formatCleanMemoryText(text: string, options?: FormatCleanMemoryT
     : withoutLinks
 
   const cleaned = tokenMasked
-    .replace(TECH_ID_PAIR_RE, '')
-    .replace(UUID_TOKEN_RE, '')
-    .replace(/\(\s*[,，、;；:：-]*\s*\)/gu, '')
-    .replace(/\s*[,，、]\s*(?=[,，、。！？.!?]|$)/gu, '')
-    .replace(/[ \t]+([.,;!?。，、！？])/gu, '$1')
-    .replace(/^[\s:：—–\-·,，、]+/u, '')
+    .replace(TECH_ID_PAIR_RE, REMOVED)
+    .replace(UUID_TOKEN_RE, REMOVED)
+    .replace(EMPTIED_BRACKETS_RE, REMOVED)
+    .replace(DANGLING_SEPARATOR_RE, REMOVED)
+    .replace(DANGLING_SPACE_RE, '')
+    .replace(DANGLING_START_RE, '')
+    .replaceAll(REMOVED, '')
     .replace(/\s{2,}/gu, ' ')
     .trim()
 
@@ -170,7 +187,51 @@ export function formatCleanMemoryText(text: string, options?: FormatCleanMemoryT
   )
   if (restored.length > 0) return restored
   return tokenMasked
+    .replaceAll(REMOVED, '')
     .replace(UUID_TOKEN_RE, '')
     .replace(/\s{2,}/gu, ' ')
     .trim()
+}
+
+/** Display fields of a remembered fact after {@link cleanFactFields}. */
+export interface CleanedFactFields<V> {
+  /** Reference the statement carried, if any. */
+  readonly embedded: ReturnType<typeof extractEmbeddedObjectReference>
+  readonly statement: string
+  readonly entities: string[]
+  readonly entity: string | undefined
+  /** Input metadata, with `refKind` and `refLabel` added when they came from the statement. */
+  readonly metadata: Readonly<Record<string, V | string>> | undefined
+}
+
+/**
+ * Clean the display fields of a remembered fact: strip opaque ids and internal links from its statement and entities,
+ * and keep the reference its statement carried as `refKind` and `refLabel` metadata.
+ * @param fact - statement, entities and metadata of one fact.
+ * @returns the cleaned fields, the extracted reference, and the input metadata when nothing had to be added.
+ */
+export function cleanFactFields<V>(fact: {
+  readonly statement: string
+  readonly entities: readonly string[]
+  readonly entity?: string | undefined
+  readonly metadata?: Readonly<Record<string, V>> | undefined
+}): CleanedFactFields<V> {
+  const embedded = extractEmbeddedObjectReference(fact.statement)
+  const existingKind = typeof fact.metadata?.['refKind'] === 'string' ? fact.metadata['refKind'] : undefined
+  const existingLabel = typeof fact.metadata?.['refLabel'] === 'string' ? fact.metadata['refLabel'] : undefined
+  const metadata: CleanedFactFields<V>['metadata'] = embedded !== undefined
+    && (existingKind === undefined || existingLabel === undefined)
+    ? {
+      ...fact.metadata,
+      ...(existingKind === undefined ? { refKind: embedded.kind } : {}),
+      ...(existingLabel === undefined && embedded.label !== undefined ? { refLabel: embedded.label } : {}),
+    }
+    : fact.metadata
+  return {
+    embedded,
+    statement: formatCleanMemoryText(fact.statement),
+    entities: fact.entities.filter(e => !isOpaqueIdentifier(e)),
+    entity: fact.entity !== undefined && !isOpaqueIdentifier(fact.entity) ? fact.entity : undefined,
+    metadata,
+  }
 }

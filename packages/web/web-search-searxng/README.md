@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-With `dsh-web-search-searxng`, the harness searches the web through a SearXNG instance and gets citeable sources. This is the shipped search backend. Choose it when a deployment runs SearXNG and has enabled `json` under `search.formats`. The provider sends no API key. The model-facing `web_search` tool lives in `dsh-tool-web`.
+With `orsus-web-search-searxng`, the harness searches the web through a SearXNG instance and gets citeable sources. This is the shipped search backend. Choose it when a deployment runs SearXNG and has enabled `json` under `search.formats`. The provider sends no API key. The model-facing `web_search` tool lives in `orsus-tool-web`.
 
 ## Table of Contents
 
@@ -73,15 +73,15 @@ Provider failures surface as `WebError` `WEB_PROVIDER_ERROR`. An aborted request
 
 - [Web subsystem](../../../docs/subsystems/web.md) — the search request and result vocabulary.
 - [Web package map](../README.md) — the web family and each role.
-- [dsh-web](../web/README.md) — the web service this provider registers into.
-- [dsh-tool-web](../tool-web/README.md) — the model-facing `web_search` tool.
+- [orsus-web](../web/README.md) — the web service this provider registers into.
+- [orsus-tool-web](../tool-web/README.md) — the model-facing `web_search` tool.
 
 -----
 
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through `dsh-tool-web`, which renders this provider's sources and any direct answers, or its `SearXNG search aborted` and endpoint failures, under the consumer's error wrapper.
+Indirectly, through `orsus-tool-web`, which renders this provider's sources and any direct answers, or its `SearXNG search aborted` and endpoint failures, under the consumer's error wrapper.
 
 #### KV Cache effect
 

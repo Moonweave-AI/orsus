@@ -13,7 +13,7 @@ import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './suppor
 
 const OVERLAY_TEMPLATE = fileURLToPath(new URL('./fixtures/account-login/cordis.patch.yml', import.meta.url))
 const MODE = webSnapshotMode()
-const TOKEN = 'dsh_web_login_test'
+const TOKEN = 'orsus_web_login_test'
 const CODE = 'web-login-code'
 const AVATAR_EXPECTED = fileURLToPath(new URL('./expected/account-login/avatar-retry.expected.md', import.meta.url))
 
@@ -75,7 +75,7 @@ async function mockPlatform() {
     if (req.headers['x-orsus-auth-token'] !== TOKEN) { res.writeHead(401).end(); return }
     if (url.pathname === '/auth-api/v0/users/current') {
       // `email` is required by the provider's profile schema even when the account has none.
-      reply({ id: 'web-user', email: '', id_profile: { name: 'Web User', picture: `${origin}/avatar.svg` } })
+      reply({ id: 'web-user', email: '', id_profile: { name: 'Web User', picture: `${origin}/platform-avatar.svg` } })
       return
     }
     if (url.pathname === '/api/v0/users/get_user_summary') {
@@ -103,7 +103,7 @@ describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain br
 
   beforeAll(async () => {
     platform = await mockPlatform()
-    root = await mkdtemp(join(tmpdir(), 'dsh-web-account-login-'))
+    root = await mkdtemp(join(tmpdir(), 'orsus-web-account-login-'))
     const overlay = join(root, 'account-login.overlay.yml')
     const config = (await readFile(OVERLAY_TEMPLATE, 'utf8')).replaceAll('{{origin}}', platform.origin)
     await writeFile(overlay, config.replace('    allowLoopbackHttp: true', '    allowLoopbackHttp: true\n    authBrokerOrigin: ""\n    oauthRelayOrigin: ""\n    googleClientId: ""'))
@@ -118,22 +118,16 @@ describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain br
     if (root !== undefined) await rm(root, { recursive: true, force: true })
   })
 
-  it('signs in through a themed tab using local provider fallback and retries both avatars from Settings', async () => {
+  it('offers host setup for unconfigured Google, signs in through a themed tab and retries both avatars from Settings', async () => {
     const service = scaffold.ctx.orsusAccount
-    const client = { version: '1.0.0', locale: 'en', timezoneOffsetSeconds: 0 }
+    const getProfile = service.getProfile.bind(service)
     const pageOrigin = new URL(scaffold.authenticatedUrl).origin
     const email = 'web-user@example.test'
+    const client = { version: '1.0.0', locale: 'en', timezoneOffsetSeconds: 0 }
     const password = 'isolated-themed-tab'
     await service.register(client, pageOrigin, 'web', email, password)
     await service.updateLocalProfile('Web User', undefined)
     await service.signOut(client)
-    const getProfile = service.getProfile.bind(service)
-    const avatarSource = `${platform.origin}/avatar.svg`
-    const avatarFixture = vi.spyOn(service, 'getProfile').mockImplementation(async (metadata) => {
-      const profile = await getProfile(metadata)
-      return profile?.status === 'ready' ? { ...profile, value: { ...profile.value, avatarUrl: avatarSource } } : profile
-    })
-    onTestFinished(() => { avatarFixture.mockRestore() })
     const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, locale: 'en-US', colorScheme: 'dark' })
     onTestFinished(() => context.close())
     const page = await context.newPage()
@@ -143,23 +137,41 @@ describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain br
     const menu = page.getByRole('button', { name: 'Account menu', exact: true })
     await menu.click()
     await page.getByRole('menuitem', { name: 'Sign in', exact: true }).click()
-    const tab = context.waitForEvent('page')
+    // Google has no client configured here: the dialog asks for one and opens no tab.
     await page.getByRole('button', { name: 'Continue with Google', exact: true }).click()
+    await page.getByRole('heading', { name: 'Connect Google on this Host', exact: true }).waitFor({ timeout: 10_000 })
+    expect(context.pages()).toEqual([page])
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    const tab = context.waitForEvent('page')
+    await page.getByRole('button', { name: 'Continue in browser', exact: true }).click()
     const authorization = await tab
-    await authorization.waitForURL(url => url.pathname === '/oauth/local')
-    const authorize = new URL(authorization.url())
-    expect(authorize.origin).toBe(pageOrigin)
-    expect(authorize.searchParams.get('provider')).toBe('google')
+    await authorization.waitForURL(url => url.pathname === '/dsh/authorized')
+    const authorize = new URL(platform.pages[0]!)
+    expect(new URL(authorization.url()).origin).toBe(platform.origin)
+    expect(authorize.pathname).toBe('/dsh/authorize')
     expect(authorize.searchParams.get('theme')).toBe('dark')
     expect(await authorization.evaluate(() => window.opener === null)).toBe(true)
-    await authorization.getByLabel('Email', { exact: true }).fill(email)
-    await authorization.getByLabel('Password', { exact: true }).fill(password)
-    await authorization.getByRole('button', { name: 'Continue', exact: true }).click()
     await menu.getByText('Web User', { exact: true }).waitFor({ timeout: 10_000 })
     const signedIn = await service.getState()
     expect(signedIn.status).toBe('credential-stored')
+    // A loopback grant is never an inference grant.
     expect(signedIn.hasPlatformGrant).not.toBe(true)
-    expect(platform.inits).toHaveLength(0)
+    expect(platform.inits).toHaveLength(1)
+    // The avatar retries are measured over a password sign-in to the local account.
+    await service.signOut(client)
+    const avatarSource = `${platform.origin}/avatar.svg`
+    const avatarFixture = vi.spyOn(service, 'getProfile').mockImplementation(async (metadata) => {
+      const profile = await getProfile(metadata)
+      return profile?.status === 'ready' ? { ...profile, value: { ...profile.value, avatarUrl: avatarSource } } : profile
+    })
+    onTestFinished(() => { avatarFixture.mockRestore() })
+    await page.reload({ waitUntil: 'load' })
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Sign in', exact: true }).click()
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await menu.getByText('Web User', { exact: true }).waitFor({ timeout: 10_000 })
     await expect.poll(platform.avatarRequests).toBe(1)
     expect(await menu.locator('img').count()).toBe(0)
     const settings = page.getByRole('region', { name: 'Settings', exact: true }).or(page.getByRole('dialog', { name: 'Settings', exact: true }))
@@ -183,7 +195,7 @@ describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain br
     expect(await menu.locator('img').count()).toBe(0)
     expect(await account.locator('img').count()).toBe(0)
     await capture('First Settings entry')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.keyboard.press('Escape')
     await settings.waitFor({ state: 'detached' })
     await menu.click()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
@@ -195,7 +207,7 @@ describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain br
       expect(await image.getAttribute('src')).toBe(avatarSource)
     }
     await capture('Second Settings entry')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.keyboard.press('Escape')
     await settings.waitFor({ state: 'detached' })
     await menu.click()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
@@ -210,7 +222,7 @@ describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain br
     expect(await menu.locator('img').count()).toBe(0)
     expect(await account.locator('img').count()).toBe(0)
     await capture('Rendered image failure')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.keyboard.press('Escape')
     await settings.waitFor({ state: 'detached' })
     await menu.click()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
@@ -229,7 +241,7 @@ describe.skipIf(MODE === 'record')('web e2e: Orsus account sign-in in a plain br
 it.skipIf(MODE === 'record')('keeps the draft visible through grant expiry, deferral and successful sign-in', async () => {
   const platform = await mockPlatform()
   onTestFinished(() => platform.close())
-  const root = await mkdtemp(join(tmpdir(), 'dsh-web-expiry-'))
+  const root = await mkdtemp(join(tmpdir(), 'orsus-web-expiry-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const overlay = join(root, 'account.overlay.yml')
   await writeFile(overlay, (await readFile(OVERLAY_TEMPLATE, 'utf8')).replaceAll('{{origin}}', platform.origin))

@@ -73,7 +73,7 @@ afterEach(async () => {
 
 it('loads browser tools from cordis.yml, logs browser results, and admits the screenshot', async () => {
   resetFixture()
-  root = await mkdtemp(join(tmpdir(), 'dsh-stagehand-composition-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-stagehand-composition-'))
   const modules = new Map<string, unknown>([
     ['@moonweaveai/orsus-llm', LlmRuntime],
     ['@moonweaveai/orsus-session', SessionStore],
@@ -89,7 +89,7 @@ it('loads browser tools from cordis.yml, logs browser results, and admits the sc
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [...modules.keys()].flatMap(name => [
     `- name: '${name}'`,
-    ...name === '@moonweaveai/orsus-attachment-local' ? ['  config:', `    dshHome: ${JSON.stringify(root)}`] : [],
+    ...name === '@moonweaveai/orsus-attachment-local' ? ['  config:', `    orsusHome: ${JSON.stringify(root)}`] : [],
     ...name === '@moonweaveai/orsus-experimental-browser-use-stagehand-native' ? ['  config:', '    mode: launch', '    model:', '      modelName: openai/gpt-5.4-mini', '      apiKey: fixture-model-key'] : [],
   ]).join('\n') + '\n')
   const context = ctx = new Context()

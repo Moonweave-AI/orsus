@@ -140,7 +140,7 @@ describe('EgressTunnel streams', () => {
 
   it('resets the stream when the service cannot be reached', async () => {
     const relay = new FakeRelay()
-    const tunnel = tunnelOver(relay, { connect: () => connectTo('/tmp/dsh-tun-missing/none.sock') })
+    const tunnel = tunnelOver(relay, { connect: () => connectTo('/tmp/orsus-tun-missing/none.sock') })
     relay.ready()
     await tunnel.ready
     relay.open(1)

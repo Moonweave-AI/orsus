@@ -25,6 +25,12 @@ export async function apply(ctx: Context): Promise<void> {
   }
 }
 
+/** The Host feed collector owns the two feed tools; every other native tool belongs to its Agent. */
+function assertFeedToolsOnlyGlobal(ctx: Context, failure: string): void {
+  const names = ctx.tools.schemas().map(tool => tool.name).filter(name => name.startsWith('canti_')).sort()
+  if (names.join() !== 'canti_feed_read,canti_feed_search') throw new Error(`${failure}: ${names.join(', ')}`)
+}
+
 async function exercise(ctx: Context): Promise<void> {
   const recording = process.env['ORSUS_SPACE_CONVERSATION_REPLAY']
   const replay = recording === undefined ? undefined : installLlmReplay(ctx, {
@@ -46,10 +52,10 @@ async function exercise(ctx: Context): Promise<void> {
     if ('error' in resolved) throw new Error(resolved.error.message)
     const restoredTools = resolved.agent.ctx.tools.schemas(resolved.agent).map(tool => tool.name)
     if (!restoredTools.includes('space_read') || !restoredTools.includes('read')
-      || restoredTools.filter(name => name.startsWith('canti_')).length !== 22) {
+      || restoredTools.filter(name => name.startsWith('canti_')).length !== 25) {
       throw new Error('direct Session restore lost its workspace tool confinement')
     }
-    if (ctx.tools.schemas().some(tool => tool.name.startsWith('canti_'))) throw new Error('restored native tools escaped their Agent')
+    assertFeedToolsOnlyGlobal(ctx, 'restored native tools escaped their Agent')
     const opened = await api.openAgentConversation({ agentId: restore, actorId: 'owner' })
     if (opened.sessionId !== expected) throw new Error('reopening replaced the persisted conversation')
     const agent = ctx.agents.get(SessionId(expected))
@@ -100,10 +106,10 @@ async function exercise(ctx: Context): Promise<void> {
   const live = ctx.agents.get(SessionId(opened.sessionId))
   if (live === undefined) throw new Error('the new conversation is not live')
   const names = live.ctx.tools.schemas(live).map(tool => tool.name).sort()
-  if (!names.includes('space_read') || !names.includes('read') || names.filter(name => name.startsWith('canti_')).length !== 22) {
+  if (!names.includes('space_read') || !names.includes('read') || names.filter(name => name.startsWith('canti_')).length !== 25) {
     throw new Error(`conversation lost configured native tools: ${names.join(', ')}`)
   }
-  if (ctx.tools.schemas().some(tool => tool.name.startsWith('canti_'))) throw new Error('native tools escaped their Agent')
+  assertFeedToolsOnlyGlobal(ctx, 'native tools escaped their Agent')
   const root = await api.createPage({ spaceId: space.id, actorId: 'owner', title: 'Conversation execution root',
     kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '' })
   const scopedRequest = { actorId: 'owner', spaceId: space.id, agentId: member.id, readablePageIds: [], writablePageIds: [],

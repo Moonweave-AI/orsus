@@ -122,7 +122,7 @@ const dashboardJson = JSON.stringify(ctx.bench.export({ suite: 'string-tools' })
 
 没有标准答案的输出使用评分细则：由 `parseRubric` 校验的数据（带权重的评分项和 `passScore`）。`defineRubricSuite` 构建的套件，其评分器通过 `GradeInput.judge` 把细则、任务和答案发给评审模型。评审是已注册运行器在被评分任务的环境中运行的一个任务，其 id 为 `<task>~judge-<rubric>`。它用一个 JSON 对象回复，对每个评分项给出 0 到 1 的分数，加权得分达到 `passScore` 即通过。空答案不经调用即判失败；回复没有恰好给出各评分项分数时，任务以 `BENCH_JUDGE_UNREADABLE` 记为 `error`。评审的成本与 Session 计入该任务和上限。套件作者给出 `pricing` 和 `agentCostPerTaskUsd`；估算对每个任务加上 `estimateRubricItemUsd`，因此 `run` 在任何调用之前以 `BENCH_CAP_EXCEEDED` 拒绝超预算的细则评分运行。
 
-`traceReport(...).negativeTraces` 是版本 1 的 `dsh-negative-traces` 文档。`traces` 的每个条目包含 `sessionId`、`grader`、`finding`（评分器的字段）、`refs` 和 `origin`（运行、套件和任务）。`parseNegativeTraces` 校验从文件或进程读入的文档，遇到未知字段或其他版本时抛出 `BENCH_NEGATIVE_TRACES_INVALID`。Harness 学习读取它；本包不存储它。
+`traceReport(...).negativeTraces` 是版本 1 的 `orsus-negative-traces` 文档。`traces` 的每个条目包含 `sessionId`、`grader`、`finding`（评分器的字段）、`refs` 和 `origin`（运行、套件和任务）。`parseNegativeTraces` 校验从文件或进程读入的文档，遇到未知字段或其他版本时抛出 `BENCH_NEGATIVE_TRACES_INVALID`。Harness 学习读取它；本包不存储它。
 
 ```ts
 import type { Context } from '@moonweaveai/cordis'
@@ -138,7 +138,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 ### 评测领域包
 
-领域包把套件放在 `eval/manifest.json` 和 `eval/tasks.json` 中，并导出一个调用 `loadPackSuite({ manifest, grade })` 的套件模块。清单给出套件、镜像、预设、阈值（`minPassRate`、`maxCostUsd`）以及单个任务的成本上限。`evaluatePack(ctx.bench, suite)` 运行已注册的套件，并返回该运行和由 `checkThresholds` 给出的结论；未完成、低于 `minPassRate` 或成本高于 `maxCostUsd` 的运行不通过。`exactAnswerGrade` 是面向带 `expected` 答案的任务的现成评分器。完整的领域包布局见[编写领域包](../../../docs/cookbook/writing-a-domain-pack.zh.md)。
+领域包把套件放在 `eval/manifest.json` 和 `eval/tasks.json` 中，并导出一个调用 `loadPackSuite({ manifest, grade })` 的套件模块。清单给出套件、镜像、预设、阈值（`minPassRate`、`maxCostUsd`）以及单个任务的成本上限。`evaluatePack(ctx.bench, suite)` 运行已注册的套件，并返回该运行和由 `checkThresholds` 给出的结论；未完成、低于 `minPassRate` 或成本高于 `maxCostUsd` 的运行不通过。`exactAnswerGrade` 是面向带 `expected` 答案的任务的现成评分器。必须在没有顶层 `await` 的情况下加载的套件模块用 `packEvalManifestSchema` 校验清单，并用 `packSuiteFromManifest` 构建套件；对随领域包提供的清单和任务，`loadBundledPackSuite({ pack, manifest, grade })` 完成这两步，并在错误中写明领域包名称。`parseAnswerJsonObject` 读取被评分答案中的 JSON 对象，无论它是直接给出还是放在围栏代码块中；`packTaskAnswer`、`nonBlankStrings` 和 `isWithinTolerance` 是检查答案字段的共用函数。完整的领域包布局见[编写领域包](../../../docs/cookbook/writing-a-domain-pack.zh.md)。
 
 <a id="proactive-evaluation"></a>
 
@@ -206,7 +206,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 
 许可是维护者声明、在编写加载器时记录的内容；没有一项对照发布版核实过，所以所有者在第一次下载前逐项确认，并把不可再分发的数据留在仓库之外。
 
-所有者通过 `dsh --profile headless --patch packages/experimental/bench/cordis.bench.yml` 启动付费基线（该补丁挂载 `environment`、`environment/binding`、`environment-docker` 和默认采用 D1 80 美元 / 720 小时上限的 `bench`），并调用 `runBenchCampaign(ctx.bench, { suites, mode: 'baseline', exportPath })` 或 `createBenchLauncherPlugin`：它在创建任何环境前先对每个套件执行 `estimate`，超预算时以 `BENCH_CAP_EXCEEDED` 拒绝，逐个运行套件，写出 JSON 仪表板导出，并在 `baseline` 模式下采纳基线或在 `gate` 模式下按 `regressionTolerance` 对比基线。先从 `sci-agent-exam`（0.80 美元）开始，并把 `costCapUsd` 保持在账本允许的月度上限份额内。本包自己不运行任何基线。
+所有者通过 `orsus --profile headless --patch packages/experimental/bench/cordis.bench.yml` 启动付费基线（该补丁挂载 `environment`、`environment/binding`、`environment-docker` 和默认采用 D1 80 美元 / 720 小时上限的 `bench`），并调用 `runBenchCampaign(ctx.bench, { suites, mode: 'baseline', exportPath })` 或 `createBenchLauncherPlugin`：它在创建任何环境前先对每个套件执行 `estimate`，超预算时以 `BENCH_CAP_EXCEEDED` 拒绝，逐个运行套件，写出 JSON 仪表板导出，并在 `baseline` 模式下采纳基线或在 `gate` 模式下按 `regressionTolerance` 对比基线。先从 `sci-agent-exam`（0.80 美元）开始，并把 `costCapUsd` 保持在账本允许的月度上限份额内。本包自己不运行任何基线。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -235,9 +235,9 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 | [`src/exec.ts`](src/exec.ts) | 基于环境 helper 连接的默认 exec 端口 |
 | [`src/setup.ts`](src/setup.ts) | 两个任务运行器共用的 setup 脚本步骤 |
 | [`src/artifacts.ts`](src/artifacts.ts) | 产物存储，以及从环境读取已声明文件 |
-| [`src/headless.ts`](src/headless.ts) | 可选的任务运行器，在镜像内运行 `dsh --profile headless --json` |
+| [`src/headless.ts`](src/headless.ts) | 可选的任务运行器，在镜像内运行 `orsus --profile headless --json` |
 | [`src/launcher.ts`](src/launcher.ts) | 带成本上限的活动启动器（`estimate -> run -> setBaseline / gate`）与仪表板 JSON 导出 |
-| [`cordis.bench.yml`](cordis.bench.yml) | 挂载 `environment` 与 `bench` 的声明式 `dsh --profile headless --patch` 覆盖补丁 |
+| [`cordis.bench.yml`](cordis.bench.yml) | 挂载 `environment` 与 `bench` 的声明式 `orsus --profile headless --patch` 覆盖补丁 |
 | [`src/datasets/converters.ts`](src/datasets/converters.ts) | 带 SHA-256 校验与许可确认门禁的确定性数据集发布版到 JSONL 转换器 |
 | [`src/schema.ts`](src/schema.ts) | 存储域 `bench_run` 与 `bench_result` |
 | [`src/settings.ts`](src/settings.ts) | 解析为服务设置的配置 |
@@ -279,7 +279,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 <a id="known-limitations-and-deferred-work"></a>
 
 - **进程需要能打开进程流的 helper。** exec 端口和智能体的工具使用 helper 的数据流。位于虚拟机后端宿主（Colima、Docker Desktop、OrbStack）上的 Docker 引擎或无根引擎以 `admin-only` 模式运行，其中每个数据流是对 helper `stream-bridge` 模式的一次额外引擎 exec；helper 没有该模式的镜像会使每个任务以 `BENCH_EXEC_UNAVAILABLE` 失败。环境提供方的管理通道没有进程操作。
-- **宿主会话忽略覆盖补丁。** `bound-session` 运行器挂载宿主的智能体预设；列出 `preset.patches` 的套件会被拒绝。`headlessRunner` 仍然应用它们，但需要带有 `dsh` 的镜像。
+- **宿主会话忽略覆盖补丁。** `bound-session` 运行器挂载宿主的智能体预设；列出 `preset.patches` 的套件会被拒绝。`headlessRunner` 仍然应用它们，但需要带有 `orsus` 的镜像。
 - **用量是提供方报告的值。** 运行器统计已提交助手消息的 `costUsd` 与 token；不报告费用的提供方计为零，在消息提交之前失败的回合不增加任何内容。
 - **只保留已声明的文件。** 只保留会话日志和套件声明的文件；环境中的其他文件随环境一起销毁。
 - **`notify` 的结果不含通知 id。** `interruption` 评分器按标题、正文和最接近的决定时间把一次送达匹配到已存储记录，因此几乎同一时刻决定的两条相同消息可能共用一个评价。
@@ -291,7 +291,7 @@ const exported = serializeNegativeTraces(report.negativeTraces)
 - **任务顺序执行。** 一次运行内同一时间只运行一个任务；两次运行可以重叠，各自只在启动时和任务之间检查上限。
 - **上限只统计基准结果。** 任务的 `costUsd` 是运行器报告的值；主人账本在别处记录的支出不会被读取，因此请把 `costCapUsd` 设为账本允许基准使用的份额。
 - **只看通过率。** 闸门比较通过率并列出退化的任务；分数、成本和时长会被存储与导出，但不参与闸门。
-- **环境镜像是套件的职责。** 套件指定一个按摘要固定的镜像，它必须已带有 `dsh`、`sh` 和任务所需的工具；运行器不构建镜像。
+- **环境镜像是套件的职责。** 套件指定一个按摘要固定的镜像，它必须已带有 `orsus`、`sh` 和任务所需的工具；运行器不构建镜像。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -24,7 +24,7 @@ afterEach(async () => {
 })
 
 async function load(pluginConfig: string[]): Promise<Context> {
-  root = await mkdtemp(join(tmpdir(), 'dsh-otel-genai-loader-'))
+  root = await mkdtemp(join(tmpdir(), 'orsus-otel-genai-loader-'))
   const modules = new Map<string, unknown>([
     ['@moonweaveai/orsus-otel', MemoryOTel],
     ['@moonweaveai/orsus-session', SessionStore],
@@ -73,5 +73,5 @@ it('mounts enabled from cordis.yml, exports spans, and names an unregistered too
   session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
   await context.fiber.dispose()
   ctx = undefined
-  expect(MemoryOTel.spans.map(span => span.name).sort()).toEqual(['chat', 'dsh.agent.step', 'execute_tool unknown_tool', 'invoke_agent'])
+  expect(MemoryOTel.spans.map(span => span.name).sort()).toEqual(['chat', 'execute_tool unknown_tool', 'invoke_agent', 'orsus.agent.step'])
 })

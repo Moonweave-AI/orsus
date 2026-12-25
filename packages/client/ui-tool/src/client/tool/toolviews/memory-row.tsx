@@ -8,6 +8,7 @@ import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { MEMORY_TOOL_NS, memoryToolEn, memoryToolZh, type MemoryToolKey } from '../../locales.ts'
 import { MemoryChip } from '../components/MemoryChip.tsx'
+import { RecalledMemoryTail } from '../components/RecalledMemoryTail.tsx'
 import { ToolRow } from '../components/ToolRow.tsx'
 import {
   MEMORY_NAVIGATE_EVENT, MEMORY_PANEL_ID, memoryChipModel, type MemoryChipNavigationTarget,
@@ -15,7 +16,8 @@ import {
 import { memoryForgetStatusKeys, memoryProcessCardModel, memoryRecallCounts, type MemoryProcessCardModel } from '../models/memory-process-model.ts'
 import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 
-type MemoryRowInjected = {
+/** Memory translator and Memory Studio navigation shared by the tool row and the recall chip. */
+export type MemoryRowInjected = {
   readonly tm: TranslateNS<'toolMemory'>
   readonly openMemory?: ((target: MemoryChipNavigationTarget) => void) | undefined
 }
@@ -187,6 +189,9 @@ export const memoryToolview = {
     })
     const openMemory = createMemoryNavigator(ctx)
     const injectTranslator = (): MemoryRowInjected => ({ tm: bindMemoryTranslator(ctx), openMemory })
+    ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+      name: 'conversation.chat.turnTail', id: 'recalled-memory', order: -10, locale: NS, inject: injectTranslator,
+    }, RecalledMemoryTail))
     ctx.slots.inject('tool.call.toolview', function* () {
       for (const key of MEMORY_TOOL_KEYS) {
         yield ctx.slots.register({ name: 'tool.call.toolview', key, locale: NS, inject: injectTranslator }, MemoryRow)

@@ -1,6 +1,7 @@
 /** Pure view model of the Home page: greeting, relative times, due labels, and the due instant that capture sends. */
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import { AUTOMATION_SENDER } from '../sender.tsx'
 import type { HomeAgendaRow, HomeNeed, HomeRisk } from './entity.ts'
 import type { HomeKey, NS } from './locales.ts'
 
@@ -50,10 +51,10 @@ export function clock(at: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-function startOfDay(at: number): number {
+/** Day number of the viewer's calendar date, the form stored due days use. */
+function calendarDay(at: number): number {
   const date = new Date(at)
-  date.setHours(0, 0, 0, 0)
-  return date.getTime()
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
 }
 
 /**
@@ -61,11 +62,12 @@ function startOfDay(at: number): number {
  * @param t - translator.
  * @param dueAt - due instant, or undefined without a date.
  * @param now - epoch milliseconds of the reading.
+ * @param dueDay - calendar day number of a date without a time; it decides over `dueAt`.
  * @returns "Overdue", "Today", "Tomorrow", "In 3 d", or "No date".
  */
-export function dueText(t: HomeTranslate, dueAt: number | undefined, now: number): string {
+export function dueText(t: HomeTranslate, dueAt: number | undefined, now: number, dueDay?: number): string {
   if (dueAt === undefined) return t('today.noDate')
-  const days = Math.floor((dueAt - startOfDay(now)) / DAY_MS)
+  const days = (dueDay ?? calendarDay(dueAt)) - calendarDay(now)
   if (days < 0) return t('today.overdue')
   if (days === 0) return t('due.today')
   return days === 1 ? t('today.tomorrow') : t('today.inDays', { count: days })
@@ -79,7 +81,7 @@ export function dueText(t: HomeTranslate, dueAt: number | undefined, now: number
  * @returns the text.
  */
 export function timeText(t: HomeTranslate, row: HomeAgendaRow, now: number): string {
-  return row.type === 'block' && row.startsAt !== undefined ? clock(row.startsAt) : dueText(t, row.dueAt, now)
+  return row.type === 'block' && row.startsAt !== undefined ? clock(row.startsAt) : dueText(t, row.dueAt, now, row.dueDay)
 }
 
 /**
@@ -93,7 +95,8 @@ export function sourceText(t: HomeTranslate, row: HomeAgendaRow): string {
     const range = row.startsAt === undefined || row.endsAt === undefined ? '' : ` · ${clock(row.startsAt)}–${clock(row.endsAt)}`
     return `${t('today.calendar')}${range}`
   }
-  return `${row.key ?? t('today.task')} · ${row.who?.name ?? t('today.unassigned')}`
+  const created = row.createdBy === undefined ? '' : ` · ${t('today.createdBy', { name: row.createdBy.name })}`
+  return `${row.key ?? t('today.task')} · ${row.who?.name ?? t('today.unassigned')}${created}`
 }
 
 /**
@@ -155,3 +158,35 @@ export function reminderClock(until: number): string {
 }
 
 export { HOUR_MS }
+
+/**
+ * The name Home shows for the sender of a waiting item.
+ * @param t - Home translator.
+ * @param from - sender id and recorded name.
+ * @returns a localized name for work sessions and automations, else the recorded name.
+ */
+export function actorNameOf(t: HomeTranslate, from: { readonly id: string; readonly name: string }): string {
+  if (from.id === 'session') return t('workSession')
+  return from.id === AUTOMATION_SENDER ? t('alert.automation') : from.name
+}
+
+const ALERT_REASONS = [
+  'invalid-event', 'no-route', 'duplicate', 'cooldown', 'daily-cap', 'token-cap', 'concurrency-limit', 'paused', 'lifecycle',
+  'autonomy-cap', 'quiet-hours',
+] as const
+
+/**
+ * Plain words for the diagnostics of a failed automation run.
+ * @param t - Home translator.
+ * @param body - recorded lines, each `kind: detail`.
+ * @returns the text to show; lines that are only codes are translated, and written explanations are kept.
+ */
+export function alertText(t: HomeTranslate, body: string): string {
+  const lines = body.split('\n').map((line) => {
+    const code = /^(?:[a-z0-9-]+: )?([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(line.trim())?.[1]
+    if (code === undefined) return line
+    const known = ALERT_REASONS.find(reason => reason === code)
+    return t(known === undefined ? 'alert.reason.other' : `alert.reason.${known}`)
+  })
+  return [...new Set(lines)].join('\n')
+}

@@ -1,7 +1,7 @@
 # Declarative Cordis profile overlay for the benchmark runner (`ctx.bench`).
 #
 # Launch with:
-#   dsh --profile headless --patch packages/experimental/bench/cordis.bench.yml
+#   orsus --profile headless --patch packages/experimental/bench/cordis.bench.yml
 #
 # Mounts the ephemeral environment lifecycle service (`ctx.environments`), its
 # Host agent-binding service (`ctx.environmentBindings`), the Docker-compatible

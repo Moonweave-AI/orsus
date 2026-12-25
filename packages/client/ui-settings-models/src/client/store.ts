@@ -108,6 +108,8 @@ export interface ModelsSettingsState {
   error: string | null
   /** Credential enrichment failure; provider/settings rows remain usable. */
   credentialError: string | null
+  /** Model catalog read failure; provider/settings rows remain usable. */
+  catalogError?: string | null
   /** Whether the settings provider accepts writes. */
   writable: boolean
   /** Every configurable provider joined with its configured/credential state. */
@@ -341,6 +343,7 @@ export class ModelsSettingsStore {
         Object.assign(s, page)
         s.status = 'ready'
         s.catalogPending = true
+        s.catalogError = null
         delete s.modelGroups
         delete s.defaultModel
       })
@@ -349,11 +352,13 @@ export class ModelsSettingsStore {
     if (generation !== this.generation) return
     if ('error' in result) throw result.error
     const catalog = result.value
+    const catalogError = catalog !== undefined && !catalog.ok ? catalog.error.message : null
     const modelGroups = catalog?.ok ? catalog.value.groups : []
     const defaultModel = catalog?.ok ? catalog.value.default : undefined
     this.store.update((s) => {
       Object.assign(s, page)
       s.status = 'ready'
+      s.catalogError = catalogError
       delete s.catalogPending
       if (account !== undefined && modelGroups.some(group => group.id === 'orsus-account' && group.models.length > 0)) {
         s.rows = [{ ...account, accountAvailable: true }, ...page.rows]

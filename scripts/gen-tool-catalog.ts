@@ -613,7 +613,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(SkillRegistry)
       await ctx.plugin(SkillFileSystem, {
-        dshHome: resolve(root, '.tmp/tool-catalog/.dsh'),
+        orsusHome: resolve(root, '.tmp/tool-catalog/.orsus'),
         agentsHome: resolve(root, '.tmp/tool-catalog/.agents'),
       })
       await ctx.plugin(ToolSkill)
@@ -727,7 +727,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     scope: ctx => catalogChildScopes.get(ctx) as Agent,
     note:
-      'All thirteen tools are scoped to implicit Team Leads and durable teammates. The shipped dsh-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names.',
+      'All thirteen tools are scoped to implicit Team Leads and durable teammates. The shipped orsus-base bundle keeps the package disabled; the documented Agent Teams profile patch enables it while disabling the legacy continuable-child control names.',
   },
   {
     pkg: '@moonweaveai/orsus-tool-todo',
@@ -850,9 +850,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       ctx.provide('agentBus', {
         openThread: unavailable, send: unavailable, handoff: unavailable,
         revokeResident: unavailable, restoreResident: unavailable, isResidentRevoked: unavailable,
-        freeze: unavailable, unfreeze: unavailable,
+        freeze: unavailable, unfreeze: unavailable, hopLimit: unavailable,
         thread: unavailable, threads: unavailable, read: unavailable, activity: unavailable, triggering: unavailable,
         onEnvelope: unavailable, registerDirectory: unavailable, observe: unavailable, registerTrustSource: unavailable,
+        registerHopLimit: unavailable,
       } satisfies AgentBusService)
       ctx.provide('residentBindings', { boundResidentId: () => undefined })
       await ctx.plugin(ToolAgentBus)

@@ -721,7 +721,7 @@ export function expectedPackageDependencies(
     }
   }
   for (const name of facts.clientInject) {
-    if (facts.workspaceNames.has(name)) add(name, 'devDependencies', 'dsh.client.inject')
+    if (facts.workspaceNames.has(name)) add(name, 'devDependencies', 'orsus.client.inject')
   }
   for (const name of facts.configurationOnlyDevDependencies) {
     if (facts.workspaceNames.has(name)) add(name, 'devDependencies', 'configured development-only relationship')

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/memory-ask-chosen-scope/guide.md
+/:
+  en: 4348aca063828266
+  zh: 33b5d494dfb779ef
+/memory-ask-keeps-to-the-chosen-scope:
+  en: d4d62688f4f3f7b4
+  zh: 9775e2bad9cad0eb
+/memory-ask-keeps-to-the-chosen-scope/change:
+  en: 9accd4e8f399dbc6
+  zh: 55575cac50591ac3
+/memory-ask-keeps-to-the-chosen-scope/migration:
+  en: 03cce2f558d370f2
+  zh: ac2a2f5ce73f0a86

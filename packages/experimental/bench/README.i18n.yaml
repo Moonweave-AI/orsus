@@ -6,8 +6,8 @@
   en: 4c8ee53b53ac943f
   zh: a57ab1334a62f5cd
 /moonweaveai-orsus-experimental-bench:
-  en: c2c67478563a1e04
-  zh: a93c6c1dec77482d
+  en: a1332cb4ddb29187
+  zh: 77871e775151009e
 /moonweaveai-orsus-experimental-bench/summary:
   en: aa3a739af7aaf13c
   zh: 188457236982dd7e
@@ -21,8 +21,8 @@
   en: b8afbaf83cc42270
   zh: f0959aa0ef302002
 /moonweaveai-orsus-experimental-bench/use-this-package/minimal-configuration:
-  en: d107e2badf3dfbb5
-  zh: 145f86bd3f5c17a5
+  en: 569611ebcebf77d2
+  zh: f4392290d4d8d81f
 /moonweaveai-orsus-experimental-bench/use-this-package/declaring-a-suite:
   en: 7372d194126c2eeb
   zh: dd9e73630d99c6cc
@@ -30,23 +30,23 @@
   en: 88a14a823dcd75c4
   zh: 029fa020d1176a7d
 /moonweaveai-orsus-experimental-bench/use-this-package/grading-traces:
-  en: 340c903fc223d3f6
-  zh: cac9917e93f0e3ad
+  en: e5a63f56ae9aaa8b
+  zh: 5becae44a4c15f71
 /moonweaveai-orsus-experimental-bench/use-this-package/evaluating-a-domain-pack:
-  en: afb9601f61bdb5bf
-  zh: 558eb60fe409fb36
+  en: 83a48f00b0c1638d
+  zh: 2aa0d722969f1505
 /moonweaveai-orsus-experimental-bench/use-this-package/proactive-evaluation:
   en: fc08d6355587c51e
   zh: 9868d1f3772d1aaa
 /moonweaveai-orsus-experimental-bench/use-this-package/external-benchmark-suites:
-  en: 949c8b5b9fb3a5aa
-  zh: dd0dcf7012e95761
+  en: 18d6a169040dca86
+  zh: 291bd7069180a53d
 /moonweaveai-orsus-experimental-bench/understand-the-implementation:
-  en: e6cbfdef24a7f042
-  zh: f2c809865b14aa4e
+  en: c2d78ec139688d59
+  zh: f524dca267a7c172
 /moonweaveai-orsus-experimental-bench/further-exploration:
-  en: 9e6fd6d51d9a6831
-  zh: 9bdb307c66ff79c1
+  en: c1e6c6d312b9f3a8
+  zh: de4c6e9faa0b0228
 /moonweaveai-orsus-experimental-bench/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -63,8 +63,8 @@
   en: bfb02cf20e04c1a0
   zh: d3b2f2a0267bd6ec
 /moonweaveai-orsus-experimental-bench/known-limitations-and-deferred-work:
-  en: 39edf93a6537394d
-  zh: 0cefabb97540a6af
+  en: 063d3481268623ef
+  zh: 7fbccdc57c35329e
 /moonweaveai-orsus-experimental-bench/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 975625e42085937f

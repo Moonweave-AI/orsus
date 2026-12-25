@@ -12,7 +12,7 @@
   min-width: 0;
   height: var(--dsw-control-h-md);
   padding: 0 var(--dsw-space-2) 0 var(--dsw-space-3);
-  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border: 0;
   border-radius: var(--dsw-radius-8);
   background: var(--dsw-field);
   color: var(--dsw-text-1);
@@ -22,16 +22,15 @@
   outline: none;
   transition:
     background var(--dsw-dur-color) var(--dsw-ease-standard),
-    border-color var(--dsw-dur-color) var(--dsw-ease-standard),
     transform var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
-.trigger[data-hovered] { background: var(--dsw-field-hover); border-color: var(--dsw-border-default); }
-.trigger[data-pressed] { transform: scale(var(--dsw-press-scale, 0.97)); }
+.trigger[data-hovered] { background: var(--dsw-field-hover); }
+.trigger[data-pressed] { transform: scale(var(--dsw-press-scale)); }
 .trigger[data-disabled] { color: var(--dsw-text-disabled); cursor: default; }
 
 .trigger[data-focus-visible] {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, currentColor);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: 2px;
 }
 
@@ -58,7 +57,7 @@
   max-height: min(320px, var(--visual-viewport-height, 100vh));
   overflow: auto;
   padding: var(--dsw-space-1);
-  border-radius: var(--dsw-radius-8);
+  border-radius: var(--dsw-radius-12);
   background: var(--dsw-bg-elevated);
   box-shadow: var(--dsw-shadow-menu);
   color: var(--dsw-text-1);
@@ -70,11 +69,11 @@
 .popover[data-placement='bottom'] { transform-origin: top; }
 
 @keyframes select-in {
-  from { opacity: var(--dsw-enter-opacity-from, 0.7); transform: scale(var(--dsw-menu-scale-from, 0.97)); }
+  from { opacity: var(--dsw-enter-opacity-from); transform: scale(var(--dsw-menu-scale-from)); }
 }
 
 @keyframes select-out {
-  to { opacity: 0; transform: scale(var(--dsw-menu-scale-from, 0.97)); }
+  to { opacity: 0; transform: scale(var(--dsw-menu-scale-from)); }
 }
 
 .list { outline: none; }
@@ -113,7 +112,7 @@
 
 .check { flex: none; color: var(--dsw-text-3); }
 
-@media (max-width: 767.98px), (pointer: coarse) {
+@media (pointer: coarse) {
   .trigger { height: var(--dsw-control-h-touch); }
   .item { min-height: var(--dsw-control-h-touch); }
 }

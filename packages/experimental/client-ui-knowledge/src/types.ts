@@ -1,7 +1,9 @@
 /** Question answers, log-only evidence records, and Memory Explorer Remote DTOs. */
 
 import type { Branded } from '@moonweaveai/orsus-brand'
-import type { MemoryReaderReceipt, MemorySourceEvidence } from '@moonweaveai/orsus-experimental-memory'
+import type {
+  EngineLocalModelStatus, EngineStatusSnapshot, MemoryReaderReceipt, MemorySourceEvidence,
+} from '@moonweaveai/orsus-experimental-memory'
 import type { KnowledgePublicationLanguage } from './publication-locales.ts'
 
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -190,8 +192,10 @@ export interface MemoryExplorerFact {
   /** Optional explicit end of reality validity (`valid_to`); absent while open-ended. */
   readonly validTo?: string | undefined
   readonly invalidAt?: string | undefined
-  /** Knowledge recording start instant (`recorded_from`). */
+  /** Knowledge recording start instant (`recorded_from`) of this revision. */
   readonly recordedFrom?: string | undefined
+  /** Instant the fact was first recorded, before later revisions; only version histories carry it. */
+  readonly firstRecordedFrom?: string | undefined
   /** Knowledge recording end instant (`recorded_to`); absent while still current in storage. */
   readonly recordedTo?: string | undefined
   /** Epistemic validity status (`supported`, `disputed`, `superseded`, `invalidated`). */
@@ -338,42 +342,15 @@ export interface MemoryExplorerGovernanceItem {
   readonly preferredFactId?: string | undefined
   readonly factIds?: readonly string[] | undefined
   readonly reason?: string | undefined
+  /** When the first statement of an open conflict was recorded; `createdAt` dates the second. */
+  readonly existingRecordedAt?: string | undefined
+  /** Sources of the first statement of an open conflict; `sourceCitations` are those of the second. */
+  readonly existingCitations?: readonly MemoryExplorerSourceCitation[] | undefined
   /** Grounded source citations backing this review item. */
   readonly sourceCitations?: readonly MemoryExplorerSourceCitation[] | undefined
   /** Structured procedural skill contract details when `kind === 'skill-contract'`. */
   readonly skillContract?: MemoryExplorerSkillContract | undefined
   readonly createdAt: string
-}
-
-/** Lifecycle operation tag surfaced in the Operations & Access audit log. */
-export type MemoryExplorerLifecycleOperation = 'ADD' | 'UPDATE' | 'DELETE' | 'NOOP' | 'PAUSE' | 'RESUME' | 'RECALL'
-
-/** Serialized lifecycle event row for the Operations & Access tab. */
-export interface MemoryExplorerLifecycleEvent {
-  readonly id: string
-  readonly spaceId?: string | undefined
-  readonly scopeLayer?: MemoryExplorerLayer | undefined
-  readonly scopeId?: string | undefined
-  readonly factId?: string | undefined
-  readonly operation: MemoryExplorerLifecycleOperation
-  readonly clientId: string
-  readonly previousStatement?: string | undefined
-  readonly newStatement?: string | undefined
-  readonly reason?: string | undefined
-  readonly recordedAt: string
-}
-
-/** Per-harness / client access analytics summary row. */
-export interface MemoryExplorerClientAnalytics {
-  readonly clientId: string
-  readonly totalEvents: number
-  readonly adds: number
-  readonly updates: number
-  readonly deletes: number
-  readonly noops: number
-  readonly pauses: number
-  readonly recalls: number
-  readonly lastActivityAt: string
 }
 
 /** Zep-style incrementally maintained entity narrative summary surfaced in the Memory Explorer. */
@@ -416,8 +393,12 @@ export interface MemoryExplorerSnapshot {
   readonly vaults?: readonly MemoryExplorerVault[] | undefined
   readonly communities?: readonly MemoryExplorerCommunity[] | undefined
   readonly governanceQueue?: readonly MemoryExplorerGovernanceItem[] | undefined
-  readonly lifecycleEvents?: readonly MemoryExplorerLifecycleEvent[] | undefined
-  readonly clientAnalytics?: readonly MemoryExplorerClientAnalytics[] | undefined
+  /** Forgotten facts from the engine's deletion receipts: when each went and what went with it. */
+  readonly deletionReceipts?: readonly {
+    readonly factId: string
+    readonly at: string
+    readonly receipt: MemoryExplorerDeletionReceipt
+  }[] | undefined
   /** Auto-synthesized narrative summaries for entities in this Space. */
   readonly entitySummaries?: readonly MemoryExplorerEntitySummary[] | undefined
   /** Persisted entity aliases in this Space. */
@@ -428,6 +409,8 @@ export interface MemoryExplorerSnapshot {
   readonly proceduralSkills?: readonly MemoryExplorerProceduralSkill[] | undefined
   /** Superseded / invalidated fact versions used to render bi-temporal history in the detail drawer. */
   readonly archivedHistory?: readonly MemoryExplorerFact[] | undefined
+  /** Display names of the Space scope and its agents' scopes, keyed by `<layer>:<id>`. */
+  readonly scopeNames?: Readonly<Record<string, string>> | undefined
 }
 
 /** Request to create a new memory record from the Memory Explorer UI. */
@@ -474,10 +457,13 @@ export interface MemoryExplorerPauseRequest {
   readonly paused: boolean
 }
 
-/** Request to resolve one Governance Queue item (`approve`, `keep-existing`, or `reject`). */
+/** Request to resolve one Governance Queue item (`approve`, `keep-existing`, `keep-both`, or `reject`). */
 export interface MemoryExplorerResolveGovernanceRequest {
   readonly itemId: string
-  readonly action: 'approve' | 'keep-existing' | 'reject'
+  /** `keep-both` is accepted only on a `conflict:` item: both statements hold in different situations or times. */
+  readonly action: 'approve' | 'keep-existing' | 'keep-both' | 'reject'
+  /** Replaces the disputed statement; accepted only with `approve` on a `conflict:` item. */
+  readonly statement?: string | undefined
 }
 
 /** Decision supported when reviewing or managing one CUA learned procedural skill. */
@@ -542,11 +528,10 @@ export interface MemoryExplorerMutationResult {
   readonly deletionReceipt?: MemoryExplorerDeletionReceipt | undefined
 }
 
-/** Exact bi-temporal supersession history and lifecycle audit events for one fact. */
+/** Exact bi-temporal supersession history for one fact. */
 export interface MemoryExplorerFactHistoryResult {
   readonly factId: string
   readonly versions: readonly MemoryExplorerFact[]
-  readonly lifecycleEvents: readonly MemoryExplorerLifecycleEvent[]
   /** Backing source observations when returned by the verified bitemporal engine. */
   readonly sourceObservations?: readonly MemoryExplorerSourceObservation[] | undefined
 }
@@ -675,6 +660,8 @@ export interface MemoryExplorerConsolidateResult {
 export interface MemoryExplorerTraceRequest {
   readonly query: string
   readonly layer?: MemoryExplorerLayerFilter | undefined
+  /** One scope of `layer`; the search reads that scope only. Requires a concrete `layer`. */
+  readonly scopeId?: string | undefined
   readonly entities?: readonly string[] | undefined
   readonly tokenBudget?: number | undefined
   readonly limit?: number | undefined
@@ -791,6 +778,8 @@ export interface MemoryExplorerMentalModel {
   readonly scopeLayer: MemoryExplorerLayer
   readonly scopeId: string
   readonly sourceFactCount: number
+  /** Facts the summary was built from. */
+  readonly sourceFactIds?: readonly string[] | undefined
   readonly sourceObservationCount: number
   readonly version: number
   readonly dirty: boolean
@@ -819,6 +808,8 @@ export interface MemoryExplorerTriggerReflectResult {
   readonly updatedModels: readonly MemoryExplorerMentalModel[]
   readonly skippedReason?: string | undefined
   readonly llmNotConfigured?: boolean | undefined
+  /** `true` when the model's answer did not have the requested summary format; nothing was changed. */
+  readonly unusableAnswer?: boolean | undefined
 }
 
 /** Actionable remediation command recommended by `doctor` or local runtime diagnostics. */
@@ -888,19 +879,29 @@ export interface MemoryExplorerDoctorReport {
   readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined
 }
 
+/** One backup file that exists on disk. */
+export interface MemoryExplorerStoredBackup {
+  readonly backupPath: string
+  readonly bytes: number
+  readonly createdAt: string
+  /** Deletion records beside the file; absent when that companion file cannot be read. */
+  readonly tombstonesCount?: number | undefined
+}
+
+/** Local model facts the page shows as the engine reports them. */
+type MemoryExplorerLocalModelFacts = Pick<EngineLocalModelStatus,
+  'resolvedHardwareTier' | 'recommendedHardwareTier' | 'packId' | 'packName' | 'diskMb' | 'ramMb'
+  | 'maxRecommendedDiskMb' | 'maxRecommendedRamMb' | 'hostRamGb' | 'hostFreeDiskMb'
+  | 'lowRamProtected' | 'lowDiskProtected' | 'platformSupported' | 'unsupportedReason'
+  | 'runtimeSource' | 'runtimeInstalled' | 'runtimeReleaseTag' | 'rerankerActive' | 'verified'>
+
 /** Complete status and runtime settings snapshot for the Orsus Memory Settings panel. */
-export interface MemoryExplorerEngineStatus {
-  readonly storageMode: 'embedded' | 'postgres'
-  readonly engine_id?: 'orsus-memory-embedded' | 'orsus-memory-postgres' | undefined
-  readonly pipeline_version?: string | undefined
-  readonly schema_version?: string | undefined
-  readonly storageSchemaVersion?: number | undefined
-  readonly embedding_space_id?: string | undefined
-  readonly raw_events_retained?: boolean | undefined
-  readonly pending_derivation_jobs?: number | undefined
-  readonly lastSuccessAt?: string | undefined
-  readonly model_status?: 'OK' | 'MODEL_UNAVAILABLE' | undefined
-  readonly embeddedPath?: string | undefined
+export interface MemoryExplorerEngineStatus extends Pick<EngineStatusSnapshot,
+  'storageMode' | 'engine_id' | 'pipeline_version' | 'schema_version' | 'storageSchemaVersion'
+  | 'embedding_space_id' | 'raw_events_retained' | 'pending_derivation_jobs' | 'lastSuccessAt'
+  | 'model_status' | 'embeddedPath' | 'storageChoiceKept'> {
+  /** Backup files found beside the embedded database, newest first. */
+  readonly backups?: readonly MemoryExplorerStoredBackup[] | undefined
   readonly postgresConfigured: boolean
   readonly postgresHostDisplay?: string | undefined
   readonly postgresSslMode?: MemoryExplorerPostgresSslMode | undefined
@@ -919,27 +920,8 @@ export interface MemoryExplorerEngineStatus {
     readonly roleOverrides: MemoryExplorerLlmRoleOverrides
     readonly offlineFallbackActive: boolean
   }
-  readonly localModel: {
+  readonly localModel: MemoryExplorerLocalModelFacts & {
     readonly tier: 'tier0_bm25' | 'tier1_local_pack'
-    readonly resolvedHardwareTier?: MemoryExplorerHardwareTierId | undefined
-    readonly recommendedHardwareTier?: MemoryExplorerHardwareTierId | undefined
-    readonly packId?: string | undefined
-    readonly packName?: string | undefined
-    readonly diskMb: number
-    readonly ramMb: number
-    readonly maxRecommendedDiskMb: number
-    readonly maxRecommendedRamMb: number
-    readonly hostRamGb?: number | undefined
-    readonly hostFreeDiskMb?: number | undefined
-    readonly lowRamProtected: boolean
-    readonly lowDiskProtected?: boolean | undefined
-    readonly platformSupported?: boolean | undefined
-    readonly unsupportedReason?: string | undefined
-    readonly runtimeSource?: 'explicit' | 'prebundled' | 'provisioned' | 'env' | 'path' | 'missing' | undefined
-    readonly runtimeInstalled?: boolean | undefined
-    readonly runtimeReleaseTag?: string | undefined
-    readonly rerankerActive?: boolean | undefined
-    readonly verified?: boolean | undefined
     readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined
     readonly tiers?: readonly MemoryExplorerLocalTierOption[] | undefined
     readonly reindex?: MemoryExplorerReindexStatus | undefined

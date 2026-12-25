@@ -9,6 +9,15 @@ import type { ImageLightboxLabels } from '../ImageLightbox.tsx'
  */
 export type MarkdownExternalLinkHandler = (href: string) => void
 
+/**
+ * Filter or rewrite a link destination before an anchor is drawn.
+ * Return `false` or `undefined` to refuse the address and render the link text as inert prose;
+ * return `true` to keep `href`, or a sanitized URL string to replace it.
+ * @param href - destination URL that passed baseline protocol checks.
+ * @returns acceptance boolean, replacement URL string, or undefined to refuse.
+ */
+export type MarkdownUrlFilter = (href: string) => boolean | string | undefined
+
 /** Optional metadata accompanying an interactive widget action prompt. */
 export interface MarkdownActionPromptMeta {
   /** Human-readable label shown on the clicked action button. */
@@ -33,6 +42,11 @@ export interface MarkdownDelegate {
     resolve: (path: string) => string | undefined
     labels: ImageLightboxLabels & { open: string; loading: string; failed: string }
   } | undefined
+  /**
+   * For text from outside: an absolute HTTP(S) image is not requested until the reader activates a button with this
+   * label. Absent handlers draw such images directly.
+   */
+  readonly holdRemoteImages?: ((host: string, alt: string) => string) | undefined
   /** Ordinary HTTP(S) activation; absent handlers retain native anchor behavior. */
   readonly openExternalLink?: MarkdownExternalLinkHandler | undefined
   /**
@@ -43,6 +57,8 @@ export interface MarkdownDelegate {
   readonly openFile?: ((path: string, options?: { line?: number }) => void) | undefined
   /** Interactive follow-up prompt handler for rich widget action buttons. */
   readonly onActionPrompt?: MarkdownActionPromptHandler | undefined
+  /** Optional caller filter deciding whether a link destination may render as a live anchor. */
+  readonly filterUrl?: MarkdownUrlFilter | undefined
 }
 
 const MarkdownDelegateContext = createContext<MarkdownDelegate>({})
@@ -65,10 +81,12 @@ export function MarkdownDelegateProvider({
   openFile,
   fileImages,
   onActionPrompt,
+  holdRemoteImages,
+  filterUrl,
 }: MarkdownDelegateProviderProps): ReactNode {
   const delegate = useMemo(
-    () => ({ openExternalLink, openInternalLink, openFile, fileImages, onActionPrompt }),
-    [openExternalLink, openInternalLink, openFile, fileImages, onActionPrompt],
+    () => ({ openExternalLink, openInternalLink, openFile, fileImages, onActionPrompt, holdRemoteImages, filterUrl }),
+    [openExternalLink, openInternalLink, openFile, fileImages, onActionPrompt, holdRemoteImages, filterUrl],
   )
   return (
     <MarkdownDelegateContext.Provider value={delegate}>

@@ -12,7 +12,7 @@ import { surfaceForNextActor } from './navigation.ts'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import { projectLinkRefusal } from './project-links.ts'
 import { directoryRunRefusalCopy } from './run-refusal.ts'
-import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
+import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 import { slashBlock, unitForMedia } from './store-helpers.ts'
 
 export type {
@@ -96,10 +96,14 @@ const EMPTY: SpaceScreen = {
 interface MemberPeerOptions {
   binding(): SpaceMemberPeerBinding | undefined
   bindingFailureMessage(): string
+  /** Localized notice when the Host refuses a name, password or invitation; without it the Host's own text shows. */
+  signInRefusedMessage?(): string
   /** Localized notice when a child is created under a page that is no longer loaded. */
   parentUnavailableMessage?(): string
   /** Notify the local-owner binding when the user switches to or creates a Space. */
   onSelectSpace?(spaceId: string): Promise<void>
+  /** Optional Host local-owner or platform-account binding for viewers without an explicit Space sign-in. */
+  localOwner?: Pick<SpaceLocalOwnerBinding, 'getPrincipalId' | 'getSnapshot'> & { readonly isAttached?: () => boolean }
 }
 
 /** Reread a signal after an await or callback, where an earlier check does not hold. */
@@ -116,7 +120,7 @@ interface MemberSignIn {
  */
 export class SpaceScreenStore {
   private screen: SpaceScreen = EMPTY
-  private memberPage: (() => void) | undefined
+  private memberPage: ((invite: boolean) => void) | undefined
   private revisionHistoryGeneration = 0
   private revisionDetailGeneration = 0
   private readonly revisionDetails = new Map<string, number>()
@@ -225,11 +229,12 @@ export class SpaceScreenStore {
   /**
    * Recheck cached previews after access changes, including targets outside the open space.
    * @param reason - a space/changed reason, or null when the remote connection is reset.
+   * @param accessKept - whether the Host reported that the change left everyone's access as it was.
    */
-  invalidateReferenceAccess(reason: string | null): void {
+  invalidateReferenceAccess(reason: string | null, accessKept = false): void {
     if (reason !== null && !contentReferenceAccessChanged(reason)) return
     // Binding a new run refreshes conversation previews while the member keeps their current access.
-    const permissionsChanged = reason !== 'run-work-set-created' && reason !== 'run-session'
+    const permissionsChanged = !accessKept && reason !== 'run-work-set-created' && reason !== 'run-session'
     if (permissionsChanged) this.memberAccessPending = true
     ++this.refreshGeneration
     this.replace({ ...this.screen, ...permissionsChanged ? { accessStale: true } : {},
@@ -295,8 +300,10 @@ export class SpaceScreenStore {
           ? this.screen.pageId
           : (snapshot.value.pages[0]?.id ?? null)
       const selected = snapshot.value.pages.find(page => page.id === pageId)
-      const body = selected === undefined ? null : await this.read(selected.id, selected.headRevisionId)
+      const bodyResult = selected === undefined ? null : await this.read(selected.id, selected.headRevisionId)
       if (generation !== this.refreshGeneration) return
+      const body = bodyResult !== null && bodyResult.ok ? bodyResult.value : null
+      const readFailed = bodyResult !== null && !bodyResult.ok
       const [resources, avatars] = await Promise.all([
         this.resourcesFor(body),
         this.avatarsFor(snapshot.value.agents, bindings.ok ? bindings.value.bindings : [], snapshot.value.principals),
@@ -308,7 +315,8 @@ export class SpaceScreenStore {
       this.heldPageId = null
       const surface = lostPage ? 'home' : this.screen.surface
       this.replace({
-        status: 'ready',
+        status: readFailed ? 'error' : 'ready',
+        ...(readFailed && bodyResult.error.code === 'space/forbidden' ? { accessStale: true } : {}),
         referenceAccessVersion: this.screen.referenceAccessVersion,
         memberAccessVersion: this.screen.memberAccessVersion,
         revisionHistory: this.screen.revisionHistory != null
@@ -328,7 +336,7 @@ export class SpaceScreenStore {
         titleDrafts: this.screen.titleDrafts,
         cellDrafts: this.screen.cellDrafts,
         agreementDrafts: this.screen.agreementDrafts,
-        error: null,
+        error: readFailed ? bodyResult.error.message : null,
         spaces: listed.value.spaces,
         spaceId,
         snapshot: snapshot.value,
@@ -425,7 +433,7 @@ export class SpaceScreenStore {
    * @param destination - named view or project management dialog.
    */
   navigate(destination: NonNullable<SpaceScreen['contentNavigation']>['destination']): void {
-    if ((destination === 'members' || destination === 'members-invite') && this.openAdoptedMemberPage()) return
+    if ((destination === 'members' || destination === 'members-invite') && this.openAdoptedMemberPage(destination === 'members-invite')) return
     const serial = ++this.contentNavigationGeneration
     this.replace({ ...this.screen, contentNavigation: { serial, destination },
       ...destination === 'search' || destination === 'project-management' || destination === 'mounts' ? {} : { surface: destination } })
@@ -436,16 +444,16 @@ export class SpaceScreenStore {
    * @param surface - main-area surface.
    */
   show(surface: NonNullable<SpaceScreen['surface']>): void {
-    if ((surface === 'members' || surface === 'members-invite') && this.openAdoptedMemberPage()) return
+    if ((surface === 'members' || surface === 'members-invite') && this.openAdoptedMemberPage(surface === 'members-invite')) return
     this.replace({ ...this.screen, surface })
   }
 
   /**
    * Let another surface manage members in place of the Space member page.
-   * @param open - shows that surface.
+   * @param open - shows that surface; `invite` also asks for its invitation form.
    * @returns restores the Space member page.
    */
-  adoptMemberPage(open: () => void): () => void {
+  adoptMemberPage(open: (invite: boolean) => void): () => void {
     this.memberPage = open
     this.replace(this.screen.surface === 'members' || this.screen.surface === 'members-invite'
       ? { ...this.screen, surface: 'home' } : { ...this.screen })
@@ -458,11 +466,12 @@ export class SpaceScreenStore {
 
   /**
    * Open the surface that adopted member management.
+   * @param invite - whether to open its invitation form too.
    * @returns false when the Space member page is still in use.
    */
-  openAdoptedMemberPage(): boolean {
+  openAdoptedMemberPage(invite = false): boolean {
     if (this.memberPage === undefined) return false
-    this.memberPage()
+    this.memberPage(invite)
     return true
   }
 
@@ -542,12 +551,25 @@ export class SpaceScreenStore {
     }
     const selected = snapshot.value.pages.find(page => page.id === pageId)
     if (selected === undefined) return
-    const body = await this.read(pageId, selected.headRevisionId)
+    const bodyResult = await this.read(pageId, selected.headRevisionId)
     if (generation !== this.refreshGeneration) return
     for (const page of snapshot.value.pages) this.documentPages.set(page.id, page)
+    if (!bodyResult.ok) {
+      this.replace({
+        ...this.screen,
+        snapshot: snapshot.value,
+        pageId,
+        body: null,
+        view: 'page',
+        ...(bodyResult.error.code === 'space/forbidden' ? { accessStale: true } : {}),
+      })
+      this.fail(bodyResult.error.message)
+      return
+    }
+    const body = bodyResult.value
     const resources = await this.resourcesFor(body)
     if (generation !== this.refreshGeneration) return
-    this.replace({ ...this.screen, snapshot: snapshot.value, pageId, body,
+    this.replace({ ...this.screen, status: 'ready', error: null, snapshot: snapshot.value, pageId, body,
       resources: { ...resources, ...this.screen.resources }, view: 'page' })
     const visited = await this.api.visitPage({ pageId, principalId: this.screen.actorId ?? 'owner' })
     if (!visited.ok) this.fail(visited.error.message)
@@ -1771,12 +1793,13 @@ export class SpaceScreenStore {
    * @returns whether a current invitation was verified.
    */
   async verifyInvitation(email: string, password: string): Promise<boolean> {
+    if (this.screen.spaceId === null) await this.firstSpaceList()
     const spaceId = this.screen.spaceId
     if (spaceId === null) return false
     const result = await this.api.verifyInvitation({ spaceId, email, password })
     if (this.screen.spaceId !== spaceId) return false
     if (!result.ok) {
-      this.fail(result.error.message)
+      this.fail(this.memberPeer?.signInRefusedMessage?.() ?? result.error.message)
       return false
     }
     return true
@@ -1790,12 +1813,14 @@ export class SpaceScreenStore {
    * @returns whether the Space accepted and retained the signed-in member.
    */
   async login(name: string, password: string, replacement?: string): Promise<boolean> {
+    // A loaded Space withdraws the previous member before the first wait.
+    if (this.screen.spaceId === null) await this.firstSpaceList()
     const attempt = this.beginMemberSignIn()
     if (attempt === undefined) return false
     const saved = await this.api.login({ spaceId: attempt.spaceId, name, password, ...(replacement === undefined ? {} : { replacement }) })
     if (attempt.signal.aborted) return false
     if (!saved.ok) {
-      await this.failMemberSignIn(attempt, saved.error.message)
+      await this.failMemberSignIn(attempt, this.memberPeer?.signInRefusedMessage?.() ?? saved.error.message)
       return false
     }
     await this.acceptMemberSignIn(attempt, saved.value, saved.value.name)
@@ -1836,6 +1861,18 @@ export class SpaceScreenStore {
     } finally {
       signal.removeEventListener('abort', withdraw)
     }
+  }
+
+  /** Wait until the first Space list has loaded or failed; the sign-in form can be submitted before that. */
+  private async firstSpaceList(): Promise<void> {
+    if (this.screen.status !== 'loading') return
+    await new Promise<void>((resolve) => {
+      const stop = this.subscribe(() => {
+        if (this.screen.spaceId === null && this.screen.status === 'loading') return
+        stop()
+        resolve()
+      })
+    })
   }
 
   private beginMemberSignIn(): MemberSignIn | undefined {
@@ -3596,9 +3633,8 @@ export class SpaceScreenStore {
     return avatars
   }
 
-  private async read(pageId: string, revisionId: string): Promise<SpaceBodyValue | null> {
-    const body = await this.api.readBody({ pageId, revisionId })
-    return body.ok ? body.value : null
+  private async read(pageId: string, revisionId: string): Promise<RemoteResult<SpaceBodyValue>> {
+    return this.api.readBody({ pageId, revisionId })
   }
 
   private page(): (PageRecord & { id: string }) | undefined {
@@ -3617,8 +3653,20 @@ export class SpaceScreenStore {
     this.replace({ ...this.screen, status: 'error', error: message })
   }
 
+  /** Republish the screen when the attached Host local-owner binding changes. */
+  syncLocalOwner(): void {
+    this.replace(this.screen)
+  }
+
   private replace(screen: SpaceScreen, beforeNotify?: () => void): void {
-    const { membersRelocated: _previous, ...next } = screen
+    const { membersRelocated: _previous, localOwnerAttached: _prevAttached, localOwnerPrincipalId: _prevPrincipal, ...base } = screen
+    const lo = this.memberPeer?.localOwner
+    const attached = lo !== undefined && (lo.isAttached?.() ?? true)
+    const boundPrincipal = !attached ? undefined
+      : typeof lo.getPrincipalId === 'function'
+        ? (base.spaceId === null ? null : (lo.getPrincipalId(base.spaceId) ?? null))
+        : (base.spaceId !== null && lo.getSnapshot(base.spaceId)?.aborted === false ? 'owner' : null)
+    const next = attached ? { ...base, localOwnerAttached: true, localOwnerPrincipalId: boundPrincipal ?? null } : base
     this.screen = this.memberPage === undefined ? next : { ...next, membersRelocated: true }
     beforeNotify?.()
     for (const listener of this.listeners) listener()
@@ -3627,5 +3675,5 @@ export class SpaceScreenStore {
 
 /** Plain commands injected into the space presentation. */
 export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'adoptMemberPage' | 'openAdoptedMemberPage' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
-  | 'memberPeerSignal' | 'memberPeerLeaseSignal' | 'completeSso' | 'updateTaskLifecycle' | 'projects'>
+  | 'memberPeerSignal' | 'memberPeerLeaseSignal' | 'completeSso' | 'updateTaskLifecycle' | 'syncLocalOwner' | 'projects'>
 & Omit<ProjectStore, 'showDirectory' | 'showFile'>

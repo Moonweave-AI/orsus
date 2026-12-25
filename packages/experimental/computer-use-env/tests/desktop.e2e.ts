@@ -12,8 +12,10 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { EnvironmentBinding, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import { InputLeaseController, type EnvironmentBinding, type EnvironmentId,
+  type EnvironmentInputOperation } from '@moonweaveai/orsus-experimental-environment'
 import type { ToolDefinition, ToolRunContext } from '@moonweaveai/orsus-tools'
+import { systemClock } from '@moonweaveai/orsus-util-time'
 import { docker, dockerAvailable, dockerExecRuntime, E2E_LABEL } from '../../browser-use-env/tests/support/docker-exec.ts'
 import { Config, createComputerEnvironmentPlugin } from '../src/index.ts'
 
@@ -82,7 +84,9 @@ describe.skipIf(!dockerAvailable())('environment desktop in a container', () => 
     ctx = new Context()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => live.get(id) }))
     // The test container has no on-demand services of its own, so the desktop starts its display.
+    const inputLeases = new InputLeaseController(systemClock)
     ctx.provide('environments', fakeOf<Context['environments']>({
+      acquireInputLease: (id: EnvironmentId, operation: EnvironmentInputOperation) => inputLeases.acquireInputLease(id, operation),
       ensureGui: () => Promise.reject(Object.assign(new Error('no on-demand services'), { code: 'ENVIRONMENT_GUI_UNAVAILABLE' })),
     }))
     ctx.provide('remoteHelper', fakeOf<Context['remoteHelper']>({}))
@@ -91,7 +95,10 @@ describe.skipIf(!dockerAvailable())('environment desktop in a container', () => 
         environmentId: brandString<EnvironmentId>('env-e2e'), isolation: 'container', workspacePath: '/tmp',
       } }),
     }))
-    ctx.provide('tools', fakeOf<Context['tools']>({ register: (definition: ToolDefinition) => { tool = definition; return () => {} } }))
+    ctx.provide('tools', fakeOf<Context['tools']>({
+      register: (definition: ToolDefinition) => { tool = definition; return () => {} },
+      attestEffect: () => () => {},
+    }))
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getSectionOrder: () => 1, section: () => () => {} }))
     await ctx.plugin(ComputerUseRegistry)
     await ctx.plugin(createComputerEnvironmentPlugin({

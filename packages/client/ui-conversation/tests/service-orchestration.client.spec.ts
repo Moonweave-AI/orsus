@@ -12,6 +12,7 @@ import type {
   BeginSubmissionInput, PendingSubmissionRetirement,
 } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { SessionAgentNameRegistry } from '../src/client/input/agent-names.ts'
 import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
 import { InputHub } from '../src/client/input/hub.ts'
 import { ConversationController } from '../src/client/service.ts'
@@ -44,6 +45,7 @@ async function bench(maxConcurrentFileUploads = 2) {
   const fiber = runtime.ctx.plugin(ConversationController, {
     input: hub,
     blocks: new ComposerBlockRegistry(),
+    agentNames: new SessionAgentNameRegistry(),
     maxConcurrentFileUploads,
   })
   await fiber.await()
@@ -479,6 +481,7 @@ describe('ConversationController', () => {
     await bare.plugin(ConversationController, {
       input: new InputHub(bare, makeTranslate(zh, {})),
       blocks: new ComposerBlockRegistry(),
+      agentNames: new SessionAgentNameRegistry(),
       maxConcurrentFileUploads: 2,
     }).await()
     const orphan = bare.get('conversation') as ConversationController

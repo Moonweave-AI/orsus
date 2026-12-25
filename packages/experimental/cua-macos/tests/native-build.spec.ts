@@ -29,7 +29,7 @@ async function fixture(diagnostics = true) {
         await beforeExit()
         if (outcome.exitCode === 0) {
           await mkdir(join(scratch, 'release'), { recursive: true })
-          await writeFile(join(scratch, 'release/dsh-cua-native'), output)
+          await writeFile(join(scratch, 'release/orsus-cua-native'), output)
         }
         return outcome
       })(), terminate, waitForExit,

@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createUserMessage, ToolCallId } from '@moonweaveai/orsus-llm'
-import SessionStore from '@moonweaveai/orsus-session'
+import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
 import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import SpaceRegistry from '@moonweaveai/orsus-space'
 import SystemPrompt from '@moonweaveai/orsus-system-prompt'
@@ -11,7 +11,7 @@ import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
 import type WorkingDirectoryService from '@moonweaveai/orsus-working-directory'
 import type { Charter } from '@moonweaveai/orsus-experimental-resident/types'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
-import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/orsus-experimental-human-inbox'
+import { createHumanInboxPlugin, Config as InboxConfig, HumanInboxProvider } from '@moonweaveai/orsus-experimental-human-inbox'
 import {
   createResidentPlugin, Config as ResidentConfig, type ResidentService,
 } from '@moonweaveai/orsus-experimental-resident'
@@ -19,11 +19,14 @@ import * as Autonomy from '../src/index.ts'
 import { ResidentId, WORKTREE, agentOf, boot, charter, textOf, turnToken, type Host } from './harness.ts'
 
 /** Mount the real human inbox below autonomy; `escalation` names the humans the fake resident registry reports. */
-async function bootWithInbox(humans: readonly string[], approvals = false): Promise<Host & { readonly inbox: Context['humanInbox'] }> {
+async function bootWithInbox(
+  humans: readonly string[], approvals = false, threads?: ResidentService['threads'],
+): Promise<Host & { readonly inbox: Context['humanInbox'] }> {
   const host = await boot({ fallbackApprovers: ['fallback'] }, [], 'native', async (ctx) => {
     await mountMemoryStorageDomain(ctx, {})
     if (approvals) await ctx.plugin(ApprovalService, { policy: 'ask' })
-    const residents: Pick<ResidentService, 'get'> = {
+    const residents: Pick<ResidentService, 'get'> & Partial<Pick<ResidentService, 'threads'>> = {
+      ...threads === undefined ? {} : { threads },
       get: id => id === 'ghost' ? undefined : ({
         id, name: 'Ada', state: 'active', charterRevision: 1, createdAt: 1,
         charter: { ...charter({}, id), escalation: [{ kind: 'agent' as const, resident: ResidentId('peer') }, ...humans.map(principal => ({ kind: 'human' as const, principal }))] },
@@ -96,6 +99,74 @@ describe('autonomy over the real human inbox', () => {
     expect(host.inbox.list('alice', undefined, { limit: 10 }).total).toBe(0)
   })
 
+  it('records an item a newly stored allowance covers as approved by it, and grants nothing further', async () => {
+    const host = await bootWithInbox(['alice'])
+    const item = await host.inbox.post({
+      kind: 'approval', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Approve save',
+      body: 'save', section: 'approvals', toolCall: { sessionId: SessionId('s1'), toolName: 'save', callId: ToolCallId('c1') },
+    })
+    await host.ctx.autonomyAllowances.grant({
+      scope: 'always', residentId: ResidentId('ada'), toolName: 'save', grantedBy: 'bob', approvalRef: 'elsewhere',
+    })
+    await vi.waitFor(() => {
+      expect(host.inbox.get(item.id)?.decision).toMatchObject({ by: { kind: 'human', principal: 'bob' }, storedAllowance: true })
+    })
+    expect(host.inbox.audit(item.id).at(-1)?.note).toBe("covered by the stored 'always' allowance granted by bob")
+    expect(host.ctx.autonomyAllowances.list()).toHaveLength(1)
+  })
+
+  it('logs why when the Session behind a call a stored allowance covered cannot be woken', async () => {
+    const host = await bootWithInbox(['alice'], false, () => { throw new Error('threads unavailable') })
+    const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => {})
+    await host.inbox.post({
+      kind: 'approval', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Approve save',
+      body: 'save', section: 'approvals', toolCall: { sessionId: SessionId('s1'), toolName: 'save', callId: ToolCallId('c1') },
+    })
+    await host.ctx.autonomyAllowances.grant({
+      scope: 'always', residentId: ResidentId('ada'), toolName: 'save', grantedBy: 'bob', approvalRef: 'elsewhere',
+    })
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith("autonomy: waking idle session for 'save' failed: Error: threads unavailable")
+    })
+    expect(host.ctx.autonomyAllowances.list()).toHaveLength(1)
+  })
+
+  it('logs why when open items cannot be unblocked for a new allowance', async () => {
+    const host = await bootWithInbox(['alice'])
+    const warn = vi.spyOn(host.ctx.logger, 'warn').mockImplementation(() => {})
+    if (!(host.inbox instanceof HumanInboxProvider)) throw new Error('the Host runs another inbox')
+    vi.spyOn(host.inbox, 'approveOpenMatching').mockRejectedValue(new Error('inbox unavailable'))
+    const record = await host.ctx.autonomyAllowances.grant({
+      scope: 'always', residentId: ResidentId('ada'), toolName: 'save', grantedBy: 'bob', approvalRef: 'elsewhere',
+    })
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(`autonomy: unblocking approvals for allowance '${record.id}' failed: Error: inbox unavailable`)
+    })
+  })
+
+  it('leaves an open item to a person when the new allowance names no grantor', async () => {
+    const host = await bootWithInbox(['alice'])
+    const item = await host.inbox.post({
+      kind: 'approval', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Approve save',
+      body: 'save', section: 'approvals', toolCall: { sessionId: SessionId('s1'), toolName: 'save', callId: ToolCallId('c1') },
+    })
+    await host.ctx.autonomyAllowances.grant({ scope: 'always', residentId: ResidentId('ada'), toolName: 'save', approvalRef: 'elsewhere' })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(host.inbox.get(item.id)?.state).toBe('open')
+  })
+
+  it('credits one call to an approved draft that names no Session', async () => {
+    const host = await bootWithInbox(['alice'])
+    const draft = await host.inbox.post({
+      kind: 'draft', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Draft: save', body: 'save',
+    })
+    await host.inbox.decide(draft.id, 'approved', { kind: 'human', principal: 'alice' }, undefined, undefined, 'once')
+    await vi.waitFor(() => { expect(host.ctx.autonomyAllowances.list()).toHaveLength(1) })
+    const call = { residentId: ResidentId('ada'), sessionId: SessionId('s1'), toolName: 'save', arguments: {} }
+    expect(await host.ctx.autonomyAllowances.use(call)).toMatchObject({ scope: 'once', approvalRef: draft.id })
+    expect(await host.ctx.autonomyAllowances.use(call)).toBeUndefined()
+  })
+
   it('stores one open draft for a repeated identical call', async () => {
     const host = await bootWithInbox(['alice'])
     const agent = residentIn(host, { 'external-send': 1 })
@@ -132,6 +203,64 @@ describe('autonomy over the real human inbox', () => {
     expect(second.isError).toBe(false)
     expect(host.calls).toEqual(['mcp_send'])
     expect(host.inbox.list('alice', 'drafts', { limit: 10 }).items).toHaveLength(1)
+  })
+})
+
+describe('an approved draft that names no Session', () => {
+  it('logs why when its single use cannot be stored', async () => {
+    const host = await bootWithInbox(['alice'])
+    vi.spyOn(host.ctx.autonomyAllowances, 'grant').mockRejectedValue(new Error('disk full'))
+    const warn = vi.spyOn(host.ctx.logger, 'warn')
+    const item = await host.inbox.post({
+      kind: 'draft', to: ['alice'], from: { kind: 'agent', resident: ResidentId('ada') }, title: 'Draft: mail',
+      body: 'Send it', basis: { trigger: 'duty' }, section: 'drafts',
+    })
+    await host.inbox.decide(item.id, 'approved', { kind: 'human', principal: 'alice' })
+    await vi.waitFor(() => {
+      expect(warn.mock.calls.flat().join(' ')).toContain("storing draft credit for 'mail' failed")
+    })
+    expect(host.ctx.autonomyAllowances.list()).toEqual([])
+  })
+})
+
+describe('a drafted high-risk command', () => {
+  it('runs exactly once after its approval, then needs a new decision', async () => {
+    const host = await bootWithInbox(['alice'])
+    host.service.declare('bash', 'task')
+    const agent = residentIn(host, { task: 1 })
+    const alice = { kind: 'human' as const, principal: 'alice' }
+    const command = { command: 'rm -rf build' }
+
+    expect((await host.run(agent, 'bash', command)).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    const [draft] = host.inbox.list('alice', 'drafts', { limit: 10 }).items
+    await expect(host.inbox.decide(draft!.id, 'approved', alice, undefined, undefined, 'session')).rejects.toThrow()
+    await host.inbox.decide(draft!.id, 'approved', alice)
+    await vi.waitFor(() => {
+      expect(host.ctx.autonomyAllowances.list()).toMatchObject([{ scope: 'once', toolName: 'bash', matcher: { kind: 'arguments' } }])
+    })
+
+    expect((await host.run(agent, 'bash', command)).isError).toBe(false)
+    expect((await host.run(agent, 'bash', command)).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect(host.calls).toEqual(['bash'])
+  })
+
+  it('shows a long command in full, runs exactly that one, and refuses one too long to read', async () => {
+    const host = await bootWithInbox(['alice'])
+    host.service.declare('bash', 'task')
+    const agent = residentIn(host, { task: 1 })
+    const command = { command: `rm -rf build # ${'x'.repeat(5000)}` }
+
+    expect((await host.run(agent, 'bash', command)).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    const [draft] = host.inbox.list('alice', 'drafts', { limit: 10 }).items
+    expect(draft?.toolCall?.arguments).toBe(JSON.stringify(command))
+    expect(draft?.body).toContain(command.command)
+    await host.inbox.decide(draft!.id, 'approved', { kind: 'human', principal: 'alice' })
+    await vi.waitFor(() => { expect(host.ctx.autonomyAllowances.list()).toHaveLength(1) })
+    expect((await host.run(agent, 'bash', { command: `${command.command}y` })).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+    expect((await host.run(agent, 'bash', command)).isError).toBe(false)
+
+    const endless = await host.run(agent, 'bash', { command: `rm -rf build # ${'x'.repeat(100_000)}` })
+    expect(endless.error?.info?.code).toBe('AUTONOMY_APPROVAL_UNREVIEWABLE')
   })
 })
 

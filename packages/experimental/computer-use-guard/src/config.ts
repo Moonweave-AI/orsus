@@ -338,6 +338,20 @@ function validateStringList(list: readonly string[], field: string): void {
   }
 }
 
+/** Copy a rule and its arrays so later edits of the source cannot change an accepted policy. */
+function cloneAppRule(rule: GuardAppRule): GuardAppRule {
+  return {
+    ...rule,
+    apps: [...rule.apps],
+    ...(rule.modifiers === undefined ? {} : { modifiers: [...rule.modifiers] }),
+    ...(rule.forbiddenModifiers === undefined
+      ? {}
+      : { forbiddenModifiers: [...rule.forbiddenModifiers] }),
+    ...(rule.rolePatterns === undefined ? {} : { rolePatterns: [...rule.rolePatterns] }),
+    ...(rule.titlePatterns === undefined ? {} : { titlePatterns: [...rule.titlePatterns] }),
+  }
+}
+
 function validateAppRules(rules: readonly GuardAppRule[], field: string): void {
   const seenIds = new Set<string>()
   for (let index = 0; index < rules.length; index += 1) {
@@ -392,16 +406,7 @@ export function loadDefaultAppRules(): DefaultAppRulesDocument {
   validateAppRules(parsed.rules, 'defaultAppRules.rules')
   cachedDefaultRules = {
     version: parsed.version,
-    rules: parsed.rules.map(rule => ({
-      ...rule,
-      apps: [...rule.apps],
-      ...(rule.modifiers === undefined ? {} : { modifiers: [...rule.modifiers] }),
-      ...(rule.forbiddenModifiers === undefined
-        ? {}
-        : { forbiddenModifiers: [...rule.forbiddenModifiers] }),
-      ...(rule.rolePatterns === undefined ? {} : { rolePatterns: [...rule.rolePatterns] }),
-      ...(rule.titlePatterns === undefined ? {} : { titlePatterns: [...rule.titlePatterns] }),
-    })),
+    rules: parsed.rules.map(cloneAppRule),
   }
   return cachedDefaultRules
 }
@@ -506,16 +511,7 @@ export function resolveConfig(
     guardSettingsVocabulary: Object.freeze([...parsed.guardSettingsVocabulary]),
     commitVocabulary: Object.freeze(frozenCommitVocabulary),
     popupInstallVocabulary: Object.freeze([...parsed.popupInstallVocabulary]),
-    appRules: Object.freeze(parsed.appRules.map(rule => Object.freeze({
-      ...rule,
-      apps: [...rule.apps],
-      ...(rule.modifiers === undefined ? {} : { modifiers: [...rule.modifiers] }),
-      ...(rule.forbiddenModifiers === undefined
-        ? {}
-        : { forbiddenModifiers: [...rule.forbiddenModifiers] }),
-      ...(rule.rolePatterns === undefined ? {} : { rolePatterns: [...rule.rolePatterns] }),
-      ...(rule.titlePatterns === undefined ? {} : { titlePatterns: [...rule.titlePatterns] }),
-    }))),
+    appRules: Object.freeze(parsed.appRules.map(rule => Object.freeze(cloneAppRule(rule)))),
     untrustedRecipientReason: parsed.untrustedRecipientReason,
     matchCurrentProcessPid: parsed.matchCurrentProcessPid,
     defaultFullAutonomy: parsed.defaultFullAutonomy,

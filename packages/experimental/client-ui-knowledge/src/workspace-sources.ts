@@ -53,7 +53,15 @@ function *pageSources(ctx: Context, read: WorkspaceRead): Iterable<MemoryWorkspa
   }
 }
 
-function *entities(
+/**
+ * Read every page of one entity kind.
+ * @param domain - workspace entities.
+ * @param actor - viewer.
+ * @param kind - registered kind.
+ * @param filter - selection.
+ * @returns the entities the viewer may read.
+ */
+export function *entities(
   domain: WorkspaceDomainService, actor: WorkspaceActor, kind: string, filter: EntityFilter = {},
 ): Iterable<WorkspaceEntity> {
   let cursor: string | null = null
@@ -67,7 +75,13 @@ function *entities(
   } while (cursor !== null)
 }
 
-function active(row: WorkspaceEntity | undefined, spaceId: string): row is WorkspaceEntity {
+/**
+ * Whether an entity belongs to the Space and is neither archived nor in the trash.
+ * @param row - entity as read.
+ * @param spaceId - Space.
+ * @returns `true` for a current entity.
+ */
+export function active(row: WorkspaceEntity | undefined, spaceId: string): row is WorkspaceEntity {
   return row !== undefined && (row['spaceId'] === undefined || row['spaceId'] === spaceId)
     && row['archived'] !== true && row['trashed'] !== true && row['trashedAt'] == null
     && row['status'] !== 'archived' && row['status'] !== 'trashed' && row['deleted'] !== true

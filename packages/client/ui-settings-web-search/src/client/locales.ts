@@ -6,18 +6,19 @@ import type { SettingsFormLabels } from '@moonweaveai/orsus-client-ui-primitives
 export type WebSearchSettingsLocaleKey =
   | 'title' | 'description'
   | 'baseUrl' | 'baseUrlHint'
-  | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
+  | 'overridden' | 'reset' | 'readOnly' | 'unavailable' | 'unavailableTitle'
   | 'save' | 'saving' | 'saveFailed' | 'invalid'
 
 /** English copy. */
 export const en: Record<WebSearchSettingsLocaleKey, string> = {
   title: 'Web search',
   description: 'Set the SearXNG instance address.',
-  baseUrl: 'SearXNG base URL',
-  baseUrlHint: 'Instance origin, such as http://127.0.0.1:8080. The provider requests /search?format=json. That instance must enable json under search.formats in settings.yml. Leave blank to restore the default.',
+  baseUrl: 'Search server address',
+  baseUrlHint: 'A SearXNG server with JSON results turned on, such as http://127.0.0.1:8080. Leave blank to use the default.',
   overridden: 'Overridden',
   reset: 'Reset to default',
   readOnly: 'This deployment stores settings read-only.',
+  unavailableTitle: 'These settings are not available',
   unavailable: 'This plugin is not loaded, so it cannot be configured right now.',
   save: 'Save',
   saving: 'Saving…',
@@ -29,11 +30,12 @@ export const en: Record<WebSearchSettingsLocaleKey, string> = {
 export const zh: Record<WebSearchSettingsLocaleKey, string> = {
   title: '网页搜索',
   description: '设置 SearXNG 的实例地址。',
-  baseUrl: 'SearXNG 基础地址',
-  baseUrlHint: '填写实例根地址，例如 http://127.0.0.1:8080。程序请求 /search?format=json。该实例须在 settings.yml 的 search.formats 中启用 json。留空恢复默认。',
+  baseUrl: '搜索服务器地址',
+  baseUrlHint: '已开启 JSON 结果的 SearXNG 服务器，例如 http://127.0.0.1:8080。留空使用默认值。',
   overridden: '已覆盖',
   reset: '恢复默认',
   readOnly: '本部署的设置为只读。',
+  unavailableTitle: '这些设置暂时不可用',
   unavailable: '该插件当前未加载，暂时无法配置。',
   save: '保存',
   saving: '保存中…',
@@ -49,6 +51,7 @@ export const zh: Record<WebSearchSettingsLocaleKey, string> = {
 export function formLabels(t: (key: WebSearchSettingsLocaleKey) => string): SettingsFormLabels {
   return {
     readOnly: t('readOnly'),
+    unavailableTitle: t('unavailableTitle'),
     unavailable: t('unavailable'),
     save: t('save'),
     saving: t('saving'),

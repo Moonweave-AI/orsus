@@ -17,6 +17,7 @@ import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@moonweaveai/orsus-api-workspace-controller/client'
 import {
+  canStartUnfiled,
   filterWorkspacesForSpace,
   formatWorkspaceDisplayLabel,
   UNSCOPED_WORKSPACE_SPACE_SCOPE,
@@ -27,6 +28,7 @@ import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from './contract/s
 import css from './WorkspacePicker.module.css'
 
 const ADD_WORKSPACE = '::add-workspace'
+const NO_WORKSPACE = '::no-workspace'
 const useUnscopedSpaceScope: SnapshotSelectorHook<WorkspaceSpaceScope> = selector => selector(UNSCOPED_WORKSPACE_SPACE_SCOPE)
 
 /** Core flow props: the owner supplies popover control and pick semantics. */
@@ -47,6 +49,10 @@ export interface WorkspacePickFlowProps {
   renderDirectoryFlow: (owner: DirectoryFlowOwnerProps) => ReactNode
   /** A real Workspace was picked or created. */
   onPick: (workspaceId: WorkspaceId) => void
+  /** Start without a Workspace; absent hides the entry. */
+  onPickNone?: (() => void) | undefined
+  /** The shown Session has no Workspace by choice (trailing check on that entry). */
+  noneSelected?: boolean | undefined
   /** Close the popover (outside click / Escape / post-pick). */
   onClose: () => void
   /** Report the picking interaction and adoption occupancy. */
@@ -75,6 +81,8 @@ export function WorkspacePickFlow({
   useDirectoryFlow,
   renderDirectoryFlow,
   onPick,
+  onPickNone,
+  noneSelected = false,
   onClose,
   addOnly = false,
   onBusyChange,
@@ -116,16 +124,19 @@ export function WorkspacePickFlow({
   const addEntries: MenuEntry[] = flowAvailable
     ? [{ id: ADD_WORKSPACE, label: t('menu.addWorkspace'), icon: <IconPlusOutlineRegular size={16} />, disabled: flowBusy }]
     : []
-  // With workspaces listed, the add action pins below the scroll region
+  // With choices listed, the add action pins below the scroll region
   // (divider + always visible); otherwise it IS the menu.
-  const pinAdd = !addOnly && workspaces.length > 0
-  const items: MenuEntry[] = pinAdd
-    ? workspaces.map(workspace => ({
+  const noneEntries: MenuEntry[] = onPickNone !== undefined && canStartUnfiled(spaceScope)
+    ? [{ id: NO_WORKSPACE, label: t('menu.noWorkspace'), icon: <IconFolderCloseRegular size={16} />, disabled: flowBusy }]
+    : []
+  const listed = !addOnly && (workspaces.length > 0 || noneEntries.length > 0)
+  const items: MenuEntry[] = listed
+    ? [...workspaces.map(workspace => ({
       id: workspace.workspaceId,
       label: formatWorkspaceDisplayLabel(workspace.title, t('workspace.defaultName'), spaceScope.activeSpaceTitle),
       icon: <IconFolderCloseRegular size={16} />,
       disabled: flowBusy,
-    }))
+    })), ...noneEntries]
     : addEntries
   // Nothing listed and nothing to add with (a composition that mounts this
   // package without any directory-picker): an empty popover would claim a
@@ -164,7 +175,7 @@ export function WorkspacePickFlow({
   // loading status instead of jumping into a flow the arriving list would have
   // made unnecessary; the add-only surface lists nothing and never waits.
   const listSettled = addOnly || workspaceSnapshot.phase === 'ready'
-  const addIsTheOnlyEntry = !pinAdd && listSettled && addEntries.length === 1
+  const addIsTheOnlyEntry = !listed && listSettled && addEntries.length === 1
   // `flowBusy` gates this exactly as it disables the equivalent menu entry: a
   // pick still being adopted owns the surface until it settles.
   useEffect(() => {
@@ -192,6 +203,10 @@ export function WorkspacePickFlow({
       openDirectoryFlow()
       return
     }
+    if (id === NO_WORKSPACE) {
+      onPickNone?.()
+      return
+    }
     onPick(id as WorkspaceId)
   }
 
@@ -201,8 +216,8 @@ export function WorkspacePickFlow({
         open={open && !addIsTheOnlyEntry && !menuIsEmpty}
         anchor={null}
         items={items}
-        {...pinAdd ? { footer: addEntries } : {}}
-        selectedId={selectedId}
+        {...listed ? { footer: addEntries } : {}}
+        selectedId={noneSelected ? NO_WORKSPACE : selectedId}
         onSelect={handleSelect}
         onClose={onClose}
         side={side}
@@ -218,7 +233,7 @@ export function WorkspacePickFlow({
         title={t('folderError.title')}
         footer={(
           <>
-            <Button variant="outline" className={css.modalAction} onClick={closeModal}>{t('cancel')}</Button>
+            <Button variant="ghost" className={css.modalAction} onClick={closeModal}>{t('cancel')}</Button>
             {/* Retrying needs an occupant to serve the flow; without one the
               * button would open a flow nobody can answer or cancel. */}
             <Button variant="primary" className={css.modalAction} disabled={!flowAvailable} onClick={openDirectoryFlow}>{t('folderError.retry')}</Button>
@@ -243,6 +258,8 @@ export function WorkspacePicker({
   useWorkspaces,
   selectedId,
   onPick,
+  onPickNone,
+  noneSelected,
   onClose,
   createWorkspace,
   useDirectoryFlow,
@@ -262,6 +279,8 @@ export function WorkspacePicker({
       renderDirectoryFlow={owner => renderSlot('conversation.hero.workspace.directoryFlow', owner)}
       selectedId={selectedId}
       onPick={onPick}
+      onPickNone={onPickNone}
+      noneSelected={noneSelected}
       onClose={onClose}
     />
   )

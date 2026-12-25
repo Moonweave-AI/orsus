@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import {
+import { Button,
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
   FileTypeIcon, fileSizeText, IconEditOutlineRegular, InlineEditor, IconQueueOutlineRegular, IconSendOutlineRegular,
   IconTrashOutlineRegular, Tooltip,
@@ -102,16 +102,22 @@ export type QueueDockProps = PropsRuntime<'conversation.input.dock'> & QueueDock
  * collapsible count header; an empty queue renders nothing. Local queued submissions
  * show sending status and disabled actions until their Host queue rows arrive.
  */
-export function QueueDock({ useSession, useProjection, updateQueue, notify, loadImage, renderFactorySlot, t }: QueueDockProps) {
+export function QueueDock({
+  sessionId, useSession, useProjection, useWorkspaces, useAccess,
+  updateQueue, notify, loadImage, renderFactorySlot, t,
+}: QueueDockProps) {
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
+  const archived = useWorkspaces(s => s.archivedSessionIds.includes(sessionId))
   const queue = useMemo(() => {
-    const rows = inbox?.['next-turn'] ?? EMPTY_QUEUE
+    const queued = inbox?.['next-turn'] ?? EMPTY_QUEUE
+    // An archived Session runs no turn; what remains to show there is what a person sent, not notices for the agent.
+    const rows = archived ? queued.filter(({ source }) => source.kind === 'user') : queued
     const inChat = new Set(pendingSubmissions.filter(item => item.placement === 'transcript').map(item => item.requestId))
     return inChat.size === 0 ? rows : rows.filter(({ source }) => (
       source.kind !== 'user' || !('rpcId' in source) || !inChat.has(source.rpcId)
     ))
-  }, [inbox, pendingSubmissions])
+  }, [archived, inbox, pendingSubmissions])
   const pendingQueue = useMemo(() => {
     const admitted = new Set(queue.flatMap(({ source }) => (
       source.kind === 'user' && 'rpcId' in source ? [source.rpcId] : []
@@ -122,7 +128,9 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
   }, [pendingSubmissions, queue])
   const rowCount = queue.length + pendingQueue.length
   const running = useSession(s => s.running)
-  const queueMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable')
+  const promptAllowed = useAccess('session/prompt')
+  const subagentMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable')
+  const queueMutable = !archived && promptAllowed && subagentMutable
   const [editing, setEditing] = useState<{ id: MessageId; text: string } | null>(null)
   const [busy, setBusy] = useState<MessageId | null>(null)
   const [collapsed, setCollapsed] = useState(true)
@@ -238,34 +246,37 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
                     ? (
                       <>
                         <Tooltip portal label={t('queue.save')} side="bottom" delayMs={500}>
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
                             className={css.action}
                             aria-label={t('queue.save')}
                             disabled={busy !== null || editing.text.trim() === ''}
                             onClick={() => { void saveEdit() }}
                           >
                             <IconCheckOutlineRegular size={14} />
-                          </button>
+                          </Button>
                         </Tooltip>
                         <Tooltip portal label={t('queue.cancelEdit')} side="bottom" delayMs={500}>
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
                             className={css.action}
                             aria-label={t('queue.cancelEdit')}
                             disabled={busy !== null}
                             onClick={() => { setEditing(null) }}
                           >
                             <IconCloseOutlineRegular size={14} />
-                          </button>
+                          </Button>
                         </Tooltip>
                       </>
                     )
                     : (
                       <>
                         <Tooltip portal label={t('queue.edit')} side="bottom" delayMs={500} disabled={text === null}>
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
                             className={css.action}
                             aria-label={t('queue.edit')}
                             // Disabled buttons fire no hover events, so the
@@ -277,11 +288,12 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
                             }}
                           >
                             <IconEditOutlineRegular size={14} />
-                          </button>
+                          </Button>
                         </Tooltip>
                         <Tooltip portal label={t('queue.remove')} side="bottom" delayMs={500}>
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
                             className={css.action}
                             aria-label={t('queue.remove')}
                             disabled={busy !== null}
@@ -294,11 +306,12 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
                             }}
                           >
                             <IconTrashOutlineRegular size={14} />
-                          </button>
+                          </Button>
                         </Tooltip>
                         <Tooltip portal label={t('queue.steer')} side="bottom" delayMs={500} disabled={!running}>
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
                             className={css.action}
                             aria-label={t('queue.steer')}
                             title={running ? undefined : t('queue.steer.unavailable')}
@@ -312,7 +325,7 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
                             }}
                           >
                             <IconSendOutlineRegular />
-                          </button>
+                          </Button>
                         </Tooltip>
                       </>
                     )}
@@ -349,33 +362,36 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
                 })}</span>
                 <span className={css.status} role="status">{t('queue.sending')}</span>
                 {queueMutable && <div className={css.actions}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="xs"
                     className={css.action}
                     aria-label={t('queue.edit')}
                     title={t('queue.sending')}
                     disabled
                   >
                     <IconEditOutlineRegular size={14} />
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
                     className={css.action}
                     aria-label={t('queue.remove')}
                     title={t('queue.sending')}
                     disabled
                   >
                     <IconTrashOutlineRegular size={14} />
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
                     className={css.action}
                     aria-label={t('queue.steer')}
                     title={t('queue.sending')}
                     disabled
                   >
                     <IconSendOutlineRegular />
-                  </button>
+                  </Button>
                 </div>}
               </li>
             )

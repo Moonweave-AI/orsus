@@ -39,7 +39,7 @@ describe('Q02-R4-SKILL-STAGED-DISCOVERY', () => {
         { signal: ctrl.signal, invalidate: () => undefined },
         {
           includeDefaultRoots: false,
-          dshHome: home,
+          orsusHome: home,
           agentsHome: join(home, 'agents'),
           customSkillDirs: [stagingDir, symlinkRoot],
           trustProjectRoots: false,

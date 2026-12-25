@@ -4,7 +4,7 @@ import { Files } from './Files.tsx'
 import { FilesProvider, type Translate } from './runtime.tsx'
 
 /**
- * Render the workbench with the page translator and kit contexts.
+ * Render the workbench with the page translator.
  * @param props.t - translator of the `files` namespace.
  * @returns the page.
  */

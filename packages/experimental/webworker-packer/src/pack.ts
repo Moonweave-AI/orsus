@@ -48,8 +48,8 @@ const excluded = picomatch([...EXCLUDE], { dot: true })
 /** Workspace exclude matcher: {@link EXCLUDE} plus {@link EXCLUDE_WORKSPACE}. */
 const workspaceExcluded = picomatch([...EXCLUDE, ...EXCLUDE_WORKSPACE], { dot: true })
 
-/** Page-asset matcher over image paths ({@link PAGE_ASSETS}). */
-const pageAsset = picomatch([...PAGE_ASSETS], { dot: true })
+/** Path matcher of {@link PAGE_ASSETS}. */
+const pageAssetPath = picomatch([...PAGE_ASSETS], { dot: true })
 
 /** One directory tree to copy into the image at a caller-selected mount. */
 export interface ImageTree {
@@ -232,16 +232,17 @@ function resolveDependency(fromDirectory: string, name: string): string | undefi
 }
 
 /**
- * Collect files under one directory. Traversal mechanics live here — nested
- * package/config collection flattens nested `node_modules` and prunes dot
- * directories, while seed collection preserves every directory. Every file
+ * Collect files under one directory. Traversal mechanics live here —
+ * package/config collection prunes dot directories and the root's own
+ * `node_modules`, which the package manager writes; a deeper one is content the
+ * package published. Seed collection preserves every directory. Every file
  * judgement comes in through `keep` (the {@link EXCLUDE} tables and the npm
  * publish view, or an unconditional seed predicate).
  * @param root - Source directory.
  * @param into - Image entries to add to.
  * @param prefix - Image path prefix.
  * @param keep - Filter over root-relative paths.
- * @param preserveDirectories - Whether dot directories and nested `node_modules`
+ * @param preserveDirectories - Whether dot directories and the root's `node_modules`
  *   are ordinary fixture content rather than package-manager residue.
  */
 function collectTree(
@@ -254,7 +255,8 @@ function collectTree(
   const walk = (directory: string): void => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        if (!preserveDirectories && (entry.name === 'node_modules' || entry.name.startsWith('.'))) continue
+        const installed = entry.name === 'node_modules' && directory === root
+        if (!preserveDirectories && (installed || entry.name.startsWith('.'))) continue
         walk(join(directory, entry.name))
         continue
       }
@@ -285,6 +287,21 @@ function publishedFilter(patterns: readonly unknown[]): (path: string) => boolea
   const admits = picomatch(positive, { dot: true })
   const denies = negative.length > 0 ? picomatch(negative, { dot: true }) : (): boolean => false
   return path => path === 'package.json' || (admits(path) && !denies(path))
+}
+
+/**
+ * Page-asset test over one image's entries. A matching path is a page bundle only when its package exports
+ * `./client`; a third-party `lib/client.js` without that export is a module the worker loads.
+ */
+function pageAssetsOf(files: ImageFiles): (path: string) => boolean {
+  const decoder = new TextDecoder()
+  return (path) => {
+    if (!pageAssetPath(path)) return false
+    const manifest = files[`${path.slice(0, path.lastIndexOf('/lib/'))}/package.json`]
+    if (manifest === undefined) return false
+    const { exports } = JSON.parse(decoder.decode(manifest)) as { exports?: unknown }
+    return typeof exports === 'object' && exports !== null && './client' in exports
+  }
 }
 
 /** What the reachability sweep kept, transformed, and dropped. */
@@ -381,6 +398,7 @@ function sweepImage(
   rootPackages: readonly string[],
   root: string,
 ): SweepOutcome {
+  const pageAsset = pageAssetsOf(files)
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
   const vfs = new MemoryVfs()
@@ -389,12 +407,13 @@ function sweepImage(
     else vfs.seed(`${root}/${name}`, bytes)
   }
   // The walk resolves static specifiers and never loads them, so one shared
-  // factory stands for every replaced module.
+  // factory stands for every replaced module. The worker host answers `process`
+  // with the global it installs at boot, so the proxy table does not list it.
   const stub = (): unknown => ({})
   const loader = new WorkerModuleLoader({
     vfs,
     root,
-    staticModules: Object.fromEntries(Object.keys(MODULE_PROXIES).map(name => [name, stub])),
+    staticModules: Object.fromEntries([...Object.keys(MODULE_PROXIES), 'process', 'node:process'].map(name => [name, stub])),
     staticModulePrefixes: Object.fromEntries(Object.keys(MODULE_PROXY_PREFIXES).map(name => [name, stub])),
   })
 
@@ -618,6 +637,7 @@ function clientEntriesOf(files: ImageFiles, packages: Iterable<string>): Set<str
 function lazyChunksOf(files: ImageFiles, eager: ReadonlySet<string>): string[] {
   const decoder = new TextDecoder()
   const lazy = new Set<string>()
+  const pageAsset = pageAssetsOf(files)
   for (const [name, bytes] of Object.entries(files)) {
     if (!pageAsset(name)) continue
     const directory = name.slice(0, name.lastIndexOf('/'))
@@ -729,6 +749,7 @@ export function packVfsImage(options: PackOptions): PackResult {
     lazy,
   }
   swept[MANIFEST_PATH] = encoder.encode(`${JSON.stringify(manifest, null, 2)}\n`)
+  const pageAsset = pageAssetsOf(swept)
 
   for (const directory of options.emptyDirectories ?? IMAGE_EMPTY_DIRECTORIES) {
     swept[directory] = new Uint8Array(0)

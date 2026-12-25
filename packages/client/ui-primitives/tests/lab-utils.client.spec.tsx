@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Coverage tests for lab utilities, hooks, simple primitives and decision card. */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IconPlusOutlineRegular, kit } from '../src/index.ts'
@@ -16,6 +16,14 @@ afterEach(() => {
 describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
   it('expands present placeholders, preserves missing ones and translates with params', () => {
     expect(kit.fmt('Hello {name} {missing}', { name: 'Ada' })).toBe('Hello Ada {missing}')
+    // An English noun after 1 is written in the singular; other numbers and other words stay.
+    expect(kit.fmt('{count} tasks', { count: 1 })).toBe('1 task')
+    expect(kit.fmt('{count} tasks', { count: 21 })).toBe('21 tasks')
+    expect(kit.fmt('In {n} open projects, {m} replies', { n: 1, m: '1' })).toBe('In 1 open project, 1 reply')
+    expect(kit.fmt('{count} people are here', { count: 1 })).toBe('1 person is here')
+    expect(kit.fmt('{done} of {count} steps', { done: 1, count: 1 })).toBe('1 of 1 step')
+    expect(kit.fmt('{count} is less', { count: 1 })).toBe('1 is less')
+    expect(kit.fmt('{count} 个任务', { count: 1 })).toBe('1 个任务')
     function Probe() {
       const t = kit.useLabT()
       return <span>{t('needYourInput', { length: 3 })}</span>
@@ -368,6 +376,33 @@ describe('lab motion hooks', () => {
     expect(disconnect).toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
+
+  it('moves the indicator when a tab arrives or grows after the strip is on screen', async () => {
+    let resized: ResizeObserverCallback | undefined
+    const observed: Element[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) { resized = cb }
+      observe(target: Element) { observed.push(target) }
+      disconnect() { /* nothing to release */ }
+    })
+    function Strip({ early }: { early: boolean }) {
+      const ref = kit.useIndicator<HTMLDivElement>('[aria-selected="true"]', 'same')
+      return <div ref={ref} data-testid="strip">{early && <button type="button">First</button>}<button type="button" aria-selected="true">Tab</button></div>
+    }
+    const { rerender } = render(<Strip early={false} />)
+    const strip = screen.getByTestId('strip')
+    const selected = screen.getByRole('button', { name: 'Tab' })
+    Object.defineProperty(selected, 'offsetLeft', { value: 40, configurable: true })
+    Object.defineProperty(selected, 'offsetWidth', { value: 60, configurable: true })
+    rerender(<Strip early />)
+    await waitFor(() => { expect(strip.style.getPropertyValue('--ix')).toBe('40px') })
+    expect(observed).toContain(screen.getByRole('button', { name: 'First' }))
+    expect(observed.filter(target => target === selected)).toHaveLength(1)
+    Object.defineProperty(selected, 'offsetWidth', { value: 75, configurable: true })
+    act(() => { resized?.([], {} as ResizeObserver) })
+    expect(strip.style.getPropertyValue('--iw')).toBe('75px')
+    vi.unstubAllGlobals()
+  })
 })
 
 describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
@@ -418,6 +453,60 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
       snap = { revision: 3, signal: controller.signal }
       listeners.forEach((l) => { l() })
     })
+    expect(screen.getByRole('status').textContent).toBe('Please sign in')
+  })
+
+  it('shows a busy surface in the active language while memberPage is pending, then the sign-in status or the page', () => {
+    let snap: kit.MemberAccessSnapshot = { revision: 1, signal: undefined, pending: true }
+    const listeners = new Set<() => void>()
+    const access: kit.LabSource<kit.MemberAccessSnapshot> = {
+      getSnapshot: () => snap,
+      subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l) } },
+    }
+    const next = (value: kit.MemberAccessSnapshot) => { act(() => { snap = value; listeners.forEach((l) => { l() }) }) }
+    const Guarded = kit.memberPage(access, () => <div>Page body</div>, () => 'Please sign in')
+    render(<kit.LabCopyContext.Provider value={kit.zh}><Guarded /></kit.LabCopyContext.Provider>)
+    expect(screen.getByLabelText(kit.zh.pageLoading).getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByRole('status').textContent).toBe('')
+    next({ revision: 2, signal: undefined })
+    expect(screen.queryByLabelText(kit.zh.pageLoading)).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Please sign in')
+    next({ revision: 3, signal: new AbortController().signal })
+    expect(screen.getByText('Page body')).toBeTruthy()
+  })
+
+  it('offers the sign-in action and description that memberPage and the gate are given', () => {
+    const snap: kit.MemberAccessSnapshot = { revision: 1, signal: undefined }
+    const access: kit.LabSource<kit.MemberAccessSnapshot> = { getSnapshot: () => snap, subscribe: () => () => {} }
+    const onSignIn = vi.fn()
+    const Guarded = kit.memberPage(access, () => null, () => 'Please sign in', { onSignIn, desc: () => 'Why sign in' })
+    render(<Guarded />)
+    expect(screen.getByText('Why sign in')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: kit.en.signInAction }))
+    expect(onSignIn).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the local owner on the same page instance through a lost connection and a permission change', () => {
+    let snap: kit.MemberAccessSnapshot = { revision: 1, signal: new AbortController().signal, presentationRevision: 1 }
+    const listeners = new Set<() => void>()
+    const access: kit.LabSource<kit.MemberAccessSnapshot> = {
+      getSnapshot: () => snap,
+      subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l) } },
+    }
+    const next = (value: kit.MemberAccessSnapshot) => { act(() => { snap = value; listeners.forEach((l) => { l() }) }) }
+    const Page = () => <input aria-label="Draft" defaultValue="" />
+    const Guarded = kit.memberPage(access, Page, () => 'Please sign in')
+    render(<Guarded />)
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Draft' })
+    field.value = 'unsaved'
+    next({ revision: 2, signal: undefined, presentationRevision: 1 })
+    expect(kit.mayPresent(access)).toBe(true)
+    next({ revision: 3, signal: new AbortController().signal, presentationRevision: 1 })
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Draft' }).value).toBe('unsaved')
+    next({ revision: 4, signal: new AbortController().signal, presentationRevision: 2 })
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Draft' }).value).toBe('')
+    next({ revision: 5, signal: undefined })
+    expect(kit.mayPresent(access)).toBe(false)
     expect(screen.getByRole('status').textContent).toBe('Please sign in')
   })
 

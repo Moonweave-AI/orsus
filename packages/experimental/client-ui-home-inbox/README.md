@@ -37,7 +37,7 @@ Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`
       blockEndPropertyId: prop_end
 ```
 
-Every browser call needs a verified Space member. The exact unary allowlist in `space-peer-auth` provides the member from an explicit sign-in or the local Host’s owner binding. The page prompts other callers to sign in.
+Every browser call needs a verified Space member. The exact unary allowlist in `space-peer-auth` provides the member from an explicit sign-in or the local Host’s owner binding. The page prompts other callers to sign in. A signed-in viewer (`guest`) reads Home and the Inbox and marks items read: capture, task, briefing, layout, snooze, dismiss and decision controls are off or absent.
 
 ### Configuration
 
@@ -55,21 +55,23 @@ All fields are optional. Home fields live under `home`. Planner fields live unde
 
 ### What Home shows
 
-Home reads one `home` workspace entity per member, served by `HomeDomain`. The page shows a greeting with the date and how many requests need the member and how many tasks run, a one-line capture field, Waiting on you, and Today. The sidebar Getting started pill reads the same entity.
+Home reads one `home` workspace entity per member, served by `HomeDomain`. The page shows a greeting with the date and how many requests need the member and how many tasks run, a one-line capture field, Waiting on you, and Today. The sidebar Getting started checklist reads the same entity.
 
-Waiting on you lists the open inbox requests of the member that are not plain updates, newest first, up to `home.awaitingLimit`. Each row shows who asked, the kind and age, and a risk badge above low. A request that is not an approval has a Remind me later button that snoozes it for six hours; Undo wakes it. A link opens the full Inbox, and Needs you counts every open request, snoozed ones included. Mention and assignment notices stay in the Inbox.
+Waiting on you lists the Priority requests of the Inbox, newest first, up to `home.awaitingLimit`: open, unsnoozed items that need more than an acknowledgement, runtime approvals and questions included. Updates, mentions, and agent lifecycle requests are left out. Each row shows who asked, the kind and age, and a risk badge above low, and opens the item on the Inbox page. A request that is not an approval has a Remind me later button that snoozes it for six hours; Undo wakes it. The greeting, the section badge, the Inbox header, and the sidebar badge count the same list.
 
-Today lists the member's calendar blocks of the day and the tasks that are overdue, due today, or run by an agent, with a Running mark and the owner. Later, collapsed, lists open tasks due after today. Both read the Space tasks and the planner blocks; Home writes neither.
+Today lists the member's calendar blocks of the day and the tasks that are overdue, due today, or run by an agent, with a Running mark and the owner. A calendar block shows Running or done only when its recorded state says so; the time of day changes neither. Later, collapsed, lists open tasks due after today. Both read the Space tasks and the planner blocks; Home writes neither.
 
-Quick capture files a task with an optional project, owner (the member, another member, or an agent), and due date: today, tomorrow, next Monday, or none. It warns once about an open task with the same title. A capture confirmation offers Undo while the task is unchanged: the Host moves it to the trash only when the page revision still matches the one the capture returned.
+Quick capture files a task with an optional project, owner (the member, another member, or an agent), and due date: today, tomorrow, next Monday, or none. It warns once about an open task with the same title. A capture confirmation offers Undo while the task is unchanged: the Host moves it to the trash only when the page revision still matches the one the capture returned. While Home is the open page, `Cmd/Ctrl+Shift+Comma` moves to the capture field; the command (`home.capture`) is listed with the other shortcuts, can be rebound there, and the Capture button's tooltip names its keys.
 
 Since you left lists the runs that finished or failed after the member's last visit, read from the member preferences `home` field; Mark as seen stores the visit. Customize Home reorders or hides Waiting on you, Today, and Since you left per member. Hiding deletes nothing, and every layout change offers Undo.
 
-The Getting started pill lists the steps still open: agent, task, invitation, project, and folder, each read from the Space. A step with a destination opens it. Dismissal is saved per Space member. Home refreshes every 20 seconds and when the Inbox announces a change, because tasks, blocks, and runs change outside the workspace domain.
+The sidebar starts with a compact Getting started button. Open it to see the checklist, then choose Start guided tour for the Space welcome and walkthrough. The checklist hides while the tour is open. The Host's model catalog marks ready models complete, including models configured through the environment. The tour shows model setup instructions only when the catalog confirms there are no models and the checklist has no completed model step. Checklist dismissal is saved per Space member. A Guided tour button remains available after dismissal. Home refreshes every 20 seconds and when the Inbox announces a change, because tasks, blocks, and runs change outside the workspace domain. A refused dismissal or a refused Undo of it shows the reason.
 
 ### Where Home decisions go
 
-Home excludes runtime tool-permission items (which remain in the active conversation window) and lists open workspace `decision`, `review`, `question`, `draft`, `requisition`, `proposal`, and domain-linked `info` items of the `inbox` kind. It settles them through `workspaceDecider`, which sends `allowRequest` (scope `once`) or `denyRequest` to the workspace store. This package also owns the Inbox page (`comms-inbox`, filtering Tasks, Projects, Goals, and Calendar in that order), its sidebar badge, its notification overlay, and `uiCommsOpenInboxItem`, while shared runtime-permission helpers live in [`ui-approval`](../../client/ui-approval/README.md).
+Home opens every request on the Inbox page. This package also owns that page (`comms-inbox`), its sidebar badge, its notification overlay for Task, Project, Goal, and Calendar items, and `uiCommsOpenInboxItem`. The page has four lists: Priority (requests to decide), Other (updates and mentions to acknowledge), Snoozed, and Done. An approval shows the shared approval card with the complete tool call, a question takes a written answer, several questions take one answer each, a decision or review is accepted or refused, and each item shows its recorded history. A button or the More menu opens the Work Session or channel that raised an item. The address `#/inbox/<item id>` opens that item. Keys: J and K move, X selects, U toggles the read mark, H snoozes until the next daytime reminder, E marks an update done, and / searches. The rules that place an item in a list are in [`priority.ts`](src/inbox/priority.ts), shared by the Host counts and the page. Host notices and tool approvals are written in the reader's language, and a snoozed item that returns at its time announces itself. An approval shows why the policy asked and any allowance it created, with Revoke. The "Recently opened" section, hidden by default, lists pages opened in this browser; the command palette's "Clear recent" empties it, with Undo. A task an agent created for someone else names that agent on its Today row. A wave's request for a person is written in the reader's language. An approval card offers only the lasting choices the Host accepts for the request. A closed request that a stored allowance approved reads "Allowed by an allowance from" its grantor, and one whose chosen allowance was not stored says so.
+
+An approval of a workspace action an agent asked for is written from its stored keys in the reader's language, on the Inbox page and on Home; a key without words reads as one general sentence, and the card does not repeat the raw call. An approval card of a tool call shows the call that Allow runs: a short argument text is a row of the card, and longer arguments follow the rows.
 
 ### What the calendar shows
 
@@ -87,9 +89,12 @@ The tray includes active tasks assigned to the signed-in member and unassigned t
 
 Personal task placements are private to the active Space member. A competing placement with stale dates is refused. If only one property ID is defined, either property is missing or the wrong type, or both IDs match, a configured drag fails before either write. When the registry requests confirmation, it returns without storing. When the configured end write fails, the start may already be stored.
 
+An action a person starts takes the earlier notice and its Undo away before the Host answers. Enter and Escape that only confirm or cancel an input method candidate do nothing.
+
 -----
 
 <a id="understand-the-implementation"></a>
+
 ## Understand the implementation
 
 <details>
@@ -110,7 +115,7 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 | [`src/home/mount.ts`](src/home/mount.ts) | Dictionary, main panel, and sidebar registration |
 | [`src/home/outcome.ts`](src/home/outcome.ts) | Store results and cache views as the page reads them |
 | [`src/home/Home.tsx`](src/home/Home.tsx) | Page component, with `Capture`, `Rows`, and `CustomizeHome` |
-| [`src/home/OnboardingPill.tsx`](src/home/OnboardingPill.tsx) | Sidebar Getting started pill |
+| [`src/home/OnboardingPill.tsx`](src/home/OnboardingPill.tsx) | Sidebar Getting started entry and checklist |
 | [`src/home/model.ts`](src/home/model.ts) | Greeting, relative times, and due instants |
 | [`src/home/locales.ts`](src/home/locales.ts) | English and Chinese copy |
 | [`src/client/paths.ts`](src/client/paths.ts) | Header paths and side-peek kinds |
@@ -153,7 +158,8 @@ None.
 - **Milestone dates and notices** — milestone dates are derived as described above. Space notices record no author. Assignment writes that identify no actor also notify a member who assigned the task to themselves.
 - **Planner time zone and refresh** — calendar days use the browser’s time zone. Refresh reloads the task schedule and resident capacity.
 - **Properties and capacity** — configured scheduling requires existing date properties. The duty concurrency limit is absent when the duty plugin is not mounted. The token limit is shown as text. Rituals are not on this page.
-- **Deferred v7 rows** — automation-run retry, a server search beyond the scan limit, derived agent-run items on the calendar, scheduled runs on Home, the away summary from server data, and server-derived onboarding steps are not built yet. Alerts list the schedule retry this Host can run and the sign-in prompt. A retry runs only a schedule whose Session the member's Space holds, or an ordinary Session when the member owns the Space. Reminders set over RPC must name the signed-in member as `from` and Space members as recipients.
+- **Failed runs and reminders** — an alert for a failed automation or schedule run offers Retry, which runs the rule again at its current revision and marks the alert done. Reminders set over RPC must name the signed-in member as `from` and Space members as recipients.
+- **Slow writes** — Quick capture clears only the draft it filed, and the reading pane moves to the next item after a write only while the reader is still in the list they acted from.
 
 <a id="dev-note"></a>
 ### Dev Note

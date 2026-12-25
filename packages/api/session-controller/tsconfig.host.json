@@ -49,6 +49,15 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../core/system-prompt"
+    },
+    {
+      "path": "../../compaction/compaction"
+    },
+    {
+      "path": "../../sandbox/sandbox-policy"
+    },
+    {
       "path": "../../context/file-reference"
     },
     {

@@ -6,12 +6,7 @@
 
 import { z } from 'zod'
 import type { KvMigration, KvMutation } from '@moonweaveai/orsus-storage'
-import { defineDomain, domainTable, scopedKey } from '@moonweaveai/orsus-storage-domain'
-import type { JsonValue } from '@moonweaveai/orsus-util-values'
-
-const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
-  z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(jsonValueSchema), z.record(z.string(), jsonValueSchema)]),
-)
+import { defineDomain, domainTable, jsonValueSchema, scopedKey } from '@moonweaveai/orsus-storage-domain'
 
 /** Plain JSON object schema used by structured automation triggers, conditions, and actions. */
 export const jsonRecordSchema = z.record(z.string(), jsonValueSchema)
@@ -74,6 +69,8 @@ export const projectSchema = z.object({
   /** Ids of `ctx.automations` rules paused when this project was deleted so restore can re-enable them. */
   pausedAutomationIds: z.array(id).optional(),
   by: id.optional(),
+  /** Creation instant in epoch milliseconds, strictly increasing within a Space; absent on records stored without it. */
+  createdAt: z.number().int().nonnegative().optional(),
   rev: z.number().int().positive(),
 })
 
@@ -103,6 +100,10 @@ export const taskSchema = z.object({
   subs: z.array(subtaskSchema).optional(),
   recurring: z.boolean().optional(),
   created: day,
+  /** Creation instant in epoch milliseconds, strictly increasing within a Space; absent on records stored without it. */
+  createdAt: z.number().int().nonnegative().optional(),
+  /** Instant the task was last set to done, in epoch milliseconds; absent while it is open and on records done before the field existed. */
+  completedAt: z.number().int().nonnegative().optional(),
   milestone: id.optional(),
   trashed: z.boolean().optional(),
   /** Project whose deletion trashed this task; restoring the project restores it. */
@@ -121,6 +122,8 @@ export const taskSchema = z.object({
   originChannelId: id.optional(),
   /** Originating Comms message id when this task was created from a Space chat message. */
   originMessageId: id.optional(),
+  /** Position in the agents' queue, lowest first; a task without one has not been placed by hand. */
+  queueRank: z.number().optional(),
   rev: z.number().int().positive(),
 })
 
@@ -181,6 +184,8 @@ export const blockSchema = z.object({
   session: id.optional(),
   /** Project whose deletion canceled this block; restoring the project plans it again. */
   canceledWith: id.optional(),
+  /** Repeating entry this run was started from; that entry shows no planned occurrence on the day of this one. */
+  plan: id.optional(),
   rev: z.number().int().positive(),
 })
 
@@ -214,6 +219,25 @@ export const runLogSchema = z.object({
 /** Stored value of {@link runLogSchema}. */
 export type RunLogRecord = z.infer<typeof runLogSchema>
 
+/** What the Session turn that finished a run produced; absent fields were not recorded. */
+export const runResultSchema = z.object({
+  endedAt: z.number().int().nonnegative(),
+  turn: z.number().int().nonnegative().optional(),
+  /** Text of the turn's last assistant message. */
+  summary: z.string().optional(),
+  files: z.array(z.object({ path: z.string(), added: z.number().int().optional(), deleted: z.number().int().optional() })).optional(),
+  filesTotal: z.number().int().nonnegative().optional(),
+  tests: z.object({
+    passed: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    skipped: z.number().int().nonnegative(),
+    command: z.string().optional(),
+  }).optional(),
+})
+
+/** Stored value of {@link runResultSchema}. */
+export type RunResultRecord = z.infer<typeof runResultSchema>
+
 /** One agent run. */
 export const runSchema = z.object({
   id,
@@ -225,6 +249,11 @@ export const runSchema = z.object({
   session: id.optional(),
   status: z.enum(RUN_STATUS),
   startedAt: z.number().int().nonnegative(),
+  result: runResultSchema.optional(),
+  /** The run's rework note has not been read: only the turn that receives it settles the run. */
+  noteQueued: z.boolean().optional(),
+  /** Basis a member gave when accepting the run's outcome. */
+  acceptance: z.string().max(2000).optional(),
   rev: z.number().int().positive(),
 })
 
@@ -267,6 +296,24 @@ export const automationSchema = z.object({
 /** Stored value of {@link automationSchema}. */
 export type AutomationRecord = z.infer<typeof automationSchema>
 
+/**
+ * What an engine rule's row does not hold: the owner and instruction a member chose and the text the schedule or
+ * event was written as. Rules without a row read these from the rule itself.
+ */
+export const ruleMetaSchema = z.object({
+  id,
+  spaceId: id,
+  owner: z.string().optional(),
+  instruction: z.string().optional(),
+  cadence: z.string().optional(),
+  /** Canonical JSON of the trigger `cadence` describes; the label is ignored once the rule's trigger differs. */
+  cadenceTrigger: z.string().optional(),
+  rev: z.number().int().positive(),
+})
+
+/** Stored value of {@link ruleMetaSchema}. */
+export type RuleMetaRecord = z.infer<typeof ruleMetaSchema>
+
 /** Highest task number issued in a Space; `rev` is the number. */
 export const counterSchema = z.object({ id, spaceId: id, rev: z.number().int().nonnegative() })
 
@@ -286,6 +333,7 @@ export const workDomainSpec = defineDomain({
     run: domainTable<string, RunRecord>(runSchema),
     schedule: domainTable<string, ScheduleRecord>(scheduleSchema),
     automation: domainTable<string, AutomationRecord>(automationSchema),
+    rule_meta: domainTable<string, RuleMetaRecord>(ruleMetaSchema),
     counter: domainTable<string, CounterRecord>(counterSchema),
   },
 })

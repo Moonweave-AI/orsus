@@ -27,6 +27,31 @@ function say(agent: ReturnType<typeof agentOf>, source: MessageSource, text = 'r
   agent.session.append('user/message', createUserMessage({ source, content: [{ type: 'text', text }] }), { surfaceOp: 'append' })
 }
 
+describe('promptedByOwner', () => {
+  it('holds for a turn on own prompts only, and ends with the turn', () => {
+    const service = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
+    const { session } = agentOf('s-prompter')
+    const own = { kind: 'user', rpcId: 'r1', ownerEntry: true } as MessageSource
+    const append = (source: MessageSource): void => {
+      service.observeSessionEvent(session, session.append('user/message',
+        createUserMessage({ source, content: [{ type: 'text', text: 'run' }] }), { surfaceOp: 'append' }))
+    }
+    expect(service.promptedByOwner(session)).toBe(false)
+    service.observeSessionEvent(session, session.append('turn/start', { turn: 1 }))
+    expect(service.promptedByOwner(session)).toBe(false)
+    append(own)
+    expect(service.promptedByOwner(session)).toBe(true)
+    append({ kind: 'schedule' })
+    expect(service.promptedByOwner(session)).toBe(false)
+    append(own)
+    expect(service.promptedByOwner(session)).toBe(false)
+    service.observeSessionEvent(session, session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }))
+    service.observeSessionEvent(session, session.append('turn/start', { turn: 2 }))
+    append(own)
+    expect(service.promptedByOwner(session)).toBe(true)
+  })
+})
+
 describe('turnUntrusted and turnInputTrust', () => {
   it('distinguishes verified, internal, and untrusted turns while keeping the L1 cap on internal turns', () => {
     const service = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)

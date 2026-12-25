@@ -33,6 +33,10 @@ function emittedReasons(): Set<string> {
       for (const assignment of source.matchAll(new RegExp(`const ${variable} = ([^\\n]+)`, 'g'))) {
         for (const [, value] of (assignment[1] ?? '').replace(/===\s*'[^']*'/g, '').matchAll(literal)) found.add(value as string)
       }
+      // A helper method can take the reason as a parameter typed as a union of literals.
+      for (const parameter of source.matchAll(new RegExp(`\\b${variable}: ((?:'[a-z-]+'(?: \\| )?)+)`, 'g'))) {
+        for (const [, value] of (parameter[1] ?? '').matchAll(literal)) found.add(value as string)
+      }
     }
     for (const [, value] of source.matchAll(/emit\('space\/changed', \{[^}]*reason: '([a-z-]+)'/g)) found.add(value as string)
   }

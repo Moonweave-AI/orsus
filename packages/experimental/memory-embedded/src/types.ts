@@ -1,5 +1,12 @@
 /** Observation, evidence, and storage contracts shared with the memory pipeline. */
 
+import type {
+  FactListingSelectors, RetainSessionSourceSummary, RetainSettlement, RetainWindowSourceReceipt,
+} from '@moonweaveai/orsus-experimental-memory-math'
+export type {
+  MentalModelRevisionMatch, MentalModelWriteFence, RetainSessionSourceSummary, RetainSourceDisposition,
+  RetainWindowSourceReceipt,
+} from '@moonweaveai/orsus-experimental-memory-math'
 import type { AtomicDiscourseSpan } from './discourse.ts'
 
 /** Six primary memory namespace classes defined in Sections 10.3 and 21.1. */
@@ -32,20 +39,7 @@ export interface ListFactsInput {
   readonly subject_id?: string | undefined
   readonly predicate?: string | undefined
   /** List by descending validity start then ascending fact ID, applying selectors before the limit. */
-  readonly listing?: {
-    readonly after?: { readonly valid_from: string; readonly fact_id: string } | undefined
-    readonly include_archived?: boolean | undefined
-    readonly pinned_only?: boolean | undefined
-    readonly exclude_pinned?: boolean | undefined
-    readonly source_session?: string | undefined
-    readonly client_id?: string | undefined
-    readonly paused?: boolean | undefined
-    readonly search?: string | undefined
-    readonly entity?: string | undefined
-    readonly tags?: readonly string[] | undefined
-    readonly kinds?: readonly string[] | undefined
-    readonly trust?: string | undefined
-  } | undefined
+  readonly listing?: FactListingSelectors | undefined
   readonly slot_key?: string | undefined
   readonly fact_id?: string | undefined
   readonly limit?: number | undefined
@@ -101,40 +95,6 @@ export interface FactControlWrite {
   readonly actor_id: string
   readonly client_id: string
 }
-
-/** Structural disposition of one source observation in a completed Retain interval. */
-export interface RetainSourceDisposition {
-  readonly sequence: number
-  /** Source-only means the current writer recorded no claim, evidence contribution, or blocker for this source. */
-  readonly disposition: 'grounded' | 'nonassertion' | 'unsupported' | 'unresolved' | 'source_only'
-  /** Model validation made an unresolved source ineligible for consolidation. */
-  readonly cause?: 'invalid_model_result'
-}
-
-/** Durable authored-source outcomes, keyed by the enclosing scoped Retain window. */
-export interface RetainWindowSourceReceipt {
-  readonly schema_version: 'retain-window-sources.v1' | 'retain-window-sources.v2'
-  readonly seq_start: number
-  readonly seq_end: number
-  readonly source_dispositions: readonly RetainSourceDisposition[]
-}
-
-interface RetainSessionSourceCounts {
-  readonly unknown_prefix: boolean
-  readonly completed_through_sequence: number
-  /** Number of authored sources accounted for by instrumented completions. */
-  readonly expected_source_count: number
-  readonly grounded_source_count: number
-  readonly nonassertion_source_count: number
-  readonly unsupported_source_count: number
-  readonly unresolved_source_count: number
-}
-
-/** Counted dispositions through the last completed interval in the active scope epoch. */
-export type RetainSessionSourceSummary = RetainSessionSourceCounts & (
-  | { readonly schema_version: 'retain-session-sources.v1' }
-  | { readonly schema_version: 'retain-session-sources.v2'; readonly source_only_source_count: number }
-)
 
 /** Scoped Retain cursor. A null passage list means the reserved source interval is incomplete. */
 export interface RetainCheckpoint {
@@ -522,6 +482,14 @@ export interface ProposedKnowledgeAction {
   readonly mandatory_constraint?: boolean | undefined
   /** Optional conflict policy allowing disputed candidates to coexist cleanly in a single-value slot. */
   readonly on_conflict?: 'reject' | 'record_disputed' | undefined
+  /** On a withdrawal that decides a conflict: the statement kept instead. The withdrawn fact stays as `superseded`. */
+  readonly lost_to?: string | undefined
+  /**
+   * Names of the qualifiers that narrow where a single-valued claim applies. When present, the claim's slot is its
+   * subject, predicate and these qualifiers; the other qualifiers are stored and do not separate claims. When absent,
+   * every qualifier is part of the slot. Ignored for `multiple` cardinality.
+   */
+  readonly applicability_qualifiers?: readonly string[] | undefined
   /** Reject a filtered withdrawal if its target was pinned after selection. */
   readonly require_unpinned?: true | undefined
 }
@@ -934,13 +902,7 @@ export interface SettleRetainJobInput {
   readonly job_id: string
   readonly worker_id: string
   readonly fence: number
-  readonly outcome:
-    | { readonly status: 'revoked' }
-    | { readonly status: 'invalid' }
-    | { readonly status: 'complete'; readonly progress?: Readonly<Record<string, unknown>> }
-    | { readonly status: 'continue'; readonly progress?: Readonly<Record<string, unknown>> }
-    | { readonly status: 'partial'; readonly progress: Readonly<Record<string, unknown>> }
-    | { readonly status: 'failed'; readonly code: string; readonly retry_delay_ms: number }
+  readonly outcome: RetainSettlement
 }
 
 /** Audited ModelRun metadata per Section 20.3. */
@@ -1077,8 +1039,11 @@ export interface AtomicConsolidationCommitInput {
     readonly canonical_claim_qualifiers?: Readonly<Record<string, unknown>>
     /** Preserve the predecessor’s claim identity when replaying a same-slot legacy update. */
     readonly inherit_canonical_claim_slot?: true
-    /** Preserve a newly authored hypothesis without treating it as a supported claim. */
-    readonly new_epistemic_status?: 'hypothesis'
+    /**
+     * `hypothesis` preserves a newly authored hypothesis without treating it as a supported claim; `disputed` keeps
+     * the successor of a disputed value out of the supported slot.
+     */
+    readonly new_epistemic_status?: 'hypothesis' | 'disputed'
     /** Keep a plan-owned multiple-cardinality or hypothesized fact distinct from equivalent propositions. */
     readonly on_equivalent_exists?: 'create_distinct' | 'reject'
     readonly slot_key: string
@@ -1688,20 +1653,65 @@ export interface MarkMemCellsSupersededInput {
   readonly superseded_fact_id: string
 }
 
-/** A live model revision and its refresh state. */
-export interface MentalModelRevisionMatch {
-  readonly model_id: string
-  readonly version: number
-  readonly dirty: boolean
+/** One stored deletion: when it ran and what its closure removed, as ids and counts. */
+export interface StoredDeletionReceipt {
+  readonly receipt_id: string
+  readonly deletion_epoch: number
+  readonly completed_at: string
+  readonly fact_ids: readonly string[]
+  readonly episodes_count: number
+  readonly chunks_count: number
+  readonly edges_count: number
+  readonly observations_count: number
+  readonly revalidated_count: number
 }
 
-/** Expected live evidence and target for an atomic Reflect commit. */
-export interface MentalModelWriteFence {
-  readonly scope_epoch: number
-  /** Require the authorizing scope revision for this projection. */
-  readonly scope_acl_version?: number | undefined
-  /** Null expects no active target model for the key. */
-  readonly previous_model: MentalModelRevisionMatch | null
-  readonly source_models: readonly MentalModelRevisionMatch[]
-  readonly source_facts: readonly { readonly fact_id: string; readonly revision: number }[]
+/** Proposed exposure that a read finalization checks against current versions, scopes and source revocations. */
+export interface ReadFinalizationInput {
+  readonly tenant_id: string
+  readonly namespaces: readonly QualifiedNamespace[]
+  readonly query_id: string
+  readonly context_pack_id: string
+  readonly reader: ExposureReceiptReader
+  readonly retrieved_ids: readonly string[]
+  readonly presented_ids: readonly string[]
+  /** Render the admitted selection and identify exactly the versions delivered to the reader. */
+  readonly resolve_reader_presented_ids?: ((admittedIds: readonly string[]) => readonly string[]) | undefined
+  readonly resolve_reader_evidence?: ((admittedIds: readonly string[]) => ReaderEvidenceReceipt) | undefined
+  readonly proof_candidate_log_positions?: Readonly<Record<string, number>> | undefined
+  readonly candidate_namespaces?: Readonly<Record<string, QualifiedNamespace>> | undefined
+  readonly candidate_revisions?: Readonly<Record<string, number>> | undefined
+  /** Present the primary selection only if every required mental-model revision is live. */
+  readonly complete_presentation?: {
+    readonly mental_model_revisions: Readonly<Record<string, number>>
+    readonly fallback_presented_ids: readonly string[]
+  } | undefined
+  readonly now_iso: string
+}
+
+/** Targets and request metadata of one deletion closure. */
+export interface DeletionClosureRequest {
+  readonly tenant_id: string
+  readonly namespace: QualifiedNamespace
+  readonly request_id: string
+  readonly observation_ids: readonly string[]
+  readonly episode_ids: readonly string[]
+  readonly fact_ids: readonly string[]
+  readonly delete_entire_namespace: boolean
+  readonly now_iso: string
+}
+
+/** Epoch, closure, cancelled jobs and revalidated facts of one executed deletion. */
+export interface DeletionClosureOutcome {
+  readonly deletion_epoch: number
+  readonly closure: DeletionClosure
+  readonly cancelled_job_ids: readonly string[]
+  readonly revalidated_fact_ids: readonly string[]
+}
+
+/** Revision chain of one fact, episode or procedure with its source observations. */
+export interface MemoryHistoryRecord {
+  readonly object_kind: 'fact' | 'episode' | 'procedure'
+  readonly versions: readonly (FactVersionRecord | EpisodeRecord | ProceduralMemoryRecord)[]
+  readonly source_observations: readonly ObservationRecord[]
 }

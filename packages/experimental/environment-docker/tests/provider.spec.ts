@@ -220,6 +220,42 @@ describe('create', () => {
     expect(engine.requestsMatching('POST', /containers\/create/u)[0]?.query.get('platform')).toBe('linux/arm64')
   })
 
+  it('runs the image a local build tagged instead of pulling its digest', async () => {
+    engine.images.clear()
+    engine.images.add('orsus/desktop:local')
+    await provider.create(specFor({ image: ImageRef(`orsus/desktop@sha256:${'0'.repeat(64)}`) }), ENV_ID)
+    expect(engine.pulls).toEqual([])
+    expect(engine.containers.get(NAME)?.body.Image).toBe('orsus/desktop:local')
+  })
+
+  it.each([
+    [IMAGE, `mirror.example.com/${IMAGE}`],
+    [IMAGE.replace('orsus/', ''), `mirror.example.com/library/${IMAGE.replace('orsus/', '')}`],
+    [`ghcr.io/team/${IMAGE}`, `mirror.example.com/team/${IMAGE}`],
+  ])('pulls %s through a registry mirror and runs the image it pulled', async (image, mirrored) => {
+    engine.images.clear()
+    provider.useRegistryMirror(' https://mirror.example.com/ ')
+    await provider.create(specFor({ image: ImageRef(image) }), ENV_ID)
+    expect(engine.pulls).toEqual([mirrored])
+    expect(engine.containers.get(NAME)?.body.Image).toBe(mirrored)
+    provider.useRegistryMirror('')
+  })
+
+  it('runs a mirrored image the engine already holds without pulling it', async () => {
+    engine.images.clear()
+    engine.images.add(`mirror.example.com/${IMAGE}`)
+    provider.useRegistryMirror('mirror.example.com')
+    await provider.create(specFor(), ENV_ID)
+    expect(engine.pulls).toEqual([])
+    expect(engine.containers.get(NAME)?.body.Image).toBe(`mirror.example.com/${IMAGE}`)
+    provider.useRegistryMirror('')
+  })
+
+  it('refuses a registry mirror that is not a registry address', () => {
+    expect(() => { provider.useRegistryMirror('two words') }).toThrow('not a container registry address')
+    expect(() => { provider.useRegistryMirror('mirror.example.com?x=1') }).toThrow('not a container registry address')
+  })
+
   it('refuses to pull when `pull` is never and creates nothing', async () => {
     engine.images.clear()
     const offline = build({ config: { pull: 'never' } })
@@ -241,6 +277,90 @@ describe('create', () => {
     expect(error.message).toContain('Container engine rejected create container with status 500')
     expect(error.message).not.toContain('/fake/host')
     expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
+    await expect(stat(socketDirectoryOf(root, ENV_ID))).rejects.toThrow()
+  })
+
+  const subnetsOf = (): string[] => [...engine.networks.values()]
+    .flatMap(network => (network.body.IPAM as { Config: { Subnet: string }[] } | undefined)?.Config ?? [])
+    .map(entry => entry.Subnet)
+  const takeSubnet = (name: string, subnet: string): void => {
+    engine.networks.set(name, { labels: {}, body: { IPAM: { Config: [{ Subnet: subnet }] } } })
+  }
+  const creations = (): number => engine.requestsMatching('POST', /^\/networks\/create$/u).length
+  const overlap = { status: 403, message: 'Pool overlaps with other one on this address space' }
+
+  it('gives each network the lowest subnet of the range that no network on the engine touches', async () => {
+    takeSubnet('other', '10.213.0.0/27')
+    takeSubnet('elsewhere', '172.17.0.0/16')
+    takeSubnet('dual', 'fd00::/64')
+    await provider.create(specFor(), ENV_ID)
+    await provider.create(specFor(), EnvironmentId('env_2'))
+    expect(subnetsOf().slice(3)).toEqual(['10.213.0.32/28', '10.213.0.48/28'])
+  })
+
+  it('gives concurrent creations different subnets', async () => {
+    await Promise.all([provider.create(specFor(), ENV_ID), provider.create(specFor(), EnvironmentId('env_2'))])
+    expect(subnetsOf().sort()).toEqual(['10.213.0.0/28', '10.213.0.16/28'])
+  })
+
+  it.each([
+    overlap.message,
+    'subnet 10.213.0.0/28 is already used on the host or by another config',
+  ])('requests the next free subnet when the engine answers "%s"', async (message) => {
+    engine.rules.push({ match: request => request.path === '/networks/create', status: 403, message, once: true })
+    await provider.create(specFor(), ENV_ID)
+    expect(subnetsOf()).toEqual(['10.213.0.16/28'])
+    expect(creations()).toBe(2)
+  })
+
+  it('stops after the configured number of overlapping subnets and leaves nothing behind', async () => {
+    const limited = build({ config: { networkSubnetAttempts: 3 } })
+    engine.rules.push({ match: request => request.path === '/networks/create', ...overlap })
+    const error = await expectCode(limited.create(specFor(), ENV_ID), 'ENVIRONMENT_CAPACITY')
+    expect(error.message).toContain('refused 3 subnets')
+    expect(error.message).toContain('`networkSubnetRange`')
+    expect(creations()).toBe(3)
+    expect(engine.networks.size + engine.volumes.size + engine.containers.size).toBe(0)
+    await expect(stat(socketDirectoryOf(root, ENV_ID))).rejects.toThrow()
+    await limited.dispose()
+  })
+
+  it('names what to change when the range is full, without asking the engine for a network', async () => {
+    takeSubnet('all', '10.0.0.0/8')
+    const error = await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_CAPACITY')
+    expect(error.message).toContain('no free /28 subnet is left in 10.213.0.0/16')
+    expect(error.message).toContain('`networkSubnetPrefix`')
+    expect(creations()).toBe(0)
+    expect(engine.volumes.size + engine.containers.size).toBe(0)
+  })
+
+  it('does not retry a refusal that is not an overlap', async () => {
+    engine.rules.push({ match: request => request.path === '/networks/create', status: 500 })
+    await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(creations()).toBe(1)
+    expect(engine.requestsMatching('DELETE', /^\/networks\//u)).toEqual([])
+  })
+
+  it('does not take a used network name for a used subnet', async () => {
+    engine.rules.push({ match: request => request.path === '/networks/create', status: 500, message: 'network name orsus-net-env_1 already used' })
+    await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(creations()).toBe(1)
+  })
+
+  it('removes a network whose creation was cancelled before the engine answered', async () => {
+    engine.rules.push({ match: request => request.path === '/networks/create', status: 0, hang: true })
+    const controller = new AbortController()
+    const refused = expect(provider.create(specFor(), ENV_ID, controller.signal)).rejects.toThrow('cancelled')
+    await vi.waitFor(() => { expect(creations()).toBe(1) })
+    controller.abort(new Error('cancelled'))
+    await refused
+    expect(engine.requestsMatching('DELETE', /^\/networks\/orsus-net-env_1$/u)).toHaveLength(1)
+  })
+
+  it('removes a network whose creation the engine never answered', async () => {
+    engine.rules.push({ match: request => request.path === '/networks/create', status: 0, destroy: true })
+    await expectCode(provider.create(specFor(), ENV_ID), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.requestsMatching('DELETE', /^\/networks\/orsus-net-env_1$/u)).toHaveLength(1)
     await expect(stat(socketDirectoryOf(root, ENV_ID))).rejects.toThrow()
   })
 
@@ -922,6 +1042,16 @@ describe('reconfigure', () => {
     expect(engine.containers.size).toBe(1)
     await provider.start(instanceId)
     expect(engine.containers.get(NAME)?.running).toBe(true)
+  })
+
+  it('removes the internal network when its creation goes unanswered during reconfigure', async () => {
+    const fallback = build({ config: { fallbackBridgeNetwork: 'bridge' } })
+    const instanceId = (await fallback.create(specFor({ network: { posture: 'balanced' } }), ENV_ID)).instanceId
+    engine.rules.push({ match: request => request.path === '/networks/create', status: 0, destroy: true })
+    await expectCode(fallback.reconfigure(instanceId, specFor()), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.requestsMatching('DELETE', /^\/networks\/orsus-net-env_1$/u)).toHaveLength(1)
+    expect(engine.containers.has(NAME)).toBe(true)
+    await fallback.dispose()
   })
 
   it('rolls back the renamed backup container and releases staged egress when the rename swap fails', async () => {

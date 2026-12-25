@@ -1,6 +1,6 @@
 /** Calm inline composer bar shown while human takeover is active (`computer/takeover` active/started). */
 
-import {
+import { Button,
   IconPauseOutlineRegular, IconPlayOutlineRegular, IconUserOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -35,13 +35,10 @@ export type TakeoverComposerBarProps =
  */
 export function TakeoverComposerBar({ handBack, setStayPaused, useTakeover, t }: TakeoverComposerBarProps) {
   const takeover = useTakeover(state => state)
-  if (takeover === null) return null
+  // A sign-in handoff is asked by the Environment view's card.
+  if (takeover === null || takeover.reason === 'signin') return null
 
-  const hint = takeover.pinned
-    ? t('takeover.hint.pinned')
-    : takeover.reason === 'signin'
-      ? t('takeover.hint.signin')
-      : t('takeover.hint.default')
+  const hint = takeover.pinned ? t('takeover.hint.pinned') : t('takeover.hint.default')
 
   return (
     <div
@@ -63,25 +60,19 @@ export function TakeoverComposerBar({ handBack, setStayPaused, useTakeover, t }:
       </div>
 
       <div className={css.actions}>
-        <button
-          type="button"
-          className={css.primaryButton}
+        <Button variant="secondary" size="sm" icon={<IconPlayOutlineRegular size={14} aria-hidden="true" />}
           data-takeover-hand-back
           onClick={handBack}
         >
-          <IconPlayOutlineRegular size={12} aria-hidden="true" />
           <span>{t('takeover.action.handBack')}</span>
-        </button>
-        <button
-          type="button"
-          className={css.secondaryButton}
+        </Button>
+        <Button variant="ghost" size="sm" icon={<IconPauseOutlineRegular size={14} aria-hidden="true" />}
           aria-pressed={takeover.pinned}
           data-takeover-stay-paused
           onClick={() => { setStayPaused(!takeover.pinned) }}
         >
-          <IconPauseOutlineRegular size={12} aria-hidden="true" />
           <span>{takeover.pinned ? t('takeover.action.autoResume') : t('takeover.action.stayPaused')}</span>
-        </button>
+        </Button>
       </div>
     </div>
   )

@@ -130,9 +130,13 @@ function causeText(cause: DecisionCause): string {
   return cause.kind === 'tool-result' ? `the result of '${cause.ref}'` : `an unverified '${cause.ref}' message`
 }
 
-function causeTextZh(cause: DecisionCause): string {
-  if (cause.kind === 'mcp-app') return 'MCP 应用（其文档与请求来自对应的 MCP 服务器）'
-  return cause.kind === 'tool-result' ? `「${cause.ref}」的结果` : `未验证的「${cause.ref}」消息`
+/** What the person deciding reads about the unchecked text, in place of the names the model sees. */
+function shownCause(cause: DecisionCause): { readonly en: string; readonly zh: string } {
+  if (cause.kind === 'mcp-app') return { en: 'the page of a connected app', zh: '已连接应用的页面' }
+  if (cause.kind === 'tool-result') return { en: `what '${cause.ref}' returned`, zh: `「${cause.ref}」返回的内容` }
+  // Recall also returns passages of earlier chats, which no one confirms one by one.
+  if (cause.ref === 'memory-recall') return { en: 'earlier chat text or a memory nobody has confirmed', zh: '此前的对话内容或尚未确认的记忆' }
+  return { en: `an unverified '${cause.ref}' message`, zh: `一条未验证的「${cause.ref}」消息` }
 }
 
 /** Provider of `ctx.taint`. Extends Cordis `Service` so classifier and labeler registrations dispose with the caller's fiber. */
@@ -378,15 +382,16 @@ export class TaintServiceImpl extends Service implements TaintService {
   private askText(exec: ToolExecution, decision: SinkDecision): Required<Pick<SinkAsk, 'reason' | 'displayReason'>> {
     const { cause, sink } = decision
     const action = this.describeSink(exec, sink)
+    const from = shownCause(cause)
     if (action !== undefined) {
       const scope = action.approvalScope
       return {
         reason: `${action.en} was requested while this turn carries untrusted input from ${causeText(cause)}; `
           + `its arguments may come from that content.${scope === undefined ? '' : ` ${scope.en}`}`,
         displayReason: {
-          en: `${action.en} was requested after untrusted input from ${causeText(cause)}. Its arguments may come from that content.`
+          en: `${action.en} was requested after the agent read ${from.en}. Check it before you allow it.`
             + (scope === undefined ? '' : ` ${scope.en}`),
-          zh: `在收到来自${causeTextZh(cause)}的不可信输入后，请求${action.zh}，其参数可能来源于该内容。${scope?.zh ?? ''}`,
+          zh: `智能体读取${from.zh}后请求${action.zh}。允许前请先检查。${scope?.zh ?? ''}`,
         },
       }
     }
@@ -394,8 +399,8 @@ export class TaintServiceImpl extends Service implements TaintService {
       reason: `'${exec.name}' (${sink}) was requested while this turn carries untrusted input from ${causeText(cause)}; `
         + 'its arguments may come from that content.',
       displayReason: {
-        en: `'${exec.name}' (${sink}) was requested after untrusted input from ${causeText(cause)}. Its arguments may come from that content.`,
-        zh: `在收到来自${causeTextZh(cause)}的不可信输入后，请求了工具「${exec.name}」（${sink}），其参数可能来源于该内容。`,
+        en: `The agent asked for this after it read ${from.en}. Check it before you allow it.`,
+        zh: `智能体读取${from.zh}后提出了这个请求。允许前请先检查。`,
       },
     }
   }
@@ -439,11 +444,9 @@ export class TaintServiceImpl extends Service implements TaintService {
     // A human already approved this call, with its arguments and this warning, through the autonomy gate.
     const autonomy = this.hostCtx.get('autonomy')
     if (downstream.kind === 'allow' && autonomy?.sinkApproved(exec) === true) return downstream
-    // Autonomy is probing downstream refusals before running its own fresh-approval prompt for this call;
-    // return the ask text without calling `describeToolApproval` a second time.
-    if (downstream.kind === 'allow' && autonomy?.isAwaitingSinkApproval?.(exec) === true) {
-      return { kind: 'ask', ...this.askText(exec, decision) }
-    }
+    // Autonomy asks for this call itself once the waterfall answers, also when a connected app asks too, and describes
+    // the approval then. Describing it here as well would make the second description fail and the call be refused.
+    if (autonomy?.isAwaitingSinkApproval?.(exec) === true) return this.askWith(exec, decision, downstream)
     const argumentsJson = JSON.stringify(exec.arguments ?? null)
     if (argumentsJson.length > this.spec.maxApprovalArgumentChars) {
       const reason = `Not executed: '${exec.name}' (${decision.sink}) needs a human approval, and its ${String(argumentsJson.length)} characters of `
@@ -456,12 +459,23 @@ export class TaintServiceImpl extends Service implements TaintService {
     }
     const releaseFresh = this.hostCtx.get('approval')?.requireFreshApproval(agent.session.id, exec.callId)
     if (releaseFresh !== undefined) this.freshApprovals.set(exec, releaseFresh)
+    return this.askWith(exec, decision, downstream)
+  }
+
+  /** This plugin's question, followed by the question of the listener that asks for the call itself. */
+  private askWith(
+    exec: ToolExecution, decision: SinkDecision, downstream: Extract<PreToolDecision, { kind: 'allow' | 'ask' }>,
+  ): Extract<PreToolDecision, { kind: 'ask' }> {
     const ask = this.askText(exec, decision)
     if (downstream.kind === 'allow' || downstream.reason === undefined) return { kind: 'ask', ...ask }
+    const shown = downstream.displayReason
     return {
       kind: 'ask',
       reason: `${ask.reason} ${downstream.reason}`,
-      displayReason: { en: `${ask.displayReason.en} ${downstream.reason}`, zh: `${ask.displayReason.zh} ${downstream.reason}` },
+      displayReason: {
+        en: `${shown?.en ?? downstream.reason}\n\n${ask.displayReason.en}`,
+        zh: `${shown?.zh ?? shown?.en ?? downstream.reason}\n\n${ask.displayReason.zh}`,
+      },
     }
   }
 

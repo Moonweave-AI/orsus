@@ -8,9 +8,10 @@ import { spacePeerBindRoute } from '../../../packages/experimental/space-peer-au
  * @param title - Space title in the switcher.
  */
 export async function openSpaceMembers(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
-  await page.getByRole('menuitem', { name: title, exact: true }).click()
-  await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
+  await page.getByRole('button', { name: /^Switch space · / }).click()
+  // The selected Space's item also names its page and member counts, so the title is matched inside the item.
+  await page.getByRole('menuitemradio').filter({ has: page.getByText(title, { exact: true }) }).click()
+  await page.getByRole('button', { name: /^Switch space · / }).click()
   await page.getByRole('menuitem', { name: 'Space settings', exact: true }).click()
   await page.getByRole('button', { name: 'Manage members', exact: true }).click()
 }

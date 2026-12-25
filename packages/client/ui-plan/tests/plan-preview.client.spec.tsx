@@ -72,8 +72,8 @@ describe('submitted plan identity', () => {
       const child = { session: { kind: 'subagent' as const, parentSessionId: target.session.sessionId, childSessionId: 'child / 中文' as SessionId, mode }, callId: plan.callId }
       expect(parsePlanAddress(planAddress(child))).toEqual(child)
     }
-    for (const address of ['file:///plan.md', 'dsh-resource://plan/s/c/extra', 'dsh-resource://plan/s/%XX', 'dsh-resource://plan/s/c?text=x',
-      'dsh-resource://plan//c', 'dsh-resource://plan/subagent/p/c/invalid/call', 'dsh-resource://plan/subagent/p/c/one-shot']) {
+    for (const address of ['file:///plan.md', 'orsus-resource://plan/s/c/extra', 'orsus-resource://plan/s/%XX', 'orsus-resource://plan/s/c?text=x',
+      'orsus-resource://plan//c', 'orsus-resource://plan/subagent/p/c/invalid/call', 'orsus-resource://plan/subagent/p/c/one-shot']) {
       expect(parsePlanAddress(address)).toBeUndefined()
     }
   })
@@ -301,7 +301,7 @@ describe('plan entry points and document', () => {
     view.rerender(<PlanPreview {...{ ...props,
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address } } }),
     } as unknown as Parameters<typeof PlanPreview>[0]} />)
-    expect(screen.getByRole('status').textContent).toBe(en['preview.expired'])
+    expect(screen.getByRole('status').textContent).toBe(`${en['preview.expiredTitle']}${en['preview.expired']}`)
     view.rerender(<PlanTitle {...{ ...props,
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address } } }),
     } as unknown as Parameters<typeof PlanTitle>[0]} />)
@@ -309,7 +309,7 @@ describe('plan entry points and document', () => {
     view.rerender(<PlanPreview {...{ ...props,
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address, params: { line: 2 } } } }),
     } as unknown as Parameters<typeof PlanPreview>[0]} />)
-    expect(screen.getByRole('status').textContent).toBe(en['preview.expired'])
+    expect(screen.getByRole('status').textContent).toBe(`${en['preview.expiredTitle']}${en['preview.expired']}`)
   })
   it('shows restored Markdown and its heading as the tab title', () => {
     const props = {
@@ -333,9 +333,9 @@ describe('plan entry points and document', () => {
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address: planAddress(target) } } }),
     }
     const view = render(<PlanPreview {...{ ...props, useResource: () => ({ status: 'loading' }) } as unknown as Parameters<typeof PlanPreview>[0]} />)
-    expect(screen.getByRole('status').textContent).toBe(dictionary['preview.loading'])
+    expect(screen.getByRole('status', { name: dictionary['preview.loading'] })).toBeTruthy()
     view.rerender(<PlanPreview {...{ ...props, useResource: () => ({ status: 'none' }) } as unknown as Parameters<typeof PlanPreview>[0]} />)
-    expect(screen.getByRole('status').textContent).toBe(dictionary['preview.unavailable'])
+    expect(screen.getByRole('status').textContent).toBe(`${dictionary['preview.unavailable']}${dictionary['preview.emptyBody']}`)
     for (const [code, message] of [
       ['plan/invalid-address', dictionary['preview.invalidAddress']],
       ['plan/unavailable', dictionary['preview.historyUnavailable']],

@@ -1,6 +1,6 @@
 /** Public plugin management records shared with clients. */
 import type { Branded } from '@moonweaveai/orsus-brand'
-import type { DshPermissionsManifest, PermissionsDiff, PluginLocalizedMeta } from '@moonweaveai/orsus-package-manifest'
+import type { OrsusPermissionsManifest, PermissionsDiff, PluginLocalizedMeta } from '@moonweaveai/orsus-package-manifest'
 import type { PluginInventoryEntry } from '@moonweaveai/orsus-host-plugin-inventory/types'
 export type { PluginEntryId } from '@moonweaveai/orsus-host-plugin-inventory/types'
 import type { PluginEntryId } from '@moonweaveai/orsus-host-plugin-inventory/types'
@@ -8,12 +8,12 @@ import type { PluginEntryId } from '@moonweaveai/orsus-host-plugin-inventory/typ
 /** Reasons a profile control cannot modify its target. */
 export type ReadOnlyReason = 'management-required' | 'unaddressable'
 
-/** A package whose declared DSH requirements reject the running DSH version, without an exemption for the exact pair. */
+/** A package whose declared Orsus requirements reject the running Orsus version, without an exemption for the exact pair. */
 export interface IncompatiblePlugin {
   name: string
   version: string
   runtimeVersion: string
-  /** Only the requirements the running version does not satisfy, keyed `engines.dsh` or by DSH peer package name. */
+  /** Only the requirements the running version does not satisfy, keyed `engines.orsus` or by Orsus peer package name. */
   requirements: Record<string, string>
 }
 
@@ -21,13 +21,13 @@ export interface IncompatiblePlugin {
 export interface ManagementError {
   code: ReadOnlyReason | 'unknown-plugin' | 'invalid-spec' | 'already-installed' | 'ambiguous-install' | 'not-bundle' | 'not-removable' | 'stop-profile' | 'bundle-in-use' | 'stale-approval' | 'incompatible-version' | 'invalid-signature' | 'content-mismatch' | 'operation-error'
   diagnostic?: string
-  /** Present with `incompatible-version`: the packages the running DSH version rejects. */
+  /** Present with `incompatible-version`: the packages the running Orsus version rejects. */
   incompatible?: IncompatiblePlugin[]
 }
 
 /**
  * Why a change waits for the next start: `no-hmr` profiles apply changes only at startup; `package-moved` changes map an
- * installed package to another directory without removing it first, or change or locally override a package the DSH
+ * installed package to another directory without removing it first, or change or locally override a package the Orsus
  * installation provides; `host-module` changes reach
  * modules the running process itself imports; `unmanaged-plugin` changes reach a plugin running outside a Loader entry;
  * `module-comparison` means loaded modules could not be compared with disk.
@@ -96,7 +96,7 @@ export interface BundleInfo {
    */
   profileOverrides: string[]
   /** Declared permissions of the installed version, when it declares valid ones. */
-  permissions?: DshPermissionsManifest
+  permissions?: OrsusPermissionsManifest
 }
 
 /** One tool a plugin registers, as the tool registry lists it. */
@@ -114,8 +114,8 @@ export type PluginUpdateReview =
   | {
     readonly status: 'reviewed'
     readonly name: string
-    readonly installed: { readonly version?: string; readonly permissions?: DshPermissionsManifest }
-    readonly target: { readonly version?: string; readonly permissions?: DshPermissionsManifest }
+    readonly installed: { readonly version?: string; readonly permissions?: OrsusPermissionsManifest }
+    readonly target: { readonly version?: string; readonly permissions?: OrsusPermissionsManifest }
     readonly diff: PermissionsDiff
     /** A permission declaration of either version that could not be read, which counts as no declaration. */
     readonly problems: readonly string[]
@@ -161,7 +161,7 @@ export interface PackageResult {
   kind?: PluginInstallFailureKind
   /** The manager terminated the run after it printed nothing for its silence bound; `exitCode` still reports how it ended. */
   timedOut?: boolean
-  /** Present when a compatibility check refused the run: the packages the running DSH version rejects. */
+  /** Present when a compatibility check refused the run: the packages the running Orsus version rejects. */
   incompatible?: IncompatiblePlugin[]
 }
 
@@ -258,9 +258,9 @@ export type PluginSpecInspection =
     readonly description?: string
     /** Whether the package declares a bundle patch; null when the spec's form does not say. */
     readonly bundle: boolean | null
-    /** Valid `dsh.permissions` of the package; absent when it declares none or an unreadable declaration. */
-    readonly permissions?: DshPermissionsManifest
-    /** Why a declared `dsh.permissions` could not be read. */
+    /** Valid `orsus.permissions` of the package; absent when it declares none or an unreadable declaration. */
+    readonly permissions?: OrsusPermissionsManifest
+    /** Why a declared `orsus.permissions` could not be read. */
     readonly permissionsProblem?: string
     /** The registry that answered for a name, and for the other forms the one an install of the spec asks first. */
     readonly registry: Registry

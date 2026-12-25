@@ -150,3 +150,27 @@ describe('trace miner and eval case extractor', () => {
     expect(await rejectedCode(mineIncidents({ traces: [] }, runtime({ signal: controller.signal })))).toBe('HARNESS_LEARNING_ABORTED')
   })
 })
+
+describe('the order of mined incidents and eval cases', () => {
+  it('is fixed when incidents share a Session and have no event position', async () => {
+    const request = {
+      negativeFeedback: ['notif-b', 'notif-a'].map(id => sampleNegativeFeedback({
+        notificationId: NotificationId(id), sessionId: 'sess-shared', verdict: 'dismiss',
+      })),
+      watchdogIncidents: [
+        sampleWatchdogIncident({ id: WatchdogIncidentId('wd-shared'), target: 'sess-shared' }),
+        sampleWatchdogIncident({ id: WatchdogIncidentId('wd-first'), target: 'sess-earlier' }),
+      ],
+    }
+    const incidents = await mineIncidents(request, runtime())
+    expect(incidents.map(incident => [incident.sourceRef.sessionId, incident.category])).toEqual([
+      ['sess-earlier', 'watchdog-incident'],
+      ['sess-shared', 'negative-feedback'],
+      ['sess-shared', 'negative-feedback'],
+      ['sess-shared', 'watchdog-incident'],
+    ])
+    expect(await mineIncidents({ ...request, negativeFeedback: request.negativeFeedback.toReversed() }, runtime())).toEqual(incidents)
+    const cases = extractEvalCasesFromIncidents(incidents, {}, 10)
+    expect(extractEvalCasesFromIncidents(incidents.toReversed(), {}, 10)).toEqual(cases)
+  })
+})

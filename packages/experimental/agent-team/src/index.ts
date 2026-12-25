@@ -413,13 +413,7 @@ export class TeamService extends Service {
           ...(slug.length > 0 ? { name: slug } : {}),
         })
         if (matchedOrg === undefined || collided) throw error
-        const content = [
-          { type: 'text' as const, text: `Team message from ${membership.name}:` },
-          ...structuredClone(request.content),
-        ]
-        if (Buffer.byteLength(JSON.stringify(content), 'utf8') > this.config.maxMessageBytes) {
-          throw new TeamError(`team message exceeds ${this.config.maxMessageBytes} bytes`, 'TEAM_MESSAGE_TOO_LARGE')
-        }
+        const content = this.teamMessageContent(membership.name, request.content)
         const spawned = await this.roster.spawn(caller, {
           name: matchedOrg.slug || residentSlug(matchedOrg.displayName) || 'teammate',
           displayName: matchedOrg.displayName,
@@ -437,13 +431,7 @@ export class TeamService extends Service {
       target = outcome.target
     }
     if (target.id === caller.id) throw new TeamError('a Team member cannot message itself', 'TEAM_SELF_MESSAGE')
-    const content = [
-      { type: 'text' as const, text: `Team message from ${membership.name}:` },
-      ...structuredClone(request.content),
-    ]
-    if (Buffer.byteLength(JSON.stringify(content), 'utf8') > this.config.maxMessageBytes) {
-      throw new TeamError(`team message exceeds ${this.config.maxMessageBytes} bytes`, 'TEAM_MESSAGE_TOO_LARGE')
-    }
+    const content = this.teamMessageContent(membership.name, request.content)
     const source = { kind: 'agent-message' as const, form: 'relay' as const, senderSessionId: caller.id }
     let messageId
     if (target.id === root.id) {
@@ -455,6 +443,17 @@ export class TeamService extends Service {
     }
     this.activity.notify(membership.id)
     return { messageId }
+  }
+
+  private teamMessageContent<Block>(sender: string, body: readonly Block[]) {
+    const content = [
+      { type: 'text' as const, text: `Team message from ${sender}:` },
+      ...structuredClone(body),
+    ]
+    if (Buffer.byteLength(JSON.stringify(content), 'utf8') > this.config.maxMessageBytes) {
+      throw new TeamError(`team message exceeds ${this.config.maxMessageBytes} bytes`, 'TEAM_MESSAGE_TOO_LARGE')
+    }
+    return content
   }
 
   /** Queue one contained provisioning reconciliation after publication has unwound. */

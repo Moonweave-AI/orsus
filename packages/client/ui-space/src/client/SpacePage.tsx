@@ -3,7 +3,7 @@ import { appLocale } from './format-locale.ts'
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
 import { CopyContentReference, SpaceContentReference } from './SpaceContentReference.tsx'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
-import { directoryAssignee, directoryRunRefusal, recordAssignees } from './assignees.ts'
+import { commentAgentAuthors, directoryAssignee, directoryRunRefusal, recordAssignees } from './assignees.ts'
 import { SpacePageActivity } from './SpaceTeamActivity.tsx'
 import { contentReferenceAccessKey } from './reference-access.ts'
 import type { ResolveLinkedContent } from './SpaceLinkedContent.tsx'
@@ -14,11 +14,12 @@ import { SpaceAiReview } from './SpaceNativeWork.tsx'
 /** The workspace page: a page tree and the open page, board, or table. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CompositionEvent, type FocusEvent, type ReactNode } from 'react'
-import {
+import { EmptyState, ErrorState, IconButton, PropertyPill,
   Button,
   FileTypeIcon,
   IconFolderOpenOutlineRegular,
   Input,
+  ProgressTrack,
   Switch,
   StateDot,
   IconBrowseOutlineRegular,
@@ -26,7 +27,6 @@ import {
   Menu,
   Modal,
   Sheet,
-  Tooltip,
   Toast,
   IconEllipsisOutlineRegular,
   IconDeliverDocRegular,
@@ -41,7 +41,7 @@ import {
   IconRefreshOutlineRegular,
   IconChevronDownOutlineRegular,
   IconCheckOutlineRegular,
-  IconPlusOutlineRegular,
+  IconPlusOutlineRegular, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
@@ -80,6 +80,7 @@ import landingCss from './SpaceLanding.module.css'
 import { SpacePublicLink } from './SpacePublicLink.tsx'
 import managementCss from './SpaceManagementFlows.module.css'
 import { SpaceMembers } from './SpaceMembers.tsx'
+import { resolveSpaceViewer } from './member-directory.ts'
 import { AccessRequests, BlockAuthors, RequestAccess, TemplateLibrary } from './SpaceDocsAccess.tsx'
 import { SpaceSettings } from './SpaceSettings.tsx'
 import { SpaceTrash } from './SpaceTrash.tsx'
@@ -111,6 +112,7 @@ export function SpacePage({
   t,
   openSession,
   openFiles,
+  openDocument,
   publicLinks,
   openPage: activatePage,
   peekCard,
@@ -307,8 +309,7 @@ export function SpacePage({
   const sourceRunner = (source: NonNullable<typeof page>, text: string) => (): void => {
     store.requestRevision(source.id, { text: source.title, start: 0, end: text.split('\n').length, unit: 'line', allowWrite: false })
   }
-  const viewerRole = screen.actorId === null ? 'owner' : snapshot?.members
-    .find(member => member.principalId === screen.actorId && member.status === 'active')?.role
+  const { id: viewerId, role: viewerRole } = resolveSpaceViewer(screen)
   const canManageSpace = viewerRole === 'owner' || viewerRole === 'admin'
   const workspaceNoticeId = useRef(0)
   const [workspaceNotice, setWorkspaceNotice] = useState<{ id: number; message: string; undo?: () => Promise<boolean> }>()
@@ -397,12 +398,10 @@ export function SpacePage({
   if (!creatingInitialSpace && screen.status === 'loading' && screen.spaces.length === 0) {
     return <><div className={css.loading} aria-busy="true" />{notice}</>
   }
-  if (!creatingInitialSpace && screen.spaces.length === 0 && screen.error !== null) return <section className={css.welcome}>
-    <div><p role="alert">{screen.error}</p><Button onClick={() => { void store.refresh() }}>
-      <IconRefreshOutlineRegular size={16} />{t('editor.retry')}
-    </Button></div>
+  if (!creatingInitialSpace && screen.spaces.length === 0 && screen.error !== null) return <>
+    <ErrorState title={t('space.loadFailed')} desc={screen.error} retryLabel={t('editor.retry')} onRetry={() => { void store.refresh() }} />
     {notice}
-  </section>
+  </>
   if (screen.spaces.length === 0 || creatingInitialSpace) {
     return <section className={css.welcome}>
       <SpaceCreationWizard t={t} createSpace={(name) => {
@@ -429,7 +428,7 @@ export function SpacePage({
                   void beginComment('page', 'page')
                 }}
               >
-                <IconNewChatOutlineRegular size={15} />
+                <IconNewChatOutlineRegular size={16} />
                 {t('comment.action')}
                 {comments.length === 0 ? '' : ` ${comments.length}`}
               </Button>
@@ -441,7 +440,7 @@ export function SpacePage({
                   setPanel('share')
                 }}
               >
-                <IconShareOutlineRegular size={15} />
+                <IconShareOutlineRegular size={16} />
                 {t('page.share')}
               </Button>
               <Menu compact dense listClassName={css.contextMenu}
@@ -452,18 +451,7 @@ export function SpacePage({
                   setMenuOpen(false)
                 }}
                 anchor={
-                  <Tooltip label={t('page.menu')}>
-                    <button
-                      type="button"
-                      className={css.iconButton}
-                      aria-label={t('page.menu')}
-                      onClick={() => {
-                        setMenuOpen(value => !value)
-                      }}
-                    >
-                      <IconEllipsisOutlineRegular size={18} />
-                    </button>
-                  </Tooltip>
+                  <IconButton icon={IconEllipsisOutlineRegular} label={t('page.menu')} onClick={() => { setMenuOpen(value => !value) }} />
                 }
                 items={[
                   { id: 'favorite', label: page.favorite ? t('unfavorite') : t('favorite') },
@@ -513,7 +501,8 @@ export function SpacePage({
         <div className={css.viewport} data-comments={panel === 'comments' && readingPage}>
           {destination === 'reference' && screen.contentReference != null ? <SpaceContentReference key={screen.contentReference.url} resolved={screen.contentReference} t={t} onOpen={openContentReference} /> : null}
           {destination === 'home' || readingPage && page === undefined
-            ? <SpaceLanding key={screen.spaceId} snapshot={snapshot} t={t} onOpen={openPage} onNavigate={navigate}
+            ? <SpaceLanding key={screen.spaceId} snapshot={snapshot} t={t} onNavigate={navigate}
+              onOpen={(id) => { if (openDocument?.(id) !== true) openPage(id) }}
               onBrowseFiles={openFiles} onCreate={createLandingItem} onCreateDatabase={store.createDatabaseDraft} /> : null}
           {destination === 'tasks' && <section className={css.homeSheet}>
             <HomeTasks key={screen.spaceId} screen={screen} actions={store} t={t} onOpen={openPage} onOpenSession={openSession}
@@ -539,25 +528,21 @@ export function SpacePage({
           ) : null}
           {destination === 'templates' ? (
             <section className={css.homeSheet}>
-              {docs === undefined || screen.spaceId === null ? null
-                : <TemplateLibrary port={docs} spaceId={screen.spaceId} actorId={screen.actorId ?? 'owner'} onOpen={openPage} t={t} />}
-              <SectionList
-                label={t('shell.templates')}
+              <Templates docs={docs} spaceId={screen.spaceId} actorId={viewerId ?? 'owner'} t={t} onOpen={openPage}
                 items={activePages.filter(
                   item => item.tags.includes('template') || item.organizationRole === 'collection',
-                )}
-                onOpen={openPage}
-              />
+                )} />
             </section>
           ) : null}
           {destination === 'all' && <SpaceList spaces={screen.spaces} currentId={screen.spaceId} actions={store} t={t}
-            canRestore={canManageSpace} onCreate={() => { navigate('create') }} onOpen={(id) => { void store.selectSpace(id).then(() => { store.show('home') }) }}
+            canRestore={canManageSpace} onLifecycleStart={() => { setWorkspaceNotice(undefined) }} onCreate={() => { navigate('create') }} onOpen={(id) => { void store.selectSpace(id).then(() => { store.show('home') }) }}
             onSettings={(id) => { void store.selectSpace(id).then(() => { navigate('settings') }) }} />}
           {settingsOpen && <section className={landingCss.content}>
             <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} />
             <SpaceSettings key={`${screen.spaceId}:${destination}`} initialTab={destination === 'settings-folders' ? 'folders' : 'general'}
               folderCount={activeMounts.length} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
               onOpenMembers={() => { navigate('members') }} onBrowseFiles={() => { openFiles?.() }}
+              onLifecycleStart={() => { setWorkspaceNotice(undefined) }}
               onExit={(undo, message) => {
                 setWorkspaceNotice({ id: ++workspaceNoticeId.current, message, undo })
                 store.show('all')
@@ -565,13 +550,13 @@ export function SpacePage({
                 mounts={activeMounts} />} />
           </section>}
           {destination === 'members' && docs !== undefined && canManageSpace && screen.spaceId !== null
-            && <AccessRequests port={docs} spaceId={screen.spaceId} actorId={screen.actorId ?? 'owner'} t={t}
+            && <AccessRequests port={docs} spaceId={screen.spaceId} actorId={viewerId ?? 'owner'} t={t}
               nameOf={id => snapshot?.principals.find(person => person.id === id)?.displayName ?? id} />}
           {(destination === 'members' || destination === 'members-invite') && <SpaceMembers key={`${screen.spaceId}:${destination}`}
             onBack={() => { navigate('home') }} initialInvite={destination === 'members-invite'} store={store} t={t} name={screen.memberName} error={screen.error}
             spaceId={screen.spaceId} startSso={startSso} useResource={useResource} saveDescription={saveMemberDescription}
             spaceTitle={screen.spaces.find(space => space.id === screen.spaceId)?.title ?? t('space.label')}
-            viewerRole={viewerRole} viewerId={screen.actorId} credentialIds={(snapshot?.credentials ?? []).map(item => item.principalId)}
+            viewerRole={viewerRole} viewerId={viewerId} credentialIds={(snapshot?.credentials ?? []).map(item => item.principalId)}
             members={(snapshot?.members ?? []).map((member) => {
               const credential = snapshot?.credentials.find(item => item.principalId === member.principalId)
               const principal = snapshot?.principals.find(person => person.id === member.principalId)
@@ -619,13 +604,13 @@ export function SpacePage({
                       >
                         {page.icon !== null ? <SpaceIconValue value={page.icon} size={32} /> :
                           (page.kind === 'task' ? (
-                            <IconChecklistOutlineRegular size={24} />
+                            <IconChecklistOutlineRegular size={20} />
                           ) : isDatabase ? (
-                            <IconDatabaseOutlineRegular size={24} />
+                            <IconDatabaseOutlineRegular size={20} />
                           ) : page.kind === 'organization' ? (
-                            <IconFolderOpenOutlineRegular size={24} />
+                            <IconFolderOpenOutlineRegular size={20} />
                           ) : (
-                            <IconDeliverDocRegular size={24} />
+                            <IconDeliverDocRegular size={20} />
                           ))}
                       </button>
                     ) : (
@@ -640,7 +625,7 @@ export function SpacePage({
                       && parentablePageIds.includes(page.id))) ? <Button size="sm" variant="ghost" onClick={() => {
                         setAppearancePart('cover')
                         setPanel('appearance')
-                      }}><IconBrowseOutlineRegular size={15} />{t('page.cover')}</Button> : null}
+                      }}><IconBrowseOutlineRegular size={16} />{t('page.cover')}</Button> : null}
                   </div>}
                 >
                   {agent === undefined ? <PageAppearance
@@ -664,7 +649,7 @@ export function SpacePage({
                 {isDatabase && <div className={css.databaseCommands}>
                   <Button variant="ghost" size="sm" icon={<IconSettingsOutlineRegular size={16} />}
                     onClick={() => { setPanel('database') }}>{t('space.propertyCount', { count: databaseProperties.length })}</Button>
-                  <Button size="sm" variant="accent" icon={<IconPlusOutlineRegular size={16} />}
+                  <Button size="sm" variant="primary" icon={<IconPlusOutlineRegular size={16} />}
                     onClick={() => { void store.addRow(t('database.untitled')) }}>{t('database.row')}</Button>
                 </div>}
               </div>
@@ -682,8 +667,8 @@ export function SpacePage({
                         aria-selected={agentTab === tab}
                         onClick={() => { setAgentTab(tab) }}
                       >
-                        {tab === 'chat' ? <IconNewChatOutlineRegular size={15} /> : tab === 'activity'
-                          ? <IconClockOutlineRegular size={15} /> : <IconSettingsOutlineRegular size={15} />}
+                        {tab === 'chat' ? <IconNewChatOutlineRegular size={16} /> : tab === 'activity'
+                          ? <IconClockOutlineRegular size={16} /> : <IconSettingsOutlineRegular size={16} />}
                         {agentTabLabel(tab, t)}
                       </Button>
                     ))}
@@ -788,7 +773,9 @@ export function SpacePage({
                             : { kind: next.actors.kind },
                         } }),
                       } : undefined,
-                    }, { fallback: <p className={css.viewNotice} role="status">{t('view.unavailable')}</p> })
+                    }, { fallback: <div role="status">
+                      <EmptyState compact illustration="missing" title={t('view.unavailableTitle')} body={t('view.unavailable')} />
+                    </div> })
                   }}
                   selectedViewId={screen.selectedViewId}
                   t={t}
@@ -860,7 +847,7 @@ export function SpacePage({
                       }}
                     />
                   ) : null}
-                  {screen.body?.kind === 'text' || (screen.body === null && page.kind === 'organization' && !isDatabase) ? (
+                  {screen.body?.kind === 'text' || (screen.body === null && screen.status === 'ready' && screen.error === null && page.kind === 'organization' && !isDatabase) ? (
                     screen.body?.kind === 'text' && screen.body.mediaType === 'text/markdown' && (page.bodyKind === 'file' || page.bodyKind === 'mount-file') ? (
                       <MarkdownFile reference={pageSourceReference} loadContentReferences={loadContentReferences} onOpenReference={openContentReference} key={`markdown-file:${page.id}`} pageId={page.id} revisionId={page.headRevisionId} title={page.title}
                         onRewrite={(selection) => { store.requestRevision(page.id, { ...selection, unit: 'char' }) }}
@@ -1006,6 +993,7 @@ export function SpacePage({
               return { id: person.id, name: person.displayName, avatar: agent?.avatar,
                 src: agent?.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined }
             })}
+            agentAuthors={commentAgentAuthors(snapshot, screen.avatars)}
             actorId={commentActor}
             canComment={snapshot.commentablePageIds.includes(page.id)}
             canModerate={snapshot.members.some(member => member.principalId === commentActor
@@ -1082,7 +1070,7 @@ export function SpacePage({
               }}
               required
             />
-            <Button type="submit">{t('create.action')}</Button>
+            <Button size="sm" variant="secondary" type="submit">{t('create.action')}</Button>
           </form>
         ) : null}
         {destination === 'help' ? <p>{t('help')}</p> : null}
@@ -1109,7 +1097,7 @@ export function SpacePage({
                 setViewName(event.target.value)
               }}
             />
-            <Button
+            <Button size="sm" variant="secondary"
               disabled={viewName.trim() === ''}
               onClick={() => {
                 store.selectDatabaseView(null)
@@ -1197,13 +1185,13 @@ export function SpacePage({
           {panel === 'permissions' ? (
             <div className={css.settingsFields}>
               {' '}
-              <ManagementField label={t('shell.audience')} icon={<IconShareOutlineRegular size={15} />}>
+              <ManagementField label={t('shell.audience')} icon={<IconShareOutlineRegular size={16} />}>
                 <SpaceValuePicker label={t('shell.audience')} locked={false} t={t}
                   value={audience}
                   options={(['space', 'private', 'team'] as const).map(id => ({ id, label: t(`audience.${id}`), icon: <IconShareOutlineRegular /> }))}
                   onSelect={(next) => { void store.setAudience(next) }} />
               </ManagementField>
-              <ManagementField label={t('acl')} icon={<IconShareOutlineRegular size={15} />}>
+              <ManagementField label={t('acl')} icon={<IconShareOutlineRegular size={16} />}>
                 <SpaceValuePicker label={t('acl')} value={page.aclMode} locked={false} t={t}
                   options={(['inherit', 'restrict'] as const).map(id => ({ id, label: t(`acl.${id}`), icon: <IconShareOutlineRegular /> }))}
                   onSelect={(next) => { void store.setAcl(next) }} />
@@ -1265,7 +1253,7 @@ export function SpacePage({
                 }}
               />
               <Button size="sm" variant="ghost" onClick={() => { pageUpload.current?.click() }}>
-                <IconFolderOpenOutlineRegular size={15} />{t('page.upload')}
+                <IconFolderOpenOutlineRegular size={16} />{t('page.upload')}
               </Button>
               <Button
                 size="sm"
@@ -1468,7 +1456,7 @@ export function AgentModelPicker({ models, error, loading, value, t, onChange, o
   return <div className={css.agentModel}>
     <Menu portal compact dense listClassName={css.contextMenu} open={open} onClose={() => { setOpen(false) }}
       anchor={<Button size="sm" variant="ghost" className={css.settingPicker} aria-label={t('agent.model')} onClick={() => { setQuery(''); setOpen(true) }}>
-        <IconAgentPresetOutlineRegular size={15} />{entries.find(model => model.id === value)?.name ?? unavailableLabel ?? (value || t('agent.chooseModel'))}
+        <IconAgentPresetOutlineRegular size={16} />{entries.find(model => model.id === value)?.name ?? unavailableLabel ?? (value || t('agent.chooseModel'))}
         <IconChevronDownOutlineRegular size={14} />
       </Button>}>
       <div className={css.agentPicker} aria-busy={loading}>
@@ -1576,7 +1564,7 @@ function FileBody(props: FileBodyProps) {
       <div className={css.fileToolbar}>
         <span><FileTypeIcon path={props.title} size={20} />{props.title}</span>
         <a href={`data:${props.mediaType};base64,${props.data}`} download={props.title}>
-          <IconDeliverDocRegular size={15} />{props.downloadLabel}
+          <IconDeliverDocRegular size={16} />{props.downloadLabel}
         </a>
       </div>
       <FilePreviewBody
@@ -1650,7 +1638,7 @@ function FilePreviewBody({ title, mediaType, data, t, onSelect, renderFactorySlo
     return (
       <div className={css.imagePreview}>
         <Button size="sm" variant="ghost" onClick={() => { setExpanded(true) }}>
-          <IconBrowseOutlineRegular size={15} />{t('editor.imageExpand')}
+          <IconBrowseOutlineRegular size={16} />{t('editor.imageExpand')}
         </Button>
         <RectSelect
           label={t('file.rect')}
@@ -1708,10 +1696,7 @@ function FilePreviewBody({ title, mediaType, data, t, onSelect, renderFactorySlo
     return <iframe className={css.preview} sandbox="" title={title} srcDoc={decodeBase64(data)} />
   if (mediaType === 'text/csv' || mediaType.includes('csv')) return <CsvTable text={decodeBase64(data)} t={t} />
   return (
-    <div>
-      <p>{t('file.size', { bytes })}</p>
-      <p className={css.note}>{t('file.empty')}</p>
-    </div>
+    <EmptyState compact illustration="docs" title={t('file.empty')} body={t('file.size', { bytes })} />
   )
 }
 
@@ -1791,7 +1776,7 @@ function MarkdownFile(props: SpaceSourceEditorProps & { readonly onOpenReference
   }}>
     {referenceError === null ? null : <p role="alert">{referenceError}</p>}
     <Button size="sm" variant="ghost" onClick={() => { setSource(value => !value) }}>
-      <IconDeliverDocRegular size={15} />{props.t(source ? 'file.preview' : 'file.source')}
+      <IconDeliverDocRegular size={16} />{props.t(source ? 'file.preview' : 'file.source')}
     </Button>
     {source ? null : <MarkdownText text={props.draft?.text ?? props.text} labels={{
       code: { copyLabel: props.t('markdown.copy'), copiedLabel: props.t('markdown.copied') },
@@ -1830,7 +1815,7 @@ function PageAppearance({ page, part, t, store }: {
           event.target.value = ''
         }} />
       <Button size="sm" variant="ghost" onClick={() => { upload.current?.click() }}>
-        <IconFolderOpenOutlineRegular size={15} />{t('cover.upload')}
+        <IconFolderOpenOutlineRegular size={16} />{t('cover.upload')}
       </Button>
       {page.cover === null ? null : <Button size="sm" variant="ghost" onClick={() => {
         void store.appearance({ cover: null })
@@ -1967,16 +1952,16 @@ function Inbox({
     <>
       <div className={css.viewTabs}>
         {(['all', 'mention', 'comment', 'assignment', 'update'] as const).map(item => (
-          <button
+          <Button
             key={item}
-            type="button"
+            size="sm"
             aria-pressed={kind === item}
             onClick={() => {
               setKind(item)
             }}
           >
             {t(`inbox.${item}`)}
-          </button>
+          </Button>
         ))}
       </div>
       <div className={css.actions}>
@@ -1999,9 +1984,10 @@ function Inbox({
           {t('shell.archiveInbox')}
         </Button>
       </div>
-      {visible.length === 0 ? (
-        <p className={css.note}>{t('inbox.empty')}</p>
-      ) : (
+      {visible.length === 0 ? kind !== 'all' && notices.some(notice => notice.archivedAt === null) ? (
+        <EmptyState illustration="search-none" title={t('inbox.emptyKind')} body={t('inbox.emptyKindBody')}
+          action={<Button size="md" variant="secondary" onClick={() => { setKind('all') }}>{t('inbox.showAll')}</Button>} />
+      ) : <EmptyState illustration="inbox-zero" title={t('inbox.empty')} body={t('inbox.emptyBody')} /> : (
         visible.map(notice => (
           <button
             key={notice.id}
@@ -2066,19 +2052,19 @@ function ShareForm({
         )
       }}
     >
-      <ManagementField label={t('share.person')} icon={<IconAgentPresetOutlineRegular size={15} />}>
+      <ManagementField label={t('share.person')} icon={<IconAgentPresetOutlineRegular size={16} />}>
         <SpaceValuePicker label={t('share.person')} value={person} locked={false} t={t}
           options={[...new Map(people.map(item => [item.id, item])).values()].map(item => ({
             id: item.id, label: item.name, icon: <IconAgentPresetOutlineRegular />,
           }))} onSelect={setPerson} />
       </ManagementField>
-      <ManagementField label={t('share.level')} icon={<IconShareOutlineRegular size={15} />}>
+      <ManagementField label={t('share.level')} icon={<IconShareOutlineRegular size={16} />}>
         <SpaceValuePicker label={t('share.level')} value={level} locked={false} t={t}
           options={(['interact', 'edit', 'full'] as const).map(id => ({
             id, label: t(`share.${id}`), icon: <IconShareOutlineRegular />,
           }))} onSelect={setLevel} />
       </ManagementField>
-      <ManagementField label={t('share.pin')} icon={<IconClockOutlineRegular size={15} />}>
+      <ManagementField label={t('share.pin')} icon={<IconClockOutlineRegular size={16} />}>
         <SpaceValuePicker label={t('share.pin')} value={pin} locked={false} t={t}
           options={[{ id: '', label: t('share.pin'), icon: <IconClockOutlineRegular /> },
             ...revisions.filter(item => item.pageId === pageId).map(item => ({
@@ -2090,7 +2076,7 @@ function ShareForm({
         {revisionHistory?.nextBeforeSequence == null ? null : <Button size="sm" variant="ghost"
           disabled={revisionHistory.loading} onClick={onLoadRevisions}>{t('history.more')}</Button>}
       </ManagementField>
-      <ManagementField label={t('share.expiry')} icon={<IconClockOutlineRegular size={15} />}>
+      <ManagementField label={t('share.expiry')} icon={<IconClockOutlineRegular size={16} />}>
         <Input
           aria-label={t('share.expiry')}
           type="datetime-local"
@@ -2100,7 +2086,7 @@ function ShareForm({
           }}
         />
       </ManagementField>
-      <Button type="submit" size="sm">
+      <Button variant="secondary" type="submit" size="sm">
         {t('share.save')}
       </Button>
     </form>
@@ -2127,16 +2113,15 @@ export function PageSetPicker({ label, value, pages, t, kind = 'page', onChange 
     .map(id => ({ id, title: t('db.unavailableValue') }))]
   const matching = choices.filter(page => page.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <Menu portal compact dense listClassName={css.contextMenu} open={open} onClose={() => { setOpen(false) }}
-    anchor={<button type="button" className={css.pageSetAnchor} aria-label={label} aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => { setOpen(!open); setQuery('') }}>
-      {kind === 'page' ? <IconDeliverDocRegular size={15} /> : <IconAgentPresetOutlineRegular size={15} />}
-      <span className={css.pageSetTags}>
-        {value.length === 0 ? t('db.none') : value.map(id => <span className={css.pageSetTag} key={id}>
+    anchor={<PropertyPill variant={value.length === 0 ? 'add' : 'value'} label={label} placeholder={t('db.none')} aria-expanded={open}
+      icon={kind === 'page' ? <IconDeliverDocRegular size={16} /> : <IconAgentPresetOutlineRegular size={16} />}
+      {...{ 'aria-haspopup': 'dialog' }} onClick={() => { setOpen(!open); setQuery('') }}>
+      {value.length === 0 ? null : <span className={css.pageSetTags}>
+        {value.map(id => <span className={css.pageSetTag} key={id}>
           {pages.find(page => page.id === id)?.title ?? t('db.unavailableValue')}
         </span>)}
-      </span>
-      <IconChevronDownOutlineRegular size={14} />
-    </button>}
+      </span>}
+    </PropertyPill>}
   >
     <div className={css.pageSetMenu} role="dialog" aria-label={label}>
       <Input autoFocus value={query} aria-label={t('picker.search')} placeholder={t('picker.search')}
@@ -2146,7 +2131,7 @@ export function PageSetPicker({ label, value, pages, t, kind = 'page', onChange 
           <input type="checkbox" checked={value.includes(page.id)} onChange={(event) => {
             onChange(event.target.checked ? [...value, page.id] : value.filter(id => id !== page.id))
           }} />
-          {kind === 'page' ? <IconDeliverDocRegular size={15} /> : <IconAgentPresetOutlineRegular size={15} />}<span>{page.title}</span>
+          {kind === 'page' ? <IconDeliverDocRegular size={16} /> : <IconAgentPresetOutlineRegular size={16} />}<span>{page.title}</span>
         </label>)}
         {matching.length === 0 ? <p>{t('property.noOptions')}</p> : null}
       </div>
@@ -2189,39 +2174,56 @@ function WorkSetForm({
     onSave(next)
   }
   return <div className={css.managementFields}>
-    <ManagementField label={t('execution.root')} icon={<IconFolderOpenOutlineRegular size={15} />}>
+    <ManagementField label={t('execution.root')} icon={<IconFolderOpenOutlineRegular size={16} />}>
       <SpaceValuePicker t={t} label={t('execution.root')} value={draft.executionRootPageId ?? ''} locked={false}
         options={[{ id: '', label: t('execution.rootExplicit'), icon: null }, ...pages.filter(page => rootPageIds.includes(page.id))
-          .map(page => ({ id: page.id, label: spacePagePath(pages, page.id), icon: <IconFolderOpenOutlineRegular size={15} /> }))]}
+          .map(page => ({ id: page.id, label: spacePagePath(pages, page.id), icon: <IconFolderOpenOutlineRegular size={16} /> }))]}
         onSelect={(value) => { change({ executionRootPageId: value || null }) }} />
       <small>{t('execution.rootHint')}</small>
     </ManagementField>
     {(['readablePageIds', 'writablePageIds', 'searchRootIds'] as const).map((key) => {
       const label = t(key === 'readablePageIds' ? 'work.readable' : key === 'writablePageIds' ? 'work.writable' : 'work.roots')
-      return <ManagementField key={key} label={label} icon={<IconFolderOpenOutlineRegular size={15} />}>
+      return <ManagementField key={key} label={label} icon={<IconFolderOpenOutlineRegular size={16} />}>
         <PageSetPicker label={label} value={draft[key]} pages={pages} t={t} onChange={(ids) => { change({ [key]: ids }) }} />
       </ManagementField>
     })}
-    <ManagementField label={t('work.include')} icon={<IconFolderOpenOutlineRegular size={15} />}>
+    <ManagementField label={t('work.include')} icon={<IconFolderOpenOutlineRegular size={16} />}>
       <Switch className={css.settingSwitch} label={t('work.include')} checked={draft.includeChildren}
         onChange={(includeChildren) => { change({ includeChildren }) }} />
     </ManagementField>
-    <ManagementField label={t('work.follow')} icon={<IconShareOutlineRegular size={15} />}>
+    <ManagementField label={t('work.follow')} icon={<IconShareOutlineRegular size={16} />}>
       <Switch className={css.settingSwitch} label={t('work.follow')} checked={draft.followReferences}
         onChange={(followReferences) => { change({ followReferences }) }} />
     </ManagementField>
-    <ManagementField label={t('work.tokens')} icon={<IconSettingsOutlineRegular size={15} />}>
+    <ManagementField label={t('work.tokens')} icon={<IconSettingsOutlineRegular size={16} />}>
       <input className={css.agentInlineInput} aria-label={t('work.tokens')} type="number" min={1}
         value={draft.maxTokens ?? ''} onChange={(event) => {
           setDraft({ ...draft, maxTokens: event.target.value === '' ? null : Number(event.target.value) })
         }} onBlur={() => { onSave({ ...draft, toolPreset }) }} />
     </ManagementField>
-    <ManagementField label={t('work.instruction')} icon={<IconDeliverDocRegular size={15} />}>
+    <ManagementField label={t('work.instruction')} icon={<IconDeliverDocRegular size={16} />}>
       <textarea className={css.agentInlineInput} aria-label={t('work.instruction')} rows={2}
         value={draft.instruction ?? ''} onChange={(event) => { setDraft({ ...draft, instruction: event.target.value || null }) }}
         onBlur={() => { onSave({ ...draft, toolPreset }) }} />
     </ManagementField>
   </div>
+}
+
+function Templates({ docs, spaceId, actorId, items, t, onOpen }: {
+  readonly docs: SpaceInjected['docs']
+  readonly spaceId: string | null
+  readonly actorId: string
+  readonly items: readonly { id: string; title: string }[]
+  readonly t: SpaceTranslate
+  readonly onOpen: (id: string) => void
+}) {
+  const library = docs === undefined || spaceId === null ? null
+    : <TemplateLibrary port={docs} spaceId={spaceId} actorId={actorId} onOpen={onOpen} t={t} listedElsewhere={items.length > 0} />
+  if (items.length > 0) return <>{library}<SectionList label={t('shell.templates')} items={items} onOpen={onOpen} /></>
+  return library ?? <>
+    <SectionList label={t('shell.templates')} items={items} onOpen={onOpen} />
+    <EmptyState illustration="docs" title={t('docs.templates.none')} body={t('docs.templates.emptyBody')} />
+  </>
 }
 
 function SectionList({
@@ -2325,12 +2327,12 @@ function AgentNameField({ agent, actorId, drafts, editable, actions, t }: {
   }
   const commit = useAgentTextCommit((raw) => { if (!failed) save(raw) })
   return <>
-    <ManagementField label={t('agent.createName')} icon={<IconAgentPresetOutlineRegular size={15} />}>
+    <ManagementField label={t('agent.createName')} icon={<IconAgentPresetOutlineRegular size={16} />}>
       <input className={css.agentInlineInput} aria-label={t('agent.createName')} aria-invalid={failed} value={value}
         readOnly={!editable || pending} {...commit}
         onChange={(event) => { actions.editMemberDraft(key, { name: event.target.value }, baseline) }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur()
+          if (event.key === 'Enter' && !isComposingKey(event)) event.currentTarget.blur()
         }} />
     </ManagementField>
     {failed && <div className={css.managementActions} role="alert">
@@ -2405,6 +2407,9 @@ function AgentFields({
   const [childName, setChildName] = useState('')
   const latest = useRef(agent)
   useEffect(() => { latest.current = agent }, [agent])
+  // Untouched instructions follow the stored ones, so leaving the field never writes an old text back.
+  const instructionsEdited = useRef(false)
+  useEffect(() => { if (!instructionsEdited.current) setInstructions(agent.instructions) }, [agent.instructions])
   const save = (patch: Parameters<typeof onSave>[0]): void => {
     void onSave(patch).then((saved) => {
       if (saved) return
@@ -2421,31 +2426,36 @@ function AgentFields({
   return <div className={css.agentSettings}>
     <div className={css.managementFields}>
       {nameField}
-      <ManagementField label={t('agent.duty')} icon={<IconDeliverDocRegular size={15} />}>
+      <ManagementField label={t('agent.duty')} icon={<IconDeliverDocRegular size={16} />}>
         <input className={css.agentInlineInput} aria-label={t('agent.duty')} value={duty}
           onChange={(event) => { setDuty(event.target.value) }} {...dutyCommit} />
       </ManagementField>
-      <ManagementField label={t('agent.model')} icon={<IconAgentPresetOutlineRegular size={15} />}>
+      <ManagementField label={t('agent.model')} icon={<IconAgentPresetOutlineRegular size={16} />}>
         <AgentModelPicker models={models} error={modelError} loading={modelLoading} value={modelId} t={t}
           onChange={(next) => { setModelId(next); save({ modelId: next }) }} onRetry={onReloadModels} />
       </ManagementField>
-      <ManagementField label={t('agent.preset')} icon={<IconSettingsOutlineRegular size={15} />}>
+      <ManagementField label={t('agent.preset')} icon={<IconSettingsOutlineRegular size={16} />}>
         <AgentPresetPicker value={toolPreset} t={t} load={loadPermissionPresets}
           onChange={(next) => { setToolPreset(next); save({ toolPreset: next }) }} />
       </ManagementField>
-      <ManagementField label={t('agent.owner')} icon={<IconChecklistOutlineRegular size={15} />}>
+      <ManagementField label={t('agent.owner')} icon={<IconChecklistOutlineRegular size={16} />}>
         <Switch className={css.settingSwitch} checked={mayOwnTasks} label={t('agent.owner')} onChange={(next) => {
           setMayOwnTasks(next); save({ mayOwnTasks: next })
         }} />
       </ManagementField>
-      <ManagementField label={t('agent.share')} icon={<IconShareOutlineRegular size={15} />}>
+      <ManagementField label={t('agent.share')} icon={<IconShareOutlineRegular size={16} />}>
         <SpaceValuePicker label={t('agent.share')} value={shareLevel} locked={false} t={t}
           options={(['interact', 'edit', 'full'] as const).map(id => ({ id, label: t(`share.${id}`), icon: <IconShareOutlineRegular /> }))}
           onSelect={(id) => { setShareLevel(id); save({ shareLevel: id }) }} />
       </ManagementField>
-      <ManagementField label={t('agent.instructions')} icon={<IconDeliverDocRegular size={15} />}>
+      <ManagementField label={t('agent.instructions')} icon={<IconDeliverDocRegular size={16} />}>
         <textarea className={css.agentInlineInput} rows={3} aria-label={t('agent.instructions')} value={instructions}
-          onChange={(event) => { setInstructions(event.target.value) }} onBlur={() => { save({ instructions }) }} />
+          onChange={(event) => { instructionsEdited.current = true; setInstructions(event.target.value) }}
+          onBlur={() => {
+            if (!instructionsEdited.current) return
+            instructionsEdited.current = false
+            save({ instructions })
+          }} />
       </ManagementField>
     </div>
     <details className={css.settingsSection}>
@@ -2455,28 +2465,28 @@ function AgentFields({
     <details className={css.settingsSection}>
       <summary>{t('agent.collaboration')}</summary>
       <div className={css.managementFields}>
-        <ManagementField label={t('agent.childName')} icon={<IconAgentPresetOutlineRegular size={15} />}>
+        <ManagementField label={t('agent.childName')} icon={<IconAgentPresetOutlineRegular size={16} />}>
           <input className={css.agentInlineInput} aria-label={t('agent.childName')} value={childName}
             onChange={(event) => { setChildName(event.target.value) }} />
         </ManagementField>
         <div className={css.managementActions}>
           <Button size="sm" variant="ghost" disabled={childName.trim() === ''} onClick={() => { onSpawn(childName) }}>
-            <IconAgentPresetOutlineRegular size={15} />{t('agent.spawn')}
+            <IconAgentPresetOutlineRegular size={16} />{t('agent.spawn')}
           </Button>
         </div>
-        <ManagementField label={t('agent.recipient')} icon={<IconNewChatOutlineRegular size={15} />}>
+        <ManagementField label={t('agent.recipient')} icon={<IconNewChatOutlineRegular size={16} />}>
           <SpaceValuePicker label={t('agent.recipient')} value={recipient} locked={false} t={t}
             options={agents.filter(item => item.id !== agent.id).map(item => ({
               id: item.id, label: item.name, icon: <IconAgentPresetOutlineRegular />,
             }))} onSelect={setRecipient} />
         </ManagementField>
-        <ManagementField label={t('agent.send')} icon={<IconNewChatOutlineRegular size={15} />}>
+        <ManagementField label={t('agent.send')} icon={<IconNewChatOutlineRegular size={16} />}>
           <input className={css.agentInlineInput} aria-label={t('agent.send')} value={message}
             onChange={(event) => { setMessage(event.target.value) }} />
         </ManagementField>
         <div className={css.managementActions}>
           <Button size="sm" variant="ghost" disabled={recipient === '' || message.trim() === ''}
-            onClick={() => { onSend(recipient, message) }}><IconNewChatOutlineRegular size={15} />{t('agent.send')}</Button>
+            onClick={() => { onSend(recipient, message) }}><IconNewChatOutlineRegular size={16} />{t('agent.send')}</Button>
         </div>
       </div>
     </details>
@@ -2624,7 +2634,9 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
   }
   return <section className={css.managementSection}>
     <div className={css.memberList}>
-      {mounts.length === 0 && <p className={css.note}>{t('space.noFolders')}</p>}
+      {mounts.length === 0 && <EmptyState compact illustration="folder" title={t('space.noFolders')} body={t('mount.description')}
+        {...canManage ? { hint: t('space.noFoldersHint'), action: <Button size="md" variant="primary" icon={<IconFolderOpenOutlineRegular size={16} />} disabled={busy}
+          onClick={() => { void browse() }}>{t('mount.browse')}</Button> } : {}} />}
       {mounts.map(mount => <div key={mount.id} className={css.memberRow}>
         <IconFolderOpenOutlineRegular size={20} />
         <div className={css.memberName}><span>
@@ -2637,7 +2649,7 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
       </div>)}
     </div>
     {mounts.length > 0 && <Button size="sm" variant="ghost" disabled={!canManage || busy}
-      icon={<IconRefreshOutlineRegular size={15} />} onClick={() => {
+      icon={<IconRefreshOutlineRegular size={16} />} onClick={() => {
         setBusy(true)
         setSyncResult(undefined)
         void store.syncMountedFolders().then(setSyncResult, () => { setSyncResult(false) })
@@ -2645,8 +2657,8 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
       }}>{t('space.syncFolders')}</Button>}
     {syncResult !== undefined && <p className={css.note} role="status">{t(syncResult ? 'space.foldersSynced' : 'space.actionError')}</p>}
     <div className={landingCss.mountActions}>
-      <Button variant="primary" type="button" icon={<IconFolderOpenOutlineRegular size={15} />} disabled={!canManage || busy}
-        onClick={() => { void browse() }}>{t('mount.browse')}</Button>
+      {mounts.length === 0 && canManage ? null : <Button variant="primary" type="button" icon={<IconFolderOpenOutlineRegular size={16} />}
+        disabled={!canManage || busy} onClick={() => { void browse() }}>{t('mount.browse')}</Button>}
       {unlinked.length === 0 ? null : <div className={landingCss.mountExisting}>
         <SpaceValuePicker label={t('mount.existing')} value="" locked={busy || !canManage} t={t}
           options={unlinked.map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
@@ -2667,7 +2679,7 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
       }}>
         <label><span>{t('space.folderPath')}</span><Input value={path} onChange={(event) => { setPath(event.target.value) }}
           placeholder={t('space.folderExample')} disabled={!canManage || busy} /></label>
-        <Button variant="outline" type="submit" disabled={!canManage || busy || !path.trim()}>{t('mount.add')}</Button>
+        <Button size="sm" variant="secondary" type="submit" disabled={!canManage || busy || !path.trim()}>{t('mount.add')}</Button>
       </form>
     </details>
     {detach !== undefined && <Modal open onClose={() => { if (!busy) setDetachId(undefined) }}
@@ -2675,7 +2687,7 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
         ?? choices.find(item => item.id === detach.directoryWorkspaceId)?.title ?? detach.directoryWorkspaceId })}
       closeLabel={t('confirm.cancel')} description={t('space.detachBody')}
       footer={<><Button disabled={busy} onClick={() => { setDetachId(undefined) }}>{t('confirm.cancel')}</Button>
-        <Button disabled={busy} variant="outline" className={css.spaceDanger} onClick={() => {
+        <Button disabled={busy} variant="danger-solid" onClick={() => {
           setBusy(true)
           void store.unmount(detach.id).then(() => { setDetachId(undefined) }, () => {
             setError(t('space.actionError'))
@@ -2725,7 +2737,7 @@ export function TaskStatusField({ page, hasRun, actions, t }: {
     {blocked ? <p role="status" className={css.note}>{t('record.unsaved')}</p> : null}
     <Modal open={decision !== null} onClose={() => { setDecision(null) }} className={css.modal ?? ''}
       title={t(decision === 'done' ? 'run.accept' : 'task.cancelAction')} closeLabel={t('confirm.cancel')}
-      footer={<Button size="sm" disabled={busy || reason.trim() === ''} onClick={() => {
+      footer={<Button variant="primary" disabled={busy || reason.trim() === ''} onClick={() => {
         setBusy(true)
         const saved = decision === 'done' ? actions.accept(reason, page.id) : actions.cancel(reason, page.id)
         void saved.then((ok) => { if (ok) setDecision(null) }).finally(() => { setBusy(false) })
@@ -2788,7 +2800,7 @@ function TaskFields({
   const currencyNames = new Intl.DisplayNames(appLocale(), { type: 'currency' })
   return (
     <div className={css.managementFields}>
-      <ManagementField label={t('task.priority')} icon={<IconChecklistOutlineRegular size={15} />}>
+      <ManagementField label={t('task.priority')} icon={<IconChecklistOutlineRegular size={16} />}>
         <div className={css.weightControl}>
           <input className={css.agentInlineInput} aria-label={t('task.priority')} type="number" step={1}
             placeholder={t('db.none')} value={priorityEdit ?? priority ?? ''}
@@ -2809,7 +2821,7 @@ function TaskFields({
             onClick={() => { onSave({ priority: null }) }}>{t('db.none')}</Button>
         </div>
       </ManagementField>
-      <ManagementField label={t('task.currency')} icon={<IconChecklistOutlineRegular size={15} />}>
+      <ManagementField label={t('task.currency')} icon={<IconChecklistOutlineRegular size={16} />}>
         <SpaceValuePicker label={t('task.currency')} value={budget?.currency ?? ''} locked={false} t={t}
           options={[{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> },
             ...[...new Set([...currencies, ...(budget == null ? [] : [budget.currency])])]
@@ -2818,7 +2830,7 @@ function TaskFields({
                 icon: <IconChecklistOutlineRegular /> }))]}
           onSelect={(currency) => { onSave({ budget: currency === '' ? null : { currency, amount: budget?.amount ?? 0 } }) }} />
       </ManagementField>
-      <ManagementField label={t('task.amount')} icon={<IconChecklistOutlineRegular size={15} />}>
+      <ManagementField label={t('task.amount')} icon={<IconChecklistOutlineRegular size={16} />}>
         <input className={css.agentInlineInput} aria-label={t('task.amount')}
           type="number" min={0} step="any" disabled={budget == null} value={amountEdit ?? budget?.amount ?? ''}
           onFocus={() => {
@@ -2834,23 +2846,23 @@ function TaskFields({
             setAmountEdit(null)
           }} />
       </ManagementField>
-      <ManagementField label={t('task.collaborators')} icon={<IconAgentPresetOutlineRegular size={15} />}>
+      <ManagementField label={t('task.collaborators')} icon={<IconAgentPresetOutlineRegular size={16} />}>
         <PageSetPicker kind="person" label={t('task.collaborators')} value={draft?.collaboratorIds ?? meta?.collaboratorIds ?? []}
           pages={collaborators} t={t} onChange={(collaboratorIds) => { onSave({ collaboratorIds }) }} />
       </ManagementField>
-      <ManagementField label={t('task.output')} icon={<IconDeliverDocRegular size={15} />}>
+      <ManagementField label={t('task.output')} icon={<IconDeliverDocRegular size={16} />}>
         <SpaceValuePicker label={t('task.output')} value={meta?.outputPageId ?? ''} locked={false} t={t}
           options={[{ id: '', label: t('db.none'), icon: <IconDeliverDocRegular /> },
             ...pages.filter(page => page.id !== pageId).map(page => ({ id: page.id, label: page.title, icon: <IconDeliverDocRegular /> }))]}
           onSelect={(id) => { onSave({ outputPageId: id === '' ? null : id }) }} />
       </ManagementField>
-      {meta?.cancelReason ? <ManagementField label={t('task.cancel')} icon={<IconChecklistOutlineRegular size={15} />}>
+      {meta?.cancelReason ? <ManagementField label={t('task.cancel')} icon={<IconChecklistOutlineRegular size={16} />}>
         <span>{meta.cancelReason}</span>
       </ManagementField> : null}
-      {meta?.reopenReason ? <ManagementField label={t('task.reopen')} icon={<IconChecklistOutlineRegular size={15} />}>
+      {meta?.reopenReason ? <ManagementField label={t('task.reopen')} icon={<IconChecklistOutlineRegular size={16} />}>
         <span>{meta.reopenReason}</span>
       </ManagementField> : null}
-      {(meta?.failedChecks.length ?? 0) > 0 ? <ManagementField label={t('task.checks')} icon={<IconChecklistOutlineRegular size={15} />}>
+      {(meta?.failedChecks.length ?? 0) > 0 ? <ManagementField label={t('task.checks')} icon={<IconChecklistOutlineRegular size={16} />}>
         <ul>{meta?.failedChecks.map(check => <li key={`${check.code}:${check.message}`}>{check.message}</li>)}</ul>
       </ManagementField> : null}
     </div>
@@ -2873,12 +2885,12 @@ function TriggerForm({
   return (
     <section className={css.managementSection}>
       <div className={css.managementFields}>
-        <ManagementField label={t('db.columns')} icon={<IconDatabaseOutlineRegular size={15} />}>
+        <ManagementField label={t('db.columns')} icon={<IconDatabaseOutlineRegular size={16} />}>
           <SpaceValuePicker label={t('db.trigger')} value={propertyId} locked={false} t={t}
             options={properties.map(property => ({ id: property.id, label: property.name, icon: <IconDatabaseOutlineRegular /> }))}
             onSelect={setPropertyId} />
         </ManagementField>
-        <ManagementField label={t('agent.new')} icon={<IconAgentPresetOutlineRegular size={15} />}>
+        <ManagementField label={t('agent.new')} icon={<IconAgentPresetOutlineRegular size={16} />}>
           <SpaceValuePicker label={t('agent.new')} value={agentId} locked={false} t={t}
             options={agents.map(agent => ({ id: agent.id, label: agent.name, icon: <IconNewChatOutlineRegular /> }))}
             onSelect={setAgentId} />
@@ -2918,7 +2930,7 @@ function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeRev
     name: snapshot.principals.find(principal => principal.id === member.principalId)?.displayName ?? member.principalId,
   }))
   return <section className={css.homeSection} aria-label={t('home.assigned')}>
-    <h2><IconChecklistOutlineRegular size={18} />{t('home.assigned')}</h2>
+    <h2><IconChecklistOutlineRegular size={16} />{t('home.assigned')}</h2>
     <div className={css.taskActions}><span>{t('task.location')}</span>
       <SpaceTaskLocation snapshot={snapshot} value={parentId} onChange={setParentId} t={t} />
     </div>
@@ -2952,12 +2964,12 @@ function SpaceTaskBrief({ taskId, screen, actions, t }: {
   const draft = screen.agreementDrafts[taskId]
   const meta = screen.snapshot?.taskMeta.find(item => item.pageId === taskId)
   return <div className={css.taskBrief}>
-    <AgreementField label={t('task.objective')} icon={<IconDeliverDocRegular size={15} />} revision={meta?.revision ?? 1}
+    <AgreementField label={t('task.objective')} icon={<IconDeliverDocRegular size={16} />} revision={meta?.revision ?? 1}
       value={draft?.request.objective ?? meta?.objective ?? ''}
       onCommit={(objective, revision, original) => {
         void actions.saveAgreement({ objective }, revision, taskId, { objective: original })
       }} />
-    <AgreementField label={t('task.criteria')} icon={<IconCheckOutlineRegular size={15} />} revision={meta?.revision ?? 1}
+    <AgreementField label={t('task.criteria')} icon={<IconCheckOutlineRegular size={16} />} revision={meta?.revision ?? 1}
       value={draft?.request.acceptanceCriteria ?? meta?.acceptanceCriteria ?? ''}
       onCommit={(acceptanceCriteria, revision, original) => {
         void actions.saveAgreement({ acceptanceCriteria }, revision, taskId, { acceptanceCriteria: original })
@@ -2966,7 +2978,7 @@ function SpaceTaskBrief({ taskId, screen, actions, t }: {
       <span role="alert">{t('editor.saveFailed')}{' · '}{draft.issue === 'conflict' ? t('task.agreementConflict')
         : draft.issue === 'transport' ? t('task.agreementTransport') : draft.error ?? t('task.agreementRetry')}</span>
       <Button size="sm" variant="ghost" onClick={() => { void actions.retryAgreement(taskId) }}>
-        <IconRefreshOutlineRegular size={15} />{t('editor.retry')}</Button>
+        <IconRefreshOutlineRegular size={16} />{t('editor.retry')}</Button>
       <Button size="sm" variant="ghost" onClick={() => { actions.discardAgreement(taskId) }}>{t('editor.restoreServer')}</Button>
     </div>}
   </div>
@@ -3029,27 +3041,32 @@ function HomeTaskDetails({
   const accepted = currentItems.reduce((sum, item) => sum + (item.state === 'accepted' ? item.weight : 0), 0)
   return <section className={css.homeTaskDetails} aria-label={t('home.taskInstructions')}>
     <header><h3>{page.title}</h3><Button size="sm" variant="ghost" onClick={() => { onOpen(page.id) }}>
-      <IconDeliverDocRegular size={15} />{t('home.openRecord')}</Button>
+      <IconDeliverDocRegular size={16} />{t('home.openRecord')}</Button>
     <Button size="sm" variant="ghost" disabled={active !== undefined || runRefusal !== undefined} onClick={() => {
       void actions.prepareRecordRun(page.id).then((handled) => { setBlocked(!handled) })
     }}>
-      <IconPlayOutlineRegular size={15} />{t('run.start')}</Button></header>
+      <IconPlayOutlineRegular size={16} />{t('run.start')}</Button></header>
     <p className={css.note} aria-label={t('task.path')}>{spacePagePath(snapshot.pages, page.id)}</p>
     {blocked ? <p role="status" className={css.note}>{t('record.unsaved')}</p> : null}
     {runRefusal === undefined ? null : <p role="status" className={css.note}>{t(runRefusal)}</p>}
     {page.kind !== 'task' ? <p className={css.note}>{t('execution.placeholder')}</p> : <>
       <div className={css.managementFields}>
-        <ManagementField label={t('database.status')} icon={<IconChecklistOutlineRegular size={15} />}>
+        <ManagementField label={t('database.status')} icon={<IconChecklistOutlineRegular size={16} />}>
           <TaskStatusField page={page} hasRun={active !== undefined} actions={actions} t={t} />
         </ManagementField>
-        <ManagementField label={t('due')} icon={<IconClockOutlineRegular size={15} />}>
+        <ManagementField label={t('due')} icon={<IconClockOutlineRegular size={16} />}>
           <Input type="date" aria-label={t('due')} value={page.dueAt?.slice(0, 10) ?? ''}
             onChange={(event) => { void actions.setDue(event.target.value === '' ? null : `${event.target.value}T00:00:00.000Z`, page.id) }} />
         </ManagementField>
       </div>
       <SpaceTaskBrief taskId={page.id} screen={screen} actions={actions} t={t} />
       {total === 0 ? null : <div className={css.homeTaskProgress}>
-        <progress value={accepted} max={total} aria-label={t('plan.progress', { ratio: Math.round(accepted / total * 100) })} />
+        <ProgressTrack
+          className={css.homeTaskTrack}
+          value={accepted / total}
+          label={t('plan.progress', { ratio: Math.round((accepted / total) * 100) })}
+          valueText={t('plan.count', { done: accepted, total })}
+        />
         <span>{t('plan.count', { done: accepted, total })}</span>
       </div>}
       {runs.length === 0 ? null : <SpaceAiReview taskId={page.id} screen={screen} t={t} actions={actions}
@@ -3058,8 +3075,8 @@ function HomeTaskDetails({
         <summary><IconChevronDownOutlineRegular size={14} />{t('native.manualAcceptance')}</summary><div className={css.homeTaskAcceptance}>
           <Input aria-label={t('run.basis')} placeholder={t('run.basis')} value={basis}
             onChange={(event) => { setBasis(event.target.value) }} />
-          <Button size="sm" disabled={basis.trim() === ''} onClick={() => { void actions.accept(basis, page.id) }}>
-            <IconCheckOutlineRegular size={15} />{t('run.accept')}</Button>
+          <Button variant="secondary" size="sm" disabled={basis.trim() === ''} onClick={() => { void actions.accept(basis, page.id) }}>
+            <IconCheckOutlineRegular size={16} />{t('run.accept')}</Button>
         </div></details>}
       <SpaceTaskAdvanced taskId={page.id} screen={screen} actions={actions} t={t} />
     </>}
@@ -3073,7 +3090,7 @@ function HomeTaskDetails({
           <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleString(appLocale())}</time>
           {sessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => {
             onOpenSession(sessionId)
-          }}><IconNewChatOutlineRegular size={15} />{t('session.open')}</Button>}
+          }}><IconNewChatOutlineRegular size={16} />{t('session.open')}</Button>}
         </div>
       })}
     </section>}

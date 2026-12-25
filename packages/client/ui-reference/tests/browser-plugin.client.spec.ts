@@ -90,13 +90,14 @@ async function bench(
       cwd: `${HOME}/project`,
       sameWorkspace: false,
       createdAt: CREATED_AT,
-      mention: '@[Research](dsh-session:InNvdXJjZSI)',
+      mention: '@[Research](orsus-session:InNvdXJjZSI)',
     }],
   })),
   listed: Record<string, {
     updatedAt: number
     origin?: 'subagent'
     parentId?: SessionId
+    displayTitle?: string
     projectionValues?: { title?: string | null }
   }> = {},
   opening: Pick<SessionFixture, 'initialOpen' | 'snapshot'> = {},
@@ -293,7 +294,7 @@ describe('candidates', () => {
             cwd: `${HOME}/project`,
             sameWorkspace: false,
             createdAt: CREATED_AT,
-            mention: '@[Research](dsh-session:InNvdXJjZSI)',
+            mention: '@[Research](orsus-session:InNvdXJjZSI)',
           }],
         })
       }
@@ -327,6 +328,21 @@ describe('candidates', () => {
     ])
   })
 
+  it('calls a Session no one named a new session instead of showing its id', async () => {
+    const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
+    const sessions = vi.fn(() => Promise.resolve({
+      ok: true as const,
+      value: [{
+        sessionId: sid('source'), label: 'source', displayTitle: 'source', sameWorkspace: true, createdAt: CREATED_AT,
+        mention: '@[source](orsus-session:InNvdXJjZSI)',
+      }],
+    }))
+    const { source } = await bench(files, sessions)
+    await expect(source.candidates(session, request(''))).resolves.toEqual([
+      expect.objectContaining({ name: 'New session', icon: 'session' }),
+    ])
+  })
+
   it('suppresses sessions for an open quoted path and degrades each failed domain independently', async () => {
     const files = vi.fn()
       .mockResolvedValueOnce({
@@ -345,7 +361,7 @@ describe('candidates', () => {
         cwd: `${HOME}/project`,
         sameWorkspace: false,
         createdAt: CREATED_AT,
-        mention: '@[Research](dsh-session:InNvdXJjZSI)',
+        mention: '@[Research](orsus-session:InNvdXJjZSI)',
       }],
     }))
     const { source } = await bench(files, sessions)
@@ -409,11 +425,11 @@ describe('candidates', () => {
     const sessions = vi.fn(() => Promise.resolve({
       ok: true as const,
       value: [{
-        sessionId: sid('same'),
+        sessionId: sid('no-cwd'),
         label: 'same',
         sameWorkspace: false,
         createdAt: CREATED_AT,
-        mention: '@[same](dsh-session:InNhbWUi)',
+        mention: '@[same](orsus-session:InNhbWUi)',
       }],
     }))
     const { source } = await bench(files, sessions)
@@ -435,7 +451,7 @@ describe('candidates', () => {
         cwd: `${HOME}/project`,
         sameWorkspace: true,
         createdAt: CREATED_AT,
-        mention: '@[Unlisted run](dsh-session:InVubGlzdGVkIg)',
+        mention: '@[Unlisted run](orsus-session:InVubGlzdGVkIg)',
       }],
     }))
     // A row absent from the list has no durable activity time to read.
@@ -457,7 +473,7 @@ describe('candidates', () => {
           cwd: `${HOME}/project`,
           sameWorkspace: true,
           createdAt: CREATED_AT,
-          mention: '@[Ordinary title](dsh-session:Im9yZGluYXJ5Ig)',
+          mention: '@[Ordinary title](orsus-session:Im9yZGluYXJ5Ig)',
         },
         {
           sessionId: sid('worker'),
@@ -466,7 +482,7 @@ describe('candidates', () => {
           cwd: `${HOME}/project`,
           sameWorkspace: true,
           createdAt: CREATED_AT,
-          mention: '@[researcher](dsh-session:IndvcmtlciI)',
+          mention: '@[researcher](orsus-session:IndvcmtlciI)',
         },
       ],
     }))
@@ -494,10 +510,10 @@ describe('candidates', () => {
     })).toEqual({
       insert: {
         source: 'reference',
-        ref: '@[researcher](dsh-session:IndvcmtlciI)',
+        ref: '@[researcher](orsus-session:IndvcmtlciI)',
         label: 'researcher',
         appearance: 'session',
-        clipboardText: '@[researcher](dsh-session:IndvcmtlciI)',
+        clipboardText: '@[researcher](orsus-session:IndvcmtlciI)',
       },
     })
   })
@@ -512,7 +528,7 @@ describe('candidates', () => {
         cwd: `${HOME}/project`,
         sameWorkspace: true,
         createdAt: NOW - 1_000,
-        mention: '@[Just now](dsh-session:Imp1c3Qtbm93Ig)',
+        mention: '@[Just now](orsus-session:Imp1c3Qtbm93Ig)',
       }],
     }))
     const { source } = await bench(files, sessions, { 'just-now': { updatedAt: NOW - 1_000 } })
@@ -531,7 +547,7 @@ describe('candidates', () => {
         cwd: `${HOME}/project`,
         sameWorkspace: true,
         createdAt: CREATED_AT,
-        mention: '@[Sibling run](dsh-session:InNpYmxpbmdyIg)',
+        mention: '@[Sibling run](orsus-session:InNpYmxpbmdyIg)',
       }],
     }))
     const { source } = await bench(files, sessions)
@@ -658,7 +674,7 @@ describe('pick and codec', () => {
     const { source } = await bench()
     const candidates = await source.candidates(session, request(''))
     const candidate = candidates.find(item => item.name === 'Research')!
-    const mention = '@[Research](dsh-session:InNvdXJjZSI)'
+    const mention = '@[Research](orsus-session:InNvdXJjZSI)'
     expect(pick(source, candidate)).toEqual({
       insert: {
         source: 'reference',
@@ -687,8 +703,8 @@ describe('reference preview', () => {
     factory(session.sessionId).openFile('docs/a b.md')
     factory(sid('other')).openFile('notes.md')
     expect(openResource.mock.calls).toEqual([
-      ['dsh-resource://file/session/target/docs/a%20b.md'],
-      ['dsh-resource://file/session/other/notes.md'],
+      ['orsus-resource://file/session/target/docs/a%20b.md'],
+      ['orsus-resource://file/session/other/notes.md'],
     ])
   })
 
@@ -697,10 +713,10 @@ describe('reference preview', () => {
     const openResource = vi.spyOn(ctx.sidebarRight, 'openResource')
     expect(source.openReference?.(session, { ref: '@notes/readme.md', appearance: 'file' })).toBe(true)
     expect(source.openReference?.(session, { ref: '@"docs/a b.md"', appearance: 'file' })).toBe(true)
-    expect(openResource).toHaveBeenNthCalledWith(1, 'dsh-resource://file/session/target/notes/readme.md')
-    expect(openResource).toHaveBeenNthCalledWith(2, 'dsh-resource://file/session/target/docs/a%20b.md')
+    expect(openResource).toHaveBeenNthCalledWith(1, 'orsus-resource://file/session/target/notes/readme.md')
+    expect(openResource).toHaveBeenNthCalledWith(2, 'orsus-resource://file/session/target/docs/a%20b.md')
     expect(source.openReference?.(session, { ref: '@docs/', appearance: 'folder' })).toBe(false)
-    expect(source.openReference?.(session, { ref: '@[Research](dsh-session:abc)', appearance: 'session' })).toBe(false)
+    expect(source.openReference?.(session, { ref: '@[Research](orsus-session:abc)', appearance: 'session' })).toBe(false)
     expect(openResource).toHaveBeenCalledTimes(2)
     await fiber.dispose()
   })
@@ -717,6 +733,8 @@ describe('entity adapters', () => {
         updatedAt: UPDATED_AT,
         projectionValues: { title: 'Quarterly Planning' },
       },
+      'ses-untitled': { updatedAt: UPDATED_AT, projectionValues: { title: null } },
+      'ses-blank': { updatedAt: UPDATED_AT, displayTitle: '  ' },
     })
     const openSession = vi.fn()
     ctx.provide('uiWorkspace', { openSession } as never)
@@ -732,6 +750,9 @@ describe('entity adapters', () => {
     expect(sessionSnap.status).toBe('ready')
     expect(sessionSnap.title).toBe('Quarterly Planning')
     expect(sessionSnap.title).not.toContain('ses-alpha')
+    expect(registry.readSnapshot({ kind: 'session', id: 'ses-untitled' }).title).not.toBe('')
+    // A Session with no title of any kind is called a new one rather than shown blank.
+    expect(registry.readSnapshot({ kind: 'session', id: 'ses-blank' }).title).toBe('New session')
 
     // Session click opens via uiWorkspace.openSession
     registry.getAdapter('session')?.open?.({ kind: 'session', id: 'ses-alpha' }, 'peek')
@@ -752,7 +773,7 @@ describe('entity adapters', () => {
       status: 'ready', kind: 'folder', title: 'client', subtitle: 'src',
     })
     registry.getAdapter('file')?.open?.({ kind: 'file', id: 'notes/spec.md' }, 'peek')
-    expect(openResource).toHaveBeenCalledWith('dsh-resource://file/session/target/notes/spec.md')
+    expect(openResource).toHaveBeenCalledWith('orsus-resource://file/session/target/notes/spec.md')
   })
 
   it('does not overwrite an already-registered domain file adapter', async () => {

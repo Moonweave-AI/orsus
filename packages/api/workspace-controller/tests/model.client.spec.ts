@@ -221,6 +221,16 @@ describe('ClientWorkspaceModel', () => {
     expect(model.getSnapshot().archivedSessionIds).toEqual([])
   })
 
+  it('exposes the deleted Sessions only while the Host reports some', () => {
+    const model = modelFor()
+    baseline(model, [])
+    model.replaceArchived([sid('gone')], [sid('gone')])
+    model.replaceArchived([sid('gone')], [sid('gone')])
+    expect(model.getSnapshot().deletedSessionIds).toEqual(['gone'])
+    model.replaceArchived([])
+    expect(model.getSnapshot()).not.toHaveProperty('deletedSessionIds')
+  })
+
   it('keeps the last baseline during retry and exposes a terminal stream failure', () => {
     const model = modelFor()
     baseline(model, [workspace('visible')])

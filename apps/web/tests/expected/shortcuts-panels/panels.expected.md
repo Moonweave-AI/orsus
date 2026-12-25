@@ -1,25 +1,27 @@
-- tablist:
-  - tab "Files Close":
+- tablist "Open tools":
+  - tab "Files Close tab · Files":
     - text: Files
-    - button "Close"
-  - tab "bash Close":
-    - text: bash
-    - button "Close"
-  - tab "bash Close" [selected]:
-    - text: bash
-    - button "Close"
-  - button "New tab"
-  - button "Split" [disabled]
-  - button "Exit fullscreen"
-  - button "Collapse right sidebar"
-- textbox "Terminal"
-- tablist:
-  - tab "Files Close" [selected]:
+    - button "Close tab · Files"
+  - tab "Files Close tab · Files":
     - text: Files
-    - button "Close"
-  - button "New tab"
-  - button "Split" [disabled]
-- text: {{cwd}}/workspace
-- button "Reload"
-- list:
-  - listitem: Empty directory
+    - button "Close tab · Files"
+  - tab "bash Close tab · Terminal":
+    - text: bash
+    - button "Close tab · Terminal"
+  - tab "bash Close tab · Terminal" [selected]:
+    - text: bash
+    - button "Close tab · Terminal"
+- button "Add tool"
+- button "Restore sidebar"
+- tabpanel "Files Close tab · Files":
+  - searchbox "Search files"
+  - heading "This folder is empty" [level=2]
+  - paragraph: Files in this workspace are listed here. Create one to get started.
+  - button "New file"
+  - button "Upload file"
+- tabpanel "bash Close tab · Terminal":
+  - textbox "Terminal"
+  - group "Terminals in this session":
+    - button "bash · workspace"
+    - button "bash · workspace" [pressed]
+- separator "Resize panes"

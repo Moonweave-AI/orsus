@@ -189,3 +189,57 @@ it('reports a failed mention lookup, retries it, and opens stored references thr
     else Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeRect)
   }
 })
+
+it('ignores input-method keys in the project browser, then inserts on Enter and leaves on Escape', async () => {
+  const url = projectLink('space', 'project', '', 'directory'), changes: Change[] = []
+  const rangeRect = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(0, 0, 120, 20) })
+  try {
+    render(<SpaceDocumentEditor {...props([{ id: 'prose', type: 'paragraph', text: 'Before @Source' }], changes)}
+      projectReferences={[{ label: 'Source', url }]} onBrowseProject={async () => {}}
+      projectDirectories={{ [projectTabKey('project', '')]: {
+        entries: [{ name: 'main.ts', relativePath: 'main.ts', kind: 'file', byteSize: 1, mediaType: null }],
+        truncated: false, loading: false, error: null, expanded: true } }} />)
+    const openBrowser = async (): Promise<HTMLElement> => {
+      await act(async () => {
+        editor().focus()
+        editor().update(() => {
+          const paragraph = $getRoot().getFirstChildOrThrow()
+          if (!$isElementNode(paragraph)) throw new Error('Paragraph missing')
+          const text = paragraph.getLastChildOrThrow()
+          if (!$isTextNode(text)) throw new Error('Text missing')
+          text.select(text.getTextContentSize(), text.getTextContentSize())
+        }, { discrete: true })
+      })
+      fireEvent.click(await screen.findByRole('option', { name: 'Source' }))
+      return screen.findByRole('textbox', { name: en['project.mentionSearch'] })
+    }
+    const search = await openBrowser()
+    act(() => { search.focus() })
+    await act(async () => {
+      for (const key of ['Escape', 'Enter']) {
+        fireEvent.keyDown(search, { key, isComposing: true })
+        fireEvent.keyDown(search, { key, keyCode: 229 })
+      }
+    })
+    expect(screen.getByRole('textbox', { name: en['project.mentionSearch'] })).toBe(search)
+    expect(changes).toEqual([])
+    await act(async () => { fireEvent.keyDown(search, { key: 'Enter' }) })
+    await waitFor(() => {
+      expect(changes.at(-1)?.blocks).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'linkedContent', label: 'main.ts' })]))
+    })
+    cleanup()
+    changes.length = 0
+    render(<SpaceDocumentEditor {...props([{ id: 'prose', type: 'paragraph', text: 'Before @Source' }], changes)}
+      projectReferences={[{ label: 'Source', url }]} onBrowseProject={async () => {}} />)
+    const reopened = await openBrowser()
+    act(() => { reopened.focus() })
+    await act(async () => { fireEvent.keyDown(reopened, { key: 'Escape' }) })
+    expect(screen.queryByRole('textbox', { name: en['project.mentionSearch'] })).toBeNull()
+    expect(changes).toEqual([])
+  } finally {
+    cleanup()
+    if (rangeRect === undefined) Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    else Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeRect)
+  }
+})

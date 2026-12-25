@@ -58,6 +58,8 @@ export function SettingCard(props: SettingCardProps) {
 
 /** Props of {@link SettingItem}. */
 export interface SettingItemProps {
+  /** Optional picture before the text, such as a member's avatar; the label and description share the edge after it. */
+  lead?: ReactNode | undefined
   /** Localized primary label on the left. */
   label: ReactNode
   /** Optional muted description below the label. */
@@ -76,9 +78,10 @@ export interface SettingItemProps {
  * @returns The setting row element.
  */
 export function SettingItem(props: SettingItemProps) {
-  const { label, description, hint, control, className } = props
+  const { lead, label, description, hint, control, className } = props
   return (
     <div className={cx(css.setItem, className)}>
+      {lead !== undefined && <div className={css.setItemLead} data-setting-lead="">{lead}</div>}
       <div className={css.setItemL}>
         <span className={css.setItemLabel}>{label}</span>
         {description !== undefined && <span className={css.setItemDesc}>{description}</span>}

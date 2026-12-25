@@ -1,9 +1,10 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import yaml from 'js-yaml'
-import { patchSearxngCrossPlatform, prepareSearxngRuntime } from '../scripts/prepare-searxng-runtime.ts'
+import { c as createTar } from 'tar'
+import { patchSearxngCrossPlatform, prepareSearxngRuntime, SEARXNG_COMMIT } from '../scripts/prepare-searxng-runtime.ts'
 import { DESKTOP_SEARXNG_SETTINGS, desktopSearxngPortOpen, migrateDesktopWebSearchSettings, migrateWebSearchDocument, migrateWebSearchPatchText, startDesktopSearxng } from '../src/searxng-service.ts'
 
 const homes: string[] = []
@@ -71,6 +72,30 @@ describe('migrateDesktopWebSearchSettings', () => {
   })
 })
 
+/** Write the two upstream modules that preparation patches. */
+function writeUpstreamModules(searxDir: string): void {
+  mkdirSync(join(searxDir, 'network'), { recursive: true })
+  writeFileSync(join(searxDir, 'valkeydb.py'), [
+    'import os',
+    'import pwd',
+    'import logging',
+    'def initialize():',
+    '    try:',
+    '        pass',
+    '    except Exception:',
+    '        _pw = pwd.getpwuid(os.getuid())',
+    '        logger.exception("[%s (%s)] can\'t connect valkey DB ...", _pw.pw_name, _pw.pw_uid)',
+    '',
+  ].join('\n'))
+  writeFileSync(join(searxDir, 'network', 'client.py'), [
+    'import asyncio',
+    'import os',
+    'def loop_thread():',
+    '    LOOP = asyncio.new_event_loop()',
+    '',
+  ].join('\n'))
+}
+
 describe('prepareSearxngRuntime', () => {
   it('skips another platform and an install that is already present', async () => {
     const root = mkdtempSync(join(tmpdir(), 'desktop-searxng-'))
@@ -89,30 +114,37 @@ describe('prepareSearxngRuntime', () => {
     await expect(prepareSearxngRuntime(root, process.platform, process.arch)).rejects.toThrow('cannot install SearXNG')
   })
 
+  // The stand-in interpreter is a shell script.
+  it.skipIf(process.platform === 'win32')('installs only dependencies locked by version and checksum', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'desktop-searxng-'))
+    homes.push(root)
+    const upstream = join(root, 'archive', 'searxng')
+    writeUpstreamModules(join(upstream, 'searx'))
+    writeFileSync(join(upstream, 'searx', 'webapp.py'), '')
+    writeFileSync(join(upstream, 'requirements.txt'), 'flask\n')
+    mkdirSync(join(root, 'downloads'))
+    await createTar({ file: join(root, 'downloads', `searxng-${SEARXNG_COMMIT}.tar.gz`), gzip: true, cwd: join(root, 'archive') }, ['searxng'])
+    const bin = join(root, 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin')
+    mkdirSync(bin, { recursive: true })
+    const calls = join(root, 'calls.txt')
+    writeFileSync(join(bin, 'python3'), `#!/bin/sh\nprintf '%s\\n' "$@" >> '${calls}'\n`, { mode: 0o755 })
+
+    await prepareSearxngRuntime(join(root, 'runtime'), process.platform, process.arch)
+
+    expect(existsSync(join(root, 'runtime', 'searxng', 'packages', 'searx', 'webapp.py'))).toBe(true)
+    const args = readFileSync(calls, 'utf8').trimEnd().split('\n')
+    expect(args).toContain('--require-hashes')
+    const locked = readFileSync(args[args.indexOf('-r') + 1] ?? '', 'utf8').split('\n')
+      .filter(line => line !== '' && !line.startsWith('#') && !line.startsWith('    --hash=sha256:'))
+    expect(locked.length).toBeGreaterThan(0)
+    expect(locked.filter(line => !/^[a-z0-9-]+==[\w.]+(?: ; [^\\]+)? \\$/u.test(line))).toEqual([])
+  })
+
   it('patches upstream valkeydb pwd import and Windows SelectorEventLoop for cross-platform boot', () => {
     const root = mkdtempSync(join(tmpdir(), 'desktop-searxng-patch-'))
     homes.push(root)
     const searxDir = join(root, 'searx')
-    mkdirSync(join(searxDir, 'network'), { recursive: true })
-    writeFileSync(join(searxDir, 'valkeydb.py'), [
-      'import os',
-      'import pwd',
-      'import logging',
-      'def initialize():',
-      '    try:',
-      '        pass',
-      '    except Exception:',
-      '        _pw = pwd.getpwuid(os.getuid())',
-      '        logger.exception("[%s (%s)] can\'t connect valkey DB ...", _pw.pw_name, _pw.pw_uid)',
-      '',
-    ].join('\n'))
-    writeFileSync(join(searxDir, 'network', 'client.py'), [
-      'import asyncio',
-      'import os',
-      'def loop_thread():',
-      '    LOOP = asyncio.new_event_loop()',
-      '',
-    ].join('\n'))
+    writeUpstreamModules(searxDir)
     patchSearxngCrossPlatform(searxDir)
     const valkey = readFileSync(join(searxDir, 'valkeydb.py'), 'utf8')
     expect(valkey).toContain('except ImportError:\n    pwd = None')

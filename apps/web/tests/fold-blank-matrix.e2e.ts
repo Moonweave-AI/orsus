@@ -24,7 +24,7 @@ import { sessionFixtureName } from '@moonweaveai/orsus-session-snapshot'
 import { snapshotSubagentDescriptor } from '@moonweaveai/orsus-subagent'
 import { createChatScrollFixture, type ChatScrollFixture } from './chat-scroll-fixture.ts'
 import { launchWebScaffold, parseSeedFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { newEnglishPage, openSettings } from './support.ts'
+import { newEnglishPage, openGeneralSettings } from './support.ts'
 
 declare global {
   interface Window {
@@ -155,7 +155,7 @@ function installMeasure(): void {
     if (composer === null) throw new Error(`composer is absent: ${root}`)
     const composerTop = composer.getBoundingClientRect().top
     const spacer = host.querySelector<HTMLElement>('[data-chat-turn-spacer]')?.getBoundingClientRect().height ?? 0
-    const intervals = [...host.querySelectorAll<HTMLElement>('[data-chat-flow-key], [data-submission-echo], [data-pending-steering], [data-streaming], [data-chat-running]')]
+    const intervals = [...host.querySelectorAll<HTMLElement>('[data-chat-flow-key], [data-submission-echo], [data-pending-steering], [data-streaming]')]
       .filter(element => element.closest('[hidden]') === null)
       .map((element) => {
         const rect = element.getBoundingClientRect()
@@ -400,24 +400,24 @@ async function placeReader(page: Page, root: string, reader: Reader): Promise<vo
 
 async function openSessionBySearch(page: Page, query: string): Promise<void> {
   await page.getByText('Ungrouped', { exact: true }).waitFor({ timeout: 30_000 })
-  const searchButton = page.getByRole('button', { name: 'Search work sessions' })
+  const searchButton = page.getByRole('button', { name: 'Find sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  await page.getByRole('textbox', { name: 'Search work session names', exact: true }).fill(query)
-  const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+  await page.getByRole('textbox', { name: 'Session, workspace or agent', exact: true }).fill(query)
+  const results = page.getByRole('group', { name: 'Search results' }).locator('[role="button"]')
   await expect.poll(() => results.count(), { timeout: 60_000 }).toBe(1)
   await results.click()
 }
 
 async function choosePreferences(page: Page, scenario: Case): Promise<void> {
-  await openSettings(page, 'en')
-  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
-  const timing = dialog.getByText('When to Collapse Work Details', { exact: true }).locator('../..')
+  const settings = await openGeneralSettings(page, 'en')
+  const timing = settings.getByText('When to Collapse Work Details', { exact: true }).locator('../..')
   await timing.getByRole('button').click()
-  await page.getByRole('menuitem', { name: scenario.timing, exact: true }).click()
-  const details = dialog.getByText('Work details', { exact: true }).locator('../..')
+  await page.getByRole('menuitemradio', { name: scenario.timing, exact: true }).click()
+  const details = settings.getByText('Work details', { exact: true }).locator('../..')
   await details.getByRole('button').click()
-  await page.getByRole('menuitem', { name: scenario.mode, exact: true }).click()
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: scenario.mode, exact: true }).click()
+  await page.keyboard.press('Escape')
+  await settings.waitFor({ state: 'detached' })
 }
 
 async function expandSeededSteps(page: Page, root: string, scenario: Case): Promise<void> {
@@ -623,7 +623,7 @@ function composerOf(world: World): ReturnType<Page['locator']> {
 
 async function send(world: World, text: string): Promise<void> {
   await composerOf(world).fill(text)
-  await world.page.locator(world.root).getByRole('button', { name: 'Send message', exact: true }).click()
+  await world.page.locator(world.root).getByRole('button', { name: 'Send', exact: true }).click()
 }
 
 /** Wait until a Session's Agent ends a Turn. */
@@ -717,7 +717,7 @@ async function run(world: World, scenario: Case): Promise<RunResult> {
       await begin()
       const ended = turnEnded(scaffold, target)
       await other.locator(`${MAIN_ROOT} [data-composer-input][contenteditable="true"]`).last().fill(NEXT_INPUT)
-      await other.locator(MAIN_ROOT).getByRole('button', { name: 'Send message', exact: true }).click()
+      await other.locator(MAIN_ROOT).getByRole('button', { name: 'Send', exact: true }).click()
       await page.locator(`${root} [data-chat-flow-kind="user"]`, { hasText: NEXT_INPUT }).waitFor()
       afterFold = await folded()
       await ended
@@ -820,7 +820,7 @@ describe.skipIf(MODE === 'record')('web e2e: blank area after next-message foldi
 
   for (const scenario of CASES) {
     it(scenario.id, async () => {
-      const replayDir = await mkdtemp(join(tmpdir(), 'dsh-fold-matrix-'))
+      const replayDir = await mkdtemp(join(tmpdir(), 'orsus-fold-matrix-'))
       let world: World | undefined
       try {
         world = await openWorld(browser, scenario, replayDir)

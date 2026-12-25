@@ -227,12 +227,10 @@ export function apply(ctx: Context, config: Config): void {
   ctx.inject(['harnessRegistry'], (scope: Context) => {
     const adapter = createAcpHarnessAdapter(scope, resolved)
     scope.harnessRegistry.registerAdapter(adapter)
-    if (scope.harnessRegistry.getDynamicAcpLauncher() === undefined) {
-      scope.harnessRegistry.registerDynamicAcpLauncher(createDynamicAcpLauncher(scope, {
-        permission: 'orsus-approval',
-        disposeEofGraceMs: resolved.disposeEofGraceMs,
-        disposeGraceMs: resolved.disposeGraceMs,
-      }))
-    }
+    scope.harnessRegistry.registerDynamicAcpLauncher(createDynamicAcpLauncher(scope, {
+      permission: 'orsus-approval',
+      disposeEofGraceMs: resolved.disposeEofGraceMs,
+      disposeGraceMs: resolved.disposeGraceMs,
+    }))
   })
 }

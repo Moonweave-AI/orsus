@@ -1,4 +1,4 @@
-/** Shared Orsus Messages API endpoint and header policy. @module dsh-llm-orsus/messages-api */
+/** Shared Orsus Messages API endpoint and header policy. @module orsus-llm-orsus/messages-api */
 
 /** Required opt-in for Messages file operations and file-referenced image requests. */
 export const MESSAGES_FILES_BETA = 'files-api-2025-04-14'

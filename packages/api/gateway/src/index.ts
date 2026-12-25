@@ -504,6 +504,14 @@ export class TypertGatewayService extends Service implements TypertGateway {
             'Remote event result belongs to another Peer',
           )
         }
+        const pending = this.pendingRemoteEvents.get(result.eventId)
+        if (pending !== undefined && result.outcome.kind !== 'next') {
+          // The id of the answered request lets a listener record who answered it.
+          const { requestId } = pending.frame.request
+          await this.admitCall(`event:${pending.frame.event}`, {
+            sessionId: pending.frame.agentId, ...typeof requestId === 'string' ? { requestId } : {},
+          }, peer)
+        }
         this.receiveRemoteEventResult(client, result)
         return { ok: true, value: undefined }
       } catch (error) {
@@ -828,7 +836,8 @@ export class TypertGatewayService extends Service implements TypertGateway {
         })
       }
     }
-    const receiverContext = await this.resolveReceiverContext(descriptor, validated, endpoint)
+    const admitted = await this.admitCall(endpoint, validated, request.peer)
+    const receiverContext = await this.resolveReceiverContext(descriptor, admitted, endpoint)
     const receiver: unknown = receiverContext.get(descriptor.service)
     if (!isObject(receiver)) {
       throw new TypertGatewayError(
@@ -839,7 +848,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
     }
     validateBinding(receiver, descriptor.service, descriptor.namespace, endpoint)
     const args = await Promise.all(descriptor.parameters.map(parameter =>
-      this.resolveParameter(parameter, validated, endpoint)))
+      this.resolveParameter(parameter, admitted, endpoint)))
     const signal = methodSignal(request, control, descriptor.mode === 'stream')
     const invocation = new GatewayInvocation(
       { namespace: request.namespace, method: request.method, args: request.args },
@@ -877,6 +886,20 @@ export class TypertGatewayService extends Service implements TypertGateway {
       method: method as (...args: never[]) => unknown,
       invocation,
     }
+  }
+
+  /** Ask the admission listeners about a call before it takes effect; returns the arguments it runs with. */
+  private async admitCall<T extends Readonly<Record<string, unknown>>>(
+    endpoint: string, args: T, peer: PeerScope,
+  ): Promise<T | Readonly<Record<string, unknown>>> {
+    const verdict = await this.ctx.waterfall('remote/admit-call', { endpoint, args, peer }, () => Promise.resolve({}))
+    if (verdict.refused !== undefined) {
+      throw new RemoteError('remote-access/denied', `remote access: ${endpoint}: access denied (${verdict.refused})`, {
+        action: endpoint,
+        reason: verdict.refused,
+      })
+    }
+    return verdict.args ?? args
   }
 
   private resolveDescriptor(namespace: string, method: string, endpoint: string): InvocationDescriptor {

@@ -1,0 +1,136 @@
+/* New-tab page of the right sidebar. */
+
+.root {
+  container: tabspace / inline-size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.launchpad {
+  box-sizing: border-box;
+  width: min(100%, 600px);
+  margin: auto;
+  padding: 32px 16px 52px;
+}
+
+.omni {
+  width: 100%;
+}
+
+.launchpad h3 {
+  margin: 24px 0 8px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
+}
+
+/* The working-tree entry shares the heading's line, so the centred page keeps its height. */
+.suggested { position: relative; }
+
+.tools {
+  display: flex;
+  flex-direction: column;
+}
+
+.tools button,
+.suggestion {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: calc(100% + 16px);
+  min-height: 32px;
+  margin-inline: -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-6);
+  background: transparent;
+  color: var(--dsw-text-1);
+  font: inherit;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tools button svg {
+  flex: none;
+  color: var(--dsw-text-3);
+}
+
+.suggestion {
+  gap: 12px;
+  padding-block: 6px;
+}
+
+.suggestion svg {
+  flex: none;
+  color: var(--dsw-text-2);
+}
+
+.suggestionText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestion small {
+  display: block;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+}
+
+.suggestion + .suggestion::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 8px;
+  left: 8px;
+  height: 1px;
+  background: var(--dsw-border-subtle);
+}
+
+.suggestion:focus-visible::before,
+.suggestion:focus-visible + .suggestion::before {
+  opacity: 0;
+}
+
+.tools button:focus-visible,
+.suggestion:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .tools button:hover,
+  .suggestion:hover {
+    background: var(--dsw-state-hover);
+  }
+
+  .suggestion:hover::before,
+  .suggestion:hover + .suggestion::before {
+    opacity: 0;
+  }
+}
+
+.reviewLink {
+  position: absolute;
+  top: -2px;
+  right: -8px;
+}
+
+.reviewLink small {
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+}
+
+/* Beside other suggestions, a pointer device shows the link while the section has the pointer or focus. */
+@media (hover: hover) {
+  .suggested:not(:hover, :focus-within) .reviewLink:not(:only-of-type) {
+    opacity: 0;
+  }
+}

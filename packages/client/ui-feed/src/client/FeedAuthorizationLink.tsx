@@ -92,8 +92,8 @@ export function FeedAuthorizationLink<T>({
     {state === 'waiting' && <p role="status">{t(qr ? 'authorizationWaitingKugou' : 'authorizationWaiting')}</p>}
     {state === 'retry' && <>
       <p role="alert">{t('authorizationCheckFailed')}</p>
-      <Button onClick={start}>{t('retry')}</Button>
+      <Button size="sm" variant="secondary" onClick={start}>{t('retry')}</Button>
     </>}
-    <Button onClick={() => { stop(); onClose() }}>{t('closeAuthorization')}</Button>
+    <Button size="sm" variant="ghost" onClick={() => { stop(); onClose() }}>{t('closeAuthorization')}</Button>
   </div>
 }

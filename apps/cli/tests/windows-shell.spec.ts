@@ -3,11 +3,12 @@
  * platform on its own rows (`disabled: !!js process.platform`), so exactly
  * one shell stack mounts per host and no separate platform layer exists —
  * the launcher applies nothing beyond the bundle layers. The spec composes
- * the REAL shipped bundle layers (dsh-base + dsh-web-app resolved from the
- * app installation anchor) through the boot's patch algorithm and pins the
- * effective per-platform roster, the preset-level gates that keep tool-bash
- * out of win32 sessions and tool-pwsh out of POSIX sessions, and the
- * cold-start resolution closure for the pwsh rows' bare plugin names.
+ * the REAL shipped Web bundle layers (orsus-base + orsus-web-app +
+ * orsus-experimental-org-system-profile resolved from the app installation
+ * anchor) through the boot's patch algorithm and pins the effective
+ * per-platform roster, the preset-level gates that keep tool-bash out of win32
+ * sessions and tool-pwsh out of POSIX sessions, and the cold-start resolution
+ * closure for the pwsh rows' bare plugin names.
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -18,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import { evaluate } from '@moonweaveai/cordis-plugin-loader'
-import { bundlePatchPaths, composeEntries, initProfile, loadProfile, PROFILES_DIR } from '@moonweaveai/orsus-app-boot'
+import { bundlePatchPaths, composeEntries, initProfile, loadProfile, PROFILE_TEMPLATES, PROFILES_DIR } from '@moonweaveai/orsus-app-boot'
 
 /**
  * The effective disabled state of one row on one platform: a `!!js` expression
@@ -36,14 +37,14 @@ describe('the shipped shell composition (real bundle layers)', () => {
   let home: string
   afterEach(() => { if (home !== undefined) rmSync(home, { recursive: true, force: true }) })
   // The app installation anchor, mirroring profile-boot.ts: the bundle layers
-  // resolve from the REAL dsh-base/dsh-web-app packages through it, so this
+  // resolve from the REAL shipped Web profile packages through it, so this
   // suite composes the shipped patch files, not test fixtures.
   const anchor = fileURLToPath(new URL('../package.json', import.meta.url))
 
   it('composes the confined pwsh roster on win32 and the bash roster on POSIX from the same rows', () => {
-    home = mkdtempSync(join(tmpdir(), 'dsh-windows-home-'))
-    initProfile(join(home, PROFILES_DIR, 'web'), ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'])
-    const profile = loadProfile('dsh', 'web', anchor, home)
+    home = mkdtempSync(join(tmpdir(), 'orsus-windows-home-'))
+    initProfile(join(home, PROFILES_DIR, 'web'), PROFILE_TEMPLATES.web!.bundles)
+    const profile = loadProfile('orsus', 'web', anchor, home)
     const warnings: string[] = []
     const rows = composeEntries(
       profile.layers.map(layer => layer.patches),
@@ -62,12 +63,13 @@ describe('the shipped shell composition (real bundle layers)', () => {
     // their own rows instead.
     expect(byId.get('tool-bash')?.disabled).toBe(true)
     expect(byId.get('tool-pwsh')?.disabled).toBe(true)
-    // The permission surface never moves: the sandbox/policy rows, the
-    // permission switcher, fs-sandbox, and the approval service stay enabled
-    // exactly as on POSIX — the confined pwsh executor is what changes.
-    for (const id of ['permission', 'ui-permission', 'sandbox', 'sandbox-policy', 'fs-sandbox', 'approval']) {
+    // The permission surface never moves across platforms: sandbox/policy rows,
+    // the session workbench permission switcher (which replaces ui-permission),
+    // fs-sandbox, and the approval service stay enabled on both POSIX and win32.
+    for (const id of ['permission', 'client-ui-session-workbench', 'sandbox', 'sandbox-policy', 'fs-sandbox', 'approval']) {
       expect(byId.get(id)?.disabled, `row ${id}`).not.toBe(true)
     }
+    expect(byId.get('ui-permission')?.disabled, 'row ui-permission').toBe(true)
     // The launcher's cold-start module fallback BFS-links the apps/cli
     // dependency closure into the profile's node_modules, so every bare
     // plugin name in the base patch must resolve from there.
@@ -79,9 +81,9 @@ describe('the shipped shell composition (real bundle layers)', () => {
   })
 
   it('base-only profiles carry both stacks with the same platform gating', () => {
-    home = mkdtempSync(join(tmpdir(), 'dsh-windows-home-'))
+    home = mkdtempSync(join(tmpdir(), 'orsus-windows-home-'))
     initProfile(join(home, PROFILES_DIR, 'base-only'), ['@moonweaveai/orsus-base'])
-    const profile = loadProfile('dsh', 'base-only', anchor, home)
+    const profile = loadProfile('orsus', 'base-only', anchor, home)
     const warnings: string[] = []
     const rows = composeEntries(
       profile.layers.map(layer => layer.patches),
@@ -104,9 +106,8 @@ describe('shipped agent presets gate both shell tools by platform', () => {
   const webBundle = fileURLToPath(new URL('../../../packages/bundle/web-app/', import.meta.url))
   const webManifest = JSON.parse(readFileSync(join(webBundle, 'package.json'), 'utf8')) as {
     orsus?: { bundle: { patch: string[] } }
-    dsh?: { bundle: { patch: string[] } }
   }
-  const presetRows = composeEntries([bundlePatchPaths(webBundle, (webManifest.orsus ?? webManifest.dsh)!.bundle).flatMap(file =>
+  const presetRows = composeEntries([bundlePatchPaths(webBundle, webManifest.orsus!.bundle).flatMap(file =>
     yaml.load(readFileSync(file, 'utf8'), { schema: entryListSchema }) as import('@moonweaveai/cordis-plugin-include').PatchOptions[])])
 
   const definitions = presetRows.filter(row => row.name === '@moonweaveai/orsus-agent-preset').map(row => row.config as import('@moonweaveai/orsus-agent-preset-registry').PresetDefinition)

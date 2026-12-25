@@ -23,9 +23,9 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  /* Sides = composer clearance + 16px: on narrow viewports the transcript
-     stays exactly 32px narrower than the input card (the shared width rule). */
-  padding: 16px calc(var(--dsw-composer-side-clearance) + 16px);
+  /* Sides = composer clearance + transcript inset. A host that aligns the
+     transcript with its input card sets the inset to 0. */
+  padding: var(--dsw-chat-transcript-pad-block, 16px) calc(var(--dsw-composer-side-clearance) + var(--dsw-chat-transcript-inset, 16px));
   /* Inline-size query container: wide markdown tables size their breakout
      against this box's content width (100cqw in AssistantMarkdown's
      md-table-wide rule) — the CSS stand-in for deepsuite chat's JS-measured
@@ -69,18 +69,21 @@
   ~ :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))),
 .column:has(> .older) > :global([data-slot="conversation.chat.flow"])
   > :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
-  margin-top: var(--dsw-chat-flow-gap, 6px);
+  margin-top: var(--dsw-chat-flow-gap, 7px);
 }
 
-/* Process rows sit 6px apart; an Assistant response is separated from its
-   neighbours by 12px. */
-.flowItem[data-chat-group-part="response"] {
-  --dsw-chat-flow-gap: 12px;
+/* Rows of one Turn sit 7px apart. A Turn and an input keep 18px from what precedes and follows them. An input that is
+   still being recorded has the same distances, so the recorded one replaces it in place. */
+.flowItem:is([data-chat-flow-kind="turn-process"], [data-chat-flow-kind="user"], [data-chat-flow-kind="steering"], [data-chat-flow-kind="turn-trigger"]),
+:is(.column, :global([data-slot="conversation.chat.flow"])) > :is([data-submission-echo], [data-pending-steering]),
+:is(.column, :global([data-slot="conversation.chat.flow"])) > :is([data-chat-flow-kind="user"], [data-chat-flow-kind="steering"], [data-chat-flow-kind="turn-trigger"], [data-submission-echo], [data-pending-steering]):not([hidden])
+  + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
+  --dsw-chat-flow-gap: 18px;
 }
 
-:is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-group-part="response"]:not([hidden]):not(:empty)
-  + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
-  --dsw-chat-flow-gap: 12px;
+/* A Turn that names no agent and folds nothing has a zero-height row; its own distance is the only one. */
+.flowItem[data-chat-flow-kind="turn-process"]:not(:has([data-chat-turn-header] > :global([data-slot]) > *, [data-turn-process])) + :not([hidden]) {
+  --dsw-chat-flow-gap: 0px;
 }
 
 /* Settled-flow identity boundary. It is neutral until it becomes the natural
@@ -89,11 +92,9 @@
   min-width: 0;
 }
 
-/* Design-Lab 2-column agent turn alignment: when an assistant turn identity header
-   is mounted (32px avatar + 12px gap = 44px), align the turn's process pill, tool
-   groups, markdown reply, and footer actions directly beneath the agent name column. */
-.column:has([data-chat-turn-header]:not(:empty)) {
-  --dsw-agent-indent: 44px;
+/* While a Turn names its agent, its rows align under the name: 28px avatar + 12px gap. */
+.column:has([data-chat-turn-header] > :global([data-slot]) > *) {
+  --dsw-agent-indent: 40px;
 }
 
 .flowItem[data-chat-flow-kind="assistant-step"],
@@ -136,13 +137,6 @@
   }
 }
 
-/* The Turn header has 16px clearance from its input and following content. */
-.flowItem[data-chat-flow-kind="turn-process"],
-.flowItem[data-turn-process-answer],
-:is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
-  --dsw-chat-flow-gap: 16px;
-}
-
 /* Empty Seats, including retained empty slot anchors, preserve Turn lookup
    without contributing height or the sibling gap. */
 .flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty)) {
@@ -150,98 +144,27 @@
 }
 
 .callRow {
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-6);
 }
 
 /* Selection still sets data-selected for details linkage; no outline —
    tool rows match Think chrome (no selected ring). */
 
 .hint {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(18px + var(--dsw-content-font-delta-secondary, 0px));
-}
-
-.running {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  --dsw-chat-flow-gap: 12px;
-  --dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);
-  color: var(--dsw-alias-label-deep-diving);
-  font-size: calc(var(--dsw-content-font-size, 14px) - 2px);
-  line-height: calc(22px + var(--dsw-content-font-delta, 0px));
-}
-
-/* The last visible row before the status must contain output, not an input.
-   Hidden and empty seats do not separate a user message from the status. */
-:is(.column, :global([data-slot="conversation.chat.flow"])) > :nth-last-child(2 of :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty)))):is(
-  .flowItem:not([data-chat-flow-kind="user"]):not([data-chat-flow-kind="steering"]):not([data-chat-flow-kind="turn-trigger"]),
-  [data-chat-group-key]
-) ~ .running > .runningDivider {
-  display: block;
-}
-
-.runningDivider {
-  display: none;
-  width: 100%;
-  height: 0.5px;
-  margin: 8px 0 10px;
-  background: color-mix(in srgb, var(--dsw-alias-border-l1) 75%, var(--dsw-alias-border-l2));
-  pointer-events: none;
-}
-
-.runningContent {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  gap: 6px;
-}
-
-.runningText {
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.runningIcon {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  width: calc(14px + var(--dsw-content-font-delta, 0px));
-  height: calc(14px + var(--dsw-content-font-delta, 0px));
-  contain: strict;
-  overflow: hidden;
-}
-
-.statusMark {
-  width: 100%;
-  height: 100%;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(18px + var(--dsw-content-font-delta-secondary));
 }
 
 .openError {
-  color: var(--dsw-alias-state-error-primary);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
-  line-height: calc(18px + var(--dsw-content-font-delta-secondary, 0px));
+  color: var(--dsw-danger-fg);
+  font-size: var(--dsw-content-font-size-secondary);
+  line-height: calc(18px + var(--dsw-content-font-delta-secondary));
 }
 
 .older {
   display: flex;
   justify-content: center;
-}
-
-.older button {
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  padding: 4px 12px;
-  font-size: 12px;
-  color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-  cursor: pointer;
-}
-
-.older button:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 /* Floating controls sit outside the clipped transcript. A standalone Chat
@@ -270,7 +193,7 @@
      so the control follows a growing textarea or mounted approval panel; the
      fallback covers the first paint before the observer fires. */
   bottom: calc(var(--dsw-composer-height, 152px) + 12px);
-  transition: bottom var(--dsw-dur-move-fast, 140ms) var(--dsw-ease-out, ease);
+  transition: bottom var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -279,27 +202,13 @@
   }
 }
 
-.toBottom {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  margin-top: -34px;
+.toBottomSlot .toBottom {
+  width: var(--dsw-control-h-md);
+  height: var(--dsw-control-h-md);
+  margin-top: calc(-1 * var(--dsw-control-h-md));
   padding: 0;
-  border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);
-  border-radius: 100px;
-  corner-shape: round;
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-button-floating-fill);
   box-shadow: var(--dsw-elevation-panel);
-  cursor: pointer;
   pointer-events: auto;
-}
-
-.toBottom:hover {
-  background: var(--dsw-alias-button-floating-hover);
 }
 
 /* Host open-path refusal: same dialog family as the workspace folder error. */
@@ -314,33 +223,33 @@
 }
 
 :global(body[data-message-display='compact']) .column {
-  --dsw-chat-flow-gap: var(--dsw-message-flow-gap, 3px);
+  --dsw-chat-flow-gap: var(--dsw-message-flow-gap);
 }
 
-:global(body[data-message-display='compact']) .column:has([data-chat-turn-header]:not(:empty)) {
+:global(body[data-message-display='compact']) .column:has([data-chat-turn-header] > :global([data-slot]) > *) {
   --dsw-agent-indent: 0px;
 }
 
 :global(body[data-message-display='compact']) .flowItem[data-chat-group-part="response"],
 :global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-group-part="response"]:not([hidden]):not(:empty)
-  + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
-  --dsw-chat-flow-gap: var(--dsw-message-response-gap, 6px);
+  + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
+  --dsw-chat-flow-gap: var(--dsw-message-response-gap);
 }
 
 :global(body[data-message-display='compact']) .flowItem[data-chat-flow-kind="turn-process"],
 :global(body[data-message-display='compact']) .flowItem[data-turn-process-answer],
-:global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
-  --dsw-chat-flow-gap: var(--dsw-message-turn-gap, 8px);
+:global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
+  --dsw-chat-flow-gap: var(--dsw-message-turn-gap);
 }
 
 @keyframes deepLinkPulse {
   0% {
-    background-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent);
+    background-color: color-mix(in srgb, var(--dsw-accent) 22%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-accent) 42%, transparent);
   }
   70% {
-    background-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+    background-color: color-mix(in srgb, var(--dsw-accent) 12%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-accent) 22%, transparent);
   }
   100% {
     background-color: transparent;
@@ -349,13 +258,31 @@
 }
 
 .column :global([data-deep-link-highlight="true"]) {
-  border-radius: var(--dsw-radius-md);
-  animation: deepLinkPulse 2.2s var(--dsw-ease-out, ease-out) 1;
+  border-radius: var(--dsw-radius-8);
+  animation: deepLinkPulse 2.2s var(--dsw-ease-out) 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .column :global([data-deep-link-highlight="true"]) {
     animation: none;
-    outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--dsw-accent) 55%, transparent);
   }
+}
+
+/* One line under the queued messages, aligned with the user bubbles. */
+.queued {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 4px;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+}
+
+.queuedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-accent-dot);
 }

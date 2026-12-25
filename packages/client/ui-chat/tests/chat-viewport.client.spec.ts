@@ -560,3 +560,37 @@ it('releases a removed paging row without navigating to unrelated content', () =
   expect(h.viewport.preserving).toBe(false)
   expect(h.scroller.scrollTop).toBe(80)
 })
+
+/** A second window of the page: its events and elements are not instances of this window's classes. */
+function secondWindow(): Window & typeof globalThis {
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  onTestFinished(() => { frame.remove() })
+  return frame.contentWindow as Window & typeof globalThis
+}
+
+it('takes a scroll key from a second window as the reader\'s intent, and its composer\'s keys as typing', () => {
+  const other = secondWindow()
+  const h = nestedFixture(200, 400)
+  h.begin()
+  const composer = other.document.createElement('div')
+  composer.setAttribute('data-composer-seat', '')
+  h.scroller.append(composer)
+  expect(composer instanceof Element).toBe(false)
+  composer.dispatchEvent(new other.KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }))
+  expect(h.viewport.preserving).toBe(true)
+  h.body.dispatchEvent(new other.KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }))
+  expect(h.viewport.preserving).toBe(false)
+})
+
+it('reports the end of a scroll inside a step body that belongs to a second window', () => {
+  const other = secondWindow()
+  const h = nestedFixture(200, 400)
+  const scrollEnd = vi.fn()
+  h.viewport.connect({ scroll: () => {}, scrollEnd, resize: () => {}, interact: () => {} })
+  const body = other.document.createElement('div')
+  body.setAttribute('data-step-process-body', '')
+  h.scroller.append(body)
+  body.dispatchEvent(new other.Event('scrollend', { bubbles: true }))
+  expect(scrollEnd).toHaveBeenCalledWith(false)
+})

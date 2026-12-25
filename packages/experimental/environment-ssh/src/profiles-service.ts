@@ -33,6 +33,7 @@ import { SshProfileStore, sshProfileSchema } from './profile-store.ts'
 import type { SshEnvironmentProvider } from './provider.ts'
 import { importLocalSshConfig } from './ssh-config-parser.ts'
 import type {
+  SshAdHocOptions,
   SshBrowseDirectoriesInput,
   SshBrowseDirectoriesResult,
   SshConfigImportOptions,
@@ -103,11 +104,11 @@ const upsertInputSchema = z.object({
   port: z.number().int().min(1).max(65535).optional(),
   username: z.string().optional(),
   authMethod: z.enum(['agent', 'key', 'password', 'ssh-config']).optional(),
-  identityFile: z.string().min(1).optional(),
+  identityFile: z.string().min(1).nullable().optional(),
   credentialRef: z.string().optional(),
   secret: z.string().optional(),
-  proxyJump: z.string().min(1).optional(),
-  remoteWorkdir: z.string().startsWith('/').optional(),
+  proxyJump: z.string().min(1).nullable().optional(),
+  remoteWorkdir: z.string().startsWith('/').nullable().optional(),
   helperPath: z.string().startsWith('/').optional(),
   helperHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   knownHostFingerprint: z.string().min(1).optional(),
@@ -267,6 +268,10 @@ export class SshProfilesService extends TypertRemoteService {
       resolvedCredRef = refName
     }
 
+    // An absent field keeps the saved value; `null` removes it.
+    const identityFile = data.identityFile === undefined ? existing?.identityFile : data.identityFile ?? undefined
+    const proxyJump = data.proxyJump === undefined ? existing?.proxyJump : data.proxyJump ?? undefined
+    const remoteWorkdir = data.remoteWorkdir === undefined ? existing?.remoteWorkdir : data.remoteWorkdir ?? undefined
     const now = Date.now()
     const candidate: SshProfile = {
       id,
@@ -274,17 +279,11 @@ export class SshProfilesService extends TypertRemoteService {
       host: data.host,
       port: data.port ?? existing?.port ?? 22,
       username: data.username ?? existing?.username ?? '',
-      authMethod: data.authMethod ?? existing?.authMethod ?? (data.identityFile !== undefined ? 'key' : 'agent'),
-      ...(data.identityFile !== undefined
-        ? { identityFile: data.identityFile }
-        : existing?.identityFile !== undefined ? { identityFile: existing.identityFile } : {}),
+      authMethod: data.authMethod ?? existing?.authMethod ?? (identityFile === undefined ? 'agent' : 'key'),
+      ...(identityFile === undefined ? {} : { identityFile }),
       ...(resolvedCredRef === undefined ? {} : { credentialRef: resolvedCredRef }),
-      ...(data.proxyJump !== undefined
-        ? { proxyJump: data.proxyJump }
-        : existing?.proxyJump !== undefined ? { proxyJump: existing.proxyJump } : {}),
-      ...(data.remoteWorkdir !== undefined
-        ? { remoteWorkdir: data.remoteWorkdir }
-        : existing?.remoteWorkdir !== undefined ? { remoteWorkdir: existing.remoteWorkdir } : {}),
+      ...(proxyJump === undefined ? {} : { proxyJump }),
+      ...(remoteWorkdir === undefined ? {} : { remoteWorkdir }),
       ...(data.helperPath !== undefined
         ? { helperPath: data.helperPath }
         : existing?.helperPath !== undefined ? { helperPath: existing.helperPath } : {}),
@@ -391,9 +390,10 @@ export class SshProfilesService extends TypertRemoteService {
         port: entry.port,
         username: entry.username,
         authMethod: entry.identityFile !== undefined ? 'key' : 'ssh-config',
-        ...(entry.identityFile === undefined ? {} : { identityFile: entry.identityFile }),
-        ...(entry.proxyJump === undefined ? {} : { proxyJump: entry.proxyJump }),
-        ...(entry.forwardAgent === undefined ? {} : { forwardAgent: entry.forwardAgent }),
+        // The file is the whole description of its host, so what it no longer names is removed from a replaced profile.
+        identityFile: entry.identityFile ?? null,
+        proxyJump: entry.proxyJump ?? null,
+        forwardAgent: entry.forwardAgent ?? false,
         ...(entry.keepaliveSeconds === undefined ? {} : { keepaliveSeconds: entry.keepaliveSeconds }),
         strictHostKeyChecking: entry.strictHostKeyChecking ?? 'yes',
         autoReconnect: true,
@@ -406,6 +406,36 @@ export class SshProfilesService extends TypertRemoteService {
       skipped,
       sourcePath: read.sourcePath,
       ...(read.warnings === undefined || read.warnings.length === 0 ? {} : { warnings: read.warnings }),
+    }
+  }
+
+  /** A saved profile, or the `ssh-profiles/not-found` failure. */
+  private requireProfile(profileId: string): SshProfile {
+    const profile = this.store.find(profileId)
+    if (profile === undefined) {
+      throw new RemoteError('ssh-profiles/not-found', `SSH profile "${profileId}" was not found.`, { profileId })
+    }
+    return profile
+  }
+
+  /** Secret of a request without a saved profile: the one it carries, or else its vault reference. */
+  private adHocSecret({ secret, credentialRef: refName }: SshAdHocOptions): SshSecretResolver | undefined {
+    return secret === undefined || secret === '' ? this.secretResolverFor(refName) : () => Promise.resolve(secret)
+  }
+
+  /** Connection options of a saved profile. */
+  private connectionOf(profile: SshProfile) {
+    return {
+      host: profile.host,
+      port: profile.port,
+      username: profile.username.length > 0 ? profile.username : undefined,
+      identityFile: profile.identityFile,
+      proxyJump: profile.proxyJump,
+      strictHostKeyChecking: profile.strictHostKeyChecking,
+      forwardAgent: profile.forwardAgent,
+      keepaliveSeconds: profile.keepaliveSeconds,
+      resolveSecret: this.secretResolverFor(profile.credentialRef),
+      platform: this.platform,
     }
   }
 
@@ -425,27 +455,11 @@ export class SshProfilesService extends TypertRemoteService {
     let target: SshHostProbeTarget
 
     if (normalized.profileId !== undefined && normalized.profileId.length > 0) {
-      savedProfile = this.store.find(normalized.profileId)
-      if (savedProfile === undefined) {
-        throw new RemoteError(
-          'ssh-profiles/not-found',
-          `SSH profile "${normalized.profileId}" was not found.`,
-          { profileId: normalized.profileId },
-        )
-      }
+      savedProfile = this.requireProfile(normalized.profileId)
       target = {
-        host: savedProfile.host,
-        port: savedProfile.port,
-        username: savedProfile.username.length > 0 ? savedProfile.username : undefined,
-        identityFile: savedProfile.identityFile,
-        proxyJump: savedProfile.proxyJump,
-        strictHostKeyChecking: savedProfile.strictHostKeyChecking,
-        forwardAgent: savedProfile.forwardAgent,
-        keepaliveSeconds: savedProfile.keepaliveSeconds,
+        ...this.connectionOf(savedProfile),
         helperPath: savedProfile.helperPath,
-        resolveSecret: this.secretResolverFor(savedProfile.credentialRef),
         timeoutMs: normalized.timeoutMs,
-        platform: this.platform,
       }
     } else if (normalized.host !== undefined && normalized.host.trim().length > 0) {
       target = {
@@ -458,7 +472,7 @@ export class SshProfilesService extends TypertRemoteService {
         forwardAgent: normalized.forwardAgent,
         keepaliveSeconds: normalized.keepaliveSeconds,
         helperPath: normalized.helperPath,
-        resolveSecret: this.secretResolverFor(normalized.credentialRef),
+        resolveSecret: this.adHocSecret(normalized),
         timeoutMs: normalized.timeoutMs,
         platform: this.platform,
       }
@@ -511,26 +525,8 @@ export class SshProfilesService extends TypertRemoteService {
 
     let connection: SshConnectionOptions
     if (input.profileId !== undefined && input.profileId.length > 0) {
-      const savedProfile = this.store.find(input.profileId)
-      if (savedProfile === undefined) {
-        throw new RemoteError(
-          'ssh-profiles/not-found',
-          `SSH profile "${input.profileId}" was not found.`,
-          { profileId: input.profileId },
-        )
-      }
-      connection = {
-        host: savedProfile.host,
-        port: savedProfile.port,
-        username: savedProfile.username.length > 0 ? savedProfile.username : undefined,
-        identityFile: savedProfile.identityFile,
-        proxyJump: savedProfile.proxyJump,
-        strictHostKeyChecking: savedProfile.strictHostKeyChecking,
-        forwardAgent: savedProfile.forwardAgent,
-        keepaliveSeconds: savedProfile.keepaliveSeconds,
-        resolveSecret: this.secretResolverFor(savedProfile.credentialRef),
-        platform: this.platform,
-      }
+      const savedProfile = this.requireProfile(input.profileId)
+      connection = this.connectionOf(savedProfile)
     } else if (input.host !== undefined && input.host.trim().length > 0) {
       connection = {
         host: input.host.trim(),
@@ -540,7 +536,7 @@ export class SshProfilesService extends TypertRemoteService {
         proxyJump: input.proxyJump,
         strictHostKeyChecking: input.strictHostKeyChecking ?? 'yes',
         forwardAgent: input.forwardAgent,
-        resolveSecret: this.secretResolverFor(input.credentialRef),
+        resolveSecret: this.adHocSecret(input),
         platform: this.platform,
       }
     } else {

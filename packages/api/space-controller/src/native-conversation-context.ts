@@ -1,6 +1,6 @@
 /**
  * Logged native scope and completion delivery for the initiating conversation.
- * @module dsh-api-space-controller/native-conversation-context
+ * @module orsus-api-space-controller/native-conversation-context
  */
 
 import type { Context } from '@moonweaveai/cordis'

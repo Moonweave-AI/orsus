@@ -12,7 +12,9 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, parseSeedFixture, readPersistedEvents, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, openSettings, saveFailureShot, writeComposerDraft } from './support.ts'
+import {
+  newEnglishPage, openGeneralSettings, saveFailureShot, writeComposerDraft, sidebarRows, expandSidebarGroup,
+} from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/collapse-timing', import.meta.url))
 const SEED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
@@ -46,7 +48,7 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
     prompt = prompts[0]!
     const continuation = deriveReplayScript(parseSeedFixture(fixture).events).at(-1)
     expect(continuation?.kind).toBe('chunks')
-    replayDir = await mkdtemp(join(tmpdir(), 'dsh-collapse-timing-replay-'))
+    replayDir = await mkdtemp(join(tmpdir(), 'orsus-collapse-timing-replay-'))
     const replayOverride = join(replayDir, 'replay.override.json')
     // Reuse the recorded final reasoning and answer without repeating historical tool-call ids.
     await writeFile(replayOverride, JSON.stringify([continuation]))
@@ -56,7 +58,9 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
       // This rendering borrows a completed turn and replays only its final response as a continuation.
       compareReplaySession: false,
     })
-    await seedSession(scaffold, fixture, SEED_ID)
+    // The borrowed recording names a provider this composition does not route; the Session continues on a routable one.
+    await seedSession(scaffold, fixture.replaceAll('"deepseek-official"', '"orsus-official"')
+      .replaceAll('"deepseek-v4-flash"', '"orsus-v4-flash"'), SEED_ID)
     browser = await chromium.launch({ headless: true })
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
@@ -75,17 +79,16 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
   })
 
   async function selectPreference(title: string, choice: string): Promise<void> {
-    await openSettings(page, 'en')
-    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const dialog = await openGeneralSettings(page, 'en')
     const row = dialog.getByText(title, { exact: true }).locator('../..')
     await row.getByRole('button').click()
-    await page.getByRole('menuitem', { name: choice, exact: true }).click()
+    await page.getByRole('menuitemradio', { name: choice, exact: true }).click()
     await row.getByRole('button', { name: choice, exact: true }).waitFor()
     if (title === 'Work details') {
       await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value, UI_WAIT)
         .toMatchObject({ transcriptView: choice.toLowerCase() })
     }
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.keyboard.press('Escape')
   }
 
   async function capture(name: string): Promise<void> {
@@ -97,6 +100,13 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
   async function expectDetails(turn: number, visible: boolean): Promise<void> {
     const reasoning = page.locator(`[data-chat-turn="${turn}"] [data-variant="think"]`).last()
     expect(await reasoning.count()).toBe(1)
+    // Standard keeps each step group closed inside an expanded Turn until the reader opens it.
+    if (visible) {
+      const closed = page.locator(`[data-chat-turn="${turn}"] [data-process-activity][aria-expanded="false"]`)
+      for (const header of await closed.filter({ visible: true }).all()) {
+        await header.click()
+      }
+    }
     await expect.poll(() => reasoning.isVisible(), UI_WAIT).toBe(visible)
   }
 
@@ -112,20 +122,19 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
       const directory = await mkdtemp(join(SCREENSHOT_DIR, 'recorded-'))
       await saveFailureShot(page, `${SCREENSHOTS}/${basename(directory)}/failure`)
     })
-    // Selecting the current client default does not create a saved Host preference.
-    await selectPreference('Work details', 'Compact')
-    await selectPreference('Work details', 'Detailed')
-    const group = page.getByRole('treeitem').first()
+    // Standard is the folding mode that keeps reasoning previews; the Detailed default folds nothing.
+    await selectPreference('Work details', 'Standard')
+    const group = sidebarRows(page).first()
     await group.waitFor()
-    if (await group.getAttribute('aria-expanded') === 'false') await group.click()
-    await page.getByRole('treeitem').nth(1).click()
+    if (await group.getAttribute('aria-expanded') === 'false') await expandSidebarGroup(group)
+    await sidebarRows(page).nth(1).click()
     await page.getByText('DONE', { exact: true }).waitFor()
     await expectProcess(1, false)
     await capture('completion.expected.md')
 
     await selectPreference('When to Collapse Work Details', 'On next message')
     await expectProcess(1, true)
-    await page.getByRole('button', { name: 'Read a.txt', exact: true }).waitFor()
+    await page.getByRole('button', { name: /^Read a\.txt( |$)/ }).waitFor()
     await capture('next-input.expected.md')
 
     await selectPreference('When to Collapse Work Details', 'On completion')
@@ -146,7 +155,7 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
     }
     await page.route('**/api/session/prompt', holdPrompt)
     try {
-      await page.getByRole('button', { name: 'Send message', exact: true }).click()
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
       const blockedTimeout = setTimeout(() => {
         promptBlocked.reject(new Error('session prompt did not reach the route barrier'))
       }, UI_WAIT.timeout)
@@ -169,6 +178,8 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
     await expect.poll(() => page.getByText('DONE', { exact: true }).count(), UI_WAIT).toBe(2)
     await expect.poll(() => page.locator('[data-streaming="true"]').count(), UI_WAIT).toBe(0)
     await expectProcess(1, false)
+    // A finished step that only thought drops its own title; the reasoning row below names it.
+    await expect.poll(() => page.locator('[data-chat-turn="2"] [data-process-activity]').filter({ visible: true }).count(), UI_WAIT).toBe(0)
     await expectProcess(2, true)
     const persisted = await readPersistedEvents(scaffold, SessionId(SEED_ID))
     expect(persisted.filter(event => event.type === 'turn/end').map(event => event.data)).toEqual([

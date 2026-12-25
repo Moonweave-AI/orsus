@@ -1,4 +1,4 @@
-/** First-party original 40-seat declarative dynamic anime character SVG avatar roster and renderer. */
+/** Single avatar catalog for character illustrations and previously assigned original artwork. */
 import { createElement, useId, type CSSProperties, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import rawRoster from './anime-roster-40.json' with { type: 'json' }
 import css from '../kit/kit.module.css'
@@ -83,8 +83,12 @@ export interface AnimeLayers {
   readonly accessory: readonly AnimeSvgShape[]
 }
 
-/** One verified first-party original anime character avatar seat. */
+/** Artwork identified by a seat and its exact digest. */
 export interface AnimeAvatarDef {
+  /** The two artwork families share activity and pointer motion with distinct colors and proportions. */
+  readonly kind: 'character' | 'original'
+  /** Only existing profile references resolve this artwork. */
+  readonly savedOriginal?: AnimeAvatarDef
   readonly assetId: string
   readonly seatId: string
   readonly series: string
@@ -112,7 +116,7 @@ interface RawAnimeRoster {
 
 const ROSTER = rawRoster as RawAnimeRoster
 
-/** SPDX license identifier for the first-party anime portrait pack. */
+/** Licensing status of the current character collection. */
 export const ANIME_AVATAR_LICENSE = ROSTER.license
 
 /** Human-readable attribution notice shown in the avatar picker. */
@@ -121,7 +125,7 @@ export const ANIME_AVATAR_ATTRIBUTION = ROSTER.attribution
 /** All 9 ensemble series filter groups (`4+4+5+5+5+5+5+3+4 = 40`). */
 export const ANIME_SERIES: readonly AnimeSeriesDef[] = ROSTER.series
 
-/** All 40 first-party original declarative anime avatar definitions (`av01`..`av40`). */
+/** The 40 selectable character illustrations in roster order (`av01`..`av40`). */
 export const ANIME_AVATAR_ROSTER: readonly AnimeAvatarDef[] = ROSTER.seats
 
 const BY_ASSET_ID = new Map<string, AnimeAvatarDef>(
@@ -370,7 +374,7 @@ export interface AnimeAvatarProps {
 }
 
 /**
- * Render one first-party original declarative dynamic anime character SVG avatar.
+ * Render a layered portrait. Live views move the eyes, hair and head independently. Still views retain the current expression.
  * Uses `useId()`-scoped `<defs>` identifiers so mounting 40+ avatars simultaneously produces zero duplicate DOM ids.
  * @param props - Seat definition, pixel size, theme, activity state, motion flags, and optional gaze/tint overrides.
  * @returns Sanitized declarative SVG portrait element.
@@ -390,8 +394,6 @@ export function AnimeAvatar({
   const safe = validateAnimeAvatarDef(seat)
   const bg = theme === 'dark' ? seat.palette.backdropDark : seat.palette.backdropLight
   const accent = accentOverride ?? seat.palette.trim
-  const motionLive = live && !still && activity !== 'offline'
-  const gaze = eyeGazeOffset(activity, lookAt)
   const clipId = `${prefix}-clip`
   const bgGradId = `${prefix}-bg`
   const hairGradId = `${prefix}-hair`
@@ -418,21 +420,36 @@ export function AnimeAvatar({
 
   const layers = seat.layers
   const p = seat.palette
+  const portrait = seat.kind === 'character'
+  // The two-tone irises were drawn as six foreground shapes in canvas coordinates.
+  // They move with the eyes, while glasses and bangs stay attached to the head.
+  const twoTone = seat.accessoryId === 'two-eye-colors'
+  const iris = twoTone ? layers.accessory.slice(5, 11) : []
+  const ornaments = twoTone ? [...layers.accessory.slice(0, 5), ...layers.accessory.slice(11)] : layers.accessory
+  const showIris = twoTone && activity !== 'blocked' && activity !== 'paused' && activity !== 'offline' && activity !== 'done' && activity !== 'handoff'
+  const motionLive = live && !still && activity !== 'offline'
+  const gaze = eyeGazeOffset(activity, lookAt)
   const mouth = activity === 'idle' ? (mood === 'happy' ? MOUTHS.done : layers.mouthPath) : MOUTHS[activity]
   const small = size <= 32
   const follow = motionLive && lookAt === null && activity === 'idle'
-  const delay = -(Number(seat.assetId.slice(2)) * 1.73 % 5.75)
+  const order = Number(seat.assetId.slice(2))
+  const delay = -(order * 1.73 % 5.75)
+  const period = 3.05 + (order * 7 % 13) * 0.072
+  const blink = 5.1 + (order * 5 % 11) * 0.155
+  const eyeTransform = small && !portrait ? 'translate(0 1)' : 'translate(5 11.3) scale(.9 .82)'
+  const hair = portrait ? p.hair : `url(#${hairGradId})`
+
   return (
     <svg
       className={css.animeSvg}
-      viewBox={small ? '4 4 92 92' : '0 0 100 100'}
+      viewBox={small && !portrait ? '4 4 92 92' : '0 0 100 100'}
       width={size}
       height={size}
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
       data-anime-seat={seat.assetId}
-      style={{ '--av-delay': `${delay.toFixed(2)}s` } as CSSProperties}
+      style={{ '--av-delay': `${delay.toFixed(2)}s`, '--av-beat': `${period.toFixed(2)}s`, '--av-blink': `${blink.toFixed(2)}s` } as CSSProperties}
       onPointerMove={follow ? followPointer : undefined}
       onPointerLeave={resetPointer}
       onPointerCancel={resetPointer}
@@ -441,7 +458,7 @@ export function AnimeAvatar({
       data-anime-theme={theme}
       aria-hidden="true"
     >
-      <defs>
+      {!portrait && <defs>
         <clipPath id={clipId}><path d={layers.facePath} /></clipPath>
         <linearGradient id={bgGradId} x1="0" y1="0" x2="0" y2="1">
           <stop stopColor={accent} stopOpacity={theme === 'dark' ? 0.2 : accentOverride === undefined ? 0.022 : 0.1} />
@@ -456,48 +473,60 @@ export function AnimeAvatar({
           <stop stopColor={p.hair} />
           <stop offset="1" stopColor={p.hairSh} />
         </linearGradient>
-      </defs>
+      </defs>}
       <g data-layer="backdrop">
-        <circle cx="50" cy="50" r={small ? 46 : 50} fill={bg} />
-        <circle cx="50" cy="50" r={small ? 46 : 50} fill={`url(#${bgGradId})`} />
-        {!small && <ellipse className={css.animeShadow} cx="50" cy="91" rx="30" ry="3.15" fill={p.hairSh} opacity=".11" />}
+        <circle cx="50" cy="50" r={small && !portrait ? 46 : 50} fill={bg} />
+        {portrait
+          ? accentOverride !== undefined && <circle cx="50" cy="50" r="50" fill={accentOverride} opacity=".09" />
+          : <circle cx="50" cy="50" r={small ? 46 : 50} fill={`url(#${bgGradId})`} />}
+        {!small && <ellipse className={css.animeShadow} cx="50" cy="91" rx={portrait ? 29 : 30} ry={portrait ? 3 : 3.15} fill={p.hairSh} opacity=".11" />}
       </g>
       <g className={css.animeHead} data-layer="character">
         <g className={follow ? css.animeTurn : undefined}>
           <g className={css.animeLocks} data-layer="back-hair">
             {layers.backdrop.map((shape, i) => renderShape(shape, String(i)))}
-            <path d={layers.backHairPath} fill={`url(#${glowId})`} />
+            <path d={layers.backHairPath} fill={portrait ? p.hair : `url(#${glowId})`} />
             <path d={layers.neckPath} fill={p.hairSh} />
             {layers.outfit.map((shape, i) => renderShape(shape, String(i)))}
           </g>
           {layers.ears.map(({ cx, cy }) => <circle key={cx} cx={cx} cy={cy} r="4.1" fill={p.skin} />)}
           <g data-layer="face">
             <path d={layers.facePath} fill={p.skin} />
-            {!small && (
+            {!portrait && !small && (
               <g clipPath={`url(#${clipId})`}>
                 <path d={layers.bangsPath} fill={p.hairSh} opacity=".065" transform="translate(0 4.5)" />
               </g>
             )}
             <g fill={p.blush} opacity={activity === 'done' ? 0.88 : 0.66}>
-              <ellipse cx="36.1" cy="65.1" rx="3.95" ry="1.82" transform="rotate(10 36.1 65.1)" />
-              <ellipse cx="63.9" cy="65.1" rx="3.95" ry="1.82" transform="rotate(-10 63.9 65.1)" />
+              {portrait ? (
+                <>
+                  <ellipse cx="35.7" cy="64.6" rx="3.65" ry="1.77" />
+                  <ellipse cx="64.3" cy="64.6" rx="3.65" ry="1.77" />
+                </>
+              ) : (
+                <>
+                  <ellipse cx="36.1" cy="65.1" rx="3.95" ry="1.82" transform="rotate(10 36.1 65.1)" />
+                  <ellipse cx="63.9" cy="65.1" rx="3.95" ry="1.82" transform="rotate(-10 63.9 65.1)" />
+                </>
+              )}
             </g>
             <g transform={`translate(${gaze.dx} ${gaze.dy})`}>
-              <g transform={small ? 'translate(0 1)' : 'translate(5 11.3) scale(.9 .82)'}>
-                <g className={css.animeGaze}>
-                  <g className={follow ? css.animeFollow : undefined}>
-                    <g className={css.animeEyes} data-layer="eyes">{eyesFor(seat, activity)}</g>
+              <g className={css.animeGaze}>
+                <g className={follow ? css.animeFollow : undefined}>
+                  <g className={css.animeEyes} data-layer="eyes">
+                    <g transform={eyeTransform}>{eyesFor(seat, showIris ? 'idle' : activity)}</g>
+                    {showIris && iris.map((shape, i) => renderShape(shape, String(i)))}
                   </g>
                 </g>
               </g>
             </g>
             {activity === 'idle' && layers.brows.map(d => <path key={d} d={d} stroke={p.eye} strokeWidth="1.8" />)}
-            <path data-layer="mouth" transform="translate(10 10.95) scale(.8)" d={mouth} stroke={p.eye} strokeWidth={small ? 2.4 : 1.85} fill={mouth.endsWith('Z') ? '#ff929a' : 'none'} />
+            <path data-layer="mouth" transform="translate(10 10.95) scale(.8)" d={mouth} stroke={p.eye} strokeWidth={small ? (portrait ? 2.5 : 2.4) : 1.85} fill={mouth.endsWith('Z') ? '#ff929a' : 'none'} />
           </g>
-          <path className={css.animeLocks} data-layer="side-locks" d={layers.sideLocksPath} fill={`url(#${hairGradId})`} />
-          <path data-layer="bangs" transform="translate(0 -1.4) scale(1 1.1)" d={layers.bangsPath} fill={`url(#${hairGradId})`} />
-          <g data-layer="accessory" className={css.animeOrnament}>
-            {layers.accessory.map((shape, i) => renderShape(shape, String(i)))}
+          <path className={css.animeLocks} data-layer="side-locks" d={layers.sideLocksPath} fill={hair} />
+          <path data-layer="bangs" transform="translate(0 -1.4) scale(1 1.1)" d={layers.bangsPath} fill={hair} />
+          <g data-layer="accessory" className={seat.accessoryId === 'rose-spectacles' ? undefined : css.animeOrnament}>
+            {ornaments.map((shape, i) => renderShape(shape, String(i)))}
           </g>
         </g>
       </g>

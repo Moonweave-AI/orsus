@@ -8,10 +8,12 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { WebSocketServer, type RawData, type WebSocket as ClientSocket } from 'ws'
+import { WebSocketServer, type WebSocket as ClientSocket } from 'ws'
 import type { ElectronTabBridge } from './bridge.ts'
-import { CdpTabScope, parseCdpMessage, type CdpMessage } from './cdp-scope.ts'
+import { parseCdpMessage, type CdpMessage } from '@moonweaveai/orsus-experimental-browser-use-runtime'
+import { CdpTabScope } from './cdp-scope.ts'
 import { AgentBrowserTabError } from './errors.ts'
+import { frameText } from './frame-text.ts'
 import type { SitePolicy } from './policy.ts'
 import { isTabAuthSensitiveInputCommand, type AuthSurfaceDetection } from './signin-handoff.ts'
 
@@ -34,13 +36,6 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
     'cache-control': 'no-store',
   })
   response.end(text)
-}
-
-function frameText(data: RawData): string {
-  if (typeof data === 'string') return data
-  if (Buffer.isBuffer(data)) return data.toString('utf8')
-  if (Array.isArray(data)) return Buffer.concat(data).toString('utf8')
-  return Buffer.from(data).toString('utf8')
 }
 
 /** Inputs required to bind one {@link AgentTabCdpGateway}. */

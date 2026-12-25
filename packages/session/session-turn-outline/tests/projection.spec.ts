@@ -275,3 +275,18 @@ describe('turn outline projection unit', () => {
     }, [], SessionLogOffset(0), session.header, session.inheritedEventCount)).not.toThrow()
   })
 })
+
+describe('turnEnding projection', () => {
+  it('says the last turn was cancelled until the next turn starts', async () => {
+    const { ctx, session } = await harness(true)
+    const read = (): unknown => ctx.sessionProjections.snapshot(session).values.turnEnding
+    session.append('turn/start', { turn: 1 })
+    expect(read()).toBe(false)
+    session.append('turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } })
+    expect(read()).toBe(true)
+    session.append('turn/start', { turn: 2 })
+    expect(read()).toBe(false)
+    endTurn(session, 2)
+    expect(read()).toBe(false)
+  })
+})

@@ -62,7 +62,9 @@ export function ChannelApprovalBar({
   if (current === undefined) return null
 
   const agentName = agentNames.get(current.agent) ?? current.agent
-  const cleanTitle = stripApprovalTitlePrefix(current.title)
+  const cleanTitle = current.request === undefined || cards === undefined
+    ? stripApprovalTitlePrefix(current.title)
+    : cards.words(current.request).title
   return (
     <InlineApprovalBar
       current={current}

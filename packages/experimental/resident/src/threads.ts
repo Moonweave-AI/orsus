@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection, type ModelSelectionRef, type PreStepDecision } from '@moonweaveai/orsus-agent'
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
 import type {} from '@moonweaveai/orsus-agent-default-model'
@@ -979,7 +979,7 @@ function sanitizeSpaceDir(spaceId: string): string {
 
 /** Provision and return a readable per-Space workspace directory for a resident Session. */
 function resolveResidentWorkspaceDir(spaceId: string): string {
-  const dir = join(resolveDshHome(), 'workspaces', sanitizeSpaceDir(spaceId))
+  const dir = join(resolveOrsusHome(), 'workspaces', sanitizeSpaceDir(spaceId))
   mkdirSync(dir, { recursive: true })
   return dir
 }

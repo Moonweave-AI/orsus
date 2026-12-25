@@ -6,7 +6,7 @@
  * token meter through `LlmAdapter.imageRequestPricing`; provider usage
  * remains the authoritative anchor for completed requests.
  *
- * @module dsh-llm-orsus/request-pricing
+ * @module orsus-llm-orsus/request-pricing
  */
 
 import { offloadedImageText, requestImageHandleText, textOnlyImageText } from '@moonweaveai/orsus-llm'

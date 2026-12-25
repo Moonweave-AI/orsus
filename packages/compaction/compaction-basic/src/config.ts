@@ -39,8 +39,12 @@ const POLICY_CONFIG_KEYS = [
 const BASIC_COMPACT_CONFIG_KEYS: ReadonlySet<string> = new Set([
   ...POLICY_CONFIG_KEYS,
   'modelPolicies',
+  'thresholdChoices',
   'auto',
 ])
+
+/** Default thresholds a Session may choose; the ones above a model's capacity are not offered. */
+export const DEFAULT_THRESHOLD_CHOICES = [1_000_000, 500_000, 400_000, 300_000, 200_000, 100_000]
 
 /** Complete exact-target override key set. */
 const MODEL_POLICY_KEYS: ReadonlySet<string> = new Set([
@@ -105,6 +109,7 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
     compactionRetries: config.compactionRetries ?? 1,
     maxOverflowRetries: config.maxOverflowRetries ?? 1,
     modelPolicies,
+    thresholdChoices: resolveThresholdChoices(config.thresholdChoices),
     auto: config.auto ?? true,
   })
 }
@@ -148,12 +153,15 @@ export function resolveTargetPolicy(
  * @param policy - merged policy for the exact routed target.
  * @param contextWindow - positive adapter-owned capacity for that target.
  * @param reservedCompletionTokens - output tokens one routed request reserves.
+ * @param chosenThreshold - the Session's own threshold; it replaces the window fraction and
+ *   stays capped by the capacity left after the output reservation and headroom.
  * @returns detached immutable pressure and retention budgets.
  */
 export function resolveCompactSpec(
   policy: ResolvedTargetPolicy,
   contextWindow: number,
   reservedCompletionTokens: number,
+  chosenThreshold?: number,
 ): ResolvedCompactSpec {
   const targetKey = `${policy.target.provider}/${policy.target.model}`
   if (!Number.isInteger(contextWindow) || contextWindow <= 0) {
@@ -189,12 +197,16 @@ export function resolveCompactSpec(
     )
   }
   const thresholdTokens = Math.floor(Math.min(
-    contextWindow * policy.thresholdRatio,
+    chosenThreshold ?? contextWindow * policy.thresholdRatio,
     pressureBudgetTokens,
   ))
-  const retainTokens = policy.retainTokens === undefined
+  const configured = policy.retainTokens === undefined
     ? Math.floor(messageBudgetTokens * policy.retainRatio)
     : policy.retainTokens
+  // A Session threshold below the configured tail keeps a quarter of itself, so compaction can still shrink.
+  const retainTokens = chosenThreshold !== undefined && configured >= thresholdTokens
+    ? Math.floor(thresholdTokens / 4)
+    : configured
   if (retainTokens >= thresholdTokens) {
     throw new TargetPressureConfigError(
       targetKey,
@@ -214,6 +226,17 @@ export function resolveCompactSpec(
     compactionRetries: policy.compactionRetries,
     maxOverflowRetries: policy.maxOverflowRetries,
   })
+}
+
+/** Validate the Session-selectable thresholds and order them largest first. */
+function resolveThresholdChoices(configured: unknown): number[] {
+  if (configured === undefined) return DEFAULT_THRESHOLD_CHOICES
+  if (!Array.isArray(configured)) throw new Error('BasicCompactionConfig: thresholdChoices must be an array')
+  const choices = configured.map((value: unknown, index) => {
+    assertPositiveInteger(`BasicCompactionConfig.thresholdChoices[${index}]`, value)
+    return value
+  })
+  return [...new Set(choices)].sort((left, right) => right - left)
 }
 
 /** Choose an explicit retention form or inherit the already-resolved fallback. */

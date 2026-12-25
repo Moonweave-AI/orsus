@@ -874,6 +874,7 @@ describe('session.search', () => {
     const searchSessions = vi.fn()
       .mockRejectedValueOnce(aborted)
       .mockRejectedValueOnce(new Error('database unavailable'))
+      .mockRejectedValueOnce(new SessionQueryError('search is disabled', 'SESSION_QUERY_SEARCH_DISABLED'))
     installSearchQuery(ctx, searchSessions)
     const remote = createSessionTestRemote(ctx, defaults)
 
@@ -894,5 +895,11 @@ describe('session.search', () => {
     if (failed.ok) throw new Error('unreachable')
     expect(failed.error.code).toBe('gateway/internal')
     expect(failed.error.message).toContain('database unavailable')
+
+    // A deployment without an index is not a failure of the search, so clients can tell the two apart.
+    await expect(remote.search(request('third'), new AbortController().signal)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'session/search-disabled' },
+    })
   })
 })

@@ -1,4 +1,4 @@
-/** Permission-preset intersection for space sessions. @module dsh-api-space-controller/gates */
+/** Permission-preset intersection for space sessions. @module orsus-api-space-controller/gates */
 
 import type { PermissionPresetService, PresetSpec } from '@moonweaveai/orsus-permission-presets'
 

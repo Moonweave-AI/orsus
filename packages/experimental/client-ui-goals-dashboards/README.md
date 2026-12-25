@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This plugin serves a Web Goals panel, a Host work metrics service, an Automations page rule provider, and one owner-only settings card. Goals shows each goal with its owner, contributors, linked projects, dates, and days left. `ctx.workMetrics` is the one Host source of the pending-decision, due-task, running-agent, and goal-progress counts. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and external-field owners. Page reads recheck Space access, and the app center rechecks the local Host owner.
+This plugin serves a Web Goals panel, a Host work metrics service, an Automations page rule provider, and one owner-only settings card. Goals shows each goal with its owner, contributors, linked projects, dates, and days left. A goal's "More actions" menu beside its title duplicates, archives or restores, and deletes it. `ctx.workMetrics` is the one Host source of the pending-decision, due-task, running-agent, and goal-progress counts. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and external-field owners.
 
 ## Table of Contents
 
@@ -26,6 +26,8 @@ This plugin serves a Web Goals panel, a Host work metrics service, an Automation
 ## Use this package
 
 Mount the Host plugin beside Space, space-peer-auth, objectives, residents, human-inbox, workspace-domain, the agent service, and automations. A missing service fails at load. Settings, autonomy, organization, and Space chat are read when mounted and are not required. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, sidebar, and the Plugins page to add the Goals sidebar entry, the automation editor, and the app center card. The Goals page reads the workspace store, and the other browser pages wait for their Remote namespace and stay idle until the Host controller is mounted.
+
+Page reads recheck Space access, and the app center rechecks the local Host owner.
 
 ### Work metrics
 
@@ -74,13 +76,15 @@ The Runs tab shows execution history. Revision history reads the engine’s dura
 
 Mount the Host plugin beside `objectives` and `space-peer-auth`, and mount its `/client` entry in a Web composition with slots, locale, layout, renderer, and sidebar. The Host configuration requires `spaceId`: a nonempty Space identity without whitespace. The objectives service has no per-record Space identity. Set an explicit Space ID or use the local-only `$local` binding described above.
 
-Goals is the `goal` kind of the workspace domain. The Host registers the kind and the actions `createGoal`, `updateGoal`, `archiveGoal`, `deleteGoal`, `restoreGoal`, `purgeGoal`, `linkProject`, `createKeyResult`, `updateKeyResult`, `deleteKeyResult`, `moveKeyResult`, `checkIn`, `publishCheckIn`, `discardCheckIn`, and `deleteCheckIn`, and the page reads and writes only through the workspace store. A member and a resident run the same actions; an agent's `updateKeyResult` and `deleteKeyResult` on a result a person defined, and every goal write of an agent below Standard autonomy, wait in the inbox as approvals.
+Goals is the `goal` kind of the workspace domain. The Host registers the kind and the actions `createGoal`, `updateGoal`, `archiveGoal`, `deleteGoal`, `restoreGoal`, `purgeGoal`, `linkProject`, `createKeyResult`, `updateKeyResult`, `deleteKeyResult`, `moveKeyResult`, `checkIn`, `publishCheckIn`, `discardCheckIn`, and `deleteCheckIn`, and the page reads and writes only through the workspace store. A member and a resident run the same actions; an agent's `updateKeyResult` and `deleteKeyResult` on a result a person defined, and every goal write of an agent below Standard autonomy, wait in the inbox as approvals. `createGoal` and `updateGoal` take an optional `start` date; without one a goal starts when it is created, and a start after the end is refused.
 
-A goal shows its owner, dates, days left, health (the owner's assessment, `done` once achieved), and progress, the mean of its key results. Filter chips narrow the list by health, and the empty state offers one action. A key result shows its start, target, current value, and progress; a result that a resolver measures is marked Auto and is read-only. Editing a current value, moving, adding, and deleting key results, posting a check-in or a draft, publishing or discarding a draft, archiving, restoring, and deleting a goal each run one action, and an applied action offers Undo while the goal is unchanged. A deleted goal moves to the trash; `restoreGoal` brings it back and `purgeGoal` removes it for good.
+A goal shows its owner, dates, days left, health (the owner's assessment, `done` once achieved), and progress, the mean of its key results by weight (0 without any); linked projects and their tasks do not count, and the Host sends this one figure to the page, the cards, the hover previews, and agents. A new goal is due at the end of the current calendar quarter, or of the next one within two weeks of that date. Filter chips narrow the list by health, and the empty state offers one action. A key result shows its start, target, current value, and progress; a result that a resolver measures is marked Auto and is read-only. Editing a current value, moving, adding, and deleting key results, posting a check-in or a draft, publishing or discarding a draft, archiving, restoring, and deleting a goal each run one action, and an applied action offers Undo while the goal is unchanged. A deleted goal moves to the trash; `restoreGoal` brings it back and `purgeGoal` removes it for good. The address `#/projects/goals/<goal id>` opens the page with that goal's details. A Space viewer (`spaceRole` `guest`) has no editing commands and sees a view-only banner in a goal's details, and a lost change stream shows an offline banner with a retry button.
 
 An automatic key result measures the completion rate of active, non-cancelled tasks that inherit Space readership and whose current revision is readable by every active human member. The first measurement runs on creation. Later measurements follow the objective service's refresh schedule.
 
 Person names are shown by id until the people area serves a `person` kind to the store.
+
+Duplicating a goal, and creating one with a first key result, is one `createGoal` action: the goal and its key results are stored together or not at all, and one Undo removes both. A copy keeps each key result's title, weight, unit, start, and target, and its progress starts at the start value. `createGoal` creates manual number results only, so a copy of a result that a resolver measures is entered by hand. A new action takes the earlier Undo notice away at once, and CSV export prefixes `'` to text that a spreadsheet would read as a formula.
 
 ### App center
 

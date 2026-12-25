@@ -61,6 +61,7 @@ export function ConnectionIndicator({
     return (
       <div
         className={`${css.indicator} ${css.success}${leavingClass}`}
+        data-connection-indicator=""
         role="status"
         aria-label={recoveredLabel}
       >
@@ -75,6 +76,7 @@ export function ConnectionIndicator({
     <button
       type="button"
       className={`${css.indicator} ${css.warning}${leavingClass}`}
+      data-connection-indicator=""
       data-phase={rendered}
       aria-label={connecting ? restartActionLabel : reconnectActionLabel}
       onClick={onReconnect}

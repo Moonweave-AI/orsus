@@ -10,14 +10,14 @@
 /* Definition cards keep a brand accent to distinguish their editable source. */
 .card .title,
 .card .chevron {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-accent);
 }
 
 .title {
   flex: none;
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   font-weight: 500;
-  line-height: 24px;
+  line-height: var(--dsw-leading-14);
 }
 
 .row {
@@ -30,7 +30,7 @@
   height: 2px;
   border-radius: 1px;
   margin: 0 8px;
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-accent);
 }
 
 .name {
@@ -39,9 +39,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  line-height: 24px;
-  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-2);
 }
 
 /* The purpose absorbs the remaining width and clips first: the name and the
@@ -53,9 +53,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--dsw-font-size-13);
   line-height: 24px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
 }
 
 .errorSummary {
@@ -64,9 +64,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  line-height: 24px;
-  color: var(--dsw-alias-state-error-primary);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-danger-fg);
 }
 
 .requestError {
@@ -76,9 +76,9 @@
   margin-left: 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 24px;
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 .readout {
@@ -91,15 +91,15 @@
 /* Said once in the expanded body: this card records, the panel operates. */
 .panelHint {
   margin: 4px 0 2px 4px;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-caption);
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
+  color: var(--dsw-text-3);
 }
 
 .statusLabel {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 24px;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 /* The model's question, shown beside the approve/decline pair. */
@@ -110,9 +110,9 @@
   margin-left: 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 24px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 /* A qualified success (nothing acknowledged the dispatch, or the browser half
@@ -125,15 +125,15 @@
   margin-left: 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   line-height: 24px;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 .switch {
   height: 22px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
 }
 
 /* Terminal definitions (unloaded, or lost to a host restart) stay in the flow
@@ -143,11 +143,11 @@
 .card[data-terminal] .name,
 .card[data-terminal] .purpose,
 .card[data-terminal] .statusLabel {
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
 }
 
 .card[data-terminal] .separator {
-  background: var(--dsw-alias-label-caption);
+  background: var(--dsw-text-3);
 }
 
 .bodyWrap {
@@ -163,23 +163,29 @@
 
 .sourceTabs {
   display: flex;
-  height: 32px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  gap: var(--dsw-space-1);
+  align-items: center;
 }
 
 .sourceTab {
-  position: relative;
+  height: var(--dsw-control-h-xs);
   padding: 0 10px;
   border: 0;
+  border-radius: var(--dsw-radius-control);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-text-3);
   cursor: pointer;
-  font: var(--dsw-font-xs-13);
+  font: var(--dsw-type-label);
 }
 
 .sourceTab:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}
+
+.sourceTab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
 }
 
 .sourceTab:disabled {
@@ -188,23 +194,8 @@
 }
 
 .sourceTabActive {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.sourceTabActive::after {
-  position: absolute;
-  right: 10px;
-  bottom: 0;
-  left: 10px;
-  height: 2px;
-  border-radius: 1px 1px 0 0;
-  background: var(--dsw-alias-state-business-primary);
-  content: '';
-}
-
-.sourceTab:focus-visible {
-  outline: 1px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -1px;
+  background: var(--dsw-state-selected);
+  color: var(--dsw-text-1);
 }
 
 .sourcePanel {
@@ -227,57 +218,38 @@
 .sectionLabel {
   flex: none;
   padding: 2px 0;
-  font-size: 11px;
+  font-size: var(--dsw-font-size-11);
   font-weight: 500;
-  line-height: 16px;
-  color: var(--dsw-alias-label-caption);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  line-height: var(--dsw-leading-11);
+  color: var(--dsw-text-3);
 }
 
 .output {
   margin: 0;
   padding: 8px 10px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-markdown-code-block);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: var(--dsw-font-markdown-code-block-small);
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-2);
 }
 
 .output[data-error] {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-danger-fg);
 }
 
 .inspectButton {
-  display: inline-flex;
   align-self: flex-start;
-  align-items: center;
-  gap: 4px;
-  margin: 4px 0 2px 4px;
-  padding: 2px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 16px;
-  cursor: pointer;
+  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .card:hover .inspectButton,
 .inspectButton:focus-visible {
   opacity: 1;
-}
-
-.inspectButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-  color: var(--dsw-alias-label-primary);
 }
 
 .visuallyHidden {

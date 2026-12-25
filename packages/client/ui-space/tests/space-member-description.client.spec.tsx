@@ -89,3 +89,32 @@ it('lets a member rename only themselves', async () => {
   expect(screen.getByRole('menuitem', { name: en['space.memberEditName'] })).toBeTruthy()
   expect(screen.queryByRole('button', { name: t('space.memberActions', { name: 'Peer' }) })).toBeNull()
 })
+
+it('does not mislabel an owner row as You or Signed in when viewerId is null', async () => {
+  const fixture = await taskComposerFixture()
+  fixtures.push(fixture)
+  const people = [{ principalId: 'owner', name: 'Owner', role: 'owner', status: 'active', human: true, roleDescription: '' }] as const
+  render(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
+    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
+    viewerRole={undefined} viewerId={null} credentialIds={[]} error={null} onBack={vi.fn()} initialInvite={false}
+    members={people} saveDescription={undefined} />)
+  expect(screen.queryByText(en['space.wizardYou'])).toBeNull()
+  expect(screen.queryByText(en['space.memberSignedIn'])).toBeNull()
+  expect(screen.getByText(en['space.memberActive'])).toBeTruthy()
+})
+
+it('shows every member again from the empty member search', async () => {
+  const fixture = await taskComposerFixture()
+  fixtures.push(fixture)
+  const member = { principalId: 'reviewer', name: 'Reviewer', role: 'member', status: 'active', human: true, roleDescription: '' } as const
+  render(<SpaceMembers store={createSpaceActions(fixture.store)} t={t} name={null}
+    spaceId={fixture.spaceId} spaceTitle="Fixture" startSso={undefined} useResource={vi.fn()}
+    viewerRole="owner" viewerId="owner" credentialIds={[]} error={null} onBack={vi.fn()} initialInvite={false}
+    members={[member]} saveDescription={undefined} />)
+  const search = screen.getByRole<HTMLInputElement>('searchbox', { name: en['space.memberSearch'] })
+  fireEvent.change(search, { target: { value: 'nobody' } })
+  expect(screen.getByRole('heading', { name: en['space.memberEmpty'] })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['search.clearFilters'] }))
+  expect(search.value).toBe('')
+  expect(screen.getByText('Reviewer')).toBeTruthy()
+})

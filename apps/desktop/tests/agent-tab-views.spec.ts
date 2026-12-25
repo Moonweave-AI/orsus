@@ -316,7 +316,7 @@ describe('DesktopAgentTabViews', () => {
     expect(p1).toBe(agentTabPartitionName('resident-alpha'))
     expect(p1).not.toBe(p2)
     expect(p1.startsWith(AGENT_TAB_PARTITION_PREFIX)).toBe(true)
-    expect(p1.startsWith('dsh-sidebar-browser-')).toBe(false)
+    expect(p1.startsWith('orsus-sidebar-browser-')).toBe(false)
     expect(() => agentTabPartitionName('   ')).toThrow('partitionKey must be non-empty')
 
     const h = createHarness()

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-12-16-screen-takeover-benchmark.md
 /agent-note-host-screen-takeover-latency-benchmark:
-  en: e68b9baba0885913
-  zh: f04be8005099ec3f
+  en: bf2c10db12e09af1
+  zh: f309ebfe689e4776
 /agent-note-host-screen-takeover-latency-benchmark/problem:
   en: f8933c0ee5e556d2
   zh: d85476f3c02e60e3

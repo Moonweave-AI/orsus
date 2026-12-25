@@ -54,9 +54,9 @@ describe.each(SHEETS)('%s theme styles', (name) => {
     // has no fallback and does not inherit a usable value: the entire
     // declaration is thrown away, so the control renders as if the line had
     // never been written. Every theme-variable prefix the sheets actually use,
-    // not just `--dsw-`: a `--dsh-` name reads as a plausible sibling and would
+    // not just `--dsw-`: a `--orsus-` name reads as a plausible sibling and would
     // otherwise slip past into an invalid declaration.
-    const named = [...sheet.matchAll(/var\((--(?:dsw|dsh|ds)-[a-z0-9-]+)/g)].map(match => match[1])
+    const named = [...sheet.matchAll(/var\((--(?:dsw|orsus|ds)-[a-z0-9-]+)/g)].map(match => match[1])
     // Vacuity guard: the sheet has to actually name tokens, or the filter below
     // is satisfied by an empty list and this test proves nothing.
     expect(named.length).toBeGreaterThan(3)
@@ -83,25 +83,24 @@ describe('MessageFeedbackActions row styles', () => {
     // These buttons render inside ui-chat's MessageIconActions row; a fixed
     // 28px would leave them undersized (or overflowing) once the Settings
     // font size moves the row.
-    expect(block('MessageFeedbackActions', '.action')).toMatch(/width:\s*calc\(28px \+ var\(--dsw-content-font-delta, 0px\)\)/)
-    expect(block('MessageFeedbackActions', '.action')).toMatch(/height:\s*calc\(28px \+ var\(--dsw-content-font-delta, 0px\)\)/)
-    expect(block('MessageFeedbackActions', '.action svg')).toMatch(/width:\s*calc\(15px \+ var\(--dsw-content-font-delta, 0px\)\)/)
+    expect(block('MessageFeedbackActions', '.action.action')).toMatch(/width:\s*calc\(28px \+ var\(--dsw-content-font-delta\)\)/)
+    expect(block('MessageFeedbackActions', '.action.action')).toMatch(/height:\s*calc\(28px \+ var\(--dsw-content-font-delta\)\)/)
+    expect(block('MessageFeedbackActions', '.action svg')).toMatch(/width:\s*calc\(15px \+ var\(--dsw-content-font-delta\)\)/)
   })
 
   it('uses the tertiary label colour for recorded rating icons', () => {
     expect(block('MessageFeedbackActions', '.action[data-active]'))
-      .toMatch(/color:\s*var\(--dsw-alias-label-tertiary\)/)
+      .toMatch(/color:\s*var\(--dsw-text-3\)/)
   })
 })
 
 describe('FeedbackDialog layout styles', () => {
-  it('uses the reviewed spacing, text colours, and submit-button geometry', () => {
-    expect(block('FeedbackDialog', '.dialog.dialog')).toMatch(/gap:\s*38px/)
-    expect(block('FeedbackDialog', '.categories')).toMatch(/margin-top:\s*-14px/)
-    expect(block('FeedbackDialog', '.chip')).toMatch(/color:\s*var\(--dsw-alias-label-primary\)/)
-    expect(block('FeedbackDialog', '.detail::placeholder')).toMatch(/color:\s*var\(--dsw-alias-label-caption\)/)
-    expect(block('FeedbackDialog', '.detail')).toContain('border-radius: var(--dsw-radius-lg)')
-    expect(block('FeedbackDialog', '.submit')).toContain('border-radius: var(--dsw-radius-lg)')
-    expect(block('FeedbackDialog', '.submit')).toMatch(/font-weight:\s*500/)
+  it('uses the token spacing and text colours, and leaves button geometry to Button', () => {
+    expect(block('FeedbackDialog', '.dialog.dialog')).toMatch(/gap:\s*var\(--dsw-space-4\)/)
+    expect(block('FeedbackDialog', '.categories')).toMatch(/gap:\s*var\(--dsw-space-2\)/)
+    expect(block('FeedbackDialog', '.chip')).toMatch(/color:\s*var\(--dsw-text-1\)/)
+    expect(block('FeedbackDialog', '.detail::placeholder')).toMatch(/color:\s*var\(--dsw-text-3\)/)
+    expect(block('FeedbackDialog', '.detail')).toContain('border-radius: var(--dsw-radius-8)')
+    expect(sheets.FeedbackDialog).not.toContain('.submit')
   })
 })

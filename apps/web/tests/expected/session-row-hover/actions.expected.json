@@ -10,25 +10,6 @@
     "tooltips": []
   },
   {
-    "stage": "archive-before-dwell",
-    "details": true,
-    "tooltips": []
-  },
-  {
-    "stage": "archive",
-    "details": true,
-    "tooltips": [
-      "Archive"
-    ]
-  },
-  {
-    "stage": "pin",
-    "details": true,
-    "tooltips": [
-      "Pin"
-    ]
-  },
-  {
     "stage": "back-to-title",
     "details": true,
     "tooltips": []

@@ -3,11 +3,12 @@
  * @module @moonweaveai/orsus-experimental-autonomy
  */
 
+import { createHash } from 'node:crypto'
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type {} from '@moonweaveai/orsus-api-session-controller/types'
-import { HumanInboxProvider, organizationApprovers, wakeAfterApproval } from '@moonweaveai/orsus-experimental-human-inbox'
+import { HumanInboxProvider, needsOneTimeDecision, organizationApprovers, wakeAfterApproval } from '@moonweaveai/orsus-experimental-human-inbox'
 import { residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-storage-domain'
@@ -22,6 +23,7 @@ import { autonomyCapDomainMigration, autonomyCapDomainSpec } from './caps-schema
 import { DEFAULT_MERGE_DEPLOY_PATTERNS } from './classifier.ts'
 import { STAGE2_ACTION_CLASSES, STAGE2_ACTION_POLICIES } from './action-classes.ts'
 import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
+import type { AllowanceMatcher } from './allowance-types.ts'
 import { approvalWaitKey, registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
 import { residentInputTrustProjection } from './input-trust.ts'
@@ -199,6 +201,14 @@ function parseArgumentsJson(raw: string | undefined): unknown {
   }
 }
 
+/** Matcher of exactly the call whose arguments text is complete JSON; undefined for a truncated or missing text. */
+function exactMatcherOf(argumentsJson: string | undefined): AllowanceMatcher | undefined {
+  const args = parseArgumentsJson(argumentsJson)
+  return args === undefined
+    ? undefined
+    : { kind: 'arguments', sha256: createHash('sha256').update(JSON.stringify(args)).digest('hex') }
+}
+
 async function mount(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
   const seat = ctx.residentToolPolicy
   const domain = await ctx.storageDomain.open(autonomyCapDomainSpec, autonomyCapDomainMigration)
@@ -338,10 +348,17 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
             return
           }
           // A sink call that demanded a fresh human decision never creates an asynchronous standing allowance.
-          if (change.item.toolCall.freshApproval === true) return
+          if (needsOneTimeDecision(change.item)) return
           const { sessionId, callId, toolName } = change.item.toolCall
           if (callId !== undefined && activeWaits.has(approvalWaitKey(sessionId, callId))) return
           if (provider?.wasSettledByWaiter(change.item.id) === true) return
+          // An item a stored allowance approved needs no further grant: that allowance covers the repeated call.
+          if (decision.storedAllowance === true) {
+            wakeAfterApproval(ctx, change.item, { sessionId }).catch((error: unknown) => {
+              ctx.logger.warn(`autonomy: waking idle session for '${toolName}' failed: ${String(error)}`)
+            })
+            return
+          }
           const scope = decision.scope ?? 'once'
           void allowances.grant({
             scope,
@@ -363,7 +380,13 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
         }
 
         if (change.item.kind === 'draft') {
-          if (change.item.toolCall?.freshApproval === true) return
+          // A draft of a high-risk call credits one repetition of exactly the drafted call.
+          const oneTime = needsOneTimeDecision(change.item)
+          const exact = oneTime ? exactMatcherOf(change.item.toolCall?.arguments) : undefined
+          if (oneTime && exact === undefined) {
+            ctx.logger.warn(`autonomy: draft '${change.item.id}' does not name its exact call, so its approval lets no call run`)
+            return
+          }
           const draftedTool = change.item.toolCall?.toolName
             ?? (change.item.title.startsWith('Draft: ') ? change.item.title.slice('Draft: '.length).trim() : undefined)
           const trigger = change.item.basis.trigger
@@ -371,7 +394,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
             ?? (typeof trigger === 'string' && trigger.startsWith('session ')
               ? SessionId(trigger.slice('session '.length).trim())
               : undefined)
-          const scope = decision.scope ?? (draftSessionId !== undefined ? 'session' : 'once')
+          const scope = oneTime ? 'once' : decision.scope ?? (draftSessionId !== undefined ? 'session' : 'once')
           const grantWork = draftedTool !== undefined && draftedTool.length > 0
             ? allowances.grant({
               scope,
@@ -380,7 +403,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
                 ? (draftSessionId === undefined ? {} : { sessionId: draftSessionId })
                 : {}),
               toolName: draftedTool,
-              matcher: { kind: 'any' },
+              matcher: exact ?? { kind: 'any' },
               grantedBy: decision.by.principal,
               approvalRef: change.item.id,
             }).catch((error: unknown) => {
@@ -400,6 +423,9 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
       const disposeAllowanceUnblock = ctx.on('autonomy/allowance-changed', (change) => {
         if (change.kind !== 'granted' || change.allowance.scope === 'once') return
         const record = change.allowance
+        // An item is recorded as decided by a member, so an allowance without a named grantor closes none.
+        const grantedBy = record.grantedBy
+        if (grantedBy === undefined) return
         const provider = inboxCtx.humanInbox instanceof HumanInboxProvider ? inboxCtx.humanInbox : undefined
         if (provider === undefined) return
         void provider.approveOpenMatching((item) => {
@@ -414,7 +440,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
               : undefined)
           if (record.sessionId !== undefined && itemSessionId !== record.sessionId) return false
           return record.matcher.kind === 'any' || matcherCovers(record.matcher, parseArgumentsJson(item.toolCall?.arguments))
-        }, `covered by granted '${record.scope}' allowance`).catch((error: unknown) => {
+        }, `covered by the stored '${record.scope}' allowance granted by ${grantedBy}`, { grantedBy }).catch((error: unknown) => {
           ctx.logger.warn(`autonomy: unblocking approvals for allowance '${record.id}' failed: ${String(error)}`)
         })
       })

@@ -140,6 +140,8 @@ export type V9ReconcileCommitAction =
     readonly kind: 'UPDATE'
     readonly fact_id: string
     readonly target_fact_ids: readonly string[]
+    /** The person stated this change: the targets move to history. Otherwise they stay beside a disputed claim. */
+    readonly replaces_targets?: true | undefined
     readonly statement: string
     readonly valid_from: string
     readonly valid_to: string | null

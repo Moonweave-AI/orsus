@@ -2,7 +2,7 @@
 import { appLocale } from './format-locale.ts'
 import { useState } from 'react'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, IconCodeOutlineRegular,
+import { EmptyState, Button, StateDot, IconCheckOutlineRegular, IconClockOutlineRegular, IconCodeOutlineRegular,
   IconDeliverDocRegular, IconEditOutlineRegular, IconNewChatOutlineRegular, IconPlayOutlineRegular,
   IconWarningOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { teamMembers } from '@moonweaveai/orsus-space/types'
@@ -95,7 +95,7 @@ ActivityProps & { readonly address: string
   return <>
     {failure}
     {available.length === 0 && seen.length === 0 && (matches === undefined || page.nextCursor === null)
-      ? <p className={css.empty}>{t('teams.noActivity')}</p> : null}
+      ? <NoActivity t={t} /> : null}
     <ActivityRows items={items} precedingDay={precedingDay} members={members} avatars={avatars} t={t} openPage={openPage}
       openOrigin={openOrigin} />
     {expanded || (visible >= available.length && page.nextCursor === null) ? null : <div className={css.more}><Button size="sm" variant="ghost"
@@ -174,11 +174,15 @@ export function SpacePageActivity({ snapshot, pageId, avatars, t, openPage }: Pi
     undoable: false,
   }))
   return <div className={css.feed}>
-    {items.length === 0 ? <p className={css.empty}>{t('teams.noActivity')}</p> : <ActivityRows items={items} precedingDay={null}
+    {items.length === 0 ? <NoActivity t={t} /> : <ActivityRows items={items} precedingDay={null}
       members={members} avatars={avatars} t={t} openPage={openPage} />}
     {visible >= receipts.length ? null : <div className={css.more}><Button size="sm" variant="ghost"
       onClick={() => { setVisible(value => value + 5) }}>{t('teams.more')}</Button></div>}
   </div>
+}
+
+function NoActivity({ t }: Pick<ActivityProps, 't'>) {
+  return <EmptyState compact illustration="history" title={t('teams.noActivity')} body={t('teams.noActivityBody')} />
 }
 
 function activityMarker(item: TeamActivity) {

@@ -89,7 +89,7 @@
   height: 10px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-full);
   background: transparent;
   cursor: pointer;
 }
@@ -101,7 +101,7 @@
   width: 20px;
   height: 2px;
   border-radius: 2px;
-  background: var(--dsw-alias-border-l4);
+  background: var(--dsw-border-default);
   content: '';
   transform: translateY(-50%) scaleX(0.6);
   transform-origin: right center;
@@ -116,16 +116,16 @@
 
 .markPreview::before {
   transform: translateY(-50%) scaleX(0.9);
-  background: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-text-3);
 }
 
 .markBusy::before {
-  animation: dsh-turn-mark-busy 1s ease-in-out infinite;
+  animation: orsus-turn-mark-busy 1s ease-in-out infinite;
 }
 
 .markActive::before {
   transform: translateY(-50%) scaleX(1);
-  background: var(--dsw-alias-label-primary);
+  background: var(--dsw-text-1);
 }
 
 /* Keyboard focus outranks both resting states: the tick takes the brand color
@@ -133,7 +133,7 @@
    against a busy transcript. */
 .mark:focus-visible::before {
   transform: translateY(-50%) scaleX(1);
-  background: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  background: var(--dsw-focus-ring-color);
 }
 
 .mark:focus-visible {
@@ -145,7 +145,7 @@
   inset: 0 0 0 auto;
   width: 20px;
   border-radius: inherit;
-  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: 1px solid var(--dsw-focus-ring-color);
   /* The scroller clips the right edge; keep the marker's ring inside it. */
   outline-offset: -1px;
   content: '';
@@ -165,12 +165,12 @@
   overflow: hidden;
   padding: 10px 12px;
   border: 0;
-  border-radius: var(--dsw-radius-lg);
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-1);
+  border-radius: var(--dsw-radius-12);
+  color: var(--dsw-text-1);
+  background: var(--dsw-bg-elevated);
   box-shadow: var(--dsw-elevation-panel);
   pointer-events: none;
-  animation: dsh-turn-preview-enter 120ms ease-out;
+  animation: orsus-turn-preview-enter 120ms ease-out;
   transition: top 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -188,17 +188,17 @@
 
 .previewResponse {
   margin-top: 4px;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-text-3);
   font: var(--dsw-font-xxs-12);
   -webkit-line-clamp: 3;
 }
 
-@keyframes dsh-turn-preview-enter {
+@keyframes orsus-turn-preview-enter {
   from { opacity: 0; transform: translateX(4px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
-@keyframes dsh-turn-mark-busy {
+@keyframes orsus-turn-mark-busy {
   0%,
   100% { opacity: 1; }
   50% { opacity: 0.35; }
@@ -219,5 +219,18 @@
     transition: none;
     animation: none;
     scroll-behavior: auto;
+  }
+}
+
+/* With a pointer the rail stays out of the reading column until pointed at or focused. */
+@media (hover: hover) {
+  .frame {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .frame:hover,
+  .frame:focus-within {
+    opacity: 1;
   }
 }

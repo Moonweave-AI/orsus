@@ -11,14 +11,19 @@ import type { Session, SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-user-approval'
 import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
-import type {} from '@moonweaveai/orsus-user-questions/types'
+import type { AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/types'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
-import type { InboxDecisionScope, InboxItemId, MemberRef } from './types.ts'
+import { needsOneTimeDecision, type InboxDecisionScope, type InboxItemId, type MemberRef } from './types.ts'
 
 /** Author recorded on a mirrored item: the Session answerer, which has no resident identity. */
 const MIRROR_AUTHOR: MemberRef = { kind: 'agent', resident: ResidentId('session') }
+
+/** Error code of a failed question request, when it carries one. */
+function codeOf(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+}
 
 /** Lifetime of a one-hour mirrored allowance, in milliseconds. */
 const MIRROR_HOUR_MS = 3_600_000
@@ -72,6 +77,15 @@ export interface SessionMirrorOptions {
   readonly fallbackApprovers: readonly PrincipalId[]
 }
 
+/** An asking Session whose items have at least one human recipient. */
+export interface SessionAddressees {
+  readonly session: Session
+  /** The Session's resident; undefined for an ordinary Session. */
+  readonly resident: ResidentId | undefined
+  /** Humans the item goes to. */
+  readonly to: PrincipalId[]
+}
+
 /** Resolves who owns a Session and which humans see its inbox items. */
 export interface SessionRecipients {
   /**
@@ -87,6 +101,12 @@ export interface SessionRecipients {
    * and organization approvers for a resident Session. Empty when none exists.
    */
   readonly recipients: (resident: ResidentId | undefined) => PrincipalId[]
+  /**
+   * Name who an item of an asking Session goes to.
+   * @param session - the asking Session, or undefined when a request names none.
+   * @returns the Session, its resident, and the recipients; undefined without a Session or a recipient.
+   */
+  readonly addressees: (session: Session | undefined) => SessionAddressees | undefined
 }
 
 /**
@@ -121,17 +141,23 @@ export function sessionRecipients(
     const humans = charter.flatMap(member => member.kind === 'human' ? [member.principal] : [])
     return [...new Set([...humans, ...options.fallbackApprovers, ...organizationApprovers(ctx)])]
   }
-  return { owner, recipients }
+  const addressees = (session: Session | undefined): SessionAddressees | undefined => {
+    if (session === undefined) return undefined
+    const resident = owner(session)
+    const to = recipients(resident)
+    return to.length === 0 ? undefined : { session, resident, to }
+  }
+  return { owner, recipients, addressees }
 }
 
 /**
  * Mirror `approval/request` and `user-questions/request` calls of ordinary Sessions as inbox items. The listeners always
- * delegate with `next()` and return its answer unchanged, so the Session's own card stays the only answerer: one
- * request has two renderings, and a human decides it in the Session, never through `decide`. Resident Sessions are skipped
- * for approvals, because the resident approval answerer already posts them. An ordinary Session's text is private to its
- * principal, the organization's sole active owner (see `sessionOwner`): the mirror goes only to that principal, and nobody
- * else sees or answers it. The Session is not mirrored when no sole owner exists. A resident Session's question goes to its
- * charter escalation, the fallback approvers and the organization approvers.
+ * delegate with `next()`, so the Session's own card stays available, and the first answer settles the request: the card's,
+ * a decision on the approval item, or an answer to the question item. `decide` accepts a mirrored approval and refuses a
+ * mirrored question. Resident Sessions are skipped for approvals, because the resident approval answerer already posts them.
+ * An ordinary Session's text is private to its principal, the organization's sole active owner (see `sessionOwner`): the
+ * mirror goes only to that principal, and nobody else sees or answers it. The Session is not mirrored when no sole owner
+ * exists. A resident Session's question goes to its charter escalation, the fallback approvers and the organization approvers.
  * The mirror settles when the Session's answerer returns: a grant approves the item, a rejection rejects it, and an aborted
  * or unavailable request expires it. A timed question that outlives its wait stays open until the Host bridge answers it.
  * @param ctx - context owning the listeners.
@@ -148,7 +174,7 @@ export function registerSessionMirrors(
   options: SessionMirrorOptions,
 ): void {
   const getSession = (id: SessionId) => ctx.get('sessions')?.get(id)
-  const { owner, recipients } = sessionRecipients(ctx, residents, bindings, options)
+  const { owner, recipients, addressees } = sessionRecipients(ctx, residents, bindings, options)
   const settle = (what: string, work: Promise<void>): void => {
     work.catch((error: unknown) => { ctx.logger.warn(`human-inbox: settling the mirrored ${what} failed: ${String(error)}`) })
   }
@@ -229,7 +255,8 @@ export function registerSessionMirrors(
       const scope = decision.scope ?? 'once'
       // A call that demanded its own decision stores no allowance for later calls.
       const call = change.item.toolCall
-      const fresh = call !== undefined && (call.freshApproval === true || inbox.requiresFreshApproval(call.sessionId, call.callId))
+      const fresh = needsOneTimeDecision(change.item)
+        || (call !== undefined && inbox.requiresFreshApproval(call.sessionId, call.callId))
       const outcome: ApprovalOutcome = decision.verdict === 'approved' ? 'allowed-once' : 'rejected'
       const active = activeMirrors.get(change.item.id)
       if (active !== undefined) {
@@ -283,6 +310,7 @@ export function registerSessionMirrors(
           callId: req.callId,
           ...(fresh ? { freshApproval: true } : {}),
           ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
+          ...(req.riskTier === undefined ? {} : { riskTier: req.riskTier }),
         })
         itemId = item.id
       } catch (error) {
@@ -372,11 +400,9 @@ export function registerSessionMirrors(
     }, { prepend: true })
 
     yield ctx.on('user-questions/request', async (request, next) => {
-      const session = request.agent?.session
-      if (session === undefined) return next()
-      const resident = owner(session)
-      const to = recipients(resident)
-      if (to.length === 0) return next()
+      const asking = addressees(request.agent?.session)
+      if (asking === undefined) return next()
+      const { session, resident, to } = asking
       const body = request.questions.map(entry => entry.question).join('\n')
       const title = (request.questions.find(entry => entry.header !== undefined)?.header ?? body).slice(0, 80)
       const residentSpaceId = resident === undefined ? undefined : residentPersonaSpaceId(residents.get(resident))
@@ -403,14 +429,39 @@ export function registerSessionMirrors(
         ctx.logger.warn(`human-inbox: mirroring a question failed: ${String(error)}`)
         return next()
       }
+      // The call stays answerable from Inbox whatever happens to the Session's window. The signal is replaced on the
+      // request the later listeners receive, so an Inbox answer withdraws the card a window still shows.
+      const fromInbox = Promise.withResolvers<AskUserQuestionAnswer>()
+      const withdrawn = new AbortController()
+      const asked = request.signal
+      Object.assign(request, {
+        signal: asked === undefined ? withdrawn.signal : AbortSignal.any([asked, withdrawn.signal]),
+      })
+      let onAbort: (() => void) | undefined
+      const detach = inbox.bindQuestionContinuation(itemId, (given) => {
+        fromInbox.resolve(given)
+        return true
+      })
       try {
-        const answer = await next()
+        const fromSession = Promise.resolve(next()).catch((error: unknown) => {
+          if (codeOf(error) !== 'NO_PROVIDER' || asked?.aborted === true) throw error
+          // No window answered: keep waiting for Inbox and end the wait with the call.
+          onAbort = () => { fromInbox.reject(error) }
+          asked?.addEventListener('abort', onAbort, { once: true })
+          return fromInbox.promise
+        })
+        const answer = await Promise.race([fromSession, fromInbox.promise])
+        // The losing side rejects when its request is withdrawn; nothing waits for it.
+        fromSession.catch(() => undefined)
+        withdrawn.abort(new Error('the question was answered'))
         settle('question', inbox.settleMirroredQuestion(itemId, true))
         return answer
       } catch (error) {
-        const timedOut = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ASK_TIMED_OUT'
-        if (!timedOut) settle('question', inbox.settleMirroredQuestion(itemId, false))
+        if (codeOf(error) !== 'ASK_TIMED_OUT') settle('question', inbox.settleMirroredQuestion(itemId, false))
         throw error
+      } finally {
+        detach()
+        if (onAbort !== undefined) asked?.removeEventListener('abort', onAbort)
       }
     }, { prepend: true })
   }, 'human-inbox.session-mirror')

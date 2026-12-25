@@ -1,16 +1,31 @@
 /** Customize > Automations tab: cross-session retained reminders with local search, run history, and selection. */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconChevronDownOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular,
-  IconListPenOutlineRegular, IconPlusOutlineRegular,
-  IconSearchOutlineRegular, Input, PageFrame, Sheet, StateDot, Switch, Tag, Toast,
+  Button,
+  IconChevronDownOutlineRegular,
+  IconClockOutlineRegular,
+  IconCloseOutlineRegular,
+  IconListPenOutlineRegular,
+  IconPlusOutlineRegular,
+  IconSearchOutlineRegular,
+  Input,
+  PageFrame,
+  Sheet,
+  StatCard,
+  StatRow,
+  StateDot,
+  Switch,
+  Tag,
+  Toast,
+  EmptyState,
+  ErrorState,
+  conceptIcons,
+  type IllustrationVariant,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'
-// Type-only: the `plugins.tab` slot declaration this page is registered into.
-import type {} from '@moonweaveai/orsus-client-ui-plugin-manager/client'
 import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/orsus-schedule/client'
 import {
   AutomationRuleRegistry, type AutomationCatalogRun, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
@@ -52,7 +67,7 @@ export interface TaskManagerInjected extends TaskDetailInjected {
 }
 
 /** Root-scoped task catalog props derived from the framework and injected actions. */
-export type TaskManagerPageProps = Omit<PropsRuntime<'plugins.tab'>, 'install' | 'openPackage' | 'installedCount' | 'installedBundle'>
+export type TaskManagerPageProps = PropsRuntime<'main'>
   & InjectFace<TaskManagerInjected>
   & PropsLocale<'schedule.manager'>
 
@@ -106,7 +121,7 @@ function ExecutionSubject({ id, text, t }: { readonly id: string; readonly text:
 
 function scheduleRuns(record: ScheduleCatalogEntry): readonly AutomationCatalogRun[] {
   const receipts = record.recentDeliveries ?? (record.lastDelivery === undefined ? [] : [record.lastDelivery])
-  return receipts.map(receipt => ({ id: receipt.messageId, at: Date.parse(receipt.deliveredAt), outcome: 'succeeded' }))
+  return receipts.map(receipt => ({ id: receipt.messageId, at: Date.parse(receipt.deliveredAt), outcome: 'delivered' }))
 }
 
 /**
@@ -196,12 +211,50 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const setSchedulePaused = props.onSetSchedulePaused
   const canToggleTask = setSchedulePaused !== undefined
   const showEmpty = settled && ruleNotice === undefined && rows.length === 0 && ruleRows.length === 0
+  // With no task or rule to show beside it, an unreadable rule list is the whole view rather than a notice.
+  const rulesOnly = ruleNotice !== undefined && rows.length === 0 && ruleRows.length === 0 && (!showTasks || status === 'ready')
 
   // An inactive-only filter is its own empty state: no task is inactive, rather than no task matched.
   let emptyTitle: 'list.emptyInactive' | 'list.emptyRules' | 'list.empty' | 'list.noMatches' = 'list.noMatches'
   if (statusFilter === 'inactive' && query === '') emptyTitle = 'list.emptyInactive'
   else if (typeFilter === 'rules' && ruleCount === 0) emptyTitle = 'list.emptyRules'
   else if (records.length === 0 && ruleCount === 0) emptyTitle = 'list.empty'
+  const clearFilters = (): void => {
+    setSearch('')
+    setStatusFilter('all')
+    setTypeFilter('all')
+  }
+  const newTaskButton = <Button
+    variant="primary"
+    size="md"
+    disabled={typeFilter !== 'rules' && !creatorReady}
+    onClick={typeFilter === 'rules' ? () => { openRule(undefined) } : onNewTask}
+  >
+    {typeFilter === 'rules' && source !== undefined ? source.newLabel() : t('empty.action')}
+  </Button>
+  const emptyViews = {
+    'list.empty': {
+      illustration: 'automations', body: 'list.emptyBody', hint: t('list.emptyHint'), action: newTaskButton,
+      secondary: onCreateSchedule === undefined ? undefined
+        : <Button variant="ghost" size="md" onClick={() => { setScheduleEditorOpen(true) }}>{t('empty.schedule')}</Button>,
+    },
+    'list.emptyRules': { illustration: 'signals', body: 'list.emptyRulesBody', action: newTaskButton },
+    'list.emptyInactive': {
+      illustration: 'history', body: 'list.emptyInactiveBody', action: newTaskButton,
+      secondary: <Button variant="ghost" size="md" onClick={clearFilters}>{t('list.showAll')}</Button>,
+    },
+    'list.noMatches': {
+      illustration: 'search-none', body: 'list.noMatchesBody', action: newTaskButton,
+      secondary: <Button variant="ghost" size="md" onClick={clearFilters}>{t('list.clearFilters')}</Button>,
+    },
+  } as const
+  const emptyView: {
+    readonly illustration: IllustrationVariant
+    readonly body: 'list.emptyBody' | 'list.emptyRulesBody' | 'list.emptyInactiveBody' | 'list.noMatchesBody'
+    readonly hint?: string
+    readonly action: ReactNode
+    readonly secondary?: ReactNode
+  } = emptyViews[emptyTitle]
   // The list's frequency line omits a rule zone equal to the host's and otherwise
   // names it, the same way the detail's Repeat row does.
   const systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -335,15 +388,14 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
             <PageFrame
               title={t('title')}
               width="wide"
-              subtitle={!settled ? undefined : t('catalog.subtitle', { active: activeCount, total: totalCount })}
+              subtitle={!settled ? '\u00a0' : t('catalog.subtitle', { active: activeCount, total: totalCount })}
               actions={
                 <div className={css.creationActions}>
                   {source === undefined && onCreateSchedule === undefined
                     ? <Button
-                      variant="primary"
+                      variant={showEmpty ? 'secondary' : 'primary'}
                       size="sm"
-                      className={css.newButton}
-                      icon={<IconPlusOutlineRegular size={13} />}
+                      icon={<IconPlusOutlineRegular size={14} />}
                       disabled={!creatorReady}
                       onClick={onNewTask}
                     >{t('new.action')}</Button>
@@ -369,9 +421,9 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                         else openRule(undefined)
                       }}
                       anchor={<Button
-                        variant="accent"
-                        className={css.newButton}
-                        icon={<IconPlusOutlineRegular size={13} />}
+                        variant={showEmpty ? 'secondary' : 'primary'}
+                        size="sm"
+                        icon={<IconPlusOutlineRegular size={14} />}
                         aria-haspopup="menu"
                         aria-expanded={newOpen}
                         onClick={() => { setNewOpen(open => !open) }}
@@ -380,31 +432,48 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                 </div>
               }
             >
-              {!countable || totalCount === 0 ? null : <dl className={css.metrics}>
-                <div><dt>{t('catalog.success')}</dt>
-                  <dd>{successRate === undefined ? '—' : <>{successRate}<small>%</small></>}</dd>
-                  <span>{t('catalog.lastResults')}</span></div>
-                <div><dt>{t('catalog.recentRuns')}</dt><dd>{recentRuns}</dd><span>{t('catalog.lastSevenDays')}</span></div>
-                <div><dt>{t('catalog.active')}</dt><dd>{activeCount}<small>/ {totalCount}</small></dd>
-                  <span>{t('catalog.enabledOfAll')}</span></div>
-                <div><dt>{t('catalog.approvals')}</dt><dd>{pendingApprovals ?? '—'}</dd><span>{t('catalog.lastRuleResults')}</span></div>
-              </dl>}
+              {!countable || totalCount === 0 ? null : <StatRow className={css.metricsRow} label={t('title')}>
+                {successRate === undefined ? null : <StatCard
+                  icon={<conceptIcons.task size={16} />}
+                  label={t('catalog.success')}
+                  parts={[{ value: String(successRate), unit: '%' }]}
+                  note={t('catalog.lastResults')}
+                />}
+                <StatCard
+                  icon={<conceptIcons.run size={16} />}
+                  label={t('catalog.recentRuns')}
+                  parts={[{ value: String(recentRuns) }]}
+                  note={t('catalog.lastSevenDays')}
+                />
+                <StatCard
+                  icon={<conceptIcons.automation size={16} />}
+                  label={t('catalog.active')}
+                  parts={[{ value: String(activeCount), unit: `/ ${totalCount}` }]}
+                  note={t('catalog.enabledOfAll')}
+                />
+                {pendingApprovals === undefined ? null : <StatCard
+                  icon={<conceptIcons.approval size={16} />}
+                  label={t('catalog.approvals')}
+                  parts={[{ value: String(pendingApprovals) }]}
+                  note={t('catalog.lastRuleResults')}
+                />}
+              </StatRow>}
               <div className={css.catalogTools}>
                 <div className={css.filters}>
                   {source !== undefined && <div className={css.filterTabs} role="group" aria-label={t('typeFilter.label')}>
                     {([
                       ['all', t('typeFilter.all')], ['tasks', t('typeFilter.tasks')], ['rules', source.label()],
                     ] as const).map(([value, label]) => (
-                      <button
+                      <Button
                         key={value}
-                        type="button"
-                        className={clsx(css.filterTab, typeFilter === value && css.filterTabActive)}
+                        variant={typeFilter === value ? 'secondary' : 'ghost'}
+                        size="sm"
                         aria-label={label}
                         aria-pressed={typeFilter === value}
                         onClick={() => { setTypeFilter(value) }}
                       >
                         {label} <span className={css.filterCount}>{value === 'all' ? totalCount : value === 'rules' ? ruleCount : records.length}</span>
-                      </button>
+                      </Button>
                     ))}
                   </div>}
                 </div>
@@ -442,22 +511,30 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                 </div>}
                 {showTasks && selected === undefined
                   && <CatalogFeedback status={status} populated={rows.length > 0} onRetry={onRetry} t={t} />}
-                {ruleNotice !== undefined && <div className={css.notice}>
+                {ruleNotice !== undefined && !rulesOnly && <div className={css.notice}>
                   <p role={ruleNotice.status === 'failed' ? 'alert' : 'status'}>{ruleNotice.message()}</p>
                   {ruleNotice.status === 'failed' && source !== undefined
-                    && <Button variant="outline" size="sm" onClick={source.refresh}>{t('list.retry')}</Button>}
+                    && <Button variant="secondary" size="sm" onClick={source.refresh}>{t('list.retry')}</Button>}
                 </div>}
-                {showEmpty && <div className={css.empty} role="status">
-                  <IconClockOutlineRegular size={24} className={css.emptyGlyph} />
-                  <h2>{t(emptyTitle)}</h2>
-                  <Button
-                    variant="outline"
-                    className={css.emptyAction}
-                    disabled={typeFilter !== 'rules' && !creatorReady}
-                    onClick={typeFilter === 'rules' ? () => { openRule(undefined) } : onNewTask}
-                  >
-                    {typeFilter === 'rules' && source !== undefined ? source.newLabel() : t('empty.action')}
-                  </Button>
+                {rulesOnly && (ruleNotice.status === 'failed'
+                  ? <ErrorState
+                    title={t('rules.failedTitle')}
+                    desc={ruleNotice.message()}
+                    retryLabel={t('list.retry')}
+                    {...source === undefined ? {} : { onRetry: source.refresh }}
+                  />
+                  : <div role="status">
+                    <EmptyState illustration="locked" title={t('rules.lockedTitle')} body={ruleNotice.message()} />
+                  </div>)}
+                {showEmpty && <div role="status">
+                  <EmptyState
+                    illustration={emptyView.illustration}
+                    title={t(emptyTitle)}
+                    body={t(emptyView.body)}
+                    hint={emptyView.hint}
+                    action={emptyView.action}
+                    secondary={emptyView.secondary}
+                  />
                 </div>}
                 <ul className={css.listRows} aria-label={t('list.label')} aria-busy={status === 'loading'}>
                   {rows.map((record) => {

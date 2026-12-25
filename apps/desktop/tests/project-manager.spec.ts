@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopPaths } from '../src/paths.ts'
-import { DesktopProjectManager, DESKTOP_DEFAULT_BUNDLES, ORG_SYSTEM_PROFILE_BUNDLE } from '../src/project-manager.ts'
+import { PROFILE_TEMPLATES } from '@moonweaveai/orsus-app-boot'
+import { DesktopProjectManager } from '../src/project-manager.ts'
 import { readProfilePlugins } from '@moonweaveai/orsus-app-boot'
 import { runtimeFixture } from './runtime-fixture.ts'
 
@@ -28,15 +29,15 @@ function seedPlugin(manager: DesktopProjectManager): void {
   writeFileSync(join(directory, 'bundle.yml'), '[]\n')
 }
 function plugins(manager: DesktopProjectManager) {
-  return readProfilePlugins({ binName: 'dsh', profileDir: manager.paths.profile,
-    installAnchor: join(manager.runtime.dsh, 'node_modules/@moonweaveai/orsus/package.json') }).dependencies
+  return readProfilePlugins({ binName: 'orsus', profileDir: manager.paths.profile,
+    installAnchor: join(manager.runtime.orsus, 'node_modules/@moonweaveai/orsus/package.json') }).dependencies
     .map(({ name, version, enabled }) => ({ name, version, enabled }))
 }
 function setup(): { root: string; manager: DesktopProjectManager } {
   const root = temporaryRoot()
-  const dsh = join(root, 'resources', 'dsh')
-  runtimeFixture(dsh)
-  return { root, manager: new DesktopProjectManager(resolveDesktopPaths(join(root, '.dsh')), { dsh }) }
+  const orsus = join(root, 'resources', 'orsus')
+  runtimeFixture(orsus)
+  return { root, manager: new DesktopProjectManager(resolveDesktopPaths(join(root, '.orsus')), { orsus }) }
 }
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -107,7 +108,7 @@ describe('desktop external plugin profile', () => {
     seedPlugin(manager)
     const patch = join(manager.paths.profile, 'cordis.patch.yml')
     writeFileSync(patch, ': broken')
-    const uninitialized = new DesktopProjectManager(manager.paths, { ...manager.runtime, dsh: 'missing-runtime' })
+    const uninitialized = new DesktopProjectManager(manager.paths, { ...manager.runtime, orsus: 'missing-runtime' })
     const backupPath = await uninitialized.disableAllPlugins()
     expect(existsSync(patch)).toBe(false)
     const backups = readdirSync(manager.paths.profile).filter(name => name.startsWith('cordis.patch.yml.bak-'))
@@ -170,7 +171,7 @@ describe('desktop external plugin profile', () => {
 
   it('reports damaged application metadata as a reinstall failure', async () => {
     const { manager } = setup()
-    writeFileSync(join(manager.runtime.dsh, 'desktop-runtime.json'), '{broken')
+    writeFileSync(join(manager.runtime.orsus, 'desktop-runtime.json'), '{broken')
     await expect(manager.applyRelease()).rejects.toThrow()
   })
 
@@ -197,16 +198,16 @@ describe('desktop external plugin profile', () => {
   it.skipIf(process.platform !== 'win32')('reuses the profile when the launch path changes only Windows letter casing', async () => {
     const { manager } = setup()
     await manager.applyRelease()
-    const relaunched = new DesktopProjectManager(manager.paths, { ...manager.runtime, dsh: manager.runtime.dsh.toUpperCase() })
+    const relaunched = new DesktopProjectManager(manager.paths, { ...manager.runtime, orsus: manager.runtime.orsus.toUpperCase() })
     await expect(relaunched.applyRelease()).resolves.toBeUndefined()
   })
 
   it.each(['changed', 'same-size', 'extra', 'missing'])('starts and reuses a profile without checking %s runtime bytes', async (operation) => {
     const { manager } = setup()
-    if (operation === 'changed') writeFileSync(join(manager.runtime.dsh, 'package.json'), '{}')
-    if (operation === 'same-size') writeFileSync(join(manager.runtime.dsh, 'package.json'), '{"type":"Module"}\n')
-    if (operation === 'extra') writeFileSync(join(manager.runtime.dsh, 'extra'), '')
-    if (operation === 'missing') unlinkSync(join(manager.runtime.dsh, 'package.json'))
+    if (operation === 'changed') writeFileSync(join(manager.runtime.orsus, 'package.json'), '{}')
+    if (operation === 'same-size') writeFileSync(join(manager.runtime.orsus, 'package.json'), '{"type":"Module"}\n')
+    if (operation === 'extra') writeFileSync(join(manager.runtime.orsus, 'extra'), '')
+    if (operation === 'missing') unlinkSync(join(manager.runtime.orsus, 'package.json'))
     await expect(manager.applyRelease()).resolves.toBeUndefined()
     const relaunched = new DesktopProjectManager(manager.paths, manager.runtime)
     await expect(relaunched.applyRelease()).resolves.toBeUndefined()
@@ -218,9 +219,9 @@ describe('desktop external plugin profile', () => {
     await manager.applyRelease()
     seedPlugin(manager)
     writeFileSync(join(manager.paths.profile, 'cordis.patch.yml'), '[]\n')
-    const nextRoot = join(root, 'relocated', 'dsh')
+    const nextRoot = join(root, 'relocated', 'orsus')
     runtimeFixture(nextRoot, '1.1.0')
-    const next = new DesktopProjectManager(manager.paths, { ...manager.runtime, dsh: nextRoot })
+    const next = new DesktopProjectManager(manager.paths, { ...manager.runtime, orsus: nextRoot })
     await expect(next.applyRelease()).resolves.toBeUndefined()
     expect(plugins(next)).toEqual(plugins(manager))
     expect(readFileSync(join(manager.paths.profile, 'cordis.patch.yml'), 'utf8')).toBe('[]\n')
@@ -231,9 +232,9 @@ describe('desktop external plugin profile', () => {
     const { root, manager } = setup()
     await manager.applyRelease()
     seedPlugin(manager)
-    const dsh = join(root, 'new-node')
-    runtimeFixture(dsh, '1.1.0', '24.18.0')
-    const next = new DesktopProjectManager(manager.paths, { ...manager.runtime, dsh })
+    const orsus = join(root, 'new-node')
+    runtimeFixture(orsus, '1.1.0', '24.18.0')
+    const next = new DesktopProjectManager(manager.paths, { ...manager.runtime, orsus })
     await next.applyRelease()
     expect(plugins(next)).toEqual([{ name: 'plugin', version: '1.0.0', enabled: true }])
   })
@@ -242,48 +243,35 @@ describe('desktop external plugin profile', () => {
     const { root, manager } = setup()
     await manager.applyRelease()
     seedPlugin(manager)
-    const dsh = join(root, 'next-major')
-    runtimeFixture(dsh, '2.0.0')
-    const next = new DesktopProjectManager(manager.paths, { ...manager.runtime, dsh })
+    const orsus = join(root, 'next-major')
+    runtimeFixture(orsus, '2.0.0')
+    const next = new DesktopProjectManager(manager.paths, { ...manager.runtime, orsus })
     await expect(next.applyRelease()).resolves.toBeUndefined()
     await next.disableAllPlugins()
     expect(plugins(next)).toEqual([{ name: 'plugin', version: '1.0.0', enabled: false }])
   })
 
-  it('enables org-system-profile by default and upgrades an unmodified legacy two-bundle profile when bundled', async () => {
+  it('gives a new and a stored profile the complete Web composition and keeps added plugins', async () => {
     const { manager } = setup()
-    const orgDir = join(manager.runtime.dsh, 'node_modules', ORG_SYSTEM_PROFILE_BUNDLE)
-    mkdirSync(orgDir, { recursive: true })
-    writeFileSync(join(orgDir, 'package.json'), JSON.stringify({
-      name: ORG_SYSTEM_PROFILE_BUNDLE,
-      version: '1.0.0',
-      orsus: { bundle: { patch: './cordis.patch.yml' } },
-    }))
-    mkdirSync(manager.paths.profile, { recursive: true })
+    const complete = [...PROFILE_TEMPLATES.web!.bundles]
     const manifestPath = join(manager.paths.profile, 'package.json')
-    writeFileSync(manifestPath, `${JSON.stringify({
-      name: 'dsh-profile-desktop',
-      private: true,
-      dependencies: {},
-      orsus: { profile: { bundles: ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'] } },
-    }, undefined, 2)}\n`)
-
+    const bundles = () => (JSON.parse(readFileSync(manifestPath, 'utf8')) as { orsus: { profile: { bundles: string[] } } }).orsus.profile.bundles
     await manager.applyRelease()
+    expect(bundles()).toEqual(complete)
 
-    const upgraded = JSON.parse(readFileSync(manifestPath, 'utf8')) as { orsus: { profile: { bundles: string[] } } }
-    expect(upgraded.orsus.profile.bundles).toEqual([...DESKTOP_DEFAULT_BUNDLES])
-
-    // A user-customized bundle list is preserved across launches.
-    const custom = ['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@example/custom']
-    writeFileSync(manifestPath, `${JSON.stringify({
-      name: 'dsh-profile-desktop',
-      private: true,
-      dependencies: { '@example/custom': '^1.0.0' },
-      orsus: { profile: { bundles: custom } },
-    }, undefined, 2)}\n`)
+    const store = (list: string[], dependencies: Record<string, string>) => {
+      writeFileSync(manifestPath, `${JSON.stringify({
+        name: 'orsus-profile-desktop', private: true, dependencies, orsus: { profile: { bundles: list } },
+      }, undefined, 2)}\n`)
+    }
+    store(['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app'], {})
     await manager.applyRelease()
-    const preserved = JSON.parse(readFileSync(manifestPath, 'utf8')) as { orsus: { profile: { bundles: string[] } } }
-    expect(preserved.orsus.profile.bundles).toEqual(custom)
+    expect(bundles()).toEqual(complete)
+
+    store(['@moonweaveai/orsus-base', '@moonweaveai/orsus-web-app', '@example/custom'], { '@example/custom': '^1.0.0' })
+    await manager.applyRelease()
+    expect(bundles()).toEqual([...complete, '@example/custom'])
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ dependencies: { '@example/custom': '^1.0.0' } })
   })
 })
 

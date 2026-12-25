@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/webhook.md
 /webhook-runtime:
-  en: c636a9ba10162b52
-  zh: 9c33989015c9fbbc
+  en: 4b12ccd6cca9ba59
+  zh: 766f7ab9d02e6763
 /webhook-runtime/shared-values:
   en: 99af66fb4c51ecf6
   zh: fa1f2e88c7b13e46
@@ -15,5 +15,5 @@
   en: 2ccdbc45140f9c41
   zh: af509a7fb0f84e18
 /webhook-runtime/github-adapter:
-  en: a9dfa135696c957b
-  zh: f4ec684744f2f10a
+  en: b698a66bb452f895
+  zh: 2280f756ec0c4d47

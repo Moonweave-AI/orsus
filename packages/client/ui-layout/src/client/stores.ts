@@ -5,7 +5,7 @@
 import { defineStore, type EngineStoreHandle } from '@moonweaveai/orsus-client-store'
 import type { MainPanelId } from './service.ts'
 import {
-  clampWidth, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN,
+  clampWidth, RIGHTBAR_MAX, RIGHTBAR_MIN,
   SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN,
 } from './columns.ts'
 
@@ -26,13 +26,10 @@ type LayoutInfo = {
   /** Last positive frame measurement; window width bootstraps the first render. */
   viewportWidth: number
   narrowExpanded: boolean
-  /**
-   * User-set right panel width in px, or null while it follows the frame's
-   * responsive default. Resizing the frame and closing the panel preserve it.
-   */
+  /** User-set right panel width in px, or null for the default. Resizing the frame and closing the panel preserve it. */
   rightbar: number | null
   /**
-   * Whether the right panel is drawn at all, in either presentation.
+   * Whether the right panel is drawn at all.
    *
    * Derived chrome, not a source of truth: whether the right surface is
    * expanded is a recorded fact owned by that surface, reported here so the
@@ -40,15 +37,8 @@ type LayoutInfo = {
    * else writes it.
    */
   rightbarShown: boolean
-  /**
-   * Whether the normal panel width reserves a grid track, including beneath
-   * fullscreen. Reported by the occupant; always false while hidden.
-   */
-  rightbarTrack: boolean
-  /** Reported fullscreen presentation; hides the outer resize handle. */
-  rightbarFullscreen: boolean
-  /** Suppress transitions for a fullscreen exit until another geometry action. */
-  rightbarInstant: boolean
+  /** Whether the member expanded the panel. Reported by the occupant; always false while hidden. */
+  rightbarWide: boolean
 }
 
 /**
@@ -63,7 +53,7 @@ type LayoutActions = {
   setNarrowExpanded: (draft: LayoutState, expanded: boolean) => void
   setViewportWidth: (draft: LayoutState, width: number) => void
   setRightbar: (draft: LayoutState, px: number | null) => void
-  openRightbar: (draft: LayoutState, track: boolean, fullscreen: boolean) => void
+  openRightbar: (draft: LayoutState, wide: boolean) => void
   closeRightbar: (draft: LayoutState) => void
 }
 
@@ -92,9 +82,7 @@ export function createLayoutStore(options?: LayoutStoreOptions): EngineStoreHand
         narrowExpanded: false,
         rightbar: null,
         rightbarShown: false,
-        rightbarTrack: false,
-        rightbarFullscreen: false,
-        rightbarInstant: false,
+        rightbarWide: false,
       },
     }),
     actions: {
@@ -110,50 +98,37 @@ export function createLayoutStore(options?: LayoutStoreOptions): EngineStoreHand
         }
       },
       setSidebar: (d, px: number) => {
-        d.layoutInfo.rightbarInstant = false
         d.layoutInfo.sidebar = clampWidth(px, SIDEBAR_MIN, SIDEBAR_MAX)
       },
       // Narrow toggles flip only the override: the width preference survives
       // untouched, so re-widening restores the pre-squeeze layout.
       toggleSidebar: (d) => {
-        d.layoutInfo.rightbarInstant = false
         if (d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE) d.layoutInfo.narrowExpanded = !d.layoutInfo.narrowExpanded
         else d.layoutInfo.sidebar = d.layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : 0
       },
       setNarrowExpanded: (d, expanded: boolean) => {
-        d.layoutInfo.rightbarInstant = false
         d.layoutInfo.narrowExpanded = expanded
       },
       // Crossing the breakpoint in either direction drops the override: the
       // narrow default is auto-collapsed, the wide state is the preference.
       setViewportWidth: (d, width: number) => {
         if (d.layoutInfo.viewportWidth === width) return
-        d.layoutInfo.rightbarInstant = false
         if ((d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE) !== (width < SIDEBAR_AUTO_COLLAPSE)) {
           d.layoutInfo.narrowExpanded = false
         }
         d.layoutInfo.viewportWidth = width
       },
       setRightbar: (d, px: number | null) => {
-        d.layoutInfo.rightbarInstant = false
-        d.layoutInfo.rightbar = px === null
-          ? null
-          : clampWidth(px, RIGHTBAR_MIN, Math.max(RIGHTBAR_MIN, d.layoutInfo.viewportWidth * RIGHTBAR_MAX_RATIO))
+        d.layoutInfo.rightbar = px === null ? null : clampWidth(px, RIGHTBAR_MIN, RIGHTBAR_MAX)
       },
-      openRightbar: (d, track: boolean, fullscreen: boolean) => {
-        if (!d.layoutInfo.rightbarShown || d.layoutInfo.rightbarTrack !== track || d.layoutInfo.rightbarFullscreen !== fullscreen) {
-          d.layoutInfo.rightbarInstant = d.layoutInfo.rightbarFullscreen && !fullscreen
-        }
+      openRightbar: (d, wide: boolean) => {
         if (!d.layoutInfo.rightbarShown && d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE) d.layoutInfo.narrowExpanded = false
         d.layoutInfo.rightbarShown = true
-        d.layoutInfo.rightbarTrack = track
-        d.layoutInfo.rightbarFullscreen = fullscreen
+        d.layoutInfo.rightbarWide = wide
       },
       closeRightbar: (d) => {
-        if (d.layoutInfo.rightbarShown) d.layoutInfo.rightbarInstant = d.layoutInfo.rightbarFullscreen
         d.layoutInfo.rightbarShown = false
-        d.layoutInfo.rightbarTrack = false
-        d.layoutInfo.rightbarFullscreen = false
+        d.layoutInfo.rightbarWide = false
       },
     },
   })

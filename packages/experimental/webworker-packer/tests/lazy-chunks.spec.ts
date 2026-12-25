@@ -18,7 +18,7 @@ const SUBJECT = '@moonweaveai/orsus-lazy-chunk-fixture'
 const PREFIX = `node_modules/${SUBJECT}/lib`
 
 function fixture(test: TestContext, files: Record<string, string>): PackOptions {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-image-lazy-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-image-lazy-'))
   test.onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   mkdirSync(join(root, 'lib'))
   writeFileSync(join(root, 'package.json'), JSON.stringify({
@@ -93,4 +93,17 @@ it('keeps a ./client export target in the base image even when a chunk requests 
   }))
   expect(Object.keys(result.files)).toContain(`${PREFIX}/client.browser.js`)
   expect(result.lazyArchives.map(archive => archive.files)).toEqual([[`${PREFIX}/client.pdf.js`]])
+})
+
+it('loads a lib/client.js that is no ./client export as a module, with what it requires', (test) => {
+  const options = fixture(test, {
+    'client.js': 'require("./query.js")',
+    'query.js': 'module.exports = 1',
+  })
+  const root = options.resolveFrom
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: SUBJECT, files: ['lib'], exports: { '.': './lib/index.js' } }))
+  writeFileSync(join(root, 'lib/index.js'), 'require("./client.js")')
+  const result = packVfsImage(options)
+  expect(Object.keys(result.files)).toContain(`${PREFIX}/query.js`)
+  expect(result.pageBundles).toEqual([])
 })

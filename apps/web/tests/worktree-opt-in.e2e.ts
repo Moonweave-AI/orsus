@@ -3,12 +3,12 @@
 import { execFile } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { FiberState } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-experimental-worktree'
 import { chromium } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
+import { ensurePersonalSpace, openCustomize, ORGANIZATION_PROFILE } from './customize-support.ts'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot } from './support.ts'
 
@@ -16,9 +16,8 @@ const BUNDLE = '@moonweaveai/orsus-experimental-tool-worktree'
 const exec = promisify(execFile)
 
 it('persists the Git Worktrees switch and removes its capability while retaining checkouts', async () => {
-  const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
-  })
+  const scaffold = await launchWebScaffold(ORGANIZATION_PROFILE)
+  await ensurePersonalSpace(scaffold)
   const browserPromise = chromium.launch()
   onTestFinished(async () => {
     try {
@@ -53,36 +52,26 @@ it('persists the Git Worktrees switch and removes its capability while retaining
     'commit', '-m', 'initial')
 
   const tools = () => scaffold.ctx.tools.schemas(agent).map(schema => schema.name)
+  // The organization profile keeps the Worktree service active itself; the bundle adds the agent's tools.
   const rows = () => [...scaffold.ctx.loader.entries()]
     .filter(entry => ['worktree', 'tool-worktree'].includes(entry.options.id) && entry.fiber?.state === FiberState.ACTIVE)
+    .map(entry => entry.options.id).sort()
   const selectedBundles = async (): Promise<string[]> => {
     const manifest = JSON.parse(await readFile(join(scaffold.harnessHome, 'profiles/scaffold/package.json'), 'utf8')) as {
       orsus?: { profile: { bundles: string[] } }
-      dsh?: { profile: { bundles: string[] } }
     }
-    return (manifest.orsus ?? manifest.dsh)!.profile.bundles
+    return manifest.orsus!.profile.bundles
   }
-  const openPlugins = async () => {
-    await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
-    const panel = page.locator('[data-plugin-panel]')
-    await panel.getByRole('heading', { name: 'Plugins', exact: true }).waitFor()
-    await panel.getByRole('button', { name: 'More', exact: true }).click()
-    return panel
-  }
-  let panel = await openPlugins()
-  let card = panel.locator(`[data-plugin-group="more"] [data-plugin-package="${BUNDLE}"]`)
-  await card.getByRole('button', { name: 'View Git Worktrees', exact: true }).waitFor()
-  expect(await card.getByText('Experimental', { exact: true }).count()).toBe(1)
-  let toggle = card.getByRole('switch', { name: 'Enable Git Worktrees', exact: true })
+  const worktreeSwitch = async () => (await openCustomize(page)).getByRole('switch', { name: 'Enable Git Worktrees', exact: true })
+  let toggle = await worktreeSwitch()
   expect(await toggle.getAttribute('aria-checked')).toBe('false')
   expect(await selectedBundles()).not.toContain(BUNDLE)
-  expect(rows()).toEqual([])
-  expect(scaffold.ctx.get('worktrees')).toBeUndefined()
+  expect(rows()).toEqual(['worktree'])
   expect(tools()).toContain('working_directory')
   expect(tools()).not.toContain('create_worktree')
 
   await toggle.click()
-  await expect.poll(() => rows().length, { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe(2)
+  await expect.poll(() => rows(), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toEqual(['tool-worktree', 'worktree'])
   await expect.poll(() => toggle.getAttribute('aria-checked'), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe('true')
   expect(await selectedBundles()).toContain(BUNDLE)
   expect(tools()).toContain('create_worktree')
@@ -91,16 +80,13 @@ it('persists the Git Worktrees switch and removes its capability while retaining
   expect(scaffold.ctx.workingDirectory.get(agent.session)).toBe(created.path)
 
   await page.reload({ waitUntil: 'load' })
-  panel = await openPlugins()
-  card = panel.locator(`[data-plugin-group="more"] [data-plugin-package="${BUNDLE}"]`)
-  toggle = card.getByRole('switch', { name: 'Enable Git Worktrees', exact: true })
+  toggle = await worktreeSwitch()
   await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
   expect(tools()).toContain('create_worktree')
   await toggle.click()
-  await expect.poll(() => rows().length, { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe(0)
+  await expect.poll(() => rows(), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toEqual(['worktree'])
   await expect.poll(() => toggle.getAttribute('aria-checked'), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe('false')
   expect(await selectedBundles()).not.toContain(BUNDLE)
-  expect(scaffold.ctx.get('worktrees')).toBeUndefined()
   expect(tools()).not.toContain('create_worktree')
   expect(tools()).toContain('working_directory')
   expect(await readFile(join(created.path, 'retained.txt'), 'utf8')).toBe('retained checkout\n')
@@ -108,9 +94,8 @@ it('persists the Git Worktrees switch and removes its capability while retaining
   expect(scaffold.ctx.workingDirectory.get(agent.session)).toBe(created.path)
 
   await page.reload({ waitUntil: 'load' })
-  panel = await openPlugins()
-  await expect.poll(() => panel.getByRole('switch', { name: 'Enable Git Worktrees', exact: true })
-    .getAttribute('aria-checked')).toBe('false')
+  toggle = await worktreeSwitch()
+  await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false')
   expect(tools()).not.toContain('create_worktree')
   expect(await selectedBundles()).not.toContain(BUNDLE)
   expect(tripwire.pageErrors).toEqual([])

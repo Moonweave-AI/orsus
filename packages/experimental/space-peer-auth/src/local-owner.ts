@@ -9,6 +9,7 @@ import type SpaceRegistry from '@moonweaveai/orsus-space'
 import { peerUnaryRestriction } from '@moonweaveai/orsus-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type { VerifiedSpaceMember } from './index.ts'
+import { proxyList, type PublicCommentLimits } from './public-link-route.ts'
 import { resolveSamlBase, type SpaceSamlConfig } from './saml-browser.ts'
 
 /** Deployment settings of the automatic local-owner binding. */
@@ -36,6 +37,8 @@ export interface Config {
   localOwner: LocalOwnerConfig
   /** Browser SAML service provider. Omit to disable enterprise sign-in. */
   saml?: SpaceSamlConfig
+  /** Limits of the comments visitors leave on public links. */
+  publicComments: PublicCommentLimits
 }
 
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -44,6 +47,8 @@ export interface ConfigInput {
   readonly localOwner?: Partial<LocalOwnerConfig>
   /** Browser SAML settings. The public base URL is required to enable the routes. */
   readonly saml?: Pick<SpaceSamlConfig, 'publicBaseUrl'> & Partial<SpaceSamlConfig>
+  /** Visitor comment limits; absent fields take their defaults. */
+  readonly publicComments?: Partial<PublicCommentLimits>
 }
 
 /** Loader config. Cross-field rules run in {@link resolveConfig}. */
@@ -62,13 +67,21 @@ export const Config: z<ConfigInput, Config> = z.object({
     maxPendingAttempts: z.natural().min(1).max(1_024).default(128),
     metadataTimeoutMs: z.natural().min(1).max(60_000).default(5_000),
   }).default(undefined as never),
+  publicComments: z.object({
+    maxTextLength: z.natural().min(1).max(20_000).default(2_000),
+    maxNameLength: z.natural().min(1).max(200).default(60),
+    perLinkPerHour: z.natural().min(1).max(10_000).default(30),
+    perAddressPerHour: z.natural().min(1).max(10_000).default(10),
+    maxPerPage: z.natural().min(1).max(10_000).default(200),
+    trustedProxies: z.array(z.string()).default([]),
+  }),
 })
 
 /**
  * Apply defaults and the cross-field rule that a pinned owner member needs a pinned Space.
  * @param input - settings as written in cordis.yml, or undefined when the plugin loads without any.
  * @returns the validated settings.
- * @throws TypeError - when `localOwner.principalId` is set without `localOwner.spaceId`.
+ * @throws TypeError - when `localOwner.principalId` is set without `localOwner.spaceId`, or a trusted proxy is no address.
  */
 export function resolveConfig(input?: ConfigInput): Config {
   const config = Config(input)
@@ -76,6 +89,7 @@ export function resolveConfig(input?: ConfigInput): Config {
     throw new TypeError('localOwner.principalId requires localOwner.spaceId')
   }
   if (config.saml !== undefined) resolveSamlBase(config.saml.publicBaseUrl)
+  proxyList(config.publicComments.trustedProxies)
   return config
 }
 

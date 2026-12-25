@@ -42,12 +42,12 @@ afterEach(() => {
 })
 
 describe('seed-v7-demo', () => {
-  it('refuses to seed the default ~/.dsh home', async () => {
-    await expect(seedV7Demo(join(homedir(), '.dsh'), 'demo-password-only')).rejects.toThrow(/refusing to seed/)
+  it('refuses to seed the default ~/.orsus home', async () => {
+    await expect(seedV7Demo(join(homedir(), '.orsus'), 'demo-password-only')).rejects.toThrow(/refusing to seed/)
   })
 
   it('seeds unified v7 demo entities, durable JSONL sessions, and Desktop/Web profiles into an isolated home', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-seed-v7-'))
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-seed-v7-'))
     dirs.push(dir)
     const summary = await seedV7Demo(dir, 'demo-password-only', undefined, Date.UTC(2026, 10, 30))
     expect(summary.people).toBeGreaterThanOrEqual(14)
@@ -58,9 +58,9 @@ describe('seed-v7-demo', () => {
     expect(summary.files).toBeGreaterThanOrEqual(11)
     expect(summary.conversations).toBeGreaterThan(8)
     expect(summary.goals).toBe(5)
-    expect(summary.sessions).toBe(2)
-    expect(summary.inboxItems).toBe(11)
-    expect(summary.memories).toBe(5)
+    expect(summary.sessions).toBe(6)
+    expect(summary.inboxItems).toBe(13)
+    expect(summary.memories).toBe(8)
 
     const memDbPath = join(dir, 'memory', 'agent-memory.sqlite')
     expect(existsSync(memDbPath)).toBe(true)
@@ -117,9 +117,9 @@ describe('seed-v7-demo', () => {
       // People storage: credentials, profiles, autonomy, retired agents
       const peopleJson = readSqliteUnit<{ profile: Record<string, { autonomy?: string }> }>(db, 'workspace_people')
       const peopleRaw = peopleJson.raw
-      expect(peopleRaw).toContain('ANTHROPIC_API_KEY')
-      expect(peopleRaw).toContain('GITHUB_TOKEN')
-      expect(peopleRaw).toContain('SLACK_BOT_TOKEN')
+      expect(peopleRaw).toContain('GitHub token')
+      expect(peopleRaw).toContain('Slack OAuth')
+      expect(peopleRaw).toContain('Spare API key')
       expect(peopleRaw).toContain('chika@acme.co')
       expect(peopleRaw).toContain('jo@acme.co')
       expect(peopleJson.tables.profile['scout']?.autonomy).toBe('full')
@@ -127,19 +127,35 @@ describe('seed-v7-demo', () => {
       // Knowledge storage: doc_meta, comments, attachment, tabs, empty logs dir without .keep dotfiles
       const knowledgeRaw = readSqliteUnit(db, 'workspace_knowledge').raw
       expect(knowledgeRaw).toContain('trace.har')
-      expect(knowledgeRaw).toContain('Ship v2.0 by Dec 20')
+      // The plan page is linked to the stored goal itself, and the goal's values form a course over the weeks.
+      const goals = readSqliteUnit<{
+        objectives: Record<string, { id: string; title: string }>
+        key_results: Record<string, { title: string; history: { at: string; value: number }[] }>
+      }>(db, 'objective').tables
+      const shipGoal = Object.values(goals.objectives).find(goal => goal.title === 'Ship Orsus 2.0')
+      expect(shipGoal).toBeDefined()
+      expect(knowledgeRaw).toContain(shipGoal!.id)
+      const reconciled = Object.values(goals.key_results).find(result => result.title === 'Accounts reconciled')
+      expect(reconciled?.history.map(point => point.value)).toEqual(expect.arrayContaining([2, 4, 7, 9]))
       expect(existsSync(join(dir, 'demo-workspace', 'logs'))).toBe(true)
       expect(existsSync(join(dir, 'demo-workspace', 'logs', '.keep'))).toBe(false)
       expect(existsSync(join(dir, 'demo-workspace', 'archive', '.keep'))).toBe(false)
+
+      // The Lab's Inbox lists 8 Priority and 2 Other items; the three computer approvals stay open but snoozed.
+      const inbox = readSqliteUnit<{ items: Record<string, { state: string; snoozedFor?: unknown[] }> }>(db, 'inbox_item')
+      const open = Object.values(inbox.tables.items).filter(item => item.state === 'open')
+      expect(open.filter(item => (item.snoozedFor?.length ?? 0) === 0)).toHaveLength(10)
 
       // Real durable JSONL sessions exist on disk
       expect(existsSync(join(dir, 'sessions'))).toBe(true)
       const commsRaw = readSqliteUnit(db, 'workspace_comms').raw
       expect(commsRaw).toContain('product-s1')
       expect(commsRaw).toContain('product-s2')
+      expect(commsRaw).toContain('product-s3')
+      expect(commsRaw).toContain('product-cu-vm')
       expect(commsRaw).toContain('Read repository status and diffs')
     } finally {
       db.close()
     }
-  }, 30_000)
+  }, 90_000)
 })

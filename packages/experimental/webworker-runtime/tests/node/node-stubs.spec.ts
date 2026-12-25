@@ -17,12 +17,16 @@ import * as childProcess from '../../src/node/builtin_modules/implemented/child_
 import * as dnsPromises from '../../src/node/builtin_modules/mock/dns/promises.ts'
 import * as https from '../../src/node/builtin_modules/mock/https.ts'
 import * as net from '../../src/node/builtin_modules/mock/net.ts'
-import * as sqlite from '../../src/node/builtin_modules/mock/sqlite.ts'
+import * as readline from '../../src/node/builtin_modules/mock/readline.ts'
+import * as sea from '../../src/node/builtin_modules/implemented/sea.ts'
+import * as sqlite from '../../src/node/builtin_modules/implemented/sqlite.ts'
 import * as stream from '../../src/node/builtin_modules/implemented/stream.ts'
+import * as tls from '../../src/node/builtin_modules/mock/tls.ts'
 import * as vm from '../../src/node/builtin_modules/mock/vm.ts'
 import * as workerThreads from '../../src/node/builtin_modules/mock/worker_threads.ts'
 import * as nodePty from '../../src/node/external_packages/node-pty.ts'
 import * as libreofficeKit from '../../src/node/external_packages/libreoffice-kit.ts'
+import * as pg from '../../src/node/external_packages/pg.ts'
 import * as execa from '../../src/node/external_packages/execa.ts'
 import * as got from '../../src/node/external_packages/got.ts'
 import * as piAi from '../../src/node/external_packages/pi-ai.ts'
@@ -44,7 +48,9 @@ const CALLED: [string, Record<string, unknown>, readonly string[]][] = [
   ['node:dns/promises', dnsPromises, ['lookup']],
   ['node:https', https, ['createServer']],
   ['node:net', net, ['createServer', 'connect']],
+  ['node:readline', readline, ['createInterface']],
   ['node:sqlite', sqlite, ['backup']],
+  ['node:tls', tls, ['connect', 'createServer']],
   ['node:vm', vm, ['createContext', 'runInContext', 'runInNewContext', 'runInThisContext', 'isContext']],
   ['node:worker_threads', workerThreads, ['MessageChannel', 'MessagePort', 'markAsUntransferable', 'receiveMessageOnPort']],
   // The rest of `node:child_process` runs commands (see child-process.spec.ts);
@@ -52,6 +58,7 @@ const CALLED: [string, Record<string, unknown>, readonly string[]][] = [
   ['node:child_process', childProcess, ['execFileSync', 'execSync', 'fork']],
   ['node-pty', nodePty, ['spawn', 'open']],
   ['execa', execa, ['execa']],
+  ['pg', pg, ['Pool', 'Client']],
   ['got', got.default, ['post']],
   ['@moonweaveai/pi-ai', piAi, [
     'createProvider', 'createModels', 'openAICompletionsApi', 'openAIResponsesApi', 'anthropicMessagesApi',
@@ -108,8 +115,14 @@ describe('not-implemented stubs', () => {
     expect(() => new workerThreads.Worker('')).toThrow(expect.objectContaining({ code: PLATFORM_UNAVAILABLE }))
   })
 
+  it('answers node:sea as a process outside a single executable', () => {
+    expect(sea.isSea()).toBe(false)
+  })
+
   it('keeps the CommonJS interop marker and a default export on every replaced module', () => {
-    for (const namespace of [dnsPromises, net, sqlite, vm, workerThreads, childProcess, stream, ws, nodePty, piAi, os, perfHooks, got]) {
+    for (const namespace of [
+      dnsPromises, net, readline, sea, sqlite, tls, vm, workerThreads, childProcess, stream, ws, nodePty, piAi, os, perfHooks, got, pg,
+    ]) {
       const holder = namespace as { __esModule?: unknown; default?: unknown }
       expect(holder.__esModule).toBe(true)
       expect(holder.default).toBeDefined()
@@ -175,7 +188,7 @@ describe('node:os', () => {
   it('reports the virtual platform identity and the VFS directories', () => {
     expect([os.EOL, os.tmpdir(), os.homedir()]).toEqual(['\n', ORSUS_TMP, ORSUS_HOME])
     expect([os.platform(), os.type(), os.arch()]).toEqual(['linux', 'Linux', 'x64'])
-    expect([os.release(), os.hostname()]).toEqual(['0.0.0-dsh-worker', 'dsh-worker'])
+    expect([os.release(), os.hostname()]).toEqual(['0.0.0-orsus-worker', 'orsus-worker'])
   })
 
   it('reports no per-core facts and no network interfaces', () => {

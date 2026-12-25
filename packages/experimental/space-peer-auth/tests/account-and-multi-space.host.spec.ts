@@ -24,7 +24,11 @@ interface MockAccountController {
   emitChange: (next: AccountSpaceOwnerIdentity | null, registered?: boolean) => void
 }
 
-async function bootOrgHost(options: { initialAccount?: AccountSpaceOwnerIdentity | null; registered?: boolean } = {}) {
+async function bootOrgHost(options: {
+  initialAccount?: AccountSpaceOwnerIdentity | null
+  registered?: boolean
+  sessionVisibleIds?: (ids: readonly string[]) => Promise<ReadonlySet<string>>
+} = {}) {
   const ctx = new Context()
   roots.push(ctx)
   await ctx.plugin(Storage)
@@ -50,6 +54,7 @@ async function bootOrgHost(options: { initialAccount?: AccountSpaceOwnerIdentity
   ctx.provide('orsusAccount' as never, {
     getActiveIdentity: async () => account.identity,
     hasRegisteredAccounts: async () => account.registered,
+    ...options.sessionVisibleIds === undefined ? {} : { sessionVisibleIds: options.sessionVisibleIds },
   } as never)
 
   const plugin = ctx.plugin(SpacePeerAuth, {
@@ -137,5 +142,25 @@ describe('clean first boot, multi-Space switching, and account isolation', () =>
       spaceId: bobSpace.id,
       principalId: bobPrincipal,
     })
+  })
+
+  it.each([
+    ['keeps no Session list', undefined, {}],
+    ['holds the Session', async (ids: readonly string[]) => new Set(ids), {}],
+    ['does not hold the Session', async () => new Set<string>(), { refused: 'space-managers-only' }],
+  ])('decides a restore by a member at this computer when the account %s', async (_name, sessionVisibleIds, verdict) => {
+    const alice: AccountSpaceOwnerIdentity = { userId: 'alice-1', name: 'Alice', email: 'alice@example.com' }
+    const { ctx, registry, peer } = await bootOrgHost({ initialAccount: alice, ...sessionVisibleIds && { sessionVisibleIds } })
+    const root = ctx.get('spaceRoot')!
+    vi.spyOn(root, 'spaceOfSession').mockReturnValue(registry.listSpaces()[0]!.id)
+    vi.spyOn(root, 'starterOfSession').mockReturnValue(undefined)
+    const members = registry.listMembers(registry.listSpaces()[0]!.id)
+    vi.spyOn(registry, 'listMembers').mockReturnValue(members.map(member => ({ ...member, role: 'member' as const })))
+    const restore = (from: ReturnType<typeof peer>) => ctx.waterfall('remote/admit-call',
+      { endpoint: 'session/restore', args: { request: { sessionId: 'a-session' } }, peer: from }, () => Promise.resolve({}))
+    await expect(restore(peer())).resolves.toEqual(verdict)
+    // A connection that is neither this computer's person nor a signed-in member may not act in the Space at all.
+    const restricted = ctx.connection.createPeer({ principal: { kind: 'owner' }, restrictedUnary: ['inbox/list'] })
+    await expect(restore(restricted)).resolves.toEqual({ refused: 'space-not-a-member' })
   })
 })

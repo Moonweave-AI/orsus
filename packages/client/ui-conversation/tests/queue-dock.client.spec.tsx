@@ -116,7 +116,11 @@ function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> 
     useSessionStatus: bindSnapshotSelector(
       createSnapshotStore<SessionStatusSnapshot>(new Map()),
     ),
-    useWorkspaces: (() => { throw new Error('unused') }) as never,
+    useWorkspaces: bindSnapshotSelector(
+      createSnapshotStore({
+        phase: 'ready' as const, items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle' as const, error: null,
+      }),
+    ),
     ...allowAllAccess,
     useProjection: (() => undefined) as never,
     useConversation: bindSnapshotSelector(createSnapshotStore(conversationSnapshot())),
@@ -766,6 +770,49 @@ describe('QueueDock', () => {
     expect(container.textContent).toContain('在场')
     act(() => { source.push(snapshotWith([])) })
     expect(container.innerHTML).toBe('')
+  })
+
+  it('leaves notices for the agent out of an archived Session queue', () => {
+    const notice: UserMessage = { ...row('i-note', 'background job finished'), source: { kind: 'background' } as never }
+    const snap = snapshotWith([notice])
+    const source = liveSession(snap)
+    const archivedWorkspaces = bindSnapshotSelector(
+      createSnapshotStore({
+        phase: 'ready' as const, items: [], archivedSessionIds: [SID], pinnedSessionIds: [], state: 'idle' as const, error: null,
+      }),
+    )
+    const { container } = render(
+      <QueueDock {...kitFor(snap)} useSession={source.useSession} useProjection={source.useProjection}
+        useWorkspaces={archivedWorkspaces} />,
+    )
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('keeps archived and viewer Session queues read-only', () => {
+    const snap = snapshotWith([row('i-arch', 'archived queued')])
+    const source = liveSession(snap)
+    const archivedWorkspaces = bindSnapshotSelector(
+      createSnapshotStore({
+        phase: 'ready' as const, items: [], archivedSessionIds: [SID], pinnedSessionIds: [], state: 'idle' as const, error: null,
+      }),
+    )
+    const archivedView = render(
+      <QueueDock {...kitFor(snap)} useSession={source.useSession} useProjection={source.useProjection}
+        useWorkspaces={archivedWorkspaces} />,
+    )
+    expect(archivedView.getByText('archived queued')).toBeTruthy()
+    expect(archivedView.queryByLabelText('编辑排队消息')).toBeNull()
+    expect(archivedView.queryByLabelText('删除排队消息')).toBeNull()
+    expect(archivedView.queryByLabelText('插话发送')).toBeNull()
+    archivedView.unmount()
+
+    const viewerView = render(
+      <QueueDock {...kitFor(snap)} useSession={source.useSession} useProjection={source.useProjection} useAccess={() => false} />,
+    )
+    expect(viewerView.getByText('archived queued')).toBeTruthy()
+    expect(viewerView.queryByLabelText('编辑排队消息')).toBeNull()
+    expect(viewerView.queryByLabelText('删除排队消息')).toBeNull()
+    expect(viewerView.queryByLabelText('插话发送')).toBeNull()
   })
 
   it('registers as the terminal composer-context entry', () => {

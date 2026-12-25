@@ -1,4 +1,4 @@
-/** Opt-in cold-process acceptance through the real built dsh profile launcher and message tools. */
+/** Opt-in cold-process acceptance through the real built orsus profile launcher and message tools. */
 import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises'
@@ -28,7 +28,7 @@ function parseReport(raw: string) {
     redundant: counters.redundant_revisions, pid: value.pid, metrics }
 }
 
-it.skipIf(!enabled)('restarts the complete dsh process with continuous WeChat capture and preserves query visibility without duplicate revisions', async () => {
+it.skipIf(!enabled)('restarts the complete orsus process with continuous WeChat capture and preserves query visibility without duplicate revisions', async () => {
   const wechatBefore = await wechatProcessIdentity()
   const executable = required('ORSUS_MESSAGE_SERVICE_TEST_BINARY')
   const reader = required('ORSUS_MESSAGE_LIVE_READER')
@@ -53,8 +53,8 @@ it.skipIf(!enabled)('restarts the complete dsh process with continuous WeChat ca
       await mkdir(dirname(link), { recursive: true })
       await symlink(target, link, 'junction')
     }
-    await writeFile(join(bundle, 'package.json'), JSON.stringify({ name: 'capture-validation-bundle', version: '1.0.0', type: 'module', dependencies: Object.fromEntries(Object.entries(dependencies).map(([name, target]) => [name, `file:${target}`])), dsh: { bundle: { patch: './cordis.patch.yml' } } }))
-    await writeFile(join(profile, 'package.json'), JSON.stringify({ name: 'capture-validation-profile', private: true, dependencies: {}, dsh: { profile: { bundles: ['capture-validation-bundle'] } } }))
+    await writeFile(join(bundle, 'package.json'), JSON.stringify({ name: 'capture-validation-bundle', version: '1.0.0', type: 'module', dependencies: Object.fromEntries(Object.entries(dependencies).map(([name, target]) => [name, `file:${target}`])), orsus: { bundle: { patch: './cordis.patch.yml' } } }))
+    await writeFile(join(profile, 'package.json'), JSON.stringify({ name: 'capture-validation-profile', private: true, dependencies: {}, orsus: { profile: { bundles: ['capture-validation-bundle'] } } }))
     await writeFile(join(profile, 'cordis.patch.yml'), '[]\n')
     const report = join(temporary, 'report.json')
     const disposed = join(temporary, 'disposed')
@@ -79,7 +79,7 @@ it.skipIf(!enabled)('restarts the complete dsh process with continuous WeChat ca
       let diagnostic = ''
       child.stderr?.on('data', (chunk: Buffer) => { diagnostic = (diagnostic + chunk.toString()).slice(-4096) })
       stopped = new Promise((resolve) => { child?.once('close', (code, signal) => { resolve([code, signal]) }) })
-      await Promise.race([expect.poll(async () => { try { return parseReport(await readFile(report, 'utf8')).messages > 0 } catch { return false } }, { timeout: 210000, interval: 500 }).toBe(true), stopped.then(() => { throw new Error('dsh exited before acquisition readiness: ' + diagnostic) })])
+      await Promise.race([expect.poll(async () => { try { return parseReport(await readFile(report, 'utf8')).messages > 0 } catch { return false } }, { timeout: 210000, interval: 500 }).toBe(true), stopped.then(() => { throw new Error('orsus exited before acquisition readiness: ' + diagnostic) })])
       const result = parseReport(await readFile(report, 'utf8'))
       expect(result.duplicate).toBe(0); expect(result.redundant).toBe(0)
       expect(result.metrics.names).toBeGreaterThan(0)

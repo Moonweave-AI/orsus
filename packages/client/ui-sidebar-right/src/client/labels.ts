@@ -21,13 +21,17 @@ import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
  */
 export function dockLabels(t: TranslateNS<'sidebarRight'>, split?: ShortcutCatalogEntry, close?: ShortcutCatalogEntry): DockLabels {
   return {
+    tabStrip: t('dock.tabStrip'),
     emptyPane: t('dock.emptyPane'),
+    emptyPaneBody: t('dock.emptyPaneBody'),
     splitPane: t('dock.splitPane'),
     splitPaneShortcut: split?.aria,
     splitPaneKeys: split?.keys,
     splitPaneDisabled: t('dock.splitPaneDisabled'),
     splitPaneNarrow: t('dock.splitPaneNarrow'),
+    resizeSplit: t('dock.resizeSplit'),
     closeTab: t('dock.closeTab'),
+    closeTabNamed: title => t('dock.closeTabNamed', { title }),
     closeTabShortcut: close?.aria,
     closeTabKeys: close?.keys,
     addTab: t('dock.addTab'),

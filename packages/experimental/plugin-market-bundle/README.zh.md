@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-此可选组合包（bundle）挂载自定义插件市场——即 Host 的 [`pluginMarket`](../../boot/plugin-market/README.zh.md) 服务与 Web 端[自定义页面](../client-ui-customize/README.zh.md)——并随包提供固定摘要的第二阶段市场目录，涵盖全部 9 个领域包和 7 个环境镜像。每条记录包含发布者、版本、SHA-256 摘要、动作类权限与领域包评测结果；领域包安装通过 `capability_request` 经人工审批仅写入目标智能体的预设。随包配置默认禁用。
+此组合包（bundle）挂载自定义插件市场——即 Host 的 [`pluginMarket`](../../boot/plugin-market/README.zh.md) 服务与 Web 端[自定义页面](../client-ui-customize/README.zh.md)——并导出固定摘要的第二阶段市场目录，涵盖全部 9 个领域包和 7 个环境镜像。每条记录包含发布者、版本、SHA-256 摘要、动作类权限与领域包评测结果；领域包安装通过 `capability_request` 经人工审批仅写入目标智能体的预设。随附的 Web 与 Desktop 组合已通过 [`org-system-profile`](../org-system-profile/README.zh.md) 默认挂载 `pluginMarket` 与自定义页面。
 
 ## 目录
 
@@ -24,7 +24,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用此包
 
-打开 Web 侧栏中的**插件**，点击**实验性插件**旁的**更多**，启用**自定义插件市场**；启用后它也会出现在主列表中。页面随后显示**已安装**和**发现**两个标签页；**发现**用于添加索引源并安装其中的组合包。禁用此组合包会移除发现标签页和 `plugin_market` 工具；已保存的索引源保留在 profile 中。
+在随附的 Web 与 Desktop 组合中，**自定义 → 发现市场**通过 `@moonweaveai/orsus-experimental-org-system-profile` 默认可用，加载启用工作区层的 profile 时会自动从其组合包列表中移除重复的 `@moonweaveai/orsus-experimental-plugin-market-bundle` 条目。在未包含工作区层的自定义 Web profile 上，可安装此组合包以添加支持**发现**标签页与 Creator 预设 `plugin_market` 工具的 `plugin-market` 服务行。
 
 代码调用方可以读取 `STAGE2_MARKET_CATALOG`，将 `createStage2MarketCapabilitySource()` 注册到 `ctx.capabilities`，并通过 `installStage2PackThroughCapabilityRequest(...)` 委托领域包安装，从而确保每次安装都经过人工审批，且覆盖配置仅作用于发起请求的单个智能体预设。
 
@@ -47,7 +47,7 @@ kind: "package-bundle"
 <a id="model-experience"></a>
 ## 模型体验
 
-间接地，通过 `pluginMarket` 服务（向 Creator 预设提供只读 `plugin_market` 工具，见 [`dsh-plugin-market`](../../boot/plugin-market/README.zh.md#model-experience)）以及挂载到 `ctx.capabilities` 的 `createStage2MarketCapabilitySource()` 影响模型，使智能体通过 `capability_find` 发现全部 9 个领域包和 7 个环境镜像，并通过 `capability_request` 请求单智能体安装。
+间接地，通过 `pluginMarket` 服务（向 Creator 预设提供只读 `plugin_market` 工具，见 [`orsus-plugin-market`](../../boot/plugin-market/README.zh.md#model-experience)）以及挂载到 `ctx.capabilities` 的 `createStage2MarketCapabilitySource()` 影响模型，使智能体通过 `capability_find` 发现全部 9 个领域包和 7 个环境镜像，并通过 `capability_request` 请求单智能体安装。
 
 #### KV Cache 影响
 

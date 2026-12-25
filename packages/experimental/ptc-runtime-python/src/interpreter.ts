@@ -38,7 +38,7 @@ export class PythonInterpreterUnavailableError extends Error {
    * @param detail - the underlying diagnostic, already trimmed.
    */
   constructor(readonly reason: PythonInterpreterUnavailableReason, detail: string) {
-    super(`dsh-ptc-runtime-python: ${describeReason(reason, detail)}`)
+    super(`orsus-ptc-runtime-python: ${describeReason(reason, detail)}`)
   }
 }
 

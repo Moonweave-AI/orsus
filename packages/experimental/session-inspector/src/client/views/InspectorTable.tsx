@@ -5,7 +5,7 @@ import { defaultRangeExtractor, useVirtualizer, type Range, type Virtualizer } f
 import type { ConvViewProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
-import { Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, ErrorState, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import { InspectorTableHierarchy, inspectorRowCollapsed, type InspectorDisclosure, type InspectorRecord, type InspectorRow } from './table-model.ts'
 import { inspectorPreview } from './format.ts'
 import { inspectorJson } from './raw-json.ts'
@@ -280,15 +280,15 @@ export function InspectorTable({ title, flash, showTime, modeSelector, objects, 
   return <section className={css.root} aria-label={title}>
     <div className={css.toolbar}>
       <span>{modeSelector ?? title} · {typeFilter.active ? `${filtered.matches.size} / ${allRows.length}` : allRows.length}</span>
-      {hasMore && <button type="button" disabled={loading} onClick={() => {
+      {hasMore && <Button size="xs" variant="ghost" disabled={loading} onClick={() => {
         followMode.current = 'scroll'
         setFailure(null)
         void loadOlder().catch((error: unknown) => { setFailure(String(error)) })
-      }}>{loading ? t('table.loading') : t('table.older')}</button>}
-      <button type="button" onClick={() => { followMode.current = 'tail'; resetSpacing(value => value + 1) }}>{t('table.latest')}</button>
+      }}>{loading ? t('table.loading') : t('table.older')}</Button>}
+      <Button size="xs" variant="ghost" onClick={() => { followMode.current = 'tail'; resetSpacing(value => value + 1) }}>{t('table.latest')}</Button>
     </div>
     {notice !== undefined && <div className={css.pickNotice} role="status">{notice}</div>}
-    {(failure !== null || openError !== null) && <p role="alert">{failure ?? openError?.message}</p>}
+    {(failure !== null || (openError !== null && allRows.length > 0)) && <p role="alert">{failure ?? openError?.message}</p>}
     <div ref={scroller} className={css.scroller} onScroll={({ currentTarget }) => {
       viewport.current.offset = currentTarget.scrollTop
       if (followMode.current !== 'manual') {
@@ -323,7 +323,14 @@ export function InspectorTable({ title, flash, showTime, modeSelector, objects, 
             <td colSpan={columns} style={{ height: bottom, padding: 0 }} /></tr>}
         </tbody>
       </table>
-      {rows.length === 0 && <p className={css.empty}>{t('table.empty')}</p>}
+      {rows.length === 0 && (typeFilter.active && allRows.length > 0 ? (
+        <EmptyState
+          compact illustration="search-none" title={t('table.noMatch')} body={t('table.noMatchBody')}
+          action={<Button size="sm" variant="primary" onClick={() => { applyTypeFilter('') }}>{t('table.clearFilter')}</Button>}
+        />
+      ) : openError !== null ? (
+        <ErrorState compact title={t('table.loadError')} desc={openError.message} retryLabel={t('table.latest')} />
+      ) : <EmptyState compact illustration="history" title={t('table.empty')} body={t('table.emptyBody')} />)}
     </div>
     {selected !== null && <InspectorDetails failed={detail.failed}
       text={record === undefined ? t('table.removed') : detail.failed ? `${t('table.rawError')}\n${detail.text}` : detail.text}

@@ -15,7 +15,6 @@ import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
 import {
   buildCuaResultMeta,
   CUA_BURST_GUIDANCE,
-  CuaActionIntentSchema,
   CuaCoordinates,
   CuaLookAgainGate,
   enforceCuaBeforeAction,
@@ -24,8 +23,11 @@ import {
   projectCuaPresentationMeta,
   renderResult,
   serializeCuaResultMeta,
-  type CuaAnnotateMark,
   type CuaBeforeActionTarget,
+  annotateWithoutInput,
+  boundResidentOfAgent,
+  cuaCallerFields,
+  declaredActionFields,
   type CuaPointerModifier,
 } from '@moonweaveai/orsus-cua'
 import type { CuaOperation } from '@moonweaveai/orsus-cua/api'
@@ -116,15 +118,6 @@ function unsupportedEnvironment(): HostScreenDriverError {
     'COMPUTER_ENV_UNSUPPORTED',
     'No executable computer-use provider is available for this Agent’s environment. Connect a matching desktop provider before retrying.',
   )
-}
-
-function residentIdOfAgent(ctx: Context, agent: Agent): string | undefined {
-  const bindings: unknown = ctx.get('residentBindings' as string)
-  if (typeof bindings !== 'object' || bindings === null || !('boundResidentId' in bindings) || typeof bindings.boundResidentId !== 'function') {
-    return undefined
-  }
-  const bound = (bindings.boundResidentId as (sessionId: Agent['id']) => unknown)(agent.id)
-  return typeof bound === 'string' && bound.length > 0 ? bound : undefined
 }
 
 function screenSessionServiceOf(ctx: Context): ScreenSessionService | undefined {
@@ -509,19 +502,11 @@ export async function mountHostScreenProvider(
     signal.throwIfAborted()
 
     if (request.method === 'annotate') {
-      const marks: readonly CuaAnnotateMark[] = request.params.marks
-      emitActivity({
+      return annotateWithoutInput(ctx, request, {
         sessionId: agent.id,
         agentName: agentDisplayName(agent),
-        method: 'annotate',
-        marks,
-        at: Date.now(),
-      })
-      const meta = serializeCuaResultMeta(buildCuaResultMeta({
-        request,
         frameAttachmentId: lastFrameAttachmentId.get(agent),
-      }))
-      return { marks: marks.map(mark => ({ ...mark })), meta }
+      })
     }
 
     if (request.method === 'getCapabilities') {
@@ -675,22 +660,13 @@ export async function mountHostScreenProvider(
         ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
         isSecureField: inspection.isSecureField,
       }
-      const parsedIntent = CuaActionIntentSchema.safeParse(rawParams.intent)
-      const residentId = residentIdOfAgent(ctx, agent)
+      const residentId = boundResidentOfAgent(ctx, agent)
       const frameAttachmentId = lastFrameAttachmentId.get(agent)
-      const modifiers = Array.isArray(rawParams.modifiers)
-        ? rawParams.modifiers as readonly CuaPointerModifier[]
-        : undefined
       await enforceCuaBeforeAction(ctx, {
-        session: agent.id,
-        agent,
-        ...(residentId === undefined ? {} : { residentId }),
+        ...cuaCallerFields(agent, residentId, frameAttachmentId),
         target: beforeTarget,
         action: request.method,
-        ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
-        ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
-        ...(modifiers === undefined ? {} : { modifiers }),
-        ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+        ...declaredActionFields(rawParams),
         callId: execution.callId,
         signal,
       })

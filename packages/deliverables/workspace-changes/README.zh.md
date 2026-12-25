@@ -49,7 +49,7 @@ kind: "package-reference"
 
 每个有 git 快照的顶层轮次在停止时还会宣告一个还原点：记录器追加一条可忽略的 `workspace/restore-point` 事件，其自身序号指代该轮开始时的状态，`cutSeq` 是该轮之前的最后一条事件，因此在 `cutSeq` 处切开的 `fork` 会从同一点分出对话。`ctx.workspaceChanges.restorePoints(sessionId)` 列出本 Host 仍持有的还原点，没有快照的 Session 不宣告任何还原点。该事件从不进入模型。
 
-`ctx.workspaceChanges.restore(sessionId, point, authority, signal)` 把工作区还原到某个还原点，即“全部撤销”。快照显示自那时起改动过的每个文件都被改写为先前内容或被删除，快照覆盖之外、文件工具编辑过的文件则从编辑前的捕获副本复制回来。当前状态先被保存为一个 `before-restore` 还原点，因此还原那个点就能撤销这次还原，`workspace/restored` 事件记录该点、保存的点、文件数量与批准。轮次运行时拒绝还原（`busy`），Host 不持有的点拒绝（`unknown-point`），授权不成立时拒绝（`unapproved`）：`{ kind: 'owner' }` 是所有者亲自确认的调用，`{ kind: 'approval', id }` 要求该 Session 日志里有针对工具 `workspace/restore`、原因为 `restoreApprovalReason(point)` 的 `approval/asked`，以及 `allowed-once` 的决定；一次批准只授权一次还原。工具效果从不重放，用户在该点与还原之间做的编辑也会被还原。
+`ctx.workspaceChanges.restore(sessionId, point, authority, signal)` 把工作区还原到某个还原点，即“全部撤销”。快照显示自那时起改动过的每个文件都被改写为先前内容或被删除，快照覆盖之外、文件工具编辑过的文件则从编辑前的捕获副本复制回来。当前状态先被保存为一个 `before-restore` 还原点，因此还原那个点就能撤销这次还原，`workspace/restored` 事件记录该点、保存的点、文件数量与批准。轮次运行时拒绝还原（`busy`），Host 不持有的点拒绝（`unknown-point`），授权不成立时拒绝（`unapproved`）：`{ kind: 'owner' }` 是所有者亲自确认的调用，`{ kind: 'approval', id }` 要求该 Session 日志里有针对工具 `workspace/restore`、原因为 `restoreApprovalReason(point)` 的 `approval/asked`，以及 `allowed-once` 的决定；一次批准只授权一次还原。工具效果从不重放，用户在该点与还原之间做的编辑也会被还原。还原后，存活的 Agent 会在日志中收到一条 `workspace-restored` 通知；它随下一次请求到达模型，不会启动轮次。 如果保存 `before-restore` 点的那次还原之后文件又被编辑，还原该点会被拒绝（`changed`）。如果文件写完后无法记录这次还原留下的状态，仍会追加 `workspace/restored` 事件并记录一条警告，此时还原它的 `before-restore` 点会覆盖之后的编辑。
 
 工具结果的 `meta.testRun` 带有非负整数 `passed` 与 `failed`，并可选带 `skipped` 与字符串 `command` 时，就发布了一次测试运行。该轮摘要把最后一次运行连同结果的事件序号放进 `tests`，评审因此可以显示“18 个测试通过”并打开该次运行的输出；格式不对的 `meta.testRun` 被忽略。
 
@@ -61,7 +61,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-每个 Session 一个 `TurnRecorder`，串行化其 git 工作。`turn/start` 排入基线：`rev-parse` 每个 Session 只定位一次仓库并创建 Session 的临时对象目录，然后以仓库 index 为种子在临时 index 上执行 `add --all --ignore-errors` 与 `write-tree` 得到 tree id；不可读的文件被跳过并以 git 的退出码 1 报告，快照接受这个退出码。每轮持有自己的状态对象，因此被中断的轮次仍在运行的记录会在下一轮开始后保留自己那一轮的文件。每条命令都带 `GIT_OBJECT_DIRECTORY` 指向临时目录、`GIT_ALTERNATE_OBJECT_DIRECTORIES` 指向仓库的 objects，因此已提交内容从仓库读取，新对象不会落进仓库。每次 `tools/pre-execute` 都等待该队列，因此没有修改能先于其基线发生；文件系统的 `fs/write-intent` 与 `fs/edit-intent` waterfall 委托防护决策，然后排入并等待对已解析目标的捕获，确保副本先于修改，`tool/result` 事件只标记本轮有结果需要记录。`agent/turn-stopping` 在轮内记录：第二次快照、两棵树之间的 `diff-tree -r -M --numstat`、对工作树内已捕获路径的 `check-ignore`、对每个未覆盖路径的第二次复制与逐行对比、追加事件，以及按事件序号保存摘要和每个所列文件两侧的内容来源，即快照树中的路径或一份副本。对比在被请求时计算：`ls-tree -l` 定位快照一侧并取其大小，`cat-file blob` 在 `maxFileBytes` 之内读出，副本从磁盘读取，两侧随后走同一个带超时的逐行对比。`turn/end` 仅在最后一次记录尝试之后仍有工具结果结束时再次记录，这覆盖了中止、失败和被转向的轮次，且不会重复一次失败的尝试；早先记录之后的空列表会取代它。仓库的 index 只读取。
+每个 Session 一个 `TurnRecorder`，串行化其 git 工作。`turn/start` 排入基线：`rev-parse` 每个 Session 只定位一次仓库并创建 Session 的临时对象目录，然后在临时 index 上执行 `add --all --ignore-errors` 与 `write-tree` 得到 tree id。临时 index 以上一次快照留下的 index 为起点，因此 git 只读取此后改变的文件；首次快照、仓库 index 改变之后，以及两者包含的被忽略路径不同时，则以仓库的 index 为起点；不可读的文件被跳过并以 git 的退出码 1 报告，快照接受这个退出码。每轮持有自己的状态对象，因此被中断的轮次仍在运行的记录会在下一轮开始后保留自己那一轮的文件。每条命令都带 `GIT_OBJECT_DIRECTORY` 指向临时目录、`GIT_ALTERNATE_OBJECT_DIRECTORIES` 指向仓库的 objects，因此已提交内容从仓库读取，新对象不会落进仓库。每次 `tools/pre-execute` 都等待该队列，因此没有修改能先于其基线发生；文件系统的 `fs/write-intent` 与 `fs/edit-intent` waterfall 委托防护决策，然后排入并等待对已解析目标的捕获，确保副本先于修改，`tool/result` 事件只标记本轮有结果需要记录。`agent/turn-stopping` 在轮内记录：第二次快照、两棵树之间的 `diff-tree -r -M --numstat`、对工作树内已捕获路径的 `check-ignore`、对每个未覆盖路径的第二次复制与逐行对比、追加事件，以及按事件序号保存摘要和每个所列文件两侧的内容来源，即快照树中的路径或一份副本。对比在被请求时计算：`ls-tree -l` 定位快照一侧并取其大小，`cat-file blob` 在 `maxFileBytes` 之内读出，副本从磁盘读取，两侧随后走同一个带超时的逐行对比。`turn/end` 仅在最后一次记录尝试之后仍有工具结果结束时再次记录，这覆盖了中止、失败和被转向的轮次，且不会重复一次失败的尝试；早先记录之后的空列表会取代它。仓库的 index 只读取。
 
 git 通过 `subprocess` 能力运行，使用净化后的环境、`GIT_CONFIG_COUNT=0`（凭据清理会移除索引配置的键，因此不继承这些环境配置）、`GIT_TERMINAL_PROMPT=0`、`GIT_OPTIONAL_LOCKS=0`、配置的超时与有界输出。任何步骤失败都会放弃本轮记录并给出警告；下一轮重新开始。Session 释放与插件释放会中止排队的工作、忘记摘要并删除临时目录。
 
@@ -81,11 +81,19 @@ git 通过 `subprocess` 能力运行，使用净化后的环境、`GIT_CONFIG_CO
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为记录器只追加一条仅写日志、只有客户端读取的 `workspace/changes` 事件，不注册任何面向模型的内容。
+### 工作区还原通知
+
+#### 模型看到的内容
+
+当 `ctx.workspaceChanges.restore(...)` 对存活的 Agent 执行成功时，记录器注入一条 `workspace-restored` 通知消息（`source: { kind: 'workspace-restored', form: 'notice', summary }`），告知 Agent 已还原到哪个还原点，并提醒其在依赖或编辑文件前重新读取。记录器不注册工具或提示词段落，`workspace/changes` 事件也只由客户端读取。
+
+#### Token 影响
+
+正常轮次不增加任何 Token。每次完成还原会追加一条简短的通知用户消息（约 30 个 Token），随后续模型请求送出且不触发新轮次。
 
 #### KV Cache 影响
 
-这里的内容不会进入模型请求，因此不影响提供方缓存复用。
+还原通知追加在对话历史末尾，已缓存的提示词前缀保持有效。
 
 ## 已知限制与延期工作
 

@@ -24,25 +24,33 @@ import {
   type ExtractedV9Assertion,
   type ExtractedWindowOutcome,
 } from './extract.ts'
+import { awaitTaskStorage, runRetainModelTask } from './model-task.ts'
 import type { CompleteMemoryStoragePort } from './ports.ts'
+import { conflictPart } from '@moonweaveai/orsus-experimental-memory'
+import { findDecidedClaim } from './conflicts.ts'
 import { buildReconcileStatePrompt, PROMPT_VERSIONS } from './prompts.ts'
+import { findReplacedFacts, isLater, isOwnWords, statedAt } from './stated-changes.ts'
 import type { MemoryTelemetry } from './telemetry.ts'
 import type {
   FactVersionRecord,
+  ObservationRecord,
   QualifiedNamespace,
   RetainCheckpoint,
   RetainDerivationFailure,
   RetainSessionSourceSummary,
   RetainWindowSourceReceipt,
+  SourceRef,
   UnresolvedTransitionWindow,
 } from './types.ts'
 import {
   compareStringsDeterministic,
   estimateTokensConservative,
-  isLlmNotConfiguredError,
+  pendingDerivationCode,
+  isPlainRecord,
+  normalizeIsoOrNull,
   withTransientRetry,
 } from './utils.ts'
-import { WRITER_REJECTED_TRACE, type WriterDiagnostic } from './writer-diagnostics.ts'
+import { traceWriterRejections, type WriterDiagnostic } from './writer-diagnostics.ts'
 
 export { withTransientRetry }
 
@@ -51,6 +59,8 @@ export interface ReconcileDeps extends EmbeddingDependencies {
   readonly storage: CompleteMemoryStoragePort
   readonly telemetry: MemoryTelemetry
   readonly now?: (() => Date) | undefined
+  /** Speaker id under which the local owner writes in chats. */
+  readonly localOwnerSpeaker?: ((namespace: QualifiedNamespace) => string | undefined) | undefined
 }
 
 /** Aggregated result across all reconciled windows of one session flush. */
@@ -88,18 +98,6 @@ interface ReconcileDecision {
   readonly target_fact_ids: readonly string[]
   readonly refined_statement: string | null
   readonly effective_at: string | null
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function normalizeIso(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) return null
-  const ms = Date.parse(trimmed)
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
 
 function hasIntraWindowEntityOverlap(assertions: readonly ExtractedV9Assertion[]): boolean {
@@ -291,7 +289,7 @@ function parseReconcileDecisions(
     const refined = typeof item['refined_statement'] === 'string' && item['refined_statement'].trim().length > 0
       ? item['refined_statement'].trim()
       : null
-    const effectiveAt = normalizeIso(item['effective_at'])
+    const effectiveAt = normalizeIsoOrNull(item['effective_at'])
     decisions.set(idx, {
       assertion_index: idx,
       op: opRaw,
@@ -310,7 +308,7 @@ async function assertRetainWindowNotCancelled(
   observationIds: readonly string[],
 ): Promise<void> {
   if (observationIds.length === 0) return
-  const cancelled = await deps.storage.listCancelledRetainObservationIds(tenantId, namespace, observationIds)
+  const cancelled = await awaitTaskStorage(deps.storage.listCancelledRetainObservationIds(tenantId, namespace, observationIds))
   if (cancelled.size > 0) {
     throw new MemoryPipelineError({
       code: 'SOURCE_REVOKED',
@@ -409,7 +407,8 @@ async function adjudicateBatchRecursive(
     withinBudget = plan.within_budget
   }
 
-  if (!withinBudget && entries.length > 1 && depth < 12) {
+  // Adjudicate each half in order; the right half sees the left half's assertions as staged facts.
+  const adjudicateHalves = async (): Promise<{ readonly decisions: Map<number, ReconcileDecision>; readonly modelRunIds: string[] }> => {
     const mid = Math.floor(entries.length / 2)
     const leftEntries = entries.slice(0, mid)
     const rightEntries = entries.slice(mid)
@@ -430,38 +429,23 @@ async function adjudicateBatchRecursive(
     return { decisions: merged, modelRunIds: [...left.modelRunIds, ...right.modelRunIds] }
   }
 
+  if (!withinBudget && entries.length > 1 && depth < 12) return adjudicateHalves()
+
   try {
-    const generated = await withTransientRetry(
-      async () => {
-        await assertRetainWindowNotCancelled(deps, tenantId, namespace, checkIds)
-        return deps.models.generateJson({
-          role: 'resolver_llm',
-          task_type: 'reconcile_state',
-          prompt_version: PROMPT_VERSIONS.reconcile_state,
-          schema_version: 'reconcile_state.v9',
-          response_schema: RECONCILE_STATE_V9_SCHEMA,
-          system: prompt.system,
-          user: prompt.user,
-          input_source_ids: inputSourceIds,
-          max_output_tokens: deps.config.runtime.retain_max_output_tokens,
-          deadline_ms: deps.config.runtime.llm_deadline_ms,
-        })
-      },
-      {
-        maxRetries: deps.config.runtime.transient_retry_attempts,
-        baseMs: deps.config.runtime.transient_retry_base_ms,
-      },
-    )
-    await deps.storage.recordModelRun({ ...generated.model_run, tenant_id: tenantId })
+    const generated = await runRetainModelTask(deps, tenantId, inputSourceIds, async () => {
+      await assertRetainWindowNotCancelled(deps, tenantId, namespace, checkIds)
+      return {
+        role: 'resolver_llm',
+        task_type: 'reconcile_state',
+        prompt_version: PROMPT_VERSIONS.reconcile_state,
+        schema_version: 'reconcile_state.v9',
+        response_schema: RECONCILE_STATE_V9_SCHEMA,
+        system: prompt.system,
+        user: prompt.user,
+      }
+    })
     const parsed = parseReconcileDecisions(generated.data, deps.config.runtime.writer_diagnostic_max_rows)
-    if (parsed.diagnostics.length > 0) {
-      deps.telemetry.trace(WRITER_REJECTED_TRACE, {
-        count: parsed.diagnostics.length,
-        paths: parsed.diagnostics.map(d => d.path).join(','),
-      }, () => Promise.resolve()).catch(() => {
-        // Telemetry span failure must never fail reconciliation.
-      })
-    }
+    traceWriterRejections(deps.telemetry, parsed.diagnostics)
     const resolvedDecisions = new Map<number, ReconcileDecision>()
     for (const [localIdx, dec] of parsed.decisions) {
       const targetEntry = entries[localIdx]
@@ -475,26 +459,7 @@ async function adjudicateBatchRecursive(
     }
     return { decisions: resolvedDecisions, modelRunIds: [generated.model_run.run_id] }
   } catch (error: unknown) {
-    if (isRecoverableStructuredOutputError(error) && entries.length > 1 && depth < 12) {
-      const mid = Math.floor(entries.length / 2)
-      const leftEntries = entries.slice(0, mid)
-      const rightEntries = entries.slice(mid)
-      const left = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, leftEntries, priorStagedFacts, depth + 1)
-      const leftStaged: CandidateFactSummary[] = [
-        ...priorStagedFacts,
-        ...leftEntries.map(e => ({
-          fact_id: e.assertion.fact_id,
-          statement: e.assertion.statement,
-          valid_from: e.assertion.valid_from,
-          valid_to: e.assertion.valid_to,
-          staged_in_window: true,
-        })),
-      ]
-      const right = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, rightEntries, leftStaged, depth + 1)
-      const merged = new Map<number, ReconcileDecision>(left.decisions)
-      for (const [k, v] of right.decisions) merged.set(k, v)
-      return { decisions: merged, modelRunIds: [...left.modelRunIds, ...right.modelRunIds] }
-    }
+    if (isRecoverableStructuredOutputError(error) && entries.length > 1 && depth < 12) return adjudicateHalves()
     throw error
   }
 }
@@ -594,12 +559,9 @@ export async function reconcileExtractedWindowsSequentially(
     const sourceObsIds = window.observations.map(o => o.observation_id)
     const seqs = window.observations.map(o => o.sequence)
 
-    if (outcome.status === 'failed' && outcome.is_not_configured) {
-      derivationFailure = {
-        code: 'LLM_NOT_CONFIGURED',
-        seq_start: window.seq_start,
-        seq_end: window.seq_end,
-      }
+    const pendingCode = outcome.status === 'failed' ? pendingDerivationCode(outcome.error) : undefined
+    if (pendingCode !== undefined) {
+      derivationFailure = { code: pendingCode, seq_start: window.seq_start, seq_end: window.seq_end }
       break
     }
 
@@ -614,24 +576,28 @@ export async function reconcileExtractedWindowsSequentially(
     const reservationExpiresAt = new Date(
       (deps.now ?? (() => new Date()))().getTime() + deps.config.retain.worker_lease_ms,
     ).toISOString()
+    const checkpointInterval = {
+      tenant_id: input.tenant_id,
+      namespace: input.namespace,
+      session_id: input.session_id,
+      seq_start: window.seq_start,
+      seq_end: window.seq_end,
+      passage_target_tokens: deps.config.retain.passage_target_tokens,
+      passage_max_tokens: deps.config.retain.passage_max_tokens,
+    }
+    const checkpointGuard = {
+      expected_scope_epoch: input.expected_scope_epoch,
+      expected_acl_version: input.expected_acl_version,
+      observation_ids: sourceObsIds,
+    }
     const reserved = await deps.storage.saveRetainCheckpoint(
       {
-        tenant_id: input.tenant_id,
-        namespace: input.namespace,
-        session_id: input.session_id,
-        seq_start: window.seq_start,
-        seq_end: window.seq_end,
-        passage_target_tokens: deps.config.retain.passage_target_tokens,
-        passage_max_tokens: deps.config.retain.passage_max_tokens,
+        ...checkpointInterval,
         reservation_owner: reservationOwner,
         reservation_expires_at: reservationExpiresAt,
         completed_memcell_ids: null,
       },
-      {
-        expected_scope_epoch: input.expected_scope_epoch,
-        expected_acl_version: input.expected_acl_version,
-        observation_ids: sourceObsIds,
-      },
+      checkpointGuard,
     )
     if (reserved.completed_memcell_ids !== null
       || reserved.seq_start !== window.seq_start
@@ -643,55 +609,49 @@ export async function reconcileExtractedWindowsSequentially(
       })
     }
 
+    /** Record every sequence of this window as unresolved and complete its checkpoint without memcells. */
+    const closeUnresolved = async (): Promise<void> => {
+      const windowUnresolved = Math.max(1, seqs.length)
+      cumulativeUnresolved += windowUnresolved
+      unresolvedTotalInFlush += windowUnresolved
+      unresolvedWindows.push({
+        seq_start: window.seq_start,
+        seq_end: window.seq_end,
+        unresolved_transition_count: windowUnresolved,
+      })
+      const receipt: RetainWindowSourceReceipt = {
+        schema_version: 'retain-window-sources.v2',
+        seq_start: window.seq_start,
+        seq_end: window.seq_end,
+        source_dispositions: seqs.map((sequence): RetainSourceDisposition => ({
+          sequence,
+          disposition: 'unresolved',
+          cause: 'invalid_model_result',
+        })),
+      }
+      summary = accumulateSourceSummary(summary, receipt)
+      sourceReceipts.push(receipt)
+      const savedFailure = await deps.storage.saveRetainCheckpoint(
+        {
+          ...checkpointInterval,
+          reservation_owner: reservationOwner,
+          completed_memcell_ids: [],
+          completed_source_receipt: receipt,
+          completed_source_summary: summary,
+          unresolved_transition_count: cumulativeUnresolved,
+          window_unresolved_transition_count: windowUnresolved,
+        },
+        checkpointGuard,
+      )
+      summary = savedFailure.completed_source_summary
+    }
+
     let reservationClosed = false
     try {
 
       if (outcome.status === 'failed') {
         // Single-window failure isolation: mark only this window's sequences unresolved and advance cursor.
-        const windowUnresolved = Math.max(1, seqs.length)
-        cumulativeUnresolved += windowUnresolved
-        unresolvedTotalInFlush += windowUnresolved
-        unresolvedWindows.push({
-          seq_start: window.seq_start,
-          seq_end: window.seq_end,
-          unresolved_transition_count: windowUnresolved,
-        })
-        const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
-          sequence,
-          disposition: 'unresolved',
-          cause: 'invalid_model_result',
-        }))
-        const receipt: RetainWindowSourceReceipt = {
-          schema_version: 'retain-window-sources.v2',
-          seq_start: window.seq_start,
-          seq_end: window.seq_end,
-          source_dispositions: dispositions,
-        }
-        summary = accumulateSourceSummary(summary, receipt)
-        sourceReceipts.push(receipt)
-        const savedFailure = await deps.storage.saveRetainCheckpoint(
-          {
-            tenant_id: input.tenant_id,
-            namespace: input.namespace,
-            session_id: input.session_id,
-            seq_start: window.seq_start,
-            seq_end: window.seq_end,
-            passage_target_tokens: deps.config.retain.passage_target_tokens,
-            passage_max_tokens: deps.config.retain.passage_max_tokens,
-            reservation_owner: reservationOwner,
-            completed_memcell_ids: [],
-            completed_source_receipt: receipt,
-            completed_source_summary: summary,
-            unresolved_transition_count: cumulativeUnresolved,
-            window_unresolved_transition_count: windowUnresolved,
-          },
-          {
-            expected_scope_epoch: input.expected_scope_epoch,
-            expected_acl_version: input.expected_acl_version,
-            observation_ids: sourceObsIds,
-          },
-        )
-        summary = savedFailure.completed_source_summary ?? summary
+        await closeUnresolved()
         reservationClosed = true
         continue
       }
@@ -738,12 +698,9 @@ export async function reconcileExtractedWindowsSequentially(
           if (error instanceof MemoryPipelineError && error.code === 'SOURCE_REVOKED') {
             throw error
           }
-          if (isLlmNotConfiguredError(error)) {
-            derivationFailure = {
-              code: 'LLM_NOT_CONFIGURED',
-              seq_start: window.seq_start,
-              seq_end: window.seq_end,
-            }
+          const code = pendingDerivationCode(error)
+          if (code !== undefined) {
+            derivationFailure = { code, seq_start: window.seq_start, seq_end: window.seq_end }
             break
           }
           modelReconcileFailed = true
@@ -752,57 +709,17 @@ export async function reconcileExtractedWindowsSequentially(
 
       if (modelReconcileFailed) {
         // Single-window model reconciliation isolation: keep prior committed windows intact and continue.
-        const windowUnresolved = Math.max(1, seqs.length)
-        cumulativeUnresolved += windowUnresolved
-        unresolvedTotalInFlush += windowUnresolved
-        unresolvedWindows.push({
-          seq_start: window.seq_start,
-          seq_end: window.seq_end,
-          unresolved_transition_count: windowUnresolved,
-        })
-        const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
-          sequence,
-          disposition: 'unresolved',
-          cause: 'invalid_model_result',
-        }))
-        const receipt: RetainWindowSourceReceipt = {
-          schema_version: 'retain-window-sources.v2',
-          seq_start: window.seq_start,
-          seq_end: window.seq_end,
-          source_dispositions: dispositions,
-        }
-        summary = accumulateSourceSummary(summary, receipt)
-        sourceReceipts.push(receipt)
-        const savedFailure = await deps.storage.saveRetainCheckpoint(
-          {
-            tenant_id: input.tenant_id,
-            namespace: input.namespace,
-            session_id: input.session_id,
-            seq_start: window.seq_start,
-            seq_end: window.seq_end,
-            passage_target_tokens: deps.config.retain.passage_target_tokens,
-            passage_max_tokens: deps.config.retain.passage_max_tokens,
-            reservation_owner: reservationOwner,
-            completed_memcell_ids: [],
-            completed_source_receipt: receipt,
-            completed_source_summary: summary,
-            unresolved_transition_count: cumulativeUnresolved,
-            window_unresolved_transition_count: windowUnresolved,
-          },
-          {
-            expected_scope_epoch: input.expected_scope_epoch,
-            expected_acl_version: input.expected_acl_version,
-            observation_ids: sourceObsIds,
-          },
-        )
-        summary = savedFailure.completed_source_summary ?? summary
+        await closeUnresolved()
         reservationClosed = true
         continue
       }
 
-      const actions: V9ReconcileCommitAction[] = []
+      let actions: V9ReconcileCommitAction[] = []
       const groundedSeqs = new Set<number>()
-      const committedInWindowIds = new Set<string>()
+      const committedInWindow = new Set<string>()
+      const addedSources = new Map<string, readonly SourceRef[]>()
+      const replacedInWindow = new Map<string, { readonly fact_id: string; readonly message: ObservationRecord }>()
+      const messages = new Map(window.observations.map(observation => [observation.observation_id, observation]))
 
       for (const ep of outcome.episodes) {
         for (const s of ep.cited_sequences) groundedSeqs.add(s)
@@ -810,124 +727,107 @@ export async function reconcileExtractedWindowsSequentially(
 
       for (const entry of candidateEntries) {
         const a = entry.assertion
+        for (const s of a.cited_sequences) groundedSeqs.add(s)
         const offeredIds = new Set<string>([
           ...entry.existing_candidates.map(c => c.fact_id),
-          ...committedInWindowIds,
+          ...committedInWindow,
         ])
         const decision = decisionMap.get(entry.assertion_index)
-        if (decision === undefined) {
-          actions.push({
-            kind: 'ADD',
-            fact_id: a.fact_id,
-            statement: a.statement,
-            valid_from: a.valid_from,
-            valid_to: a.valid_to,
-            relations: a.relations,
-            source_refs: a.source_refs,
-            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-          })
-          committedInWindowIds.add(a.fact_id)
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-          continue
+        // A value this window replaced and the person then states again is a new claim against its replacement.
+        const ownMessages = a.source_refs.flatMap((ref) => {
+          const message = messages.get(ref.observation_id)
+          return message !== undefined && isOwnWords(message, ref) ? [message] : []
+        })
+        const currentIdOf = (id: string): string => {
+          const replacement = replacedInWindow.get(id)
+          return replacement !== undefined && ownMessages.some(message => isLater(message, replacement.message, window.observations))
+            ? currentIdOf(replacement.fact_id) : id
         }
-
-        const validTargets = decision.target_fact_ids.filter(id => id !== a.fact_id && offeredIds.has(id))
-        if (decision.op === 'ADD') {
-          actions.push({
-            kind: 'ADD',
-            fact_id: a.fact_id,
-            statement: a.statement,
-            valid_from: decision.effective_at ?? a.valid_from,
-            valid_to: a.valid_to,
-            relations: a.relations,
-            source_refs: a.source_refs,
-            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-          })
-          committedInWindowIds.add(a.fact_id)
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-        } else if (decision.op === 'UPDATE') {
-          if (validTargets.length === 0) {
-            actions.push({
-              kind: 'ADD',
-              fact_id: a.fact_id,
-              statement: a.statement,
-              valid_from: decision.effective_at ?? a.valid_from,
-              valid_to: a.valid_to,
-              relations: a.relations,
-              source_refs: a.source_refs,
-              ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-            })
-            committedInWindowIds.add(a.fact_id)
-            for (const s of a.cited_sequences) groundedSeqs.add(s)
-            continue
-          }
-          actions.push({
-            kind: 'UPDATE',
-            fact_id: a.fact_id,
-            target_fact_ids: validTargets,
-            statement: a.statement,
-            valid_from: decision.effective_at ?? a.valid_from,
-            valid_to: a.valid_to,
-            relations: a.relations,
-            source_refs: a.source_refs,
-            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-          })
-          committedInWindowIds.add(a.fact_id)
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-        } else if (decision.op === 'EXTEND') {
+        const matched = entry.existing_candidates.find(c => conflictPart(c.statement) === conflictPart(a.statement))?.fact_id
+        const offered = decision?.target_fact_ids.filter(id => id !== a.fact_id && offeredIds.has(id)) ?? []
+        const restates = decision?.op === 'INVALIDATE' ? [] : [
+          ...matched === undefined ? [] : [matched],
+          ...decision?.op === 'UPDATE' ? offered : decision?.op === 'NOOP' ? offered.slice(0, 1) : [],
+        ]
+        const statedAgain = restates.some(id => currentIdOf(id) !== id)
+        const op = statedAgain ? 'UPDATE' : decision?.op
+        const validTargets = statedAgain ? [...new Set(restates.map(currentIdOf))]
+          : op === 'INVALIDATE' ? offered.filter(id => !replacedInWindow.has(id)) : offered
+        const fact = {
+          statement: a.statement,
+          valid_from: decision?.effective_at ?? a.valid_from,
+          valid_to: a.valid_to,
+          relations: a.relations,
+          source_refs: a.source_refs,
+          ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+        }
+        const commit = (action: V9ReconcileCommitAction): void => {
+          actions.push(action)
+          committedInWindow.add(a.fact_id)
+          addedSources.set(a.fact_id, a.source_refs)
+        }
+        const repeat = (factId: string): void => {
+          actions.push({ kind: 'NOOP', target_fact_id: factId, source_refs: a.source_refs })
+          addedSources.set(factId, [...addedSources.get(factId) ?? [], ...a.source_refs])
+        }
+        // A claim arriving again adds its source to the record that holds it, so no conflict is raised twice.
+        const current = statedAgain ? undefined : matched
+        const decided = statedAgain || current !== undefined || entry.existing_candidates.length === 0 ? undefined
+          : await findDecidedClaim(deps.storage, input.tenant_id, input.namespace, a.statement)
+        // A person who says it again after the earlier value ended means it anew.
+        const endedAt = decided?.valid_to ?? null
+        const restated = endedAt !== null && ownMessages.some(message => statedAt(message) > Date.parse(endedAt))
+        const known = current ?? (restated ? undefined : decided?.fact_id)
+        const passage = a.change_ref
+        const message = passage && messages.get(passage.observation_id)
+        const change = passage === undefined || message === undefined || op === undefined || op === 'INVALIDATE'
+          || known !== current || fact.valid_to !== null ? undefined
+          : { message, replaced: await findReplacedFacts(deps.storage, {
+            tenant_id: input.tenant_id,
+            namespace: input.namespace,
+            message,
+            passage,
+            effective_at: fact.valid_from,
+            changed_fact_ids: op === 'UPDATE' ? validTargets : [],
+            equal_fact_ids: [...current === undefined ? [] : [current], ...op === 'NOOP' ? validTargets : []],
+            added: addedSources,
+            window: window.observations,
+            local_owner: deps.localOwnerSpeaker?.(input.namespace),
+            now: new Date(nowIso),
+          }) }
+        // UPDATE and EXTEND without an offered target add the assertion as a new fact.
+        if (change?.replaced !== undefined) {
+          const { message, replaced } = change
+          for (const id of replaced) replacedInWindow.set(id, { fact_id: a.fact_id, message })
+          // The replacement ends these facts, so a separate statement that they ended adds nothing.
+          actions = actions.map(action => action.kind !== 'INVALIDATE' ? action
+            : { ...action, target_fact_ids: action.target_fact_ids.filter(id => !replaced.includes(id)) })
+          commit({ kind: 'UPDATE', fact_id: a.fact_id, target_fact_ids: replaced, replaces_targets: true, ...fact })
+        } else if (known !== undefined && op !== 'INVALIDATE') {
+          repeat(known)
+        } else if (op === undefined || op === 'ADD') {
+          commit({ kind: 'ADD', fact_id: a.fact_id, ...fact })
+        } else if (op === 'UPDATE') {
+          commit(validTargets.length === 0
+            ? { kind: 'ADD', fact_id: a.fact_id, ...fact }
+            : { kind: 'UPDATE', fact_id: a.fact_id, target_fact_ids: validTargets, ...fact })
+        } else if (op === 'EXTEND') {
           const targetId = validTargets[0]
-          if (targetId === undefined) {
+          commit(targetId === undefined
+            ? { kind: 'ADD', fact_id: a.fact_id, ...fact }
+            : { kind: 'EXTEND', fact_id: a.fact_id, target_fact_id: targetId, ...fact })
+        } else if (op === 'INVALIDATE') {
+          if (validTargets.length > 0) {
             actions.push({
-              kind: 'ADD',
-              fact_id: a.fact_id,
-              statement: a.statement,
-              valid_from: decision.effective_at ?? a.valid_from,
-              valid_to: a.valid_to,
-              relations: a.relations,
-              source_refs: a.source_refs,
-              ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+              kind: 'INVALIDATE',
+              target_fact_ids: validTargets,
+              effective_at: decision?.effective_at ?? a.valid_from,
+              closure_source_refs: a.source_refs,
             })
-            committedInWindowIds.add(a.fact_id)
-            for (const s of a.cited_sequences) groundedSeqs.add(s)
-            continue
           }
-          actions.push({
-            kind: 'EXTEND',
-            fact_id: a.fact_id,
-            target_fact_id: targetId,
-            statement: a.statement,
-            valid_from: decision.effective_at ?? a.valid_from,
-            valid_to: a.valid_to,
-            relations: a.relations,
-            source_refs: a.source_refs,
-            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-          })
-          committedInWindowIds.add(a.fact_id)
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-        } else if (decision.op === 'INVALIDATE') {
-          if (validTargets.length === 0) {
-            for (const s of a.cited_sequences) groundedSeqs.add(s)
-            continue
-          }
-          actions.push({
-            kind: 'INVALIDATE',
-            target_fact_ids: validTargets,
-            effective_at: decision.effective_at ?? a.valid_from,
-            closure_source_refs: a.source_refs,
-          })
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
         } else {
           const targetId = validTargets[0]
-          if (targetId === undefined) {
-            for (const s of a.cited_sequences) groundedSeqs.add(s)
-            continue
-          }
-          actions.push({
-            kind: 'NOOP',
-            target_fact_id: targetId,
-            source_refs: a.source_refs,
-          })
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
+          if (targetId !== undefined) repeat(targetId)
         }
       }
 
@@ -999,22 +899,12 @@ export async function reconcileExtractedWindowsSequentially(
       if (!reservationClosed) {
         await deps.storage.saveRetainCheckpoint(
           {
-            tenant_id: input.tenant_id,
-            namespace: input.namespace,
-            session_id: input.session_id,
-            seq_start: window.seq_start,
-            seq_end: window.seq_end,
-            passage_target_tokens: deps.config.retain.passage_target_tokens,
-            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            ...checkpointInterval,
             reservation_owner: reservationOwner,
             reservation_expires_at: new Date(0).toISOString(),
             completed_memcell_ids: null,
           },
-          {
-            expected_scope_epoch: input.expected_scope_epoch,
-            expected_acl_version: input.expected_acl_version,
-            observation_ids: sourceObsIds,
-          },
+          checkpointGuard,
         ).catch(() => {
           // Best-effort release must not mask an exit error or disturb a successor owner.
         })

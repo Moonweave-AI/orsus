@@ -169,7 +169,9 @@ export function todayScroll(node: HTMLElement | null, today: number, rangeStart:
 }
 
 /**
- * Build a cubic curve from the end of the blocker bar to the start of the blocked bar.
+ * Build a clean curve from middle-right of the blocker bar to middle-left of the blocked bar.
+ * Forward links bend in the horizontal gap between bars; backward links route through the inter-row lane
+ * so lines never cut diagonally through task bars.
  * @param x1 - blocker end x.
  * @param y1 - blocker center y.
  * @param x2 - blocked start x.
@@ -177,8 +179,20 @@ export function todayScroll(node: HTMLElement | null, today: number, rangeStart:
  * @returns an SVG path.
  */
 export function linkCurve(x1: number, y1: number, x2: number, y2: number): string {
-  const bend = Math.max(12, (x2 - x1) / 2)
-  return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
+  if (x2 >= x1) {
+    const bend = Math.max(12, (x2 - x1) / 2)
+    return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
+  }
+  const dir = y2 >= y1 ? 1 : -1
+  const laneY = y1 + dir * (GANTT_ROW_HEIGHT / 2)
+  const outX = x1 + 12
+  const inX = x2 - 12
+  return [
+    `M ${x1} ${y1}`,
+    `C ${outX} ${y1}, ${outX} ${laneY}, ${x1} ${laneY}`,
+    `L ${x2} ${laneY}`,
+    `C ${inX} ${laneY}, ${inX} ${y2}, ${x2} ${y2}`,
+  ].join(' ')
 }
 
 const spanIndexes = new WeakMap<readonly GanttSpan[], ReadonlyMap<string, GanttSpan>>()

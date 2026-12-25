@@ -8,6 +8,7 @@ import {
   assistantStreamFirstTokenTime,
   assistantStreamHasVisibleContent,
   assistantStreamHasVisibleText,
+  assistantStreamReasoningDurations,
   chunkHasVisibleText,
   expandAssistantStream,
   isTokenDelta,
@@ -483,5 +484,37 @@ describe('compact stream readers', () => {
     expect(assembleAssistantStream([], reused)).toBe(reused)
     expect(reused.blocks()).toStrictEqual([])
     expect(() => assembleAssistantStream([{ type: 'future' }] as never)).toThrow(/unreachable variant in assembleAssistantStream/)
+  })
+})
+
+describe('assistantStreamReasoningDurations', () => {
+  const blockStart = (index: number, time: number): AssistantStreamRecord => (
+    { type: 'chunk', time, chunk: { type: 'block-start', index, blockType: 'reasoning' } }
+  )
+  const reasoning = (index: number, time0: number, dt: number[]): AssistantStreamRecord => (
+    { type: 'reasoning-chunks', time0, index, dt, texts: Array.from({ length: dt.length + 1 }, () => 'r') }
+  )
+
+  it('times each block from its block-start to its last fragment, across split runs', () => {
+    expect(assistantStreamReasoningDurations([
+      blockStart(0, 100), reasoning(0, 150, [25, 25]),
+      { type: 'chunk', time: 250, chunk: { type: 'block-end', index: 0, block: { type: 'text', text: 'r' } } },
+      { type: 'text-chunks', time0: 300, index: 1, dt: [], texts: ['t'] },
+      reasoning(0, 400, [50]),
+    ])).toEqual(new Map([[0, 350]]))
+  })
+
+  it('times a block without a block-start from its first fragment', () => {
+    expect(assistantStreamReasoningDurations([reasoning(0, 500, [20]), reasoning(0, 600, [])])).toEqual(new Map([[0, 100]]))
+  })
+
+  it('keys each time by its block index and omits a block that streamed nothing', () => {
+    expect(assistantStreamReasoningDurations([reasoning(2, 10, [5]), blockStart(1, 12), reasoning(0, 20, [1])]))
+      .toEqual(new Map([[2, 5], [0, 1]]))
+  })
+
+  it('returns nothing for a stream without reasoning fragments', () => {
+    expect(assistantStreamReasoningDurations([]).size).toBe(0)
+    expect(assistantStreamReasoningDurations([blockStart(0, 1)]).size).toBe(0)
   })
 })

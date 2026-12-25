@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-subprocess-remote-helper` implements `ctx.subprocess` using a named remote-helper connection. Executable lookup, ordinary processes, fd 7 control traffic and terminal sessions run beside the paired remote filesystem. Remote native process owners govern termination and quiescence; consumers continue to own command semantics, output limits and execution deadlines.
+`orsus-subprocess-remote-helper` implements `ctx.subprocess` using a named remote-helper connection. Executable lookup, ordinary processes, fd 7 control traffic and terminal sessions run beside the paired remote filesystem. Remote native process owners govern termination and quiescence; consumers continue to own command semantics, output limits and execution deadlines.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this provider with a named connection from [`dsh-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`dsh-ssh`](../ssh/README.md)) and its filesystem provider. Set `connection` (defaults to `'ssh'`) to select the connection name. `resolveExecutable()` checks the remote executable namespace; fully specified spawn requests supply the remote cwd, environment, stream dispositions and cleanup grace.
+Mount this provider with a named connection from [`orsus-remote-helper`](../remote-helper/README.md) (or a Cordis connection service such as [`orsus-ssh`](../ssh/README.md)) and its filesystem provider. Set `connection` (defaults to `'ssh'`) to select the connection name. `resolveExecutable()` checks the remote executable namespace; fully specified spawn requests supply the remote cwd, environment, stream dispositions and cleanup grace.
 
 Ordinary spawn returns a handle while remote allocation proceeds. Piped stdin and the optional duplex control endpoint accept writes during allocation. Terminal allocation, writes, foreground inspection, signals and termination retain their asynchronous interfaces.
 

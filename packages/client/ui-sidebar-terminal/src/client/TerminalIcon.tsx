@@ -1,13 +1,12 @@
-/** Terminal glyph for sidebar tab titles. */
+/** Terminal glyph for sidebar tab titles and the switcher under a terminal. */
 import type { ReactNode } from 'react'
+import { conceptIcons } from '@moonweaveai/orsus-client-ui-primitives'
 
 /**
- * Render the tab title's terminal prompt in the surrounding text color.
- * @returns a decorative sixteen-pixel line glyph.
+ * Render the terminal icon in the surrounding text color.
+ * @param props - drawn size in pixels.
+ * @returns a decorative line glyph.
  */
-export function TerminalIcon(): ReactNode {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="M3 4L7 8L3 12" stroke="currentColor" />
-    <path d="M9 12H13" stroke="currentColor" />
-  </svg>
+export function TerminalIcon({ size = 16 }: { readonly size?: number }): ReactNode {
+  return <conceptIcons.terminal size={size} />
 }

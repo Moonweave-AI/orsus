@@ -8,7 +8,7 @@ import { EngineClient, volumeNameOf } from '@moonweaveai/orsus-experimental-envi
 import { MAIN_TOPIC_KEY, ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import { launchWebScaffold, seedSession, selectedSessionFixture, watchConsole } from './scaffold.ts'
-import { newEnglishPage } from './support.ts'
+import { newEnglishPage, sidebarRows } from './support.ts'
 
 it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident workstation tabs, keeps the main page, and recovers the sidebar after resizing', async () => {
   const profile = new URL('../../../packages/experimental/org-system-profile/', import.meta.url)
@@ -59,12 +59,32 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       page.setDefaultTimeout(15_000)
       const console = watchConsole(page)
       await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
-      await page.getByRole('button', { name: 'Close guided tour', exact: true }).click()
-      await page.getByRole('button', { name: 'Search work sessions', exact: true }).click()
-      await page.getByPlaceholder('Search work session names', { exact: false }).fill('DeviceSidebarMain')
-      await page.getByRole('treeitem').filter({ hasText: 'DeviceSidebarMain' }).first().click()
+      await page.getByRole('button', { name: 'Find sessions', exact: true }).click()
+      await page.getByPlaceholder('Session, workspace or agent', { exact: false }).fill('DeviceSidebarMain')
+      await sidebarRows(page).filter({ hasText: 'DeviceSidebarMain' }).first().click()
       const mainHeader = page.locator('[data-conversation-header-leading]').locator('..')
-      await mainHeader.locator('[data-environment-target-pill]').waitFor()
+      const composerFooter = page.locator('[data-composer-footer]').filter({
+        has: page.locator('[data-environment-target-pill]'),
+      })
+      const device = composerFooter.locator('[data-environment-target-pill]')
+      await page.setViewportSize({ width: 800, height: 700 })
+      await device.waitFor()
+      expect(await mainHeader.locator('[data-environment-target-pill]').count()).toBe(0)
+      await composerFooter.getByRole('button', { name: /^Access mode, current:/ }).waitFor()
+      await composerFooter.getByRole('button', { name: 'Branches' }).waitFor()
+      await composerFooter.locator('[data-session-workspace]').waitFor()
+      await device.focus()
+      await device.press('ArrowDown')
+      const menu = page.getByRole('menu', { name: 'Work device', exact: true })
+      await menu.waitFor()
+      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Local', 'Agent computer', 'SSH'])
+      const menuBounds = await menu.boundingBox()
+      expect(menuBounds?.x).toBeGreaterThanOrEqual(0)
+      expect((menuBounds?.x ?? 0) + (menuBounds?.width ?? 0)).toBeLessThanOrEqual(800)
+      await page.keyboard.press('Escape')
+      await menu.waitFor({ state: 'hidden' })
+      expect(await device.evaluate(element => element === element.ownerDocument.activeElement)).toBe(true)
+      await page.setViewportSize({ width: 1440, height: 900 })
       const mainTitle = await mainHeader.innerText()
       const launch = async (surface: 'browser' | 'terminal' | 'files', delay = false, targetResident = residentId) => {
         await page.locator('[data-proactive-activity-trigger]').click()
@@ -94,7 +114,7 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       expect(environment?.id).not.toBe(secondaryEnvironment.id)
       // Reload retains the real Resident Session and exercises its existing-thread opener.
       await page.reload({ waitUntil: 'load' })
-      await mainHeader.locator('[data-environment-target-pill]').waitFor()
+      await device.waitFor()
       await launch('browser')
       await expect.poll(() => panel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
       expect(host.ctx.residents.threads(residentId).map(thread => thread.sessionId)).toEqual([residentSessionId])
@@ -143,7 +163,7 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       expect(box).not.toBeNull()
       expect(box!.width).toBeGreaterThan(200)
       await page.setViewportSize({ width: 390, height: 844 })
-      await expect.poll(() => panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
+      await expect.poll(() => panel.getAttribute('data-sidebar-right-panel')).toBe('bottom')
       expect(await page.locator('[data-sidebar-right-toggle]').isEnabled()).toBe(true)
       const shots = process.env.ORSUS_SHOWCASE_SHOTS
       if (shots !== undefined) {
@@ -157,8 +177,8 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       await expect.poll(() => files.locator('[data-workbench-file-editor]').inputValue()).toBe('DEVICE_SIDEBAR_FILE_CONTENT\n')
       expect(await mainHeader.innerText()).toBe(mainTitle)
       const other = await host.ctx.spaceController.createSpace({ title: 'Other device Space' })
-      await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
-      await page.getByRole('menuitem', { name: other.space.title, exact: true }).click()
+      await page.getByRole('button', { name: /^Switch space · / }).click()
+      await page.getByRole('menuitemradio', { name: other.space.title, exact: true }).click()
       await expect.poll(() => panel.isVisible()).toBe(false)
       expect(console.pageErrors).toEqual([])
     } catch (error) {

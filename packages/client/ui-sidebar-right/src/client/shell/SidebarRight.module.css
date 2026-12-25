@@ -1,24 +1,14 @@
 /*
- * The Sidebar's own chrome only: the panel box, its two strip-end controls, and
- * the placeholder tab bodies. Everything inside the split tree is styled by the
- * docking kit; the expand button in the conversation header has its own sheet.
- * Tokens only.
+ * The Sidebar's own chrome only: the panel box, its strip-end control, and the
+ * placeholder tab bodies. Everything inside the split tree is styled by the
+ * docking kit.
  */
 
 /*
- * One content tree uses the frame's width normally and fills the viewport in
- * fullscreen. The frame retains a shown wide panel's track in both modes.
- *
- * Hidden, docked Grid items translate off the frame's right edge rather than
- * unmounted, so showing and hiding are one slide in both presentations. The
- * transform rides the same variables as the frame's track transition (ui-theme
- * base.css); while squeezing, the panel's left edge and the conversation's right
- * edge therefore travel together. Visibility flips after the slide so the box
- * is out of reach once off-edge, and flips back before the slide starts.
- *
- * The normal panel is below frame overlays (20); fullscreen (40) covers the
- * frame and remains below independently floating panels (60). The common
- * content root owns no stacking context or transform.
+ * One content tree fills the frame's right column, or its row under the
+ * Conversation. It stays mounted at its width while the panel is closed: only
+ * the docked bodies hide, so fixed floating descendants stay visible. The
+ * content root therefore owns no stacking context, transform or opacity.
  */
 .session {
   display: contents;
@@ -34,114 +24,63 @@
   --dsw-alias-bg-base: var(--dsw-bg-surface);
   --dsw-alias-border-l4: var(--dsw-border-subtle);
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0 0 0 auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  /* Hidden docked items sit past the frame's right edge. Unclipped, they widen
-     the frame's scrollable overflow, and a caret reveal (PageUp in a text field
+  /* A closed panel hangs over the frame's edge. Unclipped, it widens the
+     frame's scrollable overflow, and a caret reveal (PageUp in a text field
      outside macOS) scrolls the `overflow: hidden` frame sideways. `clip` keeps
      that overflow here without making the panel a scroll container, and does
      not clip fixed floating children, whose containing block is the viewport. */
   overflow: clip;
+  border-radius: 0 var(--dsw-radius-12) var(--dsw-radius-12) 0;
   pointer-events: none;
 }
 
-/* Only docked Grid items slide. Their common ancestor remains untransformed
-   and without a stacking context, so fixed floating children escape. */
+/* The line that parts it from the Conversation. */
+.panel[data-sidebar-right-panel='push'] {
+  padding-inline-start: 1px;
+}
+
+.panel[data-sidebar-right-open][data-sidebar-right-panel='push']::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+  background: var(--dsw-border-subtle);
+}
+
 .panel :global([data-dockkit-host='dock']),
 .panel :global([data-dockkit-empty]),
 .panel :global([data-dockkit-divider]) {
-  transform: translateX(var(--dsw-sidebar-width));
   visibility: hidden;
-  transition:
-    transform var(--dsw-dur-move-slow) var(--dsw-ease-standard),
-    visibility 0s linear var(--dsw-dur-move-slow);
 }
 
 .panel[data-sidebar-right-open] :global([data-dockkit-host='dock']),
 .panel[data-sidebar-right-open] :global([data-dockkit-empty]),
 .panel[data-sidebar-right-open] :global([data-dockkit-divider]) {
-  transform: none;
   visibility: visible;
-  transition: transform var(--dsw-dur-move-slow) var(--dsw-ease-standard);
 }
 
-.panel[data-sidebar-right-panel='push'] {
-  top: 8px;
-  right: 8px;
-  bottom: 8px;
-  border-radius: var(--dsw-radius-12);
+.panel[data-sidebar-right-open]::before,
+.panel[data-sidebar-right-open] :global([data-dockkit-host='dock']),
+.panel[data-sidebar-right-open] :global([data-dockkit-empty]) {
+  animation: panel-in var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
-:global(html[data-platform='darwin']:not([data-fullscreen])) .panel[data-sidebar-right-panel='push'] {
-  top: 6px;
-}
-
-.panel[data-sidebar-right-open][data-sidebar-right-panel='push'] {
-  box-shadow: 0 0 0 1px var(--dsw-border-subtle);
-}
-
-:global([data-drawer]) .panel[data-sidebar-right-panel='push'] {
-  top: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.panel[data-sidebar-right-panel='fullscreen'] {
-  --dsw-dockkit-dock-layer: 40;
-}
-
-/* No whole-box subtraction here: Electron drag regions are window geometry,
-   not stacking, so a strip row inside this fullscreen content that marks itself
-   `data-window-drag` (ui-dockkit) still owns the drag over its own box, and
-   ui-web base.css subtracts interactive elements and portalled overlays. A
-   panel-wide no-drag would trade that drag affordance away. */
-
-/* Windows keeps caption controls above fullscreen file and terminal panels. */
-:global([data-windows-titlebar]) .panel[data-sidebar-right-panel='fullscreen'] {
-  max-width: calc(100vw - var(--dsw-windows-sidebar-width));
-}
-
-:global([data-windows-titlebar]) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-column='0'][data-dockkit-pane]) {
-  border-radius: var(--dsw-windows-content-radius) 0 0 0;
-  corner-shape: round;
-}
-
-/* macOS fullscreen: the panel reaches the window's top-left corner, where the
-   hiddenInset traffic lights (x 16..~68) float over the first pane's tab
-   strip. Widen that strip's start inset (dockkit publishes the variable);
-   the second Grid column sits clear of the lights and uses the ordinary inset. */
-:global([data-platform='darwin']) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-host='dock'][data-dockkit-column='0']) {
-  /* Lights end near x 68; 88 leaves the same 20px of air the conversation
-     header's leading controls keep after them (ui-sidebar HeaderLeadingControls). */
-  --dsw-dockkit-strip-inline-start: 88px;
-}
-
-:global([data-platform='darwin']) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-host='dock'][data-dockkit-column='1']) {
-  --dsw-dockkit-strip-inline-start: 10px;
-}
-
-/* Window fullscreen hides the traffic lights (html[data-fullscreen], desktop
-   preload); the first pane's strip keeps only the ordinary inset. */
-:global([data-platform='darwin'][data-fullscreen]) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-host='dock'][data-dockkit-column='0']) {
-  --dsw-dockkit-strip-inline-start: 10px;
+@keyframes panel-in {
+  from { opacity: var(--dsw-enter-opacity-from); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel :global([data-dockkit-host='dock']),
-  .panel :global([data-dockkit-empty]),
-  .panel :global([data-dockkit-divider]) {
-    transition: none;
+  .panel[data-sidebar-right-open]::before,
+  .panel[data-sidebar-right-open] :global([data-dockkit-host='dock']),
+  .panel[data-sidebar-right-open] :global([data-dockkit-empty]) {
+    animation: none;
   }
 }
 
-/* The geometry of a message's action row button (ui-chat MessageIconActions),
-   shared with the kit's split control beside it: a 28px circle around a 15px glyph. */
 .iconButton {
   display: inline-flex;
   flex: none;
@@ -151,38 +90,21 @@
   height: 28px;
   padding: 6px;
   color: var(--dsw-text-3);
-  line-height: 1;
   background: transparent;
   border: none;
-  border-radius: var(--dsw-radius-6);
+  border-radius: var(--dsw-radius-control);
   cursor: pointer;
 }
 
-.iconButton svg {
-  width: 15px;
-  height: 15px;
-}
-
 .iconButton:hover {
+  color: var(--dsw-text-1);
   background: var(--dsw-state-hover);
-}
-
-/* The expand button's glyph, so collapse and expand share one affordance. */
-.collapseGlyph {
-  transform: scaleX(-1);
 }
 
 .panelBody {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
-}
-
-.unavailable {
-  margin: 0;
-  padding: 12px;
-  color: var(--dsw-text-3);
-  font-size: var(--dsw-content-font-size-secondary, 13px);
 }
 
 /* Keep the title's icon and text in dockkit's flex row while retaining occurrence markers. */
@@ -199,86 +121,38 @@
   overflow: hidden;
 }
 
-/*
- * Pane tab strip in the shared Tabs look (ui-primitives Tabs): bare text on a
- * hairline, with a 2px underline under the selected tab. Dockkit still owns
- * focus, drag, and the close control; only color, fill, and the underline change.
- */
-.panel :global([data-dockkit-strip]) {
-  height: var(--dsw-control-h-md);
-  gap: var(--dsw-space-2);
-  padding-top: 6px;
-  padding-bottom: 6px;
-  box-sizing: content-box;
-  box-shadow: inset 0 calc(-1 * var(--dsw-border-width)) 0 var(--dsw-border-subtle);
-}
-
-.panel[data-sidebar-right-panel='push'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
-  padding-inline-end: max(118px, calc(var(--dsw-right-chrome-measured, 148px) + 20px));
-}
-
-.panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
-  padding-inline-end: max(126px, calc(var(--dsw-right-chrome-measured, 148px) + 24px));
-}
-
-:global([data-drawer]) .panel[data-sidebar-right-panel='push'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])),
-:global([data-drawer]) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
-  padding-inline-end: max(82px, calc(var(--dsw-right-chrome-measured, 148px) + 16px));
+/* The end of the top-right strip keeps clear of the window's own controls. */
+.panel :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
+  padding-inline-end: calc(var(--dsw-right-chrome-measured, 113px) + 21px);
 }
 
 :global(html[data-platform='darwin']:not([data-fullscreen])) .panel[data-sidebar-right-panel='push'] :global([data-dockkit-strip]) {
-  padding-top: 2px;
-  padding-bottom: 2px;
+  height: 36px;
 }
 
-:global([data-drawer]) .panel[data-sidebar-right-panel='push'] :global([data-dockkit-strip]) {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-:global(html[data-windows-titlebar]:not([data-fullscreen])) .panel[data-sidebar-right-panel='push'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])),
-:global(html[data-windows-titlebar]:not([data-fullscreen])) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
+/* Windows keeps those controls in the caption row above the panel. */
+:global(html[data-windows-titlebar]:not([data-fullscreen])) .panel :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
   padding-inline-end: 10px;
 }
 
-.panel :global([data-dockkit-tab]) {
-  height: var(--dsw-control-h-md);
-  color: var(--dsw-text-3);
-  font-size: var(--dsw-font-size-13);
-  font-weight: var(--dsw-font-weight-medium);
-  background: transparent;
+/* Under the Conversation the panel fills the frame's row, with a shorter strip that never drags the window. */
+.panel[data-sidebar-right-panel='bottom'] {
+  inset: 0;
   border-radius: 0;
-  transition: color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
-.panel :global([data-dockkit-tab])::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--dsw-text-1);
-  transform: scaleX(0);
-  transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out);
+/* A closed panel has no row; a viewport-wide box keeps its hidden bodies from collapsing to zero width. */
+.panel[data-sidebar-right-panel='bottom']:not([data-sidebar-right-open]) {
+  left: auto;
+  width: 100vw;
 }
 
-.panel :global([data-dockkit-tab]:hover),
-.panel :global([data-dockkit-tab][aria-selected='true']) {
-  color: var(--dsw-text-1);
-  background: transparent;
+/* No window or header control lies over this strip's end, so the tabs fill it. */
+.panel[data-sidebar-right-panel='bottom'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
+  padding-inline-end: 10px;
 }
 
-.panel :global([data-dockkit-tab][aria-selected='true'])::after {
-  transform: scaleX(1);
-}
-
-.panel :global([data-dockkit-tab][data-dockkit-tab-quiet])::after {
-  transform: scaleX(0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .panel :global([data-dockkit-tab]),
-  .panel :global([data-dockkit-tab])::after {
-    transition: none;
-  }
+.panel[data-sidebar-right-panel='bottom'] :global([data-dockkit-strip]) {
+  height: 44px;
+  -webkit-app-region: no-drag;
 }

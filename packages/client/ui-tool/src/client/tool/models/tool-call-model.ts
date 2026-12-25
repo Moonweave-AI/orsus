@@ -16,7 +16,7 @@ export type { ToolCallBlock } from '@moonweaveai/orsus-client-ui-chat/client'
 export type ToolRowVariant = 'search' | 'read' | 'bash' | 'write' | 'edit' | 'code' | 'others'
 
 /** Row lifecycle state used by summary styling and accessible status text. */
-export type ToolRowState = 'preparing' | 'running' | 'ok' | 'error' | 'stopped'
+export type ToolRowState = 'preparing' | 'running' | 'waiting' | 'ok' | 'error' | 'stopped'
 
 /** Recorded call times used for a row's live timer and settled duration. */
 export interface ToolTiming {
@@ -201,6 +201,92 @@ const TOOL_TITLE_KEYS: Record<string, ToolTitleKey> = {
   canti_content_edit: 'tool.title.editContent',
   data_tree_query: 'tool.title.queryDataTree',
   data_object_read: 'tool.title.readDataObject',
+  automation_create: 'tool.title.createAutomation',
+  automation_list: 'tool.title.listAutomations',
+  automation_update: 'tool.title.updateAutomation',
+  browser_click: 'tool.title.browserClick',
+  browser_navigate: 'tool.title.browserOpen',
+  browser_snapshot: 'tool.title.browserRead',
+  browser_type: 'tool.title.browserType',
+  campaign: 'tool.title.campaign',
+  capability_find: 'tool.title.findCapability',
+  capability_request: 'tool.title.requestCapability',
+  chat_list_channels: 'tool.title.listChannels',
+  chat_send: 'tool.title.sendChat',
+  connector_call: 'tool.title.callApp',
+  connector_create_event: 'tool.title.createEvent',
+  connector_draft: 'tool.title.draftEmail',
+  connector_find: 'tool.title.findApps',
+  connector_propose_event: 'tool.title.proposeEvent',
+  connector_read: 'tool.title.readApp',
+  connector_respond_event: 'tool.title.answerInvitation',
+  connector_search: 'tool.title.searchApp',
+  connector_send: 'tool.title.sendEmail',
+  cua: 'tool.title.useComputer',
+  cua_compile_skill: 'tool.title.compileSkill',
+  cua_replay_skill: 'tool.title.replaySkill',
+  dispatch_harness: 'tool.title.dispatchHarness',
+  dispatch_swarm_wave: 'tool.title.dispatchWave',
+  environment: 'tool.title.environment',
+  evidence_add: 'tool.title.addEvidence',
+  evidence_link: 'tool.title.linkEvidence',
+  evidence_query: 'tool.title.queryEvidence',
+  evidence_verify: 'tool.title.verifyEvidence',
+  exit_plan_mode: 'tool.title.exitPlan',
+  fan_out_harnesses: 'tool.title.fanOutHarnesses',
+  feed_list: 'tool.title.listFeeds',
+  feed_read: 'tool.title.readFeed',
+  feed_search: 'tool.title.searchFeed',
+  feed_sources: 'tool.title.feedSources',
+  feed_subscribe: 'tool.title.subscribeFeed',
+  handoff_teammate: 'tool.title.handOff',
+  harness_run_control: 'tool.title.controlHarness',
+  list_harnesses: 'tool.title.listHarnesses',
+  look: 'tool.title.look',
+  notify: 'tool.title.notify',
+  present: 'tool.title.present',
+  query_team_memory: 'tool.title.queryTeamMemory',
+  record_team_insight: 'tool.title.recordInsight',
+  render: 'tool.title.render',
+  review_comment: 'tool.title.commentReview',
+  review_list: 'tool.title.listReviews',
+  review_merge: 'tool.title.mergeReview',
+  review_read: 'tool.title.readReview',
+  review_submit: 'tool.title.submitReview',
+  scholar_lookup: 'tool.title.lookUpPaper',
+  scholar_search: 'tool.title.searchPapers',
+  skill: 'tool.title.loadSkill',
+  subagent_fork: 'tool.title.subagent',
+  working_directory: 'tool.title.workingDirectory',
+  workspace_batch: 'tool.title.batchWorkspace',
+  workspace_schema: 'tool.title.workspaceSchema',
+  image_generate: 'tool.title.generateImage',
+  image_edit: 'tool.title.editImage',
+  speech_synthesize: 'tool.title.speak',
+  zotero_read: 'tool.title.readZotero',
+  zotero_write: 'tool.title.writeZotero',
+  terminal_send: 'tool.title.sendTerminal',
+  create_worktree: 'tool.title.createWorktree',
+  list_mcp_resources: 'tool.title.listResources',
+  list_mcp_resource_templates: 'tool.title.listResourceTemplates',
+  read_mcp_resource: 'tool.title.readResource',
+  skill_script: 'tool.title.runSkillScript',
+  load_workspace_dependencies: 'tool.title.loadDependencies',
+  history_recall: 'tool.title.recallHistory',
+  plugin_market: 'tool.title.browsePlugins',
+  plugin_manager: 'tool.title.managePlugins',
+  space_list: 'tool.title.listSpaces',
+  space_read: 'tool.title.readSpace',
+  space_write: 'tool.title.writeSpace',
+  space_create: 'tool.title.createSpace',
+  space_execute: 'tool.title.runInSpace',
+  space_run_status: 'tool.title.spaceRunStatus',
+  space_collaborators: 'tool.title.listCollaborators',
+  space_collaborate: 'tool.title.collaborate',
+  space_delegate: 'tool.title.delegateInSpace',
+  str_replace_editor: 'tool.title.editFile',
+  parse_document: 'tool.title.parseDocument',
+  commerce_checkout: 'tool.title.checkout',
 }
 
 /**
@@ -242,6 +328,16 @@ export interface ToolRowModel {
   /** Structured Auto-review denial identity; null for every ordinary result. */
   autoReviewDenial: AutoReviewDenial | null
   state: ToolRowState
+}
+
+/**
+ * Read the Host's record that the sandbox blocked a file operation of the call.
+ * Command output cannot set result metadata.
+ * @param meta - persisted result metadata.
+ * @returns whether the sandbox blocked the call.
+ */
+export function recordsSandboxDenial(meta: unknown): boolean {
+  return meta !== null && typeof meta === 'object' && 'sandboxDenied' in meta && meta.sandboxDenied === true
 }
 
 function deriveAutoReviewDenial(block: ToolCallBlock): AutoReviewDenial | null {
@@ -428,9 +524,10 @@ export function toolRowModel(toolName: string, block: ToolCallBlock, cwd?: strin
     && (isAbsoluteWorkspacePath(argumentPath) || done && !block.isError && block.parentCallId === undefined)
   const filePath = argumentPath === undefined ? undefined
     : recordedPath ?? (canUseArgumentPath ? argumentPath : undefined)
-  const state: ToolRowState = !done ? block.phase === 'preparing' ? 'preparing' : 'running'
-    : block.error?.code === 'interrupted' ? 'stopped'
-      : block.isError ? 'error' : 'ok'
+  const state: ToolRowState = !done
+    ? block.phase === 'preparing' ? 'preparing' : block.awaitingApproval ? 'waiting' : 'running'
+    : block.heldForApproval ? 'waiting' : block.error?.code === 'interrupted' ? 'stopped'
+      : block.isError || recordsSandboxDenial(block.meta) ? 'error' : 'ok'
   // The argument view serves every stage; the raw text is the fallback when it carries nothing useful.
   const fromCallId = primary.summary === '' && argsRaw === ''
   const rawBase = primary.summary !== '' || argsRaw === null ? primary.summary

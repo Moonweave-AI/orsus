@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/cordis-tutorial/04-events.md
 /4-events:
-  en: c0d426252aeee143
-  zh: a9d91f2ef46e2d3b
+  en: 8a5897592a353265
+  zh: 91613963de54f548
 /4-events/declare-emit-listen:
   en: a5b9207a435caf1f
   zh: 3e06d12249fb712e
 /4-events/dispatch-modes:
-  en: 24799f579b04b2d4
-  zh: 97d4d82dc3a02c75
+  en: 31543ad71eb09719
+  zh: 6475b29f808df4cd
 /4-events/waterfall-transform-or-short-circuit:
-  en: da2e7187f3e9affa
-  zh: 3fbe010c8894b25d
+  en: e8c1cd207c5566b6
+  zh: cf85e0a3c89d8b0e

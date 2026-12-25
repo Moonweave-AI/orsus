@@ -262,7 +262,9 @@ export const REMOTE_NODE_HELPER_SOURCE = [
   '    if (method === "hello") {',
   '      if (initialized) throw fail("SSH helper handshake already completed")',
   '      if (params.protocol !== PROTOCOL) throw fail("Unsupported protocol version")',
-  '      const hash = createHash("sha256").update(readFileSync(entryPath)).digest("hex")',
+  '      const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex")',
+  '      const hash = digest(entryPath)',
+  '      const bootstrapHash = params.bootstrapPath === undefined ? undefined : digest(params.bootstrapPath)',
   '      workspace = (await resolvePath(params.workspace)).targetKey',
   '      socketRoot = await mkdtemp("/tmp/orsus-ssh-")',
   '      initialized = true',
@@ -270,6 +272,7 @@ export const REMOTE_NODE_HELPER_SOURCE = [
   '      return {',
   '        protocol: PROTOCOL, hash, kind: "node-script", platform: process.platform,',
   '        nodeVersion: process.version, executable: process.execPath, root: socketRoot, workspace,',
+  '        ...(bootstrapHash === undefined ? {} : { bootstrapHash }),',
   '      }',
   '    }',
   '    if (!initialized || closed) throw fail("SSH helper is not accepting operations")',
@@ -486,8 +489,17 @@ export const REMOTE_NODE_HELPER_SOURCE = [
   '        })',
   '        return { pid: child.pid || 1 }',
   '      }',
-  '      const child = spawn(rec.params.argv[0], rec.params.argv.slice(1), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"] })',
+  '      if (sockets.control) childEnv.ORSUS_SUBPROCESS_CONTROL = "pipe"',
+  '      const stdio = ["pipe", "pipe", "pipe", ...(sockets.control ? ["ignore", "ignore", "ignore", "ignore", "pipe"] : [])]',
+  '      const child = spawn(rec.params.argv[0], rec.params.argv.slice(1), { cwd, env: childEnv, stdio })',
+  '      await new Promise((started, failed) => { child.once("spawn", started); child.once("error", failed) })',
   '      rec.child = child',
+  '      if (sockets.control) {',
+  '        const control = child.stdio[7]',
+  '        sockets.control.on("error", () => { control.destroy() })',
+  '        control.on("error", () => { sockets.control.destroy() })',
+  '        sockets.control.pipe(control).pipe(sockets.control)',
+  '      }',
   '      const forwarders = {}',
   '      for (const name of ["stdout", "stderr"]) {',
   '        const mode = rec.params.stdio && rec.params.stdio[name]',
@@ -610,6 +622,11 @@ export interface SshBootstrapTarget extends SshHostProbeTarget {
   readonly remoteWorkdir?: string | undefined
   /** Expected SHA-256 of a pre-installed `helperPath` when using an installed binary/script. */
   readonly helperHash?: string | undefined
+  /**
+   * Self-contained ESM source of the PTC worker bootstrap. A Node helper receives it beside the uploaded helper and
+   * verifies its digest during the handshake. Without it a Node helper offers no `ptcLaunch`.
+   */
+  readonly ptcBootstrap?: string | undefined
   /** Pre-computed probe result to avoid a redundant round-trip when the caller already probed. */
   readonly probe?: SshHostProbeResult | undefined
 }
@@ -730,6 +747,15 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
     } finally {
       await askpass?.close().catch(() => {})
     }
+  }
+
+  /** Apply the write policy to a target, then quote it and its parent directory for the remote shell. */
+  private writablePath(
+    targetKey: string,
+    policy: { mode: string; workspaceRoot: string },
+  ): { readonly q: string; readonly dir: string } {
+    this.enforcePolicy(targetKey, policy)
+    return { q: quotePosixShellArg(targetKey), dir: quotePosixShellArg(posix.dirname(targetKey)) }
   }
 
   private enforcePolicy(targetKey: string, policy: { mode: string; workspaceRoot: string }): void {
@@ -854,9 +880,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
         content: z.string(),
         policy: z.object({ mode: z.string(), workspaceRoot: z.string() }),
       }).parse(raw)
-      this.enforcePolicy(input.target.targetKey, input.policy)
-      const q = quotePosixShellArg(input.target.targetKey)
-      const dir = quotePosixShellArg(posix.dirname(input.target.targetKey))
+      const { q, dir } = this.writablePath(input.target.targetKey, input.policy)
       await this.runRemote(`mkdir -p -- ${dir} && cat > ${q}`, signal, input.content)
       return { operation: 'update', version: `posix:${Buffer.byteLength(input.content)}`, before: null, after: input.content }
     }
@@ -866,9 +890,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
         data: z.base64(),
         policy: z.object({ mode: z.string(), workspaceRoot: z.string() }),
       }).parse(raw)
-      this.enforcePolicy(input.target.targetKey, input.policy)
-      const q = quotePosixShellArg(input.target.targetKey)
-      const dir = quotePosixShellArg(posix.dirname(input.target.targetKey))
+      const { q, dir } = this.writablePath(input.target.targetKey, input.policy)
       await this.runRemote(`mkdir -p -- ${dir} && base64 -d > ${q}`, signal, input.data)
       const bytes = Buffer.from(input.data, 'base64').length
       return { operation: 'update', version: `posix:${bytes}`, bytes }
@@ -973,9 +995,31 @@ export async function bootstrapRemoteHelper(
     ? target.remoteWorkdir
     : (await runCommand('pwd')).trim() || '/tmp'
 
+  const upload = async (name: string, source: string, hash: string): Promise<string> => {
+    const installScript = [
+      'dir="${HOME:-/tmp}/.cache/orsus"',
+      'mkdir -p "$dir" && chmod 700 "$dir"',
+      `target="$dir/${name}-${hash.slice(0, 16)}.mjs"`,
+      'tmp="$target.$$.tmp"',
+      'cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$target"',
+      'printf "%s\\n" "$target"',
+    ].join(' && ')
+    // A login script may print before the last line, which is the path.
+    const uploadedPath = (await runCommand(installScript, source)).trim().replace(/^[\s\S]*\n/u, '')
+    if (!uploadedPath.startsWith('/')) {
+      throw new Error('SSH helper bootstrap did not return an absolute remote script path')
+    }
+    return uploadedPath
+  }
+  const nodeLaunch = async (node: string): Promise<Extract<HelperLaunch, { kind: 'node-script' }>> => {
+    if (target.ptcBootstrap === undefined) return { kind: 'node-script', node }
+    const bootstrapHash = createHash('sha256').update(target.ptcBootstrap, 'utf8').digest('hex')
+    return { kind: 'node-script', node, bootstrapPath: await upload('ptc-worker', target.ptcBootstrap, bootstrapHash), bootstrapHash }
+  }
+
   if (target.helperPath !== undefined && target.helperHash !== undefined && probe.hasHelper) {
     const launch: HelperLaunch = target.helperPath.endsWith('.js') || target.helperPath.endsWith('.mjs')
-      ? { kind: 'node-script', node: probe.nodePath ?? '/usr/bin/node' }
+      ? await nodeLaunch(probe.nodePath ?? '/usr/bin/node')
       : { kind: 'executable' }
     return {
       mode: 'installed',
@@ -987,23 +1031,14 @@ export async function bootstrapRemoteHelper(
   }
 
   if (probe.hasNode && probe.nodePath !== undefined) {
-    const shortHash = REMOTE_NODE_HELPER_HASH.slice(0, 16)
-    const installScript = [
-      'dir="${HOME:-/tmp}/.cache/orsus"',
-      'mkdir -p "$dir" && chmod 700 "$dir"',
-      `target="$dir/ssh-helper-${shortHash}.mjs"`,
-      'tmp="$target.$$.tmp"',
-      'cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$target"',
-      'printf "%s\\n" "$target"',
-    ].join(' && ')
-    const uploadedPath = (await runCommand(installScript, REMOTE_NODE_HELPER_SOURCE)).trim().split(/\r?\n/u).at(-1) ?? ''
-    if (!uploadedPath.startsWith('/')) {
-      throw new Error('SSH helper bootstrap did not return an absolute remote script path')
-    }
+    const [helper, launch] = await Promise.all([
+      upload('ssh-helper', REMOTE_NODE_HELPER_SOURCE, REMOTE_NODE_HELPER_HASH),
+      nodeLaunch(probe.nodePath),
+    ])
     return {
       mode: 'bootstrapped-node',
-      launch: { kind: 'node-script', node: probe.nodePath },
-      helper: uploadedPath,
+      launch,
+      helper,
       helperHash: REMOTE_NODE_HELPER_HASH,
       workspace: resolvedWorkspace,
     }

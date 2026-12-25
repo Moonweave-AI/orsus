@@ -4,7 +4,7 @@
  * recovery, raw piped streams, and managed-range termination. Command
  * defaulting, shell semantics, protocol framing, and presentation belong to
  * consumers such as the bash executor seam.
- * @module dsh-subprocess/types
+ * @module orsus-subprocess/types
  */
 
 import type { Duplex, Readable, Writable } from 'node:stream'
@@ -13,10 +13,10 @@ import type { Duplex, Readable, Writable } from 'node:stream'
 export const ORSUS_ENV_PREFIX = 'ORSUS_' as const
 
 /** One environment key inside the managed {@link ORSUS_ENV_PREFIX} namespace. */
-export type DshEnvironmentKey = `${typeof ORSUS_ENV_PREFIX}${string}`
+export type OrsusEnvironmentKey = `${typeof ORSUS_ENV_PREFIX}${string}`
 
 /** Trusted Orsus variables for one child-process execution. */
-export type DshEnvironment = Readonly<Record<DshEnvironmentKey, string>>
+export type OrsusEnvironment = Readonly<Record<OrsusEnvironmentKey, string>>
 
 /** One captured stream: the (possibly truncated) text plus recovery info. */
 export interface CollectedOutput {
@@ -71,7 +71,7 @@ export interface SubprocessStdio {
 /**
  * A fully-specified spawn request. This seam applies no defaults: every
  * disposition, limit, and directory is explicit, so the caller's own config —
- * not a hidden subprocess-service default — decides them (the `dsh-shell`
+ * not a hidden subprocess-service default — decides them (the `orsus-shell`
  * request/spec split is the owning template).
  */
 export interface SubprocessSpawnSpec {

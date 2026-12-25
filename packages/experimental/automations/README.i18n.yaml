@@ -6,8 +6,8 @@
   en: 853d29f9f9abc82b
   zh: 7db49e813ee87d50
 /moonweaveai-orsus-experimental-automations:
-  en: 5b36c2dc91412055
-  zh: 4a8e5edf1600c590
+  en: e511f9a55ebc4484
+  zh: 1bfea2970d45a8c6
 /moonweaveai-orsus-experimental-automations/summary:
   en: acd63e9675e4ec77
   zh: bbb6c78e2f425985
@@ -21,41 +21,41 @@
   en: 2e4833fdfd02cc12
   zh: 5ae251d89b0a5d4a
 /moonweaveai-orsus-experimental-automations/use-this-package/minimal-configuration:
-  en: d921e1a97279885c
-  zh: 7a5b8608d49eb58f
+  en: 8a91ac859a53f6eb
+  zh: 4e72d87db6c8042a
 /moonweaveai-orsus-experimental-automations/use-this-package/using-the-service:
-  en: 8df0061c04a782ef
-  zh: ce847fec512248ab
+  en: 4e34ef04aee0ed45
+  zh: e13a167c3d1d3a4a
 /moonweaveai-orsus-experimental-automations/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/rules:
-  en: b7975c7b30f2f2d5
-  zh: a79095142d15adc3
+  en: 4a6758b20468f427
+  zh: f53237e37627bd5d
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/conditions:
   en: 5e9a228847a7a107
   zh: 55bc31a6d76831c4
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/actions-and-dispatch:
-  en: 9883df49345b49b7
-  zh: 14ef1a1aa2774659
+  en: 42b216fdbabc20b4
+  zh: e3f875ed1611adb9
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/external-actions:
-  en: 90282c06a8ac0352
-  zh: 53e0aee6b7b43522
+  en: db3af7ef03e7d250
+  zh: 2eda5736663d82da
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/existing-space-automations:
   en: 6e31aad3f31b50e7
   zh: b0cbb6f6aabc035e
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/runs:
-  en: c6a1ba5e5482b032
-  zh: 6652e2f9eec603e9
+  en: 1717aa28771afda8
+  zh: f36138bcca3107f1
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/timers:
-  en: 15daef41260bb8c4
-  zh: 01ef72646b7105d5
+  en: a0d99ece63a85e86
+  zh: dd072cba9865a824
 /moonweaveai-orsus-experimental-automations/understand-the-implementation/storage:
-  en: f76bd2ae27de79eb
-  zh: 301860b204feb5f5
+  en: a2b38ad93f0ab8d7
+  zh: d65daa43f8224a2a
 /moonweaveai-orsus-experimental-automations/further-exploration:
-  en: 12b517bc64034d3c
-  zh: 8a013d8e02c9994b
+  en: 4b79e048333d7b8e
+  zh: fe9662f024948dec
 /moonweaveai-orsus-experimental-automations/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -72,8 +72,8 @@
   en: e9ac04c68b938336
   zh: 7f9c107a41a62f18
 /moonweaveai-orsus-experimental-automations/known-limitations-and-deferred-work:
-  en: 6f3e298b0241de46
-  zh: 4da68a6424d986c5
+  en: 6f6a3ca67bb9bf06
+  zh: 87217d98278fe40f
 /moonweaveai-orsus-experimental-automations/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: bf458931352ca2bf

@@ -1,4 +1,4 @@
-"""Locate and execute the bundled dsh CLI shipped with the Python SDK runtime.
+"""Locate and execute the bundled orsus CLI shipped with the Python SDK runtime.
 
 Two runtime carriers coexist under ``runtime/``, both injected by the repo's
 ``scripts/build-exe-for-python-sdk.ts`` build (neither is checked into git):
@@ -14,8 +14,8 @@ Two runtime carriers coexist under ``runtime/``, both injected by the repo's
   system Node >= 22.19. It is the current checkout's source build, never
   selected automatically, and excluded from wheel/sdist distributions.
 
-Both carriers execute the same dsh command grammar. The Python SDK selects the
-``sdk`` profile and requires an explicit Harness home; the installed ``dsh``
+Both carriers execute the same orsus command grammar. The Python SDK selects the
+``sdk`` profile and requires an explicit Harness home; the installed ``orsus``
 console command requires ``ORSUS_HOME`` for the same reason.
 """
 
@@ -145,7 +145,7 @@ def _node_launch_args() -> tuple[str, str]:
     if not bin_js.is_file():
         raise FileNotFoundError(
             f"the dev-only node runtime closure is missing at {node_root} "
-            f"(no {bin_js}); run `scripts/build-exe-for-python-sdk.ts` in a orsus "
+            f"(no {bin_js}); run `scripts/build-exe-for-python-sdk.ts` in an orsus "
             "checkout, which builds and copies the deploy closure here. The node carrier "
             "is for repo-local development only — production uses the single-file exe."
         )
@@ -199,10 +199,10 @@ def resolve_office_launch_args() -> tuple[str, str]:
 
 
 def main() -> None:
-    """Launch the CLI with explicit ORSUS_HOME or ORSUS_HOME; wait on Windows, replace the process on POSIX."""
-    if not (os.environ.get("ORSUS_HOME", "").strip() or os.environ.get("ORSUS_HOME", "").strip()):
+    """Launch the CLI with an explicit ORSUS_HOME; wait on Windows, replace the process on POSIX."""
+    if not os.environ.get("ORSUS_HOME", "").strip():
         print(
-            "orsus: the Python runtime command requires an explicit ORSUS_HOME (or ORSUS_HOME); "
+            "orsus: the Python runtime command requires an explicit ORSUS_HOME; "
             "it never uses ~/.orsus implicitly",
             file=sys.stderr,
         )

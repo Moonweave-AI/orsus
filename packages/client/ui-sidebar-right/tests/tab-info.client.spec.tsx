@@ -12,7 +12,7 @@ import { TabDomain, type TabOccurrence } from '../src/client/tab-domain.ts'
 import { tabInfoFactory, type TabHookContext } from '../src/client/tab-info.ts'
 
 const SESSION = 's-info' as SessionId
-const ADDRESS = 'dsh-resource://file/session/s-info/a.txt'
+const ADDRESS = 'orsus-resource://file/session/s-info/a.txt'
 const domains: TabDomain[] = []
 
 afterEach(() => {
@@ -21,7 +21,7 @@ afterEach(() => {
 })
 
 function harness() {
-  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start' })).create()
+  const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start', contentId: 'sidebar://guide' })).create()
   const domain = new TabDomain({ openResourceIn: vi.fn(), openTabIn: vi.fn(), closeIn: vi.fn() }, vi.fn())
   domains.push(domain)
   const navigationSources = new Map<string, TabOccurrence['navigation']>()
@@ -40,7 +40,7 @@ function harness() {
     const occurrence = domain.occurrence(SESSION, { id: tabId })
     navigationSources.set(tabId, occurrence.navigation)
     return tabInfoFactory(standard, {
-      tabId, title: false, fullscreen: false, active: true, shortcuts: [],
+      tabId, title: false, active: true, shortcuts: [],
       signal: occurrence.signal, actions: occurrence.tabActions, useStore, useTabNavigation,
     })
   }

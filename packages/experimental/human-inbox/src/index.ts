@@ -7,7 +7,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
-import { autonomyVectorOf } from '@moonweaveai/orsus-experimental-resident'
+import { autonomyVectorOf, type Charter } from '@moonweaveai/orsus-experimental-resident'
 import { pluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
 import type { Session, SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
@@ -20,7 +20,7 @@ import { sandboxRisk } from './risk.ts'
 import { registerSessionMirrors } from './session-mirror.ts'
 import { inboxItemDomainSpec } from './schema.ts'
 import { HumanInboxProvider } from './service.ts'
-import { MEMORY_CONFIRMATION_SECTION, type HumanInboxService } from './types.ts'
+import { MEMORY_CONFIRMATION_SECTION, type HumanInboxItem, type HumanInboxService } from './types.ts'
 
 export * from './types.ts'
 export * from './audit-stream.ts'
@@ -123,6 +123,20 @@ export function createHumanInboxPlugin(options: HumanInboxPluginOptions): HumanI
 }
 
 /**
+ * Whether the rights in an agent's charter already allow the tool call an open request asks for.
+ * @param charter - one revision of the agent's charter.
+ * @param item - an open request of that agent.
+ * @returns whether the agent would not have to ask.
+ */
+function charterCovers(charter: Charter, item: HumanInboxItem): boolean {
+  const { autonomy, capabilities } = charter
+  if (autonomyVectorOf(autonomy) === 'full'
+    || (autonomy['write-domain'] >= 4 && autonomy['message-human'] >= 4 && autonomy.workforce >= 3)) return true
+  const pluginId = item.toolCall?.pluginId
+  return pluginId !== undefined && pluginPermission(capabilities, pluginId) === 'write' && autonomy['write-domain'] >= 3
+}
+
+/**
  * Start the human-inbox plugin with the system clock.
  * @param ctx - host context.
  * @param config - validated plugin config.
@@ -214,17 +228,11 @@ async function start(ctx: Context, config: Config, options: HumanInboxPluginOpti
     if (typeof ctx.residents.onChange === 'function') {
       yield ctx.residents.onChange((change) => {
         if (change.kind !== 'charter-amended') return
-        const { resident } = change
-        const { autonomy } = resident.charter
-        const isFull = autonomyVectorOf(autonomy) === 'full'
-          || (autonomy['write-domain'] >= 4 && autonomy['message-human'] >= 4 && autonomy.workforce >= 3)
+        const { resident, previous } = change
+        // Only a right that this amendment gave answers an open request. Another model or name answers none.
         void provider.approveOpenMatching((item) => {
           if (item.from.kind !== 'agent' || item.from.resident !== resident.id) return false
-          if (isFull) return true
-          const pluginId = item.toolCall?.pluginId
-          if (pluginId === undefined) return false
-          return pluginPermission(resident.charter.capabilities, pluginId) === 'write'
-            && resident.charter.autonomy['write-domain'] >= 3
+          return charterCovers(resident.charter, item) && !charterCovers(previous, item)
         }, 'resident charter permissions widened').catch((error: unknown) => {
           ctx.logger.warn(`human-inbox: unblocking approvals after resident charter amendment failed: ${String(error)}`)
         })

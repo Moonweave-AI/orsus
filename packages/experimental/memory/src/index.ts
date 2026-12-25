@@ -22,7 +22,6 @@ import type {
   MemoryBundle,
   MemoryClientAcl,
   MemoryClientAclUpdate,
-  MemoryClientAnalytics,
   MemoryCommunity,
   MemoryEdge,
   MemoryEdgeQuery,
@@ -45,8 +44,6 @@ import type {
   MemoryGovernanceQuery,
   MemoryGovernanceResolutionAction,
   MemoryItem,
-  MemoryLifecycleEvent,
-  MemoryLifecycleQuery,
   MemoryListQuery,
   MemoryNotes,
   MemoryPage,
@@ -781,34 +778,6 @@ export abstract class MemoryService extends Service {
   }
 
   /**
-   * List persisted lifecycle audit events (`ADD | UPDATE | DELETE | NOOP | PAUSE | RESUME | RECALL`) newest first.
-   * @param query - optional scope, space, client, operation filters and limit.
-   * @returns matching lifecycle events.
-   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle logs.
-   */
-  listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]> {
-    return Promise.reject(new MemoryError(
-      `memory: the provider does not support lifecycle event queries (limit ${query.limit})`,
-      'MEMORY_INVALID_REQUEST',
-    ))
-  }
-
-  /**
-   * Compute per-client / harness access and mutation counts from persisted lifecycle events.
-   * @param query - optional scope, space, and client filters.
-   * @returns analytics rows ordered by total events descending.
-   * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle analytics.
-   */
-  getClientAccessAnalytics(
-    query?: Omit<MemoryLifecycleQuery, 'limit' | 'operation'>,
-  ): Promise<readonly MemoryClientAnalytics[]> {
-    return Promise.reject(new MemoryError(
-      `memory: the provider does not support client access analytics (client ${query?.clientId ?? 'all'})`,
-      'MEMORY_INVALID_REQUEST',
-    ))
-  }
-
-  /**
    * List persisted Mnemosyne governance proposals (for example protected-fact update proposals).
    * @param query - optional scope, space, status filter, and limit.
    * @returns matching governance proposals newest first.
@@ -893,7 +862,7 @@ export abstract class MemoryService extends Service {
    */
   // oxlint-disable-next-line typescript/require-await -- base implementation returns an empty history record
   async getFactHistory(_resident: ResidentId, factId: FactId, _scopes?: readonly MemoryScope[]): Promise<MemoryFactHistory> {
-    return { factId, versions: [], lifecycleEvents: [] }
+    return { factId, versions: [] }
   }
 
   /**

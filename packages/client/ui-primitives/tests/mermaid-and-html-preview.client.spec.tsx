@@ -33,10 +33,22 @@ function fence(lang: string, body: string): string {
 }
 
 describe('Full Mermaid diagram coverage', () => {
+  it('reads an xychart with the arrow keys and leads a skipping line around the cards', () => {
+    const chart = renderMermaidSvg('xychart-beta\n x-axis [a, b]\n bar [3, 7]')
+    const view = render(<>{chart?.svg}</>)
+    const plot = view.getByRole('img', { name: 'a: 3; b: 7' })
+    fireEvent.keyDown(plot, { key: 'ArrowRight' })
+    expect(view.getByRole('status').textContent).toBe('a: 3')
+    view.unmount()
+    const flow = renderMermaidSvg('flowchart LR\n A --> B\n B --> C\n A --> C')
+    const paths = [...render(<>{flow?.svg}</>).container.querySelectorAll('svg > g > path')].map(path => path.getAttribute('d'))
+    expect(paths.filter(d => d?.includes(' V '))).toHaveLength(1)
+  })
+
   it('renders flowchart with nested subgraphs, all node shapes, edge labels, and safe styles', () => {
     const source = [
       'flowchart TD',
-      '  classDef accent fill:#9157d4,stroke:#7a3fbb,color:#ffffff',
+      '  classDef accent fill:#5b66d6,stroke:#4a55bd,color:#ffffff',
       '  subgraph outer [Platform Core]',
       '    A([Start]) --> B[(SQLite DB)]',
       '    subgraph inner [Execution]',

@@ -1,5 +1,5 @@
 ---
-description: "Web Customize and Settings pages over the workspace store: plugins, discovery, connectors, skills, agent autonomy, allowances, and credential references."
+description: "Web Plugins, app, Automations, and Settings pages: connected apps, plugins, MCP servers, skills, agent autonomy, allowances, and credential references."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package is a Web Client plugin. It registers a Customize panel and two Settings sections, ported from the design lab. Customize lists plugins, a catalog of installable plugins and connectors with a source filter, connectors, and skills, with a side panel and a full plugin page for each plugin. The Agents section sets agent autonomy and lists and revokes allowances, and the Credentials section manages credential references. The sections appear in the settings shell next to Appearance, Models, and the other sections. Each page reads the workspace store and runs the actions of the `workspace-people` kinds.
+This package is a Web Client plugin that adds a Plugins page and an Automations page, plus Space, agent, app, and credential settings. Plugins has the tabs Apps, Plugins, and Skills, opens a full page for each app, plugin, or skill, and connects accounts of apps. The settings manage the Space and its members and agents, the rules shared by connected apps, default and per-agent autonomy, allowances, and credential references.
 
 ## Table of Contents
 
@@ -25,18 +25,32 @@ This package is a Web Client plugin. It registers a Customize panel and two Sett
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package in a Web profile that mounts the workspace domain and the `workspace-people` Host plugin; the organization profile does. The Customize panel uses the id `customize-workspace` and the sections use the ids `agents` and `credentials`; all of them wait for a signed-in Space member.
+Enable the package in a Web profile that mounts the workspace domain and the `workspace-people` Host plugin; the organization profile does. The Plugins panel uses the id `customize` and the Automations panel `automations`. Settings gain the `workspace`, `agents`, and `apps` sections, and the Models section gains a credentials block at its foot. All of them wait for a signed-in Space member. With the [`integrations`](../integrations/README.md) Host plugin the Apps tab lists connectable apps; without it the tab lists MCP servers and their templates.
 
 | Page | Reads | Runs |
 |---|---|---|
-| Customize | `plugin` (plugins and connectors), `skill`, `person` | `setPluginEnabled`, `installPlugin`, `inspectExtensionSource`, `installExtensionFromSource`, `importMcpServersJson`, `removePlugin`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill` |
-| Settings | `credential`, `allowance`, `person`, `plugin` | `createCredential`, `rotateCredential`, `deleteCredential`, `setAutonomy`, `revokeAllowance` |
+| Plugins | `plugin` (plugins and MCP servers), `skill`, `person`, and the `integrations` Remote | `setPluginEnabled`, `installPlugin`, `testConnector`, `inspectExtensionSource`, `installExtensionFromSource`, `importMcpServersJson`, `removePlugin`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill`; `integrations` connect, check, update, disconnect, sign-in, read, webhook, settings |
+| Automations | `schedule`, `automation`, `project`, `person` | `createAutomation`, `createSchedule`, `runNow`, `testAutomation`, `createWebhookSecret`, `setAutomationOn`, `setSchedulePaused`, `updateSchedule`, `updateAutomation`, `duplicateSchedule`, `duplicateAutomation`, `deleteSchedule`, `deleteAutomation` |
+| Settings | `space`, `credential`, `allowance`, `person`, `plugin` | `renameSpace`, `deleteSpace`, `inviteMember`, `removeMember`, `setMemberRole`, `createAgent`, `retireAgent`, `restoreAgent`, `createCredential`, `rotateCredential`, `deleteCredential`, `setAutonomy`, `setDefaultAutonomy`, `setAgentEnvironment`, `revokeAllowance` |
 
-A refusal shows its reason in a notice, a reversible change offers Undo, and a change that needs an approval says it went to the Inbox. For capability installs, `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_DIGEST_MISMATCH`, and `CAPABILITY_SCOPE_DENIED` map to localized recovery copy with pending draft references, Inbox navigation links, and retry, re-inspect, or rollback actions without calling `setPluginEnabled`.
+Turning a plugin on from the plugin list shows that bundle's first-use guidance when it registers `plugins.bundle.activation`; the guidance's details action opens the plugin's page on the settings tab, or on the overview when the page has nothing to configure. A plugin page's settings tab holds the entries registered in [`plugins.item`, `plugins.bundle.config`, and `plugins.row.config`](../../client/ui-plugin-manager/README.md#use-this-package). The page also draws `plugins.detail.badge` beside the title, `plugins.detail.actions` in the head, and `plugins.detail.section` on the overview, and the Add menu starts with the `plugins.add.actions` entries. Each running component listed on the overview has a settings control that opens the `plugins.detail.section` entries for that component; `ui-plugin-manager` contributes the form built from the component's configuration schema.
+
+A refusal shows its reason in a notice, a reversible change offers Undo, and a change that needs an approval says it went to the Inbox. For capability installs, `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_DIGEST_MISMATCH`, and `CAPABILITY_SCOPE_DENIED` map to localized recovery copy with pending draft references, Inbox navigation links, and retry, re-inspect, or rollback actions without calling `setPluginEnabled`. An install that pnpm stops because packages want to run install scripts opens a dialog that lists those packages; **Allow these scripts and retry** repeats the install with their names in `approvedBuilds`.
+
+Raising the workspace default, one agent, or every agent to Full access first asks for a risk acknowledgement; cancelling keeps the previous modes, and lowering a mode applies at once.
+
+`#/plugins` and `#/plugins/<app>` show apps, `#/plugins/plugins[/<id>]` plugins, and `#/plugins/skills[/<id>]` skills; every `#/customize…` address leads to the matching one. An app page lists requests to try, the app's live views when its definition has a presentation, what agents may do (scope and Allow, Ask, or Block per operation), accounts, changes that start automations, recent use, and facts. Allow for an operation that sends or deletes is confirmed once more, and disconnecting names what is deleted. Sign-in values stay in the connect dialog only until the Host has stored them. On the Automations page the detail panel docks beside the list and stacks below it at narrow widths; `N` creates, `J` and `K` step through the list, and `Escape` closes the panel.
+
+For a member whose Space role is guest, Automations offers no new rule, run, edit, or pause control, and the rule switches are disabled. The other Customize pages say why nothing can be changed: their switches and their install, connect, reauthorize, remove, edit and delete controls are off, and no add, import or export entry is offered.
+
+Below the automations, **Session reminders** lists the reminders that agents and members set for Sessions with the Schedule tools: who set each one, its next delivery time, its Session, and its state. **Open session** opens that Session, and deleting asks first because the reminder and its saved deliveries are removed. A reminder that waits for approval is discarded rather than deleted. The list follows changes as they happen, offers **Retry** when it cannot be read, and is absent while no reminder exists and for a caller the Host does not let read the Schedule service, such as a Space member who is not the owner. A guest sees it without delete controls.
+
+A change a person starts takes the earlier notice and its Undo away at once. A plugin, connector, or skill switch ignores clicks while its change is running. A plugin that failed to load shows, per refusal code, what happened and what to do; its page adds the code and the Host report.
 
 -----
 
 <a id="understand-the-implementation"></a>
+
 ## Understand the implementation
 
 <details>
@@ -44,12 +58,17 @@ A refusal shows its reason in a notice, a reversible change offers Undo, and a c
 
 | File | Role |
 |---|---|
-| [`src/client/index.ts`](src/client/index.ts) | Registers the panels, sidebar entries, and breadcrumbs |
+| [`src/client/index.ts`](src/client/index.ts) | Registers the panels, settings sections, sidebar entries, breadcrumbs, and `ctx.pluginNavigation` |
 | [`src/client/controller.ts`](src/client/controller.ts) | Customize model and commands over the store |
 | [`src/client/settings-controller.ts`](src/client/settings-controller.ts) | Settings model and commands over the store |
-| [`src/client/Customize.tsx`](src/client/Customize.tsx) | Customize page |
-| [`src/client/Settings.tsx`](src/client/Settings.tsx) | Agents and Credentials settings sections |
+| [`src/client/Customize.tsx`](src/client/Customize.tsx) | Plugins page: tabs, search, filters, routes, and dialogs |
+| [`src/client/directory/`](src/client/directory) | Apps tab, app page, connect dialog, Settings › Apps, and the `integrations` data source |
+| [`src/client/Settings.tsx`](src/client/Settings.tsx) | Space, Agents, and credential settings |
 | [`src/client/PluginPage.tsx`](src/client/PluginPage.tsx) | Plugin detail page |
+| [`src/client/Automations.tsx`](src/client/Automations.tsx) | Automations page |
+| [`src/client/automations/`](src/client/automations) | Create page with templates and agent drafts, rule page, run history, and webhook secret |
+| [`src/client/reminders.ts`](src/client/reminders.ts) | Session reminders read from the Schedule Remote |
+| [`src/client/InternetInstallDialog.tsx`](src/client/InternetInstallDialog.tsx) | Add-from-internet and add-marketplace dialogs |
 | [`src/client/types.ts`](src/client/types.ts) | Entity types merged into `WorkspaceKinds` |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese copy |
 
@@ -79,9 +98,16 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Automations and Discover facets** — the lab Automations tab uses separate schedule and automation kinds, and `AddFromInternetDialog`, `ExchangeDialog` (`mcp.json` import/export), and Marketplace catalog registration are available; richer Discover facets (capability, permissions, featured) still wait on additional Host registry metadata.
-- **Old pages stay** — the `customize` panel and the settings dialogs of `ui-plugin-manager`, `ui-plugin-market`, `ui-permission-presets`, and `ui-settings-*` remain until the navigation and the web bundle point at these panels.
-- **Workspace default autonomy** — the default has no readable entity yet, so the Agents section shows per-agent overrides only.
+- **Install progress** — an install shows no live output and cannot be cancelled.
+- **Build scripts** — an install that needs approval of dependency build scripts is refused, and the page offers no way to approve them.
+- **No manual refresh or registry choice** — a loaded list has no refresh control, and no install offers a choice of npm registry.
+- **Restart notice** — a profile that applies a change only at the next start gets no notice.
+- **Unavailable selections** — a selected bundle that neither the profile nor the installation holds is not in the Installed view.
+- **Undrawn plugin slot** — the page draws no `plugins.tab` entry.
+- **Agent access** — a plugin page lists the agents that use it and has no per-agent access control.
+- **Marketplace filters** — marketplace results filter by type, source, category, and installed state, not by capability, permission, or featured status.
+- **Connect check** — the connect dialog has no check that stores nothing; **Connect** checks and then stores.
+- **Browser sign-in again** — a new browser sign-in may add an account instead of renewing the existing one.
 - **Credential secrets** — a credential reference is added here, and the secret is entered in the provider settings.
 
 <a id="dev-note"></a>

@@ -1,7 +1,7 @@
 /** Preview authorized content without retaining or creating a Session. */
 import { useCallback, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { FactoryComponentPropsOf, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, CodeBlock, IconDownloadOutlineRegular, IconPlusOutlineRegular, Tooltip, languageForPath } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, Button, CodeBlock, IconDownloadOutlineRegular, IconPlusOutlineRegular, Tooltip, languageForPath } from '@moonweaveai/orsus-client-ui-primitives'
 import { BasicHtmlFrame } from './html/HtmlBody.tsx'
 import { decodeText } from './html/bytes.ts'
 import { MarkdownContent } from './markdown/MarkdownBody.tsx'
@@ -92,12 +92,13 @@ export function LoadedDocument({ path, file, signal, markdown, html, pdf, code, 
   const canToggleSource = isMarkdown || isHtml
   const canZoom = isMarkdown || isPdf || isImage
   const zoomStyle = { '--loaded-document-zoom': zoom / 100 } as CSSProperties
-  const unavailable = <p className={css.status} role="alert">{
-    t(file.kind === 'bytes' && file.previewError !== undefined ? 'previewConversionFailed' : 'unsupportedFile')
-  }</p>
+  const notice = (line: string) => <div role="alert">
+    <EmptyState compact illustration="docs" title={t('noPreviewTitle')} body={line} />
+  </div>
+  const unavailable = notice(t(file.kind === 'bytes' && file.previewError !== undefined ? 'previewConversionFailed' : 'unsupportedFile'))
   let body: ReactNode = unavailable
   if (file.kind === 'unavailable') {
-    body = <p className={css.status} role="alert">{t(file.reason === 'too-large' ? 'previewTooLarge' : 'unsupportedFile')}</p>
+    body = notice(t(file.reason === 'too-large' ? 'previewTooLarge' : 'unsupportedFile'))
   } else if (data !== undefined && format !== undefined) {
     body = renderFactorySlot('document.spreadsheet', { data, format }, { fallback: unavailable })
   } else if (data !== undefined && isPdf) {

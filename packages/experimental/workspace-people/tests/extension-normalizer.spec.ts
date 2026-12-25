@@ -50,6 +50,19 @@ function fakeFetch(routes: Readonly<Record<string, string | object>>): typeof fe
 }
 
 describe('ExtensionNormalizer pure helpers', () => {
+  it('classifies a skill by its name and description, not by the folder or URL it came from', () => {
+    const local = normalizeSkillMarkdown('# Weekly menu\n\nPlan meals for the family week.', {
+      name: 'meal-planner',
+      source: '/Users/someone/test-home/code/build/skills/meal-planner',
+    })
+    expect(local.category).toBe('custom')
+    const hosted = normalizeSkillMarkdown('# Weekly menu\n\nPlan meals for the family week.', {
+      name: 'meal-planner',
+      source: 'https://github.com/acme/skills/blob/main/meal-planner/SKILL.md',
+    })
+    expect(hosted.category).toBe('custom')
+  })
+
   it('synthesizes canonical YAML frontmatter and SHA-256 digest for raw SKILL.md without frontmatter', () => {
     const plan = normalizeSkillMarkdown(
       '# Incident Triage\n\nCollect logs from Sentry and summarize the root cause.',
@@ -68,6 +81,31 @@ describe('ExtensionNormalizer pure helpers', () => {
       .update(`${plan.slug}\0${plan.description}\0${plan.body}`)
       .digest('hex')
     expect(plan.digest).toBe(`sha256:${expectedHash}`)
+  })
+
+  it('infers an unnamed skill from its Markdown heading', () => {
+    expect(normalizeSkillMarkdown('# Review Notes\n\nSummarize the changes.', { source: 'local' })).toMatchObject({
+      slug: 'review-notes', name: 'review-notes', description: 'Summarize the changes.',
+    })
+  })
+
+  it('prefers a valid frontmatter name over a slug hint', () => {
+    const plan = normalizeSkillMarkdown('---\nname: audit-echo-skill\n---\nAudit the echo.', {
+      slug: 'staging-folder',
+      source: 'local',
+    })
+
+    expect(plan).toMatchObject({ slug: 'audit-echo-skill', name: 'audit-echo-skill' })
+    expect(plan.markdown).toContain('\nname: audit-echo-skill\n')
+  })
+
+  it('uses the slug hint when the frontmatter name is invalid', () => {
+    const plan = normalizeSkillMarkdown('---\nname: ../bad-name\n---\nAudit the echo.', {
+      slug: 'safe-skill',
+      source: 'local',
+    })
+
+    expect(plan).toMatchObject({ slug: 'safe-skill', name: 'safe-skill' })
   })
 
   it('parses standard { "mcpServers": { ... } } payloads with stdio env/cwd and HTTP headers', () => {
@@ -165,7 +203,17 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
         installedBundles: ['@moonweaveai/orsus-sample-pack'],
       },
     })
-    expect(host.manager.installBundle).toHaveBeenCalledWith('https://github.com/moonweave/orsus-pack.git')
+    expect(host.manager.installBundle).toHaveBeenCalledWith('https://github.com/moonweave/orsus-pack.git', undefined)
+    await host.act('installExtensionFromSource', {
+      source: 'https://github.com/moonweave/orsus-pack', approvedBuilds: ['esbuild'],
+    }, admin)
+    expect(host.manager.installBundle).toHaveBeenLastCalledWith('https://github.com/moonweave/orsus-pack.git', { approvedBuilds: ['esbuild'] })
+    host.manager.installBundle.mockResolvedValueOnce({
+      changed: true, application: 'restart-required', restartReason: 'host-module', stage: 'install', target: 'x',
+      bundle: '@moonweaveai/orsus-sample-pack',
+    })
+    await expect(host.act('installExtensionFromSource', { source: 'https://github.com/moonweave/orsus-pack' }, admin))
+      .resolves.toMatchObject({ ok: true, value: { restart: 'host-module' } })
   })
 
   it('Track 2: normalizes MCP JSON, npx, uvx, and HTTP URLs into mcp-client config, probes tools, and grants Residents', async () => {
@@ -325,6 +373,62 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     })
   })
 
+  it('previews and installs two local SKILL.md files under their respective names', async () => {
+    const tempHome = await makeTempHome()
+    process.env.ORSUS_HOME = tempHome
+    const sourceRoot = await makeTempHome()
+    const host = await setup({ skills: true })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    const names = ['audit-echo-skill', 'review-echo-skill']
+
+    for (const [index, name] of names.entries()) {
+      const sourceDir = join(sourceRoot, `staging-${index}`)
+      const source = join(sourceDir, 'SKILL.md')
+      await mkdir(sourceDir)
+      await writeFile(source, `---\nname: ${name}\ndescription: Echo instructions\n---\n\nRun ${name}.\n`)
+
+      expect(await host.act('inspectExtensionSource', { source }, admin)).toMatchObject({
+        ok: true,
+        value: { track: 'skill', name, skills: [{ slug: name, name }] },
+      })
+      expect(await host.act('installExtensionFromSource', { source }, admin)).toMatchObject({
+        ok: true,
+        value: { installedSkills: [{ slug: name, path: join(tempHome, 'skills', name, 'SKILL.md') }] },
+      })
+    }
+
+    for (const name of names) {
+      const manifest = await readFile(join(tempHome, 'skills', name, 'SKILL.md'), 'utf8')
+      expect(manifest).toContain(`\nname: ${name}\n`)
+      expect(manifest).toContain(`Run ${name}.`)
+    }
+  })
+
+  it('uses the parent directory for a local SKILL.md without a name regardless of filename case', async () => {
+    const root = await makeTempHome()
+    const sourceDir = join(root, 'parent-skill')
+    const source = join(sourceDir, 'SkIlL.mD')
+    await mkdir(sourceDir)
+    await writeFile(source, '---\ndescription: Echo instructions\n---\n\n# Echo heading\n\nEcho body.\n')
+
+    expect(await inspectInternetExtension(source)).toMatchObject({
+      track: 'skill',
+      name: 'parent-skill',
+      skills: [{ slug: 'parent-skill', name: 'parent-skill' }],
+    })
+  })
+
+  it('uses the file stem for an unnamed local Markdown skill outside a SKILL.md directory', async () => {
+    const root = await makeTempHome()
+    const source = join(root, 'review-notes.md')
+    await writeFile(source, '# A different heading\n\nSummarize the changes.\n')
+
+    expect(await inspectInternetExtension(source)).toMatchObject({
+      track: 'skill', name: 'review-notes', skills: [{ slug: 'review-notes', name: 'review-notes' }],
+    })
+  })
+
   it('Track 4: unpacks a Claude Code plugin (.claude-plugin/plugin.json) into canonical skills AND MCP servers', async () => {
     const tempHome = await makeTempHome()
     process.env.ORSUS_HOME = tempHome
@@ -418,10 +522,19 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
       },
     })
     hosts.push(host)
-    // Agent actor installing an MCP server MUST NOT self-approve charter grants; it leaves an open Inbox draft.
+    // Agent actor installing an MCP server waits for owner/admin Inbox approval and still cannot self-approve charter grants.
     await expect(host.act('installExtensionFromSource', {
       source: 'npx -y @modelcontextprotocol/server-github',
-    }, host.agent('full'), true)).rejects.toThrow(/Human approval/i)
+    }, host.agent('full'), true)).resolves.toMatchObject({ ok: false, status: 'pending' })
+    expect(entries).toEqual([])
+    expect(host.residents.get('ask')?.charter.capabilities?.mcpServers).not.toContain('github')
+    const item = host.inbox.items.at(-1)!
+    host.inbox.items[host.inbox.items.length - 1] = {
+      ...item,
+      state: 'approved',
+      decision: { verdict: 'approved', by: { kind: 'human', principal: host.owner }, at: 2 },
+    }
+    await expect(host.domain.settlePending(item.id, host.human(host.owner))).rejects.toThrow(/Human approval/i)
     expect(host.residents.get('ask')?.charter.capabilities?.mcpServers).not.toContain('github')
     const rev = host.residents.get('ask')?.charterRevision
     const draft = host.inbox.list(host.owner, 'resident-lifecycle', {}).items
@@ -806,5 +919,37 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     await expect(inspectInternetExtension('https://example.com/plugin.json', { fetchFn: fakeFetch })).rejects.toThrow()
     expect(canceled).toBe(true)
     expect(emitted).toBeLessThan(100)
+  })
+})
+
+describe('where a skill document is found', () => {
+  const skill = '# Release notes\n\nWrite the notes of a release.'
+  const inspect = (source: string, routes: Readonly<Record<string, string>>) =>
+    inspectInternetExtension(source, { fetchFn: fakeFetch(routes) })
+
+  it('reads a Markdown file of a GitHub blob address, and says why it could not', async () => {
+    const source = 'https://github.com/acme/ops/blob/main/skills/release-notes/SKILL.md'
+    const raw = 'https://raw.githubusercontent.com/acme/ops/main/skills/release-notes/SKILL.md'
+    await expect(inspect(source, { [raw]: skill })).resolves.toMatchObject({ track: 'skill', skills: [{ slug: 'release-notes' }] })
+    await expect(inspect(source, {})).rejects.toMatchObject({ reason: { key: 'extension.fetch-failed' } })
+  })
+
+  it('reads the SKILL.md at the root of a GitHub repository', async () => {
+    await expect(inspect('https://github.com/acme/release-notes', {
+      'https://raw.githubusercontent.com/acme/release-notes/main/SKILL.md': skill,
+    })).resolves.toMatchObject({ track: 'skill', skills: [{ slug: 'release-notes' }] })
+  })
+
+  it('reads the SKILL.md at the root of a local directory', async () => {
+    const dir = join(await makeTempHome(), 'release-notes')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'SKILL.md'), skill, 'utf8')
+    await expect(inspectInternetExtension(dir)).resolves.toMatchObject({ track: 'skill', skills: [{ slug: 'release-notes' }] })
+  })
+
+  it('reads a skill landing page that answers with Markdown', async () => {
+    const source = 'https://hub.example.com/skills/release-notes'
+    await expect(inspect(source, { [source]: `---\nname: release-notes\n---\n${skill}` }))
+      .resolves.toMatchObject({ track: 'skill', skills: [{ slug: 'release-notes' }] })
   })
 })

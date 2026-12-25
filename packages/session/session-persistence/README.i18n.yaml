@@ -6,11 +6,11 @@
   en: 99acbd5c1e2a16ce
   zh: 31342508a4e1bf09
 /moonweaveai-orsus-session-persistence:
-  en: 3a704c3ea8e738f7
-  zh: dd6e3f24985bd9d4
+  en: 7a266043bde52b47
+  zh: 9a36df3dee467a98
 /moonweaveai-orsus-session-persistence/summary:
-  en: 31d5eec7694aa83f
-  zh: b91ea5b6daaec8a5
+  en: 38b826a68fd004e7
+  zh: c8d1fffc974da113
 /moonweaveai-orsus-session-persistence/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,8 +18,8 @@
   en: bd48e96d14122170
   zh: f8a06e7246b55a6f
 /moonweaveai-orsus-session-persistence/use-this-package/choosing-a-backend:
-  en: 170892270261aae0
-  zh: 7daf1edd4f764409
+  en: d637f20cf73b125d
+  zh: 16fd379774a73af3
 /moonweaveai-orsus-session-persistence/use-this-package/what-the-service-provides:
   en: c10b9c7d9bad305c
   zh: 0e9c391e9df37da6
@@ -36,8 +36,8 @@
   en: 18a5cfd4cfa07751
   zh: 0c9bf65c4a40d599
 /moonweaveai-orsus-session-persistence/understand-the-implementation:
-  en: 9e303bd09a71fef1
-  zh: 1f631925081ae101
+  en: 90ba108a91e8031e
+  zh: 36aa93ad7e0fa106
 /moonweaveai-orsus-session-persistence/understand-the-implementation/design-concept:
   en: 3d21cded1f7e74ff
   zh: 5f624aefebb1f63d
@@ -51,11 +51,11 @@
   en: c920cf9262f4a563
   zh: 0f8e3ff17e39c861
 /moonweaveai-orsus-session-persistence/understand-the-implementation/stored-record-validation:
-  en: b93ec8187f7f86b0
-  zh: 578aa5c6cadafd5a
+  en: 5632ac5fb10fac7f
+  zh: a13581a59eb16839
 /moonweaveai-orsus-session-persistence/further-exploration:
-  en: eae3982f64497a9c
-  zh: bfca52edcaeff828
+  en: f1c4fcd901338468
+  zh: 2299884c73a980e7
 /moonweaveai-orsus-session-persistence/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

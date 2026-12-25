@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.3/memory-single-value-conflicts/guide.md
+/:
+  en: 7968ba92ec6e600d
+  zh: 779ec48309d8c480
+/single-valued-memory-claims-compete-across-sources:
+  en: 1b6d3a8b68f93a7a
+  zh: 372545824b83e2da
+/single-valued-memory-claims-compete-across-sources/change:
+  en: c39f6c8c76adc748
+  zh: 3c83a61a4d175c3a
+/single-valued-memory-claims-compete-across-sources/migration:
+  en: 14bbd38312538ecb
+  zh: 472d0c36586b7add

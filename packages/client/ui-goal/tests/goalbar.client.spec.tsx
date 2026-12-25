@@ -65,9 +65,9 @@ describe('GoalBar', () => {
     expect(actions.onClear).toHaveBeenCalledTimes(1)
   })
 
-  it('active goal: goal glyph, "进行中的目标", truncated objective, edit and clear actions', () => {
+  it('active armed goal: goal glyph, "进行中的目标", truncated objective, edit and clear actions', () => {
     const actions = makeActions()
-    render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
+    render(<GoalBar goal={makeGoal()} activation="armed" {...actions} t={t} />)
     expect(screen.getByText('进行中的目标')).toBeTruthy()
     expect(screen.getByText('Ship the redesign')).toBeTruthy()
     goalMenu()
@@ -75,11 +75,24 @@ describe('GoalBar', () => {
     expect(actions.onClear).toHaveBeenCalledTimes(1)
   })
 
+  it('active goal with unknown or failed activation stays neutral and reports activation read errors', () => {
+    const actions = makeActions()
+    const { rerender } = render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
+    expect(screen.getByText(zh['phase.active.unknown'])).toBeTruthy()
+    expect(screen.queryByText(zh['phase.active'])).toBeNull()
+    expect(screen.queryByRole('button', { name: '暂停目标' })).toBeNull()
+    expect(screen.queryByRole('button', { name: zh['action.resume'] })).toBeNull()
+
+    rerender(<GoalBar goal={makeGoal()} activationError="Host unreachable" {...actions} t={t} />)
+    expect(screen.getByRole('alert').textContent).toBe('无法读取目标状态：Host unreachable')
+    expect(screen.queryByText(zh['phase.active'])).toBeNull()
+  })
+
   it('shows admitted rounds and can mark a goal complete', async () => {
     const onComplete = vi.fn(async () => ({ ok: true as const, value: undefined }))
     render(<GoalBar goal={makeGoal()} roundsStarted={2} onComplete={onComplete} {...makeActions()} t={t} />)
-    expect(screen.getByRole('progressbar', { name: zh['rounds.progress'] })).toHaveProperty('value', 2)
-    expect(screen.getByText('2 / 4 轮')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: zh['rounds.progress'] }).getAttribute('aria-valuenow')).toBe('50')
+    expect(screen.getByText('第 2 轮，共 4 轮')).toBeTruthy()
     goalMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: zh['action.complete'] }))
     await waitFor(() => { expect(onComplete).toHaveBeenCalledOnce() })
@@ -126,7 +139,7 @@ describe('GoalBar', () => {
 
   it('edit swaps the strip for a prefilled form; Enter saves, empty stays disabled', async () => {
     const actions = makeActions()
-    render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
+    render(<GoalBar goal={makeGoal()} activation="armed" {...actions} t={t} />)
     goalMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     const box = screen.getByRole('textbox', { name: '目标内容' })
@@ -163,7 +176,7 @@ describe('GoalBar', () => {
 
   it('Esc cancels the edit without calling onEdit', () => {
     const actions = makeActions()
-    render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
+    render(<GoalBar goal={makeGoal()} activation="armed" {...actions} t={t} />)
     goalMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     fireEvent.keyDown(screen.getByRole('textbox', { name: '目标内容' }), { key: 'Escape' })
@@ -173,7 +186,7 @@ describe('GoalBar', () => {
 
   it('the cancel button exits the form and drops the draft (re-edit starts from the objective)', () => {
     const actions = makeActions()
-    render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
+    render(<GoalBar goal={makeGoal()} activation="armed" {...actions} t={t} />)
     goalMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     fireEvent.change(screen.getByRole('textbox', { name: '目标内容' }), { target: { value: 'abandoned draft' } })
@@ -242,12 +255,12 @@ describe('GoalBar', () => {
 
   it('a new goal identity drops the edit form (no stale draft over the new goal)', () => {
     const actions = makeActions()
-    const { rerender } = render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
+    const { rerender } = render(<GoalBar goal={makeGoal()} activation="armed" {...actions} t={t} />)
     goalMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     fireEvent.change(screen.getByRole('textbox', { name: '目标内容' }), { target: { value: 'stale draft' } })
 
-    rerender(<GoalBar goal={makeGoal({ id: 'g2' as GoalSnapshot['id'], objective: 'New goal' })} {...actions} t={t} />)
+    rerender(<GoalBar goal={makeGoal({ id: 'g2' as GoalSnapshot['id'], objective: 'New goal' })} activation="armed" {...actions} t={t} />)
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.getByText('进行中的目标')).toBeTruthy()
     expect(screen.getByText('New goal')).toBeTruthy()

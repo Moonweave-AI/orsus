@@ -1,7 +1,7 @@
 /** Space member list and credential management. */
 import { useId, useRef, useState } from 'react'
-import {
-  Button, Input, Menu, Modal, Sheet, IconEllipsisOutlineRegular, IconPlusOutlineRegular,
+import { Tag,
+  Button, EmptyState, Input, Menu, Modal, Sheet, IconEllipsisOutlineRegular, IconPlusOutlineRegular,
   IconCopyOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconShareOutlineRegular, IconUsersOutlineRegular,
   type MenuEntry,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -167,7 +167,7 @@ export function SpaceMembers({
       <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
         {t(name === null ? 'member.login' : 'space.loginSwitchMember')}
       </Button>
-      {canInvite && <Button size="sm" variant="accent" icon={<IconPlusOutlineRegular size={16} />}
+      {canInvite && <Button size="sm" variant="primary" icon={<IconPlusOutlineRegular size={16} />}
         onClick={() => { openForm('invite') }}>{t('space.inviteMember')}</Button>}
     </>} />
     {name !== null && <p className={css.note}>{t('member.signed', { name })}</p>}
@@ -175,7 +175,7 @@ export function SpaceMembers({
       <Input ref={search} type="search" aria-label={t('space.memberSearch')} placeholder={t('space.memberSearch')} value={query}
         icon={<IconSearchOutlineRegular size={16} />} onChange={(event) => { setQuery(event.target.value) }} />
       <div className={landingCss.memberFilters} role="group" aria-label={t('member.role')}>
-        {optionCounts.map(value => <Button key={value} size="sm" variant={filter === value ? 'outline' : 'ghost'}
+        {optionCounts.map(value => <Button key={value} size="sm" className={landingCss.filterChip}
           aria-pressed={filter === value} onClick={() => { setFilter(value) }}>
           {t(value === 'all' ? 'space.memberAll' : `role.${value}`)} {value === 'all' ? active.length : active.filter(member => member.role === value).length}
         </Button>)}
@@ -196,18 +196,18 @@ export function SpaceMembers({
             <td><span className={landingCss.person}>
               <span aria-hidden="true" className={landingCss.initial}>{Array.from(member.name)[0]}</span>
               <span className={landingCss.tileText}>
-                <strong>{member.name}{(viewerId ?? 'owner') === member.principalId && <span className={landingCss.muted}> {t('space.wizardYou')}</span>}</strong>
+                <strong>{member.name}{viewerId !== null && viewerId === member.principalId && <span className={landingCss.muted}> {t('space.wizardYou')}</span>}</strong>
                 {member.email !== undefined && <span className={landingCss.muted}>{member.email}</span>}
                 {!member.human || member.roleDescription === '' ? null
                   : <span className={`${landingCss.muted} ${descriptionCss.description}`}>{member.roleDescription}</span>}
               </span>
             </span></td>
             <td>{!can.setRole
-              ? <span className={landingCss.roleBadge}>{t(`role.${member.role}`)}</span>
+              ? <Tag tone="neutral">{t(`role.${member.role}`)}</Tag>
               : <SpaceValuePicker label={t('member.role')} value={member.role} locked={busy} t={t}
                 options={roles.map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
                 onSelect={(next) => { void store.setRole(member.principalId, next) }} />}</td>
-            <td><span className={landingCss.muted}>{t(member.pendingInvitation ? 'space.invitePending' : (viewerId ?? 'owner') === member.principalId
+            <td><span className={landingCss.muted}>{t(member.pendingInvitation ? 'space.invitePending' : viewerId !== null && viewerId === member.principalId
               ? 'space.memberSignedIn' : 'space.memberActive')}</span></td>
             <td>{actions.length > 0 && <Menu open={rowMenu === member.principalId} onClose={() => { setRowMenu(undefined) }}
               portal align="end" items={actions} onSelect={(action) => {
@@ -221,34 +221,36 @@ export function SpaceMembers({
                 else rowAnchors.current.set(member.principalId, element)
               }} variant="ghost" size="sm" disabled={busy}
               aria-label={t('space.memberActions', { name: member.name })} aria-expanded={rowMenu === member.principalId}
-              icon={<IconEllipsisOutlineRegular size={17} />} onClick={() => {
+              icon={<IconEllipsisOutlineRegular size={16} />} onClick={() => {
                 setRowMenu(current => current === member.principalId ? undefined : member.principalId)
               }} />} />}</td>
           </tr>
         })}</tbody>
       </table>
     </div>
-    {visible.length === 0 && <p className={landingCss.muted}>{t('space.memberEmpty')}</p>}
+    {visible.length === 0 && <EmptyState compact illustration="search-none" title={t('space.memberEmpty')} body={t('space.memberEmptyBody')}
+      {...query === '' && filter === 'all' ? {} : { action: <Button size="md" variant="secondary"
+        onClick={() => { setQuery(''); setFilter('all') }}>{t('search.clearFilters')}</Button> }} />}
     {entry === 'invite' && canInvite && <Sheet open title={t('space.inviteMember')} description={t('space.inviteDescription')}
       closeLabel={t('confirm.cancel')} onClose={closeForm}
       footer={<><Button size="sm" variant="ghost" disabled={busy} onClick={closeForm}>{t('confirm.cancel')}</Button>
-        <Button form={entryForm} type="submit" variant="accent"
+        <Button form={entryForm} type="submit" variant="primary"
           disabled={busy || memberName.trim() === '' || !email.trim() || password.length < 8}>{t('member.invite')}</Button></>}>
       <form id={entryForm} className={landingCss.settingsForm} onSubmit={(event) => { event.preventDefault(); void submit() }}>
-        <ManagementField label={t('member.name')} icon={<IconUsersOutlineRegular size={15} />}>
+        <ManagementField label={t('member.name')} icon={<IconUsersOutlineRegular size={16} />}>
           <Input data-modal-autofocus aria-label={t('member.name')} placeholder={t('member.name')} value={memberName} maxLength={40}
             onChange={(event) => { setMemberName(event.target.value) }} required disabled={busy} />
         </ManagementField>
-        <ManagementField label={t('space.inviteEmail')} icon={<IconShareOutlineRegular size={15} />}>
+        <ManagementField label={t('space.inviteEmail')} icon={<IconShareOutlineRegular size={16} />}>
           <Input aria-label={t('space.inviteEmail')} type="email" placeholder={t('space.inviteEmail')} value={email} maxLength={254}
             onChange={(event) => { setEmail(event.target.value) }} required disabled={busy} />
         </ManagementField>
-        <ManagementField label={t('member.role')} icon={<IconShareOutlineRegular size={15} />}>
+        <ManagementField label={t('member.role')} icon={<IconShareOutlineRegular size={16} />}>
           <SpaceValuePicker label={t('member.role')} value={role} locked={busy} t={t}
             options={invitableRoles(viewer).map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
             onSelect={setRole} />
         </ManagementField>
-        <ManagementField label={t('space.inviteTemporary')} icon={<IconSettingsOutlineRegular size={15} />}>
+        <ManagementField label={t('space.inviteTemporary')} icon={<IconSettingsOutlineRegular size={16} />}>
           <Input aria-label={t('space.inviteTemporary')} type="password" autoComplete="new-password" value={password} minLength={8} maxLength={128}
             onChange={(event) => { setPassword(event.target.value) }} required disabled={busy} />
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setPassword(randomUUID().replaceAll('-', '').slice(0, 16)) }}>
@@ -265,7 +267,7 @@ export function SpaceMembers({
         if (navigator.clipboard === undefined) { setCopied(false); return }
         void navigator.clipboard.writeText(`${t('space.inviteEmail')}: ${email.trim()}\n${t('space.inviteTemporary')}: ${password}`)
           .then(() => { setCopied(true) }, () => { setCopied(false) })
-      }}>{t('space.inviteCopy')}</Button><Button size="sm" variant="accent" onClick={closeForm}>{t('space.inviteDone')}</Button></>}>
+      }}>{t('space.inviteCopy')}</Button><Button size="sm" variant="secondary" onClick={closeForm}>{t('space.inviteDone')}</Button></>}>
       <dl className={flowCss.credentialSummary}>
         <div><dt>{t('space.inviteEmail')}</dt><dd>{email.trim()}</dd></div>
         <div><dt>{t('space.inviteTemporary')}</dt><dd><code data-space-temporary-password>{password}</code></dd></div>
@@ -288,8 +290,7 @@ export function SpaceMembers({
       closeLabel={t('confirm.cancel')} onClose={dismissEditor}
       footer={<><Button onClick={dismissEditor} data-modal-autofocus={editor.kind === 'remove' || undefined}
         disabled={busy}>{t('confirm.cancel')}</Button>
-      <Button form={editForm} type="submit" variant={editor.kind === 'remove' ? 'outline' : 'accent'}
-        className={editor.kind === 'remove' ? css.spaceDanger : undefined}
+      <Button form={editForm} type="submit" variant={editor.kind === 'remove' ? 'danger-solid' : 'primary'}
         disabled={busy || editor.kind !== 'remove' && field.trim() === ''}>
         {t(editor.kind === 'remove' ? 'member.remove' : 'space.save')}
       </Button></>}>
@@ -337,7 +338,7 @@ function MemberDescriptionEditor({ description, save, t, onClose }: {
   return <Sheet open title={t('space.memberDescriptionEdit')} closeLabel={t('confirm.cancel')} onClose={close}
     footer={<>
       <Button onClick={close} disabled={status === 'saving'}>{t('confirm.cancel')}</Button>
-      <Button form={formId} type="submit" variant="accent" disabled={!saveAllowed}>
+      <Button form={formId} type="submit" variant="primary" disabled={!saveAllowed}>
         {t(status === 'failed' ? 'editor.retry' : 'space.save')}
       </Button>
     </>}>
@@ -349,7 +350,7 @@ function MemberDescriptionEditor({ description, save, t, onClose }: {
         <p role="alert" className={css.error}>{t('space.memberDescriptionConflict')}</p>
         <strong>{t('space.memberDescriptionCurrent')}</strong>
         <p className={descriptionCss.baseline}>{description || t('space.memberDescriptionEmpty')}</p>
-        <Button type="button" variant="outline" disabled={status === 'saving'} onClick={() => {
+        <Button type="button" size="sm" variant="secondary" disabled={status === 'saving'} onClick={() => {
           setExpected(description)
           setStatus('ready')
         }}>{t('space.memberDescriptionContinue')}</Button>

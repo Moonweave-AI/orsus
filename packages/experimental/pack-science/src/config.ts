@@ -5,15 +5,14 @@
  * @module @moonweaveai/orsus-experimental-pack-science/config
  */
 
+import { normalizeHttpBaseUrl, readOnlyHttpLimitFields } from '@moonweaveai/orsus-experimental-evidence'
+import { unknownKeys } from '@moonweaveai/orsus-util-values'
 import z from '@moonweaveai/schemastery'
 import { PackScienceError } from './errors.ts'
 import { isScienceConnectorId, SCIENCE_CONNECTORS, type ScienceConnectorId } from './types.ts'
 
 /** Longest delay any configured interval or backoff may name (1 hour in ms). */
 const MAX_WAIT_MS = 3_600_000
-
-/** Longest timer value accepted by Node's `AbortSignal.timeout`. */
-const MAX_TIMER_MS = 2 ** 31 - 1
 
 const EMAIL_PATTERN = /^[^\s@<>"',;:()[\]\\]+@[^\s@<>"',;:()[\]\\]+\.[^\s@<>"',;:()[\]\\]+$/
 const NCBI_TOOL_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/
@@ -150,11 +149,7 @@ export const Config: z<ConfigInput, Config> = z.object({
     clinicaltrials: 200,
     galaxy: 250,
   }),
-  requestTimeoutMs: z.number().step(1).min(1).max(MAX_TIMER_MS).default(30_000),
-  maxResponseBytes: z.number().step(1).min(1).default(10 * 1024 * 1024),
-  maxRetries: z.number().step(1).min(0).default(3),
-  baseBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(1000),
-  maxBackoffMs: z.number().step(1).min(1).max(MAX_WAIT_MS).default(60_000),
+  ...readOnlyHttpLimitFields,
   defaultLimit: z.number().step(1).min(1).default(10),
   maxLimit: z.number().step(1).min(1).default(50),
   galaxyApiKey: z.string().default(''),
@@ -242,21 +237,12 @@ function rejectConfig(message: string): never {
   throw new PackScienceError(`pack-science config: ${message}`, 'PACK_SCIENCE_CONFIG')
 }
 
-function normalizeHttpBaseUrl(label: string, raw: string): string {
-  const trimmed = raw.trim()
-  if (!URL.canParse(trimmed)) rejectConfig(`baseUrls.${label} must be a valid http or https URL`)
-  const parsed = new URL(trimmed)
-  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username !== '' || parsed.password !== '') {
-    rejectConfig(`baseUrls.${label} must be an http or https URL without embedded credentials`)
-  }
-  return parsed.href.replace(/\/+$/, '')
+function normalizeBaseUrlsEntry(key: string, raw: string): string {
+  return normalizeHttpBaseUrl(`baseUrls.${key}`, raw, rejectConfig)
 }
 
 function assertKnownKeys(value: unknown, allowed: readonly string[], prefix: string): void {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) rejectConfig(`unknown config key "${prefix}${key}"`)
-  }
+  for (const key of unknownKeys(value, allowed)) rejectConfig(`unknown config key "${prefix}${key}"`)
 }
 
 /**
@@ -323,15 +309,15 @@ export function resolveScienceConfig(input: ConfigInput = {}): ScienceSpec {
   const minIntervalMs = Object.fromEntries(minIntervalEntries) as Readonly<Record<ScienceConnectorId, number>>
 
   const baseUrls: ScienceBaseUrls = {
-    ncbiEntrez: normalizeHttpBaseUrl('ncbiEntrez', resolved.baseUrls.ncbiEntrez),
-    uniprot: normalizeHttpBaseUrl('uniprot', resolved.baseUrls.uniprot),
-    rcsbPdb: normalizeHttpBaseUrl('rcsbPdb', resolved.baseUrls.rcsbPdb),
-    rcsbPdbFiles: normalizeHttpBaseUrl('rcsbPdbFiles', resolved.baseUrls.rcsbPdbFiles),
-    alphafoldDb: normalizeHttpBaseUrl('alphafoldDb', resolved.baseUrls.alphafoldDb),
-    chembl: normalizeHttpBaseUrl('chembl', resolved.baseUrls.chembl),
-    reactome: normalizeHttpBaseUrl('reactome', resolved.baseUrls.reactome),
-    clinicaltrials: normalizeHttpBaseUrl('clinicaltrials', resolved.baseUrls.clinicaltrials),
-    galaxy: normalizeHttpBaseUrl('galaxy', resolved.baseUrls.galaxy),
+    ncbiEntrez: normalizeBaseUrlsEntry('ncbiEntrez', resolved.baseUrls.ncbiEntrez),
+    uniprot: normalizeBaseUrlsEntry('uniprot', resolved.baseUrls.uniprot),
+    rcsbPdb: normalizeBaseUrlsEntry('rcsbPdb', resolved.baseUrls.rcsbPdb),
+    rcsbPdbFiles: normalizeBaseUrlsEntry('rcsbPdbFiles', resolved.baseUrls.rcsbPdbFiles),
+    alphafoldDb: normalizeBaseUrlsEntry('alphafoldDb', resolved.baseUrls.alphafoldDb),
+    chembl: normalizeBaseUrlsEntry('chembl', resolved.baseUrls.chembl),
+    reactome: normalizeBaseUrlsEntry('reactome', resolved.baseUrls.reactome),
+    clinicaltrials: normalizeBaseUrlsEntry('clinicaltrials', resolved.baseUrls.clinicaltrials),
+    galaxy: normalizeBaseUrlsEntry('galaxy', resolved.baseUrls.galaxy),
   }
 
   const cacheRoot = resolved.cacheRoot.trim().replace(/\/+$/, '') || '/'

@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
+import { Button } from './Button.tsx'
 import { headTailCap } from './head-tail-cap.ts'
 import { useCopyFeedback } from './use-copy-feedback.ts'
 import css from './SearchBlock.module.css'
@@ -245,9 +246,9 @@ export function SearchBlock(props: SearchBlockProps) {
       <div className={css.header}>
         <span className={css.summary}>{summaryText(props, shown, truncated, total)}</span>
         {!empty && (
-          <button type="button" className={css.copyButton} onClick={onCopy}>
+          <Button size="xs" className={css.copyButton} onClick={onCopy}>
             {copied ? props.labels.copied : props.labels.copy}
-          </button>
+          </Button>
         )}
       </div>
       {empty

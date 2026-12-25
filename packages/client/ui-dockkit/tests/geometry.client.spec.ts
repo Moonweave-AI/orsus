@@ -107,38 +107,40 @@ describe('floating rectangles', () => {
 })
 
 describe('halvesFit — the room rule', () => {
-  /** A pane whose strip shows `fixed` px of controls and one chip box of 60px; the fill takes the rest. */
-  const measure = (width: number, height: number, fixed: number): PaneMeasure => {
-    const strip = { x: 1, y: 1, width: width - 2, height: 36 }
-    return { pane: { x: 0, y: 0, width, height }, strip, chipsWidth: 60, fillWidth: Math.max(0, strip.width - 60 - fixed) }
-  }
+  /** A pane under a strip of `width` px that shows `fixed` px of controls and a 60px chip box. */
+  const measure = (width: number, height: number, fixed: number): PaneMeasure => ({
+    pane: { x: 0, y: 0, width, height }, strip: { x: 0, y: 0, width: fixed + 60, height: 54 }, chipsWidth: 60,
+  })
 
   it('lets an unmeasured pane split: the rule only blocks on a positive reading', () => {
     expect(halvesFit(measure(0, 0, 104))).toEqual({ row: true, column: true })
   })
 
   it('needs each half to hold the strip\'s fixed controls plus one minimum chip', () => {
-    // 520px: halves of 258px inside the borders, against 104 + 100.
+    // 520px: halves of 260px, against 104 + 98.
     expect(halvesFit(measure(520, 600, 104)).row).toBe(true)
-    // 208px: halves of 102px, short of 204.
     expect(halvesFit(measure(208, 600, 104)).row).toBe(false)
-    // The boundary is inclusive: 2 * (204 + 2 borders) = 412; the divider takes no room.
-    expect(halvesFit(measure(412, 600, 104)).row).toBe(true)
-    expect(halvesFit(measure(411, 600, 104)).row).toBe(false)
-    // A strip with fewer controls needs less: 2 * (144 + 2) = 292.
-    expect(halvesFit(measure(291, 600, 44)).row).toBe(false)
-    expect(halvesFit(measure(292, 600, 44)).row).toBe(true)
+    // The boundary is inclusive: 2 * 202 = 404; the divider takes no room.
+    expect(halvesFit(measure(404, 600, 104)).row).toBe(true)
+    expect(halvesFit(measure(403, 600, 104)).row).toBe(false)
+    // A strip with fewer controls needs less: 2 * 142 = 284.
+    expect(halvesFit(measure(283, 600, 44)).row).toBe(false)
+    expect(halvesFit(measure(284, 600, 44)).row).toBe(true)
   })
 
-  it('needs each half to hold the strip plus a minimum body for a column split', () => {
-    // Halves of h / 2 - 2 against 36 + 48 = 84.
-    expect(halvesFit(measure(420, 172, 104)).column).toBe(true)
-    expect(halvesFit(measure(420, 171, 104)).column).toBe(false)
+  it('leaves a hidden split control\'s footprint out of the fixed part', () => {
+    expect(halvesFit(measure(350, 600, 104)).row).toBe(false)
+    expect(halvesFit({ ...measure(350, 600, 104), splitControlWidth: 32 }).row).toBe(true)
+  })
+
+  it('needs each half to hold a minimum body for a column split, the strip being above both', () => {
+    expect(halvesFit(measure(420, 96, 104)).column).toBe(true)
+    expect(halvesFit(measure(420, 95, 104)).column).toBe(false)
   })
 
   it('takes the minimums it is given, and the stylesheet\'s by default', () => {
-    expect(SPLIT_MINIMUMS).toEqual({ divider: 0, chip: 100, body: 48 })
-    expect(halvesFit(measure(208, 600, 104), { divider: 0, chip: 0, body: 0 }).row).toBe(false)
-    expect(halvesFit(measure(220, 600, 104), { divider: 0, chip: 0, body: 0 }).row).toBe(true)
+    expect(SPLIT_MINIMUMS).toEqual({ divider: 0, chip: 98, body: 48 })
+    expect(halvesFit(measure(207, 600, 104), { divider: 0, chip: 0, body: 0 }).row).toBe(false)
+    expect(halvesFit(measure(208, 600, 104), { divider: 0, chip: 0, body: 0 }).row).toBe(true)
   })
 })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SerializedElement, SerializedNode, SurfaceSnapshot } from '@moonweaveai/orsus-experimental-claude-code-mods/types'
 import { NS } from './locales.ts'
@@ -80,8 +81,9 @@ function Node({ node, path, generation, pending, onPress, hotkeyLabel }: NodePro
     const actionId = node.actionId ?? ''
     const disabled = node.props['disabled'] === true || actionId === '' || pending !== undefined
     return (
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="xs"
         className={css.button}
         disabled={disabled}
         aria-busy={pending === actionId}
@@ -89,7 +91,7 @@ function Node({ node, path, generation, pending, onPress, hotkeyLabel }: NodePro
       >
         {label}
         {hotkey === undefined ? null : <span className={css.hotkey}>{hotkeyLabel(hotkey)}</span>}
-      </button>
+      </Button>
     )
   }
   const { attributes, style } = boxStyle(node.props)

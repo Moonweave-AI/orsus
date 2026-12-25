@@ -8,7 +8,7 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
 import { inspect, parseArgs } from 'node:util'
 import { Context } from '@moonweaveai/cordis'
-import { resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { SESSION_FORMAT_VERSION, SessionId } from '@moonweaveai/orsus-session'
 import { sessionFormatCatalog } from '@moonweaveai/orsus-session-format-catalog'
 import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
@@ -166,7 +166,7 @@ export async function runMigrationJobs(
 }
 
 async function migrate(root: string, jobs: number): Promise<number> {
-  const reportDirectory = mkdtempSync(join(tmpdir(), 'dsh-migrate-v4-'))
+  const reportDirectory = mkdtempSync(join(tmpdir(), 'orsus-migrate-v4-'))
   const logPath = join(reportDirectory, 'migration.log')
   const summaryPath = join(reportDirectory, 'summary.json')
   const log = openSync(logPath, 'wx', 0o600)
@@ -294,7 +294,7 @@ if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathS
       if (!Number.isSafeInteger(jobs) || jobs < 1) {
         throw new Error('--jobs must be a positive safe integer')
       }
-      process.exitCode = await migrate(resolve(values['sessions-dir'] ?? join(resolveDshHome(), 'sessions')), jobs)
+      process.exitCode = await migrate(resolve(values['sessions-dir'] ?? join(resolveOrsusHome(), 'sessions')), jobs)
     }
   } catch (error: unknown) {
     console.error(error instanceof Error ? error.message : String(error))

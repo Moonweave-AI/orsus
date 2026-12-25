@@ -34,7 +34,7 @@ export function browserPackageOfFile(file: string): string | undefined {
 
 function recorder(seen: Set<string>, workspaceNames: ReadonlySet<string>, followWorkspace = false) {
   return {
-    name: 'dsh-browser-direct-dependencies',
+    name: 'orsus-browser-direct-dependencies',
     enforce: 'pre' as const,
     buildEnd(this: Pick<Rolldown.PluginContext, 'getModuleIds' | 'getModuleInfo'>) {
       for (const id of this.getModuleIds()) {

@@ -34,6 +34,15 @@ describe('ThemeRuntime member appearance', () => {
     expect(theme.getTheme().active.id).toBe('light')
   })
 
+  it('saves a light or dark choice in the member preferences, which decide what is shown', () => {
+    const theme = make()
+    const saved: string[] = []
+    theme.applyMember(normalizeAppearance({ mode: 'light' }), [], undefined, mode => saved.push(mode))
+    theme.setTheme('light')
+    theme.setTheme('dark')
+    expect(saved).toEqual(['dark'])
+  })
+
   it('takes typography, density, and shape from the member and writes body attributes', () => {
     const theme = make()
     theme.applyMember(normalizeAppearance({ density: 'compact', shape: 'round', messageDisplay: 'compact', typography: { baseSize: 17, codeFont: 'Fira Code', uiFont: 'serif' } }), [])

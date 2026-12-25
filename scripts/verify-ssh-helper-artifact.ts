@@ -110,7 +110,7 @@ export async function verifySshHelper(argv: string[]): Promise<void> {
   const archive = resolve(values.archive)
   const checksum = (await readFile(`${archive}.sha256`, 'utf8')).split(/\s/)[0]
   if (await fileDigest(archive) !== checksum) throw new Error('SSH helper archive checksum mismatch')
-  const temporary = await realpath(await mkdtemp(join(homedir(), '.dsh-helper-check-')))
+  const temporary = await realpath(await mkdtemp(join(homedir(), '.orsus-helper-check-')))
   try {
     const installed = await extractHelper(archive, temporary)
     const manifest = await verifyPayload(installed)
@@ -132,7 +132,7 @@ export async function verifySshHelper(argv: string[]): Promise<void> {
     const executable = join(installed, 'dsh-ssh-helper')
     const helperHash = await fileDigest(executable)
     const environment = {
-      HOME: home, PATH: process.env.PATH, ORSUS_HOME: join(home, 'dsh'),
+      HOME: home, PATH: process.env.PATH, ORSUS_HOME: join(home, 'orsus'),
       TSX_TSCONFIG_PATH: join(root, 'tsconfig.base.json'), ORSUS_TELEMETRY_DISABLED: '1',
       ...(values.backend === undefined ? {} : { ORSUS_EXPECT_SANDBOX_RUNNER: values.backend }),
     }

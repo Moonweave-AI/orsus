@@ -1,6 +1,6 @@
 {
   "client/ui-chat/src/client/chat/TurnNavigator.module.css": [
-    "dsh-turn-preview-enter"
+    "orsus-turn-preview-enter"
   ],
   "client/ui-space/src/client/SpaceTaskPeek.module.css": [
     "peek-in"
@@ -24,16 +24,13 @@
     "ovp-in",
     "ovp-dock",
     "pop-in",
-    "num-pop",
-    "check-pop",
     "enter",
     "enter-pop",
     "rp-pane"
   ],
   "experimental/client-ui-files/src/client/files.module.css": [
     "fade-in",
-    "fl-fade",
-    "fl-dlg-in"
+    "fl-fade"
   ],
   "experimental/client-ui-work/src/client/projects/projects.module.css": [
     "enter-pop"

@@ -26,7 +26,7 @@ function write(path: string, content: string): void {
 }
 
 function fixture(): string {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-release-pack-'))
+  const root = mkdtempSync(join(tmpdir(), 'orsus-release-pack-'))
   roots.push(root)
   write(join(root, 'package.json'), JSON.stringify({ name: '@moonweaveai/pack-root', private: true, version: '1.2.3' }))
   write(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - vendor/*\n  - native/*\n  - packages/*/*\n  - apps/*\n')
@@ -60,7 +60,8 @@ function packGate(root: string, args: string[] = []): Gate {
     displayCommand: 'pnpm exec node release pack fixture',
     command: process.execPath,
     args: [pnpmEntry, '--dir', root, 'exec', process.execPath, '--import', tsxHook, packScript, '--family', 'vendor', '--out', 'packed', ...args],
-    env: { npm_execpath: pnpmEntry, ORSUS_PACK_FIXTURE: root, ORSUS_CLIENT_COMMIT_HASH: commit },
+    // `pnpm exec` would otherwise install the fixture first and run its `prepare` hooks; a parent pnpm sets this too.
+    env: { npm_execpath: pnpmEntry, ORSUS_PACK_FIXTURE: root, ORSUS_CLIENT_COMMIT_HASH: commit, pnpm_config_verify_deps_before_run: 'false' },
   }
 }
 

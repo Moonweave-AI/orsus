@@ -41,7 +41,7 @@ describe('installer preparation preserves application dependencies', () => {
       const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')
       expect(aboutIcon).toBeDefined()
       expect(readFileSync(aboutIcon!.from)).toEqual(readFileSync(new URL('../resources/icon-windows.png', import.meta.url)))
-      expect(config.asarUnpack).toContain('**/dsh/**/*')
+      expect(config.asarUnpack).toContain('**/orsus/**/*')
       for (const name of ['trayTemplate.png', 'trayTemplate@2x.png']) {
         const template = config.extraResources.find(resource => resource.to === name)
         if (platform === 'darwin') {

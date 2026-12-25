@@ -1,22 +1,25 @@
-- banner:
-  - navigation "Session hierarchy": Use the ask_user_question tool to
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Use the ask_user_question tool to
+  - text: Running Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Use the ask_user_question tool to ask me exactly one question with id "checkpoint", question "Ready to continue?", header "Checkpoint", and options labeled "Yes" and "No". After I answer, reply with one short sentence acknowledging my answer and stop. {{clock}}
-- button "Copy"
-- button "Think The user wants me to ask them a checkpoint question first, then continue with whatever they interject. Let me do exactly that."
-- text: "Interjection: include the word BANANA in your final reply."
-- button "Copy"
-- text: "Interjection: include the word ORANGE in your final reply."
-- button "Copy"
-- status: Thoughts wandering
-- text: Thoughts wandering for {{duration}} ···
-- textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Stop generating"
+  - text: Use the ask_user_question tool to ask me exactly one question with id "checkpoint", question "Ready to continue?", header "Checkpoint", and options labeled "Yes" and "No". After I answer, reply with one short sentence acknowledging my answer and stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - button "Think"
+  - text: "Interjection: include the word BANANA in your final reply."
+  - button "Copy"
+  - text: "Interjection: include the word ORANGE in your final reply."
+  - button "Copy"
+  - text: Queued; picked up after this step
+  - status: Agent is running
+  - button "Attach files or run commands"
+  - textbox "Message the agent…"
+  - button "Turn on plan mode": Plan
+  - button "Stop"
+  - text: Default workspace
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

@@ -5,7 +5,7 @@
   align-items: center;
   gap: 8px;
   padding: 16px 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .rowText {
@@ -18,39 +18,17 @@
 }
 
 .title {
-  font-size: 14px;
+  font-size: var(--dsw-font-size-14);
   font-weight: 400;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
+  line-height: var(--dsw-leading-14);
+  color: var(--dsw-text-1);
 }
 
 .desc {
-  font-size: 12px;
+  font-size: var(--dsw-font-size-12);
   font-weight: 400;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.selector {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 12px;
-  height: 36px;
-  padding: 0 14px;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-module-platform);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-}
-
-.selector:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-3);
 }
 
 .chevron {

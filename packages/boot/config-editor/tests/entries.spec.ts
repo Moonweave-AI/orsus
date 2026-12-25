@@ -20,7 +20,7 @@ vi.mock('@moonweaveai/orsus-app-boot', async (importOriginal) => {
 const PROBE = fileURLToPath(new URL('./fixtures/probe.mjs', import.meta.url))
 
 async function fixture(homePatch = '[]\n') {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-config-editor-')))
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'orsus-config-editor-')))
   const live: { ctx?: Awaited<ReturnType<typeof boot>> } = {}
   onTestFinished(async () => { try { await live.ctx?.fiber.dispose() } finally { rmSync(home, { recursive: true, force: true }) } })
   const dir = join(home, 'profiles', 'test')
@@ -28,7 +28,7 @@ async function fixture(homePatch = '[]\n') {
   const bundle = join(dir, 'node_modules', 'test-bundle')
   mkdirSync(bundle, { recursive: true })
   writeFileSync(join(home, 'package.json'), '{"name":"test-installation"}\n')
-  writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name: 'test-bundle', version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
+  writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name: 'test-bundle', version: '1.0.0', orsus: { bundle: { patch: 'cordis.patch.yml' } } }))
   writeFileSync(join(bundle, 'cordis.patch.yml'), `- insert:\n    - id: editor\n      name: cordis:editor\n    - id: base-probe\n      name: ${PROBE}\n      config:\n        label: base\n        limit: 5\n`)
   writeFileSync(join(dir, 'cordis.yml'), '[]\n')
   writeFileSync(join(dir, 'cordis.patch.yml'), homePatch)
@@ -70,6 +70,12 @@ it('creates the profile patch when it is missing and runs inside the hot-reload 
   await ctx.configEditor.addEntry({ id: 'server-a', name: PROBE })
   expect(exclusive).toHaveBeenCalledOnce()
   expect(readFileSync(profile.patchPath, 'utf8')).toContain('id: server-a')
+})
+
+it('reports no profile-owned entry when the profile has no patch file', async () => {
+  const { ctx, profile } = await fixture()
+  rmSync(profile.patchPath)
+  expect(ctx.configEditor.profileOwnedEntryIds().size).toBe(0)
 })
 
 it('refuses a profile patch that changes to an unreadable, malformed, or non-sequence file after validation', async () => {

@@ -215,6 +215,29 @@ it('stays silent when the sign-in is superseded while the withdrawn member reloa
   expect(store.getSnapshot().error).toBeNull()
 })
 
+it('reports a refused sign-in and invitation in the supplied language', async () => {
+  const host = await api()
+  hosts.push(host)
+  const space = await host.space.createSpace('Localized sign-in')
+  const localized = new SpaceScreenStore(host.api, { binding: () => undefined, bindingFailureMessage: () => 'Sign in again',
+    signInRefusedMessage: () => '登录失败' })
+  await localized.selectSpace(space.id)
+  await expect(localized.login('Nobody', 'wrong-password')).resolves.toBe(false)
+  expect(localized.getSnapshot().error).toBe('登录失败')
+  await expect(localized.verifyInvitation('nobody@example.com', 'wrong-password')).resolves.toBe(false)
+  expect(localized.getSnapshot().error).toBe('登录失败')
+})
+
+it('shows the Host words for a refused invitation when the member binding supplies none', async () => {
+  const host = await api()
+  hosts.push(host)
+  const space = await host.space.createSpace('Plain refusal')
+  const store = new SpaceScreenStore(host.api, { binding: () => undefined, bindingFailureMessage: () => 'Sign in again' })
+  await store.selectSpace(space.id)
+  await expect(store.verifyInvitation('nobody@example.com', 'wrong-password')).resolves.toBe(false)
+  expect(store.getSnapshot().error).toEqual(expect.any(String))
+})
+
 it('reports a missing parent in the supplied language, falling back to English without a translator', async () => {
   const host = await api()
   hosts.push(host)

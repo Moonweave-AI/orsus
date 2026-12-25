@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
 import * as McpClient from '../src/index.ts'
 import { resolvePlacement } from '../src/placement.ts'
@@ -58,6 +58,30 @@ function transport(
 }
 
 describe('SubprocessTransport', () => {
+  it('initializes a server that never answers the discovery probe', async () => {
+    const { runtime, spawned } = fakeRuntime()
+    const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: 'auto', probe: { timeoutMs: 20 } } })
+    const connecting = client.connect(transport(runtime))
+    await expect.poll(() => spawned.length).toBe(1)
+    let buffered = ''
+    spawned[0]?.stdin.on('data', (chunk: Buffer) => {
+      buffered += chunk.toString()
+      const lines = buffered.split('\n')
+      buffered = lines.pop() ?? ''
+      for (const line of lines) {
+        const request = JSON.parse(line) as { id?: unknown; method: string }
+        if (request.method !== 'initialize') continue
+        spawned[0]?.stdout.write(`${JSON.stringify({
+          jsonrpc: '2.0', id: request.id,
+          result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'silent', version: '1' } },
+        })}\n`)
+      }
+    })
+    await connecting
+    expect(client.getProtocolEra()).toBe('legacy')
+    await client.close()
+  })
+
   it('frames messages, rejects a second start, and ends the process on close', async () => {
     const { runtime, spawned } = fakeRuntime()
     let released = 0

@@ -1,4 +1,4 @@
-/** Scoped logical-project and structured-project-plan native callbacks. @module dsh-workspace-tools/projects */
+/** Scoped logical-project and structured-project-plan native callbacks. @module orsus-workspace-tools/projects */
 
 import type ProjectGraph from '@moonweaveai/orsus-project-graph'
 import type { ProjectGraphAccess } from '@moonweaveai/orsus-project-graph'

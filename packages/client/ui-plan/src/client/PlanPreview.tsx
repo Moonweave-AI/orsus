@@ -1,6 +1,6 @@
 /** Read-only Markdown viewer for logged plans and temporary review documents. */
 import { useMemo } from 'react'
-import { FileTypeIcon, MarkdownText, StatusChip } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, FileTypeIcon, MarkdownText, SkeletonRows, StatusChip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-user-questions/client'
@@ -36,11 +36,16 @@ export function PlanPreview({ sessionId, useSessionStatus, useTabInfo, useResour
     code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') } },
     footnotes: t('markdown.footnotes'),
   }), [t])
+  if (plan === undefined && !temporary && resource.status !== 'none' && resource.status !== 'failed' && resource.failure === undefined) {
+    return <div className={css.message}><SkeletonRows label={t('preview.loading')} /></div>
+  }
   if (plan === undefined) return (
-    <div className={css.message} role="status">
-      {temporary ? t('preview.expired') : resource.status === 'none' ? t('preview.unavailable')
-        : resource.status === 'failed' ? t('preview.failed') : t('preview.loading')}
-      {!temporary && resource.failure !== undefined && <p>{planFailureLine(t, resource.failure)}</p>}
+    <div role="status">
+      <EmptyState compact illustration={temporary ? 'history' : 'missing'}
+        title={temporary ? t('preview.expiredTitle') : resource.status === 'none' ? t('preview.unavailable')
+          : resource.status === 'failed' ? t('preview.failed') : t('preview.loading')}
+        body={temporary ? t('preview.expired')
+          : resource.failure !== undefined ? planFailureLine(t, resource.failure) : t('preview.emptyBody')} />
     </div>
   )
   return (
@@ -62,5 +67,5 @@ export function PlanTitle({ useTabInfo, useResource }: PropsRuntime<'sidebar.rig
   const params = tab.tab.navigation.params
   const plan = isReviewPreviewAddress(tab.tab.navigation.address)
     ? (params !== undefined && 'planReview' in params ? params.planReview : undefined) : resource.value
-  return <><FileTypeIcon kind="other" size={16} className={css.titleIcon} />{plan?.title ?? tab.tab.title}</>
+  return <><FileTypeIcon kind="other" size={15} /><span>{plan?.title ?? tab.tab.title}</span></>
 }

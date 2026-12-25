@@ -1,6 +1,5 @@
 /** Current BeReal login and refresh protobufs over the installed Host HTTP/2-capable dispatcher. */
 import protobuf from 'protobufjs'
-import { request } from 'undici'
 import { z } from 'zod'
 import { FeedAccountError, accountHttpError } from '../../account-errors.ts'
 
@@ -55,6 +54,7 @@ export const requestBeRealNativeRpc: BeRealNativeRpcTransport = async (input) =>
   const frame = Buffer.alloc(5 + input.body.length)
   frame.writeUInt32BE(input.body.length, 1)
   frame.set(input.body, 5)
+  const { request } = await import('undici')
   const response = await request(`${origin}${input.method}`, { method: 'POST', signal: input.signal, body: frame,
     idempotent: false, headers: { ...input.headers, 'content-type': 'application/grpc', te: 'trailers',
       'grpc-accept-encoding': 'identity' } })

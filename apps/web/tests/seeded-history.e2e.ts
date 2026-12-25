@@ -12,7 +12,7 @@
 // and harvests session.v3.jsonl; replay/refresh seed it cold and only render.
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import type { Browser, Page } from 'playwright'
+import type { Browser, Page, Locator } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { createLaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
@@ -26,10 +26,13 @@ import { join } from 'node:path'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
   compareOrRefreshGolden, fixtureUserPrompts,
-  launchWebScaffold, parseSeedFixture, realizeSeedFixture, recordFixture, renderSeedFixture, seedSession, watchConsole,
+  launchWebScaffold, parseSeedFixture, realizeSeedFixture, recordedReplayInitialModel, recordFixture, renderSeedFixture, seedSession,
+  watchConsole,
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, pinBrowserClock, pinHostClock, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
+import {
+  expandOwningTurnProcess, newEnglishPage, pinBrowserClock, pinHostClock, saveFailureShot, WEB_FIXTURE_TIME, expandSidebarGroup,
+} from './support.ts'
 
 declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
@@ -63,6 +66,12 @@ const MODE = webSnapshotMode()
 const SEED_ID = 'seeded-history-web-e2e'
 
 const PROMPT = 'Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop.'
+
+/** Open a New tab page through the strip's add menu. */
+async function openNewTab(page: Page, add: Locator): Promise<void> {
+  await add.click()
+  await page.locator('[data-sidebar-right-add="guide"]').click()
+}
 
 /** Trajectory visibility confirms Client receipt; Host persistence alone does not. */
 async function waitForContextInClient(page: Page, seq: number): Promise<void> {
@@ -238,7 +247,18 @@ describe('web e2e: seeded history renders through cold resume', () => {
     // everywhere. The Open In rows carry the document header's file controls,
     // and the SSH marker keeps the application catalog empty so the
     // Session-header split button stays out of every golden.
+    // The scaffold's refusing adapter advertises the route the seed records, so the model seat can resolve it.
+    const recorded = MODE === 'record' ? undefined : recordedReplayInitialModel(await readFile(SEED, 'utf8'))
     scaffold = await launchWebScaffold({
+      ...recorded === undefined ? {} : {
+        replayProviders: [{
+          id: recorded.selection.provider,
+          models: [{
+            id: recorded.selection.model,
+            ...recorded.contextWindow === undefined ? {} : { contextWindow: recorded.contextWindow },
+          }],
+        }],
+      },
       extraOverlayPath: [
         ...process.platform === 'win32' ? [] : [fileURLToPath(new URL('./fixtures/sidebar-terminal.patch.yml', import.meta.url))],
         fileURLToPath(new URL('./fixtures/native-open-on.patch.yml', import.meta.url)),
@@ -353,10 +373,10 @@ describe('web e2e: seeded history renders through cold resume', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-history'))
     // The sidebar tree collapses workspace groups by default: click the group
     // row (treeitem 0) to expand, then the revealed session row.
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    const sessionRow = page.locator('[role="treeitem"]').nth(1)
+    await expandSidebarGroup(groupRow)
+    const sessionRow = page.locator('[data-row-key] > [role="button"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
     // Settled barrier for history: the recorded final assistant text renders.
@@ -375,13 +395,14 @@ describe('web e2e: seeded history renders through cold resume', () => {
     await expect.poll(() => page.getByText(/^Compacted \d+ history items \(~\d+ tokens\)$/).count(), {
       timeout: 10_000,
     }).toBe(1)
-    const process = page.locator('[data-turn-process="1"]')
+    const process = page.locator('[data-chat-turn="1"] [data-process-activity]')
     await process.waitFor({ state: 'visible', timeout: 10_000 })
     expect(await process.getAttribute('aria-expanded')).toBe('false')
     const processBottom = await process.evaluate(element => element.getBoundingClientRect().bottom)
     const answerTop = await page.getByText('DONE', { exact: true }).evaluate(element =>
       element.getBoundingClientRect().top)
-    expect(answerTop).toBe(processBottom + 16)
+    // The answer follows the group at the flow's default row gap (ChatView.module.css).
+    expect(answerTop).toBe(processBottom + 7)
     expect(await page.getByText('Context compacted', { exact: true }).count()).toBe(0)
     // Tool cards render from logged tool/call + tool/result alone (views are
     // host-recomputed per page; the generic card is the documented default).
@@ -445,13 +466,22 @@ describe('web e2e: seeded history renders through cold resume', () => {
 
   it.skipIf(MODE === 'record')('renders recorded reasoning as secondary Markdown when expanded', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-thinking'))
-    const turnProcess = page.locator('[data-turn-process]').first()
-    const wasExpanded = await turnProcess.getAttribute('aria-expanded') === 'true'
-    if (!wasExpanded) await turnProcess.click()
+    const group = page.locator('[data-process-activity]').first()
+    const wasExpanded = await group.getAttribute('aria-expanded') === 'true'
     const thinking = page.locator('[data-variant="think"]').first()
     await expandOwningTurnProcess(page, thinking)
     const toggle = thinking.getByRole('button').first()
-    const secondarySize = await thinking.locator('[class*="summaryText"]').evaluate(element => getComputedStyle(element).fontSize)
+    // The body reads the secondary tier; the collapsed caption is one step below it (ReasoningRow.module.css).
+    const secondarySize = await page.evaluate(() => {
+      const probe = document.createElement('span')
+      probe.style.fontSize = 'var(--dsw-content-font-size-secondary, 13px)'
+      document.body.appendChild(probe)
+      const size = getComputedStyle(probe).fontSize
+      probe.remove()
+      return size
+    })
+    const captionSize = await thinking.locator('[class*="summaryText"]').evaluate(element => getComputedStyle(element).fontSize)
+    expect(Number.parseFloat(captionSize)).toBe(Number.parseFloat(secondarySize) - 1)
     await toggle.click()
     try {
       await thinking.locator('p').waitFor({ timeout: 10_000 })
@@ -474,7 +504,7 @@ describe('web e2e: seeded history renders through cold resume', () => {
       ].join('\n'), MODE)
     } finally {
       await toggle.click()
-      if (!wasExpanded) await turnProcess.click()
+      if (!wasExpanded) await group.click()
     }
   })
 
@@ -538,10 +568,10 @@ describe('web e2e: seeded history renders through cold resume', () => {
     } finally {
       // Later cases share this page and require the sidebar closed even after a failed assertion.
       if (await frame.getAttribute('data-rightbar-collapsed') !== 'true') {
-        await column.locator('[data-sidebar-right-toggle]').click()
+        await page.locator('[data-sidebar-right-toggle]').click()
         await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
       }
-      await page.getByRole('button', { name: 'Open right sidebar', exact: true }).waitFor({ state: 'visible' })
+      await page.getByRole('button', { name: 'Tool panel', exact: true }).waitFor({ state: 'visible' })
       await page.getByRole('navigation', { name: 'Turn navigation', exact: true }).waitFor({ state: 'visible' })
     }
   })
@@ -737,9 +767,9 @@ describe('web e2e: seeded history renders through cold resume', () => {
 
   it.skipIf(MODE === 'record')('an Access-chip switch persists its command without adding a Chat row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-command-row'))
-    await page.getByRole('button', { name: 'Access mode, current: Auto-accept edits' }).click()
-    await page.getByRole('menuitem', { name: 'Ask first' }).click()
-    const access = page.getByRole('button', { name: 'Access mode, current: Ask first' })
+    await page.getByRole('button', { name: 'Access mode, current: Approve for me' }).click()
+    await page.getByRole('menuitemradio', { name: /^Ask for approval/ }).click()
+    const access = page.getByRole('button', { name: 'Access mode, current: Ask for approval (session override)' })
     await expect.poll(() => access.isEnabled(), { timeout: 10_000 }).toBe(true)
     const row = page.locator('[data-variant="others"]').filter({ hasText: 'preset read-only' })
     expect(await row.count()).toBe(0)
@@ -757,7 +787,7 @@ describe('web e2e: seeded history renders through cold resume', () => {
 
   it.skipIf(MODE === 'record')('reports full feedback correlation ids in an expandable two-line row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-feedback-row'))
-    const previousDshHome = process.env.ORSUS_HOME
+    const previousOrsusHome = process.env.ORSUS_HOME
     process.env.ORSUS_HOME = scaffold.harnessHome
     try {
       const input = page.locator('[data-composer-input]').first()
@@ -785,14 +815,14 @@ describe('web e2e: seeded history renders through cold resume', () => {
 
       // command/done can arrive before the submit reply releases the composer.
       await expect.poll(() => input.textContent(), { timeout: 10_000 }).toBe('')
-      await expect.poll(() => page.getByRole('button', { name: 'Add files or run commands' }).isEnabled(), { timeout: 10_000 }).toBe(true)
+      await expect.poll(() => page.getByRole('button', { name: 'Attach files or run commands' }).isEnabled(), { timeout: 10_000 }).toBe(true)
       const snapshot = (await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd))
         .split(SEED_ID).join('{{seededId}}')
         .split(userId).join('{{userId}}')
       await compareOrRefreshGolden(FEEDBACK_ROW_EXPECTED, snapshot, MODE)
     } finally {
-      if (previousDshHome === undefined) delete process.env.ORSUS_HOME
-      else process.env.ORSUS_HOME = previousDshHome
+      if (previousOrsusHome === undefined) delete process.env.ORSUS_HOME
+      else process.env.ORSUS_HOME = previousOrsusHome
     }
   }, 60_000)
 
@@ -813,7 +843,7 @@ describe('web e2e: seeded history renders through cold resume', () => {
 
   it.skipIf(MODE === 'record')('restores the recorded file preview in its original tab after page reload', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-sidebar-reload'))
-    await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
+    await page.getByRole('button', { name: 'Tool panel', exact: true }).click()
     const column = page.locator('[data-rightbar-col]')
     await expect.poll(() => column.locator('[data-textpreview-line="1"]').textContent()).toBe('alpha\n')
     const tabId = await column.locator('[data-dockkit-tab]').getAttribute('data-dockkit-tab')
@@ -831,8 +861,8 @@ describe('web e2e: seeded history renders through cold resume', () => {
 
   it.skipIf(MODE === 'record' || process.platform === 'win32')('offers explicit terminal replacement after restoring the recorded Session', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-terminal-unavailable'))
-    await page.locator('[data-dockkit-add-tab]').click()
-    await page.locator('[data-sidebar-right-guide-entry="terminal"]').getByRole('button', { name: /^New terminal/u }).click()
+    await openNewTab(page, page.locator('[data-dockkit-add-tab]'))
+    await page.locator('[data-sidebar-right-guide-entry="terminal"]').getByRole('button', { name: /^Terminal/u }).click()
     const sessionId = SessionId(SEED_ID)
     const terminals = () => scaffold.ctx.terminalController.list(sessionId)
     await expect.poll(() => terminals().length).toBe(1)

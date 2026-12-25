@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/openui/README.md
+/:
+  en: 42f1875110c474b7
+  zh: e713aff37231d6a1
+/moonweaveai-orsus-experimental-openui:
+  en: 6feacb4025cb5ef3
+  zh: 8895faadd1194e3d
+/moonweaveai-orsus-experimental-openui/summary:
+  en: 5c7f7867cc3a79c0
+  zh: 7627b0cfe563df28
+/moonweaveai-orsus-experimental-openui/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: 5e2b2150b7d76f33
+/moonweaveai-orsus-experimental-openui/use-this-package:
+  en: bbff250eba0f1b89
+  zh: b20a47f82d8ab6e0
+/moonweaveai-orsus-experimental-openui/use-this-package/when-to-choose-it:
+  en: f5333f1f72049384
+  zh: 5b747aec2a21f725
+/moonweaveai-orsus-experimental-openui/use-this-package/minimal-configuration:
+  en: 97dbecc9555ae804
+  zh: 761ba610eabcebb3
+/moonweaveai-orsus-experimental-openui/use-this-package/parts:
+  en: 9e735a3e6ba12bf3
+  zh: 4f150a14ff9cb8fa
+/moonweaveai-orsus-experimental-openui/use-this-package/what-a-person-can-change-on-screen:
+  en: 7086f95c3009f5be
+  zh: 48b8cfca9c54f4ae
+/moonweaveai-orsus-experimental-openui/use-this-package/buttons:
+  en: 1ed24c9ea54c986a
+  zh: 68c9769ed907e634
+/moonweaveai-orsus-experimental-openui/understand-the-implementation:
+  en: c13cca41fc71f932
+  zh: eebfd25edc7ba686
+/moonweaveai-orsus-experimental-openui/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-openui/model-experience/interface-parts-section:
+  en: 7791b191bde1594b
+  zh: 0db338d4d966531e
+/moonweaveai-orsus-experimental-openui/model-experience/interface-parts-section/what-the-model-sees:
+  en: a7143efacc2b71ef
+  zh: 0ede4a169ba08ab3
+/moonweaveai-orsus-experimental-openui/model-experience/interface-parts-section/token-effect:
+  en: a2e2f180e70c527d
+  zh: 146e0397887c8578
+/moonweaveai-orsus-experimental-openui/model-experience/interface-parts-section/kv-cache-effect:
+  en: de4dab4402c3dd56
+  zh: 5fa6d1b8154e7ad7
+/moonweaveai-orsus-experimental-openui/known-limitations-and-deferred-work:
+  en: 15ed9a76fa020f4b
+  zh: b407af5f1c8553aa
+/moonweaveai-orsus-experimental-openui/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 6c5f9788c6536776

@@ -7,6 +7,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-agent-team/client/SwarmComposerTrack
  */
 
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { useMemo, useState } from 'react'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
@@ -16,7 +17,7 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {} from '@moonweaveai/orsus-experimental-agent-team/client'
 import type { NS } from './locales.ts'
 import type { HarnessFleetRunRecord, HarnessFleetState } from './harness-fleet-store.ts'
-import css from './SwarmWorkbench.module.css'
+import css from './SwarmComposerTrack.module.css'
 
 /** Services injected into {@link SwarmComposerTrack}. */
 export interface SwarmComposerTrackInjected {
@@ -42,7 +43,7 @@ export type SwarmComposerTrackProps =
 interface TrackPillItem {
   readonly id: string
   readonly name: string
-  readonly state: 'working' | 'review' | 'done' | 'failed'
+  readonly state: 'working' | 'paused' | 'review' | 'done' | 'failed'
   readonly insertions?: number | undefined
   readonly deletions?: number | undefined
   readonly targetSessionId?: SessionId | undefined
@@ -58,6 +59,7 @@ function isTrackRelevantRun(run: HarnessFleetRunRecord): boolean {
 function pillDotClass(state: TrackPillItem['state']): string {
   switch (state) {
     case 'working': return `${css.statusDot} ${css.statusDotRunning}`
+    case 'paused':
     case 'review': return `${css.statusDot} ${css.statusDotWaiting}`
     case 'done': return `${css.statusDot} ${css.statusDotDone}`
     case 'failed': return `${css.statusDot} ${css.statusDotError}`
@@ -121,7 +123,7 @@ export function SwarmComposerTrack({
         ? 'failed'
         : run.status === 'completed'
           ? 'review'
-          : 'working'
+          : run.status === 'paused' ? 'paused' : 'working'
       if (run.sessionId !== undefined) seenSessionIds.add(run.sessionId)
       out.push({
         id: `fleet:${run.runId}`,
@@ -191,13 +193,7 @@ export function SwarmComposerTrack({
         <div className={css.hfTrackPills} data-track-pills="true">
           {items.map((item) => {
             const hasDiff = item.insertions !== undefined || item.deletions !== undefined
-            const statusText = item.state === 'working'
-              ? t('track.working')
-              : item.state === 'review'
-                ? t('track.review')
-                : item.state === 'failed'
-                  ? t('track.failed')
-                  : t('track.done')
+            const statusText = t(`track.${item.state}`)
             return (
               <button
                 key={item.id}
@@ -227,14 +223,13 @@ export function SwarmComposerTrack({
               </button>
             )
           })}
-          <button
-            type="button"
-            className={css.hfTrackFleetLink}
+          <Button variant="ghost" size="xs"
+
             data-track-open-fleet="true"
             onClick={openFleet}
           >
             {t('track.openFleet')}
-          </button>
+          </Button>
         </div>
       )}
     </div>

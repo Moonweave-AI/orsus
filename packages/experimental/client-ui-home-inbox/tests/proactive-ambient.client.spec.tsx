@@ -22,11 +22,12 @@ import { Home } from '../src/home/Home.tsx'
 import { en } from '../src/home/locales.ts'
 import { AmbientStatusDot, AmbientStatusSvg, type AmbientVisualPhase } from '../src/proactive/AmbientStatusDot.tsx'
 import {
-  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel,
+  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel, AgentPresenceTrigger,
   type AgentPresenceBridgeRenderer,
 } from '../src/proactive/AgentPresencePanel.tsx'
 import type { HomeOutcome } from '../src/home/outcome.ts'
 import type { ProactiveView } from '../src/proactive/outcome.ts'
+import { ProactiveActivityPanel } from '../src/proactive/ProactiveActivityPanel.tsx'
 import { startPresenceReporter } from '../src/proactive/presence-reporter.ts'
 import type { ProactiveSnapshot } from '../src/proactive/types.ts'
 import { home, t as translate } from './home.support.client.ts'
@@ -135,6 +136,28 @@ function snapshotFixture(patch: Partial<ProactiveSnapshot> = {}): ProactiveSnaps
         artifacts: [{ id: 'a-2', label: 'release-report.pdf', kind: 'file', target: '/tmp/release-report.pdf' }],
         updatedAt: NOW - 3 * DAY_MS,
       },
+      {
+        id: 'task-3',
+        residentId: 'scout',
+        subSessionId: 'sub-ses-3',
+        title: 'Broken Migration Sync',
+        state: 'failed',
+        revision: 2,
+        checkpointSummary: 'Exited with code 1',
+        artifacts: [],
+        updatedAt: NOW - 20_000,
+      },
+      {
+        id: 'task-4',
+        residentId: 'scout',
+        subSessionId: 'sub-ses-4',
+        title: 'Aborted Crawl Run',
+        state: 'cancelled',
+        revision: 1,
+        checkpointSummary: 'Stopped by user',
+        artifacts: [],
+        updatedAt: NOW - 25_000,
+      },
     ],
     environments: [
       { id: 'env-1', sessionId: 'env-ses-1', environmentId: 'e1', surface: 'browser', startedAt: NOW - 15_000 },
@@ -183,6 +206,29 @@ describe('Img 43: top-right Activity trigger and chronological Activity popover'
     },
   )
 
+  it('explains an empty Activity popover, and a filter that hides everything can be cleared', () => {
+    const { icebreaker: _none, ...calm } = snapshotFixture()
+    const quiet = { ...calm, environments: [], asyncTasks: [], digests: [], thoughts: [], dreamNotes: [] }
+    const panel = (snapshot: typeof quiet | typeof calm) => (
+      <ProactiveActivityPanel
+        t={translate}
+        snapshot={{ id: 'me', rev: 1, ...snapshot } as never}
+        run={vi.fn(async () => ({ ok: true as const, value: {} }))}
+        onClose={vi.fn()}
+      />
+    )
+    render(panel(quiet))
+    expect(screen.getByRole('heading', { name: en['proactive.activity.empty'] })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['proactive.activity.showAll'] })).toBeNull()
+    cleanup()
+    render(panel({ ...quiet, dreamNotes: calm.dreamNotes }))
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.activity.filterAria'] }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: en['proactive.activity.filter.pending'] }))
+    expect(screen.getByRole('heading', { name: en['proactive.activity.noMatch'] })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['proactive.activity.showAll'] }))
+    expect(screen.queryByRole('heading', { name: en['proactive.activity.noMatch'] })).toBeNull()
+  })
+
   it('opens the Activity popover, groups by Today/Yesterday/weekday, filters cleanly, omits debug telemetry, and jumps on click', async () => {
     const store = createSnapshotStore<ProactiveView>({
       status: 'ready',
@@ -209,6 +255,12 @@ describe('Img 43: top-right Activity trigger and chronological Activity popover'
     expect(screen.getByText(en['proactive.activity.day.yesterday'])).toBeTruthy()
     expect(screen.getByText('GPT Conversation Design')).toBeTruthy()
     expect(screen.getByText('Held CI Summary')).toBeTruthy()
+    const failedCard = screen.getByText('Broken Migration Sync').closest('article')!
+    const cancelledCard = screen.getByText('Aborted Crawl Run').closest('article')!
+    expect(failedCard.getAttribute('data-activity-status')).toBe('failed')
+    expect(failedCard.textContent).toContain(`${en['proactive.tasks.state.failed']} · Exited with code 1`)
+    expect(cancelledCard.getAttribute('data-activity-status')).toBe('cancelled')
+    expect(cancelledCard.textContent).toContain(`${en['proactive.tasks.state.cancelled']} · Stopped by user`)
 
     // Zero raw developer debug telemetry floats or manual debug buttons.
     expect(screen.queryByText(/HEARTBEAT_OK/)).toBeNull()
@@ -218,10 +270,12 @@ describe('Img 43: top-right Activity trigger and chronological Activity popover'
     expect(screen.queryByText(/Checkpoint r3/)).toBeNull()
     expect(screen.queryByText('72%')).toBeNull()
 
-    // Switch filter to Completed.
+    // Switch filter to Completed: failed and cancelled tasks are excluded.
     fireEvent.click(screen.getByRole('button', { name: en['proactive.activity.filterAria'] }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: en['proactive.activity.filter.completed'] }))
     expect(screen.getByText('Release Checklist Export')).toBeTruthy()
+    expect(screen.queryByText('Broken Migration Sync')).toBeNull()
+    expect(screen.queryByText('Aborted Crawl Run')).toBeNull()
     expect(screen.queryByText('Held CI Summary')).toBeNull()
 
     // Switch filter to Needs review and confirm both newest thought and digest.
@@ -242,6 +296,9 @@ describe('Img 43: top-right Activity trigger and chronological Activity popover'
 
     // Escape closes the popover cleanly.
     fireEvent.click(trigger)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    // Escape that cancels an input method candidate leaves the popover open.
+    fireEvent.keyDown(window, { key: 'Escape', keyCode: 229 })
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -338,7 +395,7 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
 
     expect(screen.getByText('Nova')).toBeTruthy()
     expect(screen.getByText(/Last active: 10 min ago/)).toBeTruthy()
-    expect(screen.getByText('Telegram')).toBeTruthy()
+    expect(screen.queryByText('Telegram')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.sendMessage'] }))
     expect(onOpenDm).toHaveBeenCalledWith(expect.objectContaining({ id: 'scout' }))
@@ -416,9 +473,27 @@ describe('Img 44: AgentPresencePanel (browser launcher, device access matrix, an
       />,
     )
     expect(screen.getByText(en['proactive.agentDrawer.computer.surfaceSsh'])).toBeTruthy()
-    expect(screen.getByText(en['proactive.agentDrawer.computer.statusStandby'])).toBeTruthy()
+    expect(screen.getByText(en['proactive.agentDrawer.computer.statusRunning'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['proactive.agentDrawer.computer.dock.terminal'] }))
     expect(onOpenBrowser).toHaveBeenCalledWith(expect.objectContaining({ id: 'scout' }))
+
+    // Non-SSH agents stay on Local Workstation even when an SSH profile is configured or connected.
+    rerender(
+      <AgentPresencePanel
+        t={translate}
+        snapshot={snapshotFixture({
+          asyncTasks: [],
+          environments: [],
+          agents: [{ ...snapshotFixture().agents![0]!, executionSurface: 'host' }],
+          devices: [
+            { id: 'ssh:prod', name: 'prod-box', kind: 'ssh', detail: '10.0.0.12', online: true, defaultAllowed: false, allowedByAgent: { scout: false } },
+          ],
+        })}
+        run={run}
+        onOpenBrowser={onOpenBrowser}
+      />,
+    )
+    expect(screen.getByText(en['proactive.agentDrawer.computer.surfaceHost'])).toBeTruthy()
   })
 })
 
@@ -487,6 +562,56 @@ describe('browser and desktop OS presence telemetry reporter', () => {
     vi.advanceTimersByTime(30_000)
     expect(reported).toHaveLength(countBeforeDispose)
     input.remove()
+  })
+})
+
+describe('the trigger popovers', () => {
+  const ready = () => createSnapshotStore<ProactiveView>({ status: 'ready', snapshot: { id: 'me', rev: 1, ...snapshotFixture() } as never })
+  const run = async (): Promise<HomeOutcome> => ({ ok: true, value: null })
+
+  it('opens the Agent drawer before the snapshot arrives and closes it after each navigation', () => {
+    const store = createSnapshotStore<ProactiveView>({ status: 'loading' })
+    const opened = { dm: vi.fn(), collab: vi.fn(), deliverable: vi.fn() }
+    render(<AgentPresenceTrigger t={translate} useProactive={bindSnapshotSelector(store)} run={run}
+      onOpenDm={opened.dm} onStartCollab={opened.collab} onOpenDeliverable={opened.deliverable} />)
+    const trigger = screen.getByRole('button', { name: en['proactive.agentDrawer.buttonAria'] })
+    fireEvent.click(trigger)
+    expect(screen.queryByText('Nova')).toBeNull()
+    act(() => { store.set({ status: 'ready', snapshot: { id: 'me', rev: 1, ...snapshotFixture() } as never }) })
+    for (const [name, callback] of [
+      [en['proactive.agentDrawer.sendMessage'], opened.dm],
+      [en['proactive.agentDrawer.collaborate'], opened.collab],
+      [/design-spec\.md/, opened.deliverable],
+    ] as const) {
+      if (trigger.getAttribute('aria-expanded') === 'false') fireEvent.click(trigger)
+      fireEvent.click(screen.getAllByRole('button', { name })[0]!)
+      expect(callback).toHaveBeenCalledOnce()
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    }
+  })
+
+  it('stays open for a press on the window or inside it, and closes for a press elsewhere', () => {
+    render(<AgentPresenceTrigger t={translate} useProactive={bindSnapshotSelector(ready())} run={run} />)
+    const trigger = screen.getByRole('button', { name: en['proactive.agentDrawer.buttonAria'] })
+    fireEvent.click(trigger)
+    for (const inside of [window, trigger, screen.getByText('Nova')]) {
+      fireEvent.pointerDown(inside)
+      expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    }
+    fireEvent.keyDown(window, { key: 'a' })
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.pointerDown(document.body)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('shows only the activity list where no Agent can be opened', () => {
+    const store = createSnapshotStore<ProactiveView>({
+      status: 'ready', snapshot: { id: 'me', rev: 1, ...snapshotFixture({ agents: [] }) } as never,
+    })
+    render(<AmbientStatusDot t={translate} useProactive={bindSnapshotSelector(store)} run={run} />)
+    fireEvent.click(screen.getByRole('button', { name: /Needs attention/ }))
+    expect(screen.queryByRole('tablist', { name: en['proactive.panelTitle'] })).toBeNull()
+    expect(screen.getByText('GPT Conversation Design')).toBeTruthy()
   })
 })
 
@@ -575,6 +700,12 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
     // Comms 1:1 Agent DM bridge is registered and cleans up on dispose.
     const bridgeHost = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>
     expect(typeof bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL]).toBe('function')
+    cleanup()
+    render(<>{bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL]!({ agentId: 'scout', agentName: 'Nova' })}</>)
+    expect(screen.getByText('Nova')).toBeTruthy()
+    expect(screen.queryByText('Telegram')).toBeNull()
+    act(() => { store.publish('proactive', { status: 'loading', refreshing: false, byId: new Map(), items: [] }) })
+    expect(screen.getByText('Nova')).toBeTruthy()
 
     await handle.dispose()
     expect(runtime.slots.entries('sidebar.right.chrome.leading')).toHaveLength(0)
@@ -610,6 +741,8 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
         run={run}
         reload={() => undefined}
         openItem={() => undefined}
+        activityTitle={() => 'Notice'}
+        requestTitle={() => 'Request'}
       />,
     )
 
@@ -619,5 +752,10 @@ describe('sidebar.right.chrome.leading mounts, Comms bridge, and Home proactive 
     const promoteButtons = view.getAllByRole('button', { name: en['proactive.action.promote'] })
     fireEvent.click(promoteButtons[0] as HTMLElement)
     await vi.waitFor(() => { expect(run).toHaveBeenCalledWith('promoteDigest', { id: 'dg-1' }) })
+    for (const dismiss of view.getAllByRole('button', { name: en['proactive.action.dismiss'] })) {
+      await act(async () => { fireEvent.click(dismiss) })
+    }
+    expect(run).toHaveBeenCalledWith('dismissDigest', { id: 'dg-1' })
+    expect(run).toHaveBeenCalledWith('dismissThought', { id: 'th-1' })
   })
 })

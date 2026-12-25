@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-/** Interactive 5-step first-run guided tour: unit, persistence, 1-click creation, and shell integration tests. */
+/** Guided tour navigation, setup actions, and sidebar integration. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
+import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -11,30 +12,23 @@ import { SidePeekController } from '@moonweaveai/orsus-client-ui-layout/src/clie
 import type { MainPanelId, PanelInfo } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { GuidedTourModal } from '../src/home/GuidedTourModal.tsx'
-import { Home } from '../src/home/Home.tsx'
 import type { HomeFields } from '../src/home/entity.ts'
 import { en } from '../src/home/locales.ts'
 import { inject as homeInject, PANEL_ID, registerHome } from '../src/home/mount.ts'
 import type { HomeOutcome } from '../src/home/outcome.ts'
-import {
-  extractCreatedId, isSpaceEmptyForTour, isTourSeen, markTourSeen, shouldAutoOpenTour, tourSeenKey,
-  type TourSpaceStatus,
-} from '../src/home/tour.ts'
-import { home, okOutcome, ready, runner, t, useLocale, useViewOf } from './home.support.client.ts'
+import { extractCreatedId, type TourSpaceStatus } from '../src/home/tour.ts'
+import { home, okOutcome, runner, t } from './home.support.client.ts'
 import { workspaceStoreStub } from './workspace-store.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
 afterEach(async () => {
   cleanup()
-  window.localStorage.clear()
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
 function emptyStatus(patch: Partial<TourSpaceStatus> = {}): TourSpaceStatus {
   return {
-    spaceId: 'space-fresh',
-    docsReady: true,
     docsCount: 0,
     agentsCount: 0,
     projectsCount: 0,
@@ -69,7 +63,6 @@ function StatefulTour(props: {
   readonly status?: TourSpaceStatus
   readonly run?: (action: string, input: JsonValue) => Promise<HomeOutcome>
   readonly onClose?: () => void
-  readonly onFinish?: () => void
   readonly onNavigatePanel?: (panel: string) => void
   readonly onOpenModels?: () => void
   readonly onOpenDoc?: (docId: string) => void
@@ -86,7 +79,6 @@ function StatefulTour(props: {
       run={props.run ?? runner()}
       onStepChange={setStep}
       onClose={props.onClose ?? vi.fn()}
-      onFinish={props.onFinish}
       onNavigatePanel={props.onNavigatePanel}
       onOpenModels={props.onOpenModels}
       onOpenDoc={props.onOpenDoc}
@@ -96,34 +88,6 @@ function StatefulTour(props: {
 }
 
 describe('guided tour pure helpers', () => {
-  it('tracks seen state per spaceId in localStorage', () => {
-    expect(isTourSeen(undefined)).toBe(true)
-    expect(isTourSeen('')).toBe(true)
-    expect(isTourSeen('sp-1')).toBe(false)
-    markTourSeen('sp-1')
-    expect(window.localStorage.getItem(tourSeenKey('sp-1'))).toBe('1')
-    expect(isTourSeen('sp-1')).toBe(true)
-    expect(isTourSeen('sp-2')).toBe(false)
-  })
-
-  it('auto-opens only for a fresh, non-dismissed, unseen Space whose docs are ready', () => {
-    const fresh = emptyHomeFields()
-    const status = emptyStatus()
-    expect(isSpaceEmptyForTour(fresh, status)).toBe(true)
-    expect(shouldAutoOpenTour(fresh, status)).toBe(true)
-
-    expect(shouldAutoOpenTour(fresh, emptyStatus({ docsReady: false }))).toBe(false)
-    expect(shouldAutoOpenTour(fresh, emptyStatus({ docsCount: 1 }))).toBe(false)
-    expect(shouldAutoOpenTour(fresh, emptyStatus({ projectsCount: 1 }))).toBe(false)
-    expect(shouldAutoOpenTour(fresh, emptyStatus({ tasksCount: 1 }))).toBe(false)
-    expect(shouldAutoOpenTour(fresh, emptyStatus({ spaceId: undefined }))).toBe(false)
-    expect(shouldAutoOpenTour(emptyHomeFields({ onboarding: { dismissed: true, steps: [] } }), status)).toBe(false)
-    expect(shouldAutoOpenTour(undefined, status)).toBe(false)
-
-    markTourSeen('space-fresh')
-    expect(shouldAutoOpenTour(fresh, status)).toBe(false)
-  })
-
   it('extracts created ids from strings and objects', () => {
     expect(extractCreatedId('proj-1')).toBe('proj-1')
     expect(extractCreatedId({ id: 'doc-9' })).toBe('doc-9')
@@ -142,11 +106,10 @@ describe('GuidedTourModal', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('navigates all 5 steps, switches live background panels, and finishes with persistence', () => {
+  it('navigates all five steps, switches background panels, and closes on Finish', () => {
     const onNavigatePanel = vi.fn()
-    const onFinish = vi.fn()
     const onClose = vi.fn()
-    render(<StatefulTour onNavigatePanel={onNavigatePanel} onFinish={onFinish} onClose={onClose} />)
+    render(<StatefulTour onNavigatePanel={onNavigatePanel} onClose={onClose} />)
 
     expect(screen.getByText('1 / 5')).toBeTruthy()
     expect(onNavigatePanel).toHaveBeenLastCalledWith('home')
@@ -173,38 +136,62 @@ describe('GuidedTourModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['tour.next']) }))
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['tour.finish']) }))
-    expect(onFinish).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
-    expect(isTourSeen('space-fresh')).toBe(true)
   })
 
-  it('closes on Escape and Skip while persisting the seen flag', () => {
+  it('closes on Escape and Skip', () => {
     const onClose = vi.fn()
     render(<StatefulTour onClose={onClose} />)
-    fireEvent.keyDown(window, { key: 'Escape' })
+    const close = screen.getByRole('button', { name: en['tour.close'] })
+    expect(document.activeElement).toBe(close)
+    fireEvent.keyDown(close, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledOnce()
-    expect(isTourSeen('space-fresh')).toBe(true)
-
-    window.localStorage.clear()
     cleanup()
     const onSkipClose = vi.fn()
     render(<StatefulTour onClose={onSkipClose} />)
     fireEvent.click(screen.getByRole('button', { name: en['tour.skip'] }))
     expect(onSkipClose).toHaveBeenCalledOnce()
-    expect(isTourSeen('space-fresh')).toBe(true)
   })
 
-  it('shows model readiness on step 1 and opens Settings -> Models', () => {
+  it('dismisses on a backdrop click and opens Automations from Customize', () => {
+    const onClose = vi.fn()
+    const onOpenAutomations = vi.fn()
+    render(<StatefulTour initialStep={4} onClose={onClose} onOpenAutomations={onOpenAutomations} />)
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(dialog)
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(dialog.parentElement!)
+    expect(onClose).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: en['tour.step.customize.openAutomations'] }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onOpenAutomations).toHaveBeenCalledOnce()
+  })
+
+  it('shows connected models as done without a setup prompt', () => {
+    render(<StatefulTour status={emptyStatus({ modelsConfigured: true, modelCount: 3 })} onOpenModels={vi.fn()} />)
+    expect(screen.getByText(t('tour.step.home.modelsReady', { count: 3 }))).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['tour.step.home.label'] }).getAttribute('data-done')).toBe('true')
+    expect(screen.queryByText(en['tour.step.home.modelsHint'])).toBeNull()
+    expect(screen.queryByRole('button', { name: en['tour.step.home.openModels'] })).toBeNull()
+  })
+
+  it('says one model is ready in the singular', () => {
+    render(<StatefulTour status={emptyStatus({ modelsConfigured: true, modelCount: 1 })} onOpenModels={vi.fn()} />)
+    expect(screen.getByText('1 model ready')).toBeTruthy()
+  })
+
+  it('honors a connected provider without a model count', () => {
+    render(<StatefulTour status={emptyStatus({ modelsConfigured: true, modelCount: undefined })} onOpenModels={vi.fn()} />)
+    expect(screen.getByText(en['tour.step.home.modelReadySingle'])).toBeTruthy()
+    expect(screen.queryByText(en['tour.step.home.modelsHint'])).toBeNull()
+    expect(screen.queryByRole('button', { name: en['tour.step.home.openModels'] })).toBeNull()
+  })
+
+  it('opens Models settings when the catalog confirms there are no models', () => {
     const onOpenModels = vi.fn()
     const onClose = vi.fn()
-    render(
-      <StatefulTour
-        status={emptyStatus({ modelsConfigured: true, modelCount: 3 })}
-        onOpenModels={onOpenModels}
-        onClose={onClose}
-      />,
-    )
-    expect(screen.getByText(t('tour.step.home.modelsReady', { count: 3 }))).toBeTruthy()
+    render(<StatefulTour onOpenModels={onOpenModels} onClose={onClose} />)
+    expect(screen.getByText(en['tour.step.home.modelsHint'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['tour.step.home.openModels'] }))
     expect(onOpenModels).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
@@ -232,6 +219,23 @@ describe('GuidedTourModal', () => {
     fireEvent.click(screen.getByRole('button', { name: en['tour.step.docs.openCreated'] }))
     expect(onOpenDoc).toHaveBeenCalledWith('doc-welcome')
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('opens the Docs page when creation succeeds without a document id', async () => {
+    const onClose = vi.fn()
+    const onOpenDoc = vi.fn()
+    const onNavigatePanel = vi.fn()
+    const run = runner()
+    render(<StatefulTour initialStep={1} run={run} onClose={onClose}
+      onOpenDoc={onOpenDoc} onNavigatePanel={onNavigatePanel} />)
+    fireEvent.click(screen.getByRole('button', { name: en['tour.step.docs.action'] }))
+    const openCreated = await screen.findByRole('button', { name: en['tour.step.docs.openCreated'] })
+    onNavigatePanel.mockClear()
+    fireEvent.click(openCreated)
+    expect(run).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onNavigatePanel).toHaveBeenCalledExactlyOnceWith('docs')
+    expect(onOpenDoc).not.toHaveBeenCalled()
   })
 
   it('creates a starter agent on step 3 and surfaces model-required guidance on failure', async () => {
@@ -293,7 +297,7 @@ describe('GuidedTourModal', () => {
     expect(screen.queryByRole('button', { name: en['tour.step.home.openModels'] })).toBeNull()
   })
 
-  it('shows live existing-entity checkmarks when Space already has items', () => {
+  it('shows completed steps without asking members to recreate existing items', () => {
     render(
       <StatefulTour
         initialStep={1}
@@ -301,11 +305,21 @@ describe('GuidedTourModal', () => {
       />,
     )
     expect(screen.getByText(t('tour.alreadyHave', { count: 4 }))).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['tour.step.docs.action'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['tour.step.agents.label'] }))
+    expect(screen.getByText(t('tour.alreadyHave', { count: 2 }))).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['tour.step.agents.action'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['tour.step.projects.label'] }))
+    expect(screen.getByText(t('tour.alreadyHave', { count: 4 }))).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['tour.step.projects.action'] })).toBeNull()
   })
 })
 
 describe('Home and shell guided tour integration', () => {
-  async function setupShell(spaceId = 'space-new') {
+  type CatalogReply = { ok: true; value: ModelCatalog } | { ok: false }
+  type SessionRemote = { modelCatalog?: () => Promise<CatalogReply> }
+
+  async function setupShell(session?: SessionRemote) {
     const runtime = await SlotTestRuntime.create()
     runtimes.push(runtime)
     const store = workspaceStoreStub()
@@ -315,7 +329,7 @@ describe('Home and shell guided tour integration', () => {
     const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: PANEL_ID })
     const breadcrumbs = new BreadcrumbRegistry(panelInfo)
     const sidePeek = new SidePeekController({ claim: () => () => {} } as never, () => false)
-    const access = { signal: new AbortController().signal, revision: 0, spaceId }
+    const access = { signal: new AbortController().signal, revision: 0, spaceId: 'space-fresh' }
     runtime.ctx.provide('uiSpaceMemberAccess', {
       getSnapshot: () => access,
       subscribe: () => () => {},
@@ -326,6 +340,7 @@ describe('Home and shell guided tour integration', () => {
     runtime.ctx.provide('layout', { selectPanel, panelInfo } as never)
     runtime.ctx.provide('settingsNavigation' as never, { openSection } as never)
     runtime.ctx.provide('uiSpaceDocsOpener' as never, openDoc as never)
+    if (session !== undefined) runtime.remote.provideNamespaces({ session })
     const locale = new LocaleRuntime(runtime.ctx)
     runtime.ctx.provide('locale', locale)
     runtime.slots.installLocale(locale)
@@ -346,18 +361,133 @@ describe('Home and shell guided tour integration', () => {
     return { runtime, store, selectPanel, openSection, openDoc }
   }
 
-  it('auto-opens once for a fresh Space, invokes workspaceStore.act, and re-opens from OnboardingPill', async () => {
-    const { runtime, store, selectPanel } = await setupShell('space-fresh-1')
+  it('starts a configured fresh Space with only the compact Getting started entry', async () => {
+    const catalog = Promise.withResolvers<{ ok: true; value: ModelCatalog }>()
+    const { runtime, store } = await setupShell({ modelCatalog: () => catalog.promise })
+    const page = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     const overlay = runtime.renderSlot('shell.overlay', {})
-    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true })
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
 
     act(() => {
       store.publish('home', { status: 'ready', refreshing: false, byId: new Map(), items: [{ id: 'me', ...emptyHomeFields() }] })
       store.publish('doc', { status: 'ready', refreshing: false, byId: new Map(), items: [] })
     })
 
-    // Auto-opened on step 1
-    expect(await overlay.view.findByRole('dialog')).toBeTruthy()
+    const entry = pill.view.getByRole('button', { name: en['onboarding.title'] })
+    expect(entry.getAttribute('aria-expanded')).toBe('false')
+    expect(pill.view.getAllByRole('button')).toEqual([entry])
+    expect(pill.view.queryByRole('region', { name: en['onboarding.title'] })).toBeNull()
+    expect(overlay.view.queryByRole('dialog')).toBeNull()
+    expect(page.view.queryByText(/welcome to your .*space/i)).toBeNull()
+    expect(page.view.queryByRole('button', { name: /guided tour/i })).toBeNull()
+
+    fireEvent.click(entry)
+    expect(pill.view.getByRole('region', { name: en['onboarding.title'] })).toBeTruthy()
+    expect(overlay.view.queryByRole('dialog')).toBeNull()
+    fireEvent.click(pill.view.getByRole('button', { name: en['tour.startButton'] }))
+    expect(overlay.view.getByRole('dialog', { name: en['tour.step.home.title'] })).toBeTruthy()
+    expect(pill.view.queryByRole('button')).toBeNull()
+    expect(overlay.view.queryByText(en['tour.step.home.modelsMissing'])).toBeNull()
+    expect(overlay.view.queryByText(en['tour.step.home.modelsHint'])).toBeNull()
+
+    await act(async () => {
+      catalog.resolve({ ok: true, value: {
+        default: { provider: 'configured', model: 'one' }, routableProviders: ['configured'], failures: [],
+        groups: [{ id: 'configured', name: 'Configured provider', models: [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }] }],
+      } })
+    })
+    expect(overlay.view.getByText(t('tour.step.home.modelsReady', { count: 2 }))).toBeTruthy()
+    expect(overlay.view.queryByText(en['tour.step.home.modelsHint'])).toBeNull()
+    expect(overlay.view.queryByRole('button', { name: en['tour.step.home.openModels'] })).toBeNull()
+
+    fireEvent.click(overlay.view.getByRole('button', { name: en['tour.step.customize.label'] }))
+    fireEvent.click(overlay.view.getByRole('button', { name: en['tour.finish'] }))
+    expect(overlay.view.queryByRole('dialog')).toBeNull()
+    expect(store.act).not.toHaveBeenCalledWith('dismissOnboarding', { dismissed: true })
+    expect(pill.view.getByRole('button', { name: en['step.model'] }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('marks only live documents, active projects, and open tasks as existing work', async () => {
+    const { runtime, store } = await setupShell({})
+    const overlay = runtime.renderSlot('shell.overlay', {})
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    const fields = emptyHomeFields()
+    const publish = (kind: string, items: readonly unknown[]) => {
+      store.publish(kind, { status: 'ready', refreshing: false, byId: new Map(), items })
+    }
+    act(() => {
+      publish('home', [{ id: 'me', ...fields, onboarding: {
+        ...fields.onboarding, steps: [...fields.onboarding.steps, { id: 'model', done: true }],
+      } }])
+      publish('doc', [null, 'invalid', { id: 'trashed-doc', trashed: true }])
+      publish('project', [{ id: 'inactive-project', status: 'archived' }])
+      publish('task', [{ id: 'trashed-task', trashed: true }, { id: 'archived-task', archived: true }])
+    })
+    fireEvent.click(pill.view.getByRole('button', { name: en['onboarding.title'] }))
+    fireEvent.click(pill.view.getByRole('button', { name: en['tour.startButton'] }))
+    expect(overlay.view.getByText(en['tour.step.home.modelReadySingle'])).toBeTruthy()
+    const docs = overlay.view.getByRole('button', { name: en['tour.step.docs.label'] })
+    const projects = overlay.view.getByRole('button', { name: en['tour.step.projects.label'] })
+    expect(docs.getAttribute('data-done')).not.toBe('true')
+    expect(projects.getAttribute('data-done')).not.toBe('true')
+
+    act(() => {
+      publish('doc', [{ id: 'live-doc' }])
+      publish('project', [{ id: 'live-project', status: 'active' }])
+    })
+    expect(docs.getAttribute('data-done')).toBe('true')
+    expect(projects.getAttribute('data-done')).not.toBe('true')
+    act(() => { publish('task', [{ id: 'open-task', trashed: false, archived: false }]) })
+    expect(projects.getAttribute('data-done')).toBe('true')
+    fireEvent.click(projects)
+    expect(overlay.view.getByText(t('tour.alreadyHave', { count: 2 }))).toBeTruthy()
+  })
+
+  it.each(['refused', 'unreachable', 'provider failed'] as const)('clears the missing-model warning when the next catalog read is %s', async (failure) => {
+    const empty: ModelCatalog = {
+      default: { provider: 'configured', model: 'one' }, routableProviders: [], groups: [], failures: [],
+    }
+    const pending = Promise.withResolvers<CatalogReply>()
+    const modelCatalog = vi.fn<() => Promise<CatalogReply>>().mockResolvedValue({ ok: true, value: empty })
+    const { runtime, store } = await setupShell({ modelCatalog })
+    await act(async () => {
+      store.publish('home', { status: 'ready', refreshing: false, byId: new Map(), items: [{ id: 'me', ...emptyHomeFields() }] })
+    })
+    const overlay = runtime.renderSlot('shell.overlay', {})
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    fireEvent.click(await pill.view.findByRole('button', { name: en['onboarding.title'] }))
+    fireEvent.click(pill.view.getByRole('button', { name: en['tour.startButton'] }))
+    expect(await overlay.view.findByText(en['tour.step.home.modelsMissing'])).toBeTruthy()
+    fireEvent.click(overlay.view.getByRole('button', { name: en['tour.close'] }))
+
+    modelCatalog.mockReturnValue(pending.promise)
+    fireEvent.click(pill.view.getByRole('button', { name: en['tour.startButton'] }))
+    expect(overlay.view.getByRole('dialog')).toBeTruthy()
+    expect(overlay.view.queryByText(en['tour.step.home.modelsMissing'])).toBeNull()
+    await act(async () => {
+      if (failure === 'unreachable') pending.reject(new Error('Disconnected'))
+      else if (failure === 'refused') pending.resolve({ ok: false })
+      else pending.resolve({ ok: true, value: {
+        ...empty, failures: [{ id: 'configured', name: 'Configured provider', message: 'Catalog unavailable' }],
+      } })
+    })
+    expect(overlay.view.queryByText(en['tour.step.home.modelsMissing'])).toBeNull()
+    expect(overlay.view.queryByRole('button', { name: en['tour.step.home.openModels'] })).toBeNull()
+  })
+
+  it('creates a doc through workspace actions and reopens the tour from the checklist', async () => {
+    const { runtime, store, selectPanel } = await setupShell()
+    const overlay = runtime.renderSlot('shell.overlay', {})
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+
+    act(() => {
+      store.publish('home', { status: 'ready', refreshing: false, byId: new Map(), items: [{ id: 'me', ...emptyHomeFields() }] })
+      store.publish('doc', { status: 'ready', refreshing: false, byId: new Map(), items: [] })
+    })
+
+    fireEvent.click(pill.view.getByRole('button', { name: en['onboarding.title'] }))
+    fireEvent.click(pill.view.getByRole('button', { name: en['tour.startButton'] }))
+    expect(overlay.view.getByRole('dialog')).toBeTruthy()
     expect(overlay.view.getByText('1 / 5')).toBeTruthy()
 
     // Navigate to Docs step & 1-click create
@@ -371,32 +501,25 @@ describe('Home and shell guided tour integration', () => {
       expect(store.act).toHaveBeenCalledWith('writeDoc', { id: 'doc-1', text: en['tour.step.docs.defaultBody'] })
     })
 
-    // Close tour -> persists seen flag in localStorage
     fireEvent.click(overlay.view.getByRole('button', { name: en['tour.close'] }))
     expect(overlay.view.queryByRole('dialog')).toBeNull()
-    expect(isTourSeen('space-fresh-1')).toBe(true)
-
-    // Re-open from OnboardingPill
-    fireEvent.click(pill.view.getByRole('button', { name: t('onboarding.left', { count: 5 }) }))
-    expect(await overlay.view.findByRole('dialog')).toBeTruthy()
+    fireEvent.click(pill.view.getByRole('button', { name: en['tour.startButton'] }))
+    expect(overlay.view.getByRole('dialog')).toBeTruthy()
+    expect(overlay.view.getByText('1 / 5')).toBeTruthy()
   })
 
-  it('shows the empty-space banner and header button on Home to launch the guided tour', () => {
-    const onOpenTour = vi.fn()
-    render(
-      <Home
-        t={t}
-        useView={useViewOf(ready(emptyHomeFields()))}
-        useLocale={useLocale}
-        run={runner()}
-        reload={vi.fn()}
-        openItem={vi.fn()}
-        onOpenTour={onOpenTour}
-      />,
-    )
-    expect(screen.getByText(en['tour.bannerTitle'])).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en['tour.startButton'] }))
-    fireEvent.click(screen.getByRole('button', { name: en['tour.reopenButton'] }))
-    expect(onOpenTour).toHaveBeenCalledTimes(2)
+  it('keeps the guided tour reachable after checklist dismissal', async () => {
+    const { runtime, store } = await setupShell()
+    const overlay = runtime.renderSlot('shell.overlay', {})
+    const pill = runtime.renderSlot('sidebar.onboarding', { wide: true, checklistHost: null })
+    const fields = emptyHomeFields()
+    act(() => {
+      store.publish('home', { status: 'ready', refreshing: false, byId: new Map(), items: [
+        { id: 'me', ...fields, onboarding: { ...fields.onboarding, dismissed: true } },
+      ] })
+    })
+    expect(pill.view.queryByRole('region', { name: en['onboarding.title'] })).toBeNull()
+    fireEvent.click(pill.view.getByRole('button', { name: en['tour.reopenButton'] }))
+    expect(overlay.view.getByRole('dialog')).toBeTruthy()
   })
 })

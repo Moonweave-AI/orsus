@@ -1,4 +1,4 @@
-# Keyless parent-model overlay for the DSH SDK diagnostic snapshot.
+# Keyless parent-model overlay for the Orsus SDK diagnostic snapshot.
 
 - id: llm-orsus
   name: '@moonweaveai/orsus-llm-orsus-api-key'

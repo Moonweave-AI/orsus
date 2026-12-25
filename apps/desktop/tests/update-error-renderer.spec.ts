@@ -33,7 +33,7 @@ it.each(['en', 'zh-CN'])('keeps ordinary diagnostics folded, text-only, and keyb
   const respond = vi.fn(async () => {})
   let publish!: (view: UpdateDialogView | null) => void
   const api: UpdateDialogApi = { status: async () => state, respond, subscribe: (listener) => { publish = listener; return () => {} } }
-  Object.defineProperty(p.dom.window, 'dshUpdateDialog', { value: api })
+  Object.defineProperty(p.dom.window, 'orsusUpdateDialog', { value: api })
   p.run()
   await expect.poll(() => p.element('dialog').hidden).toBe(false)
   const disclosure = p.element('technical-details') as HTMLDetailsElement

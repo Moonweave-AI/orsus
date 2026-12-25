@@ -34,5 +34,5 @@ export function AccountQuotaNotice({ matched, useAccount }: AccountQuotaNoticePr
     if (previousSignedIn.current && !signedIn) dismiss()
     previousSignedIn.current = signedIn
   }, [dismiss, signedIn])
-  return <Toast text={message} icon={<IconWarningOutlineRegular size={18} />} onDone={dismiss} />
+  return <Toast text={message} icon={<IconWarningOutlineRegular size={16} />} onDone={dismiss} />
 }

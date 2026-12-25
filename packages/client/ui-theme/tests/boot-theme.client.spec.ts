@@ -7,6 +7,10 @@ import type { FontSizes, ThemePreference } from '../src/theme-settings.ts'
 
 const DARK_ATTRIBUTE = 'data-ds-dark-theme'
 
+/** Rules that follow the scheme the body script resolved, as weak as the preference's own rules. */
+const RESOLVED = ':where([data-ds-boot-scheme=light]):root{color-scheme:light}:where([data-ds-boot-scheme=light]) body{background-color:#f6f6f8;--dsw-boot-bg:#f6f6f8}'
+  + ':where([data-ds-boot-scheme=dark]):root{color-scheme:dark}:where([data-ds-boot-scheme=dark]) body{background-color:#0b0b0d;--dsw-boot-bg:#0b0b0d}'
+
 function mockSystemDark(matches: boolean): void {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches }) as MediaQueryList))
 }
@@ -21,6 +25,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   delete document.documentElement.dataset.dsThemeSource
+  delete document.documentElement.dataset.dsBootScheme
   delete document.body.dataset.layoutFullWidth
   document.body.removeAttribute(DARK_ATTRIBUTE)
   for (const name of ['--dsw-content-font-size', '--dsw-code-font-size', '--dsw-terminal-font-size', '--dsw-font-scale']) document.body.style.removeProperty(name)
@@ -35,7 +40,7 @@ describe('theme bootstrap row', () => {
     expect(head).toMatchObject({ kind: 'style' })
     expect(body).toMatchObject({ kind: 'script', placement: 'body' })
     if (head?.kind !== 'style') throw new Error('theme head bootstrap row is not a style')
-    expect(head.text).toBe(':root{color-scheme:dark}body{background-color:#09090b;--dsw-boot-bg:#09090b}')
+    expect(head.text).toBe(`:root{color-scheme:dark}body{background-color:#0b0b0d;--dsw-boot-bg:#0b0b0d}${RESOLVED}`)
     expect(document.body.hasAttribute(DARK_ATTRIBUTE)).toBe(false)
     if (body?.kind !== 'script') throw new Error('theme body bootstrap row is not a script')
     runInNewContext(body.text, { document, matchMedia: globalThis.matchMedia })
@@ -48,7 +53,7 @@ describe('theme bootstrap row', () => {
     mockSystemDark(true)
     const [head] = bootThemeInjections('light')
     if (head?.kind !== 'style') throw new Error('theme head bootstrap row is not a style')
-    expect(head.text).toBe(':root{color-scheme:light}body{background-color:#f4f4f6;--dsw-boot-bg:#f4f4f6}')
+    expect(head.text).toBe(`:root{color-scheme:light}body{background-color:#f6f6f8;--dsw-boot-bg:#f6f6f8}${RESOLVED}`)
     executeBootstrap('light')
     expect(document.body.hasAttribute(DARK_ATTRIBUTE)).toBe(false)
   })
@@ -63,12 +68,29 @@ describe('theme bootstrap row', () => {
     expect(document.body.hasAttribute(DARK_ATTRIBUTE)).toBe(dark)
   })
 
+  it('starts with the mode this browser last applied for a member and ignores an unusable entry', () => {
+    mockSystemDark(false)
+    const [, body] = bootThemeInjections('system')
+    if (body?.kind !== 'script') throw new Error('theme body bootstrap row is not a script')
+    const run = (getItem: () => string | null): void => {
+      runInNewContext(body.text, { document, matchMedia: globalThis.matchMedia, localStorage: { getItem } })
+    }
+    run(() => JSON.stringify({ appearance: { mode: 'dark' } }))
+    expect(document.documentElement.dataset).toMatchObject({ dsThemeSource: 'dark', dsBootScheme: 'dark' })
+    expect(document.body.hasAttribute(DARK_ATTRIBUTE)).toBe(true)
+    for (const entry of [() => null, () => '{', () => JSON.stringify({ appearance: { mode: 'sepia' } }), (): never => { throw new Error('blocked') }]) {
+      run(entry)
+      expect(document.documentElement.dataset).toMatchObject({ dsThemeSource: 'system', dsBootScheme: 'light' })
+    }
+  })
+
   it('uses a media query for the system canvas palette', () => {
     const [head] = bootThemeInjections('system')
     if (head?.kind !== 'style') throw new Error('theme head bootstrap row is not a style')
     expect(head.text).toBe(
-      ':root{color-scheme:light}body{background-color:#f4f4f6;--dsw-boot-bg:#f4f4f6}'
-      + '@media(prefers-color-scheme:dark){:root{color-scheme:dark}body{background-color:#09090b;--dsw-boot-bg:#09090b}}',
+      ':root{color-scheme:light}body{background-color:#f6f6f8;--dsw-boot-bg:#f6f6f8}'
+      + '@media(prefers-color-scheme:dark){:root{color-scheme:dark}body{background-color:#0b0b0d;--dsw-boot-bg:#0b0b0d}}'
+      + RESOLVED,
     )
   })
 

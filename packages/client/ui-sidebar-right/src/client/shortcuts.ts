@@ -1,9 +1,10 @@
 /** Sidebar-owned commands resolved against the currently mounted page. */
 import type { Shortcuts, ShortcutBinding, ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
-import { closeTopModal } from '@moonweaveai/orsus-client-ui-primitives'
+import { closeTopModal, openPageClose } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SidebarRightController } from './service.ts'
 import type { SidebarRightTarget } from './focus.ts'
+import { TOOL_DIGITS, type ToolKind } from './shell/AddMenu.tsx'
 import type {} from './locales.ts'
 
 /**
@@ -41,7 +42,7 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
     },
   })]
   disposers.push(shortcuts.register({
-    id: 'assistant.open' as ShortcutCommandId, label: () => t('assistant.open'), aliases: ['assistant', 'ask'],
+    id: 'assistant.open' as ShortcutCommandId, label: () => t('command.assistant'), aliases: ['assistant', 'ask'],
     defaults: {
       'desktop:macos': { code: 'KeyJ', modifiers: ['primary'] },
       'desktop:windows': { code: 'KeyJ', modifiers: ['primary'] },
@@ -74,6 +75,23 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
       },
     }))
   }
+  for (const [kind, digit] of Object.entries(TOOL_DIGITS)) {
+    for (const split of [false, true]) {
+      const binding: ShortcutBinding = { code: `Digit${digit}`,
+        modifiers: split ? ['primary', 'alt', 'shift'] : ['primary', 'alt'] }
+      disposers.push(shortcuts.register({
+        id: (split ? `pane.split.${kind}` : `pane.open.${kind}`) as ShortcutCommandId,
+        label: () => t(split ? 'command.openSplit' : 'command.open', { tool: t(`tool.${kind as ToolKind}`) }), aliases: [kind, 'panel'],
+        defaults: { 'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding,
+          'web:macos': binding, 'web:windows': binding },
+        regions: ['page', 'editable', 'terminal'], modals: [],
+        resolve: () => {
+          if (sidebar.commandTarget(null) === undefined || !sidebar.knows(kind)) return { status: 'pass' }
+          return { status: 'handled', run: () => { sidebar.openToolWithFocus(kind, split) } }
+        },
+      }))
+    }
+  }
   for (const kind of ['close', 'refresh'] as const) {
     const desktop: ShortcutBinding = { code: kind === 'close' ? 'KeyW' : 'KeyR', modifiers: ['primary'] }
     const web: ShortcutBinding = { ...desktop, modifiers: ['primary', 'alt'] }
@@ -83,8 +101,13 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
         'web:windows': web, ...(kind === 'close' ? { 'web:macos': web } : {}) },
       regions: ['page', 'editable', 'terminal'], modals: kind === 'close' ? ['settings', 'shortcuts', 'other'] : [],
       resolve: ({ target: element, source, modal }) => {
+        const shownIn = element?.ownerDocument
         if (kind === 'close' && modal !== null) {
-          return { status: 'handled', run: () => { closeTopModal(document) } }
+          return { status: 'handled', run: () => { closeTopModal(shownIn ?? document) } }
+        }
+        // In a tab's own window the command closes that window, which returns the tab to the panel.
+        if (kind === 'close' && shownIn !== undefined && shownIn !== document) {
+          return { status: 'handled', run: () => { shownIn.defaultView?.close() } }
         }
         const target = sidebar.focusedTarget(element)
         if (target === undefined && (source === 'iframe' || element?.closest('[data-sidebar-right-session]'))) {
@@ -100,6 +123,8 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
         if (target !== undefined && sidebar.canCloseTarget(target)) {
           return { status: 'handled', run: () => { sidebar.closeTarget(target) } }
         }
+        const leavePage = openPageClose(document)
+        if (leavePage !== undefined) return { status: 'handled', run: leavePage }
         if (shortcuts.runtime !== 'desktop') return { status: 'blocked', reason: t('command.noFocus') }
         return { status: 'handled', run: () => {
           if (target === undefined || sidebar.isTargetCurrent(target)) closeWindow()

@@ -6,8 +6,8 @@
   en: 39a011b5c9eb8499
   zh: fae06acc253c0650
 /moonweaveai-orsus-experimental-taint:
-  en: 349c4d16cd25ecad
-  zh: 41303f3842bfa799
+  en: c3152fb3d189af54
+  zh: c25c94e15c859e8f
 /moonweaveai-orsus-experimental-taint/summary:
   en: bd075f60852dedef
   zh: a1026ad4148de0e2
@@ -21,11 +21,11 @@
   en: 509a372faf19675f
   zh: c8d6ca42fbace2a0
 /moonweaveai-orsus-experimental-taint/use-this-package/minimal-configuration:
-  en: ea6aa09eba10ba15
-  zh: a715bf847cc65e1a
+  en: 83b4bbd7849892f5
+  zh: ea971a8ee668db0f
 /moonweaveai-orsus-experimental-taint/use-this-package/tool-classification-under-taint:
-  en: 5fad1316b05f36c0
-  zh: 3ab35ec66127083f
+  en: f1f75b784f2e60c9
+  zh: 380c358b69386297
 /moonweaveai-orsus-experimental-taint/use-this-package/reading-the-state-and-extending-the-rules:
   en: d298ec51f2d561ff
   zh: 88f20b9abd51a2a2
@@ -33,8 +33,8 @@
   en: 0f85781afe649e17
   zh: 6d490810d91036d7
 /moonweaveai-orsus-experimental-taint/further-exploration:
-  en: fa2381c86c0a45b2
-  zh: a06333b79a552240
+  en: 885b071bbf6dfab5
+  zh: 5c2e533fd86aeb60
 /moonweaveai-orsus-experimental-taint/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

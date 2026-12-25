@@ -32,7 +32,7 @@ Mount the package after `workspace-domain`, with `ctx.storageDomain` and `ctx.sp
   config:
     maxInlineBytes: 1500000
     fileScanLimit: 5000
-    trashDirectory: .dsh-trash
+    trashDirectory: .orsus-trash
 ```
 
 `maxInlineBytes` is the largest text file that `get` serves and `writeFile` and `createFile` accept. `fileScanLimit` is the most entries one `syncFiles` run adopts. `trashDirectory` is the hidden directory inside the mounted directory that holds deleted files; it must be one name that starts with a dot.
@@ -56,7 +56,7 @@ A `list` omits `body`; a `get` and the patches of the change stream carry it. Ti
 |---|---|---|
 | `createDoc`, `renameDoc`, `moveDoc`, `setDocIcon`, `writeDoc`, `unshareDoc` | routine | `writeDoc` takes the head revision it read and refuses a stale one |
 | `deleteDoc`, `restoreDoc` | routine | The subtree is trashed and restored together |
-| `shareDoc`, `purgeDoc` | sensitive | An agent that is not Full asks the Space owners and admins |
+| `shareDoc`, `setDocAccess`, `purgeDoc` | sensitive | An agent that is not Full asks the Space owners and admins. `setDocAccess` lets only the listed people open a page, or lets it follow its parent and the Space again; below a restricted page it refuses. Undoing a restriction also sets back the share list entries it added or widened |
 | `createFile`, `renameFile`, `moveFile`, `writeFile`, `restoreFile`, `uncreateFile` | routine | `uncreateFile` is the undo of `createFile` |
 | `deleteFile` | routine | Open tabs are bindings; `force` closes them and notifies their owners |
 | `purgeFile` | sensitive | Removes a trashed subtree's bytes for good; it has no undo |
@@ -64,16 +64,22 @@ A `list` omits `body`; a `get` and the patches of the change stream carry it. Ti
 | `createComment`, `editComment`, `resolveComment`, `deleteComment`, `addAttachment`, `deleteAttachment` | routine | A deleted comment cannot be restored, so `deleteComment` has no undo |
 | `reanchorComments` | routine, silent | Moves a doc comment's anchor to where its quote now sits, or marks it `detached`; fails with `comment.no-change` when nothing moved |
 
+The browser-safe entry `@moonweaveai/orsus-experimental-workspace-knowledge/db-columns` exports `DEFAULT_DB_SCHEMA`, the columns of a database that stores none of its own.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-The ledger owns doc and comment data, so the actions call `createPage`, `updatePage`, `movePage`, `trashPage`, `untrashPage`, `share`, `revoke`, `appendRevision`, and the comment calls. A doc's revision is the page's `updatedAt` in milliseconds, so every ledger change moves it, including changes made outside this package. `deleteDoc` trashes the page and every active doc below it and records the subtree root and the deleting principal in the `doc_trash` table; `restoreDoc` restores the pages that name the root. A page trashed elsewhere restores alone.
+The ledger owns doc and comment data, so the actions call `createPage`, `updatePage`, `movePage`, `trashPage`, `untrashPage`, `share`, `revoke`, `appendRevision`, and the comment calls. An agent without a directory entry in the Space has its page access checked as the Space owner, while its revisions and comments name the agent; it edits and deletes only its own comments. A doc's revision is the page's `updatedAt` in milliseconds, so every ledger change moves it, including changes made outside this package. `deleteDoc` trashes the page and every active doc below it and records the subtree root and the deleting principal in the `doc_trash` table; `restoreDoc` restores the pages that name the root. A page trashed elsewhere restores alone.
 
-Files live in the `workspace_knowledge` storage domain (version 1). A `file` row holds a stable id, the parent id, and the name; the path is derived from the parent chain, so renaming a folder changes one row. `syncFiles` walks the mounted directory, adopts new entries with new ids, updates size and modification time, and drops rows whose entry vanished, together with their tabs. It skips `.git`, `node_modules`, the trash directory, symbolic links, and names with characters the lab rejects. File actions run one at a time per Host. A rename or move refuses a destination that exists on disk but is not tracked, and every write refuses a path that became a symbolic link.
+Files live in the `workspace_knowledge` storage domain (version 1). Its `doc_template` table holds the page templates a Space shares and `doc_revision_name` the names members gave page versions; a store written without these tables opens unchanged. A `file` row holds a stable id, the parent id, and the name; the path is derived from the parent chain, so renaming a folder changes one row. `syncFiles` walks the mounted directory, adopts new entries with new ids, updates size and modification time, and drops rows whose entry vanished, together with their tabs. It skips `.git`, `node_modules`, the trash directory, symbolic links, and names with characters the lab rejects. File actions run one at a time per Host. A rename or move refuses a destination that exists on disk but is not tracked, and every write refuses a path that became a symbolic link.
+
+A filesystem write or edit by a Space agent marks the file it names with `writing` until that turn ends, then with `written` and the text the file had before; `writing` lives in Host memory; each landed write is also stored in the `agent_write` table, so `written` returns after a restart, and a finished write names its agent in `by`. The mark is dropped once the file no longer holds what the agent left, or someone else writes, creates, renames, moves or trashes it. `stopFileWriter` cancels the writing turn and applies the rule of the Session's own stop action (`mayStopSession` of `@moonweaveai/orsus-space`, for a subagent also in its parent, and no stop when the Session's owner refuses to open it); an agent is always refused. A file being written carries `stoppable` only for a member who passes that rule. `file_access` reports the calling member as `viewer` when their Space role is guest, and the workspace domain refuses their actions with `act.viewer`. Deleting a Space template keeps it hidden so `restoreDocTemplate` returns it unchanged. Undoing a template change also removes the properties and database views it added and returns the default to the template that had it.
+
+A guest writes a file only after an approved edit request for it. Edit requests for pages, Sessions and files reach the owners and admins as Inbox items when the Inbox is mounted, and the requester gets the outcome there. Public-link visitor comments appear as `comment` entities with `publicVisitor: true` that nobody can edit or resolve; an agent reads their text after a line marking it as untrusted outside content, and cannot delete them.
 
 `deleteFile` moves the subtree into `<trashDirectory>/<slot>/<name>` and marks its rows. A descendant trashed earlier keeps its own slot. `restoreFile` moves the root back and refuses when the parent is trashed, the name is taken, or the bytes are gone. Tabs and notices are side effects of a delete, so the action returns them as `effects`: they are published but an undo does not check them, and a later dismissal of a notice never makes the undo stale.
 
-Undo uses the workspace domain's inverse actions. The inverse of `createDoc` is `deleteDoc`, of `createFile` is `uncreateFile`, and of a share that widened a grant is the earlier share. An undo refuses with `undo.changed-since` when a touched entity moved on.
+Undo uses the workspace domain's inverse actions. The inverse of `createDoc` is `deleteDoc`, of `createFile` is `uncreateFile`, and of a share that widened a grant is the earlier share. An undo refuses with `undo.changed-since` when a touched entity moved on. Before an Undo of a write or creation changes anything it compares the file on disk with what that action left, and refuses with `file.changed-outside` when they differ; `writeFile` does the same when given `expectedBody`, which the editor sends. An Undo that would remove a new folder which now holds anything, added inside or outside Orsus, refuses with `file.folder-not-empty`. A file whose bytes are not UTF-8 is never overwritten (`file.not-utf8`), a replaced file keeps its mode, and a stored Undo of a write that does not say which text it may overwrite is refused (`file.undo-unverifiable`).
 
 <a id="further-exploration"></a>
 ## Further Exploration

@@ -1,4 +1,4 @@
-import { fileExtension, FileTypeIcon, fileSizeText, IconCloseFillRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, fileExtension, FileTypeIcon, fileSizeText, IconCloseFillRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './FileCard.module.css'
 
 /** Localized strings consumed by one pending-file card. */
@@ -60,14 +60,13 @@ export function FileCard({
             <span className={css.meta}>{meta}</span>
           </span>
         )}
-      <button
-        type="button"
+      <Button variant="secondary" size="xs"
         className={retryable ? `${css.remove} ${css.removeFailed}` : css.remove}
         aria-label={labels.remove}
         onClick={onRemove}
       >
         <IconCloseFillRegular size={12} />
-      </button>
+      </Button>
       {state === 'uploading' && (
         <span className={css.progressTrack} aria-hidden>
           <span

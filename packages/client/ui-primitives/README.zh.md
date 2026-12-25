@@ -1,5 +1,5 @@
 ---
-description: "dsh Web 客户端共享的 React UI 原子组件：控件、图标、Markdown 与数学公式渲染，以及终端/读取/差异/搜索/网页输出卡片（零 Cordis）。"
+description: "orsus Web 客户端共享的 React UI 原子组件：控件、图标、Markdown 与数学公式渲染，以及终端/读取/差异/搜索/网页输出卡片（零 Cordis）。"
 kind: "package-library"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-library"
 
 ## 概述
 
-使用 `dsh-client-ui-primitives`，通过共享 React UI 构建 Web 客户端控件并渲染 agent 输出。它提供标准控件、图标、锚定浮层，以及用于带 TeX 公式的 Markdown、终端输出、文件读取、差异、搜索、网页检索和 JSON 的渲染器。这些渲染器会丢弃原始 HTML、限制链接并解析 ANSI 转义序列，以处理不受信任的模型输出。组件不 import Cordis 运行时；调用方提供本地化 label，主题相关颜色使用 `--dsw-*` 设计 token。
+使用 `orsus-client-ui-primitives`，通过共享 React UI 构建 Web 客户端控件并渲染 agent 输出。它提供标准控件、图标、锚定浮层，以及用于带 TeX 公式的 Markdown、终端输出、文件读取、差异、搜索、网页检索和 JSON 的渲染器。这些渲染器会丢弃原始 HTML、限制链接并解析 ANSI 转义序列，以处理不受信任的模型输出。组件不 import Cordis 运行时；调用方提供本地化 label，主题相关颜色使用 `--dsw-*` 设计 token。
 
 侧边编辑使用 `Sheet`，版本冲突使用 `ConflictNotice`，破坏性操作使用 `HoldToConfirm`。`AgentCapabilityEditor` 接收本地化标签与 Host 返回的能力目录。
 
@@ -33,7 +33,7 @@ kind: "package-library"
 
 对话框内渲染的对话框叠在其上方，两者在同一次提交中挂载时也是如此。由右侧面板、侧边预览或导航路径发起的关闭请求，会先按层级从深到浅、同层从新到旧询问嵌套对话框；任一拒绝，外层的 `onClose` 就不会被调用。所有者自行将 `open` 置为 false 时不会被询问。居中对话框内的抽屉打开在该对话框之上，而不是预览内部。抽屉覆盖预览内容期间，预览对话框带有最上层此类抽屉的 `shortcutModal`。
 
-`Toast` 在浅色和深色模式下均使用主题的系统提示背景与文字颜色。`Menu` 数据条目与 `MenuItemButton` 组件条目接收功能 owner 提供的有效快捷键，并在末端以无背景的浅灰色文字对齐显示，子菜单也采用同一呈现。`ShortcutKeys` 默认以无方块的按键文字显示菜单和行内提示。`tooltip` 变体在深色气泡上使用稍浅的键帽，以加号连接的组合则共用一个填充色块。`Tooltip.shortcutKeys` 将键帽与可选的本地化操作文本垂直居中排列，标签为空时只显示按键。可选的 `className` 供调用方设置交互状态样式。`Modal` 使用框架共享的浮层起点，视口边距至少为 24px。其遮罩不绘制 Windows 顶栏区域，覆盖整个视口的模态层仍阻挡背景点击。`Modal` 与设置外壳通过 `useModalLayer` 共用顶层 Esc 和 Tab 处理，关闭时恢复先前焦点。`closeTopModal(document)` 请求前台弹窗当前的关闭操作；上层菜单或未注册的对话框会阻止关闭其后方弹窗。组件通过 `isBehindModal` 避免将焦点移到嵌套弹窗后方。菜单先消费自己的 Esc，再由模态层处理关闭。 `observeComposition` 为局部弹层和录键处理提供相同的 composition-end 与旧版 IME 保护；调用方随交互生命周期释放其 document 监听。
+`Toast` 在浅色和深色模式下均使用主题的系统提示背景与文字颜色。`Menu` 数据条目与 `MenuItemButton` 组件条目接收功能 owner 提供的有效快捷键，并在末端以无背景的浅灰色文字对齐显示，子菜单也采用同一呈现。`ShortcutKeys` 默认以无方块的按键文字显示菜单和行内提示。`keyHint` 按访问设备命名以 macOS 符号书写的固定组合键，例如在 Windows 和 Linux 上把 `⌘↵` 显示为 `Ctrl+Enter`；`Button.kbd`、审批卡片、上下文菜单和提示栏均使用它。`tooltip` 变体在深色气泡上使用稍浅的键帽，以加号连接的组合则共用一个填充色块。`Tooltip.shortcutKeys` 将键帽与可选的本地化操作文本垂直居中排列，标签为空时只显示按键。可选的 `className` 供调用方设置交互状态样式。`Modal` 使用框架共享的浮层起点，视口边距至少为 24px。其遮罩不绘制 Windows 顶栏区域，覆盖整个视口的模态层仍阻挡背景点击。`Modal` 与设置外壳通过 `useModalLayer` 共用顶层 Esc 和 Tab 处理，关闭时恢复先前焦点。`closeTopModal(document)` 请求前台弹窗当前的关闭操作；上层菜单或未注册的对话框会阻止关闭其后方弹窗。组件通过 `isBehindModal` 避免将焦点移到嵌套弹窗后方。菜单先消费自己的 Esc，再由模态层处理关闭。 `observeComposition` 为局部弹层和录键处理提供相同的 composition-end 与旧版 IME 保护；调用方随交互生命周期释放其 document 监听。
 
 弹窗自动进入及弹窗、菜单回焦，包括通过 Esc 和应用关闭快捷键触发的回焦，均使用 `focusWithoutRing(element, options?)`，在 Tab 或方向键导航恢复正常焦点样式前抑制外轮廓线。弹窗容器仍不绘制焦点外框。原有边框、阴影和错误状态保持不变。用 `data-modal-autofocus` 标记弹窗的初始控件，让模态层先保存触发控件，再移动焦点。随弹窗挂载的控件不得使用 React `autoFocus`，因为它会在保存触发控件前执行。弹窗容器获得焦点时，Tab 和 Shift+Tab 分别进入第一个和最后一个可聚焦控件。
 
@@ -48,13 +48,15 @@ kind: "package-library"
 
 | 导出 | 是什么 |
 |---|---|
-| `Button` | 可点击操作；`variant` 选择 `primary`、`ghost`、`outline` 或 `toolbar`。ref 指向原生按钮，供焦点控制与浮层锚定使用。 |
-| `Dialog`、`ConfirmDialog` | 基于 `Modal` 的唯一模态表单对话框：固定页眉、可滚动正文和固定页脚，仅在内容被遮挡时才在对应边缘显示细线。`size` 为 `sm` 440、`md` 560 或 `lg` 680（也接受 `wide` 和像素 `width`）。对话框无改动时，Escape、遮罩和关闭按钮直接关闭；设置 `dirty` 后改为打开本地化的 `discard` 提示。Cmd/Ctrl+Enter 调用 `onSubmit`，焦点先落在 `data-autofocus`，否则落在正文第一个输入框。`steps` 显示步骤条，`tabs` 显示下划线标签，`head` 替换标题区，`onFiles` 接收拖入的文件，`static` 将卡片内联渲染。`ConfirmDialog` 是实心危险按钮的唯一位置，焦点从取消开始。 |
+| `Button` | 可点击的胶囊按钮；`variant` 选择 `primary`（填充，每个视图一个）、`secondary`、`ghost`、`danger`（红色文字）、`danger-solid`（破坏性操作对话框的确认按钮）、`outline` 或 `toolbar`；所有变体都不画边线；`size` 选择 `xs`、`sm`、`md` 或 `lg`。快捷键提示是其无障碍名称的一部分。ref 指向原生按钮，供焦点控制与浮层锚定使用。 |
+| `Dialog`、`ConfirmDialog` | 基于 `Modal` 的唯一模态表单对话框：固定页眉、可滚动正文和固定页脚，仅在内容被遮挡时才在对应边缘显示细线。`size` 为 `sm` 440、`md` 560 或 `lg` 680（也接受 `wide` 和像素 `width`）。对话框无改动时，Escape、遮罩和关闭按钮直接关闭；设置 `dirty` 后改为打开本地化的 `discard` 提示，该提示在作答前取代原对话框。Cmd/Ctrl+Enter 调用 `onSubmit`，焦点先落在 `data-autofocus`，否则落在正文第一个输入框。`steps` 显示步骤条，`tabs` 显示下划线标签，`head` 替换标题区，`onFiles` 接收拖入的文件，`static` 将卡片内联渲染。`soft`（下方的对话框和 `RiskConfirmation` 也支持）绘制设置、自定义和组织页面的外观：更浅的遮罩、无阴影、更柔和的状态色，以及固定宽度的图标线条。`ConfirmDialog` 是实心危险按钮的唯一位置，焦点从取消开始。 |
 | `CreateDialog` | Linear 风格的创建表单：上下文标签、无边框标题与描述、一行 `PropertyPill` 控件，以及带可选“连续创建”开关、取消和带 Cmd+Enter 提示的主操作的页脚。 |
 | `SettingsDialog`、`SettingRow` | 设置与配置对话框：可就地编辑的名称、`SettingRow`（左侧标签与说明，右侧控件，宽度低于 520px 时上下堆叠）、可选标签页与页脚，以及最后一个无边框的 `danger` 区，其操作使用 `danger-text` 按钮。设置就地保存。 |
-| `PropertyPill` | 创建对话框中 26px 的描边属性控件；值为空时显示占位文字，ref 可作为菜单锚点。 |
+| `PropertyPill` | 28px 的属性控件；值为空时显示占位文字，`variant="add"` 将未设置的属性绘制为带加号的虚线胶囊，ref 可作为菜单锚点。 |
 | `QuietField`、`QuietArea` | 无边框填充文本框：静止时为字段底色，聚焦时显示强调色外环。`QuietArea` 最多增长到 `maxRows` 行；`bare` 去掉填充。 |
-| `Switch` | 36×20 的双态开关。关闭态滑块读取 `--dsw-alias-switch-thumb`，在两种主题下均保持亮色；开启态滑块与品牌色轨道形成对比。禁用控件使用半透明样式。`label` 必填，控件不可能在没有名称的情况下发布。 |
+| `Switch` | 32×18 的双态开关。滑块在两种主题下均为白色；关闭时轨道为中性色，开启时为强调色。禁用控件使用半透明样式。`label` 必填，控件不可能在没有名称的情况下发布。 |
+| `ReadOnlyNotice` | 此处不能输入的会话上方的提示：已归档，或由查看者打开；操作按钮位于末尾。 |
+| `ViewOnlyBar` | 只能查看的内容上方的提示栏，带一个申请编辑权限的按钮。等待中的申请显示为待定，不能重复发送。`ViewOnlyRequestButton` 只提供这个申请按钮，供外观不同的提示使用。 |
 | `SegmentedControl` | 两段或更多等宽分段加一个滑动指示块的 tablist，用于在几种模式间切换一张卡片或面板；选中项由调用方持有，`label` 为列表命名。`id` 派生每个 tab 的 id（`<id>-<value>`）及其控制的面板 id（`<id>-<value>-panel`），面板由调用方渲染并用 `aria-labelledby` 指回 tab；分段可 `disabled` 并带 `title`，控件级 `disabled` 在当前面板有进行中的操作时锁住全部分段。 |
 | `Checkbox` | 带标签的原生复选框，支持受控状态、键盘交互和禁用样式；调用方提供本地化的 `label` 文本。 |
 | `Input` | 单行文本输入，用于搜索框与行内表单。ref 指向原生输入框，供焦点控制使用，并在卸载时清空。 占位提示使用主题的三级文字颜色。 |
@@ -63,37 +65,50 @@ kind: "package-library"
 | `MenuGroup`、`observeStickyMenuGroups` | 为自定义菜单与列表框提供本地化、可访问的分组，共用吸顶标题样式与原生交叉／尺寸观察；调用方负责观察器的生命周期。 |
 | `Pill` | 可选中的胶囊按钮，用于视图切换与筛选器；接受 `active` 与 `onClick`。 |
 | `PageHeader` | 页面标题（`h1`）、副标题、面包屑、右对齐操作和标签页插槽，标题基线固定。`PageFrame` 用它作页头。 |
-| `Tabs` | 基于 react-aria-components 的受控下划线标签页：方向键、Home、End、禁用标签页、可选的前置图标与后置计数，以及提供面板的标签页对应的面板。 |
+| `Tabs` | 基于 react-aria-components 的受控标签页，页面和视图使用胶囊标签，浮层内使用 `variant="line"`：方向键、Home、End、禁用标签页、可选的前置图标与后置计数，以及提供面板的标签页对应的面板。 |
 | `FilterChips` | 支持 `single` 或 `multiple` 选择的切换筛选标签，可带图标和计数；单选模式下再按已选标签会清除选择。 |
 | `Select` | 基于 react-aria-components 的单选下拉，带弹出列表、键入检索和占位文案。所有文案由调用方提供。 |
 | `SearchField` | 带前置图形的搜索输入，按 Enter 提交，按 Escape 清除，仅在有文字时显示清除按钮。 |
-| `StatTile` | 标签、数值和可选的变化量（含趋势符号与好坏倾向）。只有 `series` 含两个以上有限样本时才绘制迷你折线。 |
+| `GlyphPicker` | 用于选择图标、表情或图片的弹出面板：下划线标签页、着色色块、搜索、支持方向键与 Home、End 的 12 列网格、常用表情与肤色。图标集、表情分组和文字由调用方提供，保存值也由调用方编码。 |
+| `Figure`、`ChangeChip` | `Figure` 以三种尺寸显示一个或多个数字，单位使用弱化文字。`ChangeChip` 用箭头、数值和好坏倾向显示与之前时段相比的变化；`label` 用一句话说明变化。 |
+| `Spark` | 已记录数值的小图：每天的数量用柱形，持续的水平用折线，并标出首尾日期。指针和方向键可读取准确数值。少于两个数值时不绘制。 |
+| `StatCard`、`StatRow`、`TrayCard` | `StatCard` 包含一个带标签的数字、可选的变化量和一张图，并可打开页面。`StatRow` 将这些卡片并排放置。`TrayCard` 在内嵌正文上方放置标题、提示和操作。 |
+| `WeekCard`、`weekFigure` | `weekFigure` 按本地日期汇总已记录的事件，并将最近七天与之前七天比较；近期没有记录时不返回任何数据。`WeekCard` 用 `StatCard` 显示该数量及其变化和 `Spark`；`countWriting` 与 `durationWriting` 负责数量的书写。 |
+| `SplitBar`、`StrokeMeter`、`RankBars`、`HourGrid` | 显示整体构成的图：分段条、竖线计量、带条形的排名行，以及按小时或按天的方格。名称和数量始终以文字显示在图旁。 |
+| `IconTile`、`categoryHueOf`、`hueStyle` | 类别图标背后的彩色圆角方块，取自固定的类别色相；`variant` 选择柔和底色或实色填充。 |
+| `ProgressTrack` | 使用数据颜色并带无障碍数值的细进度条；可选标记显示计划预期的进度位置。 |
+| `TrendChart`、`trendValueAt` | 随时间记录的进度直线图，可附带刻度、计划、之前时段、预测、事件和日期。指针和方向键可读取准确数值。`trendValueAt` 读取所绘折线在两个点之间的数值。 |
+| `localDayOf` | 某一时刻对当前浏览器使用者而言的日历日，以存储日期使用的日序号表示。 |
 | `Card` | 带可选标题与标题栏操作的边框容器，三档内边距，无阴影。 |
-| `ListRow` | 32px 或 36px 的行，含前置、标题、说明与后置插槽；`actions` 在悬停或焦点位于行内时出现，触摸指针下常显，且位于行按钮之外。 |
+| `ListRow` | 32px 或 36px 的行，含前置、标题、说明与后置插槽；`actions` 在悬停或焦点位于行内时替换后置内容，触摸指针下常显，且位于行按钮之外。 |
 | `TreeRow`、`useTreeKeys` | 32px 的树行，含深度缩进、箭头、图标、标签与说明，供所有树和文件夹列表共用。`useTreeKeys()` 返回容器的 `onKeyDown`：方向键、Home、End，左右键折叠、展开或回到父级，以及按名称前缀的输入跳转。行暴露 `data-tree-*` 属性；`onOpen` 激活行，`onToggle` 激活箭头。 |
-| `EmptyState`、`Skeleton`、`SkeletonRows`、`Avatar` | `EmptyState` 为一个图标、一行文字和一个 `action`；`Skeleton` 保持最终尺寸，在 `SKELETON_DELAY_MS`（300ms）后才绘制，可用 `delayMs` 调整；智能体 `Avatar` 为圆角方形，带 `state` 状态环（`idle`、`thinking`、`working`、`waiting`、`blocked`、`done`）和供调用方传入 SVG 的 `artwork` 插槽。 |
-| `kit.AnimeAvatar`、`kit.AgentAvatarPicker` | 40 个悬浮头像跟随智能体的活动状态。空闲时，动态头像的视线跟随头像内的指针。静态预览和减少动态效果模式保留当前表情。选择器按可用宽度排列头像，方向键按显示行移动。已保存的引用接受同一头像当前或上一次的摘要值。选择时写入当前摘要值。 |
+| `TaskStatusIcon` | 任务的状态圆标，尺寸由调用方决定；项目页面和数据库行的关联任务共用。 |
+| `EmptyState`、`Skeleton`、`SkeletonRows`、`Avatar` | `EmptyState` 是位于所在区域中央、左对齐的一列：线稿（`illustration`）或用于卡片的 `icon`、`title`、说明用途的 `body`、可选的 `hint`（另一种做法及其按键）、一个 `action` 和一个较轻的 `secondary`；页面形式占满页头下方的高度，`compact` 用于面板、对话框或分区；`ErrorState` 是对应的失败视图，带重试；`filtered` 增加一行，说明筛选隐藏的内容并可将其显示；`Skeleton` 保持最终尺寸，在 `SKELETON_DELAY_MS`（300ms）后才绘制，可用 `delayMs` 调整；智能体 `Avatar` 为圆角方形，带 `state` 状态环（`idle`、`thinking`、`working`、`waiting`、`blocked`、`done`）和供调用方传入 SVG 的 `artwork` 插槽。 |
+| `kit.AnimeAvatar`、`kit.AgentAvatarPicker` | 选择器按 AV01 至 AV40 排列 40 张分层角色头像，支持按原名、中文译名、英文名、作品或编号搜索。方向键按显示行移动。动态预览跟随指针，显示 12 种活动表情。开启减弱动态效果后保留静止表情。此前保存的原创头像按摘要匹配，重新选择后才会更换。 |
+| `kit.AgentAvatar` | 经典智能体头像带底板，底板用头像颜色着色，在所有页面上一致。40 张角色头像没有底板。 |
 | `SegmentedTabs` | 受控的等宽分段标签，支持滑动指示条及左／右方向键、Home、End 导航。`appearance="line"` 在无填充的标签行中显示下划线。调用方提供文案、标签与面板 id，以及面板内容。 |
-| `Tag` | 只读胶囊徽章；`tone` 选择八种配色之一。 |
+| `Tag` | 只读胶囊；`outline` 与 `neutral` 使用平面控件填充，`solid` 使用选中填充，`quiet` 无填充；`success`、`info`、`warning` 在中性文字前加彩色圆点，`danger` 为胶囊着色。 |
 | `PathLabel` | 单行文件路径：目录使用弱化颜色，文件名使用主色，悬停可查看完整路径。空间足够时靠左显示；溢出时保留尾部并在左侧渐隐，路径或尺寸变化时更新。 |
 | `StateDot` | 10px 槽内的绿色 `done`、琥珀色 `warning`、红色 `error`、中性灰色 `idle` 圆点，以及 tertiary 灰色 14px 旋转 `ongoing` loading，其动画在挂载时以及每次动画重启（如列表重排）时固定到文档时间零点，所以所有可见 loading 同相旋转。它是 `aria-hidden` 的，名称由渲染点提供。 `appearance="step"` 以实心勾表示完成、空心圆表示等待。 |
 | `ConnectionIndicator` | 行内连接恢复控件，覆盖断线、重试与已恢复三种状态。 |
 | `DisclosureRow` | 24px 紧凑折叠行，标题与内容左右排列。标题行默认使用 tertiary，悬停时使用 secondary；文字与图标继承该颜色，不受能否展开及开合状态影响，调用方可提供功能专属覆盖。语义状态色保持显式指定。收起时悬停预览向下箭头，展开后持续显示向上箭头。`headerAccessory` 将独立操作放在折叠触发区域和流光之外；有此操作时，标题行收窄到内容宽度。使用浅层 prop 比较进行 memo；内容未变时，保持回调与 React 节点 prop 的引用稳定。 |
 | `TextShimmer` | 同一道高光从左到右扫过一行的标题、分隔符、摘要与后缀：首次等待 300ms，扫动一秒，再静止 500ms。遮罩覆盖内容宽度，并限制在可见行宽内，相对垂直方向倾斜 15°，峰值区域平坦，两侧柔和渐隐。移动的装饰层始终裁剪在行内，不会扩大可滚动区域。底色继承调用方的颜色，包括悬停变化；主题提供半透明高光。图标和箭头放在 `TextShimmer` 外，只有文字和分隔符参与扫光。字符串子节点沿用稳定的文字接口；嵌套的 `TextShimmer` 共用外层动画。活动期间组合子节点渲染两次，因此不得带副作用或元素 id。分隔符标记 `data-shimmer-decoration`，让填色参与扫光。`DisclosureRow` 将 `contentClassName` 传给文字区域，将 `contentLayoutClassName` 传给内部布局。惰性装饰副本不参与交互、选区和无障碍访问；文字更新保留动画，减少动态效果模式保留静态底色。 |
-| `Modal` | 页面遮罩之上的居中对话框。嵌套对话框可通过 `onKeyDownCapture` 在文档级 Escape 处理器之前拦截按键。 色层与弹窗淡入，并遵循减少动态效果偏好。色层不模糊页面。 |
+| `Modal` | 页面遮罩之上的居中对话框。嵌套对话框可通过 `onKeyDownCapture` 在文档级 Escape 处理器之前拦截按键。 色层与弹窗淡入，并遵循减少动态效果偏好。色层不模糊页面。`container` 把色层限制在一个已定位的元素内，窗口其余部分仍可使用；在遮罩层上设置 `--dsw-modal-scrim` 可替换色层颜色。 |
 | `RiskConfirmation` | 以显式复选框把关的敏感操作确认。 |
 | `Tooltip` | 锚定在克隆子元素上的悬停与键盘聚焦提示；可选的 `delayMs` 控制悬停延迟，`focusDelayMs` 控制键盘聚焦延迟，均默认为 0 毫秒。可通过 `portal` 渲染到外层，避免被容器裁剪，或受祖先层叠上下文限制其 z-index。 |
 | `HoverCard`、`HoverCardGroup` | 可阅读、可选带复制按钮的悬停预览；物理列表可选择让卡片共享首次显示等待，并互斥显示。 |
 | `ImageLightbox` | 共享图片浮层，支持焦点恢复与 Esc 关闭。 |
 | `Toast` | 顶部居中的瞬时横幅，保持时长由所有者的 `holdMs` 决定。 |
-| `SettingsForm`、`SettingsValueField`、`SettingsSecretField` | 插件设置页的框架与控件：框架以 `labels` 接收文案，只在按钮点击时保存，卸载即丢弃；值字段显示暂存文本以及已覆盖标签和重置；密文字段每次为空，请求浏览器不要自动填入已保存的密码，只报告是否已配置。 |
+| `SettingsForm`、`SettingsValueField`、`SettingsSecretField` | 插件设置页的框架与控件：框架以 `labels` 接收文案，只在按钮点击时保存，卸载即丢弃，其命名空间未提供时显示空状态视图；值字段显示暂存文本以及已覆盖标签和重置；密文字段每次为空，请求浏览器不要自动填入已保存的密码，只报告是否已配置。 |
 | `SettingsFormModel`、`settingsNumberField`、`settingsTextField` | 这类页面背后基于设置 scope 的暂存编辑模型：草稿先暂存、保存时写入，字段是否被覆盖看用户层是否含有它，未落地的保存保留草稿。 |
 | `JsonTree`、`JsonBlock` | 只读 JSON 查看。 |
 | `MarkdownText`、`MarkdownDelegateProvider`、`CodeBlock` | 不可信 GFM 与 TeX 数学、owner 委托的 HTTP(S) 导航，以及高亮代码。`CodeBlock` 可通过 `lineNumbers` 开启行号；复制的源码不含行号栏，`contentRef` 则向需要把稳定源码包装节点用作滚动区的 owner 提供该节点。调用方提供自己的语言与复制工具栏时，设置 `showHeader={false}`。 |
 | `renderTexToReact` | 为可编辑的行内或独立公式直接渲染 TeX；复用 Markdown 的 KaTeX 解析、错误展示与主题样式。 |
+| `relativeTimeFormat` | 按语言和单位长度创建“2 天前”这类说法的格式化函数；中文说法在数字和后面的词之间留一个空格。 |
 | `UserTextRun`、`ReferenceChip` | 不做解析的行内文本，以及业务已解析的引用标签或激活按钮。 |
 | `CommandText` | 可选中的命令或参数文本；仅横向溢出时添加具名的键盘聚焦目标。 |
 | `TerminalBlock`、`ReadBlock`、`DiffBlock`、`SearchBlock`、`WebBlock` | 与各类工具结果意图对应的 agent 输出卡片。 |
+| `FileDiff`、`DiffUnifiedLine`、`DiffSplitLine`、`useDiffHighlights` | 带行号的文件对比（单栏或左右对照），以及只绘制可见部分时使用的单行组件。 |
 | `icons/*`、`FishLogo`、`BrandWordmark`、`ProviderMark`、`ReferenceIconRegular`/`ReferenceIconMedium`、`LinkIconRegular`/`LinkIconMedium` | 字形与品牌标识。思考图标的轨道在 16px 视口内保留内边距。`LinkIconMedium` 用于 14px 的可点击链接分类及已知站点标记；`brandColors` 可启用已安装站点图标的品牌色，中性标记仍使用主题文字色。`ProviderMark` 是账号登录按钮上的 Google、GitHub 或 Apple 标记。 |
 | `PermissionIconReadOnlyRegular`/`Medium`、`PermissionIconWorkspaceWriteRegular`/`Medium`、`PermissionIconFullAccessRegular`/`Medium`、`PermissionIconAutoReviewRegular`/`Medium` | 只读、工作区写入、完全访问与自动审查选项使用的权限模式图形。 |
 | `PluginArtworkTerminal`/`Loop`/`Subagent`/`Search`/`Default` | 固定配色的 36×36 插件插画；`Terminal` 为插件卡片和侧边栏开始页入口提供浅蓝色提示符。`Default` 用于没有自有插画的插件。def id 按实例生成，同一插画可在一页中安全重复。 |
@@ -122,15 +137,19 @@ kind: "package-library"
 
 `HoverCardGroup` 为一个已挂载的物理列表持有私有状态。设置 `grouped` 的 `HoverCard` 共享首张实际显示卡片的等待：在同一次指针交互中，后续卡片立即替换当前卡片。列表与其当前活动的 portal 卡片构成一次指针交互：指针可进入卡片阅读或复制，再返回其他列表项并立即替换卡片。指针离开两者后，共享等待在活动卡片通过原有指针宽限及关闭生命周期关闭时重置；分组不另设计时器。列表没有活动卡片时，指针离开便立即重置等待。指针位于列表外时，通过键盘聚焦打开行内卡片不会让下一次指针进入跳过等待。互斥显示也包括正在淡出的预览：普通预览关闭保留淡出，但分组内替换会立即移除前一张卡片。未设置 `grouped` 的卡片保持独立。
 
-产品图标在稳定的 `Icon<Glyph>Regular` 与 `Icon<Glyph>Medium` 名称之后渲染 Lucide 图形。同一套描边使用不随缩放变化的描边宽度，因此任何尺寸下 `Regular` 都是 1.5px，`Medium` 都是 2px；控件内用 `size={16}`，工具栏用 `size={20}`。每个图形的默认尺寸沿用替换前的值，现有调用点位置不变。导入为具名导入，打包结果只包含用到的图形。实心状态图形（`Pin`、`Like`、`Dislike`、`Stop`、`TriangleRight`）用 `currentColor` 填充；`CloseCircleFill` 与 `CheckCircleFill` 映射为轮廓圆形图形，因为实心圆盘会遮住其中的符号。`IconTreeCorner` 保留手绘折角，因为 Lucide 没有不带箭头的折角连接线；权限、引用、链接和文件类型图标保留各自的图形以及 1px 与 1.3px 描边。映射如下：
+产品图标在稳定的 `Icon<Glyph>Regular` 与 `Icon<Glyph>Medium` 名称之后渲染 Lucide 图形。同一套描边随图形缩放：在 24 单位网格上 `Regular` 宽 1.5 单位，`Medium` 宽 2 单位，因此 16px 的 `Regular` 图标线宽为 1px；控件内用 `size={16}`，工具栏用 `size={20}`。每个图形的默认尺寸沿用替换前的值，现有调用点位置不变。导入为具名导入，打包结果只包含用到的图形。实心状态图形（`Pin`、`Like`、`Dislike`、`Stop`、`TriangleRight`）用 `currentColor` 填充；`CloseCircleFill` 与 `CheckCircleFill` 映射为轮廓圆形图形，因为实心圆盘会遮住其中的符号。`IconTreeCorner` 保留手绘折角，因为 Lucide 没有不带箭头的折角连接线；权限、引用、链接和文件类型图标保留各自的图形以及 1px 与 1.3px 描边。映射如下：
 
 | 图标 | Lucide 图形 | 默认尺寸（px） |
 |---|---|---|
 | `IconNewChatOutline` | `SquarePen` | 16 |
 | `IconSearchOutline` | `Search` | 16 |
 | `IconGlobeOutline` | `Globe` | 14 |
+| `IconMonitorOutline` | `Monitor` | 16 |
+| `IconLaptopOutline` | `Laptop` | 16 |
+| `IconCloudOutline` | `Cloud` | 16 |
 | `IconSettingsOutline` | `Settings` | 16 |
 | `IconPanelLeftOutline` | `PanelLeft` | 16 |
+| `IconPanelRightOpenOutline` | `PanelRightOpen` | 16 |
 | `IconEllipsisOutline` | `Ellipsis` | 16 |
 | `IconPlusOutline` | `Plus` | 16 |
 | `IconCheckOutline` | `Check` | 16 |
@@ -172,12 +191,21 @@ kind: "package-library"
 | `IconLoadingOutline` | `LoaderCircle` | 16 |
 | `IconDownloadOutline` | `Download` | 16 |
 | `IconPlayOutline` | `Play` | 16 |
+| `IconWifiOffOutline` | `WifiOff` | 16 |
+| `IconFileSearchOutline` | `FileSearch` | 14 |
+| `IconTerminalOutline` | `SquareTerminal` | 14 |
 | `IconPauseOutline` | `Pause` | 16 |
 | `IconFullscreenOutline` | `Maximize` | 16 |
 | `IconCodeOutline` | `Code` | 16 |
 | `IconCordisPluginOutline` | `Puzzle` | 14 |
 | `IconApiOutline` | `Webhook` | 14 |
 | `IconPersonalizationOutline` | `SlidersHorizontal` | 16 |
+| `IconMentionOutline` | `AtSign` | 14 |
+| `IconDocumentOutline` | `FileText` | 14 |
+| `IconPullRequestOutline` | `GitPullRequest` | 14 |
+| `IconAgentQuestionOutline` | `MessageCircleQuestion` | 14 |
+| `IconDecisionOutline` | `Scale` | 14 |
+| `IconBanOutline` | `Ban` | 14 |
 | `IconProjectAddOutline` | `FolderPlus` | 16 |
 | `IconFolderOpenOutline` | `FolderOpen` | 16 |
 | `IconFolderOpen` | `FolderOpen` | 16 |
@@ -188,6 +216,7 @@ kind: "package-library"
 | `IconDataOutline` | `ChartColumn` | 16 |
 | `IconDatabaseOutline` | `Database` | 16 |
 | `IconClockOutline` | `Clock` | 16 |
+| `IconHistoryOutline` | `History` | 16 |
 | `IconGaugeOutline` | `Gauge` | 16 |
 | `IconSendOutline` | `SendHorizontal` | 14 |
 | `IconQueueOutline` | `ListOrdered` | 14 |
@@ -198,8 +227,28 @@ kind: "package-library"
 | `IconFolderKanbanOutline` | `FolderKanban` | 16 |
 | `IconCalendarOutline` | `CalendarDays` | 16 |
 | `IconNetworkOutline` | `Network` | 16 |
+| `IconListFilterOutline` | `ListFilter` | 16 |
+| `IconBookOpenOutline` | `BookOpen` | 16 |
+| `IconArrowLeftOutline` | `ArrowLeft` | 16 |
 | `IconListPenOutline` | `NotebookPen` | 16 |
 | `IconGoalOutline` | `Target` | 16 |
+| `IconMemoryOutline` | `Brain` | 16 |
+| `IconModelOutline` | `Cpu` | 16 |
+| `IconClusterOutline` | `Waypoints` | 16 |
+| `IconAutomationOutline` | `Zap` | 16 |
+| `IconMinusOutline` | `Minus` | 16 |
+| `IconArrowUpOutline` | `ArrowUp` | 16 |
+| `IconWrenchOutline` | `Wrench` | 16 |
+| `IconBugOutline` | `Bug` | 16 |
+| `IconTestTubeOutline` | `TestTube` | 16 |
+| `IconEyeOutline` | `Eye` | 16 |
+| `IconEyeOffOutline` | `EyeOff` | 16 |
+| `IconCrossCircleOutline` | `CircleX` | 16 |
+| `IconShieldCrossOutline` | `ShieldX` | 16 |
+| `IconAppearanceOutline` | `Palette` | 16 |
+| `IconLanguageOutline` | `Languages` | 16 |
+| `IconNotificationOutline` | `Bell` | 16 |
+| `IconKeyboardOutline` | `Keyboard` | 16 |
 | `IconSparkle` | `Sparkles` | 16 |
 | `IconInspectOutline` | `ScanSearch` | 12 |
 | `IconSkillOutline` | `BookOpenText` | 16 |
@@ -215,6 +264,9 @@ kind: "package-library"
 | `IconPlanOutline` | `ClipboardList` | 14 |
 | `IconCompactOutline` | `FoldVertical` | 16 |
 | `IconShieldOutline` | `Shield` | 16 |
+| `IconLockOutline` | `Lock` | 16 |
+| `IconFolderGitOutline` | `FolderGit2` | 16 |
+| `IconGitCompareOutline` | `GitCompare` | 16 |
 | `IconCheckCircleOutline` | `CircleCheck` | 16 |
 | `IconUnarchiveOutline` | `ArchiveRestore` | 20 |
 | `IconPinOutline` | `Pin` | 16 |
@@ -228,13 +280,15 @@ kind: "package-library"
 | `IconMicrophoneOutline` | `Mic` | 16 |
 | `IconTreeCorner` | 手绘折角（无 Lucide 对应图形） | 10 |
 
+`isComposingKey` 让按键处理器识别属于输入法的 Enter 或 Escape。`useUnmountSave` 保存那些未触发失焦就关闭的失焦保存输入框。`toSpreadsheetText` 与 `fromSpreadsheetText` 防止 CSV 文本单元格被当作公式执行，并可还原原文。Lab 编辑器的块菜单第一项是“在下方插入”。
+
 ### 渲染 agent 输出
 
 仅含片段的 Markdown 链接交给可选的 `openInternalLink` 委托。返回 true 表示接管跳转；否则浏览器保留普通片段行为。委托负责目标校验与授权。
 
 最近的 `MarkdownDelegateProvider` 提供可选的 `openExternalLink` 和 `openFile` 导航回调。嵌套 Provider 替换外层能力，回调变化无需重新构建 Markdown 即可到达已渲染链接。其 `openFile` 使本地 Markdown 链接在落定后可点击。绝对路径和工作区相对路径支持百分号转义以及 `#L24` / `#L24-L30` 片段；范围定位到起始行。文件名中的字面 `?` 和 `#` 必须百分号编码。悬停提示使用解码后的路径，并在标签为空时提供可访问名称。回调接收解码后的路径和可选行号，渲染器保留标签并显示文件图标。不传回调时，本地链接仍为文本。URL 协议、查询串、不支持的片段及格式错误的目标不会传给文件打开器。
 
-`MarkdownText` 渲染不可信的 GFM 与 TeX 公式、阻止不安全的链接与图片，并可把已解析的文件提及转换为显式控件。外层 `MarkdownDelegateProvider` 会接收普通点击产生的已净化 HTTP(S) URL；带修饰键的点击和 Provider 外的链接保留原生外部 anchor 行为。当 owner 传入 `pathImages` 词表时，本地媒体路径的图片目标只在落定渲染阶段重写为可展示 URL（与 file mentions 相同的流式门）；不传词表时本地目标保持惰性 alt 文本。重写后的图片支持 HTTP(S)、data、blob 及桌面端 `dsh-app://app/api/file` 路由；正文直接书写的桌面端 URL 仍保持惰性。加载或解码失败后，图片替换为作者的 alt 文本；alt 为空时显示原始目标路径；`fileImages` 还提供本地化的失败提示前缀。图片源变化后可重新加载。回复流式输出时，它冻结已完成的块、按已完成行推进顶层未闭合 fence，并从保存的 Shiki grammar state 为该 fence 增量高亮。已完成的 token 行进入固定大小的 React 分组，后续分片只 reconcile 正在增长的分组；最终全量解析解决跨文档语法时，未变化的 fence 会保留该 DOM。`TerminalBlock`、`ReadBlock`、`DiffBlock`、`SearchBlock` 与 `WebBlock` 把对应的工具结果意图渲染为带复制控件、溢出处理及适用时 ANSI 处理的卡片。`JsonTree` 与 `JsonBlock` 以只读方式检查 JSON 值；`UserTextRun` 渲染不做解析的文本，`ReferenceChip` 渲染业务已解析的标签。显式传入 `onActivate` 后，胶囊成为可由键盘操作的按钮；重复指针点击和已有文本选区不触发激活，键盘激活仍然可用。标签继承所属容器的换行规则。识别和 JSON 变换由 [ui-conversation](../ui-conversation/README.zh.md#sent-user-text) 负责。
+`MarkdownText` 渲染不可信的 GFM 与 TeX 公式、阻止不安全的链接与图片，并可把已解析的文件提及转换为显式控件。外层 `MarkdownDelegateProvider` 会接收普通点击产生的已净化 HTTP(S) URL；带修饰键的点击和 Provider 外的链接保留原生外部 anchor 行为。当 owner 传入 `pathImages` 词表时，本地媒体路径的图片目标只在落定渲染阶段重写为可展示 URL（与 file mentions 相同的流式门）；不传词表时本地目标保持惰性 alt 文本。重写后的图片支持 HTTP(S)、data、blob 及桌面端 `orsus-app://app/api/file` 路由；正文直接书写的桌面端 URL 仍保持惰性。加载或解码失败后，图片替换为作者的 alt 文本；alt 为空时显示原始目标路径；`fileImages` 还提供本地化的失败提示前缀。图片源变化后可重新加载。回复流式输出时，它冻结已完成的块、按已完成行推进顶层未闭合 fence，并从保存的 Shiki grammar state 为该 fence 增量高亮。已完成的 token 行进入固定大小的 React 分组，后续分片只 reconcile 正在增长的分组；最终全量解析解决跨文档语法时，未变化的 fence 会保留该 DOM。`TerminalBlock`、`ReadBlock`、`DiffBlock`、`SearchBlock` 与 `WebBlock` 把对应的工具结果意图渲染为带复制控件、溢出处理及适用时 ANSI 处理的卡片。`JsonTree` 与 `JsonBlock` 以只读方式检查 JSON 值；`UserTextRun` 渲染不做解析的文本，`ReferenceChip` 渲染业务已解析的标签。显式传入 `onActivate` 后，胶囊成为可由键盘操作的按钮；重复指针点击和已有文本选区不触发激活，键盘激活仍然可用。标签继承所属容器的换行规则。识别和 JSON 变换由 [ui-conversation](../ui-conversation/README.zh.md#sent-user-text) 负责。
 
 `MarkdownText` 默认为 `variant="body"`。次级内容使用 `variant="compact"`：其 13px 字号与 20px 行高跟随内容字号设置，各级标题保持同一字号并使用 600 字重，段落与列表采用更紧凑的间距。正文、链接和代码均保持 tertiary 颜色，以点状下划线区分链接。代码标题栏随代码块滚动。表格和公式仍然启用，使用周围文字的字号，并在可用宽度内横向滚动。两个变体共享解析器与流式缓存。
 
@@ -291,7 +345,7 @@ kind: "package-library"
 <a id="input-modality"></a>
 ### 输入模态
 
-[`input-modality.ts`](src/input-modality.ts) 为 tooltip 跟踪输入，并在 `<html>` 上发布 `data-input-modality`，供[主题焦点样式](../ui-theme/README.zh.md#understand-the-implementation)使用。`pointerModality()` 在指针输入后为 true，在任意按键后为 false，包括 IME（输入法）组合输入按键；`Tooltip` 据此决定聚焦时是否可以显示气泡。发布的属性保持 `pointer`，直到非组合输入的导航键（Tab、方向键、Home/End、PageUp/PageDown）到达，或非组合输入按键之后焦点移到不同控件。重新聚焦同一控件不会恢复键盘模态。指针输入、IME 组合输入按键和 window blur 都会清除待处理按键；没有待处理按键的焦点变化不改变模态。监听器与文档同寿命；从 Node 导入时不安装监听器。 焦点变化规则只观察传到 window 的事件；shadow root 内部不向外暴露这些事件的额外导航由组件负责。
+[`input-modality.ts`](src/input-modality.ts) 为 tooltip 跟踪输入，并在 `<html>` 上发布 `data-input-modality`，供[主题焦点样式](../ui-theme/README.zh.md#understand-the-implementation)使用。`pointerModality()` 在指针输入后为 true，在任意按键后为 false，包括 IME（输入法）组合输入按键；`Tooltip` 据此决定聚焦时是否可以显示气泡。首次输入之前没有该属性。按下指针发布 `pointer`；非组合输入的导航键（Tab、方向键、Home/End、PageUp/PageDown）发布 `keyboard`。打字、快捷键，以及由弹窗、菜单或按键处理移动的焦点都不改变该值，因此以这些方式获得焦点的控件不显示焦点环。监听器与文档同寿命；从 Node 导入时不安装监听器。
 
 ### 流式 Markdown
 

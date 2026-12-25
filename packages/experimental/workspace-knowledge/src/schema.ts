@@ -1,5 +1,5 @@
 /**
- * Durable rows of the knowledge kinds that the Space ledger does not own: file identities and their DSH trash, editor tabs,
+ * Durable rows of the knowledge kinds that the Space ledger does not own: file identities and their Orsus trash, editor tabs,
  * closure notices, the trash markers of doc subtrees, goal comments, attachments, and moved comment anchors.
  * @module @moonweaveai/orsus-experimental-workspace-knowledge/schema
  */
@@ -274,6 +274,13 @@ export const goalCommentSchema = z.object({
 /** Stored value of {@link goalCommentSchema}. */
 export type GoalCommentRow = z.infer<typeof goalCommentSchema>
 
+/** Who stored an uploaded file, when, and the row's revision. */
+const uploadStampFields = {
+  by: z.string().min(1),
+  at: z.number().int().nonnegative(),
+  rev: z.number().int().positive(),
+}
+
 /** One attachment of a doc, task, or goal, with optional inline content and media type for preview. */
 export const attachmentSchema = z.object({
   id: z.string().min(1),
@@ -283,9 +290,7 @@ export const attachmentSchema = z.object({
   size: z.number().int().nonnegative(),
   content: z.string().optional(),
   mediaType: z.string().min(1).optional(),
-  by: z.string().min(1),
-  at: z.number().int().nonnegative(),
-  rev: z.number().int().positive(),
+  ...uploadStampFields,
 })
 
 /** Stored value of {@link attachmentSchema}. */
@@ -333,9 +338,7 @@ export const docAssetSchema = z.object({
   sha256: z.string().min(1),
   /** Relative path under the Space root when stored on the mounted filesystem; absent when stored in `doc_asset_blob`. */
   storagePath: z.string().min(1).optional(),
-  by: z.string().min(1),
-  at: z.number().int().nonnegative(),
-  rev: z.number().int().positive(),
+  ...uploadStampFields,
 })
 
 /** Stored value of {@link docAssetSchema}. */
@@ -350,6 +353,64 @@ export const docAssetBlobSchema = z.object({
 
 /** Stored value of {@link docAssetBlobSchema}. */
 export type DocAssetBlobRecord = z.infer<typeof docAssetBlobSchema>
+
+/** Name a member gave one version of a page, keyed by the revision's id. */
+const docRevisionNameSchema = z.object({
+  revisionId: z.string().min(1).max(120),
+  pageId: z.string().min(1).max(120),
+  spaceId: z.string().min(1).max(120),
+  name: z.string().min(1).max(90),
+})
+
+/** Stored value of {@link docRevisionNameSchema}. */
+export type DocRevisionNameRow = z.infer<typeof docRevisionNameSchema>
+
+/** A page template every member of a Space can use. */
+export const docTemplateSchema = z.object({
+  id: z.string().min(1).max(120),
+  spaceId: z.string().min(1).max(120),
+  title: z.string().min(1).max(300),
+  body: z.string(),
+  isDefault: z.boolean(),
+  used: z.number().int().nonnegative(),
+  createdBy: z.string().min(1),
+  updatedBy: z.string().min(1),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  rev: z.number().int().positive(),
+  /** A deleted template is kept, hidden, so that undo restores it unchanged. */
+  deleted: z.boolean().optional(),
+  /** Page properties a new page starts with. */
+  meta: z.object({
+    status: z.string().optional(),
+    project: z.string().optional(),
+    goal: z.string().optional(),
+    owner: z.string().optional(),
+    cover: z.string().optional(),
+    icon: z.string().optional(),
+  }).optional(),
+  /** Views and property columns of a database template; rows are never copied. */
+  db: z.object({ views: z.array(dbViewSchema), schema: z.array(dbPropertySchema) }).optional(),
+})
+
+/** Stored value of {@link docTemplateSchema}. */
+export type DocTemplateRecord = z.infer<typeof docTemplateSchema>
+
+/** A landed agent write to a Space file, kept so its mark outlives the Host. The key is `${spaceId}\0${path}`. */
+export const agentWriteSchema = z.object({
+  spaceId: z.string().min(1),
+  /** Path below the Space directory, `/` separated. */
+  path: z.string().min(1),
+  /** Agent that wrote. */
+  by: z.string().min(1),
+  /** Text the file had before the writing turn; absent for a new or oversized file. */
+  before: z.string().optional(),
+  /** Text the write left; the mark holds only while the file still has it. */
+  after: z.string(),
+})
+
+/** Stored value of {@link agentWriteSchema}. */
+export type AgentWriteRow = z.infer<typeof agentWriteSchema>
 
 /** Storage domain of the knowledge kinds. */
 export const workspaceKnowledgeSpec = defineDomain({
@@ -368,5 +429,8 @@ export const workspaceKnowledgeSpec = defineDomain({
     synced_block: domainTable<string, SyncedBlockRecord>(syncedBlockSchema),
     doc_asset: domainTable<string, DocAssetRecord>(docAssetSchema),
     doc_asset_blob: domainTable<string, DocAssetBlobRecord>(docAssetBlobSchema),
+    doc_template: domainTable<string, DocTemplateRecord>(docTemplateSchema),
+    doc_revision_name: domainTable<string, DocRevisionNameRow>(docRevisionNameSchema),
+    agent_write: domainTable<string, AgentWriteRow>(agentWriteSchema),
   },
 })

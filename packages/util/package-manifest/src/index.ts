@@ -4,14 +4,14 @@
  */
 
 export type {
-  DshBundleManifest,
-  DshClientManifest,
-  DshEnginesManifest,
-  DshManifest,
-  DshPackageManifest,
-  DshPermissionsManifest,
-  DshPermissionsSignature,
-  DshProfileManifest,
+  OrsusBundleManifest,
+  OrsusClientManifest,
+  OrsusEnginesManifest,
+  OrsusManifest,
+  OrsusPackageManifest,
+  OrsusPermissionsManifest,
+  OrsusPermissionsSignature,
+  OrsusProfileManifest,
   LocalizedText,
   PluginLocalizedMeta,
 } from './types.ts'

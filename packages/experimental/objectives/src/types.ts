@@ -181,6 +181,11 @@ export interface NewObjective {
   readonly confidence?: ObjectiveConfidence | undefined
   /** Who creates it. Recorded as `createdBy`. */
   readonly createdBy?: MemberRef | undefined
+  /**
+   * Key results stored in the same transaction, in this order, with `createdBy` as their `setBy`; requires `createdBy`.
+   * Nothing is stored when one of them is refused.
+   */
+  readonly keyResults?: readonly Omit<NewKeyResult, 'objectiveId'>[] | undefined
 }
 
 /** Fields of an objective a caller may change. `parent: null` moves it to the top level. */

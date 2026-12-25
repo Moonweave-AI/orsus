@@ -44,16 +44,16 @@ FS_SEARCH_TEXT = "filesystem search smoke ok"
 FS_SEARCH_MARKER = "PACKAGED_FS_SEARCH_OK"
 MCP_PROMPT = "Exercise the packaged MCP client with one external stdio server."
 MCP_TEXT = "MCP client smoke ok"
-PROFILE_PLUGIN_PROMPT = "Verify the Python-installed dsh profile plugin."
+PROFILE_PLUGIN_PROMPT = "Verify the Python-installed orsus profile plugin."
 PROFILE_PLUGIN_TEXT = "profile plugin smoke ok"
 PROFILE_PLUGIN_MARKER = "PYTHON_INSTALLED_ORSUS_PROFILE_PLUGIN"
 AUTHORING_PROMPT = "Query the packaged Python environment for Office authoring."
 IS_WINDOWS = sys.platform == "win32"
 MINIMAL_SHELL_TOOL = "pwsh" if IS_WINDOWS else "bash"
 MINIMAL_SHELL_COMMAND = (
-    "$global:dshSdkCounter = [int]$global:dshSdkCounter + 1; "
-    'Write-Output "COUNT=$global:dshSdkCounter CWD=$((Get-Location).Path)"; '
-    "if ($global:dshSdkCounter -eq 1) { Set-Location $env:TEMP }"
+    "$global:orsusSdkCounter = [int]$global:orsusSdkCounter + 1; "
+    'Write-Output "COUNT=$global:orsusSdkCounter CWD=$((Get-Location).Path)"; '
+    "if ($global:orsusSdkCounter -eq 1) { Set-Location $env:TEMP }"
     if IS_WINDOWS
     else (
         "counter=$(( ${counter:-0} + 1 )); export counter; "
@@ -235,7 +235,7 @@ def write_profile_patch(
     sessions: Path,
     patches: list[dict[str, object]],
 ) -> Path:
-    """Write one JSON-form dsh profile patch with deterministic persistence."""
+    """Write one JSON-form orsus profile patch with deterministic persistence."""
     path = root / name
     path.write_text(json.dumps([
         {
@@ -896,7 +896,7 @@ def main() -> None:
 def smoke_sdk_authoring(base_url: str, executable: Path, update_snapshots: bool) -> None:
     """Query the bundled Python and switch skills without replacing that environment."""
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-authoring-cache-") as cache_directory:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-authoring-cache-") as cache_directory:
         _smoke_sdk_authoring_cached(base_url, executable, update_snapshots, Path(cache_directory))
 
 
@@ -908,7 +908,7 @@ def _smoke_sdk_authoring_cached(base_url: str, executable: Path, update_snapshot
     resources = primary.parent
     manifest = json.loads((primary / "runtime.json").read_text())
     for mode in ("default", "replacement", "disabled"):
-        with tempfile.TemporaryDirectory(prefix="dsh-sdk-authoring-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="orsus-sdk-authoring-") as temporary:
             root = Path(temporary).resolve()
             home = root / "home"
             if mode == "replacement":
@@ -920,7 +920,7 @@ def _smoke_sdk_authoring_cached(base_url: str, executable: Path, update_snapshot
             first = len(MockModelHandler.requests)
             with OrsusHarness(
                 provider="orsus-official", model="smoke-model", cwd=str(root),
-                dsh_bin=str(executable), dsh_home=str(home), patches=(str(patch),),
+                orsus_bin=str(executable), orsus_home=str(home), patches=(str(patch),),
                 api_key="sk-keyless-smoke", base_url=base_url,
                 env={"ORSUS_PERMISSION_MODE": "danger-full-access", "ORSUS_TELEMETRY_DISABLED": "1", "ORSUS_RESOURCE_CACHE": str(cache)},
                 request_timeout_seconds=60,
@@ -975,7 +975,7 @@ def smoke_sdk_office(executable: Path) -> None:
     checks_path = Path(__file__).resolve().parent / "fixtures/office-render.py"
     checks = runpy.run_path(checks_path)
     artifacts = os.environ.get("ORSUS_OFFICE_TEST_ARTIFACTS")
-    with checks["workspace"](None if artifacts is None else Path(artifacts), prefix="dsh-sdk-office-") as root:
+    with checks["workspace"](None if artifacts is None else Path(artifacts), prefix="orsus-sdk-office-") as root:
         relocated = root / executable.name
         stem = executable.name.removesuffix(".exe")
         resources = executable.with_name(stem.removeprefix("orsus-sdk-runtime-"))
@@ -995,7 +995,7 @@ def smoke_sdk_office(executable: Path) -> None:
         expected_backend = "wasm" if selected == "wasm" else "native"
         engines = [
             json.loads(manifest.read_text())["engine"]["kind"]
-            for manifest in (office / "node_modules/@orsus-ai").glob("libreoffice-kit-*/prebuilds.json")
+            for manifest in (office / "node_modules/@deepseek-ai").glob("libreoffice-kit-*/prebuilds.json")
         ]
         if engines != [expected_backend]:
             raise AssertionError(f"Office sidecar must contain only {expected_backend}: {engines}")
@@ -1029,8 +1029,8 @@ def smoke_sdk_office(executable: Path) -> None:
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_bin=str(relocated),
-            dsh_home=str(root / f"home-{mode}"),
+            orsus_bin=str(relocated),
+            orsus_home=str(root / f"home-{mode}"),
             patches=(str(patch),),
             api_key="sk-keyless-smoke",
             base_url="http://127.0.0.1:9",
@@ -1137,10 +1137,10 @@ def smoke_sdk_live() -> None:
     if not base_url:
         raise AssertionError("sdk-live requires an explicit ORSUS_BASE_URL")
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-live-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-live-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         marker = root / "live-api-marker.txt"
         session_id = "installed-wheel-live-api"
         shell_tool = "pwsh" if IS_WINDOWS else "bash"
@@ -1153,7 +1153,7 @@ def smoke_sdk_live() -> None:
             provider="orsus-official",
             model="deepseek-flash",
             cwd=str(root),
-            dsh_home=str(dsh_home),
+            orsus_home=str(orsus_home),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
                 "ORSUS_TELEMETRY_DISABLED": "1",
@@ -1242,15 +1242,15 @@ def safe_turn_end(value: object) -> object:
 def smoke_sdk_default(base_url: str) -> None:
     from orsus import OrsusHarness
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-default-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-default-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         with OrsusHarness(
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_home=str(dsh_home),
+            orsus_home=str(orsus_home),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
                 "ORSUS_TELEMETRY_DISABLED": "1",
@@ -1276,17 +1276,17 @@ def smoke_sdk_custom(base_url: str, executable: Path) -> None:
         ("ptc", ((CODE_PROMPT, CODE_WORKER_TEXT),)),
     )
     for mode, turns in cases:
-        with tempfile.TemporaryDirectory(prefix=f"dsh-sdk-custom-{mode}-") as temporary:
+        with tempfile.TemporaryDirectory(prefix=f"orsus-sdk-custom-{mode}-") as temporary:
             root = Path(temporary).resolve()
-            dsh_home = root / "home"
-            sessions = dsh_home / "sessions"
+            orsus_home = root / "home"
+            sessions = orsus_home / "sessions"
             patch = write_advanced_profile_patch(root, "custom.patch.yml", sessions, mode)
             with OrsusHarness(
                 provider="orsus-official",
                 model="smoke-model",
                 cwd=str(root),
-                dsh_bin=str(executable),
-                dsh_home=str(dsh_home),
+                orsus_bin=str(executable),
+                orsus_home=str(orsus_home),
                 patches=(str(patch),),
                 env={
                     "ORSUS_PERMISSION_MODE": "danger-full-access",
@@ -1310,10 +1310,10 @@ def smoke_sdk_minimal(
 
     # One mock model serves every scenario of a run, so the snapshot takes this turn's slice.
     first_request = len(MockModelHandler.requests)
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-minimal-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-minimal-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         patches = ()
         if in_history:
             patch = root / "in-history.patch.yml"
@@ -1331,8 +1331,8 @@ def smoke_sdk_minimal(
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_bin=str(executable),
-            dsh_home=str(dsh_home),
+            orsus_bin=str(executable),
+            orsus_home=str(orsus_home),
             profile="sdk-minimal",
             patches=patches,
             api_key="sk-keyless-smoke",
@@ -1365,12 +1365,12 @@ def smoke_sdk_dynamic_tools(base_url: str, executable: Path, update_snapshots: b
     from orsus import OrsusHarness
 
     first_request = len(MockModelHandler.requests)
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-dynamic-tools-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-dynamic-tools-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
+        orsus_home = root / "home"
         user_home = root / "user-home"
         user_home.mkdir()
-        sessions = dsh_home / "sessions"
+        sessions = orsus_home / "sessions"
         # Own the baseline instruction message instead of inheriting host instructions.
         (root / "AGENTS.md").write_text("Use the tools requested by the user.\n", encoding="utf-8")
         task = root / "dynamic-tool-task.txt"
@@ -1391,7 +1391,7 @@ def smoke_sdk_dynamic_tools(base_url: str, executable: Path, update_snapshots: b
         ])
         with OrsusHarness(
             provider="orsus-official", model="smoke-model", cwd=str(root),
-            dsh_bin=str(executable), dsh_home=str(dsh_home), patches=(str(patch),),
+            orsus_bin=str(executable), orsus_home=str(orsus_home), patches=(str(patch),),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access", "ORSUS_TELEMETRY_DISABLED": "1",
                 "HOME": str(user_home), "USERPROFILE": str(user_home),
@@ -1418,11 +1418,11 @@ def smoke_sdk_fs_search(base_url: str, executable: Path) -> None:
     """Exercise real grep and glob spawns through the packaged executable."""
     from orsus import OrsusHarness
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-fs-search-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-fs-search-") as temporary:
         root = Path(temporary).resolve()
         (root / "needle.txt").write_text(f"{FS_SEARCH_MARKER}\n")
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         patch = write_profile_patch(root, "fs-search.patch.yml", sessions, [
             {"id": "skill-filesystem", "disabled": True},
             {"id": "tool-fs-search", "config": {"sampleOverCapGlobResults": False}},
@@ -1431,8 +1431,8 @@ def smoke_sdk_fs_search(base_url: str, executable: Path) -> None:
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_bin=str(executable),
-            dsh_home=str(dsh_home),
+            orsus_bin=str(executable),
+            orsus_home=str(orsus_home),
             patches=(str(patch),),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
@@ -1452,17 +1452,17 @@ def smoke_sdk_spawn_node(base_url: str, executable: Path) -> None:
     """A shell command starting with `node` must reach the machine's Node, not the executable."""
     from orsus import OrsusHarness
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-spawn-node-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-spawn-node-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         patch = write_profile_patch(root, "spawn-node.patch.yml", sessions, [])
         with OrsusHarness(
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_bin=str(executable),
-            dsh_home=str(dsh_home),
+            orsus_bin=str(executable),
+            orsus_home=str(orsus_home),
             patches=(str(patch),),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
@@ -1482,10 +1482,10 @@ def smoke_sdk_mcp(base_url: str, executable: Path | None) -> None:
     """Discover and call an external stdio MCP tool through the packaged client."""
     from orsus import OrsusHarness
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-mcp-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-mcp-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         server_script = root / "mcp_server.py"
         server_script.write_text(MCP_SERVER_SCRIPT)
         patch = write_mcp_patch(root, sessions, server_script)
@@ -1494,8 +1494,8 @@ def smoke_sdk_mcp(base_url: str, executable: Path | None) -> None:
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_bin=None if executable is None else str(executable),
-            dsh_home=str(dsh_home),
+            orsus_bin=None if executable is None else str(executable),
+            orsus_home=str(orsus_home),
             patches=(str(patch),),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
@@ -1519,22 +1519,22 @@ def smoke_sdk_mcp(base_url: str, executable: Path | None) -> None:
 
 
 def smoke_sdk_profile_plugin(base_url: str) -> None:
-    """Install an external bundle through Python's dsh command and load it in the SDK."""
+    """Install an external bundle through Python's orsus command and load it in the SDK."""
     from orsus import OrsusHarness
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-profile-plugin-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-profile-plugin-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
+        orsus_home = root / "home"
         plugin = root / "plugin"
         plugin.mkdir()
         (plugin / "package.json").write_text(json.dumps({
-            "name": "dsh-python-blackbox-plugin",
+            "name": "orsus-python-blackbox-plugin",
             "version": "1.0.0",
             "private": True,
             "type": "module",
             "exports": "./index.js",
             "peerDependencies": {"@moonweaveai/cordis": "*"},
-            "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
+            "orsus": {"bundle": {"patch": "./cordis.patch.yml"}},
         }, indent=2))
         (plugin / "index.js").write_text(
             "import { Context } from '@moonweaveai/cordis'\n"
@@ -1550,13 +1550,13 @@ def smoke_sdk_profile_plugin(base_url: str) -> None:
             "}\n"
         )
         (plugin / "cordis.patch.yml").write_text(json.dumps([{
-            "insert": [{"id": "python-sdk-blackbox-plugin", "name": "dsh-python-blackbox-plugin"}],
+            "insert": [{"id": "python-sdk-blackbox-plugin", "name": "orsus-python-blackbox-plugin"}],
         }], indent=2))
 
-        dsh = Path(sysconfig.get_path("scripts")) / ("orsus.exe" if IS_WINDOWS else "orsus")
-        environment = {**os.environ, "ORSUS_HOME": str(dsh_home), "ORSUS_HOME": str(dsh_home)}
+        orsus = Path(sysconfig.get_path("scripts")) / ("orsus.exe" if IS_WINDOWS else "orsus")
+        environment = {**os.environ, "ORSUS_HOME": str(orsus_home)}
         installed = subprocess.run(
-            [str(dsh), "plugin", "--profile", "sdk", "add", f"file:{plugin}"],
+            [str(orsus), "plugin", "--profile", "sdk", "add", f"file:{plugin}"],
             cwd=root,
             env=environment,
             text=True,
@@ -1569,17 +1569,17 @@ def smoke_sdk_profile_plugin(base_url: str) -> None:
                 f"returncode={installed.returncode} (0x{installed.returncode & 0xffffffff:08x}) "
                 f"stdout={installed.stdout!r} stderr={installed.stderr!r}"
             )
-        manifest = json.loads((dsh_home / "profiles" / "sdk" / "package.json").read_text())
-        if "dsh-python-blackbox-plugin" not in manifest.get("dependencies", {}):
+        manifest = json.loads((orsus_home / "profiles" / "sdk" / "package.json").read_text())
+        if "orsus-python-blackbox-plugin" not in manifest.get("dependencies", {}):
             raise AssertionError(f"orsus plugin did not record the external dependency: {manifest}")
-        if "dsh-python-blackbox-plugin" not in (manifest.get("orsus") or manifest.get("dsh"))["profile"]["bundles"]:
+        if "orsus-python-blackbox-plugin" not in manifest["orsus"]["profile"]["bundles"]:
             raise AssertionError(f"orsus plugin did not activate the external bundle: {manifest}")
 
         harness = OrsusHarness(
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_home=str(dsh_home),
+            orsus_home=str(orsus_home),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
                 "ORSUS_TELEMETRY_DISABLED": "1",
@@ -1597,7 +1597,7 @@ def smoke_sdk_profile_plugin(base_url: str) -> None:
             ) from error
 
         assert result.final_response == PROFILE_PLUGIN_TEXT, result.final_response
-        assert_zstd_session_log(dsh_home / "sessions")
+        assert_zstd_session_log(orsus_home / "sessions")
 
 
 def smoke_sdk_snapshot(base_url: str, executable: Path, update_snapshots: bool) -> None:
@@ -1612,10 +1612,10 @@ def smoke_sdk_snapshot_mode(
     """Drive one supported presentation through the SDK and persistent Session log."""
     from orsus import OrsusHarness
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-snapshot-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-snapshot-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         patch = write_advanced_profile_patch(root, "snapshot.patch.yml", sessions, mode)
         feedback_patch = write_profile_patch(root, "feedback.patch.yml", sessions, [{"insert": [
             {"id": "snapshot-tool", "name": (
@@ -1646,8 +1646,8 @@ def smoke_sdk_snapshot_mode(
             provider="orsus-official",
             model="smoke-model",
             cwd=str(root),
-            dsh_bin=str(executable),
-            dsh_home=str(dsh_home),
+            orsus_bin=str(executable),
+            orsus_home=str(orsus_home),
             patches=(str(patch), str(feedback_patch), str(creation_patch)),
             env={
                 "ORSUS_PERMISSION_MODE": "danger-full-access",
@@ -1740,10 +1740,10 @@ def smoke_sdk_restart_snapshot(base_url: str, executable: Path, update_snapshots
     """Check isolated sessions and explicit history restoration across runtime restarts."""
     from orsus import OrsusHarness
 
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-restart-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-restart-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         patch = write_advanced_profile_patch(root, "restart.patch.yml", sessions)
         first_request = len(MockModelHandler.requests)
 
@@ -1752,8 +1752,8 @@ def smoke_sdk_restart_snapshot(base_url: str, executable: Path, update_snapshots
                 provider="orsus-official",
                 model="smoke-model",
                 cwd=str(root),
-                dsh_bin=str(executable),
-                dsh_home=str(dsh_home),
+                orsus_bin=str(executable),
+                orsus_home=str(orsus_home),
                 patches=(str(patch),),
                 env={
                     "ORSUS_PERMISSION_MODE": "danger-full-access",
@@ -1848,10 +1848,10 @@ def smoke_sdk_scheduler_recovery(base_url: str, executable: Path, update_snapsho
     from orsus import OrsusHarness
 
     first_request = len(MockModelHandler.requests)
-    with tempfile.TemporaryDirectory(prefix="dsh-sdk-scheduler-recovery-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-sdk-scheduler-recovery-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         base_patch = write_advanced_profile_patch(root, "base.patch.yml", sessions)
         patch = write_profile_patch(root, "recovery.patch.yml", sessions, [
             {"id": "tool-todo", "disabled": False},
@@ -1869,7 +1869,7 @@ def smoke_sdk_scheduler_recovery(base_url: str, executable: Path, update_snapsho
         def connect() -> OrsusHarness:
             return OrsusHarness(
                 provider="orsus-official", model="smoke-model", cwd=str(root),
-                dsh_bin=str(executable), dsh_home=str(dsh_home),
+                orsus_bin=str(executable), orsus_home=str(orsus_home),
                 patches=(str(base_patch), str(patch)),
                 env={"ORSUS_PERMISSION_MODE": "danger-full-access", "ORSUS_TELEMETRY_DISABLED": "1"},
                 api_key="sk-keyless-smoke", base_url=base_url, request_timeout_seconds=60,
@@ -1935,14 +1935,14 @@ def smoke_sdk_scheduler_recovery(base_url: str, executable: Path, update_snapsho
 
 
 def smoke_direct(base_url: str, executable: Path) -> None:
-    with tempfile.TemporaryDirectory(prefix="dsh-direct-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-direct-") as temporary:
         root = Path(temporary).resolve()
-        dsh_home = root / "home"
-        sessions = dsh_home / "sessions"
+        orsus_home = root / "home"
+        sessions = orsus_home / "sessions"
         patch = write_profile_patch(root, "direct.patch.yml", sessions, [])
         environment = {
             **os.environ,
-            "ORSUS_HOME": str(dsh_home),
+            "ORSUS_HOME": str(orsus_home),
             "ORSUS_PERMISSION_MODE": "danger-full-access",
             "ORSUS_TELEMETRY_DISABLED": "1",
             "ORSUS_API_KEY": "sk-keyless-smoke",
@@ -1977,7 +1977,7 @@ def smoke_direct(base_url: str, executable: Path) -> None:
 
 def smoke_packaged_runner(executable: Path) -> None:
     """Exercise the private subprocess runner through the single-file entry."""
-    with tempfile.TemporaryDirectory(prefix="dsh-packaged-runner-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="orsus-packaged-runner-") as temporary:
         root = Path(temporary).resolve()
         target_script = (
             "import os,sys; "

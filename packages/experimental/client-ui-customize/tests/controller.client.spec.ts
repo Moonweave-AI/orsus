@@ -27,6 +27,11 @@ describe('outcomeOf', () => {
     const withUndo = outcomeOf({ ok: true, value: 1, id: 'a', patches: [], undo: { id: 'a', label: { key: 'x' }, undo } } as never)
     expect(withUndo.ok && await withUndo.undo?.()).toEqual({ ok: true, value: null })
   })
+  it('names the packages whose install scripts wait for permission', () => {
+    const refusal = (builds?: string) => ({ ok: false, status: 'refused', reason: { key: 'plugin.builds-pending', ...builds === undefined ? {} : { params: { builds } } } }) as never
+    expect(outcomeOf(refusal('esbuild,sharp'))).toEqual({ ok: false, key: 'reason.plugin.builds-pending', pendingBuilds: ['esbuild', 'sharp'] })
+    expect(outcomeOf(refusal())).toEqual({ ok: false, key: 'reason.plugin.builds-pending' })
+  })
   it('maps refusals to dictionary keys', () => {
     expect(outcomeOf({ ok: false, status: 'pending', reason: { key: 'p' } } as never)).toEqual({ ok: false, key: 'reason.pending' })
     expect(outcomeOf({ ok: false, status: 'unavailable', reason: { key: 'u' } } as never)).toEqual({ ok: false, key: 'reason.unavailable' })
@@ -45,6 +50,11 @@ describe('CustomizeController', () => {
     automation: view('ready', [{ id: 'au-1', rev: 1, title: 'Triage alerts', owner: 'a1', trigger: 'On alert', on: true }]),
     project: view('ready', [{ id: 'proj-1', rev: 1, name: 'Launch', status: 'active' }]),
   })
+  it.each(['idle', 'connecting', 'live'])('does not call a %s stream offline', (link) => {
+    const { store } = fakeStore(ready(), link)
+    expect(new CustomizeController(store as never).source.getSnapshot().online).toBe(true)
+  })
+
   it('splits plugins from connectors, live from trashed skills, and names active agents', () => {
     const { store } = fakeStore(ready())
     const model = new CustomizeController(store as never).source.getSnapshot()
@@ -56,7 +66,7 @@ describe('CustomizeController', () => {
   })
   it('reports loading, error, and keeps one model object while nothing changed', () => {
     const views = { ...ready(), plugin: view('loading') }
-    const { store } = fakeStore(views, 'down')
+    const { store } = fakeStore(views, 'closed')
     const controller = new CustomizeController(store as never)
     expect(controller.source.getSnapshot()).toMatchObject({ status: 'loading', online: false })
     expect(controller.source.getSnapshot()).toBe(controller.source.getSnapshot())
@@ -140,16 +150,18 @@ describe('CustomizeController', () => {
     await controller.saveAutomation({ ...base, kind: 'automation', cadence: 'On alert', project: 'proj-1', instruction: 'Check logs' })
     const existingSchedule = { kind: 'schedule' as const, id: 'sc-1', title: 'Old', owner: 'a1', cadence: '0 9 * * *', on: true, overlap: 'skip' as const, notify: true, history: [] }
     const existingAuto = { kind: 'automation' as const, id: 'au-1', title: 'Old', owner: 'a1', cadence: 'On alert', on: true, overlap: 'queue' as const, notify: false, history: [] }
-    await controller.saveAutomation({ ...base, kind: 'schedule', project: 'proj-1', instruction: 'Run check' }, existingSchedule)
+    const actions = [{ kind: 'notify', to: [], text: 'x' }]
+    await controller.saveAutomation({ ...base, kind: 'schedule', project: 'proj-1', instruction: 'Run check', actions }, existingSchedule)
     await controller.saveAutomation({ ...base, kind: 'schedule', project: '', instruction: '' }, existingSchedule)
     await controller.saveAutomation({ ...base, kind: 'automation', cadence: 'On PR' }, existingAuto)
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     expect(act.mock.calls).toEqual([
-      ['createSchedule', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, every: 'Daily 09:00' }],
-      ['createSchedule', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, every: 'Daily 09:00' }],
+      ['createSchedule', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, every: 'Daily 09:00', timeZone }],
+      ['createSchedule', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, every: 'Daily 09:00', timeZone }],
       ['createAutomation', { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: 'proj-1', instruction: 'Check logs', trigger: 'On alert' }],
-      ['updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: 'proj-1', instruction: 'Run check', every: 'Daily 09:00' } }],
-      ['updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: null, instruction: null, every: 'Daily 09:00' } }],
-      ['updateAutomation', { id: 'au-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: null, instruction: null, trigger: 'On PR' } }],
+      ['updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: 'proj-1', actions, instruction: 'Run check', every: 'Daily 09:00', timeZone } }],
+      ['updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: null, every: 'Daily 09:00', timeZone } }],
+      ['updateAutomation', { id: 'au-1', patch: { title: 'Daily brief', owner: 'a1', overlap: 'skip', notify: true, project: null, trigger: 'On PR' } }],
     ])
   })
 
@@ -215,5 +227,43 @@ describe('CustomizeController', () => {
     expect(outcomeOf({ ok: false, status: 'forbidden', reason: { key: 'CAPABILITY_SCOPE_DENIED' } } as never)).toEqual({
       ok: false, key: 'reason.CAPABILITY_SCOPE_DENIED',
     })
+  })
+})
+
+it.each([['schedule', 'duplicateSchedule'], ['automation', 'duplicateAutomation']] as const)(
+  'duplicates a %s through its own action',
+  async (kind, action) => {
+    const act = vi.fn(async () => ({ ok: true as const, value: 'copy', id: 'a', patches: [] }))
+    const controller = new CustomizeController({ act } as never)
+    await controller.duplicateAutomationItem(kind, 's1')
+    expect(act).toHaveBeenCalledWith(action, { id: 's1' })
+  },
+)
+
+describe('CustomizeController payloads', () => {
+  it('lists rules in the order they were made and tells a guest of the Space apart', () => {
+    const schedule = (id: string, createdAt?: number) => ({ id, title: id, owner: 'a1', every: 'daily', paused: false, ...createdAt === undefined ? {} : { createdAt } })
+    const { store } = fakeStore({
+      plugin: view('ready'), skill: view('ready'), project: view('ready'), automation: view('ready'),
+      schedule: view('ready', [schedule('b', 2), schedule('c'), schedule('a', 1)]),
+      person: view('ready', [{ id: 'u', kind: 'human', status: 'active', name: 'Guest', self: true, spaceRole: 'guest' }]),
+    })
+    const model = new CustomizeController(store as never).source.getSnapshot()
+    expect(model.automations.map(item => item.id)).toEqual(['c', 'a', 'b'])
+    expect(model.viewer).toBe(true)
+  })
+
+  it('carries the allowed build scripts and clears an emptied instruction', async () => {
+    const { store, act } = fakeStore({})
+    const controller = new CustomizeController(store as never)
+    await controller.install('p', { approvedBuilds: ['sharp'] })
+    expect(act).toHaveBeenLastCalledWith(expect.any(String), { id: 'p', approvedBuilds: ['sharp'] })
+    await controller.installExtensionFromSource({ source: 's', approvedBuilds: ['sharp'] })
+    expect(act).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ approvedBuilds: ['sharp'] }))
+    const current = { kind: 'automation', id: 'au', title: 'T', owner: 'a1', cadence: 'record.due', on: true, overlap: 'skip', notify: true, history: [] } as const
+    for (const instruction of [undefined, '']) {
+      await controller.saveAutomation({ kind: 'automation', title: 'T', cadence: 'record.due', overlap: 'skip', notify: true, actions: [], ...instruction === undefined ? {} : { instruction } }, current)
+      expect(act).toHaveBeenLastCalledWith('updateAutomation', { id: 'au', patch: expect.objectContaining({ instruction: null }) as object })
+    }
   })
 })

@@ -12,6 +12,7 @@ import './file-actions.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-connection/client'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { ChatFileMentions } from '@moonweaveai/orsus-client-ui-chat/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-attachment/client'
@@ -19,7 +20,7 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-settings/client'
-import { changesReviewAddress } from '../changes.ts'
+import { changesDiffUrl, changesReviewAddress, changesSummaryUrl, type ChangesReviewCoordinates } from '../changes.ts'
 import { ChangesDiffStore } from './changes-diff.ts'
 import { ChangesSummaryStore } from './changes-summary.ts'
 import { PresentedOpenController } from './present-open.ts'
@@ -45,6 +46,20 @@ export const inject = [
   'slots', 'locale', 'uiConversation', 'remote', 'sidebarRightTabs', 'sidebarRight', 'configForms',
 ]
 
+/** Wait out a read that is in flight, whoever started it; undefined once a connection reset dropped it. */
+function settled<T>(store: ObservableSnapshot<Record<string, T | undefined>>, url: string): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const check = (): void => {
+      const value = store.getSnapshot()[url]
+      if (value === 'loading') return
+      stop()
+      resolve(value)
+    }
+    const stop = store.subscribe(check)
+    check()
+  })
+}
+
 /**
  * Client plugin body: register the dictionaries, the turn-tail entry, and the comparison tab type.
  * @param ctx - client root context.
@@ -59,8 +74,26 @@ export function apply(ctx: ClientContext): void {
     summaries.reset()
     diffs.reset()
   })
+  const recordedTurn = ({ sessionId, seq, turn }: ChangesReviewCoordinates) => ({
+    seq,
+    turn,
+    files: async () => {
+      void summaries.load(sessionId, seq)
+      const summary = await settled(summaries.state, changesSummaryUrl(sessionId, seq))
+      return typeof summary === 'object'
+        ? summary.files.map(file => ({ path: file.display, added: file.added, deleted: file.deleted }))
+        : null
+    },
+    difference: async (index: number) => {
+      void diffs.load(sessionId, seq, index)
+      const diff = await settled(diffs.state, changesDiffUrl(sessionId, seq, index))
+      if (diff === 'error') throw new Error(t('diff.error'))
+      return typeof diff === 'object' ? diff : null
+    },
+  })
   ctx.uiConversation.events.register(deliverablesDefinition)
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-deliverables: dictionaries')
+  const t = ctx.locale.bind(NS)
   ctx.slots.inject(
     'conversation.chat.turnTail',
     () => ctx.slots.register({
@@ -69,15 +102,15 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       children: { 'deliverables.file.actions': { kind: 'list', scope: 'session' } },
       inject: (): DeliverablesInjected => ({
-        hooks: { changesDiff: diffs.state, presentedOpen: opener.state, presentedHost: opener.host, changesSummary: summaries.state,
+        hooks: { presentedOpen: opener.state, presentedHost: opener.host, changesSummary: summaries.state,
           showCodeDiff: ctx.configForms.developerTools.enabled },
-        loadChangesDiff: (sessionId, seq, index) => diffs.load(sessionId, seq, index),
         reloadPresentedHost: () => opener.loadHost(),
         loadChangesSummary: (sessionId, seq) => summaries.load(sessionId, seq),
         openPresented: (sessionId, seq, index, action, application) => opener.open(sessionId, seq, index, action, application),
         openChanged: (sessionId, seq, index, action, application) => opener.openChanged(sessionId, seq, index, action, application),
         loadImageUrl: (sessionId, attachment) => ctx.uiConversation.imageUrl(sessionId, attachment),
         openChangesReview: (coordinates, index) => {
+          if (ctx.get('conversation')?.changesViews.show(coordinates.sessionId, recordedTurn(coordinates)) === true) return
           ctx.sidebarRight.openResource(changesReviewAddress(coordinates), { params: { index } })
         },
       }),
@@ -86,7 +119,6 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register(
     { name: 'tool.call.toolview', key: 'present', locale: NS }, PresentRow,
   ))
-  const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.sidebarRightTabs.register(changesReviewDefinition(t)), 'ui-deliverables: changes-review type')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     {

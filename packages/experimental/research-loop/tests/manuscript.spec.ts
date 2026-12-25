@@ -642,6 +642,46 @@ describe('S6-6 manuscript pipeline and polish loop', () => {
     expect(booted.researchLoop.listNodes(campaign.campaign.id, { kind: 'review' }).length).toBe(21)
   })
 
+  it.each([true, false])('without ctx.verifiers checks against ctx.evidence, and fails loud without either (evidence: %s)', async (withEvidence) => {
+    const booted = await bootResearchLoop({
+      withEvidence,
+      config: { polishMaxRounds: 1 },
+      ports: {
+        manuscriptCompiler: {
+          compile: () => Promise.resolve({ exitCode: 0, logText: cleanTexLog('acl.sty', 1), pdfPath: 'acl.pdf', pageCount: 1 }),
+        },
+        manuscriptPageVisualJudge: { inspectPage: () => Promise.resolve([]) },
+        manuscriptReviewer: { review: request => Promise.resolve({ role: request.role, score: 0.95, summary: 'Solid.', findings: [] }) },
+      },
+    })
+    fixtures.push(booted)
+    booted.ctx.provide('render', new FakeRenderService())
+    const campaign = await booted.researchLoop.createCampaign({
+      title: 'Direct checks', question: 'No verifier service', createdBy: TEST_ACTOR, session: TEST_SESSION,
+    })
+    const loop = booted.researchLoop.runManuscriptPolishLoop({
+      campaignId: campaign.campaign.id, title: 'Draft', manuscriptFile: 'acl.tex', venue: 'acl',
+      manuscriptSources: [{ label: 'acl.tex', text: '\\documentclass{article}\\begin{document}Text.\\end{document}' }],
+      generatedSources: [], claimsMap: {}, cwd: '/workspace/acl', actor: TEST_ACTOR, session: TEST_SESSION, seq: 1,
+    })
+    if (!withEvidence) {
+      await rejectedWith(loop, 'RESEARCH_LOOP_MANUSCRIPT_ERROR')
+      return
+    }
+    const round = (await loop).rounds[0]!
+    expect(round.compileLog.status).toBeDefined()
+    expect(round.compileLog.claimId).toBeUndefined()
+  })
+
+  it('refuses to write macros outside the workspace', async () => {
+    const booted = await bootResearchLoop()
+    fixtures.push(booted)
+    await rejectedWith(booted.researchLoop.generateManuscriptMacros({
+      macros: [{ macroName: 'claimAcc', claimId: 'claim-x' as never, value: '1' }],
+      outputDir: '../outside',
+    }), 'RESEARCH_LOOP_INPUT_INVALID')
+  })
+
   it('stops cleanly at polishMaxRounds when a manuscript never reaches thresholds', async () => {
     const booted = await bootResearchLoop({
       config: {

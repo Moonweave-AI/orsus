@@ -1,5 +1,5 @@
 /** Per-principal settings vault isolation for llm-pi-ai, agent-default-model, and llm-orsus. */
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -21,7 +21,7 @@ async function principalSettingsFixture() {
   writeFileSync(join(bundle, 'package.json'), JSON.stringify({
     name: 'test-bundle',
     version: '1.0.0',
-    dsh: { bundle: { patch: 'cordis.patch.yml' } },
+    orsus: { bundle: { patch: 'cordis.patch.yml' } },
   }))
   writeFileSync(join(bundle, 'cordis.patch.yml'), JSON.stringify([{
     insert: [
@@ -30,6 +30,7 @@ async function principalSettingsFixture() {
       { id: 'agent-default-model', name: 'cordis:model', config: { provider: 'base-provider', model: 'base-model' } },
       { id: 'llm-pi-ai', name: 'cordis:pi-ai', config: { providers: {} } },
       { id: 'first', name: 'cordis:general', config: { count: 1 } },
+      { id: 'llm-orsus', name: 'cordis:general', disabled: true },
     ],
   }]))
   writeFileSync(join(dir, 'cordis.yml'), '[]\n')
@@ -95,6 +96,17 @@ async function principalSettingsFixture() {
 }
 
 describe('SettingsForms principal vault isolation', () => {
+  it('switches accounts while a user-scoped plugin is disabled, leaving that plugin out', async () => {
+    const { ctx, home, switchTo } = await principalSettingsFixture()
+    await switchTo('account-user-a')
+    await ctx.settings.update('agent-default-model', { provider: 'volcengine', model: 'doubao-pro' })
+    await switchTo('account-user-b')
+    expect(ctx.settings.describe().map(d => d.ns)).not.toContain('llm-orsus')
+    const saved = JSON.parse(readFileSync(join(home, 'principals', 'account-user-a.settings.json'), 'utf8')) as object
+    expect(JSON.stringify(saved)).toContain('doubao-pro')
+    expect(JSON.stringify(saved)).not.toContain('llm-orsus')
+  })
+
   it('isolates llm-pi-ai and agent-default-model across User A, signed-out, and User B', async () => {
     const { ctx, home, switchTo } = await principalSettingsFixture()
     const updatedNamespaces: string[] = []

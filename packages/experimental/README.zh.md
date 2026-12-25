@@ -41,7 +41,7 @@ kind: "package-group"
 | [`session-search`](session-search/README.zh.md) | 可选实验性全局会话搜索工具 | — |
 | [`ralph-bundle`](ralph-bundle/README.zh.md) | 带隔离 workflow 引擎的可选重复委派 | — |
 | [`terminal-bundle`](terminal-bundle/README.zh.md) | 可选全局持久终端工具 | — |
-| [`badge-skill-bundle`](badge-skill-bundle/README.zh.md) | 可选 powered-by-dsh 徽章技能 | — |
+| [`badge-skill-bundle`](badge-skill-bundle/README.zh.md) | 可选 powered-by-orsus 徽章技能 | — |
 | [`session-titles-bundle`](session-titles-bundle/README.zh.md) | 随对话中人类提示更新的可选标题 | — |
 | [`hook-protocol`](hook-protocol/README.zh.md) | 钩子桥接的通信类型与持久事件 | — |
 | [`hooks-claude-code`](hooks-claude-code/README.zh.md) | Claude Code 钩子桥接 | — |
@@ -51,26 +51,31 @@ kind: "package-group"
 | [`session-title-all-prompts-llm`](session-title-all-prompts-llm/README.zh.md) | 根据所有人类提示生成会话标题 | — |
 | [`tool-terminal`](tool-terminal/README.zh.md) | 持久终端工具 | — |
 | [`tool-ralph`](tool-ralph/README.zh.md) | 有界重复委派任务 | — |
-| [`skill-badge`](skill-badge/README.zh.md) | powered-by-dsh 徽章技能 | — |
+| [`skill-badge`](skill-badge/README.zh.md) | powered-by-orsus 徽章技能 | — |
 | [`translator`](translator/README.zh.md) | 免登录 Google 与 Bing 文本翻译 | `ctx.translator` |
 | [`client-ui-cot-translation`](client-ui-cot-translation/README.zh.md) | 展开的思考内容翻译与原文控件 | `ctx.cotTranslation` |
 | [`cot-translation-bundle`](cot-translation-bundle/README.zh.md) | 默认禁用的思考内容翻译组合 | — |
 | [`client-ui-environment-view`](client-ui-environment-view/README.zh.md) | 观看并接管 Agent 浏览器或桌面的环境标签页 | `ctx.environmentView`、`ctx.environmentTakeover` |
 | [`mcp-apps-host`](mcp-apps-host/README.zh.md) | 沙箱框架中的交互式 MCP Apps | `ctx.mcpApps` |
+| [`integrations`](integrations/README.zh.md) | 已连接的应用：目录、账户、规则、带回执的调用与变更事件 | `ctx.integrations` |
+| [`integration-apps`](integration-apps/README.zh.md) | 代码、消息、任务、页面、文件、办公、订阅、研究、设计、监控、数据、AI 与搜索类应用的定义 | — |
+| [`code-review`](code-review/README.zh.md) | 已连接代码服务器与本地分支的合并请求：评论、检查、结论与合并 | `ctx.codeReview` |
+| [`client-ui-code-review`](client-ui-code-review/README.zh.md) | 代码评审页面 | — |
+| [`openui`](openui/README.zh.md) | 带实时界面部件的回答：提示段落与渲染器 | — |
 | [`speech-to-text`](speech-to-text/README.zh.md) | 具名语音识别 Provider | `ctx.speechToText` |
 | [`speech-to-text-sensevoice`](speech-to-text-sensevoice/README.zh.md) | 托管本地 SenseVoice 推理 | — |
 | [`api-speech-to-text`](api-speech-to-text/README.zh.md) | 带认证的临时转写 Remote | `ctx.speechController` |
 | [`client-ui-voice-input`](client-ui-voice-input/README.zh.md) | 麦克风录音与版本检查后的草稿插入 | — |
-| [`plugin-market-bundle`](plugin-market-bundle/README.zh.md) | 默认禁用的可选自定义插件市场：市场服务和「发现」标签页 | — |
+| [`plugin-market-bundle`](plugin-market-bundle/README.zh.md) | 自定义插件市场服务与第二阶段领域包及环境镜像市场目录 | — |
 | [`voice-input-bundle`](voice-input-bundle/README.zh.md) | 默认禁用的可选语音输入组合 | — |
-| [`agent-team-profile`](agent-team-profile/README.zh.md) | Agent Teams 协作、工具与 Web UI 组合包 | — |
+| [`agent-team-profile`](agent-team-profile/README.zh.md) | 面向未启用工作区层的 profile 的 Agent Teams 协作、工具与 Web UI 组合包 | — |
 | [`agent-team`](agent-team/README.zh.md) | 具名 teammate，成员之间直接消息与持久共享任务板 | `ctx.agentTeams` |
 | [`resident`](resident/README.zh.md) | 带版本化章程的持久常驻 agent 身份 | `ctx.residents` |
 | [`space-peer-auth`](space-peer-auth/README.zh.md) | 为常驻成员档案 RPC 绑定 Space 登录 | — |
 | [`resident-profile-controller`](resident-profile-controller/README.zh.md) | 基于 Space 认证的常驻成员档案、记忆更正与章程草案 Host 控制器 | `ctx.residentProfile` |
-| [`org-system-profile`](org-system-profile/README.zh.md) | 组织系统组合包：常驻 agent、组织、人力准入、职责、目标、自动化、预算、Space 聊天，以及目前能激活的 Web 页面 | — |
+| [`org-system-profile`](org-system-profile/README.zh.md) | 随附 Web 与 Desktop 工作区层：常驻 agent、组织、人力准入、职责、目标、自动化、预算、Space 聊天与组织 Web 页面 | — |
 | [`watchdog`](watchdog/README.zh.md) | 针对存活、卡住的轮次、重复调用与花费的独立监视器及受限 Host 控制接口 | `ctx.watchdog` |
-| [`watchdog-profile`](watchdog-profile/README.zh.md) | 把 watchdog 监视器作为独立 `dsh` 进程运行的 profile 层 | — |
+| [`watchdog-profile`](watchdog-profile/README.zh.md) | 把 watchdog 监视器作为独立 `orsus` 进程运行的 profile 层 | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
 | [`client-ui-files`](client-ui-files/README.zh.md) | 文件页：编辑器分组、标签页、文件夹视图、快速打开、搜索、草稿和侧边栏文件树 | — |
 | [`client-ui-people`](client-ui-people/README.zh.md) | 成员与组织页：组织图、关系图、角色、名册、动态、上报与智能体档案 | — |
@@ -126,7 +131,7 @@ kind: "package-group"
 | [`workforce`](workforce/README.zh.md) | 基于已存生命周期记录的常驻成员准入与凭据授权、访问撤销，以及在临时环境中的试用期运行 | `ctx.workforce`、`ctx.workforceProbation` |
 | [`objectives`](objectives/README.zh.md) | 目标树：带参与者和关联项目的目标，以及取值跟随绑定记录的关键结果 | `ctx.objectives` |
 | [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
-| [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
+| [`auto-review`](auto-review/README.zh.md) | 在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.zh.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |
 | [`ptc-runtime-python`](ptc-runtime-python/README.zh.md) | PTC 执行 seam 的 CPython 子进程后端 | `ctx.ptcRuntime` |

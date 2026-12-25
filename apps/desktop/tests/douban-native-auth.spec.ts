@@ -45,7 +45,7 @@ afterEach(async () => { await auth.dispose() })
 
 it('intercepts the exact main-frame callback before network access and returns it only after erasing the session', async () => {
   const pending = auth.authorize(AUTHORIZE, new AbortController().signal)
-  expect(native.partition.mock.calls[0]?.[0]).toMatch(/^dsh-douban-auth-[a-f0-9-]+$/)
+  expect(native.partition.mock.calls[0]?.[0]).toMatch(/^orsus-douban-auth-[a-f0-9-]+$/)
   expect(native.partition.mock.calls[0]?.[0]).not.toContain('persist:')
   expect(native.create.mock.calls[0]?.[0].webPreferences).toMatchObject({ session: browserSession,
     nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, devTools: false })

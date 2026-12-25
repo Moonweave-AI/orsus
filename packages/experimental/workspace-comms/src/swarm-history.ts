@@ -17,6 +17,10 @@ import {
   type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { plain, refuse } from './core.ts'
+import { stepStateFields } from './wave-planner.ts'
+import type { SwarmTimelineBucket, SwarmTimelinePage } from './types.ts'
+
+export type { SwarmTimelineBucket } from './types.ts'
 
 const MAX_HISTOGRAM_BUCKETS = 500
 const DEFAULT_HISTOGRAM_BUCKETS = 120
@@ -202,6 +206,16 @@ export const swarmHistoryDomainSpec = defineDomain({
 /** Supported `agent-team` session event discriminants ingested into {@link SwarmHistoryStore}. */
 export type SwarmTeamEventType = 'team/wave' | 'team/span' | 'team/handoff' | 'team/state' | 'team/task' | 'team/insight'
 
+/** Field of a team session event that holds the recorded entity. */
+const TEAM_EVENT_FIELD: Readonly<Record<SwarmTeamEventType, string>> = {
+  'team/wave': 'wave',
+  'team/span': 'span',
+  'team/handoff': 'handoff',
+  'team/state': 'transition',
+  'team/task': 'task',
+  'team/insight': 'insight',
+}
+
 /** Structured `agent-team` event payload pushed into {@link SwarmHistoryService.recordTeamEvent}. */
 export interface SwarmTeamEventInput {
   readonly spaceId: string
@@ -339,39 +353,18 @@ export interface SwarmTimelineQuery {
   readonly bucketMs?: number | undefined
   readonly limit?: number | undefined
   readonly cursor?: string | undefined
-}
-
-/** One downsampled time-bucket entry in the Swarm timeline activity histogram. */
-export interface SwarmTimelineBucket {
-  readonly startMs: number
-  readonly endMs: number
-  readonly activeAgents: number
-  readonly spanCount: number
-  readonly tokenCount: number
-  readonly errorCount: number
+  /** Which end of the window the first page holds, `oldest` by default. Items inside a page are always oldest first. */
+  readonly order?: 'oldest' | 'newest' | undefined
 }
 
 /** Result returned by {@link SwarmHistoryService.querySwarmTimeline}. */
-export interface SwarmTimelineResult {
-  readonly spaceId: string
-  readonly earliestMs: number | null
-  readonly latestMs: number | null
-  readonly totalWaves: number
-  readonly totalSpans: number
-  readonly totalHandoffs: number
-  readonly totalStateTransitions: number
-  readonly totalTaskEvents: number
-  readonly windowFromMs: number | null
-  readonly windowToMs: number | null
-  readonly bucketMs: number
-  readonly buckets: readonly SwarmTimelineBucket[]
-  readonly waves: readonly SwarmWaveRecord[]
-  readonly spans: readonly SwarmSpanRecord[]
-  readonly handoffs: readonly SwarmHandoffRecord[]
-  readonly stateTransitions: readonly SwarmStateTransitionRecord[]
-  readonly taskEvents: readonly SwarmTaskEventRecord[]
-  readonly nextCursor: string | null
-}
+export type SwarmTimelineResult = SwarmTimelinePage<
+  SwarmWaveRecord,
+  SwarmSpanRecord,
+  SwarmHandoffRecord,
+  SwarmStateTransitionRecord,
+  SwarmTaskEventRecord
+>
 
 /** Service interface provided on `ctx.swarmHistory` for durable Swarm telemetry indexing and LOD queries. */
 export interface SwarmHistoryService {
@@ -400,11 +393,13 @@ export interface SwarmHistoryService {
    */
   recordBusEnvelope(spaceId: string, envelope: BusEnvelope | SwarmBusEnvelopeInput, resolveName?: (id: string) => string): void
   /**
-   * Durably record one workspace `run` entity as a work-run span.
+   * Record one workspace `run` entity as a span.
    * @param spaceId - owning Space id.
-   * @param entity - projected `run` entity from `workspaceDomain`.
+   * @param entity - the run's entity.
+   * @param observedAt - time of this change, used as the end of a run that ended without recording one.
+   * @returns when the run ended, only for the record that ends it.
    */
-  recordWorkRun(spaceId: string, entity: WorkspaceEntity): void
+  recordWorkRun(spaceId: string, entity: WorkspaceEntity, observedAt?: number): number | undefined
   /**
    * Idempotently backfill historical records from existing session projection caches, comms sessions,
    * chat message runs, bus envelopes, and workspace work runs without duplicating already-indexed entries.
@@ -504,6 +499,11 @@ function readStringArray(record: Record<string, unknown>, key: string): string[]
 
 function isTerminalWaveStatus(status: string): boolean {
   return status === 'done' || status === 'completed' || status === 'failed' || status === 'stopped'
+}
+
+function lastStepEnd(wave: CollabWaveSnapshot): number | undefined {
+  const ends = wave.steps.flatMap(step => step.endedAt === undefined ? [] : [step.endedAt])
+  return ends.length === 0 ? undefined : Math.max(...ends)
 }
 
 function mapStepStatusToSpanStatus(status: string): SwarmSpanRecord['status'] {
@@ -625,10 +625,46 @@ function decodeMultiCursor(cursor: string | undefined): MultiTableCursor | undef
   return { w: pt, s: pt, h: pt, t: pt, k: pt }
 }
 
-function isPastCursor(ms: number, id: string, slot: TableCursorSlot | undefined): boolean {
+function isPastCursor(ms: number, id: string, slot: TableCursorSlot | undefined, newestFirst: boolean): boolean {
   if (slot === undefined) return true
   if (slot === 'done') return false
-  return compareByTimeAndId(ms, id, slot.ms, slot.id) > 0
+  const order = compareByTimeAndId(ms, id, slot.ms, slot.id)
+  return newestFirst ? order < 0 : order > 0
+}
+
+/**
+ * Take one page of a time-ordered table, from the start or the end of the window.
+ * @returns the page, oldest item first, and where the following page continues.
+ */
+function takePage<T extends { readonly id: string }>(items: readonly T[], request: {
+  /** Index of the first item that can lie in the window. */
+  readonly start: number
+  readonly toMs: number
+  readonly limit: number
+  readonly newestFirst: boolean
+  readonly slot: TableCursorSlot | undefined
+  readonly timeOf: (item: T) => number
+  /** Leaves out items that ended before the window. */
+  readonly inWindow?: (item: T) => boolean
+}): { readonly items: T[]; readonly next: TableCursorSlot } {
+  const { start, toMs, limit, newestFirst, slot, timeOf, inWindow } = request
+  const taken: T[] = []
+  let next: TableCursorSlot = 'done'
+  if (slot !== 'done') {
+    const end = lowerBound(items, toMs + 1, timeOf)
+    for (let i = newestFirst ? end - 1 : start; i >= start && i < end; i += newestFirst ? -1 : 1) {
+      const item = items[i]
+      if (item === undefined || timeOf(item) > toMs || inWindow?.(item) === false) continue
+      if (!isPastCursor(timeOf(item), item.id, slot, newestFirst)) continue
+      const last = taken.at(-1)
+      if (taken.length === limit && last !== undefined) {
+        next = { ms: timeOf(last), id: last.id }
+        break
+      }
+      taken.push(item)
+    }
+  }
+  return { items: newestFirst ? taken.reverse() : taken, next }
 }
 
 function mapHarnessStatusToSpanStatus(status: string): SwarmSpanRecord['status'] {
@@ -772,23 +808,12 @@ function cloneCollabSnapshot(wave: CollabWaveSnapshot): z.infer<typeof collabSna
     synthesisMode: wave.synthesisMode,
     status: wave.status,
     steps: wave.steps.map(step => ({
-      stepId: step.stepId,
-      title: step.title,
+      ...stepStateFields(step),
       assignee: step.assignee.kind === 'human'
         ? { kind: 'human', principal: step.assignee.principal }
         : { kind: 'agent', resident: step.assignee.resident },
-      ...(step.assigneeName === undefined ? {} : { assigneeName: step.assigneeName }),
-      objective: step.objective,
       dependsOn: [...step.dependsOn],
-      ...(step.writeScopes === undefined ? {} : { writeScopes: [...step.writeScopes] }),
-      ...(step.humanPrompt === undefined ? {} : { humanPrompt: step.humanPrompt }),
-      ...(step.expectedArtifact === undefined ? {} : { expectedArtifact: step.expectedArtifact }),
-      status: step.status,
-      ...(step.startedAt === undefined ? {} : { startedAt: step.startedAt }),
-      ...(step.endedAt === undefined ? {} : { endedAt: step.endedAt }),
-      ...(step.sessionId === undefined ? {} : { sessionId: step.sessionId }),
-      ...(step.humanDecision === undefined ? {} : { humanDecision: { ...step.humanDecision } }),
-      ...(step.resultSummary === undefined ? {} : { resultSummary: step.resultSummary }),
+      writeScopes: step.writeScopes === undefined ? undefined : [...step.writeScopes],
     })),
     createdAt: wave.createdAt,
     updatedAt: wave.updatedAt,
@@ -1014,7 +1039,7 @@ export class SwarmHistoryStore implements SwarmHistoryService {
       label: cloned.summary || cloned.sourceLabel || cloned.waveId,
       status: cloned.status,
       startedAt: cloned.createdAt,
-      ...(isTerminalWaveStatus(cloned.status) ? { endedAt: cloned.updatedAt } : {}),
+      ...(isTerminalWaveStatus(cloned.status) ? { endedAt: lastStepEnd(cloned) ?? cloned.updatedAt } : {}),
       updatedAt: cloned.updatedAt,
       threadId: cloned.threadId,
       sourceKind: cloned.sourceKind,
@@ -1033,28 +1058,31 @@ export class SwarmHistoryStore implements SwarmHistoryService {
     for (const step of cloned.steps) {
       const agentId = step.assignee.kind === 'human' ? step.assignee.principal : step.assignee.resident
       const agentName = step.assigneeName ?? agentId
-      const startMs = step.startedAt ?? cloned.createdAt
-      const endMs = step.endedAt
-      const durationMs = endMs !== undefined ? Math.max(0, endMs - startMs) : undefined
-      const spanRecord: SwarmSpanRecord = {
-        id: `${cloned.waveId}:${step.stepId}`,
-        spaceId: cloned.spaceId,
-        source: 'collab',
-        waveId: cloned.waveId,
-        ...(step.sessionId === undefined ? {} : { sessionId: step.sessionId }),
-        agentId,
-        agentName,
-        kind: step.assignee.kind === 'human' ? 'human' : 'worker',
-        label: step.title || step.objective.slice(0, 120),
-        startMs,
-        ...(endMs === undefined ? {} : { endMs }),
-        ...(durationMs === undefined ? {} : { durationMs }),
-        tokenIn: 0,
-        tokenOut: 0,
-        status: mapStepStatusToSpanStatus(step.status),
-        depth: step.dependsOn.length > 0 ? 1 : 0,
+      // A step that never started has no span.
+      const startMs = step.startedAt
+      if (startMs !== undefined) {
+        const endMs = step.endedAt
+        const durationMs = endMs !== undefined ? Math.max(0, endMs - startMs) : undefined
+        const spanRecord: SwarmSpanRecord = {
+          id: `${cloned.waveId}:${step.stepId}`,
+          spaceId: cloned.spaceId,
+          source: 'collab',
+          waveId: cloned.waveId,
+          ...(step.sessionId === undefined ? {} : { sessionId: step.sessionId }),
+          agentId,
+          agentName,
+          kind: step.assignee.kind === 'human' ? 'human' : 'worker',
+          label: step.title || step.objective.slice(0, 120),
+          startMs,
+          ...(endMs === undefined ? {} : { endMs }),
+          ...(durationMs === undefined ? {} : { durationMs }),
+          tokenIn: 0,
+          tokenOut: 0,
+          status: mapStepStatusToSpanStatus(step.status),
+          depth: step.dependsOn.length > 0 ? 1 : 0,
+        }
+        this.putSpan(spanRecord)
       }
-      this.putSpan(spanRecord)
 
       const stepKey = `${cloned.waveId}\0${step.stepId}`
       const prevStatus = partition.lastStepStatus.get(stepKey)
@@ -1104,9 +1132,11 @@ export class SwarmHistoryStore implements SwarmHistoryService {
    */
   recordTeamEvent(input: SwarmTeamEventInput): void {
     if (this.closed || input.spaceId.trim() === '' || !isObjectRecord(input.data)) return
-    const data = input.data
     const fallbackNow = input.timestamp ?? Date.now()
-    const teamId = input.teamId ?? readString(data, 'teamId')
+    const teamId = input.teamId ?? readString(input.data, 'teamId')
+    // Session events carry `{ version, teamId, wave }`; a stored team hands over the wave itself.
+    const carried = input.data[TEAM_EVENT_FIELD[input.type]]
+    const data = isObjectRecord(carried) ? carried : input.data
     switch (input.type) {
       case 'team/wave': {
         const rawId = readString(data, 'id')
@@ -1239,13 +1269,12 @@ export class SwarmHistoryStore implements SwarmHistoryService {
         return
       }
       case 'team/insight': {
-        const insight = isObjectRecord(data['insight']) ? data['insight'] : data
-        const rawId = readString(insight, 'id') ?? readString(insight, 'key')
+        const rawId = readString(data, 'id') ?? readString(data, 'key')
         if (rawId === undefined) return
-        const timestamp = readFiniteNumber(insight, 'timestamp') ?? fallbackNow
-        const author = readString(insight, 'authorAgent') ?? 'agent'
-        const kind = readString(insight, 'kind') ?? 'insight'
-        const summary = readOptionalString(insight, 'summary') ?? rawId
+        const timestamp = readFiniteNumber(data, 'timestamp') ?? fallbackNow
+        const author = readString(data, 'authorAgent') ?? 'agent'
+        const kind = readString(data, 'kind') ?? 'insight'
+        const summary = readOptionalString(data, 'summary') ?? rawId
         this.putSpan({
           id: `team:${input.sessionId}:insight:${rawId}`,
           spaceId: input.spaceId,
@@ -1410,16 +1439,23 @@ export class SwarmHistoryStore implements SwarmHistoryService {
    * @param spaceId - owning Space id.
    * @param entity - projected `run` entity from `workspaceDomain`.
    */
-  recordWorkRun(spaceId: string, entity: WorkspaceEntity): void {
-    if (this.closed || spaceId.trim() === '') return
+  recordWorkRun(spaceId: string, entity: WorkspaceEntity, observedAt?: number): number | undefined {
+    if (this.closed || spaceId.trim() === '') return undefined
     const rawId = String(entity.id)
     const startMs = typeof entity['startedAt'] === 'number'
       ? entity['startedAt']
       : typeof entity['created'] === 'number'
         ? entity['created']
         : Date.now()
-    const endMs = typeof entity['endedAt'] === 'number' ? entity['endedAt'] : undefined
     const statusRaw = typeof entity['status'] === 'string' ? entity['status'] : 'running'
+    // A planned run has done nothing yet.
+    if (statusRaw === 'planned') return undefined
+    const status = mapStepStatusToSpanStatus(statusRaw)
+    const open = (value: SwarmSpanRecord['status']) => value === 'running' || value === 'waiting'
+    const previous = this.partitions.get(spaceId)?.spans.get(`run:${rawId}`)
+    const result = isObjectRecord(entity['result']) ? entity['result'] : {}
+    const endMs = readFiniteNumber(entity, 'endedAt') ?? readFiniteNumber(result, 'endedAt')
+      ?? (open(status) ? undefined : previous?.endMs ?? observedAt)
     const agentId = typeof entity['agent'] === 'string'
       ? entity['agent']
       : typeof entity['by'] === 'string'
@@ -1431,7 +1467,7 @@ export class SwarmHistoryStore implements SwarmHistoryService {
       : typeof entity['summary'] === 'string'
         ? entity['summary']
         : rawId
-    const sessionId = typeof entity['sessionId'] === 'string' ? entity['sessionId'] : undefined
+    const sessionId = readString(entity, 'sessionId') ?? readString(entity, 'session')
     this.putSpan({
       id: `run:${rawId}`,
       spaceId,
@@ -1445,9 +1481,10 @@ export class SwarmHistoryStore implements SwarmHistoryService {
       ...(endMs === undefined ? {} : { endMs, durationMs: Math.max(0, endMs - startMs) }),
       tokenIn: typeof entity['tokenIn'] === 'number' && entity['tokenIn'] >= 0 ? entity['tokenIn'] : 0,
       tokenOut: typeof entity['tokenOut'] === 'number' && entity['tokenOut'] >= 0 ? entity['tokenOut'] : 0,
-      status: mapStepStatusToSpanStatus(statusRaw),
+      status,
       depth: 0,
     })
+    return open(status) || (previous !== undefined && !open(previous.status)) ? undefined : endMs
   }
 
   /**
@@ -1956,7 +1993,7 @@ export class SwarmHistoryStore implements SwarmHistoryService {
     const rawLimit = query.limit ?? DEFAULT_PAGE_LIMIT
     const limit = Math.max(1, Math.min(MAX_PAGE_LIMIT, Math.floor(rawLimit)))
 
-    if (partition === undefined || partition.earliestMs === null || partition.latestMs === null) {
+    const empty = (): SwarmTimelineResult => {
       const fallbackBucketMs = query.bucketMs !== undefined && query.bucketMs > 0 ? Math.floor(query.bucketMs) : 60_000
       return {
         spaceId: query.spaceId,
@@ -1979,6 +2016,8 @@ export class SwarmHistoryStore implements SwarmHistoryService {
         nextCursor: null,
       }
     }
+
+    if (partition === undefined || partition.earliestMs === null || partition.latestMs === null) return empty()
 
     const sorted = this.ensureSorted(partition)
     const sessionFilter = query.sessionId?.trim() || undefined
@@ -2016,29 +2055,7 @@ export class SwarmHistoryStore implements SwarmHistoryService {
       for (const h of activeHandoffs) bump(h.timestamp)
       for (const tr of activeTransitions) bump(tr.timestamp)
       for (const tk of activeTasks) bump(tk.timestamp)
-      if (bounds.earliestMs === null || bounds.latestMs === null) {
-        const fallbackBucketMs = query.bucketMs !== undefined && query.bucketMs > 0 ? Math.floor(query.bucketMs) : 60_000
-        return {
-          spaceId: query.spaceId,
-          earliestMs: null,
-          latestMs: null,
-          totalWaves: 0,
-          totalSpans: 0,
-          totalHandoffs: 0,
-          totalStateTransitions: 0,
-          totalTaskEvents: 0,
-          windowFromMs: query.fromMs ?? null,
-          windowToMs: query.toMs ?? null,
-          bucketMs: fallbackBucketMs,
-          buckets: [],
-          waves: [],
-          spans: [],
-          handoffs: [],
-          stateTransitions: [],
-          taskEvents: [],
-          nextCursor: null,
-        }
-      }
+      if (bounds.earliestMs === null || bounds.latestMs === null) return empty()
       earliestMs = bounds.earliestMs
       latestMs = bounds.latestMs
     }
@@ -2067,14 +2084,15 @@ export class SwarmHistoryStore implements SwarmHistoryService {
       item => item.startMs,
     )
 
-    const pageSpans: SwarmSpanRecord[] = []
-    let hasMoreSpans = false
+    const newestFirst = query.order === 'newest'
+    const endOfSpan = (span: SwarmSpanRecord): number =>
+      span.endMs ?? (span.durationMs !== undefined ? span.startMs + span.durationMs : span.startMs)
 
     for (let i = spanSearchStart; i < activeSpans.length; i += 1) {
       const span = activeSpans[i]
       if (span === undefined) continue
       if (span.startMs > windowToMs) break
-      const spanEndMs = span.endMs ?? (span.durationMs !== undefined ? span.startMs + span.durationMs : span.startMs)
+      const spanEndMs = endOfSpan(span)
       if (spanEndMs < windowFromMs) continue
 
       // Histogram accumulation across overlapping buckets in O(1) per covered bucket.
@@ -2090,16 +2108,14 @@ export class SwarmHistoryStore implements SwarmHistoryService {
         if (span.status === 'error') bucketErrorCounts[b] = (bucketErrorCounts[b] ?? 0) + 1
         if (agentKey !== '') bucketAgents[b]?.add(agentKey)
       }
-
-      if (!isPastCursor(span.startMs, span.id, parsedCursor?.s)) {
-        continue
-      }
-      if (pageSpans.length < limit) {
-        pageSpans.push(span)
-      } else {
-        hasMoreSpans = true
-      }
     }
+
+    // Every table has its own place in the cursor, so a short table never ends the pages of a long one.
+    const window = { toMs: windowToMs, limit, newestFirst }
+    const spanPage = takePage(activeSpans, {
+      ...window, start: spanSearchStart, slot: parsedCursor?.s, timeOf: span => span.startMs,
+      inWindow: span => endOfSpan(span) >= windowFromMs,
+    })
 
     const buckets: SwarmTimelineBucket[] = []
     for (let b = 0; b < bucketCount; b += 1) {
@@ -2115,111 +2131,35 @@ export class SwarmHistoryStore implements SwarmHistoryService {
       })
     }
 
-    // Collect overlapping waves in the window with independent cursor tracking.
-    const streamedWaves: SwarmWaveRecord[] = []
-    let hasMoreWaves = false
-    if (parsedCursor?.w !== 'done') {
-      const waveSearchStart = lowerBound(
-        activeWaves,
-        Math.max(0, windowFromMs - partition.maxWaveDurationMs),
-        item => item.startedAt,
-      )
-      for (let i = waveSearchStart; i < activeWaves.length; i += 1) {
-        const wave = activeWaves[i]
-        if (wave === undefined) continue
-        if (wave.startedAt > windowToMs) break
-        const waveEnd = wave.endedAt ?? wave.updatedAt
-        if (waveEnd < windowFromMs) continue
-        if (!isPastCursor(wave.startedAt, wave.id, parsedCursor?.w)) continue
-        if (streamedWaves.length < limit) {
-          streamedWaves.push(wave)
-        } else {
-          hasMoreWaves = true
-          break
-        }
-      }
-    }
-    const waveMap = new Map<string, SwarmWaveRecord>(streamedWaves.map(w => [w.id, w]))
-    for (const span of pageSpans) {
+    const wavePage = takePage(activeWaves, {
+      ...window, slot: parsedCursor?.w, timeOf: wave => wave.startedAt,
+      start: lowerBound(activeWaves, Math.max(0, windowFromMs - partition.maxWaveDurationMs), item => item.startedAt),
+      inWindow: wave => (wave.endedAt ?? wave.updatedAt) >= windowFromMs,
+    })
+    const waveMap = new Map<string, SwarmWaveRecord>(wavePage.items.map(w => [w.id, w]))
+    for (const span of spanPage.items) {
       if (span.waveId !== undefined && !waveMap.has(span.waveId)) {
         const wave = partition.waves.get(span.waveId)
-        if (wave !== undefined && isPastCursor(wave.startedAt, wave.id, parsedCursor?.w)) {
+        if (wave !== undefined && isPastCursor(wave.startedAt, wave.id, parsedCursor?.w, newestFirst)) {
           waveMap.set(wave.id, wave)
         }
       }
     }
     const pageWaves = [...waveMap.values()].sort((a, b) => compareByTimeAndId(a.startedAt, a.id, b.startedAt, b.id))
 
-    const pageHandoffs: SwarmHandoffRecord[] = []
-    let hasMoreHandoffs = false
-    if (parsedCursor?.h !== 'done') {
-      const handoffStart = lowerBound(activeHandoffs, windowFromMs, item => item.timestamp)
-      for (let i = handoffStart; i < activeHandoffs.length; i += 1) {
-        const item = activeHandoffs[i]
-        if (item === undefined) continue
-        if (item.timestamp > windowToMs) break
-        if (!isPastCursor(item.timestamp, item.id, parsedCursor?.h)) continue
-        if (pageHandoffs.length < limit) {
-          pageHandoffs.push(item)
-        } else {
-          hasMoreHandoffs = true
-          break
-        }
-      }
-    }
+    const timeOf = (item: { readonly timestamp: number }): number => item.timestamp
+    const handoffPage = takePage(activeHandoffs, {
+      ...window, start: lowerBound(activeHandoffs, windowFromMs, timeOf), slot: parsedCursor?.h, timeOf,
+    })
+    const transitionPage = takePage(activeTransitions, {
+      ...window, start: lowerBound(activeTransitions, windowFromMs, timeOf), slot: parsedCursor?.t, timeOf,
+    })
+    const taskPage = takePage(activeTasks, {
+      ...window, start: lowerBound(activeTasks, windowFromMs, timeOf), slot: parsedCursor?.k, timeOf,
+    })
 
-    const pageTransitions: SwarmStateTransitionRecord[] = []
-    let hasMoreTransitions = false
-    if (parsedCursor?.t !== 'done') {
-      const transitionStart = lowerBound(activeTransitions, windowFromMs, item => item.timestamp)
-      for (let i = transitionStart; i < activeTransitions.length; i += 1) {
-        const item = activeTransitions[i]
-        if (item === undefined) continue
-        if (item.timestamp > windowToMs) break
-        if (!isPastCursor(item.timestamp, item.id, parsedCursor?.t)) continue
-        if (pageTransitions.length < limit) {
-          pageTransitions.push(item)
-        } else {
-          hasMoreTransitions = true
-          break
-        }
-      }
-    }
-
-    const pageTasks: SwarmTaskEventRecord[] = []
-    let hasMoreTasks = false
-    if (parsedCursor?.k !== 'done') {
-      const taskStart = lowerBound(activeTasks, windowFromMs, item => item.timestamp)
-      for (let i = taskStart; i < activeTasks.length; i += 1) {
-        const item = activeTasks[i]
-        if (item === undefined) continue
-        if (item.timestamp > windowToMs) break
-        if (!isPastCursor(item.timestamp, item.id, parsedCursor?.k)) continue
-        if (pageTasks.length < limit) {
-          pageTasks.push(item)
-        } else {
-          hasMoreTasks = true
-          break
-        }
-      }
-    }
-
-    const anyHasMore = hasMoreWaves || hasMoreSpans || hasMoreHandoffs || hasMoreTransitions || hasMoreTasks
-    let nextCursor: string | null = null
-    if (anyHasMore) {
-      const lastWave = streamedWaves.at(-1)
-      const lastSpan = pageSpans.at(-1)
-      const lastHandoff = pageHandoffs.at(-1)
-      const lastTransition = pageTransitions.at(-1)
-      const lastTask = pageTasks.at(-1)
-      nextCursor = encodeMultiCursor({
-        w: hasMoreWaves && lastWave !== undefined ? { ms: lastWave.startedAt, id: lastWave.id } : 'done',
-        s: hasMoreSpans && lastSpan !== undefined ? { ms: lastSpan.startMs, id: lastSpan.id } : 'done',
-        h: hasMoreHandoffs && lastHandoff !== undefined ? { ms: lastHandoff.timestamp, id: lastHandoff.id } : 'done',
-        t: hasMoreTransitions && lastTransition !== undefined ? { ms: lastTransition.timestamp, id: lastTransition.id } : 'done',
-        k: hasMoreTasks && lastTask !== undefined ? { ms: lastTask.timestamp, id: lastTask.id } : 'done',
-      })
-    }
+    const next = { w: wavePage.next, s: spanPage.next, h: handoffPage.next, t: transitionPage.next, k: taskPage.next }
+    const nextCursor = Object.values(next).every(slot => slot === 'done') ? null : encodeMultiCursor(next)
 
     return {
       spaceId: query.spaceId,
@@ -2235,10 +2175,10 @@ export class SwarmHistoryStore implements SwarmHistoryService {
       bucketMs,
       buckets,
       waves: pageWaves,
-      spans: pageSpans,
-      handoffs: pageHandoffs,
-      stateTransitions: pageTransitions,
-      taskEvents: pageTasks,
+      spans: spanPage.items,
+      handoffs: handoffPage.items,
+      stateTransitions: transitionPage.items,
+      taskEvents: taskPage.items,
       nextCursor,
     }
   }
@@ -2261,7 +2201,8 @@ const querySwarmTimelineFields = {
   toMs: schemaKit.optional(schemaKit.number({ min: 0, description: 'Inclusive end of the queried timeline window in epoch ms.' })),
   bucketMs: schemaKit.optional(schemaKit.number({ min: 1, int: true, description: 'Optional histogram bucket size in milliseconds.' })),
   limit: schemaKit.optional(schemaKit.number({ min: 1, max: MAX_PAGE_LIMIT, int: true, description: 'Maximum items returned per table per page.' })),
-  cursor: schemaKit.optional(schemaKit.string({ min: 1, description: 'Pagination cursor returned by the prior query.' })),
+  cursor: schemaKit.optional(schemaKit.string({ min: 1, description: 'Pagination cursor returned by the prior query of the same order.' })),
+  order: schemaKit.optional(schemaKit.enum(['oldest', 'newest'], { description: 'End of the window the first page holds; oldest by default.' })),
 }
 
 const querySwarmTimelineInput = schemaKit.object(querySwarmTimelineFields)
@@ -2290,6 +2231,7 @@ export function registerSwarmHistoryActions(
       const spaceId = actor.spaceId
       return {
         silent: true,
+        reads: true,
         target: { kind: 'swarm_history', id: EntityId(spaceId), label: spaceId },
         text: { key: 'swarm.timeline.queried', params: { spaceId } },
         apply() {
@@ -2302,6 +2244,7 @@ export function registerSwarmHistoryActions(
             ...(input.bucketMs === undefined ? {} : { bucketMs: input.bucketMs }),
             ...(input.limit === undefined ? {} : { limit: input.limit }),
             ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+            ...(input.order === undefined ? {} : { order: input.order }),
           })
           return Promise.resolve({ value: plain(result), patches: [] })
         },

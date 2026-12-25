@@ -59,8 +59,8 @@
   top: 0;
   align-self: start;
   font-family: var(--dsw-font-family);
-  font-size: 11px;
-  line-height: 18px;
+  font-size: var(--dsw-font-size-11);
+  line-height: var(--dsw-leading-11);
   font-weight: 600;
   color: var(--dsw-text-3);
 }
@@ -97,7 +97,7 @@
 .root {
   display: flex;
   align-items: center;
-  height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px));
+  height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta));
   min-width: 0;
   color: var(--dsw-text-3);
   transition: color var(--dsw-dur-color) var(--dsw-ease-standard);
@@ -116,8 +116,8 @@
 .leading {
   position: relative; /* .chevronHover overlay anchor */
   flex: none;
-  width: calc(var(--dsw-space-4) + var(--dsw-content-font-delta, 0px));
-  height: calc(var(--dsw-space-4) + var(--dsw-content-font-delta, 0px));
+  width: calc(var(--dsw-space-4) + var(--dsw-content-font-delta));
+  height: calc(var(--dsw-space-4) + var(--dsw-content-font-delta));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -132,8 +132,8 @@
    .compactionLeading, and MessageIconActions); migrating the bash row onto
    the shared DisclosureRow would collapse them to one. */
 .leading svg:not([data-state]) {
-  width: calc(var(--dsw-font-size-14) + var(--dsw-content-font-delta, 0px));
-  height: calc(var(--dsw-font-size-14) + var(--dsw-content-font-delta, 0px));
+  width: calc(var(--dsw-font-size-14) + var(--dsw-content-font-delta));
+  height: calc(var(--dsw-font-size-14) + var(--dsw-content-font-delta));
 }
 
 .chevron {
@@ -166,9 +166,8 @@
 
 .title {
   flex: none;
-  font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   font-weight: var(--dsw-font-weight-medium);
   color: var(--dsw-text-1);
 }
@@ -189,7 +188,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-text-3);
 }
 
@@ -213,21 +212,8 @@
 }
 
 .inspectButton {
-  display: inline-flex;
   align-self: flex-start;
-  align-items: center;
-  gap: var(--dsw-space-1);
   margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-1);
-  padding: var(--dsw-space-1) var(--dsw-space-2);
-  border: var(--dsw-border-width) solid var(--dsw-border-default);
-  border-radius: var(--dsw-radius-full);
-  corner-shape: round;
-  /* Base background, not bg-overlay: the overlay token reads too heavy. */
-  background: var(--dsw-bg-canvas);
-  color: var(--dsw-text-2);
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
-  cursor: pointer;
   opacity: 0;
   transition: opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
@@ -239,11 +225,6 @@
 
 /* Solid hover fill: the pill floats over terminal output, so a translucent
    hover token would let the text underneath bleed through. */
-.inspectButton:hover {
-  background: var(--dsw-bg-elevated);
-  color: var(--dsw-text-1);
-}
-
 
 .visuallyHidden {
   position: absolute;
@@ -258,7 +239,7 @@
 .notice {
   margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-5);
   font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-16);
+  line-height: var(--dsw-leading-12);
   color: var(--dsw-warn-fg);
 }
 
@@ -292,4 +273,76 @@
   .card .root {
     min-height: var(--dsw-control-h-touch);
   }
+}
+
+/* A refused command: tool name, command, then the refusal at the row's end. */
+.card:has([data-state='error']) .root:has(.deniedStatus) {
+  gap: 10px;
+  font-size: var(--dsw-font-size-13);
+}
+
+.root:has(.deniedStatus) .leading {
+  margin-right: 0;
+  color: var(--dsw-text-1);
+}
+
+.root:has(.deniedStatus) .leading svg:not([data-state]) {
+  width: calc(var(--dsw-space-4) + var(--dsw-content-font-delta));
+  height: calc(var(--dsw-space-4) + var(--dsw-content-font-delta));
+}
+
+.deniedCommand {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+}
+
+.deniedStatus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dsw-space-1);
+  color: var(--dsw-danger-fg);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+}
+
+.deniedChevron {
+  flex: none;
+  color: var(--dsw-text-3);
+}
+
+.card:has(.deniedStatus) {
+  border-color: var(--dsw-border-default);
+}
+
+.deniedOutput {
+  max-height: 112px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--dsw-radius-6);
+  background: var(--dsw-bg-sunken);
+  color: var(--dsw-text-2);
+  font: var(--dsw-type-mono);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bodyWrap:has(.deniedOutput) {
+  padding-block-start: var(--dsw-space-1);
+}
+
+/* A refusal asks a person to act, so it takes the column's full width, outside the agent's indent. */
+.card[data-sandbox-refusal] {
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--dsw-border-default);
+  margin-inline-start: calc(-1 * var(--dsw-agent-indent, 0px));
 }

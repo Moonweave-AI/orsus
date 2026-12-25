@@ -131,7 +131,7 @@ export function makeStubKnowledgePort(
     })),
     getFactHistory: vi.fn(async () => ({
       ok: true as const,
-      value: { factId: 'fact-1', versions: [], lifecycleEvents: [] },
+      value: { factId: 'fact-1', versions: [] },
     })),
     queryGraph: vi.fn(async () => ({
       ok: true as const,

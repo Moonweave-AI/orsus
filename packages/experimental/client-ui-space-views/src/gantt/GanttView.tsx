@@ -13,6 +13,14 @@ import {
   GANTT_ROW_HEIGHT, barFrame, dayTicks, dragDays, ganttWindow, keyDelta, linkPaths, nextDayWidth, todayScroll,
   type GanttSpan,
 } from './window.ts'
+import {
+  EmptyState,
+  IconButton,
+  IconCalendarOutlineRegular,
+  IconCloseOutlineRegular,
+  IconMinusOutlineRegular,
+  IconPlusOutlineRegular,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import css from './GanttView.module.css'
 import { useViewportHeight } from '../client/viewport-height.ts'
 
@@ -107,7 +115,39 @@ function GanttBody({
   const [saveNotice, setSaveNotice] = useState<'failed' | 'partial' | null>(null)
   const [readOnly, setReadOnly] = useState(false)
   const [pendingId, setPendingId] = useState<string | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
   const drag = useRef<DragOrigin | null>(null)
+
+  const connectedPath = useMemo(() => {
+    if (activeId === null || model.links.length === 0) return null
+    const forward = new Map<string, string[]>()
+    const backward = new Map<string, string[]>()
+    for (const link of model.links) {
+      const fwd = forward.get(link.fromId)
+      if (fwd === undefined) forward.set(link.fromId, [link.toId])
+      else fwd.push(link.toId)
+      const bwd = backward.get(link.toId)
+      if (bwd === undefined) backward.set(link.toId, [link.fromId])
+      else bwd.push(link.fromId)
+    }
+    const nodes = new Set<string>([activeId])
+    const edges = new Set<string>()
+    const walk = (adj: ReadonlyMap<string, readonly string[]>, forwardDir: boolean): void => {
+      const queue = [activeId]
+      for (const cur of queue) {
+        for (const next of adj.get(cur) ?? []) {
+          edges.add(forwardDir ? `${cur}->${next}` : `${next}->${cur}`)
+          if (!nodes.has(next)) {
+            nodes.add(next)
+            queue.push(next)
+          }
+        }
+      }
+    }
+    walk(forward, true)
+    walk(backward, false)
+    return { nodes, edges }
+  }, [activeId, model.links])
 
   const hintId = useId()
   const range = ganttWindow(model.rows.length, scrollTop, viewport)
@@ -227,7 +267,7 @@ function GanttBody({
   return (
     <section className={css.gantt} aria-label={t('gantt.label')} style={style} data-day-width={dayWidth}>
       <div className={css.toolbar}>
-        <p className={css.status} role="status">
+        <p className={blocked === null ? css.status : css.srOnly} role="status">
           {blocked !== null
             ? blocked
             : (
@@ -247,29 +287,21 @@ function GanttBody({
           )
           : null}
         <div className={css.actions}>
-          <button type="button" className={css.iconButton} aria-label={t('gantt.zoomOut')} disabled={narrower === dayWidth || blocked !== null} onClick={() => { setDayWidth(narrower) }}>
-            <IconMinus />
-          </button>
-          <button type="button" className={css.iconButton} aria-label={t('gantt.zoomIn')} disabled={wider === dayWidth || blocked !== null} onClick={() => { setDayWidth(wider) }}>
-            <IconPlus />
-          </button>
-          <button type="button" className={css.iconButton} aria-label={t('gantt.jumpToday')} disabled={blocked !== null} onClick={jumpToday}>
-            <IconToday />
-          </button>
+          <IconButton icon={IconMinusOutlineRegular} label={t('gantt.zoomOut')} disabled={narrower === dayWidth || blocked !== null} onClick={() => { setDayWidth(narrower) }} />
+          <IconButton icon={IconPlusOutlineRegular} label={t('gantt.zoomIn')} disabled={wider === dayWidth || blocked !== null} onClick={() => { setDayWidth(wider) }} />
+          <IconButton icon={IconCalendarOutlineRegular} label={t('gantt.jumpToday')} disabled={blocked !== null} onClick={jumpToday} />
         </div>
       </div>
       {notice !== null
         ? (
           <div className={css.notice} role="alert">
             <span className={css.noticeText}>{notice}</span>
-            <button type="button" className={css.dismiss} aria-label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }}>
-              <IconClose />
-            </button>
+            <IconButton size="xs" icon={IconCloseOutlineRegular} label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }} />
           </div>
         )
         : null}
       {blocked !== null
-        ? null
+        ? <EmptyState compact illustration="missing" title={t('gantt.blockedTitle')} body={blocked} />
         : (
           <div
             ref={setScroller}
@@ -278,7 +310,11 @@ function GanttBody({
             onScroll={(event) => { setScrollTop(event.currentTarget.scrollTop) }}
           >
             {model.rows.length === 0
-              ? <p className={css.empty} role="status">{t('gantt.empty')}</p>
+              ? (
+                <div role="status">
+                  <EmptyState compact illustration="calendar" title={t('gantt.emptyTitle')} body={t('gantt.empty')} />
+                </div>
+              )
               : (
                 <div className={css.canvas} style={{ width: canvasWidth, height: canvasHeight }}>
                   <p id={hintId} className={css.hint}>{t('gantt.keyboardHint')}</p>
@@ -294,19 +330,50 @@ function GanttBody({
                   </div>
                   <div className={css.today} role="img" aria-label={t('gantt.today')} style={{ insetInlineStart: GANTT_LABEL_WIDTH + (model.today - model.rangeStart) * dayWidth + dayWidth / 2 }} />
                   <svg className={css.links} aria-hidden="true">
-                    {paths.map(path => (
-                      <path key={`${path.fromId}-${path.toId}`} d={path.d} data-from={path.fromId} data-to={path.toId} data-critical={path.critical ? 'true' : 'false'} />
-                    ))}
+                    {paths.map((path) => {
+                      const key = `${path.fromId}->${path.toId}`
+                      const isActive = connectedPath !== null && connectedPath.edges.has(key)
+                      const isDim = connectedPath !== null && !isActive
+                      return (
+                        <path
+                          key={`${path.fromId}-${path.toId}`}
+                          d={path.d}
+                          data-from={path.fromId}
+                          data-to={path.toId}
+                          data-critical={path.critical ? 'true' : 'false'}
+                          data-active={isActive || undefined}
+                          data-dim={isDim || undefined}
+                        />
+                      )
+                    })}
                   </svg>
                   <div className={css.grid} role="grid" aria-label={t('gantt.label')} aria-rowcount={model.rows.length}>
                     {visible.map((row, offset) => {
                       const index = range.start + offset
                       const name = displayTitle(row.title, t)
                       const placed = draft !== null && draft.id === row.id ? draft : null
+                      const rowDim = connectedPath !== null && !connectedPath.nodes.has(row.id)
                       return (
-                        <div key={row.id} className={css.row} role="row" aria-rowindex={index + 1} style={{ top: GANTT_HEADER_HEIGHT + index * GANTT_ROW_HEIGHT }}>
+                        <div
+                          key={row.id}
+                          className={css.row}
+                          role="row"
+                          aria-rowindex={index + 1}
+                          data-dim={rowDim || undefined}
+                          style={{ top: GANTT_HEADER_HEIGHT + index * GANTT_ROW_HEIGHT }}
+                          onMouseEnter={() => { setActiveId(row.id) }}
+                          onMouseLeave={() => { setActiveId(cur => (cur === row.id ? null : cur)) }}
+                        >
                           <div className={css.label} role="gridcell">
-                            <button type="button" className={css.title} onClick={() => { onOpen(row.id) }}>{name}</button>
+                            <button
+                              type="button"
+                              className={css.title}
+                              onFocus={() => { setActiveId(row.id) }}
+                              onBlur={() => { setActiveId(cur => (cur === row.id ? null : cur)) }}
+                              onClick={() => { onOpen(row.id) }}
+                            >
+                              {name}
+                            </button>
                             <p className={css.dates}>
                               {row.dated ? t('gantt.span', { start: row.startText, due: row.dueText }) : t('gantt.undated')}
                             </p>
@@ -327,6 +394,8 @@ function GanttBody({
                                   dayWidth={dayWidth}
                                   critical={row.critical}
                                   pending={pendingId === row.id}
+                                  onFocus={() => { setActiveId(row.id) }}
+                                  onBlur={() => { setActiveId(cur => (cur === row.id ? null : cur)) }}
                                   onPointerDown={(event) => { onPointerDown(event, row) }}
                                   onPointerMove={onPointerMove}
                                   onPointerUp={onPointerUp}
@@ -350,7 +419,7 @@ function GanttBody({
 
 function Bar({
   label, describedBy, start, due, rangeStart, dayWidth, critical, pending,
-  onPointerDown, onPointerMove, onPointerUp, onPointerAbort, onKeyDown,
+  onFocus, onBlur, onPointerDown, onPointerMove, onPointerUp, onPointerAbort, onKeyDown,
 }: {
   readonly label: string
   readonly describedBy: string
@@ -360,6 +429,8 @@ function Bar({
   readonly dayWidth: number
   readonly critical: boolean
   readonly pending: boolean
+  readonly onFocus: () => void
+  readonly onBlur: () => void
   readonly onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void
   readonly onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void
   readonly onPointerUp: (event: PointerEvent<HTMLButtonElement>) => void
@@ -376,6 +447,8 @@ function Bar({
       data-pending={pending ? 'true' : 'false'}
       aria-describedby={describedBy}
       style={{ insetInlineStart: GANTT_LABEL_WIDTH + frame.x, width: frame.width, top: GANTT_BAR_TOP, height: GANTT_BAR_HEIGHT }}
+      onFocus={onFocus}
+      onBlur={onBlur}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -383,37 +456,5 @@ function Bar({
       onLostPointerCapture={onPointerAbort}
       onKeyDown={onKeyDown}
     />
-  )
-}
-
-function IconPlus(): ReactNode {
-  return (
-    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function IconMinus(): ReactNode {
-  return (
-    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function IconToday(): ReactNode {
-  return (
-    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 2v12M5 5h3M5 11h3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function IconClose(): ReactNode {
-  return (
-    <svg className={css.icon} viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
   )
 }

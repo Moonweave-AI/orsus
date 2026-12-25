@@ -6,7 +6,7 @@ import { $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTextNode
 import { createDOMRange } from '@lexical/selection'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { useBasicTypeaheadTriggerMatch } from '@lexical/react/LexicalTypeaheadMenuPlugin'
-import { Menu, IconLinkOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Menu, IconLinkOutlineRegular, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceReferenceCandidate } from '@moonweaveai/orsus-api-space-controller/types'
 import { SpaceReferenceBrowser, type LoadContentReferences } from './SpaceReferenceBrowser.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -93,14 +93,14 @@ export function SpaceSourceReferences({ load, t }: { readonly load: LoadContentR
   useEffect(() => {
     const move = (offset: number) => (event: KeyboardEvent): boolean => {
       const value = current.current
-      if (event.isComposing || value.query === null || value.options.length === 0) return false
+      if (isComposingKey(event) || value.query === null || value.options.length === 0) return false
       event.preventDefault()
       setSelected((value.selected + offset + value.options.length) % value.options.length)
       return true
     }
     const enter = (event: KeyboardEvent | null): boolean => {
       const value = current.current, item = value.options[value.selected]
-      if (event?.isComposing || value.query === null || item === undefined) return false
+      if ((event !== null && isComposingKey(event)) || value.query === null || item === undefined) return false
       event?.preventDefault(); handlers.current.choose(item); return true
     }
     const disposers = [
@@ -109,7 +109,7 @@ export function SpaceSourceReferences({ load, t }: { readonly load: LoadContentR
       editor.registerCommand(KEY_ENTER_COMMAND, enter, COMMAND_PRIORITY_HIGH),
       editor.registerCommand(KEY_TAB_COMMAND, enter, COMMAND_PRIORITY_HIGH),
       editor.registerCommand(KEY_ESCAPE_COMMAND, (event) => {
-        if (event.isComposing || current.current.query === null) return false
+        if (isComposingKey(event) || current.current.query === null) return false
         event.preventDefault(); handlers.current.close(); return true
       }, COMMAND_PRIORITY_HIGH),
     ]
@@ -144,7 +144,7 @@ export function SpaceSourceReferences({ load, t }: { readonly load: LoadContentR
           onMouseEnter={() => { setSelected(index) }} onClick={() => { choose(item) }}>
           <IconLinkOutlineRegular size={16} /><span className={css.commandLabel}>{item.label}</span>
         </button>)}
-        {error === null ? null : <div role="alert">{error}<button type="button" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</button></div>}
+        {error === null ? null : <div role="alert">{error}<Button size="xs" variant="secondary" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</Button></div>}
       </div>
     </Menu>}
     {browsing === null ? null : <SpaceReferenceBrowser initial={browsing.item} rect={browsing.query.rect} load={load} t={t}

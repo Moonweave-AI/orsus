@@ -33,13 +33,13 @@ describe('sidebar tree', () => {
     expect(screen.getAllByRole('treeitem').filter(x => x.getAttribute('aria-level') === '1').map(x => x.textContent)).toEqual(['src', 'README.md'])
   })
 
-  it('renders nothing in the collapsed rail and collapses on the header', () => {
-    setup({ file: rows })
+  it('renders nothing in the collapsed rail and opens the page from the header', () => {
+    const b = setup({ file: rows })
     const { container, rerender } = render(<FilesSidebar t={t} wide={false} />)
     expect(container.innerHTML).toBe('')
     rerender(<FilesSidebar t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Files', expanded: true }))
-    expect(screen.getByRole('button', { name: 'Files', expanded: false })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('localFiles') }))
+    expect(b.runtime.openFilesPage).toHaveBeenCalled()
   })
 
   it('expands a folder, opens a file and switches the page', async () => {
@@ -58,7 +58,7 @@ describe('sidebar tree', () => {
     wbHook.unmount()
     render(<FilesSidebar t={t} />)
     fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
-    const input = screen.getByLabelText(t('fileName'))
+    const input = screen.getByPlaceholderText(t('fileName'))
     fireEvent.change(input, { target: { value: 'README.md' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.getByRole('alert')).toBeTruthy()
@@ -95,38 +95,36 @@ describe('sidebar tree', () => {
     expect(b.calls.find(c => c.name === 'moveFile')).toMatchObject({ name: 'moveFile', input: { id: 'readme', parent: 'src' } })
   })
 
-  it('syncs files once on mount and supports toolbar New File, New Folder, Refresh and Collapse All', async () => {
+  it('syncs files once on mount and keeps folder, refresh and collapse actions in the tree menu', async () => {
     const b = setup({ file: rows }, { createFile: () => applied({ id: 'created-1' }) })
-    const wbHook = renderHook(() => useWb())
     const dirsHook = renderHook(() => useOpenDirs())
-    act(() => { wbHook.result.current[1](EMPTY_WB); dirsHook.result.current[1]([]) })
-    wbHook.unmount()
+    act(() => { dirsHook.result.current[1]([]) })
     dirsHook.unmount()
     const { rerender } = render(<FilesSidebar t={t} />)
     await settle()
-    // Sync ran exactly once on mount even across re-renders
     rerender(<FilesSidebar t={t} />)
     await settle()
     expect(b.calls.filter(c => c.name === 'syncFiles')).toHaveLength(1)
 
-    // Click Refresh triggers syncFiles again
-    fireEvent.click(screen.getByRole('button', { name: t('refreshFiles') }))
+    const tree = screen.getByRole('tree', { name: t('files') })
+    fireEvent.contextMenu(tree)
+    fireEvent.click(screen.getByRole('menuitem', { name: t('refreshFiles') }))
     await settle()
     expect(b.calls.filter(c => c.name === 'syncFiles')).toHaveLength(2)
 
-    // Select folder 'src' -> New Folder targets 'src'
     const srcRow = screen.getByText('src').closest('[role=treeitem]')!
     fireEvent.click(srcRow)
     expect(srcRow.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: t('newFolder') }))
-    const folderInput = screen.getByLabelText(t('folderName'))
+    fireEvent.contextMenu(srcRow)
+    fireEvent.click(screen.getByRole('menuitem', { name: t('newFolder') }))
+    const folderInput = screen.getByPlaceholderText(t('folderName'))
     fireEvent.change(folderInput, { target: { value: 'utils' } })
     fireEvent.keyDown(folderInput, { key: 'Enter' })
     await settle()
     expect(b.calls.find(c => c.name === 'createFile')).toMatchObject({ name: 'createFile', input: { name: 'utils', parent: 'src', folder: true } })
 
-    // Collapse All collapses expanded folders
-    fireEvent.click(screen.getByRole('button', { name: t('collapseAll') }))
+    fireEvent.contextMenu(tree)
+    fireEvent.click(screen.getByRole('menuitem', { name: t('collapseAll') }))
     expect(srcRow.getAttribute('aria-expanded')).toBe('false')
   })
 
@@ -164,6 +162,16 @@ describe('page', () => {
     expect(b.ws.load.mock.calls.map(c => c[0])).toContain('tab')
   })
 
+  it('opens the folder view from the #/files/folder address', async () => {
+    setup({ file: rows })
+    window.location.hash = '#/files/folder'
+    render(<FilesProvider t={t}><Files /></FilesProvider>)
+    await settle()
+    expect(screen.getByRole('tab', { selected: true }).textContent).toContain(t('files'))
+    expect(screen.getByLabelText(t('filterFiles'))).toBeTruthy()
+    window.location.hash = ''
+  })
+
   it('offers to restore a trashed file named by a closed-tab notice and dismisses it', async () => {
     const b = setup({
       file: [...rows, file('gone', { name: 'gone.md', kind: 'md', trashed: true, trashedWith: 'gone' })],
@@ -180,7 +188,7 @@ describe('page', () => {
     setup({ file: rows }, { createFile: () => failure('unavailable') })
     render(<><FilesSidebar t={t} /><FilesToasts /></>)
     fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
-    const input = screen.getByLabelText(t('fileName'))
+    const input = screen.getByPlaceholderText(t('fileName'))
     fireEvent.change(input, { target: { value: 'a.md' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await settle()

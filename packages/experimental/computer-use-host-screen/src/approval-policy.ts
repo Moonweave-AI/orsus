@@ -182,7 +182,8 @@ export interface CuaGrantListener {
  * listener when they start and when they end.
  */
 export class CuaInputGrants {
-  private readonly granted = new Map<SessionId, Set<string>>()
+  /** Desktops granted per Session, each with the person who approved it when the decision names one. */
+  private readonly granted = new Map<SessionId, Map<string, string | undefined>>()
   private readonly byPerson = new Map<SessionId, Set<string>>()
   private readonly pendingByCall = new Map<string, PendingAsk>()
   private readonly pendingByRequest = new Map<string, PendingAsk>()
@@ -199,6 +200,16 @@ export class CuaInputGrants {
    */
   covers(session: SessionId, facts: CuaCallFacts): boolean {
     return coverable(facts) && this.granted.get(session)?.has(facts.target.key) === true
+  }
+
+  /**
+   * The person whose approval covers a desktop.
+   * @param session - the calling Session.
+   * @param targetKey - environment id of the desktop.
+   * @returns the principal the latest naming approval gave; undefined when none named one or nothing is granted.
+   */
+  grantorOf(session: SessionId, targetKey: string): string | undefined {
+    return this.granted.get(session)?.get(targetKey)
   }
 
   /**
@@ -249,10 +260,13 @@ export class CuaInputGrants {
         if (pending === undefined || typeof id !== 'string') return
         this.pendingByRequest.delete(id)
         if (Reflect.get(Object(data), 'outcome') === 'allowed-once') {
-          addTo(this.granted, pending.session, pending.targetKey)
+          const by: unknown = Reflect.get(Object(data), 'by')
+          const grantor = typeof by === 'string' ? by : undefined
+          const targets = this.granted.get(pending.session) ?? new Map<string, string | undefined>()
+          targets.set(pending.targetKey, grantor ?? targets.get(pending.targetKey))
+          this.granted.set(pending.session, targets)
           if (Reflect.get(Object(data), 'source') === 'inbox' && addTo(this.byPerson, pending.session, pending.targetKey)) {
-            const by: unknown = Reflect.get(Object(data), 'by')
-            this.listener?.personGranted(pending.session, pending.targetKey, typeof by === 'string' ? by : undefined)
+            this.listener?.personGranted(pending.session, pending.targetKey, grantor)
           }
         } else {
           this.reset(session)
@@ -428,12 +442,15 @@ function recordGrantUse(ctx: Context, grants: CuaInputGrants, call: SinkCall, fa
   if (!grants.noteUse(call.callId)) return
   const approval = ctx.get('approval')
   if (approval === undefined || !hasOpenTurn(call.agent.session)) return
+  // Only a covered call is logged here, and `covers` accepts isolated desktops alone.
+  const { key } = facts.target as Extract<CuaExecutionTarget, { readonly kind: 'isolated' }>
+  const by = grants.grantorOf(call.agent.session.id, key)
   try {
     approval.record(call.agent, {
       toolName: 'cua',
       callId: call.callId,
       reason: `${describeCuaAction(facts).en} was covered by an earlier approval for this desktop in this turn.`,
-      origin: { source: 'allowance' },
+      origin: { source: 'allowance', ...by === undefined ? {} : { by } },
     })
   } catch (error: unknown) {
     ctx.logger.warn(`[host-screen] the use of an earlier cua approval was not logged: ${String(error)}`)

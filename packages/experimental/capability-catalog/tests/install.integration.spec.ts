@@ -63,7 +63,7 @@ async function boot(options: BootOptions = {}) {
   initProfile(dir, ['core'])
   const core = join(dir, 'node_modules', 'core')
   mkdirSync(core, { recursive: true })
-  writeFileSync(join(core, 'package.json'), JSON.stringify({ name: 'core', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+  writeFileSync(join(core, 'package.json'), JSON.stringify({ name: 'core', version: '1.0.0', orsus: { bundle: { patch: './cordis.patch.yml' } } }))
   writeFileSync(join(core, 'cordis.patch.yml'), '[]\n')
   writeFileSync(join(dir, 'cordis.yml'), '[]\n')
   const pidFile = join(home, 'pnpm.pid')
@@ -158,7 +158,7 @@ async function boot(options: BootOptions = {}) {
   }
   const profileBundles = (dir: string): readonly string[] | undefined => {
     const manifest = readProfileManifest('test', dir)
-    return (manifest.orsus ?? manifest.dsh)?.profile?.bundles
+    return manifest.orsus?.profile?.bundles
   }
   return {
     ctx: context, dir, pnpm, asked, requests, answer, hold, preinstall,

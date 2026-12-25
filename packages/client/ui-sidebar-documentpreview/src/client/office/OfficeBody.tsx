@@ -2,15 +2,13 @@
 import { useEffect, type ReactNode } from 'react'
 import type { PropsLocale, PropsRenderSlots, PropsStore, SlotHookFactory } from '@moonweaveai/orsus-client-ui-slots'
 import type { TabId } from '@moonweaveai/orsus-client-ui-dockkit'
-import { Button, FileTypeIcon, classifyFileType } from '@moonweaveai/orsus-client-ui-primitives'
-import { pathPartsOf } from '@moonweaveai/orsus-util-workspace-path'
+import { ErrorState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { UseSidebarRightTabInfo } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { DocumentBodyOwner, DocumentPreviewProps } from '../document/contract.ts'
 import { hostFileOf } from '../rpc.ts'
 import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import type { OfficeLoadInjected } from './face.ts'
 import type { OfficeStore } from './store.ts'
-import common from '../TextPreview.module.css'
 import css from './OfficeBody.module.css'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
@@ -61,11 +59,8 @@ export function OfficeBody(props: OfficeBodyProps): ReactNode {
   const file = view?.file
   if (request === undefined) return null
   if (view?.failure !== undefined) {
-    const { name } = pathPartsOf(resourceAddress)
-    return <div className={common.empty} data-textpreview-failed={view.failure.code}>
-      <FileTypeIcon kind={classifyFileType(name)} size={36} />
-      <p className={common.emptyLine}>{view.failure.message}</p>
-      <Button size="sm" onClick={request.reload}>{t('retry')}</Button>
+    return <div data-textpreview-failed={view.failure.code}>
+      <ErrorState compact title={t('failedTitle')} desc={view.failure.message} retryLabel={t('retry')} onRetry={request.reload} />
     </div>
   }
   if (file === undefined) return <LoadingIndicator label={t('loading')} />

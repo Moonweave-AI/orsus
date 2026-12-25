@@ -5,22 +5,22 @@ import { createReadStream } from 'node:fs'
 import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
-/** Default number of pre-update backup snapshots retained under `<dshHome>/backups/`. */
+/** Default number of pre-update backup snapshots retained under `<orsusHome>/backups/`. */
 export const DEFAULT_UPDATE_BACKUP_RETENTION = 5
 
 /** Filename of the backup integrity manifest stored inside each snapshot directory. */
 export const UPDATE_BACKUP_MANIFEST_FILE = 'manifest.json'
 
-/** Filename of the pending-update boot verification marker under `<dshHome>/backups/`. */
+/** Filename of the pending-update boot verification marker under `<orsusHome>/backups/`. */
 export const PENDING_UPDATE_VERIFICATION_FILE = 'pending-update-verification.json'
 
-/** Filename recording the most recent automatic rollback outcome under `<dshHome>/backups/`. */
+/** Filename recording the most recent automatic rollback outcome under `<orsusHome>/backups/`. */
 export const LAST_UPDATE_ROLLBACK_FILE = 'last-update-rollback.json'
 
 /** Prefix shared by every pre-update snapshot directory. */
 export const PRE_UPDATE_BACKUP_PREFIX = 'pre-update-'
 
-/** Relative paths under `<dshHome>` included in every pre-update snapshot when present. */
+/** Relative paths under `<orsusHome>` included in every pre-update snapshot when present. */
 export const PRE_UPDATE_BACKUP_TARGETS = [
   'storages/orsus.sqlite',
   'storages/orsus.sqlite-wal',
@@ -101,7 +101,7 @@ export type PendingUpdateRecoveryOutcome =
 
 /** Options for {@link createPreUpdateBackup}. */
 export interface CreatePreUpdateBackupOptions {
-  readonly dshHome: string
+  readonly orsusHome: string
   readonly fromVersion: string
   readonly toVersion: string
   readonly now?: Date
@@ -309,12 +309,12 @@ function parseMarker(raw: unknown): PendingUpdateVerification | undefined {
 }
 
 /**
- * Resolve the backups root directory under `dshHome`.
- * @param dshHome - Resolved Orsus user-data home directory.
- * @returns Absolute `<dshHome>/backups` directory path.
+ * Resolve the backups root directory under `orsusHome`.
+ * @param orsusHome - Resolved Orsus user-data home directory.
+ * @returns Absolute `<orsusHome>/backups` directory path.
  */
-export function updateBackupsRoot(dshHome: string): string {
-  return join(resolve(dshHome), 'backups')
+export function updateBackupsRoot(orsusHome: string): string {
+  return join(resolve(orsusHome), 'backups')
 }
 
 /**
@@ -325,7 +325,7 @@ export function updateBackupsRoot(dshHome: string): string {
  * @returns Paths and verified manifest for the created snapshot.
  */
 export async function createPreUpdateBackup(options: CreatePreUpdateBackupOptions): Promise<CreatedUpdateBackup> {
-  const home = resolve(options.dshHome)
+  const home = resolve(options.orsusHome)
   const backupsRoot = updateBackupsRoot(home)
   await mkdir(backupsRoot, { recursive: true, mode: 0o700 })
 
@@ -415,15 +415,15 @@ export async function verifyUpdateBackupSnapshot(backupDir: string): Promise<Upd
 
 /**
  * Restore all files recorded in a verified backup snapshot atomically into
- * `dshHome`, clearing stale SQLite `-wal`/`-shm` sidecars that were not part
+ * `orsusHome`, clearing stale SQLite `-wal`/`-shm` sidecars that were not part
  * of the snapshot so post-crash journal frames cannot replay over restored data.
  * @param backupDir - Snapshot directory to restore from.
- * @param dshHome - Target Orsus user-data home directory.
+ * @param orsusHome - Target Orsus user-data home directory.
  * @returns List of restored relative file paths.
  */
-export async function restorePreUpdateBackup(backupDir: string, dshHome: string): Promise<readonly string[]> {
+export async function restorePreUpdateBackup(backupDir: string, orsusHome: string): Promise<readonly string[]> {
   const resolvedBackup = resolve(backupDir)
-  const home = resolve(dshHome)
+  const home = resolve(orsusHome)
   const manifest = await verifyUpdateBackupSnapshot(resolvedBackup)
   const restoredSet = new Set(manifest.files.map(entry => entry.relativePath))
 
@@ -448,11 +448,11 @@ export async function restorePreUpdateBackup(backupDir: string, dshHome: string)
 
 /**
  * Read the pending update verification marker if one exists.
- * @param dshHome - Orsus user-data home directory.
+ * @param orsusHome - Orsus user-data home directory.
  * @returns Parsed marker or `undefined` when no update verification is pending.
  */
-export async function readPendingUpdateVerification(dshHome: string): Promise<PendingUpdateVerification | undefined> {
-  const markerPath = join(updateBackupsRoot(dshHome), PENDING_UPDATE_VERIFICATION_FILE)
+export async function readPendingUpdateVerification(orsusHome: string): Promise<PendingUpdateVerification | undefined> {
+  const markerPath = join(updateBackupsRoot(orsusHome), PENDING_UPDATE_VERIFICATION_FILE)
   try {
     const raw: unknown = JSON.parse(await readFile(markerPath, 'utf8'))
     return parseMarker(raw)
@@ -469,17 +469,17 @@ export async function readPendingUpdateVerification(dshHome: string): Promise<Pe
  * during startup migration is detectable on the next boot. When a prior launch
  * crashed (`launchAttempts >= 1` or `failed === true`), verifies and restores
  * the pre-update backup snapshot automatically before clearing the marker.
- * @param dshHome - Orsus user-data home directory.
+ * @param orsusHome - Orsus user-data home directory.
  * @returns Whether startup is normal, verifying a fresh update, or restored after a crash.
  */
-export async function beginPendingUpdateVerification(dshHome: string): Promise<PendingUpdateRecoveryOutcome> {
-  const marker = await readPendingUpdateVerification(dshHome)
+export async function beginPendingUpdateVerification(orsusHome: string): Promise<PendingUpdateRecoveryOutcome> {
+  const marker = await readPendingUpdateVerification(orsusHome)
   if (marker === undefined) return { status: 'none' }
-  const backupsRoot = updateBackupsRoot(dshHome)
+  const backupsRoot = updateBackupsRoot(orsusHome)
   const markerPath = join(backupsRoot, PENDING_UPDATE_VERIFICATION_FILE)
 
   if (marker.failed === true || marker.launchAttempts >= 1) {
-    const restoredFiles = await restorePreUpdateBackup(marker.backupDir, dshHome)
+    const restoredFiles = await restorePreUpdateBackup(marker.backupDir, orsusHome)
     await writeJsonAtomically(join(backupsRoot, LAST_UPDATE_ROLLBACK_FILE), {
       schemaVersion: 1,
       restoredAt: new Date().toISOString(),
@@ -510,41 +510,41 @@ export async function beginPendingUpdateVerification(dshHome: string): Promise<P
 /**
  * Mark an active pending update verification as failed after a caught startup
  * or migration error so the next launch triggers automatic rollback.
- * @param dshHome - Orsus user-data home directory.
+ * @param orsusHome - Orsus user-data home directory.
  * @param reason - Short diagnostic summary of the startup failure.
  * @returns Updated marker, or `undefined` if no update verification was pending.
  */
 export async function markPendingUpdateFailed(
-  dshHome: string,
+  orsusHome: string,
   reason: string,
 ): Promise<PendingUpdateVerification | undefined> {
-  const marker = await readPendingUpdateVerification(dshHome)
+  const marker = await readPendingUpdateVerification(orsusHome)
   if (marker === undefined) return undefined
   const updated: PendingUpdateVerification = {
     ...marker,
     failed: true,
     failureReason: reason.slice(0, 1_000),
   }
-  await writeJsonAtomically(join(updateBackupsRoot(dshHome), PENDING_UPDATE_VERIFICATION_FILE), updated)
+  await writeJsonAtomically(join(updateBackupsRoot(orsusHome), PENDING_UPDATE_VERIFICATION_FILE), updated)
   return updated
 }
 
 /**
- * Prune older `pre-update-*` snapshots under `<dshHome>/backups/`, keeping the
+ * Prune older `pre-update-*` snapshots under `<orsusHome>/backups/`, keeping the
  * newest `maxBackups` directories (default 5) and never removing a snapshot
  * referenced by an active pending-update marker.
- * @param dshHome - Orsus user-data home directory.
+ * @param orsusHome - Orsus user-data home directory.
  * @param maxBackups - Maximum number of backup directories to keep (defaults to 5).
  * @returns Names of backup directories deleted during pruning.
  */
 export async function pruneUpdateBackups(
-  dshHome: string,
+  orsusHome: string,
   maxBackups: number = DEFAULT_UPDATE_BACKUP_RETENTION,
 ): Promise<readonly string[]> {
   if (!Number.isSafeInteger(maxBackups) || maxBackups < 1) {
     throw new Error(`update backup: retention count must be a positive integer, got ${String(maxBackups)}`)
   }
-  const backupsRoot = updateBackupsRoot(dshHome)
+  const backupsRoot = updateBackupsRoot(orsusHome)
   let entries
   try {
     entries = await readdir(backupsRoot, { withFileTypes: true })
@@ -553,7 +553,7 @@ export async function pruneUpdateBackups(
     return []
   }
 
-  const pending = await readPendingUpdateVerification(dshHome)
+  const pending = await readPendingUpdateVerification(orsusHome)
   const candidates: Array<{ readonly name: string; readonly path: string; readonly createdAt: string }> = []
   for (const entry of entries) {
     if (!entry.isDirectory() || !entry.name.startsWith(PRE_UPDATE_BACKUP_PREFIX)) continue
@@ -590,15 +590,15 @@ export async function pruneUpdateBackups(
 /**
  * Mark a newly booted updated version as healthy by removing
  * `pending-update-verification.json` and pruning excess older backups.
- * @param dshHome - Orsus user-data home directory.
+ * @param orsusHome - Orsus user-data home directory.
  * @param maxBackups - Maximum number of backup snapshots to retain (defaults to 5).
  * @returns Names of older backups removed after clearing the verification marker.
  */
 export async function completePendingUpdateVerification(
-  dshHome: string,
+  orsusHome: string,
   maxBackups: number = DEFAULT_UPDATE_BACKUP_RETENTION,
 ): Promise<readonly string[]> {
-  const markerPath = join(updateBackupsRoot(dshHome), PENDING_UPDATE_VERIFICATION_FILE)
+  const markerPath = join(updateBackupsRoot(orsusHome), PENDING_UPDATE_VERIFICATION_FILE)
   await rm(markerPath, { force: true })
-  return pruneUpdateBackups(dshHome, maxBackups)
+  return pruneUpdateBackups(orsusHome, maxBackups)
 }

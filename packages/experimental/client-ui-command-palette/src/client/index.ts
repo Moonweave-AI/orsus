@@ -52,12 +52,12 @@ export const PALETTE_SCREEN_OPEN_EVENT = 'orsus:screen-session:open' as const
 
 interface OptionalPaletteScreenService {
   readonly available?: boolean | undefined
-  open?: (options?: { readonly source?: string }) => void | Promise<void>
+  open?: (options?: { readonly source?: string }) => unknown
 }
 
 interface OptionalPaletteDesktopCarrier {
   readonly screen?: {
-    open?: (detail?: { readonly source?: string }) => void | Promise<void>
+    open?: (detail?: { readonly source?: string }) => unknown
   }
 }
 
@@ -122,13 +122,17 @@ export function apply(ctx: ClientContext): void {
     get useScreen() {
       const screenService = readOptionalScreenService(ctx)
       const desktop = readDesktopCarrier()
-      const serviceAvailable = screenService !== undefined && screenService.available !== false
-      if (!serviceAvailable && desktop === undefined) return undefined
+      const openScreen = screenService?.available === true && typeof screenService.open === 'function'
+        ? screenService.open.bind(screenService)
+        : typeof desktop?.screen?.open === 'function'
+          ? desktop.screen.open.bind(desktop.screen)
+          : undefined
+      if (openScreen === undefined) return undefined
       return async () => {
-        if (serviceAvailable && screenService.open !== undefined) {
-          await screenService.open({ source: 'palette' })
-        } else if (desktop?.screen?.open !== undefined) {
-          await desktop.screen.open({ source: 'palette' })
+        const outcome: unknown = await openScreen({ source: 'palette' })
+        if (typeof outcome === 'object' && outcome !== null && 'opened' in outcome
+          && (outcome as { readonly opened?: unknown }).opened === false) {
+          throw new Error('Full-screen computer use could not open')
         }
         dispatchPaletteScreenOpen()
       }
@@ -180,7 +184,11 @@ export function apply(ctx: ClientContext): void {
     search: async (query, signal) => {
       if (!searchable(query)) return []
       const result = await ctx.sessions.search(query, signal)
-      if (!result.ok) throw result.error
+      if (!result.ok) {
+        // Without an index of message text there is nothing to find here; titles are matched as ordinary items.
+        if (result.error.code === 'session/search-disabled') return []
+        throw result.error
+      }
       const matches: PaletteItem[] = []
       for (const { sessionId, snippet } of result.value.items) {
         const session = currentSession(sessionId)
@@ -200,10 +208,11 @@ export function apply(ctx: ClientContext): void {
     },
   }), 'command-palette: Session content search')
 
+  const paletteName = (): string => t('sidebar.search')
   ctx.effect(() => ctx.uiWorkspace.registerSearchLauncher(() => {
     if (service.isOpen()) service.close()
     else service.open()
-  }), 'command-palette: shortcut launcher')
+  }, { label: paletteName, tooltip: paletteName }), 'command-palette: shortcut launcher')
 
   ctx.slots.inject('sidebar.command', () => ctx.slots.register({
     name: 'sidebar.command', locale: NS,

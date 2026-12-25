@@ -24,12 +24,12 @@ import type * as Md from 'mdast'
 import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
-import { EntityChip, EntityEmbedCard, type EntitySurfaceHost } from '../EntitySurfaceContext.tsx'
+import { chipRef, EntityChip, EntityEmbedCard, type EntitySurfaceHost } from '../EntitySurfaceContext.tsx'
 import { CodeBlock } from './CodeBlock.tsx'
 import { parseFileLink } from './file-link.ts'
 import { renderTexToReact } from './katex.tsx'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
-import { useMarkdownDelegate, type MarkdownActionPromptHandler } from './MarkdownDelegate.tsx'
+import { useMarkdownDelegate, type MarkdownActionPromptHandler, type MarkdownUrlFilter } from './MarkdownDelegate.tsx'
 import { HoverCard } from '../HoverCard.tsx'
 import { ImageLightbox } from '../ImageLightbox.tsx'
 import { ImagePreview } from '../ImagePreview.tsx'
@@ -66,7 +66,9 @@ export interface MarkdownLabels {
 function sanitizeUrl(url: string): string {
   if (url.startsWith('#')) return url
   try {
-    switch (new URL(url).protocol) {
+    const parsed = new URL(url)
+    if (parsed.username !== '' || parsed.password !== '') return ''
+    switch (parsed.protocol) {
       case 'http:':
       case 'https:':
       case 'mailto:':
@@ -83,8 +85,9 @@ function sanitizeUrl(url: string): string {
 
 function remoteImageUrl(url: string): string | undefined {
   try {
-    const protocol = new URL(url).protocol
-    return protocol === 'http:' || protocol === 'https:' ? url : undefined
+    const parsed = new URL(url)
+    if (parsed.username !== '' || parsed.password !== '') return undefined
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? url : undefined
   } catch {
     // Same single failure mode as above: not an absolute URL.
     return undefined
@@ -192,6 +195,26 @@ export interface MarkdownFileMentions {
   resolve(value: string): { open: () => void; label: string; title: string } | undefined
 }
 
+/** One fenced code block offered to the owner for its own presentation. */
+export interface MarkdownFence {
+  /** Fence language as written, up to the first non-word character. */
+  readonly lang: string
+  /** Source inside the fence so far. */
+  readonly code: string
+  /** The message is still being written. */
+  readonly streaming: boolean
+  /** The fence has its closing line, or the message is complete. */
+  readonly closed: boolean
+}
+
+/**
+ * Present a fence in place of the code block. Pass a reference-stable function: a new identity discards the streaming
+ * render cache.
+ * @param fence - the fence and its progress.
+ * @returns the presentation, or undefined to keep the stock rendering.
+ */
+export type MarkdownFenceRenderer = (fence: MarkdownFence) => ReactNode | undefined
+
 /**
  * One render pass's state: immutable options and targets plus the footnote
  * numbering accumulated in document order while references render.
@@ -219,6 +242,10 @@ export interface MarkdownRenderContext {
   readonly intelligentUi?: boolean | undefined
   /** Render key of a trailing unclosed UI widget fence while streaming. */
   readonly unclosedUiBlockKey?: Key | undefined
+  /** Owner presentation of fences; consulted before every other fence rendering. */
+  readonly renderFence?: MarkdownFenceRenderer | undefined
+  /** Render key of a trailing fence without its closing line while streaming. */
+  readonly unclosedFenceBlockKey?: Key | undefined
   /** Optional inline text segment renderer (e.g. `@mention` avatar chips) applied outside links and code. */
   readonly renderInlineText?: ((text: string) => ReactNode) | undefined
   /** Active shell EntitySurfaceHost; when undefined/null, stock Markdown DOM stays byte-for-byte unchanged. */
@@ -416,11 +443,7 @@ function renderTextWithEntities(
     parts.push(
       <EntityChip
         key={`e-${idx}-${match.ref.kind}-${match.ref.id}`}
-        kind={match.ref.kind}
-        id={match.ref.id}
-        spaceId={match.ref.spaceId}
-        anchor={match.ref.anchor}
-        label={match.ref.label}
+        {...chipRef(match.ref)}
       />,
     )
     cursor = match.end
@@ -644,6 +667,15 @@ function renderCode(node: Md.Code, key: Key, context: MarkdownRenderContext): Re
   // The replaced pipeline recovered the grammar id from the hast class with
   // /language-([\w-]+)/, which truncates at the first non-word character.
   const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0]
+  if (context.renderFence !== undefined && lang !== undefined) {
+    const presented = context.renderFence({
+      lang,
+      code: node.value,
+      streaming: context.streaming,
+      closed: !context.streaming || context.unclosedFenceBlockKey !== key,
+    })
+    if (presented !== undefined) return <Fragment key={key}>{presented}</Fragment>
+  }
   if (context.intelligentUi === true && lang !== undefined) {
     const normalizedLang = lang.toLowerCase()
     const intelligentLabels = resolveIntelligentUiLabels(context.labels.intelligent, context.labels.code.copyLabel)
@@ -856,30 +888,41 @@ function renderSafeLink(href: string, children: ReactNode[], key: Key, glyph = t
   return <MarkdownAnchor key={key} href={safeHref} glyph={glyph}>{children}</MarkdownAnchor>
 }
 
+function applyMarkdownUrlFilter(href: string, filterUrl: MarkdownUrlFilter | undefined): string | undefined {
+  if (filterUrl === undefined) return href
+  const decision = filterUrl(href)
+  if (decision === false || decision === undefined) return undefined
+  if (decision === true) return href
+  const sanitized = sanitizeUrl(decision)
+  return sanitized === '' ? undefined : sanitized
+}
+
 function MarkdownAnchor({ href, glyph, children }: {
   readonly href: string
   readonly glyph: boolean
   readonly children: ReactNode[]
 }): ReactNode {
-  const { openExternalLink, openInternalLink } = useMarkdownDelegate()
-  const internal = href.startsWith('#')
-  const external = !internal && ['http:', 'https:'].includes(new URL(href).protocol)
+  const { openExternalLink, openInternalLink, filterUrl } = useMarkdownDelegate()
+  const allowedHref = applyMarkdownUrlFilter(href, filterUrl)
+  if (allowedHref === undefined) return <>{children}</>
+  const internal = allowedHref.startsWith('#')
+  const external = !internal && ['http:', 'https:'].includes(new URL(allowedHref).protocol)
   const open = external ? openExternalLink : undefined
   return (
     <a
-      href={href}
+      href={allowedHref}
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       onClick={open === undefined && !(internal && openInternalLink !== undefined) ? undefined : (event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         if (internal) {
-          if (openInternalLink?.(href) === true) event.preventDefault()
+          if (openInternalLink?.(allowedHref) === true) event.preventDefault()
         } else {
           event.preventDefault()
-          open?.(href)
+          open?.(allowedHref)
         }
       }}
     >
-      {glyph && <LinkIconMedium kind="url" href={href} className={css.linkIcon} />}
+      {glyph && <LinkIconMedium kind="url" href={allowedHref} className={css.linkIcon} />}
       {children}
     </a>
   )
@@ -930,8 +973,9 @@ function MarkdownFileLink({ file, glyph, children }: {
 function inlineCodeHttpUrl(value: string): string | undefined {
   if (value.trim() !== value) return undefined
   try {
-    const protocol = new URL(value).protocol
-    return protocol === 'http:' || protocol === 'https:' ? value : undefined
+    const parsed = new URL(value)
+    if (parsed.username !== '' || parsed.password !== '') return undefined
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? value : undefined
   } catch {
     // Not an absolute URL at all — the only way new URL() rejects a string.
     return undefined
@@ -950,10 +994,19 @@ function MarkdownImage({ destination, alt, pathImages, streaming, inLink }: {
   streaming: boolean
   inLink: boolean
 }): ReactNode {
-  const { fileImages } = useMarkdownDelegate()
+  const { fileImages, holdRemoteImages } = useMarkdownDelegate()
+  const [shown, setShown] = useState(false)
   const file = streaming ? undefined : parseFileLink(destination)
   const src = (file === undefined ? undefined : fileImages?.resolve(file.path)) ?? imageSource(destination, pathImages)
   if (src === undefined) return <span className={css.imageAlt}>{alt}</span>
+  if (!shown && holdRemoteImages !== undefined && remoteImageUrl(src) !== undefined) {
+    // The activation must not also follow a link wrapped around the image.
+    return <button type="button" className={css.heldImage} onClick={(event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      setShown(true)
+    }}>{holdRemoteImages(new URL(src).host, alt)}</button>
+  }
   return <LoadedMarkdownImage key={src} src={src} alt={alt} destination={destination} preview={inLink ? undefined : fileImages} />
 }
 

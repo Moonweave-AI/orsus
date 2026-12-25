@@ -1,18 +1,25 @@
 // @vitest-environment jsdom
 /** The plugin registers its dictionary, two main panels bound to the store, and two sidebar entries. */
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
-import { render } from '@testing-library/react'
+import { render, fireEvent } from '@testing-library/react'
 import { apply as hostApply } from '../src/index.ts'
 import { apply, CALENDAR_PANEL, inject, PROJECTS_PANEL } from '../src/client/index.ts'
 import { stateOf, t } from './support.client.ts'
 
+afterEach(() => {
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+})
+
 interface Slot { name: string; key?: string; id?: string; order?: number; inject?: () => Injected; label?: () => string }
 interface Injected {
+  openAgentSettings?: () => void
   hooks: {
     snapshot: { getSnapshot(): unknown; subscribe(listener: () => void): () => void }
     resetEpoch: { getSnapshot(): number; subscribe(listener: () => void): () => void }
+    workTab: { getSnapshot(): string }
+    hostBanner: { getSnapshot(): boolean }
     weekStartsOnSunday: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
     goalsEmbed: {
       getSnapshot(): { readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => unknown) | null }
@@ -27,7 +34,6 @@ interface Injected {
   onCreateRequest(listener: (kind: 'task' | 'project') => void): () => void
   onFocusTask(listener: (taskId: string) => void): () => void
   onFocusProject(listener: (projectId: string) => void): () => void
-  onSelectTabRequest(listener: (tab: string) => void): () => void
   onClearPeek(listener: () => void): () => void
   onProjectCrumb(projectName: string | null): void
   openInboxItem(id: string): void
@@ -49,6 +55,37 @@ interface Injected {
 }
 
 describe('work client entry', () => {
+  it('follows the Host connection state for the shell connection bar', async () => {
+    const mount = async (connection: unknown) => {
+      const ctx = new Context()
+      const registered: Slot[] = []
+      ctx.provide('slots', {
+        inject: (_name: string, callback: () => unknown) => callback(),
+        register: (slot: never) => { registered.push(slot); return () => {} },
+      })
+      ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+      ctx.provide('breadcrumbs', { register: () => () => {} })
+      ctx.provide('workspaceStore', { getSnapshot: () => stateOf({}), subscribe: () => () => {} })
+      ctx.provide('connection' as never, connection as never)
+      const fiber = ctx.plugin({ inject, apply })
+      await fiber.await()
+      const injected = registered.find(slot => slot.name === 'main')!.inject!()
+      return { fiber, hostBanner: () => injected.hooks.hostBanner.getSnapshot() }
+    }
+    const state = createSnapshotStore<string | undefined>(undefined)
+    const live = await mount({ state })
+    await vi.waitFor(() => { expect(live.hostBanner()).toBe(false) })
+    state.set('reconnecting')
+    await vi.waitFor(() => { expect(live.hostBanner()).toBe(true) })
+    state.set('connected')
+    await vi.waitFor(() => { expect(live.hostBanner()).toBe(false) })
+    await live.fiber.dispose()
+    // A carrier that reports no state never hides a page's own offline bar.
+    const silent = await mount({})
+    expect(silent.hostBanner()).toBe(false)
+    await silent.fiber.dispose()
+  })
+
   it('registers dictionaries, panels, breadcrumbs, and sidebar entries', async () => {
     const ctx = new Context()
     const registered: { slot: Slot; component: unknown }[] = []
@@ -72,13 +109,16 @@ describe('work client entry', () => {
     const store = {
       getSnapshot: () => state, subscribe: vi.fn(() => unsubscribe),
       load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
-      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
     }
     const selectPanel = vi.fn()
     const openDocs = vi.fn(() => true)
     ctx.provide('layout', { selectPanel })
     ctx.provide('uiSpaceDocsOpener', openDocs)
     ctx.provide('workspaceStore', store)
+    const openSection = vi.fn()
+    const openSignIn = vi.fn()
+    ctx.provide('settingsNavigation' as never, { openSection } as never)
     await ctx.plugin({ inject, apply }).await()
     expect(register).toHaveBeenCalledWith('work', expect.anything())
     const main = registered.filter(entry => entry.slot.name === 'main')
@@ -105,6 +145,8 @@ describe('work client entry', () => {
     expect(openDocs).toHaveBeenNthCalledWith(2, 'doc-1')
     expect(openDocs).toHaveBeenNthCalledWith(3, 'unknown-ref')
     expect(injected?.locale).toBe('en')
+    injected?.openAgentSettings?.()
+    expect(openSection).toHaveBeenCalledWith('agents')
     expect(injected?.now()).toBeGreaterThan(0)
     expect(crumbsRegistered.get(PROJECTS_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Projects & tasks'])
     expect(crumbsRegistered.get(CALENDAR_PANEL)?.getSnapshot().map(c => c.label)).toEqual(['Calendar'])
@@ -153,6 +195,15 @@ describe('work client entry', () => {
     expect(side.map(entry => entry.slot.label?.())).toEqual(['Projects & tasks', 'Calendar'])
     const Icon = side[0]?.component as (props: { size: number }) => React.ReactElement
     expect(render(<Icon size={16} />).container.querySelector('svg')).not.toBeNull()
+    // Without a signed-in member the page is replaced by a notice that offers sign-in.
+    ctx.provide('uiSpaceMemberAccess' as never, { subscribe: () => () => {}, getSnapshot: () => ({ unbound: true, signal: undefined }) } as never)
+    ctx.provide('uiSpaceMembers' as never, { openSignIn } as never)
+    const gate = render(<ProjectsComp />)
+    expect(gate.container.textContent).toContain(t('noAccess.title'))
+    expect(gate.container.textContent).toContain(t('noAccess.body'))
+    fireEvent.click(gate.getByRole('button', { name: t('noAccess.signIn') }))
+    expect(openSignIn).toHaveBeenCalledOnce()
+    gate.unmount()
     hostApply()
   })
 
@@ -172,7 +223,7 @@ describe('work client entry', () => {
     const store = {
       getSnapshot: () => state, subscribe: () => () => {},
       load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
-      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
     }
     const selectPanel = vi.fn()
     const openSession = vi.fn()
@@ -232,7 +283,7 @@ describe('work client entry', () => {
     const store = {
       getSnapshot: () => state, subscribe: () => () => {},
       load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
-      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
     }
     const selectPanel = vi.fn()
     const openSession = vi.fn()
@@ -337,7 +388,7 @@ describe('work client entry', () => {
     const store = {
       getSnapshot: () => state, subscribe: () => () => {},
       load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
-      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
     }
     const selectPanel = vi.fn()
     const openSession = vi.fn()
@@ -385,7 +436,7 @@ describe('work client entry', () => {
     ctx.provide('workspaceStore', {
       getSnapshot: () => state, subscribe: () => () => {},
       load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
-      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
     })
     const prefStore = createSnapshotStore<'monday' | 'sunday'>('monday')
     ctx.provide('weekStartPreference' as never, {
@@ -445,7 +496,7 @@ describe('work client entry', () => {
             ? options.createSession(input)
             : { ok: true }
         )),
-        activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+        activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
       }
       const selectPanel = vi.fn()
       const setDraft = vi.fn()
@@ -514,7 +565,7 @@ describe('work client entry', () => {
     ctx.provide('workspaceStore', {
       getSnapshot: () => state, subscribe: () => () => {},
       load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
-      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
     })
     await ctx.plugin({ inject, apply }).await()
 
@@ -536,63 +587,52 @@ describe('work client entry', () => {
     await ctx.fiber.dispose()
   })
 
-  it('syncs Projects tabs and raw-cased task/project deep links from hashchange and popstate and disposes listeners', async () => {
-    const prevHash = window.location.hash
-    try {
-      window.location.hash = '#/projects/CAN-142'
-      const ctx = new Context()
-      const registered: { slot: Slot; component: unknown }[] = []
-      const selectPanel = vi.fn()
-      ctx.provide('layout', { selectPanel })
-      ctx.provide('slots', {
-        inject: (_name: string, callback: () => unknown) => callback(),
-        register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
-      })
-      ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
-      ctx.provide('breadcrumbs', { register: () => () => {} })
-      const state = stateOf({})
-      ctx.provide('workspaceStore', {
-        getSnapshot: () => state, subscribe: () => () => {},
-        load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
-        activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
-      })
-      await ctx.plugin({ inject, apply }).await()
+  it('applies Projects routes from the shell, preserves task and project ID case, and unsubscribes on disposal', async () => {
+    const hash = createSnapshotStore('#/projects/CAN-142')
+    const ctx = new Context()
+    const registered: { slot: Slot; component: unknown }[] = []
+    const selectPanel = vi.fn()
+    ctx.provide('layout', { selectPanel, hash })
+    ctx.provide('slots', {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+    })
+    ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+    ctx.provide('breadcrumbs', { register: () => () => {} })
+    const state = stateOf({})
+    ctx.provide('workspaceStore', {
+      getSnapshot: () => state, subscribe: () => () => {},
+      load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })), undo: vi.fn(async () => ({ ok: true })),
+    })
+    await ctx.plugin({ inject, apply }).await()
 
-      const injected = registered.find(entry => entry.slot.name === 'main')?.slot.inject?.()
-      const focusedTasks: string[] = []
-      const focusedProjects: string[] = []
-      const selectedTabs: string[] = []
-      const clears: number[] = []
-      injected?.onFocusTask((id: string) => { focusedTasks.push(id) })
-      injected?.onFocusProject((id: string) => { focusedProjects.push(id) })
-      injected?.onSelectTabRequest((tab: string) => { selectedTabs.push(tab) })
-      injected?.onClearPeek(() => { clears.push(1) })
-      expect(focusedTasks).toEqual(['CAN-142'])
+    const injected = registered.find(entry => entry.slot.name === 'main')?.slot.inject?.()
+    const focusedTasks: string[] = []
+    const focusedProjects: string[] = []
+    const clears: number[] = []
+    injected?.onFocusTask((id: string) => { focusedTasks.push(id) })
+    injected?.onFocusProject((id: string) => { focusedProjects.push(id) })
+    injected?.onClearPeek(() => { clears.push(1) })
+    expect(focusedTasks).toEqual(['CAN-142'])
 
-      window.location.hash = '#/projects/project/LaunchPad'
-      window.dispatchEvent(new Event('hashchange'))
-      expect(focusedProjects).toEqual(['LaunchPad'])
+    hash.set('#/projects/project/LaunchPad')
+    expect(focusedProjects).toEqual(['LaunchPad'])
+    expect(injected?.hooks.workTab.getSnapshot()).toBe('projects')
 
-      window.location.hash = '#/projects/overview'
-      window.dispatchEvent(new Event('hashchange'))
-      expect(selectedTabs.at(-1)).toBe('projects')
-      expect(clears).toHaveLength(1)
+    hash.set('#/projects/overview')
+    expect(injected?.hooks.workTab.getSnapshot()).toBe('projects')
+    expect(clears).toHaveLength(1)
 
-      window.location.hash = '#/projects/calendar'
-      window.dispatchEvent(new Event('popstate'))
-      expect(selectedTabs.at(-1)).toBe('calendar')
+    hash.set('#/projects/calendar')
+    expect(injected?.hooks.workTab.getSnapshot()).toBe('calendar')
 
-      window.location.hash = '#/projects'
-      window.dispatchEvent(new Event('popstate'))
-      expect(selectedTabs.at(-1)).toBe('tasks')
-      expect(clears).toHaveLength(2)
+    hash.set('#/projects')
+    expect(injected?.hooks.workTab.getSnapshot()).toBe('tasks')
+    expect(clears).toHaveLength(2)
 
-      await ctx.fiber.dispose()
-      window.location.hash = '#/projects/CAN-999'
-      window.dispatchEvent(new Event('hashchange'))
-      expect(focusedTasks).toEqual(['CAN-142'])
-    } finally {
-      window.location.hash = prevHash
-    }
+    await ctx.fiber.dispose()
+    hash.set('#/projects/CAN-999')
+    expect(focusedTasks).toEqual(['CAN-142'])
   })
 })

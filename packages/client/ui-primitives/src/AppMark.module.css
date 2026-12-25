@@ -1,0 +1,12 @@
+/* App mark tiles: 56 on an app page, 36 in rows, 20 and 16 inline without a tile. */
+.mark { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); border: var(--dsw-border-width) solid var(--dsw-border-subtle); box-sizing: border-box; color: var(--dsw-text-1); }
+.mark svg { width: 20px; height: 20px; display: block; }
+.mark[data-size='56'] { width: 56px; height: 56px; border-radius: var(--dsw-radius-12); }
+.mark[data-size='56'] svg { width: 30px; height: 30px; }
+.mark[data-size='20'] { width: 20px; height: 20px; border: 0; background: none; border-radius: var(--dsw-radius-4); }
+.mark[data-size='20'] svg { width: 16px; height: 16px; }
+.mark[data-size='16'] { width: 16px; height: 16px; border: 0; background: none; border-radius: var(--dsw-radius-4); }
+.mark[data-size='16'] svg { width: 14px; height: 14px; }
+.letter { font-size: var(--dsw-font-size-14); line-height: 1; font-weight: var(--dsw-font-weight-semibold); color: var(--dsw-text-2); }
+.mark[data-size='56'] .letter { font-size: var(--dsw-font-size-24); }
+.mark[data-size='20'] .letter, .mark[data-size='16'] .letter { font-size: var(--dsw-font-size-11); }

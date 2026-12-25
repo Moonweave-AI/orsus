@@ -447,12 +447,14 @@ export class AccountDirectory {
     return parsed.data
   }
 
+  /** Change the directory. An unchanged one is not written: every write announces itself, and its readers would ask again. */
   private async update<T>(change: (directory: StoredDirectory) => T | Promise<T>): Promise<T> {
     let result: T | undefined
     let failed: DirectoryError | undefined
     const state = { applied: false }
     await this.store.modifyRecord(DIRECTORY_KEY, async (current) => {
       const directory = current === undefined ? { version: 1 as const, activeUserId: null, users: [] } : parseStored(current)
+      const before = JSON.stringify(directory)
       try { result = await change(directory); state.applied = true }
       catch (error) {
         /* v8 ignore start -- directory mutations throw DirectoryError; other throws are store faults */
@@ -461,7 +463,7 @@ export class AccountDirectory {
         failed = error
         return undefined
       }
-      return { kind: 'grant', payload: directory }
+      return JSON.stringify(directory) === before ? undefined : { kind: 'grant', payload: directory }
     })
     if (failed !== undefined) throw failed
     if (!state.applied) throw new DirectoryError('storage')

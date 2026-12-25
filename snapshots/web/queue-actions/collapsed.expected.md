@@ -1,19 +1,22 @@
-- banner:
-  - navigation "Session hierarchy": Reply with a one-sentence description
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": Reply with a one-sentence description
+  - text: Running Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
-- button "Copy"
-- paragraph: partial
-- status: Thoughts wandering
-- text: Thoughts wandering for {{duration}} ···
-- button "2 queued messages"
-- textbox "Cmd/Ctrl+Enter steers all queued messages"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Stop generating"
+  - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
+  - button "Copy"
+  - button "Edit and resend"
+  - button "Branch into a new conversation"
+  - paragraph: partial
+  - text: Queued; picked up after this turn
+  - status: Agent is running
+  - button "2 queued messages"
+  - button "Attach files or run commands"
+  - textbox "Cmd/Ctrl+Enter steers all queued messages"
+  - button "Turn on plan mode": Plan
+  - button "Stop"
+  - text: Default workspace
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

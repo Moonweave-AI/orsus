@@ -6,28 +6,28 @@
   en: 535cbd3ed0543cd7
   zh: fee8f006bce959ce
 /moonweaveai-orsus-shell-env:
-  en: 589d7ff55ae69fb1
-  zh: 807324b814bdc2e4
+  en: 5a17b081c92f2acf
+  zh: 1b99195d624837d0
 /moonweaveai-orsus-shell-env/summary:
-  en: 24bba2fa3c997181
-  zh: 460dafc0334e064b
+  en: c25052378ded4efc
+  zh: 155c426f11f40384
 /moonweaveai-orsus-shell-env/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-shell-env/use-this-package:
-  en: 57de28627ef66679
-  zh: f2b2d9eb45aa752f
+  en: 392cb28cf63a46af
+  zh: d1e0e6a7ac164608
 /moonweaveai-orsus-shell-env/use-this-package/what-every-shell-call-receives:
-  en: 204f167fe012786b
-  zh: e794758bc0ac7493
+  en: f4e74f5efafee3ed
+  zh: 44d6886d131720a3
 /moonweaveai-orsus-shell-env/use-this-package/adding-your-own-environment-facts:
   en: 7083b820a38691f1
   zh: 01e7f505cf391b3e
 /moonweaveai-orsus-shell-env/use-this-package/choosing-the-harness-home:
-  en: 43f0fddb77c58596
-  zh: 999b3bffd2c2a4b1
+  en: d45135e6d0d5e31f
+  zh: 57a6446734f2c429
 /moonweaveai-orsus-shell-env/use-this-package/what-can-go-wrong:
-  en: f6b59dad5a27d0d2
+  en: d9650d9e784664fc
   zh: 43393aa592584d45
 /moonweaveai-orsus-shell-env/understand-the-implementation:
   en: f782557ca8da3138
@@ -39,14 +39,14 @@
   en: 72eba3bfadcfa581
   zh: dcd83e02a1910f27
 /moonweaveai-orsus-shell-env/understand-the-implementation/collection:
-  en: 0c2d7d5b2131630f
-  zh: b44d4f0ddf89421b
+  en: f2400ceba98bfa42
+  zh: 329667a1e37446b4
 /moonweaveai-orsus-shell-env/further-exploration:
-  en: 734ce9860f294261
-  zh: 3eabc3d2b0cdf306
+  en: 3022c7c71d6be0db
+  zh: e2a730d31f98823a
 /moonweaveai-orsus-shell-env/model-experience:
-  en: f82cb5873b8023e1
-  zh: 7bcfcb710c54475e
+  en: 2caeea0bf33537f8
+  zh: f01816773e1b9e42
 /moonweaveai-orsus-shell-env/model-experience/kv-cache-effect:
   en: e95e649f0410fa75
   zh: b3d64877420b4c0d

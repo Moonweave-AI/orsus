@@ -36,6 +36,7 @@ interface TurnProcessState {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  readonly model?: string | undefined
 }
 
 type ConversationEvent = Parameters<ConversationNodeDefinition['match']>[0]
@@ -133,6 +134,7 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
         .reduce((total, [, count]) => total + count, 0),
     toolCallCount: state.toolCallCount,
     subagentCount: state.subagentCount,
+    ...state.model === undefined ? {} : { model: state.model },
   }
   if (answer === null) {
     return {
@@ -169,6 +171,9 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
 
 function updateProcessState(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
   let current = state
+  if (current.model === undefined && event.type === 'assistant/message') {
+    current = { ...current, model: event.data.message.source.model }
+  }
   if (event.type === 'assistant/message'
     && event.surfaceOp === 'append'
     && hasAssistantReplyContent(toAssistantBlocks(event.data.message.content))) {
@@ -203,6 +208,16 @@ function updateProcessState(state: TurnProcessState, event: ConversationEvent): 
     assistantStartByStep,
     controlAnchorSeq: Math.min(current.controlAnchorSeq ?? Number.POSITIVE_INFINITY, evidence.seq),
   }
+}
+
+/** Whether a node of a running turn still shows the counts and model of the state. */
+function sameRunningProcess(data: TurnProcessSpec, state: TurnProcessState): boolean {
+  return data.answerAnchorSeq === null
+    && data.controlAnchorSeq === state.controlAnchorSeq
+    && data.messageCount === state.messageCount
+    && data.toolCallCount === state.toolCallCount
+    && data.subagentCount === state.subagentCount
+    && data.model === state.model
 }
 
 /** Turn-scoped process range and answer-boundary Definition. */
@@ -255,11 +270,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     if (previous?.kind === 'turn'
       && previous.key === 'turn-process'
       && current?.kind === 'turn-process'
-      && current.data.answerAnchorSeq === null
-      && current.data.controlAnchorSeq === state.controlAnchorSeq
-      && current.data.messageCount === state.messageCount
-      && current.data.toolCallCount === state.toolCallCount
-      && current.data.subagentCount === state.subagentCount
+      && sameRunningProcess(current.data, state)
       && turn.status !== 'closed'
       && latestStep?.status !== 'closed') return previous
     const spec = processSpec(state, turn)
@@ -283,11 +294,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     const state = context.state
     if (current?.kind === 'turn-process'
       && state !== undefined
-      && current.data.answerAnchorSeq === null
-      && current.data.controlAnchorSeq === state.controlAnchorSeq
-      && current.data.messageCount === state.messageCount
-      && current.data.toolCallCount === state.toolCallCount
-      && current.data.subagentCount === state.subagentCount
+      && sameRunningProcess(current.data, state)
       && turn.status !== 'closed'
       && turn.steps.at(-1)?.status !== 'closed'
       && current.location === (context.start?.location ?? context.matches[0]?.location)) return current

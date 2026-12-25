@@ -6,16 +6,22 @@
  */
 import { useEffect, useId, useState, useSyncExternalStore, type JSX } from 'react'
 import {
-  Button, ConfirmDialog, Switch, SegmentedControl, kit,
+  EmptyState, Button, ConfirmDialog, Switch, SegmentedControl, kit,
   IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular,
+  isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
   APPEARANCE_DENSITIES, APPEARANCE_MODES, BASE_SIZE_MAX, BASE_SIZE_MIN, LINE_SPACINGS, MESSAGE_DISPLAYS, MOTIONS, SHAPES, UI_FONTS,
   type AppearancePrefs,
 } from '../member-appearance.ts'
-import { DEFAULT_THEME_SPEC, encodeThemeString, generateTheme, THEME_PRESETS, type ThemeSpec } from '../theme-spec.ts'
+import { FONT_SIZE_SPECS, type FontRole, type ThemeAccent } from '../theme-settings.ts'
+import type { ThemeSnapshot } from './index.ts'
+import {
+  DEFAULT_THEME_SPEC, encodeThemeString, generateTheme, presetTokens, THEME_PRESETS, type ThemeSpec, type ThemeTokenMap,
+} from '../theme-spec.ts'
 import type { MemberAppearanceService, StoredTheme } from './member-service.ts'
+import { AccentPicker } from './AccentPicker.tsx'
 import { ImportTheme } from './ImportTheme.tsx'
 import { ThemeBuilder } from './ThemeBuilder.tsx'
 import { ThemePreview } from './ThemePreview.tsx'
@@ -33,6 +39,26 @@ export interface AppearanceEffects {
   translucentSidebar: boolean
 }
 
+/** The appearance fields the Host stores, read from and written through the theme service. */
+export interface HostAppearance {
+  /** Subscribe to theme changes; the returned function removes the listener. */
+  subscribe: (listener: () => void) => () => void
+  /** @returns the live theme snapshot, stable until the next change. */
+  getSnapshot: () => ThemeSnapshot
+  /** @returns whether the Host offers the fields and accepts writes. */
+  access: () => 'hidden' | 'readonly' | 'writable'
+  /** @returns the stored text font list. */
+  textFontList: () => string
+  /** @param accent - preset, or the theme default. @returns whether the Host accepted it. */
+  setAccent: (accent: ThemeAccent) => Promise<boolean>
+  /** @param role - font role. @param px - size within the role's range. @returns whether the Host accepted it. */
+  setFontSize: (role: FontRole, px: number) => Promise<boolean>
+  /** @param role - font role. @param value - comma-separated families. @returns whether the Host accepted it. */
+  setFontFamily: (role: FontRole, value: string) => Promise<boolean>
+  /** @returns whether the Host restored its defaults. */
+  reset: () => Promise<boolean>
+}
+
 /** Props of {@link AppearanceSection}. */
 export interface AppearanceSectionProps {
   /** Localized text. */
@@ -41,12 +67,8 @@ export interface AppearanceSectionProps {
   service: MemberAppearanceService
   /** Host-side effects. */
   effects: AppearanceEffects
-}
-
-/** Stylesheet palettes have no spec; their previews use these approximations. */
-const PALETTE_PREVIEW: Record<string, ThemeSpec> = {
-  light: { v: 1, base: '#f8f7f4', accent: '#4f46e5', contrast: 50, saturation: 100 },
-  dark: { v: 1, base: '#121110', accent: '#8b9cff', contrast: 50, saturation: 100 },
+  /** Accent, fonts, and code and terminal sizes. */
+  host: HostAppearance
 }
 
 /** One gallery entry: a built-in preset or a member theme. */
@@ -55,16 +77,19 @@ interface Entry {
   name: string
   scheme: 'light' | 'dark'
   spec: ThemeSpec
+  tokens: ThemeTokenMap
   custom: StoredTheme | undefined
 }
 
 /**
  * Render the Appearance page.
- * @param props - copy, mirror, and effects.
+ * @param props - copy, mirror, Host fields, and effects.
  * @returns the page, or a status line while preferences load or are unavailable.
  */
-export function AppearanceSection({ t, service, effects }: AppearanceSectionProps) {
+export function AppearanceSection({ t, service, effects, host }: AppearanceSectionProps) {
   const state = useSyncExternalStore(service.subscribe, service.getSnapshot)
+  const theme = useSyncExternalStore(host.subscribe, host.getSnapshot)
+  const [hostFailed, setHostFailed] = useState(false)
   const [defaultFullWidth, setDefaultFullWidth] = kit.useDefaultFullWidth()
   const effectiveFullWidth = state.view?.appearance.fullWidth ?? state.view?.appearance.fullWidthByDefault ?? defaultFullWidth
   useEffect(() => {
@@ -84,16 +109,21 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
   const [resetting, setResetting] = useState(false)
   const [notice, setNotice] = useState<string>()
   if (state.status === 'loading') return <p className={css.status} role="status">{t('member.loading')}</p>
-  if (state.view === undefined) return <p className={css.status} role="status">{t('member.unavailable')}</p>
+  if (state.view === undefined) {
+    return <div role="status">
+      <EmptyState illustration="missing" title={t('member.unavailableTitle')} body={t('member.unavailable')} />
+    </div>
+  }
   const { appearance: a, themes } = state.view
   const entries: Entry[] = [
     ...THEME_PRESETS.map(preset => ({
       id: preset.id, name: t(`member.preset.${preset.id}` as never), scheme: preset.colorScheme,
-      spec: preset.spec ?? PALETTE_PREVIEW[preset.id] as ThemeSpec, custom: undefined,
+      spec: preset.spec, tokens: presetTokens(preset), custom: undefined,
     })),
-    ...themes.map(theme => ({
-      id: theme.id, name: theme.name, scheme: generateTheme(theme.spec).colorScheme, spec: theme.spec, custom: theme,
-    })),
+    ...themes.map((theme) => {
+      const { colorScheme, tokens } = generateTheme(theme.spec)
+      return { id: theme.id, name: theme.name, scheme: colorScheme, spec: theme.spec, tokens, custom: theme }
+    }),
   ]
   const lightEntries = entries.filter(entry => entry.scheme === 'light')
   const darkEntries = entries.filter(entry => entry.scheme === 'dark')
@@ -121,7 +151,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
     return 'error' in result ? result.error : undefined
   }
   const copy = async (theme: Entry): Promise<void> => {
-    setNotice((await effects.copyText(encodeThemeString(theme.spec, theme.name))) ? t('member.theme.copied') : undefined)
+    setNotice((await effects.copyText(encodeThemeString(theme.spec, theme.name))) ? t('member.theme.copied') : t('member.theme.copyFailed'))
   }
   const slot = (scheme: 'light' | 'dark'): JSX.Element => (
     <div className={css.slot}>
@@ -142,6 +172,29 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
     <SegmentedControl id={`${id}-${key}`} label={t(`member.${key}` as never)} value={value}
       options={options.map(option => ({ value: option, label: label(option) }))} onChange={onChange} />
   )
+  const hostAccess = host.access()
+  const hostLocked = hostAccess !== 'writable'
+  const saveHost = (write: Promise<boolean>): void => {
+    setHostFailed(false)
+    void write.then((accepted) => { if (!accepted) setHostFailed(true) })
+  }
+  const fontList = (key: string, label: string, value: string, placeholder: string, onCommit: (next: string) => void): JSX.Element => (
+    <div className={css.textField}>
+      <kit.Input type="text" key={`${key}:${value}`} defaultValue={value} spellCheck={false} autoComplete="off" maxLength={200}
+        placeholder={placeholder} aria-label={label} disabled={hostLocked}
+        onBlur={(event) => { if (event.target.value !== value) onCommit(event.target.value) }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !isComposingKey(event)) event.currentTarget.blur()
+        }} />
+    </div>
+  )
+  const sizeRow = (role: 'code' | 'terminal'): JSX.Element => (
+    <div className={css.row}><span>{t(`fontSize.${role}.title`)}</span>
+      <kit.Slider min={FONT_SIZE_SPECS[role].min} max={FONT_SIZE_SPECS[role].max} step={1} value={theme.fontSizes[role]}
+        ariaLabel={t(`fontSize.${role}.title`)} unit={t('member.typography.pxUnit')} disabled={hostLocked}
+        onChange={(px) => { saveHost(host.setFontSize(role, px)) }} />
+    </div>
+  )
   const usedSlots = (theme: StoredTheme): string => [
     ...a.lightThemeId === theme.id ? [t('member.delete.slot.light')] : [],
     ...a.darkThemeId === theme.id ? [t('member.delete.slot.dark')] : [],
@@ -149,6 +202,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
   return (
     <div className={css.page}>
       {state.error !== undefined && <p role="alert" className={css.error}>{t('member.saveFailed', { message: state.error })}</p>}
+      <p className={css.scope}>{t('member.scope')}</p>
       <section className={css.group} aria-label={t('member.mode')}>
         <div className={css.row}>
           <div><h2>{t('member.mode')}</h2><p>{t('member.mode.description')}</p></div>
@@ -156,6 +210,15 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
         </div>
         {a.mode === 'system' && <div className={css.slots}>{slot('light')}{slot('dark')}</div>}
       </section>
+      {hostAccess !== 'hidden' && theme.appearance !== undefined && <section className={css.group} aria-label={t('accent.title')}>
+        <div className={css.row}>
+          <div><h2>{t('accent.title')}</h2><p>{t('accent.description')}</p></div>
+          <AccentPicker t={t} accent={theme.appearance.accent} disabled={hostLocked}
+            onChange={(accent) => { saveHost(host.setAccent(accent)) }} />
+        </div>
+        <p>{t('member.host.note')}</p>
+        {hostFailed && <p role="alert" className={css.error}>{t('member.host.saveFailed')}</p>}
+      </section>}
       <section className={css.group} aria-label={t('member.gallery')}>
         <div className={css.row}>
           <h2>{t('member.gallery')}<small>{t('member.gallery.count', { n: String(entries.length) })}</small></h2>
@@ -172,7 +235,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
               {gallery.items.map(entry => (
                 <li key={entry.id} className={css.card} data-active={isActive(entry) || undefined}>
                   <button type="button" className={css.pick} aria-pressed={isActive(entry)} aria-label={entry.name} onClick={() => { choose(entry) }}>
-                    <ThemePreview tokens={generateTheme(entry.spec).tokens} />
+                    <ThemePreview tokens={entry.tokens} />
                     <span className={css.name}>{entry.name}{isActive(entry) && <em>{t('member.theme.active')}</em>}</span>
                   </button>
                   <span className={css.cardActions}>
@@ -202,7 +265,16 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
       <section className={css.group} aria-label={t('member.typography')}>
         <h2>{t('member.typography')}</h2>
         <div className={css.row}><span>{t('member.typography.uiFont')}</span>
-          {choice('typography.uiFont', a.typography.uiFont, UI_FONTS, f => t(`member.typography.uiFont.${f}`), (uiFont) => { change({ typography: { uiFont } }) })}</div>
+          {choice('typography.uiFont', a.typography.uiFont, UI_FONTS, f => t(`member.typography.uiFont.${f}`), (uiFont) => {
+            // The chosen interface font applies only with no text font list ahead of it.
+            if (!hostLocked && host.textFontList() !== '') saveHost(host.setFontFamily('text', ''))
+            change({ typography: { uiFont } })
+          })}</div>
+        {hostAccess !== 'hidden' && <div className={css.row}>
+          <div><span>{t('member.typography.textFont')}</span><p>{t('member.typography.textFont.description')}</p></div>
+          {fontList('text', t('member.typography.textFont'), host.textFontList(), t('member.typography.textFont.placeholder'),
+            (next) => { saveHost(host.setFontFamily('text', next)) })}
+        </div>}
         <div className={css.row}><span>{t('member.typography.codeFont')}</span>
           <div className={css.textField}>
             <kit.Input
@@ -214,6 +286,9 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
               aria-label={t('member.typography.codeFont')}
               onBlur={(event) => {
                 if (event.target.value !== a.typography.codeFont) change({ typography: { codeFont: event.target.value } })
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !isComposingKey(event)) event.currentTarget.blur()
               }}
             />
           </div>
@@ -229,6 +304,15 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
             onChange={(baseSize) => { change({ typography: { baseSize } }) }}
           />
         </div>
+        {hostAccess !== 'hidden' && <>
+          {sizeRow('code')}
+          <div className={css.row}>
+            <div><span>{t('fontFamily.terminal.title')}</span><p>{t('fontFamily.terminal.description')}</p></div>
+            {fontList('terminal', t('fontFamily.terminal.title'), theme.fontFamilies.terminal, t('fontFamily.placeholder'),
+              (next) => { saveHost(host.setFontFamily('terminal', next)) })}
+          </div>
+          {sizeRow('terminal')}
+        </>}
         <div className={css.row}><span>{t('member.typography.lineSpacing')}</span>
           {choice('typography.lineSpacing', a.typography.lineSpacing, LINE_SPACINGS, l => t(`member.typography.line.${l}`), (lineSpacing) => { change({ typography: { lineSpacing } }) })}</div>
       </section>
@@ -268,7 +352,12 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
         action={t('member.delete.confirm')} danger onClose={() => { setRemoving(undefined) }}
         onConfirm={() => { void service.deleteTheme(removing.id) }} />}
       {resetting && <Confirm t={t} title={t('member.reset.confirmTitle')} body={t('member.reset.confirmBody')} action={t('member.reset.confirm')}
-        onClose={() => { setResetting(false) }} onConfirm={() => { setDefaultFullWidth(false); document.body.dataset.layoutFullWidth = 'false'; void service.reset() }} />}
+        onClose={() => { setResetting(false) }} onConfirm={() => {
+          setDefaultFullWidth(false)
+          document.body.dataset.layoutFullWidth = 'false'
+          if (!hostLocked) saveHost(host.reset())
+          void service.reset()
+        }} />}
     </div>
   )
 }
@@ -288,7 +377,7 @@ interface ConfirmProps {
 /** Confirmation dialog; the consequence text is the body. */
 function Confirm({ t, title, body, action, danger = false, onClose, onConfirm }: ConfirmProps) {
   return (
-    <ConfirmDialog title={title} confirmLabel={action} cancelLabel={t('member.builder.cancel')} closeLabel={t('member.builder.cancel')}
+    <ConfirmDialog soft title={title} confirmLabel={action} cancelLabel={t('member.builder.cancel')} closeLabel={t('member.builder.cancel')}
       danger={danger} onClose={onClose} onConfirm={() => { onConfirm(); onClose() }}>
       <p className={css.body}>{body}</p>
     </ConfirmDialog>

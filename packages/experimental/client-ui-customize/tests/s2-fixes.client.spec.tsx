@@ -27,7 +27,7 @@ describe('S2 client-ui-customize fixes', () => {
       allowances: [
         { id: EntityId('g-always'), rev: 1, agent: 'a1', capability: 'shell.run', scope: 'always', by: 'u', createdAt: 1, status: 'active', uses: 2 },
         { id: EntityId('g-hour'), rev: 1, agent: 'a1', capability: 'web.fetch', scope: 'hour', by: 'u', createdAt: 1, expiresAt: Date.now() + 600_000, status: 'active', uses: 1 },
-        { id: EntityId('g-session'), rev: 1, agent: 'a1', capability: 'fs.write', scope: 'session', by: 'u', createdAt: 1, status: 'active', uses: 0 },
+        { id: EntityId('g-session'), rev: 1, agent: 'a1', capability: 'fs.write', scope: 'session', createdAt: 1, status: 'active', uses: 0 },
       ],
       agents: [{ id: 'a1', name: 'Atlas', autonomy: null }],
       retiredAgents: [],
@@ -50,6 +50,8 @@ describe('S2 client-ui-customize fixes', () => {
     expect(screen.getByText(/Always allow/)).toBeTruthy()
     expect(screen.getByText(/1 hour/)).toBeTruthy()
     expect(screen.getByText(/This session/)).toBeTruthy()
+    expect(screen.getByText(/This session.*approver unknown/)).toBeTruthy()
+    expect(screen.getAllByText(/by Chika/)).toHaveLength(2)
   })
 
   it('matches workspace-people setAgentEnvironment schema contract for all EnvironmentSection payloads', async () => {

@@ -55,7 +55,7 @@ export type {
   AssistantBlock, AssistantMessageNode, AssistantProviderMetadataView, AssistantRequestConfig,
   AssistantTiming, CommandNode, CompactionSummaryNode, ContextMessageNode, ConversationNode,
   ModelRetryNode, PartialAssistant, PreparingToolCall, RunningToolCall, StartedToolCall, SteeringMessageNode, TodoItem,
-  ToolCallBlock, ToolArgs, ToolResultNode, TurnErrorNode, TurnMaxTokensNode, UnknownSurfaceNode,
+  ToolCallBlock, ToolArgs, ToolResultNode, TurnErrorNode, TurnMaxTokensNode, TurnStoppedNode, UnknownSurfaceNode,
   UserMessageNode,
 } from './contract/records.ts'
 export type {
@@ -85,7 +85,6 @@ export type {
   ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload, DraftFileUploads,
   ComposerBarInjected, ComposerBarOwnerProps, ComposerBarProps, ComposerChainProps,
   ConversationHeaderActionOwnerProps, ConversationHeaderCornerOwnerProps, ConversationHeaderLineageOwnerProps,
-  ConversationHeaderMenuItemOwnerProps, ConversationHeaderMenuOpenState,
   ConversationChatOrigin, ConversationContentInputProps, ConversationContentProps,
   ConversationInjected, ConversationSessionHeaderAgentOwnerProps, ConversationSessionHeaderInjected,
   ConversationSessionHeaderSlotProps,
@@ -94,7 +93,6 @@ export type {
   ConversationStore, ConvViewOwnerProps, ConvViewProps, EmptyWorkspaceOwnerProps,
   HeroAgentPresetOwnerProps, HeroBrandMarkOwnerProps, HeroHeadingOwnerProps, InputControlOwnerProps, InputZone,
   MessageImageLabels, MessageImageLoader, MessageImageSource, MessageImagesContentInput, MessageImagesOwnerProps, UseConversation,
-  UseConversationHeaderMenuOpenState,
   UserTextInput, UserTextInjected, UserTextNodeOwnerProps, UserTextNodeProps,
   UseConversationViews,
 } from './contract/slots.ts'
@@ -106,6 +104,8 @@ export type {
 } from './contract/input.ts'
 export type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftReference, DraftSnapshot, ReferenceInsert, TokenSpan } from './contract/draft-editor.ts'
 export type { ComposerBlock, ComposerBlocks } from './contract/composer-blocks.ts'
+export type { SessionAgentNames, SessionAgentNameSource } from './contract/agent-names.ts'
+export type { SessionChangesViews } from './session-changes.ts'
 export type { EmptyHeroCopy, EmptyHeroPresentation, EmptyHeroSuggestion } from './contract/empty-hero.ts'
 
 declare module '@moonweaveai/cordis' {

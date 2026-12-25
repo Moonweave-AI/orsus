@@ -1,20 +1,15 @@
-/**
- * Single-row 48px Top Toolbar for the Memory Workspace.
- * Strictly keeps: Section title + count, `List | Graph` segmented toggle, Filter popover,
- * Display popover (List only), Inspector toggle (`]`), `+ New`, and `⋯` overflow menu.
- */
+/** Heading of the memory list with its count, the filter and display choices and the switch for the details panel. */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { Menu, MenuSurface, Tooltip, type MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
+import { MenuSurface, Tooltip, isComposingKey, Button, IconButton, Input, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MemoryExplorerKind, MemoryExplorerLayer } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
-import { MemoryIcon } from '../design/icons.tsx'
+import { MemoryIcon, memoryGlyph } from '../design/icons.tsx'
 import {
   hasActiveWorkspaceFilters,
-  type MemoryViewMode,
   type MemoryWorkspaceFilters,
 } from '../state/model.ts'
 import { toLocalDateTimeInput } from '../state/local-time.ts'
@@ -24,24 +19,14 @@ import css from './MemoryWorkspace.module.css'
 export interface MemoryToolbarProps {
   readonly t: KnowledgeTranslate
   readonly title: string
-  readonly itemCount: number
-  readonly view: MemoryViewMode
+  readonly itemCount?: number | undefined
   readonly filters: MemoryWorkspaceFilters
   readonly inspectorOpen: boolean
   readonly kindCounts: Readonly<Record<MemoryExplorerKind, number>>
   readonly layerCounts: Readonly<Record<MemoryExplorerLayer, number>>
-  readonly onSetView: (view: MemoryViewMode) => void
   readonly onUpdateFilters: (patch: Partial<MemoryWorkspaceFilters>) => void
   readonly onResetFilters: () => void
   readonly onToggleInspector: () => void
-  readonly onOpenCreate: () => void
-  readonly onOpenPalette: () => void
-  readonly onOpenSettings: () => void
-  readonly onSyncWorkspace: () => void
-  readonly onFlushSession?: (() => void) | undefined
-  readonly flushingSession?: boolean | undefined
-  readonly onConsolidate: () => void
-  readonly onExport: (format: 'json' | 'markdown') => void
 }
 
 const ALL_KINDS: readonly { readonly kind: MemoryExplorerKind; readonly key: KnowledgeKey }[] = [
@@ -59,8 +44,25 @@ const ALL_LAYERS: readonly { readonly layer: MemoryExplorerLayer; readonly key: 
   { layer: 'session', key: 'memory.layer.session' },
 ]
 
+function FilterCheckRow({ checked, label, count, onToggle }: {
+  readonly checked: boolean
+  readonly label: string
+  readonly count: number
+  readonly onToggle: () => void
+}): ReactElement {
+  return (
+    <button type="button" className={css.filterCheckRow} onClick={onToggle}>
+      <span className={css.checkBox} data-checked={checked || undefined}>
+        {checked && <MemoryIcon name="check" size={12} />}
+      </span>
+      <span className={css.filterRowName}>{label}</span>
+      <span className={css.filterRowCount}>{count}</span>
+    </button>
+  )
+}
+
 /**
- * Render the single-row 48px toolbar with `List | Graph` switch and progressive-disclosure popovers.
+ * Render the heading row of the memory list; filter and display open as small panels.
  * @param props - view state, filter counts, and action callbacks.
  * @returns toolbar header element.
  */
@@ -68,23 +70,13 @@ export function MemoryToolbar({
   t,
   title,
   itemCount,
-  view,
   filters,
   inspectorOpen,
   kindCounts,
   layerCounts,
-  onSetView,
   onUpdateFilters,
   onResetFilters,
   onToggleInspector,
-  onOpenCreate,
-  onOpenPalette,
-  onOpenSettings,
-  onSyncWorkspace,
-  onFlushSession,
-  flushingSession = false,
-  onConsolidate,
-  onExport,
 }: MemoryToolbarProps): ReactElement {
   const filtering = hasActiveWorkspaceFilters(filters)
   const isSpecialSection = filters.section === 'review'
@@ -94,7 +86,6 @@ export function MemoryToolbar({
 
   const [filterOpen, setFilterOpen] = useState(false)
   const [displayOpen, setDisplayOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
 
   const filterBtnRef = useRef<HTMLButtonElement>(null)
   const displayBtnRef = useRef<HTMLButtonElement>(null)
@@ -124,6 +115,8 @@ export function MemoryToolbar({
     if (!filterOpen && !displayOpen) return
     const onDown = (e: PointerEvent): void => {
       const target = e.target instanceof Node ? e.target : null
+      // A select's option list is portalled outside the popover that owns it.
+      if (e.target instanceof Element && e.target.closest('[role="listbox"]') !== null) return
       if (filterOpen && !filterPopRef.current?.contains(target) && !filterBtnRef.current?.contains(target)) {
         setFilterOpen(false)
       }
@@ -132,7 +125,7 @@ export function MemoryToolbar({
       }
     }
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !isComposingKey(e) && !e.defaultPrevented) {
         setFilterOpen(false)
         setDisplayOpen(false)
       }
@@ -159,175 +152,57 @@ export function MemoryToolbar({
     onUpdateFilters({ layers: next })
   }
 
-  const overflowItems: readonly MenuEntry[] = [
-    { id: 'search', label: t('memory.toolbar.searchPalette'), icon: <MemoryIcon name="search" size={14} /> },
-    ...(onFlushSession === undefined
-      ? []
-      : [{ id: 'flush', label: flushingSession ? t('memory.toolbar.flushingSession') : t('memory.toolbar.flushSession'), icon: <MemoryIcon name="layers" size={14} /> }]),
-    { id: 'sync', label: t('memory.toolbar.syncNow'), icon: <MemoryIcon name="refresh-cw" size={14} /> },
-    { id: 'consolidate', label: t('memory.toolbar.consolidate'), icon: <MemoryIcon name="sparkles" size={14} /> },
-    { type: 'separator', id: 'sep-export' },
-    { id: 'export-json', label: t('memory.toolbar.exportJson'), icon: <MemoryIcon name="download" size={14} /> },
-    { id: 'export-md', label: t('memory.toolbar.exportMarkdown'), icon: <MemoryIcon name="doc" size={14} /> },
-    { type: 'separator', id: 'sep-settings' },
-    { id: 'settings', label: t('memory.toolbar.settings'), icon: <MemoryIcon name="settings" size={14} /> },
-  ]
-
-  const onSelectOverflow = (id: string): void => {
-    if (id === 'search') onOpenPalette()
-    else if (id === 'flush') onFlushSession?.()
-    else if (id === 'sync') onSyncWorkspace()
-    else if (id === 'consolidate') onConsolidate()
-    else if (id === 'export-json') onExport('json')
-    else if (id === 'export-md') onExport('markdown')
-    else if (id === 'settings') onOpenSettings()
-  }
-
   return (
     <header className={css.toolbar}>
       <div className={css.toolbarLeft}>
         <h1 className={css.toolbarTitle}>{title}</h1>
-        <span className={css.toolbarCount}>{itemCount.toLocaleString()}</span>
+        {itemCount !== undefined && <span className={css.toolbarCount}>{itemCount.toLocaleString()}</span>}
       </div>
 
       <div className={css.toolbarRight}>
         {!isSpecialSection && (
-          <div className={css.viewSwitch} role="tablist" aria-label={t('memory.aria.views')}>
-            <Tooltip label={t('memory.view.list')} side="bottom" portal>
-              <button
-                type="button"
-                role="tab"
-                data-memory-view-tab="list"
-                aria-selected={view === 'list'}
-                aria-label={t('memory.view.list')}
-                className={css.viewSwitchBtn}
-                data-active={view === 'list' || undefined}
-                onClick={() => { onSetView('list') }}
-              >
-                <MemoryIcon name="list" size={14} />
-                <span className={css.viewSwitchLabel}>{t('memory.view.list')}</span>
-              </button>
-            </Tooltip>
-            <Tooltip label={t('memory.view.graphShort')} side="bottom" portal>
-              <button
-                type="button"
-                role="tab"
-                data-memory-view-tab="graph"
-                aria-selected={view === 'graph'}
-                aria-label={t('memory.view.graphShort')}
-                className={css.viewSwitchBtn}
-                data-active={view === 'graph' || undefined}
-                onClick={() => { onSetView('graph') }}
-              >
-                <MemoryIcon name="network" size={14} />
-                <span className={css.viewSwitchLabel}>{t('memory.view.graphShort')}</span>
-              </button>
-            </Tooltip>
-          </div>
-        )}
-
-        {!isSpecialSection && (
           <Tooltip label={t('memory.toolbar.filter')} side="bottom" portal>
-            <button
+            <Button
               ref={filterBtnRef}
-              type="button"
-              className={css.toolBtn}
+              size="sm"
+              variant="ghost"
               data-active={filterOpen || filtering || undefined}
               aria-label={t('memory.toolbar.filter')}
               aria-haspopup="dialog"
               aria-expanded={filterOpen}
+              icon={<MemoryIcon name="filter" size={14} />}
               onClick={() => { setFilterOpen(o => !o); setDisplayOpen(false) }}
             >
-              <MemoryIcon name="filter" size={14} />
               <span className={css.toolBtnLabel}>{t('memory.toolbar.filter')}</span>
               {filtering && <span className={css.activeDot} aria-hidden="true" />}
-            </button>
+            </Button>
           </Tooltip>
         )}
 
-        {!isSpecialSection && view === 'list' && filters.section !== 'entities' && (
+        {!isSpecialSection && filters.section !== 'entities' && (
           <Tooltip label={t('memory.toolbar.display')} side="bottom" portal>
-            <button
+            <Button
               ref={displayBtnRef}
-              type="button"
-              className={css.toolBtn}
+              size="sm"
+              variant="ghost"
               data-active={displayOpen || undefined}
               aria-label={t('memory.toolbar.display')}
               aria-haspopup="dialog"
               aria-expanded={displayOpen}
+              icon={<MemoryIcon name="arrow-up-down" size={14} />}
               onClick={() => { setDisplayOpen(o => !o); setFilterOpen(false) }}
             >
-              <MemoryIcon name="arrow-up-down" size={14} />
               <span className={css.toolBtnLabel}>{t('memory.toolbar.display')}</span>
-            </button>
+            </Button>
           </Tooltip>
         )}
 
-        <Tooltip label={t('memory.toolbar.inspector')} shortcutKeys={[']']} side="bottom" portal>
-          <button
-            type="button"
-            className={`${css.toolBtn} ${css.toolBtnIcon}`}
-            data-active={inspectorOpen || undefined}
-            aria-label={t('memory.toolbar.inspector')}
-            aria-pressed={inspectorOpen}
-            onClick={onToggleInspector}
-          >
-            <MemoryIcon name="panel-right" size={15} />
-          </button>
-        </Tooltip>
-
-        {onFlushSession !== undefined && (
-          <Tooltip label={t('memory.toolbar.flushSession')} side="bottom" portal>
-            <button
-              type="button"
-              className={css.toolBtn}
-              data-memory-flush-session=""
-              aria-label={t('memory.toolbar.flushSession')}
-              disabled={flushingSession}
-              onClick={onFlushSession}
-            >
-              <MemoryIcon name="layers" size={14} />
-              <span className={css.toolBtnLabel}>
-                {flushingSession ? t('memory.toolbar.flushingSession') : t('memory.toolbar.flushSession')}
-              </span>
-            </button>
-          </Tooltip>
-        )}
-
-        <Tooltip label={t('memory.toolbar.new')} side="bottom" portal>
-          <button
-            type="button"
-            className={`${css.toolBtn} ${css.toolBtnPrimary}`}
-            aria-label={t('memory.toolbar.new')}
-            onClick={onOpenCreate}
-          >
-            <MemoryIcon name="plus" size={14} />
-            <span className={css.toolBtnLabel}>{t('memory.toolbar.new')}</span>
-          </button>
-        </Tooltip>
-
-        <Menu
-          open={moreOpen}
-          onClose={() => { setMoreOpen(false) }}
-          portal
-          items={overflowItems}
-          onSelect={(id) => {
-            setMoreOpen(false)
-            onSelectOverflow(id)
-          }}
-          align="end"
-          anchor={
-            <button
-              type="button"
-              className={`${css.toolBtn} ${css.toolBtnIcon}`}
-              aria-label={t('memory.toolbar.more')}
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              onClick={() => { setMoreOpen(o => !o); setFilterOpen(false); setDisplayOpen(false) }}
-            >
-              <MemoryIcon name="more-horizontal" size={15} />
-            </button>
-          }
+        <IconButton
+          icon={memoryGlyph('panel-right')}
+          label={t('memory.toolbar.inspector')}
+          kbd="]"
+          pressed={inspectorOpen}
+          onClick={onToggleInspector}
         />
       </div>
 
@@ -342,9 +217,9 @@ export function MemoryToolbar({
           <div className={css.popoverHead}>
             <h2 className={css.popoverTitle}>{t('memory.filter.title')}</h2>
             {filtering && (
-              <button type="button" className={css.popoverLinkBtn} onClick={onResetFilters}>
+              <Button size="xs" variant="ghost" onClick={onResetFilters}>
                 {t('memory.filter.clear')}
-              </button>
+              </Button>
             )}
           </div>
 
@@ -353,18 +228,8 @@ export function MemoryToolbar({
             {ALL_KINDS.map(({ kind, key }) => {
               const checked = filters.kinds.includes(kind)
               return (
-                <button
-                  key={kind}
-                  type="button"
-                  className={css.filterCheckRow}
-                  onClick={() => { toggleKind(kind) }}
-                >
-                  <span className={css.checkBox} data-checked={checked || undefined}>
-                    {checked && <MemoryIcon name="check" size={11} strokeWidth={2.4} />}
-                  </span>
-                  <span className={css.filterRowName}>{t(key)}</span>
-                  <span className={css.filterRowCount}>{kindCounts[kind]}</span>
-                </button>
+                <FilterCheckRow key={kind} checked={checked} label={t(key)} count={kindCounts[kind]}
+                  onToggle={() => { toggleKind(kind) }} />
               )
             })}
           </div>
@@ -374,59 +239,43 @@ export function MemoryToolbar({
             {ALL_LAYERS.map(({ layer, key }) => {
               const checked = filters.layers.includes(layer)
               return (
-                <button
-                  key={layer}
-                  type="button"
-                  className={css.filterCheckRow}
-                  onClick={() => { toggleLayer(layer) }}
-                >
-                  <span className={css.checkBox} data-checked={checked || undefined}>
-                    {checked && <MemoryIcon name="check" size={11} strokeWidth={2.4} />}
-                  </span>
-                  <span className={css.filterRowName}>{t(key)}</span>
-                  <span className={css.filterRowCount}>{layerCounts[layer]}</span>
-                </button>
+                <FilterCheckRow key={layer} checked={checked} label={t(key)} count={layerCounts[layer]}
+                  onToggle={() => { toggleLayer(layer) }} />
               )
             })}
           </div>
 
           <div className={css.filterSection}>
-            <label className={css.filterLabel} htmlFor="mem-filter-trust">{t('memory.filter.trust')}</label>
-            <select
-              id="mem-filter-trust"
-              className={css.nativeSelect}
+            <span className={css.filterLabel}>{t('memory.filter.trust')}</span>
+            <kit.SelectMenu
+              size="sm"
+              triggerWidth="full"
+              ariaLabel={t('memory.filter.trust')}
               value={filters.trust}
-              onChange={(e) => {
-                const value = e.target.value
-                if (value === 'all' || value === 'verified' || value === 'internal' || value === 'untrusted') {
-                  onUpdateFilters({ trust: value })
-                }
-              }}
-            >
-              <option value="all">{t('memory.layer.all')}</option>
-              <option value="verified">{t('memory.trust.verified')}</option>
-              <option value="internal">{t('memory.trust.internal')}</option>
-              <option value="untrusted">{t('memory.trust.untrusted')}</option>
-            </select>
+              options={[
+                { id: 'all', label: t('memory.layer.all') },
+                { id: 'verified', label: t('memory.trust.verified') },
+                { id: 'internal', label: t('memory.trust.internal') },
+                { id: 'untrusted', label: t('memory.trust.untrusted') },
+              ]}
+              onChange={(value) => { onUpdateFilters({ trust: value }) }}
+            />
           </div>
 
           <div className={css.filterSection}>
-            <label className={css.filterLabel} htmlFor="mem-filter-status">{t('memory.filter.status')}</label>
-            <select
-              id="mem-filter-status"
-              className={css.nativeSelect}
+            <span className={css.filterLabel}>{t('memory.filter.status')}</span>
+            <kit.SelectMenu
+              size="sm"
+              triggerWidth="full"
+              ariaLabel={t('memory.filter.status')}
               value={filters.status}
-              onChange={(e) => {
-                const value = e.target.value
-                if (value === 'all' || value === 'active' || value === 'paused') {
-                  onUpdateFilters({ status: value })
-                }
-              }}
-            >
-              <option value="all">{t('memory.layer.all')}</option>
-              <option value="active">{t('memory.filter.status.active')}</option>
-              <option value="paused">{t('memory.filter.status.paused')}</option>
-            </select>
+              options={[
+                { id: 'all', label: t('memory.layer.all') },
+                { id: 'active', label: t('memory.filter.status.active') },
+                { id: 'paused', label: t('memory.filter.status.paused') },
+              ]}
+              onChange={(value) => { onUpdateFilters({ status: value }) }}
+            />
           </div>
 
           <button
@@ -435,17 +284,17 @@ export function MemoryToolbar({
             onClick={() => { onUpdateFilters({ includeArchived: !filters.includeArchived }) }}
           >
             <span className={css.checkBox} data-checked={filters.includeArchived || undefined}>
-              {filters.includeArchived && <MemoryIcon name="check" size={11} strokeWidth={2.4} />}
+              {filters.includeArchived && <MemoryIcon name="check" size={12} />}
             </span>
             <span className={css.filterRowName}>{t('memory.filter.status.archived')}</span>
           </button>
 
           <div className={css.filterSection}>
             <label className={css.filterLabel} htmlFor="mem-filter-asof">{t('memory.filter.asOf')}</label>
-            <input
+            <Input
               id="mem-filter-asof"
               type="datetime-local"
-              className={css.inspEditInput}
+              className={css.fieldFull as string}
               aria-label={t('memory.filter.asOf')}
               value={toLocalDateTimeInput(filters.asOf)}
               onChange={(e) => {
@@ -476,41 +325,35 @@ export function MemoryToolbar({
           style={{ top: displayPos.top, left: displayPos.left, width: 236 }}
         >
           <div className={css.filterSection}>
-            <label className={css.filterLabel} htmlFor="mem-sort-select">{t('memory.display.sort')}</label>
-            <select
-              id="mem-sort-select"
-              className={css.nativeSelect}
+            <span className={css.filterLabel}>{t('memory.display.sort')}</span>
+            <kit.SelectMenu
+              size="sm"
+              triggerWidth="full"
+              ariaLabel={t('memory.display.sort')}
               value={filters.sortBy}
-              onChange={(e) => {
-                const value = e.target.value
-                if (value === 'updated' || value === 'title' || value === 'connections') {
-                  onUpdateFilters({ sortBy: value })
-                }
-              }}
-            >
-              <option value="updated">{t('memory.display.sort.updated')}</option>
-              <option value="title">{t('memory.display.sort.title')}</option>
-              <option value="connections">{t('memory.display.sort.connections')}</option>
-            </select>
+              options={[
+                { id: 'updated', label: t('memory.display.sort.updated') },
+                { id: 'title', label: t('memory.display.sort.title') },
+                { id: 'connections', label: t('memory.display.sort.connections') },
+              ]}
+              onChange={(value) => { onUpdateFilters({ sortBy: value }) }}
+            />
           </div>
           <div className={css.filterSection}>
-            <label className={css.filterLabel} htmlFor="mem-group-select">{t('memory.display.group')}</label>
-            <select
-              id="mem-group-select"
-              className={css.nativeSelect}
+            <span className={css.filterLabel}>{t('memory.display.group')}</span>
+            <kit.SelectMenu
+              size="sm"
+              triggerWidth="full"
+              ariaLabel={t('memory.display.group')}
               value={filters.groupBy}
-              onChange={(e) => {
-                const value = e.target.value
-                if (value === 'date' || value === 'type' || value === 'scope' || value === 'none') {
-                  onUpdateFilters({ groupBy: value })
-                }
-              }}
-            >
-              <option value="date">{t('memory.display.group.date')}</option>
-              <option value="type">{t('memory.display.group.type')}</option>
-              <option value="scope">{t('memory.display.group.scope')}</option>
-              <option value="none">{t('memory.display.group.none')}</option>
-            </select>
+              options={[
+                { id: 'date', label: t('memory.display.group.date') },
+                { id: 'type', label: t('memory.display.group.type') },
+                { id: 'scope', label: t('memory.display.group.scope') },
+                { id: 'none', label: t('memory.display.group.none') },
+              ]}
+              onChange={(value) => { onUpdateFilters({ groupBy: value }) }}
+            />
           </div>
         </MenuSurface>,
         document.body,

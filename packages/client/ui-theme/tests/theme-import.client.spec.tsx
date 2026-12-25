@@ -58,6 +58,14 @@ describe('ImportTheme', () => {
     expect(onSave).toHaveBeenCalledWith('Shared 2', spec)
   })
 
+  it('keeps a numbered name within the length the Host accepts', async () => {
+    const long = 'n'.repeat(60)
+    const { onSave } = mount(vi.fn(async () => undefined), [long])
+    paste(JSON.stringify({ name: long, spec }))
+    fireEvent.click(save())
+    await waitFor(() => { expect(onSave).toHaveBeenCalledWith(`${'n'.repeat(58)} 2`, spec) })
+  })
+
   it('prefers the typed name and falls back to the default name', async () => {
     const { onSave } = mount()
     paste(JSON.stringify(spec))

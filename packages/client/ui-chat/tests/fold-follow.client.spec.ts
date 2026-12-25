@@ -185,6 +185,19 @@ it('lands a tail batch on the committed content when it reaches past the estimat
   expect(h.reading.followingTail).toBe(true)
 })
 
+it('does not take the scroll event of an earlier layout clamp for reader movement during a tail batch', async () => {
+  const h = fixture(VISIBLE_ROW)
+  h.reading.followTail()
+  h.grow(2_231)
+  expect(h.list.scrollTop).toBe(1_831)
+  h.viewport.motion.collapse(h.row, () => { h.row.hidden = true; h.grow(431) })
+  await Promise.resolve()
+  h.list.dispatchEvent(new Event('scroll'))
+  expect(h.reading.pending).toBe(false)
+  runFrames()
+  expect(h.reading.followingTail).toBe(true)
+})
+
 it('keeps a reader below folding rows on the same content without room or follow', async () => {
   const h = fixture({ earlier: 100, later: 500, top: 2_000, following: false })
   await h.close()

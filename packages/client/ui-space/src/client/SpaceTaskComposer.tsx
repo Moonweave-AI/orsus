@@ -1,7 +1,7 @@
 /** Explicit instructions, input pages, and conversation choice for one task attempt. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
-import { Button, Input, Modal, StateDot, IconAgentPresetOutlineRegular, IconPaperclipOutlineRegular,
+import { SkeletonRows, Button, Input, Modal, StateDot, IconAgentPresetOutlineRegular, IconPaperclipOutlineRegular,
   IconDeliverDocRegular, IconNewChatOutlineRegular, IconPlusOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -115,19 +115,19 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
         {management === undefined ? null : <Button size="sm" variant="ghost" onClick={() => { setShowManagement(true) }}>{t('execution.manageRun')}</Button>}
       </div>}
       {screen.executionIssue === undefined ? null : <p className={css.error} role="alert">{t(screen.executionIssue === 'sourceChanged' ? 'execution.sourceChanged' : screen.executionIssue)}</p>}
-      <div className={css.target}><IconDeliverDocRegular size={17} />
+      <div className={css.target}><IconDeliverDocRegular size={16} />
         <span>{spacePagePath(screen.snapshot?.pages ?? [], page.id)}</span></div>
       {screen.executionSelection === null || screen.snapshot === null ? null : <div className={css.field}>
-        <span><IconDeliverDocRegular size={15} />{t('task.location')}</span>
+        <span><IconDeliverDocRegular size={16} />{t('task.location')}</span>
         <SpaceTaskLocation snapshot={screen.snapshot} value={selectedParent} onChange={setParentId}
           locked={busy || screen.executionCreatedPageId !== null} t={t} />
       </div>}
-      {listed !== undefined ? null : <div className={css.field}><span><IconDeliverDocRegular size={15} />{t('execution.root')}</span>
+      {listed !== undefined ? null : <div className={css.field}><span><IconDeliverDocRegular size={16} />{t('execution.root')}</span>
         <SpaceValuePicker t={t} label={t('execution.root')} value={executionRootPageId ?? ''} locked={busy}
           options={[{ id: '', label: t('execution.rootTask'), icon: null }, ...(screen.snapshot?.pages ?? [])
             .filter(item => screen.snapshot?.creatableParentPageIds.includes(item.id))
             .map(item => ({ id: item.id, label: spacePagePath(screen.snapshot?.pages ?? [], item.id),
-              icon: <IconDeliverDocRegular size={15} /> }))]}
+              icon: <IconDeliverDocRegular size={16} /> }))]}
           onSelect={(value) => { setExecutionRootPageId(value || null) }} />
         <small>{t('execution.rootHint')}</small>
       </div>}
@@ -136,7 +136,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
         <textarea autoFocus rows={5} aria-label={t('execution.instruction')} placeholder={t('execution.placeholder')}
           value={instruction} onChange={(event) => { setInstruction(event.target.value) }} />
       </label>
-      <div className={css.field}><span><IconAgentPresetOutlineRegular size={15} />{t('task.assignee')}</span>
+      <div className={css.field}><span><IconAgentPresetOutlineRegular size={16} />{t('task.assignee')}</span>
         <SpaceValuePicker t={t} label={t('task.assignee')} value={agentId ?? ''} locked={busy}
           options={[...agents, ...(listed === undefined ? [] : [listed])]
             .map(agent => ({ id: agent.id, label: agent.name, icon: <IconAgentPresetOutlineRegular /> }))}
@@ -147,7 +147,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
         {listed === undefined ? null : <small role="status">{t(runRefusal ?? 'run.directoryAgent.scope')}</small>}
       </div>
       {listed !== undefined ? null : <>
-        <div className={css.field}><span><IconNewChatOutlineRegular size={15} />{t('execution.session')}</span>
+        <div className={css.field}><span><IconNewChatOutlineRegular size={16} />{t('execution.session')}</span>
           <SpaceValuePicker t={t} label={t('execution.session')} value={sessionChoice === null ? '' : sessionChoice.kind === 'new' ? 'new' : `session:${sessionChoice.id}`} locked={busy}
             options={[{ id: '', label: t('execution.chooseSession'), icon: <IconNewChatOutlineRegular /> },
               { id: 'new', label: t('execution.newSession'), icon: <IconPlusOutlineRegular /> },
@@ -162,7 +162,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
               }
             }} />
         </div>
-        {sessionLoading ? <p className={css.sessionHint} role="status">{t('execution.loadingSessions')}</p>
+        {sessionLoading ? <SkeletonRows rows={2} label={t('execution.loadingSessions')} />
           : sessionError === null && idleSessions.length === 0
             ? <p className={css.sessionHint}>{t('execution.noSessions')}</p> : null}
         {idleSessions.length === matchingSessions.length ? null : <p className={css.sessionHint}>{t('execution.sessionDirectoryMismatch')}</p>}
@@ -182,9 +182,9 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
       </>}
       <section className={css.inputs}>
         {inputError === null ? null : <p className={css.error} role="alert">{inputError}</p>}
-        <div className={css.inputHeading}><span><IconPaperclipOutlineRegular size={15} />{t('execution.inputs')}</span>
+        <div className={css.inputHeading}><span><IconPaperclipOutlineRegular size={16} />{t('execution.inputs')}</span>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => { upload.current?.click() }}>
-            <IconPlusOutlineRegular size={15} />{t('page.upload')}</Button></div>
+            <IconPlusOutlineRegular size={16} />{t('page.upload')}</Button></div>
         <p>{t('execution.inputsHint')}</p>
         <form className={css.webInput} onSubmit={(event) => {
           event.preventDefault()
@@ -199,7 +199,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
           <Input className={css.inlineInput ?? ''} type="url" value={url} aria-label={t('execution.webInput')} placeholder={t('execution.webInput')}
             onChange={(event) => { setUrl(event.target.value) }} />
           <Button type="submit" size="sm" variant="ghost" disabled={busy || url.trim() === ''}>
-            <IconPlusOutlineRegular size={15} />{t('execution.addInput')}</Button>
+            <IconPlusOutlineRegular size={16} />{t('execution.addInput')}</Button>
         </form>
         <Input className={css.inlineInput ?? ''} value={query} aria-label={t('execution.findInputs')} placeholder={t('execution.findInputs')}
           onChange={(event) => { setQuery(event.target.value) }} />
@@ -208,7 +208,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
             <input type="checkbox" checked={inputs.includes(item.id)} disabled={busy} onChange={(event) => {
               setInputs(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))
             }} />
-            <IconDeliverDocRegular size={15} /><span>{item.title}</span>
+            <IconDeliverDocRegular size={16} /><span>{item.title}</span>
           </label>)}
         </div>
         <input ref={upload} hidden type="file" multiple aria-label={t('execution.upload')}

@@ -15,13 +15,17 @@
  * @module
  */
 
-import { Client, type OAuthClientProvider, type Transport } from '@modelcontextprotocol/client'
+import {
+  Client, SdkError, SdkErrorCode, SdkHttpError, StreamableHTTPClientTransport,
+  type OAuthClientProvider, type Transport, type VersionNegotiationOptions,
+} from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
 import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
 import type { McpServerState } from '@moonweaveai/orsus-mcp-resources'
 import type { ServerContext } from './server-context.ts'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import { createTransport } from './transport.ts'
+import { SubprocessTransport } from './subprocess-transport.ts'
 import { openEnvironmentTransport, resolvePlacement } from './placement.ts'
 import { scopeOf } from '@moonweaveai/orsus-scope'
 import { renderTaskToolResult, syncTools } from './tools.ts'
@@ -52,7 +56,7 @@ export const RECONNECT_DEFAULTS: Required<ReconnectConfig> = Object.freeze({
   maxAttempts: 10,
 })
 
-/** The only MCP specification revision this client speaks; a connection never falls back to a session handshake. */
+/** The MCP specification revision every connection tries first; older revisions use the `initialize` handshake. */
 export const PINNED_PROTOCOL_VERSION = '2026-07-28'
 
 /** Default Multi Round-Trip Request round limit per call. */
@@ -60,8 +64,10 @@ export const DEFAULT_MAX_INPUT_ROUNDS = 10
 
 /** Protocol settings resolved once at plugin load. */
 export interface ResolvedProtocolPolicy {
-  /** Revision every request is pinned to. */
+  /** Preferred revision, offered to the server before any older one. */
   readonly protocolVersion: string
+  /** The configuration names the revision, so a server without it is refused instead of initialized. */
+  readonly strict: boolean
   /** Maximum Multi Round-Trip Request rounds per call. */
   readonly maxInputRounds: number
 }
@@ -76,11 +82,45 @@ export interface ResolvedProtocolPolicy {
 export function resolveProtocolPolicy(config: Config, path: string): ResolvedProtocolPolicy {
   const protocolVersion = config.protocolVersion ?? PINNED_PROTOCOL_VERSION
   if (protocolVersion !== PINNED_PROTOCOL_VERSION) {
-    throw new Error(`${path}: protocolVersion must be ${PINNED_PROTOCOL_VERSION}; session-handshake revisions are not supported`)
+    throw new Error(`${path}: protocolVersion must be ${PINNED_PROTOCOL_VERSION}; omit it to also connect to servers with an older revision`)
   }
   const maxInputRounds = config.maxInputRounds ?? DEFAULT_MAX_INPUT_ROUNDS
   if (!Number.isInteger(maxInputRounds) || maxInputRounds < 1) throw new Error(`${path}: maxInputRounds must be a positive integer`)
-  return Object.freeze({ protocolVersion, maxInputRounds })
+  return Object.freeze({ protocolVersion, strict: config.protocolVersion !== undefined, maxInputRounds })
+}
+
+/**
+ * The SDK negotiation for a policy: probe with `server/discover` first, then fall back to the `initialize`
+ * handshake unless the configuration requires the preferred revision. An unreachable server, a 5xx answer and
+ * a refused sign-in fail in both modes.
+ * @param policy - resolved protocol settings.
+ * @returns the `versionNegotiation` client option.
+ */
+export function versionNegotiationOf(policy: ResolvedProtocolPolicy): VersionNegotiationOptions {
+  return { mode: policy.strict ? { pin: policy.protocolVersion } : 'auto' }
+}
+
+/**
+ * Whether a server program ended while it was asked for its revision, so it has to be started again with the
+ * `initialize` handshake. The SDK does this itself only for its own stdio transport.
+ * @param error - failure of the connection attempt.
+ * @param transport - transport of that attempt.
+ * @returns true for a negotiation failure whose server process is gone.
+ */
+function endedAtProbe(error: unknown, transport: Transport | undefined): boolean {
+  return error instanceof SdkError && error.code === SdkErrorCode.EraNegotiationFailed
+    && transport instanceof SubprocessTransport && transport.processEnded
+}
+
+/**
+ * Whether a Streamable HTTP error means the server-side session or its notification stream is gone for good.
+ * @param error - error the transport reported.
+ * @returns true for a 404 answer to a request that carried the session id, and for an exhausted stream resumption.
+ */
+function endsSession(error: Error): boolean {
+  if (error instanceof SdkHttpError) return error.data.status === 404
+  // The SDK reports exhausted resumption only as this message; later notifications would be lost silently.
+  return error.message.startsWith('Maximum reconnection attempts')
 }
 
 /** Default UTF-8 byte limit for attributed server instructions. */
@@ -197,6 +237,8 @@ export function startConnection(
   const lifetime = new AbortController()
   const maxInstructionBytes = config.maxInstructionBytes ?? DEFAULT_MAX_INSTRUCTION_BYTES
   let serverInstructions = ''
+  /** Revision the live generation negotiated. */
+  let revision: string | undefined
   /** Current generation: the connecting or connected client; undefined during backoff waits and after final failure. */
   let client: Client | undefined
   /** Transport-aware close operation paired with {@link client}. */
@@ -315,13 +357,14 @@ export function startConnection(
    * onclose-driven disconnect path. Never rejects.
    *
    * @param startup - Whether this is the plugin's activation attempt.
+   * @param initializeOnly - Skip the revision probe; set only for the second start of a server that ended at it.
    */
-  async function connectGeneration(startup: boolean): Promise<void> {
+  async function connectGeneration(startup: boolean, initializeOnly = false): Promise<void> {
     const generation = new Client(
       { name: 'orsus-mcp-client', version: '0.0.1' },
       {
         capabilities: { elicitation: {}, extensions: { [TASKS_EXTENSION]: {} } },
-        versionNegotiation: { mode: { pin: protocol.protocolVersion } },
+        versionNegotiation: initializeOnly ? { mode: 'legacy' } : versionNegotiationOf(protocol),
         inputRequired: { autoFulfill: true, maxRounds: protocol.maxInputRounds },
         cachePartition: config.serverName,
         listChanged: {
@@ -353,6 +396,13 @@ export function startConnection(
     /** Unattached probes close through their transport; attached clients must also report transport closure. */
     async function closeGeneration(): Promise<boolean> {
       await taskController?.dispose()
+      // An older Streamable HTTP server keeps a session until the client ends it.
+      if (transport !== undefined && httpSessionOf(transport) !== undefined) {
+        const ended = transport as StreamableHTTPClientTransport
+        await waitForClose(ended.terminateSession().catch((_error: unknown) => {
+          // The server is gone or already forgot the session; closing the transport below is all that is left.
+        }))
+      }
       const attached = generation.transport !== undefined
       try {
         await (attached ? generation.close() : transport?.close())
@@ -360,6 +410,22 @@ export function startConnection(
         if (!attached) return hasClosed()
       }
       return !attached || hasClosed() || await waitForClose(closed.promise)
+    }
+    /** The session id of a live Streamable HTTP session; only the `initialize` handshake creates one. */
+    function httpSessionOf(open: Transport): string | undefined {
+      return config.transport === 'streamable-http' && generation.getProtocolEra() === 'legacy' ? open.sessionId : undefined
+    }
+    /** An older server that restarts forgets the session, and only a new handshake gets another one. */
+    function watchSession(open: Transport): void {
+      if (httpSessionOf(open) === undefined) return
+      let ending = false
+      generation.onerror = (error) => {
+        if (ending || !isCurrent(generation) || !endsSession(error)) return
+        ending = true
+        lastError = String(error)
+        // Closing raises `onclose`, which starts the supervised reconnect.
+        void closeGeneration()
+      }
     }
     async function refreshTools(): Promise<void> {
       if (!isCurrent(generation)) return
@@ -414,7 +480,14 @@ export function startConnection(
       }
       const syncBase = startup ? startupOpts : opts
       await enqueueSync(generation, { ...syncBase, taskController })
+      watchSession(transport)
     } catch (error) {
+      if (!initializeOnly && !protocol.strict && isCurrent(generation) && endedAtProbe(error, transport)) {
+        const released = await closeGeneration()
+        attemptSettled = true
+        // The second start belongs to the same attempt; its failure is the one reported and retried.
+        if (released && isCurrent(generation)) return connectGeneration(startup, true)
+      }
       if (firstAttemptError === undefined) firstAttemptError = error
       lastError = String(error)
       // Disposal clears current ownership before it closes the generation, so
@@ -432,6 +505,7 @@ export function startConnection(
     }
     if (!isCurrent(generation)) return
     serverInstructions = instructions
+    revision = generation.getNegotiatedProtocolVersion()
     connectedAt = Date.now()
     lastError = undefined
     givenUp = false
@@ -471,6 +545,7 @@ export function startConnection(
           maxAttempts: policy.maxAttempts,
           ...lastError === undefined ? {} : { lastError },
           ...connectedAt === undefined ? {} : { connectedAt },
+          ...!connected || revision === undefined ? {} : { protocolVersion: revision },
         }
       },
       async reconnect(): Promise<void> {

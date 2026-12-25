@@ -18,7 +18,7 @@ import { HistoryPlugin, createEmptyHistoryState } from '@lexical/react/LexicalHi
 import type { HistoryState } from '@lexical/react/LexicalHistoryPlugin'
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { Button, IconPlayOutlineRegular, IconEnhanceOutlineRegular, FileTypeIcon, languageForPath } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconPlayOutlineRegular, IconEnhanceOutlineRegular, FileTypeIcon, languageForPath, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceDocumentDraft } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceSourceEditor.module.css'
@@ -72,9 +72,9 @@ function SourcePage(props: SpaceSourceEditorProps) {
             anchor: { unit: 'char', ...selection.characters } })} />}
         {selection === null || props.onRewrite === undefined ? null : <Button size="sm" variant="ghost"
           onClick={() => { props.onRewrite?.({ text: selection.text, start: selection.start, end: selection.end }) }}>
-          <IconEnhanceOutlineRegular size={15} />{props.t('editor.rewrite')}</Button>}
+          <IconEnhanceOutlineRegular size={16} />{props.t('editor.rewrite')}</Button>}
         {props.onRun === undefined ? null : <Button size="sm" variant="ghost" onClick={props.onRun}>
-          <IconPlayOutlineRegular size={15} />{props.t('execution.command')}</Button>}
+          <IconPlayOutlineRegular size={16} />{props.t('execution.command')}</Button>}
       </div> : null}
       <SourceSession key={`${props.pageId}:${reset}`} {...props} onClearSelection={clearSelection} onSelect={(text, start, end, characters) => {
         setSelection(text === '' ? null : { text, start, end, characters })
@@ -231,7 +231,7 @@ function TabIndent() {
   useEffect(() => {
     let released = false
     const stopKeys = editor.registerCommand(KEY_DOWN_COMMAND, (event) => {
-      if (event.key === 'Escape') released = true
+      if (event.key === 'Escape' && !isComposingKey(event)) released = true
       else if (event.key !== 'Tab' && event.key !== 'Shift') released = false
       return false
     }, COMMAND_PRIORITY_LOW)

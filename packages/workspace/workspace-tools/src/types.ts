@@ -1,4 +1,4 @@
-/** Trusted operations consumed by the scoped Orsus native tools. @module dsh-workspace-tools/types */
+/** Trusted operations consumed by the scoped Orsus native tools. @module orsus-workspace-tools/types */
 
 import type { ToolRunContext, InferArgs } from '@moonweaveai/orsus-tools'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'

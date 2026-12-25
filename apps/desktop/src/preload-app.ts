@@ -7,7 +7,7 @@ import {
   SCHEME,
   type DesktopScreenStatus,
   type DesktopUpdatePresentation,
-  type DshDesktopProductApi,
+  type OrsusDesktopProductApi,
   type ForegroundWindowState,
 } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
@@ -17,14 +17,14 @@ import { syncWindowsAppearance } from './preload-windows.ts'
 import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 
-function createProductApi(): DshDesktopProductApi {
+function createProductApi(): OrsusDesktopProductApi {
   return {
     protocolVersion: 1,
     feeds: {
-      catalog: () => ipcRenderer.invoke(DESKTOP_IPC.feedCatalog) as ReturnType<DshDesktopProductApi['feeds']['catalog']>,
+      catalog: () => ipcRenderer.invoke(DESKTOP_IPC.feedCatalog) as ReturnType<OrsusDesktopProductApi['feeds']['catalog']>,
       open: (source, instance, purpose, flow) => ipcRenderer.invoke(DESKTOP_IPC.feedOpen, source, instance, purpose, flow) as Promise<void>,
       connection: (source, instance, flow) => ipcRenderer.invoke(DESKTOP_IPC.feedConnection, source, instance, flow),
-      read: (source, flow, input) => ipcRenderer.invoke(DESKTOP_IPC.feedRead, source, flow, input) as ReturnType<DshDesktopProductApi['feeds']['read']>,
+      read: (source, flow, input) => ipcRenderer.invoke(DESKTOP_IPC.feedRead, source, flow, input) as ReturnType<OrsusDesktopProductApi['feeds']['read']>,
       search: request => ipcRenderer.invoke(DESKTOP_IPC.feedSearch, request),
       readItem: ref => ipcRenderer.invoke(DESKTOP_IPC.feedReadItem, ref),
       disconnect: (source, instance) => ipcRenderer.invoke(DESKTOP_IPC.feedDisconnect, source, instance) as Promise<void>,
@@ -91,7 +91,7 @@ function createProductApi(): DshDesktopProductApi {
 }
 
 if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
-  contextBridge.exposeInMainWorld('dshOnboarding', {
+  contextBridge.exposeInMainWorld('orsusOnboarding', {
     hasApiKey: () => ipcRenderer.invoke(DESKTOP_IPC.onboardingApiKey) as Promise<boolean>,
     setActive: (active: boolean) => { ipcRenderer.send(DESKTOP_IPC.onboardingActive, active) },
   })
@@ -118,7 +118,7 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     ready: () => ipcRenderer.invoke(DESKTOP_IPC.boot) as Promise<unknown>,
     failed: (message: string) => ipcRenderer.invoke(DESKTOP_IPC.bootFailed, message) as Promise<void>,
   })
-  contextBridge.exposeInMainWorld('dshPlatform', {
+  contextBridge.exposeInMainWorld('orsusPlatform', {
     open: (page: 'usage' | 'top-up', bounds: { x: number; y: number; width: number; height: number }) => ipcRenderer.invoke(PLATFORM_IPC.open, page, bounds),
     setBounds: (bounds: { x: number; y: number; width: number; height: number }) => ipcRenderer.invoke(PLATFORM_IPC.bounds, bounds),
     close: () => ipcRenderer.invoke(PLATFORM_IPC.close),

@@ -75,8 +75,13 @@ export class IframePresentation implements BrowserPresentation {
     element.referrerPolicy = 'no-referrer'
     element.dataset.sidebarBrowserFrame = 'iframe'
     if (current.sandboxed) element.setAttribute('sandbox', WEB_BROWSER_SANDBOX)
+    // Moving the tab to another window gives the iframe a new browsing context, which loads the address again.
+    // That load says nothing about navigation, so the last known address is loaded as a new revision instead.
+    let context: Window | null = null
     element.addEventListener('load', () => {
-      if (this.element === element) this.events.loaded(current.revision)
+      if (this.element !== element) return
+      if (context !== null && element.contentWindow !== context) this.events.remounted()
+      else this.events.loaded(current.revision)
     })
     element.addEventListener('error', () => {
       if (this.element === element) this.events.failed(current.revision)
@@ -84,5 +89,6 @@ export class IframePresentation implements BrowserPresentation {
     this.element = element
     this.rendered = true
     host.append(element)
+    context = element.contentWindow
   }
 }

@@ -40,13 +40,13 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 `sessionExecutionOrigins(actorId)` 返回每个已授权会话最早保留的执行起始位置。消费者将这一台账事实与执行前的会话日志结合，区分自动执行记录和后来被复用的用户会话；标题不作为身份依据。
 
-评论保留精确源修订、结构化文本选区、固定附件修订和父线程。作者必须具有当前评论及源修订读取权限；附件上传使用该权限，不授予通用页面写入权限。作者和空间管理员可通过预期正文检查编辑评论或将其标记删除；已解决线程在重新打开前不能回复。历史空评论仍可读取；新评论和编辑至少需要正文或附件，模型回复必须有正文。明确提及人员会产生仅该接收人可见的产品内通知。为人类负责人创建、交接或改派任务时，会创建一条发给该成员的分配通知；写入指明该成员本人为操作者时除外。改派会归档前任负责人未处理的分配通知。通知写入失败时，已提交的任务更改仍然有效，失败会记录到日志。`listAddressedNotices` 按从新到旧返回发给某一成员的通知及页面标题，包括已读和已归档的通知；`resolveNotice` 为收件人结清一条未处理通知，并发出原因为 `notice-resolved` 的 `space/changed`。明确提及有回复权限的 AI 会发出 `space/comment-mentioned`。编辑评论不会启动新回复。未传明确提及列表的旧调用方保留正文提及匹配。已移除的 AI 无法被选为新提及对象。正文提及该 AI 时，评论仍会作为普通评论保存。没有成员记录的旧版活跃 AI 仍可回复。回复尝试记录本地写入进程身份；确认原写入进程已停止后重新打开，会将未完成回复标为失败，不再次请求模型；已保存子回复的记录恢复为已回答。仍运行、其他主机及旧记录中未知的写入方不会被自动接管。
+评论保留精确源修订、结构化文本选区、固定附件修订和父线程。作者必须具有当前评论及源修订读取权限；附件上传使用该权限，不授予通用页面写入权限。受信任的 Host 调用方可以为自身没有页面访问权限的作者指定另一个主体，用其页面访问权限代为校验；评论仍记录真实作者，作者身份与管理权限也仍按该作者判断。作者和空间管理员可通过预期正文检查编辑评论或将其标记删除；已解决线程在重新打开前不能回复。历史空评论仍可读取；新评论和编辑至少需要正文或附件，模型回复必须有正文。明确提及人员会产生仅该接收人可见的产品内通知。为人类负责人创建、交接或改派任务时，会创建一条发给该成员的分配通知；写入指明该成员本人为操作者时除外。改派会归档前任负责人未处理的分配通知。通知写入失败时，已提交的任务更改仍然有效，失败会记录到日志。`listAddressedNotices` 按从新到旧返回发给某一成员的通知及页面标题，包括已读和已归档的通知；`resolveNotice` 为收件人结清一条未处理通知，并发出原因为 `notice-resolved` 的 `space/changed`。明确提及有回复权限的 AI 会发出 `space/comment-mentioned`。编辑评论不会启动新回复。未传明确提及列表的旧调用方保留正文提及匹配。已移除的 AI 无法被选为新提及对象。正文提及该 AI 时，评论仍会作为普通评论保存。没有成员记录的旧版活跃 AI 仍可回复。回复尝试记录本地写入进程身份；确认原写入进程已停止后重新打开，会将未完成回复标为失败，不再次请求模型；已保存子回复的记录恢复为已回答。仍运行、其他主机及旧记录中未知的写入方不会被自动接管。
 
 创建页面（含表单提交）在写入前和发布前检查操作者对目标位置的写入权限。未指定操作者的受信任内部调用保留所有者身份。带操作者的 `audience: 'private'` 会在发布页面记录之前写入私有受众，因此依赖继承权限的成员无法看到受私有保护的新页面。`pageAudience` 读取已存储的受众。写入事务发布前，`setAudience` 可执行同步授权检查或比较。
 
 `captureTask` 创建或复用每个 Space 的专用收集箱项目，并归入一项待处理、未分配的任务。知识功能通过 `createInboxDraft` 将未分配的私有草稿归入同一项目。重试允许同一草稿使用已知的译名。已发布且未归入项目的草稿会原样返回。重命名保留项目身份。发布任务的同一事务会保存主要项目关联。任务写入失败后，收集箱项目可保留并供重试使用。结果不确定时，以相同请求 ID 和任务标题重试。
 
-仅当 Space 的有效人类所有者请求时，公开文档台账才会发布已保存的纯文本或 Markdown 叙述修订。台账保存访问令牌的摘要、选定的修订身份以及发布时的标题。匿名读取检查页面及祖先的当前可见性，只返回该标题和已保留的文本。更改访问范围、回收、清除、移动、修改 ACL，以及归档或删除 Space，均在写入同一事务中撤销受影响的链接。恢复有关记录不会恢复链接。
+仅当 Space 的有效人类所有者请求时，公开文档台账才会发布已保存的纯文本或 Markdown 叙述修订。台账保存访问令牌的摘要、选定的修订身份、发布时的标题以及可选的失效时间。匿名读取检查该时间以及页面及祖先的当前可见性，只返回该标题和已保留的文本。更改访问范围、回收、清除、移动、修改 ACL，以及归档或删除 Space，均在写入同一事务中撤销受影响的链接。恢复有关记录不会恢复链接。
 
 追加修订时，在页面写入队列内比较调用方读取的当前修订。空间设置和任务约定也在取得各自写入队列后比较修订号。确认预览绑定操作者、操作、参数、源修订、受影响的引用与任务，以及可选的授权修订；请求变化后必须重新预览，并发确认只能消费一次预览。删除外部原件需要单独确认，不清除修订历史。
 
@@ -66,7 +66,7 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 固定修订授权仅允许读取所固定的修订。快照把该修订显示为可读取的当前修订，并按查看者权限筛选关联的页面、评论、任务记录、运行、引用、回执和预览。当前可读的任务包括这位查看者可执行的人工状态操作。目录同步令牌不会出现在快照中。最近访问来自各主体明确的页面导航记录；模型读取和页面编辑不算访问，权限撤销后页面不再出现在该查看者的历史中。跨空间复制要求源页面复制权限和目标位置写入权限；复制保留修订元数据，并在目标空间保存文件内容。
 
-快照携带可读当前修订，以及可见评论、附件、运行、授权、引用和会话引用所需的固定修订；固定比较同时保留可读的直接前序版本。不再引用的历史正文不进入快照。`pageRevisions` 使用排他的序列游标按新到旧返回元数据；详情按精确身份调用 `resolveReadableRevision`。全部历史版本继续持久保存，分页和读取正文前均检查当前授权。
+快照携带可读当前修订，以及可见评论、附件、运行、授权、引用和会话引用所需的固定修订；固定比较同时保留可读的直接前序版本。不再引用的历史正文不进入快照。`pageRevisions` 使用排他的序列游标按新到旧返回元数据；详情按精确身份调用 `resolveReadableRevision`。全部历史版本继续持久保存，分页和读取正文前均检查当前授权。`commentAuthors` 给出这些评论作者中目录智能体的名称，包括锚点页面不在本台账中的智能体；查看者读不到锚点页面时不提供名称。
 
 团队复用 `principals` 和 `members` 中的人员；名称和可选头像更新既有身份。成员记录保存简短职责、详细角色说明和选定协作者；AI 设置保存人格、当前空间的读写范围和选定同伴。代理设置在串行更改实际执行时重新检查传入操作人的有效编辑角色和当前页面写权限。可选的调用方授权检查也在队列内部及页面准备之后、配置发布之前执行。省略操作人仅供受信任的 Host 调用以本地所有者身份使用；Remote 必须明确传入操作人。协作选择为双向关系，不授予页面或私密会话访问权。空间范围的工作集也重新检查授权人员当前页面权限与 AI 成员当前范围上限。
 
@@ -133,7 +133,7 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 数据库列和页面自有按钮属性都使用持久化、明确授权的代理触发器。触发器的 `databasePageId` 指向属性定义所属的页面。重复保存同一授权不会重复创建触发器；每次点击分别发送评论，并重新检查授权者的当前访问权限。
 
-在持久写入之后，`space/record-event` 会报告页面创建、任务状态变化、属性值变化、评论或按钮触发，并带有页面、执行者以及旧值和新值。被拒绝或没有变化的写入不发出事件。automations 包消费这些事件。`recordSnapshot(pageId)` 不做访问检查，直接读取页面的存储字段和属性文本；`listPropertyTriggers(spaceId)` 为受信任的 Host 代码列出已存储的属性自动化和按钮触发器；调用方需用 `assertPageAction` 重新检查执行主体。属性自动化和按钮仍和以前一样通过 Space 派发。
+在持久写入之后，`space/record-event` 会报告页面创建、任务状态变化、属性值变化、评论或按钮触发，并带有页面、执行者以及旧值和新值。被拒绝或没有变化的写入不发出事件。automations 包消费这些事件。`recordSnapshot(pageId)` 不做访问检查，直接读取页面的存储字段和属性文本；`listPropertyTriggers(spaceId)` 为受信任的 Host 代码列出已存储的属性自动化和按钮触发器；调用方需用 `assertPageAction` 重新检查执行主体。属性自动化和按钮仍和以前一样通过 Space 派发。`space/group-message` 报告人在群组中写下的消息，带有作者、正文以及群组当前成员的 id，只有这些成员可以得知正文；私信从不会被报告。
 
 已分派记录始终需要明确确认才能执行，即使普通编辑无需批准。预览绑定正文修订、属性定义和值、代理配置，以及所选输入范围。确认保留记录标识、父级和内容，同时准备任务运行。调用方明确提供指令与所选输入，页面正文和标题不会代替指令。运行保存不可变的执行快照；旧运行缺少快照时读取为 null。准备失败会移除尚未启动的运行，并恢复原记录。重试必须重新预览；恢复失败会报告部分完成状态及两次错误。
 
@@ -151,17 +151,19 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 验收发件箱保留事件和每个稳定消费者各自的确认记录。投递至少一次：处理器使用事件身份保证幂等，并在自身持久更新完成后确认。处理或确认失败保持待处理，后续通知或重启才重试，不忙循环。卸载时先等待进行中的投递，再关闭存储。事件和确认记录尚无自动清理策略。
 
+`mayActInSession` 和 `mayRestoreSession` 是 Session 操作的 Space 规则：guest 和身份不明者不能操作，member 只能恢复自己的 Session。`mayStopSession` 是在 Session 视图之外（例如从它正在写入的文件）停止其当前轮次的规则：与 Session 操作相同的成员，以及对该 Session 的访问请求已获批准的 viewer。`spaceRoot.noteSessionStarter` 记录是哪位成员的请求创建了 Session。当已登录账户并非某 Space 的 owner 时，注册表在该 Space 中把 `owner` 视为该账户。
+
 <a id="documents-and-access-requests"></a>
 ## 文档与访问请求
 
-块类型包含 `quote` 与 `databaseView`（数据库页面 id 与可选视图 id）。`pageBlockAuthors` 通过修订差异推导每个块的最后作者，无需额外存储。无读取权限的成员可对页面提出访问请求；所有者、管理员和页面写入者审批，请求人可撤回，批准后授予所请求的级别。页面可标记为模板并用 `listTemplates` 列出。空间名称在规范化后唯一（`space/duplicate-name`），`memberCount` 返回活跃成员数。
+块类型包含 `quote` 与 `databaseView`（数据库页面 id 与可选视图 id）。`pageBlockAuthors` 通过修订差异推导每个块的最后作者，无需额外存储。无读取权限的成员可对页面提出访问请求；所有者、管理员和页面写入者审批，请求人可撤回，批准后授予所请求的级别。页面可标记为模板并用 `listTemplates` 列出。空间名称在规范化后唯一（`space/duplicate-name`），`memberCount` 返回活跃成员数。 只能查看会话和文件的访客可以申请编辑其中一个（带 `kind` 的 `requestPageAccess`）；由 Space 所有者或管理员决定，批准后的申请即是权限，之后拒绝它即收回权限。开启评论的公开链接把访客评论与成员评论分开存储：它们不提及任何人、不启动智能体，随页面一起删除，也可由有评论权限的成员删除。
 
 <a id="activity-origin"></a>
 ## 活动来源
 
 `recordTeamActivity` 可接受可选的末尾参数 `origin`，形如 `{ kind: 'resident-ledger', entryId, sessionId, eventId }`，指明引发某次 Agent 操作的常驻值守账本条目和 Session 事件。审计行将其保存为可选字段，因此未带该字段写入的行仍然有效，`space` 存储域版本不变。目前没有任何包记录来源：值守包不依赖此注册表，待其存在后由生产方在调用 `recordTeamActivity` 时传入。
 
-`teamActivity` 仅在通过 `registerActivityOriginAccess(reader)` 注册的读取方于读取时接受该查看者时，才在 `TeamActivity` 上返回 `origin`。读取方收到已存储的来源以及查看的 Space 与成员，并负责检查查看者能否读取账本条目及其 Session。未注册读取方时一律省略来源；注册多个时，任一接受即可。读取方抛出错误时，每次读取只记录一次日志，并仅对该行视为拒绝。读取方对每一行同步运行，因此必须开销很小，生产方应在 `ctx.effect()` 内注册。读取方和使用方收到的是已存储来源的冻结副本。活动读取仍要求当前 Space 成员身份和目标页面过滤，`activity` 远程方法返回相同的行。
+`teamActivity` 仅在通过 `registerActivityOriginAccess(reader)` 注册的读取方于读取时接受该查看者时，才在 `TeamActivity` 上返回 `origin`。读取方收到已存储的来源以及查看的 Space 与成员，并负责检查查看者能否读取账本条目及其 Session。未注册读取方时一律省略来源；注册多个时，任一接受即可。读取方抛出错误时，每次读取只记录一次日志，并仅对该行视为拒绝。读取方对每一行同步运行，因此必须开销很小，生产方应在 `ctx.effect()` 内注册。读取方和使用方收到的是已存储来源的冻结副本。活动读取仍要求当前 Space 成员身份和目标页面过滤，`activity` 远程方法返回相同的行。通过 `registerActivityQuoteRule(rule)` 注册的规则还可以扣下活动行引用的实体内容：此时该行不带实体标签、摘录为空，判断对象是 `teamActivity` 的 `readerId`，未传时为 `actorId`。抛出错误的规则按扣下处理。
 
 <a id="saved-view-kinds"></a>
 ## 已保存视图类型
@@ -194,13 +196,15 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 `taskActivity` 按从新到旧合并任务的审计行、尝试和评论，`nextCursor` 指向下一页第一条记录。`taskOutcomeFacts` 针对最近一次尝试报告每个已登记产出相对于该尝试固定为输入的修订（或产出之前的修订）新增和删除的行数、无存储文本产出的 `binary` 标志，以及检查报告摘要。`stopAttempt` 把当前打开的尝试以代码 `stopped` 结束为失败，任务保持有效；带 `rework` 时还把任务移到返工，并把成员的备注存为 `reworkNote`，下一次尝试的第一条消息会带上它。`bulkTasks` 对多个任务执行指派、排队（`draft` 到 `queued`）或取消，并为每个任务返回一个结果。每个任务作为独立的原生命令运行，回执键为 `requestId:taskId`，所以重试会重放已完成的任务，一个任务被拒绝不会阻止其他任务。有打开尝试的任务既不会被取消，也不会被重新指派。
 
-`recordActivity` 为每个操作存储一条审计行，可选字段包括 `result`（`applied`、`pending`、`denied`、`refused`、`undone`）、`kind`（`routine`、`sensitive`、`never`）、`allowedBy`、`source`（`ui`、`agent`、`system`）以及 `inverse`，即撤销该操作的命令及其期望的修订。`origin` 是常驻账本条目或 `{ kind: 'session-tool-call', sessionId, toolCallId }`；调用参数保存在 Session 事件日志中，`teamActivity` 只向做出变更的成员以及 Space 所有者和管理员返回该工具调用。`recordTeamActivity` 写入不含这些可选字段的同一种行。`assertMayAuthorProjects` 拒绝访客以及低于 Space 的 `projectMinRole`（缺省为 `member`）的成员。 `undoActivity({ spaceId, actorId, activityId, requestId, source, origin })` 通过 `registerUndoOperation(operation, { check, run })` 注册的处理器执行所存的 `inverse`，将该行标记为 `undone`，并写入一行 `undo:` 记录。`check` 在预留请求之前运行，目标在操作之后发生变化时以 `activity/changed-since` 拒绝；没有 inverse、inverse 未注册或已撤销的行以 `activity/not-undoable` 拒绝。内置的 `page.trash` 与 `page.untrash` inverse 比较完整页面修订。重复的 `requestId` 返回首次结果。
+`recordActivity` 为每个操作存储一条审计行，可选字段包括 `result`（`applied`、`pending`、`denied`、`refused`、`undone`）、`kind`（`routine`、`sensitive`、`never`）、`allowedBy`、`source`（`ui`、`agent`、`system`）以及 `inverse`，即撤销该操作的命令及其期望的修订。`origin` 是常驻账本条目或 `{ kind: 'session-tool-call', sessionId, toolCallId }`；调用参数保存在 Session 事件日志中，`teamActivity` 只向做出变更的成员以及 Space 所有者和管理员返回该工具调用。`recordTeamActivity` 写入不含这些可选字段的同一种行。`assertMayAuthorProjects` 拒绝访客以及低于 Space 的 `projectMinRole`（缺省为 `member`）的成员。 `undoActivity({ spaceId, actorId, activityId, requestId, source, origin })` 通过 `registerUndoOperation(operation, { check, run })` 注册的处理器执行所存的 `inverse`，将该行标记为 `undone`，并写入一行 `undo:` 记录。`check` 在预留请求之前运行，目标在操作之后发生变化时以 `activity/changed-since` 拒绝；没有 inverse、inverse 未注册或已撤销的行以 `activity/not-undoable` 拒绝。内置的 `page.trash` 与 `page.untrash` inverse 比较完整页面修订。重复的 `requestId` 返回首次结果。`run(command, restate)` 可在失败前调用 `restate(input)` 替换该行所存的 inverse 输入；该行仍为未撤销，下一次撤销会收到这一输入。
 
 此功能面由 Host 以这些原因发出 `space/changed`：`task-key-prefix`、`task-keys-backfilled`、`property-option`、`task-bulk`、`task-attempt-stopped`、`team-activity`，以及已有的 `task-relations` 和 `task-rework`。
 
 任务数据库带有两个标准列：Estimate（`number`，id 为 `STANDARD_TASK_PROPERTY_IDS.estimate`）和 Start（`date`，id 为 `STANDARD_TASK_PROPERTY_IDS.start`）。创建任务时会在其父数据库补上缺失的列，`backfillStandardTaskProperties` 在注册表启动时为已有任务的数据库补列；两者都是幂等的，不会替换相同 id 的列。计划器设置 `blockStartPropertyId` 和 `blockEndPropertyId` 取这些 id。
 
 `registerAgentDirectory` 通过目录的 `create` 把旧版 Space 智能体记录转换为常驻智能体，`migrateLegacyAgents(spaceId?)` 可重复执行转换。每条记录只转换一次：请求 id `legacy-agent:<记录 id>` 使重试返回同一个常驻智能体，同 id 的回执标记转换完成，记录及其页面继续保留，状态为 `archived`。创建失败时记录保持活动，留待下次调用。
+
+通过结构化端口读取 Workspace 注册表记录的包使用 `workspaceRecordPath`（先 `path`，否则 `cwd`）和 `workspaceRecordId`（先 `id`，否则 `workspaceId`）。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -211,8 +215,9 @@ Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期
 
 无。账本不组装模型请求。
 
-<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - 项目列表由调用方提供。调用方报告磁盘变化后，`observeDigest` 才记录变化。本包不监听目录。
 - `sweepTrash` 清除回收站时间超过 30 天且符合条件的页面。所有保留候选、生产读取、验收及交付均保护其空间证据页面及祖先路径，不依赖当前读取者权限，也包括未通过审核及已取消选择的候选历史。过期清理与运行及证据写入串行执行。显式清除仍具有破坏性，可能导致历史证据不可用。本包不自行定时执行过期清理。

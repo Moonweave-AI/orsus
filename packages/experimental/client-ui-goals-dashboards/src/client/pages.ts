@@ -16,7 +16,8 @@ export const pagesInject = [...goalsInject]
 export function registerPages(ctx: Context): void {
   registerGoals(ctx)
   const t = ctx.locale.bind(NS)
-  const openGoalsPanel = (): void => {
+  const openGoalsPanel = (goalId?: string): void => {
+    if (goalId !== undefined && goalId !== '') ctx.get('uiGoalsOpenGoal')?.(goalId)
     ctx.get('layout')?.selectPanel(PANEL_ID)
   }
   ctx.inject(['entityRegistry'], (scope) => {

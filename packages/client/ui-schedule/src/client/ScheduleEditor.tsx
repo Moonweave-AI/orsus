@@ -214,11 +214,11 @@ export function ScheduleEditor({ sessions, onCreate, onCreated, onClose, onRule,
           {timing.frequency === 'once' && <input className={css.control} type="date" required aria-label={t('timing.date')}
             value={timing.date} onChange={(event) => { changeTiming({ date: event.target.value }) }} />}
           {timing.frequency === 'weekly' && <div className={css.dayGroup} role="group" aria-label={t('rule.weekly')}>
-            {weekdays.map(day => <button key={day} type="button" className={css.control}
+            {weekdays.map(day => <Button key={day} size="sm" variant={timing.selectedDays.includes(day) ? 'secondary' : 'ghost'}
               aria-pressed={timing.selectedDays.includes(day)} onClick={() => {
                 changeTiming({ selectedDays: timing.selectedDays.includes(day)
                   ? timing.selectedDays.filter(value => value !== day) : [...timing.selectedDays, day] })
-              }}>{t(`frequency.weekday.${day}`)}</button>)}
+              }}>{t(`frequency.weekday.${day}`)}</Button>)}
           </div>}
           {timing.frequency === 'interval' && <Input required type="number" min={1} step={1}
             aria-label={t('editor.interval')} value={timing.interval}

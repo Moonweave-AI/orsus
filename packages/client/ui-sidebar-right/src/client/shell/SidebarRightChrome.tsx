@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
-import { Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconPanelRightOutlineRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@moonweaveai/orsus-client-ui-slots'
@@ -31,20 +31,9 @@ export type SidebarRightChromeProps =
   & PropsLocale<'sidebarRight'>
   & InjectFace<SidebarRightChromeInjected>
 
-/** Right-sidebar toggle glyph matching the closed outline and open filled-pane states. */
-function RightSidebarGlyph({ open }: { readonly open: boolean }): ReactNode {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" strokeWidth="1.4" />
-      {open
-        ? <path d="M10.5 2.5H12C13.1046 2.5 14 3.39543 14 4.5V11.5C14 12.6046 13.1046 13.5 12 13.5H10.5V2.5Z" fill="currentColor" />
-        : <line x1="10.5" y1="2.5" x2="10.5" y2="13.5" stroke="currentColor" strokeWidth="1.4" />}
-    </svg>
-  )
-}
-
 /**
  * Render the invariant top-right chrome cluster: workbench triggers and right-sidebar toggle.
+ * Pages other than the Conversation show the toggle only while the right sidebar is open, so it can be closed there.
  * @param props - injected expansion hook, shortcut catalog, toggle callback, child slot renderer, and copy.
  * @returns the fixed-position top-right chrome container.
  */
@@ -53,9 +42,16 @@ export function SidebarRightChrome({
   useShortcuts,
   toggleSidebar,
   renderSlot,
+  usePanelInfo,
+  useSessions,
   t,
 }: SidebarRightChromeProps): ReactNode {
   const expanded = useExpanded(value => value)
+  const onPage = usePanelInfo(info => info.activePanelId !== null)
+  const showToggle = expanded || !onPage
+  // The panel belongs to a Session. Until the first Session list arrives, the Session a reload restores is unknown, and
+  // opening the panel would create an empty one.
+  const listPending = useSessions(sessions => sessions.phase === 'pending')
   const shortcut = useShortcuts(entries => entries.find(entry => entry.id === 'sidebar.right.toggle'))
   const [pending, setPending] = useState(false)
   const tooltipLabel = expanded ? t('chrome.collapse') : t('chrome.expand')
@@ -75,25 +71,26 @@ export function SidebarRightChrome({
   }
 
   return (
-    <div className={css.chrome} data-sidebar-right-chrome="">
+    <div className={css.chrome} data-sidebar-right-chrome="" data-toggle-hidden={showToggle ? undefined : ''}>
       <div className={css.leading} data-sidebar-right-chrome-leading="">
         {renderSlot('sidebar.right.chrome.leading', {})}
       </div>
-      <Tooltip label={tooltipLabel} shortcutKeys={shortcut?.keys} side="bottom" delayMs={500}>
-        <button
-          type="button"
-          className={css.toggleButton}
-          aria-label={ariaLabel}
-          aria-pressed={expanded}
-          aria-keyshortcuts={shortcut?.aria}
-          data-active={expanded ? 'true' : undefined}
-          data-sidebar-right-toggle=""
-          disabled={pending}
-          onClick={handleToggle}
-        >
-          <RightSidebarGlyph open={expanded} />
-        </button>
-      </Tooltip>
+      {showToggle && (
+        <Tooltip label={tooltipLabel} shortcutKeys={shortcut?.keys} side="bottom" delayMs={500}>
+          <button
+            type="button"
+            className={css.toggleButton}
+            aria-label={ariaLabel}
+            aria-expanded={expanded}
+            aria-keyshortcuts={shortcut?.aria}
+            data-sidebar-right-toggle=""
+            disabled={pending || listPending}
+            onClick={handleToggle}
+          >
+            <IconPanelRightOutlineRegular />
+          </button>
+        </Tooltip>
+      )}
     </div>
   )
 }

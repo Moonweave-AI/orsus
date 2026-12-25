@@ -18,10 +18,12 @@ it('publishes available sequences and navigates only when both page keys arrive 
     registerFixed,
     observeFixedInput: (input) => { listener = input; return stopInput },
   }, select)
-  expect(registerFixed.mock.calls[0]?.[0]).toMatchObject({ id: 'sidebar.jump.home', keys: ['g', 'h'] })
+  expect(registerFixed.mock.calls[0]?.[0]).toMatchObject({ id: 'sidebar.jump.home', keys: ['G', 'H'] })
   expect(registerFixed.mock.calls[0]?.[0].label()).toBe('Home')
   panels.set([{ ...home, label: '首页' }])
-  expect(registerFixed.mock.calls[0]?.[0].label()).toBe('首页')
+  // The renamed panel's row is replaced.
+  expect(disposeRow).toHaveBeenCalledOnce()
+  expect(registerFixed.mock.lastCall?.[0].label()).toBe('首页')
   const now = vi.spyOn(performance, 'now').mockReturnValue(100)
   const consume = vi.fn()
   const key = (code: string, context: Partial<ShortcutContext> = {}, gesture: Partial<ShortcutGesture> = {}): void => {
@@ -50,14 +52,14 @@ it('publishes available sequences and navigates only when both page keys arrive 
   expect(consume).toHaveBeenCalledOnce()
   expect(select).toHaveBeenCalledExactlyOnceWith(home.id)
   panels.set([])
-  expect(disposeRow).toHaveBeenCalledOnce()
+  expect(disposeRow).toHaveBeenCalledTimes(2)
   key('KeyG')
   key('KeyH')
   expect(select).toHaveBeenCalledOnce()
   panels.set([home])
   off()
   expect(stopInput).toHaveBeenCalledOnce()
-  expect(disposeRow).toHaveBeenCalledTimes(2)
+  expect(disposeRow).toHaveBeenCalledTimes(3)
   now.mockRestore()
 })
 
@@ -68,12 +70,29 @@ it('registers the prefix key as its own second key with one binding, and offers 
   const registerFixed = vi.fn((_command: ShortcutFixedCommand) => () => {})
   const off = installJumpShortcuts(panels, { registerFixed, observeFixedInput: () => () => {} }, vi.fn())
   expect(registerFixed.mock.calls.map(([command]) => [command.id, command.keys, command.bindings])).toEqual([
-    ['sidebar.jump.goals', ['g', 'g'], [{ code: 'KeyG', modifiers: [] }]],
+    ['sidebar.jump.goals', ['G', 'G'], [{ code: 'KeyG', modifiers: [] }]],
   ])
   panels.set([])
   // A catalog reader that still holds the row keeps its last name.
   expect(registerFixed.mock.calls[0]?.[0].label()).toBe('Goals')
   off()
+})
+
+it('replaces the row of a panel whose name changed with the language, and only that row', () => {
+  const home = (label: string) => ({ id: 'home' as MainPanelId, label, order: 1 })
+  const goals = { id: 'goals' as MainPanelId, label: 'Goals', order: 2 }
+  const panels = createSnapshotStore<readonly SidebarPanelMetadata[]>([home('首页'), goals])
+  const rows = new Map<string, string>()
+  const registerFixed = vi.fn((command: ShortcutFixedCommand) => {
+    rows.set(command.id, command.label())
+    return () => { rows.delete(command.id) }
+  })
+  const off = installJumpShortcuts(panels, { registerFixed, observeFixedInput: () => () => {} }, vi.fn())
+  panels.set([home('Home'), goals])
+  expect([...rows].sort()).toEqual([['sidebar.jump.goals', 'Goals'], ['sidebar.jump.home', 'Home']])
+  expect(registerFixed).toHaveBeenCalledTimes(3)
+  off()
+  expect(rows.size).toBe(0)
 })
 
 it('reaches the Customize page by its own id', () => {

@@ -1,12 +1,14 @@
 /** Browser-local shell preference; Host discovery decides whether the saved path is usable. */
-const KEY = 'dsh.terminal.shell'
+import { readStoredValue } from '@moonweaveai/orsus-client-store'
+
+const KEY = 'orsus.terminal.shell'
 
 /**
  * Read the browser preference.
  * @returns the last selected shell path, or null when storage is unavailable.
  */
 export function preferredShell(): string | null {
-  try { return typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY) }
+  try { return typeof localStorage === 'undefined' ? null : readStoredValue(KEY) }
   catch (_storageUnavailable) { return null }
 }
 

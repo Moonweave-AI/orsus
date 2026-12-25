@@ -26,12 +26,14 @@ import type {
 } from './contract/slots.ts'
 import type { QueueAction } from '@moonweaveai/orsus-api-session-controller/types'
 import type { MessageId } from '@moonweaveai/orsus-llm/brand'
+import type { SessionAgentNames } from './contract/agent-names.ts'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitAttachment, SubmitOutcome,
 } from './contract/input.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
 import type { EmptyHeroPresentation } from './contract/empty-hero.ts'
+import { SessionChangesRegistry, type SessionChangesViews } from './session-changes.ts'
 
 /** A committed composer Send offered to a registered domain before ordinary Session admission. */
 export interface ConversationSendRequest {
@@ -76,6 +78,10 @@ export interface IConversation {
    * cannot import makes a session's input inert with its own reason.
    */
   readonly blocks: ComposerBlocks
+  /** Display names of the agents working in each Session, for copy that addresses them. */
+  readonly agentNames: SessionAgentNames
+  /** Where "review changes" controls open a Session's changes, when a plugin draws such a view. */
+  readonly changesViews: SessionChangesViews
   /**
    * Attach task-specific copy to a newly prepared blank Session.
    * @param binding - Retained binding for the destination Session.
@@ -192,6 +198,10 @@ export class ConversationController extends Service implements IConversation {
   readonly input: SessionInputResolver
   /** The per-session composer-block registry. */
   readonly blocks: ComposerBlocks
+  /** The Session agent-name registry. */
+  readonly agentNames: SessionAgentNames
+  /** The registry of views that show a Session's changes. */
+  readonly changesViews: SessionChangesViews = new SessionChangesRegistry()
   private readonly emptyHeroes = new WeakMap<SessionBinding, EmptyHeroPresentation>()
   /** Live upload state per file-kind draft; images never appear here. */
   readonly fileUploads: SnapshotStore<Record<string, DraftFileUpload>> = createSnapshotStore<Record<string, DraftFileUpload>>({})
@@ -211,18 +221,20 @@ export class ConversationController extends Service implements IConversation {
   /**
    * @param ctx - owning root context (the plugin apply context; the service
    * registers itself and follows that fiber's lifetime).
-   * @param config - carries the SessionInputResolver and composer-block registry
-   * constructed by the plugin apply (the same instances the slot inject
+   * @param config - carries the SessionInputResolver, composer-block registry and
+   * agent-name registry constructed by the plugin apply (the same instances the slot inject
    * factories close over).
    */
   constructor(ctx: Context, config: {
     input: SessionInputResolver
     blocks: ComposerBlocks
+    agentNames: SessionAgentNames
     maxConcurrentFileUploads: number
   }) {
     super(ctx, 'conversation')
     this.input = config.input
     this.blocks = config.blocks
+    this.agentNames = config.agentNames
     this.maxConcurrentFileUploads = config.maxConcurrentFileUploads
     ctx.effect(() => async () => {
       const operations = [...this.fileUploadOperations.values()]

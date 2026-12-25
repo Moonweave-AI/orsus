@@ -10,6 +10,7 @@ const BUILTINS = {
   compact: '@moonweaveai/orsus-command-compact',
   permission: '@moonweaveai/orsus-permission-presets',
   export: '@moonweaveai/orsus-session-log-export',
+  environment: '@moonweaveai/orsus-experimental-environment',
 } as const
 
 /** Names whose first-party definitions have localized client presentation. */

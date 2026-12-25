@@ -32,18 +32,18 @@ export default async function open(url) {
     headers: { cookie: setCookie.split(';', 1)[0] },
   })
   const html = await response.text()
-  console.log(`dsh browser-open: ${JSON.stringify({
+  console.log(`orsus browser-open: ${JSON.stringify({
     url,
     status: response.status,
     bootManifest: html.includes('__ORSUS_BOOT__'),
     apiKeyPresent: process.env.ORSUS_API_KEY !== undefined,
-    dshHomePresent: process.env.ORSUS_HOME !== undefined,
+    orsusHomePresent: process.env.ORSUS_HOME !== undefined,
   })}`)
   // The Windows launcher writes the server-exit marker only while its helper
   // remains alive, so the assembled test detects an early helper exit.
   const launcher = spawn(process.execPath, [
     '--eval', handoffProbe,
-    '--', join(process.cwd(), `.dsh-browser-open-${process.ppid}`), String(process.pid),
+    '--', join(process.cwd(), `.orsus-browser-open-${process.ppid}`), String(process.pid),
   ], { stdio: 'ignore' })
   launcher.unref()
   return launcher

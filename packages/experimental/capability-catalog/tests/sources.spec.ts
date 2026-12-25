@@ -162,7 +162,7 @@ describe('marketSource', () => {
 })
 
 function skill(name: string, overrides: Partial<SkillSummary> = {}): SkillSummary {
-  return { name, description: `Skill ${name}`, invocation: { modelInvocable: true, userInvocable: true }, source: 'project-dsh', provider: 'fs', ...overrides }
+  return { name, description: `Skill ${name}`, invocation: { modelInvocable: true, userInvocable: true }, source: 'project-orsus', provider: 'fs', ...overrides }
 }
 
 describe('skillsSource', () => {
@@ -177,7 +177,7 @@ describe('skillsSource', () => {
       }),
     }).read(signal)
     expect(reading.entries).toEqual([
-      { id: 'skill:local-one@local', kind: 'skill', name: 'local-one', description: 'Skill local-one', publisher: 'local:project-dsh', publisherEvidence: 'none', version: 'local', digest: undefined, permissions: ['tool:Bash', 'tool:Read'], network: [], credentials: [], costNotes: '' },
+      { id: 'skill:local-one@local', kind: 'skill', name: 'local-one', description: 'Skill local-one', publisher: 'local:project-orsus', publisherEvidence: 'none', version: 'local', digest: undefined, permissions: ['tool:Bash', 'tool:Read'], network: [], credentials: [], costNotes: '' },
       { id: 'skill:vendor-two@3.1.0', kind: 'skill', name: 'vendor-two', description: 'Skill vendor-two', publisher: 'vendor', publisherEvidence: 'none', version: '3.1.0', digest: `sha256:${'c'.repeat(64)}`, permissions: [], network: [], credentials: [], costNotes: '' },
     ])
     expect(reading.rejected).toEqual([])

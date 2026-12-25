@@ -10,7 +10,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { turnOutlineProjectionDefinition } from './projection.ts'
+import { turnEndingProjectionDefinition, turnOutlineProjectionDefinition } from './projection.ts'
 
 export type * from './types.ts'
 
@@ -20,10 +20,11 @@ export const name = 'session-turn-outline'
 export const inject = ['sessionProjections']
 
 /**
- * Register the `turnOutline` unit; the registration is an effect on this
- * plugin's fiber, so unloading removes the key.
+ * Register the `turnOutline` and `turnEnding` units; each registration is an effect on this
+ * plugin's fiber, so unloading removes the keys.
  * @param ctx - registrant context carrying the projection registry.
  */
 export function apply(ctx: Context): void {
   ctx.sessionProjections.register(turnOutlineProjectionDefinition)
+  ctx.sessionProjections.register(turnEndingProjectionDefinition)
 }

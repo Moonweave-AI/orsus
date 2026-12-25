@@ -60,7 +60,7 @@ describe('Agent Skills specification fixtures', () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(SkillFileSystem, {
-      dshHome: join(FIXTURES, '.none/dsh'), agentsHome: join(FIXTURES, '.none/agents'), watch: false,
+      orsusHome: join(FIXTURES, '.none/orsus'), agentsHome: join(FIXTURES, '.none/agents'), watch: false,
       includeDefaultRoots: false, customSkillDirs: [join(FIXTURES, 'valid'), join(FIXTURES, 'invalid')],
     })
     try {

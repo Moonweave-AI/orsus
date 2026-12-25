@@ -1,132 +1,167 @@
-- button "Back to Messages": Messages
-- heading "@moonweaveai/orsus-experimental-messages" [level=3]
-- paragraph:
-  - code: messages
-- paragraph:
-  - code: "@moonweaveai/orsus-experimental-messages"
-- paragraph: "Experimental local message stream: authorized import, durable journal, and read-only query tools"
-- status: Configured WeChat text sources can run continuously after native key authorization. Local QQ capture requires the authorized QQ copy; media is unavailable.
-- paragraph:
-  - text: Allow message queries
-  - switch "Allow message queries"
-- text: Private storage directory
-- textbox "Private storage directory":
-  - /placeholder: ""
-  - text: {{home}}/private-messages
-- text: Authorized account IDs
-- textbox "Authorized account IDs":
-  - /placeholder: ""
-  - text: test-account, 10001
-- paragraph: Separate IDs with commas. An empty conversation list permits every conversation in the authorized accounts.
-- text: Authorized conversation IDs
-- textbox "Authorized conversation IDs":
-  - /placeholder: ""
-  - text: test-conversation
-- paragraph: Separate IDs with commas. An empty conversation list permits every conversation in the authorized accounts.
-- text: Native service executable
-- textbox "Native service executable":
-  - /placeholder: ""
-  - text: {{home}}/message-service
-- text: Executable SHA-256
-- textbox "Executable SHA-256":
-  - /placeholder: ""
-  - text: "0000000000000000000000000000000000000000000000000000000000000000"
-- text: Request timeout (ms)
-- textbox "Request timeout (ms)":
-  - /placeholder: ""
-  - text: "10000"
-- text: Maximum concurrent requests
-- textbox "Maximum concurrent requests":
-  - /placeholder: ""
-  - text: "4"
-- text: Shutdown timeout (ms)
-- textbox "Shutdown timeout (ms)":
-  - /placeholder: ""
-  - text: "5000"
-- text: Native health check interval (ms)
-- textbox "Native health check interval (ms)":
-  - /placeholder: ""
-  - text: "5000"
-- text: Native reconnect delay (ms)
-- textbox "Native reconnect delay (ms)":
-  - /placeholder: ""
-  - text: "5000"
-- paragraph: Background capture never requests a keychain password. Use this action to authorize the accepted native storage when required.
-- button "Authorize native storage"
-- heading "WeChat sources" [level=3]
-- status: Message runtime is disabled.
-- paragraph: Enable automatic capture and save to start. Disabling or removing a source stops collection and retains stored messages. Only authorized accounts and conversations are read.
-- region "WeChat source wechat-1":
-  - paragraph:
-    - text: Automatic capture
-    - switch "Automatic capture"
-  - button "Authorize paused WeChat source" [disabled]
-  - text: Source name
-  - textbox "Source name":
-    - /placeholder: ""
-    - text: wechat-1
-  - text: WeChat db_storage directory
-  - textbox "WeChat db_storage directory":
-    - /placeholder: ""
-    - text: {{home}}/test-account/db_storage
-  - text: Source account ID
-  - textbox "Source account ID":
-    - /placeholder: ""
-    - text: test-account
-  - text: Verified reader executable
-  - textbox "Verified reader executable":
-    - /placeholder: ""
-    - text: {{home}}/wechat-scan
-  - text: Reader SHA-256
-  - textbox "Reader SHA-256":
-    - /placeholder: ""
-    - text: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  - text: Scan interval (ms)
-  - textbox "Scan interval (ms)":
-    - /placeholder: ""
-    - text: "5000"
-  - text: Scan timeout (ms)
-  - textbox "Scan timeout (ms)":
-    - /placeholder: ""
-    - text: "180000"
-  - text: Process check interval (ms)
-  - textbox "Process check interval (ms)":
-    - /placeholder: ""
-    - text: "100"
-  - text: Maximum text bytes
-  - textbox "Maximum text bytes":
-    - /placeholder: ""
-    - text: "65536"
-  - text: Maximum batch rows
-  - textbox "Maximum batch rows":
-    - /placeholder: ""
-    - text: "100"
-  - text: Maximum batch bytes
-  - textbox "Maximum batch bytes":
-    - /placeholder: ""
-    - text: "131072"
-  - button "Synchronize history" [disabled]
-  - button "Remove source configuration"
-- button "Add WeChat source"
-- region "Local QQ capture":
-  - heading "Local QQ capture" [level=3]
-  - paragraph: Collect text continuously from the authorized QQ copy. Save the switch to start or stop collection.
-  - switch "Local QQ capture"
-  - button "Synchronize history" [disabled]
-  - button "Open QQ login window" [disabled]
-- heading "Collected account data" [level=3]
-- region "Account data test-account":
-  - heading "test-account" [level=4]
-  - button "Export captured messages" [disabled]
-  - button "Delete captured local data" [disabled]
-  - text: Import text JSONL archive
-  - button "Import text JSONL archive" [disabled]
-  - paragraph: Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.
-- region "Account data 10001":
-  - heading "10001" [level=4]
-  - button "Export captured messages" [disabled]
-  - button "Delete captured local data" [disabled]
-  - text: Import text JSONL archive
-  - button "Import text JSONL archive" [disabled]
-  - paragraph: Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.
-- button "Save" [disabled]
+- region "WeChat & QQ Messaging":
+  - heading "WeChat & QQ Messaging" [level=1]
+  - text: Plugin Official Experimental 0.2.0-beta.3
+  - switch "Enabled" [checked]
+  - text: Enabled
+  - button "Uninstall"
+  - tablist "WeChat & QQ Messaging":
+    - tab "Overview"
+    - tab "Tools 0"
+    - tab "Agents 0"
+    - tab "Settings" [selected]
+  - region "OneBot v11 Webhook URL":
+    - text: OneBot v11 Webhook URL
+    - group "Address":
+      - code: {{origin}}/api/automations/onebot
+      - 'button "Copy: Address"': Copy
+    - status: Enter the address in the HTTP post settings of NapCat, LLOneBot, or Lagrange, and the secret in their token or secret field. QQ messages can then start automations.
+    - button "Create secret"
+  - region "Configuration":
+    - text: Configuration
+    - status: Configured WeChat sources can run continuously when their existing Keychain credentials are accessible. Local QQ capture requires the authorized QQ copy. Media availability depends on the source cache, configured limits, and supported formats.
+    - paragraph:
+      - text: Allow message queries
+      - switch "Allow message queries"
+    - text: Private storage directory
+    - textbox "Private storage directory":
+      - /placeholder: ""
+      - text: {{home}}/private-messages
+    - text: Authorized account IDs
+    - textbox "Authorized account IDs":
+      - /placeholder: ""
+      - text: test-account, 10001
+    - paragraph: Separate IDs with commas. An empty conversation list permits every conversation in the authorized accounts.
+    - text: Authorized conversation IDs
+    - textbox "Authorized conversation IDs":
+      - /placeholder: ""
+      - text: test-conversation
+    - paragraph: Separate IDs with commas. An empty conversation list permits every conversation in the authorized accounts.
+    - text: Native service executable
+    - textbox "Native service executable":
+      - /placeholder: ""
+      - text: {{home}}/message-service
+    - text: Executable SHA-256
+    - textbox "Executable SHA-256":
+      - /placeholder: ""
+      - text: "0000000000000000000000000000000000000000000000000000000000000000"
+    - text: Request timeout (ms)
+    - textbox "Request timeout (ms)":
+      - /placeholder: ""
+      - text: "10000"
+    - text: Maximum concurrent requests
+    - textbox "Maximum concurrent requests":
+      - /placeholder: ""
+      - text: "4"
+    - text: Shutdown timeout (ms)
+    - textbox "Shutdown timeout (ms)":
+      - /placeholder: ""
+      - text: "5000"
+    - text: Native health check interval (ms)
+    - textbox "Native health check interval (ms)":
+      - /placeholder: ""
+      - text: "5000"
+    - text: Native reconnect delay (ms)
+    - textbox "Native reconnect delay (ms)":
+      - /placeholder: ""
+      - text: "5000"
+    - paragraph: Background capture never requests a keychain password. Use this action to authorize the accepted native storage when required.
+    - button "Authorize native storage"
+    - heading "WeChat sources" [level=3]
+    - status: Message runtime is disabled.
+    - paragraph: Enable automatic capture and save to start. Disabling or removing a source stops collection and retains stored messages. Only authorized accounts and conversations are read.
+    - region "WeChat source wechat-1":
+      - paragraph:
+        - text: Automatic capture
+        - switch "Automatic capture"
+      - button "Authorize paused WeChat source" [disabled]
+      - text: Source name
+      - textbox "Source name":
+        - /placeholder: ""
+        - text: wechat-1
+      - text: WeChat db_storage directory
+      - textbox "WeChat db_storage directory":
+        - /placeholder: ""
+        - text: {{home}}/test-account/db_storage
+      - text: Source account ID
+      - textbox "Source account ID":
+        - /placeholder: ""
+        - text: test-account
+      - text: Verified reader executable
+      - textbox "Verified reader executable":
+        - /placeholder: ""
+        - text: {{home}}/wechat-scan
+      - text: Reader SHA-256
+      - textbox "Reader SHA-256":
+        - /placeholder: ""
+        - text: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - text: Scan interval (ms)
+      - textbox "Scan interval (ms)":
+        - /placeholder: ""
+        - text: "5000"
+      - text: Scan timeout (ms)
+      - textbox "Scan timeout (ms)":
+        - /placeholder: ""
+        - text: "180000"
+      - text: Process check interval (ms)
+      - textbox "Process check interval (ms)":
+        - /placeholder: ""
+        - text: "100"
+      - text: Maximum text bytes
+      - textbox "Maximum text bytes":
+        - /placeholder: ""
+        - text: "65536"
+      - text: Maximum batch rows
+      - textbox "Maximum batch rows":
+        - /placeholder: ""
+        - text: "100"
+      - text: Maximum batch bytes
+      - textbox "Maximum batch bytes":
+        - /placeholder: ""
+        - text: "131072"
+      - text: Attachment cache byte limit (leave both media limits empty to disable)
+      - textbox "Attachment cache byte limit (leave both media limits empty to disable)":
+        - /placeholder: ""
+      - text: Decoded image pixel limit
+      - textbox "Decoded image pixel limit":
+        - /placeholder: ""
+      - text: WeChat download directories (JSON array of absolute paths)
+      - textbox "WeChat download directories (JSON array of absolute paths)":
+        - /placeholder: ""
+      - button "Synchronize history" [disabled]
+      - button "Remove source configuration"
+    - button "Add WeChat source"
+    - region "Local QQ capture":
+      - heading "Local QQ capture" [level=3]
+      - paragraph: Collect text continuously from the authorized QQ copy. Save the switch to start or stop collection.
+      - text: Original QQ app
+      - textbox "Original QQ app":
+        - /placeholder: ""
+      - text: Separate QQ app destination
+      - textbox "Separate QQ app destination":
+        - /placeholder: ""
+      - text: Preparation timeout (ms)
+      - textbox "Preparation timeout (ms)":
+        - /placeholder: ""
+      - text: Stop timeout (ms)
+      - textbox "Stop timeout (ms)":
+        - /placeholder: ""
+      - switch "Local QQ capture"
+      - button "Synchronize history" [disabled]
+      - button "Open QQ login window" [disabled]
+    - heading "Collected account data" [level=3]
+    - region "Account data test-account":
+      - heading "test-account" [level=4]
+      - button "Export captured messages" [disabled]
+      - button "Delete captured local data" [disabled]
+      - text: Import text JSONL archive
+      - button "Import text JSONL archive" [disabled]
+      - paragraph: Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.
+    - region "Account data 10001":
+      - heading "10001" [level=4]
+      - button "Export captured messages" [disabled]
+      - button "Delete captured local data" [disabled]
+      - text: Import text JSONL archive
+      - button "Import text JSONL archive" [disabled]
+      - paragraph: Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.
+    - button "Save" [disabled]
+  - complementary "Details": Status Enabled Source Official Category Communication Version 0.2.0-beta.3 Used by No agent uses it yet

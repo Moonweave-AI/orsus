@@ -42,6 +42,22 @@ describe('ui-theme host', () => {
     await fiber.dispose()
   })
 
+  it('offers its settings as the starting appearance of members, within the member ranges', async () => {
+    const ctx = new Context()
+    let read: (() => unknown) | undefined
+    ctx.provide('memberPreferences', {
+      registerStartingAppearance: (next: () => unknown) => { read = next; return () => { read = undefined } },
+    })
+    const configuration = await liveConfig(ctx, { Config, apply })
+    expect(read?.()).toEqual({ mode: 'system', density: 'default', typography: { baseSize: 14, codeFont: '' } })
+    await configuration.update({ preference: 'dark', density: 'compact', fontSize: 22, codeFontFamily: '"Iosevka"' })
+    expect(read?.()).toEqual({ mode: 'dark', density: 'compact', typography: { baseSize: 18, codeFont: '"Iosevka"' } })
+    await configuration.update({ fontSize: 10, codeFontFamily: 'url(x)' })
+    expect(read?.()).toMatchObject({ typography: { baseSize: 12, codeFont: '' } })
+    await configuration.fiber.dispose()
+    expect(read).toBeUndefined()
+  })
+
   it('answers each collection with the current durable preference until disposal', async () => {
     const ctx = new Context()
     ctx.on('webserver/index-inject', (table) => {
@@ -55,14 +71,14 @@ describe('ui-theme host', () => {
     expect(rows[1]).toMatchObject({ kind: 'script', placement: 'body' })
     expect(rows[2]).toMatchObject({ kind: 'script', placement: 'head', text: 'window.afterTheme=true' })
     expect(rowText(rows[0])).toContain('@media(prefers-color-scheme:dark)')
-    expect(rowText(rows[1])).toContain('const preference = "system"')
+    expect(rowText(rows[1])).toContain('let preference = "system"')
     expect(rowText(rows[1])).toContain('"14px"')
-    expect(rowText(rows[1])).not.toContain('--dsh-font-family')
+    expect(rowText(rows[1])).not.toContain('--orsus-font-family')
     await configuration.update({ preference: 'dark', fontSize: 22, terminalFontSize: 18, terminalFontFamily: 'MesloLGS NF' })
     expect(rowText(collect(ctx)[1])).toContain('"--dsw-terminal-font-size", "18px"')
     expect(rowText(collect(ctx)[1])).toContain('"--dsw-font-family-terminal", "\\"MesloLGS NF\\""')
     expect(rowText(collect(ctx)[0])).toContain('color-scheme:dark')
-    expect(rowText(collect(ctx)[1])).toContain('const preference = "dark"')
+    expect(rowText(collect(ctx)[1])).toContain('let preference = "dark"')
     expect(rowText(collect(ctx)[1])).toContain('"22px"')
     await configuration.update({ density: 'compact', accent: 'rose' })
     expect(rowText(collect(ctx)[1])).toContain('"--dsw-ui-density-offset":"-4px"')
@@ -74,7 +90,7 @@ describe('ui-theme host', () => {
   it('uses the system preference without a settings provider', async () => {
     const ctx = new Context()
     await ctx.plugin({ Config, apply }).await()
-    expect(rowText(collect(ctx)[1])).toContain('const preference = "system"')
+    expect(rowText(collect(ctx)[1])).toContain('let preference = "system"')
   })
 
 

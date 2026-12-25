@@ -1,5 +1,5 @@
 /* The frame's leadingSeat (ui-layout AppFrame) owns placement — position,
-   traffic-light clearance, no-drag; this box only lays out the two controls.
+   traffic-light clearance, no-drag; this box only lays out the controls.
    Same 8px rhythm as the conversation header's trailing controls
    (ConversationRoot .headerUtilities/.headerCorner), so both ends of the
    title row read as one control set. */
@@ -10,20 +10,35 @@
 }
 
 .iconButton {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--dsw-control-h-sm);
+  height: var(--dsw-control-h-sm);
   padding: 0;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-control);
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-text-3);
   cursor: pointer;
 }
 
+:global([data-drawer]) .search {
+  display: none;
+}
+
 .iconButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
+}
+
+.iconButton:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.iconButton.iconButton {
+  padding: 0;
 }

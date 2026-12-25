@@ -1,5 +1,5 @@
 /** Full skill detail page: 48×48 squircle header, contextual "Try asking" prompts, SKILL.md viewer, and metadata sidebar. */
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import {
   IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, kit, Button, EmptyState,
@@ -12,6 +12,8 @@ import { categoryLabelKey, humanizePluginName, PromptCards } from './PluginPage.
 import { SquircleGlyph } from './SquircleGlyph.tsx'
 import type { SkillEntity } from './types.ts'
 import css from './Customize.module.css'
+
+import { ViewOnly } from './view-only.ts'
 
 const { Badge, PageFrame, PersonAvatar, Switch } = kit
 
@@ -40,6 +42,7 @@ export interface SkillDetailPageProps {
 export function SkillDetailPage({
   t, model, skill, backLabel, onBack, onToggle, onEdit, onDelete,
 }: SkillDetailPageProps): ReactNode {
+  const viewOnly = useContext(ViewOnly)
   const [copiedBody, setCopiedBody] = useState(false)
   const back = <DetailBackRow label={backLabel} onBack={onBack} />
   if (skill === undefined) {
@@ -47,7 +50,7 @@ export function SkillDetailPage({
       <div className={css.main}>
         <PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>
           {back}
-          <EmptyState icon={<IconSparkleRegular size={20} />} title={t('noSkillsYet')} body={t('itMayHaveBeenRemoved')} />
+          <EmptyState illustration="missing" title={t('skillNotFound')} body={t('itMayHaveBeenRemoved')} />
         </PageFrame>
       </div>
     )
@@ -82,10 +85,10 @@ export function SkillDetailPage({
         <div className={css.dh}>
           <SquircleGlyph icon={IconSparkleRegular} tone="skill" size="lg" />
           <div className={css.grow}>
-            <h1 className={`${css.dTitle} ${css.mono}`}>{displayName}</h1>
+            <h1 className={css.dTitle}>{displayName}</h1>
             <div className={css.badges}>
-              <Badge v="outline">{scopeLabel(t, skill.scope)}</Badge>
-              {skill.draft === true && <Badge v="warning">{t('draftAwaitingYourReview')}</Badge>}
+              <Badge>{scopeLabel(t, skill.scope)}</Badge>
+              {skill.draft === true && <Badge dot="warning">{t('draftAwaitingYourReview')}</Badge>}
               {author !== undefined && (
                 <span className={css.actor}>
                   <PersonAvatar id={author.id} kind="agent" name={author.name} avatar={author.avatar} size={14} />
@@ -96,12 +99,12 @@ export function SkillDetailPage({
           </div>
           <div className={css.dact}>
             <span className={css.dswitch}>
-              <Switch label={t('enable', { name: displayName })} checked={skill.on} onChange={(on) => { onToggle(skill.id, on) }} />
+              <Switch label={t('enable', { name: displayName })} checked={skill.on} onChange={(on) => { onToggle(skill.id, on) }} disabled={viewOnly !== undefined} />
               <span>{skill.on ? t('enabled') : t('disabled')}</span>
             </span>
-            <Button variant="secondary" size="sm" icon={<IconEditOutlineRegular size={16} />} onClick={() => { onEdit(skill) }} disabled={readonly}>{t('edit')}</Button>
+            <Button variant="secondary" size="sm" icon={<IconEditOutlineRegular size={16} />} onClick={() => { onEdit(skill) }} disabled={readonly || viewOnly !== undefined} title={viewOnly}>{t('edit')}</Button>
             {!readonly && (
-              <Button size="sm" variant="danger" icon={<IconTrashOutlineRegular size={16} />} onClick={() => { onDelete(skill) }}>{t('delete')}</Button>
+              <Button size="sm" variant="danger" icon={<IconTrashOutlineRegular size={16} />} onClick={() => { onDelete(skill) }} disabled={viewOnly !== undefined} title={viewOnly}>{t('delete')}</Button>
             )}
           </div>
         </div>
@@ -124,7 +127,7 @@ export function SkillDetailPage({
             <div className={css.k}>{t('status')}</div>
             <div className={css.v}><Badge v={skill.on ? 'success' : 'outline'}>{skill.on ? t('enabled') : t('disabled')}</Badge></div>
             <div className={css.k}>{t('scope')}</div>
-            <div className={css.v}><Badge v="outline">{scopeLabel(t, skill.scope)}</Badge></div>
+            <div className={css.v}><Badge>{scopeLabel(t, skill.scope)}</Badge></div>
             {categoryLabelKey(skill.category) !== undefined && (
               <>
                 <div className={css.k}>{t('category')}</div>

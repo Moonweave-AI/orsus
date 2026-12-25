@@ -3,7 +3,7 @@ import type {} from '@moonweaveai/orsus-client-ui-chat/client'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
-  IconCopyOutlineRegular, Tooltip, writeClipboard,
+  IconCopyOutlineRegular, IconButton, writeClipboard,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { QuestionReplyData } from './question-reply.ts'
 import { replyAnswerValues, replyClipboardText } from './question-reply.ts'
@@ -94,11 +94,11 @@ export function QuestionReplyBubble({ data, t }: { data: QuestionReplyData; t: P
         <span className={css.time}>
           {new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(data.time)}
         </span>
-        <Tooltip label={copied ? t('copied') : t('copy')} side="bottom">
-          <button type="button" className={css.action} aria-label={copied ? t('copied') : t('copy')} onClick={onCopy}>
-            {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}
-          </button>
-        </Tooltip>
+        <IconButton
+          icon={copied ? IconCheckOutlineRegular : IconCopyOutlineRegular}
+          label={copied ? t('copied') : t('copy')}
+          onClick={onCopy}
+        />
       </div>
     </div>
   )

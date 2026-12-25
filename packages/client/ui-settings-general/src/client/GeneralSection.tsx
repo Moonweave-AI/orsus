@@ -19,7 +19,7 @@ export function GeneralSection({ renderSlot, generalItemIds, fullPage, t }: Gene
     return <div className={css.sections}>
       <section className={css.section}>
         <h2>{t('general.about')}</h2>
-        <div className={css.card}>
+        <div className={`${css.card} ${css.about}`}>
           {renderSlot('settings.general.item', { fullPage }, { only: 'current-version' })}
           {showSettingsFile && renderSlot('settings.general.item', { fullPage }, { only: 'settings-file' })}
         </div>

@@ -35,7 +35,7 @@ function writeBundle(dir: string, version: number): void {
   mkdirSync(pluginDir, { recursive: true })
   writeFileSync(join(bundleDir, 'package.json'), JSON.stringify({
     name: 'addon', version: `${version}.0.0`, type: 'module',
-    dependencies: { 'addon-plugin': `${version}.0.0` }, dsh: { bundle: { patch: './cordis.patch.yml' } },
+    dependencies: { 'addon-plugin': `${version}.0.0` }, orsus: { bundle: { patch: './cordis.patch.yml' } },
   }))
   writeFileSync(join(bundleDir, 'cordis.patch.yml'), JSON.stringify([{ insert: [{ id: 'addon', name: 'addon-plugin' }] }]))
   writeFileSync(join(pluginDir, 'package.json'), JSON.stringify({
@@ -73,7 +73,7 @@ function installOtherBundle(dir: string, shared = false): void {
   mkdirSync(bundleDir, { recursive: true })
   writeFileSync(join(bundleDir, 'package.json'), JSON.stringify({
     name: 'other', version: '1.0.0', dependencies: shared ? { 'addon-plugin': '1.0.0' } : {},
-    dsh: { bundle: { patch: './cordis.patch.yml' } },
+    orsus: { bundle: { patch: './cordis.patch.yml' } },
   }))
   writeFileSync(join(bundleDir, 'cordis.patch.yml'), '[]\n')
   const manifest = readProfileManifest('test', dir)
@@ -96,7 +96,7 @@ async function fixture(options: { live?: boolean; installed?: boolean; enabled?:
   const core = join(dir, 'node_modules', 'core')
   mkdirSync(core, { recursive: true })
   writeFileSync(join(core, 'package.json'), JSON.stringify({
-    name: 'core', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
+    name: 'core', version: '1.0.0', orsus: { bundle: { patch: './cordis.patch.yml' } },
   }))
   writeFileSync(join(core, 'cordis.patch.yml'), JSON.stringify([{ insert: [
     { id: 'manager', name: 'cordis:manager' },

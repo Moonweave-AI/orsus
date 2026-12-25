@@ -1,9 +1,10 @@
 /**
  * The `schedule` and `automation` entity kinds and their actions (`createSchedule`, `updateSchedule`,
  * `setSchedulePaused`, `deleteSchedule`, `createAutomation`, `updateAutomation`, `setAutomationOn`,
- * `deleteAutomation`, `runNow`, and `testAutomation`).
+ * `deleteAutomation`, `runNow`, `testAutomation`, and `dryRunAutomation`).
  *
  * Bridges directly to Host `ctx.automations` when mounted, subscribing to `onRun()` for live SSE patches.
+ * `rule-meta.ts` keeps the owner, instruction, and schedule or event text of each rule.
  * Fails closed when `ctx.automations` is unmounted: list/get return empty and every action throws
  * `WorkspaceActionInvalid({ key: 'automation.engine-unavailable' })` without writing local tables.
  * @module @moonweaveai/orsus-experimental-workspace-work/automations
@@ -18,7 +19,9 @@ import {
 import { opaqueId, slug } from './ids.ts'
 import { toJson, type WorkDomain } from './kernel.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
-import { OVERLAP_POLICY, type RunLogRecord } from './schema.ts'
+import { parseScheduleCadence } from './cadence.ts'
+import { ruleMetaStore } from './rule-meta.ts'
+import { OVERLAP_POLICY, type RuleMetaRecord, type RunLogRecord } from './schema.ts'
 
 /** Kind name of recurring schedules. */
 export const SCHEDULE_KIND = 'schedule'
@@ -30,6 +33,8 @@ export const AUTOMATION_KIND = 'automation'
 export interface HostAutomationRuleView {
   readonly id: string
   readonly scopePage: string
+  /** The Space that holds the page `scopePage`; absent when `scopePage` is the Space itself and on older page triggers. */
+  readonly spaceId?: string | undefined
   readonly authorizer: string
   readonly name: string
   readonly trigger: Record<string, unknown>
@@ -42,6 +47,10 @@ export interface HostAutomationRuleView {
   readonly notify?: boolean | undefined
   readonly createdAt: number
   readonly updatedAt: number
+  /** Why a rule that uses a connected app cannot run now. */
+  readonly unavailable?: string | undefined
+  /** Where the rule came from; may name the Session and resident that made it. */
+  readonly origin?: object | undefined
 }
 
 /** Structural view of one run record from `ctx.automations`. */
@@ -129,7 +138,24 @@ export interface AutomationsServicePort {
     readonly wouldRun: readonly string[]
     readonly needsApproval: boolean
   }
+  /** Create or replace the secret of a Space's webhook rules; the answer is the secret only when it was created. */
+  webhookSecret(space: string, editor: { readonly principal: string }, renew?: boolean): Promise<string | undefined>
+  /** Check a rule that is not stored; nothing is written, delivered, or sent. */
+  dryRun(
+    rule: Record<string, unknown>,
+    editor: { readonly principal: string },
+    event?: Record<string, unknown>,
+  ): Promise<{
+    readonly conditionsPassed?: boolean | undefined
+    readonly actions: readonly { readonly kind: string; readonly outcome: string; readonly detail?: string | undefined }[]
+  }>
   runs(query?: { readonly ruleId?: string | undefined; readonly limit?: number | undefined }): readonly HostAutomationRun[]
+  /** Facts about a rule's runs that survive pruning; an engine without them answers nothing. */
+  stats?(id: string): {
+    readonly lastRun?: { readonly id: string; readonly at: number; readonly outcome: string } | undefined
+    readonly runs30d: number
+    readonly days?: Readonly<Record<string, number>> | undefined
+  }
   onRun(listener: (change: { readonly runId: string; readonly ruleId: string }) => void): () => void
 }
 
@@ -193,27 +219,26 @@ interface CommonPatch {
   readonly approveExternal?: boolean
 }
 
-const DAY_INDEX: Readonly<Record<string, number>> = {
-  sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6,
-}
 const DAY_NAME = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
 function normalizeScheduleSpec(spec: Record<string, unknown>): Record<string, unknown> {
   if (typeof spec['everyMinutes'] === 'number') {
     return { kind: 'schedule', everyMinutes: Math.max(1, Math.min(525_600, Math.trunc(spec['everyMinutes']))) }
   }
-  const utcOffsetMinutes = typeof spec['utcOffsetMinutes'] === 'number'
-    ? Math.max(-840, Math.min(840, Math.trunc(spec['utcOffsetMinutes'])))
-    : 0
+  // An offset the writer left out stays out, so the engine can read the time in a zone; a stated 0 is UTC.
+  const offset = typeof spec['utcOffsetMinutes'] === 'number'
+    ? { utcOffsetMinutes: Math.max(-840, Math.min(840, Math.trunc(spec['utcOffsetMinutes']))) }
+    : {}
+  const zone = typeof spec['timeZone'] === 'string' ? { timeZone: spec['timeZone'] } : {}
   if (typeof spec['cron'] === 'string') {
-    return { kind: 'schedule', cron: spec['cron'], utcOffsetMinutes }
+    return { kind: 'schedule', cron: spec['cron'], ...offset, ...zone }
   }
   const weekly = spec['weekly']
   if (typeof weekly === 'object' && weekly !== null && !Array.isArray(weekly)) {
     const record = weekly as Record<string, unknown>
     const days = Array.isArray(record['days']) ? record['days'].filter((d): d is number => typeof d === 'number') : [1]
     const minute = typeof record['minute'] === 'number' ? Math.max(0, Math.min(1439, Math.trunc(record['minute']))) : 540
-    return { kind: 'schedule', weekly: { days: days.length > 0 ? days : [1], minute }, utcOffsetMinutes }
+    return { kind: 'schedule', weekly: { days: days.length > 0 ? days : [1], minute }, ...offset, ...zone }
   }
   const days = Array.isArray(spec['days']) ? spec['days'].filter((d): d is number => typeof d === 'number') : [1]
   const hour = typeof spec['hour'] === 'number' ? Math.max(0, Math.min(23, Math.trunc(spec['hour']))) : 9
@@ -221,41 +246,31 @@ function normalizeScheduleSpec(spec: Record<string, unknown>): Record<string, un
   return {
     kind: 'schedule',
     weekly: { days: days.length > 0 ? days : [1], minute: hour * 60 + minute },
-    utcOffsetMinutes,
+    ...offset,
+    ...zone,
   }
 }
 
-function parseScheduleTrigger(every: string, explicit?: Record<string, unknown>): Record<string, unknown> {
-  if (explicit !== undefined && explicit['kind'] === 'schedule') return normalizeScheduleSpec(explicit)
-  const trimmed = every.trim()
-  const fields = trimmed.split(/\s+/u)
-  if (fields.length === 5 && fields.every(part => /^[\d*/,-]+$/u.test(part))) {
-    return { kind: 'schedule', cron: trimmed, utcOffsetMinutes: 0 }
+/**
+ * Read a weekly or cron timing in the editor's zone. A timing that already names a zone or a UTC offset keeps it.
+ */
+function inZone(timing: Readonly<Record<string, unknown>>, timeZone: string | undefined): Record<string, unknown> {
+  const wallClock = timing['weekly'] !== undefined || timing['cron'] !== undefined
+  return timeZone === undefined || !wallClock || timing['timeZone'] !== undefined || timing['utcOffsetMinutes'] !== undefined
+    ? { ...timing }
+    : { ...timing, utcOffsetMinutes: 0, timeZone }
+}
+
+function parseScheduleTrigger(every: string, explicit?: Record<string, unknown>, timeZone?: string): Record<string, unknown> {
+  if (explicit !== undefined && explicit['kind'] === 'schedule') return inZone(normalizeScheduleSpec(explicit), timeZone)
+  const timing = parseScheduleCadence(every)
+  if (timing === undefined) {
+    throw new WorkspaceActionInvalid({
+      key: 'automation.schedule-unparsed',
+      params: { detail: `unrecognized schedule '${every}'; use daily, weekdays, weekly days, a day of the month, an interval, or a cron expression` },
+    })
   }
-  const intervalMatch = /^every\s+(\d+)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours)$/iu.exec(trimmed)
-  if (intervalMatch !== null) {
-    const amount = Number(intervalMatch[1])
-    const unit = (intervalMatch[2] ?? '').toLowerCase()
-    const minutes = unit.startsWith('h') ? amount * 60 : amount
-    return { kind: 'schedule', everyMinutes: Math.max(1, Math.min(525_600, minutes)) }
-  }
-  const timeMatch = /(\d{1,2}):(\d{2})/.exec(trimmed)
-  const hour = timeMatch === null ? 9 : Math.min(23, Math.max(0, Number(timeMatch[1])))
-  const minute = timeMatch === null ? 0 : Math.min(59, Math.max(0, Number(timeMatch[2])))
-  const minuteOfDay = hour * 60 + minute
-  const lower = trimmed.toLowerCase()
-  if (lower.startsWith('daily') || lower.includes('every day')) {
-    return { kind: 'schedule', weekly: { days: [0, 1, 2, 3, 4, 5, 6], minute: minuteOfDay }, utcOffsetMinutes: 0 }
-  }
-  const days: number[] = []
-  for (const [token, idx] of Object.entries(DAY_INDEX)) {
-    if (new RegExp(`\\b${token}\\b`, 'i').test(trimmed)) days.push(idx)
-  }
-  return {
-    kind: 'schedule',
-    weekly: { days: days.length > 0 ? days.toSorted((a, b) => a - b) : [1], minute: minuteOfDay },
-    utcOffsetMinutes: 0,
-  }
+  return inZone(timing, timeZone)
 }
 
 function parseEventTrigger(trigger: string, explicit?: Record<string, unknown>): Record<string, unknown> {
@@ -308,6 +323,7 @@ function formatTriggerSummary(trigger: Record<string, unknown>): string {
     return `Daily ${hour}:${minute}`
   }
   if (kind === 'webhook' && typeof trigger['hook'] === 'string') return `webhook:${trigger['hook']}`
+  if (kind === 'integration' && typeof trigger['trigger'] === 'string') return `app:${trigger['trigger']}`
   if (kind === 'chat.message') {
     return typeof trigger['channel'] === 'string' && trigger['channel'] !== '' ? `chat.message:${trigger['channel']}` : 'chat.message'
   }
@@ -315,7 +331,8 @@ function formatTriggerSummary(trigger: Record<string, unknown>): string {
 }
 
 function hasExternalAction(actions: readonly Record<string, unknown>[] | undefined): boolean {
-  return actions !== undefined && actions.some(a => a['kind'] === 'http' || a['kind'] === 'mcp-call' || a['kind'] === 'a2a-call')
+  return actions !== undefined && actions.some(a => a['kind'] === 'http' || a['kind'] === 'mcp-call' || a['kind'] === 'a2a-call'
+    || a['kind'] === 'app-call')
 }
 
 function editorOptions(
@@ -323,9 +340,37 @@ function editorOptions(
   actions: readonly Record<string, unknown>[] | undefined,
   approveExternal: boolean | undefined,
 ): { readonly principal: string; readonly approveExternal?: boolean } {
-  return (approveExternal ?? true) && hasExternalAction(actions)
+  // Approval of outside actions is a member's explicit decision; an agent never approves what it wrote.
+  return actor.kind === 'human' && approveExternal === true && hasExternalAction(actions)
     ? { principal: actor.id, approveExternal: true }
     : { principal: actor.id }
+}
+
+const MAX_WORKSPACE_APPROVAL_CHARS = 8_000
+
+/** Parameters included in workspace approval prompts so a human reviewer sees the full trigger, conditions, and action bodies. */
+function ruleApprovalParams(
+  actor: WorkspaceActor,
+  title: string,
+  trigger: Record<string, unknown>,
+  conditions: Record<string, unknown> | undefined,
+  actions: readonly Record<string, unknown>[],
+): Readonly<Record<string, string>> {
+  const triggerJson = JSON.stringify(trigger)
+  const conditionsJson = conditions === undefined ? undefined : JSON.stringify(conditions)
+  const actionsJson = JSON.stringify(actions)
+  if (actor.kind === 'agent' && hasExternalAction(actions) && actionsJson.length > MAX_WORKSPACE_APPROVAL_CHARS) {
+    throw new WorkspaceActionInvalid({
+      key: 'automation.invalid',
+      params: { detail: `external actions exceed the ${String(MAX_WORKSPACE_APPROVAL_CHARS)}-character approval limit` },
+    })
+  }
+  return {
+    title,
+    trigger: triggerJson,
+    ...(conditionsJson === undefined ? {} : { conditions: conditionsJson }),
+    actions: actionsJson,
+  }
 }
 
 function normalizeAction(action: Record<string, unknown>, actor: WorkspaceActor, fallbackText: string): Record<string, unknown> {
@@ -364,6 +409,9 @@ function synthesizeActions(
   }]
 }
 
+/** The Space whose members manage the rule; an older page trigger names only its page, which keeps it. */
+const spaceOf = (rule: Pick<HostAutomationRuleView, 'scopePage' | 'spaceId'>): string => rule.spaceId ?? rule.scopePage
+
 function ruleOwnerOf(rule: HostAutomationRuleView, metaOwner?: string): string {
   if (metaOwner !== undefined && metaOwner !== '') return metaOwner
   const ask = rule.actions.find(action => action['kind'] === 'ask-resident' && typeof action['resident'] === 'string')
@@ -380,13 +428,14 @@ function ruleInstructionOf(rule: HostAutomationRuleView, metaInstruction?: strin
   return undefined
 }
 
-function mapHostRuns(runs: readonly HostAutomationRun[]): RunLogRecord[] {
+function mapHostRuns(runs: readonly HostAutomationRun[]): (RunLogRecord & { readonly reason?: string })[] {
   return runs.map(run => ({
     id: run.id,
     at: run.startedAt,
     status: run.outcome === 'succeeded' || run.outcome === 'running' ? 'ok' : 'failed',
     outcome: run.outcome,
     by: run.manualBy ?? 'system',
+    ...(run.reason === undefined ? {} : { reason: run.reason }),
     ...(run.manualBy === undefined ? {} : { manual: true }),
     ...(run.finishedAt === undefined ? {} : { durationMs: Math.max(0, run.finishedAt - run.startedAt) }),
     receipts: run.receipts.map(receipt => ({
@@ -402,10 +451,23 @@ function mapHostRuns(runs: readonly HostAutomationRun[]): RunLogRecord[] {
   }))
 }
 
-interface RuleUiMeta {
-  readonly owner?: string | undefined
-  readonly instruction?: string | undefined
-  readonly cadence?: string | undefined
+type RuleUiMeta = Pick<RuleMetaRecord, 'owner' | 'instruction' | 'cadence' | 'cadenceTrigger'>
+
+/* jscpd:ignore-start -- workspace-work and automations do not depend on each other in package.json, so each sorts JSON keys. */
+/** JSON with object keys sorted, so equal triggers compare equal whatever order the engine stores them in. */
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, part: unknown) =>
+    typeof part === 'object' && part !== null && !Array.isArray(part)
+      ? Object.fromEntries(Object.entries(part).toSorted(([a], [b]) => a.localeCompare(b)))
+      : part)
+}
+/* jscpd:ignore-end */
+
+/** The text a rule's timing or event reads as: the stored wording while it still describes the trigger. */
+function ruleLabel(rule: HostAutomationRuleView, meta: RuleUiMeta | undefined): string {
+  return meta?.cadence !== undefined && meta.cadenceTrigger === canonicalJson(rule.trigger)
+    ? meta.cadence
+    : formatTriggerSummary(rule.trigger)
 }
 
 function ruleRev(rule: HostAutomationRuleView, runCount: number): number {
@@ -438,23 +500,32 @@ function ruleToEntity(
   runs: readonly HostAutomationRun[],
   meta: RuleUiMeta | undefined,
   resolveRunTitle?: ResolveRunTitlePort,
+  stats?: ReturnType<NonNullable<AutomationsServicePort['stats']>>,
 ): WorkspaceEntity {
   const isSchedule = rule.trigger['kind'] === 'schedule'
-  const summary = meta?.cadence ?? formatTriggerSummary(rule.trigger)
+  const summary = ruleLabel(rule, meta)
   const instruction = ruleInstructionOf(rule, meta?.instruction)
   const overlap = rule.overlap === 'skip' || rule.overlap === 'queue' || rule.overlap === 'allow' ? rule.overlap : 'queue'
   const owner = ruleOwnerOf(rule, meta?.owner)
-  const title = sanitizeAutomationTitle(rule.scopePage, rule.name, owner, isSchedule ? SCHEDULE_KIND : AUTOMATION_KIND, resolveRunTitle)
+  const title = sanitizeAutomationTitle(spaceOf(rule), rule.name, owner, isSchedule ? SCHEDULE_KIND : AUTOMATION_KIND, resolveRunTitle)
   const base: Record<string, JsonValue> = {
     id: EntityId(rule.id),
     rev: ruleRev(rule, runs.length),
+    createdAt: rule.createdAt,
     title,
     owner,
     overlap,
     notify: rule.notify ?? true,
     triggerSpec: toJson(rule.trigger),
     actions: toJson(rule.actions),
+    conditions: toJson(rule.conditions),
+    authorizer: rule.authorizer,
+    ...(rule.origin === undefined ? {} : { origin: toJson(rule.origin) }),
     history: toJson(mapHostRuns(runs)),
+    ...(stats === undefined ? {} : { runs30d: stats.runs30d }),
+    ...(stats?.days === undefined || Object.keys(stats.days).length === 0 ? {} : { runDays: toJson(stats.days) }),
+    ...(stats?.lastRun === undefined ? {} : { lastRun: toJson(stats.lastRun) }),
+    ...(rule.unavailable === undefined ? {} : { unavailable: rule.unavailable }),
     ...(rule.project === undefined ? {} : { project: rule.project }),
     ...(instruction === undefined ? {} : { instruction }),
     ...(isSchedule
@@ -556,7 +627,7 @@ const RULE_KEYS = {
  * live run updates are pushed over the workspace change stream via `onRun()`. Otherwise list/get return empty
  * and every action fails loud with `WorkspaceActionInvalid({ key: 'automation.engine-unavailable' })`.
  * @param workspace - workspace domain service.
- * @param _domain - retained for caller compatibility; this bridge never reads or writes local rule tables.
+ * @param domain - open work domain holding `rule_meta`; rules and runs stay in the engine.
  * @param now - clock in epoch milliseconds.
  * @param getAutomations - optional getter returning live `ctx.automations` when mounted.
  * @param resolveRunTitle - optional host port resolving human-readable titles for opaque or UUID-prefixed inputs.
@@ -564,12 +635,12 @@ const RULE_KEYS = {
  */
 export function registerAutomations(
   workspace: WorkspaceDomainService,
-  _domain: WorkDomain,
+  domain: WorkDomain,
   now: () => number,
   getAutomations?: () => AutomationsServicePort | undefined,
   resolveRunTitle?: ResolveRunTitlePort,
 ): () => void {
-  const metaByRule = new Map<string, RuleUiMeta>()
+  const { of: metaOf, save: saveMeta, forget: forgetMeta } = ruleMetaStore(domain)
 
   const liveEngine = (): AutomationsServicePort | undefined => getAutomations?.()
 
@@ -585,7 +656,7 @@ export function registerAutomations(
       if (rule === undefined) return
       const runs = engine.runs({ ruleId: rule.id, limit: 20 })
       const kind = rule.trigger['kind'] === 'schedule' ? SCHEDULE_KIND : AUTOMATION_KIND
-      workspace.announce(rule.scopePage, [{ kind, id: EntityId(rule.id), rev: ruleRev(rule, runs.length), op: 'put' }])
+      workspace.announce(spaceOf(rule), [{ kind, id: EntityId(rule.id), rev: ruleRev(rule, runs.length), op: 'put' }])
     })
   }
   const requireEngine = (): AutomationsServicePort => {
@@ -605,7 +676,7 @@ export function registerAutomations(
     ensureRunSubscription()
     const matching = engine.list(actor.spaceId)
       .filter(rule => (kind === SCHEDULE_KIND) === (rule.trigger['kind'] === 'schedule'))
-      .map(rule => ruleToEntity(rule, engine.runs({ ruleId: rule.id, limit: 20 }), metaByRule.get(rule.id), resolveRunTitle))
+      .map(rule => ruleToEntity(rule, engine.runs({ ruleId: rule.id, limit: 20 }), metaOf(rule), resolveRunTitle, engine.stats?.(rule.id)))
     return pageEntities(matching, filter)
   }
 
@@ -617,9 +688,9 @@ export function registerAutomations(
   ): WorkspaceEntity | undefined => {
     ensureRunSubscription()
     const rule = engine.get(entityId)
-    if (rule === undefined || rule.scopePage !== actor.spaceId) return undefined
+    if (rule === undefined || spaceOf(rule) !== actor.spaceId) return undefined
     if ((kind === SCHEDULE_KIND) !== (rule.trigger['kind'] === 'schedule')) return undefined
-    return ruleToEntity(rule, engine.runs({ ruleId: rule.id, limit: 20 }), metaByRule.get(rule.id), resolveRunTitle)
+    return ruleToEntity(rule, engine.runs({ ruleId: rule.id, limit: 20 }), metaOf(rule), resolveRunTitle, engine.stats?.(rule.id))
   }
 
   const hostRuns = (engine: AutomationsServicePort, rule: HostAutomationRuleView): readonly HostAutomationRun[] =>
@@ -630,7 +701,7 @@ export function registerAutomations(
     rule: HostAutomationRuleView,
     runs: readonly HostAutomationRun[],
   ): { readonly value: WorkspaceEntity; readonly patches: EntityPatch[] } => {
-    const entity = ruleToEntity(rule, runs, metaByRule.get(rule.id), resolveRunTitle)
+    const entity = ruleToEntity(rule, runs, metaOf(rule), resolveRunTitle, liveEngine()?.stats?.(rule.id))
     return { value: entity, patches: [{ kind, id: entity.id, rev: entity.rev, op: 'put' }] }
   }
 
@@ -643,11 +714,28 @@ export function registerAutomations(
   ): HostAutomationRuleView => {
     ensureRunSubscription()
     const rule = engine.get(ruleId)
-    if (rule === undefined || rule.scopePage !== actor.spaceId || (rule.trigger['kind'] === 'schedule') !== (kind === SCHEDULE_KIND)) {
+    if (rule === undefined || spaceOf(rule) !== actor.spaceId || (rule.trigger['kind'] === 'schedule') !== (kind === SCHEDULE_KIND)) {
       throw new WorkspaceActionInvalid({ key: RULE_KEYS[kind].notFound })
     }
     return rule
   }
+
+  const newRule = (
+    actor: WorkspaceActor,
+    input: CommonCreate,
+    spec: { readonly title: string; readonly trigger: Record<string, unknown>; readonly enabled: boolean },
+  ) => ({
+    scopePage: actor.spaceId,
+    authorizer: actor.id,
+    name: spec.title,
+    trigger: spec.trigger,
+    ...(input.conditions === undefined ? {} : { conditions: input.conditions }),
+    actions: synthesizeActions(input.actions, input.instruction, input.owner, actor, spec.title),
+    enabled: spec.enabled,
+    overlap: input.overlap ?? 'skip',
+    ...(input.project === undefined ? {} : { project: input.project }),
+    notify: input.notify ?? true,
+  })
 
   const planEngineCreate = (
     kind: RuleKind,
@@ -662,33 +750,30 @@ export function registerAutomations(
       readonly inverseAction: string
     },
   ) => {
-    const actions = synthesizeActions(input.actions, input.instruction, input.owner, actor, spec.title)
+    const wanted = newRule(actor, input, spec)
     const minted = { id: input.id ?? spec.title }
+    const external = hasExternalAction(wanted.actions)
     return {
       get target() { return { kind, id: EntityId(minted.id), label: spec.title } },
       text: { key: RULE_KEYS[kind].created, params: { title: spec.title } },
+      ...(external ? { sensitive: true } : {}),
+      ask: {
+        key: RULE_KEYS[kind].created,
+        params: ruleApprovalParams(actor, spec.title, wanted.trigger, wanted.conditions, wanted.actions),
+      },
       async apply() {
+        let rule: HostAutomationRuleView
         try {
-          const rule = await engine.create({
-            scopePage: actor.spaceId,
-            authorizer: actor.id,
-            name: spec.title,
-            trigger: spec.trigger,
-            ...(input.conditions === undefined ? {} : { conditions: input.conditions }),
-            actions,
-            enabled: spec.enabled,
-            overlap: input.overlap ?? 'skip',
-            ...(input.project === undefined ? {} : { project: input.project }),
-            notify: input.notify ?? true,
-          }, editorOptions(actor, actions, input.approveExternal))
-          minted.id = rule.id
-          metaByRule.set(rule.id, {
-            owner: input.owner, instruction: input.instruction, cadence: spec.cadence,
-          })
-          return putOutcome(kind, rule, [])
+          rule = await engine.create(wanted, editorOptions(actor, wanted.actions, input.approveExternal))
         } catch (error: unknown) {
           translateHostError(error)
         }
+        minted.id = rule.id
+        await saveMeta(rule, {
+          owner: input.owner, instruction: input.instruction,
+          cadence: spec.cadence, cadenceTrigger: canonicalJson(rule.trigger),
+        })
+        return putOutcome(kind, rule, [])
       },
       inverse: () => ({ action: spec.inverseAction, input: { id: minted.id } }),
     }
@@ -702,16 +787,17 @@ export function registerAutomations(
     inverseAction: string,
   ) => {
     const source = engineRule(engine, kind, ruleId, actor)
-    const priorMeta = metaByRule.get(source.id)
+    const priorMeta = metaOf(source)
     const copyTitle = `${source.name} (copy)`
     const minted = { id: copyTitle }
     return {
       get target() { return { kind, id: EntityId(minted.id), label: copyTitle } },
       text: { key: RULE_KEYS[kind].created, params: { title: copyTitle } },
       async apply() {
+        let rule: HostAutomationRuleView
         try {
-          const rule = await engine.create({
-            scopePage: actor.spaceId,
+          rule = await engine.create({
+            scopePage: source.scopePage,
             authorizer: actor.id,
             name: copyTitle,
             trigger: structuredClone(source.trigger),
@@ -722,13 +808,13 @@ export function registerAutomations(
             overlap: source.overlap ?? 'skip',
             ...(source.project === undefined ? {} : { project: source.project }),
             ...(source.notify === undefined ? {} : { notify: source.notify }),
-          }, editorOptions(actor, source.actions, true))
-          minted.id = rule.id
-          if (priorMeta !== undefined) metaByRule.set(rule.id, { ...priorMeta })
-          return putOutcome(kind, rule, [])
+          }, editorOptions(actor, source.actions, false))
         } catch (error: unknown) {
           translateHostError(error)
         }
+        minted.id = rule.id
+        if (priorMeta !== undefined) await saveMeta(rule, priorMeta)
+        return putOutcome(kind, rule, [])
       },
       inverse: () => ({ action: inverseAction, input: { id: minted.id } }),
     }
@@ -744,18 +830,23 @@ export function registerAutomations(
       /** The patch's schedule cadence or event trigger text. */
       readonly input: string | undefined
       readonly parse: (trigger: string, explicit?: Record<string, unknown>) => Record<string, unknown>
+      /** The editing member's zone, which a schedule saved without one takes on. */
+      readonly timeZone?: string | undefined
     },
   ) => {
     const before = engineRule(engine, kind, ruleId, actor)
-    const priorMeta = metaByRule.get(before.id)
+    const priorMeta = metaOf(before)
     const nextOwner = patch.owner ?? priorMeta?.owner ?? ruleOwnerOf(before)
     const cleanPatchTitle = patch.title === undefined
       ? undefined
       : sanitizeAutomationTitle(actor.spaceId, patch.title, nextOwner, kind, resolveRunTitle)
     const nextTitle = cleanPatchTitle ?? sanitizeAutomationTitle(actor.spaceId, before.name, nextOwner, kind, resolveRunTitle)
-    const nextTrigger = patch.triggerSpec !== undefined || trigger.input !== undefined
-      ? trigger.parse(trigger.input ?? priorMeta?.cadence ?? formatTriggerSummary(before.trigger), patch.triggerSpec)
-      : undefined
+    // An editor sends the label it read back unchanged; parsing it again could not restore an offset or event filter.
+    const rewritten = trigger.input !== undefined && trigger.input !== ruleLabel(before, priorMeta)
+    const zoned = inZone(before.trigger, trigger.timeZone)
+    const nextTrigger = patch.triggerSpec !== undefined || rewritten
+      ? trigger.parse(trigger.input ?? ruleLabel(before, priorMeta), patch.triggerSpec)
+      : canonicalJson(zoned) === canonicalJson(before.trigger) ? undefined : zoned
     const instruction = patch.instruction ?? undefined
     const actionOwner = patch.owner ?? priorMeta?.owner
     const nextActions = patch.actions !== undefined
@@ -763,12 +854,26 @@ export function registerAutomations(
       : patch.instruction !== undefined || patch.owner !== undefined
         ? synthesizeActions(undefined, instruction, actionOwner, actor, nextTitle)
         : undefined
+    const effectiveActions = nextActions ?? before.actions
+    const external = hasExternalAction(effectiveActions)
     return {
       target: { kind, id: EntityId(before.id), label: nextTitle },
       text: { key: RULE_KEYS[kind].updated, params: { title: nextTitle } },
+      ...(external ? { sensitive: true } : {}),
+      ask: {
+        key: RULE_KEYS[kind].updated,
+        params: ruleApprovalParams(
+          actor,
+          nextTitle,
+          nextTrigger ?? before.trigger,
+          patch.conditions ?? before.conditions,
+          effectiveActions,
+        ),
+      },
       async apply() {
+        let updated: HostAutomationRuleView
         try {
-          const updated = await engine.update(before.id, {
+          updated = await engine.update(before.id, {
             ...(cleanPatchTitle === undefined ? {} : { name: cleanPatchTitle }),
             ...(nextTrigger === undefined ? {} : { trigger: nextTrigger }),
             ...(patch.conditions === undefined ? {} : { conditions: patch.conditions }),
@@ -777,16 +882,16 @@ export function registerAutomations(
             ...(patch.project === undefined ? {} : { project: patch.project }),
             ...(patch.notify === undefined ? {} : { notify: patch.notify }),
           }, editorOptions(actor, nextActions ?? before.actions, patch.approveExternal), before.revision)
-          metaByRule.set(before.id, {
-            ...priorMeta,
-            ...(patch.owner === undefined ? {} : { owner: patch.owner }),
-            ...(patch.instruction === undefined ? {} : { instruction: patch.instruction ?? undefined }),
-            ...(trigger.input === undefined ? {} : { cadence: trigger.input }),
-          })
-          return putOutcome(kind, updated, hostRuns(engine, updated))
         } catch (error: unknown) {
           translateHostError(error)
         }
+        await saveMeta(updated, {
+          ...priorMeta,
+          ...(patch.owner === undefined ? {} : { owner: patch.owner }),
+          ...(patch.instruction === undefined ? {} : { instruction: patch.instruction ?? undefined }),
+          ...(trigger.input === undefined ? {} : { cadence: trigger.input, cadenceTrigger: canonicalJson(updated.trigger) }),
+        })
+        return putOutcome(kind, updated, hostRuns(engine, updated))
       },
     }
   }
@@ -799,17 +904,30 @@ export function registerAutomations(
     enabled: boolean,
     textKey: string,
     inverse: (before: HostAutomationRuleView) => { readonly action: string; readonly input: Record<string, JsonValue> },
+    approveExternal?: boolean,
   ) => {
     const before = engineRule(engine, kind, ruleId, actor)
     const cleanTitle = sanitizeAutomationTitle(
-      actor.spaceId, before.name, ruleOwnerOf(before, metaByRule.get(before.id)?.owner), kind, resolveRunTitle,
+      actor.spaceId, before.name, ruleOwnerOf(before, metaOf(before)?.owner), kind, resolveRunTitle,
     )
+    const external = enabled && hasExternalAction(before.actions)
     return {
       target: { kind, id: EntityId(before.id), label: cleanTitle },
       text: { key: textKey, params: { title: cleanTitle } },
+      ...(external ? { sensitive: true } : {}),
+      ...(enabled
+        ? {
+          ask: {
+            key: textKey,
+            params: ruleApprovalParams(actor, cleanTitle, before.trigger, before.conditions, before.actions),
+          },
+        }
+        : {}),
       async apply() {
         try {
-          const updated = await engine.update(before.id, { enabled }, { principal: actor.id }, before.revision)
+          // A member who switches a rule on may approve its outside actions with the same step.
+          const editor = editorOptions(actor, before.actions, enabled ? approveExternal : undefined)
+          const updated = await engine.update(before.id, { enabled }, editor, before.revision)
           return putOutcome(kind, updated, hostRuns(engine, updated))
         } catch (error: unknown) {
           translateHostError(error)
@@ -821,19 +939,19 @@ export function registerAutomations(
 
   const planEngineDelete = (kind: RuleKind, engine: AutomationsServicePort, actor: WorkspaceActor, ruleId: string) => {
     const before = engineRule(engine, kind, ruleId, actor)
-    const snapshot = ruleToEntity(before, hostRuns(engine, before), metaByRule.get(before.id), resolveRunTitle)
+    const snapshot = ruleToEntity(before, hostRuns(engine, before), metaOf(before), resolveRunTitle, engine.stats?.(before.id))
     return {
       target: { kind, id: EntityId(before.id), label: before.name },
       text: { key: RULE_KEYS[kind].deleted, params: { title: before.name } },
       async apply() {
         try {
           await engine.remove(before.id, { principal: actor.id }, before.revision)
-          metaByRule.delete(before.id)
-          const patches: EntityPatch[] = [{ kind, id: snapshot.id, rev: snapshot.rev + 1, op: 'drop' }]
-          return { value: snapshot, patches }
         } catch (error: unknown) {
           translateHostError(error)
         }
+        await forgetMeta(before)
+        const patches: EntityPatch[] = [{ kind, id: snapshot.id, rev: snapshot.rev + 1, op: 'drop' }]
+        return { value: snapshot, patches }
       },
     }
   }
@@ -850,6 +968,7 @@ export function registerAutomations(
   const overlapField = sk.enum(OVERLAP_POLICY)
   const everyField = sk.string({ trim: true, min: 1, max: 120, aliases: ['cadence', 'cron'] })
   const triggerTextField = sk.string({ trim: true, min: 1, max: 200 })
+  const timeZoneField = sk.string({ trim: true, min: 1, max: 100 })
 
   const scalarDataField: SemanticField<string | number | boolean> = {
     meta: { type: 'string | number | boolean', required: true },
@@ -892,11 +1011,12 @@ export function registerAutomations(
     ...commonCreateFields,
     every: everyField,
     paused: sk.optional(sk.boolean()),
+    timeZone: sk.optional(timeZoneField),
   }, { description: 'Create a recurring schedule.' })
 
   const updateScheduleInput = sk.patchEnvelope(
     { id: scheduleIdField },
-    { ...commonPatchFields, every: sk.optional(everyField) },
+    { ...commonPatchFields, every: sk.optional(everyField), timeZone: sk.optional(timeZoneField) },
     { description: 'Update fields on a recurring schedule.' },
   )
 
@@ -922,6 +1042,7 @@ export function registerAutomations(
   const setAutomationOnInput = sk.object({
     id: automationIdField,
     on: sk.boolean({ aliases: ['enabled'] }),
+    approveExternal: sk.optional(sk.boolean()),
   }, { description: 'Enable or disable an event-driven automation rule.' })
 
   const deleteAutomationInput = sk.object({ id: automationIdField })
@@ -941,6 +1062,17 @@ export function registerAutomations(
     eventKind: sk.optional(sk.string({ min: 1 })),
     data: sk.optional(sk.record(scalarDataField)),
   }, { description: 'Dry-run an automation rule against a sample event.' })
+
+  const webhookSecretInput = sk.object({ renew: sk.optional(sk.boolean()) }, { description: 'Create the webhook secret of this Space.' })
+
+  const dryRunAutomationInput = sk.object({
+    ...commonCreateFields,
+    kind: sk.enum([SCHEDULE_KIND, AUTOMATION_KIND] as const),
+    every: sk.optional(everyField),
+    timeZone: sk.optional(timeZoneField),
+    trigger: sk.optional(triggerTextField),
+    data: sk.optional(sk.record(scalarDataField)),
+  }, { description: 'Check a schedule or an automation that is not stored.' })
 
   const scheduleLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`schedule:${actor.spaceId}:${input.id}`]
   const automationLock = (input: { readonly id: string }, actor: WorkspaceActor) => [`automation:${actor.spaceId}:${input.id}`]
@@ -988,7 +1120,7 @@ export function registerAutomations(
         const cleanTitle = sanitizeAutomationTitle(actor.spaceId, input.title, owner, SCHEDULE_KIND, resolveRunTitle)
         return planEngineCreate(SCHEDULE_KIND, engine, actor, input, {
           title: cleanTitle,
-          trigger: parseScheduleTrigger(input.every, input.triggerSpec),
+          trigger: parseScheduleTrigger(input.every, input.triggerSpec, input.timeZone),
           enabled: input.paused !== true,
           cadence: input.every,
           inverseAction: 'deleteSchedule',
@@ -1005,7 +1137,9 @@ export function registerAutomations(
       plan(input, actor) {
         const engine = requireEngine()
         return planEngineUpdate(SCHEDULE_KIND, engine, actor, input.id, input.patch, {
-          input: input.patch.every, parse: parseScheduleTrigger,
+          input: input.patch.every,
+          parse: (every, explicit) => parseScheduleTrigger(every, explicit, input.patch.timeZone),
+          timeZone: input.patch.timeZone,
         })
       },
     }),
@@ -1093,7 +1227,7 @@ export function registerAutomations(
         const textKey = input.on ? 'automation.enabled' : 'automation.disabled'
         return planEngineToggle(AUTOMATION_KIND, engine, actor, input.id, input.on, textKey, before => ({
           action: 'setAutomationOn', input: { id: before.id, on: before.enabled },
-        }))
+        }), input.approveExternal)
       },
     }),
     workspace.registerAction('deleteAutomation', {
@@ -1129,7 +1263,7 @@ export function registerAutomations(
       plan(_input, actor) {
         const engine = requireEngine()
         ensureRunSubscription()
-        const enabled = engine.list(actor.spaceId).filter(rule => rule.scopePage === actor.spaceId && rule.enabled)
+        const enabled = engine.list(actor.spaceId).filter(rule => rule.enabled && spaceOf(rule) === actor.spaceId)
         return {
           target: { kind: AUTOMATION_KIND, id: EntityId(actor.spaceId), label: actor.spaceId },
           text: { key: 'automation.paused-all', params: { count: enabled.length } },
@@ -1154,7 +1288,7 @@ export function registerAutomations(
             }
             const patches: EntityPatch[] = paused.map(({ next }) => {
               const kind = next.trigger['kind'] === 'schedule' ? SCHEDULE_KIND : AUTOMATION_KIND
-              const entity = ruleToEntity(next, hostRuns(engine, next), metaByRule.get(next.id), resolveRunTitle)
+              const entity = ruleToEntity(next, hostRuns(engine, next), metaOf(next), resolveRunTitle, engine.stats?.(next.id))
               return { kind, id: entity.id, rev: entity.rev, op: 'put' }
             })
             return { value: { pausedIds: paused.map(entry => entry.next.id), count: paused.length }, patches }
@@ -1173,15 +1307,21 @@ export function registerAutomations(
         const engine = requireEngine()
         const rule = engineRule(engine, input.kind, input.id, actor)
         const cleanTitle = sanitizeAutomationTitle(
-          actor.spaceId, rule.name, ruleOwnerOf(rule, metaByRule.get(rule.id)?.owner), input.kind, resolveRunTitle,
+          actor.spaceId, rule.name, ruleOwnerOf(rule, metaOf(rule)?.owner), input.kind, resolveRunTitle,
         )
+        const external = hasExternalAction(rule.actions)
         return {
           target: { kind: input.kind, id: EntityId(rule.id), label: cleanTitle },
           text: { key: 'run.manual', params: { title: cleanTitle } },
+          ...(external ? { sensitive: true } : {}),
+          ask: {
+            key: 'run.manual',
+            params: ruleApprovalParams(actor, cleanTitle, rule.trigger, rule.conditions, rule.actions),
+          },
           async apply() {
             try {
               const preview = engine.previewRunNow(rule.id)
-              await engine.runNow(rule.id, { principal: actor.id, approveExternal: true }, preview.revision)
+              await engine.runNow(rule.id, { principal: actor.id }, preview.revision)
               const refreshed = engine.get(rule.id) ?? rule
               return putOutcome(input.kind, refreshed, hostRuns(engine, rule))
             } catch (error: unknown) {
@@ -1200,7 +1340,7 @@ export function registerAutomations(
       plan(input, actor) {
         const engine = requireEngine()
         const rule = engine.get(input.id)
-        if (rule === undefined || rule.scopePage !== actor.spaceId) {
+        if (rule === undefined || spaceOf(rule) !== actor.spaceId) {
           throw new WorkspaceActionInvalid({ key: 'automation.not-found' })
         }
         const kind = rule.trigger['kind'] === 'schedule' ? SCHEDULE_KIND : AUTOMATION_KIND
@@ -1213,13 +1353,82 @@ export function registerAutomations(
             const result = engine.test(rule.id, {
               id: opaqueId('test'),
               kind: sampleKind,
-              scopePage: actor.spaceId,
+              scopePage: rule.scopePage,
               actor: actor.id,
               at: now(),
               trust: 'internal',
               data: input.data ?? {},
             })
             return Promise.resolve({ value: toJson(result), patches: [] })
+          },
+        }
+      },
+    }),
+    workspace.registerAction('createWebhookSecret', {
+      authority: 'sensitive',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Create or replace the secret with which outside programs start webhook automations. People only.',
+      input: webhookSecretInput,
+      plan(input, actor) {
+        const engine = requireEngine()
+        // The answer carries the secret, which must reach neither a model nor a Session log.
+        if (actor.kind !== 'human') throw new WorkspaceActionInvalid({ key: 'automation.secret-people-only' })
+        const renew = input.renew === true
+        return {
+          target: { kind: AUTOMATION_KIND, id: EntityId('webhook-secret'), label: 'Webhook' },
+          text: { key: renew ? 'automation.secret-replaced' : 'automation.secret-created' },
+          async apply() {
+            try {
+              const secret = await engine.webhookSecret(actor.spaceId, { principal: actor.id }, renew)
+              return { value: { created: secret !== undefined, ...(secret === undefined ? {} : { secret }) }, patches: [] }
+            } catch (error: unknown) {
+              if (error instanceof Error && 'code' in error && error.code === 'forbidden') throw new WorkspaceActionInvalid({ key: 'people.manager-only' })
+              return translateHostError(error)
+            }
+          },
+        }
+      },
+    }),
+    workspace.registerAction('dryRunAutomation', {
+      authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Check a schedule or an automation that is not stored: whether it would run, and which steps ask first.',
+      input: dryRunAutomationInput,
+      plan(input, actor) {
+        const engine = requireEngine()
+        const wanted = newRule(actor, input, {
+          title: input.title,
+          trigger: input.kind === SCHEDULE_KIND
+            ? parseScheduleTrigger(input.every ?? '', input.triggerSpec, input.timeZone)
+            : parseEventTrigger(input.trigger ?? '', input.triggerSpec),
+          enabled: false,
+        })
+        return {
+          silent: true,
+          target: { kind: input.kind, id: EntityId(input.title), label: input.title },
+          text: { key: 'automation.tested', params: { title: input.title } },
+          async apply() {
+            // A schedule starts with the clock, so there is no event to compare.
+            const event = input.kind === SCHEDULE_KIND ? undefined : {
+              id: opaqueId('test'), kind: wanted.trigger['kind'], scopePage: actor.spaceId, actor: actor.id, at: now(), trust: 'internal', data: input.data ?? {},
+            }
+            try {
+              const tested = await engine.dryRun(wanted, { principal: actor.id }, event)
+              const refused = tested.actions.find(action => action.outcome === 'deny')
+              return {
+                value: toJson({
+                  conditionsPassed: tested.conditionsPassed ?? true,
+                  wouldRun: tested.actions.filter(action => action.outcome !== 'deny').map(action => action.kind),
+                  needsApproval: tested.actions.some(action => action.outcome === 'approval'),
+                  ...(refused === undefined ? {} : { refused: refused.detail ?? refused.kind }),
+                }),
+                patches: [],
+              }
+            } catch (error: unknown) {
+              return translateHostError(error)
+            }
           },
         }
       },

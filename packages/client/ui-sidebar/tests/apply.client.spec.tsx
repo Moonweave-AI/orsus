@@ -11,6 +11,8 @@ import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import { HeaderLeadingControls } from '../src/client/HeaderLeadingControls.tsx'
 import { apply as hostApply } from '../src/index.ts'
 
+const noSessionTarget = createSnapshotStore(undefined)
+
 const owners = new Set<Fiber>()
 afterEach(async () => {
   try {
@@ -34,7 +36,8 @@ async function bench(declare = true) {
   await ctx.plugin(SlotRegistry).await()
   const panelInfo = createSnapshotStore<{ activePanelId: MainPanelId | null }>({ activePanelId: null })
   const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn(), panelInfo }
-  const uiWorkspace = { startSession: vi.fn() }
+  const uiWorkspace = { startSession: vi.fn(), newSessionTarget: noSessionTarget, searchEntry: noSessionTarget,
+    searchRequested: { getSnapshot: () => false, subscribe: () => () => {} }, openSearch: vi.fn() }
   ctx.provide('shortcuts', { catalog: createSnapshotStore([]), registerFixed: () => () => {}, observeFixedInput: () => () => {} } as never)
   ctx.provide('layout', layout)
   ctx.provide('uiWorkspace', uiWorkspace as never)
@@ -62,6 +65,27 @@ describe('ui-sidebar apply', () => {
     expect(inject).toEqual(['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts'])
   })
 
+  it('registers the update pill in a browser and leaves Desktop updates to their own control', async () => {
+    const updatePills = (slots: SlotRegistry) => slots.entries('sidebar.footer.action')
+      .filter(entry => 'id' in entry.options && entry.options.id === 'shell-update')
+    const web = await bench()
+    await web.ctx.plugin({ inject: [...inject], apply }).await()
+    expect(updatePills(web.slots)).toHaveLength(1)
+
+    const subscribe = vi.fn(() => () => {})
+    vi.stubGlobal('orsusDesktop', {
+      protocolVersion: 1, updates: { status: () => Promise.resolve({ phase: 'idle' }), open: vi.fn(), subscribe },
+    })
+    try {
+      const desktop = await bench()
+      await desktop.ctx.plugin({ inject: [...inject], apply }).await()
+      expect(updatePills(desktop.slots)).toHaveLength(0)
+      expect(subscribe).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('registers the shell and declares its child seats', async () => {
     const b = await bench()
     await b.ctx.plugin({ inject: [...inject], apply }).await()
@@ -80,11 +104,12 @@ describe('ui-sidebar apply', () => {
     const leading = b.slots.entries('shell.leading')
     expect(leading).toHaveLength(1)
     expect(leading[0]!.component).toBe(HeaderLeadingControls)
+    expect(b.slots.spec('shell.leading.badge')).toEqual({ kind: 'single', scope: 'root' })
     expect(leading[0]!.locale).toBe('sidebar')
     expect(leading[0]!.inject).toBe(b.slots.entries('sidebar')[0]!.inject)
     const injected = (b.slots.entries('sidebar')[0]!.inject as () => SidebarRootInjected)()
     expect(Object.keys(injected)).toEqual([
-      'startSession', 'toggleSidebar', 'selectPanel', 'attachIconRenderer', 'hooks',
+      'startSession', 'toggleSidebar', 'openSearch', 'selectPanel', 'attachIconRenderer', 'hooks',
     ])
     expect(injected.hooks.panels.getSnapshot()).toEqual([])
     expect(b.slots.entries('main')).toEqual([])
@@ -93,6 +118,8 @@ describe('ui-sidebar apply', () => {
     expect(b.uiWorkspace.startSession).toHaveBeenCalledWith('workspace')
     injected.startSession()
     expect(b.uiWorkspace.startSession).toHaveBeenLastCalledWith(undefined)
+    injected.openSearch()
+    expect(b.uiWorkspace.openSearch).toHaveBeenCalledOnce()
     injected.toggleSidebar()
     expect(b.layout.toggleSidebar).toHaveBeenCalledOnce()
     const panelId = 'custom-panel' as MainPanelId

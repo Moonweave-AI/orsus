@@ -42,7 +42,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { Document, isMap, isScalar, parseDocument, type YAMLError } from 'yaml'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
-import { canonicalizeWatchPath, resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { canonicalizeWatchPath, resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { launchEnvironmentOf } from '@moonweaveai/orsus-launch-environment'
 import { CredentialProvider, credentialKey, credentialRef, isCredentialRefName, parseCredentialKey } from '@moonweaveai/orsus-credentials'
 import type {
@@ -84,8 +84,8 @@ export const CREDENTIALS_FILENAME = '.credentials.yaml'
 export interface Config {
   /** Credentials document path; defaults to `.credentials.yaml` under the harness home. */
   path?: string
-  /** Harness home used when `path` is omitted; defaults to `$ORSUS_HOME` or `~/.dsh`. */
-  dshHome?: string
+  /** Harness home used when `path` is omitted; defaults to `$ORSUS_HOME` or `~/.orsus`. */
+  orsusHome?: string
   /** Watch the document and hot-publish external edits; defaults to true. */
   watch?: boolean
   /** Watcher write-settle window in milliseconds; defaults to 100. */
@@ -97,7 +97,7 @@ export interface Config {
    * Defaults to `file`.
    */
   storage?: 'file' | 'keychain'
-  /** Keychain service name that groups this store's entries; defaults to `moonweaveai-dsh`. */
+  /** Keychain service name that groups this store's entries; defaults to `moonweaveai-dsh`, where earlier releases saved entries. */
   keychainService?: string
   /**
    * Move every secret still in the file into the keychain at startup, once the
@@ -121,7 +121,7 @@ interface ResolvedSpec {
  */
 export function resolveSpec(config: Config): ResolvedSpec {
   return {
-    filename: resolve(config.path ?? join(resolveDshHome(config.dshHome), CREDENTIALS_FILENAME)),
+    filename: resolve(config.path ?? join(resolveOrsusHome(config.orsusHome), CREDENTIALS_FILENAME)),
     watch: config.watch ?? true,
     debounceMs: config.debounceMs ?? 100,
   }
@@ -160,7 +160,7 @@ const GROUP_OTHER_BITS = 0o077
  * wait is sized by the longest holder it can meet, and refs and records share
  * one file and one lock, so every writer of this document — reference writes
  * and record deletes included — waits this long, not only the mutation that
- * holds it. Like the retry cadence in `dsh-atomic-write`, this is a
+ * holds it. Like the retry cadence in `orsus-atomic-write`, this is a
  * robustness bound of the write protocol rather than a deployment choice: it
  * is sized by what a provider request costs, which no deployment varies.
  */
@@ -702,11 +702,15 @@ export interface KeychainMigrationResult {
 /** Error raised when a signed-out session attempts to write user-scoped credentials. */
 const SIGNED_OUT_WRITE_ERROR = 'Sign in required to modify credentials'
 const PRINCIPAL_REF_SCOPE = 'principal-ref'
-const PRINCIPAL_OAUTH_SCOPE = 'principal-oauth'
-const USER_OAUTH_SCOPE = 'llm-pi-ai'
+/**
+ * Record scopes that hold the sign-ins of one person, each with the vault scope its records are stored under while an
+ * account is signed in: model provider OAuth, and connected apps.
+ */
+const USER_SCOPES = [
+  { scope: 'llm-pi-ai', vault: 'principal-oauth' },
+  { scope: 'integrations', vault: 'principal-integrations' },
+] as const
 const PRINCIPAL_REF_PREFIX = `${PRINCIPAL_REF_SCOPE}/`
-const PRINCIPAL_OAUTH_PREFIX = `${PRINCIPAL_OAUTH_SCOPE}/`
-const USER_OAUTH_PREFIX = `${USER_OAUTH_SCOPE}/`
 const HEX_PATTERN = /^[0-9a-f]+$/
 const IDENTITY_RECORD_KEYS = ['orsus-account-platform/identity', 'cantilune-account-platform/identity'] as const
 const RESCOPED_REF_ALIASES: Readonly<Record<string, readonly string[]>> = {
@@ -739,21 +743,30 @@ function decodePrincipalRefKey(key: string): { uidHex: string; ref: CredentialRe
   return { uidHex, ref: credentialRef(decoded) }
 }
 
-/** Map one principal account id and OAuth provider id to its internal vault record key. */
-function principalOAuthKey(uid: string, providerId: string): CredentialKey {
-  return credentialKey(PRINCIPAL_OAUTH_SCOPE, `${encodePrincipalUid(uid)}--${providerId}`)
+/** Whether a record key belongs to a user-scoped scope, addressed without its account. */
+function isUserScopedKey(key: string): boolean {
+  return USER_SCOPES.some(entry => key.startsWith(`${entry.scope}/`))
 }
 
-/** Decode an internal principal-oauth record key back to its hex-encoded account id and provider id. */
-function decodePrincipalOAuthKey(key: string): { uidHex: string; providerId: string } | undefined {
-  if (!key.startsWith(PRINCIPAL_OAUTH_PREFIX)) return undefined
-  const body = key.slice(PRINCIPAL_OAUTH_PREFIX.length)
+/** Map a user-scoped record key to the internal vault record key of one principal account. */
+function principalRecordKey(uid: string, key: CredentialKey): CredentialKey {
+  const entry = USER_SCOPES.find(candidate => key.startsWith(`${candidate.scope}/`))
+  return entry === undefined
+    ? key
+    : credentialKey(entry.vault, `${encodePrincipalUid(uid)}--${key.slice(entry.scope.length + 1)}`)
+}
+
+/** Decode an internal principal record key back to its hex-encoded account id and the key callers use. */
+function decodePrincipalRecordKey(key: string): { uidHex: string; userKey: CredentialKey } | undefined {
+  const entry = USER_SCOPES.find(candidate => key.startsWith(`${candidate.vault}/`))
+  if (entry === undefined) return undefined
+  const body = key.slice(entry.vault.length + 1)
   const sep = body.indexOf('--')
   if (sep <= 1 || !body.startsWith('u')) return undefined
   const uidHex = body.slice(1, sep)
-  const providerId = body.slice(sep + 2)
-  if (!HEX_PATTERN.test(uidHex) || providerId.length === 0) return undefined
-  return { uidHex, providerId }
+  const id = body.slice(sep + 2)
+  if (!HEX_PATTERN.test(uidHex) || id.length === 0) return undefined
+  return { uidHex, userKey: credentialKey(entry.scope, id) }
 }
 
 /** Extract the non-empty secret string stored inside one principal-ref grant record. */
@@ -777,7 +790,7 @@ function recordAccount(key: string): string {
 export class LocalCredentialProvider extends CredentialProvider {
   static Config: z<Config> = z.object({
     path: z.string(),
-    dshHome: z.string(),
+    orsusHome: z.string(),
     watch: z.boolean().default(true),
     debounceMs: z.number().min(0).default(100),
     storage: z.union(['file', 'keychain']).default('file'),
@@ -858,7 +871,7 @@ export class LocalCredentialProvider extends CredentialProvider {
    * `.env` files this provider falls back to.
    */
   override secretPaths(): readonly string[] {
-    return [this.spec.filename, resolve('.env'), join(resolveDshHome(this.config.dshHome), '.env')]
+    return [this.spec.filename, resolve('.env'), join(resolveOrsusHome(this.config.orsusHome), '.env')]
   }
 
   /** The managed document, which every write replaces through a temporary sibling under a sibling lock. */
@@ -979,18 +992,15 @@ export class LocalCredentialProvider extends CredentialProvider {
     return undefined
   }
 
-  /** Remap a user-scoped OAuth record key into the active principal's vault when signed in. */
+  /** Remap a user-scoped record key into the active principal's vault when signed in. */
   private resolveStorageRecordKey(key: CredentialKey): CredentialKey {
     const uid = this.activeAccountUid()
-    if (uid !== undefined && key.startsWith(USER_OAUTH_PREFIX)) {
-      return principalOAuthKey(uid, key.slice(USER_OAUTH_PREFIX.length))
-    }
-    return key
+    return uid === undefined ? key : principalRecordKey(uid, key)
   }
 
   /**
    * Switch the active principal scope and notify live listeners for every known
-   * reference and user-scoped OAuth record so model catalogs and settings cards refresh.
+   * reference and user-scoped record so model catalogs, settings cards, and connected apps refresh.
    * @param scope - `'account-<id>'`, `'signed-out'`, or `null` for legacy local-owner mode.
    */
   override setPrincipalScope(scope: string | null): void {
@@ -1005,14 +1015,12 @@ export class LocalCredentialProvider extends CredentialProvider {
         affectedRefs.add(refEntry.ref)
         continue
       }
-      if (key.startsWith(USER_OAUTH_PREFIX)) {
+      if (isUserScopedKey(key)) {
         affectedRecords.add(parseCredentialKey(key))
         continue
       }
-      const oauthEntry = decodePrincipalOAuthKey(key)
-      if (oauthEntry !== undefined) {
-        affectedRecords.add(credentialKey(USER_OAUTH_SCOPE, oauthEntry.providerId))
-      }
+      const principalEntry = decodePrincipalRecordKey(key)
+      if (principalEntry !== undefined) affectedRecords.add(principalEntry.userKey)
     }
     this.activePrincipalScope = scope
     for (const ref of affectedRefs) this.notifyUpdated(ref)
@@ -1118,13 +1126,13 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   protected override async readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
-    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) return undefined
+    if (this.isSignedOutScope() && isUserScopedKey(key)) return undefined
     const storageKey = this.resolveStorageRecordKey(key)
     return this.records.get(storageKey) ?? await this.readKeychainRecord(storageKey)
   }
 
   override describeRecord(key: CredentialKey): Promise<CredentialRecordInfo> {
-    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) {
+    if (this.isSignedOutScope() && isUserScopedKey(key)) {
       return Promise.resolve({ configured: false, writable: false })
     }
     const storageKey = this.resolveStorageRecordKey(key)
@@ -1155,12 +1163,11 @@ export class LocalCredentialProvider extends CredentialProvider {
     const uidHex = uid === undefined ? undefined : Buffer.from(uid, 'utf8').toString('hex')
     const visible: CredentialRecordEntry[] = []
     for (const [key, kind] of entries) {
-      if (key.startsWith(PRINCIPAL_REF_PREFIX) || key.startsWith(USER_OAUTH_PREFIX)) continue
-      if (key.startsWith(PRINCIPAL_OAUTH_PREFIX)) {
-        if (uidHex === undefined) continue
-        const decoded = decodePrincipalOAuthKey(key)
-        if (decoded === undefined || decoded.uidHex !== uidHex) continue
-        visible.push({ key: credentialKey(USER_OAUTH_SCOPE, decoded.providerId), kind })
+      if (key.startsWith(PRINCIPAL_REF_PREFIX) || isUserScopedKey(key)) continue
+      if (USER_SCOPES.some(entry => key.startsWith(`${entry.vault}/`))) {
+        const decoded = decodePrincipalRecordKey(key)
+        if (uidHex === undefined || decoded === undefined || decoded.uidHex !== uidHex) continue
+        visible.push({ key: decoded.userKey, kind })
         continue
       }
       visible.push({ key: parseCredentialKey(key), kind })
@@ -1172,7 +1179,7 @@ export class LocalCredentialProvider extends CredentialProvider {
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
   ): Promise<CredentialRecord | undefined> {
-    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) {
+    if (this.isSignedOutScope() && isUserScopedKey(key)) {
       throw new Error(SIGNED_OUT_WRITE_ERROR)
     }
     const storageKey = this.resolveStorageRecordKey(key)
@@ -1180,7 +1187,7 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   override async deleteRecord(key: CredentialKey): Promise<void> {
-    if (this.isSignedOutScope() && key.startsWith(USER_OAUTH_PREFIX)) {
+    if (this.isSignedOutScope() && isUserScopedKey(key)) {
       throw new Error(SIGNED_OUT_WRITE_ERROR)
     }
     const storageKey = this.resolveStorageRecordKey(key)
@@ -1558,12 +1565,10 @@ export class LocalCredentialProvider extends CredentialProvider {
       if (key.startsWith(PRINCIPAL_REF_PREFIX)) {
         const decoded = decodePrincipalRefKey(key)
         if (decoded !== undefined && decoded.uidHex === uidHex) this.notifyUpdated(decoded.ref)
-      } else if (key.startsWith(PRINCIPAL_OAUTH_PREFIX)) {
-        const decoded = decodePrincipalOAuthKey(key)
-        if (decoded !== undefined && decoded.uidHex === uidHex) {
-          this.notifyRecordUpdated(credentialKey(USER_OAUTH_SCOPE, decoded.providerId))
-        }
-      } else if (!key.startsWith(USER_OAUTH_PREFIX)) {
+      } else if (USER_SCOPES.some(entry => key.startsWith(`${entry.vault}/`))) {
+        const decoded = decodePrincipalRecordKey(key)
+        if (decoded !== undefined && decoded.uidHex === uidHex) this.notifyRecordUpdated(decoded.userKey)
+      } else if (!isUserScopedKey(key)) {
         this.notifyRecordUpdated(key)
       }
     }

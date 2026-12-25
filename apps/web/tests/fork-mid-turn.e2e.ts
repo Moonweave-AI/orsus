@@ -15,7 +15,7 @@ import {
   launchWebScaffold, parseSeedFixture, seedSession,
   watchConsole, webSnapshotMode, selectedSessionFixture, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot, writeComposerDraft } from './support.ts'
+import { newEnglishPage, saveFailureShot, writeComposerDraft, expandSidebarGroup } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/fork-mid-turn', import.meta.url))
 // Borrowed read-only from its recorded-session owner.
@@ -65,7 +65,7 @@ describe('web e2e: exact-boundary fork seeds branch closers and continues', () =
   let forkAt: number
 
   beforeAll(async () => {
-    replayDir = await mkdtemp(join(tmpdir(), 'dsh-fork-mid-turn-replay-'))
+    replayDir = await mkdtemp(join(tmpdir(), 'orsus-fork-mid-turn-replay-'))
     const replayOverride = join(replayDir, 'replay.override.json')
     await writeFile(replayOverride, JSON.stringify(continuationScript()))
     scaffold = await launchWebScaffold({
@@ -78,10 +78,14 @@ describe('web e2e: exact-boundary fork seeds branch closers and continues', () =
     const firstCall = parseSeedFixture(fixture).events.find(event => event.type === 'tool/call')
     if (firstCall === undefined) throw new Error('fork-mid-turn seed lacks a tool/call')
     forkAt = firstCall.seq
-    await seedSession(scaffold, fixture, SEED_ID)
+    // The borrowed recording names a provider this composition does not route; the child continues on a routable one.
+    await seedSession(scaffold, fixture.replaceAll('"deepseek-official"', '"orsus-official"')
+      .replaceAll('"deepseek-v4-flash"', '"orsus-v4-flash"'), SEED_ID)
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
+    // Completed Turns fold behind a disclosure in Standard; the Detailed default has none.
+    await scaffold.ctx.settings.update('ui-chat', { transcriptView: 'standard' })
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
   }, 120_000)
@@ -137,11 +141,11 @@ describe('web e2e: exact-boundary fork seeds branch closers and continues', () =
     // recency, so the just-forked child is the first session row after the
     // group header (the seeded source stays last). The settled-turn assertion
     // below proves the prompt really ran on the child.
-    const groupRow = page.locator('[role="treeitem"]').first()
+    const groupRow = page.locator('[data-row-key] > [role="button"]').first()
     await groupRow.waitFor({ timeout: 15_000 })
-    await groupRow.click()
-    await expect.poll(() => page.locator('[role="treeitem"]').count(), { timeout: 15_000 }).toBe(3)
-    await page.locator('[role="treeitem"]').nth(1).click()
+    await expandSidebarGroup(groupRow)
+    await expect.poll(() => page.locator('[data-row-key] > [role="button"]').count(), { timeout: 15_000 }).toBe(3)
+    await page.locator('[data-row-key] > [role="button"]').nth(1).click()
     // The child renders the inherited prefix up to the cut.
     await expect.poll(() => page.getByText('Use the read tool twice', { exact: false }).count(), { timeout: 15_000 })
       .toBeGreaterThanOrEqual(1)
@@ -150,7 +154,7 @@ describe('web e2e: exact-boundary fork seeds branch closers and continues', () =
     await composer.waitFor({ timeout: 15_000 })
     await writeComposerDraft(page, composer, PROMPT)
     const settled = scaffold.whenTurnSettled(60_000)
-    await page.getByRole('button', { name: 'Send message', exact: true }).click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByText(FIRST_MARKER, { exact: false }).last().waitFor({ timeout: 15_000 })
     expect(await settled).toBe(childId)
     await page.getByText(`${DONE_MARKER}.`, { exact: false }).last().waitFor({ timeout: 15_000 })

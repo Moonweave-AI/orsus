@@ -247,8 +247,8 @@ describe.skipIf(process.platform === 'win32')('SSH helper wire and lifecycle bou
   })
 
   it('negotiates socketRoot during hello for exec-stdio data streams and cleans up only its session directory', async () => {
-    const sharedDir = await mkdtemp('/tmp/dsh-exec-root-')
-    const workspaceDir = await mkdtemp('/tmp/dsh-exec-ws-')
+    const sharedDir = await mkdtemp('/tmp/orsus-exec-root-')
+    const workspaceDir = await mkdtemp('/tmp/orsus-exec-ws-')
     onTestFinished(async () => {
       await rm(sharedDir, { recursive: true, force: true })
       await rm(workspaceDir, { recursive: true, force: true })

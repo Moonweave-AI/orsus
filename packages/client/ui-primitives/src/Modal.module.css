@@ -11,10 +11,21 @@
   padding: max(24px, var(--dsw-frame-overlay-top, 24px)) 24px;
 }
 
+.root[data-contained] {
+  position: absolute;
+  padding: 24px;
+}
+
+.root[data-contained] .mask { inset: 0; }
+
 .mask {
   position: absolute;
   inset: var(--dsw-frame-chrome-top, 0px) 0 0;
-  background: var(--dsw-alias-bg-mask-1);
+  /* A dialog that needs another backdrop sets --dsw-modal-scrim on this overlay. */
+  background: var(--dsw-modal-scrim, var(--dsw-alias-bg-mask-1));
+  animation: maskIn var(--dsw-dur-md) var(--dsw-ease-standard);
+  /* A layer of its own, also at rest: the shadow of the dialog blends over the finished backdrop. */
+  will-change: opacity;
 }
 
 .root[data-placement='end'] {
@@ -63,13 +74,13 @@
   padding: 20px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: 0.5px solid var(--dsw-border-subtle);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
 .root[data-placement='end'] .footer,
 .inline .footer {
   padding: 14px 24px max(16px, env(safe-area-inset-bottom));
-  border-top: 0.5px solid var(--dsw-border-subtle);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
   background: color-mix(in srgb, var(--dsw-bg-sunken) 50%, transparent);
 }
 
@@ -82,7 +93,7 @@
     width: 100%;
     height: auto;
     max-height: 88dvh;
-    border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) 0 0;
+    border-radius: var(--dsw-radius-16) var(--dsw-radius-16) 0 0;
   }
 }
 
@@ -117,14 +128,6 @@
   }
 }
 
-.mask::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--dsw-scrim);
-  animation: maskIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-standard, ease);
-}
-
 .dialog {
   box-sizing: border-box;
   position: relative;
@@ -137,26 +140,26 @@
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-16);
   background: var(--dsw-bg-elevated);
   color: var(--dsw-alias-label-primary);
   box-shadow: var(--dsw-shadow-dialog), var(--dsw-elevation-inset);
-  animation: dialogIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-out, ease-out);
+  animation: dialogIn var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
 @keyframes maskIn {
-  from { opacity: var(--dsw-enter-opacity-from, 0.7); }
+  from { opacity: var(--dsw-enter-opacity-from); }
 }
 
 @keyframes dialogIn {
   from {
-    opacity: var(--dsw-enter-opacity-from, 0.7);
-    transform: translateY(var(--dsw-enter-offset, 6px)) scale(var(--dsw-menu-scale-from, 0.97));
+    opacity: var(--dsw-enter-opacity-from);
+    transform: translateY(var(--dsw-enter-offset)) scale(var(--dsw-menu-scale-from));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mask::after,
+  .mask,
   .dialog {
     animation: maskIn 80ms linear;
   }
@@ -191,31 +194,12 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.close {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--dsw-control-h-md);
-  height: var(--dsw-control-h-md);
-  margin-top: -3px;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  background: transparent;
-  cursor: pointer;
-  color: var(--dsw-alias-label-secondary);
-  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard), color var(--dsw-dur-color) var(--dsw-ease-standard);
+.header .close {
+  width: var(--dsw-control-h-sm);
+  padding: 0;
 }
 
-.close:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
 
-.close:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
 
 .description {
   margin: 4px 0 0;

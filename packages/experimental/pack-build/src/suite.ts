@@ -7,9 +7,10 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { z } from 'zod'
 import {
   BenchError,
+  packEvalManifestSchema,
+  packSuiteFromManifest,
   type BenchTask,
   type Grade,
   type GradeInput,
@@ -21,25 +22,6 @@ import { checkBuildingCompliance } from './compliance/checker.ts'
 import { parseIfc } from './ifc/parser.ts'
 import { queryIfcEntities } from './ifc/query.ts'
 import { validateIfcSchema } from './ifc/validate.ts'
-
-const manifestSchema = z.strictObject({
-  suite: z.string().min(1),
-  version: z.string().min(1),
-  image: z.string().min(1),
-  setup: z.string(),
-  preset: z.strictObject({
-    id: z.string().min(1),
-    model: z.string().min(1),
-    packVersion: z.string().min(1),
-    patches: z.array(z.string().min(1)),
-  }),
-  tasks: z.string().min(1),
-  thresholds: z.strictObject({
-    minPassRate: z.number().min(0).max(1),
-    maxCostUsd: z.number().min(0),
-  }),
-  costPerTaskUsd: z.number().min(0),
-})
 
 const DEFAULT_CONFIG = resolveConfig(Config({}))
 
@@ -242,7 +224,7 @@ export function gradeBuildTask(input: {
  * @throws BenchError `BENCH_SUITE_INVALID` when the manifest or tasks path is invalid.
  */
 export function createBuildPackSuite(manifestUrl: URL = new URL('../eval/manifest.json', import.meta.url)): PackSuite {
-  const parsed = manifestSchema.safeParse(readJsonSync(manifestUrl, 'manifest'))
+  const parsed = packEvalManifestSchema.safeParse(readJsonSync(manifestUrl, 'manifest'))
   if (!parsed.success) {
     const where = parsed.error.issues.slice(0, 1).map(issue => issue.path.map(String).join('.')).join('')
     throw invalidPack(`manifest field "${where}" is missing or has the wrong type or range.`)
@@ -252,13 +234,7 @@ export function createBuildPackSuite(manifestUrl: URL = new URL('../eval/manifes
   if (!tasksUrl.href.startsWith(new URL('.', manifestUrl).href)) {
     throw invalidPack('tasks must name a file inside the manifest directory.')
   }
-  return {
-    id: manifest.suite,
-    version: manifest.version,
-    image: manifest.image,
-    setup: manifest.setup,
-    preset: manifest.preset,
-    thresholds: manifest.thresholds,
+  return packSuiteFromManifest(manifest, {
     loadTasks: ({ limit }): Promise<readonly BenchTask[]> => {
       const tasks = readJsonSync(tasksUrl, 'tasks file')
       if (!Array.isArray(tasks)) throw invalidPack('the tasks file must hold a JSON array of tasks.')
@@ -266,8 +242,7 @@ export function createBuildPackSuite(manifestUrl: URL = new URL('../eval/manifes
       return Promise.resolve(limit === undefined ? typed : typed.slice(0, limit))
     },
     grade: gradeBuildTask,
-    estimateCostUsd: tasks => tasks.length * manifest.costPerTaskUsd,
-  }
+  })
 }
 
 /** The build pack evaluation suite: tasks and thresholds from `eval/`, graded deterministically without API keys. */

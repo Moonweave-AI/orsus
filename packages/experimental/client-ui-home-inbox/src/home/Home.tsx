@@ -1,137 +1,93 @@
-/** Home: the greeting, quick capture, what waits for the member, and today's timeline, read from the `home` kind. */
-import { useRef, useState, type ReactNode } from 'react'
-import {
-  BrandMark, EntityRichText, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
-  IconCloseOutlineRegular, IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular,
-  IconRightOutlineRegular, IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular,
-  Toast, kit,
-  Skeleton, SkeletonRows, Button, EmptyState,
-} from '@moonweaveai/orsus-client-ui-primitives'
-import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+/**
+ * Home: single unified page component rendering the greeting & written summary, unified ask/capture composer,
+ * `'Waiting for you'`, `'Working now'`, `'Today'`, `'Your projects'`, `'Pick up again'`, and `'Away & agent notes'`.
+ * With no data yet, the same sections render their setup invitations without a second page or route.
+ * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/Home
+ */
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button, EmptyState, IconWarningTriangleOutlineRegular, Toast } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { Capture } from './Capture.tsx'
+import { InboxApprovalDialog, type InboxDecisionAction } from '../inbox/ApprovalDialog.tsx'
+import type { InboxEntity } from '../inbox/kinds.ts'
+import { wordedText } from '../inbox/request.ts'
+import { NO_CAPTURE_SHORTCUT } from './capture-shortcut.ts'
+import { Capture, type GiveWorkRequest } from './Capture.tsx'
 import { CustomizeHome } from './CustomizeHome.tsx'
-import { IconEyeOff } from './icons.tsx'
-import { AgendaItem, NeedRow } from './Rows.tsx'
 import {
-  REMIND_LATER_MS, type CaptureInput, type HomeAgendaRow, type HomeFields, type HomeNeed, type HomeSectionName,
+  HOME_SECTION_IDS, REMIND_LATER_MS,
+  type CaptureInput, type HomeAgendaRow, type HomeFields, type HomeNeed, type HomeSectionName,
 } from './entity.ts'
-import type { HomeKey } from './locales.ts'
-import { DUE_CHOICES, greetingKey, reminderClock, type DueChoice, type HomeTranslate } from './model.ts'
-import type { HomeOutcome, HomeView } from './outcome.ts'
-import { isSpaceEmptyForTour, type TourSpaceStatus } from './tour.ts'
+import {
+  buildHomeTaskMenu, fallbackDecisionCall,
+  type HomeInjected, type HomeNotice, type HomeProps, type HomeRecentPages,
+} from './home-actions.ts'
 import css from './Home.module.css'
+import { homeFigures } from './figures.ts'
+import { useKeptHeights } from './kept-heights.ts'
+import type { HomeKey } from './locales.ts'
+import { reminderClock } from './model.ts'
+import { AwayAndNotesSection, PickupSection } from './PickupAndAway.tsx'
+import { ProjectsSection } from './ProjectsSection.tsx'
+import type { HomeRecent } from './recents.ts'
+import { HomeHeroSummary } from './summary.tsx'
+import { TodaySection } from './TodaySection.tsx'
+import { WaitingSection } from './WaitingSection.tsx'
+import { WeekSection } from './WeekSection.tsx'
+import { WorkingSection } from './WorkingSection.tsx'
+import { EMPTY_HOME_SLICES, deriveHomeLiveSnapshot, type WorkingAgentRow } from './workspace-data.ts'
 
-/** Services the registration injects. */
-export interface HomeInjected {
-  /** Run a Home action and report its outcome. */
-  readonly run: (action: string, input: JsonValue) => Promise<HomeOutcome>
-  /** Reload the kind after a failed read. */
-  readonly reload: () => void
-  /** Open the Inbox page; absent when the Host has none. */
-  readonly openInbox?: (() => void) | undefined
-  /** Open the calendar page; absent when the Host has none. */
-  readonly openCalendar?: (() => void) | undefined
-  /** Open the Projects page; absent when the Host has none. */
-  readonly openProjects?: (() => void) | undefined
-  /** Open one inbox item. */
-  readonly openItem: (id: string) => void
-  /** Open the interactive 5-step guided tour; absent when the tour overlay is not mounted. */
-  readonly onOpenTour?: (() => void) | undefined
-}
-
-/** Props of the page; the hooks are bound by the renderer from the `hooks` compartment. */
-export interface HomeProps extends HomeInjected {
-  readonly t: HomeTranslate
-  readonly useView: SnapshotSelectorHook<HomeView>
-  readonly useLocale: SnapshotSelectorHook<string | undefined>
-  /** Optional live Space counts hook used to highlight the guided tour on an empty Space. */
-  readonly useTourStatus?: SnapshotSelectorHook<TourSpaceStatus> | undefined
-  /** Aborted when the member or their permissions change; the registration remounts the page then. */
-  readonly accessSignal?: AbortSignal
-}
-
-interface Notice {
-  readonly text: string
-  readonly tone: 'success' | 'danger'
-  readonly undo?: (() => Promise<HomeOutcome>) | undefined
-}
-
-const NEEDS_SHOWN = 4
-const DAY_MS = 86_400_000
-const LEGACY_DEBUG_SUMMARY_RE = /^workspace\s+(?:tasks|goals|projects)\s*\(/iu
-
-function isLegacyDebugInsight(title: string | undefined, body: string | undefined): boolean {
-  const normalizedTitle = (title ?? '').trim().toLowerCase()
-  const normalizedBody = (body ?? '').trim()
-  if (normalizedTitle === 'cold-start' || normalizedTitle === 'idle-exploration') return true
-  if (LEGACY_DEBUG_SUMMARY_RE.test(normalizedBody) || normalizedBody.includes('Workspace tasks (')) return true
-  return false
-}
-
-function dueDayFor(choice: DueChoice, now: number): number | null {
-  if (choice === 'none') return null
-  const todayDay = Math.floor(now / DAY_MS)
-  if (choice === 'today') return todayDay
-  if (choice === 'tomorrow') return todayDay + 1
-  const weekday = new Date(now).getDay()
-  return todayDay + (((8 - weekday) % 7) || 7)
-}
-
-function TourWelcomeBanner({
-  t, home, useTourStatus, onOpenTour,
-}: {
-  readonly t: HomeTranslate
-  readonly home: HomeFields | undefined
-  readonly useTourStatus?: SnapshotSelectorHook<TourSpaceStatus> | undefined
-  readonly onOpenTour: () => void
-}): ReactNode {
-  const status = useTourStatus?.(current => current)
-  const isEmpty = status !== undefined
-    ? isSpaceEmptyForTour(home, status)
-    : home !== undefined
-      && !home.onboarding.dismissed
-      && home.choices.projects.length === 0
-      && home.openTitles.length === 0
-      && home.today.length === 0
-      && home.later.length === 0
-  if (!isEmpty) return null
-  return (
-    <section className={css.tourBanner} aria-label={t('tour.bannerTitle')}>
-      <span className={css.tourBannerIcon} aria-hidden="true"><BrandMark size={20} label="" /></span>
-      <div className={css.tourBannerText}>
-        <h2 className={css.tourBannerTitle}>{t('tour.bannerTitle')}</h2>
-        <p className={`${css.uiReg} ${css.c2}`}>{t('tour.bannerDesc')}</p>
-      </div>
-      <Button variant="secondary" size="sm" icon={<IconEnhanceOutlineRegular size={16} />} onClick={onOpenTour}>
-        {t('tour.startButton')}
-      </Button>
-    </section>
-  )
-}
+const EMPTY_RECENTS: readonly HomeRecent[] = []
 
 /**
- * Render Home.
- * @param props - copy, the view source, and the injected services.
- * @returns the page in its loading, error, empty, or data state.
+ * Render the single unified Home page across loading, error, fresh-invitation, and active workspace states.
+ * @param props - copy, view/workspace hooks, and injected actions.
+ * @returns the Home page element.
  */
 export function Home({
-  t, useView, useLocale, useTourStatus, run, reload, openInbox, openCalendar, openProjects, openItem, onOpenTour,
+  t, useView, useWorkspace, useCustomizing, useLocale, run, reload,
+  openInbox, openCalendar, openProjects, openTask, openGoals, openAgents, openApps, setupFolder, invitePeople,
+  openSession, startNewSession, openDoc, openFile, openChannel, onAsk,
+  openItem, activityTitle, requestTitle, requestDetail, tInbox, approvalCards, decideInbox,
+  useRecents, setRecents, openRecent, useViewer, useCaptureShortcut,
+  topbarMounted, setCustomizingOpen, onVisibleMount,
 }: HomeProps): ReactNode {
+  const captureShortcut = useCaptureShortcut?.(value => value) ?? NO_CAPTURE_SHORTCUT
+  const locked = useViewer?.(value => value) === true ? t('viewer.reason') : undefined
   const view = useView(current => current)
+  const slices = useWorkspace?.(current => current) ?? EMPTY_HOME_SLICES
   const locale = useLocale(current => current)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [customizing, setCustomizing] = useState(false)
-  const [dismissedIcebreakerId, setDismissedIcebreakerId] = useState<string | null>(null)
-  const busy = useRef(false)
   const home = view.status === 'ready' ? view.home : undefined
+  const memberId = home?.id ?? ''
+  const memberRecents = useRecents?.(all => all[memberId]) ?? EMPTY_RECENTS
+
+  const [notice, setNotice] = useState<HomeNotice | null>(null)
+  const [localCustomizing, setLocalCustomizing] = useState(false)
+  const externalCustomizing = useCustomizing?.(open => open) ?? false
+  const customizing = useCustomizing !== undefined ? externalCustomizing : localCustomizing
+  const setCustomizing = (open: boolean): void => {
+    if (setCustomizingOpen !== undefined) setCustomizingOpen(open)
+    else setLocalCustomizing(open)
+  }
+
+  const [inspectingApproval, setInspectingApproval] = useState<InboxEntity | null>(null)
+  const [giveWork, setGiveWork] = useState<GiveWorkRequest | undefined>(undefined)
+  const busy = useRef(false)
+
+  useEffect(() => onVisibleMount?.(), [onVisibleMount])
 
   const now = home?.now ?? 0
+  const live = useMemo(
+    () => deriveHomeLiveSnapshot(home, slices, memberRecents, locale, t),
+    [home, slices, memberRecents, locale, t],
+  )
 
-  /** Run one action, then show its success text with an undo, or its failure. */
+  const figures = useMemo(() => homeFigures(slices, memberId, now), [slices, memberId, now])
+
   const act = async (action: string, input: JsonValue, ok: string): Promise<boolean> => {
     if (busy.current) return false
     busy.current = true
+    setNotice(null)
     try {
       const outcome = await run(action, input)
       if (!outcome.ok) { setNotice({ text: t(outcome.key), tone: 'danger' }); return false }
@@ -141,329 +97,329 @@ export function Home({
       busy.current = false
     }
   }
-  const capture = (input: CaptureInput): Promise<boolean> => act('capture', input, t('capture.done', { title: input.title }))
-  const createProject = async (name: string): Promise<string | undefined> => {
-    if (busy.current) return undefined
+
+  const handleDecide = async (decision: InboxDecisionAction): Promise<boolean> => {
+    if (busy.current) return false
     busy.current = true
+    setNotice(null)
     try {
-      const outcome = await run('createProject', { name })
-      if (!outcome.ok) { setNotice({ text: t(outcome.key), tone: 'danger' }); return undefined }
-      setNotice({ text: t('capture.projectCreated', { name }), tone: 'success', undo: outcome.undo })
-      return typeof outcome.value === 'string' ? outcome.value : undefined
+      const okLabel = decision.kind === 'allow'
+        ? t('needs.decidedAllowed')
+        : decision.kind === 'deny'
+          ? t('needs.decidedRefused')
+          : t('needs.decidedAnswered')
+      if (decideInbox !== undefined) {
+        const res = await decideInbox(decision)
+        if (!res.ok) { setNotice({ text: res.reason, tone: 'danger' }); return false }
+        setNotice({ text: okLabel, tone: 'success', undo: res.undo })
+        return true
+      }
+      const { name, input } = fallbackDecisionCall(decision)
+      const outcome = await run(name, input)
+      if (!outcome.ok) { setNotice({ text: t(outcome.key), tone: 'danger' }); return false }
+      setNotice({ text: okLabel, tone: 'success', undo: outcome.undo })
+      return true
     } finally {
       busy.current = false
     }
   }
-  const later = (need: HomeNeed): Promise<boolean> => act('remindLater', { id: need.id }, t('needs.snoozed', { time: reminderClock(now + REMIND_LATER_MS) }))
+
+  const capture = (input: CaptureInput): Promise<boolean> =>
+    act('capture', input, t('capture.done', { title: input.title }))
+
+  const createProject = async (name: string): Promise<string | undefined> => {
+    if (busy.current) return undefined
+    busy.current = true
+    setNotice(null)
+    try {
+      const outcome = await run('createProject', { name })
+      if (!outcome.ok) { setNotice({ text: t(outcome.key), tone: 'danger' }); return undefined }
+      setNotice({ text: t('capture.projectCreated', { name }), tone: 'success', undo: outcome.undo })
+      return typeof outcome.value === 'string' ? outcome.value : name
+    } finally {
+      busy.current = false
+    }
+  }
+
+  const later = (need: HomeNeed): Promise<boolean> =>
+    act('remindLater', { id: need.id }, t('needs.snoozed', { time: reminderClock(now + REMIND_LATER_MS) }))
+
   const toggleTask = (row: HomeAgendaRow): void => {
     void act('updateTask', { id: row.id, patch: { status: row.done ? 'todo' : 'done' } }, t(row.done ? 'task.reopened' : 'task.done'))
   }
-  const taskMenu = (row: HomeAgendaRow, h: HomeFields): kit.MenuEntry[] => {
-    const dueLabel: Record<DueChoice, string> = {
-      none: t('due.none'), today: t('due.today'), tomorrow: t('due.tomorrow'), monday: t('due.monday'),
+
+  const taskMenu = (row: HomeAgendaRow, h: HomeFields) => buildHomeTaskMenu({
+    row, home: h, t, openTask, onToggleTask: toggleTask, onAct: act,
+  })
+
+  const resolveNeedTitle = (need: HomeNeed): string => (
+    need.activity !== undefined
+      ? activityTitle(need.activity)
+      : need.request !== undefined
+        ? requestTitle(need.request)
+        : (tInbox === undefined ? undefined : wordedText(need.wording?.title, tInbox)) ?? need.title
+  )
+
+  const resolveNeedDetail = (need: HomeNeed, full: InboxEntity | undefined): string | undefined => {
+    if (need.request !== undefined && requestDetail !== undefined) {
+      const detail = requestDetail(need.request)
+      if (detail !== undefined && detail !== '') return detail
     }
-    const currentDay = row.dueAt === undefined ? null : Math.floor(row.dueAt / DAY_MS)
-    const rescheduleItems: kit.MenuEntry[] = DUE_CHOICES.map((choice) => {
-      const target = dueDayFor(choice, h.now)
-      return {
-        id: choice,
-        label: dueLabel[choice],
-        checked: currentDay === target,
-        onSelect: () => { void act('updateTask', { id: row.id, patch: { due: target } }, t('task.rescheduled')) },
-      }
-    })
-    const people = [
-      ...h.choices.people.map(person => ({ id: person.id, name: person.name })),
-      ...h.choices.agents.map(agent => ({ id: agent.id, name: agent.name })),
-    ]
-    const reassignItems: kit.MenuEntry[] = people.map(person => ({
-      id: person.id,
-      label: person.name,
-      checked: row.who?.id === person.id,
-      onSelect: () => { void act('updateTask', { id: row.id, patch: { assignee: person.id } }, t('task.reassigned', { name: person.name })) },
-    }))
-    return [
-      { id: 'done', label: row.done ? t('task.reopen') : t('task.markDone'), icon: IconCheckOutlineRegular, onSelect: () => { toggleTask(row) } },
-      { type: 'submenu', id: 'move', label: t('task.reschedule'), icon: IconCalendarOutlineRegular, items: rescheduleItems },
-      ...reassignItems.length === 0 ? [] : [{ type: 'submenu' as const, id: 'who', label: t('task.reassign'), icon: IconUserOutlineRegular, items: reassignItems }],
-      ...openProjects === undefined ? [] : [{ id: 'open', label: t('task.openProjects'), icon: IconFolderKanbanOutlineRegular, onSelect: openProjects }],
-      { type: 'sep' },
-      { id: 'del', label: t('task.delete'), danger: true, onSelect: () => { void act('deleteTask', { id: row.id }, t('task.deleted', { title: row.title })) } },
-    ]
+    const worded = tInbox === undefined ? undefined : wordedText(full?.wording?.body ?? need.wording?.body, tInbox)
+    return full?.consequence ?? worded ?? (full?.body !== undefined && full.body !== '' ? full.body : undefined) ?? need.consequence ?? need.body
   }
 
-  const date = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'long' }).format(now === 0 ? undefined : now)
+  const openWorkingAgent = (agent: WorkingAgentRow): void => {
+    if (agent.sessionId !== undefined && openSession !== undefined) { openSession(agent.sessionId); return }
+    if (agent.channelId !== undefined && openChannel !== undefined) { openChannel(agent.channelId); return }
+    openAgents?.()
+  }
+
+  const triggerGiveWork = (agentId: string): void => {
+    setGiveWork(prev => ({ agentId, nonce: (prev?.nonce ?? 0) + 1 }))
+  }
+
+  const dateLabel = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'long' }).format(now === 0 ? undefined : now)
   const hour = new Date(now === 0 ? Date.now() : now).getHours()
   const hidden = home?.layout.hidden ?? []
-  const order = (home?.layout.order ?? ['needs', 'today', 'away']).filter(id => !hidden.includes(id))
+  const order = (home?.layout.order ?? HOME_SECTION_IDS).filter(id => !hidden.includes(id))
+  const loading = view.status === 'loading'
+  const { ref, heightOf } = useKeptHeights(loading)
 
-  const needsSection = (h: HomeFields | undefined): ReactNode => (
-    <section className={css.sec} aria-labelledby="home-needs" key="needs">
-      <div className={css.secH}>
-        <h2 id="home-needs" className={css.heading}>{t('needs.title')}</h2>
-        {h !== undefined && h.needs.length > 0 && <span className={css.needsCount}>{h.needsCount}</span>}
-        <span className={css.grow} />
-        {openInbox !== undefined && <Button variant="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<kit.I icon={IconRightOutlineRegular} size={14} /></Button>}
-      </div>
-      {view.status === 'loading' && <SkeletonRows rows={3} avatar label={t('loading')} />}
-      {view.status === 'error' && (
-        <div className={css.banner} role="alert">
-          <IconWarningTriangleOutlineRegular size={16} /><span className={css.grow}>{t('needs.error')}</span>
-          <Button size="xs" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />} onClick={reload}>{t('retry')}</Button>
-        </div>
-      )}
-      {h !== undefined && h.needs.length === 0 && (
-        <div className={css.clear}>
-          <span className={css.clearIc}><IconCheckOutlineRegular size={16} /></span>
-          <div className={css.col}>
-            <span className={`${css.ui} ${css.c1}`}>{t('needs.clear')}</span>
-            <span className={`${css.uiReg} ${css.c3}`}>{t('needs.clearHint')}</span>
-          </div>
-        </div>
-      )}
-      {h !== undefined && h.needs.length > 0 && (
-        <>
-          <div className={css.list} role="list">
-            {h.needs.slice(0, NEEDS_SHOWN).map(need => (
-              <NeedRow key={need.id} t={t} need={need} now={h.now} onOpen={openItem} onLater={(row) => { void later(row) }} />
-            ))}
-          </div>
-          {h.needs.length > NEEDS_SHOWN && openInbox !== undefined && (
-            <button type="button" className={`${css.more} ${css.uiReg} ${css.c3}`} onClick={openInbox}>
-              {t('needs.more', { count: h.needs.length - NEEDS_SHOWN })}<kit.I icon={IconChevronRightOutlineRegular} size={14} />
-            </button>
-          )}
-        </>
-      )}
-    </section>
-  )
-
-  const renderAgendaRow = (row: HomeAgendaRow, h: HomeFields): ReactNode => (
-    <AgendaItem key={row.id} t={t} row={row} now={h.now}
-      onToggle={row.type === 'task' ? () => { toggleTask(row) } : undefined}
-      menu={row.type === 'task' ? taskMenu(row, h) : undefined} />
-  )
-
-  const todaySection = (h: HomeFields | undefined): ReactNode => (
-    <section className={css.sec} aria-labelledby="home-today" key="today">
-      <div className={css.secH}>
-        <h2 id="home-today" className={css.heading}>{t('today.title')}</h2>
-        <span className={css.grow} />
-        {openCalendar !== undefined && <Button variant="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<kit.I icon={IconRightOutlineRegular} size={14} /></Button>}
-      </div>
-      {view.status === 'loading' && <SkeletonRows rows={4} avatar label={t('loading')} />}
-      {view.status === 'error' && <p className={`${css.uiReg} ${css.c3}`} style={{ padding: '4px 0' }}>{t('today.error')}</p>}
-      {h !== undefined && h.today.length === 0 && (
-        <EmptyState icon={<IconCalendarOutlineRegular size={20} />} title={t('today.empty')} body={t('today.emptyHint')} />
-      )}
-      {h !== undefined && h.today.length > 0 && (
-        <div className={css.list} role="list">{h.today.map(row => renderAgendaRow(row, h))}</div>
-      )}
-      {h !== undefined && h.later.length > 0 && (
-        <div className={css.later}>
-          <kit.CollapsedSummary pageKey="home.later" label={t('today.later')} state={t('today.laterCount', { count: h.later.length })}>
-            <div className={css.list} role="list">{h.later.map(row => renderAgendaRow(row, h))}</div>
-          </kit.CollapsedSummary>
-        </div>
-      )}
-    </section>
-  )
-
-  const awaySection = (h: HomeFields | undefined): ReactNode => {
-    if (h?.away === undefined || h.away.length === 0) return null
-    return (
-      <section className={css.away} aria-label={t('away.title')} key="away">
-        <kit.CollapsedSummary pageKey="home.away" label={t('away.label')} state={t('away.state', { count: h.away.length, needs: h.needsCount })}>
-          {h.away.map(row => (
-            <div key={row.id} className={css.awayR}>
-              <span className={`${css.uiReg} ${css.c2} ${css.grow}`}><span className={css.c1} style={{ fontWeight: 500 }}>{row.title}</span></span>
-              <span className={css.st} data-v={row.outcome === 'failed' ? 'danger' : 'success'}>{t(row.outcome === 'failed' ? 'away.failed' : 'away.finished')}</span>
-            </div>
-          ))}
-          <div className={css.awayEnd}>
-            <Button size="xs" variant="ghost" onClick={() => { void act('markAwaySeen', { at: h.now }, t('away.seenDone')) }}>{t('away.seen')}</Button>
-          </div>
-        </kit.CollapsedSummary>
-      </section>
-    )
-  }
-  const proactiveSection = (h: HomeFields | undefined): ReactNode => {
-    const proactive = h?.proactive
-    if (proactive === undefined) return null
-    const visibleIcebreaker = proactive.icebreaker !== undefined
-      && proactive.icebreaker.id !== dismissedIcebreakerId
-      && !isLegacyDebugInsight(proactive.icebreaker.title, proactive.icebreaker.summary)
-      ? proactive.icebreaker
-      : undefined
-    const visibleDigests = proactive.digests.filter(item => !isLegacyDebugInsight(item.title, item.body))
-    const visibleThoughts = proactive.thoughts.filter(thought => !isLegacyDebugInsight(thought.topic, thought.summary))
-    const hasContent = visibleIcebreaker !== undefined
-      || visibleDigests.length > 0
-      || visibleThoughts.length > 0
-    if (!hasContent) return null
-    return (
-      <section className={css.sec} aria-labelledby="home-proactive" data-home-proactive="">
-        <div className={css.secH}>
-          <h2 id="home-proactive" className={css.heading}>{t('proactive.home.title')}</h2>
-          {proactive.runningTasks > 0 && (
-            <span className={`${css.caption} ${css.c3}`}>
-              {t('proactive.home.running', { count: proactive.runningTasks })}
-            </span>
-          )}
-        </div>
-        <div className={css.proactiveCard}>
-          {visibleIcebreaker !== undefined && (
-            <div className={css.proactiveRow}>
-              <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
-                <span className={css.proactiveTitle}>{visibleIcebreaker.title}</span>
-                <p className={css.proactiveBody}><EntityRichText text={visibleIcebreaker.summary} /></p>
-              </div>
-              <div className={css.proactiveActions}>
-                {openInbox !== undefined && (
-                  <Button size="xs" variant="ghost" onClick={openInbox}>
-                    {t('needs.review')}
-                  </Button>
-                )}
-                <button
-                  type="button"
-                  className={css.proactiveDismissBtn}
-                  aria-label={t('proactive.action.dismiss')}
-                  title={t('proactive.action.dismiss')}
-                  onClick={() => { setDismissedIcebreakerId(visibleIcebreaker.id) }}
-                >
-                  <IconCloseOutlineRegular size={14} />
-                </button>
-              </div>
-            </div>
-          )}
-          {visibleDigests.map(item => (
-            <div key={item.id} className={css.proactiveRow}>
-              <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
-                <span className={css.proactiveTitle}>{item.title}</span>
-                <p className={css.proactiveBody}><EntityRichText text={item.body} /></p>
-              </div>
-              <div className={css.proactiveActions}>
-                <Button
-                  size="xs"
-                  variant="primary"
-                  onClick={() => { void act('promoteDigest', { id: item.id }, t('proactive.action.promoted')) }}
-                >
-                  {t('proactive.action.promote')}
-                </Button>
-                <button
-                  type="button"
-                  className={css.proactiveDismissBtn}
-                  aria-label={t('proactive.action.dismiss')}
-                  title={t('proactive.action.dismiss')}
-                  onClick={() => { void act('dismissDigest', { id: item.id }, t('proactive.action.dismissed')) }}
-                >
-                  <IconCloseOutlineRegular size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
-          {visibleThoughts.map(thought => (
-            <div key={thought.id} className={css.proactiveRow}>
-              <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
-                <span className={css.proactiveTitle}>{thought.topic}</span>
-                <p className={css.proactiveBody}><EntityRichText text={thought.summary} /></p>
-              </div>
-              <div className={css.proactiveActions}>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => { void act('promoteThought', { id: thought.id }, t('proactive.action.promoted')) }}
-                >
-                  {t('proactive.action.promote')}
-                </Button>
-                <button
-                  type="button"
-                  className={css.proactiveDismissBtn}
-                  aria-label={t('proactive.action.dismiss')}
-                  title={t('proactive.action.dismiss')}
-                  onClick={() => { void act('dismissThought', { id: thought.id }, t('proactive.action.dismissed')) }}
-                >
-                  <IconCloseOutlineRegular size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-    )
+  const renderSection = (id: HomeSectionName): ReactNode => {
+    switch (id) {
+      case 'needs':
+        return (
+          <WaitingSection
+            key="needs"
+            t={t}
+            status={view.status}
+            home={home}
+            fresh={live.isFreshWorkspace}
+            inboxById={live.inboxById}
+            locked={locked}
+            reload={reload}
+            openInbox={openInbox}
+            openItem={openItem}
+            onLater={(row) => { void later(row) }}
+            onDecide={decision => handleDecide(decision)}
+            onInspectApproval={tInbox === undefined ? undefined : (item) => { setInspectingApproval(item) }}
+            onSetupFolder={setupFolder}
+            onOpenApps={openApps}
+            onInvitePeople={invitePeople}
+            resolveTitle={resolveNeedTitle}
+            resolveDetail={resolveNeedDetail}
+          />
+        )
+      case 'working':
+        return (
+          <WorkingSection
+            key="working"
+            t={t}
+            loading={loading}
+            fresh={live.isFreshWorkspace}
+            now={now}
+            workingAgents={live.workingAgents}
+            freeAgents={live.freeAgents}
+            locked={locked}
+            onOpenAgents={openAgents}
+            onOpenWorkingAgent={openWorkingAgent}
+            onGiveWork={triggerGiveWork}
+          />
+        )
+      case 'week':
+        return (
+          <WeekSection
+            key="week"
+            t={t}
+            locale={locale}
+            loading={loading}
+            now={now}
+            figures={figures}
+            onOpenAgents={openAgents}
+            onOpenTasks={openProjects}
+            onOpenInbox={openInbox}
+          />
+        )
+      case 'today':
+        return (
+          <TodaySection
+            key="today"
+            t={t}
+            status={view.status}
+            home={home}
+            dateLabel={dateLabel}
+            ribbon={live.dayRibbon}
+            locked={locked}
+            openCalendar={openCalendar}
+            onOpenSession={openSession}
+            onToggleTask={toggleTask}
+            taskMenu={taskMenu}
+          />
+        )
+      case 'projects':
+        return (
+          <ProjectsSection
+            key="projects"
+            t={t}
+            loading={loading}
+            cards={live.projectCards}
+            locked={locked}
+            onOpenProjects={openProjects}
+            onCreateProject={createProject}
+          />
+        )
+      case 'recent':
+        return (
+          <PickupSection
+            key="recent"
+            t={t}
+            loading={loading}
+            memberId={memberId}
+            cards={live.pickupCards}
+            useRecents={useRecents}
+            setRecents={setRecents}
+            openRecent={openRecent}
+            onOpenSession={openSession}
+            onOpenDoc={openDoc}
+            onOpenFile={openFile}
+            onStartSession={startNewSession}
+          />
+        )
+      case 'away':
+        return (
+          <AwayAndNotesSection
+            key="away"
+            t={t}
+            home={home}
+            locked={locked}
+            openInbox={openInbox}
+            openProjects={openProjects}
+            onAct={(action, input, okText) => act(action, input, okText)}
+          />
+        )
+    }
   }
 
-  const sections: Record<HomeSectionName, (h: HomeFields | undefined) => ReactNode> = {
-    needs: needsSection, today: todaySection, away: awaySection,
+  /** One section with the space it needed on the last visit, so nothing moves when its content arrives. */
+  const slot = (id: string, content: ReactNode): ReactNode => (
+    <div key={id} className={css.slot} data-home-slot={id} style={{ minHeight: heightOf(id) }}>{content}</div>
+  )
+  const renderedSections: ReactNode[] = []
+  const pairAsDuo = !(live.isFreshWorkspace && (home?.needs.length ?? 0) === 0)
+  for (let i = 0; i < order.length; i += 1) {
+    const current = order[i]
+    const next = order[i + 1]
+    if (current === undefined) continue
+    if (pairAsDuo && ((current === 'needs' && next === 'working') || (current === 'working' && next === 'needs'))) {
+      renderedSections.push(slot('duo', (
+        <div className={css.duo}>
+          {renderSection(current)}
+          {renderSection(next)}
+        </div>
+      )))
+      i += 1
+    } else {
+      renderedSections.push(slot(current, renderSection(current)))
+    }
   }
 
   return (
-    <div className={css.hm}>
-      <kit.PageFrame width="wide">
-        <header className={css.greet}>
-          <div className={css.greetText}>
-            <h1 className={css.display}>
-              {(() => {
-                const key = greetingKey(hour)
-                const viewerName = home?.viewerName.trim() ?? ''
-                return viewerName === '' ? t(`${key}.noName`) : t(key, { name: viewerName })
-              })()}
-            </h1>
-            <p className={`${css.uiReg} ${css.c3}`}>
-              {view.status === 'loading' ? <span style={{ display: 'inline-block', width: 220, height: 12 }}><Skeleton height={12} width={220} /></span> : (
-                <>
-                  <span className={css.tnum}>{date}</span>
-                  {home !== undefined && (
-                    <>
-                      <span className={css.c4}> · </span>
-                      {home.needsCount > 0
-                        ? <button type="button" className={css.link} onClick={openInbox}>{t('needYou', { count: home.needsCount })}</button>
-                        : <span>{t('nothingNeedsYou')}</span>}
-                      {home.running > 0 && <><span className={css.c4}> · </span>{t('running', { count: home.running })}</>}
-                    </>
-                  )}
-                </>
-              )}
-            </p>
-          </div>
-          <div className={css.greetActions}>
-            {onOpenTour !== undefined && (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={t('tour.reopenButton')}
-                icon={<IconEnhanceOutlineRegular size={16} />}
-                onClick={onOpenTour}
-              >
-                <span className={css.greetBtnLabel}>{t('tour.reopenButton')}</span>
+    <div className={css.hm} data-fresh={live.isFreshWorkspace || undefined}>
+      <div className={css.column} ref={ref}>
+        <section className={css.heroSection}>
+          <HomeHeroSummary
+            t={t}
+            loading={loading}
+            home={home}
+            live={live}
+            hour={hour}
+            locked={locked}
+            topbarMounted={topbarMounted}
+            onOpenCustomize={() => { setCustomizing(true) }}
+            onOpenInbox={openInbox}
+            onOpenProjects={openProjects}
+            onOpenGoals={openGoals}
+            onOpenCalendar={openCalendar}
+            onOpenAgent={(agentId, sessionId) => {
+              if (sessionId !== undefined && openSession !== undefined) openSession(sessionId)
+              else if (openAgents !== undefined) openAgents()
+              else triggerGiveWork(agentId)
+            }}
+            onOpenSession={openSession}
+            onOpenItem={openItem}
+            resolveNeedTitle={resolveNeedTitle}
+          />
+          <Capture
+            t={t}
+            shortcut={captureShortcut}
+            viewer={memberId}
+            locked={locked}
+            choices={home?.choices ?? { projects: [], people: [], agents: [] }}
+            openTitles={home?.openTitles ?? []}
+            now={now}
+            fresh={live.isFreshWorkspace}
+            giveWork={giveWork}
+            onCapture={capture}
+            onAsk={onAsk}
+            onCreateProject={createProject}
+          />
+        </section>
+
+        {renderedSections}
+
+        {!loading && home?.proactive !== undefined && !order.includes('away') && (
+          <AwayAndNotesSection
+            t={t}
+            home={{ ...home, away: [] }}
+            locked={locked}
+            openInbox={openInbox}
+            openProjects={openProjects}
+            onAct={(action, input, okText) => act(action, input, okText)}
+          />
+        )}
+
+        {order.length === 0 && (
+          <EmptyState
+            compact
+            illustration="docs"
+            title={t('hidden.title')}
+            body={t('hidden.hint')}
+            action={(
+              <Button variant="primary" size="md" disabled={locked !== undefined} title={locked}
+                onClick={() => { void act('setHomeLayout', { order: [...HOME_SECTION_IDS], hidden: [] }, t('customize.saved')) }}>
+                {t('hidden.showAll')}
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={t('customize')}
-              icon={<IconSlidersTwoOutlineRegular size={16} />}
-              onClick={() => { setCustomizing(true) }}
-              disabled={home === undefined}
-            >
-              <span className={css.greetBtnLabel}>{t('customize')}</span>
-            </Button>
-          </div>
-        </header>
-        {onOpenTour !== undefined && (
-          <TourWelcomeBanner t={t} home={home} useTourStatus={useTourStatus} onOpenTour={onOpenTour} />
+          />
         )}
-        <Capture t={t} viewer={home?.id ?? ''} choices={home?.choices ?? { projects: [], people: [], agents: [] }} openTitles={home?.openTitles ?? []} now={now} onCapture={capture} onCreateProject={createProject} />
-        {proactiveSection(home)}
-        {order.map(id => sections[id](home))}
-        {order.length === 0 && (
-          <EmptyState icon={<IconEyeOff size={20} />} title={t('hidden.title')} body={t('hidden.hint')}
-            action={<Button variant="secondary" size="sm" onClick={() => { void act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }, t('customize.saved')) }}>{t('hidden.showAll')}</Button>} />
-        )}
+
         {customizing && home !== undefined && (
-          <CustomizeHome t={t} layout={home.layout} onClose={() => { setCustomizing(false) }}
-            onChange={layout => act('setHomeLayout', layout, t('customize.saved'))} />
+          <CustomizeHome
+            t={t}
+            layout={home.layout}
+            onClose={() => { setCustomizing(false) }}
+            onChange={layout => act('setHomeLayout', layout, t('customize.saved'))}
+          />
         )}
+
+        {inspectingApproval !== null && tInbox !== undefined && (
+          <InboxApprovalDialog
+            item={inspectingApproval}
+            agent={live.peopleById.get(inspectingApproval.agent)}
+            approver={home?.viewerName ?? ''}
+            t={tInbox}
+            cards={approvalCards}
+            lock={locked === undefined ? undefined : { title: t('viewer.reason'), body: t('viewer.reason') }}
+            closeLabel={t('customize.close')}
+            openInboxLabel={t('needs.seeInInbox')}
+            onOpenInbox={() => { openItem(inspectingApproval.id) }}
+            onAllow={(scope) => { void handleDecide({ kind: 'allow', id: inspectingApproval.id, scope }) }}
+            onDeny={() => { void handleDecide({ kind: 'deny', id: inspectingApproval.id }) }}
+            onClose={() => { setInspectingApproval(null) }}
+          />
+        )}
+
         {notice !== null && (
           <Toast
             {...notice.tone === 'success' ? { tone: 'success' as const } : { icon: <IconWarningTriangleOutlineRegular /> }}
@@ -471,13 +427,23 @@ export function Home({
             holdMs={8000}
             onDone={() => { setNotice(null) }}
             {...notice.undo !== undefined
-              ? { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { setNotice(outcome.ok ? null : { text: t(outcome.key), tone: 'danger' }) }) } }] }
+              ? {
+                actions: [{
+                  label: t('undo'),
+                  onClick: () => {
+                    setNotice(null)
+                    void notice.undo?.().then((outcome) => {
+                      if (!outcome.ok) setNotice({ text: t(outcome.key), tone: 'danger' })
+                    })
+                  },
+                }],
+              }
               : {}}
           />
         )}
-      </kit.PageFrame>
+      </div>
     </div>
   )
 }
 
-export type { HomeKey }
+export type { HomeInjected, HomeKey, HomeProps, HomeRecentPages }

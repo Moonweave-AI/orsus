@@ -59,6 +59,17 @@ export const chatChannelSchema: z.ZodType<ChatChannel> = z.object({
   }).optional(),
   left: z.array(z.object({ member: memberRefSchema, at: epochMs })).optional(),
   deletedAt: epochMs.optional(),
+  handoffGrants: z.array(z.object({
+    threadId: z.string().min(1),
+    hops: z.number().int().min(1),
+    by: z.object({ kind: z.literal('human'), principal: z.string().min(1) }),
+    at: epochMs,
+  })).optional(),
+})
+
+const chatAttachmentSchema = z.object({
+  id: z.string().min(1).transform(value => ChatAttachmentId(value)),
+  fileName: z.string().min(1), mediaType: z.string().min(1), data: z.string(),
 })
 
 /** Durable-row schema of one `chat_message` record. Timestamps are epoch milliseconds. */
@@ -67,12 +78,21 @@ export const chatMessageSchema: z.ZodType<ChatMessage> = z.object({
   channelId,
   author: memberRefSchema,
   content: z.string(),
+  notice: z.object({
+    verb: z.enum(['waveGate', 'waveReview', 'waveRequest']),
+    actor: z.string().min(1),
+    title: z.string().min(1),
+    slices: z.array(z.object({ who: z.string(), summary: z.string(), state: z.enum(['failed', 'stopped']).optional() })).optional(),
+  }).optional(),
+  forwardedFrom: messageId.optional(),
+  originalDeleted: z.boolean().optional(),
+  withheld: z.object({
+    content: z.string(),
+    attachments: z.array(chatAttachmentSchema).optional(),
+  }).optional(),
   refs: z.array(chatRefSchema),
   referenceUrls: z.array(z.string().min(1)).optional(),
-  attachments: z.array(z.object({
-    id: z.string().min(1).transform(value => ChatAttachmentId(value)),
-    fileName: z.string().min(1), mediaType: z.string().min(1), data: z.string(),
-  })).optional(),
+  attachments: z.array(chatAttachmentSchema).optional(),
   runs: z.array(z.object({ resident: residentId, sessionId: z.string().min(1), via: z.enum(['direct', 'duty']) })).optional(),
   traceSteps: z.array(chatTraceStepSchema).optional(),
   envelopeId: envelopeId.optional(),
@@ -83,8 +103,9 @@ export const chatMessageSchema: z.ZodType<ChatMessage> = z.object({
   reactions: z.array(z.object({ emoji: z.string().min(1), by: memberRefSchema })).optional(),
   pinned: tombstone.optional(),
   deleted: tombstone.optional(),
-}).refine(value => value.content.length > 0 || (value.attachments?.length ?? 0) > 0 || (value.referenceUrls?.length ?? 0) > 0,
-  'a chat message needs text, an attachment, or a content reference')
+}).refine(value => value.originalDeleted === true || value.content.length > 0 || (value.attachments?.length ?? 0) > 0 ||
+  (value.referenceUrls?.length ?? 0) > 0,
+'a chat message needs text, an attachment, or a content reference')
 
 /** Storage domain for chat channels. Transactions on this domain do not include messages. */
 export const chatChannelDomainSpec = defineDomain({
@@ -97,7 +118,7 @@ export const chatChannelDomainSpec = defineDomain({
 
 /**
  * Version 2 adds the optional `group` field. Version 1 rows have none and remain valid. Later optional fields
- * (`group.replyMode`, `group.maxHops`, `group.createdBy`, `group.humanLead`, `left`, `deletedAt`) keep version 2:
+ * (`group.replyMode`, `group.maxHops`, `group.createdBy`, `group.humanLead`, `left`, `deletedAt`, `handoffGrants`) keep version 2:
  * absent means the earlier behavior.
  */
 export const chatChannelMigration = {

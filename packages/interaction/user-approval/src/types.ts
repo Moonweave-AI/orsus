@@ -48,6 +48,21 @@ export type ApprovalRiskLevel = 'low' | 'medium' | 'high' | 'critical'
 /** Four-tier risk ladder level attached when smart auto-approval escalates an action for human confirmation. */
 export type ApprovalRiskTier = 0 | 1 | 2 | 3
 
+/**
+ * Whether the risk classification of a request is high: tier 3 of the risk ladder, or a `high` or `critical` severity.
+ * A high-risk request is approved one time only; no standing scope is offered or accepted for it.
+ * @param request - the risk fields of a request.
+ * @param request.riskTier - four-tier classification, when the asker rated the call.
+ * @param request.riskLevel - severity, when the asker rated the call.
+ * @returns true for a high-risk request.
+ */
+export function isHighRiskApproval(request: {
+  readonly riskTier?: ApprovalRiskTier | undefined
+  readonly riskLevel?: ApprovalRiskLevel | undefined
+}): boolean {
+  return request.riskTier === 3 || request.riskLevel === 'high' || request.riskLevel === 'critical'
+}
+
 /** Every {@link ApprovalDecisionScope}, for validation of untrusted scope strings. */
 export const APPROVAL_DECISION_SCOPES = ['once', 'session', 'always'] as const
 
@@ -149,14 +164,8 @@ declare module '@moonweaveai/orsus-session/types' {
   }
 }
 
-/** Wire-safe snapshot of one in-flight approval request for replay or client recovery. */
-export interface PendingApprovalSnapshot {
-  /** Service-issued identifier for this pending approval. */
-  readonly requestId: ApprovalRequestId
-  /** Originating Session whose tool call is waiting. */
-  readonly sessionId: SessionId
-  /** Live root Session that owns the interactive conversation surface. */
-  readonly rootSessionId: SessionId
+/** What a pending approval says about the operation: carried by the dispatched request and by its snapshot. */
+export interface ApprovalDetails {
   /** Tool whose operation requires a decision. */
   readonly toolName: string
   /** Exact tool call being decided, when available. */
@@ -165,13 +174,16 @@ export interface PendingApprovalSnapshot {
   readonly reason?: string
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
-  /** Display name of the requesting Agent or Resident, when supplied by the asker. */
+  /** Display name of the requesting Agent or Resident. */
   readonly actorName?: string
-  /** Plugin id governing the tool call, when supplied by the asker. */
+  /** Plugin id governing the tool call. */
   readonly pluginId?: string
-  /** Capability or tool identifier requested, when supplied by the asker. */
+  /** Capability or tool identifier requested. */
   readonly capability?: string
-  /** True when the call requires a fresh human decision of this exact call and cannot be unblocked by policy widening. */
+  /**
+   * True when the call requires a fresh human decision of this exact call; policy widening never unblocks it and UI surfaces offer no
+   * standing grant. The Host also sets it on the dispatched copy of every high-risk request.
+   */
   readonly freshApproval?: boolean
   /** Four-tier risk classification explaining why smart auto-approval paused for confirmation. */
   readonly riskTier?: ApprovalRiskTier
@@ -179,11 +191,11 @@ export interface PendingApprovalSnapshot {
   readonly riskLevel?: ApprovalRiskLevel
   /** Concise human-readable explanation of the detected risk factor. */
   readonly riskReason?: string
-  /** Impact scope label describing the affected surface (for example `workspace`, `protected-path`, or `external-send`). */
+  /** Impact scope label describing the affected surface. */
   readonly impactScope?: string
-  /** Policy rule identifier that triggered this escalation, when supplied by the asker. */
+  /** Policy rule identifier that triggered this escalation. */
   readonly matchedRule?: string
-  /** Identifier of the requesting Resident or Agent, when supplied by the asker. */
+  /** Identifier of the requesting Resident or Agent. */
   readonly agentId?: string
   /** Computer-action crop and "what goes out" metadata shared by review cards and the Human Inbox. */
   readonly computerAct?: ComputerActApprovalPayload
@@ -193,8 +205,21 @@ export interface PendingApprovalSnapshot {
   readonly policyRevision?: number
 }
 
-/** Client-safe payload declared for the approval answerer waterfall. */
-export interface ApprovalRequestEvent {
+/** Wire-safe snapshot of one in-flight approval request for replay or client recovery. */
+export interface PendingApprovalSnapshot extends ApprovalDetails {
+  /** Service-issued identifier for this pending approval. */
+  readonly requestId: ApprovalRequestId
+  /** Originating Session whose tool call is waiting. */
+  readonly sessionId: SessionId
+  /** Live root Session that owns the interactive conversation surface. */
+  readonly rootSessionId: SessionId
+}
+
+/**
+ * Client-safe payload declared for the approval answerer waterfall. Its details are wire-ephemeral: audit events keep
+ * none of the presentation fields.
+ */
+export interface ApprovalRequestEvent extends ApprovalDetails {
   /** Agent identity projected to the corresponding Client Context in transit. */
   readonly agent: Agent
   /** Service-issued request identifier when dispatched by {@link ApprovalService}. */
@@ -203,43 +228,6 @@ export interface ApprovalRequestEvent {
   readonly sourceSessionId?: SessionId
   /** True when re-dispatched for a re-attached client; inbox listeners delegate without re-posting. */
   readonly replayed?: boolean
-  /** Tool whose operation requires a decision. */
-  readonly toolName: string
-  /** Exact tool call being decided, when available. */
-  readonly callId?: ToolCallId
-  /** Human-readable reason supplied by the asker. */
-  readonly reason?: string
-  /** Localized presentation only; never persisted in approval audit events. */
-  readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
-  /** Display name of the requesting Agent or Resident; wire-ephemeral and never persisted in audit events. */
-  readonly actorName?: string
-  /** Plugin id governing the tool call; wire-ephemeral and never persisted in audit events. */
-  readonly pluginId?: string
-  /** Capability or tool identifier requested; wire-ephemeral and never persisted in audit events. */
-  readonly capability?: string
-  /**
-   * True when the call requires a fresh human decision of this exact call; policy widening never unblocks it and UI surfaces offer no
-   * standing grant.
-   */
-  readonly freshApproval?: boolean
-  /** Four-tier risk classification explaining why smart auto-approval paused for confirmation; wire-ephemeral. */
-  readonly riskTier?: ApprovalRiskTier
-  /** Structured risk severity explaining why smart auto-approval paused for confirmation; wire-ephemeral. */
-  readonly riskLevel?: ApprovalRiskLevel
-  /** Concise human-readable explanation of the detected risk factor; wire-ephemeral. */
-  readonly riskReason?: string
-  /** Impact scope label describing the affected surface; wire-ephemeral. */
-  readonly impactScope?: string
-  /** Policy rule identifier that triggered this escalation; wire-ephemeral. */
-  readonly matchedRule?: string
-  /** Identifier of the requesting Resident or Agent; wire-ephemeral. */
-  readonly agentId?: string
-  /** Computer-action crop and "what goes out" metadata shared by review cards and the Human Inbox; wire-ephemeral. */
-  readonly computerAct?: ComputerActApprovalPayload
-  /** Canonical digest binding approval to exact action name and arguments (payload-mutation invalidation). */
-  readonly targetFingerprint?: string
-  /** Policy revision active when this approval request was created. */
-  readonly policyRevision?: number
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

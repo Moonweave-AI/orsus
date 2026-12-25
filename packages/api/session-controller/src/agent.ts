@@ -723,8 +723,9 @@ export class ApiSessionAgentController {
     return current === undefined || current === requested || this.ctx.get('agentPresets')?.isSelectionLocked(current) !== true
   }
 
-  /** Whether no turn has started, by the predicate the preset registry's `select` enforces. */
+  /** Whether no turn has started and no accepted human-authored message waits for one. */
   private isBlank(session: Session): boolean {
+    if (this.ctx.sessionProjections.stateOf(session, 'sessionListMetadata')?.blank === false) return false
     const boundary = this.ctx.sessionProjections.stateOf(session, 'turnBoundary')
     return boundary === undefined || (boundary.openTurnStartSeq === null && boundary.lastTurn === 0)
   }

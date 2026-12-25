@@ -1,7 +1,7 @@
 /**
- * Shared boot glue for `dsh` profiles, including the CLI packaged by the Python runtime wheel: load the gitignored
+ * Shared boot glue for `orsus` profiles, including the CLI packaged by the Python runtime wheel: load the gitignored
  * `.env`, install the fail-loud Loader guards, resolve the config path (snapshot-aware), load the
- * optional user patch layers from the Harness home (`~/.dsh`), expose its path resolver to
+ * optional user patch layers from the Harness home (`~/.orsus`), expose its path resolver to
  * config expressions, and drive the Cordis Loader against a leaf `cordis.yml` until the tree settles.
  * @module @moonweaveai/orsus-app-boot
  */
@@ -15,11 +15,11 @@ import { Context, type Fiber, type FiberState } from '@moonweaveai/cordis'
 import Loader, { type Entry, type EntryGroup, type EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import Include, { applyEntryPatches, entryListSchema, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import Group from '@moonweaveai/cordis-plugin-group'
-import { orsusHomePath, dshHomePath, resolveDshHome } from '@moonweaveai/orsus-home-paths'
+import { orsusHomePath, resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 export { readBundlePatches, readProfilePatches, resolveTelemetryPatch, type ProfileContext, type ProfilePnpmInvocation } from './profile-context.ts'
 export { sanitizeProfile } from './profile-sanitize.ts'
-export { getDshRuntimeVersion, evaluatePluginCompatibility, pluginCompatibilityWarning, type PluginCompatibility } from './plugin-compatibility.ts'
+export { getOrsusRuntimeVersion, evaluatePluginCompatibility, pluginCompatibilityWarning, type PluginCompatibility } from './plugin-compatibility.ts'
 export {
   PROFILE_COMPATIBILITY_FILENAME, readProfileCompatibility, readProfileVersionExemptions,
   setProfileVersionExemption, type ProfileCompatibility,
@@ -41,10 +41,10 @@ export {
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Harness-home path resolver available to Loader `!!js` config expressions. */
-    dshHomePath?: typeof dshHomePath
-    /** Harness-home path resolver alias available to Loader `!!js` config expressions. */
+    /** Orsus home path resolver available to Loader `!!js` config expressions. */
     orsusHomePath?: typeof orsusHomePath
+    /** Earlier name of `orsusHomePath`, kept for `!!js` expressions in existing profile patches. */
+    dshHomePath?: typeof orsusHomePath
   }
 
   interface Events {
@@ -63,6 +63,8 @@ export {
   ProfileRuntimeResolution,
   DEFAULT_PROFILE_BUNDLES,
   OPTIONAL_BUNDLES,
+  WORKSPACE_BUNDLES,
+  withWorkspaceBundles,
   bundlePatchFiles,
   bundlePatchPaths,
   initProfile,
@@ -152,7 +154,7 @@ const BOOTSTRAP_NAMES = new Set([
   'GIT_ASKPASS', 'SSH_ASKPASS',
   'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT',
   'EDITOR', 'VISUAL', 'PAGER', 'BROWSER',
-  // Orsus bootstrap-only controls (never prefix-match ORSUS_: ORSUS_API_KEY belongs in .env).
+  // Orsus bootstrap controls take precedence over the .env allowlist.
   'ORSUS_HOME', 'ORSUS_AGENTS_HOME', 'ORSUS_TELEMETRY_DISABLED',
   'ORSUS_SNAPSHOT', 'ORSUS_PERMISSION_MODE', 'ORSUS_DISABLE_SYSTEM_PROXY',
   'ORSUS_TOOLS_MODE',
@@ -165,27 +167,54 @@ const BOOTSTRAP_NAMES = new Set([
 ])
 
 /** Name prefixes no discovered file may set. */
-const BOOTSTRAP_PREFIXES = ['ORSUS_', 'XDG_', 'DYLD_', 'BASH_FUNC_']
+const BOOTSTRAP_PREFIXES = ['XDG_', 'DYLD_', 'BASH_FUNC_']
+
+const ORSUS_ENV_PREFIX = 'ORSUS_'
+
+/** Supported Orsus credentials and settings for both discovered .env files; {@link HOME_LAYER_NAMES} adds the home file's own. */
+const DOTENV_ORSUS_NAMES = new Set([
+  // Model and search API credential.
+  'ORSUS_API_KEY',
+  // Publisher feed credentials.
+  'ORSUS_FEED_AP_SEAT', 'ORSUS_FEED_ETSY_SEAT', 'ORSUS_FEED_EXPEDIA_SEAT',
+  'ORSUS_FEED_NEXTDOOR_SEAT', 'ORSUS_FEED_TRUSTPILOT_SEAT',
+  // Registered web provider selection.
+  'ORSUS_WEB_FETCH_PROVIDER', 'ORSUS_WEB_SEARCH_PROVIDER',
+])
 
 /**
- * The bootstrap names the Harness-home `.env` alone may set. A proxy chooses the route every
- * request takes, so the invoking directory's file — which arrives with a clone — keeps refusing
- * them; the home file is the user's own, and `ORSUS_HOME` is itself bootstrap-only, so no `.env` can
- * relocate this exemption. The CA and TLS names in the same group stay refused everywhere: they
+ * The names the Harness-home `.env` alone may set. A proxy chooses the route every request takes, and the
+ * password recovery mail account can read the codes it sends, so the invoking directory's file — which arrives
+ * with a clone — keeps refusing them; the home file is the user's own, and `ORSUS_HOME` is itself bootstrap-only,
+ * so no `.env` can relocate this exemption. The CA and TLS names stay refused everywhere: they
  * change what is trusted, not where traffic goes.
  */
-const HOME_LAYER_PROXY_NAMES = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'])
+const HOME_LAYER_NAMES = new Set([
+  'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
+  'ORSUS_RESET_EMAIL_API_KEY', 'ORSUS_RESET_EMAIL_FROM',
+])
 
 /**
- * Whether a variable may come only from the inherited process environment
- * because it changes process, runtime, VCS, or network bootstrap. The Harness-home
- * file is additionally allowed {@link HOME_LAYER_PROXY_NAMES}.
- * @param name - the variable name.
- * @returns true when only the inherited environment may supply it.
+ * Classify exact bootstrap names and reserved prefixes, including unlisted Orsus variables.
+ * @param name - the uppercased variable name.
+ * @returns true when the name is reserved for launch, subject to {@link HOME_LAYER_NAMES}.
  */
 function isBootstrapOnly(name: string): boolean {
-  const upper = name.toUpperCase()
-  return BOOTSTRAP_NAMES.has(upper) || BOOTSTRAP_PREFIXES.some(prefix => upper.startsWith(prefix))
+  return BOOTSTRAP_NAMES.has(name)
+    || (name.startsWith(ORSUS_ENV_PREFIX) && !DOTENV_ORSUS_NAMES.has(name))
+    || BOOTSTRAP_PREFIXES.some(prefix => name.startsWith(prefix))
+}
+
+/** A discovered .env file declared a variable reserved for startup. The message is complete for a command line. */
+export class DotenvBootstrapError extends Error {
+  /**
+   * @param message - the refused name, its file, and what to do instead.
+   * @param path - the `.env` file that declares the name.
+   * @param variable - the refused name as written.
+   */
+  constructor(message: string, readonly path: string, readonly variable: string) {
+    super(message)
+  }
 }
 
 /**
@@ -194,7 +223,7 @@ function isBootstrapOnly(name: string): boolean {
  * @param binName - the diagnostic prefix on the thrown error.
  * @param dir - the directory whose `.env` to read.
  * @param warn - sink for the one-line unreadable-file diagnostic.
- * @param home - the resolved Harness home; when `dir` is it, {@link HOME_LAYER_PROXY_NAMES} are accepted.
+ * @param home - the resolved Harness home; when `dir` is it, {@link HOME_LAYER_NAMES} are accepted.
  * @returns the parsed entries, or `undefined` when the file is absent or unreadable.
  * @throws when the file declares a name {@link isBootstrapOnly} rejects and this layer may not set.
  */
@@ -216,17 +245,18 @@ function readEnvLayer(
   // Parse once so validation and materialization use exactly the same entries.
   const values = parseEnv(content) as Record<string, string>
   for (const name of Object.keys(values)) {
-    if (!isBootstrapOnly(name)) continue
-    const proxyName = HOME_LAYER_PROXY_NAMES.has(name.toUpperCase())
-    if (isHome && proxyName) continue
-    // A proxy name has a second way out that the other bootstrap names do not, so its message says so.
-    const remedy = proxyName
+    const upper = name.toUpperCase()
+    if (!isBootstrapOnly(upper)) continue
+    const homeName = HOME_LAYER_NAMES.has(upper)
+    if (isHome && homeName) continue
+    const remedy = homeName
       ? `export ${name}, or put it in ${resolve(home, '.env')}, which does not travel with a repository`
       : `export ${name} instead of putting it in a .env file`
-    throw new Error(
-      `${binName}: ${path} sets "${name}", which only the launching environment may set`
-      + ' (it decides how this process starts, where its code and instructions load from, or how it'
-      + ` reaches the network); ${remedy}`,
+    const rule = upper.startsWith(ORSUS_ENV_PREFIX) && !homeName ? ' Only allowlisted ORSUS_* names are accepted in .env.' : ''
+    throw new DotenvBootstrapError(
+      `${binName}: ${path} sets "${name}", which only the launching environment may set.${rule} To continue, ${remedy}.`,
+      path,
+      name,
     )
   }
   return { path, values }
@@ -250,14 +280,15 @@ const EXPLICIT_PROXY_ENV_NAMES = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'ht
  * @param warn - sink for the one-line misconfiguration diagnostics.
  * @param options - optional startup-only fallbacks such as OS system proxy settings.
  * @returns this run's frozen environment snapshot.
- * @throws when either file declares a bootstrap-only variable, except {@link HOME_LAYER_PROXY_NAMES} in the Harness-home file.
+ * @throws when either file declares a bootstrap-only variable or an unlisted `ORSUS_*` name.
+ * The Harness-home file may set {@link HOME_LAYER_NAMES}.
  */
 export function loadLayeredEnv(
   binName: string, cwd: string = process.cwd(),
   warn: (line: string) => void = line => void process.stderr.write(line),
   options?: LoadLayeredEnvOptions,
 ): LaunchEnvironmentSnapshot {
-  const home = resolveDshHome()
+  const home = resolveOrsusHome()
   const inherited = { ...process.env } as Record<string, string>
   // Parse both layers first: a rejection must not leave one file applied.
   const project = readEnvLayer(binName, cwd, warn, home)
@@ -266,7 +297,7 @@ export function loadLayeredEnv(
     name => inherited[name] !== undefined || project?.values[name] !== undefined || user?.values[name] !== undefined,
   )
   const systemProxy = !hasExplicitProxy
-    && (inherited['ORSUS_DISABLE_SYSTEM_PROXY'] ?? inherited['ORSUS_DISABLE_SYSTEM_PROXY']) !== '1'
+    && inherited['ORSUS_DISABLE_SYSTEM_PROXY'] !== '1'
     && options?.systemProxy !== undefined
     && Object.keys(options.systemProxy).length > 0
     ? options.systemProxy
@@ -768,7 +799,7 @@ function groupedDump(
  * @param patches - initial app and user patches, applied in order.
  * @param bareModuleBaseUrl - optional installed-host base for bare package
  * names; relative names continue to resolve beside the configuration file.
- * @param binName - diagnostic prefix for a profile plugin denied by compatibility policy; defaults to `dsh`.
+ * @param binName - diagnostic prefix for a profile plugin denied by compatibility policy; defaults to `orsus`.
  * @returns the created root Include entry, or `undefined` when a surface
  * disposed the whole tree (taking the Loader service with it) while the
  * entry creation was in flight.
@@ -778,7 +809,7 @@ export async function mountRootInclude(
   absoluteConfigPath: string,
   patches: readonly PatchOptions[] = [],
   bareModuleBaseUrl?: string,
-  binName = 'dsh',
+  binName = 'orsus',
 ): Promise<Entry | undefined> {
   ctx.loader.builtins.include = bareModuleBaseUrl === undefined
     ? Include
@@ -975,7 +1006,7 @@ const FIBER_FAILED = 3 as FiberState.FAILED
 const FIBER_DISPOSED = 4 as FiberState.DISPOSED
 
 /**
- * Entry ids whose presence defines a usable DSH application.
+ * Entry ids whose presence defines a usable Orsus application.
  *
  * The list is global rather than profile metadata. Missing or disabled ids do
  * not affect startup; an enabled listed entry must activate. The list covers
@@ -1171,7 +1202,7 @@ function startupDiagnostic(binName: string, failures: readonly InactiveEntry[], 
 }
 
 /**
- * Apply DSH startup policy to a settled Loader tree.
+ * Apply Orsus startup policy to a settled Loader tree.
  *
  * Inactive entries from the global required list reject startup. Other
  * inactive entries join that failure diagnostic, or produce one warning when
@@ -1256,8 +1287,8 @@ export async function boot(
   let stage = 'host preparation failed'
   try {
     ctx.baseUrl = pathToFileURL(dirname(absoluteConfigPath)).href + '/'
-    ctx.provide('dshHomePath', dshHomePath)
     ctx.provide('orsusHomePath', orsusHomePath)
+    ctx.provide('dshHomePath', orsusHomePath)
     // Fiber.update() discards the restart promise. Observe it before the
     // waterfall returns; activation audits still report the failed fiber.
     ctx.on('internal/update', (_config, _noSave, next: () => unknown) => {

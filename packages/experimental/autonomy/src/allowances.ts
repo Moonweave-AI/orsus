@@ -126,8 +126,12 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
       const crossSession = scope === 'hour' || scope === 'always'
       if (crossSession && sessionId !== undefined) throw new AllowanceInvalid(`a ${scope} allowance covers every Session of the resident; omit the Session.`)
       if (!crossSession) {
-        if (sessionId === undefined) throw new AllowanceInvalid(`a ${scope} allowance needs the Session it covers.`)
-        if (this.options.boundResident(sessionId) !== residentId) throw new AllowanceInvalid(`Session '${sessionId}' is not bound to resident '${residentId}'.`)
+        if (sessionId === undefined) {
+          // A `once` allowance is spent by one call, so it needs no Session: an approved draft may name none.
+          if (scope === 'session') throw new AllowanceInvalid(`a ${scope} allowance needs the Session it covers.`)
+        } else if (this.options.boundResident(sessionId) !== residentId) {
+          throw new AllowanceInvalid(`Session '${sessionId}' is not bound to resident '${residentId}'.`)
+        }
       }
       if (request.toolName.length === 0) throw new AllowanceInvalid('the tool name is empty.')
       const now = this.now()
@@ -148,7 +152,7 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
         createdAt: now,
         expiresAt: now + lifetimeMs,
         ...scope === 'once' ? { usesLeft: 1 } : {},
-        grantedBy: request.grantedBy,
+        ...request.grantedBy === undefined ? {} : { grantedBy: request.grantedBy },
         approvalRef: request.approvalRef,
         uses: 0,
       }
@@ -164,7 +168,9 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
       const covering = this.records()
         .filter(record => record.residentId === call.residentId && allowanceToolMatches(record.toolName, call.toolName)
           && this.statusOf(record) === 'active'
-          && (record.scope === 'hour' || record.scope === 'always' || record.sessionId === call.sessionId)
+          && (record.scope === 'hour' || record.scope === 'always' || record.sessionId === call.sessionId
+            || (record.scope === 'once' && record.sessionId === undefined))
+          && (call.oneTimeOnly !== true || (record.scope === 'once' && record.matcher.kind === 'arguments'))
           && matcherCovers(record.matcher, call.arguments))
         .sort((left, right) => left.createdAt - right.createdAt)[0]
       if (covering === undefined) return undefined

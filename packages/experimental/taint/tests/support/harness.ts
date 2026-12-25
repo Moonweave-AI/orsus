@@ -64,7 +64,7 @@ export interface HostOptions {
  */
 export async function bootHost(options: HostOptions): Promise<Host> {
   const ctx = new Context()
-  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'dsh-taint-')))
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'orsus-taint-')))
   const agentCwd = options.workingDirectory === false ? {} : { cwd }
   onTestFinished(async () => {
     await ctx.fiber.dispose()

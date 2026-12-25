@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Feed navigation follows the shipped bundle roster and production Client Loader. */
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import { createClientTest, webApp } from '@moonweaveai/orsus-client-test-runtime/src/assembly/index.ts'
 
@@ -18,5 +18,6 @@ test('retains the Feed panel address through boot and reload, and removes it on 
   expect(panels()).toHaveLength(1)
   await client.unload(SELF)
   expect(panels()).toHaveLength(0)
-  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
+  // The frame keeps the page for a moment, because a plugin that reloads offers it again at once.
+  await vi.waitFor(() => { expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull() }, 5_000)
 }, 60_000)

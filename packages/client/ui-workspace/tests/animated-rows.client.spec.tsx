@@ -31,7 +31,7 @@ beforeEach(() => {
   })
   measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.dataset.rowKey === undefined) return new DOMRect(0, 0, 200, 102)
-    const tree = this.closest('[role="tree"]') as HTMLElement
+    const tree = this.closest('[role="group"]') as HTMLElement
     const index = Array.from(tree.querySelectorAll('[data-row-key]')).indexOf(this)
     return new DOMRect(0, index * 34, 200, 32)
   })
@@ -54,7 +54,7 @@ function rows(keys: readonly string[], options: { ready?: boolean; resetKey?: st
       ready={options.ready ?? true}
       resetKey={options.resetKey ?? 'manual'}
     >
-      {keys.map(key => <div key={key} data-row-key={key} role="treeitem" style={{ opacity: 1 }}>
+      {keys.map(key => <div key={key} data-row-key={key} style={{ opacity: 1 }}>
         {key}{options.suffix}
       </div>)}
     </AnimatedRows>
@@ -62,7 +62,7 @@ function rows(keys: readonly string[], options: { ready?: boolean; resetKey?: st
 }
 
 function arm(): HTMLElement {
-  const tree = screen.getByRole('tree')
+  const tree = screen.getByRole('group')
   fireEvent.pointerDown(tree)
   return tree
 }
@@ -119,7 +119,7 @@ describe('AnimatedRows', () => {
 
   it.each(['loading', 'view change', 'reduced motion', 'unsupported browser'])('settles %s without measuring', (mode) => {
     const view = render(rows(['a', 'b']))
-    fireEvent.keyDown(screen.getByRole('tree'), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('group'), { key: 'Enter' })
     if (mode === 'reduced motion') reducedMotion = true
     if (mode === 'unsupported browser') Object.defineProperty(HTMLElement.prototype, 'animate', { value: undefined })
     view.rerender(rows(['b', 'a'], {

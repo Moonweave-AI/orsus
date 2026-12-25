@@ -55,6 +55,7 @@ function makePanelProps(
 ): ApprovalComposerProps {
   return {
     matched: pending,
+    usePendingApprovals: (select: (list: readonly PendingApproval[]) => unknown) => select([pending]),
     renderSlot: vi.fn(() => null),
     resolveReason: reason => reason.en,
     t: makeTranslator(dict),
@@ -252,6 +253,8 @@ describe('DK-6 computerAct review card in ApprovalPanel', () => {
       />,
     )
     const card = v2.container.querySelector<HTMLElement>('[data-computer-act-card]')!
+    fireEvent.keyDown(card, { key: 'Enter', code: 'Enter', metaKey: true })
+    expect(onAllow).not.toHaveBeenCalled()
     card.focus()
     fireEvent.keyDown(card, { key: 'Escape', code: 'Escape' })
     expect(onAllow).not.toHaveBeenCalled()
@@ -339,4 +342,41 @@ describe('DK-6 computerAct review card in ApprovalPanel', () => {
       await ctx.fiber.dispose()
     }
   })
+})
+
+describe('approval keys in a second window', () => {
+  it.each(['computerAct', 'plain'])('answers a %s request from the window that holds the card', async (kind) => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const other = frame.contentDocument!
+    const pending = new PendingApproval(SID, { toolName: 'cua', ...(kind === 'plain' ? {} : { computerAct: makePayload() }) })
+    const answer = vi.spyOn(pending, 'answer').mockResolvedValue(undefined)
+    const view = render(<ApprovalPanel {...makePanelProps(pending)} />, {
+      container: other.body.appendChild(other.createElement('div')),
+    })
+    const button = view.container.querySelector('button')!
+    button.focus()
+    expect(other.activeElement).toBe(button)
+    fireEvent.keyDown(button, { key: 'Enter', ctrlKey: true })
+    await waitFor(() => { expect(answer).toHaveBeenCalled() })
+    view.unmount()
+    frame.remove()
+  })
+})
+
+it('takes focus from the composer it replaces in a second window', () => {
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const other = frame.contentDocument!
+  const composer = other.body.appendChild(other.createElement('div'))
+  composer.setAttribute('data-chain-overlay-fallback', 'conversation.composer')
+  const input = composer.appendChild(other.createElement('textarea'))
+  input.focus()
+  const view = render(<ApprovalPanel {...makePanelProps(new PendingApproval(SID, { toolName: 'bash' }))} />, {
+    container: other.body.appendChild(other.createElement('div')),
+  })
+  expect(other.activeElement).not.toBe(input)
+  expect(view.container.contains(other.activeElement)).toBe(true)
+  view.unmount()
+  frame.remove()
 })

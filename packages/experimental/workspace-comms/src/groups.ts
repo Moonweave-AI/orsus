@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import type { MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
-import { ChannelId, ChatMessageId, type ChatChannel, type ChatPreference } from '@moonweaveai/orsus-experimental-space-chat'
+import { CHAT_REPLY_MODES, ChannelId, ChatMessageId, type ChatChannel, type ChatPreference } from '@moonweaveai/orsus-experimental-space-chat'
 import {
   EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
@@ -68,13 +68,18 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
   const peer = dm ? peerOf(channel, view.ref) : undefined
   const attn = peer !== undefined && peer.kind === 'agent' && view.waiting.has(peer.resident) ? peer.resident : undefined
   const pref = view.prefs.get(channel.id)
-  const section: GroupSection = attn !== undefined ? 'needs' : pref?.hidden === true ? 'hidden' : pref?.pinned === true ? 'pinned' : dm ? 'direct' : 'groups'
+  // The member's own placement wins over waiting: a pinned or hidden conversation stays where they put it.
+  const section: GroupSection = pref?.hidden === true ? 'hidden' : pref?.pinned === true ? 'pinned'
+    : attn !== undefined ? 'needs' : dm ? 'direct' : 'groups'
   const group = channel.group
   const firstMember = channel.members[0] === undefined ? undefined : idOf(channel.members[0])
-  const live = !trashed && c.chat.channel(channel.id, view.ref) !== undefined
+  // A person who left still reads the history; what only members may read is left out for them.
+  const live = !trashed && channel.members.some(member => idOf(member) === idOf(view.ref))
+    && c.chat.channel(channel.id, view.ref) !== undefined
   const handoffs = live && !dm
     ? plain(c.chat.handoffs(channel.id, view.ref).map(h => ({
       threadId: h.threadId, from: h.from, to: h.to, state: h.state, hops: h.hops,
+      cap: h.cap, granted: h.granted, grantable: h.grantable, ceiling: h.ceiling,
     })))
     : undefined
   const sessionLinks = live
@@ -97,6 +102,8 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
     by: group?.createdBy !== undefined ? idOf(group.createdBy) : (!dm ? firstMember : undefined),
     replyMode: group?.replyMode ?? (group === undefined ? undefined : 'lead'),
     maxHops: group?.maxHops,
+    maxHopLimit: c.chat.groupLimits().maxHandoffHops,
+    defaultHopLimit: c.chat.groupLimits().defaultHandoffHops,
     maxMembers,
     left: (channel.left ?? []).map(item => idOf(item.member)),
     trashed,
@@ -204,10 +211,19 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
   const inviteInput = sk.object({
     id: groupIdField,
     person: sk.entityRef('person', { aliases: ['member', 'memberId', 'agent', 'user'] }),
+    /** Also make the added agent the lead; the undo of removing a lead sets it. */
+    lead: sk.optional(sk.boolean()),
   })
   const leaveInput = sk.object({
     id: groupIdField,
     person: sk.optional(sk.entityRef('person', { aliases: ['member', 'memberId'] })),
+  })
+  const updateInput = sk.object({
+    id: groupIdField,
+    name: sk.optional(sk.string({ trim: true, min: 1, max: 80, aliases: ['title'] })),
+    outcome: sk.optional(sk.string({ trim: true, min: 1, max: 280, aliases: ['goal', 'description'] })),
+    replyMode: sk.optional(sk.enum(CHAT_REPLY_MODES)),
+    maxHops: sk.optional(sk.nullable(sk.number({ int: true, min: 1 }))),
   })
   const renameInput = sk.object({
     id: groupIdField,
@@ -219,6 +235,10 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
     humanLead: sk.optional(sk.nullable(sk.entityRef('person'))),
   })
   const stopHandoffInput = sk.object({
+    id: groupIdField,
+    threadId: sk.string({ min: 1 }),
+  })
+  const allowHandoffsInput = sk.object({
     id: groupIdField,
     threadId: sk.string({ min: 1 }),
   })
@@ -350,6 +370,8 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
         return {
           target: target(found.channel.id, found.channel.group?.name ?? found.channel.topic ?? found.channel.id),
           text: { key: 'group.read', params: { id: found.channel.id } },
+          // Reading a conversation is not a change members review.
+          silent: true,
           async apply() {
             const through = input.through !== undefined
               ? ChatMessageId(input.through)
@@ -381,6 +403,27 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
         }
       },
     }),
+    // No inverse: the thread may already have used the handoffs, and the grant stays on record.
+    workspace.registerAction('allowHandoffs', {
+      authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Let one capped handoff thread continue for two more handoffs. Only a person can do this.',
+      input: allowHandoffsInput,
+      plan(input, actor) {
+        const channel = groupsOnly(groupOf(c, input.id, actor))
+        return {
+          target: target(channel.id, channel.group.name),
+          text: { key: 'group.handoffs-allowed', params: { name: channel.group.name } },
+          // An agent is refused outright, so no approval can raise its own loop limit.
+          ...(actor.kind === 'agent' ? { forbid: { key: 'act.never', params: { action: 'allowHandoffs' } } } : {}),
+          async apply() {
+            await guard(() => c.chat.allowHandoffs(channel.id, input.threadId, refOf(actor)))
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+          },
+        }
+      },
+    }),
     workspace.registerAction('inviteToGroup', {
       authority: 'routine',
       area: 'comms',
@@ -398,7 +441,11 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           ask: { key: 'group.invite-ask', params: { person, name: channel.group.name } },
           sensitive: actor.kind === 'agent' && personRef(c, input.person).kind === 'human',
           async apply() {
-            await guard(() => c.chat.addMember(channel.id, personRef(c, input.person), refOf(actor)))
+            const member = personRef(c, input.person)
+            await guard(() => c.chat.addMember(channel.id, member, refOf(actor)))
+            if (input.lead === true && member.kind === 'agent') {
+              await guard(() => c.chat.updateGroup(channel.id, { lead: member.resident }, refOf(actor)))
+            }
             return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
           },
           inverse: () => ({ action: 'leaveGroup', input: { id: channel.id, person: input.person } }),
@@ -416,6 +463,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
         const who = input.person ?? actor.id
         if (!channel.members.some(member => idOf(member) === who)) refuse('group.not-member')
         const person = nameOf(c, who)
+        const lead = channel.group.lead === who
         return {
           target: target(channel.id, channel.group.name),
           text: { key: who === actor.id ? 'group.left' : 'group.removed', params: { person, name: channel.group.name } },
@@ -425,7 +473,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             else await guard(() => c.chat.removeMember(channel.id, member, refOf(actor)))
             return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
           },
-          inverse: () => ({ action: 'inviteToGroup', input: { id: channel.id, person: who } }),
+          inverse: () => ({ action: 'inviteToGroup', input: { id: channel.id, person: who, ...(lead ? { lead } : {}) } }),
         }
       },
     }),
@@ -433,7 +481,6 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
       authority: 'routine',
       area: 'comms',
       kind: GROUP_KIND,
-      aliases: ['updateGroup'],
       summary: 'Rename a group conversation.',
       input: renameInput,
       plan(input, actor) {
@@ -446,6 +493,40 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
           },
           inverse: () => ({ action: 'renameGroup', input: { id: channel.id, name: channel.group.name } }),
+        }
+      },
+    }),
+    workspace.registerAction('updateGroup', {
+      authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Change a group name or goal, who replies, or its handoff limit.',
+      input: updateInput,
+      plan(input, actor) {
+        const channel = groupsOnly(groupOf(c, input.id, actor))
+        const { id: _id, ...patch } = input
+        return {
+          target: target(channel.id, channel.group.name),
+          text: { key: 'group.updated', params: { name: channel.group.name } },
+          // Both settings decide how long agents keep answering each other, so only a person sets them.
+          ...(actor.kind === 'agent' && (input.maxHops !== undefined || input.replyMode !== undefined)
+            ? { forbid: { key: 'act.never', params: { action: 'updateGroup' } } }
+            : {}),
+          async apply() {
+            await guard(() => c.chat.updateGroup(channel.id, patch, refOf(actor)))
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+          },
+          // Only what this change wrote, so an undo leaves later changes to the other settings alone.
+          inverse: () => ({
+            action: 'updateGroup',
+            input: {
+              id: channel.id,
+              ...(input.name === undefined ? {} : { name: channel.group.name }),
+              ...(input.outcome === undefined ? {} : { outcome: channel.group.outcome }),
+              ...(input.replyMode === undefined ? {} : { replyMode: channel.group.replyMode ?? 'lead' }),
+              ...(input.maxHops === undefined ? {} : { maxHops: channel.group.maxHops ?? null }),
+            },
+          }),
         }
       },
     }),

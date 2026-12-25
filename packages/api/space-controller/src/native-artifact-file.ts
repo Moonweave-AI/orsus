@@ -1,4 +1,4 @@
-/** Bounded Session-directory file reads for retained native candidates. @module dsh-api-space-controller/native-artifact-file */
+/** Bounded Session-directory file reads for retained native candidates. @module orsus-api-space-controller/native-artifact-file */
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'

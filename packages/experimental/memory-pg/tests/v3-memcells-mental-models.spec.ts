@@ -5,7 +5,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +23,7 @@ import {
   createTestTenant,
   getTestPgConfig,
   getTestPgContainer,
+  initializeTestDatabase,
   makeUnitBasisVector,
 } from './helpers/pg-test-env.ts'
 
@@ -482,7 +483,7 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
     const suffix = tenant.tenantId.slice(-10)
     const srcDb = `agent_memory_v3_src_${suffix}`
     const restoreDb = `agent_memory_v3_restore_${suffix}`
-    const container = await getTestPgContainer()
+    const container = getTestPgContainer()
     const containerEnv = { ...process.env, MEMORY_PG_CONTAINER: container }
 
     // Create an isolated migrated source DB so real backup.sh + restore_with_tombstones.sh
@@ -498,10 +499,7 @@ describe('Real PostgreSQL 17 Migration 004: v3 MemCells & Mental Models', () => 
       '-c',
       `CREATE DATABASE "${srcDb}";`,
     ])
-    const bootstrap = await readFile(join(INFRA_DIR, 'init/01-extensions-and-roles.sql'), 'utf8')
-    await execFileAsync('docker', [
-      'exec', container, 'psql', '-U', 'postgres', '-d', srcDb, '-v', 'ON_ERROR_STOP=1', '-c', bootstrap,
-    ])
+    await initializeTestDatabase(container, srcDb)
 
     const srcEngine = createPgMemoryEngine(getTestPgConfig({ database: srcDb }))
     const backupDir1 = await mkdtemp(join(tmpdir(), 'orsus-v3-bak1-'))

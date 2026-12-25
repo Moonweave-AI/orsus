@@ -63,7 +63,7 @@ it('settles a failed Office conversion with one message and keeps the original d
     data,
     previewError: 'Engine diagnostic',
   })
-  expect(screen.getByRole('alert').textContent).toBe(en.previewConversionFailed)
+  expect(screen.getByRole('alert').textContent).toBe(`${en.noPreviewTitle}${en.previewConversionFailed}`)
   expect(screen.queryByRole('status')).toBeNull()
   expect(screen.queryByText('Engine diagnostic')).toBeNull()
   const download = screen.getByRole('link', { name: en.downloadOriginal })

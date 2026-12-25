@@ -18,7 +18,7 @@ import { BrowserEnvironmentError } from './errors.ts'
 import { AgentBrowserSession, type BrowserEndpoint, type BrowserPlacement } from './session.ts'
 import { socketProbeOpener, type ProbeOpener } from './takeover-probe.ts'
 import { isTakeoverSummarySeam, TakeoverRecorder } from './takeover-summary.ts'
-import { registerBrowserTools } from './tools.ts'
+import { markBrowserTargets, registerBrowserTools } from './tools.ts'
 import { leasedWorldOpener, type WorldOpener } from './world.ts'
 import type {} from '@moonweaveai/orsus-experimental-environment'
 
@@ -62,6 +62,11 @@ export interface BrowserEnvironmentService {
    * @returns the active mode shared by the Dock and tools.
    */
   hostBrowserMode?(): HostBrowserMode
+  /**
+   * List the browser choices this Host can carry out.
+   * @returns `builtin-tab` only where Desktop provides Agent tabs.
+   */
+  hostBrowserModes?(): readonly HostBrowserMode[]
   /**
    * Change the browser used for subsequent Host operations and cancel outstanding Host commands.
    * @param mode - explicit user choice.
@@ -243,6 +248,8 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
   })
   const service: BrowserEnvironmentService = {
     hostBrowserMode: () => mode,
+    hostBrowserModes: () => config.useAgentTabForHost && ctx.get('agentBrowserTabs') !== undefined
+      ? ['builtin-tab', 'external-browser'] : ['external-browser'],
     setHostBrowserMode(next) {
       if (next === 'builtin-tab') desktopTabs()
       if (mode === next) return
@@ -306,6 +313,7 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
   ctx.provide('browserEnvironment', service)
   if (config.registerTools) {
     registerBrowserTools(ctx, service)
+    markBrowserTargets(ctx, service)
   }
   const clock = options.clock ?? systemClock
   const recorder = new TakeoverRecorder({

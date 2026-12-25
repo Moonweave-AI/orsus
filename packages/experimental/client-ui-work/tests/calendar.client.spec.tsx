@@ -1,23 +1,31 @@
-/* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
 // @vitest-environment jsdom
-/** Calendar page over the store: month and week grids, filters, block dialog, drag and drop, and ICS. */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+/** Calendar page over the store: Month, Week and Day views, filters, popover, block dialog, moveBlock drags, drawer, and ICS. */
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
-import { CalendarContainer } from '../src/client/containers.tsx'
+import { CalendarPage } from '../src/client/calendar/Calendar.tsx'
+import { CalendarBlockDialog } from '../src/client/calendar/CalendarBlockDialog.tsx'
+import { EventPopover } from '../src/client/calendar/EventPopover.tsx'
 import { parseIcs, toIcs } from '../src/client/calendar/Ics.tsx'
-import { BlockDialog } from '../src/client/projects/BlockDialog.tsx'
-import { CalendarView, layoutLanes } from '../src/client/projects/CalendarView.tsx'
-import { WorkProvider, buildModel } from '../src/client/projects/model.tsx'
+import { AGENT_STRIP_WIDTH, layoutTimeLanes, layoutWeekDay } from '../src/client/calendar/slots.ts'
+import { CalendarContainer } from '../src/client/containers.tsx'
+import { WorkProvider, buildModel, type Block } from '../src/client/projects/model.tsx'
 import { block, containerProps, milestone, project, stateOf, t, task, TODAY } from './support.client.ts'
 
-Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false }) })
+Object.defineProperty(window, 'matchMedia', {
+  configurable: true,
+  value: (query: string) => ({
+    matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined,
+    addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false,
+  }),
+})
 afterEach(() => { cleanup(); localStorage.clear() })
 
 const ready = <T,>(items: readonly T[]) => ({ items, status: 'ready' as const })
-const applied = (undo?: () => Promise<{ ok: boolean }>) => ({ ok: true, value: 'x1', id: 'a1', patches: [], ...(undo === undefined ? {} : { undo: { undo } }) })
+const applied = (undo?: () => Promise<{ ok: boolean }>) => ({
+  ok: true, value: 'x1', id: 'a1', patches: [], ...(undo === undefined ? {} : { undo: { undo } }),
+})
 const id = (value: string): never => value as never
 
 const PEOPLE = [
@@ -28,7 +36,7 @@ const PEOPLE = [
 
 const kinds = (extra: Parameters<typeof containerProps>[0] = {}): Parameters<typeof containerProps>[0] => ({
   block: ready([
-    block({ who: 'atlas', task: 'CAN-1' }),
+    block({ who: 'me', task: 'CAN-1' }),
     block({ id: id('b2'), title: 'Sync', kind: 'meeting', from: 14, to: 15, repeat: 'weekly', by: 'atlas' }),
     block({ id: id('b3'), title: 'Agent run', kind: 'run', from: 9.5, to: 11, state: 'running', who: 'atlas' }),
   ]),
@@ -48,33 +56,45 @@ function mount(extra: Parameters<typeof containerProps>[0] = {}) {
   const props = containerProps(kinds(extra))
   props.act.mockResolvedValue(applied())
   const toasts: kit.LabToast[] = []
-  const view = render(<kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}><CalendarContainer {...props} /></kit.LabToastContext.Provider>)
+  const view = render(
+    <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
+      <CalendarContainer {...props} />
+    </kit.LabToastContext.Provider>,
+  )
   return { props, toasts, view }
 }
 
-const heading = (): string => document.querySelector('[class*="t-heading"]')?.textContent ?? ''
+const heading = (): string => screen.getByTestId('cal-heading').textContent ?? ''
 const week = (): void => { fireEvent.click(screen.getByRole('button', { name: 'Week' })) }
 
+function blockAction(name: string): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Time block actions' }))
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
+
 describe('Calendar page', () => {
-  it('requests its kinds and shows the month with milestones, blocks and due tasks, then navigates', () => {
+  it('requests its kinds including schedule and navigates across Month, Day, and Week', () => {
     const { props } = mount()
-    for (const kind of ['block', 'task', 'project', 'label', 'milestone']) expect(props.load).toHaveBeenCalledWith(kind)
+    for (const kind of ['block', 'task', 'project', 'label', 'milestone', 'schedule']) {
+      expect(props.load).toHaveBeenCalledWith(kind)
+    }
     expect(heading()).toBe('December 2026')
     expect(screen.getAllByText('Beta').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByLabelText('Next'))
     expect(heading()).toBe('January 2027')
     fireEvent.click(screen.getByLabelText('Previous'))
-    fireEvent.click(screen.getByText('Today'))
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
     expect(heading()).toBe('December 2026')
     fireEvent.click(screen.getByRole('button', { name: 'Day' }))
     expect(heading()).toContain('Monday')
     fireEvent.click(screen.getByLabelText('Next'))
     week()
+    expect(heading()).toBe('December 2026')
     fireEvent.click(screen.getByLabelText('Next'))
-    expect(heading()).toContain('–')
+    expect(heading()).toBe('December 2026')
   })
 
-  it('renders loading, error with retry, and the empty state', () => {
+  it('renders loading skeleton, error with retry, and the empty invitation card', () => {
     const { view } = mount({ block: { items: [], status: 'loading' } })
     expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
     const failed = containerProps({ block: { items: [], status: 'error' } })
@@ -84,10 +104,39 @@ describe('Calendar page', () => {
     const empty = containerProps({ block: ready([]), task: ready([]), project: ready([]), label: ready([]), milestone: ready([]) })
     view.rerender(<CalendarContainer {...empty} />)
     expect(screen.getByText('Nothing on the calendar')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'New time block' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'New time block' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Time block' }))
     expect(screen.getByRole('dialog', { name: 'New time block' })).toBeTruthy()
+    cleanup()
+    mount({ block: ready([]), task: ready([]), project: ready([]), label: ready([]), milestone: ready([]) })
+    fireEvent.click(screen.getByRole('button', { name: 'New time block' }))
+    expect(screen.getByRole('dialog', { name: 'New time block' })).toBeTruthy()
+  })
+
+  it('opens the linked Session and keeps a block when its deletion is cancelled', () => {
+    const openTaskSession = vi.fn()
+    const onClose = vi.fn()
+    const onDelete = vi.fn()
+    const linked = { id: 'b9', title: ['Linked run', 'Linked run'] as [string, string], day: TODAY, from: 9, to: 10, who: 'atlas', kind: 'run' as const, state: 'planned' as const, session: 'ses-9' }
+    const model = buildModel(stateOf(kinds()), TODAY, vi.fn(async () => applied()) as never, t, 'en', { activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })) as never, undo: vi.fn() as never })
+    const dialog = () => render(
+      <WorkProvider model={{ ...model, openTaskSession }}>
+        <CalendarBlockDialog
+          block={linked} isNew={false} others={[linked]} tasks={[]}
+          nowHour={9} onSave={vi.fn()} onDelete={onDelete} onClose={onClose}
+        />
+      </WorkProvider>,
+    )
+    dialog()
+    blockAction('Open session')
+    expect(openTaskSession).toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalled()
+    cleanup()
+    dialog()
+    blockAction('Delete')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onDelete).not.toHaveBeenCalled()
   })
 
   it('creates a block from a time slot and refuses an empty title', async () => {
@@ -106,70 +155,83 @@ describe('Calendar page', () => {
     await waitFor(() => { expect(toasts.some(x => x.title === 'Time block created')).toBe(true) })
   })
 
-  it('edits, duplicates and deletes a block, and opens a running run read-only', async () => {
+  it('opens the EventPopover, edits, duplicates, and deletes blocks, and opens running runs read-only', async () => {
     const { props } = mount()
     week()
     fireEvent.click(screen.getAllByTitle(/^Focus time/)[0] as HTMLElement)
+    const pop = screen.getByRole('dialog', { name: 'Focus time' })
+    fireEvent.click(within(pop).getByRole('button', { name: 'Edit time block' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit time block' })
     fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Deep work' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateBlock', expect.objectContaining({ id: 'b1' }), undefined) })
+
+    // Duplicate directly from EventPopover actions menu
     fireEvent.click(screen.getAllByTitle(/^Focus time/)[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate to next day' }))
+    blockAction('Duplicate to next day')
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('createBlock', expect.objectContaining({ day: TODAY + 1 }), undefined) })
+
+    // Delete single block from EventPopover actions menu
     fireEvent.click(screen.getAllByTitle(/^Focus time/)[0] as HTMLElement)
+    blockAction('Delete')
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('deleteBlock', expect.objectContaining({ id: 'b1' }), undefined) })
+
+    // Delete recurring series from EventPopover
     fireEvent.click(screen.getAllByTitle(/^Sync/)[0] as HTMLElement)
+    blockAction('Delete series')
     fireEvent.click(screen.getByRole('button', { name: 'Delete series' }))
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('deleteBlock', expect.objectContaining({ id: 'b2' }), undefined) })
+
+    // Running agent run opens EventPopover -> Edit opens read-only history dialog without Save
     fireEvent.click(screen.getAllByTitle(/^Agent run/)[0] as HTMLElement)
+    const runPop = screen.getByRole('dialog', { name: 'Agent run' })
+    fireEvent.click(within(runPop).getByRole('button', { name: 'Edit time block' }))
     expect(screen.getByRole('dialog', { name: 'Agent run' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   })
 
-  it('schedules a run from the New menu and filters by layer and person', () => {
+  it('schedules a run from the New menu and filters by layer, project, and person', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: /New/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Schedule an agent run/ }))
-    expect(screen.getByRole('dialog', { name: 'New time block' })).toBeTruthy()
+    const runDlg = screen.getByRole('dialog', { name: 'New time block' })
+    // Preselects todo task CAN-1 held by agent Atlas
+    expect(within(runDlg).getByText('Write copy')).toBeTruthy()
+    expect(within(runDlg).getByText('Atlas')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    // Open Time block while already in week mode and click Milestone no-op
-    fireEvent.click(screen.getByRole('button', { name: /New/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /Time block/ }))
-    expect(screen.getByRole('dialog', { name: 'New time block' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
     fireEvent.click(screen.getByRole('button', { name: /New/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Milestone/ }))
-    // Filter popover: toggle layer off/on, project on/off, person on/off, close via Escape
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
     fireEvent.click(screen.getByTestId('cal-filter'))
-    const agentSwitch = screen.getByRole('switch', { name: 'Agent runs' })
+    const pop = screen.getByRole('listbox', { name: 'Filter' })
+    const agentSwitch = within(pop).getByRole('switch', { name: 'Agent runs' })
     fireEvent.click(agentSwitch)
-    fireEvent.click(agentSwitch)
-    fireEvent.click(agentSwitch)
-    const projBox = screen.getByRole('checkbox', { name: /Launch/ })
-    fireEvent.click(projBox)
-    fireEvent.click(projBox)
-    fireEvent.click(projBox)
-    const personBox = screen.getByRole('checkbox', { name: /Atlas/ })
-    fireEvent.click(personBox)
+    fireEvent.click(within(pop).getByRole('checkbox', { name: /Launch/ }))
+    fireEvent.click(within(pop).getByRole('checkbox', { name: /Atlas/ }))
     expect(screen.getByTestId('cal-filter').textContent).toContain('3')
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
-    expect(screen.getByTestId('cal-filter').textContent).not.toContain('·')
+    fireEvent.click(within(pop).getByRole('button', { name: 'Clear' }))
+    expect(screen.getByTestId('cal-filter').textContent).toBe('')
+    fireEvent.click(within(pop).getByRole('checkbox', { name: 'Unassigned' }))
+    expect(screen.getByTestId('cal-filter').textContent).toContain('1')
+    fireEvent.click(within(pop).getByRole('button', { name: 'Clear' }))
     fireEvent.keyDown(document, { key: 'Escape' })
   })
 
-  it('moves a due task by dropping it on another day, and handles block drops and month cell actions', async () => {
+  it('moves tasks and blocks on Month cells using moveBlock and opens Day view from +N overflow', async () => {
     const { props } = mount({
       task: ready([
         task({ id: id('CAN-1'), due: TODAY, assignee: 'atlas' }),
-        task({ id: id('CAN-2'), title: 'Open one', due: null }),
+        task({ id: id('CAN-2'), title: 'Extra A', due: TODAY }),
         task({ id: id('CAN-3'), title: 'Late', due: TODAY + 1, status: 'done' }),
-        task({ id: id('CAN-4'), title: 'Extra due', due: TODAY, assignee: 'me' }),
+        task({ id: id('CAN-4'), title: 'Extra B', due: TODAY, assignee: 'me' }),
       ]),
     })
-    const chip = screen.getByText('Late').closest('button') as HTMLElement
-    const cell = screen.getAllByText('Beta')[0]?.closest('[data-today]') as HTMLElement
+    const chip = screen.getAllByText('Late')[0]?.closest('button') as HTMLElement
+    const cell = document.querySelector('[data-today="true"]') as HTMLElement
     const data = { getData: (k: string) => (k === 'text/plain' ? 'CAN-3' : ''), setData: () => undefined }
     fireEvent.click(cell)
     fireEvent.dragStart(chip, { dataTransfer: data })
@@ -178,25 +240,24 @@ describe('Calendar page', () => {
     fireEvent.dragOver(cell, { dataTransfer: data })
     fireEvent.drop(cell, { dataTransfer: data })
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateTask', expect.objectContaining({ id: 'CAN-3' }), undefined) })
-    // Drop a valid block on a month cell
+
+    // Drop a valid block on a month cell -> calls moveBlock on the server
     const blockData = { getData: (k: string) => (k === 'text/block' ? 'b1' : ''), setData: () => undefined }
     fireEvent.drop(cell, { dataTransfer: blockData })
-    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateBlock', expect.objectContaining({ id: 'b1' }), undefined) })
-    // Drop an unknown block id and empty text/plain
-    fireEvent.drop(cell, { dataTransfer: { getData: () => '', setData: () => undefined } })
-    // Click milestone and block in month cell, then click "+N more" to enter day view
-    fireEvent.click(screen.getAllByText('Beta')[0] as HTMLElement)
-    fireEvent.click(screen.getAllByText('Focus time')[0] as HTMLElement)
-    const moreBtn = screen.getByRole('button', { name: /\+\d+ more/ })
+    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('moveBlock', { id: 'b1', day: TODAY }, undefined) })
+
+    // Click "N more" button directly below visible entries to enter Day view
+    const moreBtn = screen.getByRole('button', { name: /^\d+ more$/ })
     fireEvent.click(moreBtn)
     expect(heading()).toContain('Monday')
-    // Switch back to month and click "Add on this day"
+
+    // Switch back to Month and click "Add on this day"
     fireEvent.click(screen.getByRole('button', { name: 'Month' }))
     fireEvent.click(screen.getAllByLabelText('Add on this day')[0] as HTMLElement)
     expect(heading()).not.toBe('December 2026')
   })
 
-  it('uses the to-schedule tray and drags blocks and tasks onto time grid slots', async () => {
+  it('drags tasks from To plan and moves blocks across time-grid slots via moveBlock', async () => {
     const { props } = mount({
       task: ready([
         task({ id: id('CAN-1'), due: TODAY, assignee: 'atlas' }),
@@ -205,36 +266,30 @@ describe('Calendar page', () => {
       ]),
     })
     week()
-    // Open and close the tray
-    const trayBtn = screen.getByRole('button', { name: /To schedule/ })
-    fireEvent.click(trayBtn)
-    expect(screen.getAllByText('Due unscheduled').length).toBeGreaterThan(0)
-    const trayItem = screen.getByText('Open one').closest('button') as HTMLElement
-    fireEvent.dragStart(trayItem, { dataTransfer: { setData: vi.fn() } })
-    fireEvent.click(trayItem)
-    // Re-render in day view to test day-mode tray & Bot/Who icons on run block
+    const rail = screen.getByLabelText('Calendar side panel')
+    expect(within(rail).getByText('Due unscheduled')).toBeTruthy()
+    const planCard = within(rail).getByText('Open one').closest('[draggable="true"]') as HTMLElement
+    fireEvent.dragStart(planCard, { dataTransfer: { setData: vi.fn() } })
+
     fireEvent.click(screen.getByRole('button', { name: 'Day' }))
-    // Drag existing block b1 onto 11:00 slot
     const blk = screen.getAllByTitle(/^Focus time/)[0] as HTMLElement
     fireEvent.dragStart(blk, { dataTransfer: { setData: vi.fn() } })
-    fireEvent.dragEnd(blk)
     const slot11 = screen.getAllByLabelText('11:00 new time block')[0] as HTMLElement
     fireEvent.dragOver(slot11)
     fireEvent.dragLeave(slot11)
     fireEvent.dragOver(slot11)
     fireEvent.drop(slot11, { dataTransfer: { getData: (k: string) => (k === 'text/block' ? 'b1' : '') } })
-    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('updateBlock', expect.objectContaining({ id: 'b1' }), undefined) })
+    await waitFor(() => {
+      expect(props.act).toHaveBeenCalledWith('moveBlock', { id: 'b1', day: TODAY, from: 11, to: 12 }, undefined)
+    })
+
     // Drop human task onto slot -> focus block
     fireEvent.drop(slot11, { dataTransfer: { getData: (k: string) => (k === 'text/plain' ? 'CAN-2' : '') } })
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('createBlock', expect.objectContaining({ kind: 'focus', task: 'CAN-2' }), undefined) })
+
     // Drop agent task onto slot -> run block
     fireEvent.drop(slot11, { dataTransfer: { getData: (k: string) => (k === 'text/plain' ? 'CAN-4' : '') } })
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('createBlock', expect.objectContaining({ kind: 'run', task: 'CAN-4' }), undefined) })
-    // Drop unknown id -> no-op
-    fireEvent.drop(slot11, { dataTransfer: { getData: () => 'missing' } })
-    // Click all-day due task in day view header
-    const dueBtns = screen.getAllByRole('button', { name: 'Write copy' })
-    fireEvent.click(dueBtns[0] as HTMLElement)
   })
 
   it('exports, copies, downloads, and imports ICS text including empty VEVENT error', async () => {
@@ -249,35 +304,46 @@ describe('Calendar page', () => {
       expect(screen.getByText(/BEGIN:VCALENDAR/)).toBeTruthy()
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
       expect(writeText).toHaveBeenCalled()
-      // Clipboard rejection & blocked download catch
       writeText.mockRejectedValueOnce(new Error('denied'))
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('Could not copy') })
       createObjectURL.mockImplementationOnce(() => { throw new Error('blocked') })
       fireEvent.click(screen.getByRole('button', { name: 'Download .ics' }))
-      await waitFor(() => { expect(toasts.some(x => x.title === 'Calendar exported')).toBe(true) })
-      // Reopen and test successful download too
-      fireEvent.click(screen.getByRole('button', { name: 'More' }))
-      fireEvent.click(screen.getByRole('menuitem', { name: /Import and export/ }))
+      expect(screen.getByRole('alert').textContent).toContain('Could not download the calendar file.')
+      expect(toasts.some(x => x.title === 'Calendar exported')).toBe(false)
       fireEvent.click(screen.getByRole('button', { name: 'Download .ics' }))
-      // Reopen for import mode
+      await waitFor(() => { expect(toasts.some(x => x.title === 'Calendar exported')).toBe(true) })
+
       fireEvent.click(screen.getByRole('button', { name: 'More' }))
       fireEvent.click(screen.getByRole('menuitem', { name: /Import and export/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+      vi.stubEnv('TZ', 'America/New_York')
       fireEvent.change(screen.getByLabelText('.ics'), { target: { value: 'NOT AN ICS EVENT' } })
       expect(screen.getByRole('alert').textContent).toContain('No VEVENT')
-      fireEvent.change(screen.getByLabelText('.ics'), { target: { value: 'BEGIN:VEVENT\nDTSTART:20261214T100000\nDTEND:20261214T110000\nSUMMARY:Planning\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Bad\nEND:VEVENT' } })
+      fireEvent.change(screen.getByLabelText('.ics'), {
+        target: { value: 'BEGIN:VEVENT\nDTSTART;TZID=America/New_York:20261214T100000\nDTEND;TZID=America/New_York:20261214T110000\nSUMMARY:Planning\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Bad\nEND:VEVENT' },
+      })
       expect(screen.getByText(/bad DTSTART/)).toBeTruthy()
+      props.act.mockResolvedValueOnce({ ok: false, status: 'forbidden', reason: { key: 'act.viewer' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Import 1' }))
+      await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('permission') })
+      expect(toasts.some(x => x.title.startsWith('Imported'))).toBe(false)
+
       fireEvent.click(screen.getByRole('button', { name: 'Import 1' }))
       await waitFor(() => { expect(props.act).toHaveBeenCalledWith('createBlock', expect.objectContaining({ title: 'Planning', from: 10 }), undefined) })
-      expect(toasts.some(x => x.title === 'Imported 1 events')).toBe(true)
+      await waitFor(() => { expect(toasts.some(x => x.title === 'Imported 1 events')).toBe(true) })
     } finally {
+      vi.unstubAllEnvs()
       createObjectURL.mockRestore()
       anchorClick.mockRestore()
     }
   })
 
-  it('creates a task from the New menu and supports force-retrying in-use actions through CalendarContainer', async () => {
+  it('creates a task from the New menu with filtered project and force-retries in-use actions', async () => {
     const { props } = mount()
+    fireEvent.click(screen.getByTestId('cal-filter'))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Launch/ }))
+    fireEvent.click(screen.getByTestId('cal-filter'))
     props.act.mockResolvedValueOnce({ ok: false, status: 'in-use', bindings: [{ label: 'Active run', why: 'running' }] })
     props.act.mockResolvedValueOnce(applied())
     fireEvent.click(screen.getByRole('button', { name: /New/ }))
@@ -287,197 +353,45 @@ describe('Calendar page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^Create task/ }))
     const stopBtn = await screen.findByRole('button', { name: 'Stop and delete' })
     fireEvent.click(stopBtn)
-    await waitFor(() => { expect(props.act).toHaveBeenCalledWith('createTask', expect.objectContaining({ title: 'Calendar task' }), { force: true }) })
+    await waitFor(() => {
+      expect(props.act).toHaveBeenCalledWith('createTask', expect.objectContaining({ title: 'Calendar task', project: project().id }), { force: true })
+    })
   })
 })
 
-describe('calendar helpers', () => {
-  it('lays overlapping blocks side by side', () => {
-    const b = (i: string, from: number, to: number) => ({ id: i, title: [i, i] as [string, string], day: 0, from, to, who: null, kind: 'focus' as const })
-    const lanes = layoutLanes([b('a', 9, 10), b('a2', 9, 12), b('b', 10, 11), b('c', 13, 14)])
+describe('calendar helpers, dialog edge cases, sessions, and week-start reactivity', () => {
+  it('keeps an event readable beside an agent run and shares the width between two runs', () => {
+    const places = layoutWeekDay(
+      [{ id: 'focus', from: 9, to: 11 }, { id: 'later', from: 14, to: 15 }],
+      [{ id: 'beside', from: 10.5, to: 12 }, { id: 'one', from: 16, to: 17 }, { id: 'two', from: 16.5, to: 18 }],
+    )
+    expect(places.get('focus')).toEqual({ lane: 0, n: 1, strip: false, reserve: AGENT_STRIP_WIDTH })
+    expect(places.get('beside')).toEqual({ lane: 0, n: 1, strip: true, reserve: 0 })
+    expect(places.get('later')).toEqual({ lane: 0, n: 1, strip: false, reserve: 0 })
+    expect(places.get('one')).toEqual({ lane: 0, n: 2, strip: false, reserve: 0 })
+    expect(places.get('two')).toEqual({ lane: 1, n: 2, strip: false, reserve: 0 })
+  })
+
+  it('lays overlapping spans side by side and round-trips ICS', () => {
+    const lanes = layoutTimeLanes([
+      { id: 'a', from: 9, to: 10 }, { id: 'a2', from: 9, to: 12 }, { id: 'b', from: 10, to: 11 }, { id: 'c', from: 13, to: 14 },
+    ])
     expect(lanes.get('a')).toEqual({ lane: 1, n: 2 })
     expect(lanes.get('a2')).toEqual({ lane: 0, n: 2 })
     expect(lanes.get('b')).toEqual({ lane: 1, n: 2 })
     expect(lanes.get('c')).toEqual({ lane: 0, n: 1 })
-  })
 
-  it('round trips ICS and reports unplaceable events', () => {
-    const text = toIcs([{ id: 'b1', title: ['A', 'A'], day: 1, from: 9, to: 10.5, who: null, kind: 'run', repeat: 'weekdays' }, { id: 'b2', title: ['B', 'B'], day: 2, from: 9, to: 10, who: null, kind: 'focus', repeat: 'weekly' }], TODAY)
+    const text = toIcs([
+      { id: 'b1', title: ['A', 'A'], day: 1, from: 9, to: 10.5, who: null, kind: 'run', repeat: 'weekdays' },
+      { id: 'b2', title: ['B', 'B'], day: 2, from: 9, to: 10, who: null, kind: 'focus', repeat: 'weekly' },
+    ], TODAY)
     expect(text).toContain('RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR')
-    const back = parseIcs(text, TODAY)
-    expect(back[0]).toMatchObject({ summary: 'A', day: 1, from: 9, to: 10.5 })
+    expect(parseIcs(text, TODAY)[0]).toMatchObject({ summary: 'A', day: 1, from: 9, to: 10.5 })
     const bad = parseIcs('BEGIN:VEVENT\nSUMMARY:x\nDTSTART:20261214T100000\nDTEND:20261215T100000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:y\nDTSTART:20261214T110000\nDTEND:20261214T100000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:z\nDTSTART:20261214T030000\nDTEND:20261214T040000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:w\nDTSTART:20261214T090000\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261214T090000\nDTEND:20261214T100000\nEND:VEVENT', TODAY)
     expect(bad.map(e => e.error)).toEqual(['spans several days', 'ends before it starts', 'outside 08:00-20:30', 'bad DTEND', 'no SUMMARY'])
   })
 
-  it('covers BlockDialog controls, stale/history/overlap banners, and validation errors', () => {
-    const state = stateOf({
-      project: ready([project()]),
-      task: ready([task({ id: id('CAN-1'), title: 'Write copy', due: TODAY })]),
-      block: ready([]),
-      label: ready([]),
-      milestone: ready([]),
-      person: ready(PEOPLE),
-    })
-    const model = buildModel(state, TODAY, vi.fn(async () => applied()) as never, t, 'zh', { activity: vi.fn() as never, undo: vi.fn() as never })
-    const base = { id: 'b1', title: ['Focus', 'Focus'] as [string, string], day: 0, from: 10, to: 11, who: 'me' as never, kind: 'focus' as const, task: 'CAN-1', by: 'atlas' as never }
-    const staleOther = { ...base, from: 11, to: 12 }
-    const clashOther = { id: 'b2', title: ['Other', 'Other'] as [string, string], day: 0, from: 10.5, to: 11.5, who: 'me' as never, kind: 'focus' as const }
-    const onSave = vi.fn()
-    const onOpenTask = vi.fn()
-    const onClose = vi.fn()
-    const view = render(
-      <WorkProvider model={model}>
-        <BlockDialog block={base} isNew={false} others={[staleOther, clashOther]} tasks={model.tasks} onSave={onSave} onOpenTask={onOpenTask} onClose={onClose} />
-      </WorkProvider>,
-    )
-    // Stale banner and overlap banner and addedBy
-    expect(screen.getByRole('button', { name: 'Save anyway' })).toBeTruthy()
-    expect(screen.getByText(/Overlaps/)).toBeTruthy()
-    expect(screen.getByText(/Added by/)).toBeTruthy()
-    // Switch type to Agent run, pick agent, pick task & unpick task, shift day, change times, change repeat
-    fireEvent.click(screen.getByRole('button', { name: 'Agent run' }))
-    fireEvent.click(screen.getByRole('button', { name: /Atlas/ }))
-    fireEvent.click(screen.getByRole('option', { name: /Nova/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Write copy/ }))
-    fireEvent.click(screen.getByRole('option', { name: 'No linked task' }))
-    fireEvent.click(screen.getByRole('button', { name: 'No linked task' }))
-    fireEvent.click(screen.getByRole('option', { name: /Write copy/ }))
-    fireEvent.click(screen.getByLabelText('Previous day'))
-    fireEvent.click(screen.getByLabelText('Next day'))
-    // Change start and end hours to trigger end <= start error
-    fireEvent.click(screen.getByLabelText('Start'))
-    fireEvent.click(screen.getByRole('option', { name: '12:00' }))
-    fireEvent.click(screen.getByLabelText('End'))
-    fireEvent.click(screen.getByRole('option', { name: '11:00' }))
-    // Change repeat: weekly -> weekdays -> never
-    fireEvent.click(screen.getByLabelText('Repeat'))
-    fireEvent.click(screen.getByRole('option', { name: 'Weekly' }))
-    fireEvent.click(screen.getByLabelText('Repeat'))
-    fireEvent.click(screen.getByRole('option', { name: 'Weekdays' }))
-    fireEvent.click(screen.getByLabelText('Repeat'))
-    fireEvent.click(screen.getByRole('option', { name: 'Never' }))
-    // Trigger >120 char title error + end <= start error
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'a'.repeat(125) } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }))
-    expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2)
-    // Open task button
-    fireEvent.click(screen.getByRole('button', { name: 'Open task' }))
-    expect(onOpenTask).toHaveBeenCalled()
-    // Render finished run (history mode) and click Type & Repeat while history=true
-    const doneRun = { id: 'b3', title: ['Done', 'Done'] as [string, string], day: 0, from: 9, to: 10, who: 'atlas' as never, kind: 'run' as const, state: 'done' as const }
-    const { by: _by, ...baseNoBy } = base
-    const staleNoBy = { ...baseNoBy, from: 11, to: 12 }
-    view.rerender(
-      <WorkProvider model={model}>
-        <BlockDialog key="stale-noby" block={base} isNew={false} others={[staleNoBy]} tasks={model.tasks} onSave={onSave} onClose={onClose} />
-      </WorkProvider>,
-    )
-    expect(screen.getByText(/Someone/i)).toBeTruthy()
-    // Switch focus -> run -> focus to cover both k === 'run' and k !== 'run'
-    fireEvent.click(screen.getByRole('button', { name: 'Agent run' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Focus' }))
-    const openTaskSession = vi.fn()
-    view.rerender(
-      <WorkProvider model={{ ...model, openTaskSession }}>
-        <BlockDialog key="done" block={doneRun} isNew={false} others={[doneRun]} tasks={model.tasks} onSave={onSave} onClose={onClose} />
-      </WorkProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
-    expect(openTaskSession).toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Focus' }))
-    fireEvent.click(screen.getByLabelText('Repeat'))
-    fireEvent.click(screen.getByRole('option', { name: 'Weekly' }))
-    // Render run with no agents to cover chooseTheAgentThatRuns validation and switching to run with 0 agents
-    const noAgentModel = buildModel(stateOf({ project: ready([project()]), task: ready([]), block: ready([]), label: ready([]), milestone: ready([]), person: ready([]) }), TODAY, vi.fn(async () => applied()) as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
-    const badRun = { id: 'b4', title: ['', ''] as [string, string], day: 0, from: 9, to: 10, who: null, kind: 'focus' as const }
-    view.rerender(
-      <WorkProvider model={noAgentModel}>
-        <BlockDialog key="bad" block={badRun} isNew others={[]} tasks={[]} onSave={onSave} onClose={onClose} />
-      </WorkProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Agent run' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2)
-    // CalendarView extra coverage: initialDialog='run' with 0 agents, tray close, non-overlapping long run in day view,
-    // milestone click in day view, block without task in month view, due task click in month view, cross-cell dragLeave,
-    // save new run block with task+repeat, duplicate block without task, openTask from BlockDialog, drop unassigned task
-    const runAct = vi.fn(async () => applied())
-    const richState = stateOf({
-      project: ready([project()]),
-      task: ready([
-        task({ id: id('CAN-1'), due: TODAY + 1, assignee: null, project: 'missing-proj' }),
-      ]),
-      block: ready([
-        block({ id: id('b1'), title: 'Linked', day: TODAY, from: 9, to: 10, task: 'CAN-1' }),
-        block({ id: id('b2'), title: 'Unlinked', day: TODAY, from: 11, to: 12 }),
-        block({ id: id('b3'), title: 'Solo run', kind: 'run', day: TODAY, from: 15, to: 17, who: 'atlas' }),
-      ]),
-      label: ready([]),
-      milestone: ready([milestone({ at: TODAY })]),
-      person: ready(PEOPLE),
-    })
-    const richModel = buildModel(richState, TODAY, runAct as never, t, 'zh', { activity: vi.fn() as never, undo: vi.fn() as never })
-    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
-    const onMs = vi.fn()
-    // 1. initialDialog='run' with 0 agents + empty dueSoon + close tray
-    view.rerender(
-      <WorkProvider model={noAgentModel}>
-        <CalendarView key="no-ag" tasks={[]} ops={ops} peekId={null} mode="week" setMode={vi.fn()} initialTray initialDialog="run" milestones={false} dueLayer={false} />
-      </WorkProvider>,
-    )
-    expect(screen.getByText(/Every due task has time/i)).toBeTruthy()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: /To schedule/ }))
-    fireEvent.click(screen.getAllByLabelText('Close')[0] as HTMLElement)
-    // 2. Month view: click unlinked block, click due task, dragLeave different cell
-    view.rerender(
-      <WorkProvider model={richModel}>
-        <CalendarView key="mo" tasks={richModel.tasks} ops={ops} peekId={null} mode="month" setMode={vi.fn()} onMilestone={onMs} />
-      </WorkProvider>,
-    )
-    const monthGrid = document.querySelector('[class*="pj-month"]') as HTMLElement
-    const agendaPanel = document.querySelector('[class*="pj-agenda"]') as HTMLElement
-    fireEvent.click(within(monthGrid).getAllByText('Unlinked')[0] as HTMLElement)
-    fireEvent.click(within(agendaPanel).getByText('Unlinked'))
-    fireEvent.click(within(agendaPanel).getByText(/^Linked/))
-    fireEvent.click(screen.getByText('Write copy'))
-    expect(ops.open).toHaveBeenCalledWith('CAN-1')
-    const cells = document.querySelectorAll('[data-today]')
-    fireEvent.dragOver(cells[0] as HTMLElement)
-    fireEvent.dragLeave(cells[1] as HTMLElement)
-    // 3. Day view: solo long run block, click milestone (stop=false), dragLeave different slot, drop unassigned task, openTask & duplicate unlinked & save new run with task+repeat
-    view.rerender(
-      <WorkProvider model={richModel}>
-        <CalendarView key="dy" tasks={richModel.tasks} ops={ops} peekId={null} mode="day" setMode={vi.fn()} initialTray onMilestone={onMs} />
-      </WorkProvider>,
-    )
-    fireEvent.click(screen.getByText('Beta'))
-    expect(onMs).toHaveBeenCalled()
-    const slots = screen.getAllByLabelText(/new time block/)
-    fireEvent.dragOver(slots[0] as HTMLElement)
-    fireEvent.dragLeave(slots[1] as HTMLElement)
-    fireEvent.drop(slots[2] as HTMLElement, { dataTransfer: { getData: (k: string) => (k === 'text/plain' ? 'CAN-1' : '') } })
-    // Open linked block -> Open task
-    fireEvent.click(screen.getByTitle(/^Linked/))
-    fireEvent.click(screen.getByRole('button', { name: 'Open task' }))
-    expect(ops.open).toHaveBeenCalledWith('CAN-1')
-    // Open unlinked block -> Duplicate to next day
-    fireEvent.click(screen.getByTitle(/^Unlinked/))
-    fireEvent.click(screen.getByRole('button', { name: 'Duplicate to next day' }))
-    // Create new run block with linked task and weekly repeat
-    fireEvent.click(slots[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('button', { name: 'Agent run' }))
-    fireEvent.click(screen.getByRole('button', { name: 'No linked task' }))
-    fireEvent.click(screen.getByRole('option', { name: /Write copy/ }))
-    fireEvent.click(screen.getByLabelText('Repeat'))
-    fireEvent.click(screen.getByRole('option', { name: 'Weekly' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    // Close tray via Escape on OverlayPanel
-    fireEvent.keyDown(document, { key: 'Escape' })
-  })
-
-  it('launches Run now & open session on planned agent run blocks and updates block state and session', async () => {
+  it('covers CalendarBlockDialog stale/overlap/history banners, Run now & open session, and human-readable Session titles', async () => {
     const openTaskSession = vi.fn()
     const runMock = vi.fn(async (call: { action: string }) => {
       if (call.action === 'startRun') return { ok: true as const, value: { id: 'run-cal-1', session: 'ses-cal-1' }, id: 'a1' as never, patches: [] }
@@ -485,243 +399,109 @@ describe('calendar helpers', () => {
     })
     const model = buildModel(stateOf({
       person: ready([{ id: 'you', kind: 'human', name: 'You', self: true }, { id: 'scout', kind: 'agent', name: 'Scout' }]),
-    }), 20_000, runMock, t, 'en', { activity: async () => ({ ok: true, value: { items: [], nextCursor: null } }), undo: async () => ({ ok: true, value: null, id: 'u' as never, patches: [] }), openTaskSession })
-    const plannedBlock = { id: 'b-run-1', title: ['Agent sweep', 'Agent sweep'] as [string, string], day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const }
-    const onClose = vi.fn()
-    render(
+      task: ready([task({ id: id('CAN-1'), title: 'Write copy', due: TODAY })]),
+    }), TODAY, runMock, t, 'en', {
+      activity: async () => ({ ok: true, value: { items: [], nextCursor: null } }),
+      undo: async () => ({ ok: true, value: null, id: 'u' as never, patches: [] }),
+      openTaskSession,
+    })
+
+    const base = { id: 'b1', title: ['Focus', 'Focus'] as [string, string], day: 0, from: 10, to: 11, who: 'you', kind: 'focus' as const, task: 'CAN-1', by: 'scout' }
+    const staleOther = { ...base, from: 11, to: 12 }
+    const clashOther = { id: 'b2', title: ['Weekly standup', 'Weekly standup'] as [string, string], day: -7, from: 10.5, to: 11.5, who: 'you', kind: 'meeting' as const, repeat: 'weekly' as const }
+    const view = render(
       <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
-          <BlockDialog block={plannedBlock} isNew={false} others={[plannedBlock]} tasks={[]} onSave={vi.fn()} onClose={onClose} />
+          <CalendarBlockDialog
+            block={base} isNew={false} others={[staleOther, clashOther]}
+            tasks={model.tasks} nowHour={9} onSave={vi.fn()} onClose={vi.fn()}
+          />
         </WorkProvider>
       </kit.LabToastContext.Provider>,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Run now & open session' }))
+    expect(screen.getByRole('button', { name: 'Save anyway' })).toBeTruthy()
+    expect(screen.getByText(/Overlaps "Weekly standup"/)).toBeTruthy()
+
+    const plannedBlock = { id: 'b-run-1', title: ['Agent sweep', 'Agent sweep'] as [string, string], day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const }
+    view.rerender(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}>
+          <CalendarBlockDialog key="run" block={plannedBlock} isNew={false} others={[plannedBlock]} tasks={[]} nowHour={9} onSave={vi.fn()} onClose={vi.fn()} />
+        </WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    blockAction('Run now & open session')
     await waitFor(() => {
-      expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'startRun' }), false)
-      const runningPatch: unknown = expect.objectContaining({ state: 'running', run: 'run-cal-1', session: 'ses-cal-1' })
-      const blockPatch: unknown = expect.objectContaining({ id: 'b-run-1', patch: runningPatch })
-      expect(runMock).toHaveBeenCalledWith(expect.objectContaining({
-        action: 'updateBlock',
-        input: blockPatch,
-      }), false)
-      expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
-        agent: 'scout',
-        blockId: 'b-run-1',
-        runId: 'run-cal-1',
-        sessionId: 'ses-cal-1',
-      }))
+      expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({ agent: 'scout', blockId: 'b-run-1', runId: 'run-cal-1', sessionId: 'ses-cal-1' }))
     })
   })
 
-  describe('Run now & open session on a new run block', () => {
-    function renderNewRunBlock(onSave: Parameters<typeof BlockDialog>[0]['onSave']) {
-      const openTaskSession = vi.fn()
-      const runMock = vi.fn(async (call: { action: string }) => {
-        if (call.action === 'startRun') return { ok: true as const, value: { id: 'run-new-1', session: 'ses-new-1' }, id: 'a1' as never, patches: [] }
-        return { ok: true as const, value: null, id: 'a2' as never, patches: [] }
-      })
-      const model = buildModel(stateOf({
-        person: ready([{ id: 'you', kind: 'human', name: 'You', self: true }, { id: 'scout', kind: 'agent', name: 'Scout' }]),
-      }), 20_000, runMock, t, 'en', { activity: async () => ({ ok: true, value: { items: [], nextCursor: null } }), undo: async () => ({ ok: true, value: null, id: 'u' as never, patches: [] }), openTaskSession })
-      const draft = { id: 'b-new-1', title: ['Agent sweep', 'Agent sweep'] as [string, string], day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const }
-      const onClose = vi.fn()
-      render(
-        <kit.LabToastContext.Provider value={() => undefined}>
-          <WorkProvider model={model}>
-            <BlockDialog block={draft} isNew others={[]} tasks={[]} onSave={onSave} onClose={onClose} />
-          </WorkProvider>
-        </kit.LabToastContext.Provider>,
-      )
-      fireEvent.click(screen.getByRole('button', { name: 'Run now & open session' }))
-      return { runMock, openTaskSession, onClose }
+  it('refuses a passed time for an agent run and says whether a planned run will start by itself', () => {
+    const people = ready([{ id: 'you', kind: 'human', name: 'You', self: true }, { id: 'scout', kind: 'agent', name: 'Scout' }])
+    const model = buildModel(stateOf({ person: people }), TODAY, vi.fn(), t, 'en', {
+      activity: async () => ({ ok: true, value: { items: [], nextCursor: null } }),
+      undo: async () => ({ ok: true, value: null, id: 'u' as never, patches: [] }),
+    })
+    const title: [string, string] = ['Sweep', 'Sweep']
+    const planned = {
+      id: 'b-plan', title, day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const,
     }
+    const show = (node: ReactNode) => (
+      <kit.LabToastContext.Provider value={() => undefined}><WorkProvider model={model}>{node}</WorkProvider></kit.LabToastContext.Provider>
+    )
+    const dialog = (nowHour: number) => (
+      <CalendarBlockDialog
+        key={nowHour} block={planned} isNew others={[]} tasks={[]} nowHour={nowHour} onSave={vi.fn()} onClose={vi.fn()}
+      />
+    )
+    const view = render(show(dialog(11.5)))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert').textContent).toBe('Choose a time that has not passed yet.')
+    view.rerender(show(dialog(10)))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.queryByRole('alert')).toBeNull()
 
-    it('saves the block first and links the started run to the id the store returned', async () => {
-      const { runMock, openTaskSession } = renderNewRunBlock(async () => ({ ok: true, value: 'blk-saved', id: 'a3' as never, patches: [] }))
-      await waitFor(() => {
-        const runningPatch: unknown = expect.objectContaining({ state: 'running', run: 'run-new-1', session: 'ses-new-1' })
-        const blockPatch: unknown = expect.objectContaining({ id: 'blk-saved', patch: runningPatch })
-        expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'updateBlock', input: blockPatch }), false)
-      })
-      expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'blk-saved', runId: 'run-new-1', sessionId: 'ses-new-1' }))
-    })
-
-    it('starts the run without updating a block when saving returns no store result', async () => {
-      const { runMock, openTaskSession } = renderNewRunBlock(() => undefined)
-      await waitFor(() => { expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-new-1', sessionId: 'ses-new-1' })) })
-      expect(runMock).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'updateBlock' }), expect.anything())
-    })
-
-    it('reports a failed save and starts no run', async () => {
-      const { runMock, openTaskSession, onClose } = renderNewRunBlock(async () => ({ ok: false, status: 'unavailable', reason: { key: 'workspace.unavailable' }, error: { code: 'gateway/internal', message: 'unavailable' } }))
-      expect(await screen.findByText(t('err.unavailable'))).toBeTruthy()
-      expect(runMock).not.toHaveBeenCalled()
-      expect(openTaskSession).not.toHaveBeenCalled()
-      expect(onClose).not.toHaveBeenCalled()
-    })
+    const anchor = document.body.appendChild(document.createElement('button'))
+    const popover = (nowHour: number) => (
+      <EventPopover
+        target={{ kind: 'block', block: planned, dayOff: 0, anchor }} allBlocks={[planned]} tasks={[]} nowHour={nowHour}
+        onClose={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onOpenTask={vi.fn()}
+      />
+    )
+    view.rerender(show(popover(10)))
+    expect(screen.getByText('Starts by itself at 11:00')).toBeTruthy()
+    view.rerender(show(popover(11.5)))
+    expect(screen.getByText('Did not start as planned. Run it now, or move it to a new time.')).toBeTruthy()
+    anchor.remove()
   })
 
-  it('displays linked Session names in CalendarView and BlockDialog instead of raw UUIDs or session codes', () => {
+  it('displays human-readable Session titles and supports 1-click session jump without exposing UUIDs', () => {
     const agentUuid = 'a266921a-db47-44a9-b873-84c52a167502'
     const openTaskSession = vi.fn()
-    const state = stateOf({
+    const props = containerProps({
       project: ready([project()]),
       task: ready([task({ id: id('CAN-1'), title: '测试', assignee: agentUuid })]),
-      run: ready([
-        {
-          id: 'run-uuid-1', agent: agentUuid, title: `${agentUuid}: 测试`, task: 'CAN-1', project: 'p1',
-          session: 'ses-product-1', status: 'done', startedAt: 100,
-        },
-      ]),
-      block: ready([
-        block({
-          id: id('b-sync-1'), title: `${agentUuid}: 测试`, day: TODAY, from: 11, to: 12,
-          who: agentUuid, kind: 'run', state: 'done', run: 'run-uuid-1', task: 'CAN-1', session: 'ses-product-1',
-        }),
-      ]),
-      session: ready([
-        { id: 'ses_work_1', sessionId: 'ses-product-1', title: 'CAN-1: 排查登录会话' },
-      ]),
-      person: ready([
-        { id: 'me', kind: 'human', name: 'Me', self: true },
-        { id: agentUuid, kind: 'agent', name: '小助手' },
-      ]),
+      run: ready([{ id: 'run-uuid-1', agent: agentUuid, title: `${agentUuid}: 测试`, task: 'CAN-1', project: 'launch', session: 'ses-product-1', status: 'done', startedAt: 100 }]),
+      block: ready([block({ id: id('b-sync-1'), title: `${agentUuid}: 测试`, day: TODAY, from: 11, to: 12, who: agentUuid, kind: 'run', state: 'done', run: 'run-uuid-1', task: 'CAN-1', session: 'ses-product-1' })]),
+      session: ready([{ id: 'ses_work_1', sessionId: 'ses-product-1', title: 'CAN-1: 排查登录会话' }]),
+      label: ready([]),
+      milestone: ready([]),
+      person: ready([{ id: 'me', kind: 'human', name: 'Me', self: true }, { id: agentUuid, kind: 'agent', name: '小助手' }]),
     } as never)
-    const model = buildModel(state, TODAY, vi.fn(async () => applied()) as never, t, 'zh', {
-      activity: vi.fn() as never,
-      undo: vi.fn() as never,
-      openTaskSession,
-    })
-    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
-    render(
-      <WorkProvider model={model}>
-        <CalendarView tasks={model.tasks} ops={ops} peekId={null} mode="day" setMode={vi.fn()} />
-      </WorkProvider>,
-    )
-    // Calendar block displays the human-readable Session name and never shows the raw UUID or opaque session id.
-    const calBtn = screen.getByRole('button', { name: /CAN-1: 排查登录会话/ })
-    expect(calBtn).toBeTruthy()
+    render(<CalendarContainer {...props} openTaskSession={openTaskSession} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }))
+    expect(screen.getByText('CAN-1: 排查登录会话')).toBeTruthy()
     expect(document.body.textContent).not.toContain(agentUuid)
     expect(document.body.textContent).not.toContain('ses-product-1')
-
-    // Opening BlockDialog shows the human-readable linked Session name and lets the user open it.
-    fireEvent.click(calBtn)
-    const sessionRowBtn = screen.getByRole('button', { name: 'CAN-1: 排查登录会话' })
-    expect(sessionRowBtn).toBeTruthy()
-    expect(document.body.textContent).not.toContain(agentUuid)
-    expect(document.body.textContent).not.toContain('ses-product-1')
-    fireEvent.click(sessionRowBtn)
-    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
-      agent: agentUuid,
-      task: 'CAN-1',
-      runId: 'run-uuid-1',
-      sessionId: 'ses-product-1',
-    }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
+    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({ agent: agentUuid, task: 'CAN-1', runId: 'run-uuid-1', sessionId: 'ses-product-1' }))
   })
 
-  it('opens BlockDialog with prominent session button for taskless run blocks and supports direct quick-jump to session', () => {
-    const openTaskSession = vi.fn()
-    const state = stateOf({
-      project: ready([project()]),
-      task: ready([]),
-      run: ready([
-        {
-          id: 'run-auto-1', agent: 'atlas', title: 'Atlas: run',
-          session: 'ses-auto-1', status: 'done', startedAt: 100,
-        },
-      ]),
-      block: ready([
-        block({
-          id: id('b-auto-session'), title: 'Atlas: run', day: TODAY, from: 10, to: 11,
-          who: 'atlas', kind: 'run', state: 'done', run: 'run-auto-1', session: 'ses-auto-1',
-        }),
-      ]),
-      session: ready([
-        { id: 'ses_auto_row', sessionId: 'ses-auto-1', title: '每日数据巡检会话' },
-      ]),
-      person: ready(PEOPLE),
-    } as never)
-    const model = buildModel(state, TODAY, vi.fn(async () => applied()) as never, t, 'en', {
-      activity: vi.fn() as never,
-      undo: vi.fn() as never,
-      openTaskSession,
-    })
-    const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
-
-    // 1. Month view: clicking a taskless run block opens BlockDialog with the prominent 1-click Open session button displaying sessionTitle.
-    const view = render(
-      <WorkProvider model={model}>
-        <CalendarView tasks={model.tasks} ops={ops} peekId={null} mode="month" setMode={vi.fn()} />
-      </WorkProvider>,
-    )
-    fireEvent.click(screen.getAllByText('每日数据巡检会话')[0] as HTMLElement)
-    const dialog = screen.getByRole('dialog', { name: 'Agent run' })
-    const prominentOpenBtn = within(dialog).getByRole('button', { name: 'Open session · 每日数据巡检会话' })
-    fireEvent.click(prominentOpenBtn)
-    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
-      agent: 'atlas',
-      task: '',
-      blockId: 'b-auto-session',
-      runId: 'run-auto-1',
-      sessionId: 'ses-auto-1',
-    }))
-
-    // 2. Day view: clicking the quick-jump Open session icon on the run block jumps directly without opening BlockDialog.
-    openTaskSession.mockClear()
-    view.rerender(
-      <WorkProvider model={model}>
-        <CalendarView key="day-jump" tasks={model.tasks} ops={ops} peekId={null} mode="day" setMode={vi.fn()} />
-      </WorkProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
-      agent: 'atlas',
-      task: '',
-      blockId: 'b-auto-session',
-      runId: 'run-auto-1',
-      sessionId: 'ses-auto-1',
-    }))
-
-    // 3. A run block linked to a task carrying sessionId still supports 1-click session jump when block.session is omitted.
-    openTaskSession.mockClear()
-    const taskSessionState = stateOf({
-      project: ready([project()]),
-      task: ready([task({ id: id('CAN-9'), title: 'Ship patch', assignee: 'atlas', sessionId: 'ses-from-task-9' })]),
-      run: ready([]),
-      block: ready([
-        block({
-          id: id('b-task-sess'), title: 'CAN-9: Ship patch', day: TODAY, from: 13, to: 14,
-          who: 'atlas', kind: 'run', state: 'running', task: 'CAN-9',
-        }),
-      ]),
-      person: ready(PEOPLE),
-    })
-    const taskSessionModel = buildModel(taskSessionState, TODAY, vi.fn(async () => applied()) as never, t, 'en', {
-      activity: vi.fn() as never,
-      undo: vi.fn() as never,
-      openTaskSession,
-    })
-    view.rerender(
-      <WorkProvider model={taskSessionModel}>
-        <CalendarView key="day-task-sess" tasks={taskSessionModel.tasks} ops={ops} peekId={null} mode="day" setMode={vi.fn()} />
-      </WorkProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Open session' }))
-    expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({
-      agent: 'atlas',
-      task: 'CAN-9',
-      blockId: 'b-task-sess',
-      sessionId: 'ses-from-task-9',
-    }))
-  })
-
-  it('reactively updates calendar weekday headers and grid start when data-week-start changes between monday and sunday (P1-36)', async () => {
+  it('reactively updates Month and Week weekday headers when data-week-start changes between monday and sunday', async () => {
     delete document.documentElement.dataset['weekStart']
     try {
-      const { props } = mount()
-      void props
-      const monthHeaders = () => Array.from(document.querySelectorAll('[class*="cal-h"]')).map(el => el.textContent)
+      mount()
+      const monthHeaders = () => Array.from(screen.getByTestId('cal-month-head').querySelectorAll('span')).map(el => el.textContent)
       expect(monthHeaders()[0]).toBe('Mon')
       expect(monthHeaders()[6]).toBe('Sun')
 
@@ -729,9 +509,8 @@ describe('calendar helpers', () => {
       await waitFor(() => { expect(monthHeaders()[0]).toBe('Sun') })
       expect(monthHeaders()[6]).toBe('Sat')
 
-      // Switch to Week view and confirm the first column starts on Sunday, then switch back to Monday reactively.
-      fireEvent.click(screen.getByRole('button', { name: 'Week' }))
-      const weekHeaders = () => Array.from(document.querySelectorAll('[class*="pj-tg-dh"] > span:first-child')).map(el => el.textContent)
+      week()
+      const weekHeaders = () => Array.from(screen.getByTestId('cal-week-head').querySelectorAll('button > span:first-child')).map(el => el.textContent)
       expect(weekHeaders()[0]).toBe('Sun')
 
       document.documentElement.dataset['weekStart'] = 'monday'
@@ -740,40 +519,163 @@ describe('calendar helpers', () => {
       delete document.documentElement.dataset['weekStart']
     }
   })
+})
 
-  it('lets the narrow Calendar toolbar grow to fit wrapped rows without overlapping the grid', () => {
-    const css = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-work/src/client/projects/projects.module.css'), 'utf8')
-    expect(css).toContain('.pj-calbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; height: auto; min-height: 44px; padding-block: 9px; }')
-    expect(css).toContain('.pj-calbar { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; }')
+describe('viewer, offline, standalone page, and task drawer', () => {
+  it('shows viewer and offline banners, disables New, and omits edit/delete controls', () => {
+    const base = kinds({ person: ready([{ ...PEOPLE[0]!, self: true, spaceRole: 'guest' }]) })
+    const props = containerProps(base)
+    const offline = { ...stateOf(base), link: 'closed' as const }
+    render(<CalendarContainer {...props} useSnapshot={((select: (value: typeof offline) => unknown) => select(offline)) as never} />)
+    expect(screen.getByText('You have view access, so edits are off. Ask the owner for edit access.')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New' }).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry connection' }))
+    expect(props.refetch).toHaveBeenCalled()
   })
 
-  it('populates the Month agenda for the active day on load and updates on date button, Today, and month navigation', () => {
+  it('edits task properties in the side drawer and links back to Projects when standalone', async () => {
+    const openProjects = vi.fn()
+    const run = vi.fn(async () => applied())
+    const state = stateOf({
+      task: ready([task({ id: id('CAN-1'), title: 'Write copy', due: TODAY, status: 'todo' })]),
+      project: ready([project()]), label: ready([]), milestone: ready([]), block: ready([]), person: ready(PEOPLE),
+    })
+    const model = buildModel(state, TODAY, run as never, t, 'en', {
+      activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })) as never,
+      undo: vi.fn() as never,
+      openProjects,
+    })
+    render(
+      <kit.LabToastContext.Provider value={() => undefined}>
+        <WorkProvider model={model}><CalendarPage state="ready" onRetry={() => undefined} /></WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Projects' }))
+    expect(openProjects).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getAllByText('Write copy')[0] as HTMLElement)
+    const drawer = screen.getByRole('complementary', { name: 'Task details' })
+    fireEvent.click(within(drawer).getByRole('button', { name: /^Priority/ }))
+    fireEvent.click(screen.getByRole('option', { name: /Low/ }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'updateTask' }), false) })
+  })
+})
+
+describe('duplicating one occurrence of a repeating block', () => {
+  const series = () => ({
+    block: ready([block({ id: id('s1'), title: 'Standup', kind: 'meeting', from: 14, to: 15, day: TODAY - 14, repeat: 'weekly' })]),
+  })
+  const copies = (act: ReturnType<typeof mount>['props']['act']): unknown[] =>
+    act.mock.calls.flatMap((call: readonly unknown[]) => call[0] === 'createBlock' ? [call[1]] : [])
+
+  it('copies a single block next to the clicked day from the popover and from the dialog', async () => {
+    const { props } = mount(series())
+    week()
+    fireEvent.click(screen.getAllByTitle(/^Standup/)[0] as HTMLElement)
+    blockAction('Duplicate to next day')
+    await waitFor(() => { expect(copies(props.act)).toHaveLength(1) })
+
+    fireEvent.click(screen.getAllByTitle(/^Standup/)[0] as HTMLElement)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Standup' })).getByRole('button', { name: 'Edit time block' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Time block actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate to next day' }))
+    await waitFor(() => { expect(copies(props.act)).toHaveLength(2) })
+    for (const copy of copies(props.act)) {
+      expect(copy).toMatchObject({ day: TODAY + 1 })
+      expect(copy).not.toHaveProperty('repeat')
+    }
+  })
+
+  it('keeps the series day when the dialog opened from an occurrence is saved', async () => {
+    const { props } = mount(series())
+    week()
+    fireEvent.doubleClick(screen.getAllByTitle(/^Standup/)[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(props.act).toHaveBeenCalledWith('updateBlock', expect.objectContaining({ patch: expect.objectContaining({ day: TODAY - 14 }) as object }), undefined)
+    })
+  })
+})
+
+describe('ICS times in other zones', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  const parse = (...lines: string[]) => parseIcs(['BEGIN:VEVENT', 'SUMMARY:x', ...lines, 'END:VEVENT'].join('\r\n'), TODAY)[0]
+  // TODAY is 2026-12-14.
+
+  it('converts UTC and TZID times to the local zone, also across days and quoted names', () => {
+    vi.stubEnv('TZ', 'Asia/Shanghai')
+    expect(parse('DTSTART:20261214T020000Z', 'DTEND:20261214T033000Z')).toMatchObject({ day: 0, from: 10, to: 11.5 })
+    expect(parse('DTSTART;TZID="America/New_York":20261213T210000', 'DTEND;TZID=America/New_York:20261213T220000'))
+      .toMatchObject({ day: 0, from: 10, to: 11 })
+    expect(parse('DTSTART:20261214T100000', 'DTEND;TZID=Europe/London:20261214T030000')).toMatchObject({ day: 0, from: 10, to: 11 })
+    expect(parse('DTSTART:20261214T100000', 'DTEND:20261215T030000Z')).toMatchObject({ error: 'spans several days' })
+  })
+
+  it('follows daylight-saving changes of the named zone', () => {
+    vi.stubEnv('TZ', 'UTC')
+    const at = (date: string) => parse(`DTSTART;TZID=America/New_York:${date}T090000`, 'DURATION:PT1H')
+    expect([at('20270313')?.from, at('20270314')?.from, at('20261031')?.from, at('20261101')?.from]).toEqual([14, 13, 13, 14])
+  })
+
+  it('takes DURATION without DTEND, unfolds lines, and leaves floating times as written', () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    expect(parse('DTSTART;TZID=America/Los_An', ' geles:20261214T090000', 'DURATION:PT1H30M', 'BEGIN:VALARM', 'DURATION:PT5M', 'END:VALARM'))
+      .toMatchObject({ day: 0, from: 9, to: 10.5 })
+    expect(parse('DTSTART:20261214T090000', 'DURATION:P1D')).toMatchObject({ error: 'spans several days' })
+    expect(parse('DTSTART:20261214T090000', 'DTEND:20261214T100000')).toMatchObject({ day: 0, from: 9, to: 10 })
+    expect(parse('DTSTART:20261214T090000')).toMatchObject({ error: 'bad DTEND' })
+  })
+
+  it('reads an unknown zone name as local time and names it', () => {
+    expect(parse('DTSTART;TZID="W. Europe Standard Time":20261214T100000', 'DTEND;TZID="W. Europe Standard Time":20261214T110000'))
+      .toMatchObject({ from: 10, to: 11, unknownZone: 'W. Europe Standard Time' })
+  })
+
+  it('keeps the repeats the calendar has and names any other', () => {
+    const at = ['DTSTART:20261214T090000', 'DTEND:20261214T100000']
+    const repeat = (...rule: string[]) => {
+      const { repeat: kept, firstOnly } = parse(...at, ...rule)!
+      return firstOnly ? 'first only' : kept
+    }
+    expect(repeat()).toBeUndefined()
+    expect([repeat('RRULE:FREQ=WEEKLY'), repeat('RRULE:FREQ=WEEKLY;WKST=MO;INTERVAL=1;BYDAY=MO')]).toEqual(['weekly', 'weekly'])
+    expect([repeat('RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR'), repeat('RRULE:FREQ=WEEKLY;BYDAY=FR,MO,TH,TU,WE')])
+      .toEqual(['weekdays', 'weekdays'])
+    for (const rule of [
+      ['RRULE:FREQ=WEEKLY;INTERVAL=2'], ['RRULE:FREQ=WEEKLY;UNTIL=20270101T000000Z'], ['RRULE:FREQ=WEEKLY;BYDAY=MO,WE'],
+      ['RRULE:FREQ=MONTHLY'], ['RRULE:FREQ=WEEKLY', 'EXDATE:20261221T090000'], ['RDATE:20261221T090000'],
+    ]) expect(repeat(...rule)).toBe('first only')
+    const blocks = (['weekly', 'weekdays'] as const).map((kept): Block => ({
+      id: kept, title: ['A', 'A'], day: 0, from: 9, to: 10, who: null, kind: 'focus', repeat: kept,
+    }))
+    expect(parseIcs(toIcs(blocks, TODAY), TODAY).map(event => event.repeat)).toEqual(['weekly', 'weekdays'])
+  })
+
+  it('imports a series with a moved date once, without repeating the old time', () => {
+    const event = (...lines: string[]) => ['BEGIN:VEVENT', 'SUMMARY:x', 'UID:s1', ...lines, 'END:VEVENT']
+    const read = (...events: string[][]) => parseIcs(events.flat().join('\r\n'), TODAY)
+      .map(({ day, from, repeat, firstOnly, dateChanged }) => ({ day, from, repeat, firstOnly, dateChanged }))
+    const series = event('DTSTART:20261214T090000', 'DTEND:20261214T100000', 'RRULE:FREQ=WEEKLY')
+    const later = event('RECURRENCE-ID:20261221T090000', 'DTSTART:20261222T140000', 'DTEND:20261222T150000')
+    expect(read(series, later)).toEqual([
+      { day: 0, from: 9, repeat: undefined, firstOnly: true, dateChanged: true },
+      { day: 8, from: 14, repeat: undefined, firstOnly: undefined, dateChanged: undefined },
+    ])
+    const first = event('RECURRENCE-ID:20261214T090000', 'DTSTART:20261215T140000', 'DTEND:20261215T150000')
+    expect(read(series, first)).toEqual([{ day: 1, from: 14, repeat: undefined, firstOnly: true, dateChanged: true }])
+    expect(read(series)).toEqual([{ day: 0, from: 9, repeat: 'weekly', firstOnly: undefined, dateChanged: undefined }])
+    const monthly = event('DTSTART:20261214T090000', 'DTEND:20261214T100000', 'RRULE:FREQ=MONTHLY')
+    expect(read(monthly, later)[0]).toEqual({ day: 0, from: 9, repeat: undefined, firstOnly: true, dateChanged: undefined })
+  })
+
+  it('tells the member about the unknown zone in the import preview', () => {
     mount()
-    const agenda = document.querySelector('[class*="pj-agenda"]') as HTMLElement
-    // Initial agenda reflects TODAY without requiring a cell click first.
-    expect(within(agenda).getByText('Beta')).toBeTruthy()
-    expect(within(agenda).queryByText('Nothing on the calendar')).toBeNull()
-    const todayBtn = document.querySelector('[data-today="true"] button[aria-pressed]') as HTMLElement
-    expect(todayBtn.getAttribute('aria-pressed')).toBe('true')
-
-    // Selecting an empty date via its accessible day button updates aria-pressed and agenda.
-    const emptyDayBtn = screen.getByRole('button', { name: /Wednesday, December 2, 2026/ })
-    fireEvent.click(emptyDayBtn)
-    expect(emptyDayBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(todayBtn.getAttribute('aria-pressed')).toBe('false')
-    expect(within(agenda).getByText('Nothing on the calendar')).toBeTruthy()
-
-    // Clicking Today resets selDay back to TODAY and restores its agenda items.
-    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
-    expect(todayBtn.getAttribute('aria-pressed')).toBe('true')
-    expect(within(agenda).getByText('Beta')).toBeTruthy()
-
-    // Navigating to Next month resets selDay so the new month's active day drives selection.
-    fireEvent.click(emptyDayBtn)
-    expect(emptyDayBtn.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByLabelText('Next'))
-    expect(heading()).toBe('January 2027')
-    const jan1Btn = screen.getByRole('button', { name: /Friday, January 1, 2027/ })
-    expect(jan1Btn.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Import and export/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+    fireEvent.change(screen.getByLabelText('.ics'), {
+      target: { value: 'BEGIN:VEVENT\nSUMMARY:Sync\nDTSTART;TZID=Romance Standard Time:20261214T100000\nDTEND:20261214T110000\nRRULE:FREQ=YEARLY\nEND:VEVENT' },
+    })
+    expect(screen.getByRole('dialog').textContent).toContain('Sync: the calendar has no such repeat, so only the first date is imported.')
+    expect(screen.getByRole('dialog').textContent).toContain('time zone “Romance Standard Time” is not known')
   })
 })

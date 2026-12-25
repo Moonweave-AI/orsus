@@ -46,12 +46,16 @@ function readTail(page: Page): Promise<Tail> {
       return rect.height > 0.5 && rect.bottom > viewTop && rect.top < viewBottom
     }
     const spacer = host.querySelector<HTMLElement>('[data-chat-turn-spacer]')
+    // Standard folds a Turn behind its disclosure; Detailed has none and shows the latest Turn's process groups flat.
+    const toggle = host.querySelector(`[data-turn-process="${longTurn}"]`)
+    const groups = [...host.querySelectorAll(`[data-step-process][data-chat-turn="${longTurn}"]`)]
     return {
       spacer: spacer === null ? 0 : Number.parseFloat(spacer.style.height) || 0,
       noticeVisible: [...host.querySelectorAll('[data-turn-trigger]')].some(inView),
       replyVisible: [...host.querySelectorAll('[data-chat-flow-kind="assistant-step"]')]
         .some(row => (row.textContent ?? '').includes(reply) && inView(row)),
-      longTurnOpen: host.querySelector(`[data-turn-process="${longTurn}"]`)?.getAttribute('aria-expanded') === 'true',
+      longTurnOpen: toggle !== null ? toggle.getAttribute('aria-expanded') === 'true'
+        : groups.length > 0 && groups.every(group => group.hasAttribute('data-group-expanded-mode')),
     }
   }, [REPLY, String(LONG_TURN)] as const)
 }

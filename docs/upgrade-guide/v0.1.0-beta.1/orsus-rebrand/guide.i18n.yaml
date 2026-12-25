@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/orsus-rebrand/guide.md
 /:
-  en: e39b8b80e2bb368b
-  zh: ec9ef7f663ab88d7
+  en: e1dc3bba13eb986c
+  zh: 730a3c01985bb241
 /orsus-0-3-0-beta-1-rebrand:
-  en: 7df766f54c1594b2
-  zh: 42c628a54bcdebf7
+  en: 92a7b4a450cac5f8
+  zh: ba180fc8ff824ea2
 /orsus-0-3-0-beta-1-rebrand/change:
-  en: 9d0d954ae2191af6
-  zh: a2d5a1185a926b4f
+  en: ec2b911e32ca7b80
+  zh: 227665fa1a55a5a7
 /orsus-0-3-0-beta-1-rebrand/migration:
-  en: a862544c226f342a
-  zh: fd2c06b4bca7495f
+  en: b5a1fdabd6c11f10
+  zh: 44305d40f41b7ba6

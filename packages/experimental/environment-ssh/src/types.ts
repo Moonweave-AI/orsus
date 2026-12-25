@@ -7,6 +7,16 @@
 import type {} from '@moonweaveai/orsus-typert-protocol'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 
+/** Repository prefix that marks an image reference as an SSH alias binding. */
+export const SSH_IMAGE_REPOSITORY_PREFIX = 'ssh/'
+
+/**
+ * Digest pin carried by every SSH alias image reference. An SSH host has no OCI
+ * image; the all-zero sha256 satisfies the service's digest-pin rule the same way
+ * the `host` sentinel does.
+ */
+export const SSH_IMAGE_DIGEST = `sha256:${'0'.repeat(64)}`
+
 /** Authentication strategy configured for an SSH profile. */
 export type SshAuthMethod = 'agent' | 'key' | 'password' | 'ssh-config'
 
@@ -102,8 +112,8 @@ export interface SshProfileUpsertInput {
   readonly username?: string | undefined
   /** Authentication mechanism; defaults to `'agent'`. */
   readonly authMethod?: SshAuthMethod | undefined
-  /** Optional local private key path. */
-  readonly identityFile?: string | undefined
+  /** Optional local private key path; `null` removes the saved one. */
+  readonly identityFile?: string | null | undefined
   /** Existing credential vault reference name (`[A-Za-z_][A-Za-z0-9_]*`). */
   readonly credentialRef?: string | undefined
   /**
@@ -111,10 +121,10 @@ export interface SshProfileUpsertInput {
    * discarded from the profile record; never written to profile storage.
    */
   readonly secret?: string | undefined
-  /** Optional OpenSSH ProxyJump bastion target. */
-  readonly proxyJump?: string | undefined
-  /** Optional default remote working directory. */
-  readonly remoteWorkdir?: string | undefined
+  /** Optional OpenSSH ProxyJump bastion target; `null` removes the saved one. */
+  readonly proxyJump?: string | null | undefined
+  /** Optional default remote working directory; `null` removes the saved one. */
+  readonly remoteWorkdir?: string | null | undefined
   /** Optional pre-installed helper path. */
   readonly helperPath?: string | undefined
   /** Optional SHA-256 hex digest of `helperPath`. */
@@ -185,12 +195,8 @@ export interface SshConfigImportResult {
   readonly warnings?: readonly SshConfigWarning[] | undefined
 }
 
-/** Request payload accepted by `sshProfiles.testConnection`. */
-export interface SshTestConnectionInput {
-  /** Saved profile id or alias to test; updates `lastHealth` when provided. */
-  readonly profileId?: string | undefined
-  /** Ad-hoc host to probe when `profileId` is omitted. */
-  readonly host?: string | undefined
+/** Connection options a request supplies for a host that has no saved profile. */
+export interface SshAdHocOptions {
   /** Ad-hoc port (default `22`). */
   readonly port?: number | undefined
   /** Ad-hoc username. */
@@ -201,10 +207,20 @@ export interface SshTestConnectionInput {
   readonly proxyJump?: string | undefined
   /** Ad-hoc credential vault reference name. */
   readonly credentialRef?: string | undefined
-  /** Ad-hoc host key policy. */
+  /** Password or key passphrase for this request only; it is not stored and goes before `credentialRef`. */
+  readonly secret?: string | undefined
+  /** Ad-hoc host key policy (`'yes'` or `'accept-new'`). */
   readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
-  /** Ad-hoc forward-agent flag. */
+  /** Ad-hoc SSH agent forwarding toggle. */
   readonly forwardAgent?: boolean | undefined
+}
+
+/** Request payload accepted by `sshProfiles.testConnection`. */
+export interface SshTestConnectionInput extends SshAdHocOptions {
+  /** Saved profile id or alias to test; updates `lastHealth` when provided. */
+  readonly profileId?: string | undefined
+  /** Ad-hoc host to probe when `profileId` is omitted. */
+  readonly host?: string | undefined
   /** Ad-hoc keepalive interval in seconds. */
   readonly keepaliveSeconds?: number | undefined
   /** Ad-hoc pre-installed helper path to check. */
@@ -236,25 +252,11 @@ export interface ParsedSshCommand {
 }
 
 /** Request payload accepted by `sshProfiles.listRemoteDirectories`. */
-export interface SshBrowseDirectoriesInput {
+export interface SshBrowseDirectoriesInput extends SshAdHocOptions {
   /** Saved profile id or alias to browse; falls back to ad-hoc host fields when omitted. */
   readonly profileId?: string | undefined
   /** Ad-hoc target host when `profileId` is omitted. */
   readonly host?: string | undefined
-  /** Ad-hoc SSH TCP port (default `22`). */
-  readonly port?: number | undefined
-  /** Ad-hoc remote username. */
-  readonly username?: string | undefined
-  /** Ad-hoc private key path. */
-  readonly identityFile?: string | undefined
-  /** Ad-hoc ProxyJump bastion specification. */
-  readonly proxyJump?: string | undefined
-  /** Ad-hoc credential vault reference name. */
-  readonly credentialRef?: string | undefined
-  /** Ad-hoc host key policy (`'yes'` or `'accept-new'`). */
-  readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
-  /** Ad-hoc SSH agent forwarding toggle. */
-  readonly forwardAgent?: boolean | undefined
   /** Remote directory path to inspect; defaults to remote `$HOME`. */
   readonly path?: string | undefined
   /** Command timeout in milliseconds; defaults to `10_000`. */

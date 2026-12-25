@@ -1,28 +1,29 @@
-- banner:
-  - navigation "Session hierarchy": workspace
-  - text: Standard mode
-  - button "More actions"
-  - button "Open right sidebar"
+- main:
+  - navigation "Session hierarchy":
+    - button "Rename session": New session
+  - text: Running Standard mode
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-- group "Command input": /goal Keep the composer context panels aligned
-- 'button "goal Goal created Status: active Objective: Keep the composer context panels aligned Rounds: 0/256 Activation: armed Commands: /goal edit <objective>, /goal pause, /goal clear"'
-- button "Continuing goal {{clock}}":
-  - text: Continuing goal
-  - time: {{clock}}
-- paragraph: partial
-- status: Thoughts wandering
-- text: Thoughts wandering for {{duration}} ···
-- region "To-dos":
-  - button "To-dos 1 completed · 1 in progress"
-- text: Ongoing Goal Keep the composer context panels aligned
-- button "Pause goal"
-- button "Edit goal"
-- button "Clear goal"
-- button "2 queued messages"
-- textbox "Cmd/Ctrl+Enter steers all queued messages"
-- button "Add files or run commands"
-- 'button "Access mode, current: Auto-accept edits"': Auto-accept edits
-- button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash
-- button "Stop generating"
+  - group "Command input": /goal Keep the composer context panels aligned
+  - 'button "goal Goal created Status: active Objective: Keep the composer context panels aligned Rounds: 0/256 Activation: armed Commands: /goal edit <objective>, /goal pause, /goal clear"'
+  - button "Continuing goal {{clock}}":
+    - text: Continuing goal
+    - time: {{clock}}
+  - paragraph: partial
+  - text: Queued; picked up after this turn
+  - status: Agent is running
+  - region "To-dos":
+    - button "To-dos 1 completed · 1 in progress"
+  - text: Keep the composer context panels aligned Ongoing Goal 1 of 256 rounds
+  - progressbar "Goal round usage"
+  - button "Pause goal"
+  - button "More goal actions"
+  - button "2 queued messages"
+  - button "Attach files or run commands"
+  - textbox "Cmd/Ctrl+Enter steers all queued messages"
+  - button "Turn on plan mode": Plan
+  - button "Stop"
+  - text: Default workspace
+  - 'button "Access mode, current: Approve for me (From workspace default)"': Approve for me
+  - button "Select model, current Orsus-V4-Flash": Orsus-V4-Flash

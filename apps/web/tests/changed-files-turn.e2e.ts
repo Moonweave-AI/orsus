@@ -1,4 +1,4 @@
-/** A turn that edits, creates, and shell-appends files in a git workspace ends with the changed-files card; its rows open the review. */
+/** A turn that edits, creates, and shell-appends files in a git workspace ends with the Review changes link; it opens the review. */
 import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -34,28 +34,6 @@ async function seedRepository(cwd: string): Promise<void> {
   git('commit', '-q', '-m', 'seed')
 }
 
-/** Sample the real opacity transition at its midpoint without depending on wall-clock scheduling. */
-function hoverOpacityTransition(page: Page, closing: boolean): Promise<{ duration: number; opacity: number }> {
-  return page.evaluate(closing => new Promise((resolve) => {
-    const observer = new MutationObserver(() => {
-      const card = document.querySelector('[data-changes-hover-preview]')?.parentElement
-      if (card === undefined || card === null || card.hasAttribute('data-closing') !== closing) return
-      const initialOpacity = Number(getComputedStyle(card).opacity)
-      const animation = card.getAnimations().find(animation => animation instanceof CSSTransition && animation.transitionProperty === 'opacity')
-      observer.disconnect()
-      if (animation === undefined) { resolve({ duration: 0, opacity: initialOpacity }); return }
-      animation.pause()
-      animation.currentTime = 50
-      const opacity = Number(getComputedStyle(card).opacity)
-      const duration = Number(animation.effect!.getTiming().duration)
-      animation.finish()
-      resolve({ duration, opacity })
-    })
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-closing'] })
-    if (closing) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  }), closing)
-}
-
 describe('web e2e: a git workspace turn ends with its changed files', () => {
   let scaffold: WebScaffold
   let browser: Browser
@@ -70,7 +48,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     let replayOverride: string | undefined
     if (MODE !== 'record') {
       recordedFixture = await selectedSessionFixture(FIXTURE)
-      replayRoot = await mkdtemp(join(tmpdir(), 'dsh-changed-files-turn-replay-'))
+      replayRoot = await mkdtemp(join(tmpdir(), 'orsus-changed-files-turn-replay-'))
       replayOverride = join(replayRoot, 'replay.override.json')
       const script = deriveReplayScript(parseSessionLog(await readFile(recordedFixture, 'utf8')))
       // Recorded absolute paths must follow each isolated Session's working directory.
@@ -206,7 +184,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     const header = page.locator('header').filter({ has: page.locator('[data-conversation-header-leading]') })
     expect(await header.getByRole('tablist').count()).toBe(0)
     const headerHeight = () => header.evaluate(element => element.getBoundingClientRect().height)
-    expect(await headerHeight()).toBe(56)
+    expect(await headerHeight()).toBe(44)
     await openSettings(page, 'zh')
     const settings = page.getByRole('region', { name: '设置', exact: true })
     await settings.getByRole('button', { name: '通用设置', exact: true }).click()
@@ -214,133 +192,14 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     const codingView = settings.getByRole('switch', { name: '显示代码工作视图', exact: true })
     await codingView.click()
     await expect.poll(() => codingView.getAttribute('aria-checked')).toBe('true')
-    await settings.getByRole('button', { name: '关闭', exact: true }).click()
+    await page.keyboard.press('Escape')
     await header.getByRole('tablist').waitFor({ state: 'visible' })
-    expect(await headerHeight()).toBe(56)
+    expect(await headerHeight()).toBe(44)
     await card.waitFor({ state: 'visible' })
-    expect(await card.getByText('已编辑 4 个文件', { exact: true }).count()).toBe(1)
-    expect(await card.getByRole('listitem').count()).toBe(4)
-    expect(await card.getByRole('button', { name: '展开全部 4 个改动文件' }).count()).toBe(0)
-    // The header and every row open the turn's review in the Sidebar, with or without a Host desktop.
-    expect(await card.getByRole('button', { name: '在侧边栏查看本轮改动' }).count()).toBe(1)
-    expect(await card.getByRole('button', { name: '查看 notes.txt 的改动' }).count()).toBe(1)
-    const geometry = await card.evaluate((element) => {
-      const requiredElement = <T extends Element>(value: T | null | undefined, name: string): T => {
-        if (value === null || value === undefined) throw new Error(`changed-files layout is missing ${name}`)
-        return value
-      }
-      const header = requiredElement(element.children[0] as HTMLElement | undefined, 'header')
-      const tile = requiredElement(header.children[0] as HTMLElement | undefined, 'tile')
-      const icon = requiredElement(tile.querySelector('svg'), 'icon')
-      const titles = requiredElement(header.children[1] as HTMLElement | undefined, 'titles')
-      const title = requiredElement(titles.children[0] as HTMLElement | undefined, 'title')
-      const stat = requiredElement(titles.children[1] as HTMLElement | undefined, 'stat')
-      const list = requiredElement(element.querySelector('ul'), 'list')
-      const row = requiredElement(list.querySelector('button'), 'row')
-      const path = requiredElement(row.children[0] as HTMLElement | undefined, 'path')
-      return {
-        radius: getComputedStyle(element).borderRadius,
-        headerHeight: header.getBoundingClientRect().height,
-        headerPadding: getComputedStyle(header).padding,
-        tileSize: `${tile.getBoundingClientRect().width}x${tile.getBoundingClientRect().height}`,
-        tileBorder: getComputedStyle(tile).borderTopWidth,
-        iconViewBox: icon.getAttribute('viewBox'),
-        iconWidth: icon.getAttribute('width'),
-        titleFontSize: getComputedStyle(title).fontSize,
-        statFontSize: getComputedStyle(stat).fontSize,
-        listPadding: getComputedStyle(list).padding,
-        rowHeight: row.getBoundingClientRect().height,
-        rowPadding: getComputedStyle(row).padding,
-        rowFontSize: getComputedStyle(row).fontSize,
-        pathFontSize: getComputedStyle(path).fontSize,
-      }
-    })
-    expect(geometry).toEqual({
-      radius: '12px',
-      headerHeight: 60,
-      headerPadding: '8px 10px',
-      tileSize: '40x40',
-      tileBorder: '1px',
-      iconViewBox: '0 0 28 28',
-      iconWidth: '20',
-      titleFontSize: '13px',
-      statFontSize: '10px',
-      listPadding: '0px',
-      rowHeight: 32,
-      rowPadding: '7px 18px 7px 14px',
-      rowFontSize: '11px',
-      pathFontSize: '12px',
-    })
-    expect(tripwire.pageErrors).toEqual([])
-    expect(tripwire.warnings).toEqual([])
-  })
-
-  it('previews a single column with a scrollable path and no file notes or hunk headers', async () => {
-    const card = page.locator('[data-changed-files]')
-    const row = card.getByRole('button', { name: '查看 notes.txt 的改动' })
-    const preview = page.locator('[data-changes-hover-preview]')
-    const entrance = hoverOpacityTransition(page, false)
-    await row.hover()
-    expect(await entrance).toEqual({ duration: 100, opacity: 0.5 })
-    await preview.locator('[data-review-view="unified"]').waitFor({ state: 'visible' })
-    expect(await preview.locator('[data-diff-side]').count()).toBe(0)
-    expect(await preview.locator('[data-diff-hunk-header]').isVisible()).toBe(false)
-    const geometry = await preview.evaluate((element) => {
-      const popup = element.parentElement!.getBoundingClientRect()
-      const card = document.querySelector('[data-changed-files]')!.getBoundingClientRect()
-      return { inset: popup.left - card.left, width: popup.width, cardWidth: card.width, height: popup.height }
-    })
-    expect(geometry.inset).toBe(24)
-    expect(geometry.width).toBe(geometry.cardWidth - 48)
-    expect(geometry.height).toBeLessThanOrEqual(420)
-    const path = preview.locator('[data-changes-preview-path]')
-    expect(await row.evaluate(element => document.getElementById(element.getAttribute('aria-describedby')!)?.textContent)).toBe(await path.textContent())
-    expect(await path.getAttribute('tabindex')).toBeNull()
-    const pathStyle = await path.evaluate((element) => {
-      const style = getComputedStyle(element)
-      return { family: style.fontFamily, overflow: style.overflowX, whiteSpace: style.whiteSpace, ellipsis: style.textOverflow }
-    })
-    expect(pathStyle.family).toMatch(/mono/i)
-    expect(pathStyle).toMatchObject({ overflow: 'auto', whiteSpace: 'nowrap', ellipsis: 'clip' })
-    await path.evaluate((element) => { element.style.maxWidth = '160px'; element.scrollLeft = 50 })
-    expect(await path.evaluate(element => element.scrollLeft)).toBe(50)
-    await path.evaluate((element) => { element.style.removeProperty('max-width') })
-    await compareOrRefreshGolden(join(DIR, 'hover.expected.md'), await preview.locator('[data-review-view]').ariaSnapshot(), MODE)
-    await preview.hover()
-    await preview.locator('[data-review-view]').evaluate((element) => {
-      const line = element.querySelector('[data-diff-line]')!
-      for (let index = 0; index < 40; index++) element.appendChild(line.cloneNode(true))
-    })
-    await expect.poll(() => preview.evaluate(element => element.parentElement!.getBoundingClientRect().height)).toBe(420)
-    const scroll = preview.locator('[data-review-view]')
-    await scroll.evaluate((element) => { element.scrollTop = 80 })
-    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(80)
-    await row.click()
-    await preview.waitFor({ state: 'detached' })
-    const review = page.locator('[data-changes-review]')
-    await review.locator('[data-review-file="notes.txt"]').waitFor({ state: 'visible' })
-    await review.locator('[data-review-view="unified"]').waitFor({ state: 'visible' })
-    await card.getByRole('button', { name: '查看 src/util.ts 的改动' }).hover()
-    await preview.locator('[data-diff-code]').first().waitFor({ state: 'visible' })
-    expect(await preview.locator('[data-review-view="unified"]').count()).toBe(1)
-    expect(await preview.locator('[data-diff-note]').isVisible()).toBe(false)
-    // Empty comparisons keep their status; only metadata accompanying code is hidden.
-    await preview.locator('[data-diff-note]').evaluate((element) => { element.setAttribute('data-diff-note', 'empty') })
-    expect(await preview.locator('[data-diff-note]').isVisible()).toBe(true)
-    await preview.locator('[data-diff-note]').evaluate((element) => { element.setAttribute('data-diff-note', 'metadata') })
-    expect(await preview.locator('[data-diff-hunk-header]').isVisible()).toBe(false)
-    await expect.poll(() => preview.evaluate(element => Number(getComputedStyle(element.parentElement!).opacity))).toBe(1)
-    expect(await hoverOpacityTransition(page, true)).toEqual({ duration: 100, opacity: 0.5 })
-    await preview.waitFor({ state: 'detached' })
-    for (const key of ['Enter', 'Space']) {
-      await page.mouse.move(0, 0)
-      await row.focus()
-      await row.hover()
-      await preview.locator('[data-review-view="unified"]').waitFor({ state: 'visible' })
-      await row.press(key)
-      await preview.waitFor({ state: 'detached' })
-      await review.locator('[data-review-file="notes.txt"]').waitFor({ state: 'visible' })
-    }
+    expect(await card.getByText('查看变更', { exact: true }).count()).toBe(1)
+    const totals = summary.files.reduce((sum, file) => ({ added: sum.added + file.added, deleted: sum.deleted + file.deleted }),
+      { added: 0, deleted: 0 })
+    expect(await card.textContent()).toBe(`查看变更+${String(totals.added)}−${String(totals.deleted)}`)
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   })
@@ -351,10 +210,11 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     const drawn = (root: ReturnType<typeof column.locator>) =>
       root.locator('[data-diff-line]').evaluateAll(lines => lines.map(line => `${line.getAttribute('data-diff-line')}:${line.textContent}`))
     const review = column.locator('[data-changes-review]')
-    // The header lands on the first listed file; a row lands on its own.
-    await card.getByRole('button', { name: '在侧边栏查看本轮改动' }).click()
+    // The link lands on the first listed file; the review's own selector moves between files.
+    await card.click()
     await review.locator('[data-review-file="app.local"]').waitFor({ state: 'visible' })
-    await card.getByRole('button', { name: '查看 notes.txt 的改动' }).click()
+    await review.getByRole('button', { name: '选择要查看的文件' }).click()
+    await page.getByRole('menuitemradio').filter({ hasText: 'notes.txt' }).click()
     await review.locator('[data-review-file="notes.txt"]').waitFor({ state: 'visible' })
     expect(await column.locator('[data-dockkit-tab]').filter({ hasText: '第 1 轮改动' }).count()).toBe(1)
     await review.locator('[data-review-view="unified"]').waitFor({ state: 'visible' })
@@ -449,7 +309,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     expect(addedRule.textLeft).toBeCloseTo(rightContextRule.textLeft, 1)
     // The ignored file has no snapshot; its comparison comes from the copies captured around the write call.
     await review.getByRole('button', { name: '选择要查看的文件' }).click()
-    const selectedAlignment = await page.getByRole('menuitem').filter({ hasText: 'notes.txt' }).evaluate((row) => {
+    const selectedAlignment = await page.getByRole('menuitemradio').filter({ hasText: 'notes.txt' }).evaluate((row) => {
       const center = (element: Element) => {
         const rect = element.getBoundingClientRect()
         return rect.top + rect.height / 2
@@ -463,13 +323,14 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
       return [center(path), center(counts), center(check)].map(value => Math.abs(value - rowCenter))
     })
     for (const offset of selectedAlignment) expect(offset).toBeLessThanOrEqual(0.5)
-    await page.getByRole('menuitem').filter({ hasText: 'app.local' }).click()
+    await page.getByRole('menuitemradio').filter({ hasText: 'app.local' }).click()
     await review.locator('[data-review-file="app.local"]').waitFor({ state: 'visible' })
     await expect.poll(() => drawn(review)).toEqual(['add:1+mode=demo'])
     expect(await compareTool.getAttribute('aria-pressed')).toBe('true')
     expect(await review.getByText('本轮新建的文件').count()).toBe(1)
     // A mixed comparison uses the tab's retained split preference.
-    await card.getByRole('button', { name: '查看 intro.md 的改动' }).click()
+    await review.getByRole('button', { name: '选择要查看的文件' }).click()
+    await page.getByRole('menuitemradio').filter({ hasText: 'intro.md' }).click()
     await review.locator('[data-review-file="intro.md"]').waitFor({ state: 'visible' })
     expect(await column.locator('[data-dockkit-tab]').filter({ hasText: '第 1 轮改动' }).count()).toBe(1)
     await review.locator('[data-review-view="split"]').waitFor({ state: 'visible' })
@@ -688,8 +549,10 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
       hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: ['-before', '+after', '+extra'] }],
     } }))
     await preview.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await preview.locator('[data-changed-files]').getByRole('button', { name: '查看 notes.txt 的改动' }).click()
+    await preview.locator('[data-changed-files]').click()
     const review = preview.locator('[data-changes-review]')
+    await review.getByRole('button', { name: '选择要查看的文件' }).click()
+    await preview.getByRole('menuitemradio').filter({ hasText: 'notes.txt' }).click()
     await review.locator('[data-review-view="split"]').waitFor({ state: 'visible' })
     const emptyRowLayout = await preview.addStyleTag({ content: `
       [data-diff-side="left"] { width: 90px; }
@@ -729,7 +592,8 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
   it.skipIf(MODE === 'record')('replays the workspace and the Chinese conversation', async () => {
     await assertFinalWorkspaceSnapshot(DIR, cwd, { ignoredRootEntries: ['.git'] })
     const aria = await captureExpandedTurnProcessAria(page, '[data-chat-flow]', scaffold.workspaceCwd)
-    await compareOrRefreshGolden(join(DIR, 'ui.expected.md'), aria, MODE)
+    // Tool rows name their measured run time, which differs between runs.
+    await compareOrRefreshGolden(join(DIR, 'ui.expected.md'), aria.replace(/\d+(?:\.\d+)? 毫秒/g, '{{duration}}'), MODE)
   })
 
   it('preserves filename endings when the review narrows and updates the fade after resizing or selecting another file', async () => {
@@ -747,7 +611,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
       } })
     })
     await preview.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await preview.locator('[data-changed-files]').getByRole('button', { name: '在侧边栏查看本轮改动' }).click()
+    await preview.locator('[data-changed-files]').click()
     const review = preview.locator('[data-changes-review]')
     const selector = review.getByRole('button', { name: '选择要查看的文件' })
     const label = selector.locator('[data-path-label]')
@@ -795,7 +659,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     })
     expect(controls.every(Boolean)).toBe(true)
     await selector.click()
-    await preview.getByRole('menuitem').filter({ hasText: names[1] }).click()
+    await preview.getByRole('menuitemradio').filter({ hasText: names[1] }).click()
     await expect.poll(() => label.getAttribute('title')).toBe(names[1])
     expect((await metrics()).suffixVisible).toBe(true)
     await resize(1400)
@@ -805,7 +669,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     await resize(340)
     await expect.poll(async () => (await metrics()).clipped).toBe(true)
     await selector.click()
-    await preview.getByRole('menuitem').filter({ hasText: 'src/util.ts' }).click()
+    await preview.getByRole('menuitemradio').filter({ hasText: 'src/util.ts' }).click()
     await expect.poll(() => label.getAttribute('title')).toBe('src/util.ts')
     await expect.poll(async () => (await metrics()).clipped).toBe(false)
     expect((await metrics()).left).toBeCloseTo(0, 1)
@@ -820,12 +684,12 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     await reviewPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     const card = reviewPage.locator('[data-changed-files]')
     const review = reviewPage.locator('[data-changes-review]')
-    const reviewCrumb = reviewPage.getByRole('navigation', { name: '导航路径' }).getByText('第 1 轮改动', { exact: true })
-    const openReview = () => card.getByRole('button', { name: '在侧边栏查看本轮改动' }).click()
+    const reviewTab = reviewPage.locator('[data-rightbar-col]').locator('[data-dockkit-tab]').filter({ hasText: '第 1 轮改动' })
+    const openReview = () => card.click()
     const marks = review.getByRole('checkbox')
     const note = review.getByRole('checkbox', { name: '将 notes.txt 标为已审查' })
     const bulk = review.getByRole('button', { name: '全部接受', exact: true })
-    const expectProgress = (reviewed: number) => review.getByRole('status').getByText(`已审查 ${reviewed}/4`, { exact: true }).waitFor()
+    const expectProgress = (reviewed: number) => review.getByRole('status').getByText(`已审查 4 个中的 ${reviewed} 个`, { exact: true }).waitFor()
     const screenshots = process.env['ORSUS_ALIGNMENT_SCREENSHOTS']
     if (screenshots) {
       await card.scrollIntoViewIfNeeded()
@@ -834,7 +698,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
 
     await openReview()
     await expectProgress(0)
-    await reviewCrumb.waitFor()
+    await reviewTab.waitFor()
     expect(await marks.evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))).toEqual([
       '将 app.local 标为已审查', '将 intro.md 标为已审查', '将 notes.txt 标为已审查', '将 src/util.ts 标为已审查',
     ])
@@ -846,7 +710,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     if (screenshots) await reviewPage.screenshot({ path: join(screenshots, 'D3-02-review.png'), animations: 'disabled' })
     await reviewPage.locator('[data-dockkit-tab]').filter({ hasText: '第 1 轮改动' }).locator('[data-dockkit-tab-close]').click()
     await review.waitFor({ state: 'detached' })
-    await reviewCrumb.waitFor({ state: 'detached' })
+    await reviewTab.waitFor({ state: 'detached' })
     await card.waitFor({ state: 'visible' })
 
     await openReview()

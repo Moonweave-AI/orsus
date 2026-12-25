@@ -1,5 +1,5 @@
 /**
- * The bundle's substance is its patch file: the `dsh.bundle.patch` manifest
+ * The bundle's substance is its patch file: the `orsus.bundle.patch` manifest
  * field must name a real, parseable patch list.
  */
 
@@ -11,8 +11,8 @@ import * as yaml from 'js-yaml'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import { evaluate } from '@moonweaveai/cordis-plugin-loader'
 
-describe('dsh-base bundle', () => {
-  it('declares a parseable patch list through the dsh.bundle.patch manifest field', () => {
+describe('orsus-base bundle', () => {
+  it('declares a parseable patch list through the orsus.bundle.patch manifest field', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const manifest = JSON.parse(
       readFileSync(resolve(root, 'package.json'), 'utf8'),

@@ -35,7 +35,7 @@ import { packUnifiedCandidatesCelf } from '../src/submodular-pack.ts'
 import { describeRetainProjection } from '../src/retain-projection.ts'
 import type { QualifiedNamespace, UnifiedMemoryCandidate } from '../src/types.ts'
 import { sha256Hex } from '../src/utils.ts'
-import { createTestPipeline, makePrincipal, modelFixtureRows, semanticTestVector } from './helpers.ts'
+import { createTestPipeline, keepSecondStatements, makePrincipal, modelFixtureRows, semanticTestVector } from './helpers.ts'
 
 const NS: QualifiedNamespace = 'project:v9-proofs'
 const SPACE_ID = DEFAULT_EMBEDDING_SPACE_ID
@@ -267,6 +267,7 @@ describe('V9 Unified CLS Deterministic Architecture Proofs', () => {
       })
       const flush2 = await pipeline.flushSession(principal, { namespace: NS, session_id: 'sess-uax' })
       expect(flush2.updated_facts.length).toBeGreaterThanOrEqual(1)
+      expect(await keepSecondStatements(storage, pipeline, principal, tenant, NS)).toBe(1)
 
       const l0Units = await storage.getSourcePassages({
         tenant_id: tenant,
@@ -648,6 +649,7 @@ describe('V9 Unified CLS Deterministic Architecture Proofs', () => {
         content: 'Alice joined Zenith Labs.',
       })
       await pipeline.flushSession(principal, { namespace: NS, session_id: 'sess-emp' })
+      expect(await keepSecondStatements(storage, pipeline, principal, tenant, NS)).toBe(1)
 
       currentTime = '2025-09-01T00:00:00.000Z'
 
@@ -1644,6 +1646,7 @@ describe('V9 Unified CLS Deterministic Architecture Proofs', () => {
     expect(r1.session_source_summary?.nonassertion_source_count).toBe(1)
     expect(r1.session_source_summary?.grounded_source_count).toBe(1)
     expect(r2.updated_facts).toHaveLength(1)
+    expect(await keepSecondStatements(storage, pipeline, principal, tenant, NS)).toBe(1)
     expect(seenAliases.some(id => /^E\d+$/u.test(id))).toBe(true)
 
     const live = await storage.listFacts({ tenant_id: tenant, namespaces: [NS], activeOnly: true })
@@ -1888,6 +1891,8 @@ describe('V9 Unified CLS Deterministic Architecture Proofs', () => {
         expect(batchIndices).toEqual(batchIndices.map((_, i) => i))
       }
 
+      // Both replacements wait for a person; the earlier statements stay until then.
+      expect(await keepSecondStatements(storage, pipeline, principal, tenant, NS)).toBe(2)
       const active = await storage.listFacts({ tenant_id: tenant, namespaces: [NS], activeOnly: true })
       const statements = active.map(f => f.statement)
       expect(statements).toContain('Le Petit Parisien was created in the country of Germany.')
@@ -1909,7 +1914,6 @@ describe('V9 Unified CLS Deterministic Architecture Proofs', () => {
         retrieval,
         budget: { c_ctx: 4096, b_sys: 256, b_user: 128, b_tools: 128, b_recent: 128, b_out: 256, b_margin: 128 },
       })
-      expect(pack.rendered_untrusted_section).toContain('| updated] [Fact]')
       expect(pack.rendered_untrusted_section).toContain('Germany is located in the continent of Africa.')
     },
   )
@@ -2050,6 +2054,7 @@ describe('V9 Unified CLS Deterministic Architecture Proofs', () => {
       })
       await pipeline.flushSession(principal, { namespace: NS, session_id: 's-dense-upd' })
 
+      expect(await keepSecondStatements(storage, pipeline, principal, tenant, NS)).toBe(1)
       const activeAfter = await storage.listFacts({ tenant_id: tenant, namespaces: [NS], activeOnly: true })
       expect(activeAfter.some(f => f.statement.includes('orbits Jupiter'))).toBe(true)
       expect(activeAfter.some(f => f.statement.includes('orbits Mars'))).toBe(false)
@@ -2242,6 +2247,7 @@ describe('V9 Unified CLS Deterministic Architecture Proofs', () => {
       await pipeline.flushSession(principal, { namespace: NS, session_id: 's-rrf-upd' })
 
       expect(germanyOfferedEurope).toBe(true)
+      expect(await keepSecondStatements(storage, pipeline, principal, tenant, NS)).toBe(1)
       const active = await storage.listFacts({ tenant_id: tenant, namespaces: [NS], activeOnly: true })
       const activeStmts = active.map(f => f.statement)
       expect(activeStmts).toContain('Germany is located in the continent of Africa.')

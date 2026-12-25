@@ -36,6 +36,8 @@ describe('web e2e: /feedback command acknowledgement', () => {
       compareReplaySession: true,
       ...(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 5 }),
     })
+    // Completed Turns fold behind a disclosure in Standard; the Detailed default has none.
+    await scaffold.ctx.settings.update('ui-chat', { transcriptView: 'standard' })
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
@@ -82,7 +84,11 @@ describe('web e2e: /feedback command acknowledgement', () => {
     await page.getByText(/Feedback recorded for session/).waitFor({ timeout: 10_000 })
     expect(await page.getByText(/Anonymous user: [0-9a-f-]+\.$/i).count()).toBe(1)
     await expect.poll(() => input.textContent(), { timeout: 10_000 }).toBe('')
-    await expect.poll(() => page.getByRole('button', { name: 'Add files or run commands' }).isEnabled(), { timeout: 10_000 }).toBe(true)
+    await expect.poll(() => page.getByRole('button', { name: 'Attach files or run commands' }).isEnabled(), { timeout: 10_000 }).toBe(true)
+    // The title and the usage line reach the page shortly after the Turn ends.
+    await page.getByRole('button', { name: 'Rename session' }).filter({ hasText: 'Reply with the single word' })
+      .waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: /^1 turn 1 step/ }).waitFor({ timeout: 10_000 })
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(ACK_EXPECTED, snapshot, MODE)
     const expanded = await captureExpandedTurnProcessAria(

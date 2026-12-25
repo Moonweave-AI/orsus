@@ -5,8 +5,8 @@ Tests describe behavior. Every work package ships its tests in the same change. 
 Load these before you write tests:
 
 - `docs/testing.md`;
-- `.agents/skills/dsh-ci-test-reliability/SKILL.md`;
-- `.agents/skills/dsh-pre-push-checks/SKILL.md`.
+- `.agents/skills/orsus-ci-test-reliability/SKILL.md`;
+- `.agents/skills/orsus-pre-push-checks/SKILL.md`.
 
 ## Contents
 
@@ -35,7 +35,7 @@ Load these before you write tests:
 | Docs and i18n | `pnpm run doc-sync`, `pnpm run test:docs`, `pnpm run verify-client-ui-i18n`, `pnpm run verify-upgrade-guides` | Every change with docs, copy or breaking surfaces |
 | Build | `pnpm run build:artifacts` then `pnpm run build:check` | Before claiming any work package complete |
 
-Do not run the full suite for every package. Pick the smallest set that covers the diff (the `dsh-pre-push-checks` skill). The wave gate runs the broader set once.
+Do not run the full suite for every package. Pick the smallest set that covers the diff (the `orsus-pre-push-checks` skill). The wave gate runs the broader set once.
 
 ## Fakes and fixtures
 

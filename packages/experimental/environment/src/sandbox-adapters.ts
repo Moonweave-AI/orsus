@@ -222,6 +222,174 @@ export class LocalDockerSandboxAdapter implements SandboxRuntimeAdapter {
   }
 }
 
+/** Creation values the command-line adapters resolve before they provision a runtime. */
+interface CliCreateSpec {
+  readonly image: ImageRef
+  readonly cpus: number
+  readonly memoryMiB: number
+}
+
+/** A record one of the command-line adapters created, which always names its runtime instance. */
+type CliRecord = EnvironmentRecord & { readonly providerInstanceId: string }
+
+/**
+ * Record bookkeeping shared by the adapters that drive a runtime through an external command. Each adapter
+ * supplies the command invocation and the argument lists; records and snapshots live in memory.
+ */
+abstract class CommandSandboxAdapter implements SandboxRuntimeAdapter {
+  abstract readonly kind: string
+
+  private readonly records = new Map<EnvironmentId, CliRecord>()
+  protected readonly snapshots = new Map<EnvironmentSnapshotId, EnvironmentSnapshotRecord>()
+  private readonly defaultImage: ImageRef
+
+  constructor(defaultImage: ImageRef | undefined) {
+    this.defaultImage = defaultImage ?? DEFAULT_ADAPTER_IMAGE
+  }
+
+  /** Runtime name used in not-found messages. */
+  protected abstract readonly runtimeName: string
+  protected abstract invoke(args: readonly string[], signal?: AbortSignal, stdin?: string): ReturnType<AdapterCommandRunner>
+  protected abstract failurePrefix(): string
+
+  protected startArgs(instance: string): readonly string[] {
+    return ['start', instance]
+  }
+
+  protected stopArgs(instance: string): readonly string[] {
+    return ['stop', instance]
+  }
+
+  protected abstract execArgs(instance: string, argv: readonly string[]): readonly string[]
+  protected abstract destroyArgs(instance: string): readonly string[]
+  protected abstract statsArgs(instance: string): readonly string[]
+
+  protected async run(args: readonly string[], signal?: AbortSignal, stdin?: string): Promise<string> {
+    const out = await this.invoke(args, signal, stdin)
+    if (out.exitCode !== 0) {
+      throw new EnvironmentError(
+        `${this.failurePrefix()}: ${out.stderr.trim() || `exit ${out.exitCode}`}`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      )
+    }
+    return out.stdout.trim()
+  }
+
+  protected requireRecord(id: EnvironmentId): CliRecord {
+    const record = this.records.get(id)
+    if (record === undefined) {
+      throw new EnvironmentError(`${this.runtimeName} environment '${id}' not found.`, 'ENVIRONMENT_NOT_FOUND', { environmentId: id })
+    }
+    return record
+  }
+
+  protected createSpec(options: SandboxCreateEnvOptions): CliCreateSpec {
+    return {
+      image: (options.request?.image ?? this.defaultImage) as ImageRef,
+      cpus: options.request?.resources?.cpus ?? 2,
+      memoryMiB: options.request?.resources?.memoryMiB ?? 2048,
+    }
+  }
+
+  protected storeCreated(
+    options: SandboxCreateEnvOptions,
+    spec: CliCreateSpec,
+    runtime: Pick<CliRecord, 'id' | 'provider' | 'providerInstanceId' | 'isolation' | 'state'>,
+  ): SandboxCreateEnvResult {
+    const record: CliRecord = {
+      ...runtime,
+      owner: options.owner,
+      image: spec.image,
+      volumes: options.request?.volumes ?? [],
+      network: options.request?.network ?? { posture: 'balanced' },
+      resources: { cpus: spec.cpus, memoryMiB: spec.memoryMiB, gpus: options.request?.resources?.gpus ?? 0 },
+      revision: 1,
+      createdAt: Date.now(),
+      idleSuspendMinutes: options.request?.idleSuspendMinutes ?? 30,
+      destroyAfterDays: options.request?.destroyAfterDays ?? 7,
+      guiIdleStopMinutes: options.request?.guiIdleStopMinutes ?? 15,
+      createdBy: options.actor ?? DEFAULT_ACTOR,
+    }
+    this.records.set(record.id, record)
+    return { record, runtimeStatus: 'ready' }
+  }
+
+  protected transition(
+    current: CliRecord,
+    state: EnvironmentRecord['state'],
+    changes?: Pick<EnvironmentRecord, 'destroyedAt' | 'destroyedBy'>,
+  ): EnvironmentRecord {
+    const next: CliRecord = { ...current, state, revision: current.revision + 1, ...changes }
+    this.records.set(next.id, next)
+    return next
+  }
+
+  protected storeSnapshot(
+    environmentId: EnvironmentId,
+    snapId: EnvironmentSnapshotId,
+    providerSnapshotRef: string,
+    options?: SandboxSnapshotOptions,
+  ): EnvironmentSnapshotRecord {
+    const record: EnvironmentSnapshotRecord = {
+      id: snapId,
+      environmentId,
+      label: options?.label ?? snapId,
+      providerSnapshotRef,
+      createdAt: Date.now(),
+      createdBy: options?.actor ?? DEFAULT_ACTOR,
+    }
+    this.snapshots.set(snapId, record)
+    return record
+  }
+
+  abstract createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult>
+
+  async startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
+    const current = this.requireRecord(id)
+    await this.run(this.startArgs(current.providerInstanceId), signal)
+    return this.transition(current, 'running')
+  }
+
+  async stopEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
+    const current = this.requireRecord(id)
+    await this.run(this.stopArgs(current.providerInstanceId), signal)
+    return this.transition(current, 'stopped')
+  }
+
+  async executeAction(id: EnvironmentId, action: SandboxActionRequest, signal?: AbortSignal): Promise<SandboxActionResult> {
+    const current = this.requireRecord(id)
+    const argv = commandArgvForAction(action)
+    const out = await this.invoke(this.execArgs(current.providerInstanceId, argv), signal)
+    return {
+      environmentId: id,
+      ok: out.exitCode === 0,
+      exitCode: out.exitCode,
+      stdout: out.stdout,
+      stderr: out.stderr,
+    }
+  }
+
+  getStreamUrl(id: EnvironmentId, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint> {
+    return resolveStreamEndpoint(() => this.requireRecord(id), id, surface, signal)
+  }
+
+  abstract snapshotEnv(id: EnvironmentId, options?: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord>
+
+  abstract rollbackEnv(id: EnvironmentId, snapshotId: EnvironmentSnapshotId, options?: SandboxRestoreOptions): Promise<EnvironmentRecord>
+
+  async destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord> {
+    const current = this.requireRecord(id)
+    await this.run(this.destroyArgs(current.providerInstanceId), options?.signal)
+    return this.transition(current, 'destroyed', { destroyedAt: Date.now(), destroyedBy: options?.actor ?? DEFAULT_ACTOR })
+  }
+
+  async getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats> {
+    const current = this.requireRecord(id)
+    await this.run(this.statsArgs(current.providerInstanceId), signal)
+    return defaultStats(id, current.state === 'running')
+  }
+}
+
 /** Configuration for {@link RemoteSshDockerSandboxAdapter}. */
 export interface RemoteSshDockerAdapterOptions {
   /** Remote SSH Docker endpoint URI (for example `'ssh://ubuntu@gpu-box.internal:22'`). */
@@ -238,19 +406,18 @@ export interface RemoteSshDockerAdapterOptions {
  * Remote Docker sandbox adapter targeting a remote Engine daemon over an `ssh://` profile
  * (`DOCKER_HOST=ssh://[user@]host[:port]`).
  */
-export class RemoteSshDockerSandboxAdapter implements SandboxRuntimeAdapter {
+export class RemoteSshDockerSandboxAdapter extends CommandSandboxAdapter {
   /** Adapter identifier. */
   readonly kind = 'remote-ssh-docker' as const
 
-  private readonly records = new Map<EnvironmentId, EnvironmentRecord>()
-  private readonly snapshots = new Map<EnvironmentSnapshotId, EnvironmentSnapshotRecord>()
+  protected readonly runtimeName = 'Remote SSH Docker'
   private readonly dockerBinary: string
-  private readonly defaultImage: ImageRef
 
   /**
    * @param options - `ssh://` endpoint, optional image/binary overrides, and command runner.
    */
   constructor(private readonly options: RemoteSshDockerAdapterOptions) {
+    super(options.defaultImage)
     if (!options.sshDockerHost.startsWith('ssh://')) {
       throw new EnvironmentError(
         `RemoteSshDockerSandboxAdapter requires an ssh:// DOCKER_HOST endpoint, received "${options.sshDockerHost}".`,
@@ -258,124 +425,62 @@ export class RemoteSshDockerSandboxAdapter implements SandboxRuntimeAdapter {
       )
     }
     this.dockerBinary = options.dockerBinary ?? 'docker'
-    this.defaultImage = options.defaultImage ?? DEFAULT_ADAPTER_IMAGE
   }
 
-  private async runDocker(args: readonly string[], signal?: AbortSignal): Promise<string> {
-    const out = await this.options.runner(this.dockerBinary, args, {
+  protected invoke(args: readonly string[], signal?: AbortSignal): ReturnType<AdapterCommandRunner> {
+    return this.options.runner(this.dockerBinary, args, {
       env: { DOCKER_HOST: this.options.sshDockerHost },
       signal,
     })
-    if (out.exitCode !== 0) {
-      throw new EnvironmentError(
-        `Remote SSH Docker command failed (${this.options.sshDockerHost}): ${out.stderr.trim() || `exit ${out.exitCode}`}`,
-        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-      )
-    }
-    return out.stdout.trim()
   }
 
-  private requireRecord(id: EnvironmentId): EnvironmentRecord {
-    const record = this.records.get(id)
-    if (record === undefined) {
-      throw new EnvironmentError(`Remote SSH Docker environment '${id}' not found.`, 'ENVIRONMENT_NOT_FOUND', { environmentId: id })
-    }
-    return record
+  protected failurePrefix(): string {
+    return `Remote SSH Docker command failed (${this.options.sshDockerHost})`
+  }
+
+  protected execArgs(instance: string, argv: readonly string[]): readonly string[] {
+    return ['exec', instance, ...argv]
+  }
+
+  protected destroyArgs(instance: string): readonly string[] {
+    return ['rm', '-f', instance]
+  }
+
+  protected statsArgs(instance: string): readonly string[] {
+    return ['stats', '--no-stream', '--format', '{{json .}}', instance]
   }
 
   async createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult> {
     const id = EnvironmentId(`sshdocker-${randomUUID().slice(0, 8)}`)
-    const image = (options.request?.image ?? this.defaultImage) as ImageRef
+    const spec = this.createSpec(options)
     const containerName = `orsus-${id}`
-    const cpus = options.request?.resources?.cpus ?? 2
-    const memoryMiB = options.request?.resources?.memoryMiB ?? 2048
-    await this.runDocker([
+    await this.run([
       'create',
       '--name', containerName,
-      '--cpus', String(cpus),
-      '--memory', `${memoryMiB}m`,
+      '--cpus', String(spec.cpus),
+      '--memory', `${spec.memoryMiB}m`,
       '--pids-limit', '768',
       '--security-opt', 'no-new-privileges:true',
-      image,
+      spec.image,
     ], options.signal)
     if (options.autoStart !== false) {
-      await this.runDocker(['start', containerName], options.signal)
+      await this.run(['start', containerName], options.signal)
     }
-    const now = Date.now()
-    const record: EnvironmentRecord = {
+    return this.storeCreated(options, spec, {
       id,
-      owner: options.owner,
       provider: 'docker',
       providerInstanceId: containerName,
       isolation: 'remote',
-      image,
-      volumes: options.request?.volumes ?? [],
-      network: options.request?.network ?? { posture: 'balanced' },
-      resources: { cpus, memoryMiB, gpus: options.request?.resources?.gpus ?? 0 },
       state: options.autoStart === false ? 'stopped' : 'running',
-      revision: 1,
-      createdAt: now,
-      idleSuspendMinutes: options.request?.idleSuspendMinutes ?? 30,
-      destroyAfterDays: options.request?.destroyAfterDays ?? 7,
-      guiIdleStopMinutes: options.request?.guiIdleStopMinutes ?? 15,
-      createdBy: options.actor ?? DEFAULT_ACTOR,
-    }
-    this.records.set(id, record)
-    return { record, runtimeStatus: 'ready' }
-  }
-
-  async startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runDocker(['start', current.providerInstanceId ?? `orsus-${id}`], signal)
-    const next: EnvironmentRecord = { ...current, state: 'running', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async stopEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runDocker(['stop', current.providerInstanceId ?? `orsus-${id}`], signal)
-    const next: EnvironmentRecord = { ...current, state: 'stopped', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async executeAction(id: EnvironmentId, action: SandboxActionRequest, signal?: AbortSignal): Promise<SandboxActionResult> {
-    const current = this.requireRecord(id)
-    const container = current.providerInstanceId ?? `orsus-${id}`
-    const argv = commandArgvForAction(action)
-    const out = await this.options.runner(this.dockerBinary, ['exec', container, ...argv], {
-      env: { DOCKER_HOST: this.options.sshDockerHost },
-      signal,
     })
-    return {
-      environmentId: id,
-      ok: out.exitCode === 0,
-      exitCode: out.exitCode,
-      stdout: out.stdout,
-      stderr: out.stderr,
-    }
-  }
-
-  getStreamUrl(id: EnvironmentId, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint> {
-    return resolveStreamEndpoint(() => this.requireRecord(id), id, surface, signal)
   }
 
   async snapshotEnv(id: EnvironmentId, options?: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord> {
     const current = this.requireRecord(id)
     const snapId = EnvironmentSnapshotId(`snap-${randomUUID().slice(0, 8)}`)
     const tag = `orsus-snap-${id}:${snapId}`
-    await this.runDocker(['commit', current.providerInstanceId ?? `orsus-${id}`, tag], options?.signal)
-    const record: EnvironmentSnapshotRecord = {
-      id: snapId,
-      environmentId: id,
-      label: options?.label ?? snapId,
-      providerSnapshotRef: tag,
-      createdAt: Date.now(),
-      createdBy: options?.actor ?? DEFAULT_ACTOR,
-    }
-    this.snapshots.set(snapId, record)
-    return record
+    await this.run(['commit', current.providerInstanceId, tag], options?.signal)
+    return this.storeSnapshot(id, snapId, tag, options)
   }
 
   async rollbackEnv(id: EnvironmentId, snapshotId: EnvironmentSnapshotId, options?: SandboxRestoreOptions): Promise<EnvironmentRecord> {
@@ -384,32 +489,10 @@ export class RemoteSshDockerSandboxAdapter implements SandboxRuntimeAdapter {
     if (snap === undefined || snap.environmentId !== id) {
       throw new EnvironmentError(`Snapshot '${snapshotId}' not found for '${id}'.`, 'ENVIRONMENT_SNAPSHOT_NOT_FOUND', { environmentId: id })
     }
-    const container = current.providerInstanceId ?? `orsus-${id}`
-    await this.runDocker(['rm', '-f', container], options?.signal)
-    await this.runDocker(['run', '-d', '--name', container, snap.providerSnapshotRef], options?.signal)
-    const next: EnvironmentRecord = { ...current, state: 'running', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runDocker(['rm', '-f', current.providerInstanceId ?? `orsus-${id}`], options?.signal)
-    const next: EnvironmentRecord = {
-      ...current,
-      state: 'destroyed',
-      revision: current.revision + 1,
-      destroyedAt: Date.now(),
-      destroyedBy: options?.actor ?? DEFAULT_ACTOR,
-    }
-    this.records.set(id, next)
-    return next
-  }
-
-  async getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats> {
-    const current = this.requireRecord(id)
-    await this.runDocker(['stats', '--no-stream', '--format', '{{json .}}', current.providerInstanceId ?? `orsus-${id}`], signal)
-    return defaultStats(id, current.state === 'running')
+    const container = current.providerInstanceId
+    await this.run(['rm', '-f', container], options?.signal)
+    await this.run(['run', '-d', '--name', container, snap.providerSnapshotRef], options?.signal)
+    return this.transition(current, 'running')
   }
 }
 
@@ -431,23 +514,21 @@ export interface KubernetesPodAdapterOptions {
  * Pluggable Kubernetes Pod sandbox adapter implementing {@link SandboxRuntimeAdapter}
  * over isolated single-Pod sandboxes with persistent PVC mounts.
  */
-export class KubernetesPodSandboxAdapter implements SandboxRuntimeAdapter {
+export class KubernetesPodSandboxAdapter extends CommandSandboxAdapter {
   /** Adapter identifier. */
   readonly kind = 'kubernetes-pod' as const
 
+  protected readonly runtimeName = 'Kubernetes'
   private readonly namespace: string
   private readonly kubectl: string
-  private readonly defaultImage: ImageRef
-  private readonly records = new Map<EnvironmentId, EnvironmentRecord>()
-  private readonly snapshots = new Map<EnvironmentSnapshotId, EnvironmentSnapshotRecord>()
 
   /**
    * @param options - namespace, kubeContext, image, and command runner.
    */
   constructor(private readonly options: KubernetesPodAdapterOptions) {
+    super(options.defaultImage)
     this.namespace = options.namespace ?? 'orsus-agents'
     this.kubectl = options.kubectlBinary ?? 'kubectl'
-    this.defaultImage = options.defaultImage ?? DEFAULT_ADAPTER_IMAGE
   }
 
   private contextArgs(): string[] {
@@ -457,31 +538,38 @@ export class KubernetesPodSandboxAdapter implements SandboxRuntimeAdapter {
     ]
   }
 
-  private async runKubectl(args: readonly string[], signal?: AbortSignal, stdin?: string): Promise<string> {
-    const out = await this.options.runner(this.kubectl, [...this.contextArgs(), ...args], { signal, stdin })
-    if (out.exitCode !== 0) {
-      throw new EnvironmentError(
-        `Kubernetes Pod adapter command failed: ${out.stderr.trim() || `exit ${out.exitCode}`}`,
-        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-      )
-    }
-    return out.stdout.trim()
+  protected invoke(args: readonly string[], signal?: AbortSignal, stdin?: string): ReturnType<AdapterCommandRunner> {
+    return this.options.runner(this.kubectl, [...this.contextArgs(), ...args], { signal, stdin })
   }
 
-  private requireRecord(id: EnvironmentId): EnvironmentRecord {
-    const record = this.records.get(id)
-    if (record === undefined) {
-      throw new EnvironmentError(`Kubernetes environment '${id}' not found.`, 'ENVIRONMENT_NOT_FOUND', { environmentId: id })
-    }
-    return record
+  protected failurePrefix(): string {
+    return 'Kubernetes Pod adapter command failed'
+  }
+
+  protected override startArgs(instance: string): readonly string[] {
+    return ['wait', '--for=condition=Ready', `pod/${instance}`, '--timeout=60s']
+  }
+
+  protected override stopArgs(instance: string): readonly string[] {
+    return ['delete', 'pod', instance, '--ignore-not-found=true']
+  }
+
+  protected execArgs(instance: string, argv: readonly string[]): readonly string[] {
+    return ['exec', instance, '--', ...argv]
+  }
+
+  protected destroyArgs(instance: string): readonly string[] {
+    return this.stopArgs(instance)
+  }
+
+  protected statsArgs(instance: string): readonly string[] {
+    return ['top', 'pod', instance, '--no-headers']
   }
 
   async createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult> {
     const id = EnvironmentId(`k8s-${randomUUID().slice(0, 8)}`)
     const podName = `orsus-${id}`
-    const image = (options.request?.image ?? this.defaultImage) as ImageRef
-    const cpus = options.request?.resources?.cpus ?? 2
-    const memoryMiB = options.request?.resources?.memoryMiB ?? 2048
+    const spec = this.createSpec(options)
     const manifest = JSON.stringify({
       apiVersion: 'v1',
       kind: 'Pod',
@@ -490,86 +578,27 @@ export class KubernetesPodSandboxAdapter implements SandboxRuntimeAdapter {
         restartPolicy: 'Never',
         containers: [{
           name: 'agent',
-          image,
+          image: spec.image,
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } },
-          resources: { limits: { cpu: String(cpus), memory: `${memoryMiB}Mi` } },
+          resources: { limits: { cpu: String(spec.cpus), memory: `${spec.memoryMiB}Mi` } },
         }],
       },
     })
-    await this.runKubectl(['apply', '-f', '-'], options.signal, manifest)
-    const record: EnvironmentRecord = {
+    await this.run(['apply', '-f', '-'], options.signal, manifest)
+    return this.storeCreated(options, spec, {
       id,
-      owner: options.owner,
       provider: 'kubernetes-pod',
       providerInstanceId: podName,
       isolation: 'container',
-      image,
-      volumes: options.request?.volumes ?? [],
-      network: options.request?.network ?? { posture: 'balanced' },
-      resources: { cpus, memoryMiB, gpus: options.request?.resources?.gpus ?? 0 },
       state: 'running',
-      revision: 1,
-      createdAt: Date.now(),
-      idleSuspendMinutes: options.request?.idleSuspendMinutes ?? 30,
-      destroyAfterDays: options.request?.destroyAfterDays ?? 7,
-      guiIdleStopMinutes: options.request?.guiIdleStopMinutes ?? 15,
-      createdBy: options.actor ?? DEFAULT_ACTOR,
-    }
-    this.records.set(id, record)
-    return { record, runtimeStatus: 'ready' }
-  }
-
-  async startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runKubectl(['wait', '--for=condition=Ready', `pod/${current.providerInstanceId ?? `orsus-${id}`}`, '--timeout=60s'], signal)
-    const next: EnvironmentRecord = { ...current, state: 'running', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async stopEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runKubectl(['delete', 'pod', current.providerInstanceId ?? `orsus-${id}`, '--ignore-not-found=true'], signal)
-    const next: EnvironmentRecord = { ...current, state: 'stopped', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async executeAction(id: EnvironmentId, action: SandboxActionRequest, signal?: AbortSignal): Promise<SandboxActionResult> {
-    const current = this.requireRecord(id)
-    const argv = commandArgvForAction(action)
-    const out = await this.options.runner(
-      this.kubectl,
-      [...this.contextArgs(), 'exec', current.providerInstanceId ?? `orsus-${id}`, '--', ...argv],
-      { signal },
-    )
-    return {
-      environmentId: id,
-      ok: out.exitCode === 0,
-      exitCode: out.exitCode,
-      stdout: out.stdout,
-      stderr: out.stderr,
-    }
-  }
-
-  getStreamUrl(id: EnvironmentId, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint> {
-    return resolveStreamEndpoint(() => this.requireRecord(id), id, surface, signal)
+    })
   }
 
   snapshotEnv(id: EnvironmentId, options?: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord> {
     try {
       this.requireRecord(id)
       const snapId = EnvironmentSnapshotId(`k8ssnap-${randomUUID().slice(0, 8)}`)
-      const record: EnvironmentSnapshotRecord = {
-        id: snapId,
-        environmentId: id,
-        label: options?.label ?? snapId,
-        providerSnapshotRef: `volumesnapshot/${this.namespace}/${snapId}`,
-        createdAt: Date.now(),
-        createdBy: options?.actor ?? DEFAULT_ACTOR,
-      }
-      this.snapshots.set(snapId, record)
-      return Promise.resolve(record)
+      return Promise.resolve(this.storeSnapshot(id, snapId, `volumesnapshot/${this.namespace}/${snapId}`, options))
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error('Failed to snapshot environment', { cause: error }))
     }
@@ -581,29 +610,7 @@ export class KubernetesPodSandboxAdapter implements SandboxRuntimeAdapter {
       throw new EnvironmentError(`Kubernetes snapshot '${snapshotId}' not found.`, 'ENVIRONMENT_SNAPSHOT_NOT_FOUND', { environmentId: id })
     }
     await this.stopEnv(id, options?.signal)
-    const next: EnvironmentRecord = { ...current, state: 'running', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runKubectl(['delete', 'pod', current.providerInstanceId ?? `orsus-${id}`, '--ignore-not-found=true'], options?.signal)
-    const next: EnvironmentRecord = {
-      ...current,
-      state: 'destroyed',
-      revision: current.revision + 1,
-      destroyedAt: Date.now(),
-      destroyedBy: options?.actor ?? DEFAULT_ACTOR,
-    }
-    this.records.set(id, next)
-    return next
-  }
-
-  async getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats> {
-    const current = this.requireRecord(id)
-    await this.runKubectl(['top', 'pod', current.providerInstanceId ?? `orsus-${id}`, '--no-headers'], signal)
-    return defaultStats(id, current.state === 'running')
+    return this.transition(current, 'running')
   }
 }
 
@@ -626,119 +633,61 @@ export interface MicroVmAdapterOptions {
  * Pluggable MicroVM sandbox adapter (`firecracker`, `apple-vf`, `kata`) providing hardware-virtualized
  * `isolation: 'vm'` environments through the {@link SandboxRuntimeAdapter} contract.
  */
-export class MicroVmSandboxAdapter implements SandboxRuntimeAdapter {
+export class MicroVmSandboxAdapter extends CommandSandboxAdapter {
   /** Adapter identifier. */
   readonly kind = 'micro-vm' as const
 
-  private readonly defaultImage: ImageRef
-  private readonly records = new Map<EnvironmentId, EnvironmentRecord>()
-  private readonly snapshots = new Map<EnvironmentSnapshotId, EnvironmentSnapshotRecord>()
+  protected readonly runtimeName = 'MicroVM'
 
   /**
    * @param options - hypervisor kind, control binary, default image, and command runner.
    */
   constructor(private readonly options: MicroVmAdapterOptions) {
-    this.defaultImage = options.defaultImage ?? DEFAULT_ADAPTER_IMAGE
+    super(options.defaultImage)
   }
 
-  private async runVm(args: readonly string[], signal?: AbortSignal): Promise<string> {
-    const out = await this.options.runner(this.options.binary, args, { signal })
-    if (out.exitCode !== 0) {
-      throw new EnvironmentError(
-        `MicroVM (${this.options.hypervisor}) command failed: ${out.stderr.trim() || `exit ${out.exitCode}`}`,
-        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-      )
-    }
-    return out.stdout.trim()
+  protected invoke(args: readonly string[], signal?: AbortSignal): ReturnType<AdapterCommandRunner> {
+    return this.options.runner(this.options.binary, args, { signal })
   }
 
-  private requireRecord(id: EnvironmentId): EnvironmentRecord {
-    const record = this.records.get(id)
-    if (record === undefined) {
-      throw new EnvironmentError(`MicroVM environment '${id}' not found.`, 'ENVIRONMENT_NOT_FOUND', { environmentId: id })
-    }
-    return record
+  protected failurePrefix(): string {
+    return `MicroVM (${this.options.hypervisor}) command failed`
+  }
+
+  protected execArgs(instance: string, argv: readonly string[]): readonly string[] {
+    return ['exec', instance, '--', ...argv]
+  }
+
+  protected destroyArgs(instance: string): readonly string[] {
+    return ['delete', instance]
+  }
+
+  protected statsArgs(instance: string): readonly string[] {
+    return ['stats', instance]
   }
 
   async createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult> {
     const id = EnvironmentId(`vm-${randomUUID().slice(0, 8)}`)
     const vmName = `orsus-${id}`
-    const image = (options.request?.image ?? this.defaultImage) as ImageRef
-    const cpus = options.request?.resources?.cpus ?? 2
-    const memoryMiB = options.request?.resources?.memoryMiB ?? 2048
-    await this.runVm(['create', '--name', vmName, '--cpus', String(cpus), '--memory', String(memoryMiB), '--image', image], options.signal)
+    const spec = this.createSpec(options)
+    await this.run(['create', '--name', vmName, '--cpus', String(spec.cpus), '--memory', String(spec.memoryMiB), '--image', spec.image], options.signal)
     if (options.autoStart !== false) {
-      await this.runVm(['start', vmName], options.signal)
+      await this.run(['start', vmName], options.signal)
     }
-    const record: EnvironmentRecord = {
+    return this.storeCreated(options, spec, {
       id,
-      owner: options.owner,
       provider: this.options.hypervisor,
       providerInstanceId: vmName,
       isolation: 'vm',
-      image,
-      volumes: options.request?.volumes ?? [],
-      network: options.request?.network ?? { posture: 'balanced' },
-      resources: { cpus, memoryMiB, gpus: options.request?.resources?.gpus ?? 0 },
       state: options.autoStart === false ? 'stopped' : 'running',
-      revision: 1,
-      createdAt: Date.now(),
-      idleSuspendMinutes: options.request?.idleSuspendMinutes ?? 30,
-      destroyAfterDays: options.request?.destroyAfterDays ?? 7,
-      guiIdleStopMinutes: options.request?.guiIdleStopMinutes ?? 15,
-      createdBy: options.actor ?? DEFAULT_ACTOR,
-    }
-    this.records.set(id, record)
-    return { record, runtimeStatus: 'ready' }
-  }
-
-  async startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runVm(['start', current.providerInstanceId ?? `orsus-${id}`], signal)
-    const next: EnvironmentRecord = { ...current, state: 'running', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async stopEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runVm(['stop', current.providerInstanceId ?? `orsus-${id}`], signal)
-    const next: EnvironmentRecord = { ...current, state: 'stopped', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async executeAction(id: EnvironmentId, action: SandboxActionRequest, signal?: AbortSignal): Promise<SandboxActionResult> {
-    const current = this.requireRecord(id)
-    const argv = commandArgvForAction(action)
-    const out = await this.options.runner(this.options.binary, ['exec', current.providerInstanceId ?? `orsus-${id}`, '--', ...argv], { signal })
-    return {
-      environmentId: id,
-      ok: out.exitCode === 0,
-      exitCode: out.exitCode,
-      stdout: out.stdout,
-      stderr: out.stderr,
-    }
-  }
-
-  getStreamUrl(id: EnvironmentId, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint> {
-    return resolveStreamEndpoint(() => this.requireRecord(id), id, surface, signal)
+    })
   }
 
   async snapshotEnv(id: EnvironmentId, options?: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord> {
     const current = this.requireRecord(id)
     const snapId = EnvironmentSnapshotId(`vmsnap-${randomUUID().slice(0, 8)}`)
-    await this.runVm(['snapshot', current.providerInstanceId ?? `orsus-${id}`, snapId], options?.signal)
-    const record: EnvironmentSnapshotRecord = {
-      id: snapId,
-      environmentId: id,
-      label: options?.label ?? snapId,
-      providerSnapshotRef: `${this.options.hypervisor}:${snapId}`,
-      createdAt: Date.now(),
-      createdBy: options?.actor ?? DEFAULT_ACTOR,
-    }
-    this.snapshots.set(snapId, record)
-    return record
+    await this.run(['snapshot', current.providerInstanceId, snapId], options?.signal)
+    return this.storeSnapshot(id, snapId, `${this.options.hypervisor}:${snapId}`, options)
   }
 
   async rollbackEnv(id: EnvironmentId, snapshotId: EnvironmentSnapshotId, options?: SandboxRestoreOptions): Promise<EnvironmentRecord> {
@@ -746,30 +695,8 @@ export class MicroVmSandboxAdapter implements SandboxRuntimeAdapter {
     if (!this.snapshots.has(snapshotId)) {
       throw new EnvironmentError(`MicroVM snapshot '${snapshotId}' not found.`, 'ENVIRONMENT_SNAPSHOT_NOT_FOUND', { environmentId: id })
     }
-    await this.runVm(['restore', current.providerInstanceId ?? `orsus-${id}`, snapshotId], options?.signal)
-    const next: EnvironmentRecord = { ...current, state: 'running', revision: current.revision + 1 }
-    this.records.set(id, next)
-    return next
-  }
-
-  async destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord> {
-    const current = this.requireRecord(id)
-    await this.runVm(['delete', current.providerInstanceId ?? `orsus-${id}`], options?.signal)
-    const next: EnvironmentRecord = {
-      ...current,
-      state: 'destroyed',
-      revision: current.revision + 1,
-      destroyedAt: Date.now(),
-      destroyedBy: options?.actor ?? DEFAULT_ACTOR,
-    }
-    this.records.set(id, next)
-    return next
-  }
-
-  async getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats> {
-    const current = this.requireRecord(id)
-    await this.runVm(['stats', current.providerInstanceId ?? `orsus-${id}`], signal)
-    return defaultStats(id, current.state === 'running')
+    await this.run(['restore', current.providerInstanceId, snapshotId], options?.signal)
+    return this.transition(current, 'running')
   }
 }
 

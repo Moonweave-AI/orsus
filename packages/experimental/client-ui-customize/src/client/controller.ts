@@ -8,6 +8,7 @@ import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import type { UniversalInstallInput } from '@moonweaveai/orsus-experimental-workspace-people/extension-types'
 import type { CustomizeKey } from './locales.ts'
 import type {
   AutomationEntity, ExtensionDomainCategory, PluginEntity, ProjectEntity, ScheduleEntity, SkillEntity,
@@ -51,6 +52,8 @@ export interface AutomationHistoryEntry {
   readonly by: string
   readonly manual?: boolean | undefined
   readonly durationMs?: number | undefined
+  /** Why the run was skipped, refused, or cancelled. */
+  readonly reason?: string | undefined
   readonly receipts?: readonly ActionReceiptView[] | undefined
 }
 
@@ -69,6 +72,22 @@ export interface AutomationItem {
   readonly triggerSpec?: Readonly<Record<string, JsonValue>> | undefined
   readonly actions?: readonly Readonly<Record<string, JsonValue>>[] | undefined
   readonly history: readonly AutomationHistoryEntry[]
+  /** Stored condition tree. */
+  readonly conditions?: Readonly<Record<string, JsonValue>> | undefined
+  /** Member whose access the runs use; only this member may change the rule. */
+  readonly authorizer?: string | undefined
+  /** Latest run and runs of the last 30 days, kept by the Host after old history is gone. */
+  readonly lastRun?: { readonly at: number; readonly outcome: string } | undefined
+  readonly runs30d?: number | undefined
+  /** Runs started per local calendar day, keyed by days from 1970-01-01 to that date, in the last 30 days. */
+  readonly runDays?: Readonly<Record<string, number>> | undefined
+  /** Name of the team the rule works for. */
+  readonly team?: string | undefined
+  readonly createdAt?: number | undefined
+  /** Where the rule was made, when it was made in a conversation or by an agent. */
+  readonly origin?: { readonly sessionId?: string | undefined; readonly residentId?: string | undefined } | undefined
+  /** Why a rule that uses a connected app cannot run now. */
+  readonly unavailable?: string | undefined
 }
 
 /** Fields written by the automation editor. */
@@ -85,10 +104,14 @@ export interface AutomationDraft {
   readonly actions?: readonly Readonly<Record<string, JsonValue>>[] | undefined
   readonly conditions?: Readonly<Record<string, JsonValue>> | undefined
   readonly approveExternal?: boolean | undefined
+  /** False saves a new rule switched off. */
+  readonly on?: boolean | undefined
 }
 
 /** What the Customize page reads. */
 export interface CustomizeModel {
+  /** The signed-in member may only read this Space. */
+  readonly viewer?: boolean | undefined
   readonly status: 'loading' | 'error' | 'ready'
   /** Bundles, installed or not. */
   readonly plugins: readonly PluginEntity[]
@@ -102,6 +125,12 @@ export interface CustomizeModel {
   readonly agents: readonly AgentRef[]
   /** False while the change stream is down; the page shows its offline notice. */
   readonly online: boolean
+  /** True until the first answer for schedules and automation rules arrived. */
+  readonly rulesPending?: boolean | undefined
+  /** The signed-in member. */
+  readonly selfId?: string | undefined
+  /** Everybody an automation can name as owner. */
+  readonly people?: readonly { readonly id: string; readonly name: string }[] | undefined
 }
 
 /** Result of an action as the components need it. */
@@ -114,6 +143,8 @@ export type Outcome =
     readonly draftId?: string | undefined
     /** True when the UI may safely offer a retry or re-inspect affordance. */
     readonly retryable?: boolean | undefined
+    /** Packages whose install scripts wait for permission. */
+    readonly pendingBuilds?: readonly string[] | undefined
     /** Optional rollback handle when a staged install failed after partial work. */
     readonly rollback?: (() => Promise<Outcome>) | undefined
   }
@@ -122,8 +153,8 @@ const REASONS = new Set<string>([
   'plugin.not-found', 'plugin.is-connector', 'plugin.change-failed', 'plugin.manager-absent',
   'plugin.installed', 'plugin.protected', 'plugin.not-installed', 'plugin.builds-pending',
   'skill.not-found', 'agent.model-required', 'agent.name-taken',
-  'connector.runtime-absent', 'automation.invalid', 'people.manager-only',
-  'extension.invalid-source', 'extension.fetch-failed', 'extension.empty-import',
+  'connector.runtime-absent', 'automation.invalid', 'automation.schedule-unparsed', 'people.manager-only', 'act.viewer',
+  'extension.invalid-source', 'extension.fetch-failed', 'extension.empty-import', 'extension.hidden-value',
   'CAPABILITY_APPROVAL_REQUIRED', 'CAPABILITY_DIGEST_MISMATCH', 'CAPABILITY_SCOPE_DENIED',
 ])
 
@@ -147,6 +178,13 @@ function readDraftId(result: StoreResult): string | undefined {
   return undefined
 }
 
+/** Package names of a refused install, which the Host joins with commas. */
+function readPendingBuilds(result: StoreResult): readonly string[] {
+  if (result.ok || !('reason' in result) || result.reason.key !== 'plugin.builds-pending') return []
+  const builds = result.reason.params?.['builds']
+  return typeof builds === 'string' ? builds.split(',').filter(name => name !== '') : []
+}
+
 /**
  * Pick the dictionary key for a refusal.
  * @param reason - Host refusal text.
@@ -163,11 +201,13 @@ export function outcomeOf(result: StoreResult): Outcome {
   const mapped = kit.mapStoreOutcome(result, reasonKey)
   if (mapped.ok) return mapped
   const draftId = readDraftId(result)
+  const pendingBuilds = readPendingBuilds(result)
   const retryable = RETRYABLE_REASONS.has(mapped.key)
   return {
     ok: false,
     key: mapped.key,
     ...(draftId === undefined ? {} : { draftId }),
+    ...(pendingBuilds.length === 0 ? {} : { pendingBuilds }),
     ...(retryable ? { retryable: true } : {}),
   }
 }
@@ -183,17 +223,8 @@ export interface SkillDraft {
 }
 
 /** Input passed to `installExtensionFromSource` for universal one-click internet installation. */
-export interface UniversalExtensionInstallInput {
-  readonly source: string
-  readonly name?: string | undefined
-  readonly category?: ExtensionDomainCategory | undefined
-  readonly env?: Readonly<Record<string, string>> | undefined
-  readonly cwd?: string | undefined
-  readonly headers?: Readonly<Record<string, string>> | undefined
-  readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
-  readonly transport?: 'stdio' | 'streamable-http' | undefined
-  readonly agents?: readonly string[] | undefined
-  readonly grantAgents?: boolean | undefined
+export type UniversalExtensionInstallInput = Omit<UniversalInstallInput, 'approvedBuilds'> & {
+  readonly approvedBuilds?: readonly string[] | undefined
 }
 
 type Views = readonly [
@@ -209,12 +240,24 @@ type RichScheduleEntity = ScheduleEntity & {
   readonly triggerSpec?: Readonly<Record<string, JsonValue>>
   readonly actions?: readonly Readonly<Record<string, JsonValue>>[]
   readonly history?: readonly AutomationHistoryEntry[]
-}
+} & RuleFacts
 
 type RichAutomationEntity = AutomationEntity & {
   readonly triggerSpec?: Readonly<Record<string, JsonValue>>
   readonly actions?: readonly Readonly<Record<string, JsonValue>>[]
   readonly history?: readonly AutomationHistoryEntry[]
+} & RuleFacts
+
+type RuleFacts = Pick<
+  AutomationItem, 'conditions' | 'authorizer' | 'lastRun' | 'runs30d' | 'runDays' | 'team' | 'origin' | 'unavailable'
+>
+
+function createdAtOf(item: object): number {
+  return 'createdAt' in item && typeof item.createdAt === 'number' ? item.createdAt : 0
+}
+
+function byCreation(a: object, b: object): number {
+  return createdAtOf(a) - createdAtOf(b)
 }
 
 function mapAutomationBase(
@@ -230,6 +273,15 @@ function mapAutomationBase(
     ...(item.triggerSpec === undefined ? {} : { triggerSpec: item.triggerSpec }),
     ...(item.actions === undefined ? {} : { actions: item.actions }),
     history: item.history ?? [],
+    ...(item.conditions === undefined ? {} : { conditions: item.conditions }),
+    ...(item.authorizer === undefined ? {} : { authorizer: item.authorizer }),
+    ...(item.lastRun === undefined ? {} : { lastRun: item.lastRun }),
+    ...(item.runs30d === undefined ? {} : { runs30d: item.runs30d }),
+    ...(item.runDays === undefined ? {} : { runDays: item.runDays }),
+    ...(item.team === undefined ? {} : { team: item.team }),
+    ...(item.origin === undefined ? {} : { origin: item.origin }),
+    ...(item.unavailable === undefined ? {} : { unavailable: item.unavailable }),
+    createdAt: createdAtOf(item),
   }
 }
 
@@ -250,6 +302,7 @@ function buildPluginActionPayload(
   return {
     id,
     ...(includeSpec && options.spec !== undefined ? { spec: options.spec } : {}),
+    ...(options.approvedBuilds === undefined ? {} : { approvedBuilds: [...options.approvedBuilds] }),
     ...(options.auth === undefined ? {} : { auth: options.auth }),
     ...(options.transport === undefined ? {} : { transport: options.transport }),
     ...(options.target === undefined ? {} : { target: options.target }),
@@ -265,6 +318,8 @@ function buildPluginActionPayload(
 export interface InstallPluginOptions {
   /** External package spec when installing from source or a marketplace entry. */
   readonly spec?: string
+  /** Packages whose install scripts the member allows to run on this computer. */
+  readonly approvedBuilds?: readonly string[]
   /** Authentication mode when adding an MCP connector. */
   readonly auth?: 'oauth' | 'apikey' | 'local'
   /** Explicit MCP transport mode. */
@@ -281,6 +336,22 @@ export interface InstallPluginOptions {
   readonly cwd?: string
   /** Explicit semantic domain category override. */
   readonly category?: ExtensionDomainCategory
+}
+
+/** Editor fields that a schedule and an event automation share, as the workspace actions take them. */
+function commonFields(draft: AutomationDraft) {
+  return {
+    title: draft.title,
+    ...(draft.owner === undefined || draft.owner === '' ? {} : { owner: draft.owner }),
+    overlap: draft.overlap,
+    notify: draft.notify,
+    ...(draft.project === undefined || draft.project === '' ? {} : { project: draft.project }),
+    ...(draft.instruction === undefined || draft.instruction === '' ? {} : { instruction: draft.instruction }),
+    ...(draft.triggerSpec === undefined ? {} : { triggerSpec: { ...draft.triggerSpec } }),
+    ...(draft.actions === undefined ? {} : { actions: draft.actions.map(action => ({ ...action })) }),
+    ...(draft.conditions === undefined ? {} : { conditions: { ...draft.conditions } }),
+    ...(draft.approveExternal === undefined ? {} : { approveExternal: draft.approveExternal }),
+  }
 }
 
 /** Commands and state of the Customize page over one workspace store. */
@@ -305,7 +376,9 @@ export class CustomizeController {
       this.store.view('automation'),
       this.store.view('project'),
     ]
-    const online = this.store.getSnapshot().link === 'live'
+    // The first connection is not an outage: only a lost or closed stream is offline.
+    const link = this.store.getSnapshot().link
+    const online = link !== 'reconnecting' && link !== 'closed'
     const last = this.last
     if (last !== undefined && last.online === online && last.views.every((view, index) => view === views[index])) return last.value
     const [plugins, skills, people, schedules, automations, projects] = views
@@ -319,7 +392,8 @@ export class CustomizeController {
       connectors: plugins.items.filter(item => item.kind === 'connector'),
       skills: skills.items.filter(item => item.trashed !== true),
       trashed: skills.items.filter(item => item.trashed === true),
-      automations: [...schedules.items.map(mapSchedule), ...automations.items.map(mapAutomation)],
+      // The store lists rules by id; the page shows each kind in the order the rules were made.
+      automations: [...schedules.items.toSorted(byCreation).map(mapSchedule), ...automations.items.toSorted(byCreation).map(mapAutomation)],
       projects: projects.items.filter(item => item.status === 'active').map(item => ({ id: item.id, name: item.name })),
       agents: people.items
         .filter(item => item.kind === 'agent' && item.status === 'active')
@@ -330,6 +404,10 @@ export class CustomizeController {
           ...(item.perms === undefined ? {} : { perms: item.perms }),
         })),
       online,
+      rulesPending: [schedules, automations].some(view => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)),
+      selfId: people.items.find(item => item.self === true)?.id,
+      people: people.items.map(item => ({ id: item.id, name: item.name })),
+      viewer: people.items.some(item => item.self === true && 'spaceRole' in item && item.spaceRole === 'guest'),
     }
     this.last = { views, online, value }
     return value
@@ -430,6 +508,7 @@ export class CustomizeController {
       ...(input.transport === undefined ? {} : { transport: input.transport }),
       ...(input.agents === undefined ? {} : { agents: [...input.agents] }),
       ...(input.grantAgents === undefined ? {} : { grantAgents: input.grantAgents }),
+      ...(input.approvedBuilds === undefined ? {} : { approvedBuilds: [...input.approvedBuilds] }),
     }))
   }
 
@@ -498,11 +577,27 @@ export class CustomizeController {
    * @param kind - schedule or automation.
    * @param id - entity id.
    * @param on - desired active state.
+   * @param approveExternal - whether the member confirmed standing approval for outside actions.
    * @returns the outcome.
    */
-  async setAutomationActive(kind: 'schedule' | 'automation', id: string, on: boolean): Promise<Outcome> {
-    if (kind === 'schedule') return outcomeOf(await this.store.act('setSchedulePaused', { id, paused: !on }))
-    return outcomeOf(await this.store.act('setAutomationOn', { id, on }))
+  async setAutomationActive(
+    kind: 'schedule' | 'automation',
+    id: string,
+    on: boolean,
+    approveExternal?: boolean,
+  ): Promise<Outcome> {
+    if (kind === 'schedule') {
+      if (on && approveExternal === true) {
+        const approved = await this.store.act('updateSchedule', { id, patch: { approveExternal: true } })
+        if (!approved.ok) return outcomeOf(approved)
+      }
+      return outcomeOf(await this.store.act('setSchedulePaused', { id, paused: !on }))
+    }
+    return outcomeOf(await this.store.act('setAutomationOn', {
+      id,
+      on,
+      ...(on && approveExternal === true ? { approveExternal: true } : {}),
+    }))
   }
 
   /**
@@ -522,29 +617,57 @@ export class CustomizeController {
    * @returns the outcome.
    */
   async saveAutomation(draft: AutomationDraft, current?: AutomationItem): Promise<Outcome> {
-    const common = {
-      title: draft.title,
-      ...(draft.owner === undefined || draft.owner === '' ? {} : { owner: draft.owner }),
-      overlap: draft.overlap,
-      notify: draft.notify,
-      ...(draft.project === undefined || draft.project === '' ? {} : { project: draft.project }),
-      ...(draft.instruction === undefined || draft.instruction === '' ? {} : { instruction: draft.instruction }),
-      ...(draft.triggerSpec === undefined ? {} : { triggerSpec: { ...draft.triggerSpec } }),
-      ...(draft.actions === undefined ? {} : { actions: draft.actions.map(action => ({ ...action })) }),
-      ...(draft.conditions === undefined ? {} : { conditions: { ...draft.conditions } }),
-      ...(draft.approveExternal === undefined ? {} : { approveExternal: draft.approveExternal }),
-    }
+    const common = commonFields(draft)
+    // A schedule's time of day is read in the zone of the member who saves it.
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (current === undefined) {
-      if (draft.kind === 'schedule') return outcomeOf(await this.store.act('createSchedule', { ...common, every: draft.cadence }))
-      return outcomeOf(await this.store.act('createAutomation', { ...common, trigger: draft.cadence }))
+      if (draft.kind === 'schedule') return outcomeOf(await this.store.act('createSchedule', { ...common, every: draft.cadence, timeZone, ...(draft.on === false ? { paused: true } : {}) }))
+      return outcomeOf(await this.store.act('createAutomation', { ...common, trigger: draft.cadence, ...(draft.on === false ? { on: false } : {}) }))
     }
     const patch = {
       ...common,
       project: draft.project === undefined || draft.project === '' ? null : draft.project,
-      instruction: draft.instruction === undefined || draft.instruction === '' ? null : draft.instruction,
-      ...(current.kind === 'schedule' ? { every: draft.cadence } : { trigger: draft.cadence }),
+      // An instruction is sent with the actions it belongs to; on its own the Host would rebuild them.
+      ...(draft.actions === undefined ? {} : { instruction: draft.instruction === undefined || draft.instruction === '' ? null : draft.instruction }),
+      ...(current.kind === 'schedule' ? { every: draft.cadence, timeZone } : { trigger: draft.cadence }),
     }
     return outcomeOf(await this.store.act(current.kind === 'schedule' ? 'updateSchedule' : 'updateAutomation', { id: current.id, patch }))
+  }
+
+  /**
+   * Check a rule that is not stored; nothing is saved, delivered, or sent.
+   * @param draft - editor fields.
+   * @param data - sample values of the event the rule waits for.
+   * @returns whether it would run, which steps, and whether one of them asks first.
+   */
+  async dryRunDraft(draft: AutomationDraft, data: Record<string, string>): Promise<Outcome> {
+    return outcomeOf(await this.store.act('dryRunAutomation', {
+      ...commonFields(draft),
+      kind: draft.kind,
+      ...(draft.kind === 'schedule'
+        ? { every: draft.cadence, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+        : { trigger: draft.cadence, data }),
+    }))
+  }
+
+  /**
+   * Create the secret of this Space's webhooks, or replace it.
+   * @param renew - replace an existing secret.
+   * @returns the outcome; its value carries the secret only when this call created it.
+   */
+  async createWebhookSecret(renew: boolean): Promise<Outcome> {
+    return outcomeOf(await this.store.act('createWebhookSecret', { renew }))
+  }
+
+  /**
+   * Rename a schedule or automation; nothing else changes.
+   * @param kind - schedule or automation.
+   * @param id - rule id.
+   * @param title - new name.
+   * @returns the outcome.
+   */
+  async renameAutomation(kind: 'schedule' | 'automation', id: string, title: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act(kind === 'schedule' ? 'updateSchedule' : 'updateAutomation', { id, patch: { title } }))
   }
 
   /**
@@ -563,7 +686,17 @@ export class CustomizeController {
   }
 
   /**
-   * Delete a schedule or automation.
+   * Copy a schedule or automation; the copy starts paused.
+   * @param kind - schedule or automation.
+   * @param id - entity id.
+   * @returns the outcome.
+   */
+  async duplicateAutomationItem(kind: 'schedule' | 'automation', id: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act(kind === 'schedule' ? 'duplicateSchedule' : 'duplicateAutomation', { id }))
+  }
+
+  /**
+   * Delete a schedule or automation with its run history.
    * @param kind - schedule or automation.
    * @param id - entity id.
    * @returns the outcome.

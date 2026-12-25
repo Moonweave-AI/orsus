@@ -27,6 +27,7 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@moonweaveai/orsus-native-command": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "ws": "^8.21.3"

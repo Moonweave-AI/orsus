@@ -5,11 +5,11 @@
 
 import {
   EntityId, WorkspaceActionInvalid, WorkspaceKindUnknown,
-  type Binding, type EntityFilter, type EntityPage, type EntitySummary, type KindAdapter, type KindDescriptor,
+  type Binding, type EntitySummary, type KindAdapter, type KindDescriptor,
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTable } from '@moonweaveai/orsus-storage-domain'
-import { ACCESS, Changes, applyPatch, entityOf, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
+import { ACCESS, Changes, applyPatch, entityOf, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain, adapterOf, rewriteBySpace } from './kernel.ts'
 import { freshId, slug } from './ids.ts'
 import {
   AutomationCompensationError, compensateAutomationEnabled,
@@ -252,21 +252,7 @@ export async function reconcileProjectGoalLinks(
       }
     }
   }
-  let updated = 0
-  for (const [spaceId, entries] of bySpace) {
-    const changes = new Changes(domain)
-    for (const entry of entries) {
-      changes.put(PROJECT_KIND, ACCESS.project, entry.before, entry.after)
-    }
-    try {
-      const outcome = await changes.apply(null)
-      workspace.announce(spaceId, outcome.patches)
-      updated += entries.length
-    } catch (error: unknown) {
-      if (!(error instanceof WorkspaceActionInvalid)) throw error
-    }
-  }
-  return updated
+  return rewriteBySpace(workspace, domain, PROJECT_KIND, ACCESS.project, bySpace)
 }
 
 function projectEntityOf(domain: WorkDomain, row: ProjectRecord): WorkspaceEntity {
@@ -279,29 +265,7 @@ function projectEntityOf(domain: WorkDomain, row: ProjectRecord): WorkspaceEntit
 }
 
 function projectKindAdapter(domain: WorkDomain, descriptor: KindDescriptor): KindAdapter {
-  const rows = (actor: WorkspaceActor): ProjectRecord[] =>
-    ACCESS.project.values(domain, actor.spaceId).filter(row => row.spaceId === actor.spaceId)
-  return {
-    descriptor,
-    list(filter: EntityFilter, actor: WorkspaceActor): EntityPage {
-      const where = Object.entries(filter.where ?? {})
-      const matching = rows(actor)
-        .filter(row => where.every(([field, value]) => JSON.stringify((row as Record<string, unknown>)[field]) === JSON.stringify(value)))
-        .toSorted((a, b) => a.id.localeCompare(b.id))
-      const after = filter.cursor
-      const rest = after === undefined ? matching : matching.filter(row => row.id > after)
-      const page = rest.slice(0, filter.limit ?? rest.length)
-      const last = page.at(-1)
-      return {
-        items: page.map(row => projectEntityOf(domain, row)),
-        nextCursor: last !== undefined && page.length < rest.length ? last.id : null,
-      }
-    },
-    get(id, actor) {
-      const row = ACCESS.project.get(domain, actor.spaceId, id)
-      return row !== undefined && row.spaceId === actor.spaceId ? projectEntityOf(domain, row) : undefined
-    },
-  }
+  return adapterOf(domain, ACCESS.project, undefined, descriptor, row => projectEntityOf(domain, row))
 }
 
 /**
@@ -403,6 +367,7 @@ function isRuleInActorSpace(
  * @param workspace - the domain to register with.
  * @param domain - the open work domain.
  * @param today - the current UTC day number.
+ * @param now - the current instant in epoch milliseconds, stamped on created projects.
  * @param getObjectives - optional resolver returning the mounted `ctx.objectives` service for bi-directional goal sync.
  * @param getAutomations - optional resolver returning the mounted `ctx.automations` service for linked rule bindings and pause/restore.
  * @param resolveSpaceOfPage - optional resolver returning the owning Space id for a page id so page-scoped rules stay Space-isolated.
@@ -412,6 +377,7 @@ export function registerProjects(
   workspace: WorkspaceDomainService,
   domain: WorkDomain,
   today: () => number,
+  now: () => number,
   getObjectives?: () => ObjectivesSyncPort | undefined,
   getAutomations?: () => AutomationsServicePort | undefined,
   resolveSpaceOfPage?: (pageId: string) => string | undefined,
@@ -510,10 +476,11 @@ export function registerProjects(
         const validatedGoal = typeof effectiveGoalId === 'string'
           ? validateGoalReference(workspace, effectiveGoalId, actor, objectives)
           : undefined
+        const latest = Math.max(0, ...spaceRows(domain, ACCESS.project, actor).map(row => row.createdAt ?? 0))
         const project: ProjectRecord = {
           id: projectId, spaceId: actor.spaceId, name: input.name, lead: input.lead === undefined ? actor.id : input.lead,
           members: input.members ?? [actor.id], health: input.health ?? 'on', due: input.due ?? today() + DEFAULT_DUE_DAYS, hue: input.hue ?? DEFAULT_HUE,
-          status: 'active', by: actor.id, rev: input.rev ?? 1,
+          status: 'active', by: actor.id, createdAt: Math.max(now(), latest + 1), rev: input.rev ?? 1,
           ...effectiveGoalId === undefined ? {} : { goalId: effectiveGoalId },
           ...effectiveGoalLabel === undefined ? {} : { goal: effectiveGoalLabel },
           ...input.kr === undefined ? {} : { kr: input.kr },

@@ -6,23 +6,23 @@
   en: 7020f47046dc8148
   zh: 191dea4c788f374b
 /moonweaveai-orsus-tool-call-timeout-policy:
-  en: 9120847efa3a990c
-  zh: 8c4b3ea6564415d4
+  en: be1295111b1fde57
+  zh: aeee381f54ff2253
 /moonweaveai-orsus-tool-call-timeout-policy/summary:
-  en: 745e3c8642ed9ea9
-  zh: c8cfd6a3b0c3c9bf
+  en: fa218950aebaa46e
+  zh: cf38bb2c94b9ff4c
 /moonweaveai-orsus-tool-call-timeout-policy/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-tool-call-timeout-policy/use-this-package:
-  en: 1235dce86c24bdd6
-  zh: d96b544b0b745766
+  en: 6f0498d78c093a45
+  zh: edcfa98b58e394dc
 /moonweaveai-orsus-tool-call-timeout-policy/use-this-package/when-to-choose-it:
   en: 2c6495054dfaf09c
   zh: 7f2d65c3202d75f3
 /moonweaveai-orsus-tool-call-timeout-policy/use-this-package/setting-it-up:
-  en: a7ef5ec1dccf953a
-  zh: dd3f784b30daaad2
+  en: b2b16f8911a46d18
+  zh: b4e101147490b38c
 /moonweaveai-orsus-tool-call-timeout-policy/use-this-package/what-you-get:
   en: 339ff1d6001f3def
   zh: c3e378abc7c58fa4
@@ -30,8 +30,8 @@
   en: 9bdd0f9388915825
   zh: c101ec504869d187
 /moonweaveai-orsus-tool-call-timeout-policy/understand-the-implementation/design-philosophy:
-  en: 39f08d20a467b458
-  zh: 61f9e8ba3a5479d2
+  en: 77a049f9467edbe0
+  zh: 8e1009f8504dc01b
 /moonweaveai-orsus-tool-call-timeout-policy/understand-the-implementation/how-a-deadline-is-armed-and-mapped:
   en: 4c2f31d760d5ad4b
   zh: 42e5c42675c32dcc
@@ -42,8 +42,8 @@
   en: 1fa5646d5e9d18eb
   zh: d09dfc46cbc654f4
 /moonweaveai-orsus-tool-call-timeout-policy/further-exploration:
-  en: 747dca973f915601
-  zh: 614d30d4e11bfe10
+  en: 12179db148ad6096
+  zh: 6c8691f85b4207bf
 /moonweaveai-orsus-tool-call-timeout-policy/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

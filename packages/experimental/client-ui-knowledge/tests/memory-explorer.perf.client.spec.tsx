@@ -92,23 +92,14 @@ describe('MemoryExplorer large-corpus performance budget (<= 250 ms)', () => {
 
     const startProject = nodePerformance.now()
     const model = projectMemoryModel(snapshot)
-    const initialView = deriveWorkspaceView(model, defaultFilters, 'global', null, 1, new Set(), [], [])
+    const initialView = deriveWorkspaceView(model, defaultFilters)
     const projectAndOpenMs = nodePerformance.now() - startProject
 
     expect(initialView.listFacts).toHaveLength(2_500)
     expect(projectAndOpenMs).toBeLessThanOrEqual(250)
 
     const startFilter = nodePerformance.now()
-    const filtered = deriveWorkspaceView(
-      model,
-      { ...defaultFilters, search: 'Topic 16', kinds: ['preference'] },
-      'global',
-      null,
-      1,
-      new Set(),
-      [],
-      [],
-    )
+    const filtered = deriveWorkspaceView(model, { ...defaultFilters, search: 'Topic 16', kinds: ['preference'] })
     const filterMs = nodePerformance.now() - startFilter
 
     expect(filtered.listFacts.length).toBeGreaterThan(0)

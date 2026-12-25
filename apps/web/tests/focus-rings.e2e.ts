@@ -22,12 +22,16 @@ async function paint(target: Locator) {
       active: document.activeElement === element,
       focusVisible: element.matches(':focus-visible'),
       modality: document.documentElement.getAttribute('data-input-modality'),
-      focusColor: resolveColor(style.getPropertyValue('--dsw-alias-state-business-primary').trim()),
-      hover: resolveColor(style.getPropertyValue('--dsw-alias-interactive-bg-hover').trim()),
+      // Rings read the ring stroke; a focused text field draws a neutral line.
+      focusColor: resolveColor(style.getPropertyValue('--dsw-ring-stroke').trim()),
+      accentText: resolveColor(style.getPropertyValue('--dsw-alias-state-business-primary').trim()),
+      fieldLine: resolveColor(style.getPropertyValue('--dsw-border-strong').trim()),
+      hover: resolveColor(style.getPropertyValue('--dsw-state-hover').trim()),
       outline: style.outlineColor,
       outlineStyle: style.outlineStyle,
       outlineWidth: style.outlineWidth,
       shadow: style.boxShadow,
+      border: style.borderTopColor,
       background: style.backgroundColor,
     }
   })
@@ -104,7 +108,7 @@ it.each(['light', 'dark'] as const)('assembled app (%s): pointer keys stay silen
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBe(theme === 'dark' ? '' : null)
   const trigger = page.getByRole('button', { name: /^Access mode, current:/ })
-  expect((await paint(trigger)).focusColor).toBe(theme === 'dark' ? 'rgb(163, 131, 255)' : 'rgb(111, 73, 230)')
+  expect((await paint(trigger)).focusColor).toBe('rgb(91, 102, 214)')
 
   await trigger.click()
   await page.getByRole('menu').waitFor()
@@ -136,14 +140,15 @@ it.each(['light', 'dark'] as const)('assembled app (%s): pointer keys stay silen
     const menu = page.getByRole('menu')
     for (const [navigation, index] of [['End', -1], ['Home', 0]] as const) {
       await page.keyboard.press(navigation)
-      const row = menu.getByRole('menuitem').nth(index)
+      const row = menu.getByRole('menuitemradio').nth(index)
       const state = await paint(row)
       expect(state.active).toBe(true)
       expect(state.focusVisible).toBe(true)
       expect(state.modality).toBe('keyboard')
       // Menu rows intentionally use the hover fill instead of a second outline.
-      expect(state.background).toBe(state.hover)
-      expect(state.background).not.toBe('rgba(0, 0, 0, 0)')
+      // The row fill is transitioned, so read it until the transition ends.
+      await expect.poll(async () => (await paint(row)).background).toBe(state.hover)
+      expect(state.hover).not.toBe('rgba(0, 0, 0, 0)')
     }
     await page.keyboard.press('Escape')
     await expectFocusRing(trigger, 'shadow')
@@ -152,7 +157,7 @@ it.each(['light', 'dark'] as const)('assembled app (%s): pointer keys stay silen
   expect(consoleWatch.pageErrors).toEqual([])
 })
 
-it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keeps its whole ring in the expanded and rail layouts', async (theme) => {
+it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keeps its whole ring with the sidebar open and hidden', async (theme) => {
   const scaffold = await launchWebScaffold()
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch({ headless: true })
@@ -163,7 +168,7 @@ it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keep
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
 
   const toggle = page.getByRole('button', { name: 'Collapse sidebar' })
-  const rail = page.getByRole('button', { name: 'Open sidebar' })
+  const reopen = page.getByRole('button', { name: 'Expand sidebar' })
   /** Sample the ring box once the collapse animation stops moving the control. */
   const settle = async (target: Locator, width: number): Promise<void> => {
     await expect.poll(() => target.evaluate(element => element.getBoundingClientRect().width)).toBe(width)
@@ -175,15 +180,16 @@ it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keep
   }
 
   await toggle.click()
-  await rail.waitFor()
-  // The rail only replaces the frozen wide layout once the collapse settles.
-  await settle(rail, 36)
-  await expectSilent(rail)
+  // Both sidebar controls carry this name while the column slides; one remains afterwards.
+  await expect.poll(() => reopen.count()).toBe(1)
+  await reopen.waitFor()
+  await settle(reopen, 28)
+  await expectSilent(reopen)
   await page.keyboard.press('Home')
-  await expectFocusRing(rail, 'outline')
-  expect(await ringCutBy(rail)).toEqual([])
+  await expectFocusRing(reopen, 'outline')
+  expect(await ringCutBy(reopen)).toEqual([])
 
-  await rail.click()
+  await reopen.click()
   await toggle.waitFor()
   await settle(toggle, 28)
   await expectSilent(toggle)
@@ -206,6 +212,7 @@ async function compileFixture(): Promise<{ script: string; css: string }> {
     import { Menu } from ${source('ui-primitives/src/Menu.tsx')}
     import { Switch } from ${source('ui-primitives/src/Switch.tsx')}
     import ${source('ui-primitives/src/input-modality.ts')}
+    import ${source('ui-theme/src/styles/tokens.css')}
     import ${source('ui-theme/src/styles/base.css')}
     import ${source('ui-theme/src/styles/design-platform.css')}
     import ${source('ui-theme/src/styles/focus.css')}
@@ -355,7 +362,7 @@ describe('source-compiled supplementary focus paint', () => {
     expect(ring.outline).toBe(ring.focusColor)
   })
 
-  it('keeps Shift/Escape silent while Tab, Home, End and paging reveal a blue outline', async () => {
+  it('keeps Shift/Escape silent while Tab, Home, End and paging reveal an outline', async () => {
     const page = await openFixture()
     const toggle = page.getByRole('switch', { name: 'Toggle' })
     await toggle.click()
@@ -393,32 +400,28 @@ describe('source-compiled supplementary focus paint', () => {
     const first = page.getByRole('menuitem', { name: 'First item' })
     await expect.poll(async () => (await paint(first)).active).toBe(true)
     const state = await paint(first)
-    expect(state.modality).toBe('keyboard')
-    expect(state.focusVisible).toBe(true)
-    expect(state.background).toBe(state.hover)
-    expect(state.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(state.modality).toBe('pointer')
+    // The row fill is transitioned, so read it until the transition ends.
+    await expect.poll(async () => (await paint(first)).background).toBe(state.hover)
+    expect(state.hover).not.toBe('rgba(0, 0, 0, 0)')
     await page.keyboard.press('Escape')
+    await expectSilent(trigger)
+    await page.keyboard.press('Home')
     await expectFocusRing(trigger, 'shadow')
   })
 
-  it('negative control: blanket shadow suppression destroys input and card paint and misses descendants', async () => {
+  it('negative control: blanket shadow suppression destroys card paint and misses descendants', async () => {
     const page = await openFixture()
-    const input = page.getByRole('textbox', { name: 'Feedback' })
     const card = page.getByRole('button', { name: 'Elevated card' })
     const elevation = (await paint(card)).shadow
-    await input.click()
-    const focusedInput = await paint(input)
-    expect(focusedInput.active).toBe(true)
-    expect(focusedInput.shadow).toContain(focusedInput.focusColor)
     // Restore direct-colour fallback and the rejected global eraser only in this page.
     await page.addStyleTag({ content: `
       html[data-input-modality='pointer'] body :focus-visible {
-        --dsw-focus-ring-color: initial !important;
+        --dsw-focus-ring-color: var(--dsw-accent-text) !important;
         outline-color: transparent !important;
         box-shadow: none !important;
       }
     ` })
-    expect((await paint(input)).shadow).toBe('none')
     await card.click()
     await page.keyboard.press('Shift')
     expect((await paint(card)).active).toBe(true)
@@ -430,7 +433,8 @@ describe('source-compiled supplementary focus paint', () => {
     expect((await paint(member)).active).toBe(true)
     const descendant = await paint(member.locator('[data-member-ring]'))
     expect(descendant.outlineStyle).toBe('solid')
-    expect(descendant.outline).toBe(descendant.focusColor)
+    // The eraser matches the focused button only, so the ring on its child stays painted.
+    expect(descendant.outline).toBe(descendant.accentText)
   })
 
   it('silences high-specificity table rings without hiding selected-state shadows', async () => {
@@ -443,9 +447,13 @@ describe('source-compiled supplementary focus paint', () => {
     await page.keyboard.press('Home')
     await expectFocusRing(row, 'shadow')
 
-    for (const [name, pseudo] of [['Selected pill', null], ['Selected request', '::before']] as const) {
+    // A selected pill is a fill; the selected request marker is a ring drawn with box-shadow.
+    for (const [name, pseudo, property] of [
+      ['Selected pill', null, 'background-color'], ['Selected request', '::before', 'box-shadow'],
+    ] as const) {
       const selected = page.getByRole('button', { name })
-      const shadow = (): Promise<string> => selected.evaluate((element, pseudo) => getComputedStyle(element, pseudo).boxShadow, pseudo)
+      const shadow = (): Promise<string> => selected.evaluate(
+        (element, [pseudo, property]) => getComputedStyle(element, pseudo).getPropertyValue(property), [pseudo, property] as const)
       await selected.click()
       // The request marker animates its border; sample after its transition settles.
       await selected.evaluate(async (element) => {
@@ -468,8 +476,8 @@ describe('source-compiled supplementary focus paint', () => {
     await page.keyboard.type('Still focused')
     await expect.poll(async () => {
       const state = await paint(input)
-      return { active: state.active, visible: state.focusVisible, modality: state.modality, ring: state.shadow.includes(state.focusColor) }
-    }).toEqual({ active: true, visible: true, modality: 'pointer', ring: true })
+      return { active: state.active, visible: state.focusVisible, modality: state.modality, line: state.border === state.fieldLine }
+    }).toEqual({ active: true, visible: true, modality: 'pointer', line: true })
 
     const member = page.getByRole('button', { name: 'Workflow member' })
     const ring = member.locator('[data-member-ring]')
@@ -500,27 +508,27 @@ describe('source-compiled supplementary focus paint', () => {
   it('gives an undeclared ring the standard width and legible contrast in both themes', async () => {
     const page = await openFixture()
     const button = page.locator('#default-outline')
-    await page.keyboard.press('Shift')
+    await page.keyboard.press('Home')
     await button.focus()
     const light = await ringReport(button)
     expect(light.style).not.toBe('none')
     expect(light.width).toBe('2px')
-    expect(light.color).toBe('rgb(111, 73, 230)')
+    expect(light.color).toBe('rgb(91, 102, 214)')
     expect(light.contrast).not.toBeNull()
     expect(light.contrast!).toBeGreaterThanOrEqual(3)
 
     await page.evaluate(() => { document.body.setAttribute('data-ds-dark-theme', '') })
-    await page.keyboard.press('Shift')
+    await page.keyboard.press('Home')
     await button.focus()
     const dark = await ringReport(button)
     expect(dark.width).toBe('2px')
-    expect(dark.color).toBe('rgb(163, 131, 255)')
+    expect(dark.color).toBe('rgb(91, 102, 214)')
     expect(dark.contrast).not.toBeNull()
     expect(dark.contrast!).toBeGreaterThanOrEqual(3)
 
     // Naming the width must not create a ring where a control disables its outline.
     const disabled = page.locator('#outline-none')
-    await page.keyboard.press('Shift')
+    await page.keyboard.press('Home')
     await disabled.focus()
     const none = await ringReport(disabled)
     expect(none.style).toBe('none')

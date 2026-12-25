@@ -39,7 +39,7 @@ kind: "package-reference"
 
 每个字段都有与 `env-gui` 布局一致的默认值。显示：`display`（`x11` 或 `wayland`）、`displayName`、`width`、`height`、`vncPort`、`runtimeDir` 和 `inputBackend`（缺省时 `x11` 选择 `xdotool`，`wayland` 选择 `ydotool`）。缩略图：`thumbnailWidth`（`152`）、`thumbnailHeight`（`95`）和 `thumbnailQuality`（`70`）。时间：`idleStopMs`、`startTimeoutMs`、`pollIntervalMs`、`stopGraceMs`、`commandTimeoutMs` 和 `launchTimeoutMs`。上限：`maxElements`、`maxDepth`、`maxOutputBytes` 和 `typeDelayMs`。指针移动：`pointerGlideMs`（`160`；`0` 表示直接跳转）和 `pointerGlideStepMs`（`16`）；使用 `xdotool` 时，指针输入和拖动从上次读回的指针位置出发，经过间距至少 2 像素的缓动中间点滑动，使查看器和指针下的应用看到连续移动；`ydotool` 直接跳转。可执行文件：`xvfbCommand`、`dbusCommand`、`sessionCommand`、`vncCommand`、`captureCommand`、`xdotoolCommand`、`xwininfoCommand`、`xpropCommand`、`compositorCommand`、`waylandVncCommand`、`grimCommand`、`ydotoolCommand`、`ydotooldCommand`、`launchCommand` 和 `pythonCommand`。显示名、运行时目录和输入后端在加载时检查。
 
-本包提供 `ctx.computerEnvironmentThumbnails`，用于按需采集缩放后的 JPEG 桌面缩略图（默认 `152×95`，无请求时不执行任何后台轮询）。其模型工具是 `cua`，提供方名称是 `dsh-computer-use-env`。
+本包提供 `ctx.computerEnvironmentThumbnails`，用于按需采集缩放后的 JPEG 桌面缩略图（默认 `152×95`，无请求时不执行任何后台轮询）。其模型工具是 `cua`，提供方名称是 `orsus-computer-use-env`。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

@@ -81,7 +81,7 @@ describe('projects model & useDo', () => {
     expect(rich.approvals).toHaveLength(2)
     expect(rich.runs).toHaveLength(1)
     expect(rich.attachments).toHaveLength(1)
-    const empty = buildModel(stateOf({}), TODAY, vi.fn() as never, t, 'en', { activity: vi.fn() as never, undo: vi.fn() as never })
+    const empty = buildModel(stateOf({}), TODAY, vi.fn() as never, t, 'en', { activity: vi.fn(async () => ({ ok: true, value: { items: [], nextCursor: null } })) as never, undo: vi.fn() as never })
     expect(empty.actor).toBe('you')
   })
 
@@ -174,20 +174,64 @@ describe('ActivityDialog & helpers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(() => { expect(undo).toHaveBeenCalledWith('e2') })
   })
+
+  it('tells a failed read, a filter without matches and an empty history apart', async () => {
+    const byAgent = { id: id('e2'), at: Date.now(), actor: { id: 'bot', kind: 'agent' }, target: { kind: 'task', id: 'CAN-1' }, result: 'applied',
+      undoable: false, text: { key: 'task.created', params: { title: 'B' } } }
+    const activity = vi.fn()
+      .mockResolvedValueOnce({ ok: false as const, status: 'error' as const })
+      .mockResolvedValueOnce({ ok: true as const, value: { items: [byAgent], next: null } })
+      .mockResolvedValue({ ok: true as const, value: { items: [], next: null } })
+    const dialog = (model: ReturnType<typeof makeModel>) =>
+      <WorkProvider model={model}><ActivityDialog onClose={vi.fn()} onOpenTask={vi.fn()} /></WorkProvider>
+    const view = render(dialog(makeModel({}, { activity: activity as never })))
+    expect(screen.getByRole('status', { name: 'Loading activity' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Could not load the activity' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => { expect(activity).toHaveBeenCalledTimes(2) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Members' }))
+    expect(screen.getByRole('heading', { name: 'Nothing matches this filter' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }))
+    expect(screen.queryByRole('heading', { name: 'Nothing matches this filter' })).toBeNull()
+    view.unmount()
+    render(dialog(makeModel({}, { activity: activity as never })))
+    expect(await screen.findByRole('heading', { name: 'No activity yet' })).toBeTruthy()
+  })
+
+  it('says why a change in the history could not be undone', async () => {
+    const push = vi.fn()
+    const item = {
+      id: id('e2'), at: Date.now(), actor: { id: 'bot', kind: 'agent' }, target: { kind: 'task', id: 'CAN-1' }, result: 'applied', undoable: true,
+      text: { key: 'task.created', params: { title: 'B' } },
+    }
+    const model = makeModel({}, {
+      activity: vi.fn(async () => ({ ok: true as const, value: { items: [item], next: null } })) as never,
+      undo: vi.fn(async () => ({
+        ok: false as const, status: 'refused' as const,
+        reason: { key: 'undo.blocked', params: { message: 'The file changed on disk' } },
+      })),
+    })
+    render(
+      <kit.LabToastContext.Provider value={push}>
+        <WorkProvider model={model}><ActivityDialog onClose={vi.fn()} onOpenTask={vi.fn()} /></WorkProvider>
+      </kit.LabToastContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => { expect(push).toHaveBeenCalledWith({ v: 'error', title: 'The file changed on disk' }) })
+  })
 })
 
 describe('ProjectCards, Filters, cells, and BoardView', () => {
   it('renders ProjectCards with goals, sorted milestones, and menu actions', () => {
     const model = makeModel()
-    const proj = { ...model.projects[0]!, goal: ['Ship v1', 'Ship v1'] as [string, string], kr: ['100% pass', '100% pass'] as [string, string] }
+    const proj = { ...model.projects[0]!, goal: ['Ship v1', 'Ship v1'] as [string, string], goalId: 'g 1' }
     const onOpen = vi.fn(); const onEdit = vi.fn(); const onMilestones = vi.fn()
     render(
       <WorkProvider model={{ ...model, projects: [proj] }}>
         <ProjectCards tasks={model.tasks} onOpen={onOpen} onEdit={onEdit} onMilestones={onMilestones} />
       </WorkProvider>,
     )
-    expect(screen.getByText('Ship v1')).toBeTruthy()
-    expect(screen.getByText('100% pass')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ship v1' }).getAttribute('href')).toBe('#/projects/goals/g%201')
     fireEvent.click(screen.getByRole('button', { name: 'Launch' }))
     expect(onOpen).toHaveBeenCalledWith(proj)
     fireEvent.click(screen.getByLabelText('Project actions'))
@@ -215,6 +259,25 @@ describe('ProjectCards, Filters, cells, and BoardView', () => {
     fireEvent.click(screen.getByTestId('pj-filter-add'))
     fireEvent.click(screen.getByRole('option', { name: /Bug/ }))
     expect(setFilters).toHaveBeenCalledTimes(3)
+  })
+
+  it('lets a person finish and reopen their own task, and reviews the work of an agent first', () => {
+    const model = makeModel({
+      person: ready([
+        { id: 'alice', rev: 1, name: 'Alice', kind: 'human', status: 'active', self: true },
+        { id: 'atlas', rev: 1, name: 'Atlas', kind: 'agent', status: 'active', self: false },
+      ]),
+    })
+    const ctx = { t, fmt: (off: number) => `D${off}`, people: model.people, projects: model.projects, name: (p?: { name: [string, string] }) => p?.name[0] ?? '' }
+    const person = model.people.find(each => each.kind === 'human')!.id
+    const agent = model.people.find(each => each.kind === 'agent')!.id
+    const offers = (status: 'todo' | 'progress' | 'review' | 'done', assignee: string) =>
+      fieldSpec('status', { ...model.tasks[0]!, status, assignee }, vi.fn(), ctx).options.map(option => option.id)
+    expect(offers('todo', person)).toContain('done')
+    expect(offers('progress', person)).toContain('done')
+    expect(offers('done', person)).toContain('progress')
+    expect(offers('progress', agent)).not.toContain('done')
+    expect(offers('review', agent)).toContain('done')
   })
 
   it('covers fieldSpec, FieldPop, dueTone, and useDueText for all field kinds', () => {
@@ -283,5 +346,20 @@ describe('ProjectCards, Filters, cells, and BoardView', () => {
     fireEvent.dragLeave(doneCol)
     fireEvent.dragLeave(progressCol)
     fireEvent.dragEnd(card)
+  })
+})
+
+describe('ActivityDialog settings link', () => {
+  it('closes the dialog and opens the agents settings, and shows no link without an opener', () => {
+    const onClose = vi.fn(); const openAgentSettings = vi.fn()
+    const model = makeModel()
+    const view = render(<WorkProvider model={model}><ActivityDialog onClose={onClose} onOpenTask={vi.fn()} /></WorkProvider>)
+    expect(screen.queryByRole('button', { name: 'Open Settings' })).toBeNull()
+    view.rerender(
+      <WorkProvider model={{ ...model, openAgentSettings }}><ActivityDialog onClose={onClose} onOpenTask={vi.fn()} /></WorkProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }))
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(openAgentSettings).toHaveBeenCalledOnce()
   })
 })

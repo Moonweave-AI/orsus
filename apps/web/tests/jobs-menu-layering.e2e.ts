@@ -107,7 +107,7 @@ describe.skipIf(MODE === 'record')('web e2e: jobs menu layering', () => {
     const session = page.locator(`[data-row-key="session:${SEED_ID}"]`)
     await expect.poll(async () => {
       if (await session.isVisible()) return true
-      const group = page.locator('[role="treeitem"][aria-expanded]').first()
+      const group = page.locator('[data-row-key] > [role="button"][aria-expanded]').first()
       if (await group.count() > 0 && await group.getAttribute('aria-expanded') === 'false') await group.click()
       return session.isVisible()
     }, { timeout: 15_000 }).toBe(true)
@@ -138,7 +138,7 @@ describe.skipIf(MODE === 'record')('web e2e: jobs menu layering', () => {
     const readyOutput = scaffold.ctx.jobs.readAt(startedJobId, 0, agent.id).chunks.map(chunk => chunk.text).join('')
     expect(readyJob.status, `${readyJob.detail ?? ''}\n${readyOutput}`).toBe('running')
 
-    await page.locator('[data-sidebar-right-expand]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
     const column = page.locator('[data-rightbar-col]')
     await column.locator('[data-sidebar-right-guide-entry="browser"]').click()
     const address = column.getByRole('textbox', { name: 'Enter an HTTP(S) address' })
@@ -146,6 +146,15 @@ describe.skipIf(MODE === 'record')('web e2e: jobs menu layering', () => {
     await address.press('Enter')
     await page.frameLocator('[data-sidebar-browser-frame]')
       .getByRole('heading', { name: 'Jobs menu browser fixture' }).waitFor()
+
+    // The job chip stands beside the Session title: a longer title and the widest dock put the dock under the list.
+    await scaffold.ctx.sessionController.rename({ sessionId: agent.id, title: 'Jobs menu layering over the Browser dock' })
+    const grip = await page.locator('[data-side="rightbar"]').boundingBox()
+    if (grip === null) throw new Error('Right panel resize handle is not rendered')
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(600, grip.y + grip.height / 2, { steps: 8 })
+    await page.mouse.up()
 
     const trigger = page.getByRole('button', { name: '1 background job running', exact: true })
     await trigger.waitFor({ timeout: 15_000 })

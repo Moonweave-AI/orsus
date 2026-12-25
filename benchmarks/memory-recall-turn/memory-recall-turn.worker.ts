@@ -275,6 +275,7 @@ async function measureReplyPath(
     controller = new SessionFlushLifecycleController({
       idleFlushMs: 1,
       flushDeadlineMs: 5_000,
+      retryMs: 30_000,
       maxTrackedSessions: 128,
       executeFlush: async (_resident, sessionId, flushScope) => {
         if (insideTurn) syncFlushBlocks += 1

@@ -1,8 +1,8 @@
-/** Always-available Session Header `[☍ Swarm]` Split-Pane Toggle and Docked Right Split-Pane Drawer. */
+/** The chat header's team button and its panel: who is on this chat's team, what waits, and the team's steps. */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { createPortal } from 'react-dom'
+import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
   TeamMemberProjection,
@@ -11,44 +11,45 @@ import type {
 } from '@moonweaveai/orsus-experimental-agent-team/client'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import {
-  IconChevronDownOutlineRegular,
+  Button, EmptyState,
+  IconButton,
   IconCloseOutlineRegular,
-  IconUserOutlineRegular,
+  Skeleton,
   StateDot,
   Tag,
-  useDismissOnOutsidePointer,
-  type StateDotState,
+  TaskStatusIcon,
+  type TaskStatusIconStatus,
+  conceptIcons,
+  isComposingKey,
+  kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import { NS, type TeamKey } from './locales.ts'
-import { EMPTY_ORG_SNAPSHOT, type OrgSnapshot } from './org-swarm-store.ts'
-import { deriveUnifiedSwarmModel } from './swarm-data.ts'
-import { SwarmWorkbench } from './SwarmWorkbench.tsx'
+import { withLocalizedTeamNames } from './org-swarm-store.ts'
+import { deriveUnifiedSwarmModel, mergeSwarmHistoryIntoModel } from './swarm-data.ts'
+import { deriveClusterView, sameClusterSessionProjections, selectClusterSessionProjections } from './cluster-model.ts'
+import { buildMissionGraph } from './cluster-graph-queue.ts'
+import { categoryHueOf } from './cluster-format.ts'
+import type { ClusterAgentItem, ClusterMissionGroup, ClusterPageActions, ClusterPageState } from './cluster-types.ts'
+import { ClusterInlineQuestionBox } from './ClusterDetailPanel.tsx'
 import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 import css from './TeamPanel.module.css'
-import workbenchCss from './SwarmWorkbench.module.css'
-
-/** Active view tab inside the docked right Swarm split-pane drawer. */
-export type TeamDrawerMode = 'summary' | 'workbench'
 
 /** Business actions injected by the browser plugin. */
 export interface TeamPanelInjected {
   /** Open a roster Session from the current conversation. */
   openTeammate: (sessionId: SessionId, childSessionId: SessionId) => void
-  /** Open or close the docked split-pane drawer for the active conversation. */
+  /** Open or close the team panel for the active conversation. */
   setOpen: (open: boolean) => void
-  /** Optional setter for the active drawer tab so external entry points stay aligned with the header trigger. */
-  setDrawerMode?: (mode: TeamDrawerMode) => void
-  /** Optional navigation callback to expand into the full-screen Swarm Observatory page. */
-  openSwarmPage?: () => void
-  /** Optional callback to settle an inline Inbox approval item (`Approve` / `Deny`). */
-  decideApproval?: (waitingId: string, decision: 'approved' | 'denied') => Promise<void>
+  /** Show this chat's team on the Agent cluster page. */
+  openClusterPage: (leadSessionId: SessionId, tab: 'live' | 'map') => void
+  /** The Agent cluster page's own actions, which also answer requests and load its records. */
+  clusterActions: ClusterPageActions
   /** Private reactive sources bound to framework selector hooks. */
   hooks: {
     open: ObservableSnapshot<boolean>
-    drawerMode?: ObservableSnapshot<TeamDrawerMode>
-    org?: ObservableSnapshot<OrgSnapshot>
+    cluster: ObservableSnapshot<ClusterPageState>
   }
 }
 
@@ -61,8 +62,7 @@ export type TeamPanelProps =
   & Omit<TeamPanelInjected, 'hooks'>
   & {
     useOpen: <T>(select: (open: boolean) => T) => T
-    useDrawerMode?: <T>(select: (mode: TeamDrawerMode) => T) => T
-    useOrg?: <T>(select: (org: OrgSnapshot) => T) => T
+    useCluster: <T>(select: (state: ClusterPageState) => T) => T
   }
   & PropsLocale<typeof NS>
 
@@ -76,6 +76,32 @@ function statusKey(status: TeamTask['status']): TeamKey {
   }
 }
 
+function stepIcon(status: TeamTask['status']): TaskStatusIconStatus {
+  switch (status) {
+    case 'pending': return 'todo'
+    case 'in_progress': return 'progress'
+    case 'completed': return 'done'
+    /* v8 ignore next -- Team views omit deleted task tombstones. */
+    case 'deleted': return 'done'
+  }
+}
+
+/** Steps after every step they wait for, otherwise in their recorded order. */
+function stepsInOrder(tasks: readonly TeamTask[]): readonly TeamTask[] {
+  const byId = new Map(tasks.map(task => [task.id, task]))
+  const placed = new Set<TeamTask>()
+  const place = (task: TeamTask, path: ReadonlySet<TeamTask>): void => {
+    if (placed.has(task) || path.has(task)) return
+    for (const id of task.blockedBy) {
+      const before = byId.get(id)
+      if (before !== undefined) place(before, new Set([...path, task]))
+    }
+    placed.add(task)
+  }
+  for (const task of tasks) place(task, new Set())
+  return [...placed]
+}
+
 function memberStatusKey(status: MemberStatus): TeamKey {
   switch (status) {
     case 'running': return 'memberStatus.running'
@@ -85,34 +111,16 @@ function memberStatusKey(status: MemberStatus): TeamKey {
   }
 }
 
-function memberDotState(status: Exclude<MemberStatus, 'inactive'>): StateDotState {
-  switch (status) {
-    case 'running':
-    case 'provisioning': return 'ongoing'
-    case 'failed': return 'error'
-  }
-}
-
-function taskDotState(task: TeamTask): StateDotState {
-  switch (task.status) {
-    case 'pending': return task.ready ? 'idle' : 'warning'
-    case 'in_progress': return 'ongoing'
-    case 'completed': return 'done'
-    /* v8 ignore next -- Team views omit deleted task tombstones. */
-    case 'deleted': return 'idle'
-  }
-}
-
 type TeamMemberRowProps = Pick<TeamPanelProps,
   'sessionId' | 'useSessions' | 'useSessionStatus' | 'openTeammate' | 't'
 > & {
   member: TeamMemberProjection
-  memberCount: number
+  agent: ClusterAgentItem | undefined
   onError: (message: string) => void
 }
 
 function TeamMemberRow({
-  member, memberCount, sessionId, useSessions, useSessionStatus, openTeammate, onError, t,
+  member, agent, sessionId, useSessions, useSessionStatus, openTeammate, onError, t,
 }: TeamMemberRowProps) {
   const projectedModel = useSessions((state) => {
     const sel = state.projectionsBySession[member.id]?.values.modelSelection
@@ -125,15 +133,16 @@ function TeamMemberRow({
     ? (running ?? summaryRunning) === true ? 'running' : 'inactive'
     : member.phase
   const isCurrent = member.id === sessionId
-  const highlightCurrent = isCurrent && memberCount > 1
-  const inert = isCurrent || status === 'failed' || status === 'provisioning'
   const label = member.displayName ?? member.name
+  const waiting = agent?.state === 'waiting'
+  const doing = waiting || status === 'running' ? agent?.subtitle : member.roleTitle
 
   return (
     <button
       type="button"
-      className={highlightCurrent ? `${css.member} ${css.memberCurrent}` : css.member}
-      disabled={inert}
+      className={css.member}
+      disabled={isCurrent || status === 'failed' || status === 'provisioning'}
+      data-team-member={member.id}
       onClick={() => {
         try {
           openTeammate(sessionId, member.id)
@@ -142,177 +151,170 @@ function TeamMemberRow({
         }
       }}
     >
-      <span className={css.memberDot}>
-        {status === 'inactive'
-          ? <IconUserOutlineRegular size={14} className={css.inactiveIcon} />
-          : <StateDot state={memberDotState(status)} />}
-      </span>
+      <kit.AgentAvatar agentId={agent?.avatarSeed ?? member.id} name={label} size={28} live={status === 'running'} presence={false} />
       <span className={css.memberText}>
         <span className={css.memberName}>
-          <span className={css.memberNameText}>{label}</span>
-          {isCurrent && <Tag tone="info" className={css.currentTag}>{t('current')}</Tag>}
+          <span className={css.line}>{label}</span>
+          {isCurrent && <Tag tone="info">{t('current')}</Tag>}
         </span>
-        <small>
-          {t(memberStatusKey(status))}
-          {member.roleTitle !== undefined && <span>{` · ${member.roleTitle}`}</span>}
-          {model !== undefined && (
-            <span className={css.memberModel}>{` · ${t('model')}: ${model}`}</span>
-          )}
-        </small>
-        {member.error !== undefined && <small className={css.diagnostic}>{member.error}</small>}
+        <span className={css.line}>
+          {[t(waiting ? 'state.waiting' : memberStatusKey(status)), doing].filter(Boolean).join(' · ')}
+        </span>
+        {model !== undefined && <span className={`${css.line} ${css.meta}`}>{model}</span>}
+        {member.error !== undefined && <span className={css.error}>{member.error}</span>}
       </span>
     </button>
   )
 }
 
-/** Task card with a two-line description clamp expanded from a toggle in the meta row. */
-function TaskCard({ task, t }: { task: TeamTask; t: TranslateNS<typeof NS> }) {
-  const [expanded, setExpanded] = useState(false)
-  const [clamped, setClamped] = useState(false)
-  const textRef = useRef<HTMLParagraphElement>(null)
-  useLayoutEffect(() => {
-    if (expanded) return
-    const paragraph = textRef.current
-    /* v8 ignore next -- the paragraph mounts in the same commit as the effect. */
-    if (paragraph === null) return
-    const measure = (): void => { setClamped(paragraph.scrollHeight > paragraph.clientHeight + 1) }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(paragraph)
-    return () => { observer.disconnect() }
-  }, [task.description, expanded])
-  return (
-    <article className={css.task}>
-      <div className={css.taskTitle}>
-        <strong>{task.subject}</strong>
-        <span className={css.taskState}>
-          <StateDot state={taskDotState(task)} />
-          <span>{t(statusKey(task.status))}</span>
-        </span>
-      </div>
-      <p ref={textRef} className={expanded ? undefined : css.clampedDescription}>{task.description}</p>
-      <div className={css.meta}>
-        {(clamped || expanded) && (
-          <button
-            type="button"
-            className={css.expandToggle}
-            aria-expanded={expanded}
-            onClick={() => { setExpanded(current => !current) }}
-          >
-            {t(expanded ? 'task.collapse' : 'task.expand')}
-            <IconChevronDownOutlineRegular size={12} className={expanded ? css.expandToggleOpen : undefined} />
-          </button>
-        )}
-        <span>{task.id}</span>
-        <span>{t('owner')}: {task.ownerName ?? t('unowned')}</span>
-        {task.status === 'pending' && <span>{task.ready ? t('ready') : t('blocked')}</span>}
-        {task.blockedBy.length > 0 && <span>{t('blockedBy')}: {task.blockedBy.join(', ')}</span>}
-        {task.writeScopes.length > 0 && <span>{t('writeScopes')}: {task.writeScopes.join(', ')}</span>}
-        {task.writeScopeWarnings.map(warning => <span key={warning} className={css.warning}>{warning}</span>)}
-      </div>
-    </article>
-  )
+type TeamBodyProps = Pick<TeamPanelProps,
+  'sessionId' | 'useSessions' | 'useSessionStatus' | 'useCluster' | 'openTeammate' | 'openClusterPage' | 'clusterActions' | 't'
+> & {
+  team: TeamProjection
+  leadSessionId: SessionId
+  onError: (message: string) => void
 }
 
-/** Mounted only when the user opens the live Affect-UI Swarm Split-Pane mode inside the drawer. */
-function SwarmDrawerWorkbench({
-  team,
-  sessionId,
-  useSessions,
-  useSessionStatus,
-  useOrg,
-  openTeammate,
-  decideApproval,
-  onError,
-  t,
-}: Pick<TeamPanelProps, 'sessionId' | 'useSessions' | 'useSessionStatus' | 'useOrg' | 'openTeammate' | 'decideApproval' | 't'> & {
-  team: TeamProjection | undefined
-  onError: (message: string) => void
-}) {
-  const memberIds = useMemo(
-    () => team?.members.map(member => member.id) ?? [],
-    [team],
-  )
-  const memberSummaryRunning = useSessions(
-    (state) => {
-      const out: Record<string, boolean> = {}
-      for (const id of memberIds) {
-        out[id] = state.byId[id]?.running ?? false
-      }
-      return out
-    },
-    shallowEqual,
-  )
-  const memberProjectedModels = useSessions(
-    (state) => {
-      const out: Record<string, string> = {}
-      for (const id of memberIds) {
-        const sel = state.projectionsBySession[id]?.values.modelSelection
-        const selectedModel = (sel?.next ?? sel?.lastUsed)?.model
-        if (selectedModel !== undefined) out[id] = selectedModel
-      }
-      return out
-    },
-    shallowEqual,
-  )
-  const memberLiveStatus = useSessionStatus(
-    (state) => {
-      const out: Record<string, boolean> = {}
-      for (const id of memberIds) {
-        const running = state.get(id)?.running
-        if (running !== undefined) out[id] = running
-      }
-      return out
-    },
-    shallowEqual,
-  )
-  const org = useOrg?.(state => state) ?? EMPTY_ORG_SNAPSHOT
-
-  const model = useMemo(() => {
-    const liveRunning = new Map<SessionId, boolean>()
-    const liveModels = new Map<SessionId, string>()
-    if (team !== undefined) {
-      for (const member of team.members) {
-        const running = memberLiveStatus[member.id] ?? memberSummaryRunning[member.id] ?? false
-        liveRunning.set(member.id, running)
-        const selectedModel = memberProjectedModels[member.id]
-        if (selectedModel !== undefined) liveModels.set(member.id, selectedModel)
-      }
+/** Mounted only while the panel is open, so the cluster records load only then. */
+function TeamBody({
+  team, leadSessionId, sessionId, useSessions, useSessionStatus, useCluster,
+  openTeammate, openClusterPage, clusterActions, onError, t,
+}: TeamBodyProps) {
+  useEffect(() => {
+    clusterActions.setPageVisible(true)
+    return () => { clusterActions.setPageVisible(false) }
+  }, [clusterActions])
+  const cluster = useCluster(state => state)
+  const memberIds = useMemo(() => new Set<string>(team.members.map(member => member.id)), [team])
+  const projections = useSessions(state => selectClusterSessionProjections(state, memberIds), sameClusterSessionProjections)
+  const liveRunning = useSessionStatus((map) => {
+    const out: Record<string, boolean> = {}
+    for (const member of team.members) {
+      const running = map.get(member.id)?.running
+      if (running !== undefined) out[member.id] = running
     }
-    return deriveUnifiedSwarmModel({
-      team,
-      org,
-      liveRunning,
-      liveModels,
-      isPreview: false,
-      t,
+    return out
+  }, shallowEqual)
+  const org = useMemo(() => withLocalizedTeamNames(cluster.org, t('team.default')), [cluster.org, t])
+
+  const { derived, agentOf } = useMemo(() => {
+    const running = new Map<SessionId, boolean>()
+    const models = new Map<SessionId, string>()
+    for (const member of team.members) {
+      running.set(member.id, liveRunning[member.id] ?? projections[member.id]?.running ?? false)
+      const model = projections[member.id]?.model
+      if (model !== undefined) models.set(member.id, model)
+    }
+    const all = mergeSwarmHistoryIntoModel(
+      deriveUnifiedSwarmModel({ team, org, liveRunning: running, liveModels: models, isPreview: false, t }),
+      cluster.timeline, org, { sessionId: leadSessionId },
+    )
+    const model = { ...all, agents: all.agents.filter(agent => agent.sessionId !== undefined && memberIds.has(agent.sessionId)) }
+    const view = deriveClusterView({
+      model, org, sessionProjections: projections, statusRunningById: liveRunning,
+      roster: cluster.roster, activities: cluster.activities, fleet: cluster.fleet,
+      zoomWindow: cluster.zoomWindow, statusFilter: 'all', selectedAgentId: null, selectedMissionId: null, queueOrder: [],
+      sessionScoped: true, activeLeadSessionId: leadSessionId, readOnly: cluster.readOnly, nowMs: Date.now(), t,
     })
-  }, [team, org, memberLiveStatus, memberSummaryRunning, memberProjectedModels, t])
+    const mission: ClusterMissionGroup = {
+      id: `team:${leadSessionId}`,
+      title: t('trigger'),
+      goalText: team.waves?.at(-1)?.label ?? t('cluster.teamWork'),
+      hue: categoryHueOf(leadSessionId),
+      iconKind: 'rocket',
+      teamTasks: true,
+      doneSteps: team.tasks.filter(task => task.status === 'completed').length,
+      totalSteps: team.tasks.length,
+      leadSessionId,
+      agents: view.allAgents,
+      dependencies: [],
+    }
+    const graph = buildMissionGraph(mission, view.allAgents, model, org, t)
+    const agentIds = new Map<string, SessionId | undefined>(model.agents.map(agent => [agent.id, agent.sessionId]))
+    return {
+      derived: { ...view, selectedMission: mission, ...graph },
+      agentOf: new Map(view.allAgents.map(agent => [agentIds.get(agent.id), agent])),
+    }
+  }, [team, org, memberIds, projections, liveRunning, cluster, leadSessionId, t])
+
+  const asking = derived.allAgents.filter(agent => agent.prompt !== undefined)
+  const warnings = team.tasks.flatMap(task => task.writeScopeWarnings.map(warning => ({ key: `${task.id}:${warning}`, warning })))
 
   return (
-    <SwarmWorkbench
-      model={model}
-      t={t}
-      compact
-      {...decideApproval === undefined ? {} : { onDecideApproval: decideApproval }}
-      onOpenAgent={(agent) => {
-        if (agent.sessionId === undefined) return
-        try {
-          openTeammate(sessionId, agent.sessionId)
-        } catch (reason) {
-          onError(String(reason))
-        }
-      }}
-    />
+    <>
+      {team.failure !== undefined && (
+        <p className={css.error} role="alert"><StateDot state="error" />{t('failure', { message: team.failure })}</p>
+      )}
+      {cluster.error !== null && <p className={css.error} role="alert"><StateDot state="error" />{cluster.error}</p>}
+      {asking.length > 0 && (
+        <section className={css.section}>
+          <h3>{t('state.waiting')}</h3>
+          {asking.map(agent => agent.prompt === undefined ? null : (
+            <div key={agent.id} className={css.asks}>
+              <span className={css.asker}>{agent.name}</span>
+              <ClusterInlineQuestionBox
+                key={agent.prompt.id} prompt={agent.prompt} readOnly={cluster.readOnly} onDecide={clusterActions.decidePrompt} t={t}
+              />
+            </div>
+          ))}
+        </section>
+      )}
+      <section className={css.section}>
+        <h3>{t('roster')}</h3>
+        {team.members.map(member => (
+          <TeamMemberRow
+            key={member.id}
+            member={member}
+            agent={agentOf.get(member.id)}
+            sessionId={sessionId}
+            useSessions={useSessions}
+            useSessionStatus={useSessionStatus}
+            openTeammate={openTeammate}
+            onError={onError}
+            t={t}
+          />
+        ))}
+      </section>
+      <section className={css.section}>
+        <h3>{t('tasks')}</h3>
+        {team.tasks.length === 0
+          ? <p className={css.empty}>{t('empty')}</p>
+          : (
+            <ol className={css.steps}>
+              {stepsInOrder(team.tasks).map((task) => {
+                const before = task.blockedBy.flatMap(id => team.tasks.filter(item => item.id === id && item.status !== 'completed'))
+                const owner = team.members.find(member => member.name === task.ownerName)
+                const detail = [
+                  t(statusKey(task.status)),
+                  ...(task.ownerName === undefined ? [] : [owner?.displayName ?? task.ownerName]),
+                  ...(before.length === 0 ? [] : [t('step.after', { steps: before.map(item => item.subject).join(', ') })]),
+                ].join(' · ')
+                return (
+                  <li key={task.id} className={css.step} data-status={task.status}>
+                    <TaskStatusIcon status={stepIcon(task.status)} size={16} />
+                    <span className={css.memberText}>
+                      <span className={css.line} title={task.description === '' ? task.subject : task.description}>{task.subject}</span>
+                      <span className={`${css.line} ${css.meta}`} title={detail}>{detail}</span>
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        {warnings.map(item => <p key={item.key} className={css.error}>{item.warning}</p>)}
+      </section>
+      <Button variant="secondary" size="sm" className={css.open} onClick={() => { openClusterPage(leadSessionId, team.tasks.length >= 2 ? 'map' : 'live') }}>
+        <conceptIcons.cluster size={16} />
+        <span>{t('cluster.openPage')}</span>
+      </Button>
+    </>
   )
 }
 
 /**
- * Always-available Session Header `[☍ 集群 / Swarm]` trigger pill and Docked Right Split-Pane Drawer
- * rendering live Affect-UI Swarm views right beside the active Work Session.
- * @param props - session hooks, open state, navigation callbacks, and localized translator.
- * @returns quiet header trigger pill and optional docked right split-pane dialog portal.
+ * Header button of a chat with a team, and the panel it opens beside the conversation.
+ * @param props - session hooks, open state, cluster records and actions, and localized translator.
+ * @returns header button and, while open, the panel portal.
  */
 export function TeamPanel({
   sessionId,
@@ -320,25 +322,15 @@ export function TeamPanel({
   useSessions,
   useSessionStatus,
   useOpen,
-  useDrawerMode,
-  useOrg,
+  useCluster,
   setOpen,
-  setDrawerMode: setDrawerModeProp,
   openTeammate,
-  decideApproval,
+  openClusterPage,
+  clusterActions,
   t,
 }: TeamPanelProps) {
   const open = useOpen(value => value)
   const [error, setError] = useState<string | null>(null)
-  const [localDrawerMode, setLocalDrawerMode] = useState<TeamDrawerMode>('summary')
-  const injectedDrawerMode = useDrawerMode?.(value => value)
-  const drawerMode: TeamDrawerMode = injectedDrawerMode ?? localDrawerMode
-  const setDrawerModeRef = useRef(setDrawerModeProp)
-  setDrawerModeRef.current = setDrawerModeProp
-  const selectDrawerMode = (next: TeamDrawerMode): void => {
-    setLocalDrawerMode(next)
-    setDrawerModeRef.current?.(next)
-  }
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const leadSessionId = useSession(snapshot => snapshot.subagent?.address.parentSessionId) ?? sessionId
@@ -353,20 +345,36 @@ export function TeamPanel({
   useEffect(() => {
     setOpen(false)
     setError(null)
-    setLocalDrawerMode('summary')
-    setDrawerModeRef.current?.('summary')
   }, [sessionId, setOpen])
 
   useLayoutEffect(() => {
-    if (open) panelRef.current?.focus()
+    if (!open) return
+    const opener = document.activeElement
+    const panel = panelRef.current
+    panel?.focus()
+    return () => {
+      const active = document.activeElement
+      const lost = active === null || active === document.body || panel?.contains(active) === true
+      if (lost && opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
   }, [open])
 
-  useDismissOnOutsidePointer(triggerRef, open, setOpen, panelRef)
+  // Menus opened from the panel are drawn outside it and count as inside.
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent): void => {
+      const target = event.target as Element
+      if (panelRef.current?.contains(target) === true || triggerRef.current?.contains(target) === true) return
+      if (target.closest('[role="menu"]') === null) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => { document.removeEventListener('pointerdown', closeOutside) }
+  }, [open, setOpen])
 
   useEffect(() => {
     if (!open) return
     const dismiss = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || isComposingKey(event)) return
       event.preventDefault()
       setOpen(false)
     }
@@ -379,151 +387,69 @@ export function TeamPanel({
   const hasSwarm = teammateCount > 0 || (team?.tasks.length ?? 0) > 0 || (team?.waves?.length ?? 0) > 0
 
   const headerTrigger = (
-    <button
+    <Button variant="ghost" size="sm"
       ref={triggerRef}
-      type="button"
-      className={open || hasSwarm
-        ? `${workbenchCss.auiRoot} ${workbenchCss.headerTrigger} ${workbenchCss.headerTriggerActive}`
-        : `${workbenchCss.auiRoot} ${workbenchCss.headerTrigger}`}
+      className={open || hasSwarm ? `${css.trigger} ${css.triggerActive}` : css.trigger}
       aria-expanded={open}
       aria-label={t('header.trigger')}
       data-swarm-header-trigger
-      onClick={() => {
-        if (!open) selectDrawerMode('workbench')
-        setOpen(!open)
-      }}
+      onClick={() => { setOpen(!open) }}
     >
-      {(hasSwarm || hasRunning) && (
-        <span
-          className={hasRunning
-            ? `${workbenchCss.statusDot} ${workbenchCss.statusDotRunning}`
-            : `${workbenchCss.statusDot} ${workbenchCss.statusDotDone}`}
-          aria-hidden="true"
-        />
-      )}
+      {(hasSwarm || hasRunning) && <span className={hasRunning ? `${css.dot} ${css.dotRunning}` : css.dot} aria-hidden="true" />}
       <SwarmSidebarIcon size={14} active={open || hasSwarm} />
       <span>{t('header.trigger')}</span>
-      {team !== undefined && team.members.length > 1 && (
-        <span className={workbenchCss.headerCount}>{team.members.length}</span>
-      )}
-    </button>
+      {team !== undefined && team.members.length > 1 && <span className={css.count}>{team.members.length}</span>}
+    </Button>
   )
 
-  if (!open) return headerTrigger
-
-  const compact = drawerMode === 'summary' && team !== undefined && team.members.length === 1 && team.tasks.length === 0
-  const panelClass = compact
-    ? `${workbenchCss.auiRoot} ${css.panel} ${css.panelCompact}`
-    : `${workbenchCss.auiRoot} ${css.panel}`
+  // The header names a team only once one exists; the composer chip starts one.
+  if (!open) return hasSwarm ? headerTrigger : null
 
   return (
     <>
       {headerTrigger}
       {createPortal(
-        <div
-          ref={panelRef}
-          className={panelClass}
-          role="dialog"
-          tabIndex={-1}
-          aria-label={t('trigger')}
-          data-team-panel
-        >
-          <div className={css.drawerHeader}>
-            <div className={css.drawerSeg} role="tablist" aria-label={t('trigger')}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={drawerMode === 'summary'}
-                className={drawerMode === 'summary' ? `${css.drawerSegBtn} ${css.drawerSegBtnActive}` : css.drawerSegBtn}
-                onClick={() => { selectDrawerMode('summary') }}
-              >
-                {t('header.modeCompact')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={drawerMode === 'workbench'}
-                className={drawerMode === 'workbench' ? `${css.drawerSegBtn} ${css.drawerSegBtnActive}` : css.drawerSegBtn}
-                onClick={() => { selectDrawerMode('workbench') }}
-              >
-                {t('header.modeWorkbench')}
-              </button>
-            </div>
-            <div className={css.drawerActions}>
-              <button
-                type="button"
-                className={css.drawerCloseBtn}
-                aria-label={t('header.close')}
-                onClick={() => { setOpen(false) }}
-              >
-                <IconCloseOutlineRegular size={14} aria-hidden="true" />
-              </button>
-            </div>
+        <div ref={panelRef} className={css.panel} role="dialog" tabIndex={-1} aria-label={t('trigger')} data-team-panel>
+          <div className={css.header}>
+            <h2>
+              {t('trigger')}
+              {team !== undefined && team.members.length > 1 && <span className={css.count}>{team.members.length}</span>}
+            </h2>
+            <IconButton icon={IconCloseOutlineRegular} label={t('header.close')} size="xs" onClick={() => { setOpen(false) }} />
           </div>
-
           <div className={css.body}>
-            {error !== null && (
-              <div className={css.error} role="alert"><StateDot state="error" />{error}</div>
-            )}
-            {drawerMode === 'workbench' && (
-              <SwarmDrawerWorkbench
-                team={team}
-                sessionId={sessionId}
-                useSessions={useSessions}
-                useSessionStatus={useSessionStatus}
-                {...useOrg === undefined ? {} : { useOrg }}
-                openTeammate={openTeammate}
-                {...decideApproval === undefined ? {} : { decideApproval }}
-                onError={setError}
-                t={t}
-              />
-            )}
-            {drawerMode === 'summary' && team === undefined && (
-              <div className={css.notice} role="status">
-                <StateDot state={opening || listing ? 'ongoing' : 'warning'} />
-                {t(opening || listing ? 'loading' : 'unavailable')}
-              </div>
-            )}
-            {drawerMode === 'summary' && team !== undefined && (
-              <>
-                {team.failure !== undefined && (
-                  <div className={css.error} role="alert"><StateDot state="error" />{t('failure', { message: team.failure })}</div>
-                )}
-                <section>
-                  <h3>
-                    {t('roster')}
-                    {team.members.length > 1 && <span className={css.count}>{team.members.length}</span>}
-                  </h3>
-                  <div className={css.roster}>
-                    {team.members.map(member => (
-                      <TeamMemberRow
-                        key={member.id}
-                        member={member}
-                        memberCount={team.members.length}
-                        sessionId={sessionId}
-                        useSessions={useSessions}
-                        useSessionStatus={useSessionStatus}
-                        openTeammate={openTeammate}
-                        onError={setError}
-                        t={t}
-                      />
-                    ))}
-                  </div>
-                </section>
-                <section>
-                  {team.tasks.length === 0
-                    ? <p className={css.emptyNotice}>{t('empty')}</p>
-                    : (
+            {error !== null && <p className={css.error} role="alert"><StateDot state="error" />{error}</p>}
+            {team === undefined
+              ? (
+                <div className={css.section} role="status">
+                  {opening || listing
+                    ? (
                       <>
-                        <h3>{t('tasks')}<span className={css.count}>{team.tasks.length}</span></h3>
-                        <div className={css.tasks}>
-                          {team.tasks.map(task => <TaskCard key={task.id} task={task} t={t} />)}
-                        </div>
+                        <span className={css.srOnly}>{t('loading')}</span>
+                        <Skeleton width="100%" height={56} />
+                        <Skeleton width="100%" height={56} />
                       </>
+                    )
+                    : (
+                      <EmptyState
+                        compact illustration="agents" title={t('unavailable')} body={t('unavailableBody')}
+                        action={(
+                          <Button variant="primary" size="sm" onClick={() => { openClusterPage(leadSessionId, 'live') }}>
+                            {t('cluster.openPage')}
+                          </Button>
+                        )}
+                      />
                     )}
-                </section>
-              </>
-            )}
+                </div>
+              )
+              : (
+                <TeamBody
+                  team={team} leadSessionId={leadSessionId} sessionId={sessionId}
+                  useSessions={useSessions} useSessionStatus={useSessionStatus} useCluster={useCluster}
+                  openTeammate={openTeammate} openClusterPage={openClusterPage} clusterActions={clusterActions}
+                  onError={setError} t={t}
+                />
+              )}
           </div>
         </div>,
         document.body,

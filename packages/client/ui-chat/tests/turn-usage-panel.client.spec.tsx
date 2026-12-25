@@ -84,7 +84,9 @@ describe('TurnUsagePanel', () => {
     fireEvent.click(trigger)
     const dialog = view.getByRole('dialog')
     expect(dialog.textContent).toContain('Cache hit99.9%')
-    fireEvent.keyDown(document, { key: 'Escape' })
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    fireEvent(document, esc)
+    expect(esc.defaultPrevented).toBe(true)
     expect(view.queryByRole('dialog')).toBeNull()
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
 

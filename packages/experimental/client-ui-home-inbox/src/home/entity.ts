@@ -4,13 +4,14 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/entity
  */
 
+import type { InboxActivity } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { HomeProactiveSummary } from '../proactive/types.ts'
 
 /** Name of the Home aggregate kind on the workspace domain. */
 export const HOME_KIND = 'home'
 
 /** Home sections the member can reorder and hide, in the default order. */
-export const HOME_SECTION_IDS = ['needs', 'today', 'away'] as const
+export const HOME_SECTION_IDS = ['needs', 'working', 'week', 'today', 'projects', 'recent', 'away'] as const
 
 /** One Home section. */
 export type HomeSectionName = (typeof HOME_SECTION_IDS)[number]
@@ -34,6 +35,27 @@ export type HomeWho = {
   readonly kind: 'human' | 'agent'
 }
 
+/** Structured fields a Home need row carries to localize a host notice title. */
+export type HomeNeedActivity = Pick<InboxActivity, 'verb' | 'actor' | 'title'>
+
+/** One sentence of a workspace request: a dictionary key and its values. */
+export type HomeNeedText = { readonly key: string; readonly params?: { readonly [name: string]: string | number | boolean } }
+
+/** A workspace request as Home carries it; the fields of the stored request without absent values. */
+export type HomeNeedRequest = { readonly action: string; readonly text: HomeNeedText; readonly consequence?: HomeNeedText }
+
+/** Title and body that Orsus wrote, as keys with values; long values are shortened for Home. */
+export type HomeNeedWording = { readonly title: HomeNeedText; readonly body?: HomeNeedText }
+
+/** One prompt question carried by a waiting question item. */
+export type HomeNeedQuestion = {
+  readonly id: string
+  readonly question: string
+  readonly options: { readonly label: string }[]
+  /** The question takes several options. */
+  readonly multiSelect?: true
+}
+
 /** One request that waits for the member, as read from the inbox. */
 export type HomeNeed = {
   readonly id: string
@@ -44,6 +66,20 @@ export type HomeNeed = {
   readonly from: HomeWho
   /** Epoch milliseconds the request was posted. */
   readonly at: number
+  /** One-line consequence of approving or acting, when recorded on the inbox item. */
+  readonly consequence?: string
+  /** Short body text of the inbox item, when recorded. */
+  readonly body?: string
+  /** Whether an approval offers session/hour scope choices beyond `once`. */
+  readonly repeatable?: boolean
+  /** Structured prompts and choice labels when `kind === 'question'`. */
+  readonly questions?: HomeNeedQuestion[]
+  /** Structured content of a host notice; the reader renders it instead of `title`. */
+  readonly activity?: HomeNeedActivity
+  /** A workspace action an agent asks to run; the reader words it instead of showing `title`. */
+  readonly request?: HomeNeedRequest
+  /** Present when Orsus wrote the title; the reader words it instead of showing `title` and `body`. */
+  readonly wording?: HomeNeedWording
   /** Present for an approval; the client shows it above `low`. */
   readonly risk?: HomeRisk
   /** Originating Messages channel id when the request came from a channel conversation. */
@@ -69,8 +105,12 @@ export type HomeAgendaRow = {
   readonly endsAt?: number
   /** Task due instant, epoch milliseconds; absent for a block or an undated task. */
   readonly dueAt?: number
+  /** Calendar day number of a task whose due date is a day; `dueAt` is then only its sort position. */
+  readonly dueDay?: number
   /** Owner of the task or the block's member. */
   readonly who?: HomeWho
+  /** Agent that created the task, when someone else owns it. */
+  readonly createdBy?: HomeWho
   /** True while an agent works on the task or the block's run is on. */
   readonly running: boolean
   readonly done: boolean
@@ -81,6 +121,8 @@ export type HomeAwayRow = {
   readonly id: string
   readonly title: string
   readonly outcome: 'finished' | 'failed'
+  /** Agent that ran it. */
+  readonly who?: HomeWho
   /** Epoch milliseconds the run ended. */
   readonly endedAt: number
 }
@@ -103,11 +145,14 @@ export type HomeFields = {
   readonly viewerName: string
   /** Epoch milliseconds the Host read the aggregate; the client formats relative times against it. */
   readonly now: number
-  /** Open requests that are not plain updates, snoozed ones included. The one count behind the greeting and the badge. */
+  /**
+   * Size of the Inbox Priority list: open, unsnoozed requests that need more than an acknowledgement. The sidebar badge
+   * counts the same list.
+   */
   readonly needsCount: number
-  /** Tasks an agent currently runs. */
+  /** Tasks in today's list that are in progress or have an active run. */
   readonly running: number
-  /** Requests to decide, newest first, snoozed ones left out. */
+  /** The newest of the Priority requests. */
   readonly needs: HomeNeed[]
   /** Blocks of today and tasks due today, overdue, or running. */
   readonly today: HomeAgendaRow[]
@@ -116,10 +161,12 @@ export type HomeFields = {
   /** Runs that ended since the member's last visit; absent without a recorded visit. */
   readonly away?: HomeAwayRow[]
   /** Titles of open tasks, for the duplicate warning of capture. */
-  readonly openTitles: { readonly id: string; readonly title: string }[]
+  readonly openTitles: { readonly id: string; readonly title: string; readonly key?: string }[]
   readonly layout: { readonly order: HomeSectionName[]; readonly hidden: HomeSectionName[] }
   readonly onboarding: { readonly dismissed: boolean; readonly steps: HomeStep[] }
   readonly choices: HomeChoices
+  /** Number of active app connections in the Space, saving the client from loading the full plugin catalogue. */
+  readonly connectedAppsCount?: number
   /** Optional proactive digest, check-in card, and top inner thoughts when proactive services are active. */
   readonly proactive?: HomeProactiveSummary
 }

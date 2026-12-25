@@ -9,8 +9,8 @@ import type { SummarizationInput, SummaryResult } from '@moonweaveai/orsus-compa
 import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '@moonweaveai/orsus-compaction'
 import {
   resolveCompactSpec,
-  resolveConfig,
   resolveTargetPolicy,
+  resolveConfig,
 } from '@moonweaveai/orsus-compaction-basic/src/config.ts'
 import type { CompactionResult } from '@moonweaveai/orsus-compaction'
 import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@moonweaveai/orsus-llm'
@@ -321,6 +321,7 @@ describe('compact configuration and defaults', () => {
       maxOverflowRetries: 1,
       modelPolicies: [],
       auto: true,
+      thresholdChoices: [1_000_000, 500_000, 400_000, 300_000, 200_000, 100_000],
     })
     expect(Object.isFrozen(resolved)).toBe(true)
   })
@@ -2318,4 +2319,43 @@ describe('route-priced image pressure', () => {
       .reduce((total, node) => total + node.heuristicTokens, 0)
     expect(summaryEvent?.data.shadowedTokenCount).toBe(shadowedHeuristic)
   })
+})
+
+describe('per-Session automatic threshold', () => {
+  it('offers at most four choices under the pressure budget of the named or latest route', async () => {
+    const engine = service({ auto: true, thresholdChoices: [900, 800, 700, 600, 500, 2_000], maxTokens: 10 }, createContext(1_000))
+    const budget = await engine.budget(agent(conversation(), MODEL))
+    expect(budget).toEqual({ auto: 800, choices: [900, 800, 700, 600] })
+    expect(await engine.budget(agent(Session.create(SessionId('bare'))), { provider: MODEL, model: MODEL })).toEqual(budget)
+  })
+
+  it('offers nothing without automatic compaction, a route, capacity, or room', async () => {
+    const bare = agent(Session.create(SessionId('bare')))
+    expect(await service({ auto: false }).budget(agent(conversation(), MODEL))).toBeNull()
+    expect(await service({ auto: true }).budget(bare)).toBeNull()
+    const ctx = createContext()
+    ctx.llm.registerAdapter(['uncapped'], new RoutedContextAdapter({}))
+    expect(await service({ auto: true }, ctx).budget(bare, { provider: 'uncapped', model: 'm' })).toBeNull()
+    expect(await service({ auto: true, headroomTokens: 5_000, maxTokens: 10 }).budget(bare, { provider: MODEL, model: MODEL }))
+      .toBeNull()
+  })
+
+  it('compacts at the chosen threshold', async () => {
+    const compact = service({ auto: true, maxTokens: 10, retainTokens: 500 }, createContext(100_000))
+    const session = conversation(4, 'fixture '.repeat(200).trim())
+    expect(await compactIfNeeded(compact, session)).toBeNull()
+    session.append('compaction/threshold', { tokens: 1_000 })
+    expect(await compactIfNeeded(compact, session)).not.toBeNull()
+  })
+})
+
+it('keeps a quarter of a chosen threshold that lies below the configured tail', () => {
+  const policy = resolveTargetPolicy(resolveConfig({ retainTokens: 5_000 }), { provider: MODEL, model: MODEL })
+  expect(resolveCompactSpec(policy, 100_000, 0, 1_000)).toMatchObject({ thresholdTokens: 1_000, retainTokens: 250 })
+})
+
+it('validates and orders the Session threshold choices', () => {
+  expect(resolveConfig({ thresholdChoices: [100, 300, 100] }).thresholdChoices).toEqual([300, 100])
+  expect(() => resolveConfig({ thresholdChoices: 5 as never })).toThrow('thresholdChoices must be an array')
+  expect(() => resolveConfig({ thresholdChoices: [0] })).toThrow('thresholdChoices[0]')
 })
